@@ -12,8 +12,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
 public import CslibFrontier.Crypto.Computational.Signature.Scheme
 public import CslibFrontier.Crypto.Primitives.ByteString.Xor
-public import CslibFrontier.Crypto.Primitives.Hash.SHA2
-public import CslibFrontier.Crypto.Primitives.KDF.HKDF
 public import CslibFrontier.Crypto.Protocols.IoT.CBOR
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.Data.FinEnum
@@ -33,8 +31,8 @@ This module defines the single canonical specifications for:
      `CRED_I`, and `EAD_3`.
    * Full key schedule (`deriveEDHOCByteSchedule`) computing `PRK_2e`, `PRK_3e2m`, `PRK_4e3m`,
      `MAC_2`, `K_3`, `IV_3`, `MAC_3`, `PRK_out`, `PRK_exporter`, and `EDHOC_Exporter` for OSCORE
-     Master Secret (`label = 0`) and Master Salt (`label = 1`), instantiated with SHA-256 and
-     HKDF-SHA-256 (`edhocSuiteSHA256`) so kernel test vectors reduce directly via `decide +kernel`.
+     Master Secret (`label = 0`) and Master Salt (`label = 1`), parameterized over `EDHOCHashKDF`
+     (instantiated with SHA-256 / HKDF-SHA-256 in `CslibFrontier.Crypto.Protocols.IoT.SHA256Suite`).
 2. **Part B — Typed RFC 9528 EDHOC SIGMA-I 3-message handshake (`EDHOCSigmaScheme`):**
    * Ephemeral Diffie–Hellman over an additive `ZMod q`-module `G`, XOR-masked `message_2`
      (`KEYSTREAM_2`), AEAD-protected `message_3` (`Cslib.Crypto.NonceCipher`), signature-based
@@ -51,15 +49,16 @@ This module defines the single canonical specifications for:
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.IoT.EDHOCLabel`, `Cslib.Crypto.Protocols.IoT.edhocKDFInfo`,
-  `Cslib.Crypto.Protocols.IoT.EDHOCHashKDF`, `Cslib.Crypto.Protocols.IoT.edhocSuiteSHA256`,
-  `Cslib.Crypto.Protocols.IoT.edhocKDF`, `Cslib.Crypto.Protocols.IoT.edhocExporter`,
+  `Cslib.Crypto.Protocols.IoT.EDHOCHashKDF`, `Cslib.Crypto.Protocols.IoT.edhocKDF`,
+  `Cslib.Crypto.Protocols.IoT.edhocExporter`,
   `Cslib.Crypto.Protocols.IoT.edhocExportOSCOREMasterSecret`,
   `Cslib.Crypto.Protocols.IoT.edhocExportOSCOREMasterSalt`,
   `Cslib.Crypto.Protocols.IoT.deriveEDHOCByteSchedule`: RFC 9528 byte-level KDF, transcript
   hashes, key schedule, and OSCORE exporter.
 * `Cslib.Crypto.Protocols.IoT.EDHOCSigmaScheme`, `Cslib.Crypto.Protocols.IoT.EDHOCMsg1`,
   `Cslib.Crypto.Protocols.IoT.EDHOCMsg2`, `Cslib.Crypto.Protocols.IoT.EDHOCMsg3`,
-  `Cslib.Crypto.Protocols.IoT.EDHOCSession`: canonical 3-message EDHOC SIGMA-I protocol.
+  `Cslib.Crypto.Protocols.IoT.EDHOCSession`, `Cslib.Crypto.Protocols.IoT.EDHOCSessionParams`:
+  canonical 3-message EDHOC SIGMA-I protocol and shared session metadata.
 * `Cslib.Crypto.Protocols.IoT.AuthKEMEDHOCScheme`, `Cslib.Crypto.Protocols.IoT.AuthKEMMsg1`,
   `Cslib.Crypto.Protocols.IoT.AuthKEMMsg2`, `Cslib.Crypto.Protocols.IoT.AuthKEMMsg3`:
   canonical 3-message `AuthKEM-EDHOC` protocol.
@@ -147,6 +146,11 @@ theorem EDHOCLabel.toNat_injective : Function.Injective EDHOCLabel.toNat := by
   intro a b h
   cases a <;> cases b <;> first | rfl | cases h
 
+/-- Two `(EDHOCLabel, D)` PRF query keys with distinct labels compare unequal via `BEq`. -/
+theorem edhocLabel_pair_beq_false {D : Type} [DecidableEq D] {l₁ l₂ : EDHOCLabel}
+    (h : l₁ ≠ l₂) (d₁ d₂ : D) : ((l₁, d₁) == (l₂, d₂)) = false :=
+  beq_eq_false_iff_ne.mpr fun hEq => h (congrArg Prod.fst hEq)
+
 /-- Exact RFC 9528 Section 4.1.2 (locator not verified) `EDHOC_KDF` info parameter: the
 deterministic CBOR sequence `(info_label : uint, context : bstr, length : uint)`. -/
 def edhocKDFInfo (label : ℕ) (context : List Byte) (length : ℕ) : Option (List Byte) := do
@@ -216,17 +220,6 @@ structure EDHOCHashKDF where
 attribute [simp, scoped grind =] EDHOCHashKDF.hash_length EDHOCHashKDF.extract_length
   EDHOCHashKDF.expand_length
 
-/-- Canonical RFC 9528 SHA-256 / HKDF-SHA-256 suite built directly on `SHA2.sha256Bytes` and
-`HKDF.hkdfExtractSHA256` / `HKDF.hkdfExpandSHA256`. -/
-def edhocSuiteSHA256 : EDHOCHashKDF where
-  hashLen := 32
-  hash := SHA2.sha256Bytes
-  extract := HKDF.hkdfExtractSHA256
-  expand := HKDF.hkdfExpandSHA256
-  hash_length := SHA2.length_sha256Bytes
-  extract_length := HKDF.length_hkdfExtractSHA256
-  expand_length := HKDF.length_hkdfExpandSHA256
-
 /-- RFC 9528 Section 4.1.2 `EDHOC_KDF(PRK, label, context, length)`. -/
 def edhocKDF (suite : EDHOCHashKDF) (prk : List Byte) (label : ℕ) (context : List Byte)
     (length : ℕ) : List Byte :=
@@ -287,8 +280,9 @@ def edhocContext2 (cR idCredR th2 credR : List Byte) (ead2 : Option (List Byte))
     | none => []
     | some e => cborBstrBytes e
 
-/-- RFC 9528 Section 5.3.2 / 5.4.2 (locator not verified) transcript hash
-`TH_3 = H(TH_2, PLAINTEXT_2, CRED_R)` with CBOR byte-string framing. -/
+/-- Modeled transcript hash `TH_3 = H(TH_2, PLAINTEXT_2, CRED_R)` following RFC 9528 Section
+5.3.2 / 5.4.2 (locator not verified) using abstract CBOR byte-string framing around each field
+(in the wire format, `PLAINTEXT_2` is an unboxed CBOR sequence rather than a single `bstr`). -/
 def edhocTH3 (suite : EDHOCHashKDF) (th2 plaintext2 credR : List Byte) : List Byte :=
   suite.hash (cborBstrBytes th2 ++ cborBstrBytes plaintext2 ++ cborBstrBytes credR)
 
@@ -300,8 +294,9 @@ def edhocContext3 (idCredI th3 credI : List Byte) (ead3 : Option (List Byte)) : 
     | none => []
     | some e => cborBstrBytes e
 
-/-- RFC 9528 Section 5.4.2 (locator not verified) transcript hash
-`TH_4 = H(TH_3, PLAINTEXT_3, CRED_I)` with CBOR byte-string framing. -/
+/-- Modeled transcript hash `TH_4 = H(TH_3, PLAINTEXT_3, CRED_I)` following RFC 9528 Section 5.4.2
+(locator not verified) using abstract CBOR byte-string framing around each field (in the wire
+format, `PLAINTEXT_3` is an unboxed CBOR sequence rather than a single `bstr`). -/
 def edhocTH4 (suite : EDHOCHashKDF) (th3 plaintext3 credI : List Byte) : List Byte :=
   suite.hash (cborBstrBytes th3 ++ cborBstrBytes plaintext3 ++ cborBstrBytes credI)
 
@@ -442,6 +437,9 @@ inductive EDHOCRole where
   | initiator
   deriving DecidableEq, Repr
 
+instance : FinEnum EDHOCRole :=
+  FinEnum.ofList [.responder, .initiator] (by rintro (_ | _) <;> decide)
+
 /-- Typed RFC 9528 `message_1`: method, ciphersuite, ephemeral DH share `G_X`, connection ID `C_I`,
 and external authorization data `EAD_1`. -/
 structure EDHOCMsg1 (G CID EAD : Type) where
@@ -530,6 +528,27 @@ structure EDHOCSession (Cred EAD K D : Type) where
   /-- Exported OSCORE Master Salt (`EDHOC_Exporter(1, "", saltLen)`). -/
   oscoreMasterSalt : K
   deriving DecidableEq
+
+/-- Fixed public handshake metadata shared across EDHOC SIGMA-I and `AuthKEM-EDHOC` sessions. -/
+structure EDHOCSessionParams (CID Cred EAD : Type) where
+  /-- Authentication method identifier. -/
+  method : ℕ
+  /-- Selected cipher suite identifier. -/
+  suite : ℕ
+  /-- Initiator connection identifier `C_I`. -/
+  cI : CID
+  /-- Responder connection identifier `C_R`. -/
+  cR : CID
+  /-- Initiator credential identifier `ID_CRED_I`. -/
+  idCredI : Cred
+  /-- Responder credential identifier `ID_CRED_R`. -/
+  idCredR : Cred
+  /-- Initiator `EAD_1`. -/
+  ead1 : EAD
+  /-- Responder `EAD_2`. -/
+  ead2 : EAD
+  /-- Initiator `EAD_3`. -/
+  ead3 : EAD
 
 /-- Canonical typed RFC 9528 EDHOC SIGMA-I 3-message handshake scheme over an additive
 `ZMod q`-module `G`, signature scheme `Signature.Scheme`, and AEAD `NonceCipher`. -/

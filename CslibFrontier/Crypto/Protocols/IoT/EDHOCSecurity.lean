@@ -14,10 +14,7 @@ public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Crypto.Protocols.IoT.EDHOCSpec
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.GameHop
 
 /-!
@@ -28,10 +25,7 @@ reductions in `ℝ≥0` for RFC 9528 EDHOC SIGMA-I (`EDHOCSigmaScheme`), paramet
 exponent sampler `sampleExp : ProbComp (ZMod q)` with `CloseTo` transfer (enabling strict-PPT
 certificates in `CslibFrontier.Crypto.Protocols.IoT.Efficiency`):
 
-1. **Shared reusable IoT game-hop lemmas:**
-   * `advantage_bind_split_bad_iot`: support-restricted bad-event splitting.
-   * `eval_prfIdeal_two_distinct_iot`: two distinct queries to a finite ideal PRF return
-     independent uniform draws.
+1. **Shared reusable IoT exporter-tail game-hop lemma:**
    * `edhocExporterTail_adv_le`: reusable two-hop reduction replacing
      `(PRK_out, OSCORE Master Secret, OSCORE Master Salt)` (starting from uniform `PRK_out`) with
      three independent uniform keys via `KeyDerivation.advantage` on `PRK_exporter` and
@@ -114,71 +108,6 @@ open scoped NNReal ENNReal
     let (x₁, x₂) ← A
     return decide (x₁ ≠ x₂ ∧ f x₁ = f x₂)
 
-/-- Support-restricted bad-event split: when two games over `μ` agree on every supported `a` with
-`bad a = false` and `good a = false`, their advantage is bounded by `Pr[bad]` plus the advantage
-of the `good`-filtered games. -/
-theorem advantage_bind_split_bad_iot {α : Type*} (μ : PMF α) (bad good : α → Bool)
-    (f g : α → Game)
-    (hagree : ∀ a ∈ μ.support, bad a = false → good a = false → f a = g a) :
-    Game.advantage (μ.bind f) (μ.bind g) ≤
-      Game.succProbability (μ.bind fun a => PMF.pure (bad a)) +
-        Game.advantage (μ.bind fun a => if good a then f a else PMF.pure false)
-          (μ.bind fun a => if good a then g a else PMF.pure false) := by
-  let m : α → Game := fun a => if good a then f a else g a
-  have h1 : Game.advantage (μ.bind f) (μ.bind m) ≤
-      Game.succProbability (μ.bind fun a => PMF.pure (bad a)) := by
-    have hnn1 : Game.succProbability (μ.bind f) ≤
-        Game.succProbability (μ.bind m) +
-          Game.succProbability (μ.bind fun a => PMF.pure (bad a)) :=
-      Game.succProbability_bind_le_add_on_support μ fun a ha => by
-        cases hg : good a
-        · cases hb : bad a
-          · simp [m, hg, hagree a ha hb hg]
-          · simp only [m, hg, Bool.false_eq_true, ↓reduceIte, Game.succProbability,
-              PMF.pure_apply_self, ENNReal.toNNReal_one]
-            exact (Game.succProbability_le_one _).trans le_add_self
-        · simp [m, hg]
-    have hnn2 : Game.succProbability (μ.bind m) ≤
-        Game.succProbability (μ.bind f) +
-          Game.succProbability (μ.bind fun a => PMF.pure (bad a)) :=
-      Game.succProbability_bind_le_add_on_support μ fun a ha => by
-        cases hg : good a
-        · cases hb : bad a
-          · simp [m, hg, hagree a ha hb hg]
-          · simp only [m, hg, Bool.false_eq_true, ↓reduceIte, Game.succProbability,
-              PMF.pure_apply_self, ENNReal.toNNReal_one]
-            exact (Game.succProbability_le_one _).trans le_add_self
-        · simp [m, hg]
-    rw [Game.advantage, NNReal.nnDist_eq]
-    exact max_le (tsub_le_iff_left.mpr hnn1) (tsub_le_iff_left.mpr hnn2)
-  have h2 : Game.advantage (μ.bind m) (μ.bind g) =
-      Game.advantage (μ.bind fun a => if good a then f a else PMF.pure false)
-        (μ.bind fun a => if good a then g a else PMF.pure false) := by
-    simpa only [one_mul] using Game.advantage_eq_mul_of_sub_eq (c := 1) <|
-      Game.succProbability_bind_gap μ m g (fun a => if good a then f a else PMF.pure false)
-        (fun a => if good a then g a else PMF.pure false) 1 fun a _ => by
-          cases hg : good a
-          · simp [m, hg]
-          · simp [m, hg]
-  exact (Game.advantage_triangle (μ.bind f) (μ.bind m) (μ.bind g)).trans
-    (add_le_add h1 (le_of_eq h2))
-
-/-- Two distinct queries to a finite ideal PRF return two independent uniform draws from `R`. -/
-theorem eval_prfIdeal_two_distinct_iot {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (q₁ q₂ : D) (hne : q₁ ≠ q₂) (cont : R → R → ProbComp Bool) :
-    (PMF.uniformOfFintype (D → R)).bind (fun f => ProbComp.eval (cont (f q₁) (f q₂))) =
-      (PMF.uniformOfFintype R).bind fun v₁ =>
-        (PMF.uniformOfFintype R).bind fun v₂ => ProbComp.eval (cont v₁ v₂) := by
-  have h := PRF.eval_idealExperiment_eq_runWith_memoize ((do
-    let v₁ ← ProbOracleComp.query q₁
-    let v₂ ← ProbOracleComp.query q₂
-    ProbOracleComp.sample (cont v₁ v₂)) : ProbOracleComp (fun _ : D => R) Bool)
-  simpa only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_sample,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample,
-    memoize, List.lookup, beq_eq_false_iff_ne.mpr hne.symm, pmf_norm,
-    show (fun x : Bool => x) = id from rfl, PMF.map_id] using h
-
 /-- Shared exporter-tail PRF reduction: samples `v ← sampleV` and `uOut ← $ᵗ K`, queries the
 `Bool → K` exporter oracle on `false` (OSCORE Master Secret) and `true` (OSCORE Master Salt), and
 runs `cont`. -/
@@ -258,7 +187,7 @@ theorem edhocExporterTail_adv_le {V K D : Type} [Fintype K] [Nonempty K]
         rw [PMF.bind_comm]
       refine PMF.bind_congr_on_support _ _ _ fun v _ => (PMF.bind_comm _ _ _).symm
     · peel_binds v uOut
-      exact (eval_prfIdeal_two_distinct_iot false true (by decide) (cont v uOut)).symm
+      exact (PRF.eval_ideal_two false true (by decide) (cont v uOut)).symm
   calc
     Game.advantage _ _ ≤ Game.advantage _ mid + Game.advantage mid _ :=
       Game.advantage_triangle _ mid _
@@ -328,32 +257,11 @@ variable {G K D CID Cred EAD PK SK Sig CT3 St₁ St₂ St₃ : Type} {q : ℕ}
 @[expose] def msg3BindingHash (b : EDHOCMsg3Binding D Cred EAD) : D :=
   S.hashCtx3 b.idCredI b.th3 b.ead3
 
-/-- Fixed public handshake metadata for an honest EDHOC SIGMA-I session pair. -/
-structure SessionParams (CID Cred EAD : Type) where
-  /-- Authentication method identifier. -/
-  method : ℕ
-  /-- Selected cipher suite identifier. -/
-  suite : ℕ
-  /-- Initiator connection identifier `C_I`. -/
-  cI : CID
-  /-- Responder connection identifier `C_R`. -/
-  cR : CID
-  /-- Initiator credential identifier `ID_CRED_I`. -/
-  idCredI : Cred
-  /-- Responder credential identifier `ID_CRED_R`. -/
-  idCredR : Cred
-  /-- Initiator `EAD_1`. -/
-  ead1 : EAD
-  /-- Responder `EAD_2`. -/
-  ead2 : EAD
-  /-- Initiator `EAD_3`. -/
-  ead3 : EAD
-
 /-- **Active EDHOC SIGMA-I Transcript-Consistency Experiment:** honest Initiator and Responder run
 with active MITM `M`. Attacker wins iff BOTH parties accept AND disagree on ANY authenticated
 field (`message_1`, `G_Y`, `C_R`, `ID_CRED_R`, `EAD_2`, `ID_CRED_I`, or `EAD_3`). -/
 @[expose] noncomputable def edhocSigmaConsistencyExperiment
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) : Experiment := do
   let (pkI, skI) ← S.sigScheme.keyGen
   let (pkR, skR) ← S.sigScheme.keyGen
@@ -386,7 +294,7 @@ honest Initiator and Responder run with active MITM `A`; `A.guess` learns BOTH l
 keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, OSCORE Master Salt)`
 (`bit = false`) or three independent uniform keys (`bit = true`) when Initiator accepts. -/
 @[expose] noncomputable def edhocSigmaKeyIndExperiment
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (bit : Bool) : Experiment := do
   let (pkI, skI) ← S.sigScheme.keyGen
@@ -414,7 +322,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
 
 /-- **Responder 1-time EUF-CMA Forger (`edhocSigmaToRespSigForger`)**. -/
 @[expose] def edhocSigmaToRespSigForger
-    (sampleExp : ProbComp (ZMod q)) (p : SessionParams CID Cred EAD)
+    (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     PK → ProbOracleComp (fun _ : EDHOCSignMsg D K => Sig) (EDHOCSignMsg D K × Sig) :=
   fun pkR => do
@@ -440,7 +348,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
 
 /-- **Initiator 1-time EUF-CMA Forger (`edhocSigmaToInitSigForger`)**. -/
 @[expose] def edhocSigmaToInitSigForger [Inhabited Sig]
-    (sampleExp : ProbComp (ZMod q)) (p : SessionParams CID Cred EAD)
+    (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     PK → ProbOracleComp (fun _ : EDHOCSignMsg D K => Sig) (EDHOCSignMsg D K × Sig) :=
   fun pkI => do
@@ -478,7 +386,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
 
 /-- **`context_2` CRHF Collision Finder (`edhocSigmaToMsg2CRHF`)**. -/
 @[expose] def edhocSigmaToMsg2CRHF
-    (sampleExp : ProbComp (ZMod q)) (p : SessionParams CID Cred EAD)
+    (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     ProbComp (EDHOCMsg2Binding G CID Cred EAD × EDHOCMsg2Binding G CID Cred EAD) := do
   let (pkI, _) ← S.sigScheme.keyGen
@@ -497,7 +405,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
 
 /-- **`context_3` CRHF Collision Finder (`edhocSigmaToMsg3CRHF`)**. -/
 @[expose] def edhocSigmaToMsg3CRHF
-    (sampleExp : ProbComp (ZMod q)) (p : SessionParams CID Cred EAD)
+    (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     ProbComp (EDHOCMsg3Binding D Cred EAD × EDHOCMsg3Binding D Cred EAD) := do
   let (pkI, skI) ← S.sigScheme.keyGen
@@ -523,7 +431,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
 
 /-- Shared matched-transcript runner for EDHOC SIGMA-I key-indistinguishability hops. -/
 @[expose] def edhocSigmaMatchedRunner
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (pkI : PK) (skI : SK) (pkR : PK) (skR : SK) (X Y : G)
     (f : EDHOCLabel × D → K) (optOverride : Option (K × K × K)) : Experiment := do
@@ -569,7 +477,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
         A.guess st₃ skI skR none
 
 /-- **DDH Reduction (`edhocSigmaToDDH`)** (real-key branch). -/
-@[expose] def edhocSigmaToDDH (p : SessionParams CID Cred EAD)
+@[expose] def edhocSigmaToDDH (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (X Y Z : G) : Experiment := do
   let (pkI, skI) ← S.sigScheme.keyGen
@@ -580,7 +488,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
   S.edhocSigmaMatchedRunner p A pkI skI pkR skR X Y (fun (lbl, d) => S.expand prk2e lbl d) none
 
 /-- **Ideal-branch DDH Reduction (`edhocSigmaToDDHIdeal`)**. -/
-@[expose] noncomputable def edhocSigmaToDDHIdeal (p : SessionParams CID Cred EAD)
+@[expose] noncomputable def edhocSigmaToDDHIdeal (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (X Y Z : G) : Experiment := do
   let (pkI, skI) ← S.sigScheme.keyGen
@@ -595,7 +503,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
     (fun (lbl, d) => S.expand prk2e lbl d) (some (uOut, uMS, uSalt))
 
 /-- **HKDF-Extract `PRK_2e` KDF Reduction (`edhocSigmaToPRK2eKDF`)** (real-key branch). -/
-@[expose] def edhocSigmaToPRK2eKDF (p : SessionParams CID Cred EAD)
+@[expose] def edhocSigmaToPRK2eKDF (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (xy : G × G) (prk2e : K) : Experiment := do
   let (pkI, skI) ← S.sigScheme.keyGen
@@ -604,7 +512,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
     (fun (lbl, d) => S.expand prk2e lbl d) none
 
 /-- **Ideal-branch `PRK_2e` KDF Reduction (`edhocSigmaToPRK2eKDFIdeal`)**. -/
-@[expose] noncomputable def edhocSigmaToPRK2eKDFIdeal (p : SessionParams CID Cred EAD)
+@[expose] noncomputable def edhocSigmaToPRK2eKDFIdeal (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (xy : G × G) (prk2e : K) : Experiment := do
   let (pkI, skI) ← S.sigScheme.keyGen
@@ -618,7 +526,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
 /-- Parameterized `PRK_2e` Expand PRF reduction (`ideal = false` yields the real-key branch,
 `ideal = true` yields the ideal-key branch). -/
 @[expose] noncomputable def edhocSigmaToPRK2ePRFAux (ideal : Bool)
-    (sampleExp : ProbComp (ZMod q)) (p : SessionParams CID Cred EAD)
+    (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃) :
     ProbOracleComp (fun _ : EDHOCLabel × D => K) Bool := do
   let (pkI, skI) ← ProbOracleComp.sample S.sigScheme.keyGen
@@ -673,14 +581,14 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
 
 /-- **HKDF-Expand `PRK_2e` PRF Reduction (`edhocSigmaToPRK2ePRF`)** (real-key branch). -/
 @[expose] noncomputable def edhocSigmaToPRK2ePRF
-    (sampleExp : ProbComp (ZMod q)) (p : SessionParams CID Cred EAD)
+    (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃) :
     ProbOracleComp (fun _ : EDHOCLabel × D => K) Bool :=
   S.edhocSigmaToPRK2ePRFAux false sampleExp p A
 
 /-- **Ideal-branch `PRK_2e` PRF Reduction (`edhocSigmaToPRK2ePRFIdeal`)**. -/
 @[expose] noncomputable def edhocSigmaToPRK2ePRFIdeal
-    (sampleExp : ProbComp (ZMod q)) (p : SessionParams CID Cred EAD)
+    (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃) :
     ProbOracleComp (fun _ : EDHOCLabel × D => K) Bool :=
   S.edhocSigmaToPRK2ePRFAux true sampleExp p A
@@ -689,7 +597,7 @@ keys `(skI, skR)` and receives either the real `(PRK_out, OSCORE Master Secret, 
 at-most-6 uniform keys lazily sampled by `edhocSigmaToPRK2ePRF` (never sampling a full random
 function table). -/
 @[expose] noncomputable def edhocSigmaPostView
-    (sampleExp : ProbComp (ZMod q)) (p : SessionParams CID Cred EAD)
+    (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃) :
     ProbComp (Option (St₃ × SK × SK × Bool)) := do
   let (pkI, skI) ← S.sigScheme.keyGen
@@ -776,7 +684,7 @@ private structure FullTrace (G K D CID Cred EAD PK SK Sig CT3 St₃ : Type) wher
   optMsg3R : Option (EDHOCMsg3 CT3)
   st₃ : St₃
 
-private def runFullTrace (sampleExp : ProbComp (ZMod q)) (p : SessionParams CID Cred EAD)
+private def runFullTrace (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     ProbComp (FullTrace (q := q) G K D CID Cred EAD PK SK Sig CT3 St₃) := do
   let (pkI, skI) ← S.sigScheme.keyGen
@@ -810,12 +718,12 @@ omit [Fintype K] [Nonempty K] [Fintype D] [DecidableEq G] [DecidableEq K] [Decid
   [DecidableEq CID] [DecidableEq Cred] [DecidableEq EAD] [DecidableEq Sig] [Inhabited Sig] in
 private theorem closeTo_runFullTrace (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
     (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     CloseTo (ProbComp.eval (S.runFullTrace ($ᵗ ZMod q) p M))
       (ProbComp.eval (S.runFullTrace sampleExp p M)) ((2 * δ : ℝ≥0) : ℝ≥0∞) := by
   simp only [runFullTrace, ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine CloseTo.bind_right _ fun _ _ => CloseTo.bind_right _ fun _ _ => ?_
+  peel_binds keysI keysR
   simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _
 
 private def traceRespForged
@@ -824,7 +732,7 @@ private def traceRespForged
     decide (⟨.responder, tr.ctx2I, tr.mac2I⟩ ≠
       (⟨.responder, tr.ctx2R, tr.mac2R⟩ : EDHOCSignMsg D K))
 
-private def traceMsg2Coll (p : SessionParams CID Cred EAD)
+private def traceMsg2Coll (p : EDHOCSessionParams CID Cred EAD)
     (tr : FullTrace (q := q) G K D CID Cred EAD PK SK Sig CT3 St₃) : Bool :=
   let b2I : EDHOCMsg2Binding G CID Cred EAD :=
     ⟨tr.gYI, tr.msg1I, tr.pt2I.cR, tr.pt2I.idCredR, tr.pt2I.ead2⟩
@@ -848,7 +756,7 @@ private def traceInitForged
             (⟨.initiator, tr.ctx3I, tr.mac3I⟩ : EDHOCSignMsg D K))
         else true)
 
-private def traceMsg3Coll (p : SessionParams CID Cred EAD)
+private def traceMsg3Coll (p : EDHOCSessionParams CID Cred EAD)
     (tr : FullTrace (q := q) G K D CID Cred EAD PK SK Sig CT3 St₃) : Bool :=
   match tr.optMsg3R with
   | none => false
@@ -863,7 +771,7 @@ private def traceMsg3Coll (p : SessionParams CID Cred EAD)
 omit [NeZero q] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq G] [DecidableEq K] [DecidableEq D]
   [DecidableEq CID] [DecidableEq Cred] [DecidableEq EAD] [DecidableEq Sig] [Inhabited Sig] in
 private theorem trace_support_invariants (sampleExp : ProbComp (ZMod q))
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     {tr : FullTrace (q := q) G K D CID Cred EAD PK SK Sig CT3 St₃}
     (htr : tr ∈ (ProbComp.eval (S.runFullTrace sampleExp p M)).support) :
@@ -903,7 +811,7 @@ private lemma pmf_bind_pure_const {α β : Type} (p : PMF α) (f : α → PMF β
 omit [NeZero q] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq G] [DecidableEq CID]
   [DecidableEq Cred] [DecidableEq EAD] [DecidableEq Sig] in
 private theorem eval_oneTimeEufCma_respForger (sampleExp : ProbComp (ZMod q))
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     (S.sigScheme.oneTimeEufCmaExperiment
       (S.edhocSigmaToRespSigForger sampleExp p M)).succProbability =
@@ -927,7 +835,7 @@ private theorem eval_oneTimeEufCma_respForger (sampleExp : ProbComp (ZMod q))
 omit [NeZero q] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq K] [DecidableEq Sig]
   [Inhabited Sig] in
 private theorem eval_msg2CRHF (sampleExp : ProbComp (ZMod q))
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     crhfCollisionProb S.msg2BindingHash (S.edhocSigmaToMsg2CRHF sampleExp p M) =
       Game.succProbability ((ProbComp.eval (S.runFullTrace sampleExp p M)).bind fun tr =>
@@ -944,7 +852,7 @@ private theorem eval_msg2CRHF (sampleExp : ProbComp (ZMod q))
 omit [NeZero q] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq G] [DecidableEq K]
   [DecidableEq CID] [DecidableEq Sig] [Inhabited Sig] in
 private theorem eval_msg3CRHF (sampleExp : ProbComp (ZMod q))
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     crhfCollisionProb S.msg3BindingHash (S.edhocSigmaToMsg3CRHF sampleExp p M) =
       Game.succProbability ((ProbComp.eval (S.runFullTrace sampleExp p M)).bind fun tr =>
@@ -969,12 +877,45 @@ private theorem eval_msg3CRHF (sampleExp : ProbComp (ZMod q))
 omit [NeZero q] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq G] [DecidableEq CID]
   [DecidableEq Cred] [DecidableEq EAD] [DecidableEq Sig] in
 private theorem succProb_traceInitForged_le (sampleExp : ProbComp (ZMod q))
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     Game.succProbability ((ProbComp.eval (S.runFullTrace sampleExp p M)).bind fun tr =>
       PMF.pure (S.traceInitForged tr)) ≤
     (S.sigScheme.oneTimeEufCmaExperiment
       (S.edhocSigmaToInitSigForger sampleExp p M)).succProbability := by
+  have hStep (pkI : PK) (stR : RespState (q := q) G K D CID Cred EAD)
+      (optM3 : Option (EDHOCMsg3 CT3)) (log : List (EDHOCSignMsg D K × Sig))
+      (o : EDHOCSignMsg D K → List (EDHOCSignMsg D K × Sig) →
+        PMF (Sig × List (EDHOCSignMsg D K × Sig)))
+      (predL : EDHOCSignMsg D K → Bool)
+      (hPred : ∀ m, predL m = decide (m ∉ log.map Prod.fst)) :
+      Game.succProbability (PMF.pure (match optM3 with
+        | none => false
+        | some msg3R => match S.aead3.decrypt stR.k3 msg3R.ciphertext3 stR.th3 stR.iv3 with
+          | none => false
+          | some pt3R =>
+            let ctx3R := S.hashCtx3 pt3R.idCredI stR.th3 pt3R.ead3
+            let mac3R := S.expand stR.prk3e2m .mac3 ctx3R
+            S.sigScheme.verify pkI ⟨.initiator, ctx3R, mac3R⟩ pt3R.sig3 &&
+              predL ⟨.initiator, ctx3R, mac3R⟩)) ≤
+      Game.succProbability ((ProbOracleComp.runWith o (match optM3 with
+        | none => pure (⟨.initiator, stR.th3, stR.k3⟩, default)
+        | some msg3R => match S.aead3.decrypt stR.k3 msg3R.ciphertext3 stR.th3 stR.iv3 with
+          | none => pure (⟨.initiator, stR.th3, stR.k3⟩, default)
+          | some pt3R =>
+            let ctx3R := S.hashCtx3 pt3R.idCredI stR.th3 pt3R.ead3
+            pure (⟨.initiator, ctx3R, S.expand stR.prk3e2m .mac3 ctx3R⟩, pt3R.sig3)) log).bind
+        fun x => PMF.pure (S.sigScheme.verify pkI x.1.1 x.1.2 &&
+          decide (x.1.1 ∉ x.2.map Prod.fst))) := by
+    cases optM3 with
+    | none => simp [Game.succProbability]
+    | some msg3R =>
+      dsimp only
+      cases S.aead3.decrypt stR.k3 msg3R.ciphertext3 stR.th3 stR.iv3 with
+      | none => simp [Game.succProbability]
+      | some pt3R =>
+        simp only [ProbOracleComp.runWith_pure, pmf_norm, hPred]
+        exact le_rfl
   simp only [Signature.Scheme.oneTimeEufCmaExperiment, forgeExperiment,
     edhocSigmaToInitSigForger, runFullTrace, resp1, init2, traceInitForged,
     Experiment.succProbability, ProbOracleComp.runLogWith, ProbOracleComp.eval_runState,
@@ -990,50 +931,24 @@ private theorem succProb_traceInitForged_le (sampleExp : ProbComp (ZMod q))
   split_ifs with hv
   · simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      Signer.oneTime_nil, Signer.ofSign_apply, List.nil_append, pmf_norm]
+      Signer.oneTime_nil, Signer.ofSign_apply, List.nil_append, init2WithSig, hv, ↓reduceIte,
+      Option.isSome_some, pmf_norm]
     refine Game.succProbability_bind_mono_on_support _ fun sig3 _ =>
-      Game.succProbability_bind_mono_on_support _ fun p3 _ => ?_
-    cases p3.1 with
-    | none =>
-      simp only [Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-        ENNReal.toNNReal_zero]
-      exact zero_le
-    | some m3 =>
-      cases hDec : S.aead3.decrypt (S.resp1WithSig y p.cR p.idCredR p.ead2 p1.1 sig2).2.k3
-          m3.ciphertext3 (S.resp1WithSig y p.cR p.idCredR p.ead2 p1.1 sig2).2.th3
-          (S.resp1WithSig y p.cR p.idCredR p.ead2 p1.1 sig2).2.iv3 with
-      | none =>
-        simp only [hDec, Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-          ENNReal.toNNReal_zero]
-        exact zero_le
-      | some pt3R =>
-        simp only [hDec, ProbOracleComp.runWith_pure, List.map_cons, List.map_nil,
-          List.mem_singleton, init2WithSig, hv, ↓reduceIte, Option.isSome_some, pmf_norm]
-        rw [Bool.and_comm]
+      Game.succProbability_bind_mono_on_support _ fun p3 _ =>
+        hStep keysI.1 (S.resp1WithSig y p.cR p.idCredR p.ead2 p1.1 sig2).2 p3.1 _ _
+          (fun m => decide (m ≠ _)) fun m => by
+            simp only [List.map_cons, List.map_nil, List.mem_singleton, ne_eq]
   · simp only [ProbComp.eval_pure, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_sample, Option.map_none, pmf_norm]
-    refine Game.succProbability_bind_mono_on_support _ fun p3 _ => ?_
-    cases p3.1 with
-    | none =>
-      simp only [Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-        ENNReal.toNNReal_zero]
-      exact zero_le
-    | some m3 =>
-      cases hDec : S.aead3.decrypt (S.resp1WithSig y p.cR p.idCredR p.ead2 p1.1 sig2).2.k3
-          m3.ciphertext3 (S.resp1WithSig y p.cR p.idCredR p.ead2 p1.1 sig2).2.th3
-          (S.resp1WithSig y p.cR p.idCredR p.ead2 p1.1 sig2).2.iv3 with
-      | none =>
-        simp only [hDec, Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-          ENNReal.toNNReal_zero]
-        exact zero_le
-      | some pt3R =>
-        simp only [hDec, ProbOracleComp.runWith_pure, List.map_nil, List.not_mem_nil,
-          not_false_eq_true, decide_true, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-          Bool.and_true, pmf_norm, le_refl]
+      ProbOracleComp.runWith_sample, Option.map_none, Option.isSome_none, Bool.false_eq_true,
+      ↓reduceIte, pmf_norm]
+    refine Game.succProbability_bind_mono_on_support _ fun p3 _ =>
+      hStep keysI.1 (S.resp1WithSig y p.cR p.idCredR p.ead2 p1.1 sig2).2 p3.1 _ _
+        (fun _ => true) fun _ => by
+          simp only [List.map_nil, List.not_mem_nil, not_false_eq_true, decide_true]
 
 omit [NeZero q] [Fintype K] [Nonempty K] [Fintype D] [DecidableEq Sig] [Inhabited Sig] in
 private theorem consistency_pointwise (sampleExp : ProbComp (ZMod q))
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     {tr : FullTrace (q := q) G K D CID Cred EAD PK SK Sig CT3 St₃}
     (htr : tr ∈ (ProbComp.eval (S.runFullTrace sampleExp p M)).support)
@@ -1049,70 +964,50 @@ private theorem consistency_pointwise (sampleExp : ProbComp (ZMod q))
     (S.traceInitForged tr || S.traceMsg3Coll p tr) = true := by
   obtain ⟨hCtx2I, hCtx2R, hCtx3I, hEad2R, hInv⟩ := S.trace_support_invariants sampleExp p M htr
   obtain ⟨hVer2, hEad2I⟩ := hInv pairI hInit
+  let b2I : EDHOCMsg2Binding G CID Cred EAD :=
+    ⟨tr.gYI, tr.msg1I, tr.pt2I.cR, tr.pt2I.idCredR, tr.pt2I.ead2⟩
+  let b2R : EDHOCMsg2Binding G CID Cred EAD := ⟨tr.gYR, tr.msg1R, p.cR, p.idCredR, p.ead2⟩
   simp only [resp2] at hResp
   cases hDec : S.aead3.decrypt tr.stR.k3 msg3R.ciphertext3 tr.stR.th3 tr.stR.iv3 with
   | none => simp [hDec] at hResp
   | some pt3R =>
     simp only [hDec] at hResp
-    by_cases hv3 : S.sigScheme.verify tr.pkI
-        ⟨.initiator, S.hashCtx3 pt3R.idCredI tr.stR.th3 pt3R.ead3,
-          S.expand tr.stR.prk3e2m .mac3 (S.hashCtx3 pt3R.idCredI tr.stR.th3 pt3R.ead3)⟩
-        pt3R.sig3 = true
-    · simp only [hv3, ↓reduceIte, Option.some.injEq] at hResp
-      subst hResp
-      by_cases hb2 :
-          (⟨tr.gYI, tr.msg1I, tr.pt2I.cR, tr.pt2I.idCredR, tr.pt2I.ead2⟩ :
-            EDHOCMsg2Binding G CID Cred EAD) =
-          ⟨tr.gYR, tr.msg1R, p.cR, p.idCredR, p.ead2⟩
-      · have hEad2 : pairI.2.ead2 = tr.stR.ead2 := by
-          rw [hEad2I, hEad2R]
-          exact congrArg EDHOCMsg2Binding.ead2 hb2
-        have hb3Ne :
-            (⟨pt3R.idCredI, tr.stR.th3, pt3R.ead3⟩ : EDHOCMsg3Binding D Cred EAD) ≠
-            ⟨p.idCredI, tr.th3I, p.ead3⟩ := by
-          intro hEq
-          rcases hDisagree with h | h | h | h
-          · exact h hb2
-          · exact h (congrArg EDHOCMsg3Binding.idCredI hEq)
-          · exact h (congrArg EDHOCMsg3Binding.ead3 hEq)
-          · exact h hEad2
-        right
-        by_cases hc3 : S.msg3BindingHash ⟨pt3R.idCredI, tr.stR.th3, pt3R.ead3⟩ =
-            S.msg3BindingHash ⟨p.idCredI, tr.th3I, p.ead3⟩
-        · have hcol :
-              (⟨pt3R.idCredI, tr.stR.th3, pt3R.ead3⟩ : EDHOCMsg3Binding D Cred EAD) ≠
-                ⟨p.idCredI, tr.th3I, p.ead3⟩ ∧
-              S.msg3BindingHash ⟨pt3R.idCredI, tr.stR.th3, pt3R.ead3⟩ =
-                S.msg3BindingHash ⟨p.idCredI, tr.th3I, p.ead3⟩ := ⟨hb3Ne, hc3⟩
-          simp only [traceMsg3Coll, hM3, hDec, decide_eq_true hcol, Bool.or_true]
-        · have hMsgNe :
-              (⟨.initiator, S.hashCtx3 pt3R.idCredI tr.stR.th3 pt3R.ead3,
-                S.expand tr.stR.prk3e2m .mac3
-                  (S.hashCtx3 pt3R.idCredI tr.stR.th3 pt3R.ead3)⟩ :
-                EDHOCSignMsg D K) ≠ ⟨.initiator, tr.ctx3I, tr.mac3I⟩ := fun hEq => by
-            apply hc3
-            simpa only [msg3BindingHash, hCtx3I] using congrArg EDHOCSignMsg.contextDigest hEq
-          simp only [traceInitForged, hM3, hDec, hInit, Option.isSome_some, ↓reduceIte,
-            hv3, decide_eq_true hMsgNe, Bool.true_and, Bool.true_or]
-      · left
-        by_cases hc2 : S.msg2BindingHash
-            ⟨tr.gYI, tr.msg1I, tr.pt2I.cR, tr.pt2I.idCredR, tr.pt2I.ead2⟩ =
-            S.msg2BindingHash ⟨tr.gYR, tr.msg1R, p.cR, p.idCredR, p.ead2⟩
-        · have hcol :
-              (⟨tr.gYI, tr.msg1I, tr.pt2I.cR, tr.pt2I.idCredR, tr.pt2I.ead2⟩ :
-                EDHOCMsg2Binding G CID Cred EAD) ≠
-                ⟨tr.gYR, tr.msg1R, p.cR, p.idCredR, p.ead2⟩ ∧
-              S.msg2BindingHash ⟨tr.gYI, tr.msg1I, tr.pt2I.cR, tr.pt2I.idCredR, tr.pt2I.ead2⟩ =
-                S.msg2BindingHash ⟨tr.gYR, tr.msg1R, p.cR, p.idCredR, p.ead2⟩ := ⟨hb2, hc2⟩
-          simp only [traceMsg2Coll, decide_eq_true hcol, Bool.or_true]
-        · have hMsgNe :
-              (⟨.responder, tr.ctx2I, tr.mac2I⟩ : EDHOCSignMsg D K) ≠
-                ⟨.responder, tr.ctx2R, tr.mac2R⟩ := fun hEq =>
-            hc2 (by
-              rw [← hCtx2I, ← hCtx2R]
-              exact congrArg EDHOCSignMsg.contextDigest hEq)
-          simp only [traceRespForged, hVer2, decide_eq_true hMsgNe, Bool.true_and, Bool.true_or]
-    · simp [hv3] at hResp
+    split_ifs at hResp with hv3
+    simp only [Option.some.injEq] at hResp
+    subst hResp
+    by_cases hb2 : b2I = b2R
+    · have hEad2 : pairI.2.ead2 = tr.stR.ead2 := by
+        rw [hEad2I, hEad2R]
+        exact congrArg EDHOCMsg2Binding.ead2 hb2
+      have hb3Ne : (⟨pt3R.idCredI, tr.stR.th3, pt3R.ead3⟩ : EDHOCMsg3Binding D Cred EAD) ≠
+          ⟨p.idCredI, tr.th3I, p.ead3⟩ := fun hEq => by
+        rcases hDisagree with h | h | h | h
+        · exact h hb2
+        · exact h (congrArg EDHOCMsg3Binding.idCredI hEq)
+        · exact h (congrArg EDHOCMsg3Binding.ead3 hEq)
+        · exact h hEad2
+      right
+      by_cases hc3 : S.msg3BindingHash ⟨pt3R.idCredI, tr.stR.th3, pt3R.ead3⟩ =
+          S.msg3BindingHash ⟨p.idCredI, tr.th3I, p.ead3⟩
+      · simp only [traceMsg3Coll, hM3, hDec, hb3Ne, hc3, ne_eq, not_false_eq_true, and_self,
+          decide_true, Bool.or_true]
+      · have hMsgNe : (⟨.initiator, S.hashCtx3 pt3R.idCredI tr.stR.th3 pt3R.ead3,
+            S.expand tr.stR.prk3e2m .mac3 (S.hashCtx3 pt3R.idCredI tr.stR.th3 pt3R.ead3)⟩ :
+            EDHOCSignMsg D K) ≠ ⟨.initiator, tr.ctx3I, tr.mac3I⟩ := fun hEq =>
+          hc3 (by simpa only [msg3BindingHash, hCtx3I] using
+            congrArg EDHOCSignMsg.contextDigest hEq)
+        simp only [traceInitForged, hM3, hDec, hInit, Option.isSome_some, ↓reduceIte,
+          hv3, decide_eq_true hMsgNe, Bool.true_and, Bool.true_or]
+    · left
+      by_cases hc2 : S.msg2BindingHash b2I = S.msg2BindingHash b2R
+      · simp only [traceMsg2Coll, b2I, b2R] at hc2 hb2 ⊢
+        simp only [hb2, hc2, ne_eq, not_false_eq_true, and_self, decide_true, Bool.or_true]
+      · have hMsgNe : (⟨.responder, tr.ctx2I, tr.mac2I⟩ : EDHOCSignMsg D K) ≠
+            ⟨.responder, tr.ctx2R, tr.mac2R⟩ := fun hEq =>
+          hc2 (by
+            rw [← hCtx2I, ← hCtx2R]
+            exact congrArg EDHOCSignMsg.contextDigest hEq)
+        simp only [traceRespForged, hVer2, decide_eq_true hMsgNe, Bool.true_and, Bool.true_or]
 
 omit [Fintype K] [Nonempty K] [Fintype D] [DecidableEq Sig] in
 /-- **Active EDHOC SIGMA-I Mutual Authentication & Transcript Consistency Reduction:**
@@ -1122,7 +1017,7 @@ the probability that honest Initiator and Responder both accept while disagreein
 1-time EUF-CMA plus `context_2` and `context_3` collision resistance (plus `2 * δ`). -/
 theorem edhocSigma_transcriptConsistency_adv_le (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
     (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
     (S.edhocSigmaConsistencyExperiment p M).succProbability ≤
       (S.sigScheme.oneTimeEufCmaExperiment
@@ -1153,15 +1048,13 @@ theorem edhocSigma_transcriptConsistency_adv_le (sampleExp : ProbComp (ZMod q)) 
       ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, winPred]
     congr 1
     peel_binds keysI keysR x y p1 sig2 p2 optInit p3
-    cases optInit with
-    | none => simp only [ProbComp.eval_pure]
-    | some pairI =>
-      cases p3.1 with
+    rcases optInit with _ | ⟨_, _⟩
+    · simp only [ProbComp.eval_pure]
+    · cases p3.1 with
       | none => simp only [ProbComp.eval_pure]
       | some m3 =>
-        cases hResp : S.resp2 keysI.1 (S.resp1WithSig y p.cR p.idCredR p.ead2 p1.1 sig2).2 m3 with
-        | none => simp only [hResp, ProbComp.eval_pure]
-        | some sessR => simp only [hResp, ProbComp.eval_pure]
+        cases hResp : S.resp2 keysI.1 (S.resp1WithSig y p.cR p.idCredR p.ead2 p1.1 sig2).2 m3 <;>
+          simp only [hResp, ProbComp.eval_pure]
   have hShift :
       Game.succProbability ((ProbComp.eval (S.runFullTrace ($ᵗ ZMod q) p M)).bind fun tr =>
           PMF.pure (winPred tr)) ≤
@@ -1175,19 +1068,15 @@ theorem edhocSigma_transcriptConsistency_adv_le (sampleExp : ProbComp (ZMod q)) 
         (S.traceRespForged tr || S.traceMsg2Coll p tr) = true ∨
         (S.traceInitForged tr || S.traceMsg3Coll p tr) = true := by
     intro tr htr hwin
-    simp only [winPred] at hwin
-    cases hInit : tr.optInit with
-    | none => simp [hInit] at hwin
-    | some pairI =>
-      cases hM3 : tr.optMsg3R with
-      | none => simp [hInit, hM3] at hwin
-      | some msg3R =>
-        simp only [hInit, hM3] at hwin
-        cases hResp : S.resp2 tr.pkI tr.stR msg3R with
-        | none => simp [hResp] at hwin
-        | some sessR =>
-          simp only [hResp, decide_eq_true_eq] at hwin
-          exact S.consistency_pointwise sampleExp p M htr hInit hM3 hResp hwin
+    rcases hInit : tr.optInit with _ | pairI <;> rcases hM3 : tr.optMsg3R with _ | msg3R
+    · simp [winPred, hInit] at hwin
+    · simp [winPred, hInit] at hwin
+    · simp [winPred, hInit, hM3] at hwin
+    · cases hResp : S.resp2 tr.pkI tr.stR msg3R with
+      | none => simp [winPred, hInit, hM3, hResp] at hwin
+      | some sessR =>
+        simp only [winPred, hInit, hM3, hResp, decide_eq_true_eq] at hwin
+        exact S.consistency_pointwise sampleExp p M htr hInit hM3 hResp hwin
   have hSplit1 := Game.succProbability_bind_pure_le_add _ hPoint
   have hSplit2 := Game.succProbability_bind_pure_le_add
     (ProbComp.eval (S.runFullTrace sampleExp p M))
@@ -1209,14 +1098,10 @@ theorem edhocSigma_transcriptConsistency_adv_le (sampleExp : ProbComp (ZMod q)) 
     _ ≤ (_ + _) + (_ + _) := add_le_add le_rfl (add_le_add hInitLe le_rfl)
     _ = _ := by ring
 
-private lemma label_pair_beq_false {D : Type} [DecidableEq D] {l₁ l₂ : EDHOCLabel}
-    (h : l₁ ≠ l₂) (d₁ d₂ : D) : ((l₁, d₁) == (l₂, d₂)) = false :=
-  beq_eq_false_iff_ne.mpr fun hEq => h (congrArg Prod.fst hEq)
-
 omit [NeZero q] [AddCommGroup G] [Module (ZMod q) G] [Fintype D] [DecidableEq G] [DecidableEq K]
   [DecidableEq CID] [DecidableEq Cred] [DecidableEq EAD] [DecidableEq Sig] [Inhabited Sig] in
 private lemma eval_edhocSigmaToPRK2ePRFAux_tail (ideal : Bool)
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (keysI keysR : PK × SK) (th2 : D) (pt2I : EDHOCPlaintext2 CID Cred Sig EAD) (st₂ : St₂)
     (cache : List ((EDHOCLabel × D) × K))
@@ -1294,20 +1179,20 @@ private lemma eval_edhocSigmaToPRK2ePRFAux_tail (ideal : Bool)
         ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample, memoize, List.lookup,
         hMiss .k3 _ (by decide) (by decide), hMiss .iv3 _ (by decide) (by decide),
         hMiss .mac3 _ (by decide) (by decide), hMiss .prkOut _ (by decide) (by decide),
-        label_pair_beq_false (by decide : EDHOCLabel.iv3 ≠ EDHOCLabel.k3),
-        label_pair_beq_false (by decide : EDHOCLabel.mac3 ≠ EDHOCLabel.iv3),
-        label_pair_beq_false (by decide : EDHOCLabel.mac3 ≠ EDHOCLabel.k3),
-        label_pair_beq_false (by decide : EDHOCLabel.prkOut ≠ EDHOCLabel.mac3),
-        label_pair_beq_false (by decide : EDHOCLabel.prkOut ≠ EDHOCLabel.iv3),
-        label_pair_beq_false (by decide : EDHOCLabel.prkOut ≠ EDHOCLabel.k3),
+        edhocLabel_pair_beq_false (by decide : EDHOCLabel.iv3 ≠ EDHOCLabel.k3),
+        edhocLabel_pair_beq_false (by decide : EDHOCLabel.mac3 ≠ EDHOCLabel.iv3),
+        edhocLabel_pair_beq_false (by decide : EDHOCLabel.mac3 ≠ EDHOCLabel.k3),
+        edhocLabel_pair_beq_false (by decide : EDHOCLabel.prkOut ≠ EDHOCLabel.mac3),
+        edhocLabel_pair_beq_false (by decide : EDHOCLabel.prkOut ≠ EDHOCLabel.iv3),
+        edhocLabel_pair_beq_false (by decide : EDHOCLabel.prkOut ≠ EDHOCLabel.k3),
         PMF.map_bind, pmf_norm, show (fun x : Bool => x) = id from rfl, PMF.map_id]
     · simp only [hv, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
         ProbOracleComp.runWith_sample, memoize, List.lookup,
         hMiss .k3 _ (by decide) (by decide), hMiss .iv3 _ (by decide) (by decide),
         hMiss .mac3 _ (by decide) (by decide),
-        label_pair_beq_false (by decide : EDHOCLabel.iv3 ≠ EDHOCLabel.k3),
-        label_pair_beq_false (by decide : EDHOCLabel.mac3 ≠ EDHOCLabel.iv3),
-        label_pair_beq_false (by decide : EDHOCLabel.mac3 ≠ EDHOCLabel.k3),
+        edhocLabel_pair_beq_false (by decide : EDHOCLabel.iv3 ≠ EDHOCLabel.k3),
+        edhocLabel_pair_beq_false (by decide : EDHOCLabel.mac3 ≠ EDHOCLabel.iv3),
+        edhocLabel_pair_beq_false (by decide : EDHOCLabel.mac3 ≠ EDHOCLabel.k3),
         ProbComp.eval_uniform, PMF.map_bind, pmf_norm,
         show (fun x : Bool => x) = id from rfl, PMF.map_id]
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
@@ -1325,7 +1210,7 @@ private lemma uniform_bind_const_three {K : Type} [Fintype K] [Nonempty K] {α :
 
 omit [NeZero q] [DecidableEq K] [DecidableEq Cred] [DecidableEq Sig] [Inhabited Sig] in
 private theorem eval_edhocSigmaToPRK2ePRFAux_ideal (ideal : Bool)
-    (sampleExp : ProbComp (ZMod q)) (p : SessionParams CID Cred EAD)
+    (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃) :
     ProbComp.eval (PRF.idealExperiment (S.edhocSigmaToPRK2ePRFAux ideal sampleExp p A)) =
       (ProbComp.eval (S.edhocSigmaPostView sampleExp p A)).bind fun v =>
@@ -1346,7 +1231,7 @@ private theorem eval_edhocSigmaToPRK2ePRFAux_ideal (ideal : Bool)
   by_cases h1 : p1.1 = ⟨p.method, p.suite, x • S.g, p.cI, p.ead1⟩
   · simp only [h1, ne_eq, not_true_eq_false, ↓reduceIte, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample, memoize, List.lookup,
-      label_pair_beq_false (by decide : EDHOCLabel.mac2 ≠ EDHOCLabel.keystream2),
+      edhocLabel_pair_beq_false (by decide : EDHOCLabel.mac2 ≠ EDHOCLabel.keystream2),
       ProbComp.eval_bind, ProbComp.eval_uniform, PMF.map_bind, pmf_norm]
     peel_binds ks2 mac2R sig2 p2
     by_cases h2 : p2.1.gY = y • S.g
@@ -1381,7 +1266,7 @@ private theorem eval_edhocSigmaToPRK2ePRFAux_ideal (ideal : Bool)
           fun hEq => hCtx (congrArg Prod.snd hEq)
         simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, memoize,
           List.lookup, beq_eq_false_iff_ne.mpr hNePair,
-          label_pair_beq_false (by decide : EDHOCLabel.mac2 ≠ EDHOCLabel.keystream2),
+          edhocLabel_pair_beq_false (by decide : EDHOCLabel.mac2 ≠ EDHOCLabel.keystream2),
           hCtx, ↓reduceIte, ProbComp.eval_uniform, PMF.map_bind, pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun mac2I _ => ?_
         rw [S.eval_edhocSigmaToPRK2ePRFAux_tail ideal p A keysI keysR th2 pt2I p2.2 _ (by simp)
@@ -1414,14 +1299,18 @@ private theorem eval_edhocSigmaToPRK2ePRFAux_ideal (ideal : Bool)
 
 omit [NeZero q] [AddCommGroup G] [Module (ZMod q) G] [Fintype D] [DecidableEq K]
   [DecidableEq D] [DecidableEq Cred] [DecidableEq Sig] [Inhabited Sig] in
-private theorem push_uniform_edhocSigmaMatchedRunner (p : SessionParams CID Cred EAD)
+private theorem eval_edhocSigmaMatchedRunner_leaf (ideal : Bool)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (pkI : PK) (skI : SK) (pkR : PK) (skR : SK) (X Y : G) (f : EDHOCLabel × D → K) :
-    (PMF.uniformOfFintype K).bind (fun uOut =>
-      (PMF.uniformOfFintype K).bind fun uMS =>
-        (PMF.uniformOfFintype K).bind fun uSalt =>
-          ProbComp.eval (S.edhocSigmaMatchedRunner p A pkI skI pkR skR X Y f
-            (some (uOut, uMS, uSalt)))) =
+    (if ideal then
+      (PMF.uniformOfFintype K).bind fun uOut =>
+        (PMF.uniformOfFintype K).bind fun uMS =>
+          (PMF.uniformOfFintype K).bind fun uSalt =>
+            ProbComp.eval (S.edhocSigmaMatchedRunner p A pkI skI pkR skR X Y f
+              (some (uOut, uMS, uSalt)))
+    else
+      ProbComp.eval (S.edhocSigmaMatchedRunner p A pkI skI pkR skR X Y f none)) =
     (ProbComp.eval (A.phase1 pkI pkR ⟨p.method, p.suite, X, p.cI, p.ead1⟩)).bind fun p1 =>
       if p1.1 ≠ ⟨p.method, p.suite, X, p.cI, p.ead1⟩ then PMF.pure false
       else
@@ -1448,79 +1337,88 @@ private theorem push_uniform_edhocSigmaMatchedRunner (p : SessionParams CID Cred
                   let pt3 : EDHOCPlaintext3 Cred Sig EAD := ⟨p.idCredI, sig3, p.ead3⟩
                   let ct3 := S.aead3.encrypt k3 pt3 th3 iv3
                   (ProbComp.eval (A.phase3 p2.2 (some ⟨ct3⟩))).bind fun p3 =>
-                    (PMF.uniformOfFintype K).bind fun uOut =>
-                      (PMF.uniformOfFintype K).bind fun uMS =>
-                        (PMF.uniformOfFintype K).bind fun uSalt =>
-                          ProbComp.eval (A.guess p3.2 skI skR (some (uOut, uMS, uSalt)))
+                    if ideal then
+                      (PMF.uniformOfFintype K).bind fun uOut =>
+                        (PMF.uniformOfFintype K).bind fun uMS =>
+                          (PMF.uniformOfFintype K).bind fun uSalt =>
+                            ProbComp.eval (A.guess p3.2 skI skR (some (uOut, uMS, uSalt)))
+                    else
+                      let th4 := S.hashTH4 th3 pt3
+                      let prkOut := f (.prkOut, th4)
+                      let prkExp := S.expand prkOut .prkExporter S.emptyDigest
+                      ProbComp.eval (A.guess p3.2 skI skR
+                        (some (prkOut, S.exportKey prkExp false, S.exportKey prkExp true)))
               else
                 (ProbComp.eval (A.phase3 p2.2 none)).bind fun p3 =>
                   ProbComp.eval (A.guess p3.2 skI skR none) := by
-  symm
-  simp only [edhocSigmaMatchedRunner, ProbComp.eval_bind]
-  peel_binds p1
-  split_ifs
-  · simp only [ProbComp.eval_pure, PMF.bind_const]
-  · peel_binds sig2 p2
+  cases ideal
+  · simp only [Bool.false_eq_true, ↓reduceIte, edhocSigmaMatchedRunner, ProbComp.eval_bind]
+    peel_binds p1
+    split_ifs
+    · simp only [ProbComp.eval_pure]
+    · simp only [ProbComp.eval_bind]
+      peel_binds sig2 p2
+      split_ifs
+      · simp only [ProbComp.eval_pure]
+      · simp only [ProbComp.eval_bind]
+      · simp only [ProbComp.eval_bind]
+  · symm
+    simp only [↓reduceIte, edhocSigmaMatchedRunner, ProbComp.eval_bind]
+    peel_binds p1
     split_ifs
     · simp only [ProbComp.eval_pure, PMF.bind_const]
-    · peel_binds sig3 p3
-      rfl
-    · peel_binds p3
-      simp only [PMF.bind_const]
+    · peel_binds sig2 p2
+      split_ifs
+      · simp only [ProbComp.eval_pure, PMF.bind_const]
+      · peel_binds sig3 p3
+        rfl
+      · peel_binds p3
+        simp only [PMF.bind_const]
 
-omit [Fintype K] [Nonempty K] [Fintype D] [DecidableEq K] [DecidableEq D] [DecidableEq Cred]
-  [DecidableEq Sig] [Inhabited Sig] in
-private theorem eval_matchedReal_eq_ddhReal (p : SessionParams CID Cred EAD)
+omit [Fintype D] [DecidableEq K] [DecidableEq D] [DecidableEq Cred] [DecidableEq Sig]
+  [Inhabited Sig] in
+private theorem eval_matched_eq_ddhReal (ideal : Bool) (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃) :
     ((ProbComp.eval (S.runFullTrace ($ᵗ ZMod q) p A.toEDHOCSigmaMitm)).bind fun tr =>
       if decide (tr.msg1R = tr.msg1I ∧ tr.gYI = tr.gYR) then
         match tr.optInit with
         | none => ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR none)
         | some (_, sessI) =>
-          ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR
-            (some (sessI.prkOut, sessI.oscoreMasterSecret, sessI.oscoreMasterSalt)))
+          if ideal then
+            (PMF.uniformOfFintype K).bind fun uOut =>
+              (PMF.uniformOfFintype K).bind fun uMS =>
+                (PMF.uniformOfFintype K).bind fun uSalt =>
+                  ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR (some (uOut, uMS, uSalt)))
+          else
+            ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR
+              (some (sessI.prkOut, sessI.oscoreMasterSecret, sessI.oscoreMasterSalt)))
       else PMF.pure false) =
-    ProbComp.eval (ddhRealExperiment q S.g (S.edhocSigmaToDDH p A)) := by
-  simp only [runFullTrace, ddhRealExperiment, edhocSigmaToDDH, edhocSigmaMatchedRunner,
-    init1, resp1WithSig, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-  peel_binds keysI keysR x y p1
-  by_cases h1 : p1.1 = ⟨p.method, p.suite, x • S.g, p.cI, p.ead1⟩
-  · have hdhR : y • (x • S.g) = (x * y) • S.g := by rw [smul_smul, mul_comm]
-    simp only [h1, ne_eq, not_true_eq_false, ↓reduceIte, hdhR, ProbComp.eval_bind, pmf_norm]
-    peel_binds sig2 p2
-    by_cases h2 : p2.1.gY = y • S.g
-    · have hdhI : x • (y • S.g) = (x * y) • S.g := by rw [smul_smul]
-      simp only [h2, not_true_eq_false, ↓reduceIte, hdhI, and_self, decide_true, init2]
-      split_ifs with hv
-      · simp only [init2WithSig, h2, hdhI, hv, ↓reduceIte, Option.map_some, ProbComp.eval_bind,
-          ProbComp.eval_pure, pmf_norm]
-      · simp only [Option.map_none, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
-    · simp only [h2, not_false_eq_true, ↓reduceIte, and_false, decide_false,
-        Bool.false_eq_true, ProbComp.eval_pure]
-      simp_rw [PMF.bind_const]
-  · simp only [h1, ne_eq, not_false_eq_true, ↓reduceIte, false_and, decide_false,
-      Bool.false_eq_true, ProbComp.eval_pure]
-    simp_rw [PMF.bind_const]
-
-omit [Fintype D] [DecidableEq K] [DecidableEq D] [DecidableEq Cred] [DecidableEq Sig]
-  [Inhabited Sig] in
-private theorem eval_matchedIdeal_eq_ddhRealIdeal (p : SessionParams CID Cred EAD)
-    (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃) :
-    ((ProbComp.eval (S.runFullTrace ($ᵗ ZMod q) p A.toEDHOCSigmaMitm)).bind fun tr =>
-      if decide (tr.msg1R = tr.msg1I ∧ tr.gYI = tr.gYR) then
-        match tr.optInit with
-        | none => ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR none)
-        | some _ =>
-          (PMF.uniformOfFintype K).bind fun uOut =>
-            (PMF.uniformOfFintype K).bind fun uMS =>
-              (PMF.uniformOfFintype K).bind fun uSalt =>
-                ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR (some (uOut, uMS, uSalt)))
-      else PMF.pure false) =
-    ProbComp.eval (ddhRealExperiment q S.g (S.edhocSigmaToDDHIdeal p A)) := by
-  simp only [runFullTrace, ddhRealExperiment, edhocSigmaToDDHIdeal, init1, resp1WithSig,
-    ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
+    ProbComp.eval (ddhRealExperiment q S.g
+      (if ideal then S.edhocSigmaToDDHIdeal p A else S.edhocSigmaToDDH p A)) := by
+  have hRhs : ∀ x y : ZMod q,
+      ProbComp.eval ((if ideal then S.edhocSigmaToDDHIdeal p A else S.edhocSigmaToDDH p A)
+        (x • S.g) (y • S.g) ((x * y) • S.g)) =
+      (ProbComp.eval S.sigScheme.keyGen).bind fun keysI =>
+        (ProbComp.eval S.sigScheme.keyGen).bind fun keysR =>
+          let f := fun (lbl, d) =>
+            S.expand (S.extractDH (S.hashTH2 (y • S.g) ⟨p.method, p.suite, x • S.g, p.cI, p.ead1⟩)
+              ((x * y) • S.g)) lbl d
+          if ideal then
+            (PMF.uniformOfFintype K).bind fun uOut =>
+              (PMF.uniformOfFintype K).bind fun uMS =>
+                (PMF.uniformOfFintype K).bind fun uSalt =>
+                  ProbComp.eval (S.edhocSigmaMatchedRunner p A keysI.1 keysI.2 keysR.1 keysR.2
+                    (x • S.g) (y • S.g) f (some (uOut, uMS, uSalt)))
+          else
+            ProbComp.eval (S.edhocSigmaMatchedRunner p A keysI.1 keysI.2 keysR.1 keysR.2
+              (x • S.g) (y • S.g) f none) := fun x y => by
+    cases ideal <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, edhocSigmaToDDH, edhocSigmaToDDHIdeal,
+        ProbComp.eval_bind, ProbComp.eval_uniform]
+  simp only [runFullTrace, ddhRealExperiment, init1, resp1WithSig, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm, hRhs]
   peel_binds keysI keysR x y
-  rw [S.push_uniform_edhocSigmaMatchedRunner p A keysI.1 keysI.2 keysR.1 keysR.2
+  rw [S.eval_edhocSigmaMatchedRunner_leaf ideal p A keysI.1 keysI.2 keysR.1 keysR.2
     (x • S.g) (y • S.g)]
   peel_binds p1
   by_cases h1 : p1.1 = ⟨p.method, p.suite, x • S.g, p.cI, p.ead1⟩
@@ -1530,12 +1428,18 @@ private theorem eval_matchedIdeal_eq_ddhRealIdeal (p : SessionParams CID Cred EA
     by_cases h2 : p2.1.gY = y • S.g
     · have hdhI : x • (y • S.g) = (x * y) • S.g := by rw [smul_smul]
       simp only [h2, not_true_eq_false, ↓reduceIte, hdhI, and_self, decide_true, init2]
-      split_ifs with hv
-      · simp only [init2WithSig, h2, hdhI, hv, ↓reduceIte, Option.map_some, ProbComp.eval_bind,
-          ProbComp.eval_pure, pmf_norm]
-      · simp only [Option.map_none, ProbComp.eval_pure, pmf_norm]
-    · simp only [h2, not_false_eq_true, ↓reduceIte, and_false, decide_false,
-        Bool.false_eq_true]
+      cases ideal
+      · simp only [Bool.false_eq_true, ↓reduceIte]
+        split_ifs with hv
+        · simp only [init2WithSig, h2, hdhI, hv, ↓reduceIte, Option.map_some,
+            ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
+        · simp only [ProbComp.eval_pure, pmf_norm, Option.map_none]
+      · simp only [↓reduceIte]
+        split_ifs with hv
+        · simp only [init2WithSig, h2, hdhI, hv, ↓reduceIte, Option.map_some, ProbComp.eval_bind,
+            ProbComp.eval_pure, pmf_norm]
+        · simp only [ProbComp.eval_pure, pmf_norm, Option.map_none]
+    · simp only [h2, not_false_eq_true, ↓reduceIte, and_false, decide_false, Bool.false_eq_true]
       simp_rw [PMF.bind_const]
   · simp only [h1, ne_eq, not_false_eq_true, ↓reduceIte, false_and, decide_false,
       Bool.false_eq_true]
@@ -1546,7 +1450,7 @@ omit [Fintype D] [DecidableEq K] [DecidableEq D] [DecidableEq Cred] [DecidableEq
 private theorem edhocSigma_kdfIdeal_to_prfReal_adv_le (ideal : Bool)
     (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
     (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃) :
     let src := (PMF.uniformOfFintype (ZMod q)).bind fun x =>
       (PMF.uniformOfFintype (ZMod q)).bind fun y =>
@@ -1570,8 +1474,7 @@ private theorem edhocSigma_kdfIdeal_to_prfReal_adv_le (ideal : Bool)
           (PMF.uniformOfFintype K).bind fun k =>
             ProbComp.eval (if ideal then S.edhocSigmaToPRK2eKDFIdeal p A (x • S.g, y • S.g) k
               else S.edhocSigmaToPRK2eKDF p A (x • S.g, y • S.g) k) := by
-    simp only [KeyDerivation.idealOutput, src, PMF.bind_bind, PMF.bind_map, PMF.bind_const,
-      Function.comp_def]
+    simp only [KeyDerivation.idealOutput, src, pmf_norm, PMF.bind_const]
   have hEq2 :
       ProbComp.eval (PRF.realExperiment
         (fun k (q : EDHOCLabel × D) => S.expand k q.1 q.2)
@@ -1581,51 +1484,44 @@ private theorem edhocSigma_kdfIdeal_to_prfReal_adv_le (ideal : Bool)
           (PMF.uniformOfFintype K).bind fun k =>
             ProbComp.eval (if ideal then S.edhocSigmaToPRK2eKDFIdeal p A (x • S.g, y • S.g) k
               else S.edhocSigmaToPRK2eKDF p A (x • S.g, y • S.g) k) := by
+    have hKdf : ∀ (x y : ZMod q) (k : K),
+        ProbComp.eval (if ideal then S.edhocSigmaToPRK2eKDFIdeal p A (x • S.g, y • S.g) k
+          else S.edhocSigmaToPRK2eKDF p A (x • S.g, y • S.g) k) =
+        (ProbComp.eval S.sigScheme.keyGen).bind fun keysI =>
+          (ProbComp.eval S.sigScheme.keyGen).bind fun keysR =>
+            if ideal then
+              (PMF.uniformOfFintype K).bind fun uOut =>
+                (PMF.uniformOfFintype K).bind fun uMS =>
+                  (PMF.uniformOfFintype K).bind fun uSalt =>
+                    ProbComp.eval (S.edhocSigmaMatchedRunner p A keysI.1 keysI.2 keysR.1 keysR.2
+                      (x • S.g) (y • S.g) (fun (lbl, d) => S.expand k lbl d)
+                      (some (uOut, uMS, uSalt)))
+            else
+              ProbComp.eval (S.edhocSigmaMatchedRunner p A keysI.1 keysI.2 keysR.1 keysR.2
+                (x • S.g) (y • S.g) (fun (lbl, d) => S.expand k lbl d) none) := fun x y k => by
+      cases ideal <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, edhocSigmaToPRK2eKDF, edhocSigmaToPRK2eKDFIdeal,
+          ProbComp.eval_bind, ProbComp.eval_uniform]
     simp only [PRF.realExperiment, edhocSigmaToPRK2ePRFAux, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample, pmf_norm]
-    cases ideal
-    · simp only [Bool.false_eq_true, ↓reduceIte, edhocSigmaToPRK2eKDF, edhocSigmaMatchedRunner,
-        ProbComp.eval_bind, pmf_norm]
-      peel_binds k keysI keysR x y p1
-      by_cases h1 : p1.1 = ⟨p.method, p.suite, x • S.g, p.cI, p.ead1⟩
-      · simp only [h1, ne_eq, not_true_eq_false, ↓reduceIte, ProbOracleComp.run_bind,
-          ProbOracleComp.run_query, ProbOracleComp.run_sample, ProbComp.eval_bind,
-          ProbComp.eval_pure, pmf_norm]
-        peel_binds sig2 p2
-        by_cases h2 : p2.1.gY = y • S.g
-        · simp only [h2, not_true_eq_false, ↓reduceIte, ProbOracleComp.run_bind,
-            ProbOracleComp.run_query, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
-          split_ifs
-          · simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query,
-              ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
-          · simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
-        · simp only [h2, not_false_eq_true, ↓reduceIte, ProbOracleComp.run_pure,
-            ProbComp.eval_pure]
-      · simp only [h1, ne_eq, not_false_eq_true, ↓reduceIte, ProbOracleComp.run_pure,
-          ProbComp.eval_pure]
-    · simp only [↓reduceIte, edhocSigmaToPRK2eKDFIdeal, ProbComp.eval_bind, ProbComp.eval_uniform,
-        pmf_norm]
-      peel_binds k keysI keysR x y
-      rw [S.push_uniform_edhocSigmaMatchedRunner p A keysI.1 keysI.2 keysR.1 keysR.2
-        (x • S.g) (y • S.g)]
-      peel_binds p1
-      by_cases h1 : p1.1 = ⟨p.method, p.suite, x • S.g, p.cI, p.ead1⟩
-      · simp only [h1, ne_eq, not_true_eq_false, ↓reduceIte, ProbOracleComp.run_bind,
-          ProbOracleComp.run_query, ProbOracleComp.run_sample, ProbComp.eval_bind,
-          ProbComp.eval_pure, pmf_norm]
-        peel_binds sig2 p2
-        by_cases h2 : p2.1.gY = y • S.g
-        · simp only [h2, not_true_eq_false, ↓reduceIte, ProbOracleComp.run_bind,
-            ProbOracleComp.run_query, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
-          split_ifs
-          · simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query,
-              ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
-              ProbComp.eval_pure, pmf_norm]
-          · simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
-        · simp only [h2, not_false_eq_true, ↓reduceIte, ProbOracleComp.run_pure,
-            ProbComp.eval_pure]
-      · simp only [h1, ne_eq, not_false_eq_true, ↓reduceIte, ProbOracleComp.run_pure,
-          ProbComp.eval_pure]
+      ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample, pmf_norm, hKdf]
+    peel_binds k keysI keysR x y
+    rw [S.eval_edhocSigmaMatchedRunner_leaf ideal p A keysI.1 keysI.2 keysR.1 keysR.2
+      (x • S.g) (y • S.g)]
+    peel_binds p1
+    by_cases h1 : p1.1 = ⟨p.method, p.suite, x • S.g, p.cI, p.ead1⟩
+    · simp only [h1, ne_eq, not_true_eq_false, ↓reduceIte, ProbOracleComp.run_bind,
+        ProbOracleComp.run_query, ProbOracleComp.run_sample, ProbComp.eval_bind,
+        ProbComp.eval_pure, pmf_norm]
+      peel_binds sig2 p2
+      by_cases h2 : p2.1.gY = y • S.g
+      · simp only [h2, not_true_eq_false, ↓reduceIte, ProbOracleComp.run_bind,
+          ProbOracleComp.run_query, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
+        split_ifs <;>
+          simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_sample,
+            ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
+      · simp only [h2, not_false_eq_true, ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure]
+    · simp only [h1, ne_eq, not_false_eq_true, ↓reduceIte, ProbOracleComp.run_pure,
+        ProbComp.eval_pure]
   rw [hEq1, hEq2]
   have hc : CloseTo
       ((PMF.uniformOfFintype (ZMod q)).bind fun x =>
@@ -1634,7 +1530,7 @@ private theorem edhocSigma_kdfIdeal_to_prfReal_adv_le (ideal : Bool)
         (ProbComp.eval sampleExp).map fun y => (x, y))
       ((2 * δ : ℝ≥0) : ℝ≥0∞) := by
     simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.map _
-  simpa only [PMF.bind_bind, PMF.bind_map, Function.comp_def] using
+  simpa only [pmf_norm] using
     Game.advantage_bind_le_of_closeTo hc
       (fun xy => (PMF.uniformOfFintype K).bind fun k =>
         ProbComp.eval (if ideal then S.edhocSigmaToPRK2eKDFIdeal p A (xy.1 • S.g, xy.2 • S.g) k
@@ -1643,7 +1539,7 @@ private theorem edhocSigma_kdfIdeal_to_prfReal_adv_le (ideal : Bool)
 omit [DecidableEq K] [DecidableEq Cred] [DecidableEq Sig] [Inhabited Sig] in
 private theorem edhocSigma_matched_adv_le (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
     (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃) :
     let src := (PMF.uniformOfFintype (ZMod q)).bind fun x =>
       (PMF.uniformOfFintype (ZMod q)).bind fun y =>
@@ -1708,55 +1604,34 @@ private theorem edhocSigma_matched_adv_le (sampleExp : ProbComp (ZMod q)) {δ : 
   change Game.advantage
       (ProbComp.eval (PRF.idealExperiment (S.edhocSigmaToPRK2ePRF sampleExp p A)))
       (ProbComp.eval (PRF.idealExperiment (S.edhocSigmaToPRK2ePRFIdeal sampleExp p A))) ≤ _ at hTail
-  have hChain :
-      Game.advantage
-        (ProbComp.eval (ddhRealExperiment q S.g (S.edhocSigmaToDDH p A)))
-        (ProbComp.eval (ddhRealExperiment q S.g (S.edhocSigmaToDDHIdeal p A))) ≤
-      ddhAdvantage q S.g (S.edhocSigmaToDDH p A) +
-      KeyDerivation.advantage src info drv (PMF.uniformOfFintype K)
-        (fun xy k => ProbComp.eval (S.edhocSigmaToPRK2eKDF p A xy k)) +
-      2 * δ +
-      PRF.advantage (fun k (q : EDHOCLabel × D) => S.expand k q.1 q.2)
-        (S.edhocSigmaToPRK2ePRF sampleExp p A) +
-      (KeyDerivation.advantage (PMF.uniformOfFintype K) id
-        (fun prkOut => S.expand prkOut .prkExporter S.emptyDigest) (PMF.uniformOfFintype K)
-        (fun prkOut prkExp => ProbComp.eval (edhocExporterKDFDist S.exportKey
-          (S.edhocSigmaPostView sampleExp p A) (edhocSigmaPostCont A) prkOut prkExp)) +
-      PRF.advantage S.exportKey
-        (edhocExporterToPRF (S.edhocSigmaPostView sampleExp p A) (edhocSigmaPostCont A))) +
-      PRF.advantage (fun k (q : EDHOCLabel × D) => S.expand k q.1 q.2)
-        (S.edhocSigmaToPRK2ePRFIdeal sampleExp p A) +
-      2 * δ +
-      KeyDerivation.advantage src info drv (PMF.uniformOfFintype K)
-        (fun xy k => ProbComp.eval (S.edhocSigmaToPRK2eKDFIdeal p A xy k)) +
-      ddhAdvantage q S.g (S.edhocSigmaToDDHIdeal p A) := by
-    game_trans [
-      ProbComp.eval (ddhRandomExperiment q S.g (S.edhocSigmaToDDH p A)),
-      KeyDerivation.idealOutput src info (PMF.uniformOfFintype K)
-        (fun xy k => ProbComp.eval (S.edhocSigmaToPRK2eKDF p A xy k)),
-      ProbComp.eval (PRF.realExperiment
-        (fun k (q : EDHOCLabel × D) => S.expand k q.1 q.2)
-        (S.edhocSigmaToPRK2ePRF sampleExp p A)),
-      ProbComp.eval (PRF.idealExperiment (S.edhocSigmaToPRK2ePRF sampleExp p A)),
-      ProbComp.eval (PRF.idealExperiment (S.edhocSigmaToPRK2ePRFIdeal sampleExp p A)),
-      ProbComp.eval (PRF.realExperiment
-        (fun k (q : EDHOCLabel × D) => S.expand k q.1 q.2)
-        (S.edhocSigmaToPRK2ePRFIdeal sampleExp p A)),
-      KeyDerivation.idealOutput src info (PMF.uniformOfFintype K)
-        (fun xy k => ProbComp.eval (S.edhocSigmaToPRK2eKDFIdeal p A xy k)),
-      ProbComp.eval (ddhRandomExperiment q S.g (S.edhocSigmaToDDHIdeal p A))]
-      using [
-        le_rfl,
-        by rw [hR_DDH_KDF],
-        hR_KDF_PRF,
-        le_rfl,
-        hTail,
-        (Game.advantage_comm _ _).le,
-        hI_KDF_PRF,
-        by rw [hI_DDH_KDF, Game.advantage_comm],
-        (Game.advantage_comm _ _).le]
-    exact le_rfl
-  exact hChain.trans (le_of_eq (by ring))
+  game_trans [
+    ProbComp.eval (ddhRandomExperiment q S.g (S.edhocSigmaToDDH p A)),
+    KeyDerivation.idealOutput src info (PMF.uniformOfFintype K)
+      (fun xy k => ProbComp.eval (S.edhocSigmaToPRK2eKDF p A xy k)),
+    ProbComp.eval (PRF.realExperiment
+      (fun k (q : EDHOCLabel × D) => S.expand k q.1 q.2)
+      (S.edhocSigmaToPRK2ePRF sampleExp p A)),
+    ProbComp.eval (PRF.idealExperiment (S.edhocSigmaToPRK2ePRF sampleExp p A)),
+    ProbComp.eval (PRF.idealExperiment (S.edhocSigmaToPRK2ePRFIdeal sampleExp p A)),
+    ProbComp.eval (PRF.realExperiment
+      (fun k (q : EDHOCLabel × D) => S.expand k q.1 q.2)
+      (S.edhocSigmaToPRK2ePRFIdeal sampleExp p A)),
+    KeyDerivation.idealOutput src info (PMF.uniformOfFintype K)
+      (fun xy k => ProbComp.eval (S.edhocSigmaToPRK2eKDFIdeal p A xy k)),
+    ProbComp.eval (ddhRandomExperiment q S.g (S.edhocSigmaToDDHIdeal p A))]
+    using [
+      le_rfl,
+      by rw [hR_DDH_KDF],
+      hR_KDF_PRF,
+      le_rfl,
+      hTail,
+      (Game.advantage_comm _ _).le,
+      hI_KDF_PRF,
+      by rw [hI_DDH_KDF, Game.advantage_comm],
+      (Game.advantage_comm _ _).le]
+  exact le_of_eq (by
+    simp only [ddhAdvantage, KeyDerivation.advantage, PRF.advantage, Experiment.advantage]
+    ring)
 
 omit [DecidableEq Sig] in
 /-- **Active Forward-Secret Session-Key & OSCORE-Exporter Indistinguishability for RFC 9528
@@ -1767,7 +1642,7 @@ bounded by responder 1-time EUF-CMA, `context_2` CRHF, DDH, `PRK_2e` KDF, `PRK_2
 `PRK_exporter` KDF, `EDHOC_Exporter` PRF, and exponent-sampling closeness `6 * δ`. -/
 theorem edhocSigma_keyInd_adv_le (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
     (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
-    (p : SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃) :
     Experiment.advantage
       (S.edhocSigmaKeyIndExperiment p A false)
@@ -1805,47 +1680,37 @@ theorem edhocSigma_keyInd_adv_le (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
         (fun xy k => ProbComp.eval (S.edhocSigmaToPRK2eKDFIdeal p A xy k)) +
       ddhAdvantage q S.g (S.edhocSigmaToDDHIdeal p A) +
       6 * δ := by
-  let realCont (tr : FullTrace (q := q) G K D CID Cred EAD PK SK Sig CT3 St₃) : Game :=
+  let cont (ideal : Bool) (tr : FullTrace (q := q) G K D CID Cred EAD PK SK Sig CT3 St₃) : Game :=
     match tr.optInit with
     | none => ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR none)
     | some (_, sessI) =>
-      ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR
-        (some (sessI.prkOut, sessI.oscoreMasterSecret, sessI.oscoreMasterSalt)))
-  let idealCont (tr : FullTrace (q := q) G K D CID Cred EAD PK SK Sig CT3 St₃) : Game :=
-    match tr.optInit with
-    | none => ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR none)
-    | some _ =>
-      (PMF.uniformOfFintype K).bind fun uOut =>
-        (PMF.uniformOfFintype K).bind fun uMS =>
-          (PMF.uniformOfFintype K).bind fun uSalt =>
-            ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR (some (uOut, uMS, uSalt)))
+      if ideal then
+        (PMF.uniformOfFintype K).bind fun uOut =>
+          (PMF.uniformOfFintype K).bind fun uMS =>
+            (PMF.uniformOfFintype K).bind fun uSalt =>
+              ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR (some (uOut, uMS, uSalt)))
+      else
+        ProbComp.eval (A.guess tr.st₃ tr.skI tr.skR
+          (some (sessI.prkOut, sessI.oscoreMasterSecret, sessI.oscoreMasterSalt)))
   let good (tr : FullTrace (q := q) G K D CID Cred EAD PK SK Sig CT3 St₃) : Bool :=
     decide (tr.msg1R = tr.msg1I ∧ tr.gYI = tr.gYR)
   let bad (tr : FullTrace (q := q) G K D CID Cred EAD PK SK Sig CT3 St₃) : Bool :=
     S.traceRespForged tr || S.traceMsg2Coll p tr
-  have hRealEq :
-      ProbComp.eval (S.edhocSigmaKeyIndExperiment p A false) =
-        (ProbComp.eval (S.runFullTrace ($ᵗ ZMod q) p A.toEDHOCSigmaMitm)).bind realCont := by
-    simp only [edhocSigmaKeyIndExperiment, runFullTrace, resp1, Bool.false_eq_true, ↓reduceIte,
-      ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, realCont]
+  have hExpEq (ideal : Bool) :
+      ProbComp.eval (S.edhocSigmaKeyIndExperiment p A ideal) =
+        (ProbComp.eval (S.runFullTrace ($ᵗ ZMod q) p A.toEDHOCSigmaMitm)).bind (cont ideal) := by
+    simp only [edhocSigmaKeyIndExperiment, runFullTrace, resp1, ProbComp.eval_bind,
+      ProbComp.eval_pure, ProbComp.eval_uniform, pmf_norm, cont]
     peel_binds keysI keysR x y p1 sig2 p2 optInit p3
     cases optInit
     · rfl
-    · rfl
-  have hIdealEq :
-      ProbComp.eval (S.edhocSigmaKeyIndExperiment p A true) =
-        (ProbComp.eval (S.runFullTrace ($ᵗ ZMod q) p A.toEDHOCSigmaMitm)).bind idealCont := by
-    simp only [edhocSigmaKeyIndExperiment, runFullTrace, resp1, ↓reduceIte,
-      ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, pmf_norm, idealCont]
-    peel_binds keysI keysR x y p1 sig2 p2 optInit p3
-    cases optInit
-    · rfl
-    · simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
+    · cases ideal <;> simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+        ProbComp.eval_uniform]
   have hAgree : ∀ tr ∈ (ProbComp.eval (S.runFullTrace ($ᵗ ZMod q) p A.toEDHOCSigmaMitm)).support,
-      bad tr = false → good tr = false → realCont tr = idealCont tr := by
+      bad tr = false → good tr = false → cont false tr = cont true tr := by
     intro tr htr hbad hgood
     cases hInit : tr.optInit with
-    | none => simp only [realCont, idealCont, hInit]
+    | none => simp only [cont, hInit]
     | some pairI =>
       exfalso
       obtain ⟨hCtx2I, hCtx2R, _, _, hInv⟩ := S.trace_support_invariants ($ᵗ ZMod q) p _ htr
@@ -1867,7 +1732,7 @@ theorem edhocSigma_keyInd_adv_le (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
         hCtxNe (congrArg EDHOCSignMsg.contextDigest hEq)
       simp only [traceRespForged, hVer2, decide_eq_true hMsgNe, Bool.true_and] at hRespF
       cases hRespF
-  have hSplit := advantage_bind_split_bad_iot _ bad good realCont idealCont hAgree
+  have hSplit := Game.advantage_bind_split_bad _ bad good (cont false) (cont true) hAgree
   have hBadLe :
       Game.succProbability
         ((ProbComp.eval (S.runFullTrace ($ᵗ ZMod q) p A.toEDHOCSigmaMitm)).bind fun tr =>
@@ -1884,7 +1749,8 @@ theorem edhocSigma_keyInd_adv_le (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
           ((ProbComp.eval (S.runFullTrace sampleExp p A.toEDHOCSigmaMitm)).bind fun tr =>
             PMF.pure (bad tr)) + 2 * δ :=
       Game.succProbability_le_add_of_advantage_le <|
-        Game.advantage_bind_le_of_closeTo (S.closeTo_runFullTrace sampleExp hExp p _)
+        Game.advantage_bind_le_of_closeTo
+          (S.closeTo_runFullTrace sampleExp hExp p A.toEDHOCSigmaMitm)
           (fun tr => PMF.pure (bad tr))
     have hUnion := Game.succProbability_bind_pure_le_add
       (ProbComp.eval (S.runFullTrace sampleExp p A.toEDHOCSigmaMitm))
@@ -1893,13 +1759,59 @@ theorem edhocSigma_keyInd_adv_le (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
     rw [S.eval_oneTimeEufCma_respForger sampleExp p _, S.eval_msg2CRHF sampleExp p _]
     exact hShift.trans (add_le_add hUnion le_rfl)
   have hMatched := S.edhocSigma_matched_adv_le sampleExp hExp p A
-  rw [Experiment.advantage, hRealEq, hIdealEq]
+  have hReal := S.eval_matched_eq_ddhReal false p A
+  have hIdeal := S.eval_matched_eq_ddhReal true p A
+  simp only [Bool.false_eq_true, ↓reduceIte] at hReal
+  simp only [↓reduceIte] at hIdeal
+  rw [Experiment.advantage, hExpEq false, hExpEq true]
   refine hSplit.trans ?_
-  rw [S.eval_matchedReal_eq_ddhReal p A, S.eval_matchedIdeal_eq_ddhRealIdeal p A]
+  dsimp only [cont, good]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [hReal, hIdeal]
   exact (add_le_add hBadLe hMatched).trans (le_of_eq (by ring))
 
 end SecurityProofs
 
 end EDHOCSigmaScheme
+
+/-- Computable handshake prefix sampler for stateful EDHOC SIGMA-I composition: executes the active
+EDHOC SIGMA-I handshake with exponent sampler `sampleExp` and MITM `Madv`, returning
+`some (st₃, skI, skR)` when Initiator accepts and `none` when Initiator rejects. -/
+@[expose] def edhocSigmaHandshakeSample
+    {G K D CID Cred EAD PK SK Sig CT3 St₁ St₂ St₃ : Type} {q : ℕ}
+    [AddCommGroup G] [Module (ZMod q) G]
+    (SE : EDHOCSigmaScheme G q K D CID Cred EAD PK SK Sig CT3)
+    (sampleExp : ProbComp (ZMod q)) (p : EDHOCSessionParams CID Cred EAD)
+    (Madv : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
+    ProbComp (Option (St₃ × SK × SK)) := do
+  let (pkI, skI) ← SE.sigScheme.keyGen
+  let (pkR, skR) ← SE.sigScheme.keyGen
+  let x ← sampleExp
+  let y ← sampleExp
+  let msg1I := SE.init1 p.method p.suite x p.cI p.ead1
+  let (msg1R, st₁) ← Madv.phase1 pkI pkR msg1I
+  let (msg2R, _) ← SE.resp1 skR y p.cR p.idCredR p.ead2 msg1R
+  let (msg2I, st₂) ← Madv.phase2 st₁ msg2R
+  let optInit ← SE.init2 pkR skI x p.idCredI p.ead3 msg1I msg2I
+  let (_, st₃) ← Madv.phase3 st₂ (optInit.map Prod.fst)
+  match optInit with
+  | none => return none
+  | some _ => return some (st₃, skI, skR)
+
+/-- Exponent-sampler `CloseTo` transfer for `edhocSigmaHandshakeSample`. -/
+theorem closeTo_edhocSigmaHandshakeSample
+    {G K D CID Cred EAD PK SK Sig CT3 St₁ St₂ St₃ : Type} {q : ℕ}
+    [NeZero q] [AddCommGroup G] [Module (ZMod q) G]
+    (SE : EDHOCSigmaScheme G q K D CID Cred EAD PK SK Sig CT3)
+    (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
+    (hExp : CloseTo (PMF.uniformOfFintype (ZMod q)) (ProbComp.eval sampleExp) δ)
+    (p : EDHOCSessionParams CID Cred EAD)
+    (Madv : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃) :
+    CloseTo (ProbComp.eval (edhocSigmaHandshakeSample SE ($ᵗ ZMod q) p Madv))
+      (ProbComp.eval (edhocSigmaHandshakeSample SE sampleExp p Madv))
+      ((2 * δ : ℝ≥0) : ℝ≥0∞) := by
+  simp only [edhocSigmaHandshakeSample, ProbComp.eval_bind, ProbComp.eval_uniform]
+  peel_binds keysI keysR
+  simpa only [two_mul, ENNReal.coe_add] using hExp.bind fun _ _ => hExp.bind_left _
 
 end Cslib.Crypto.Protocols.IoT

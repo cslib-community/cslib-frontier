@@ -8,14 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Game.ROBitString
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime
 public import CslibFrontier.Crypto.Protocols.IoT.AuthKEMSecurity
 public import CslibFrontier.Crypto.Protocols.IoT.EDHOCEfficiency
 public import CslibFrontier.Crypto.Protocols.IoT.GroupOSCORESecurity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -27,8 +24,8 @@ certificates for every explicit security reduction defined across:
 
 * `CslibFrontier.Crypto.Protocols.IoT.AuthKEMSecurity` (14 `AuthKEM-EDHOC` reductions), and
 * `CslibFrontier.Crypto.Protocols.IoT.GroupOSCORESecurity` (cross-mode PRF, Group Mode insider
-  countersignature forger, 6 Pairwise Mode insider reductions, and 3 EDHOC / `AuthKEM-EDHOC` →
-  Group OSCORE exporter-composition reductions).
+  countersignature forger, 6 Pairwise Mode insider reductions, and 6 stateful EDHOC /
+  `AuthKEM-EDHOC` → Group OSCORE exporter-composition reductions).
 
 Shared exporter-tail and RFC 9528 EDHOC SIGMA-I certificates are publicly re-exported from
 `CslibFrontier.Crypto.Protocols.IoT.EDHOCEfficiency`. The multi-sender Group OSCORE AEAD reductions
@@ -57,8 +54,9 @@ carry direct `IsOraclePPTOn` certificates in
   `isPPTOn_groupOSCOREPairwiseCPAToDDH`, `isPPTOn_groupOSCOREPairwiseCPAToKDF`,
   `isOraclePPTOn_groupOSCOREPairwiseCPAToAEAD`, `isPPTOn_groupOSCOREPairwiseIntCtxtToDDH`,
   `isPPTOn_groupOSCOREPairwiseIntCtxtToKDF`, `isOraclePPTOn_groupOSCOREPairwiseIntCtxtToAEAD`,
-  `isPPTOn_edhocSigmaOSCOREToFSCPA`, `isPPTOn_edhocSigmaOSCOREToFSIntCtxt`,
-  `isPPTOn_authKEMOSCOREToFSCPA`.
+  `isPPTOn_edhocSigmaOSCOREToFSCPA`, `isOraclePPTOn_edhocSigmaOSCOREToMultiSenderCPA`,
+  `isPPTOn_edhocSigmaOSCOREToFSIntCtxt`, `isOraclePPTOn_edhocSigmaOSCOREToMultiSenderIntCtxt`,
+  `isPPTOn_authKEMOSCOREToFSCPA`, `isOraclePPTOn_authKEMOSCOREToMultiSenderCPA`.
 -/
 
 public section
@@ -66,7 +64,7 @@ public section
 namespace Cslib.Crypto.Protocols.IoT
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.AEAD Cslib.Probability Turing.MultiTapeTM
-open scoped NonceCipher
+open scoped NonceCipher Cslib.Crypto.ROBitString
 
 /-! ### 1. `AuthKEM-EDHOC` and Group OSCORE Encodings and Word-Oracle Helpers -/
 
@@ -78,13 +76,6 @@ variable {G MK K D CID Cred EAD PK Sig CT3 PKE SKE CTE PKR SKR CTR PKI SKI CTI S
 /-- Polynomial-time encoding of `GroupOSCOREMode`. -/
 abbrev encGroupOSCOREMode : GroupOSCOREMode ↪ List Bool :=
   encFinEnum GroupOSCOREMode
-
-
-/-- Polynomial-time encoding of `KEM.Challenge PK CT SS`. -/
-enc_structure encIoTKEMChallenge (encPK : PK ↪ List Bool) (encCT : CTE ↪ List Bool)
-    (encSS : SS ↪ List Bool) : KEM.Challenge PK CTE SS where
-  pk : encPK, ct : encCT, key : encSS
-
 
 /-- Polynomial-time encoding of `AuthKEMMsg1`. -/
 enc_structure encAuthKEMMsg1 (encPKE : PKE ↪ List Bool) (encCID : CID ↪ List Bool)
@@ -141,16 +132,6 @@ enc_structure encGroupOSCOREGroupPacket (encC : C ↪ List Bool) (encSig : Sig �
     GroupOSCOREGroupPacket C Sig where
   ciphertext : encC, counterSig : encSig
 
-/-- Framed encoding of a single-user `NonceCipher` CPA query `(pair, ad, nonce)`. -/
-abbrev encSingleCPAQuery (encM : M ↪ List Bool) (encD : D ↪ List Bool) (encN : N ↪ List Bool) :
-    (MessagePair M × D × N) ↪ List Bool :=
-  encProd (encMessagePair encM) (encProd encD encN)
-
-/-- Framed encoding of an optional single-user `NonceCipher` forgery. -/
-abbrev encOptForgery (encC : C ↪ List Bool) (encD : D ↪ List Bool) (encN : N ↪ List Bool) :
-    Option (NonceCipher.Forgery C D N) ↪ List Bool :=
-  encSilentOption (NonceCipher.encForgery encC encD encN)
-
 /-- Framed encoding of an optional multi-sender Group OSCORE forgery over `SID × N`. -/
 abbrev encOptMultiForgery (encC : C ↪ List Bool) (encD : D ↪ List Bool)
     (encSID : SID ↪ List Bool) (encN : N ↪ List Bool) :
@@ -172,13 +153,11 @@ abbrev encGroupAuthOutput (encD : D ↪ List Bool) (encC : C ↪ List Bool)
     (encSig : Sig ↪ List Bool) : (ℕ × D × GroupOSCOREGroupPacket C Sig) ↪ List Bool :=
   encProd encNat (encProd encD (encGroupOSCOREGroupPacket encC encSig))
 
-
 /-- Framed encoding of an AuthKEM post-`PRK_3e2m` prefix `(view, th3, ssI, idCredI, ead3)`. -/
 abbrev encAuthKEMTailPref {V : Type} (encV : V ↪ List Bool) (encD : D ↪ List Bool)
     (encSS : SS ↪ List Bool) (encCred : Cred ↪ List Bool) (encEAD : EAD ↪ List Bool) :
     (V × D × SS × Cred × EAD) ↪ List Bool :=
   encProd encV (encProd encD (encProd encSS (encProd encCred encEAD)))
-
 
 /-- Framed encoding of `deriveSenderKey` input `(mk, gid, sid)`. -/
 abbrev encSenderKeyIn (encMK : MK ↪ List Bool) (encGID : GID ↪ List Bool)
@@ -198,307 +177,25 @@ abbrev encAuthKEMTailContIn {V : Type} (encV : V ↪ List Bool) (encCT3 : CT3 �
     (encK : K ↪ List Bool) : (V × CT3 × K × K × K) ↪ List Bool :=
   encProd encV (encProd encCT3 (encKeyTriple encK))
 
-
-/-- Polynomial-time encoding of `AuthKEMEDHOCScheme.RespState`. -/
-enc_structure encAuthKEMRespState (encCID : CID ↪ List Bool) (encCred : Cred ↪ List Bool)
-    (encCTI : CTI ↪ List Bool) (encSS : SS ↪ List Bool) (encK : K ↪ List Bool)
-    (encD : D ↪ List Bool) (encEAD : EAD ↪ List Bool) :
-    AuthKEMEDHOCScheme.RespState CID Cred CTI SS K D EAD where
-  th2 : encD, pt2 : (encAuthKEMPlaintext2 encCID encCred encCTI encEAD), salt3e2m : encK,
-  ssI : encSS
-
-/-- Polynomial-time encoding of `NonceCipher.IntCtxtState`. -/
-enc_structure encIoTIntCtxtState (encC : C ↪ List Bool) (encD : D ↪ List Bool)
-    (encN : N ↪ List Bool) : NonceCipher.IntCtxtState C D N where
-  ok : encBool, seen : (encList encN), log : (encList (NonceCipher.encForgery encC encD encN))
-
 end Encodings
 
-section OracleHelpers
-
-
-private theorem polyCodec_query_len_bound {Q R : Type} {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    (pc : PolyCodec Q R encQ encR) :
-    ∃ c d : ℕ, ∀ q : Q, (encQ q).length ≤ c * ((pc.codec.encodeQuery q).2.length + 1) ^ d := by
-  obtain ⟨c, d, hbound⟩ := pc.hDecodeQuery.polyBounded_length.exists_le
-  refine ⟨c * 2 ^ d, d, fun q => ?_⟩
-  have hdec := hbound (pc.codec.encodeQuery q)
-  rw [pc.codec.decodeQuery_encodeQuery] at hdec
-  have hu : (encFinEnum Unit (pc.codec.encodeQuery q).1).length = 0 := by
-    cases (pc.codec.encodeQuery q).1
-    rfl
-  have hdec' : (encQ q).length + 1 ≤ c * ((pc.codec.encodeQuery q).2.length + 2) ^ d := by
-    have heq : (encProd (encFinEnum Unit) encBits (pc.codec.encodeQuery q)).length + 1 =
-        (pc.codec.encodeQuery q).2.length + 2 := by
-      rw [length_encProd, hu, encBits_apply]
-      omega
-    have hq' : (encSilentOption encQ (some q)).length = (encQ q).length + 1 := by enc_len
-    rwa [hq', heq] at hdec
-  have hpow : ((pc.codec.encodeQuery q).2.length + 2) ^ d ≤
-      2 ^ d * ((pc.codec.encodeQuery q).2.length + 1) ^ d := by
-    rw [← Nat.mul_pow]
-    exact Nat.pow_le_pow_left (by omega) d
-  nlinarith
-
-private theorem simulate_functionOracle_stateless {Q₁ Q₂ Q₃ R₁ : Type}
-    {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type}
-    (c : OracleCodec Unit Q₁ fun _ => R₁)
-    (sim : (q : Q₂) → ProbOracleComp spec₃ (spec₂ q))
-    (h : (q : Q₁) → ProbOracleComp spec₂ R₁) (req : Unit × List Bool) :
-    ProbOracleComp.simulate sim (c.functionOracle h req) =
-      c.functionOracle (fun q => ProbOracleComp.simulate sim (h q)) req := by
-  unfold OracleCodec.functionOracle
-  cases c.decodeQuery req with
-  | none => rfl
-  | some q => exact ProbOracleComp.simulate_map sim (c.encodeReply q) (h q)
-
-private theorem isOraclePPTOn_toWord_simulate_adapt
-    {Q₁ R₁ Q₂ R₂ α β Caller : Type}
-    {encQ₁ : Q₁ ↪ List Bool} {encR₁ : R₁ ↪ List Bool}
-    {encQ₂ : Q₂ ↪ List Bool} {encR₂ : R₂ ↪ List Bool}
-    {encSrc : α ↪ List Bool} {encCaller : Caller ↪ List Bool} {encOut : β ↪ List Bool}
-    (pcIn : PolyCodec Q₁ R₁ encQ₁ encR₁)
-    (pcOut : PolyCodec Q₂ R₂ encQ₂ encR₂)
-    {AWord : α → FunctionOracleComp Unit β}
-    (hA : IsOraclePPTOn encSrc encOut AWord)
-    {prepare : Caller → α}
-    (hPrepare : ComputableInPolyTime prepare encCaller encSrc)
-    {typed : Caller → Q₁ → ProbOracleComp (fun _ : Q₂ => R₂) R₁}
-    (hTyped : IsOraclePPTOn (encProd encCaller encQ₁) encR₁
-      fun p => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed p.1 p.2)) :
-    IsOraclePPTOn encCaller encOut fun a =>
-      pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
-        (ProbOracleComp.simulate (typed a) (pcIn.codec.adapt (AWord (prepare a)))) := by
-  have hDecQ := pcIn.hDecodeQuery
-  have hEncR := pcIn.hEncodeReply
-  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encCaller (encFinEnum Unit)) encBits
-      (fun p => pcIn.codec.functionOracle
-        (fun q => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed p.1 q)) p.2) := by
-    refine (by realize_ppt [encStatelessHandlerCall] :
-      IsOraclePPTOn (encStatelessHandlerCall encCaller (encFinEnum Unit)) encBits
-        (fun p =>
-          if (pcIn.codec.decodeQuery p.2).isSome then
-            let q := (pcIn.codec.decodeQuery p.2).getD pcIn.defaultQuery
-            pcIn.codec.encodeReply q <$>
-              pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed p.1 q)
-          else pure [])).of_eq fun ⟨a, req⟩ => ?_
-    unfold OracleCodec.functionOracle
-    cases pcIn.codec.decodeQuery req <;> simp
-  refine (hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
-    (handler := fun a req => pcIn.codec.functionOracle
-      (fun q => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed a q)) req)
-    hPrepare hHandler).of_eq fun a => ?_
-  simp only [OracleCodec.toWord, OracleCodec.adapt, ProbOracleComp.simulate_simulate]
-  refine congrArg (fun h => ProbOracleComp.simulate h (AWord (prepare a))) (funext fun req => ?_)
-  rw [simulate_functionOracle_stateless]
-  simp only [OracleCodec.functionOracle]
-  cases pcIn.codec.decodeQuery req with
-  | none => rfl
-  | some q => simp only [ProbOracleComp.simulate_query]
-
-private theorem isPPTOn_functionOracle_closed
-    {Q R Caller State : Type}
+private theorem isOraclePPTOn_toWord_adapt {Q R α Out : Type}
     {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    {encCaller : Caller ↪ List Bool} {encSt : State ↪ List Bool}
-    (pc : PolyCodec Q R encQ encR)
-    {typed : Caller → Q → StateT State ProbComp R}
-    (hTyped : IsPPTOn (encProd encCaller (encProd encQ encSt)) (encProd encR encSt)
-      fun p => typed p.1 p.2.1 p.2.2) :
-    IsPPTOn (encHandlerCall encCaller (encFinEnum Unit) encSt) (encProd encBits encSt)
-      (fun ⟨a, req, st⟩ => pc.codec.functionOracle (typed a) req st) := by
-  have hLift : IsOraclePPTOn (Operation := Empty)
-      (encProd encCaller (encProd encQ encSt)) (encProd encR encSt)
-      (fun p => ProbOracleComp.sample (typed p.1 p.2.1 p.2.2)) :=
-    hTyped.isOraclePPTOn
-  have hOpen := IsOraclePPTOn.functionOracle_state (External := Empty)
-    (opEncoding := encFinEnum Unit)
-    (typed := fun a q st => ProbOracleComp.sample (typed a q st))
-    pc.codec pc.defaultQuery pc.hDecodeQuery pc.hEncodeReply hLift
-  refine (hOpen.congr fun ⟨a, req, st⟩ _ _ _ => ?_).isPPTOn
-  refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
-  dsimp only [OracleCodec.functionOracle]
-  cases pc.codec.decodeQuery req with
-  | none =>
-    change (pure ([], st) : FunctionOracleComp Empty (List Bool × State)) =
-      ProbOracleComp.sample (pure ([], st))
-    exact (ProbOracleComp.sample_pure ([], st)).symm
-  | some q =>
-    let hEmpty : StateT State (FunctionOracleComp Empty) R :=
-      fun s => ProbOracleComp.sample (typed a q s)
-    change (pc.codec.encodeReply q <$> hEmpty).run st =
-      ProbOracleComp.sample ((pc.codec.encodeReply q <$> typed a q).run st)
-    rw [StateT.run_map, StateT.run_map, ProbOracleComp.sample_map]
-    rfl
-
-private theorem isPPTOn_nonceCipher_cpaExperiment
-    {K M D C N α Caller : Type} [DecidableEq N]
-    {encK : K ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
-    {encC : C ↪ List Bool} {encN : N ↪ List Bool}
-    {encSrc : α ↪ List Bool} {encCaller : Caller ↪ List Bool}
-    (pc : PolyCodec (MessagePair M × D × N) (Option C)
-      (encSingleCPAQuery encM encD encN) (encSilentOption encC))
-    (E : NonceCipher K M D C N) (valid : M → M → Bool) (validN : N → Bool) (bit : Bool)
-    (hEnc : ComputableInPolyTime (fun p : K × M × D × N => E.encrypt p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encNonceCipherInput encK encM encD encN) encC)
-    (hValid : ComputableInPolyTime (fun p : M × M => valid p.1 p.2) (encProd encM encM) encBool)
-    (hValidN : ComputableInPolyTime validN encN encBool)
-    {keyOf : Caller → K} (hKey : ComputableInPolyTime keyOf encCaller encK)
-    {prepare : Caller → α} (hPrepare : ComputableInPolyTime prepare encCaller encSrc)
-    {AWord : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encSrc encBool AWord) :
-    IsPPTOn encCaller encBool fun a =>
-      E.cpaExperiment (pure (keyOf a)) valid validN (pc.codec.adapt (AWord (prepare a))) bit := by
-  have hTyped : IsPPTOn
-      (encProd encCaller
-        (encProd (encSingleCPAQuery encM encD encN) (encProd encBool (encList encN))))
-      (encProd (encSilentOption encC) (encProd encBool (encList encN)))
-      (fun p => E.cpaOracle valid validN (keyOf p.1) bit p.2.1 p.2.2) := by
-    cases bit <;>
-    · unfold NonceCipher.cpaOracle MessagePair.select
-      dsimp only [cond]
-      realize_ppt
-  have hHandler := isPPTOn_functionOracle_closed
-    (typed := fun a => E.cpaOracle valid validN (keyOf a) bit) pc hTyped
-  obtain ⟨cq, dq, hqLen⟩ := polyCodec_query_len_bound pc
-  let Q (w : List Bool) : ℕ := cq * (w.length + 1) ^ dq
-  let growth (_ : Caller) (w : List Bool) : ℕ := 2 * Q w + 8
-  have hRun := hA.run_interpret_preprocess_of_bounded_growth
-    (input := encCaller) (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encProd encBool (encList encN))
-    (handler := fun a req st => pc.codec.functionOracle (E.cpaOracle valid validN (keyOf a) bit)
-      req st)
-    hPrepare hHandler (.const (true, [])) (fun _ _ => True) (fun _ => trivial)
-    (growth := growth) (by dsimp only [growth, Q]; growth_poly)
-    fun a req st _ res hres => by
-      refine ⟨trivial, ?_⟩
-      unfold OracleCodec.functionOracle at hres
-      cases hd : pc.codec.decodeQuery req with
-      | none =>
-        simp only [hd] at hres
-        change res ∈ (ProbComp.eval (pure ([], st))).support at hres
-        rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-        subst hres
-        exact Nat.le_add_right _ _
-      | some q =>
-        simp only [hd] at hres
-        change res ∈ (ProbComp.eval ((pc.codec.encodeReply q <$>
-          E.cpaOracle valid validN (keyOf a) bit q).run st)).support at hres
-        rw [StateT.run_map, ProbComp.eval_map] at hres
-        obtain ⟨raw, hraw, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hres
-        have hreq := (pc.codec.decodeQuery_eq_some_iff req q).mp hd
-        rcases q with ⟨pair, d, nonce⟩
-        have hQ : (encSingleCPAQuery encM encD encN (pair, d, nonce)).length ≤ Q req.2 := by
-          rw [← hreq]
-          exact hqLen (pair, d, nonce)
-        have hN : (encN nonce).length ≤ Q req.2 := by
-          enc_len [encSingleCPAQuery] at hQ ⊢
-        rcases st with ⟨ok, seen⟩
-        dsimp only [StateT.run, NonceCipher.cpaOracle] at hraw
-        split_ifs at hraw <;>
-        · rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hraw
-          subst hraw
-          enc_len [growth]
-  refine (hRun.map (f := fun p : Bool × Bool × List N => p.2.1 && p.1) (by realize_ppt)).congr
-    fun a => ?_
-  simp only [NonceCipher.cpaExperiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-    ProbComp.eval_map, OracleCodec.interpret_adapt]
-  rfl
-
-private theorem isPPTOn_nonceCipher_intCtxtExperiment
-    {K M D C N α Caller : Type} [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    {encK : K ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
-    {encC : C ↪ List Bool} {encN : N ↪ List Bool}
-    {encSrc : α ↪ List Bool} {encCaller : Caller ↪ List Bool}
-    (pc : PolyCodec (NonceCipher.EncQuery M D N) (Option C)
-      (NonceCipher.encEncQuery encM encD encN) (encSilentOption encC))
-    (E : NonceCipher K M D C N) (validMsg : M → Bool) (validN : N → Bool)
-    (hEnc : ComputableInPolyTime (fun p : K × M × D × N => E.encrypt p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encNonceCipherInput encK encM encD encN) encC)
-    (hDec : ComputableInPolyTime (fun p : K × C × D × N => E.decrypt p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encNonceCipherInput encK encC encD encN) (encSilentOption encM))
-    (hValidMsg : ComputableInPolyTime validMsg encM encBool)
-    (hValidN : ComputableInPolyTime validN encN encBool)
-    {keyOf : Caller → K} (hKey : ComputableInPolyTime keyOf encCaller encK)
-    {prepare : Caller → α} (hPrepare : ComputableInPolyTime prepare encCaller encSrc)
-    {AWord : α → FunctionOracleComp Unit (Option (NonceCipher.Forgery C D N))}
-    (hA : IsOraclePPTOn encSrc (encOptForgery encC encD encN) AWord) :
-    IsPPTOn encCaller encBool fun a =>
-      E.intCtxtExperiment (pure (keyOf a)) validMsg validN
-        (pc.codec.adapt (AWord (prepare a))) := by
-  have hTyped : IsPPTOn
-      (encProd encCaller
-        (encProd (NonceCipher.encEncQuery encM encD encN) (encIoTIntCtxtState encC encD encN)))
-      (encProd (encSilentOption encC) (encIoTIntCtxtState encC encD encN))
-      (fun p => E.intCtxtOracle validMsg validN (keyOf p.1) p.2.1 p.2.2) := by
-    unfold NonceCipher.intCtxtOracle
-    realize_ppt
-  have hHandler := isPPTOn_functionOracle_closed
-    (typed := fun a => E.intCtxtOracle validMsg validN (keyOf a)) pc hTyped
-  obtain ⟨cq, dq, hqLen⟩ := polyCodec_query_len_bound pc
-  obtain ⟨ck, dk, hkLen⟩ := hKey.polyBounded_length.exists_le
-  obtain ⟨ce, de, heLen⟩ := hEnc.polyBounded_length.exists_le
-  let Q (w : List Bool) : ℕ := cq * (w.length + 1) ^ dq
-  let KLen (a : Caller) : ℕ := ck * ((encCaller a).length + 1) ^ dk
-  let CLen (a : Caller) (w : List Bool) : ℕ := ce * (2 * KLen a + 6 * Q w + 8) ^ de
-  let growth (a : Caller) (w : List Bool) : ℕ := 64 * Q w + 16 * CLen a w + 64
-  have hRun := hA.run_interpret_preprocess_of_bounded_growth
-    (input := encCaller) (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encIoTIntCtxtState encC encD encN)
-    (handler := fun a req st => pc.codec.functionOracle
-      (E.intCtxtOracle validMsg validN (keyOf a)) req st)
-    hPrepare hHandler (.const ⟨true, [], []⟩) (fun _ _ => True) (fun _ => trivial)
-    (growth := growth) (by dsimp only [growth, CLen, KLen, Q]; growth_poly)
-    fun a req st _ res hres => by
-      refine ⟨trivial, ?_⟩
-      unfold OracleCodec.functionOracle at hres
-      cases hd : pc.codec.decodeQuery req with
-      | none =>
-        simp only [hd] at hres
-        change res ∈ (ProbComp.eval (pure ([], st))).support at hres
-        rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-        subst hres
-        exact Nat.le_add_right _ _
-      | some q =>
-        simp only [hd] at hres
-        change res ∈ (ProbComp.eval ((pc.codec.encodeReply q <$>
-          E.intCtxtOracle validMsg validN (keyOf a) q).run st)).support at hres
-        rw [StateT.run_map, ProbComp.eval_map] at hres
-        obtain ⟨raw, hraw, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hres
-        have hreq := (pc.codec.decodeQuery_eq_some_iff req q).mp hd
-        have hQ : (NonceCipher.encEncQuery encM encD encN q).length ≤ Q req.2 := by
-          rw [← hreq]
-          exact hqLen q
-        have hM : (encM q.msg).length ≤ Q req.2 := by
-          enc_len [NonceCipher.encEncQuery_apply] at hQ ⊢
-        have hD : (encD q.ad).length ≤ Q req.2 := by
-          enc_len [NonceCipher.encEncQuery_apply] at hQ ⊢
-        have hN : (encN q.nonce).length ≤ Q req.2 := by
-          enc_len [NonceCipher.encEncQuery_apply] at hQ ⊢
-        have hK : (encK (keyOf a)).length ≤ KLen a := hkLen a
-        have hC : (encC (E.encrypt (keyOf a) q.msg q.ad q.nonce)).length ≤ CLen a req.2 := by
-          refine (heLen (keyOf a, q.msg, q.ad, q.nonce)).trans
-            (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left ?_ de))
-          enc_len
-        dsimp only [StateT.run, NonceCipher.intCtxtOracle] at hraw
-        split_ifs at hraw <;>
-        · rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hraw
-          subst hraw
-          enc_len [encIoTIntCtxtState_apply, NonceCipher.encForgery_apply, growth]
-  have hWins : ComputableInPolyTime
-      (fun p : Caller × Option (NonceCipher.Forgery C D N) × NonceCipher.IntCtxtState C D N =>
-        E.intCtxtWins validN (keyOf p.1) p.2.1 p.2.2)
-      (encProd encCaller
-        (encProd (encOptForgery encC encD encN) (encIoTIntCtxtState encC encD encN)))
-      encBool := by
-    unfold NonceCipher.intCtxtWins
-    realize_ppt
-  refine (hRun.map_with (f := fun a p => E.intCtxtWins validN (keyOf a) p.1 p.2) hWins).congr
-    fun a => ?_
-  simp only [NonceCipher.intCtxtExperiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-    ProbComp.eval_map, OracleCodec.interpret_adapt]
-  rfl
-
-end OracleHelpers
-
+    {encSrc : α ↪ List Bool} {encOut : Out ↪ List Bool}
+    (pc : PolyCodec Q R encQ encR) (AWord : α → FunctionOracleComp Unit Out)
+    (hA : IsOraclePPTOn encSrc encOut AWord) :
+    IsOraclePPTOn encSrc encOut fun a =>
+      pc.codec.toWord pc.replyCap pc.decodeReply (pc.codec.adapt (AWord a)) := by
+  have hQuery := IsOraclePPTOn.queryWord pc.codec pc.hEncodeQuery pc.hReplyCap pc.hDecodeReply
+  have hSim := isOraclePPTOn_toWord_simulate_adapt pc pc hA (.id' (encIn := encSrc))
+    (typed := fun (_ : α) q => ProbOracleComp.query q) (by
+      have heq : (fun p : α × Q =>
+          pc.codec.toWord pc.replyCap pc.decodeReply
+            (ProbOracleComp.query (spec := fun _ => R) p.2)) =
+          fun p => pc.codec.queryWord pc.replyCap pc.decodeReply p.2 := rfl
+      rw [heq]
+      realize_ppt)
+  exact hSim.of_eq fun a => by simp only [ProbOracleComp.simulate_query_self]
 
 /-! ### 2. Fixed-Parameter `AuthKEM-EDHOC` PPT Certificates -/
 
@@ -596,7 +293,16 @@ structure AuthKEMEncCtx
 section AuthKEMCerts
 
 variable {PKE SKE CTE PKR SKR CTR PKI SKI CTI SS K D CID Cred EAD CT3 V : Type}
-  [Fintype K] [Nonempty K]
+
+/-- Polynomial-time encoding of `AuthKEMEDHOCScheme.RespState` (file-local). -/
+private enc_structure encAuthKEMRespState (encCID : CID ↪ List Bool) (encCred : Cred ↪ List Bool)
+    (encCTI : CTI ↪ List Bool) (encSS : SS ↪ List Bool) (encK : K ↪ List Bool)
+    (encD : D ↪ List Bool) (encEAD : EAD ↪ List Bool) :
+    AuthKEMEDHOCScheme.RespState CID Cred CTI SS K D EAD where
+  th2 : encD, pt2 : (encAuthKEMPlaintext2 encCID encCred encCTI encEAD), salt3e2m : encK,
+  ssI : encSS
+
+variable [Fintype K] [Nonempty K]
   {S : AuthKEMEDHOCScheme PKE SKE CTE PKR SKR CTR PKI SKI CTI SS K D CID Cred EAD CT3}
   (ctx : AuthKEMEncCtx S)
 
@@ -682,7 +388,7 @@ theorem isOraclePPTOn_authKEMPRK3e2mToPRF
   have := ctx.hUnifK
   have := ctx.hHashTH4
   have := ctx.hExportKey
-  have := isOraclePPTOn_iotQueryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
       (S.authKEMPRK3e2mToPRF ideal samplePref cont)) = (fun _ => do
         let (view, th3, ssI, idCredI, ead3) ← ProbOracleComp.sample samplePref
@@ -751,7 +457,7 @@ theorem isOraclePPTOn_authKEMPRK4e3mToPRF
   have := ctx.hHashTH4
   have := ctx.hExpand
   have := ctx.hExportKey
-  have := isOraclePPTOn_iotQueryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
       (S.authKEMPRK4e3mToPRF ideal samplePref cont)) = (fun _ => do
         let (view, th3, _, idCredI, ead3) ← ProbOracleComp.sample samplePref
@@ -802,7 +508,7 @@ theorem isPPTOn_authKEMTailPostCont
   unfold AuthKEMEDHOCScheme.authKEMTailPostCont
   realize_ppt
 
-private theorem computable_authKEM_resp1Det (p : AuthKEMSessionParams CID Cred EAD) :
+private theorem computable_authKEM_resp1Det (p : EDHOCSessionParams CID Cred EAD) :
     ComputableInPolyTime
       (fun (msg1, encE, encI) => S.resp1Det p.cR p.idCredR p.ead2 msg1 encE encI)
       (encProd ctx.encM1 (encProd (encProd ctx.encCTE ctx.encSS) (encProd ctx.encCTI ctx.encSS)))
@@ -838,8 +544,7 @@ private theorem computable_authKEM_resp2 [DecidableEq K] :
   dsimp only
   realize_ppt
 
-/-- **Strict-PPT certificate for `authKEMFSCont`**. -/
-theorem isPPTOn_authKEMFSCont
+private theorem isPPTOn_authKEMFSCont
     (A : AuthKEMEDHOCScheme.AuthKEMFSView PKE CTE CTR CTI PKR SKR PKI SKI CID Cred EAD CT3 →
       K × K × K → ProbComp Bool)
     (hA : IsPPTOn ctx.encFSAdvIn encBool fun (v, keys) => A v keys) :
@@ -849,8 +554,7 @@ theorem isPPTOn_authKEMFSCont
   unfold AuthKEMEDHOCScheme.authKEMFSCont
   realize_ppt
 
-/-- **Strict-PPT certificate for `authKEMRespAuthCont`**. -/
-theorem isPPTOn_authKEMRespAuthCont
+private theorem isPPTOn_authKEMRespAuthCont
     (A : AuthKEMEDHOCScheme.AuthKEMRespAuthView PKE SKE CTE CTR CTI PKR PKI SKI CID Cred EAD CT3 →
       K × K × K → ProbComp Bool)
     (hA : IsPPTOn ctx.encRAAdvIn encBool fun (v, keys) => A v keys) :
@@ -862,11 +566,11 @@ theorem isPPTOn_authKEMRespAuthCont
 
 /-- **Strict-PPT certificate for `authKEMFSToKemE`**. -/
 theorem isPPTOn_authKEMFSToKemE
-    (ideal : Bool) (p : AuthKEMSessionParams CID Cred EAD)
+    (ideal : Bool) (p : EDHOCSessionParams CID Cred EAD)
     (A : AuthKEMEDHOCScheme.AuthKEMFSView PKE CTE CTR CTI PKR SKR PKI SKI CID Cred EAD CT3 →
       K × K × K → ProbComp Bool)
     (hA : IsPPTOn ctx.encFSAdvIn encBool fun (v, keys) => A v keys) :
-    IsPPTOn (encIoTKEMChallenge ctx.encPKE ctx.encCTE ctx.encSS) encBool
+    IsPPTOn (ROBitString.encKemChallenge ctx.encPKE ctx.encCTE ctx.encSS) encBool
       (S.authKEMFSToKemE ideal p A) := by
   have := ctx.hKemIKeyGen
   have := ctx.hKemRKeyGen
@@ -887,7 +591,7 @@ theorem isPPTOn_authKEMFSToKemE
 
 /-- **Strict-PPT certificate for `authKEMFSToPRK2eKDF`**. -/
 theorem isPPTOn_authKEMFSToPRK2eKDF
-    (ideal : Bool) (p : AuthKEMSessionParams CID Cred EAD)
+    (ideal : Bool) (p : EDHOCSessionParams CID Cred EAD)
     (A : AuthKEMEDHOCScheme.AuthKEMFSView PKE CTE CTR CTI PKR SKR PKI SKI CID Cred EAD CT3 →
       K × K × K → ProbComp Bool)
     (hA : IsPPTOn ctx.encFSAdvIn encBool fun (v, keys) => A v keys) :
@@ -910,7 +614,7 @@ theorem isPPTOn_authKEMFSToPRK2eKDF
 
 /-- **Strict oracle-PPT certificate for `authKEMFSToPRK2ePRF`** via `OracleCodec.toWord`. -/
 theorem isOraclePPTOn_authKEMFSToPRK2ePRF
-    (ideal : Bool) (p : AuthKEMSessionParams CID Cred EAD)
+    (ideal : Bool) (p : EDHOCSessionParams CID Cred EAD)
     (A : AuthKEMEDHOCScheme.AuthKEMFSView PKE CTE CTR CTI PKR SKR PKI SKI CID Cred EAD CT3 →
       K × K × K → ProbComp Bool)
     (hA : IsPPTOn ctx.encFSAdvIn encBool fun (v, keys) => A v keys)
@@ -933,7 +637,7 @@ theorem isOraclePPTOn_authKEMFSToPRK2ePRF
   have := ctx.hHashTH3
   have := isPPTOn_authKEMRunFromPRK3e2m ctx ideal (AuthKEMEDHOCScheme.authKEMFSCont A)
     (isPPTOn_authKEMFSCont ctx A hA)
-  have := isOraclePPTOn_iotQueryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
       (S.authKEMFSToPRK2ePRF ideal p A)) = (fun _ => do
         let (pkE, _) ← ProbOracleComp.sample S.kemE.keyGen
@@ -959,39 +663,13 @@ theorem isOraclePPTOn_authKEMFSToPRK2ePRF
   dsimp only
   realize_ppt
 
-private theorem isPPTOn_authKEMFSPrefixWithSSR (p : AuthKEMSessionParams CID Cred EAD) :
-    IsPPTOn encUnit
-      (encProd (encAuthKEMTailPref ctx.encFSPref ctx.encD ctx.encSS ctx.encCred ctx.encEAD)
-        ctx.encSS)
-      fun _ => S.authKEMFSPrefixWithSSR p := by
-  have := ctx.hKemEKeyGen
-  have := ctx.hKemEEncaps
-  have := ctx.hKemIKeyGen
-  have := ctx.hKemRKeyGen
-  have := ctx.hKemIEncaps
-  have := ctx.hKemREncaps
-  have := ctx.hHashTH2
-  have := ctx.hUnifK
-  have := ctx.hMask2
-  have := ctx.hHashTH3
-  unfold AuthKEMEDHOCScheme.authKEMFSPrefixWithSSR
-  dsimp only
-  realize_ppt
-
-/-- **Strict-PPT certificate for `authKEMFSPrefix`**. -/
-theorem isPPTOn_authKEMFSPrefix (p : AuthKEMSessionParams CID Cred EAD) :
-    IsPPTOn encUnit
-      (encAuthKEMTailPref ctx.encFSPref ctx.encD ctx.encSS ctx.encCred ctx.encEAD)
-      fun _ => S.authKEMFSPrefix p :=
-  (isPPTOn_authKEMFSPrefixWithSSR ctx p).map (.fst _ _)
-
 /-- **Strict-PPT certificate for `authKEMRespAuthToKemR`**. -/
 theorem isPPTOn_authKEMRespAuthToKemR
-    (ideal : Bool) (p : AuthKEMSessionParams CID Cred EAD)
+    (ideal : Bool) (p : EDHOCSessionParams CID Cred EAD)
     (A : AuthKEMEDHOCScheme.AuthKEMRespAuthView PKE SKE CTE CTR CTI PKR PKI SKI CID Cred EAD CT3 →
       K × K × K → ProbComp Bool)
     (hA : IsPPTOn ctx.encRAAdvIn encBool fun (v, keys) => A v keys) :
-    IsPPTOn (encIoTKEMChallenge ctx.encPKR ctx.encCTR ctx.encSS) encBool
+    IsPPTOn (ROBitString.encKemChallenge ctx.encPKR ctx.encCTR ctx.encSS) encBool
       (S.authKEMRespAuthToKemR ideal p A) := by
   have := ctx.hKemEKeyGen
   have := ctx.hKemIKeyGen
@@ -1010,40 +688,16 @@ theorem isPPTOn_authKEMRespAuthToKemR
   dsimp only
   realize_ppt
 
-private theorem isPPTOn_authKEMRespAuthPrefixWithSalt (p : AuthKEMSessionParams CID Cred EAD) :
-    IsPPTOn encUnit
-      (encProd (encAuthKEMTailPref ctx.encRAPref ctx.encD ctx.encSS ctx.encCred ctx.encEAD)
-        ctx.encK)
-      fun _ => S.authKEMRespAuthPrefixWithSalt p := by
-  have := ctx.hKemRKeyGen
-  have := ctx.hKemREncaps
-  have := ctx.hKemEKeyGen
-  have := ctx.hKemIKeyGen
-  have := ctx.hKemEEncaps
-  have := ctx.hKemIEncaps
-  have := ctx.hHashTH3
-  have := computable_authKEM_resp1Det ctx p
-  unfold AuthKEMEDHOCScheme.authKEMRespAuthPrefixWithSalt
-  dsimp only
-  realize_ppt
-
-/-- **Strict-PPT certificate for `authKEMRespAuthPrefix`**. -/
-theorem isPPTOn_authKEMRespAuthPrefix (p : AuthKEMSessionParams CID Cred EAD) :
-    IsPPTOn encUnit
-      (encAuthKEMTailPref ctx.encRAPref ctx.encD ctx.encSS ctx.encCred ctx.encEAD)
-      fun _ => S.authKEMRespAuthPrefix p :=
-  (isPPTOn_authKEMRespAuthPrefixWithSalt ctx p).map (.fst _ _)
-
 /-- **Strict-PPT certificate for `authKEMInitAuthToKemI`**. -/
 theorem isPPTOn_authKEMInitAuthToKemI [DecidableEq K]
     {St : Type} (encSt : St ↪ List Bool)
-    (p : AuthKEMSessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : AuthKEMInitAuthAdversary PKE PKR SKR PKI CTE CTR CTI SS CID Cred EAD CT3 St)
     (hP1 : IsPPTOn ctx.encInitP1In (encProd ctx.encM1 encSt)
       fun (pkI, pkR, skR) => A.phase1 pkI pkR skR)
     (hP2 : IsPPTOn (ctx.encInitP2In encSt) ctx.encM3
       fun (st, msg2, encE) => A.phase2 st msg2 encE) :
-    IsPPTOn (encIoTKEMChallenge ctx.encPKI ctx.encCTI ctx.encSS) encBool
+    IsPPTOn (ROBitString.encKemChallenge ctx.encPKI ctx.encCTI ctx.encSS) encBool
       (S.authKEMInitAuthToKemI p A) := by
   have := ctx.hKemRKeyGen
   have := ctx.hKemEEncaps
@@ -1056,7 +710,7 @@ theorem isPPTOn_authKEMInitAuthToKemI [DecidableEq K]
 /-- **Strict-PPT certificate for `authKEMInitAuthExtract`**. -/
 theorem isPPTOn_authKEMInitAuthExtract
     {St : Type} (encSt : St ↪ List Bool)
-    (p : AuthKEMSessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : AuthKEMInitAuthAdversary PKE PKR SKR PKI CTE CTR CTI SS CID Cred EAD CT3 St)
     (hP1 : IsPPTOn ctx.encInitP1In (encProd ctx.encM1 encSt)
       fun (pkI, pkR, skR) => A.phase1 pkI pkR skR)
@@ -1089,7 +743,7 @@ theorem isPPTOn_authKEMInitAuthToPRK4e3mKDF [DecidableEq K] :
 /-- **Strict oracle-PPT certificate for `authKEMInitAuthToPRK4e3mPRF`** via `OracleCodec.toWord`. -/
 theorem isOraclePPTOn_authKEMInitAuthToPRK4e3mPRF [DecidableEq K]
     {St : Type} (encSt : St ↪ List Bool)
-    (p : AuthKEMSessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : AuthKEMInitAuthAdversary PKE PKR SKR PKI CTE CTR CTI SS CID Cred EAD CT3 St)
     (hP1 : IsPPTOn ctx.encInitP1In (encProd ctx.encM1 encSt)
       fun (pkI, pkR, skR) => A.phase1 pkI pkR skR)
@@ -1103,7 +757,7 @@ theorem isOraclePPTOn_authKEMInitAuthToPRK4e3mPRF [DecidableEq K]
     IsOraclePPTOn encUnit encBool fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decK) (S.authKEMInitAuthToPRK4e3mPRF p A) := by
   have := isPPTOn_authKEMInitAuthExtract ctx encSt p A hP1 hP2
-  have := isOraclePPTOn_iotQueryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
       (S.authKEMInitAuthToPRK4e3mPRF p A)) = (fun _ => do
         match ← ProbOracleComp.sample (S.authKEMInitAuthExtract p A) with
@@ -1119,6 +773,24 @@ theorem isOraclePPTOn_authKEMInitAuthToPRK4e3mPRF [DecidableEq K]
   rw [heq]
   realize_ppt
 
+private theorem isPPTOn_authKEMHandshakeViewSample (p : EDHOCSessionParams CID Cred EAD) :
+    IsPPTOn encUnit ctx.encFSView fun _ => authKEMHandshakeViewSample S p := by
+  have := ctx.hKemIKeyGen
+  have := ctx.hKemRKeyGen
+  have := ctx.hKemEKeyGen
+  have := ctx.hKemEEncaps
+  have := ctx.hKemIEncaps
+  have := ctx.hKemREncaps
+  have := computable_authKEM_resp1Det ctx p
+  have := ctx.hExtractNext
+  have := ctx.hHashTH3
+  have := ctx.hExpand
+  have := ctx.hHashCtx3
+  have := ctx.hAead3Enc
+  unfold authKEMHandshakeViewSample
+  dsimp only
+  realize_ppt
+
 end AuthKEMCerts
 
 /-! ### 3. Fixed-Parameter RFC 10021 Group OSCORE & Exporter Composition Certificates -/
@@ -1132,7 +804,7 @@ theorem isOraclePPTOn_groupOSCORECrossModeToPRF {K : Type} {encK : K ↪ List Bo
     (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits encK) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decK) (groupOSCORECrossModeToPRF A) := by
-  have := isOraclePPTOn_iotQueryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
       (groupOSCORECrossModeToPRF A)) = (fun _ => do
         let kGroup ← c.queryWord (fun _ => maxReply) (fun _ => decK) GroupOSCOREMode.groupMode
@@ -1318,17 +990,7 @@ private theorem isOraclePPTOn_pairwiseToAEAD_aux {Q R Out : Type}
         pc.codec.adapt (AWord (a • S.g) (b • S.g))) := by
   have := ctx.hSampleExp
   have := ctx.hSmul
-  have hQuery := IsOraclePPTOn.queryWord pc.codec pc.hEncodeQuery pc.hReplyCap pc.hDecodeReply
-  have hSim := isOraclePPTOn_toWord_simulate_adapt pc pc hA
-    (.id' (encIn := encProd ctx.encG ctx.encG))
-    (typed := fun (_ : G × G) q => ProbOracleComp.query q)
-    (by
-      have heq : (fun p : (G × G) × Q =>
-          pc.codec.toWord pc.replyCap pc.decodeReply
-            (ProbOracleComp.query (spec := fun _ => R) p.2)) =
-          fun p => pc.codec.queryWord pc.replyCap pc.decodeReply p.2 := rfl
-      rw [heq]
-      realize_ppt)
+  have hAdapt := isOraclePPTOn_toWord_adapt pc (fun (pkS, pkR) => AWord pkS pkR) hA
   have heq : (fun _ : Unit => pc.codec.toWord pc.replyCap pc.decodeReply (do
       let a ← ProbOracleComp.sample sampleExp
       let b ← ProbOracleComp.sample sampleExp
@@ -1337,11 +999,9 @@ private theorem isOraclePPTOn_pairwiseToAEAD_aux {Q R Out : Type}
         let a ← ProbOracleComp.sample sampleExp
         let b ← ProbOracleComp.sample sampleExp
         pc.codec.toWord pc.replyCap pc.decodeReply
-          (ProbOracleComp.simulate ProbOracleComp.query
-            (pc.codec.adapt (AWord (a • S.g) (b • S.g))))) := by
+          (pc.codec.adapt (AWord (a • S.g) (b • S.g)))) := by
     funext _
-    simp only [OracleCodec.toWord_bind, OracleCodec.toWord_sample,
-      ProbOracleComp.simulate_query_self]
+    simp only [OracleCodec.toWord_bind, OracleCodec.toWord_sample]
   rw [heq]
   realize_ppt
 
@@ -1423,10 +1083,9 @@ variable {G K D CID Cred EAD PK SK Sig CT3 St₁ St₂ St₃
 
 private theorem computable_groupOSCORE_deriveSenderKey (gid : GID) :
     ComputableInPolyTime (fun p : K × SID => SO.deriveSenderKey p.1 gid p.2)
-      (encProd ctxO.encMK ctxO.encSID) ctxO.encK :=
-  ctxO.hDeriveSenderKey.comp
-    ((ComputableInPolyTime.fst ctxO.encMK ctxO.encSID).prod
-      ((ComputableInPolyTime.const gid).prod (ComputableInPolyTime.snd ctxO.encMK ctxO.encSID)))
+      (encProd ctxO.encMK ctxO.encSID) ctxO.encK := by
+  have := ctxO.hDeriveSenderKey
+  realize_ppt
 
 private theorem computable_groupOSCOREExtended_encrypt (gid : GID) :
     ComputableInPolyTime
@@ -1447,7 +1106,8 @@ private theorem computable_validNoncePair_iot (validSID : SID → Bool) (validN 
   unfold validNoncePair
   realize_ppt
 
-private theorem isPPTOn_multiSender_cpa_of_key [DecidableEq SID] [DecidableEq N]
+private theorem isPPTOn_multiSender_cpa_of_stateKey {α : Type} [DecidableEq SID] [DecidableEq N]
+    {encSrc : α ↪ List Bool}
     (gid : GID) (valid : M → M → Bool) (validSID : SID → Bool) (validN : N → Bool) (bit : Bool)
     (hValid : ComputableInPolyTime (fun p : M × M => valid p.1 p.2)
       (encProd ctxO.encM ctxO.encM) encBool)
@@ -1455,30 +1115,31 @@ private theorem isPPTOn_multiSender_cpa_of_key [DecidableEq SID] [DecidableEq N]
     (hValidN : ComputableInPolyTime validN ctxO.encN encBool)
     (pc : PolyCodec (MessagePair M × D' × (SID × N)) (Option CT)
       ctxO.encMultiCPAQuery (encSilentOption ctxO.encCT))
-    (AWord : FunctionOracleComp Unit Bool) (hA : IsOraclePPTOn encUnit encBool fun _ => AWord) :
-    IsPPTOn ctxO.encMK encBool fun ms =>
+    (AWord : α → FunctionOracleComp Unit Bool) (hA : IsOraclePPTOn encSrc encBool AWord) :
+    IsPPTOn (encProd encSrc ctxO.encMK) encBool fun (a, ms) =>
       (SO.groupOSCOREExtendedCipher gid).cpaExperiment (pure ms) valid
-        (validNoncePair validSID validN) (pc.codec.adapt AWord) bit :=
+        (validNoncePair validSID validN) (pc.codec.adapt (AWord a)) bit :=
   isPPTOn_nonceCipher_cpaExperiment pc (SO.groupOSCOREExtendedCipher gid) valid
     (validNoncePair validSID validN) bit (computable_groupOSCOREExtended_encrypt ctxO gid)
     hValid (computable_validNoncePair_iot ctxO validSID validN hValidSID hValidN)
-    (keyOf := _root_.id) (.id' (encIn := ctxO.encMK))
-    (prepare := fun _ => ()) (.const ()) hA
+    (keyOf := Prod.snd) (.snd encSrc ctxO.encMK)
+    (prepare := Prod.fst) (.fst encSrc ctxO.encMK) hA
 
-private theorem isPPTOn_multiSender_intCtxt_of_key
+private theorem isPPTOn_multiSender_intCtxt_of_stateKey {α : Type}
     [DecidableEq CT] [DecidableEq D'] [DecidableEq SID] [DecidableEq N]
+    {encSrc : α ↪ List Bool}
     (gid : GID) (validMsg : M → Bool) (validSID : SID → Bool) (validN : N → Bool)
     (hValidMsg : ComputableInPolyTime validMsg ctxO.encM encBool)
     (hValidSID : ComputableInPolyTime validSID ctxO.encSID encBool)
     (hValidN : ComputableInPolyTime validN ctxO.encN encBool)
     (pc : PolyCodec (NonceCipher.EncQuery M D' (SID × N)) (Option CT)
       ctxO.encMultiEncQ (encSilentOption ctxO.encCT))
-    (AWord : FunctionOracleComp Unit (Option (NonceCipher.Forgery CT D' (SID × N))))
-    (hA : IsOraclePPTOn encUnit (encOptMultiForgery ctxO.encCT ctxO.encD ctxO.encSID ctxO.encN)
-      fun _ => AWord) :
-    IsPPTOn ctxO.encMK encBool fun ms =>
+    (AWord : α → FunctionOracleComp Unit (Option (NonceCipher.Forgery CT D' (SID × N))))
+    (hA : IsOraclePPTOn encSrc (encOptMultiForgery ctxO.encCT ctxO.encD ctxO.encSID ctxO.encN)
+      AWord) :
+    IsPPTOn (encProd encSrc ctxO.encMK) encBool fun (a, ms) =>
       (SO.groupOSCOREExtendedCipher gid).intCtxtExperiment (pure ms) validMsg
-        (validNoncePair validSID validN) (pc.codec.adapt AWord) := by
+        (validNoncePair validSID validN) (pc.codec.adapt (AWord a)) := by
   have := ctxO.hAeadDec
   have := computable_groupOSCORE_deriveSenderKey ctxO gid
   have hExtDec : ComputableInPolyTime
@@ -1491,8 +1152,8 @@ private theorem isPPTOn_multiSender_intCtxt_of_key
   exact isPPTOn_nonceCipher_intCtxtExperiment pc (SO.groupOSCOREExtendedCipher gid) validMsg
     (validNoncePair validSID validN) (computable_groupOSCOREExtended_encrypt ctxO gid)
     hExtDec hValidMsg (computable_validNoncePair_iot ctxO validSID validN hValidSID hValidN)
-    (keyOf := _root_.id) (.id' (encIn := ctxO.encMK))
-    (prepare := fun _ => ()) (.const ()) hA
+    (keyOf := Prod.snd) (.snd encSrc ctxO.encMK)
+    (prepare := Prod.fst) (.fst encSrc ctxO.encMK) hA
 
 /-- **Strict-PPT certificate for `(edhocSigmaOSCOREToFSCPA ...).guess`**. -/
 theorem isPPTOn_edhocSigmaOSCOREToFSCPA [DecidableEq SID] [DecidableEq N]
@@ -1506,15 +1167,53 @@ theorem isPPTOn_edhocSigmaOSCOREToFSCPA [DecidableEq SID] [DecidableEq N]
     (hValidN : ComputableInPolyTime validN ctxO.encN encBool)
     (pc : PolyCodec (MessagePair M × D' × (SID × N)) (Option CT)
       ctxO.encMultiCPAQuery (encSilentOption ctxO.encCT))
-    (AWord : FunctionOracleComp Unit Bool) (hA : IsOraclePPTOn encUnit encBool fun _ => AWord) :
+    (AWord : St₃ → SK → SK → FunctionOracleComp Unit Bool)
+    (hA : IsOraclePPTOn (encProd encSt₃ (encProd encSK encSK)) encBool
+      fun (st₃, skI, skR) => AWord st₃ skI skR) :
     IsPPTOn
       (encProd encSt₃ (encProd encSK (encProd encSK (encSilentOption (encKeyTriple ctxO.encMK)))))
       encBool fun (st₃, skI, skR, optKeys) =>
-        (edhocSigmaOSCOREToFSCPA SO gid valid validSID validN Madv (pc.codec.adapt AWord)
-          bit).guess st₃ skI skR optKeys := by
-  have := isPPTOn_multiSender_cpa_of_key ctxO gid valid validSID validN bit
-    hValid hValidSID hValidN pc AWord hA
+        (edhocSigmaOSCOREToFSCPA SO gid valid validSID validN Madv
+          (fun s a b => pc.codec.adapt (AWord s a b)) bit).guess st₃ skI skR optKeys := by
+  have := isPPTOn_multiSender_cpa_of_stateKey ctxO gid valid validSID validN bit
+    hValid hValidSID hValidN pc (fun (st₃, skI, skR) => AWord st₃ skI skR) hA
   unfold edhocSigmaOSCOREToFSCPA
+  realize_ppt
+
+/-- **Strict oracle-PPT certificate for `edhocSigmaOSCOREToMultiSenderCPA`** via `PolyCodec`. -/
+theorem isOraclePPTOn_edhocSigmaOSCOREToMultiSenderCPA
+    [NeZero q] [AddCommGroup G] [Module (ZMod q) G] [Fintype K] [Nonempty K]
+    {SE : EDHOCSigmaScheme G q K D CID Cred EAD PK SK Sig CT3}
+    {sampleExpE : ProbComp (ZMod q)} (ctxE : EDHOCSigmaEncCtx SE sampleExpE St₁ St₂ St₃)
+    (p : EDHOCSessionParams CID Cred EAD)
+    (Madv : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
+    (hP1 : IsPPTOn ctxE.encP1In ctxE.encP1Out fun (pkI, pkR, m1) => Madv.phase1 pkI pkR m1)
+    (hP2 : IsPPTOn ctxE.encP2In ctxE.encP2Out fun (st₁, m2) => Madv.phase2 st₁ m2)
+    (hP3 : IsPPTOn ctxE.encP3In ctxE.encP3Out fun (st₂, om3) => Madv.phase3 st₂ om3)
+    (pc : PolyCodec (MessagePair M × D' × (SID × N)) (Option CT)
+      ctxO.encMultiCPAQuery (encSilentOption ctxO.encCT))
+    (AWord : St₃ → SK → SK → FunctionOracleComp Unit Bool)
+    (hA : IsOraclePPTOn (encProd ctxE.encSt₃ (encProd ctxE.encSK ctxE.encSK)) encBool
+      fun (st₃, skI, skR) => AWord st₃ skI skR) :
+    IsOraclePPTOn encUnit encBool fun _ =>
+      pc.codec.toWord pc.replyCap pc.decodeReply
+        (edhocSigmaOSCOREToMultiSenderCPA SE sampleExpE p Madv
+          (fun s a b => pc.codec.adapt (AWord s a b))) := by
+  have := isPPTOn_edhocSigmaHandshakeSample ctxE p Madv hP1 hP2 hP3
+  have := isOraclePPTOn_toWord_adapt pc (fun (st₃, skI, skR) => AWord st₃ skI skR) hA
+  have heq : (fun _ : Unit => pc.codec.toWord pc.replyCap pc.decodeReply
+      (edhocSigmaOSCOREToMultiSenderCPA SE sampleExpE p Madv
+        (fun s a b => pc.codec.adapt (AWord s a b)))) = (fun _ => do
+          match ← ProbOracleComp.sample (edhocSigmaHandshakeSample SE sampleExpE p Madv) with
+          | none => return false
+          | some (st₃, skI, skR) =>
+            pc.codec.toWord pc.replyCap pc.decodeReply
+              (pc.codec.adapt (AWord st₃ skI skR))) := by
+    funext _
+    simp only [edhocSigmaOSCOREToMultiSenderCPA, OracleCodec.toWord_bind, OracleCodec.toWord_sample]
+    refine congrArg (Bind.bind _) (funext fun o => ?_)
+    cases o <;> simp [OracleCodec.toWord_pure]
+  rw [heq]
   realize_ppt
 
 /-- **Strict-PPT certificate for `(edhocSigmaOSCOREToFSIntCtxt ...).guess`**. -/
@@ -1528,17 +1227,58 @@ theorem isPPTOn_edhocSigmaOSCOREToFSIntCtxt
     (hValidN : ComputableInPolyTime validN ctxO.encN encBool)
     (pc : PolyCodec (NonceCipher.EncQuery M D' (SID × N)) (Option CT)
       ctxO.encMultiEncQ (encSilentOption ctxO.encCT))
-    (AWord : FunctionOracleComp Unit (Option (NonceCipher.Forgery CT D' (SID × N))))
-    (hA : IsOraclePPTOn encUnit (encOptMultiForgery ctxO.encCT ctxO.encD ctxO.encSID ctxO.encN)
-      fun _ => AWord) :
+    (AWord : St₃ → SK → SK →
+      FunctionOracleComp Unit (Option (NonceCipher.Forgery CT D' (SID × N))))
+    (hA : IsOraclePPTOn (encProd encSt₃ (encProd encSK encSK))
+      (encOptMultiForgery ctxO.encCT ctxO.encD ctxO.encSID ctxO.encN)
+      fun (st₃, skI, skR) => AWord st₃ skI skR) :
     IsPPTOn
       (encProd encSt₃ (encProd encSK (encProd encSK (encSilentOption (encKeyTriple ctxO.encMK)))))
       encBool fun (st₃, skI, skR, optKeys) =>
         (edhocSigmaOSCOREToFSIntCtxt SO gid validMsg validSID validN Madv
-          (pc.codec.adapt AWord)).guess st₃ skI skR optKeys := by
-  have := isPPTOn_multiSender_intCtxt_of_key ctxO gid validMsg validSID validN
-    hValidMsg hValidSID hValidN pc AWord hA
+          (fun s a b => pc.codec.adapt (AWord s a b))).guess st₃ skI skR optKeys := by
+  have := isPPTOn_multiSender_intCtxt_of_stateKey ctxO gid validMsg validSID validN
+    hValidMsg hValidSID hValidN pc (fun (st₃, skI, skR) => AWord st₃ skI skR) hA
   unfold edhocSigmaOSCOREToFSIntCtxt
+  realize_ppt
+
+/-- **Strict oracle-PPT certificate for `edhocSigmaOSCOREToMultiSenderIntCtxt`** via `PolyCodec`. -/
+theorem isOraclePPTOn_edhocSigmaOSCOREToMultiSenderIntCtxt
+    [NeZero q] [AddCommGroup G] [Module (ZMod q) G] [Fintype K] [Nonempty K]
+    {SE : EDHOCSigmaScheme G q K D CID Cred EAD PK SK Sig CT3}
+    {sampleExpE : ProbComp (ZMod q)} (ctxE : EDHOCSigmaEncCtx SE sampleExpE St₁ St₂ St₃)
+    (p : EDHOCSessionParams CID Cred EAD)
+    (Madv : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
+    (hP1 : IsPPTOn ctxE.encP1In ctxE.encP1Out fun (pkI, pkR, m1) => Madv.phase1 pkI pkR m1)
+    (hP2 : IsPPTOn ctxE.encP2In ctxE.encP2Out fun (st₁, m2) => Madv.phase2 st₁ m2)
+    (hP3 : IsPPTOn ctxE.encP3In ctxE.encP3Out fun (st₂, om3) => Madv.phase3 st₂ om3)
+    (pc : PolyCodec (NonceCipher.EncQuery M D' (SID × N)) (Option CT)
+      ctxO.encMultiEncQ (encSilentOption ctxO.encCT))
+    (AWord : St₃ → SK → SK →
+      FunctionOracleComp Unit (Option (NonceCipher.Forgery CT D' (SID × N))))
+    (hA : IsOraclePPTOn (encProd ctxE.encSt₃ (encProd ctxE.encSK ctxE.encSK))
+      (encOptMultiForgery ctxO.encCT ctxO.encD ctxO.encSID ctxO.encN)
+      fun (st₃, skI, skR) => AWord st₃ skI skR) :
+    IsOraclePPTOn encUnit (encOptMultiForgery ctxO.encCT ctxO.encD ctxO.encSID ctxO.encN) fun _ =>
+      pc.codec.toWord pc.replyCap pc.decodeReply
+        (edhocSigmaOSCOREToMultiSenderIntCtxt SE sampleExpE p Madv
+          (fun s a b => pc.codec.adapt (AWord s a b))) := by
+  have := isPPTOn_edhocSigmaHandshakeSample ctxE p Madv hP1 hP2 hP3
+  have := isOraclePPTOn_toWord_adapt pc (fun (st₃, skI, skR) => AWord st₃ skI skR) hA
+  have heq : (fun _ : Unit => pc.codec.toWord pc.replyCap pc.decodeReply
+      (edhocSigmaOSCOREToMultiSenderIntCtxt SE sampleExpE p Madv
+        (fun s a b => pc.codec.adapt (AWord s a b)))) = (fun _ => do
+          match ← ProbOracleComp.sample (edhocSigmaHandshakeSample SE sampleExpE p Madv) with
+          | none => return none
+          | some (st₃, skI, skR) =>
+            pc.codec.toWord pc.replyCap pc.decodeReply
+              (pc.codec.adapt (AWord st₃ skI skR))) := by
+    funext _
+    simp only [edhocSigmaOSCOREToMultiSenderIntCtxt, OracleCodec.toWord_bind,
+      OracleCodec.toWord_sample]
+    refine congrArg (Bind.bind _) (funext fun o => ?_)
+    cases o <;> simp [OracleCodec.toWord_pure]
+  rw [heq]
   realize_ppt
 
 /-- **Strict-PPT certificate for `authKEMOSCOREToFSCPA`**. -/
@@ -1554,12 +1294,39 @@ theorem isPPTOn_authKEMOSCOREToFSCPA [DecidableEq SID] [DecidableEq N]
     (hValidN : ComputableInPolyTime validN ctxO.encN encBool)
     (pc : PolyCodec (MessagePair M × D' × (SID × N)) (Option CT)
       ctxO.encMultiCPAQuery (encSilentOption ctxO.encCT))
-    (AWord : FunctionOracleComp Unit Bool) (hA : IsOraclePPTOn encUnit encBool fun _ => AWord) :
+    (AWord : AuthKEMEDHOCScheme.AuthKEMFSView PKE CTE CTR CTI PKR SKR PKI SKI CID Cred EAD CT3 →
+      FunctionOracleComp Unit Bool)
+    (hA : IsOraclePPTOn encFSView encBool AWord) :
     IsPPTOn (encProd encFSView (encKeyTriple ctxO.encMK)) encBool fun (v, keys) =>
-      authKEMOSCOREToFSCPA SO gid valid validSID validN (pc.codec.adapt AWord) bit v keys := by
-  have := isPPTOn_multiSender_cpa_of_key ctxO gid valid validSID validN bit
+      authKEMOSCOREToFSCPA SO gid valid validSID validN (fun view => pc.codec.adapt (AWord view))
+        bit v keys := by
+  have := isPPTOn_multiSender_cpa_of_stateKey ctxO gid valid validSID validN bit
     hValid hValidSID hValidN pc AWord hA
   unfold authKEMOSCOREToFSCPA
+  realize_ppt
+
+/-- **Strict oracle-PPT certificate for `authKEMOSCOREToMultiSenderCPA`** via `PolyCodec`. -/
+theorem isOraclePPTOn_authKEMOSCOREToMultiSenderCPA [Fintype K] [Nonempty K]
+    {PKE SKE CTE PKR SKR CTR PKI SKI CTI SS : Type}
+    {SA : AuthKEMEDHOCScheme PKE SKE CTE PKR SKR CTR PKI SKI CTI SS K D CID Cred EAD CT3}
+    (ctxA : AuthKEMEncCtx SA) (p : EDHOCSessionParams CID Cred EAD)
+    (pc : PolyCodec (MessagePair M × D' × (SID × N)) (Option CT)
+      ctxO.encMultiCPAQuery (encSilentOption ctxO.encCT))
+    (AWord : AuthKEMEDHOCScheme.AuthKEMFSView PKE CTE CTR CTI PKR SKR PKI SKI CID Cred EAD CT3 →
+      FunctionOracleComp Unit Bool)
+    (hA : IsOraclePPTOn ctxA.encFSView encBool AWord) :
+    IsOraclePPTOn encUnit encBool fun _ =>
+      pc.codec.toWord pc.replyCap pc.decodeReply
+        (authKEMOSCOREToMultiSenderCPA SA p fun view => pc.codec.adapt (AWord view)) := by
+  have := isPPTOn_authKEMHandshakeViewSample ctxA p
+  have := isOraclePPTOn_toWord_adapt pc AWord hA
+  have heq : (fun _ : Unit => pc.codec.toWord pc.replyCap pc.decodeReply
+      (authKEMOSCOREToMultiSenderCPA SA p fun view => pc.codec.adapt (AWord view))) = (fun _ => do
+        let view ← ProbOracleComp.sample (authKEMHandshakeViewSample SA p)
+        pc.codec.toWord pc.replyCap pc.decodeReply (pc.codec.adapt (AWord view))) := by
+    funext _
+    simp only [authKEMOSCOREToMultiSenderCPA, OracleCodec.toWord_bind, OracleCodec.toWord_sample]
+  rw [heq]
   realize_ppt
 
 end CompositionCerts

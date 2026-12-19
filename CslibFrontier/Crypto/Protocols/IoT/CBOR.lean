@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 
 /-!
@@ -17,12 +16,12 @@ public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 This module implements the deterministic (canonical) CBOR encoding subset (RFC 8949, Section 4.2,
 locator not verified) needed by RFC 9528 EDHOC (`EDHOC_KDF` CBOR sequences and transcript framing)
 and RFC 8613 / RFC 10021 Group OSCORE (`info` CBOR arrays) over `List Cslib.Crypto.Byte`, reusing
-`Cslib.Crypto.i2osp` ([RFC8017], Section 4.1) and `Cslib.Crypto.asciiBytes`:
+`Cslib.Crypto.i2osp` ([RFC8017], Section 4.1):
 
 * `cborHead`: canonical major-type + argument header for unsigned arguments `< 256 ^ 4` (inline
   `< 24`, 1-byte `24`, 2-byte `25`, and 4-byte `26`), with exact prefix-free injectivity
   (`cborHead_append_inj`).
-* `cborUInt`, `cborBstr`, `cborTstrBytes`, `cborTstr`, `cborNull`, `cborOptBstr`, and `cborArray`:
+* `cborUInt`, `cborBstr`, `cborTstrBytes`, `cborNull`, `cborOptBstr`, and `cborArray`:
   deterministic CBOR encoders for unsigned integers (major type 0), byte strings (major type 2),
   UTF-8/ASCII text strings (major type 3), CBOR `null` (`0xf6`), nullable byte strings, and
   definite-length arrays (major type 4), together with prefix-free injectivity theorems.
@@ -35,11 +34,10 @@ reduce directly in the Lean kernel (`decide +kernel`).
 * `Cslib.Crypto.Protocols.IoT.cborHead`: deterministic CBOR head encoder for major type `Fin 8`
   and argument `n < 256 ^ 4`.
 * `Cslib.Crypto.Protocols.IoT.cborUInt`, `Cslib.Crypto.Protocols.IoT.cborBstr`,
-  `Cslib.Crypto.Protocols.IoT.cborTstrBytes`, `Cslib.Crypto.Protocols.IoT.cborTstr`,
+  `Cslib.Crypto.Protocols.IoT.cborTstrBytes`,
   `Cslib.Crypto.Protocols.IoT.cborNull`, `Cslib.Crypto.Protocols.IoT.cborOptBstr`,
   `Cslib.Crypto.Protocols.IoT.cborArray`: canonical CBOR item encoders.
-* `Cslib.Crypto.Protocols.IoT.cborUIntBytes`, `Cslib.Crypto.Protocols.IoT.cborBstrBytes`,
-  `Cslib.Crypto.Protocols.IoT.cborTstrBytesTotal`: total `.getD []` wrappers for byte pipelines.
+* `Cslib.Crypto.Protocols.IoT.cborBstrBytes`: total `.getD []` wrapper for byte-string pipelines.
 
 ## Main results
 
@@ -100,10 +98,6 @@ verified) for major type `major : Fin 8` and unsigned argument `n < 256 ^ 4`:
 @[expose] def cborTstrBytes (bs : List Byte) : Option (List Byte) :=
   (cborHead 3 bs.length).map (· ++ bs)
 
-/-- Deterministic CBOR text string (major type 3) from an ASCII `String`. -/
-@[expose] def cborTstr (s : String) : Option (List Byte) :=
-  cborTstrBytes (asciiBytes s)
-
 /-- Deterministic CBOR nullable byte string: `none` encodes to `null` (`0xf6`), `some bs` encodes
 to `cborBstr bs`. -/
 @[expose] def cborOptBstr : Option (List Byte) → Option (List Byte)
@@ -114,17 +108,9 @@ to `cborBstr bs`. -/
 @[expose] def cborArray (items : List (List Byte)) : Option (List Byte) :=
   (cborHead 4 items.length).map (· ++ items.flatten)
 
-/-- Total wrapper around `cborUInt`, returning `[]` only for `n ≥ 256 ^ 4`. -/
-@[expose] def cborUIntBytes (n : ℕ) : List Byte :=
-  (cborUInt n).getD []
-
 /-- Total wrapper around `cborBstr`, returning `[]` only for `bs.length ≥ 256 ^ 4`. -/
 @[expose] def cborBstrBytes (bs : List Byte) : List Byte :=
   (cborBstr bs).getD []
-
-/-- Total wrapper around `cborTstrBytes`, returning `[]` only for `bs.length ≥ 256 ^ 4`. -/
-@[expose] def cborTstrBytesTotal (bs : List Byte) : List Byte :=
-  (cborTstrBytes bs).getD []
 
 /-- `cborNull` has exact byte length `1`. -/
 @[simp, scoped grind =] theorem length_cborNull : cborNull.length = 1 := rfl

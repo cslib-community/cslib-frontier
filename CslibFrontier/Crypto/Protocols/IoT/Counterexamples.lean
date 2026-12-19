@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Primitives.ByteString.Xor
 public import CslibFrontier.Crypto.Protocols.IoT.EDHOCSpec
 public import CslibFrontier.Crypto.Protocols.IoT.GroupOSCORESpec
-import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -149,18 +148,14 @@ generator `ks : K → N → List Byte`. -/
   decrypt k c _ad nonce := some (xorBytes c (ks k nonce))
 
 /-- **Two-time-pad plaintext XOR leak:** whenever a keystream-XOR cipher encrypts `m₁` and `m₂`
-of equal length `≤ |ks k nonce|` under the same `(k, nonce)`, XORing the two ciphertexts cancels
+with `m₁.length ≤ |ks k nonce|` under the same `(k, nonce)`, XORing the two ciphertexts cancels
 the keystream and recovers `m₁ ⊕ m₂` deterministically. -/
 theorem streamXORCipher_nonceReuse_plaintext_xor_leak {K N : Type} (ks : K → N → List Byte)
     (k : K) (nonce : N) (m₁ m₂ ad₁ ad₂ : List Byte)
-    (hEq : m₁.length = m₂.length) (hLe : m₁.length ≤ (ks k nonce).length) :
+    (hLe : m₁.length ≤ (ks k nonce).length) :
     xorBytes ((streamXORCipher ks).encrypt k m₁ ad₁ nonce)
       ((streamXORCipher ks).encrypt k m₂ ad₂ nonce) = xorBytes m₁ m₂ := by
   simp only [streamXORCipher]
-  have h1 : (xorBytes m₁ (ks k nonce)).length = m₁.length := by
-    rw [xorBytes_length, Nat.min_eq_left hLe]
-  have h2 : (xorBytes m₂ (ks k nonce)).length = m₂.length := by
-    rw [xorBytes_length, Nat.min_eq_left (hEq ▸ hLe)]
   have hStep :
       xorBytes (xorBytes m₁ (ks k nonce)) (xorBytes m₂ (ks k nonce)) =
         xorBytes (xorBytes (xorBytes m₁ (ks k nonce)) (ks k nonce)) m₂ := by
@@ -169,30 +164,48 @@ theorem streamXORCipher_nonceReuse_plaintext_xor_leak {K N : Type} (ks : K → N
 
 /-- **Defensive Counterexample 1c (omitted Group-vs-Pairwise mode separation):** if Pairwise Mode
 omits HKDF mode separation and reuses the Group Mode `Sender Key` with the same `groupOSCORENonce`,
-encrypting a Group Mode message `mGroup` and a Pairwise Mode message `mPairwise` at the same
-`(senderID, piv)` deterministically leaks `xorBytes mGroup mPairwise`. -/
+then for any valid `(ivLen, senderID, piv)` the constructed `groupOSCORENonce` exists and
+encrypting `mGroup` and `mPairwise` under that `(key, nonce)` deterministically leaks
+`xorBytes mGroup mPairwise`. -/
 theorem brokenGroupOSCORE_noModeSeparation_collision
-    (ks : List Byte → List Byte → List Byte)
+    (suite : EDHOCHashKDF) (ks : List Byte → List Byte → List Byte)
     (masterSecret masterSalt gid senderID : List Byte) (algAead keyLen ivLen piv : ℕ)
     (mGroup mPairwise adGroup adPairwise : List Byte)
-    (nonce : List Byte)
-    (hNonce :
+    (hIv : 7 ≤ ivLen) (hSid : senderID.length ≤ ivLen - 6) (hSid256 : senderID.length < 256)
+    (hPiv : piv < 256 ^ 5)
+    (hLe : ∀ nonce,
       groupOSCORENonce
-        (groupOSCOREDeriveCommonIV masterSecret masterSalt (some gid) algAead ivLen)
-        senderID piv = some nonce)
-    (hEq : mGroup.length = mPairwise.length)
-    (hLe : mGroup.length ≤
-      (ks (groupOSCOREDeriveSenderKey masterSecret masterSalt senderID (some gid) algAead keyLen)
-        nonce).length) :
+        (groupOSCOREDeriveCommonIV suite masterSecret masterSalt (some gid) algAead ivLen)
+        senderID piv = some nonce →
+      mGroup.length ≤
+        (ks (groupOSCOREDeriveSenderKey suite masterSecret masterSalt senderID (some gid)
+          algAead keyLen) nonce).length) :
+    let commonIV :=
+      groupOSCOREDeriveCommonIV suite masterSecret masterSalt (some gid) algAead ivLen
     let key :=
-      groupOSCOREDeriveSenderKey masterSecret masterSalt senderID (some gid) algAead keyLen
-    xorBytes ((streamXORCipher ks).encrypt key mGroup adGroup nonce)
-      ((streamXORCipher ks).encrypt key mPairwise adPairwise nonce) =
-      xorBytes mGroup mPairwise := by
+      groupOSCOREDeriveSenderKey suite masterSecret masterSalt senderID (some gid) algAead keyLen
+    ∃ nonce, groupOSCORENonce commonIV senderID piv = some nonce ∧
+      xorBytes ((streamXORCipher ks).encrypt key mGroup adGroup nonce)
+        ((streamXORCipher ks).encrypt key mPairwise adPairwise nonce) =
+        xorBytes mGroup mPairwise := by
   dsimp only
-  have _ := hNonce
-  exact streamXORCipher_nonceReuse_plaintext_xor_leak ks _ nonce mGroup mPairwise adGroup
-    adPairwise hEq hLe
+  set commonIV := groupOSCOREDeriveCommonIV suite masterSecret masterSalt (some gid) algAead ivLen
+  have hLenIV : commonIV.length = ivLen := length_groupOSCOREDeriveCommonIV ..
+  obtain ⟨pivBytes, hpiv⟩ :=
+    Option.isSome_iff_exists.mp ((i2osp_isSome_iff (len := 5) (n := piv)).mpr hPiv)
+  have hCond : 7 ≤ commonIV.length ∧ senderID.length ≤ commonIV.length - 6 ∧
+      senderID.length < 256 := ⟨hLenIV ▸ hIv, hLenIV ▸ hSid, hSid256⟩
+  let raw : List Byte := ⟨senderID.length, hSid256⟩ ::
+    (List.replicate (commonIV.length - 6 - senderID.length) (0 : Byte) ++ senderID ++ pivBytes)
+  have hRaw : groupOSCORENonceRaw commonIV.length senderID piv = some raw := by
+    unfold groupOSCORENonceRaw
+    split_ifs
+    rw [hpiv]
+    rfl
+  refine ⟨xorBytes commonIV raw, ?_, ?_⟩
+  · simp only [groupOSCORENonce, hRaw, Option.map_some]
+  · exact streamXORCipher_nonceReuse_plaintext_xor_leak ks _ _ mGroup mPairwise adGroup adPairwise
+      (hLe _ (by simp only [groupOSCORENonce, hRaw, Option.map_some]))
 
 /-- Cross-mode IND-CPA experiment without mode separation: sample a key `k ← sampleKey`, expose
 one Group Mode ciphertext encrypting `mGroup` at `nonce`, and challenge on Pairwise Mode
@@ -240,7 +253,7 @@ theorem brokenGroupOSCORE_crossMode_cpa_advantage_eq_one {K N : Type}
     rw [← PMF.bind_const (ProbComp.eval sampleKey) (PMF.pure false)]
     refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
     rw [streamXORCipher_nonceReuse_plaintext_xor_leak ks k nonce mGroup m₀ adGroup adPairwise
-      hLen₀ (hKs k hk)]
+      (hKs k hk)]
     simp only [decide_eq_false hXorNe]
   have hTrue :
       ProbComp.eval
@@ -251,7 +264,7 @@ theorem brokenGroupOSCORE_crossMode_cpa_advantage_eq_one {K N : Type}
     rw [← PMF.bind_const (ProbComp.eval sampleKey) (PMF.pure true)]
     refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
     rw [streamXORCipher_nonceReuse_plaintext_xor_leak ks k nonce mGroup m₁ adGroup adPairwise
-      hLen₁ (hKs k hk)]
+      (hKs k hk)]
     simp only [decide_true]
   rw [Experiment.advantage, hFalse, hTrue]
   simp only [Game.advantage, Game.succProbability, PMF.pure_apply, ↓reduceIte]
@@ -282,10 +295,6 @@ structure BrokenEDHOCNoIdCredScheme
   extractDH : D → G → K
   /-- `EDHOC_KDF`. -/
   expand : K → EDHOCLabel → D → K
-  /-- `EDHOC_Exporter`. -/
-  exportKey : K → Bool → K
-  /-- Empty digest `H("")`. -/
-  emptyDigest : D
   /-- AEAD protecting `message_3`. -/
   aead3 : NonceCipher K (EDHOCPlaintext3 Cred Sig EAD) D CT3 K
 
@@ -405,10 +414,6 @@ structure BrokenEDHOCNoEADScheme
   extractDH : D → G → K
   /-- `EDHOC_KDF`. -/
   expand : K → EDHOCLabel → D → K
-  /-- `EDHOC_Exporter`. -/
-  exportKey : K → Bool → K
-  /-- Empty digest `H("")`. -/
-  emptyDigest : D
   /-- AEAD protecting `message_3`. -/
   aead3 : NonceCipher K (EDHOCPlaintext3 Cred Sig EAD) D CT3 K
 

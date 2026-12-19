@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Protocols.IoT.EDHOCSpec
 public import CslibFrontier.Crypto.Protocols.IoT.Efficiency
 public import CslibFrontier.Crypto.Protocols.IoT.GroupOSCORESecurity
 public import CslibFrontier.Crypto.Protocols.IoT.GroupOSCORESpec
+public import CslibFrontier.Crypto.Protocols.IoT.SHA256Suite
 
 /-!
 # IoT Security Protocols: RFC 9528 EDHOC, `AuthKEM-EDHOC`, and RFC 10021 Group OSCORE

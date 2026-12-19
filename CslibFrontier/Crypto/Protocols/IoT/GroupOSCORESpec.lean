@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.Signature.Scheme
 public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Primitives.ByteString.Xor
-public import CslibFrontier.Crypto.Primitives.KDF.HKDF
 public import CslibFrontier.Crypto.Protocols.IoT.CBOR
 public import CslibFrontier.Crypto.Protocols.IoT.EDHOCSpec
 public import Mathlib.Algebra.Module.ZMod
@@ -42,7 +41,7 @@ multi-sender AEAD construction:
    * `edhocByteScheduleToGroupOSCORE`: direct RFC 9528 Appendix A.1 bridge exporting OSCORE Master
      Secret and Master Salt from `EDHOCByteSchedule` into Group OSCORE `Common IV` and `Sender Key`.
 2. **Part B — Typed multi-sender Group Mode vs Pairwise Mode construction (`GroupOSCOREScheme`):**
-   * Distinct **Group Mode** (`groupEncryptWithSig` / `groupDecrypt`: per-sender AEAD +
+   * Distinct **Group Mode** (`groupProtect` / `groupDecrypt`: per-sender AEAD +
      countersignature via `Cslib.Crypto.Signature.Scheme`) and **Pairwise Mode**
      (`pairwiseEncrypt` / `pairwiseDecrypt`: static-static Diffie–Hellman pairwise key + AEAD),
      with exact honest correctness theorems `groupOSCORE_groupMode_correct` and
@@ -171,63 +170,66 @@ theorem oscoreInfo_injective
   obtain ⟨rfl, _⟩ := cborUInt_append_inj hbL₁ hbL₂ hrest4'
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Derive the RFC 8613 / RFC 10021 Group OSCORE `Common IV` via HKDF-SHA-256 (`id = []`,
+/-- Derive the RFC 8613 / RFC 10021 Group OSCORE `Common IV` via `suite` HKDF (`id = []`,
 `type = "IV"`). -/
-def groupOSCOREDeriveCommonIV (masterSecret masterSalt : List Byte) (gid : Option (List Byte))
-    (algAead : ℕ := 10) (ivLen : ℕ := 13) : List Byte :=
-  HKDF.hkdfSHA256 masterSalt masterSecret
+def groupOSCOREDeriveCommonIV (suite : EDHOCHashKDF) (masterSecret masterSalt : List Byte)
+    (gid : Option (List Byte)) (algAead : ℕ := 10) (ivLen : ℕ := 13) : List Byte :=
+  suite.expand (suite.extract masterSalt masterSecret)
     (oscoreInfoBytes [] gid algAead oscoreKeyTypeIV ivLen) ivLen
 
-/-- Derive a per-sender Group Mode `Sender Key` via HKDF-SHA-256 bound to `(senderID, gid)`
+/-- Derive a per-sender Group Mode `Sender Key` via `suite` HKDF bound to `(senderID, gid)`
 (`type = "Key"`). -/
-def groupOSCOREDeriveSenderKey (masterSecret masterSalt senderID : List Byte)
+def groupOSCOREDeriveSenderKey (suite : EDHOCHashKDF) (masterSecret masterSalt senderID : List Byte)
     (gid : Option (List Byte)) (algAead : ℕ := 10) (keyLen : ℕ := 16) : List Byte :=
-  HKDF.hkdfSHA256 masterSalt masterSecret
+  suite.expand (suite.extract masterSalt masterSecret)
     (oscoreInfoBytes senderID gid algAead oscoreKeyTypeKey keyLen) keyLen
 
-/-- Derive a per-sender `Sender IV` via HKDF-SHA-256 bound to `(senderID, gid)` (`type = "IV"`). -/
-def groupOSCOREDeriveSenderIV (masterSecret masterSalt senderID : List Byte)
+/-- Derive a per-sender `Sender IV` via `suite` HKDF bound to `(senderID, gid)` (`type = "IV"`). -/
+def groupOSCOREDeriveSenderIV (suite : EDHOCHashKDF) (masterSecret masterSalt senderID : List Byte)
     (gid : Option (List Byte)) (algAead : ℕ := 10) (ivLen : ℕ := 13) : List Byte :=
-  HKDF.hkdfSHA256 masterSalt masterSecret
+  suite.expand (suite.extract masterSalt masterSecret)
     (oscoreInfoBytes senderID gid algAead oscoreKeyTypeIV ivLen) ivLen
 
-/-- Derive a RFC 10021 Pairwise Mode key via HKDF-SHA-256 using `senderKey` as salt,
+/-- Derive a Pairwise Mode key via `suite` HKDF using `senderKey` as salt, abstract prefix-free
 CBOR-framed `(senderCred, recipCred, sharedSecret)` as IKM, and distinct `type = "Pairwise Key"`
-in the HKDF `info` array. -/
-def groupOSCOREDerivePairwiseKey (senderKey senderCred recipCred sharedSecret senderID : List Byte)
+in the HKDF `info` array (note: RFC 10021 builds a distinct `info` CBOR array rather than
+concatenating credentials into IKM; locator not verified). -/
+def groupOSCOREDerivePairwiseKey (suite : EDHOCHashKDF)
+    (senderKey senderCred recipCred sharedSecret senderID : List Byte)
     (gid : Option (List Byte)) (algAead : ℕ := 10) (keyLen : ℕ := 16) : List Byte :=
   let ikm := cborBstrBytes senderCred ++ cborBstrBytes recipCred ++ cborBstrBytes sharedSecret
-  HKDF.hkdfSHA256 senderKey ikm
+  suite.expand (suite.extract senderKey ikm)
     (oscoreInfoBytes senderID gid algAead oscoreKeyTypePairwise keyLen) keyLen
 
 /-- `groupOSCOREDeriveCommonIV` always produces `ivLen` bytes. -/
-@[simp, scoped grind =] theorem length_groupOSCOREDeriveCommonIV
+@[simp, scoped grind =] theorem length_groupOSCOREDeriveCommonIV (suite : EDHOCHashKDF)
     (masterSecret masterSalt : List Byte) (gid : Option (List Byte)) (algAead ivLen : ℕ) :
-    (groupOSCOREDeriveCommonIV masterSecret masterSalt gid algAead ivLen).length = ivLen :=
-  HKDF.length_hkdfSHA256 _ _ _ _
+    (groupOSCOREDeriveCommonIV suite masterSecret masterSalt gid algAead ivLen).length = ivLen :=
+  suite.expand_length _ _ _
 
 /-- `groupOSCOREDeriveSenderKey` always produces `keyLen` bytes. -/
-@[simp, scoped grind =] theorem length_groupOSCOREDeriveSenderKey
+@[simp, scoped grind =] theorem length_groupOSCOREDeriveSenderKey (suite : EDHOCHashKDF)
     (masterSecret masterSalt senderID : List Byte) (gid : Option (List Byte))
     (algAead keyLen : ℕ) :
-    (groupOSCOREDeriveSenderKey masterSecret masterSalt senderID gid algAead keyLen).length =
+    (groupOSCOREDeriveSenderKey suite masterSecret masterSalt senderID gid algAead keyLen).length =
       keyLen :=
-  HKDF.length_hkdfSHA256 _ _ _ _
+  suite.expand_length _ _ _
 
 /-- `groupOSCOREDeriveSenderIV` always produces `ivLen` bytes. -/
-@[simp, scoped grind =] theorem length_groupOSCOREDeriveSenderIV
+@[simp, scoped grind =] theorem length_groupOSCOREDeriveSenderIV (suite : EDHOCHashKDF)
     (masterSecret masterSalt senderID : List Byte) (gid : Option (List Byte))
     (algAead ivLen : ℕ) :
-    (groupOSCOREDeriveSenderIV masterSecret masterSalt senderID gid algAead ivLen).length = ivLen :=
-  HKDF.length_hkdfSHA256 _ _ _ _
+    (groupOSCOREDeriveSenderIV suite masterSecret masterSalt senderID gid algAead ivLen).length =
+      ivLen :=
+  suite.expand_length _ _ _
 
 /-- `groupOSCOREDerivePairwiseKey` always produces `keyLen` bytes. -/
-@[simp, scoped grind =] theorem length_groupOSCOREDerivePairwiseKey
+@[simp, scoped grind =] theorem length_groupOSCOREDerivePairwiseKey (suite : EDHOCHashKDF)
     (senderKey senderCred recipCred sharedSecret senderID : List Byte)
     (gid : Option (List Byte)) (algAead keyLen : ℕ) :
-    (groupOSCOREDerivePairwiseKey senderKey senderCred recipCred sharedSecret senderID gid
+    (groupOSCOREDerivePairwiseKey suite senderKey senderCred recipCred sharedSecret senderID gid
       algAead keyLen).length = keyLen :=
-  HKDF.length_hkdfSHA256 _ _ _ _
+  suite.expand_length _ _ _
 
 /-- Unmasked RFC 8613 §5.2 / RFC 10021 nonce body:
 `S (1 byte = |senderID|) ∥ 0-pad(nonceLen - 6 - |senderID|) ∥ senderID ∥ I2OSP(piv, 5)`.
@@ -316,13 +318,15 @@ structure EDHOCGroupOSCOREContext where
 
 /-- Export an EDHOC byte schedule (`EDHOC_Exporter` Master Secret and Master Salt) directly into
 a Group OSCORE `Common IV` and per-sender `Sender Key`. -/
-def edhocByteScheduleToGroupOSCORE (sc : EDHOCByteSchedule) (gid senderID : List Byte)
-    (algAead : ℕ := 10) (keyLen : ℕ := 16) (ivLen : ℕ := 13) : EDHOCGroupOSCOREContext where
+def edhocByteScheduleToGroupOSCORE (suite : EDHOCHashKDF) (sc : EDHOCByteSchedule)
+    (gid senderID : List Byte) (algAead : ℕ := 10) (keyLen : ℕ := 16) (ivLen : ℕ := 13) :
+    EDHOCGroupOSCOREContext where
   gid := gid
   commonIV :=
-    groupOSCOREDeriveCommonIV sc.oscoreMasterSecret sc.oscoreMasterSalt (some gid) algAead ivLen
+    groupOSCOREDeriveCommonIV suite sc.oscoreMasterSecret sc.oscoreMasterSalt (some gid) algAead
+      ivLen
   senderKey :=
-    groupOSCOREDeriveSenderKey sc.oscoreMasterSecret sc.oscoreMasterSalt senderID (some gid)
+    groupOSCOREDeriveSenderKey suite sc.oscoreMasterSecret sc.oscoreMasterSalt senderID (some gid)
       algAead keyLen
 
 end ByteLevel
@@ -362,13 +366,6 @@ namespace GroupOSCOREScheme
 
 variable {G MK K M D CT N SID GID Cred PK SK Sig : Type} {q : ℕ}
   (S : GroupOSCOREScheme G q MK K M D CT N SID GID Cred PK SK Sig)
-
-/-- Group Mode encryption given a sender countersignature `sig`. -/
-@[expose] def groupEncryptWithSig (mk : MK) (gid : GID) (sid : SID) (piv : ℕ)
-    (msg : M) (ad : D) (sig : Sig) : GroupOSCOREGroupPacket CT Sig :=
-  let key := S.deriveSenderKey mk gid sid
-  let nonce := S.mkNonce (S.deriveCommonIV mk gid) sid piv
-  ⟨S.aead.encrypt key msg ad nonce, sig⟩
 
 /-- Group Mode probabilistic protection: encrypt under `Sender Key` and countersign
 `(ct, ad, nonce)` under the sender's signing key `skS`. -/

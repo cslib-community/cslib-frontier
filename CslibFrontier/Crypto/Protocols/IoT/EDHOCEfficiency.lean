@@ -43,7 +43,7 @@ live in `CslibFrontier.Crypto.Protocols.IoT.Efficiency`.
   `isPPTOn_edhocSigmaToPRK2eKDF`, `isPPTOn_edhocSigmaToPRK2eKDFIdeal`,
   `isOraclePPTOn_edhocSigmaToPRK2ePRFAux`, `isOraclePPTOn_edhocSigmaToPRK2ePRF`,
   `isOraclePPTOn_edhocSigmaToPRK2ePRFIdeal`, `isPPTOn_edhocSigmaPostView`,
-  `isPPTOn_edhocSigmaPostCont`.
+  `isPPTOn_edhocSigmaPostCont`, `isPPTOn_edhocSigmaHandshakeSample`.
 -/
 
 public section
@@ -63,12 +63,9 @@ abbrev encEDHOCLabel : EDHOCLabel ↪ List Bool :=
   encFinEnum EDHOCLabel
 
 
-/-- Polynomial-time encoding of `EDHOCRole` (`responder ↦ [false]`, `initiator ↦ [true]`). -/
-def encEDHOCRole : EDHOCRole ↪ List Bool :=
-  ⟨fun
-    | .responder => [false]
-    | .initiator => [true],
-   fun a b h => by cases a <;> cases b <;> first | rfl | cases h⟩
+/-- Polynomial-time encoding of `EDHOCRole`. -/
+abbrev encEDHOCRole : EDHOCRole ↪ List Bool :=
+  encFinEnum EDHOCRole
 
 /-- Framed triple encoding of a DDH challenge `(X, Y, Z)`. -/
 abbrev encIoTDDHTriple (encG : G ↪ List Bool) : (G × G × G) ↪ List Bool :=
@@ -151,26 +148,7 @@ enc_structure encEDHOCSession (encCred : Cred ↪ List Bool) (encEAD : EAD ↪ L
   peerIdCred : encCred, ead2 : encEAD, ead3 : encEAD, th2 : encD, th3 : encD, th4 : encD,
   prkOut : encK, prkExporter : encK, oscoreMasterSecret : encK, oscoreMasterSalt : encK
 
-/-- Polynomial-time encoding of `EDHOCSigmaScheme.RespState`. -/
-enc_structure encEDHOCSigmaRespState (encExp : ZMod q ↪ List Bool)
-    (encG : G ↪ List Bool) (encK : K ↪ List Bool) (encD : D ↪ List Bool)
-    (encCID : CID ↪ List Bool) (encEAD : EAD ↪ List Bool) :
-    EDHOCSigmaScheme.RespState (q := q) G K D CID Cred EAD where
-  y : encExp, msg1 : (encEDHOCMsg1 encG encCID encEAD), th2 : encD, th3 : encD, ead2 : encEAD,
-  prk3e2m : encK, k3 : encK, iv3 : encK
-
-
 end EDHOCEncodings
-
-/-- Constant-reply-cap word-oracle query certificate shared by IoT PRF and signature reductions. -/
-theorem isOraclePPTOn_iotQueryWord_const {Op Q R : Type} [DecidableEq Op] [Finite Op]
-    (c : OracleCodec Op Q fun _ => R) {opEncoding : Op ↪ List Bool}
-    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    (hEncQ : ComputableInPolyTime c.encodeQuery encQ (encProd opEncoding encBits))
-    {decR : List Bool → R} (hDecR : ComputableInPolyTime decR encBits encR) (maxReply : ℕ) :
-    IsOraclePPTOn encQ encR (c.queryWord (fun _ => maxReply) (fun _ => decR)) :=
-  IsOraclePPTOn.queryWord c (opEncoding := opEncoding) hEncQ
-    (ComputableInPolyTime.const maxReply) (by realize_ppt)
 
 /-! ### 2. Shared EDHOC Exporter-Tail Certificates -/
 
@@ -207,7 +185,7 @@ theorem isOraclePPTOn_edhocExporterToPRF [Fintype K] [Nonempty K]
     (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits encK) (maxReply : ℕ) :
     IsOraclePPTOn encUnit encBool fun _ =>
       c.toWord (fun _ => maxReply) (fun _ => decK) (edhocExporterToPRF sampleV cont) := by
-  have := isOraclePPTOn_iotQueryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
       (edhocExporterToPRF sampleV cont)) = (fun _ => do
         let v ← ProbOracleComp.sample sampleV
@@ -330,7 +308,17 @@ private enc_structure encEDHOCSigmaStageArgs (encG : G ↪ List Bool) (encK : K 
   pkI : encPK, skI : encSK, pkR : encPK, skR : encSK, X : encG, Y : encG, prk2e : encK,
   optOverride : (encSilentOption (encKeyTriple encK))
 
-variable {q : ℕ} [NeZero q]
+variable {q : ℕ}
+
+/-- Polynomial-time encoding of `EDHOCSigmaScheme.RespState` (file-local). -/
+private enc_structure encEDHOCSigmaRespState (encExp : ZMod q ↪ List Bool)
+    (encG : G ↪ List Bool) (encK : K ↪ List Bool) (encD : D ↪ List Bool)
+    (encCID : CID ↪ List Bool) (encEAD : EAD ↪ List Bool) :
+    EDHOCSigmaScheme.RespState (q := q) G K D CID Cred EAD where
+  y : encExp, msg1 : (encEDHOCMsg1 encG encCID encEAD), th2 : encD, th3 : encD, ead2 : encEAD,
+  prk3e2m : encK, k3 : encK, iv3 : encK
+
+variable [NeZero q]
   [AddCommGroup G] [Module (ZMod q) G] [Fintype K] [Nonempty K]
   {S : EDHOCSigmaScheme G q K D CID Cred EAD PK SK Sig CT3} {sampleExp : ProbComp (ZMod q)}
   (ctx : EDHOCSigmaEncCtx S sampleExp St₁ St₂ St₃)
@@ -374,7 +362,7 @@ abbrev EDHOCSigmaEncCtx.encM3BindPair :=
     (encEDHOCMsg3Binding ctx.encD ctx.encCred ctx.encEAD)
 
 private theorem computable_edhocSigma_resp1WithSig
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD) :
+    (p : EDHOCSessionParams CID Cred EAD) :
     ComputableInPolyTime
       (fun (y, msg1, sig2) => S.resp1WithSig y p.cR p.idCredR p.ead2 msg1 sig2)
       (encProd ctx.encExp (encProd ctx.encM1 ctx.encSig))
@@ -391,7 +379,7 @@ private theorem computable_edhocSigma_resp1WithSig
   dsimp only
   realize_ppt
 
-private theorem isPPTOn_edhocSigma_resp1 (p : EDHOCSigmaScheme.SessionParams CID Cred EAD) :
+private theorem isPPTOn_edhocSigma_resp1 (p : EDHOCSessionParams CID Cred EAD) :
     IsPPTOn (encProd ctx.encSK (encProd ctx.encExp ctx.encM1))
       (encProd ctx.encM2
         (encEDHOCSigmaRespState (Cred := Cred) ctx.encExp ctx.encG ctx.encK ctx.encD ctx.encCID
@@ -409,7 +397,7 @@ private theorem isPPTOn_edhocSigma_resp1 (p : EDHOCSigmaScheme.SessionParams CID
   realize_ppt
 
 private theorem computable_edhocSigma_init2WithSig
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD) :
+    (p : EDHOCSessionParams CID Cred EAD) :
     ComputableInPolyTime
       (fun (pkR, x, msg1, msg2, sig3) =>
         S.init2WithSig pkR x p.idCredI p.ead3 msg1 msg2 sig3)
@@ -431,7 +419,7 @@ private theorem computable_edhocSigma_init2WithSig
   dsimp only
   realize_ppt
 
-private theorem isPPTOn_edhocSigma_init2 (p : EDHOCSigmaScheme.SessionParams CID Cred EAD) :
+private theorem isPPTOn_edhocSigma_init2 (p : EDHOCSessionParams CID Cred EAD) :
     IsPPTOn
       (encProd ctx.encPK (encProd ctx.encSK (encProd ctx.encExp (encProd ctx.encM1 ctx.encM2))))
       (encSilentOption
@@ -454,7 +442,7 @@ private theorem isPPTOn_edhocSigma_init2 (p : EDHOCSigmaScheme.SessionParams CID
 
 /-- **Strict oracle-PPT certificate for `edhocSigmaToRespSigForger`** via `OracleCodec.toWord`. -/
 theorem isOraclePPTOn_edhocSigmaToRespSigForger
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => M.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => M.phase2 st₁ m2)
@@ -476,7 +464,7 @@ theorem isOraclePPTOn_edhocSigmaToRespSigForger
   have := ctx.hMask2
   have := ctx.hHashTH3
   have := computable_edhocSigma_resp1WithSig ctx p
-  have := isOraclePPTOn_iotQueryWord_const c hEncQ hDecSig maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecSig maxReply
   have heq : (fun pkR => c.toWord (fun _ => maxReply) (fun _ => decSig)
       (S.edhocSigmaToRespSigForger sampleExp p M pkR)) = (fun pkR => do
         let (pkI, _) ← ProbOracleComp.sample S.sigScheme.keyGen
@@ -508,7 +496,7 @@ theorem isOraclePPTOn_edhocSigmaToRespSigForger
 
 /-- **Strict oracle-PPT certificate for `edhocSigmaToInitSigForger`** via `OracleCodec.toWord`. -/
 theorem isOraclePPTOn_edhocSigmaToInitSigForger [Inhabited Sig]
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => M.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => M.phase2 st₁ m2)
@@ -538,7 +526,7 @@ theorem isOraclePPTOn_edhocSigmaToInitSigForger [Inhabited Sig]
   have := ctx.hHashTH4
   have := ctx.hExportKey
   have := computable_edhocSigma_init2WithSig ctx p
-  have := isOraclePPTOn_iotQueryWord_const c hEncQ hDecSig maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecSig maxReply
   let step : PK × ZMod q × EDHOCMsg1 G CID EAD ×
       EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) →
       FunctionOracleComp Op (Option (EDHOCMsg3 CT3)) := fun (pkR, x, msg1I, msg2I) =>
@@ -606,7 +594,7 @@ theorem isOraclePPTOn_edhocSigmaToInitSigForger [Inhabited Sig]
 
 /-- **Strict-PPT certificate for `edhocSigmaToMsg2CRHF`**. -/
 theorem isPPTOn_edhocSigmaToMsg2CRHF
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => M.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => M.phase2 st₁ m2) :
@@ -625,7 +613,7 @@ theorem isPPTOn_edhocSigmaToMsg2CRHF
 
 /-- **Strict-PPT certificate for `edhocSigmaToMsg3CRHF`**. -/
 theorem isPPTOn_edhocSigmaToMsg3CRHF
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (M : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => M.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => M.phase2 st₁ m2)
@@ -648,7 +636,7 @@ theorem isPPTOn_edhocSigmaToMsg3CRHF
 
 private theorem isPPTOn_edhocSigmaMatchedRunner_expand
     [DecidableEq G] [DecidableEq CID] [DecidableEq EAD]
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
@@ -675,7 +663,7 @@ private theorem isPPTOn_edhocSigmaMatchedRunner_expand
 /-- **Strict-PPT certificate for `edhocSigmaToDDH`**. -/
 theorem isPPTOn_edhocSigmaToDDH
     [DecidableEq G] [DecidableEq CID] [DecidableEq EAD]
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
@@ -700,7 +688,7 @@ theorem isPPTOn_edhocSigmaToDDH
 /-- **Strict-PPT certificate for `edhocSigmaToDDHIdeal`**. -/
 theorem isPPTOn_edhocSigmaToDDHIdeal
     [DecidableEq G] [DecidableEq CID] [DecidableEq EAD]
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
@@ -730,7 +718,7 @@ theorem isPPTOn_edhocSigmaToDDHIdeal
 /-- **Strict-PPT certificate for `edhocSigmaToPRK2eKDF`**. -/
 theorem isPPTOn_edhocSigmaToPRK2eKDF
     [DecidableEq G] [DecidableEq CID] [DecidableEq EAD]
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
@@ -752,7 +740,7 @@ theorem isPPTOn_edhocSigmaToPRK2eKDF
 /-- **Strict-PPT certificate for `edhocSigmaToPRK2eKDFIdeal`**. -/
 theorem isPPTOn_edhocSigmaToPRK2eKDFIdeal
     [DecidableEq G] [DecidableEq CID] [DecidableEq EAD]
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
@@ -780,7 +768,7 @@ theorem isPPTOn_edhocSigmaToPRK2eKDFIdeal
 /-- **Strict oracle-PPT certificate for `edhocSigmaToPRK2ePRFAux`** via `OracleCodec.toWord`. -/
 theorem isOraclePPTOn_edhocSigmaToPRK2ePRFAux
     [DecidableEq G] [DecidableEq CID] [DecidableEq EAD]
-    (ideal : Bool) (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (ideal : Bool) (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
@@ -809,7 +797,7 @@ theorem isOraclePPTOn_edhocSigmaToPRK2ePRFAux
   have := ctx.hHashTH4
   have := ctx.hExpand
   have := ctx.hExportKey
-  have := isOraclePPTOn_iotQueryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
       (S.edhocSigmaToPRK2ePRFAux ideal sampleExp p A)) = (fun _ => do
         let (pkI, skI) ← ProbOracleComp.sample S.sigScheme.keyGen
@@ -860,24 +848,8 @@ theorem isOraclePPTOn_edhocSigmaToPRK2ePRFAux
               let (_, st₃) ← ProbOracleComp.sample (A.phase3 st₂ none)
               ProbOracleComp.sample (A.guess st₃ skI skR none)) := by
     funext _
-    cases ideal
+    cases ideal <;>
     · simp only [EDHOCSigmaScheme.edhocSigmaToPRK2ePRFAux, Bool.false_eq_true, ↓reduceIte,
-        OracleCodec.toWord_bind, OracleCodec.toWord_sample]
-      refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-        congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-          congrArg (Bind.bind _) (funext fun _ => ?_)))))
-      split_ifs
-      · rfl
-      · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query, OracleCodec.toWord_sample]
-        refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
-          congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ => ?_))))
-        split_ifs
-        · rfl
-        · simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query]
-          refine congrArg (Bind.bind _) (funext fun _ => ?_)
-          split_ifs <;> simp only [OracleCodec.toWord_bind, OracleCodec.toWord_query,
-            OracleCodec.toWord_sample]
-    · simp only [EDHOCSigmaScheme.edhocSigmaToPRK2ePRFAux, ↓reduceIte,
         OracleCodec.toWord_bind, OracleCodec.toWord_sample]
       refine congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
         congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
@@ -900,7 +872,7 @@ theorem isOraclePPTOn_edhocSigmaToPRK2ePRFAux
 /-- **Strict oracle-PPT certificate for `edhocSigmaToPRK2ePRF`** via `OracleCodec.toWord`. -/
 theorem isOraclePPTOn_edhocSigmaToPRK2ePRF
     [DecidableEq G] [DecidableEq CID] [DecidableEq EAD]
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
@@ -919,7 +891,7 @@ theorem isOraclePPTOn_edhocSigmaToPRK2ePRF
 /-- **Strict oracle-PPT certificate for `edhocSigmaToPRK2ePRFIdeal`** via `OracleCodec.toWord`. -/
 theorem isOraclePPTOn_edhocSigmaToPRK2ePRFIdeal
     [DecidableEq G] [DecidableEq CID] [DecidableEq EAD]
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
@@ -939,7 +911,7 @@ theorem isOraclePPTOn_edhocSigmaToPRK2ePRFIdeal
 /-- **Strict-PPT certificate for `edhocSigmaPostView`**. -/
 theorem isPPTOn_edhocSigmaPostView
     [DecidableEq G] [DecidableEq D] [DecidableEq CID] [DecidableEq EAD]
-    (p : EDHOCSigmaScheme.SessionParams CID Cred EAD)
+    (p : EDHOCSessionParams CID Cred EAD)
     (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
     (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
     (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
@@ -978,6 +950,25 @@ theorem isPPTOn_edhocSigmaPostCont
     funext ⟨o, k₁, k₂, k₃⟩
     rcases o with _ | ⟨_, _, _, _ | _⟩ <;> rfl
   rw [heq]
+  realize_ppt
+
+/-- **Strict-PPT certificate for `edhocSigmaHandshakeSample`** used in stateful EDHOC SIGMA-I →
+Group OSCORE exporter composition. -/
+theorem isPPTOn_edhocSigmaHandshakeSample
+    (p : EDHOCSessionParams CID Cred EAD)
+    (Madv : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
+    (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => Madv.phase1 pkI pkR m1)
+    (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => Madv.phase2 st₁ m2)
+    (hP3 : IsPPTOn ctx.encP3In ctx.encP3Out fun (st₂, om3) => Madv.phase3 st₂ om3) :
+    IsPPTOn encUnit (encSilentOption (encProd ctx.encSt₃ (encProd ctx.encSK ctx.encSK)))
+      fun _ => edhocSigmaHandshakeSample S sampleExp p Madv := by
+  have := ctx.hSigKeyGen
+  have := ctx.hSampleExp
+  have := ctx.hSmul
+  have := isPPTOn_edhocSigma_resp1 ctx p
+  have := isPPTOn_edhocSigma_init2 ctx p
+  unfold edhocSigmaHandshakeSample EDHOCSigmaScheme.init1
+  dsimp only
   realize_ppt
 
 end EDHOCSigmaCerts
