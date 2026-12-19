@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
-public import CslibFrontier.Logics.Propositional.Resolution.Regular
+public import CslibFrontier.Logics.Propositional.Resolution.Regular.DecisionDAG
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.SingleDefect

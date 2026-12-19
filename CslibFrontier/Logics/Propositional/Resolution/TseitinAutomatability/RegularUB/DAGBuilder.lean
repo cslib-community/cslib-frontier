@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Resolution.Regular
+public import CslibFrontier.Logics.Propositional.Resolution.Regular.DAG
 
 /-!
 # Regular Resolution DAG builder state
