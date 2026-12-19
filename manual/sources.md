@@ -130,6 +130,14 @@ Divesh Aggarwal, Eldon Chung, Maciej Obremski, João Ribeiro.
 *Theory of Cryptography (TCC 2022), Part I*, LNCS 13747, 327–354, Springer, 2022. https://doi.org/10.1007/978-3-031-22318-1_12 ; ePrint https://eprint.iacr.org/2021/802 . Bibliographic metadata taken from `references.bib`.
 The direct ePrint copy was not inspected (gated behind an automated challenge), so ACOR22 attributions are unverified directly; the formalized threshold design results (`ThresholdDesign`, `(t', n') → (2, 2)` composition, `(2, 3, 2, 2)` and `(r, r, 2, 2)` impossibility for `r ≥ 3`) were checked against [aggarwal26](#aggarwal26), Section 5.
 
+<a id="adida2008"></a>
+## adida2008
+
+Ben Adida.
+"Helios: Web-based Open-Audit Voting."
+*Proceedings of the 17th USENIX Security Symposium (USENIX Security 2008)*, 335–348, USENIX Association, 2008 (bibliography key `Adida2008`). https://www.usenix.org/conference/17th-usenix-security-symposium/helios-web-based-open-audit-voting . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for Helios-style homomorphic ElGamal tallying, ballot-validity verification, and receipt-freeness boundaries.
+
 <a id="afekattiyadolevgafnimerrittshavit1993"></a>
 ## afekattiyadolevgafnimerrittshavit1993
 
@@ -515,6 +523,24 @@ Omar Alrabiah, Jesse Goodman, Jonathan Mosheiff and João Ribeiro.
 *Low-Degree Polynomials Are Good Extractors*.
 APPROX/RANDOM 2025. https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2025.38 . Locators follow ECCC TR24-093, revision 1, https://eccc.weizmann.ac.il/report/2024/093/revision/1/download/ . Checked directly on 2026-11-22: Theorem 2 (printed p. 8) gives random degree-`d` sumset extractors for `k ≥ C d (n / ε²)^(1/⌊d/2⌋)`; for `d = 4` and `ε = n^(-β)`, `β < 1/2`, its threshold is sublinear.
 Cited in `PolynomialWitness.lean` for prior existence; that module proves coordinate-rectangle estimates and frontier applications, not the full sumset theorem or a uniform construction.
+
+<a id="alwencorettidodis2019"></a>
+## alwencorettidodis2019
+
+Joël Alwen, Sandro Coretti and Yevgeniy Dodis.
+"The Double Ratchet: Security Notions, Proofs, and Modularization for the Signal Protocol."
+*Advances in Cryptology – EUROCRYPT 2019*, Lecture Notes in Computer Science, Springer, 2019 (bibliography key `AlwenCorettiDodis2019`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited for continuous key agreement (`CKA`) and Double Ratchet forward secrecy and post-compromise healing in `CslibFrontier/Crypto/Protocols/Messaging/DoubleRatchet.lean`.
+
+<a id="alwencorettidodistse2020"></a>
+## alwencorettidodistse2020
+
+Joël Alwen, Sandro Coretti, Yevgeniy Dodis and Yiannis Tselekounis.
+"Security Analysis and Improvements for the IETF MLS Standard for Group Messaging."
+*Advances in Cryptology – CRYPTO 2020*, Lecture Notes in Computer Science, Springer, 2020 (bibliography key `AlwenCorettiDodisTse2020`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited for continuous group key agreement (`CGKA`), TreeKEM ratchet-tree invariants, and MLS epoch key-schedule security in `CslibFrontier/Crypto/Protocols/Messaging/TreeKEM.lean` and `CslibFrontier/Crypto/Protocols/Messaging/MLS.lean`.
 
 <a id="amanomaruoka2005"></a>
 ## amanomaruoka2005
@@ -1448,6 +1474,15 @@ Mihir Bellare, Alexandra Boldyreva, and Silvio Micali.
 Bibliographic record from Springer LNCS; no numbered theorem or page locators from this proceedings paper are claimed.
 Cited as background motivation for tight multi-user ElGamal IND-CPA security under DDH in [Batch.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser/Batch.lean) (batch restriction) and [MultiUser.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser.lean) (adaptive left-or-right oracle), whose formalizations follow [BonehShoup2023] ([bs23](#bs23)) Exercises 10.11 and 11.11.
 
+<a id="bellarepatersonrogaway2014"></a>
+## bellarepatersonrogaway2014
+
+Mihir Bellare, Kenneth G. Paterson, and Phillip Rogaway.
+"Security of Symmetric Encryption against Mass Surveillance."
+*Advances in Cryptology -- CRYPTO 2014*, Lecture Notes in Computer Science, Springer, 2014 (bibliography key `BellarePatersonRogaway2014`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers or proceedings pagination are attributed here (primary-source verification is tracked under #18400).
+Cited in [ReverseFirewall.lean](../CslibFrontier/Crypto/Protocols/Subversion/ReverseFirewall.lean) as conceptual background for algorithm substitution attacks (originally introduced for symmetric encryption) and functionality-maintaining subversion.
+
 <a id="bellman58"></a>
 ## bellman58
 
@@ -1461,6 +1496,14 @@ Richard Bellman.
 Richard Bellman.
 “Dynamic Programming Treatment of the Travelling Salesman Problem.”
 *Journal of the ACM* 9(1), 61–63, 1962. https://doi.org/10.1145/321105.321111 . Bibliographic metadata checked on 2026-11-07; the article body was not inspected in this pass, so the manual cites it for the subset dynamic program and not for a numbered statement.
+
+<a id="benaloh2006"></a>
+## benaloh2006
+
+Josh Benaloh.
+"Simple Verifiable Elections."
+*Proceedings of the 2006 USENIX/ACCURATE Electronic Voting Technology Workshop (EVT 2006)*, USENIX Association, 2006 (bibliography key `Benaloh2006`). https://www.usenix.org/conference/evt-06/simple-verifiable-elections . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for end-to-end ballot auditing and cast-or-audit receipt verification models.
 
 <a id="benes64"></a>
 ## benes64
@@ -1576,6 +1619,14 @@ Elwyn R. Berlekamp.
 McGraw-Hill, New York, 1968 (bibliography key `Berlekamp1968`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
 Cited alongside [massey1969](#massey1969) in [`KrylovWiedemann.lean`](../CslibFrontier/Algorithms/WordRAM/SparseLinearAlgebra/KrylovWiedemann.lean) for the Berlekamp–Massey minimal linear recurrence algorithm over finite fields.
+
+<a id="bernhardetal2015"></a>
+## bernhardetal2015
+
+David Bernhard, Véronique Cortier, David Galindo, Olivier Pereira, and Bogdan Warinschi.
+"SoK: A Comprehensive Analysis of Game-Based Ballot Privacy Definitions."
+*2015 IEEE Symposium on Security and Privacy*, 499–516, IEEE, 2015 (bibliography key `BernhardEtAl2015`). https://doi.org/10.1109/SP.2015.37 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for game-based ballot privacy (`BPRIV`-style left-or-right election privacy) formulations.
 
 <a id="bertonidaemenpeetersvanassche2008"></a>
 ## bertonidaemenpeetersvanassche2008
@@ -2283,6 +2334,24 @@ Checked firsthand against the published Numdam PDF on 2026-12-18 UTC: §4.1.1 (p
 This paper does not state or prove Bost's tensor-product semistability conjecture, the `(2, 2)` or `(2, 3)` lattice cases, or exterior-square semistability; it supplies the Hermitian-bundle slope calculus and saturated-filtration slope inequalities.
 Cited in [TensorProduct.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProduct.lean), [TensorProductRankTwo.lean](../CslibFrontier/Foundations/Analysis/Lattice/TensorProductRankTwo.lean), [BostLowRank.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostLowRank.lean) (§4.1.1 Lemma 4.2, §4.1.4 Propositions 4.5–4.6), and [BostTwoThree.lean](../CslibFrontier/Foundations/Analysis/Lattice/BostTwoThree.lean) (§4.1.1 Lemma 4.2, §4.1.4 Propositions 4.5–4.6).
 
+<a id="bost2016"></a>
+## bost2016
+
+Raphaël Bost.
+"Σoφoς: Forward Secure Searchable Encryption."
+*Proceedings of the 2016 ACM SIGSAC Conference on Computer and Communications Security (CCS '16)*, 1143–1154, ACM, 2016 (bibliography key `Bost2016`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
+Cited in [Core.lean](../CslibFrontier/Crypto/Protocols/SSE/Core.lean), [CounterConstruction.lean](../CslibFrontier/Crypto/Protocols/SSE/CounterConstruction.lean), and [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for forward privacy of dynamic searchable symmetric encryption and counter-based forward-private constructions.
+
+<a id="bostminaudohrimenko2017"></a>
+## bostminaudohrimenko2017
+
+Raphaël Bost, Brice Minaud, and Olga Ohrimenko.
+"Forward and Backward Private Searchable Encryption from Constrained Cryptographic Primitives."
+*Proceedings of the 2017 ACM SIGSAC Conference on Computer and Communications Security (CCS '17)*, 1465–1482, ACM, 2017 (bibliography key `BostMinaudOhrimenko2017`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
+Cited in [Core.lean](../CslibFrontier/Crypto/Protocols/SSE/Core.lean) and [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for the Type I, Type II, and Type III backward-privacy leakage hierarchy.
+
 <a id="bouillaguetetal25"></a>
 ## bouillaguetetal25
 
@@ -2736,6 +2805,14 @@ A. R. Calderbank and Peter W. Shor.
 *Physical Review A* 54(2), 1098–1105, 1996 (bibliography key `CalderbankShor1996`). https://doi.org/10.1103/PhysRevA.54.1098 . Bibliographic metadata taken from `references.bib`; the full published PDF was not inspected locally in this pass and no theorem locators are attributed here.
 Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) for the Calderbank–Shor–Steane (CSS) quantum code construction.
 
+<a id="camenischlysyanskaya2005"></a>
+## camenischlysyanskaya2005
+
+Jan Camenisch and Anna Lysyanskaya.
+"A Formal Treatment of Onion Routing."
+*Advances in Cryptology -- CRYPTO 2005*, LNCS 3621, 169–187, Springer, 2005 (bibliography key `CamenischLysyanskaya2005`). https://doi.org/10.1007/11535218_11 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [SphinxOnion.lean](../CslibFrontier/Crypto/Protocols/Voting/SphinxOnion.lean) for formal multi-hop onion routing correctness and layered-encryption unlinkability abstractions.
+
 <a id="candoganozdaglarparrilo2013"></a>
 ## candoganozdaglarparrilo2013
 
@@ -2766,6 +2843,15 @@ Ran Canetti.
 Journal of the ACM 67(5), Article 28, 2020; full version Cryptology ePrint Archive 2000/067. https://doi.org/10.1145/3402457 . Locators for the static-UC definitions refer to the ePrint revision of February 11, 2020 (106 pages; printed page = PDF page − 3), read through the Internet Archive copy https://web.archive.org/web/20260904164957id_/https://eprint.iacr.org/2000/067.pdf (SHA-256 `0466f041f546ce6db5e86c7ec81ea12604c4bea6c944b73b4eeac8457564703a`, first recorded in [#5680](https://github.com/cslib-community/cslib-frontier/pull/5680); its SHA-1 matches the archive's digest for that capture); the JACM version was not inspected for those static-UC locators, and its numbering may differ.
 For adaptive corruptions in `Protocols/UC/Adaptive.lean`, `Protocols/UC/AdaptiveToStatic.lean`, and `Protocols/UC/AdaptiveDummyAdversary.lean`, the JACM version (pagination `28:1`–`28:94`) Section 7.1 (JACM pp. 28:69–70; ePrint p. 74), Section 7.1.1 (JACM p. 28:71), Section 7.2 (JACM pp. 28:73–74), JACM p. 28:15, and Claim 11 (JACM p. 28:43) were checked for adaptive corruptions, static-corruption restriction, the corruption-status query, standard PID-wise ideal-functionality corruption, and dummy-adversary completeness; the formalization provides a call-bounded statistical snapshot corruption model (`P.view` snapshots of every party after each inner activation, where `P.view` is arbitrary and may hide stored coins, and global inner-activation counts are exposed; Canetti §7.1.1's write-once storage restriction, mandatory coin exposure, per-party activation granularity, PPT time bounds, and adaptive composition stay open).
 For fixed-arity multi-session composition in [Protocols/UC/MultiSession.lean](../CslibFrontier/Crypto/Protocols/UC/MultiSession.lean), Section 6.1 Theorem 22 (JACM p. `28:58`; ePrint p. `61`), Corollaries 23 and 24 (JACM p. `28:59`; ePrint p. `62`), and Section 6.3 (JACM p. `28:67`; ePrint p. `70`) were checked; this adapts them to a fixed finite `Fin m` session family in the static-corruption, call-bounded model, and dynamic `SID` creation and full Theorem 22 stay open.
+
+<a id="canettidworknaorostrovsky1997"></a>
+## canettidworknaorostrovsky1997
+
+Ran Canetti, Cynthia Dwork, Moni Naor, and Rafail Ostrovsky.
+"Deniable Encryption."
+*Advances in Cryptology -- CRYPTO '97*, Lecture Notes in Computer Science, Springer, 1997 (bibliography key `CanettiDworkNaorOstrovsky1997`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers or proceedings pagination are attributed here (primary-source verification is tracked under #18400).
+Cited in [DeniableEncryption.lean](../CslibFrontier/Crypto/Protocols/Subversion/DeniableEncryption.lean) for sender-deniable encryption and the translucent-set parity bit-encryption construction.
 
 <a id="canettihalevikatz2004"></a>
 ## canettihalevikatz2004
@@ -3074,6 +3160,14 @@ Eshan Chattopadhyay and Jyun-Jie Liao.
 *Optimal Error Pseudodistributions for Read-Once Branching Programs*. 35th Computational Complexity Conference (CCC 2020), LIPIcs 169, 25:1–25:27, 2020. https://doi.org/10.4230/LIPIcs.CCC.2020.25 ; cited from arXiv:2002.07208v4.
 Appendix A.1 (Definition A.2, Lemmas A.3 and A.4) was checked against the arXiv v4 text on 2026-11-08.
 Hoza (2021) cites the CCC version's Lemma 43 for the same material.
+
+<a id="chaum1981"></a>
+## chaum1981
+
+David L. Chaum.
+"Untraceable Electronic Mail, Return Addresses, and Digital Pseudonyms."
+*Communications of the ACM* 24(2), 84–90, 1981 (bibliography key `Chaum1981`). https://doi.org/10.1145/358549.358563 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [Cascade.lean](../CslibFrontier/Crypto/Protocols/ElGamalMixnet/Cascade.lean) for mix cascades and honest-node mixnet anonymity.
 
 <a id="chawlahartlinemalecsivan10"></a>
 ## chawlahartlinemalecsivan10
@@ -3495,6 +3589,14 @@ Ronald Cramer, Yevgeniy Dodis, Serge Fehr, Carles Padró, and Daniel Wichs.
 *Advances in Cryptology -- EUROCRYPT 2008*, LNCS 4965, pp. 471--488, Springer, 2008 (bibliography key `CramerDodisFehrPadroWichs2008`). https://doi.org/10.1007/978-3-540-78967-3_27 and open proceedings copy https://homepages.cwi.nl/~fehr/mypapers/CDFPW08.pdf (verified firsthand on 2026-12-08 UTC).
 Cited in [AMDCode.lean](../CslibFrontier/Crypto/Primitives/AMDCode.lean) and [AMD.lean](../CslibFrontier/Crypto/Protocols/SecretSharing/AMD.lean) for Definition 1 (p. 475, strong AMD codes and weak-AMD remark), Section 2.1 / Theorem 2 (pp. 476--477, systematic polynomial AMD code), Section 3 / Definition 4 / Theorem 3 (pp. 478--479, generic LSSS + AMD compilation), and the Section 3 (p. 479) prose remark motivating our original order-independent honest-majority robust Shamir sharpening.
 
+<a id="cramergennaroschoenmakers1997"></a>
+## cramergennaroschoenmakers1997
+
+Ronald Cramer, Rosario Gennaro, and Berry Schoenmakers.
+"A Secure and Optimally Efficient Multi-Authority Election Scheme."
+*Advances in Cryptology -- EUROCRYPT '97*, LNCS 1233, 103–118, Springer, 1997 (bibliography key `CramerGennaroSchoenmakers1997`). https://doi.org/10.1007/3-540-69053-0_9 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for additively homomorphic ElGamal vote tallying and universal verifiability.
+
 <a id="cremermclean88"></a>
 ## cremermclean88
 
@@ -3563,6 +3665,15 @@ CSLib contributors.
 *CSLib*, pinned dependency snapshot `254e30e6d4299c51323aaeaf5f51a4763b375d4a`.
 [Pinned repository](https://github.com/leanprover/cslib/blob/254e30e6d4299c51323aaeaf5f51a4763b375d4a).
 
+<a id="curtmolagaraykamaraostrovsky2006"></a>
+## curtmolagaraykamaraostrovsky2006
+
+Reza Curtmola, Juan Garay, Seny Kamara, and Rafail Ostrovsky.
+"Searchable Symmetric Encryption: Improved Definitions and Efficient Constructions."
+*Proceedings of the 13th ACM Conference on Computer and Communications Security (CCS '06)*, 79–88, ACM, 2006 (bibliography key `CurtmolaGarayKamaraOstrovsky2006`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
+Cited in [Core.lean](../CslibFrontier/Crypto/Protocols/SSE/Core.lean) and [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for adaptive simulation-based leakage-profile security of searchable symmetric encryption.
+
 <a id="cygan2015"></a>
 ## cygan2015
 
@@ -3605,6 +3716,14 @@ Cited in [CompositeResiduosity.lean](../CslibFrontier/Crypto/Computational/Compo
 George Danezis and Ross J. Anderson.
 "The Economics of Resisting Censorship."
 *IEEE Security & Privacy* 3(1), 45–50, 2005. https://doi.org/10.1109/MSP.2005.26 . Bibliographic metadata comes from the Chapter 25 bibliography of [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07) (printed p. 648); the journal PDF was not directly inspected, so all equation and page locators in [Security/CensorshipResistance.lean](../CslibFrontier/GameTheory/Security/CensorshipResistance.lean) follow [andersonmoorenagarajaozment07](#andersonmoorenagarajaozment07), §§25.4.1–25.4.2, pp. 640–643, Equations (25.1)–(25.11).
+
+<a id="danezisgoldberg2009"></a>
+## danezisgoldberg2009
+
+George Danezis and Ian Goldberg.
+"Sphinx: A Compact and Provably Secure Mix Format."
+*2009 30th IEEE Symposium on Security and Privacy*, 269–282, IEEE, 2009 (bibliography key `DanezisGoldberg2009`). https://doi.org/10.1109/SP.2009.15 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
+Cited in [SphinxOnion.lean](../CslibFrontier/Crypto/Protocols/Voting/SphinxOnion.lean) for constant-size blinded Sphinx packet headers, hop-by-hop peeling, and unlinkability.
 
 <a id="dasfraigniaudpazrosen25"></a>
 ## dasfraigniaudpazrosen25
@@ -8697,6 +8816,15 @@ Ilya Mironov.
 *2017 IEEE 30th Computer Security Foundations Symposium (CSF)*, 263–275, IEEE, 2017. https://doi.org/10.1109/CSF.2017.11 ; preprint arXiv:1702.07476v3, https://arxiv.org/abs/1702.07476v3 . Checked against the arXiv:1702.07476v3 LaTeX source (`renyi.tex`, SHA-256 `3b43d215025874ad33c3ad5ff9b75360a3f815909f016bdf93508dafb5a44fef`) on 2026-11-22: Definitions 1–2 (pure and approximate differential privacy), Definition 3 (Section III, Rényi divergence `D_α(P ‖ Q)` of order `α > 1` in natural logarithms, with `α = 1` defined by the KL limit), Definition 4 (Section III, `(α, ε)`-Rényi differential privacy), Section III "Post-processing" (`D_α(g(P) ‖ g(Q)) ≤ D_α(P ‖ Q)`), Proposition 1 (Section III, adaptive sequential composition), Proposition 3 (Section IV, conversion from `(α, ε)`-RDP to `(ε + log(1/δ)/(α - 1), δ)`-DP), Section V Lemma 1 (`2 α ε²`, citing [bunsteinke16](#bunsteinke16), Proposition 3.3 for the sharp `α ε² / 2` bound), Proposition 5 (Section VI-A, randomized response), and Appendix A (nonnegativity `0 ≤ D_α(P ‖ Q)`).
 IEEE CSF page numbers and DOI were taken from the bibliographic record.
 
+<a id="mironovstephensdavidowitz2015"></a>
+## mironovstephensdavidowitz2015
+
+Ilya Mironov and Noah Stephens-Davidowitz.
+"Cryptographic Reverse Firewalls."
+*Advances in Cryptology -- EUROCRYPT 2015*, Lecture Notes in Computer Science, Springer, 2015 (bibliography key `MironovStephensDavidowitz2015`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers or proceedings pagination are attributed here (primary-source verification is tracked under #18400).
+Cited in [ReverseFirewall.lean](../CslibFrontier/Crypto/Protocols/Subversion/ReverseFirewall.lean) for cryptographic reverse firewalls (functionality maintenance, exfiltration resistance, and security preservation) and the ElGamal re-randomization firewall.
+
 <a id="mirroknivetta04"></a>
 ## mirroknivetta04
 
@@ -10723,6 +10851,13 @@ Kathleen Moriarty, Burt Kaliski, Jakob Jonsson and Andreas Rusch.
 `CslibFrontier.Crypto.Primitives.Hash.MGF1` instantiates this algorithm with SHA-256 and SHA-512 as total functions of the seed and the requested length, which agree with the source up to its output-length bound and reduce the counter modulo `2^32` beyond it, and proves that a shorter mask is a prefix of every longer mask from the same seed.
 `CslibFrontierTests/Crypto/HMACMGF1.lean` evaluates both functions on both sides of the digest-length boundary against values computed outside Lean; the RFC has no MGF1 test vectors.
 The module does not claim pseudorandomness, constant-time execution, RSA functionality or validation.
+
+<a id="rfc9420"></a>
+## rfc9420
+
+Richard Barnes, Benjamin Beurdouche, Raphael Robert, Jon Millican, Emad Omara and Katriel Cohn-Gordon.
+*The Messaging Layer Security (MLS) Protocol*, RFC 9420, July 2023 (bibliography key `RFC9420`). https://doi.org/10.17487/RFC9420 . Bibliographic metadata only (`references.bib`); the RFC text was not inspected locally in this pass, so high-level protocol references record design correspondence rather than verified section locators.
+Cited in `CslibFrontier/Crypto/Protocols/Messaging/TreeKEM.lean` and `CslibFrontier/Crypto/Protocols/Messaging/MLS.lean`.
 
 <a id="richardsonrosulekxu2024"></a>
 ## richardsonrosulekxu2024
@@ -13064,6 +13199,15 @@ Shengyu Zhang.
 "On the power of Ambainis's lower bounds."
 *Theoretical Computer Science* 339(2–3), 241–256, 2005. https://doi.org/10.1016/j.tcs.2005.01.019 ; open version arXiv:quant-ph/0311060v2, https://arxiv.org/abs/quant-ph/0311060 . Checked in arXiv:quant-ph/0311060v2 on 2026-11-11: Section 1 Definition 1 and Theorem 3 (the general weighted adversary `Alb₃`, proved in `WeightedAdversary.lean`), Section 2 Theorem 5 (`Alb₂ ≤ Alb₃`, realized via `WeightScheme.ofUnweighted` and used to prove `one_sub_mul_sqrt_le_two_mul_mul_sqrt` in `AmbainisAdversary.lean`), The `Alb₃ ≤ ADV` mapping (`WeightScheme.le_spectralAdversary`) is an original proof; the cited Theorem 6 maps `Alb₃` to `√(N C_-(f))` instead.
 Journal pagination was not inspected directly.
+
+<a id="zhangkatzpapamanthou2016"></a>
+## zhangkatzpapamanthou2016
+
+Yupeng Zhang, Jonathan Katz, and Charalampos Papamanthou.
+"All Your Queries Are Belong to Us: The Power of File-Injection Attacks on Searchable Encryption."
+*25th USENIX Security Symposium (USENIX Security 16)*, 707–720, USENIX Association, 2016 (bibliography key `ZhangKatzPapamanthou2016`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
+Cited in [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for the file-injection attack separating deterministic-token dynamic SSE from forward-private dynamic SSE.
 
 <a id="zhangyeung1997"></a>
 ## zhangyeung1997
