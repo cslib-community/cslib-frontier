@@ -23,6 +23,7 @@ import CslibFrontier.Crypto.Game.DyadicHybrid
 import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -599,9 +600,7 @@ private theorem bind_sampleDyadicIndex_comm {α : Type} (R : ℕ) (μ : PMF α) 
       if j < R then f j a else PMF.pure false) =
     (ProbComp.eval (ProbComp.sampleDyadicIndex R)).bind fun j =>
       if j < R then μ.bind (f j) else PMF.pure false := by
-  rw [PMF.bind_comm]
-  congr 1
-  funext j
+  pmf_swap
   split_ifs <;> simp [PMF.bind_const]
 
 private theorem abs_sub_sub_le_advantage_add {H₀ H₁ G₀ G₁ : Game} {a b : ℝ≥0}
@@ -2443,15 +2442,14 @@ private theorem isPPTOn_nat_lt_dispatch {α : Type} {enc : α ↪ List Bool}
       (fun p : α × ℕ => if p.2 < R then f p.2 p.1 else pure false) := by
   induction R with
   | zero =>
-    refine (ComputableInPolyTime.const false (encIn := encProd enc encUnary)
-      (encOut := encBool)).isPPTOn.congr fun p => ?_
+    refine IsPPTOn.congr (program := fun _ => pure false) (by realize_ppt) fun p => ?_
     simp only [Nat.not_lt_zero, ↓reduceIte]
   | succ k ih =>
-    refine (IsPPTOn.ite
-      (ComputableInPolyTime.unary_beq (ComputableInPolyTime.snd enc encUnary)
-        (ComputableInPolyTime.const k))
-      ((hf k (Nat.lt_succ_self k)).preprocess (ComputableInPolyTime.fst enc encUnary))
-      (ih fun j hj => hf j (Nat.lt_succ_of_lt hj))).congr fun p => ?_
+    have hprev := ih fun j hj => hf j (Nat.lt_succ_of_lt hj)
+    have hcur := hf k (Nat.lt_succ_self k)
+    refine IsPPTOn.congr (program := fun p : α × ℕ =>
+      if p.2 = k then f k p.1 else if p.2 < k then f p.2 p.1 else pure false)
+      (by realize_ppt) fun p => ?_
     by_cases h : p.2 = k
     · simp [h]
     · simp [Nat.le_iff_lt_or_eq, h]

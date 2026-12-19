@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridProg
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 public import CslibFrontier.Crypto.Protocols.MPC.GMW.OTBridge
 
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 

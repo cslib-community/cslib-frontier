@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH
 import CslibFrontier.Crypto.Game.DyadicHybrid
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Exact Disintegration Bridge Between Fixed-Group and Fair-Coin DDH-GMW Reductions
@@ -196,9 +197,8 @@ private theorem eval_liftDDHOTSenderCoins_support (F : PrimeOrderGroupFamily) (n
     (d : F.Desc) (c₀ : DDHOTSenderCoins (F.order d)) {bs : DDHOTSenderBitCoins}
     (hbs : bs ∈ (ProbComp.eval (liftDDHOTSenderCoins F n d c₀)).support) :
     bs.toSenderCoins (F.order d) = c₀ := by
-  simp only [liftDDHOTSenderCoins, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hbs
-  rcases hbs with ⟨_, h1, _, h2, _, h3, _, h4, _, h5, rfl⟩
+  unfold liftDDHOTSenderCoins at hbs
+  supp_cases hbs with ⟨_, h1, _, h2, _, h3, _, h4, _, h5, rfl⟩
   cases c₀
   simp only [DDHOTSenderBitCoins.toSenderCoins,
     F.mem_support_condSampleExpBits n d _ h1, F.mem_support_condSampleExpBits n d _ h2,
@@ -330,6 +330,14 @@ private theorem ddhOTViewsWith_coins_one {G C₀ C₁ : Type} [AddCommGroup G] {
     (x : (i : Fin 2) → OTIn G i) (c₀ : C₀) (c₁ : C₁) :
     (ddhOTViewsWith g f₀ f₁ x c₀ c₁ 1).coins = c₁ := rfl
 
+private theorem bind_sampleExp_nat_val {α : Type} (F : PrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) (f : ZMod (F.order d) → PMF α) :
+    (ProbComp.eval (F.sampleExp n d)).bind (fun b : ℕ => f b) =
+      (ProbComp.eval (F.sampleExpBits n d)).bind fun bs =>
+        f (BitString.binaryValue bs : ZMod (F.order d)) := by
+  simpa only [ProbComp.eval_map, PMF.bind_map, Function.comp_def] using
+    congrArg (PMF.bind · f) (eval_expSample_eq F n d)
+
 private theorem bind_sampleDDHOTSender_lift {γ : Type} (F : PrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc)
     (f : DDHOTSenderBitCoins → DDHOTSenderCoins (F.order d) → ZMod (F.order d) → PMF γ) :
@@ -342,13 +350,16 @@ private theorem bind_sampleDDHOTSender_lift {γ : Type} (F : PrimeOrderGroupFami
         f raw₀ (raw₀.toSenderCoins (F.order d))
           (BitString.binaryValue bBits : ZMod (F.order d)) := by
   conv_lhs =>
-    arg 2
-    ext c₀
-    rw [PMF.bind_comm]
-  rw [bind_sampleExp_liftDDHOTSenderCoins]
-  refine congrArg (PMF.bind _) (funext fun raw₀ => ?_)
-  simp only [eval_expSample_eq, PMF.bind_map]
-  rfl
+    enter [2, c₀]
+    rw [ProbComp.eval_map, PMF.bind_map]
+    dsimp only [Function.comp_def]
+  pmf_hoist (ProbComp.eval (F.sampleExp n d))
+  conv_lhs =>
+    enter [2, b]
+    rw [bind_sampleExp_liftDDHOTSenderCoins]
+  pmf_hoist (ProbComp.eval (F.sampleDDHOTSenderBitCoins n d))
+  pmf_swap with raw₀
+  exact bind_sampleExp_nat_val F n d (f raw₀ (raw₀.toSenderCoins (F.order d)))
 
 private theorem bind_sampleDDHOTJoint_univ_lift (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (q : (s : Fin 2) → OTIn (F.Carrier d) s) :
@@ -370,15 +381,42 @@ private theorem bind_sampleDDHOTJoint_univ_lift (F : PrimeOrderGroupFamily) (n :
             (fun bs => (BitString.binaryValue bs : ZMod (F.order d))) q raw₀ bBits s.val,
           otOutputs q) := by
   conv_lhs =>
-    arg 2
-    ext c₀
-    rw [PMF.bind_comm]
-  rw [bind_sampleExp_liftDDHOTSenderCoins]
-  refine congrArg (PMF.bind _) (funext fun raw₀ => ?_)
-  rw [F.bind_sampleExp_condSampleExpBits]
-  refine congrArg (PMF.bind _) (funext fun bBits => congrArg PMF.pure ?_)
+    enter [2, c₀]
+    rw [ProbComp.eval_map, PMF.bind_map]
+    dsimp only [Function.comp_def]
+  pmf_hoist (ProbComp.eval (F.sampleExp n d))
+  conv_lhs =>
+    enter [2, b]
+    rw [bind_sampleExp_liftDDHOTSenderCoins]
+  pmf_hoist (ProbComp.eval (F.sampleDDHOTSenderBitCoins n d))
+  pmf_swap with raw₀
+  conv_rhs =>
+    rw [bind_sampleExpBits_eq_bind_cond, ProbComp.eval_map, PMF.bind_map]
+    dsimp only [Function.comp_def]
+  pmf_swap with b
+  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun bBits hb => congrArg PMF.pure ?_
   refine Prod.ext (funext fun ⟨s, hs⟩ => ?_) rfl
+  rw [← F.mem_support_condSampleExpBits n d _ hb]
   fin_cases s <;> rfl
+
+private theorem finset_fin2_cases (J : Finset (Fin 2)) :
+    J = ∅ ∨ J = {0} ∨ J = {1} ∨ J = Finset.univ := by
+  revert J
+  decide
+
+private theorem eval_liftDDHOTJoint_receiver_sim (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (a b r s k c : ZMod (F.order d)) (xI : (i : ({1} : Finset (Fin 2))) → OTIn (F.Carrier d) i)
+    (y : (i : Fin 2) → OTOut (F.Carrier d) i) :
+    ProbComp.eval (liftDDHOTJoint F n d {1}
+        (ddhOTReceiverSimWithCoins (F.generator d) a b r s k c xI (Finset.restrict {1} y), y)) =
+      (ProbComp.eval (F.condSampleExpBits n d b)).bind fun bBits =>
+        PMF.pure (ddhOTReceiverSimWithCoinsOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
+          (fun bs => (BitString.binaryValue bs : ZMod (F.order d))) a bBits r s k c xI
+          (Finset.restrict {1} y), y) := by
+  rw [eval_liftDDHOTJoint_receiver]
+  exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun bBits hb => by
+    simp only [ddhOTReceiverSimWithCoins, ddhOTReceiverSimWithCoinsOf, singletonView,
+      ddhOTReceiverViewWith, F.mem_support_condSampleExpBits n d b hb, id]
 
 private theorem eval_liftDDHOTJoint_real (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (J : Finset (Fin 2)) (q : (s : Fin 2) → OTIn (F.Carrier d) s) :
@@ -387,26 +425,17 @@ private theorem eval_liftDDHOTJoint_real (F : PrimeOrderGroupFamily) (n : ℕ) (
         ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) id id).realJointProg
         noOracleWorld J q)).bind (fun r => ProbComp.eval (liftDDHOTJoint F n d J r)) =
       ProbComp.eval ((F.ddhOTProbProtocol n d).realJointProg noOracleWorld J q) := by
-  let expS : ProbComp (ZMod (F.order d)) := (Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d
-  change (ProbComp.eval ((ddhOTProtocolWith (F.generator d) (F.order d)
-        (sampleDDHOTSenderCoinsWith expS) expS id id).realJointProg noOracleWorld J q)).bind
-      (fun r => ProbComp.eval (liftDDHOTJoint F n d J r)) = _
+  set expS : ProbComp (ZMod (F.order d)) := (Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d
   rw [Protocol.eval_realJointProg, Protocol.eval_realJointProg, Protocol.realJoint,
     Protocol.realJoint, PrimeOrderGroupFamily.ddhOTProbProtocol, evalWith_ddhOTProtocolWith,
     evalWith_ddhOTProtocolWith]
-  have hcases : J = ∅ ∨ J = {0} ∨ J = {1} ∨ J = Finset.univ := by
-    revert J
-    decide
-  rcases hcases with rfl | rfl | rfl | rfl
-  · simp only [pmf_norm, Prod.map, id, eval_liftDDHOTJoint_empty, PMF.bind_const]
-    have hconst : ∀ (a : DDHOTSenderBitCoins) (b : List Bool),
-        (Finset.restrict (∅ : Finset (Fin 2))
-          (ddhOTViewsWith (F.generator d) (DDHOTSenderBitCoins.toSenderCoins (F.order d))
-            (fun bs => (BitString.binaryValue bs : ZMod (F.order d))) q a b), otOutputs q) =
-        (fun s : (∅ : Finset (Fin 2)) => False.elim (Finset.notMem_empty s.val s.property),
-          otOutputs q) := fun _ _ =>
-      Prod.ext (funext fun s => False.elim (Finset.notMem_empty s.val s.property)) rfl
-    simp only [hconst, PMF.bind_const]
+  rcases finset_fin2_cases J with rfl | rfl | rfl | rfl
+  · simp only [pmf_norm, Prod.map, id, eval_liftDDHOTJoint_empty, PMF.bind_const,
+      show ∀ f : (s : (∅ : Finset (Fin 2))) →
+          PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
+            (ddhOTSchedule (F.Carrier d)) s,
+        f = fun s => False.elim (Finset.notMem_empty s.val s.property) from
+          fun _ => Subsingleton.elim _ _]
   · simp only [pmf_norm, Prod.map, id, restrict_singleton, eval_liftDDHOTJoint_sender,
       singletonView, ddhOTViewsWith, Fin.cases_zero, ddhOTSenderViewWith]
     exact bind_sampleDDHOTSender_lift F n d _
@@ -415,8 +444,7 @@ private theorem eval_liftDDHOTJoint_real (F : PrimeOrderGroupFamily) (n : ℕ) (
     rw [show sampleDDHOTSenderCoinsWith expS = sampleDDHOTSenderCoinsWith
         ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) from rfl,
       bind_sampleDDHOTSenderCoinsWith_eq]
-    refine congrArg (PMF.bind _) (funext fun raw₀ => ?_)
-    exact F.bind_sampleExp_condSampleExpBits n d _
+    exact congrArg (PMF.bind _) (funext fun _ => F.bind_sampleExp_condSampleExpBits n d _)
   · simp only [pmf_norm, Prod.map, id, eval_liftDDHOTJoint_univ, Finset.restrict,
       ddhOTViewsWith_coins_zero, ddhOTViewsWith_coins_one]
     exact bind_sampleDDHOTJoint_univ_lift F n d q
@@ -428,15 +456,9 @@ private theorem eval_liftDDHOTJoint_ideal (F : PrimeOrderGroupFamily) (n : ℕ) 
           ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) J) q)).bind
         (fun r => ProbComp.eval (liftDDHOTJoint F n d J r)) =
       ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (F.ddhOTProbSimAll n d J) q) := by
-  let expS : ProbComp (ZMod (F.order d)) := (Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d
-  change (ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J
-        (ddhOTSimAllWith (F.generator d) (F.order d) expS J) q)).bind
-      (fun r => ProbComp.eval (liftDDHOTJoint F n d J r)) = _
+  set expS : ProbComp (ZMod (F.order d)) := (Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d
   rw [eval_idealJoint, eval_idealJoint]
-  have hcases : J = ∅ ∨ J = {0} ∨ J = {1} ∨ J = Finset.univ := by
-    revert J
-    decide
-  rcases hcases with rfl | rfl | rfl | rfl
+  rcases finset_fin2_cases J with rfl | rfl | rfl | rfl
   · simp only [ddhOTSimAllWith_empty, PrimeOrderGroupFamily.ddhOTProbSimAll_empty,
       SimulatorFamily.empty, otWorld, otFunctionality, Functionality.ofDeterministic, pmf_norm,
       eval_liftDDHOTJoint_empty]
@@ -447,32 +469,24 @@ private theorem eval_liftDDHOTJoint_ideal (F : PrimeOrderGroupFamily) (n : ℕ) 
       eval_liftDDHOTJoint_sender, singletonView, ddhOTSenderViewWith]
     exact bind_sampleDDHOTSender_lift F n d _
   · simp only [ddhOTSimAllWith_receiver, PrimeOrderGroupFamily.ddhOTProbSimAll_receiver,
-      PrimeOrderGroupFamily.ddhOTReceiverSimProb, ddhOTReceiverSimWithCoins,
-      ddhOTReceiverSimWithCoinsOf, otWorld, otFunctionality, Functionality.ofDeterministic,
-      pmf_norm, eval_liftDDHOTJoint_receiver, singletonView, ddhOTReceiverViewWith]
+      PrimeOrderGroupFamily.ddhOTReceiverSimProb, otWorld, otFunctionality,
+      Functionality.ofDeterministic, pmf_norm, eval_liftDDHOTJoint_receiver_sim]
+    have hexp : ProbComp.eval expS = (ProbComp.eval (F.sampleExpBits n d)).map
+        (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d))) :=
+      eval_expSample_eq F n d
     conv_lhs =>
       arg 1
-      rw [show ProbComp.eval expS = (ProbComp.eval (F.sampleExpBits n d)).map
-          (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d))) from
-        eval_expSample_eq F n d]
+      rw [hexp]
     rw [PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun aBits => ?_)
-    dsimp only [Function.comp_apply]
+    dsimp only [Function.comp_def]
     conv_lhs =>
-      enter [2, b, 2, r, 2, s, 2, u]
-      rw [PMF.bind_comm]
-    conv_lhs =>
-      enter [2, b, 2, r, 2, s]
-      rw [PMF.bind_comm]
-    conv_lhs =>
-      enter [2, b, 2, r]
-      rw [PMF.bind_comm]
-    conv_lhs =>
-      enter [2, b]
-      rw [PMF.bind_comm]
-    refine (F.bind_sampleExp_condSampleExpBits n d _).trans ?_
-    refine congrArg (PMF.bind _) (funext fun bBits => ?_)
-    simp only [expS, eval_expSample_eq, PMF.bind_map]
+      enter [2, aBits, 2, b]
+      simp only [hexp, PMF.bind_map, Function.comp_def]
+    conv_rhs =>
+      enter [2, aBits]
+      rw [bind_sampleExpBits_eq_bind_cond]
+    dsimp only [expS]
+    pmf_swap with aBits b bBits rBits sBits kBits cBits
     rfl
   · simp only [ddhOTSimAllWith_univ, PrimeOrderGroupFamily.ddhOTProbSimAll_univ,
       PrimeOrderGroupFamily.ddhOTFullSimProb, otWorld, otFunctionality,
@@ -535,13 +549,12 @@ private theorem eval_kernelProg_ideal_pullback (F : PrimeOrderGroupFamily) (n : 
         (fun res => D (fun i => ((res.1 i).1,
           (Round.deliverMessage (spec := noOracleSpec) (send (st _)) i.val, (res.1 i).2)), res.2))
   | @oracle _ _ op parties rest query next ih =>
-    simp only [kernelProg, pullbackSubDist, liftDDHOTSubCoins, liftDDHOTRoundCoins, pmf_norm]
+    simp only [kernelProg, pullbackSubDist, liftDDHOTSubCoins, liftDDHOTRoundCoins,
+      pushTupleRestrict, pmf_norm]
     rw [← eval_liftDDHOTJoint_ideal F n d op (subCoalition parties I)
       (fun s => query s (st (parties s))), PMF.bind_bind]
-    refine congrArg (PMF.bind _) (funext fun r => ?_)
-    rw [PMF.bind_comm]
     simp only [liftDDHOTJoint, pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun head => ?_)
+    pmf_swap with r head
     simpa only [pullbackSubDist, pmf_norm] using
       ih (fun i => (st i, Round.deliverOracle parties r.2 i))
         (fun res => D (fun i => ((pushTupleRestrict parties I head i, (res.1 i).1),
@@ -586,8 +599,7 @@ private theorem eval_roundEnvToFixed_roundEnvProg_bind {G : Type} [AddCommGroup 
       · simp only [hJ, ↓reduceDIte, ProbComp.eval_pure, PMF.bind_const]
     | succ j' =>
       simp only [roundEnvToFixedDDHDistinguisher, roundEnvProg, ProbComp.eval_bind, PMF.bind_bind]
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun r => ?_)
+      pmf_swap with r
       simpa only [roundEnvToFixedDDHDistinguisher, ProbComp.eval_bind] using
         ih j' (fun i => (st i, Round.deliverOracle parties r.2 i)) _
 
@@ -643,8 +655,9 @@ private theorem eval_roundEnvProg_pullback (F : PrimeOrderGroupFamily) (n : ℕ)
           subst hJ
           exact (PMF.map_id _).symm
         conv_rhs =>
-          rw [PMF.bind_comm, hlift_eq, PMF.bind_map]
-        refine congrArg (PMF.bind _) (funext fun head => ?_)
+          enter [2, _]
+          rw [hlift_eq, PMF.bind_map]
+        pmf_swap with head
         simpa only [pullbackSubDist, pmf_norm, Function.comp_apply] using
           (eval_kernelProg_ideal_pullback F n d I next
             (fun i => (st i, Round.deliverOracle parties r.2 i)) _).symm
@@ -653,7 +666,7 @@ private theorem eval_roundEnvProg_pullback (F : PrimeOrderGroupFamily) (n : ℕ)
       simp only [roundEnvToFixedDDHDistinguisher, roundEnvProg, pmf_norm]
       rw [← eval_liftDDHOTJoint_real F n d (subCoalition parties I)
         (fun s => query s (st (parties s))), PMF.bind_bind]
-      refine congrArg (PMF.bind _) (funext fun r => ?_)
+      pmf_swap with r
       simp only [liftDDHOTJoint, pmf_norm]
       refine (congrArg (PMF.bind _) (funext fun head => ih j' _ _)).trans ?_
       refine (eval_roundEnvToFixed_roundEnvProg_bind next j' _ _ _ u v w).trans ?_
@@ -689,18 +702,12 @@ theorem eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed
   simp only [PrimeOrderGroupFamily.roundEnvToDDHDistinguisher, roundEnvToFixedDDHDistinguisher,
     ddhOTProbRoundEnvProg, fixedDDHOTRoundEnvProg, composeRoundEnvProg, ProbComp.eval_bind,
     PMF.bind_bind]
-  refine congrArg (PMF.bind _) (funext fun r₁ => ?_)
-  have hfun : (fun res => liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d)
-        (fun i => ⟨x n d i.val, (r₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2)) =
-      pullbackSubDist F n d I (sc₁ d)
-        (fun res => D n d (fun i => ⟨x n d i.val, (r₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2)) :=
-    rfl
-  rw [hfun]
+  pmf_swap with r₁
   have hpull := eval_roundEnvProg_pullback F n d I (P d).steps j (fun i => (x n d i, r₁ i))
     (fun res => D n d (fun i => ⟨x n d i.val, (r₁ i.val, (res.1 i).1), (res.1 i).2⟩, res.2))
     u v w
   simp only [roundEnvToFixedDDHDistinguisher, ProbComp.eval_bind] at hpull
-  convert hpull using 1
+  refine Eq.trans ?_ hpull
   refine congrArg (PMF.bind _) (funext fun e => ?_)
   cases e with
   | inl b => rfl
@@ -749,35 +756,17 @@ theorem eval_ddhOTProbHybridDistinguisher_true_eq_fixed
   by_cases hR : 0 < (sc₁ d).oracleRounds
   · have hRne : ((sc₁ d).oracleRounds : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hR)
     have : NeZero (sc₁ d).oracleRounds := ⟨Nat.ne_of_gt hR⟩
-    have hRHS_apply :
-        ProbComp.eval (fixedDDHOTHybridDistinguisher (F.generator d) (F.order d) (P d) I (x n d)
-            (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d))
-            ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w) true =
-          ((sc₁ d).oracleRounds : ENNReal)⁻¹ *
-            ∑ j ∈ Finset.range (sc₁ d).oracleRounds,
-              ProbComp.eval (roundEnvToFixedDDHDistinguisher (F.generator d) (F.order d)
-                (fixedDDHOTRoundEnvProg (F.generator d) (F.order d) (P d) I (x n d)
-                  (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d)) j
-                  ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))
-                ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w) true := by
-      simp only [fixedDDHOTHybridDistinguisher, hR, ↓reduceDIte, ProbComp.eval_bind,
-        ProbComp.eval_uniform, PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply,
-        Fintype.card_fin, ← Finset.mul_sum]
-      congr 1
-      exact Fin.sum_univ_eq_sum_range (fun j =>
-        ProbComp.eval (roundEnvToFixedDDHDistinguisher (F.generator d) (F.order d)
-          (fixedDDHOTRoundEnvProg (F.generator d) (F.order d) (P d) I (x n d)
-            (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d)) j
-            ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))
-          ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w) true)
-        (sc₁ d).oracleRounds
-    rw [Game.coe_succProbability, hRHS_apply, ENNReal.toReal_mul, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast, ENNReal.toReal_sum (fun j _ => PMF.apply_ne_top _ _),
-      ← mul_assoc, mul_inv_cancel₀ hRne, one_mul]
+    simp only [fixedDDHOTHybridDistinguisher, hR, ↓reduceDIte, ProbComp.eval_bind,
+      ProbComp.eval_uniform, Game.succProbability_uniform, NNReal.coe_div, NNReal.coe_sum,
+      NNReal.coe_natCast, Fintype.card_fin, mul_div_cancel₀ _ hRne]
+    rw [Fin.sum_univ_eq_sum_range (fun j => (Game.succProbability (ProbComp.eval
+      (roundEnvToFixedDDHDistinguisher (F.generator d) (F.order d)
+        (fixedDDHOTRoundEnvProg (F.generator d) (F.order d) (P d) I (x n d)
+          (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d)) j
+          ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))
+        ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w)) : ℝ))]
     refine Finset.sum_congr rfl fun j _ => ?_
-    rw [Game.coe_succProbability,
-      eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed F P I x D j n d u v w]
-  · have hR0 : (sc₁ d).oracleRounds = 0 := Nat.eq_zero_of_not_pos hR
-    simp [R, hR0]
+    rw [eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed F P I x D j n d u v w]
+  · simp [R, Nat.eq_zero_of_not_pos hR]
 
 end Cslib.Crypto.Protocols.MPC

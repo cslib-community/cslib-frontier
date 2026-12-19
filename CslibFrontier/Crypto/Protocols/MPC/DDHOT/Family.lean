@@ -821,20 +821,24 @@ theorem eval_ddhOTReduction_condReceiver_eq (n : ℕ) (d : F.Desc)
           (F.ddhOTCondReceiverDistinguisher n d D) b r s u v w) =
         (ProbComp.eval (F.condSampleExpBits n d b)).bind fun bBits =>
           ProbComp.eval (ddhOTReductionWithCoinsOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
-            (fun _ => b) x D bBits r s u v w) := by
+            (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))
+            x D bBits r s u v w) := by
     simp only [ddhOTReductionWithCoinsOf, ddhOTCondReceiverDistinguisher, ProbComp.eval_bind]
-    rfl
+    exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun bBits hb => by
+      simp only [F.mem_support_condSampleExpBits n d b hb, id]
+      rfl
+  have hdis (f : List Bool → PMF Bool) :
+      (ProbComp.eval (F.sampleExpBits n d)).bind f =
+        (ProbComp.eval ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)).bind fun b =>
+          (ProbComp.eval (F.condSampleExpBits n d b)).bind f :=
+    (F.bind_sampleExp_condSampleExpBits n d fun bs _ => f bs).symm
   simp only [ddhOTReduction, ddhOTReductionOf, ProbComp.eval_bind, hstep]
   conv_lhs =>
-    enter [2, b, 2, r]
-    rw [PMF.bind_comm]
-  conv_lhs =>
     enter [2, b]
-    rw [PMF.bind_comm]
-  rw [F.bind_sampleExp_condSampleExpBits]
-  refine congrArg (PMF.bind _) (funext fun bBits => ?_)
-  simp only [ProbComp.eval_map, ← F.eval_map_binaryValue_sampleExpBits n d, PMF.bind_map]
-  rfl
+    simp only [ProbComp.eval_map, ← F.eval_map_binaryValue_sampleExpBits n d, PMF.bind_map,
+      Function.comp_def]
+  conv_rhs => rw [hdis]
+  pmf_swap
 
 /-- Exact pointwise distributional equality linking `F.ddhOTReceiverToDDHDistinguisher Z` to
 `ddhOTReduction` at exponent law `(Nat.cast <$> F.sampleExp n d)` across every DDH triple
