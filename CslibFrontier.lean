@@ -1133,6 +1133,7 @@ public import CslibFrontier.Computability.DecisionTree.SparseRestriction
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Blocks
 public import CslibFrontier.Tactic.DecideParse
 public import CslibFrontier.Crypto.Computational.ProxySignature.ForkPass
+public import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG.WidthTwo
 public import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 public import CslibFrontier.Foundations.BooleanAnalysis.TribesInfluence
 public import CslibFrontier.Algorithms.WordRAM.AKS.PolyPow
@@ -1591,6 +1592,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Ba
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.LinearCode
 public import CslibFrontier.Foundations.Combinatorics.Expander.MatchingPaths
 public import CslibFrontier.Computability.Probabilistic.Sampling.SubsetUnranking
+public import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG.Generator
 public import CslibFrontier.Probability.KLocality.Blocks
 public import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
 public import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching.Membership
@@ -5989,6 +5991,7 @@ public import CslibFrontier.Crypto.Computational.MsgVector
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandRead
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.Liveness
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.CycleBlocks
+public import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG.Internal.SingleRound
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Internal
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
@@ -6932,6 +6935,7 @@ public import CslibFrontier.Logics.SecondOrder.WordMSO.McNaughtonPapert
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort
 public import CslibFrontier.Foundations.Data.Code.GriesmerBound
 public import CslibFrontier.Foundations.Data.Nat.CeilDiv
+public import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG.MultiRound
 public import CslibFrontier.Computability.TreeEval.Ary.Iterative
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityDiagonal
 public import CslibFrontier.Computability.Circuit.Frontier.Incidence
@@ -8568,6 +8572,7 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoringLow
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDiagonal
+public import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG.Internal.MatrixTruncation
 public import CslibFrontier.Computability.Complexity.Classes.Immune.PolyTimeCore
 public import CslibFrontier.GameTheory.NetworkFormation.Witnesses
 public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Scheme
