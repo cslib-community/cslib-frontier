@@ -13,6 +13,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.PAKE
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGORO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGRO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEager
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.StolenVerifier
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -1038,5 +1040,163 @@ example
   exact half_lt_of_one_le_add h (by norm_num)
 
 end PAKEtoAPAKEWitnesses
+
+/-! ### 4. `APAKEState.freshPartnerOutcome` and `fapakeStaticOnInput` boundary witnesses -/
+
+section APAKEBoundaryWitnesses
+
+open Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
+
+private theorem pakeSessionKey_one_ne_zero (sid : PAKESessionId) :
+    ({ party := 1, sid := sid } : PAKESessionKey) ≠ { party := 0, sid := sid } := by
+  intro h
+  have hp : (1 : Fin 2) = 0 := congrArg PAKESessionKey.party h
+  exact absurd hp (by decide)
+
+/-- Regression witness for `APAKEState.freshPartnerOutcome`: when honest client `(1, sid)` is
+`fresh` with matching `(uid, pw)` and was already aborted (`outcome = some .abort`), honest server
+`(0, sid)` receives `none` (sample a fresh independent key) rather than propagating `.abort`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let sid : PAKESessionId := ⟨[false]⟩
+    let pw : List Bool := [true, false]
+    let srvRec : APAKESessionRecord (List Bool) := { uid := uid, password := none }
+    let clRec : APAKESessionRecord (List Bool) :=
+      { uid := uid, password := some pw, status := .fresh, outcome := some .abort }
+    let st : APAKEState (List Bool) :=
+      { secParam := 128
+        serverCorrupt := false
+        clientCorrupt := false
+        files := [(uid, { password := pw, compromised := false })]
+        sessions := [({ party := 0, sid := sid }, srvRec), ({ party := 1, sid := sid }, clRec)] }
+    st.freshPartnerOutcome 0 sid srvRec = none := by
+  simp [APAKEState.freshPartnerOutcome, APAKEState.isCorrupt, APAKEState.getRecord,
+    APAKEState.sessionPassword, APAKEState.getFile, partner, List.lookup_cons,
+    beq_eq_false_iff_ne.mpr (pakeSessionKey_one_ne_zero ⟨[false]⟩)]
+
+/-- Matching honest `fresh` partner with a delivered key still reuses that key verbatim. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let sid : PAKESessionId := ⟨[false]⟩
+    let pw : List Bool := [true, false]
+    let k : List Bool := [true, true, false]
+    let srvRec : APAKESessionRecord (List Bool) := { uid := uid, password := none }
+    let clRec : APAKESessionRecord (List Bool) :=
+      { uid := uid, password := some pw, status := .fresh, outcome := some (.key k) }
+    let st : APAKEState (List Bool) :=
+      { secParam := 128
+        serverCorrupt := false
+        clientCorrupt := false
+        files := [(uid, { password := pw, compromised := false })]
+        sessions := [({ party := 0, sid := sid }, srvRec), ({ party := 1, sid := sid }, clRec)] }
+    st.freshPartnerOutcome 0 sid srvRec = some (.key k) := by
+  simp [APAKEState.freshPartnerOutcome, APAKEState.isCorrupt, APAKEState.getRecord,
+    APAKEState.sessionPassword, APAKEState.getFile, partner, List.lookup_cons,
+    beq_eq_false_iff_ne.mpr (pakeSessionKey_one_ne_zero ⟨[false]⟩)]
+
+/-- Mismatched-password partner still yields `some .abort`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let sid : PAKESessionId := ⟨[false]⟩
+    let srvRec : APAKESessionRecord (List Bool) := { uid := uid, password := none }
+    let clRec : APAKESessionRecord (List Bool) :=
+      { uid := uid, password := some [false], status := .fresh, outcome := none }
+    let st : APAKEState (List Bool) :=
+      { secParam := 128
+        serverCorrupt := false
+        clientCorrupt := false
+        files := [(uid, { password := [true], compromised := false })]
+        sessions := [({ party := 0, sid := sid }, srvRec), ({ party := 1, sid := sid }, clRec)] }
+    st.freshPartnerOutcome 0 sid srvRec = some .abort := by
+  simp [APAKEState.freshPartnerOutcome, APAKEState.isCorrupt, APAKEState.getRecord,
+    APAKEState.sessionPassword, APAKEState.getFile, partner, List.lookup_cons,
+    beq_eq_false_iff_ne.mpr (pakeSessionKey_one_ne_zero ⟨[false]⟩)]
+
+/-- `fapakeStaticOnInput` ignores `compromiseFile` on honest server `0`, whereas `fapakeOnInput`
+flips the file's `compromised` bit to `true`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let st : APAKEState (List Bool) :=
+      { secParam := 128
+        serverCorrupt := false
+        clientCorrupt := false
+        files := [(uid, { password := [false, true], compromised := false })] }
+    fapakeStaticOnInput 0 (.compromiseFile uid) st = (none, st) ∧
+      (fapakeOnInput 0 (.compromiseFile uid) st).2.getFile uid =
+        some { password := [false, true], compromised := true } := by
+  refine ⟨rfl, ?_⟩
+  simp [fapakeOnInput, APAKEState.isCorrupt, APAKEState.getFile, APAKEState.setFile,
+    Cslib.ForMathlib.List.lookup_upsertAssoc]
+
+/-- `findHashPreimage` extracts the matching password from a concrete RO cache without
+`import all`. -/
+example :
+    let q : PAKEtoAPAKEHashQuery := { uid := ⟨[true]⟩, salt := [false], pw := [true, true] }
+    findHashPreimage ⟨[true]⟩ [false] [false, false] [(q, [false, false])] =
+      some [true, true] := by
+  simp [findHashPreimage]
+
+end APAKEBoundaryWitnesses
+
+/-! ### 5. External-`module` `LocalIdealEager` (`EagerIdealState` / Hop 1) witnesses -/
+
+section LocalIdealEagerWitnesses
+
+open Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
+
+/-- `eagerIdealInit`, `applyAbort`, `applyTestPwd`, and `applyImpersonate` reduce cleanly on
+concrete states from an external `module` without `import all`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let sid : PAKESessionId := ⟨[false]⟩
+    let pw : List Bool := [true, false]
+    let e0 : EagerIdealState := eagerIdealInit
+    let e1 : EagerIdealState :=
+      { e0 with
+        files := Function.update e0.files uid (some (pw, { salt := [false], rw := [true] }))
+        fSessions := Function.update e0.fSessions { party := 1, sid := sid }
+          (some { uid := uid, password := some pw }) }
+    e0.pakeViewOf { party := 0, sid := sid } = { status := .fresh, completed := false } ∧
+      (e1.applyTestPwd sid 1 pw).1 = true ∧
+      (e1.applyImpersonate {0} sid uid).1 = true ∧
+      (e1.applyAbort sid 1).fSessions { party := 1, sid := sid } =
+        some { uid := uid, password := some pw, outcome := some .abort } := by
+  refine ⟨rfl, ?_, ?_, ?_⟩
+  · simp [EagerIdealState.applyTestPwd, EagerIdealState.sessionPassword]
+  · simp [EagerIdealState.applyImpersonate]
+  · simp [EagerIdealState.applyAbort]
+
+/-- Concrete 2-query non-vacuity check under `C = {0}` at `κ = 128`: honest client `1` stores a
+password file for `uid`, then the network reads it via `readPwdFile uid` and checks that a
+non-empty `(salt, rw)` pair is returned. `eval_idealLocal_eq_idealEager` equates the lazy
+`idealLocalStep false` draw at `readPwdFile` with the eager `idealEagerStep` draw at `storePwdFile`,
+and both yield `PMF.pure true`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let Z : Environment 2 APAKEInput (APAKEOutput (List Bool))
+        (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+        (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) :=
+      fun _ _ => do
+        let _ : Option (APAKEOutput (List Bool)) ←
+          ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+            (.inl (1, .storePwdFile uid [false]))
+        let r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
+          ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+            (.inr (.inr (.outer (.readPwdFile uid))))
+        pure (match r with | .inr (.inl (.pwdFile (some _))) => true | _ => false)
+    (ProbOracleComp.runWith (idealLocalStep false (fun _ => 128) (fun _ => 128) (fun _ => 128)
+        (fun _ => 128) 128 {0}) (Z 128 []) (idealLocalInit 128 {0})).map Prod.fst = PMF.pure true ∧
+      (ProbOracleComp.runWith (idealEagerStep (fun _ => 128) (fun _ => 128) (fun _ => 128)
+        (fun _ => 128) 128 {0}) (Z 128 []) eagerIdealInit).map Prod.fst = PMF.pure true := by
+  intro uid Z
+  have hEq := eval_idealLocal_eq_idealEager (fun _ => 128) (fun _ => 128) (fun _ => 128)
+    (fun _ => 128) {0} Z 128 []
+  have hEag : (ProbOracleComp.runWith (idealEagerStep (fun _ => 128) (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) 128 {0}) (Z 128 []) eagerIdealInit).map Prod.fst = PMF.pure true := by
+    simp [Z, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealEagerStep,
+      eagerIdealInit, PMF.map_bind, PMF.bind_map, PMF.pure_map, PMF.bind_const]
+  exact ⟨hEq.trans hEag, hEag⟩
+
+end LocalIdealEagerWitnesses
 
 end CslibFrontierTests.Crypto.PAKEAttackWitnesses
