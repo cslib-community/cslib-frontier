@@ -43,11 +43,12 @@ Smoothing over the `ε`-ball of normalized classical–quantum states yields the
 Given a witness density matrix `σ` with `(p x).toReal • ρ x ≤ c • σ`, we regularize `σ` to the
 strictly positive definite density matrix `σ_δ = (1 - δ) • σ + (δ / |ι|) • 1` for `δ ∈ (0, 1)`.
 Continuous functional calculus on `σ_δ` yields strictly positive definite roots `σ_δ^{±1/4}` and
-`σ_δ^{±1/2}` without singular-support issues. Applying Frobenius Cauchy–Schwarz twice gives the
-weighted trace-norm bound `‖Δ‖₁² ≤ Re Tr(σ_δ) · Re Tr(σ_δ^{-1/2} Δ σ_δ^{-1/2} Δ)`. Averaging over
-`(s, y)` via Cauchy–Schwarz, expanding the quadratic form, dropping `x₁ ≠ x₂` cross-terms by
-two-universality (each cross-term is nonnegative by `Matrix.PosSemidef.re_trace_mul_nonneg`),
-bounding the diagonal by `c / (1 - δ)`, and eliminating `δ ∈ (0, 1)` establishes the exact bound.
+`σ_δ^{1/2}` without singular-support issues. Applying Frobenius Cauchy–Schwarz twice gives the
+weighted trace-norm bound `‖Δ‖₁² ≤ Re Tr(σ_δ) · Re Tr((σ_δ^{-1/4} Δ σ_δ^{-1/4})²)`. Working
+directly on the rescaled PSD blocks `M x = σ_δ^{-1/4} ((p x).toReal • ρ x) σ_δ^{-1/4}`, we apply
+the standalone Hilbert–Schmidt two-universal variance inequality (`hilbertSchmidt_twoUniversal_le`,
+Renner 2005, Lemma 5.4.3), bound the diagonal sum by `c / (1 - δ)`, and take the limit `δ → 0⁺`
+via `ge_of_tendsto`.
 
 ## Main definitions
 
@@ -60,6 +61,8 @@ bounding the diagonal by `c / (1 - δ)`, and eliminating `δ ∈ (0, 1)` establi
 
 ## Main results
 
+* `Cslib.Crypto.Quantum.Information.hilbertSchmidt_twoUniversal_le`: Hilbert–Schmidt two-universal
+  variance inequality (Renner 2005, Lemma 5.4.3) for arbitrary PSD matrix families.
 * `Cslib.Crypto.Quantum.Information.quantumLeftoverHashLemma`: the Quantum Leftover Hash Lemma
   in terms of `condMinEntropy p ρ`.
 * `Cslib.Crypto.Quantum.Information.quantumLeftoverHashLemma_of_card_eq_two_pow`: bit-length
@@ -165,125 +168,122 @@ private theorem continuousOn_spectrum (A : Matrix ι ι ℂ) (f : ℝ → ℝ) :
   rw [continuousOn_iff_continuous_domRestrict]
   fun_prop
 
+/-- For a positive definite matrix `σ`, `Q = σ^{1/4}`, `Qinv = σ^{-1/4}`, and `R = σ^{1/2}`
+satisfy `Q * Q = R`, `R * R = σ`, `Q * Qinv = 1`, `Qinv * Q = 1`, and
+`Qinv * Qinv * σ * Qinv * Qinv = 1`. -/
+private theorem cfc_posDef_fourth_root {σ : Matrix ι ι ℂ} (hσ : σ.PosDef) :
+    let Q := cfc (fun t : ℝ => Real.sqrt (Real.sqrt t)) σ
+    let Qinv := cfc (fun t : ℝ => (Real.sqrt (Real.sqrt t))⁻¹) σ
+    let R := cfc Real.sqrt σ
+    Q * Q = R ∧ R * R = σ ∧ Q * Qinv = 1 ∧ Qinv * Q = 1 ∧
+      Qinv * Qinv * σ * Qinv * Qinv = 1 := by
+  intro Q Qinv R
+  have hσH := hσ.isHermitian
+  have hQ_pos (i : ι) : 0 < Real.sqrt (Real.sqrt (hσH.eigenvalues i)) :=
+    Real.sqrt_pos.mpr (Real.sqrt_pos.mpr (hσ.eigenvalues_pos i))
+  have hQinv_eq : Q⁻¹ = Qinv := hσH.inv_cfc fun i => (hQ_pos i).ne'
+  have hQ_det : IsUnit Q.det :=
+    (Matrix.isUnit_iff_isUnit_det Q).mp (hσH.posDef_cfc_iff.mpr hQ_pos).isUnit
+  have hQQ : Q * Q = R := by
+    rw [← cfc_mul _ _ σ (continuousOn_spectrum σ _) (continuousOn_spectrum σ _)]
+    exact cfc_congr fun t _ => Real.mul_self_sqrt (Real.sqrt_nonneg t)
+  have hRR : R * R = σ := by
+    rw [← cfc_mul _ _ σ (continuousOn_spectrum σ _) (continuousOn_spectrum σ _)]
+    refine (cfc_congr fun t ht => ?_).trans (cfc_id' ℝ σ (ha := hσH.isSelfAdjoint))
+    obtain ⟨i, rfl⟩ := hσH.spectrum_real_eq_range_eigenvalues ▸ ht
+    exact Real.mul_self_sqrt (hσ.eigenvalues_pos i).le
+  have hQQinv : Q * Qinv = 1 := hQinv_eq ▸ Matrix.mul_nonsing_inv Q hQ_det
+  have hQinvQ : Qinv * Q = 1 := hQinv_eq ▸ Matrix.nonsing_inv_mul Q hQ_det
+  have hQ4 : Qinv * Qinv * σ * Qinv * Qinv = 1 := by
+    calc Qinv * Qinv * σ * Qinv * Qinv
+        = Qinv * (Qinv * Q) * Q * Q * (Q * Qinv) * Qinv := by
+          rw [← hRR, ← hQQ]
+          simp only [Matrix.mul_assoc]
+      _ = 1 := by
+          rw [hQinvQ, hQQinv, Matrix.mul_one, Matrix.mul_one, Matrix.mul_assoc, hQinvQ, hQQinv,
+            Matrix.one_mul]
+  exact ⟨hQQ, hRR, hQQinv, hQinvQ, hQ4⟩
+
 /-- **Weighted trace-norm Cauchy–Schwarz inequality** (Renner 2005; locator not verified):
 for any strictly positive definite matrix `σ` and any Hermitian matrix `Δ`,
-`‖Δ‖₁² ≤ Re Tr(σ) · Re Tr(σ^{-1/2} Δ σ^{-1/2} Δ)`. -/
-private theorem traceNorm_sq_le_re_trace_mul_inv_sqrt {σ Δ : Matrix ι ι ℂ}
+`‖Δ‖₁² ≤ Re Tr(σ) · Re Tr((σ^{-1/4} Δ σ^{-1/4})²)`. -/
+private theorem traceNorm_sq_le_re_trace_inv_fourth_sq {σ Δ : Matrix ι ι ℂ}
     (hσ : σ.PosDef) (hΔ : Δ.IsHermitian) :
     Δ.traceNorm ^ 2 ≤
       σ.trace.re *
-        (cfc (fun t : ℝ => (Real.sqrt t)⁻¹) σ * Δ *
-          cfc (fun t : ℝ => (Real.sqrt t)⁻¹) σ * Δ).trace.re := by
-  have hσH : σ.IsHermitian := hσ.isHermitian
-  have hσSA : IsSelfAdjoint σ := hσH.isSelfAdjoint
-  have hspec_pos : ∀ t ∈ spectrum ℝ σ, 0 < t := fun t ht => by
-    rw [hσH.spectrum_real_eq_range_eigenvalues] at ht
-    obtain ⟨i, rfl⟩ := ht
-    exact hσ.eigenvalues_pos i
+        ((cfc (fun t : ℝ => (Real.sqrt (Real.sqrt t))⁻¹) σ * Δ *
+            cfc (fun t : ℝ => (Real.sqrt (Real.sqrt t))⁻¹) σ) *
+          (cfc (fun t : ℝ => (Real.sqrt (Real.sqrt t))⁻¹) σ * Δ *
+            cfc (fun t : ℝ => (Real.sqrt (Real.sqrt t))⁻¹) σ)).trace.re := by
   let Q : Matrix ι ι ℂ := cfc (fun t : ℝ => Real.sqrt (Real.sqrt t)) σ
   let Qinv : Matrix ι ι ℂ := cfc (fun t : ℝ => (Real.sqrt (Real.sqrt t))⁻¹) σ
-  let R : Matrix ι ι ℂ := cfc (fun t : ℝ => Real.sqrt t) σ
-  let Rinv : Matrix ι ι ℂ := cfc (fun t : ℝ => (Real.sqrt t)⁻¹) σ
+  let R : Matrix ι ι ℂ := cfc Real.sqrt σ
+  obtain ⟨hQQ, hRR, hQQinv, hQinvQ, _⟩ := cfc_posDef_fourth_root hσ
   have hQ_herm : Q.IsHermitian := isHermitian_iff_isSelfAdjoint.mpr (cfc_predicate _ σ)
   have hQinv_herm : Qinv.IsHermitian := isHermitian_iff_isSelfAdjoint.mpr (cfc_predicate _ σ)
   have hR_herm : R.IsHermitian := isHermitian_iff_isSelfAdjoint.mpr (cfc_predicate _ σ)
-  have hQQ : Q * Q = R := by
-    dsimp only [Q, R]
-    rw [← cfc_mul _ _ σ (continuousOn_spectrum σ _) (continuousOn_spectrum σ _)]
-    exact cfc_congr fun t ht => Real.mul_self_sqrt (Real.sqrt_nonneg t)
-  have hRR : R * R = σ := by
-    dsimp only [R]
-    rw [← cfc_mul _ _ σ (continuousOn_spectrum σ _) (continuousOn_spectrum σ _)]
-    exact (cfc_congr fun t ht => Real.mul_self_sqrt (hspec_pos t ht).le).trans
-      (cfc_id' ℝ σ (ha := hσSA))
-  have hQQinv : Q * Qinv = 1 := by
-    dsimp only [Q, Qinv]
-    rw [← cfc_mul _ _ σ (continuousOn_spectrum σ _) (continuousOn_spectrum σ _)]
-    refine (cfc_congr fun t ht => ?_).trans (cfc_const_one ℝ σ (ha := hσSA))
-    exact mul_inv_cancel₀ (Real.sqrt_pos.mpr (Real.sqrt_pos.mpr (hspec_pos t ht))).ne'
-  have hQinvQ : Qinv * Q = 1 := by
-    dsimp only [Q, Qinv]
-    rw [← cfc_mul _ _ σ (continuousOn_spectrum σ _) (continuousOn_spectrum σ _)]
-    refine (cfc_congr fun t ht => ?_).trans (cfc_const_one ℝ σ (ha := hσSA))
-    exact inv_mul_cancel₀ (Real.sqrt_pos.mpr (Real.sqrt_pos.mpr (hspec_pos t ht))).ne'
-  have hQinv2 : Qinv * Qinv = Rinv := by
-    dsimp only [Qinv, Rinv]
-    rw [← cfc_mul _ _ σ (continuousOn_spectrum σ _) (continuousOn_spectrum σ _)]
-    exact cfc_congr fun t ht => by
-      rw [← mul_inv, Real.mul_self_sqrt (Real.sqrt_nonneg t)]
   obtain ⟨U, hU, hU_eq, _⟩ := Matrix.traceNorm_eq_max_re_trace Δ
   let M : Matrix ι ι ℂ := Q * Uᴴ * Q
   let N : Matrix ι ι ℂ := Qinv * Δ * Qinv
   have hN_herm : Nᴴ = N := by
-    dsimp only [N]
-    rw [Matrix.conjTranspose_mul, Matrix.conjTranspose_mul, hQinv_herm.eq, hΔ.eq,
-      Matrix.mul_assoc]
-  have htrace_eq : (Uᴴ * Δ).trace = (M * Nᴴ).trace := by
+    simp only [N, Matrix.conjTranspose_mul, hQinv_herm.eq, hΔ.eq, Matrix.mul_assoc]
+  have htrace_eq : (M * Nᴴ).trace = (Uᴴ * Δ).trace := by
     rw [hN_herm]
     dsimp only [M, N]
-    calc (Uᴴ * Δ).trace
-        = (Uᴴ * (Q * Qinv) * Δ * (Qinv * Q)).trace := by
-          rw [hQQinv, hQinvQ, Matrix.mul_one, Matrix.mul_one]
-      _ = ((Uᴴ * Q * Qinv * Δ * Qinv) * Q).trace := by
-          simp only [Matrix.mul_assoc]
-      _ = (Q * (Uᴴ * Q * Qinv * Δ * Qinv)).trace := Matrix.trace_mul_comm _ Q
-      _ = (Q * Uᴴ * Q * (Qinv * Δ * Qinv)).trace := by
-          simp only [Matrix.mul_assoc]
-  have hcs1 : Δ.traceNorm ^ 2 ≤ (M * Mᴴ).trace.re * (N * Nᴴ).trace.re := by
-    rw [← hU_eq, htrace_eq]
-    simpa only [RCLike.re_to_complex] using Matrix.sq_re_trace_mul_conjTranspose_le M N
-  have hMM : (M * Mᴴ).trace = (R * (Uᴴ * R * U)).trace := by
-    dsimp only [M]
-    rw [Matrix.conjTranspose_mul, Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose,
-      hQ_herm.eq]
-    calc (Q * Uᴴ * Q * (Q * (U * Q))).trace
-        = ((Q * Uᴴ * (Q * Q) * U) * Q).trace := by
-          simp only [Matrix.mul_assoc]
-      _ = (Q * (Q * Uᴴ * (Q * Q) * U)).trace := Matrix.trace_mul_comm _ Q
-      _ = ((Q * Q) * (Uᴴ * (Q * Q) * U)).trace := by
-          simp only [Matrix.mul_assoc]
-      _ = (R * (Uᴴ * R * U)).trace := by rw [hQQ]
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc Q Qinv, hQQinv, Matrix.one_mul, ← Matrix.mul_assoc, ← Matrix.mul_assoc,
+      Matrix.trace_mul_comm _ Qinv, ← Matrix.mul_assoc, ← Matrix.mul_assoc, hQinvQ, Matrix.one_mul]
+  have hcs1 : Δ.traceNorm ^ 2 ≤ (M * Mᴴ).trace.re * (N * N).trace.re := by
+    rw [← hU_eq, ← htrace_eq]
+    simpa only [RCLike.re_to_complex, hN_herm] using Matrix.sq_re_trace_mul_conjTranspose_le M N
   have hMM_le : (M * Mᴴ).trace.re ≤ σ.trace.re := by
-    have hUU : U * Uᴴ = 1 := (Matrix.mem_unitaryGroup_iff).mp hU
+    have hUU : U * Uᴴ = 1 := Matrix.mem_unitaryGroup_iff.mp hU
     let W : Matrix ι ι ℂ := Uᴴ * R * U
     have hW_herm : Wᴴ = W := by
-      dsimp only [W]
-      rw [Matrix.conjTranspose_mul, Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose,
-        hR_herm.eq, Matrix.mul_assoc]
+      simp only [W, Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose, hR_herm.eq,
+        Matrix.mul_assoc]
+    have hMM : (M * Mᴴ).trace = (R * W).trace := by
+      simp only [M, W, Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose, hQ_herm.eq,
+        ← Matrix.mul_assoc]
+      rw [Matrix.trace_mul_comm _ Q, ← Matrix.mul_assoc, ← Matrix.mul_assoc, ← Matrix.mul_assoc,
+        ← Matrix.mul_assoc, hQQ, Matrix.mul_assoc (R * Uᴴ), hQQ]
+    have hWW : (W * W).trace = σ.trace := by
+      simp only [W, Matrix.mul_assoc]
+      rw [← Matrix.mul_assoc U Uᴴ, hUU, Matrix.one_mul, ← Matrix.mul_assoc R R, hRR,
+        ← Matrix.mul_assoc, Matrix.trace_mul_cycle, hUU, Matrix.one_mul]
     have hcs2 := Matrix.sq_re_trace_mul_conjTranspose_le R W
     rw [RCLike.re_to_complex, RCLike.re_to_complex, RCLike.re_to_complex, hW_herm, hR_herm.eq,
-      hRR] at hcs2
-    have hWW : (W * W).trace = σ.trace := by
-      dsimp only [W]
-      calc (Uᴴ * R * U * (Uᴴ * R * U)).trace
-          = (Uᴴ * R * (U * Uᴴ) * R * U).trace := by simp only [Matrix.mul_assoc]
-        _ = (Uᴴ * (R * R) * U).trace := by
-            rw [hUU, Matrix.mul_one]
-            simp only [Matrix.mul_assoc]
-        _ = ((Uᴴ * σ) * U).trace := by rw [hRR]
-        _ = (U * (Uᴴ * σ)).trace := Matrix.trace_mul_comm _ U
-        _ = ((U * Uᴴ) * σ).trace := by simp only [Matrix.mul_assoc]
-        _ = σ.trace := by rw [hUU, Matrix.one_mul]
-    rw [hWW] at hcs2
-    have hσ_tr_nn : 0 ≤ σ.trace.re := (Complex.nonneg_iff.mp hσ.posSemidef.trace_nonneg).1
-    have hRW : (R * W).trace.re ≤ σ.trace.re := by
-      nlinarith [sq_nonneg ((R * W).trace.re - σ.trace.re)]
+      hRR, hWW] at hcs2
+    have hσ_nn : 0 ≤ σ.trace.re := (Complex.nonneg_iff.mp hσ.posSemidef.trace_nonneg).1
     rw [hMM]
-    exact hRW
-  have hNN : (N * Nᴴ).trace = (Rinv * Δ * Rinv * Δ).trace := by
-    rw [hN_herm]
-    dsimp only [N]
-    calc (Qinv * Δ * Qinv * (Qinv * Δ * Qinv)).trace
-        = ((Qinv * Δ * (Qinv * Qinv) * Δ) * Qinv).trace := by
-          simp only [Matrix.mul_assoc]
-      _ = (Qinv * (Qinv * Δ * (Qinv * Qinv) * Δ)).trace := Matrix.trace_mul_comm _ Qinv
-      _ = ((Qinv * Qinv) * Δ * (Qinv * Qinv) * Δ).trace := by
-          simp only [Matrix.mul_assoc]
-      _ = (Rinv * Δ * Rinv * Δ).trace := by rw [hQinv2]
-  have hNN_nn : 0 ≤ (N * Nᴴ).trace.re :=
-    (Complex.nonneg_iff.mp (Matrix.posSemidef_self_mul_conjTranspose N).trace_nonneg).1
-  rw [hNN] at hcs1 hNN_nn
+    nlinarith [sq_nonneg ((R * W).trace.re - σ.trace.re)]
+  have hNN_nn : 0 ≤ (N * N).trace.re := by
+    simpa only [hN_herm] using
+      (Complex.nonneg_iff.mp (Matrix.posSemidef_self_mul_conjTranspose N).trace_nonneg).1
   exact hcs1.trans (mul_le_mul_of_nonneg_right hMM_le hNN_nn)
+
+/-- If `A` is positive semidefinite and `A ≤ c • σ` with `σ` positive definite, then conjugating
+`A` by `σ^{-1/4}` satisfies `Re Tr((σ^{-1/4} A σ^{-1/4})²) ≤ c * Re Tr(A)`. -/
+private theorem re_trace_sq_inv_fourth_conj_le {σ A : Matrix ι ι ℂ} {c : ℝ}
+    (hσ : σ.PosDef) (hA : A.PosSemidef) (hle : A ≤ c • σ) :
+    let Qinv := cfc (fun t : ℝ => (Real.sqrt (Real.sqrt t))⁻¹) σ
+    ((Qinv * A * Qinv) * (Qinv * A * Qinv)).trace.re ≤ c * A.trace.re := by
+  intro Qinv
+  have hQinv_herm : Qinv.IsHermitian := isHermitian_iff_isSelfAdjoint.mpr (cfc_predicate _ σ)
+  obtain ⟨_, _, _, _, hQ4⟩ := cfc_posDef_fourth_root hσ
+  have hM_psd : (Qinv * A * Qinv).PosSemidef := by
+    simpa only [hQinv_herm.eq] using hA.mul_mul_conjTranspose_same Qinv
+  have hpsd : (c • (Qinv * σ * Qinv) - Qinv * A * Qinv).PosSemidef := by
+    simpa only [hQinv_herm.eq, Matrix.mul_sub, Matrix.sub_mul, mul_smul_comm, smul_mul_assoc] using
+      (Matrix.le_iff.mp hle).mul_mul_conjTranspose_same Qinv
+  have hnn := hpsd.re_trace_mul_nonneg hM_psd
+  have htr : ((Qinv * σ * Qinv) * (Qinv * A * Qinv)).trace = A.trace := by
+    simp only [← Matrix.mul_assoc]
+    rw [Matrix.trace_mul_comm _ Qinv, ← Matrix.mul_assoc, ← Matrix.mul_assoc,
+      ← Matrix.mul_assoc, ← Matrix.mul_assoc, hQ4, Matrix.one_mul]
+  rw [RCLike.re_to_complex, Matrix.sub_mul, Matrix.smul_mul, Matrix.trace_sub,
+    Matrix.trace_smul, htr, Complex.sub_re, Complex.smul_re, smul_eq_mul] at hnn
+  linarith
 
 end WeightedCauchySchwarz
 
@@ -386,16 +386,118 @@ section QuantumLHL
 variable {ι S X Y : Type*} [Fintype ι] [DecidableEq ι] [Fintype S] [DecidableEq S]
   [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
 
-/-- **Witness-form Quantum Leftover Hash Lemma (squared)**: for any two-universal hash family
-`H : S → X → Y` with seed law `seed` and any PSD witness `σ` (`IsDensityMatrix σ`, `c > 0`,
-`∀ x, (p x).toReal • ρ x ≤ c • σ`),
-`4 * traceDistance (hashedCQState seed H p ρ) (idealHashedCQState seed p ρ) ^ 2 ≤ |Y| * c`. -/
-private theorem quantumLeftoverHashLemma_of_witness [Nonempty Y] {seed : PMF S} {H : S → X → Y}
+omit [DecidableEq ι] [DecidableEq S] [DecidableEq X] in
+/-- **Hilbert–Schmidt two-universal variance inequality** (Renner 2005, Lemma 5.4.3; locator not
+verified): for any family of positive semidefinite matrices `M : X → Matrix ι ι ℂ` and any
+two-universal hash family `H : S → X → Y`, the expected squared Hilbert–Schmidt deviation of
+hashed fiber sums from the uniform average `|Y|⁻¹ • ∑ x, M x` is at most
+`∑ x, Re Tr(M x * M x)`. -/
+theorem hilbertSchmidt_twoUniversal_le {seed : PMF S} {H : S → X → Y}
+    (hH : IsTwoUniversal seed H) {M : X → Matrix ι ι ℂ} (hM : ∀ x, (M x).PosSemidef) :
+    ∑ s : S, (seed s).toReal * ∑ y : Y,
+        (((∑ x ∈ Finset.univ.filter (fun x => H s x = y), M x) -
+            (Fintype.card Y : ℝ)⁻¹ • ∑ x : X, M x) *
+          ((∑ x ∈ Finset.univ.filter (fun x => H s x = y), M x) -
+            (Fintype.card Y : ℝ)⁻¹ • ∑ x : X, M x)).trace.re ≤
+      ∑ x : X, (M x * M x).trace.re := by
+  classical
+  by_cases hY_empty : IsEmpty Y
+  · simp only [Finset.univ_eq_empty, Finset.sum_empty, mul_zero, Finset.sum_const_zero]
+    exact Finset.sum_nonneg fun x _ => by
+      simpa only [RCLike.re_to_complex] using (hM x).re_trace_mul_nonneg (hM x)
+  have : Nonempty Y := not_isEmpty_iff.mp hY_empty
+  have hY_pos : (0 : ℝ) < Fintype.card Y := by exact_mod_cast Fintype.card_pos
+  let N : Matrix ι ι ℂ := ∑ x : X, M x
+  let B (s : S) (y : Y) : Matrix ι ι ℂ := ∑ x ∈ Finset.univ.filter (fun x => H s x = y), M x
+  have hvar (s : S) :
+      ∑ y : Y, ((B s y - (Fintype.card Y : ℝ)⁻¹ • N) *
+          (B s y - (Fintype.card Y : ℝ)⁻¹ • N)).trace.re =
+        (∑ y : Y, (B s y * B s y).trace.re) - (Fintype.card Y : ℝ)⁻¹ * (N * N).trace.re := by
+    have hexp (y : Y) : ((B s y - (Fintype.card Y : ℝ)⁻¹ • N) *
+        (B s y - (Fintype.card Y : ℝ)⁻¹ • N)).trace.re =
+        (B s y * B s y).trace.re - 2 * (Fintype.card Y : ℝ)⁻¹ * (B s y * N).trace.re +
+          ((Fintype.card Y : ℝ)⁻¹ * (Fintype.card Y : ℝ)⁻¹) * (N * N).trace.re := by
+      simp only [Matrix.sub_mul, Matrix.mul_sub, Matrix.smul_mul, Matrix.mul_smul,
+        Matrix.trace_sub, Matrix.trace_smul, Complex.sub_re, Complex.smul_re, smul_eq_mul,
+        Matrix.trace_mul_comm N (B s y)]
+      ring
+    have hsumB : ∑ y : Y, B s y = N :=
+      Finset.sum_fiberwise_of_maps_to (fun _ _ => Finset.mem_univ _) _
+    have hBN : ∑ y : Y, (B s y * N).trace.re = (N * N).trace.re := by
+      rw [← Complex.re_sum, ← Matrix.trace_sum, ← Finset.sum_mul, hsumB]
+    simp_rw [hexp, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
+    rw [hBN, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    field_simp [hY_pos.ne']
+    ring
+  have hfib (s : S) : ∑ y : Y, (B s y * B s y).trace.re =
+      ∑ x₁ : X, ∑ x₂ : X, if H s x₁ = H s x₂ then (M x₁ * M x₂).trace.re else 0 := by
+    have h1 (y : Y) : (B s y * B s y).trace.re =
+        ∑ x₁ ∈ Finset.univ.filter (fun x => H s x = y),
+          ∑ x₂ : X, if H s x₁ = H s x₂ then (M x₁ * M x₂).trace.re else 0 := by
+      dsimp only [B]
+      rw [Finset.sum_mul]
+      simp only [Finset.mul_sum, Matrix.trace_sum, Complex.re_sum]
+      refine Finset.sum_congr rfl fun x₁ hx₁ => ?_
+      rw [Finset.sum_filter]
+      refine Finset.sum_congr rfl fun x₂ _ => ?_
+      rw [(Finset.mem_filter.mp hx₁).2]
+      simp only [eq_comm]
+    rw [Finset.sum_congr rfl fun y _ => h1 y]
+    exact Finset.sum_fiberwise_of_maps_to (fun _ _ => Finset.mem_univ _) _
+  have hlhs :
+      ∑ s : S, (seed s).toReal * ∑ y : Y, ((B s y - (Fintype.card Y : ℝ)⁻¹ • N) *
+          (B s y - (Fintype.card Y : ℝ)⁻¹ • N)).trace.re =
+        (∑ x₁ : X, ∑ x₂ : X,
+          (∑ s : S, if H s x₁ = H s x₂ then (seed s).toReal else 0) * (M x₁ * M x₂).trace.re) -
+          (Fintype.card Y : ℝ)⁻¹ * (N * N).trace.re := by
+    simp_rw [hvar, mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul,
+      Cslib.Probability.PMF.sum_toReal seed, one_mul, hfib, Finset.mul_sum]
+    congr 1
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun x₁ _ => ?_
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun x₂ _ => ?_
+    rw [Finset.sum_mul]
+    exact Finset.sum_congr rfl fun s _ => by split_ifs <;> ring
+  have hNN : (N * N).trace.re = ∑ x₁ : X, ∑ x₂ : X, (M x₁ * M x₂).trace.re := by
+    dsimp only [N]
+    rw [Finset.sum_mul]
+    simp only [Finset.mul_sum, Matrix.trace_sum, Complex.re_sum]
+  have hbound : ∑ x₁ : X, ∑ x₂ : X,
+      (∑ s : S, if H s x₁ = H s x₂ then (seed s).toReal else 0) * (M x₁ * M x₂).trace.re ≤
+      (∑ x : X, (M x * M x).trace.re) + (Fintype.card Y : ℝ)⁻¹ * (N * N).trace.re := by
+    rw [hNN, Finset.mul_sum]
+    have hrhs : (∑ x : X, (M x * M x).trace.re) +
+        ∑ x₁ : X, (Fintype.card Y : ℝ)⁻¹ * ∑ x₂ : X, (M x₁ * M x₂).trace.re =
+        ∑ x₁ : X, ∑ x₂ : X,
+          ((if x₁ = x₂ then (1 : ℝ) else 0) + (Fintype.card Y : ℝ)⁻¹) * (M x₁ * M x₂).trace.re := by
+      simp_rw [add_mul, ite_mul, one_mul, zero_mul, Finset.sum_add_distrib, Finset.sum_ite_eq,
+        Finset.mem_univ, ite_true, ← Finset.mul_sum]
+    rw [hrhs]
+    refine Finset.sum_le_sum fun x₁ _ => Finset.sum_le_sum fun x₂ _ =>
+      mul_le_mul_of_nonneg_right ?_ (by
+        simpa only [RCLike.re_to_complex] using (hM x₁).re_trace_mul_nonneg (hM x₂))
+    by_cases h12 : x₁ = x₂
+    · subst h12
+      simp only [ite_true, Cslib.Probability.PMF.sum_toReal seed, le_add_iff_nonneg_right]
+      exact inv_nonneg.mpr hY_pos.le
+    · simp only [h12, ite_false, zero_add]
+      convert hH.sum_ite_le h12
+  linarith
+
+/-- **Leftover Hash Lemma with Quantum Side Information** (Renner 2005; Tomamichel, Schaffner,
+Smith, and Renner 2011; locators not verified): hashing a classical–quantum state `ρ_{XE}` with
+an independent two-universal hash family `H : S → X → Y` produces a key within trace distance
+`(1 / 2) * √(|Y| * 2^{-H_min(X | E)_ρ})` of uniform independent of `(S, E)`. -/
+theorem quantumLeftoverHashLemma {seed : PMF S} {H : S → X → Y}
     (hH : IsTwoUniversal seed H) (p : PMF X) {ρ : X → Matrix ι ι ℂ}
-    (hρ : ∀ x, IsDensityMatrix (ρ x)) {c : ℝ} (hc : 0 < c) {σ : Matrix ι ι ℂ}
-    (hσ : IsDensityMatrix σ) (hle : ∀ x, (p x).toReal • ρ x ≤ c • σ) :
-    4 * traceDistance (hashedCQState seed H p ρ) (idealHashedCQState seed p ρ) ^ 2 ≤
-      Fintype.card Y * c := by
+    (hρ : ∀ x, IsDensityMatrix (ρ x)) :
+    traceDistance (hashedCQState seed H p ρ) (idealHashedCQState seed p ρ) ≤
+      (1 / 2 : ℝ) * Real.sqrt (Fintype.card Y * (2 : ℝ) ^ (-condMinEntropy p ρ)) := by
+  have : Nonempty Y := ⟨H seed.support_nonempty.some p.support_nonempty.some⟩
+  obtain ⟨σ, hσ, hle⟩ := exists_witness_condMinEntropy p hρ
+  set c : ℝ := (2 : ℝ) ^ (-condMinEntropy p ρ)
+  have hc : 0 < c := Real.rpow_pos_of_pos two_pos _
   have hι : Nonempty ι := nonempty_of_isDensityMatrix hσ
   have hι_pos : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
   have hY_pos : (0 : ℝ) < Fintype.card Y := by exact_mod_cast Fintype.card_pos
@@ -403,335 +505,89 @@ private theorem quantumLeftoverHashLemma_of_witness [Nonempty Y] {seed : PMF S} 
   let A (x : X) : Matrix ι ι ℂ := (p x).toReal • ρ x
   have hA_psd (x : X) : (A x).PosSemidef := (hρ x).posSemidef.smul ENNReal.toReal_nonneg
   let ρE : Matrix ι ι ℂ := partialTraceRight (classicalQuantumState p ρ)
-  have hρE_eq : ρE = ∑ x : X, A x := partialTraceRight_classicalQuantumState p ρ
-  have hρE_psd : ρE.PosSemidef :=
-    (isDensityMatrix_classicalQuantumState p hρ).partialTraceRight.posSemidef
-  let B (s : S) (y : Y) : Matrix ι ι ℂ := ∑ x ∈ Finset.univ.filter (fun x => H s x = y), A x
-  let Δ (s : S) (y : Y) : Matrix ι ι ℂ := B s y - (Fintype.card Y : ℝ)⁻¹ • ρE
+  let Δ (s : S) (y : Y) : Matrix ι ι ℂ :=
+    (∑ x ∈ Finset.univ.filter (fun x => H s x = y), A x) - (Fintype.card Y : ℝ)⁻¹ • ρE
   have hΔ_herm (s : S) (y : Y) : (Δ s y).IsHermitian :=
     (Matrix.posSemidef_sum _ fun x _ => hA_psd x).isHermitian.sub
-      (hρE_psd.smul (inv_nonneg.mpr hY_pos.le)).isHermitian
-  -- Express `2 * td` as the sum over `(s, y)` of `(seed s).toReal * ‖Δ s y‖₁`.
-  have h2td : 2 * td = ∑ s : S, ∑ y : Y, (seed s).toReal * (Δ s y).traceNorm := by
-    have htd_eq : td = ∑ s : S, ∑ y : Y, (seed s).toReal * ((Δ s y).traceNorm / 2) := by
-      dsimp only [td]
-      rw [hashedCQState, idealHashedCQState, traceDistance_blockDiagonal, Fintype.sum_prod_type]
-      refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun y _ => ?_
-      unfold traceDistance hashedBlock idealHashedBlock
-      have hdiff : (seed s).toReal • B s y - ((seed s).toReal * (Fintype.card Y : ℝ)⁻¹) • ρE =
-          ((seed s).toReal : ℂ) • Δ s y := by
-        dsimp only [Δ]
-        rw [mul_smul, ← smul_sub, Complex.coe_smul]
-      change ((seed s).toReal • B s y -
-          ((seed s).toReal * (Fintype.card Y : ℝ)⁻¹) • ρE).traceNorm / 2 = _
-      rw [hdiff, Matrix.traceNorm_smul, Complex.norm_of_nonneg ENNReal.toReal_nonneg,
-        mul_div_assoc]
-    rw [htd_eq, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun s _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun y _ => by ring
-  -- Cauchy–Schwarz over `(s, y) ∈ S × Y`.
+      ((isDensityMatrix_classicalQuantumState p hρ).partialTraceRight.posSemidef.smul
+        (inv_nonneg.mpr hY_pos.le)).isHermitian
+  have h2td : 2 * td = ∑ s : S, (seed s).toReal * ∑ y : Y, (Δ s y).traceNorm := by
+    simp only [td, hashedCQState, idealHashedCQState, traceDistance_blockDiagonal,
+      Fintype.sum_prod_type, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun y _ => ?_
+    have hdiff : hashedBlock seed H p ρ (s, y) - idealHashedBlock (Y := Y) seed p ρ (s, y) =
+        ((seed s).toReal : ℂ) • Δ s y := by
+      simp only [hashedBlock, idealHashedBlock, Δ, A, ρE, mul_smul, ← smul_sub, Complex.coe_smul]
+    simp only [traceDistance, hdiff, Matrix.traceNorm_smul,
+      Complex.norm_of_nonneg ENNReal.toReal_nonneg]
+    ring
   have h4td_sq : 4 * td ^ 2 ≤
       Fintype.card Y * ∑ s : S, (seed s).toReal * ∑ y : Y, (Δ s y).traceNorm ^ 2 := by
     have hcs := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset (S × Y))
       (fun sy => Real.sqrt (seed sy.1).toReal)
       (fun sy => Real.sqrt (seed sy.1).toReal * (Δ sy.1 sy.2).traceNorm)
-    have hlhs : (∑ sy : S × Y,
-        Real.sqrt (seed sy.1).toReal * (Real.sqrt (seed sy.1).toReal * (Δ sy.1 sy.2).traceNorm)) =
-        2 * td := by
-      rw [h2td, Fintype.sum_prod_type]
-      refine Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun y _ => ?_
-      rw [← mul_assoc, Real.mul_self_sqrt ENNReal.toReal_nonneg]
-    have hrhs1 : (∑ sy : S × Y, Real.sqrt (seed sy.1).toReal ^ 2) = Fintype.card Y := by
-      rw [Fintype.sum_prod_type]
-      simp_rw [Real.sq_sqrt ENNReal.toReal_nonneg, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      rw [← Finset.mul_sum, Cslib.Probability.PMF.sum_toReal seed, mul_one]
-    have hrhs2 : (∑ sy : S × Y, (Real.sqrt (seed sy.1).toReal * (Δ sy.1 sy.2).traceNorm) ^ 2) =
-        ∑ s : S, (seed s).toReal * ∑ y : Y, (Δ s y).traceNorm ^ 2 := by
-      rw [Fintype.sum_prod_type]
-      refine Finset.sum_congr rfl fun s _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun y _ => ?_
-      rw [mul_pow, Real.sq_sqrt ENNReal.toReal_nonneg]
-    rw [hlhs, hrhs1, hrhs2] at hcs
+    simp only [Fintype.sum_prod_type, ← mul_assoc, mul_pow,
+      Real.mul_self_sqrt ENNReal.toReal_nonneg, Real.sq_sqrt ENNReal.toReal_nonneg,
+      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum,
+      Cslib.Probability.PMF.sum_toReal seed, mul_one, ← h2td] at hcs
     linarith
-  -- Regularize `σ` with `δ ∈ (0, 1)` to obtain `4 * td^2 ≤ |Y| * (c / (1 - δ))`.
-  have hreg : ∀ δ : ℝ, 0 < δ → δ < 1 → 4 * td ^ 2 ≤ Fintype.card Y * (c / (1 - δ)) := by
-    intro δ hδ0 hδ1
+  have hreg (δ : ℝ) (hδ0 : 0 < δ) (hδ1 : δ < 1) :
+      4 * td ^ 2 ≤ Fintype.card Y * (c / (1 - δ)) := by
     have h1δ : 0 < 1 - δ := sub_pos.mpr hδ1
     let σδ : Matrix ι ι ℂ := (1 - δ) • σ + (δ / Fintype.card ι) • (1 : Matrix ι ι ℂ)
     have hσδ_pd : σδ.PosDef := by
-      have h1 : ((1 - δ) • σ).PosSemidef := hσ.posSemidef.smul h1δ.le
       have h2 : ((δ / Fintype.card ι) • (1 : Matrix ι ι ℂ)).PosDef := by
         rw [← Complex.coe_smul]
-        have hpos : (0 : ℂ) < ((δ / Fintype.card ι : ℝ) : ℂ) :=
-          RCLike.ofReal_pos.mpr (div_pos hδ0 hι_pos)
-        exact Matrix.PosDef.one.smul hpos
-      simpa only [σδ, add_comm] using h2.add_posSemidef h1
+        exact Matrix.PosDef.one.smul (RCLike.ofReal_pos.mpr (div_pos hδ0 hι_pos))
+      simpa only [σδ, add_comm] using h2.add_posSemidef (hσ.posSemidef.smul h1δ.le)
     have hσδ_tr : σδ.trace.re = 1 := by
-      have htr : σδ.trace = 1 := by
-        simp only [σδ, Matrix.trace_add, Matrix.trace_smul, hσ.trace_eq_one, Matrix.trace_one,
-          Complex.real_smul, mul_one]
-        have hι_ne : (Fintype.card ι : ℂ) ≠ 0 := by exact_mod_cast hι_pos.ne'
-        push_cast
-        field_simp [hι_ne]
-        ring
-      rw [htr, Complex.one_re]
+      simp only [σδ, Matrix.trace_add, Matrix.trace_smul, hσ.trace_eq_one, Matrix.trace_one,
+        Complex.add_re, Complex.smul_re, Complex.one_re, Complex.natCast_re, smul_eq_mul, mul_one,
+        div_mul_cancel₀ _ hι_pos.ne', sub_add_cancel]
     have hA_le_σδ (x : X) : A x ≤ (c / (1 - δ)) • σδ := by
-      refine (hle x).trans ?_
-      rw [Matrix.le_iff]
+      refine (hle x).trans (Matrix.le_iff.mpr ?_)
       have hsub : (c / (1 - δ)) • σδ - c • σ =
           (c / (1 - δ) * (δ / Fintype.card ι)) • (1 : Matrix ι ι ℂ) := by
-        dsimp only [σδ]
-        rw [smul_add, smul_smul, smul_smul, div_mul_cancel₀ c h1δ.ne', add_sub_cancel_left]
-      rw [hsub]
-      exact Matrix.PosSemidef.one.smul (mul_nonneg (div_nonneg hc.le h1δ.le)
-        (div_nonneg hδ0.le hι_pos.le))
-    let Rinv : Matrix ι ι ℂ := cfc (fun t : ℝ => (Real.sqrt t)⁻¹) σδ
+        simp only [σδ, smul_add, smul_smul, div_mul_cancel₀ c h1δ.ne', add_sub_cancel_left]
+      exact hsub ▸ Matrix.PosSemidef.one.smul (by positivity)
     let Qinv : Matrix ι ι ℂ := cfc (fun t : ℝ => (Real.sqrt (Real.sqrt t))⁻¹) σδ
-    have hRinv_herm : Rinv.IsHermitian := isHermitian_iff_isSelfAdjoint.mpr (cfc_predicate _ σδ)
     have hQinv_herm : Qinv.IsHermitian := isHermitian_iff_isSelfAdjoint.mpr (cfc_predicate _ σδ)
-    have hspec_pos : ∀ t ∈ spectrum ℝ σδ, 0 < t := fun t ht => by
-      rw [hσδ_pd.isHermitian.spectrum_real_eq_range_eigenvalues] at ht
-      obtain ⟨i, rfl⟩ := ht
-      exact hσδ_pd.eigenvalues_pos i
-    have hQinv2 : Qinv * Qinv = Rinv := by
-      dsimp only [Qinv, Rinv]
-      rw [← cfc_mul _ _ σδ (continuousOn_spectrum σδ _) (continuousOn_spectrum σδ _)]
-      exact cfc_congr fun t _ => by rw [← mul_inv, Real.mul_self_sqrt (Real.sqrt_nonneg t)]
-    have hRinv_σδ_Rinv : Rinv * σδ * Rinv = 1 := by
-      have h1 : Rinv * σδ = cfc (fun t : ℝ => (Real.sqrt t)⁻¹ * t) σδ := by
-        dsimp only [Rinv]
-        conv_lhs =>
-          arg 2
-          rw [← cfc_id' ℝ σδ (ha := hσδ_pd.isHermitian.isSelfAdjoint)]
-        exact (cfc_mul _ _ σδ (continuousOn_spectrum σδ _) (continuousOn_spectrum σδ _)).symm
-      rw [h1]
-      dsimp only [Rinv]
-      rw [← cfc_mul _ _ σδ (continuousOn_spectrum σδ _) (continuousOn_spectrum σδ _)]
-      refine (cfc_congr fun t ht => ?_).trans
-        (cfc_const_one ℝ σδ (ha := hσδ_pd.isHermitian.isSelfAdjoint))
-      have ht_pos : 0 < t := hspec_pos t ht
-      have hsq : Real.sqrt t * Real.sqrt t = t := Real.mul_self_sqrt ht_pos.le
-      have hsne : Real.sqrt t ≠ 0 := (Real.sqrt_pos.mpr ht_pos).ne'
-      calc (Real.sqrt t)⁻¹ * t * (Real.sqrt t)⁻¹
-          = (Real.sqrt t)⁻¹ * (Real.sqrt t * Real.sqrt t) * (Real.sqrt t)⁻¹ := by rw [hsq]
-        _ = 1 := by field_simp [hsne]
-    -- Bilinear form `b M N = Re Tr(Rinv * M * Rinv * N)`.
-    let b (M N : Matrix ι ι ℂ) : ℝ := (Rinv * M * Rinv * N).trace.re
-    have hb_symm (M N : Matrix ι ι ℂ) : b M N = b N M := by
-      dsimp only [b]
-      congr 1
-      calc (Rinv * M * Rinv * N).trace
-          = ((Rinv * M) * (Rinv * N)).trace := by simp only [Matrix.mul_assoc]
-        _ = ((Rinv * N) * (Rinv * M)).trace := Matrix.trace_mul_comm _ _
-        _ = (Rinv * N * Rinv * M).trace := by simp only [Matrix.mul_assoc]
-    have hb_nonneg (x₁ x₂ : X) : 0 ≤ b (A x₁) (A x₂) := by
-      dsimp only [b]
-      have hrew : (Rinv * A x₁ * Rinv * A x₂).trace =
-          ((Qinv * A x₁ * Qinv) * (Qinv * A x₂ * Qinv)).trace := by
-        calc (Rinv * A x₁ * Rinv * A x₂).trace
-            = (Qinv * (Qinv * A x₁ * (Qinv * Qinv) * A x₂)).trace := by
-              rw [← hQinv2]
-              simp only [Matrix.mul_assoc]
-          _ = ((Qinv * A x₁ * Qinv) * (Qinv * A x₂ * Qinv)).trace := by
-              rw [Matrix.trace_mul_comm Qinv]
-              simp only [Matrix.mul_assoc]
-      rw [hrew]
-      have h1 : (Qinv * A x₁ * Qinv).PosSemidef := by
-        simpa only [hQinv_herm.eq] using (hA_psd x₁).mul_mul_conjTranspose_same Qinv
-      have h2 : (Qinv * A x₂ * Qinv).PosSemidef := by
-        simpa only [hQinv_herm.eq] using (hA_psd x₂).mul_mul_conjTranspose_same Qinv
-      simpa only [RCLike.re_to_complex] using h1.re_trace_mul_nonneg h2
-    have hb_sub (M N : Matrix ι ι ℂ) : b (M - N) (M - N) = b M M - 2 * b M N + b N N := by
-      have h1 : b (M - N) (M - N) = b M M - b M N - b N M + b N N := by
-        dsimp only [b]
-        simp only [Matrix.mul_sub, Matrix.sub_mul, Matrix.trace_sub, Complex.sub_re]
-        ring
-      rw [h1, hb_symm N M]
-      ring
-    have hb_smul_right (r : ℝ) (M N : Matrix ι ι ℂ) : b M (r • N) = r * b M N := by
-      dsimp only [b]
-      simp only [Matrix.mul_smul, Matrix.trace_smul, Complex.smul_re, smul_eq_mul]
-    have hb_smul_left (r : ℝ) (M N : Matrix ι ι ℂ) : b (r • M) N = r * b M N := by
-      rw [hb_symm, hb_smul_right, hb_symm]
-    have hb_sum_left_Y (u : Finset Y) (f : Y → Matrix ι ι ℂ) (N : Matrix ι ι ℂ) :
-        b (∑ a ∈ u, f a) N = ∑ a ∈ u, b (f a) N := by
-      dsimp only [b]
-      simp only [Matrix.mul_sum, Matrix.sum_mul, Matrix.trace_sum, Complex.re_sum]
-    have hb_sum_left_X (u : Finset X) (f : X → Matrix ι ι ℂ) (N : Matrix ι ι ℂ) :
-        b (∑ a ∈ u, f a) N = ∑ a ∈ u, b (f a) N := by
-      dsimp only [b]
-      simp only [Matrix.mul_sum, Matrix.sum_mul, Matrix.trace_sum, Complex.re_sum]
-    have hb_sum_right_X (u : Finset X) (M : Matrix ι ι ℂ) (f : X → Matrix ι ι ℂ) :
-        b M (∑ a ∈ u, f a) = ∑ a ∈ u, b M (f a) := by
-      rw [hb_symm, hb_sum_left_X]
-      exact Finset.sum_congr rfl fun a _ => hb_symm (f a) M
-    -- Step 1: Apply weighted Cauchy–Schwarz to every `Δ s y`.
+    let M (x : X) : Matrix ι ι ℂ := Qinv * A x * Qinv
     have hstep1 : ∑ s : S, (seed s).toReal * ∑ y : Y, (Δ s y).traceNorm ^ 2 ≤
-        ∑ s : S, (seed s).toReal * ∑ y : Y, b (Δ s y) (Δ s y) := by
-      refine Finset.sum_le_sum fun s _ =>
-        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun y _ => ?_) ENNReal.toReal_nonneg
-      have hcs := traceNorm_sq_le_re_trace_mul_inv_sqrt hσδ_pd (hΔ_herm s y)
-      rw [hσδ_tr, one_mul] at hcs
-      exact hcs
-    -- Step 2: Expand `∑ y, b (Δ s y) (Δ s y) = (∑ y, b (B s y) (B s y)) - |Y|⁻¹ * b ρE ρE`.
-    have hsum_B (s : S) : ∑ y : Y, B s y = ρE := by
-      rw [hρE_eq]
-      exact Finset.sum_fiberwise_of_maps_to (fun _ _ => Finset.mem_univ _) _
-    have hstep2 (s : S) : ∑ y : Y, b (Δ s y) (Δ s y) =
-        (∑ y : Y, b (B s y) (B s y)) - (Fintype.card Y : ℝ)⁻¹ * b ρE ρE := by
-      have hexp (y : Y) : b (Δ s y) (Δ s y) =
-          b (B s y) (B s y) - 2 * (Fintype.card Y : ℝ)⁻¹ * b (B s y) ρE +
-            ((Fintype.card Y : ℝ)⁻¹ * (Fintype.card Y : ℝ)⁻¹) * b ρE ρE := by
-        dsimp only [Δ]
-        rw [hb_sub, hb_smul_right, hb_smul_left, hb_smul_right]
-        ring
-      simp_rw [hexp, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
-      rw [← hb_sum_left_Y, hsum_B s, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      field_simp [hY_pos.ne']
-      ring
-    -- Step 3: Expand `∑ y, b (B s y) (B s y)` into pairs `(x₁, x₂)` and average over `s`.
-    have hstep3 (s : S) : ∑ y : Y, b (B s y) (B s y) =
-        ∑ x₁ : X, ∑ x₂ : X, if H s x₁ = H s x₂ then b (A x₁) (A x₂) else 0 := by
-      have h1 : ∑ y : Y, b (B s y) (B s y) =
-          ∑ y : Y, ∑ x₁ ∈ Finset.univ.filter (fun x => H s x = y),
-            ∑ x₂ ∈ Finset.univ.filter (fun x => H s x = y), b (A x₁) (A x₂) := by
-        refine Finset.sum_congr rfl fun y _ => ?_
-        dsimp only [B]
-        rw [hb_sum_left_X]
-        exact Finset.sum_congr rfl fun x₁ _ => hb_sum_right_X _ _ _
-      rw [h1]
-      have h2 (y : Y) :
-          (∑ x₁ ∈ Finset.univ.filter (fun x => H s x = y),
-            ∑ x₂ ∈ Finset.univ.filter (fun x => H s x = y), b (A x₁) (A x₂)) =
-          ∑ x₁ ∈ Finset.univ.filter (fun x => H s x = y),
-            ∑ x₂ : X, if H s x₁ = H s x₂ then b (A x₁) (A x₂) else 0 := by
-        refine Finset.sum_congr rfl fun x₁ hx₁ => ?_
-        have hy : H s x₁ = y := (Finset.mem_filter.mp hx₁).2
-        rw [Finset.sum_filter]
-        refine Finset.sum_congr rfl fun x₂ _ => ?_
-        rw [hy]
-        simp only [eq_comm]
-      rw [Finset.sum_congr rfl fun y _ => h2 y]
-      exact Finset.sum_fiberwise_of_maps_to (fun _ _ => Finset.mem_univ _) _
-    have hstep4 :
-        (∑ s : S, (seed s).toReal * ∑ y : Y, b (Δ s y) (Δ s y)) =
-          (∑ x₁ : X, ∑ x₂ : X,
-            (∑ s : S, if H s x₁ = H s x₂ then (seed s).toReal else 0) * b (A x₁) (A x₂)) -
-            (Fintype.card Y : ℝ)⁻¹ * b ρE ρE := by
-      simp_rw [hstep2, mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul,
-        Cslib.Probability.PMF.sum_toReal seed, one_mul, hstep3, Finset.mul_sum]
-      congr 1
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun x₁ _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun x₂ _ => ?_
-      rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun s _ => ?_
-      split_ifs <;> ring
-    -- Step 4: Use 2-universality to cancel the `|Y|⁻¹ * b ρE ρE` term and retain the diagonal.
-    have hstep5 :
-        (∑ x₁ : X, ∑ x₂ : X,
-          (∑ s : S, if H s x₁ = H s x₂ then (seed s).toReal else 0) * b (A x₁) (A x₂)) -
-          (Fintype.card Y : ℝ)⁻¹ * b ρE ρE ≤ ∑ x : X, b (A x) (A x) := by
-      have hpair (x₁ x₂ : X) :
-          (∑ s : S, if H s x₁ = H s x₂ then (seed s).toReal else 0) * b (A x₁) (A x₂) ≤
-            ((if x₁ = x₂ then (1 : ℝ) else 0) + (Fintype.card Y : ℝ)⁻¹) * b (A x₁) (A x₂) := by
-        refine mul_le_mul_of_nonneg_right ?_ (hb_nonneg x₁ x₂)
-        by_cases h12 : x₁ = x₂
-        · subst h12
-          simp only [ite_true, Cslib.Probability.PMF.sum_toReal seed, le_add_iff_nonneg_right]
-          exact inv_nonneg.mpr hY_pos.le
-        · simp only [h12, ite_false, zero_add]
-          convert hH.sum_ite_le h12
-      have hsum_le := Finset.sum_le_sum fun x₁ (_ : x₁ ∈ Finset.univ) =>
-        Finset.sum_le_sum fun x₂ (_ : x₂ ∈ Finset.univ) => hpair x₁ x₂
-      have hsplit : (∑ x₁ : X, ∑ x₂ : X,
-          ((if x₁ = x₂ then (1 : ℝ) else 0) + (Fintype.card Y : ℝ)⁻¹) * b (A x₁) (A x₂)) =
-          (∑ x : X, b (A x) (A x)) + (Fintype.card Y : ℝ)⁻¹ * b ρE ρE := by
-        have hterm (x₁ x₂ : X) :
-            ((if x₁ = x₂ then (1 : ℝ) else 0) + (Fintype.card Y : ℝ)⁻¹) * b (A x₁) (A x₂) =
-            (if x₁ = x₂ then b (A x₁) (A x₂) else 0) +
-              (Fintype.card Y : ℝ)⁻¹ * b (A x₁) (A x₂) := by
-          split_ifs <;> ring
-        simp_rw [hterm, Finset.sum_add_distrib, Finset.sum_ite_eq, Finset.mem_univ, ite_true,
-          ← Finset.mul_sum]
-        congr 2
-        rw [hρE_eq, hb_sum_left_X]
-        exact Finset.sum_congr rfl fun x₁ _ => (hb_sum_right_X _ _ _).symm
-      linarith
-    -- Step 5: Bound each diagonal term `b (A x) (A x) ≤ (c / (1 - δ)) * Re Tr(A x)`.
-    have hstep6 : ∑ x : X, b (A x) (A x) ≤ c / (1 - δ) := by
-      have hdiag (x : X) : b (A x) (A x) ≤ (c / (1 - δ)) * (A x).trace.re := by
-        have hpsd1 : ((c / (1 - δ)) • (1 : Matrix ι ι ℂ) - Rinv * A x * Rinv).PosSemidef := by
-          have hrew : (c / (1 - δ)) • (1 : Matrix ι ι ℂ) - Rinv * A x * Rinv =
-              Rinv * ((c / (1 - δ)) • σδ - A x) * Rinvᴴ := by
-            rw [hRinv_herm.eq]
-            simp only [Matrix.mul_sub, Matrix.sub_mul, mul_smul_comm, smul_mul_assoc,
-              hRinv_σδ_Rinv]
-          rw [hrew]
-          exact (Matrix.le_iff.mp (hA_le_σδ x)).mul_mul_conjTranspose_same Rinv
-        have hnn := hpsd1.re_trace_mul_nonneg (hA_psd x)
-        rw [RCLike.re_to_complex, Matrix.sub_mul, Matrix.smul_mul, Matrix.one_mul,
-          Matrix.trace_sub, Matrix.trace_smul, Complex.sub_re, Complex.smul_re,
-          smul_eq_mul] at hnn
-        dsimp only [b]
-        linarith
-      calc ∑ x : X, b (A x) (A x)
-          ≤ ∑ x : X, (c / (1 - δ)) * (A x).trace.re := Finset.sum_le_sum fun x _ => hdiag x
-        _ = (c / (1 - δ)) * ∑ x : X, (p x).toReal := by
-            rw [← Finset.mul_sum]
-            congr 1
-            refine Finset.sum_congr rfl fun x _ => ?_
-            simp only [A, Matrix.trace_smul, (hρ x).trace_eq_one, Complex.real_smul, mul_one,
-              Complex.ofReal_re]
-        _ = c / (1 - δ) := by rw [Cslib.Probability.PMF.sum_toReal p, mul_one]
-    have hall : ∑ s : S, (seed s).toReal * ∑ y : Y, (Δ s y).traceNorm ^ 2 ≤ c / (1 - δ) := by
-      calc ∑ s : S, (seed s).toReal * ∑ y : Y, (Δ s y).traceNorm ^ 2
-          ≤ ∑ s : S, (seed s).toReal * ∑ y : Y, b (Δ s y) (Δ s y) := hstep1
-        _ = (∑ x₁ : X, ∑ x₂ : X,
-              (∑ s : S, if H s x₁ = H s x₂ then (seed s).toReal else 0) * b (A x₁) (A x₂)) -
-              (Fintype.card Y : ℝ)⁻¹ * b ρE ρE := hstep4
-        _ ≤ ∑ x : X, b (A x) (A x) := hstep5
-        _ ≤ c / (1 - δ) := hstep6
-    exact h4td_sq.trans (mul_le_mul_of_nonneg_left hall hY_pos.le)
-  -- Eliminate `δ ∈ (0, 1)` without taking limits.
-  by_contra hlt
-  push Not at hlt
-  have h4pos : 0 < 4 * td ^ 2 := lt_of_le_of_lt (mul_nonneg hY_pos.le hc.le) hlt
-  let δ : ℝ := min (1 / 2) ((4 * td ^ 2 - Fintype.card Y * c) / (8 * td ^ 2))
-  have hδ0 : 0 < δ := lt_min (by norm_num) (div_pos (by linarith) (by linarith))
-  have hδ1 : δ < 1 := lt_of_le_of_lt (min_le_left _ _) (by norm_num)
-  have hbound := hreg δ hδ0 hδ1
-  have h1δ : 0 < 1 - δ := sub_pos.mpr hδ1
-  have hmul : (1 - δ) * (4 * td ^ 2) ≤ Fintype.card Y * c := by
-    have h := mul_le_mul_of_nonneg_left hbound h1δ.le
-    have hrhs : (1 - δ) * (Fintype.card Y * (c / (1 - δ))) = Fintype.card Y * c := by
-      field_simp [h1δ.ne']
-    linarith
-  have hδ_le : δ ≤ (4 * td ^ 2 - Fintype.card Y * c) / (8 * td ^ 2) := min_le_right _ _
-  have hδ_mul : δ * (8 * td ^ 2) ≤ 4 * td ^ 2 - Fintype.card Y * c :=
-    (le_div_iff₀ (by linarith)).mp hδ_le
-  nlinarith
-
-/-- **Leftover Hash Lemma with Quantum Side Information** (Renner 2005; Tomamichel, Schaffner,
-Smith, and Renner 2011; locators not verified): hashing a classical–quantum state `ρ_{XE}` with
-an independent two-universal hash family `H : S → X → Y` produces a key within trace distance
-`(1 / 2) * √(|Y| * 2^{-H_min(X | E)_ρ})` of uniform independent of `(S, E)`. -/
-theorem quantumLeftoverHashLemma [Nonempty Y] {seed : PMF S} {H : S → X → Y}
-    (hH : IsTwoUniversal seed H) (p : PMF X) {ρ : X → Matrix ι ι ℂ}
-    (hρ : ∀ x, IsDensityMatrix (ρ x)) :
-    traceDistance (hashedCQState seed H p ρ) (idealHashedCQState seed p ρ) ≤
-      (1 / 2 : ℝ) * Real.sqrt (Fintype.card Y * (2 : ℝ) ^ (-condMinEntropy p ρ)) := by
-  obtain ⟨σ, hσ, hle⟩ := exists_witness_condMinEntropy p hρ
-  have hsq := quantumLeftoverHashLemma_of_witness hH p hρ
-    (Real.rpow_pos_of_pos two_pos _) hσ hle
-  have hnn : 0 ≤ traceDistance (hashedCQState seed H p ρ) (idealHashedCQState seed p ρ) :=
-    traceDistance_nonneg _ _
-  have hle_sqrt :
-      2 * traceDistance (hashedCQState seed H p ρ) (idealHashedCQState seed p ρ) ≤
-        Real.sqrt (Fintype.card Y * (2 : ℝ) ^ (-condMinEntropy p ρ)) :=
+        ∑ x : X, (M x * M x).trace.re := by
+      refine (Finset.sum_le_sum fun s _ => mul_le_mul_of_nonneg_left
+        (Finset.sum_le_sum fun y _ => ?_) ENNReal.toReal_nonneg).trans
+        (hilbertSchmidt_twoUniversal_le hH fun x => by
+          simpa only [hQinv_herm.eq] using (hA_psd x).mul_mul_conjTranspose_same Qinv)
+      have hcs := traceNorm_sq_le_re_trace_inv_fourth_sq hσδ_pd (hΔ_herm s y)
+      simpa only [hσδ_tr, one_mul, Δ, M, A, ρE, partialTraceRight_classicalQuantumState,
+        Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, Finset.mul_sum,
+        Finset.sum_mul] using hcs
+    have hsum_diag : ∑ x : X, (M x * M x).trace.re ≤ c / (1 - δ) := by
+      refine (Finset.sum_le_sum fun x _ =>
+        re_trace_sq_inv_fourth_conj_le hσδ_pd (hA_psd x) (hA_le_σδ x)).trans_eq ?_
+      simp only [A, Matrix.trace_smul, (hρ _).trace_eq_one, Complex.real_smul, mul_one,
+        Complex.ofReal_re, ← Finset.mul_sum, Cslib.Probability.PMF.sum_toReal p]
+    exact h4td_sq.trans (mul_le_mul_of_nonneg_left (hstep1.trans hsum_diag) hY_pos.le)
+  have h0 : Filter.Tendsto (fun n : ℕ => (1 / 2 : ℝ) * (1 / ((n : ℝ) + 1))) Filter.atTop
+      (nhds 0) := by
+    simpa only [mul_zero] using
+      (tendsto_const_nhds (x := (1 / 2 : ℝ))).mul tendsto_one_div_add_atTop_nhds_zero_nat
+  have hlim : Filter.Tendsto
+      (fun n : ℕ => Fintype.card Y * (c / (1 - (1 / 2 : ℝ) * (1 / ((n : ℝ) + 1)))))
+      Filter.atTop (nhds (Fintype.card Y * c)) := by
+    simpa only [Pi.div_apply, sub_zero, div_one] using
+      (tendsto_const_nhds (x := (Fintype.card Y : ℝ))).mul
+        ((tendsto_const_nhds (x := c)).div ((tendsto_const_nhds (x := (1 : ℝ))).sub h0)
+          (by norm_num))
+  have hsq : 4 * td ^ 2 ≤ Fintype.card Y * c :=
+    ge_of_tendsto hlim (Filter.Eventually.of_forall fun n =>
+      hreg _ (by positivity) (by
+        have hle1 : (1 : ℝ) / ((n : ℝ) + 1) ≤ 1 := by
+          rw [div_le_one (by positivity)]
+          linarith
+        linarith))
+  have hle_sqrt : 2 * td ≤ Real.sqrt (Fintype.card Y * c) :=
     Real.le_sqrt_of_sq_le (by linarith)
   linarith
 
@@ -742,10 +598,6 @@ theorem quantumLeftoverHashLemma_of_card_eq_two_pow {m : ℕ} (hY : Fintype.card
     {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x)) :
     traceDistance (hashedCQState seed H p ρ) (idealHashedCQState seed p ρ) ≤
       (1 / 2 : ℝ) * Real.sqrt ((2 : ℝ) ^ ((m : ℝ) - condMinEntropy p ρ)) := by
-  have hY_pos : 0 < Fintype.card Y := by
-    rw [hY]
-    positivity
-  have hne : Nonempty Y := Fintype.card_pos_iff.mp hY_pos
   have h := quantumLeftoverHashLemma hH p hρ
   have hcard : (Fintype.card Y : ℝ) * (2 : ℝ) ^ (-condMinEntropy p ρ) =
       (2 : ℝ) ^ ((m : ℝ) - condMinEntropy p ρ) := by
@@ -757,11 +609,12 @@ theorem quantumLeftoverHashLemma_of_card_eq_two_pow {m : ℕ} (hY : Fintype.card
 Schaffner, Smith, and Renner 2011; locators not verified): for any `0 ≤ ε`, the trace distance
 between `hashedCQState seed H p ρ` and `idealHashedCQState seed p ρ` is at most
 `(1 / 2) * √(|Y| * 2^{-H_min^ε}) + 2 * ε`. -/
-theorem quantumLeftoverHashLemma_smooth [Nonempty Y] {ε : ℝ} (hε : 0 ≤ ε)
+theorem quantumLeftoverHashLemma_smooth {ε : ℝ} (hε : 0 ≤ ε)
     {seed : PMF S} {H : S → X → Y} (hH : IsTwoUniversal seed H) (p : PMF X)
     {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x)) :
     traceDistance (hashedCQState seed H p ρ) (idealHashedCQState seed p ρ) ≤
       (1 / 2 : ℝ) * Real.sqrt (Fintype.card Y * (2 : ℝ) ^ (-smoothMinEntropy ε p ρ)) + 2 * ε := by
+  have : Nonempty Y := ⟨H seed.support_nonempty.some p.support_nonempty.some⟩
   set td := traceDistance (hashedCQState seed H p ρ) (idealHashedCQState seed p ρ)
   have hY_nn : (0 : ℝ) ≤ Fintype.card Y := Nat.cast_nonneg _
   -- For any `h' < smoothMinEntropy ε p ρ`, we get the bound with `h'`.
@@ -811,10 +664,6 @@ theorem quantumLeftoverHashLemma_smooth_of_card_eq_two_pow {m : ℕ} (hY : Finty
     (p : PMF X) {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x)) :
     traceDistance (hashedCQState seed H p ρ) (idealHashedCQState seed p ρ) ≤
       (1 / 2 : ℝ) * Real.sqrt ((2 : ℝ) ^ ((m : ℝ) - smoothMinEntropy ε p ρ)) + 2 * ε := by
-  have hY_pos : 0 < Fintype.card Y := by
-    rw [hY]
-    positivity
-  have hne : Nonempty Y := Fintype.card_pos_iff.mp hY_pos
   have h := quantumLeftoverHashLemma_smooth hε hH p hρ
   have hcard : (Fintype.card Y : ℝ) * (2 : ℝ) ^ (-smoothMinEntropy ε p ρ) =
       (2 : ℝ) ^ ((m : ℝ) - smoothMinEntropy ε p ρ) := by
@@ -861,5 +710,76 @@ private example :
     rw [hpow, Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 8)]
     norm_num
   linarith
+
+/-- Non-commuting quantum side-information witness: hashing `8` uniform bits to `2` bits with
+`affineHash` when Eve receives non-commuting qubit states (`|0⟩⟨0|` vs `|+⟩⟨+|` depending on
+`x 0`) yields trace distance `≤ 1 / 8 < 1`. -/
+private example :
+    let seed := PMF.uniformOfFintype (Matrix (Fin 2) (Fin 8) (ZMod 2) × (Fin 2 → ZMod 2))
+    let p := PMF.uniformOfFintype (Fin 8 → ZMod 2)
+    let ρ : (Fin 8 → ZMod 2) → Matrix (Fin 2) (Fin 2) ℂ :=
+      fun x => if x 0 = 0 then pureState (ket (0 : Fin 2))
+        else (1 / 2 : ℝ) • pureState (WithLp.toLp 2 ![(1 : ℂ), 1])
+    ρ (fun _ => 0) * ρ (fun _ => 1) ≠ ρ (fun _ => 1) * ρ (fun _ => 0) ∧
+      traceDistance (hashedCQState seed affineHash p ρ)
+        (idealHashedCQState (Y := Fin 2 → ZMod 2) seed p ρ) ≤ 1 / 8 := by
+  intro seed p ρ
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  refine ⟨fun hcomm => ?_, ?_⟩
+  · have h := congrFun (congrFun hcomm 0) 1
+    simp only [ρ, ite_true, one_ne_zero, ite_false, Matrix.mul_apply, Fin.sum_univ_two,
+      Matrix.smul_apply, pureState_apply, ket_apply, Matrix.cons_val_zero, Matrix.cons_val_one,
+      star_zero, star_one, Complex.real_smul] at h
+    norm_num at h
+  · have hcard (k : ℕ) : Fintype.card (Fin k → ZMod 2) = 2 ^ k := by
+      simp only [Fintype.card_pi, ZMod.card, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+    have hρ : ∀ x, IsDensityMatrix (ρ x) := fun x => by
+      dsimp only [ρ]
+      split_ifs
+      · exact isDensityMatrix_pureState (norm_ket (0 : Fin 2))
+      · exact ⟨(posSemidef_pureState _).smul (by norm_num), by
+          simp only [Matrix.trace_smul, trace_pureState, EuclideanSpace.norm_sq_eq,
+            Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Complex.real_smul]
+          norm_num⟩
+    have hent : (7 : ℝ) ≤ condMinEntropy p ρ := by
+      rw [le_condMinEntropy_iff p hρ]
+      refine ⟨(Fintype.card (Fin 2) : ℂ)⁻¹ • (1 : Matrix (Fin 2) (Fin 2) ℂ),
+        isDensityMatrix_invCard_smul_one, fun x => ?_⟩
+      have hρ_le : ρ x ≤ 1 := by
+        rw [Matrix.le_iff]
+        dsimp only [ρ]
+        split_ifs
+        · convert posSemidef_pureState (ket (1 : Fin 2)) using 1
+          ext i j
+          fin_cases i <;> fin_cases j <;> simp [pureState_apply, ket_apply]
+        · convert (posSemidef_pureState (WithLp.toLp 2 ![(1 : ℂ), -1])).smul
+              (by norm_num : (0 : ℝ) ≤ 1 / 2) using 1
+          ext i j
+          fin_cases i <;> fin_cases j <;> simp [pureState_apply, Complex.real_smul] <;> norm_num
+      have hfac : (p x).toReal = (2 : ℝ) ^ (-(8 : ℝ)) := by
+        simp only [p, PMF.uniformOfFintype_apply, hcard 8, ENNReal.toReal_inv, Nat.cast_pow,
+          Nat.cast_ofNat, show (-(8 : ℝ)) = ((-8 : ℤ) : ℝ) by norm_num, Real.rpow_intCast]
+        norm_num
+      have hscale : (2 : ℝ) ^ (-(7 : ℝ)) •
+          ((Fintype.card (Fin 2) : ℂ)⁻¹ • (1 : Matrix (Fin 2) (Fin 2) ℂ)) =
+          (2 : ℝ) ^ (-(8 : ℝ)) • (1 : Matrix (Fin 2) (Fin 2) ℂ) := by
+        ext i j
+        simp only [Matrix.smul_apply, Complex.real_smul, Fintype.card_fin, Nat.cast_ofNat,
+          smul_eq_mul, show (-(7 : ℝ)) = ((-7 : ℤ) : ℝ) by norm_num,
+          show (-(8 : ℝ)) = ((-8 : ℤ) : ℝ) by norm_num, Real.rpow_intCast]
+        norm_num
+        ring
+      rw [hfac, hscale, Matrix.le_iff, ← smul_sub]
+      exact (Matrix.le_iff.mp hρ_le).smul (Real.rpow_pos_of_pos two_pos _).le
+    have hlhl := quantumLeftoverHashLemma_of_card_eq_two_pow (hcard 2)
+      (isPairwiseIndependentHash_affineHash (F := ZMod 2) (m := Fin 2) (n := Fin 8)).isTwoUniversal
+      p hρ
+    have hle2 : (2 : ℝ) ^ ((2 : ℝ) - condMinEntropy p ρ) ≤ (1 / 4 : ℝ) ^ 2 :=
+      (Real.rpow_le_rpow_of_exponent_le (by norm_num)
+        (by linarith : (2 : ℝ) - condMinEntropy p ρ ≤ (2 : ℝ) - 7)).trans (by
+          rw [show (2 : ℝ) - 7 = ((-5 : ℤ) : ℝ) by norm_num, Real.rpow_intCast]
+          norm_num)
+    have hmono := (Real.sqrt_le_sqrt hle2).trans_eq (Real.sqrt_sq (by norm_num))
+    linarith
 
 end Cslib.Crypto.Quantum.Information

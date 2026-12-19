@@ -8,14 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
-public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
+import CslibFrontier.Foundations.Quantum.POVM.Optimization
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -52,15 +49,16 @@ admitting a density matrix `σ` on `E` such that `ρ_{XE} ≤ c • (σ ⊗ 1_X)
 
 * `Cslib.Crypto.Quantum.Information.exists_witness_condMinEntropy`,
   `Cslib.Crypto.Quantum.Information.le_condMinEntropy_iff`,
-  `Cslib.Crypto.Quantum.Information.le_condMinEntropy_iff_kronecker`: compactness attainment of
-  the optimal witness density matrix and exact characterization of min-entropy lower bounds.
+  `Cslib.Crypto.Quantum.Information.le_condMinEntropy_iff_kronecker`: attainment of the optimal
+  witness density matrix via POVM strong duality and exact characterization of min-entropy lower
+  bounds.
 * `Cslib.Crypto.Quantum.Information.guessingProb_eq_rpow_neg_condMinEntropy`,
   `Cslib.Crypto.Quantum.Information.condMinEntropy_eq_neg_logb_guessingProb`,
   `Cslib.Crypto.Quantum.Information.condMinEntropy_ket`: full strong duality
   `p_guess(X | E)_ρ = 2^{-H_min(X | E)_ρ}` (König, Renner, and Schaffner 2009, *The Operational
   Meaning of Min- and Max-Entropy*, IEEE Trans. Inf. Theory; locator not verified), proved via
-  finite-dimensional Hahn–Banach separation, and exact zero min-entropy for orthogonal basis
-  states.
+  `Cslib.Quantum.POVM.exists_optimal_trace_certificate`, and exact zero min-entropy for orthogonal
+  basis states.
 * `Cslib.Crypto.Quantum.Information.condMinEntropy_le_krausApply`,
   `Cslib.Crypto.Quantum.Information.smoothMinEntropy_le_krausApply`: data-processing inequality
   under arbitrary CPTP Kraus channels on `E`.
@@ -92,140 +90,30 @@ namespace Cslib.Crypto.Quantum.Information
 open Matrix Finset Cslib.Quantum
 open scoped MatrixOrder ComplexOrder Kronecker
 
-/-! ### Block-diagonal and classical–quantum trace-distance helpers -/
+/-! ### Block-diagonal and classical–quantum helpers -/
 
 section TraceNormHelpers
 
-variable {ι κ X Z : Type*}
-
-/-- Any register carrying a density matrix is nonempty. -/
-theorem nonempty_of_isDensityMatrix [Fintype ι] {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
-    Nonempty ι := by
-  by_contra h
-  rw [not_nonempty_iff] at h
-  have h0 : ρ.trace = 0 := by
-    simp only [Matrix.trace, Finset.univ_eq_empty, Finset.sum_empty]
-  have h1 := hρ.trace_eq_one
-  rw [h0] at h1
-  exact zero_ne_one h1
-
-/-- The trace norm of a block-diagonal matrix is the sum of the trace norms of its blocks. -/
-private theorem traceNorm_blockDiagonal [Fintype ι] [DecidableEq ι] [Fintype X] [DecidableEq X]
-    (A : X → Matrix ι ι ℂ) :
-    (Matrix.blockDiagonal A).traceNorm = ∑ x, (A x).traceNorm := by
-  unfold Matrix.traceNorm
-  have hgram : (Matrix.blockDiagonal A)ᴴ * Matrix.blockDiagonal A =
-      Matrix.blockDiagonal fun x => (A x)ᴴ * A x := by
-    rw [Matrix.blockDiagonal_conjTranspose, ← Matrix.blockDiagonal_mul]
-  let B (x : X) : Matrix ι ι ℂ := CFC.sqrt ((A x)ᴴ * A x)
-  have hB_psd (x : X) : (B x).PosSemidef :=
-    Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)
-  have hB_sq (x : X) : B x * B x = (A x)ᴴ * A x :=
-    CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self (A x)).nonneg
-  have hsqrt : CFC.sqrt (Matrix.blockDiagonal fun x => (A x)ᴴ * A x) =
-      Matrix.blockDiagonal B := by
-    refine CFC.sqrt_unique (b := Matrix.blockDiagonal B) ?_
-      (Matrix.posSemidef_blockDiagonal hB_psd).nonneg
-    have hmul : Matrix.blockDiagonal B * Matrix.blockDiagonal B =
-        Matrix.blockDiagonal (fun x => B x * B x) := (Matrix.blockDiagonal_mul B B).symm
-    rw [hmul]
-    exact congrArg Matrix.blockDiagonal (funext hB_sq)
-  rw [hgram, hsqrt, Matrix.trace_blockDiagonal, Complex.re_sum]
-
-/-- The trace distance between two block-diagonal matrices is the sum of blockwise trace
-distances. -/
-@[simp, scoped grind =]
-theorem traceDistance_blockDiagonal [Fintype ι] [DecidableEq ι] [Fintype X] [DecidableEq X]
-    (A B : X → Matrix ι ι ℂ) :
-    traceDistance (Matrix.blockDiagonal A) (Matrix.blockDiagonal B) =
-      ∑ x, traceDistance (A x) (B x) := by
-  unfold traceDistance
-  rw [← Matrix.blockDiagonal_sub, traceNorm_blockDiagonal, Finset.sum_div]
-  rfl
-
-/-- Trace distance between classical–quantum states decomposes blockwise over the classical
-register. -/
-theorem traceDistance_classicalQuantumState [Fintype ι] [DecidableEq ι] [Fintype X] [DecidableEq X]
-    (p q : PMF X) (ρ σ : X → Matrix ι ι ℂ) :
-    traceDistance (classicalQuantumState p ρ) (classicalQuantumState q σ) =
-      ∑ x, traceDistance ((p x).toReal • ρ x) ((q x).toReal • σ x) :=
-  traceDistance_blockDiagonal _ _
-
-/-- Relabeling both matrix coordinates by an equivalence preserves trace distance. -/
-@[simp, scoped grind =]
-theorem traceDistance_submatrix_equiv [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
-    (e : κ ≃ ι) (ρ σ : Matrix ι ι ℂ) :
-    traceDistance (ρ.submatrix e e) (σ.submatrix e e) = traceDistance ρ σ := by
-  let V : Matrix κ ι ℂ := Matrix.of fun k i => if e k = i then (1 : ℂ) else 0
-  have hV_apply (k : κ) (i : ι) : V k i = if e k = i then 1 else 0 := rfl
-  have hV : Vᴴ * V = 1 := by
-    ext i j
-    rw [Matrix.mul_apply, Matrix.one_apply]
-    have hsum : ∑ k : κ, Vᴴ i k * V k j =
-        ∑ k : κ, if k = e.symm i then (if e k = j then (1 : ℂ) else 0) else 0 := by
-      refine Finset.sum_congr rfl fun k _ => ?_
-      rw [conjTranspose_apply, hV_apply, hV_apply]
-      by_cases hk : e k = i
-      · have hke : k = e.symm i := by rw [← hk, e.symm_apply_apply]
-        rw [hk]
-        simp only [ite_true, star_one, one_mul, hke]
-      · have hke : k ≠ e.symm i := fun h => hk (by rw [h, e.apply_symm_apply])
-        simp only [hk, hke, ite_false, star_zero, zero_mul]
-    rw [hsum]
-    simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true, e.apply_symm_apply]
-  have hconj (M : Matrix ι ι ℂ) : densityConj V M = M.submatrix e e := by
-    rw [densityConj_apply]
-    ext k l
-    rw [Matrix.mul_apply, submatrix_apply]
-    have h1 : ∀ j : ι, (V * M) k j = M (e k) j := fun j => by
-      rw [Matrix.mul_apply]
-      simp_rw [hV_apply, ite_mul, one_mul, zero_mul]
-      simp only [Finset.sum_ite_eq, Finset.mem_univ, ite_true]
-    simp_rw [h1]
-    have h2 : ∑ j : ι, M (e k) j * Vᴴ j l =
-        ∑ j : ι, if e l = j then M (e k) j else 0 := by
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [conjTranspose_apply, hV_apply]
-      by_cases hj : e l = j <;> simp [hj]
-    rw [h2]
-    simp only [Finset.sum_ite_eq, Finset.mem_univ, ite_true]
-  rw [← hconj ρ, ← hconj σ]
-  exact traceDistance_densityConj hV ρ σ
-
-/-- Tensoring a matrix on the right with a computational basis projector `|z⟩⟨z|` preserves the
-trace norm. -/
-private theorem traceNorm_kronecker_pureState_ket [Fintype ι] [DecidableEq ι] [Fintype Z]
-    [DecidableEq Z] (A : Matrix ι ι ℂ) (z : Z) :
-    (A ⊗ₖ pureState (ket z)).traceNorm = A.traceNorm := by
-  have heq : A ⊗ₖ pureState (ket z) =
-      Matrix.blockDiagonal (fun z' : Z => if z' = z then A else 0) := by
-    ext ⟨i, z₁⟩ ⟨j, z₂⟩
-    simp only [kroneckerMap_apply, pureState_apply, ket_apply, Matrix.blockDiagonal_apply]
-    by_cases h1 : z₁ = z
-    · subst h1
-      by_cases h2 : z₂ = z₁
-      · subst h2
-        simp
-      · simp [h2, Ne.symm h2]
-    · by_cases h12 : z₁ = z₂
-      · subst h12
-        simp [h1]
-      · simp [h1, h12]
-  rw [heq, traceNorm_blockDiagonal]
-  rw [Finset.sum_eq_single z (fun z' _ hz' => by simp [hz']) (by simp)]
-  simp only [ite_true]
+variable {ι X Z : Type*}
 
 /-- Tensoring two matrices on the right with the same computational basis projector `|z⟩⟨z|`
 preserves trace distance. -/
 private theorem traceDistance_kronecker_pureState_ket [Fintype ι] [DecidableEq ι]
     [Fintype Z] [DecidableEq Z] (A B : Matrix ι ι ℂ) (z : Z) :
     traceDistance (A ⊗ₖ pureState (ket z)) (B ⊗ₖ pureState (ket z)) = traceDistance A B := by
-  unfold traceDistance
-  have hsub : A ⊗ₖ pureState (ket z) - B ⊗ₖ pureState (ket z) = (A - B) ⊗ₖ pureState (ket z) := by
+  have hbd (M : Matrix ι ι ℂ) :
+      M ⊗ₖ pureState (ket z) = Matrix.blockDiagonal (fun z' : Z => if z' = z then M else 0) := by
     ext ⟨i, z₁⟩ ⟨j, z₂⟩
-    simp only [Matrix.sub_apply, kroneckerMap_apply]
-    ring
-  rw [hsub, traceNorm_kronecker_pureState_ket]
+    by_cases h12 : z₁ = z₂
+    · subst h12
+      by_cases h1 : z₁ = z <;>
+        simp [kroneckerMap_apply, pureState_apply, ket_apply, Matrix.blockDiagonal_apply, h1]
+    · by_cases h1 : z₁ = z <;> by_cases h2 : z₂ = z <;>
+        simp [kroneckerMap_apply, pureState_apply, ket_apply, Matrix.blockDiagonal_apply, h1, h2,
+          h12, Ne.symm]
+  rw [hbd A, hbd B, traceDistance_blockDiagonal,
+    Finset.sum_eq_single z (fun z' _ hz' => by simp [hz']) (by simp)]
+  simp only [ite_true]
 
 /-- Renner's global operator inequality `ρ_{XE} ≤ c • (σ ⊗ 1_X)` is equivalent to the blockwise
 inequality `∀ x, (p x).toReal • ρ x ≤ c • σ`. -/
@@ -259,82 +147,6 @@ private theorem classicalQuantumState_le_kronecker_one_iff [Finite ι] [Finite X
     exact Matrix.blockDiagonal_mono h
 
 end TraceNormHelpers
-
-/-! ### Compactness of PSD slices and density matrices -/
-
-section Compactness
-
-variable {ι : Type*} [Fintype ι]
-
-/-- Real trace of a matrix on `ι → ι → ℂ` is continuous. -/
-private theorem continuous_re_trace_of :
-    Continuous (fun M : ι → ι → ℂ => (Matrix.of M).trace.re) := by
-  have h : (fun M : ι → ι → ℂ => (Matrix.of M).trace.re) =
-      fun M => ∑ i : ι, (M i i).re := by
-    funext M
-    simp only [Matrix.trace, Matrix.diag_apply, Matrix.of_apply, Complex.re_sum]
-  rw [h]
-  exact continuous_finsetSum _ fun i _ =>
-    Complex.continuous_re.comp ((continuous_apply i).comp (continuous_apply i))
-
-/-- The set `{M : ι → ι → ℂ | (Matrix.of M).PosSemidef ∧ (Matrix.of M).trace.re ≤ t}` is
-compact for every real bound `t`. -/
-private theorem isCompact_posSemidef_re_trace_le (t : ℝ) :
-    IsCompact {M : ι → ι → ℂ | (Matrix.of M).PosSemidef ∧ (Matrix.of M).trace.re ≤ t} := by
-  have htr : IsClosed {M : ι → ι → ℂ | (Matrix.of M).trace.re ≤ t} :=
-    isClosed_le continuous_re_trace_of continuous_const
-  have hclosed : IsClosed {M : ι → ι → ℂ | (Matrix.of M).PosSemidef ∧ (Matrix.of M).trace.re ≤ t} :=
-    isClosed_setOfPred_posSemidef.inter htr
-  have hsub : {M : ι → ι → ℂ | (Matrix.of M).PosSemidef ∧ (Matrix.of M).trace.re ≤ t} ⊆
-      Metric.closedBall 0 (max t 0) := by
-    intro M ⟨hpsd, htle⟩
-    rw [Metric.mem_closedBall, dist_zero_right, pi_norm_le_iff_of_nonneg (le_max_right t 0)]
-    intro i
-    rw [pi_norm_le_iff_of_nonneg (le_max_right t 0)]
-    intro j
-    have hdiag_nonneg (k : ι) : 0 ≤ (M k k).re :=
-      (Complex.nonneg_iff.mp (hpsd.diag_nonneg (i := k))).1
-    have hsum : ∑ l : ι, (M l l).re = (Matrix.of M).trace.re := by
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.of_apply, Complex.re_sum]
-    have hdiag_le (k : ι) : (M k k).re ≤ max t 0 := by
-      calc (M k k).re ≤ ∑ l : ι, (M l l).re :=
-            Finset.single_le_sum (fun l _ => hdiag_nonneg l) (mem_univ k)
-        _ = (Matrix.of M).trace.re := hsum
-        _ ≤ t := htle
-        _ ≤ max t 0 := le_max_left t 0
-    calc ‖M i j‖ ≤ Real.sqrt (M i i).re * Real.sqrt (M j j).re :=
-          hpsd.norm_apply_le_sqrt_mul_sqrt i j
-      _ ≤ Real.sqrt (max t 0) * Real.sqrt (max t 0) :=
-          mul_le_mul (Real.sqrt_le_sqrt (hdiag_le i)) (Real.sqrt_le_sqrt (hdiag_le j))
-            (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
-      _ = max t 0 := Real.mul_self_sqrt (le_max_right t 0)
-  exact (isCompact_closedBall (0 : ι → ι → ℂ) (max t 0)).of_isClosed_subset hclosed hsub
-
-/-- The set of density matrices in `ι → ι → ℂ` is compact. -/
-private theorem isCompact_densityMatrices :
-    IsCompact {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} := by
-  have htr : IsClosed {ρ : ι → ι → ℂ | (Matrix.of ρ).trace = 1} := by
-    have hcont : Continuous (fun ρ : ι → ι → ℂ => (Matrix.of ρ).trace) := by
-      simp only [Matrix.trace, Matrix.diag_apply, Matrix.of_apply]
-      exact continuous_finsetSum _ fun i _ => (continuous_apply i).comp (continuous_apply i)
-    exact isClosed_eq hcont continuous_const
-  have hclosed : IsClosed {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} := by
-    have heq : {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} =
-        {ρ : ι → ι → ℂ | (Matrix.of ρ).PosSemidef} ∩
-        {ρ : ι → ι → ℂ | (Matrix.of ρ).trace = 1} := by
-      ext ρ
-      simp only [Set.mem_ofPred_eq, Set.mem_inter_iff]
-      exact ⟨fun h => ⟨h.posSemidef, h.trace_eq_one⟩, fun ⟨h1, h2⟩ => ⟨h1, h2⟩⟩
-    rw [heq]
-    exact isClosed_setOfPred_posSemidef.inter htr
-  have hsub : {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} ⊆
-      {ρ : ι → ι → ℂ | (Matrix.of ρ).PosSemidef ∧ (Matrix.of ρ).trace.re ≤ 1} := by
-    intro ρ hρ
-    refine ⟨hρ.posSemidef, ?_⟩
-    rw [hρ.trace_eq_one, Complex.one_re]
-  exact (isCompact_posSemidef_re_trace_le 1).of_isClosed_subset hclosed hsub
-
-end Compactness
 
 /-! ### Quantum conditional min-entropy -/
 
@@ -444,41 +256,63 @@ private theorem toReal_le_minEntropyFactor [Finite X] (p : PMF X) {ρ : X → Ma
   le_csInf ⟨1, one_mem_minEntropyWitnessSet p hρ⟩
     fun _ hc => toReal_le_of_mem_minEntropyWitnessSet p hρ hc x
 
-/-- Compactness attainment: the infimum `minEntropyFactor p ρ` is attained by an optimal witness
-density matrix `σ`. -/
+/-- Strong-duality attainment via `Cslib.Quantum.POVM.exists_optimal_trace_certificate`: there
+exists an optimal POVM `T` and a density matrix `σ` attaining `minEntropyFactor p ρ`. -/
+private theorem exists_optimal_povm_and_witness [Fintype X] [DecidableEq ι] (p : PMF X)
+    {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x)) :
+    ∃ (T : POVM X ι) (σ : Matrix ι ι ℂ),
+      IsDensityMatrix σ ∧
+      (∀ x, (p x).toReal • ρ x ≤ minEntropyFactor p ρ • σ) ∧
+      ∑ x : X, (p x).toReal * T.densityProb (ρ x) x = minEntropyFactor p ρ := by
+  have : Nonempty X := ⟨p.support_nonempty.some⟩
+  let H (x : X) : Matrix ι ι ℂ := (p x).toReal • ρ x
+  have hH (x : X) : (H x).PosSemidef := (hρ x).posSemidef.smul ENNReal.toReal_nonneg
+  obtain ⟨T, Z, hZ, hle, _, htr⟩ := POVM.exists_optimal_trace_certificate H hH
+  have hT_eq : ∑ x : X, (p x).toReal * T.densityProb (ρ x) x = Z.trace.re := by
+    rw [← htr, Complex.re_sum]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    simpa only [H, POVM.densityProb] using (T.densityProb_smul (p x).toReal (ρ x) x).symm
+  have hZ_pos : 0 < Z.trace.re := by
+    let x₀ : X := p.support_nonempty.some
+    have hx₀ : 0 < (p x₀).toReal :=
+      ENNReal.toReal_pos p.support_nonempty.some_mem (p.apply_ne_top x₀)
+    have htr₀ := re_trace_le_of_le (hle x₀)
+    simp only [H, Matrix.trace_smul, (hρ x₀).trace_eq_one, Complex.real_smul, mul_one,
+      Complex.ofReal_re] at htr₀
+    exact hx₀.trans_le htr₀
+  let σ : Matrix ι ι ℂ := (Z.trace.re)⁻¹ • Z
+  have hσ : IsDensityMatrix σ := by
+    refine ⟨hZ.smul (inv_nonneg.mpr hZ_pos.le), ?_⟩
+    have hZ_real : Z.trace = (Z.trace.re : ℂ) :=
+      Complex.ext rfl (by simpa only [Complex.ofReal_im] using
+        (Complex.nonneg_iff.mp hZ.trace_nonneg).2.symm)
+    rw [Matrix.trace_smul, hZ_real, Complex.ofReal_re, Complex.real_smul, ← Complex.ofReal_mul,
+      inv_mul_cancel₀ hZ_pos.ne', Complex.ofReal_one]
+  have hZ_mem : Z.trace.re ∈ minEntropyWitnessSet p ρ :=
+    ⟨hZ_pos, σ, hσ, fun x => by
+      simpa only [σ, smul_smul, mul_inv_cancel₀ hZ_pos.ne', one_smul] using hle x⟩
+  have hfac_eq : minEntropyFactor p ρ = Z.trace.re := by
+    refine le_antisymm (csInf_le (bddBelow_minEntropyWitnessSet p hρ) hZ_mem) ?_
+    refine le_csInf ⟨1, one_mem_minEntropyWitnessSet p hρ⟩ ?_
+    rintro c ⟨hc, σ', hσ', hle'⟩
+    have hweak := POVM.sum_trace_mul_le_trace_of_le T.effect H (c • σ')
+      T.posSemidef (by rw [T.sum_effect]) (hσ'.posSemidef.smul hc.le) hle'
+    rw [htr] at hweak
+    have hre := (Complex.le_def.mp hweak).1
+    simpa only [Matrix.trace_smul, hσ'.trace_eq_one, Complex.real_smul, mul_one,
+      Complex.ofReal_re] using hre
+  refine ⟨T, σ, hσ, fun x => ?_, hT_eq.trans hfac_eq.symm⟩
+  simpa only [hfac_eq, σ, smul_smul, mul_inv_cancel₀ hZ_pos.ne', one_smul] using hle x
+
+/-- Attainment of the optimal witness density matrix `σ` for `minEntropyFactor p ρ`. -/
 private theorem exists_witness_minEntropyFactor [Finite X] (p : PMF X) {ρ : X → Matrix ι ι ℂ}
     (hρ : ∀ x, IsDensityMatrix (ρ x)) :
     ∃ σ : Matrix ι ι ℂ, IsDensityMatrix σ ∧
       ∀ x, (p x).toReal • ρ x ≤ minEntropyFactor p ρ • σ := by
-  have hseq : ∀ n : ℕ, ∃ c ∈ minEntropyWitnessSet p ρ,
-      c < minEntropyFactor p ρ + (1 : ℝ) / (n + 1 : ℝ) := fun n => by
-    have hlt : minEntropyFactor p ρ < minEntropyFactor p ρ + (1 : ℝ) / (n + 1 : ℝ) := by
-      linarith [show (0 : ℝ) < (1 : ℝ) / (n + 1 : ℝ) by positivity]
-    obtain ⟨c, hc, hclt⟩ := exists_lt_of_csInf_lt ⟨1, one_mem_minEntropyWitnessSet p hρ⟩ hlt
-    exact ⟨c, hc, hclt⟩
-  choose c hc_mem hc_lt using hseq
-  choose σ hσ_dm hσ_le using fun n => (hc_mem n).2
-  have hc_ge : ∀ n : ℕ, minEntropyFactor p ρ ≤ c n := fun n =>
-    csInf_le (bddBelow_minEntropyWitnessSet p hρ) (hc_mem n)
-  have hc_tendsto : Filter.Tendsto c Filter.atTop (nhds (minEntropyFactor p ρ)) := by
-    refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds ?_ hc_ge
-      (fun n => (hc_lt n).le)
-    have h0 : Filter.Tendsto (fun n : ℕ => (1 : ℝ) / ((n : ℝ) + 1)) Filter.atTop (nhds 0) :=
-      tendsto_one_div_add_atTop_nhds_zero_nat
-    simpa only [add_zero] using h0.const_add (minEntropyFactor p ρ)
-  let σf : ℕ → ι → ι → ℂ := fun n i j => σ n i j
-  obtain ⟨σ₀, hσ₀_mem, φ, hφ_mono, hφ_tendsto⟩ :=
-    isCompact_densityMatrices.tendsto_subseq (x := σf) hσ_dm
-  refine ⟨Matrix.of σ₀, hσ₀_mem, fun x => ?_⟩
-  rw [Matrix.le_iff]
-  let Ax : ι → ι → ℂ := fun i j => ((p x).toReal • ρ x) i j
-  have hsub_tendsto : Filter.Tendsto
-      (fun n : ℕ => c (φ n) • σf (φ n) - Ax)
-      Filter.atTop
-      (nhds (minEntropyFactor p ρ • σ₀ - Ax)) :=
-    ((hc_tendsto.comp hφ_mono.tendsto_atTop).smul hφ_tendsto).sub tendsto_const_nhds
-  exact isClosed_setOfPred_posSemidef.mem_of_tendsto hsub_tendsto
-    (Filter.Eventually.of_forall fun n => Matrix.le_iff.mp (hσ_le (φ n) x))
+  classical
+  let _ := Fintype.ofFinite X
+  obtain ⟨_, σ, hσ, hle, _⟩ := exists_optimal_povm_and_witness p hρ
+  exact ⟨σ, hσ, hle⟩
 
 /-- `2 ^ (-condMinEntropy p ρ) = minEntropyFactor p ρ`. -/
 private theorem rpow_neg_condMinEntropy [Finite X] (p : PMF X) {ρ : X → Matrix ι ι ℂ}
@@ -487,8 +321,9 @@ private theorem rpow_neg_condMinEntropy [Finite X] (p : PMF X) {ρ : X → Matri
   unfold condMinEntropy
   rw [neg_neg, Real.rpow_logb two_pos (by norm_num) (minEntropyFactor_pos p hρ)]
 
-/-- Compactness attainment: there exists an optimal witness density matrix `σ` attaining
-`(p x).toReal • ρ x ≤ 2^{-H_min(X | E)_ρ} • σ` for every `x`. -/
+/-- Attainment of an optimal witness density matrix `σ` satisfying
+`(p x).toReal • ρ x ≤ 2^{-H_min(X | E)_ρ} • σ` for every `x`, obtained from POVM strong duality
+(`Cslib.Quantum.POVM.exists_optimal_trace_certificate`). -/
 theorem exists_witness_condMinEntropy [Finite X] (p : PMF X) {ρ : X → Matrix ι ι ℂ}
     (hρ : ∀ x, IsDensityMatrix (ρ x)) :
     ∃ σ : Matrix ι ι ℂ, IsDensityMatrix σ ∧
@@ -611,32 +446,22 @@ noncomputable def guessingProbOf (p : PMF X) (ρ : X → Matrix ι ι ℂ) (M : 
 noncomputable def guessingProb (p : PMF X) (ρ : X → Matrix ι ι ℂ) : ℝ :=
   sSup {r : ℝ | ∃ M : POVM X ι, r = guessingProbOf p ρ M}
 
-/-- Every POVM achieves nonnegative guessing probability on a classical–quantum state. -/
-private theorem guessingProbOf_nonneg (p : PMF X) {ρ : X → Matrix ι ι ℂ}
-    (hρ : ∀ x, IsDensityMatrix (ρ x)) (M : POVM X ι) :
-    0 ≤ guessingProbOf p ρ M :=
-  Finset.sum_nonneg fun x _ =>
-    mul_nonneg ENNReal.toReal_nonneg (M.densityProb_nonneg (hρ x).posSemidef x)
-
 /-- **Weak duality** between guessing probability and quantum conditional min-entropy:
 every POVM achieves guessing probability at most `minEntropyFactor p ρ`. -/
 private theorem guessingProbOf_le_minEntropyFactor (p : PMF X) {ρ : X → Matrix ι ι ℂ}
     (hρ : ∀ x, IsDensityMatrix (ρ x)) (M : POVM X ι) :
     guessingProbOf p ρ M ≤ minEntropyFactor p ρ := by
   obtain ⟨σ, hσ, hle⟩ := exists_witness_minEntropyFactor p hρ
-  calc guessingProbOf p ρ M
-      = ∑ x : X, M.densityProb ((p x).toReal • ρ x) x := by
-        refine Finset.sum_congr rfl fun x _ => (M.densityProb_smul (p x).toReal (ρ x) x).symm
-    _ ≤ ∑ x : X, M.densityProb (minEntropyFactor p ρ • σ) x := by
-        refine Finset.sum_le_sum fun x _ => ?_
-        have hnn := (M.posSemidef x).re_trace_mul_nonneg (Matrix.le_iff.mp (hle x))
-        rw [RCLike.re_to_complex, Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re] at hnn
-        simp only [POVM.densityProb]
-        linarith
-    _ = minEntropyFactor p ρ * ∑ x : X, M.densityProb σ x := by
-        simp_rw [M.densityProb_smul, ← Finset.mul_sum]
-    _ = minEntropyFactor p ρ := by
-        rw [M.sum_densityProb, hσ.trace_eq_one, Complex.one_re, mul_one]
+  have hweak := POVM.sum_trace_mul_le_trace_of_le M.effect (fun x => (p x).toReal • ρ x)
+    (minEntropyFactor p ρ • σ) M.posSemidef (by rw [M.sum_effect])
+    (hσ.posSemidef.smul (minEntropyFactor_pos p hρ).le) hle
+  have hre := (Complex.le_def.mp hweak).1
+  rw [Complex.re_sum] at hre
+  have hsum : guessingProbOf p ρ M = ∑ x : X, (M.effect x * ((p x).toReal • ρ x)).trace.re :=
+    Finset.sum_congr rfl fun x _ => by
+      simpa only [POVM.densityProb] using (M.densityProb_smul (p x).toReal (ρ x) x).symm
+  simpa only [hsum, Matrix.trace_smul, hσ.trace_eq_one, Complex.real_smul, mul_one,
+    Complex.ofReal_re] using hre
 
 /-- Every POVM achieves guessing probability at most `1`. -/
 private theorem guessingProbOf_le_one (p : PMF X) {ρ : X → Matrix ι ι ℂ}
@@ -662,14 +487,6 @@ theorem guessingProbOf_le_guessingProb (p : PMF X) {ρ : X → Matrix ι ι ℂ}
     guessingProbOf p ρ M ≤ guessingProb p ρ :=
   le_csSup (bddAbove_guessingProbSet p hρ) ⟨M, rfl⟩
 
-/-- Optimal guessing probability is nonnegative. -/
-private theorem guessingProb_nonneg (p : PMF X) {ρ : X → Matrix ι ι ℂ}
-    (hρ : ∀ x, IsDensityMatrix (ρ x)) :
-    0 ≤ guessingProb p ρ := by
-  classical
-  let M : POVM X ι := POVM.const p.support_nonempty.some
-  exact (guessingProbOf_nonneg p hρ M).trans (guessingProbOf_le_guessingProb p hρ M)
-
 /-- Weak duality: `p_guess(X | E)_ρ ≤ 2^{-H_min(X | E)_ρ}`. -/
 private theorem guessingProb_le_rpow_neg_condMinEntropy (p : PMF X) {ρ : X → Matrix ι ι ℂ}
     (hρ : ∀ x, IsDensityMatrix (ρ x)) :
@@ -679,371 +496,16 @@ private theorem guessingProb_le_rpow_neg_condMinEntropy (p : PMF X) {ρ : X → 
   rintro r ⟨M, rfl⟩
   exact guessingProbOf_le_minEntropyFactor p hρ M
 
-/-- Real Riesz representation for a continuous real linear functional on `ι → ι → ℂ`,
-symmetrized to a Hermitian matrix representing `g` on all Hermitian inputs. -/
-private noncomputable def rieszHerm (g : (ι → ι → ℂ) →ₗ[ℝ] ℝ) : Matrix ι ι ℂ :=
-  fun i j =>
-    (((g (Matrix.single j i (1 : ℂ)) + g (Matrix.single i j (1 : ℂ))) / 2 : ℝ) : ℂ) +
-      Complex.I *
-        (((g (Matrix.single i j Complex.I) - g (Matrix.single j i Complex.I)) / 2 : ℝ) : ℂ)
-
-omit [Fintype ι] in
-private theorem rieszHerm_isHermitian (g : (ι → ι → ℂ) →ₗ[ℝ] ℝ) :
-    (rieszHerm g).IsHermitian := by
-  ext i j
-  simp only [conjTranspose_apply, rieszHerm, star_add, star_mul', Complex.star_def,
-    Complex.conj_ofReal, Complex.conj_I]
-  apply Complex.ext <;> simp <;> ring
-
-private theorem rieszHerm_re_trace_eq (g : (ι → ι → ℂ) →ₗ[ℝ] ℝ) {B : ι → ι → ℂ}
-    (hB : (Matrix.of B).IsHermitian) :
-    (rieszHerm g * Matrix.of B).trace.re = g B := by
-  have hB_sym (i j : ι) : B j i = star (B i j) := by
-    have h := congrFun (congrFun hB.eq j) i
-    simpa only [conjTranspose_apply, Matrix.of_apply] using h.symm
-  have hB_re (i j : ι) : (B j i).re = (B i j).re := by
-    rw [hB_sym, Complex.star_def, Complex.conj_re]
-  have hB_im (i j : ι) : (B j i).im = -(B i j).im := by
-    rw [hB_sym, Complex.star_def, Complex.conj_im]
-  let E1 (i j : ι) : ι → ι → ℂ := fun a b => Matrix.single i j (1 : ℂ) a b
-  let EI (i j : ι) : ι → ι → ℂ := fun a b => Matrix.single i j Complex.I a b
-  have hB_decomp : B =
-      ∑ i : ι, ∑ j : ι, ((B i j).re • E1 i j + (B i j).im • EI i j) := by
-    funext a b
-    simp only [Finset.sum_apply, Pi.add_apply, Pi.smul_apply, E1, EI, Matrix.single_apply]
-    rw [Finset.sum_eq_single a
-      (fun i _ hi => Finset.sum_eq_zero fun j _ => by simp [hi]) (by simp)]
-    rw [Finset.sum_eq_single b (fun j _ hj => by simp [hj]) (by simp)]
-    simp only [and_self, ite_true, Complex.real_smul, mul_one]
-    exact (Complex.re_add_im (B a b)).symm
-  have hgB : g B = ∑ i : ι, ∑ j : ι, ((B i j).re * g (E1 i j) + (B i j).im * g (EI i j)) := by
-    conv_lhs => rw [hB_decomp]
-    simp only [map_sum, map_add, map_smul, smul_eq_mul]
-  rw [hgB]
-  have htr : (rieszHerm g * Matrix.of B).trace.re = ∑ i : ι, ∑ j : ι,
-      ((B i j).re * ((g (E1 i j) + g (E1 j i)) / 2) -
-        (B i j).im * ((g (EI j i) - g (EI i j)) / 2)) := by
-    simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Complex.re_sum, rieszHerm,
-      Matrix.of_apply]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    simp only [Complex.add_re, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
-      Complex.I_re, Complex.I_im, zero_mul, sub_zero, one_mul, zero_add, add_zero,
-      Complex.add_im, Complex.mul_im]
-    ring
-  rw [htr]
-  have hswap1 : ∑ i : ι, ∑ j : ι, (B i j).re * g (E1 j i) =
-      ∑ i : ι, ∑ j : ι, (B i j).re * g (E1 i j) := by
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by rw [hB_re]
-  have hswap2 : ∑ i : ι, ∑ j : ι, (B i j).im * g (EI j i) =
-      -∑ i : ι, ∑ j : ι, (B i j).im * g (EI i j) := by
-    rw [Finset.sum_comm, ← Finset.sum_neg_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← Finset.sum_neg_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [hB_im]
-    ring
-  have hsplit : (∑ i : ι, ∑ j : ι,
-      ((B i j).re * ((g (E1 i j) + g (E1 j i)) / 2) -
-        (B i j).im * ((g (EI j i) - g (EI i j)) / 2))) =
-      (∑ i : ι, ∑ j : ι, (B i j).re * g (E1 i j)) / 2 +
-      (∑ i : ι, ∑ j : ι, (B i j).re * g (E1 j i)) / 2 -
-      (∑ i : ι, ∑ j : ι, (B i j).im * g (EI j i)) / 2 +
-      (∑ i : ι, ∑ j : ι, (B i j).im * g (EI i j)) / 2 := by
-    have hterm (i j : ι) :
-        (B i j).re * ((g (E1 i j) + g (E1 j i)) / 2) -
-          (B i j).im * ((g (EI j i) - g (EI i j)) / 2) =
-        (B i j).re * g (E1 i j) / 2 + (B i j).re * g (E1 j i) / 2 -
-          (B i j).im * g (EI j i) / 2 + (B i j).im * g (EI i j) / 2 := by ring
-    simp_rw [hterm]
-    simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.sum_div]
-  rw [hsplit, hswap1, hswap2]
-  have hadd : ∑ i : ι, ∑ j : ι, ((B i j).re * g (E1 i j) + (B i j).im * g (EI i j)) =
-      (∑ i : ι, ∑ j : ι, (B i j).re * g (E1 i j)) +
-        ∑ i : ι, ∑ j : ι, (B i j).im * g (EI i j) := by
-    simp only [Finset.sum_add_distrib]
-  rw [hadd]
-  ring
-
-omit [DecidableEq ι] [Fintype X] in
-/-- Helper: an unnormalized PSD upper bound `Y` with `Re Tr(Y) ≤ t` (`t > 0`) implies
-`t ∈ minEntropyWitnessSet p ρ`. -/
-private theorem mem_minEntropyWitnessSet_of_posSemidef_le (p : PMF X) {ρ : X → Matrix ι ι ℂ}
-    (hρ : ∀ x, IsDensityMatrix (ρ x)) {t : ℝ} (ht : 0 < t)
-    {Y : Matrix ι ι ℂ} (hY : Y.PosSemidef) (htr : Y.trace.re ≤ t)
-    (hle : ∀ x, (p x).toReal • ρ x ≤ Y) :
-    t ∈ minEntropyWitnessSet p ρ := by
-  classical
-  have hι : Nonempty ι := nonempty_of_isDensityMatrix (hρ p.support_nonempty.some)
-  have hcard_pos : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
-  let r : ℝ := t - Y.trace.re
-  have hr : 0 ≤ r := sub_nonneg.mpr htr
-  let Y' : Matrix ι ι ℂ := Y + (r / Fintype.card ι) • (1 : Matrix ι ι ℂ)
-  have hY'_psd : Y'.PosSemidef := hY.add (Matrix.PosSemidef.one.smul (div_nonneg hr hcard_pos.le))
-  have hY'_tr : Y'.trace = (t : ℂ) := by
-    have hY_tr : ((Y.trace.re : ℝ) : ℂ) = Y.trace := hY.isHermitian.ofReal_re_trace
-    have htr1 : Y'.trace = Y.trace + ((r / Fintype.card ι : ℝ) : ℂ) * (Fintype.card ι : ℂ) := by
-      simp only [Y', Matrix.trace_add, Matrix.trace_smul, Matrix.trace_one, Complex.real_smul]
-    rw [htr1, ← hY_tr]
-    have hne : (Fintype.card ι : ℂ) ≠ 0 := by exact_mod_cast hcard_pos.ne'
-    dsimp only [r]
-    push_cast
-    field_simp [hne]
-    ring
-  let σ : Matrix ι ι ℂ := t⁻¹ • Y'
-  have hσ : IsDensityMatrix σ := by
-    refine ⟨hY'_psd.smul (inv_nonneg.mpr ht.le), ?_⟩
-    rw [Matrix.trace_smul, hY'_tr, Complex.real_smul, ← Complex.ofReal_mul, inv_mul_cancel₀ ht.ne',
-      Complex.ofReal_one]
-  refine ⟨ht, σ, hσ, fun x => (hle x).trans ?_⟩
-  have hts : t • σ = Y' := by
-    dsimp only [σ]
-    rw [smul_smul, mul_inv_cancel₀ ht.ne', one_smul]
-  rw [hts, Matrix.le_iff]
-  simpa only [Y', add_sub_cancel_left] using
-    Matrix.PosSemidef.one.smul (div_nonneg hr hcard_pos.le)
-
 /-- **Strong duality (König–Renner–Schaffner 2009; locator not verified)**:
 the optimal POVM guessing probability equals `2^{-H_min(X | E)_ρ}` for every finite-dimensional
-classical–quantum state. Proved via finite-dimensional Hahn–Banach separation on the closed
-convex set of tuples dominated by a bounded-trace positive semidefinite matrix. -/
+classical–quantum state, obtained via `Cslib.Quantum.POVM.exists_optimal_trace_certificate`. -/
 theorem guessingProb_eq_rpow_neg_condMinEntropy (p : PMF X) {ρ : X → Matrix ι ι ℂ}
     (hρ : ∀ x, IsDensityMatrix (ρ x)) :
     guessingProb p ρ = (2 : ℝ) ^ (-condMinEntropy p ρ) := by
-  classical
   apply le_antisymm (guessingProb_le_rpow_neg_condMinEntropy p hρ)
   rw [rpow_neg_condMinEntropy p hρ]
-  by_contra hlt
-  push Not at hlt
-  set cStar := minEntropyFactor p ρ
-  set t : ℝ := (guessingProb p ρ + cStar) / 2 with ht_def
-  have hg_nn : 0 ≤ guessingProb p ρ := guessingProb_nonneg p hρ
-  have hcStar_pos : 0 < cStar := minEntropyFactor_pos p hρ
-  have ht_pos : 0 < t := by linarith
-  have ht_lt : t < cStar := by linarith
-  have ht_gt : guessingProb p ρ < t := by linarith
-  let K : Set (X → ι → ι → ℂ) :=
-    {B | ∃ Y : ι → ι → ℂ, (Matrix.of Y).PosSemidef ∧ (Matrix.of Y).trace.re ≤ t ∧
-      ∀ x, Matrix.of (B x) ≤ Matrix.of Y}
-  have hK_conv : Convex ℝ K := by
-    rintro B₁ ⟨Y₁, hY₁, ht₁, hle₁⟩ B₂ ⟨Y₂, hY₂, ht₂, hle₂⟩ a b ha hb hab
-    refine ⟨a • Y₁ + b • Y₂, (hY₁.smul ha).add (hY₂.smul hb), ?_, fun x => ?_⟩
-    · have htr : (Matrix.of (a • Y₁ + b • Y₂)).trace.re =
-          a * (Matrix.of Y₁).trace.re + b * (Matrix.of Y₂).trace.re := by
-        change (a • Matrix.of Y₁ + b • Matrix.of Y₂).trace.re = _
-        rw [Matrix.trace_add, Matrix.trace_smul, Matrix.trace_smul, Complex.add_re,
-          Complex.smul_re, Complex.smul_re, smul_eq_mul, smul_eq_mul]
-      rw [htr]
-      nlinarith
-    · rw [Matrix.le_iff]
-      have heq : Matrix.of (a • Y₁ + b • Y₂) - Matrix.of ((a • B₁ + b • B₂) x) =
-          a • (Matrix.of Y₁ - Matrix.of (B₁ x)) + b • (Matrix.of Y₂ - Matrix.of (B₂ x)) := by
-        ext i j
-        simp only [Matrix.sub_apply, Matrix.add_apply, Matrix.smul_apply, Matrix.of_apply,
-          Pi.add_apply, Pi.smul_apply, Complex.real_smul]
-        ring
-      rw [heq]
-      exact ((Matrix.le_iff.mp (hle₁ x)).smul ha).add ((Matrix.le_iff.mp (hle₂ x)).smul hb)
-  have hK_closed : IsClosed K := by
-    rw [← isSeqClosed_iff_isClosed]
-    intro Bn B hBn hlim
-    choose Yn hYn_psd hYn_tr hYn_le using hBn
-    obtain ⟨Y, ⟨hY_psd, hY_tr⟩, φ, hφ_mono, hφ_lim⟩ :=
-      (isCompact_posSemidef_re_trace_le t).tendsto_subseq (x := Yn) (fun n => ⟨hYn_psd n, hYn_tr n⟩)
-    refine ⟨Y, hY_psd, hY_tr, fun x => ?_⟩
-    rw [Matrix.le_iff]
-    have hBx : Filter.Tendsto (fun n => Bn (φ n) x) Filter.atTop (nhds (B x)) :=
-      ((continuous_apply x).tendsto B).comp (hlim.comp hφ_mono.tendsto_atTop)
-    exact isClosed_setOfPred_posSemidef.mem_of_tendsto (hφ_lim.sub hBx)
-      (Filter.Eventually.of_forall fun n => Matrix.le_iff.mp (hYn_le (φ n) x))
-  let A : X → ι → ι → ℂ := fun x i j => ((p x).toReal • ρ x) i j
-  have hA_not : A ∉ K := by
-    rintro ⟨Y, hY_psd, hY_tr, hY_le⟩
-    have hmem : t ∈ minEntropyWitnessSet p ρ :=
-      mem_minEntropyWitnessSet_of_posSemidef_le p hρ ht_pos hY_psd hY_tr hY_le
-    exact ht_lt.not_ge (csInf_le (bddBelow_minEntropyWitnessSet p hρ) hmem)
-  obtain ⟨f, u, hfu_lt, hfu_gt⟩ := geometric_hahn_banach_closed_point hK_conv hK_closed hA_not
-  let coord (x : X) : (ι → ι → ℂ) →ₗ[ℝ] ℝ :=
-    f.toLinearMap.comp (LinearMap.single ℝ (fun _ : X => ι → ι → ℂ) x)
-  let H (x : X) : Matrix ι ι ℂ := rieszHerm (coord x)
-  have hH_herm (x : X) : (H x).IsHermitian := rieszHerm_isHermitian (coord x)
-  have hf_eq (B : X → ι → ι → ℂ) (hB : ∀ x, (Matrix.of (B x)).IsHermitian) :
-      f B = ∑ x : X, (H x * Matrix.of (B x)).trace.re := by
-    have hdecomp : B = ∑ x : X, LinearMap.single ℝ (fun _ : X => ι → ι → ℂ) x (B x) := by
-      funext x
-      simp only [Finset.sum_apply, LinearMap.single_apply]
-      rw [Finset.sum_eq_single x (fun y _ hy => by simp [Ne.symm hy]) (by simp)]
-      simp only [Pi.single_eq_same]
-    conv_lhs => rw [hdecomp]
-    rw [map_sum]
-    exact Finset.sum_congr rfl fun x _ => (rieszHerm_re_trace_eq (coord x) (hB x)).symm
-  have h0_mem : (0 : X → ι → ι → ℂ) ∈ K := by
-    refine ⟨0, Matrix.PosSemidef.zero, ?_, fun _ => le_rfl⟩
-    simp only [Matrix.of_zero, Matrix.trace_zero, Complex.zero_re]
-    exact ht_pos.le
-  have hu_pos : 0 < u := by
-    have h0 := hfu_lt 0 h0_mem
-    rwa [map_zero] at h0
-  have hH_psd (x₀ : X) : (H x₀).PosSemidef := by
-    refine Matrix.PosSemidef.of_re_dotProduct_mulVec_nonneg (hH_herm x₀) fun v => ?_
-    by_contra hneg
-    push Not at hneg
-    let P : Matrix ι ι ℂ := pureState (WithLp.toLp 2 v)
-    have hP_psd : P.PosSemidef := posSemidef_pureState _
-    have htrP : (H x₀ * P).trace.re = (star v ⬝ᵥ (H x₀ *ᵥ v)).re := by
-      dsimp only [P]
-      rw [trace_mul_pureState]
-    have hnegP : (H x₀ * P).trace.re < 0 := htrP.symm ▸ hneg
-    let r : ℝ := (u + 1) / (-(H x₀ * P).trace.re)
-    have hr_pos : 0 < r := div_pos (by linarith) (by linarith)
-    let Pf : ι → ι → ℂ := fun i j => P i j
-    let B : X → ι → ι → ℂ := fun x => if x = x₀ then -(r • Pf) else 0
-    have hB_mem : B ∈ K := by
-      refine ⟨0, Matrix.PosSemidef.zero, ?_, fun x => ?_⟩
-      · simp only [Matrix.of_zero, Matrix.trace_zero, Complex.zero_re]
-        exact ht_pos.le
-      · rw [Matrix.le_iff]
-        by_cases hx : x = x₀
-        · have hBx : Matrix.of (B x) = -(r • P) := by
-            ext i j
-            simp only [B, hx, ite_true, Matrix.of_apply, Pi.neg_apply, Pi.smul_apply, Pf,
-              Matrix.neg_apply, Matrix.smul_apply]
-          rw [Matrix.of_zero, hBx, zero_sub, neg_neg]
-          exact hP_psd.smul hr_pos.le
-        · have hBx : Matrix.of (B x) = 0 := by
-            ext i j
-            simp only [B, hx, ite_false, Matrix.of_apply, Pi.zero_apply, Matrix.zero_apply]
-          rw [Matrix.of_zero, hBx, sub_self]
-          exact Matrix.PosSemidef.zero
-    have hB_herm (x : X) : (Matrix.of (B x)).IsHermitian := by
-      by_cases hx : x = x₀
-      · have hBx : Matrix.of (B x) = -(r • P) := by
-          ext i j
-          simp only [B, hx, ite_true, Matrix.of_apply, Pi.neg_apply, Pi.smul_apply, Pf,
-            Matrix.neg_apply, Matrix.smul_apply]
-        rw [hBx]
-        exact (hP_psd.isHermitian.smul (IsSelfAdjoint.all r)).neg
-      · have hBx : Matrix.of (B x) = 0 := by
-          ext i j
-          simp only [B, hx, ite_false, Matrix.of_apply, Pi.zero_apply, Matrix.zero_apply]
-        rw [hBx]
-        exact isHermitian_zero
-    have hfB : f B = -r * (H x₀ * P).trace.re := by
-      rw [hf_eq B hB_herm, Finset.sum_eq_single x₀
-        (fun y _ hy => by
-          have hBy : Matrix.of (B y) = 0 := by
-            ext i j
-            simp only [B, hy, ite_false, Matrix.of_apply, Pi.zero_apply, Matrix.zero_apply]
-          rw [hBy, Matrix.mul_zero, Matrix.trace_zero, Complex.zero_re]) (by simp)]
-      have hBx0 : Matrix.of (B x₀) = -(r • P) := by
-        ext i j
-        simp only [B, ite_true, Matrix.of_apply, Pi.neg_apply, Pi.smul_apply, Pf,
-          Matrix.neg_apply, Matrix.smul_apply]
-      rw [hBx0, Matrix.mul_neg, Matrix.mul_smul, Matrix.trace_neg, Matrix.trace_smul,
-        Complex.neg_re, Complex.smul_re, smul_eq_mul]
-      ring
-    have hlt_u : f B < u := hfu_lt B hB_mem
-    rw [hfB] at hlt_u
-    have heval : -r * (H x₀ * P).trace.re = u + 1 := by
-      dsimp only [r]
-      have hne : -(H x₀ * P).trace.re ≠ 0 := by linarith
-      calc -((u + 1) / -(H x₀ * P).trace.re) * (H x₀ * P).trace.re
-          = (u + 1) / -(H x₀ * P).trace.re * -(H x₀ * P).trace.re := by ring
-        _ = u + 1 := div_mul_cancel₀ (u + 1) hne
-    linarith
-  let S : Matrix ι ι ℂ := ∑ x : X, H x
-  have hS_herm : S.IsHermitian := by
-    simpa only [S, Matrix.IsHermitian, Matrix.conjTranspose_sum] using
-      Finset.sum_congr rfl fun x (_ : x ∈ Finset.univ) => (hH_herm x).eq
-  have hS_le : S ≤ (u / t) • (1 : Matrix ι ι ℂ) := by
-    rw [hS_herm.le_smul_one_iff_eigenvalues_le]
-    intro k
-    let v : EuclideanSpace ℂ ι := hS_herm.eigenvectorBasis k
-    have hv_norm : ‖v‖ = 1 := hS_herm.eigenvectorBasis.orthonormal.1 k
-    let Y : Matrix ι ι ℂ := t • pureState v
-    have hY_psd : Y.PosSemidef := (posSemidef_pureState v).smul ht_pos.le
-    have hY_tr : Y.trace.re ≤ t := by
-      simp only [Y, Matrix.trace_smul, trace_pureState, hv_norm, one_pow, Complex.ofReal_one,
-        Complex.real_smul, mul_one, Complex.ofReal_re, le_refl]
-    let Yf : ι → ι → ℂ := fun i j => Y i j
-    let B : X → ι → ι → ℂ := fun _ => Yf
-    have hB_mem : B ∈ K := ⟨Yf, hY_psd, hY_tr, fun _ => le_rfl⟩
-    have hfB_lt : f B < u := hfu_lt B hB_mem
-    have hfB_eq : f B = t * hS_herm.eigenvalues k := by
-      rw [hf_eq B fun _ => hY_psd.isHermitian]
-      calc (∑ x : X, (H x * Y).trace.re)
-          = (S * Y).trace.re := by
-            simp only [S, Finset.sum_mul, Matrix.trace_sum, Complex.re_sum]
-        _ = t * (S * pureState v).trace.re := by
-            simp only [Y, Matrix.mul_smul, Matrix.trace_smul, Complex.smul_re, smul_eq_mul]
-        _ = t * (star v.ofLp ⬝ᵥ (S *ᵥ v.ofLp)).re := by
-            rw [trace_mul_pureState]
-        _ = t * hS_herm.eigenvalues k := by
-            have heig : S *ᵥ v.ofLp = (hS_herm.eigenvalues k : ℂ) • v.ofLp :=
-              hS_herm.mulVec_eigenvectorBasis k
-            have hvv : (star v.ofLp ⬝ᵥ v.ofLp).re = 1 := by
-              have hre := Matrix.re_star_dotProduct_self v.ofLp
-              rw [RCLike.re_to_complex, ← EuclideanSpace.norm_sq_eq, hv_norm, one_pow] at hre
-              exact hre
-            rw [heig, dotProduct_smul, smul_eq_mul, Complex.re_ofReal_mul, hvv, mul_one]
-    rw [hfB_eq] at hfB_lt
-    exact ((lt_div_iff₀' ht_pos).mpr hfB_lt).le
-  let x₀ : X := p.support_nonempty.some
-  let Slack : Matrix ι ι ℂ := 1 - (t / u) • S
-  have hSlack_psd : Slack.PosSemidef := by
-    have htu_pos : 0 < t / u := div_pos ht_pos hu_pos
-    have hmul_one : (t / u) * (u / t) = 1 := by field_simp [ht_pos.ne', hu_pos.ne']
-    have hrew : Slack = (t / u) • ((u / t) • (1 : Matrix ι ι ℂ) - S) := by
-      dsimp only [Slack]
-      rw [smul_sub, smul_smul, hmul_one, one_smul]
-    rw [hrew]
-    exact (Matrix.le_iff.mp hS_le).smul htu_pos.le
-  let M : POVM X ι :=
-    { effect x := (t / u) • H x + if x = x₀ then Slack else 0
-      posSemidef x := by
-        refine ((hH_psd x).smul (div_pos ht_pos hu_pos).le).add ?_
-        split_ifs
-        · exact hSlack_psd
-        · exact Matrix.PosSemidef.zero
-      sum_effect := by
-        rw [Finset.sum_add_distrib, ← Finset.smul_sum]
-        simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-        change (t / u) • S + (1 - (t / u) • S) = 1
-        abel }
-  have hA_herm (x : X) : (Matrix.of (A x)).IsHermitian :=
-    ((hρ x).posSemidef.smul ENNReal.toReal_nonneg).isHermitian
-  have hM_ge : t < guessingProbOf p ρ M := by
-    have hslack_nn : 0 ≤ (Slack * ((p x₀).toReal • ρ x₀)).trace.re := by
-      simpa only [RCLike.re_to_complex] using
-        hSlack_psd.re_trace_mul_nonneg ((hρ x₀).posSemidef.smul ENNReal.toReal_nonneg)
-    have hM_eq : guessingProbOf p ρ M =
-        (t / u) * f A + (Slack * ((p x₀).toReal • ρ x₀)).trace.re := by
-      rw [hf_eq A hA_herm, Finset.mul_sum]
-      have hterm (x : X) : (p x).toReal * M.densityProb (ρ x) x =
-          (t / u) * (H x * ((p x).toReal • ρ x)).trace.re +
-            if x = x₀ then (Slack * ((p x₀).toReal • ρ x₀)).trace.re else 0 := by
-        rw [← M.densityProb_smul, POVM.densityProb]
-        change (((t / u) • H x + if x = x₀ then Slack else 0) * ((p x).toReal • ρ x)).trace.re = _
-        rw [Matrix.add_mul, Matrix.trace_add, Complex.add_re, Matrix.smul_mul, Matrix.trace_smul,
-          Complex.smul_re, smul_eq_mul]
-        congr 1
-        split_ifs with hx
-        · subst hx
-          rfl
-        · simp only [Matrix.zero_mul, Matrix.trace_zero, Complex.zero_re]
-      unfold guessingProbOf
-      rw [Finset.sum_congr rfl fun x _ => hterm x, Finset.sum_add_distrib]
-      simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-      rfl
-    rw [hM_eq]
-    have htu_fA : t < (t / u) * f A := by
-      have h1 : (t / u) * u < (t / u) * f A :=
-        mul_lt_mul_of_pos_left hfu_gt (div_pos ht_pos hu_pos)
-      rwa [div_mul_cancel₀ t hu_pos.ne'] at h1
-    linarith
-  have hM_le : guessingProbOf p ρ M ≤ guessingProb p ρ := guessingProbOf_le_guessingProb p hρ M
-  linarith
+  obtain ⟨T, _, _, _, hT⟩ := exists_optimal_povm_and_witness p hρ
+  exact hT ▸ guessingProbOf_le_guessingProb p hρ T
 
 /-- Operational formula `H_min(X | E)_ρ = -log₂ (p_guess(X | E)_ρ)`
 (König–Renner–Schaffner 2009; locator not verified). -/
