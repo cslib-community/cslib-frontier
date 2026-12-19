@@ -1166,31 +1166,36 @@ example :
   · simp [EagerIdealState.applyImpersonate]
   · simp [EagerIdealState.applyAbort]
 
-/-- Concrete 1-query `.storePwdFile` non-vacuity check: `idealLocalStep false` and
-`idealEagerStep` agree via `eval_idealLocal_eq_idealEager` and both output `PMF.pure true` at
-`κ = 128` from an external `module`. -/
+/-- Concrete 2-query non-vacuity check under `C = {0}` at `κ = 128`: honest client `1` stores a
+password file for `uid`, then the network reads it via `readPwdFile uid` and checks that a
+non-empty `(salt, rw)` pair is returned. `eval_idealLocal_eq_idealEager` equates the lazy
+`idealLocalStep false` draw at `readPwdFile` with the eager `idealEagerStep` draw at `storePwdFile`,
+and both yield `PMF.pure true`. -/
 example :
+    let uid : APAKEUserId := ⟨[true]⟩
     let Z : Environment 2 APAKEInput (APAKEOutput (List Bool))
         (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
         (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) :=
       fun _ _ => do
-        let r : Option (APAKEOutput (List Bool)) ←
+        let _ : Option (APAKEOutput (List Bool)) ←
           ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
-            (.inl (0, .storePwdFile ⟨[true]⟩ [false]))
-        pure r.isNone
+            (.inl (1, .storePwdFile uid [false]))
+        let r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
+          ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+            (.inr (.inr (.outer (.readPwdFile uid))))
+        pure (match r with | .inr (.inl (.pwdFile (some _))) => true | _ => false)
     (ProbOracleComp.runWith (idealLocalStep false (fun _ => 128) (fun _ => 128) (fun _ => 128)
-        (fun _ => 128) 128 ∅) (Z 128 []) (idealLocalInit 128 ∅)).map Prod.fst = PMF.pure true ∧
+        (fun _ => 128) 128 {0}) (Z 128 []) (idealLocalInit 128 {0})).map Prod.fst = PMF.pure true ∧
       (ProbOracleComp.runWith (idealEagerStep (fun _ => 128) (fun _ => 128) (fun _ => 128)
-        (fun _ => 128) 128 ∅) (Z 128 []) eagerIdealInit).map Prod.fst = PMF.pure true := by
-  intro Z
+        (fun _ => 128) 128 {0}) (Z 128 []) eagerIdealInit).map Prod.fst = PMF.pure true := by
+  intro uid Z
   have hEq := eval_idealLocal_eq_idealEager (fun _ => 128) (fun _ => 128) (fun _ => 128)
-    (fun _ => 128) ∅ Z 128 []
-  have hLoc : (ProbOracleComp.runWith (idealLocalStep false (fun _ => 128) (fun _ => 128)
-      (fun _ => 128) (fun _ => 128) 128 ∅) (Z 128 []) (idealLocalInit 128 ∅)).map Prod.fst =
-      PMF.pure true := by
-    simp [Z, ProbOracleComp.runWith_query, idealLocalStep, fapakeStaticOnInput, fapakeOnInput,
-      APAKEState.isCorrupt, APAKEState.getFile, idealLocalInit]
-  exact ⟨hLoc, hEq.symm.trans hLoc⟩
+    (fun _ => 128) {0} Z 128 []
+  have hEag : (ProbOracleComp.runWith (idealEagerStep (fun _ => 128) (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) 128 {0}) (Z 128 []) eagerIdealInit).map Prod.fst = PMF.pure true := by
+    simp [Z, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealEagerStep,
+      eagerIdealInit, PMF.map_bind, PMF.bind_map, PMF.pure_map, PMF.bind_const]
+  exact ⟨hEq.trans hEag, hEag⟩
 
 end LocalIdealEagerWitnesses
 
