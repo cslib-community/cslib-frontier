@@ -25,11 +25,6 @@ advantage bounded by the probability of the bad event ([BonehShoup2023], Theorem
   `(Game.advantage : ℝ)`, `Encryption.advantage`, `Experiment.advantage`, `Game.succProbability`,
   and `CloseTo` goals.
 
-## Main results
-
-* `Cslib.Crypto.Game.coe_advantage_bind_le_of_eq_on`: real-valued mixture until-bad bridge from
-  `Cslib.Interactive.CloseTo.bind_of_eq_on`.
-
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
@@ -37,25 +32,6 @@ advantage bounded by the probability of the bad event ([BonehShoup2023], Theorem
 -/
 
 public section
-
-namespace Cslib.Crypto.Game
-
-open Probability
-open scoped ENNReal NNReal
-
-/-- Real-valued mixture until-bad bound: two game families agreeing on `μ.support` outside `bad`
-have distinguishing advantage at most `(μ.toOuterMeasure bad).toReal`. -/
-theorem coe_advantage_bind_le_of_eq_on {α : Type} (μ : PMF α) (f g : α → Game) (bad : Set α)
-    {B : ℝ} (hagree : ∀ a ∈ μ.support, a ∉ bad → f a = g a)
-    (hB : (μ.toOuterMeasure bad).toReal ≤ B) :
-    (advantage (μ.bind f) (μ.bind g) : ℝ) ≤ B := by
-  have hadv : (advantage (μ.bind f) (μ.bind g) : ℝ≥0∞) ≤ μ.toOuterMeasure bad :=
-    closeTo_iff_coe_advantage_le.mp (Interactive.CloseTo.bind_of_eq_on μ f g bad hagree)
-  have htoReal := ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top μ bad) hadv
-  rw [ENNReal.coe_toReal] at htoReal
-  exact htoReal.trans hB
-
-end Cslib.Crypto.Game
 
 namespace Cslib.Tactic.GameHop.UntilBad
 
@@ -349,10 +325,22 @@ private meta def tryMixtureUntilBad? (goal : MVarId) (info : ParsedGoal)
       mkFreshExprSyntheticOpaqueMVar ty `hagree
     let (fullPrf, agreeM, hBM) ← match curInfo.mode with
       | .advReal => do
-        let base := mkAppN (mkConst ``Game.coe_advantage_bind_le_of_eq_on)
-          #[α, μL, f', g', badSet, curBound]
-        let (mvars, _, _) ← forallMetaTelescope (← inferType base)
-        pure (mkAppN base mvars, mvars[0]!, mvars[1]!)
+        let agreeM ← mkAgreeM
+        let hCt ← mkAppM ``Cslib.Interactive.CloseTo.bind_of_eq_on #[μL, f', g', badSet, agreeM]
+        let hIff ← mkAppOptM ``Game.closeTo_iff_coe_advantage_le
+          #[some curInfo.lhs, some curInfo.rhs, some (← inferType hCt).getAppArgs[3]!]
+        let hAdv ← mkAppM ``Iff.mp #[hIff, hCt]
+        let hNeTop ← mkAppM ``Cslib.Probability.PMF.toOuterMeasure_ne_top #[μL, badSet]
+        let hMono ← mkAppM ``ENNReal.toReal_mono #[hNeTop, hAdv]
+        let advExpr ← mkAppM ``Game.advantage #[curInfo.lhs, curInfo.rhs]
+        let hEq ← mkAppM ``ENNReal.coe_toReal #[advExpr]
+        let leReal ← mkAppOptM ``LE.le #[some (mkConst ``Real), none]
+        let hMono' ← mkEqMP (← mkCongrFun (← mkCongrArg leReal hEq)
+          (← mkAppM ``ENNReal.toReal #[(← inferType hCt).getAppArgs[3]!])) hMono
+        let hBM ← mkFreshExprSyntheticOpaqueMVar
+          (← mkAppM ``LE.le #[← mkAppM ``ENNReal.toReal #[(← inferType hCt).getAppArgs[3]!],
+            curBound]) `hbad
+        pure (← mkAppM ``le_trans #[hMono', hBM], agreeM, hBM)
       | .advNNReal | .closeTo _ => do
         let agreeM ← mkAgreeM
         let hCt ← mkAppM ``Cslib.Interactive.CloseTo.bind_of_eq_on #[μL, f', g', badSet, agreeM]
