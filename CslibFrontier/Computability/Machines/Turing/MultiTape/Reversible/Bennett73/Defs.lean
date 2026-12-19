@@ -25,16 +25,16 @@ simulator [Bennett1973], supporting
 
 * `Turing.MultiTapeTM.Bennett73Internal.HistRecord`, `histWidth`, `encodeHist`, `decodeHist?`:
   fixed-width binary history-record encoding for live steps of `normalizeBoundaryTM`.
-* `Turing.MultiTapeTM.Bennett73Internal.State`: finite control state space of the simulator.
-* `Turing.MultiTapeTM.Bennett73Internal.tr`, `tm`: transition function and `(k + 1)`-work-tape
+* `Turing.MultiTapeTM.Bennett73Internal.B73State`: finite control state space of the simulator.
+* `Turing.MultiTapeTM.Bennett73Internal.b73Tr`, `b73TM`: transition function and `(k + 1)`-work-tape
   machine.
 
 ## Main results
 
 * `Turing.MultiTapeTM.Bennett73Internal.histWidth_pos`, `histWidth_le`.
-* `Turing.MultiTapeTM.Bennett73Internal.tm_tr_state_props`: zero-in-degree `boot` and unique
+* `Turing.MultiTapeTM.Bennett73Internal.b73TM_tr_state_props`: zero-in-degree `boot` and unique
   halting/emitting state family `finishHalt`.
-* `Turing.MultiTapeTM.Bennett73Internal.tm_isReversible_of_noClamp`: local transition-table
+* `Turing.MultiTapeTM.Bennett73Internal.b73TM_isReversible_of_noClamp`: local transition-table
   invertibility reduction to `NoInputClamp`.
 
 ## References
