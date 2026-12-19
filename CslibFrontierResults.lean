@@ -593,6 +593,7 @@ import CslibFrontierResults.Entries.VinodchandranPP
 import CslibFrontierResults.Entries.PaulTarjanCeloni
 import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.CircuitBounds
+import CslibFrontierResults.Entries.EFAStateElimination
 import CslibFrontierResults.Entries.SetFamily
 import CslibFrontierResults.Entries.LaurentMassart
 import CslibFrontierResults.Entries.MatrixRigidity

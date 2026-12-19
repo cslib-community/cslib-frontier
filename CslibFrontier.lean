@@ -8163,6 +8163,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterminis
 public import CslibFrontier.Foundations.Data.Matrix.Permanent
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.PolynomialEvaluation
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.UniversalSimulation
+public import CslibFrontier.Computability.Automata.EFA
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum
 public import CslibFrontier.Foundations.Combinatorics.Young.SuccessiveRanks
 public import CslibFrontier.Computability.Circuit.Fusion.Graph
