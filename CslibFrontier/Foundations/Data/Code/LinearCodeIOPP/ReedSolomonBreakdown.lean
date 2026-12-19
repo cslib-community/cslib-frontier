@@ -7,37 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Data.Nat.Choose.Basic
-public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CountingHelpers
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.EisensteinCollision
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonDual
 import CslibFrontier.Foundations.Data.Finset.OffDiag
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Algebra.Order.Group.Unbundled.Int
-import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Degree.Operations
-import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.Polynomial.Monic
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Finset.Prod
-import Mathlib.LinearAlgebra.Lagrange
-import Mathlib.Order.Interval.Finset.Nat
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Super-Linear Exception Sets for Reed–Solomon Codes at Half the Minimum Distance
@@ -202,11 +182,8 @@ private lemma rs_syndrome_dist_ge_four {F : Type*} [Field F] [DecidableEq F] {N 
   let z := u₁ - v₁
   let E := Finset.univ.filter (fun i : Fin N => z i ≠ 0)
   have hE_le : E.card ≤ 3 := by
-    have hEq : E = Finset.univ.filter (fun i : Fin N => u₁ i ≠ v₁ i) := by
-      ext i
-      simp only [E, z, Finset.mem_filter, Finset.mem_univ, true_and, Pi.sub_apply, sub_ne_zero]
-    rw [hEq]
-    change hammingDist u₁ v₁ ≤ 3
+    change hammingNorm (u₁ - v₁) ≤ 3
+    rw [Cslib.ForMathlib.hammingNorm_sub]
     omega
   have hz_syn : ∀ m : Fin 5,
       ∑ i : Fin N, (z i * w i) * (α i) ^ (m : ℕ) =

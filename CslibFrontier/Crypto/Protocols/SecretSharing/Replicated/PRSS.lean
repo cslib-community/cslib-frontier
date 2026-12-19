@@ -13,14 +13,13 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Replicated
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Foundations.Data.BitString.List.AppendXor
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -133,12 +132,6 @@ private theorem listXor_cons_pair {n : ℕ} (w : List Bool) (ws : List (List Boo
     BitString.listXor n [w, BitString.listXor n ws] = BitString.listXor n (w :: ws) := by
   rw [BitString.listXor_pair, ofList_listXor_eq_sum, listXor_eq_ofFn_sum_list,
     List.map_cons, List.sum_cons]
-
-private theorem listXor_append {n : ℕ} (xs ys : List (List Bool)) :
-    BitString.listXor n (xs ++ ys) =
-      BitString.listXor n [BitString.listXor n xs, BitString.listXor n ys] := by
-  rw [listXor_eq_ofFn_sum_list, BitString.listXor_pair, List.map_append, List.sum_append,
-    ofList_listXor_eq_sum, ofList_listXor_eq_sum]
 
 private theorem listXor_perm {n : ℕ} {xs ys : List (List Bool)} (hperm : xs.Perm ys) :
     BitString.listXor n xs = BitString.listXor n ys := by
@@ -278,17 +271,7 @@ private theorem isOraclePPT_sampleSimulate {Op : Type} [DecidableEq Op]
     IsOraclePPT encBool (fun n _ => do
       let keysVis ← ProbOracleComp.sample (BitString.sampleList (tVis * n))
       ProbOracleComp.simulate (handler n keysVis) (adversary n keysVis)) := by
-  have hsim := hadversary.isOraclePPTOn_simulate
-    (input := encProd (encProd encUnary encBits) encBits) (operationEncoding := opEnc)
-    (handler := fun (caller : (ℕ × List Bool) × List Bool) (req : Op × List Bool) =>
-      handler caller.1.1 caller.2 req)
-    (prepare := fun caller : (ℕ × List Bool) × List Bool => (caller.1.1, caller.2))
-    (by realize_ppt) hhandler
-  have hsample : IsOraclePPTOn (Operation := Fin tHid) (encProd encUnary encBits) encBits
-      (fun input : ℕ × List Bool =>
-        ProbOracleComp.sample (BitString.sampleList (tVis * input.1))) := by
-    realize_ppt
-  exact (hsample.bind_with hsim).isOraclePPT
+  realize_oracle_ppt
 
 end OperationalHelpers
 
@@ -487,7 +470,7 @@ private theorem eval_selectedWordRealGame_eq_prfMultiRealGame {Op : Type}
     refine Eq.trans (listXor_perm
       (((perm_ofFn_maxUnqual_append A B).filter fun T => pred op T).map
         fun T => prfOracle family n (List.ofFn (combineWordKeys A B keysVis keysHid T)) query)) ?_
-    simp only [List.filter_append, List.map_append, listXor_append,
+    simp only [List.filter_append, List.map_append, BitString.listXor_append,
       List.ofFn_eq_map (f := visibleSet A B), List.ofFn_eq_map (f := hiddenSet A B),
       List.filter_map, List.map_map]
     refine congrArg₂ (fun x y => BitString.listXor n [x, y]) ?_ ?_

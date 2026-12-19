@@ -32,7 +32,8 @@ indistinguishability compares `setup` with the reference-string marginal of `sim
 reference string, outputs a false statement with an accepting proof.
 
 The word-level family `WordCRSNIZK` fixes all types to bit strings and indexes the scheme by the
-security parameter. Its asymptotic notions quantify over uniform strict PPT adversaries. Zero
+security parameter. Its asymptotic notions quantify over uniform strict PPT adversaries, and `IsZK`
+also requires both simulator algorithms (`simSetup` and `simProve`) to be uniform strict PPT. Zero
 knowledge implies reference-string indistinguishability whenever true statements can be sampled
 with witnesses: the distinguisher submits a sampled statement and ignores the proof
 (`Cslib.Crypto.Protocols.WordCRSNIZK.IsZK.isCRSIndist`).
@@ -172,17 +173,31 @@ structure IsPPT (N : WordCRSNIZK) : Prop where
 def Complete (N : WordCRSNIZK) (Rel : ℕ → List Bool → List Bool → Prop) : Prop :=
   ∀ n, (N n).Complete (Rel n)
 
+open scoped Classical in
 /-- Adaptive single-theorem zero knowledge for `Rel` ([Sahai1999], MIT author PDF §2,
-Definition 2.2, PDF p. 3): every valid uniform strict PPT two-stage distinguisher, which sees the
-reference string, chooses a true statement with a witness and receives one proof, has negligible
-advantage between the honest and simulated games. Differs from Definition 2.2 in quantifying over
-uniform strict PPT machines (`TwoStage.IsPPT`) rather than non-uniform polynomial-time circuits,
-and in passing `crs` explicitly to `simProve`. -/
+Definition 2.2, PDF p. 3): both simulator algorithms `simSetup` and `simProve` are uniform strict
+PPT, and every valid uniform strict PPT two-stage distinguisher, which sees the reference string,
+chooses a true statement with a witness and receives one proof, has negligible advantage between the
+honest and simulated games. Differs from Definition 2.2 in quantifying over uniform strict PPT
+machines (`IsPPTOn` and `TwoStage.IsPPT`) rather than non-uniform polynomial-time circuits, and in
+passing `crs` explicitly to `simProve`. Score an invalid chooser as zero at that parameter
+only. In particular, an empty relation at one length cannot hide leakage at other lengths. -/
 def IsZK (N : WordCRSNIZK) (Rel : ℕ → List Bool → List Bool → Prop) : Prop :=
-  ∀ D : ℕ → TwoStage (List Bool) (List Bool × List Bool) (List Bool) Bool (List Bool),
-    TwoStage.IsPPT encBits (encProd encBits encBits) encBits encBool encBits D →
-    (∀ n, CRSNIZK.ValidZKAdversary (Rel n) (D n)) →
-    Negligible fun n => (N n).zkAdvantage (D n)
+  IsPPTOn encUnary (encProd encBits encBits) (fun n => (N n).simSetup) ∧
+    IsPPTOn encCallInput encBits (fun (n, crs, trap, x) => (N n).simProve crs trap x) ∧
+    ∀ D : ℕ → TwoStage (List Bool) (List Bool × List Bool) (List Bool) Bool (List Bool),
+      TwoStage.IsPPT encBits (encProd encBits encBits) encBits encBool encBits D →
+      Negligible fun n =>
+        if CRSNIZK.ValidZKAdversary (Rel n) (D n) then (N n).zkAdvantage (D n) else 0
+
+/-- Eventually valid distinguishers have negligible unguarded advantage. -/
+theorem IsZK.negligible_of_eventually_valid {N : WordCRSNIZK}
+    {Rel : ℕ → List Bool → List Bool → Prop} (hZK : N.IsZK Rel)
+    (D : ℕ → TwoStage (List Bool) (List Bool × List Bool) (List Bool) Bool (List Bool))
+    (hD : TwoStage.IsPPT encBits (encProd encBits encBits) encBits encBool encBits D)
+    (hv : Filter.Eventually (fun n => CRSNIZK.ValidZKAdversary (Rel n) (D n)) Filter.atTop) :
+    Negligible fun n => (N n).zkAdvantage (D n) :=
+  (hZK.2.2 D hD).congr' (hv.mono fun _ hn => by simp [hn])
 
 /-- Reference-string indistinguishability: every uniform strict PPT distinguisher has negligible
 advantage between honest and simulated reference strings. -/
@@ -219,7 +234,8 @@ theorem IsZK.isCRSIndist {N : WordCRSNIZK} {Rel : ℕ → List Bool → List Boo
     intro n crs x w st h
     supp_cases h [Z] with ⟨p, hp, rfl, -⟩
     exact hRel n _ hp
-  refine (hZK Z hZ hvalid).congr fun n => ?_
+  refine (hZK.negligible_of_eventually_valid Z hZ
+    (Filter.Eventually.of_forall hvalid)).congr fun n => ?_
   simp only [CRSNIZK.zkAdvantage, CRSNIZK.crsAdvantage, distAdvantage, Experiment.advantage,
     CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment, Z, pmf_norm, PMF.bind_const]
 

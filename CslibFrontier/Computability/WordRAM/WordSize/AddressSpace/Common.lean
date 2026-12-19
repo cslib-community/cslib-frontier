@@ -34,9 +34,8 @@ clearing, flat-operation lifting, and single-word grow/shrink routines shared by
 
 ## Main results
 
-* `peak_le_left_of_seq`: source peak propagation.
-* `withClear_exec`, `sim_join`: frontier-preserving epilogue folding (supporting relation and
-  scratch-predicate transitions) and sequential composition for `SimPost`.
+* `withClear_exec`: frontier-preserving epilogue folding for `SimPost` (supporting relation and
+  scratch-predicate transitions).
 * `clearList_exec`: `CodeExecPeak` specification for `clearListCode`.
 * `ASPortRel.of_kept`: preservation of `ASPortRel` across steps preserving kept registers and
   address spaces.
@@ -53,25 +52,23 @@ open Cslib.WordRAM.Multiword.Exact (clearCode isRegOnly_clearCode exec_clearCode
 
 variable {ι : Type*} {σ : AddressSpaceSig ι}
 
-/-! ## Peak propagation and simulation postconditions -/
+@[local grind =] private theorem asData_set_regs_apply {r : ℕ} (x : AddressSpace.Data ι r)
+    (i j : Fin r) (v : ℕ) : (x.set i v).regs j = if j = i then v else x.regs j := by
+  simp [AddressSpace.Data.set, Function.update_apply]
+
+@[local grind =] private theorem asData_setAddressSpace_apply [DecidableEq ι] {r : ℕ}
+    (x : AddressSpace.Data ι r) (t p : ι) (bank : WordRAM.AddressSpace) :
+    (x.setAddressSpace t bank).addressSpaces p = if p = t then bank else x.addressSpaces p := by
+  simp [AddressSpace.Data.setAddressSpace, Function.update_apply]
+
+/-! ## Packed-frontier bounds and simulation postconditions -/
 
 /-- Monotonicity of `Fits w₂ (base + packedWords s w₁ w₂)` in the logical frontier `s`. -/
-private theorem fits_packed_mono {base s₁ s₂ w₁ w₂ : ℕ}
+theorem fits_packed_mono {base s₁ s₂ w₁ w₂ : ℕ}
     (hf : Fits w₂ (base + packedWords s₂ w₁ w₂)) (hs : s₁ ≤ s₂) :
     Fits w₂ (base + packedWords s₁ w₁ w₂) := by
   have := packedWords_mono (w₁ := w₁) (w₂ := w₂) hs le_rfl
   fits
-
-/-- Left peak bound propagated backward through a sequential `CodeExecPeak` continuation. -/
-theorem peak_le_left_of_seq [DecidableEq ι] {B' : Basis} {r w T : ℕ} {S_peak : ι → ℕ}
-    {c₂ : AddressSpace.Code σ B' r} {mid post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (h₂ : ∀ y pk₁, mid y pk₁ →
-      CodeExecPeak w c₂ y (fun z pk₂ => post z (fun p => max (pk₁ p) (pk₂ p))) T)
-    (hpeak : ∀ y pk, post y pk → y.Bounded w → ∀ p, pk p ≤ S_peak p) :
-    ∀ y pk₁, mid y pk₁ → y.Bounded w → ∀ p, pk₁ p ≤ S_peak p := by
-  intro y pk₁ hy hby p
-  obtain ⟨z, pk₂, hpz, hbz⟩ := ((h₂ y pk₁ hy).post_bounded hby).exists_post
-  exact (Nat.le_max_left _ _).trans (hpeak z _ hpz hbz p)
 
 private theorem seq_eq_tail [DecidableEq ι] {R w T₁ T₂ : ℕ}
     {c₁ c₂ : AddressSpace.Code σ .exact R} {x : AddressSpace.Data ι R}
@@ -134,52 +131,6 @@ private theorem mk_sim_same {r R k w₁ w₂ : ℕ} {portIdx : ι → Fin k} {ba
     (hbg : ∀ p a, a < baseOf p → (u.addressSpaces p).mem a = (tgt.addressSpaces p).mem a) :
     SimPost w₁ w₂ portIdx baseOf sizeReg Rel (fun _ => True) tgt post u pk :=
   ⟨⟨src', _, hp, hru, fun p => (hpk p).trans (hfr p)⟩, id, hout, hbg⟩
-
-/-- Reflexive `SimPost` for `skip` and direct loop exits. -/
-theorem sim_refl {r R k w₁ w₂ : ℕ} {portIdx : ι → Fin k} {baseOf : ι → ℕ}
-    {sizeReg : Fin k → Fin R} {Rel : AddressSpace.Data ι r → AddressSpace.Data ι R → Prop}
-    {ScratchZero : AddressSpace.Data ι R → Prop}
-    {src : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι R}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hrel : Rel src tgt)
-    (hfr : ∀ p, (tgt.addressSpaces p).frontier =
-      baseOf p + packedWords (src.addressSpaces p).frontier w₁ w₂)
-    (hp : post src (fun p => (src.addressSpaces p).frontier)) :
-    SimPost w₁ w₂ portIdx baseOf sizeReg Rel ScratchZero tgt post tgt
-      (fun p => (tgt.addressSpaces p).frontier) :=
-  ⟨⟨src, _, hp, hrel, hfr⟩, id, fun _ _ => rfl, fun _ _ _ => rfl⟩
-
-/-- Compose `SimPost` across `CodeExecPeak.seq`, commuting `baseOf p + packedWords · w₁ w₂` with
-pointwise `max`. -/
-theorem sim_join [DecidableEq ι] {r R k w₁ w₂ T : ℕ} {portIdx : ι → Fin k}
-    {baseOf S_peak : ι → ℕ} {sizeReg : Fin k → Fin R}
-    {Rel : AddressSpace.Data ι r → AddressSpace.Data ι R → Prop}
-    {ScratchZero : AddressSpace.Data ι R → Prop}
-    {c₂ : AddressSpace.Code σ .exact R} {tgt : AddressSpace.Data ι R}
-    {mid post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hpeak : ∀ y pk, post y pk → y.Bounded w₁ → ∀ p, pk p ≤ S_peak p)
-    (ih₂ : ∀ y pk₁, mid y pk₁ →
-      (∀ z (pk₂ : ι → ℕ), post z (fun p => max (pk₁ p) (pk₂ p)) → z.Bounded w₁ →
-        ∀ p, pk₂ p ≤ S_peak p) →
-      ∀ {u : AddressSpace.Data ι R}, Rel y u →
-        CodeExecPeak w₂ c₂ u
-          (SimPost w₁ w₂ portIdx baseOf sizeReg Rel ScratchZero u
-            (fun z pk₂ => post z (fun p => max (pk₁ p) (pk₂ p)))) T) :
-    ∀ u pk₁', SimPost w₁ w₂ portIdx baseOf sizeReg Rel ScratchZero tgt mid u pk₁' →
-      CodeExecPeak w₂ c₂ u
-        (fun z pk₂' => SimPost w₁ w₂ portIdx baseOf sizeReg Rel ScratchZero tgt post z
-          (fun p => max (pk₁' p) (pk₂' p))) T := by
-  rintro u pk₁' ⟨⟨y, pk₁, hy, hru, hpk₁⟩, hsz₁, hout₁, hbg₁⟩
-  refine (ih₂ y pk₁ hy (fun z pk₂ hpz hbz p =>
-    (Nat.le_max_right _ _).trans (hpeak z _ hpz hbz p)) hru).mono ?_ le_rfl
-  rintro z pk₂' ⟨⟨y₂, pk₂, hp₂, hrz, hpk₂⟩, hsz₂, hout₂, hbg₂⟩
-  refine ⟨⟨y₂, _, hp₂, hrz, fun p => ?_⟩,
-    fun hs => hsz₂ (hsz₁ hs), fun j hj => (hout₂ j hj).trans (hout₁ j hj),
-    fun p a ha => (hbg₂ p a ha).trans (hbg₁ p a ha)⟩
-  dsimp only
-  rw [hpk₁ p, hpk₂ p]
-  exact (Monotone.map_max (f := fun s => baseOf p + packedWords s w₁ w₂)
-    (fun _ _ hs => Nat.add_le_add_left (packedWords_mono hs le_rfl) _)).symm
 
 /-! ## Port-free register-list clearing -/
 
@@ -301,31 +252,18 @@ private theorem port_update_rel [DecidableEq ι] {r r₀ R k w₁ w₂ nxt : ℕ
     (hynxt : y.regs (L.sizeReg (portIdx t)) = nxt)
     (hysz : ∀ p, p ≠ t → y.regs (L.sizeReg (portIdx p)) = tgt.regs (L.sizeReg (portIdx p))) :
     ASPortRel L regRel w₁ w₂ portIdx baseOf (src.setAddressSpace t sbank) y ∧
-      ∀ p a, a < baseOf p → (y.addressSpaces p).mem a = (tgt.addressSpaces p).mem a := by
-  refine ⟨⟨hrel.src_bounded.setAddressSpace hsbb, hyb, fun p => ?_, fun p => ?_, hweq, hreg,
-    fun p => ?_, fun p => ?_, fun p => ?_⟩, fun p addr ha => ?_⟩
-  · rcases eq_or_ne p t with rfl | hne
-    · simpa [AddressSpace.Data.setAddressSpace] using hsbw
-    · simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.src_width p
-  · rcases eq_or_ne p t with rfl | hne
-    · exact hytw
-    · rw [hyo p hne]
-      exact hrel.tgt_width p
-  · rcases eq_or_ne p t with rfl | hne
-    · simp [AddressSpace.Data.setAddressSpace, hytf, hsbf]
-    · rw [hyo p hne]
-      simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.frontier_eq p
-  · rcases eq_or_ne p t with rfl | hne
-    · simp [AddressSpace.Data.setAddressSpace, hynxt, hsbf]
-    · rw [hysz p hne]
-      simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.size_eq p
-  · rcases eq_or_ne p t with rfl | hne
-    · simpa [AddressSpace.Data.setAddressSpace, hsbf] using hypack
-    · rw [hyo p hne]
-      simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.packed p
-  · rcases eq_or_ne p t with rfl | hne
-    · exact hybg addr ha
-    · rw [hyo p hne]
+      ∀ p a, a < baseOf p → (y.addressSpaces p).mem a = (tgt.addressSpaces p).mem a :=
+  ⟨⟨hrel.src_bounded.setAddressSpace hsbb, hyb,
+    fun p => by grind [hrel.src_width p],
+    fun p => by by_cases hp : p = t <;> grind [hrel.tgt_width p],
+    hweq, hreg,
+    fun p => by grind [hrel.frontier_eq p], fun p => by grind [hrel.size_eq p],
+    fun p => by
+      rcases eq_or_ne p t with rfl | hne
+      · simpa [AddressSpace.Data.setAddressSpace, hsbf] using hypack
+      · rw [hyo p hne, asData_setAddressSpace_apply, ite_eq_right hne]
+        exact hrel.packed p⟩,
+    fun p addr ha => by by_cases hp : p = t <;> grind⟩
 
 /-- Bounded flat-memory simulation contract for compiling a single `WordRAM.Op` into `code` within
 `T` target steps, preserving `widthSlot`, `regRel`, `PackedMem`, and cells below `base`. -/
@@ -402,6 +340,20 @@ def compilePortOp {B : Basis} {r r₀ R k : ℕ} (L : ASLayout r₀ R k)
   | .shrink t hs => .seq (shrinkPortCode L (portIdx t) (baseOf t) t hs) clr
   | .addressSpaceLen d t => readKept d (L.sizeReg (portIdx t))
   | .addressSpaceWidth d _ => readKept d (L.embed L.widthSlot)
+
+/-- Every `AddressSpace.Op` lowered by `compilePortOp` assembles to at least one instruction
+whenever the metadata-read handler `readKept` does. -/
+theorem compilePortOp_size_pos {B : Basis} {r r₀ R k : ℕ} (L : ASLayout r₀ R k)
+    (compileFlat : WordRAM.Op B r → WordRAM.Code .exact r₀)
+    (clr : AddressSpace.Code σ .exact R)
+    (readKept growPre : Fin r → Fin R → AddressSpace.Code σ .exact R)
+    (portIdx : ι → Fin k) (baseOf : ι → ℕ)
+    (hread : ∀ d s, 0 < (readKept d s).size) (o : AddressSpace.Op σ B r) :
+    0 < (compilePortOp L compileFlat clr readKept growPre portIdx baseOf o).size := by
+  cases o <;>
+    simp only [compilePortOp, liftFlatOpRegCode, liftFlatOpCode, liftFlatOpROCode, growPortCode,
+      shrinkPortCode, setupResizeCode, Cslib.Program.Code.size] <;>
+    first | exact hread _ _ | omega
 
 /-! ## Flat-operation lifting -/
 
@@ -593,9 +545,9 @@ private theorem setupResizeCode_exec [DecidableEq ι] {r₀ R k w w₁ sf : ℕ}
   have hne (j : Fin R) (hj : L.kept j) (m : Fin 12) : j ≠ L.rmap m :=
     fun h => L.rmap_not_kept m (h ▸ hj)
   have hr1 : (x.set (L.rmap 0) base).regs (L.embed L.widthSlot) = w₁ := by
-    simp [AddressSpace.Data.set, hne _ L.width_kept 0, hweq]
+    grind [hne _ L.width_kept 0]
   have hr2 : ((x.set (L.rmap 0) base).set (L.rmap 9) w₁).regs (L.sizeReg q) = sf := by
-    simp [AddressSpace.Data.set, hne _ (L.size_kept q) 9, hne _ (L.size_kept q) 0, hseq]
+    grind [hne _ (L.size_kept q) 9, hne _ (L.size_kept q) 0]
   have hc1 : CodeExecPeak (σ := σ) (B := .exact) w (.op (.copy (L.rmap 9) (L.embed L.widthSlot)))
       (x.set (L.rmap 0) base) (fun z pk => z = (x.set (L.rmap 0) base).set (L.rmap 9) w₁ ∧
         ∀ p, pk p = (x.addressSpaces p).frontier) 1 :=
@@ -605,15 +557,14 @@ private theorem setupResizeCode_exec [DecidableEq ι] {r₀ R k w w₁ sf : ℕ}
       (fun z pk => z = ((x.set (L.rmap 0) base).set (L.rmap 9) w₁).set (L.rmap 10) sf ∧
         ∀ p, pk p = (x.addressSpaces p).frontier) 1 :=
     hr2 ▸ CodeExecPeak.copy
-  refine ⟨((x.set (L.rmap 0) base).set (L.rmap 9) w₁).set (L.rmap 10) sf,
+  exact ⟨((x.set (L.rmap 0) base).set (L.rmap 9) w₁).set (L.rmap 10) sf,
     CodeExecPeak.seq_eq_same (CodeExecPeak.const hfitB) (fun _ => le_rfl)
       (CodeExecPeak.seq_eq_same hc1 (fun _ => le_rfl) hc2),
     ((hx.set hfitB).set (hweq ▸ hx.1 _)).set (hseq ▸ hx.1 _), rfl,
-    fun j hj => by simp [AddressSpace.Data.set, hne j hj 10, hne j hj 9, hne j hj 0],
-    by simp [AddressSpace.Data.set, L.rmap_inj.ne (show (0 : Fin 12) ≠ 10 by decide),
+    fun j hj => by grind [hne j hj 10, hne j hj 9, hne j hj 0],
+    by grind [L.rmap_inj.ne (show (0 : Fin 12) ≠ 10 by decide),
       L.rmap_inj.ne (show (0 : Fin 12) ≠ 9 by decide)],
-    by simp [AddressSpace.Data.set, L.rmap_inj.ne (show (9 : Fin 12) ≠ 10 by decide)],
-    Function.update_self _ _ _⟩
+    by grind [L.rmap_inj.ne (show (9 : Fin 12) ≠ 10 by decide)], by grind⟩
 
 private theorem bumpSizeCode_exec [DecidableEq ι] {r₀ R k w cur nxt : ℕ}
     (L : ASLayout r₀ R k) {op : BinOp} {q : Fin k} {x : AddressSpace.Data ι R}
@@ -625,19 +576,14 @@ private theorem bumpSizeCode_exec [DecidableEq ι] {r₀ R k w cur nxt : ℕ}
     y.Bounded w ∧ y.addressSpaces = x.addressSpaces ∧ y.regs (L.sizeReg q) = nxt ∧
     ∀ j, L.kept j → j ≠ L.sizeReg q → y.regs j = x.regs j := by
   have h1 : Fits w 1 := Nat.one_lt_two_pow hw.ne'
+  have hne0 : L.sizeReg q ≠ L.rmap 0 := fun h => L.rmap_not_kept 0 (h ▸ L.size_kept q)
   have he : CodeExecPeak (σ := σ) w (.op (.exactBin op (L.sizeReg q) (L.sizeReg q) (L.rmap 0)))
       (x.set (L.rmap 0) 1)
       (fun z pk => z = _ ∧ ∀ p, pk p = (x.addressSpaces p).frontier) 1 :=
-    CodeExecPeak.exactBin (by
-      change op.evalExact (Function.update x.regs (L.rmap 0) 1 (L.sizeReg q))
-        (Function.update x.regs (L.rmap 0) 1 (L.rmap 0)) = some nxt
-      rw [Function.update_of_ne (fun h : L.sizeReg q = L.rmap 0 =>
-          L.rmap_not_kept 0 (h ▸ L.size_kept q)), Function.update_self, hcur]
-      exact hev) hfit
+    CodeExecPeak.exactBin (by grind) hfit
   exact ⟨CodeExecPeak.seq_eq_same (CodeExecPeak.const h1) (fun _ => le_rfl) he,
-    (hx.set h1).set hfit, rfl, Function.update_self _ _ _,
-    fun j hjk hjn => (Function.update_of_ne hjn _ _).trans
-      (Function.update_of_ne (fun h : j = L.rmap 0 => L.rmap_not_kept 0 (h ▸ hjk)) _ _)⟩
+    (hx.set h1).set hfit, rfl, by grind,
+    fun j hjk hjn => by grind [show j ≠ L.rmap 0 from fun h => L.rmap_not_kept 0 (h ▸ hjk)]⟩
 
 private theorem resize_bump_step [DecidableEq ι] {r r₀ R k w₁ w₂ nxt : ℕ}
     {L : ASLayout r₀ R k} {regRel : (Fin r → ℕ) → (Fin r₀ → ℕ) → Prop}

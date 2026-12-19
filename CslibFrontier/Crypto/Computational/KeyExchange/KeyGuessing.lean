@@ -63,13 +63,14 @@ faithful equivalence `dhKeyExchangeProb_anonKESecure_iff_cdh` via an internal ex
 * **Correctness and party efficiency are unbundled from `KeyExchange`:** [BonehShoup2023] defines
   key-exchange protocols to be correct probabilistic machines, so Attack Game 10.1 does not
   distinguish Alice's output key from Bob's. Here `Cslib.Crypto.KeyExchange.Correct` is unbundled
-  on `KeyExchange`, matching `Cslib.Crypto.KeyExchange.EavSecure`, and `anonKEGame` checks
+  on `KeyExchange`, matching `Cslib.Crypto.KeyExchange.EavSecureForTarget`, and `anonKEGame` checks
   `guess = outcome.aliceKey` (`Correct.anonKEGame_eq_bobKey` connects the two keys under
   `protocol.Correct`). For `dhKeyExchangeProb`, correctness and uniform strict-PPT execution are
   `dhKeyExchangeProb_correct` and `isPPTOn_dhExecutionProb`.
-* **Terminology (`AnonKESecure` vs `EavSecure`):** [BonehShoup2023], Definition 10.1 (p. 400),
+* **Terminology (`AnonKESecure` vs `EavSecureForTarget`):** [BonehShoup2023], Definition 10.1
+  (p. 400),
   calls key-guessing security "secure against an eavesdropper", whereas
-  `Cslib.Crypto.KeyExchange.EavSecure` in `KeyExchange.lean` is the Katz–Lindell
+  `Cslib.Crypto.KeyExchange.EavSecureForTarget` in `KeyExchange.lean` is the Katz–Lindell
   real-versus-ideal indistinguishability notion (`realView` vs `idealView`), which gives
   key-guessing security only when the ideal key is hard to guess (no implication is proved here).
   The name `AnonKESecure` follows Boneh–Shoup's advantage notation `AnonKEadv[A, P]`.
@@ -124,16 +125,19 @@ noncomputable def anonKEGame [∀ t, DecidableEq (K t)] (protocol : KeyExchange 
 
 /-- Key-guessing security for anonymous key exchange ([BonehShoup2023], Section 10.1,
 Definition 10.1, p. 400): every PPT key-guessing adversary guesses the session key with negligible
-probability in `anonKEGame`.
+probability in `anonKEGame`. The class must contain a PPT guesser. Since guessers are total,
+an unreachable transcript with an empty key type would otherwise certify every protocol.
 
 The book builds correctness into protocols, whereas `KeyExchange.Correct` is unbundled here, so the
 book's notion corresponds to `protocol.Correct ∧ protocol.AnonKESecure encT encK`. Called
-"secure against an eavesdropper" in Boneh–Shoup; distinct from `KeyExchange.EavSecure`, which is
+"secure against an eavesdropper" in Boneh–Shoup; distinct from
+`KeyExchange.EavSecureForTarget`, which is
 the Katz–Lindell real-versus-ideal indistinguishability notion (it gives key-guessing security
 only when the ideal key is hard to guess, and no implication is proved here). -/
 @[expose]
 def AnonKESecure [∀ t, DecidableEq (K t)] (protocol : KeyExchange T K)
     (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List Bool) : Prop :=
+  (∃ adversary : KeyGuesser T K, adversary.IsPPT encT encK) ∧
   ∀ adversary : KeyGuesser T K, adversary.IsPPT encT encK →
     Negligible fun n => Game.succProbability (protocol.anonKEGame adversary n)
 
@@ -156,6 +160,16 @@ namespace PrimeOrderGroupFamily
 open KeyExchange
 
 variable (F : PrimeOrderGroupFamily)
+
+open scoped PrimeOrderGroupFamily in
+/-- The public Alice share is a legal, polynomial-time guess on every DH transcript. -/
+theorem exists_ppt_dhKeyGuesser :
+    ∃ A : KeyGuesser F.DHTranscript F.DHKey, A.IsPPT F.encDHTranscript F.encDHKey := by
+  refine ⟨fun _ t => pure t.aliceShare, ?_⟩
+  have hcmp : ComputableInPolyTime
+      (fun input : ℕ × F.DHTranscript => F.encDHKey input.2 input.2.aliceShare)
+      (encProd encUnary F.encDHTranscript) encBits := by fun_prop
+  simpa [KeyGuesser.IsPPT] using hcmp.isPPTOn
 
 /-- View a Diffie–Hellman key-guessing adversary as a CDH adversary over `F`
 ([BonehShoup2023], Section 10.4.2, pp. 407–408). -/
@@ -219,8 +233,10 @@ private theorem dhKeyExchange_anonKESecure_iff_cdh_ideal (setup : ℕ → PMF F.
   constructor
   · intro h anonA hA
     simpa only [cdhGame_eq_anonKEGame_dhKeyExchange] using
-      h _ (F.isPPT_cdhToDHKeyGuesser hA)
-  · intro h A hA
+      h.2 _ (F.isPPT_cdhToDHKeyGuesser hA)
+  · intro h
+    refine ⟨F.exists_ppt_dhKeyGuesser, ?_⟩
+    intro A hA
     simpa only [anonKEGame_dhKeyExchange] using
       h _ (F.isPPT_dhToCDHAdversary hA)
 
@@ -248,12 +264,12 @@ exact-uniform equivalence and `advantage_bind_dhKeyExchangeProb_le` with samplin
 `2 / 2 ^ n`. -/
 theorem dhKeyExchangeProb_anonKESecure_iff_cdh (setup : ℕ → PMF F.Desc) :
     (F.dhKeyExchangeProb setup).AnonKESecure F.encDHTranscript F.encDHKey ↔ F.CDH setup := by
-  refine Iff.trans ⟨fun h A hA => ?_, fun h A hA => ?_⟩
-    (F.dhKeyExchange_anonKESecure_iff_cdh_ideal setup)
-  · have _ := h A hA
+  refine Iff.trans ?_ (F.dhKeyExchange_anonKESecure_iff_cdh_ideal setup)
+  refine ⟨fun h => ⟨h.1, fun A hA => ?_⟩, fun h => ⟨h.1, fun A hA => ?_⟩⟩
+  · have _ := h.2 A hA
     negligible using fun n => Game.succProbability_le_add_of_advantage_le
       ((Game.advantage_comm _ _).trans_le (F.advantage_bind_dhKeyExchangeProb_le setup n _))
-  · have _ := h A hA
+  · have _ := h.2 A hA
     negligible using fun n => Game.succProbability_le_add_of_advantage_le
       (F.advantage_bind_dhKeyExchangeProb_le setup n _)
 

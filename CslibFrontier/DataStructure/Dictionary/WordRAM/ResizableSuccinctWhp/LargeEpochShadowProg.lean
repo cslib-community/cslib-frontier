@@ -250,7 +250,7 @@ private theorem realizesBounded_fastShadowBodyTail :
        have h14_eq : (Memory.spec 0).clientResult s (fastReadBktLaneProg (fl.pBase, (b, 14))) =
            (extractFastMeta fl s.mem).shadowIns b := by
          simpa only [extractFastMeta, hb, ↓reduceIte] using h14_r
-       simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hcRole_st,
+       simp only [StateTransitionSpec.clientResult, hcRole_st,
          hcRole_eq, hlk_st, hsR_st, hsR_r, h14_st, h14_eq, h0] at *
        first
        | exact ⟨fl, rfl, hr⟩
@@ -259,35 +259,7 @@ private theorem realizesBounded_fastShadowBodyTail :
        | exact Nat.lt_of_le_of_lt hshIns_N (hv.fits_U.of_le hv.N_le_U)
        | (obtain ⟨hp1, hp2, hp3⟩ := fastShadowBodyTail_steps_ready hmem hr hb hshRole_lt hshIns_le
             hrep_sh hv_sh hfp hval_lt hshIns_N
-          simp only [StateTransitionSpec.clientState] at hp1 hp2 hp3
           first | exact hp1 | exact hp2 | exact hp3))
-
-private theorem extractFastMeta_congr_bt {fl : FastEpochLayout} {w b role : ℕ}
-    {s t : Memory.State} (hv : fl.Valid w s.frontier) (hrole : role < 3)
-    (hmod : Memory.Modifies ((fl.btL.toSliceRef b role).ownedSet fl.btL.toPoolBounds) s t)
-    (hslots : ∀ slot < 16 * numBucketsWhp fl.N,
-      slot ≠ 16 * b + 6 + 2 * role → slot ≠ 16 * b + 7 + 2 * role →
-      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w t.mem slot =
-        readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s.mem slot) :
-    extractFastMeta fl t.mem = extractFastMeta fl s.mem := by
-  have hsc (k : ℕ) (hk : k < 32) : t.mem (fl.metaBase + k) = s.mem (fl.metaBase + k) :=
-    hmod.2 _ (lt_of_lt_of_le (by omega) (meta_add_le_frontier hv (by omega : 32 ≤ 36)).1)
-      fun ha => by rcases shadow_owned_mem_bounds hv (Or.inl ha) with h1 | h2 <;> wram_omega
-  have hl (l0 : ℕ) (hl0 : l0 = 5 ∨ (12 ≤ l0 ∧ l0 < 16)) :
-      (fun x => if x < numBucketsWhp fl.N then readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N)
-        (globalPtrBits fl.N) fl.w t.mem (16 * x + l0) else 0) =
-      fun x => if x < numBucketsWhp fl.N then readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N)
-        (globalPtrBits fl.N) fl.w s.mem (16 * x + l0) else 0 := by
-    ext x
-    by_cases hx : x < numBucketsWhp fl.N
-    · simp only [hx, ↓reduceIte]
-      exact hslots (16 * x + l0) (by omega) (by omega) (by omega)
-    · simp only [hx, ↓reduceIte]
-  dsimp only [extractFastMeta]
-  congr 1 <;> first
-  | exact hsc _ (by decide)
-  | exact hl 5 (Or.inl rfl)
-  | exact hl _ (Or.inr ⟨by decide, by decide⟩)
 
 private theorem bktMeta_mod_preserves_btree {fl : FastEpochLayout} {w b' role' fr : ℕ}
     {sl : BTreeSlice} {m₀ m₁ : ℕ → ℕ} (hv : fl.Valid w fr)
@@ -382,11 +354,11 @@ private theorem shadow_tail_write_ft {fl : FastEpochLayout} {w b shPos cnt shRol
   by_cases hadv : shPos + 1 < cnt
   · rw [ite_eq_left ⟨hadv, hcnt⟩]
     exact (Memory.FramedTriple.bind_same (c₂ := 10)
-      ((writeBktLane_shadow_step hr₁ hwf₁ hb ⟨by decide, by decide⟩ hins).mono le_rfl
-        fun _ s₂ ⟨hwf₂, hfr₂, hr₂, hsl₂, hfm₂⟩ =>
-          (writeBktLane_shadow_step hr₂ hwf₂ hb ⟨by decide, by decide⟩
+      ((writeBktLane_step hr₁ hwf₁ hb (Or.inr ⟨by decide, by decide⟩) hins).mono le_rfl
+        fun _ s₂ ⟨hwf₂, hfr₂, hr₂, hsl₂, _, hfm₂⟩ =>
+          (writeBktLane_step hr₂ hwf₂ hb (Or.inr ⟨by decide, by decide⟩)
             (by omega : shPos + 2 ≤ fl.N)).mono le_rfl
-            fun _ t ⟨hwf₃, hfr₃, hr₃, hsl₃, hfm₃⟩ => by
+            fun _ t ⟨hwf₃, hfr₃, hr₃, hsl₃, _, hfm₃⟩ => by
               simp only [setBktLaneMeta, Nat.reduceEqDiff, ↓reduceIte] at hfm₂ hfm₃
               exact ⟨hwf₃, hfr₃.trans hfr₂, hr₃,
                 fun slot hs hm => (hsl₃ slot hs (by omega)).trans (hsl₂ slot hs (by omega)),
@@ -1017,7 +989,7 @@ private theorem realizesBounded_fastShadowStep :
     have h11 : s.mem (fl.pBase + 11) = numBucketsWhp fl.N := hinv.param_table 11 (by decide)
     have h0 : s.mem fl.pBase = fl.N := by
       simpa only [Nat.add_zero, FastEpochLayout.paramWord] using hinv.param_table 0 (by decide)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, h11] at *
+    simp only [StateTransitionSpec.clientResult, h11] at *
     first
     | exact hmem.fits_of_lt_frontier (lt_of_lt_of_le (by omega)
         (FastProgPre.pBase_bound ⟨fl, rfl, hr⟩).2)
@@ -1029,8 +1001,7 @@ private theorem realizesBounded_fastShadowStep :
            (extractFastMeta fl s.mem).shadowCode b := by
          simpa only [extractFastMeta, hb, ↓reduceIte] using hl_r
        obtain ⟨hbp_rep, hbp_bal, -⟩ := hinv.bp_inv
-       simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_st, h15]
-         at *
+       simp only [StateTransitionSpec.clientResult, hl_st, h15] at *
        first
        | exact ⟨fl, bp, rfl, hr, hbp_rep, hbp_bal.core, hb⟩
        | (have hsc : (extractFastMeta fl s.mem).shadowCode b ≠ 0 := by assumption
@@ -1040,7 +1011,7 @@ private theorem realizesBounded_fastShadowStep :
           have hsh_lt := (htiers.shadow b hb hsc).shPos_lt
           obtain ⟨u, _, _, hr1, hs1, hr2, hs2, hr3, hs3, hr4, hs4⟩ :=
             fastShadowBody_eval_setup hv hinv hb hsh_lt
-          simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hcnt_s',
+          simp only [StateTransitionSpec.clientResult, hcnt_s',
             hcnt_r', h0, hr1, hs1, hr2, hs2, hr3, hs3, hr4, hs4] at *
           first
           | omega

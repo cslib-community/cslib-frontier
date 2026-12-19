@@ -118,7 +118,9 @@ private def wordPin {n : ℕ} (a w : ℕ) (i : Fin n) (j : Fin w) :=
 private def initPin {n : ℕ} (a w : ℕ) (i : Fin n) (j : Fin w) :=
   rowPin a w i (Fin.succ (Fin.natAdd a (Fin.natAdd w j)))
 
-private def rowCheck {n : ℕ} (a w : ℕ) (i : Fin n) : Formula signature (n * width a w) :=
+/-- Check one row against the preceding row or the initial word at its address. -/
+def rowCheck {n : ℕ} (a w : ℕ) (i : Fin n) :
+    Formula signature (n * ((a + (w + w)) + 1)) :=
   let write := Formula.input (rowPin a w i 0)
   let first := Formula.equalBits (wordPin a w i) (initPin a w i)
   if h : 0 < i.val then
@@ -131,11 +133,6 @@ private def rowCheck {n : ℕ} (a w : ℕ) (i : Fin n) : Formula signature (n * 
 /-- The fixed Boolean formula checking all of the sorted memory rows. -/
 def adjacentCheck (n a w : ℕ) : Formula signature (n * ((a + (w + w)) + 1)) :=
   Formula.andList (List.ofFn (rowCheck (n := n) a w))
-
-private theorem highBits_eq_iff {w u v : ℕ} (hu : u < 2 ^ w) (hv : v < 2 ^ w) :
-    highBits w u = highBits w v ↔ u = v :=
-  ⟨fun h => congrArg Fin.val ((strictMono_highBits w).injective
-    (a₁ := ⟨u, hu⟩) (a₂ := ⟨v, hv⟩) (congrArg toLex h)), fun h => h ▸ rfl⟩
 
 private theorem eval_rowCheck {n : ℕ} (a w : ℕ) (rows : Fin n → Probe) (m : ℕ → ℕ)
     (ha : ∀ i, (rows i).address < 2 ^ a) (hv : ∀ i, (rows i).value < 2 ^ w)

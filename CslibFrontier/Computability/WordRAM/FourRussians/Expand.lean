@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Trace
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.SuppCases
 
@@ -37,8 +38,6 @@ judgments, and flat-to-structured dispatch (`ofProgramCode`).
 
 ## Main results
 
-* `Cslib.WordRAM.FourRussians.memInsert_clear_top`: clearing the top virtual cell commutes with
-  `memInsert` above the inserted region.
 * `Cslib.WordRAM.FourRussians.clearRangeCode_execBounded`,
   `Cslib.WordRAM.FourRussians.clearScratchCode_execWithin`: scratch-clearing specifications.
 * `Cslib.WordRAM.FourRussians.Code.allOps_true`,
@@ -64,11 +63,20 @@ open scoped ENNReal
 
 /-! ## §1. Embeddings, `shiftAddr` / `memInsert`, and Scratch Clear -/
 
+attribute [scoped grind =] Fin.val_castAdd Fin.val_natAdd
+attribute [local grind =] Data.set_regs_self Data.set_regs_of_ne
+
 /-- Embed `Data r` into `Data (r + s)` with appended `extra` registers and identical memory. -/
 @[expose] def embedData {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) : Data (r + s) :=
   ⟨Fin.append x.regs extra, x.mem⟩
 
-@[simp] theorem embedData_regs_castAdd {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (i : Fin r) :
+/-- `embedData` leaves memory unchanged. -/
+@[simp, scoped grind =]
+theorem embedData_mem {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) :
+    (embedData extra x).mem = x.mem := rfl
+
+@[simp, scoped grind =]
+theorem embedData_regs_castAdd {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (i : Fin r) :
     (embedData extra x).regs (Fin.castAdd s i) = x.regs i := by simp [embedData]
 
 @[simp] theorem embedData_regs_natAdd {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (j : Fin s) :
@@ -86,14 +94,10 @@ private theorem embedRegs_update_left {r s : ℕ} (extra : Fin s → ℕ) (regs 
     (i : Fin r) (v : ℕ) : Function.update (Fin.append regs extra) (Fin.castAdd s i) v =
       Fin.append (Function.update regs i v) extra := by
   ext j
-  refine Fin.addCases (fun a => ?_) (fun b => ?_) j
-  · by_cases hia : a = i
-    · exact hia ▸ by simp
-    · simp [Function.update_of_ne ((Fin.castAdd_injective r s).ne hia), Function.update_of_ne hia]
-  · rw [Function.update_of_ne]
-    · simp
-    · exact (Fin.ne_of_lt (show Fin.castAdd s i < Fin.natAdd r b from
-        Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right r b.val))).symm
+  refine Fin.addCases (fun a => ?_) (fun b => ?_) j <;>
+    simp only [Function.update_apply, Fin.append_left, Fin.append_right]
+  · grind [Fin.castAdd_injective]
+  · exact ite_eq_right_iff.mpr (by grind)
 
 @[simp] theorem embedData_set {r s : ℕ} (extra : Fin s → ℕ) (x : Data r) (i : Fin r) (v : ℕ) :
     embedData extra (x.set i v) = (embedData extra x).set (Fin.castAdd s i) v := by
@@ -114,33 +118,36 @@ theorem embedData_eq_of {r nAux : ℕ} (aux : Fin nAux → ℕ) {d : Data (r + n
     (fun j => by simp only [embedData, Fin.append_right, h j]) reg) rfl
 
 /-- Open a gap `[base, base + len)` in addresses while keeping `[0, base)` unchanged. -/
-@[expose] def shiftAddr (base len a : ℕ) : ℕ :=
+@[expose, scoped grind =] def shiftAddr (base len a : ℕ) : ℕ :=
   if a < base then a else a + len
 
+/-- `shiftAddr` leaves addresses below `base` unchanged. -/
+@[scoped grind =]
 theorem shiftAddr_lt {base len a : ℕ} (h : a < base) :
-    shiftAddr base len a = a := by simp [shiftAddr, h]
+    shiftAddr base len a = a := by grind
 
+/-- `shiftAddr` shifts addresses at or above `base` up by `len`. -/
+@[scoped grind =]
 theorem shiftAddr_ge {base len a : ℕ} (h : base ≤ a) :
-    shiftAddr base len a = a + len := by simp [shiftAddr, show ¬a < base by omega]
+    shiftAddr base len a = a + len := by grind
 
 theorem shiftAddr_injective (base len : ℕ) : Function.Injective (shiftAddr base len) := by
   intro a b h
-  unfold shiftAddr at h
-  split_ifs at h <;> omega
+  grind
 
 /-- Insert read-only `tabMem` into `[base, base + len)`, shifting virtual addresses `a ≥ base`. -/
-@[expose] def memInsert (base len : ℕ) (tabMem mem : ℕ → ℕ) (a : ℕ) : ℕ :=
+@[expose, scoped grind =] def memInsert (base len : ℕ) (tabMem mem : ℕ → ℕ) (a : ℕ) : ℕ :=
   if a < base then mem a else if a < base + len then tabMem a else mem (a - len)
 
+/-- Reading `memInsert` at a shifted virtual address `shiftAddr base len a` recovers `mem a`. -/
+@[scoped grind =]
 theorem memInsert_shiftAddr (base len : ℕ) (tabMem mem : ℕ → ℕ) (a : ℕ) :
-    memInsert base len tabMem mem (shiftAddr base len a) = mem a := by
-  unfold memInsert shiftAddr
-  split_ifs <;> first | rfl | (congr 1; omega)
+    memInsert base len tabMem mem (shiftAddr base len a) = mem a := by grind
 
+/-- Reading `memInsert` inside `[base, base + len)` returns `tabMem a`. -/
+@[scoped grind =]
 theorem memInsert_tab {base len a : ℕ} (tabMem mem : ℕ → ℕ) (hlo : base ≤ a)
-    (hhi : a < base + len) : memInsert base len tabMem mem a = tabMem a := by
-  unfold memInsert
-  split_ifs <;> first | rfl | omega
+    (hhi : a < base + len) : memInsert base len tabMem mem a = tabMem a := by grind
 
 theorem memInsert_injective (base len : ℕ) (tabMem : ℕ → ℕ) :
     Function.Injective (memInsert base len tabMem) := fun _ _ h =>
@@ -150,27 +157,8 @@ theorem memInsert_update_shiftAddr (base len : ℕ) (tabMem mem : ℕ → ℕ) (
     Function.update (memInsert base len tabMem mem) (shiftAddr base len a) v =
       memInsert base len tabMem (Function.update mem a v) := by
   ext b
-  by_cases hba : b = shiftAddr base len a
-  · subst hba
-    rw [Function.update_self, memInsert_shiftAddr, Function.update_self]
-  · rw [Function.update_of_ne hba]
-    unfold memInsert
-    by_cases hb1 : b < base
-    · have hne : b ≠ a := fun h => hba (by rw [h, shiftAddr_lt (h ▸ hb1)])
-      simp [hb1, Function.update_of_ne hne]
-    · by_cases hb2 : b < base + len
-      · simp [hb1, hb2]
-      · have hne : b - len ≠ a :=
-          fun h => hba (by rw [shiftAddr_ge (by omega), ← h, Nat.sub_add_cancel (by omega)])
-        simp [hb1, hb2, Function.update_of_ne hne]
-
-theorem memInsert_clear_top {base len fr : ℕ} (tabMem mem : ℕ → ℕ) (hfr : base < fr) :
-    clear (memInsert base len tabMem mem) (shiftAddr base len fr - 1) 1 =
-      memInsert base len tabMem (clear mem (fr - 1) 1) := by
-  ext a
-  rw [shiftAddr_ge hfr.le]
-  simp only [clear, memInsert]
-  split_ifs <;> first | rfl | omega
+  simp only [Function.update_apply]
+  grind
 
 /-- Zero `k` consecutive registers starting at `base`. -/
 def clearRangeCode {B : Basis} {N : ℕ} (base : ℕ) : (k : ℕ) → base + k ≤ N → Code B N
@@ -209,17 +197,8 @@ theorem clearRangeCode_execBounded {B : Basis} {N w L : ℕ} (base k : ℕ) (hk 
   | zero => exact ⟨d, ExecBoundedExact.skip.within, rfl, fun _ _ => rfl, fun _ h1 h2 => by omega⟩
   | succ k ih =>
     obtain ⟨y₁, hy₁, hm₁, hpres, hzero⟩ := ih (by omega)
-    let regK : Fin N := ⟨base + k, hk⟩
-    refine ⟨y₁.set regK 0, hy₁.seq (.const (fits_zero w)), hm₁, fun i hi => ?_, fun j hlo hhi => ?_⟩
-    · have hne : i ≠ regK := fun h => by
-        simp only [Fin.ext_iff, regK] at h
-        omega
-      rw [Data.set_regs, Function.update_of_ne hne]
-      exact hpres i (by omega)
-    · by_cases hjk : j = regK
-      · exact hjk ▸ by simp [Data.set]
-      · rw [Data.set_regs, Function.update_of_ne hjk]
-        exact hzero j hlo (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hhi) fun h => hjk (Fin.ext h))
+    refine ⟨y₁.set ⟨base + k, hk⟩ 0, hy₁.seq (.const (fits_zero w)), hm₁,
+      fun i hi => by grind, fun j hlo hhi => by grind⟩
 
 theorem clearScratchCode_execWithin {B : Basis} {r nEnv nScr w : ℕ}
     (x : Data r) (env : Fin nEnv → ℕ) (scr : Fin nScr → ℕ) :
@@ -232,14 +211,12 @@ theorem clearScratchCode_execWithin {B : Basis} {r nEnv nScr w : ℕ}
   have heq : y = embedData (Fin.append env (fun _ => 0)) x := by
     refine Data.ext (funext fun i => ?_) hm
     refine Fin.addCases (fun a => ?_) (Fin.addCases (fun u => ?_) (fun v => ?_)) i
-    · simpa [embedData] using hpres (Fin.castAdd (nEnv + nScr) a)
-        (Or.inl (Nat.lt_of_lt_of_le a.isLt (Nat.le_add_right r nEnv)))
-    · simpa [embedData, Fin.append_left] using hpres (Fin.natAdd r (Fin.castAdd nScr u))
-        (Or.inl (by simp))
-    · have hhi : (Fin.natAdd r (Fin.natAdd nEnv v)).val < r + nEnv + nScr := by
-        simp only [Fin.val_natAdd]
-        omega
-      simpa [embedData, Fin.append_right] using hzero _ (by simp) hhi
+    · have := hpres (Fin.castAdd (nEnv + nScr) a) (Or.inl (by grind))
+      simp_all
+    · have := hpres (Fin.natAdd r (Fin.castAdd nScr u)) (Or.inl (by grind))
+      simp_all
+    · have := hzero (Fin.natAdd r (Fin.natAdd nEnv v)) (by grind) (by grind)
+      simp_all
   exact heq ▸ hy.toExecWithin
 
 /-! ## §2. Generic Macro-Expansion (`expandCode`) -/
@@ -640,13 +617,13 @@ theorem expandCode_execRandBounded_inv {B B' : Basis} {r r' w L L' K : ℕ}
   exact ⟨m', hm', hrm.1, hrm.2.1, hrm.2.2.1⟩
 
 /-- Simple linear scaling inequality `K * a + 2 ≤ K * (a + 2)` in `ℝ≥0∞` for `1 ≤ K`. -/
-theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
+private theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
     (K : ℝ≥0∞) * a + 2 ≤ K * (a + 2) := by
   rw [mul_add]
   exact add_le_add le_rfl (nat_le_mul_of_one_le (c := 2) hK)
 
 /-- Linear scaling inequality for geometric-exit loop bounds in `ℝ≥0∞` for `1 ≤ K`. -/
-theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
+private theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
     ((K : ℝ≥0∞) * B + 2) / p + 2 ≤ (K : ℝ≥0∞) * ((B + 2) / p + 2) := by
   rw [div_eq_mul_inv, div_eq_mul_inv, mul_add, ← mul_assoc (K : ℝ≥0∞) (B + 2)]
   exact add_le_add (mul_le_mul_left (mul_add_two_le hK B) p⁻¹) (nat_le_mul_of_one_le (c := 2) hK)
@@ -730,7 +707,7 @@ private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {con
     heq (mul_geom_bound_le hK B_body p_exit), hsup⟩
 
 /-- Lift sequential PMF composition through an injective state embedding `emb`. -/
-theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ → Prop}
+private theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ → Prop}
     {R : PMF β → ℝ≥0∞ → Prop} (emb : α → β) (emb_inj : Function.Injective emb) (Inv : α → Prop)
     (K : ℕ) {μ₁ : PMF α} {μ₂ : α → PMF α} {T₂ : α → ℝ≥0∞} {T₀ T₀' : ℝ≥0∞}
     (hle : T₀ ≤ (K : ℝ≥0∞) * T₀') (hcongr : ∀ {μ₁' μ₂' T₁' T₂'}, μ₁' = μ₂' → T₁' ≤ T₂' →
@@ -919,11 +896,7 @@ private theorem embedData_set_slot {r_p : ℕ} (a b c a' b' c' : ℕ) (d : Data 
     (embedData ![a, b, c] d).set (Fin.natAdd r_p 2) c' = embedData ![a, b, c'] d := by
   refine ⟨?_, ?_, ?_⟩ <;>
     · refine Data.ext (funext (Fin.addCases (fun i => ?_) (fun j => ?_))) rfl
-      · dsimp only [embedData, Data.set]
-        rw [Function.update_of_ne]
-        · simp
-        · exact fun h => Nat.ne_of_lt (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right r_p _))
-            (congrArg Fin.val h)
+      · grind
       · fin_cases j <;> simp [embedData, Data.set, Fin.ext_iff]
 
 private theorem Data.extend_embedData {r s : ℕ} (extra : Fin s → ℕ) (d d' : Data r) :
