@@ -15,23 +15,46 @@ public import Mathlib.Data.Finset.Card
 
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §6, pp. 550–551], following Ito,
 Jürgensen, Shyr and Thierrin, call a language an *`n`-ps-code* if each of its subsets with at most
-`n` elements is a prefix code or a suffix code. Unlike the hierarchy of `n`-codes, this hierarchy
-collapses:
+`n` elements is prefix-free or suffix-free. Unlike the hierarchy of `n`-codes, this hierarchy
+collapses at `n = 4`.
 
-* `isNPSCode_iff_of_four_le`: for `n ≥ 4` the `n`-ps-codes are exactly the languages that are
-  prefix codes or suffix codes, `𝓛_{4-ps} = 𝓛_p ∪ 𝓛_s`;
-* `IsNPSCode.exists_prefix_suffix_decomposition`: every `3`-ps-code is the disjoint union of a
-  prefix code and a suffix code;
-* `isNPSCode_two_iff`: a language is a `2`-ps-code iff no word of it is both a proper prefix and
-  a proper suffix of another word of it (condition `(C_d)`);
-* `IsNPSCode.two_anticommutative`: every `2`-ps-code is a `2`-code, that is, `u v ≠ v u` for
-  distinct words `u`, `v` of it (condition `(C_ac)`).
+Following `InformationTheory.IsPrefixFree` and `Cslib.Language.IsSuffixFree`, the predicate
+`IsNPSCode` does not exclude the empty word `[]` (in particular, `{[]}` is an `n`-ps-code for every
+`n`). In the source, where languages are taken over nonempty words `A⁺`, anti-commutativity
+`(C_ac)` (`u ++ v = v ++ u → u = v`) characterizes `2`-codes via the two-word Defect Theorem; here
+we prove anti-commutativity `(C_ac)` directly without connecting it to `2`-codes (when `[]` is
+permitted, `{[]}` satisfies both `IsNPSCode 2` and `(C_ac)` while not being uniquely decodable).
 
-The examples of the source separating these classes are formalized over `Bool` (with `0 = false`,
-`1 = true`): `{0, 010}` is a `2`-code but not a `2`-ps-code, the union of the prefix code
-`{10, 010}` and the suffix code `{0, 1}` is not a `2`-ps-code, and `0⁺1⁺` is a `2`-ps-code that is
-not the union of a prefix code and a suffix code, hence not a `3`-ps-code. Finally
-`{00, 001, 11, 011}` is a `3`-ps-code but not a `4`-ps-code.
+## Main definitions
+
+* `Cslib.Language.IsNPSCode`: every finite subset with at most `n` elements is prefix-free or
+  suffix-free.
+
+## Main results
+
+* `Cslib.Language.isNPSCode_iff_of_four_le`: for `n ≥ 4`, the `n`-ps-codes are exactly the
+  prefix-free or suffix-free languages (`𝓛_{4-ps} = 𝓛_p ∪ 𝓛_s`).
+* `Cslib.Language.IsNPSCode.exists_prefix_suffix_decomposition`: every `3`-ps-code is the disjoint
+  union of a prefix-free language and a suffix-free language.
+* `Cslib.Language.isNPSCode_two_iff`: a language is a `2`-ps-code iff no word of it is both a
+  proper prefix and a proper suffix of another word of it (condition `(C_d)`).
+* `Cslib.Language.IsNPSCode.two_anticommutative`: every `2`-ps-code satisfies anti-commutativity
+  `u ++ v = v ++ u → u = v` (condition `(C_ac)`).
+* `Cslib.Language.zero_zeroOneZero_anticommutative_not_isNPSCode`,
+  `Cslib.Language.prefix_union_suffix_not_isNPSCode`,
+  `Cslib.Language.exists_isNPSCode_two_not_prefix_union_suffix`,
+  `Cslib.Language.exists_isNPSCode_two_not_three`,
+  `Cslib.Language.exists_isNPSCode_three_not_four`: separating examples over `Bool` (with
+  `0 = false`, `1 = true`): `{0, 010}` satisfies `(C_ac)` but is not a `2`-ps-code; `{10, 010} ∪
+  {0, 1}` is the union of a prefix-free language and a suffix-free language but is not a
+  `2`-ps-code; `0⁺1⁺` witnesses a `2`-ps-code of nonempty words that is not the union of a
+  prefix-free language and a suffix-free language, hence not a `3`-ps-code; and
+  `{00, 001, 11, 011}` witnesses a `3`-ps-code of nonempty words that is not a `4`-ps-code.
+
+## References
+
+* [H. Jürgensen, S. Konstantinidis, *Codes*][JurgensenKonstantinidis1997], in *Handbook of Formal
+  Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
 @[expose] public section
@@ -43,29 +66,35 @@ open InformationTheory
 variable {α : Type*}
 
 /-- A language is an *`n`-ps-code* if each of its subsets with at most `n` elements is prefix-free
-or suffix-free [JurgensenKonstantinidis1997, §6, condition `(C_{n-ps})`]. -/
+or suffix-free [JurgensenKonstantinidis1997, §6, condition `(C_{n-ps})`]. Following
+`InformationTheory.IsPrefixFree` and `Cslib.Language.IsSuffixFree`, this predicate does not exclude
+the empty word `[]` (in particular, `{[]}` is an `n`-ps-code for every `n`). -/
 def IsNPSCode (n : ℕ) (L : Set (List α)) : Prop :=
   ∀ F : Finset (List α), (F : Set (List α)) ⊆ L → F.card ≤ n →
     IsPrefixFree (F : Set (List α)) ∨ IsSuffixFree (F : Set (List α))
 
-theorem IsNPSCode.anti {m n : ℕ} (hmn : m ≤ n) {L : Set (List α)} (h : IsNPSCode n L) :
+/-- Every `n`-ps-code is an `m`-ps-code for any `m ≤ n`. -/
+theorem IsNPSCode.of_le {m n : ℕ} {L : Set (List α)} (h : IsNPSCode n L) (hmn : m ≤ n) :
     IsNPSCode m L :=
   fun F hF hc => h F hF (hc.trans hmn)
 
-theorem IsNPSCode.mono {n : ℕ} {L L' : Set (List α)} (h : IsNPSCode n L) (hL : L' ⊆ L) :
+/-- Every subset of an `n`-ps-code is an `n`-ps-code. -/
+theorem IsNPSCode.anti {n : ℕ} {L L' : Set (List α)} (h : IsNPSCode n L) (hL : L' ⊆ L) :
     IsNPSCode n L' :=
   fun F hF hc => h F (hF.trans hL) hc
 
+/-- Every prefix-free language is an `n`-ps-code for every `n`. -/
 theorem isNPSCode_of_isPrefixFree {n : ℕ} {L : Set (List α)} (h : IsPrefixFree L) :
     IsNPSCode n L :=
-  fun _ hF _ => Or.inl fun x hx y hy => h x (hF hx) y (hF hy)
+  fun _ hF _ => Or.inl (h.anti hF)
 
+/-- Every suffix-free language is an `n`-ps-code for every `n`. -/
 theorem isNPSCode_of_isSuffixFree {n : ℕ} {L : Set (List α)} (h : IsSuffixFree L) :
     IsNPSCode n L :=
-  fun _ hF _ => Or.inr fun x hx y hy => h x (hF hx) y (hF hy)
+  fun _ hF _ => Or.inr (h.anti hF)
 
 /-- **[JurgensenKonstantinidis1997, §6, p. 551]** For `n ≥ 4`, the `n`-ps-codes are exactly the
-prefix codes and the suffix codes. -/
+prefix-free and suffix-free languages. -/
 theorem isNPSCode_iff_of_four_le {n : ℕ} (hn : 4 ≤ n) {L : Set (List α)} :
     IsNPSCode n L ↔ IsPrefixFree L ∨ IsSuffixFree L := by
   classical
@@ -74,17 +103,14 @@ theorem isNPSCode_iff_of_four_le {n : ℕ} (hn : 4 ≤ n) {L : Set (List α)} :
   simp only [not_or, IsPrefixFree, IsSuffixFree, not_forall] at hcon
   obtain ⟨⟨a, ha, b, hb, hab, hne⟩, ⟨c, hc, d, hd, hcd, hne'⟩⟩ := hcon
   have hsub : (({a, b, c, d} : Finset (List α)) : Set (List α)) ⊆ L := by
-    intro x hx
-    simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-      Set.mem_singleton_iff] at hx
-    rcases hx with rfl | rfl | rfl | rfl <;> assumption
+    simp [Set.insert_subset_iff, ha, hb, hc, hd]
   rcases h _ hsub ((Finset.card_le_four).trans hn) with hp | hs
   · exact hne (hp a (by simp) b (by simp) hab)
   · exact hne' (hs c (by simp) d (by simp) hcd)
 
 /-- **[JurgensenKonstantinidis1997, §6, p. 551]** Every `3`-ps-code is the disjoint union of a
-prefix code and a suffix code: the words not comparable in the prefix order with another word
-form a prefix code, and the remaining words form a suffix code. -/
+prefix-free language and a suffix-free language: the words not comparable in the prefix order with
+another word form a prefix-free set, and the remaining words form a suffix-free set. -/
 theorem IsNPSCode.exists_prefix_suffix_decomposition {L : Set (List α)} (h : IsNPSCode 3 L) :
     ∃ P S : Set (List α), Disjoint P S ∧ P ∪ S = L ∧ IsPrefixFree P ∧ IsSuffixFree S := by
   classical
@@ -98,11 +124,7 @@ theorem IsNPSCode.exists_prefix_suffix_decomposition {L : Set (List α)} (h : Is
     simp only [P, Set.mem_ofPred_eq, ha.1, true_and, not_forall, not_and_or, not_not] at hpa
     obtain ⟨c, hc, hca, hrel⟩ := hpa
     have hsub : (({a, b, c} : Finset (List α)) : Set (List α)) ⊆ L := by
-      intro x hx
-      simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-        Set.mem_singleton_iff] at hx
-      rcases hx with rfl | rfl | rfl
-      exacts [ha.1, hb.1, hc]
+      simp [Set.insert_subset_iff, ha.1, hb.1, hc]
     rcases h _ hsub Finset.card_le_three with hp | hs
     · rcases hrel with hac | hca'
       · exact hca (hp a (by simp) c (by simp) hac).symm
@@ -117,11 +139,7 @@ theorem isNPSCode_two_iff {L : Set (List α)} :
   constructor
   · intro h u hu v hv hp hs
     have hsub : (({u, v} : Finset (List α)) : Set (List α)) ⊆ L := by
-      intro x hx
-      simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-        Set.mem_singleton_iff] at hx
-      rcases hx with rfl | rfl
-      exacts [hu, hv]
+      simp [Set.insert_subset_iff, hu, hv]
     rcases h _ hsub Finset.card_le_two with hpf | hsf
     · exact hpf u (by simp) v (by simp) hp
     · exact hsf u (by simp) v (by simp) hs
@@ -130,8 +148,7 @@ theorem isNPSCode_two_iff {L : Set (List α)} :
     simp only [not_or, IsPrefixFree, IsSuffixFree, not_forall] at hcon
     obtain ⟨⟨x, hx, y, hy, hxy, hne⟩, ⟨x', hx', y', hy', hxy', hne'⟩⟩ := hcon
     have hF2 : F = {x, y} := (Finset.eq_of_subset_of_card_le
-      (by intro z hz; simp only [Finset.mem_insert, Finset.mem_singleton] at hz
-          rcases hz with rfl | rfl <;> assumption)
+      (by simp [Finset.insert_subset_iff, Finset.mem_coe.mp hx, Finset.mem_coe.mp hy])
       (hc.trans (Finset.card_pair hne).ge)).symm
     rw [hF2] at hx' hy'
     simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
@@ -142,8 +159,12 @@ theorem isNPSCode_two_iff {L : Set (List α)} :
     · exact hne (hxy.eq_of_length (le_antisymm hxy.length_le hxy'.length_le))
     · exact hne' rfl
 
-/-- **[JurgensenKonstantinidis1997, §6, p. 551]** Every `2`-ps-code is a `2`-code: distinct
-words of it do not commute. -/
+/-- **[JurgensenKonstantinidis1997, §6, p. 551, condition `(C_ac)`]** Every `2`-ps-code is
+anti-commutative: distinct words of it do not commute (`u ++ v = v ++ u → u = v`).
+
+Over nonempty words (`[] ∉ L`), condition `(C_ac)` characterizes `2`-codes in
+[JurgensenKonstantinidis1997, §6] via the two-word Defect Theorem (not connected here); when `[]`
+is permitted, `{[]}` satisfies both `IsNPSCode 2` and `(C_ac)` without being uniquely decodable. -/
 theorem IsNPSCode.two_anticommutative {L : Set (List α)} (h : IsNPSCode 2 L) {u v : List α}
     (hu : u ∈ L) (hv : v ∈ L) (huv : u ++ v = v ++ u) : u = v := by
   have h2 := isNPSCode_two_iff.mp h
@@ -157,7 +178,9 @@ theorem IsNPSCode.two_anticommutative {L : Set (List α)} (h : IsNPSCode 2 L) {u
 
 /-! ### Examples over `Bool` -/
 
-/-- `{0, 010}` is a `2`-code but not a `2`-ps-code. -/
+/-- **[JurgensenKonstantinidis1997, §6, p. 551]** `{0, 010}` satisfies anti-commutativity
+`(C_ac)` (and consists of nonempty words, so it is a `2`-code in the source) but is not a
+`2`-ps-code. -/
 theorem zero_zeroOneZero_anticommutative_not_isNPSCode :
     (∀ u ∈ ({[false], [false, true, false]} : Set (List Bool)),
       ∀ v ∈ ({[false], [false, true, false]} : Set (List Bool)), u ++ v = v ++ u → u = v) ∧
@@ -169,8 +192,8 @@ theorem zero_zeroOneZero_anticommutative_not_isNPSCode :
       (by decide) (by decide)
     simp at this
 
-/-- The union of the prefix code `{10, 010}` and the suffix code `{0, 1}` is not a
-`2`-ps-code. -/
+/-- **[JurgensenKonstantinidis1997, §6, p. 551]** The union of the prefix-free language
+`{10, 010}` and the suffix-free language `{0, 1}` is not a `2`-ps-code. -/
 theorem prefix_union_suffix_not_isNPSCode :
     IsPrefixFree ({[true, false], [false, true, false]} : Set (List Bool)) ∧
     IsSuffixFree ({[false], [true]} : Set (List Bool)) ∧
@@ -186,7 +209,7 @@ theorem prefix_union_suffix_not_isNPSCode :
     simp at this
 
 /-- The language `0⁺1⁺ = {0^m 1^n | m, n ≥ 1}` over `Bool`. -/
-def zeroPlusOnePlus : Set (List Bool) :=
+private def zeroPlusOnePlus : Set (List Bool) :=
   {w | ∃ m n, 0 < m ∧ 0 < n ∧ w = List.replicate m false ++ List.replicate n true}
 
 private theorem prefix_replicate_append {a b : α} (hab : a ≠ b) {m n p q : ℕ} (hn : 0 < n)
@@ -203,8 +226,7 @@ private theorem prefix_replicate_append {a b : α} (hab : a ≠ b) {m n p q : �
   · have := congrArg (·[p]?) ht
     exact (hab (by simpa [List.getElem?_append, hpm, hq] using this)).elim
 
-/-- **[JurgensenKonstantinidis1997, §6, p. 551]** `0⁺1⁺` is a `2`-ps-code. -/
-theorem isNPSCode_two_zeroPlusOnePlus : IsNPSCode 2 zeroPlusOnePlus := by
+private theorem isNPSCode_two_zeroPlusOnePlus : IsNPSCode 2 zeroPlusOnePlus := by
   refine isNPSCode_two_iff.mpr ?_
   rintro _ ⟨m, n, hm, hn, rfl⟩ _ ⟨p, q, hp, hq, rfl⟩ hpre hsuf
   obtain ⟨rfl, -⟩ := prefix_replicate_append Bool.false_ne_true hn hq hpre
@@ -213,9 +235,7 @@ theorem isNPSCode_two_zeroPlusOnePlus : IsNPSCode 2 zeroPlusOnePlus := by
   obtain ⟨rfl, -⟩ := prefix_replicate_append (Bool.false_ne_true).symm hm hp hsuf
   rfl
 
-/-- **[JurgensenKonstantinidis1997, §6, p. 551]** `0⁺1⁺` is not the union of a prefix code and a
-suffix code. -/
-theorem not_exists_prefix_suffix_decomposition_zeroPlusOnePlus :
+private theorem not_exists_prefix_suffix_decomposition_zeroPlusOnePlus :
     ¬∃ P S : Set (List Bool), P ∪ S = zeroPlusOnePlus ∧ IsPrefixFree P ∧ IsSuffixFree S := by
   rintro ⟨P, S, hPS, hP, hS⟩
   have hw : ∀ a b, 0 < a → 0 < b →
@@ -251,14 +271,27 @@ theorem not_exists_prefix_suffix_decomposition_zeroPlusOnePlus :
       ns _ _ h h23 (by decide) (by decide)
     exact np _ _ h12 h13 (by decide) (by decide)
 
-/-- **[JurgensenKonstantinidis1997, §6, p. 551]** `0⁺1⁺` is a `2`-ps-code but not a
-`3`-ps-code, so `𝓛_{3-ps} ⊊ 𝓛_{2-ps}`. -/
-theorem not_isNPSCode_three_zeroPlusOnePlus : ¬IsNPSCode 3 zeroPlusOnePlus := fun h => by
-  obtain ⟨P, S, -, hPS, hP, hS⟩ := h.exists_prefix_suffix_decomposition
-  exact not_exists_prefix_suffix_decomposition_zeroPlusOnePlus ⟨P, S, hPS, hP, hS⟩
+/-- **[JurgensenKonstantinidis1997, §6, p. 551]** There exists a binary `2`-ps-code of nonempty
+words (witnessed by `0⁺1⁺`) that is not the union of a prefix-free language and a suffix-free
+language. -/
+theorem exists_isNPSCode_two_not_prefix_union_suffix :
+    ∃ L : Set (List Bool), IsNPSCode 2 L ∧ [] ∉ L ∧
+      ¬∃ P S : Set (List Bool), P ∪ S = L ∧ IsPrefixFree P ∧ IsSuffixFree S :=
+  ⟨zeroPlusOnePlus, isNPSCode_two_zeroPlusOnePlus,
+    fun ⟨m, _, hm, _, h⟩ => by simp [hm.ne'] at h,
+    not_exists_prefix_suffix_decomposition_zeroPlusOnePlus⟩
+
+/-- **[JurgensenKonstantinidis1997, §6, p. 551]** There exists a binary `2`-ps-code of nonempty
+words (witnessed by `0⁺1⁺`) that is not a `3`-ps-code, so `𝓛_{3-ps} ⊊ 𝓛_{2-ps}`. -/
+theorem exists_isNPSCode_two_not_three :
+    ∃ L : Set (List Bool), IsNPSCode 2 L ∧ [] ∉ L ∧ ¬IsNPSCode 3 L := by
+  obtain ⟨L, h2, hε, hdec⟩ := exists_isNPSCode_two_not_prefix_union_suffix
+  exact ⟨L, h2, hε, fun h3 => by
+    obtain ⟨P, S, -, hPS, hP, hS⟩ := h3.exists_prefix_suffix_decomposition
+    exact hdec ⟨P, S, hPS, hP, hS⟩⟩
 
 /-- The language `{00, 001, 11, 011}`: one prefix pair and one disjoint suffix pair. -/
-def psExample : Set (List Bool) :=
+private def psExample : Set (List Bool) :=
   {[false, false], [false, false, true], [true, true], [false, true, true]}
 
 private theorem psExample_prefix : ∀ x ∈ psExample, ∀ y ∈ psExample, x <+: y →
@@ -271,22 +304,20 @@ private theorem psExample_suffix : ∀ x ∈ psExample, ∀ y ∈ psExample, x <
   simp only [psExample, Set.mem_insert_iff, Set.mem_singleton_iff]
   rintro x (rfl | rfl | rfl | rfl) y (rfl | rfl | rfl | rfl) <;> decide
 
-/-- **[JurgensenKonstantinidis1997, §6, p. 551]** `{00, 001, 11, 011}` is a `3`-ps-code but
-not a `4`-ps-code, so `𝓛_{4-ps} ⊊ 𝓛_{3-ps}`. -/
-theorem isNPSCode_three_psExample_and_not_four :
-    IsNPSCode 3 psExample ∧ ¬IsNPSCode 4 psExample := by
+/-- **[JurgensenKonstantinidis1997, §6, p. 551]** There exists a binary `3`-ps-code of nonempty
+words (witnessed by `{00, 001, 11, 011}`) that is not a `4`-ps-code, so
+`𝓛_{4-ps} ⊊ 𝓛_{3-ps}`. -/
+theorem exists_isNPSCode_three_not_four :
+    ∃ L : Set (List Bool), IsNPSCode 3 L ∧ [] ∉ L ∧ ¬IsNPSCode 4 L := by
   classical
-  refine ⟨fun F hF hc => ?_, fun h => ?_⟩
+  refine ⟨psExample, fun F hF hc => ?_, by simp [psExample], fun h => ?_⟩
   · by_cases hp : [false, false] ∈ F ∧ [false, false, true] ∈ F
     · refine Or.inr fun x hx y hy hxy => ?_
       rcases psExample_suffix x (hF hx) y (hF hy) hxy with h | ⟨rfl, rfl⟩
       · exact h
       · have hsub : ({[false, false], [false, false, true], [true, true],
             [false, true, true]} : Finset (List Bool)) ⊆ F := by
-          intro z hz
-          simp only [Finset.mem_insert, Finset.mem_singleton] at hz
-          rcases hz with rfl | rfl | rfl | rfl
-          exacts [hp.1, hp.2, hx, hy]
+          simp [Finset.insert_subset_iff, hp.1, hp.2, Finset.mem_coe.mp hx, Finset.mem_coe.mp hy]
         have := (Finset.card_le_card hsub).trans hc
         simp at this
     · refine Or.inl fun x hx y hy hxy => ?_

@@ -25,29 +25,31 @@ register_result "n-ps-codes-collapse" where
     Cslib.Language.isNPSCode_iff_of_four_le,
     Cslib.Language.IsNPSCode.exists_prefix_suffix_decomposition,
     Cslib.Language.isNPSCode_two_iff,
-    Cslib.Language.not_isNPSCode_three_zeroPlusOnePlus,
-    Cslib.Language.isNPSCode_three_psExample_and_not_four
+    Cslib.Language.exists_isNPSCode_two_not_three,
+    Cslib.Language.exists_isNPSCode_three_not_four
   ]
   corollaries := [
+    Cslib.Language.IsNPSCode.of_le,
     Cslib.Language.IsNPSCode.anti,
-    Cslib.Language.IsNPSCode.mono,
     Cslib.Language.isNPSCode_of_isPrefixFree,
     Cslib.Language.isNPSCode_of_isSuffixFree,
     Cslib.Language.IsNPSCode.two_anticommutative,
     Cslib.Language.zero_zeroOneZero_anticommutative_not_isNPSCode,
     Cslib.Language.prefix_union_suffix_not_isNPSCode,
-    Cslib.Language.isNPSCode_two_zeroPlusOnePlus,
-    Cslib.Language.not_exists_prefix_suffix_decomposition_zeroPlusOnePlus
+    Cslib.Language.exists_isNPSCode_two_not_prefix_union_suffix
   ]
   review := .recorded
   scope := "Defines `n`-ps-codes (`IsNPSCode n L`: every finite subset with at most `n` \
-    elements is prefix-free or suffix-free) over an arbitrary alphabet; like `IsPrefixFree`, \
-    the predicate does not exclude the empty word. Proves the collapse \
+    elements is prefix-free or suffix-free) over an arbitrary alphabet; like `IsPrefixFree` and \
+    `IsSuffixFree`, the predicate does not exclude the empty word. Proves the collapse \
     `𝓛_{n-ps} = 𝓛_p ∪ 𝓛_s` for `n ≥ 4`, that every `3`-ps-code is the disjoint union of a \
-    prefix code and a suffix code, the characterization `(C_d)` of `2`-ps-codes, and that \
-    `2`-ps-codes are anti-commutative (`2`-codes, via `(C_ac)`). Over `Bool` it checks the \
-    source's examples: `{0, 010}` is anti-commutative but not a `2`-ps-code, the union of the \
-    prefix code `{10, 010}` and the suffix code `{0, 1}` is not a `2`-ps-code, and `0⁺1⁺` is a \
-    `2`-ps-code that is not a union of a prefix code and a suffix code, hence not a \
-    `3`-ps-code; and `{00, 001, 11, 011}` is a `3`-ps-code but not a `4`-ps-code. The \
-    g-3-ps-codes are not formalized."
+    prefix-free language and a suffix-free language, the characterization `(C_d)` of \
+    `2`-ps-codes, and that every `2`-ps-code satisfies anti-commutativity `(C_ac)` \
+    (`u ++ v = v ++ u → u = v`; over nonempty words this characterizes `2`-codes in the source, \
+    though the equivalence with `2`-codes is not connected here). Over `Bool` it proves the \
+    source's separations: `{0, 010}` satisfies `(C_ac)` but is not a `2`-ps-code, the union of \
+    the prefix-free language `{10, 010}` and the suffix-free language `{0, 1}` is not a \
+    `2`-ps-code, `0⁺1⁺` witnesses a `2`-ps-code of nonempty words that is not a union of a \
+    prefix-free language and a suffix-free language (hence not a `3`-ps-code), and \
+    `{00, 001, 11, 011}` witnesses a `3`-ps-code of nonempty words that is not a `4`-ps-code. \
+    The g-3-ps-codes are not formalized."
