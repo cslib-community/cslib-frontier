@@ -6599,6 +6599,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitOrder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 public import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH
 public import CslibFrontier.Foundations.Data.Code.RegularSyndrome.Concentration
+public import CslibFrontier.Languages.Digital.LawCert
 public import CslibFrontier.Computability.Communication.Lifting.Dangerous
 public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.INDCPAD
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.ShareOutput
