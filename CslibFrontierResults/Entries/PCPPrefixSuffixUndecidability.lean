@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Languages.Code.PCPCode
 # Collected results: prefix, suffix, bifix, 4-ps and infix codes are undecidable via PCP
 -/
 
-register_result "linear-language-prefix-suffix-code-undecidability" where
+register_result "pcp-prefix-suffix-code-undecidability" where
   title := "Undecidability of prefix, suffix, bifix, 4-ps and infix codes via PCP"
   topic := "formal languages"
   sources := [
@@ -48,4 +48,5 @@ register_result "linear-language-prefix-suffix-code-undecidability" where
     `pcpInfixLanguage P = ⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` with fresh end markers is used instead \
     of the source's construction: without a solution it is infix-free (hence bifix and a prefix \
     code), with a solution it is neither prefix-free nor suffix-free. The linear grammars are \
-    not formalized, and the solid-code part of Theorem 9.5 is not covered."
+    not formalized, and the solid-code part of Theorem 9.5 is not covered; both remain open under \
+    #14856."

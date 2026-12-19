@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Languages.Code.PCPCode
 # Collected results: being a code is undecidable via PCP
 -/
 
-register_result "linear-language-code-undecidability" where
+register_result "pcp-code-undecidability" where
   title := "Undecidability of the code property via Post's correspondence problem"
   topic := "formal languages"
   sources := [
@@ -34,4 +34,5 @@ register_result "linear-language-code-undecidability" where
     index `i` is encoded in unary as `0^i ¢` instead of the binary `β(i)¢` of the source. \
     The linear grammar generating `K` is not formalized; the language is defined directly as \
     the set of words the grammar generates, so the statement is about the computable family \
-    `P ↦ pcpCode P` rather than about grammars as input."
+    `P ↦ pcpCode P` rather than about grammars as input; the grammar-level statement remains \
+    open under #14856."

@@ -7,9 +7,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PostCorrespondence.Undecidable
+public import CslibFrontier.Computability.PostCorrespondence.Basic
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import Mathlib.InformationTheory.Coding.UniquelyDecodable
+import CslibFrontier.Computability.PostCorrespondence.Undecidable
 
 /-!
 # Undecidability of code properties via Post's correspondence problem
@@ -30,7 +31,8 @@ that no computable predicate on PCP instances (over an alphabet with two distinc
 the corresponding property for these families rather than taking grammars as input. The index `i`
 is encoded in unary as `0^i ¢` instead of the binary representation `β(i)¢` of the source (any
 injective `¢`-free encoding works). For Theorem 9.5, the solid-code case is not covered, and
-`pcpInfixLanguage P` uses fresh end markers `⊢`, `⊣` in place of the source's construction.
+`pcpInfixLanguage P` uses fresh end markers `⊢`, `⊣` in place of the source's construction. The
+grammar-level statements and the solid-code case remain open under the Codes chapter issue #14856.
 Following Mathlib's `IsPrefixFree` and `Cslib.Language`'s `IsSuffixFree`, `IsBiprefix`, and
 `IsInfixFree`, the Theorem 9.5 results are stated via those freeness predicates
 (`nil_notMem_pcpPrefixLanguage` and `nil_notMem_pcpInfixLanguage` confirm `[]` is excluded, so
@@ -59,6 +61,11 @@ each implies `IsUniquelyDecodable`).
   `Cslib.Language.PCPCode.not_computablePred_isPrefixFree_or_isSuffixFree_pcpInfixLanguage`: the
   language `⊢(K_U ∪ K_V) ∪ (K_U ∪ K_V)ᴿ⊣` is infix-free, biprefix, and prefix-free or suffix-free
   (a `4`-ps-code) iff `P` has no solution, giving undecidability for these families (Theorem 9.5).
+
+## References
+
+* [H. Jürgensen, S. Konstantinidis, *Codes*][JurgensenKonstantinidis1997], in *Handbook of Formal
+  Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
 @[expose] public section
@@ -108,14 +115,10 @@ def pcpCode (P : List (Domino α)) : Set (List (α ⊕ Mark)) :=
 
 private theorem idx_append_inj {i j : ℕ} {r s : List (α ⊕ Mark)} (h : idx i ++ r = idx j ++ s) :
     i = j ∧ r = s := by
-  induction i generalizing j with
-  | zero => cases j <;> simp_all [idx, List.replicate_succ]
-  | succ i ih =>
-    cases j with
-    | zero => simp [idx, List.replicate_succ] at h
-    | succ j =>
-      simp only [idx, List.replicate_succ, List.cons_append, List.cons.injEq, true_and] at h
-      exact ⟨congrArg (· + 1) (ih h).1, (ih h).2⟩
+  simp only [idx, List.append_assoc, List.singleton_append] at h
+  obtain ⟨h, rfl⟩ := (List.append_cons_inj_of_notMem_prefix (by simp [List.mem_replicate])
+    (by simp [List.mem_replicate])).mp h
+  exact ⟨by simpa using congrArg List.length h, rfl⟩
 
 private theorem cent_mem_indexBlock {is : List ℕ} (h : is ≠ []) :
     (.inr .cent : α ⊕ Mark) ∈ indexBlock is := by
@@ -147,29 +150,6 @@ private theorem indexBlock_append_inj {is js : List ℕ} {b c : List α}
 private theorem dollar_notMem_body (P : List (Domino α)) (side : List (Domino α) → List α)
     (is : List (Fin P.length)) : (.inr .dollar : α ⊕ Mark) ∉ body P side is := by
   simp [body, indexBlock, idx, List.mem_replicate]
-
--- Cutting two words at their first `$`.
-private theorem eq_of_append_dollar {p q r s : List (α ⊕ Mark)} (hp : .inr .dollar ∉ p)
-    (hq : .inr .dollar ∉ q) (h : p ++ .inr .dollar :: r = q ++ .inr .dollar :: s) :
-    p = q ∧ r = s := by
-  induction p generalizing q with
-  | nil =>
-    cases q with
-    | nil => simpa using h
-    | cons b q =>
-      simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
-      exact absurd (h.1 ▸ List.mem_cons_self) hq
-  | cons a p ih =>
-    cases q with
-    | nil =>
-      simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
-      exact absurd (h.1 ▸ List.mem_cons_self) hp
-    | cons b q =>
-      simp only [List.cons_append, List.cons.injEq] at h
-      obtain ⟨rfl, h⟩ := h
-      have := ih (fun hm => hp (List.mem_cons_of_mem _ hm))
-        (fun hm => hq (List.mem_cons_of_mem _ hm)) h
-      exact ⟨by rw [this.1], this.2⟩
 
 private theorem exists_cons_body (P : List (Domino α)) (side : List (Domino α) → List α)
     {is : List (Fin P.length)} (h : is ≠ []) :
@@ -217,16 +197,17 @@ private theorem eq_of_append_eq_append {P : List (Domino α)} (hP : ¬Solvable P
   · exact (hash_append_ne_body (side := tops) (t := .inr .dollar :: s) his
       (by rw [← h]; simp [topWord])).elim
   · simp only [topWord, List.append_assoc, List.singleton_append] at h
-    rw [topWord, topWord, (eq_of_append_dollar (hd _ _) (hd _ _) h).1]
+    rw [topWord, topWord, ((List.append_cons_inj_of_notMem_prefix (hd _ _) (hd _ _)).mp h).1]
   · simp only [topWord, bottomWord, List.append_assoc, List.cons_append] at h
-    exact absurd (body_top_eq_body_bottom (eq_of_append_dollar (hd _ _) (hd _ _) h).1 his) hP
+    exact absurd (body_top_eq_body_bottom
+      ((List.append_cons_inj_of_notMem_prefix (hd _ _) (hd _ _)).mp h).1 his) hP
   · exact (hash_append_ne_body (side := bottoms) (t := .inr .dollar :: .inr .hash :: s) his
       (by rw [← h]; simp [bottomWord])).elim
   · simp only [topWord, bottomWord, List.append_assoc, List.cons_append] at h
-    exact absurd (body_top_eq_body_bottom (eq_of_append_dollar (hd _ _) (hd _ _) h).1.symm hjs)
-      hP
+    exact absurd (body_top_eq_body_bottom
+      ((List.append_cons_inj_of_notMem_prefix (hd _ _) (hd _ _)).mp h).1.symm hjs) hP
   · simp only [bottomWord, List.append_assoc, List.cons_append] at h
-    rw [bottomWord, bottomWord, (eq_of_append_dollar (hd _ _) (hd _ _) h).1]
+    rw [bottomWord, bottomWord, ((List.append_cons_inj_of_notMem_prefix (hd _ _) (hd _ _)).mp h).1]
 
 /-- **[JurgensenKonstantinidis1997, proof of Theorem 3.3]** The language `pcpCode P` (`K`) of a
 PCP instance is uniquely decodable (a code) exactly when the instance has no solution. -/
