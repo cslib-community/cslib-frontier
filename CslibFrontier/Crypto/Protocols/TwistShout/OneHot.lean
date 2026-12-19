@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Interactive.Sumcheck
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
+public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.MvPolynomial.Basic
@@ -362,13 +363,14 @@ theorem eval_mle_tensorAddr_eq_sum_cycle [CommRing F] {d c t : ℕ}
           ∏ i : Fin d, eval (Fin.append (rK i) (bitPoint (R := F) j))
             (multilinearExtension fun z : BitString (c + t) =>
               chunks i (fstBits z) (sndBits z)) := by
-  rw [eval_multilinearExtension_curry_left (fun k j => tensorAddr chunks (block k) j),
-    eval_multilinearExtension_eq_sum_eqPoly]
+  rw [eval_multilinearExtension_curry_left, eval_multilinearExtension_eq_sum_eqPoly]
   refine Finset.sum_congr rfl fun j _ => ?_
+  simp only [fstBits_append, sndBits_append]
   rw [eval_mle_tensorAddr_at_cycle, mul_comm]
   congr 1
   refine Finset.prod_congr rfl fun i _ => ?_
   rw [eval_multilinearExtension_curry_left, eval_multilinearExtension]
+  simp only [fstBits_append, sndBits_append]
 
 end TensorDecomposition
 
@@ -747,6 +749,7 @@ private lemma eval_hammingSumcheckPoly_eq (chunks : ChunkTable F m c t)
   simp only [hammingSumcheckPoly, chunkPartialAtCycle, map_sum, map_mul, eval_C]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [eval_multilinearExtension_curry_right]
+  simp only [fstBits_append, sndBits_append]
 
 private noncomputable def hammingBatchStep (F : Type) [Field F] [Fintype F] (m t : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty (hammingBatchSpec F m t)
