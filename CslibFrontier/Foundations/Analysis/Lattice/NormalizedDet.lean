@@ -423,6 +423,13 @@ theorem finrank_pos_of_ne_bot {U : Submodule ℤ E} [DiscreteTopology U] (hU : U
     0 < finrank ℤ U :=
   (Module.finrank_pos_iff_of_free ℤ U).mpr (Submodule.nontrivial_iff_ne_bot.mpr hU)
 
+/-- A `ℤ`-submodule `U` equals the `ℤ`-span of any `ℤ`-basis `b` of `U`. -/
+theorem span_int_eq_of_basis {E' ι : Type*} [AddCommGroup E'] {U : Submodule ℤ E'}
+    (b : Basis ι ℤ U) :
+    Submodule.span ℤ (Set.range fun j => (b j : E')) = U := by
+  change Submodule.span ℤ (Set.range (U.subtype ∘ b)) = U
+  rw [Set.range_comp, ← Submodule.map_span, b.span_eq, Submodule.map_top, Submodule.range_subtype]
+
 /-- Every discrete rank-1 `ℤ`-submodule is spanned by a single nonzero vector. -/
 theorem exists_eq_span_singleton_of_finrank_eq_one {U : Submodule ℤ E} [DiscreteTopology U]
     (hU : finrank ℤ U = 1) : ∃ v : E, v ≠ 0 ∧ U = Submodule.span ℤ {v} := by
@@ -1597,6 +1604,13 @@ theorem minNormalizedDet_smul (L : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) :
       exact hdisc (hinv ▸ discreteTopology_smul (c • L) c⁻¹)
     rw [minNormalizedDet_eq_zero_of_not_discrete hdisc_c,
       minNormalizedDet_eq_zero_of_not_discrete hdisc, mul_zero]
+
+omit [FiniteDimensional ℝ E] in
+/-- Determinant of a rank-1 `ℤ`-submodule with `ℤ`-basis `b` equals `‖(b 0 : E)‖`. -/
+theorem latticeDet_eq_norm_of_basis_one {U : Submodule ℤ E} (b : Basis (Fin 1) ℤ U) :
+    latticeDet U = ‖(b 0 : E)‖ := by
+  rw [latticeDet_eq_sqrt_det_gram b, Matrix.det_fin_one, Matrix.gram_apply,
+    real_inner_self_eq_norm_sq, Real.sqrt_sq (norm_nonneg _)]
 
 /-- For any discrete rank-1 lattice `K`, `minNormalizedDet K = latticeDet K`. -/
 theorem minNormalizedDet_eq_latticeDet_of_finrank_eq_one {K : Submodule ℤ E}
