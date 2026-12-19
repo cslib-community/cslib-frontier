@@ -12,28 +12,29 @@ public import CslibFrontier.Crypto.Protocols.BlindSchnorr
 public import CslibFrontier.Crypto.Protocols.FROST
 public import CslibFrontier.Crypto.Protocols.MuSig
 public import CslibFrontier.Crypto.Protocols.Signatures.Unified.Core
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Unified Blind, Multi-, and Threshold Signature Protocols
 
-Canonical library wiring, checked negative attack witnesses, and concrete finite-field non-vacuity
-witnesses for the unified blind, multi-, and threshold signature interfaces defined in
-`CslibFrontier.Crypto.Protocols.Signatures.Unified.Core` (downstream computational reductions
-tracked in `#18079`).
+Canonical library wiring, checked negative attack witnesses, interactive two-phase oracle boundary
+witnesses, and concrete finite-field non-vacuity checks for the unified blind, multi-, and
+threshold signature interfaces defined in `CslibFrontier.Crypto.Protocols.Signatures.Unified.Core`
+(downstream computational ROM/AGM reductions tracked in `#18079`).
 
 ## Main definitions
 
 * **Canonical library wiring:** `blindSchnorrBlindSignature`
   (`CslibFrontier.Crypto.Protocols.BlindSchnorr`), `musig2MultiSignature`
-  (`CslibFrontier.Crypto.Protocols.MuSig`), and `frostThresholdSignature` / `frostBadShares`
-  (`CslibFrontier.Crypto.Protocols.FROST`, `Shamir.Params`).
-* **Negative attack targets & adversaries:** `naiveMultiSig`, `naiveRogueKeyAdversary`,
-  `frostNonceReuseExtractor`, `frostNonceReuseKeyRecoveryExperiment`,
-  `frostEffectiveNonceCollisionExperiment`, and `frostThresholdViolationAdversary`.
+  (`CslibFrontier.Crypto.Protocols.MuSig`), and `frostThresholdSignature` / `frostBadShares` /
+  `frostThresholdSignatureOfSuite` (`CslibFrontier.Crypto.Protocols.FROST`, `Shamir.Params`,
+  `RFC9591HashSuite`).
+* **Negative attack targets & adversaries:** `naiveMultiSig`, `naiveRogueKeyAdversary`, and
+  `frostThresholdViolationAdversary`.
 
 ## Main results
 
@@ -41,47 +42,50 @@ tracked in `#18079`).
   `blindSchnorrBlindSignature_prob_correct`, `blindSchnorrBlindSignature_toSignatureScheme_correct`,
   `blindSchnorrBlindSignature_blindness_eval_eq`,
   `blindSchnorrBlindSignature_blindness_advantage_zero`, and `blindSchnorrBlindSignature_blindness`.
-* **MuSig2:** `musig2MultiSignature_verifyPartial_honest`,
-  `musig2MultiSignature_aggregate_correct`, `musig2MultiSignature_honest_prob_one`, and single-fault
-  `musig2MultiSignature_identifiable_abort`.
-* **FROST:** `frostThresholdSignature_correct`, `frostThresholdSignature_honest_prob_one`,
-  `frostThresholdSignature_identifiableAbort`, and `frostThresholdSignature_singleFault_blame`.
+* **MuSig2:** `musig2MultiSignature_correct`, `musig2MultiSignature_honest_prob_one`, and
+  single-fault equivalence `musig2MultiSignature_verify_aggregate_iff_verifyPartial`.
+* **FROST:** `mem_frostBadShares_iff`, `frostThresholdSignature_correct`,
+  `frostThresholdSignature_honest_prob_one`, `frostThresholdSignature_identifiableAbort`, and
+  `frostThresholdSignature_singleFault_blame`.
 * **Checked negative attack & boundary witnesses:** rogue-key cancellation
-  (`naiveMultiSig_rogueKey_attack_advantage_one`,
-  `naiveMultiSig_twoParty_rogueKey_attack_advantage_one`, exact `= 1`), FROST nonce-reuse and
-  effective-nonce-collision key recovery (`frost_nonceReuse_keyRecovery_advantage_one`,
-  `frost_effectiveNonceCollision_advantage_one`, exact `= 1`), FROST threshold-violation boundary
+  (`naiveMultiSig_rogueKey_attack_advantage_one`, exact `= 1`), FROST threshold-violation boundary
   (`frost_thresholdViolation_forgery_advantage_one` `= 1` vs.
-  `frost_thresholdViolation_rejected_under_strict_guard` `= 0`), and concrete `ZMod 7` / `ZMod 11`
-  non-vacuity checks.
+  `frost_thresholdViolation_rejected_under_strict_guard` `= 0`), interactive two-phase oracle
+  session/freshness boundary witnesses over `ZMod 7` and `ZMod 11`, and RFC 9591 `H1`–`H5`
+  concrete checks.
 
 ## Scope
 
-`frostThresholdSignature` wires `CslibFrontier.Crypto.Protocols.FROST` directly; word-level
-`CslibFrontier.Crypto.Computational.FROST.Scheme` shares that same `FROST` algebraic core without
-importing Turing-machine dependencies into this protocol-interface module. Computational ROM / AGM
-forking reductions (OMDL, ROS, interactive EUF-CMA) are out of scope for this module and tracked in
-`#18079`.
+`frostThresholdSignature` wires `CslibFrontier.Crypto.Protocols.FROST` directly (and
+`frostThresholdSignatureOfSuite` instantiates its hash oracles from `RFC9591HashSuite`);
+word-level `CslibFrontier.Crypto.Computational.FROST.Scheme` shares that same `FROST` algebraic
+core without importing Turing-machine dependencies into this protocol-interface module. Standalone
+FROST nonce-reuse / effective-nonce-collision share recovery is already formalized in
+`CslibFrontier.Crypto.Protocols.FROST.Concrete`
+(`FROST.not_frostShareUnrecoverable_of_effectiveNonce_eq`) and is not duplicated here.
+Computational ROM / AGM forking reductions (OMDL, ROS, interactive EUF-CMA) are out of scope for
+this module and tracked in `#18079`.
 
 ## References
 
 * RFC 9591, *The Flexible Round-Optimized Schnorr Threshold (FROST) Protocol for Two-Round Schnorr
-  Signatures*, Sections 4–6 (<https://www.rfc-editor.org/rfc/rfc9591.html>).
-* C. Komlo, I. Goldberg, *FROST: Flexible Round-Optimized Schnorr Threshold Signatures*, SAC 2020.
-* J. Nick, T. Ruffing, Y. Seurin, *MuSig2: Simple Two-Round Schnorr Multi-Signatures*, CRYPTO 2021.
+  Signatures*, Sections 4–6 (locator not verified; <https://www.rfc-editor.org/rfc/rfc9591.html>).
+* C. Komlo, I. Goldberg, *FROST: Flexible Round-Optimized Schnorr Threshold Signatures*, SAC 2020
+  (locator not verified).
+* J. Nick, T. Ruffing, Y. Seurin, *MuSig2: Simple Two-Round Schnorr Multi-Signatures*, CRYPTO 2021,
+  Section 2.2 (locator not verified).
 * [D. Pointcheval, J. Stern, *Security Arguments for Digital Signatures and Blind
   Signatures*][PointchevalStern2000].
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Chapters 13 and 22.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.Signatures
 
 open Cslib.Crypto Cslib.Probability
 open Cslib.Crypto.Protocols.SecretSharing
-open scoped NNReal
 
 /-! ### 6. Canonical Wiring: Blind Schnorr as `BlindSignature` -/
 
@@ -90,7 +94,7 @@ section BlindSchnorrWiring
 variable {q : ℕ} {G M : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
 
 /-- Canonical `BlindSignature` instance wiring `Cslib.Crypto.Protocols.BlindSchnorr` directly. -/
-noncomputable def blindSchnorrBlindSignature [NeZero q] (g : G) (H : G → M → ZMod q) :
+@[expose] noncomputable def blindSchnorrBlindSignature [NeZero q] (g : G) (H : G → M → ZMod q) :
     BlindSignature G (ZMod q) M G (ZMod q) (ZMod q) (ZMod q) (BlindSchnorr.BlindFactor q)
       (BlindSchnorr.Sig G q) where
   keyGen := do let sk ← $ᵗ ZMod q; return ⟨sk • g, sk⟩
@@ -158,10 +162,15 @@ private theorem releaseBlindPair_blindSchnorr (g pk R₀ R₁ : G) (c'₀ c'₁ 
         (fun sp => ⟨sp.sig₀, sp.sig₁⟩) := by
   simp only [BlindSchnorr.assembleOutput]
   by_cases h0 : BlindSchnorr.verifyBlind g pk R₀ c'₀ s'₀ <;>
-    by_cases h1 : BlindSchnorr.verifyBlind g pk R₁ c'₁ s'₁ <;>
-    cases b <;>
-    simp only [h0, h1, and_self, and_false, false_and, ↓reduceIte,
-      BlindSignature.releaseBlindPair, Option.map_some, Option.map_none, Bool.false_eq_true]
+    by_cases h1 : BlindSchnorr.verifyBlind g pk R₁ c'₁ s'₁
+  · cases b <;> simp only [h0, h1, and_self, ↓reduceIte, BlindSignature.releaseBlindPair,
+      Option.map_some, Bool.false_eq_true]
+  · simp only [h0, h1, and_false, ↓reduceIte, BlindSignature.releaseBlindPair_none_right,
+      Option.map_none]
+  · simp only [h0, h1, false_and, ↓reduceIte, BlindSignature.releaseBlindPair_none_left,
+      Option.map_none]
+  · simp only [h0, h1, and_false, ↓reduceIte, BlindSignature.releaseBlindPair_none_left,
+      Option.map_none]
 
 /-- **Unconditional Blind Schnorr blindness (exact `PMF` identity)**: delegates directly to
 `BlindSchnorr.blindnessView_eq`. -/
@@ -243,8 +252,9 @@ section MuSigWiring
 variable {q n ν : ℕ} {G M : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
 
 /-- Canonical `MultiSignature` instance wiring `Cslib.Crypto.Protocols.MuSig` (MuSig2) directly. -/
-noncomputable def musig2MultiSignature [NeZero q] (g : G) (H_agg : (Fin n → G) → G → ZMod q)
-    (H_non : G → (Fin ν → G) → M → ZMod q) (H_sig : G → G → M → ZMod q) :
+@[expose] noncomputable def musig2MultiSignature [NeZero q] (g : G)
+    (H_agg : (Fin n → G) → G → ZMod q) (H_non : G → (Fin ν → G) → M → ZMod q)
+    (H_sig : G → G → M → ZMod q) :
     MultiSignature n G (ZMod q) M (Fin ν → ZMod q) (Fin ν → G) (ZMod q)
       (AdaptorSig.SchnorrSig G q) where
   keyGen := do let sk ← $ᵗ ZMod q; return ⟨sk • g, sk⟩
@@ -256,69 +266,39 @@ noncomputable def musig2MultiSignature [NeZero q] (g : G) (H_agg : (Fin n → G)
   aggregate := MuSig.musig2Aggregate H_agg H_non
   verify pk_agg m sig := decide (AdaptorSig.verify g H_sig pk_agg m sig)
 
-/-- Key aggregation in `musig2MultiSignature` reduces to `MuSig.aggPk`. -/
-@[simp, scoped grind =]
-theorem musig2MultiSignature_keyAgg [NeZero q] (g : G) (H_agg : (Fin n → G) → G → ZMod q)
-    (H_non : G → (Fin ν → G) → M → ZMod q) (H_sig : G → G → M → ZMod q) (pks : Fin n → G) :
-    (musig2MultiSignature g H_agg H_non H_sig).keyAgg pks = MuSig.aggPk H_agg pks := rfl
-
-/-- Verification in `musig2MultiSignature` reduces to deciding `AdaptorSig.verify`. -/
-@[simp, scoped grind =]
-theorem musig2MultiSignature_verify [NeZero q] (g : G) (H_agg : (Fin n → G) → G → ZMod q)
-    (H_non : G → (Fin ν → G) → M → ZMod q) (H_sig : G → G → M → ZMod q) (pk_agg : G) (m : M)
-    (sig : AdaptorSig.SchnorrSig G q) :
-    (musig2MultiSignature g H_agg H_non H_sig).verify pk_agg m sig =
-      decide (AdaptorSig.verify g H_sig pk_agg m sig) := rfl
-
-/-- Honest partial signatures in `musig2MultiSignature` pass `verifyPartial`. -/
-theorem musig2MultiSignature_verifyPartial_honest [NeZero q] (g : G)
+/-- Support-level correctness of the wired MuSig2 `MultiSignature` instance. -/
+theorem musig2MultiSignature_correct [NeZero q] (g : G)
     (H_agg : (Fin n → G) → G → ZMod q) (H_non : G → (Fin ν → G) → M → ZMod q)
-    (H_sig : G → G → M → ZMod q) (pks : Fin n → G) (R_pub : Fin n → Fin ν → G) (m : M)
-    (i : Fin n) (r_i : Fin ν → ZMod q) (sk_i : ZMod q)
-    (hsk : pks i = sk_i • g) (hR : ∀ j : Fin ν, R_pub i j = r_i j • g) :
-    (musig2MultiSignature g H_agg H_non H_sig).verifyPartial pks R_pub m i
-      ((musig2MultiSignature g H_agg H_non H_sig).partialSign pks R_pub m i r_i sk_i) = true := by
+    (H_sig : G → G → M → ZMod q) :
+    (musig2MultiSignature g H_agg H_non H_sig).Correct := by
+  intro kps hkps nonces hnonces m
+  have hsk : ∀ i : Fin n, (kps i).pk = (kps i).sk • g := fun i => by
+    have hi := hkps i
+    dsimp only [musig2MultiSignature] at hi
+    supp_cases hi with ⟨sk, hEq⟩
+    rw [hEq]
+  have hR : ∀ i j, (nonces i).pub j = (nonces i).sec j • g := fun i j => by
+    have hi := hnonces i
+    dsimp only [musig2MultiSignature] at hi
+    supp_cases hi with ⟨r, hEq⟩
+    rw [hEq]
   simp only [musig2MultiSignature, decide_eq_true_eq]
-  exact MuSig.musig2VerifyPartial_partialSig g H_agg H_non H_sig pks R_pub m i r_i sk_i hsk hR
-
-/-- Aggregating verified partial signatures in `musig2MultiSignature` always passes `verify`. -/
-theorem musig2MultiSignature_aggregate_correct [NeZero q] (g : G)
-    (H_agg : (Fin n → G) → G → ZMod q) (H_non : G → (Fin ν → G) → M → ZMod q)
-    (H_sig : G → G → M → ZMod q) (pks : Fin n → G) (R_pub : Fin n → Fin ν → G) (m : M)
-    (s : Fin n → ZMod q)
-    (hs : ∀ i, (musig2MultiSignature g H_agg H_non H_sig).verifyPartial pks R_pub m i (s i) =
-      true) :
-    (musig2MultiSignature g H_agg H_non H_sig).verify (MuSig.aggPk H_agg pks) m
-      ((musig2MultiSignature g H_agg H_non H_sig).aggregate pks R_pub m s) = true := by
-  simp only [musig2MultiSignature, decide_eq_true_eq] at hs ⊢
-  exact MuSig.verify_musig2Aggregate g H_agg H_non H_sig pks R_pub m s hs
+  exact MuSig.verify_musig2Aggregate_honest g H_agg H_non H_sig
+    (fun i => (kps i).pk) (fun i => (kps i).sk) (fun i => (nonces i).pub)
+    (fun i => (nonces i).sec) m hsk hR
 
 /-- Honest `n`-party MuSig2 execution verifies with exact real probability `1`. -/
 theorem musig2MultiSignature_honest_prob_one [NeZero q] (g : G)
     (H_agg : (Fin n → G) → G → ZMod q) (H_non : G → (Fin ν → G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q) (m : M) :
-    Pr[(musig2MultiSignature g H_agg H_non H_sig).honestExperiment m] = 1 := by
-  refine prob_eq_one_of_eval_pure_true ?_
-  refine eval_bind_eq_pure_of_support (sampleFinTuple n _) _ true fun kps hkps => ?_
-  refine eval_bind_eq_pure_of_support (sampleFinTuple n _) _ true fun nonces hnonces => ?_
-  have hsk : ∀ i : Fin n, (kps i).pk = (kps i).sk • g := fun i => by
-    have hi := mem_support_sampleFinTuple hkps i
-    dsimp only [musig2MultiSignature] at hi
-    supp_cases hi with ⟨sk, hEq⟩
-    rw [hEq]
-  have hR : ∀ i j, (nonces i).pub j = (nonces i).sec j • g := fun i j => by
-    have hi := mem_support_sampleFinTuple hnonces i
-    dsimp only [musig2MultiSignature] at hi
-    supp_cases hi with ⟨r, hEq⟩
-    rw [hEq]
-  have hver := MuSig.verify_musig2Aggregate_honest g H_agg H_non H_sig
-    (fun i => (kps i).pk) (fun i => (kps i).sk) (fun i => (nonces i).pub)
-    (fun i => (nonces i).sec) m hsk hR
-  simp only [musig2MultiSignature, hver, decide_true, ProbComp.eval_pure]
+    Pr[(musig2MultiSignature g H_agg H_non H_sig).honestExperiment m] = 1 :=
+  MultiSignature.prob_honestExperiment_of_correct
+    (musig2MultiSignature_correct g H_agg H_non H_sig) m
 
-/-- **MuSig2 single-fault identifiable abort**: when every cosigner `i ≠ j` passes `verifyPartial`,
-the aggregated signature passes `verify` iff cosigner `j` passes `verifyPartial`. -/
-theorem musig2MultiSignature_identifiable_abort [NeZero q] (g : G)
+/-- **MuSig2 single-fault verification equivalence**: when every cosigner `i ≠ j` passes
+`verifyPartial`, the unguarded aggregated signature passes `verify` iff cosigner `j` passes
+`verifyPartial`. -/
+theorem musig2MultiSignature_verify_aggregate_iff_verifyPartial [NeZero q] (g : G)
     (H_agg : (Fin n → G) → G → ZMod q) (H_non : G → (Fin ν → G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q) (pks : Fin n → G) (R_pub : Fin n → Fin ν → G) (m : M)
     (s : Fin n → ZMod q) (j : Fin n)
@@ -365,7 +345,7 @@ theorem musig2MultiSignature_identifiable_abort [NeZero q] (g : G)
 
 /-- Vulnerable naive additive multi-signature scheme aggregating public keys as `∑ i, pks i`
 (`MuSig.naiveAggPk`) without key-aggregation coefficients. -/
-noncomputable def naiveMultiSig [NeZero q] (g : G) (H_sig : G → G → M → ZMod q) :
+@[expose] noncomputable def naiveMultiSig [NeZero q] (g : G) (H_sig : G → G → M → ZMod q) :
     MultiSignature n G (ZMod q) M (ZMod q) G (ZMod q) (AdaptorSig.SchnorrSig G q) where
   keyGen := do let sk ← $ᵗ ZMod q; return ⟨sk • g, sk⟩
   keyAgg := MuSig.naiveAggPk
@@ -377,84 +357,42 @@ noncomputable def naiveMultiSig [NeZero q] (g : G) (H_sig : G → G → M → ZM
   aggregate _pks R_pub _m s := MuSig.musig1Aggregate (∑ j : Fin n, R_pub j) s
   verify pk_agg m sig := decide (AdaptorSig.verify g H_sig pk_agg m sig)
 
-/-- Key aggregation in `naiveMultiSig` reduces to plain additive `MuSig.naiveAggPk`. -/
-@[simp, scoped grind =]
-theorem naiveMultiSig_keyAgg [NeZero q] (g : G) (H_sig : G → G → M → ZMod q) (pks : Fin n → G) :
-    (naiveMultiSig g H_sig).keyAgg pks = MuSig.naiveAggPk pks := rfl
-
 /-- Explicit zero-query rogue-key cancellation adversary against `naiveMultiSig`. -/
-def naiveRogueKeyAdversary (g : G) (H_sig : G → G → M → ZMod q)
+@[expose] def naiveRogueKeyAdversary (g : G) (H_sig : G → G → M → ZMod q)
     (honestIdx rogIdx : Fin n) (x_rogue r_rogue : ZMod q) (targetMsg : M) :
     MultiSignature.RogueKeyAdversary n G M G (ZMod q) (AdaptorSig.SchnorrSig G q) :=
   fun pkStar =>
     pure ⟨MuSig.naiveRoguePks g (fun _ => pkStar) rogIdx x_rogue, honestIdx, targetMsg,
       AdaptorSig.schnorrSign g H_sig x_rogue targetMsg r_rogue⟩
 
-/-- Evaluation law for the rogue-key attack against `naiveMultiSig`. -/
-theorem eval_naiveMultiSig_rogueKey_attack [NeZero q] [DecidableEq M]
-    (g : G) (H_sig : G → G → M → ZMod q) {honestIdx rogIdx : Fin n} (hne : honestIdx ≠ rogIdx)
-    (x_rogue r_rogue : ZMod q) (targetMsg : M) :
-    ProbComp.eval ((naiveMultiSig g H_sig).rogueKeyEufCmaExperiment
-      (naiveRogueKeyAdversary g H_sig honestIdx rogIdx x_rogue r_rogue targetMsg)) =
-      PMF.pure true := by
-  refine eval_bind_eq_pure_of_support _ _ true fun kp _ => ?_
-  have hkey : MuSig.naiveRoguePks g (fun _ => kp.pk) rogIdx x_rogue honestIdx = kp.pk :=
-    Function.update_of_ne hne _ _
-  have hforge := (MuSig.naiveRogueKey_forge g H_sig (fun _ => kp.pk) rogIdx x_rogue r_rogue
-    targetMsg).2
-  simp only [naiveRogueKeyAdversary, ProbOracleComp.runState_pure, StateT.run_pure, pure_bind,
-    MultiSignature.RogueKeyOracleState.empty, List.not_mem_nil, not_false_eq_true, decide_true,
-    Bool.and_true, naiveMultiSig, hkey, hforge, ProbComp.eval_pure]
-
-/-- **Checked negative witness (real probability = 1)**: `naiveRogueKeyAdversary` breaks
-`naiveMultiSig` in `rogueKeyEufCmaExperiment` with exact probability `1`. -/
-theorem naiveMultiSig_rogueKey_attack_prob_one [NeZero q] [DecidableEq M]
-    (g : G) (H_sig : G → G → M → ZMod q) {honestIdx rogIdx : Fin n} (hne : honestIdx ≠ rogIdx)
-    (x_rogue r_rogue : ZMod q) (targetMsg : M) :
-    Pr[(naiveMultiSig g H_sig).rogueKeyEufCmaExperiment
-      (naiveRogueKeyAdversary g H_sig honestIdx rogIdx x_rogue r_rogue targetMsg)] = 1 :=
-  prob_eq_one_of_eval_pure_true
-    (eval_naiveMultiSig_rogueKey_attack g H_sig hne x_rogue r_rogue targetMsg)
-
 /-- **Checked negative witness (exact advantage = 1)**: against plain additive key aggregation
-`naiveMultiSig`, `naiveRogueKeyAdversary` achieves rogue-key `EUF-CMA` advantage `= 1`. -/
+`naiveMultiSig`, `naiveRogueKeyAdversary` achieves rogue-key `EUF-CMA` advantage `= 1` with zero
+signing-oracle queries. -/
 theorem naiveMultiSig_rogueKey_attack_advantage_one [NeZero q] [DecidableEq M]
     (g : G) (H_sig : G → G → M → ZMod q) {honestIdx rogIdx : Fin n} (hne : honestIdx ≠ rogIdx)
     (x_rogue r_rogue : ZMod q) (targetMsg : M) :
     Game.advantage
       (ProbComp.eval ((naiveMultiSig g H_sig).rogueKeyEufCmaExperiment
         (naiveRogueKeyAdversary g H_sig honestIdx rogIdx x_rogue r_rogue targetMsg)))
-      (PMF.pure false) = 1 :=
-  advantage_pure_false_eq_one_of_eval_pure_true
-    (eval_naiveMultiSig_rogueKey_attack g H_sig hne x_rogue r_rogue targetMsg)
-
-/-- Two-party specialization (`pk_agg = pk₁ + pk₂`, rogue key `pk₂ = x • g - pk₁`): exact
-rogue-key forgery advantage `= 1`. -/
-theorem naiveMultiSig_twoParty_rogueKey_attack_advantage_one [NeZero q] [DecidableEq M]
-    (g : G) (H_sig : G → G → M → ZMod q) (x_rogue r_rogue : ZMod q) (targetMsg : M) :
-    (∀ pk₁ : G,
-      MuSig.naiveRoguePks g (fun _ : Fin 2 => pk₁) 1 x_rogue 0 = pk₁ ∧
-      MuSig.naiveRoguePks g (fun _ : Fin 2 => pk₁) 1 x_rogue 1 = x_rogue • g - pk₁ ∧
-      (naiveMultiSig g H_sig).keyAgg (MuSig.naiveRoguePks g (fun _ : Fin 2 => pk₁) 1 x_rogue) =
-        x_rogue • g) ∧
-    Game.advantage
-      (ProbComp.eval ((naiveMultiSig (n := 2) g H_sig).rogueKeyEufCmaExperiment
-        (naiveRogueKeyAdversary g H_sig (0 : Fin 2) (1 : Fin 2) x_rogue r_rogue targetMsg)))
       (PMF.pure false) = 1 := by
-  refine ⟨fun pk₁ => ?_,
-    naiveMultiSig_rogueKey_attack_advantage_one g H_sig (by decide) x_rogue r_rogue targetMsg⟩
-  have hsum : ∑ j ∈ Finset.univ.erase (1 : Fin 2), pk₁ = pk₁ := by
-    have her : (Finset.univ.erase (1 : Fin 2) : Finset (Fin 2)) = {0} := by decide
-    rw [her, Finset.sum_singleton]
-  refine ⟨by update_simp [MuSig.naiveRoguePks],
-    by
-      update_simp [MuSig.naiveRoguePks]
-      rw [hsum],
-    (MuSig.naiveRogueKey_forge g H_sig (fun _ : Fin 2 => pk₁) 1 x_rogue r_rogue targetMsg).1⟩
+  have heval :
+      ProbComp.eval ((naiveMultiSig g H_sig).rogueKeyEufCmaExperiment
+        (naiveRogueKeyAdversary g H_sig honestIdx rogIdx x_rogue r_rogue targetMsg)) =
+      PMF.pure true := by
+    simp only [MultiSignature.rogueKeyEufCmaExperiment, ProbComp.eval_bind]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kp _ => ?_
+    have hkey : MuSig.naiveRoguePks g (fun _ => kp.pk) rogIdx x_rogue honestIdx = kp.pk :=
+      Function.update_of_ne hne _ _
+    have hforge := (MuSig.naiveRogueKey_forge g H_sig (fun _ => kp.pk) rogIdx x_rogue r_rogue
+      targetMsg).2
+    simp only [naiveRogueKeyAdversary, ProbOracleComp.runState_pure, StateT.run_pure,
+      ProbComp.eval_pure, PMF.pure_bind, MultiSignature.RogueKeyOracleState.empty,
+      List.not_mem_nil, not_false_eq_true, decide_true, Bool.and_true, naiveMultiSig, hkey, hforge]
+  rw [heval, Game.advantage_pure_of_ne (by decide)]
 
 end MuSigWiring
 
-/-! ### 8. Canonical Wiring: FROST as `ThresholdSignature` & Attack Witnesses -/
+/-! ### 8. Canonical Wiring: FROST as `ThresholdSignature` & Boundary Witnesses -/
 
 section FROSTWiring
 
@@ -463,7 +401,7 @@ variable {q : ℕ} [Fact q.Prime] {G M Party : Type}
   [Fintype Party] [DecidableEq Party]
 
 /-- Subset of `quorum` whose partial signatures fail `FROST.verifyShare`. -/
-noncomputable def frostBadShares (g : G) (params : Shamir.Params (ZMod q) Party)
+@[expose] noncomputable def frostBadShares (g : G) (params : Shamir.Params (ZMod q) Party)
     (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q) (pk : G) (quorum : Finset Party)
     (commits : Party → FROST.CommitPair G) (vks : Party → G) (m : M)
@@ -474,9 +412,26 @@ noncomputable def frostBadShares (g : G) (params : Shamir.Params (ZMod q) Party)
     !decide (FROST.verifyShare g (commits i) (ρ i) (FROST.shamirWeight params quorum i) c
       (vks i) (shares i))
 
+/-- A party lies in `frostBadShares` iff it belongs to `quorum` and its partial signature fails
+`FROST.verifyShare`. -/
+@[simp, scoped grind =]
+theorem mem_frostBadShares_iff (g : G) (params : Shamir.Params (ZMod q) Party)
+    (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
+    (H_sig : G → G → M → ZMod q) (pk : G) (quorum : Finset Party)
+    (commits : Party → FROST.CommitPair G) (vks : Party → G) (m : M)
+    (shares : Party → ZMod q) (i : Party) :
+    i ∈ frostBadShares g params H_bind H_sig pk quorum commits vks m shares ↔
+      i ∈ quorum ∧
+        ¬ FROST.verifyShare g (commits i) (H_bind pk i quorum commits m)
+          (FROST.shamirWeight params quorum i)
+          (H_sig (FROST.groupCommit quorum commits (fun j => H_bind pk j quorum commits m)) pk m)
+          (vks i) (shares i) := by
+  simp only [frostBadShares, Finset.mem_filter, Bool.not_eq_eq_eq_not, Bool.not_true,
+    decide_eq_false_iff_not]
+
 /-- Canonical `ThresholdSignature` instance wiring `Cslib.Crypto.Protocols.FROST` and
 `Shamir.Params` directly with identifiable-abort aggregation via `FROST.verifyShare`. -/
-noncomputable def frostThresholdSignature (g : G) (params : Shamir.Params (ZMod q) Party)
+@[expose] noncomputable def frostThresholdSignature (g : G) (params : Shamir.Params (ZMod q) Party)
     (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q) :
     ThresholdSignature Party G (ZMod q) M (FROST.NoncePair q) (FROST.CommitPair G) (ZMod q)
@@ -504,22 +459,27 @@ noncomputable def frostThresholdSignature (g : G) (params : Shamir.Params (ZMod 
     if bad.Nonempty then .blame bad else .signature (FROST.aggregate quorum R shares)
   verify pk m sig := decide (FROST.verify g H_sig pk m sig)
 
+/-- Wire an `RFC9591HashSuite` and byte serializers directly into `frostThresholdSignature`,
+deriving `H_bind` from `S.frostBindingFactor` (`H1`, `H4`, `H5`) and `H_sig` from
+`S.frostChallenge` (`H2`). -/
+noncomputable abbrev frostThresholdSignatureOfSuite (g : G) (params : Shamir.Params (ZMod q) Party)
+    (S : RFC9591HashSuite q) (encodePoint : G → List Byte)
+    (encodeCommitList : Finset Party → (Party → FROST.CommitPair G) → List Byte)
+    (encodeMsg : M → List Byte) (encodeParty : Party → List Byte) :
+    ThresholdSignature Party G (ZMod q) M (FROST.NoncePair q) (FROST.CommitPair G) (ZMod q)
+      (FROST.Sig G q) :=
+  frostThresholdSignature g params
+    (fun pk i quorum commits m =>
+      S.frostBindingFactor (encodePoint pk) (encodeCommitList quorum commits)
+        (encodeMsg m) (encodeParty i))
+    (fun R pk m => S.frostChallenge (encodePoint R) (encodePoint pk) (encodeMsg m))
+
 /-- Minimum quorum size of `frostThresholdSignature` is `params.threshold + 1`. -/
 @[simp, scoped grind =]
 theorem frostThresholdSignature_threshold (g : G) (params : Shamir.Params (ZMod q) Party)
     (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q) :
     (frostThresholdSignature g params H_bind H_sig).threshold = params.threshold + 1 := rfl
-
-/-- The threshold of `frostThresholdSignature` is always at least `1`. -/
-theorem frostThresholdSignature_threshold_pos (g : G) (params : Shamir.Params (ZMod q) Party)
-    (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
-    (H_sig : G → G → M → ZMod q) :
-    0 < (frostThresholdSignature g params H_bind H_sig).threshold :=
-  Nat.succ_pos params.threshold
-
-scoped grind_pattern frostThresholdSignature_threshold_pos =>
-  (frostThresholdSignature g params H_bind H_sig).threshold
 
 /-- Verification in `frostThresholdSignature` reduces to deciding `FROST.verify`. -/
 @[simp, scoped grind =]
@@ -570,19 +530,17 @@ theorem frostThresholdSignature_correct (g : G) (params : Shamir.Params (ZMod q)
     exact FROST.verifyShare_partialSign g (nonces i).sec _ _ _ _
   have hnotBad : ¬ (frostBadShares g params H_bind H_sig (sk • g) quorum commits
       (fun i => Shamir.share params r sk i • g) m shares).Nonempty := by
-    intro ⟨j, hj⟩
-    simp only [frostBadShares, Finset.mem_filter, Bool.not_eq_eq_eq_not, Bool.not_true,
-      decide_eq_false_iff_not] at hj
+    rintro ⟨j, hj⟩
+    rw [mem_frostBadShares_iff] at hj
     exact hj.2 (hverShares j hj.1)
   refine ⟨fun i hi => by
       simp only [frostThresholdSignature, decide_eq_true_eq]
       exact hverShares i hi,
-    FROST.aggregate quorum R shares, ?_, ?_⟩
-  · exact ite_eq_right_iff.mpr fun h => absurd h hnotBad
-  · simp only [frostThresholdSignature_verify, decide_eq_true_eq]
-    exact FROST.verify_aggregate_of_verifyShare g H_sig (sk • g) m quorum commits ρ _ _
-      (fun i => Shamir.share params r sk i • g)
-      (FROST.sum_shamirWeight_smul_vk params r sk hq g) hverShares
+    FROST.aggregate quorum R shares, ite_eq_right_iff.mpr fun h => absurd h hnotBad, ?_⟩
+  simp only [frostThresholdSignature_verify, decide_eq_true_eq]
+  exact FROST.verify_aggregate_of_verifyShare g H_sig (sk • g) m quorum commits ρ _ _
+    (fun i => Shamir.share params r sk i • g)
+    (FROST.sum_shamirWeight_smul_vk params r sk hq g) hverShares
 
 /-- Honest FROST threshold signing verifies with exact real probability `1`. -/
 theorem frostThresholdSignature_honest_prob_one (g : G) (params : Shamir.Params (ZMod q) Party)
@@ -609,16 +567,13 @@ theorem frostThresholdSignature_identifiableAbort (g : G) (params : Shamir.Param
     simp only [frostThresholdSignature] at hagg
     split_ifs at hagg with hbad
     cases hagg
-    refine ⟨hbad, Finset.filter_subset _ _, fun j hj => ?_⟩
-    simp only [frostBadShares, Finset.mem_filter, Bool.not_eq_eq_eq_not, Bool.not_true] at hj
-    exact hj.2
+    refine ⟨hbad, fun j hj => ((mem_frostBadShares_iff ..).mp hj).1, fun j hj => ?_⟩
+    simp only [frostThresholdSignature, decide_eq_false_iff_not]
+    exact ((mem_frostBadShares_iff ..).mp hj).2
   · intro j hj hfail
-    have hjbad : j ∈ bad := by
-      simp only [bad, frostBadShares, Finset.mem_filter, hj, true_and]
-      simp only [frostThresholdSignature] at hfail
-      simp only [vks, hfail, Bool.not_false]
-    refine ⟨bad, ?_, hjbad⟩
-    exact ite_eq_left_iff.mpr fun h => absurd ⟨j, hjbad⟩ h
+    simp only [frostThresholdSignature, decide_eq_false_iff_not] at hfail
+    have hjbad : j ∈ bad := (mem_frostBadShares_iff ..).mpr ⟨hj, hfail⟩
+    exact ⟨bad, ite_eq_left_iff.mpr fun h => absurd ⟨j, hjbad⟩ h, hjbad⟩
   · intro sig hagg
     simp only [frostThresholdSignature] at hagg
     split_ifs at hagg with hbad
@@ -627,11 +582,9 @@ theorem frostThresholdSignature_identifiableAbort (g : G) (params : Shamir.Param
         FROST.verifyShare g (commits i) (H_bind (sk • g) i quorum commits m)
           (FROST.shamirWeight params quorum i)
           (H_sig (FROST.groupCommit quorum commits (fun j => H_bind (sk • g) j quorum commits m))
-            (sk • g) m) (vks i) (shares i) := by
-      intro i hi
+            (sk • g) m) (vks i) (shares i) := fun i hi => by
       by_contra hnot
-      exact hbad ⟨i, Finset.mem_filter.mpr
-        ⟨hi, by simp only [hnot, decide_false, Bool.not_false]⟩⟩
+      exact hbad ⟨i, (mem_frostBadShares_iff ..).mpr ⟨hi, hnot⟩⟩
     simp only [frostThresholdSignature_verify, decide_eq_true_eq]
     exact FROST.verify_aggregate_of_verifyShare g H_sig (sk • g) m quorum commits _ _ _ vks
       (FROST.sum_shamirWeight_smul_vk params r sk hq g) hall
@@ -659,106 +612,27 @@ theorem frostThresholdSignature_singleFault_blame (g : G) (params : Shamir.Param
           shares) = false := by
   obtain ⟨sk, r, rfl⟩ := mem_support_frostKeyGen g params H_bind H_sig hkeys
   set vks : Party → G := fun i => Shamir.share params r sk i • g
+  simp only [frostThresholdSignature, decide_eq_true_eq, decide_eq_false_iff_not] at hothers hbad
   have hfilter :
       frostBadShares g params H_bind H_sig (sk • g) quorum commits vks m shares = {j} := by
     ext i
-    simp only [frostBadShares, Finset.mem_filter, Finset.mem_singleton, Bool.not_eq_eq_eq_not,
-      Bool.not_true]
-    constructor
-    · rintro ⟨hi, hfail⟩
-      by_contra hne
-      have hok := hothers i hi hne
-      simp only [frostThresholdSignature] at hok
-      rw [hok] at hfail
-      exact Bool.noConfusion hfail
-    · rintro rfl
-      exact ⟨hj, hbad⟩
-  refine ⟨?_, ?_⟩
-  · simp only [frostThresholdSignature, hfilter, Finset.singleton_nonempty, ↓reduceIte]
-  · simp only [frostThresholdSignature_verify, decide_eq_false_iff_not]
-    have hiff := FROST.verify_aggregate_iff_verifyShare_of_others g H_sig (sk • g) m quorum hj
-      commits (fun i => H_bind (sk • g) i quorum commits m)
-      (FROST.shamirWeight params quorum) shares vks
-      (FROST.sum_shamirWeight_smul_vk params r sk hq g)
-      (fun i hi hne => by
-        have hok := hothers i hi hne
-        simp only [frostThresholdSignature, decide_eq_true_eq] at hok
-        exact hok)
-    rw [hiff]
-    simp only [frostThresholdSignature, decide_eq_false_iff_not] at hbad
-    exact hbad
+    simp only [mem_frostBadShares_iff, Finset.mem_singleton]
+    exact ⟨fun ⟨hi, hfail⟩ => by_contra fun hne => hfail (hothers i hi hne),
+      fun hEq => hEq ▸ ⟨hj, hbad⟩⟩
+  refine ⟨by simp only [frostThresholdSignature, hfilter, Finset.singleton_nonempty, ↓reduceIte],
+    ?_⟩
+  simp only [frostThresholdSignature_verify, decide_eq_false_iff_not]
+  rw [FROST.verify_aggregate_iff_verifyShare_of_others g H_sig (sk • g) m quorum hj
+    commits (fun i => H_bind (sk • g) i quorum commits m)
+    (FROST.shamirWeight params quorum) shares vks
+    (FROST.sum_shamirWeight_smul_vk params r sk hq g) hothers]
+  exact hbad
 
-/-! #### Checked Negative Witness: FROST Nonce-Reuse Key Recovery (Advantage = 1) -/
-
-/-- Explicit key-share extractor from two FROST partial signatures `(z₁, z₂)` produced with equal
-effective nonce, nonzero Lagrange weight `lam`, and distinct challenges `c₁ ≠ c₂`. -/
-def frostNonceReuseExtractor (lam c₁ c₂ z₁ z₂ : ZMod q) : ZMod q :=
-  (z₁ - z₂) * (lam * (c₁ - c₂))⁻¹
-
-/-- FROST nonce-reuse key-recovery experiment: sample secret share `s_i` and nonce pair `np`,
-reuse `np` with binding factor `ρ` across distinct challenges `(c₁, c₂)`, and test exact recovery
-by `frostNonceReuseExtractor`. -/
-noncomputable def frostNonceReuseKeyRecoveryExperiment (ρ lam c₁ c₂ : ZMod q) : Experiment := do
-  let share ← $ᵗ ZMod q
-  let np ← $ᵗ FROST.NoncePair q
-  let z₁ := FROST.partialSign np ρ lam share c₁
-  let z₂ := FROST.partialSign np ρ lam share c₂
-  return decide (frostNonceReuseExtractor lam c₁ c₂ z₁ z₂ = share)
-
-/-- General effective-nonce collision key-recovery experiment (covering nonce reuse as well as
-disabled binding `e = 0` or `ρ = 0`). -/
-noncomputable def frostEffectiveNonceCollisionExperiment
-    (np₁ np₂ : FROST.NoncePair q) (ρ₁ ρ₂ lam c₁ c₂ : ZMod q) : Experiment := do
-  let share ← $ᵗ ZMod q
-  let z₁ := FROST.partialSign np₁ ρ₁ lam share c₁
-  let z₂ := FROST.partialSign np₂ ρ₂ lam share c₂
-  return decide (frostNonceReuseExtractor lam c₁ c₂ z₁ z₂ = share)
-
-/-- Evaluation law for `frostNonceReuseKeyRecoveryExperiment`. -/
-theorem eval_frostNonceReuseKeyRecoveryExperiment {ρ lam c₁ c₂ : ZMod q}
-    (hlam : lam ≠ 0) (hc : c₁ ≠ c₂) :
-    ProbComp.eval (frostNonceReuseKeyRecoveryExperiment ρ lam c₁ c₂) = PMF.pure true := by
-  refine eval_bind_eq_pure_of_support _ _ true fun share _ => ?_
-  refine eval_bind_eq_pure_of_support _ _ true fun np _ => ?_
-  have hrec := FROST.recoverShare_of_effectiveNonce_eq (np₁ := np) (np₂ := np)
-    (ρ₁ := ρ) (ρ₂ := ρ) (share := share) rfl hlam hc
-  simp only [frostNonceReuseExtractor, hrec, decide_true, ProbComp.eval_pure]
-
-/-- **Checked negative witness (real probability = 1)**: FROST nonce reuse lets
-`frostNonceReuseExtractor` recover the signer's exact secret share with probability `1`. -/
-theorem frost_nonceReuse_keyRecovery_prob_one {ρ lam c₁ c₂ : ZMod q}
-    (hlam : lam ≠ 0) (hc : c₁ ≠ c₂) :
-    Pr[frostNonceReuseKeyRecoveryExperiment ρ lam c₁ c₂] = 1 :=
-  prob_eq_one_of_eval_pure_true (eval_frostNonceReuseKeyRecoveryExperiment hlam hc)
-
-/-- **Checked negative witness (exact advantage = 1)**: FROST nonce reuse enables exact secret
-share recovery with `Game.advantage = 1`. -/
-theorem frost_nonceReuse_keyRecovery_advantage_one {ρ lam c₁ c₂ : ZMod q}
-    (hlam : lam ≠ 0) (hc : c₁ ≠ c₂) :
-    Game.advantage
-      (ProbComp.eval (frostNonceReuseKeyRecoveryExperiment ρ lam c₁ c₂))
-      (PMF.pure false) = 1 :=
-  advantage_pure_false_eq_one_of_eval_pure_true
-    (eval_frostNonceReuseKeyRecoveryExperiment hlam hc)
-
-/-- Effective-nonce collision corollary: exact secret share recovery with advantage `= 1`. -/
-theorem frost_effectiveNonceCollision_advantage_one {np₁ np₂ : FROST.NoncePair q}
-    {ρ₁ ρ₂ lam c₁ c₂ : ZMod q}
-    (heff : FROST.effectiveNonce np₁ ρ₁ = FROST.effectiveNonce np₂ ρ₂)
-    (hlam : lam ≠ 0) (hc : c₁ ≠ c₂) :
-    Game.advantage
-      (ProbComp.eval (frostEffectiveNonceCollisionExperiment np₁ np₂ ρ₁ ρ₂ lam c₁ c₂))
-      (PMF.pure false) = 1 := by
-  refine advantage_pure_false_eq_one_of_eval_pure_true ?_
-  refine eval_bind_eq_pure_of_support _ _ true fun share _ => ?_
-  have hrec := FROST.recoverShare_of_effectiveNonce_eq (share := share) heff hlam hc
-  simp only [frostNonceReuseExtractor, hrec, decide_true, ProbComp.eval_pure]
-
-/-! #### Checked Boundary Witness: FROST Threshold Violation (`t` vs `< t` Corruptions) -/
+/-! #### Checked Boundary Witness: FROST Threshold Violation (`≥ t` vs `< t` Corruptions) -/
 
 /-- Explicit zero-query adversary corrupting an authorized coalition `C`, reconstructing `sk` via
 Shamir interpolation, and forging a valid Schnorr signature on `targetMsg`. -/
-noncomputable def frostThresholdViolationAdversary (g : G)
+@[expose] noncomputable def frostThresholdViolationAdversary (g : G)
     (params : Shamir.Params (ZMod q) Party) (H_sig : G → G → M → ZMod q)
     (C : Finset Party) (r_forge : ZMod q) (targetMsg : M) :
     ThresholdSignature.StaticForger Party G (ZMod q) M (FROST.CommitPair G) (ZMod q)
@@ -770,74 +644,84 @@ noncomputable def frostThresholdViolationAdversary (g : G)
     let R : G := r_forge • g
     pure ⟨targetMsg, ⟨R, r_forge + H_sig R groupPk targetMsg * skRecon⟩⟩
 
-/-- **Checked threshold-violation witness (exact advantage = 1)**: admitting a `t`-party corrupt
-coalition (`corruptCap = params.threshold + 2`) lets `frostThresholdViolationAdversary` forge any
-message with zero signing-oracle queries and exact advantage `= 1`. -/
+/-- **Checked threshold-violation witness (exact advantage = 1)**: admitting any authorized corrupt
+coalition `C` (`params.threshold + 1 ≤ C.card` and `C.card < corruptCap`) lets
+`frostThresholdViolationAdversary` forge any message with zero signing-oracle queries and exact
+advantage `= 1`. -/
 theorem frost_thresholdViolation_forgery_advantage_one [DecidableEq M] (g : G)
     (params : Shamir.Params (ZMod q) Party)
     (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q)
-    {C : Finset Party} (hC : C.card = params.threshold + 1)
+    {C : Finset Party} (hC : Shamir.authorized params C)
+    {corruptCap : ℕ} (hcap : C.card < corruptCap)
     (r_forge : ZMod q) (targetMsg : M) :
     Game.advantage
       (ProbComp.eval ((frostThresholdSignature g params H_bind H_sig).tsUfCmaExperimentWithCap
-        (params.threshold + 2)
-        (frostThresholdViolationAdversary g params H_sig C r_forge targetMsg)))
+        corruptCap (frostThresholdViolationAdversary g params H_sig C r_forge targetMsg)))
       (PMF.pure false) = 1 := by
-  refine advantage_pure_false_eq_one_of_eval_pure_true ?_
-  simp only [ThresholdSignature.tsUfCmaExperimentWithCap, frostThresholdViolationAdversary,
-    pure_bind]
-  refine eval_bind_eq_pure_of_support _ _ true fun keys hkeys => ?_
-  obtain ⟨sk, r, rfl⟩ := mem_support_frostKeyGen g params H_bind H_sig hkeys
-  have hrecon :
-      Shamir.reconstruct params C
-          (fun i : C =>
-            (ThresholdSignature.corruptSecShares C (fun j => Shamir.share params r sk j)
-              i.val).getD 0) = sk := by
-    have hfun : (fun i : C =>
-        (ThresholdSignature.corruptSecShares C (fun j => Shamir.share params r sk j)
-          i.val).getD 0) = fun i : C => Shamir.share params r sk i.val := by
-      funext i
-      simp only [ThresholdSignature.corruptSecShares_mem i.property, Option.getD_some]
-    rw [hfun]
-    exact Shamir.reconstruct_share_eq_secret params r sk (by rw [Shamir.authorized, hC])
-  have hver : FROST.verify g H_sig (sk • g) targetMsg
-      ⟨r_forge • g, r_forge + H_sig (r_forge • g) (sk • g) targetMsg * sk⟩ := by
-    simp only [FROST.verify, add_smul, mul_smul]
-  simp only [ProbOracleComp.runState_pure, StateT.run_pure, pure_bind,
-    ThresholdSignature.TSOracleState.empty, List.not_mem_nil, not_false_eq_true, hC,
-    Nat.lt_succ_self, decide_true, Bool.and_true, hrecon, frostThresholdSignature_verify,
-    hver, ProbComp.eval_pure]
+  have heval :
+      ProbComp.eval ((frostThresholdSignature g params H_bind H_sig).tsUfCmaExperimentWithCap
+        corruptCap (frostThresholdViolationAdversary g params H_sig C r_forge targetMsg)) =
+      PMF.pure true := by
+    simp only [ThresholdSignature.tsUfCmaExperimentWithCap, frostThresholdViolationAdversary,
+      pure_bind, ProbComp.eval_bind]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
+    obtain ⟨sk, r, rfl⟩ := mem_support_frostKeyGen g params H_bind H_sig hkeys
+    have hrecon :
+        Shamir.reconstruct params C
+            (fun i : C =>
+              (Threshold.Signature.corruptKeys C (fun j => Shamir.share params r sk j)
+                i.val).getD 0) = sk := by
+      have hfun : (fun i : C =>
+          (Threshold.Signature.corruptKeys C (fun j => Shamir.share params r sk j)
+            i.val).getD 0) = fun i : C => Shamir.share params r sk i.val := by
+        funext i
+        simp only [Threshold.Signature.corruptKeys, i.property, ↓reduceIte, Option.getD_some]
+      rw [hfun]
+      exact Shamir.reconstruct_share_eq_secret params r sk hC
+    have hver : FROST.verify g H_sig (sk • g) targetMsg
+        ⟨r_forge • g, r_forge + H_sig (r_forge • g) (sk • g) targetMsg * sk⟩ := by
+      simp only [FROST.verify, add_smul, mul_smul]
+    simp only [ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_bind,
+      ThresholdSignature.TSOracleState.empty, List.not_mem_nil, not_false_eq_true, hcap,
+      decide_true, Bool.and_true, hrecon, frostThresholdSignature_verify, hver]
+  rw [heval, Game.advantage_pure_of_ne (by decide)]
 
 /-- **Threshold boundary guard check (exact advantage = 0)**: under the strict `< t` guard of
-`tsUfCmaExperiment`, the same `t`-party coalition `C` is rejected with exact advantage `= 0`. -/
+`tsUfCmaExperiment`, any authorized corrupt coalition (`params.threshold + 1 ≤ C.card`) is
+rejected with exact advantage `= 0`, instantiating
+`ThresholdSignature.tsUfCmaExperimentWithCap_advantage_zero_of_cap_le`. -/
 theorem frost_thresholdViolation_rejected_under_strict_guard [DecidableEq M] (g : G)
     (params : Shamir.Params (ZMod q) Party)
     (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q)
-    {C : Finset Party} (hC : C.card = params.threshold + 1)
+    {C : Finset Party} (hC : params.threshold + 1 ≤ C.card)
     (r_forge : ZMod q) (targetMsg : M) :
     Game.advantage
       (ProbComp.eval ((frostThresholdSignature g params H_bind H_sig).tsUfCmaExperiment
         (frostThresholdViolationAdversary g params H_sig C r_forge targetMsg)))
-      (PMF.pure false) = 0 := by
-  refine advantage_pure_false_eq_zero_of_eval_pure_false ?_
-  simp only [ThresholdSignature.tsUfCmaExperiment, ThresholdSignature.tsUfCmaExperimentWithCap,
-    frostThresholdViolationAdversary, frostThresholdSignature_threshold, pure_bind]
-  refine eval_bind_eq_pure_of_support _ _ false fun keys _ => ?_
-  simp only [ProbOracleComp.runState_pure, StateT.run_pure, pure_bind,
-    hC, lt_irrefl, decide_false, Bool.false_and, ProbComp.eval_pure]
+      (PMF.pure false) = 0 :=
+  ThresholdSignature.tsUfCmaExperimentWithCap_advantage_zero_of_cap_le
+    (frostThresholdSignature g params H_bind H_sig)
+    (frostThresholdSignature g params H_bind H_sig).threshold
+    (frostThresholdViolationAdversary g params H_sig C r_forge targetMsg)
+    fun choice hchoice => by
+      simp only [frostThresholdViolationAdversary, ProbComp.eval_pure,
+        PMF.mem_support_pure_iff] at hchoice
+      subst hchoice
+      simpa only [frostThresholdSignature_threshold] using hC
 
 end FROSTWiring
 
-/-! ### 9. Concrete Non-Vacuity Witnesses over `ZMod 7` and `ZMod 11` -/
+/-! ### 9. Interactive Oracle Boundary and Finite-Field Non-Vacuity Witnesses -/
 
 section NonVacuityWitnesses
 
 private instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
 private instance instFactPrime11 : Fact (Nat.Prime 11) := ⟨by decide⟩
 
-/-- Concrete non-vacuity witness for RFC 9591 `H1`–`H5` framing and bit-level separation. -/
+/-- Concrete non-vacuity witness for RFC 9591 `H1`–`H5` fixed-context concatenation and bit-level
+separation. -/
 private example :
     let ctx : List Byte := [⟨70, by decide⟩, ⟨82, by decide⟩, ⟨79, by decide⟩]
     let p : List Byte := [⟨1, by decide⟩, ⟨2, by decide⟩]
@@ -850,97 +734,321 @@ private example :
     bytesToBitsBE (rfc9591H1Input ctx p) ≠ bytesToBitsBE (rfc9591H2Input ctx p) ∧
     suite.H3 p ≠ suite.H1 p ∧
     suite.H3 p ≠ suite.H2 p := by
-  refine ⟨rfc9591Frame_ne_of_domain_ne (by decide) _ _,
-    rfc9591Frame_ne_of_domain_ne (by decide) _ _,
-    rfc9591Frame_ne_of_domain_ne (by decide) _ _,
-    rfc9591Frame_ne_of_domain_ne (by decide) _ _,
+  refine ⟨rfc9591Concat_ne_of_domain_ne (by decide) _ _,
+    rfc9591Concat_ne_of_domain_ne (by decide) _ _,
+    rfc9591Concat_ne_of_domain_ne (by decide) _ _,
+    rfc9591Concat_ne_of_domain_ne (by decide) _ _,
     fun h => by
-      obtain ⟨_, hdom, _⟩ := bytesToBitsBE_rfc9591Frame_injective h
+      obtain ⟨hdom, _⟩ := bytesToBitsBE_rfc9591Concat_injective h
       exact (by decide : RFC9591HashDomain.H1 ≠ .H2) hdom,
     by decide, by decide⟩
 
-/-- Concrete non-vacuity witness for `BlindSignature` (`BlindSchnorr` over `ZMod 7`), including
-distinctness (`Nodup`) rejection in `omufAccept`. -/
+/-- Interactive boundary witness for `BlindSignature.omufOracle` (`BlindSchnorr` over `ZMod 7`):
+executes `openSession` → `completeSession` → duplicate `completeSession` (observing `.rejected`),
+confirms the honest unblinded signature verifies with `completed = 1` and `openSessions = []`, and
+confirms `omufExperiment` rejects that single signature (`advantage = 0`). -/
 private example (A : BlindSignature.BlindnessAdversary (ZMod 7) (ZMod 7) (ZMod 7) (ZMod 7)
     (ZMod 7) (BlindSchnorr.Sig (ZMod 7) 7) Unit Unit) :
     let H : ZMod 7 → ZMod 7 → ZMod 7 := fun R m => R + m
     let B := blindSchnorrBlindSignature (q := 7) (G := ZMod 7) (1 : ZMod 7) H
+    let bf : BlindSchnorr.BlindFactor 7 := ⟨1, 2⟩
+    let adv : BlindSignature.OMUFAdversary (ZMod 7) (ZMod 7) (ZMod 7) (ZMod 7) (ZMod 7)
+        (BlindSchnorr.Sig (ZMod 7) 7) := fun pk => do
+      let r₁ ← ProbOracleComp.query .openSession
+      match r₁ with
+      | .opened sid cmt =>
+          let chal := BlindSchnorr.blindChallenge H (1 : ZMod 7) pk cmt (3 : ZMod 7) bf
+          let r₂ ← ProbOracleComp.query (.completeSession sid chal)
+          let r₃ ← ProbOracleComp.query (.completeSession sid chal)
+          match r₂, r₃ with
+          | .responded resp, .rejected =>
+              match B.userUnblind pk (3 : ZMod 7) cmt bf chal resp with
+              | some sig => pure [⟨(3 : ZMod 7), sig⟩]
+              | none => pure []
+          | _, _ => pure []
+      | _ => pure []
     Pr[B.correctnessExperiment (3 : ZMod 7)] = 1 ∧
     (B.toSignatureScheme (· • (1 : ZMod 7))).Correct ∧
     Game.advantage (ProbComp.eval (B.blindnessExperiment A false))
       (ProbComp.eval (B.blindnessExperiment A true)) = 0 ∧
-    Game.advantage (ProbComp.eval (B.omufExperiment fun _ => pure [])) (PMF.pure false) = 0 ∧
-    B.omufAccept (2 : ZMod 7) 0 [⟨3, ⟨1, 2⟩⟩] = true ∧
-    B.omufAccept (2 : ZMod 7) 1 [⟨3, ⟨1, 2⟩⟩] = false ∧
+    (∀ kp ∈ (ProbComp.eval B.keyGen).support,
+      ∀ out ∈ (ProbComp.eval (((adv kp.pk).runState (B.omufOracle kp.sk)).run
+        (BlindSignature.OMUFOracleState.empty (ZMod 7)))).support,
+        out.1.length = 1 ∧ (∀ p ∈ out.1, B.verify kp.pk p.msg p.sig = true) ∧
+        out.2.completed = 1 ∧ out.2.openSessions = []) ∧
+    Game.advantage (ProbComp.eval (B.omufExperiment adv)) (PMF.pure false) = 0 ∧
     B.omufAccept (2 : ZMod 7) 0 [⟨3, ⟨1, 2⟩⟩, ⟨3, ⟨1, 2⟩⟩] = false := by
-  refine ⟨blindSchnorrBlindSignature_prob_correct (1 : ZMod 7) _ (3 : ZMod 7),
-    blindSchnorrBlindSignature_toSignatureScheme_correct (1 : ZMod 7) _,
+  intro H B bf adv
+  have hrun : ∀ kp ∈ (ProbComp.eval B.keyGen).support,
+      ∀ out ∈ (ProbComp.eval (((adv kp.pk).runState (B.omufOracle kp.sk)).run
+        (BlindSignature.OMUFOracleState.empty (ZMod 7)))).support,
+        out.1.length = 1 ∧ (∀ p ∈ out.1, B.verify kp.pk p.msg p.sig = true) ∧
+        out.2.completed = 1 ∧ out.2.openSessions = [] := by
+    intro kp hkp out hout
+    dsimp only [B, blindSchnorrBlindSignature] at hkp
+    supp_cases hkp with ⟨sk, rfl⟩
+    simp only [adv, ProbOracleComp.runState_bind, ProbOracleComp.runState_query, StateT.run_bind,
+      BlindSignature.OMUFOracleState.empty] at hout
+    supp_cases hout with ⟨r1, hr1, hrest⟩
+    simp only [StateT.run, BlindSignature.omufOracle, B, blindSchnorrBlindSignature] at hr1
+    supp_cases hr1 with ⟨cm, ⟨k, rfl⟩, rfl⟩
+    have hvb := BlindSchnorr.verifyBlind_honest (1 : ZMod 7) sk k
+      (BlindSchnorr.blindChallenge H (1 : ZMod 7) (sk • 1) (k • 1) 3 bf)
+    have hv := BlindSchnorr.verify_honest (1 : ZMod 7) H sk k 3 bf
+    simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
+      StateT.run_bind] at hrest
+    simp only [StateT.run, BlindSignature.omufOracle, B, blindSchnorrBlindSignature,
+      takeOpenSession_cons_self, takeOpenSession_nil, pure_bind, hvb, ↓reduceIte,
+      ProbOracleComp.runState_pure] at hrest
+    rw [show (pure _ : StateT _ ProbComp _) _ = pure (_, _) from rfl] at hrest
+    supp_cases hrest with rfl
+    simp only [List.length_singleton, List.mem_singleton, forall_eq, B,
+      blindSchnorrBlindSignature_verify, decide_eq_true_eq, hv, and_self]
+  refine ⟨blindSchnorrBlindSignature_prob_correct (1 : ZMod 7) H (3 : ZMod 7),
+    blindSchnorrBlindSignature_toSignatureScheme_correct (1 : ZMod 7) H,
     blindSchnorrBlindSignature_blindness_advantage_zero (1 : ZMod 7) (by decide)
-      (by simp only [ZMod.card]) _ A,
-    BlindSignature.omufExperiment_empty_advantage_zero _, ?_, ?_, ?_⟩
-  · simp only [BlindSignature.omufAccept, blindSchnorrBlindSignature_verify, BlindSchnorr.verify,
-      List.length_singleton, List.nodup_singleton, List.all_cons, List.all_nil, Bool.and_true]
-    decide
-  · simp only [BlindSignature.omufAccept, List.length_singleton]
-    decide
+      (by simp only [ZMod.card]) H A,
+    hrun, ?_, ?_⟩
+  · have heval : ProbComp.eval (B.omufExperiment adv) = PMF.pure false := by
+      simp only [BlindSignature.omufExperiment, ProbComp.eval_bind]
+      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kp hkp => ?_
+      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
+      obtain ⟨hlen, _, hcomp, _⟩ := hrun kp hkp out hout
+      simp only [BlindSignature.omufAccept, hlen, hcomp, lt_irrefl, decide_false, Bool.false_and,
+        ProbComp.eval_pure]
+    rw [heval, Game.advantage_self]
   · simp only [BlindSignature.omufAccept]
     decide
 
-/-- Concrete non-vacuity witness for `MultiSignature` (`MuSig2` vs `naiveMultiSig` over
-`ZMod 7`), including single-use session consumption and `(keyAgg pks, msg)` freshness. -/
+/-- Interactive boundary witness for `MultiSignature.rogueKeyOracle` (`MuSig2` vs `naiveMultiSig`
+over `ZMod 7`): executes `openSession` → `completeSession` → duplicate `completeSession` (observing
+`.rejected`), confirms the combined signature verifies while recording `(keyAgg pks, msg)`, and
+confirms `rogueKeyEufCmaExperiment` rejects that replayed pair (`advantage = 0`). -/
 private example :
     let H_agg : (Fin 2 → ZMod 7) → ZMod 7 → ZMod 7 := fun pks pk => pks 0 + 2 * pks 1 + pk
     let H_non : ZMod 7 → (Fin 2 → ZMod 7) → ZMod 7 → ZMod 7 := fun pk R m => pk + R 0 + R 1 + m
     let H_sig : ZMod 7 → ZMod 7 → ZMod 7 → ZMod 7 := fun pk R m => pk + R + m
-    Pr[(musig2MultiSignature (q := 7) (n := 2) (ν := 2) (1 : ZMod 7) H_agg H_non
-      H_sig).honestExperiment (4 : ZMod 7)] = 1 ∧
+    let MS := musig2MultiSignature (q := 7) (n := 2) (ν := 2) (1 : ZMod 7) H_agg H_non H_sig
+    let sk₁ : ZMod 7 := 3
+    let r₁ : Fin 2 → ZMod 7 := fun _ => 2
+    let otherNonces : Fin 2 → Fin 2 → ZMod 7 := fun _ j => r₁ j • (1 : ZMod 7)
+    let adv : MultiSignature.RogueKeyAdversary 2 (ZMod 7) (ZMod 7) (Fin 2 → ZMod 7) (ZMod 7)
+        (AdaptorSig.SchnorrSig (ZMod 7) 7) := fun pkStar => do
+      let pks : Fin 2 → ZMod 7 := ![pkStar, sk₁ • (1 : ZMod 7)]
+      let res₁ ← ProbOracleComp.query .openSession
+      match res₁ with
+      | .opened sid honestNonce =>
+          let res₂ ← ProbOracleComp.query (.completeSession sid pks 0 otherNonces (4 : ZMod 7))
+          let res₃ ← ProbOracleComp.query (.completeSession sid pks 0 otherNonces (4 : ZMod 7))
+          let fullNonces := Function.update otherNonces 0 honestNonce
+          match res₂, res₃ with
+          | .responded ps₀, .rejected =>
+              let ps₁ := MS.partialSign pks fullNonces (4 : ZMod 7) 1 r₁ sk₁
+              pure ⟨pks, 0, (4 : ZMod 7), MS.aggregate pks fullNonces (4 : ZMod 7) ![ps₀, ps₁]⟩
+          | _, _ => pure ⟨pks, 0, (4 : ZMod 7), ⟨0, 0⟩⟩
+      | _ => pure ⟨pks, 0, (4 : ZMod 7), ⟨0, 0⟩⟩
+    Pr[MS.honestExperiment (4 : ZMod 7)] = 1 ∧
     Game.advantage
       (ProbComp.eval ((naiveMultiSig (q := 7) (n := 2) (1 : ZMod 7)
         H_sig).rogueKeyEufCmaExperiment
           (naiveRogueKeyAdversary (1 : ZMod 7) H_sig (0 : Fin 2) (1 : Fin 2) 5 3 4)))
       (PMF.pure false) = 1 ∧
-    takeOpenSession (St := ZMod 7) 0 [⟨0, 5⟩] = some (5, []) ∧
-    (⟨(2 : ZMod 7), (4 : ZMod 7)⟩ : MultiSignature.KeyMsgPair (ZMod 7) (ZMod 7)) ∉
-      [⟨(3 : ZMod 7), (4 : ZMod 7)⟩] :=
-  ⟨musig2MultiSignature_honest_prob_one (1 : ZMod 7) _ _ _ (4 : ZMod 7),
-    naiveMultiSig_rogueKey_attack_advantage_one (1 : ZMod 7) _ (by decide) 5 3 4,
-    takeOpenSession_cons_self 0 (5 : ZMod 7) [],
-    by decide⟩
+    (∀ kp ∈ (ProbComp.eval MS.keyGen).support,
+      ∀ out ∈ (ProbComp.eval (((adv kp.pk).runState (MS.rogueKeyOracle kp)).run
+        (MultiSignature.RogueKeyOracleState.empty (ZMod 7) (ZMod 7)
+          (Fin 2 → ZMod 7) (Fin 2 → ZMod 7)))).support,
+        MS.verify (MS.keyAgg out.1.pks) out.1.msg out.1.sig = true ∧
+        out.2.openSessions = [] ∧
+        ⟨MS.keyAgg out.1.pks, out.1.msg⟩ ∈ out.2.queried) ∧
+    Game.advantage (ProbComp.eval (MS.rogueKeyEufCmaExperiment adv)) (PMF.pure false) = 0 := by
+  intro H_agg H_non H_sig MS sk₁ r₁ otherNonces adv
+  have hrun : ∀ kp ∈ (ProbComp.eval MS.keyGen).support,
+      ∀ out ∈ (ProbComp.eval (((adv kp.pk).runState (MS.rogueKeyOracle kp)).run
+        (MultiSignature.RogueKeyOracleState.empty (ZMod 7) (ZMod 7)
+          (Fin 2 → ZMod 7) (Fin 2 → ZMod 7)))).support,
+        MS.verify (MS.keyAgg out.1.pks) out.1.msg out.1.sig = true ∧
+        out.2.openSessions = [] ∧
+        ⟨MS.keyAgg out.1.pks, out.1.msg⟩ ∈ out.2.queried := by
+    intro kp hkp out hout
+    dsimp only [MS, musig2MultiSignature] at hkp
+    supp_cases hkp with ⟨sk₀, rfl⟩
+    simp only [adv, ProbOracleComp.runState_bind, ProbOracleComp.runState_query, StateT.run_bind,
+      MultiSignature.RogueKeyOracleState.empty] at hout
+    supp_cases hout with ⟨r1, hr1, hrest⟩
+    simp only [StateT.run, MultiSignature.rogueKeyOracle, MS, musig2MultiSignature] at hr1
+    supp_cases hr1 with ⟨np, ⟨r₀, rfl⟩, rfl⟩
+    simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
+      StateT.run_bind] at hrest
+    simp only [StateT.run, MultiSignature.rogueKeyOracle, MS, musig2MultiSignature,
+      Matrix.cons_val_zero, ↓reduceIte, takeOpenSession_cons_self, takeOpenSession_nil,
+      pure_bind, ProbOracleComp.runState_pure] at hrest
+    rw [show (pure _ : StateT _ ProbComp _) _ = pure (_, _) from rfl] at hrest
+    supp_cases hrest with rfl
+    have hsk : ∀ i : Fin 2, (![sk₀ • (1 : ZMod 7), sk₁ • (1 : ZMod 7)] : Fin 2 → ZMod 7) i =
+        (![sk₀, sk₁] : Fin 2 → ZMod 7) i • (1 : ZMod 7) := fun i => by fin_cases i <;> rfl
+    have hR : ∀ (i : Fin 2) (j : Fin 2),
+        Function.update otherNonces 0 (fun j => r₀ j • (1 : ZMod 7)) i j =
+          (![r₀, r₁] : Fin 2 → Fin 2 → ZMod 7) i j • (1 : ZMod 7) := fun i j => by
+      fin_cases i <;> rfl
+    have hps :
+        (![MuSig.musig2PartialSig H_agg H_non H_sig ![sk₀ • 1, sk₁ • 1]
+              (Function.update otherNonces 0 fun j => r₀ j • 1) 4 0 r₀ sk₀,
+            MuSig.musig2PartialSig H_agg H_non H_sig ![sk₀ • 1, sk₁ • 1]
+              (Function.update otherNonces 0 fun j => r₀ j • 1) 4 1 r₁ sk₁] : Fin 2 → ZMod 7) =
+        fun i => MuSig.musig2PartialSig H_agg H_non H_sig ![sk₀ • 1, sk₁ • 1]
+          (Function.update otherNonces 0 fun j => r₀ j • 1) 4 i (![r₀, r₁] i) (![sk₀, sk₁] i) :=
+      funext fun i => by fin_cases i <;> rfl
+    refine ⟨?_, rfl, List.mem_singleton.mpr rfl⟩
+    simp only [MS, musig2MultiSignature, decide_eq_true_eq, hps]
+    exact MuSig.verify_musig2Aggregate_honest (1 : ZMod 7) H_agg H_non H_sig _ _ _ _ 4 hsk hR
+  refine ⟨musig2MultiSignature_honest_prob_one (1 : ZMod 7) H_agg H_non H_sig (4 : ZMod 7),
+    naiveMultiSig_rogueKey_attack_advantage_one (1 : ZMod 7) H_sig (by decide) 5 3 4, hrun, ?_⟩
+  have heval : ProbComp.eval (MS.rogueKeyEufCmaExperiment adv) = PMF.pure false := by
+    simp only [MultiSignature.rogueKeyEufCmaExperiment, ProbComp.eval_bind]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kp hkp => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
+    obtain ⟨_, _, hq⟩ := hrun kp hkp out hout
+    simp only [hq, not_true_eq_false, decide_false, Bool.and_false, Bool.false_and,
+      ProbComp.eval_pure]
+  rw [heval, Game.advantage_self]
 
 /-- Concrete non-vacuity witness for 2-of-3 `ThresholdSignature` (`FROST` over `ZMod 11`) wired
-with an explicit `RFC9591HashSuite`. -/
+via `frostThresholdSignatureOfSuite`. -/
 private example :
     let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 11) (by decide) (by decide)
     let suite : RFC9591HashSuite 11 :=
       ⟨[⟨70, by decide⟩, ⟨82, by decide⟩], id,
         fun bs => (bs.foldl (fun acc b => acc + b.val) 0 : ZMod 11)⟩
     let toByte (x : ZMod 11) : List Byte := [⟨x.val, Nat.lt_trans x.val_lt (by decide)⟩]
-    let H_bind : ZMod 11 → Fin 3 → Finset (Fin 3) → (Fin 3 → FROST.CommitPair (ZMod 11)) →
-        ZMod 11 → ZMod 11 := fun pk i _ commits m =>
-      suite.frostBindingFactor (toByte pk) (toByte (commits i).D ++ toByte (commits i).E)
-        (toByte m) [⟨i.val + 1, by omega⟩]
-    let H_sig : ZMod 11 → ZMod 11 → ZMod 11 → ZMod 11 := fun R pk m =>
-      suite.frostChallenge (toByte R) (toByte pk) (toByte m)
+    let TS := frostThresholdSignatureOfSuite (q := 11) (G := ZMod 11) (1 : ZMod 11) params suite
+      toByte (fun _ commits => toByte (commits 0).D ++ toByte (commits 0).E) toByte
+      (fun i => [⟨i.val + 1, by omega⟩])
     let quorum : Finset (Fin 3) := {0, 1}
-    let TS := frostThresholdSignature (q := 11) (G := ZMod 11) (1 : ZMod 11) params H_bind H_sig
     Pr[TS.honestExperiment quorum (5 : ZMod 11)] = 1 ∧
     TS.IdentifiableAbort ∧
-    Game.advantage (ProbComp.eval (frostNonceReuseKeyRecoveryExperiment (q := 11) 3 2 1 4))
-      (PMF.pure false) = 1 ∧
     Game.advantage (ProbComp.eval (TS.tsUfCmaExperimentWithCap 3
-      (frostThresholdViolationAdversary (1 : ZMod 11) params H_sig quorum 6 5)))
+      (frostThresholdViolationAdversary (1 : ZMod 11) params
+        (fun R pk m => suite.frostChallenge (toByte R) (toByte pk) (toByte m)) quorum 6 5)))
       (PMF.pure false) = 1 ∧
     Game.advantage (ProbComp.eval (TS.tsUfCmaExperiment
-      (frostThresholdViolationAdversary (1 : ZMod 11) params H_sig quorum 6 5)))
-      (PMF.pure false) = 0 :=
-  ⟨frostThresholdSignature_honest_prob_one (1 : ZMod 11) _ _ _
-      (by
-        simp only [Shamir.authorized, Shamir.threshold_zmodShamirParams]
-        decide) (5 : ZMod 11),
-    frostThresholdSignature_identifiableAbort (1 : ZMod 11) _ _ _,
-    frost_nonceReuse_keyRecovery_advantage_one (by decide) (by decide),
-    frost_thresholdViolation_forgery_advantage_one (1 : ZMod 11) _ _ _ (by decide) 6 5,
-    frost_thresholdViolation_rejected_under_strict_guard (1 : ZMod 11) _ _ _ (by decide) 6 5⟩
+      (frostThresholdViolationAdversary (1 : ZMod 11) params
+        (fun R pk m => suite.frostChallenge (toByte R) (toByte pk) (toByte m)) quorum 6 5)))
+      (PMF.pure false) = 0 := by
+  intro params suite toByte TS quorum
+  have hauth : Shamir.authorized params quorum := by
+    simp only [Shamir.authorized]
+    decide
+  exact ⟨frostThresholdSignature_honest_prob_one (1 : ZMod 11) params _ _ hauth (5 : ZMod 11),
+    frostThresholdSignature_identifiableAbort (1 : ZMod 11) params _ _,
+    frost_thresholdViolation_forgery_advantage_one (1 : ZMod 11) params _ _ hauth (by decide) 6 5,
+    frost_thresholdViolation_rejected_under_strict_guard (1 : ZMod 11) params _ _ hauth 6 5⟩
+
+/-- Interactive boundary witness for `ThresholdSignature.tsSignOracle` (2-of-3 `FROST` over
+`ZMod 11` wired via `frostThresholdSignatureOfSuite`): executes `openSession` → `completeSession` →
+duplicate `completeSession` (observing `.rejected`), confirms honest shares aggregate to a valid
+signature with `msg ∈ queriedMsgs` and `openSessions = []`, and confirms `tsUfCmaExperiment`
+rejects that replayed message (`advantage = 0`). -/
+private example :
+    let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 11) (by decide) (by decide)
+    let suite : RFC9591HashSuite 11 :=
+      ⟨[⟨70, by decide⟩, ⟨82, by decide⟩], id,
+        fun bs => (bs.foldl (fun acc b => acc + b.val) 0 : ZMod 11)⟩
+    let toByte (x : ZMod 11) : List Byte := [⟨x.val, Nat.lt_trans x.val_lt (by decide)⟩]
+    let TS := frostThresholdSignatureOfSuite (q := 11) (G := ZMod 11) (1 : ZMod 11) params suite
+      toByte (fun _ commits => toByte (commits 0).D ++ toByte (commits 0).E) toByte
+      (fun i => [⟨i.val + 1, by omega⟩])
+    let quorum : Finset (Fin 3) := {0, 1}
+    let corrupt : Finset (Fin 3) := {2}
+    let corruptCommits : Fin 3 → FROST.CommitPair (ZMod 11) := fun _ => ⟨0, 0⟩
+    let forger : ThresholdSignature.StaticForger (Fin 3) (ZMod 11) (ZMod 11) (ZMod 11)
+        (FROST.CommitPair (ZMod 11)) (ZMod 11) (FROST.Sig (ZMod 11) 11) Unit :=
+      { corruptChoose := pure ⟨corrupt, ()⟩
+        forge := fun _ groupPk vks _ => do
+          let res₁ ← ProbOracleComp.query .openSession
+          match res₁ with
+          | .opened sid honestCommits =>
+              let res₂ ← ProbOracleComp.query
+                (.completeSession sid quorum (5 : ZMod 11) corruptCommits)
+              let res₃ ← ProbOracleComp.query
+                (.completeSession sid quorum (5 : ZMod 11) corruptCommits)
+              let commits : Fin 3 → FROST.CommitPair (ZMod 11) := fun i =>
+                match honestCommits i with
+                | some c => c
+                | none => corruptCommits i
+              match res₂, res₃ with
+              | .responded honestShares, .rejected =>
+                  match TS.aggregate groupPk quorum commits vks (5 : ZMod 11)
+                      (fun i => (honestShares i).getD 0) with
+                  | .signature sig => pure ⟨(5 : ZMod 11), sig⟩
+                  | .blame _ => pure ⟨(5 : ZMod 11), ⟨0, 0⟩⟩
+              | _, _ => pure ⟨(5 : ZMod 11), ⟨0, 0⟩⟩
+          | _ => pure ⟨(5 : ZMod 11), ⟨0, 0⟩⟩ }
+    (∀ keys ∈ (ProbComp.eval TS.keyGen).support,
+      ∀ out ∈ (ProbComp.eval (((forger.forge () keys.groupPk keys.verShares
+        (Threshold.Signature.corruptKeys corrupt keys.secShares)).runState
+          (TS.tsSignOracle corrupt keys)).run
+            (ThresholdSignature.TSOracleState.empty (Fin 3) (ZMod 11)
+              (FROST.NoncePair 11) (FROST.CommitPair (ZMod 11))))).support,
+        TS.verify keys.groupPk out.1.msg out.1.sig = true ∧
+        out.2.openSessions = [] ∧
+        out.1.msg ∈ out.2.queriedMsgs) ∧
+    Game.advantage (ProbComp.eval (TS.tsUfCmaExperiment forger)) (PMF.pure false) = 0 := by
+  intro params suite toByte TS quorum corrupt corruptCommits forger
+  have hauth : TS.threshold ≤ quorum.card := show 1 + 1 ≤ quorum.card by decide
+  have hrun : ∀ keys ∈ (ProbComp.eval TS.keyGen).support,
+      ∀ out ∈ (ProbComp.eval (((forger.forge () keys.groupPk keys.verShares
+        (Threshold.Signature.corruptKeys corrupt keys.secShares)).runState
+          (TS.tsSignOracle corrupt keys)).run (ThresholdSignature.TSOracleState.empty ..))).support,
+        TS.verify keys.groupPk out.1.msg out.1.sig = true ∧
+        out.2.openSessions = [] ∧ out.1.msg ∈ out.2.queriedMsgs := by
+    intro keys hkeys out hout
+    simp only [forger, ProbOracleComp.runState_bind, ProbOracleComp.runState_query, StateT.run_bind,
+      ThresholdSignature.TSOracleState.empty] at hout
+    supp_cases hout with ⟨r1, hr1, hrest⟩
+    simp only [StateT.run, ThresholdSignature.tsSignOracle] at hr1
+    supp_cases hr1 with ⟨nonces, hnonces, rfl⟩
+    simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
+      StateT.run_bind] at hrest
+    simp only [StateT.run, ThresholdSignature.tsSignOracle, hauth, ↓reduceIte,
+      takeOpenSession_cons_self, takeOpenSession_nil, pure_bind] at hrest
+    set commits : Fin 3 → FROST.CommitPair (ZMod 11) := fun i =>
+      if i ∈ corrupt then corruptCommits i else (nonces i).pub
+    set shares : Fin 3 → ZMod 11 := fun i =>
+      (if i ∈ quorum ∧ i ∉ corrupt then
+        some (TS.partialSign keys.groupPk quorum commits 5 i (nonces i).sec (keys.secShares i))
+      else none).getD 0
+    have hcommEq : (fun i : Fin 3 =>
+        match (if i ∈ corrupt then none else some (nonces i).pub) with
+        | some c => c | none => corruptCommits i) = commits :=
+      funext fun i => by by_cases hi : i ∈ corrupt <;> simp only [commits, hi, ↓reduceIte]
+    obtain ⟨hacc, _, hvalid⟩ :=
+      frostThresholdSignature_identifiableAbort (1 : ZMod 11) params _ _ keys hkeys quorum hauth
+        commits (5 : ZMod 11) shares
+    cases hagg : TS.aggregate keys.groupPk quorum commits keys.verShares 5 shares with
+    | blame culprits =>
+      obtain ⟨⟨j, hj⟩, hsub, hfail⟩ := hacc culprits hagg
+      obtain ⟨sk, r, rfl⟩ := mem_support_frostKeyGen (1 : ZMod 11) params _ _ hkeys
+      have hni := (ProbComp.mem_support_sampleEach_iff _ nonces).mp hnonces j
+      supp_cases hni [TS, frostThresholdSignatureOfSuite, frostThresholdSignature] with ⟨np, hEq⟩
+      have hjc : j ∉ corrupt :=
+        Finset.disjoint_left.mp (by decide : Disjoint quorum corrupt) (hsub hj)
+      have hfailj := hfail j hj
+      simp only [shares, hsub hj, hjc, not_false_eq_true, and_self, ↓reduceIte, Option.getD_some,
+        TS, frostThresholdSignature, decide_eq_false_iff_not, commits, hEq] at hfailj
+      exact absurd (FROST.verifyShare_partialSign (1 : ZMod 11) np _ _ _ _) hfailj
+    | signature sig =>
+      simp only [hcommEq, hagg, ProbOracleComp.runState_pure] at hrest
+      rw [show (pure _ : StateT _ ProbComp _) _ = pure (_, _) from rfl] at hrest
+      supp_cases hrest with rfl
+      exact ⟨hvalid sig hagg, rfl, List.mem_singleton.mpr rfl⟩
+  refine ⟨hrun, ?_⟩
+  rw [show ProbComp.eval (TS.tsUfCmaExperiment forger) = PMF.pure false from by
+    simp only [ThresholdSignature.tsUfCmaExperiment, ThresholdSignature.tsUfCmaExperimentWithCap,
+      forger, pure_bind, ProbComp.eval_bind]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
+    simp only [(hrun keys hkeys out hout).2.2, not_true_eq_false, decide_false, Bool.and_false,
+      Bool.false_and, ProbComp.eval_pure], Game.advantage_self]
 
 end NonVacuityWitnesses
 
