@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSteps
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComNetSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
@@ -1459,6 +1459,246 @@ private example :
         dsimp only
         rw [PMF.bind_const]
         exact (Probability.CloseTo.refl (PMF.pure r)).mono zero_le
+
+/-- Concrete `MultiHComSim`/`MultiHComKernel`/`MultiHComSteps` and bank/congruence checks
+(`setOpenedAllPeers`, `multiHComIdealNetStep`, `closeEval_multiHComIdeal_net`,
+`uniformOfFintype_*`, `realBits_{dataSlot,maskSlot}`, `pairSubQueryReply_mkRealHm`,
+`real*_congr_f_meta`, `*_bank_of_{ne,eq}`, `pairSubBit_of_corrupt_eq`,
+`{totalBudget,noBadEquiv}_congr_corrupt`) for `n = 3`, `κ = 0`, `C = {0}`. -/
+private example :
+    let hm0 : MultiHComSubState 3 := fun _ => HCom2State.init 4
+    let s0 : MultiHComSimState 3 := { hm := hm0 }
+    let sF0 := MultiHComState.init 3 1
+    let sF1 := (sF0.stepBackdoor (.abort 0)).2
+    let hm1 := applySenderAllPeers (1 : Fin 3) (.commit 0 false) hm0
+    let s1 : MultiHComSimState 3 := { hm := hm1 }
+    let ω0 : MaskCoins 3 0 1 := fun _ => false
+    let e01 := findPair (0 : Fin 3) 1 (by decide)
+    let ck0 : CheckKey 3 := ⟨0, 0, 1, 0⟩
+    ((Probability.PMF.uniformOfFintype (Bool → Bool)).bind fun ω =>
+        unifBool.eval.map fun r => Function.update ω true r) =
+      Probability.PMF.uniformOfFintype (Bool → Bool) ∧
+    (Probability.PMF.uniformOfFintype (Bool → Bool)).map (fun ω => ω true ^^ false) =
+      unifBool.eval.bind (fun z =>
+        (Probability.PMF.uniformOfFintype (Bool → Bool)).map fun _ => z) ∧
+    ((setOpenedAllPeers (0 : Fin 3) [0] true hm0) e01).bank (pairRoleOf (0 : Fin 3) 1) =
+        { (hm0 e01).bank (pairRoleOf (0 : Fin 3) 1) with
+          opened := Function.update ((hm0 e01).bank (pairRoleOf (0 : Fin 3) 1)).opened [0]
+            (some true) } ∧
+      realBits 0 1 s0 sF0 ω0 0 (multiHComDataSlot 3 0 0) = none ∧
+      realBits 0 1 s0 sF0 ω0 0 (multiHComMaskSlot 0 0 (1 : Fin 3) 0) = none ∧
+      pairSubQueryReply (mkRealHm 0 1 ({0} : Finset (Fin 3)) s0 sF0 ω0) 1 0 (by decide)
+          (.queryCommit 0) =
+        pairSubQueryReply hm0 1 0 (by decide) (.queryCommit 0) ∧
+      realMaskBit 0 1 s0 sF0 ω0 ck0 = realMaskBit 0 1 s0 sF1 ω0 ck0 ∧
+      realBits 0 1 s0 sF0 ω0 0 0 = realBits 0 1 s0 sF1 ω0 0 0 ∧
+      ((applySenderAllPeers (0 : Fin 3) (.commit 0 false) hm0)
+          (findPair (1 : Fin 3) 2 (by decide))).bank 0 =
+        (hm0 (findPair (1 : Fin 3) 2 (by decide))).bank 0 ∧
+      ((applySenderAllPeers (0 : Fin 3) (.commit 0 false) hm0) e01).bank
+          (pairRoleOf (0 : Fin 3) 1) =
+        (((hm0 e01).bank (pairRoleOf (0 : Fin 3) 1)).stepSender (.commit 0 false)).2 ∧
+      ((setOpenedAllPeers (0 : Fin 3) [0] true hm0)
+          (findPair (1 : Fin 3) 2 (by decide))).bank 0 =
+        (hm0 (findPair (1 : Fin 3) 2 (by decide))).bank 0 ∧
+      pairSubBit hm0 0 1 (by decide) 0 = pairSubBit hm1 0 1 (by decide) 0 ∧
+      multiHComTotalBudget 0 1 ({0} : Finset (Fin 3)) (s0, sF0) =
+        multiHComTotalBudget 0 1 ({0} : Finset (Fin 3)) (s1, sF1) ∧
+      (∀ sender ∈ ({0} : Finset (Fin 3)), ∀ id < 1,
+        equivocating 0 ({0} : Finset (Fin 3)) hm1 sender id →
+        alive 0 ({0} : Finset (Fin 3)) s1 sender id →
+        0 < kRem 0 ({0} : Finset (Fin 3)) s1 sender id) ∧
+      Machine.closeEval (((execMachine (fMultiHCom 3 (fun κ => κ + 1)).toProtocol
+          (multiHComSim 3 (fun κ => κ + 1)) 0 ({0} : Finset (Fin 3))).handle
+          (.inr (.inr (.outer (.commitMask ck0))))).run (s0, sF0)) =
+        (multiHComIdealNetStep 0 1 ({0} : Finset (Fin 3)) (.commitMask ck0) s0 sF0).map
+          fun p => (.inr (.inl p.1), p.2) := by
+  have hbits : ∀ j : Fin 3, ((MultiHComState.init 3 1).bank j).bits =
+      ((((MultiHComState.init 3 1).stepBackdoor (.abort 0)).2).bank j).bits := fun j => by
+    by_cases hj : j = 0 <;> simp [MultiHComState.stepBackdoor, hj]
+  have hcor : ∀ (e : Fin (pairCount 3)) (role : Fin 2),
+      pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role ∈ ({0} : Finset (Fin 3)) →
+      (HCom2State.init 4).bank role =
+        ((applySenderAllPeers (1 : Fin 3) (.commit 0 false)
+          (fun _ => HCom2State.init 4)) e).bank role := fun e role hmem =>
+    (applySenderAllPeers_bank_of_ne 1 (.commit 0 false) (fun _ => HCom2State.init 4) e role
+      (fun heq => by
+        simp only [Finset.mem_singleton] at hmem
+        exact absurd (heq.symm.trans hmem) (by decide))).symm
+  refine ⟨uniformOfFintype_bind_update (α := Bool) true,
+    uniformOfFintype_map_xor (α := Bool) true false (fun z _ => z) (fun _ _ _ => rfl),
+    setOpenedAllPeers_bank_of_eq 0 [0] true _ _ (pairRoleOf 0 1) (pairEmb_findPair_self _),
+    ?_, ?_,
+    pairSubQueryReply_mkRealHm 0 1 _ _ _ _ (by decide) (.queryCommit 0) (Or.inl ⟨0, rfl⟩),
+    realMaskBit_congr_f_meta 0 1 _ hbits _ _,
+    realBits_congr_f_meta 0 1 _ hbits _ _ _,
+    applySenderAllPeers_bank_of_ne 0 (.commit 0 false) _ _ 0 (by decide),
+    applySenderAllPeers_bank_of_eq 0 (.commit 0 false) _ _ _ (pairEmb_findPair_self _)
+      (Or.inl ⟨0, false, rfl⟩),
+    setOpenedAllPeers_bank_of_ne 0 [0] true _ _ 0 (by decide),
+    pairSubBit_of_corrupt_eq hcor (Finset.mem_singleton_self 0) 1 (by decide) 0,
+    totalBudget_congr_corrupt rfl hcor,
+    noBadEquiv_congr_corrupt (s₁ := { hm := fun _ => HCom2State.init 4 })
+      (s₂ := {
+        hm := applySenderAllPeers (1 : Fin 3) (.commit 0 false) (fun _ => HCom2State.init 4) })
+      rfl hcor
+      (fun _ _ _ _ heq _ => by
+        exfalso
+        rcases heq with ⟨_, _, _, _, _, _, _, _, hb, _⟩
+        simp [pairSubBit, HCom2State.init] at hb),
+    closeEval_multiHComIdeal_net (fun κ => κ + 1) 0 {0} (.commitMask ⟨0, 0, 1, 0⟩) _ _⟩
+  · simpa only [Bool.false_eq_true, ↓reduceIte] using
+      realBits_dataSlot 0 1 { hm := fun _ => HCom2State.init 4 } (MultiHComState.init 3 1)
+        (fun _ => false) 0 0
+  · simpa only [Bool.false_eq_true, ↓reduceIte] using
+      realBits_maskSlot 0 1 { hm := fun _ => HCom2State.init 4 } (MultiHComState.init 3 1)
+        (fun _ => false) 0 0 1 (Nat.zero_lt_succ 0)
+
+/-- Concrete `MultiHComNetSteps` outer-step `CloseTo` discharges (`closeTo_step_of_det`,
+`closeTo_step_outer_of_det`, and all six `closeTo_step_multiHCom_outer_*` lemmas) on
+`n = 3`, `κ = 0`, `C = {0}`. -/
+private example :
+    let s0 : MultiHComSimState 3 := { hm := fun _ => HCom2State.init 4 }
+    let sF0 := MultiHComState.init 3 1
+    let sF1 : MultiHComState 3 :=
+      { sF0 with
+        bank := Function.update sF0.bank 1
+          { sF0.bank 1 with bits := Function.update (sF0.bank 1).bits 0 (some false) } }
+    let cap : ℕ → ℕ := fun κ => κ + 1
+    let ck : CheckKey 3 := ⟨0, 0, 1, 0⟩
+    let vk : VerKey 3 := ⟨1, ck⟩
+    let k₁ : MultiHComRealR 3 × MultiHComRealState 3 → PMF (MultiHComRealR 3) :=
+      fun p => PMF.pure p.1
+    let k₂ : MultiHComRealR 3 × MultiHComIdealState 3 → PMF (MultiHComRealR 3) :=
+      fun p => PMF.pure p.1
+    Probability.CloseTo ((multiHComKernel 0 1 ({0} : Finset (Fin 3)) (s0, sF0)).bind fun t =>
+        (PMF.pure ((MultiHComNetR.ack, t))).bind (fun p => k₁ (.inr (.inl p.1), p.2)))
+      ((PMF.pure (MultiHComNetR.ack, (s0, sF0))).bind (fun p => k₂ (.inr (.inl p.1), p.2)))
+      (multiHComTotalBudget 0 1 ({0} : Finset (Fin 3)) (s0, sF0)) ∧
+      Probability.CloseTo ((multiHComKernel 0 1 ({0} : Finset (Fin 3)) (s0, sF0)).bind fun t =>
+          (Machine.closeEval (((corruptRouter ({0} : Finset (Fin 3))
+            (multiHComProtocol 3 cap 0 ({0} : Finset (Fin 3)))).handle
+            (.inr (.inr (.outer (.commitMask ck))))).run t)).bind k₁)
+        ((Machine.closeEval (((execMachine (fMultiHCom 3 cap).toProtocol
+            (multiHComSim 3 cap) 0 ({0} : Finset (Fin 3))).handle
+            (.inr (.inr (.outer (.commitMask ck))))).run (s0, sF0))).bind k₂)
+        (multiHComTotalBudget 0 1 ({0} : Finset (Fin 3)) (s0, sF0)) ∧
+      Probability.CloseTo ((multiHComKernel 0 1 ({0} : Finset (Fin 3)) (s0, sF1)).bind fun t =>
+          (Machine.closeEval (((corruptRouter ({0} : Finset (Fin 3))
+            (multiHComProtocol 3 cap 0 ({0} : Finset (Fin 3)))).handle
+            (.inr (.inr (.outer (.commitData 1 0))))).run t)).bind k₁)
+        ((Machine.closeEval (((execMachine (fMultiHCom 3 cap).toProtocol
+            (multiHComSim 3 cap) 0 ({0} : Finset (Fin 3))).handle
+            (.inr (.inr (.outer (.commitData 1 0))))).run (s0, sF1))).bind k₂)
+        (multiHComTotalBudget 0 1 ({0} : Finset (Fin 3)) (s0, sF1)) ∧
+      (∀ q ∈ ([MultiHComNetQ.commitData 0 0, .commitMask ck, .ackMask vk, .verifyCheck vk,
+          .respondCheck ck false, .abort 0] : List (MultiHComNetQ 3)),
+        Probability.CloseTo ((multiHComKernel 0 1 ({0} : Finset (Fin 3)) (s0, sF0)).bind fun t =>
+            (Machine.closeEval (((corruptRouter ({0} : Finset (Fin 3))
+              (multiHComProtocol 3 cap 0 ({0} : Finset (Fin 3)))).handle
+              (.inr (.inr (.outer q)))).run t)).bind k₁)
+          ((Machine.closeEval (((execMachine (fMultiHCom 3 cap).toProtocol
+              (multiHComSim 3 cap) 0 ({0} : Finset (Fin 3))).handle
+              (.inr (.inr (.outer q)))).run (s0, sF0))).bind k₂)
+          (multiHComTotalBudget 0 1 ({0} : Finset (Fin 3)) (s0, sF0))) := by
+  have hInv : MultiHComInv 0 1 ({0} : Finset (Fin 3))
+      { hm := fun _ => HCom2State.init 4 } (MultiHComState.init 3 1) :=
+    { capF := fun _ => rfl
+      capHm := fun _ _ => rfl
+      hmCorruptOpen := fun _ _ _ _ _ h => by cases h
+      hmComDel := fun _ _ _ h => by cases h
+      hmOpenDel := fun _ _ _ h => by cases h
+      idealOpen := fun _ _ _ h => by cases h
+      idealComDel := fun _ _ _ h => by cases h
+      idealOpenDel := fun _ _ _ h => by cases h
+      abortedSync := fun _ => rfl
+      comDelSync := fun _ _ _ _ => rfl
+      openDelSync := fun _ _ _ _ => rfl
+      dataCom := fun _ _ _ h => by cases h
+      maskCom := fun _ _ h => by cases h
+      respHon := fun _ _ _ h => by cases h
+      openSent := fun _ _ _ h => by cases h
+      honBits := fun _ _ _ _ => by
+        dsimp only [realBits]
+        split_ifs
+        all_goals first | rfl | contradiction
+      honOpened := fun _ _ _ _ _ h => by cases h
+      ackMaskInv := fun _ _ _ h => by cases h
+      verCheckInv := fun _ _ _ h => by cases h
+      chalAck := fun _ h => by cases h
+      corruptBitWitness := fun _ _ _ _ h => by cases h
+      corruptComMatch := fun _ _ _ _ _ h => by cases h
+      noBadEquiv := fun _ _ _ _ ⟨_, _, _, _, _, _, _, _, hb, _⟩ => by
+        simp [pairSubBit, HCom2State.init] at hb }
+  have hInv1 : MultiHComInv 0 1 ({0} : Finset (Fin 3)) { hm := fun _ => HCom2State.init 4 }
+      { MultiHComState.init 3 1 with
+        bank := Function.update (MultiHComState.init 3 1).bank 1
+          { (MultiHComState.init 3 1).bank 1 with
+            bits := Function.update ((MultiHComState.init 3 1).bank 1).bits 0 (some false) } } :=
+    { capF := fun j => by by_cases hj : j = 1 <;> simp [MultiHComState.init, hj]
+      capHm := fun _ _ => rfl
+      hmCorruptOpen := fun _ _ _ _ _ h => by cases h
+      hmComDel := fun _ _ _ h => by cases h
+      hmOpenDel := fun _ _ _ h => by cases h
+      idealOpen := fun j _ _ h => by
+        by_cases hj : j = 1 <;> simp [MultiHComState.init, hj] at h
+      idealComDel := fun j _ _ h => by
+        by_cases hj : j = 1 <;> simp [MultiHComState.init, hj] at h
+      idealOpenDel := fun j _ _ h => by
+        by_cases hj : j = 1 <;> simp [MultiHComState.init, hj] at h
+      abortedSync := fun j => by by_cases hj : j = 1 <;> simp [MultiHComState.init, hj]
+      comDelSync := fun j j' _ _ => by
+        by_cases hj : j = 1 <;> by_cases hj' : j' = 1 <;> simp [MultiHComState.init, hj, hj']
+      openDelSync := fun j j' _ _ => by
+        by_cases hj : j = 1 <;> by_cases hj' : j' = 1 <;> simp [MultiHComState.init, hj, hj']
+      dataCom := fun _ _ _ h => by cases h
+      maskCom := fun _ _ h => by cases h
+      respHon := fun _ _ _ h => by cases h
+      openSent := fun _ _ _ h => by cases h
+      honBits := fun _ _ _ _ => by
+        dsimp only [realBits]
+        split_ifs
+        all_goals first | rfl | contradiction
+      honOpened := fun _ _ _ _ _ h => by cases h
+      ackMaskInv := fun _ _ _ h => by cases h
+      verCheckInv := fun _ _ _ h => by cases h
+      chalAck := fun _ h => by cases h
+      corruptBitWitness := fun j hj0 _ _ h => by
+        by_cases hj : j = 1
+        · subst hj
+          simp at hj0
+        · simp [MultiHComState.init, hj] at h
+      corruptComMatch := fun j _ _ _ _ h => by
+        by_cases hj : j = 1 <;> simp [MultiHComState.init, hj] at h
+      noBadEquiv := fun _ _ _ _ ⟨_, _, _, _, _, _, _, _, hb, _⟩ => by
+        simp [pairSubBit, HCom2State.init] at hb }
+  have hk : ∀ (r : MultiHComRealR 3) (st'' : MultiHComIdealState 3),
+      MultiHComInv 0 1 ({0} : Finset (Fin 3)) st''.1 st''.2 →
+      Probability.CloseTo ((multiHComKernel 0 1 {0} st'').bind fun _ => PMF.pure r)
+        (PMF.pure r) (multiHComTotalBudget 0 1 {0} st'') := fun r st'' _ => by
+    rw [PMF.bind_const]
+    exact (Probability.CloseTo.refl (PMF.pure r)).mono zero_le
+  refine ⟨closeTo_step_of_det (fun _ => rfl) rfl hInv le_rfl
+      (fun r st'' h => hk (.inr (.inl r)) st'' h),
+    closeTo_step_outer_of_det (fun κ => κ + 1) 0 ({0} : Finset (Fin 3))
+      (.commitMask ⟨0, 0, 1, 0⟩) (r := .ack) (s' := { hm := fun _ => HCom2State.init 4 })
+      (sF' := MultiHComState.init 3 1) (k₁ := fun p => PMF.pure p.1) (k₂ := fun p => PMF.pure p.1)
+      (fun _ => by simp [multiHComRealNetStep]) (by simp [multiHComIdealNetStep]) hInv le_rfl hk,
+    closeTo_step_multiHCom_outer_commitData (fun κ => κ + 1) 0 {0} 1 0 _ _ hInv1 _ _ hk,
+    ?_⟩
+  intro q hq
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+  rcases hq with rfl | rfl | rfl | rfl | rfl | rfl
+  · exact closeTo_step_multiHCom_outer_commitData (fun κ => κ + 1) 0 {0} 0 0 _ _ hInv _ _ hk
+  · exact closeTo_step_multiHCom_outer_commitMask (fun κ => κ + 1) 0 {0} ⟨0, 0, 1, 0⟩ _ _
+      hInv _ _ hk
+  · exact closeTo_step_multiHCom_outer_ackMask (fun κ => κ + 1) 0 {0} ⟨1, ⟨0, 0, 1, 0⟩⟩ _ _
+      hInv _ _ hk
+  · exact closeTo_step_multiHCom_outer_verifyCheck (fun κ => κ + 1) 0 {0} ⟨1, ⟨0, 0, 1, 0⟩⟩ _ _
+      hInv _ _ hk
+  · exact closeTo_step_multiHCom_outer_respondCheck (fun κ => κ + 1) 0 {0} ⟨0, 0, 1, 0⟩ false _ _
+      hInv _ _ hk
+  · exact closeTo_step_multiHCom_outer_abort (fun κ => κ + 1) 0 {0} 0 _ _ hInv _ _ hk
 
 /-!
 ### Word ports and word states for `fHCom2` and `fHComAnd`
