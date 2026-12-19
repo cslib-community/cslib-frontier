@@ -76,7 +76,8 @@ typed `EnvelopeParams` rather than concrete HKDF/HMAC instantiations and TLS-syn
   [BourdrezKrawczykLewiWood2025], Section 4 ("Client Credential Storage and Key Recovery",
   Sections 4.1.1–4.1.3) and Section 10.6 ("Random-Key Robust MACs").
 * [S. Jarecki, H. Krawczyk, and J. Xu, *OPAQUE: An Asymmetric PAKE Protocol Secure Against
-  Pre-Computation Attacks*, EUROCRYPT 2018][JareckiKrawczykXu2018] (locator not verified).
+  Pre-Computation Attacks*, Cryptology ePrint Archive, Paper 2018/163][JareckiKrawczykXu2018]
+  (locator not verified).
 -/
 
 public section

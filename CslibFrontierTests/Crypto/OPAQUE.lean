@@ -327,9 +327,31 @@ private example (A : ProbOracleComp (offlineSpec (ZMod 7)) PUnit) (hQ : A.IsQuer
     simp [hc]
   have hle := opaque_idealOfflineOracle_dictionary_bound params7 (3 : ZMod 7) (3 : ZMod 7)
     (some 1) (some 2) (4 : ZMod 7) D hD
-    (fun pw hpw => by
-      simp only [D, Finset.mem_insert, Finset.mem_singleton] at hpw
-      rcases hpw with rfl | rfl | rfl | rfl <;> decide)
+    ep7_mac_injective
+    (fun pw _ g hne heq => by
+      simp only [params7, ep7, OPAQUEParams.deriveRandomizedPwd, id_eq, smul_eq_mul] at heq
+      exact hne (mul_left_cancel₀ (show (3 : ZMod 7) ≠ 0 by decide) (add_right_cancel heq)))
+    A hQ
+  simpa [hcard] using hle
+
+/-- Non-trivial idealized input-less offline-oracle recovery bound on a 4-password dictionary `D`
+(including `0` where `oprfH1 0 = 0`): any 1-query adaptive adversary recovers `pw` with probability
+`≤ 2 / 4 < 1`. -/
+private example (A : ProbOracleComp (offlineSpec (ZMod 7)) (ZMod 7)) (hQ : A.IsQueryBounded 1) :
+    let D : Finset (ZMod 7) := {0, 1, 2, 3}
+    have hD : D.Nonempty := ⟨0, by simp [D]⟩
+    ((PMF.uniformOfFinset D hD).bind fun pw =>
+      let regOut := idealRegistrationOutput params7 (3 : ZMod 7) pw (3 : ZMod 7)
+        (some 1) (some 2) (4 : ZMod 7)
+      (ProbOracleComp.runWith
+        (offlineOracle (offlineVerifyRecord params7 3 3 regOut.record (some 1) (some 2)))
+        A false).map fun r => r.2 || decide (r.1 = pw)) true ≤ (2 : ℝ≥0∞) / 4 := by
+  intro D hD
+  have hcard : (D.card : ℝ≥0∞) = 4 := by
+    have hc : D.card = 4 := by decide
+    simp [hc]
+  have hle := opaque_idealOfflineOracle_recovery_bound params7 (3 : ZMod 7) (3 : ZMod 7)
+    (some 1) (some 2) (4 : ZMod 7) D hD
     ep7_mac_injective
     (fun pw _ g hne heq => by
       simp only [params7, ep7, OPAQUEParams.deriveRandomizedPwd, id_eq, smul_eq_mul] at heq
@@ -443,7 +465,7 @@ private example (sampleKey : ℕ → ProbComp (ZMod 7)) :
       return ((fapakeOnInput 0 (.poll sid0) f₂).1,
         (fapakeOnInput 1 (.poll sid0) f₂).1)).eval :=
   opaqueUC_mismatch_aborts_matches_fapake cfgUC7 1 uidAlice sid0 pwGood pwBad ghostPwOf rfl
-    sampleKey none none (by decide) (by decide) (by decide) (by decide)
+    sampleKey none none (by decide) (by decide) (by decide)
     (fun n' => by
       dsimp only [cfgUC7, paramsUC7, ep7]
       clear n'

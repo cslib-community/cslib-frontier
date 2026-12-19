@@ -48,7 +48,7 @@ hardness assumptions:
   idealized input-less oracle steps (fixing arbitrary constants `(oprfKey, envNonce)` and giving the
   adversary black-box access only to `offlineVerifyRecord`, without exposing `regOut.record`). Full
   computational / random-oracle-model salted post-compromise security against adversaries inspecting
-  raw compromised records remains open.
+  raw compromised records remains open (`#18437`).
 * `cross_user_compromise_isolation` proves coordinate independence for independently sampled
   per-user `(oprfKey, envNonce)` pairs rather than analyzing `ServerSetup.oprfSeed` derivation; in
   RFC 9807's single-seed deployment (`oprf_seed`, Section 10.11, "Password Salt and Storage
@@ -309,41 +309,15 @@ while recording in its Boolean state whether any query has succeeded. -/
   let ok := verify g
   PMF.pure (ok, hit || ok)
 
-/-- **Idealized input-less offline-oracle dictionary-guessing step (`Q / |D|`, an idealized step
-toward [BourdrezKrawczykLewiWood2025], Sections 1 and 10.11, not a computational/ROM salted
-post-compromise security proof):** for fixed `(oprfKey, envNonce)` and an input-less adaptive
-probabilistic adversary `A : ProbOracleComp (offlineSpec PW) α` making at most `Q` black-box
-queries (`A.IsQueryBounded Q`, private coins free) to `offlineVerifyRecord` without receiving
-`regOut.record`, when `pw` is drawn uniformly from a nonempty finite dictionary `D` and
-`offlineVerifyRecord` has no false positives on `D`, the probability of hitting `pw` in any query
-is at most `Q / |D|`. Full computational/ROM post-compromise resistance against adversaries
-inspecting raw compromised records remains open. -/
-theorem opaque_idealOfflineOracle_dictionary_bound {q : ℕ}
-    {G CredId Nonce Mask Key Tag Id α : Type}
-    [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup Mask]
-    [DecidableEq G] [DecidableEq Tag]
-    (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id)
-    (oprfKey : ZMod q) (serverPk : G) (serverId? clientId? : Option Id) (envNonce : Nonce)
-    (D : Finset PW) (hD : D.Nonempty)
-    (hH1 : ∀ pw ∈ D, p.oprfH1 pw ≠ 0)
-    (hmac : Function.Injective fun inp : EnvelopeMacInput G Nonce Key Id =>
-      p.envelope.mac inp.authKey inp.envelopeNonce inp.credentials)
-    (hAuthInj : ∀ pw ∈ D, ∀ pwGuess, pwGuess ≠ pw →
-      p.envelope.deriveAuthKey
-          (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess))) envNonce ≠
-        p.envelope.deriveAuthKey
-          (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw))) envNonce)
+private theorem uniform_offlineOracle_hit_le {α : Type}
+    (D : Finset PW) (hD : D.Nonempty) (verifyOf : PW → PW → Bool)
+    (hfalse : ∀ pw ∈ D, ∀ g, g ≠ pw → verifyOf pw g = false)
     (A : ProbOracleComp (offlineSpec PW) α) {Q : ℕ} (hQ : A.IsQueryBounded Q) :
     ((PMF.uniformOfFinset D hD).bind fun pw =>
-      let regOut := idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce
-      (ProbOracleComp.runWith
-        (offlineOracle (offlineVerifyRecord p oprfKey serverPk regOut.record serverId? clientId?))
-        A false).map Prod.snd) true ≤ (Q : ℝ≥0∞) / (D.card : ℝ≥0∞) := by
+      (ProbOracleComp.runWith (offlineOracle (verifyOf pw)) A false).map Prod.snd) true ≤
+      (Q : ℝ≥0∞) / (D.card : ℝ≥0∞) := by
   classical
   let d₀ : PW := hD.choose
-  let verifyOf (pw : PW) := offlineVerifyRecord p oprfKey serverPk
-    (idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce).record
-    serverId? clientId?
   let runOf (pw : PW) := ProbOracleComp.runWith (offlineOracle (verifyOf pw)) A false
   let sim : (g : PW) → StateT Unit PMF Bool := fun _ _ => PMF.pure (false, ())
   let μ (j : ℕ) := ProbOracleComp.runWith
@@ -362,10 +336,7 @@ theorem opaque_idealOfflineOracle_dictionary_bound {q : ℕ}
       (embed := fun _ : Unit => false) (hembed := fun _ => by simp)
       sim (fun g _ => decide (g = pw)) id d₀ (fun _ => false) (fun c _ => decide (c = pw))
       (fun g _ hbad => by
-        have hver : verifyOf pw g = decide (g = pw) :=
-          Bool.eq_iff_iff.mpr ((offlineVerifyRecord_eq_true_iff p oprfKey pw g serverPk serverId?
-            clientId? envNonce (hH1 pw hpw) hmac (hAuthInj pw hpw g)).trans decide_eq_true_iff.symm)
-        simp [offlineOracle, sim, hver, hbad])
+        simp [offlineOracle, sim, hfalse pw hpw g (of_decide_eq_false hbad)])
       (fun _ _ h => h) hQ ()
   rw [PMF.bind_apply]
   calc
@@ -393,12 +364,87 @@ theorem opaque_idealOfflineOracle_dictionary_bound {q : ℕ}
         simp_rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, Finset.sum_const,
           Finset.card_range, nsmul_eq_mul, div_eq_mul_inv]
 
+/-- **Idealized input-less offline-oracle dictionary-guessing step (`Q / |D|`, an idealized step
+toward [BourdrezKrawczykLewiWood2025], Sections 1 and 10.11, not a computational/ROM salted
+post-compromise security proof):** for fixed `(oprfKey, envNonce)` and an input-less adaptive
+probabilistic adversary `A : ProbOracleComp (offlineSpec PW) α` making at most `Q` black-box
+queries (`A.IsQueryBounded Q`, private coins free) to `offlineVerifyRecord` without receiving
+`regOut.record`, when `pw` is drawn uniformly from a nonempty finite dictionary `D` and
+`offlineVerifyRecord` has no false positives on `D`, the probability of hitting `pw` in any query
+is at most `Q / |D|`. Full computational/ROM post-compromise resistance against adversaries
+inspecting raw compromised records remains open (`#18437`). -/
+theorem opaque_idealOfflineOracle_dictionary_bound {q : ℕ}
+    {G CredId Nonce Mask Key Tag Id α : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup Mask]
+    [DecidableEq G] [DecidableEq Tag]
+    (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id)
+    (oprfKey : ZMod q) (serverPk : G) (serverId? clientId? : Option Id) (envNonce : Nonce)
+    (D : Finset PW) (hD : D.Nonempty)
+    (hmac : Function.Injective fun inp : EnvelopeMacInput G Nonce Key Id =>
+      p.envelope.mac inp.authKey inp.envelopeNonce inp.credentials)
+    (hAuthInj : ∀ pw ∈ D, ∀ pwGuess, pwGuess ≠ pw →
+      p.envelope.deriveAuthKey
+          (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess))) envNonce ≠
+        p.envelope.deriveAuthKey
+          (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw))) envNonce)
+    (A : ProbOracleComp (offlineSpec PW) α) {Q : ℕ} (hQ : A.IsQueryBounded Q) :
+    ((PMF.uniformOfFinset D hD).bind fun pw =>
+      let regOut := idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce
+      (ProbOracleComp.runWith
+        (offlineOracle (offlineVerifyRecord p oprfKey serverPk regOut.record serverId? clientId?))
+        A false).map Prod.snd) true ≤ (Q : ℝ≥0∞) / (D.card : ℝ≥0∞) :=
+  uniform_offlineOracle_hit_le D hD
+    (fun pw => offlineVerifyRecord p oprfKey serverPk
+      (idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce).record
+      serverId? clientId?)
+    (fun pw hpw g hne => offlineVerifyRecord_eq_false_of_authKey_ne p oprfKey pw g serverPk
+      serverId? clientId? envNonce hmac (hAuthInj pw hpw g hne))
+    A hQ
+
+private theorem runWith_offlineOracle_true {α : Type} (verify : PW → Bool)
+    (A : ProbOracleComp (offlineSpec PW) α) :
+    (ProbOracleComp.runWith (offlineOracle verify) A true).map Prod.snd = PMF.pure true := by
+  induction A using ProbOracleComp.induction with
+  | pure a => simp [ProbOracleComp.runWith_pure]
+  | sample_bind n cont ih =>
+    simp only [ProbOracleComp.runWith_sample_bind, PMF.map_bind, ih, PMF.bind_const]
+  | query_bind g cont ih =>
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, offlineOracle,
+      Bool.true_or, PMF.pure_bind, ih]
+
+private theorem runWith_offlineOracle_recovery_le [DecidableEq PW] {pw : PW}
+    {verify : PW → Bool} (hfalse : ∀ g, g ≠ pw → verify g = false)
+    (A : ProbOracleComp (offlineSpec PW) PW) :
+    ((ProbOracleComp.runWith (offlineOracle verify) A false).map fun r =>
+        r.2 || decide (r.1 = pw)) true ≤
+      ((ProbOracleComp.runWith (offlineOracle fun g => decide (g = pw))
+        (A >>= fun pwOut => ProbOracleComp.query pwOut) false).map Prod.snd) true := by
+  induction A using ProbOracleComp.induction with
+  | pure pwOut =>
+    simp only [ProbOracleComp.runWith_pure, PMF.pure_map, Bool.false_or, pure_bind,
+      ProbOracleComp.runWith_query, offlineOracle, le_rfl]
+  | sample_bind n cont ih =>
+    simp only [ProbOracleComp.runWith_sample_bind, bind_assoc, PMF.map_bind, PMF.bind_apply]
+    exact tsum_le_tsum fun i => mul_le_mul_of_nonneg_left (ih i) zero_le
+  | query_bind g cont ih =>
+    rw [bind_assoc, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_query]
+    simp only [offlineOracle, PMF.pure_bind]
+    by_cases hgp : g = pw
+    · subst hgp
+      simp only [decide_true, Bool.false_or, runWith_offlineOracle_true, PMF.pure_apply_self]
+      exact PMF.coe_le_one _ _
+    · simp only [hfalse g hgp, decide_eq_false hgp, Bool.false_or]
+      exact ih false
+
 /-- **Idealized input-less offline-oracle password-recovery step (`(Q + 1) / |D|`, an idealized
 step toward [BourdrezKrawczykLewiWood2025], Sections 1 and 10.11, not a computational/ROM salted
 post-compromise security proof):** in the same input-less black-box `offlineVerifyRecord` oracle
 model as `opaque_idealOfflineOracle_dictionary_bound`, allowing an additional unverified final
 password output `pwOut` after at most `Q` oracle checks yields probability at most `(Q + 1) / |D|`
-of either hitting `pw` in a check or outputting `pwOut = pw`. -/
+of either hitting `pw` in a check or outputting `pwOut = pw`. Full computational/ROM
+post-compromise resistance against adversaries inspecting raw compromised records remains open
+(`#18437`). -/
 theorem opaque_idealOfflineOracle_recovery_bound {q : ℕ}
     {G CredId Nonce Mask Key Tag Id : Type}
     [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup Mask]
@@ -406,7 +452,6 @@ theorem opaque_idealOfflineOracle_recovery_bound {q : ℕ}
     (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id)
     (oprfKey : ZMod q) (serverPk : G) (serverId? clientId? : Option Id) (envNonce : Nonce)
     (D : Finset PW) (hD : D.Nonempty)
-    (hH1 : ∀ pw ∈ D, p.oprfH1 pw ≠ 0)
     (hmac : Function.Injective fun inp : EnvelopeMacInput G Nonce Key Id =>
       p.envelope.mac inp.authKey inp.envelopeNonce inp.credentials)
     (hAuthInj : ∀ pw ∈ D, ∀ pwGuess, pwGuess ≠ pw →
@@ -425,35 +470,17 @@ theorem opaque_idealOfflineOracle_recovery_bound {q : ℕ}
   have hQ' : A'.IsQueryBounded (Q + 1) :=
     hQ.bind fun pwOut =>
       OracleComp.IsCostBounded.liftBind (Sum.inr pwOut) Pure.pure 0 (fun b => .pure b 0)
-  have hle := opaque_idealOfflineOracle_dictionary_bound p oprfKey serverPk serverId? clientId?
-    envNonce D hD hH1 hmac hAuthInj A' hQ'
-  have heq :
-      ((PMF.uniformOfFinset D hD).bind fun pw =>
-        let regOut := idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce
-        (ProbOracleComp.runWith
-          (offlineOracle (offlineVerifyRecord p oprfKey serverPk regOut.record serverId? clientId?))
-          A false).map fun r => r.2 || decide (r.1 = pw)) =
-      ((PMF.uniformOfFinset D hD).bind fun pw =>
-        let regOut := idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce
-        (ProbOracleComp.runWith
-          (offlineOracle (offlineVerifyRecord p oprfKey serverPk regOut.record serverId? clientId?))
-          A' false).map Prod.snd) := by
-    refine PMF.ext fun b => ?_
-    simp only [PMF.bind_apply]
-    refine tsum_congr fun pw => ?_
-    by_cases hpw : pw ∈ D
-    · congr 1
-      have hiff (g : PW) : offlineVerifyRecord p oprfKey serverPk
-          (idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce).record
-          serverId? clientId? g = decide (g = pw) :=
-        Bool.eq_iff_iff.mpr ((offlineVerifyRecord_eq_true_iff p oprfKey pw g serverPk serverId?
-          clientId? envNonce (hH1 pw hpw) hmac (hAuthInj pw hpw g)).trans decide_eq_true_iff.symm)
-      simp only [A', ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, offlineOracle,
-        PMF.map_bind, PMF.pure_map, hiff]
-      rfl
-    · simp [PMF.uniformOfFinset_apply, hpw]
-  rw [heq]
-  exact hle
+  refine le_trans ?_ (uniform_offlineOracle_hit_le D hD (fun pw g => decide (g = pw))
+    (fun _ _ _ hne => decide_eq_false hne) A' hQ')
+  simp only [PMF.bind_apply]
+  refine tsum_le_tsum fun pw => ?_
+  by_cases hpw : pw ∈ D
+  · exact mul_le_mul_of_nonneg_left
+      (runWith_offlineOracle_recovery_le (fun g hne =>
+        offlineVerifyRecord_eq_false_of_authKey_ne p oprfKey pw g serverPk serverId? clientId?
+          envNonce hmac (hAuthInj pw hpw g hne)) A)
+      zero_le
+  · simp [PMF.uniformOfFinset_apply, hpw]
 
 end OfflineDictionary
 

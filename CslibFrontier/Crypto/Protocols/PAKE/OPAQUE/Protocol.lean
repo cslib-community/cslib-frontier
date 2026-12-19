@@ -101,8 +101,9 @@ This module models the RFC 9807 Sections 5–6 protocol over an abstract prime-o
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3_wrong_password_aborts`: exact abort
   characterizations and explicit key-confirmation failure on wrong passwords or tampered messages.
 * `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_honest_eq_true`,
+  `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_eq_false_of_authKey_ne`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_eq_true_iff`: offline verification
-  correctness and collision-free exact characterization.
+  correctness, collision-free rejection, and exact characterization.
 
 ## References
 
@@ -970,6 +971,30 @@ OPRF key `oprfKey`: evaluates RFC 9497 `evaluate`, derives `randomizedPwd`, and 
   simp only [offlineVerifyRecord, RFC9497.evaluate, ite_eq_right hpw, idealRegistrationOutput,
     recoverEnvelope_createEnvelope, Option.isSome_some]
 
+/-- `offlineVerifyRecord` returns `false` on any candidate password `pwGuess` whose derived
+`authKey` differs from the registered `pw`'s `authKey` under a key- and message-binding envelope
+MAC (without requiring `p.oprfH1 pw ≠ 0`). -/
+theorem offlineVerifyRecord_eq_false_of_authKey_ne [DecidableEq G] [DecidableEq Tag]
+    (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id) (oprfKey : ZMod q) (pw pwGuess : PW)
+    (serverPk : G) (serverId? clientId? : Option Id) (envNonce : Nonce)
+    (hmac : Function.Injective fun inp : EnvelopeMacInput G Nonce Key Id =>
+      p.envelope.mac inp.authKey inp.envelopeNonce inp.credentials)
+    (hAuthInj :
+      p.envelope.deriveAuthKey
+          (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess))) envNonce ≠
+        p.envelope.deriveAuthKey
+          (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw))) envNonce) :
+    offlineVerifyRecord p oprfKey serverPk
+        (idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce).record
+        serverId? clientId? pwGuess = false := by
+  by_cases hg : p.oprfH1 pwGuess = 0
+  · simp [offlineVerifyRecord, RFC9497.evaluate, hg]
+  · have hnone := recoverEnvelope_wrong_randomizedPwd_eq_none p.envelope
+      (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw)))
+      (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess)))
+      serverPk serverId? clientId? envNonce hAuthInj hmac
+    simp [offlineVerifyRecord, RFC9497.evaluate, hg, idealRegistrationOutput, hnone]
+
 /-- Exact characterization of `offlineVerifyRecord` on a compromised honest record: whenever
 candidate passwords in `D` map to distinct `authKey`s under a key- and message-binding envelope
 MAC, `offlineVerifyRecord` returns `true` for `pwGuess ∈ D` if and only if `pwGuess = pw`. -/
@@ -990,13 +1015,9 @@ theorem offlineVerifyRecord_eq_true_iff [DecidableEq G] [DecidableEq Tag]
   constructor
   · intro h
     by_contra hne
-    by_cases hg : p.oprfH1 pwGuess = 0
-    · simp [offlineVerifyRecord, RFC9497.evaluate, hg] at h
-    · have hnone := recoverEnvelope_wrong_randomizedPwd_eq_none p.envelope
-        (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw)))
-        (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess)))
-        serverPk serverId? clientId? envNonce (hAuthInj hne) hmac
-      simp [offlineVerifyRecord, RFC9497.evaluate, hg, idealRegistrationOutput, hnone] at h
+    have hfalse := offlineVerifyRecord_eq_false_of_authKey_ne p oprfKey pw pwGuess serverPk
+      serverId? clientId? envNonce hmac (hAuthInj hne)
+    exact Bool.false_ne_true (hfalse.symm.trans h)
   · intro heq
     subst heq
     exact offlineVerifyRecord_honest_eq_true p oprfKey pwGuess serverPk serverId? clientId?

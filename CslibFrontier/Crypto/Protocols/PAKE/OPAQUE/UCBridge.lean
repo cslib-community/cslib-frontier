@@ -38,7 +38,7 @@ This is an original pull-based UC protocol wrapper for RFC 9807 OPAQUE-3DH shari
 projection `OPAQUEUCState.toAPAKEState pwOf` takes an external ghost password map `pwOf` used only
 in state-coupling theorems (never stored in server state or read by protocol transitions). Full
 computational UC emulation of `fapake` in the random-oracle model (with a black-box simulator
-across all static corruption sets and polynomial-time reductions) is not proved here.
+across all static corruption sets and polynomial-time reductions) is not proved here (`#18437`).
 
 ## Main definitions
 
@@ -721,10 +721,7 @@ private theorem opaqueUC_setup_state [DecidableEq G]
     (cfg : OPAQUEUCConfig q G Nonce Mask Key Tag Id) (κ : ℕ) (uid : APAKEUserId)
     (sid : PAKESessionId) (pw pwClient : List Bool)
     {regOut : RegistrationOutput G Nonce Key Tag}
-    {ke1Res : KE1Result q G (List Bool) Nonce}
     (hreg : runRegistration cfg uid pw = some regOut)
-    (hke1 : generateKE1 cfg.params pwClient (cfg.loginBlind sid) (cfg.clientNonce sid)
-      (cfg.clientEphSk sid) = some ke1Res)
     (s₃ : OPAQUEUCState q G Nonce Mask Key Tag)
     (hs₃ : s₃ =
       (opaqueUCOnInput cfg 1 (.clientSession sid uid pwClient)
@@ -737,7 +734,10 @@ private theorem opaqueUC_setup_state [DecidableEq G]
     s₃.getSession 0 sid = some { uid := uid, password := none } ∧
     s₃.getSession 1 sid = some {
       uid := uid, password := some pwClient,
-      clientState := some ke1Res.state, ke1 := some ke1Res.ke1 } ∧
+      clientState := (generateKE1 cfg.params pwClient (cfg.loginBlind sid) (cfg.clientNonce sid)
+        (cfg.clientEphSk sid)).map KE1Result.state,
+      ke1 := (generateKE1 cfg.params pwClient (cfg.loginBlind sid) (cfg.clientNonce sid)
+        (cfg.clientEphSk sid)).map KE1Result.ke1 } ∧
     s₃.serverCorrupt = false ∧ s₃.clientCorrupt = false ∧ s₃.secParam = κ := by
   subst hs₃
   let s₀ : OPAQUEUCState q G Nonce Mask Key Tag :=
@@ -753,7 +753,7 @@ private theorem opaqueUC_setup_state [DecidableEq G]
       OPAQUEUCState.getSession_setFile, OPAQUEUCState.getSession_setSession,
       s₀, hreg, show (1 : Fin 2) ≠ 0 by decide, false_and, ↓reduceIte, Bool.false_eq_true]
   · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
-  · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg, hke1]
+  · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
   · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
   · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
   · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
@@ -812,7 +812,8 @@ theorem opaqueUC_honest_key_agreement [Fact q.Prime] [DecidableEq G] [DecidableE
       (cfg.regEnvNonce uid) (cfg.maskingNonce sid) (cfg.clientNonce sid) (cfg.serverNonce sid)
       hg hpw hkey
   obtain ⟨hs₃File, hs₃S0, hs₃S1, hs₃Cor0, hs₃Cor1, hs₃Sec⟩ :=
-    opaqueUC_setup_state cfg κ uid sid pw pw hreg hke1 s₃ rfl
+    opaqueUC_setup_state cfg κ uid sid pw pw hreg s₃ rfl
+  rw [hke1, Option.map_some, Option.map_some] at hs₃S1
   have hsec : (s₃.toAPAKEState pwOf).secParam = κ := hs₃Sec
   have hfapake := fapake_honest_registered_key_agreement sampleKey (s₃.toAPAKEState pwOf) sid uid
     pw (compromised := false) 0 hs₃Cor0 hs₃Cor1
@@ -830,17 +831,12 @@ theorem opaqueUC_honest_key_agreement [Fact q.Prime] [DecidableEq G] [DecidableE
 private theorem opaqueUC_mismatch_ke1_ke2 [Fact q.Prime] [DecidableEq G]
     (cfg : OPAQUEUCConfig q G Nonce Mask Key Tag Id) (uid : APAKEUserId) (sid : PAKESessionId)
     (pw pwClient : List Bool) (hg : cfg.params.envelope.generator ≠ 0)
-    (hpw : cfg.params.oprfH1 pw ≠ 0) (hpw' : cfg.params.oprfH1 pwClient ≠ 0)
+    (hpw' : cfg.params.oprfH1 pwClient ≠ 0)
     (hkey : cfg.params.deriveOprfKey cfg.setup.oprfSeed uid ≠ 0) :
     let idealRec := (idealRegistrationOutput cfg.params
       (cfg.params.deriveOprfKey cfg.setup.oprfSeed uid) pw
       (cfg.setup.serverPublicKey cfg.params.envelope.generator) cfg.serverId?
       (cfg.clientIdOf uid) (cfg.regEnvNonce uid)).record
-    runRegistration cfg uid pw =
-      some (idealRegistrationOutput cfg.params
-        (cfg.params.deriveOprfKey cfg.setup.oprfSeed uid) pw
-        (cfg.setup.serverPublicKey cfg.params.envelope.generator) cfg.serverId?
-        (cfg.clientIdOf uid) (cfg.regEnvNonce uid)) ∧
     ∃ (ke1Res : KE1Result q G (List Bool) Nonce) (ke2Res : KE2Result G Nonce Mask Key Tag),
       generateKE1 cfg.params pwClient (cfg.loginBlind sid) (cfg.clientNonce sid)
         (cfg.clientEphSk sid) = some ke1Res ∧
@@ -848,10 +844,6 @@ private theorem opaqueUC_mismatch_ke1_ke2 [Fact q.Prime] [DecidableEq G]
         cfg.setup.oprfSeed ke1Res.ke1 (cfg.clientIdOf uid) (cfg.maskingNonce sid)
         (cfg.serverNonce sid) (cfg.serverEphSk sid) = some ke2Res := by
   intro idealRec
-  have hreg := finalizeRegistration_eq_some cfg.params pw (cfg.regBlind uid)
-    (cfg.setup.serverPublicKey cfg.params.envelope.generator) uid cfg.setup.oprfSeed
-    cfg.serverId? (cfg.clientIdOf uid) (cfg.regEnvNonce uid) hpw hkey
-    ((smul_ne_zero_iff_ne _).mpr hg)
   have hke1Some : (generateKE1 cfg.params pwClient (cfg.loginBlind sid) (cfg.clientNonce sid)
       (cfg.clientEphSk sid)).isSome := by
     rw [Option.isSome_iff_ne_none, ne_eq, generateKE1_eq_none_iff]
@@ -867,7 +859,7 @@ private theorem opaqueUC_mismatch_ke1_ke2 [Fact q.Prime] [DecidableEq G]
     exact not_or.mpr ⟨hkey, not_or.mpr ⟨hg, not_or.mpr ⟨(smul_ne_zero_iff_ne _).mpr hg,
       not_or.mpr ⟨(smul_ne_zero_iff_ne _).mpr hg, (smul_ne_zero_iff_ne _).mpr hpw'⟩⟩⟩⟩
   obtain ⟨ke2Res, hke2⟩ := Option.isSome_iff_exists.mp hke2Some
-  exact ⟨hreg, ke1Res, ke2Res, hke1, hke2⟩
+  exact ⟨ke1Res, ke2Res, hke1, hke2⟩
 
 /-- **Wrong-password explicit abort bridge to `fapake`:** when the client runs login with
 `pwClient` satisfying `generateKE3_wrong_password_aborts` against registered password `pw`, the
@@ -879,7 +871,6 @@ theorem opaqueUC_mismatch_aborts_matches_fapake [Fact q.Prime] [DecidableEq G] [
     (sid : PAKESessionId) (pw pwClient : List Bool) (pwOf : APAKEUserId → List Bool)
     (hpwOf : pwOf uid = pw) (sampleKey : ℕ → ProbComp Key) (chosen₁ chosen₂ : Option Key)
     (hg : cfg.params.envelope.generator ≠ 0) (hpw : cfg.params.oprfH1 pw ≠ 0)
-    (hpw' : cfg.params.oprfH1 pwClient ≠ 0)
     (hkey : cfg.params.deriveOprfKey cfg.setup.oprfSeed uid ≠ 0)
     (hSkNe :
       let oprfKey := cfg.params.deriveOprfKey cfg.setup.oprfSeed uid
@@ -910,20 +901,30 @@ theorem opaqueUC_mismatch_aborts_matches_fapake [Fact q.Prime] [DecidableEq G] [
           (fapakeOnInput 1 (.poll sid) f₂).1)).eval := by
   intro s₀ s₁ s₂ s₃ s₄ s₅ s₆
   have hne : pwClient ≠ pw := fun heq => hSkNe (cfg.regEnvNonce uid) (by subst heq; rfl)
-  obtain ⟨hreg, ke1Res, ke2Res, hke1, hke2⟩ :=
-    opaqueUC_mismatch_ke1_ke2 cfg uid sid pw pwClient hg hpw hpw' hkey
-  have hke3None := generateKE3_wrong_password_aborts cfg.params cfg.setup pw pwClient uid
-    cfg.serverId? (cfg.clientIdOf uid) (cfg.regEnvNonce uid) (cfg.maskingNonce sid)
-    (cfg.clientNonce sid) (cfg.serverNonce sid) (cfg.loginBlind sid) (cfg.clientEphSk sid)
-    (cfg.serverEphSk sid) hSkNe hKm2 hSMac ke1Res ke2Res hke1 hke2
+  have hreg := finalizeRegistration_eq_some cfg.params pw (cfg.regBlind uid)
+    (cfg.setup.serverPublicKey cfg.params.envelope.generator) uid cfg.setup.oprfSeed
+    cfg.serverId? (cfg.clientIdOf uid) (cfg.regEnvNonce uid) hpw hkey
+    ((smul_ne_zero_iff_ne _).mpr hg)
   obtain ⟨hs₃File, hs₃S0, hs₃S1, hs₃Cor0, hs₃Cor1, _⟩ :=
-    opaqueUC_setup_state cfg κ uid sid pw pwClient hreg hke1 s₃ rfl
+    opaqueUC_setup_state cfg κ uid sid pw pwClient hreg s₃ rfl
   have habort :
       ((opaqueUCOnInput cfg 0 (.poll sid) s₆).1, (opaqueUCOnInput cfg 1 (.poll sid) s₆).1) =
         (some .abort, some .abort) := by
-    simp [s₆, s₅, s₄, opaqueUCOnNet, deliverSessionStep, hs₃S0, hs₃S1, hs₃File, hke2, hke3None,
-      opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₃Cor0, hs₃Cor1,
-      show (1 : Fin 2) ≠ 0 by decide, show (0 : Fin 2) ≠ 1 by decide]
+    by_cases hpw' : cfg.params.oprfH1 pwClient = 0
+    · rw [(generateKE1_eq_none_iff ..).mpr hpw', Option.map_none, Option.map_none] at hs₃S1
+      simp [s₆, s₅, s₄, opaqueUCOnNet, deliverSessionStep, hs₃S0, hs₃S1, opaqueUCOnInput,
+        OPAQUEUCState.isCorrupt, hs₃Cor0, hs₃Cor1,
+        show (1 : Fin 2) ≠ 0 by decide, show (0 : Fin 2) ≠ 1 by decide]
+    · obtain ⟨ke1Res, ke2Res, hke1, hke2⟩ :=
+        opaqueUC_mismatch_ke1_ke2 cfg uid sid pw pwClient hg hpw' hkey
+      have hke3None := generateKE3_wrong_password_aborts cfg.params cfg.setup pw pwClient uid
+        cfg.serverId? (cfg.clientIdOf uid) (cfg.regEnvNonce uid) (cfg.maskingNonce sid)
+        (cfg.clientNonce sid) (cfg.serverNonce sid) (cfg.loginBlind sid) (cfg.clientEphSk sid)
+        (cfg.serverEphSk sid) hSkNe hKm2 hSMac ke1Res ke2Res hke1 hke2
+      rw [hke1, Option.map_some, Option.map_some] at hs₃S1
+      simp [s₆, s₅, s₄, opaqueUCOnNet, deliverSessionStep, hs₃S0, hs₃S1, hs₃File, hke2, hke3None,
+        opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₃Cor0, hs₃Cor1,
+        show (1 : Fin 2) ≠ 0 by decide, show (0 : Fin 2) ≠ 1 by decide]
   have hfapake := fapake_honest_mismatch_aborts sampleKey (s₃.toAPAKEState pwOf) sid uid
     (compromised := false) hne 0 hs₃Cor0 hs₃Cor1
     (by simp [OPAQUEUCState.toAPAKEState_getFile, hs₃File, OPAQUEUCFileRecord.toAPAKEFile, hpwOf])
