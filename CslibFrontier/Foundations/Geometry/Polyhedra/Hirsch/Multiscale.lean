@@ -10,17 +10,32 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Grid
 
 /-!
-# Hirsch construction: `Multiscale`
+# Multiscale potential hierarchies and bit-mask escape walks
 
-Formalizes the `Multiscale` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Composes single-scale `World.Potential`s across `h` geometric block scales
+`width base k i = base ^ i * (k + 2)` into a `Cslib.Polyhedra.Hirsch.Layer.World.Hierarchy`. Using
+an injective bit encoding `Address base bits` of base-`base` digits, proves by descending induction
+over scales (`Cslib.Polyhedra.Hirsch.Layer.World.Hierarchy.escape`) that every vertex `x` and
+outcome tuple admits a bit-index mask `Fin h → Fin bits` and escape walks in both directions using
+at most `h * (D + 1) + 1` turns along which every vertex either shares `w.site x` or satisfies
+`Hierarchy.Excludes`.
 
 ## Main definitions
 
-* `width`, `Hierarchy`, `Address`, `read`, `Excludes`.
+* `Cslib.Polyhedra.Hirsch.Layer.World.width`: scale-`i` block width `base ^ i * (k + 2)`.
+* `Cslib.Polyhedra.Hirsch.Layer.World.Hierarchy`: family of `World.Potential`s across all `h`
+  geometric scales `i : Fin h`.
+* `Cslib.Polyhedra.Hirsch.Layer.World.Address`, `Cslib.Polyhedra.Hirsch.Layer.World.read`:
+  injective bit-vector encoding of `Fin base` and the bit vector of `x`'s scale-`i` digit.
+* `Cslib.Polyhedra.Hirsch.Layer.World.Hierarchy.Excludes`: vertex exclusion predicate asserting
+  either `(k + 2)`-blankness or a scale `i ≥ low` where `y` misses `tuple i` or disagrees with `x`
+  on bit `mask i`.
 
 ## Main results
 
-* `width_next`, `distinguish`, `from_blank`, `escape`.
+* `Cslib.Polyhedra.Hirsch.Layer.World.Hierarchy.escape`: every vertex `x` and tuple `Fin h → Ω`
+  admits a mask `Fin h → Fin bits` such that both directions have `(h * (D + 1) + 1)`-turn escape
+  walks staying in `w.site x` or satisfying `Excludes`.
 
 ## Implementation notes
 
@@ -40,22 +55,22 @@ namespace Cslib.Polyhedra.Hirsch.Layer.World
 variable {X Ω : Type*} [Fintype Ω] {D base bits chance h k : ℕ} [NeZero base] [NeZero bits]
   {p : Law Ω} {w : World X (base ^ h * (k + 2))}
 
-/-- Definition `width` in the `Multiscale` stage of [OpenAI2026Hirsch]. -/
+/-- Block width `base ^ i * (k + 2)` at scale `i` of an `h`-level hierarchy. -/
 def width (base k i : ℕ) := base ^ i * (k + 2)
 
-/-- Theorem `width_next` in the `Multiscale` stage of [OpenAI2026Hirsch]. -/
-theorem width_next (base k i : ℕ) : width base k (i + 1) = width base k i * base := by
+/-- Advancing one scale multiplies `width` by `base`. -/
+private theorem width_next (base k i : ℕ) : width base k (i + 1) = width base k i * base := by
   simp only [width, pow_succ]
   ring
 
-/-- Definition `Hierarchy` in the `Multiscale` stage of [OpenAI2026Hirsch]. -/
+/-- A family of `h` single-scale `World.Potential`s at geometric widths `width base k i`. -/
 def Hierarchy (w : World X (base ^ h * (k + 2))) (p : Law Ω) (chance D : ℕ) :=
   ∀ i : Fin h, w.Potential p chance D (width base k i) base
 
-/-- Definition `Address` in the `Multiscale` stage of [OpenAI2026Hirsch]. -/
+/-- Injective encoding of base-`base` digits as `bits`-bit Boolean vectors. -/
 abbrev Address (base bits : ℕ) := Fin base ↪ (Fin bits → Bool)
 
-/-- Definition `read` in the `Multiscale` stage of [OpenAI2026Hirsch]. -/
+/-- Bit-vector address of vertex `x`'s scale-`i` digit under encoding `key`. -/
 def read (w : World X (base ^ h * (k + 2))) (key : Address base bits) (i : Fin h) (x : X) :=
   key (w.digit (width base k i) base x)
 
@@ -63,13 +78,16 @@ namespace Hierarchy
 
 variable (seq : Hierarchy w p chance D) (key : Address base bits) (x : X) (tuple : Fin h → Ω)
 
-/-- Definition `Excludes` in the `Multiscale` stage of [OpenAI2026Hirsch]. -/
+/-- Exclusion predicate at scales `≥ low`: vertex `y` is `(k + 2)`-blank, or at some scale `i ≥ low`
+either `tuple i ∉ (seq i).sets y` or `y` disagrees with `x` on bit `mask i` of its scale-`i`
+address. -/
 def Excludes (mask : Fin h → Fin bits) (low : ℕ) (y : X) :=
   w.Blank (k + 2) y ∨ ∃ i : Fin h, low ≤ i.val ∧
     (tuple i ∉ (seq i).sets y ∨ w.read key i y (mask i) ≠ w.read key i x (mask i))
 
-/-- Theorem `distinguish` in the `Multiscale` stage of [OpenAI2026Hirsch]. -/
-theorem distinguish (i : Fin h) (j : ℕ) (hj : j ≠ w.block (width base k i) x) :
+/-- Any scale-`i` block `j` different from `x`'s inside the same parent block differs from `x` on
+some address bit `b : Fin bits`. -/
+private theorem distinguish (i : Fin h) (j : ℕ) (hj : j ≠ w.block (width base k i) x) :
     ∃ b, ∀ y, w.block (width base k (i.val + 1)) y = w.block (width base k (i.val + 1)) x →
       w.block (width base k i) y = j → w.read key i y b ≠ w.read key i x b := by
   classical
@@ -87,8 +105,10 @@ theorem distinguish (i : Fin h) (j : ℕ) (hj : j ≠ w.block (width base k i) x
   refine ⟨b, fun z _ hz => ?_⟩
   simpa only [read, digit, hz, hs] using hb
 
-/-- Theorem `from_blank` in the `Multiscale` stage of [OpenAI2026Hirsch]. -/
-theorem from_blank (low : ℕ) (hl : low ≤ h) (y : X) (hy : w.Blank (width base k low) y)
+/-- From a scale-`low` blank vertex `y` sharing `x`'s scale-`low` block, descending induction over
+scales produces a mask `Fin h → Fin bits` and `((h - low) * (D + 1))`-turn escape walks in both
+directions along which `Excludes` holds at scales `≥ low`. -/
+private theorem from_blank (low : ℕ) (hl : low ≤ h) (y : X) (hy : w.Blank (width base k low) y)
     (he : w.block (width base k low) y = w.block (width base k low) x) :
     ∃ mask, ∀ d, w.Escape (seq.Excludes key x tuple mask low) y d ((h - low) * (D + 1)) := by
   classical
@@ -137,7 +157,9 @@ theorem from_blank (low : ℕ) (hl : low ≤ h) (y : X) (hy : w.Blank (width bas
     unfold rest
     rw [show h - low = 1 + (h - (low + 1)) by omega, add_mul, one_mul]
 
-/-- Theorem `escape` in the `Multiscale` stage of [OpenAI2026Hirsch]. -/
+/-- Every vertex `x` and tuple `Fin h → Ω` admits a bit-index mask `Fin h → Fin bits` such that
+both directions have `(h * (D + 1) + 1)`-turn escape walks on which every vertex either shares
+`w.site x` or satisfies `seq.Excludes key x tuple mask 0`. -/
 theorem escape : ∃ mask, ∀ d, w.Escape
     (fun y => w.site y = w.site x ∨ seq.Excludes key x tuple mask 0 y) x d (h * (D + 1) + 1) := by
   obtain ⟨y, hy, hs, hw⟩ := (w.spine (k + 2) false x).endpoint

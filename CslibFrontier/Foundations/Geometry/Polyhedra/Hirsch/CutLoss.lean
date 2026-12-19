@@ -10,17 +10,36 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.CutLinks
 
 /-!
-# Hirsch construction: `CutLoss`
+# Cut-family mass bounds, plateau minimalization, and non-minimality loss
 
-Formalizes the `CutLoss` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Proves subadditivity of pin mass over covers and unions (`Pins.mass_cover`, `Pins.mass_union`) and
+the plateau lemma (`Trial.plateau`) extracting a minimal cover at an earlier stage of a tower of
+trials. Defines the family of passing cuts `Gates.cuts` and the summary bound predicate
+`Gates.Bounds`, establishes `Gates.bounds` from `CutMass` and `CutLinks`, and derives single-key
+mass bounds (`Bounds.key`) and the loss bound on cuts that fail to remain minimal at stage `K + 1`
+(`Bounds.loss`).
 
 ## Main definitions
 
-* `Possible`, `cuts`, `Bounds`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.Possible`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.cuts`: realizability of a pin set inside `gate.pass x`
+  and the finset of realizable `short`-minimal `long`-covers of size `≤ K`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.Bounds`: total-mass (`≤ M`), realizability, and
+  strict-superset link-mass (`≤ A * pins.weight s`) summary bounds for a cut family.
 
 ## Main results
 
-* `mass_cover`, `mass_union`, `plateau`, `listed`, `bounds`, `Bounds.key`, and 1 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins.mass_cover`,
+  `Cslib.Polyhedra.Hirsch.Layer.Pins.mass_union`: covering and binary-union subadditivity for
+  `Pins.mass`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.plateau`: any cover `s` of `paths (k + 1)` of size `≤ k`
+  contains a subset `t ⊆ s` covering `paths (j + 1)` that is `paths j`-minimal for some `j ≤ k`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.mem_cuts`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.bounds`: membership characterization of `gate.cuts` and
+  derivation of `Gates.Bounds` from probability cap `U` and site-local resampling.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.Bounds.key`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.Bounds.loss`: single-key pin-mass bound
+  `(1 + A) * pins.rate` and non-minimality loss bound `(K + 1) * A * M`.
 
 ## Implementation notes
 
@@ -43,7 +62,8 @@ variable {Ω I J : Type*} [Fintype Ω] {p : Law Ω} (pins : Pins p I)
 namespace Pins
 
 open Classical in
-/-- Theorem `mass_cover` in the `CutLoss` stage of [OpenAI2026Hirsch]. -/
+/-- Covering subadditivity: if every set in `src` belongs to `sets j` for some `j ∈ indices`, then
+`pins.mass src ≤ ∑ j ∈ indices, pins.mass (sets j)`. -/
 theorem mass_cover (src : Finset (Finset I)) (indices : Finset J) (sets : J → Finset (Finset I))
     (covered : ∀ s ∈ src, ∃ j ∈ indices, s ∈ sets j) :
     pins.mass src ≤ ∑ j ∈ indices, pins.mass (sets j) := by
@@ -64,7 +84,7 @@ theorem mass_cover (src : Finset (Finset I)) (indices : Finset J) (sets : J → 
       exact pins.mass_mono (fun _ h => (Finset.mem_filter.mp h).2)
 
 open Classical in
-/-- Theorem `mass_union` in the `CutLoss` stage of [OpenAI2026Hirsch]. -/
+/-- Binary union subadditivity for `Pins.mass`. -/
 theorem mass_union (a b : Finset (Finset I)) : pins.mass (a ∪ b) ≤ pins.mass a + pins.mass b := by
   have he := Finset.sum_union_inter (s₁ := a) (s₂ := b) (f := pins.weight)
   exact (le_add_of_nonneg_right (pins.mass_nonneg (a ∩ b))).trans_eq he
@@ -74,7 +94,8 @@ end Pins
 namespace Trial
 
 open Classical in
-/-- Theorem `plateau` in the `CutLoss` stage of [OpenAI2026Hirsch]. -/
+/-- Plateau lemma: any cover `s` of `paths (k + 1)` with `s.card ≤ k` contains a subset `t ⊆ s`
+and index `j ≤ k` such that `t` covers `paths (j + 1)` and is minimal for `paths j`. -/
 theorem plateau (paths : ℕ → Trial I) {s : Finset I} {k : ℕ} (hk : s.card ≤ k)
     (hc : (paths (k + 1)).Covers s) :
     ∃ j ≤ k, ∃ t ⊆ s, (paths (j + 1)).Covers t ∧ (paths j).Minimal t := by
@@ -99,42 +120,47 @@ namespace Gates
 variable (gate : Gates pins place K gamma alpha)
 
 open Classical in
-/-- Definition `Possible` in the `CutLoss` stage of [OpenAI2026Hirsch]. -/
+/-- Pin set `s` is realizable under `gate` if `s ⊆ gate.pass x` for some outcome `x`. -/
 def Possible (s : Finset I) := ∃ x, s ⊆ gate.pass x
 
 open Classical in
-/-- Definition `cuts` in the `CutLoss` stage of [OpenAI2026Hirsch]. -/
+/-- Finset of all realizable pin sets of size `≤ K` that cover `long` and are minimal for
+`short`. -/
 def cuts [Fintype I] (short long : Trial I) :=
   Finset.univ.filter fun s : Finset I => s.card ≤ K ∧ long.Covers s ∧ short.Minimal s ∧
     gate.Possible s
 
 open Classical in
+/-- Membership characterization for `gate.cuts short long`. -/
 @[simp] theorem mem_cuts [Fintype I] {short long : Trial I} {s : Finset I} :
     s ∈ gate.cuts short long ↔ s.card ≤ K ∧ long.Covers s ∧ short.Minimal s ∧ gate.Possible s := by
   simp [cuts]
 
 open Classical in
-/-- Theorem `listed` in the `CutLoss` stage of [OpenAI2026Hirsch]. -/
-theorem listed [Fintype I] (tests : Tests place e d) :
+/-- Every cut in `gate.cuts tests.short tests.long` satisfies `gate.ListAt tests`. -/
+private theorem listed [Fintype I] (tests : Tests place e d) :
     gate.ListAt tests (gate.cuts tests.short tests.long) := by
   intro s hs
   obtain ⟨hk, hc, hm, hp⟩ := gate.mem_cuts.mp hs
   exact ⟨⟨hk, hc, hm⟩, hp⟩
 
 open Classical in
-/-- `Bounds` in the `CutLoss` stage of [OpenAI2026Hirsch]. -/
+/-- Summary bounds for a cut family `family`: total pin mass at most `M`, all members realizable of
+size `≤ K`, and strict-superset link mass above any `s` at most `A * pins.weight s`. -/
 structure Bounds (family : Finset (Finset I)) (M A : ℝ) : Prop where
-  /-- Field `mass` of `Bounds`. -/
+  /-- Total pin mass of `family` is at most `M`. -/
   mass : pins.mass family ≤ M
-  /-- Field `possible` of `Bounds`. -/
+  /-- Every member of `family` has size `≤ K` and is realizable under `gate`. -/
   possible : ∀ s ∈ family, s.card ≤ K ∧ gate.Possible s
-  /-- Field `link` of `Bounds`. -/
+  /-- For every pin set `s`, the strict supersets of `s` in `family` have pin mass at most
+  `A * pins.weight s`. -/
   link : ∀ s, pins.mass (family.filter (s ⊂ ·)) ≤ A * pins.weight s
 
 variable {gate} {M A : ℝ} {family : Finset (Finset I)}
 
 open Classical in
-/-- Theorem `bounds` in the `CutLoss` stage of [OpenAI2026Hirsch]. -/
+/-- Derives `gate.Bounds (gate.cuts tests.short tests.long) M A` from a cover probability cap `U`
+and site-local resampling couplings. -/
 theorem bounds [Fintype I] {tests : Tests place e d} (hs : gate.Serves tests)
     (hg : 0 < gamma) (ha : 0 ≤ alpha) (change : ∀ z, Nonempty (gate.Resample z))
     {U : ℝ} (cap : p.prob (fun x => tests.long.Covers (gate.pass x)) ≤ U)
@@ -153,7 +179,8 @@ theorem bounds [Fintype I] {tests : Tests place e d} (hs : gate.Serves tests)
       (Finset.mem_filter.mp hh).2)
 
 open Classical in
-/-- Theorem `Bounds.key` in the `CutLoss` stage of [OpenAI2026Hirsch]. -/
+/-- Under `gate.Bounds family M A`, the subfamily of cuts containing a single key `g` has pin mass
+at most `(1 + A) * pins.rate`. -/
 theorem Bounds.key (hb : gate.Bounds family M A) (g : I) :
     pins.mass (family.filter (g ∈ ·)) ≤ (1 + A) * pins.rate := by
   let one : Finset I := {g}
@@ -173,7 +200,9 @@ theorem Bounds.key (hb : gate.Bounds family M A) (g : I) :
   linarith
 
 open Classical in
-/-- Theorem `Bounds.loss` in the `CutLoss` stage of [OpenAI2026Hirsch]. -/
+/-- Non-minimality loss bound: if each stage `j ≤ K` of `paths` has cut mass at most `M`, then the
+subfamily of `family` failing minimality for `paths (K + 1)` has pin mass at most
+`(K + 1) * A * M`. -/
 theorem Bounds.loss [Fintype I] (hb : gate.Bounds family M A) (ha : 0 ≤ A) (paths : ℕ → Trial I)
     (bound : ∀ j ≤ K, pins.mass (gate.cuts (paths j) (paths (j + 1))) ≤ M) :
     pins.mass (family.filter fun s => ¬(paths (K + 1)).Minimal s) ≤ (K + 1) * A * M := by

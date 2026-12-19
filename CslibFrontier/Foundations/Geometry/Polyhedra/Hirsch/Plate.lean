@@ -10,17 +10,34 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.LocalRows
 
 /-!
-# Hirsch construction: `Plate`
+# Panels from plate certificates
 
-Formalizes the `Plate` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Converts a `Cslib.Polyhedra.Hirsch.Layer.Plate` certificate into an explicit module panel
+(`Cslib.Polyhedra.Hirsch.Layer.Plate.panel`), proves that it satisfies `Panel.Internal` at every
+probe (`Cslib.Polyhedra.Hirsch.Layer.Plate.internal`), and bounds its row count in terms of
+`Cslib.Polyhedra.Hirsch.Layer.Plate.budget` in [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `line`, `Rows`, `normal`, `rhs`, `panel`, `budget`.
+* `Cslib.Polyhedra.Hirsch.Layer.Supported.line`: choice of affine supporting line at a point from a
+  `Supported` witness.
+* `Cslib.Polyhedra.Hirsch.Layer.Plate.Rows`, `Cslib.Polyhedra.Hirsch.Layer.Plate.normal`,
+  `Cslib.Polyhedra.Hirsch.Layer.Plate.rhs`, `Cslib.Polyhedra.Hirsch.Layer.Plate.panel`: row index
+  type, linear functionals, affine right-hand sides, and assembled `Panel` of a plate.
+* `Cslib.Polyhedra.Hirsch.Layer.Plate.budget`: per-`(N, B ^ 2)` row-count budget for a plate panel.
 
 ## Main results
 
-* `touch`, `below`, `replace_le`, `valid`, `internal`, `rows`.
+* `Cslib.Polyhedra.Hirsch.Layer.Supported.touch`, `Cslib.Polyhedra.Hirsch.Layer.Supported.below`:
+  touching and lower-envelope inequalities for `Supported.line`.
+* `Cslib.Polyhedra.Hirsch.Layer.replace_le`: entrywise monotonicity `c ≤ replace M c mask` when
+  `c ≤ M`.
+* `Cslib.Polyhedra.Hirsch.Layer.Plate.valid`: monotonicity, strict positivity on `1`, and locality
+  of every plate row functional.
+* `Cslib.Polyhedra.Hirsch.Layer.Plate.internal`: a plate panel satisfies `Panel.Internal` at every
+  probe.
+* `Cslib.Polyhedra.Hirsch.Layer.Plate.rows`: upper bound `Plate.budget code C * N * B ^ 2` on the
+  number of rows in a plate panel.
 
 ## Implementation notes
 
@@ -43,18 +60,19 @@ namespace Supported
 
 variable {T : Type*} {time value : T → ℝ} (hs : Supported time value)
 
-/-- Definition `line` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- Chooses an affine supporting line at `t` from a `Supported` witness. -/
 def line (t : T) := (hs t).choose
 
-/-- Theorem `touch` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- The chosen supporting line at `t` attains `value t` at `time t`. -/
 theorem touch (t : T) : hs.line t (time t) = value t := (hs t).choose_spec.1
 
-/-- Theorem `below` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- The chosen supporting line at `s` lies at or below `value t` at every `time t`. -/
 theorem below (s t : T) : hs.line s (time t) ≤ value t := (hs s).choose_spec.2 t
 
 end Supported
 
-/-- Theorem `replace_le` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- Replacing selected entries of a cut vector bounded by `M` with `M` yields an entrywise larger
+vector. -/
 theorem replace_le {V : ℕ} {M : ℝ} {c : Values V} (hc : ∀ l, c l ≤ M) (mask : Fin V → Bool) :
     c ≤ replace M c mask := by intro l; unfold replace; split <;> simp [hc]
 
@@ -63,16 +81,17 @@ namespace Plate
 variable {I : Type*} {L V B N C : ℕ} {code : Bundles L V} {par : Parameters code}
   {time D : Probe N B → ℝ} {data : Probe N B → SampleData par} (plate : Plate time par data D C)
 
-/-- Definition `Rows` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- Row index type of a plate panel: a probe paired with either a standard stencil row or a masked
+coarse cut at that probe. -/
 abbrev Rows (data : Probe N B → SampleData par) :=
   Σ t, Stencil code B ⊕ (↥(data t).cuts × (Fin V → Bool))
 
-/-- Definition `normal` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- Linear functional assigned to each row of a plate panel at module `i`. -/
 def normal (i : I) : Rows data → Form I B V
   | ⟨_,.inl r⟩ => standard par i r
   | ⟨_,.inr (c, m)⟩ => coarseForm i (replace par.M c.val m)
 
-/-- Definition `rhs` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- Affine time-dependent right-hand side assigned to each row of a plate panel. -/
 def rhs : Rows data → Line
   | ⟨t,.inl r⟩ => (plate.ordinary r).line t
   | ⟨t,.inr (c, m)⟩ => (plate.extra t c.val c.property m).choose
@@ -80,7 +99,8 @@ def rhs : Rows data → Line
 variable [NeZero B]
 
 include plate in
-/-- Theorem `valid` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- Every plate row functional is monotone, strictly positive on `1`, and localized at module `i`.
+-/
 theorem valid (i : I) (r : Rows data) :
     Monotone (normal i r) ∧ 0 < normal i r 1 ∧ Localized i (normal i r) := by
   rcases r with ⟨t, r | ⟨c, m⟩⟩
@@ -91,7 +111,7 @@ theorem valid (i : I) (r : Rows data) :
 
 variable [NeZero N]
 
-/-- Definition `panel` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- Internal module `Panel` assembled from a `Plate` certificate. -/
 def panel (i : I) : Panel I B V i where
   Row := Rows data
   coeff := normal i
@@ -101,7 +121,7 @@ def panel (i : I) : Panel I B V i where
   individual role pos := ⟨⟨(0, 0),.inl (.inl (role, pos))⟩, rfl⟩
   localizes r := (plate.valid i r).2.2
 
-/-- Theorem `internal` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- At every probe `t`, the panel built from a `Plate` satisfies `Panel.Internal`. -/
 theorem internal (i : I) (t : Probe N B) : (plate.panel i).Internal (time t) (D t) t.2 (data t) :=
     by
   intro x hx
@@ -127,11 +147,12 @@ theorem internal (i : I) (t : Probe N B) : (plate.panel i).Internal (time t) (D 
     rw [hw]
     exact hm.coarse _ c.property m hh
 
-/-- Definition `budget` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- Per-`(N, B ^ 2)` row-count budget `5 * V + Fintype.card code.Contest + C * 2 ^ V` for a plate
+panel. -/
 def budget (code : Bundles L V) (C : ℕ) :=
   5 * V + Fintype.card code.Contest + C * 2 ^ V
 
-/-- Theorem `rows` in the `Plate` stage of [OpenAI2026Hirsch]. -/
+/-- Bounds the row count of `plate.panel i` by `Plate.budget code C * N * B ^ 2`. -/
 theorem rows (i : I) : Fintype.card (plate.panel i).Row ≤ budget code C * N * B ^ 2 := by
   change Fintype.card (Rows data) ≤ _
   rw [Fintype.card_sigma]

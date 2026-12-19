@@ -10,17 +10,28 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Forest
 
 /-!
-# Hirsch construction: `Word`
+# Choice-word trees and tracers for forest banks
 
-Formalizes the `Word` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Constructs the canonical choice-word forest over `Cslib.Polyhedra.Hirsch.Forest.Word Choice height`
+(lists of length at most `height` over `Choice`, with each word's parent given by its tail) and uses
+a disjoint union of `limit + 1` copies to prove `Cslib.Polyhedra.Hirsch.Forest.tracer`: every
+`Forest.bank Choice height` admits a `Bank.Tracer` at any `limit` of size at most
+`(limit + 1) * (Fintype.card Choice + 1) ^ height` and ancestor span `height + 1`.
 
 ## Main definitions
 
-* `Word`, `code`, `route`, `tree`.
+* `Cslib.Polyhedra.Hirsch.Forest.Word`: lists over `Choice` of length at most `height`.
+* `Cslib.Polyhedra.Hirsch.Forest.Word.code`: fixed-length encoding of `Word Choice height` into
+  `Fin height → Option Choice`.
+* `Cslib.Polyhedra.Hirsch.Forest.Word.route`: ancestor path of a word obtained by repeatedly
+  peeling off its head choice.
 
 ## Main results
 
-* `injective`, `size`, `nonempty_of_viable`, `tracer`.
+* `Cslib.Polyhedra.Hirsch.Forest.Word.injective`: `Word.code` is injective (giving finiteness and
+  the `(Fintype.card Choice + 1) ^ height` cardinality bound).
+* `Cslib.Polyhedra.Hirsch.Forest.tracer`: `Forest.bank Choice height` admits a `Bank.Tracer` at
+  every `limit` with size `(limit + 1) * (Fintype.card Choice + 1) ^ height` and span `height + 1`.
 
 ## Implementation notes
 
@@ -39,17 +50,18 @@ open Set
 
 namespace Cslib.Polyhedra.Hirsch.Forest
 
-/-- Definition `Word` in the `Word` stage of [OpenAI2026Hirsch]. -/
+/-- Lists over `Choice` of length at most `height`. -/
 abbrev Word (Choice : Type*) (height : ℕ) := {word : List Choice // word.length ≤ height}
 
 namespace Word
 
 variable {Choice : Type*} {height : ℕ}
 
-/-- Definition `code` in the `Word` stage of [OpenAI2026Hirsch]. -/
+/-- Encodes a `Word Choice height` as the function `idx ↦ word[idx]? : Fin height → Option Choice`.
+-/
 def code (word : Word Choice height) (idx : Fin height) := word.val[idx.val]?
 
-/-- Theorem `injective` in the `Word` stage of [OpenAI2026Hirsch]. -/
+/-- The fixed-length encoding `Word.code` is injective. -/
 theorem injective : Function.Injective (code (Choice := Choice) (height := height)) := by
   intro first last he
   apply Subtype.ext
@@ -63,12 +75,13 @@ theorem injective : Function.Injective (code (Choice := Choice) (height := heigh
 instance [Finite Choice] : Finite (Word Choice height) := Finite.of_injective code injective
 instance [Finite Choice] : Fintype (Word Choice height) := Fintype.ofFinite _
 
-/-- Theorem `size` in the `Word` stage of [OpenAI2026Hirsch]. -/
-theorem size [Fintype Choice] : Fintype.card (Word Choice height) ≤
+/-- There are at most `(Fintype.card Choice + 1) ^ height` words of length at most `height`. -/
+private theorem size [Fintype Choice] : Fintype.card (Word Choice height) ≤
     (Fintype.card Choice + 1) ^ height := by
   simpa using Fintype.card_le_of_injective (code (Choice := Choice) (height := height)) injective
 
-/-- Definition `route` in the `Word` stage of [OpenAI2026Hirsch]. -/
+/-- Ancestor path of `word` in the choice-word tree, stepping from `opt :: rest` to `(rest, opt)`.
+-/
 def route : (word : List Choice) → word.length ≤ height → List (Word Choice height × Choice)
   | [], _ => []
   | opt :: rest, hh =>
@@ -79,8 +92,8 @@ def route : (word : List Choice) → word.length ≤ height → List (Word Choic
     (route word hh).length = word.length := by
   induction word <;> simp [route, *]
 
-/-- Definition `tree` in the `Word` stage of [OpenAI2026Hirsch]. -/
-def tree (Choice : Type*) (height : ℕ) : Forest (Word Choice height) Choice height where
+/-- Full choice-word `Forest` on `Word Choice height` with parent paths given by `Word.route`. -/
+private def tree (Choice : Type*) (height : ℕ) : Forest (Word Choice height) Choice height where
   path word := route word.val word.property
   proper := by
     rintro ⟨_ | ⟨opt, rest⟩, hh⟩ parent label tail he
@@ -89,8 +102,9 @@ def tree (Choice : Type*) (height : ℕ) : Forest (Word Choice height) Choice he
       rfl
   bounded word := by simpa using word.property
 
-/-- Theorem `nonempty_of_viable` in the `Word` stage of [OpenAI2026Hirsch]. -/
-theorem nonempty_of_viable {usable : Set (Word Choice height)}
+/-- Every viable subset of the full choice-word tree is nonempty (following a winning strategy from
+`[]` reaches a full-height word in `usable`). -/
+private theorem nonempty_of_viable {usable : Set (Word Choice height)}
     (hv : (tree Choice height).Viable usable) : usable.Nonempty := by
   obtain ⟨pick, hp⟩ := hv
   by_contra hn
@@ -109,7 +123,9 @@ theorem nonempty_of_viable {usable : Set (Word Choice height)}
 
 end Word
 
-/-- Theorem `tracer` in the `Word` stage of [OpenAI2026Hirsch]. -/
+/-- Joining `limit + 1` copies of the choice-word tree yields a `Bank.Tracer` for
+`Forest.bank Choice height` of size at most `(limit + 1) * (Fintype.card Choice + 1) ^ height` and
+ancestor span `height + 1`. -/
 -- mono-type: Tracer bundles Program.Coord in Type
 theorem tracer (Choice : Type) [Fintype Choice] [Nonempty Choice] (height limit : ℕ) :
     (bank Choice height).Tracer limit ((limit + 1) * (Fintype.card Choice + 1) ^ height)

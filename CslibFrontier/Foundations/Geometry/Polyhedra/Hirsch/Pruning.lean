@@ -10,17 +10,31 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Assembly
 
 /-!
-# Hirsch construction: `Pruning`
+# Sparsity pruning of assembled machine rows
 
-Formalizes the `Pruning` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Deletes redundant action rows from an assembled machine's blocking system in [OpenAI2026Hirsch]
+without changing admissibility on `[0, 1]`. Because the three overlay window kinds have pairwise
+disjoint influence zones (`Windows.disjoint`), every tight action at `time ∈ [0, 1]` can involve at
+most one copy row across its three coupler components (`Assembly.sparse`). Pruning to ordinary rows,
+floor rows, and sparse actions produces `Assembly.package` while preserving a full family of episode
+`Drivers` (`Assembly.drivers`).
 
 ## Main definitions
 
-* `Covers`, `prune`, `restrict`, `copy`, `sparse`, `keep`, `package`.
+* `Cslib.Polyhedra.Hirsch.Blocking.Covers`, `Cslib.Polyhedra.Hirsch.Blocking.prune`: row-subset
+  coverage condition preserving single-coordinate rows and the resulting pruned `Blocking` system.
+* `Cslib.Polyhedra.Hirsch.Assembly.copy`, `Cslib.Polyhedra.Hirsch.Assembly.sparse`,
+  `Cslib.Polyhedra.Hirsch.Assembly.keep`: predicate detecting copy-row usage per `Kind`, sparsity
+  (at most one kind uses a copy row), and the retained row subset of `asm.machine`.
+* `Cslib.Polyhedra.Hirsch.Assembly.package`: pruned `Package` obtained by restricting
+  `asm.machine.block` to `asm.keep`.
 
 ## Main results
 
-* `slice_nonempty`, `unprune`, `covers`, `tight_sparse`, `used`, `drivers`.
+* `Cslib.Polyhedra.Hirsch.Assembly.covers`: `asm.keep` satisfies `Blocking.Covers` for
+  `asm.machine.block`.
+* `Cslib.Polyhedra.Hirsch.Assembly.drivers`: lifts crossing bounds on `clock` and `res` to a full
+  `Drivers` family on the pruned package `asm.package.region limit`.
 
 ## Implementation notes
 
@@ -43,11 +57,12 @@ namespace Blocking
 
 variable {Coord Row : Type*} (block : Blocking Coord Row)
 
-/-- Definition `Covers` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
+/-- A row subset `keep` covers `block` if every coordinate retains a positive multiple of its
+projection row in `keep`. -/
 def Covers (keep : Set Row) : Prop :=
   ∀ coord, ∃ row ∈ keep, ∃ weight : ℝ, 0 < weight ∧ block.coeff row = weight • LinearMap.proj coord
 
-/-- Definition `prune` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
+/-- Restricts `block` to a covering row subset `keep`. -/
 def prune (keep : Set Row) (hc : block.Covers keep) : Blocking Coord keep where
   coeff row := block.coeff row
   slope row := block.slope row
@@ -58,16 +73,17 @@ def prune (keep : Set Row) (hc : block.Covers keep) : Blocking Coord keep where
     obtain ⟨row, hr, hh⟩ := hc coord
     exact ⟨⟨row, hr⟩, hh⟩
 
-/-- Theorem `slice_nonempty` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
-theorem slice_nonempty [Finite Row] (time : ℝ) : (block.slice time).body.Nonempty := by
+/-- Every constant-time slice of a finite-row blocking system has nonempty feasible body. -/
+private theorem slice_nonempty [Finite Row] (time : ℝ) : (block.slice time).body.Nonempty := by
   obtain ⟨val, hv⟩ :=
     (Set.finite_range (fun row => (block.slice time).rhs row / block.coeff row 1)).bddAbove
   refine ⟨val • 1, fun row => ?_⟩
   rw [map_smul, smul_eq_mul]
   exact (div_le_iff₀ (block.positive row)).mp (hv (mem_range_self row))
 
-/-- Theorem `unprune` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
-theorem unprune [Finite Coord] [Finite Row] {keep : Set Row} (hc : block.Covers keep)
+/-- If `keep` contains every row used on the time slice `pt.1`, admissibility in `block.prune keep`
+implies admissibility in `block`. -/
+private theorem unprune [Finite Coord] [Finite Row] {keep : Set Row} (hc : block.Covers keep)
     {pt : Timed Coord} {viable limit} (hu : (block.slice pt.1).used ⊆ keep)
     (hp : pt ∈ (block.prune keep hc).admissible viable limit) : pt ∈ block.admissible viable limit
       := by
@@ -90,8 +106,9 @@ namespace Driver
 variable {Coord : Type*} [Fintype Coord] {region sub : Set (Timed Coord)} {lo hi : ℝ}
   {buckets windows cost : ℕ}
 
-/-- Definition `restrict` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
-def restrict (dr : Driver region lo hi buckets windows cost) (hw : lo ≤ hi)
+/-- Restricts an episode `Driver` from `region` to a set `sub` that agrees with `region` on time
+slice `[lo, hi]`. -/
+private def restrict (dr : Driver region lo hi buckets windows cost) (hw : lo ≤ hi)
     (hs : ∀ pt ∈ sub, pt.1 ∈ Icc lo hi → pt ∈ region) : Driver sub lo hi buckets windows cost :=
   let aux {read phase left right} (hh : phase ⊆ Icc lo hi)
       (ht : Transfer region read phase left right cost) :
@@ -127,23 +144,25 @@ variable {clock res : Package} {count buckets labels windows : ℕ} [NeZero coun
   {ep : Episodes count} {sch : Schedule res.prog ep buckets labels}
   (asm : Assembly clock res sch windows)
 
-/-- Definition `copy` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
+/-- True when the coupler triple `tr` selects a copy row (`Sum.inl`) in the overlay of kind
+`kind`. -/
 def copy (tr : asm.machine.Trip) (kind : Kind) : Prop :=
   match kind with
   | none => ∃ idx row, tr.res = .inl (idx, row)
   | some side => ∃ idx row, tr.side side = some (.inl (idx, row))
 
-/-- Definition `sparse` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
+/-- A coupler triple is sparse if at most one overlay `Kind` uses a copy row. -/
 def sparse (tr : asm.machine.Trip) : Prop := {kind | asm.copy tr kind}.Subsingleton
 
-/-- Definition `keep` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
+/-- Retained rows of `asm.machine`: all ordinary and floor rows, plus actions whose coupler triple
+is `sparse`. -/
 def keep : Set asm.machine.Row :=
   { r | match r with
     | .inl _ => True
     | .inr (.inl _) => True
     | .inr (.inr act) => asm.sparse (Machine.Action.trip asm.machine act) }
 
-/-- Theorem `covers` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
+/-- The retained row subset `asm.keep` covers every coordinate of `asm.machine.block`. -/
 theorem covers : asm.machine.block.Covers asm.keep := by
   rintro ⟨_ | ⟨bucket, side⟩, idx⟩
   · obtain ⟨row, val, hr, hv, he⟩ := sch.paint.ordinary idx
@@ -153,8 +172,9 @@ theorem covers : asm.machine.block.Covers asm.keep := by
     rfl
   · exact ⟨.inr (.inl (bucket, side, (0, false), idx)), True.intro, 1, one_pos, (one_smul _ _).symm⟩
 
-/-- Theorem `tight_sparse` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
-theorem tight_sparse {pt : asm.machine.Point} (hp : pt ∈ asm.machine.block.system.body)
+/-- Every action that is tight at a feasible point with `pt.1 ∈ [0, 1]` has a `sparse` triple, by
+disjointness of the overlay influence zones. -/
+private theorem tight_sparse {pt : asm.machine.Point} (hp : pt ∈ asm.machine.block.system.body)
     (hx : pt.1 ∈ Icc (0 : ℝ) 1) {act : asm.machine.Action} (ht : asm.machine.Tight pt act) :
     asm.sparse (Machine.Action.trip asm.machine act) := by
   have ha := (asm.machine.of_tight hp ht).1
@@ -175,8 +195,8 @@ theorem tight_sparse {pt : asm.machine.Point} (hp : pt ∈ asm.machine.block.sys
   obtain ⟨pos, hj⟩ := hit last hl
   exact (Prod.mk.inj (Windows.disjoint _ hi hj)).1
 
-/-- Theorem `used` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
-theorem used {time : ℝ} (ht : time ∈ Icc (0 : ℝ) 1) :
+/-- Every row used on any time slice `time ∈ [0, 1]` belongs to `asm.keep`. -/
+private theorem used {time : ℝ} (ht : time ∈ Icc (0 : ℝ) 1) :
     (asm.machine.block.slice time).used ⊆ asm.keep := by
   rintro (row | row | act) ⟨vec, hv, ha⟩
   · trivial
@@ -184,14 +204,15 @@ theorem used {time : ℝ} (ht : time ∈ Icc (0 : ℝ) 1) :
   · exact asm.tight_sparse ((asm.machine.block.mem_slice (time, vec)).mp hv) ht
       ((asm.machine.block.active_slice (time, vec)).subset ha)
 
-/-- Definition `package` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
+/-- Pruned `Package` formed from `asm.machine.prog` and `asm.machine.block.prune asm.keep`. -/
 def package : Package where
   prog := asm.machine.prog
   Row := asm.keep
   finiteRow := Fintype.ofFinite _
   block := asm.machine.block.prune asm.keep asm.covers
 
-/-- Theorem `drivers` in the `Pruning` stage of [OpenAI2026Hirsch]. -/
+/-- Transfers crossing bounds on `clock` and `res` to a full `Drivers` family on the pruned package
+region `asm.package.region limit`. -/
 theorem drivers {limit cost : ℕ} (hc : clock.prog.Large limit) (hr : res.prog.Large limit)
     (hb : 4 * labels * res.size < buckets)
     (bc : CrossingBound (clock.region limit) 0 1 (2 * cost + 1))

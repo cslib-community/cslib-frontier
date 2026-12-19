@@ -9,19 +9,38 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Restriction
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Scales
+public import CslibFrontier.Foundations.Geometry.Polyhedra.RegularSystem
 
 /-!
-# Hirsch construction: `Scheduler`
+# Row colorings, probe/anchor conditions, and schedules
 
-Formalizes the `Scheduler` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines row colorings (`Cslib.Polyhedra.Hirsch.Coloring`) that assign package rows to bucketed
+client coordinates while keeping uncolored ordinary rows for every package coordinate. Formulates
+the local vertex-viability predicate `Coloring.Probe` and bucket-sparsity predicate
+`Coloring.Anchor`, bundles them across episodes into `Cslib.Polyhedra.Hirsch.Schedule`, and proves
+the linear lifting lemma `Coloring.lift` turning a probed near-feasible point into an injective
+variation lift from client coordinates to package coordinates.
 
 ## Main definitions
 
-* `Coloring`, `group`, `represented`, `touched`, `Probe`, `Anchor`, `variation`, `Schedule`.
+* `Cslib.Polyhedra.Hirsch.Coloring`: assignment of package rows to `Option (Fin buckets × Coord)`
+  covering every `(bucket, coord)` pair and providing uncolored coordinate lower-bound rows.
+* `Cslib.Polyhedra.Hirsch.Coloring.group`, `Cslib.Polyhedra.Hirsch.Coloring.represented`,
+  `Cslib.Polyhedra.Hirsch.Coloring.touched`: color-class rows, represented client coordinates in a
+  bucket, and buckets touched by a row set.
+* `Cslib.Polyhedra.Hirsch.Coloring.Probe`, `Cslib.Polyhedra.Hirsch.Coloring.Anchor`: robust
+  regularity/viability under `tol`-perturbations of restricted slices and uniform cap on touched
+  buckets for `tol`-near-tight rows.
+* `Cslib.Polyhedra.Hirsch.Coloring.variation`: linear map reading out the client coordinate of a
+  row colored in `bucket` (and `0` otherwise).
+* `Cslib.Polyhedra.Hirsch.Schedule`: full scheduler package pairing a `Coloring` with episode
+  phase bands, probe/anchor guarantees, group-size bounds, and ancestor-closure span bounds.
 
 ## Main results
 
-* `variation_group`, `variation_other`, `lift`.
+* `Cslib.Polyhedra.Hirsch.Coloring.lift`: under `Probe`, extracts a viable client request set
+  containing `represented bucket selected` and an injective linear lift matching `variation` on
+  `selected`.
 
 ## Implementation notes
 
@@ -40,13 +59,14 @@ open Set Module
 
 namespace Cslib.Polyhedra.Hirsch
 
-/-- `Coloring` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
+/-- A coloring of the rows of `pkg` by `buckets`-many copies of `client.Coord` (plus uncolored
+ordinary rows) covering every `(bucket, coord)` pair and every coordinate of `pkg`. -/
 structure Coloring (pkg : Package) (client : Program) (buckets : ℕ) where
-  /-- Field `color` of `Coloring`. -/
+  /-- Assigns each row of `pkg` either `none` (ordinary) or `some (bucket, idx)` (colored). -/
   color : pkg.Row → Option (Fin buckets × client.Coord)
-  /-- Field `covered` of `Coloring`. -/
+  /-- Every `(bucket, idx)` pair is assigned to at least one row of `pkg`. -/
   covered : ∀ bucket idx, ∃ row, color row = some (bucket, idx)
-  /-- Field `ordinary` of `Coloring`. -/
+  /-- Every coordinate of `pkg` has an uncolored (`none`) positive-weight coordinate row. -/
   ordinary : ∀ coord, ∃ row, ∃ weight : ℝ, color row = none ∧ 0 < weight ∧
     pkg.block.coeff row = weight • LinearMap.proj coord
 
@@ -54,53 +74,49 @@ namespace Coloring
 
 variable {pkg : Package} {client : Program} {buckets : ℕ} (paint : Coloring pkg client buckets)
 
-/-- Definition `group` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
+/-- Rows of `pkg` colored with `(bucket, idx)`. -/
 def group (bucket : Fin buckets) (idx : client.Coord) : Set pkg.Row :=
   {row | paint.color row = some (bucket, idx)}
 
-/-- Definition `represented` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
+/-- Client coordinates represented in `bucket` by at least one row in `rows`. -/
 def represented (bucket : Fin buckets) (rows : Set pkg.Row) : Set client.Coord :=
   {idx | ∃ row ∈ rows, row ∈ paint.group bucket idx}
 
-/-- Definition `touched` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
+/-- Buckets for which `rows` represents at least one client coordinate. -/
 def touched (rows : Set pkg.Row) : Set (Fin buckets) :=
   {bucket | (paint.represented bucket rows).Nonempty}
 
-/-- Definition `Probe` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
+/-- Local regularity and vertex-viability stability: every `tol`-perturbation of the time-`time`
+slice restriction is regular, and extreme points of viable restrictions represent viable client
+coordinate sets in `bucket`. -/
 def Probe (bucket : Fin buckets) (time tol : ℝ) : Prop :=
   ∀ usable rhs, (∀ row, |rhs row - (pkg.block.slice time).rhs row| < tol) →
     let sys := pkg.block.restriction usable rhs
     sys.IsRegular ∧ (pkg.prog.viable usable → ∀ pt ∈ sys.body.extremePoints ℝ,
       client.viable (paint.represented bucket (Subtype.val '' sys.active pt)))
 
-/-- Definition `Anchor` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
+/-- Bucket-sparsity bound at `(time, tol)`: whenever every row slack exceeds `-tol`, the rows
+with slack `< tol` touch at most `bound` buckets. -/
 def Anchor (time tol : ℝ) (bound : ℕ) : Prop :=
   ∀ vec, (∀ row, -tol < pkg.block.slack row (time, vec)) →
     (paint.touched {row | pkg.block.slack row (time, vec) < tol}).ncard ≤ bound
 
-/-- Definition `variation` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
+/-- Linear functional on `Vec client.Coord` equal to `LinearMap.proj idx` if `row` is colored
+`(bucket, idx)` and `0` otherwise. -/
 def variation (bucket : Fin buckets) (row : pkg.Row) : Vec client.Coord →ₗ[ℝ] ℝ :=
   match paint.color row with
   | none => 0
   | some (other, idx) => if other = bucket then LinearMap.proj idx else 0
 
-/-- Theorem `variation_group` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
-theorem variation_group {bucket : Fin buckets} {idx row} (hr : row ∈ paint.group bucket idx) :
+/-- On a row in `paint.group bucket idx`, `paint.variation bucket row` is `LinearMap.proj idx`. -/
+private theorem variation_group {bucket : Fin buckets} {idx row} (hr
+    : row ∈ paint.group bucket idx) :
     paint.variation bucket row = LinearMap.proj idx := by
   simp [variation, show paint.color row = _ from hr]
 
-/-- Theorem `variation_other` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
-theorem variation_other {bucket : Fin buckets} {row} (hr : ∀ idx, row ∉ paint.group bucket idx) :
-    paint.variation bucket row = 0 := by
-  unfold variation
-  cases he : paint.color row with
-  | none => rfl
-  | some pair =>
-    obtain ⟨other, idx⟩ := pair
-    have hn : other ≠ bucket := by rintro rfl; exact hr idx he
-    simp [hn]
-
-/-- Theorem `lift` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
+/-- Under `paint.Probe bucket pt.1 tol`, perturbs the restricted slice at a near-feasible point
+`pt` to obtain a viable client request set extending `paint.represented bucket selected` together
+with an injective linear lift matching `paint.variation bucket` on `selected`. -/
 theorem lift {bucket : Fin buckets} {pt : Timed pkg.prog.Coord} {tol : ℝ}
     (ht : 0 < tol) (probe : paint.Probe bucket pt.1 tol)
     {usable : Set pkg.prog.Coord} (hv : pkg.prog.viable usable) (selected : Set pkg.Row)
@@ -147,31 +163,34 @@ theorem lift {bucket : Fin buckets} {pt : Timed pkg.prog.Coord} {tol : ℝ}
 
 end Coloring
 
-/-- `Schedule` in the `Scheduler` stage of [OpenAI2026Hirsch]. -/
+/-- A scheduler package over `episodes` bundling a `Coloring`, per-episode phase bands, uniform
+probe and anchor guarantees, color-group cardinality caps, and closure-span bounds. -/
 structure Schedule (client : Program) {count : ℕ} (episodes : Episodes count)
     (buckets labels : ℕ) where
-  /-- Field `pkg` of `Schedule`. -/
+  /-- Underlying blocking package of the scheduler. -/
   pkg : Package
-  /-- Field `paint` of `Schedule`. -/
+  /-- Coloring of `pkg`'s rows into `buckets` copies of `client.Coord`. -/
   paint : Coloring pkg client buckets
-  /-- Field `phase` of `Schedule`. -/
+  /-- Phase-band timing data for each episode and bucket. -/
   phase : Fin count → Fin buckets → Phases
-  /-- Field `contained` of `Schedule`. -/
+  /-- Each phase band `[bandLeft, bandRight]` lies strictly inside its episode interval. -/
   contained : ∀ idx bucket, episodes.left idx < (phase idx bucket).bandLeft ∧
     (phase idx bucket).bandRight < episodes.right idx
-  /-- Field `tol` of `Schedule`. -/
+  /-- Positive slack tolerance governing the `Probe` and `Anchor` properties. -/
   tol : ℝ
-  /-- Field `positive` of `Schedule`. -/
+  /-- Positivity of the slack tolerance `tol`. -/
   positive : 0 < tol
-  /-- Field `probe` of `Schedule`. -/
+  /-- `Probe` holds uniformly across every episode and bucket phase band `[bandLeft, bandRight]`. -/
   probe : ∀ idx bucket time, time ∈ Icc (phase idx bucket).bandLeft (phase idx bucket).bandRight →
     paint.Probe bucket time tol
-  /-- Field `anchor` of `Schedule`. -/
+  /-- `Anchor` holds at both endpoints of every episode with bucket bound
+`2 * labels * Fintype.card client.Coord`. -/
   anchor : ∀ idx time, time = episodes.left idx ∨ time = episodes.right idx →
     paint.Anchor time tol (2 * labels * Fintype.card client.Coord)
-  /-- Field `groupBound` of `Schedule`. -/
+  /-- Every `(bucket, coord)` color class has at most `2 * labels` rows. -/
   groupBound : ∀ bucket coord, (paint.group bucket coord).ncard ≤ 2 * labels
-  /-- Field `spanBound` of `Schedule`. -/
+  /-- Selecting one colored row per coordinate in `coords` yields a support whose `pkg`-closure
+has size at most `5 * (client.closure coords).ncard`. -/
   spanBound : ∀ bucket (coords : Set client.Coord) (pick : client.Coord → pkg.Row),
     (∀ coord ∈ coords, pick coord ∈ paint.group bucket coord) →
       (pkg.prog.closure (⋃ coord ∈ coords, pkg.block.support (pick coord))).ncard ≤

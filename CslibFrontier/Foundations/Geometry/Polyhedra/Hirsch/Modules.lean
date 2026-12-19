@@ -10,17 +10,30 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Footprint
 
 /-!
-# Hirsch construction: `Modules`
+# Geometric module interface and reduction to `Bank.Schedules`
 
-Formalizes the `Modules` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the `Cslib.Polyhedra.Hirsch.Forest.Modules` realization interface and the conditional
+statement `Cslib.Polyhedra.Hirsch.Forest.ModuleTheorem` of [OpenAI2026Hirsch]. A `Modules` witness
+implements an upgraded forest over `Port client.Coord B V` with interior sample times, physical
+`Descent` at perturbed extreme points, endpoint `Anchor` bounds, `Footprint` support controls, and
+a cubic row budget; `Cslib.Polyhedra.Hirsch.Forest.schedules` compiles any family of such modules
+into a `Bank.Schedules` witness between `Forest.bank A H` and
+`Forest.bank (Upgrade V A) (h + 2 * H)`.
 
 ## Main definitions
 
-* `device`, `Modules`, `ModuleTheorem`.
+* `Cslib.Polyhedra.Hirsch.Forest.device`: packages a blocking system on `Port client.Coord B V`
+  with the compiled forest program `(tree.compiled B).program`.
+* `Cslib.Polyhedra.Hirsch.Forest.Modules`: colored blocking realization of an upgraded forest with
+  perturbed physical descents, endpoint anchors, footprint bounds, and cubic row count.
+* `Cslib.Polyhedra.Hirsch.Forest.ModuleTheorem`: conditional existence of `Modules` at exponential
+  episode counts `L ^ h` with `(2 * V) ^ rate ≤ L`.
 
 ## Main results
 
-* `schedules`.
+* `Cslib.Polyhedra.Hirsch.Forest.schedules`: converts a uniform supply of `Modules` into a
+  `Bank.Schedules` witness from `Forest.bank A H` to `Forest.bank (Upgrade V A) (h + 2 * H)` with
+  span `6 * V + 2 * (h + 2 * H + 1)`.
 
 ## Implementation notes
 
@@ -42,7 +55,8 @@ namespace Cslib.Polyhedra.Hirsch.Forest
 variable {client : Program} {A : Type} [Nonempty A] {B V h H N : ℕ}
   (tree : Forest client.Coord (Upgrade V A) (h + 2 * H))
 
-/-- Definition `device` in the `Modules` stage of [OpenAI2026Hirsch]. -/
+/-- Packages a blocking system `block` on `Port client.Coord B V` with `(tree.compiled B).program`.
+-/
 -- mono-type: Package bundles Row and Program.Coord in Type
 abbrev device {Row : Type} [Fintype Row] (block : Blocking (Port client.Coord B V) Row) : Package
     where
@@ -50,45 +64,51 @@ abbrev device {Row : Type} [Fintype Row] (block : Blocking (Port client.Coord B 
   Row := Row
   block := block
 
-/-- `Modules` in the `Modules` stage of [OpenAI2026Hirsch]. -/
+/-- Geometric module realization of an upgraded forest `tree` over `ep`, bundling a colored blocking
+system on `Port client.Coord B V` with perturbed physical descents, anchors, footprints, and a
+cubic row bound. -/
 -- mono-type: Packages Forest.device into Type-bundled Package
 structure Modules (ep : Episodes N) (B overhead : ℕ) where
-  /-- Field `Row` of `Modules`. -/
+  /-- Row index type of the module blocking system. -/
   Row : Type
   [finiteRow : Fintype Row]
-  /-- Field `block` of `Modules`. -/
+  /-- Blocking system on compiled port coordinates `Port client.Coord B V`. -/
   block : Blocking (Port client.Coord B V) Row
-  /-- Field `paint` of `Modules`. -/
+  /-- Bucket-and-coordinate coloring of `tree.device block` for `client`. -/
   paint : Coloring (tree.device block) client B
-  /-- Field `time` of `Modules`. -/
+  /-- Interior sample time chosen for each episode and bucket. -/
   time : Fin N → Fin B → ℝ
-  /-- Field `interior` of `Modules`. -/
+  /-- Every sample time lies strictly inside its episode interval. -/
   interior : ∀ idx b, time idx b ∈ Ioo (ep.left idx) (ep.right idx)
-  /-- Field `eps` of `Modules`. -/
+  /-- Positive perturbation radius. -/
   eps : ℝ
-  /-- Field `positive` of `Modules`. -/
+  /-- Positivity of `eps`. -/
   positive : 0 < eps
-  /-- Field `probe` of `Modules`. -/
+  /-- Every extreme point of a small red-perturbed restricted slice admits a physical `Descent` into
+  its represented client coordinates. -/
   probe : ∀ delta : Row → ℝ, (∀ row, 0 ≤ delta row ∧ delta row < eps) →
     ∀ idx b usable,
       let sys := block.restriction usable ((block.slice (time idx b)).rhs + paint.vary true delta)
       ∀ pt ∈ sys.body.extremePoints ℝ,
         tree.physical.Descent usable b (paint.represented b (Subtype.val '' sys.active pt))
-  /-- Field `anchor` of `Modules`. -/
+  /-- Endpoint anchor bound at tolerance `2 * eps` with at most `2 * V * card Coord` touched
+  buckets. -/
   anchor : ∀ idx pt, pt = ep.left idx ∨ pt = ep.right idx →
     paint.Anchor pt (2 * eps) (2 * V * Fintype.card client.Coord)
-  /-- Field `groupBound` of `Modules`. -/
+  /-- Each `(bucket, node)` color group contains at most `2 * V` rows. -/
   groupBound : ∀ b i, (paint.group b i).ncard ≤ 2 * V
-  /-- Field `red` of `Modules`. -/
+  /-- Every colored (red) row in `paint.group b i` has a `3`-footprint at `(b, b, i)`. -/
   red : ∀ b i row, row ∈ paint.group b i → tree.physical.Footprint b b i 3 (block.support row)
-  /-- Field `support` of `Modules`. -/
+  /-- Every row of `block` has a `(6 * V)`-footprint for some bucket pair `(b, d)` and node `i`. -/
   support : ∀ row, ∃ b d i, tree.physical.Footprint b d i (6 * V) (block.support row)
-  /-- Field `rows` of `Modules`. -/
+  /-- Total row count is bounded by `overhead * N * (B * Fintype.card client.Coord) ^ 3`. -/
   rows : Fintype.card Row ≤ overhead * N * (B * Fintype.card client.Coord) ^ 3
 
 attribute [instance] Modules.finiteRow
 
-/-- Theorem `schedules` in the `Modules` stage of [OpenAI2026Hirsch]. -/
+/-- Compiles a uniform supply of `Modules` realizations (with `4 * V ≤ overhead`) into a
+`Bank.Schedules` witness from `Forest.bank A H` to `Forest.bank (Upgrade V A) (h + 2 * H)` with span
+`6 * V + 2 * (h + 2 * H + 1)`. -/
 -- mono-type: Bank bundles Program.Coord and alphabet A in Type
 theorem schedules [Nonempty (Upgrade V A)] {overhead : ℕ} (ho : 4 * V ≤ overhead)
     (supply : ∀ (prog : Program) (tree : Forest prog.Coord (Upgrade V A) (h + 2 * H)),
@@ -126,7 +146,10 @@ theorem schedules [Nonempty (Upgrade V A)] {overhead : ℕ} (ho : 4 * V ≤ over
     obtain ⟨b, d, i, hf⟩ := mod.support row
     exact src.compile_span b d i hf
 
-/-- Definition `ModuleTheorem` in the `Modules` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional module-existence interface of [OpenAI2026Hirsch]: for every `rate`, there exist
+`L ≥ 2`, `V > 0`, and `overhead ≥ 4 * V` with `(2 * V) ^ rate ≤ L` such that every upgraded forest
+of height `h + 2 * H` (with `0 < h`), nonempty coordinates, positive `B`, and `L ^ h` episodes
+admits a `Forest.Modules` realization. -/
 def ModuleTheorem : Prop :=
   ∀ rate : ℕ, ∃ L V overhead : ℕ, 2 ≤ L ∧ 0 < V ∧ (2 * V) ^ rate ≤ L ∧ 4 * V ≤ overhead ∧
     ∀ (h H : ℕ), 0 < h → ∀ (A : Type) [Nonempty A] (prog : Program)

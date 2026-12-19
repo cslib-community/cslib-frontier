@@ -11,17 +11,23 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Valid
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# Hirsch construction: `Sizing`
+# Parameter sizing and choice of valid dials
 
-Formalizes the `Sizing` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Counts the number of stage-`h` refinement histories `Cslib.Polyhedra.Hirsch.Layer.Dials.count` and
+proves `Cslib.Polyhedra.Hirsch.Layer.Dials.choose` in [OpenAI2026Hirsch]: for any positive move
+count `m`, there exist a valid `Dials` configuration and integers `b`, `bits`, and `chance`
+satisfying all board-size, bit-budget, and pair-passage sizing inequalities.
 
 ## Main definitions
 
-* `Dials.count`, `forMoves`.
+* `Cslib.Polyhedra.Hirsch.Layer.Dials.count`: total count `(2 ^ u.h * (u.J + 1)) ^ u.h` of
+  stage-`h` histories.
 
 ## Main results
 
-* `count`, `bits`, `final_rate`, `Dials.choose`.
+* `Cslib.Polyhedra.Hirsch.Layer.Dials.choose`: selects valid `u : Dials` and integers `b`, `bits`,
+  `chance` satisfying `b ^ m = u.a ^ u.h`, bit-length bounds, and
+  `2 * u.count ≤ chance * u.gamma * (u.rate u.h) ^ 2`.
 
 ## Implementation notes
 
@@ -40,15 +46,15 @@ open Filter
 
 namespace Cslib.Polyhedra.Hirsch.Layer
 
-/-- Definition `Dials.count` in the `Sizing` stage of [OpenAI2026Hirsch]. -/
+/-- Number `(2 ^ u.h * (u.J + 1)) ^ u.h` of stage-`h` histories of scale colors and dyadic bins. -/
 def Dials.count (u : Dials) := (2 ^ u.h * (u.J + 1)) ^ u.h
 
 namespace Growth.Plan
 
 variable (p : Plan)
 
-/-- Theorem `count` in the `Sizing` stage of [OpenAI2026Hirsch]. -/
-theorem count : ∀ᶠ r : ℕ in atTop, 2 * ((p.dial r).count : ℝ) ≤ E r 1 := by
+/-- Eventually in `r`, twice the history count `(p.dial r).count` is at most `E r 1`. -/
+private theorem count : ∀ᶠ r : ℕ in atTop, 2 * ((p.dial r).count : ℝ) ≤ E r 1 := by
   let x := 1 / ((p.h : ℝ) + 1)
   have pos : 0 < x := by unfold x; positivity
   have gap : x * p.h < 1 := by
@@ -61,18 +67,19 @@ theorem count : ∀ᶠ r : ℕ in atTop, 2 * ((p.dial r).count : ℝ) ≤ E r 1 
     Nat.cast_one]
   rw [show (4 : ℝ) * r + 2 + 1 = 4 * r + 3 by ring]; exact hr.le
 
-/-- Theorem `bits` in the `Sizing` stage of [OpenAI2026Hirsch]. -/
-theorem bits : ∀ᶠ r : ℕ in atTop, 4 * (r * p.h) ≤ 2 ^ r := by
+/-- Eventually in `r`, `4 * (r * p.h) ≤ 2 ^ r`. -/
+private theorem bits : ∀ᶠ r : ℕ in atTop, 4 * (r * p.h) ≤ 2 ^ r := by
   have h := ((Order.identity (1 / 2) (by norm_num)).scale (4 * p.h)).lt (y := 1) (by norm_num)
   filter_upwards [h] with r hr
   rw [one] at hr
   exact_mod_cast (show (4 : ℝ) * (r * p.h) ≤ 2 ^ r by linarith)
 
-/-- Definition `forMoves` in the `Sizing` stage of [OpenAI2026Hirsch]. -/
-def forMoves (m : ℕ) (hm : 0 < m) : Plan := ⟨64 * m, 32 * exponent (64 * m) * m, by omega⟩
+/-- Concrete `Growth.Plan` for a positive move count `m`, setting `K = 64 * m` and
+`h = 32 * exponent (64 * m) * m`. -/
+private def forMoves (m : ℕ) (hm : 0 < m) : Plan := ⟨64 * m, 32 * exponent (64 * m) * m, by omega⟩
 
-/-- Theorem `final_rate` in the `Sizing` stage of [OpenAI2026Hirsch]. -/
-theorem final_rate {m : ℕ} (hm : 0 < m) (r : ℕ) :
+/-- Evaluates the final stage-`h` pin rate of `(forMoves m hm).dial r` as `E r (-4 * p.T)`. -/
+private theorem final_rate {m : ℕ} (hm : 0 < m) (r : ℕ) :
     let p := forMoves m hm
     (p.dial r).rate p.h = E r (-4 * p.T) := by
   let p := forMoves m hm
@@ -87,7 +94,8 @@ theorem final_rate {m : ℕ} (hm : 0 < m) (r : ℕ) :
 
 end Growth.Plan
 
-/-- Theorem `Dials.choose` in the `Sizing` stage of [OpenAI2026Hirsch]. -/
+/-- For every `m > 0`, produces a valid `Dials` configuration `u` together with `b`, `bits`, and
+`chance` satisfying all board-width, bit-length, and pair-passage sizing inequalities. -/
 theorem Dials.choose (m : ℕ) (hm : 0 < m) :
     ∃ (u : Dials) (b bits chance : ℕ), u.Valid ∧ 2 ≤ b ∧ 0 < bits ∧ 0 < chance ∧
       b ^ m = u.a ^ u.h ∧ b ^ m ≤ 2 ^ bits ∧ (2 * chance) * (bits * 2) ≤ b ∧

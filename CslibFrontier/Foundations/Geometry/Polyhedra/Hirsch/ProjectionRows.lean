@@ -10,17 +10,30 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Layers
 
 /-!
-# Hirsch construction: `ProjectionRows`
+# Fourier–Motzkin projection rows for point joins
 
-Formalizes the `ProjectionRows` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Formalizes one Fourier–Motzkin elimination step for adjoining a point `v` to a halfspace-described
+polyhedron (`Cslib.Polyhedra.Hirsch.Layer.above`) in `Values V`. Defines
+`Cslib.Polyhedra.Hirsch.Layer.joinRows`, bounds its quadratic size growth (`join_size`), preserves
+nonnegativity of normal vectors (`join_nonneg`), and proves the exact characterization
+`Cslib.Polyhedra.Hirsch.Layer.join_iff` used to model upper convex hulls in [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Halfspace`, `above`, `mix`, `residual`, `joinRows`.
+* `Cslib.Polyhedra.Hirsch.Layer.Halfspace`, `Cslib.Polyhedra.Hirsch.Layer.above`: linear
+  inequalities `(c, b)` and the closed polyhedron `{x | ∀ r ∈ rows, r.2 ≤ dot r.1 x}`.
+* `Cslib.Polyhedra.Hirsch.Layer.mix`, `Cslib.Polyhedra.Hirsch.Layer.residual`: linear combinations
+  of halfspaces and evaluation slack `dot r.1 v - r.2`.
+* `Cslib.Polyhedra.Hirsch.Layer.joinRows`: halfspace system obtained by Fourier–Motzkin elimination
+  when joining `above rows` with a point `v`.
 
 ## Main results
 
-* `dot_add`, `dot_scale`, `residual_mix`, `join_size`, `join_nonneg`, `join_iff`.
+* `Cslib.Polyhedra.Hirsch.Layer.dot_scale`: left homogeneity `dot (a • c) x = a * dot c x`.
+* `Cslib.Polyhedra.Hirsch.Layer.join_size`, `Cslib.Polyhedra.Hirsch.Layer.join_nonneg`: quadratic
+  cardinality bound and normal-vector nonnegativity preservation for `joinRows`.
+* `Cslib.Polyhedra.Hirsch.Layer.join_iff`: `x ∈ above (joinRows rows v)` holds iff there exists
+  `t ∈ [0, 1]` with `t * residual r v ≤ residual r x` for every `r ∈ rows`.
 
 ## Implementation notes
 
@@ -41,18 +54,18 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 
 variable {V : ℕ}
 
-/-- Definition `Halfspace` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
+/-- Halfspace inequality `(c, b)` representing the constraint `b ≤ dot c x` on `Values V`. -/
 abbrev Halfspace (V : ℕ) := Values V × ℝ
 
-/-- Definition `above` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
+/-- Polyhedron `{x | ∀ r ∈ rows, r.2 ≤ dot r.1 x}` cut out by a finite set of halfspaces. -/
 def above (rows : Finset (Halfspace V)) : Set (Values V) :=
   {x | ∀ r ∈ rows, r.2 ≤ dot r.1 x}
 
-/-- Theorem `dot_add` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
-theorem dot_add (a b x : Values V) : dot (a + b) x = dot a x + dot b x := by
+/-- Left additivity `dot (a + b) x = dot a x + dot b x` of `dot`. -/
+private theorem dot_add (a b x : Values V) : dot (a + b) x = dot a x + dot b x := by
   simp [dot, add_mul, Finset.sum_add_distrib]
 
-/-- Theorem `dot_scale` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
+/-- Left homogeneity `dot (a • c) x = a * dot c x` of `dot`. -/
 theorem dot_scale (a : ℝ) (c x : Values V) : dot (a • c) x = a * dot c x := by
   simp [dot, mul_assoc, Finset.mul_sum]
 
@@ -61,26 +74,27 @@ theorem dot_scale (a : ℝ) (c x : Values V) : dot (a • c) x = a * dot c x := 
 
 @[simp] theorem dot_zero (x : Values V) : dot 0 x = 0 := by simp [dot]
 
-/-- Definition `mix` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
+/-- Linear combination `(a • r.1 + b • s.1, a * r.2 + b * s.2)` of two halfspaces. -/
 def mix (a b : ℝ) (r s : Halfspace V) : Halfspace V :=
   (a • r.1 + b • s.1, a * r.2 + b * s.2)
 
-/-- Definition `residual` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
+/-- Slack `dot r.1 v - r.2` of a halfspace `r` evaluated at `v`. -/
 def residual (r : Halfspace V) (v : Values V) := dot r.1 v - r.2
 
-/-- Theorem `residual_mix` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
-theorem residual_mix (a b : ℝ) (r s : Halfspace V) (x : Values V) :
+/-- Linearity of `residual` under halfspace combinations `mix`. -/
+private theorem residual_mix (a b : ℝ) (r s : Halfspace V) (x : Values V) :
     residual (mix a b r s) x = a * residual r x + b * residual s x := by
   simp only [residual, mix, dot_add, dot_scale]
   ring
 
-/-- Definition `joinRows` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
+/-- Fourier–Motzkin halfspace system obtained by lowering thresholds at `v` and pairing negative-
+and positive-residual rows to eliminate the join parameter. -/
 def joinRows (rows : Finset (Halfspace V)) (v : Values V) : Finset (Halfspace V) :=
   rows.image (fun r => (r.1, min r.2 (dot r.1 v))) ∪
     ((rows.filter (fun r => residual r v < 0)) ×ˢ (rows.filter (fun r => 0 < residual r v))).image
       (fun p => mix (residual p.2 v) (-residual p.1 v) p.1 p.2)
 
-/-- Theorem `join_size` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
+/-- Bounds `(joinRows rows v).card` by `rows.card + rows.card ^ 2`. -/
 theorem join_size (rows : Finset (Halfspace V)) (v : Values V) :
     (joinRows rows v).card ≤ rows.card + rows.card ^ 2 := by
   unfold joinRows
@@ -89,7 +103,7 @@ theorem join_size (rows : Finset (Halfspace V)) (v : Values V) :
   rw [Finset.card_product, pow_two]
   exact Nat.mul_le_mul (Finset.card_filter_le ..) (Finset.card_filter_le ..)
 
-/-- Theorem `join_nonneg` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
+/-- Preserves entrywise nonnegativity of halfspace normal vectors under `joinRows`. -/
 theorem join_nonneg {rows : Finset (Halfspace V)} (v : Values V) (hn : ∀ r ∈ rows, 0 ≤ r.1) :
     ∀ r ∈ joinRows rows v, 0 ≤ r.1 := by
   simp only [joinRows, Finset.mem_union, Finset.mem_image, Finset.mem_product, Finset.mem_filter]
@@ -98,7 +112,8 @@ theorem join_nonneg {rows : Finset (Halfspace V)} (v : Values V) (hn : ∀ r ∈
   · exact fun l => add_nonneg (mul_nonneg hpos.le (hn r hr l))
       (mul_nonneg (neg_nonneg.mpr hneg.le) (hn s hs l))
 
-/-- Theorem `join_iff` in the `ProjectionRows` stage of [OpenAI2026Hirsch]. -/
+/-- Characterizes `x ∈ above (joinRows rows v)` by existence of `t ∈ [0, 1]` satisfying
+`t * residual r v ≤ residual r x` for every `r ∈ rows`. -/
 theorem join_iff (rows : Finset (Halfspace V)) (v x : Values V) :
     x ∈ above (joinRows rows v) ↔
       ∃ t ∈ Icc (0 : ℝ) 1, ∀ r ∈ rows, t * residual r v ≤ residual r x := by

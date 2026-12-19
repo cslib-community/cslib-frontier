@@ -10,17 +10,28 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Signatures
 
 /-!
-# Hirsch construction: `StateVertex`
+# Perturbation stability and pinned vertices of layer cut polyhedra
 
-Formalizes the `StateVertex` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Proves the vertex-approximation lemma for nonnegative cut polyhedra in [OpenAI2026Hirsch].
+When a feasible point `x` in `region cuts` is `Pinned` at tolerance `tol`—meaning every direction
+vanishing on coordinates `≤ tol` and on active cuts is zero—sufficiently small `tol` guarantees a
+nearby extreme point `y` of `region cuts` that zeroes all small coordinates of `x` and vanishes
+only where `x` is already below `eps`.
 
 ## Main definitions
 
-* `Values`, `dot`, `region`, `Pinned`.
+* `Cslib.Polyhedra.Hirsch.Layer.Values`, `Cslib.Polyhedra.Hirsch.Layer.dot`: `Fin V`-indexed real
+  coordinate vectors and their standard inner-product linear functional.
+* `Cslib.Polyhedra.Hirsch.Layer.region`: inequality system on `Values V` combining coordinate
+  nonnegativity `0 ≤ x l` with linear cuts `1 ≤ dot c x`.
+* `Cslib.Polyhedra.Hirsch.Layer.Pinned`: approximate vertex condition requiring active cuts and
+  coordinates `≤ tol` to determine the point uniquely.
 
 ## Main results
 
-* `nearby_vertices`, `mem_region`, `pinned_vertex`.
+* `Cslib.Polyhedra.Hirsch.Layer.mem_region`: membership characterization for `(region cuts).body`.
+* `Cslib.Polyhedra.Hirsch.Layer.pinned_vertex`: any sufficiently tightly `Pinned` feasible point
+  of `region cuts` is approximated by an extreme point preserving small zero coordinates.
 
 ## Implementation notes
 
@@ -45,8 +56,9 @@ open Cslib.Polyhedra.Hirsch
 variable {E R : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   [FiniteDimensional ℝ E] [Finite R] (sys : InequalitySystem E R)
 
-/-- Theorem `nearby_vertices` in the `StateVertex` stage of [OpenAI2026Hirsch]. -/
-theorem nearby_vertices {eps : ℝ} (he : 0 < eps) :
+/-- For any sufficiently small perturbation of `sys.rhs`, every extreme point of the perturbed
+system lies within `eps` of an extreme point of `sys` that retains all of its active rows. -/
+private theorem nearby_vertices {eps : ℝ} (he : 0 < eps) :
     ∀ᶠ rhs in 𝓝 sys.rhs, ∀ x ∈ (sys.assign rhs).body.extremePoints ℝ,
       ∃ y ∈ sys.body.extremePoints ℝ,
         (sys.assign rhs).active x ⊆ sys.active y ∧ dist x y < eps := by
@@ -80,21 +92,23 @@ namespace Layer
 
 variable {V : ℕ}
 
-/-- Definition `Values` in the `StateVertex` stage of [OpenAI2026Hirsch]. -/
+/-- Real coordinate vectors indexed by `Fin V` for a single layer state. -/
 abbrev Values (V : ℕ) := Vec (Fin V)
 
-/-- Definition `dot` in the `StateVertex` stage of [OpenAI2026Hirsch]. -/
+/-- Standard inner-product linear functional `z ↦ ∑ l, c l * z l` on `Values V`. -/
 def dot (c : Values V) : Values V →ₗ[ℝ] ℝ where
   toFun z := ∑ l, c l * z l
   map_add' x y := by simp [mul_add, Finset.sum_add_distrib]
   map_smul' a x := by simp [Finset.mul_sum, mul_left_comm]
 
-/-- Definition `region` in the `StateVertex` stage of [OpenAI2026Hirsch]. -/
+/-- Inequality system on `Values V` enforcing `0 ≤ x l` for all `l` and `1 ≤ dot c x` for every
+`c ∈ cuts`. -/
 def region (cuts : Finset (Values V)) : InequalitySystem (Values V) (Fin V ⊕ ↥cuts) where
   normal := Sum.elim LinearMap.proj (fun c => dot c.val)
   rhs := Sum.elim (fun _ => 0) (fun _ => 1)
 
-/-- Theorem `mem_region` in the `StateVertex` stage of [OpenAI2026Hirsch]. -/
+/-- A vector lies in `(region cuts).body` iff all coordinates are nonnegative and every cut
+evaluates to at least `1`. -/
 theorem mem_region {cuts : Finset (Values V)} {x : Values V} :
     x ∈ (region cuts).body ↔ (∀ l, 0 ≤ x l) ∧ ∀ c ∈ cuts, 1 ≤ dot c x := by
   exact ⟨fun hx => ⟨fun l => hx (.inl l), fun c hc => hx (.inr ⟨c, hc⟩)⟩,
@@ -102,12 +116,15 @@ theorem mem_region {cuts : Finset (Values V)} {x : Values V} :
       | inl l => exact hl l
       | inr c => exact hc _ c.property⟩
 
-/-- Definition `Pinned` in the `StateVertex` stage of [OpenAI2026Hirsch]. -/
+/-- Approximate vertex condition: every direction vanishing on coordinates with `x l ≤ tol` and
+on tight cuts `dot c x = 1` must be zero. -/
 def Pinned (cuts : Finset (Values V)) (x : Values V) (tol : ℝ) : Prop :=
   ∀ dir : Values V, (∀ l, x l ≤ tol → dir l = 0) →
     (∀ c ∈ cuts, dot c x = 1 → dot c dir = 0) → dir = 0
 
-/-- Theorem `pinned_vertex` in the `StateVertex` stage of [OpenAI2026Hirsch]. -/
+/-- For every `eps > 0`, there is `tau > 0` such that any feasible `x` pinned at tolerance
+`tol ≤ tau` admits an extreme point `y` of `region cuts` with `y l = 0` whenever `x l ≤ tol` and
+`x l < eps` whenever `y l = 0`. -/
 theorem pinned_vertex (cuts : Finset (Values V)) {eps : ℝ} (he : 0 < eps) :
     ∃ tau > 0, ∀ tol ≤ tau, ∀ x ∈ (region cuts).body, Pinned cuts x tol →
       ∃ y ∈ (region cuts).body.extremePoints ℝ,

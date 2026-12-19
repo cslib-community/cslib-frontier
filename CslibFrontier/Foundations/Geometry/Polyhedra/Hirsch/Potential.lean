@@ -10,17 +10,18 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Legs
 
 /-!
-# Hirsch construction: `Potential`
+# From compressed-board decorations to `PrimaryLemma`
 
-Formalizes the `Potential` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
-
-## Main definitions
-
-* `occurs`, `turns`.
+Closes the layer construction of [OpenAI2026Hirsch] by building a `World.Potential` on any
+`World X n` from a safe, fixed, promised decoration `A` on its compressed leg-board `w.legs`:
+`Decoration.dense` gives the `chance⁻¹` occurrence density on non-blank states, while expanding
+`Decoration.escape` trips via `World.Leg.expand` and `World.expand_dest` produces bounded-turn
+escape walks from every `width`-blank state. Choosing valid dials via `Dials.choose` discharges
+`Layer.PrimaryLemma` (`Layer.primary`).
 
 ## Main results
 
-* `blank_free`, `permits`, `expand`, `potential`, `primary`.
+* `Layer.primary`: unconditional proof of `Cslib.Polyhedra.Hirsch.Layer.PrimaryLemma`.
 
 ## Implementation notes
 
@@ -31,7 +32,7 @@ Ported from `OAI.Geometry.Hirsch.Potential` of [OpenAI2026Hirsch] (source revisi
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
@@ -44,17 +45,18 @@ variable {X : Type*} {n : ℕ} {u : Dials} {v : u.Valid} {w : World X n} {width 
   (A : (w.legs width v hw).Decoration) (z : Sample u)
 
 open Classical in
-/-- Definition `occurs` in the `Potential` stage of [OpenAI2026Hirsch]. -/
-def occurs (x : X) := A.Occurs v z (.inl x)
+/-- Pullback of `A.Occurs v z` to an original world state `x : X` via `.inl x`. -/
+private def occurs (x : X) := A.Occurs v z (.inl x)
 
 open Classical in
-/-- Theorem `blank_free` in the `Potential` stage of [OpenAI2026Hirsch]. -/
-theorem blank_free (x : X) (hb : w.Blank width x) : ¬occurs A z x :=
+/-- Occurrence `occurs A z x` never holds at a `width`-blank state `x`. -/
+private theorem blank_free (x : X) (hb : w.Blank width x) : ¬occurs A z x :=
   fun hh => (w.mid_real width (u.a ^ u.h) hw (pow_pos (by have := v.base; omega) _) x).mp hh.1 hb
 
 open Classical in
-/-- Theorem `permits` in the `Potential` stage of [OpenAI2026Hirsch]. -/
-theorem permits {x : X} {d : Bool} {s : ℕ}
+/-- If every vertex charged by `(A.round v z).charge (.inl x) d` lies at board place `s`, then
+`x` is `Permitted` at sub-block index `s` in direction `d`. -/
+private theorem permits {x : X} {d : Bool} {s : ℕ}
     (hh : ∀ g ∈ (A.round v z).charge (.inl x) d, (w.legs width v hw).w.place g = s) :
     w.Permitted width (u.a ^ u.h) (occurs A z) s d x := by
   intro y hy ho
@@ -68,8 +70,9 @@ theorem permits {x : X} {d : Bool} {s : ℕ}
   exact (congrArg (· % (u.a ^ u.h)) hy.info.2.2.1).trans (he.symm.trans (eq.symm.trans key))
 
 open Classical in
-/-- Theorem `expand` in the `Potential` stage of [OpenAI2026Hirsch]. -/
-theorem expand {i j : Compressed X} {b : Budget} {path : List (Compressed X)} {par s : ℕ}
+/-- Expands a trip in `A.round v z` ending at a dead compressed vertex whose charged vertices
+all share place `s` into a `World.Resume` walk with turn budget `Network.total u b`. -/
+private theorem expand {i j : Compressed X} {b : Budget} {path : List (Compressed X)} {par s : ℕ}
     (ht : (A.round v z).Trip Set.univ i j b path) (hd : ¬(w.legs width v hw).w.live j)
     (hh : ∀ g ∈ path, (w.legs width v hw).w.place g = s) :
     ∀ e, w.Resume width (u.a ^ u.h) (occurs A z) par s e (Board.Network.total u b) i := by
@@ -103,12 +106,13 @@ theorem expand {i j : Compressed X} {b : Budget} {path : List (Compressed X)} {p
     exact fun hp => ((walk hp).redirect e).more cost
 
 open Classical in
-/-- Definition `turns` in the `Potential` stage of [OpenAI2026Hirsch]. -/
-def turns (u : Dials) := Board.Network.size u * (1 + (u.D u.h).step)
+/-- Turn-count bound `Network.size u * (1 + (u.D u.h).step)` for expanded escape walks. -/
+private def turns (u : Dials) := Board.Network.size u * (1 + (u.D u.h).step)
 
 open Classical in
-/-- Theorem `potential` in the `Potential` stage of [OpenAI2026Hirsch]. -/
-theorem potential (v : u.Valid) (w : World X n) (width : ℕ) (hw : 3 ≤ width) {chance : ℕ}
+/-- Constructs a `World.Potential` over `Naming.law u v` on `w` with density parameter `chance`,
+turn budget `turns u`, width `width ≥ 3`, and base `u.a ^ u.h`. -/
+private theorem potential (v : u.Valid) (w : World X n) (width : ℕ) (hw : 3 ≤ width) {chance : ℕ}
     (hch : 0 < chance) (hsize : 2 * (u.count : ℝ) ≤ chance * u.gamma * (u.rate u.h) ^ 2) :
     Nonempty (w.Potential (law u v) chance (turns u) width (u.a ^ u.h)) := by
   let base := u.a ^ u.h
@@ -140,7 +144,8 @@ end Cslib.Polyhedra.Hirsch.Layer.World
 namespace Cslib.Polyhedra.Hirsch.Layer
 
 open Classical in
-/-- Theorem `primary` in the `Potential` stage of [OpenAI2026Hirsch]. -/
+/-- Proves `PrimaryLemma` by instantiating valid dials via `Dials.choose` and applying the
+compressed-board potential construction. -/
 theorem primary : PrimaryLemma := by
   intro m hm
   obtain ⟨u, b, bits, chance, v, hb, hi, hc, he, hkey, hs, hsize⟩ := Dials.choose m hm

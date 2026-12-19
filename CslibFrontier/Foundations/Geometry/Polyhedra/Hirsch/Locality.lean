@@ -10,18 +10,32 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Tracks
 
 /-!
-# Hirsch construction: `Locality`
+# Global locality window, ticket enrollment, and history coloring
 
-Formalizes the `Locality` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Combines stage-by-stage tracking from `Tracks` into a single uniform locality radius
+`Network.window u = radius u (u.h + 1)`. Proves that ticket wants (`Network.local_want`) and final
+passing events (`Network.local_pass`) depend only on the radius-`window u` neighborhood, that the
+terminal round fits phase `2 * u.h` (`Network.final_fits`), that any pair of shore keys admits an
+agreeing history (`Network.color`), and that vertices accepting every enrolled ticket stay marked
+(`Network.marks`).
 
 ## Main definitions
 
-* `window`, `Enrolled`, `accepts`.
+* `Network.window`: uniform locality radius `radius u (u.h + 1)` covering all stages of a process.
+* `Network.Enrolled`: predicate identifying tickets that appear along a given history prefix `c`.
+* `Network.accepts`: condition that a vertex satisfies the refinement predicate of ticket `a` in
+  direction `d`.
 
 ## Main results
 
-* `tracks`, `window_pos`, `local_want`, `local_pass`, `final_fits`, `color`, and 1 further
-  entries.
+* `Network.local_want`, `Network.local_pass`: locality of `Network.want` and `Network.passes`
+  within radius `Network.window u`.
+* `Network.final_fits`: every jump of the terminal round `(Q.done v c).round` uses a ticket of
+  phase `< 2 * u.h`.
+* `Network.color`: existence of a stage-`k` history whose enrolled tickets are all wanted at
+  `key (u.side a)`.
+* `Network.marks`: a live middle vertex accepting every enrolled ticket of `c` remains marked in
+  `(Q.process v k hk c).round`.
 
 ## Implementation notes
 
@@ -43,8 +57,9 @@ variable {u : Dials} {I : Type*} [Fintype I] {Q Q' : Network u I} {e : Equiv.Per
   {p k : ℕ} (v : u.Valid)
 
 open Classical in
-/-- Theorem `tracks` in the `Locality` stage of [OpenAI2026Hirsch]. -/
-theorem tracks (hk : k ≤ u.h) (hp : 2 * k ≤ p) (c : u.History k) :
+/-- By induction on `k`, the stage-`k` processes of `Q` and `Q'` on the same history `c` track
+each other under `e` whenever `2 * k ≤ p`. -/
+private theorem tracks (hk : k ≤ u.h) (hp : 2 * k ≤ p) (c : u.History k) :
     Tracks e p (Q.process v k hk c) (Q'.process v k hk c) := by
   induction k with
   | zero =>
@@ -59,15 +74,13 @@ theorem tracks (hk : k ≤ u.h) (hp : 2 * k ≤ p) (c : u.History k) :
     exact (ih (by omega) (by omega) c).succ (by omega) s b (by omega)
 
 open Classical in
-/-- Definition `window` in the `Locality` stage of [OpenAI2026Hirsch]. -/
+/-- Uniform locality radius `radius u (u.h + 1)` covering all `u.h` stages of a network
+process. -/
 def window (u : Dials) := radius u (u.h + 1)
 
 open Classical in
-/-- Theorem `window_pos` in the `Locality` stage of [OpenAI2026Hirsch]. -/
-theorem window_pos (u : Dials) : 0 < window u := by unfold window; rw [radius]; omega
-
-open Classical in
-/-- Theorem `local_want` in the `Locality` stage of [OpenAI2026Hirsch]. -/
+/-- Ticket demand `Q.want v a i` depends only on the radius-`window u` neighborhood of `i` up
+to phase `u.phase a`. -/
 theorem local_want (a : u.Ticket) {i : I} (h : Q.Agree Q' e (u.phase a) (window u) i) :
     Q.want v a i ↔ Q'.want v a (e i) := by
   obtain ⟨⟨k, hk⟩, ⟨c, s⟩, b⟩ := a
@@ -87,18 +100,21 @@ theorem local_want (a : u.Ticket) {i : I} (h : Q.Agree Q' e (u.phase a) (window 
     simp only [want, eq]
 
 open Classical in
-/-- Theorem `local_pass` in the `Locality` stage of [OpenAI2026Hirsch]. -/
+/-- Final passing `Q.passes v c x i` is equivariant under `(e, u.tables e)` whenever `Q` and
+`Q'` agree to phase `2 * u.h` and radius `window u` at `i`. -/
 theorem local_pass (c : u.History u.h) {i : I} (h : Q.Agree Q' e (2 * u.h) (window u) i)
     (x : Table (u.Cell I)) : Q.passes v c x i ↔ Q'.passes v c (u.tables e x) (e i) :=
   (tracks v le_rfl le_rfl c).checked _ (h.cut (by unfold window checkRadius; rw [radius]; omega)) x
 
 open Classical in
-/-- Theorem `final_fits` in the `Locality` stage of [OpenAI2026Hirsch]. -/
+/-- Every jump in the terminal round `(Q.done v c).round` is realized by a ticket of phase
+strictly below `2 * u.h`. -/
 theorem final_fits (Q : Network u I) (c : u.History u.h) : Q.Fits (2 * u.h) (Q.done v c).round :=
   (tracks (Q := Q) (Q' := Q) (e := Equiv.refl I) v le_rfl le_rfl c).round.fits
 
 open Classical in
-/-- Definition `Enrolled` in the `Locality` stage of [OpenAI2026Hirsch]. -/
+/-- Ticket `a` is enrolled in the stage-`k` history `c`, meaning `a` is either the scale or bin
+ticket at one of the `k` stages recorded in `c`. -/
 def Enrolled (u : Dials) : ∀ k, u.History k → u.Ticket → Prop
   | 0, _, _ => False
   | k + 1, ((prev, sc), b), a =>
@@ -106,7 +122,8 @@ def Enrolled (u : Dials) : ∀ k, u.History k → u.Ticket → Prop
       a = u.ticket hk prev sc none ∨ a = u.ticket hk prev sc (some b)
 
 open Classical in
-/-- Theorem `color` in the `Locality` stage of [OpenAI2026Hirsch]. -/
+/-- Given directional representatives `key : Bool → I`, there exists a stage-`k` history `c` such
+that `Q.want v a (key (u.side a))` holds for every ticket `a` enrolled in `c`. -/
 theorem color (Q : Network u I) (key : Bool → I) (k : ℕ) (hk : k ≤ u.h) :
     ∃ c : u.History k, ∀ a, Enrolled u k c a → Q.want v a (key (u.side a)) := by
   induction k with
@@ -125,13 +142,15 @@ theorem color (Q : Network u I) (key : Bool → I) (k : ℕ) (hk : k ≤ u.h) :
     · rfl
 
 open Classical in
-/-- Definition `accepts` in the `Locality` stage of [OpenAI2026Hirsch]. -/
+/-- Vertex `i` accepts ticket `a` in direction `d`: it wants `a` at `Q.w.step i d` if `d` matches
+`u.side a`, or has a live `Q.slot a i` wanting `a` after stepping along `u.side a` otherwise. -/
 def accepts (Q : Network u I) (v : u.Valid) (a : u.Ticket) (i : I) (d : Bool) :=
   if d = u.side a then Q.want v a (Q.w.step i d)
   else Q.w.live (Q.slot a i) ∧ Q.want v a (Q.w.step (Q.slot a i) (u.side a))
 
 open Classical in
-/-- Theorem `marks` in the `Locality` stage of [OpenAI2026Hirsch]. -/
+/-- A live middle vertex `i` that accepts every ticket enrolled in `c` in direction `d` remains
+marked in `(Q.process v k hk c).round`. -/
 theorem marks (Q : Network u I) {i : I} {d : Bool} (hi : Q.w.Middle i) (hl : Q.w.live i)
     (k : ℕ) (hk : k ≤ u.h) (c : u.History k)
     (ha : ∀ a, Enrolled u k c a → Q.accepts v a i d) : (Q.process v k hk c).round.mark i d := by

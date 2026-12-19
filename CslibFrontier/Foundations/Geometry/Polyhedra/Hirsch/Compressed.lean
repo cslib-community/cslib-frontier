@@ -10,18 +10,29 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.LiftTrip
 
 /-!
-# Hirsch construction: `Compressed`
+# Block compression of a layered world into a board
 
-Formalizes the `Compressed` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Compresses blocks of width `width ≥ 3` inside a `World X n` into three-layer strips (offsets `0`,
+`1`, `2` via `Compression.offset` and `Compression.code`), appending terminal sentinel states
+`X × Bool` in `World.Compressed X := X ⊕ (X × Bool)`. By fast-forwarding non-blank interior runs
+to their block boundary via `World.finish`, constructs the compressed transition `World.dest` and
+packages the result as `World.board : Board (Compressed X) base`.
 
 ## Main definitions
 
-* `offset`, `code`, `Compressed`, `index`, `height`, `rankPlus`, and 4 further entries.
+* `Compression.offset`, `Compression.code`: three-state strip offset (`0` left blank, `1`
+  interior, `2` right blank) and compressed layer coordinate modulo `base`.
+* `World.Compressed`, `World.index`, `World.height`, `World.rankPlus`, `World.awake`: compressed
+  state space, block index mod `base`, compressed layer height, shifted rank, and liveness.
+* `World.finish`, `World.dest`, `World.board`: interior-run fast-forward, compressed single step,
+  and resulting `Board (Compressed X) base`.
 
 ## Main results
 
-* `adjacent`, `height_real`, `offset_mid`, `offset_small`, `adj`, `finished`, and 1 further
-  entries.
+* `World.height_real`, `World.offset_mid`, `World.offset_small`: layer decomposition on original
+  states, characterization of non-blank interior states, and upper bound `< 3` on `offset`.
+* `World.destination`: every step from an awake compressed state changes `height` by `±1`
+  according to direction `d` and strictly decreases `rankPlus`.
 
 ## Implementation notes
 
@@ -42,16 +53,18 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 namespace Compression
 
 open Classical in
-/-- Definition `offset` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- Position of layer `l` within its `width`-block: `0` at a left boundary (`width ∣ l`), `2` at
+a right boundary (`width ∣ l + 1`), and `1` in the interior. -/
 def offset (width l : ℕ) := if width ∣ l then 0 else if width ∣ l + 1 then 2 else 1
 
 open Classical in
-/-- Definition `code` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- Compressed board layer `3 * (l / width % base) + offset width l` assigned to raw layer `l`. -/
 def code (width base l : ℕ) := 3 * (l / width%base) + offset width l
 
 open Classical in
-/-- Theorem `adjacent` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
-theorem adjacent (width base l : ℕ) (hw : 3 ≤ width)
+/-- Within the same `(width * base)`-block for `width ≥ 3`, consecutive layers `l` and `l + 1`
+either both lie in the interior (`offset = 1`) or have consecutive compressed codes. -/
+private theorem adjacent (width base l : ℕ) (hw : 3 ≤ width)
     (same : (l + 1) / width / base = l / width / base) :
     (offset width l = 1 ∧ offset width (l + 1) = 1) ∨
       code width base l + 1 = code width base (l + 1) := by
@@ -88,63 +101,70 @@ open Compression
 variable {X : Type*} {n : ℕ} (w : World X n) (width base : ℕ)
 
 open Classical in
-/-- Definition `Compressed` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- State space `X ⊕ (X × Bool)` of the compressed board, pairing original states with terminal
+boundary sentinels. -/
 abbrev Compressed (X : Type*) := X ⊕ (X × Bool)
 
 open Classical in
-/-- Definition `index` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- Index `w.block width x % base` of `x`'s `width`-block within its parent
+`(width * base)`-block. -/
 def index (x : X) := w.block width x % base
 
 open Classical in
-/-- Definition `height` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- Compressed board layer of a state in `Compressed X`. -/
 def height : Compressed X → ℕ
   | .inl x => code width base (w.layer x)
   | .inr (x, d) => 3 * w.index width base x + if d then 2 else 0
 
 open Classical in
-/-- Definition `rankPlus` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- Rank on `Compressed X`, shifting original ranks up by `1` and assigning `0` to sentinels. -/
 def rankPlus : Compressed X → ℕ
   | .inl x => w.rank x + 1
   | .inr _ => 0
 
 open Classical in
-/-- Definition `awake` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- Liveness predicate on `Compressed X`: original states that are either non-blank at `width`
+or live and non-blank at `width * base`. -/
 def awake : Compressed X → Prop
   | .inl x => ¬w.Blank width x ∨ w.live x ∧ ¬w.Blank (width * base) x
   | .inr _ => False
 
 open Classical in
-/-- Definition `finish` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- Walks from `x` in direction `d` until hitting a `width`-blank state (returning `.inl`) or a
+dead state (returning the sentinel `.inr (x, d)`). -/
 def finish (d : Bool) (x : X) : Compressed X :=
   if w.Blank width x then .inl x else if _h : w.live x then finish d (w.step x d) else .inr (x, d)
 termination_by w.rank x
 decreasing_by exact w.decrease _ _h _
 
 open Classical in
-/-- Definition `dest` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- Single-step transition on `Compressed X`: one raw step from a `width`-blank state,
+fast-forwarding via `finish` from an interior state, and fixing sentinels. -/
 def dest (i : Compressed X) (d : Bool) : Compressed X :=
   match i with
   | .inl x => if w.Blank width x then .inl (w.step x d) else w.finish width d x
   | .inr _ => i
 
 open Classical in
-/-- Theorem `height_real` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- Evaluates `height` on an original state `.inl x` as
+`3 * w.index width base x + offset width (w.layer x)`. -/
 theorem height_real (x : X) : w.height width base (.inl x) =
     3 * w.index width base x + offset width (w.layer x) := rfl
 
 open Classical in
-/-- Theorem `offset_mid` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- A state `x` has interior offset `1` iff it is not `width`-blank. -/
 theorem offset_mid (x : X) : offset width (w.layer x) = 1 ↔ ¬w.Blank width x := by
   unfold offset Blank
   split_ifs <;> simp_all
 
 open Classical in
-/-- Theorem `offset_small` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- The strip offset `offset width (w.layer x)` is strictly less than `3`. -/
 theorem offset_small (x : X) : offset width (w.layer x) < 3 := by unfold offset; split_ifs <;> omega
 
 open Classical in
-/-- Theorem `adj` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
-theorem adj {x : X} (hw : 3 ≤ width) (hl : w.live x) (d : Bool)
+/-- A raw step staying in the same `(width * base)`-block with at least one `width`-blank
+endpoint changes compressed `height` by `+1` (east) or `-1` (west). -/
+private theorem adj {x : X} (hw : 3 ≤ width) (hl : w.live x) (d : Bool)
     (hs : w.block (width * base) (w.step x d) = w.block (width * base) x)
     (hb : w.Blank width x ∨ w.Blank width (w.step x d)) :
     if d then w.height width base (.inl (w.step x d)) = w.height width base (.inl x) + 1
@@ -164,8 +184,9 @@ theorem adj {x : X} (hw : 3 ≤ width) (hl : w.live x) (d : Bool)
     exact (hh.resolve_left hn).symm
 
 open Classical in
-/-- Theorem `finished` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
-theorem finished (hw : 3 ≤ width) (d : Bool) : ∀ x, ¬w.Blank width x →
+/-- Fast-forwarding from a non-blank state `x` in direction `d` lands at shore height
+`3 * w.index width base x + (if d then 2 else 0)` with strictly smaller `rankPlus`. -/
+private theorem finished (hw : 3 ≤ width) (d : Bool) : ∀ x, ¬w.Blank width x →
     w.height width base (w.finish width d x) = 3 * w.index width base x + (if d then 2 else 0) ∧
       w.rankPlus (w.finish width d x) < w.rank x + 1 := by
   apply w.induct
@@ -188,7 +209,8 @@ theorem finished (hw : 3 ≤ width) (d : Bool) : ∀ x, ¬w.Blank width x →
   exact ⟨by rw [he, hindex], ht.trans (Nat.succ_lt_succ hdec)⟩
 
 open Classical in
-/-- Theorem `destination` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- Taking a compressed step `w.dest width i d` from an awake state shifts `height` by `±1`
+according to `d` and strictly decreases `rankPlus`. -/
 theorem destination (hw : 3 ≤ width) (i : Compressed X) (hl : w.awake width base i) (d : Bool) :
     (if d then w.height width base (w.dest width i d) = w.height width base i + 1
       else w.height width base (w.dest width i d) + 1 = w.height width base i) ∧
@@ -208,7 +230,8 @@ theorem destination (hw : 3 ≤ width) (i : Compressed X) (hl : w.awake width ba
   cases d <;> simp
 
 open Classical in
-/-- Definition `board` in the `Compressed` stage of [OpenAI2026Hirsch]. -/
+/-- The `Board (Compressed X) base` obtained by compressing `width`-blocks of `w` into
+three-layer strips. -/
 def board (hw : 3 ≤ width) (hb : 0 < base) : Board (Compressed X) base where
   layer := w.height width base
   live := w.awake width base

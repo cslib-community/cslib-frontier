@@ -10,17 +10,49 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Foil
 
 /-!
-# Hirsch construction: `Tuning`
+# Parameter dials, validity inequalities, and stage screening
 
-Formalizes the `Tuning` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the parameter bundle `Cslib.Polyhedra.Hirsch.Layer.Dials`, its validity conditions
+`Cslib.Polyhedra.Hirsch.Layer.Dials.Valid`, the recursive depth schedule
+`Cslib.Polyhedra.Hirsch.Layer.depths`, and the inductive stage invariant
+`Cslib.Polyhedra.Hirsch.Layer.Board.Stage` in [OpenAI2026Hirsch]. From a stage-`k` invariant,
+merges `a` adjacent blocks, screens against `Stage.bad`, constructs the stage gate `Stage.gate`,
+and produces a `Board.Ledger` on each coarsened block via `Stage.ledger`.
 
 ## Main definitions
 
-* `depths`, `Dials`, `D`, `rate`, `margin`, `cost`, and 15 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.depths`: recursive sequence of `Board.Depths K` schedules.
+* `Cslib.Polyhedra.Hirsch.Layer.Dials`, `Cslib.Polyhedra.Hirsch.Layer.Dials.Valid`: master
+  parameter bundle for the multi-stage construction and its consistency inequalities.
+* `Cslib.Polyhedra.Hirsch.Layer.Dials.D`, `Cslib.Polyhedra.Hirsch.Layer.Dials.rate`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.margin`, `Cslib.Polyhedra.Hirsch.Layer.Dials.cost`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.err`, `Cslib.Polyhedra.Hirsch.Layer.Dials.U`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.loss`, `Cslib.Polyhedra.Hirsch.Layer.Dials.key`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.beta`, `Cslib.Polyhedra.Hirsch.Layer.Dials.capacity`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.error`: derived per-stage rates, margins, costs, and error
+  quantities.
+* `Cslib.Polyhedra.Hirsch.Layer.Dials.Scale`, `Cslib.Polyhedra.Hirsch.Layer.Dials.Bin`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.dir`: scale-color type, dyadic bin type, and next-stage
+  direction selector.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Stage`, `Cslib.Polyhedra.Hirsch.Layer.Board.Stage.bad`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Stage.screened`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Stage.gate`: stage-`k` invariant and its screened rule and
+  trial gates.
 
 ## Main results
 
-* `tpos`, `crude_pos`, `rate_pos`, `rate_le`, `loss_pos`, `err_pos`, and 7 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Dials.Valid.tpos`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.Valid.crude_pos`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.Valid.rate_pos`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.Valid.rate_le`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.Valid.err_pos`,
+  `Cslib.Polyhedra.Hirsch.Layer.Dials.Valid.error_pos`: positivity and monotonicity bounds from
+  `Dials.Valid`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Stage.view`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Stage.checked`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Stage.crude`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Stage.ledger`: visibility, reliability, crude covering
+  bounds, and ledger construction for the screened stage-`k` rule.
 
 ## Implementation notes
 
@@ -39,43 +71,45 @@ noncomputable section
 namespace Cslib.Polyhedra.Hirsch.Layer
 
 open Classical in
-/-- Definition `depths` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Recursively builds stage depth schedules starting from step `1`, multiplying `2 + max` by
+`cycles` at each stage. -/
 def depths (K cycles : ℕ) (hc : 0 < cycles) : ℕ → Board.Depths K
   | 0 => ⟨1, le_rfl⟩
   | k + 1 => ⟨cycles * (2 + (depths K cycles hc k).max), Nat.mul_pos hc (by omega)⟩
 
 open Classical in
-/-- `Dials` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Master numerical and threshold parameters governing all `h` stages of the layered board
+construction. -/
 structure Dials where
-  /-- Field `K` of `Dials`. -/
+  /-- Cut-size parameter `K` for trial gates and ledger books. -/
   K : ℕ
-  /-- Field `a` of `Dials`. -/
+  /-- Block-merging branching factor `a` per stage. -/
   a : ℕ
-  /-- Field `h` of `Dials`. -/
+  /-- Total number of refinement stages `h`. -/
   h : ℕ
-  /-- Field `J` of `Dials`. -/
+  /-- Number of dyadic mass buckets `J` used for foil barriers. -/
   J : ℕ
-  /-- Field `cycles` of `Dials`. -/
+  /-- Number of direction-switching contraction iterations per stage. -/
   cycles : ℕ
-  /-- Field `run` of `Dials`. -/
+  /-- Positivity of the cycle count `cycles`. -/
   run : 0 < cycles
-  /-- Field `tests` of `Dials`. -/
+  /-- Screening thresholds of arity `K`. -/
   tests : Thresholds K
-  /-- Field `p` of `Dials`. -/
+  /-- Initial stage-`0` raw pin rate `p`. -/
   p : ℝ
-  /-- Field `z` of `Dials`. -/
+  /-- Per-stage fresh pin thinning rate `z`. -/
   z : ℝ
-  /-- Field `t` of `Dials`. -/
+  /-- Per-stage target covering-probability cap `t`. -/
   t : ℝ
-  /-- Field `L` of `Dials`. -/
+  /-- Exponential foil barrier parameter `L`. -/
   L : ℝ
-  /-- Field `M` of `Dials`. -/
+  /-- Ledger cut-family mass bound `M`. -/
   M : ℝ
-  /-- Field `A` of `Dials`. -/
+  /-- Ledger cut-link error parameter `A`. -/
   A : ℝ
-  /-- Field `theta` of `Dials`. -/
+  /-- Straddler scale-coloring threshold `theta`. -/
   theta : ℝ
-  /-- Field `gamma` of `Dials`. -/
+  /-- Passage-probability lower bound `gamma` for trial gates. -/
   gamma : ℝ
 
 namespace Dials
@@ -83,87 +117,87 @@ namespace Dials
 variable (u : Dials)
 
 open Classical in
-/-- Definition `D` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Stage depth schedule `depths u.K u.cycles u.run`. -/
 def D := depths u.K u.cycles u.run
 open Classical in
-/-- Definition `rate` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Cumulative pin success rate `u.p * u.z ^ k` at stage `k`. -/
 def rate (k : ℕ) := u.p * u.z ^ k
 open Classical in
-/-- Definition `margin` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Cumulative barrier weight margin `exp (-8 * u.L) ^ k` at stage `k`. -/
 def margin (k : ℕ) := Real.exp (-8 * u.L) ^ k
 open Classical in
-/-- Definition `cost` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Cumulative screening reliability loss after `k` stages. -/
 def cost (k : ℕ) := (k : ℝ) * ((1 + 4 ^ u.K) * u.tests.value u.K)
 open Classical in
-/-- Definition `err` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Upper bound `Ledger.factor u.a u.h ^ u.K * u.theta` on straddler mass per stage. -/
 def err := Board.Ledger.factor u.a u.h ^ u.K * u.theta
 open Classical in
-/-- Definition `U` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Crude covering-probability bound `u.a * u.t` after merging `u.a` blocks. -/
 def U := u.a * u.t
 open Classical in
-/-- Definition `loss` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Ledger discard loss `(u.K + 1) * u.A * u.M`. -/
 def loss := (u.K + 1) * u.A * u.M
 open Classical in
-/-- Definition `key` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Per-key weight bound `(1 + u.A) * u.p` for pair-collision estimates. -/
 def key := (1 + u.A) * u.p
 open Classical in
-/-- Definition `beta` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Pair-collision parameter `2 * u.M * (u.K * (u.key + u.loss))`. -/
 def beta := 2 * u.M * (u.K * (u.key + u.loss))
 open Classical in
-/-- Definition `capacity` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Test-family capacity at stage `k` for `(u.D k).max` and `(u.D k).step`. -/
 def capacity (k : ℕ) := Trial.Tests.capacity u.K (u.D k).max (u.D k).step
 open Classical in
-/-- Definition `error` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Extraction error bound at stage `k` for fresh rate `u.z`. -/
 def error (k : ℕ) := u.capacity k * u.U * u.z ^ u.K + (u.K + 1) * u.loss
 
 open Classical in
-/-- `Valid` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- System of parameter inequalities ensuring all `h` stages of the construction go through. -/
 structure Valid : Prop where
-  /-- Field `keys` of `Valid`. -/
+  /-- At least two keys per cut (`2 ≤ u.K`). -/
   keys : 2 ≤ u.K
-  /-- Field `base` of `Valid`. -/
+  /-- Block-merging factor is at least two (`2 ≤ u.a`). -/
   base : 2 ≤ u.a
-  /-- Field `initial` of `Valid`. -/
+  /-- Initial pin rate `u.p` is positive. -/
   initial : 0 < u.p
-  /-- Field `initial_le` of `Valid`. -/
+  /-- Initial pin rate `u.p` is at most the target cap `u.t`. -/
   initial_le : u.p ≤ u.t
-  /-- Field `target` of `Valid`. -/
+  /-- Target covering cap `u.t` is at most `1`. -/
   target : u.t ≤ 1
-  /-- Field `thin` of `Valid`. -/
+  /-- Fresh thinning rate `u.z` is positive. -/
   thin : 0 < u.z
-  /-- Field `thin_le` of `Valid`. -/
+  /-- Fresh thinning rate `u.z` is at most `1`. -/
   thin_le : u.z ≤ 1
-  /-- Field `lambda` of `Valid`. -/
+  /-- Barrier exponent `u.L` is nonnegative. -/
   lambda : 0 ≤ u.L
-  /-- Field `mass` of `Valid`. -/
+  /-- Ledger mass bound `u.M` is nonnegative. -/
   mass : 0 ≤ u.M
-  /-- Field `link` of `Valid`. -/
+  /-- Ledger link parameter `u.A` is nonnegative. -/
   link : 0 ≤ u.A
-  /-- Field `scale` of `Valid`. -/
+  /-- Straddler threshold `u.theta` is positive. -/
   scale : 0 < u.theta
-  /-- Field `passage` of `Valid`. -/
+  /-- Gate passage lower bound `u.gamma` is positive. -/
   passage : 0 < u.gamma
-  /-- Field `crude` of `Valid`. -/
+  /-- Merged crude covering bound `u.U` is at most the base threshold `u.tests.value 0`. -/
   crude : u.U ≤ u.tests.value 0
-  /-- Field `reliable` of `Valid`. -/
+  /-- For each `k ≤ u.h`, the reliable passage margin minus screening cost is at least `u.gamma`. -/
   reliable : ∀ k ≤ u.h, u.gamma ≤ u.margin k ^ u.K - 2 * u.K * u.cost (k + 1)
-  /-- Field `bounds` of `Valid`. -/
+  /-- For each `k < u.h`, stage-`k` capacities fit within `u.gamma * u.M` and `u.gamma * u.A`. -/
   bounds : ∀ k < u.h, u.capacity k * u.U ≤ u.gamma * u.M ∧
     u.capacity k * (u.tests.value u.K + (u.K * (u.D k).max + (u.D k).step + 1) * u.p) ≤ u.gamma *
       u.A
-  /-- Field `compare` of `Valid`. -/
+  /-- Pair-collision parameter satisfies `3 * u.beta < u.theta ^ 2`. -/
   compare : 3 * u.beta < u.theta ^ 2
-  /-- Field `discard` of `Valid`. -/
+  /-- Sum of per-key weight and discard loss is at most `u.theta`. -/
   discard : u.key + u.loss ≤ u.theta
-  /-- Field `rare` of `Valid`. -/
+  /-- Straddler mass bound `u.err` is at most `u.t / 32`. -/
   rare : u.err ≤ u.t / 32
-  /-- Field `bins` of `Valid`. -/
+  /-- Ledger mass bound `u.M` falls below the top dyadic bucket threshold `price u.t u.J`. -/
   bins : u.M < price u.t u.J
-  /-- Field `small` of `Valid`. -/
+  /-- Combined per-stage error terms are at most `u.t / 4` for every `k < u.h`. -/
   small : ∀ k < u.h, 2 * u.p + u.error k + u.err + u.K * u.p * u.M ≤ u.t / 4
-  /-- Field `contraction` of `Valid`. -/
+  /-- Single-step contraction factor `u.K * exp (-u.L)` is at most `1 / 2`. -/
   contraction : u.K * Real.exp (-u.L) ≤ 1 / 2
-  /-- Field `stop` of `Valid`. -/
+  /-- After `u.cycles` contractions, `(u.K * exp (-u.L)) ^ u.cycles ≤ u.t / 2`. -/
   stop : (u.K * Real.exp (-u.L)) ^ u.cycles ≤ u.t / 2
 
 namespace Valid
@@ -172,28 +206,28 @@ variable {u} (v : u.Valid)
 include v
 
 open Classical in
-/-- Theorem `tpos` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Target covering cap `u.t` is positive. -/
 theorem tpos : 0 < u.t := v.initial.trans_le v.initial_le
 open Classical in
-/-- Theorem `crude_pos` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Merged crude covering bound `u.U` is positive. -/
 theorem crude_pos : 0 < u.U :=
     mul_pos (by exact_mod_cast lt_of_lt_of_le (by decide : 0 < 2) v.base) v.tpos
 open Classical in
-/-- Theorem `rate_pos` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Stage-`k` pin rate `u.rate k` is positive. -/
 theorem rate_pos (k : ℕ) : 0 < u.rate k := mul_pos v.initial (pow_pos v.thin _)
 open Classical in
-/-- Theorem `rate_le` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Stage-`k` pin rate `u.rate k` is at most the initial rate `u.p`. -/
 theorem rate_le (k : ℕ) : u.rate k ≤ u.p :=
     mul_le_of_le_one_right v.initial.le (pow_le_one₀ v.thin.le v.thin_le)
 open Classical in
-/-- Theorem `loss_pos` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
-theorem loss_pos : 0 ≤ u.loss := mul_nonneg (mul_nonneg (by positivity) v.link) v.mass
+/-- Ledger discard loss `u.loss` is nonnegative. -/
+private theorem loss_pos : 0 ≤ u.loss := mul_nonneg (mul_nonneg (by positivity) v.link) v.mass
 open Classical in
-/-- Theorem `err_pos` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Straddler error bound `u.err` is at least `u.theta`. -/
 theorem err_pos : u.theta ≤ u.err :=
   le_mul_of_one_le_left v.scale.le (one_le_pow₀ (le_add_of_nonneg_right (by positivity)))
 open Classical in
-/-- Theorem `error_pos` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Stage-`k` extraction error `u.error k` is nonnegative. -/
 theorem error_pos (k : ℕ) : 0 ≤ u.error k := by
   have := v.crude_pos
   have := v.thin
@@ -204,21 +238,23 @@ theorem error_pos (k : ℕ) : 0 ≤ u.error k := by
 end Valid
 
 open Classical in
-/-- Theorem `cost_succ` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
-theorem cost_succ (k : ℕ) : u.cost (k + 1) = u.cost k + (1 + 4 ^ u.K) * u.tests.value u.K := by
+/-- Recurrence expressing `u.cost (k + 1)` as `u.cost k` plus one screening-step loss. -/
+private theorem cost_succ (k : ℕ) : u.cost (k + 1) = u.cost k +
+    (1 + 4 ^ u.K) * u.tests.value u.K := by
   unfold cost
   push_cast
   ring
 
 open Classical in
-/-- Definition `Scale` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Type `Fin u.h → Bool` of straddler scale-color signatures. -/
 abbrev Scale := Fin u.h → Bool
 open Classical in
-/-- Definition `Bin` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Type `Option (Fin u.J)` of dyadic band-mass bucket labels. -/
 abbrev Bin := Option (Fin u.J)
 
 open Classical in
-/-- Definition `dir` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Selects the covered direction for the next stage: `east` for a nonempty bin and `!east` for
+`none`. -/
 def dir (east : Bool) (bin : u.Bin) := if bin.isSome then east else !east
 
 end Dials
@@ -231,16 +267,17 @@ variable {I Bit : Type*} [Fintype Bit] [DecidableEq Bit] [Fintype I] {coin : Coi
   {raw : coin.Raw I} {n : ℕ} {w : Board I n} {tag : Stamp Bit I} {k : ℕ} {u : Dials}
 
 open Classical in
-/-- `Stage` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Inductive stage-`k` invariant recording pin rate, visibility at block width `u.a ^ k`,
+`(!d)`-capping at budget `(u.D k).step`, and rule reliability. -/
 structure Stage (tag : Stamp Bit I) (u : Dials) (k : ℕ) (rule : Rules raw) (old : w.Round)
     (d : Bool) : Prop where
-  /-- Field `rate` of `Stage`. -/
+  /-- Raw pin success rate equals `u.rate k`. -/
   rate : raw.rate = u.rate k
-  /-- Field `visible` of `Stage`. -/
+  /-- Rule `rule` is visible at stage `k` and block width `u.a ^ k`. -/
   visible : tag.Visible w rule k (u.a ^ k)
-  /-- Field `capped` of `Stage`. -/
+  /-- Rule `rule` is capped at bound `u.t` in direction `!d` on `u.a ^ k`-blocks. -/
   capped : tag.Capped rule old (!d) (u.a ^ k) (u.D k).step u.t
-  /-- Field `reliable` of `Stage`. -/
+  /-- Rule `rule` is reliable with margin `u.margin k` and loss `u.cost k`. -/
   reliable : rule.Reliable w.place u.K (u.margin k) (u.cost k)
 
 namespace Stage
@@ -249,25 +286,26 @@ variable {rule : Rules raw} {old : w.Round} {d : Bool}
   (G : Stage tag u k rule old d) (v : u.Valid)
 
 open Classical in
-/-- Definition `bad` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Bad covering event in direction `!d` on coarsened `u.a ^ (k + 1)`-blocks at stage `k`. -/
 def bad (u : Dials) (k : ℕ) (rule : Rules raw) (old : w.Round) (d : Bool) :=
   Stamp.bad rule old (!d) (u.a ^ (k + 1)) (u.D k).step
 
 open Classical in
-/-- Definition `screened` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Rule obtained by screening `rule` against `Stage.bad` with thresholds `u.tests`. -/
 def screened (u : Dials) (k : ℕ) (rule : Rules raw) (old : w.Round) (d : Bool) :=
   rule.screen u.tests (bad u k rule old d)
 
 open Classical in
 include G v in
-/-- Theorem `merge` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
-theorem merge : tag.Capped rule old (!d) (u.a ^ (k + 1)) (u.D k).step u.U := by
+/-- Merging `u.a` blocks upgrades stage-`k` capping to block width `u.a ^ (k + 1)` and bound
+`u.U`. -/
+private theorem merge : tag.Capped rule old (!d) (u.a ^ (k + 1)) (u.D k).step u.U := by
   rw [pow_succ]
   exact G.capped.merge (by have := v.base; omega)
 
 open Classical in
 include G in
-/-- Theorem `view` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- The screened stage-`k` rule is visible at age `k` and coarsened block width `u.a ^ (k + 1)`. -/
 theorem view : tag.Visible w (screened u k rule old d) k (u.a ^ (k + 1)) := by
   apply Stamp.Visible.screen
   rw [pow_succ]
@@ -275,20 +313,21 @@ theorem view : tag.Visible w (screened u k rule old d) k (u.a ^ (k + 1)) := by
 
 open Classical in
 include G v in
-/-- Theorem `checked` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- The screened stage-`k` rule is reliable with margin `u.margin k` and loss `u.cost (k + 1)`. -/
 theorem checked : (screened u k rule old d).Reliable w.place u.K (u.margin k) (u.cost (k + 1)) := by
   rw [u.cost_succ]
   exact rule.reliable_screen _ _ G.reliable (fun g s _ hs =>
     ((G.merge v).given g s hs).trans v.crude)
 
 open Classical in
-/-- Definition `gate` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Trial gates extracted from the screened stage-`k` rule when `k ≤ u.h`. -/
 def gate (hk : k ≤ u.h) := (G.checked v).gates (v.reliable k hk) u.tests (bad u k rule old d)
   (fun _ _ h => h.2)
 
 open Classical in
 include G v in
-/-- Theorem `crude` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Crude covering probability bound `u.U` for watched keys of the screened rule on each
+`u.a ^ (k + 1)`-block. -/
 theorem crude (hide s : Finset I) (hs : s ⊆ hide) (j : ℕ) (i : I)
     (hi : w.place i ∈ piece (u.a ^ (k + 1)) j) :
     coin.law.prob (old.Cover (piece (u.a ^ (k + 1)) j) (!d) (u.D k).step
@@ -299,7 +338,7 @@ theorem crude (hide s : Finset I) (hs : s ⊆ hide) (j : ℕ) (i : I)
   exact hc.mono (Finset.sdiff_subset_sdiff (rule.screen_pass ..) Finset.Subset.rfl)
 
 open Classical in
-/-- Theorem `ledger` in the `Tuning` stage of [OpenAI2026Hirsch]. -/
+/-- Constructs a `Board.Ledger` for `G.gate` on each `u.a ^ (k + 1)`-block when `k < u.h`. -/
 theorem ledger (hk : k < u.h) (j : ℕ) :
     Ledger (G.gate v hk.le) old (piece (u.a ^ (k + 1)) j) d (u.D k) u.M u.A := by
   have h := v.bounds k hk

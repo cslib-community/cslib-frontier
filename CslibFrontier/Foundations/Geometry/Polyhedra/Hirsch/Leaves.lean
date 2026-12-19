@@ -10,18 +10,35 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Compatibility
 
 /-!
-# Hirsch construction: `Leaves`
+# Probe timestamps, hierarchical block indices, and leaf panels
 
-Formalizes the `Leaves` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines injective interior probe timestamps (`Cslib.Polyhedra.Hirsch.Layer.Times`) inside a family
+of episodes, base-`L` block and site indices (`Times.group`, `Times.site`) with their separating
+carriers (`Times.carrier`), quadratic branch penalties (`Times.penalty`), and the coordinate-based
+leaf panels (`Cslib.Polyhedra.Hirsch.Layer.leafPanel`) used at level `0` of [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Times`, `group`, `site`, `carrier`, `penalty`, `leafPanel`.
+* `Cslib.Polyhedra.Hirsch.Layer.Times`: injective assignment of probe timestamps inside episode
+  interiors.
+* `Cslib.Polyhedra.Hirsch.Layer.Times.group`, `Cslib.Polyhedra.Hirsch.Layer.Times.site`: base-`L`
+  block quotient and site digit of a probe at height `k`.
+* `Cslib.Polyhedra.Hirsch.Layer.Times.carrier`: block-separating `Carrier` for `Times.group L k`.
+* `Cslib.Polyhedra.Hirsch.Layer.Times.penalty`: quadratic branch-separation penalty within each
+  episode.
+* `Cslib.Polyhedra.Hirsch.Layer.leafPanel`: coordinate-projection `Panel` for a leaf module.
 
 ## Main results
 
-* `unit`, `ordered`, `exists_times`, `link`, `group_ordered`, `penalty_high`, and 2 further
-  entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Times.unit`, `Cslib.Polyhedra.Hirsch.Layer.Times.exists_times`:
+  probe timestamps lie in `[0, 1]` and always exist for any `Episodes N` and `B`.
+* `Cslib.Polyhedra.Hirsch.Layer.Times.link`, `Cslib.Polyhedra.Hirsch.Layer.Times.group_ordered`:
+  base-`L` recurrence linking consecutive heights and strict time ordering across blocks.
+* `Cslib.Polyhedra.Hirsch.Layer.Times.penalty_high`,
+  `Cslib.Polyhedra.Hirsch.Layer.Times.penalty_patch`: branch separation and global `Supported`
+  patching for `Times.penalty`.
+* `Cslib.Polyhedra.Hirsch.Layer.leaf_panel`: certifies `Panel.Leaf` for `leafPanel` under
+  branch-separation bounds.
 
 ## Implementation notes
 
@@ -44,28 +61,29 @@ open Forest
 
 variable {I : Type*} {B V N : ℕ} {ep : Episodes N}
 
-/-- `Times` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Injective assignment of timestamps to probes `Probe N B` placing each probe strictly inside its
+episode's open interval. -/
 structure Times (ep : Episodes N) (B : ℕ) where
-  /-- Field `time` of `Times`. -/
+  /-- Timestamp assigned to each probe `(i, b)`. -/
   time : Probe N B → ℝ
-  /-- Field `interior` of `Times`. -/
+  /-- Every probe timestamp lies strictly inside its episode `(ep.left t.1, ep.right t.1)`. -/
   interior : ∀ t, time t ∈ Ioo (ep.left t.1) (ep.right t.1)
-  /-- Field `injective` of `Times`. -/
+  /-- Distinct probes receive distinct timestamps. -/
   injective : Function.Injective time
 
 namespace Times
 
 variable (times : Times ep B)
 
-/-- Theorem `unit` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Every probe timestamp lies in the closed unit interval `[0, 1]`. -/
 theorem unit (t : Probe N B) : times.time t ∈ Icc 0 1 :=
   ⟨((ep.positive _).trans (times.interior t).1).le, ((times.interior t).2.trans (ep.interior _)).le⟩
 
-/-- Theorem `ordered` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
-theorem ordered {t s : Probe N B} (he : t.1 < s.1) : times.time t < times.time s :=
+/-- Probes in earlier episodes have strictly smaller timestamps. -/
+private theorem ordered {t s : Probe N B} (he : t.1 < s.1) : times.time t < times.time s :=
   ((times.interior t).2.trans (ep.ordered he)).trans (times.interior s).1
 
-/-- Theorem `exists_times` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Every episode family `ep : Episodes N` and branch count `B` admits a `Times` assignment. -/
 theorem exists_times (ep : Episodes N) (B : ℕ) : Nonempty (Times ep B) := by
   let step := fun i => (ep.right i - ep.left i) / (B + 1 : ℝ)
   have hp : ∀ i, 0 < step i := fun i => div_pos (sub_pos.mpr (ep.width i)) (by positivity)
@@ -89,33 +107,33 @@ theorem exists_times (ep : Episodes N) (B : ℕ) : Nonempty (Times ep B) := by
     exact add_right_cancel (mul_left_cancel₀ (hp i).ne' (add_left_cancel he))
   exact congrArg (Prod.mk i) (Fin.ext (Nat.cast_injective hv))
 
-/-- Definition `group` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Base-`L` block index `t.1.val / L ^ k` of probe `t` at height `k`. -/
 def group (L k : ℕ) (t : Probe N B) := t.1.val / L ^ k
 
-/-- Definition `site` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Base-`L` site digit `group L k t % L` of probe `t` at height `k`. -/
 def site (L k : ℕ) [NeZero L] (t : Probe N B) : Fin L :=
     ⟨group L k t % L, Nat.mod_lt _ (NeZero.pos L)⟩
 
-/-- Theorem `link` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Base-`L` division identity `group L (k + 1) t * L + (site L k t).val = group L k t`. -/
 theorem link (L k : ℕ) [NeZero L] (t : Probe N B) :
     group L (k + 1) t * L + (site L k t).val = group L k t := by
   simp only [site, group, pow_succ, ← Nat.div_div_eq_div_mul]
   exact Nat.div_add_mod' _ _
 
-/-- Theorem `group_ordered` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Strictly smaller `group L k` indices correspond to strictly smaller probe timestamps. -/
 theorem group_ordered (L k : ℕ) {t s : Probe N B} (hl : group L k t < group L k s) :
     times.time t < times.time s :=
   times.ordered (lt_of_not_ge (fun hh => hl.not_ge (Nat.div_le_div_right hh)))
 
-/-- Definition `carrier` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Chosen block-separating `Carrier` for `group L k` over `times.time`. -/
 def carrier (L k : ℕ) : Carrier times.time (group L k) :=
   Classical.choice (Carrier.exists_of_order (fun _ _ => times.group_ordered L k))
 
-/-- Definition `penalty` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Quadratic branch-separation penalty `A * (time t - time (t.1, b)) ^ 2 - 1` at probe `t`. -/
 def penalty (A : ℝ) (b : Fin B) (t : Probe N B) :=
   A * (times.time t - times.time (t.1, b)) ^ 2 - 1
 
-/-- Theorem `penalty_high` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- For sufficiently large `A > 0`, `times.penalty A b t` exceeds `1` whenever `b ≠ t.2`. -/
 theorem penalty_high : ∃ A > 0, ∀ b t, b ≠ t.2 → 1 < times.penalty A b t := by
   have ev : ∀ᶠ A : ℝ in atTop, ∀ b t, b ≠ t.2 → 1 < times.penalty A b t := by
     apply eventually_all.mpr
@@ -131,7 +149,8 @@ theorem penalty_high : ∃ A > 0, ∀ b t, b ≠ t.2 → 1 < times.penalty A b t
     linarith
   exact ((eventually_gt_atTop 0).and ev).exists
 
-/-- Theorem `penalty_patch` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Adding the level-`0` carrier lift `(times.carrier L 0).lift a R` makes `times.penalty A b`
+globally `Supported` for all sufficiently large `a`. -/
 theorem penalty_patch (L : ℕ) {R A : ℝ} (hr : 0 ≤ R) (ha : 0 ≤ A) (b : Fin B) :
     ∀ᶠ a : ℝ in atTop,
       Supported times.time (fun t => times.penalty A b t + (times.carrier L 0).lift a R t) := by
@@ -158,7 +177,8 @@ end Times
 
 variable [NeZero N] [NeZero B]
 
-/-- Definition `leafPanel` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Coordinate-projection `Panel` for a leaf module, using supporting lines for `value b` on
+branch rows and `0` on base rows. -/
 def leafPanel {time : Probe N B → ℝ} {value : Fin B → Probe N B → ℝ}
     (hs : ∀ b, Supported time (value b)) (i : I) : Panel I B V i where
   Row := Probe N B × Index B V
@@ -173,7 +193,8 @@ def leafPanel {time : Probe N B → ℝ} {value : Fin B → Probe N B → ℝ}
     · exact ⟨0, fun _ hh => (hh pos).1⟩
     · exact ⟨b, fun _ hh => (hh pos).2⟩
 
-/-- Theorem `leaf_panel` in the `Leaves` stage of [OpenAI2026Hirsch]. -/
+/-- Certifies `Panel.Leaf (time t) D t.2` for `leafPanel` when `value t.2 t < D` and
+`1 + D < value d t` for every inactive branch `d ≠ t.2`. -/
 theorem leaf_panel {time : Probe N B → ℝ} {value : Fin B → Probe N B → ℝ}
     (hs : ∀ b, Supported time (value b)) (i : I) (t : Probe N B) (D : ℝ)
     (hl : value t.2 t < D) (hu : ∀ d ≠ t.2, 1 + D < value d t) :

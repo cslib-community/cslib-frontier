@@ -10,18 +10,38 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Floors
 
 /-!
-# Hirsch construction: `Assembly`
+# Assembling clock and resource overlays into an episode driver
 
-Formalizes the `Assembly` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Combines a clock package, a resource package, a `Schedule` for the resource program over `ep`, a
+`Floors` envelope, and three tuned multi-window `Overlay`s (two upper clock overlays and one lower
+resource overlay sharing a tuning parameter `rho`) into a `Machine` (`Assembly.machine`) in
+[OpenAI2026Hirsch]. Transfers crossing bounds from the clock and resource packages to early, late,
+and band `Transfer` bounds, finds an anchored inactive bucket at the endpoints of each episode, and
+packages the result into an episode `Driver` (`Assembly.driver`).
 
 ## Main definitions
 
-* `Assembly`, `cp`, `scale`, `machine`, `phase`, `driver`.
+* `Cslib.Polyhedra.Hirsch.Assembly`: bundled floor envelope, tuned upper/lower overlays, and shared
+  tuning parameter for assembling a machine over `sch`.
+* `Cslib.Polyhedra.Hirsch.Assembly.cp`, `Cslib.Polyhedra.Hirsch.Assembly.scale`,
+  `Cslib.Polyhedra.Hirsch.Assembly.machine`: induced `Coupler`, slack scaling factor, and assembled
+  `Machine`.
+* `Cslib.Polyhedra.Hirsch.Assembly.phase`: early (`false`) and late (`true`) closed phase
+  subintervals within an episode.
+* `Cslib.Polyhedra.Hirsch.Assembly.driver`: episode `Driver` on `asm.machine.region limit` driven by
+  the clock and resource crossing bounds.
 
 ## Main results
 
-* `exists_assembly`, `floor_eq`, `floor_bounds`, `controlled`, `phase_sub`, `phase_value`,
-  `upper_transfer`, `lower_transfer`, and 2 further theorems.
+* `Cslib.Polyhedra.Hirsch.Assembly.exists_assembly`: every schedule and positive window count admits
+  an `Assembly`.
+* `Cslib.Polyhedra.Hirsch.Assembly.floor_bounds`: the assembled machine's floor functions lie in
+  `[1, cap]` on `[0, 1]`.
+* `Cslib.Polyhedra.Hirsch.Assembly.upper_transfer`,
+  `Cslib.Polyhedra.Hirsch.Assembly.lower_transfer`: `Transfer` lower bounds on the early/late phases
+  (from the clock package) and on the band (from the resource package).
+* `Cslib.Polyhedra.Hirsch.Assembly.anchors`: when `4 * labels * res.size < buckets`, some bucket
+  spans every work window between the endpoints of episode `idx`.
 
 ## Implementation notes
 
@@ -40,7 +60,8 @@ open Set
 
 namespace Cslib.Polyhedra.Hirsch
 
-/-- `Assembly` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- Data assembling a `clock` package, a `res` package, and a `Schedule` into a tuned `Machine`
+with `windows` work intervals. -/
 structure Assembly (clock res : Package) {count buckets labels : ℕ} {ep : Episodes count}
     (sch : Schedule res.prog ep buckets labels) (windows : ℕ) [NeZero count] where
   /-- Floor envelope for the episode phases. -/
@@ -67,7 +88,8 @@ namespace Assembly
 variable {clock res : Package} {count buckets labels windows : ℕ} [NeZero count]
   {ep : Episodes count} {sch : Schedule res.prog ep buckets labels}
 
-/-- Theorem `exists_assembly` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- Every pair of clock/resource packages, schedule, and positive window count admits an `Assembly`.
+-/
 theorem exists_assembly (clock res : Package) (sch : Schedule res.prog ep buckets labels)
     (hw : 0 < windows) : Nonempty (Assembly clock res sch windows) := by
   obtain ⟨floors⟩ := Floors.exists_floors ep sch.phase
@@ -83,16 +105,18 @@ theorem exists_assembly (clock res : Package) (sch : Schedule res.prog ep bucket
 
 variable (asm : Assembly clock res sch windows)
 
-/-- Definition `cp` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- `Coupler` pairing the two upper clock overlays with the lower resource overlay at shared tuning
+parameter `asm.rho`. -/
 abbrev cp : Coupler clock.prog.Coord (Overlay.Rows clock windows) res.prog.Coord
     (Overlay.Rows res windows) :=
   ⟨fun side => (asm.upper side).block, asm.lower.block, asm.cap, asm.cap_ge, asm.rho,
     asm.tuneUpper, asm.tuneLower⟩
 
-/-- Definition `scale` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- Positive scaling factor exceeding the coupler slack bound divided by `sch.tol`. -/
 def scale := (asm.cp.slack_bound.choose + 1) / sch.tol
 
-/-- Definition `machine` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- Assembled `Machine` combining `sch`, `clock`, `res`, `asm.cp`, and the affine floor pieces
+from `asm.floors`. -/
 abbrev machine : Machine where
   sched := sch.pkg
   clock := clock
@@ -108,22 +132,23 @@ abbrev machine : Machine where
   scale := asm.scale
   positive := div_pos (by linarith [asm.cp.slack_bound.choose_spec.1]) sch.positive
 
-/-- Theorem `floor_eq` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
-theorem floor_eq (bucket side time) : asm.machine.floor bucket side time =
+/-- The assembled machine's `floor` function agrees pointwise with `asm.floors.value`. -/
+private theorem floor_eq (bucket side time) : asm.machine.floor bucket side time =
     asm.floors.value bucket side time := by
   unfold Machine.floor Floors.value
   congr 1
   funext pos
   exact asm.floors.affine ..
 
-/-- Theorem `floor_bounds` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- The assembled machine satisfies `Machine.Floors` (floor values lie in `[1, asm.cap]` on
+`[0, 1]`). -/
 theorem floor_bounds : asm.machine.Floors := by
   intro bucket side time ht
   rw [asm.floor_eq]
   exact ⟨asm.floors.lower .., asm.bounded _ _ _ ht⟩
 
-/-- Theorem `controlled` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
-theorem controlled : asm.machine.Controlled sch.tol := by
+/-- Choice of `asm.scale` ensures `asm.machine` is controlled at tolerance `sch.tol`. -/
+private theorem controlled : asm.machine.Controlled sch.tol := by
   apply asm.machine.controlled sch.positive _ asm.floor_bounds asm.cp.slack_bound.choose_spec.2
   change _ < asm.scale * sch.tol
   rw [scale, div_mul_cancel₀ _ sch.positive.ne']
@@ -131,14 +156,14 @@ theorem controlled : asm.machine.Controlled sch.tol := by
 
 variable (idx : Fin count) (bucket : Fin buckets)
 
-/-- Definition `phase` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- Closed early (`side = false`) or late (`side = true`) phase interval for `(idx, bucket)`. -/
 def phase (side : Bool) : Set ℝ :=
   if side then Icc (sch.phase idx bucket).lateStart (ep.right idx)
   else Icc (ep.left idx) (sch.phase idx bucket).earlyEnd
 
 omit [NeZero count] in
-/-- Theorem `phase_sub` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
-theorem phase_sub (side : Bool) :
+/-- Both early and late phase intervals are contained in `[ep.left idx, ep.right idx]`. -/
+private theorem phase_sub (side : Bool) :
     phase (sch := sch) idx bucket side ⊆ Icc (ep.left idx) (ep.right idx) := by
   obtain ⟨hl, hr⟩ := sch.contained idx bucket
   have he := (sch.phase idx bucket).early
@@ -147,8 +172,9 @@ theorem phase_sub (side : Bool) :
   cases side <;> simp only [phase, Bool.false_eq_true, ↓reduceIte] <;>
     apply Icc_subset_Icc <;> linarith
 
-/-- Theorem `phase_value` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
-theorem phase_value (side : Bool) {time : ℝ} (ht : time ∈ phase (sch := sch) idx bucket side) :
+/-- The machine's `phaseValue` equals `0` on the early phase and `1` on the late phase. -/
+private theorem phase_value (side : Bool) {time : ℝ} (ht : time ∈ phase (sch
+    := sch) idx bucket side) :
     asm.machine.phaseValue bucket time = if side then 1 else 0 := by
   have hm := phase_sub idx bucket side ht
   rw [Machine.phaseValue, floor_eq, floor_eq, asm.floors.on_episode idx _ _ hm,
@@ -163,7 +189,8 @@ theorem phase_value (side : Bool) {time : ℝ} (ht : time ∈ phase (sch := sch)
 
 variable {limit cost : ℕ}
 
-/-- Theorem `upper_transfer` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- Lifts a crossing bound of `2 * cost + 1` on `clock.region limit` to a `Transfer` lower bound of
+`cost` on the early (`false`) or late (`true`) phase of `(idx, bucket)`. -/
 theorem upper_transfer (side : Bool) (large : clock.prog.Large limit)
     (bound : CrossingBound (clock.region limit) 0 1 (2 * cost + 1)) (pos : Fin windows) :
     Transfer (asm.machine.region limit) (asm.machine.reading bucket)
@@ -189,7 +216,8 @@ theorem upper_transfer (side : Bool) (large : clock.prog.Large limit)
   · intro first hf last hl hm ht hr
     exact asm.machine.clock_mid hf.1 hl.1 (aux _ hm ht hr).2.1 side
 
-/-- Theorem `lower_transfer` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- Lifts a crossing bound of `2 * cost + 1` on `res.region limit` to a `Transfer` lower bound of
+`cost` on the band `[bandLeft, bandRight]` of `(idx, bucket)`. -/
 theorem lower_transfer (large : res.prog.Large limit)
     (bound : CrossingBound (res.region limit) 0 1 (2 * cost + 1)) (pos : Fin windows) :
     Transfer (asm.machine.region limit) (asm.machine.reading bucket)
@@ -213,8 +241,8 @@ theorem lower_transfer (large : res.prog.Large limit)
   · intro first hf last hl hm ht _
     exact asm.machine.resource_mid hf.1 hl.1 (aux _ hm ht).2.1
 
-/-- Theorem `active_bound` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
-theorem active_bound {pt : asm.machine.Point} (hp : pt ∈ asm.machine.region limit)
+/-- At either endpoint of episode `idx`, at most `2 * labels * res.size` buckets can be active. -/
+private theorem active_bound {pt : asm.machine.Point} (hp : pt ∈ asm.machine.region limit)
     (ht : pt.1 = ep.left idx ∨ pt.1 = ep.right idx) :
     {bucket | asm.machine.Active pt bucket}.ncard ≤ 2 * labels * res.size := by
   have hx : pt.1 ∈ Icc (0 : ℝ) 1 := by
@@ -229,7 +257,8 @@ theorem active_bound {pt : asm.machine.Point} (hp : pt ∈ asm.machine.region li
   obtain ⟨coord, row, hr, he⟩ := asm.machine.active_iff.mp ha
   exact ⟨coord, row, hs row hr, he⟩
 
-/-- Theorem `anchors` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- When `4 * labels * res.size < buckets`, some bucket is inactive at both endpoints of episode
+`idx`, so its reading spans every work window `[Windows.start pos, Windows.stop pos]`. -/
 theorem anchors (large : clock.prog.Large limit) (hb : 4 * labels * res.size < buckets)
     {first last : asm.machine.Point} (hf : first ∈ asm.machine.region limit)
     (hl : last ∈ asm.machine.region limit) (ht : first.1 = ep.left idx)
@@ -265,7 +294,8 @@ theorem anchors (large : clock.prog.Large limit) (hb : 4 * labels * res.size < b
   · linarith [Windows.start_gt pos, hl'.2]
   · linarith [Windows.stop_lt pos, hr'.1]
 
-/-- Definition `driver` in the `Assembly` stage of [OpenAI2026Hirsch]. -/
+/-- Episode `Driver` on `asm.machine.region limit` over `[ep.left idx, ep.right idx]`, combining
+`anchors`, `upper_transfer`, and `lower_transfer`. -/
 def driver (hc : clock.prog.Large limit) (hr : res.prog.Large limit)
     (hb : 4 * labels * res.size < buckets)
     (bc : CrossingBound (clock.region limit) 0 1 (2 * cost + 1))

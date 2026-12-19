@@ -10,18 +10,38 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Straightening
 
 /-!
-# Hirsch construction: `Floors`
+# Piecewise-linear floor envelopes for episode phases
 
-Formalizes the `Floors` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Constructs the convex piecewise-linear floor functions `Cslib.Polyhedra.Hirsch.Floors.value` that
+encode early/late phase transitions across all episodes and buckets in [OpenAI2026Hirsch]. On an
+`Episodes count` sequence, affine carrier functions (`Episodes.carrier`) isolate each episode by a
+margin of at least `1`, while per-phase affine ramps (`Phases.ramp`) switch from nonpositive to
+nonnegative between `earlyEnd` and `lateStart`, so the pointwise maximum reduces on each episode to
+its local base plus the positive part of its ramp.
 
 ## Main definitions
 
-* `carrier`, `ramp`, `Floors`, `base`, `piece`, `value`.
+* `Cslib.Polyhedra.Hirsch.Episodes.carrier`: affine episode-isolating carrier function built from
+  positive-gap slopes.
+* `Cslib.Polyhedra.Hirsch.Phases.ramp`: affine ramp function taking nonpositive values on the early
+  phase and nonnegative values on the late phase, shifted by `1` on the `true` side.
+* `Cslib.Polyhedra.Hirsch.Floors`: scaling parameters certifying episode isolation and ramp bounds
+  over `[0, 1]`.
+* `Cslib.Polyhedra.Hirsch.Floors.base`, `Cslib.Polyhedra.Hirsch.Floors.piece`,
+  `Cslib.Polyhedra.Hirsch.Floors.value`: base lines, individual affine pieces, and their pointwise
+  maximum floor envelope.
 
 ## Main results
 
-* `gap_scale`, `carrier_affine`, `carrier_dominates`, `ramp_early`, `ramp_late`, `exists_floors`,
-  `affine`, `lower`, and 2 further theorems.
+* `Cslib.Polyhedra.Hirsch.Phases.ramp_early`, `Cslib.Polyhedra.Hirsch.Phases.ramp_late`: sign of
+  `Phases.ramp` in the early and late phases.
+* `Cslib.Polyhedra.Hirsch.Floors.exists_floors`: every episode sequence and phase family admits a
+  `Floors` structure.
+* `Cslib.Polyhedra.Hirsch.Floors.affine`: each floor piece is an affine function of time.
+* `Cslib.Polyhedra.Hirsch.Floors.lower`, `Cslib.Polyhedra.Hirsch.Floors.upper`: uniform lower bound
+  `1` and finite upper bound `cap ≥ 1` on `[0, 1]`.
+* `Cslib.Polyhedra.Hirsch.Floors.on_episode`: exact localization of `Floors.value` on episode `idx`
+  to `base idx time + max 0 ((phase idx bucket).ramp side time)`.
 
 ## Implementation notes
 
@@ -44,8 +64,8 @@ namespace Episodes
 
 variable {count : ℕ} (ep : Episodes count)
 
-/-- Theorem `gap_scale` in the `Floors` stage of [OpenAI2026Hirsch]. -/
-theorem gap_scale : ∃ scale > 0, ∀ first last, first < last →
+/-- Existence of a positive slope `scale` scaling every inter-episode gap to at least `2`. -/
+private theorem gap_scale : ∃ scale > 0, ∀ first last, first < last →
     2 ≤ scale * (ep.left last - ep.right first) := by
   obtain ⟨val, hv⟩ := (Set.finite_range
     (fun pair : Fin count × Fin count => 2 / (ep.left pair.2 - ep.right pair.1))).bddAbove
@@ -53,12 +73,13 @@ theorem gap_scale : ∃ scale > 0, ∀ first last, first < last →
     (div_le_iff₀ (sub_pos.mpr (ep.ordered hh))).mp
       ((hv (mem_range_self (first, last))).trans (le_max_right ..))⟩
 
-/-- Definition `carrier` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Affine carrier function for episode `idx`, summing `scale * (time - ep.right pos) - 1` over all
+earlier episodes `pos < idx`. -/
 def carrier (scale : ℝ) (idx : Fin count) (time : ℝ) :=
   ∑ pos : Fin count, if pos < idx then scale * (time - ep.right pos) - 1 else 0
 
-/-- Theorem `carrier_affine` in the `Floors` stage of [OpenAI2026Hirsch]. -/
-theorem carrier_affine (scale : ℝ) (idx : Fin count) (time : ℝ) :
+/-- `ep.carrier scale idx` is an affine function of `time`. -/
+private theorem carrier_affine (scale : ℝ) (idx : Fin count) (time : ℝ) :
     (ep.carrier scale idx 1 - ep.carrier scale idx 0) * time + ep.carrier scale idx 0 =
       ep.carrier scale idx time := by
   unfold carrier
@@ -67,8 +88,9 @@ theorem carrier_affine (scale : ℝ) (idx : Fin count) (time : ℝ) :
   intro pos _
   split <;> ring
 
-/-- Theorem `carrier_dominates` in the `Floors` stage of [OpenAI2026Hirsch]. -/
-theorem carrier_dominates {scale : ℝ} (hs : 0 < scale)
+/-- On episode `idx`, `ep.carrier scale idx` exceeds every other episode's carrier by at least `1`.
+-/
+private theorem carrier_dominates {scale : ℝ} (hs : 0 < scale)
     (hg : ∀ first last, first < last → 2 ≤ scale * (ep.left last - ep.right first))
     {idx other : Fin count} (hn : idx ≠ other) {time : ℝ}
       (ht : time ∈ Icc (ep.left idx) (ep.right idx)) :
@@ -107,17 +129,18 @@ end Episodes
 
 namespace Phases
 
-/-- Definition `ramp` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Affine ramp interpolating across `[ph.earlyEnd, ph.lateStart]`, shifted down by `1` on the
+`true` side so the two sides differ by `1` on the late phase. -/
 def ramp (ph : Phases) (side : Bool) (time : ℝ) :=
   (time - ph.earlyEnd) / (ph.lateStart - ph.earlyEnd) - if side then 1 else 0
 
-/-- Theorem `ramp_early` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Both sides of `ph.ramp` are nonpositive throughout the early phase `time ≤ ph.earlyEnd`. -/
 theorem ramp_early (ph : Phases) {time : ℝ} (ht : time ≤ ph.earlyEnd) (side : Bool) :
     ph.ramp side time ≤ 0 := by
   have hh := div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr ht) (sub_nonneg.mpr ph.ordered.le)
   cases side <;> simp [ramp] <;> linarith
 
-/-- Theorem `ramp_late` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Both sides of `ph.ramp` are nonnegative throughout the late phase `ph.lateStart ≤ time`. -/
 theorem ramp_late (ph : Phases) {time : ℝ} (ht : ph.lateStart ≤ time) (side : Bool) :
     0 ≤ ph.ramp side time := by
   have hh : 1 ≤ (time - ph.earlyEnd) / (ph.lateStart - ph.earlyEnd) :=
@@ -128,19 +151,20 @@ end Phases
 
 variable {count buckets : ℕ} [NeZero count]
 
-/-- `Floors` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Scaling parameters for constructing isolated piecewise-linear phase floors over `ep` and
+`phase`. -/
 structure Floors (ep : Episodes count) (phase : Fin count → Fin buckets → Phases) where
-  /-- Field `carrierScale` of `Floors`. -/
+  /-- Positive slope factor for the episode carriers. -/
   carrierScale : ℝ
-  /-- Field `positive` of `Floors`. -/
+  /-- Positivity of `carrierScale`. -/
   positive : 0 < carrierScale
-  /-- Field `gaps` of `Floors`. -/
+  /-- Inter-episode gaps scaled by `carrierScale` are at least `2`. -/
   gaps : ∀ first last, first < last → 2 ≤ carrierScale * (ep.left last - ep.right first)
-  /-- Field `rampBound` of `Floors`. -/
+  /-- Uniform upper bound on all phase ramps over `[0, 1]`. -/
   rampBound : ℝ
-  /-- Field `boundPos` of `Floors`. -/
+  /-- Positivity of `rampBound`. -/
   boundPos : 0 < rampBound
-  /-- Field `bounded` of `Floors`. -/
+  /-- Every phase ramp is bounded above by `rampBound` on `[0, 1]`. -/
   bounded : ∀ idx bucket side time, time ∈ Icc (0 : ℝ) 1 →
     (phase idx bucket).ramp side time ≤ rampBound
 
@@ -149,7 +173,7 @@ namespace Floors
 variable {ep : Episodes count} {phase : Fin count → Fin buckets → Phases}
 
 omit [NeZero count] in
-/-- Theorem `exists_floors` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Every episode sequence and phase family admits a `Floors` parameter witness. -/
 theorem exists_floors (ep : Episodes count) (phase : Fin count → Fin buckets → Phases) :
     Nonempty (Floors ep phase) := by
   obtain ⟨scale, hs, hg⟩ := ep.gap_scale
@@ -164,16 +188,17 @@ theorem exists_floors (ep : Episodes count) (phase : Fin count → Fin buckets �
 
 variable (floors : Floors ep phase)
 
-/-- Definition `base` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Episode-`idx` baseline `1 + rampBound * carrier`, dominating other episodes by at least
+`rampBound`. -/
 def base (idx : Fin count) (time : ℝ) :=
     1 + floors.rampBound * ep.carrier floors.carrierScale idx time
 
-/-- Definition `piece` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Individual affine floor piece indexed by `(episode, includeRamp)`. -/
 def piece (bucket : Fin buckets) (side : Bool) (pos : Fin count × Bool) (time : ℝ) :=
   floors.base pos.1 time + if pos.2 then (phase pos.1 bucket).ramp side time else 0
 
 omit [NeZero count] in
-/-- Theorem `affine` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Every `floors.piece` is an affine function of `time`. -/
 theorem affine (bucket side pos time) :
     (floors.piece bucket side pos 1 - floors.piece bucket side pos 0) * time +
       floors.piece bucket side pos 0 = floors.piece bucket side pos time := by
@@ -182,18 +207,19 @@ theorem affine (bucket side pos time) :
   simp only [Phases.ramp, div_eq_mul_inv]
   split <;> ring
 
-/-- Definition `value` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Convex piecewise-linear floor value defined as the maximum over all affine pieces. -/
 def value (bucket : Fin buckets) (side : Bool) (time : ℝ) : ℝ :=
   Finset.univ.sup' Finset.univ_nonempty (fun pos => floors.piece bucket side pos time)
 
-/-- Theorem `lower` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Every floor value is at least `1` everywhere. -/
 theorem lower (bucket side time) : 1 ≤ floors.value bucket side time := by
   have hh := Finset.le_sup' (fun pos => floors.piece bucket side pos time)
     (Finset.mem_univ (0, false))
   change floors.piece bucket side (0, false) time ≤ floors.value bucket side time at hh
   simpa [piece, base, Episodes.carrier] using hh
 
-/-- Theorem `upper` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- Existence of a uniform cap `cap ≥ 1` bounding `floors.value` across all buckets, sides, and
+times in `[0, 1]`. -/
 theorem upper :
     ∃ cap ≥ 1, ∀ bucket side time, time ∈ Icc (0 : ℝ) 1 →
       floors.value bucket side time ≤ cap := by
@@ -213,7 +239,8 @@ theorem upper :
   exact ⟨max 1 cap, le_max_left .., fun bucket side time ht =>
     ((hv (bucket, side) time ht).trans (hb (mem_range_self _))).trans (le_max_right ..)⟩
 
-/-- Theorem `on_episode` in the `Floors` stage of [OpenAI2026Hirsch]. -/
+/-- On episode `idx`, only the `idx`-th pieces attain the maximum, so `floors.value` equals
+`floors.base idx time + max 0 ((phase idx bucket).ramp side time)`. -/
 theorem on_episode (idx bucket side) {time : ℝ} (ht : time ∈ Icc (ep.left idx) (ep.right idx)) :
     floors.value bucket side time =
       floors.base idx time + max 0 ((phase idx bucket).ramp side time) := by

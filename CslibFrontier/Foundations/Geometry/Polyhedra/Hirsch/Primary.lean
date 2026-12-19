@@ -10,18 +10,23 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Multiscale
 
 /-!
-# Hirsch construction: `Primary`
+# From the primary potential lemma to numerical layers
 
-Formalizes the `Primary` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the single-scale potential interface `Cslib.Polyhedra.Hirsch.Layer.PrimaryLemma` and proves
+the conditional reduction `Cslib.Polyhedra.Hirsch.Layer.numerical_of_primary : PrimaryLemma →
+NumericalLayers`. Given a hitting sample from `Law.many_samples`, an `h`-level potential hierarchy
+is colored by `(sample index, bit-mask reading)` tuples (`Hierarchy.color`), reindexed into
+`Fin (b ^ h)` via `Emissions.map`, and passed through `PaletteTheorem` to `NumericalLayers`.
 
 ## Main definitions
 
-* `Color`, `PrimaryLemma`.
+* `Cslib.Polyhedra.Hirsch.Layer.PrimaryLemma`: existence, for every `m > 0`, of a finite law `p`
+  and parameters `(b, bits, chance, D)` yielding a single-scale `World.Potential` of branching
+  factor `b ^ m` on every world and width `≥ 3`.
 
 ## Main results
 
-* `Hierarchy.color`, `Emissions.map`, `palette_of_primary`, `numerical_of_primary`,
-  `main_of_primary`, `excess_of_primary`, and 1 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.numerical_of_primary`: `PrimaryLemma` implies `NumericalLayers`.
 
 ## Implementation notes
 
@@ -45,11 +50,14 @@ namespace World
 variable {X Ω : Type*} [Fintype Ω] {D base bits chance h k : ℕ} [NeZero base] [NeZero bits]
   {p : Law Ω} {w : World X (base ^ h * (k + 2))}
 
-/-- Definition `Color` in the `Primary` stage of [OpenAI2026Hirsch]. -/
-abbrev Color (chance bits h : ℕ) := Fin ((2 * chance) ^ h) × (Fin h → Fin bits × Bool)
+/-- Emission color alphabet pairing a hitting-sample index in `Fin ((2 * chance) ^ h)` with `h`
+queried `(bit position, bit value)` pairs. -/
+private abbrev Color (chance bits h : ℕ) := Fin ((2 * chance) ^ h) × (Fin h → Fin bits × Bool)
 
-/-- Theorem `Hierarchy.color` in the `Primary` stage of [OpenAI2026Hirsch]. -/
-theorem Hierarchy.color (seq : Hierarchy w p chance D) (key : Address base bits) (hc : 0 < chance)
+/-- Turns an `h`-level potential hierarchy and a hitting sample for `p` into
+`(h * (D + 1) + 1)`-turn emissions valued in `Color chance bits h`. -/
+private theorem Hierarchy.color (seq : Hierarchy w p chance D) (key : Address base bits) (hc
+    : 0 < chance)
     {sample : Fin ((2 * chance) ^ h) → Fin h → Ω} (hit : p.Hits chance h sample) :
     Nonempty (w.Emissions (Color chance bits h) (h * (D + 1) + 1)) := by
   classical
@@ -84,8 +92,9 @@ theorem Hierarchy.color (seq : Hierarchy w p chance D) (key : Address base bits)
     · rw [hm] at hv
       exact (hh hv).elim
 
-/-- Theorem `Emissions.map` in the `Primary` stage of [OpenAI2026Hirsch]. -/
-theorem Emissions.map {X A B : Type*} {L k D : ℕ} {w : World X (L * (k + 2))}
+/-- Post-composing an emission scheme with an injection `f : A ↪ B` yields a `B`-valued emission
+scheme with the same turn bound `D`. -/
+private theorem Emissions.map {X A B : Type*} {L k D : ℕ} {w : World X (L * (k + 2))}
     (col : w.Emissions A D) (f : A ↪ B) : Nonempty (w.Emissions B D) := by
   refine ⟨⟨fun x => (col.emit x).map f, ?_, ?_⟩⟩
   · intro s j x hx
@@ -100,15 +109,19 @@ theorem Emissions.map {X A B : Type*} {L k D : ℕ} {w : World X (L * (k + 2))}
 
 end World
 
-/-- Definition `PrimaryLemma` in the `Primary` stage of [OpenAI2026Hirsch]. -/
+/-- Primary single-scale potential interface: for every `m > 0`, there exist `b ≥ 2`, `bits > 0`,
+`chance > 0`, `D`, and a finite law `p : Law Ω` satisfying `b ^ m ≤ 2 ^ bits` and
+`(2 * chance) * (bits * 2) ≤ b` such that every world and width `≥ 3` admits a `Potential` of
+branching factor `b ^ m`. -/
 def PrimaryLemma : Prop :=
   ∀ m : ℕ, 0 < m → ∃ b bits chance D : ℕ, 2 ≤ b ∧ 0 < bits ∧ 0 < chance ∧
     b ^ m ≤ 2 ^ bits ∧ (2 * chance) * (bits * 2) ≤ b ∧
     ∃ (Ω : Type) (_ : Fintype Ω) (p : Law Ω), ∀ (X : Type) n (w : World X n) width,
       3 ≤ width → Nonempty (w.Potential p chance D width (b ^ m))
 
-/-- Theorem `palette_of_primary` in the `Primary` stage of [OpenAI2026Hirsch]. -/
-theorem palette_of_primary (input : PrimaryLemma) : PaletteTheorem := by
+/-- `PrimaryLemma` implies `PaletteTheorem` by building an `h`-level potential hierarchy at a
+sufficiently large height `h` and coloring it via `Hierarchy.color`. -/
+private theorem palette_of_primary (input : PrimaryLemma) : PaletteTheorem := by
   intro m hm threshold
   obtain ⟨b, bits, chance, D, hb, hbits, hc, hkey, hsize, Ω, inst, p, hs⟩ := input m hm
   let : NeZero (b ^ m) := ⟨by positivity⟩
@@ -131,24 +144,8 @@ theorem palette_of_primary (input : PrimaryLemma) : PaletteTheorem := by
     simpa [World.Color, mul_pow] using Nat.pow_le_pow_left hsize h
   exact col.map ((Fintype.equivFin _).toEmbedding.trans (Fin.castLEEmb hcard))
 
-/-- Theorem `numerical_of_primary` in the `Primary` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional reduction from `PrimaryLemma` to `NumericalLayers`. -/
 theorem numerical_of_primary (input : PrimaryLemma) : NumericalLayers :=
   numerical_of_palette (palette_of_primary input)
 
 end Cslib.Polyhedra.Hirsch.Layer
-
-namespace Cslib.Polyhedra.Hirsch
-
-/-- Theorem `main_of_primary` in the `Primary` stage of [OpenAI2026Hirsch]. -/
-theorem main_of_primary (input : Layer.PrimaryLemma) : MainTheorem :=
-  main_of_numerical (Layer.numerical_of_primary input)
-
-/-- Theorem `excess_of_primary` in the `Primary` stage of [OpenAI2026Hirsch]. -/
-theorem excess_of_primary (input : Layer.PrimaryLemma) : ExcessTheorem :=
-  excess_of_numerical (Layer.numerical_of_primary input)
-
-/-- Theorem `not_polynomialHirsch_of_primary` in the `Primary` stage of [OpenAI2026Hirsch]. -/
-theorem not_polynomialHirsch_of_primary (input : Layer.PrimaryLemma) : ¬ PolynomialHirsch :=
-  not_polynomialHirsch_of_main (main_of_primary input)
-
-end Cslib.Polyhedra.Hirsch

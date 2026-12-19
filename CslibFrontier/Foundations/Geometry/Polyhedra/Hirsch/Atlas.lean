@@ -10,17 +10,29 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Carriers
 
 /-!
-# Hirsch construction: `Atlas`
+# Coarse-cut atlases and cross-block patching
 
-Formalizes the `Atlas` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines `Cslib.Polyhedra.Hirsch.Layer.Atlas`—a point-indexed family of site-identifying coarse cuts
+with within-block separating affine minorants—shows that sufficiently small shift perturbations
+preserve strict separation (`Cslib.Polyhedra.Hirsch.Layer.Atlas.ready`), and patches within-block
+cut minorants across all blocks via a carrier lift (`Cslib.Polyhedra.Hirsch.Layer.coarse_patch`) in
+[OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Atlas`, `Ready`.
+* `Cslib.Polyhedra.Hirsch.Layer.Atlas`: family of at most `C` nonnegative coarse cuts per point
+  whose region extreme points identify `site t` and whose cuts admit within-block minorants.
+* `Cslib.Polyhedra.Hirsch.Layer.Atlas.Ready`: shift-perturbed within-block minorant condition for
+  masked coarse cuts `replace M c mask`.
 
 ## Main results
 
-* `ready`, `bounded`, `coarse_lower`, `coarse_patch`.
+* `Cslib.Polyhedra.Hirsch.Layer.Atlas.ready`: `atlas.Ready M sigma g` holds for all `sigma`
+  sufficiently close to `0` on a finite domain.
+* `Cslib.Polyhedra.Hirsch.Layer.Atlas.bounded`: uniform positive upper bound `M` on all entries of
+  all cut vectors in an atlas over a finite domain.
+* `Cslib.Polyhedra.Hirsch.Layer.coarse_patch`: lifts a within-block separating line for a masked
+  coarse cut via a `Carrier` into a globally separating line across all probes `s ≠ t`.
 
 ## Implementation notes
 
@@ -43,17 +55,19 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 variable {T : Type*} {L V C : ℕ} {code : Bundles L V}
   {time : T → ℝ} {block : T → ℕ} {site : T → Fin L}
 
-/-- `Atlas` in the `Atlas` stage of [OpenAI2026Hirsch]. -/
+/-- Family of at most `C` coarse cuts per point whose region extreme points identify `site t` and
+whose cuts admit within-block strictly separating affine minorants. -/
 structure Atlas (code : Bundles L V) (time : T → ℝ) (block : T → ℕ) (site : T → Fin L) (C : ℕ) where
-  /-- Field `cuts` of `Atlas`. -/
+  /-- Finite set of coarse cut weight vectors assigned to each point `t`. -/
   cuts : T → Finset (Values V)
-  /-- Field `count` of `Atlas`. -/
+  /-- Upper bound `C` on the number of coarse cuts at each point. -/
   count : ∀ t, (cuts t).card ≤ C
-  /-- Field `weights` of `Atlas`. -/
+  /-- Every coarse cut vector is entrywise nonnegative with strictly positive coordinate sum. -/
   weights : ∀ t c, c ∈ cuts t → 0 ≤ c ∧ 0 < dot c 1
-  /-- Field `identifies` of `Atlas`. -/
+  /-- Every extreme point of `(region (cuts t)).body` identifies `site t` under `code`. -/
   identifies : ∀ t y, y ∈ (region (cuts t)).body.extremePoints ℝ → code.Identifies (site t) y
-  /-- Field `minorant` of `Atlas`. -/
+  /-- Each cut `c ∈ cuts t` has an affine line equal to `1` at `time t` and strictly separated
+  below `dot c` on `(region (cuts s)).body` for every distinct point `s` in the same block. -/
   minorant : ∀ t c, c ∈ cuts t → ∃ f : Line, f (time t) = 1 ∧
     ∀ s, block s = block t → s ≠ t → ∃ d, f (time s) < d ∧ ∀ w ∈ (region (cuts s)).body, d ≤ dot c w
 
@@ -61,14 +75,16 @@ namespace Atlas
 
 variable (atlas : Atlas code time block site C)
 
-/-- Definition `Ready` in the `Atlas` stage of [OpenAI2026Hirsch]. -/
+/-- Perturbed minorant condition: each masked cut `v = replace M c mask` at `t` admits an affine
+line hitting `1 + (sigma * g t) * dot v 1` at `time t` and staying strictly below `dot c` on
+`(region (atlas.cuts s)).body` for all other same-block points `s`. -/
 def Ready (M sigma : ℝ) (g : T → ℝ) : Prop :=
   ∀ t c, c ∈ atlas.cuts t → ∀ mask,
     let v := replace M c mask
     ∃ f : Line, f (time t) = 1 + (sigma * g t) * dot v 1 ∧
       ∀ s, block s = block t → s ≠ t → ∀ w ∈ (region (atlas.cuts s)).body, f (time s) < dot c w
 
-/-- Theorem `ready` in the `Atlas` stage of [OpenAI2026Hirsch]. -/
+/-- On a finite domain, `atlas.Ready M sigma g` holds for all sufficiently small `sigma`. -/
 theorem ready [Finite T] (M : ℝ) (g : T → ℝ) : ∀ᶠ sigma in 𝓝 (0 : ℝ), atlas.Ready M sigma g := by
   have ev : ∀ᶠ sigma in 𝓝 (0 : ℝ), ∀ t (c : ↥(atlas.cuts t)) (mask : Fin V → Bool),
       ∃ f : Line, f (time t) = 1 + (sigma * g t) * dot (replace M c.val mask) 1 ∧
@@ -97,7 +113,7 @@ theorem ready [Finite T] (M : ℝ) (g : T → ℝ) : ∀ᶠ sigma in 𝓝 (0 : �
     · simpa only [Line.add_apply, Line.const_apply] using hs
   exact ev.mono (fun _ hh t c hc => hh t ⟨c, hc⟩)
 
-/-- Theorem `bounded` in the `Atlas` stage of [OpenAI2026Hirsch]. -/
+/-- On a finite domain, there exists `M > 0` bounding every entry of every cut in `atlas.cuts`. -/
 theorem bounded [Finite T] : ∃ M > 0, ∀ t c, c ∈ atlas.cuts t → ∀ l, c l ≤ M := by
   let f := fun a : Σ t, ↥(atlas.cuts t) × Fin V => a.2.1.val a.2.2
   obtain ⟨K, hK⟩ := (Set.finite_range f).bddAbove
@@ -106,8 +122,10 @@ theorem bounded [Finite T] : ∃ M > 0, ∀ t c, c ∈ atlas.cuts t → ∀ l, c
 
 end Atlas
 
-/-- Theorem `coarse_lower` in the `Atlas` stage of [OpenAI2026Hirsch]. -/
-theorem coarse_lower {par : Parameters code} (data : SampleData par) {D : ℝ} {w c v : Values V}
+/-- Bounds `dot v w` below by `dot c (scaled par.M (adjusted data D w)) + dot v 1 / 2 * D`
+whenever `0 ≤ c ≤ v` and every `w l ≥ D / 2`. -/
+private theorem coarse_lower {par : Parameters code} (data : SampleData par) {D : ℝ} {w c v
+    : Values V}
     (hc : 0 ≤ c) (hcv : c ≤ v) (hw : ∀ l, D / 2 ≤ w l) :
     dot c (scaled par.M (adjusted data D w)) + dot v 1 / 2 * D ≤ dot v w := by
   let z := adjusted data D w
@@ -129,7 +147,8 @@ theorem coarse_lower {par : Parameters code} (data : SampleData par) {D : ℝ} {
   change dot c y + _ ≤ _
   linarith
 
-/-- Theorem `coarse_patch` in the `Atlas` stage of [OpenAI2026Hirsch]. -/
+/-- Lifts a within-block separating line `f` for a masked coarse cut `v = replace par.M c mask`
+via a `Carrier` into a globally separating line across all `s ≠ t` for sufficiently large `a`. -/
 theorem coarse_patch [Finite T] (carrier : Carrier time block) (R : ℝ) (hr : 0 ≤ R)
     {par : Parameters code} (data : T → SampleData par) (t : T) (c : Values V)
     (hc : 0 ≤ c) (hp : 0 < dot c 1) (hm : ∀ l, c l ≤ par.M) (mask : Fin V → Bool)

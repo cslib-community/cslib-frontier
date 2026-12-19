@@ -10,18 +10,30 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Direction
 
 /-!
-# Hirsch construction: `Cluster`
+# Area ordering, locality of covers, and joining covering caps
 
-Formalizes the `Cluster` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Establishes the subadditivity of covering-probability caps across ordered disjoint areas in
+[OpenAI2026Hirsch]. Defines the directional area order
+`Cslib.Polyhedra.Hirsch.Layer.Board.Round.Precedes` and the local probability-cap structure
+`Cslib.Polyhedra.Hirsch.Layer.Board.Round.Cap`, proving via coin independence that caps on
+`Precedes`-ordered areas reading disjoint coin sets combine additively in
+`Cslib.Polyhedra.Hirsch.Layer.Board.Round.Cap.join`.
 
 ## Main definitions
 
-* `portion`, `Precedes`, `restrict`, `Cap`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Round.Precedes`: strict directional ordering between two
+  sets of board places.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Round.Cap`: bundle asserting that selection inside `area`
+  reads coin bits in `S` and covers `d`-tests with probability at most `U`.
 
 ## Main results
 
-* `selected`, `Trip.portion`, `Trip.join`, `Trip.exits`, `Precedes.disjoint`, `Precedes.ends`, and
-  3 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Round.Precedes.disjoint`: `Precedes`-ordered areas are
+  disjoint.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Round.reads_cover`: a `d`-cover event at `i` reads only
+  coin bits in `S` whenever lower-rank membership in `area` reads `S`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Round.Cap.join`: joins caps on `Precedes`-ordered areas
+  with disjoint coin supports `S` and `T` into a cap on `A ∪ B` with bound `U + V`.
 
 ## Implementation notes
 
@@ -44,8 +56,9 @@ namespace Coins
 variable {Bit I : Type*} [Fintype Bit] [DecidableEq Bit] [Finite I] (coin : Coins Bit)
 
 open Classical in
-/-- Theorem `selected` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
-theorem selected {S : Set Bit} {pick : Table Bit → Option I} (hp : Table.Reads S pick)
+/-- If a selector `pick` reads `S` and each event `ev i` reads `Sᶜ` with probability at most `U`,
+then the event that `pick` selects some `i` satisfying `ev i` has probability at most `U`. -/
+private theorem selected {S : Set Bit} {pick : Table Bit → Option I} (hp : Table.Reads S pick)
     (ev : I → Table Bit → Prop) {U : ℝ} (hu : 0 ≤ U)
     (hh : ∀ i, Table.Reads Sᶜ (ev i) ∧ coin.law.prob (ev i) ≤ U) :
     coin.law.prob (fun x => ∃ i, pick x = some i ∧ ev i x) ≤ U := by
@@ -79,12 +92,12 @@ variable {I : Type*} {n : ℕ} {w : Board I n} {r : w.Round} {d : Bool} {area A 
   {i j : I} {b : Budget} {l : List I}
 
 open Classical in
-/-- Definition `portion` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
-def portion (area : Set ℕ) (b : Budget) : Budget := fun x => if x / 3 ∈ area then b x else 0
+/-- Restricts a layer budget `b` to layers whose board place lies in `area`. -/
+private def portion (area : Set ℕ) (b : Budget) : Budget := fun x => if x / 3 ∈ area then b x else 0
 
 open Classical in
-/-- Theorem `Trip.portion` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
-theorem Trip.portion (ht : r.Trip area i j b l) : r.Trip area i j (portion area b) l := by
+/-- A trip inside `area` uses only the `portion area b` of its budget `b`. -/
+private theorem Trip.portion (ht : r.Trip area i j b l) : r.Trip area i j (portion area b) l := by
   induction ht with
   | nil => exact .nil
   | @go i j k d b a path hi hm ha ht ih =>
@@ -96,8 +109,9 @@ theorem Trip.portion (ht : r.Trip area i j b l) : r.Trip area i j (portion area 
       simp [Round.portion, hx, atLayer, hh]
 
 open Classical in
-/-- Theorem `Trip.join` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
-theorem Trip.join {k : I} {path : List I} (ht : r.Trip A i j b l) (hu : r.Trip B j k b path)
+/-- Concatenates trips inside disjoint areas `A` and `B` into a trip in `A ∪ B` with the same
+budget `b`. -/
+private theorem Trip.join {k : I} {path : List I} (ht : r.Trip A i j b l) (hu : r.Trip B j k b path)
     (hd : Disjoint A B) : r.Trip (A ∪ B) i k b (l ++ path) := by
   apply ((ht.portion.widen Set.subset_union_left).append
     (hu.portion.widen Set.subset_union_right)).more
@@ -109,8 +123,9 @@ theorem Trip.join {k : I} {path : List I} (ht : r.Trip A i j b l) (hu : r.Trip B
     split <;> omega
 
 open Classical in
-/-- Theorem `Trip.exits` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
-theorem Trip.exits (ht : r.Trip area i j b l) (hi : w.place i ∈ area)
+/-- A trip starting inside `area` and ending outside `area` on a `(!d)`-shore exits from an
+adjacent place in `area` along direction `d`. -/
+private theorem Trip.exits (ht : r.Trip area i j b l) (hi : w.place i ∈ area)
     (hj : w.place j ∉ area) (hs : w.Shore (!d) j) :
     ∃ x ∈ area, if d then x + 1 = w.place j else w.place j + 1 = x := by
   induction ht with
@@ -131,17 +146,19 @@ theorem Trip.exits (ht : r.Trip area i j b l) (hi : w.place i ∈ area)
         w.place i from congrArg (· / 3) (r.localJump _ _ _ jump).2.1).symm ▸ hi)).elim
 
 open Classical in
-/-- Definition `Precedes` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
+/-- Strict directional ordering between place sets `A` and `B`: every `x ∈ A` lies strictly
+before every `y ∈ B` in direction `d`. -/
 def Precedes (d : Bool) (A B : Set ℕ) := ∀ x ∈ A, ∀ y ∈ B, if d then x < y else y < x
 
 open Classical in
-/-- Theorem `Precedes.disjoint` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
+/-- Place sets ordered by `Precedes d A B` are disjoint. -/
 theorem Precedes.disjoint (h : Precedes d A B) : Disjoint A B :=
   Set.disjoint_left.mpr fun x hx hy => by have := h x hx x hy; split at this <;> omega
 
 open Classical in
-/-- Theorem `Precedes.ends` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
-theorem Precedes.ends (h : Precedes d A B) (hi : w.place i ∈ B)
+/-- A `d`-endpoint of a trip inside `B` remains a `d`-endpoint in `A ∪ B` when `A` precedes `B`
+in direction `d`. -/
+private theorem Precedes.ends (h : Precedes d A B) (hi : w.place i ∈ B)
     (ht : r.Trip B i j b l) (he : Ends w B d j) : Ends w (A ∪ B) d j := by
   rcases he with ⟨hj, hn⟩ | ⟨hj, hs⟩
   · exact .inl ⟨.inr hj, hn⟩
@@ -153,12 +170,13 @@ theorem Precedes.ends (h : Precedes d A B) (hi : w.place i ∈ B)
   exact .inr ⟨fun hh => hh.elim hn hj, hs⟩
 
 open Classical in
-/-- Definition `restrict` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
-def restrict (w : Board I n) (area : Set ℕ) (s : Finset I) := s.filter fun g => w.place g ∈ area
+/-- Filters a key finset `s` to keys whose board place lies in `area`. -/
+private def restrict (w : Board I n) (area : Set ℕ) (s : Finset I)
+    := s.filter fun g => w.place g ∈ area
 
 open Classical in
-/-- Theorem `Trip.hit` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
-theorem Trip.hit (ht : r.Trip area i j b l) (s : Finset I) :
+/-- Hitting a trip inside `area` depends only on the keys of `s` located in `area`. -/
+private theorem Trip.hit (ht : r.Trip area i j b l) (s : Finset I) :
     Trial.Hit (restrict w area s) l ↔ Trial.Hit s l :=
   ⟨fun h => h.mono (Finset.filter_subset ..), fun ⟨g, hg, hm⟩ =>
     ⟨g, hg, Finset.mem_filter.mpr ⟨hm, (ht.member hg).1⟩⟩⟩
@@ -168,7 +186,8 @@ variable {Bit : Type*} [Fintype Bit] [DecidableEq Bit] [Finite I] {coin : Coins 
 
 open Classical in
 omit [Fintype Bit] [DecidableEq Bit] [Finite I] in
-/-- Theorem `reads_cover` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
+/-- The covering event `r.Cover area d R a i` reads `S` whenever selection membership reads `S`
+for every vertex in `area` of rank strictly below `w.rank i`. -/
 theorem reads_cover {S : Set Bit}
     (read : ∀ g, w.place g ∈ area → w.rank g < w.rank i → Table.Reads S (fun x => g ∈ a x)) :
     Table.Reads S (r.Cover area d R a i) := by
@@ -181,18 +200,20 @@ theorem reads_cover {S : Set Bit}
   exact propext ⟨fun hc l hl => (eq l hl).mp (hc l hl), fun hc l hl => (eq l hl).mpr (hc l hl)⟩
 
 open Classical in
-/-- `Cap` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
+/-- Local covering-probability cap `U` on `area` for a selector `a` whose membership inside
+`area` depends only on coin bits in `S`. -/
 structure Cap (coin : Coins Bit) (r : w.Round) (d : Bool) (R : ℕ) (a : Table Bit → Finset I)
     (area : Set ℕ) (S : Set Bit) (U : ℝ) : Prop where
-  /-- Field `nonneg` of `Cap`. -/
+  /-- Nonnegativity of the covering-probability cap `U`. -/
   nonneg : 0 ≤ U
-  /-- Field `reads` of `Cap`. -/
+  /-- Selection membership for every vertex in `area` reads only coin bits in `S`. -/
   reads : ∀ i, w.place i ∈ area → Table.Reads S (fun x => i ∈ a x)
-  /-- Field `bound` of `Cap`. -/
+  /-- Every vertex in `area` has `d`-covering probability at most `U`. -/
   bound : ∀ i, w.place i ∈ area → coin.law.prob (r.Cover area d R a i) ≤ U
 
 open Classical in
-/-- Theorem `Cap.join` in the `Cluster` stage of [OpenAI2026Hirsch]. -/
+/-- Combines caps on `Precedes d A B`-ordered areas reading disjoint coin sets `S` and `T` into
+a cap on `A ∪ B` reading `S ∪ T` with bound `U + V`. -/
 theorem Cap.join {S T : Set Bit} {U V : ℝ} (ha : Cap coin r d R a A S U)
     (hb : Cap coin r d R a B T V)
     (h : Precedes d A B) (hd : Disjoint S T) : Cap coin r d R a (A ∪ B) (S ∪ T) (U + V) := by

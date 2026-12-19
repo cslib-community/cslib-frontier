@@ -10,22 +10,30 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Slots
 
 /-!
-# Hirsch construction: `ResourceTransfer`
+# Admissibility transfer from a machine to its resource system
 
-Formalizes the `ResourceTransfer` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the admissible spacetime region `Machine.region limit` of a
+`Cslib.Polyhedra.Hirsch.Machine` and proves the resource transfer theorem
+(`Machine.resource_transfer`): whenever `pt ∈ mach.region limit` lies in `[0, 1]`, scheduler slacks
+are `tol`-controlled, `mach.client` is `Large limit`, and `bucket` satisfies `Probe`, the bucket is
+`Active` at `pt` and its decoded point `mach.resource bucket pt` lies in the admissible region of
+`mach.cp.res`.
 
 ## Main definitions
 
-* `region`.
+* `Cslib.Polyhedra.Hirsch.Machine.region`: admissible spacetime locus
+  `mach.block.admissible mach.prog.viable limit` of the machine blocking system.
 
 ## Main results
 
-* `variation_selected`, `resource_transfer`.
+* `Cslib.Polyhedra.Hirsch.Machine.resource_transfer`: transfers machine admissibility at a probed
+  time slice to `mach.cp.res.admissible mach.client.viable limit` and certifies `mach.Active pt
+  bucket`.
 
 ## Implementation notes
 
 Ported from `OAI.Geometry.Hirsch.ResourceTransfer` of [OpenAI2026Hirsch]
-  (source revision `3344da5`).
+(source revision `3344da5`).
 
 ## References
 
@@ -42,11 +50,13 @@ namespace Cslib.Polyhedra.Hirsch.Machine
 
 variable (mach : Machine) {pt : mach.Point} {bucket : mach.Bucket} {limit : ℕ}
 
-/-- Definition `region` in the `ResourceTransfer` stage of [OpenAI2026Hirsch]. -/
+/-- Admissible spacetime region `mach.block.admissible mach.prog.viable limit` of `mach`. -/
 def region (limit : ℕ) := mach.block.admissible mach.prog.viable limit
 
-/-- Theorem `variation_selected` in the `ResourceTransfer` stage of [OpenAI2026Hirsch]. -/
-theorem variation_selected (hp : pt ∈ mach.block.system.body) {dir : Vec mach.client.Coord}
+/-- Embedding a scheduler perturbation `delta` matching `paint.variation bucket · dir` on
+`mach.selected pt` produces an active-row nullspace direction whenever `dir` lies in the active
+resource directions of `bucket`. -/
+private theorem variation_selected (hp : pt ∈ mach.block.system.body) {dir : Vec mach.client.Coord}
     (hd : dir ∈ (mach.cp.res.slice 0).directions
       (mach.cp.res.system.active (mach.resource bucket pt)))
     {delta : Vec mach.sched.prog.Coord}
@@ -85,7 +95,9 @@ theorem variation_selected (hp : pt ∈ mach.block.system.body) {dir : Vec mach.
     · rw [← map_zero (mach.cp.res.coeff _)]
       exact mach.cp.res.local_eq src (fun idx hi => by simpa [hb] using hv idx hi)
 
-/-- Theorem `resource_transfer` in the `ResourceTransfer` stage of [OpenAI2026Hirsch]. -/
+/-- At a controlled, probed point `pt ∈ mach.region limit` with `pt.1 ∈ [0, 1]` and
+`mach.client.Large limit`, lifts resource nullspace directions via `Coloring.lift` to prove both
+`mach.Active pt bucket` and `mach.resource bucket pt ∈ mach.cp.res.admissible`. -/
 theorem resource_transfer {tol : ℝ} (ht : 0 < tol) (controlled : mach.Controlled tol)
     (large : mach.client.Large limit) (hp : pt ∈ mach.region limit) (hx : pt.1 ∈ Icc (0 : ℝ) 1)
     (probe : mach.paint.Probe bucket pt.1 tol) :

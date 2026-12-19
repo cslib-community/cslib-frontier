@@ -10,18 +10,28 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Barriers
 
 /-!
-# Hirsch construction: `JointGates`
+# From reliable barrier rules to resamplable `Trial.Gates`
 
-Formalizes the `JointGates` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Bridges coin-based `Rules.Reliable` instances from `Barriers` to the abstract `Trial.Gates` and
+`Trial.Gates.Resample` interfaces. Uses union bounds over `ok`-failures before and after site
+resampling to prove joint passage lower bounds (`Reliable.passage`), construct `Reliable.gates`,
+and witness `Reliable.resample` at every site in [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Reliable.gates`.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.Reliable.gates`: packages a reliable screened rule
+  system as a `Trial.Gates` instance with passage constant `gamma` and screen threshold
+  `thr.value K`.
 
 ## Main results
 
-* `Reliable.failures`, `Reliable.joint`, `Reliable.passage`, `compatible_of_possible`,
-  `Reliable.resample`.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.Reliable.passage`: lower bound
+  `gamma * raw.pins.weight s` on the probability that a compatible set `s` of size at most `K`
+  passes all rules.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.compatible_of_possible`: any key set realizable inside
+  `rule.pass` is compatible with each of its members.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Rules.Reliable.resample`: existence of a
+  `Trial.Gates.Resample` coupling at any site via `coin.two` and `raw.after`.
 
 ## Implementation notes
 
@@ -46,8 +56,9 @@ variable {Bit I Z : Type*} [Fintype Bit] [DecidableEq Bit] [Fintype I]
 
 open Classical in
 include hr hk hc in
-/-- Theorem `Reliable.failures` in the `JointGates` stage of [OpenAI2026Hirsch]. -/
-theorem Reliable.failures (site : Z) :
+/-- Bounds the probability under `coin.two` that `s` succeeds in `raw.pins` while some `g ∈ s`
+fails `rule.ok` either before or after resampling `site`. -/
+private theorem Reliable.failures (site : Z) :
     coin.two.prob (fun x => ∃ g ∈ s, s ⊆ raw.pins.success x.1 ∧
       (¬rule.ok g x.1 ∨ ¬rule.ok g (raw.after place site x))) ≤ 2 * K * loss * raw.pins.weight s :=
         by
@@ -84,8 +95,9 @@ theorem Reliable.failures (site : Z) :
 
 open Classical in
 include hr hk hc in
-/-- Theorem `Reliable.joint` in the `JointGates` stage of [OpenAI2026Hirsch]. -/
-theorem Reliable.joint (site : Z) (hg : gamma ≤ margin ^ K - 2 * K * loss) :
+/-- Lower bound on the joint probability under `coin.two` that `s` passes `rule` before
+resampling `site` and all keys of `s` outside `site` continue to pass afterward. -/
+private theorem Reliable.joint (site : Z) (hg : gamma ≤ margin ^ K - 2 * K * loss) :
     gamma * raw.pins.weight s ≤ coin.two.prob (fun x => s ⊆ rule.pass x.1 ∧
       ∀ g ∈ s, place g ≠ site → g ∈ rule.pass (raw.after place site x)) := by
   let start := fun x => s ⊆ raw.pins.success x ∧ ∀ g ∈ s, All (rule.barriers g) x
@@ -113,14 +125,15 @@ theorem Reliable.joint (site : Z) (hg : gamma ≤ margin ^ K - 2 * K * loss) :
 
 open Classical in
 include hr hk hc in
-/-- Theorem `Reliable.passage` in the `JointGates` stage of [OpenAI2026Hirsch]. -/
+/-- Lower bound `gamma * raw.pins.weight s` on the probability that a compatible set `s` of size
+at most `K` lies inside `rule.pass`. -/
 theorem Reliable.passage [Nonempty Z] (hg : gamma ≤ margin ^ K - 2 * K * loss) :
     gamma * raw.pins.weight s ≤ coin.law.prob (fun x => s ⊆ rule.pass x) := by
   rw [← coin.law.tensor_first coin.law (fun x => s ⊆ rule.pass x)]
   exact (hr.joint hk hc (Classical.arbitrary Z) hg).trans (coin.two.mono (fun _ h => h.1))
 
 open Classical in
-/-- Theorem `compatible_of_possible` in the `JointGates` stage of [OpenAI2026Hirsch]. -/
+/-- If `s ⊆ rule.pass x` for some configuration `x`, then `s` is compatible with every `g ∈ s`. -/
 theorem compatible_of_possible (hs : ∃ x, s ⊆ rule.pass x) : ∀ g ∈ s, rule.Compatible place s g :=
     by
   obtain ⟨x, hx⟩ := hs
@@ -130,7 +143,8 @@ variable [Nonempty Z] (hg : gamma ≤ margin ^ K - 2 * K * loss) (thr : Threshol
   (bad : I → Table Bit → Prop) (screened : ∀ g x, rule.ok g x → raw.pins.Screen thr (bad g) x)
 
 open Classical in
-/-- Definition `Reliable.gates` in the `JointGates` stage of [OpenAI2026Hirsch]. -/
+/-- The `Trial.Gates` instance induced by a reliable rule system whose `ok` predicate implies
+`raw.pins.Screen thr (bad g)`. -/
 def Reliable.gates : Trial.Gates raw.pins place K gamma (thr.value K) where
   pass := rule.pass
   pinned _ := Finset.filter_subset ..
@@ -141,7 +155,8 @@ def Reliable.gates : Trial.Gates raw.pins place K gamma (thr.value K) where
     (hs.trans (Finset.filter_subset ..)) hk).trans (thr.mono hk)
 
 open Classical in
-/-- Theorem `Reliable.resample` in the `JointGates` stage of [OpenAI2026Hirsch]. -/
+/-- Exhibits a `Trial.Gates.Resample` structure at `site` for `hr.gates` using `coin.two` and
+site-local resampling `raw.after`. -/
 theorem Reliable.resample (site : Z) : Nonempty ((hr.gates hg thr bad screened).Resample site) := by
   refine ⟨{
     Resp := Table Bit × Table Bit, law := coin.two, before := Prod.fst, after :=

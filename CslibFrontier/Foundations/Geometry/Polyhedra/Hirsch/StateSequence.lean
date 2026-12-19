@@ -10,18 +10,37 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.StateCuts
 
 /-!
-# Hirsch construction: `StateSequence`
+# Contracting state sequences and the discrete maximum principle
 
-Formalizes the `StateSequence` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the micro-slot indexing `Cslib.Polyhedra.Hirsch.Layer.micro`, the contracting state-sequence
+interface `Cslib.Polyhedra.Hirsch.Layer.StateSequence`, and the numerical layer hypothesis
+`Cslib.Polyhedra.Hirsch.Layer.NumericalLayers`. Proves coordinatewise power amplification
+(`StateSequence.power`) and the discrete maximum principle (`StateSequence.min_middle`) for minimum
+linear-functional values `StateSequence.minVal` in [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `micro`, `StateSequence`, `NumericalLayers`, `minVal`.
+* `Cslib.Polyhedra.Hirsch.Layer.micro`: micro-step index `s.val * (k + 2) + 1 + j.val` for slot
+  `j : Fin k` inside site `s : Fin L`.
+* `Cslib.Polyhedra.Hirsch.Layer.StateSequence`: sequence of nonempty nonnegative state sets of size
+  at most `K` identifying each site at its micro-slots and satisfying a `q`-contracting midpoint
+  merge property.
+* `Cslib.Polyhedra.Hirsch.Layer.NumericalLayers`: existence of high-rate `Bundles` codes admitting
+  `1 / 4`-contracting `StateSequence`s for every positive slot count `k`.
+* `Cslib.Polyhedra.Hirsch.Layer.StateSequence.minVal`: minimum value of `dot c` on `seq.states j`.
 
 ## Main results
 
-* `micro_bound`, `micro_lt`, `power`, `min_le`, `min_attained`, `min_nonneg`, and 2 further
-  entries.
+* `Cslib.Polyhedra.Hirsch.Layer.micro_bound`, `Cslib.Polyhedra.Hirsch.Layer.micro_lt`: upper bound
+  `micro s j < L * (k + 2)` and strict monotonicity across sites.
+* `Cslib.Polyhedra.Hirsch.Layer.StateSequence.power`: coordinatewise `n`-th powering improves the
+  contraction factor from `q` to `q ^ n`.
+* `Cslib.Polyhedra.Hirsch.Layer.StateSequence.min_le`,
+  `Cslib.Polyhedra.Hirsch.Layer.StateSequence.min_attained`,
+  `Cslib.Polyhedra.Hirsch.Layer.StateSequence.min_nonneg`: lower bound, attainment, and
+  nonnegativity of `StateSequence.minVal`.
+* `Cslib.Polyhedra.Hirsch.Layer.StateSequence.min_middle`: discrete maximum principle bounding
+  `seq.minVal c j` by `2 * q * max (seq.minVal c i) (seq.minVal c m)` for `i < j < m`.
 
 ## Implementation notes
 
@@ -42,38 +61,43 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 
 variable {L V K k : ℕ} {code : Bundles L V}
 
-/-- Definition `micro` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Micro-step index `s.val * (k + 2) + 1 + j.val` placing slot `j : Fin k` inside site `s`'s
+window of width `k + 2`. -/
 def micro (s : Fin L) (j : Fin k) := s.val * (k + 2) + 1 + j.val
 
-/-- Theorem `micro_bound` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Every micro-step index `micro s j` lies strictly below `L * (k + 2)`. -/
 theorem micro_bound (s : Fin L) (j : Fin k) : micro s j < L * (k + 2) := by
   have hh := Nat.mul_le_mul_right (k + 2) s.isLt
   unfold micro
   nlinarith [j.isLt]
 
-/-- Theorem `micro_lt` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Strictly smaller sites `s < t` satisfy `micro s i < micro t j` for all slots `i, j : Fin k`.
+-/
 theorem micro_lt {s t : Fin L} (hs : s < t) (i j : Fin k) : micro s i < micro t j := by
   have hh := Nat.mul_le_mul_right (k + 2) hs
   unfold micro
   nlinarith [i.isLt]
 
-/-- `StateSequence` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Sequence of nonempty nonnegative finite state sets of cardinality at most `K` identifying
+site `s` at every `micro s i` and satisfying a `q`-contracting midpoint merge condition. -/
 structure StateSequence (code : Bundles L V) (K k : ℕ) (q : ℝ) where
-  /-- Field `states` of `StateSequence`. -/
+  /-- Finite set of state vectors in `Values V` at step `j`. -/
   states : ℕ → Finset (Values V)
-  /-- Field `count` of `StateSequence`. -/
+  /-- Upper bound `K` on the number of states at every step. -/
   count : ∀ j, (states j).card ≤ K
-  /-- Field `inhabited` of `StateSequence`. -/
+  /-- Every step has a nonempty set of states. -/
   inhabited : ∀ j, (states j).Nonempty
-  /-- Field `nonneg` of `StateSequence`. -/
+  /-- Every state vector is entrywise nonnegative. -/
   nonneg : ∀ j x, x ∈ states j → 0 ≤ x
-  /-- Field `identifies` of `StateSequence`. -/
+  /-- Every state vector at micro-index `micro s i` identifies site `s` under `code`. -/
   identifies : ∀ (s : Fin L) (i : Fin k) x, x ∈ states (micro s i) → code.Identifies s x
-  /-- Field `merge` of `StateSequence`. -/
+  /-- For `j + 2 < L * (k + 2)`, any states `x` at step `j` and `y` at step `j + 2` admit a state
+  `z` at step `j + 1` satisfying `z l ≤ q * max (x l) (y l)`. -/
   merge : ∀ j, j + 2 < L * (k + 2) → ∀ x ∈ states j, ∀ y ∈ states (j + 2),
     ∃ z ∈ states (j + 1), ∀ l, z l ≤ q * max (x l) (y l)
 
-/-- Definition `NumericalLayers` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Existence, for every `rate`, of `L, V, K` with `2 ≤ L`, `0 < V`, `(2 * V) ^ rate ≤ L`, and a
+`Bundles L V` code admitting a `StateSequence code K k (1 / 4)` for every `k > 0`. -/
 def NumericalLayers : Prop :=
   ∀ rate : ℕ, ∃ L V K : ℕ, 2 ≤ L ∧ 0 < V ∧ (2 * V) ^ rate ≤ L ∧
     ∃ code : Bundles L V, ∀ k, 0 < k → Nonempty (StateSequence code K k (1 / 4))
@@ -83,7 +107,8 @@ namespace StateSequence
 variable {q : ℝ} (seq : StateSequence code K k q)
 
 include seq in
-/-- Theorem `power` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Raising every state coordinate to a nonzero power `n` improves a `StateSequence`'s
+contraction factor from `q` to `q ^ n`. -/
 theorem power (n : ℕ) (hn : n ≠ 0) : Nonempty (StateSequence code K k (q ^ n)) := by
   classical
   let f := fun x : Values V => fun l => (x l) ^ n
@@ -110,25 +135,27 @@ theorem power (n : ℕ) (hn : n ≠ 0) : Nonempty (StateSequence code K k (q ^ n
     · simpa [max_eq_right hl, max_eq_right (pow_le_pow_left₀ (seq.nonneg _ _ hx l) hl n)] using hb
     · simpa [max_eq_left hl, max_eq_left (pow_le_pow_left₀ (seq.nonneg _ _ hy l) hl n)] using hb
 
-/-- Definition `minVal` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Minimum value of `dot c` over the nonempty state set `seq.states j`. -/
 def minVal (c : Values V) (j : ℕ) := (seq.states j).inf' (seq.inhabited j) (dot c)
 
-/-- Theorem `min_le` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Lower bound `seq.minVal c j ≤ dot c x` for every state `x ∈ seq.states j`. -/
 theorem min_le (c : Values V) {j x} (hx : x ∈ seq.states j) : seq.minVal c j ≤ dot c x :=
   Finset.inf'_le _ hx
 
-/-- Theorem `min_attained` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Attainment of `seq.minVal c j` by some state `x ∈ seq.states j`. -/
 theorem min_attained (c : Values V) (j : ℕ) : ∃ x ∈ seq.states j, seq.minVal c j = dot c x :=
   Finset.exists_mem_eq_inf' _ _
 
-/-- Theorem `min_nonneg` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Nonnegativity of `seq.minVal c j` when `0 ≤ c`. -/
 theorem min_nonneg {c : Values V} (hc : 0 ≤ c) (j : ℕ) : 0 ≤ seq.minVal c j := by
   obtain ⟨x, hx, he⟩ := seq.min_attained c j
   rw [he, ← map_zero (dot c)]
   exact dot_mono hc (seq.nonneg _ _ hx)
 
-/-- Theorem `min_merge` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
-theorem min_merge {c : Values V} (hc : 0 ≤ c) (hq : 0 ≤ q) {j : ℕ} (hj : j + 2 < L * (k + 2)) :
+/-- One-step contraction `seq.minVal c (j + 1) ≤ q * (seq.minVal c j + seq.minVal c (j + 2))` for
+`0 ≤ c` and `0 ≤ q`. -/
+private theorem min_merge {c : Values V} (hc : 0 ≤ c) (hq : 0 ≤ q) {j : ℕ} (hj : j + 2 < L *
+    (k + 2)) :
     seq.minVal c (j + 1) ≤ q * (seq.minVal c j + seq.minVal c (j + 2)) := by
   obtain ⟨x, hx, he⟩ := seq.min_attained c j
   obtain ⟨y, hy, hf⟩ := seq.min_attained c (j + 2)
@@ -138,7 +165,8 @@ theorem min_merge {c : Values V} (hc : 0 ≤ c) (hq : 0 ≤ q) {j : ℕ} (hj : j
       (le_add_of_nonneg_left (seq.nonneg _ _ hx l))) hq)
   simpa [he, hf, mul_add] using (seq.min_le c hz).trans (dot_mono hc hb)
 
-/-- Theorem `min_middle` in the `StateSequence` stage of [OpenAI2026Hirsch]. -/
+/-- Discrete maximum principle: for `0 ≤ c`, `0 ≤ q < 1 / 2`, and `i < j < m < L * (k + 2)`,
+`seq.minVal c j ≤ 2 * q * max (seq.minVal c i) (seq.minVal c m)`. -/
 theorem min_middle {c : Values V} (hc : 0 ≤ c) (hq : 0 ≤ q) (hhalf : q < 1 / 2)
     {i j m : ℕ} (h₁ : i < j) (h₂ : j < m) (hm : m < L * (k + 2)) :
     seq.minVal c j ≤ 2 * q * max (seq.minVal c i) (seq.minVal c m) := by

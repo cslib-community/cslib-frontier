@@ -10,17 +10,33 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Pins
 
 /-!
-# Hirsch construction: `Screens`
+# Threshold screening of pin systems
 
-Formalizes the `Screens` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines monotone threshold schedules (`Cslib.Polyhedra.Hirsch.Layer.Thresholds`), conditioned pin
+laws (`Cslib.Polyhedra.Hirsch.Layer.Pins.cond`), pin-set compatibility (`Pins.Compatible`), and the
+screened event (`Pins.Screen`) requiring `¬e x` together with compatibility of `pins.success x`.
+Applies `Pins.conditional_tail` across all subsets of a compatible pin set `P` of size at most `K`
+to bound the conditional screening-failure probability
+(`Cslib.Polyhedra.Hirsch.Layer.Pins.screen_cost`).
 
 ## Main definitions
 
-* `Thresholds`, `cond`, `Compatible`, `Screen`.
+* `Cslib.Polyhedra.Hirsch.Layer.Thresholds`: positive, monotone threshold sequence satisfying the
+  quadratic ratio bound `value j ≤ value (j + 1) ^ 2 * value K` for `j < K`.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins.cond`: probability law obtained by conditioning `p` on
+  `s ⊆ pins.success`.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins.Compatible`, `Cslib.Polyhedra.Hirsch.Layer.Pins.Screen`:
+  subsetwise conditional-probability compatibility against a `Thresholds` schedule and the
+  screened event `¬e x ∧ Compatible thr e (pins.success x)`.
 
 ## Main results
 
-* `Law.either`, `passes`, `screen_cost`.
+* `Cslib.Polyhedra.Hirsch.Layer.Law.either`: binary union bound for a finite probability law.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins.cond_prob`, `Cslib.Polyhedra.Hirsch.Layer.Pins.passes`:
+  identification of `(pins.cond s).prob` with `pins.given`, and downward closure of compatibility
+  under `Screen`.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins.screen_cost`: given a compatible pin set `P` of size at most
+  `K`, the conditional probability of failing `Screen thr e` is at most `(1 + 4 ^ K) * thr.value K`.
 
 ## Implementation notes
 
@@ -41,7 +57,7 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 variable {Ω I : Type*} [Fintype Ω]
 
 open Classical in
-/-- Theorem `Law.either` in the `Screens` stage of [OpenAI2026Hirsch]. -/
+/-- Binary union bound: the probability of `e ∨ f` is at most `p.prob e + p.prob f`. -/
 theorem Law.either (p : Law Ω) (e f : Ω → Prop) :
     p.prob (fun x => e x ∨ f x) ≤ p.prob e + p.prob f := by
   unfold prob
@@ -51,15 +67,16 @@ theorem Law.either (p : Law Ω) (e f : Ω → Prop) :
   by_cases he : e x <;> by_cases hf : f x <;> simp [he, hf, p.nonneg]
 
 open Classical in
-/-- `Thresholds` in the `Screens` stage of [OpenAI2026Hirsch]. -/
+/-- Positive, monotone sequence of conditional-probability thresholds up to pin-set size `K`
+satisfying `value j ≤ value (j + 1) ^ 2 * value K` for `j < K`. -/
 structure Thresholds (K : ℕ) where
-  /-- Field `value` of `Thresholds`. -/
+  /-- Threshold value assigned to pin-set cardinality `j`. -/
   value : ℕ → ℝ
-  /-- Field `positive` of `Thresholds`. -/
+  /-- Every threshold value is strictly positive. -/
   positive : ∀ j, 0 < value j
-  /-- Field `mono` of `Thresholds`. -/
+  /-- Threshold values are monotonically nondecreasing in cardinality. -/
   mono : Monotone value
-  /-- Field `ratio` of `Thresholds`. -/
+  /-- Quadratic step ratio bound linking `value j` to `value (j + 1)` and `value K` for `j < K`. -/
   ratio : ∀ j < K, value j ≤ value (j + 1) ^ 2 * value K
 
 namespace Pins
@@ -69,7 +86,7 @@ open Law
 variable {p : Law Ω} (pins : Pins p I)
 
 open Classical in
-/-- Definition `cond` in the `Screens` stage of [OpenAI2026Hirsch]. -/
+/-- Probability law obtained by conditioning `p` on the pin-inclusion event `s ⊆ pins.success`. -/
 def cond (s : Finset I) : Law Ω where
   mass x := p.mass x * pins.density s x
   nonneg x :=
@@ -81,6 +98,7 @@ def cond (s : Finset I) : Law Ω where
     exact inv_mul_cancel₀ (pins.positive s).ne'
 
 open Classical in
+/-- Probabilities under the conditioned law `pins.cond s` agree with `pins.given · s`. -/
 @[simp] theorem cond_prob (e : Ω → Prop) (s : Finset I) : (pins.cond s).prob e = pins.given e s :=
   by
   rw [← resolve, ← mean_ind]
@@ -90,21 +108,24 @@ open Classical in
 variable {K : ℕ} (thr : Thresholds K) (e : Ω → Prop)
 
 open Classical in
-/-- Definition `Compatible` in the `Screens` stage of [OpenAI2026Hirsch]. -/
+/-- Pin set `P` is compatible with `(thr, e)` if every subset `S ⊆ P` of size at most `K` has
+`pins.given e S ≤ thr.value S.card`. -/
 def Compatible (P : Finset I) : Prop :=
   ∀ S ⊆ P, S.card ≤ K → pins.given e S ≤ thr.value S.card
 
 open Classical in
-/-- Definition `Screen` in the `Screens` stage of [OpenAI2026Hirsch]. -/
+/-- Screened good event at outcome `x`: `e x` fails and `pins.success x` is compatible with
+`(thr, e)`. -/
 def Screen (x : Ω) : Prop := ¬e x ∧ pins.Compatible thr e (pins.success x)
 
 open Classical in
-/-- Theorem `passes` in the `Screens` stage of [OpenAI2026Hirsch]. -/
+/-- If outcome `x` passes `Screen thr e`, then every subset `P ⊆ pins.success x` is compatible. -/
 theorem passes {x : Ω} (hs : pins.Screen thr e x) {P : Finset I} (hp : P ⊆ pins.success x) :
     pins.Compatible thr e P := fun _ hh => hs.2 _ (hh.trans hp)
 
 open Classical in
-/-- Theorem `screen_cost` in the `Screens` stage of [OpenAI2026Hirsch]. -/
+/-- Screening failure cost: conditioned on any compatible pin set `P` of size at most `K`, the
+probability that `Screen thr e` fails is at most `(1 + 4 ^ K) * thr.value K`. -/
 theorem screen_cost {P : Finset I} (hk : P.card ≤ K) (hp : pins.Compatible thr e P) :
     pins.given (fun x => ¬pins.Screen thr e x) P ≤ (1 + (4 : ℝ) ^ K) * thr.value K := by
   let T := ↥P.powerset

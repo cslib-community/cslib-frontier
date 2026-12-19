@@ -10,17 +10,31 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.PairWeight
 
 /-!
-# Hirsch construction: `Thinning`
+# Independent thinning and minimal-cut extraction
 
-Formalizes the `Thinning` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Introduces event independence `Law.Independent` for finite probability laws and studies thinning a
+gate-admissible random set `available` by an independent fresh `Pins` process (`Gates.Draw`).
+Proves the extraction inequality `Gates.Draw.extract`, showing that whenever the thinned set still
+covers `tests.long`, either a bounded-size `near`-minimal cut is extracted or an unlikely frontier
+or plateau failure occurs, as required in [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Law.Independent`, `Draw`, `thin`.
+* `Cslib.Polyhedra.Hirsch.Layer.Law.Independent`: pairwise independence of two events under a
+  finite probability law.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.Draw`: random available key set coupled with an
+  independent fresh `Pins` process for thinning.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.Draw.thin`: intersection of `draw.available` with the
+  fresh successes.
 
 ## Main results
 
-* `family`, `dynamic`, `Tests.Available.sub`, `pinned`, `large`, `extract`.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins.family`: union bound bounding the probability that some set in
+  a finite family succeeds by its `Pins` mass.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.Draw.pinned`: every thinned key belongs to the
+  underlying `pins.success` set.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.Draw.extract`: probability bound for `draw.thin`
+  covering `tests.long` without containing any cut in `gate.cuts near (paths 0)`.
 
 ## Implementation notes
 
@@ -41,22 +55,24 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 variable {Ω I : Type*} [Fintype Ω] {p : Law Ω} (pins : Pins p I)
 
 open Classical in
-/-- Definition `Law.Independent` in the `Thinning` stage of [OpenAI2026Hirsch]. -/
+/-- Events `a` and `b` are independent under the finite probability law `p`. -/
 def Law.Independent (p : Law Ω) (a b : Ω → Prop) :=
   p.prob (fun x => a x ∧ b x) = p.prob a * p.prob b
 
 namespace Pins
 
 open Classical in
-/-- Theorem `family` in the `Thinning` stage of [OpenAI2026Hirsch]. -/
+/-- Union bound: the probability that some set in `s` is contained in `pins.success` is at most
+`pins.mass s`. -/
 theorem family (s : Finset (Finset I)) : p.prob (fun x => ∃ t ∈ s, t ⊆ pins.success x) ≤
     pins.mass s := by
   apply (p.union_finset s (fun t x => t ⊆ pins.success x)).trans_eq
   exact Finset.sum_congr rfl (fun t _ => pins.prob t)
 
 open Classical in
-/-- Theorem `dynamic` in the `Thinning` stage of [OpenAI2026Hirsch]. -/
-theorem dynamic [Finite I] (select : Ω → Finset (Finset I)) (event : Ω → Prop) (M K : ℕ)
+/-- Bounds the probability that a random `M`-bounded selection of `K`-element sets, independent
+of `pins.success` and supported on `event`, contains a succeeding set. -/
+private theorem dynamic [Finite I] (select : Ω → Finset (Finset I)) (event : Ω → Prop) (M K : ℕ)
     (count : ∀ x, (select x).card ≤ M) (size : ∀ x s, s ∈ select x → s.card = K)
     (active : ∀ x s, s ∈ select x → event x)
     (indep : ∀ s, p.Independent (fun x => s ∈ select x) (fun x => s ⊆ pins.success x)) :
@@ -87,8 +103,8 @@ namespace Trial
 variable {Z : Type*} {place : I → Z} {K e d : ℕ} {tests : Tests place e d}
 
 open Classical in
-/-- Theorem `Tests.Available.sub` in the `Thinning` stage of [OpenAI2026Hirsch]. -/
-theorem Tests.Available.sub {s t : Finset I} (ha : tests.Available s)
+/-- Availability of a test system is downward closed under taking subsets. -/
+private theorem Tests.Available.sub {s t : Finset I} (ha : tests.Available s)
     (ht : t ⊆ s) : tests.Available t := by
   intro g hg
   obtain ⟨l, hl, hh⟩ := ha g (ht hg)
@@ -99,15 +115,16 @@ namespace Gates
 variable {pins} {gamma alpha : ℝ} [Finite I] (gate : Gates pins place K gamma alpha)
 
 open Classical in
-/-- `Draw` in the `Thinning` stage of [OpenAI2026Hirsch]. -/
+/-- A random gate-possible key set `available ⊆ pins.success` that is independent of a fresh
+`Pins` process used for thinning. -/
 structure Draw (fresh : Pins p I) where
-  /-- Field `available` of `Draw`. -/
+  /-- Random set of keys available before thinning. -/
   available : Ω → Finset I
-  /-- Field `old` of `Draw`. -/
+  /-- Every realization of `available` is realizable inside `gate.pass`. -/
   old : ∀ x, gate.Possible (available x)
-  /-- Field `pin` of `Draw`. -/
+  /-- Every available key is pinned in the base `pins` process. -/
   pin : ∀ x, available x ⊆ pins.success x
-  /-- Field `independent` of `Draw`. -/
+  /-- Events depending only on `available` are independent of fresh-pin success events. -/
   independent : ∀ (E : Finset I → Prop) s,
     p.Independent (fun x => E (available x)) (fun x => s ⊆ fresh.success x)
 
@@ -116,17 +133,18 @@ namespace Draw
 variable {gate} {fresh : Pins p I} (draw : gate.Draw fresh)
 
 open Classical in
-/-- Definition `thin` in the `Thinning` stage of [OpenAI2026Hirsch]. -/
+/-- The thinned key set obtained by intersecting `draw.available x` with `fresh.success x`. -/
 def thin (x : Ω) := draw.available x ∩ fresh.success x
 
 open Classical in
 omit [Finite I] in
-/-- Theorem `pinned` in the `Thinning` stage of [OpenAI2026Hirsch]. -/
+/-- The thinned key set remains a subset of `pins.success x`. -/
 theorem pinned (x : Ω) : draw.thin x ⊆ pins.success x := Finset.inter_subset_left.trans (draw.pin x)
 
 open Classical in
-/-- Theorem `large` in the `Thinning` stage of [OpenAI2026Hirsch]. -/
-theorem large (hs : gate.Serves tests) :
+/-- Chooses a frontier family depending only on `draw.available` and bounds the probability that
+`draw.available` covers `tests.long` while some size-`K` frontier leaf succeeds in `fresh`. -/
+private theorem large (hs : gate.Serves tests) :
     ∃ leaves : Finset I → Finset (Finset I),
       (∀ x, tests.Frontier (draw.available x) K ∅ (leaves (draw.available x))) ∧
       p.prob (fun x => tests.long.Covers (draw.available x) ∧
@@ -153,7 +171,8 @@ theorem large (hs : gate.Serves tests) :
 
 open Classical in
 omit [Finite I] in
-/-- Theorem `extract` in the `Thinning` stage of [OpenAI2026Hirsch]. -/
+/-- Bounds the probability that `draw.thin` covers `tests.long` without containing any cut from
+`gate.cuts near (paths 0)`, via frontier capacity and plateau non-minimality losses. -/
 theorem extract [Fintype I] (hs : gate.Serves tests) (near : Trial I) (paths : ℕ → Trial I)
     {loss U : ℝ}
     (lower : ∀ j ≤ K, (paths 0).Refines (paths (j + 1)))

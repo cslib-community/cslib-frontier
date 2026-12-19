@@ -10,17 +10,17 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Bins
 
 /-!
-# Hirsch construction: `Frequency`
+# Frequency of good naming radii
 
-Formalizes the `Frequency` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
-
-## Main definitions
-
-* `failures`.
+Counts non-calm radii across all phases `p ≤ P u` for a fixed decoration `A` and pair of keys
+`key : Bool → X`. Because every pair of vertices in a parent block's invariant region can break at
+most once, at most a `M u ^ 2 / H u` fraction of radii fail calmness at each phase, so at least
+half of all `N u` radii are `Decoration.Good` (`Decoration.frequent`).
 
 ## Main results
 
-* `few`, `frequent`.
+* `Decoration.frequent`: for any `Fixed` decoration `A` and key pair `key`, at least half of all
+  `N u` naming radii satisfy `A.Good key`.
 
 ## Implementation notes
 
@@ -31,7 +31,7 @@ Ported from `OAI.Geometry.Hirsch.Frequency` of [OpenAI2026Hirsch] (source revisi
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
@@ -43,12 +43,13 @@ open Naming
 variable {u : Dials} {X : Type*} {L : Legs u X} (A : L.Decoration) (key : Bool → X) (p : ℕ)
 
 open Classical in
-/-- Definition `failures` in the `Frequency` stage of [OpenAI2026Hirsch]. -/
-def failures := Finset.univ.filter fun r => ¬A.Calm key p r
+/-- Finite set of naming radii `r : Radii u` that fail calmness at phase `p`. -/
+private def failures := Finset.univ.filter fun r => ¬A.Calm key p r
 
 open Classical in
-/-- Theorem `few` in the `Frequency` stage of [OpenAI2026Hirsch]. -/
-theorem few (fixed : A.Fixed) (hp : p ≤ Naming.P u) :
+/-- For a fixed decoration and `p ≤ P u`, at most `(M u ^ 2 / H u) * N u` radii fail calmness at
+phase `p`. -/
+private theorem few (fixed : A.Fixed) (hp : p ≤ Naming.P u) :
     (A.failures key p).card * H u ≤ M u ^ 2 * N u := by
   let fail := fun j => (A.failures key p).filter fun r => block u p r.val / H u = j
   have each : ∀ j, (fail j).card ≤ M u ^ 2 * length u p := by
@@ -89,7 +90,8 @@ theorem few (fixed : A.Fixed) (hp : p ≤ Naming.P u) :
     _ = _ := by rw [← product u p hp]; simp only [parents, Finset.card_range]; ring
 
 open Classical in
-/-- Theorem `frequent` in the `Frequency` stage of [OpenAI2026Hirsch]. -/
+/-- For any `Fixed` decoration `A`, at least half of all `N u` naming radii are `Good` for
+`key`. -/
 theorem frequent (fixed : A.Fixed) :
     N u ≤ 2 * (Finset.univ.filter (A.Good key)).card := by
   let bad := Finset.univ.filter fun r => ¬A.Good key r

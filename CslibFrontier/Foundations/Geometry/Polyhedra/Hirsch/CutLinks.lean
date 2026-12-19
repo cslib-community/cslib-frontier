@@ -10,17 +10,25 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.CutMass
 
 /-!
-# Hirsch construction: `CutLinks`
+# Site-local resampling couplings and link-mass bounds
 
-Formalizes the `CutLinks` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines a site-local resampling coupling `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.Resample` that
+resamples pins at a single site `site : Z` while fixing all off-site pins and preserving the
+marginal law `p`. Using `Resample` and the transfer property of `Tests`, bounds the pin mass of
+any family of listed cuts strictly containing a fixed pin set `s` in terms of `pins.weight s`
+(`Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.ListAt.link`).
 
 ## Main definitions
 
-* `Resample`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.Resample`: coupling of pre- and post-resampling
+  outcomes `(before, after)` at a single site `site` preserving the marginal law `p`, fixing
+  off-site pin successes, bounding newly hit on-site pins, and preserving realizable cut weights.
 
 ## Main results
 
-* `ListAt.foreign`, `ListAt.link`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Gates.ListAt.link`: given resampling couplings at every site,
+  any family of listed cuts strictly containing `s` satisfies
+  `gamma * pins.mass family ≤ capacity K e d * (alpha + (K * e + d + 1) * pins.rate) * weight s`.
 
 ## Implementation notes
 
@@ -31,7 +39,7 @@ Ported from `OAI.Geometry.Hirsch.CutLinks` of [OpenAI2026Hirsch] (source revisio
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
@@ -44,28 +52,32 @@ variable {Ω : Type u} {I Z : Type*} [Fintype Ω] {p : Law Ω} {place : I → Z}
   {tests : Tests place e d} {pins : Pins p I} {gamma alpha : ℝ}
 
 open Classical in
-/-- `Resample` in the `CutLinks` stage of [OpenAI2026Hirsch]. -/
+/-- Coupling of pre- and post-resampling outcomes at a single site `site : Z`, fixing all off-site
+pin successes and controlling on-site pin hits and passing-set probabilities. -/
 structure Resample (gate : Gates pins place K gamma alpha) (site : Z) where
-  /-- Field `Resp` of `Resample`. -/
+  /-- Finite sample space carrying the resampling coupling. -/
   Resp : Type u
   [finite : Fintype Resp]
-  /-- Field `law` of `Resample`. -/
+  /-- Probability law on the coupled space `Resp`. -/
   law : Law Resp
-  /-- Field `before` of `Resample`. -/
+  /-- Pre-resampling outcome projection. -/
   before : Resp → Ω
-  /-- Field `after` of `Resample`. -/
+  /-- Post-resampling outcome projection. -/
   after : Resp → Ω
-  /-- Field `marginal` of `Resample`. -/
+  /-- The post-resampling outcome `after` has marginal law `p`. -/
   marginal : ∀ E, law.prob (fun x => E (after x)) = p.prob E
-  /-- Field `fixed` of `Resample`. -/
+  /-- Off-site pin successes are identical before and after resampling. -/
   fixed : ∀ x g, place g ≠ site → (g ∈ pins.success (before x) ↔ g ∈ pins.success (after x))
-  /-- Field `extra` of `Resample`. -/
+  /-- For any off-site pin set `s` and post-resampling choice `f (after x)` of at most `N` keys at
+  `site`, hitting `s` and some key of `f (after x)` in `before` has probability at most
+  `N * pins.rate * pins.weight s`. -/
   extra : ∀ (s : Finset I) (f : Ω → Finset I) (N : ℕ), site ∉ s.image place →
     (∀ x, (f x).card ≤ N ∧ ∀ i ∈ f x, place i = site) →
     law.prob (fun x => s ⊆ pins.success (before x) ∧ ∃ i ∈ f (after x),
       i ∈ pins.success (before x)) ≤
       N * pins.rate * pins.weight s
-  /-- Field `possible` of `Resample`. -/
+  /-- Every realizable set `s` of size `≤ K` passes in `before` while keeping its off-site keys
+  passing in `after` with probability at least `gamma * pins.weight s`. -/
   possible : ∀ s : Finset I, s.card ≤ K → (∃ x, s ⊆ gate.pass x) →
     gamma * pins.weight s ≤ law.prob (fun x => s ⊆ gate.pass (before x) ∧
       ∀ i ∈ s, place i ≠ site → i ∈ gate.pass (after x))
@@ -77,8 +89,9 @@ variable {gate : Gates pins place K gamma alpha} {family : Finset (Finset I)}
 
 open Classical in
 include hl hs in
-/-- Theorem `ListAt.foreign` in the `CutLinks` stage of [OpenAI2026Hirsch]. -/
-theorem ListAt.foreign {g : I} (change : gate.Resample (place g))
+/-- Resampling at a fresh site `place g ∉ s.image place` bounds the pin mass of a listed family
+containing `s` whose `g`-free members all cover `tests.next g`. -/
+private theorem ListAt.foreign {g : I} (change : gate.Resample (place g))
     (fresh : place g ∉ s.image place) (contains : ∀ t ∈ family, s ⊆ t)
     (some : ∃ t ∈ family, g ∈ t) (transfer : ∀ t ∈ family, g ∉ t → (tests.next g).Covers t) :
     gamma * pins.mass family ≤ (Tests.capacity K e d : ℝ) * (alpha + (d + 1) * pins.rate) *
@@ -134,7 +147,9 @@ theorem ListAt.foreign {g : I} (change : gate.Resample (place g))
 
 open Classical in
 include hl hs in
-/-- Theorem `ListAt.link` in the `CutLinks` stage of [OpenAI2026Hirsch]. -/
+/-- Link-mass bound: assuming site-local resampling couplings at every site and `0 ≤ alpha`, any
+listed family of strict supersets of `s` satisfies
+`gamma * pins.mass family ≤ capacity K e d * (alpha + (K * e + d + 1) * pins.rate) * weight s`. -/
 theorem ListAt.link (change : ∀ z, Nonempty (gate.Resample z)) (ha : 0 ≤ alpha)
     (contains : ∀ t ∈ family, s ⊂ t) :
     gamma * pins.mass family ≤ (Tests.capacity K e d : ℝ) *

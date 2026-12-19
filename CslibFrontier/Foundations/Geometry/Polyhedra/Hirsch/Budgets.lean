@@ -10,17 +10,30 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Iteration
 
 /-!
-# Hirsch construction: `Budgets`
+# Recursive size and row budgets for degree amplification
 
-Formalizes the `Budgets` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the exponential stage-volume growth schedule (`exponent`, `volume`) and row-count ceiling
+(`rowBudget`) governing iterated amplification across a chain of banks
+(`Cslib.Polyhedra.Hirsch.Supply`). Inducts on the amplification stage (`Supply.iterate`) using
+`Bank.amplify` and `Bank.Tracer.terminal` to produce hard packages of crossing cost
+`mult * scale ^ stage` within the tracked coordinate and row budgets.
 
 ## Main definitions
 
-* `exponent`, `volume`, `Supply`, `rowBudget`.
+* `Cslib.Polyhedra.Hirsch.exponent`, `Cslib.Polyhedra.Hirsch.volume`: doubly exponential stage
+  exponents `4 * (4 * (depth + 1)) ^ stage` and corresponding coordinate-size bounds
+  `root ^ exponent depth stage`.
+* `Cslib.Polyhedra.Hirsch.Supply`: chain of banks equipped with base tracer programs and
+  one-step `Bank.Drives` compilers matching the stage volume and row budgets.
+* `Cslib.Polyhedra.Hirsch.rowBudget`: stage row-count budget
+  `windows ^ (33 * (stage + 1)) * (mult * scale)`.
 
 ## Main results
 
-* `exponent_pos`, `exponent_mono`, `volume_mono`, `volume_succ`, `Supply.iterate`.
+* `Cslib.Polyhedra.Hirsch.exponent_pos`, `Cslib.Polyhedra.Hirsch.volume_mono`: positivity of
+  `exponent` and stage monotonicity of `volume`.
+* `Cslib.Polyhedra.Hirsch.Supply.iterate`: iterated amplification across `Supply`, proving
+  `Bank.Hard` with crossing cost `mult * scale ^ stage` for all `stage + idx ≤ degree`.
 
 ## Implementation notes
 
@@ -39,54 +52,59 @@ open Filter
 
 namespace Cslib.Polyhedra.Hirsch
 
-/-- Definition `exponent` in the `Budgets` stage of [OpenAI2026Hirsch]. -/
+/-- Stage exponent `4 * (4 * (depth + 1)) ^ stage` controlling coordinate-volume growth. -/
 def exponent (depth stage : ℕ) := 4 * (4 * (depth + 1)) ^ stage
 
-/-- Theorem `exponent_pos` in the `Budgets` stage of [OpenAI2026Hirsch]. -/
+/-- The stage exponent `exponent depth stage` is always strictly positive. -/
 theorem exponent_pos (depth stage : ℕ) : 0 < exponent depth stage := by
   unfold exponent
   positivity
 
-/-- Theorem `exponent_mono` in the `Budgets` stage of [OpenAI2026Hirsch]. -/
-theorem exponent_mono (depth : ℕ) : Monotone (exponent depth) := by
+/-- `exponent depth` is monotone in the stage index. -/
+private theorem exponent_mono (depth : ℕ) : Monotone (exponent depth) := by
   intro first last hh
   unfold exponent
   gcongr
 
-/-- Definition `volume` in the `Budgets` stage of [OpenAI2026Hirsch]. -/
+/-- Stage coordinate-size budget `root ^ exponent depth stage`. -/
 def volume (root depth stage : ℕ) := root ^ exponent depth stage
 
-/-- Theorem `volume_mono` in the `Budgets` stage of [OpenAI2026Hirsch]. -/
+/-- For positive `root`, `volume root depth` is monotone in the stage index. -/
 theorem volume_mono {root : ℕ} (hr : 0 < root) (depth : ℕ) : Monotone (volume root depth) :=
   fun _ _ hh => Nat.pow_le_pow_right hr (exponent_mono depth hh)
 
-/-- Theorem `volume_succ` in the `Budgets` stage of [OpenAI2026Hirsch]. -/
-theorem volume_succ (root depth stage : ℕ) :
+/-- Recurrence expressing `volume root depth (stage + 1)` as a `(4 * (depth + 1))`-th power of
+`volume root depth stage`. -/
+private theorem volume_succ (root depth stage : ℕ) :
     volume root depth (stage + 1) = volume root depth stage ^ (4 * (depth + 1)) := by
   unfold volume exponent
   rw [pow_succ, ← mul_assoc, pow_mul]
 
-/-- `Supply` in the `Budgets` stage of [OpenAI2026Hirsch]. -/
+/-- A chain of banks together with base tracers and stage-indexed `Bank.Drives` compilers sized
+to sustain `degree` rounds of amplification at `(scale, depth, root)`. -/
 structure Supply (degree scale depth root : ℕ) where
-  /-- Field `bank` of `Supply`. -/
+  /-- Sequence of banks indexed by recursion level. -/
   bank : ℕ → Bank
-  /-- Field `span` of `Supply`. -/
+  /-- Ancestor-closure span bound permitted at each amplification stage. -/
   span : ℕ → ℕ
-  /-- Field `monotone` of `Supply`. -/
+  /-- The stage span bounds are monotone nondecreasing. -/
   monotone : Monotone span
-  /-- Field `tracer` of `Supply`. -/
+  /-- Every bank `idx ≤ degree` contains a base tracer program of size `volume root depth 0`. -/
   tracer : ∀ idx ≤ degree, (bank idx).Tracer root (volume root depth 0) (span 0)
-  /-- Field `drive` of `Supply`. -/
+  /-- One-step driver compiler from `bank idx` and `bank (idx + 1)` respecting the stage volume
+and row budgets whenever `stage + idx < degree` and `rows ≥ scale`. -/
   drive : ∀ stage idx, stage + idx < degree → ∀ rows ≥ scale,
     let size := volume root depth stage
     let windows := volume root depth degree
     (bank idx).Drives (bank (idx + 1)) scale root (size ^ 2) windows size rows (span stage)
       (size ^ 4) (windows ^ 32 * rows) (span (stage + 1))
 
-/-- Definition `rowBudget` in the `Budgets` stage of [OpenAI2026Hirsch]. -/
+/-- Row-count budget `windows ^ (33 * (stage + 1)) * (mult * scale)` allocated to stage
+`stage`. -/
 def rowBudget (windows mult scale stage : ℕ) := windows ^ (33 * (stage + 1)) * (mult * scale)
 
-/-- Theorem `Supply.iterate` in the `Budgets` stage of [OpenAI2026Hirsch]. -/
+/-- Iterates `Bank.amplify` along a `Supply` to establish `Bank.Hard` at stage `stage` and bank
+`idx` with crossing cost `mult * scale ^ stage` whenever `stage + idx ≤ degree`. -/
 theorem Supply.iterate {degree scale depth root mult : ℕ} (supply : Supply degree scale depth root)
     (hr : 4 ≤ root) (hs : 2 ≤ scale) (hm : 1 ≤ mult)
     (hd : scale ^ degree ≤ volume root depth degree ^ depth) :

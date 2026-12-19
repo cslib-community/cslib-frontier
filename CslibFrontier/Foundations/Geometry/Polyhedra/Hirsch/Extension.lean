@@ -10,13 +10,18 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Restriction
 
 /-!
-# Hirsch construction: `Extension`
+# Extending vertices of restricted blocking systems
 
-Formalizes the `Extension` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Lifts an extreme point `pt` of a restricted system `block.restriction usable rhs` to a full-space
+feasible vector `x : Vec Coord` (`Blocking.extend_vertex`) by raising coordinates outside `usable`
+uniformly until every non-retained row becomes strictly slack. The lifted point preserves the exact
+active row set of `pt` and inherits uniqueness of active directions inside `supported usable`.
 
 ## Main results
 
-* `extend_vertex`.
+* `Cslib.Polyhedra.Hirsch.Blocking.extend_vertex`: extends any vertex of
+  `block.restriction usable rhs` to a full-space feasible point whose active rows are precisely the
+  active retained rows of `pt`, with trivial restricted active lineality space.
 
 ## Implementation notes
 
@@ -37,7 +42,9 @@ namespace Cslib.Polyhedra.Hirsch.Blocking
 
 variable {Coord Row : Type*} [Finite Coord] [Finite Row] (block : Blocking Coord Row)
 
-/-- Theorem `extend_vertex` in the `Extension` stage of [OpenAI2026Hirsch]. -/
+/-- Extends an extreme point `pt` of `block.restriction usable rhs` to a full-space vector `x`
+satisfying all rows of `rhs`, with active row set equal to `Subtype.val '' active pt` and no
+nonzero direction in `supported usable` orthogonal to all active rows. -/
 theorem extend_vertex {usable : Set Coord} {rhs : Row → ℝ}
     {pt : supported usable} (hv : pt ∈ (block.restriction usable rhs).body.extremePoints ℝ) :
     ∃ x : Vec Coord, (∀ r, rhs r ≤ block.coeff r x) ∧

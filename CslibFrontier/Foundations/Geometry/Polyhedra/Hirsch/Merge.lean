@@ -10,18 +10,30 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Cluster
 
 /-!
-# Hirsch construction: `Merge`
+# Block partitions, coin zones, and merging covering caps
 
-Formalizes the `Merge` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Partitions board places into uniform blocks `Cslib.Polyhedra.Hirsch.Layer.Board.piece` of width
+`width` and associates to each area the coin bits `Cslib.Polyhedra.Hirsch.Layer.Board.zone`
+supported inside it, as used in the multiscale coarsening step of [OpenAI2026Hirsch]. Packages
+block-wise covering bounds into `Cslib.Polyhedra.Hirsch.Layer.Board.Round.Caps` and proves
+`Cslib.Polyhedra.Hirsch.Layer.Board.Round.Caps.merge` to merge `a` adjacent blocks while scaling
+the covering probability bound by `a`.
 
 ## Main definitions
 
-* `piece`, `pieces`, `home`, `zone`, `Caps`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.piece`: block `{x | x / width = j}` of board places.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.home`: the `width`-block containing `w.place i`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.zone`: coin bits whose nonempty key support lies in `area`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Round.Caps`: uniform covering cap `U` on every `width`-block
+  reading its corresponding coin zone.
 
 ## Main results
 
-* `pieces_succ`, `pieces_eq`, `home_eq`, `home_sub`, `zone_mono`, `zone_disjoint`, and 1 further
-  entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.home_eq`, `Cslib.Polyhedra.Hirsch.Layer.Board.home_sub`:
+  identification of `home` with a matching `piece` and inclusion into coarser blocks.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.zone_mono`: monotonicity of `zone` in the place set.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Round.Caps.merge`: merging `a > 0` consecutive blocks scales
+  width to `width * a` and the uniform covering cap to `a * U`.
 
 ## Implementation notes
 
@@ -40,24 +52,25 @@ noncomputable section
 namespace Cslib.Polyhedra.Hirsch.Layer.Board
 
 open Classical in
-/-- Definition `piece` in the `Merge` stage of [OpenAI2026Hirsch]. -/
+/-- Block `{x | x / width = j}` of board places indexed by `j` at scale `width`. -/
 def piece (width j : ℕ) : Set ℕ := {x | x / width = j}
 
 open Classical in
-/-- Definition `pieces` in the `Merge` stage of [OpenAI2026Hirsch]. -/
-def pieces (width j a : ℕ) : Set ℕ := {x | j ≤ x / width ∧ x / width < j + a}
+/-- Union of `a` consecutive `width`-blocks starting at block index `j`. -/
+private def pieces (width j a : ℕ) : Set ℕ := {x | j ≤ x / width ∧ x / width < j + a}
 
 open Classical in
-/-- Theorem `pieces_succ` in the `Merge` stage of [OpenAI2026Hirsch]. -/
-theorem pieces_succ (width j a : ℕ) :
+/-- Splits `a + 1` consecutive blocks into the first `a` blocks and the final block `j + a`. -/
+private theorem pieces_succ (width j a : ℕ) :
     pieces width j (a + 1) = pieces width j a ∪ piece width (j + a) := by
   ext x
   simp only [pieces, piece, Set.mem_ofPred_eq, Set.mem_union]
   omega
 
 open Classical in
-/-- Theorem `pieces_eq` in the `Merge` stage of [OpenAI2026Hirsch]. -/
-theorem pieces_eq (width j a : ℕ) (ha : 0 < a) :
+/-- Merging `a > 0` consecutive `width`-blocks starting at `j * a` gives the `(width * a)`-block
+at index `j`. -/
+private theorem pieces_eq (width j a : ℕ) (ha : 0 < a) :
     pieces width (j * a) a = piece (width * a) j := by
   ext x
   simp only [pieces, piece, Set.mem_ofPred_eq, ← Nat.div_div_eq_div_mul]
@@ -67,17 +80,17 @@ theorem pieces_eq (width j a : ℕ) (ha : 0 < a) :
 variable {I Bit : Type*} {n : ℕ} (w : Board I n) (keys : Bit → Finset I)
 
 open Classical in
-/-- Definition `home` in the `Merge` stage of [OpenAI2026Hirsch]. -/
+/-- The `width`-block containing the board place of vertex `i`. -/
 def home (width : ℕ) (i : I) := piece width (w.place i / width)
 
 open Classical in
-/-- Theorem `home_eq` in the `Merge` stage of [OpenAI2026Hirsch]. -/
+/-- If `w.place i` lies in `piece width j`, then `w.home width i` equals `piece width j`. -/
 theorem home_eq {width j : ℕ} {i : I} (h : w.place i ∈ piece width j) : w.home width i =
     piece width j :=
   congrArg (piece width) h
 
 open Classical in
-/-- Theorem `home_sub` in the `Merge` stage of [OpenAI2026Hirsch]. -/
+/-- A vertex's `width`-block is contained in its coarser `(width * a)`-block. -/
 theorem home_sub (width a : ℕ) (i : I) : w.home width i ⊆ w.home (width * a) i := by
   intro x hx
   change x / width = w.place i / width at hx
@@ -85,19 +98,19 @@ theorem home_sub (width a : ℕ) (i : I) : w.home width i ⊆ w.home (width * a)
   simp only [← Nat.div_div_eq_div_mul, hx]
 
 open Classical in
-/-- Definition `zone` in the `Merge` stage of [OpenAI2026Hirsch]. -/
+/-- Set of coin bits whose key support is nonempty and lies entirely inside `area`. -/
 def zone (area : Set ℕ) : Set Bit :=
   {b | (keys b).Nonempty ∧ ∀ g ∈ keys b, w.place g ∈ area}
 
 open Classical in
-/-- Theorem `zone_mono` in the `Merge` stage of [OpenAI2026Hirsch]. -/
+/-- Inclusion of place sets induces inclusion of their associated coin zones. -/
 theorem zone_mono {area region : Set ℕ} (h : area ⊆ region) : w.zone keys area ⊆ w.zone keys region
     :=
   fun _ hb => ⟨hb.1, fun _ hg => h (hb.2 _ hg)⟩
 
 open Classical in
-/-- Theorem `zone_disjoint` in the `Merge` stage of [OpenAI2026Hirsch]. -/
-theorem zone_disjoint {A B : Set ℕ} (hd : Disjoint A B) : Disjoint (w.zone keys A)
+/-- Disjoint place sets have disjoint coin zones. -/
+private theorem zone_disjoint {A B : Set ℕ} (hd : Disjoint A B) : Disjoint (w.zone keys A)
     (w.zone keys B) := by
   apply Set.disjoint_left.mpr
   rintro b ⟨⟨g, hg⟩, hA⟩ ⟨_, hB⟩
@@ -109,13 +122,15 @@ variable {w keys} [Fintype Bit] [DecidableEq Bit] [Finite I] {coin : Coins Bit}
   {r : w.Round} {d : Bool} {R : ℕ} {select : Table Bit → Finset I} {U : ℝ}
 
 open Classical in
-/-- Definition `Caps` in the `Merge` stage of [OpenAI2026Hirsch]. -/
+/-- Uniform `Cap` of bound `U` on every `width`-block `piece width j`, each reading only its
+corresponding coin zone. -/
 def Caps (coin : Coins Bit) (keys : Bit → Finset I) (r : w.Round) (d : Bool) (R : ℕ)
     (select : Table Bit → Finset I) (width : ℕ) (U : ℝ) :=
   ∀ j, Cap coin r d R select (piece width j) (w.zone keys (piece width j)) U
 
 open Classical in
-/-- Theorem `Caps.merge` in the `Merge` stage of [OpenAI2026Hirsch]. -/
+/-- Merges `a > 0` adjacent `width`-blocks into `(width * a)`-blocks, multiplying the uniform
+covering probability cap by `a`. -/
 theorem Caps.merge {width a : ℕ} (h : Caps coin keys r d R select width U) (ha : 0 < a) :
     Caps coin keys r d R select (width * a) (a * U) := by
   have aux : ∀ j k,

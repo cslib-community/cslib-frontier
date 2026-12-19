@@ -10,17 +10,30 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Neighborhood
 
 /-!
-# Hirsch construction: `Realization`
+# Quotient realization of finite-radius network neighborhoods
 
-Formalizes the `Realization` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Packages the board steps and phase-`< p` ticket slots of a `Network` into an `Edges` graph
+(`Network.edges`, `Network.ball`) over `Network.Action u := Bool ⊕ u.Ticket`. Proves that any
+locally consistent relabeling map `f : X → I` with a strictly descending rank on non-trivial edges
+(`Network.Consistent`) can be realized as an actual `Network u I` agreeing with `Q` on every ball
+inside `A` (`Consistent.realize`), and provides comparison (`Agree.compare`) and permutation
+extension (`Network.permute`) lemmas for transferring local agreement between finite models.
 
 ## Main definitions
 
-* `Action`, `edges`, `ball`, `Consistent`.
+* `Network.Action`: edge-label alphabet `Bool ⊕ u.Ticket` combining board steps and ticket slots.
+* `Network.edges`, `Network.ball`: phase-`< p` transition graph of a network and its balls.
+* `Network.Consistent`: fiberwise consistency and rank-descent conditions on a finite domain `A`
+  for quotienting a network along `f : X → I`.
 
 ## Main results
 
-* `basic_sub`, `slot_sub`, `Agree.compare`, `permute`, `Consistent.realize`.
+* `Agree.compare`: comparing two networks agreeing with `Q` along maps `f`, `g` connected by a
+  permutation `e` on `Q.ball p R i`.
+* `Network.permute`: extending a bijection between fiber-equivalent images on a finite set `A` to
+  a global permutation `e : Equiv.Perm I`.
+* `Consistent.realize`: constructing a finite model `N : Network u I` agreeing with `Q` via `f` on
+  every radius-`R` ball contained in `A`.
 
 ## Implementation notes
 
@@ -39,38 +52,43 @@ noncomputable section
 namespace Cslib.Polyhedra.Hirsch.Layer.Board.Network
 
 open Classical in
-/-- Definition `Action` in the `Realization` stage of [OpenAI2026Hirsch]. -/
+/-- Edge-label alphabet `Bool ⊕ u.Ticket` indexing board steps and ticket slots of a network. -/
 abbrev Action (u : Dials) := Bool ⊕ u.Ticket
 
 variable {X I : Type*} {u : Dials} (Q : Network u X) (p : ℕ)
 
 open Classical in
-/-- Definition `edges` in the `Realization` stage of [OpenAI2026Hirsch]. -/
+/-- Phase-`< p` transition graph of `Q`, following `Q.w.step` on live vertices and `Q.slot a` for
+tickets of phase `< p` (and fixing `i` otherwise). -/
 def edges : Edges X (Action u) := fun i a =>
   match a with
   | .inl d => if Q.w.live i then Q.w.step i d else i
   | .inr a => if u.phase a < p then Q.slot a i else i
 
 open Classical in
-/-- Definition `ball` in the `Realization` stage of [OpenAI2026Hirsch]. -/
+/-- Radius-`R` forward-reachable ball in the phase-`< p` transition graph `Q.edges p`. -/
 def ball := (Q.edges p).ball
 
 variable {Q p} {i : X} {R : ℕ}
 
 open Classical in
-/-- Theorem `basic_sub` in the `Realization` stage of [OpenAI2026Hirsch]. -/
-theorem basic_sub (hl : Q.w.live i) (d : Bool) : Q.ball p R (Q.w.step i d) ⊆ Q.ball p (R + 1) i :=
+/-- For a live vertex `i`, the radius-`R` ball around `Q.w.step i d` lies inside
+`Q.ball p (R + 1) i`. -/
+private theorem basic_sub (hl : Q.w.live i) (d : Bool) : Q.ball p R (Q.w.step i d) ⊆ Q.ball p
+    (R + 1) i :=
     by
   simpa [ball, edges, hl] using (Q.edges p).sub R i (.inl d)
 
 open Classical in
-/-- Theorem `slot_sub` in the `Realization` stage of [OpenAI2026Hirsch]. -/
-theorem slot_sub {a : u.Ticket} (ha : u.phase a < p) : Q.ball p R (Q.slot a i) ⊆ Q.ball p
+/-- For a ticket `a` of phase `< p`, the radius-`R` ball around `Q.slot a i` lies inside
+`Q.ball p (R + 1) i`. -/
+private theorem slot_sub {a : u.Ticket} (ha : u.phase a < p) : Q.ball p R (Q.slot a i) ⊆ Q.ball p
     (R + 1) i := by
   simpa [ball, edges, ha] using (Q.edges p).sub R i (.inr a)
 
 open Classical in
-/-- Theorem `Agree.compare` in the `Realization` stage of [OpenAI2026Hirsch]. -/
+/-- If `Q` agrees with `Q₁` via `f` and with `Q₂` via `g` to radius `R`, and a permutation `e`
+satisfies `e (f j) = g j` on `Q.ball p R i`, then `Q₁` agrees with `Q₂` via `e` at `f i`. -/
 theorem Agree.compare {Q₁ Q₂ : Network u I} {f g : X → I} {e : Equiv.Perm I}
     (h₁ : Q.Agree Q₁ f p R i) (h₂ : Q.Agree Q₂ g p R i)
     (he : ∀ j ∈ Q.ball p R i, e (f j) = g j) : Q₁.Agree Q₂ e p R (f i) := by
@@ -95,7 +113,8 @@ theorem Agree.compare {Q₁ Q₂ : Network u I} {f g : X → I} {e : Equiv.Perm 
       exact ⟨hh _ ((Q.edges p).root _ _), ih a₁ a₂ hh⟩
 
 open Classical in
-/-- Theorem `permute` in the `Realization` stage of [OpenAI2026Hirsch]. -/
+/-- If `f` and `g` induce the same equivalence relation on a finite set `A`, there is a
+permutation `e : Equiv.Perm I` satisfying `e (f i) = g i` for all `i ∈ A`. -/
 theorem permute (A : Finset X) (f g : X → I)
     (he : ∀ i ∈ A, ∀ j ∈ A, f i = f j ↔ g i = g j) :
     ∃ e : Equiv.Perm I, ∀ i ∈ A, e (f i) = g i := by
@@ -111,22 +130,25 @@ theorem permute (A : Finset X) (f g : X → I)
   exact (hh y).trans ((he _ (hr y) _ hi).mp (hf y))
 
 open Classical in
-/-- `Consistent` in the `Realization` stage of [OpenAI2026Hirsch]. -/
+/-- Consistency conditions enabling `Q` to descend along `f : X → I` on a finite subset `A`:
+`f` determines `layer`, `live`, `rank`, and image transitions on `A`, while non-trivial edges in
+`A` strictly decrease `rank`. -/
 structure Consistent (Q : Network u X) (p : ℕ) (A : Finset X) (f : X → I) (rank : X →
     ℕ) : Prop where
-  /-- Field `layer` of `Consistent`. -/
+  /-- Vertices with the same `f`-image lie in the same board layer. -/
   layer : ∀ i j, f i = f j → Q.w.layer i = Q.w.layer j
-  /-- Field `live` of `Consistent`. -/
+  /-- Vertices with the same `f`-image have the same liveness status. -/
   live : ∀ i j, f i = f j → (Q.w.live i ↔ Q.w.live j)
-  /-- Field `height` of `Consistent`. -/
+  /-- Vertices with the same `f`-image have equal `rank`. -/
   height : ∀ i j, f i = f j → rank i = rank j
-  /-- Field `next` of `Consistent`. -/
+  /-- On `A`, every phase-`< p` action sends `f`-equivalent vertices to `f`-equivalent targets. -/
   next : ∀ i ∈ A, ∀ j ∈ A, f i = f j → ∀ a, f (Q.edges p i a) = f (Q.edges p j a)
-  /-- Field `falls` of `Consistent`. -/
+  /-- Every non-trivial phase-`< p` edge out of `A` strictly decreases `rank`. -/
   falls : ∀ i ∈ A, ∀ a, Q.edges p i a ≠ i → rank (Q.edges p i a) < rank i
 
 open Classical in
-/-- Theorem `Consistent.realize` in the `Realization` stage of [OpenAI2026Hirsch]. -/
+/-- Any consistent map `f : X → I` on a finite set `A` is realized by a finite network
+`N : Network u I` agreeing with `Q` via `f` on every ball `Q.ball p R i ⊆ A`. -/
 theorem Consistent.realize {A : Finset X} {f : X → I} {rank : X → ℕ} (h : Q.Consistent p A f rank)
     (x : X) : ∃ N : Network u I, ∀ R i, Q.ball p R i ⊆ A → Q.Agree N f p R i := by
   let B := A.image f

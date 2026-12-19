@@ -10,17 +10,25 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Atlas
 
 /-!
-# Hirsch construction: `Parameters`
+# Layer parameter tuning from an atlas setup
 
-Formalizes the `Parameters` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the pre-parameterized schedule configuration `Cslib.Polyhedra.Hirsch.Layer.Setup` over an
+`Atlas` and its realized parameter bundle `Cslib.Polyhedra.Hirsch.Layer.Setup.Result`, and proves
+`Cslib.Polyhedra.Hirsch.Layer.Setup.result`: every `Setup` on a finite domain admits valid
+`Parameters code` and per-point `SampleData` satisfying all margin, tightness, pinning, and
+`Atlas.Ready` bounds of [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Setup`, `Result`.
+* `Cslib.Polyhedra.Hirsch.Layer.Setup`: child-shift, site-offset, gap-scale, and shift-profile
+  configuration over an `Atlas`.
+* `Cslib.Polyhedra.Hirsch.Layer.Setup.Result`: choice of `Parameters code` and per-point
+  `SampleData` realizing a `Setup` with `atlas.Ready`.
 
 ## Main results
 
-* `range`, `sigma`, `epsilon`, `result`.
+* `Cslib.Polyhedra.Hirsch.Layer.Setup.result`: every `Setup` on a finite domain has a nonempty
+  `Setup.Result`.
 
 ## Implementation notes
 
@@ -31,7 +39,7 @@ Ported from `OAI.Geometry.Hirsch.Parameters` of [OpenAI2026Hirsch] (source revis
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
@@ -43,56 +51,58 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 variable {T : Type*} {L V C : ℕ} {code : Bundles L V}
   {time : T → ℝ} {block : T → ℕ} {site : T → Fin L}
 
-/-- `Setup` in the `Parameters` stage of [OpenAI2026Hirsch]. -/
+/-- Pre-parameterized schedule data over an `Atlas`, fixing child shifts, site offsets, gap
+scales `delta` and `lam`, and a nonnegative shift profile `g`. -/
 structure Setup (atlas : Atlas code time block site C) where
-  /-- Field `child` of `Setup`. -/
+  /-- Child-layer shift value at each point `t`. -/
   child : T → ℝ
-  /-- Field `offset` of `Setup`. -/
+  /-- Site-dependent offset vector at each point `t`. -/
   offset : T → Fin L → ℝ
-  /-- Field `delta` of `Setup`. -/
+  /-- Primary separation scale for the current-site offset constraint. -/
   delta : ℝ
-  /-- Field `lam` of `Setup`. -/
+  /-- Secondary margin parameter satisfying `0 < lam ≤ delta / 4`. -/
   lam : ℝ
-  /-- Field `g` of `Setup`. -/
+  /-- Nonnegative profile scaling the layer shift `par.sigma * g t`. -/
   g : T → ℝ
-  /-- Field `pos` of `Setup`. -/
+  /-- Strict positivity of `lam`. -/
   pos : 0 < lam
-  /-- Field `small` of `Setup`. -/
+  /-- Margin bound `lam ≤ delta / 4`. -/
   small : lam ≤ delta / 4
-  /-- Field `nonneg` of `Setup`. -/
+  /-- Nonnegativity of the shift profile `g`. -/
   nonneg : ∀ t, 0 ≤ g t
-  /-- Field `current` of `Setup`. -/
+  /-- Traps `offset t (site t) + child t` in `[-delta, -delta / 2]` for every point `t`. -/
   current : ∀ t, -delta ≤ offset t (site t) + child t ∧ offset t (site t) + child t ≤ -delta / 2
 
 namespace Setup
 
 variable {atlas : Atlas code time block site C} (cfg : Setup atlas)
 
-/-- `Result` in the `Parameters` stage of [OpenAI2026Hirsch]. -/
+/-- Realization of a `Setup` as a concrete `Parameters code` and per-point `SampleData par`
+satisfying `atlas.Ready par.M par.sigma cfg.g`. -/
 structure Result where
-  /-- Field `par` of `Result`. -/
+  /-- Constructed layer parameters for `code`. -/
   par : Parameters code
-  /-- Field `data` of `Result`. -/
+  /-- Per-point `SampleData par` realizing the setup. -/
   data : T → SampleData par
-  /-- Field `cuts` of `Result`. -/
+  /-- Each point's sample cuts agree with `atlas.cuts t`. -/
   cuts : ∀ t, (data t).cuts = atlas.cuts t
-  /-- Field `child` of `Result`. -/
+  /-- Each point's child shift agrees with `cfg.child t`. -/
   child : ∀ t, (data t).child = cfg.child t
-  /-- Field `offset` of `Result`. -/
+  /-- Each point's site offset agrees with `cfg.offset t`. -/
   offset : ∀ t, (data t).offset = cfg.offset t
-  /-- Field `shift` of `Result`. -/
+  /-- Each point's shift equals `par.sigma * cfg.g t`. -/
   shift : ∀ t, (data t).shift = par.sigma * cfg.g t
-  /-- Field `delta` of `Result`. -/
+  /-- Parameter `par.delta` matches `cfg.delta`. -/
   delta : par.delta = cfg.delta
-  /-- Field `lam` of `Result`. -/
+  /-- Parameter `par.lam` matches `cfg.lam`. -/
   lam : par.lam = cfg.lam
-  /-- Field `ready` of `Result`. -/
+  /-- The atlas satisfies `atlas.Ready par.M par.sigma cfg.g`. -/
   ready : atlas.Ready par.M par.sigma cfg.g
 
 variable [Finite T]
 
-/-- Theorem `range` in the `Parameters` stage of [OpenAI2026Hirsch]. -/
-theorem range : ∃ K upper : ℝ, 0 < K ∧ 0 < upper ∧
+/-- Chooses positive `K` and `upper` placing every `cfg.offset t s + K` in `(0, upper]`. -/
+private theorem range : ∃ K upper : ℝ, 0 < K ∧ 0 < upper ∧
     ∀ t s, 0 < cfg.offset t s + K ∧ cfg.offset t s + K ≤ upper := by
   obtain ⟨A, hA⟩ := (Set.finite_range (fun p : T × Fin L => |cfg.offset p.1 p.2|)).bddAbove
   let K := |A|+1
@@ -103,8 +113,9 @@ theorem range : ∃ K upper : ℝ, 0 < K ∧ 0 < upper ∧
   obtain ⟨h₁, h₂⟩ := abs_lt.mp hh
   constructor <;> linarith
 
-/-- Theorem `sigma` in the `Parameters` stage of [OpenAI2026Hirsch]. -/
-theorem sigma (M : ℝ) : ∃ sigma > 0, atlas.Ready M sigma cfg.g ∧
+/-- Chooses `sigma > 0` small enough for `atlas.Ready M sigma cfg.g` and
+`M * (V * (sigma * cfg.g t)) ≤ 1`. -/
+private theorem sigma (M : ℝ) : ∃ sigma > 0, atlas.Ready M sigma cfg.g ∧
     ∀ t, M * (V * (sigma * cfg.g t)) ≤ 1 := by
   apply small_positive
   apply Eventually.and (atlas.ready M cfg.g)
@@ -113,8 +124,9 @@ theorem sigma (M : ℝ) : ∃ sigma > 0, atlas.Ready M sigma cfg.g ∧
   filter_upwards [eventually_small (a := M * V * cfg.g t) one_pos] with sigma hh
   linarith
 
-/-- Theorem `epsilon` in the `Parameters` stage of [OpenAI2026Hirsch]. -/
-theorem epsilon {tau mu : ℝ} (hm : 0 < mu) (ht : 3 * mu < tau) (K lower : ℝ) :
+/-- Chooses `eps > 0` small enough to satisfy the floor, price, low-price, and tight-price bounds
+relative to `mu` and `tau`. -/
+private theorem epsilon {tau mu : ℝ} (hm : 0 < mu) (ht : 3 * mu < tau) (K lower : ℝ) :
     ∃ eps > 0, eps * cfg.lam / 4 ≤ mu ∧ K * eps < 2 * mu ∧
       (∀ t, eps * (cfg.lam / 4 - cfg.child t) + 3 * mu ≤ tau) ∧
       ∀ t s, eps * (cfg.offset t s + lower) + 3 * mu ≤ tau := by
@@ -128,7 +140,8 @@ theorem epsilon {tau mu : ℝ} (hm : 0 < mu) (ht : 3 * mu < tau) (K lower : ℝ)
     with eps h₁ h₂ h₃ h₄
   exact ⟨by linarith, by linarith, h₁, h₂⟩
 
-/-- Theorem `result` in the `Parameters` stage of [OpenAI2026Hirsch]. -/
+/-- On a finite domain, every `Setup` extends to a `Setup.Result` with valid `Parameters code` and
+per-point `SampleData`. -/
 theorem result : Nonempty cfg.Result := by
   obtain ⟨M, hM, hcuts⟩ := atlas.bounded
   obtain ⟨sig, hsg, hready, hsize⟩ := cfg.sigma M

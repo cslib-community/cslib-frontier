@@ -10,17 +10,32 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Leaves
 
 /-!
-# Hirsch construction: `Levels`
+# Inductive construction of the layer tower
 
-Formalizes the `Levels` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Packages all shifts, parameters, sample data, and panels at height `k` of an `h`-level construction
+into `Cslib.Polyhedra.Hirsch.Layer.Level`. Constructs the base leaf level
+(`Cslib.Polyhedra.Hirsch.Layer.Level.bottom`), advances one height step from an `Atlas`
+(`Cslib.Polyhedra.Hirsch.Layer.Level.advance`), and iterates both into the full tower
+`Cslib.Polyhedra.Hirsch.Layer.Level.tower` satisfying adjacent-level coupling
+(`Cslib.Polyhedra.Hirsch.Layer.Level.follows`) in [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `Level`, `Follows`, `tower`.
+* `Cslib.Polyhedra.Hirsch.Layer.Level`: bundled parameters, shift schedule, panels, row-count
+  bounds, and leaf/internal certificates at height `k ≤ h`.
+* `Cslib.Polyhedra.Hirsch.Layer.Level.Follows`: coupling relation between levels `k` and `k + 1`
+  linking child shifts and margin scales.
+* `Cslib.Polyhedra.Hirsch.Layer.Level.tower`: recursive construction of levels `0, ..., h` from a
+  per-level supply of atlases.
 
 ## Main results
 
-* `default_par`, `bottom`, `advance`, `follows`.
+* `Cslib.Polyhedra.Hirsch.Layer.Level.bottom`: existence of the level-`0` leaf construction for
+  `0 < h`.
+* `Cslib.Polyhedra.Hirsch.Layer.Level.advance`: advances a level `k < h` to a coupled level `k + 1`
+  given an `Atlas` over `Times.group L (k + 1)` and `Times.site L k`.
+* `Cslib.Polyhedra.Hirsch.Layer.Level.follows`: every consecutive pair in `Level.tower` satisfies
+  `Level.Follows`.
 
 ## Implementation notes
 
@@ -42,35 +57,36 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 variable {I : Type*} {N B L V C h : ℕ} {code : Bundles L V} {ep : Episodes N}
   (times : Times ep B)
 
-/-- `Level` in the `Levels` stage of [OpenAI2026Hirsch]. -/
+/-- Bundled parameters, shift schedule, panels, row-count bounds, and leaf/internal certificates
+at height `k` of an `h`-level tower. -/
 structure Level (I : Type*) (code : Bundles L V) (C h k : ℕ) where
-  /-- Field `par` of `Level`. -/
+  /-- Layer parameters for `code` at this level. -/
   par : Parameters code
-  /-- Field `size` of `Level`. -/
+  /-- Margin scale at this level (`1 / 2` when `k = 0`, `par.allow` otherwise). -/
   size : ℝ
-  /-- Field `positive` of `Level`. -/
+  /-- Strict positivity of `size`. -/
   positive : 0 < size
-  /-- Field `sizeEq` of `Level`. -/
+  /-- Exact formula `size = if k = 0 then 1 / 2 else par.allow`. -/
   sizeEq : size = if k = 0 then 1 / 2 else par.allow
-  /-- Field `shift` of `Level`. -/
+  /-- Level-`k` shift schedule over `Times.group L k`. -/
   shift : Shift times.time (Times.group L k) size
-  /-- Field `bend` of `Level`. -/
+  /-- Strict positivity of `shift.bend` below the top level (`k < h`). -/
   bend : k < h → 0 < shift.bend
-  /-- Field `top` of `Level`. -/
+  /-- Vanishing of `shift.bend` at the top level (`k = h`). -/
   top : k = h → shift.bend = 0
-  /-- Field `panel` of `Level`. -/
+  /-- Module panel assigned to each node `i : I`. -/
   panel : ∀ i : I, Panel I B V i
-  /-- Field `count` of `Level`. -/
+  /-- Upper bound `Plate.budget code C * N * B ^ 2` on each panel's row count. -/
   count : ∀ i, Fintype.card (panel i).Row ≤ Plate.budget code C * N * B ^ 2
-  /-- Field `leaf` of `Level`. -/
+  /-- Leaf-panel certificate at level `k = 0`. -/
   leaf : k = 0 → ∀ i t, (panel i).Leaf (times.time t) (shift.val t) t.2
-  /-- Field `child` of `Level`. -/
+  /-- Child-layer shift schedule inherited from the previous level. -/
   child : Probe N B → ℝ
-  /-- Field `data` of `Level`. -/
+  /-- Per-probe `SampleData par` at internal levels (`0 < k`). -/
   data : 0 < k → Probe N B → SampleData par
-  /-- Field `childEq` of `Level`. -/
+  /-- Consistency `(data hk t).child = child t` at internal levels. -/
   childEq : ∀ hk t, (data hk t).child = child t
-  /-- Field `internal` of `Level`. -/
+  /-- Internal-panel certificate at every probe for levels `0 < k`. -/
   internal : ∀ hk i t, (panel i).Internal (times.time t) (shift.val t) t.2 (data hk t)
 
 namespace Level
@@ -78,8 +94,8 @@ namespace Level
 variable [NeZero N] [NeZero B] [NeZero L] {k : ℕ}
 
 omit [NeZero N] [NeZero B] [NeZero L] in
-/-- Theorem `default_par` in the `Levels` stage of [OpenAI2026Hirsch]. -/
-theorem default_par (code : Bundles L V) : Nonempty (Parameters code) := by
+/-- Constructs an inhabited `Parameters code` witness on the empty index type for level `0`. -/
+private theorem default_par (code : Bundles L V) : Nonempty (Parameters code) := by
   let atlas : Atlas code (fun _ : Empty => 0) (fun _ => 0) Empty.elim 0 :=
     ⟨Empty.elim, fun t => t.elim, fun t => t.elim, fun t => t.elim, fun t => t.elim⟩
   let cfg : Setup atlas :=
@@ -88,7 +104,8 @@ theorem default_par (code : Bundles L V) : Nonempty (Parameters code) := by
   exact ⟨(Classical.choice cfg.result).par⟩
 
 omit [NeZero L] in
-/-- Theorem `bottom` in the `Levels` stage of [OpenAI2026Hirsch]. -/
+/-- Constructs the base leaf level (`k = 0`) for any `0 < h` from `leafPanel` and
+`Times.penalty_patch`. -/
 theorem bottom (hh : 0 < h) : Nonempty (Level times I code C h 0) := by
   obtain ⟨A, hA, high⟩ := times.penalty_high
   obtain ⟨a, ha, hs⟩ := ((eventually_gt_atTop (0 : ℝ)).and
@@ -119,11 +136,13 @@ theorem bottom (hh : 0 < h) : Nonempty (Level times I code C h 0) := by
 
 variable {times}
 
-/-- Definition `Follows` in the `Levels` stage of [OpenAI2026Hirsch]. -/
+/-- Coupling relation between levels `k` and `k + 1`: `next.child = prev.shift.val` and
+`10 * next.par.delta < prev.size`. -/
 def Follows (prev : Level times I code C h k) (next : Level times I code C h (k + 1)) :=
   next.child = prev.shift.val ∧ 10 * next.par.delta < prev.size
 
-/-- Theorem `advance` in the `Levels` stage of [OpenAI2026Hirsch]. -/
+/-- Advances a level `prev` at height `k < h` to a coupled level `next` at height `k + 1` using an
+`Atlas` for `Times.group L (k + 1)` and `Times.site L k`. -/
 theorem advance (prev : Level times I code C h k) (hk : k < h)
     (atlas : Atlas code times.time (Times.group L (k + 1)) (Times.site L k) C) :
     ∃ next, prev.Follows next := by
@@ -148,12 +167,13 @@ theorem advance (prev : Level times I code C h k) (hk : k < h)
 variable (hh : 0 < h) (supply : ∀ k < h,
   Nonempty (Atlas code times.time (Times.group L (k + 1)) (Times.site L k) C))
 
-/-- Definition `tower` in the `Levels` stage of [OpenAI2026Hirsch]. -/
+/-- Recursively constructs levels `0, ..., h` from `Level.bottom` and `Level.advance` given an
+atlas supply at each height `k < h`. -/
 def tower : (k : ℕ) → k ≤ h → Level times I code C h k
   | 0, _ => Classical.choice (bottom times hh)
   | k + 1, hk => ((tower k (by omega)).advance hk (Classical.choice (supply k hk))).choose
 
-/-- Theorem `follows` in the `Levels` stage of [OpenAI2026Hirsch]. -/
+/-- Each consecutive pair of levels in `Level.tower` satisfies `Level.Follows`. -/
 theorem follows (hk : k < h) :
     (tower (I := I) hh supply k hk.le).Follows (tower hh supply (k + 1) hk) :=
   ((tower hh supply k hk.le).advance hk (Classical.choice (supply k hk))).choose_spec

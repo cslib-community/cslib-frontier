@@ -10,17 +10,24 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Screening
 
 /-!
-# Hirsch construction: `LocalBits`
+# Bit forcing and locality of screening events
 
-Formalizes the `LocalBits` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Expresses conditional probabilities `raw.pins.given e s` by deterministically forcing all raw bits
+of `s` to `true` (`Raw.force`, `Raw.forced`). Deduces that whenever an event `e` reads only a bit
+set `A` closed under whole key bit-blocks, the threshold screening event `raw.pins.Screen thr e`
+also reads only `A` (`Raw.reads_screen`) in [OpenAI2026Hirsch].
 
 ## Main definitions
 
-* `force`.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Raw.force`: forces every coin coordinate in `raw.bitsOf s`
+  to `true` while preserving all other coordinates.
 
 ## Main results
 
-* `forced`, `given_restrict`, `screen_restrict`, `reads_screen`.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Raw.forced`: unconditional probability of `e (raw.force s x)`
+  equals the conditional probability `raw.pins.given e s`.
+* `Cslib.Polyhedra.Hirsch.Layer.Coins.Raw.reads_screen`: `raw.pins.Screen thr e` reads only `A`
+  whenever `e` reads `A` and `A` never splits any key's bit block `raw.bits j`.
 
 ## Implementation notes
 
@@ -44,11 +51,11 @@ variable {Bit I : Type*} [Fintype Bit] [DecidableEq Bit] [Fintype I]
   {coin : Coins Bit} (raw : coin.Raw I)
 
 open Classical in
-/-- Definition `force` in the `LocalBits` stage of [OpenAI2026Hirsch]. -/
+/-- Boolean table obtained from `x` by setting every coin coordinate in `raw.bitsOf s` to `true`. -/
 def force (s : Finset I) (x : Table Bit) := Table.replace (↑(raw.bitsOf s)) x (fun _ => true)
 
 open Classical in
-/-- Theorem `forced` in the `LocalBits` stage of [OpenAI2026Hirsch]. -/
+/-- The probability of `e (raw.force s x)` under `coin.law` equals `raw.pins.given e s`. -/
 theorem forced (s : Finset I) (e : Table Bit → Prop) :
     coin.law.prob (fun x => e (raw.force s x)) = raw.pins.given e s := by
   let A : Set Bit := ↑(raw.bitsOf s)
@@ -77,8 +84,10 @@ theorem forced (s : Finset I) (e : Table Bit → Prop) :
   · simp [hh]
 
 open Classical in
-/-- Theorem `given_restrict` in the `LocalBits` stage of [OpenAI2026Hirsch]. -/
-theorem given_restrict {e : Table Bit → Prop} {A : Set Bit} (he : Reads A e) (keys : Finset I)
+/-- If `e` reads only `A` and no key outside `keys` owns a bit in `A`, then conditioning `e` on
+`s` agrees with conditioning `e` on `s ∩ keys`. -/
+private theorem given_restrict {e : Table Bit → Prop} {A : Set Bit} (he : Reads A e) (keys
+    : Finset I)
     (hk : ∀ j ∉ keys, ∀ b ∈ raw.bits j, b ∉ A) (s : Finset I) :
     raw.pins.given e s = raw.pins.given e (s ∩ keys) := by
   rw [← forced, ← forced]
@@ -94,8 +103,10 @@ theorem given_restrict {e : Table Bit → Prop} {A : Set Bit} (he : Reads A e) (
   simp only [force, Table.replace, Finset.mem_coe, same]
 
 open Classical in
-/-- Theorem `screen_restrict` in the `LocalBits` stage of [OpenAI2026Hirsch]. -/
-theorem screen_restrict {e : Table Bit → Prop} {A : Set Bit} (he : Reads A e) (keys : Finset I)
+/-- Under the same block-locality hypothesis, `raw.pins.Screen thr e x` depends on
+`raw.pins.success x` only through its intersection with `keys`. -/
+private theorem screen_restrict {e : Table Bit → Prop} {A : Set Bit} (he : Reads A e) (keys
+    : Finset I)
     (hk : ∀ j ∉ keys, ∀ b ∈ raw.bits j, b ∉ A) {K : ℕ} (thr : Thresholds K) (x : Table Bit) :
     raw.pins.Screen thr e x ↔ ¬e x ∧ raw.pins.Compatible thr e (raw.pins.success x ∩ keys) := by
   refine ⟨fun h => ⟨h.1, raw.pins.passes thr e h Finset.inter_subset_left⟩, fun ⟨hn, hc⟩ =>
@@ -106,7 +117,8 @@ theorem screen_restrict {e : Table Bit → Prop} {A : Set Bit} (he : Reads A e) 
   exact (hc _ (Finset.inter_subset_inter hs Finset.Subset.rfl) (hh.trans hm)).trans (thr.mono hh)
 
 open Classical in
-/-- Theorem `reads_screen` in the `LocalBits` stage of [OpenAI2026Hirsch]. -/
+/-- If `e` reads only `A` and every key whose bits intersect `A` has all its bits in `A`, then
+`raw.pins.Screen thr e` also reads only `A`. -/
 theorem reads_screen {e : Table Bit → Prop} {A : Set Bit} (he : Reads A e)
     (whole : ∀ j b, b ∈ raw.bits j → b ∈ A → ↑(raw.bits j) ⊆ A) {K : ℕ} (thr : Thresholds K) :
     Reads A (raw.pins.Screen thr e) := by

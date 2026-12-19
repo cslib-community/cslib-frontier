@@ -10,18 +10,36 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Programs
 
 /-!
-# Hirsch construction: `Normalization`
+# Row normalization and slacks for blocking systems
 
-Formalizes the `Normalization` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Normalizes each row of a `Cslib.Polyhedra.Hirsch.Blocking` system by dividing through by its total
+coordinate weight `block.coeff row 1`, defines spacetime row slacks, and shows that normalization
+preserves feasibility, active sets, supports, and admissible loci while transferring admissibility
+across systems with matching active row functionals.
 
 ## Main definitions
 
-* `UnitWeights`, `normalize`, `slack`.
+* `Cslib.Polyhedra.Hirsch.Blocking.UnitWeights`: predicate that every row functional evaluates to
+  `1` on the all-ones vector.
+* `Cslib.Polyhedra.Hirsch.Blocking.normalize`: rescales every row of a blocking system to achieve
+  `UnitWeights`.
+* `Cslib.Polyhedra.Hirsch.Blocking.slack`: spacetime slack
+  `block.coeff row pt.2 - (block.slope row * pt.1 + block.offset row)` of a row at `pt`.
 
 ## Main results
 
-* `UnitWeights.constant`, `UnitWeights.lower`, `UnitWeights.individual`, `unit_normalize`,
-  `feasible`, `tight`, `slack_normalize`, `support_normalize`, and 2 further theorems.
+* `Cslib.Polyhedra.Hirsch.Blocking.UnitWeights.constant`,
+  `Cslib.Polyhedra.Hirsch.Blocking.UnitWeights.lower`,
+  `Cslib.Polyhedra.Hirsch.Blocking.UnitWeights.individual`: evaluation on constant vectors,
+  uniform lower bounds, and unit-weight coordinate projections under `UnitWeights`.
+* `Cslib.Polyhedra.Hirsch.Blocking.unit_normalize`,
+  `Cslib.Polyhedra.Hirsch.Blocking.support_normalize`,
+  `Cslib.Polyhedra.Hirsch.Blocking.admissible_normalize`: `normalize` yields `UnitWeights` and
+  preserves row supports and admissible loci.
+* `Cslib.Polyhedra.Hirsch.Blocking.feasible`, `Cslib.Polyhedra.Hirsch.Blocking.tight`:
+  characterizations of spacetime feasibility and active rows in terms of `slack`.
+* `Cslib.Polyhedra.Hirsch.Blocking.admissible_of_tight`: transfers admissibility between blocking
+  systems sharing the same set of active row functionals.
 
 ## Implementation notes
 
@@ -42,10 +60,11 @@ namespace Cslib.Polyhedra.Hirsch.Blocking
 
 variable {Coord Row Other : Type*} (block : Blocking Coord Row)
 
-/-- Definition `UnitWeights` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- Every row functional of `block` has total weight `1`, i.e., evaluates to `1` on the all-ones
+vector. -/
 def UnitWeights : Prop := ∀ row, block.coeff row 1 = 1
 
-/-- Theorem `UnitWeights.constant` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- Under `UnitWeights`, every row functional preserves constant vectors. -/
 theorem UnitWeights.constant {block : Blocking Coord Row} (hu : block.UnitWeights)
     (row : Row) (value : ℝ) : block.coeff row (fun _ => value) = value := by
   have hconst : (fun _ : Coord => value) = value • (1 : Vec Coord) := by
@@ -53,13 +72,15 @@ theorem UnitWeights.constant {block : Blocking Coord Row} (hu : block.UnitWeight
     simp
   rw [hconst, map_smul, hu row, smul_eq_mul, mul_one]
 
-/-- Theorem `UnitWeights.lower` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- Under `UnitWeights`, if every coordinate of `vec` is at least `value`, then every row
+functional evaluates to at least `value` on `vec`. -/
 theorem UnitWeights.lower {block : Blocking Coord Row} (hu : block.UnitWeights)
     (row : Row) {vec : Vec Coord} {value : ℝ} (hh : ∀ idx, value ≤ vec idx) :
     value ≤ block.coeff row vec :=
   (hu.constant row value).symm.trans_le (block.monotone row hh)
 
-/-- Theorem `UnitWeights.individual` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- Under `UnitWeights`, each coordinate `idx` admits a row whose functional is the exact
+coordinate projection `LinearMap.proj idx`. -/
 theorem UnitWeights.individual {block : Blocking Coord Row} (hu : block.UnitWeights) (idx : Coord) :
     ∃ row, block.coeff row = LinearMap.proj idx := by
   obtain ⟨row, weight, _, he⟩ := block.individual idx
@@ -68,7 +89,8 @@ theorem UnitWeights.individual {block : Blocking Coord Row} (hu : block.UnitWeig
     mul_one] at hh
   exact ⟨row, by simp [he, hh]⟩
 
-/-- Definition `normalize` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- Rescale every row of `block` by `(block.coeff row 1)⁻¹` so that all row functionals have
+unit total weight. -/
 def normalize : Blocking Coord Row where
   coeff row := (block.coeff row 1)⁻¹ • block.coeff row
   slope row := (block.coeff row 1)⁻¹ * block.slope row
@@ -80,37 +102,38 @@ def normalize : Blocking Coord Row where
     obtain ⟨row, weight, hw, he⟩ := block.individual idx
     exact ⟨row, _, mul_pos (inv_pos.mpr (block.positive row)) hw, by rw [he, smul_smul]⟩
 
-/-- Theorem `unit_normalize` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- The normalized blocking system `block.normalize` satisfies `UnitWeights`. -/
 theorem unit_normalize : block.normalize.UnitWeights :=
   fun row => inv_mul_cancel₀ (block.positive row).ne'
 
-/-- Definition `slack` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- Spacetime slack of `row` at `pt = (t, x)`, given by
+`block.coeff row x - (block.slope row * t + block.offset row)`. -/
 def slack (row : Row) (pt : Timed Coord) : ℝ :=
   block.coeff row pt.2 - (block.slope row * pt.1 + block.offset row)
 
-/-- Theorem `feasible` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- A spacetime point belongs to `block.system.body` iff every row has nonnegative slack. -/
 theorem feasible (pt : Timed Coord) : pt ∈ block.system.body ↔ ∀ row, 0 ≤ block.slack row pt := by
   rw [← mem_slice]
   simp [InequalitySystem.body, slice, slack]
 
-/-- Theorem `tight` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- A row is active at `pt` iff its spacetime slack at `pt` vanishes. -/
 theorem tight (pt : Timed Coord) (row : Row) :
     row ∈ block.system.active pt ↔ block.slack row pt = 0 := by
   rw [← active_slice]
   simp [slice, InequalitySystem.active, slack, sub_eq_zero]
 
-/-- Theorem `slack_normalize` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
-theorem slack_normalize (row : Row) (pt : Timed Coord) :
+/-- Normalization scales the slack of `row` by the positive factor `(block.coeff row 1)⁻¹`. -/
+private theorem slack_normalize (row : Row) (pt : Timed Coord) :
     block.normalize.slack row pt = (block.coeff row 1)⁻¹ * block.slack row pt := by
   simp only [slack, normalize, LinearMap.smul_apply, smul_eq_mul]
   ring
 
-/-- Theorem `support_normalize` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- Normalization preserves the coordinate support of every row. -/
 theorem support_normalize (row : Row) : block.normalize.support row = block.support row := by
   ext idx
   simp [support, normalize, (block.positive row).ne']
 
-/-- Theorem `admissible_normalize` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- Normalization leaves the admissible spacetime locus unchanged. -/
 theorem admissible_normalize (viable : Set Coord → Prop) (limit : ℕ) :
     block.normalize.admissible viable limit = block.admissible viable limit := by
   have ha : ∀ pt, block.normalize.system.active pt = block.system.active pt := by
@@ -141,7 +164,8 @@ theorem admissible_normalize (viable : Set Coord → Prop) (limit : ℕ) :
     rw [ha, hn]
   simp only [admissible, certified, hfd, hr, ha, hb, support_normalize]
 
-/-- Theorem `admissible_of_tight` in the `Normalization` stage of [OpenAI2026Hirsch]. -/
+/-- If `dst` is feasible in `block` and has the same image of active row functionals as an
+admissible point `src` of `other`, then `dst` is admissible in `block`. -/
 theorem admissible_of_tight [Finite Coord] {other : Blocking Coord Other}
     {viable : Set Coord → Prop} {limit : ℕ} {src dst : Timed Coord}
     (hp : src ∈ other.admissible viable limit) (hf : dst ∈ block.system.body)

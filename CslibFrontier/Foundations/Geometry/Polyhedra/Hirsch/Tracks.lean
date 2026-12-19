@@ -10,17 +10,27 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.LocalBooks
 
 /-!
-# Hirsch construction: `Tracks`
+# Inductive tracking of network processes under local agreement
 
-Formalizes the `Tracks` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the per-stage agreement radii (`Network.reach`, `Network.radius`, `Network.checkRadius`,
+`Network.midRadius`) and the `Network.Tracks` invariant relating two `Process` states across
+locally agreeing networks under a vertex permutation `e`. Shows that tracking is preserved through
+screening, scale selection, mid-round refinement, bin selection, final-round refinement, and
+stage advancement (`Tracks.succ`).
 
 ## Main definitions
 
-* `reach`, `radius`, `checkRadius`, `midRadius`, `Tracks`.
+* `Network.reach`, `Network.radius`, `Network.checkRadius`, `Network.midRadius`: agreement-radius
+  schedule across process stages `k`.
+* `Network.Tracks`: equivariant tracking invariant bundling pin equivariance, round matching, and
+  passing-set correspondence at radius `radius u k`.
 
 ## Main results
 
-* `radius_mono`, `checked`, `scale`, `mid`, `band`, `pick`, and 3 further entries.
+* `Network.radius_mono`: monotonicity of `radius u` in the stage index.
+* `Tracks.checked`, `Tracks.scale`, `Tracks.pick`: locality of screened passing sets, chosen
+  scales, and chosen bins under `Tracks`.
+* `Tracks.succ`: advancing both processes by one stage preserves `Tracks` whenever `2 * k + 1 < p`.
 
 ## Implementation notes
 
@@ -42,17 +52,17 @@ variable {u : Dials} {I : Type*} [Fintype I] {Q Q' : Network u I} {e : Equiv.Per
   {p R k : ℕ} {v : u.Valid} {c : u.History k}
 
 open Classical in
-/-- Definition `reach` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
+/-- Ledger-localization radius margin `Matches.span u (u.D k)` at stage `k`. -/
 def reach (u : Dials) (k : ℕ) := Matches.span u (u.D k)
 
 open Classical in
-/-- Definition `radius` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
+/-- Recursive agreement radius required to track a `Process` through stage `k`. -/
 def radius (u : Dials) : ℕ → ℕ
   | 0 => 1
   | k + 1 => radius u k + reach u k + reach u k + 2 + reach u k + 2
 
 open Classical in
-/-- Theorem `radius_mono` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
+/-- The process-tracking radius `radius u k` is monotone in the stage index `k`. -/
 theorem radius_mono (u : Dials) : Monotone (radius u) := by
   apply monotone_nat_of_le_succ
   intro k
@@ -60,21 +70,24 @@ theorem radius_mono (u : Dials) : Monotone (radius u) := by
   omega
 
 open Classical in
-/-- Definition `checkRadius` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
+/-- Agreement radius `radius u k + reach u k` needed for the screened passing set at stage `k`. -/
 def checkRadius (u : Dials) (k : ℕ) := radius u k + reach u k
 open Classical in
-/-- Definition `midRadius` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
+/-- Agreement radius `checkRadius u k + reach u k + 2` needed after the mid-stage round
+refinement at stage `k`. -/
 def midRadius (u : Dials) (k : ℕ) := checkRadius u k + reach u k + 2
 
 open Classical in
-/-- `Tracks` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
+/-- Stage-`k` processes `g` on `Q` and `g'` on `Q'` track each other under permutation `e` up to
+phase `p`: their pins are equivariant, their rounds match at `radius u k`, and their passing sets
+are related at `radius u k`. -/
 structure Tracks (e : Equiv.Perm I) (p : ℕ) (g : Q.Process v k c)
     (g' : Q'.Process v k c) : Prop where
-  /-- Field `pins` of `Tracks`. -/
+  /-- The raw pin systems of `g` and `g'` are equivariant under `(e, u.tables e)`. -/
   pins : g.raw.pins.Equivariant g'.raw.pins e (u.tables e)
-  /-- Field `round` of `Tracks`. -/
+  /-- The rounds of `g` and `g'` match up to phase `p` and radius `radius u k`. -/
   round : Q.Matches Q' e p (radius u k) g.round g'.round
-  /-- Field `pass` of `Tracks`. -/
+  /-- The rule passing sets of `g` and `g'` correspond on radius-`radius u k` agreeing vertices. -/
   pass : Q.Related Q' e p (radius u k) (u.tables e) g.rule.pass g'.rule.pass
 
 namespace Tracks
@@ -83,7 +96,8 @@ variable {g : Q.Process v k c} {g' : Q'.Process v k c} (h : Tracks e p g g') {i 
 
 open Classical in
 include h in
-/-- Theorem `checked` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
+/-- Screened passing sets `g.checked.pass` and `g'.checked.pass` are related at radius
+`checkRadius u k`. -/
 theorem checked : Q.Related Q' e p (checkRadius u k) (u.tables e) g.checked.pass g'.checked.pass :=
     by
   intro i hi x
@@ -116,26 +130,34 @@ variable (hk : k < u.h) (s : u.Scale) (b : u.Bin)
 
 open Classical in
 include h in
-/-- Theorem `scale` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
+/-- Stage-`k` scale selection agrees at `i` and `e i` whenever local agreement holds to radius
+`checkRadius u k + reach u k`. -/
 theorem scale (hi : Q.Agree Q' e p (checkRadius u k + reach u k) i) :
     g.stage.scale v hk i = g'.stage.scale v hk (e i) := by
   have eq := (hi.cut (show 1 ≤ _ by unfold reach Matches.span; omega)).place
   let j := Q.w.place i / u.a ^ (k + 1)
-  let L := g.stage.ledger v hk j
-  let L' := g'.stage.ledger v hk j
+  let d := u.east k c
   have hr := h.round.up (show radius u k ≤ checkRadius u k by unfold checkRadius; omega)
-  have hh : ∀ z, e.finsetCongr.finsetCongr (L.close i z) = L'.close (e i) z :=
-    fun z => Matches.close h.checked L L' hr hi z
-  have hs : L.colors u.a u.h u.theta i = L'.colors u.a u.h u.theta (e i) := by
+  have hh : ∀ z, e.finsetCongr.finsetCongr
+      (Ledger.close (g.stage.gate v hk.le) g.round (piece (u.a ^ (k + 1)) j) d (u.D k) i z) =
+      Ledger.close (g'.stage.gate v hk.le) g'.round (piece (u.a ^ (k + 1)) j) d (u.D k)
+        (e i) z :=
+    fun z => Matches.close h.checked (u.D k) hr hi z
+  have hs : Ledger.colors (g.stage.gate v hk.le) g.round (piece (u.a ^ (k + 1)) j) d
+      (u.D k) u.a u.h u.theta i =
+      Ledger.colors (g'.stage.gate v hk.le) g'.round (piece (u.a ^ (k + 1)) j) d (u.D k)
+        u.a u.h u.theta (e i) := by
     funext t
     simp only [Ledger.colors, h.pins.mass, hh]
   exact hs.trans
-    (congrArg (fun a => (g'.stage.ledger v hk (a / u.a ^ (k + 1))).colors u.a u.h u.theta (e i)) eq)
+    (congrArg (fun a => Ledger.colors (g'.stage.gate v hk.le) g'.round
+      (piece (u.a ^ (k + 1)) (a / u.a ^ (k + 1))) d (u.D k) u.a u.h u.theta (e i)) eq)
 
 open Classical in
 include h in
-/-- Theorem `mid` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
-theorem mid (hp : 2 * k < p) :
+/-- The mid-stage refined rounds `g.mid hk s` and `g'.mid hk s` match at radius `midRadius u k`
+when `2 * k < p`. -/
+private theorem mid (hp : 2 * k < p) :
     Q.Matches Q' e p (midRadius u k) (g.mid hk s) (g'.mid hk s) := by
   apply h.round.refine (a := u.ticket hk c s none) hp (S := checkRadius u k + reach u k)
   · intro i hi
@@ -145,8 +167,9 @@ theorem mid (hp : 2 * k < p) :
 
 open Classical in
 include h in
-/-- Theorem `band` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
-theorem band (hp : 2 * k < p) (hi : Q.Agree Q' e p (midRadius u k + reach u k) i) :
+/-- The stage-`k` band cut family of `g` maps under `e` to that of `g'` at any vertex with
+agreement radius `midRadius u k + reach u k`. -/
+private theorem band (hp : 2 * k < p) (hi : Q.Agree Q' e p (midRadius u k + reach u k) i) :
     e.finsetCongr.finsetCongr (g.stage.band v hk (g.mid hk s) i) =
       g'.stage.band v hk (g'.mid hk s) (e i) := by
   have eq := (hi.cut (show 1 ≤ _ by unfold midRadius; omega)).place
@@ -154,11 +177,12 @@ theorem band (hp : 2 * k < p) (hi : Q.Agree Q' e p (midRadius u k + reach u k) i
   have h₁ : Q.w.place i ∈ piece (u.a ^ (k + 1)) j := rfl
   have h₂ : Q'.w.place (e i) ∈ piece (u.a ^ (k + 1)) j := eq ▸ h₁
   rw [g.stage.band_eq v hk h₁, g'.stage.band_eq v hk h₂]
-  apply (h.mid hk s hp).band (h.checked.up (by unfold midRadius; omega)) _ _ hi
+  apply (h.mid hk s hp).band (h.checked.up (by unfold midRadius; omega)) (u.D k) hi
 
 open Classical in
 include h in
-/-- Theorem `pick` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
+/-- Stage-`k` bin selection `pick` agrees at `i` and `e i` when `2 * k < p` and local agreement
+holds to radius `midRadius u k + reach u k`. -/
 theorem pick (hp : 2 * k < p) (hi : Q.Agree Q' e p (midRadius u k + reach u k) i) :
     g.stage.pick v hk (g.mid hk s) i = g'.stage.pick v hk (g'.mid hk s) (e i) := by
   unfold Stage.pick
@@ -166,8 +190,9 @@ theorem pick (hp : 2 * k < p) (hi : Q.Agree Q' e p (midRadius u k + reach u k) i
 
 open Classical in
 include h in
-/-- Theorem `last` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
-theorem last (hp : 2 * k + 1 < p) :
+/-- The final refined rounds `g.last hk s b` and `g'.last hk s b` match at radius
+`radius u (k + 1)` when `2 * k + 1 < p`. -/
+private theorem last (hp : 2 * k + 1 < p) :
     Q.Matches Q' e p (radius u (k + 1)) (g.last hk s b) (g'.last hk s b) := by
   apply (h.mid hk s (by omega)).refine (a := u.ticket hk c s (some b)) hp (S :=
     midRadius u k + reach u k)
@@ -177,8 +202,9 @@ theorem last (hp : 2 * k + 1 < p) :
 
 open Classical in
 include h in
-/-- Theorem `bars` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
-theorem bars (hp : 2 * k < p) (hi : Q.Agree Q' e p (midRadius u k + reach u k) i)
+/-- The stage-`k` foil barrier events `Stage.bars` correspond under `u.tables e` at vertices
+with agreement radius `midRadius u k + reach u k`. -/
+private theorem bars (hp : 2 * k < p) (hi : Q.Agree Q' e p (midRadius u k + reach u k) i)
     (x : Table (u.Cell I)) :
     Coins.All (g.stage.bars v hk (v.foil hk g.stage.rate) (g.mid hk s) i) x ↔
     Coins.All (g'.stage.bars v hk (v.foil hk g'.stage.rate) (g'.mid hk s) (e i)) (u.tables e x) :=
@@ -198,7 +224,8 @@ theorem bars (hp : 2 * k < p) (hi : Q.Agree Q' e p (midRadius u k + reach u k) i
 
 open Classical in
 include h in
-/-- Theorem `succ` in the `Tracks` stage of [OpenAI2026Hirsch]. -/
+/-- Advancing tracked stage-`k` processes with the same scale `s` and bin `b` yields tracked
+stage-`(k + 1)` processes whenever `2 * k + 1 < p`. -/
 theorem succ (hp : 2 * k + 1 < p) : Tracks e p (g.succ hk s b) (g'.succ hk s b) := by
   have atom := v.atom_same e (⟨k + 1, by omega⟩ : Fin (u.h + 1))
   refine ⟨⟨(g.succ hk s b).stage.rate.trans (g'.succ hk s b).stage.rate.symm, v.invariant e, ?_⟩,

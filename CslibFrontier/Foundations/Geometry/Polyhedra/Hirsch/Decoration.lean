@@ -10,17 +10,26 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Names
 
 /-!
-# Hirsch construction: `Decoration`
+# Rank-inductive construction of safe, fixed, promised decorations
 
-Formalizes the `Decoration` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines when a vertex earns a ticket across every finite model in a radius block
+(`Decoration.Earn`), when a decoration's ticket slots fulfill all earnable legs
+(`Decoration.Promised`), and agreement of two decorations strictly below a given board rank
+(`Decoration.Below`). Constructs by well-founded recursion on board rank a decoration `A` that is
+simultaneously `Safe`, `Fixed`, and `Promised` everywhere (`Decoration.exists_decoration`).
 
 ## Main definitions
 
-* `Earn`, `Promised`, `Below`, `candidate`, `pick`, `plan`.
+* `Decoration.Earn`: vertex `g` wants ticket `a` in every finite `NodeName u` model agreeing with
+  `A.active s` over all radii `s` in a given phase block `bin`.
+* `Decoration.Promised`: whenever some `!(u.side a)`-leg from `i` earns ticket `a`, the chosen
+  slot `(A i).slot a r` is live and also earns `a`.
+* `Decoration.Below`: equality of two decorations at every vertex of rank strictly below `k`.
 
 ## Main results
 
-* `choose_by_rank`, `ball_eq`, `fan_eq`, `data`, `view`, `name`, and 4 further entries.
+* `Decoration.exists_decoration`: every leg-augmented board `L : Legs u X` with valid dials `v`
+  admits a `Safe`, `Fixed`, and everywhere `Promised` decoration.
 
 ## Implementation notes
 
@@ -39,8 +48,10 @@ noncomputable section
 namespace Cslib.Polyhedra.Hirsch.Layer.Board
 
 open Classical in
-/-- Theorem `choose_by_rank` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-theorem choose_by_rank {X : Type*} {Y : X → Type*} (rank : X → ℕ) (init : ∀ i, Y i)
+/-- Well-founded choice principle on a `ℕ`-ranked type: if a local choice at `i` determines
+`prop b i` purely from values at strictly lower ranks, there exists a global assignment satisfying
+`prop` everywhere. -/
+private theorem choose_by_rank {X : Type*} {Y : X → Type*} (rank : X → ℕ) (init : ∀ i, Y i)
     (prop : (∀ i, Y i) → X → Prop)
     (step : ∀ i (a : ∀ i, Y i), ∃ y : Y i, ∀ b, (∀ j, rank j < rank i → a j = b j) → b i = y →
       prop b i) :
@@ -61,27 +72,32 @@ open Naming
 variable {u : Dials} {X : Type*} {L : Legs u X} (A : L.Decoration) (v : u.Valid)
 
 open Classical in
-/-- Definition `Earn` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
+/-- Vertex `g` earns ticket `a` in block `bin` if, for every radius `s` in block `bin` and every
+finite network `Q` agreeing with `A.active s` up to phase `u.phase a` and radius `window u` at `g`,
+`Q.want v a (A.name s g)` holds. -/
 def Earn (a : u.Ticket) (bin : ℕ) (g : X) :=
   ∀ s : Radii u, block u (u.phase a) s = bin → ∀ Q : Network u (NodeName u),
     (A.active s).Agree Q (A.name s) (u.phase a) (Network.window u) g → Q.want v a (A.name s g)
 
 open Classical in
-/-- Definition `Promised` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
+/-- Decoration `A` is promised at `i` if, whenever any `!(u.side a)`-leg `j` from `i` has
+`L.w.step j (u.side a)` earning `a` in `r`'s block, the chosen slot `(A i).slot a r` is live and
+its `u.side a`-step also earns `a`. -/
 def Promised (i : X) := ∀ a (r : Radii u) j, L.along i (!(u.side a)) j →
   A.Earn v a (block u (u.phase a) r) (L.w.step j (u.side a)) →
   L.w.live ((A i).slot a r) ∧
     A.Earn v a (block u (u.phase a) r) (L.w.step ((A i).slot a r) (u.side a))
 
 open Classical in
-/-- Definition `Below` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
+/-- Decorations `A` and `B` agree on every vertex of board rank strictly below `k`. -/
 def Below (A B : L.Decoration) (k : ℕ) := ∀ i, L.w.rank i < k → A i = B i
 
 variable {A} {B : L.Decoration} {k : ℕ} {i : X}
 
 open Classical in
-/-- Theorem `ball_eq` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-theorem ball_eq {P : X → Prop} (hc : ∀ i, P i → ∀ a, P (A.fan i a))
+/-- If `A.fan` and `B.fan` agree on a `A.fan`-closed predicate `P`, then their radius-`n` balls
+coincide at every vertex satisfying `P`. -/
+private theorem ball_eq {P : X → Prop} (hc : ∀ i, P i → ∀ a, P (A.fan i a))
     (he : ∀ i, P i → ∀ a, A.fan i a = B.fan i a) (n : ℕ) (hi : P i) :
     A.fan.ball n i = B.fan.ball n i := by
   induction n generalizing i with
@@ -94,8 +110,8 @@ theorem ball_eq {P : X → Prop} (hc : ∀ i, P i → ∀ a, P (A.fan i a))
     exact ih (hc _ hi _)
 
 open Classical in
-/-- Theorem `fan_eq` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-theorem fan_eq (h : (A i).slot = (B i).slot) (a : Label u) : A.fan i a = B.fan i a := by
+/-- Equal slot functions at `i` yield equal `fan` transitions out of `i`. -/
+private theorem fan_eq (h : (A i).slot = (B i).slot) (a : Label u) : A.fan i a = B.fan i a := by
   rcases a with d | ⟨t, r⟩
   · rfl
   · simp only [fan, h]
@@ -106,8 +122,9 @@ variable (h : A.Below B k) (hi : L.w.rank i < k)
 include h hi
 
 open Classical in
-/-- Theorem `data` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-theorem data : A.data i = B.data i := by
+/-- Decorations agreeing below rank `k` produce identical `NodeData` at every vertex of rank
+`< k`. -/
+private theorem data : A.data i = B.data i := by
   unfold Decoration.data
   congr 2
   funext n
@@ -121,8 +138,9 @@ theorem data : A.data i = B.data i := by
   exact congrArg Node.symbol (h _ ((A.fan.decreasing _ A.decrease _ _ _ hj).trans_lt hi))
 
 open Classical in
-/-- Theorem `view` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-theorem view (n : ℕ) : A.fan.view A.data n i = B.fan.view B.data n i := by
+/-- Decorations agreeing below rank `k` produce identical depth-`n` views at every vertex of rank
+`< k`. -/
+private theorem view (n : ℕ) : A.fan.view A.data n i = B.fan.view B.data n i := by
   induction n generalizing i with
   | zero => exact h.data hi
   | succ n ih =>
@@ -133,12 +151,15 @@ theorem view (n : ℕ) : A.fan.view A.data n i = B.fan.view B.data n i := by
     exact ih ((A.decrease _ _).trans_lt hi)
 
 open Classical in
-/-- Theorem `name` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-theorem name (r : Radii u) : A.name r i = B.name r i := congrArg (Sigma.mk r) (h.view hi r.val)
+/-- Decorations agreeing below rank `k` assign identical radius-`r` names to every vertex of
+rank `< k`. -/
+private theorem name (r : Radii u) : A.name r i = B.name r i := congrArg (Sigma.mk r)
+    (h.view hi r.val)
 
 open Classical in
-/-- Theorem `agree` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-theorem agree (r : Radii u) (Q : Network u (NodeName u)) (p n : ℕ) :
+/-- Decorations agreeing below rank `k` have equivalent radius-`n` local agreement with any
+model `Q` at every vertex of rank `< k`. -/
+private theorem agree (r : Radii u) (Q : Network u (NodeName u)) (p n : ℕ) :
     (A.active r).Agree Q (A.name r) p n i ↔ (B.active r).Agree Q (B.name r) p n i := by
   induction n generalizing i with
   | zero => rfl
@@ -167,8 +188,9 @@ theorem agree (r : Radii u) (Q : Network u (NodeName u)) (p n : ℕ) :
         fun t ht => (jump t).mpr (hh.2.2.2 t ht)⟩
 
 open Classical in
-/-- Theorem `earn` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-theorem earn (a : u.Ticket) (bin : ℕ) : A.Earn v a bin i ↔ B.Earn v a bin i := by
+/-- Decorations agreeing below rank `k` have the same `Earn` predicate at every vertex of rank
+`< k`. -/
+private theorem earn (a : u.Ticket) (bin : ℕ) : A.Earn v a bin i ↔ B.Earn v a bin i := by
   simp only [Earn, h.agree hi, h.name hi]
 
 end Below
@@ -176,18 +198,20 @@ end Below
 variable (A)
 
 open Classical in
-/-- Definition `candidate` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-def candidate (i : X) (a : u.Ticket) (bin : ℕ) (j : X) :=
+/-- Vertex `j` is a candidate slot for `i`, ticket `a`, and block `bin` if `L.along i (!(u.side a))
+j` and `L.w.step j (u.side a)` earns `a` in block `bin`. -/
+private def candidate (i : X) (a : u.Ticket) (bin : ℕ) (j : X) :=
   L.along i (!(u.side a)) j ∧ A.Earn v a bin (L.w.step j (u.side a))
 
 open Classical in
-/-- Definition `pick` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-def pick (i : X) (a : u.Ticket) (bin : ℕ) := if h : ∃ j,
+/-- Canonical choice of a candidate slot for `(i, a, bin)`, defaulting to `i` if none exists. -/
+private def pick (i : X) (a : u.Ticket) (bin : ℕ) := if h : ∃ j,
     A.candidate v i a bin j then h.choose else i
 
 open Classical in
-/-- Definition `plan` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-def plan (i : X) (sym : Symbol u) : L.Node i where
+/-- Planned `L.Node i` built from lower-rank decoration `A` by picking slots per phase block
+and assigning symbol `sym`. -/
+private def plan (i : X) (sym : Symbol u) : L.Node i where
   slot a r := A.pick v i a (block u (u.phase a) r)
   valid a r := by
     unfold pick
@@ -198,8 +222,9 @@ def plan (i : X) (sym : Symbol u) : L.Node i where
   symbol := sym
 
 open Classical in
-/-- Theorem `promised` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
-theorem promised (h : A.Below B (L.w.rank i)) (sym : Symbol u) (hi : B i = A.plan v i sym) :
+/-- Any decoration `B` matching `A` below `L.w.rank i` and equal to `A.plan v i sym` at `i`
+satisfies `Promised` at `i`. -/
+private theorem promised (h : A.Below B (L.w.rank i)) (sym : Symbol u) (hi : B i = A.plan v i sym) :
     B.Promised v i := by
   intro a r j hj he
   let bin := block u (u.phase a) r
@@ -214,7 +239,8 @@ theorem promised (h : A.Below B (L.w.rank i)) (sym : Symbol u) (hi : B i = A.pla
   exact ⟨(L.info _ _ _ hj).2.2.1, (h.earn v (low _ hj) a bin).mp he⟩
 
 open Classical in
-/-- Theorem `exists_decoration` in the `Decoration` stage of [OpenAI2026Hirsch]. -/
+/-- Every leg-augmented board `L` with valid dials `v` admits a decoration `A` that is `Safe`,
+`Fixed`, and `Promised` at every vertex. -/
 theorem exists_decoration (L : Legs u X) (v : u.Valid) :
     ∃ A : L.Decoration, A.Safe ∧ A.Fixed ∧ ∀ i, A.Promised v i := by
   let goal := fun (B : L.Decoration) i =>

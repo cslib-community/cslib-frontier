@@ -12,19 +12,39 @@ import CslibFrontier.Tactic.LinarithCast
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Nesting
 
 /-!
-# Hirsch construction: `Windows`
+# Disjoint overlay windows and work episodes
 
-Formalizes the `Windows` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Constructs the three disjoint overlay window families indexed by `Cslib.Polyhedra.Hirsch.Kind`
+(`some false` for early clock, `some true` for late clock, `none` for resource) inside `(1/4, 3/4)`
+for the nested crossing construction of [OpenAI2026Hirsch]. Each index `idx : Fin count` occupies a
+slot of width `16` on the rescaled time axis `32 * count * (t - 1/4)`, placing the three kinds at
+offsets `2`, `6`, and `10` so their influence zones are pairwise disjoint across all `(kind, idx)`
+and each kind's local window maps linearly onto `[0, 1]` inside the outer work episode.
 
 ## Main definitions
 
-* `Kind`, `Kind.position`, `center`, `place`, `atPos`, `start`, `stop`, `work`,
-  and 2 further definitions.
+* `Cslib.Polyhedra.Hirsch.Kind`, `Cslib.Polyhedra.Hirsch.Kind.position`: overlay window kind
+  (early clock, late clock, or resource) and its intra-slot offset (`2`, `6`, or `10`).
+* `Cslib.Polyhedra.Hirsch.Windows.center`, `Cslib.Polyhedra.Hirsch.Windows.place`,
+  `Cslib.Polyhedra.Hirsch.Windows.atPos`: rescaled window centers, `Placement` structure, and
+  inverse axis map.
+* `Cslib.Polyhedra.Hirsch.Windows.start`, `Cslib.Polyhedra.Hirsch.Windows.stop`,
+  `Cslib.Polyhedra.Hirsch.Windows.work`: outer work-episode endpoints and the resulting `Episodes`
+  family in `(1/4, 3/4)`.
+* `Cslib.Polyhedra.Hirsch.Windows.left`, `Cslib.Polyhedra.Hirsch.Windows.right`: endpoints of the
+  local `[0, 1]`-window for a given `(kind, idx)`.
 
 ## Main results
 
-* `Kind.bounds`, `separated`, `disjoint`, `increasing`, `axis_at`, `start_gt`, `stop_lt`, `bounds`,
-  and 3 further theorems.
+* `Cslib.Polyhedra.Hirsch.Windows.separated`, `Cslib.Polyhedra.Hirsch.Windows.disjoint`: centers
+  for distinct `(kind, idx)` pairs are separated by at least `4`, so their influence zones are
+  pairwise disjoint.
+* `Cslib.Polyhedra.Hirsch.Windows.increasing`, `Cslib.Polyhedra.Hirsch.Windows.start_gt`,
+  `Cslib.Polyhedra.Hirsch.Windows.stop_lt`, `Cslib.Polyhedra.Hirsch.Windows.bounds`: strict
+  monotonicity of `atPos` and nesting of `[left, right]` inside `[start, stop] ⊆ (1/4, 3/4)`.
+* `Cslib.Polyhedra.Hirsch.Windows.local_left`, `Cslib.Polyhedra.Hirsch.Windows.local_right`,
+  `Cslib.Polyhedra.Hirsch.Windows.in_window`: exact local-time endpoints `0` and `1` and inclusion
+  of `[left, right]` in `Placement.window`.
 
 ## Implementation notes
 
@@ -43,27 +63,28 @@ open Set
 
 namespace Cslib.Polyhedra.Hirsch
 
-/-- Definition `Kind` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Overlay window kind: `some false` for the early clock, `some true` for the late clock, and
+`none` for the lower resource overlay. -/
 abbrev Kind := Option Bool
 
-/-- Definition `Kind.position` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Intra-slot offset (`2`, `6`, or `10`) assigned to each overlay `Kind`. -/
 def Kind.position : Kind → ℝ
   | some false => 2
   | some true => 6
   | none => 10
 
-/-- Theorem `Kind.bounds` in the `Windows` stage of [OpenAI2026Hirsch]. -/
-theorem Kind.bounds (kind : Kind) : 2 ≤ kind.position ∧ kind.position ≤ 10 := by
+/-- Every `Kind.position` lies in `[2, 10]`. -/
+private theorem Kind.bounds (kind : Kind) : 2 ≤ kind.position ∧ kind.position ≤ 10 := by
   rcases kind with _ | (_ | _) <;> norm_num [position]
 
 namespace Windows
 
 variable {count : ℕ} (hc : 0 < count)
 
-/-- Definition `center` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Center `16 * idx + kind.position` of window `(kind, idx)` on the rescaled axis. -/
 def center (kind : Kind) (idx : Fin count) := 16 * (idx.val : ℝ) + kind.position
 
-/-- Theorem `separated` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Distinct `(kind, idx)` pairs have rescaled centers separated by at least `4`. -/
 theorem separated {kind other : Kind} {idx pos : Fin count} (hn : (kind, idx) ≠ (other, pos)) :
     4 ≤ |center kind idx - center other pos| := by
   unfold center
@@ -79,14 +100,14 @@ theorem separated {kind other : Kind} {idx pos : Fin count} (hn : (kind, idx) �
     left
     cast_linarith [Fin.lt_def.mp hh]
 
-/-- Definition `place` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- `Placement` of `count` windows for `kind` at speed `32 * count` and centers `center kind`. -/
 def place (kind : Kind) : Placement (Fin count) where
   speed := 32 * count
   positive := by positivity
   center := center kind
   separated := fun hn => separated (fun he => hn (Prod.mk.inj he).2)
 
-/-- Theorem `disjoint` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Influence zones of `place hc` are pairwise disjoint across all `(kind, idx)` pairs. -/
 theorem disjoint {kind other : Kind} {idx pos : Fin count} {time : ℝ}
     (hf : time ∈ (place hc kind).influence idx) (hl : time ∈ (place hc other).influence pos) :
     (kind, idx) = (other, pos) := by
@@ -97,36 +118,36 @@ theorem disjoint {kind other : Kind} {idx pos : Fin count} {time : ℝ}
   rw [abs_lt] at hf hl
   rcases le_abs.mp he <;> linarith
 
-/-- Definition `atPos` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Inverse of the rescaled axis map: sends axis coordinate `pos` to `1/4 + pos / (32 * count)`. -/
 def atPos (count : ℕ) (pos : ℝ) := 1 / 4 + pos / (32 * count)
 
 include hc in
-/-- Theorem `increasing` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- `atPos count` is strictly increasing when `0 < count`. -/
 theorem increasing : StrictMono (atPos count) := by
   intro first last hh
   unfold atPos
   gcongr
 
-/-- Theorem `axis_at` in the `Windows` stage of [OpenAI2026Hirsch]. -/
-theorem axis_at (kind : Kind) (pos : ℝ) : (place hc kind).axis (atPos count pos) = pos := by
+/-- Evaluating `Placement.axis` at `atPos count pos` recovers `pos`. -/
+private theorem axis_at (kind : Kind) (pos : ℝ) : (place hc kind).axis (atPos count pos) = pos := by
   unfold Placement.axis atPos place
   dsimp only
   field_simp
   ring
 
-/-- Definition `start` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Left endpoint of the `idx`-th outer work window. -/
 def start (idx : Fin count) := atPos count (16 * idx.val + 1)
-/-- Definition `stop` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Right endpoint of the `idx`-th outer work window. -/
 def stop (idx : Fin count) := atPos count (16 * idx.val + 13)
 
-/-- Theorem `start_gt` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Every work window starts strictly after `1 / 4`. -/
 theorem start_gt (idx : Fin count) : 1 / 4 < start idx := by
   have hp := idx.isLt
   unfold start atPos
   have : 0 < count := by omega
   exact lt_add_of_pos_right _ (by positivity)
 
-/-- Theorem `stop_lt` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Every work window ends strictly before `3 / 4`. -/
 theorem stop_lt (idx : Fin count) : stop idx < 3 / 4 := by
   have hp : (idx.val : ℝ) + 1 ≤ count := by exact_mod_cast idx.isLt
   have hh : 0 < (count : ℝ) := by linarith [Nat.cast_nonneg (α := ℝ) idx.val]
@@ -135,7 +156,7 @@ theorem stop_lt (idx : Fin count) : stop idx < 3 / 4 := by
     (div_lt_iff₀ (by positivity)).mpr (by linarith)
   linarith
 
-/-- Definition `work` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- The `count` outer work intervals `[start idx, stop idx]` packaged as an `Episodes count`. -/
 def work : Episodes count where
   left := start
   right := stop
@@ -149,32 +170,33 @@ def work : Episodes count where
 
 variable (kind : Kind) (idx : Fin count)
 
-/-- Definition `left` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Left endpoint of the local window for `(kind, idx)`. -/
 def left := atPos count (center kind idx - 1 / 4)
-/-- Definition `right` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Right endpoint of the local window for `(kind, idx)`. -/
 def right := atPos count (center kind idx + 1 / 4)
 
 include hc in
-/-- Theorem `bounds` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- The local window `[left kind idx, right kind idx]` is nondegenerate and lies inside
+`[start idx, stop idx]`. -/
 theorem bounds : start idx ≤ left kind idx ∧ left kind idx < right kind idx ∧
     right kind idx ≤ stop idx := by
   obtain ⟨hl, hu⟩ := kind.bounds
   exact ⟨(increasing hc (by unfold center; linarith)).le, increasing hc (by linarith),
     (increasing hc (by unfold center; linarith)).le⟩
 
-/-- Theorem `local_left` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Local time at `left kind idx` equals `0`. -/
 theorem local_left : (place hc kind).localTime idx (left kind idx) = 0 := by
   rw [Placement.localTime, left, axis_at]
   change 2 * (center kind idx - 1 / 4 - center kind idx) + 1 / 2 = 0
   ring
 
-/-- Theorem `local_right` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Local time at `right kind idx` equals `1`. -/
 theorem local_right : (place hc kind).localTime idx (right kind idx) = 1 := by
   rw [Placement.localTime, right, axis_at]
   change 2 * (center kind idx + 1 / 4 - center kind idx) + 1 / 2 = 1
   ring
 
-/-- Theorem `in_window` in the `Windows` stage of [OpenAI2026Hirsch]. -/
+/-- Every point of `[left kind idx, right kind idx]` lies in `(place hc kind).window idx`. -/
 theorem in_window {time : ℝ} (ht : time ∈ Icc (left kind idx) (right kind idx)) :
     time ∈ (place hc kind).window idx := by
   have hm : Monotone (place hc kind).axis := by

@@ -10,17 +10,41 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Realization
 
 /-!
-# Hirsch construction: `Names`
+# Finite local naming, leg structures, and decoration models
 
-Formalizes the `Names` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Sets up the finite naming parameters (`Naming.P`, `Naming.R`, `Naming.M`, `Naming.H`, `Naming.N`),
+hierarchical radius blocks (`Naming.length`, `Naming.block`), and finite node names
+`Naming.NodeName u` built from depth-`r` local views of a vertex's layer, liveness, and symbol
+tallies. Introduces leg-augmented boards (`Board.Legs`) and their `Legs.Decoration`s, and proves
+that a safe decoration without a break on a bounded set `B` admits a finite `Network u (NodeName u)`
+model (`Decoration.model`).
 
 ## Main definitions
 
-* `P`, `R`, `M`, `H`, `N`, `Radii`, and 18 further entries.
+* `Naming.P`, `Naming.R`, `Naming.M`, `Naming.H`, `Naming.N`, `Naming.length`, `Naming.block`:
+  phase count, neighborhood radius, ball-size bound, branching factor, radius count, and
+  hierarchical block partitioning of radii.
+* `Naming.Radii`, `Naming.Label`, `Naming.Symbol`, `Naming.NodeData`, `Naming.NodeName`: finite
+  types for radii, transition labels, local disambiguating symbols, vertex data, and depth-`r`
+  node names.
+* `Board.Legs`, `Legs.Node`, `Legs.empty`, `Legs.Decoration`: board equipped with a leg relation
+  and per-vertex slot/symbol assignments.
+* `Decoration.active`, `Decoration.fan`, `Decoration.symbol`, `Decoration.data`, `Decoration.name`:
+  radius-`r` active network, combined transition graph, local vertex data, and finite node naming.
+* `Decoration.Safe`, `Decoration.Fixed`, `Decoration.Break`: symbol-separation, block-constancy of
+  slots, and view-splitting predicates on a decoration.
 
 ## Main results
 
-* `Hpos`, `Npos`, `length_pos`, `ancestor`, `fall`, `decrease`, and 3 further entries.
+* `Naming.Hpos`, `Naming.Npos`, `Naming.length_pos`, `Naming.ancestor`: positivity of naming
+  parameters and inheritance of block equality from a parent block at phase `p` to earlier phases
+  `q < p`.
+* `Decoration.fall`, `Decoration.decrease`, `Decoration.names`, `Decoration.unique_break`: rank
+  descent along `fan`, characterization of name equality, and uniqueness of the breaking radius
+  between two vertices.
+* `Decoration.model`: any safe decoration with no radius-`r` break inside a set `B` of size at
+  most `M u` admits a finite network model on `NodeName u` agreeing with `A.active r` on balls in
+  `B`.
 
 ## Implementation notes
 
@@ -43,42 +67,49 @@ namespace Naming
 variable (u : Dials)
 
 open Classical in
-/-- Definition `P` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Total number of ticket phases `2 * u.h` across all `u.h` stages. -/
 def P := 2 * u.h
 open Classical in
-/-- Definition `R` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Agreement radius `Network.window u + 2 + Network.size u * (u.D u.h).step` needed to localize
+final trips and passes. -/
 def R := Network.window u + 2 + Network.size u * (u.D u.h).step
 open Classical in
-/-- Definition `M` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Upper bound `2 * Edges.bound (Network.Action u) (R u)` on the size of a two-sided radius-`R`
+region. -/
 def M := 2 * Edges.bound (Network.Action u) (R u)
 open Classical in
-/-- Definition `H` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Per-phase block branching factor `2 * (P u + 1) * (M u) ^ 2 + 1` ensuring that most radii are
+good. -/
 def H := 2 * (P u + 1) * (M u) ^ 2 + 1
 open Classical in
-/-- Definition `N` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Total number of naming radii `H u ^ (P u + 1)`. -/
 def N := H u ^ (P u + 1)
 
 open Classical in
-/-- Theorem `Hpos` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- The branching factor `H u` is strictly positive. -/
 theorem Hpos : 0 < H u := Nat.zero_lt_succ _
 open Classical in
-/-- Theorem `Npos` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- The total number of naming radii `N u` is strictly positive. -/
 theorem Npos : 0 < N u := pow_pos (Hpos u) _
 
 open Classical in
-/-- Definition `Radii` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Finite index type `Fin (N u)` of naming radii. -/
 abbrev Radii := Fin (N u)
 open Classical in
-/-- Definition `Label` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Transition label alphabet `Bool ⊕ (u.Ticket × Radii u)` combining board steps and
+radius-indexed ticket slots. -/
 abbrev Label := Bool ⊕ (u.Ticket × Radii u)
 open Classical in
-/-- Definition `Symbol` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Finite alphabet of local vertex symbols large enough to avoid collisions within radius
+`M u + 1`. -/
 abbrev Symbol := Fin (Edges.bound (Label u) (M u + 1) + 1)
 open Classical in
-/-- Definition `NodeData` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Per-vertex local summary recording board layer, liveness, and symbol tallies up to radius
+`M u`. -/
 abbrev NodeData := Fin (Network.size u) × Bool × (Fin (M u + 1) → Finset (Symbol u))
 open Classical in
-/-- Definition `NodeName` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Finite vertex name consisting of a radius `r : Radii u` together with the depth-`r` view of
+`NodeData u`. -/
 def NodeName := Σ r : Radii u, Edges.View (Label u) (NodeData u) r.val
 
 open Classical in
@@ -86,18 +117,19 @@ instance : Fintype (NodeName u) :=
   inferInstanceAs (Fintype (Σ r : Radii u, Edges.View (Label u) (NodeData u) r.val))
 
 open Classical in
-/-- Definition `length` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Width `H u ^ (P u - p)` of each phase-`p` radius block. -/
 def length (p : ℕ) := H u ^ (P u - p)
 open Classical in
-/-- Definition `block` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Index `r / length u p` of the phase-`p` block containing radius `r`. -/
 def block (p r : ℕ) := r / length u p
 
 open Classical in
-/-- Theorem `length_pos` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Every phase-`p` block length `length u p` is strictly positive. -/
 theorem length_pos (p : ℕ) : 0 < length u p := pow_pos (Hpos u) _
 
 open Classical in
-/-- Theorem `ancestor` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- If `r` and `s` share the same parent block at phase `p ≤ P u`, then they lie in the same
+block at every earlier phase `q < p`. -/
 theorem ancestor {p q r s : ℕ} (hq : q < p) (hp : p ≤ P u)
     (h : block u p r / H u = block u p s / H u) : block u q r = block u q s := by
   have he : length u q = (length u p * H u) * H u ^ (p - q-1) := by
@@ -113,13 +145,15 @@ end Naming
 open Naming
 
 open Classical in
-/-- `Legs` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- A `Board` on `X` equipped with a directional leg relation `along` connecting live middle
+vertices to same-layer, same-step, non-increasing-rank vertices. -/
 structure Legs (u : Dials) (X : Type*) where
-  /-- Field `w` of `Legs`. -/
+  /-- Underlying board of height `u.a ^ u.h`. -/
   w : Board X (u.a ^ u.h)
-  /-- Field `along` of `Legs`. -/
+  /-- Directional leg relation `along i d j` from `i` to `j` in direction `d`. -/
   along : X → Bool → X → Prop
-  /-- Field `info` of `Legs`. -/
+  /-- Every leg `along i d j` starts at a live middle vertex `i`, lands at a live vertex `j` with
+  the same layer and `d`-step, and has `j = i` or strictly lower rank. -/
   info : ∀ i d j, along i d j → w.Middle i ∧ w.live i ∧ w.live j ∧
     w.layer j = w.layer i ∧ w.step j d = w.step i d ∧ (j = i ∨ w.rank j < w.rank i)
 
@@ -128,21 +162,22 @@ namespace Legs
 variable {u : Dials} {X : Type*} (L : Legs u X)
 
 open Classical in
-/-- `Node` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Decoration data attached to a single vertex `i`: radius-indexed ticket slots following `along`
+and a local disambiguating symbol. -/
 structure Node (i : X) where
-  /-- Field `slot` of `Node`. -/
+  /-- Ticket slot target for each ticket `a` and naming radius `r`. -/
   slot : u.Ticket → Radii u → X
-  /-- Field `valid` of `Node`. -/
+  /-- Every slot either stays at `i` or follows a leg of `L` in direction `!(u.side a)`. -/
   valid : ∀ a r, slot a r = i ∨ L.along i (!(u.side a)) (slot a r)
-  /-- Field `symbol` of `Node`. -/
+  /-- Local symbol assigned to `i` to distinguish it from lower-rank neighbors. -/
   symbol : Symbol u
 
 open Classical in
-/-- Definition `empty` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Trivial node decoration at `i` with self-looping slots and symbol `0`. -/
 def empty (i : X) : L.Node i := ⟨fun _ _ => i, fun _ _ => .inl rfl, 0⟩
 
 open Classical in
-/-- Definition `Decoration` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Global assignment of a `L.Node i` to every vertex `i : X`. -/
 abbrev Decoration := ∀ i, L.Node i
 
 namespace Decoration
@@ -150,7 +185,7 @@ namespace Decoration
 variable {L} (A : L.Decoration)
 
 open Classical in
-/-- Definition `active` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Network induced by decoration `A` at fixed naming radius `r`. -/
 def active (r : Radii u) : Network u X where
   w := L.w
   slot a i := (A i).slot a r
@@ -160,13 +195,14 @@ def active (r : Radii u) : Network u X where
     exact ⟨hh.2.1, hh.2.2.2.2.2.resolve_left hn⟩
 
 open Classical in
-/-- Definition `fan` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Combined transition graph on `X` following board steps on live vertices and all
+`(ticket, radius)` slots of `A`. -/
 def fan : Edges X (Label u) := fun i a => match a with
   | .inl d => if L.w.live i then L.w.step i d else i
   | .inr (t, r) => (A i).slot t r
 
 open Classical in
-/-- Theorem `fall` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Every non-trivial transition along `A.fan` strictly decreases board rank. -/
 theorem fall (i : X) (a : Label u) (hn : A.fan i a ≠ i) : L.w.rank (A.fan i a) < L.w.rank i := by
   rcases a with d | ⟨t, r⟩
   · by_cases hl : L.w.live i
@@ -175,47 +211,52 @@ theorem fall (i : X) (a : Label u) (hn : A.fan i a ≠ i) : L.w.rank (A.fan i a)
   · exact ((A.active r).jump t i hn).2
 
 open Classical in
-/-- Theorem `decrease` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Every transition along `A.fan` is non-increasing in board rank. -/
 theorem decrease (i : X) (a : Label u) : L.w.rank (A.fan i a) ≤ L.w.rank i := by
   by_cases he : A.fan i a = i
   · rw [he]
   · exact (A.fall i a he).le
 
 open Classical in
-/-- Definition `symbol` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Symbol assigned to vertex `i` by decoration `A`. -/
 def symbol (i : X) := (A i).symbol
 
 open Classical in
-/-- Definition `data` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Local `NodeData u` at `i`: board layer, liveness flag, and symbol tallies up to radius
+`M u`. -/
 def data (i : X) : NodeData u := (⟨L.w.layer i, L.w.bound i⟩, decide (L.w.live i),
   fun k => A.fan.tally A.symbol k i)
 
 open Classical in
-/-- Definition `name` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Finite radius-`r` node name of `i`, pairing `r` with its depth-`r` view of `A.data` under
+`A.fan`. -/
 def name (r : Radii u) (i : X) : NodeName u := ⟨r, A.fan.view A.data r i⟩
 
 open Classical in
-/-- Theorem `names` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Two vertices receive the same radius-`r` name iff their depth-`r` views of `A.data` agree. -/
 theorem names (r : Radii u) (i j : X) :
     A.name r i = A.name r j ↔ A.fan.view A.data r.val i = A.fan.view A.data r.val j := by
       simp [name, NodeName]
 
 open Classical in
-/-- Definition `Safe` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Decoration `A` is safe if no vertex shares its symbol with a strictly lower-rank vertex
+within radius `M u + 1` in `A.fan`. -/
 def Safe := ∀ i j, j ∈ A.fan.ball (M u + 1) i → L.w.rank j < L.w.rank i → A.symbol i ≠ A.symbol j
 
 open Classical in
-/-- Definition `Fixed` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Decoration `A` is fixed if each ticket slot `(A i).slot a r` depends on `r` only through its
+phase-`(u.phase a)` block `block u (u.phase a) r`. -/
 def Fixed := ∀ i a (r s : Radii u), block u (u.phase a) r.val = block u (u.phase a) s.val →
     (A i).slot a r = (A i).slot a s
 
 open Classical in
-/-- Definition `Break` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Vertices `i` and `j` break at radius `r` if their `A.data` views agree at depth `r` but
+differ at depth `r + 1`. -/
 def Break (r : ℕ) (i j : X) := A.fan.view A.data r i = A.fan.view A.data r j ∧
   A.fan.view A.data (r + 1) i ≠ A.fan.view A.data (r + 1) j
 
 open Classical in
-/-- Theorem `unique_break` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- Any pair of vertices `i`, `j` can break at most once across all radii. -/
 theorem unique_break {i j : X} {r s : ℕ} (hr : A.Break r i j) (hs : A.Break s i j) : r = s := by
   rcases lt_trichotomy r s with hh | hh | hh
   · exact (hr.2 (A.fan.trunc A.data hh hs.1)).elim
@@ -223,7 +264,9 @@ theorem unique_break {i j : X} {r s : ℕ} (hr : A.Break r i j) (hs : A.Break s 
   · exact (hs.2 (A.fan.trunc A.data hh hr.1)).elim
 
 open Classical in
-/-- Theorem `model` in the `Names` stage of [OpenAI2026Hirsch]. -/
+/-- For a safe decoration `A` and a finite set `B` of size at most `M u` with no radius-`r`
+break, there exists a finite model `Q : Network u (NodeName u)` agreeing with `A.active r` via
+`A.name r` on every ball contained in `B`. -/
 theorem model (safe : A.Safe) (r : Radii u) (p : ℕ) (B : Finset X) (hb : B.card ≤ M u)
     (good : ∀ i ∈ B, ∀ j ∈ B, ¬A.Break r i j) (x : X) :
     ∃ Q : Network u (NodeName u), ∀ k i, (A.active r).ball p k i ⊆ B →

@@ -10,17 +10,35 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Projection
 
 /-!
-# Hirsch construction: `Compiler`
+# Compiling upgraded forests into physical and port sub-forests
 
-Formalizes the `Compiler` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Constructs the forest compiler of [OpenAI2026Hirsch], splitting a height-`h + 2 * H` forest over the
+upgraded choice alphabet `Upgrade V A := Fin V ⊕ (Bool × Position V × A)` into a height-`h` physical
+forest `Forest.physical` (recording `Fin V` price steps) and a height-`H` compiled port forest
+`Forest.compiled` over `Port I B V` and `A` (recording common-role `none` and bucket-role `some b`
+bank steps). Proves `Forest.compile_viable`: combining viability in `tree.compiled B` with a
+physical `Forest.Descent` into `represented` yields viability of `represented` in the original
+upgraded forest `tree`.
 
 ## Main definitions
 
-* `Position`, `Upgrade`, `Port`, `price`, `changeBank`, `physical`, and 4 further entries.
+* `Cslib.Polyhedra.Hirsch.Forest.Position`, `Cslib.Polyhedra.Hirsch.Forest.Upgrade`,
+  `Cslib.Polyhedra.Hirsch.Forest.Port`: signed label positions, upgraded choice alphabet, and
+  compiled port coordinates `(node, role, pos)` with projections `Port.role` and `Port.pos`.
+* `Cslib.Polyhedra.Hirsch.Forest.price`, `Cslib.Polyhedra.Hirsch.Forest.changeBank`: partial step
+  filters extracting physical price steps and role-tagged bank steps from upgraded edges.
+* `Cslib.Polyhedra.Hirsch.Forest.physical`, `Cslib.Polyhedra.Hirsch.Forest.bankPath`,
+  `Cslib.Polyhedra.Hirsch.Forest.compiled`: projected height-`h` physical forest, per-role bank
+  traces, and height-`H` compiled port forest.
+* `Cslib.Polyhedra.Hirsch.Forest.Ready`, `Cslib.Polyhedra.Hirsch.Forest.Descent`: port-readiness
+  at a node for bucket `b` and the physical descent invariant into `represented`.
 
 ## Main results
 
-* `changeBank_parent`, `compile_viable`.
+* `Cslib.Polyhedra.Hirsch.Forest.changeBank_parent`: recovers the node, role, and upgraded choice
+  from a `changeBank` match.
+* `Cslib.Polyhedra.Hirsch.Forest.compile_viable`: lifts viability in `tree.compiled B` plus a
+  `Descent` on `tree.physical` into viability of `represented` in `tree`.
 
 ## Implementation notes
 
@@ -39,21 +57,24 @@ open Set
 
 namespace Cslib.Polyhedra.Hirsch.Forest
 
-/-- Definition `Position` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Signed label position `(sign, label) : Bool × Fin V` attached to a port. -/
 abbrev Position (V : ℕ) := Bool × Fin V
-/-- Definition `Upgrade` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Upgraded choice alphabet combining physical price labels `Fin V` with bank choices tagged by
+common/bucket flag `Bool`, `Position V`, and underlying choice `A`. -/
 abbrev Upgrade (V : ℕ) (A : Type*) := Fin V ⊕ (Bool × Position V × A)
-/-- Definition `Port` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Compiled port coordinate `(node, role, pos)`, where `role = none` is common and `role = some b`
+belongs to bucket `b`. -/
 abbrev Port (I : Type*) (B V : ℕ) := I × Option (Fin B) × Position V
 
 variable {I A : Type*} {B V h H : ℕ} (tree : Forest I (Upgrade V A) (h + 2 * H))
 
-/-- Definition `price` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Extracts physical price steps `Fin V` from an upgraded forest edge, discarding bank steps. -/
 def price : I × Upgrade V A → Option (I × Fin V)
   | (i, .inl label) => some (i, label)
   | (_, .inr _) => none
 
-/-- Definition `changeBank` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Extracts bank steps matching `role.isSome` (common when `role = none`, bucket when `some b`) as
+port-labeled choices in `Port I B V × A`. -/
 def changeBank (role : Option (Fin B)) : I × Upgrade V A → Option (Port I B V × A)
   | (_, .inl _) => none
   | (i, .inr (kind, pos, a)) => if kind = role.isSome then some ((i, role, pos), a) else none
@@ -66,7 +87,8 @@ def Port.role : Port I B V → Option (Fin B)
 def Port.pos : Port I B V → Position V
   | (_, _, pos) => pos
 
-/-- Theorem `changeBank_parent` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Inverts `changeBank role (i, opt) = some (j, a)`, identifying `j.1`, `Port.role j`, and `opt`.
+-/
 theorem changeBank_parent {role : Option (Fin B)} {i : I} {opt : Upgrade V A}
     {j : Port I B V} {a : A} (he : changeBank role (i, opt) = some (j, a)) :
     j.1 = i ∧ Port.role j = role ∧ opt = .inr (role.isSome, Port.pos j, a) := by
@@ -78,7 +100,7 @@ theorem changeBank_parent {role : Option (Fin B)} {i : I} {opt : Upgrade V A}
       simp_all [Port.role, Port.pos]
     · cases he
 
-/-- Definition `physical` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Height-`h` physical forest obtained by tracing `price` steps along `tree.path`. -/
 def physical : Forest I (Fin V) h where
   path i := trace h price (tree.path i)
   proper i j label rest he := by
@@ -90,10 +112,11 @@ def physical : Forest I (Fin V) h where
     | inr u => simp only [price, reduceCtorEq] at he
   bounded _ := trace_length ..
 
-/-- Definition `bankPath` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Height-`H` bank trace of `tree.path i` for `role` under `changeBank role`. -/
 def bankPath (i : I) (role : Option (Fin B)) := trace H (changeBank role) (tree.path i)
 
-/-- Definition `compiled` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Height-`H` compiled port forest on `Port I B V` with choices in `A`, giving port `x` the path
+`tree.bankPath x.1 (Port.role x)`. -/
 def compiled (B : ℕ) : Forest (Port I B V) A H where
   path x := tree.bankPath x.1 (Port.role x)
   proper x j a rest he := by
@@ -103,18 +126,22 @@ def compiled (B : ℕ) : Forest (Port I B V) A H where
     exact hr
   bounded _ := trace_length ..
 
-/-- Definition `Ready` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Node `i` is ready for bucket `b` in `usable` if all common (`none`) and bucket-`b` (`some b`)
+ports at `i` belong to `usable`. -/
 def Ready (usable : Set (Port I B V)) (b : Fin B) (i : I) : Prop :=
   ∀ pos, (i, none, pos) ∈ usable ∧ (i, some b, pos) ∈ usable
 
-/-- Definition `Descent` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Physical descent invariant: a predicate `good` holding on `[]` that extends every good physical
+path at a ready node `i ∉ represented` by one `Fin V` step while staying strictly below height `h`.
+-/
 def Descent (phys : Forest I (Fin V) h) (usable : Set (Port I B V)) (b : Fin B)
     (represented : Set I) : Prop :=
   ∃ good : List (I × Fin V) → Prop, good [] ∧ ∀ i, good (phys.path i) →
     Ready usable b i → i ∉ represented →
     (phys.path i).length < h ∧ ∃ label, good ((i, label) :: phys.path i)
 
-/-- Theorem `compile_viable` in the `Compiler` stage of [OpenAI2026Hirsch]. -/
+/-- Compiler soundness: if `usable` is viable in `tree.compiled B` and admits a physical `Descent`
+for bucket `b` into `represented`, then `represented` is viable in `tree`. -/
 theorem compile_viable [Nonempty (Upgrade V A)] (usable : Set (Port I B V))
     (b : Fin B) (represented : Set I) (hv : (tree.compiled B).Viable usable)
     (hd : tree.physical.Descent usable b represented) : tree.Viable represented := by

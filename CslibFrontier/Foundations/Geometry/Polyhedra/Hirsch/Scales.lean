@@ -10,17 +10,23 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Budgets
 
 /-!
-# Hirsch construction: `Scales`
+# From asymptotic bank supplies to `FiniteScale`
 
-Formalizes the `Scales` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the asymptotic supply hypothesis `Cslib.Polyhedra.Hirsch.Supplies` asserting that for every
+`(degree, depth, gamma)` there is an exponential scale ladder `base ^ height` eventually admitting
+a `Supply` at root parameter `⌊scale ^ gamma⌋₊ + 1`. Chooses `(depth, gamma)` as a function of
+`(degree, eta)` and invokes `Supply.iterate` and `Bank.Hard.seed` to prove the conditional
+reduction `finiteScale_of_supplies : Supplies → FiniteScale`.
 
 ## Main definitions
 
-* `Supplies`.
+* `Cslib.Polyhedra.Hirsch.Supplies`: asymptotic existence of `Supply` chains along a geometric
+  scale sequence `base ^ height` with root `⌊scale ^ gamma⌋₊ + 1`.
 
 ## Main results
 
-* `Supply.seed`, `finiteScale_of_supplies`.
+* `Cslib.Polyhedra.Hirsch.finiteScale_of_supplies`: deduces `FiniteScale` from `Supplies` by
+  tuning `depth` and `gamma` to absorb the volume and row-budget exponents inside `eta`.
 
 ## Implementation notes
 
@@ -39,15 +45,18 @@ open Filter
 
 namespace Cslib.Polyhedra.Hirsch
 
-/-- Definition `Supplies` in the `Scales` stage of [OpenAI2026Hirsch]. -/
+/-- Asymptotic supply hypothesis: for every `degree`, `depth`, and `gamma > 0`, there is a base
+`base ≥ 2` such that `scale = base ^ height` eventually admits a `Supply` at root
+`⌊(scale : ℝ) ^ gamma⌋₊ + 1`. -/
 def Supplies : Prop :=
   ∀ degree depth : ℕ, ∀ gamma : ℝ, 0 < gamma →
     ∃ base : ℕ, 2 ≤ base ∧ ∀ᶠ height : ℕ in atTop,
       let scale := base ^ height
       Nonempty (Supply degree scale depth (⌊(scale : ℝ) ^ gamma⌋₊ + 1))
 
-/-- Theorem `Supply.seed` in the `Scales` stage of [OpenAI2026Hirsch]. -/
-theorem Supply.seed {degree scale depth mult : ℕ} {gamma eta : ℝ}
+/-- Converts a single `Supply` satisfying the depth and budget exponent inequalities into a
+`CrossingSeed` over any `Episodes scale`. -/
+private theorem Supply.seed {degree scale depth mult : ℕ} {gamma eta : ℝ}
     (supply : Supply degree scale depth (⌊(scale : ℝ) ^ gamma⌋₊ + 1))
     (hd : 2 ≤ degree) (hs : 2 ≤ scale) (hm : 1 ≤ mult) (hbig : 4 ≤ (scale : ℝ) ^ gamma)
     (hdepth : degree ≤ gamma * exponent depth degree * depth)
@@ -104,7 +113,8 @@ theorem Supply.seed {degree scale depth mult : ℕ} {gamma eta : ℝ}
   exact (supply.iterate hr hs hm hdeep (degree - 1) 0 (by omega)).seed (by omega)
     ((Nat.cast_le.mpr hsize).trans hov) hr' episodes
 
-/-- Theorem `finiteScale_of_supplies` in the `Scales` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional reduction from `Supplies` to `FiniteScale`: chooses `depth` and `gamma` from
+`(degree, eta)` so that sufficiently large scales in the supply ladder produce `CrossingSeed`s. -/
 theorem finiteScale_of_supplies (supply : Supplies) : FiniteScale := by
   intro degree hd eta he _
   obtain ⟨den, hden⟩ := exists_nat_gt (2 * (33 * degree + 1 : ℕ) / eta)

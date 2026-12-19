@@ -11,19 +11,25 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.DriverBudget
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 
 /-!
-# Hirsch construction: `Reduction`
+# From scheduler towers to `FiniteScale`
 
-Formalizes the `Reduction` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Formulates the conditional scheduler interface `Cslib.Polyhedra.Hirsch.SchedulerTheorem` of
+[OpenAI2026Hirsch] and proves `Cslib.Polyhedra.Hirsch.finiteScale_of_scheduler :
+SchedulerTheorem → FiniteScale`. A tower of program banks equipped with tracers and inter-level
+`Bank.Schedules` witnesses induces a `Supply` at every stage via `Bank.Schedules.drives`, and
+asymptotic power absorption yields `Supplies`, whence `FiniteScale` follows from
+`finiteScale_of_supplies`.
 
 ## Main definitions
 
-* `SchedulerTheorem`.
+* `Cslib.Polyhedra.Hirsch.SchedulerTheorem`: existence of degree-indexed bank towers with tracers
+  and inter-level `Bank.Schedules` witnesses at exponential scales `base ^ height`.
 
 ## Main results
 
-* `Bank.Schedules.mono`, `supply_of_schedules`, `supplies_of_scheduler`,
-  `finiteScale_of_scheduler`, `main_of_scheduler`, `excess_of_scheduler`,
-    `not_polynomialHirsch_of_scheduler`.
+* `Cslib.Polyhedra.Hirsch.Bank.Schedules.mono`: monotonicity of `Bank.Schedules` in the span bound.
+* `Cslib.Polyhedra.Hirsch.finiteScale_of_scheduler`: conditional reduction from `SchedulerTheorem`
+  to `FiniteScale`.
 
 ## Implementation notes
 
@@ -42,7 +48,11 @@ open Filter
 
 namespace Cslib.Polyhedra.Hirsch
 
-/-- Definition `SchedulerTheorem` in the `Reduction` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional scheduler interface of [OpenAI2026Hirsch]: for every `degree` and `rate`, there
+exist parameters `base ≥ 2`, `labels > 0`, `growth`, `extra`, `overhead` with
+`(2 * labels) ^ (growth * rate) ≤ base` such that every positive `height` admits a tower of
+`degree + 1` program banks with tracers and inter-level `Bank.Schedules` at scale `base ^ height`.
+-/
 def SchedulerTheorem : Prop :=
   ∀ degree rate : ℕ, ∃ base labels growth extra overhead : ℕ, 2 ≤ base ∧ 0 < labels ∧
     (2 * labels) ^ (growth * rate) ≤ base ∧ ∀ height : ℕ, 0 < height →
@@ -52,7 +62,7 @@ def SchedulerTheorem : Prop :=
           (bank idx).Tracer limit ((limit + 1) * (2 * labels) ^ span) span) ∧
         ∀ idx < degree, (bank idx).Schedules (bank (idx + 1)) (base ^ height) labels overhead span
 
-/-- Theorem `Bank.Schedules.mono` in the `Reduction` stage of [OpenAI2026Hirsch]. -/
+/-- Increasing the span bound preserves `Bank.Schedules`. -/
 theorem Bank.Schedules.mono {bank client : Bank} {count labels overhead span larger}
     (hh : bank.Schedules client count labels overhead span) (hle : span ≤ larger) :
     bank.Schedules client count labels overhead larger := by
@@ -60,8 +70,11 @@ theorem Bank.Schedules.mono {bank client : Bank} {count labels overhead span lar
   obtain ⟨sch, hf⟩ := hh prog hp hm buckets hb ep
   exact ⟨sch, hf.mono le_rfl le_rfl hle⟩
 
-/-- Theorem `supply_of_schedules` in the `Reduction` stage of [OpenAI2026Hirsch]. -/
-theorem supply_of_schedules {degree scale depth root labels overhead span : ℕ} (bank : ℕ → Bank)
+/-- Builds a `Supply` at scale `scale` and root `root` from a tower of banks with tracers and
+inter-level `Bank.Schedules` witnesses whose span weight `(2 * labels) ^ (7 ^ degree * span)` fits
+below `root`. -/
+private theorem supply_of_schedules {degree scale depth root labels overhead span : ℕ} (bank
+    : ℕ → Bank)
     (hn : 0 < scale) (hl : 0 < labels) (hr : 4 * labels + overhead + 4 ≤ root)
     (hw : (2 * labels) ^ (7 ^ degree * span) ≤ root)
     (ht : ∀ idx ≤ degree, (bank idx).Tracer root ((root + 1) * (2 * labels) ^ span) span)
@@ -92,8 +105,9 @@ theorem supply_of_schedules {degree scale depth root labels overhead span : ℕ}
       (volume_mono (by omega) depth (by omega))
         ((hweight stage (by omega)).trans (hvol degree)) hrows
 
-/-- Theorem `supplies_of_scheduler` in the `Reduction` stage of [OpenAI2026Hirsch]. -/
-theorem supplies_of_scheduler (scheduler : SchedulerTheorem) : Supplies := by
+/-- Derives `Supplies` from `SchedulerTheorem` by choosing `rate` so `7 ^ degree / rate < gamma`
+and absorbing the constant span factor via `Cslib.eventually_mul_rpow_le_rpow`. -/
+private theorem supplies_of_scheduler (scheduler : SchedulerTheorem) : Supplies := by
   intro degree depth gamma hg
   obtain ⟨rate, hr⟩ := exists_nat_gt ((7 ^ degree : ℕ) / gamma)
   have hr' : (0 : ℝ) < rate := lt_trans (by positivity) hr
@@ -132,20 +146,9 @@ theorem supplies_of_scheduler (scheduler : SchedulerTheorem) : Supplies := by
   exact supply_of_schedules bank (by positivity) hl (Nat.cast_le.mp (hlarge.trans hroot))
     hpow (fun idx hi => htr idx hi root) hsch
 
-/-- Theorem `finiteScale_of_scheduler` in the `Reduction` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional reduction from `SchedulerTheorem` to `FiniteScale` via `supplies_of_scheduler` and
+`finiteScale_of_supplies`. -/
 theorem finiteScale_of_scheduler (scheduler : SchedulerTheorem) : FiniteScale :=
   finiteScale_of_supplies (supplies_of_scheduler scheduler)
-
-/-- Theorem `main_of_scheduler` in the `Reduction` stage of [OpenAI2026Hirsch]. -/
-theorem main_of_scheduler (scheduler : SchedulerTheorem) : MainTheorem :=
-  main_of_crossing (finiteScale_of_scheduler scheduler)
-
-/-- Theorem `excess_of_scheduler` in the `Reduction` stage of [OpenAI2026Hirsch]. -/
-theorem excess_of_scheduler (scheduler : SchedulerTheorem) : ExcessTheorem :=
-  excess_of_crossing (finiteScale_of_scheduler scheduler)
-
-/-- Theorem `not_polynomialHirsch_of_scheduler` in the `Reduction` stage of [OpenAI2026Hirsch]. -/
-theorem not_polynomialHirsch_of_scheduler (scheduler : SchedulerTheorem) : ¬ PolynomialHirsch :=
-  not_polynomialHirsch_of_main (main_of_scheduler scheduler)
 
 end Cslib.Polyhedra.Hirsch

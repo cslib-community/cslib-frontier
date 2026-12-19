@@ -10,17 +10,34 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Visibility
 
 /-!
-# Hirsch construction: `Fresh`
+# Fresh pin coins and stage advancement of visibility rules
 
-Formalizes the `Fresh` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Formalizes introducing a fresh generation of raw pin bits at stage `k + 1` in [OpenAI2026Hirsch].
+Defines `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh` for raw pin bits of exact age `k + 1`, builds
+the independent thinning draw `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh.draw`, and constructs the
+advanced rule `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh.advance` while preserving visibility and
+reliability.
 
 ## Main definitions
 
-* `Fresh`, `draw`, `advance`.
+* `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh`: predicate that a fresh raw pin family is tagged with
+  exact stage age `k + 1`.
+* `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh.draw`: `gate.Draw` coupling `rule.watch hide s` with
+  the independent fresh pin family `fresh.pins`.
+* `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh.advance`: next-stage `Coins.Rules` obtained by joining
+  `fresh` and appending new non-pin barriers `bars`.
 
 ## Main results
 
-* `separate`, `previous`, `combined`, `disjoint`, `visible`, `reliable`, and 1 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh.separate`,
+  `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh.previous`,
+  `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh.disjoint`: bit-level separation of fresh pins from old
+  pins, old scopes, and combined barriers.
+* `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh.visible`,
+  `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh.reliable`: advancement preserves `Stamp.Visible` (at
+  age `k + 1`) and scales reliability margin by `v`.
+* `Cslib.Polyhedra.Hirsch.Layer.Stamp.Fresh.watched`: every key watched under `advance` lies in
+  `draw.thin` and satisfies all newly attached barrier bits.
 
 ## Implementation notes
 
@@ -45,11 +62,12 @@ variable {I Bit : Type*} [Fintype Bit] [DecidableEq Bit] [Fintype I] {coin : Coi
   {tag : Stamp Bit I}
 
 open Classical in
-/-- `Fresh` in the `Fresh` stage of [OpenAI2026Hirsch]. -/
+/-- Predicate asserting that `fresh` is a raw pin family tagged at stage `k + 1` whose bits all
+have exact age `k + 1`. -/
 structure Fresh (tag : Stamp Bit I) (fresh : coin.Raw I) (k : ℕ) : Prop where
-  /-- Field `tagged` of `Fresh`. -/
+  /-- All bits of `fresh` are tagged as singleton-key pin bits of age at most `k + 1`. -/
   tagged : tag.Tagged fresh (k + 1)
-  /-- Field `age` of `Fresh`. -/
+  /-- Every bit of `fresh` has exact stage age `k + 1`. -/
   age : ∀ i b, b ∈ fresh.bits i → tag.age b = k + 1
 
 namespace Fresh
@@ -59,7 +77,7 @@ variable (h : tag.Fresh fresh k) (hr : tag.Visible w rule k width)
 open Classical in
 include h hr in
 omit [Fintype Bit] [DecidableEq Bit] [Fintype I] in
-/-- Theorem `separate` in the `Fresh` stage of [OpenAI2026Hirsch]. -/
+/-- Fresh pins of age `k + 1` are bit-disjoint from raw pins visible at age `k`. -/
 theorem separate : raw.Separate fresh := by
   intro i j
   apply Finset.disjoint_left.mpr
@@ -71,7 +89,7 @@ theorem separate : raw.Separate fresh := by
 open Classical in
 include h in
 omit [Fintype Bit] in
-/-- Theorem `previous` in the `Fresh` stage of [OpenAI2026Hirsch]. -/
+/-- Every stage-`k` visibility scope is disjoint from all bits of `fresh`. -/
 theorem previous (i : I) : tag.scope w k width i ⊆ (↑(fresh.bitsOf Finset.univ))ᶜ := by
   intro b hb hh
   obtain ⟨j, _, hb'⟩ := Finset.mem_biUnion.mp hh
@@ -82,8 +100,8 @@ theorem previous (i : I) : tag.scope w k width i ⊆ (↑(fresh.bitsOf Finset.un
 open Classical in
 include h hr in
 omit [Fintype Bit] [Fintype I] in
-/-- Theorem `combined` in the `Fresh` stage of [OpenAI2026Hirsch]. -/
-theorem combined : tag.Tagged (raw.join fresh (h.separate hr)) (k + 1) := by
+/-- Joining `raw` and `fresh` yields a raw pin family tagged at stage `k + 1`. -/
+private theorem combined : tag.Tagged (raw.join fresh (h.separate hr)) (k + 1) := by
   intro i b hb
   rcases Finset.mem_union.mp hb with hb | hb
   · obtain ⟨hp, ha, hk⟩ := hr.pins i b hb
@@ -94,7 +112,8 @@ variable {K : ℕ} {gamma alpha : ℝ} (gate : Trial.Gates raw.pins w.place K ga
   (he : gate.pass = rule.pass) (hide s : Finset I) (hs : s ⊆ hide)
 
 open Classical in
-/-- Definition `draw` in the `Fresh` stage of [OpenAI2026Hirsch]. -/
+/-- Constructs a `gate.Draw` pairing `rule.watch hide s` with the independent fresh pin family
+`fresh.pins`. -/
 def draw : gate.Draw fresh.pins where
   available := rule.watch hide s
   old x := ⟨raw.force s x, by rw [he]; exact Finset.sdiff_subset⟩
@@ -116,7 +135,7 @@ variable (bars : I → Finset Bit) (hb : ∀ i b, b ∈ bars i → ¬tag.pin b �
 open Classical in
 include h hr hb in
 omit [Fintype Bit] [Fintype I] in
-/-- Theorem `disjoint` in the `Fresh` stage of [OpenAI2026Hirsch]. -/
+/-- Old and newly added non-pin barriers are disjoint from all pin bits of `raw.join fresh`. -/
 theorem disjoint (i j : I) : Disjoint (rule.barriers i ∪ bars i)
     ((raw.join fresh (h.separate hr)).bits j) := by
   apply Finset.disjoint_left.mpr
@@ -126,12 +145,12 @@ theorem disjoint (i j : I) : Disjoint (rule.barriers i ∪ bars i)
   · exact (hb i b hm).1 (h.combined hr j b hp).1
 
 open Classical in
-/-- Definition `advance` in the `Fresh` stage of [OpenAI2026Hirsch]. -/
+/-- Next-stage rule obtained by joining `fresh` onto `raw` and appending barriers `bars`. -/
 def advance := rule.next (h.separate hr) bars (h.disjoint hr bars hb)
 
 open Classical in
 omit [Fintype Bit] [Fintype I] in
-/-- Theorem `visible` in the `Fresh` stage of [OpenAI2026Hirsch]. -/
+/-- The advanced rule satisfies `Stamp.Visible` at stage `k + 1` and the same block width. -/
 theorem visible : tag.Visible w (h.advance hr bars hb) (k + 1) width := by
   have sub : ∀ i, tag.scope w k width i ⊆ tag.scope w (k + 1) width i :=
     fun _ => tag.scope_mono w (Nat.le_succ k) Set.Subset.rfl le_rfl
@@ -141,7 +160,8 @@ theorem visible : tag.Visible w (h.advance hr bars hb) (k + 1) width := by
   · exact hb _ _ hm
 
 open Classical in
-/-- Theorem `reliable` in the `Fresh` stage of [OpenAI2026Hirsch]. -/
+/-- Advancing with barriers of coin weight at least `v` multiplies the reliability margin by `v`
+without changing the loss. -/
 theorem reliable {margin loss v : ℝ} (hv : 0 < v) (hv' : v ≤ 1) (hv'' : ∀ i,
     v ≤ coin.weight (bars i))
     (hrel : rule.Reliable w.place K margin loss) :
@@ -149,7 +169,8 @@ theorem reliable {margin loss v : ℝ} (hv : 0 < v) (hv' : v ≤ 1) (hv'' : ∀ 
   rule.reliable_next _ _ _ hrel (fun i => (hr.ok i).mono (h.previous i)) hv hv' hv''
 
 open Classical in
-/-- Theorem `watched` in the `Fresh` stage of [OpenAI2026Hirsch]. -/
+/-- Every key in `(h.advance ...).watch hide s x` belongs to `(h.draw ...).thin x` and has all
+its new barrier bits `bars g` set in `x`. -/
 theorem watched (x : Table Bit) (g : I) (hg : g ∈ (h.advance hr bars hb).watch hide s x) :
     g ∈ (h.draw hr gate he hide s hs).thin x ∧ All (bars g) x := by
   let total := raw.join fresh (h.separate hr)

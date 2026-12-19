@@ -10,17 +10,24 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Occurrences
 
 /-!
-# Hirsch construction: `LiftTrip`
+# Lifting finite-model trips to escape paths on leg-augmented boards
 
-Formalizes the `LiftTrip` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines the board round `Decoration.round A v z` on `L.w` whose marks record `Occurs`-witnessed
+legs and whose jumps follow strict legs. Lifts moves and final trips from any agreeing finite
+`NodeName u` model back to `A.round v z` and proves `Decoration.escape`: from any shore vertex `i`,
+there is a budget-`flat (1 + (u.D u.h).step)` trip ending at a dead vertex whose charged vertices
+all share a single board place `s ≠ L.w.place i`.
 
 ## Main definitions
 
-* `round`, `Models`.
+* `Decoration.round`: `L.w.Round` induced by a decoration `A` and sample `z`, marking vertices
+  with an occurring leg and jumping along strict legs.
 
 ## Main results
 
-* `marked`, `marks`, `lift_move`, `lift_trip`, `Pass.path`, `escape`.
+* `Decoration.escape`: for an everywhere-promised decoration `A`, every shore vertex `i` admits a
+  trip in `A.round v z` to a dead vertex of budget `flat (1 + (u.D u.h).step)` whose charged
+  vertices all lie at a single place `s ≠ L.w.place i`.
 
 ## Implementation notes
 
@@ -43,7 +50,8 @@ open Naming
 variable {u : Dials} {X : Type*} {L : Legs u X} (A : L.Decoration) (v : u.Valid) (z : Sample u)
 
 open Classical in
-/-- Definition `round` in the `LiftTrip` stage of [OpenAI2026Hirsch]. -/
+/-- Board round on `L.w` induced by decoration `A` and sample `z`: marks `(i, d)` whenever a
+`d`-leg from `i` hits an occurring vertex, and jumps along strict `L.along` legs. -/
 def round : L.w.Round where
   mark i d := ∃ j, L.along i d j ∧ A.Occurs v z j
   middle := by
@@ -58,20 +66,22 @@ def round : L.w.Round where
 variable {A v z} {Q : Network u (NodeName u)} {i : X} {d : Bool}
 
 open Classical in
-/-- Theorem `marked` in the `LiftTrip` stage of [OpenAI2026Hirsch]. -/
-theorem marked (h : (A.round v z).mark i d) : A.Pass v z (L.w.step i d) := by
+/-- A mark `(i, d)` in `A.round v z` implies that `L.w.step i d` satisfies `A.Pass v z`. -/
+private theorem marked (h : (A.round v z).mark i d) : A.Pass v z (L.w.step i d) := by
   obtain ⟨j, hj, ho⟩ := h
   rw [← (L.info _ _ _ hj).2.2.2.2.1]
   exact ho.2.2.2 d
 
 open Classical in
-/-- Definition `Models` in the `LiftTrip` stage of [OpenAI2026Hirsch]. -/
-def Models (A : L.Decoration) (z : Sample u) (Q : Network u (NodeName u)) :=
+/-- Shorthand for phase-`P u` local agreement between `A.active z.1` and a finite model `Q`
+via `A.name z.1`. -/
+private def Models (A : L.Decoration) (z : Sample u) (Q : Network u (NodeName u)) :=
   (A.active z.1).Agree Q (A.name z.1) (Naming.P u)
 
 open Classical in
-/-- Theorem `marks` in the `LiftTrip` stage of [OpenAI2026Hirsch]. -/
-theorem marks (prom : ∀ i, A.Promised v i) (hq : A.Models z Q (Network.window u + 2) i)
+/-- For an everywhere-promised decoration, a mark at `i` in `A.round v z` transfers to a mark at
+`A.name z.1 i` in `(Q.done v z.history).round` under radius-`(window u + 2)` agreement. -/
+private theorem marks (prom : ∀ i, A.Promised v i) (hq : A.Models z Q (Network.window u + 2) i)
     (h : (A.round v z).mark i d) :
     (Q.done v (Naming.Sample.history z)).round.mark (A.name z.1 i) d := by
   obtain ⟨j, hj, ho⟩ := h
@@ -98,8 +108,9 @@ theorem marks (prom : ∀ i, A.Promised v i) (hq : A.Models z Q (Network.window 
     exact ⟨hh.2.1.mp hl, eq' ▸ he _ rfl Q (hh'.less hp.le le_rfl)⟩
 
 open Classical in
-/-- Theorem `lift_move` in the `LiftTrip` stage of [OpenAI2026Hirsch]. -/
-theorem lift_move {j : NodeName u} {k : ℕ} (hq : A.Models z Q (k + 1) i)
+/-- A single move in `(Q.done v z.history).round` from `A.name z.1 i` lifts to a move in
+`A.round v z` from `i` while decreasing the agreement radius by `1`. -/
+private theorem lift_move {j : NodeName u} {k : ℕ} (hq : A.Models z Q (k + 1) i)
     (hm : (Q.done v (Naming.Sample.history z)).round.Move (A.name z.1 i) d j) :
     ∃ y, (A.round v z).Move i d y ∧ A.name z.1 y = j ∧ A.Models z Q k y := by
   have hl := hq.2.1.mpr hm.1
@@ -115,8 +126,9 @@ theorem lift_move {j : NodeName u} {k : ℕ} (hq : A.Models z Q (k + 1) i)
   exact ⟨_, ⟨hl,.inr ⟨hd.symm ▸ along, hn⟩⟩, eq, ht⟩
 
 open Classical in
-/-- Theorem `lift_trip` in the `LiftTrip` stage of [OpenAI2026Hirsch]. -/
-theorem lift_trip (prom : ∀ i, A.Promised v i) {b : Budget} {x y : NodeName u}
+/-- A trip in `(Q.done v z.history).round` to a dead vertex whose passing charges stay at place
+`s` lifts to a trip in `A.round v z` to a dead vertex with all charges at place `s`. -/
+private theorem lift_trip (prom : ∀ i, A.Promised v i) {b : Budget} {x y : NodeName u}
     {path : List (NodeName u)} {s : ℕ}
     (ht : (Q.done v (Naming.Sample.history z)).round.Trip Set.univ x y b path) (dead : ¬Q.w.live y)
     (allow : ∀ g ∈ path, Q.passes v (Naming.Sample.history z) (Naming.Sample.table z) g →
@@ -148,8 +160,9 @@ theorem lift_trip (prom : ∀ i, A.Promised v i) {b : Budget} {x y : NodeName u}
       (allow _ (List.mem_append_left _ ((Q.done v z.2.1).round.charge_mem.mpr ⟨hm, key⟩)) hp)
 
 open Classical in
-/-- Theorem `Pass.path` in the `LiftTrip` stage of [OpenAI2026Hirsch]. -/
-theorem Pass.path (hp : A.Pass v z i) (prom : ∀ i, A.Promised v i) :
+/-- Any passing vertex `i` of a promised decoration admits a budget-`flat (u.D u.h).step` trip
+in `A.round v z` to a dead vertex whose charged vertices all share `L.w.place i`. -/
+private theorem Pass.path (hp : A.Pass v z i) (prom : ∀ i, A.Promised v i) :
     ∃ j l, ¬L.w.live j ∧ (A.round v z).Trip Set.univ i j (flat (u.D u.h).step) l ∧
       ∀ g ∈ l, L.w.place g = L.w.place i := by
   obtain ⟨Q, hq, hh⟩ := hp
@@ -161,7 +174,9 @@ theorem Pass.path (hp : A.Pass v z i) (prom : ∀ i, A.Promised v i) :
     (hq.cut (Nat.add_le_add_left (Network.total_le u le_rfl) _))
 
 open Classical in
-/-- Theorem `escape` in the `LiftTrip` stage of [OpenAI2026Hirsch]. -/
+/-- From any shore vertex `i`, a promised decoration yields a budget-`flat (1 + (u.D u.h).step)`
+trip in `A.round v z` to a dead vertex whose charged vertices all share a single place
+`s ≠ L.w.place i`. -/
 theorem escape (prom : ∀ i, A.Promised v i) (z : Sample u) (hi : L.w.Shore d i) :
     ∃ s ≠ L.w.place i, ∃ j l, ¬L.w.live j ∧
       (A.round v z).Trip Set.univ i j (flat (1 + (u.D u.h).step)) l ∧

@@ -8,20 +8,31 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Emissions
-public import Mathlib.LinearAlgebra.Vandermonde
+import Mathlib.LinearAlgebra.Vandermonde
 
 /-!
-# Hirsch construction: `Tags`
+# Polynomial tag codes and Vandermonde separation
 
-Formalizes the `Tags` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Constructs separating bundle codes (`Cslib.Polyhedra.Hirsch.Layer.tagCode`) by encoding each site
+index in `Fin L` as a degree-`r` base-`b` digit polynomial (`Digits`, `digits`) and tagging each
+bundle index `i : A` and arena player `x : X` with the polynomial evaluation `evaluation y x`.
+Because the Vandermonde matrix over `ℚ` is nonsingular on `r + 1` distinct points, distinct sites
+disagree on every contest chain (`Cslib.Polyhedra.Hirsch.Layer.tag_separates`).
 
 ## Main definitions
 
-* `numbering`, `factor`, `Digits`, `digits`, `evaluation`, `Labels`, and 1 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.numbering`, `Cslib.Polyhedra.Hirsch.Layer.factor`: canonical
+  `ℕ`-numbering of a finite type `X` and evaluation-bound multiplier `(r + 1) * (|X| + 1) ^ r + 1`.
+* `Cslib.Polyhedra.Hirsch.Layer.Digits`, `Cslib.Polyhedra.Hirsch.Layer.digits`,
+  `Cslib.Polyhedra.Hirsch.Layer.evaluation`: length-`(r + 1)` base-`b` digit vectors, injective
+  site encoding into `Digits r b`, and polynomial evaluation at `numbering X x`.
+* `Cslib.Polyhedra.Hirsch.Layer.Labels`, `Cslib.Polyhedra.Hirsch.Layer.tagCode`: tag-label
+  alphabet `A × X × Fin (factor X r * b)` and the resulting `Bundles` code.
 
 ## Main results
 
-* `numbering_injective`, `evaluation_bound`, `evaluation_injective`, `tag_separates`.
+* `Cslib.Polyhedra.Hirsch.Layer.evaluation_bound`: `evaluation y x < factor X r * b`.
+* `Cslib.Polyhedra.Hirsch.Layer.tag_separates`: `tagCode` satisfies `Bundles.Separates`.
 
 ## Implementation notes
 
@@ -40,28 +51,29 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 
 variable {X A : Type*} [Fintype X] [Fintype A] {L b r : ℕ}
 
-/-- Definition `numbering` in the `Tags` stage of [OpenAI2026Hirsch]. -/
+/-- Natural-number index of `x : X` under the canonical equivalence `Fintype.equivFin X`. -/
 def numbering (X : Type*) [Fintype X] (x : X) := (Fintype.equivFin X x).val
 
-/-- Theorem `numbering_injective` in the `Tags` stage of [OpenAI2026Hirsch]. -/
-theorem numbering_injective : Function.Injective (numbering X) :=
+/-- The canonical numbering of a finite type `X` is injective. -/
+private theorem numbering_injective : Function.Injective (numbering X) :=
   fun _ _ he => (Fintype.equivFin X).injective (Fin.ext he)
 
-/-- Definition `factor` in the `Tags` stage of [OpenAI2026Hirsch]. -/
+/-- Multiplier `(r + 1) * (Fintype.card X + 1) ^ r + 1` bounding degree-`r` polynomial evaluations
+over `X` relative to the digit base `b`. -/
 def factor (X : Type*) [Fintype X] (r : ℕ) := (r + 1) * (Fintype.card X + 1) ^ r + 1
 
-/-- Definition `Digits` in the `Tags` stage of [OpenAI2026Hirsch]. -/
+/-- Length-`(r + 1)` vectors of base-`b` digits, viewed as degree-`r` polynomial coefficients. -/
 abbrev Digits (r b : ℕ) := Fin (r + 1) → Fin b
 
-/-- Definition `digits` in the `Tags` stage of [OpenAI2026Hirsch]. -/
+/-- Injective encoding of `Fin L` into `Digits r b` whenever `L ≤ b ^ (r + 1)`. -/
 def digits (hh : L ≤ b ^ (r + 1)) : Fin L ↪ Digits r b :=
   (Fin.castLEEmb (show L ≤ Fintype.card (Digits r b) by simpa [Digits] using hh)).trans
     (Fintype.equivFin _).symm.toEmbedding
 
-/-- Definition `evaluation` in the `Tags` stage of [OpenAI2026Hirsch]. -/
+/-- Value `∑ j, (numbering X x) ^ j * y j` of the digit polynomial `y` at `numbering X x`. -/
 def evaluation (y : Digits r b) (x : X) := ∑ j, (numbering X x) ^ j.val * (y j).val
 
-/-- Theorem `evaluation_bound` in the `Tags` stage of [OpenAI2026Hirsch]. -/
+/-- Every digit polynomial evaluation on `X` is strictly smaller than `factor X r * b`. -/
 theorem evaluation_bound (y : Digits r b) (x : X) : evaluation y x < factor X r * b := by
   have hb : 0 < b := (y 0).pos
   have hx : numbering X x ≤ Fintype.card X + 1 := by
@@ -78,8 +90,9 @@ theorem evaluation_bound (y : Digits r b) (x : X) : evaluation y x < factor X r 
     _ = (r + 1) * (Fintype.card X + 1) ^ r * b := by simp [mul_assoc]
     _ < _ := Nat.mul_lt_mul_of_pos_right (by omega) hb
 
-/-- Theorem `evaluation_injective` in the `Tags` stage of [OpenAI2026Hirsch]. -/
-theorem evaluation_injective (f : Fin (r + 1) → X) (hf : Function.Injective f)
+/-- By Vandermonde invertibility over `ℚ`, a degree-`r` digit polynomial is uniquely determined by
+its values at `r + 1` distinct points of `X`. -/
+private theorem evaluation_injective (f : Fin (r + 1) → X) (hf : Function.Injective f)
     {y z : Digits r b} (he : ∀ j, evaluation y (f j) = evaluation z (f j)) : y = z := by
   let u := fun j => (numbering X (f j) : ℚ)
   have hu : Function.Injective u := Nat.cast_injective.comp (numbering_injective.comp hf)
@@ -93,14 +106,15 @@ theorem evaluation_injective (f : Fin (r + 1) → X) (hf : Function.Injective f)
   have hh : lift y = lift z := hM (funext fun j => by rw [hv, hv, he])
   exact funext fun j => Fin.ext (Nat.cast_injective (congrFun hh j))
 
-/-- Definition `Labels` in the `Tags` stage of [OpenAI2026Hirsch]. -/
+/-- Composite label alphabet `A × X × Fin (factor X r * b)` for polynomial tag codes. -/
 abbrev Labels (A X : Type*) [Fintype X] (r b : ℕ) := A × X × Fin (factor X r * b)
 
 section
 
 variable {X A : Type} [Fintype X] [Fintype A]
 
-/-- Definition `tagCode` in the `Tags` stage of [OpenAI2026Hirsch]. -/
+/-- Bundle code on `L` sites assigning each `(s, i, x)` to the label encoding `(i, x, evaluation
+(digits hh s) x)`. -/
 -- mono-type: Bundles bundles X and idx in Type
 def tagCode (A : Type) [Fintype A] (game : Arena X (2 ^ r)) (hh : L ≤ b ^ (r + 1)) :
     Bundles L (Fintype.card (Labels A X r b)) where
@@ -113,7 +127,7 @@ def tagCode (A : Type) [Fintype A] (game : Arena X (2 ^ r)) (hh : L ≤ b ^ (r +
     have h := (Fintype.equivFin (Labels A X r b)).injective he
     exact ⟨congrArg Prod.fst h, congrArg (fun z => z.2.1) h⟩
 
-/-- Theorem `tag_separates` in the `Tags` stage of [OpenAI2026Hirsch]. -/
+/-- The polynomial tag code `tagCode` satisfies `Bundles.Separates`. -/
 -- mono-type: Bundles bundles X and idx in Type
 theorem tag_separates (game : Arena X (2 ^ r)) (hh : L ≤ b ^ (r + 1)) :
     (tagCode A game hh).Separates := by

@@ -11,17 +11,24 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.ProbeStability
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Reduction
 
 /-!
-# Hirsch construction: `Samples`
+# Perturbing discrete sample points into a `Schedule`
 
-Formalizes the `Samples` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines `Cslib.Polyhedra.Hirsch.Samples`, a pre-perturbation witness consisting of a colored
+package, one interior sample time per episode and bucket, vertex-test hypotheses under all small
+nonnegative red-row perturbations, endpoint `Anchor` bounds at tolerance `2 * eps`, and group/span
+bounds. Proves `Cslib.Polyhedra.Hirsch.Samples.schedule`, which applies `Coloring.perturb_probes`
+to shift offsets into the open good locus and expands each sample time into a positive-width phase
+band with uniform probe and anchor tolerances while preserving `Package.Fits`.
 
 ## Main definitions
 
-* `Package.adjust`, `Coloring.adjust`, `Samples`.
+* `Cslib.Polyhedra.Hirsch.Samples`: pre-perturbation sample data (colored package, interior sample
+  times, vertex tests, endpoint anchors, group bounds, and closure span bounds).
 
 ## Main results
 
-* `Package.adjust_rhs`, `Coloring.anchor_adjust`, `Coloring.band`, `Samples.schedule`.
+* `Cslib.Polyhedra.Hirsch.Samples.schedule`: perturbs a `Samples` witness into a `Schedule` with
+  identical `Package.Fits` parameters.
 
 ## Implementation notes
 
@@ -32,7 +39,7 @@ Ported from `OAI.Geometry.Hirsch.Samples` of [OpenAI2026Hirsch] (source revision
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
@@ -41,53 +48,58 @@ open scoped Topology
 
 namespace Cslib.Polyhedra.Hirsch
 
-/-- Definition `Package.adjust` in the `Samples` stage of [OpenAI2026Hirsch]. -/
-abbrev Package.adjust (pkg : Package) (delta : pkg.Row → ℝ) : Package :=
+/-- Shifts the row offsets of `pkg.block` by `delta`, keeping coordinates, rows, and program
+unchanged. -/
+private abbrev Package.adjust (pkg : Package) (delta : pkg.Row → ℝ) : Package :=
   { pkg with block := { pkg.block with offset := pkg.block.offset + delta } }
 
-/-- Theorem `Package.adjust_rhs` in the `Samples` stage of [OpenAI2026Hirsch]. -/
-theorem Package.adjust_rhs (pkg : Package) (delta : pkg.Row → ℝ) (time : ℝ) :
+/-- Shifting `pkg.block.offset` by `delta` shifts every time-slice right-hand side by `delta`. -/
+private theorem Package.adjust_rhs (pkg : Package) (delta : pkg.Row → ℝ) (time : ℝ) :
     ((pkg.adjust delta).block.slice time).rhs = (pkg.block.slice time).rhs + delta := by
   funext row
   simp [Blocking.slice, add_assoc]
 
-/-- Definition `Coloring.adjust` in the `Samples` stage of [OpenAI2026Hirsch]. -/
-abbrev Coloring.adjust {pkg client buckets} (paint : Coloring pkg client buckets)
+/-- Transports a `Coloring` along an offset shift `Package.adjust pkg delta`. -/
+private abbrev Coloring.adjust {pkg client buckets} (paint : Coloring pkg client buckets)
     (delta : pkg.Row → ℝ) : Coloring (pkg.adjust delta) client buckets :=
   ⟨paint.color, paint.covered, paint.ordinary⟩
 
-/-- `Samples` in the `Samples` stage of [OpenAI2026Hirsch]. -/
+/-- Pre-perturbation sample blueprint for building a `Schedule` over `episodes`: a colored package
+with interior sample times, red-row perturbed vertex tests, endpoint anchor bounds at tolerance
+`2 * eps`, and group/span bounds. -/
 structure Samples (client : Program) {count : ℕ} (episodes : Episodes count)
     (buckets labels : ℕ) where
-  /-- Field `pkg` of `Samples`. -/
+  /-- Underlying host blocking package. -/
   pkg : Package
-  /-- Field `paint` of `Samples`. -/
+  /-- Bucket-and-coordinate coloring of `pkg` for `client`. -/
   paint : Coloring pkg client buckets
-  /-- Field `time` of `Samples`. -/
+  /-- Sample time chosen for each episode and bucket. -/
   time : Fin count → Fin buckets → ℝ
-  /-- Field `interior` of `Samples`. -/
+  /-- Every sample time lies strictly inside its episode interval. -/
   interior : ∀ idx bucket, time idx bucket ∈ Ioo (episodes.left idx) (episodes.right idx)
-  /-- Field `eps` of `Samples`. -/
+  /-- Positive perturbation radius. -/
   eps : ℝ
-  /-- Field `positive` of `Samples`. -/
+  /-- Positivity of `eps`. -/
   positive : 0 < eps
-  /-- Field `probe` of `Samples`. -/
+  /-- Vertex test holds at every sample slice under any red-row shift `0 ≤ delta < eps`. -/
   probe : ∀ delta : pkg.Row → ℝ, (∀ row, 0 ≤ delta row ∧ delta row < eps) →
     ∀ idx bucket,
       paint.VertexTest bucket ((pkg.block.slice (time idx bucket)).rhs + paint.vary true delta)
-  /-- Field `anchor` of `Samples`. -/
+  /-- Endpoint anchor bound at tolerance `2 * eps` with at most `2 * labels * card Coord` touched
+  buckets. -/
   anchor : ∀ idx pt, pt = episodes.left idx ∨ pt = episodes.right idx →
     paint.Anchor pt (2 * eps) (2 * labels * Fintype.card client.Coord)
-  /-- Field `groupBound` of `Samples`. -/
+  /-- Each `(bucket, coord)` color group contains at most `2 * labels` rows. -/
   groupBound : ∀ bucket coord, (paint.group bucket coord).ncard ≤ 2 * labels
-  /-- Field `spanBound` of `Samples`. -/
+  /-- Ancestor closure of chosen group rows expands client closure cardinality by at most `5`. -/
   spanBound : ∀ bucket (coords : Set client.Coord) (pick : client.Coord → pkg.Row),
     (∀ coord ∈ coords, pick coord ∈ paint.group bucket coord) →
       (pkg.prog.closure (⋃ coord ∈ coords, pkg.block.support (pick coord))).ncard ≤
         5 * (client.closure coords).ncard
 
-/-- Theorem `Coloring.anchor_adjust` in the `Samples` stage of [OpenAI2026Hirsch]. -/
-theorem Coloring.anchor_adjust {pkg client buckets} (paint : Coloring pkg client buckets)
+/-- Shifting row offsets by `|delta row| < eps` preserves an `Anchor` bound from tolerance `2 * eps`
+down to any `tol ≤ eps`. -/
+private theorem Coloring.anchor_adjust {pkg client buckets} (paint : Coloring pkg client buckets)
     {time eps tol : ℝ} {bound : ℕ} (ha : paint.Anchor time (2 * eps) bound)
     (delta : pkg.Row → ℝ) (hd : ∀ row, |delta row| < eps) (ht : tol ≤ eps) :
     (paint.adjust delta).Anchor time tol bound := by
@@ -108,8 +120,9 @@ theorem Coloring.anchor_adjust {pkg client buckets} (paint : Coloring pkg client
   change pkg.block.slack row (time, vec) < 2 * eps
   linarith [he row, (abs_lt.mp (hd row)).2]
 
-/-- Theorem `Coloring.band` in the `Samples` stage of [OpenAI2026Hirsch]. -/
-theorem Coloring.band {pkg client buckets} (paint : Coloring pkg client buckets)
+/-- Expands a `Coloring.Good` sample time inside `(left, right)` into a nested `Phases` band with a
+uniform positive `Probe` tolerance. -/
+private theorem Coloring.band {pkg client buckets} (paint : Coloring pkg client buckets)
     {time left right : ℝ} (ht : time ∈ Ioo left right) (bucket : Fin buckets)
     (hg : paint.Good bucket (pkg.block.slice time).rhs) :
     ∃ ph : Phases, left < ph.bandLeft ∧ ph.bandRight < right ∧ ∃ tol > 0,
@@ -139,7 +152,8 @@ theorem Coloring.band {pkg client buckets} (paint : Coloring pkg client buckets)
   change dist other (rhs time) < radius
   linarith [dist_triangle other (rhs pt) (rhs time), (hband pt hp).2]
 
-/-- Theorem `Samples.schedule` in the `Samples` stage of [OpenAI2026Hirsch]. -/
+/-- Perturbs the offsets of `samples.pkg` into a full `Schedule` preserving its `Package.Fits`
+budget parameters. -/
 theorem Samples.schedule {client count buckets labels} {ep : Episodes count}
     (samples : Samples client ep buckets labels) {bank size rows span}
     (hf : samples.pkg.Fits bank size rows span) :

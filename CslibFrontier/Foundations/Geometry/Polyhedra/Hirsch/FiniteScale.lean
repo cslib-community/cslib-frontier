@@ -7,12 +7,13 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Potential
+public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.StateSequence
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Potential
 
 /-!
 # Unconditional `FiniteScale` and `CapLemma`
 
-Closes the driver - compilation, geometric - layer, and probabilistic - board pipeline of
+Closes the driver-compilation, geometric-layer, and probabilistic-board pipeline of
 [OpenAI2026Hirsch] to prove `Cslib.Polyhedra.Hirsch.finiteScale` and
 `Cslib.Polyhedra.Hirsch.capped` (`CapLemma`) unconditionally on top of `Cslib.Polyhedra`.
 

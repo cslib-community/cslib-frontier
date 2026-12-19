@@ -10,18 +10,31 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Mean
 
 /-!
-# Hirsch construction: `Pins`
+# Independent-rate pin systems and conditional tail bounds
 
-Formalizes the `Pins` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Introduces `Cslib.Polyhedra.Hirsch.Layer.Pins`, modeling a random subset `success : Ω → Finset I`
+under a finite law `p : Law Ω` whose inclusion events satisfy `p.prob (s ⊆ success) = rate ^ |s|`.
+Defines pin weights (`weight`), joint and conditional probabilities (`joint`, `given`), and
+normalized inclusion densities (`density`), and applies `Law.transfer` to prove the conditional
+tail inequality `Cslib.Polyhedra.Hirsch.Layer.Pins.conditional_tail`.
 
 ## Main definitions
 
-* `Pins`, `weight`, `joint`, `given`, `density`.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins`: random pin-success set with multiplicative inclusion rate
+  `rate > 0`.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins.weight`, `Cslib.Polyhedra.Hirsch.Layer.Pins.joint`,
+  `Cslib.Polyhedra.Hirsch.Layer.Pins.given`, `Cslib.Polyhedra.Hirsch.Layer.Pins.density`: pin-set
+  weight `rate ^ s.card`, joint probability with `s ⊆ success`, conditional probability given
+  `s ⊆ success`, and normalized indicator density.
 
 ## Main results
 
-* `positive`, `weight_union`, `weight_inter`, `resolve`, `overlap`, `cross`, and 1 further
-  entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins.positive`, `Cslib.Polyhedra.Hirsch.Layer.Pins.weight_union`,
+  `Cslib.Polyhedra.Hirsch.Layer.Pins.resolve`: positivity and disjoint multiplicativity of `weight`,
+  and expectation formula for `given` via `density`.
+* `Cslib.Polyhedra.Hirsch.Layer.Pins.conditional_tail`: bounds the conditional probability given
+  `P` that some disjoint pin set `R` of size `≤ K` succeeds and raises `given e (S ∪ R)` to at
+  least `u`.
 
 ## Implementation notes
 
@@ -42,15 +55,16 @@ namespace Cslib.Polyhedra.Hirsch.Layer
 variable {Ω I : Type*} [Fintype Ω] [DecidableEq I]
 
 open Classical in
-/-- `Pins` in the `Pins` stage of [OpenAI2026Hirsch]. -/
+/-- A random subset `success : Ω → Finset I` under `p : Law Ω` in which every finite set `s` is
+contained in `success` with multiplicative probability `rate ^ s.card`. -/
 structure Pins (p : Law Ω) (I : Type*) where
-  /-- Field `rate` of `Pins`. -/
+  /-- Per-pin marginal success rate. -/
   rate : ℝ
-  /-- Field `pos` of `Pins`. -/
+  /-- The marginal success rate is strictly positive. -/
   pos : 0 < rate
-  /-- Field `success` of `Pins`. -/
+  /-- Random set of successful pins at each outcome. -/
   success : Ω → Finset I
-  /-- Field `prob` of `Pins`. -/
+  /-- Inclusion probability of every finite pin set `s` equals `rate ^ s.card`. -/
   prob : ∀ s : Finset I, p.prob (fun x => s ⊆ success x) = rate ^ s.card
 
 namespace Pins
@@ -60,41 +74,42 @@ open Law
 variable {p : Law Ω} (pins : Pins p I)
 
 open Classical in
-/-- Definition `weight` in the `Pins` stage of [OpenAI2026Hirsch]. -/
+/-- Pin weight `pins.rate ^ s.card`, equal to the probability that `s ⊆ pins.success`. -/
 def weight (s : Finset I) := pins.rate ^ s.card
 
 open Classical in
 omit [DecidableEq I] in
-/-- Theorem `positive` in the `Pins` stage of [OpenAI2026Hirsch]. -/
+/-- Every finite pin set has strictly positive weight. -/
 theorem positive (s : Finset I) : 0 < pins.weight s := pow_pos pins.pos _
 
 open Classical in
-/-- Theorem `weight_union` in the `Pins` stage of [OpenAI2026Hirsch]. -/
+/-- Pin weight is multiplicative on disjoint unions. -/
 theorem weight_union {s t : Finset I} (hd : Disjoint s t) :
     pins.weight (s ∪ t) = pins.weight s * pins.weight t := by
   simp [weight, Finset.card_union_of_disjoint hd, pow_add]
 
 open Classical in
-/-- Theorem `weight_inter` in the `Pins` stage of [OpenAI2026Hirsch]. -/
-theorem weight_inter (s t : Finset I) :
+/-- Inclusion-exclusion multiplicativity identity for `weight` on union and intersection. -/
+private theorem weight_inter (s t : Finset I) :
     pins.weight (s ∪ t) * pins.weight (s ∩ t) = pins.weight s * pins.weight t := by
   simp [weight, ← pow_add, Finset.card_union_add_card_inter]
 
 open Classical in
-/-- Definition `joint` in the `Pins` stage of [OpenAI2026Hirsch]. -/
+/-- Joint probability `p.prob (fun x => e x ∧ s ⊆ pins.success x)` of event `e` and pin set `s`. -/
 def joint (e : Ω → Prop) (s : Finset I) := p.prob (fun x => e x ∧ s ⊆ pins.success x)
 
 open Classical in
-/-- Definition `given` in the `Pins` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional probability `pins.joint e s / pins.weight s` of `e` given `s ⊆ pins.success`. -/
 def given (e : Ω → Prop) (s : Finset I) := pins.joint e s / pins.weight s
 
 open Classical in
-/-- Definition `density` in the `Pins` stage of [OpenAI2026Hirsch]. -/
+/-- Normalized density `(pins.weight s)⁻¹ * ind (s ⊆ pins.success x)` of conditioning on `s`. -/
 def density (s : Finset I) (x : Ω) := (pins.weight s)⁻¹ * ind (s ⊆ pins.success x)
 
 open Classical in
 omit [DecidableEq I] in
-/-- Theorem `resolve` in the `Pins` stage of [OpenAI2026Hirsch]. -/
+/-- Integrating `ind (e x) * pins.density s x` under `p` computes the conditional probability
+`pins.given e s`. -/
 theorem resolve (e : Ω → Prop) (s : Finset I) :
     p.mean (fun x => ind (e x) * pins.density s x) = pins.given e s := by
   simp_rw [density, mul_left_comm (ind _) (pins.weight s)⁻¹, ind_mul]
@@ -102,8 +117,9 @@ theorem resolve (e : Ω → Prop) (s : Finset I) :
   rfl
 
 open Classical in
-/-- Theorem `overlap` in the `Pins` stage of [OpenAI2026Hirsch]. -/
-theorem overlap (s t : Finset I) : p.mean (fun x => pins.density s x * pins.density t x) =
+/-- The `L²` inner product of `pins.density s` and `pins.density t` equals
+`(pins.weight (s ∩ t))⁻¹`. -/
+private theorem overlap (s t : Finset I) : p.mean (fun x => pins.density s x * pins.density t x) =
     (pins.weight (s ∩ t))⁻¹ := by
   have he : ∀ x, pins.density s x * pins.density t x =
       (pins.weight s * pins.weight t)⁻¹ * ind (s ∪ t ⊆ pins.success x) := by
@@ -115,8 +131,8 @@ theorem overlap (s t : Finset I) : p.mean (fun x => pins.density s x * pins.dens
   rw [mul_inv_rev, mul_assoc, inv_mul_cancel₀ (pins.positive _).ne', mul_one]
 
 open Classical in
-/-- Theorem `cross` in the `Pins` stage of [OpenAI2026Hirsch]. -/
-theorem cross {P S : Finset I} (sub : S ⊆ P) {bad : Ω → Prop} {more : Ω → Finset I}
+/-- Cross-correlation upper bound for pin densities `S ∪ R` and `S ∪ more z` averaged over `bad`. -/
+private theorem cross {P S : Finset I} (sub : S ⊆ P) {bad : Ω → Prop} {more : Ω → Finset I}
     (present : ∀ x, bad x → P ∪ more x ⊆ pins.success x) {R : Finset I} (hr : Disjoint P R) :
     p.mean (fun z => ind (bad z) * p.mean (fun y =>
       pins.density (S ∪ R) y * pins.density (S ∪ more z) y)) ≤
@@ -151,7 +167,9 @@ theorem cross {P S : Finset I} (sub : S ⊆ P) {bad : Ω → Prop} {more : Ω �
   simp
 
 open Classical in
-/-- Theorem `conditional_tail` in the `Pins` stage of [OpenAI2026Hirsch]. -/
+/-- Conditional tail bound: given `S ⊆ P` and `0 < u`, `u ^ 2` times the conditional probability
+given `P` that some disjoint pin set `R` of size `≤ K` succeeds and boosts `given e (S ∪ R)` to at
+least `u` is at most `2 ^ K * pins.given e S`. -/
 theorem conditional_tail {P S : Finset I} (sub : S ⊆ P) (e : Ω → Prop) (K : ℕ) {u : ℝ}
     (hu : 0 < u) :
     u ^ 2 * pins.given (fun x => ∃ R : Finset I, Disjoint P R ∧ R.card ≤ K ∧ R ⊆ pins.success x ∧

@@ -11,18 +11,43 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Screens
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
-# Hirsch construction: `CutPaths`
+# Path trials, minimal cuts, and local cut branching
 
-Formalizes the `CutPaths` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Defines sets of key-sequences (`Cslib.Polyhedra.Hirsch.Layer.Trial`), hitting-set covers
+(`Trial.Hit`, `Trial.Covers`), inclusion-minimal covers (`Trial.Minimal`), refinement and transfer
+relations between short, long, and continuation trials (`Trial.Refines`, `Trial.Transfers`), and
+per-site occurrence bounds (`Trial.keysAt`, `Trial.Bounded`). Packages these into the test system
+`Cslib.Polyhedra.Hirsch.Layer.Trial.Tests` and proves the bounded branching lemma
+`Cslib.Polyhedra.Hirsch.Layer.Trial.Tests.branch`.
 
 ## Main definitions
 
-* `Trial`, `Hit`, `Covers`, `Minimal`, `Refines`, `Transfers`, and 5 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial`: set of key paths `Set (List I)`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Hit`, `Cslib.Polyhedra.Hirsch.Layer.Trial.Covers`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.Minimal`: path hitting, trial covering, and minimality of a
+  cover.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Refines`, `Cslib.Polyhedra.Hirsch.Layer.Trial.Transfers`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.keysAt`, `Cslib.Polyhedra.Hirsch.Layer.Trial.Bounded`: cover
+  refinement, continuation transfer, keys landing in a site set, and per-site multiplicity bounds.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Tests`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.Tests.Available`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.Tests.Branches`: short/long/continuation test system,
+  availability of site-confined continuations on a set `a`, and bounded branching property.
 
 ## Main results
 
-* `Hit.mono`, `Covers.mono`, `Covers.nonempty`, `missed`, `Hit.first`, `Minimal.essential`, and 2
-  further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Hit.mono`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.Covers.mono`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.Covers.nonempty`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.missed`: basic monotonicity and witness lemmas for covers.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Hit.first`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.Minimal.essential`: first-hit decomposition of a path and
+  essential-witness paths for minimal covers.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.mem_at`,
+  `Cslib.Polyhedra.Hirsch.Layer.Trial.Bounded.sites`: membership and cardinality bound for
+  `keysAt`.
+* `Cslib.Polyhedra.Hirsch.Layer.Trial.Tests.branch`: any available set `a` satisfies
+  `tests.Branches a K (K * e + 1 + d)`.
 
 ## Implementation notes
 
@@ -41,7 +66,7 @@ noncomputable section
 namespace Cslib.Polyhedra.Hirsch.Layer
 
 open Classical in
-/-- Definition `Trial` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- A family of key sequences `List I` tested against finite key sets. -/
 abbrev Trial (I : Type*) := Set (List I)
 
 namespace Trial
@@ -49,64 +74,66 @@ namespace Trial
 variable {I Z : Type*} (place : I → Z)
 
 open Classical in
-/-- Definition `Hit` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Key set `s` hits `path` if some element of `path` lies in `s`. -/
 def Hit (s : Finset I) (path : List I) := ∃ g ∈ path, g ∈ s
 
 open Classical in
-/-- Definition `Covers` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Key set `s` covers `paths` if `s` hits every path in `paths`. -/
 def Covers (paths : Trial I) (s : Finset I) := ∀ path ∈ paths, Hit s path
 
 open Classical in
-/-- Definition `Minimal` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Key set `s` is minimal for `paths` if no proper subset of `s` covers `paths`. -/
 def Minimal (paths : Trial I) (s : Finset I) := ∀ t ⊂ s, ¬paths.Covers t
 
 open Classical in
-/-- Definition `Refines` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Trial `p` refines `q` if every cover of `q` also covers `p`. -/
 def Refines (p q : Trial I) := ∀ s, q.Covers s → p.Covers s
 
 open Classical in
-/-- Definition `Transfers` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Whenever `pre ++ g :: rest ∈ short` and a `long`-cover `s` misses `pre` and `g`, `s` must
+cover the continuation trial `next g`. -/
 def Transfers (short long : Trial I) (next : I → Trial I) :=
   ∀ pre g rest, pre ++ g :: rest ∈ short → ∀ s, long.Covers s → ¬Hit s pre → g ∉ s →
     (next g).Covers s
 
 open Classical in
-/-- Definition `keysAt` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Finite set of keys appearing in `path` whose site under `place` lies in `sites`. -/
 def keysAt (path : List I) (sites : Finset Z) := path.toFinset.filter (fun g => place g ∈ sites)
 
 open Classical in
-/-- Definition `Bounded` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Every path in `paths` contains at most `e` distinct keys mapped to any single site `j`. -/
 def Bounded (paths : Trial I) (e : ℕ) := ∀ path ∈ paths, ∀ j, (keysAt place path {j}).card ≤ e
 
 variable {place} {s t : Finset I} {paths : Trial I} {path : List I}
 
 open Classical in
-/-- Theorem `Hit.mono` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Hitting a path is upward-closed under subset inclusion. -/
 theorem Hit.mono (hh : Hit s path) (hs : s ⊆ t) : Hit t path := by
   obtain ⟨g, hg, hm⟩ := hh
   exact ⟨g, hg, hs hm⟩
 
 open Classical in
-/-- Theorem `Covers.mono` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Covering a trial is upward-closed under subset inclusion. -/
 theorem Covers.mono (hc : paths.Covers s) (hs : s ⊆ t) : paths.Covers t := fun l hl =>
     (hc l hl).mono hs
 
 open Classical in
-/-- Theorem `Covers.nonempty` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Any cover of a nonempty trial is nonempty. -/
 theorem Covers.nonempty (hc : paths.Covers s) (hn : paths.Nonempty) : s.Nonempty := by
   obtain ⟨l, hl⟩ := hn
   obtain ⟨g, _, hg⟩ := hc l hl
   exact ⟨g, hg⟩
 
 open Classical in
-/-- Theorem `missed` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- If `s` fails to cover `paths`, some path in `paths` is missed by `s`. -/
 theorem missed (hn : ¬paths.Covers s) : ∃ path ∈ paths, ¬Hit s path := by
   unfold Covers at hn
   push Not at hn
   exact hn
 
 open Classical in
-/-- Theorem `Hit.first` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Any hit path decomposes as `pre ++ g :: rest` at its first element `g ∈ s`, with `s` missing
+`pre`. -/
 theorem Hit.first (hh : Hit s path) : ∃ pre g rest, path = pre ++ g :: rest ∧ ¬Hit s pre ∧ g ∈ s :=
     by
   induction path with
@@ -119,7 +146,8 @@ theorem Hit.first (hh : Hit s path) : ∃ pre g rest, path = pre ++ g :: rest �
       exact ⟨g :: pre, j, tail, rfl, by simpa [Hit, hg] using hn, hj⟩
 
 open Classical in
-/-- Theorem `Minimal.essential` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- In a minimal cover `s` of `paths`, every element `g ∈ s` is the first hit of some path in
+`paths`. -/
 theorem Minimal.essential (hm : paths.Minimal s) (hc : paths.Covers s) {g : I} (hg : g ∈ s) :
     ∃ pre rest, pre ++ g :: rest ∈ paths ∧ ¬ Hit s pre := by
   obtain ⟨path, hp, hn⟩ := missed (hm _ (Finset.erase_ssubset hg))
@@ -131,11 +159,13 @@ theorem Minimal.essential (hm : paths.Minimal s) (hc : paths.Covers s) {g : I} (
   exact ⟨pre, rest, hp, hpre⟩
 
 open Classical in
+/-- Membership characterization for `keysAt place path sites`. -/
 @[simp] theorem mem_at {sites : Finset Z} {g : I} :
     g ∈ keysAt place path sites ↔ g ∈ path ∧ place g ∈ sites := by simp [keysAt]
 
 open Classical in
-/-- Theorem `Bounded.sites` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- If `paths` has at most `e` keys per site, then any `path ∈ paths` has at most `sites.card * e`
+keys mapped into `sites`. -/
 theorem Bounded.sites {e : ℕ} (hb : paths.Bounded place e) (hp : path ∈ paths) (sites : Finset Z) :
     (keysAt place path sites).card ≤ sites.card * e := by
   induction sites using Finset.induction_on with
@@ -150,21 +180,23 @@ theorem Bounded.sites {e : ℕ} (hb : paths.Bounded place e) (hp : path ∈ path
     exact (Finset.card_union_le ..).trans (Nat.add_le_add ih (hb _ hp _))
 
 open Classical in
-/-- `Tests` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Test system pairing `short`, `long`, and continuation trials `next` with refinement, transfer,
+and per-site key multiplicity bounds `e` and `d`. -/
 structure Tests (place : I → Z) (e d : ℕ) where
-  /-- Field `short` of `Tests`. -/
+  /-- Shorter trial refined by `long`. -/
   short : Trial I
-  /-- Field `long` of `Tests`. -/
+  /-- Longer target trial covered by cuts. -/
   long : Trial I
-  /-- Field `next` of `Tests`. -/
+  /-- Continuation trial triggered when a `long`-cover misses a prefix and key `g` of a `short`
+  path. -/
   next : I → Trial I
-  /-- Field `refines` of `Tests`. -/
+  /-- Every cover of `long` also covers `short`. -/
   refines : short.Refines long
-  /-- Field `transfer` of `Tests`. -/
+  /-- Transfer property from `short` and `long` into `next`. -/
   transfer : short.Transfers long next
-  /-- Field `shortBound` of `Tests`. -/
+  /-- Per-site key multiplicity bound `e` on `short`. -/
   shortBound : short.Bounded place e
-  /-- Field `nextBound` of `Tests`. -/
+  /-- Per-site key multiplicity bound `d` on every continuation trial `next g`. -/
   nextBound : ∀ g, (next g).Bounded place d
 
 namespace Tests
@@ -172,19 +204,22 @@ namespace Tests
 variable {e d : ℕ} (tests : Tests place e d)
 
 open Classical in
-/-- Definition `Available` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Set `a` is available for `tests` if every `g ∈ a` admits a continuation path in `tests.next g`
+whose intersections with `a` all lie at site `place g`. -/
 def Available (a : Finset I) :=
   ∀ g ∈ a, ∃ path ∈ tests.next g, ∀ j ∈ path, j ∈ a → place j = place g
 
 open Classical in
-/-- Definition `Branches` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Bounded branching property on `a`: every non-`short`-covering subset `s ⊆ a` of size `< K`
+admits a set `choices` of size `≤ M` that intersects every `long`-covering superset `t ⊆ a` of `s`
+outside `s`. -/
 def Branches (a : Finset I) (K M : ℕ) :=
   ∀ s ⊆ a, s.card < K → ¬tests.short.Covers s →
     ∃ choices : Finset I, choices.card ≤ M ∧ ∀ t ⊆ a, s ⊆ t → tests.long.Covers t →
       ∃ g ∈ choices, g ∈ t ∧ g ∉ s
 
 open Classical in
-/-- Theorem `branch` in the `CutPaths` stage of [OpenAI2026Hirsch]. -/
+/-- Any available set `a` satisfies bounded branching with branching factor `K * e + 1 + d`. -/
 theorem branch {a : Finset I} (ha : tests.Available a) (K : ℕ) :
     tests.Branches a K (K * e + 1 + d) := by
   intro s hsa hK hmiss

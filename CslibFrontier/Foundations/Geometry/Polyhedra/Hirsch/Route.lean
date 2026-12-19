@@ -10,17 +10,28 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Motions
 
 /-!
-# Hirsch construction: `Route`
+# Depth and ancestor navigation along forest paths
 
-Formalizes the `Route` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Provides basic path-indexing helpers on `Cslib.Polyhedra.Hirsch.Forest` used throughout the layer
+propagation and module-row stages of [OpenAI2026Hirsch]. Defines node depth `Forest.depth` and
+the `k`-th ancestor `Forest.node`, establishes their recursive step identities, and bounds
+`tree.depth i + 1` by the cardinality of `I`.
 
 ## Main definitions
 
-* `depth`, `node`.
+* `Cslib.Polyhedra.Hirsch.Forest.depth`: length of `tree.path i`.
+* `Cslib.Polyhedra.Hirsch.Forest.node`: `k`-th node along `tree.path i` (`0` gives `i`, `k + 1`
+  gives the parent at step `k`).
 
 ## Main results
 
-* `node_next`, `path_node`, `depth_node`, `step_node`, `depth_card`.
+* `Cslib.Polyhedra.Hirsch.Forest.node_next`: `tree.node i (k + 1)` equals `(tree.path i)[k].1` for
+  `k < tree.depth i`.
+* `Cslib.Polyhedra.Hirsch.Forest.depth_node`: `tree.depth (tree.node i k) = tree.depth i - k` for
+  `k ≤ tree.depth i`.
+* `Cslib.Polyhedra.Hirsch.Forest.step_node`: unfolds `tree.path (tree.node i k)` into the single
+  edge to `tree.node i (k + 1)` followed by its remaining path.
+* `Cslib.Polyhedra.Hirsch.Forest.depth_card`: for finite `I`, `tree.depth i + 1 ≤ Fintype.card I`.
 
 ## Implementation notes
 
@@ -41,22 +52,23 @@ namespace Cslib.Polyhedra.Hirsch.Forest
 
 variable {I A : Type*} {h : ℕ} (tree : Forest I A h)
 
-/-- Definition `depth` in the `Route` stage of [OpenAI2026Hirsch]. -/
+/-- Length of the rootward path `tree.path i` starting from node `i`. -/
 def depth (i : I) := (tree.path i).length
 
-/-- Definition `node` in the `Route` stage of [OpenAI2026Hirsch]. -/
+/-- The `k`-th node along `tree.path i`, returning `i` for `k = 0` and `(tree.path i)[k - 1].1`
+when `1 ≤ k ≤ tree.depth i` (defaulting to `i` past the root). -/
 def node (i : I) : ℕ → I
   | 0 => i
   | k + 1 => ((tree.path i)[k]?).elim i Prod.fst
 
-/-- Theorem `node_next` in the `Route` stage of [OpenAI2026Hirsch]. -/
+/-- For `k < tree.depth i`, `tree.node i (k + 1)` is the parent node `(tree.path i)[k].1`. -/
 theorem node_next (i : I) {k : ℕ} (hk : k < tree.depth i) :
     tree.node i (k + 1) = (tree.path i)[k].1 := by
   rw [node, List.getElem?_eq_getElem hk]
   rfl
 
-/-- Theorem `path_node` in the `Route` stage of [OpenAI2026Hirsch]. -/
-theorem path_node (i : I) {k : ℕ} (hk : k ≤ tree.depth i) :
+/-- For `k ≤ tree.depth i`, the path from `tree.node i k` is `(tree.path i).drop k`. -/
+private theorem path_node (i : I) {k : ℕ} (hk : k ≤ tree.depth i) :
     tree.path (tree.node i k) = (tree.path i).drop k := by
   induction k with
   | zero => simp [node]
@@ -67,18 +79,19 @@ theorem path_node (i : I) {k : ℕ} (hk : k ≤ tree.depth i) :
     rw [node_next tree i hk]
     exact tree.proper _ _ (tree.path i)[k].2 _ ht
 
-/-- Theorem `depth_node` in the `Route` stage of [OpenAI2026Hirsch]. -/
+/-- For `k ≤ tree.depth i`, stepping `k` ancestors reduces depth by `k`. -/
 theorem depth_node (i : I) {k : ℕ} (hk : k ≤ tree.depth i) :
     tree.depth (tree.node i k) = tree.depth i - k := by simp [depth, path_node tree i hk]
 
-/-- Theorem `step_node` in the `Route` stage of [OpenAI2026Hirsch]. -/
+/-- For `k < tree.depth i`, the path from `tree.node i k` starts with the edge to
+`tree.node i (k + 1)` labeled `(tree.path i)[k].2`. -/
 theorem step_node (i : I) {k : ℕ} (hk : k < tree.depth i) :
     tree.path (tree.node i k) = (tree.node i (k + 1), (tree.path i)[k].2) ::
       tree.path (tree.node i (k + 1)) := by
   rw [path_node tree i hk.le, path_node tree i hk, node_next tree i hk]
   exact List.drop_eq_getElem_cons hk
 
-/-- Theorem `depth_card` in the `Route` stage of [OpenAI2026Hirsch]. -/
+/-- Steps along `tree.path i` visit distinct nodes, so `tree.depth i + 1 ≤ Fintype.card I`. -/
 theorem depth_card [Fintype I] (i : I) : tree.depth i + 1 ≤ Fintype.card I := by
   let f := fun k : Fin (tree.depth i + 1) => tree.node i k.val
   have hi : Function.Injective f := by

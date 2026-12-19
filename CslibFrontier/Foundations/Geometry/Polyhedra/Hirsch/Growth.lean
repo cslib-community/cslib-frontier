@@ -10,17 +10,40 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Stages
 
 /-!
-# Hirsch construction: `Growth`
+# Exponential growth scales and asymptotic order calculus
 
-Formalizes the `Growth` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Provides a lightweight asymptotic calculus on base-`2` exponential scales
+`Cslib.Polyhedra.Hirsch.Layer.Growth.E r x = exp (r * log 2 * x)` used to calibrate the parameter
+dials of [OpenAI2026Hirsch]. Defines the eventual dominance predicate
+`Cslib.Polyhedra.Hirsch.Layer.Growth.Order`, proves algebraic closure rules under sums, products,
+powers, and polynomial factors, and builds exponentially spaced screening thresholds
+`Cslib.Polyhedra.Hirsch.Layer.Growth.thresholds`.
 
 ## Main definitions
 
-* `E`, `Order`, `thresholds`.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.E`: exponential scale `exp ((r : ℝ) * Real.log 2 * x)`.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.Order`: eventual bound `|f r| ≤ c * E r x` as `r → ∞`.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.thresholds`: `Thresholds K` with triply-spaced exponents
+  `E r (-F * 3 ^ (K - j))`.
 
 ## Main results
 
-* `pos`, `zero`, `one`, `mul`, `pow`, `nat`, and 12 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.pos`, `Cslib.Polyhedra.Hirsch.Layer.Growth.zero`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.one`, `Cslib.Polyhedra.Hirsch.Layer.Growth.mul`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.pow`, `Cslib.Polyhedra.Hirsch.Layer.Growth.nat`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.mono`, `Cslib.Polyhedra.Hirsch.Layer.Growth.le_one`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.dominates`: algebraic identities, monotonicity, and eventual
+  dominance for `E`.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.Order.base`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Order.const`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Order.up`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Order.prod`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Order.scale`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Order.add`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Order.power`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Order.lt`,
+  `Cslib.Polyhedra.Hirsch.Layer.Growth.Order.identity`: closure properties and strict asymptotic
+  comparison for `Order`.
 
 ## Implementation notes
 
@@ -39,44 +62,44 @@ open Filter
 
 namespace Cslib.Polyhedra.Hirsch.Layer.Growth
 
-/-- Definition `E` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Exponential scale `exp ((r : ℝ) * Real.log 2 * x)` representing `2 ^ (r * x)`. -/
 def E (r : ℕ) (x : ℝ) := Real.exp ((r : ℝ) * Real.log 2 * x)
 
-/-- Theorem `pos` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- The exponential scale `E r x` is strictly positive. -/
 theorem pos (r : ℕ) (x : ℝ) : 0 < E r x := Real.exp_pos _
 
-/-- Theorem `zero` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Evaluating `E r` at exponent `0` yields `1`. -/
 theorem zero (r : ℕ) : E r 0 = 1 := by simp [E]
 
-/-- Theorem `one` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Evaluating `E r` at exponent `1` yields `(2 : ℝ) ^ r`. -/
 theorem one (r : ℕ) : E r 1 = (2 : ℝ) ^ r := by
   rw [E, mul_one, Real.exp_natCast_mul, Real.exp_log (by norm_num)]
 
-/-- Theorem `mul` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Product law `E r x * E r y = E r (x + y)`. -/
 theorem mul (r : ℕ) (x y : ℝ) : E r x * E r y = E r (x + y) := by
   unfold E
   rw [← Real.exp_add, mul_add]
 
-/-- Theorem `pow` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Power law `E r x ^ k = E r (x * k)`. -/
 theorem pow (r : ℕ) (x : ℝ) (k : ℕ) : E r x ^ k = E r (x * k) := by
   unfold E
   rw [← Real.exp_natCast_mul]
   congr 1
   ring
 
-/-- Theorem `nat` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Real cast of `((2 ^ r) ^ k : ℕ)` equals `E r k`. -/
 theorem nat (r k : ℕ) : (((2 ^ r) ^ k : ℕ) : ℝ) = E r k := by
   rw [Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, ← one, pow, one_mul]
 
-/-- Theorem `mono` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- `E r x` is monotone in the exponent `x`. -/
 theorem mono (r : ℕ) {x y : ℝ} (h : x ≤ y) : E r x ≤ E r y := by
   unfold E
   gcongr
 
-/-- Theorem `le_one` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- For nonpositive exponent `x ≤ 0`, `E r x ≤ 1`. -/
 theorem le_one (r : ℕ) {x : ℝ} (h : x ≤ 0) : E r x ≤ 1 := (mono r h).trans_eq (zero r)
 
-/-- Theorem `dominates` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Whenever `x < y`, `E r y` eventually exceeds `c * E r x` for any constant `c`. -/
 theorem dominates {x y : ℝ} (h : x < y) (c : ℝ) :
     ∀ᶠ r : ℕ in atTop, c * E r x < E r y := by
   have logpos : 0 < Real.log 2 := Real.log_pos (by norm_num)
@@ -88,27 +111,27 @@ theorem dominates {x y : ℝ} (h : x < y) (c : ℝ) :
   exact (mul_lt_mul_of_pos_right hr (pos r x)).trans_eq
     ((mul r (y - x) x).trans (by rw [sub_add_cancel]))
 
-/-- Definition `Order` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Big-O growth bound: there exists `c > 0` with `|f r| ≤ c * E r x` eventually as `r → ∞`. -/
 def Order (f : ℕ → ℝ) (x : ℝ) := ∃ c : ℝ, 0 < c ∧ ∀ᶠ r in atTop, |f r| ≤ c * E r x
 
 namespace Order
 
 variable {f g : ℕ → ℝ} {x y : ℝ}
 
-/-- Theorem `base` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- The exponential scale `fun r => E r x` has growth order `x`. -/
 theorem base (x : ℝ) : Order (fun r => E r x) x :=
   ⟨1, one_pos, Eventually.of_forall (fun r => by simp [abs_of_pos (pos r x)])⟩
 
-/-- Theorem `const` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Every constant sequence has growth order `0`. -/
 theorem const (c : ℝ) : Order (fun _ => c) 0 :=
   ⟨|c|+1, by positivity, Eventually.of_forall (fun r => by simp [zero])⟩
 
-/-- Theorem `up` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Weakens a growth order from `x` to any larger exponent `y ≥ x`. -/
 theorem up (h : Order f x) (hh : x ≤ y) : Order f y := by
   obtain ⟨c, hc, h⟩ := h
   exact ⟨c, hc, h.mono fun r hr => hr.trans (mul_le_mul_of_nonneg_left (mono r hh) hc.le)⟩
 
-/-- Theorem `prod` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Pointwise product of sequences of orders `x` and `y` has growth order `x + y`. -/
 theorem prod (h : Order f x) (hh : Order g y) : Order (fun r => f r * g r) (x + y) := by
   obtain ⟨c, hc, h⟩ := h
   obtain ⟨d, hd, hh⟩ := hh
@@ -117,11 +140,11 @@ theorem prod (h : Order f x) (hh : Order g y) : Order (fun r => f r * g r) (x + 
   rw [abs_mul, ← mul, mul_mul_mul_comm]
   exact mul_le_mul hr hr' (abs_nonneg _) (mul_nonneg hc.le (pos r x).le)
 
-/-- Theorem `scale` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Multiplying a sequence of order `x` by a constant preserves order `x`. -/
 theorem scale (h : Order f x) (c : ℝ) : Order (fun r => c * f r) x :=
   ((const c).prod h).up (by simp)
 
-/-- Theorem `add` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Pointwise sum of two sequences of order `x` has growth order `x`. -/
 theorem add (h : Order f x) (hh : Order g x) : Order (fun r => f r + g r) x := by
   obtain ⟨c, hc, h⟩ := h
   obtain ⟨d, hd, hh⟩ := hh
@@ -130,7 +153,7 @@ theorem add (h : Order f x) (hh : Order g x) : Order (fun r => f r + g r) x := b
   rw [add_mul]
   exact (abs_add_le ..).trans (add_le_add hr hr')
 
-/-- Theorem `power` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Taking the `k`-th power of a sequence of order `x` gives growth order `x * k`. -/
 theorem power (h : Order f x) (k : ℕ) : Order (fun r => f r ^ k) (x * k) := by
   obtain ⟨c, hc, h⟩ := h
   refine ⟨c ^ k, pow_pos hc _, ?_⟩
@@ -138,13 +161,13 @@ theorem power (h : Order f x) (k : ℕ) : Order (fun r => f r ^ k) (x * k) := by
   rw [abs_pow, ← pow, ← mul_pow]
   exact pow_le_pow_left₀ (abs_nonneg _) hr _
 
-/-- Theorem `lt` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Any sequence of order `x` is eventually strictly smaller than `E r y` whenever `x < y`. -/
 theorem lt (h : Order f x) (hh : x < y) : ∀ᶠ r : ℕ in atTop, f r < E r y := by
   obtain ⟨c, _, h⟩ := h
   filter_upwards [h, dominates hh c] with r hr hr'
   exact ((le_abs_self _).trans hr).trans_lt hr'
 
-/-- Theorem `identity` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- The linear sequence `fun r => (r : ℝ)` has order `x` for every `x > 0`. -/
 theorem identity (x : ℝ) (hx : 0 < x) : Order (fun r => (r : ℝ)) x := by
   have h : 0 < Real.log 2 * x := mul_pos (Real.log_pos (by norm_num)) hx
   refine ⟨(Real.log 2 * x)⁻¹, inv_pos.mpr h, Eventually.of_forall fun r => ?_⟩
@@ -155,7 +178,7 @@ theorem identity (x : ℝ) (hx : 0 < x) : Order (fun r => (r : ℝ)) x := by
 
 end Order
 
-/-- Definition `thresholds` in the `Growth` stage of [OpenAI2026Hirsch]. -/
+/-- Constructs `Thresholds K` with exponentially spaced values `E r (-F * 3 ^ (K - j))`. -/
 def thresholds (K r : ℕ) (F : ℝ) (hF : 0 ≤ F) : Thresholds K where
   value j := E r (-F * 3 ^ (K - j))
   positive _ := pos ..

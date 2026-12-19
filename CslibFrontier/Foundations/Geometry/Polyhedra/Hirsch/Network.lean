@@ -10,17 +10,41 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Stock
 
 /-!
-# Hirsch construction: `Network`
+# Ticketed routing networks and the full multi-stage process
 
-Formalizes the `Network` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Assembles the full `u.h`-stage refinement process on a board of width `u.a ^ u.h` in
+[OpenAI2026Hirsch]. Defines `Cslib.Polyhedra.Hirsch.Layer.Board.Network` (a board equipped with
+layer-preserving, rank-decreasing ticket slots), one-ticket round refinement `Network.refine`, and
+the recursive state `Network.Process` advancing across every history `c : u.History k` up to the
+final screened process `Network.done`, proving the same-place pair-passage lower bound
+`Cslib.Polyhedra.Hirsch.Layer.Board.Network.pair`.
 
 ## Main definitions
 
-* `Network`, `first`, `refine`, `Process`, `mid`, `last`, and 6 further entries.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Network`: board of width `u.a ^ u.h` together with
+  layer-preserving, rank-decreasing ticket routing slots `slot`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Network.first`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Network.refine`: initial unjumped round and one-ticket
+  refinement adding opposite-side slot jumps.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Network.Process`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Network.Process.mid`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Network.Process.last`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Network.Process.succ`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Network.Process.checked`: stage-`k` process bundle and its
+  two-ticket advancement and screened rule.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Network.process`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Network.want`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Network.done`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Network.passes`: full recursion to stage `u.h`, per-ticket
+  target predicates, final stage-`u.h` process, and final passing predicate.
 
 ## Main results
 
-* `finer`, `links`, `pair`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Network.finer`,
+  `Cslib.Polyhedra.Hirsch.Layer.Board.Network.links`: `Network.refine` produces a finer round
+  linked along `u.side a` to `P`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Network.pair`: any two distinct keys at the same board place
+  both pass the final screened rule with probability at least `u.gamma * (u.rate u.h) ^ 2`.
 
 ## Implementation notes
 
@@ -39,15 +63,17 @@ noncomputable section
 namespace Cslib.Polyhedra.Hirsch.Layer.Board
 
 open Classical in
-/-- `Network` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Board of width `u.a ^ u.h` equipped with layer-preserving, rank-decreasing ticket routing
+slots. -/
 structure Network (u : Dials) (I : Type*) where
-  /-- Field `w` of `Network`. -/
+  /-- Underlying layered board of width `u.a ^ u.h`. -/
   w : Board I (u.a ^ u.h)
-  /-- Field `slot` of `Network`. -/
+  /-- Routing target `slot a i` assigned to ticket `a` and vertex `i`. -/
   slot : u.Ticket → I → I
-  /-- Field `same` of `Network`. -/
+  /-- Every ticket slot preserves the board layer of `i`. -/
   same : ∀ a i, w.layer (slot a i) = w.layer i
-  /-- Field `jump` of `Network`. -/
+  /-- Any nontrivial slot jump (`slot a i ≠ i`) occurs at a live vertex `i` and strictly lowers
+rank. -/
   jump : ∀ a i, slot a i ≠ i → w.live i ∧ w.rank (slot a i) < w.rank i
 
 namespace Network
@@ -55,7 +81,7 @@ namespace Network
 variable {u : Dials} {I : Type*} (Q : Network u I)
 
 open Classical in
-/-- Definition `first` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Initial stage-`0` round marking all live middle vertices with no jumps. -/
 def first : Q.w.Round where
   mark i _ := Q.w.Middle i ∧ Q.w.live i
   middle _ _ h := h
@@ -63,7 +89,8 @@ def first : Q.w.Round where
   localJump _ _ _ h := h.elim
 
 open Classical in
-/-- Definition `refine` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Refines a round `r` using ticket `a` and predicate `P`, keeping marks consistent with `P` and
+adding opposite-side jumps along `Q.slot a`. -/
 def refine (r : Q.w.Round) (a : u.Ticket) (P : I → Prop) : Q.w.Round where
   mark i e := r.mark i e ∧ (if e = u.side a then P (Q.w.step i e)
     else Q.w.live (Q.slot a i) ∧ P (Q.w.step (Q.slot a i) (u.side a)))
@@ -75,12 +102,12 @@ def refine (r : Q.w.Round) (a : u.Ticket) (P : I → Prop) : Q.w.Round where
     · exact ⟨(Q.jump a i hn).1, Q.same a i, (Q.jump a i hn).2⟩
 
 open Classical in
-/-- Theorem `finer` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- One-ticket refinement `Q.refine r a P` is finer than `r`. -/
 theorem finer (r : Q.w.Round) (a : u.Ticket) (P : I → Prop) : (Q.refine r a P).Finer r :=
   ⟨fun _ _ h => h.1, fun _ _ _ h => .inl h⟩
 
 open Classical in
-/-- Theorem `links` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- One-ticket refinement `Q.refine r a P` links along `u.side a` to predicate `P`. -/
 theorem links (r : Q.w.Round) (a : u.Ticket) (P : I → Prop) :
     (Q.refine r a P).Links (u.side a) P := by
   constructor
@@ -97,15 +124,16 @@ theorem links (r : Q.w.Round) (a : u.Ticket) (P : I → Prop) :
 variable [Fintype I] (v : u.Valid)
 
 open Classical in
-/-- `Process` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Inductive state of the multi-stage construction at stage `k` along history `c : u.History k`,
+bundling raw pins, rules, round, and `Board.Stage`. -/
 structure Process (k : ℕ) (c : u.History k) where
-  /-- Field `raw` of `Process`. -/
+  /-- Accumulated raw pin family at stage `k`. -/
   raw : (v.coin (I := I)).Raw I
-  /-- Field `rule` of `Process`. -/
+  /-- Current visibility-and-barrier rule at stage `k`. -/
   rule : Coins.Rules raw
-  /-- Field `round` of `Process`. -/
+  /-- Current refined board round at stage `k`. -/
   round : Q.w.Round
-  /-- Field `stage` of `Process`. -/
+  /-- Stage-`k` invariant in direction `u.east k c`. -/
   stage : Board.Stage u.stamp u k rule round (u.east k c)
 
 namespace Process
@@ -114,16 +142,16 @@ variable {Q v} {k : ℕ} {c : u.History k} (g : Q.Process v k c) (hk : k < u.h) 
   (b : u.Bin)
 
 open Classical in
-/-- Definition `mid` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Intermediate round refining `g.round` along the scale-color ticket for `s`. -/
 def mid := Q.refine g.round (u.ticket hk c s none) (fun i => g.stage.scale v hk i = s)
 
 open Classical in
-/-- Definition `last` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Final round of the stage-`k` step refining `g.mid` along the dyadic-bin ticket for `b`. -/
 def last :=
     Q.refine (g.mid hk s) (u.ticket hk c s (some b)) (fun i => g.stage.pick v hk (g.mid hk s) i = b)
 
 open Classical in
-/-- Definition `succ` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Advances a stage-`k` process `g` to stage `k + 1` along scale color `s` and bin `b`. -/
 def succ : Q.Process v (k + 1) ((c, s), b) where
   raw := g.raw.join (v.fresh hk) ((v.fresh_tag hk).separate g.stage.view)
   rule := g.stage.advance v hk (v.foil hk g.stage.rate) (v.fresh_tag hk) (g.mid hk s)
@@ -131,20 +159,21 @@ def succ : Q.Process v (k + 1) ((c, s), b) where
   stage := g.stage.next v hk _ _ rfl le_rfl (Q.finer ..) (Q.finer ..) (Q.links ..) (Q.links ..)
 
 open Classical in
-/-- Definition `checked` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Screened stage-`k` rule `Stage.screened u k g.rule g.round (u.east k c)`. -/
 def checked := Board.Stage.screened u k g.rule g.round (u.east k c)
 
 end Process
 
 open Classical in
-/-- Definition `process` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Recursively constructs the `Process` at any stage `k ≤ u.h` and history `c : u.History k`. -/
 def process : ∀ k, k ≤ u.h → (c : u.History k) → Q.Process v k c
   | 0, _, _ =>
     ⟨v.atom 0, Coins.Rules.initial _, Q.first, Board.Stage.initial v (v.tagged 0) rfl _ _⟩
   | k + 1, hk, ((prev, sc), b) => (process k (by omega) prev).succ (by omega) sc b
 
 open Classical in
-/-- Definition `want` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Target vertex predicate associated with each refinement ticket (matching scale color or
+dyadic mass bucket). -/
 def want : u.Ticket → I → Prop
   | ⟨k, (prev, sc), none⟩, i =>
     let g := Q.process v k.val k.isLt.le prev
@@ -154,15 +183,16 @@ def want : u.Ticket → I → Prop
     g.stage.pick v k.isLt (g.mid k.isLt sc) i = b
 
 open Classical in
-/-- Definition `done` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Final stage-`u.h` process along history `c : u.History u.h`. -/
 def done (c : u.History u.h) := Q.process v u.h le_rfl c
 
 open Classical in
-/-- Definition `passes` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Predicate that vertex `i` passes the screened rule of the final stage-`u.h` process `done`. -/
 def passes (c : u.History u.h) (x : Table (u.Cell I)) (i : I) := i ∈ (Q.done v c).checked.pass x
 
 open Classical in
-/-- Theorem `pair` in the `Network` stage of [OpenAI2026Hirsch]. -/
+/-- Two distinct vertices at the same board place simultaneously pass the final screened process
+with probability at least `u.gamma * (u.rate u.h) ^ 2`. -/
 theorem pair (c : u.History u.h) {i j : I} (hi : Q.w.place i = Q.w.place j) (hne : i ≠ j) :
     u.gamma * (u.rate u.h) ^ 2 ≤ v.coin.law.prob (fun x => Q.passes v c x i ∧ Q.passes v c x j) :=
       by

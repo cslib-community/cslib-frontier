@@ -10,17 +10,28 @@ module
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Switch
 
 /-!
-# Hirsch construction: `Straddlers`
+# Multiscale box bucketing and straddling-cut mass bound
 
-Formalizes the `Straddlers` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Establishes the straddler mass bound `Board.Ledger.straddlers` in [OpenAI2026Hirsch]. Decomposes
+straddling cuts into finitely many logarithmic-scale and quarter-scale offset buckets (`Box a h`),
+tracks scale-wise `close`-mass threshold indicators via `colors`, and iterates `Board.Ledger.shift`
+by induction on the number of remaining keys up to `Round.right` to bound total straddling-cut mass
+by `factor a h ^ K * theta`.
 
 ## Main definitions
 
-* `Box`, `Box.fits`, `colors`, `factor`, `remaining`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Ledger.Box`: finite index set of logarithmic scale `j : Fin h`
+  and quantized left/right offset pairs in `Fin (4 * a) × Fin (4 * a)`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Ledger.colors`: Boolean vector indicating at each scale
+  `a ^ j` whether `close` at vertex `i` has `Pins` mass at least `theta`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Ledger.factor`: per-step inductive branching factor
+  `1 + 9 * Fintype.card (Box a h)`.
 
 ## Main results
 
-* `scale_exists`, `Box.exists_fits`, `drops`, `straddlers`.
+* `Cslib.Polyhedra.Hirsch.Layer.Board.Ledger.straddlers`: under a `Ledger` with constant `colors`
+  along `r.Links d`, the mass of straddling cuts in `book gate area d D r i (flat D.limit)` at any
+  `d`-shore vertex `i ∈ area` is at most `factor a h ^ K * theta`.
 
 ## Implementation notes
 
@@ -39,8 +50,8 @@ noncomputable section
 namespace Cslib.Polyhedra.Hirsch.Layer.Board.Ledger
 
 open Classical in
-/-- Theorem `scale_exists` in the `Straddlers` stage of [OpenAI2026Hirsch]. -/
-theorem scale_exists {a x h : ℕ} (hx : 0 < x) (hb : x < a ^ h) :
+/-- Every positive natural `x < a ^ h` lies in `[a ^ j, a * a ^ j)` for some `j : Fin h`. -/
+private theorem scale_exists {a x h : ℕ} (hx : 0 < x) (hb : x < a ^ h) :
     ∃ j : Fin h, a ^ j.val ≤ x ∧ x < a * a ^ j.val := by
   induction h with
   | zero =>
@@ -53,12 +64,15 @@ theorem scale_exists {a x h : ℕ} (hx : 0 < x) (hb : x < a ^ h) :
     · exact ⟨Fin.last h, Nat.le_of_not_gt he, by simpa [pow_succ'] using hb⟩
 
 open Classical in
-/-- Definition `Box` in the `Straddlers` stage of [OpenAI2026Hirsch]. -/
+/-- Finite index of multiscale offset buckets: scale exponent `j : Fin h` and quantized left and
+right offset indices in `Fin (4 * a)`. -/
 abbrev Box (a h : ℕ) := Fin h × Fin (4 * a) × Fin (4 * a)
 
 open Classical in
-/-- Definition `Box.fits` in the `Straddlers` stage of [OpenAI2026Hirsch]. -/
-def Box.fits {a h : ℕ} : Box a h → ℕ → ℕ → ℕ → Prop
+/-- Triple `(l, v, r)` fits into bucket `(j, lo, hi)` if `r - l ≥ a ^ j` and the quarter-scale
+offsets `4 * (v - l)` and `4 * (r - v)` fall in `[lo * s, (lo + 1) * s]` and
+`[hi * s, (hi + 1) * s]` for `s = a ^ j`. -/
+private def Box.fits {a h : ℕ} : Box a h → ℕ → ℕ → ℕ → Prop
   | (j, lo, hi), l, v, r =>
     let s := a ^ j.val
     l + s ≤ r ∧
@@ -66,8 +80,10 @@ def Box.fits {a h : ℕ} : Box a h → ℕ → ℕ → ℕ → Prop
     4 * v + hi.val * s ≤ 4 * r ∧ 4 * r ≤ 4 * v + hi.val * s + s
 
 open Classical in
-/-- Theorem `Box.exists_fits` in the `Straddlers` stage of [OpenAI2026Hirsch]. -/
-theorem Box.exists_fits {a h l v r : ℕ} (ha : 0 < a) (hl : l ≤ v) (hr : v < r) (hn : r < a ^ h) :
+/-- Every ordered triple `l ≤ v < r < a ^ h` (`0 < a`) fits into some multiscale bucket
+`box : Box a h`. -/
+private theorem Box.exists_fits {a h l v r : ℕ} (ha : 0 < a) (hl : l ≤ v) (hr : v < r) (hn
+    : r < a ^ h) :
     ∃ box : Box a h, box.fits l v r := by
   obtain ⟨j, hj, he⟩ := scale_exists (a := a) (h := h) (x := r - l) (by omega) (by omega)
   let s := a ^ j.val
@@ -89,26 +105,28 @@ theorem Box.exists_fits {a h l v r : ℕ} (ha : 0 < a) (hl : l ≤ v) (hr : v < 
 variable {I Ω : Type*} [Fintype Ω] [Fintype I] {p : Law Ω} {pins : Pins p I}
   {n K : ℕ} {w : Board I n} {gamma alpha : ℝ} {gate : Trial.Gates pins w.place K gamma alpha}
   {old r : w.Round} {area : Set ℕ} {d : Bool} {D : Depths K} {M A : ℝ}
-  (L : Ledger gate old area d D M A)
 
 open Classical in
-/-- Definition `colors` in the `Straddlers` stage of [OpenAI2026Hirsch]. -/
-def colors (a h : ℕ) (theta : ℝ) (i : I) (j : Fin h) : Bool :=
-  decide (theta ≤ pins.mass (L.close i (a ^ j.val)))
+/-- Scale-by-scale Boolean signature recording at each `j : Fin h` whether the `close` family at
+vertex `i` and scale `a ^ j` has `Pins` mass at least `theta`. -/
+def colors (gate : Trial.Gates pins w.place K gamma alpha) (old : w.Round) (area : Set ℕ)
+    (d : Bool) (D : Depths K) (a h : ℕ) (theta : ℝ) (i : I) (j : Fin h) : Bool :=
+  decide (theta ≤ pins.mass (close gate old area d D i (a ^ j.val)))
 
 open Classical in
-/-- Definition `factor` in the `Straddlers` stage of [OpenAI2026Hirsch]. -/
+/-- Inductive multiplicative factor `1 + 9 * Fintype.card (Box a h)` in the straddler mass bound. -/
 def factor (a h : ℕ) : ℝ := 1 + 9 * Fintype.card (Box a h)
 
 open Classical in
-/-- Definition `remaining` in the `Straddlers` stage of [OpenAI2026Hirsch]. -/
-def remaining (r : w.Round) (area : Set ℕ) (d : Bool) (i : I) (s : Finset I) :=
+/-- Keys of `s` whose directed site index is at most `r.right d s area i`. -/
+private def remaining (r : w.Round) (area : Set ℕ) (d : Bool) (i : I) (s : Finset I) :=
   s.filter fun g => w.num d g ≤ r.right d s area i
 
 open Classical in
 omit [Fintype I] in
-/-- Theorem `drops` in the `Straddlers` stage of [OpenAI2026Hirsch]. -/
-theorem drops {i y : I} {s : Finset I} (hs : r.Straddles d s area i)
+/-- Strictly decreasing `r.right` from `i` to `y` strictly reduces the cardinality of `remaining`
+keys in a straddling cut `s`. -/
+private theorem drops {i y : I} {s : Finset I} (hs : r.Straddles d s area i)
     (h : r.right d s area y < r.right d s area i) :
     (remaining r area d y s).card < (remaining r area d i s).card := by
   apply Finset.card_lt_card
@@ -123,17 +141,24 @@ theorem drops {i y : I} {s : Finset I} (hs : r.Straddles d s area i)
     rw [← he] at hh
     exact h.not_ge (he' ▸ (Finset.mem_filter.mp hh).2)
 
+variable (L : Ledger gate old area d D M A)
+
 open Classical in
-/-- Theorem `straddlers` in the `Straddlers` stage of [OpenAI2026Hirsch]. -/
+include L in
+/-- Main straddler mass bound: if `r.Links d` holds for vertices in `area` sharing a fixed
+`colors` signature, then the mass of straddling cuts in `book gate area d D r i (flat D.limit)` at
+any `d`-shore vertex `i ∈ area` is at most `factor a h ^ K * theta`. -/
 theorem straddlers (hr : r.Finer old) {a h : ℕ} (ha : 0 < a) (hn : n ≤ a ^ h)
-    {theta : ℝ} (hth : 0 < theta) (hbeta : 3 * L.beta < theta ^ 2) (herr : L.key + L.loss ≤ theta)
-    {color : Fin h →
-      Bool} (link : r.Links d (fun u => w.place u ∈ area → L.colors a h theta u = color))
+    {theta : ℝ} (hth : 0 < theta) (hbeta : 3 * beta pins K M A < theta ^ 2)
+    (herr : key pins A + loss K M A ≤ theta)
+    {color : Fin h → Bool}
+    (link : r.Links d (fun u => w.place u ∈ area → colors gate old area d D a h theta u = color))
     {i : I} (hi : w.place i ∈ area) (he : w.Shore d i) :
-    pins.mass ((L.book r i (flat D.limit)).filter (fun s => r.Straddles d s area i)) ≤
+    pins.mass ((book gate area d D r i (flat D.limit)).filter (fun s => r.Straddles d s area i)) ≤
       factor a h ^ K * theta := by
   have hF : 1 ≤ factor a h := by unfold factor; exact le_add_of_nonneg_right (by positivity)
-  have aux : ∀ k i, w.place i ∈ area → w.Shore d i → ∀ B ⊆ L.book r i (flat ((3 * k + 6) * D.near)),
+  have aux : ∀ k i, w.place i ∈ area → w.Shore d i →
+      ∀ B ⊆ book gate area d D r i (flat ((3 * k + 6) * D.near)),
       (∀ s ∈ B, r.Straddles d s area i ∧ (remaining r area d i s).card ≤ k) →
       pins.mass B ≤ factor a h ^ k * theta := by
     intro k
@@ -159,7 +184,7 @@ theorem straddlers (hr : r.Finer old) {a h : ℕ} (ha : 0 < a) (hn : n ≤ a ^ h
       have split : pins.mass B ≤ ∑ box, pins.mass (group box) := by
         apply pins.mass_cover
         intro s hs
-        have cov := (L.mem.mp (hB hs)).2.1
+        have cov := (mem.mp (hB hs)).2.1
         have h₁ := (Round.west hi (show flat 1 ≤ flat f from fun _ => by
           have := D.order.2.1
           simp only [flat]
@@ -173,7 +198,7 @@ theorem straddlers (hr : r.Finer old) {a h : ℕ} (ha : 0 < a) (hn : n ≤ a ^ h
         intro box
         let scale := a ^ box.1.val
         have sub : group box ⊆ B := Finset.filter_subset ..
-        have hc : L.Cohort r i scale (group box) := by
+        have hc : Cohort area d r i scale (group box) := by
           refine ⟨fun s hs => ⟨(hb _ (sub hs)).1, (Finset.mem_filter.mp hs).2.1⟩, ?_⟩
           intro s hs t ht
           have lhs := (Finset.mem_filter.mp hs).2
@@ -181,7 +206,7 @@ theorem straddlers (hr : r.Finer old) {a h : ℕ} (ha : 0 < a) (hn : n ≤ a ^ h
           unfold Box.fits at lhs rhs
           dsimp only [scale] at *
           omega
-        by_cases hm : 3 * (theta + L.loss) ≤ pins.mass (group box)
+        by_cases hm : 3 * (theta + loss K M A) ≤ pins.mass (group box)
         swap
         · linarith [L.positive.2.1]
         obtain ⟨y, C, hy, hey, hsub, hcov, hkeep, hdrop⟩ :=
@@ -189,7 +214,7 @@ theorem straddlers (hr : r.Finer old) {a h : ℕ} (ha : 0 < a) (hn : n ≤ a ^ h
             intro u y hui hyi hu hy
             have eq := congrFun ((hu hui).trans (hy hyi).symm) box.1
             intro hu'
-            have he : L.colors a h theta u box.1 = true := decide_eq_true hu'
+            have he : colors gate old area d D a h theta u box.1 = true := decide_eq_true hu'
             exact of_decide_eq_true (eq.symm.trans he))
         rw [heq] at hcov
         have high := ih y hy hey C hcov (by
@@ -213,6 +238,6 @@ theorem straddlers (hr : r.Finer old) {a h : ℕ} (ha : 0 < a) (hn : n ≤ a ^ h
   apply aux K i hi he _ (Finset.filter_subset ..)
   intro s hs
   obtain ⟨hs, hstr⟩ := Finset.mem_filter.mp hs
-  exact ⟨hstr, (Finset.card_filter_le ..).trans (L.mem.mp hs).1⟩
+  exact ⟨hstr, (Finset.card_filter_le ..).trans (mem.mp hs).1⟩
 
 end Cslib.Polyhedra.Hirsch.Layer.Board.Ledger

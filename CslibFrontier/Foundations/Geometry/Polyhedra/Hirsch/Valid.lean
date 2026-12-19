@@ -11,13 +11,18 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Calibration
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# Hirsch construction: `Valid`
+# Eventual validity of calibrated parameter dials
 
-Formalizes the `Valid` stage of [OpenAI2026Hirsch] on top of `Cslib.Polyhedra`.
+Completes the asymptotic verification that the calibrated parameter family `p.dial r` of
+`Calibration` satisfies every field of `Dials.Valid` for all sufficiently large `r` in
+[OpenAI2026Hirsch]. Establishes the remaining capacity, reliability-margin, contraction, and
+dyadic-bin inequalities, assembling them into
+`Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.valid`.
 
 ## Main results
 
-* `bounds`, `reliable`, `contract`, `bins`, `valid`.
+* `Cslib.Polyhedra.Hirsch.Layer.Growth.Plan.valid`: for any plan `p : Growth.Plan`, `(p.dial r)`
+  satisfies `Dials.Valid` for all sufficiently large `r : ℕ`.
 
 ## Implementation notes
 
@@ -38,8 +43,8 @@ namespace Cslib.Polyhedra.Hirsch.Layer.Growth.Plan
 
 variable (p : Plan)
 
-/-- Theorem `bounds` in the `Valid` stage of [OpenAI2026Hirsch]. -/
-theorem bounds (k : ℕ) : ∀ᶠ r : ℕ in atTop, let u := p.dial r
+/-- Eventually in `r`, the stage-`k` test capacity inequalities of `Dials.Valid.bounds` hold. -/
+private theorem bounds (k : ℕ) : ∀ᶠ r : ℕ in atTop, let u := p.dial r
     u.capacity k * u.U ≤ u.gamma * u.M ∧
     u.capacity k * (u.tests.value u.K + (u.K * (u.D k).max + (u.D k).step + 1) * u.p) ≤ u.gamma *
       u.A := by
@@ -54,8 +59,8 @@ theorem bounds (k : ℕ) : ∀ᶠ r : ℕ in atTop, let u := p.dial r
   rw [← mul] at h h'
   exact ⟨h.le, h'.le⟩
 
-/-- Theorem `reliable` in the `Valid` stage of [OpenAI2026Hirsch]. -/
-theorem reliable (k : ℕ) (hk : k ≤ p.h) : ∀ᶠ r : ℕ in atTop, let u := p.dial r
+/-- Eventually in `r`, the stage-`k` reliability-margin bound `Dials.Valid.reliable` holds. -/
+private theorem reliable (k : ℕ) (hk : k ≤ p.h) : ∀ᶠ r : ℕ in atTop, let u := p.dial r
     u.gamma ≤ u.margin k ^ u.K - 2 * u.K * u.cost (k + 1) := by
   have hN : (0 : ℝ) < p.N := Nat.cast_pos.mpr p.npos
   have gap : (-1 : ℝ) < (-8 / p.N * k) * p.K := by
@@ -71,8 +76,8 @@ theorem reliable (k : ℕ) (hk : k ≤ p.h) : ∀ᶠ r : ℕ in atTop, let u := 
   rw [le_sub_iff_add_le, Dials.margin, p.lambda, pow, pow, Dials.cost, p.end_test]
   exact hh.le
 
-/-- Theorem `contract` in the `Valid` stage of [OpenAI2026Hirsch]. -/
-theorem contract : ∀ᶠ r : ℕ in atTop, let u := p.dial r
+/-- Eventually in `r`, both single-step and `cycles`-step contraction inequalities hold. -/
+private theorem contract : ∀ᶠ r : ℕ in atTop, let u := p.dial r
     u.K * Real.exp (-u.L) ≤ 1 / 2 ∧ (u.K * Real.exp (-u.L)) ^ u.cycles ≤ u.t / 2 := by
   have hN : (0 : ℝ) < p.N := Nat.cast_pos.mpr p.npos
   have h := (Order.base (-1 / p.N)).scale p.K
@@ -87,8 +92,8 @@ theorem contract : ∀ᶠ r : ℕ in atTop, let u := p.dial r
   change p.K * E r _ ≤ 1 / 2 ∧ (p.K * E r _) ^ p.rounds ≤ E r (-p.T) / 2
   constructor <;> linarith
 
-/-- Theorem `bins` in the `Valid` stage of [OpenAI2026Hirsch]. -/
-theorem bins (r : ℕ) (hr : 0 < r) : (p.dial r).M < price (p.dial r).t (p.dial r).J := by
+/-- For every `r > 0`, `(p.dial r).M` is strictly smaller than the top bucket `price t J`. -/
+private theorem bins (r : ℕ) (hr : 0 < r) : (p.dial r).M < price (p.dial r).t (p.dial r).J := by
   have he : (2 : ℝ) ^ (4 * r + 2) = E r 4 * 4 := by
     rw [pow_add, Nat.mul_comm 4 r, pow_mul, ← one, pow]
     norm_num
@@ -98,7 +103,8 @@ theorem bins (r : ℕ) (hr : 0 < r) : (p.dial r).M < price (p.dial r).t (p.dial 
   apply mul_lt_mul_of_pos_left (by linarith)
   exact mul_pos (Nat.cast_pos.mpr hr) (Real.log_pos (by norm_num))
 
-/-- Theorem `valid` in the `Valid` stage of [OpenAI2026Hirsch]. -/
+/-- For any `p : Growth.Plan`, the calibrated configuration `p.dial r` satisfies `Dials.Valid`
+for all sufficiently large `r`. -/
 theorem valid : ∀ᶠ r : ℕ in atTop, (p.dial r).Valid := by
   have hrel :=
     Filter.eventually_all_finite (Set.finite_le_nat p.h) |>.mpr (fun k hk => p.reliable k hk)
