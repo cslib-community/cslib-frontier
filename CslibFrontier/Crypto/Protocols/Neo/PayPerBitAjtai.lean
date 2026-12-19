@@ -39,9 +39,10 @@ This module formalizes:
    embedding (`neoEmbed`) relative to `ModuleSIS.inInfNormBound` and `SIS.inInfNormBound`.
 2. **Signed base-`b` decomposition `split_b` and pay-per-bit Ajtai commitments (Section 2.3,
    Section 4, Section 7.5)**:
-   defines computable sign-preserving base-`b` digit decomposition `signedDigit`, `splitIntVec`, and
-   `splitZModVec`, proves exact reconstruction (`sum_pow_mul_signedDigit`, `sum_pow_smul_splitZMod`)
-   and strict digit norm bounds (`abs_signedDigit_lt`, `valMinAbs_splitZMod_lt`), packages the
+   defines computable sign-preserving base-`b` digit decomposition `signedDigit` and
+   `splitZModVec`, proves exact reconstruction (`sum_pow_mul_signedDigit`,
+   `sum_pow_smul_splitZModVec`) and strict digit norm bounds (`abs_signedDigit_lt`,
+   `valMinAbs_splitZModVec_lt`), packages the
    module-homomorphic Ajtai commitment `ajtaiCommit` / `ajtaiCommitLin` directly over
    `Cslib.Crypto.moduleSISMap`, proves exact equivalence with `expandModuleMatrix` and
    `Cslib.Crypto.ajtaiHash`, and proves the pay-per-bit `w`-bit signed decomposition identity

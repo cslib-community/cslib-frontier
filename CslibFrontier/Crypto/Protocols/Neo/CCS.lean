@@ -201,14 +201,8 @@ identically if and only if `Q` vanishes on `{0, 1}^s`. -/
 theorem zeroCheck_poly_eq_zero_iff {B : Type*} [CommRing B] (Q : MvPolynomial (Fin s) B) :
     (∑ x : Fin s → Bool,
         MvPolynomial.C (MvPolynomial.eval (bitPoint (R := B) x) Q) * indicatorPoly x) = 0 ↔
-      ∀ x : Fin s → Bool, MvPolynomial.eval (bitPoint (R := B) x) Q = 0 := by
-  change multilinearExtension (fun x => MvPolynomial.eval (bitPoint (R := B) x) Q) = 0 ↔ _
-  constructor
-  · intro h x
-    have hx := congrArg (MvPolynomial.eval (bitPoint (R := B) x)) h
-    simpa only [eval_multilinearExtension, map_zero] using hx
-  · intro h
-    simp only [multilinearExtension, h, map_zero, zero_mul, Finset.sum_const_zero]
+      ∀ x : Fin s → Bool, MvPolynomial.eval (bitPoint (R := B) x) Q = 0 :=
+  multilinearExtension_eq_zero_iff _
 
 /-- Evaluating the `eq`-weighted sum of `Q` over `{0, 1}^s` at `α` equals evaluating the
 multilinear extension of `Q`'s hypercube values at `α`. -/
@@ -664,18 +658,6 @@ theorem ct_mulVec_emb_transB_packB {ι B : Type*} [CommRing B] [Nontrivial B] [A
         (∑ j : Fin s, embTransB hΦ hd β hdim (M row) j *
           liftQuotRing Φ (algebraMap F B) (packB hΦ β hdim z j)) = M row ⬝ᵥ z :=
   ct_inner_emb_transB_packB hΦ hd h0 β hdim (M row) z
-
-/-- Computable indicator weight `eq(r, x) = ∏ i, if x i then r i else 1 - r i`. -/
-def indicatorWeight {K : Type*} [CommRing K] {mLog : ℕ} (r : Fin mLog → K)
-    (x : Fin mLog → Bool) : K :=
-  ∏ i : Fin mLog, if x i then r i else 1 - r i
-
-/-- `indicatorWeight r x` equals `MvPolynomial.eval r (indicatorPoly x)`. -/
-@[simp, scoped grind =]
-theorem indicatorWeight_eq_eval_indicatorPoly {K : Type*} [CommRing K] {mLog : ℕ}
-    (r : Fin mLog → K) (x : Fin mLog → Bool) :
-    indicatorWeight r x = MvPolynomial.eval r (indicatorPoly x) :=
-  (eval_indicatorPoly_apply x r).symm
 
 /-- Ring multilinear evaluation `h~(r) ∈ R_A` of a hypercube-indexed ring vector
 `h : (Fin mLog → Bool) → R_B` at a point `r : Fin mLog → K` inside a common ambient algebra `A`
