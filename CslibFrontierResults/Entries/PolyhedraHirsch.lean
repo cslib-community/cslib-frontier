@@ -31,7 +31,14 @@ register_result "polynomial-hirsch-disproof" where
     Cslib.Polyhedra.Hirsch.superpolynomial_graph_diameter,
     Cslib.Polyhedra.Hirsch.graph_diameter_beats_polynomials
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet primary-source check PASS by f622_older_fidelity \
+    (under edemaine) at commit 933a542b2119bbb3725ecb54df88185ec2fbfbcc against OpenAI2026Hirsch \
+    Theorem 1.1 (pinned 57-page preprint PDF SHA-256 \
+    82b49afafdb3f08ff435a41b69a80884969454d02496fe5a3119b08200088548, openai/math at \
+    3344da59991ed94f9ba711217b29c1d760badfa6); \
+    https://github.com/cslib-community/cslib-frontier/pull/18472#pullrequestreview-6426091194. \
+    Agent review is not human review. This preprint is not peer reviewed."
   scope := "Unconditional proof of OpenAI2026Hirsch Theorem 1.1 (an AI-authored, unrefereed \
     preprint dated 24 November 2026; source revision 3344da59991ed94f9ba711217b29c1d760badfa6) \
     directly on Cslib.Polyhedra (RationalHPolytope, IsSimple, faceGraph, facetCount, dimension, \
@@ -53,7 +60,14 @@ register_result "hirsch-prescribed-dimension-excess" where
         openai/math at 3344da59991ed94f9ba711217b29c1d760badfa6" }
   ]
   theorems := [Cslib.Polyhedra.Hirsch.theorem_1_2]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet primary-source check PASS by f622_older_fidelity \
+    (under edemaine) at commit 933a542b2119bbb3725ecb54df88185ec2fbfbcc against OpenAI2026Hirsch \
+    Theorem 1.2 (pinned 57-page preprint PDF SHA-256 \
+    82b49afafdb3f08ff435a41b69a80884969454d02496fe5a3119b08200088548, openai/math at \
+    3344da59991ed94f9ba711217b29c1d760badfa6); \
+    https://github.com/cslib-community/cslib-frontier/pull/18472#pullrequestreview-6426091194. \
+    Agent review is not human review. This preprint is not peer reviewed."
   scope := "Unconditional proof of OpenAI2026Hirsch Theorem 1.2 (AI-authored, unrefereed \
     preprint dated 24 November 2026; source revision 3344da59991ed94f9ba711217b29c1d760badfa6) on \
     Cslib.Polyhedra. Matches build/sections/introduction.tex lines 49–58 (thm:excess) and \
