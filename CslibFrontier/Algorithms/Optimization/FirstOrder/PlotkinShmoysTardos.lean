@@ -19,12 +19,13 @@ import Mathlib.Tactic.Ring
 /-!
 # Plotkin–Shmoys–Tardos LP feasibility via Multiplicative Weights
 
-Formalizes the **Plotkin–Shmoys–Tardos (PST)** framework for fractional packing/covering linear
-programming feasibility via the Multiplicative Weights Update method ([PlotkinShmoysTardos1995];
-[AroraHazanKale2012, §3.3, Theorem 3.2], locator not verified), proved directly as a client of
+Provides an original supporting formalization of the **Plotkin–Shmoys–Tardos (PST)** framework for
+fractional packing/covering linear programming feasibility via the Multiplicative Weights Update
+method, proved directly as a client of
 `CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights` (`mw_regret_le`) and
 `CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate` (`prob`, `adaptiveLoss`,
-`adaptiveLoss_eq`).
+`adaptiveLoss_eq`), and motivated by [PlotkinShmoysTardos1995] and [AroraHazanKale2012] as
+background literature context rather than claiming edition-verified theorem or constant matching.
 
 ## Main ideas
 
@@ -36,14 +37,14 @@ error `ε`) using a width-bounded oracle that solves a single weighted aggregati
 * **Dual infeasibility certification (`pst_infeasible_of_dual_certificate`)**: whenever no `x ∈ P`
   satisfies `0 ≤ ∑ i, p i * a i x` for a nonnegative weight vector `p`, the system
   `∀ i, 0 ≤ a i x` is strictly infeasible on `P`.
-* **Asymmetric-width `O(ρ ℓ log m / ε²)` feasibility (`pst_feasibility_asymmetric`,
-  [AroraHazanKale2012, Theorem 3.2])**: when each oracle answer `x t ∈ P` satisfies the
-  asymmetric width bound `a i (x t) ∈ [-ℓ, ρ]` (`0 < ℓ ≤ ρ`) and aggregated feasibility against
-  the MWU distribution with `η = ε / (4 * ℓ)` (`0 < ε ≤ 2 * ℓ`), after `T ≥ 8 * ρ * ℓ * log m /
-  ε ^ 2` rounds (`T > 0`), the uniform average `avgIterate x T ∈ P` satisfies `∀ i, -ε ≤ a i x̄`.
-* **Fractional Covering LP (`pst_covering_lp`) and Fractional Packing LP (`pst_packing_lp`)**
-  ([PlotkinShmoysTardos1995]; [AroraHazanKale2012, §3.3]): for `0 < b i`, nonnegative constraints
-  `c i` with width `c i (x t) ≤ ρ * b i` (`1 ≤ ρ`), and `0 < ε ≤ 1`:
+* **Asymmetric-width `O(ρ ℓ log m / ε²)` feasibility (`pst_feasibility_asymmetric`)**: when each
+  oracle answer `x t ∈ P` satisfies the asymmetric width bound `a i (x t) ∈ [-ℓ, ρ]`
+  (`0 < ℓ ≤ ρ`) and aggregated feasibility against the MWU distribution with `η = ε / (4 * ℓ)`
+  (`0 < ε ≤ 2 * ℓ`), after `T ≥ 8 * ρ * ℓ * log m / ε ^ 2` rounds (`T > 0`), the uniform average
+  `avgIterate x T ∈ P` satisfies `∀ i, -ε ≤ a i x̄`.
+* **Fractional Covering LP (`pst_covering_lp`) and Fractional Packing LP (`pst_packing_lp`)**:
+  for `0 < b i`, nonnegative constraints `c i` with width `c i (x t) ≤ ρ * b i` (`1 ≤ ρ`), and
+  `0 < ε ≤ 1`:
   - Covering (`b i ≤ c i x`): `T ≥ 8 * ρ * log m / ε ^ 2` oracle calls (linear in `ρ`) yield
     `x̄ ∈ P` with `∀ i, (1 - ε) * b i ≤ c i x̄`.
   - Packing (`c i x ≤ b i`): `T ≥ 16 * ρ * log m / ε ^ 2` oracle calls (linear in `ρ`) yield
@@ -68,25 +69,25 @@ error `ε`) using a width-bounded oracle that solves a single weighted aggregati
 * `Cslib.Algorithms.Optimization.FirstOrder.pst_infeasible_of_dual_certificate`: dual certificate
   soundness.
 * `Cslib.Algorithms.Optimization.FirstOrder.pst_feasibility_asymmetric`: general
-  `O(ρ ℓ log m / ε²)` feasibility theorem ([AroraHazanKale2012, Theorem 3.2]).
+  `O(ρ ℓ log m / ε²)` feasibility theorem.
 * `Cslib.Algorithms.Optimization.FirstOrder.pst_feasibility_symmetric`: symmetric `[-ρ, ρ]`
   `O(ρ² log m / ε²)` specialization.
 * `Cslib.Algorithms.Optimization.FirstOrder.pst_covering_lp`: `O(ρ log m / ε²)` fractional
-  covering LP feasibility ([PlotkinShmoysTardos1995]; [AroraHazanKale2012, §3.3]).
+  covering LP feasibility.
 * `Cslib.Algorithms.Optimization.FirstOrder.pst_packing_lp`: `O(ρ log m / ε²)` fractional
-  packing LP feasibility ([PlotkinShmoysTardos1995]; [AroraHazanKale2012, §3.3]).
+  packing LP feasibility.
 * `Cslib.Algorithms.Optimization.FirstOrder.pstAdaptiveRun_spec`: full feasible-vs-infeasible
-  dichotomy for the adaptive MWU driver in `⌈8 * ρ * ℓ * log m / ε ^ 2⌉₊` oracle calls.
+  dichotomy for the adaptive MWU driver in `⌈8 * ρ ℓ log m / ε²⌉₊` oracle calls.
 
 ## References
 
-Exact section, theorem, and equation locators in this module have not been verified against the
-primary PDFs (locator not verified).
+Cited as background literature context only (this module is an original supporting formalization
+rather than an edition-verified transcription of specific paper statements):
 
 * [S. A. Plotkin, D. B. Shmoys, É. Tardos, *Fast Approximation Algorithms for Fractional Packing
-  and Covering Problems*][PlotkinShmoysTardos1995] (locator not verified)
+  and Covering Problems*][PlotkinShmoysTardos1995]
 * [S. Arora, E. Hazan, S. Kale, *The Multiplicative Weights Update Method: a Meta-Algorithm and
-  Applications*][AroraHazanKale2012], §3.3, Theorem 3.2 (locator not verified)
+  Applications*][AroraHazanKale2012]
 -/
 
 public section
@@ -129,7 +130,7 @@ section InnerProduct
 
 variable [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
-/-! ### Asymmetric-width and symmetric-width PST feasibility ([AroraHazanKale2012, Theorem 3.2]) -/
+/-! ### Asymmetric-width and symmetric-width PST feasibility -/
 
 /-- Elementary one-sided absolute-value bound: if `-c ≤ u` and `0 ≤ η`, then
 `u + η * |u| ≤ (1 + η) * u + 2 * η * c`. -/
@@ -151,8 +152,7 @@ private theorem sub_add_mul_abs_le {q r η : ℝ} (hq : 0 ≤ q) (hr : 0 ≤ r) 
   have hmul := mul_le_mul_of_nonneg_left htri hη
   linarith
 
-/-- **Asymmetric-width Plotkin–Shmoys–Tardos LP Feasibility**
-([AroraHazanKale2012, §3.3, Theorem 3.2]):
+/-- **Asymmetric-width Plotkin–Shmoys–Tardos LP Feasibility**:
 for a convex set `P`, concave constraints `a : ι → E → ℝ`, asymmetric width parameters
 `0 < ℓ ≤ ρ`, accuracy `0 < ε ≤ 2 * ℓ`, and horizon `T > 0` with
 `8 * ρ * ℓ * log (card ι) ≤ ε ^ 2 * T`:
@@ -235,8 +235,7 @@ theorem pst_feasibility_symmetric {P : Set E} {a : ι → E → ℝ} {x : ℕ �
 
 /-! ### Fractional Covering and Packing LPs in `O(ρ log m / ε²)` calls (linear in `ρ`) -/
 
-/-- **Plotkin–Shmoys–Tardos Fractional Covering LP Feasibility**
-([PlotkinShmoysTardos1995]; [AroraHazanKale2012, §3.3]):
+/-- **Plotkin–Shmoys–Tardos Fractional Covering LP Feasibility**:
 for convex `P`, `m = card ι` concave nonnegative covering constraints `c i` with targets `0 < b i`,
 width `c i (x t) ≤ ρ * b i` (`1 ≤ ρ`), accuracy `0 < ε ≤ 1`, and horizon `T > 0` with
 `8 * ρ * log m ≤ ε ^ 2 * T` (**linear in `ρ`**):
@@ -280,8 +279,7 @@ theorem pst_covering_lp {P : Set E} {c : ι → E → ℝ} {b : ι → ℝ} {x :
   have h1 : 1 - ε ≤ c i (avgIterate x T) / b i := by linarith
   exact (le_div_iff₀ (hb i)).mp h1
 
-/-- **Plotkin–Shmoys–Tardos Fractional Packing LP Feasibility**
-([PlotkinShmoysTardos1995]; [AroraHazanKale2012, §3.3]):
+/-- **Plotkin–Shmoys–Tardos Fractional Packing LP Feasibility**:
 for convex `P`, `m = card ι` convex nonnegative packing constraints `c i` with capacities
 `0 < b i`, width `c i (x t) ≤ ρ * b i` (`1 ≤ ρ`), accuracy `0 < ε ≤ 1`, and horizon `T > 0` with
 `16 * ρ * log m ≤ ε ^ 2 * T` (**linear in `ρ`**):
@@ -442,8 +440,7 @@ infeasible rounds. -/
   else
     PSTOutcome.approxFeasible (avgIterate (pstAdaptiveIterates a ρ η oracle) T)
 
-/-- **End-to-end Plotkin–Shmoys–Tardos adaptive dichotomy**
-([PlotkinShmoysTardos1995]; [AroraHazanKale2012, §3.3, Theorem 3.2]):
+/-- **End-to-end Plotkin–Shmoys–Tardos adaptive dichotomy**:
 for `2 ≤ card ι`, convex `P`, concave constraints `a`, width `0 < ℓ ≤ ρ`, accuracy `0 < ε ≤ 2 * ℓ`,
 and a sound width-bounded oracle `oracle`:
 running `pstAdaptiveRun` for `T = ⌈8 * ρ * ℓ * log (card ι) / ε ^ 2⌉₊` rounds returns either

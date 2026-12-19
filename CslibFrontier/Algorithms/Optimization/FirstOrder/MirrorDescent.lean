@@ -21,10 +21,12 @@ import Mathlib.Tactic.Ring
 /-!
 # Offline Mirror Descent and Entropic Exponentiated Gradient
 
-Derives deterministic offline `O(1 / √T)` convergence bounds for **Mirror Descent**
-([NemirovskiYudin1983]; [BeckTeboulle2003]) as direct clients of the Bregman divergence and
-online mirror descent machinery in
-`CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent`:
+Provides an original supporting formalization of deterministic offline `O(1 / √T)` **Mirror
+Descent** and entropic exponentiated gradient on the simplex, built directly as clients of the
+Bregman divergence and online mirror descent machinery in
+`CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent`, and motivated by
+[NemirovskiYudin1983] and [BeckTeboulle2003] as background literature context rather than claiming
+edition-verified theorem or constant matching:
 
 * **Ergodic iterate averaging (`avgIterate`, `weightedAvgIterate`)**: uniform and step-weighted
   convex combinations of iterates, with feasibility preservation (`avgIterate_mem`,
@@ -40,14 +42,13 @@ online mirror descent machinery in
   - arbitrary positive step-size weighted average bound requiring no diameter bound
     (`mirrorDescent_weightedAvg_sub_le`, reusing `omd_step_le`);
   - minimum-iterate `O(G √(2 B / (μ T)))` guarantee (`exists_mirrorDescent_sub_le_tuned`).
-* **Entropic Mirror Descent (Exponentiated Gradient) on the probability simplex**
-  ([BeckTeboulle2003, §5], locator not verified): embeds `OCO.simplex ι` into `EuclideanSpace ℝ ι`
-  (`euclidSimplex`), identifies the Bregman divergence of negative Shannon entropy with KL
-  divergence (`bregmanDiv_euclidNegEntropy_eq_kl`), proves `1`-strong convexity in the `ℓ¹` norm
-  directly from Pinsker's inequality (`Cslib.Probability.PMF.two_mul_dist_sq_le_sum_mul_log_div`),
-  proves that the multiplicative exponentiated-gradient update satisfies `IsOMDStep`
-  (`isOMDStep_entropicMDStep`), and deduces the dimension-logarithmic `O(G √(2 log n / T))` rate
-  (`entropicMirrorDescent_avg_sub_le_tuned`).
+* **Entropic Mirror Descent (Exponentiated Gradient) on the probability simplex**: embeds
+  `OCO.simplex ι` into `EuclideanSpace ℝ ι` (`euclidSimplex`), identifies the Bregman divergence of
+  negative Shannon entropy with KL divergence (`bregmanDiv_euclidNegEntropy_eq_kl`), proves
+  `1`-strong convexity in the `ℓ¹` norm directly from Pinsker's inequality
+  (`Cslib.Probability.PMF.two_mul_dist_sq_le_sum_mul_log_div`), proves that the multiplicative
+  exponentiated-gradient update satisfies `IsOMDStep` (`isOMDStep_entropicMDStep`), and deduces the
+  dimension-logarithmic `O(G √(2 log n / T))` rate (`entropicMirrorDescent_avg_sub_le_tuned`).
 
 ## Main definitions
 
@@ -74,24 +75,22 @@ online mirror descent machinery in
   `Cslib.Algorithms.Optimization.FirstOrder.mirrorDescent_avg_sub_le_anytime`,
   `Cslib.Algorithms.Optimization.FirstOrder.mirrorDescent_weightedAvg_sub_le`,
   `Cslib.Algorithms.Optimization.FirstOrder.exists_mirrorDescent_sub_le_tuned`:
-  offline `O(1 / √T)` mirror descent convergence bounds ([NemirovskiYudin1983];
-  [BeckTeboulle2003]).
+  offline `O(1 / √T)` mirror descent convergence bounds.
 * `Cslib.Algorithms.Optimization.FirstOrder.bregmanDiv_euclidNegEntropy_eq_kl`,
   `Cslib.Algorithms.Optimization.FirstOrder.bregmanDiv_euclidNegEntropy_ge_half_l1_sq`,
   `Cslib.Algorithms.Optimization.FirstOrder.isOMDStep_entropicMDStep`,
   `Cslib.Algorithms.Optimization.FirstOrder.entropicMirrorDescent_avg_sub_le_tuned`:
-  entropic mirror descent on the simplex with `O(G √(2 log n / T))` convergence
-  ([BeckTeboulle2003, §5]).
+  entropic mirror descent on the simplex with `O(G √(2 log n / T))` convergence.
 
 ## References
 
-Exact section, theorem, and equation locators in this module have not been verified against the
-primary PDFs (locator not verified).
+Cited as background literature context only (this module is an original supporting formalization
+rather than an edition-verified transcription of specific paper or book statements):
 
 * [A. S. Nemirovski, D. B. Yudin, *Problem Complexity and Method Efficiency in
-  Optimization*][NemirovskiYudin1983] (locator not verified)
+  Optimization*][NemirovskiYudin1983]
 * [A. Beck, M. Teboulle, *Mirror Descent and Nonlinear Projected Subgradient Methods for Convex
-  Optimization*][BeckTeboulle2003] (locator not verified)
+  Optimization*][BeckTeboulle2003]
 -/
 
 public section
@@ -226,8 +225,8 @@ theorem sub_le_weightedAvg_of_forall_add_inner_le {K : Set E} (hK : Convex ℝ K
 
 /-! ### Offline Mirror Descent `O(1 / √T)` convergence (reusing `OnlineMirrorDescent`) -/
 
-/-- **Offline Mirror Descent convergence with constant step size `η > 0`** ([NemirovskiYudin1983];
-[BeckTeboulle2003]): derived directly from `omd_regret_le_const` and ergodic averaging,
+/-- **Offline Mirror Descent convergence with constant step size `η > 0`**: derived directly from
+`omd_regret_le_const` and ergodic averaging,
 `f (avgIterate x T) - f u ≤ B / (η * T) + η * G ^ 2 / (2 * μ)`. -/
 theorem mirrorDescent_avg_sub_le_const {K : Set E} (hK : Convex ℝ K)
     {ψ : E → ℝ} {gradψ : E → E} {primal dual : E → ℝ} {μ η B G : ℝ}
@@ -261,8 +260,7 @@ private theorem sqrt_mul_div_div_eq {a t μ : ℝ} (ha : 0 ≤ a) (ht : 0 < t) (
         congr 1
         field_simp
 
-/-- **Offline Mirror Descent `O(1 / √T)` convergence with horizon-tuned step size**
-([NemirovskiYudin1983]; [BeckTeboulle2003, Theorem 4.2]): with
+/-- **Offline Mirror Descent `O(1 / √T)` convergence with horizon-tuned step size**: with
 `η = √(2 * μ * B) / (G * √T)`,
 `f (avgIterate x T) - f u ≤ G * √(2 * B / (μ * T))`.
 Derived directly from `omd_regret_le_tuned`. -/
@@ -320,10 +318,9 @@ theorem mirrorDescent_avg_sub_le_anytime {K : Set E} (hK : Convex ℝ K)
   refine hj.trans ((div_le_div_of_nonneg_right hreg hTr.le).trans_eq ?_)
   rw [mul_div_assoc, sqrt_mul_div_div_eq hD_pos.le hTr hμ]
 
-/-- **Step-weighted offline Mirror Descent bound for arbitrary positive step sizes**
-([BeckTeboulle2003, Theorem 4.2]): requires only an initial Bregman divergence bound
-`bregmanDiv ψ gradψ u (x 0) ≤ B` (no diameter bound on `K`), giving
-`f (weightedAvgIterate η x T) - f u ≤`
+/-- **Step-weighted offline Mirror Descent bound for arbitrary positive step sizes**: requires only
+an initial Bregman divergence bound `bregmanDiv ψ gradψ u (x 0) ≤ B` (no diameter bound on `K`),
+giving `f (weightedAvgIterate η x T) - f u ≤`
 `(B + ∑ t < T, η t ^ 2 * dual (grad (x t)) ^ 2 / (2 * μ)) / ∑ t < T, η t`.
 Derived directly from `omd_step_le`. -/
 theorem mirrorDescent_weightedAvg_sub_le {K : Set E} (hK : Convex ℝ K)
@@ -401,7 +398,7 @@ theorem exists_mirrorDescent_sub_le_tuned {K : Set E}
 
 end General
 
-/-! ### Entropic Mirror Descent (Exponentiated Gradient) on the simplex ([BeckTeboulle2003, §5]) -/
+/-! ### Entropic Mirror Descent (Exponentiated Gradient) on the simplex -/
 
 section EntropicSimplex
 
@@ -528,7 +525,7 @@ theorem bregmanDiv_euclidNegEntropy_uniform_le [Nonempty ι] {u : EuclideanSpace
   linarith
 
 /-- One **entropic mirror descent (exponentiated gradient)** step on the simplex:
-`x' i = x i * exp (-η * g i) / ∑ j, x j * exp (-η * g j)` ([BeckTeboulle2003, §5]). -/
+`x' i = x i * exp (-η * g i) / ∑ j, x j * exp (-η * g j)`. -/
 @[expose] noncomputable def entropicMDStep (η : ℝ) (g x : EuclideanSpace ℝ ι) :
     EuclideanSpace ℝ ι :=
   WithLp.toLp 2 fun i =>
@@ -677,10 +674,10 @@ theorem entropicMirrorDescent_avg_sub_le_const [Nonempty ι] {η G : ℝ} (hη :
     exact le_of_mul_le_mul_left hmul (mul_pos hη hTr)
   exact hj.trans havg
 
-/-- **Entropic Mirror Descent `O(G √(2 log n / T))` convergence on the probability simplex**
-([BeckTeboulle2003, §5]): for `2 ≤ Fintype.card ι`, convex `f` on `euclidSimplex ι` with
-`ℓ∞`-bounded subgradients `∀ x ∈ euclidSimplex ι, ∀ i, |grad x i| ≤ G` (`0 < G`), and tuned step
-size `η = √(2 * log (card ι)) / (G * √T)`, the ergodic average over `T > 0` steps satisfies
+/-- **Entropic Mirror Descent `O(G √(2 log n / T))` convergence on the probability simplex**:
+for `2 ≤ Fintype.card ι`, convex `f` on `euclidSimplex ι` with `ℓ∞`-bounded subgradients
+`∀ x ∈ euclidSimplex ι, ∀ i, |grad x i| ≤ G` (`0 < G`), and tuned step size
+`η = √(2 * log (card ι)) / (G * √T)`, the ergodic average over `T > 0` steps satisfies
 `f (avgIterate (entropicMDIterate grad η) T) - f u ≤ G * √(2 * log (card ι) / T)`. -/
 theorem entropicMirrorDescent_avg_sub_le_tuned [Nonempty ι]
     (hcard : 2 ≤ Fintype.card ι) {G : ℝ} (hG : 0 < G)

@@ -19,30 +19,29 @@ import Mathlib.Tactic.Ring
 /-!
 # General smooth Frank–Wolfe (conditional gradient) optimization
 
-Formalizes the projection-free **Frank–Wolfe** (conditional gradient) algorithm over arbitrary
-convex domains `K` in a real inner product space `E`, following [FrankWolfe1956] and [Jaggi2013]:
+Provides an original supporting formalization of the projection-free **Frank–Wolfe** (conditional
+gradient) algorithm over arbitrary convex domains `K` in a real inner product space `E`, motivated
+by [FrankWolfe1956] and [Jaggi2013] as background literature context rather than claiming
+edition-verified theorem or constant matching:
 
 * **Linear Minimization Oracles (LMO)** (`IsApproxLMO`, `IsExactLMO`,
   `exists_isExactLMO_of_isCompact`): exact and additive `δ`-approximate linear minimization over
   `K`, with guaranteed existence of an exact LMO whenever `K` is nonempty and compact.
-* **Curvature constant `C_f`** (`HasCurvatureBound`, [Jaggi2013, Definition 1], locator not
-  verified) and smoothness bridge (`hasCurvatureBound_of_isLSmoothOn_diam`, [Jaggi2013, Lemma 7],
-  locator not verified): any `L`-smooth function (`IsLSmoothOn K L f grad`) on a convex set `K` of
-  Euclidean diameter `D` has curvature at most `L * D ^ 2`.
+* **Curvature constant `C_f`** (`HasCurvatureBound`) and smoothness bridge
+  (`hasCurvatureBound_of_isLSmoothOn_diam`): any `L`-smooth function (`IsLSmoothOn K L f grad`) on
+  a convex set `K` of Euclidean diameter `D` has curvature at most `L * D ^ 2`.
 * **Primal `O(C / T)` and `O(L D² / T)` convergence** (`fw_step_gap_le`, `fw_convergence_le`,
-  `fw_convergence_le_exact`, `fw_convergence_le_of_isLSmoothOn`; [Jaggi2013, Lemma 5 and
-  Theorem 1], locator not verified): with the standard harmonic step size `γ_k = 2 / (k + 2)` and
-  additive LMO accuracy `(1 / 2) * δ * γ_k * C`, every iterate `T ≥ 1` satisfies
-  `f (x T) - f u ≤ 2 * C * (1 + δ) / (T + 2)` (and `≤ 2 * L * D ^ 2 / (T + 2)` for exact LMO on
-  an `L`-smooth objective over diameter `D`).
+  `fw_convergence_le_exact`, `fw_convergence_le_of_isLSmoothOn`): with the standard harmonic step
+  size `γ_k = 2 / (k + 2)` and additive LMO accuracy `(1 / 2) * δ * γ_k * C`, every iterate
+  `T ≥ 1` satisfies `f (x T) - f u ≤ 2 * C * (1 + δ) / (T + 2)` (and `≤ 2 * L * D ^ 2 / (T + 2)`
+  for exact LMO on an `L`-smooth objective over diameter `D`).
 * **Observable duality-gap `O(C / T)` convergence** (`fwDualityGap`, `sub_le_fwDualityGap_add`,
-  `exists_fwDualityGap_le`; cf. [Jaggi2013, Theorem 2], locator not verified): over `T ≥ 2` steps
-  with an exact LMO, some iterate `t < T` attains observable duality gap
-  `⟪grad (x t), x t - lmo (x t)⟫ ≤ 10 * C / (T + 2)` (with constant `10` via second-half averaging
-  rather than [Jaggi2013]'s `27 / 4`).
-* **Iterate sparsity** (`fwIterate_mem`, `fwIterate_mem_convexHull`; [Jaggi2013, §1], locator not
-  verified): every iterate `T ≥ 1` under `γ_0 = 1` lies in the convex hull of the at most `T` atoms
-  returned by the LMO in rounds `0, …, T - 1`.
+  `exists_fwDualityGap_le`): over `T ≥ 2` steps with an exact LMO, some iterate `t < T` attains
+  observable duality gap `⟪grad (x t), x t - lmo (x t)⟫ ≤ 10 * C / (T + 2)` (with constant `10`
+  via second-half averaging).
+* **Iterate sparsity** (`fwIterate_mem`, `fwIterate_mem_convexHull`): every iterate `T ≥ 1` under
+  `γ_0 = 1` lies in the convex hull of the at most `T` atoms returned by the LMO in rounds
+  `0, …, T - 1`.
 
 ## Main definitions
 
@@ -50,7 +49,7 @@ convex domains `K` in a real inner product space `E`, following [FrankWolfe1956]
   `Cslib.Algorithms.Optimization.FirstOrder.IsExactLMO`: additive-error and exact linear
   minimization oracles on `K`.
 * `Cslib.Algorithms.Optimization.FirstOrder.HasCurvatureBound`: Frank–Wolfe curvature constant
-  bound on `K` ([Jaggi2013, Definition 1]).
+  bound on `K`.
 * `Cslib.Algorithms.Optimization.FirstOrder.fwStep`,
   `Cslib.Algorithms.Optimization.FirstOrder.fwHarmonicStep`,
   `Cslib.Algorithms.Optimization.FirstOrder.fwIterate`,
@@ -62,7 +61,7 @@ convex domains `K` in a real inner product space `E`, following [FrankWolfe1956]
 * `Cslib.Algorithms.Optimization.FirstOrder.exists_isExactLMO_of_isCompact`: compact convex sets
   always admit an exact LMO.
 * `Cslib.Algorithms.Optimization.FirstOrder.hasCurvatureBound_of_isLSmoothOn_diam`:
-  `L`-smoothness on diameter `D` implies curvature bound `L * D ^ 2` ([Jaggi2013, Lemma 7]).
+  `L`-smoothness on diameter `D` implies curvature bound `L * D ^ 2`.
 * `Cslib.Algorithms.Optimization.FirstOrder.fwIterate_mem`,
   `Cslib.Algorithms.Optimization.FirstOrder.fwIterate_mem_convexHull`: feasibility and `T`-atom
   sparsity.
@@ -70,20 +69,18 @@ convex domains `K` in a real inner product space `E`, following [FrankWolfe1956]
   `Cslib.Algorithms.Optimization.FirstOrder.fw_convergence_le`,
   `Cslib.Algorithms.Optimization.FirstOrder.fw_convergence_le_exact`,
   `Cslib.Algorithms.Optimization.FirstOrder.fw_convergence_le_of_isLSmoothOn`: primal `O(C / T)`
-  and `O(L D² / T)` convergence ([Jaggi2013, Theorem 1]).
+  and `O(L D² / T)` convergence.
 * `Cslib.Algorithms.Optimization.FirstOrder.sub_le_fwDualityGap_add`,
   `Cslib.Algorithms.Optimization.FirstOrder.exists_fwDualityGap_le`: duality-gap optimality
-  certificate and `O(C / T)` gap convergence (cf. [Jaggi2013, Theorem 2]).
+  certificate and `O(C / T)` gap convergence.
 
 ## References
 
-Exact section, theorem, and equation locators in this module have not been verified against the
-primary PDFs (locator not verified).
+Cited as background literature context only (this module is an original supporting formalization
+rather than an edition-verified transcription of specific paper statements):
 
-* [M. Frank, P. Wolfe, *An Algorithm for Quadratic Programming*][FrankWolfe1956] (locator not
-  verified)
+* [M. Frank, P. Wolfe, *An Algorithm for Quadratic Programming*][FrankWolfe1956]
 * [M. Jaggi, *Revisiting Frank–Wolfe: Projection-Free Sparse Convex Optimization*][Jaggi2013]
-  (locator not verified)
 -/
 
 public section
@@ -97,8 +94,8 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
 /-! ### Linear minimization oracles and curvature bounds -/
 
-/-- `s` is a **`δ`-approximate linear minimization oracle (LMO)** output for `g` over `K`
-([Jaggi2013, (3)]): `s ∈ K` and `⟪g, s⟫ ≤ ⟪g, v⟫ + δ` for all `v ∈ K`. -/
+/-- `s` is a **`δ`-approximate linear minimization oracle (LMO)** output for `g` over `K`:
+`s ∈ K` and `⟪g, s⟫ ≤ ⟪g, v⟫ + δ` for all `v ∈ K`. -/
 @[expose] def IsApproxLMO (K : Set E) (g : E) (δ : ℝ) (s : E) : Prop :=
   s ∈ K ∧ ∀ v ∈ K, ⟪g, s⟫ ≤ ⟪g, v⟫ + δ
 
@@ -126,7 +123,7 @@ theorem exists_isExactLMO_of_isCompact {K : Set E} (hne : K.Nonempty) (hcmp : Is
   obtain ⟨s, hsK, hmin⟩ := hcmp.exists_isMinOn hne hcont
   exact ⟨s, hsK, fun v hv => hmin hv⟩
 
-/-- **Frank–Wolfe curvature constant bound** ([Jaggi2013, Definition 1]):
+/-- **Frank–Wolfe curvature constant bound**:
 `f (x + γ • (s - x)) ≤ f x + γ * ⟪grad x, s - x⟫ + γ ^ 2 / 2 * C` for all `x, s ∈ K` and
 `γ ∈ [0, 1]`. -/
 @[expose] def HasCurvatureBound (K : Set E) (f : E → ℝ) (grad : E → E) (C : ℝ) : Prop :=
@@ -141,9 +138,8 @@ theorem HasCurvatureBound.mono {K : Set E} {f : E → ℝ} {grad : E → E} {C C
   have hsq : 0 ≤ γ ^ 2 / 2 := by positivity
   nlinarith
 
-/-- **Smoothness-to-curvature bridge** ([Jaggi2013, Lemma 7]): an `L`-smooth function (`0 ≤ L`)
-on a convex set `K` of Euclidean diameter at most `D` satisfies `HasCurvatureBound K f grad
-(L * D ^ 2)`. -/
+/-- **Smoothness-to-curvature bridge**: an `L`-smooth function (`0 ≤ L`) on a convex set `K` of
+Euclidean diameter at most `D` satisfies `HasCurvatureBound K f grad (L * D ^ 2)`. -/
 theorem hasCurvatureBound_of_isLSmoothOn_diam {K : Set E} {L D : ℝ} {f : E → ℝ} {grad : E → E}
     (hK : Convex ℝ K) (hL : 0 ≤ L) (hf : IsLSmoothOn K L f grad)
     (hD : ∀ x ∈ K, ∀ y ∈ K, ‖x - y‖ ≤ D) :
@@ -190,8 +186,7 @@ theorem fwStep_mem {K : Set E} (hK : Convex ℝ K) {x s : E} (hx : x ∈ K) (hs 
   rw [fwStep_eq_convexComb]
   exact hK hx hs (sub_nonneg.mpr hγ.2) hγ.1 (by ring)
 
-/-- Standard harmonic Frank–Wolfe step-size schedule `γ_k = 2 / (k + 2)` ([Jaggi2013, Theorem 1]).
--/
+/-- Standard harmonic Frank–Wolfe step-size schedule `γ_k = 2 / (k + 2)`. -/
 @[expose] noncomputable def fwHarmonicStep (k : ℕ) : ℝ := 2 / ((k : ℝ) + 2)
 
 /-- `fwHarmonicStep 0 = 1`. -/
@@ -232,9 +227,8 @@ theorem fwIterate_mem {K : Set E} (hK : Convex ℝ K) {lmo : E → E} {γ : ℕ 
   | zero => exact hx₀
   | succ m ih => exact fwStep_mem hK ih (hlmo _ ih) (hγ m)
 
-/-- **Iterate sparsity** ([Jaggi2013, §1]): when `γ 0 = 1` and `γ k ∈ [0, 1]` for all `k`, every
-iterate `T ≥ 1` lies in the convex hull of the at most `T` oracle atoms
-`{lmo (x j) | j < T}`. -/
+/-- **Iterate sparsity**: when `γ 0 = 1` and `γ k ∈ [0, 1]` for all `k`, every iterate `T ≥ 1`
+lies in the convex hull of the at most `T` oracle atoms `{lmo (x j) | j < T}`. -/
 theorem fwIterate_mem_convexHull {lmo : E → E} {γ : ℕ → ℝ} (x₀ : E)
     (hγ0 : γ 0 = 1) (hγ : ∀ k, γ k ∈ Icc (0 : ℝ) 1) {T : ℕ} (hT : 0 < T) :
     fwIterate lmo γ x₀ T ∈
@@ -254,7 +248,7 @@ theorem fwIterate_mem_convexHull {lmo : E → E} {γ : ℕ → ℝ} (x₀ : E)
     rw [fwIterate_succ]
     exact fwStep_mem (convex_convexHull ℝ _) hprev hnew (hγ (n + 1))
 
-/-- **Observable Frank–Wolfe duality gap** ([Jaggi2013, (4)]): `g_FW(x, s) = ⟪grad x, x - s⟫`. -/
+/-- **Observable Frank–Wolfe duality gap**: `g_FW(x, s) = ⟪grad x, x - s⟫`. -/
 @[expose] noncomputable def fwDualityGap (grad : E → E) (x s : E) : ℝ :=
   ⟪grad x, x - s⟫
 
@@ -278,9 +272,9 @@ theorem fwDualityGap_nonneg {K : Set E} {grad : E → E} {x s : E}
   rw [fwDualityGap, inner_sub_right]
   linarith
 
-/-! ### Primal `O(C / T)` and `O(L D² / T)` convergence ([Jaggi2013, Theorem 1]) -/
+/-! ### Primal `O(C / T)` and `O(L D² / T)` convergence -/
 
-/-- **One-step Frank–Wolfe primal progress** ([Jaggi2013, Lemma 5]):
+/-- **One-step Frank–Wolfe primal progress**:
 for curvature bound `C`, convex `f` on `K`, `γ ∈ [0, 1]`, and an LMO output with additive error
 at most `(1 / 2) * δ * γ * C`,
 `f (fwStep x s γ) - f u ≤ (1 - γ) * (f x - f u) + γ ^ 2 / 2 * C * (1 + δ)`. -/
@@ -300,7 +294,7 @@ theorem fw_step_gap_le {K : Set E} {f : E → ℝ} {grad : E → E} {C δ γ : �
   change f (x + γ • (s - x)) - f u ≤ _
   linarith
 
-/-- **General Frank–Wolfe `O(C / T)` primal convergence** ([Jaggi2013, Theorem 1]):
+/-- **General Frank–Wolfe `O(C / T)` primal convergence**:
 with curvature bound `C ≥ 0`, additive LMO tolerance `δ ≥ 0` (scaled as `(1 / 2) * δ * γ_k * C`),
 and harmonic step sizes `γ_k = 2 / (k + 2)`, for every `u ∈ K` and `T ≥ 1`,
 `f (fwIterate lmo fwHarmonicStep x₀ T) - f u ≤ 2 * C * (1 + δ) / (T + 2)`. -/
@@ -353,7 +347,7 @@ theorem fw_convergence_le {K : Set E} {f : E → ℝ} {grad : E → E} {lmo : E 
     rw [div_le_div_iff₀ (by positivity) hd2]
     nlinarith
 
-/-- **Exact-LMO specialization of Frank–Wolfe primal convergence** ([Jaggi2013, Theorem 1]):
+/-- **Exact-LMO specialization of Frank–Wolfe primal convergence**:
 `f (fwIterate lmo fwHarmonicStep x₀ T) - f u ≤ 2 * C / (T + 2)` for all `T ≥ 1`. -/
 theorem fw_convergence_le_exact {K : Set E} {f : E → ℝ} {grad : E → E} {lmo : E → E} {C : ℝ}
     (hK : Convex ℝ K) (hC0 : 0 ≤ C) (hC : HasCurvatureBound K f grad C)
@@ -370,9 +364,9 @@ theorem fw_convergence_le_exact {K : Set E} {f : E → ℝ} {grad : E → E} {lm
     hT
   simpa only [add_zero, mul_one] using h
 
-/-- **`O(L D² / T)` convergence of smooth Frank–Wolfe over arbitrary convex domains**
-([Jaggi2013, Theorem 1 and Lemma 7]): for an `L`-smooth convex objective (`0 ≤ L`) on a convex set
-`K` of Euclidean diameter at most `D`, exact-LMO Frank–Wolfe satisfies
+/-- **`O(L D² / T)` convergence of smooth Frank–Wolfe over arbitrary convex domains**:
+for an `L`-smooth convex objective (`0 ≤ L`) on a convex set `K` of Euclidean diameter at most `D`,
+exact-LMO Frank–Wolfe satisfies
 `f (fwIterate lmo fwHarmonicStep x₀ T) - f u ≤ 2 * L * D ^ 2 / (T + 2)` for all `T ≥ 1`. -/
 theorem fw_convergence_le_of_isLSmoothOn {K : Set E} {f : E → ℝ} {grad : E → E} {lmo : E → E}
     {L D : ℝ} (hK : Convex ℝ K) (hL : 0 ≤ L) (hf : IsLSmoothOn K L f grad)
@@ -387,7 +381,7 @@ theorem fw_convergence_le_of_isLSmoothOn {K : Set E} {f : E → ℝ} {grad : E �
     (hasCurvatureBound_of_isLSmoothOn_diam hK hL hf hD) hconv hx₀ hu hlmo hT
   simpa only [mul_assoc] using h
 
-/-! ### `O(C / T)` observable duality-gap convergence (cf. [Jaggi2013, Theorem 2]) -/
+/-! ### `O(C / T)` observable duality-gap convergence -/
 
 /-- **Second-half weighted duality-gap sum bound**: for `m ≥ 1` and exact LMO, summing
 `γ_k * g_k` over `k ∈ [m, 2 m)` yields at most `4 * C / (m + 2)`. -/
@@ -450,9 +444,9 @@ theorem sum_Ico_fwHarmonicStep_mul_gap_le {K : Set E} {f : E → ℝ} {grad : E 
   have h24 : 2 * C / ((m : ℝ) + 2) + 2 * C / ((m : ℝ) + 2) = 4 * C / ((m : ℝ) + 2) := by ring
   linarith
 
-/-- **`O(C / T)` convergence of the observable Frank–Wolfe duality gap**
-(cf. [Jaggi2013, Theorem 2]): for curvature bound `C ≥ 0`, exact LMO, convex `f` attaining a
-minimum at `u ∈ K`, and `T ≥ 2`, there exists an iterate `t < T` with
+/-- **`O(C / T)` convergence of the observable Frank–Wolfe duality gap**:
+for curvature bound `C ≥ 0`, exact LMO, convex `f` attaining a minimum at `u ∈ K`, and `T ≥ 2`,
+there exists an iterate `t < T` with
 `fwDualityGap grad (x t) (lmo (x t)) ≤ 10 * C / (T + 2)`. -/
 theorem exists_fwDualityGap_le {K : Set E} {f : E → ℝ} {grad : E → E} {lmo : E → E} {C : ℝ}
     (hK : Convex ℝ K) (hC0 : 0 ≤ C) (hC : HasCurvatureBound K f grad C)
