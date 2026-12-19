@@ -168,10 +168,6 @@ private theorem rpoly_sub (a b : List ℚ) (ω : ℝ) :
 private theorem rpoly_smul (c : ℚ) (a : List ℚ) (ω : ℝ) :
     rpoly (smul c a) ω = c * rpoly a ω := by simp
 
-private theorem rpoly_eq_eval (l : List ℚ) (ω : ℝ) :
-    rpoly l ω = ((ofCoeffList l).map (algebraMap ℚ ℝ)).eval ω := by
-  rw [eval_map_algebraMap]
-
 /-- `‖d (ω)‖² = |d|²(ω)`. -/
 private theorem sq_norm_den (F : FreqRatFun) (ω : ℝ) : ‖F.den ω‖ ^ 2 = rpoly F.denSq ω := by
   rw [Complex.sq_norm, den, Complex.normSq_add_mul_I, denSq, rpoly_add, rpoly_mul, rpoly_mul]
@@ -198,14 +194,14 @@ theorem le_norm_sub_of_sepOn {F G : FreqRatFun} {δ lo : ℚ} {hi : Option ℚ}
   simp only [sepOn, Bool.and_eq_true] at h
   obtain ⟨⟨hF, hG⟩, hP⟩ := h
   have hF' : rpoly F.denSq ω ≠ 0 := by
-    rw [rpoly_eq_eval]; exact eval_ne_zero_of_rootFreeOn hF hω
+    rw [← eval_map_algebraMap]; exact eval_ne_zero_of_rootFreeOn hF hω
   have hG' : rpoly G.denSq ω ≠ 0 := by
-    rw [rpoly_eq_eval]; exact eval_ne_zero_of_rootFreeOn hG hω
+    rw [← eval_map_algebraMap]; exact eval_ne_zero_of_rootFreeOn hG hω
   have hFd : F.den ω ≠ 0 := fun h0 => hF' (by rw [← sq_norm_den, h0, norm_zero]; ring)
   have hGd : G.den ω ≠ 0 := fun h0 => hG' (by rw [← sq_norm_den, h0, norm_zero]; ring)
   refine ⟨hFd, hGd, ?_⟩
   have hP' : 0 ≤ rpoly (sepPoly F G δ) ω := by
-    rw [rpoly_eq_eval]; exact eval_nonneg_of_nonnegOn hP hω
+    rw [← eval_map_algebraMap]; exact eval_nonneg_of_nonnegOn hP hω
   simp only [sepPoly, rpoly_sub, rpoly_add, rpoly_mul, rpoly_smul] at hP'
   have hsub : F.eval ω - G.eval ω =
       (F.num ω * G.den ω - G.num ω * F.den ω) / (F.den ω * G.den ω) := by
