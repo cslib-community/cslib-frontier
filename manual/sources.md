@@ -2344,6 +2344,14 @@ Gabriel Bracha and Sam Toueg.
 *Journal of the ACM* 32(4), 824–840, 1985. https://doi.org/10.1145/4221.214134 . Bibliographic metadata checked via secondary indexes on 2026-11-21 UTC; the full journal text was not inspected, so no numbered section or theorem locator is asserted.
 Cited by [AsyncByzantine/Basic.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Basic.lean), [AsyncByzantine/Impossibility.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Impossibility.lean) and [AsyncByzantine/Bracha.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Bracha.lean) for the asynchronous authenticated Byzantine message-passing model and the `n > 3t` resilience threshold.
 
+<a id="brakerskilangloispeikertregevstehle2013"></a>
+## brakerskilangloispeikertregevstehle2013
+
+Zvika Brakerski, Adeline Langlois, Chris Peikert, Oded Regev, and Damien Stehlé.
+"Classical Hardness of Learning with Errors."
+In *Proceedings of the 45th Annual ACM Symposium on Theory of Computing (STOC 2013)*, 575–584, 2013, https://doi.org/10.1145/2488608.2488680 . Full version (arXiv:1306.0281v1 / Cryptology ePrint Archive 2013/069, 23 pp., https://eprint.iacr.org/2013/069 , SHA-256 `1d2b27f2969f59610257cb2498a73a66b2a8ee142780ac6200a45ca9f86dbf9d`) inspected directly: Section 2 (Lemma 2.5 p. 7, Lemma 2.10 p. 7), Section 4.1 (Definition 4.2 p. 13, Lemma 4.3 pp. 13–14), Section 4.2 (Definition 4.4 p. 15, Definition 4.5 p. 15, Claim 4.6 p. 15, Lemma 4.7 pp. 15–16, Lemma 4.8 pp. 16–17).
+Cited by [ExtendedLWE/Defs.lean](../CslibFrontier/Crypto/Computational/LWE/ExtendedLWE/Defs.lean), [ExtendedLWE/FirstErrorless.lean](../CslibFrontier/Crypto/Computational/LWE/ExtendedLWE/FirstErrorless.lean), [ExtendedLWE/QualityAndPeikert.lean](../CslibFrontier/Crypto/Computational/LWE/ExtendedLWE/QualityAndPeikert.lean), [ExtendedLWE/EllipsoidTiling.lean](../CslibFrontier/Crypto/Computational/LWE/ExtendedLWE/EllipsoidTiling.lean), [ExtendedLWE/RealReduction.lean](../CslibFrontier/Crypto/Computational/LWE/ExtendedLWE/RealReduction.lean), [ExtendedLWE/UnifReduction.lean](../CslibFrontier/Crypto/Computational/LWE/ExtendedLWE/UnifReduction.lean), and [ExtendedLWE.lean](../CslibFrontier/Crypto/Computational/LWE/ExtendedLWE.lean) for `extLWE`, first-is-errorless LWE, quality-`xi` bases, and the Sections 4.1–4.2 reductions.
+
 <a id="brandstadtdragannicolai97"></a>
 ## brandstadtdragannicolai97
 

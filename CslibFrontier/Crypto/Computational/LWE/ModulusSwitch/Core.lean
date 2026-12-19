@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.MeasureTheory.Group.AddCircle
 
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
+import CslibFrontier.Foundations.Probability.Gaussian.SuccessiveMinimum
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -57,8 +58,13 @@ machine implementation is claimed in this foundation layer.
 ## Main results
 
 * `Cslib.Crypto.LWE.ModulusSwitch.gridLattice_eq_smul_intLattice`, `mem_gridLattice_iff`,
-  `smoothingParameter_gridLattice`, `smoothingParameter_gridLattice_le_of_le`: scaling and
-  monotonicity of `gridLattice` smoothing parameters.
+  `gridCoord_fracVecLin`, `fracVecLin_gridCoord_of_mem`, `gridMod_add_of_mem`,
+  `covolume_gridLattice_eq`, `smoothingParameter_gridLattice`,
+  `smoothingParameter_gridLattice_le_of_le`, `smoothingParameter_gridLattice_le`: scaling,
+  coordinates, covolume, and monotonicity of `gridLattice` smoothing parameters.
+* `Cslib.Crypto.LWE.ModulusSwitch.isProbabilityMeasure_volume_unitAddCircle`, `liftCircle`,
+  `liftCircle_measurable`, `coe_liftCircle`, `liftCircle_map_volume`: canonical representative
+  on `UnitAddCircle` in `(0, 1]` and Haar probability measure.
 * `Cslib.Crypto.LWE.ModulusSwitch.switchLattice_one`, `switchSolutions_nonempty`,
   `card_switchSolutions`, `switchSolutions_one`, `switchCoeffPMF_one`: fiber equicardinality
   and pure modulus-switching (`G = 1`) simplification.
@@ -191,6 +197,74 @@ theorem gridMod_fracVecLin (q : ℕ) [NeZero q] (u : Fin n → ℤ) :
   funext j
   simp [gridMod, gridCoord, fracVecLin_apply, mul_div_cancel₀ _ hq]
 
+/-- `gridCoord q` recovers `u` on `fracVecLin q u`. -/
+theorem gridCoord_fracVecLin (q : ℕ) [NeZero q] (u : Fin n → ℤ) :
+    gridCoord q (fracVecLin q u) = u := by
+  ext i
+  have hq : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
+  change ⌊(q : ℝ) * ((q : ℝ)⁻¹ * (u i : ℝ))⌋ = u i
+  rw [← mul_assoc, mul_inv_cancel₀ hq, one_mul, Int.floor_intCast]
+
+/-- `fracVecLin q` is the left inverse of `gridCoord q` on `gridLattice n q`. -/
+theorem fracVecLin_gridCoord_of_mem (q : ℕ) [NeZero q] {y : EuclideanSpace ℝ (Fin n)}
+    (hy : y ∈ gridLattice n q) : fracVecLin q (gridCoord q y) = y := by
+  obtain ⟨u, rfl⟩ := (mem_gridLattice_iff y).mp hy
+  rw [gridCoord_fracVecLin]
+
+/-- `gridMod q` is additive on elements of `gridLattice n q`. -/
+theorem gridMod_add_of_mem (q : ℕ) [NeZero q] {y v : EuclideanSpace ℝ (Fin n)}
+    (hy : y ∈ gridLattice n q) (hv : v ∈ gridLattice n q) :
+    gridMod q (y + v) = gridMod q y + gridMod q v := by
+  obtain ⟨u, rfl⟩ := (mem_gridLattice_iff y).mp hy
+  obtain ⟨w, rfl⟩ := (mem_gridLattice_iff v).mp hv
+  rw [← map_add (fracVecLin q), gridMod_fracVecLin, gridMod_fracVecLin, gridMod_fracVecLin]
+  ext i
+  simp [Pi.add_apply]
+
+/-- The covolume of `gridLattice k q` equals `(q : ℝ)⁻¹ ^ k`. -/
+theorem covolume_gridLattice_eq (k q : ℕ) [NeZero q] :
+    covolume (gridLattice k q) volume = (q : ℝ)⁻¹ ^ k := by
+  have hq : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
+  have _ := isZLattice_intLattice (n := k) (B := 1) (by simp)
+  have _ := discreteTopology_intLattice (n := k)
+  have hcov1 : covolume (intLattice (1 : Matrix (Fin k) (Fin k) ℤ)) volume = 1 := by
+    rw [covolume_intLattice (by simp), Matrix.det_one, Int.cast_one, abs_one]
+  rw [gridLattice_eq_smul_intLattice q,
+    covolume_smul (intLattice (1 : Matrix (Fin k) (Fin k) ℤ)) (inv_ne_zero hq.ne') volume, hcov1,
+    abs_of_pos (inv_pos.mpr hq), mul_one, finrank_euclideanSpace_fin]
+
+/-- The canonical Haar measure `volume` on `UnitAddCircle` is a probability measure. -/
+theorem isProbabilityMeasure_volume_unitAddCircle :
+    IsProbabilityMeasure (volume : Measure UnitAddCircle) := by
+  have _ : Fact ((0 : ℝ) < 1) := ⟨zero_lt_one⟩
+  exact ⟨by simp [AddCircle.measure_univ]⟩
+
+/-- Canonical representative of a `UnitAddCircle` element in `(0, 1]`. -/
+@[expose] noncomputable def liftCircle (c : UnitAddCircle) : ℝ :=
+  (AddCircle.measurableEquivIoc 1 0 c : ℝ)
+
+/-- `liftCircle` is measurable. -/
+theorem liftCircle_measurable : Measurable liftCircle :=
+  measurable_subtypeVal.comp (AddCircle.measurableEquivIoc 1 0).measurable
+
+/-- Coercing `liftCircle c` back into `UnitAddCircle` recovers `c`. -/
+theorem coe_liftCircle (c : UnitAddCircle) : ((liftCircle c : ℝ) : UnitAddCircle) = c :=
+  AddCircle.coe_equivIoc
+
+/-- Pushing `volume` on `UnitAddCircle` forward along `liftCircle` gives `volume` restricted to
+`Set.Ioc 0 1`. -/
+theorem liftCircle_map_volume :
+    Measure.map liftCircle (volume : Measure UnitAddCircle) =
+      volume.restrict (Set.Ioc (0 : ℝ) 1) := by
+  have he : Measure.map (AddCircle.measurableEquivIoc (1 : ℝ) 0)
+      (volume : Measure UnitAddCircle) = Measure.comap Subtype.val volume :=
+    (AddCircle.measurePreserving_equivIoc (1 : ℝ) (a := 0)).map_eq
+  have hcomp : liftCircle = Subtype.val ∘ ⇑(AddCircle.measurableEquivIoc (1 : ℝ) 0) := rfl
+  rw [hcomp, ← Measure.map_map measurable_subtypeVal
+      (AddCircle.measurableEquivIoc 1 0).measurable,
+    he, (MeasurableEmbedding.subtypeVal measurableSet_Ioc).map_comap volume,
+    Subtype.range_coe, zero_add]
+
 /-- The smoothing parameter of `gridLattice n q` scales as `q⁻¹` times that of `ℤⁿ`. -/
 theorem smoothingParameter_gridLattice (q : ℕ) [NeZero q] {ε : ℝ} (hε : 0 < ε) :
     smoothingParameter (gridLattice n q) ε =
@@ -210,6 +284,35 @@ theorem smoothingParameter_gridLattice_le_of_le {q q' : ℕ} [NeZero q'] (hq : q
   exact mul_le_mul_of_nonneg_right
     (inv_anti₀ (Nat.cast_pos.mpr (NeZero.pos q')) (Nat.cast_le.mpr hq))
     (smoothingParameter_nonneg _ _)
+
+/-- **Lemma 2.5** (BLPRS13, p. 7) for the fine grid lattice `gridLattice m q`:
+`η_ε(gridLattice m q) ≤ √(ln(2 m (1 + 1 / ε)) / π) / q` for `m ≥ 1` and `q ≥ 1`. -/
+theorem smoothingParameter_gridLattice_le (m q : ℕ) [NeZero m] [NeZero q] {ε : ℝ}
+    (hε : 0 < ε) :
+    smoothingParameter (gridLattice m q) ε ≤
+      √(Real.log (2 * (m : ℝ) * (1 + 1 / ε)) / Real.pi) / (q : ℝ) := by
+  have hm_pos : 0 < m := NeZero.pos m
+  have _ : Nontrivial (EuclideanSpace ℝ (Fin m)) := by
+    refine ⟨⟨EuclideanSpace.single ⟨0, hm_pos⟩ 1, 0, fun h => ?_⟩⟩
+    simpa using congrArg (fun x : EuclideanSpace ℝ (Fin m) => x ⟨0, hm_pos⟩) h
+  have _ := isZLattice_intLattice (n := m) (B := 1) (by simp)
+  have _ := discreteTopology_intLattice (n := m) (1 : Matrix (Fin m) (Fin m) ℤ)
+  have hsm := smoothingParameter_le_sqrt_log_mul_successiveMinimum
+    (intLattice (1 : Matrix (Fin m) (Fin m) ℤ)) ε hε
+  rw [finrank_euclideanSpace_fin] at hsm
+  let e : Fin m → EuclideanSpace ℝ (Fin m) := ⇑(EuclideanSpace.basisFun (Fin m) ℝ)
+  have heL : ∀ i : Fin m, e i ∈ intLattice (1 : Matrix (Fin m) (Fin m) ℤ) := fun i =>
+    (mem_intLattice_one_iff (e i)).mpr ⟨fun j => if j = i then 1 else 0, by
+      ext j; simp only [e, EuclideanSpace.basisFun_apply, PiLp.single_apply]
+      split_ifs <;> simp⟩
+  have hL : smoothingParameter (intLattice (1 : Matrix (Fin m) (Fin m) ℤ)) ε ≤
+      √(Real.log (2 * (m : ℝ) * (1 + 1 / ε)) / Real.pi) :=
+    hsm.trans (mul_le_of_le_one_right (Real.sqrt_nonneg _)
+      (successiveMinimum_le_of_linearIndependent
+        (EuclideanSpace.basisFun (Fin m) ℝ).orthonormal.linearIndependent heL zero_le_one
+        fun i => le_of_eq ((EuclideanSpace.basisFun (Fin m) ℝ).orthonormal.norm_eq_one i)))
+  rw [smoothingParameter_gridLattice q hε, inv_mul_eq_div]
+  exact div_le_div_of_nonneg_right hL (Nat.cast_nonneg q)
 
 /-- Every switching lattice `switchLattice G q'` is contained in `gridLattice n q'`. -/
 theorem switchLattice_le_gridLattice (G : Matrix (Fin n') (Fin n) ℤ) (q' : ℕ) [NeZero q'] :

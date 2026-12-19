@@ -340,6 +340,7 @@ public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Expansion
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 public import CslibFrontier.Logics.Propositional.Resolution.SymRes
 public import CslibFrontier.Computability.Complexity.Classes.Toda.Isolation
+public import CslibFrontier.Crypto.Computational.LWE.ExtendedLWE.QualityAndPeikert
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Palindrome
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar.Generator.PolyTime
 public import CslibFrontier.Foundations.Combinatorics.TuttePolynomialAndStanleyReciprocity.Flows
@@ -3975,6 +3976,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Foundations.Analysis.Lattice.Poisson
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.ExpanderTwelveMaps
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationGerms
+public import CslibFrontier.Foundations.MeasureTheory.Integral.PeriodicTiling
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Recompute
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Deformation
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.FirstTryLoop
@@ -6379,6 +6381,7 @@ public import CslibFrontier.Computability.Languages.StarFree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.WorkWord
 public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.Digits
 public import CslibFrontier.Computability.Complexity.ProofSystem.Interpolation
+public import CslibFrontier.Crypto.Computational.LWE.ExtendedLWE
 public import CslibFrontier.DataStructure.StateTransition.Composition
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.BlockLang
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.EdgeSideAccess
@@ -8065,6 +8068,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Crypto.Computational.NaccacheStern.Concrete
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.MainLemma
+public import CslibFrontier.Crypto.Computational.LWE.ExtendedLWE.FirstErrorless
 public import CslibFrontier.Foundations.Algebra.BigOperators.WriteSteps
 public import CslibFrontier.Computability.Circuit.Arithmetic.SubstMatrix
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.EntrySpace
@@ -11445,6 +11449,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDLattice
 public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeMacro
 public import CslibFrontier.Foundations.Geometry.DiagonalRate
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Cyclic
+public import CslibFrontier.Foundations.Probability.Gaussian.PeikertSample
 public import CslibFrontier.Computability.Kolmogorov.Uncomputability
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Threshold
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.ColumnResources
@@ -11716,6 +11721,7 @@ public import CslibFrontier.Foundations.Combinatorics.Bregman
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphDeformation
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Tournament
+public import CslibFrontier.Crypto.Computational.LWE.ExtendedLWE.RealReduction
 public import CslibFrontier.Foundations.Data.MvPolynomial.DegreePiecePolynomial
 public import CslibFrontier.Crypto.Computational.GMW.Sequential
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GrenetPermanent
@@ -11983,6 +11989,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
 public import CslibFrontier.Computability.Communication.GapHamming
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Parts
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.GmPopNeighbors
+public import CslibFrontier.Crypto.Computational.LWE.ExtendedLWE.EllipsoidTiling
 public import CslibFrontier.Computability.Complexity.Problems.StronglyConnected.Reduction
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.DepthSearch
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ComponentOrder
@@ -16705,6 +16712,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.Unique
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStepCode
 public import CslibFrontier.Foundations.Analysis.Fourier.Product
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchSpace
+public import CslibFrontier.Crypto.Computational.LWE.ExtendedLWE.UnifReduction
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Exec
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.WordGates
 public import CslibFrontier.Foundations.Analysis.Complex.NumericalDiff
@@ -17661,7 +17669,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedResources
 public import CslibFrontier.Probability.IngletonConeFour.ExtremeRays
 public import CslibFrontier.Computability.Circuit.OutputDistribution
+public import CslibFrontier.Crypto.Computational.LWE.ExtendedLWE.Defs
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.CountingClasses
+public import CslibFrontier.Crypto.Computational.LWE.ExtendedLWE.ReductionHelpers
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding
 public import CslibFrontier.Foundations.Data.Finset.TopSelection
 public import CslibFrontier.MachineLearning.Kernel.Generalization

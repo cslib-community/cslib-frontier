@@ -104,11 +104,6 @@ section ContinuousSwitch
 
 variable {n n' q q' : ℕ} [NeZero q] [NeZero q']
 
-private theorem isProbabilityMeasure_volume_unitAddCircle :
-    IsProbabilityMeasure (volume : Measure UnitAddCircle) := by
-  have _ : Fact ((0 : ℝ) < 1) := ⟨zero_lt_one⟩
-  exact ⟨by simp [AddCircle.measure_univ]⟩
-
 local instance countable_gridLattice (n q : ℕ) : Countable (gridLattice n q) :=
   TopologicalSpace.separableSpace_iff_countable.mp inferInstance
 
