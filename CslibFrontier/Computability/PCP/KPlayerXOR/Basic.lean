@@ -46,9 +46,9 @@ This module establishes the core definitions for `k`-player XOR games over `ZMod
 ## Scope
 
 This module supplies the foundational game definitions, Fourier expansion, coordinate support
-reduction, and binary two-prover compatibility bridge for [BravermanMinzer2026]. Formalizing the
-main parallel-repetition decay theorem for `k`-player XOR games remains open and is tracked in
-#12075.
+reduction, and binary two-prover compatibility bridge for [BravermanMinzer2026]. The top-level
+parallel-repetition decay theorem for `KPlayerXORGame` is assembled in
+`CslibFrontier/Computability/PCP/KPlayerXOR/ParallelRepetition.lean`.
 
 ## Main definitions
 
