@@ -1055,6 +1055,9 @@ class RepoMetadataAndTrust(unittest.TestCase):
             # Agent checks are NEVER classified as human review (AGENTS.md).
             srcs = [["KL20", "Theorem 12.22", "p. 435"]]
             self.assertEqual(rm.classify_review(dh, srcs), "external_agent")
+            mixed = [*srcs, ["Earlier", "Theorem 1", "unverified"]]
+            self.assertEqual(rm.classify_review(dh, mixed), "external_agent")
+            self.assertFalse(rm.locators_complete(mixed))
             self.assertEqual(rm.classify_review({"review_status": "agent_reviewed"}, srcs), "agent")
             self.assertEqual(rm.classify_review({"review_status": "human_reviewed"}, srcs), "human")
             self.assertEqual(rm.classify_review({"review_status": "recorded"}, srcs), "recorded_located")

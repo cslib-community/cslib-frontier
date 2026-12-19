@@ -1784,14 +1784,15 @@ def classify_review(entry: dict, sources: list[list]) -> str:
         return "external_agent"
     if status == "agent_reviewed":
         return "agent"
-    # `recorded`: check whether every cited source carries both an explicit theorem identifier
-    # and a page/section locator (neither `unverified`/empty nor marked "not verified").
-    if sources and all(
+    return "recorded_located" if sources and locators_complete(sources) else "recorded_unverified"
+
+
+def locators_complete(sources: list[list]) -> bool:
+    """Check the metadata independently of who reviewed the entry."""
+    return all(
         bool(s[1]) and bool(s[2])
         and "unverified" not in s[1].lower()
         and "unverified" not in s[2].lower()
         and "not verified" not in s[2].lower()
         for s in sources
-    ):
-        return "recorded_located"
-    return "recorded_unverified"
+    )
