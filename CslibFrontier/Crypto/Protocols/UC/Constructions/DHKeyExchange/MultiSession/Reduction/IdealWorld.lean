@@ -71,12 +71,9 @@ private abbrev DhFlagKeyState (SID : Type) : Type :=
   List (SID × (DhFlags × Option (List Bool)))
 
 private def keReq (ke : KeState) (i : Fin 2) : Bool := if i = 0 then ke.req0 else ke.req1
-private def keOut (ke : KeState) (i : Fin 2) : Bool := if i = 0 then ke.out0 else ke.out1
 
 @[local simp] private theorem keReq_zero (ke : KeState) : keReq ke 0 = ke.req0 := rfl
 @[local simp] private theorem keReq_one (ke : KeState) : keReq ke 1 = ke.req1 := rfl
-@[local simp] private theorem keOut_zero (ke : KeState) : keOut ke 0 = ke.out0 := rfl
-@[local simp] private theorem keOut_one (ke : KeState) : keOut ke 1 = ke.out1 := rfl
 
 private def dhFlagDuplexRes (F : DecodablePrimeOrderGroupFamily) {SID : Type} [DecidableEq SID]
     (d : F.Desc) (st : DhFlagKeyState SID)
@@ -281,14 +278,14 @@ private theorem dhMultiIdealMachine_handle_inr_inr_inr_empty
 
 /-! ### Hop 1: `dhMultiIdealMachine` equals `parFinLazy` + `dhIdealFlagOracle false` -/
 
-private structure IdealSessInv (F : DecodablePrimeOrderGroupFamily) (κ : ℕ) (d : F.Desc)
+private structure IdealSessInv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (eOpt : Option DhExps) (fl : DhFlags) (kOpt : Option (List Bool))
     (sim : DhSimState) (ke : KeState) : Prop where
   keyEq : kOpt = ke.key
   keyOfReq : (ke.req0 || ke.req1) = true → ke.key.isSome = true
   st : ∀ i : Fin 2, fl.started i = keReq ke i
   rel : ∀ i : Fin 2, fl.released i = (sim.auth.get i).released
-  out : ∀ i : Fin 2, keOut ke i = (sim.auth.get (1 - i)).released
+  out : ∀ i : Fin 2, ke.out i = (sim.auth.get (1 - i)).released
   expsEq : eOpt = sim.exps
   expsLt : ∀ e, eOpt = some e → e.exp0 < F.order d ∧ e.exp1 < F.order d
   noneAuth : sim.exps = none → sim.auth.slot0 = {} ∧ sim.auth.slot1 = {}
@@ -299,7 +296,7 @@ private structure IdealSessInv (F : DecodablePrimeOrderGroupFamily) (κ : ℕ) (
 
 private theorem IdealSessInv.startedOr_eq {eOpt : Option DhExps} {fl : DhFlags}
     {kOpt : Option (List Bool)} {sim : DhSimState} {ke : KeState}
-    (hs : IdealSessInv F κ d eOpt fl kOpt sim ke) :
+    (hs : IdealSessInv F d eOpt fl kOpt sim ke) :
     (fl.started0 || fl.started1) = (ke.req0 || ke.req1) := by
   have h0 : fl.started0 = ke.req0 := hs.st 0
   have h1 : fl.started1 = ke.req1 := hs.st 1
@@ -307,9 +304,9 @@ private theorem IdealSessInv.startedOr_eq {eOpt : Option DhExps} {fl : DhFlags}
 
 private theorem IdealSessInv.key_step {eOpt : Option DhExps} {fl : DhFlags}
     {kOpt : Option (List Bool)} {sim : DhSimState} {ke : KeState}
-    (hs : IdealSessInv F κ d eOpt fl kOpt sim ke) (i : Fin 2) (k : List Bool) :
+    (hs : IdealSessInv F d eOpt fl kOpt sim ke) (i : Fin 2) (k : List Bool) :
     let ke1 := { ke with key := some k }
-    IdealSessInv F κ d eOpt (fl.setStarted i) (some k) sim (KeState.input i ke1).2 ∧
+    IdealSessInv F d eOpt (fl.setStarted i) (some k) sim (KeState.input i ke1).2 ∧
       (if (fl.setStarted i).released (1 - i) then some (.inr k) else none) =
         (Sum.inr <$> (KeState.input i ke1).1 : Option (F.Desc ⊕ List Bool)) := by
   have hst0 : fl.started0 = ke.req0 := hs.st 0
@@ -323,7 +320,7 @@ private theorem IdealSessInv.key_step {eOpt : Option DhExps} {fl : DhFlags}
       fun _ => by simp [KeState.input, KeState.setReq],
       fun j => by fin_cases j <;> simp [KeState.input, KeState.setReq, hst0, hst1],
       fun j => by fin_cases j <;> simp [hr0, hr1],
-      fun j => by fin_cases j <;> simp [KeState.input, KeState.setReq, ho0, ho1],
+      fun j => by fin_cases j <;> simp [KeState.input, KeState.setReq, KeState.out, ho0, ho1],
       hs.expsEq, hs.expsLt, hs.noneAuth, hs.relImp, fun j hm =>
         ⟨by
           have hrj := (hs.msgImp j hm).1
@@ -333,7 +330,7 @@ private theorem IdealSessInv.key_step {eOpt : Option DhExps} {fl : DhFlags}
 
 private theorem IdealSessInv.syncSlot {eOpt : Option DhExps} {fl : DhFlags}
     {kOpt : Option (List Bool)} {sim : DhSimState} {ke : KeState}
-    (hs : IdealSessInv F κ d eOpt fl kOpt sim ke)
+    (hs : IdealSessInv F d eOpt fl kOpt sim ke)
     {e : DhExps} (he : e ∈ (dhResolveExps F κ d sim.exps).eval.support) (j : Fin 2) :
     (dhSyncAuth F ∅ { desc := d, req0 := ke.req0, req1 := ke.req1 } e
       { sim.auth with secParam := κ }).get j =
@@ -349,7 +346,7 @@ private theorem IdealSessInv.syncSlot {eOpt : Option DhExps} {fl : DhFlags}
 
 private theorem IdealSessInv.duplex_rel {eOpt : Option DhExps} {fl : DhFlags}
     {kOpt : Option (List Bool)} {sim : DhSimState} {ke : KeState}
-    (hs : IdealSessInv F κ d eOpt fl kOpt sim ke) (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
+    (hs : IdealSessInv F d eOpt fl kOpt sim ke) (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
     {e : DhExps} (he : e ∈ (dhResolveExps F κ d sim.exps).eval.support) (j : Fin 2) :
     let auth₁ := dhSyncAuth F ∅ { desc := d, req0 := ke.req0, req1 := ke.req1 } e
       { sim.auth with secParam := κ }
@@ -375,7 +372,7 @@ private theorem IdealSessInv.duplex_rel {eOpt : Option DhExps} {fl : DhFlags}
 
 private theorem IdealSessInv.duplex_step {eOpt : Option DhExps} {fl : DhFlags}
     {kOpt : Option (List Bool)} {sim : DhSimState} {ke : KeState}
-    (hs : IdealSessInv F κ d eOpt fl kOpt sim ke) (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
+    (hs : IdealSessInv F d eOpt fl kOpt sim ke) (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
     (hreq : (ke.req0 || ke.req1) = true)
     {e : DhExps} (he : e ∈ (dhResolveExps F κ d sim.exps).eval.support)
     (hl0 : e.exp0 < F.order d) (hl1 : e.exp1 < F.order d) :
@@ -383,7 +380,7 @@ private theorem IdealSessInv.duplex_step {eOpt : Option DhExps} {fl : DhFlags}
     let fl' := match a with
       | .inr (.release i) => if fl.started i then fl.setReleased i else fl
       | _ => fl
-    IdealSessInv F κ d (some e) fl' kOpt step.2.1 step.2.2 ∧
+    IdealSessInv F d (some e) fl' kOpt step.2.1 step.2.2 ∧
       step.1 = match a with
         | .inl _ => .inl none
         | .inr (.leak i) => .inr (if fl.started i then some (shareWord F d (e.get i)) else none)
@@ -413,9 +410,9 @@ private theorem IdealSessInv.duplex_step {eOpt : Option DhExps} {fl : DhFlags}
         split_ifs <;> simp,
     fun j => hs.duplex_rel a he j,
     fun j => by
-      have hstep : keOut (dhMultiIdealDuplexStep F κ ∅ a e sim d ke).2.2 j =
-          (keOut ke j || (auth₂.get (1 - j)).released) := by
-        fin_cases j <;> simp [dhMultiIdealDuplexStep, ho0, ho1, auth₁, auth₂]
+      have hstep : (dhMultiIdealDuplexStep F κ ∅ a e sim d ke).2.2.out j =
+          (ke.out j || (auth₂.get (1 - j)).released) := by
+        fin_cases j <;> simp [dhMultiIdealDuplexStep, KeState.out, ho0, ho1, auth₁, auth₂]
       rw [hstep, hs.out j]
       change ((sim.auth.get (1 - j)).released || (auth₂.get (1 - j)).released) =
         (auth₂.get (1 - j)).released
@@ -449,7 +446,7 @@ private theorem IdealSessInv.duplex_step {eOpt : Option DhExps} {fl : DhFlags}
 
 private theorem IdealSessInv.idle_noop {eOpt : Option DhExps} {fl : DhFlags}
     {kOpt : Option (List Bool)} {sim : DhSimState} {ke : KeState}
-    (hs : IdealSessInv F κ d eOpt fl kOpt sim ke) (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
+    (hs : IdealSessInv F d eOpt fl kOpt sim ke) (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
     (hidle : (ke.req0 || ke.req1) = false) :
     DuplexState.routed (fun _ _ => true) ∅ a { sim.auth with secParam := κ } =
       (match a with
@@ -486,7 +483,7 @@ private structure IdealFlagInv (F : DecodablePrimeOrderGroupFamily) {SID : Type}
   descEq : s2.2.desc = d
   sess : ∀ sid,
     let p := (assocGet st sid).getD ({}, none)
-    IdealSessInv F κ d (s0 sid) p.1 p.2
+    IdealSessInv F d (s0 sid) p.1 p.2
       ((assocGet s2.1 sid).getD { auth := { secParam := κ } })
       ((assocGet s2.2.sessions sid).getD s2.2.emptySession)
 
@@ -646,7 +643,7 @@ private theorem idealFlagInv_duplex_idle
   let ke0 := (assocGet ke2.sessions sid).getD ke2.emptySession
   have hs := hinv.sess sid
   have hreqKF : (ke0.req0 || ke0.req1) = false := hs.startedOr_eq.symm.trans hreqF
-  have hnoop := hs.idle_noop (routedNetToSingle a) hreqKF
+  have hnoop := hs.idle_noop (κ := κ) (routedNetToSingle a) hreqKF
   let step := DuplexState.routed (fun _ _ => true) ∅ (routedNetToSingle a)
     { sim0.auth with secParam := κ }
   let sessInit := assocSet ke2.sessions sid ke0
