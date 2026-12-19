@@ -25,11 +25,12 @@ import Mathlib.Tactic.Ring
 /-!
 # Offline Logarithmic Minor Compression (Component of Theorem 4)
 
-This module formalizes the offline existence component of Theorem 4 (Online compression, p. 16;
-Section 3 of [OpenAI2026StronglyPolynomialLP]): every finite family of nonzero minors of a pair of
-matrices `(D, E)` with `rD + rE = N` admits a simultaneous rational logarithmic assignment
-`f : NonzeroPairMinor D E → ℚ` of dimension-polynomial binary length (`≤ 6689 * (N + 1) ^ 21` bits)
-that preserves every clipped 4-term integer linear combination of `log₂ |det|` up to `2 ^ (-B)`.
+This module formalizes the offline existence component of Theorem 4 (Online compression, §4.2,
+p. 16; proof in §5, application in §3 of [OpenAI2026StronglyPolynomialLP]): every finite family of
+nonzero minors of a pair of matrices `(D, E)` with `rD + rE = N` admits a simultaneous rational
+logarithmic assignment `f : NonzeroPairMinor D E → ℚ` of dimension-polynomial binary length
+(`≤ 6689 * (N + 1) ^ 21` bits) that preserves every clipped 4-term integer linear combination of
+`log₂ |det|` up to `2 ^ (-B)` at dimension-fixed precision.
 
 1. **Signed dissociation and ternary grid approximation** (`isDissociated_iff_signed`,
    `exists_maximal_dissociated`, `exists_simultaneous_ternary_approx`,
@@ -48,7 +49,7 @@ that preserves every clipped 4-term integer linear combination of `log₂ |det|`
    `exists_offline_assignment_of_dissociated_bound`, `exists_bounded_minor_log_assignment`):
    combines `exists_small_rat_feasible` (`PolyhedronHeight`) and
    `dissociated_nonzeroPairMinor_card_le` (`MinorCompression`) to prove the offline existence
-   component of Theorem 4 (p. 16).
+   component of Theorem 4 (§4.2, p. 16; proof in §5, application in §3).
 
 ## Main definitions
 
@@ -78,12 +79,12 @@ that preserves every clipped 4-term integer linear combination of `log₂ |det|`
   sparse rational clipping matrix equivalence and evaluation height bounds.
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.exists_offline_assignment_of_family`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.exists_bounded_minor_log_assignment`:
-  offline logarithmic minor compression (component of Theorem 4, p. 16).
+  offline logarithmic minor compression (component of Theorem 4, §4.2, p. 16).
 
 ## References
 
 * [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP],
-  Theorem 4 (Online compression, p. 16) and Section 3
+  Theorem 4 (Online compression, §4.2, p. 16; proof in §5, application in §3)
 * Adapted from `openai/math` at revision `d8a83e95f2784780115951f4e26343f0de305676`,
   modules `OAI.Optimization.LinearProgramming.Compression.{Signed,Representatives}`,
   `OAI.Optimization.LinearProgramming.Compression.{AffineRows,AffineValue}`, and
@@ -979,11 +980,11 @@ theorem exists_offline_assignment_of_dissociated_bound {ι : Type*} [Fintype ι]
   · intro i; simpa [G] using ho (lift i)
 
 open scoped Classical in
-/-- **Offline Logarithmic Minor Compression (component of Theorem 4, p. 16)** of
+/-- **Offline Logarithmic Minor Compression (component of Theorem 4, §4.2, p. 16; proof in §5)** of
 [OpenAI2026StronglyPolynomialLP]: for any pair of matrices `(D, E)` with `rD + rE = N ≥ 1` over a
 ring `R` embedded into `ℝ`, there exists a single rational assignment `f : NonzeroPairMinor D E → ℚ`
 of bit-length at most `offlineValueBits N ≤ 6689 * (N + 1) ^ 21` that approximates every clipped
-4-term integer combination of `log₂ |det|` within `2 ^ (-B)`. -/
+4-term integer combination of `log₂ |det|` within `2 ^ (-B)` at dimension-fixed precision `B`. -/
 theorem exists_bounded_minor_log_assignment {R : Type*} [CommRing R] {rD rE N : ℕ}
     (D : Matrix (Fin rD) (Fin N) R) (E : Matrix (Fin rE) (Fin N) R)
     (hN : 1 ≤ N) (hrows : rD + rE = N) (v : R →+* ℝ) (hv : Function.Injective v) :

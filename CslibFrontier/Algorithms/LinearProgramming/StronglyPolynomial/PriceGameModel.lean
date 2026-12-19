@@ -20,9 +20,10 @@ import Mathlib.Tactic.Positivity
 # Extremal-Price Game Model, Real-to-Integer Cost Rounding, and Restart Recovery
 
 This module formalizes the single-coordinate extremal-price query game (component of Theorem 2,
-Extremal prices, p. 6; Section 2.3 of [OpenAI2026StronglyPolynomialLP]), real-to-integer cost
-rounding with additive tolerance, rational bit-length bounds on scaled price queries, and the
-restartable learner–service simulator.
+Extremal prices, p. 6; Section 2.3 of [OpenAI2026StronglyPolynomialLP], using a single uniformly
+signed active set with a designated anchor and individual Boolean queries rather than the source's
+label-vector to price-vector interface), real-to-integer cost rounding with additive tolerance,
+rational bit-length bounds on scaled price queries, and the restartable learner–service simulator.
 
 ## Main definitions
 

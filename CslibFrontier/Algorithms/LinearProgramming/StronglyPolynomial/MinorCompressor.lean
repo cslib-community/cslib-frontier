@@ -21,13 +21,17 @@ import Mathlib.Tactic.Ring
 # Computable Online Minor Compressor Unified onto Rational LLL
 
 This module formalizes the computable online minor-compression oracle and its restart-test and
-common-extension component of Theorem 4 (Online compression, p. 16; Section 3 of
-[OpenAI2026StronglyPolynomialLP]), unified directly onto `Cslib.Algorithms.LatticeReduction.lll` via
+common-extension component of Theorem 4 (Online compression, §4.2, p. 16; proof in §5, application
+in §3 of [OpenAI2026StronglyPolynomialLP]), unified directly onto
+`Cslib.Algorithms.LatticeReduction.lll` via
 `CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.RationalLLLBridge`, and discharges
 the `SubspaceRequestCorrect` contract required by
-`CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SubspaceDecision`. The paper's
-Theorem 4 also guarantees per-request machine time and restart bounds; fixed RAM machine-time and
-intermediate bit-size obligations remain tracked under #18393:
+`CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SubspaceDecision`. Lean covers
+rational pair-minor inputs and dimension-fixed precision under a four-term clipped accuracy
+contract (`FourLogAccuracy` / `ValidMinorAssignment`), whereas the source Theorem 4 (§4.2, p. 16)
+permits arbitrary real matrices and precision, requires agreement on all bounded integer affine
+forms with one common positive denominator, and also guarantees per-request machine time and
+restart bounds; those remaining obligations stay tracked under #18393:
 
 1. **Range reduction** (`powerSearch`, `normalizedMagnitude`): repeated-squaring range reduction
    for arbitrary positive rationals, paired with `mantissaGridNumerator` from
@@ -66,15 +70,18 @@ intermediate bit-size obligations remain tracked under #18393:
   request prefix extends to a dimension-bounded `ValidMinorAssignment`.
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.matrixMinorRequest_restartTest`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.matrixMinorRequest_common_all`:
-  online restart-test and common-extension component of Theorem 4 (p. 16; the paper's Theorem 4
-  also guarantees per-request machine time and restart bounds).
+  online restart-test and common-extension component of Theorem 4 (§4.2, p. 16; proof in §5,
+  application in §3) for rational pair-minor inputs and dimension-fixed precision under a four-term
+  clipped accuracy contract (the source also permits arbitrary real matrices and precision,
+  requires agreement on all bounded integer affine forms with one common positive denominator, and
+  guarantees per-request machine time and restart bounds).
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.matrixMinorRequest_subspaceRequestCorrect`:
   discharges `SubspaceRequestCorrect D E (matrixMinorRequest D E fuel) (minorCostMagnitude n)`.
 
 ## References
 
 * [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP],
-  Theorem 4 (Online compression, p. 16) and Section 3
+  Theorem 4 (Online compression, §4.2, p. 16; proof in §5, application in §3)
 * Adapted from `openai/math` at revision `d8a83e95f2784780115951f4e26343f0de305676`,
   modules `OAI.Optimization.LinearProgramming.Compression.{ProxySeries,ProxyRange,ProxyOracle,
   RequestBasis,RequestIndex,RequestSize,RequestFamily,CommitProgram,AdaptiveRequests,
@@ -1217,10 +1224,13 @@ theorem matrixMinorRequest_restartTest {r s n : ℕ}
   · rfl
   · rfl
 
-/-- Common-extension component of Theorem 4 (Online compression, p. 16) of
-[OpenAI2026StronglyPolynomialLP]: for every dissociated generator set `J`, a single
-dimension-bounded `ValidMinorAssignment` extends all accepted responses of `matrixMinorRequest`.
-The paper's Theorem 4 also guarantees per-request machine time and restart bounds. -/
+/-- Common-extension component of Theorem 4 (Online compression, §4.2, p. 16; proof in §5,
+application in §3) of [OpenAI2026StronglyPolynomialLP]: for rational pair-minor inputs `(D, E)` at
+dimension-fixed precision and every dissociated generator set `J`, a single dimension-bounded
+`ValidMinorAssignment` (four-term clipped accuracy contract) extends all accepted responses of
+`matrixMinorRequest`. The source Theorem 4 permits arbitrary real matrices and precision, requires
+agreement on all bounded integer affine forms with one common positive denominator, and also
+guarantees per-request machine time and restart bounds. -/
 theorem matrixMinorRequest_common_all {r s n : ℕ}
     (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ)
     (fuel : ℕ) (hd : r + s = n)

@@ -30,9 +30,12 @@ import Mathlib.Tactic.Ring
 
 This module assembles the outer adaptive learning campaign of Section 7 and proves the
 designated-anchor sign-recovery component of Theorem 2 (Extremal prices, p. 6; Sections 4–7 of
-[OpenAI2026StronglyPolynomialLP]) together with its polynomial query bound. The paper's Theorem 2
-also guarantees a full price vector and bit time; fixed RAM program, instruction-count, and
-intermediate bit-size obligations remain tracked under #18393:
+[OpenAI2026StronglyPolynomialLP]) together with its polynomial query bound. Specifically,
+`Campaign` uses a single uniformly signed active set with a designated anchor and individual
+Boolean queries, whereas the source Theorem 2 receives label vectors and returns a price vector
+meeting all consistent demands; the Lean query-height bound is also distinct from the source's
+polynomial bit time, and fixed RAM program, instruction-count, and intermediate bit-size
+obligations remain tracked under #18393:
 
 1. Adaptive representative replacement bounds across all public skeletons (`Learning.Reset`).
 2. Greedy exception epochs, chronological interval ordering, contiguous good-trial segments,
@@ -71,11 +74,12 @@ Inside `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.PriceGame`:
   fixed-share score budgets on contiguous good segments and majority correctness from per-round
   probe and charging guarantees.
 * `Campaign.guarantees`, `Campaign.recover_sign`:
-  designated-anchor sign-recovery component of Theorem 2 (p. 6) against every history-dependent
-  designated-label oracle (the paper's Theorem 2 also guarantees a full price vector and bit time).
+  designated-anchor sign-recovery component of Theorem 2 (p. 6) on a single uniformly signed active
+  set with individual Boolean queries (whereas the source Theorem 2 receives label vectors and
+  returns a price vector meeting all consistent demands).
 * `Campaign.recursive_query_bound`, `Campaign.recursive_query_bound_machine`:
   fixed-degree polynomial worst-case query bounds `(inputSize N R) ^ 1510` and
-  `2 ^ 1510 * (N + (R + 1).log2 + 1) ^ 1510`.
+  `2 ^ 1510 * (N + (R + 1).log2 + 1) ^ 1510` (distinct from the source's polynomial bit time).
 
 ## References
 
@@ -1406,9 +1410,11 @@ theorem guarantees {N R : ℕ} {anchor : Fin N} (hidden : Hidden N R anchor)
     simpa only [resultOf_scores, rootSkeleton] using charge
 
 /-- Designated-anchor sign-recovery component of Theorem 2 (Extremal prices, p. 6) of
-[OpenAI2026StronglyPolynomialLP]: the recursive algorithm succeeds on every admissible
-designated-label transcript. Its query count is stated separately from a bit-machine simulation;
-the paper's Theorem 2 also guarantees a full price vector and bit time. -/
+[OpenAI2026StronglyPolynomialLP]: on a single uniformly signed active set with a designated anchor
+and individual Boolean queries, the recursive algorithm succeeds on every admissible
+designated-label transcript. By contrast, the source Theorem 2 receives label vectors and returns
+a price vector meeting all consistent demands, and its polynomial bit-time guarantee is distinct
+from the Lean query-height bound stated separately below. -/
 theorem recover_sign {N R : ℕ} {anchor : Fin N} (hidden : Hidden N R anchor)
     (hR : 0 < R) : Tree.Correct hidden (referenceStrategy R (rounds N R) anchor) :=
   correct_of_roundGuarantees hidden hR _ (guarantees hidden _)
@@ -1424,8 +1430,9 @@ private theorem combine_query_bounds {answer T q x upper : ℕ} (p b k d : ℕ)
     _ = x ^ d := by rw [← pow_mul, ← pow_add, deg]
 
 set_option exponentiation.threshold 300 in
-/-- With the fixed effective trial count, at most a fixed polynomial number of queries
-are asked even when every reply is inconsistent. -/
+/-- With the fixed effective trial count, at most a fixed polynomial number of Boolean queries are
+asked even when every reply is inconsistent (this query bound is distinct from the source's
+polynomial bit time in Theorem 2, p. 6). -/
 theorem recursive_query_bound {N : ℕ} (R : ℕ) (anchor : Fin N) :
     (referenceStrategy R (rounds N R) anchor).height ≤ (inputSize N R) ^ 1510 := by
   have hX2 : 2 ≤ inputSize N R := by

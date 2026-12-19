@@ -24,14 +24,16 @@ into computable query-bounded rational linear programming feasibility and two-ca
 solvers with fixed dimension-only polynomial minor-query bounds:
 
 1. **Computable LLL-backed online minor compression** (`MinorCompressor.matrixMinorRequest`,
-   common-extension and restart-test component of Theorem 4, Online compression, p. 16), unified
-   onto `Cslib.Algorithms.LatticeReduction.lll`.
+   common-extension and restart-test component of Theorem 4, Online compression, §4.2, p. 16; proof
+   in §5, application in §3, for rational pair-minor inputs and dimension-fixed precision under a
+   four-term clipped accuracy contract), unified onto `Cslib.Algorithms.LatticeReduction.lll`.
 2. **Recursive extremal-price sign recovery** (`PriceGame.Campaign.referenceStrategy`,
-   designated-anchor sign-recovery component of Theorem 2, Extremal prices, p. 6), achieving
-   worst-case query height `(n + R.size + 1) ^ 1510`.
+   designated-anchor sign-recovery component of Theorem 2, Extremal prices, p. 6, on a single
+   uniformly signed active set with individual Boolean queries), achieving worst-case query height
+   `(n + R.size + 1) ^ 1510` (distinct from the source's polynomial bit time).
 3. **Restartable calibrated subspace decision, `(m + 1)`-query witness recovery, and two-call
    primal–dual optimization** (`SubspaceDecision`, `SupportRecovery.solveLP`,
-   `PrimalDual.finish`, Theorem 3, Calibration, p. 10, and Section 2).
+   `PrimalDual.finish`, conditional label-correctness steps adapted from §3.2 and Section 2).
 
 ## Main Definitions and Results
 
@@ -58,22 +60,36 @@ solvers with fixed dimension-only polynomial minor-query bounds:
 ## Scope Note
 
 This development formalizes the mathematical and query-bounded algorithmic engines of Sections
-2–7 of [OpenAI2026StronglyPolynomialLP]: the designated-anchor sign-recovery component of
-Theorem 2 (Extremal prices, p. 6; the paper also guarantees a full price vector and bit time),
-Theorem 3 (Calibration, p. 10), the common-extension and restart-test component of Theorem 4
-(Online compression, p. 16; the paper also guarantees per-request machine time and restart bounds),
-exact `(m + 1)`-subspace-query rational LP feasibility, and computable two-feasibility-call
-optimization assembly. Constructing a fixed executable `RAM.Program` satisfying
-`StronglyPolynomialFeasibility` and `StronglyPolynomialOptimization` for Theorem 1 (LP, p. 1 —
-including fixed-program compilation, polynomial instruction-count bounds, and intermediate-rational
-bit-size bounds with calibrated range-reduction fuel in `matrixMinorRequest`) remains open under
-#18393.
+2–7 of [OpenAI2026StronglyPolynomialLP]:
+- **Theorem 2 component (Extremal prices, p. 6):** designated-anchor sign recovery in `Campaign`
+  on a single uniformly signed active set with individual Boolean queries and polynomial query
+  height; by contrast, the source receives label vectors, returns a price vector meeting all
+  consistent demands, and bounds polynomial bit time.
+- **§3.2 conditional label-correctness steps (subcomponent toward Theorem 3, Calibration, p. 10):**
+  `geometricLabel_correct_assignment` and `geometricLabel_correct` assume a global
+  `FourLogAccuracy` assignment (and a compatible completed transcript for the latter) and certify
+  one marked coordinate over complementary rational subspaces; full Theorem 3 (constructing online
+  rational basis answers for arbitrary real paired-slot row bases and precision, with common epoch
+  demands, reciprocal scaling, a restart bound, and a time guarantee) remains tracked in #18393.
+- **Theorem 4 component (Online compression, §4.2, p. 16; proof in §5, application in §3):**
+  common-extension and restart-test guarantees for rational pair-minor inputs and dimension-fixed
+  precision under a four-term clipped accuracy contract; by contrast, the source permits arbitrary
+  real matrices and precision, requires agreement on all bounded integer affine forms with one
+  common positive denominator, and also guarantees per-request machine time and restart bounds.
+- **Query-bounded LP solver assembly (toward Theorem 1, LP, p. 1):** exact `(m + 1)`-subspace-query
+  rational LP feasibility and computable two-feasibility-call optimization whose finite optimum
+  reply supplies a primal/dual pair with equal objective values (Lean does not require
+  coordinatewise strict complementarity). Constructing a fixed executable `RAM.Program` satisfying
+  `StronglyPolynomialFeasibility` and `StronglyPolynomialOptimization` for Theorem 1 (LP, p. 1 —
+  including fixed-program compilation, polynomial instruction-count bounds, intermediate-rational
+  bit-size bounds with calibrated range-reduction fuel in `matrixMinorRequest`, and strict
+  complementarity) remains open under #18393.
 
 ## References
 
 - [OpenAI, *Strongly polynomial linear programming*][OpenAI2026StronglyPolynomialLP],
-  Theorem 1 (LP, p. 1), Theorem 2 (Extremal prices, p. 6), Theorem 3 (Calibration, p. 10), and
-  Theorem 4 (Online compression, p. 16)
+  Theorem 1 (LP, p. 1), Theorem 2 (Extremal prices, p. 6), §3.2 / Theorem 3 (Calibration, p. 10),
+  and Theorem 4 (Online compression, §4.2, p. 16; proof in §5, application in §3)
 -/
 
 public section
@@ -129,8 +145,9 @@ using the computable LLL-backed minor compressor and `subspaceLearner`. -/
     (D : Matrix (Fin r) (Fin n) ℚ) (E : Matrix (Fin s) (Fin n) ℚ) (anchor : Fin n) : Bool :=
   subspaceDecision D E (matrixMinorRequest D E 0) (subspaceQueryClock n) (subspaceLearner anchor)
 
-/-- **Calibrated subspace decision (combining Theorem 2, p. 6, Theorem 3, p. 10, and Theorem 4,
-p. 16)**: on full-row-rank orthogonal complementary rational matrices `(D, E)` with `r + s = n`,
+/-- **Calibrated subspace decision (combining the Theorem 2 sign-recovery component, p. 6, the
+§3.2 conditional label-correctness steps, and the Theorem 4 compression component, §4.2, p. 16)**:
+on full-row-rank orthogonal complementary rational matrices `(D, E)` with `r + s = n`,
 `stronglyPolySubspaceDecision` decides whether `span ℚ (Set.range D.row)` contains a nonnegative
 vector strictly positive at `anchor`. -/
 theorem stronglyPolySubspaceDecision_correct {r s n : ℕ}
@@ -350,7 +367,9 @@ private def stronglyPolyOptimizationOf {m d : ℕ}
 
 /-- Computable two-feasibility-call query-bounded rational LP optimizer for
 `max {c ⬝ᵥ x | A *ᵥ x ≤ b}`, returning a verified `OptimizationReply A b c` together with the
-number of feasibility calls made (`1` when primal infeasible, `2` otherwise). -/
+number of feasibility calls made (`1` when primal infeasible, `2` otherwise). In the finite-optimum
+case the reply supplies a primal/dual pair with equal objective values and does not require
+coordinatewise strict complementarity. -/
 def stronglyPolyOptimization {m d : ℕ}
     (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) (c : Fin d → ℚ) :
     OptimizationReply A b c × ℕ :=
