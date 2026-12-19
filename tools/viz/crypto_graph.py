@@ -7,7 +7,8 @@
 Usage:
   python3 tools/viz/crypto_graph.py --out DIR [--repo DIR] [--repo-url URL]
 
-Parses real repository metadata with Python 3.11+ standard library only:
+Parses real repository metadata with Python 3.11+ standard library only (reusing shared
+`tools/viz/repo_meta.py`, `tools/viz/history.py`, and `tools/_md_links.py` helpers):
   - manual/programs-crypto-and-probability/assumptions.md
   - scripts/reduction_witnesses_baseline.json
   - CslibFrontierResults/Entries.lean and CslibFrontierResults/Entries/*.lean
@@ -15,8 +16,7 @@ Parses real repository metadata with Python 3.11+ standard library only:
   - CslibFrontierTests/Crypto/**/*.lean
 
 Emits a deterministic, CSP-safe `crypto-graph.html` page matching the `tools/viz/pages.py`
-embedded-JSON shell and theme tokens, alongside `crypto-graph.js` (and `viz.css`/`viz.js`
-if not already present in `--out`).
+embedded-JSON shell and theme tokens, alongside `crypto-graph.js`, `viz.css`, and `viz.js`.
 """
 
 from __future__ import annotations
@@ -33,13 +33,18 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
+TOOLS_DIR = HERE.parent
+for _p in (str(HERE), str(TOOLS_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from _md_links import iter_md_links  # noqa: E402
+import history as h  # noqa: E402
+import repo_meta  # noqa: E402
+
 ASSETS = HERE / "site"
 DEFAULT_REPO_URL = "https://github.com/cslib-community/cslib-frontier"
-DEFAULT_AREAS = [
-    "Complexity", "Algorithms", "Crypto", "Logic", "DataStructure", "Languages",
-    "GameTheory", "Learning", "Circuits", "Quantum", "Information", "Probability",
-    "Other",
-]
+SITE_AREAS = [*h.AREAS, h.OTHER]
 
 TIER_ORDER = {
     "assumption": 0,
@@ -132,14 +137,19 @@ _GENERIC_ASSUMPTION_LEAVES = {
     "Weak", "Strong", "Exact", "Adaptive", "Selective",
 }
 
+# Pure namespace segments (not receiver structure types for Lean dot-notation `x.Leaf`).
+_NAMESPACE_OWNERS = {
+    "Crypto", "Computational", "Primitives", "Protocols", "Encryption", "Game",
+    "Hash", "MAC", "Signature", "Commitment", "KEM", "PKE", "OPRF", "PAKE",
+    "MPC", "UC", "PIR", "OT", "SecretSharing", "Threshold", "AnonymousToken",
+    "MLDSA", "HQC", "Garbling", "Quantum", "NativeQuantum", "Nonuniform",
+    "KeyDerivation", "FujisakiOkamoto", "ROMSignature", "SigmaProtocol",
+    "Switch", "ACT", "ACTMQ", "Unlinkability", "BGN", "Benaloh", "OkamotoUchiyama",
+    "ProxyReEncryption", "LinearEncryption", "BonehBoyenSig", "CamenischLysyanskayaSig",
+    "PointchevalSandersSig", "BGWBroadcastEnc", "OneWay", "PseudorandomFunction",
+}
+
 _LEAN_IMPORT_RE = re.compile(r"^(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?([\w.']+)", re.M)
-_DECL_HEADER_RE = re.compile(
-    r"^(?:@\[[^\]\n]*\]\s*)*"
-    r"((?:(?:private|protected|public|noncomputable|partial|unsafe|nonrec|scoped|local|irreducible_def)\s+)*)"
-    r"(theorem|lemma|def|abbrev|opaque|structure|inductive|class|irreducible_def)\s+"
-    r"(?:«([^»]+)»|([A-Za-z_][\w.'₀-₉⁰-⁹ₐ-ₜ!?]*))"
-)
-_SCOPE_RE = re.compile(r"^(namespace|section|end)(?:\s+([A-Za-z_][\w.'₀-₉]*))?\s*(?:--.*)?$")
 _THM_HEAD_RE = re.compile(
     r"^(?:@\[[^\]\n]*\]\s*)*"
     r"(?:(?:private|protected|public|noncomputable|scoped|local)\s+)*"
@@ -149,17 +159,21 @@ _NEXT_DECL_RE = re.compile(
     r"(?:@\[|(?:private|protected|public|noncomputable|scoped|local)\b|"
     r"(?:theorem|lemma|def|abbrev|opaque|structure|inductive|class|instance|namespace|section|end)\b)"
 )
-_CERT_HEAD_RE = re.compile(
-    r"^(?:[\w.']*\.)?(?:IsPPT(?!Test\b)|IsOraclePPT|IsTidyOraclePPT|"
-    r"ComputableIn|ComputableTidilyIn|IsPolyTime|IsEfficient|Efficient)[\w']*"
+# Strictly probabilistic PPT efficiency certificate head predicates (distinct from deterministic
+# polynomial-time bounds like `ComputableInPolyTime`, tracked separately as `polyTimeModules`).
+_PPT_CERT_HEAD_RE = re.compile(
+    r"^(?:[\w.']*\.)?(?:IsPPT(?!Test\b)|IsOraclePPT|IsTidyOraclePPT)[\w']*"
 )
+_DET_POLYTIME_HEAD_RE = re.compile(
+    r"^(?:[\w.']*\.)?(?:ComputableIn|ComputableTidilyIn|IsPolyTime|IsEfficient|Efficient)[\w']*"
+)
+_BINDER_RE = re.compile(
+    r"[({\[]([A-Za-z_][A-Za-z0-9_']*(?:\s+[A-Za-z_][A-Za-z0-9_']*)*)\s*:\s*([A-Za-z_][A-Za-z0-9_.']*)"
+)
+_VARIABLE_LINE_RE = re.compile(r"^variable\b[^\n]*", re.M)
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.']*")
 _WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_']*")
 _CODE_SPAN_RE = re.compile(r"`([^`]+)`")
-_MD_LINK_RE = re.compile(r"\[([^\[\]]+)\]\(([^()\s]+)\)")
-_BRACKET_CAND_RE = re.compile(r"\[([A-Za-z][A-Za-z0-9_:-]*)\]")
-_TWO_DIGITS_RE = re.compile(r"\d{2}")
-_REG_HEAD_RE = re.compile(r'^register_result\s+"([^"]+)"\s+where\b', re.M)
 
 _VECTOR_NAME_RE = re.compile(
     r"(?:vector|kat|wycheproof|fixture|fips|rfc|nist|keccak|hmac|sha2|aes|ghash|slhdsa|mldsa|mlkem|hqc|falcon)",
@@ -178,6 +192,12 @@ _SECURITY_TEST_RE = re.compile(
     r"not_[a-zA-Z0-9_]+_const|broken|counterexample|soundness)",
     re.I,
 )
+
+
+def _truncate(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip(" ,;:") + "…"
 
 
 def _strip_lean_comments(text: str) -> str:
@@ -233,8 +253,13 @@ def _strip_lean_comments(text: str) -> str:
     return "".join(out)
 
 
-def _extract_final_conclusion(type_expr: str) -> str:
-    """Extract the head conclusion expression after peeling top-level `∀ ...,` and `→` arrows."""
+def _split_type_hypotheses_and_conclusion(type_expr: str) -> tuple[str, str]:
+    """Split a Lean type expression at top-level `∀ ...,` / `→` into `(type_hyps, conclusion)`.
+
+    The returned `conclusion` is empty when the tail has top-level `↔`, `=`, or leading `¬`
+    for certificate checks; callers needing raw tail text can inspect `raw_tail` via
+    `_split_signature_parts`.
+    """
     s = type_expr.strip()
     while s.startswith("(") and s.endswith(")"):
         depth = 0
@@ -303,9 +328,13 @@ def _extract_final_conclusion(type_expr: str) -> str:
                 i += 2
                 continue
         i += 1
-    tail = s[last_sep:].strip()
+    return s[:last_sep], s[last_sep:].strip()
+
+
+def _is_atomic_conclusion(tail: str) -> bool:
+    """Return False when `tail` has top-level `↔`, `=`, `<->`, or leading `¬`."""
     if not tail or tail.startswith("¬"):
-        return ""
+        return False
     paren = brack = brace = angle = 0
     in_str = False
     for idx, ch in enumerate(tail):
@@ -334,12 +363,17 @@ def _extract_final_conclusion(type_expr: str) -> str:
             angle = max(0, angle - 1)
         elif paren == 0 and brack == 0 and brace == 0 and angle == 0:
             if ch in ("↔", "=") or tail.startswith("<->", idx):
-                return ""
-    return tail
+                return False
+    return True
 
 
 def _extract_theorem_signatures(clean_text: str) -> list[tuple[str, str, str]]:
-    """Return `(name, full_sig, final_conclusion)` for top-level theorems/lemmas in `clean_text`."""
+    """Return `(name, hypotheses_text, conclusion_text)` for top-level theorems/lemmas.
+
+    `hypotheses_text` contains ONLY binders and type-level premises before the final
+    conclusion (so proved security conclusions like `Encryption.KEMINDCPA` or `EUFCMA`
+    are never misattributed as hardness assumptions).
+    """
     out: list[tuple[str, str, str]] = []
     lines = clean_text.splitlines(keepends=True)
     offsets: list[int] = []
@@ -356,7 +390,8 @@ def _extract_theorem_signatures(clean_text: str) -> list[tuple[str, str, str]]:
             continue
         name = (m.group(1) or m.group(2) or "").strip()
         start = offsets[idx]
-        i = start + m.end()
+        after_name = start + m.end()
+        i = after_name
         limit = min(n, start + 6000)
         paren = brack = brace = angle = 0
         in_str = False
@@ -422,49 +457,22 @@ def _extract_theorem_signatures(clean_text: str) -> list[tuple[str, str, str]]:
                         end = i
                         break
             i += 1
-        full_sig = clean_text[start:end]
-        concl = ""
         if 0 <= colon_pos < end:
-            concl = _extract_final_conclusion(clean_text[colon_pos + 1 : end])
-        out.append((name, full_sig, concl))
-    return out
-
-
-def _md_cells(line: str) -> list[str]:
-    """Split a Markdown table row on unquoted `|` separators."""
-    out: list[str] = []
-    cur: list[str] = []
-    in_code = False
-    for ch in line.strip().strip("|"):
-        if ch == "`":
-            in_code = not in_code
-        if ch == "|" and not in_code:
-            out.append("".join(cur).strip())
-            cur = []
+            binders = clean_text[after_name:colon_pos]
+            type_hyps, concl = _split_type_hypotheses_and_conclusion(clean_text[colon_pos + 1 : end])
+            hyps = f"{binders}\n{type_hyps}"
         else:
-            cur.append(ch)
-    out.append("".join(cur).strip())
+            hyps = clean_text[after_name:end]
+            concl = ""
+        out.append((name, hyps, concl))
     return out
 
 
-def _clean_md_inline(text: str) -> str:
-    """Strip Markdown links and inline emphasis while keeping plain readable prose."""
-    s = _MD_LINK_RE.sub(r"\1", text)
-    s = s.replace("`", "").replace("**", "").replace("*", "")
-    return re.sub(r"\s+", " ", s).strip()
-
-
-def _truncate(text: str, limit: int) -> str:
-    if len(text) <= limit:
-        return text
-    return text[: limit - 1].rstrip(" ,;:") + "…"
-
-
-def _extract_module_doc(text: str) -> tuple[str, str]:
-    """Return `(first_heading, concise_summary)` from a module's first `/-! ... -/` block."""
+def _extract_module_heading(text: str) -> str:
+    """Return the first `# Heading` inside a module's opening `/-! ... -/` docstring."""
     start = text.find("/-!")
     if start < 0 or start > 4000:
-        return "", ""
+        return ""
     i = start + 3
     depth = 1
     n = len(text)
@@ -481,270 +489,15 @@ def _extract_module_doc(text: str) -> tuple[str, str]:
             i += 2
         else:
             i += 1
-    if not raw:
-        return "", ""
-    heading = ""
-    body_lines: list[str] = []
-    started = False
     for ln in raw.strip().splitlines():
         s = ln.strip()
-        if not heading and s.startswith("# "):
-            heading = _clean_md_inline(s[2:].strip())
-            continue
-        if s.startswith("## "):
-            break
-        if not s:
-            if started:
-                break
-            continue
-        if s.startswith(("- ", "* ", "|", "```")):
-            if started:
-                break
-            continue
-        started = True
-        body_lines.append(s)
-        if sum(len(x) for x in body_lines) > 220:
-            break
-    para = _clean_md_inline(" ".join(body_lines))
-    if para:
-        sm = re.search(r"(?<=[a-z0-9)\]`])\.\s+[A-Z]", para)
-        summary = para[: sm.start() + 1] if sm else para
-    else:
-        summary = heading
-    return heading, _truncate(summary, 180)
-
-
-def _scan_decls(text: str) -> list[tuple[str, str, int, bool]]:
-    """Fast single-pass declaration scanner returning `(full_name, kind, line, is_private)`."""
-    scopes: list[tuple[str, str, list[str]]] = []
-    ns_parts: list[str] = []
-    in_private = False
-    block_depth = 0
-    decls: list[tuple[str, str, int, bool]] = []
-    for line_no, raw_line in enumerate(text.splitlines(), 1):
-        starts_outside = block_depth == 0
-        i, n = 0, len(raw_line)
-        while i < n:
-            if block_depth > 0:
-                k = raw_line.find("/-", i)
-                j = raw_line.find("-/", i)
-                if k != -1 and (j == -1 or k < j):
-                    block_depth += 1
-                    i = k + 2
-                elif j != -1:
-                    block_depth -= 1
-                    i = j + 2
-                else:
-                    break
-            else:
-                c = raw_line.find("--", i)
-                k = raw_line.find("/-", i)
-                if c != -1 and (k == -1 or c < k):
-                    break
-                if k != -1:
-                    block_depth = 1
-                    i = k + 2
-                else:
-                    break
-        if not starts_outside or not raw_line or raw_line[0] in (" ", "\t", "-", "/"):
-            continue
-        stripped = raw_line.strip()
-        if stripped.startswith("private section"):
-            in_private = True
-            scopes.append(("section", "", []))
-            continue
-        if stripped.startswith("public section"):
-            in_private = False
-            scopes.append(("section", "", []))
-            continue
-        sm = _SCOPE_RE.match(raw_line)
-        if sm:
-            kw, label = sm.group(1), sm.group(2) or ""
-            if kw == "namespace" and label:
-                parts = [p for p in label.split(".") if p]
-                scopes.append(("namespace", label, parts))
-                ns_parts.extend(parts)
-            elif kw == "section":
-                scopes.append(("section", label, []))
-            elif kw == "end":
-                if not label:
-                    if scopes:
-                        _, _, added = scopes.pop()
-                        if added:
-                            del ns_parts[-len(added) :]
-                    in_private = False
-                else:
-                    rem = [p for p in label.split(".") if p]
-                    while scopes and rem:
-                        sk, sl, added = scopes.pop()
-                        if added:
-                            del ns_parts[-len(added) :]
-                        if sl == label or (sk == "section" and sl == rem[-1]):
-                            break
-                        if added and len(added) <= len(rem) and rem[-len(added) :] == added:
-                            rem = rem[: -len(added)]
-                        else:
-                            break
-                    if not scopes:
-                        in_private = False
-            continue
-        dm = _DECL_HEADER_RE.match(raw_line)
-        if not dm:
-            continue
-        mods_str, kw = dm.group(1) or "", dm.group(2)
-        raw_name = (dm.group(3) or dm.group(4) or "").strip()
-        if not raw_name:
-            continue
-        mod_words = mods_str.split()
-        is_priv = in_private or ("private" in mod_words) or ("local" in mod_words)
-        if raw_name.startswith("_root_."):
-            full = raw_name[len("_root_.") :]
-        elif ns_parts:
-            full = ".".join(ns_parts) + "." + raw_name
-        else:
-            full = raw_name
-        decls.append((full, kw, line_no, is_priv))
-    return decls
-
-
-def _read_lean_str(text: str, pos: int) -> tuple[str, int]:
-    """Decode a Lean string literal starting at `text[pos] == '"'`, supporting `\\` line gaps."""
-    i = pos + 1
-    n = len(text)
-    buf: list[str] = []
-    while i < n:
-        ch = text[i]
-        if ch == '"':
-            return "".join(buf), i + 1
-        if ch == "\\":
-            i += 1
-            if i >= n:
-                break
-            esc = text[i]
-            if esc == "\n":
-                i += 1
-                while i < n and text[i] in " \t\r":
-                    i += 1
-                continue
-            if esc == "\r" and i + 1 < n and text[i + 1] == "\n":
-                i += 2
-                while i < n and text[i] in " \t\r":
-                    i += 1
-                continue
-            if esc in " \t":
-                j = i
-                while j < n and text[j] in " \t":
-                    j += 1
-                if j < n and text[j] == "\n":
-                    i = j + 1
-                    while i < n and text[i] in " \t\r":
-                        i += 1
-                    continue
-            mapping = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "'": "'"}
-            buf.append(mapping.get(esc, esc))
-            i += 1
-        else:
-            buf.append(ch)
-            i += 1
-    return "".join(buf), i
-
-
-def _skip_ws_comments(text: str, i: int) -> int:
-    n = len(text)
-    while i < n:
-        if text[i] in " \t\r\n":
-            i += 1
-        elif text.startswith("--", i):
-            nl = text.find("\n", i)
-            i = n if nl < 0 else nl + 1
-        elif text.startswith("/-", i):
-            depth = 1
-            i += 2
-            while i < n and depth > 0:
-                if text.startswith("/-", i):
-                    depth += 1
-                    i += 2
-                elif text.startswith("-/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
-        else:
-            break
-    return i
-
-
-def _parse_str_field(block: str, field: str) -> str:
-    m = re.search(rf"\b{field}\s*:=\s*", block)
-    if not m:
-        return ""
-    i = _skip_ws_comments(block, m.end())
-    if i < len(block) and block[i] == '"':
-        val, _ = _read_lean_str(block, i)
-        return val
+        if s.startswith("# "):
+            return repo_meta._clean_md_inline(s[2:].strip())
     return ""
 
 
-def _parse_bracket_body(block: str, field: str) -> str:
-    m = re.search(rf"\b{field}\s*:=\s*", block)
-    if not m:
-        return ""
-    i = _skip_ws_comments(block, m.end())
-    if i >= len(block) or block[i] != "[":
-        return ""
-    depth = 1
-    i += 1
-    start = i
-    n = len(block)
-    while i < n and depth > 0:
-        if block[i] == '"':
-            _, i = _read_lean_str(block, i)
-            continue
-        if block.startswith("--", i):
-            nl = block.find("\n", i)
-            i = n if nl < 0 else nl + 1
-            continue
-        if block.startswith("/-", i):
-            i = _skip_ws_comments(block, i)
-            continue
-        if block[i] == "[":
-            depth += 1
-        elif block[i] == "]":
-            depth -= 1
-            if depth == 0:
-                return block[start:i]
-        i += 1
-    return block[start:i]
-
-
-def _parse_ident_list(body: str) -> list[str]:
-    cleaned = re.sub(r"--[^\n]*", "", body)
-    while "/-" in cleaned:
-        s = cleaned.find("/-")
-        e = cleaned.find("-/", s + 2)
-        if e < 0:
-            cleaned = cleaned[:s]
-            break
-        cleaned = cleaned[:s] + cleaned[e + 2 :]
-    out: list[str] = []
-    for tok in re.split(r"[\s,]+", cleaned.strip()):
-        tok = tok.strip().lstrip("`")
-        if tok:
-            out.append(tok)
-    return out
-
-
-def _parse_source_bib_keys(body: str) -> list[str]:
-    keys: list[str] = []
-    for m in re.finditer(r"\bpaper\s*:=\s*([A-Za-z0-9_.:'-]+)", body):
-        k = m.group(1)
-        if k not in keys:
-            keys.append(k)
-    return keys
-
-
 def parse_assumptions_inventory(repo_root: Path) -> list[dict]:
-    """Parse `manual/programs-crypto-and-probability/assumptions.md` into structured rows."""
+    """Parse `manual/programs-crypto-and-probability/assumptions.md` using shared `repo_meta` helpers."""
     rel_path = "manual/programs-crypto-and-probability/assumptions.md"
     path = repo_root / rel_path
     if not path.is_file():
@@ -761,7 +514,7 @@ def parse_assumptions_inventory(repo_root: Path) -> list[dict]:
         if not stripped.startswith("|"):
             in_table = False
             continue
-        cols = _md_cells(stripped)
+        cols = repo_meta._md_cells(stripped)
         if len(cols) < 5:
             continue
         if cols[0] == "Assumption" and cols[1] == "Status":
@@ -774,7 +527,7 @@ def parse_assumptions_inventory(repo_root: Path) -> list[dict]:
             continue
         short = cm.group(1).strip()
         full = short if short.startswith("Cslib.") else f"Cslib.Crypto.{short}"
-        status_raw = _clean_md_inline(cols[1]).lower()
+        status_raw = repo_meta._clean_md_inline(cols[1]).lower()
         status = (
             "standard" if "standard" in status_raw
             else "novel" if "novel" in status_raw
@@ -784,15 +537,25 @@ def parse_assumptions_inventory(repo_root: Path) -> list[dict]:
         status_pending = "status pending" in status_raw
         src_raw = cols[2]
         dev_raw = cols[3]
-        loc_verified = (
-            "locator not verified" not in f"{src_raw} {dev_raw}".lower()
-            and not status_pending
+        src_clean = repo_meta._clean_md_inline(src_raw)
+        row_lower = f"{src_raw} {dev_raw}".lower()
+        has_unverified_marker = "locator not verified" in row_lower
+        has_no_source_marker = any(
+            p in row_lower for p in ("locator not verified", "no source definition", "not checked")
         )
-        bib_keys = list(dict.fromkeys(
-            k for k in _BRACKET_CAND_RE.findall(src_raw) if _TWO_DIGITS_RE.search(k)
-        ))
+        has_source = bool(src_clean and src_clean not in ("—", "-"))
+        # Locator verification applies strictly to `standard` rows with a real source definition;
+        # `novel` and `vocabulary` rows without an explicit unverified locator tag carry `None` (N/A).
+        if status == "standard":
+            loc_verified: bool | None = has_source and (not has_no_source_marker) and (not status_pending)
+        elif has_unverified_marker or status_pending:
+            loc_verified = False
+        else:
+            loc_verified = None
+
+        bib_keys = list(dict.fromkeys(repo_meta._find_bracket_keys(src_raw)))
         ref_modules: list[str] = []
-        for _, href in _MD_LINK_RE.findall(dev_raw):
+        for _, _, _, href in iter_md_links(dev_raw, allow_ws=False):
             norm = href.split("#", 1)[0]
             while norm.startswith("../"):
                 norm = norm[3:]
@@ -802,7 +565,7 @@ def parse_assumptions_inventory(repo_root: Path) -> list[dict]:
                     ref_modules.append(sm)
         nonvac_raw = cols[4]
         nonvac_files: list[str] = []
-        for _, href in _MD_LINK_RE.findall(nonvac_raw):
+        for _, _, _, href in iter_md_links(nonvac_raw, allow_ws=False):
             norm = href.split("#", 1)[0]
             while norm.startswith("../"):
                 norm = norm[3:]
@@ -816,9 +579,9 @@ def parse_assumptions_inventory(repo_root: Path) -> list[dict]:
             "statusPending": status_pending,
             "locatorVerified": loc_verified,
             "section": section,
-            "source": _truncate(_clean_md_inline(src_raw), 220),
+            "source": _truncate(src_clean, 220),
             "bibKeys": bib_keys,
-            "deviations": _truncate(_clean_md_inline(dev_raw), 380),
+            "deviations": _truncate(repo_meta._clean_md_inline(dev_raw), 380),
             "referencedModules": ref_modules,
             "nonvacuityFile": nonvac_files[0] if nonvac_files else "",
             "nonvacuityFiles": nonvac_files,
@@ -865,66 +628,43 @@ def parse_reduction_witnesses(repo_root: Path) -> dict[str, dict]:
 
 
 def parse_crypto_results(repo_root: Path) -> list[dict]:
-    """Parse crypto-related registered results from `CslibFrontierResults/`."""
-    res_dir = repo_root / "CslibFrontierResults"
-    if not res_dir.is_dir():
-        return []
-    candidates: list[Path] = []
-    main_entries = res_dir / "Entries.lean"
-    if main_entries.is_file():
-        candidates.append(main_entries)
-    entries_sub = res_dir / "Entries"
-    if entries_sub.is_dir():
-        candidates.extend(sorted(entries_sub.rglob("*.lean")))
-
+    """Extract crypto-related registered results via `repo_meta.scan_registry_sources`."""
+    scanned = repo_meta.scan_registry_sources(repo_root)
     results: list[dict] = []
-    seen_ids: set[str] = set()
-    for fpath in candidates:
-        rel = fpath.relative_to(repo_root).as_posix()
+    for rid, rec in sorted(scanned.items()):
+        rel = rec["registry_file"]
         is_aggregate = rel == "CslibFrontierResults/Entries.lean"
-        text = fpath.read_text(encoding="utf-8", errors="replace")
+        topic = rec.get("topic", "") or ""
+        theorems = list(rec.get("theorems", ()))
+        corollaries = list(rec.get("corollaries", ()))
         crypto_imports = [
             m.removeprefix("CslibFrontier.")
-            for m in _LEAN_IMPORT_RE.findall(text)
+            for m in rec.get("file_imports", ())
             if m.startswith("CslibFrontier.Crypto")
         ]
-        matches = list(_REG_HEAD_RE.finditer(text))
-        line_no = 1
-        prev_pos = 0
-        for idx, m in enumerate(matches):
-            rid = m.group(1)
-            line_no += text.count("\n", prev_pos, m.start())
-            prev_pos = m.start()
-            if rid in seen_ids:
-                continue
-            end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-            block = text[m.end() : end_pos]
-            title = _parse_str_field(block, "title") or rid
-            topic = _parse_str_field(block, "topic")
-            theorems = _parse_ident_list(_parse_bracket_body(block, "theorems"))
-            corollaries = _parse_ident_list(_parse_bracket_body(block, "corollaries"))
-            citations = _parse_source_bib_keys(_parse_bracket_body(block, "sources"))
-            is_crypto = (
-                "crypto" in topic.lower()
-                or any("Crypto" in t for t in theorems)
-                or any("Crypto" in t for t in corollaries)
-                or ((not is_aggregate) and bool(crypto_imports))
-            )
-            if not is_crypto:
-                continue
-            seen_ids.add(rid)
-            results.append({
-                "id": rid,
-                "title": _truncate(re.sub(r"\s+", " ", title).strip(), 180),
-                "topic": topic or "cryptography",
-                "citations": citations,
-                "theorems": theorems[:6],
-                "corollaries": corollaries[:4],
-                "fileImports": [] if is_aggregate else crypto_imports,
-                "registryFile": rel,
-                "registryLine": line_no,
-            })
-    results.sort(key=lambda r: r["id"])
+        is_crypto = (
+            "crypto" in topic.lower()
+            or any("Crypto" in t for t in theorems)
+            or any("Crypto" in t for t in corollaries)
+            or ((not is_aggregate) and bool(crypto_imports))
+        )
+        if not is_crypto:
+            continue
+        citations = list(dict.fromkeys(
+            s["bib_key"] for s in rec.get("sources", ()) if s.get("bib_key")
+        ))
+        results.append({
+            "id": rid,
+            "title": _truncate(re.sub(r"\s+", " ", rec.get("title", "") or rid).strip(), 180),
+            "topic": topic or "cryptography",
+            "citations": citations,
+            # Keep full theorem/corollary lists for component mapping; display slicing happens later.
+            "theorems": theorems,
+            "corollaries": corollaries,
+            "fileImports": [] if is_aggregate else crypto_imports,
+            "registryFile": rel,
+            "registryLine": rec.get("registry_line", 0),
+        })
     return results
 
 
@@ -1027,14 +767,10 @@ def _component_title(comp_key: str, standard_tags: list[str]) -> tuple[str, str]
             base = f"{parent} · {base}"
     if standard_tags:
         tag = standard_tags[0]
-        if tag.lower() not in base.lower():
-            full = f"{base} ({tag})"
-        else:
-            full = base
+        full = f"{base} ({tag})" if tag.lower() not in base.lower() else base
     else:
         full = base
-    short = _truncate(full, 28)
-    return full, short
+    return full, _truncate(full, 28)
 
 
 def _component_category(comp_key: str) -> str:
@@ -1046,23 +782,21 @@ def _component_category(comp_key: str) -> str:
 
 def _detect_standard_tags(comp_key: str, mod_names: list[str], headings: list[str]) -> list[str]:
     """Detect standard/RFC/FIPS/NIST/BIP specs directly implemented by a component."""
-    # Match strictly on the component key, direct module names, and `# Heading` lines
-    # (never free-form body paragraphs, which often cite unrelated standards as examples).
     if comp_key == "Crypto.Protocols.UC.Functionality":
         return []
     leaf = comp_key.split(".")[-1]
-    if leaf in ("ByteString", "Lattice", "PRG", "PRF", "Commitment", "KeySwitch", "KeyGen", "Module", "VOLE", "PolyEvalConcrete", "SDitH", "SPDZCircuit", "DiffieHellman", "PseudorandomFunction", "FujisakiOkamoto"):
-        # Only match if the component path itself directly carries a standard identifier.
-        target = comp_key + " " + " ".join(mod_names)
-    elif leaf in ("HMAC", "MGF1"):
+    if leaf in (
+        "ByteString", "Lattice", "PRG", "PRF", "Commitment", "KeySwitch", "KeyGen",
+        "Module", "VOLE", "PolyEvalConcrete", "SDitH", "SPDZCircuit", "DiffieHellman",
+        "PseudorandomFunction", "FujisakiOkamoto", "HMAC", "MGF1",
+    ):
         target = comp_key + " " + " ".join(mod_names)
     else:
         target = comp_key + " " + " ".join(mod_names[:12]) + " " + " ".join(headings[:6])
     tags: list[str] = []
     for pat, short_tag, _ in _STANDARD_SPECS:
-        if pat.search(target):
-            if short_tag not in tags:
-                tags.append(short_tag)
+        if pat.search(target) and short_tag not in tags:
+            tags.append(short_tag)
     return tags
 
 
@@ -1082,16 +816,19 @@ def _pick_primary_module(comp_key: str, mods: list[str], mod_info: dict[str, dic
     """Choose the best headline Lean module inside a component for API/source links."""
     if comp_key in mods:
         return comp_key
+
     def rank(m: str) -> tuple[int, int, int, str]:
         leaf = m.rsplit(".", 1)[-1]
         preferred = 0 if leaf in ("Security", "Spec", "FIPS204", "Scheme", "Basic", "Core") else 1
         has_doc = 0 if mod_info[m]["doc"] else 1
-        depth = m.count(".")
-        return (depth, preferred, has_doc, m)
+        return (m.count("."), preferred, has_doc, m)
+
     return min(mods, key=rank)
 
 
-def _scan_crypto_tests(repo_root: Path, crypto_mods: set[str], extra_files: set[str]) -> tuple[dict[str, list[dict]], dict[str, int]]:
+def _scan_crypto_tests(
+    repo_root: Path, crypto_mods: set[str], extra_files: set[str]
+) -> tuple[dict[str, list[dict]], dict[str, int]]:
     """Scan `CslibFrontierTests/Crypto/**/*.lean` and map test coverage back to Crypto modules."""
     test_files: list[Path] = []
     tdir = repo_root / "CslibFrontierTests" / "Crypto"
@@ -1120,7 +857,6 @@ def _scan_crypto_tests(repo_root: Path, crypto_mods: set[str], extra_files: set[
             for m in _LEAN_IMPORT_RE.findall(clean_txt)
             if m.startswith("CslibFrontier.Crypto")
         ]
-        # Skip top-level umbrella drivers that re-export the entire test suite.
         if len(imps) > 40:
             continue
         stats["totalTestFiles"] += 1
@@ -1145,7 +881,6 @@ def _scan_crypto_tests(repo_root: Path, crypto_mods: set[str], extra_files: set[
 
         entry = {"path": rel, "kind": kind}
         matched_mods: set[str] = set()
-        # Check exact mirrored module name (`CslibFrontierTests/Crypto/X.lean` -> `Crypto.X`).
         if rel.startswith("CslibFrontierTests/") and rel.endswith(".lean"):
             mirror = rel[len("CslibFrontierTests/") : -5].replace("/", ".")
             if mirror in crypto_mods:
@@ -1158,6 +893,48 @@ def _scan_crypto_tests(repo_root: Path, crypto_mods: set[str], extra_files: set[
     return by_mod, stats
 
 
+def _match_assumptions_in_blob(
+    blob: str,
+    var_type: dict[str, str],
+    file_words: set[str],
+    exact_to_assump: dict[str, list[str]],
+    leaf_to_assumps: dict[str, list[tuple[str, str]]],
+) -> set[str]:
+    """Match named assumptions in a Lean type/hypothesis fragment using binder receiver types."""
+    hits: set[str] = set()
+    sig_words = set(_WORD_RE.findall(blob))
+    for tok in _IDENT_RE.findall(blob):
+        if tok in exact_to_assump:
+            hits.update(exact_to_assump[tok])
+            continue
+        if "." in tok:
+            parts = tok.split(".")
+            two = f"{parts[-2]}.{parts[-1]}"
+            if two in exact_to_assump:
+                hits.update(exact_to_assump[two])
+                continue
+            recv, leaf = parts[-2], parts[-1]
+            cands = leaf_to_assumps.get(leaf)
+            if not cands:
+                continue
+            rt = var_type.get(recv, "")
+            if rt:
+                for owner, aname in cands:
+                    if owner and (owner == rt or rt.endswith(owner)):
+                        hits.add(aname)
+            else:
+                for owner, aname in cands:
+                    if owner and owner not in _NAMESPACE_OWNERS and owner in sig_words:
+                        hits.add(aname)
+        else:
+            cands = leaf_to_assumps.get(tok)
+            if cands and len(cands) == 1 and tok not in _GENERIC_ASSUMPTION_LEAVES and len(tok) >= 4:
+                owner, aname = cands[0]
+                if not owner or owner in file_words:
+                    hits.add(aname)
+    return hits
+
+
 def build_crypto_graph_data(repo_root: Path) -> dict:
     """Build the complete deterministic crypto assumption -> standard reduction graph payload."""
     repo_root = Path(repo_root).resolve()
@@ -1167,7 +944,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
     witnesses = parse_reduction_witnesses(repo_root)
     crypto_results = parse_crypto_results(repo_root)
 
-    # 2. Build O(1) lookup tables for explicit assumption matching in Lean theorems.
+    # 2. Build O(1) lookup tables for explicit assumption matching in Lean theorem hypotheses.
     exact_to_assump: dict[str, list[str]] = defaultdict(list)
     leaf_to_assumps: dict[str, list[tuple[str, str]]] = defaultdict(list)
     for a in assumptions_raw:
@@ -1191,8 +968,8 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
         short_mod = rel[len("CslibFrontier/") : -5].replace("/", ".")
         text = fpath.read_text(encoding="utf-8", errors="replace")
         clean_text = _strip_lean_comments(text)
-        heading, doc = _extract_module_doc(text)
-        decls = _scan_decls(text)
+        doc, decls, _ = repo_meta._scan_lean_file(text)
+        heading = _extract_module_heading(text)
         for full, _, _, is_priv in decls:
             if not is_priv:
                 decl_to_mod.setdefault(full, short_mod)
@@ -1207,60 +984,80 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
         ]
         raw_import_edges += len(imps)
 
-        # Parse comment-stripped theorem/lemma signatures and inspect ONLY conclusions
-        # after top-level `:` (and after top-level `∀`/`→`) for direct PPT certificates.
+        # Parse comment-stripped theorem signatures into `(name, hypotheses, conclusion)`.
         thm_sigs = _extract_theorem_signatures(clean_text)
-        direct_certs: list[str] = []
-        sig_chunks: list[str] = []
-        for nm, full_sig, final_concl in thm_sigs:
-            sig_chunks.append(full_sig)
-            if final_concl and _CERT_HEAD_RE.match(final_concl):
-                if nm and nm not in direct_certs:
-                    direct_certs.append(nm)
+        direct_ppt_certs: list[str] = []
+        det_poly_certs: list[str] = []
+        assump_hyp_refs: set[str] = set()
+        # Track proved reduction steps `concl_assumption <- {hyp_assumptions}` inside this module.
+        proved_implications: dict[str, set[str]] = defaultdict(set)
 
-        # Match explicit assumption references inside parsed theorem/lemma signatures.
-        assump_refs: set[str] = set()
-        if sig_chunks and assumptions_raw:
-            sig_blob = "\n".join(sig_chunks)
-            file_words: set[str] | None = None
-            for tok in _IDENT_RE.findall(sig_blob):
-                if tok in exact_to_assump:
-                    assump_refs.update(exact_to_assump[tok])
-                    continue
-                if "." in tok:
-                    parts = tok.split(".")
-                    if len(parts) >= 2:
-                        two = f"{parts[-2]}.{parts[-1]}"
-                        if two in exact_to_assump:
-                            assump_refs.update(exact_to_assump[two])
-                            continue
-                    cands = leaf_to_assumps.get(parts[-1])
-                    if cands:
-                        if file_words is None:
-                            file_words = set(_WORD_RE.findall(clean_text))
-                        for owner, aname in cands:
-                            if owner and owner in file_words:
-                                assump_refs.add(aname)
+        # Section-level `variable` declarations supply receiver types for dot-notation hypotheses.
+        file_var_type: dict[str, str] = {}
+        for vm in _VARIABLE_LINE_RE.finditer(clean_text):
+            for bm in _BINDER_RE.finditer(vm.group(0)):
+                tname = bm.group(2).rsplit(".", 1)[-1]
+                for v in bm.group(1).split():
+                    file_var_type[v] = tname
+
+        file_words: set[str] | None = None
+        for nm, hyps, concl in thm_sigs:
+            if concl and _is_atomic_conclusion(concl):
+                if _PPT_CERT_HEAD_RE.match(concl):
+                    if nm and nm not in direct_ppt_certs:
+                        direct_ppt_certs.append(nm)
+                elif _DET_POLYTIME_HEAD_RE.match(concl):
+                    if nm and nm not in det_poly_certs:
+                        det_poly_certs.append(nm)
+
+            if not assumptions_raw:
+                continue
+            if file_words is None:
+                file_words = set(_WORD_RE.findall(clean_text))
+
+            var_type = dict(file_var_type)
+            for bm in _BINDER_RE.finditer(hyps):
+                tname = bm.group(2).rsplit(".", 1)[-1]
+                for v in bm.group(1).split():
+                    var_type[v] = tname
+
+            thm_hyps = _match_assumptions_in_blob(
+                hyps, var_type, file_words, exact_to_assump, leaf_to_assumps
+            )
+            # Also recognize Lean dot-prefix theorem names (e.g. `CoCDH.eufCma`, `BlockCipher.PRP.indcpa`).
+            if "." in nm:
+                pfx = nm.rsplit(".", 1)[0]
+                if pfx in exact_to_assump:
+                    thm_hyps.update(exact_to_assump[pfx])
                 else:
-                    cands = leaf_to_assumps.get(tok)
-                    if cands and len(cands) == 1 and tok not in _GENERIC_ASSUMPTION_LEAVES and len(tok) >= 4:
-                        owner, aname = cands[0]
-                        if not owner:
-                            assump_refs.add(aname)
-                        else:
-                            if file_words is None:
-                                file_words = set(_WORD_RE.findall(clean_text))
-                            if owner in file_words:
-                                assump_refs.add(aname)
+                    pleaf = pfx.rsplit(".", 1)[-1]
+                    pcands = leaf_to_assumps.get(pleaf, [])
+                    if len(pcands) == 1:
+                        thm_hyps.add(pcands[0][1])
+                    else:
+                        for owner, aname in pcands:
+                            if owner and owner in file_words:
+                                thm_hyps.add(aname)
+            assump_hyp_refs.update(thm_hyps)
+
+            if thm_hyps and concl:
+                concl_assumps = _match_assumptions_in_blob(
+                    concl, var_type, file_words, exact_to_assump, leaf_to_assumps
+                )
+                for ca in concl_assumps:
+                    for ha in thm_hyps:
+                        if ha != ca:
+                            proved_implications[ca].add(ha)
 
         mod_info[short_mod] = {
             "path": rel,
             "heading": heading,
             "doc": doc,
             "imports": imps,
-            "directCerts": direct_certs[:8],
-            "assumpRefs": sorted(assump_refs),
-            "textHead": text[:2000],
+            "directPPTCerts": direct_ppt_certs[:8],
+            "detPolyCerts": det_poly_certs[:8],
+            "assumpRefs": sorted(assump_hyp_refs),
+            "provedImplications": {k: sorted(v) for k, v in proved_implications.items()},
         }
 
     crypto_mod_set = set(mod_info.keys())
@@ -1274,18 +1071,30 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
                 if d.endswith("." + a["name"]) or d == a["name"]:
                     found = dm
                     break
+        if not found and "." in a["name"]:
+            # Qualified declaration recorded under a partially-popped namespace
+            # (e.g., `WordSchemeFamily.Consistent` for
+            # `Protocols.ThresholdDecryption.WordSchemeFamily.Consistent`).
+            ancestors = [p.lower() for p in a["name"].split(".")[:-1] if len(p) > 2]
+            cands = [
+                dm for d, dm in decl_to_mod.items()
+                if "." in d and a["name"].endswith("." + d)
+            ]
+            if cands:
+                matched = [dm for dm in cands if any(anc in dm.lower() for anc in ancestors)]
+                found = matched[0] if matched else cands[0]
         if not found:
             leaf = a["name"].rsplit(".", 1)[-1]
             mods_for_leaf = tail_to_mods.get(leaf, [])
-            if len(mods_for_leaf) == 1:
+            if "." not in a["name"] and len(mods_for_leaf) == 1:
                 found = mods_for_leaf[0]
             elif mods_for_leaf:
-                owner = a["name"].rsplit(".", 1)[0].rsplit(".", 1)[-1] if "." in a["name"] else ""
+                ancestors = [p.lower() for p in a["name"].split(".")[:-1] if len(p) > 2]
                 for cand in mods_for_leaf:
-                    if owner and owner.lower() in cand.lower():
+                    if ancestors and any(anc in cand.lower() for anc in ancestors):
                         found = cand
                         break
-                if not found:
+                if not found and "." not in a["name"]:
                     found = mods_for_leaf[0]
         if not found and a["referencedModules"]:
             for rm in a["referencedModules"]:
@@ -1306,19 +1115,33 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
     nonvac_extra = {f for a in assumptions_raw for f in a["nonvacuityFiles"]}
     tests_by_mod, test_file_stats = _scan_crypto_tests(repo_root, crypto_mod_set, nonvac_extra)
 
-    # 7. Map reduction witnesses to components.
+    # 7. Map reduction witnesses to components and track per-kind modules.
     witness_by_comp: dict[str, list[str]] = defaultdict(list)
+    comp_via_mods: dict[str, set[str]] = defaultdict(set)
+    comp_gap_mods: dict[str, set[str]] = defaultdict(set)
     for wdecl, winfo in witnesses.items():
         sm = winfo["shortModule"]
         eq_sm = winfo["equalityShortModule"]
         ck = mod_to_comp.get(sm) or mod_to_comp.get(eq_sm) or ""
         winfo["componentId"] = f"component:{ck}" if ck else ""
+        target_cks: list[tuple[str, str]] = []
         if ck:
             witness_by_comp[ck].append(wdecl)
-        if eq_sm and mod_to_comp.get(eq_sm) and mod_to_comp[eq_sm] != ck:
-            witness_by_comp[mod_to_comp[eq_sm]].append(wdecl)
+            target_cks.append((ck, sm))
+        if eq_sm and mod_to_comp.get(eq_sm):
+            eq_ck = mod_to_comp[eq_sm]
+            if eq_ck != ck:
+                witness_by_comp[eq_ck].append(wdecl)
+            target_cks.append((eq_ck, eq_sm))
+        for tck, tsm in target_cks:
+            if not tsm:
+                continue
+            if winfo["kind"] == "via_certified_program":
+                comp_via_mods[tck].add(tsm)
+            elif winfo["kind"] == "gap":
+                comp_gap_mods[tck].add(tsm)
 
-    # 8. Map registered crypto results to components.
+    # 8. Map registered crypto results to components using FULL theorem/corollary lists.
     results_by_comp: dict[str, list[dict]] = defaultdict(list)
     for res in crypto_results:
         target_comps: set[str] = set()
@@ -1355,7 +1178,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
     comp_witness_via_assumps: dict[str, set[str]] = defaultdict(set)
     comp_witness_gap_assumps: dict[str, set[str]] = defaultdict(set)
 
-    # Connect witness headlines/reasons to named assumptions too, preserving witness kind.
+    # Connect witness headlines/reasons to named assumptions, preserving witness kind.
     for wdecl, winfo in witnesses.items():
         ck = winfo["componentId"].removeprefix("component:") if winfo["componentId"] else ""
         if not ck:
@@ -1367,9 +1190,18 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             if tok in exact_to_assump:
                 matched_a.update(exact_to_assump[tok])
             elif "." in tok:
-                two = ".".join(tok.split(".")[-2:])
-                if two in exact_to_assump:
-                    matched_a.update(exact_to_assump[two])
+                parts = tok.split(".")
+                cands = [
+                    ".".join(parts[-2:]),
+                    tok.rsplit(".", 1)[0],
+                    parts[-2],
+                ]
+                if len(parts) >= 3:
+                    cands.append(".".join(parts[-3:-1]))
+                for cand in cands:
+                    if cand in exact_to_assump:
+                        matched_a.update(exact_to_assump[cand])
+                        break
         for aname in matched_a:
             comp_witness_assumps[ck].add(aname)
             if wkind == "via_certified_program":
@@ -1377,7 +1209,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             elif wkind == "gap":
                 comp_witness_gap_assumps[ck].add(aname)
 
-    direct_certified_module_total = 0
+    direct_ppt_module_total = 0
     for ck in sorted(comp_mods):
         mods = sorted(comp_mods[ck])
         headings = [mod_info[m]["heading"] for m in mods if mod_info[m]["heading"]]
@@ -1389,16 +1221,17 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             (mod_info[m]["doc"] for m in mods if mod_info[m]["doc"]), ""
         )
 
-        # PPT status aggregation.
+        # Probabilistic PPT certification status (strictly distinct from deterministic polytime).
         w_ids = sorted(set(witness_by_comp.get(ck, [])))
         w_via = sum(1 for wid in w_ids if witnesses[wid]["kind"] == "via_certified_program")
         w_gap = sum(1 for wid in w_ids if witnesses[wid]["kind"] == "gap")
         w_exempt = sum(1 for wid in w_ids if witnesses[wid]["kind"] == "exempt")
-        direct_cert_mods = sum(1 for m in mods if mod_info[m]["directCerts"])
-        direct_certified_module_total += direct_cert_mods
+        direct_ppt_mods = sum(1 for m in mods if mod_info[m]["directPPTCerts"])
+        det_poly_mods = sum(1 for m in mods if mod_info[m]["detPolyCerts"])
+        direct_ppt_module_total += direct_ppt_mods
         if w_gap > 0:
             ppt_status = "gap"
-        elif w_via > 0 or direct_cert_mods > 0:
+        elif w_via > 0 or direct_ppt_mods > 0:
             ppt_status = "certified"
         elif w_exempt > 0:
             ppt_status = "exempt"
@@ -1424,7 +1257,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
         else:
             test_cov = "untested"
 
-        # Collect direct assumption references across constituent modules.
+        # Collect direct theorem-hypothesis assumption references across constituent modules.
         for m in mods:
             for aname in mod_info[m]["assumpRefs"]:
                 if m not in comp_direct_assumps[ck][aname]:
@@ -1434,6 +1267,14 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
                 comp_direct_assumps[ck][aname].append(primary_mod)
 
         nid = f"component:{ck}"
+        ppt_stats: dict[str, int] = {
+            "directModules": direct_ppt_mods,
+            "viaCertified": w_via,
+            "gap": w_gap,
+            "exempt": w_exempt,
+        }
+        if det_poly_mods:
+            ppt_stats["polyTimeModules"] = det_poly_mods
         node_obj: dict = {
             "id": nid,
             "title": title,
@@ -1445,12 +1286,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             "modules": mods,
             "moduleCount": len(mods),
             "pptStatus": ppt_status,
-            "pptStats": {
-                "directModules": direct_cert_mods,
-                "viaCertified": w_via,
-                "gap": w_gap,
-                "exempt": w_exempt,
-            },
+            "pptStats": ppt_stats,
             "testCoverage": test_cov,
             "testCount": len(tests_list),
             "inDegree": 0,
@@ -1493,7 +1329,6 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             else "tested" if a_tests
             else "untested"
         )
-        # Assumptions inherit PPT status from their defining component if any.
         def_node = nodes_by_id.get(f"component:{def_comp}") if def_comp else None
         a_ppt = def_node["pptStatus"] if def_node else "unmapped"
         anode: dict = {
@@ -1538,7 +1373,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
         nodes_by_id[nid] = anode
 
     # 10. Build directed edges:
-    #   (a) assumption -> component (`assumes` or `reduction`)
+    #   (a) assumption -> component (`reduction`, `reduction-gap`, or `assumes`)
     #   (b) component -> component (`import`, derived from Lean module imports)
     edges_list: list[dict] = []
     valid_ids = set(nodes_by_id.keys())
@@ -1547,9 +1382,14 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
         dst_id = f"component:{ck}"
         if dst_id not in valid_ids:
             continue
-        dst_node = nodes_by_id[dst_id]
         w_via_assumps = comp_witness_via_assumps.get(ck, set())
         w_gap_assumps = comp_witness_gap_assumps.get(ck, set())
+        via_mods = comp_via_mods.get(ck, set())
+        gap_mods = comp_gap_mods.get(ck, set())
+        # If a gap witness lives in `ck` with no specific assumption matched in `why`/`headline`
+        # AND `ck` has no `via_certified_program` entries (e.g. ML-DSA QROM signing gap), flag
+        # concrete assumptions in the gap component only when they lack a separate `via` witness.
+        unscoped_gap_comp = bool(gap_mods) and not w_gap_assumps and not via_mods
         for aname in sorted(comp_direct_assumps[ck]):
             src_id = f"assumption:{aname}"
             if src_id not in valid_ids:
@@ -1557,12 +1397,14 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             src_node = nodes_by_id[src_id]
             ev_mods = sorted(comp_direct_assumps[ck][aname])
             is_vocab = src_node.get("assumptionStatus") == "vocabulary"
-            has_colocated_cert = any(bool(mod_info[m]["directCerts"]) for m in ev_mods if m in mod_info)
+            in_gap_mod = any(m in gap_mods for m in ev_mods)
+            in_via_mod = any(m in via_mods for m in ev_mods)
+            has_colocated_ppt = any(bool(mod_info[m]["directPPTCerts"]) for m in ev_mods if m in mod_info)
             if is_vocab:
                 ekind = "assumes"
-            elif aname in w_gap_assumps or (dst_node["pptStatus"] == "gap" and (has_colocated_cert or dst_node["pptStats"]["gap"] > 0)):
+            elif aname in w_gap_assumps or in_gap_mod or (unscoped_gap_comp and aname not in w_via_assumps):
                 ekind = "reduction-gap"
-            elif aname in w_via_assumps or has_colocated_cert:
+            elif aname in w_via_assumps or in_via_mod or has_colocated_ppt:
                 ekind = "reduction"
             else:
                 ekind = "assumes"
@@ -1585,9 +1427,6 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
                 if sm not in comp_edge_mods[pair]:
                     comp_edge_mods[pair].append(sm)
 
-    # Deduplicate mutual pairs deterministically and compute acyclic DAG orientation.
-    # Establish a canonical node rank: (tier_order, -out_reach_hint, id) so DAG layout never loops.
-    # First resolve any 2-cycles by choosing lower-to-higher tier, then higher import weight, then id.
     comp_edges_raw: list[tuple[str, str, list[str]]] = []
     seen_pairs: set[tuple[str, str]] = set()
     for (u, v), ev in sorted(comp_edge_mods.items()):
@@ -1599,7 +1438,6 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             seen_pairs.add((v, u))
             tu = TIER_ORDER[nodes_by_id[f"component:{u}"]["tier"]]
             tv = TIER_ORDER[nodes_by_id[f"component:{v}"]["tier"]]
-            # Prefer lower tier -> higher tier, then stronger weight, then deterministic name.
             if (tu, -len(ev), u) <= (tv, -len(rev_ev), v):
                 comp_edges_raw.append((u, v, sorted(ev)))
             else:
@@ -1608,7 +1446,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             seen_pairs.add((u, v))
             comp_edges_raw.append((u, v, sorted(ev)))
 
-    # Break any remaining longer cycle deterministically using Kahn-style ordering on components.
+    # Break any remaining longer cycle deterministically using Kahn ordering on components.
     adj_tmp: dict[str, list[str]] = defaultdict(list)
     indeg_tmp: dict[str, int] = {ck: 0 for ck in comp_mods}
     for u, v, _ in comp_edges_raw:
@@ -1638,7 +1476,6 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
                         if indeg_tmp[nxt] == 0:
                             q.append(nxt)
         else:
-            # Pick deterministic lowest-tier, lowest-indegree node to break cycle cleanly.
             pick = min(
                 remaining,
                 key=lambda ck: (
@@ -1672,43 +1509,20 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
 
     edges_list.sort(key=lambda e: (e["source"], e["target"], e["kind"]))
 
-    # Compute exact module-level transitive assumption cones (eliminating component-quotient
-    # false transitivity when a component shares a common utility module).
-    mod_assump_cone_cache: dict[str, frozenset[str]] = {}
-    visiting_mods: set[str] = set()
-
-    def _exact_mod_assumps(sm: str) -> frozenset[str]:
-        cached = mod_assump_cone_cache.get(sm)
-        if cached is not None:
-            return cached
-        if sm in visiting_mods or sm not in mod_info:
-            return frozenset()
-        visiting_mods.add(sm)
-        acc = set(mod_info[sm]["assumpRefs"])
-        for imp in mod_info[sm]["imports"]:
-            if imp in mod_info:
-                acc.update(_exact_mod_assumps(imp))
-        visiting_mods.remove(sm)
-        res = frozenset(acc)
-        mod_assump_cone_cache[sm] = res
-        return res
-
+    # Compute exact assumption cones per component:
+    # A component's exact assumptions are its direct theorem-hypothesis assumptions (both concrete
+    # and vocabulary, keeping UI cones and `transitiveDependentCount` 100% consistent) — never
+    # blindly inheriting unrelated assumptions from utility files imported only for shared types!
     exact_dep_counts: dict[str, int] = defaultdict(int)
-    for ck, mods in sorted(comp_mods.items()):
+    for ck in sorted(comp_mods):
         nid = f"component:{ck}"
         nd = nodes_by_id[nid]
-        exact_set: set[str] = set(nd.get("directAssumptions", ()))
-        for m in mods:
-            for aname in _exact_mod_assumps(m):
-                aid = f"assumption:{aname}"
-                if aid in valid_ids:
-                    exact_set.add(aid)
-        non_vocab_exact = sorted(
-            aid for aid in exact_set
-            if nodes_by_id[aid].get("assumptionStatus") != "vocabulary"
+        exact_all = sorted(
+            aid for aid in nd.get("directAssumptions", ())
+            if aid in valid_ids
         )
-        nd["exactAssumptions"] = non_vocab_exact
-        for aid in exact_set:
+        nd["exactAssumptions"] = exact_all
+        for aid in exact_all:
             exact_dep_counts[aid] += 1
 
     # Compute degrees and adjacency on acyclic edges for downstream/upstream counts.
@@ -1746,7 +1560,10 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
     for nid, nd in sorted(nodes_by_id.items()):
         if nd["tier"] != "standard":
             continue
-        trans_assumps = nd.get("exactAssumptions", [])
+        non_vocab_assumps = [
+            aid for aid in nd.get("exactAssumptions", [])
+            if nodes_by_id[aid].get("assumptionStatus") != "vocabulary"
+        ]
         standards_out.append({
             "nodeId": nid,
             "title": nd["title"],
@@ -1756,7 +1573,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             "pptStatus": nd["pptStatus"],
             "testCoverage": nd["testCoverage"],
             "directAssumptions": nd.get("directAssumptions", []),
-            "transitiveAssumptions": trans_assumps,
+            "transitiveAssumptions": non_vocab_assumps,
             "resultCount": len(nd.get("results", [])),
         })
     standards_out.sort(key=lambda s: (-len(s["transitiveAssumptions"]), -s["moduleCount"], s["title"]))
@@ -1779,6 +1596,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
         if k in baseline_kinds:
             baseline_kinds[k] += 1
 
+    standard_rows = [a for a in assumptions_raw if a["status"] == "standard"]
     summary = {
         "totalNodes": len(nodes_list),
         "totalEdges": len(edges_list),
@@ -1788,11 +1606,11 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
         "tierCounts": tier_counts,
         "assumptionCounts": {
             "total": len(assumptions_raw),
-            "standard": sum(1 for a in assumptions_raw if a["status"] == "standard"),
+            "standard": len(standard_rows),
             "novel": sum(1 for a in assumptions_raw if a["status"] == "novel"),
             "vocabulary": sum(1 for a in assumptions_raw if a["status"] == "vocabulary"),
-            "locatorVerified": sum(1 for a in assumptions_raw if a["locatorVerified"]),
-            "locatorUnverified": sum(1 for a in assumptions_raw if not a["locatorVerified"]),
+            "locatorVerified": sum(1 for a in standard_rows if a["locatorVerified"] is True),
+            "locatorUnverified": sum(1 for a in assumptions_raw if a["locatorVerified"] is False),
             "withNonvacuity": sum(1 for a in assumptions_raw if a["nonvacuityFile"]),
         },
         "pptCounts": {
@@ -1801,7 +1619,7 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             "baselineViaCertified": baseline_kinds["via_certified_program"],
             "baselineGap": baseline_kinds["gap"],
             "baselineExempt": baseline_kinds["exempt"],
-            "directCertifiedModules": direct_certified_module_total,
+            "directCertifiedModules": direct_ppt_module_total,
         },
         "testCounts": {
             **test_file_stats,
@@ -2017,6 +1835,7 @@ and downstream dependents.</p>
       <span class="cg-legend-item"><span class="cg-line-swatch" style="border-top:2px dashed var(--s7);background:transparent;height:0"></span>Assumes</span>
       <span class="cg-legend-item"><span class="cg-line-swatch" style="background:var(--good)"></span>Certified PPT reduction</span>
       <span class="cg-legend-item"><span class="cg-line-swatch" style="background:var(--critical)"></span>PPT gap reduction</span>
+      <span class="cg-legend-item"><span class="cg-line-swatch" style="border-top:2px dotted var(--s7);background:transparent;height:0"></span>Transitive (focus)</span>
       <span class="cg-legend-item"><span class="cg-line-swatch" style="background:var(--axis)"></span>Module import</span>
     </div>
   </section>
@@ -2054,12 +1873,11 @@ def write_crypto_graph_page(
     agents: bool = False,
     stats: bool = False,
 ) -> Path:
-    """Generate `crypto-graph.html` in `out_dir` and ensure required static assets are copied."""
+    """Generate `crypto-graph.html` in `out_dir` and refresh required static assets."""
     out_dir = Path(out_dir)
     repo_root = Path(repo_root).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Always keep crypto-graph.js and shared viz.css / viz.js fresh (matching pages.build).
     for asset in ("crypto-graph.js", "viz.css", "viz.js"):
         src = ASSETS / asset
         if src.is_file():
@@ -2072,7 +1890,7 @@ def write_crypto_graph_page(
         "repoUrl": repo_url,
         "apiRoot": "../",
         "libRoot": "CslibFrontier",
-        "areas": DEFAULT_AREAS,
+        "areas": SITE_AREAS,
         "lean": lean,
         "prs": prs,
         "agents": agents,

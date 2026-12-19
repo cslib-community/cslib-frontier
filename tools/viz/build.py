@@ -218,9 +218,10 @@ def main() -> int:
     if args.fetch_agent_activity and (not args.fetch_prs or args.prs_json or not github_prs.token()):
         ap.error("--fetch-agent-activity needs --fetch-prs with a GitHub token")
 
+    if args.only and "crypto_graph" in args.only and args.ref != "HEAD":
+        ap.error("--only crypto_graph reads the working tree and requires --ref HEAD")
+
     if args.only == ["crypto_graph"]:
-        if args.ref != "HEAD":
-            ap.error("--only crypto_graph reads the working tree and requires --ref HEAD")
         t0 = time.time()
         repo_root = crypto_graph.resolve_repo_root(args.repo)
         out_html = crypto_graph.write_crypto_graph_page(
@@ -343,25 +344,26 @@ def main() -> int:
     t = time.time()
     written = pages.build(args.out, H, census, charts, SECTIONS, args.repo_url, pr_recs, agents,
                           stats_data=stats_data)
-    head = H.commits[-1]
-    if args.ref != "HEAD":
-        print("warning: crypto-graph.html scans the working tree; stamping working-tree HEAD",
-              file=sys.stderr, flush=True)
-        cg_sha, cg_time = None, None
-    else:
-        cg_sha, cg_time = head.sha, head.time
-    cg_path = crypto_graph.write_crypto_graph_page(
-        args.out,
-        H.repo,
-        sha=cg_sha,
-        timestamp=cg_time,
-        repo_url=args.repo_url,
-        lean=bool(census),
-        prs=pr_recs is not None,
-        agents=agents is not None,
-        stats=stats_data is not None,
-    )
-    written.append(cg_path)
+    if args.only is None or "crypto_graph" in args.only:
+        head = H.commits[-1]
+        if args.ref != "HEAD":
+            print("warning: crypto-graph.html scans the working tree; stamping working-tree HEAD",
+                  file=sys.stderr, flush=True)
+            cg_sha, cg_time = None, None
+        else:
+            cg_sha, cg_time = head.sha, head.time
+        cg_path = crypto_graph.write_crypto_graph_page(
+            args.out,
+            H.repo,
+            sha=cg_sha,
+            timestamp=cg_time,
+            repo_url=args.repo_url,
+            lean=bool(census),
+            prs=pr_recs is not None,
+            agents=agents is not None,
+            stats=stats_data is not None,
+        )
+        written.append(cg_path)
     print(f"pages: {', '.join(p.name for p in written)} ({time.time() - t:.1f}s)", flush=True)
     return 0
 

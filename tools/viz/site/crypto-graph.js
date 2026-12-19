@@ -81,7 +81,7 @@
     const cls = st === "novel" ? "cg-badge-novel" : st === "standard" ? "cg-badge-assump" : "";
     const loc = n.locatorVerified === false
       ? ' <span class="cg-badge cg-badge-gap">Locator unverified</span>'
-      : n.locatorVerified === true
+      : n.locatorVerified === true && st === "standard"
         ? ' <span class="cg-badge cg-badge-good">✓ Locator verified</span>'
         : "";
     return `<span class="cg-badge ${cls}">${esc(st)}</span>${loc}`;
@@ -131,6 +131,20 @@
     const tc = S.testCounts || {};
     const tiers = S.tierCounts || {};
     const compCount = (tiers.primitive || 0) + (tiers.protocol || 0) + (tiers.standard || 0);
+    const stdTagsList = [];
+    const seenStdTag = new Set();
+    STANDARDS.forEach((s) => {
+      (s.standardTags || []).forEach((tag) => {
+        if (!seenStdTag.has(tag)) {
+          seenStdTag.add(tag);
+          stdTagsList.push(tag);
+        }
+      });
+    });
+    const stdNote = stdTagsList.length
+      ? stdTagsList.slice(0, 6).join(", ") + (stdTagsList.length > 6 ? "…" : "")
+      : "No standards tagged";
+    const unvNote = ac.locatorUnverified ? ` · ${int(ac.locatorUnverified)} unverified` : "";
     const tiles = [
       {
         label: "Crypto components",
@@ -142,13 +156,13 @@
         label: "Named hardness assumptions",
         value: int(ac.total || 0),
         delta: `<b>${int(ac.standard || 0)}</b> standard · <b>${int(ac.novel || 0)}</b> novel`,
-        note: `${int(ac.vocabulary || 0)} vocabulary · ${int(ac.locatorVerified || 0)}/${int(ac.total || 0)} locators verified`,
+        note: `${int(ac.vocabulary || 0)} vocabulary · ${int(ac.locatorVerified || 0)}/${int(ac.standard || 0)} standard locators verified${unvNote}`,
       },
       {
         label: "Standards & specs",
         value: int(S.standardsCount || 0),
         delta: `<b>${int(S.registeredResultsCount || 0)}</b> registered crypto results`,
-        note: "FIPS 202–206, HQC, RFC 9497/9591/9180/8017, BIP-32/327…",
+        note: stdNote,
       },
       {
         label: "PPT reduction certification",
@@ -215,22 +229,30 @@
   const tableWrap = document.getElementById("cg-table-wrap");
   const detailEl = document.getElementById("cg-detail");
 
+  const VALID_TIERS = new Set(["all", "standards_protocols", "standard", "protocol", "primitive", "assumption"]);
+  const VALID_PPTS = new Set(["all", "certified", "gap", "exempt", "unmapped"]);
+  const VALID_TESTS = new Set(["all", "vectors", "tested", "untested"]);
+  const VALID_ASTATUS = new Set(["standard", "novel", "vocabulary"]);
+
   function syncHash() {
+    const astatusKey = [...state.astatus].sort().join(",");
+    const astatusParam = astatusKey === "novel,standard"
+      ? ""
+      : state.astatus.size === 0
+        ? "none"
+        : astatusKey;
     V.setHash({
       node: state.selected || "",
       q: state.q,
       tier: state.tier === "all" ? "" : state.tier,
       ppt: state.ppt === "all" ? "" : state.ppt,
       tests: state.tests === "all" ? "" : state.tests,
+      astatus: astatusParam,
       view: state.view === "dag" ? "" : state.view,
       focus: state.focus ? "" : "0",
       dir: state.vertical ? "tb" : "",
     });
   }
-
-  const VALID_TIERS = new Set(["all", "standards_protocols", "standard", "protocol", "primitive", "assumption"]);
-  const VALID_PPTS = new Set(["all", "certified", "gap", "exempt", "unmapped"]);
-  const VALID_TESTS = new Set(["all", "vectors", "tested", "untested"]);
 
   function restoreHash() {
     const h = V.getHash();
@@ -248,6 +270,14 @@
     if (h.tier && VALID_TIERS.has(h.tier)) state.tier = h.tier;
     if (h.ppt && VALID_PPTS.has(h.ppt)) state.ppt = h.ppt;
     if (h.tests && VALID_TESTS.has(h.tests)) state.tests = h.tests;
+    if (typeof h.astatus === "string" && h.astatus) {
+      if (h.astatus === "none") {
+        state.astatus = new Set();
+      } else {
+        const parsed = h.astatus.split(",").filter((t) => VALID_ASTATUS.has(t));
+        if (parsed.length) state.astatus = new Set(parsed);
+      }
+    }
     if (h.view === "table") state.view = "table";
     if (h.focus === "0") state.focus = false;
     if (h.dir === "tb") state.vertical = true;
@@ -308,15 +338,8 @@
     }
     const terms = state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (n.tier === "assumption") {
-      if (state.astatus.size === 0) return false;
-      if (!state.astatus.has(n.assumptionStatus)) {
-        if (!terms.length && state.selected !== n.id) return false;
-        if (terms.length && state.selected !== n.id) {
-          const hay = searchHay.get(n.id) || "";
-          for (let i = 0; i < terms.length; i++) {
-            if (!hay.includes(terms[i])) return false;
-          }
-        }
+      if (state.selected !== n.id && !state.astatus.has(n.assumptionStatus)) {
+        return false;
       }
     }
     if (state.ppt !== "all" && n.pptStatus !== state.ppt) return false;
@@ -657,7 +680,9 @@
       let sub = "";
       if (n.tier === "assumption") {
         const st = n.assumptionStatus || "standard";
-        const loc = n.locatorVerified === false ? " · !loc" : " · ✓loc";
+        const loc = n.locatorVerified === false
+          ? " · !loc"
+          : (n.locatorVerified === true && st === "standard" ? " · ✓loc" : "");
         sub = `${st}${loc} · ${int(n.outDegree)} deps`;
       } else {
         const pptTok = n.pptStatus === "certified" ? "✓PPT" : n.pptStatus === "gap" ? "!GAP" : n.pptStatus === "exempt" ? "○EX" : "·";
@@ -666,11 +691,14 @@
       }
       const subColor = n.pptStatus === "gap" ? "var(--critical)" : "var(--muted)";
 
+      const locTip = n.locatorVerified === false
+        ? " (locator unverified)"
+        : (n.locatorVerified === true && n.assumptionStatus === "standard" ? " (locator verified)" : "");
       const tipLines = [
         n.title,
         `${TIER_LABEL[n.tier]} · ${n.category}`,
         n.tier === "assumption"
-          ? `Status: ${n.assumptionStatus}${n.locatorVerified === false ? " (locator unverified)" : " (locator verified)"}`
+          ? `Status: ${n.assumptionStatus}${locTip}`
           : `PPT: ${n.pptStatus} · Tests: ${n.testCoverage} (${int(n.testCount || 0)}) · Modules: ${int(n.moduleCount)}`,
         n.docstring ? n.docstring.slice(0, 140) : "",
         "Click to inspect reduction cone",
@@ -911,9 +939,12 @@
           `</div>`;
       }).join("");
     } else if ((ps.directModules || 0) > 0) {
-      pptHtml += `<p class="small muted" style="margin:0">Directly certified by efficiency witness theorems in ${int(ps.directModules)} Lean module(s); no uncertified baseline entries.</p>`;
+      pptHtml += `<p class="small muted" style="margin:0">Directly certified by probabilistic PPT witness theorems in ${int(ps.directModules)} Lean module(s); no uncertified baseline entries.</p>`;
     } else {
       pptHtml += `<p class="small muted" style="margin:0">No baseline reduction witness entries recorded for this node.</p>`;
+    }
+    if ((ps.polyTimeModules || 0) > 0) {
+      pptHtml += `<p class="small muted" style="margin:4px 0 0">Deterministic polynomial-time bounds in ${int(ps.polyTimeModules)} module(s) (tracked separately from probabilistic PPT reduction certificates).</p>`;
     }
 
     // Upstream assumptions
