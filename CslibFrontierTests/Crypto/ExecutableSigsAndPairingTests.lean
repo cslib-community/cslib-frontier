@@ -718,22 +718,24 @@ example :
     let w₁ : Witness (ZMod 7) 7 2 := ⟨signVal params7 3 ![2, 6] 5 4, ![2, 6]⟩
     w₀.sig.A ≠ w₁.sig.A ∧
       Game.IndistinguishableWithin
-        (bbsCredMultiUnlinkGame params7 D ι7 stmt ![w₀, w₀])
-        (bbsCredMultiUnlinkGame params7 D ι7 stmt ![w₀, w₁])
+        (bbsCredStaticHVMultiUnlinkGame params7 D ι7 stmt ![w₀, w₀])
+        (bbsCredStaticHVMultiUnlinkGame params7 D ι7 stmt ![w₀, w₁])
         (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
       Game.advantage
-        (bbsCredSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₀] (PMF.pure 0)
+        (bbsCredStaticHVSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₀] (PMF.pure 0)
           (bbsCredLinkDistinguisher params7 D ι7 0 1) 0)
-        (bbsCredSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₁] (PMF.pure 0)
+        (bbsCredStaticHVSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₁] (PMF.pure 0)
           (bbsCredLinkDistinguisher params7 D ι7 0 1) 0) = 1 ∧
       Game.advantage
-        (bbsCredSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₀] (PMF.uniformOfFintype (ZMod 7))
-          (bbsCredLinkDistinguisher params7 D ι7 0 1) 0)
-        (bbsCredSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₁] (PMF.uniformOfFintype (ZMod 7))
-          (bbsCredLinkDistinguisher params7 D ι7 0 1) 0) = 1 ∧
+        (bbsCredStaticHVSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₀]
+          (PMF.uniformOfFintype (ZMod 7)) (bbsCredLinkDistinguisher params7 D ι7 0 1) 0)
+        (bbsCredStaticHVSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₁]
+          (PMF.uniformOfFintype (ZMod 7)) (bbsCredLinkDistinguisher params7 D ι7 0 1) 0) = 1 ∧
       ¬ Game.IndistinguishableWithin
-        (bbsCredSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₀] (PMF.uniformOfFintype (ZMod 7)))
-        (bbsCredSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₁] (PMF.uniformOfFintype (ZMod 7)))
+        (bbsCredStaticHVSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₀]
+          (PMF.uniformOfFintype (ZMod 7)))
+        (bbsCredStaticHVSharedBlindingMultiGame params7 D ι7 stmt ![w₀, w₁]
+          (PMF.uniformOfFintype (ZMod 7)))
         (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
   intro ι7 D stmt w₀ w₁
   have hAne : w₀.sig.A ≠ w₁.sig.A := by decide +kernel
@@ -742,13 +744,13 @@ example :
   have hrel₁ : ∀ j : Fin 2, Rel params7 (D j) ((![w₀, w₁] : Fin 2 → _) j) (stmt j) := fun j => by
     fin_cases j <;> decide +kernel
   exact ⟨hAne,
-    bbsCredUnlinkability params7 D ι7 (ZMod.card 7) (by decide) stmt ![w₀, w₀] ![w₀, w₁]
-      hrel₀ hrel₁ _,
+    bbsCredStaticHVMultiUnlinkability params7 D ι7 (ZMod.card 7) (by decide) stmt ![w₀, w₀]
+      ![w₀, w₁] hrel₀ hrel₁ _,
     advantage_bbsCredLinkDistinguisher_sharedBlinding_eq_one params7 D ι7 stmt ![w₀, w₀] ![w₀, w₁]
       (PMF.pure 0) 0 1 rfl hAne 0,
     advantage_bbsCredLinkDistinguisher_sharedBlinding_eq_one params7 D ι7 stmt ![w₀, w₀] ![w₀, w₁]
       (PMF.uniformOfFintype (ZMod 7)) 0 1 rfl hAne 0,
-    not_bbsCredSharedBlinding_unlinkable params7 D ι7 stmt ![w₀, w₀] ![w₀, w₁]
+    not_bbsCredStaticHVSharedBlinding_unlinkable params7 D ι7 stmt ![w₀, w₀] ![w₀, w₁]
       (PMF.uniformOfFintype (ZMod 7)) 0 1 rfl hAne (n₀ := 0) (res₀ := ()) trivial (by norm_num)⟩
 
 private abbrev credTestG₀ : ZMod 7 := 1
@@ -782,32 +784,34 @@ example :
     let commW := encodeCredCommitment primeDecodablePairing.toPairingGroupFamily d7 comm
     let z₁W := encodeCredResponse credTestD z₁
     let z₂W := encodeCredResponse credTestD z₂
-    let forg : CredForgeryWord :=
+    let forg : CredTwoTranscriptForgeryWord :=
       ⟨finsetToMask credTestD, encodeDisclosedNats credTestD disclosed, commW, 1, z₁W, 4, z₂W⟩
     let qFresh := [encodeMsgVector (q := 7) ![4, 5]]
     let qMatch := [encodeMsgVector (q := 7) ![2, 6]]
-    bbsCredPairingCheck primeDecodablePairing d7 2 credTestPKWord forg.disclosedNats
-        commW 1 z₁W = true ∧
+    bbsCredPairingCheck primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord
+        forg.disclosedNats commW 1 z₁W = true ∧
       bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord forg.mask forg.disclosedNats
         commW 1 z₁W = true ∧
       bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord forg.mask forg.disclosedNats
         commW 4 z₂W = true ∧
       maskToFinset 2 forg.mask = credTestD ∧
-      bbsCredUnforgeWin primeDecodablePairing d7 2 credTestPKWord forg qFresh = true ∧
-      bbsCredUnforgeWin primeDecodablePairing d7 2 credTestPKWord forg qMatch = false ∧
+      bbsCredTwoTranscriptUnforgeWin primeDecodablePairing d7 2 credTestPKWord forg qFresh = true ∧
+      bbsCredTwoTranscriptUnforgeWin primeDecodablePairing d7 2 credTestPKWord forg qMatch = false ∧
       bbsCredFresh 2 [false, false] [0, 0] qFresh = false ∧
       bbsCredFresh 2 [false, false] [0, 0] [] = true ∧
-      bbsCredExtractWord primeDecodablePairing d7 2 credTestPKWord forg =
+      bbsCredExtractWord primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord forg =
         (encodeMsgVector credTestMsg, encSigPayloadWord ⟨primeDecodablePairing.G₀.encode d7 sig.A,
           sig.e.val, sig.s.val⟩) ∧
       bbsVectorVerify primeDecodablePairing d7 2 credTestPKWord
-        (bbsCredExtractWord primeDecodablePairing d7 2 credTestPKWord forg).1
-        (bbsCredExtractWord primeDecodablePairing d7 2 credTestPKWord forg).2 = true := by
+        (bbsCredExtractWord primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord forg).1
+        (bbsCredExtractWord primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord forg).2 =
+          true := by
   intro params sig w disclosed r₂ ρ blindedA comm z₁ z₂ commW z₁W z₂W forg qFresh qMatch
-  have hp1 : bbsCredPairingCheck primeDecodablePairing d7 2 credTestPKWord forg.disclosedNats
-      commW 1 z₁W = true :=
-    (bbsCredPairingCheck_encode_iff primeDecodablePairing d7 2 credTestG₀ credTestH₀
-      credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr (by decide +kernel)
+  have hp1 : bbsCredPairingCheck primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord
+      forg.disclosedNats commW 1 z₁W = true :=
+    (bbsCredPairingCheck_encode_iff primeDecodablePairing.toPairingGroupFamily d7 2 credTestG₀
+      credTestH₀ credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr
+      (by decide +kernel)
   have hv1 : bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord forg.mask
       forg.disclosedNats commW 1 z₁W = true := by
     refine (bbsCredVerifyTranscript_encode_iff primeDecodablePairing d7 2 credTestG₀ credTestH₀
@@ -822,11 +826,11 @@ example :
     decide +kernel
   have hextrEq : extract params credTestD (Function.Embedding.refl _) ⟨credTestPK, disclosed⟩ comm
       (1 : ZMod 7) z₁ (4 : ZMod 7) z₂ = w := by decide +kernel
-  have hextr : bbsCredExtractWord primeDecodablePairing d7 2 credTestPKWord forg =
-      (encodeMsgVector credTestMsg, encSigPayloadWord ⟨primeDecodablePairing.G₀.encode d7 sig.A,
-        sig.e.val, sig.s.val⟩) := by
-    have h := bbsCredExtractWord_encode primeDecodablePairing d7 2 credTestG₀ credTestH₀ credTestH
-      credTestPK credTestD disclosed comm (by decide : (1 : ZMod 7) ≠ 4) z₁ z₂
+  have hextr : bbsCredExtractWord primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord
+      forg = (encodeMsgVector credTestMsg,
+        encSigPayloadWord ⟨primeDecodablePairing.G₀.encode d7 sig.A, sig.e.val, sig.s.val⟩) := by
+    have h := bbsCredExtractWord_encode primeDecodablePairing.toPairingGroupFamily d7 2 credTestG₀
+      credTestH₀ credTestH credTestPK credTestD disclosed comm (by decide : (1 : ZMod 7) ≠ 4) z₁ z₂
     rw [hextrEq] at h
     exact h
   have hvecV : bbsVectorVerify primeDecodablePairing d7 2 credTestPKWord
@@ -839,7 +843,7 @@ example :
       simp only [bbsCredFresh, qFresh, List.all_cons, List.all_nil, Bool.and_true]
       rw [encodeMsgVector, natListDecoder.decode_enc]
       decide
-    simp only [bbsCredUnforgeWin, hfr, Bool.and_true]
+    simp only [bbsCredTwoTranscriptUnforgeWin, hfr, Bool.and_true]
     rw [show forg.c₁Nat = 1 from rfl, show forg.c₂Nat = 4 from rfl,
       show forg.comm = commW from rfl, show forg.z₁ = z₁W from rfl,
       show forg.z₂ = z₂W from rfl, hv1, hv2]
@@ -848,7 +852,7 @@ example :
       simp only [bbsCredFresh, qMatch, List.all_cons, List.all_nil, Bool.and_true]
       rw [encodeMsgVector, natListDecoder.decode_enc]
       decide
-    simp [bbsCredUnforgeWin, hfr]
+    simp [bbsCredTwoTranscriptUnforgeWin, hfr]
   · simp only [bbsCredFresh, qFresh, List.all_cons, List.all_nil, Bool.and_true]
     rw [encodeMsgVector, natListDecoder.decode_enc]
     decide
@@ -911,7 +915,7 @@ example :
       pkPayloadDecoder.decode_enc]
     simp [primeDecodablePairing, d7]
 
-private def zmod7CredForgerFromInput (inp : List Bool) : CredForgeryWord :=
+private def zmod7CredForgerFromInput (inp : List Bool) : CredTwoTranscriptForgeryWord :=
   match pkPayloadDecoder.decode (dropDelimited inp) with
   | none => ⟨[], [], ⟨[], []⟩, 0, ⟨0, 0, 0, []⟩, 1, ⟨0, 0, 0, []⟩⟩
   | some pk =>
@@ -919,43 +923,44 @@ private def zmod7CredForgerFromInput (inp : List Bool) : CredForgeryWord :=
     ⟨[true, false], [0, 0], ⟨pk.triple.g₀Word, []⟩,
      0, ⟨0, 0, 0, [0, 0]⟩, 1, ⟨eNat, 0, 0, [0, 0]⟩⟩
 
-/-- Concrete adaptive `1`-query DLog credential forger on `zmod7DecodablePairing` (`q = 7`,
-`r = 2`): queries the credential-issuance oracle on `![1, 1]`, reads `x` from `pkWord`, and emits
-two accepting selective-disclosure transcripts (`c₁ = 0`, `c₂ = 1`) disclosing attribute `0 = 0`
-for the fresh credential on `![0, 0]`. -/
-private def zmod7RealCredForger : CredForger := fun _ inp => do
+/-- Concrete adaptive `1`-query DLog two-transcript credential forger on `zmod7DecodablePairing`
+(`q = 7`, `r = 2`): queries the credential-issuance oracle on `![1, 1]`, reads `x` from `pkWord`,
+and emits two accepting selective-disclosure transcripts (`c₁ = 0`, `c₂ = 1`) disclosing attribute
+`0 = 0` for the fresh credential on `![0, 0]`. -/
+private def zmod7RealCredForger : CredTwoTranscriptForger := fun _ inp => do
   let _ ← List.take 1 <$> ProbOracleComp.query ((), encodeMsgVector (q := 7) ![1, 1])
   return zmod7CredForgerFromInput inp
 
 private theorem isOraclePPT_zmod7RealCredForger :
-    IsOraclePPT encCredForgeryWord zmod7RealCredForger := by
+    IsOraclePPT encCredTwoTranscriptForgeryWord zmod7RealCredForger := by
   have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun _ : ℕ × List Bool =>
         List.take 1 <$> ProbOracleComp.query ((), encodeMsgVector (q := 7) ![1, 1])) :=
     IsOraclePPTOn.query_take () (ComputableInPolyTime.const _) (ComputableInPolyTime.const 1)
-  have hfrom : ComputableInPolyTime zmod7CredForgerFromInput encBits encCredForgeryWord := by
+  have hfrom : ComputableInPolyTime zmod7CredForgerFromInput encBits
+      encCredTwoTranscriptForgeryWord := by
     have _ := Internal.DecoderWords.dropDelimited_degree.computableInPolyTime
     have _ := pkPayloadDecoder.computable
     have _ := Decoder.nat.computableInPolyTime
     realize_ppt [zmod7CredForgerFromInput]
   have hpost : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => zmod7CredForgerFromInput (Prod.snd (Prod.fst p)))
-      (encProd (encProd encUnary encBits) encBits) encCredForgeryWord :=
+      (encProd (encProd encUnary encBits) encBits) encCredTwoTranscriptForgeryWord :=
     hfrom.comp ((ComputableInPolyTime.snd encUnary encBits).comp (ComputableInPolyTime.fst _ _))
   exact (hq.bind_with hpost.isPPTOn.isOraclePPTOn).isOraclePPT
 
-private theorem bbsCredUnforgeWin_zmod7RealCredForger (g₀ h₀ : ZMod 7) (h : Fin 2 → ZMod 7)
-    (x : ZMod 7) :
+private theorem bbsCredTwoTranscriptUnforgeWin_zmod7RealCredForger (g₀ h₀ : ZMod 7)
+    (h : Fin 2 → ZMod 7) (x : ZMod 7) :
     let pkWord := encPKPayloadWord ⟨⟨zmod7DecodablePairing.G₀.encode () g₀,
       zmod7DecodablePairing.G₀.encode () h₀,
       List.ofFn fun i => zmod7DecodablePairing.G₀.encode () (h i)⟩,
       zmod7DecodablePairing.G₁.encode () (x • zmod7DecodablePairing.G₁.generator ())⟩
     let eNat := (7 + 1 - ofBits (zmod7DecodablePairing.G₁.encode ()
       (x • zmod7DecodablePairing.G₁.generator ())) % 7) % 7
-    let forg : CredForgeryWord :=
+    let forg : CredTwoTranscriptForgeryWord :=
       ⟨[true, false], [0, 0], ⟨zmod7DecodablePairing.G₀.encode () g₀, []⟩,
        0, ⟨0, 0, 0, [0, 0]⟩, 1, ⟨eNat, 0, 0, [0, 0]⟩⟩
-    bbsCredUnforgeWin zmod7DecodablePairing () 2 pkWord forg
+    bbsCredTwoTranscriptUnforgeWin zmod7DecodablePairing () 2 pkWord forg
       [encodeMsgVector (q := 7) ![1, 1]] = true := by
   intro pkWord eNat forg
   let D : Finset (Fin 2) := {0}
@@ -1015,31 +1020,34 @@ private theorem bbsCredUnforgeWin_zmod7RealCredForger (g₀ h₀ : ZMod 7) (h : 
     rw [encodeMsgVector, natListDecoder.decode_enc]
     dsimp only [forg]
     decide
-  simp only [bbsCredUnforgeWin, hfr, hv0, hv1, Bool.and_true]
+  simp only [bbsCredTwoTranscriptUnforgeWin, hfr, hv0, hv1, Bool.and_true]
   rfl
 
 /-- Non-vacuity and pairing-check separation witnesses:
-1. Pairing-dropped game `bbsCredUnforgeNoPairingGame` is broken with exact probability `1` by
-   `bbsCredNoPairingForger 2` (and fails asymptotic unforgeability).
-2. The real game `bbsCredUnforgeFixed` (with full pairing verification and adaptive query logging)
-   is non-vacuous: `zmod7RealCredForger` is `IsOraclePPT` and wins with exact probability `1` on
-   `zmod7DecodablePairing`, forcing `bbsCredForgerToVectorForger` to win `bbsVectorEufCmaFixed`
-   with exact probability `1` via `bbsCredUnforgeFixed_mass_le`. -/
+1. Pairing-dropped game `bbsCredTwoTranscriptUnforgeNoPairingGame` is broken with exact
+   probability `1` by `bbsCredNoPairingForger 2` (and fails asymptotic unforgeability).
+2. The real game `bbsCredTwoTranscriptUnforgeFixed` (with full pairing verification and adaptive
+   query logging) is non-vacuous: `zmod7RealCredForger` is `IsOraclePPT` and wins with exact
+   probability `1` on `zmod7DecodablePairing`, forcing `bbsCredForgerToVectorForger` to win
+   `bbsVectorEufCmaFixed` with exact probability `1` via
+   `bbsCredTwoTranscriptUnforgeFixed_mass_le`. -/
 example (n : ℕ) :
-    Game.succProbability (bbsCredUnforgeNoPairingGame primeDecodablePairing (fun _ => PMF.pure d7)
-      2 (bbsCredNoPairingForger 2) n) = 1 ∧
-    (¬ ∀ A : CredForger, IsOraclePPT encCredForgeryWord A →
+    Game.succProbability (bbsCredTwoTranscriptUnforgeNoPairingGame primeDecodablePairing
+      (fun _ => PMF.pure d7) 2 (bbsCredNoPairingForger 2) n) = 1 ∧
+    (¬ ∀ A : CredTwoTranscriptForger, IsOraclePPT encCredTwoTranscriptForgeryWord A →
       Negligible fun k =>
         Game.succProbability
-          (bbsCredUnforgeNoPairingGame primeDecodablePairing (fun _ => PMF.pure d7) 2 A k)) ∧
-    IsOraclePPT encCredForgeryWord zmod7RealCredForger ∧
-    Game.succProbability (bbsCredUnforgeFixed zmod7DecodablePairing () 2 zmod7RealCredForger n) =
-      1 ∧
+          (bbsCredTwoTranscriptUnforgeNoPairingGame primeDecodablePairing
+            (fun _ => PMF.pure d7) 2 A k)) ∧
+    IsOraclePPT encCredTwoTranscriptForgeryWord zmod7RealCredForger ∧
+    Game.succProbability
+      (bbsCredTwoTranscriptUnforgeFixed zmod7DecodablePairing () 2 zmod7RealCredForger n) = 1 ∧
     Game.succProbability (bbsVectorEufCmaFixed zmod7DecodablePairing () 2
-      (bbsCredForgerToVectorForger zmod7DecodablePairing 2 zmod7RealCredForger) n) = 1 := by
-  have hrealPure : bbsCredUnforgeFixed zmod7DecodablePairing () 2 zmod7RealCredForger n =
-      PMF.pure true := by
-    dsimp only [bbsCredUnforgeFixed]
+      (bbsCredForgerToVectorForger zmod7DecodablePairing.toPairingGroupFamily 2
+        zmod7RealCredForger) n) = 1 := by
+  have hrealPure : bbsCredTwoTranscriptUnforgeFixed zmod7DecodablePairing () 2
+      zmod7RealCredForger n = PMF.pure true := by
+    dsimp only [bbsCredTwoTranscriptUnforgeFixed]
     rw [bbsVectorKeyGen_eval_eq, PMF.bind_map]
     refine (congrArg (PMF.bind _) (funext fun zs => ?_)).trans (PMF.bind_const _ _)
     dsimp only [Function.comp_def, zmod7RealCredForger]
@@ -1051,24 +1059,26 @@ example (n : ℕ) :
       ProbOracleComp.runWith_pure, zmod7CredForgerFromInput, dropDelimited_encProd_encBits,
       pkPayloadDecoder.decode_enc]
     refine (congrArg (PMF.bind _) (funext fun _ => ?_)).trans (PMF.bind_const _ _)
-    exact congrArg PMF.pure (bbsCredUnforgeWin_zmod7RealCredForger
+    exact congrArg PMF.pure (bbsCredTwoTranscriptUnforgeWin_zmod7RealCredForger
       ((zs 0 : ZMod 7) • zmod7DecodablePairing.G₀.generator ())
       ((zs 1 : ZMod 7) • zmod7DecodablePairing.G₀.generator ())
       (fun i : Fin 2 => (zs ⟨i.val + 3, by omega⟩ : ZMod 7) •
         zmod7DecodablePairing.G₀.generator ())
       (zs 2 : ZMod 7))
   have hreal1 : Game.succProbability
-      (bbsCredUnforgeFixed zmod7DecodablePairing () 2 zmod7RealCredForger n) = 1 := by
+      (bbsCredTwoTranscriptUnforgeFixed zmod7DecodablePairing () 2 zmod7RealCredForger n) = 1 := by
     simp [hrealPure, Game.succProbability]
   have hvec1 : Game.succProbability (bbsVectorEufCmaFixed zmod7DecodablePairing () 2
-      (bbsCredForgerToVectorForger zmod7DecodablePairing 2 zmod7RealCredForger) n) = 1 := by
+      (bbsCredForgerToVectorForger zmod7DecodablePairing.toPairingGroupFamily 2
+        zmod7RealCredForger) n) = 1 := by
     refine le_antisymm (Game.succProbability_le_one _) ?_
     rw [← hreal1]
     exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
-      (bbsCredUnforgeFixed_mass_le zmod7DecodablePairing () 2 zmod7RealCredForger n)
-  exact ⟨succProbability_bbsCredUnforgeNoPairingGame_eq_one primeDecodablePairing
+      (bbsCredTwoTranscriptUnforgeFixed_mass_le zmod7DecodablePairing () 2 zmod7RealCredForger n)
+  exact ⟨succProbability_bbsCredTwoTranscriptUnforgeNoPairingGame_eq_one primeDecodablePairing
       (fun _ => PMF.pure d7) 2 n,
-    not_bbsCredUnforgeNoPairing_negligible primeDecodablePairing (fun _ => PMF.pure d7) 2,
+    not_bbsCredTwoTranscriptUnforgeNoPairing_negligible primeDecodablePairing
+      (fun _ => PMF.pure d7) 2,
     isOraclePPT_zmod7RealCredForger, hreal1, hvec1⟩
 
 end CslibFrontierTests.Crypto.BBSPlusCredential
