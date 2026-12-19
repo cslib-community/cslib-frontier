@@ -147,7 +147,7 @@ theorem generator_eq_nodal :
       (Set.mem_Iio.mpr (by rw [orderOf_hqcAlpha]; omega))
       (Set.mem_Iio.mpr (by rw [orderOf_hqcAlpha]; omega)) he
     omega
-  · rw [degree_eq_natDegree hm.ne_zero, hd, List.length_map, length_bytes, card_range]
+  · rw [hd, List.length_map, length_bytes, card_range]
 
 /-- Register encoding with the published bytes, parity first and message last. The register
 subtracts the top cell from the incoming byte, which over the byte field is the specification's
@@ -188,7 +188,7 @@ theorem bmForneyDecode_encode (m : Fin p.messageLength → BinaryField 8)
   unfold encode at *
   rw [p.taps] at h ⊢
   exact SystematicCyclic.bmForneyDecode_encode nodal_monic (by rw [degree_nodal, card_range])
-    p.roots m le_rfl (by rw [orderOf_hqcAlpha]; cases p <;> decide) h
+    p.roots le_rfl m le_rfl (by rw [orderOf_hqcAlpha]; cases p <;> decide) h
 
 end HQCReedSolomonInstance
 end Cslib.Crypto.HQC

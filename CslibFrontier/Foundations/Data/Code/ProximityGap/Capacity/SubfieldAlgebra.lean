@@ -300,7 +300,8 @@ private theorem prod_zmod_X_sub_smul [Algebra (ZMod p) F] (β : F) (hβ : β ≠
     rw [zmod_smul_eq, mul_eq_zero] at h'
     exact sub_eq_zero.1 ((RingHom.injective (ZMod.castHom (dvd_refl p) F))
       (by rw [map_zero]; exact h'.resolve_right hβ))
-  · rw [degree_sub_eq_left_of_degree_lt hlt, degree_X_pow, card_univ, ZMod.card]
+  · rw [natDegree_sub_eq_left_of_natDegree_lt (natDegree_lt_natDegree (by simp [hβ]) hlt),
+      natDegree_X_pow, card_univ, ZMod.card]
   · simp only [eval_sub, eval_pow, eval_mul, eval_C, eval_X, zmod_smul_eq, mul_pow]
     have hcp : (ZMod.castHom (dvd_refl p) F c) ^ p = ZMod.castHom (dvd_refl p) F c := by
       simpa using zmod_cast_pow_prime_pow (F := F) c 1

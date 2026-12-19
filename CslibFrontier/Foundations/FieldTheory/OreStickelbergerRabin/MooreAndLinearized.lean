@@ -146,8 +146,7 @@ theorem poly_eq_C_mul_prod_of_roots {L : Type v} [Field L] {ι : Type*} [Fintype
   · simp
   have h := ForMathlib.Lagrange.eq_nodal_of_monic (s := Finset.univ) hφ.injOn
     (Polynomial.monic_mul_leadingCoeff_inv hP0)
-    (by rw [Polynomial.degree_mul_leadingCoeff_inv P hP0, Polynomial.degree_eq_natDegree hP0,
-      hdeg, Finset.card_univ])
+    (by rw [Polynomial.natDegree_mul_leadingCoeff_inv P hP0, hdeg, Finset.card_univ])
     fun c _ => by rw [Polynomial.eval_mul, hroot c, zero_mul]
   rw [← Lagrange.nodal_eq, ← h, mul_left_comm, ← Polynomial.C_mul,
     mul_inv_cancel₀ (Polynomial.leadingCoeff_ne_zero.mpr hP0), Polynomial.C_1, mul_one]

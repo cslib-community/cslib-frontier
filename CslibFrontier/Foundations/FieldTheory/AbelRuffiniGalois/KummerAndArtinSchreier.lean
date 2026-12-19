@@ -15,7 +15,6 @@ import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.KummerExtension
 
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # Cyclic Hilbert 90, Kummer Extensions, and Artin–Schreier Theory
@@ -784,8 +783,7 @@ private theorem artinSchreierPoly_eq_prod {a r : K} (hr : r ^ p - r = a) :
   refine ForMathlib.Lagrange.eq_nodal_of_monic (fun i hi j hj h => CharP.natCast_injOn_Iio K p
     (Finset.mem_range.mp hi) (Finset.mem_range.mp hj) (add_left_cancel h))
     (artinSchreierPoly_monic hp.two_le a) ?_ fun j _ => ?_
-  · rw [Polynomial.degree_eq_natDegree (artinSchreierPoly_monic hp.two_le a).ne_zero,
-      artinSchreierPoly_natDegree hp.two_le a, Finset.card_range]
+  · rw [artinSchreierPoly_natDegree hp.two_le a, Finset.card_range]
   · have hj_pow : (j : K) ^ p = (j : K) := map_natCast (frobenius K p) j
     rw [eval_artinSchreierPoly, add_pow_char, hj_pow, ← hr]
     ring

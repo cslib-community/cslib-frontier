@@ -32,7 +32,7 @@ from `k + r` up are zero.
   `Cslib.Code.BerlekampMasseyBCHForney.le_minDist_cyclicCodeOfGen` applied at length `orderOf α`,
   carried to the shorter words by zero padding; the upper bound is the Singleton bound
   `Cslib.Code.minDist_range_le_of_systematic`.
-* `Cslib.Code.SystematicCyclic.bmForneyDecode_encode`: with `r = 2 * t`, the library's
+* `Cslib.Code.SystematicCyclic.bmForneyDecode_encode`: whenever `2 * t ≤ r`, the library's
   Berlekamp–Massey–Forney decoder recovers the codeword from any received word within `t` symbol
   errors, in message or parity positions.
 
@@ -105,21 +105,19 @@ theorem minDist_range_encode [DecidableEq F] (hk : 0 < k) (fits : k + r ≤ n)
   rw [extend_encode _ _ le_rfl hn]
   exact encode_mem_cyclicCodeOfGen hg hd m hn
 
-omit hd roots in
-/-- For even redundancy, the Forney decoder recovers a shortened register word directly.
-Errors in the message and parity positions count toward the same bound. As in the decoder's own
-theorem, `n ≤ orderOf α` makes `α` of finite order. -/
-theorem bmForneyDecode_encode [DecidableEq F] {t : ℕ} (hdeg : g.degree = ↑(2 * t))
-    (hroots : ∀ j < 2 * t, eval (α ^ (b + j)) g = 0)
-    (m : Fin k → F) (fits : k + 2 * t ≤ n) (hn : n ≤ orderOf α) {rx : Fin n → F}
-    (h : hammingDist rx (encode n (fun i : Fin (2 * t) => g.coeff i) m) ≤ t) :
+/-- Whenever `2 * t ≤ r`, the Forney decoder recovers a shortened register word from any
+received word within `t` symbol errors. Errors in the message and parity positions count toward
+the same bound. As in the decoder's own theorem, `n ≤ orderOf α` makes `α` of finite order. -/
+theorem bmForneyDecode_encode [DecidableEq F] {t : ℕ} (ht : 2 * t ≤ r)
+    (m : Fin k → F) (fits : k + r ≤ n) (hn : n ≤ orderOf α) {rx : Fin n → F}
+    (h : hammingDist rx (encode n (fun i : Fin r => g.coeff i) m) ≤ t) :
     bmForneyDecode (fun i : Fin n => α ^ i.val) b t rx =
-      encode n (fun i : Fin (2 * t) => g.coeff i) m := by
-  have he : cyclicWordWeight (rx - encode n (fun i : Fin (2 * t) => g.coeff i) m) ≤ t := by
+      encode n (fun i : Fin r => g.coeff i) m := by
+  have he : cyclicWordWeight (rx - encode n (fun i : Fin r => g.coeff i) m) ≤ t := by
     simpa only [cyclicWordWeight, Pi.sub_apply, sub_ne_zero, hammingDist] using h
   simpa only [add_sub_cancel, RingHom.id_apply, Equiv.refl_apply] using
     bmForneyDecode_eq_of_mem_cyclicCodeOfGen (RingHom.id F) (Equiv.refl _) hn
-      (b := b) (t := t) (fun j hj => by rw [eval₂_id]; exact hroots j hj)
-      (encode_mem_cyclicCodeOfGen hg hdeg m fits) he
+      (b := b) (t := t) (fun j hj => by rw [eval₂_id]; exact roots j (by omega))
+      (encode_mem_cyclicCodeOfGen hg hd m fits) he
 
 end Cslib.Code.SystematicCyclic

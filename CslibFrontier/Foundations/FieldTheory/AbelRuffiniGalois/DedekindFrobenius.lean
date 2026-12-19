@@ -144,7 +144,7 @@ theorem monic_eq_prod_X_sub_C_of_roots {K : Type*} [Field K] {f : Polynomial K}
     f = ∏ k : Fin n, (Polynomial.X - Polynomial.C (α k)) := by
   simpa [Lagrange.nodal] using ForMathlib.Lagrange.eq_nodal_of_monic (s := Finset.univ)
     hinj.injOn hf
-    (by rw [Polynomial.degree_eq_natDegree hf.ne_zero, hdeg, Finset.card_univ, Fintype.card_fin])
+    (by rw [hdeg, Finset.card_univ, Fintype.card_fin])
     fun k _ => hroot k
 
 /-- Given `n` distinct roots `α : Fin n → L` factoring `f.map (algebraMap K L)`, construct the
