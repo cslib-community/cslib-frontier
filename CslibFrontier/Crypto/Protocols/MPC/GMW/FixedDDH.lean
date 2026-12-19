@@ -57,7 +57,7 @@ asymptotic `F.DDH` / `ProtocolFamily.SemiHonestSecure` theorems follow in subseq
 
 * `Cslib.Crypto.Protocols.MPC.nthOracleSubCoalition`,
   `Cslib.Crypto.Protocols.MPC.receiverOracleRounds`
-* `Cslib.Crypto.Protocols.MPC.ddhOTSimAll`
+* `Cslib.Crypto.Protocols.MPC.ddhOTSimAllWith`, `Cslib.Crypto.Protocols.MPC.ddhOTSimAll`
 * `Cslib.Crypto.Protocols.MPC.roundEnvToFixedDDHDistinguisher`,
   `Cslib.Crypto.Protocols.MPC.fixedDDHOTRoundEnvProg`,
   `Cslib.Crypto.Protocols.MPC.fixedDDHOTHybridDistinguisher`

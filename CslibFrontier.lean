@@ -1939,6 +1939,7 @@ public import CslibFrontier.Foundations.Data.List.CollisionReplace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 public import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching
 public import CslibFrontier.Foundations.Data.Finset.Submodular
+public import CslibFrontier.Crypto.Game.DyadicHybrid
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDrawing
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding

@@ -104,11 +104,14 @@ round-environment bound lifts asymptotically under `F.DDH setup`.
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_maskedOTToDDHProbDistinguisher`: the bound and
   uniform strict-PPT certificate for a corrupted receiver of the masked transfer over
   `ddhOTProbProtocol`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_le`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_ideal_le`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_real_le`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.ddhRealGame_roundEnvToDDHDistinguisher_eq_ddhRandomGame`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_roundEnvToDDHDistinguisher`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_bind_roundGame_ddhOTProb`: the bound,
-  uniform strict-PPT certificate, and asymptotic negligibility under `F.DDH setup` for a sampled
-  environment of a challenged transfer.
+  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_bind_roundGame_ddhOTProb`: the per-world and
+  combined round-game bounds, non-receiver invariance, uniform strict-PPT certificate, and
+  asymptotic negligibility under `F.DDH setup` for a sampled environment of a challenged transfer.
 -/
 
 public section

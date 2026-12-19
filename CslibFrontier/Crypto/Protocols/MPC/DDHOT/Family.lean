@@ -92,6 +92,7 @@ world, giving `advantage_ddhOTReceiverGame_le` (`≤ ddhAdv + 9 / 2 ^ n`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_sampleExpBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.eval_map_binaryValue_sampleExpBits`,
   `Cslib.Crypto.PrimeOrderGroupFamily.bind_sampleExp_condSampleExpBits`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.eval_ddhOTReduction_condReceiver_eq`,
   `Cslib.Crypto.PrimeOrderGroupFamily.eval_ddhOTReceiverToDDHDistinguisher_eq_ddhOTReduction`:
   `sampleExpBits` is uniform strict PPT, its `ZMod (F.order d)` residue law matches `sampleExp`,
   `condSampleExpBits` disintegrates it exactly over `ZMod (F.order d)`, and
@@ -712,89 +713,6 @@ theorem isPPT_ddhOTReceiverToDDHDistinguisher
 
 /-! ### Exact disintegration of `sampleExpBits` and equality with `ddhOTReduction` -/
 
-/-- Exact disintegration of a uniform finite distribution along any surjection `π : α → β`:
-sampling `b` from the pushforward `(uniformOfFintype α).map π` and then drawing uniformly from the
-nonempty fiber `{a // π a = b}` reproduces `uniformOfFintype α`. -/
-private theorem uniformOfFintype_bind_fiber {α β γ : Type} [Fintype α] [Nonempty α]
-    [DecidableEq β] (π : α → β) (hsurj : Function.Surjective π) (f : α → β → PMF γ) :
-    ((PMF.uniformOfFintype α).map π).bind (fun b =>
-      haveI : Nonempty { a : α // π a = b } :=
-        let ⟨a, ha⟩ := hsurj b
-        ⟨⟨a, ha⟩⟩
-      (PMF.uniformOfFintype { a : α // π a = b }).bind fun a => f a.val b) =
-    (PMF.uniformOfFintype α).bind fun a => f a (π a) := by
-  have hbase :
-      ((PMF.uniformOfFintype α).map π).bind (fun b =>
-        haveI : Nonempty { a : α // π a = b } :=
-          let ⟨a, ha⟩ := hsurj b
-          ⟨⟨a, ha⟩⟩
-        (PMF.uniformOfFintype { a : α // π a = b }).map Subtype.val) =
-      PMF.uniformOfFintype α := by
-    ext x
-    rw [PMF.bind_apply]
-    have hinner (b : β) :
-        haveI : Nonempty { a : α // π a = b } := let ⟨a, ha⟩ := hsurj b; ⟨⟨a, ha⟩⟩
-        ((PMF.uniformOfFintype { a : α // π a = b }).map Subtype.val) x =
-          if b = π x then (Fintype.card { a : α // π a = b } : ENNReal)⁻¹ else 0 := by
-      have : Nonempty { a : α // π a = b } := let ⟨a, ha⟩ := hsurj b; ⟨⟨a, ha⟩⟩
-      rw [PMF.map_apply]
-      by_cases hb : b = π x
-      · subst hb
-        rw [ite_eq_left rfl, tsum_eq_single ⟨x, rfl⟩]
-        · simp [PMF.uniformOfFintype_apply]
-        · rintro ⟨a, ha⟩ hne
-          rw [ite_eq_right]
-          rintro rfl
-          exact hne rfl
-      · rw [ite_eq_right hb]
-        refine tsum_eq_zero_iff.mpr fun ⟨a, ha⟩ => ?_
-        rw [ite_eq_right]
-        rintro rfl
-        exact hb ha.symm
-    have hterm : (fun b : β =>
-        haveI : Nonempty { a : α // π a = b } := let ⟨a, ha⟩ := hsurj b; ⟨⟨a, ha⟩⟩
-        ((PMF.uniformOfFintype α).map π) b *
-          ((PMF.uniformOfFintype { a : α // π a = b }).map Subtype.val) x) =
-        fun b => if b = π x then
-          ((PMF.uniformOfFintype α).map π) (π x) *
-            (Fintype.card { a : α // π a = π x } : ENNReal)⁻¹
-        else 0 := by
-      funext b
-      rw [hinner b]
-      by_cases hb : b = π x
-      · subst hb; simp
-      · simp [hb]
-    rw [hterm, tsum_ite_eq, PMF.map_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Finset.sum_ite, Finset.sum_const_zero, add_zero,
-      Finset.sum_const, nsmul_eq_mul]
-    have hcard_eq : (Finset.univ.filter fun a : α => π x = π a).card =
-        Fintype.card { a : α // π a = π x } := by
-      rw [Fintype.card_subtype]
-      congr 1
-      ext a
-      simp [eq_comm]
-    have hcard_pos : 0 < Fintype.card { a : α // π a = π x } :=
-      Fintype.card_pos_iff.mpr ⟨⟨x, rfl⟩⟩
-    rw [hcard_eq, mul_right_comm, ENNReal.mul_inv_cancel
-      (Nat.cast_ne_zero.mpr hcard_pos.ne') (ENNReal.natCast_ne_top _), one_mul]
-  calc
-    ((PMF.uniformOfFintype α).map π).bind (fun b =>
-        haveI : Nonempty { a : α // π a = b } := let ⟨a, ha⟩ := hsurj b; ⟨⟨a, ha⟩⟩
-        (PMF.uniformOfFintype { a : α // π a = b }).bind fun a => f a.val b)
-      = ((PMF.uniformOfFintype α).map π).bind (fun b =>
-          haveI : Nonempty { a : α // π a = b } := let ⟨a, ha⟩ := hsurj b; ⟨⟨a, ha⟩⟩
-          ((PMF.uniformOfFintype { a : α // π a = b }).map Subtype.val).bind
-            fun a => f a (π a)) := by
-          refine congrArg (PMF.bind _) (funext fun b => ?_)
-          rw [PMF.bind_map]
-          refine congrArg (PMF.bind _) (funext fun a => ?_)
-          simp only [Function.comp_apply, a.property]
-    _ = (((PMF.uniformOfFintype α).map π).bind fun b =>
-          haveI : Nonempty { a : α // π a = b } := let ⟨a, ha⟩ := hsurj b; ⟨⟨a, ha⟩⟩
-          (PMF.uniformOfFintype { a : α // π a = b }).map Subtype.val).bind
-          fun a => f a (π a) := (PMF.bind_bind _ _ _).symm
-    _ = (PMF.uniformOfFintype α).bind fun a => f a (π a) := by rw [hbase]
-
 /-- Every residue `b : ZMod (F.order d)` is realized by some `(n + |encNat (F.order d)|)`-bit
 string under `BitString.binaryValue`. -/
 private theorem binaryValue_ofFn_surjective (n : ℕ) (d : F.Desc) :
@@ -825,6 +743,15 @@ noncomputable def condSampleExpBits (n : ℕ) (d : F.Desc) (b : ZMod (F.order d)
     ProbComp.uniform { bs : Fin (n + (encNat (F.order d)).length) → Bool //
       (BitString.binaryValue (List.ofFn bs) : ZMod (F.order d)) = b }
 
+/-- Every bit string in the support of `F.condSampleExpBits n d b` reduces to `b` modulo
+`F.order d`. -/
+theorem mem_support_condSampleExpBits (n : ℕ) (d : F.Desc) (b : ZMod (F.order d))
+    {bs : List Bool} (hbs : bs ∈ (ProbComp.eval (F.condSampleExpBits n d b)).support) :
+    (BitString.binaryValue bs : ZMod (F.order d)) = b := by
+  simp only [condSampleExpBits, ProbComp.eval_map, PMF.mem_support_map_iff] at hbs
+  rcases hbs with ⟨⟨_, h⟩, _, rfl⟩
+  exact h
+
 /-- Exact disintegration of `sampleExpBits n d` over its `ZMod (F.order d)` residue law
 `(Nat.cast <$> F.sampleExp n d)`. -/
 theorem bind_sampleExp_condSampleExpBits {α : Type} (n : ℕ) (d : F.Desc)
@@ -833,20 +760,30 @@ theorem bind_sampleExp_condSampleExpBits {α : Type} (n : ℕ) (d : F.Desc)
       (fun b => (ProbComp.eval (F.condSampleExpBits n d b)).bind fun bs => f bs b) =
     (ProbComp.eval (F.sampleExpBits n d)).bind fun bs =>
       f bs (BitString.binaryValue bs : ZMod (F.order d)) := by
+  let π : (Fin (n + (encNat (F.order d)).length) → Bool) → ZMod (F.order d) :=
+    fun bs => (BitString.binaryValue (List.ofFn bs) : ZMod (F.order d))
+  let joint := (PMF.uniformOfFintype _).map fun bs => (π bs, bs)
+  have hcond (b : ZMod (F.order d)) :
+      ProbComp.eval (F.condSampleExpBits n d b) =
+        (Cslib.Probability.PMF.conditionalSnd joint b).map List.ofFn := by
+    have : Nonempty { bs // π bs = b } :=
+      let ⟨bs, hbs⟩ := F.binaryValue_ofFn_surjective n d b
+      ⟨⟨bs, hbs⟩⟩
+    rw [Cslib.Probability.PMF.conditionalSnd_uniform_map π b]
+    simp only [condSampleExpBits, ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp]
+    congr 2
+    exact Subsingleton.elim _ _
+  have hjoint := congrArg (·.bind fun p => f (List.ofFn p.2) p.1)
+    (Cslib.Probability.PMF.bind_conditionalSnd joint)
   rw [ProbComp.eval_map, ← F.eval_map_binaryValue_sampleExpBits n d, sampleExpBits,
     BitString.eval_sampleList, BitString.uniformList, PMF.map_comp, PMF.bind_map]
-  simpa only [condSampleExpBits, ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map,
-    Function.comp_def] using
-    uniformOfFintype_bind_fiber
-      (fun bs : Fin (n + (encNat (F.order d)).length) → Bool =>
-        (BitString.binaryValue (List.ofFn bs) : ZMod (F.order d)))
-      (F.binaryValue_ofFn_surjective n d)
-      (fun bs b => f (List.ofFn bs) b)
+  simpa only [hcond, joint, PMF.map_comp, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    using hjoint
 
 /-- Lift a raw-bit-coin receiver distinguisher of `ddhOTProbProtocol` to a `ZMod q`-coin
 distinguisher of `ddhOTReduction` by conditionally sampling the receiver's raw bit string
 `bBits ← F.condSampleExpBits n d b` given `b : ZMod (F.order d)`. -/
-noncomputable def ddhOTCondReceiverDistinguisher (n : ℕ) (d : F.Desc)
+@[expose] noncomputable def ddhOTCondReceiverDistinguisher (n : ℕ) (d : F.Desc)
     (D : ((i : ({1} : Finset (Fin 2))) →
         PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (ddhOTSchedule (F.Carrier d)) i) ×
@@ -862,7 +799,7 @@ noncomputable def ddhOTCondReceiverDistinguisher (n : ℕ) (d : F.Desc)
 
 /-- Exact pointwise distributional equality linking `F.ddhOTProbReduction` to `ddhOTReduction`
 at exponent law `(Nat.cast <$> F.sampleExp n d)` across every DDH triple `(u, v, w)`. -/
-private theorem eval_ddhOTReduction_condReceiver_eq (n : ℕ) (d : F.Desc)
+theorem eval_ddhOTReduction_condReceiver_eq (n : ℕ) (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i)
     (D : ((i : ({1} : Finset (Fin 2))) →
         PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
@@ -888,22 +825,13 @@ private theorem eval_ddhOTReduction_condReceiver_eq (n : ℕ) (d : F.Desc)
     simp only [ddhOTReductionWithCoinsOf, ddhOTCondReceiverDistinguisher, ProbComp.eval_bind]
     rfl
   simp only [ddhOTReduction, ddhOTReductionOf, ProbComp.eval_bind, hstep]
-  have hswap :
-      (ProbComp.eval ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)).bind (fun b =>
-        (ProbComp.eval ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)).bind (fun r =>
-          (ProbComp.eval ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)).bind (fun s =>
-            (ProbComp.eval (F.condSampleExpBits n d b)).bind fun bBits =>
-              ProbComp.eval (ddhOTReductionWithCoinsOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
-                (fun _ => b) x D bBits r s u v w)))) =
-      (ProbComp.eval ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)).bind (fun b =>
-        (ProbComp.eval (F.condSampleExpBits n d b)).bind fun bBits =>
-          (ProbComp.eval ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)).bind (fun r =>
-            (ProbComp.eval ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)).bind fun s =>
-              ProbComp.eval (ddhOTReductionWithCoinsOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
-                (fun _ => b) x D bBits r s u v w))) := by
-    refine congrArg (PMF.bind _) (funext fun b => ?_)
-    pmf_swap
-  rw [hswap, F.bind_sampleExp_condSampleExpBits]
+  conv_lhs =>
+    enter [2, b, 2, r]
+    rw [PMF.bind_comm]
+  conv_lhs =>
+    enter [2, b]
+    rw [PMF.bind_comm]
+  rw [F.bind_sampleExp_condSampleExpBits]
   refine congrArg (PMF.bind _) (funext fun bBits => ?_)
   simp only [ProbComp.eval_map, ← F.eval_map_binaryValue_sampleExpBits n d, PMF.bind_map]
   rfl
