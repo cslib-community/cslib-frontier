@@ -2407,7 +2407,6 @@ public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Lie
 public import CslibFrontier.Crypto.Computational.Lattice.ScoreDecoder
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLSchubertCells
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
-public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security.Init
 public import CslibFrontier.GameTheory.Bimatrix.CoNPBarrier
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 public import CslibFrontier.Probability.StatisticalDistance.BoxSmudging

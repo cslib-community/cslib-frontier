@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security.Extraction
 public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security.Simulator
-import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security.Hybrid
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -24,9 +22,9 @@ protocol (`ChouOrlandiOT.Scheme`) in the random-oracle model under `CDH` and `DD
 underlying `DecodablePrimeOrderGroupFamily`, reusing the word-level Square-DH → CDH reduction in
 `CslibFrontier.Crypto.Computational.DiffieHellman.SquareDH`.
 
-Submodules re-exported here: `Security.Init` (`co_simps`), `Security.Simulator` (real/ideal games,
-`COSenderPrivacy`, universal simulator `coSim`, `coLookup`/`coPendHit` API), `Security.Hybrid`
-(uniform-exponent and until-bad hops), and `Security.Extraction` (Square-DH extractor `coToSqDH`).
+Submodules re-exported here: `Security.Simulator` (real/ideal games, `COSenderPrivacy`, universal
+simulator `coSim`, `coLookup`/`coPendHit` API), `Security.Hybrid` (uniform-exponent and until-bad
+hops), and `Security.Extraction` (Square-DH extractor `coToSqDH`).
 
 ## Main definitions
 
@@ -71,26 +69,7 @@ variable (F : DecodablePrimeOrderGroupFamily)
 
 public section
 
-/-! ### Uniform strict (oracle-)PPT certificates and CDH/DDH sender privacy theorems -/
-
-/-- The universal simulator `coSim` is uniformly strict oracle PPT whenever `msgLen` is
-computable in unary polynomial time and `R` is uniform oracle PPT. -/
-theorem isOraclePPTOn_coSim {msgLen : ℕ → ℕ}
-    (hlen : ComputableInPolyTime msgLen encUnary encUnary)
-    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R) :
-    IsOraclePPTOn (encProd encUnary F.encDesc) encBool (fun p => F.coSim msgLen R p.1 p.2) :=
-  F.isOraclePPTOn_coSim_core hlen hR
-
-/-- `coToSqDH` is uniformly strict PPT whenever `gen` and `R` are uniform strict (oracle-)PPT. -/
-theorem isPPTOn_coToSqDH
-    {gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)}
-    (hgen : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)
-      fun p => gen p.1 p.2)
-    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
-    (c deg : ℕ) :
-    IsPPTOn F.toPrimeOrderGroupFamily.encWordSqDHInput encBits
-      fun ⟨n, d, pk⟩ => F.coToSqDH gen R c deg n d pk :=
-  F.isPPTOn_coToSqDH_core hgen hR c deg
+/-! ### Quantitative ROM sender-privacy bound and CDH/DDH sender privacy theorems -/
 
 /-- **Quantitative ROM sender-privacy bound**: for every message-pair sampler `gen` returning
 `msgLen n`-bit pairs and every query-bounded receiver `R`, the advantage between

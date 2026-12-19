@@ -207,7 +207,7 @@ theorem advantage_coSenderRealGame_coRealUniformGame_le (setup : ℕ → PMF F.D
       (R n (encProd F.encDesc encBits (d, F.smul (d, a, F.encode d (F.generator d)))))
 
 /-- Ideal game rewritten via `coSimJointHandler` and uniform exponent `a ← ZMod (F.order d)`. -/
-@[expose] noncomputable def coSimJointUniformGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
+noncomputable def coSimJointUniformGame (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) : Game :=
   (setup n).bind fun d =>
@@ -225,15 +225,13 @@ theorem advantage_coSimJointUniform_coSenderIdeal_le (setup : ℕ → PMF F.Desc
     (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) :
     Game.advantage (coSenderIdealGame setup gen (F.coSim msgLen R) n)
       (F.coSimJointUniformGame setup msgLen gen R n) ≤ 1 / 2 ^ n := by
-  unfold coSenderIdealGame coSimJointUniformGame Game.withSetup coSim
-  simp only [coSetupProb, ProbComp.eval_bind, ProbComp.eval_pure]
+  unfold coSenderIdealGame coSimJointUniformGame Game.withSetup
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   peel_binds d msgs
-  simp only [ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
-  dsimp only [StateT.run]
-  refine F.advantage_bind_sampleExp_congr_le n d _ _ fun a => ?_
-  unfold coSimJointHandler
-  rw [F.coSimStep_eq_coKeysOfExp (msgLen n) d a, F.smul_encode, PMF.map]
-  rfl
+  have hfold := F.eval_runState_coSim msgLen R msgs.1 msgs.2 n d
+  conv at hfold => lhs; simp only [PMF.map, Function.comp_def]
+  rw [hfold]
+  exact F.advantage_bind_sampleExp_congr_le n d _ _ fun _ => rfl
 
 /-! ### Simulator equivalence up to `coBad` (`BothQueried`) -/
 
@@ -245,7 +243,7 @@ theorem advantage_coSimJointUniform_coSenderIdeal_le (setup : ℕ → PMF F.Desc
      (∃ p, s.pend1 = some p ∧ (coLookup s.roCache p.1).isSome = true))
 
 /-- Executable Boolean indicator for `coBad`. -/
-@[expose] def coBadBool (s : COSimState) : Bool :=
+def coBadBool (s : COSimState) : Bool :=
   s.otUsed && ((s.pend0.isNone && s.pend1.isNone && s.otQueried) ||
     (s.pend0.elim false fun p => (coLookup s.roCache p.1).isSome) ||
     (s.pend1.elim false fun p => (coLookup s.roCache p.1).isSome))
@@ -506,7 +504,7 @@ private theorem coSimTable_of_pendHit_none {msgLen : ℕ} {m0 m1 w : List Bool} 
 private theorem coSimTable_of_none (msgLen : ℕ) (m0 m1 : List Bool)
     (ro : List (List Bool × List Bool)) (u q : Bool) :
     coSimTable msgLen m0 m1 ⟨ro, u, none, none, q⟩ = coLookup ro :=
-  funext fun _ => coSimTable_of_pendHit_none (by simp [coPendHit])
+  funext fun _ => coSimTable_of_pendHit_none (coPendHit_of_none ..)
 
 private theorem listXor_cancel_right (msgLen : ℕ) {p m : List Bool} (hp : p.length = msgLen) :
     BitString.listXor msgLen [BitString.listXor msgLen [p, m], m] = p := by
@@ -632,7 +630,8 @@ private theorem coMatchedSimHandler_step_ot {msgLen : ℕ} {d : F.Desc} {a : ZMo
       F.coFnRealHandler msgLen d a m0 m1 (false, w) (coCollapse msgLen m0 m1 st) := by
   rcases st with ⟨s, b⟩
   by_cases hu : s.otUsed = true
-  · simp [coMatchedSimHandler, coFnRealHandler, coCollapse, hu, co_simps, pmf_norm]
+  · simp [coMatchedSimHandler, coFnRealHandler, coCollapse, hu,
+      F.coSimJointHandler_ot_used hu, pmf_norm]
   · have huf : s.otUsed = false := Bool.eq_false_iff.mpr hu
     obtain ⟨h0, h1, hqf⟩ := hst.unused huf
     have hbf : b = false := hst.queriedEq.symm.trans hqf
@@ -651,7 +650,7 @@ private theorem coMatchedSimHandler_step_ot {msgLen : ℕ} {d : F.Desc} {a : ZMo
           (F.smul (d, ofBits (F.coKeysOfExp d a).secretKey,
             F.wordSub d w (F.coKeysOfExp d a).publicKey))
       · rw [F.coSimJointHandler_ot_none_none huf his hl0 hl1]
-        simp only [co_simps] at hl0 hl1 ⊢
+        simp only [coKeysOfExp_publicKey, ofBits_coKeysOfExp_secretKey] at hl0 hl1 ⊢
         simp only [coFnLazyStep, hl0, pmf_norm]
         conv_lhs =>
           arg 1
@@ -663,7 +662,7 @@ private theorem coMatchedSimHandler_step_ot {msgLen : ℕ} {d : F.Desc} {a : ZMo
           simp [coSimTable_set_pend01 hk_ne hl0 hl1
             (BitString.length_of_mem_support_uniformList hp0) hp1]
       · rw [F.coSimJointHandler_ot_none_some huf his hl0 hl1]
-        simp only [co_simps] at hl0 hl1 ⊢
+        simp only [coKeysOfExp_publicKey, ofBits_coKeysOfExp_secretKey] at hl0 hl1 ⊢
         simp only [coFnLazyStep, hl0, hbf, Bool.false_eq_true, ↓reduceIte,
           List.take_of_length_le hm1Len.le, pmf_norm]
         exact uniformList_map_eq_bind_xor msgLen m0 _ _ fun p0 hp0 => by
@@ -671,18 +670,18 @@ private theorem coMatchedSimHandler_step_ot {msgLen : ℕ} {d : F.Desc} {a : ZMo
           simp only [Bool.false_eq_true, ↓reduceIte] at ht
           simp [hl1, Function.update_of_ne hk_ne.symm, pmf_norm, ht]
       · rw [F.coSimJointHandler_ot_some_none huf his hl0 hl1]
-        simp only [co_simps] at hl0 hl1 ⊢
+        simp only [coKeysOfExp_publicKey, ofBits_coKeysOfExp_secretKey] at hl0 hl1 ⊢
         simp only [coFnLazyStep, hl0, hl1, hbf, Bool.false_eq_true, ↓reduceIte,
           List.take_of_length_le hm0Len.le, pmf_norm]
         exact uniformList_map_eq_bind_xor msgLen m1 _ _ fun p1 hp1 => by
           have ht := coSimTable_set_pend true hl1 hp1 (m0 := m0) (m1 := m1) (q := true)
           simp only [↓reduceIte] at ht
           simp [pmf_norm, ht]
-      · simp only [co_simps] at hl0 hl1 ⊢
+      · simp only [coKeysOfExp_publicKey, ofBits_coKeysOfExp_secretKey] at hl0 hl1 ⊢
         simp [coFnLazyStep, hl0, hl1, pmf_norm, coSimTable_of_none]
     · have hisf : F.isElem (d, w) = false := Bool.eq_false_iff.mpr his
       simp [coMatchedSimHandler, coFnRealHandler, coCollapse, huf, hisf, htbl,
-        coSimTable_of_none, co_simps, pmf_norm]
+        coSimTable_of_none, F.coSimJointHandler_ot_invalid huf hisf, pmf_norm]
 
 private theorem runWith_coMatchedSim_eq_coFnReal {msgLen : ℕ} {d : F.Desc}
     {a : ZMod (F.order d)} (ha : a ≠ 0) {m0 m1 : List Bool}

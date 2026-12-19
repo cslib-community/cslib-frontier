@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Scheme
-public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security.Init
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -21,13 +20,13 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Real/ideal Chou–Orlandi ROM games, universal simulator `coSim`, and `co_simps` API
+# Real/ideal Chou–Orlandi ROM games, universal simulator `coSim`, and step API
 
 Defines the standalone word-level real-world and ideal-world ROM sender-privacy experiments for
 Chou–Orlandi 1-out-of-2 oblivious transfer (`CORealState`, `coIdealOTHandler`, `coSenderIdealGame`,
 `coRealHandler`, `coSenderRealGame`, `COSenderPrivacy`), the universal strict oracle-PPT simulator
-`coSim`, and the shared `coLookup` / `coPendHit` / `coSimJointHandler` normalization API
-(`co_simps` and `scoped grind`) used by the hybrid and extraction proofs.
+`coSim`, and the shared `coLookup` / `coPendHit` / `coSimJointHandler` step API used by the hybrid
+and extraction proofs.
 
 ## Main definitions
 
@@ -40,13 +39,14 @@ Chou–Orlandi 1-out-of-2 oblivious transfer (`CORealState`, `coIdealOTHandler`,
 
 ## Main results
 
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_coSim_core`: uniform strict oracle-PPT
-  certificate for `coSim` (re-exported as `isOraclePPTOn_coSim` in `Security`).
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coSimJointHandler_ro_some`,
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isOraclePPTOn_coSim`: uniform strict oracle-PPT
+  certificate for `coSim`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.eval_runState_coSim`,
+  `coSimJointHandler_ro_some`,
   `coSimJointHandler_ro_fresh`, `coSimJointHandler_ro_hit`, `coSimJointHandler_ot_used`,
   `coSimJointHandler_ot_invalid`, `coSimJointHandler_ot_none_none`,
   `coSimJointHandler_ot_none_some`, `coSimJointHandler_ot_some_none`,
-  `coSimJointHandler_ot_some_some`: canonical step equations for `coSimJointHandler`.
+  `coSimJointHandler_ot_some_some`: folding and canonical step equations for `coSimJointHandler`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coSenderKey_ne_of_ne_zero`,
   `wordSub_coSenderKey_eq`: Diffie–Hellman key distinctness and `wordSub` extraction identity.
 
@@ -88,16 +88,6 @@ other word with `m₀`), then returns `[]` on all subsequent calls. -/
   -- Treat only the canonical encoding `[true]` as choice 1.
   if used then pure ([], true)
   else pure (if req.2 == [true] then m1 else m0, true)
-
-/-- After its first query, `coIdealOTHandler` always returns `([], true)`. -/
-@[simp, co_simps, scoped grind =]
-theorem coIdealOTHandler_true (m0 m1 : List Bool) (req : Unit × List Bool) :
-    coIdealOTHandler m0 m1 req true = pure ([], true) := rfl
-
-/-- On its first query, `coIdealOTHandler` selects `m₁` iff `req.2 == [true]`. -/
-@[simp, co_simps, scoped grind =]
-theorem coIdealOTHandler_false (m0 m1 : List Bool) (req : Unit × List Bool) :
-    coIdealOTHandler m0 m1 req false = pure (if req.2 == [true] then m1 else m0, true) := rfl
 
 /-- Ideal-world ROM sender-privacy game: message pair `(m₀, m₁) ← gen n d` is placed behind the
 single-query ideal OT oracle `coIdealOTHandler`, and simulator `sim n d` interacts only with it. -/
@@ -184,7 +174,7 @@ private enc_structure encCOSimState : COSimState where
   (cache.find? (fun entry => entry.1 == w)).map Prod.snd
 
 /-- Looking up any word in the empty cache returns `none`. -/
-@[simp, co_simps, scoped grind =]
+@[simp]
 theorem coLookup_nil (w : List Bool) : coLookup [] w = none := rfl
 
 /-- Functional update law for prepending `(w, ans)` to a cache. -/
@@ -197,13 +187,12 @@ theorem coLookup_cons (w ans : List Bool) (cache : List (List Bool × List Bool)
   · simp [List.find?, beq_false_of_ne (Ne.symm hx), Function.update, hx]
 
 /-- Looking up the newly prepended key returns its digest. -/
-@[simp, co_simps, scoped grind =]
+@[simp]
 theorem coLookup_cons_self (w ans : List Bool) (cache : List (List Bool × List Bool)) :
     coLookup ((w, ans) :: cache) w = some ans := by
   simp [coLookup_cons]
 
 /-- Looking up a key distinct from the newly prepended key ignores the head entry. -/
-@[scoped grind =]
 theorem coLookup_cons_of_ne {w x : List Bool} (h : x ≠ w) (ans : List Bool)
     (cache : List (List Bool × List Bool)) :
     coLookup ((w, ans) :: cache) x = coLookup cache x := by
@@ -231,8 +220,6 @@ theorem coLookup_isSome_cons_of_isSome {cache : List (List Bool × List Bool)} {
     (coLookup ((w, ans) :: cache) k).isSome = true := by
   rw [coLookup_isSome_iff_mem_map_fst] at h ⊢; exact List.mem_cons_of_mem w h
 
-scoped grind_pattern coLookup_isSome_cons_of_isSome => coLookup ((w, ans) :: cache) k
-
 /-- Polynomial-time computability of `coLookup`. -/
 @[fun_prop]
 theorem computableInPolyTime_coLookup {α : Type} {enc : α ↪ List Bool}
@@ -252,7 +239,7 @@ given to `pend0`. -/
     (s.pend1.filter (fun p => w == p.1)).map (fun p => (true, p.2))
 
 /-- When neither pending slot is populated, `coPendHit` returns `none`. -/
-@[simp, co_simps, scoped grind =]
+@[simp]
 theorem coPendHit_of_none (ro : List (List Bool × List Bool)) (u q : Bool) (w : List Bool) :
     coPendHit ⟨ro, u, none, none, q⟩ w = none := rfl
 
@@ -275,13 +262,11 @@ theorem coPendHit_eq_some_true_iff (s : COSimState) (w ct : List Bool) :
   rcases s with ⟨_, _, _ | ⟨k0, c0⟩, _ | ⟨k1, c1⟩, _⟩ <;> simp [coPendHit]
 
 /-- Matching `pend0` immediately produces `some (false, ct)`. -/
-@[co_simps]
 theorem coPendHit_of_pend0 {s : COSimState} {w ct : List Bool} (h : s.pend0 = some (w, ct)) :
     coPendHit s w = some (false, ct) :=
   (coPendHit_eq_some_false_iff s w ct).mpr h
 
 /-- Missing `pend0` and matching `pend1` produces `some (true, ct)`. -/
-@[co_simps]
 theorem coPendHit_of_pend1 {s : COSimState} {w ct : List Bool}
     (h0 : ∀ p0, s.pend0 = some p0 → w ≠ p0.1) (h1 : s.pend1 = some (w, ct)) :
     coPendHit s w = some (true, ct) :=
@@ -408,15 +393,14 @@ private noncomputable def coSimOTStep (msgLen : ℕ) (d : F.Desc) (keys : COKeyP
   else
     pure ([], ⟨state.roCache, true, none, none, state.otQueried⟩)
 
-/-- Combined simulator oracle handler dispatching RO (`req.1 = true`) and OT (`req.1 = false`). -/
-noncomputable def coSimStep (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
+private noncomputable def coSimStep (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
     (req : Bool × List Bool) (state : COSimState) :
     FunctionOracleComp Unit (List Bool × COSimState) :=
   if req.1 then coSimROStep msgLen req.2 state
   else F.coSimOTStep msgLen d keys req.2 state
 
 /-- Universal ROM simulator for malicious Chou–Orlandi receivers `R`. -/
-@[expose] noncomputable def coSim (msgLen : ℕ → ℕ)
+noncomputable def coSim (msgLen : ℕ → ℕ)
     (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) (d : F.Desc) :
     FunctionOracleComp Unit Bool := do
   let keys ← ProbOracleComp.sample (F.coSetupProb n d)
@@ -561,9 +545,9 @@ private theorem coSimGrowth_polyBounded {msgLen : ℕ → ℕ}
     realize_ppt
   simpa only [encUnary_apply, List.length_replicate] using hp.polyBounded_length
 
-/-- Internal strict oracle-PPT certificate for `coSim` (re-exported as `isOraclePPTOn_coSim` in
-`Security`). -/
-theorem isOraclePPTOn_coSim_core {msgLen : ℕ → ℕ}
+/-- The universal simulator `coSim` is uniformly strict oracle PPT whenever `msgLen` is
+computable in unary polynomial time and `R` is uniform oracle PPT. -/
+theorem isOraclePPTOn_coSim {msgLen : ℕ → ℕ}
     (hlen : ComputableInPolyTime msgLen encUnary encUnary)
     {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R) :
     IsOraclePPTOn (encProd encUnary F.encDesc) encBool (fun p => F.coSim msgLen R p.1 p.2) := by
@@ -585,16 +569,16 @@ theorem isOraclePPTOn_coSim_core {msgLen : ℕ → ℕ}
 /-! ### Canonical key-pair helpers and `coSimJointHandler` evaluation laws -/
 
 /-- Canonical Chou–Orlandi key pair associated with group exponent `a : ZMod (F.order d)`. -/
-@[expose] noncomputable def coKeysOfExp (d : F.Desc) (a : ZMod (F.order d)) : COKeyPair :=
+noncomputable def coKeysOfExp (d : F.Desc) (a : ZMod (F.order d)) : COKeyPair :=
   ⟨F.encode d (a • F.generator d), encNat a.val⟩
 
 /-- Public-key projection of `coKeysOfExp`. -/
-@[simp, co_simps, scoped grind =]
+@[simp]
 theorem coKeysOfExp_publicKey (d : F.Desc) (a : ZMod (F.order d)) :
-    (F.coKeysOfExp d a).publicKey = F.encode d (a • F.generator d) := rfl
+    (F.coKeysOfExp d a).publicKey = F.encode d (a • F.generator d) := by rfl
 
 /-- Decoded secret-key projection of `coKeysOfExp`. -/
-@[simp, co_simps, scoped grind =]
+@[simp]
 theorem ofBits_coKeysOfExp_secretKey (d : F.Desc) (a : ZMod (F.order d)) :
     ofBits (F.coKeysOfExp d a).secretKey = a.val := by
   simp [coKeysOfExp, encNat_apply, ofBits_bits]
@@ -615,8 +599,6 @@ theorem wordSub_of_isElem (d : F.Desc) (A : F.Carrier d) {w : List Bool}
   rcases F.exists_decode_eq_some_of_isElem hw with ⟨B, _, hB⟩
   rw [← hB, F.wordSub_encode]
   exact F.isElem_encode d _
-
-scoped grind_pattern wordSub_of_isElem => F.wordSub d w (F.encode d A)
 
 /-- Distinctness, group-element validity, and `wordSub` Square-DH extraction identity for
 `(k₀, k₁)`. -/
@@ -650,11 +632,7 @@ theorem coSenderKey_ne_of_ne_zero (d : F.Desc) {a : ZMod (F.order d)} (ha : a �
       F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))) :=
   (F.wordSub_coSenderKey_eq ha hw).1
 
-scoped grind_pattern coSenderKey_ne_of_ne_zero =>
-  F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d)))
-
-/-- Replacing raw `sampleExp` keys by `coKeysOfExp` leaves `coSimStep` invariant. -/
-theorem coSimStep_eq_coKeysOfExp (msgLen : ℕ) (d : F.Desc) (a : ℕ) :
+private theorem coSimStep_eq_coKeysOfExp (msgLen : ℕ) (d : F.Desc) (a : ℕ) :
     F.coSimStep msgLen d ⟨F.smul (d, a, F.encode d (F.generator d)), encNat a⟩ =
       F.coSimStep msgLen d (F.coKeysOfExp d (a : ZMod (F.order d))) := by
   funext ⟨b, w⟩ st
@@ -673,12 +651,32 @@ theorem coSimStep_eq_coKeysOfExp (msgLen : ℕ) (d : F.Desc) (a : ℕ) :
   · simp [coSimStep]
 
 /-- Composed stateful handler obtained by running `coSimStep` against `coIdealOTHandler`. -/
-@[expose] noncomputable def coSimJointHandler (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
+noncomputable def coSimJointHandler (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
     (m0 m1 : List Bool) (req : Bool × List Bool) (st : COSimState × Bool) :
     PMF (List Bool × COSimState × Bool) :=
   (ProbOracleComp.runWith (fun q b => ProbComp.eval (coIdealOTHandler m0 m1 q b))
       (F.coSimStep msgLen d keys req st.1) st.2).map
     fun ⟨⟨r, s'⟩, b'⟩ => (r, (s', b'))
+
+/-- Evaluating `coSim` against `coIdealOTHandler` folds into `coSimJointHandler` keyed by
+`coKeysOfExp`. -/
+theorem eval_runState_coSim (msgLen : ℕ → ℕ)
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool)
+    (m0 m1 : List Bool) (n : ℕ) (d : F.Desc) :
+    (ProbComp.eval ((ProbOracleComp.runState (F.coSim msgLen R n d)
+        (coIdealOTHandler m0 m1)).run false)).map Prod.fst =
+      (ProbComp.eval (F.sampleExp n d)).bind fun a =>
+        (ProbOracleComp.runWith
+          (F.coSimJointHandler (msgLen n) d (F.coKeysOfExp d (a : ZMod (F.order d))) m0 m1)
+          (R n (encProd F.encDesc encBits
+            (d, F.encode d ((a : ZMod (F.order d)) • F.generator d))))
+          (⟨[], false, none, none, false⟩, false)).map Prod.fst := by
+  unfold coSim coSetupProb coSimJointHandler
+  simp only [ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
+  dsimp only [StateT.run]
+  refine congrArg ((ProbComp.eval (F.sampleExp n d)).bind) (funext fun a => ?_)
+  rw [F.coSimStep_eq_coKeysOfExp (msgLen n) d a, F.smul_encode, PMF.map]
+  rfl
 
 @[local simp]
 private theorem runWith_coIdealOT_simQueryOT (m0 m1 : List Bool) (msgLen : ℕ) (c b : Bool) :
@@ -700,7 +698,6 @@ variable {msgLen : ℕ} {d : F.Desc} {keys : COKeyPair} {m0 m1 w : List Bool} {s
   {b : Bool}
 
 /-- On a cached RO query, `coSimJointHandler` deterministically returns the cached digest. -/
-@[co_simps]
 theorem coSimJointHandler_ro_some {ans : List Bool} (hl : coLookup s.roCache w = some ans) :
     F.coSimJointHandler msgLen d keys m0 m1 (true, w) (s, b) = PMF.pure (ans, (s, b)) := by
   simp [coSimJointHandler, coSimStep, coSimROStep_of_lookup_some hl, runWith_norm, pmf_norm]
@@ -745,14 +742,12 @@ theorem coSimJointHandler_ro_hit {ct : List Bool} {c : Bool}
   cases c <;> simp [coSimROQueryPend, runWith_norm, pmf_norm]
 
 /-- Once `s.otUsed = true`, subsequent OT queries return `[]` without changing state. -/
-@[co_simps]
 theorem coSimJointHandler_ot_used (hu : s.otUsed = true) :
     F.coSimJointHandler msgLen d keys m0 m1 (false, w) (s, b) = PMF.pure ([], (s, b)) := by
   simp [coSimJointHandler, coSimStep, coSimOTStep, hu, runWith_norm, pmf_norm]
 
 /-- On an invalid group word during the first OT query, `coSimJointHandler` returns `[]` and marks
 `otUsed := true` with empty pending slots. -/
-@[co_simps]
 theorem coSimJointHandler_ot_invalid (huf : s.otUsed = false) (hisf : F.isElem (d, w) = false) :
     F.coSimJointHandler msgLen d keys m0 m1 (false, w) (s, b) =
       PMF.pure ([], (⟨s.roCache, true, none, none, s.otQueried⟩, b)) := by
