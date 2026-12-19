@@ -16,15 +16,14 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.RandomOracle.ImageCollision
 import CslibFrontier.Languages.Probabilistic.RandomPermutation
-import CslibFrontier.Languages.Probabilistic.Simulation
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.LinearCombination
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EmbeddingPerm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.UniformSubset
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Field.ZMod
 
@@ -186,6 +185,19 @@ private theorem toOuterMeasure_uniform_linearForm_eq_le [NeZero q] (hq : q.Prime
     refine le_of_eq_of_le (congrArg _ (Set.ext fun x => ?_)) key.le
     simp only [Set.mem_ofPred_eq, hsum]
     constructor <;> intro hx <;> linear_combination hx
+
+/-- Two distinct linear forms over `ZMod q`, `q` prime, agree at a uniform point with probability
+at most `1 / q`. -/
+theorem succProbability_uniform_linearForm_eq_le [NeZero q] (hq : q.Prime)
+    {K K' : (ι → ZMod q) × ZMod q} (h : K ≠ K') :
+    Game.succProbability ((PMF.uniformOfFintype (ι → ZMod q)).bind fun x =>
+      PMF.pure (decide (∑ i, K.1 i * x i + K.2 = ∑ i, K'.1 i * x i + K'.2))) ≤ 1 / (q : ℝ≥0) := by
+  have hle : ((PMF.uniformOfFintype (ι → ZMod q)).bind fun x =>
+      PMF.pure (decide (∑ i, K.1 i * x i + K.2 = ∑ i, K'.1 i * x i + K'.2))) true ≤
+      (1 : ℝ≥0∞) / q := by
+    rw [PMF.bind_pure_decide_apply_true]
+    exact toOuterMeasure_uniform_linearForm_eq_le hq h
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-! ### Tabulating queries -/
 
@@ -1214,8 +1226,7 @@ private theorem detDistGame_eq [NeZero q] (μ : PMF (ι → ZMod q))
         (primGame (κ := Empty) (γ := Bool) fun g u => (fun b => (b, Empty.elim)) <$> D g u)).run
         ([], false)).bind fun r => PMF.pure r.1.1 := by
   unfold detDistGame
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind μ) (funext fun x => ?_)
+  pmf_swap with x
   let D' : ZMod q → (ι → ZMod q) →
       OracleComp (GroupOracleSpec q (ZMod q)) (Bool × (Empty → ZMod q)) :=
     fun g u => (fun b => (b, Empty.elim)) <$> D g u
@@ -1227,8 +1238,7 @@ private theorem detDistGame_eq [NeZero q] (μ : PMF (ι → ZMod q))
       (PMF.uniformOfFintype (Equiv.Perm (ZMod q))).bind fun σ =>
         OracleComp.interpret (fun query => PMF.pure (answer σ query))
           (D (σ 1) fun i => σ (x i)) := by
-    simp only [D', OracleComp.interpret_map, PMF.monad_map_eq_map, PMF.bind_bind, PMF.bind_map,
-      Function.comp_def, PMF.bind_pure]
+    simp only [D', OracleComp.interpret_map, pmf_norm, Function.comp_def]
   have hR : (((OracleComp.interpret (withBadFlag (realStep x)) (primGame D')).run ([], false)).map
       fun r => (r.1.1, fun k => ev x (r.1.2 k))).bind (fun r => PMF.pure r.1) =
       ((OracleComp.interpret (withBadFlag (realStep x)) (primGame D')).run ([], false)).bind
@@ -1271,48 +1281,30 @@ private theorem advantage_detDistGame_symDistGame_le [NeZero q] {T : ℕ}
     refine (toOuterMeasure_collides_le_of_bound μ hpair y.2).trans ?_
     gcongr
     exact hlen y hy
+  have hmap_le (f : Bool → Bool) :
+      (detDistGame μ D).map f true ≤ (symDistGame D).map f true + bad := by
+    rw [detDistGame_eq, ← PMF.bind_const μ ((symDistGame D).map f)]
+    simp only [symDistGame, PMF.map_bind, PMF.pure_map]
+    exact PMF.bind_apply_le_add_on_support μ true fun x _ => real_le x (fun _ b _ => f b) D'
   have hbound1 : detDistGame μ D true ≤ symDistGame D true + bad := by
-    rw [detDistGame_eq, ← PMF.bind_const μ (symDistGame D)]
-    exact PMF.bind_apply_le_add_on_support μ true fun x _ =>
-      real_le x (fun _ b _ => b) D'
+    simpa using hmap_le id
   have hbound2 : symDistGame D true ≤ detDistGame μ D true + bad := by
-    have hnot : (detDistGame μ D).map Bool.not true ≤
-        (symDistGame D).map Bool.not true + bad := by
-      have hL : (detDistGame μ D).map Bool.not = μ.bind fun x =>
-          ((OracleComp.interpret (withBadFlag (realStep x)) (primGame D')).run ([], false)).bind
-            fun r => PMF.pure (!r.1.1) := by
-        rw [detDistGame_eq, PMF.map_bind]
-        refine congrArg (PMF.bind μ) (funext fun x => ?_)
-        rw [PMF.map_bind]
-        exact congrArg (PMF.bind _) (funext fun r => PMF.pure_map _ _)
-      have hR : (symDistGame D).map Bool.not =
-          symRun.bind fun y => PMF.pure (!y.1.1) := by
-        unfold symDistGame
-        rw [PMF.map_bind]
-        exact congrArg (PMF.bind _) (funext fun y => PMF.pure_map _ _)
-      rw [hL, ← PMF.bind_const μ ((symDistGame D).map Bool.not), hR]
-      exact PMF.bind_apply_le_add_on_support μ true fun x _ =>
-        real_le x (fun _ b _ => !b) D'
-    have hmap : ∀ g : Game, (g.map Bool.not) true = g false := fun g => by
-      simp [PMF.map_apply]
-    rw [hmap, hmap] at hnot
+    have hnot : detDistGame μ D false ≤ symDistGame D false + bad := by
+      simpa [PMF.map_apply] using hmap_le Bool.not
     have hsum1 : detDistGame μ D true + detDistGame μ D false = 1 := by
       rw [add_comm, ← tsum_bool, PMF.tsum_coe]
     have hsum2 : symDistGame D true + symDistGame D false = 1 := by
       rw [add_comm, ← tsum_bool, PMF.tsum_coe]
-    have hle : symDistGame D true + detDistGame μ D false ≤
-        detDistGame μ D true + bad + detDistGame μ D false := by
-      calc symDistGame D true + detDistGame μ D false
-          ≤ symDistGame D true + (symDistGame D false + bad) := add_le_add le_rfl hnot
-        _ = 1 + bad := by rw [← add_assoc, hsum2]
-        _ = detDistGame μ D true + bad + detDistGame μ D false := by
-            rw [← hsum1]; ac_rfl
-    exact ENNReal.le_of_add_le_add_right (PMF.apply_ne_top _ _) hle
+    refine ENNReal.le_of_add_le_add_right (PMF.apply_ne_top (detDistGame μ D) false) ?_
+    calc symDistGame D true + detDistGame μ D false
+        ≤ symDistGame D true + (symDistGame D false + bad) := add_le_add le_rfl hnot
+      _ = 1 + bad := by rw [← add_assoc, hsum2]
+      _ = detDistGame μ D true + bad + detDistGame μ D false := by rw [← hsum1]; ac_rfl
   have hB : ((((3 * T + Fintype.card ι + 1).choose 2 : ℕ) : ℝ≥0∞) * (ε : ℝ≥0∞)) ≠ ⊤ :=
     ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top
   have hadv := Game.advantage_le_of_apply_le hB
     (hbound1.trans (add_le_add le_rfl hbad_le)) (hbound2.trans (add_le_add le_rfl hbad_le))
-  rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.coe_toReal] at hadv
+  ennreal_to_real at hadv
   exact NNReal.coe_le_coe.mp (by simpa [NNReal.coe_mul] using hadv)
 
 private theorem distGame_eq_bind_detDistGame [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
@@ -1342,10 +1334,15 @@ private theorem distGame_eq_bind_detDistGame [NeZero q] [Fintype S] [Nonempty (Z
         (σ 1, fun i => σ (x i)),
       PMF.bind_map]
     rfl
-  refine (congrArg (PMF.bind _) (funext fun σ =>
-    congrArg (PMF.bind μ) (funext fun x => hkey σ x))).trans ?_
-  simp_rw [PMF.bind_comm μ]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (Equiv.Perm (ZMod q)))]
+  trans (PMF.uniformOfFintype (Equiv.Perm (ZMod q))).bind fun σ =>
+      μ.bind fun x =>
+        (Probability.PMF.pi fun gu : ZMod q × (ι → ZMod q) =>
+          ProbOracleComp.coinLaw (relabel j (A (j gu.1) fun i => j (gu.2 i)))).bind fun Ω =>
+            OracleComp.interpret (fun query => PMF.pure (answer σ query))
+              (ProbOracleComp.fixCoins (relabel j (A (j (σ 1)) fun i => j (σ (x i))))
+                (Ω (σ 1, fun i => σ (x i))))
+  · exact congrArg (PMF.bind _) (funext fun σ => congrArg (PMF.bind μ) (funext fun x => hkey σ x))
+  · pmf_swap
 
 omit [DecidableEq ι] in
 /-- **Generic-group distinguishing bound for arbitrary exponent distributions.** If distinct linear
@@ -1366,8 +1363,7 @@ theorem advantage_distGame_le [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
       ((3 * T + Fintype.card ι + 1).choose 2 : ℝ≥0) * (ε₁ + ε₂) := by
   classical
   rw [distGame_eq_bind_detDistGame μ₁ A, distGame_eq_bind_detDistGame μ₂ A]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun j =>
-    Game.advantage_bind_le_nnreal _ _ _ fun Ω => ?_
+  peel_binds j Ω
   let D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) Bool :=
     fun g u => ProbOracleComp.fixCoins (relabel j (A (j g) fun i => j (u i))) (Ω (g, u))
   have hD : ∀ g u, (D g u).IsQueryBounded T := fun g u =>

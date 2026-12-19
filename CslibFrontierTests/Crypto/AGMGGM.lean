@@ -7,17 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Models.AGM
 import CslibFrontier.Crypto.Models.GGM
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.KZG
-import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -29,12 +23,14 @@ and `CslibFrontier.Crypto.Models.GGM`:
 1. **Concrete AGM linear representations (`ZMod 11` / `primeFields`):** valid representation and
    word-level representation, plus rejected invalid representations (wrong linear combination and
    wrong coefficient length).
-2. **Concrete bilinear `(G₀, G₁)` and KZG algebraic extraction witness (`testPairing` at `d11`):**
-   valid `IsValidBilinearRep`, `bilinearPairingCheck_eq_zero_iff`, and
+2. **Concrete bilinear `(G₀, G₁)` and KZG algebraic extraction witnesses (`testPairing` at `d11`):**
+   valid `IsValidBilinearRep`, concrete `bilinearPairingCheck_eq_zero_iff`, and
    `kzgCheatPoly_ne_zero_of_eval_ne` extracting a nonzero polynomial vanishing at `τ = 7`.
 3. **Concrete PPT attack witnesses with `succProbability = 1`:**
    - `primeFieldsSingleRelAdversary` breaks `agmSingleRelGame` with `succProbability = 1`, refuting
      `primeFields.DiscreteLog setup`.
+   - `primeFieldsMultiRelAdversary` breaks `agmMultiRelGame` at `len _ := 1` with
+     `succProbability = 1`, exercising `negligible_agmMultiRelGame_of_discreteLog`.
    - `primeFieldsAGMCDHAdversary` breaks `agmCDHGame` with `succProbability = 1`, exercising
      `agmCDHToDL` and `succProbability_agmCDHGame_le_two_mul_discreteLogGame`.
    - `testPairingSRSPolyRelAdversary` breaks `agmSRSPolyRelGame` with `succProbability = 1` for
@@ -108,7 +104,7 @@ example :
   rintro ⟨hlen, -⟩
   simp at hlen
 
-/-! ### Concrete bilinear `(G₀, G₁)` and KZG algebraic extraction witness -/
+/-! ### Concrete bilinear `(G₀, G₁)` and KZG algebraic extraction witnesses -/
 
 private theorem validBilinearRep_zmod11 :
     IsValidBilinearRep testPairing d11
@@ -126,6 +122,20 @@ private theorem validBilinearRep_zmod11 :
       testPairing, PairingGroupFamily.ofSmulGenerator, primeFields,
       PrimeOrderGroupFamily.self, smul_eq_mul, mul_one]
     decide
+
+/-- Concrete check of `bilinearPairingCheck_eq_zero_iff` over `testPairing` at `d11` (`τ = 7`):
+`e(4, 0) = 0` translates to `((2 + 5X) * (1 + 3X)).eval 7 = 0`. -/
+example :
+    Polynomial.eval (7 : ZMod 11)
+      ([BilinearAlgebraicRep.mk (P := testPairing) (d := d11)
+          (4 : ZMod 11) [2, 5] (0 : ZMod 11) [1, 3]].map fun r =>
+        Polynomial.ofCoeffList r.coeffs₀ * Polynomial.ofCoeffList r.coeffs₁).sum = 0 := by
+  rw [← bilinearPairingCheck_eq_zero_iff testPairing d11 1 (7 : ZMod 11)
+    [⟨(4 : ZMod 11), [2, 5], (0 : ZMod 11), [1, 3]⟩]
+    (fun r hr => by simpa using (List.mem_singleton.mp hr) ▸ validBilinearRep_zmod11)]
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, testPairing,
+    PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply, primeFields,
+    PrimeOrderGroupFamily.self, mul_zero]
 
 /-- Concrete KZG AGM cheating-polynomial extraction over `ZMod 11` with `τ = 7`, `z = 4`, `y = 3`,
 `f(X) = 2 + 5X` (`f(4) = 0 ≠ 3`), and forged proof `h(X) = 4`: `kzgCheatPoly_ne_zero_of_eval_ne`
@@ -234,6 +244,54 @@ example (setup : ℕ → PMF PrimeDesc) : ¬ primeFields.DiscreteLog setup := by
   have hneg := negligible_agmSingleRelGame_of_discreteLog hDL isPPT_primeFieldsSingleRelAdversary
   simp_rw [succProbability_agmSingleRelGame_primeFields setup] at hneg
   exact not_negligible_const (by norm_num : (1 : ℝ≥0) ≠ 0) hneg
+
+/-- Input-reading PPT multi-element algebraic relation adversary on `primeFields` for length `1`:
+reads the first generator word `x₀` and outputs `[p - (x₀ % p), 1]`. -/
+private def primeFieldsMultiRelAdversary : AGMMultiRelAdversary primeFields :=
+  fun _ input =>
+    let (p, gensWord) := input
+    let x₀ := ofBits (gensWord.getD 0 []) % p.val
+    pure [p.val - x₀, 1]
+
+private theorem isPPT_primeFieldsMultiRelAdversary :
+    primeFieldsMultiRelAdversary.IsPPT := by
+  unfold AGMMultiRelAdversary.IsPPT primeFieldsMultiRelAdversary
+  have hdet : ComputableInPolyTime
+      (fun input : ℕ × PrimeDesc × List (List Bool) =>
+        [input.2.1.val - ofBits (input.2.2.getD 0 []) % input.2.1.val, 1])
+      (encProd encUnary (encProd primeFields.encDesc (encList encBits))) (encList encNat) := by
+    have hp : ComputableInPolyTime
+        (fun input : ℕ × PrimeDesc × List (List Bool) => input.2.1.val)
+        (encProd encUnary (encProd primeFields.encDesc (encList encBits))) encNat :=
+      computableInPolyTime_val.comp (by realize_ppt)
+    have hx : ComputableInPolyTime
+        (fun input : ℕ × PrimeDesc × List (List Bool) => ofBits (input.2.2.getD 0 []))
+        (encProd encUnary (encProd primeFields.encDesc (encList encBits))) encNat :=
+      Decoder.nat.computableInPolyTime.comp (by realize_ppt)
+    have hmod := ComputableInPolyTime.binary_mod' hx hp
+    have hsub := ComputableInPolyTime.binary_sub' hp hmod
+    realize_ppt
+  exact hdet.isPPTOn
+
+/-- Concrete check exercising `agmMultiRelGame` and `agmMultiRelToDL`:
+`primeFieldsMultiRelAdversary` satisfies `IsNonTrivialMultiRel` on every `gens : Fin 1 → ZMod p.val`
+and is certified by `isPPT_agmMultiRelToDL`. -/
+example (p : PrimeDesc) (gens : Fin 1 → primeFields.Carrier p) :
+    IsNonTrivialMultiRel primeFields p gens
+      [p.val - ofBits ((List.ofFn fun j => primeFields.encode p (gens j)).getD 0 []) % p.val,
+        1] := by
+  have : Fact p.val.Prime := ⟨p.property⟩
+  have hlt : (gens 0).val < p.val := (gens 0).val_lt
+  refine ⟨rfl, ⟨1, by simp, by simp⟩, ?_⟩
+  simp only [List.ofFn_succ, List.ofFn_zero, List.getD_cons_zero, List.map_cons, List.map_nil,
+    evalLinearRep_cons, evalLinearRep_nil_left, add_zero, primeFields, ofBits_bits,
+    Nat.mod_eq_of_lt hlt, Nat.cast_sub hlt.le, Nat.cast_one, ZMod.natCast_self,
+    ZMod.natCast_zmod_val, zero_sub, smul_eq_mul, mul_one, one_mul, neg_add_cancel]
+
+example :
+    IsPPTOn primeFields.encDiscreteLogInput encBits fun input =>
+      agmMultiRelToDL primeFields (fun _ => 1) primeFieldsMultiRelAdversary input.1 input.2 :=
+  isPPT_agmMultiRelToDL primeFields (by realize_ppt) isPPT_primeFieldsMultiRelAdversary
 
 /-- Input-reading PPT algebraic CDH adversary on `primeFields`: reads `x, y` from `(xWord, yWord)`
 and outputs `⟨((x * y) % p).bits, [0, 0, x]⟩`. -/
@@ -461,23 +519,27 @@ local instance : Nonempty (ZMod 101 ↪ Fin 128) :=
   Function.Embedding.nonempty_iff_card_le.mpr (by simp [ZMod.card])
 
 /-- Zero-query GGM DDH distinguisher returning `decide (w = u)`. -/
-private def ddhAdv0 (_g u _v w : Fin 128) : ProbOracleComp (GGMOracleSpec 101 (Fin 128)) Bool :=
+private def ddhAdv0 (_g u _v w : Fin 128) : ProbOracleComp (GroupOracleSpec 101 (Fin 128)) Bool :=
   pure (decide (w = u))
 
 /-- One-query GGM DDH distinguisher querying `u + v` and comparing against `w`. -/
-private def ddhAdv1 (_g u v w : Fin 128) : ProbOracleComp (GGMOracleSpec 101 (Fin 128)) Bool := do
-  let r ← ProbOracleComp.query (spec := GGMOracleSpec 101 (Fin 128)) (.op u v 1 1)
+private def ddhAdv1 (_g u v w : Fin 128) : ProbOracleComp (GroupOracleSpec 101 (Fin 128)) Bool := do
+  let r ← ProbOracleComp.query (spec := GroupOracleSpec 101 (Fin 128)) (.op u v 1 1)
   pure (decide (r = some w))
 
 /-- Non-vacuity check: 0-query DDH advantage over `ZMod 101` is bounded by `18 / 101 < 1`. -/
-example : ggmAdvantage (ggmDdhGame ddhAdv0) ≤ 18 / 101 ∧ (18 : ℝ≥0) / 101 < 1 := by
+example :
+    Game.advantage (ggmDdhRealGame ddhAdv0) (ggmDdhRandomGame ddhAdv0) ≤ 18 / 101 ∧
+      (18 : ℝ≥0) / 101 < 1 := by
   refine ⟨?_, by norm_num⟩
   refine (advantage_ggmDdh_le_choose (T := 0) (by norm_num)
     fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 0).trans_eq ?_
   norm_num [Nat.choose]
 
 /-- Non-vacuity check: 1-query DDH advantage over `ZMod 101` is bounded by `63 / 101 < 1`. -/
-example : ggmAdvantage (ggmDdhGame ddhAdv1) ≤ 63 / 101 ∧ (63 : ℝ≥0) / 101 < 1 := by
+example :
+    Game.advantage (ggmDdhRealGame ddhAdv1) (ggmDdhRandomGame ddhAdv1) ≤ 63 / 101 ∧
+      (63 : ℝ≥0) / 101 < 1 := by
   refine ⟨?_, by norm_num⟩
   have hbd : ∀ g u v w, (ddhAdv1 g u v w).IsQueryBounded 1 := fun _ _ _ _ =>
     ((ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono
@@ -486,8 +548,9 @@ example : ggmAdvantage (ggmDdhGame ddhAdv1) ≤ 63 / 101 ∧ (63 : ℝ≥0) / 10
   norm_num [Nat.choose]
 
 /-- Concrete 1-query GGM program computing `2 • x + 3 • y` from received elements `(x, y)`. -/
-private def ggmLinProg (x y : ZMod 11) : ProbOracleComp (GGMOracleSpec 11 (ZMod 11)) (ZMod 11) := do
-  let r ← ProbOracleComp.query (spec := GGMOracleSpec 11 (ZMod 11)) (.op x y 2 3)
+private def ggmLinProg (x y : ZMod 11) :
+    ProbOracleComp (GroupOracleSpec 11 (ZMod 11)) (ZMod 11) := do
+  let r ← ProbOracleComp.query (spec := GroupOracleSpec 11 (ZMod 11)) (.op x y 2 3)
   pure (r.getD 0)
 
 /-- Concrete GGM-to-AGM compiler witness: compiling `ggmLinProg 4 7` over basis `[1, 4, 7]` in

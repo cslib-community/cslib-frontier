@@ -11,22 +11,18 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 public import CslibFrontier.Crypto.Computational.DiscreteLog.VectorRelation
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Protocols.KZG
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -62,10 +58,8 @@ representation vector `coeffs` over the list `basis` of previously received grou
 ## Main definitions
 
 * `Cslib.Crypto.Models.AGM.evalLinearRep`, `Cslib.Crypto.Models.AGM.evalDotRep`,
-  `Cslib.Crypto.Models.AGM.IsValidAlgebraicRep`, `Cslib.Crypto.Models.AGM.AlgebraicOutput`:
-  fixed-group linear representation evaluation, scalar exponent inner product, validity predicate,
-  and algebraic output record.
-* `Cslib.Crypto.Models.AGM.dlog`: discrete logarithm in a `PrimeOrderGroupFamily`.
+  `Cslib.Crypto.Models.AGM.IsValidAlgebraicRep`: fixed-group linear representation evaluation,
+  scalar exponent inner product, and validity predicate.
 * `Cslib.Crypto.Models.AGM.AlgebraicWordOutput`,
   `Cslib.Crypto.Models.AGM.encAlgebraicWordOutput`,
   `Cslib.Crypto.Models.AGM.IsValidWordAlgebraicRep`: word-level algebraic output record, encoding,
@@ -86,11 +80,10 @@ representation vector `coeffs` over the list `basis` of previously received grou
 ## Main results
 
 * `Cslib.Crypto.Models.AGM.evalLinearRep_map_smul`,
-  `Cslib.Crypto.Models.AGM.dlog_eq_evalDotRep_of_isValidAlgebraicRep`,
+  `Cslib.Crypto.Models.AGM.eq_evalDotRep_of_isValidAlgebraicRep`,
   `Cslib.Crypto.Models.AGM.isValidWordAlgebraicRep_iff`: linearity, exponent-relation, and
   word-level representation bridges.
-* `Cslib.Crypto.Models.AGM.pair_eq_mul_evalDotRep_of_isValidBilinearRep`,
-  `Cslib.Crypto.Models.AGM.bilinearPairingCheck_eq_zero_iff`,
+* `Cslib.Crypto.Models.AGM.bilinearPairingCheck_eq_zero_iff`,
   `Cslib.Crypto.Models.AGM.kzgOpeningCheck_iff_poly_eval_zero`,
   `Cslib.Crypto.Models.AGM.kzgCheatPoly_ne_zero_of_eval_ne`: bilinear `(G₀, G₁)` pairing-check
   and KZG cheating-polynomial extraction lemmas.
@@ -102,7 +95,6 @@ representation vector `coeffs` over the list `basis` of previously received grou
   `Cslib.Crypto.Models.AGM.negligible_agmMultiRelGame_of_discreteLog`: reusable AGM-to-DL
   extraction theorems.
 * `Cslib.Crypto.Models.AGM.agmCDH_exponent_relation`,
-  `Cslib.Crypto.Models.AGM.agmCDH_rerandomized_quadratic`,
   `Cslib.Crypto.Models.AGM.isPPT_agmCDHToDL`,
   `Cslib.Crypto.Models.AGM.succProbability_agmCDHGame_le_two_mul_discreteLogGame`,
   `Cslib.Crypto.Models.AGM.isPPT_dlToAGMCDH`,
@@ -181,22 +173,6 @@ theorem evalDotRep_cons (c : ZMod q) (cs : List (ZMod q)) (a : ZMod q) (as : Lis
     evalDotRep (c :: cs) (a :: as) = c * a + evalDotRep cs as := by
   simp [evalDotRep]
 
-/-- `evalLinearRep` distributes over list append when the prefix lengths match. -/
-theorem evalLinearRep_append {c₁ c₂ : List (ZMod q)} {b₁ b₂ : List G}
-    (hlen : c₁.length = b₁.length) :
-    evalLinearRep (c₁ ++ c₂) (b₁ ++ b₂) = evalLinearRep c₁ b₁ + evalLinearRep c₂ b₂ := by
-  induction c₁ generalizing b₁ with
-  | nil =>
-    cases b₁ with
-    | nil => simp
-    | cons _ _ => simp at hlen
-  | cons c cs ih =>
-    cases b₁ with
-    | nil => simp at hlen
-    | cons b bs =>
-      simp only [List.length_cons, Nat.succ.injEq] at hlen
-      simp only [List.cons_append, evalLinearRep_cons, ih hlen, add_assoc]
-
 /-- `evalLinearRep` is additive in the coefficient vector when both vectors have the same length
 as `basis`. -/
 theorem evalLinearRep_add {c₁ c₂ : List (ZMod q)} {basis : List G}
@@ -244,14 +220,6 @@ elements `basis`: the lengths agree and `evalLinearRep coeffs basis = elem`. -/
 @[expose] def IsValidAlgebraicRep (coeffs : List (ZMod q)) (basis : List G) (elem : G) : Prop :=
   coeffs.length = basis.length ∧ evalLinearRep coeffs basis = elem
 
-/-- A group element output paired with its claimed algebraic representation over the received
-group-element list. -/
-@[ext] structure AlgebraicOutput (q : ℕ) (G : Type) where
-  /-- The group element output by the algebraic adversary. -/
-  elem : G
-  /-- The linear representation coefficients over the received group elements. -/
-  coeffs : List (ZMod q)
-
 /-- Evaluating a valid algebraic representation over `exps.map (· • g)` when `c ↦ c • g` is
 injective forces `z = evalDotRep coeffs exps`. -/
 theorem eq_evalDotRep_of_isValidAlgebraicRep {g : G}
@@ -262,16 +230,6 @@ theorem eq_evalDotRep_of_isValidAlgebraicRep {g : G}
   have h := hrep.2
   rw [evalLinearRep_map_smul] at h
   exact hg h.symm
-
-/-- A vanishing linear combination over `exps.map (· • g)` forces the scalar dot product to vanish
-whenever `c ↦ c • g` is injective. -/
-theorem evalDotRep_eq_zero_of_evalLinearRep_eq_zero {g : G}
-    (hg : Function.Injective fun c : ZMod q => c • g)
-    {coeffs exps : List (ZMod q)}
-    (h0 : evalLinearRep coeffs (exps.map (· • g)) = 0) :
-    evalDotRep coeffs exps = 0 := by
-  rw [evalLinearRep_map_smul] at h0
-  exact hg (by simpa only [zero_smul] using h0)
 
 /-- Any linear relation `c₀ • g + c₁ • (x • g) = 0` with `c₁ ≠ 0` and injective `c ↦ c • g`
 over a prime-order group uniquely determines `x = -(c₁⁻¹ * c₀)`. -/
@@ -327,51 +285,13 @@ theorem agmCDH_exponent_relation {g : G} (hg : Function.Injective fun c : ZMod q
   simp only [evalDotRep_cons, evalDotRep_nil_left, mul_one, add_zero] at hdot
   exact ⟨by linear_combination hdot, by linear_combination hdot⟩
 
-/-- **Rerandomized algebraic CDH quadratic relation**: substituting `y = s * x + r` into the
-algebraic CDH exponent relation produces `s * x ^ 2 + (r - α₂ * s - α₁) * x - (α₂ * r + α₀) = 0`.
--/
-theorem agmCDH_rerandomized_quadratic {x y s r α₀ α₁ α₂ : ZMod q}
-    (hrel : x * y - α₂ * y - α₁ * x - α₀ = 0) (hy : y = s * x + r) :
-    s * x ^ 2 + (r - α₂ * s - α₁) * x - (α₂ * r + α₀) = 0 := by
-  rw [hy] at hrel
-  linear_combination hrel
-
 end LinearRep
 
-/-! ### Discrete logarithm and word-level representations over `PrimeOrderGroupFamily` -/
+/-! ### Word-level representations over `PrimeOrderGroupFamily` -/
 
 section PrimeOrderGroup
 
 variable (F : PrimeOrderGroupFamily)
-
-/-- The discrete logarithm map `F.Carrier d → ZMod (F.order d)` with respect to `F.generator d`. -/
-noncomputable def dlog (d : F.Desc) : F.Carrier d → ZMod (F.order d) :=
-  (Equiv.ofBijective (fun α : ZMod (F.order d) => α • F.generator d)
-    (F.smul_generator_bijective d)).symm
-
-@[simp] theorem dlog_smul_generator (d : F.Desc) (α : ZMod (F.order d)) :
-    dlog F d (α • F.generator d) = α :=
-  (Equiv.ofBijective _ (F.smul_generator_bijective d)).symm_apply_apply α
-
-@[simp] theorem smul_generator_dlog (d : F.Desc) (z : F.Carrier d) :
-    dlog F d z • F.generator d = z :=
-  (Equiv.ofBijective _ (F.smul_generator_bijective d)).apply_symm_apply z
-
-@[simp] theorem dlog_zero (d : F.Desc) : dlog F d 0 = 0 := by
-  simpa only [zero_smul] using dlog_smul_generator F d 0
-
-@[simp] theorem dlog_generator (d : F.Desc) : dlog F d (F.generator d) = 1 := by
-  simpa only [one_smul] using dlog_smul_generator F d 1
-
-/-- In a `PrimeOrderGroupFamily`, a valid algebraic representation over `exps.map (· • g)`
-determines `dlog F d elem` as `evalDotRep coeffs exps`. -/
-theorem dlog_eq_evalDotRep_of_isValidAlgebraicRep (d : F.Desc)
-    {coeffs exps : List (ZMod (F.order d))} {elem : F.Carrier d}
-    (hrep : IsValidAlgebraicRep coeffs (exps.map (· • F.generator d)) elem) :
-    dlog F d elem = evalDotRep coeffs exps := by
-  have h := hrep.2
-  rw [evalLinearRep_map_smul] at h
-  rw [← h, dlog_smul_generator]
 
 /-- Word-level output of an algebraic adversary over a `PrimeOrderGroupFamily`: an encoded group
 element word paired with a list of natural-number linear representation coefficients (read modulo
@@ -477,18 +397,13 @@ linear representations over the received `G₀` and `G₁` element lists. -/
   IsValidAlgebraicRep rep.coeffs₀ basis₀ rep.elem₀ ∧
     IsValidAlgebraicRep rep.coeffs₁ basis₁ rep.elem₁
 
-/-- Pairing two validly represented elements over exponent bases `exps₀.map (· • g₀)` and
-`exps₁.map (· • g₁)` yields the product of their scalar inner products times `gT`. -/
-theorem pair_eq_mul_evalDotRep_of_isValidBilinearRep (d : P.G₀.Desc)
-    {exps₀ exps₁ : List (ZMod (P.G₀.order d))} {rep : BilinearAlgebraicRep P d}
-    (hrep : IsValidBilinearRep P d (exps₀.map (· • P.G₀.generator d))
-      (exps₁.map (· • P.G₁.generator d)) rep) :
-    P.pair d rep.elem₀ rep.elem₁ =
-      (evalDotRep rep.coeffs₀ exps₀ * evalDotRep rep.coeffs₁ exps₁) • P.GT.generator d := by
-  have h₀ := hrep.1.2
-  have h₁ := hrep.2.2
-  rw [evalLinearRep_map_smul] at h₀ h₁
-  rw [← h₀, ← h₁, P.pair_smul_generator_smul_generator]
+private theorem eq_eval_powerBasis_of_isValidAlgebraicRep {q : ℕ} {G : Type*} [AddCommGroup G]
+    [Module (ZMod q) G] {g : G} {deg : ℕ} {τ : ZMod q} {coeffs : List (ZMod q)} {elem : G}
+    (hrep : IsValidAlgebraicRep coeffs ((List.range (deg + 1)).map fun i => (τ ^ i) • g) elem) :
+    elem = (Polynomial.ofCoeffList coeffs).eval τ • g := by
+  have hlen : coeffs.length ≤ deg + 1 := by
+    simpa [List.length_map, List.length_range] using hrep.1.le
+  rw [← hrep.2, evalLinearRep_powerBasis g deg τ hlen]
 
 /-- **Bilinear SRS pairing-check characterization**: for any list of `(G₀, G₁)` pairs validly
 represented over the degree-`deg` SRS power bases `[τ^i • g₀]` and `[τ^j • g₁]`, the sum of
@@ -518,16 +433,9 @@ theorem bilinearPairingCheck_eq_zero_iff (d : P.G₀.Desc) (deg : ℕ) (τ : ZMo
             ((List.range (deg + 1)).map fun i => (τ ^ i) • P.G₀.generator d)
             ((List.range (deg + 1)).map fun i => (τ ^ i) • P.G₁.generator d) r' :=
         fun r' hr' => hvalid r' (List.mem_cons_of_mem r hr')
-      have hlen₀ : r.coeffs₀.length ≤ deg + 1 := by
-        simpa [List.length_map, List.length_range] using hr.1.1.le
-      have hlen₁ : r.coeffs₁.length ≤ deg + 1 := by
-        simpa [List.length_map, List.length_range] using hr.2.1.le
-      have he₀ : r.elem₀ = (Polynomial.ofCoeffList r.coeffs₀).eval τ • P.G₀.generator d := by
-        rw [← hr.1.2, evalLinearRep_powerBasis (P.G₀.generator d) deg τ hlen₀]
-      have he₁ : r.elem₁ = (Polynomial.ofCoeffList r.coeffs₁).eval τ • P.G₁.generator d := by
-        rw [← hr.2.2, evalLinearRep_powerBasis (P.G₁.generator d) deg τ hlen₁]
       simp only [List.map_cons, List.sum_cons, ih hrs, eval_add, eval_mul, add_smul]
-      rw [he₀, he₁, P.pair_smul_generator_smul_generator]
+      rw [eq_eval_powerBasis_of_isValidAlgebraicRep hr.1,
+        eq_eval_powerBasis_of_isValidAlgebraicRep hr.2, P.pair_smul_generator_smul_generator]
   rw [hsum]
   constructor
   · intro h
@@ -549,15 +457,8 @@ theorem kzgOpeningCheck_iff_poly_eval_zero (d : P.G₀.Desc) (deg : ℕ) (τ z y
     kzgVerifySingle (KZGSRS.setup P d deg τ) comm z y proof = true ↔
       (Polynomial.ofCoeffList coeffsC - C y -
         Polynomial.ofCoeffList coeffsProof * (X - C z)).eval τ = 0 := by
-  have hlenC : coeffsC.length ≤ deg + 1 := by
-    simpa [List.length_map, List.length_range] using hC.1.le
-  have hlenπ : coeffsProof.length ≤ deg + 1 := by
-    simpa [List.length_map, List.length_range] using hπ.1.le
-  have heC : comm = (Polynomial.ofCoeffList coeffsC).eval τ • P.G₀.generator d := by
-    rw [← hC.2, evalLinearRep_powerBasis (P.G₀.generator d) deg τ hlenC]
-  have heπ : proof = (Polynomial.ofCoeffList coeffsProof).eval τ • P.G₀.generator d := by
-    rw [← hπ.2, evalLinearRep_powerBasis (P.G₀.generator d) deg τ hlenπ]
-  rw [kzgVerifySingle_eq_true_iff, heC, heπ]
+  rw [kzgVerifySingle_eq_true_iff, eq_eval_powerBasis_of_isValidAlgebraicRep hC,
+    eq_eval_powerBasis_of_isValidAlgebraicRep hπ]
   simp only [KZGSRS.setup, ← sub_smul]
   have hL : P.pair d (((Polynomial.ofCoeffList coeffsC).eval τ - y) • P.G₀.generator d)
       (P.G₁.generator d) =
@@ -603,9 +504,9 @@ theorem kzgCheatPoly_ne_zero_of_eval_ne (d : P.G₀.Desc) (deg : ℕ) (τ z y : 
       simpa [List.length_map, List.length_range] using hπ.1
     exact (Polynomial.natDegree_ofCoeffList_le coeffsProof).trans (by omega)
   have hdegQ : Q.natDegree ≤ deg + 1 := by
-    refine (natDegree_sub_le _ _).trans (max_le ?_ ?_)
-    · exact (natDegree_sub_le _ _).trans (max_le (hdegC.trans (Nat.le_succ _)) (by simp))
-    · exact (natDegree_mul_le).trans (by rw [natDegree_X_sub_C]; omega)
+    dsimp only [Q]
+    compute_degree!
+    omega
   exact ⟨hne, hdegQ, hroot⟩
 
 end BilinearRep
@@ -936,7 +837,7 @@ abbrev AGMCDHAdversary : Type :=
 
 /-- Natural-number linear extraction for Branch 0 of `agmCDHToDL`: computes
 `(r - c₁)⁻¹ * (c₀ + c₂ * r) mod q`. -/
-@[expose] def agmCDHExtractBranch0 (q r c₀ c₁ c₂ : ℕ) : ℕ :=
+private def agmCDHExtractBranch0 (q r c₀ c₁ c₂ : ℕ) : ℕ :=
   let num := (c₀ % q + (c₂ % q) * (r % q)) % q
   let den := subModNat q r c₁
   (invModNat q den * num) % q
@@ -956,6 +857,24 @@ private theorem agmCDHExtractBranch0_cast {q : ℕ} [Fact q.Prime] {r c₀ c₁ 
   simp only [agmCDHExtractBranch0, ZMod.natCast_mod, Nat.cast_mul, Nat.cast_add,
     invModNat_cast hden_ne, hden]
 
+@[fun_prop]
+private theorem computableInPolyTime_agmCDHExtractBranch0 {α : Type} {enc : α ↪ List Bool}
+    {d : α → F.Desc} {r c₀ c₁ c₂ : α → ℕ}
+    (hd : ComputableInPolyTime d enc F.encDesc) (hr : ComputableInPolyTime r enc encNat)
+    (hc₀ : ComputableInPolyTime c₀ enc encNat) (hc₁ : ComputableInPolyTime c₁ enc encNat)
+    (hc₂ : ComputableInPolyTime c₂ enc encNat) :
+    ComputableInPolyTime (fun x => agmCDHExtractBranch0 (F.order (d x)) (r x) (c₀ x) (c₁ x) (c₂ x))
+      enc encNat := by
+  have hq : ComputableInPolyTime (fun x => F.order (d x)) enc encNat :=
+    F.computableInPolyTime_order.comp hd
+  have hden := computableInPolyTime_subModNat hq hr hc₁
+  have hinv := F.computableInPolyTime_invModNat hd hden
+  have hnum : ComputableInPolyTime
+      (fun x => (c₀ x % F.order (d x) + (c₂ x % F.order (d x)) * (r x % F.order (d x))) %
+        F.order (d x)) enc encNat := by realize_ppt
+  unfold agmCDHExtractBranch0
+  exact ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hinv hnum) hq
+
 /-- Explicit uniform strict-PPT reduction from `agmCDHGame` to `F.discreteLogGame`: flips a fair
 coin `b` and samples `r ← F.sampleExp n d`.
 - When `b = false`, runs `A` on `(X, r • g)` and outputs `(r - α₁)⁻¹ * (α₀ + α₂ * r) mod q`,
@@ -967,7 +886,7 @@ Because the two winning sub-events (`α₁ ≠ v` vs. `α₁ = v`) partition eve
 the expected success probability of `agmCDHToDL` is at least half that of `A` up to the
 `sampleExp` statistical loss `1 / 2 ^ n`, with no quadratic root-finding and no `1 / q` loss (valid
 for every prime `q`, including `q = 2`). -/
-@[expose] noncomputable def agmCDHToDL (A : AGMCDHAdversary F) :
+noncomputable def agmCDHToDL (A : AGMCDHAdversary F) :
     ℕ → F.Desc × List Bool → ProbComp (List Bool) :=
   fun n input => do
     let (d, xWord) := input
@@ -992,45 +911,9 @@ theorem isPPT_agmCDHToDL {A : AGMCDHAdversary F} (hA : A.IsPPT) :
         (fun p : (F.Desc × ℕ) × AlgebraicWordOutput =>
           (agmCDHExtractBranch0 (F.order p.1.1) p.1.2 (p.2.coeffs.getD 0 0)
             (p.2.coeffs.getD 1 0) (p.2.coeffs.getD 2 0)).bits)
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encBits := by
-    have hd : ComputableInPolyTime (fun p : (F.Desc × ℕ) × AlgebraicWordOutput => p.1.1)
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) F.encDesc := by realize_ppt
-    have hq : ComputableInPolyTime (fun p : (F.Desc × ℕ) × AlgebraicWordOutput => F.order p.1.1)
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encNat := by realize_ppt
-    have hr : ComputableInPolyTime (fun p : (F.Desc × ℕ) × AlgebraicWordOutput => p.1.2)
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encNat := by realize_ppt
-    have hc₀ : ComputableInPolyTime
-        (fun p : (F.Desc × ℕ) × AlgebraicWordOutput => p.2.coeffs.getD 0 0)
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encNat := by realize_ppt
-    have hc₁ : ComputableInPolyTime
-        (fun p : (F.Desc × ℕ) × AlgebraicWordOutput => p.2.coeffs.getD 1 0)
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encNat := by realize_ppt
-    have hc₂ : ComputableInPolyTime
-        (fun p : (F.Desc × ℕ) × AlgebraicWordOutput => p.2.coeffs.getD 2 0)
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encNat := by realize_ppt
-    have hden : ComputableInPolyTime
-        (fun p : (F.Desc × ℕ) × AlgebraicWordOutput =>
-          subModNat (F.order p.1.1) p.1.2 (p.2.coeffs.getD 1 0))
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encNat :=
-      computableInPolyTime_subModNat hq hr hc₁
-    have hinv : ComputableInPolyTime
-        (fun p : (F.Desc × ℕ) × AlgebraicWordOutput =>
-          invModNat (F.order p.1.1) (subModNat (F.order p.1.1) p.1.2 (p.2.coeffs.getD 1 0)))
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encNat :=
-      F.computableInPolyTime_invModNat hd hden
-    have hnum : ComputableInPolyTime
-        (fun p : (F.Desc × ℕ) × AlgebraicWordOutput =>
-          ((p.2.coeffs.getD 0 0) % F.order p.1.1 +
-            ((p.2.coeffs.getD 2 0) % F.order p.1.1) * (p.1.2 % F.order p.1.1)) % F.order p.1.1)
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encNat := by realize_ppt
-    have hans : ComputableInPolyTime
-        (fun p : (F.Desc × ℕ) × AlgebraicWordOutput =>
-          agmCDHExtractBranch0 (F.order p.1.1) p.1.2 (p.2.coeffs.getD 0 0)
-            (p.2.coeffs.getD 1 0) (p.2.coeffs.getD 2 0))
-        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encNat := by
-      unfold agmCDHExtractBranch0
-      exact ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hinv hnum) hq
-    exact hans.encoding_comp
+        (encProd (encProd F.encDesc encNat) encAlgebraicWordOutput) encBits :=
+    (computableInPolyTime_agmCDHExtractBranch0 F (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)).encoding_comp
   have hbranch0_comp :
       IsPPTOn (encProd F.encDiscreteLogInput (encProd encBool encNat)) encBits fun p => do
         let out ← A p.1.1 (p.1.2.1, p.1.2.2,
@@ -1049,41 +932,25 @@ theorem isPPT_agmCDHToDL {A : AGMCDHAdversary F} (hA : A.IsPPT) :
           F.smul (p.1.2.1, p.2.2, F.encode p.1.2.1 (F.generator p.1.2.1)), p.1.2.2)
         return (out.coeffs.getD 1 0).bits := by
     have hbit : ComputableInPolyTime (fun out : AlgebraicWordOutput => (out.coeffs.getD 1 0).bits)
-        encAlgebraicWordOutput encBits := by
-      have hc : ComputableInPolyTime (fun out : AlgebraicWordOutput => out.coeffs.getD 1 0)
-          encAlgebraicWordOutput encNat := by realize_ppt
-      exact hc.encoding_comp
+        encAlgebraicWordOutput encBits :=
+      (by realize_ppt : ComputableInPolyTime (fun out : AlgebraicWordOutput => out.coeffs.getD 1 0)
+        encAlgebraicWordOutput encNat).encoding_comp
     have hrun : IsPPTOn (encProd F.encDiscreteLogInput (encProd encBool encNat))
         encAlgebraicWordOutput fun p =>
           A p.1.1 (p.1.2.1,
             F.smul (p.1.2.1, p.2.2, F.encode p.1.2.1 (F.generator p.1.2.1)), p.1.2.2) := by
       realize_ppt
     exact (hrun.map hbit).congr fun p => by simp [map_eq_bind_pure_comp]
-  have hcombined :
-      IsPPTOn (encProd F.encDiscreteLogInput (encProd encBool encNat)) encBits fun p =>
-        if p.2.1 then
-          do
-            let out ← A p.1.1 (p.1.2.1,
-              F.smul (p.1.2.1, p.2.2, F.encode p.1.2.1 (F.generator p.1.2.1)), p.1.2.2)
-            return (out.coeffs.getD 1 0).bits
-        else
-          do
-            let out ← A p.1.1 (p.1.2.1, p.1.2.2,
-              F.smul (p.1.2.1, p.2.2, F.encode p.1.2.1 (F.generator p.1.2.1)))
-            return (agmCDHExtractBranch0 (F.order p.1.2.1) p.2.2 (out.coeffs.getD 0 0)
-              (out.coeffs.getD 1 0) (out.coeffs.getD 2 0)).bits := by
-    have hcond : ComputableInPolyTime
-        (fun p : (ℕ × F.Desc × List Bool) × Bool × ℕ => p.2.1)
-        (encProd F.encDiscreteLogInput (encProd encBool encNat)) encBool := by realize_ppt
-    exact IsPPTOn.cond hcond hbranch1_comp hbranch0_comp
+  have hcombined := IsPPTOn.cond (by realize_ppt : ComputableInPolyTime
+      (fun p : (ℕ × F.Desc × List Bool) × Bool × ℕ => p.2.1)
+      (encProd F.encDiscreteLogInput (encProd encBool encNat)) encBool) hbranch1_comp hbranch0_comp
   have hsample :
       IsPPTOn F.encDiscreteLogInput (encProd F.encDiscreteLogInput (encProd encBool encNat))
         fun input => do
           let b ← $ᵗ Bool
           let r ← F.sampleExp input.1 input.2.1
           return (input, (b, r)) := by realize_ppt
-  exact (hsample.bind hcombined).congr fun input => by
-    simp [agmCDHToDL]
+  exact (hsample.bind hcombined).congr fun input => by simp [agmCDHToDL]
 
 private noncomputable def agmCDHBranchGame (A : AGMCDHAdversary F) (n : ℕ) (d : F.Desc)
     (x : ZMod (F.order d)) (b : Bool) (r : ZMod (F.order d)) : Game :=
@@ -1100,9 +967,9 @@ private noncomputable def agmCDHBranchGame (A : AGMCDHAdversary F) (n : ℕ) (d 
 
 private noncomputable def agmCDHToDLIdealGame (setup : ℕ → PMF F.Desc)
     (A : AGMCDHAdversary F) (n : ℕ) : Game := do
+  let b ← PMF.uniformOfFintype Bool
   let d ← setup n
   let x ← PMF.uniformOfFintype (ZMod (F.order d))
-  let b ← PMF.uniformOfFintype Bool
   let r ← PMF.uniformOfFintype (ZMod (F.order d))
   agmCDHBranchGame F A n d x b r
 
@@ -1115,31 +982,28 @@ private theorem advantage_agmCDHToDL_ideal_le (setup : ℕ → PMF F.Desc)
         agmCDHExtractBranch0 (F.order d) (r : ZMod (F.order d)).val c₀ c₁ c₂ := by
     simp only [agmCDHExtractBranch0, subModNat, ZMod.val_natCast, Nat.mod_mod]
   have hreal : F.discreteLogGame setup (agmCDHToDL F A) n =
+      (PMF.uniformOfFintype Bool).bind fun b =>
       (setup n).bind fun d =>
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-      (PMF.uniformOfFintype Bool).bind fun b =>
       (ProbComp.eval (F.sampleExp n d)).bind fun r =>
         agmCDHBranchGame F A n d x b (r : ZMod (F.order d)) := by
     unfold PrimeOrderGroupFamily.discreteLogGame agmCDHToDL
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_bind,
       ProbComp.eval_uniform, PMF.bind_bind, F.smul_encode]
-    refine congrArg (PMF.bind (setup n)) (funext fun d =>
-      congrArg (PMF.bind _) (funext fun x =>
-      congrArg (PMF.bind _) (funext fun b =>
-      congrArg (PMF.bind _) (funext fun r => ?_))))
+    pmf_swap with b d x
+    refine congrArg (PMF.bind _) (funext fun r => ?_)
     cases b with
     | false =>
       simp only [agmCDHBranchGame, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
         ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, ofBits_bits]
-      refine congrArg (PMF.bind _) (funext fun out => ?_)
-      rw [hmod]
+      exact congrArg (PMF.bind _) (funext fun _ => by rw [hmod])
     | true =>
       simp only [agmCDHBranchGame, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
         PMF.bind_bind, PMF.pure_bind, ofBits_bits]
   rw [hreal]
   unfold agmCDHToDLIdealGame
   simp only [PMF.monad_bind_eq_bind]
-  peel_binds d x b
+  peel_binds b d x
   exact F.advantage_bind_sampleExp_le n d (agmCDHBranchGame F A n d x b)
 
 private theorem agmCDHGame_le_two_mul_ideal (setup : ℕ → PMF F.Desc)
@@ -1147,68 +1011,23 @@ private theorem agmCDHGame_le_two_mul_ideal (setup : ℕ → PMF F.Desc)
     agmCDHGame F setup A n true ≤ 2 * agmCDHToDLIdealGame F setup A n true := by
   classical
   have hideal : 2 * agmCDHToDLIdealGame F setup A n true =
-      ((setup n).bind fun d =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
+      ((setup n).bind fun d => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun v =>
-        (ProbComp.eval (A n (d, F.encode d (u • F.generator d),
-          F.encode d (v • F.generator d)))).bind fun out =>
-          PMF.pure (decide
-            ((agmCDHExtractBranch0 (F.order d) v.val (out.coeffs.getD 0 0)
-              (out.coeffs.getD 1 0) (out.coeffs.getD 2 0) : ZMod (F.order d)) = u))) true +
-      ((setup n).bind fun d =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
+          agmCDHBranchGame F A n d u false v) true +
+      ((setup n).bind fun d => (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun v =>
-        (ProbComp.eval (A n (d, F.encode d (u • F.generator d),
-          F.encode d (v • F.generator d)))).bind fun out =>
-          PMF.pure (decide ((out.coeffs.getD 1 0 : ZMod (F.order d)) = v))) true := by
+          agmCDHBranchGame F A n d v true u) true := by
     unfold agmCDHToDLIdealGame
     simp only [PMF.monad_bind_eq_bind]
-    rw [PMF.bind_apply, PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left, ← tsum_add]
-    refine tsum_congr fun d => ?_
-    rw [← mul_add, mul_left_comm (2 : ℝ≥0∞) (setup n d)]
-    refine congrArg (setup n d * ·) ?_
-    rw [PMF.bind_apply, PMF.bind_apply, PMF.bind_apply]
-    have hbool (x : ZMod (F.order d)) :
-        ((PMF.uniformOfFintype Bool).bind fun b =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-            agmCDHBranchGame F A n d x b r) true =
-        (2 : ℝ≥0∞)⁻¹ *
-          ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-            (ProbComp.eval (A n (d, F.encode d (x • F.generator d),
-              F.encode d (r • F.generator d)))).bind fun out =>
-                PMF.pure (decide
-                  ((agmCDHExtractBranch0 (F.order d) r.val (out.coeffs.getD 0 0)
-                    (out.coeffs.getD 1 0) (out.coeffs.getD 2 0) :
-                    ZMod (F.order d)) = x))) true +
-        (2 : ℝ≥0∞)⁻¹ *
-          ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-            (ProbComp.eval (A n (d, F.encode d (r • F.generator d),
-              F.encode d (x • F.generator d)))).bind fun out =>
-                PMF.pure (decide ((out.coeffs.getD 1 0 : ZMod (F.order d)) = x)))
-            true := by
-      rw [PMF.bind_apply, tsum_bool]
-      simp [agmCDHBranchGame, PMF.uniformOfFintype_apply]
-    simp_rw [hbool, mul_add, tsum_add]
-    have h2inv : (2 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ = 1 :=
-      ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
-    have hsimp (f : ZMod (F.order d) → ℝ≥0∞) :
-        2 * ∑' x, (PMF.uniformOfFintype (ZMod (F.order d))) x * ((2 : ℝ≥0∞)⁻¹ * f x) =
-          ∑' x, (PMF.uniformOfFintype (ZMod (F.order d))) x * f x := by
-      rw [← ENNReal.tsum_mul_left]
-      refine tsum_congr fun x => ?_
-      rw [mul_left_comm (2 : ℝ≥0∞) _ _, ← mul_assoc (2 : ℝ≥0∞), h2inv, one_mul]
-    rw [mul_add, hsimp, hsimp]
-    refine congrArg (_ + ·) ?_
-    have hcomm := congrArg (fun p : PMF Bool => p true)
-      (PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))
-        (PMF.uniformOfFintype (ZMod (F.order d)))
-        (fun x r => (ProbComp.eval (A n (d, F.encode d (r • F.generator d),
-          F.encode d (x • F.generator d)))).bind fun out =>
-            PMF.pure (decide ((out.coeffs.getD 1 0 : ZMod (F.order d)) = x))))
-    simpa only [PMF.bind_apply] using hcomm
+    rw [PMF.bind_apply, tsum_bool]
+    simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
+    rw [mul_add, ← mul_assoc, ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num),
+      one_mul, one_mul]
+    refine congrArg (_ + ·) (congrArg (fun p : Game => p true) ?_)
+    pmf_swap
   rw [hideal]
-  unfold agmCDHGame
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  unfold agmCDHGame agmCDHBranchGame
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Bool.false_eq_true, ↓reduceIte]
   refine PMF.bind_apply_le_add_on_support _ true fun d _ =>
     PMF.bind_apply_le_add_on_support _ true fun u _ =>
       PMF.bind_apply_le_add_on_support _ true fun v _ =>
@@ -1220,13 +1039,10 @@ private theorem agmCDHGame_le_two_mul_ideal (setup : ℕ → PMF F.Desc)
     obtain ⟨z, hzword, hrep⟩ := (isValidWordAlgebraicRep_iff F d _ out).mp hrepW
     have hz : z = (u * v) • F.generator d := F.encode_injective d (hzword.symm.trans hword)
     subst hz
-    have hlen3 : out.coeffs.length = 3 := by simpa using hrepW.1
-    rcases List.length_eq_three.mp hlen3 with ⟨c₀, c₁, c₂, hcs⟩
-    have hrep3 : IsValidAlgebraicRep
-        [(c₀ : ZMod (F.order d)), (c₁ : ZMod (F.order d)), (c₂ : ZMod (F.order d))]
-        [F.generator d, u • F.generator d, v • F.generator d] ((u * v) • F.generator d) := by
-      simpa [hcs] using hrep
-    have hrel := (agmCDH_exponent_relation (F.smul_generator_injective d) hrep3).2
+    rcases List.length_eq_three.mp (by simpa using hrepW.1 : out.coeffs.length = 3) with
+      ⟨c₀, c₁, c₂, hcs⟩
+    have hrel := (agmCDH_exponent_relation (F.smul_generator_injective d)
+      (by simpa [hcs] using hrep)).2
     by_cases hv : v = (c₁ : ZMod (F.order d))
     · have hright : (out.coeffs.getD 1 0 : ZMod (F.order d)) = v := by
         rw [hcs, List.getD_cons_succ, List.getD_cons_zero, hv]
@@ -1241,8 +1057,7 @@ private theorem agmCDHGame_le_two_mul_ideal (setup : ℕ → PMF F.Desc)
           agmCDHExtractBranch0_cast hne, ZMod.natCast_zmod_val]
         calc (v - (c₁ : ZMod (F.order d)))⁻¹ *
               ((c₀ : ZMod (F.order d)) + (c₂ : ZMod (F.order d)) * v)
-            = (v - (c₁ : ZMod (F.order d)))⁻¹ *
-              ((v - (c₁ : ZMod (F.order d))) * u) := by rw [hrel]
+            = (v - (c₁ : ZMod (F.order d)))⁻¹ * ((v - (c₁ : ZMod (F.order d))) * u) := by rw [hrel]
           _ = u := by rw [← mul_assoc, inv_mul_cancel₀ (sub_ne_zero.mpr hv), one_mul]
       exact (PMF.coe_le_one _ _).trans (by rw [hleft]; simp)
   · simp [hwin]
@@ -1455,7 +1270,7 @@ valid nonzero polynomial relation of degree at most `deg n` vanishing at `τ`. -
 
 /-- Deterministic post-processing step of `agmSRSPolyRelToQSDH`: divides `cs` by `X + c`, scales
 the quotient by `-rem⁻¹ mod q`, and evaluates the polynomial in `G₀` via clamped `evalPowers`. -/
-@[expose] noncomputable def srsPolyToQSDHWord (d : P.G₀.Desc) (powers : List (List Bool))
+private noncomputable def srsPolyToQSDHWord (d : P.G₀.Desc) (powers : List (List Bool))
     (cs : List ℕ) (c : ℕ) : List Bool :=
   let q := P.G₀.order d
   let qr := polyDivLinear q c cs
@@ -1465,7 +1280,7 @@ the quotient by `-rem⁻¹ mod q`, and evaluates the polynomial in `G₀` via cl
 /-- Explicit uniform strict-PPT reduction from `agmSRSPolyRelGame` to `BonehBoyenSig.qsdhGame`:
 runs `A` to obtain `cs`, samples a fresh shift `c ← P.G₀.sampleExp n inp.desc`, and emits
 `(c, srsPolyToQSDHWord P inp.desc inp.powers cs c)`. -/
-@[expose] noncomputable def agmSRSPolyRelToQSDH (A : AGMSRSPolyRelAdversary P) :
+noncomputable def agmSRSPolyRelToQSDH (A : AGMSRSPolyRelAdversary P) :
     QSDHAdversary P :=
   fun n inp => do
     let cs ← A n inp
@@ -1554,49 +1369,34 @@ private theorem qsdh_solution_of_polyRel_eval_ne_zero (d : P.G₀.Desc) (deg : �
     τ + (c : ZMod (P.G₀.order d)) ≠ 0 ∧
       srsPolyToQSDHWord P d (P.G₀.powerTable d deg τ) cs c =
         P.G₀.encode d ((τ + (c : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d) := by
-  unfold srsPolyToQSDHWord
-  dsimp only
+  dsimp only [srsPolyToQSDHWord]
   let q := P.G₀.order d
   set qr := polyDivLinear q c cs
   set scale := negModNat q (invModNat q qr.2)
-  have hpos : 0 < q := (P.G₀.prime_order d).pos
-  have hdiv_neg := evalCoeffList_polyDivLinear (m := c) hpos cs (-(c : ZMod q))
+  have hdiv_neg := evalCoeffList_polyDivLinear (m := c) (P.G₀.prime_order d).pos cs (-(c : ZMod q))
   rw [← Polynomial.eval_ofCoeffList] at hdiv_neg
   simp only [neg_add_cancel, zero_mul, zero_add] at hdiv_neg
   have hrem0 : (qr.2 : ZMod q) ≠ 0 := hdiv_neg ▸ hrem_ne
-  have hdiv_tau := evalCoeffList_polyDivLinear (m := c) hpos cs τ
+  have hdiv_tau := evalCoeffList_polyDivLinear (m := c) (P.G₀.prime_order d).pos cs τ
   rw [← Polynomial.eval_ofCoeffList, hrel.2.2] at hdiv_tau
-  have htc : τ + (c : ZMod q) ≠ 0 := by
-    intro h0
+  have htc : τ + (c : ZMod q) ≠ 0 := fun h0 => by
     rw [h0, zero_mul, zero_add] at hdiv_tau
     exact hrem0 hdiv_tau.symm
-  have hscale_cast : (scale : ZMod q) = -(qr.2 : ZMod q)⁻¹ := by
-    simp only [scale, negModNat_natCast, invModNat_cast hrem0]
   have heval_quot :
       (scale : ZMod q) * Polynomial.evalCoeffList τ (qr.1.map (Nat.cast : ℕ → ZMod q)) =
         (τ + (c : ZMod q))⁻¹ := by
     have hmul : (τ + (c : ZMod q)) * Polynomial.evalCoeffList τ (qr.1.map Nat.cast) =
         -(qr.2 : ZMod q) := eq_neg_of_add_eq_zero_left hdiv_tau.symm
     apply mul_left_cancel₀ htc
-    calc (τ + (c : ZMod q)) * ((scale : ZMod q) * Polynomial.evalCoeffList τ (qr.1.map Nat.cast))
-        = (scale : ZMod q) * ((τ + (c : ZMod q)) *
-            Polynomial.evalCoeffList τ (qr.1.map Nat.cast)) := by ring
-      _ = -(qr.2 : ZMod q)⁻¹ * -(qr.2 : ZMod q) := by rw [hscale_cast, hmul]
-      _ = 1 := by rw [neg_mul_neg, inv_mul_cancel₀ hrem0]
-      _ = (τ + (c : ZMod q)) * (τ + (c : ZMod q))⁻¹ := (mul_inv_cancel₀ htc).symm
+    rw [mul_left_comm, hmul, negModNat_natCast, invModNat_cast hrem0, neg_mul_neg,
+      inv_mul_cancel₀ hrem0, mul_inv_cancel₀ htc]
   have hlen : (vecSMulMod q scale qr.1).length ≤ (P.G₀.powerTable d deg τ).length := by
-    simp only [vecSMulMod, List.length_map, PrimeOrderGroupFamily.length_powerTable]
-    exact (polyDivLinear_quot_length_le cs).trans hrel.1
-  have hpow : ∀ i (hi : i < (vecSMulMod q scale qr.1).length),
-      (P.G₀.powerTable d deg τ)[i]'(hi.trans_le hlen) =
-        P.G₀.encode d (τ ^ i • P.G₀.generator d) := fun i hi =>
-    P.G₀.getElem_powerTable d deg τ (hi.trans_le hlen)
-  have hword : P.G₀.evalPowers (P.G₀.elemLenBound d) d (vecSMulMod q scale qr.1)
-      (P.G₀.powerTable d deg τ) =
-      P.G₀.encode d ((τ + (c : ZMod q))⁻¹ • P.G₀.generator d) := by
-    rw [P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
-      _ _ τ (P.G₀.generator d) hlen hpow, evalCoeffList_vecSMulMod, heval_quot]
-  exact ⟨htc, hword⟩
+    simpa only [vecSMulMod, List.length_map, PrimeOrderGroupFamily.length_powerTable] using
+      (polyDivLinear_quot_length_le cs).trans hrel.1
+  refine ⟨htc, ?_⟩
+  rw [P.G₀.evalPowers_eq_encode (P.G₀.elemLenBound d) d (P.G₀.length_encode_le_elemLenBound d)
+    _ _ τ (P.G₀.generator d) hlen (fun _ hi => P.G₀.getElem_powerTable d deg τ (hi.trans_le hlen)),
+    evalCoeffList_vecSMulMod, heval_quot]
 
 /-- **Concrete adaptive SRS polynomial-relation reduction to `q`-SDH**: for every degree schedule
 `deg`, setup distribution `setup`, and adversary `A`, the probability of producing a nonzero
@@ -1617,107 +1417,68 @@ theorem succProbability_agmSRSPolyRelGame_le_qsdhGame (deg : ℕ → ℕ)
         P.G₀.encode d ((τ + c)⁻¹ • P.G₀.generator d)))
   let gIdeal : Game := (setup n).bind fun d =>
     (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun τ =>
-      let inp : QSDHInput P :=
-        ⟨d, P.G₀.powerTable d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩
-      (ProbComp.eval (A n inp)).bind fun cs =>
+      (ProbComp.eval (A n ⟨d, P.G₀.powerTable d (deg n) τ,
+        P.G₁.encode d (τ • P.G₁.generator d)⟩)).bind fun cs =>
         (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind (winTest d τ cs)
   have hadv : Game.advantage gIdeal (qsdhGame P deg setup (agmSRSPolyRelToQSDH P A) n) ≤
       1 / (2 : ℝ≥0) ^ n := by
     rw [Game.advantage_comm]
-    have hqsdh : qsdhGame P deg setup (agmSRSPolyRelToQSDH P A) n =
-        (setup n).bind fun d =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun τ =>
-          let inp : QSDHInput P :=
-            ⟨d, P.G₀.powerTable d (deg n) τ, P.G₁.encode d (τ • P.G₁.generator d)⟩
-          (ProbComp.eval (A n inp)).bind fun cs =>
-            (ProbComp.eval (P.G₀.sampleExp n d)).bind fun c =>
-              winTest d τ cs (c : ZMod (P.G₀.order d)) := by
-      unfold qsdhGame agmSRSPolyRelToQSDH
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-      refine congrArg (PMF.bind (setup n)) (funext fun d =>
-        congrArg (PMF.bind _) (funext fun τ =>
-        congrArg (PMF.bind _) (funext fun cs =>
-        PMF.bind_congr_on_support _ _ _ fun c hc => ?_)))
-      have hlt : c < P.G₀.order d := P.G₀.lt_order_of_mem_support_sampleExp hc
-      simp only [winTest, ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
-    rw [hqsdh]
-    dsimp only [gIdeal]
+    unfold qsdhGame agmSRSPolyRelToQSDH
+    simp only [gIdeal, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
     peel_binds d τ cs
+    rw [PMF.bind_congr_on_support (ProbComp.eval (P.G₀.sampleExp n d)) _
+      (fun c => winTest d τ cs (c : ZMod (P.G₀.order d))) fun c hc => by
+        simp only [winTest, ZMod.val_natCast,
+          Nat.mod_eq_of_lt (P.G₀.lt_order_of_mem_support_sampleExp hc)]]
     exact P.G₀.advantage_bind_sampleExp_le n d (winTest d τ cs)
   have hpoint : agmSRSPolyRelGame P deg setup A n true ≤
       gIdeal true + (deg n : ℝ≥0∞) * qsdhGame P deg setup (qsdhGuessGen P) n true := by
     rw [qsdhGame_qsdhGuessGen_apply_true, ← ENNReal.tsum_mul_left]
     unfold agmSRSPolyRelGame
-    dsimp only [gIdeal]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    simp only [gIdeal, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
     rw [PMF.bind_apply, PMF.bind_apply, ← tsum_add]
     refine tsum_le_tsum fun d => ?_
     rw [mul_left_comm (deg n : ℝ≥0∞) (setup n d), ← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    refine PMF.bind_apply_le_add_const_on_support _ true fun τ _ =>
-      PMF.bind_apply_le_add_const_on_support _ true fun cs _ => ?_
+    refine mul_le_mul_of_nonneg_left
+      (PMF.bind_apply_le_add_const_on_support _ true fun τ _ =>
+        PMF.bind_apply_le_add_const_on_support _ true fun cs _ => ?_) zero_le
     by_cases hwin : IsValidSRSPolyRel P d (deg n) τ cs
     · let f := Polynomial.ofCoeffList (cs.map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-      have hf0 : f ≠ 0 := hwin.2.1
-      have hfdeg : f.natDegree ≤ deg n := by
-        have h : f.natDegree ≤ cs.length - 1 := by
-          simpa only [f, List.length_map] using
-            Polynomial.natDegree_ofCoeffList_le (cs.map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-        have hlen := hwin.1
-        omega
+      have hfdeg : f.natDegree ≤ deg n :=
+        (Polynomial.natDegree_ofCoeffList_le _).trans (by
+          simpa only [List.length_map] using Nat.sub_le_of_le_add hwin.1)
       have hroot_le :
           ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun c =>
-            PMF.pure (decide (f.eval (-c) = 0))) true ≤
+            PMF.pure (decide (f.eval (Equiv.neg _ c) = 0))) true ≤
           (deg n : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-        have hrel : ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun c =>
-            PMF.pure (decide (f.eval (-c) = 0))) =
-            ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun x => decide (f.eval x = 0)) := by
-          rw [← PMF.bind_pure_comp]
-          exact PMF.uniformOfFintype_bind_equiv (Equiv.neg (ZMod (P.G₀.order d)))
-            (fun x => PMF.pure (decide (f.eval x = 0)))
-        rw [hrel]
-        have hsz := succProbability_eval_poly_eq_zero_le (P.G₀.prime_order d) hf0
-        rw [Game.succProbability, ← ENNReal.coe_le_coe,
+        rw [PMF.uniformOfFintype_bind_equiv (Equiv.neg (ZMod (P.G₀.order d)))
+          (fun x => PMF.pure (decide (f.eval x = 0)))]
+        have hsz := succProbability_eval_poly_eq_zero_le (P.G₀.prime_order d) hwin.2.1
+        rw [← PMF.bind_pure_comp, Function.comp_def, Game.succProbability, ← ENNReal.coe_le_coe,
           ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at hsz
         refine hsz.trans ?_
         rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero),
           ENNReal.coe_natCast, ENNReal.coe_natCast, div_eq_mul_inv]
         exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hfdeg) zero_le
-      have h1 : (1 : ℝ≥0∞) ≤
-          ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind (winTest d τ cs)) true +
-          ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun c =>
-            PMF.pure (decide (f.eval (-c) = 0))) true := by
-        have hconst : (1 : ℝ≥0∞) =
-            ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun _ => PMF.pure true) true := by
-          simp [PMF.bind_const]
-        rw [hconst]
-        refine PMF.bind_apply_le_add_on_support _ true fun c _ => ?_
-        by_cases hfc : f.eval (-c) = 0
-        · simp [hfc]
-        · have hne : f.eval (-(c.val : ZMod (P.G₀.order d))) ≠ 0 := by
-            simpa [ZMod.natCast_zmod_val] using hfc
-          have hsol := qsdh_solution_of_polyRel_eval_ne_zero P d (deg n) τ hwin hne
-          simp only [ZMod.natCast_zmod_val] at hsol
-          simp [winTest, hsol.1, hsol.2]
-      simpa [hwin] using h1.trans (add_le_add le_rfl hroot_le)
+      simp only [hwin, decide_true, PMF.pure_apply_self]
+      rw [show (1 : ℝ≥0∞) = ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind
+          fun _ => PMF.pure true) true by simp [PMF.bind_const]]
+      refine (PMF.bind_apply_le_add_on_support _ true fun c _ => ?_).trans
+        (add_le_add le_rfl hroot_le)
+      by_cases hfc : f.eval (-c) = 0
+      · simp [hfc]
+      · have hsol := qsdh_solution_of_polyRel_eval_ne_zero P d (deg n) τ hwin (c := c.val)
+          (by simpa [f, ZMod.natCast_zmod_val] using hfc)
+        simp only [ZMod.natCast_zmod_val] at hsol
+        simp [winTest, hsol.1, hsol.2]
     · simp [hwin]
   have hnn : Game.succProbability (agmSRSPolyRelGame P deg setup A n) ≤
       Game.succProbability gIdeal +
         (deg n : ℝ≥0) * Game.succProbability (qsdhGame P deg setup (qsdhGuessGen P) n) := by
     ennreal_to_nnreal [Game.succProbability] using hpoint
-  have hgi : Game.succProbability gIdeal ≤
-      Game.succProbability (qsdhGame P deg setup (agmSRSPolyRelToQSDH P A) n) +
-        1 / (2 : ℝ≥0) ^ n :=
-    Game.succProbability_le_add_of_advantage_le hadv
-  calc Game.succProbability (agmSRSPolyRelGame P deg setup A n)
-      ≤ Game.succProbability (qsdhGame P deg setup (agmSRSPolyRelToQSDH P A) n) +
-          1 / (2 : ℝ≥0) ^ n +
-          (deg n : ℝ≥0) * Game.succProbability (qsdhGame P deg setup (qsdhGuessGen P) n) :=
-        hnn.trans (add_le_add hgi le_rfl)
-    _ = Game.succProbability (qsdhGame P deg setup (agmSRSPolyRelToQSDH P A) n) +
-          (deg n : ℝ≥0) * Game.succProbability (qsdhGame P deg setup (qsdhGuessGen P) n) +
-          1 / (2 : ℝ≥0) ^ n := by ring
+  exact (hnn.trans (add_le_add (Game.succProbability_le_add_of_advantage_le hadv) le_rfl)).trans_eq
+    (by ring)
 
 /-- Original asymptotic adaptive SRS polynomial-relation hardness step resting on the novel
 `BonehBoyenSig.QSDHHard` assumption: for every polynomially bounded degree schedule `deg`, every
