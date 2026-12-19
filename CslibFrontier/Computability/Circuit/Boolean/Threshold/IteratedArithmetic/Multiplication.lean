@@ -970,7 +970,6 @@ end Cslib.Circuits.Boolean.Threshold
 namespace Cslib.Circuits.Boolean
 
 open Finset BitString Threshold Threshold.IteratedArithmetic
-open scoped Threshold.IteratedArithmetic
 
 /-- Input layout bound: for `k = Nat.sqrt (N / 2)`, `k² + Nat.size (k²) ≤ N`. -/
 theorem mulLang_layout_le (N : ℕ) :

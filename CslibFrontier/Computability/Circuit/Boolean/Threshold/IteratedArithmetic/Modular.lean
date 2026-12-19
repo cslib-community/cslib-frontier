@@ -273,13 +273,10 @@ private theorem eval_modConstFeeds {B M : ℕ} (hM : 1 ≤ M) (x : BitString B) 
         (hP.trans_le (Nat.pow_le_pow_right two_pos (by omega)))).symm
   have hnot : (BitString.equivFin W fun k => (notHiWord B W k).eval interpretation y2 0 : ℕ) =
       2 ^ W - 1 - ((P * ((2 ^ B + M - 1) / M)) / 2 ^ B) * M := by
-    have hcompl : (fun k => (notHiWord B W k).eval interpretation y2 0) =
-        (fun k => y2 (Fin.natAdd B k))ᶜ := by
-      funext k
-      simp only [notHiWord, eval_notGate, eval_bitWire]
-      rfl
-    rw [hcompl, ← BitString.toNat_equivBitVec_eq_equivFin, BitString.equivBitVec_compl,
-      BitVec.toNat_not, BitString.toNat_equivBitVec_eq_equivFin, hy2_def, hy2_R]
+    have hfn : (fun k => (notHiWord B W k).eval interpretation y2 0) =
+        fun k => !y2 (Fin.natAdd B k) :=
+      funext fun _ => by simp only [notHiWord, eval_notGate, eval_bitWire]
+    rw [hfn, BitString.val_equivFin_not, hy2_def, hy2_R]
   have hconst (C : ℕ) (hC : C < 2 ^ W) :
       (BitString.equivFin W fun k =>
         (constWord (B + W) W C k).eval interpretation y2 0 : ℕ) = C := by
