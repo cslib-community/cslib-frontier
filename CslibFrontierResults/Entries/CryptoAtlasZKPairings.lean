@@ -74,6 +74,7 @@ register_result "bgls-aggregate-signatures-kosk-and-distinct-co-cdh" where
     Cslib.Crypto.BGLS.isOraclePPT_wordKoskToSingleForger,
     Cslib.Crypto.BGLS.succProbability_wordKoskGame_le_wordEufCmaGame,
     Cslib.Crypto.BGLS.CoCDH.wordKoskEufCma_bgls,
+    Cslib.Crypto.BGLS.isPPT_bglsDistinctBankedCoCDHAdversary,
     Cslib.Crypto.BGLS.succProbability_wordDistinctGame_le_coCdh_raw,
     Cslib.Crypto.BGLS.CoCDH.wordDistinctEufCma_bgls
   ]
@@ -113,8 +114,10 @@ register_result "pedersen-commitment-concrete-hiding-sharpness-and-converse-dl" 
   theorems := [
     indistinguishableWithin_pedersenHidingForKey,
     indistinguishableWithin_pedersenHidingGame,
+    isPPT_pedersenZeroKeyHidingAdversary,
     advantage_pedersenHidingForKey_zero_eq_one,
     inv_sub_le_advantage_pedersenHidingGame,
+    isPPTOn_pedersenEquivocatorOfDL,
     succProbability_discreteLogGame_le_bindingGame_pedersenKeyDistProb_add
   ]
   scope := "Proves concrete `Game.IndistinguishableWithin` hiding bounds (`2 / 2 ^ n` for any \
@@ -162,10 +165,11 @@ register_result "naor-bit-commitment-from-owf-and-prg" where
     Cslib.Crypto.OneWay.exists_generableBitCommitmentScheme,
     Cslib.Crypto.NonuniformOneWay.exists_bitCommitmentScheme
   ]
-  scope := "Proves statistical binding (`negligible_naorBindingError`) and two-stage stateful \
-    computational hiding of Naor's bit commitment scheme from length-tripling PRGs, and composes \
-    with HILL to construct bit commitment schemes from uniform (for generable auxiliary inputs) \
-    and nonuniform one-way functions."
+  scope := "Proves statistical binding (`negligible_naorBindingError`) and fixed-advice two-stage \
+    stateful computational hiding (`StatefulHiding` / `GenerableStatefulHiding`) of Naor's bit \
+    commitment scheme from length-tripling PRGs, and composes with HILL to construct bit \
+    commitment schemes from uniform (for generable auxiliary inputs) and nonuniform one-way \
+    functions."
   review := .recorded
 
 register_result "pietrzak-vdf-word-level-signed-unit-completeness" where
@@ -176,6 +180,8 @@ register_result "pietrzak-vdf-word-level-signed-unit-completeness" where
     { paper := BonehBunzFisch2018, theorem := unverified, locator := unverified }
   ]
   theorems := [
+    Cslib.Crypto.PietrzakVDF.computableInPolyTime_wordEval,
+    Cslib.Crypto.PietrzakVDF.computableInPolyTime_wordVerify,
     Cslib.Crypto.PietrzakVDF.wordVerify_wordProve,
     Cslib.Crypto.PietrzakVDF.pietrzakInteractive_complete,
     Cslib.Crypto.PietrzakVDF.isOraclePPTOn_wordFSVerify,
@@ -183,7 +189,8 @@ register_result "pietrzak-vdf-word-level-signed-unit-completeness" where
     Cslib.Crypto.PietrzakVDF.wordPietrzakFS_complete
   ]
   scope := "Instantiates Pietrzak's recursive-halving VDF at word level over the signed-unit \
-    quotient `(ZMod N)ˣ ⧸ {±1}`, certifying polynomial-time evaluation/proving/verification, \
+    quotient `(ZMod N)ˣ ⧸ {±1}`, certifying polynomial-time evaluation, proving, and \
+    verification (requiring `PolyBounded id (fun n => 2 ^ rounds n)` for evaluation and proving), \
     interactive completeness, and Fiat–Shamir ROM completeness. Operates over the full \
     signed-unit quotient rather than the Blum safe-prime quadratic-residue subgroup `QR_N^+`."
   review := .recorded
@@ -232,10 +239,11 @@ register_result "fiat-shamir-nizk-rom-zk-and-extraction-bounds" where
     succProbability_fiatShamirNIZKSimExtGame_le,
     succProbability_fiatShamirNIZKRealExtGame_le
   ]
-  scope := "Proves exact ROM completeness and concrete query-bounded programmable-ROM bounds for \
-    zero knowledge, plain proof-of-knowledge extraction, simulation-extractability, and \
-    witness-gated real-prover extraction of Fiat–Shamir NIZKs with statement-and-commitment \
-    hashing `H(y, t)` in the `OracleComp` random-oracle model."
+  scope := "Concrete single-instance steps toward Boneh–Shoup Theorems 20.2–20.3 in the \
+    `OracleComp` random-oracle model (no PPT simulator/extractor efficiency certification and no \
+    asymptotic family statement): proves exact ROM completeness and query-bounded \
+    programmable-ROM bounds for zero knowledge, plain PoK extraction, simulation-extractability, \
+    and witness-gated real-prover extraction with `H(y, t)` hashing."
   review := .recorded
 
 register_result "lyubashevsky-abort-identification-and-sis-fork-extraction" where
@@ -281,7 +289,9 @@ register_result "dual-key-elgamal-equal-plaintexts-sigma-and-nizk" where
   ]
   scope := "Proves exact relation equivalence for ElGamal double encryption under two independent \
     keys, exact completeness, special soundness, and special HVZK of the linear Sigma protocol, \
-    plus concrete Fiat–Shamir NIZK zero-knowledge and soundness bounds in the ROM."
+    plus concrete single-instance Fiat–Shamir NIZK zero-knowledge and soundness bounds in the \
+    ROM (steps toward Boneh–Shoup Theorems 20.2–20.3, with no PPT simulator/extractor \
+    certification and no asymptotic family statement)."
   review := .recorded
 
 end
@@ -366,7 +376,7 @@ register_result "plookup-bivariate-identity-and-schwartz-zippel-soundness" where
   review := .recorded
 
 register_result "nova-relaxed-r1cs-folding-and-ivc-accumulator" where
-  title := "Nova relaxed R1CS folding completeness, 3-challenge extraction, and IVC invariant"
+  title := "Nova relaxed R1CS folding, 3-challenge extraction, and iterated accumulator folding"
   topic := "cryptography"
   sources := [
     { paper := KothapalliSettyTzialla2022, theorem := unverified, locator := unverified },
@@ -382,10 +392,13 @@ register_result "nova-relaxed-r1cs-folding-and-ivc-accumulator" where
     Cslib.Crypto.Protocols.NovaFolding.nova_fold_interactive_soundness_le_of_gW_binding,
     Cslib.Crypto.Protocols.NovaFolding.nova_ivc_from_trivial_invariant
   ]
-  scope := "Formalizes Nova folding for vector-Pedersen-committed relaxed R1CS over arbitrary \
-    `ZMod q`-modules: exact completeness, deterministic 3-challenge Vandermonde extraction \
-    (returning valid witnesses or a nontrivial DL relation), the `≤ 2 / q` interactive soundness \
-    step under perfect `ck.gW`-binding, and iterated `N`-step IVC accumulation."
+  scope := "Formalizes Nova folding for vector-Pedersen-committed relaxed R1CS over `ZMod q`-\
+    modules: exact completeness, deterministic 3-challenge Vandermonde extraction, a `≤ 2 / q` \
+    soundness step requiring perfectly `ck.gW`-binding commitments (failing in prime-order \
+    hiding Pedersen groups when `n ≥ 1, h ≠ 0` or `n ≥ 2`, holding only in free `ZMod q`-modules \
+    of rank `≥ n + 1`), and iterated accumulator-folding completeness over an R1CS list only (no \
+    state-transition chaining `z_{i+1} = F(z_i)`, recursive verifier arithmetization, cycle of \
+    curves, or IVC soundness)."
   review := .recorded
 
 register_result "bulletproofs-ipa-algebraic-folding-and-extraction" where
@@ -425,9 +438,10 @@ register_result "np-relation-zero-knowledge-via-levin-reduction" where
     PseudorandomGenerator.isWitness_levinSingleZKProof,
     PseudorandomGenerator.auxiliaryInputZeroKnowledge_levinSingleZKProof_of_advicePRG
   ]
-  scope := "Lifts masked-3SAT single-session zero knowledge (soundness `1 / 3`) to any NP \
-    relation Levin-reducible to 3SAT while preserving the relation's own witness checker, proving \
-    auxiliary-input zero knowledge under advice-secure PRGs (and uniform generable ZK under \
+  scope := "Single-session (`1 / 3`-soundness) step rather than the full GMW theorem: lifts \
+    masked-3SAT single-session zero knowledge to any NP relation Levin-reducible to 3SAT while \
+    preserving the relation's own witness checker, proving auxiliary-input zero knowledge under \
+    the library-novel `Cslib.Crypto.GMW.AdvicePRG` premise (and uniform generable ZK under \
     uniform PRGs)."
   review := .recorded
 
@@ -494,7 +508,8 @@ register_result "smooth-fri-unconditional-unique-and-johnson-soundness" where
   scope := "Discharges curve proximity-gap hypotheses unconditionally for single-word smooth `2 ^ \
     stepLog i`-to-1 FRI IOPs in both the unique-decoding and Johnson-bound regimes, yielding \
     interactive IOP soundness, round-by-round soundness, and two-channel BCS random-oracle \
-    soundness bounds."
+    soundness bounds. Johnson-regime bounds use this library's original explicit Siegel-\
+    interpolation constants rather than JACM Lemma 8.2 / Theorem 8.3's displayed error constants."
   review := .recorded
 
 register_result "deep-ali-coset-folding-and-out-of-domain-soundness" where
@@ -516,7 +531,8 @@ register_result "deep-ali-coset-folding-and-out-of-domain-soundness" where
   scope := "Proves standalone single-step `a`-to-1 coset-folding correlated-agreement bounds for \
     arbitrary positive arity `a` (unique-decoding and exact weighted Johnson regimes), \
     out-of-domain DEEP quotienting, and DEEP-ALI completeness and soundness bounds in both \
-    regimes."
+    regimes. Johnson-regime bounds use this library's original explicit Siegel-interpolation \
+    constants rather than JACM Lemma 8.2 / Theorem 8.3's displayed error constants."
   review := .recorded
 
 end
@@ -565,7 +581,8 @@ register_result "ligero-column-oracle-eval-iop-and-bcs-knowledge-soundness" wher
   ]
   scope := "Proves exact completeness, deterministic straight-line RBR knowledge soundness, and \
     affine- and curve-batched adaptive BCS ROM knowledge soundness for prover-committed \
-    column-oracle Reed–Solomon Ligero bilinear and univariate polynomial evaluation IOPs."
+    column-oracle Reed–Solomon Ligero bilinear and univariate polynomial evaluation IOPs (with \
+    with-replacement column sampling and unique-decoding-radius proximity gaps)."
   review := .recorded
 
 end
