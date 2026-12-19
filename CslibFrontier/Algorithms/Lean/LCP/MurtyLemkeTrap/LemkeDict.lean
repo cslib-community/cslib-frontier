@@ -19,8 +19,9 @@ import Mathlib.Tactic.Ring
 
 Defines Lemke's complementary pivot algorithm (Lemke, 1965) directly via
 `Cslib.Algorithms.Lean.Simplex.Dictionary.pivot` and `Dictionary.blandLeaving`, proves general
-soundness (`lemkeRun_sound`), and establishes the initial pivot (`lemkeInitPivot_murty`) and
-step-by-step reflected-Gray trace invariant (`lemkeLoop_murty_spec`) on `(murtyLCP 2 n, 1)`.
+soundness (`lemkeRun_sound`), characterizes the exact complementary cone intervals along the
+covering ray (`lemkeCone_nonneg_iff`), and establishes the initial pivot (`lemkeInitPivot_murty`)
+and step-by-step reflected-Gray trace invariant (`lemkeLoop_murty_spec`) on `(murtyLCP 2 n, 1)`.
 
 ## Main definitions
 
@@ -32,7 +33,8 @@ step-by-step reflected-Gray trace invariant (`lemkeLoop_murty_spec`) on `(murtyL
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.LCP.lemkeRun_sound`, `Cslib.Algorithms.Lean.LCP.lemkeInitPivot_murty`,
+* `Cslib.Algorithms.Lean.LCP.lemkeRun_sound`, `Cslib.Algorithms.Lean.LCP.lemkeCone_nonneg_iff`,
+  `Cslib.Algorithms.Lean.LCP.lemkeInitPivot_murty`,
   `Cslib.Algorithms.Lean.LCP.lemkeLoop_murty_spec`.
 
 ## References
@@ -545,6 +547,40 @@ private theorem two_pow_mul_sub {n : ℕ} (i : Fin n) :
     (2 : K) ^ i.val * (2 : K) ^ (n - 1 - i.val) = (2 : K) ^ (n - 1) := by
   rw [← pow_add, show i.val + (n - 1 - i.val) = n - 1 by omega]
 
+private theorem pos_of_testBit_true {k r : ℕ} (hr : k.testBit r = true) : 0 < k :=
+  Nat.pos_of_ne_zero fun h0 => by simp [h0] at hr
+
+private theorem odd_coeff_decomp (N i : ℕ) :
+    2 ^ i * (2 * (N / 2 ^ (i + 1)) + 1) + N % 2 ^ i + 2 ^ i * (N.testBit i).toNat =
+      N + 2 ^ i := by
+  have hdiv := Nat.div_add_mod N (2 ^ (i + 1))
+  rw [Nat.mod_pow_succ, ← Nat.toNat_testBit] at hdiv
+  have hmul : 2 ^ i * (2 * (N / 2 ^ (i + 1)) + 1) = 2 ^ (i + 1) * (N / 2 ^ (i + 1)) + 2 ^ i := by
+    rw [Nat.pow_succ]
+    ring
+  omega
+
+private theorem odd_coeff_eq_add_one {N j : ℕ} (hj : N.testBit j = false)
+    (hlow : ∀ l < j, N.testBit l = true) :
+    2 ^ j * (2 * (N / 2 ^ (j + 1)) + 1) = N + 1 := by
+  have hmod : N % 2 ^ j = 2 ^ j - 1 := Nat.eq_of_testBit_eq fun l => by
+    rw [Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one]
+    by_cases hl : l < j <;> simp [hl, hlow]
+  have h := odd_coeff_decomp N j
+  have hpos := Nat.one_le_two_pow (n := j)
+  simp only [hj, Bool.toNat_false, mul_zero, add_zero, hmod] at h
+  omega
+
+private theorem odd_coeff_eq_self {N r : ℕ} (hr : N.testBit r = true)
+    (hlow : ∀ l < r, N.testBit l = false) :
+    2 ^ r * (2 * (N / 2 ^ (r + 1)) + 1) = N := by
+  have hmod : N % 2 ^ r = 0 := Nat.eq_of_testBit_eq fun l => by
+    rw [Nat.testBit_mod_two_pow, Nat.zero_testBit]
+    by_cases hl : l < r <;> simp [hl, hlow]
+  have h := odd_coeff_decomp N r
+  simp only [hr, Bool.toNat_true, mul_one, hmod, add_zero] at h
+  omega
+
 private theorem odd_coeff_gt_add_one {N j i : ℕ} (hj : N.testBit j = false)
     (hi : N.testBit i = false) (hji : j < i) :
     N + 1 < 2 ^ i * (2 * (N / 2 ^ (i + 1)) + 1) := by
@@ -555,6 +591,86 @@ private theorem odd_coeff_gt_add_one {N j i : ℕ} (hj : N.testBit j = false)
   have hlt := Nat.mod_lt N (Nat.two_pow_pos i)
   simp only [hi, Bool.toNat_false, mul_zero, add_zero] at h
   omega
+
+private theorem exists_lowest_one {N : ℕ} (hN : 0 < N) :
+    ∃ r, N.testBit r = true ∧ ∀ l < r, N.testBit l = false := by
+  have hex : ∃ r, N.testBit r = true := by
+    by_contra h
+    push Not at h
+    exact hN.ne' (Nat.eq_of_testBit_eq fun k => by simp [Bool.eq_false_iff.mpr (h k)])
+  classical
+  exact ⟨Nat.find hex, Nat.find_spec hex, fun l hl => Bool.eq_false_iff.mpr (Nat.find_min hex hl)⟩
+
+private theorem lemkeCone_coord_nonneg_iff [LinearOrder K] [IsStrictOrderedRing K]
+    {n N : ℕ} (hN : N < 2 ^ n) (t : K) (i : Fin n) :
+    0 ≤ upperBasicVal (murtyUpperMatrix (2 : K) n)
+        (fun j => murtyScaledRhs (2 : K) n j + t) (grayBasis n N) i ↔
+      if N.testBit i.val then
+        ((2 ^ i.val * (2 * (N / 2 ^ (i.val + 1)) + 1) : ℕ) : K) * t ≤ (2 : K) ^ (n - 1)
+      else
+        (2 : K) ^ (n - 1) ≤ ((2 ^ i.val * (2 * (N / 2 ^ (i.val + 1)) + 1) : ℕ) : K) * t := by
+  rw [lemkeConeVal_eq hN t i]
+  have hpow_pos : (0 : K) < (2 : K) ^ i.val := pow_pos (by norm_num) _
+  cases hbi : N.testBit i.val <;>
+    simp only [Simplex.KleeMinty.bitSign, hbi, Bool.false_eq_true, ↓reduceIte, neg_one_mul,
+      neg_neg, one_mul, neg_nonneg, sub_nonpos, sub_nonneg] <;>
+    rw [← mul_le_mul_iff_right₀ hpow_pos] <;>
+    simp only [← mul_assoc, two_pow_mul_sub i, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+
+end MurtyTracePrivate
+
+/-- **Exact Lemke cone interval:** for `N < 2 ^ n`, the ray `q_2 + t • 1` lies in the
+nonnegative complementary cone of `grayBasis n N` iff `(N + 1) * t ≥ 2 ^ (n - 1)` (when
+`N < 2 ^ n - 1`) and `N * t ≤ 2 ^ (n - 1)` (when `0 < N`). -/
+theorem lemkeCone_nonneg_iff {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+    {n N : ℕ} (hN : N < 2 ^ n) (t : K) :
+    (∀ i : Fin n, 0 ≤ upperBasicVal (murtyUpperMatrix (2 : K) n)
+      (fun j => murtyScaledRhs (2 : K) n j + t) (grayBasis n N) i) ↔
+      (N < 2 ^ n - 1 → (2 : K) ^ (n - 1) / ((N + 1 : ℕ) : K) ≤ t) ∧
+      (0 < N → t ≤ (2 : K) ^ (n - 1) / (N : K)) := by
+  constructor
+  · intro hall
+    refine ⟨fun hNlt => ?_, fun hNpos => ?_⟩
+    · obtain ⟨j, hj_lt, hj0, hlow⟩ := Nat.exists_lowest_zero hNlt
+      have hj := (lemkeCone_coord_nonneg_iff hN t ⟨j, hj_lt⟩).mp (hall ⟨j, hj_lt⟩)
+      simp only [hj0, Bool.false_eq_true, ↓reduceIte, odd_coeff_eq_add_one hj0 hlow] at hj
+      exact (div_le_iff₀' (Nat.cast_pos.mpr (Nat.succ_pos N))).mpr hj
+    · obtain ⟨r, hr1, hlow⟩ := exists_lowest_one hNpos
+      have hr_lt : r < n := not_le.mp fun hge => Bool.false_ne_true <|
+        (Nat.testBit_lt_two_pow (lt_of_lt_of_le hN
+          (Nat.pow_le_pow_right Nat.two_pos hge))).symm.trans hr1
+      have hr := (lemkeCone_coord_nonneg_iff hN t ⟨r, hr_lt⟩).mp (hall ⟨r, hr_lt⟩)
+      simp only [hr1, ↓reduceIte, odd_coeff_eq_self hr1 hlow] at hr
+      exact (le_div_iff₀' (Nat.cast_pos.mpr hNpos)).mpr hr
+  · rintro ⟨hlo, hhi⟩ i
+    rw [lemkeCone_coord_nonneg_iff hN t i]
+    have hdec := odd_coeff_decomp N i.val
+    cases hbi : N.testBit i.val
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      have hNlt : N < 2 ^ n - 1 := lt_of_le_of_ne (Nat.le_sub_one_of_lt hN) fun h => by
+        simp [h, Nat.testBit_two_pow_sub_one, i.isLt] at hbi
+      have hpos : (0 : K) < ((N + 1 : ℕ) : K) := Nat.cast_pos.mpr (Nat.succ_pos N)
+      have ht_ge : (2 : K) ^ (n - 1) ≤ ((N + 1 : ℕ) : K) * t := (div_le_iff₀' hpos).mp (hlo hNlt)
+      have hle_coeff : N + 1 ≤ 2 ^ i.val * (2 * (N / 2 ^ (i.val + 1)) + 1) := by
+        have hlt := Nat.mod_lt N (Nat.two_pow_pos i.val)
+        simp only [hbi, Bool.toNat_false, mul_zero, add_zero] at hdec
+        omega
+      exact le_trans ht_ge (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle_coeff)
+        (le_trans (div_nonneg (pow_nonneg (by norm_num) _) hpos.le) (hlo hNlt)))
+    · simp only [↓reduceIte]
+      have hNpos : 0 < N := pos_of_testBit_true hbi
+      have hle_coeff : 2 ^ i.val * (2 * (N / 2 ^ (i.val + 1)) + 1) ≤ N := by
+        simp only [hbi, Bool.toNat_true, mul_one] at hdec
+        omega
+      by_cases ht0 : 0 ≤ t
+      · exact le_trans (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle_coeff) ht0)
+          ((le_div_iff₀' (Nat.cast_pos.mpr hNpos)).mp (hhi hNpos))
+      · exact le_trans (mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg _)
+          (le_of_lt (not_le.mp ht0))) (pow_nonneg (by norm_num) _)
+
+section MurtyTraceDictPrivate
+
+variable {K : Type*} [Field K]
 
 private structure LemkeDictRead {n k : ℕ} (r : Fin n)
     (D : Simplex.Dictionary (Fin (n + n + 1)) K) : Prop where
@@ -586,7 +702,7 @@ section OrderedTrace
 
 variable [LinearOrder K] [IsStrictOrderedRing K]
 
-private theorem lemkeDict_read_rhs_and_coeff {n k : ℕ} (hkpos : 0 < k) (hklt : k < 2 ^ n)
+private theorem lemkeDict_read_rhs_and_coeff {n k : ℕ} (hklt : k < 2 ^ n)
     {r : Fin n} (hr1 : k.testBit r.val = true) (hlow : ∀ l < r.val, k.testBit l = false)
     {D : Simplex.Dictionary (Fin (n + n + 1)) K}
     (heq : D.Equivalent (lemkeInitDict (murtyLCP (2 : K) n) (fun _ => 1)))
@@ -606,7 +722,7 @@ private theorem lemkeDict_read_rhs_and_coeff {n k : ℕ} (hkpos : 0 < k) (hklt :
       rw [lemkeConeVec_vanish_off_basis hr1 hlow t (hbasis ▸ Finset.mem_compl.mp hu) hus,
         mul_zero]] at hrow
   have hpowr_ne : (2 : K) ^ r.val ≠ 0 := pow_ne_zero r.val (by norm_num)
-  have hk_ne : (k : K) ≠ 0 := Nat.cast_ne_zero.mpr hkpos.ne'
+  have hk_ne : (k : K) ≠ 0 := Nat.cast_ne_zero.mpr (pos_of_testBit_true hr1).ne'
   have hs_eval (t : K) :
       lemkeConeVec n k t s = ((2 : K) ^ (n - 1) - (k : K) * t) / (2 : K) ^ r.val := by
     have hodd : (2 : K) ^ r.val * ((2 * (k / 2 ^ (r.val + 1)) + 1 : ℕ) : K) = (k : K) := by
@@ -678,11 +794,11 @@ private theorem lemkeDict_coeff_neg_and_ratio {n k : ℕ} (hkpos : 0 < k) (hklt 
     rw [← two_pow_mul_sub i]
     ring
 
-private theorem lemkeDict_feasible {n k : ℕ} (hkpos : 0 < k) (hklt : k < 2 ^ n)
+private theorem lemkeDict_feasible {n k : ℕ} (hklt : k < 2 ^ n)
     {r : Fin n} (hr1 : k.testBit r.val = true) (hlow : ∀ l < r.val, k.testBit l = false)
     {D : Simplex.Dictionary (Fin (n + n + 1)) K} (hbasis : D.basis = lemkeBasis n k)
     (hread : LemkeDictRead (k := k) r D) : D.Feasible := by
-  have hk_pos : (0 : K) < (k : K) := Nat.cast_pos.mpr hkpos
+  have hk_pos : (0 : K) < (k : K) := Nat.cast_pos.mpr (pos_of_testBit_true hr1)
   intro v hv
   rw [hbasis, mem_lemkeBasis_iff hr1 hlow] at hv
   rcases hv with rfl | ⟨i, hir, rfl⟩
@@ -693,7 +809,7 @@ private theorem lemkeDict_feasible {n k : ℕ} (hkpos : 0 < k) (hklt : k < 2 ^ n
       ⟨fun _ => div_le_div_of_nonneg_left (pow_nonneg (by norm_num) _) hk_pos
         (Nat.cast_le.mpr (Nat.le_succ k)), fun _ => le_refl _⟩ i
 
-private theorem lemkeDict_blandLeaving_lt {n k : ℕ} (hkpos : 0 < k) (hk_lt_top : k < 2 ^ n - 1)
+private theorem lemkeDict_blandLeaving_lt {n k : ℕ} (hk_lt_top : k < 2 ^ n - 1)
     {r : Fin n} (hr1 : k.testBit r.val = true) (hlow : ∀ l < r.val, k.testBit l = false)
     {D : Simplex.Dictionary (Fin (n + n + 1)) K} (hbasis : D.basis = lemkeBasis n k)
     (hread : LemkeDictRead (k := k) r D) :
@@ -702,6 +818,7 @@ private theorem lemkeDict_blandLeaving_lt {n k : ℕ} (hkpos : 0 < k) (hk_lt_top
       let vj := lemkePairVar j (Simplex.KleeMinty.flipped k j.val)
       vj ∈ D.basis ∧ D.coeff vj s < 0 ∧ D.blandLeaving s = some vj := by
   intro s
+  have hkpos : 0 < k := pos_of_testBit_true hr1
   have hklt : k < 2 ^ n := lt_of_lt_of_le hk_lt_top (Nat.sub_le _ _)
   have hδ_pos : (0 : K) < (2 : K) ^ r.val / (k : K) :=
     div_pos (pow_pos (by norm_num) _) (Nat.cast_pos.mpr hkpos)
@@ -737,7 +854,7 @@ private theorem lemkeDict_blandLeaving_lt {n k : ℕ} (hkpos : 0 < k) (hk_lt_top
       (Nat.cast_pos.mpr (Nat.succ_pos k))
       (Nat.cast_lt (α := K).mpr (odd_coeff_gt_add_one hj0 hi0 hij))]
 
-private theorem lemkeDict_blandLeaving_top {n k : ℕ} (hkpos : 0 < k) (hk_top : k = 2 ^ n - 1)
+private theorem lemkeDict_blandLeaving_top {n k : ℕ} (hk_top : k = 2 ^ n - 1)
     {r : Fin n} (hr1 : k.testBit r.val = true) (hlow : ∀ l < r.val, k.testBit l = false)
     {D : Simplex.Dictionary (Fin (n + n + 1)) K} (hbasis : D.basis = lemkeBasis n k)
     (hread : LemkeDictRead (k := k) r D) :
@@ -746,6 +863,7 @@ private theorem lemkeDict_blandLeaving_top {n k : ℕ} (hkpos : 0 < k) (hk_top :
     (∀ v ∈ D.basis, D.coeff v s < 0 → v = lemkeZ0Var n) ∧
     D.blandLeaving s = some (lemkeZ0Var n) := by
   intro s
+  have hkpos : 0 < k := pos_of_testBit_true hr1
   have hklt : k < 2 ^ n := hk_top ▸ Nat.sub_lt (Nat.two_pow_pos n) Nat.one_pos
   have hz0_mem : lemkeZ0Var n ∈ D.basis :=
     hbasis ▸ (mem_lemkeBasis_iff hr1 hlow _).mpr (Or.inl rfl)
@@ -757,8 +875,8 @@ private theorem lemkeDict_blandLeaving_top {n k : ℕ} (hkpos : 0 < k) (hk_top :
     rw [hbasis, mem_lemkeBasis_iff hr1 hlow] at hv
     rcases hv with rfl | ⟨i, hir, rfl⟩
     · rfl
-    · exact absurd hk_top (ne_two_pow_sub_one_of_testBit_false i.isLt
-        ((lemkeDict_coeff_neg_and_ratio hkpos hklt hread hir).1.mp hcv))
+    · have hi0 := (lemkeDict_coeff_neg_and_ratio hkpos hklt hread hir).1.mp hcv
+      simp [hk_top, Nat.testBit_two_pow_sub_one, i.isLt] at hi0
   exact ⟨hz0_mem, hz0_neg, hunique,
     blandLeaving_of_strict_min hz0_mem hz0_neg fun v hv hcv hne => absurd (hunique v hv hcv) hne⟩
 
@@ -799,7 +917,7 @@ private theorem lemkeBasis_pivot {n k : ℕ} {r j : Fin n}
       · exact hir ▸ Or.inl rfl
       · exact Or.inr ⟨fun h => hij (lemkePairVar_inj h).1, Or.inr ⟨i, hir, rfl⟩⟩
 
-end MurtyTracePrivate
+end MurtyTraceDictPrivate
 
 /-- The initial Lemke pivot on `(murtyLCP 2 n, 1)` (`n ≥ 1`), swapping `w_0` for `z_0`, produces
 a dictionary equivalent to `lemkeInitDict` with almost-complementary basis `lemkeBasis n 1`. -/
@@ -832,11 +950,11 @@ theorem lemkeInitPivot_murty {K : Type*} [Field K] {n : ℕ} (hn : 1 ≤ n) :
       exact Or.inr ⟨⟨i, rfl⟩, fun h => hi0 (by grind [Fin.ext_iff])⟩
 
 /-- Step-by-step trace invariant of `lemkeLoop` on `(murtyLCP 2 n, 1)` starting from any step
-`1 ≤ k < 2 ^ n` with lowest set bit `r` and equivalent dictionary `D` having basis
+`k < 2 ^ n` with lowest set bit `r` and equivalent dictionary `D` having basis
 `lemkeBasis n k`. -/
 theorem lemkeLoop_murty_spec {K : Type*} [Field K] [LinearOrder K]
     [IsStrictOrderedRing K] {n : ℕ} :
-    ∀ (f k : ℕ), 0 < k → k < 2 ^ n → ∀ (r : Fin n),
+    ∀ (f k : ℕ), k < 2 ^ n → ∀ (r : Fin n),
       k.testBit r.val = true → (∀ l < r.val, k.testBit l = false) →
       ∀ (D : Simplex.Dictionary (Fin (n + n + 1)) K),
       D.Equivalent (lemkeInitDict (murtyLCP (2 : K) n) (fun _ => 1)) →
@@ -853,11 +971,11 @@ theorem lemkeLoop_murty_spec {K : Type*} [Field K] [LinearOrder K]
           D'.Equivalent (lemkeInitDict (murtyLCP (2 : K) n) (fun _ => 1)) ∧
           D'.Feasible ∧
           lemkeZ0Var n ∉ D'.basis) := by
-  intro f k hkpos hklt r hr1 hlow D heq hbasis s
+  intro f k hklt r hr1 hlow D heq hbasis s
   have hz0 : lemkeZ0Var n ∈ D.basis :=
     hbasis ▸ (mem_lemkeBasis_iff hr1 hlow _).mpr (Or.inl rfl)
-  have hread := lemkeDict_read_rhs_and_coeff hkpos hklt hr1 hlow heq hbasis
-  have hfeas := lemkeDict_feasible hkpos hklt hr1 hlow hbasis hread
+  have hread := lemkeDict_read_rhs_and_coeff hklt hr1 hlow heq hbasis
+  have hfeas := lemkeDict_feasible hklt hr1 hlow hbasis hread
   cases f with
   | zero =>
     exact ⟨fun _ => ⟨D, s, by simp [lemkeLoop, hz0], heq, hfeas, by simp [hbasis],
@@ -865,7 +983,7 @@ theorem lemkeLoop_murty_spec {K : Type*} [Field K] [LinearOrder K]
   | succ f =>
     by_cases htop : k = 2 ^ n - 1
     · obtain ⟨hz0_mem, hz0_neg, hunique, hleave⟩ :=
-        lemkeDict_blandLeaving_top hkpos htop hr1 hlow hbasis hread
+        lemkeDict_blandLeaving_top htop hr1 hlow hbasis hread
       refine ⟨fun h => by omega, fun _ => ?_⟩
       set D' := D.pivot (lemkeZ0Var n) s
       have hloop : lemkeLoop D s (f + 1) = .solved D' := by
@@ -877,7 +995,7 @@ theorem lemkeLoop_murty_spec {K : Type*} [Field K] [LinearOrder K]
         D.mem_pivot_basis.not.mpr <|
           not_or.mpr ⟨(lemkePairVar_ne_lemkeZ0Var r _).symm, fun ⟨_, h⟩ => h rfl⟩⟩
     · obtain ⟨j, hj0, hjlow, hvj_mem, hvj_neg, hleave⟩ :=
-        lemkeDict_blandLeaving_lt hkpos (by omega) hr1 hlow hbasis hread
+        lemkeDict_blandLeaving_lt (by omega) hr1 hlow hbasis hread
       set vj := lemkePairVar j (Simplex.KleeMinty.flipped k j.val)
       set D' := D.pivot vj s
       have hcomp_vj : lemkeComp vj = lemkePairVar j (Simplex.KleeMinty.flipped (k + 1) j.val) := by
@@ -894,7 +1012,7 @@ theorem lemkeLoop_murty_spec {K : Type*} [Field K] [LinearOrder K]
       have hbasis' : D'.basis = lemkeBasis n (k + 1) := by
         rw [Simplex.Dictionary.pivot_basis, hbasis]
         exact lemkeBasis_pivot hr1 hlow hj0 hjlow
-      have hrec := lemkeLoop_murty_spec f (k + 1) (Nat.succ_pos k) (by omega) j hj1' hjlow' D'
+      have hrec := lemkeLoop_murty_spec f (k + 1) (by omega) j hj1' hjlow' D'
         ((D.equivalent_pivot hvj_mem hread.s_notMem hvj_neg.ne).symm.trans heq) hbasis'
       rw [hloop, show k + (f + 1) = k + 1 + f by omega]
       exact hrec

@@ -261,13 +261,17 @@ private theorem kostrevaBlockRun_gray_spec {K : Type*} [Field K] [LinearOrder K]
       upperKostrevaBlockRun (murtyUpperMatrix α n) (murtyScaledRhs α n) (grayBasis n N) rem =
         .solved (grayBasis n (2 ^ n - 1))) := by
   by_cases hkn : k = n
-  · obtain rfl := eq_two_pow_sub_one_of_testBit_true hN fun i hi => htop i (by omega) hi
-    have hall := (murtyBasicVal_nonneg_iff_top hα hN).mpr rfl
+  · have hall : ∀ i : Fin n, 0 ≤ upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n)
+        (grayBasis n N) i := fun i => not_lt.mp fun hlt =>
+      Bool.false_ne_true (((murtyBasicVal_gray_neg_iff hα hN i).mp hlt).symm.trans
+        (htop i.val (by omega) i.isLt))
+    obtain rfl := (murtyBasicVal_nonneg_iff_top hα hN).mp hall
     exact ⟨fun h => by omega, fun _ => by cases rem <;> simp [upperKostrevaBlockRun, hall]⟩
   · have hklt : k < n := by omega
-    have hNne := ne_two_pow_sub_one_of_testBit_false (n := n) (by omega) (hnext hklt)
     have hnot : ¬∀ i : Fin n, 0 ≤ upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n)
-        (grayBasis n N) i := fun h => hNne ((murtyBasicVal_nonneg_iff_top hα hN).mp h)
+        (grayBasis n N) i := fun h => not_lt.mpr (h ⟨n - 1 - k, by omega⟩)
+      ((murtyBasicVal_gray_neg_iff hα hN ⟨n - 1 - k, by omega⟩).mpr (hnext hklt))
+    have hNne : N ≠ 2 ^ n - 1 := (murtyBasicVal_nonneg_iff_top hα hN).not.mp hnot
     cases rem with
     | zero =>
       exact ⟨fun _ => ⟨N, by omega, by simp [upperKostrevaBlockRun, hnot]⟩, fun h => by omega⟩

@@ -25,12 +25,11 @@ bounds for principal pivoting (`2 ^ n - 1` pivots) and Lemke's complementary piv
 
 Organized into three submodules re-exported here:
 * `MurtyLemkeTrap.Basic`: LCP definitions, `murtyLCP`, `upperBasicVal`, reflected-Gray closed
-  forms (`murtyBasicVal_gray`), and exact Lemke cone intervals (`lemkeConeVal_eq`,
-  `lemkeCone_nonneg_iff`).
+  forms (`murtyBasicVal_gray`), and the exact Lemke cone formula (`lemkeConeVal_eq`).
 * `MurtyLemkeTrap.PrincipalPivot`: single-coordinate and Kostreva block principal pivoting runners,
   soundness, and `kostrevaBlockRun_exact`.
 * `MurtyLemkeTrap.LemkeDict`: Lemke's algorithm via `Simplex.Dictionary.pivot`, `lemkeRun_sound`,
-  `lemkeInitPivot_murty`, and `lemkeLoop_murty_spec`.
+  `lemkeCone_nonneg_iff`, `lemkeInitPivot_murty`, and `lemkeLoop_murty_spec`.
 
 ## Main definitions
 
@@ -313,7 +312,7 @@ theorem lemkeRun_murty_exact {K : Type*} [Field K] [LinearOrder K] [IsStrictOrde
       dsimp only
       rw [hmin0]
     obtain ⟨heq1, hbasis1⟩ := lemkeInitPivot_murty (K := K) hn
-    have hspec := lemkeLoop_murty_spec (K := K) f' 1 Nat.one_pos
+    have hspec := lemkeLoop_murty_spec (K := K) f' 1
       (lt_of_lt_of_le (by decide : 1 < 2 ^ 1) (Nat.pow_le_pow_right Nat.two_pos hn)) ⟨0, hn⟩
       (by decide : (1 : ℕ).testBit 0 = true) (fun _ hl => absurd hl (Nat.not_lt_zero _)) _ heq1
       hbasis1

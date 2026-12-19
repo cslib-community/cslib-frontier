@@ -12,15 +12,14 @@ public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# Basic definitions, reflected-Gray closed forms, and Lemke cone intervals for Murty's P-LCP family
+# Basic definitions and reflected-Gray closed forms for Murty's P-LCP family
 
-Core definitions, backward-substitution reflected-Gray closed forms, and exact affine Lemke cone
-intervals along the covering ray `q_2 + t • 1` for Murty's parametric unit upper-triangular LCP
-family (Murty, 1978) over an arbitrary linearly ordered field `K`.
+Core definitions, backward-substitution reflected-Gray closed forms, and the exact affine Lemke
+cone value formula along `q_2 + t • 1` for Murty's parametric unit upper-triangular LCP family
+(Murty, 1978) over an arbitrary linearly ordered field `K`.
 
 ## Main definitions
 
@@ -37,8 +36,7 @@ family (Murty, 1978) over an arbitrary linearly ordered field `K`.
   `Cslib.Algorithms.Lean.LCP.murtyBasicVal_gray`,
   `Cslib.Algorithms.Lean.LCP.murtyBasicVal_gray_neg_iff`,
   `Cslib.Algorithms.Lean.LCP.compW_compZ_murty_top`,
-  `Cslib.Algorithms.Lean.LCP.lemkeConeVal_eq`,
-  `Cslib.Algorithms.Lean.LCP.lemkeCone_nonneg_iff`.
+  `Cslib.Algorithms.Lean.LCP.lemkeConeVal_eq`.
 
 ## References
 
@@ -376,34 +374,17 @@ theorem murtyBasicVal_gray_neg_iff {K : Type*} [Field K] [LinearOrder K] [IsStri
   have hpow : (0 : K) < α ^ (n - 1 - i.val) := pow_pos hα _
   cases hbit : N.testBit i.val <;> simp [Simplex.KleeMinty.bitSign, hbit, hpow, hpow.le]
 
-/-- A number below `2 ^ n` whose low `n` bits are all `true` equals `2 ^ n - 1`. -/
-theorem eq_two_pow_sub_one_of_testBit_true {n N : ℕ} (hN : N < 2 ^ n)
-    (hall : ∀ i < n, N.testBit i = true) : N = 2 ^ n - 1 :=
-  Nat.eq_of_testBit_eq fun i => by
-    rw [Nat.testBit_two_pow_sub_one]
-    by_cases hi : i < n
-    · rw [hall i hi, decide_eq_true hi]
-    · rw [decide_eq_false hi, Nat.testBit_lt_two_pow
-        (lt_of_lt_of_le hN (Nat.pow_le_pow_right Nat.two_pos (not_lt.mp hi)))]
-
-/-- A number with a `false` bit below `n` is not `2 ^ n - 1`. -/
-theorem ne_two_pow_sub_one_of_testBit_false {n N i : ℕ} (hi : i < n)
-    (hbit : N.testBit i = false) : N ≠ 2 ^ n - 1 := fun h => by
-  subst h
-  rw [Nat.testBit_two_pow_sub_one, decide_eq_true hi] at hbit
-  exact Bool.false_ne_true.symm hbit
-
 /-- At `α > 0`, `grayBasis n N` (`N < 2 ^ n`) is feasible for `murtyLCP α n` iff `N = 2 ^ n - 1`. -/
 theorem murtyBasicVal_nonneg_iff_top {K : Type*} [Field K] [LinearOrder K]
     [IsStrictOrderedRing K] {α : K} (hα : 0 < α) {n N : ℕ} (hN : N < 2 ^ n) :
     (∀ i : Fin n, 0 ≤ upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n)
-      (grayBasis n N) i) ↔ N = 2 ^ n - 1 :=
-  ⟨fun h => eq_two_pow_sub_one_of_testBit_true hN fun k hk =>
-      Bool.eq_true_of_not_eq_false
-        ((murtyBasicVal_gray_neg_iff hα hN ⟨k, hk⟩).not.mp (not_lt.mpr (h ⟨k, hk⟩))),
-    fun h i => not_lt.mp fun hlt =>
-      ne_two_pow_sub_one_of_testBit_false i.isLt
-        ((murtyBasicVal_gray_neg_iff hα hN i).mp (h ▸ hlt)) h⟩
+      (grayBasis n N) i) ↔ N = 2 ^ n - 1 := by
+  refine ⟨fun h => ?_, fun h i => not_lt.mp fun hlt => ?_⟩
+  · by_contra hne
+    obtain ⟨j, hj_lt, hj0, _⟩ := Nat.exists_lowest_zero (by omega : N < 2 ^ n - 1)
+    exact not_lt.mpr (h ⟨j, hj_lt⟩) ((murtyBasicVal_gray_neg_iff hα hN ⟨j, hj_lt⟩).mpr hj0)
+  · have hbit := (murtyBasicVal_gray_neg_iff hα hN i).mp hlt
+    simp [h, Nat.testBit_two_pow_sub_one, i.isLt] at hbit
 
 /-- For `0 ≤ α`, evaluating `(compW B x, compZ B x)` at the top reflected-Gray basis
 `B = grayBasis n (2 ^ n - 1)` and `x = upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n) B`
@@ -431,7 +412,7 @@ theorem compW_compZ_murty_top {K : Type*} [Field K] [LinearOrder K] [IsStrictOrd
   constructor <;> funext i <;> by_cases hi : i.val = n - 1 <;>
     simp [compW, compZ, murtyUniqueSolution, hval, hbasis, hi]
 
-/-! ### 4. Exact Lemke Cone Formula and Cone Interval Characterization -/
+/-! ### 4. Exact Lemke Cone Formula Along the Covering Ray -/
 
 private theorem murtyBasicVal_ones_gray {K : Type*} [Field K] {n N : ℕ} (hN : N < 2 ^ n) :
     let y : Fin n → K := fun j =>
@@ -503,118 +484,5 @@ theorem lemkeConeVal_eq {K : Type*} [Field K]
     (fun _ _ h => murtyUpperMatrix_of_gt (2 : K) n h) hlin) i]
   simp only [xq, y]
   ring
-
-/-- Decomposition of `N + 2 ^ i` in terms of `2 ^ i * (2 * (N / 2 ^ (i + 1)) + 1)`, the low
-remainder `N % 2 ^ i`, and bit `i` of `N`. -/
-theorem odd_coeff_decomp (N i : ℕ) :
-    2 ^ i * (2 * (N / 2 ^ (i + 1)) + 1) + N % 2 ^ i + 2 ^ i * (N.testBit i).toNat =
-      N + 2 ^ i := by
-  have hdiv := Nat.div_add_mod N (2 ^ (i + 1))
-  rw [Nat.mod_pow_succ, ← Nat.toNat_testBit] at hdiv
-  have hmul : 2 ^ i * (2 * (N / 2 ^ (i + 1)) + 1) = 2 ^ (i + 1) * (N / 2 ^ (i + 1)) + 2 ^ i := by
-    rw [Nat.pow_succ]
-    ring
-  omega
-
-/-- At the lowest zero bit `j` of `N`, the binary odd coefficient
-`2 ^ j * (2 * (N / 2 ^ (j + 1)) + 1)` equals `N + 1`. -/
-theorem odd_coeff_eq_add_one {N j : ℕ} (hj : N.testBit j = false)
-    (hlow : ∀ l < j, N.testBit l = true) :
-    2 ^ j * (2 * (N / 2 ^ (j + 1)) + 1) = N + 1 := by
-  have hmod : N % 2 ^ j = 2 ^ j - 1 := Nat.eq_of_testBit_eq fun l => by
-    rw [Nat.testBit_mod_two_pow, Nat.testBit_two_pow_sub_one]
-    by_cases hl : l < j <;> simp [hl, hlow]
-  have h := odd_coeff_decomp N j
-  have hpos := Nat.one_le_two_pow (n := j)
-  simp only [hj, Bool.toNat_false, mul_zero, add_zero, hmod] at h
-  omega
-
-/-- At the lowest set bit `r` of `N`, the binary odd coefficient
-`2 ^ r * (2 * (N / 2 ^ (r + 1)) + 1)` equals `N`. -/
-theorem odd_coeff_eq_self {N r : ℕ} (hr : N.testBit r = true)
-    (hlow : ∀ l < r, N.testBit l = false) :
-    2 ^ r * (2 * (N / 2 ^ (r + 1)) + 1) = N := by
-  have hmod : N % 2 ^ r = 0 := Nat.eq_of_testBit_eq fun l => by
-    rw [Nat.testBit_mod_two_pow, Nat.zero_testBit]
-    by_cases hl : l < r <;> simp [hl, hlow]
-  have h := odd_coeff_decomp N r
-  simp only [hr, Bool.toNat_true, mul_one, hmod, add_zero] at h
-  omega
-
-private theorem exists_lowest_one {N : ℕ} (hN : 0 < N) :
-    ∃ r, N.testBit r = true ∧ ∀ l < r, N.testBit l = false := by
-  have hex : ∃ r, N.testBit r = true := by
-    by_contra h
-    push Not at h
-    exact hN.ne' (Nat.eq_of_testBit_eq fun k => by simp [Bool.eq_false_iff.mpr (h k)])
-  classical
-  exact ⟨Nat.find hex, Nat.find_spec hex, fun l hl => Bool.eq_false_iff.mpr (Nat.find_min hex hl)⟩
-
-private theorem lemkeCone_coord_nonneg_iff {K : Type*} [Field K] [LinearOrder K]
-    [IsStrictOrderedRing K] {n N : ℕ} (hN : N < 2 ^ n) (t : K) (i : Fin n) :
-    0 ≤ upperBasicVal (murtyUpperMatrix (2 : K) n)
-        (fun j => murtyScaledRhs (2 : K) n j + t) (grayBasis n N) i ↔
-      if N.testBit i.val then
-        ((2 ^ i.val * (2 * (N / 2 ^ (i.val + 1)) + 1) : ℕ) : K) * t ≤ (2 : K) ^ (n - 1)
-      else
-        (2 : K) ^ (n - 1) ≤ ((2 ^ i.val * (2 * (N / 2 ^ (i.val + 1)) + 1) : ℕ) : K) * t := by
-  rw [lemkeConeVal_eq hN t i]
-  have hpow_pos : (0 : K) < (2 : K) ^ i.val := pow_pos (by norm_num) _
-  have hexp : (2 : K) ^ i.val * (2 : K) ^ (n - 1 - i.val) = (2 : K) ^ (n - 1) := by
-    rw [← pow_add, show i.val + (n - 1 - i.val) = n - 1 by omega]
-  cases hbi : N.testBit i.val <;>
-    simp only [Simplex.KleeMinty.bitSign, hbi, Bool.false_eq_true, ↓reduceIte, neg_one_mul,
-      neg_neg, one_mul, neg_nonneg, sub_nonpos, sub_nonneg] <;>
-    rw [← mul_le_mul_iff_right₀ hpow_pos] <;>
-    simp only [← mul_assoc, hexp, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-
-/-- **Exact Lemke cone interval:** for `N < 2 ^ n`, the ray `q_2 + t • 1` lies in the
-nonnegative complementary cone of `grayBasis n N` iff `(N + 1) * t ≥ 2 ^ (n - 1)` (when
-`N < 2 ^ n - 1`) and `N * t ≤ 2 ^ (n - 1)` (when `0 < N`). -/
-theorem lemkeCone_nonneg_iff {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {n N : ℕ} (hN : N < 2 ^ n) (t : K) :
-    (∀ i : Fin n, 0 ≤ upperBasicVal (murtyUpperMatrix (2 : K) n)
-      (fun j => murtyScaledRhs (2 : K) n j + t) (grayBasis n N) i) ↔
-      (N < 2 ^ n - 1 → (2 : K) ^ (n - 1) / ((N + 1 : ℕ) : K) ≤ t) ∧
-      (0 < N → t ≤ (2 : K) ^ (n - 1) / (N : K)) := by
-  constructor
-  · intro hall
-    refine ⟨fun hNlt => ?_, fun hNpos => ?_⟩
-    · obtain ⟨j, hj_lt, hj0, hlow⟩ := Nat.exists_lowest_zero hNlt
-      have hj := (lemkeCone_coord_nonneg_iff hN t ⟨j, hj_lt⟩).mp (hall ⟨j, hj_lt⟩)
-      simp only [hj0, Bool.false_eq_true, ↓reduceIte, odd_coeff_eq_add_one hj0 hlow] at hj
-      exact (div_le_iff₀' (Nat.cast_pos.mpr (Nat.succ_pos N))).mpr hj
-    · obtain ⟨r, hr1, hlow⟩ := exists_lowest_one hNpos
-      have hr_lt : r < n := not_le.mp fun hge => Bool.false_ne_true <|
-        (Nat.testBit_lt_two_pow (lt_of_lt_of_le hN
-          (Nat.pow_le_pow_right Nat.two_pos hge))).symm.trans hr1
-      have hr := (lemkeCone_coord_nonneg_iff hN t ⟨r, hr_lt⟩).mp (hall ⟨r, hr_lt⟩)
-      simp only [hr1, ↓reduceIte, odd_coeff_eq_self hr1 hlow] at hr
-      exact (le_div_iff₀' (Nat.cast_pos.mpr hNpos)).mpr hr
-  · rintro ⟨hlo, hhi⟩ i
-    rw [lemkeCone_coord_nonneg_iff hN t i]
-    have hdec := odd_coeff_decomp N i.val
-    cases hbi : N.testBit i.val
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      have hNlt : N < 2 ^ n - 1 :=
-        lt_of_le_of_ne (Nat.le_sub_one_of_lt hN) (ne_two_pow_sub_one_of_testBit_false i.isLt hbi)
-      have hpos : (0 : K) < ((N + 1 : ℕ) : K) := Nat.cast_pos.mpr (Nat.succ_pos N)
-      have ht_ge : (2 : K) ^ (n - 1) ≤ ((N + 1 : ℕ) : K) * t := (div_le_iff₀' hpos).mp (hlo hNlt)
-      have hle_coeff : N + 1 ≤ 2 ^ i.val * (2 * (N / 2 ^ (i.val + 1)) + 1) := by
-        have hlt := Nat.mod_lt N (Nat.two_pow_pos i.val)
-        simp only [hbi, Bool.toNat_false, mul_zero, add_zero] at hdec
-        omega
-      exact le_trans ht_ge (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle_coeff)
-        (le_trans (div_nonneg (pow_nonneg (by norm_num) _) hpos.le) (hlo hNlt)))
-    · simp only [↓reduceIte]
-      have hNpos : 0 < N := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hbi
-      have hle_coeff : 2 ^ i.val * (2 * (N / 2 ^ (i.val + 1)) + 1) ≤ N := by
-        simp only [hbi, Bool.toNat_true, mul_one] at hdec
-        omega
-      by_cases ht0 : 0 ≤ t
-      · exact le_trans (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle_coeff) ht0)
-          ((le_div_iff₀' (Nat.cast_pos.mpr hNpos)).mp (hhi hNpos))
-      · exact le_trans (mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg _)
-          (le_of_lt (not_le.mp ht0))) (pow_nonneg (by norm_num) _)
 
 end Cslib.Algorithms.Lean.LCP
