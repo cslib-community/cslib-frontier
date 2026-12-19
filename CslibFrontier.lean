@@ -6796,7 +6796,6 @@ public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.DataStructure.BTree.WordRAM.LeafInsert
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Visibility
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig
-public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.Spectrum
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Bootstrapping
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Polygonal
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI.General
@@ -7437,7 +7436,6 @@ public import CslibFrontier.Foundations.Data.Nat.CeilDiv.Mul
 public import CslibFrontier.Computability.Automata.Weighted.KleeneSchutzenberger
 public import CslibFrontier.Foundations.NumberTheory.CornacchiaPellPowersHurwitzAndJacobiFourSquares.Cornacchia
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
-public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.Reversible
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Meaning
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CharpolyCoeffNorm
 public import CslibFrontier.Crypto.Computational.DualLPN.PrimalToDual
@@ -13912,7 +13910,6 @@ public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncide
 public import CslibFrontier.Computability.Interactive.AuxZK
 public import CslibFrontier.Logics.FirstOrder.Encoding.Sum
 public import CslibFrontier.Foundations.Analysis.Calculus.CauchyInterpolation
-public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.Decomposition
 public import CslibFrontier.Computability.Automata.Tree.Yield
 public import CslibFrontier.Logics.FirstOrder.Operator.Tuple
 public import CslibFrontier.Foundations.Combinatorics.Expander.Multigraph
@@ -18161,7 +18158,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.One
 public import CslibFrontier.GameTheory.Market.Production
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Concrete
 public import CslibFrontier.Computability.BranchingProgram.LabelledArithmetic
-public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.Jordan
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationEdges
 public import CslibFrontier.Languages.Electrical.SeriesBranchBounds
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing
