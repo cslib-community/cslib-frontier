@@ -46,10 +46,8 @@ import argparse
 import bisect
 from collections import Counter
 from dataclasses import dataclass
-import json
 from pathlib import Path
 import re
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,13 +55,32 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from check_changed_files import comparison_base, git as _git  # noqa: E402
 import check_encoding_readability as cer  # noqa: E402
+from check_security_premises import write_json  # noqa: E402
 from proof_lengths import (  # noqa: E402
     CHAR_LITERAL,
     COMMENT_SPECIAL,
     NORMAL_SPECIAL,
     STRING_SPECIAL,
 )
+
+IMPORT_LINE_RE = re.compile(
+    rf"^\s*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?({cer.IDENT})",
+    re.M,
+)
+
+
+def qualify_name(namespace: tuple[str, ...], raw_name: str) -> str:
+    """Qualify a Lean declaration name with its enclosing namespace, stripping `_root_.`."""
+    if raw_name.startswith("_root_."):
+        return raw_name[len("_root_."):]
+    return ".".join((*namespace, raw_name)) if namespace else raw_name
+
+
+def path_to_module(rel_path: str) -> str:
+    """Convert a repository-relative `.lean` path to its dotted Lean module name."""
+    return rel_path.removesuffix(".lean").replace("/", ".")
 
 CRYPTO_DIR = "CslibFrontier/Crypto"
 
@@ -90,8 +107,8 @@ CANONICAL_ADVANTAGE_FILES = frozenset({
     "CslibFrontier/Crypto/Game/Experiment.lean",
 })
 
-_ENNREAL_RE = re.compile(r"(?<![\w'.!?])ENNReal(?![\w'!?])|ℝ≥0∞")
-_STATET_LIFT_RE = re.compile(r"(?<![\w'.!?])(?:[A-Za-z_][A-Za-z0-9_.]*\.)?StateT\.lift(?![\w'!?])")
+_ENNREAL_RE = re.compile(r"(?<![\w'.!?])(?:_root_\.)?ENNReal(?![\w'!?])|ℝ≥0∞")
+_STATET_LIFT_RE = re.compile(r"(?<![\w'.!?])(?:[^\W\d][\w'.!?]*\.)?StateT\.lift(?![\w'!?])")
 _EXEMPT_DECL_RE = re.compile(
     r"--\s*game-spelling:\s*exempt(?:\[(?P<rules>[a-z0-9_,\- ]+)\])?\s*\((?P<reason>[^)\n]+)\)"
 )
@@ -115,24 +132,6 @@ class Finding:
     ratchet_key: tuple[str, str]
     exempt: bool = False
     exempt_reason: str = ""
-
-
-def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
-    )
-
-
-def comparison_base(root: Path, ref: str) -> str:
-    """Return the merge base of `ref` and `HEAD`, or `ref` itself when there is none."""
-    resolved = _git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
-    if resolved.returncode:
-        sys.exit(f"cannot resolve the comparison base {ref}: {resolved.stderr.strip()}")
-    commit = resolved.stdout.strip()
-    base = _git(root, "merge-base", commit, "HEAD")
-    if base.returncode == 0 and base.stdout.strip():
-        return base.stdout.strip()
-    return commit
 
 
 def changed_crypto_files(root: Path, cmp_base: str) -> list[tuple[str, str | None]]:
@@ -405,12 +404,6 @@ def _is_internal_path(rel_path: str) -> bool:
     return "Internal" in Path(rel_path).with_suffix("").parts
 
 
-def _qualify(namespace: tuple[str, ...], raw_name: str) -> str:
-    if raw_name.startswith("_root_."):
-        return raw_name[len("_root_."):]
-    return ".".join((*namespace, raw_name)) if namespace else raw_name
-
-
 def _signature_fingerprint(keyword: str, signature: str) -> str:
     norm = re.sub(r"\s+", " ", signature).strip()
     return f"{keyword}:{norm[:80]}"
@@ -454,7 +447,7 @@ def scan_text(rel_path: str, text: str) -> list[Finding]:
         if "Internal" in scope.namespace or (raw_name and "Internal" in raw_name.split(".")):
             continue
 
-        full_name = _qualify(scope.namespace, raw_name) if raw_name else f"{keyword}@{cmd.line}"
+        full_name = qualify_name(scope.namespace, raw_name) if raw_name else f"{keyword}@{cmd.line}"
         short_name = full_name.rsplit(".", 1)[-1] if raw_name else ""
         signature = cmd.text[pos:split]
         decl_key_id = full_name if raw_name else _signature_fingerprint(keyword, signature)
@@ -470,8 +463,15 @@ def scan_text(rel_path: str, text: str) -> list[Finding]:
         else:
             decl_exempt = {}
 
-        def record(decl_name: str, key_id: str, line_no: int, rule: str, msg: str) -> None:
-            reason = decl_exempt.get(rule, "")
+        def record(
+            decl_name: str,
+            key_id: str,
+            line_no: int,
+            rule: str,
+            msg: str,
+            exempt_map: dict[str, str],
+        ) -> None:
+            reason = exempt_map.get(rule, "")
             findings.append(
                 Finding(
                     file=rel_path,
@@ -486,7 +486,13 @@ def scan_text(rel_path: str, text: str) -> list[Finding]:
                 )
             )
 
-        def check_signature(decl_name: str, key_id: str, line_no: int, sig: str) -> None:
+        def check_signature(
+            decl_name: str,
+            key_id: str,
+            line_no: int,
+            sig: str,
+            exempt_map: dict[str, str],
+        ) -> None:
             if not allow_ennreal and _ENNREAL_RE.search(sig):
                 record(
                     decl_name,
@@ -495,6 +501,7 @@ def scan_text(rel_path: str, text: str) -> list[Finding]:
                     "ennreal-in-signature",
                     f"`{decl_name}` leaks `ENNReal`/`ℝ≥0∞` in a public Crypto signature "
                     "(use `ℝ≥0`, `Pr[...]`, or `Game.advantage`/`Game.succProbability`)",
+                    exempt_map,
                 )
             if has_raw_probcomp_eval_true(sig):
                 record(
@@ -504,6 +511,7 @@ def scan_text(rel_path: str, text: str) -> list[Finding]:
                     "raw-eval-true",
                     f"`{decl_name}` uses raw `ProbComp.eval ... true` in a public signature "
                     "(use `Pr[...]` or `Game.succProbability`)",
+                    exempt_map,
                 )
             if _STATET_LIFT_RE.search(sig):
                 record(
@@ -512,9 +520,10 @@ def scan_text(rel_path: str, text: str) -> list[Finding]:
                     line_no,
                     "raw-statet-lift",
                     f"`{decl_name}` leaks `StateT.lift` in a public Crypto signature",
+                    exempt_map,
                 )
 
-        check_signature(full_name, decl_key_id, cmd.line, signature)
+        check_signature(full_name, decl_key_id, cmd.line, signature, decl_exempt)
 
         if (
             not allow_advantage_def
@@ -529,13 +538,25 @@ def scan_text(rel_path: str, text: str) -> list[Finding]:
                 "bespoke-advantage-def",
                 f"bespoke advantage definition `{full_name}`; prefer canonical "
                 "`Game.advantage` or `Experiment.advantage`",
+                decl_exempt,
             )
 
         if keyword in ("structure", "class") and re.match(r"where\b", cmd.text[split:]):
             for fld in cer._fields(
                 cmd.syntax, cmd.start + split + 5, cmd.end, full_name, frozenset()
             ):
-                check_signature(fld.name, fld.name, fld.line, fld.signature)
+                if comments:
+                    fld_line_start = newlines[fld.line - 2] + 1 if fld.line >= 2 else 0
+                    fk = fld_line_start - 1
+                    while fk >= 0 and syntax[fk].isspace():
+                        fk -= 1
+                    prev_fld_line = line_of(fk) if fk >= 0 else 0
+                    fld_end_line = fld.line + fld.signature.rstrip().count("\n")
+                    fld_exempt = dict(decl_exempt)
+                    fld_exempt.update(_decl_exemptions(comments, prev_fld_line, fld_end_line))
+                else:
+                    fld_exempt = decl_exempt
+                check_signature(fld.name, fld.name, fld.line, fld.signature, fld_exempt)
 
     return findings
 
@@ -601,16 +622,6 @@ def scan_all(root: Path) -> tuple[list[Finding], list[str], int]:
         except ValueError as err:
             parse_errors.append(f"{rel}: cannot parse Lean syntax ({err})")
     return findings, parse_errors, scanned
-
-
-def write_json(target: str, payload: dict) -> None:
-    rendered = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
-    if target == "-":
-        sys.stdout.write(rendered)
-    else:
-        path = Path(target)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(rendered, encoding="utf-8")
 
 
 def build_json_payload(

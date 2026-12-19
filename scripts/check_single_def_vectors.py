@@ -58,7 +58,6 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,7 +65,14 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from check_changed_files import comparison_base, git as _git  # noqa: E402
 import check_encoding_readability as cer  # noqa: E402
+from check_game_spelling import (  # noqa: E402
+    IMPORT_LINE_RE as _IMPORT_LINE_RE,
+    path_to_module as _path_to_module,
+    qualify_name as _qualify_name,
+)
+from check_security_premises import write_json  # noqa: E402
 from proof_lengths import command_starts, masks, signature_end  # noqa: E402
 
 DEFAULT_STANDARDS_GLOB = "results/standards-*.md"
@@ -172,13 +178,13 @@ _EMPTY_CELLS = frozenset({"", "-", "--", "—", "–", "n/a", "none", "tbd", "pe
 
 _MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 _BACKTICK_RE = re.compile(r"`([^`\n]+)`")
-_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'!?]*(?:\.[A-Za-z_][A-Za-z0-9_'!?]*)*$")
+_IDENT_RE = re.compile(cer.IDENT)
 _DECIDE_RE = re.compile(r"(?<![\w'.!?])decide(?![\w'!?])")
 _NATIVE_DECIDE_RE = re.compile(r"(?<![\w'.!?])native_decide(?![\w'!?])")
 _SORRY_RE = re.compile(r"(?<![\w'.!?])(?:sorry|admit)(?![\w'!?])")
-_IMPORT_LINE_RE = re.compile(
-    r"^\s*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?([A-Za-z_][A-Za-z0-9_.]*)",
-    re.M,
+_GUARD_PREFIX_RE = re.compile(
+    r"(?:open|set_option|include|omit|variable|attribute|unseal|seal)\b"
+    r"[^\n]*?(?<![\w'.!?])in(?![\w'!?])"
 )
 _GUARD_CMD_RE = re.compile(r"^#guard\b")
 _FILE_OPTOUT_RE = re.compile(
@@ -296,33 +302,15 @@ class EntryAudit:
     violations: tuple[Violation, ...] = ()
 
 
-def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
-    )
-
-
-def comparison_base(root: Path, ref: str) -> str:
-    """Return the merge base of `ref` and `HEAD`, or `ref` itself when there is none."""
-    resolved = _git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
-    if resolved.returncode:
-        sys.exit(f"cannot resolve the comparison base {ref}: {resolved.stderr.strip()}")
-    commit = resolved.stdout.strip()
-    base = _git(root, "merge-base", commit, "HEAD")
-    if base.returncode == 0 and base.stdout.strip():
-        return base.stdout.strip()
-    return commit
-
-
 def changed_paths(root: Path, cmp_base: str) -> set[str]:
-    """Return repository-relative paths added, modified, or untracked since `cmp_base`."""
+    """Return repository-relative paths added, modified, deleted, or untracked since `cmp_base`."""
     diff = _git(root, "diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", cmp_base, "--")
     if diff.returncode:
         sys.exit(f"git diff failed: {diff.stderr.strip()}")
     fields = diff.stdout.split("\0")
     touched: set[str] = set()
-    for status, path in zip(fields[0::2], fields[1::2]):
-        if path and status != "D":
+    for _, path in zip(fields[0::2], fields[1::2]):
+        if path:
             touched.add(path)
     untracked = _git(root, "ls-files", "--others", "--exclude-standard", "-z")
     if untracked.returncode:
@@ -333,11 +321,10 @@ def changed_paths(root: Path, cmp_base: str) -> set[str]:
     return touched
 
 
-def strip_markdown_fences_and_comments(text: str) -> str:
-    """Replace fenced code blocks and closed HTML comments with spaces, preserving line count."""
+def _strip_markdown_fences(text: str) -> str:
+    """Replace fenced code blocks with spaces, preserving line count."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     chars = list(text)
-    n = len(chars)
     fence_char: str | None = None
     fence_len = 0
     offset = 0
@@ -368,14 +355,19 @@ def strip_markdown_fences_and_comments(text: str) -> str:
                     fence_char = None
                     fence_len = 0
         offset += len(line)
+    return "".join(chars)
 
-    stripped = "".join(chars)
+
+def _strip_html_comments(text: str) -> str:
+    """Replace closed HTML comments with spaces, preserving line count."""
+    chars = list(text)
+    n = len(chars)
     pos = 0
     while pos < n:
-        start = stripped.find("<!--", pos)
+        start = text.find("<!--", pos)
         if start < 0:
             break
-        end = stripped.find("-->", start + 4)
+        end = text.find("-->", start + 4)
         if end < 0:
             break
         for idx in range(start, end + 3):
@@ -383,6 +375,11 @@ def strip_markdown_fences_and_comments(text: str) -> str:
                 chars[idx] = " "
         pos = end + 3
     return "".join(chars)
+
+
+def strip_markdown_fences_and_comments(text: str) -> str:
+    """Replace fenced code blocks and closed HTML comments with spaces, preserving line count."""
+    return _strip_html_comments(_strip_markdown_fences(text))
 
 
 def split_table_cells(line: str) -> list[str]:
@@ -541,8 +538,9 @@ def parse_standards_text(root: Path, md_rel: str, text: str) -> list[StandardsEn
     `<!-- single-def-vectors: catalog-only -->` / `exempt (...)` comment), returns a single
     `schema_error` entry so unrecognized schemas never pass silently.
     """
-    has_optout = _FILE_OPTOUT_RE.search(text) is not None
-    cleaned = strip_markdown_fences_and_comments(text)
+    no_fences = _strip_markdown_fences(text)
+    has_optout = _FILE_OPTOUT_RE.search(no_fences) is not None
+    cleaned = _strip_html_comments(no_fences)
     entries: list[StandardsEntry] = []
     lines = cleaned.splitlines()
     unmatched_table_lines: list[int] = []
@@ -719,42 +717,40 @@ def parse_standards_text(root: Path, md_rel: str, text: str) -> list[StandardsEn
     return _disambiguate_entries(entries)
 
 
-def _qualify_name(namespace: tuple[str, ...], raw_name: str) -> str:
-    if raw_name.startswith("_root_."):
-        return raw_name[len("_root_."):]
-    if namespace:
-        return ".".join((*namespace, raw_name))
-    return raw_name
-
-
-def _path_to_module(rel_path: str) -> str:
-    return rel_path.removesuffix(".lean").replace("/", ".")
-
-
 def _module_to_path(module_name: str) -> str:
     return module_name.replace(".", "/") + ".lean"
 
 
 def parse_lean_file(rel_path: str, text: str) -> ParsedLeanFile:
     """Parse top-level declarations, `#guard` commands, and imports from masked Lean source."""
-    _, syntax = masks(text)
+    cmds = list(cer.commands(text))
+    syntax = cmds[0].syntax if cmds else masks(text)[1]
     imports = set(_IMPORT_LINE_RE.findall(syntax))
 
-    # Extract `#guard` commands directly from `command_starts` in O(n) with monotonic line counts.
+    # Extract `#guard` commands (including `set_option ... in` / `open ... in` prefixed guards)
+    # directly from `command_starts` in O(n) with monotonic line counts.
     guards: list[GuardCmd] = []
     starts = command_starts(syntax) + [len(syntax)]
     cur_line = 1
     counted_to = 0
     for start, end in zip(starts, starts[1:]):
-        chunk = syntax[start:end].lstrip()
+        pos = start
+        while pos < end:
+            while pos < end and syntax[pos].isspace():
+                pos += 1
+            m_pref = _GUARD_PREFIX_RE.match(syntax, pos, end)
+            if m_pref is None:
+                break
+            pos = m_pref.end()
+        chunk = syntax[pos:end]
         if _GUARD_CMD_RE.match(chunk):
-            if start > counted_to:
-                cur_line += syntax.count("\n", counted_to, start)
-                counted_to = start
+            if pos > counted_to:
+                cur_line += syntax.count("\n", counted_to, pos)
+                counted_to = pos
             guards.append(GuardCmd(file=rel_path, line=cur_line, expr=chunk[len("#guard"):]))
 
     decls: list[LeanDecl] = []
-    for cmd in cer.commands(text):
+    for cmd in cmds:
         kw = cmd.keyword
         if kw not in _NON_SHADOW_DECL_KEYWORDS:
             continue
@@ -821,6 +817,7 @@ class RepoIndex:
         self.root = root.resolve()
         self._file_cache: dict[str, ParsedLeanFile] = {}
         self._import_cache: dict[str, set[str]] = {}
+        self._reachable_cache: dict[str, set[str]] = {}
         self._library_indexed = False
         self._by_short: dict[str, list[LeanDecl]] = defaultdict(list)
         self._by_full: dict[str, list[LeanDecl]] = defaultdict(list)
@@ -858,14 +855,14 @@ class RepoIndex:
         self._import_cache[rel_path] = imports
         return imports
 
-    def imports_reach_module(self, start_file: str, target_file: str) -> bool:
-        """Whether `start_file` directly or transitively imports `target_file`'s Lean module."""
-        if start_file == target_file:
-            return True
-        target_mod = _path_to_module(target_file)
+    def reachable_modules(self, start_file: str) -> set[str]:
+        """Return all Lean modules directly or transitively imported by `start_file` (cached)."""
+        if start_file in self._reachable_cache:
+            return self._reachable_cache[start_file]
         loaded = self.load_file(start_file)
         if loaded is None:
-            return False
+            self._reachable_cache[start_file] = set()
+            return self._reachable_cache[start_file]
         queue: deque[str] = deque(loaded.imports)
         visited: set[str] = set()
         while queue:
@@ -873,20 +870,30 @@ class RepoIndex:
             if mod in visited:
                 continue
             visited.add(mod)
-            if mod == target_mod:
-                return True
-            if mod == "CslibFrontier" and target_mod.startswith("CslibFrontier."):
-                # If root `CslibFrontier.lean` exists, walk it; otherwise treat root import as
-                # reaching all library modules (e.g., synthetic test fixtures).
-                root_agg = self.root / "CslibFrontier.lean"
-                if not root_agg.is_file():
-                    return True
             if not mod.startswith(("CslibFrontier", "CslibFrontierTests")):
                 continue
-            mod_rel = _module_to_path(mod)
-            for nxt in self._load_imports_fast(mod_rel):
+            for nxt in self._load_imports_fast(_module_to_path(mod)):
                 if nxt not in visited:
                     queue.append(nxt)
+        self._reachable_cache[start_file] = visited
+        return visited
+
+    def imports_reach_module(self, start_file: str, target_file: str) -> bool:
+        """Whether `start_file` directly or transitively imports `target_file`'s Lean module."""
+        if start_file == target_file:
+            return True
+        target_mod = _path_to_module(target_file)
+        reachable = self.reachable_modules(start_file)
+        if target_mod in reachable:
+            return True
+        if (
+            "CslibFrontier" in reachable
+            and target_mod.startswith("CslibFrontier.")
+            and not (self.root / "CslibFrontier.lean").is_file()
+        ):
+            # When no root `CslibFrontier.lean` aggregator exists (e.g. synthetic fixtures),
+            # treat `import CslibFrontier` as reaching all library modules.
+            return True
         return False
 
     def _ensure_library_index(self) -> None:
@@ -1313,22 +1320,7 @@ def _is_specific_crypto_dep(mod: str) -> bool:
 
 def _transitive_module_imports(index: RepoIndex, start_file: str) -> set[str]:
     """Return all local `CslibFrontier*` modules reachable by imports from `start_file`."""
-    loaded = index.load_file(start_file)
-    if loaded is None:
-        return set()
-    queue: deque[str] = deque(loaded.imports)
-    visited: set[str] = set()
-    while queue:
-        mod = queue.popleft()
-        if mod in visited:
-            continue
-        visited.add(mod)
-        if not mod.startswith(("CslibFrontier", "CslibFrontierTests")):
-            continue
-        for nxt in index._load_imports_fast(_module_to_path(mod)):
-            if nxt not in visited:
-                queue.append(nxt)
-    return visited
+    return index.reachable_modules(start_file)
 
 
 def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
@@ -1412,17 +1404,15 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
     native_decide_seen = False
     sorry_seen = False
 
-    # Include non-private defining decls from all row spec modules as valid spec targets.
-    spec_targets: list[LeanDecl] = list(canonical_decls)
-    seen_full = {d.full_name for d in spec_targets}
-    for mod_rel in spec_files:
-        loaded = index.load_file(mod_rel)
-        if loaded is None:
-            continue
-        for d in loaded.decls:
-            if not d.private and d.full_name and d.full_name not in seen_full:
-                seen_full.add(d.full_name)
-                spec_targets.append(d)
+    # Use explicitly listed declarations for modules that named them, and defining declarations
+    # only for modules linked without an explicit declaration list (never unlisted declarations).
+    spec_targets: list[LeanDecl] = []
+    seen_targets: set[tuple[str, str]] = set()
+    for d in canonical_decls:
+        target_key = (d.file, d.full_name)
+        if d.full_name and target_key not in seen_targets:
+            seen_targets.add(target_key)
+            spec_targets.append(d)
 
     # Precompute non-generic spec dependency modules for component test reachability checks.
     spec_mods = {_path_to_module(sf) for sf in spec_files}
@@ -1442,18 +1432,17 @@ def _audit_catalog_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
             fail("missing_test_file", f"test file `{test_rel}` does not exist")
             continue
 
+        test_reachable = index.reachable_modules(test_rel)
         is_inline = test_rel in spec_files
         if not is_inline and spec_files:
             reaches_spec = any(index.imports_reach_module(test_rel, sf) for sf in spec_files)
-            if not reaches_spec:
-                test_mods = _transitive_module_imports(index, test_rel)
-                if not (test_mods & spec_dep_mods):
-                    fail(
-                        "missing_library_import",
-                        f"test file `{test_rel}` does not import any of this row's spec modules "
-                        f"or their Crypto dependencies ({', '.join(_path_to_module(sf) for sf in spec_files[:3])})",
-                    )
-                    continue
+            if not reaches_spec and not (test_reachable & spec_dep_mods):
+                fail(
+                    "missing_library_import",
+                    f"test file `{test_rel}` does not import any of this row's spec modules "
+                    f"or their Crypto dependencies ({', '.join(_path_to_module(sf) for sf in spec_files[:3])})",
+                )
+                continue
 
         proof_decls = [d for d in test_loaded.decls if d.keyword in _PROOF_KEYWORDS]
         if any(_NATIVE_DECIDE_RE.search(d.proof_body) for d in proof_decls):
@@ -1683,16 +1672,6 @@ def audit_repository(
                 )
             audits.append(result)
     return standards_files, audits
-
-
-def write_json(target: str, payload: dict) -> None:
-    rendered = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
-    if target == "-":
-        sys.stdout.write(rendered)
-    else:
-        path = Path(target)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(rendered, encoding="utf-8")
 
 
 def build_json_payload(

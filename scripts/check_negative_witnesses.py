@@ -46,10 +46,8 @@ import argparse
 import bisect
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-import json
 from pathlib import Path
 import re
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,8 +55,15 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from check_changed_files import comparison_base, git as _git  # noqa: E402
 import check_encoding_readability as cer  # noqa: E402
-from check_game_spelling import extract_line_comments  # noqa: E402
+from check_game_spelling import (  # noqa: E402
+    IMPORT_LINE_RE as _IMPORT_LINE_RE,
+    extract_line_comments,
+    path_to_module as _path_to_module,
+    qualify_name as _qualify,
+)
+from check_security_premises import write_json  # noqa: E402
 from proof_lengths import signature_end  # noqa: E402
 
 CRYPTO_DIR = "CslibFrontier/Crypto"
@@ -104,15 +109,12 @@ _NON_GAME_RETURN_RE = re.compile(
     r"^\s*(?:Type\b|Sort\b|Prop\b|ℕ\b|Nat\b|ℤ\b|Int\b|ℝ≥0∞|ℝ≥0|ℝ\b|Real\b|"
     r"NNReal\b|ENNReal\b|Bool\b|String\b|List\s+Bool\b|Fin\b|Unit\b|PUnit\b)"
 )
-_IDENT_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_'!?]*(?:\.[A-Za-z_][A-Za-z0-9_'!?]*)*")
+_IDENT_TOKEN_RE = re.compile(cer.IDENT)
 _SORRY_OR_NATIVE_RE = re.compile(r"(?<![\w'.!?])(?:sorry|admit|native_decide)(?![\w'!?])")
-_IMPORT_LINE_RE = re.compile(
-    r"^\s*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?([A-Za-z_][A-Za-z0-9_.]*)",
-    re.M,
-)
 
 _LEADING_QUANT_RE = re.compile(r"^(?:∀|∃|(?:forall|exists)(?![\w'!?]))")
 _LEADING_LET_RE = re.compile(r"^(?:letI?|haveI?)(?![\w'!?])")
+_PREFIX_BINDER_AT_RE = re.compile(r"(?:∀|∃|(?:forall|exists|letI?|haveI?)(?![\w'!?]))")
 _TOP_NEG_START_RE = re.compile(r"^(?:¬|Not(?=\s|\())")
 _FALSE_ONLY_RE = re.compile(r"^False(?![\w'!?])\Z")
 
@@ -120,13 +122,13 @@ _NON_PROB_HEAD_RE = re.compile(
     r"^(?:∑|∏|(?:Finset\.sum|tsum|List\.sum|Multiset\.sum|decide|Bool\.not)(?![\w'!?]))"
 )
 _PROB_OR_GAME_EXPR_RE = re.compile(
-    r"(?<![\w'.!?])(?:"
+    r"(?<![\w'.!?])Pr\["
+    r"|(?<![\w'.!?])(?:"
     r"(?:(?:Cslib\.Crypto|Crypto)\.)?(?:Game|Experiment)\.(?:advantage|succProbability|guessingAdvantage)"
     r"|distAdvantage"
     r"|ProbComp\.eval"
-    r"|Pr\["
-    r"|[A-Za-z_][A-Za-z0-9_.]*(?:Advantage|Game|Experiment)"
-    r"|(?:advantage|succProbability|game|experiment)"
+    r"|[^\W\d][\w'.!?]*(?:Advantage|Game|Experiment)[0-9₀-₉']*"
+    r"|(?:advantage|succProbability|game|experiment)[0-9₀-₉']*"
     r")(?![\w'!?])"
 )
 _EXACT_ZERO_RE = re.compile(r"^(?:0|\(\s*0\s*:\s*[^()+\-*/]+\s*\))\Z")
@@ -135,11 +137,12 @@ _PURE_TRUE_RE = re.compile(
     r"^(?:(?:Cslib\.)?Probability\.)?PMF\.pure\s+(?:\(?\s*(?:Bool\.)?true\s*\)?)\Z"
 )
 _POS_INT_ATOM = r"(?:[1-9][0-9]*|\(\s*[1-9][0-9]*\s*:\s*[^()+\-*/]+\s*\))"
-_SIMPLE_DENOM = r"(?:[1-9][0-9]*|\([^()\n]+\)|[A-Za-z_][A-Za-z0-9_'!?.]*(?:\s+[A-Za-z0-9_'!?.]+)?)"
+_NONZERO_PAREN = r"\(\s*(?!0+(?![0-9])|-|\))[^()\n]+\)"
+_SIMPLE_DENOM = rf"(?:[1-9][0-9]*|{_NONZERO_PAREN}|{cer.IDENT}(?:\s+(?:{cer.IDENT}|\d+))?)"
 _EXPLICIT_POS_CONST_RE = re.compile(
     rf"^(?:{_POS_INT_ATOM}"
     rf"|{_POS_INT_ATOM}\s*/\s*{_SIMPLE_DENOM}(?:\s*\^\s*\d+)?"
-    rf"|(?:[1-9][0-9]*|\([^()\n]+\))⁻¹(?:\s*\^\s*\d+)?)\Z"
+    rf"|(?:[1-9][0-9]*|{_NONZERO_PAREN})⁻¹(?:\s*\^\s*\d+)?)\Z"
 )
 
 _SECURITY_PRED_HINT_RE = re.compile(
@@ -185,6 +188,7 @@ class WitnessDecl:
     private: bool
     has_negation: bool
     has_attack_bound: bool
+    witness_idents: frozenset[str]
     sig_idents: frozenset[str]
     all_idents: frozenset[str]
 
@@ -203,24 +207,6 @@ class GameAudit:
     witness_kind: str = ""  # "direct", "via_predicate", "inline_example", "annotated", "exempt", ""
     witness_ref: str = ""
     message: str = ""
-
-
-def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
-    )
-
-
-def comparison_base(root: Path, ref: str) -> str:
-    """Return the merge base of `ref` and `HEAD`, or `ref` itself when there is none."""
-    resolved = _git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
-    if resolved.returncode:
-        sys.exit(f"cannot resolve the comparison base {ref}: {resolved.stderr.strip()}")
-    commit = resolved.stdout.strip()
-    base = _git(root, "merge-base", commit, "HEAD")
-    if base.returncode == 0 and base.stdout.strip():
-        return base.stdout.strip()
-    return commit
 
 
 def changed_crypto_files(root: Path, cmp_base: str) -> tuple[list[tuple[str, str | None]], set[str]]:
@@ -264,12 +250,6 @@ def changed_crypto_files(root: Path, cmp_base: str) -> tuple[list[tuple[str, str
     return sorted(crypto_entries.items()), all_changed
 
 
-def _qualify(namespace: tuple[str, ...], raw_name: str) -> str:
-    if raw_name.startswith("_root_."):
-        return raw_name[len("_root_."):]
-    return ".".join((*namespace, raw_name)) if namespace else raw_name
-
-
 def _is_excluded_crypto_file(rel_path: str) -> bool:
     if "Internal" in Path(rel_path).with_suffix("").parts:
         return True
@@ -279,8 +259,12 @@ def _is_excluded_crypto_file(rel_path: str) -> bool:
     )
 
 
-def _return_type_of_signature(signature: str) -> str:
-    """Return the text after the top-level `:` introducing a declaration's return type, or ''."""
+def _split_signature_header_and_prop(signature: str) -> tuple[str, str]:
+    """Split a declaration signature on its top-level `:` into `(binders_part, prop_part)`.
+
+    Preserves leading horizontal indentation of the first line of `prop_part` when it starts
+    after a newline so multi-line `let` blocks follow Lean 4's off-side rule.
+    """
     depth = 0
     i = 0
     n = len(signature)
@@ -294,9 +278,25 @@ def _return_type_of_signature(signature: str) -> str:
             prev_ch = signature[i - 1] if i > 0 else ""
             next_ch = signature[i + 1] if i + 1 < n else ""
             if prev_ch != ":" and next_ch not in (":", "="):
-                return signature[i + 1:].strip()
+                rest = signature[i + 1:]
+                nl = rest.find("\n")
+                if nl >= 0 and not rest[:nl].strip():
+                    rest = rest[nl + 1:]
+                    while "\n" in rest:
+                        nl2 = rest.find("\n")
+                        if not rest[:nl2].strip():
+                            rest = rest[nl2 + 1:]
+                        else:
+                            break
+                    return signature[:i], rest.rstrip()
+                return signature[:i], rest.strip()
         i += 1
-    return ""
+    return signature, ""
+
+
+def _return_type_of_signature(signature: str) -> str:
+    """Return the text after the top-level `:` introducing a declaration's return type, or ''."""
+    return _split_signature_header_and_prop(signature)[1]
 
 
 def _is_game_definition(short_name: str, signature: str) -> bool:
@@ -386,14 +386,89 @@ def _find_top_level_char(text: str, target: str, start: int = 0) -> int:
     return -1
 
 
-def _strip_leading_let(s: str) -> str | None:
-    """If `s` starts with a top-level `let`/`letI`/`have`/`haveI` binding, return its body."""
+def _is_prefix_binder_at(s: str, i: int) -> bool:
+    """Whether position `i` starts a Lean prefix binder (`∀`/`∃`/`let`/`have`) at a token boundary."""
+    ch = s[i]
+    if ch in ("∀", "∃"):
+        return True
+    if ch not in ("f", "e", "l", "h"):
+        return False
+    if i > 0 and (s[i - 1].isalnum() or s[i - 1] in "_'.!?"):
+        return False
+    return _PREFIX_BINDER_AT_RE.match(s, i) is not None
+
+
+def _extract_let_lhs_names(lhs: str) -> list[str]:
+    """Return local identifier names bound on the left-hand side of a `let`/`have` `:=`."""
+    colon = _find_top_level_char(lhs, ":")
+    pat = lhs[:colon] if colon >= 0 else lhs
+    return [
+        tok for tok in _IDENT_TOKEN_RE.findall(pat)
+        if tok not in ("_", "rec", "noncomputable") and "." not in tok
+    ]
+
+
+def _extract_default_binder_bindings(binders_part: str) -> dict[str, frozenset[str]]:
+    """Extract `{name: rhs_idents}` from `(name := rhs)` / `(name : T := rhs)` declaration binders."""
+    bindings: dict[str, frozenset[str]] = {}
+    depth = 0
+    start = -1
+    for i, ch in enumerate(binders_part):
+        if ch in "([{⟨⦃":
+            if depth == 0 and ch == "(":
+                start = i
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+            if depth == 0 and ch == ")" and start >= 0:
+                inner = binders_part[start + 1:i]
+                # Find top-level `:=` inside this binder group.
+                sub_depth = 0
+                for j in range(len(inner) - 1):
+                    c = inner[j]
+                    if c in "([{⟨⦃":
+                        sub_depth += 1
+                    elif c in ")]}⟩⦄":
+                        sub_depth = max(0, sub_depth - 1)
+                    elif sub_depth == 0 and c == ":" and inner[j + 1] == "=":
+                        rhs_idents = _extract_idents(inner[j + 2:])
+                        for name in _extract_let_lhs_names(inner[:j]):
+                            bindings[name] = rhs_idents
+                        break
+                start = -1
+    return bindings
+
+
+_LET_CONT_TAIL_RE = re.compile(
+    r"(?:[+\-*/•∘,|=←→]|:=|=>|->|\+\+|(?<![\w'.!?])(?:do|by|where|then|else|in|with|fun))\Z"
+)
+
+
+def _line_indent(s: str) -> int:
+    indent = 0
+    for ch in s:
+        if ch == " ":
+            indent += 1
+        elif ch == "\t":
+            indent += 2
+        else:
+            break
+    return indent
+
+
+def _strip_leading_let_with_binding(raw: str) -> tuple[list[str], frozenset[str], str] | None:
+    """If `raw` starts with a top-level `let`/`letI`/`have`/`haveI` binding, return
+    `(bound_names, rhs_idents, body)`, respecting multi-line indented `let` RHS bodies."""
+    raw = raw.lstrip("\r\n")
+    let_indent = _line_indent(raw)
+    s = raw.lstrip(" \t")
     m = _LEADING_LET_RE.match(s)
     if not m:
         return None
-    # Locate top-level `:=`, then end at the next top-level `;` or top-level newline.
+    # Locate top-level `:=`, then end at the next top-level `;` or off-side top-level newline.
     depth = 0
-    assigned = False
+    assign_start = -1
+    assign_end = -1
     i = m.end()
     n = len(s)
     while i < n:
@@ -403,21 +478,55 @@ def _strip_leading_let(s: str) -> str | None:
         elif ch in ")]}⟩⦄":
             depth = max(0, depth - 1)
         elif depth == 0:
-            if not assigned and ch == ":" and i + 1 < n and s[i + 1] == "=":
-                assigned = True
+            if assign_start < 0 and ch == ":" and i + 1 < n and s[i + 1] == "=":
+                assign_start = i
+                assign_end = i + 2
                 i += 2
                 continue
-            if assigned and ch == ";":
-                return s[i + 1:].strip()
-            if assigned and ch == "\n":
-                rest = s[i + 1:].lstrip(" \t")
-                if rest:
-                    return rest
+            if assign_start >= 0 and ch == ";":
+                names = _extract_let_lhs_names(s[m.end():assign_start])
+                rhs_idents = _extract_idents(s[assign_end:i])
+                rest = s[i + 1:]
+                nl = rest.find("\n")
+                if nl >= 0 and not rest[:nl].strip():
+                    body = rest[nl + 1:]
+                else:
+                    body = rest.lstrip(" \t")
+                return names, rhs_idents, body
+            if assign_start >= 0 and ch == "\n":
+                rhs_so_far = s[assign_end:i].strip()
+                if not rhs_so_far or _LET_CONT_TAIL_RE.search(rhs_so_far):
+                    i += 1
+                    continue
+                k = i + 1
+                while k < n:
+                    nl_next = s.find("\n", k)
+                    line_end = n if nl_next < 0 else nl_next
+                    if s[k:line_end].strip():
+                        break
+                    k = n if nl_next < 0 else nl_next + 1
+                if k >= n:
+                    return None
+                next_indent = _line_indent(s[k:])
+                if let_indent > 0 and next_indent > let_indent:
+                    i += 1
+                    continue
+                names = _extract_let_lhs_names(s[m.end():assign_start])
+                rhs_idents = _extract_idents(s[assign_end:i])
+                return names, rhs_idents, s[k:]
         i += 1
     return None
 
 
-def _find_top_level_arrow(s: str, start: int = 0) -> tuple[int, int] | None:
+def _strip_leading_let(s: str) -> str | None:
+    """If `s` starts with a top-level `let`/`letI`/`have`/`haveI` binding, return its body."""
+    res = _strip_leading_let_with_binding(s)
+    return res[2] if res is not None else None
+
+
+def _find_top_level_arrow(
+    s: str, start: int = 0, *, stop_at_binder: bool = True
+) -> tuple[int, int] | None:
     """Return `(start, end)` of the first top-level `→` or ASCII `->` outside brackets, or `None`."""
     depth = 0
     n = len(s)
@@ -429,6 +538,8 @@ def _find_top_level_arrow(s: str, start: int = 0) -> tuple[int, int] | None:
         elif ch in ")]}⟩⦄":
             depth = max(0, depth - 1)
         elif depth == 0:
+            if stop_at_binder and _is_prefix_binder_at(s, i):
+                return None
             if ch == "→":
                 return i, i + 1
             if ch == "-" and i + 1 < n and s[i + 1] == ">" and (i == 0 or s[i - 1] not in ("<", "-")):
@@ -443,10 +554,13 @@ def _has_top_level_logic_connective(
     allow_arrow: bool = False,
     allow_or: bool = False,
     allow_and: bool = False,
+    stop_at_binder: bool = True,
 ) -> bool:
     """Whether `s` contains a disallowed top-level logic connective outside brackets.
 
     Lean 4 precedence: `↔`/`<->` (20) < `→`/`->` (25) < `∨` (30) < `∧` (35).
+    When `stop_at_binder=True`, scanning stops at a depth-0 prefix binder (`∀`/`∃`/`let`/`have`)
+    whose scope extends all the way to the right.
     """
     depth = 0
     n = len(s)
@@ -458,6 +572,8 @@ def _has_top_level_logic_connective(
         elif ch in ")]}⟩⦄":
             depth = max(0, depth - 1)
         elif depth == 0:
+            if stop_at_binder and _is_prefix_binder_at(s, i):
+                return False
             if ch == "↔" or (ch == "<" and s.startswith("<->", i)):
                 return True
             if not allow_or and ch == "∨":
@@ -474,55 +590,83 @@ def _has_top_level_logic_connective(
 
 
 def _strip_leading_implication(s: str) -> str | None:
-    """Strip one leading top-level `H → C` / `H -> C` unless `C` is `False` or `s` has a lower-precedence `↔`/`<->`."""
+    """Strip one leading top-level `H → C` / `H -> C` unless `C` is `False`, `s` starts with
+    `¬`/`Not`, `s` has a lower-precedence `↔`/`<->`, or `H` contains a top-level `∨`/`∧` or
+    prefix binder (`∀`/`∃`/`let`/`have`)."""
+    if _TOP_NEG_START_RE.match(s):
+        return None
     if _has_top_level_logic_connective(s, allow_arrow=True, allow_or=True, allow_and=True):
         return None
-    arrow = _find_top_level_arrow(s)
+    arrow = _find_top_level_arrow(s, stop_at_binder=True)
     if arrow is None:
         return None
-    _, end = arrow
+    start, end = arrow
+    lhs = s[:start]
+    if _has_top_level_logic_connective(lhs, allow_arrow=False, allow_or=False, allow_and=False):
+        return None
     tail = _unwrap_outer_parens(s[end:])
     if _FALSE_ONLY_RE.match(tail):
         return None
     return s[end:].strip()
 
 
-def _strip_proposition_shell(prop: str) -> str:
-    """Strip outer parens, leading `∀`/`∃` quantifiers, `let`/`have` bindings, and `H →` / `H ->`
-    implication hypotheses (preserving `P → False` / `P -> False`)."""
-    s = prop.strip()
+def _strip_proposition_shell_with_bindings(
+    prop: str, bindings: dict[str, frozenset[str]]
+) -> tuple[str, dict[str, frozenset[str]]]:
+    """Strip outer parens, leading `∀`/`∃` quantifiers, `let`/`have` bindings (recording bound
+    RHS identifiers in `bindings`), and `H →` / `H ->` implication hypotheses (preserving
+    `P → False` / `P -> False`)."""
+    s = prop.lstrip("\r\n").rstrip()
+    local_bindings = dict(bindings)
     for _ in range(32):
         prev = s
-        s = _unwrap_outer_parens(s)
-        if _LEADING_QUANT_RE.match(s):
-            comma = _find_top_level_char(s, ",")
-            if comma >= 0:
-                s = s[comma + 1:].strip()
-                continue
-        let_body = _strip_leading_let(s)
-        if let_body is not None:
-            s = let_body
+        let_res = _strip_leading_let_with_binding(s)
+        if let_res is not None:
+            names, rhs_idents, body = let_res
+            for name in names:
+                local_bindings[name] = rhs_idents
+            s = body.lstrip("\r\n").rstrip()
             continue
-        imp_tail = _strip_leading_implication(s)
+        stripped = _unwrap_outer_parens(s)
+        if stripped != s.strip():
+            s = stripped
+            continue
+        if _LEADING_QUANT_RE.match(stripped):
+            comma = _find_top_level_char(stripped, ",")
+            if comma >= 0:
+                s = stripped[comma + 1:].lstrip("\r\n").rstrip()
+                continue
+        imp_tail = _strip_leading_implication(stripped)
         if imp_tail is not None:
             s = imp_tail
             continue
+        s = stripped
         if s == prev:
             break
-    return s
+    return s.strip(), local_bindings
 
 
-def _split_top_level_and(prop: str) -> list[str]:
+def _strip_proposition_shell(prop: str) -> str:
+    """Strip outer parens, leading `∀`/`∃` quantifiers, `let`/`have` bindings, and `H →` / `H ->`
+    implication hypotheses (preserving `P → False` / `P -> False`)."""
+    return _strip_proposition_shell_with_bindings(prop, {})[0]
+
+
+def _split_top_level_and_with_bindings(
+    prop: str, base_bindings: dict[str, frozenset[str]] | None = None
+) -> list[tuple[str, dict[str, frozenset[str]]]]:
     """Recursively strip proposition shells and split on top-level `∧` while respecting Lean 4
-    connective precedence (`↔`/`<->` < `→`/`->` < `∨` < `∧`)."""
-    work: list[str] = [prop]
-    out: list[str] = []
+    connective precedence (`↔`/`<->` < `→`/`->` < `∨` < `∧`) and prefix binder scopes
+    (`∀`/`∃`/`let`/`have`, including under leading `¬`/`Not`)."""
+    work: list[tuple[str, dict[str, frozenset[str]]]] = [(prop, dict(base_bindings or {}))]
+    out: list[tuple[str, dict[str, frozenset[str]]]] = []
     while work:
-        cur = _strip_proposition_shell(work.pop())
+        raw, binds = work.pop()
+        cur, cur_binds = _strip_proposition_shell_with_bindings(raw, binds)
         if not cur:
             continue
-        if _has_top_level_logic_connective(cur, allow_and=True):
-            out.append(cur)
+        if _has_top_level_logic_connective(cur, allow_and=True, stop_at_binder=True):
+            out.append((cur, cur_binds))
             continue
         parts: list[str] = []
         depth = 0
@@ -532,23 +676,56 @@ def _split_top_level_and(prop: str) -> list[str]:
                 depth += 1
             elif ch in ")]}⟩⦄":
                 depth = max(0, depth - 1)
-            elif depth == 0 and ch == "∧":
-                parts.append(cur[start:i].strip())
-                start = i + 1
+            elif depth == 0:
+                if _is_prefix_binder_at(cur, i):
+                    break
+                if ch == "∧":
+                    parts.append(cur[start:i].strip())
+                    start = i + 1
         if parts:
             parts.append(cur[start:].strip())
             for part in reversed(parts):
                 if part:
-                    work.append(part)
+                    work.append((part, cur_binds))
         else:
-            out.append(cur)
+            out.append((cur, cur_binds))
     return out
+
+
+def _split_top_level_and(prop: str) -> list[str]:
+    """Recursively strip proposition shells and split on top-level `∧`."""
+    return [c for c, _ in _split_top_level_and_with_bindings(prop)]
+
+
+def _split_top_level_or(prop: str) -> list[str]:
+    """Split `prop` on top-level `∨` outside brackets and before any prefix binder."""
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for i, ch in enumerate(prop):
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            if _is_prefix_binder_at(prop, i):
+                break
+            if ch == "∨":
+                parts.append(prop[start:i].strip())
+                start = i + 1
+    if not parts:
+        return [prop]
+    parts.append(prop[start:].strip())
+    return [p for p in parts if p]
 
 
 def _split_top_level_relation(expr: str) -> tuple[str, str, str] | None:
     """Split `expr` on its unique top-level binary relation (`=`, `≠`, `≤`, `≥`, `<`, `>`),
-    returning `None` if any top-level logic connective or multiple top-level relations appear."""
-    if _has_top_level_logic_connective(expr, allow_arrow=False):
+    returning `None` if `expr` starts with `¬`/`Not` or contains any top-level logic connective,
+    prefix binder, or multiple top-level relations."""
+    if _TOP_NEG_START_RE.match(expr):
+        return None
+    if _has_top_level_logic_connective(expr, allow_arrow=False, stop_at_binder=False):
         return None
     depth = 0
     n = len(expr)
@@ -561,6 +738,8 @@ def _split_top_level_relation(expr: str) -> tuple[str, str, str] | None:
         elif ch in ")]}⟩⦄":
             depth = max(0, depth - 1)
         elif depth == 0:
+            if _is_prefix_binder_at(expr, i):
+                return None
             prev_ch = expr[i - 1] if i > 0 else ""
             next_ch = expr[i + 1] if i + 1 < n else ""
             if ch in ("≠", "≤", "≥"):
@@ -609,29 +788,54 @@ def _is_explicit_positive_const(expr: str) -> bool:
     return _EXPLICIT_POS_CONST_RE.match(s) is not None
 
 
+def _is_negated_attack_or_false(inner: str, _depth: int = 0) -> bool:
+    """Whether `inner` is `False` or states an attack bound (so `¬ inner` / `inner → False`
+    holds vacuously for an unwinnable game and is NOT a negative witness)."""
+    s = _unwrap_outer_parens(inner)
+    if not s or _FALSE_ONLY_RE.match(s):
+        return True
+    if _depth >= 4:
+        return False
+    subs = _split_top_level_and(s)
+    if not subs:
+        return True
+    for sub in subs:
+        if _FALSE_ONLY_RE.match(sub) or _conjunct_is_attack_bound(sub):
+            return True
+    if len(subs) == 1:
+        disjuncts = _split_top_level_or(subs[0])
+        if len(disjuncts) > 1 and all(
+            _is_negated_attack_or_false(d, _depth + 1) for d in disjuncts
+        ):
+            return True
+    return False
+
+
 def _conjunct_is_top_level_negation(c: str) -> bool:
     m = _TOP_NEG_START_RE.match(c)
     if m:
-        if _has_top_level_logic_connective(c, allow_arrow=False):
+        if _has_top_level_logic_connective(c, allow_arrow=False, stop_at_binder=True):
             return False
         inner = _unwrap_outer_parens(c[m.end():])
-        if not inner or _FALSE_ONLY_RE.match(inner):
+        if _is_negated_attack_or_false(inner):
             return False
         return True
     # Check top-level `P → False` / `P -> False` (with no other top-level connectives).
-    if _has_top_level_logic_connective(c, allow_arrow=True):
+    if _has_top_level_logic_connective(c, allow_arrow=True, stop_at_binder=True):
         return False
-    arrow = _find_top_level_arrow(c)
+    arrow = _find_top_level_arrow(c, stop_at_binder=True)
     if arrow is None:
         return False
     start, end = arrow
-    if _find_top_level_arrow(c, end) is not None:
+    if _find_top_level_arrow(c, end, stop_at_binder=True) is not None:
         return False
     lhs = _unwrap_outer_parens(c[:start])
     rhs = _unwrap_outer_parens(c[end:])
-    if not lhs or _FALSE_ONLY_RE.match(lhs):
+    if _FALSE_ONLY_RE.match(rhs) is None:
         return False
-    return _FALSE_ONLY_RE.match(rhs) is not None
+    if _is_negated_attack_or_false(lhs):
+        return False
+    return True
 
 
 def _conjunct_is_attack_bound(c: str) -> bool:
@@ -661,14 +865,52 @@ def _conjunct_is_attack_bound(c: str) -> bool:
     return False
 
 
+def _expand_let_idents(
+    idents: frozenset[str], bindings: dict[str, frozenset[str]]
+) -> frozenset[str]:
+    """Transitively expand identifiers referenced by a conjunct through local `let` bindings."""
+    if not bindings:
+        return idents
+    expanded = set(idents)
+    queue = list(idents)
+    seen_vars: set[str] = set()
+    while queue:
+        tok = queue.pop()
+        head = tok.split(".", 1)[0]
+        for key in (tok, head):
+            if key in seen_vars or key not in bindings:
+                continue
+            seen_vars.add(key)
+            for dep in bindings[key]:
+                if dep not in expanded:
+                    expanded.add(dep)
+                    queue.append(dep)
+    return frozenset(expanded)
+
+
+def analyze_conclusion(signature: str) -> tuple[bool, bool, frozenset[str]]:
+    """Return `(has_top_level_negation, has_top_level_attack_bound, witnessing_idents)` for a
+    theorem/lemma/example signature."""
+    binders_part, prop = _split_signature_header_and_prop(signature)
+    if not prop:
+        return False, False, frozenset()
+    base_bindings = _extract_default_binder_bindings(binders_part)
+    has_neg = False
+    has_atk = False
+    witness_idents: set[str] = set()
+    for c, c_binds in _split_top_level_and_with_bindings(prop, base_bindings):
+        is_neg = _conjunct_is_top_level_negation(c)
+        is_atk = _conjunct_is_attack_bound(c)
+        if is_neg or is_atk:
+            has_neg |= is_neg
+            has_atk |= is_atk
+            witness_idents.update(_expand_let_idents(_extract_idents(c), c_binds))
+    return has_neg, has_atk, frozenset(witness_idents)
+
+
 def classify_conclusion(signature: str) -> tuple[bool, bool]:
     """Return `(has_top_level_negation, has_top_level_attack_bound)` for a theorem/example signature."""
-    prop = _return_type_of_signature(signature)
-    if not prop:
-        return False, False
-    conjuncts = _split_top_level_and(prop)
-    has_neg = any(_conjunct_is_top_level_negation(c) for c in conjuncts)
-    has_atk = any(_conjunct_is_attack_bound(c) for c in conjuncts)
+    has_neg, has_atk, _ = analyze_conclusion(signature)
     return has_neg, has_atk
 
 
@@ -736,7 +978,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
                 body = ""
             if _SORRY_OR_NATIVE_RE.search(body):
                 continue
-            has_neg, has_atk = classify_conclusion(sig)
+            has_neg, has_atk, witness_idents = analyze_conclusion(sig)
             if has_neg or has_atk:
                 sig_idents = _extract_idents(sig)
                 all_idents = sig_idents | _extract_idents(body)
@@ -750,6 +992,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
                         private="private" in cmd.modifiers or not cmd.public,
                         has_negation=has_neg,
                         has_attack_bound=has_atk,
+                        witness_idents=witness_idents,
                         sig_idents=sig_idents,
                         all_idents=all_idents,
                     )
@@ -809,7 +1052,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
             ):
                 pred_bodies[full_name] = (short_name, _extract_idents(body))
         elif kw in ("theorem", "lemma") and is_sorry_free:
-            has_neg, has_atk = classify_conclusion(signature)
+            has_neg, has_atk, witness_idents = analyze_conclusion(signature)
             sig_idents = _extract_idents(signature)
             all_idents = sig_idents | _extract_idents(body)
             w = WitnessDecl(
@@ -821,6 +1064,7 @@ def parse_module(rel_path: str, text: str, *, extract_games: bool = True) -> Par
                 private="private" in cmd.modifiers,
                 has_negation=has_neg,
                 has_attack_bound=has_atk,
+                witness_idents=witness_idents,
                 sig_idents=sig_idents,
                 all_idents=all_idents,
             )
@@ -885,9 +1129,36 @@ def _parse_annotation_target(root: Path, game_file: str, raw: str) -> tuple[str 
                 rel_file = cand.resolve().relative_to(resolved_root).as_posix()
             except ValueError:
                 rel_file = tok
-        elif re.fullmatch(r"[A-Za-z_][A-Za-z0-9_'!?]*(?:\.[A-Za-z_][A-Za-z0-9_'!?]*)*", tok):
+        elif decl_name is None and _IDENT_TOKEN_RE.fullmatch(tok):
             decl_name = tok
     return rel_file, decl_name
+
+
+_FRAMEWORK_GAME_NAMES = frozenset({"Game", "Experiment", "SecurityGame"})
+
+
+def _witness_targets_only_unrelated_game(
+    w: WitnessDecl,
+    target_names: set[str],
+    known_game_names: set[str],
+) -> bool:
+    """Whether `w`'s witnessing conjunct(s) reference another game/experiment outside `target_names`."""
+    if w.witness_idents & target_names:
+        return False
+    for ident in w.witness_idents:
+        short = ident.rsplit(".", 1)[-1]
+        if ident in target_names or short in target_names:
+            continue
+        if short in _FRAMEWORK_GAME_NAMES:
+            continue
+        if ident in known_game_names or short in known_game_names:
+            return True
+        if short.endswith(_NON_GAME_ROLE_SUFFIXES):
+            continue
+        stem = short.rstrip("0123456789₀₁₂₃₄₅₆₇₈₉'")
+        if stem in ("game", "experiment") or stem.endswith(("Game", "Experiment")):
+            return True
+    return False
 
 
 class WitnessIndex:
@@ -898,13 +1169,18 @@ class WitnessIndex:
         self.modules: dict[str, ParsedModule] = {}
         self.witnesses_by_ident: dict[str, list[WitnessDecl]] = defaultdict(list)
         self.all_checked_theorems: dict[str, list[WitnessDecl]] = defaultdict(list)
+        self.known_game_names: set[str] = set()
         self.parse_errors: list[str] = []
         self.all_tests_loaded: bool = False
 
     def _register_module(self, rel_path: str, mod: ParsedModule) -> None:
         self.modules[rel_path] = mod
+        for g in mod.games:
+            self.known_game_names.add(g.full_name)
+            self.known_game_names.add(g.short_name)
         for w in mod.witnesses:
-            for ident in w.sig_idents | w.all_idents:
+            idents = w.witness_idents | w.all_idents if w.keyword == "example" else w.witness_idents
+            for ident in idents:
                 self.witnesses_by_ident[ident].append(w)
         for name, thms in mod.checked_theorems.items():
             self.all_checked_theorems[name].extend(thms)
@@ -951,10 +1227,6 @@ class WitnessIndex:
                 self._register_module(rel, mod)
 
 
-def _path_to_module(rel_path: str) -> str:
-    return rel_path.removesuffix(".lean").replace("/", ".")
-
-
 def _subsystem_import_prefixes(local_scope: set[str]) -> tuple[str, ...]:
     """Module prefixes identifying the Crypto subsystem of a game and its sibling modules."""
     prefixes: set[str] = set()
@@ -987,7 +1259,9 @@ def _witness_allowed_for_game(
     for imp in mod.imports:
         if any(imp == p or imp.startswith(p + ".") or p.startswith(imp + ".") for p in subsystem_prefixes):
             return True
-    return game.full_name in w.sig_idents or game.full_name in w.all_idents
+    return game.full_name in w.witness_idents or (
+        w.keyword == "example" and game.full_name in w.all_idents
+    )
 
 
 def audit_game(
@@ -1064,7 +1338,16 @@ def audit_game(
             t for t in candidates
             if t.full_name != game.full_name
             and (t.has_negation or t.has_attack_bound)
-            and bool(t.all_idents & target_names)
+            and (
+                bool(t.witness_idents & target_names)
+                or (
+                    bool(t.all_idents & target_names)
+                    and not (t.sig_idents & target_names)
+                    and not _witness_targets_only_unrelated_game(
+                        t, target_names, index.known_game_names
+                    )
+                )
+            )
         ]
         if valid_targets:
             chosen = valid_targets[0]
@@ -1097,13 +1380,23 @@ def audit_game(
     index.load_matching_test_files({game.short_name} | {p.rsplit(".", 1)[-1] for p in linked_preds})
     subsystem_prefixes = _subsystem_import_prefixes(local_scope)
 
-    # 1. Direct attack / inline example referencing the game in its signature (or in proof body
-    #    for an inline `example` stating an attack/negation conclusion).
+    # 1. Direct attack / inline example referencing the game in its witnessing conjunct(s)
+    #    (or in proof body for an `example` whose witnessing conjunct does not solely target
+    #    an unrelated game and whose signature does not relegate this game to a non-witnessing part).
     for ident in (game.full_name, game.short_name):
         for w in index.witnesses_by_ident.get(ident, ()):
             if not _witness_allowed_for_game(index, w, game, local_scope, subsystem_prefixes, extra):
                 continue
-            if not (w.sig_idents & game_names or (w.keyword == "example" and w.all_idents & game_names)):
+            in_witness = bool(w.witness_idents & game_names)
+            example_body_fallback = (
+                w.keyword == "example"
+                and bool(w.all_idents & game_names)
+                and not (w.sig_idents & game_names)
+                and not _witness_targets_only_unrelated_game(
+                    w, target_names, index.known_game_names
+                )
+            )
+            if not (in_witness or example_body_fallback):
                 continue
             kind = "inline_example" if (w.keyword == "example" and w.file == game.file) else "direct"
             return GameAudit(game=game, status="witnessed", witness_kind=kind, witness_ref=w.label)
@@ -1113,7 +1406,7 @@ def audit_game(
         for w in index.witnesses_by_ident.get(pred, ()):
             if not _witness_allowed_for_game(index, w, game, local_scope, subsystem_prefixes, extra):
                 continue
-            if w.sig_idents & linked_preds:
+            if w.witness_idents & linked_preds:
                 kind = (
                     "inline_example"
                     if (w.keyword == "example" and w.file == game.file)
@@ -1204,16 +1497,6 @@ def scan_all(root: Path) -> tuple[list[GameAudit], list[str], int]:
 
     audits = [audit_game(resolved_root, index, game) for game in all_games]
     return audits, index.parse_errors, scanned
-
-
-def write_json(target: str, payload: dict) -> None:
-    rendered = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
-    if target == "-":
-        sys.stdout.write(rendered)
-    else:
-        path = Path(target)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(rendered, encoding="utf-8")
 
 
 def build_json_payload(

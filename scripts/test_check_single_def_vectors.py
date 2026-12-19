@@ -582,6 +582,164 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("missing_library_import", err)
 
+    def test_ratchet_catches_deleted_and_renamed_referenced_files(self) -> None:
+        self.write(
+            "results/standards-del.md",
+            "| Item | Spec file | Canonical constant | Test vector |\n"
+            "|---|---|---|---|\n"
+            "| Del | [DemoHash.lean](../CslibFrontier/Crypto/Primitives/DemoHash.lean) "
+            "| `Cslib.Crypto.DemoHash.hash` | [DemoHash.lean](../CslibFrontierTests/Crypto/DemoHash.lean) `vec_empty` |\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "commit clean standards entry")
+        clean_base = self.git("rev-parse", "HEAD").strip()
+
+        # Deleting the referenced test file without touching results/standards-del.md must fail!
+        test_path = self.root / "CslibFrontierTests/Crypto/DemoHash.lean"
+        saved_test = test_path.read_text(encoding="utf-8")
+        test_path.unlink()
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("missing_test_file", err)
+
+        # Renaming the referenced test file away without updating standards must also fail!
+        self.write("CslibFrontierTests/Crypto/DemoHashMoved.lean", saved_test)
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("missing_test_file", err)
+        (self.root / "CslibFrontierTests/Crypto/DemoHashMoved.lean").unlink()
+        self.write("CslibFrontierTests/Crypto/DemoHash.lean", saved_test)
+
+        # Deleting the referenced spec file without touching results/standards-del.md must fail!
+        spec_path = self.root / "CslibFrontier/Crypto/Primitives/DemoHash.lean"
+        spec_path.unlink()
+        code, _, err = self.run_main("--base", clean_base)
+        self.assertEqual(code, 1)
+        self.assertIn("missing_spec_file", err)
+
+    def test_catalog_explicit_decl_names_prevent_unlisted_shadow_fp_and_toy_bypass(self) -> None:
+        self.write(
+            "CslibFrontier/Crypto/Primitives/ExplicitSpec.lean",
+            "module\n"
+            "public section\n"
+            "namespace Cslib.Crypto.ExplicitDemo\n"
+            "def sha256 (x : Nat) : Nat := x\n"
+            "def msg : Nat := 0\n"
+            "def blockSize : Nat := 64\n"
+            "theorem helper_thm : True := trivial\n"
+            "end Cslib.Crypto.ExplicitDemo\n",
+        )
+        # 1. False-positive regression: local `private def msg` must NOT shadow unlisted `Demo.msg`
+        #    when the catalog row explicitly lists only (`sha256`).
+        self.write(
+            "CslibFrontierTests/Crypto/HashTest.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.ExplicitSpec\n"
+            "open Cslib.Crypto.ExplicitDemo\n"
+            "private def msg : Nat := 42\n"
+            "#guard sha256 msg == 42\n",
+        )
+        self.write(
+            "results/standards-explicit.md",
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **SHA-256** | [ExplicitSpec.lean](../CslibFrontier/Crypto/Primitives/ExplicitSpec.lean) (`sha256`) "
+            "| [HashTest.lean](../CslibFrontierTests/Crypto/HashTest.lean) | Test Vectors |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual((code, err), (0, ""))
+
+        # 2. False-negative regression: calling a toy copy alongside an unlisted `blockSize`
+        #    constant must FAIL when (`sha256`) is explicitly listed.
+        self.write(
+            "CslibFrontierTests/Crypto/BypassTest.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.ExplicitSpec\n"
+            "open Cslib.Crypto.ExplicitDemo\n"
+            "private def toySha256 (x : Nat) : Nat := 999\n"
+            "#guard toySha256 0 == 999 && blockSize == 64\n",
+        )
+        self.write(
+            "results/standards-explicit.md",
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **SHA-256** | [ExplicitSpec.lean](../CslibFrontier/Crypto/Primitives/ExplicitSpec.lean) (`sha256`) "
+            "| [BypassTest.lean](../CslibFrontierTests/Crypto/BypassTest.lean) | Test Vectors |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("two_definition_drift", err)
+
+        # 3. Module-level fallback (no explicit decls) includes only defining decls, never theorems.
+        self.write(
+            "CslibFrontierTests/Crypto/FallbackTest.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.ExplicitSpec\n"
+            "open Cslib.Crypto.ExplicitDemo\n"
+            "private def helper_thm : Nat := 7\n"
+            "#guard sha256 helper_thm == 7\n",
+        )
+        self.write(
+            "results/standards-explicit.md",
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **SHA-256** | [ExplicitSpec.lean](../CslibFrontier/Crypto/Primitives/ExplicitSpec.lean) "
+            "| [FallbackTest.lean](../CslibFrontierTests/Crypto/FallbackTest.lean) | Test Vectors |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual((code, err), (0, ""))
+
+    def test_unicode_identifiers_prefixed_guards_and_fenced_optout(self) -> None:
+        self.write(
+            "CslibFrontier/Crypto/Primitives/UniHash.lean",
+            "module\n"
+            "public section\n"
+            "namespace Cslib.Crypto.UniHash\n"
+            "def hash₀ (xs : List Nat) : Nat := xs.length\n"
+            "end Cslib.Crypto.UniHash\n",
+        )
+        self.write(
+            "CslibFrontierTests/Crypto/UniHash.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.UniHash\n"
+            "open Cslib.Crypto.UniHash in\n"
+            "set_option maxHeartbeats 400000 in\n"
+            "#guard hash₀ [1, 2] == 2\n"
+            "open Cslib.Crypto.UniHash\n"
+            "theorem vec₀ : hash₀ [] = 0 := by decide\n",
+        )
+        self.write(
+            "results/standards-unicode.md",
+            "| Item | Canonical constant | Test vector |\n"
+            "|---|---|---|\n"
+            "| Uni-A | `Cslib.Crypto.UniHash.hash₀` "
+            "| [UniHash.lean](../CslibFrontierTests/Crypto/UniHash.lean) `vec₀` |\n\n"
+            "| Standard & Spec Revision | Lean Modules & Key Declarations | Test Vectors / Witnesses | Assurance Badges |\n"
+            "|---|---|---|---|\n"
+            "| **Uni-B** | [UniHash.lean](../CslibFrontier/Crypto/Primitives/UniHash.lean) (`hash₀`) "
+            "| [UniHash.lean](../CslibFrontierTests/Crypto/UniHash.lean) | Test Vectors |\n",
+        )
+        code, out, err = self.run_main("--base", self.base_sha, "--json")
+        self.assertEqual((code, err), (0, ""))
+        payload = json.loads(out)
+        self.assertEqual(payload["summary"]["ok_entries"], 2)
+        self.assertIn("interpreter_guard", payload["entries"][1]["verification_modes"])
+        self.assertIn("kernel_decide", payload["entries"][1]["verification_modes"])
+
+        # Opt-out comment inside a fenced code block must NOT suppress unrecognized-schema failure.
+        self.write(
+            "results/standards-fenced-optout.md",
+            "```markdown\n"
+            "<!-- single-def-vectors: catalog-only -->\n"
+            "```\n\n"
+            "| Weird Col A | Weird Col B |\n"
+            "|---|---|\n"
+            "| foo | bar |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("unrecognized_standards_schema", err)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -90,6 +90,7 @@ class RuleUnitTests(unittest.TestCase):
         src = (
             "theorem leak_ennreal (ε : ℝ≥0∞) : ε = ε := rfl\n"
             "theorem leak_ennreal_word (ε : ENNReal) : ε = ENNReal.ofReal 0 := by sorry\n"
+            "theorem leak_root_ennreal (ε : _root_.ENNReal) : ε = ε := rfl\n"
             "theorem leak_eval_direct (e : ProbComp Bool) : ProbComp.eval e true = 1 := by sorry\n"
             "theorem leak_eval_paren (e : ProbComp Bool) : (ProbComp.eval e) true = 1 := by sorry\n"
             "theorem leak_eval_toreal (g : ℕ → ProbComp Bool) :\n"
@@ -111,6 +112,7 @@ class RuleUnitTests(unittest.TestCase):
             [
                 ("Cslib.Crypto.Demo.leak_ennreal", "ennreal-in-signature"),
                 ("Cslib.Crypto.Demo.leak_ennreal_word", "ennreal-in-signature"),
+                ("Cslib.Crypto.Demo.leak_root_ennreal", "ennreal-in-signature"),
                 ("Cslib.Crypto.Demo.leak_eval_direct", "raw-eval-true"),
                 ("Cslib.Crypto.Demo.leak_eval_paren", "raw-eval-true"),
                 ("Cslib.Crypto.Demo.leak_eval_toreal", "raw-eval-true"),
@@ -204,6 +206,35 @@ class RuleUnitTests(unittest.TestCase):
         findings = cgs.scan_text("CslibFrontier/Crypto/Bridge.lean", file_exempt_src)
         self.assertEqual([f for f in findings if not f.exempt], [])
         self.assertEqual(len(findings), 2)
+
+        # Field-level exemptions inside a structure/class must scope strictly to that field.
+        struct_src = (
+            "structure MixedStruct where\n"
+            "  -- game-spelling: exempt (internal bridge field)\n"
+            "  exemptMass : ℝ≥0∞\n"
+            "  leakedMass : ℝ≥0∞\n"
+            "  -- game-spelling: exempt[ennreal-in-signature] (only ENNReal bridged)\n"
+            "  partialField : ℝ≥0∞ → StateT.lift p = q\n"
+            "  trailingExempt : ℝ≥0∞ -- game-spelling: exempt (inline field comment)\n"
+        )
+        s_findings = self.scan(struct_src)
+        s_active = [(f.declaration, f.rule) for f in s_findings if not f.exempt]
+        s_exempt = [(f.declaration, f.rule, f.exempt_reason) for f in s_findings if f.exempt]
+        self.assertEqual(
+            s_active,
+            [
+                ("Cslib.Crypto.Demo.MixedStruct.leakedMass", "ennreal-in-signature"),
+                ("Cslib.Crypto.Demo.MixedStruct.partialField", "raw-statet-lift"),
+            ],
+        )
+        self.assertEqual(
+            s_exempt,
+            [
+                ("Cslib.Crypto.Demo.MixedStruct.exemptMass", "ennreal-in-signature", "internal bridge field"),
+                ("Cslib.Crypto.Demo.MixedStruct.partialField", "ennreal-in-signature", "only ENNReal bridged"),
+                ("Cslib.Crypto.Demo.MixedStruct.trailingExempt", "ennreal-in-signature", "inline field comment"),
+            ],
+        )
 
 
 class RatchetCLITests(unittest.TestCase):

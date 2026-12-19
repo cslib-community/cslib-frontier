@@ -92,6 +92,22 @@ class NegativeWitnessesTests(unittest.TestCase):
             "theorem p_and_false_or_true : 0 < Game.succProbability (toyForgingGame 0) ∧ False ∨ True := Or.inr trivial",
             "theorem p_and_iff_rfl : Game.succProbability (toyForgingGame 0) = 1 ∧ True ↔ Game.succProbability (toyForgingGame 0) = 1 ∧ True := Iff.rfl",
             "theorem p_and_false_imp_false : Game.succProbability (toyForgingGame 0) = 1 ∧ False → False := fun h => h.2",
+            "theorem p_or_forall_imp : True ∨ ∀ (_ : Unit), True → Game.succProbability (toyForgingGame 0) = 1 := Or.inl trivial",
+            "theorem p_or_let_imp : True ∨ let _ := 0; True → Game.succProbability (toyForgingGame 0) = 1 := Or.inl trivial",
+            "theorem p_neg_forall_attack : ¬ ∀ A, IsPPT A → Game.succProbability (toyForgingGame A) = 1 := rfl",
+            "theorem p_neg_exists_and_attack : ¬ ∃ A, True ∧ Game.succProbability (toyForgingGame A) = 1 := rfl",
+            "theorem p_and_neg_exists_attack : True ∧ ¬ ∃ A, True ∧ Game.succProbability (toyForgingGame A) = 1 := rfl",
+            "theorem p_neg_paren_attack : ¬ (Game.succProbability (toyForgingGame 0) = 1) := rfl",
+            "theorem p_attack_imp_false : Game.succProbability (toyForgingGame 0) > 0 → False := rfl",
+            "theorem p_conj_crosstalk_thm : Game.succProbability (otherGame 0) = 1 ∧ Game.succProbability (toyForgingGame 0) = 0 := rfl",
+            "example : Game.succProbability (otherGame 0) = 1 ∧ Game.succProbability (toyForgingGame 0) = 0 := rfl",
+            "theorem p_let_crosstalk : let g₁ := otherGame 0; let g₂ := toyForgingGame 0; Game.succProbability g₁ = 1 ∧ Game.succProbability g₂ = 0 := rfl",
+            "example : Game.succProbability (otherGame 0) = 1 := by let _ := toyForgingGame 0; rfl",
+            "theorem p_div_paren_zero : Game.succProbability (toyForgingGame 0) = (1 : ℝ≥0) / (0 : ℝ≥0) := rfl",
+            "theorem p_le_div_paren_zero : (1 : ℝ≥0) / (0 : ℝ≥0) ≤ Game.succProbability (toyForgingGame 0) := rfl",
+            "theorem p_inv_paren_zero : Game.succProbability (toyForgingGame 0) = (0)⁻¹ := rfl",
+            "theorem p_inv_typed_zero : Game.succProbability (toyForgingGame 0) = (0 : ℝ≥0)⁻¹ := rfl",
+            "theorem p_div_zero_pow : (1 : ℝ≥0) / (0 : ℝ≥0) ^ 2 ≤ Game.succProbability (toyForgingGame 0) := rfl",
             "theorem p_sorry : Game.succProbability (toyForgingGame 0) = 1 := by sorry",
         ]
         # Verify EVERY probe individually AND all together fail to witness `toyForgingGame`.
@@ -120,6 +136,12 @@ class NegativeWitnessesTests(unittest.TestCase):
             "theorem attack_lower : 1 / 2 ≤ Game.advantage (toyForgingGame 0) (PMF.pure false) := rfl",
             "theorem attack_pure : toyForgingGame 0 = PMF.pure true := rfl",
             "theorem attack_ascii_neg : Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) -> False := rfl",
+            "theorem attack_neg_forall_le_zero : ¬ ∀ A, IsPPT A → Game.advantage (toyForgingGame A) (PMF.pure false) ≤ 0 := rfl",
+            "theorem attack_pr_bracket : Pr[toyForgingGame 0] = 1 := rfl",
+            "theorem attack_via_let : let g := toyForgingGame 0; Game.succProbability g = 1 := rfl",
+            "theorem attack_via_let_multiline :\n    let g : Game :=\n      toyForgingGame 0\n    Game.succProbability g = 1 := rfl",
+            "theorem attack_via_let_chain : let g₁ := toyForgingGame 0; let g₂ := g₁; Game.succProbability g₂ = 1 := rfl",
+            "theorem attack_via_default_binder (g := toyForgingGame 0) : Game.succProbability g = 1 := rfl",
             "theorem attack_conj : True ∧ ¬ Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) := rfl",
             "private example : Game.succProbability (toyForgingGame 0) = 1 := rfl",
         ]
@@ -276,6 +298,55 @@ class NegativeWitnessesTests(unittest.TestCase):
         code, _, err = self.run_main("--all")
         self.assertEqual(code, 1)
         self.assertIn("legacyUnwitnessedGame", err)
+
+    def test_pr_bracket_notation_unicode_identifiers_and_annotation_trailing_prose(self) -> None:
+        # `Pr[...]` must match without requiring an inner `*Game`/`*Experiment` identifier.
+        self.assertTrue(cnw._is_prob_or_game_expr("Pr[e]"))
+        self.assertTrue(cnw._is_prob_or_game_expr("Pr[dlChallenge A a]"))
+        self.assertEqual(cnw.classify_conclusion(": Pr[e] = 1"), (False, True))
+        self.assertEqual(cnw.classify_conclusion(": Pr[dlChallenge A a] = 1"), (False, True))
+        self.assertEqual(
+            cnw.classify_conclusion(": ¬ ∀ A, IsPPT A → Game.advantage (myGame A) (idealGame A) ≤ 0"),
+            (True, False),
+        )
+
+        # First-token binding in `_parse_annotation_target` must ignore trailing prose.
+        self.assertEqual(
+            cnw._parse_annotation_target(
+                self.root,
+                "CslibFrontier/Crypto/Uni/Security.lean",
+                "CslibFrontierTests/Crypto/Foo.lean attack_thm (breaks weak key)",
+            ),
+            ("CslibFrontierTests/Crypto/Foo.lean", "attack_thm"),
+        )
+        self.assertEqual(
+            cnw._parse_annotation_target(
+                self.root,
+                "CslibFrontier/Crypto/Uni/Security.lean",
+                "attack_game₀ (breaks weak key)",
+            ),
+            (None, "attack_game₀"),
+        )
+
+        # End-to-end Unicode game identifiers + annotated trailing prose.
+        self.write(
+            "CslibFrontierTests/Crypto/UniRef.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Uni.Security\n"
+            "theorem attack_game₁ : Cslib.Crypto.Demo.cpaGame₁ = PMF.pure true := rfl\n",
+        )
+        self.write(
+            "CslibFrontier/Crypto/Uni/Security.lean",
+            HEADER
+            + "def cpaGame₀ : Game := PMF.pure false\n"
+            + "theorem attack_game₀ : Game.succProbability cpaGame₀ = 1 := rfl\n"
+            + "-- negative-witness: CslibFrontierTests/Crypto/UniRef.lean attack_game₁ (breaks weak key)\n"
+            + "def cpaGame₁ : Game := PMF.pure false\n"
+            + "end Cslib.Crypto.Demo\n",
+        )
+        code, out, err = self.run_main("--base", self.base_sha)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("2 new game(s), all witnessed", out)
 
 
 if __name__ == "__main__":
