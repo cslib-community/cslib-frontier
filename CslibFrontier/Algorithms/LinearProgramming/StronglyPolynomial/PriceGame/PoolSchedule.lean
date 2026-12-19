@@ -14,6 +14,7 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Pric
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Finset.Dedup
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Rat.ClearDenom
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -1381,25 +1382,15 @@ theorem thresholds_mono (s : Skeleton N) {ps qs : List (Probe N)} (h : ps ⊆ qs
   exact (threshold_mem_iff s qs ij θ).mpr
     ⟨t, List.mem_flatMap.mpr ⟨p, h hp, ht⟩, he, hval⟩
 
-private theorem flatten_length_le {α : Type*} (xs : List (List α)) (q : ℕ)
-    (h : ∀ ys ∈ xs, ys.length ≤ q) : xs.flatten.length ≤ xs.length * q := by
-  induction xs with
-  | nil => simp
-  | cons a as ih =>
-    have ha := h a (by simp)
-    have has := ih fun ys hym => h ys (by simp [hym])
-    simpa [List.flatten_cons, Nat.add_mul, Nat.add_comm, Nat.add_left_comm] using
-      Nat.add_le_add ha has
-
 /-- Each probe generates at most `4160 = 64 * 65` comparison tests on a skeleton. -/
 theorem testsAt_length_le (s : Skeleton N) (p : Probe N) : (s.testsAt p).length ≤ 4160 := by
   unfold Skeleton.testsAt
   split
-  · apply (flatten_length_le _ 65 _).trans
-    · simp
-    · intro ys hys
-      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hys
-      simp
+  · rw [← List.flatMap_id]
+    refine (List.length_flatMap_le (k := 65) ?_).trans (by simp)
+    intro ys hys
+    obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hys
+    simp
   · simp
 
 /-- Total number of tests emitted across a probe list `ps` is at most `ps.length * 4160`. -/
@@ -1496,20 +1487,11 @@ theorem length_forSkeleton_le {N} (R : ℕ) (s : Skeleton N) (ps : List (Probe N
     omega
   exact Nat.mul_le_mul hc hc
 
-private theorem flatMap_length_le {α β : Type*} (xs : List α) (f : α → List β) (b : ℕ)
-    (h : ∀ x ∈ xs, (f x).length ≤ b) : (xs.flatMap f).length ≤ xs.length * b := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.add_mul, one_mul]
-    exact (Nat.add_le_add (h x (by simp))
-      (ih fun y hy => h y (by simp [hy]))).trans_eq (Nat.add_comm ..)
-
 /-- Upper bound on the number of experts emitted in one trial batch. -/
 theorem length_batch_le (N R : ℕ) (ps : List (Probe N)) :
     (batch N R ps).length ≤
       (Skeleton.enumerate N).length * (2 * (ps.length * 4160) + 1) ^ (66 ^ 2 : ℕ) :=
-  flatMap_length_le _ _ _ fun s _ => length_forSkeleton_le R s ps
+  List.length_flatMap_le fun s _ => length_forSkeleton_le R s ps
 
 /-- The total list size includes all previous entries as distinct permanent IDs. -/
 theorem catalogue_size (N R T probesPerTrial : ℕ) (hist : ℕ → List (Probe N))
@@ -1596,12 +1578,12 @@ theorem exception_size_power (N R X : ℕ) (hN : 0 < N) (hNX : N ≤ X)
     (mul_le_power (skeleton_size_power N X hN hNX hX) (pow_le_power 2 h66)) hmult
 
 /-- One trial contains at most this many probe-price events. -/
-@[expose] def probeBudget (N : ℕ) : ℕ := Complexity.probes * (2 * N) ^ 602
+@[expose] def probeBudget (N : ℕ) : ℕ := Moment.probes * (2 * N) ^ 602
 
 private theorem probeBudget_power (N B : ℕ) (hNB : N ≤ B) (hB : 2 ≤ B) :
     probeBudget N ≤ B ^ 1805 := by
-  have hprobes : Complexity.probes ≤ B ^ 601 := by
-    unfold Complexity.probes
+  have hprobes : Moment.probes ≤ B ^ 601 := by
+    unfold Moment.probes
     rw [Nat.add_comm]
     have h := two_pow_succ_le_power hB 600
     exact h.trans_eq (congrArg (fun q : ℕ => B ^ q) (show 600 + 1 = 601 by rfl))
@@ -1640,9 +1622,6 @@ theorem catalogue_size_power (N R X T : ℕ) (hN : 0 < N) (hNX : N ≤ X)
 theorem trial_exponent_adequate :
     4 * (13 + 2 * catalogueExponent * (exceptionExponent + 1 + 74 + 1)) < 2 ^ 74 := by
   norm_num [catalogueExponent, exceptionExponent]
-
-/-- The raw cost bit-width used in `X` is exactly the least binary exponent bounding `R + 1`. -/
-theorem cost_width_le_iff (R k : ℕ) : R.size ≤ k ↔ R + 1 ≤ 2 ^ k := Nat.size_le
 
 end Pool
 

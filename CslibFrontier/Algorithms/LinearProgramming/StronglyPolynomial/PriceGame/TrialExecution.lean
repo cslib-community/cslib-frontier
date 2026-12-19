@@ -17,6 +17,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.GCDMonoid.Finset
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fin.Tuple.Basic
+import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -1519,26 +1520,18 @@ theorem run_height_polynomial (R : ℕ) (experts : Fin ne → Expert N) (solve :
     (run R experts solve w hw).height ≤ (2 * (N + 1)) ^ 605 :=
   (run_height_le ..).trans (queryBound_polynomial N)
 
-private theorem length_flatten_le {α : Type*} (L : List (List α)) (K : ℕ)
-    (h : ∀ x ∈ L, x.length ≤ K) : L.flatten.length ≤ L.length * K := by
-  induction L with
-  | nil => simp
-  | cons a xs ih =>
-    simpa [Nat.succ_mul, Nat.add_comm] using Nat.add_le_add (h _ (List.mem_cons_self ..))
-      (ih (fun x hx => h _ (List.mem_cons_of_mem _ hx)))
-
 /-- If every child probe log has length at most `K`, then `nodeLog` has length at most
 `2 * r * (K + 1)`. -/
 theorem nodeLog_length_le (history : History N) (xs : Fin (2 * r) → Call N ne r l) (K : ℕ)
     (h : ∀ i, (xs i).child.log.length ≤ K) : (nodeLog history xs).length ≤ 2 * r * (K + 1) := by
   unfold nodeLog
-  apply le_trans (length_flatten_le _ (K + 1) ?_)
-  · simp
-  · intro list hl
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hl
-    split
-    · exact Nat.succ_le_succ (h i)
-    · exact (h i).trans (Nat.le_succ K)
+  rw [← List.flatMap_id]
+  refine (List.length_flatMap_le (k := K + 1) ?_).trans (by simp)
+  intro list hl
+  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hl
+  split
+  · exact Nat.succ_le_succ (h i)
+  · exact (h i).trans (Nat.le_succ K)
 
 /-- A child probe-log length bound propagates through one call of `executeStep`. -/
 theorem executeStep_childLog_le (experts : Fin ne → Expert N) (solve : MarketSolver experts)
@@ -1598,13 +1591,10 @@ theorem run_reaches_log_length {R H : ℕ} {anchor : Fin N} (hidden : Hidden N H
 /-- The recursive probe-log bound fits within the Section 7 per-trial `probeBudget N`. -/
 theorem probeLogBound_le_probeBudget (N : ℕ) (hN : 0 < N) :
     probeLogBound probes (depth N) ≤ Learning.Pool.probeBudget N := by
-  have heq : probes = Complexity.probes := rfl
-  rw [heq]
-  change probeLogBound Complexity.probes (depth N) ≤ Complexity.probes * (2 * N) ^ 602
-  have hpr : 1 ≤ Complexity.probes := heq ▸ probes_pos
-  have hlast (x : ℕ) : x ≤ Complexity.probes * x := by
-    simpa only [Nat.one_mul] using Nat.mul_le_mul_right x hpr
-  exact (probeLogBound_le_nodeCount Complexity.probes (depth N)).trans
+  change probeLogBound probes (depth N) ≤ probes * (2 * N) ^ 602
+  have hlast (x : ℕ) : x ≤ probes * x := by
+    simpa only [Nat.one_mul] using Nat.mul_le_mul_right x probes_pos
+  exact (probeLogBound_le_nodeCount probes (depth N)).trans
     ((Complexity.trial_nodes_le N hN).trans (hlast _))
 
 /-- Every reachable output of `run` stays within `Learning.Pool.probeBudget N`. -/

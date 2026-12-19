@@ -993,10 +993,8 @@ end Moment
 
 namespace Complexity
 
+open Moment (probes)
 open States.Mass (depth)
-
-/-- Fixed probe count `2 ^ 600 + 1` used in complexity estimates for recursive trials. -/
-@[expose] def probes : ℕ := 2 ^ 600 + 1
 
 /-- Count every call, including the root and all leaf calls. -/
 @[expose] def nodeCount (b : ℕ) : ℕ → ℕ

@@ -7,8 +7,8 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 public import CslibFrontier.Init
-public import Mathlib.Algebra.MvPolynomial.CommRing
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fintype.Powerset
@@ -36,8 +36,6 @@ distinct sums of subset products, forcing cardinality at most `(7 N² + 8) log�
 
 ## Main definitions
 
-* `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.coeffMass`: `ℓ₁` norm of integer
-  coefficients of a multivariate polynomial.
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.symbolicMinor`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.SquareMinorIndex`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.PairMinorIndex`,
@@ -53,7 +51,7 @@ distinct sums of subset products, forcing cardinality at most `(7 N² + 8) log�
 ## Main results
 
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.eval_symbolicMinor`,
-  `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.coeffMass_symbolicMinor_le`,
+  `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.coeffNorm1_symbolicMinor_le`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.pairMinor_subset_product_count`:
   symbolic determinant evaluation and subset-product counting inequality.
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.dissociated_subsetProduct_subsetSum_injOn`:
@@ -81,96 +79,6 @@ namespace Cslib.Algorithms.LinearProgramming.StronglyPolynomial
 
 open Finset
 open scoped BigOperators
-
-section CoefficientMass
-
-variable {σ ι : Type*}
-
-/-- Sum of absolute values of all integer coefficients of a multivariate polynomial. -/
-@[expose] def coeffMass (p : MvPolynomial σ ℤ) : ℕ :=
-  ∑ d ∈ p.support, (p.coeff d).natAbs
-
-/-- Every single coefficient magnitude is bounded by `coeffMass p`. -/
-theorem natAbs_coeff_le (p : MvPolynomial σ ℤ) (d : σ →₀ ℕ) :
-    (p.coeff d).natAbs ≤ coeffMass p := by
-  by_cases h : d ∈ p.support
-  · exact Finset.single_le_sum (f := fun e => (p.coeff e).natAbs) (fun _ _ => Nat.zero_le _) h
-  · simp [MvPolynomial.notMem_support_iff.mp h]
-
-@[simp, scoped grind =]
-theorem mass_zero : coeffMass (0 : MvPolynomial σ ℤ) = 0 := by
-  simp [coeffMass, MvPolynomial.support_zero]
-
-@[simp, scoped grind =]
-theorem mass_monomial (m : σ →₀ ℕ) (a : ℤ) :
-    coeffMass (MvPolynomial.monomial m a) = a.natAbs := by
-  classical
-  by_cases h : a = 0 <;> simp [coeffMass, MvPolynomial.support_monomial, h]
-
-@[simp, scoped grind =]
-theorem mass_X (i : σ) : coeffMass (MvPolynomial.X i : MvPolynomial σ ℤ) = 1 :=
-  mass_monomial (Finsupp.single i 1) 1
-
-@[simp, scoped grind =]
-theorem mass_one : coeffMass (1 : MvPolynomial σ ℤ) = 1 :=
-  mass_monomial 0 1
-
-@[simp, scoped grind =]
-theorem mass_neg (p : MvPolynomial σ ℤ) : coeffMass (-p) = coeffMass p := by
-  simp [coeffMass, Int.natAbs_neg]
-
-private theorem mass_eq_sum (p : MvPolynomial σ ℤ) (s : Finset (σ →₀ ℕ))
-    (h : p.support ⊆ s) : coeffMass p = ∑ d ∈ s, (p.coeff d).natAbs :=
-  Finset.sum_subset h fun i _ hi => by simp [MvPolynomial.notMem_support_iff.mp hi]
-
-/-- Subadditivity of `coeffMass`. -/
-theorem mass_add_le (p q : MvPolynomial σ ℤ) :
-    coeffMass (p + q) ≤ coeffMass p + coeffMass q := by
-  classical
-  let s := p.support ∪ q.support
-  rw [mass_eq_sum p s Finset.subset_union_left,
-    mass_eq_sum q s Finset.subset_union_right,
-    mass_eq_sum (p + q) s MvPolynomial.support_add, ← Finset.sum_add_distrib]
-  exact Finset.sum_le_sum fun i _ => by simpa using Int.natAbs_add_le (p.coeff i) (q.coeff i)
-
-/-- Finite-sum subadditivity of `coeffMass`. -/
-theorem mass_sum_le (s : Finset ι) (p : ι → MvPolynomial σ ℤ) :
-    coeffMass (∑ i ∈ s, p i) ≤ ∑ i ∈ s, coeffMass (p i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih =>
-    simp only [Finset.sum_insert hi]
-    exact (mass_add_le _ _).trans (Nat.add_le_add_left ih _)
-
-/-- Submultiplicativity of `coeffMass`. -/
-theorem mass_mul_le (p q : MvPolynomial σ ℤ) :
-    coeffMass (p * q) ≤ coeffMass p * coeffMass q := by
-  classical
-  rw [MvPolynomial.mul_def]
-  change coeffMass (∑ m ∈ p.support, ∑ n ∈ q.support,
-    MvPolynomial.monomial (m + n) (p.coeff m * q.coeff n)) ≤ _
-  calc
-    _ ≤ ∑ m ∈ p.support, coeffMass (∑ n ∈ q.support,
-        MvPolynomial.monomial (m + n) (p.coeff m * q.coeff n)) := mass_sum_le _ _
-    _ ≤ ∑ m ∈ p.support, ∑ n ∈ q.support,
-        coeffMass (MvPolynomial.monomial (m + n) (p.coeff m * q.coeff n)) :=
-      Finset.sum_le_sum fun _ _ => mass_sum_le _ _
-    _ = _ := by
-      simp only [mass_monomial, Int.natAbs_mul, ← Finset.mul_sum, ← Finset.sum_mul]
-      rfl
-
-/-- Finite-product submultiplicativity of `coeffMass`. -/
-theorem mass_prod_le (s : Finset ι) (p : ι → MvPolynomial σ ℤ) :
-    coeffMass (∏ i ∈ s, p i) ≤ ∏ i ∈ s, coeffMass (p i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih =>
-    simp only [Finset.prod_insert hi]
-    exact (mass_mul_le _ _).trans (Nat.mul_le_mul_left _ ih)
-
-end CoefficientMass
 
 section SymbolicMinors
 
@@ -201,18 +109,19 @@ theorem totalDegree_symbolicMinor_le {σ : Type*} {k : ℕ} (entry : Fin k → F
       (fun i => (MvPolynomial.X (entry (π i) i) : MvPolynomial σ ℤ))
   rcases Int.units_eq_one_or (Equiv.Perm.sign π) with h | h <;> simpa [h] using hp
 
-/-- A `k × k` symbolic determinant has integer coefficient mass at most `k!`. -/
-theorem coeffMass_symbolicMinor_le {σ : Type*} {k : ℕ} (entry : Fin k → Fin k → σ) :
-    coeffMass (symbolicMinor entry) ≤ k.factorial := by
+/-- A `k × k` symbolic determinant has integer coefficient `ℓ₁` norm at most `k!`. -/
+theorem coeffNorm1_symbolicMinor_le {σ : Type*} {k : ℕ} (entry : Fin k → Fin k → σ) :
+    MvPolynomial.coeffNorm1 (symbolicMinor entry) ≤ k.factorial := by
   classical
   rw [symbolicMinor, Matrix.det_apply]
-  apply (mass_sum_le ..).trans
+  apply (MvPolynomial.coeffNorm1_sum_le ..).trans
   calc
     _ ≤ ∑ _ : Equiv.Perm (Fin k), 1 := by
       apply Finset.sum_le_sum
       intro π _
-      have hp : coeffMass (∏ i, (MvPolynomial.X (entry (π i) i) : MvPolynomial σ ℤ)) ≤ 1 := by
-        simpa using mass_prod_le Finset.univ
+      have hp : MvPolynomial.coeffNorm1
+          (∏ i, (MvPolynomial.X (entry (π i) i) : MvPolynomial σ ℤ)) ≤ 1 := by
+        simpa using MvPolynomial.coeffNorm1_prod_le Finset.univ
           (fun i => (MvPolynomial.X (entry (π i) i) : MvPolynomial σ ℤ))
       rcases Int.units_eq_one_or (Equiv.Perm.sign π) with h | h <;> simpa [h] using hp
     _ = k.factorial := by simp [Fintype.card_perm]
@@ -275,11 +184,11 @@ theorem totalDegree_pairMinorPolynomial_le {rD rE n : ℕ} (u : PairMinorIndex r
   rcases u with ⟨k, row, col⟩ | ⟨k, row, col⟩ <;>
     exact (totalDegree_symbolicMinor_le _).trans (Nat.le_of_lt_succ k.isLt)
 
-/-- Every minor polynomial of an `rD × n`, `rE × n` pair has coefficient mass at most `n!`. -/
-theorem coeffMass_pairMinorPolynomial_le {rD rE n : ℕ} (u : PairMinorIndex rD rE n) :
-    coeffMass (pairMinorPolynomial u) ≤ n.factorial := by
+/-- Every minor polynomial of an `rD × n`, `rE × n` pair has coefficient `ℓ₁` norm at most `n!`. -/
+theorem coeffNorm1_pairMinorPolynomial_le {rD rE n : ℕ} (u : PairMinorIndex rD rE n) :
+    MvPolynomial.coeffNorm1 (pairMinorPolynomial u) ≤ n.factorial := by
   rcases u with ⟨k, row, col⟩ | ⟨k, row, col⟩ <;>
-    exact (coeffMass_symbolicMinor_le _).trans (Nat.factorial_le (Nat.le_of_lt_succ k.isLt))
+    exact (coeffNorm1_symbolicMinor_le _).trans (Nat.factorial_le (Nat.le_of_lt_succ k.isLt))
 
 end SymbolicMinors
 
@@ -372,7 +281,7 @@ theorem subset_product_count {ι σ R : Type*} [Fintype σ] [CommRing R]
 theorem subset_product_count_of_mass {ι σ R : Type*} [Fintype σ] [CommRing R]
     (J : Finset ι) (P : ι → MvPolynomial σ ℤ) (eval : MvPolynomial σ ℤ →+* R) (D M : ℕ)
     (hM : 0 < M) (hdeg : ∀ i ∈ J, (P i).totalDegree ≤ D)
-    (hmass : ∀ i ∈ J, coeffMass (P i) ≤ M)
+    (hmass : ∀ i ∈ J, MvPolynomial.coeffNorm1 (P i) ≤ M)
     (hinj : Set.InjOn (fun U : Finset (Finset ι) => ∑ A ∈ U, ∏ i ∈ A, eval (P i))
       (↑J.powerset.powerset : Set (Finset (Finset ι)))) :
     2 ^ (2 ^ J.card) ≤ (2 ^ (J.card + 1) * M ^ J.card + 1) ^
@@ -380,8 +289,8 @@ theorem subset_product_count_of_mass {ι σ R : Type*} [Fintype σ] [CommRing R]
   apply subset_product_count J P eval D (M ^ J.card) hdeg _ hinj
   intro A hAJ m
   calc
-    _ ≤ coeffMass (∏ i ∈ A, P i) := natAbs_coeff_le _ _
-    _ ≤ ∏ i ∈ A, coeffMass (P i) := mass_prod_le ..
+    _ ≤ MvPolynomial.coeffNorm1 (∏ i ∈ A, P i) := MvPolynomial.natAbs_coeff_le_coeffNorm1 _ _
+    _ ≤ ∏ i ∈ A, MvPolynomial.coeffNorm1 (P i) := MvPolynomial.coeffNorm1_prod_le ..
     _ ≤ ∏ _i ∈ A, M := Finset.prod_le_prod fun i hi => hmass i (hAJ hi)
     _ = M ^ A.card := by simp
     _ ≤ M ^ J.card := Nat.pow_le_pow_right hM (Finset.card_le_card hAJ)
@@ -398,7 +307,7 @@ theorem pairMinor_subset_product_count {R : Type*} [CommRing R] {rD rE N : ℕ}
   apply subset_product_count_of_mass J pairMinorPolynomial
     (MvPolynomial.eval₂Hom (Int.castRingHom R) (pairValuation D E)) N N.factorial
     (Nat.factorial_pos N) (fun i _ => totalDegree_pairMinorPolynomial_le i)
-    (fun i _ => coeffMass_pairMinorPolynomial_le i)
+    (fun i _ => coeffNorm1_pairMinorPolynomial_le i)
   simpa only [eval_pairMinorPolynomial] using hinj
 
 end PolynomialCounting
@@ -721,7 +630,7 @@ theorem dissociated_minor_card_le {ι : Type*}
   let ev := v.comp (MvPolynomial.eval₂Hom (Int.castRingHom R) (pairValuation D E))
   apply subset_product_count_of_mass t (fun i => pairMinorPolynomial (minor i)) ev N N.factorial
     (Nat.factorial_pos N) (fun i _ => totalDegree_pairMinorPolynomial_le (minor i))
-    (fun i _ => coeffMass_pairMinorPolynomial_le (minor i))
+    (fun i _ => coeffNorm1_pairMinorPolynomial_le (minor i))
   simpa only [ev, RingHom.comp_apply, eval_pairMinorPolynomial] using hi
 
 /-- Intrinsic subtype form of Lemma 3.1 on `NonzeroPairMinor D E`. -/

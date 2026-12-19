@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Poly
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SignRounding
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Eval.Defs
+import CslibFrontier.Foundations.Data.Rat.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -343,13 +344,10 @@ theorem fiberProjectionBudget_le_two_pow (k width H L : ℕ) (hH : H ≤ 2 ^ L) 
 /-- Bit-length exponent for the full affine sign query budget `(k + 1) * Q + 1`. -/
 @[expose] def fiberCommitInputBits (k width L : ℕ) : ℕ := k + 1 + fiberProjectionBits k width L + 1
 
-private theorem succ_le_next_two_pow {x e : ℕ} (hx : x ≤ 2 ^ e) : x + 1 ≤ 2 ^ (e + 1) := by
-  rw [pow_succ]; have := Nat.two_pow_pos e; omega
-
 /-- Power-of-two bound for `(k + 1) * fiberProjectionBudget + 1`. -/
 theorem fiberCommitInput_le_two_pow (k width H L : ℕ) (hH : H ≤ 2 ^ L) :
     (k + 1) * fiberProjectionBudget k width H + 1 ≤ 2 ^ fiberCommitInputBits k width L := by
-  apply succ_le_next_two_pow
+  apply add_one_le_next_pow
   rw [pow_add]
   exact Nat.mul_le_mul (k + 1).lt_two_pow_self.le (fiberProjectionBudget_le_two_pow k width H L hH)
 
@@ -387,7 +385,7 @@ theorem fiberPinnedHeight_le_two_pow (k width H L : ℕ) (hH : H ≤ 2 ^ L) :
       2 ^ (L + c + 1) := by
     rw [pow_succ]
     exact (Nat.add_le_add (hH.trans hL) (hc.trans hc')).trans_eq (by omega)
-  exact succ_le_next_two_pow hsum
+  exact add_one_le_next_pow hsum
 
 /-- Bit-length exponent for a Cramer vertex in the pinned clipping polyhedron. -/
 @[expose] def fiberPointBits (k width dim L : ℕ) : ℕ :=
@@ -410,8 +408,8 @@ theorem fiberValueHeight_le_two_pow (k width dim H L C A : ℕ) (hH : H ≤ 2 ^ 
   rw [pow_add 2 (dim + 1) _, pow_mul 2 ((A + 1) + (fiberPointBits k width dim L + 1)) _,
     pow_add 2 (A + 1) _]
   exact Nat.mul_le_mul (dim + 1).lt_two_pow_self.le
-    (Nat.pow_le_pow_left (Nat.mul_le_mul (succ_le_next_two_pow hC)
-      (succ_le_next_two_pow (fiberPointHeight_le_two_pow k width dim H L hH))) _)
+    (Nat.pow_le_pow_left (Nat.mul_le_mul (add_one_le_next_pow hC)
+      (add_one_le_next_pow (fiberPointHeight_le_two_pow k width dim H L hH))) _)
 
 /-- Bit-length exponent covering both accepted request coefficients and `2 * 2 ^ (B + 7)`. -/
 @[expose] def fiberCoefficientBits (B Xbits : ℕ) : ℕ := Xbits + B + 8
@@ -590,7 +588,7 @@ theorem epoch_realization {α σ κ : Type*} [Fintype α] [Fintype σ] [Fintype 
   have hη : (0 : ℚ) < 1 / E := by positivity
   have hηcast : (((1 / (E : ℚ)) : ℚ) : ℝ) = 1 / (E : ℝ) := by simp
   have mag (q : ℚ) (h : q.num.natAbs ≤ C) : |q| ≤ (C : ℚ) :=
-    (rat_abs_le_num_natAbs q).trans (by exact_mod_cast h)
+    (Cslib.ForMathlib.Rat.abs_le_natAbs_num q).trans (by exact_mod_cast h)
   let A := clippingMatrix F B (1 / (E : ℚ)) trueLog
   let b := clippingRhs F B (1 / (E : ℚ)) trueLog
   obtain ⟨hA, hb⟩ := clipping_system_height F B E trueLog hC hE

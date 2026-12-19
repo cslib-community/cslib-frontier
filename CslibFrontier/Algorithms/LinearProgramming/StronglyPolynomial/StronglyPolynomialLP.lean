@@ -17,11 +17,11 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
-# End-to-End Strongly Polynomial Rational Linear Programming
+# Query-Bounded Rational Linear Programming Solver Assembly
 
 This module wires together the three algorithmic engines of [OpenAI2026StronglyPolynomialLP]
-into unconditional end-to-end rational linear programming solvers with fixed dimension-only
-polynomial query bounds:
+into computable query-bounded rational linear programming feasibility and two-call optimization
+solvers with fixed dimension-only polynomial minor-query bounds:
 
 1. **Computable LLL-backed online minor compression** (`MinorCompressor.matrixMinorRequest`,
    Theorem 1.4), unified onto `Cslib.Algorithms.LatticeReduction.lll`.
@@ -29,7 +29,7 @@ polynomial query bounds:
    Theorem 1.3), achieving worst-case query height `(n + R.size + 1) ^ 1510`.
 3. **Restartable calibrated subspace decision, `(m + 1)`-query witness recovery, and two-call
    primal–dual optimization** (`SubspaceDecision`, `SupportRecovery.solveLP`,
-   `PrimalDual.optimize`, Proposition 2.1 and Section 2).
+   `PrimalDual.finish`, Proposition 2.1 and Section 2).
 
 ## Main Definitions and Results
 
@@ -42,22 +42,27 @@ polynomial query bounds:
   `subspaceMinorCallsPolynomial.eval n` minor requests.
 - `stronglyPolyPresentationDecision`, `stronglyPolyPresentationDecision_correct`,
   `stronglyPolyPresentationMinorCalls_le`: presentation-level marked-coordinate subspace oracle.
-- `stronglyPolyFeasibility`, `stronglyPolyFeasibility_spec`: computable rational LP feasibility
-  solver making exact `m + 1` subspace queries and at most
+- `stronglyPolyFeasibility`, `stronglyPolyFeasibility_spec`: computable query-bounded rational LP
+  feasibility solver making exact `m + 1` subspace queries and at most
   `(m + 1) * subspaceMinorCallsPolynomial.eval (m + 1)` total minor requests, returning either a
   primal feasible point `A *ᵥ x ≤ b` or a normalized sparse Farkas certificate
   `SparseCertificate A b y ∧ b ⬝ᵥ y = -1`.
-- `stronglyPolyOptimization`, `stronglyPolyOptimization_calls_le_two`: two-feasibility-call
-  rational LP optimization solver returning a verified `OptimizationReply A b c` (sparse
-  infeasibility certificate, certified optimal primal–dual pair, or feasible base point with
-  unit-gain recession ray).
+- `stronglyPolyOptimization`, `stronglyPolyOptimization_calls_le_two`,
+  `stronglyPolyOptimizationMinorCalls`, `stronglyPolyOptimization_minorCalls_le`: computable
+  two-feasibility-call query-bounded rational LP optimization solver returning a verified
+  `OptimizationReply A b c` with an explicit dimension-only polynomial minor-request bound across
+  both feasibility calls.
 
 ## Scope Note
 
-This development proves the complete mathematical and algorithmic theorems of Sections 1–7 of
-[OpenAI2026StronglyPolynomialLP] (including computable rational LP feasibility and optimization
-with fixed dimension-only polynomial query complexity). Low-level BitRAM/BitStack bytecode
-compilation into `RAM.Program` is out of scope here and tracked separately.
+This development formalizes the mathematical and query-bounded algorithmic engines of Sections
+2–7 of [OpenAI2026StronglyPolynomialLP] (Theorem 1.3, Theorem 1.4, Proposition 2.1, exact
+`(m + 1)`-subspace-query rational LP feasibility, and computable two-feasibility-call optimization
+assembly). Constructing a fixed executable `RAM.Program` satisfying
+`StronglyPolynomialFeasibility` and `StronglyPolynomialOptimization` (Theorem 1.1 and
+Corollary 1.2 — including fixed-program compilation, polynomial instruction-count bounds, and
+intermediate-rational bit-size bounds with calibrated range-reduction fuel in `matrixMinorRequest`)
+remains open under #18393.
 
 ## References
 
@@ -196,13 +201,13 @@ end SubspaceEngine
 
 section FeasibilityAndOptimization
 
-/-- Computable strongly polynomial rational LP feasibility solver: instantiates
+/-- Computable query-bounded rational LP feasibility solver: instantiates
 `SupportRecovery.solveLP` with `stronglyPolyPresentationDecision 0`. -/
 @[expose] def stronglyPolyFeasibility {m d : ℕ}
     (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) : LPResult ℚ m d :=
   solveLP (stronglyPolyPresentationDecision 0) A b
 
-/-- **End-to-end rational LP feasibility with dimension-only polynomial query complexity**:
+/-- **Query-bounded rational LP feasibility with dimension-only polynomial query complexity**:
 `stronglyPolyFeasibility A b` makes exact `m + 1` subspace queries, issues at most
 `(m + 1) * subspaceMinorCallsPolynomial.eval (m + 1)` total minor-compression requests across the
 entire solve (independent of bit-lengths of `A` and `b`), and returns either a verified primal
@@ -265,9 +270,9 @@ def stronglyPolyFeasibilityReplyFin {m d : ℕ}
   | some (.inr y) => .infeasible y (feasibility_value_inr A b y hval)
   | none => False.elim (feasibility_value_ne_none A b hval)
 
-private theorem submatrix_mulVec_le {R C : Type} [Fintype R] [Fintype C]
-    (eR : R ≃ Fin (Fintype.card R)) (eC : C ≃ Fin (Fintype.card C))
-    (A : Matrix R C ℚ) (b : R → ℚ) (x' : Fin (Fintype.card C) → ℚ)
+private theorem submatrix_mulVec_le {R C : Type} [Fintype C] {m d : ℕ}
+    (eR : R ≃ Fin m) (eC : C ≃ Fin d)
+    (A : Matrix R C ℚ) (b : R → ℚ) (x' : Fin d → ℚ)
     (hx : A.submatrix eR.symm eC.symm *ᵥ x' ≤ b ∘ eR.symm) :
     A *ᵥ (x' ∘ eC) ≤ b := by
   intro i
@@ -277,9 +282,9 @@ private theorem submatrix_mulVec_le {R C : Type} [Fintype R] [Fintype C]
     exact Fintype.sum_equiv eC.symm _ _ fun j => by simp
   simpa only [hmul, Function.comp_apply, Equiv.symm_apply_apply] using hi
 
-private theorem submatrix_sparseCertificate {R C : Type} [Fintype R] [Fintype C]
-    (eR : R ≃ Fin (Fintype.card R)) (eC : C ≃ Fin (Fintype.card C))
-    (A : Matrix R C ℚ) (b : R → ℚ) (y' : Fin (Fintype.card R) → ℚ)
+private theorem submatrix_sparseCertificate {R C : Type} [Fintype R] [Fintype C] {m d : ℕ}
+    (eR : R ≃ Fin m) (eC : C ≃ Fin d)
+    (A : Matrix R C ℚ) (b : R → ℚ) (y' : Fin m → ℚ)
     (hy : SparseCertificate (A.submatrix eR.symm eC.symm) (b ∘ eR.symm) y') :
     SparseCertificate A b (y' ∘ eR) := by
   refine ⟨fun i => hy.nonnegative (eR i), ?_, ?_, ?_⟩
@@ -295,7 +300,7 @@ private theorem submatrix_sparseCertificate {R C : Type} [Fintype R] [Fintype C]
       exact Fintype.sum_equiv eR.symm _ _ fun i => by simp
     exact hdot ▸ hy.negative
   · have hcard : (Finset.univ.filter fun i : R => (y' ∘ eR) i ≠ 0).card =
-        (Finset.univ.filter fun i : Fin (Fintype.card R) => y' i ≠ 0).card :=
+        (Finset.univ.filter fun i : Fin m => y' i ≠ 0).card :=
       Finset.card_bij (fun i _ => eR i)
         (fun i hi => by simpa using hi)
         (fun _ _ _ _ h => eR.injective h)
@@ -304,37 +309,106 @@ private theorem submatrix_sparseCertificate {R C : Type} [Fintype R] [Fintype C]
       Matrix.rank_submatrix A eR.symm eC.symm
     simpa only [hcard, hrank] using hy.sparse
 
-/-- Polymorphic verified `FeasibilityReply` solver over arbitrary finite index types, obtained by
-reindexing onto `stronglyPolyFeasibilityReplyFin` via `Fintype.equivFin`. -/
-noncomputable def stronglyPolyFeasibilityReply {R C : Type} [Fintype R] [Fintype C]
-    (A : Matrix R C ℚ) (b : R → ℚ) : FeasibilityReply A b :=
-  let eR := Fintype.equivFin R
-  let eC := Fintype.equivFin C
+private def unitEquivFinOne : Unit ≃ Fin 1 where
+  toFun _ := 0
+  invFun _ := ()
+  left_inv _ := rfl
+  right_inv _ := Subsingleton.elim _ _
+
+private def jointRowEquiv (m d : ℕ) :
+    (Fin m ⊕ Fin m ⊕ Fin d ⊕ Fin d ⊕ Unit) ≃ Fin (2 * m + 2 * d + 1) :=
+  let e1 := (Equiv.refl (Fin d)).sumCongr unitEquivFinOne |>.trans finSumFinEquiv
+  let e2 := (Equiv.refl (Fin d)).sumCongr e1 |>.trans finSumFinEquiv
+  let e3 := (Equiv.refl (Fin m)).sumCongr e2 |>.trans finSumFinEquiv
+  let e4 := (Equiv.refl (Fin m)).sumCongr e3 |>.trans finSumFinEquiv
+  e4.trans (finCongr (by omega))
+
+/-- Computable verified `FeasibilityReply` solver over finite index types equipped with explicit
+equivalences to `Fin`. -/
+def stronglyPolyFeasibilityReplyEquiv {R C : Type} [Fintype R] [Fintype C] {m d : ℕ}
+    (eR : R ≃ Fin m) (eC : C ≃ Fin d) (A : Matrix R C ℚ) (b : R → ℚ) : FeasibilityReply A b :=
   match stronglyPolyFeasibilityReplyFin (A.submatrix eR.symm eC.symm) (b ∘ eR.symm) with
   | .feasible x' hx' => .feasible (x' ∘ eC) (submatrix_mulVec_le eR eC A b x' hx')
   | .infeasible y' hy' => .infeasible (y' ∘ eR) (submatrix_sparseCertificate eR eC A b y' hy')
 
-/-- End-to-end two-feasibility-call strongly polynomial rational LP optimizer for
-`max {c ⬝ᵥ x | A *ᵥ x ≤ b}`. -/
-noncomputable def stronglyPolyOptimization {m d : ℕ}
+private def stronglyPolyOptimizationOf {m d : ℕ}
+    (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) (c : Fin d → ℚ) :
+    FeasibilityReply A b → OptimizationReply A b c × ℕ
+  | .infeasible y hy => (.infeasible y hy, 1)
+  | .feasible x₀ hx₀ =>
+    let second := stronglyPolyFeasibilityReplyEquiv (jointRowEquiv m d) finSumFinEquiv
+      (jointMatrix A b c) (jointRhs b c)
+    (finish A b c x₀ hx₀ second, 2)
+
+/-- Computable two-feasibility-call query-bounded rational LP optimizer for
+`max {c ⬝ᵥ x | A *ᵥ x ≤ b}`, returning a verified `OptimizationReply A b c` together with the
+number of feasibility calls made (`1` when primal infeasible, `2` otherwise). -/
+def stronglyPolyOptimization {m d : ℕ}
     (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) (c : Fin d → ℚ) :
     OptimizationReply A b c × ℕ :=
-  (optimize A b c).run stronglyPolyFeasibilityReply
+  stronglyPolyOptimizationOf A b c (stronglyPolyFeasibilityReplyFin A b)
 
-/-- **End-to-end rational LP optimization with at most 2 strongly polynomial feasibility calls**:
+private theorem stronglyPolyOptimizationOf_calls_le_two {m d : ℕ}
+    (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) (c : Fin d → ℚ)
+    (r : FeasibilityReply A b) : (stronglyPolyOptimizationOf A b c r).2 ≤ 2 := by
+  cases r with
+  | infeasible _ _ => exact Nat.le_succ 1
+  | feasible _ _ => exact le_rfl
+
+/-- **Query-bounded rational LP optimization with at most 2 feasibility calls**:
 `stronglyPolyOptimization A b c` returns a verified `OptimizationReply A b c` using at most `2`
 feasibility queries. -/
 theorem stronglyPolyOptimization_calls_le_two {m d : ℕ}
     (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) (c : Fin d → ℚ) :
     (stronglyPolyOptimization A b c).2 ≤ 2 :=
-  optimize_calls_le_two A b c stronglyPolyFeasibilityReply
+  stronglyPolyOptimizationOf_calls_le_two A b c (stronglyPolyFeasibilityReplyFin A b)
 
-/-- Explicit dimension-only minor-call upper bound on the joint primal–dual feasibility call used
-by `stronglyPolyOptimization A b c`: `jointMatrix A b c` has `2 * m + 2 * d + 1` rows. -/
-theorem jointMatrix_card_rows (m d : ℕ) :
-    Fintype.card (Fin m ⊕ Fin m ⊕ Fin d ⊕ Fin d ⊕ Unit) = 2 * m + 2 * d + 1 := by
-  simp only [Fintype.card_sum, Fintype.card_fin, Fintype.card_unique]
-  omega
+private def stronglyPolyOptimizationMinorCallsOf {m d : ℕ}
+    (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) (c : Fin d → ℚ)
+    (firstCalls : ℕ) : FeasibilityReply A b → ℕ
+  | .infeasible _ _ => firstCalls
+  | .feasible _ _ =>
+    let eR := jointRowEquiv m d
+    let eC := finSumFinEquiv (m := d) (n := m)
+    let secondCalls := ((stronglyPolyFeasibility
+        ((jointMatrix A b c).submatrix eR.symm eC.symm) (jointRhs b c ∘ eR.symm)).queries.map
+      (stronglyPolyPresentationMinorCalls (0 : Fin (2 * m + 2 * d + 1 + 1)))).sum
+    firstCalls + secondCalls
+
+/-- Total minor-compression requests issued across the feasibility calls executed by
+`stronglyPolyOptimization A b c`. -/
+def stronglyPolyOptimizationMinorCalls {m d : ℕ}
+    (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) (c : Fin d → ℚ) : ℕ :=
+  stronglyPolyOptimizationMinorCallsOf A b c
+    (((stronglyPolyFeasibility A b).queries.map
+      (stronglyPolyPresentationMinorCalls (0 : Fin (m + 1)))).sum)
+    (stronglyPolyFeasibilityReplyFin A b)
+
+private theorem stronglyPolyOptimizationMinorCallsOf_le {m d : ℕ}
+    (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) (c : Fin d → ℚ)
+    {firstCalls : ℕ} (h1 : firstCalls ≤ (m + 1) * subspaceMinorCallsPolynomial.eval (m + 1))
+    (r : FeasibilityReply A b) :
+    stronglyPolyOptimizationMinorCallsOf A b c firstCalls r ≤
+      (m + 1) * subspaceMinorCallsPolynomial.eval (m + 1) +
+      (2 * m + 2 * d + 2) * subspaceMinorCallsPolynomial.eval (2 * m + 2 * d + 2) := by
+  cases r with
+  | infeasible _ _ => exact h1.trans (Nat.le_add_right _ _)
+  | feasible _ _ =>
+    have h2 := (stronglyPolyFeasibility_spec
+      ((jointMatrix A b c).submatrix (jointRowEquiv m d).symm finSumFinEquiv.symm)
+      (jointRhs b c ∘ (jointRowEquiv m d).symm)).2.1
+    exact Nat.add_le_add h1 h2
+
+/-- **Dimension-only polynomial minor-call bound for two-call rational LP optimization**:
+the total number of minor requests issued by `stronglyPolyOptimization A b c` is bounded solely
+by a fixed polynomial in `(m, d)`, independent of entry bit-lengths. -/
+theorem stronglyPolyOptimization_minorCalls_le {m d : ℕ}
+    (A : Matrix (Fin m) (Fin d) ℚ) (b : Fin m → ℚ) (c : Fin d → ℚ) :
+    stronglyPolyOptimizationMinorCalls A b c ≤
+      (m + 1) * subspaceMinorCallsPolynomial.eval (m + 1) +
+      (2 * m + 2 * d + 2) * subspaceMinorCallsPolynomial.eval (2 * m + 2 * d + 2) :=
+  stronglyPolyOptimizationMinorCallsOf_le A b c (stronglyPolyFeasibility_spec A b).2.1
+    (stronglyPolyFeasibilityReplyFin A b)
 
 end FeasibilityAndOptimization
 

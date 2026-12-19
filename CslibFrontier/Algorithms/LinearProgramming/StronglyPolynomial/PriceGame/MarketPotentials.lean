@@ -18,6 +18,7 @@ public import Mathlib.Data.List.MinMax
 public import Mathlib.Data.Nat.Size
 public import Mathlib.Order.Prod.Lex.Basic
 
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -136,13 +137,6 @@ theorem qty_pos {Q : ℕ} {weight : ℚ} (hw : 0 < weight) (hQ : 0 < Q)
   rw [← cast_qty hw.le hd] at h
   exact_mod_cast h
 
-/-- The binary bit-size of a product of natural numbers is at most the sum of their bit-sizes. -/
-theorem size_mul_le_add (a b : ℕ) : (a * b).size ≤ a.size + b.size := by
-  apply Nat.size_le.mpr
-  rw [pow_add]
-  exact (Nat.mul_le_mul_right b (Nat.lt_size_self a).le).trans_lt
-    (Nat.mul_lt_mul_of_pos_left (Nat.lt_size_self b) (Nat.two_pow_pos _))
-
 omit [Fintype E] in
 /-- The number of bits of every partial product is bounded by the input sizes of its factors.
 The extra bit covers the empty product. -/
@@ -153,7 +147,7 @@ theorem product_size_le (weight : E → ℚ) (s : Finset E) :
   | empty => simp
   | @insert e s he ih =>
     rw [Finset.prod_insert he, Finset.sum_insert he]
-    exact (size_mul_le_add _ _).trans (by omega)
+    exact (Nat.size_mul_le _ _).trans (by omega)
 
 /-- The binary bit-size of `denominator weight` is bounded by the sum of denominator bit-sizes
 plus one. -/
@@ -165,7 +159,7 @@ theorem denominator_size_le (weight : E → ℚ) :
 of `Q`. -/
 theorem qty_size_le (Q : ℕ) (weight : ℚ) :
     (qty Q weight).size ≤ weight.num.natAbs.size + Q.size :=
-  (size_mul_le_add _ _).trans (Nat.add_le_add_left (Nat.size_le_size (Nat.div_le_self _ _)) _)
+  (Nat.size_mul_le _ _).trans (Nat.add_le_add_left (Nat.size_le_size (Nat.div_le_self _ _)) _)
 
 /-- The binary bit-size of `qty (denominator weight) (weight e)` is bounded by the input
 numerator and denominator bit-sizes. -/
@@ -948,19 +942,14 @@ theorem numerator_le_of_abs_le {x : ℚ} {B : ℕ} (hb : |x| ≤ B) :
     exact h
   exact_mod_cast hh
 
-private theorem log2_le_size (a : ℕ) : a.log2 ≤ a.size := by
-  rcases Nat.eq_zero_or_pos a with rfl | h
-  · decide
-  · exact ((Nat.log2_lt h.ne').mpr (Nat.lt_size_self a)).le
-
 /-- Reduced numerator and denominator encoding length on a fixed grid. -/
 theorem ratBits_grid {D B : ℕ} {x : ℚ} (hD : 0 < D) (hx : OnGrid D x) (hb : |x| ≤ B) :
     RAM.ratBits x ≤ 3 + B.size + 2 * D.size := by
   have hd := Nat.le_of_dvd hD ((grid_iff_den_dvd hD x).mp hx)
   have hn := (numerator_le_of_abs_le hb).trans (Nat.mul_le_mul_left B hd)
-  have h1 := (log2_le_size x.num.natAbs).trans
-    ((Nat.size_le_size hn).trans (Denominator.size_mul_le_add B D))
-  have h2 := (log2_le_size x.den).trans (Nat.size_le_size hd)
+  have h1 := (Nat.log2_le_size x.num.natAbs).trans
+    ((Nat.size_le_size hn).trans (Nat.size_mul_le B D))
+  have h2 := (Nat.log2_le_size x.den).trans (Nat.size_le_size hd)
   unfold RAM.ratBits
   omega
 
@@ -1289,15 +1278,6 @@ theorem witness_dense_bounds (edge : (a b : V) → Option (a ⟶ b)) (K : ℕ) :
   exact ⟨(witnessComparisons_eq index w r _ K).le.trans (Nat.mul_le_mul_left _ h),
     (witnessNodes_le index w r _ K).trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ h))⟩
 
-private theorem add_bits (a b : ℕ) : (a + b).size ≤ a.size + b.size + 1 := by
-  apply Nat.size_le.mpr
-  have ha : a < 2 ^ (a.size + b.size) :=
-    (Nat.lt_size_self a).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-  have hb : b < 2 ^ (a.size + b.size) :=
-    (Nat.lt_size_self b).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-  rw [pow_succ]
-  omega
-
 /-- Reduced numerator and denominator widths when a common integer scale and magnitude are
 known. -/
 theorem rational_bits {q : ℚ} {D M : ℕ} (hD : 0 < D) (hgrid : ∃ z : ℤ, (D : ℚ) * q = z)
@@ -1306,7 +1286,7 @@ theorem rational_bits {q : ℚ} {D M : ℕ} (hD : 0 < D) (hgrid : ∃ z : ℤ, (
   have hden := Nat.le_of_dvd hD ((NumberBounds.grid_iff_den_dvd hD q).mp hgrid)
   have hnum := (NumberBounds.numerator_le_of_abs_le hmag).trans (Nat.mul_le_mul_left M hden)
   exact ⟨Nat.size_le_size hden,
-    (Nat.size_le_size hnum).trans (Denominator.size_mul_le_add M D)⟩
+    (Nat.size_le_size hnum).trans (Nat.size_mul_le M D)⟩
 
 /-- A score is the sum of at most `k` arc weights and one terminal reward. This bounds its
 reduced numerator/denominator in bits, including scores evaluated for losing candidates. -/
@@ -1327,8 +1307,8 @@ theorem path_score_bits (D C R k : ℕ) (hD : 0 < D)
       mul_le_mul_of_nonneg_right (by exact_mod_cast hp) (Nat.cast_nonneg _)
     exact (abs_add_le _ _).trans (add_le_add ((abs_weight_le w C hedge p).trans hk) (hend b))
   obtain ⟨hd, hn⟩ := rational_bits hD hg hm
-  have hA := add_bits (k * C) R
-  have hB := Denominator.size_mul_le_add k C
+  have hA := Nat.size_add_le (k * C) R
+  have hB := Nat.size_mul_le k C
   exact ⟨hd, by omega⟩
 
 /-- The path length used to break score ties fits in the binary size of the current layer. -/
@@ -1454,8 +1434,8 @@ theorem stored_ratBits (k : ℕ) (a : V) :
   have hm := NumberBounds.intermediate_abs w (Nat.cast_nonneg (α := ℚ) C) hedge r hend k a
   have he : |value w r k a| ≤ ((k * C + R : ℕ) : ℚ) := by simpa using hm
   have h₁ := NumberBounds.ratBits_grid hD hg he
-  have h₂ := add_bits (k * C) R
-  have h₃ := Denominator.size_mul_le_add k C
+  have h₂ := Nat.size_add_le (k * C) R
+  have h₃ := Nat.size_mul_le k C
   omega
 
 include full hD edgegrid endgrid hedge hend in
@@ -1475,8 +1455,8 @@ theorem candidate_ratBits (k : ℕ) {a b : V} (e : a ⟶ b) :
          _ ≤ (C : ℚ) + ((k : ℚ) * C + R) := add_le_add (hedge e) hb
          _ = _ := by push_cast; ring
   have h₁ := NumberBounds.ratBits_grid hD hg hm
-  have h₂ := add_bits ((k + 1) * C) R
-  have h₃ := Denominator.size_mul_le_add (k + 1) C
+  have h₂ := Nat.size_add_le ((k + 1) * C) R
+  have h₃ := Nat.size_mul_le (k + 1) C
   omega
 
 end Intermediate

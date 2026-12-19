@@ -15,6 +15,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.List.Forall2
 public import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -1164,27 +1165,6 @@ theorem mem_vertices (N k : ℕ) (i : Vertex N k) : i ∈ vertices N k := by
     change (j, b) ∈ ([(j, false), (j, true)] : List (Vertex N k × Bool))
     cases b <;> simp
 
-private theorem length_flatMap_const {α β : Type*} (xs : List α) (f : α → List β)
-    {n : ℕ} (h : ∀ a ∈ xs, (f a).length = n) :
-    (xs.flatMap f).length = xs.length * n := by
-  induction xs with
-  | nil => simp
-  | cons a _ ih =>
-    rw [List.flatMap_cons, List.length_append, h a List.mem_cons_self,
-      ih (fun b hb => h b (List.mem_cons_of_mem a hb))]
-    simp [Nat.succ_mul, Nat.add_comm]
-
-private theorem length_flatMap_le {α β : Type*} (xs : List α) (f : α → List β)
-    {n : ℕ} (h : ∀ a ∈ xs, (f a).length ≤ n) :
-    (xs.flatMap f).length ≤ xs.length * n := by
-  induction xs with
-  | nil => simp
-  | cons a _ ih =>
-    rw [List.flatMap_cons, List.length_append, List.length_cons, Nat.add_mul, one_mul]
-    have ha := h a List.mem_cons_self
-    have hp := ih (fun b hb => h b (List.mem_cons_of_mem a hb))
-    omega
-
 /-- `vertices N k` has exact length `N * 2 ^ k`. -/
 @[simp, scoped grind =]
 theorem length_vertices (N k : ℕ) : (vertices N k).length = N * 2 ^ k := by
@@ -1195,7 +1175,8 @@ theorem length_vertices (N k : ℕ) : (vertices N k).length = N * 2 ^ k := by
   | succ k ih =>
     change ((vertices N k).flatMap
       fun i => ([(i, false), (i, true)] : List (Vertex N k × Bool))).length = _
-    rw [length_flatMap_const _ _ (n := 2) (fun _ _ => rfl), ih, pow_succ, Nat.mul_assoc]
+    rw [List.length_flatMap_of_forall_length_eq (k := 2) (fun _ _ => rfl), ih, pow_succ,
+      Nat.mul_assoc]
 
 /-- Ordered tuples with repetitions and fixed arity, enumerated without hidden data. -/
 @[expose] def tuples {α : Type*} (xs : List α) : (k : ℕ) → List (Fin k → α)
@@ -1220,7 +1201,7 @@ theorem length_tuples {α : Type*} (xs : List α) (k : ℕ) :
   induction k with
   | zero => simp [tuples]
   | succ k ih =>
-    rw [tuples, length_flatMap_const _ _ (n := xs.length ^ k) (by simp [ih]),
+    rw [tuples, List.length_flatMap_of_forall_length_eq (k := xs.length ^ k) (by simp [ih]),
       pow_succ, Nat.mul_comm]
 
 /-- Deterministic enumeration of all ancestral pivot descriptors available at level `k`. -/
@@ -1242,9 +1223,9 @@ theorem mem_pivots (N k : ℕ) (p : Pivot N k) : p ∈ pivots N k := by
 theorem length_pivots_le (N k : ℕ) : (pivots N k).length ≤ 1 + k * (N * 2 ^ k) := by
   unfold pivots
   rw [List.length_cons]
-  have h := length_flatMap_le (List.finRange k)
-    (fun j : Fin k => (vertices N j).map fun i => (some ⟨j, i⟩ : Pivot N k))
-    (n := N * 2 ^ k) (by
+  have h := List.length_flatMap_le (l := List.finRange k)
+    (f := fun j : Fin k => (vertices N j).map fun i => (some ⟨j, i⟩ : Pivot N k))
+    (k := N * 2 ^ k) (by
       intro j _
       rw [List.length_map, length_vertices]
       exact Nat.mul_le_mul_left N (Nat.pow_le_pow_right (by decide) j.isLt.le))
@@ -1286,15 +1267,15 @@ theorem length_enumerate_le (N : ℕ) (hN : 0 < N) :
   have hsign (k : Fin D) (s : Bool) : (perSign k s).length ≤ v ^ 64 * (1 + D * v) := by
     calc
       _ ≤ (tuples (vertices N k) 64).length * (1 + D * v) :=
-        length_flatMap_le _ _ fun _ _ => by simpa only [List.length_map] using hp k
+        List.length_flatMap_le fun _ _ => by simpa only [List.length_map] using hp k
       _ ≤ _ := by
         rw [length_tuples, length_vertices]
         exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (hv k) _)
   have htwo (k : Fin D) : (([false, true] : List Bool).flatMap (perSign k)).length ≤
       2 * (v ^ 64 * (1 + D * v)) :=
-    length_flatMap_le _ _ (fun sign _ => hsign k sign)
-  have hall := length_flatMap_le (List.finRange D)
-    (fun k : Fin D => ([false, true] : List Bool).flatMap (perSign k)) (fun k _ => htwo k)
+    List.length_flatMap_le (fun sign _ => hsign k sign)
+  have hall := List.length_flatMap_le (l := List.finRange D)
+    (f := fun k : Fin D => ([false, true] : List Bool).flatMap (perSign k)) (fun k _ => htwo k)
   rw [List.length_finRange] at hall
   exact hall
 
@@ -1392,45 +1373,6 @@ theorem feedbackVector_correct [DecidableEq J] (h : Hidden N R anchor) {p : Path
 
 end FeedbackList
 
-/-- Enumerate vertices in the public binary duplication order. -/
-@[expose] def allVertices (N : ℕ) : (l : ℕ) → List (Mass.Vertex N l)
-  | 0 => List.finRange N
-  | l + 1 => (allVertices N l).flatMap fun i => [(i, false), (i, true)]
-
-/-- Every depth-`l` vertex appears in `allVertices N l`. -/
-@[simp]
-theorem mem_allVertices (N l : ℕ) (i : Mass.Vertex N l) : i ∈ allVertices N l := by
-  induction l with
-  | zero => exact List.mem_finRange i
-  | succ l ih =>
-    obtain ⟨i, b⟩ := i
-    change (i, b) ∈ ((allVertices N l).flatMap
-      fun j => ([(j, false), (j, true)] : List (Mass.Vertex N l × Bool)))
-    apply List.mem_flatMap.mpr
-    exact ⟨i, ih i, by cases b <;> simp⟩
-
-private theorem length_duplicateVertices {α : Type*} (xs : List α) :
-    (xs.flatMap fun i => [(i, false), (i, true)]).length = 2 * xs.length := by
-  induction xs with
-  | nil => rfl
-  | cons _ _ ih =>
-    simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.length_cons, ih]
-    omega
-
-/-- `allVertices N l` has length equal to `Fintype.card (Mass.Vertex N l)`. -/
-@[simp, scoped grind =]
-theorem length_allVertices (N l : ℕ) :
-    (allVertices N l).length = Fintype.card (Mass.Vertex N l) := by
-  induction l with
-  | zero =>
-    rw [Mass.card_vertices, pow_zero, one_mul]
-    exact List.length_finRange
-  | succ l ih =>
-    change ((allVertices N l).flatMap
-      fun i => ([(i, false), (i, true)] : List (Mass.Vertex N l × Bool))).length = _
-    rw [length_duplicateVertices, ih, Mass.card_vertices, Mass.card_vertices, pow_succ]
-    ring
-
 section FeedbackAll
 
 variable {N R : ℕ} {anchor : Fin N}
@@ -1439,15 +1381,16 @@ variable {N R : ℕ} {anchor : Fin N}
 @[expose] def feedbackAll {l : ℕ} (p : Path (Fin N) (Mass.Vertex N l))
     (y : Mass.Vertex N l → ℚ) (x : Mass.Vertex N (l + 1) → ℚ) :
     Computation N (Mass.Vertex N l → Bool) :=
-  feedbackVector p y x (allVertices N l)
+  feedbackVector p y x (Skeleton.vertices N l)
 
 /-- `feedbackAll` issues at most `Fintype.card (Mass.Vertex N l)` root queries. -/
 theorem feedbackAll_height {l : ℕ} (p : Path (Fin N) (Mass.Vertex N l))
     (y : Mass.Vertex N l → ℚ) (x : Mass.Vertex N (l + 1) → ℚ) :
     (feedbackAll p y x).height ≤ Fintype.card (Mass.Vertex N l) := by
   unfold feedbackAll
-  exact (feedbackVector_height _ _ _ _).trans
-    ((List.length_filter_le ..).trans (length_allVertices N l).le)
+  have hlen : (Skeleton.vertices N l).length = Fintype.card (Mass.Vertex N l) := by
+    rw [Skeleton.length_vertices, Mass.card_vertices, Nat.mul_comm]
+  exact (feedbackVector_height _ _ _ _).trans ((List.length_filter_le ..).trans hlen.le)
 
 /-- `feedbackAll` recovers `h.positive` simultaneously on every active eligible vertex. -/
 theorem feedbackAll_correct {l : ℕ} (h : Hidden N R anchor) {p : Path (Fin N) (Mass.Vertex N l)}
@@ -1459,7 +1402,7 @@ theorem feedbackAll_correct {l : ℕ} (h : Hidden N R anchor) {p : Path (Fin N) 
     (v : Mass.Vertex N l → Bool)
     (run : Computation.Reaches h (feedbackAll p y x) v) :
     ∀ i, active i → signed h.positive (y i) ≤ value i - t' → v i = h.positive :=
-  fun i => feedbackVector_correct h reached hshift x win _ v run i (mem_allVertices _ _ _)
+  fun i => feedbackVector_correct h reached hshift x win _ v run i (Skeleton.mem_vertices _ _ _)
 
 end FeedbackAll
 

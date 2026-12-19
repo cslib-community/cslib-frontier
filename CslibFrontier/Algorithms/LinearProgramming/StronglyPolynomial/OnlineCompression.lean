@@ -1057,17 +1057,13 @@ theorem rational_det_height {n H : ℕ} (A : Matrix (Fin n) (Fin n) ℚ)
   rw [Fintype.card_fin] at hCdet
   exact ⟨hred'.1.trans (hCdet.trans (by gcongr)), hred'.2.trans (by gcongr)⟩
 
-/-- Dyadic bound `x ≤ 2 ^ k` implies `x.log2 ≤ k`. -/
-theorem log2_le_of_le_two_pow {x k : ℕ} (h : x ≤ 2 ^ k) : x.log2 ≤ k := by
-  obtain rfl | hx := eq_or_ne x 0
-  · simp
-  apply Nat.le_of_lt_succ ((Nat.log2_lt hx).2 ?_)
-  rw [pow_succ]; have hp := Nat.two_pow_pos k; omega
-
 /-- Bit-length bound for the determinant of an `n × n` rational matrix with `B`-bit entries. -/
 theorem rational_det_bits {n B : ℕ} (A : Matrix (Fin n) (Fin n) ℚ)
     (hbit : ∀ i j, ratBits (A i j) ≤ B) :
     ratBits A.det ≤ 3 + n ^ 2 + B * n + 2 * B * n ^ 3 := by
+  have hlog {x k : ℕ} (h : x ≤ 2 ^ k) : x.log2 ≤ k := by
+    rw [Nat.log2_eq_log_two]
+    exact (Nat.log_mono_right h).trans_eq (Nat.log_pow Nat.one_lt_two k)
   have height (i j : Fin n) : (A i j).num.natAbs ≤ 2 ^ B ∧ (A i j).den ≤ 2 ^ B := by
     have hb := hbit i j
     unfold ratBits at hb
@@ -1087,7 +1083,7 @@ theorem rational_det_bits {n B : ℕ} (A : Matrix (Fin n) (Fin n) ℚ)
   unfold ratBits
   calc
     _ ≤ 3 + (n ^ 2 + (B + B * n ^ 2) * n) + B * n ^ 2 * n :=
-      Nat.add_le_add (Nat.add_le_add_left (log2_le_of_le_two_pow hn) 3) (log2_le_of_le_two_pow hd)
+      Nat.add_le_add (Nat.add_le_add_left (hlog hn) 3) (hlog hd)
     _ = _ := by ring
 
 /-- Total bit-length of all entries of a rational matrix. -/

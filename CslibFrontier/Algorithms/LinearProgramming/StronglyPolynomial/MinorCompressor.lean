@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.RationalLLLBridge
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SubspaceDecision
 public import CslibFrontier.Init
+import CslibFrontier.Foundations.Data.Rat.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -1037,7 +1038,7 @@ theorem all_successful_requests_extend {ι : Type*} [LinearOrder ι] [Fintype ι
     have hcap := fiber_manuscript_value_height N J.card (paperWidth N) (hwidth J hJ) le_rfl
     have hn := (hsize (liftUniv i)).1.trans hcap
     have hd := (hsize (liftUniv i)).2.trans hcap
-    exact ⟨(rat_abs_le_num_natAbs _).trans (by exact_mod_cast hn), hn, hd⟩
+    exact ⟨(Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans (by exact_mod_cast hn), hn, hd⟩
   · intro a ha
     have hm : (∑ u : U, |(a u.val : ℝ)|) ≤ 4 := by rw [reindex_sum]; exact ha
     have h := hclip (fun u => a u.val) hm

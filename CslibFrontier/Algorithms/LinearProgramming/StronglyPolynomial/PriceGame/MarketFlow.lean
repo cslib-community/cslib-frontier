@@ -12,7 +12,6 @@ public import CslibFrontier.Init
 
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.DeriveFintype
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -577,14 +576,6 @@ namespace Optimum
 
 variable {E G : Type*} [Fintype E] [Fintype G]
 
-/-- Multiplying a column by the expert signs yields its outgoing-minus-incoming balance. -/
-@[expose] def sign (positive : E → Bool) (e : E) : ℚ := if positive e then 1 else -1
-
-/-- The outside option has a zero-weight arc. -/
-@[expose] def arcWeight (c : E → G → ℚ) (e : E) : Option G → ℚ
-  | none => 0
-  | some i => c e i
-
 /-- Conservation at experts and real goods, with zero flow on unavailable arcs. -/
 structure Feasible (positive : E → Bool) (units : E → ℕ) (accepts : E → G → Prop)
     (f : E → Option G → ℕ) : Prop where
@@ -593,11 +584,11 @@ structure Feasible (positive : E → Bool) (units : E → ℕ) (accepts : E → 
   /-- Unavailable expert–good arcs carry zero flow. -/
   unavailable : ∀ e i, ¬ accepts e i → f e (some i) = 0
   /-- Signed flow across experts cancels at every real good. -/
-  good : ∀ i, ∑ e, sign positive e * (f e (some i) : ℚ) = 0
+  good : ∀ i, ∑ e, side positive e * (f e (some i) : ℚ) = 0
 
 /-- The total weight of the integral flow. -/
 @[expose] def value (c : E → G → ℚ) (f : E → Option G → ℕ) : ℚ :=
-  ∑ e, ∑ o, arcWeight c e o * (f e o : ℚ)
+  ∑ e, ∑ o, bid c e o * (f e o : ℚ)
 
 /-- Send each entire expert row to its outside-option arc. -/
 @[expose] def dummyFlow (units : E → ℕ) (e : E) : Option G → ℕ
@@ -655,7 +646,7 @@ structure Circulation (positive : E → Bool) (accepts : E → G → Prop)
   /-- Each expert's net flow change across all options is zero. -/
   row : ∀ e, ∑ o, z e o = 0
   /-- Signed flow changes cancel at every real good. -/
-  good : ∀ i, ∑ e, sign positive e * (z e (some i) : ℚ) = 0
+  good : ∀ i, ∑ e, side positive e * (z e (some i) : ℚ) = 0
 
 /-- Push an integral change through the residual network. -/
 @[expose] def perturb (f : E → Option G → ℕ) (z : E → Option G → ℤ) (e : E) (o : Option G) : ℕ :=
@@ -696,7 +687,7 @@ theorem Circulation.feasible_perturb {positive : E → Bool} {units : E → ℕ}
 theorem Circulation.value_perturb {positive : E → Bool} {accepts : E → G → Prop}
     {f : E → Option G → ℕ} {z : E → Option G → ℤ} (hz : Circulation positive accepts f z)
     (c : E → G → ℚ) :
-    value c (perturb f z) = value c f + ∑ e, ∑ o, arcWeight c e o * (z e o : ℚ) := by
+    value c (perturb f z) = value c f + ∑ e, ∑ o, bid c e o * (z e o : ℚ) := by
   simp only [value, hz.ratCast_perturb, mul_add, Finset.sum_add_distrib]
 
 /-- An optimum admits no positive-weight capacity-respecting residual circulation. -/
@@ -704,7 +695,7 @@ theorem residual_nonpositive {positive : E → Bool} {units : E → ℕ} {accept
     {f : E → Option G → ℕ} (hf : Feasible positive units accepts f) (c : E → G → ℚ)
     (hmax : ∀ f', Feasible positive units accepts f' → value c f' ≤ value c f)
     {z : E → Option G → ℤ} (hz : Circulation positive accepts f z) :
-    ∑ e, ∑ o, arcWeight c e o * (z e o : ℚ) ≤ 0 := by
+    ∑ e, ∑ o, bid c e o * (z e o : ℚ) ≤ 0 := by
   have h := hmax _ (hz.feasible_perturb hf)
   rwa [hz.value_perturb, add_le_iff_nonpos_right] at h
 
@@ -730,7 +721,7 @@ theorem optimal_iff_residual {positive : E → Bool} {units : E → ℕ} {accept
     {f : E → Option G → ℕ} (hf : Feasible positive units accepts f) (c : E → G → ℚ) :
     (∀ f', Feasible positive units accepts f' → value c f' ≤ value c f) ↔
       ∀ z, Circulation positive accepts f z →
-        ∑ e, ∑ o, arcWeight c e o * (z e o : ℚ) ≤ 0 := by
+        ∑ e, ∑ o, bid c e o * (z e o : ℚ) ≤ 0 := by
   refine ⟨fun hmax _ hz => residual_nonpositive hf c hmax hz, ?_⟩
   intro h f' hf'
   have hz := hf'.circulation_sub hf
@@ -851,7 +842,7 @@ theorem double_feasible {pos : E → Bool} {qty : E → ℕ} {accepts : E → G 
   · intro i
     simp only [Nat.cast_mul, Nat.cast_ofNat]
     calc
-      _ = (2 : ℚ) * ∑ e, Optimum.sign pos e * (f e (some i) : ℚ) := by
+      _ = (2 : ℚ) * ∑ e, side pos e * (f e (some i) : ℚ) := by
         rw [Finset.mul_sum]
         apply Finset.sum_congr rfl
         intro e _
@@ -900,7 +891,7 @@ theorem simple_circuits_of_optimal [Fintype E] [Fintype G] {qty : E → ℕ}
     · intro e
       simpa using n.row_change q e
     · intro i
-      simpa [Optimum.sign, side] using n.option_change q (some i)
+      simpa [side] using n.option_change q (some i)
   rw [← n.weight_change q]
   exact Optimum.residual_nonpositive hf n.c hmax hc
 

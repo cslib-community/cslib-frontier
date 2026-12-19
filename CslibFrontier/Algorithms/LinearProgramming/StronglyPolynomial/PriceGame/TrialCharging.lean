@@ -49,7 +49,7 @@ charging framework (`ChargingProbes`, `ChargingTransfer`) of [OpenAI2026Strongly
 Inside `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.PriceGame`:
 
 * `Charging.callBaseline`, `Charging.chargeSigma`, `Charging.slotValue`, `Charging.marketSlot`,
-  `Charging.marketProbeAllocation`, `Charging.tupleSkeleton`, `Charging.historyShift`,
+  `Charging.marketProbeAllocation`, `Charging.historyShift`,
   `Charging.selectedMarketAllocation`, `Charging.recordedMarket`:
   probe/final baseline pairing, charging threshold, and market-derived local-expert allocations.
 * `TrialExecution.LoggedComparisons`, `TrialExecution.priorMedian`,
@@ -582,11 +582,6 @@ def marketProbeAllocation (M : MarketAnswer experts l hist L) (v : V ↪ Vertex 
             ((congrArg (fun z => 0 < M.fractions (select x) (some (v z))) hk.symm).mp hp)
             none) }
 
-/-- Local skeleton of one sampled tuple, with fixed sign and pivot. -/
-@[expose] def tupleSkeleton {N : ℕ} (k : Fin (depth N)) (h : Bool)
-    (g : Fin 64 → Vertex N k) (pivot : Pivot N k) : Skeleton N :=
-  ⟨k, h, g, pivot⟩
-
 /-- The common shift of all sampled local experts when their raw values are replaced
 by the hidden values. -/
 @[expose] def historyShift {N l : ℕ} (h : Bool) (pivot : Pivot N l) (truth : Fin N → ℚ)
@@ -597,32 +592,32 @@ by the hidden values. -/
 
 private theorem selected_accepts {N : ℕ} (k : Fin (depth N)) (h : Bool)
     (g : Fin 64 → Vertex N k) (pivot : Pivot N k) (e : Expert N)
-    (hes : e.skeleton = tupleSkeleton k h g pivot) (i : Vertex N k) :
+    (hes : e.skeleton = localSkeleton h pivot k.isLt g) (i : Vertex N k) :
     e.accepts k i = true ↔ ∃ j, g j = i := by
   obtain ⟨s, _⟩ := e
   change s = _ at hes
   subst s
-  simp only [Expert.accepts, tupleSkeleton, ↓reduceDIte]
+  simp only [Expert.accepts, localSkeleton, ↓reduceDIte]
   exact decide_eq_true_iff
 
 private theorem selected_slot {N ne : ℕ} {experts : Fin ne → Expert N} {hist : History N}
     {L : Weights ne} {k : Fin (depth N)} (M : MarketAnswer experts k hist L)
     (e : Fin ne) (h : Bool) (g : Fin 64 → Vertex N k) (pivot : Pivot N k)
-    (hes : (experts e).skeleton = tupleSkeleton k h g pivot) (o : Option (Fin 64)) :
+    (hes : (experts e).skeleton = localSkeleton h pivot k.isLt g) (o : Option (Fin 64)) :
     marketSlot M e g o =
-      slotValue ((⟨tupleSkeleton k h g pivot, (experts e).raw⟩ : Expert N).utility hist M.prices)
-        o := by
+      slotValue ((⟨localSkeleton h pivot k.isLt g, (experts e).raw⟩ : Expert N).utility hist
+        M.prices) o := by
   cases o with
   | none => rfl
   | some j =>
     simp only [marketSlot, Option.map_some, Market.score, Market.side, slotValue, Expert.utility,
-      Expert.intercept, hes, tupleSkeleton, Skeleton.signed]
+      Expert.intercept, hes, localSkeleton, Skeleton.signed]
     cases h <;> simp
 
 private theorem hidden_slot {N : ℕ} (k : Fin (depth N)) (h : Bool)
     (g : Fin 64 → Vertex N k) (pivot : Pivot N k) (truth : Fin N → ℚ)
     (hist : History N) (y : Vertex N k → ℚ) (o : Option (Fin 64)) :
-    slotValue ((⟨tupleSkeleton k h g pivot, truth⟩ : Expert N).utility hist y) o =
+    slotValue ((⟨localSkeleton h pivot k.isLt g, truth⟩ : Expert N).utility hist y) o =
       slotValue (fun j => probeSurplus (fun i => truth (rootVertex N k i)) y h
         (historyShift h pivot truth hist) (g j)) o := by
   cases o with
@@ -635,9 +630,9 @@ private theorem selectedMarket_preserves {N ne : ℕ} {experts : Fin ne → Expe
     {hist : History N} {L : Weights ne} {k : Fin (depth N)}
     (M : MarketAnswer experts k hist L) (v : V ↪ Vertex N k)
     (select : (Fin 64 → V) → Fin ne) (h : Bool) (pivot : Pivot N k) (truth : Fin N → ℚ)
-    (hsk : ∀ x, (experts (select x)).skeleton = tupleSkeleton k h (fun j => v (x j)) pivot)
+    (hsk : ∀ x, (experts (select x)).skeleton = localSkeleton h pivot k.isLt (fun j => v (x j)))
     (keeps : ∀ x,
-      ∀ t ∈ (tupleSkeleton k h (fun j => v (x j)) pivot).testsAt ⟨k, M.prices, hist⟩,
+      ∀ t ∈ (localSkeleton h pivot k.isLt (fun j => v (x j))).testsAt ⟨k, M.prices, hist⟩,
         compare (featureValue (experts (select x)).raw t.feature) t.threshold =
         compare (featureValue truth t.feature) t.threshold)
     (x : Fin 64 → V) (a b : Option (Fin 64))
@@ -648,7 +643,7 @@ private theorem selectedMarket_preserves {N ne : ℕ} {experts : Fin ne → Expe
     slotValue (fun j => probeSurplus (fun i => truth (rootVertex N k i)) M.prices h
       (historyShift h pivot truth hist) (v (x j))) b := by
   rw [selected_slot M _ h _ pivot (hsk x) a, selected_slot M _ h _ pivot (hsk x) b] at hr
-  have htr := preserves_option_rankings (tupleSkeleton k h (fun j => v (x j)) pivot)
+  have htr := preserves_option_rankings (localSkeleton h pivot k.isLt (fun j => v (x j)))
     _ truth hist M.prices (keeps x) a b hr
   rwa [hidden_slot, hidden_slot] at htr
 
@@ -659,9 +654,9 @@ def selectedMarketAllocation {N ne : ℕ} {experts : Fin ne → Expert N} {hist 
     {L : Weights ne} {k : Fin (depth N)} (M : MarketAnswer experts k hist L)
     (v : V ↪ Vertex N k) (select : (Fin 64 → V) → Fin ne)
     (h : Bool) (pivot : Pivot N k) (truth : Fin N → ℚ)
-    (hsk : ∀ x, (experts (select x)).skeleton = tupleSkeleton k h (fun j => v (x j)) pivot)
+    (hsk : ∀ x, (experts (select x)).skeleton = localSkeleton h pivot k.isLt (fun j => v (x j)))
     (keeps : ∀ x,
-      ∀ t ∈ (tupleSkeleton k h (fun j => v (x j)) pivot).testsAt ⟨k, M.prices, hist⟩,
+      ∀ t ∈ (localSkeleton h pivot k.isLt (fun j => v (x j))).testsAt ⟨k, M.prices, hist⟩,
         compare (featureValue (experts (select x)).raw t.feature) t.threshold =
         compare (featureValue truth t.feature) t.threshold) :
     ProbeAllocation 64 (fun i => probeSurplus (fun i => truth (rootVertex N k i)) M.prices h
@@ -681,9 +676,9 @@ theorem selectedMarket_gain {N ne : ℕ} {experts : Fin ne → Expert N} {hist :
     {L : Weights ne} {k : Fin (depth N)} (M : MarketAnswer experts k hist L)
     (v : V ↪ Vertex N k) (select : (Fin 64 → V) → Fin ne)
     (h : Bool) (pivot : Pivot N k) (truth : Fin N → ℚ)
-    (hsk : ∀ x, (experts (select x)).skeleton = tupleSkeleton k h (fun j => v (x j)) pivot)
+    (hsk : ∀ x, (experts (select x)).skeleton = localSkeleton h pivot k.isLt (fun j => v (x j)))
     (keeps : ∀ x,
-      ∀ t ∈ (tupleSkeleton k h (fun j => v (x j)) pivot).testsAt ⟨k, M.prices, hist⟩,
+      ∀ t ∈ (localSkeleton h pivot k.isLt (fun j => v (x j))).testsAt ⟨k, M.prices, hist⟩,
         compare (featureValue (experts (select x)).raw t.feature) t.threshold =
         compare (featureValue truth t.feature) t.threshold)
     (labels : Vertex N k → Bool) (x : Fin 64 → V) :
@@ -692,7 +687,7 @@ theorem selectedMarket_gain {N ne : ℕ} {experts : Fin ne → Expert N} {hist :
       Moment.gainQ (fun e i => M.fractions e (some i)) (sides experts)
         (fun i => labelSign (labels i)) (select x) := by
   have hs : sides experts (select x) = labelSign h := by
-    simp only [sides, Market.side, hsk, tupleSkeleton, labelSign]
+    simp only [sides, Market.side, hsk, localSkeleton, labelSign]
   change ∑ i, M.fractions (select x) (some (v i)) * labelAgreement h (labels (v i)) = _
   simp only [Moment.gainQ, hs, mul_assoc, signed_labelAgreement]
   apply sum_over_embedding v
@@ -708,9 +703,9 @@ theorem selected_market_probe_test {N ne : ℕ} {experts : Fin ne → Expert N} 
     {L : Weights ne} {k : Fin (depth N)} (M : MarketAnswer experts k hist L)
     (v : V ↪ Vertex N k) (select : (Fin 64 → V) → Fin ne) (m : V → ℚ)
     (h : Bool) (pivot : Pivot N k) (truth : Fin N → ℚ)
-    (hsk : ∀ x, (experts (select x)).skeleton = tupleSkeleton k h (fun j => v (x j)) pivot)
+    (hsk : ∀ x, (experts (select x)).skeleton = localSkeleton h pivot k.isLt (fun j => v (x j)))
     (keeps : ∀ x,
-      ∀ t ∈ (tupleSkeleton k h (fun j => v (x j)) pivot).testsAt ⟨k, M.prices, hist⟩,
+      ∀ t ∈ (localSkeleton h pivot k.isLt (fun j => v (x j))).testsAt ⟨k, M.prices, hist⟩,
         compare (featureValue (experts (select x)).raw t.feature) t.threshold =
         compare (featureValue truth t.feature) t.threshold)
     (S : Vertex N k → Prop) (live : ∀ j, S (v j))
@@ -868,9 +863,10 @@ theorem recorded_probe_test {R : ℕ} {anchor : Fin N} (hidden : Hidden N R anch
     (v : V ↪ Vertex N k) (select : (Fin 64 → V) → Fin ne) (m : V → ℚ)
     (pivot : Pivot N k) (truth : Fin N → ℚ)
     (hsk : ∀ x,
-      (experts (select x)).skeleton = tupleSkeleton k hidden.positive (fun j => v (x j)) pivot)
+      (experts (select x)).skeleton =
+        localSkeleton hidden.positive pivot k.isLt (fun j => v (x j)))
     (keeps : ∀ x,
-      ∀ t ∈ (tupleSkeleton k hidden.positive (fun j => v (x j)) pivot).testsAt
+      ∀ t ∈ (localSkeleton hidden.positive pivot k.isLt (fun j => v (x j))).testsAt
           ⟨k, event.baseline, snap.history⟩,
         compare (featureValue (experts (select x)).raw t.feature) t.threshold =
         compare (featureValue truth t.feature) t.threshold)
@@ -947,10 +943,10 @@ theorem recorded_state_allocation {R : ℕ} {anchor : Fin N} (hidden : Hidden N 
   let sk (x : Fin 64 → s.active) := localSkeleton hidden.positive s.pivot hlt (fun j => x j)
   let choose (x : Fin 64 → s.active) := sel (sk x)
   have hlo (x) : (experts (choose x)).skeleton =
-      tupleSkeleton k hidden.positive (fun j => v (x j)) s.pivot :=
+      localSkeleton hidden.positive s.pivot k.isLt (fun j => v (x j)) :=
     hsk (sk x) rfl
   have agree (x) :
-      ∀ test ∈ (tupleSkeleton k hidden.positive (fun j => v (x j)) s.pivot).testsAt
+      ∀ test ∈ (localSkeleton hidden.positive s.pivot k.isLt (fun j => v (x j))).testsAt
           ⟨k, (recordedMarket rec).prices, snap.history⟩,
         compare (featureValue (experts (choose x)).raw test.feature) test.threshold =
         compare (featureValue (States.priority hidden) test.feature) test.threshold :=

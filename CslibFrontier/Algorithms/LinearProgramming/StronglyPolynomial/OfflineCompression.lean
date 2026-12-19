@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Poly
 public import CslibFrontier.Init
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
+import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.GCDMonoid.FinsetLemmas
 import Mathlib.Tactic.FieldSimp
@@ -682,15 +683,6 @@ theorem clipping_system_height (F : AffineFamily ι κ) (B E : ℕ) (trueLog : �
   · intro t
     exact ⟨(hb t).1, (hb t).2.trans hu⟩
 
-/-- A rational number's magnitude is bounded by its reduced numerator. -/
-theorem rat_abs_le_num_natAbs (q : ℚ) : |q| ≤ (q.num.natAbs : ℚ) := by
-  have hd : (1 : ℚ) ≤ q.den := by exact_mod_cast q.den_pos
-  calc
-    |q| = (q.num.natAbs : ℚ) / q.den := by
-      rw [Nat.cast_natAbs, Int.cast_abs, ← abs_of_nonneg (by positivity : (0 : ℚ) ≤ q.den),
-        ← abs_div, Rat.num_div_den]
-    _ ≤ _ := div_le_self (by positivity) hd
-
 omit [Fintype ι] in
 /-- Evaluating `F` at a bounded rational generator vector `y` yields height bounds depending only
 on `|κ|`, not on `|ι|`. -/
@@ -706,7 +698,8 @@ theorem AffineFamily.evalRat_height (F : AffineFamily ι κ) (y : κ → ℚ) (u
   have term (j : κ) : |v j| ≤ ((C * H : ℕ) : ℚ) ∧ (v j).den ≤ D * H := by
     constructor
     · rw [show v j = _ by rfl, abs_mul, Nat.cast_mul]
-      have hyabs : |y j| ≤ (H : ℚ) := (rat_abs_le_num_natAbs _).trans (by exact_mod_cast (hy j).1)
+      have hyabs : |y j| ≤ (H : ℚ) :=
+        (Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans (by exact_mod_cast (hy j).1)
       exact mul_le_mul (hc j).1 hyabs (abs_nonneg _) (by positivity)
     · exact (Nat.le_of_dvd (Nat.mul_pos (Rat.den_pos _) (Rat.den_pos _))
         (Rat.mul_den_dvd _ _)).trans (Nat.mul_le_mul (hc j).2 (hy j).2)
@@ -743,7 +736,7 @@ theorem affine_evalRat_height {ι κ : Type*} [Fintype κ] (F : AffineFamily ι 
   have hC : C ≤ P := by dsimp [P]; nlinarith
   have hCY : C * Y ≤ P := by dsimp [P]; nlinarith
   have habs (q : ℚ) {c : ℕ} (h : q.num.natAbs ≤ c) : |q| ≤ (c : ℚ) :=
-    (rat_abs_le_num_natAbs q).trans (by exact_mod_cast h)
+    (Cslib.ForMathlib.Rat.abs_le_natAbs_num q).trans (by exact_mod_cast h)
   obtain ⟨_, hn, hd⟩ := F.evalRat_height y u (fun j => ⟨habs _ (hc j).1, (hc j).2⟩)
     ⟨habs _ ho.1, ho.2⟩ hy
   have hm : Fintype.card κ * (C * Y) + C ≤ (s + 1) * P := by
@@ -795,11 +788,9 @@ theorem offlineValueCap_mono {s t C D Y Z : ℕ} (hst : s ≤ t) (hCD : C ≤ D)
     _ ≤ _ := Nat.pow_le_pow_right (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
       (Nat.add_le_add_right hst 2)
 
-private theorem double_pow (n : ℕ) : 2 * (2 : ℕ) ^ n = 2 ^ (n + 1) := by
-  rw [pow_succ, Nat.mul_comm]
-
-private theorem add_one_le_next_pow {a n : ℕ} (h : a ≤ 2 ^ n) : a + 1 ≤ 2 ^ (n + 1) := by
-  rw [← double_pow]
+/-- Adding `1` to a number at most `2 ^ n` stays within `2 ^ (n + 1)`. -/
+theorem add_one_le_next_pow {a n : ℕ} (h : a ≤ 2 ^ n) : a + 1 ≤ 2 ^ (n + 1) := by
+  rw [pow_succ]
   have := Nat.two_pow_pos n
   omega
 
@@ -824,7 +815,7 @@ private theorem row_le_power (B n k : ℕ) (hn : n + 1 ≤ k) (hb : B + 17 ≤ k
     offlineRowCap B (2 ^ n) ≤ 2 ^ (4 + k * 6) := by
   have he : (2 : ℕ) ^ n ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) (by omega)
   have hc : 2 * (2 : ℕ) ^ n ≤ 2 ^ k :=
-    (double_pow n).le.trans (Nat.pow_le_pow_right (by decide) hn)
+    (pow_succ' 2 n).symm.le.trans (Nat.pow_le_pow_right (by decide) hn)
   have hcap := row_le_envelope B (2 ^ n) (2 ^ k) (Nat.two_pow_pos _) he hc
     (hb.trans k.lt_two_pow_self.le)
   calc
@@ -871,7 +862,7 @@ theorem offlineValueCap_le_two_pow (N : ℕ) :
   let Y := offlinePointCap s (offlineRowCap B E)
   let y := s * s + k * (s + 2) * s
   change (s + 1) * ((C + 1) * (Y + 1)) ^ (s + 2) ≤ 2 ^ (s + 1 + (B + 9 + (y + 1)) * (s + 2))
-  have hC : C + 1 ≤ 2 ^ (B + 9) := add_one_le_next_pow (double_pow (B + 7)).le
+  have hC : C + 1 ≤ 2 ^ (B + 9) := add_one_le_next_pow (pow_succ' 2 (B + 7)).symm.le
   have hY : Y + 1 ≤ 2 ^ (y + 1) :=
     add_one_le_next_pow (offlinePointCap_le_two_pow s (offlineRowCap_le_two_pow B))
   calc
@@ -928,7 +919,7 @@ theorem exists_offline_assignment_of_family {ι κ : Type*} [Fintype ι] [Fintyp
   have hK : 0 < K := by simp only [K, offlineRowCap]; omega
   have hC : 0 < 2 * E := by omega
   have abs_from_num (q : ℚ) {c : ℕ} (h : q.num.natAbs ≤ c) : |q| ≤ (c : ℚ) :=
-    (rat_abs_le_num_natAbs q).trans (by exact_mod_cast h)
+    (Cslib.ForMathlib.Rat.abs_le_natAbs_num q).trans (by exact_mod_cast h)
   have ⟨hA, hb⟩ := clipping_entries_bounds F B η l hC
     (fun u j => ⟨abs_from_num _ (hc u j).1, (hc u j).2⟩)
     (fun u => ⟨abs_from_num _ (ho u).1, (ho u).2⟩)
@@ -1020,7 +1011,7 @@ theorem exists_bounded_minor_log_assignment {R : Type*} [CommRing R] {rD rE N : 
     have hpow := offlineValueCap_le_two_pow N
     have hn' : (f i).num.natAbs ≤ 2 ^ offlineValueBits N := hn.trans hpow
     have hd' : (f i).den ≤ 2 ^ offlineValueBits N := hd.trans hpow
-    exact ⟨(rat_abs_le_num_natAbs _).trans (by exact_mod_cast hn'), hn', hd'⟩
+    exact ⟨(Cslib.ForMathlib.Rat.abs_le_natAbs_num _).trans (by exact_mod_cast hn'), hn', hd'⟩
   · intro a ha
     apply (hclip a ha).trans
     change 17 * (1 / ((2 ^ (B + 7) : ℕ) : ℝ)) ≤ 1 / (2 : ℝ) ^ B
