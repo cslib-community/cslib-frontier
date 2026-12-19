@@ -20,15 +20,22 @@ multi-limb, and packed-boundary Word-RAM programs (`WordSize.BitStream.Programs`
 ## Main definitions
 
 * `Cslib.WordRAM.WordSize.packedWords`, `readBit`, `readWord`, `writeWord`, `TrailingZero`,
-  `PackedMem`, `packMemPrefix` (from `WordSize.BitStream.Layout`).
+  `PackedMem`, `packMemPrefix`: tight bit-stream sizing, bit/word access, and canonical packed
+  memory invariants (from `WordSize.BitStream.Layout`).
 * `Cslib.WordRAM.WordSize.readSliceCode`, `writeSliceCode`, `readWordSingleCode`,
   `writeWordSingleCode`, `limbRegs`, `readWordLimbsCode`, `writeWordLimbsCode`, `packedEndCode`,
-  `maskTailCode`, `clearTailMem` (from `WordSize.BitStream.Programs`).
+  `maskTailCode`, `clearTailMem`: runtime-width `Basis.exact` slice, word, multi-limb, and
+  packed-boundary programs (from `WordSize.BitStream.Programs`).
 
 ## Main results
 
-* Tight sizing, continuous bit-stream, `PackedMem`, and `packMemPrefix` laws in
-  `WordSize.BitStream.Layout`.
-* Store-free and frontier-bounded `ExecBounded` specifications for guarded slices, single-register
-  words, multi-limb words, packed-end, and tail-masking routines in `WordSize.BitStream.Programs`.
+* `packedWords_eq_div_add_ite`, `readWord_writeWord_self`, `readWord_writeWord_of_ne`,
+  `PackedMem.unique`, `PackedMem.write`, `packMemPrefix_spec`: tight sizing, continuous bit-stream,
+  and packed-memory invariants (from `WordSize.BitStream.Layout`).
+* `readSliceCode_execBounded`, `writeSliceCode_execBounded`, `readWordSingleCode_execBounded`,
+  `writeWordSingleCode_execBounded`, `readWordLimbsCode_execBounded`,
+  `writeWordLimbsCode_execBounded`, `readWordSingleCode_storeFree`,
+  `readWordLimbsCode_storeFree`, `packedEndCode_execBounded`, `maskTailCode_execBounded`,
+  `clearTailMem_spec`: store-free and frontier-bounded `ExecBounded` specifications (from
+  `WordSize.BitStream.Programs`).
 -/

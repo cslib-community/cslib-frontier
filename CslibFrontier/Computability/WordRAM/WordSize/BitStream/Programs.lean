@@ -64,12 +64,6 @@ open Cslib.WordRAM.Multiword (radix value Bounded)
 attribute [scoped grind =] Data.set_regs_self Data.set_regs_of_ne Data.comap_regs
   Fin.val_castAdd Fin.val_natAdd
 
-private theorem exists_execBounded_of_wp {r w L T : ℕ} {c : Code .exact r} {x : Data r}
-    {P : Data r → Prop} (hreg : IsRegOnlyCode c) (h : WP w c x fun y t => t ≤ T ∧ P y) :
-    ∃ y : Data r, ExecBounded w L c x y T ∧ P y :=
-  let ⟨y, hy, hp⟩ := WP.exists_execWithin h
-  ⟨y, ExecBounded.of_execWithin_regOnly hreg hy, hp⟩
-
 private theorem execBounded_seq_exists {r w L T₁ T₂ T : ℕ} {c₁ c₂ : Code .exact r}
     {x y : Data r} {P : Data r → Prop}
     (h₁ : ExecBounded w L c₁ x y T₁) (h₂ : ∃ z, ExecBounded w L c₂ y z T₂ ∧ P z)
@@ -129,7 +123,7 @@ private theorem maskSetupCode_execBounded {bOff k w₂ L : ℕ} {x : Data 10}
   have hk₁ : k₁ < w₂ := by omega
   have hsum : ¬k₀ = 0 → 2 ^ (k₀ - 1) + (2 ^ (k₀ - 1) - 1) = 2 ^ k₀ - 1 := fun h => by
     simpa only [Nat.one_shiftLeft] using Nat.two_pow_pred_add_sub_one (Nat.pos_of_ne_zero h)
-  refine exists_execBounded_of_wp (by decide) ?_
+  refine ExecBounded.exists_of_wp_regOnly (by decide) ?_
   unfold BitPackedArray.maskSetupCode
   wram_exec -split [hr5, hr8]
   refine WP.cut (fun y t => t ≤ 3 ∧ y = (x.set 6 (w₂ - bOff)).set 6 k₀) ?_ ?_
@@ -384,7 +378,7 @@ private theorem wideOffsetCode_execBounded {base idx w₁ w₂ L : ℕ} {x : Dat
   have hw₁ : Fits w₂ w₁ := hr9 ▸ hx.1 9
   have hw₂f : Fits w₂ w₂ := fits_self w₂
   have hbo : ((idx % w₂) * (w₁ % w₂)) % w₂ = wideBitOffset w₁ w₂ idx := rfl
-  refine exists_execBounded_of_wp (by decide) ?_
+  refine ExecBounded.exists_of_wp_regOnly (by decide) ?_
   wram_exec [wideOffsetCode, hr0, hr1, hr9, hw₂f, hidx, hw₁, hrmod, h1, h2, h3, h4, hw_def, hbo]
   wram_simp [hr0, hr1, hr9, wideWordOffset_eq_mul_div hw₂, wideBitOffset_eq_mul_mod]
 
@@ -614,15 +608,14 @@ private theorem readBit_writeBitSlice {base wOff bOff k w₂ : ℕ} (hb : bOff <
     rw [readBit_eq_testBit hw₂, ← htb]
   · rw [ite_eq_right h, readBit, readBit,
       BitPackedArray.readBitSlice_writeBitSlice_of_disjoint hb (Nat.mod_lt bit hw₂) ?_ mem val]
-    rw [Nat.div_add_mod']
-    omega
+    stride_omega
 
 private theorem minRem_execBounded {d rem w₂ L : ℕ} {x : Data (14 + d)}
     (hr11 : x.regs (hreg d 11) = rem) (hr12 : x.regs (hreg d 12) = w₂ / 2) :
     ∃ y : Data (14 + d), ExecBounded w₂ L (minRemCode d) x y 4 ∧
       y.mem = x.mem ∧ y.regs (hreg d 9) = min rem (w₂ / 2) ∧
       ∀ g : Fin (14 + d), g ≠ hreg d 9 → y.regs g = x.regs g := by
-  refine exists_execBounded_of_wp (by simp [minRemCode, IsRegOnlyCode, IsRegOnlyOp]) ?_
+  refine ExecBounded.exists_of_wp_regOnly (by simp [minRemCode, IsRegOnlyCode, IsRegOnlyOp]) ?_
   wram_exec [minRemCode, hr11, hr12]
   · exact ⟨rfl, by wram_simp [Nat.min_eq_right hc.le], fun g hg => by wram_simp⟩
   · exact ⟨rfl, by wram_simp [Nat.min_eq_left (Nat.le_of_not_lt hc)], fun g hg => by wram_simp⟩
@@ -654,7 +647,7 @@ private theorem advanceCursor_execBounded {d base S w₁ w₂ pos rem : ℕ} {x 
   have hge_cur : w₂ ≤ pos % w₂ + chunk →
       (pos + chunk) / w₂ = pos / w₂ + 1 ∧ (pos + chunk) % w₂ = pos % w₂ + chunk - w₂ := fun _ =>
     ⟨by stride_omega, by stride_omega⟩
-  refine exists_execBounded_of_wp
+  refine ExecBounded.exists_of_wp_regOnly
     (by simp [advanceCursorCode, IsRegOnlyCode, IsRegOnlyOp, Op.exactBin]) ?_
   wram_exec [advanceCursorCode, hr3, hr5, hr9, hr11, hr13, hsub_fit, hsum_lt, h1f]
   case hfit =>
@@ -1076,7 +1069,7 @@ theorem packedEndCode_execBounded {base N w₁ w₂ L : ℕ} {x : Data 10} (hw�
   have h1f : Fits w₂ 1 := Nat.one_lt_two_pow (by omega)
   unfold packedEndCode
   refine execBounded_seq_exists (T₂ := 5) h1 ?_ (by decide)
-  refine exists_execBounded_of_wp (by decide) ?_
+  refine ExecBounded.exists_of_wp_regOnly (by decide) ?_
   wram_exec [h3, h5, h1f]
   · wram_simp [hm₁, h0, h1', h9, h3, h5]
     rw [hpe, ite_eq_right (by omega), Nat.add_assoc]
