@@ -14,7 +14,8 @@ import CslibFrontier.Computability.Languages.Code.ShuffleCodes
 -/
 
 register_result "shuffle-codes-of-index-n" where
-  title := "Shuffle codes of index n: inclusions, hypercodes, and finiteness of regular ones"
+  title := "Shuffle codes of index n: inclusions, hypercodes, and finiteness of regular and \
+    context-free codes"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
@@ -51,6 +52,7 @@ register_result "shuffle-codes-of-index-n" where
     Cslib.Language.IsShuffleFree.isOutfixFree_of_pShuffle,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_sShuffle,
     Cslib.Language.IsShuffleFree.isOutfixFree_of_iShuffle,
+    Cslib.Language.IsShuffleFree.isOutfixFree_of_oShuffle,
     Cslib.Language.IsShuffleFree.oShuffle_two_of_pShuffle,
     Cslib.Language.IsShuffleFree.oShuffle_two_of_sShuffle,
     Cslib.Language.IsShuffleFree.oShuffle_two_of_iShuffle,

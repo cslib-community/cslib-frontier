@@ -7,8 +7,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.Code.Finiteness
+public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import Mathlib.Computability.ContextFreeGrammar
+public import Mathlib.Computability.DFA
+import CslibFrontier.Computability.Languages.Code.Finiteness
 import CslibFrontier.Computability.Languages.ContextFreePumping
 import Mathlib.Data.Set.Finite.List
 
@@ -24,22 +26,50 @@ of *shuffle codes of index `n`*. A language is an `iₙ`-, `oₙ`-, `pₙ`- or `
 * `pₙ`: `u = u₁ ⋯ uₙ`, `v = u₁ v₁ ⋯ uₙ vₙ`;
 * `sₙ`: `u = u₁ ⋯ uₙ`, `v = v₁ u₁ ⋯ vₙ uₙ`.
 
-Here each insertion is encoded by the list of pairs it interleaves (`weave`). We prove:
+Here each insertion is encoded by the list of pairs it interleaves (`weave`). The languages here
+may contain the empty word, following the repository's convention for `IsPrefixFree` and the
+other freeness predicates.
 
-* the index-`1` classes are the prefix, suffix, infix and outfix codes;
-* the classes shrink as `n` grows, `iₙ`-codes are `pₙ`- and `sₙ`-codes, `oₙ`-codes are `pₙ`- and
-  `sₙ`-codes, `oₙ₊₁`-codes are `iₙ`-codes and `iₙ₊₁`-codes are `oₙ`-codes (the inclusions of
-  Fig. 6.1);
-* for `n ≥ 2` every shuffle code of index `n` is an outfix code, so over a finite alphabet a
-  regular shuffle code of index `n ≥ 2` is finite (Theorem 6.2(b));
-* for `n ≥ 3` every shuffle code of index `n` is an `o₂`-code, and pumping a context-free
-  language yields `o₂`-insertions, so over a finite alphabet a context-free `o₂`-code, or a
-  context-free shuffle code of index `n ≥ 3`, is finite (Theorem 6.2(c), (d));
-* hypercodes are exactly the languages that are `iₙ`-codes for every `n`, that is,
-  `D_h = ⋃ₙ D_{iₙ}` (definition `(C_h)`).
+## Main definitions
 
-The languages here may contain the empty word, following the repository's convention for
-`IsPrefixFree` and the other freeness predicates.
+* `Cslib.Language.weave`: interleaving of a list of word pairs.
+* `Cslib.Language.PShuffle`, `Cslib.Language.SShuffle`, `Cslib.Language.IShuffle`,
+  `Cslib.Language.OShuffle`: the `pₙ`-, `sₙ`-, `iₙ`- and `oₙ`-insertion relations of index `n`.
+* `Cslib.Language.IsShuffleFree`: freeness of a language for an insertion relation.
+
+## Main results
+
+* `Cslib.Language.isShuffleFree_pShuffle_one_iff`,
+  `Cslib.Language.isShuffleFree_sShuffle_one_iff`,
+  `Cslib.Language.isShuffleFree_iShuffle_one_iff`,
+  `Cslib.Language.isShuffleFree_oShuffle_one_iff`: the index-`1` classes are the prefix, suffix,
+  infix and outfix codes.
+* `Cslib.Language.IsShuffleFree.pShuffle_of_iShuffle`,
+  `Cslib.Language.IsShuffleFree.sShuffle_of_iShuffle`,
+  `Cslib.Language.IsShuffleFree.pShuffle_of_oShuffle`,
+  `Cslib.Language.IsShuffleFree.sShuffle_of_oShuffle`,
+  `Cslib.Language.IsShuffleFree.iShuffle_of_oShuffle_succ`,
+  `Cslib.Language.IsShuffleFree.oShuffle_of_iShuffle_succ`: the inclusions of Fig. 6.1 (together
+  with monotonicity in `n` via `*_of_succ`).
+* `Cslib.Language.IsShuffleFree.finite_of_pShuffle`,
+  `Cslib.Language.IsShuffleFree.finite_of_sShuffle`,
+  `Cslib.Language.IsShuffleFree.finite_of_iShuffle`,
+  `Cslib.Language.IsShuffleFree.finite_of_oShuffle`: over a finite alphabet, every regular shuffle
+  code of index `n ≥ 2` (`n ≥ 1` for `oₙ`) is finite (Theorem 6.2(b)).
+* `Cslib.Language.IsShuffleFree.finite_of_oShuffle_two_of_isContextFree`,
+  `Cslib.Language.IsShuffleFree.finite_of_pShuffle_of_isContextFree`,
+  `Cslib.Language.IsShuffleFree.finite_of_sShuffle_of_isContextFree`,
+  `Cslib.Language.IsShuffleFree.finite_of_iShuffle_of_isContextFree`,
+  `Cslib.Language.IsShuffleFree.finite_of_oShuffle_of_isContextFree`: over a finite alphabet,
+  every context-free `o₂`-code, and every context-free shuffle code of index `n ≥ 3`, is finite
+  (Theorem 6.2(c), (d)).
+* `Cslib.Language.isHypercode_iff_forall_isShuffleFree_iShuffle`: hypercodes are exactly the
+  languages that are `iₙ`-codes for every `n`, i.e., `D_h = ⋃ₙ D_{iₙ}` (definition `(C_h)`).
+
+## References
+
+* [H. Jürgensen, S. Konstantinidis, *Codes*][JurgensenKonstantinidis1997], in *Handbook of Formal
+  Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
 @[expose] public section
@@ -234,34 +264,20 @@ theorem IShuffle.oShuffle_succ {n : ℕ} {u v : List α} (h : IShuffle n u v) :
   obtain ⟨x, qs, hl, -, hs, hw⟩ := exists_shift ps
   exact ⟨[], (v₀, x) :: qs, by simp [hl], by simp [← hs], by simp [hw]⟩
 
-theorem OShuffle.iShuffle_succ {n : ℕ} {u v : List α} (h : OShuffle n u v) :
-    IShuffle (n + 1) u v := by
-  obtain ⟨u₀, ps, rfl, rfl, rfl⟩ := h
-  obtain ⟨qs, hl, hf, hw⟩ := exists_unshift u₀ ps
-  exact ⟨[], qs, hl, hf.symm, by simp [hw]⟩
-
 theorem OShuffle.pShuffle_succ {n : ℕ} {u v : List α} (h : OShuffle n u v) :
     PShuffle (n + 1) u v := by
   obtain ⟨u₀, ps, rfl, rfl, rfl⟩ := h
   obtain ⟨qs, hl, hf, hw⟩ := exists_unshift u₀ ps
   exact ⟨qs, hl, hf.symm, hw.symm⟩
 
+theorem OShuffle.iShuffle_succ {n : ℕ} {u v : List α} (h : OShuffle n u v) :
+    IShuffle (n + 1) u v :=
+  h.pShuffle_succ.iShuffle
+
 theorem OShuffle.sShuffle_succ {n : ℕ} {u v : List α} (h : OShuffle n u v) :
     SShuffle (n + 1) u v := by
   obtain ⟨u₀, ps, rfl, rfl, rfl⟩ := h
   exact ⟨([], u₀) :: ps, rfl, by simp, by simp⟩
-
-/-- An outfix insertion `u₀ u₁ ↦ u₀ v₁ u₁` is a prefix insertion of index `2`. -/
-theorem OShuffle.pShuffle_two {u v : List α} (h : OShuffle 1 u v) : PShuffle 2 u v := by
-  obtain ⟨u₀, ps, hl, rfl, rfl⟩ := h
-  obtain ⟨⟨a, b⟩, rfl⟩ := List.length_eq_one_iff.mp hl
-  exact ⟨[(u₀, a), (b, [])], rfl, by simp, by simp⟩
-
-/-- An outfix insertion `u₀ u₁ ↦ u₀ v₁ u₁` is a suffix insertion of index `2`. -/
-theorem OShuffle.sShuffle_two {u v : List α} (h : OShuffle 1 u v) : SShuffle 2 u v := by
-  obtain ⟨u₀, ps, hl, rfl, rfl⟩ := h
-  obtain ⟨⟨a, b⟩, rfl⟩ := List.length_eq_one_iff.mp hl
-  exact ⟨[([], u₀), (a, b)], rfl, by simp, by simp⟩
 
 /-! ### Inclusions among the code classes (Fig. 6.1) -/
 
@@ -308,12 +324,12 @@ theorem IsShuffleFree.oShuffle_of_iShuffle_succ (h : IsShuffleFree (IShuffle (n 
 /-- For `n ≥ 2`, a `pₙ`-code is an outfix code. -/
 theorem IsShuffleFree.isOutfixFree_of_pShuffle (hn : 2 ≤ n)
     (h : IsShuffleFree (PShuffle n) L) : IsOutfixFree L :=
-  isShuffleFree_oShuffle_one_iff.mp <| h.of_le fun _ _ huv => huv.pShuffle_two.mono hn
+  isShuffleFree_oShuffle_one_iff.mp <| h.of_le fun _ _ huv => huv.pShuffle_succ.mono hn
 
 /-- For `n ≥ 2`, an `sₙ`-code is an outfix code. -/
 theorem IsShuffleFree.isOutfixFree_of_sShuffle (hn : 2 ≤ n)
     (h : IsShuffleFree (SShuffle n) L) : IsOutfixFree L :=
-  isShuffleFree_oShuffle_one_iff.mp <| h.of_le fun _ _ huv => huv.sShuffle_two.mono hn
+  isShuffleFree_oShuffle_one_iff.mp <| h.of_le fun _ _ huv => huv.sShuffle_succ.mono hn
 
 /-- For `n ≥ 2`, an `iₙ`-code is an outfix code. -/
 theorem IsShuffleFree.isOutfixFree_of_iShuffle (hn : 2 ≤ n)
