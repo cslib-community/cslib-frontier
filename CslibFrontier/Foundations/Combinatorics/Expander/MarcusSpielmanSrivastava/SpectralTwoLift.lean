@@ -13,7 +13,6 @@ public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
