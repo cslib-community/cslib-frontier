@@ -1385,7 +1385,7 @@ theorem stabilizer_to_classical_quad_corr {n : ℕ} (f : (Fin n → ZMod 2) → 
   rw [hcoef]; exact hcorr
 
 /-- **Algebraic ascent bound for TR26-360 Theorem 5.1 (`thm:QGL`, §5.7)**:
-if `φ_t` is reached by `t` `γ`-ascent steps (`γ = 1 / 2 + ε ^ 2`, `0 < ε`) starting from
+if `φ_t` is reached by `t` `γ`-ascent steps (`γ = 1 / 2 + ε ^ 2`) starting from
 a max-correlating quadratic `p*` (`|⟨f, (-1)^{p*}⟩| = M*`), so that
 `‖innerF2 f φ_t‖² ≥ γ^(-t) * M*²`, `t ≥ n - d + nc`, and `t * (2 ε²) ≤ ε / 2`, then converting
 `φ_t` to a global quadratic `q` via `lem:quad-query` yields `|𝔼_x f(x) (-1)^{q(x)}| ≥ M* - ε / 2`.
@@ -1394,7 +1394,7 @@ a max-correlating quadratic `p*` (`|⟨f, (-1)^{p*}⟩| = M*`), so that
 theorem local_maximizer_ascent_quad_approx {n t : ℕ} {f : (Fin n → ZMod 2) → ℂ}
     (V : Submodule (ZMod 2) (Fin n → ZMod 2)) [DecidablePred fun y => y ∈ V]
     (w c : Fin n → ZMod 2) {q₀ : (Fin n → ZMod 2) → ZMod 2} (hq₀ : boolAlgDeg q₀ ≤ 2)
-    {Mstar ε : ℝ} (hM0 : 0 ≤ Mstar) (hM1 : Mstar ≤ 1) (hε0 : 0 < ε)
+    {Mstar ε : ℝ} (hM1 : Mstar ≤ 1)
     (ht_ge : n - Module.finrank (ZMod 2) V + (if c = 0 then 0 else 1) ≤ t)
     (ht_le : (t : ℝ) * (2 * ε ^ 2) ≤ ε / 2)
     (hascent :
@@ -1415,8 +1415,10 @@ theorem local_maximizer_ascent_quad_approx {n t : ℕ} {f : (Fin n → ZMod 2) �
     else 0
   obtain ⟨q, hq, hcorr⟩ := stabilizer_to_classical_quad_corr f V w c hq₀
   refine ⟨q, hq, ?_⟩
-  by_cases hε2 : ε ≤ 2
-  · have h1 : (1 / Real.sqrt ((2 : ℝ) ^ t)) * ‖innerF2 f φ‖ ≤
+  have hε0 : 0 ≤ ε := by nlinarith [sq_nonneg ε, Nat.cast_nonneg (α := ℝ) t]
+  by_cases hreg : 0 ≤ Mstar ∧ ε ≤ 2
+  · rcases hreg with ⟨hM0, hε2⟩
+    have h1 : (1 / Real.sqrt ((2 : ℝ) ^ t)) * ‖innerF2 f φ‖ ≤
         ‖𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q x)‖ :=
       le_trans (mul_le_mul_of_nonneg_right
         (one_div_le_one_div_of_le (by positivity)
@@ -1450,7 +1452,8 @@ theorem local_maximizer_ascent_quad_approx {n t : ℕ} {f : (Fin n → ZMod 2) �
         _ ≤ 1 * Mstar ^ 2 := mul_le_mul_of_nonneg_right hbern (sq_nonneg _)
         _ = Mstar ^ 2 := one_mul _
     nlinarith
-  · linarith [norm_nonneg (𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q x))]
+  · rcases not_and_or.mp hreg with hM0 | hε2 <;>
+      linarith [norm_nonneg (𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q x))]
 
 /-! ### Concrete finite-dimensional witness -/
 
