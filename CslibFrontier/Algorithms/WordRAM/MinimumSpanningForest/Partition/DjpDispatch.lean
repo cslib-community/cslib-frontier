@@ -601,7 +601,7 @@ theorem partDjpPopped_spec
     rw [partDjpDispatchSafe_def]
     dsimp only [d, PartLayout.toEnv]
     exact ⟨L.h16, he_lt_fr, hu_eq.symm ▸ hu_fr, hv_eq.symm ▸ hv_fr,
-      by simpa only [hu_eq, hv_eq, msf_part_simps] using h⟩
+      by simpa only [hu_eq, hv_eq, PartLayout.toEnv] using h⟩
   by_cases hboth : cu = cid ∧ cv = cid
   · obtain ⟨W', hpot', hrank'⟩ := partDjpPopped_internal W hincur₀_ne hcont hpop_h it₀ roots₁ s₁
       hpop_props hs1_fr hs1_mod hsh1 hperm1 hent1 eIdx he_id hboth.1 hboth.2
@@ -629,17 +629,18 @@ theorem partDjpPopped_spec
               (show L.es[it₀.val]'(he_id ▸ eIdx.isLt) = L.es[eIdx.val]'eIdx.isLt
                 from getElem_congr_idx he_id) ▸ hcross⟩⟩ with
         ⟨hadd_safe, hadd_vh, hadd_fr, hadd_mod, W', hpot', hrank'⟩
-      obtain ⟨r_add, s_add, c_add, hr_add, hs_add, hc_add, hadd_ft⟩ := partStageTriple hadd_vh
+      obtain ⟨r_add, s_add, hr_add, hs_add, hadd_ft, -⟩ :=
+        (FramedTriple.univ_of_realization hadd_vh le_rfl rfl rfl).exists_eq
       obtain ⟨hvh, hcost, -, hres, hst⟩ := (framedTriple_iff_realization (w := w) (s := s₁)
-        (p := partDjpDispatch d) (c := c_add + 4) (S := Set.univ)
-        (Q := fun r t => r = r_add ∧ t = s_add)).mp (by
+        (p := partDjpDispatch d) (S := Set.univ) (Q := fun r t => r = r_add ∧ t = s_add)).mp (by
         rw [partDjpDispatch_def]
         dsimp only [d, PartLayout.toEnv, cu, cv] at hadd_ft hboth hv_if ⊢
         framed_triple [hu_eq, hv_eq, hboth, hv_if])
       refine ⟨hsafe fun _ => hv_if ▸ hadd_safe,
         hvh, hst.symm ▸ hs_add ▸ hadd_fr, fun x hx => hst.symm ▸ hs_add ▸ hadd_mod x hx, ?_⟩
       rw [hres, hst, ← hr_add, ← hs_add]
-      exact ⟨W', by cast_linarith, hrank'⟩
+      dsimp only [PartLayout.toEnv] at hpot' ⊢
+      exact ⟨W', by cast_linarith only [hcost, hpot'], hrank'⟩
     by_cases hcu : cu = cid
     · exact hstep_vout (L.es[eIdx.val]'eIdx.isLt).u (L.es[eIdx.val]'eIdx.isLt).v
         (djpWitness_mem_of_inCur_cid W hincur₀_ne _ ((hagree_s1.2 _ (by omega)).symm.trans hcu))

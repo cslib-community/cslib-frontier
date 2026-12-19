@@ -255,7 +255,7 @@ private theorem partOuterStep_spec {w n : ℕ} (L : PartLayout w n) (t : ℕ) (h
   have ha1_fit : Fits w (a.u + 1) := by fits [L.hfit_end]
   by_cases hd0 : s.mem (L.bufBase + a.u) ≠ 0
   · refine ⟨(partOuterStepSafe_def ..).mpr ⟨L.h16, ha1_fit, hdead_lt, (absurd · hd0)⟩, 1, ?_⟩
-    simp only [partOuterStep_def, msf_part_simps]
+    simp only [partOuterStep_def, PartLayout.toEnv]
     framed_triple [ite_eq_left hd0]
     exact ⟨⟨rounds, treeIndexedAll, { W with
       ha_u := rfl
@@ -267,8 +267,8 @@ private theorem partOuterStep_spec {w n : ℕ} (L : PartLayout w n) (t : ℕ) (h
     hcsr hin (fun _ _ => rfl) (fun _ _ => rfl) W.hincur_le (not_ne_iff.mp hd0) (fun _ _ => rfl)
     hsimp_g W.hnc_dead W.htLen_dead W.hcl_dead W.hclaim_card W.hcap_rem
   obtain ⟨hcl_bound, hmod_step, h_s'_agree⟩ := prefix_agree_of_round R
-  obtain ⟨a', s', c', h_a', h_s', hc', hft_r⟩ :=
-    partStageTriple_frame (S := outerModSet L) R.validHistory R.frontier_eq hmod_step
+  obtain ⟨a', s', h_a', h_s', hft_r, -⟩ := (FramedTriple.of_realization (S := outerModSet L)
+    R.validHistory R.frontier_eq hmod_step).exists_eq
   simp only [h_a', h_s'] at R hcl_bound h_s'_agree
   have hed_eq := R.edgeState_cases W.hedge_le
   have hprev_dead : prevVerts rounds rounds.length = deadVerts L s.mem :=
@@ -277,8 +277,9 @@ private theorem partOuterStep_spec {w n : ℕ} (L : PartLayout w n) (t : ℕ) (h
     Finset.mem_filter.mpr ⟨Finset.mem_univ _, (W.hdead_iff x).mpr ⟨_, List.getElem_mem hj, hx⟩⟩
   have hdeadSet' : deadVerts L s'.mem = deadVerts L s.mem ∪ R.round.verts :=
     Finset.ext fun x => by by_cases hx : x ∈ R.round.verts <;> simp [R.dead_update x, hx, deadVerts]
-  refine ⟨(partOuterStepSafe_def ..).mpr ⟨L.h16, ha1_fit, hdead_lt, fun _ => R.safe⟩, c' + 1, ?_⟩
-  simp only [partOuterStep_def, msf_part_simps]
+  refine ⟨(partOuterStepSafe_def ..).mpr ⟨L.h16, ha1_fit, hdead_lt, fun _ => R.safe⟩,
+    memoryCost (partRunRound (L.toEnv, a)) s + 1, ?_⟩
+  simp only [partOuterStep_def, PartLayout.toEnv]
   framed_triple [ite_eq_right hd0]
   refine ⟨⟨rounds ++ [R.round], treeIndexedAll ++ R.treeIndexed,
       { ha_u := R.vertex_succ, hrounds_len := by simp [W.hrounds_len, R.numComps_succ]
@@ -316,7 +317,7 @@ private theorem partOuterStep_spec {w n : ℕ} (L : PartLayout w n) (t : ℕ) (h
           fun q hq _ hr' e he =>
             let ⟨eIdx, h1, he0⟩ := R.treeEdge_source (List.mem_singleton.mp hr' ▸ he)
             h1 ▸ W.huncorr q hq eIdx he0⟩ }⟩,
-    outerPot_step_le (by simpa only [← hc', outerPotFn, msf_part_simps, hdeadSet'] using R.cost)
+    outerPot_step_le (by simpa only [outerPotFn, PartLayout.toEnv, hdeadSet'] using R.cost)
       R.liftLen_eq hcl_bound⟩
   · rcases getElem_append_singleton_cases i.isLt with ⟨hi_old, hget⟩ | ⟨hi_eq, hget⟩
     · obtain ⟨hce, hcl⟩ := outerInv_take_sum_le W ⟨i.val, hi_old⟩
@@ -608,10 +609,11 @@ theorem partitionProg_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge 
     simp [h16, hwf, validHistory_pure w s _, HoldsIndexedEdges, Function.Surjective,
       show PartitionRoundMeta maxsize 0 0 [] s.mem from by constructor <;> exact fun i => i.elim0]
   have hsetup := partSetup_spec h16 hwf (Nat.pos_of_ne_zero hn0) hmax_pos hin hin_lt hfit
-  obtain ⟨⟨env, sh⟩, s₁, c1, h_setup, h_s1, hc1, hft1⟩ := partStageTriple hsetup.2.1
+  obtain ⟨⟨env, sh⟩, s₁, h_setup, h_s1, hft1, -⟩ :=
+    (FramedTriple.univ_of_realization hsetup.2.1 le_rfl rfl rfl).exists_eq
   obtain ⟨hsafe1, -, hcost1, -, -, -, -, hs_bb, hs_h, hs1_fr, -, hfr1_mem, hin1, hcsr1,
     hsh1, hz1, hz2, L, hL_env, rfl, rfl, rfl, -, -, hL_it, hL_nd, -, hL_init⟩ :=
-    by simpa only [h_setup, h_s1, hc1] using hsetup
+    by simpa only [h_setup, h_s1] using hsetup
   subst hL_env
   obtain rfl : sh = L.emptySH 0 0 := by rw [PartLayout.emptySH, hs_h, hL_it, hL_nd]
   dsimp only [PartLayout.toEnv] at hs_bb hs1_fr
@@ -661,7 +663,7 @@ theorem partitionProg_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge 
   dsimp only
   exact ⟨(partitionProgSafe_def ..).mpr ⟨h16, fun _ => by
       simp only [h_setup, h_s1, PartLayout.emptySH, h_res, h_s2]
-      simp only [msf_part_simps, h_s3]
+      simp only [PartLayout.toEnv, h_s3]
       exact ⟨by fits [L.hfit_end], hsafe1, hsafe2, hsafe3, by linarith only [htl_le_n, hs3_fr'],
         L.hfit_end.of_le (by linarith only [htl_le_n, hs3_fr']),
         fun j hj => htree_s3.endpoints_lt j (W.htLen ▸ hj)⟩⟩,

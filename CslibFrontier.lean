@@ -6231,7 +6231,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Pad
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Leaf
 public import CslibFrontier.Logics.Propositional.Frege
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Initial
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Init
 public import CslibFrontier.Computability.Communication.DenseRestriction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Reindex
 public import CslibFrontier.Algorithms.Lean.KMP.Search

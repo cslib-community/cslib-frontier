@@ -54,26 +54,6 @@ open scoped PartLayout
 
 /-! ## Soft-Heap Forest, CSR, Memory Framing, and Dynamic-DJP Helpers -/
 
-/-- Names the realization result, final state, and cost of a sub-program together with a framed
-triple fixing them, for composing sequential stages via `framed_triple`. -/
-theorem partStageTriple {α : Type} {w : ℕ} {s : Memory.State} {p : Memory.Prog α}
-    (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p)) :
-    ∃ r t c, (Memory.spec 0).clientResult s p = r ∧ (Memory.spec 0).clientState s p = t ∧
-      memoryCost p s = c ∧ FramedTriple w s p c Set.univ fun r' t' => r' = r ∧ t' = t :=
-  ⟨_, _, _, rfl, rfl, rfl, FramedTriple.univ_of_realization hv le_rfl rfl rfl⟩
-
-/-- Names the realization result, final state, and cost of a frontier-preserving sub-program
-together with a framed triple over `S` fixing them, for composing sequential stages via
-`framed_triple`. -/
-theorem partStageTriple_frame {α : Type} {w : ℕ} {s : Memory.State} {p : Memory.Prog α}
-    {S : Set ℕ}
-    (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
-    (hfr : ((Memory.spec 0).clientState s p).frontier = s.frontier)
-    (hmod : ∀ x, ((Memory.spec 0).clientState s p).mem x ≠ s.mem x → x ∈ S) :
-    ∃ r t c, (Memory.spec 0).clientResult s p = r ∧ (Memory.spec 0).clientState s p = t ∧
-      memoryCost p s = c ∧ FramedTriple w s p c S fun r' t' => r' = r ∧ t' = t :=
-  ⟨_, _, _, rfl, rfl, rfl, FramedTriple.of_realization hv hfr hmod⟩
-
 /-- Item membership in `forestItems roots` iff paired with some corrupted key in
 `forestEntries roots`. -/
 private theorem mem_forestItems_iff {it : SHItem} {roots : List SHTree} :
@@ -158,7 +138,7 @@ theorem mem_eq_of_modifies_frontier {α : Type} {w : ℕ} {S : Set ℕ} {s : Mem
   D.root :: (List.finRange D.numSteps).map D.vOut
 
 /-- Length of `djpVertsList D` equals `D.numSteps + 1`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem djpVertsList_length {n : ℕ} (D : DynamicDJPTree n) :
     (djpVertsList D).length = D.numSteps + 1 := by
   simp [djpVertsList]
@@ -181,7 +161,6 @@ private theorem mem_djpVerts_iff_mem_list {n : ℕ} (D : DynamicDJPTree n) :
         fun h => .inl (congrArg D.vOut (Fin.ext h))
 
 /-- Membership in `djpVertsList D` iff membership in `D.treeVerts D.numSteps`. -/
-@[msf_part_simps, scoped grind =]
 theorem mem_djpVertsList_iff {n : ℕ} (D : DynamicDJPTree n) (x : Fin n) :
     x ∈ djpVertsList D ↔ x ∈ D.treeVerts D.numSteps := by
   rw [mem_djpVerts_iff_mem_list D D.numSteps le_rfl x]
@@ -206,8 +185,6 @@ theorem djp_numSteps_add_one_le {n : ℕ} (D : DynamicDJPTree n) :
     _ ≤ (Finset.univ : Finset (Fin n)).card := Finset.card_le_univ _
     _ = n := Fintype.card_fin n
 
-scoped grind_pattern djp_numSteps_add_one_le => D.numSteps
-
 /-- `djpVertsList D` has no duplicate vertices. -/
 theorem djpVertsList_nodup {n : ℕ} (D : DynamicDJPTree n) :
     (djpVertsList D).Nodup := by
@@ -224,7 +201,6 @@ theorem djpVertsList_nodup {n : ℕ} (D : DynamicDJPTree n) :
     (hk.symm ▸ (mem_djpVerts_iff_mem_list D k.val k.isLt.le D.root).mpr (.inl rfl))
 
 /-- `(k + 1)`-th entry of `djpVertsList D` is `D.vOut k`. -/
-@[msf_part_simps, scoped grind =]
 theorem djpVertsList_getElem_succ {n : ℕ} (D : DynamicDJPTree n) (k : Fin D.numSteps) :
     (djpVertsList D)[k.val + 1]'(by rw [djpVertsList_length]; omega) = D.vOut k := by
   simp [djpVertsList]
@@ -285,7 +261,7 @@ theorem djpVerts_extend_eq {n : ℕ} (D : DynamicDJPTree n) (vOut : Fin n) :
     · exact hfut ⟨s.val, hs_lt⟩ hcross
 
 /-- Step count projection of `extendDJP`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem extendDJP_numSteps {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n) (wPop : ℕ)
     (vIn vOut : Fin n) (hew hm hvin hvout hfut) :
     (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).numSteps = D.numSteps + 1 := rfl
@@ -307,7 +283,6 @@ theorem extendDJP_vOut {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n) (wPo
       if hk : k.val < D.numSteps then D.vOut ⟨k.val, hk⟩ else vOut := rfl
 
 /-- Prefix vertex sets of `extendDJP` agree with `D` for `k ≤ D.numSteps`. -/
-@[scoped grind =]
 theorem extendDJP_treeVerts_le {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n)
     (wPop : ℕ) (vIn vOut : Fin n) (hew hm hvin hvout hfut) (k : ℕ) (hk : k ≤ D.numSteps) :
     (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).treeVerts k = D.treeVerts k :=
@@ -336,7 +311,6 @@ theorem djpVertsList_extend_getElem {n : ℕ} (D : DynamicDJPTree n) (e : Indexe
     simp
 
 /-- Final vertex set of `extendDJP` inserts `vOut` into `D.treeVerts D.numSteps`. -/
-@[msf_part_simps, scoped grind =]
 theorem extendDJP_treeVerts_succ {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n)
     (wPop : ℕ) (vIn vOut : Fin n) (hew hm hvin hvout hfut) :
     (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).treeVerts (D.numSteps + 1) =
@@ -347,7 +321,7 @@ theorem extendDJP_treeVerts_succ {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEd
     (extendDJP_treeVerts_le D e wPop vIn vOut hew hm hvin hvout hfut D.numSteps le_rfl)
 
 /-- Tree edge list of `extendDJP` appends `e.toWeighted` to `D.treeEdges`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem extendDJP_treeEdges {n : ℕ} (D : DynamicDJPTree n) (e : IndexedEdge n)
     (wPop : ℕ) (vIn vOut : Fin n) (hew hm hvin hvout hfut) :
     (extendDJP D e wPop vIn vOut hew hm hvin hvout hfut).treeEdges =
@@ -429,17 +403,17 @@ theorem partCopyIndexedEdge_spec {w srcBase dstBase srcIdx dstIdx : ℕ} {s : Me
   obtain ⟨-, hvh_w, hc_w, hfr_w, hwf_w, hmod_w, h0, h1, h2, h3⟩ := partWriteStride4_spec h16 hwf
     (hwf.mem_fits (srcBase + 4 * srcIdx)) (hwf.mem_fits (srcBase + 4 * srcIdx + 1))
     (hwf.mem_fits (srcBase + 4 * srcIdx + 2)) (hwf.mem_fits (srcBase + 4 * srcIdx + 3)) hd_lt
-  obtain ⟨_, s_w, c_w, -, hs_w, hc_w', hft_w⟩ := partStageTriple hvh_w
-  rw [hc_w] at hc_w'
-  subst c_w
+  have hft_w := FramedTriple.of_realization (S := Set.univ) hvh_w hfr_w fun _ _ => trivial
   obtain ⟨hvh, hc, -, hst⟩ := (framedTriple_iff_realization (w := w) (s := s) (c := 8)
     (p := partCopyIndexedEdge ⟨srcBase, dstBase, srcIdx, dstIdx⟩) (S := Set.univ)
-    (Q := fun _ t => t = s_w)).mp (by
+    (Q := fun _ t => t = (Memory.spec 0).clientState s (partWriteStride4 ⟨dstBase, dstIdx,
+      s.mem (srcBase + 4 * srcIdx), s.mem (srcBase + 4 * srcIdx + 1),
+      s.mem (srcBase + 4 * srcIdx + 2), s.mem (srcBase + 4 * srcIdx + 3)⟩))).mp (by
     rw [partCopyIndexedEdge_def]
     framed_triple)
   refine ⟨(partCopyIndexedEdgeSafe_def _ _ _).mpr ⟨h16, hs_lt, hd_lt⟩, hvh, hc,
-    hst ▸ hs_w ▸ hfr_w, hst ▸ hs_w ▸ hwf_w, fun a ha => hst ▸ hs_w ▸ hmod_w a ha,
-    hst ▸ hs_w ▸ h0, hst ▸ hs_w ▸ h1, hst ▸ hs_w ▸ h2, hst ▸ hs_w ▸ h3⟩
+    hst ▸ hfr_w, hst ▸ hwf_w, fun a ha => hst ▸ hmod_w a ha, hst ▸ h0, hst ▸ h1, hst ▸ h2,
+    hst ▸ h3⟩
 
 /-- Framed specification of `partCopyIndexedEdge` copying input edge `e` into slot `c` of a
 stride-4 output array at `dst`. -/
@@ -607,15 +581,15 @@ theorem partTryInsertEdge_spec {w n : ℕ} (L : PartLayout w n)
         roots', created', hsh', hperm', hent', hpot'⟩ :=
       shInsert_spec (val := eIdx) (origKey := s.mem (L.edgeBase + 4 * eIdx + 2))
         hsh (by omega) (by fits [L.hfit_end]) (by fits) (hrt.symm ▸ le_rfl) L.hfit_fuel
-    obtain ⟨h_ins, s_ins, c_ins, hh_ins, hs_ins, hc_ins, hft_ins⟩ := partStageTriple hv_ins
+    obtain ⟨h_ins, s_ins, hh_ins, hs_ins, hft_ins, -⟩ :=
+      (FramedTriple.univ_of_realization hv_ins le_rfl rfl rfl).exists_eq
     obtain ⟨hvh, hcost, -, hres_eq, hs'_eq⟩ := (framedTriple_iff_realization (w := w) (s := s)
-      (p := partTryInsertEdge d) (S := Set.univ) (c := 3 + c_ins)
-      (Q := fun r t => r = h_ins ∧ t = s_ins)).mp (by
+      (p := partTryInsertEdge d) (S := Set.univ) (Q := fun r t => r = h_ins ∧ t = s_ins)).mp (by
       rw [partTryInsertEdge_def]
       dsimp only [d]
       have : L.bufBase + 14 * n + eIdx < s.frontier := by omega
       have : L.bufBase + n + nb < s.frontier := by omega
-      framed_triple)
+      framed_triple [ite_eq_left hst, ite_eq_left hnb])
     have hwt_eq : s.mem (L.edgeBase + 4 * eIdx + 2) = L.es[eIdx].weight :=
       (hin_edges eIdx he_lt).2.2.1
     dsimp only [d] at hres_eq hs'_eq hcost ⊢
@@ -795,11 +769,10 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
             W.hsh ((L.congr_below_itemBase hagree.1).1 hin₀) (hi ▸ i.isLt) (hx ▸ x.isLt)
             (.inl (by have := W.hic_le; omega))
         simp only [hst_ag, hin_ag] at htry_ent htry_ins htry_skip
-        obtain ⟨sh₁, s₁, c_try, hsh1_r, hs1_s, hc_try, hft_try⟩ :=
-          partStageTriple_frame (S := S) htry_vh htry_fr
-            fun a ha => by grind [htry_mod a ha, W.hib, W.hnb]
+        obtain ⟨sh₁, s₁, hsh1_r, hs1_s, hft_try, -⟩ := (FramedTriple.of_realization (S := S)
+          htry_vh htry_fr fun a ha => by grind [htry_mod a ha, W.hib, W.hnb]).exists_eq
         obtain ⟨hstep_vh, hcost, hmod_step, hres_eq, hs'_eq⟩ := (framedTriple_iff_realization
-          (w := w) (s := s) (p := partExpandStep (stepD, st)) (S := S) (c := 2 + c_try)
+          (w := w) (s := s) (p := partExpandStep (stepD, st)) (S := S)
           (Q := fun r t => r = ⟨st.idx + 1, sh₁⟩ ∧ t = s₁)).mp (by
           rw [partExpandStep_def]
           dsimp only [stepD]
@@ -935,9 +908,10 @@ theorem partExpandVertex_spec {w n : ℕ} (L : PartLayout w n)
       hcsr₀ hin₀ hedgeSt₀ hsimp hno_dup₀ deg (s₀.mem (L.offBase + u.val)) h₀ roots₀ created₀ s₀
       (by omega) le_rfl rfl (fun _ hx => absurd rfl hx) rfl rfl hrt₀ hsh₀ hnd₀
       (fun p hp => .inl (List.mem_map.mpr ⟨p.1, mem_forestItems_iff.mpr ⟨p.2, hp⟩, rfl⟩)) hcap
-  obtain ⟨r_it, s_it, c_it, hr_it, hs_it, hc_it, hft_it⟩ := partStageTriple hv_it
+  obtain ⟨r_it, s_it, hr_it, hs_it, hft_it, -⟩ :=
+    (FramedTriple.univ_of_realization hv_it le_rfl rfl rfl).exists_eq
   obtain ⟨hvh, hcost, -, hres_eq, hs'_eq⟩ := (framedTriple_iff_realization (w := w) (s := s₀)
-    (p := partExpandVertex ⟨L.toEnv, cid, u.val, h₀⟩) (S := Set.univ) (c := 2 + c_it)
+    (p := partExpandVertex ⟨L.toEnv, cid, u.val, h₀⟩) (S := Set.univ)
     (Q := fun r t => r = r_it.sh ∧ t = s_it)).mp (by
     rw [partExpandVertex_def]
     dsimp only [PartLayout.toEnv]

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Robust
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Canonical
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
-public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Init
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Decomp
 import CslibFrontier.Foundations.Data.List.Subperm
 
@@ -80,7 +79,7 @@ structure PartitionRoundWitness (n : ℕ) where
   r.compLocal.map fun e => ⟨r.lift e.u, r.lift e.v, e.weight, e.id⟩
 
 /-- Length of `r.compGlobal` equals `r.compLocal.length`. -/
-@[simp, scoped grind =, msf_part_simps]
+@[simp]
 theorem PartitionRoundWitness.compGlobal_length {n : ℕ} (r : PartitionRoundWitness n) :
     r.compGlobal.length = r.compLocal.length :=
   List.length_map _
@@ -91,7 +90,7 @@ theorem PartitionRoundWitness.compGlobal_length {n : ℕ} (r : PartitionRoundWit
   r.tree.treeVerts r.tree.numSteps
 
 /-- The DJP tree root belongs to its round's vertex set `r.verts`. -/
-@[simp, msf_part_simps]
+@[simp]
 theorem PartitionRoundWitness.root_mem_verts {n : ℕ} (r : PartitionRoundWitness n) :
     r.tree.root ∈ r.verts :=
   mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)
@@ -103,7 +102,6 @@ theorem PartitionRoundWitness.root_mem_verts {n : ℕ} (r : PartitionRoundWitnes
     fun j => (rounds[j.val]'j.isLt).verts
 
 /-- Membership characterization of `prevVerts rounds i`. -/
-@[msf_part_simps, scoped grind =]
 theorem PartitionRoundWitness.mem_prevVerts {n : ℕ} {rounds : List (PartitionRoundWitness n)}
     {i : ℕ} {x : Fin n} :
     x ∈ prevVerts rounds i ↔
