@@ -74,17 +74,14 @@ namespace Cslib.Circuits.Boolean
 
 open Filter Finset Cslib.BranchingPrograms SelfReducibilityAmplification.Internal
 
-private theorem mulBlockIdx_lt {m k : ℕ} (i : Fin m) (j : Fin k) : i.val * k + j.val < m * k := by
-  have h1 : (i.val + 1) * k ≤ m * k := Nat.mul_le_mul_right k i.isLt
-  nlinarith [j.isLt]
-
 /-- Membership of a block-aligned `(m * k)`-bit input (`0 < k`) in `groupWordLanguage enc` when
 each `k`-bit block decodes to `f i`. -/
 private theorem slice_groupWordLanguage_mul_eq_true_iff {G : Type*} [Group G] {k m : ℕ} (hk : 0 < k)
     (enc : G ↪ BitString k) (w : BitString (m * k)) (f : Fin m → G)
     (hf : ∀ i : Fin m,
       decodeGroupBlock enc (fun j : Fin k =>
-        w ⟨i.val * k + j.val, by nlinarith [Nat.mul_le_mul_right k i.isLt, j.isLt]⟩) = f i) :
+        w ⟨i.val * k + j.val,
+          Nat.mul_comm k i.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt i.isLt j.isLt⟩) = f i) :
     (groupWordLanguage enc).slice (m * k) w = true ↔ (List.ofFn f).prod = 1 := by
   rw [slice_groupWordLanguage_eq_true_iff]
   suffices h : (List.ofFn fun i : Fin ((m * k) / k) => decodeGroupBlock enc fun j : Fin k =>
@@ -197,7 +194,9 @@ private theorem eval_groupSqrtAllInd [DecidableEq G] (x : BitString n) (r : Fin 
     refine Fin.cases ?_ (fun col => ?_) i
     · rw [Fin.cons_zero]
       have henc : (fun j : Fin k => wc (groupSqrtBlockQueryArgs hk enc eG n B r idx
-          ⟨0 * k + j.val, mulBlockIdx_lt (0 : Fin (B + 1)) j⟩)) = enc (eG idx)⁻¹ :=
+          ⟨0 * k + j.val,
+            Nat.mul_comm k 0 ▸ Nat.mul_add_lt_mul_of_lt_of_lt (Nat.succ_pos B) j.isLt⟩)) =
+          enc (eG idx)⁻¹ :=
         funext fun j => by
           dsimp only [wc, groupSqrtBlockQueryArgs]
           rw [ite_eq_left (block_div hk 0 j), eval_groupSqrtWithConsts_const]
@@ -216,13 +215,16 @@ private theorem eval_groupSqrtAllInd [DecidableEq G] (x : BitString n) (r : Fin 
         congr 1
         funext j
         change wc (groupSqrtBlockQueryArgs hk enc eG n B r idx
-          ⟨(col.val + 1) * k + j.val, mulBlockIdx_lt col.succ j⟩) = _
+          ⟨(col.val + 1) * k + j.val,
+            Nat.mul_comm k _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt col.succ.isLt j.isLt⟩) = _
         dsimp only [wc, groupSqrtBlockQueryArgs]
         rw [ite_eq_right (hne j), dite_eq_left (by rwa [hsub j]), eval_groupSqrtWithConsts_in]
         exact congrArg x (Fin.ext (by simp only [hsub j, block_mod]))
       · rw [dite_eq_right hpos]
         have henc : (fun j : Fin k => wc (groupSqrtBlockQueryArgs hk enc eG n B r idx
-            ⟨(col.val + 1) * k + j.val, mulBlockIdx_lt col.succ j⟩)) = enc 1 := funext fun j => by
+            ⟨(col.val + 1) * k + j.val,
+              Nat.mul_comm k _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt col.succ.isLt j.isLt⟩)) =
+            enc 1 := funext fun j => by
           dsimp only [wc, groupSqrtBlockQueryArgs]
           rw [ite_eq_right (hne j), dite_eq_right (by rwa [hsub j]), eval_groupSqrtWithConsts_const]
           exact congrArg (enc 1) (Fin.ext (block_mod (col.val + 1) j))
@@ -232,11 +234,13 @@ private theorem eval_groupSqrtAllCodes (x : BitString n) (r : Fin B) (j : Fin k)
     (groupSqrtAllCodes hk enc eG B).eval (oracleInterpretation (groupWordLanguage enc))
       ((groupSqrtAllInd hk enc eG n B).eval (oracleInterpretation (groupWordLanguage enc))
         ((groupSqrtWithConsts n).eval (oracleInterpretation (groupWordLanguage enc)) x))
-      ⟨r.val * k + j.val, mulBlockIdx_lt r j⟩ = enc (groupSqrtBlockProd enc n B x r) j := by
+      ⟨r.val * k + j.val, Nat.mul_comm k r.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt r.isLt j.isLt⟩ =
+      enc (groupSqrtBlockProd enc n B x r) j := by
   classical
-  have hr_eq : (⟨(r.val * k + j.val) / k, Nat.div_lt_of_lt_mul (by
-      have := r.isLt
-      nlinarith [j.isLt])⟩ : Fin B) = r := Fin.ext (block_div hk r.val j)
+  have hr_eq : (⟨(r.val * k + j.val) / k, Nat.div_lt_of_lt_mul
+      (Nat.mul_comm B k ▸ Nat.mul_comm k r.val ▸
+        Nat.mul_add_lt_mul_of_lt_of_lt r.isLt j.isLt)⟩ : Fin B) = r :=
+    Fin.ext (block_div hk r.val j)
   have hj_eq : (⟨(r.val * k + j.val) % k, Nat.mod_lt _ hk⟩ : Fin k) = j :=
     Fin.ext (block_mod r.val j)
   rw [groupSqrtAllCodes, Circuit.eval_pi]
@@ -277,7 +281,8 @@ private theorem eval_groupSqrtStep (hsq : n / k ≤ B * B) :
   rw [hev, single_apply, Bool.eq_iff_iff,
     slice_groupWordLanguage_mul_eq_true_iff hk enc y (fun r => groupSqrtBlockProd enc n B x r)
       fun r => by
-        have henc : (fun j : Fin k => y ⟨r.val * k + j.val, mulBlockIdx_lt r j⟩) =
+        have henc : (fun j : Fin k => y ⟨r.val * k + j.val,
+            Nat.mul_comm k r.val ▸ Nat.mul_add_lt_mul_of_lt_of_lt r.isLt j.isLt⟩) =
             enc (groupSqrtBlockProd enc n B x r) :=
           funext fun j => eval_groupSqrtAllCodes hk enc eG n B x r j
         rw [henc, decodeGroupBlock_enc]]
@@ -502,7 +507,7 @@ private theorem complOracleCircuit_spec {A : Language Bool} {n ℓ : ℕ}
     have hlin : C.program.cost (fun op => (complOracleImpl op).totalFanIn) ≤
         C.size + C.totalFanIn := by
       simpa only [one_mul] using
-        cost_simulate_linear_le C complOracleImpl (·.totalFanIn) 1 1 fun
+        cost_linear_le C (fun op => (complOracleImpl op).totalFanIn) 1 1 fun
           | .base _ => by
               simp only [complOracleImpl, Circuit.totalFanIn_oneGate]
               omega

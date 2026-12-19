@@ -246,7 +246,7 @@ theorem TC0Wires_eq_constDepthWires_threshold :
     (C.size_simulate _).trans_le (C.program.cost_le_mul Threshold.size_majorityCircuit_le)
   have hDw : D.totalFanIn ≤ 2 * C.size + 2 * C.totalFanIn := by
     rw [Circuit.totalFanIn_simulate]
-    exact cost_simulate_linear_le C Threshold.majorityCircuit (·.totalFanIn) 2 2
+    exact cost_linear_le C _ 2 2
       fun op => (Threshold.totalFanIn_majorityCircuit_le op).trans (by
         change 2 * op.arity + 2 ≤ 2 + 2 * op.arity
         omega)

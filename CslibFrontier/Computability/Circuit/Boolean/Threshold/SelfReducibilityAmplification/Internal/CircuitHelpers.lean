@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.FanIn
 /-!
 # Shared circuit-simulation helpers for self-reducibility amplification (internal)
 
-Internal gate-simulation cost, oracle-arity preservation, and block-offset lemmas shared across
+Internal gate-cost, oracle-arity preservation, and block-offset lemmas shared across
 the `SelfReducibilityAmplification` submodules (`WireClasses`, `Amplification`, `GroupWord`, and
 `Separations`). This module is imported privately by those submodules and is not re-exported by
 `SelfReducibilityAmplification`.
@@ -25,16 +25,14 @@ namespace Cslib.Circuits.Boolean.SelfReducibilityAmplification.Internal
 
 open Finset
 
-/-- Linear bound on a simulated circuit's cost (size or wire count) in terms of the original
-circuit's size and wire count. -/
-theorem cost_simulate_linear_le {σ τ : Signature} {n m : ℕ} (c : Circuit σ n m)
-    (impl : ∀ op : σ.Op, Circuit τ (σ.Arity op) 1) (f : ∀ {k}, Circuit τ k 1 → ℕ)
-    (a b : ℕ) (hf : ∀ op, f (impl op) ≤ a + b * σ.Arity op) :
-    c.program.cost (fun op => f (impl op)) ≤ a * c.size + b * c.totalFanIn := by
+/-- Linear bound on a circuit's weighted gate cost in terms of its gate count and total fan-in. -/
+theorem cost_linear_le {σ : Signature} {n m : ℕ} (c : Circuit σ n m) (w : σ.Op → ℕ)
+    (a b : ℕ) (hw : ∀ op, w op ≤ a + b * σ.Arity op) :
+    c.program.cost w ≤ a * c.size + b * c.totalFanIn := by
   rw [Program.cost_eq_sum]
-  calc ∑ k : Fin c.size, f (impl (c.program.lines k).op)
+  calc ∑ k : Fin c.size, w (c.program.lines k).op
       ≤ ∑ k : Fin c.size, (a + b * σ.Arity (c.program.lines k).op) :=
-        sum_le_sum fun k _ => hf _
+        sum_le_sum fun k _ => hw _
     _ = a * c.size + b * c.totalFanIn := by
         rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul,
           mul_comm c.size, ← mul_sum, Circuit.totalFanIn, Program.cost_eq_sum]
@@ -63,8 +61,7 @@ theorem queryArityAtMost_simulate {n m ℓ : ℕ} (c : Circuit oracleSignature n
 
 /-- Flat offset `i * k + j` of block `i < n / k` and intra-block index `j : Fin k` is `< n`. -/
 theorem blockIdx_lt {n k i : ℕ} (hi : i < n / k) (j : Fin k) : i * k + j.val < n :=
-  (Nat.add_lt_add_left j.isLt (i * k)).trans_le <|
-    (Nat.succ_mul i k ▸ Nat.mul_le_mul_right k hi).trans
-      (Nat.mul_comm k (n / k) ▸ Nat.mul_div_le n k)
+  (Nat.mul_comm k i ▸ Nat.mul_add_lt_mul_of_lt_of_lt hi j.isLt).trans_le
+    (Nat.mul_comm k (n / k) ▸ Nat.mul_div_le n k)
 
 end Cslib.Circuits.Boolean.SelfReducibilityAmplification.Internal

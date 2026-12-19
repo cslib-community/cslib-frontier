@@ -181,13 +181,13 @@ private theorem sqrt_step_compose {A : Language Bool} {a₀ a₁ C₀ D₀ c_r r
       omega
     nlinarith
   · rw [hmax, Circuit.size_simulate]
-    have hlin := cost_simulate_linear_le C impl (·.size) (c_r + 1) c_r fun
+    have hlin := cost_linear_le C (fun op => (impl op).size) (c_r + 1) c_r fun
       | .base _ => ((Circuit.size_oneGate _ _).trans_le (Nat.succ_le_succ (Nat.zero_le c_r))).trans
           (Nat.le_add_right _ _)
       | .query q => (hsub_sz q).trans ((hmax_le q).trans (Nat.add_le_add_right (Nat.le_succ c_r) _))
     nlinarith
   · rw [hmax, Circuit.totalFanIn_simulate]
-    have hlin := cost_simulate_linear_le C impl (·.totalFanIn) c_r (c_r + 1) fun
+    have hlin := cost_linear_le C (fun op => (impl op).totalFanIn) c_r (c_r + 1) fun
       | .base op => (Circuit.totalFanIn_oneGate _ _).trans_le
           ((Nat.le_mul_of_pos_left (signature.Arity op) (Nat.succ_pos c_r)).trans
             (Nat.le_add_left _ _))
@@ -230,7 +230,7 @@ private theorem sqrt_step_iter {A : Language Bool} {a₀ c₀ d₀ N₀ : ℕ}
       C.depth ≤ d₀ ∧ C.depthWith OracleOp.queryWeight ≤ 2 ∧
       C.size ≤ c₀ * n ∧ C.totalFanIn ≤ c₀ * n ∧ C.QueryArityAtMost (a₀ * Nat.sqrt n)) :
     let a₁ := max a₀ 1
-    ∃ D₀ : ℕ, 1 ≤ D₀ ∧ ∀ r : ℕ, ∃ c_r : ℕ, ∀ n : ℕ, ∃ C : Circuit oracleSignature n 1,
+    ∃ D₀ : ℕ, ∀ r : ℕ, ∃ c_r : ℕ, ∀ n : ℕ, ∃ C : Circuit oracleSignature n 1,
       C.Computes (oracleInterpretation A) (single (A.slice n)) ∧
       C.depth ≤ (2 ^ (r + 1) - 1) * D₀ ∧
       C.size ≤ c_r * max n 1 ∧
@@ -244,10 +244,10 @@ private theorem sqrt_step_iter {A : Language Bool} {a₀ c₀ d₀ N₀ : ℕ}
   let baseOracle (q : ℕ) : Circuit oracleSignature q 1 := (baseD q).mapOp toOracle
   let Bsz : ℕ := (Finset.range N₁).sup fun q => 2 * (baseOracle q).size + 1
   let Bdp : ℕ := (Finset.range N₁).sup fun q => (baseOracle q).depth
-  let D₀ := max (max d₀ 1) Bdp
+  let D₀ := max d₀ Bdp
   let C₀ := max c₀ Bsz + 1
   have hc₀ : c₀ ≤ C₀ := (le_max_left c₀ Bsz).trans (Nat.le_succ _)
-  have hd₀ : d₀ ≤ D₀ := (le_max_left d₀ 1).trans (le_max_left _ Bdp)
+  have hd₀ : d₀ ≤ D₀ := le_max_left d₀ Bdp
   have hsmall : ∀ {n K c' : ℕ}, ¬ N₁ ≤ n → 1 ≤ K → C₀ ≤ c' * max n 1 →
       ∃ C : Circuit oracleSignature n 1,
         C.Computes (oracleInterpretation A) (single (A.slice n)) ∧
@@ -261,10 +261,10 @@ private theorem sqrt_step_iter {A : Language Bool} {a₀ c₀ d₀ N₀ : ℕ}
       (Circuit.totalFanIn_mapOp toOracle _).trans_le
         ((baseD n).program.cost_le_mul Boolean.arity_le_two)
     exact ⟨baseOracle n, (hbaseD_comp n).mapOp,
-      ((le_sup (f := fun q => (baseOracle q).depth) hmem).trans (le_max_right _ Bdp)).trans
+      ((le_sup (f := fun q => (baseOracle q).depth) hmem).trans (le_max_right d₀ Bdp)).trans
         (Nat.le_mul_of_pos_left D₀ hK),
       by omega, by omega, fun _ => Circuit.queryArityAtMost_mapOp_toOracle (baseD n)⟩
-  refine ⟨D₀, (le_max_right d₀ 1).trans (le_max_left _ Bdp), fun r => ?_⟩
+  refine ⟨D₀, fun r => ?_⟩
   induction r with
   | zero =>
     refine ⟨C₀, fun n => ?_⟩
@@ -309,7 +309,7 @@ theorem StronglyDownwardSelfReducible.of_sqrt_step {A : Language Bool} {a₀ c�
       C.size ≤ c₀ * n ∧ C.totalFanIn ≤ c₀ * n ∧ C.QueryArityAtMost (a₀ * Nat.sqrt n)) :
     StronglyDownwardSelfReducible A id := by
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.1 hstep
-  obtain ⟨D₀, _, hiter⟩ := sqrt_step_iter hN₀
+  obtain ⟨D₀, hiter⟩ := sqrt_step_iter hN₀
   let a₁ := max a₀ 1
   refine ⟨1 / 2, 4 * D₀, by norm_num, fun ε hε hε_half => ?_⟩
   let M := ⌈1 / ε⌉₊
