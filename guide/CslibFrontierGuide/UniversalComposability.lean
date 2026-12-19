@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Languages.Probabilistic.SupportEval
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
@@ -60,6 +61,7 @@ import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Languages.Probabilistic.SupportEval
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
 open Cslib.Crypto.Protocols.UC.APAKE Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
@@ -332,16 +334,6 @@ against {name}`fsmt`, every network query sees only the message-free flags of {n
 private def stripSmtMsg (s : SmtState) : SmtState :=
   { s with msg := s.msg.map fun _ => [] }
 
-private theorem probComp_eval_support_finite {α : Type} (p : ProbComp α) :
-    p.eval.support.Finite := by
-  rw [ProbComp.support_eval]
-  induction p using OracleComp.induction with
-  | pure a => simp [OracleComp.support]
-  | query_bind k cont ih =>
-    rw [OracleComp.support, OracleComp.supportWith_freeMBind,
-      OracleComp.supportWith_query]
-    simpa only [Set.biUnion_univ] using Set.finite_iUnion ih
-
 private def leakyReplyProg (z : List Bool) :
     ProbOracleComp
       (execSpec 2 SmtInput (List Bool)
@@ -480,7 +472,7 @@ theorem leakyChannelProto_advantage_eq_one
   let pIdeal :=
     (execMachine (fsmt (fun _ _ => true)).toProtocol S κ ∅).run
       (leakyReplyProg [])
-  have hfin := probComp_eval_support_finite pIdeal
+  have hfin := ProbComp.eval_support_finite pIdeal
   let f : ℕ → RoutedNetR (List Bool) (Option (List Bool)) :=
     fun n => .inr (some (List.replicate n false))
   have hinj : Function.Injective f := by

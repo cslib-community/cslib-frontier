@@ -35,37 +35,18 @@ honest server `0` to output a key requires guessing `pw`, which succeeds with pr
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.stolenVerifierImpersonateEnv`: `9`-call local environment
   separating `pakeToApakeLocalProtocol` from unmodified `fapakeUniform` on `C = {1}` after
   `compromiseFile`.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.localC1SubState`: `(fpakeBundle, froBits)` subroutine state
-  under `C = {1}`.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.BlindC1State`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeC1StateOf`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.blindFapakeC1Step`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeC1RealStep`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeC1BlindStep`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.openBlindServerC1`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeC1BlindTail`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeC1BlindChain`: password-blind `C = {1}` transition
-  abstraction and four-activation chain for `fapakeUniform`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.stolenVerifierImpersonateEnv_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeLocal_C1_storePwdFile_handle`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeLocal_C1_serverSession_handle`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeLocal_C1_deliverClientConfirm_handle`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_pakeToApakeLocal_stolenVerifier`: real-world
-  execution analysis proving acceptance probability `1` against `pakeToApakeLocalProtocol`.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.handle_corruptRouter_fapake_C1_match`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.closeEval_fapake_C1_liftNet`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_fapake_stolenVerifier_eq`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.mem_support_fapakeC1BlindStep`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.runWith_fapakeC1_le_blind`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeC1BlindChain_watched_length_le`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeC1_real_le_blindChain`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_fapake_stolenVerifier_le`,
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_pakeToApakeLocal_stolenVerifier`: call-budget
+  certificate and real-world execution analysis proving acceptance probability `1` against
+  `pakeToApakeLocalProtocol`.
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_fapake_stolenVerifier_le`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.advantage_pakeToApakeLocal_stolenVerifier_ge`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.not_realizes_pakeToApakeLocal_fapake`: quantitative bound
-  and asymptotic stolen-verifier separation against unmodified `fapakeUniform`.
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.not_realizes_pakeToApakeLocal_fapake`: quantitative ideal
+  upper bound, distinguishing advantage lower bound, and asymptotic stolen-verifier separation
+  against unmodified `fapakeUniform`.
 -/
 
 public section
@@ -160,21 +141,12 @@ private theorem liftHetMultiParty_sample_bind' {m n : ℕ} {SubIn SubOut NQ NR :
       ProbOracleComp.sample p >>= fun a => liftHetMultiParty (NQ := NQ) (NR := NR) (k a) := by
   rw [liftHetMultiParty_bind]
   refine congrArg (· >>= _) ?_
-  dsimp only [liftHetMultiParty]
-  induction p using OracleComp.induction with
-  | pure a => rfl
-  | query_bind d _ ih =>
-    have hq : ProbOracleComp.sample
-        (spec := SSP.depSessionSpec fun j => protocolSpec n (SubIn j) (SubOut j) (NQ j) (NR j))
-        (OracleComp.query d) = OracleComp.query (Sum.inl d) := OracleComp.substitute_query _ _
-    have hq' : ProbOracleComp.sample (spec := hetMultiPartySpec m n SubIn SubOut)
-        (OracleComp.query d) = OracleComp.query (Sum.inl d) := OracleComp.substitute_query _ _
-    rw [ProbOracleComp.sample_freeMBind, ProbOracleComp.sample_freeMBind, hq, hq']
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    exact congrArg (OracleComp.query (Sum.inl d) >>= ·) (funext ih)
+  change OracleComp.interpret _ (ProbOracleComp.sample p) = _
+  rw [ProbOracleComp.interpret_sample, ← OracleComp.substitute_eq_interpret]
+  rfl
 
 /-- Subroutine state of `(fpakeBundle, froBits)` under static client corruption `C = {1}`. -/
-abbrev localC1SubState (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
+private abbrev localC1SubState (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (pSt : PAKEState PAKEKeyBundle) (cache : List (PAKEtoAPAKEHashQuery × List Bool)) :
     (hetSessionRouter ({1} : Finset (Fin 2)) fun j =>
       pakeToApakeSubProtocols outLen keyLen kcLen j κ {1}).State :=
@@ -268,7 +240,7 @@ private theorem localC1_sub0_pure (saltLen outLen keyLen kcLen : ℕ → ℕ) (�
 /-- Real-world registration step (`storePwdFile` at honest server `0`) for
 `pakeToApakeLocalProtocol` on `C = {1}`: draws a fresh `salt` and `rw`, stores the file entry, and
 caches `({ uid := ⟨[]⟩, salt, pw }, rw)` in `froBits`. -/
-theorem pakeToApakeLocal_C1_storePwdFile_handle
+private theorem pakeToApakeLocal_C1_storePwdFile_handle
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (pw : List Bool) :
     let M := corruptRouter ({1} : Finset (Fin 2))
       (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen κ {1})
@@ -349,7 +321,7 @@ theorem pakeToApakeLocal_C1_storePwdFile_handle
 /-- Real-world server-session opening step (`serverSession` at honest server `0`) for
 `pakeToApakeLocalProtocol` on `C = {1}`: records the server session and opens `fpakeBundle` on
 `rw`. -/
-theorem pakeToApakeLocal_C1_serverSession_handle
+private theorem pakeToApakeLocal_C1_serverSession_handle
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (salt rw : List Bool)
     (cache : List (PAKEtoAPAKEHashQuery × List Bool)) :
     let M := corruptRouter ({1} : Finset (Fin 2))
@@ -407,7 +379,7 @@ theorem pakeToApakeLocal_C1_serverSession_handle
 /-- Real-world client-confirmation step (`deliverClientConfirm ⟨[]⟩ []`) for
 `pakeToApakeLocalProtocol` on `C = {1}` after `fpakeBundle` delivers the all-empty key bundle:
 accepts and stores `outcome := some (.key [])` at honest server `0`. -/
-theorem pakeToApakeLocal_C1_deliverClientConfirm_handle
+private theorem pakeToApakeLocal_C1_deliverClientConfirm_handle
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (salt rw : List Bool)
     (cache : List (PAKEtoAPAKEHashQuery × List Bool)) :
     let M := corruptRouter ({1} : Finset (Fin 2))
@@ -583,10 +555,10 @@ theorem eval_exec_pakeToApakeLocal_stolenVerifier
 
 /-- Abstract `C = {1}` state of `fapakeUniform` after `compromiseFile`: either no server session
 is open (`none`), or server session `(0, ⟨[]⟩)` is open with flags `(interrupted, aborted)`. -/
-abbrev BlindC1State : Type := Option (Bool × Bool)
+private abbrev BlindC1State : Type := Option (Bool × Bool)
 
 /-- Concrete `fapakeUniform` state corresponding to `BlindC1State` for a hidden password `pw`. -/
-@[expose] def fapakeC1StateOf (κ : ℕ) (pw : List Bool) : BlindC1State → APAKEState (List Bool)
+private def fapakeC1StateOf (κ : ℕ) (pw : List Bool) : BlindC1State → APAKEState (List Bool)
   | none =>
     { secParam := κ
       serverCorrupt := false
@@ -606,7 +578,7 @@ abbrev BlindC1State : Type := Option (Bool × Bool)
 
 /-- Password-blind transition of `fapakeUniform` on `C = {1}` returning `(reply, nextState)` plus
 an optional password guess extracted from `offlineTestPwd` or fresh server `testPwd`. -/
-@[expose] def blindFapakeC1Step
+private def blindFapakeC1Step
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) (st : BlindC1State) :
     (RoutedNetR (APAKEOutput (List Bool)) APAKEBackR × BlindC1State) × Option (List Bool) :=
   match q with
@@ -670,7 +642,7 @@ an optional password guess extracted from `offlineTestPwd` or fresh server `test
 
 /-- On `C = {1}` after `compromiseFile`, every routed query whose extracted password guess misses
 `pw` agrees deterministically with `blindFapakeC1Step` and preserves `fapakeC1StateOf κ pw`. -/
-theorem handle_corruptRouter_fapake_C1_match (keyLen : ℕ → ℕ) (κ : ℕ) (pw : List Bool)
+private theorem handle_corruptRouter_fapake_C1_match (keyLen : ℕ → ℕ) (κ : ℕ) (pw : List Bool)
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) (st : BlindC1State)
     (hno : (blindFapakeC1Step q st).2 ≠ some pw) :
     let ((r, st'), _) := blindFapakeC1Step q st
@@ -769,7 +741,7 @@ theorem handle_corruptRouter_fapake_C1_match (keyLen : ℕ → ℕ) (κ : ℕ) (
             ProbOracleComp.sample_pure, Machine.closeEval_pure, hp]
 
 /-- Single-step routed network/backdoor transition of `fapakeUniform` on `C = {1}`. -/
-@[expose] noncomputable def fapakeC1RealStep (keyLen : ℕ → ℕ) (κ : ℕ)
+private noncomputable def fapakeC1RealStep (keyLen : ℕ → ℕ) (κ : ℕ)
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) (sF : APAKEState (List Bool)) :
     PMF (netSpec (RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
       (RoutedNetR (APAKEOutput (List Bool)) APAKEBackR) q × APAKEState (List Bool)) :=
@@ -778,7 +750,7 @@ theorem handle_corruptRouter_fapake_C1_match (keyLen : ℕ → ℕ) (κ : ℕ) (
 
 /-- Runs of `liftNet prog` against `fapakeUniform` on `C = {1}` evaluate via
 `ProbOracleComp.runWith (fapakeC1RealStep keyLen κ)`. -/
-theorem closeEval_fapake_C1_liftNet {α : Type} (keyLen : ℕ → ℕ) (κ : ℕ)
+private theorem closeEval_fapake_C1_liftNet {α : Type} (keyLen : ℕ → ℕ) (κ : ℕ)
     (prog : ProbOracleComp
       (netSpec (RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
         (RoutedNetR (APAKEOutput (List Bool)) APAKEBackR)) α)
@@ -810,7 +782,7 @@ theorem closeEval_fapake_C1_liftNet {α : Type} (keyLen : ℕ → ℕ) (κ : ℕ
 
 /-- Ideal-world execution unfolding of `stolenVerifierImpersonateEnv` against `fapakeUniform` on
 `C = {1}` into four sequential `ProbOracleComp.runWith (fapakeC1RealStep keyLen κ)` activations. -/
-theorem eval_exec_fapake_stolenVerifier_eq
+private theorem eval_exec_fapake_stolenVerifier_eq
     (keyLen : ℕ → ℕ)
     (S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
       (APAKEBackQ (List Bool)) APAKEBackR
@@ -935,7 +907,7 @@ theorem eval_exec_fapake_stolenVerifier_eq
 
 /-- Password-blind transition kernel for `fapakeUniform` on `C = {1}` tracking extracted password
 guesses in a watched list. -/
-@[expose] noncomputable def fapakeC1BlindStep
+private noncomputable def fapakeC1BlindStep
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
     (st : BlindC1State × List (List Bool)) :
     PMF (netSpec (RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
@@ -946,7 +918,7 @@ guesses in a watched list. -/
 
 /-- Support characterization of `fapakeC1BlindStep`: each step adds at most one watched password and
 preserves all previously watched passwords. -/
-theorem mem_support_fapakeC1BlindStep
+private theorem mem_support_fapakeC1BlindStep
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
     (st : BlindC1State) (ws : List (List Bool))
     (r : netSpec (RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
@@ -962,7 +934,7 @@ theorem mem_support_fapakeC1BlindStep
 
 /-- Single-activation identical-until-bad coupling between `fapakeC1RealStep` and
 `fapakeC1BlindStep` for any `fapakeUniform` adversary program on `C = {1}`. -/
-theorem runWith_fapakeC1_le_blind {α : Type} (keyLen : ℕ → ℕ) (κ : ℕ) (pw : List Bool)
+private theorem runWith_fapakeC1_le_blind {α : Type} (keyLen : ℕ → ℕ) (κ : ℕ) (pw : List Bool)
     (prog : ProbOracleComp
       (netSpec (RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
         (RoutedNetR (APAKEOutput (List Bool)) APAKEBackR)) α)
@@ -1005,13 +977,13 @@ theorem runWith_fapakeC1_le_blind {α : Type} (keyLen : ℕ → ℕ) (κ : ℕ) 
     (fapakeC1StateOf κ pw st) st ws rfl
 
 /-- Password-blind transition of `BlindC1State` when honest server `0` opens session `⟨[]⟩`. -/
-@[expose] def openBlindServerC1 : BlindC1State → BlindC1State
+private def openBlindServerC1 : BlindC1State → BlindC1State
   | none => some (false, false)
   | some x => some x
 
 /-- Password-blind four-activation tail of `stolenVerifierImpersonateEnv` against `fapakeUniform`
 on `C = {1}`, returning the final watched-password list. -/
-@[expose] noncomputable def fapakeC1BlindTail
+private noncomputable def fapakeC1BlindTail
     (S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
       (APAKEBackQ (List Bool)) APAKEBackR
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
@@ -1037,7 +1009,7 @@ on `C = {1}`, returning the final watched-password list. -/
 
 /-- Password-blind four-activation chain of `stolenVerifierImpersonateEnv` against `fapakeUniform`
 on `C = {1}`, collecting all offline and online password guesses made by `S`. -/
-@[expose] noncomputable def fapakeC1BlindChain
+private noncomputable def fapakeC1BlindChain
     (S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
       (APAKEBackQ (List Bool)) APAKEBackR
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
@@ -1049,7 +1021,7 @@ on `C = {1}`, collecting all offline and online password guesses made by `S`. -/
 
 /-- Every watched-password list emitted by `fapakeC1BlindChain` for a `pS`-bounded simulator `S`
 has length at most `4 * pS.eval κ`. -/
-theorem fapakeC1BlindChain_watched_length_le
+private theorem fapakeC1BlindChain_watched_length_le
     (S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
       (APAKEBackQ (List Bool)) APAKEBackR
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
@@ -1065,42 +1037,32 @@ theorem fapakeC1BlindChain_watched_length_le
   have hl₁ : ws₁.length ≤ pS.eval κ := by
     simpa using runWith_watched_length_le fapakeC1BlindStep hlStep
       (((S κ {1}).handle _).run sS) ((hS κ {1}).2 _ sS) none [] hm₁
-  rcases rFile with _ | (nr | _)
-  · dsimp only [fapakeC1BlindTail] at hrest
-    supp_cases hrest
-    omega
-  · rcases nr with (_ | ⟨_, rw⟩) | _ | _ | _
-    · dsimp only [fapakeC1BlindTail] at hrest
-      supp_cases hrest
-      omega
-    · dsimp only [fapakeC1BlindTail] at hrest
-      supp_cases hrest with ⟨⟨⟨_, sS₂⟩, st₂, ws₂⟩, hm₂, hrest₂⟩
-      rcases hrest₂ with ⟨⟨⟨_, sS₃⟩, st₃, ws₃⟩, hm₃, ⟨⟨_, sS₄⟩, st₄, ws₄⟩, hm₄, rfl⟩
-      have hl₂ := runWith_watched_length_le fapakeC1BlindStep hlStep
-        (((S κ {1}).handle _).run sS₁) ((hS κ {1}).2 _ sS₁) (openBlindServerC1 st₁) ws₁ hm₂
-      have hl₃ := runWith_watched_length_le fapakeC1BlindStep hlStep
-        (((S κ {1}).handle _).run sS₂) ((hS κ {1}).2 _ sS₂) st₂ ws₂ hm₃
-      have hl₄ := runWith_watched_length_le fapakeC1BlindStep hlStep
-        (((S κ {1}).handle _).run sS₃) ((hS κ {1}).2 _ sS₃) st₃ ws₃ hm₄
-      dsimp only
-      omega
-    · dsimp only [fapakeC1BlindTail] at hrest
-      supp_cases hrest
-      omega
-    · dsimp only [fapakeC1BlindTail] at hrest
-      supp_cases hrest
-      omega
-    · dsimp only [fapakeC1BlindTail] at hrest
-      supp_cases hrest
-      omega
-  · dsimp only [fapakeC1BlindTail] at hrest
-    supp_cases hrest
-    omega
+  rcases rFile with _ | (nr | _) <;>
+    try solve
+      | dsimp only [fapakeC1BlindTail] at hrest
+        supp_cases hrest
+        omega
+  rcases nr with (_ | ⟨_, rw⟩) | _ | _ | _ <;>
+    try solve
+      | dsimp only [fapakeC1BlindTail] at hrest
+        supp_cases hrest
+        omega
+  dsimp only [fapakeC1BlindTail] at hrest
+  supp_cases hrest with ⟨⟨⟨_, sS₂⟩, st₂, ws₂⟩, hm₂, hrest₂⟩
+  rcases hrest₂ with ⟨⟨⟨_, sS₃⟩, st₃, ws₃⟩, hm₃, ⟨⟨_, sS₄⟩, st₄, ws₄⟩, hm₄, rfl⟩
+  have hl₂ := runWith_watched_length_le fapakeC1BlindStep hlStep
+    (((S κ {1}).handle _).run sS₁) ((hS κ {1}).2 _ sS₁) (openBlindServerC1 st₁) ws₁ hm₂
+  have hl₃ := runWith_watched_length_le fapakeC1BlindStep hlStep
+    (((S κ {1}).handle _).run sS₂) ((hS κ {1}).2 _ sS₂) st₂ ws₂ hm₃
+  have hl₄ := runWith_watched_length_le fapakeC1BlindStep hlStep
+    (((S κ {1}).handle _).run sS₃) ((hS κ {1}).2 _ sS₃) st₃ ws₃ hm₄
+  dsimp only
+  omega
 
 /-- Per-password coupling: for every fixed password `pw`, the four-activation real execution of
 `stolenVerifierImpersonateEnv` against `fapakeUniform` on `C = {1}` outputs `true` with probability
 at most the probability that `pw` appears in the watched list of `fapakeC1BlindChain`. -/
-theorem fapakeC1_real_le_blindChain
+private theorem fapakeC1_real_le_blindChain
     (keyLen : ℕ → ℕ)
     (S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
       (APAKEBackQ (List Bool)) APAKEBackR
@@ -1274,5 +1236,3 @@ theorem not_realizes_pakeToApakeLocal_fapake
       gcongr
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
-
-end

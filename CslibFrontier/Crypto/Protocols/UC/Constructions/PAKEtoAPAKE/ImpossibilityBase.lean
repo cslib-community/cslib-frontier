@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -27,27 +30,26 @@ across the three `PAKE-to-aPAKE` impossibility theorems:
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.blindFapakeC0Step`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeC0State`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realFapakeC0Reply`: stateless `C = {0}` `fapake`
-  transition and extracted offline password-guess tracker.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.globalOfflineCheckEnv`: parametric `4`-call global
   environment separating salted-hash `PAKE-to-aPAKE` from `fapakeUniform` under any global random
   oracle setup `G`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.runWith_bind_eq_one_of_mem`,
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.isQueryBounded_probQuery`,
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.uniformList_decide_eq_le`,
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.uniformOfFintype_ofFn_eq_le`,
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.runWith_bind_eq_one_of_mem`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.runWith_le_blind_with_watched`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.runWith_invariant`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.runWith_watched_length_le`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.bind_uniformList_blind_le`: watched-password
   identical-until-bad and union-bound lemmas.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.one_le_advantage_add_of_pure_true`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.one_le_advantage_add_div_pow`,
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.one_le_advantage_add_div_pow`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.not_negligible_of_eventually_one_le`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.not_gRealizes_of_offlineCheck_ge`: advantage lower-bound
   and asymptotic non-realization helpers.
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.comp_handle_run`: polymorphic single-step unfolding for
+  `Machine.comp`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.globalOfflineCheckEnv_polyBounded`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_globalExec_pakeToApakeGlobal_offlineCheck`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_globalExec_fapake_global_offlineCheck_le`:
@@ -72,55 +74,11 @@ theorem isQueryBounded_probQuery {ι : Type} {Spec : ι → Type} (q : ι) :
     OracleComp.IsQueryBounded (ProbOracleComp.query (spec := Spec) q) 1 :=
   OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr q)
 
-private theorem uniformList_eq_sum_le (n : ℕ) (w : List Bool) :
-    (∑' pw : List Bool, BitString.uniformList n pw * if pw = w then (1 : ℝ≥0∞) else 0) ≤
-      (1 : ℝ≥0∞) / 2 ^ n := by
-  rw [tsum_eq_single w]
-  · simp only [↓reduceIte, mul_one]
-    exact BitString.uniformList_apply_le n w
-  · intro pw hpw
-    simp only [hpw, ↓reduceIte, mul_zero]
-
-/-- Union bound: a uniform `n`-bit word belongs to a finite list `ws` with probability at most
-`ws.length * (1 / 2 ^ n)`. -/
-theorem uniformList_mem_sum_le (n : ℕ) (ws : List (List Bool)) :
-    (∑' pw : List Bool, BitString.uniformList n pw * if pw ∈ ws then (1 : ℝ≥0∞) else 0) ≤
-      (ws.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
-  induction ws with
-  | nil => simp
-  | cons w rest ih =>
-    have hpt : ∀ pw : List Bool,
-        BitString.uniformList n pw * (if pw ∈ w :: rest then (1 : ℝ≥0∞) else 0) ≤
-          BitString.uniformList n pw * (if pw = w then 1 else 0) +
-            BitString.uniformList n pw * (if pw ∈ rest then (1 : ℝ≥0∞) else 0) := by
-      intro pw
-      by_cases h1 : pw = w
-      · subst h1
-        simp
-      · simp [h1]
-    calc
-      (∑' pw : List Bool, BitString.uniformList n pw * if pw ∈ w :: rest then (1 : ℝ≥0∞) else 0)
-        ≤ ∑' pw : List Bool,
-            (BitString.uniformList n pw * (if pw = w then (1 : ℝ≥0∞) else 0) +
-              BitString.uniformList n pw * (if pw ∈ rest then (1 : ℝ≥0∞) else 0)) :=
-          tsum_le_tsum hpt
-      _ = (∑' pw : List Bool, BitString.uniformList n pw * if pw = w then (1 : ℝ≥0∞) else 0) +
-            (∑' pw : List Bool, BitString.uniformList n pw * if pw ∈ rest then (1 : ℝ≥0∞) else 0) :=
-          tsum_add
-      _ ≤ (1 : ℝ≥0∞) / 2 ^ n + (rest.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) :=
-          add_le_add (uniformList_eq_sum_le n w) ih
-      _ = ((w :: rest).length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
-          simp only [List.length_cons, Nat.cast_add, Nat.cast_one]
-          ring
-
 /-- A uniform `n`-bit string equals any fixed word `w` with probability at most `1 / 2 ^ n`. -/
 theorem uniformList_decide_eq_le (n : ℕ) (w : List Bool) :
     ((BitString.uniformList n).map (fun v => decide (v = w))) true ≤ (1 : ℝ≥0∞) / 2 ^ n := by
-  rw [PMF.map_apply, tsum_eq_single w]
-  · simp only [decide_true, ↓reduceIte]
-    exact BitString.uniformList_apply_le n w
-  · intro v hv
-    simp [hv]
+  rw [Probability.PMF.map_decide_eq_apply_true]
+  exact BitString.uniformList_apply_le n w
 
 /-- A uniform `Fin outBits → Bool` vector decodes via `List.ofFn` to any fixed list `rwVal` with
 probability at most `1 / 2 ^ outBits`. -/
@@ -141,30 +99,6 @@ theorem uniformOfFintype_ofFn_eq_le (outBits : ℕ) (rwVal : List Bool) :
   · push Not at h
     simp [h]
 
-/-- Support-invariant induction for `ProbOracleComp.runWith`. -/
-theorem runWith_invariant {ι : Type} {Spec : ι → Type} {σ α : Type}
-    (step : (q : ι) → σ → PMF (Spec q × σ))
-    (Inv : σ → Prop)
-    (hstep : ∀ q s, Inv s → ∀ r s', (r, s') ∈ (step q s).support → Inv s')
-    (prog : ProbOracleComp Spec α) :
-    ∀ s, Inv s → ∀ a s', (a, s') ∈ (ProbOracleComp.runWith step prog s).support → Inv s' := by
-  induction prog using ProbOracleComp.induction with
-  | pure a =>
-    intro s hs a' s' hm
-    rw [ProbOracleComp.runWith_pure] at hm
-    supp_cases hm
-    exact hs
-  | sample_bind n k ih =>
-    intro s hs a' s' hm
-    rw [ProbOracleComp.runWith_sample_bind] at hm
-    supp_cases hm with ⟨i, hi⟩
-    exact ih i s hs a' s' hi
-  | query_bind q k ih =>
-    intro s hs a' s' hm
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query] at hm
-    supp_cases hm with ⟨⟨r, s₁⟩, hq, hk⟩
-    exact ih r s₁ (hstep q s hs r s₁ hq) a' s' hk
-
 /-- If `blindStep` preserves `pw ∈ ws` and `contB` outputs `true` with probability `1` whenever
 `pw ∈ ws`, then running any `prog` from a state already satisfying `pw ∈ ws` outputs `true` with
 probability `1`. -/
@@ -184,7 +118,7 @@ theorem runWith_bind_eq_one_of_mem {ι : Type} {Spec : ι → Type} {σB α : Ty
     rintro ⟨a, sB', ws'⟩
     by_cases hx : ProbOracleComp.runWith blindStep prog (sB, ws) (a, (sB', ws')) = 0
     · simp [hx]
-    · rw [hcont_one a sB' ws' (runWith_invariant blindStep (fun st => pw ∈ st.2)
+    · rw [hcont_one a sB' ws' (ProbOracleComp.runWith_invariant blindStep (fun st => pw ∈ st.2)
         (fun q ⟨s₁, w₁⟩ hw r ⟨s₂, w₂⟩ hm => hmono q s₁ w₁ r s₂ w₂ hm hw) prog (sB, ws) hpw
         a (sB', ws') ((PMF.mem_support_iff _ _).mpr hx)), mul_one]
   simp_rw [hEq]
@@ -268,28 +202,10 @@ theorem runWith_watched_length_le {ι : Type} {Spec : ι → Type} {σB α : Typ
     {b : ℕ} (prog : ProbOracleComp Spec α) (hb : OracleComp.IsQueryBounded prog b)
     (sB : σB) (ws : List (List Bool)) {a : α} {sB' : σB} {ws' : List (List Bool)}
     (h : (a, (sB', ws')) ∈ (ProbOracleComp.runWith blindStep prog (sB, ws)).support) :
-    ws'.length ≤ ws.length + b := by
-  induction hb generalizing sB ws with
-  | pure a m =>
-    rw [ProbOracleComp.runWith_pure] at h
-    supp_cases h
-    exact Nat.le_add_right _ _
-  | liftBind q cont m _ ih =>
-    rcases q with n | q
-    · have hs : (a, (sB', ws')) ∈
-          (ProbOracleComp.runWith blindStep
-            (ProbOracleComp.sample (ProbComp.unifFin n) >>= cont) (sB, ws)).support := h
-      rw [ProbOracleComp.runWith_sample_bind] at hs
-      supp_cases hs with ⟨i, hi⟩
-      have h1 := ih i sB ws hi
-      omega
-    · have hs : (a, (sB', ws')) ∈
-          (ProbOracleComp.runWith blindStep (ProbOracleComp.query q >>= cont) (sB, ws)).support := h
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query] at hs
-      supp_cases hs with ⟨⟨r, sB₁, ws₁⟩, hq, hi⟩
-      have h1 := hlen q sB ws r sB₁ ws₁ hq
-      have h2 := ih r sB₁ ws₁ hi
-      omega
+    ws'.length ≤ ws.length + b :=
+  ProbOracleComp.IsCostBounded.measure_runWith_le
+    (hb.of_le fun q => by cases q <;> simp) blindStep (fun st => st.2.length)
+    (fun q ⟨s0, w0⟩ r ⟨s1, w1⟩ hm => hlen q s0 w0 r s1 w1 hm) h
 
 /-- Shared blind-distribution tail bound: if a password-independent distribution `p` emits `(a, ws)`
 with `ws.length ≤ B` and `check pw a true ≤ outBound` whenever `pw ∉ ws`, then sampling
@@ -332,8 +248,16 @@ theorem bind_uniformList_blind_le {α : Type} (κ B : ℕ) (outBound : ℝ≥0�
             _ = (∑' pw, BitString.uniformList κ pw * (if pw ∈ ws then 1 else 0)) +
                   (∑' pw, BitString.uniformList κ pw * outBound) := tsum_add
             _ ≤ (ws.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ κ) + outBound := by
-                refine add_le_add (uniformList_mem_sum_le κ ws) ?_
-                rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+                refine add_le_add ?_ ?_
+                · have hsum : (∑' pw, BitString.uniformList κ pw *
+                        if pw ∈ ws then (1 : ℝ≥0∞) else 0) =
+                      (BitString.uniformList κ).toOuterMeasure (ws.toFinset : Set (List Bool)) := by
+                    rw [PMF.toOuterMeasure_apply]
+                    exact tsum_congr fun pw => by by_cases h : pw ∈ ws <;> simp [h]
+                  rw [hsum]
+                  exact (BitString.toOuterMeasure_uniformList_finset_le κ ws.toFinset).trans
+                    (by gcongr; exact_mod_cast List.toFinset_card_le ws)
+                · rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
             _ ≤ ((B : ℝ≥0∞) / 2 ^ κ) + outBound := by
                 rw [mul_one_div]
                 gcongr
@@ -342,7 +266,7 @@ theorem bind_uniformList_blind_le {α : Type} (κ B : ℕ) (outBound : ℝ≥0�
         rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 /-- Helper turning `Pr[ideal = true] ≤ bound` and `Pr[real = true] = 1` into `1 ≤ adv + bound`. -/
-theorem one_le_advantage_add_of_pure_true {p q : PMF Bool} {b : ℝ≥0}
+private theorem one_le_advantage_add_of_pure_true {p q : PMF Bool} {b : ℝ≥0}
     (hp : p = PMF.pure true) (hq : q true ≤ (b : ℝ≥0∞)) :
     (1 : ℝ≥0) ≤ Game.advantage p q + b := by
   rw [hp, Game.advantage_pure_true_left, Game.failProbability]
@@ -405,46 +329,38 @@ theorem comp_handle_run {ιI ιM ιE : Type} {I : ιI → Type} {M : ιM → Typ
       Equiv.prodAssoc _ M₁.State M₂.State <$> M₂.runFrom ((M₁.handle q).run s₁) s₂ := rfl
 
 /-- Polymorphic right-port pass-through for `shareRight`. -/
-theorem shareRight_handle_inr_run {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+private theorem shareRight_handle_inr_run {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     (M : Machine I E) (i : ιI) (s : M.State) :
     ((shareRight M).handle (.inr i)).run s =
       (fun v => (v, s)) <$> ProbOracleComp.query (spec := I) i :=
   (StateT.run_lift _ s).trans (bind_pure_comp _ _)
 
-private theorem interpret_inl_eq_sample {ι α : Type} {Spec : ι → Type} (p : ProbComp α) :
-    OracleComp.interpret (fun k => OracleComp.query (spec := probOracleSpec Spec) (Sum.inl k)) p =
-      ProbOracleComp.sample (spec := Spec) p := by
-  induction p using OracleComp.induction with
-  | pure a => rfl
-  | query_bind n k ih =>
-    have hq : ProbOracleComp.sample (spec := Spec) (OracleComp.query n) =
-        OracleComp.query (Sum.inl n) := OracleComp.substitute_query _ _
-    rw [ProbOracleComp.sample_freeMBind, hq]
-    simp only [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind, OracleComp.interpret_query]
-    exact congrArg (OracleComp.query (Sum.inl n) >>= ·) (funext ih)
-
 /-- `liftNetWithG` preserves `ProbOracleComp.sample` draws. -/
-theorem liftNetWithG_sample_bind {n : ℕ} {In Out NetQ NetR ιG α β : Type} {GSpec : ιG → Type}
-    (p : ProbComp α) (cont : α → ProbOracleComp (netSpec NetQ NetR ⊕ₒ GSpec) β) :
+private theorem liftNetWithG_sample_bind {n : ℕ} {In Out NetQ NetR ιG α β : Type}
+    {GSpec : ιG → Type} (p : ProbComp α)
+    (cont : α → ProbOracleComp (netSpec NetQ NetR ⊕ₒ GSpec) β) :
     liftNetWithG (n := n) (In := In) (Out := Out) (ProbOracleComp.sample p >>= cont) =
       ProbOracleComp.sample (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) p >>=
         fun i => liftNetWithG (cont i) := by
-  simp only [liftNetWithG, OracleComp.interpret_bind, ProbOracleComp.interpret_sample,
-    interpret_inl_eq_sample]
+  simp only [liftNetWithG, OracleComp.interpret_bind, ProbOracleComp.interpret_sample]
+  rw [← OracleComp.substitute_eq_interpret]
+  rfl
 
 /-- `liftPartyWithG` preserves `ProbOracleComp.sample` draws. -/
-theorem liftPartyWithG_sample_bind {n : ℕ} {In Out NetQ NetR ιG α β : Type} {GSpec : ιG → Type}
-    (p : ProbComp α) (cont : α → ProbOracleComp (partySpec n In Out ⊕ₒ GSpec) β) :
+private theorem liftPartyWithG_sample_bind {n : ℕ} {In Out NetQ NetR ιG α β : Type}
+    {GSpec : ιG → Type} (p : ProbComp α)
+    (cont : α → ProbOracleComp (partySpec n In Out ⊕ₒ GSpec) β) :
     liftPartyWithG (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
         (ProbOracleComp.sample p >>= cont) =
       ProbOracleComp.sample (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) p >>=
         fun i => liftPartyWithG (cont i) := by
-  simp only [liftPartyWithG, OracleComp.interpret_bind, ProbOracleComp.interpret_sample,
-    interpret_inl_eq_sample]
+  simp only [liftPartyWithG, OracleComp.interpret_bind, ProbOracleComp.interpret_sample]
+  rw [← OracleComp.substitute_eq_interpret]
+  rfl
 
 /-- `liftPartyWithG` forwards right-hand `GSpec` queries unchanged. -/
-theorem liftPartyWithG_query_inr_bind {n : ℕ} {In Out NetQ NetR ιG β : Type} {GSpec : ιG → Type}
-    (g : ιG) (cont : GSpec g → ProbOracleComp (partySpec n In Out ⊕ₒ GSpec) β) :
+private theorem liftPartyWithG_query_inr_bind {n : ℕ} {In Out NetQ NetR ιG β : Type}
+    {GSpec : ιG → Type} (g : ιG) (cont : GSpec g → ProbOracleComp (partySpec n In Out ⊕ₒ GSpec) β) :
     liftPartyWithG (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
         (ProbOracleComp.query (spec := partySpec n In Out ⊕ₒ GSpec) (.inr g) >>= cont) =
       ProbOracleComp.query (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) (.inr g) >>=
@@ -456,7 +372,7 @@ theorem liftPartyWithG_query_inr_bind {n : ℕ} {In Out NetQ NetR ιG β : Type}
 
 /-- Blind single-step answer and optional password guess extracted from `fapake` under `C = {0}`
 after registering user `⟨[]⟩` with an unknown password. -/
-@[expose] def blindFapakeC0Step
+private def blindFapakeC0Step
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) :
     RoutedNetR (APAKEOutput (List Bool)) APAKEBackR × Option (List Bool) :=
   match q with
@@ -476,7 +392,7 @@ after registering user `⟨[]⟩` with an unknown password. -/
   | .inr (.newKey _ _ _) => (.inr (.keyDelivered none), none)
 
 /-- Post-registration `fapake` state on `C = {0}` after honest client `1` registers `(⟨[]⟩, pw)`. -/
-@[expose] def fapakeC0State (κ : ℕ) (pw : List Bool) : APAKEState (List Bool) :=
+private def fapakeC0State (κ : ℕ) (pw : List Bool) : APAKEState (List Bool) :=
   { secParam := κ
     serverCorrupt := true
     clientCorrupt := false
@@ -484,7 +400,7 @@ after registering user `⟨[]⟩` with an unknown password. -/
     sessions := [] }
 
 /-- Real single-step reply of `fapake` under `C = {0}` after registering `(⟨[]⟩, pw)`. -/
-@[expose] def realFapakeC0Reply (pw : List Bool)
+private def realFapakeC0Reply (pw : List Bool)
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) :
     RoutedNetR (APAKEOutput (List Bool)) APAKEBackR :=
   match q with
@@ -495,7 +411,7 @@ after registering user `⟨[]⟩` with an unknown password. -/
 /-- On `C = {0}` from `fapakeC0State κ pw`, every routed network/backdoor query to
 `(fapakeUniform keyLen).toGlobalProtocol` leaves the state invariant and leaks `pw` solely through
 `offlineTestPwd ⟨[]⟩ pwGuess`. -/
-theorem handle_routeCorrupt_fapake_C0_pure {ιG : Type} {GSpec : ιG → Type}
+private theorem handle_routeCorrupt_fapake_C0_pure {ιG : Type} {GSpec : ιG → Type}
     (keyLen : ℕ → ℕ) (κ : ℕ) (pw : List Bool)
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) :
     ((routeCorrupt ({0} : Finset (Fin 2))
@@ -596,7 +512,7 @@ theorem globalOfflineCheckEnv_polyBounded {ιG : Type} {GSpec : ιG → Type}
 
 /-- Real-world step 1 (`storePwdFile`) for any `pakeToApakeCore`-based global hybrid protocol
 composed with `fpakeBundle` and a global setup `G`. -/
-theorem pakeToApakeGlobal_step1_handle {ιG : Type} {GSpec : ιG → Type}
+private theorem pakeToApakeGlobal_step1_handle {ιG : Type} {GSpec : ιG → Type}
     (G : GlobalSetup GSpec) (allowEnvCompromise : Bool) (saltLen keyLen kcLen : ℕ → ℕ)
     (partyHashQ : PAKEtoAPAKEHashQuery → ιG) (partyToBits : ∀ q, GSpec (partyHashQ q) → List Bool)
     (roCall : Fin 2 → PAKEtoAPAKEHashQuery →
@@ -681,7 +597,7 @@ theorem pakeToApakeGlobal_step1_handle {ιG : Type} {GSpec : ιG → Type}
 
 /-- Real-world step 2 (`readPwdFile`) for any `pakeToApakeCore`-based global hybrid protocol
 composed with `fpakeBundle` and a global setup `G`. -/
-theorem pakeToApakeGlobal_step2_readPwdFile {ιG : Type} {GSpec : ιG → Type}
+private theorem pakeToApakeGlobal_step2_readPwdFile {ιG : Type} {GSpec : ιG → Type}
     (G : GlobalSetup GSpec) (allowEnvCompromise : Bool) (saltLen keyLen kcLen : ℕ → ℕ)
     (roCall : Fin 2 → PAKEtoAPAKEHashQuery →
       ProbOracleComp (partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ GSpec) (List Bool))
@@ -822,7 +738,7 @@ theorem eval_globalExec_pakeToApakeGlobal_offlineCheck {ιG : Type} {GSpec : ιG
   rfl
 
 /-- Single-step real oracle transition on `C = {0}` combining `realFapakeC0Reply pw` with `G`. -/
-@[expose] noncomputable def fapakeC0RealStep {ιG : Type} {GSpec : ιG → Type}
+private noncomputable def fapakeC0RealStep {ιG : Type} {GSpec : ιG → Type}
     (G : GlobalSetup GSpec) (κ : ℕ) (pw : List Bool)
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)) ⊕ ιG) (g : (G κ).State) :
     PMF ((netSpec (RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
@@ -847,7 +763,7 @@ private noncomputable def fapakeC0BlindStep {ιG : Type} {GSpec : ιG → Type}
     (Machine.closeEval (((G κ).handle gq).run st.1)).map fun x => (x.1, (x.2, ws'))
 
 /-- Offline digest check performed by `globalOfflineCheckEnv` after the simulator reply. -/
-@[expose] noncomputable def fapakeC0CheckStep {ιG : Type} {GSpec : ιG → Type} {σS : Type}
+private noncomputable def fapakeC0CheckStep {ιG : Type} {GSpec : ιG → Type} {σS : Type}
     (G : GlobalSetup GSpec) (envHashQ : PAKEtoAPAKEHashQuery → ιG)
     (toBits : ∀ q, GSpec (envHashQ q) → List Bool) (κ : ℕ) (pw : List Bool) :
     (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKEGlobalNetR × σS) × (G κ).State → PMF Bool
@@ -859,7 +775,7 @@ private noncomputable def fapakeC0BlindStep {ιG : Type} {GSpec : ιG → Type}
 
 /-- Runs of `liftNetWithG prog` against `fapakeUniform` on `C = {0}` composed with any global
 setup `G` evaluate via `ProbOracleComp.runWith` on `(realFapakeC0Reply pw, G.handle)`. -/
-theorem closeEval_fapake_C0_liftNetWithG {ιG α : Type} {GSpec : ιG → Type}
+private theorem closeEval_fapake_C0_liftNetWithG {ιG α : Type} {GSpec : ιG → Type}
     (G : GlobalSetup GSpec) (keyLen : ℕ → ℕ) (κ : ℕ) (pw : List Bool)
     (prog : ProbOracleComp
       (netSpec (RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
@@ -923,7 +839,7 @@ theorem closeEval_fapake_C0_liftNetWithG {ιG α : Type} {GSpec : ιG → Type}
 
 /-- Ideal-world execution unfolding of `globalOfflineCheckEnv` against
 `(fapakeUniform keyLen).toGlobalProtocol` and any pure-init global setup `G`. -/
-theorem eval_globalExec_fapake_C0_offlineCheck {ιG : Type} {GSpec : ιG → Type}
+private theorem eval_globalExec_fapake_C0_offlineCheck {ιG : Type} {GSpec : ιG → Type}
     (G : GlobalSetup GSpec) (keyLen : ℕ → ℕ)
     (envHashQ : PAKEtoAPAKEHashQuery → ιG) (toBits : ∀ q, GSpec (envHashQ q) → List Bool)
     (S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
@@ -1157,7 +1073,8 @@ theorem eval_globalExec_fapake_global_offlineCheck_le {ιG : Type} {GSpec : ιG 
     · intro pw ⟨⟨r, sS'⟩, g⟩ ws hm hpw
       dsimp only [pB] at hm
       supp_cases hm with ⟨⟨a', g', ws'⟩, hm', ⟨⟨rfl, rfl⟩, rfl⟩⟩
-      have hInv := runWith_invariant (fapakeC0BlindStep G queryPw κ) (fun st => Inv st.1 st.2)
+      have hInv := ProbOracleComp.runWith_invariant (fapakeC0BlindStep G queryPw κ)
+        (fun st => Inv st.1 st.2)
         (fun q ⟨g0, w0⟩ h0 r ⟨g1, w1⟩ hs => (hstepSupp q g0 w0 r g1 w1 hs).2.2 h0)
         (((S κ {0}).handle qRead).run sS) (sG0, []) hInv0 (r, sS') (g', ws') hm'
       rcases r with _ | (nr | _) <;> try solve | simp [fapakeC0CheckStep]
