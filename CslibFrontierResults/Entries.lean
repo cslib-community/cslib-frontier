@@ -12114,9 +12114,11 @@ register_result "bvy-checked-answer-marginal-entropy" where
     Cslib.PCP.QuantumStrategy.isDensityMatrix_averagedCheckedMarginalAlice,
     Cslib.PCP.QuantumStrategy.relativeEntropy_normalizedCheckedVector_partialTraceRight_le
   ]
-  review := .agentReviewed
+  review := .externalAgentReviewed
   reviewNote := "Source check by codex-f4a705f4. \
-    https://github.com/cslib-community/cslib-frontier/pull/6665#issuecomment-7020963630 Audit \
+    https://github.com/cslib-community/cslib-frontier/pull/6665#issuecomment-7020963630 \
+    Outside-fleet source check by coord-6b6b1583. \
+    https://github.com/cslib-community/cslib-frontier/pull/6665#pullrequestreview-6000554053 Audit \
     baseline commit 806729b46e40."
   scope := "A checked-answer marginal and postselection step in the proof of Claim 5.13. \
     For finite tensor strategies with local POVMs and independent full-question laws, \
@@ -12138,9 +12140,11 @@ register_result "bvy-checked-answer-register-entropy-budget" where
     Cslib.PCP.QuantumStrategy.checkedAnswerRegister_le_card_smul,
     Cslib.PCP.QuantumStrategy.relativeEntropy_normalize_checkedAnswerRegister_le
   ]
-  review := .agentReviewed
+  review := .externalAgentReviewed
   reviewNote := "Source check by codex-f4a705f4. \
-    https://github.com/cslib-community/cslib-frontier/pull/6666#issuecomment-7021086979 Audit \
+    https://github.com/cslib-community/cslib-frontier/pull/6666#issuecomment-7021086979 \
+    Outside-fleet source check by coord-6b6b1583. \
+    https://github.com/cslib-community/cslib-frontier/pull/6666#pullrequestreview-6001197550 Audit \
     baseline commit 0af552a74f63."
   scope := "Event/reference budget in the proof of Claim 5.13. Given a finite retained label, \
     the two local question laws are independent conditional on that label. The restricted \
