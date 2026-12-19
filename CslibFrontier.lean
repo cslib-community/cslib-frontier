@@ -624,6 +624,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.BoundedFanOut
 public import CslibFrontier.Crypto.Primitives.Hash.HMAC
 public import CslibFrontier.Foundations.Data.Nat.BigOperators
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve
+public import CslibFrontier.Foundations.Combinatorics.DistinctValues
 public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Reducible
 public import CslibFrontier.Crypto.Game.SecondPreimage
@@ -14242,6 +14243,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter
 public import CslibFrontier.Computability.PolyTime.JetArray
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Equality
+public import CslibFrontier.Computability.Circuit.Boolean.RandomPredictor
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.EqualPlaintexts
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
