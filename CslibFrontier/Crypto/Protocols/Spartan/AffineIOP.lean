@@ -497,6 +497,8 @@ a single evaluation query at `Fin.tail r_y`. -/
           (PerChallenge.append _ _ (sparkVerifier (F := F) (s := s + 1) k addrEnc).samplers
             (PerChallenge.append _ _ (sparkVerifier (F := F) (s := s + 1) k addrEnc).samplers
               (sparkVerifier (F := F) (s := s + 1) k addrEnc).samplers))) := by
+  rw [spartanSparkVerifier, spartanSparkIOP, withProverOracle_verifier_eq,
+    withProverOracleVerifier_samplers]
   rfl
 
 /-- Straight-line knowledge extractor for `spartanSparkIOP`: reads the Round-0 multilinear witness
