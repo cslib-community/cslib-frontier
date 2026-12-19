@@ -80,6 +80,8 @@ circuit’s Boolean wiring recognizer and addresses in the prime-field represent
 
 ## Main definitions
 
+* `Cslib.Interactive.GKR.HonestLayerResponses`: prover replies and state transitions in both
+  phases of a single layer reduction.
 * `Cslib.Interactive.GKR.Instance`, `Cslib.Interactive.GKR.encInstance`: instance record `(ι, p,
   input, claimedOutput)` with binary field modulus and coordinate lists.
 * `Cslib.Interactive.GKR.Instance.controlLength`: bit length of the control data excluding the
@@ -88,20 +90,23 @@ circuit’s Boolean wiring recognizer and addresses in the prime-field represent
   represented output table to `C.output` on the represented input table.
 * `Cslib.Interactive.GKR.layerCost`, `Cslib.Interactive.GKR.minModulus`: soundness error numerator
   and `3 * layerCost C` modulus threshold.
-* `Cslib.Interactive.GKR.verifierWithLineCheck`: executable function-oracle verifier iterating
+* `Cslib.Interactive.GKR.verifierWithLineCheck`: function-oracle specification iterating
   sumcheck and delegated line-reduction checks from the output layer down to the input layer
   (rejecting moduli below `minModulus` by `verifierWithLineCheck_of_lt_minModulus`).
 
 ## Main results
 
-* `Cslib.Interactive.GKR.exists_time_verifierWithLineCheck`,
-  `Cslib.Interactive.GKR.exists_isOraclePPTOn_verifierWithLineCheck`: native multi-tape Turing
-  machine polynomial-time and near-linear input-table runtime bounds for the delegated GKR word
-  verifier.
+* `Cslib.Interactive.GKR.exists_time_verifierWithLineCheck`: for log-space-uniform wiring and
+  an oracle-PPT line checker, a multi-tape machine implements the verifier with the input-table
+  cost described above.
+* `Cslib.Interactive.GKR.exists_isOraclePPTOn_verifierWithLineCheck`: log-space-uniform wiring
+  suffices to construct such a checker and certify the full verifier as oracle-PPT.
 * `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_sound`: soundness against all stateful
   randomized word provers `Cslib.Complexity.Prover Unit`.
-* `Cslib.Interactive.GKR.exists_complete_sound_uniformVerifier`: exact `= 1` completeness and
-  soundness for arbitrary `IsLogSpaceUniform` families via delegated line checks.
+* `Cslib.Interactive.GKR.exists_complete_sound_uniformVerifier`: for log-space-uniform families
+  and prime moduli, the verifier accepts correct outputs with certainty for some prover when
+  the modulus meets `minModulus`. On incorrect outputs every prover's acceptance probability
+  is at most `layerCost / modulus + 1 / 100`.
 * `Cslib.Interactive.GKR.exists_time_uniformVerifier_of_paddedWiring`,
   `Cslib.Interactive.GKR.exists_time_uniformVerifier_of_succinct`: `(n + depth + 1) * polylog S`
   and `(inputBits + 1) * polylog S` native verifier-time specializations.
@@ -179,7 +184,9 @@ fair-coin modular sampling approximation error `≤ 1 / p`). -/
 def layerCost (C : LayeredCircuit) : ℕ :=
   1 + C.width C.depth + ((List.range C.depth).map fun i => 5 * C.width i).sum
 
-/-- Minimum field modulus `3 * layerCost C` required for soundness error at most `1 / 3`. -/
+/-- The modulus threshold `3 * layerCost C` bounds the term `layerCost / modulus` by `1 / 3`.
+Delegated line checks contribute up to a further `1 / 100` in
+`acceptProb_verifierWithLineCheck_sound`. -/
 @[expose]
 def minModulus (C : LayeredCircuit) : ℕ :=
   3 * layerCost C
@@ -339,7 +346,7 @@ private lemma evalTableMLEMod_pt {γ : Type} {encIn : γ ↪ List Bool}
 
 end PolyTime
 
-/-! ### Executable polynomial-time word GKR verifier -/
+/-! ### Word GKR verifier and its polynomial-time implementation -/
 
 /-- State tracked across the layer-by-layer GKR descent (`depth` down to `0`). -/
 private structure LayerState where
@@ -416,8 +423,9 @@ private noncomputable def runLayers {I α : Type} (circuit : I → LayeredCircui
   else
     pure rejected
 
-/-- Execute GKR sumcheck and line reductions, using `check` at each layer for the
-wiring-dependent endpoint equation. -/
+/-- The GKR sumcheck and line reductions use `check` for each wiring-dependent endpoint
+equation. For log-space-uniform wiring and an oracle-PPT `check`,
+`exists_time_verifierWithLineCheck` gives a machine implementing this specification. -/
 noncomputable def verifierWithLineCheck {I : Type}
     (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
     (inst : Instance I) : FunctionOracleComp Unit Bool :=
@@ -2994,6 +3002,52 @@ private theorem support_runWith_lineStep_honest {I : Type} (circuit : I → Laye
   rw [vecOfList_lineMod]
   exact (hEval t).symm
 
+/-- Honest replies in the reduction from layer `i + 1` at point `z` to layer `i`. The state
+`st rem pt ch wait` records the remaining layers, current point and challenges received so far.
+The prover waits for a scalar challenge precisely when `wait` is true. -/
+structure HonestLayerResponses {I : Type} (circuit : I → LayeredCircuit) (inst : Instance I)
+    [Fact inst.modulus.Prime] (prover : Complexity.Prover Unit)
+    (st : ℕ → List ℕ → List ℕ → Bool → prover.State) (i : ℕ) (z : List ℕ) : Prop where
+  /-- Before all `2 * width i` challenges arrive, a request returns the round polynomial. -/
+  sumcheckRequest : ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
+    ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < inst.modulus) ∧
+      Polynomial.ofNatCoeffList inst.modulus cs =
+        Sumcheck.roundPoly
+          ((circuit inst.index).summand i
+            ((circuit inst.index).value
+              (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i)
+            (vecOfList inst.modulus ((circuit inst.index).width (i + 1)) z))
+          (vecOfList inst.modulus ch.length ch) ∧
+      prover.respond ((), []) (st (i + 1) z ch false) =
+        PMF.pure (encodeResidues inst.modulus cs, st (i + 1) z ch true)
+  /-- A scalar challenge extends the sumcheck prefix and enables the next request. -/
+  sumcheckChallenge : ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
+    ∀ r, r < inst.modulus →
+    ∃ w, prover.respond ((), encNat r) (st (i + 1) z ch true) =
+      PMF.pure (w, st (i + 1) z (ch ++ [r]) false)
+  /-- After both points have been sampled, return the restriction to their line. -/
+  lineRequest : ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
+    ∃ cs : List ℕ, cs.length ≤ (circuit inst.index).width i + 1 ∧
+      (∀ c ∈ cs, c < inst.modulus) ∧
+      Polynomial.ofNatCoeffList inst.modulus cs =
+        restrictLine
+          (vecOfList inst.modulus ((circuit inst.index).width i)
+            (ch.take ((circuit inst.index).width i)))
+          (vecOfList inst.modulus ((circuit inst.index).width i)
+            ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)))
+          ((circuit inst.index).value
+            (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i) ∧
+      prover.respond ((), []) (st (i + 1) z ch false) =
+        PMF.pure (encodeResidues inst.modulus cs, st (i + 1) z ch true)
+  /-- Move to the next layer at the challenged point on the line, with a fresh prefix. -/
+  lineChallenge : ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
+    ∀ t, t < inst.modulus →
+    ∃ w, prover.respond ((), encNat t) (st (i + 1) z ch true) =
+      PMF.pure (w, st i (lineMod inst.modulus ((circuit inst.index).width i)
+        (ch.take ((circuit inst.index).width i))
+        ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)) t)
+        [] false)
+
 private theorem support_runWith_layerExecWith_honest {I : Type} (circuit : I → LayeredCircuit)
     (check : LineEquation I → FunctionOracleComp Unit Bool)
     (inst : Instance I) [Fact inst.modulus.Prime] (cw : ℕ)
@@ -3008,41 +3062,7 @@ private theorem support_runWith_layerExecWith_honest {I : Type} (circuit : I →
         (multilinearExtension ((circuit inst.index).value
           (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) (i + 1))) =
         (stL.value : ZMod inst.modulus))
-    (hscReq : ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
-      ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < inst.modulus) ∧
-        Polynomial.ofNatCoeffList inst.modulus cs =
-          Sumcheck.roundPoly
-            ((circuit inst.index).summand i
-              ((circuit inst.index).value
-                (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i)
-              (vecOfList inst.modulus ((circuit inst.index).width (i + 1)) stL.point))
-            (vecOfList inst.modulus ch.length ch) ∧
-        prover.respond ((), []) (st (i + 1) stL.point ch false) =
-          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) stL.point ch true))
-    (hscChal : ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
-      ∀ r, r < inst.modulus →
-      ∃ w, prover.respond ((), encNat r) (st (i + 1) stL.point ch true) =
-        PMF.pure (w, st (i + 1) stL.point (ch ++ [r]) false))
-    (hlnReq : ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
-      ∃ cs : List ℕ, cs.length ≤ (circuit inst.index).width i + 1 ∧
-        (∀ c ∈ cs, c < inst.modulus) ∧
-        Polynomial.ofNatCoeffList inst.modulus cs =
-          restrictLine
-            (vecOfList inst.modulus ((circuit inst.index).width i)
-              (ch.take ((circuit inst.index).width i)))
-            (vecOfList inst.modulus ((circuit inst.index).width i)
-              ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)))
-            ((circuit inst.index).value
-              (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i) ∧
-        prover.respond ((), []) (st (i + 1) stL.point ch false) =
-          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) stL.point ch true))
-    (hlnChal : ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
-      ∀ t, t < inst.modulus →
-      ∃ w, prover.respond ((), encNat t) (st (i + 1) stL.point ch true) =
-        PMF.pure (w, st i (lineMod inst.modulus ((circuit inst.index).width i)
-          (ch.take ((circuit inst.index).width i))
-          ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)) t)
-          [] false)) :
+    (honest : HonestLayerResponses circuit inst prover st i stL.point) :
     ∀ out ∈ (ProbOracleComp.runWith prover.respond
         (layerExecWith circuit check inst cw stL)
         (st (i + 1) stL.point [] false)).support,
@@ -3068,12 +3088,14 @@ private theorem support_runWith_layerExecWith_honest {I : Type} (circuit : I →
   have h2k : 2 * kIn = kIn + kIn := Nat.two_mul kIn
   obtain ⟨hsc_ok, hsc_len, hsc_claim, hst⟩ := support_runWith_sumcheck_iterate_honest
     (C.summand i W z) prover (st (i + 1) stL.point) ⟨[], stL.value, stL.ok⟩ hok rfl hclaim0
-    (fun ch hch => hscReq ch (by omega)) (fun ch hch => hscChal ch (by omega))
-    (2 * kIn) (by omega) mid hsc
+    (fun ch hch => honest.sumcheckRequest ch (by simpa only [Nat.two_mul] using hch))
+    (fun ch hch => honest.sumcheckChallenge ch (by simpa only [Nat.two_mul] using hch))
+    (2 * kIn) h2k.le mid hsc
   rw [hst] at hout
   rw [h2k] at hsc_claim
   exact support_runWith_lineStep_honest circuit check inst cw prover hcheck st hi stL hrem mid.1
-    hsc_ok hsc_claim (hlnReq mid.1.challenges hsc_len) (hlnChal mid.1.challenges hsc_len) out hout
+    hsc_ok hsc_claim (honest.lineRequest mid.1.challenges hsc_len)
+    (honest.lineChallenge mid.1.challenges hsc_len) out hout
 
 private theorem support_runWith_layerExecWith_iterate_honest {I : Type}
     (circuit : I → LayeredCircuit)
@@ -3083,49 +3105,9 @@ private theorem support_runWith_layerExecWith_iterate_honest {I : Type}
       q.Correct circuit →
       ∀ s : prover.State, ProbOracleComp.runWith prover.respond (check q) s = PMF.pure (true, s))
     (st : ℕ → List ℕ → List ℕ → Bool → prover.State)
-    (hscReq : ∀ i, i < (circuit inst.index).depth →
+    (honest : ∀ i, i < (circuit inst.index).depth →
       ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
-      ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
-      ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < inst.modulus) ∧
-        Polynomial.ofNatCoeffList inst.modulus cs =
-          Sumcheck.roundPoly
-            ((circuit inst.index).summand i
-              ((circuit inst.index).value
-                (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i)
-              (vecOfList inst.modulus ((circuit inst.index).width (i + 1)) z))
-            (vecOfList inst.modulus ch.length ch) ∧
-        prover.respond ((), []) (st (i + 1) z ch false) =
-          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) z ch true))
-    (hscChal : ∀ i, i < (circuit inst.index).depth →
-      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
-      ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
-      ∀ r, r < inst.modulus →
-      ∃ w, prover.respond ((), encNat r) (st (i + 1) z ch true) =
-        PMF.pure (w, st (i + 1) z (ch ++ [r]) false))
-    (hlnReq : ∀ i, i < (circuit inst.index).depth →
-      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
-      ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
-      ∃ cs : List ℕ, cs.length ≤ (circuit inst.index).width i + 1 ∧
-        (∀ c ∈ cs, c < inst.modulus) ∧
-        Polynomial.ofNatCoeffList inst.modulus cs =
-          restrictLine
-            (vecOfList inst.modulus ((circuit inst.index).width i)
-              (ch.take ((circuit inst.index).width i)))
-            (vecOfList inst.modulus ((circuit inst.index).width i)
-              ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)))
-            ((circuit inst.index).value
-              (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i) ∧
-        prover.respond ((), []) (st (i + 1) z ch false) =
-          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) z ch true))
-    (hlnChal : ∀ i, i < (circuit inst.index).depth →
-      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
-      ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
-      ∀ t, t < inst.modulus →
-      ∃ w, prover.respond ((), encNat t) (st (i + 1) z ch true) =
-        PMF.pure (w, st i (lineMod inst.modulus ((circuit inst.index).width i)
-          (ch.take ((circuit inst.index).width i))
-          ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)) t)
-          [] false)) :
+      HonestLayerResponses circuit inst prover st i z) :
     let C := circuit inst.index
     let p := inst.modulus
     let x := tableFn p (C.width 0) inst.input
@@ -3160,15 +3142,13 @@ private theorem support_runWith_layerExecWith_iterate_honest {I : Type}
     rw [hmst, hsub] at hout
     rw [hsub] at hmpt hmval
     exact support_runWith_layerExecWith_honest circuit check inst cw prover hcheck st hlt
-      mid.1 (by omega) hmok hmval
-      (hscReq _ hlt _ hmpt) (hscChal _ hlt _ hmpt)
-      (hlnReq _ hlt _ hmpt) (hlnChal _ hlt _ hmpt) out hout
+      mid.1 (by omega) hmok hmval (honest _ hlt _ hmpt) out hout
 
-/-- Any prover that responds honestly to the GKR output challenge, degree-`≤ 2` sumcheck rounds,
-and degree-`≤ width i` line restrictions achieves acceptance probability `1` against
-`verifierWithLineCheck` with any interactive delegated line checker `check` that accepts every
-correct same-index, same-modulus line equation with probability `1` without disturbing the outer
-prover state. -/
+/-- For a correct claimed output and a prime modulus meeting `minModulus`,
+`verifierWithLineCheck` accepts with probability `1` when the prover responds honestly to the
+output challenge, degree-`≤ 2` sumcheck rounds and degree-`≤ width i` line restrictions.
+The delegated checker must accept every correct same-index, same-modulus line equation with
+certainty and preserve the outer prover state. -/
 theorem acceptProb_verifierWithLineCheck_of_honestProver_withCheck {I : Type}
     (circuit : I → LayeredCircuit)
     (check : LineEquation I → FunctionOracleComp Unit Bool)
@@ -3184,49 +3164,9 @@ theorem acceptProb_verifierWithLineCheck_of_honestProver_withCheck {I : Type}
       (∀ v ∈ r, v < inst.modulus) →
       ∃ w, prover.respond ((), encNatList r) prover.init =
         PMF.pure (w, st (circuit inst.index).depth r [] false))
-    (hscReq : ∀ i, i < (circuit inst.index).depth →
+    (honest : ∀ i, i < (circuit inst.index).depth →
       ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
-      ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
-      ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < inst.modulus) ∧
-        Polynomial.ofNatCoeffList inst.modulus cs =
-          Sumcheck.roundPoly
-            ((circuit inst.index).summand i
-              ((circuit inst.index).value
-                (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i)
-              (vecOfList inst.modulus ((circuit inst.index).width (i + 1)) z))
-            (vecOfList inst.modulus ch.length ch) ∧
-        prover.respond ((), []) (st (i + 1) z ch false) =
-          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) z ch true))
-    (hscChal : ∀ i, i < (circuit inst.index).depth →
-      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
-      ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
-      ∀ r, r < inst.modulus →
-      ∃ w, prover.respond ((), encNat r) (st (i + 1) z ch true) =
-        PMF.pure (w, st (i + 1) z (ch ++ [r]) false))
-    (hlnReq : ∀ i, i < (circuit inst.index).depth →
-      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
-      ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
-      ∃ cs : List ℕ, cs.length ≤ (circuit inst.index).width i + 1 ∧
-        (∀ c ∈ cs, c < inst.modulus) ∧
-        Polynomial.ofNatCoeffList inst.modulus cs =
-          restrictLine
-            (vecOfList inst.modulus ((circuit inst.index).width i)
-              (ch.take ((circuit inst.index).width i)))
-            (vecOfList inst.modulus ((circuit inst.index).width i)
-              ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)))
-            ((circuit inst.index).value
-              (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i) ∧
-        prover.respond ((), []) (st (i + 1) z ch false) =
-          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) z ch true))
-    (hlnChal : ∀ i, i < (circuit inst.index).depth →
-      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
-      ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
-      ∀ t, t < inst.modulus →
-      ∃ w, prover.respond ((), encNat t) (st (i + 1) z ch true) =
-        PMF.pure (w, st i (lineMod inst.modulus ((circuit inst.index).width i)
-          (ch.take ((circuit inst.index).width i))
-          ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)) t)
-          [] false)) :
+      HonestLayerResponses circuit inst prover st i z) :
     acceptProb (verifierWithLineCheck circuit check inst) prover = 1 := by
   set C := circuit inst.index
   set p := inst.modulus
@@ -3257,7 +3197,7 @@ theorem acceptProb_verifierWithLineCheck_of_honestProver_withCheck {I : Type}
         hcorr.symm
     obtain ⟨_, hfok, _, hfval, _⟩ :=
       support_runWith_layerExecWith_iterate_honest circuit check inst cw prover hcheck st
-        hscReq hscChal hlnReq hlnChal C.depth le_rfl
+        honest C.depth le_rfl
         ⟨C.depth, r, evalTableMLEMod p (C.width C.depth) inst.claimedOutput r, true⟩
         rfl rfl hr_len hval0 final hstep
     rw [Nat.sub_self] at hfval
