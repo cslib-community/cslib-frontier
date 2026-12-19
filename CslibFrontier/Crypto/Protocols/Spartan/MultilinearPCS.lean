@@ -399,7 +399,7 @@ theorem succProbability_pedersenMultilinear_commitmentBinding_le
     open Classical in
     (PolyCommitScheme.commitmentBindingGame setup pub
         (fun pk => pedersenMultilinearPCS pk) adversary).succProbability ≤
-      (PolyCommitScheme.witnessGame setup pub
+      (Game.witnessSearch setup pub
         (fun k rel => decide (IsMultilinearDLRelation (pub k) rel))
         (fun pk => pedersenCollisionToDL <$> adversary pk)).succProbability := by
   classical
