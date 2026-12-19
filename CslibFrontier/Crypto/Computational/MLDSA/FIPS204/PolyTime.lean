@@ -521,27 +521,23 @@ private theorem foldl_sampleInBallStep_eq_parse (s : Level) (signs : List Bool)
   | nil =>
     cases rem with
     | zero =>
-      simp only [List.foldl_nil, ChallengeRow.parse_zero, ChallengeRow.Trace.perm, Equiv.refl_symm,
-        Equiv.refl_apply, true_and]
-      exact ⟨hlen, fun j => by simp [show j.val < i by omega]⟩
+      simp [ChallengeRow.parse_zero, ChallengeRow.Trace.perm, hlen,
+        show ∀ j : Fin 256, j.val < i from fun j => by omega]
     | succ k => simp [ChallengeRow.parse_nil]
   | cons b rest ih =>
     cases rem with
     | zero =>
       simp only [foldl_sampleInBallStep_done, ChallengeRow.parse_zero, ChallengeRow.Trace.perm,
-        Equiv.refl_symm, Equiv.refl_apply, true_and]
-      exact ⟨hlen, fun j => by simp [show j.val < i by omega]⟩
+        Equiv.refl_symm, Equiv.refl_apply, hlen, show ∀ j : Fin 256, j.val < i from fun j => by
+          omega, ↓reduceIte, true_and, implies_true]
     | succ k =>
       rw [ChallengeRow.parse_cons]
       simp only [List.foldl_cons, sampleInBallStep]
       by_cases hlt : i < b.val
       · simp only [hlt, ↓reduceIte, ↓reduceDIte]
-        have hstep := ih i (k + 1) hi hir c hlen hzero
-        cases hp : ChallengeRow.parse i (k + 1) rest with
-        | none => simp only [hp, Option.map_none] at hstep ⊢; exact hstep
-        | some t => simp only [hp, Option.map_some, ChallengeRow.Trace.perm] at hstep ⊢; exact hstep
+        cases hp : ChallengeRow.parse i (k + 1) rest <;>
+          simpa [hp, ChallengeRow.Trace.perm] using ih i (k + 1) hi hir c hlen hzero
       · simp only [hlt, ↓reduceIte, ↓reduceDIte]
-        have hbi : b.val ≤ i := Nat.le_of_not_lt hlt
         have hilt : i < 256 := by omega
         set val : ℕ := if signs.getD (i - (256 - s.params.τ)) false then 8380416 else 1
         set c' := (c.set i (c.getD b.val 0)).set b.val val
@@ -552,7 +548,7 @@ private theorem foldl_sampleInBallStep_eq_parse (s : Level) (signs : List Bool)
           exact hzero j (by omega)
         have hstep := ih (i + 1) k (by omega) (by omega) c' hlen' hzero'
         cases hp : ChallengeRow.parse (i + 1) k rest with
-        | none => simp only [hp, Option.map_none] at hstep ⊢; exact hstep
+        | none => simpa [hp] using hstep
         | some t =>
           simp only [hp, Option.map_some] at hstep ⊢
           refine ⟨hstep.1, hstep.2.1, fun j => ?_⟩
@@ -561,28 +557,25 @@ private theorem foldl_sampleInBallStep_eq_parse (s : Level) (signs : List Bool)
           have hfi : (Fin.ofNat 256 i : Fin 256) = ⟨i, hilt⟩ := Fin.ext (Nat.mod_eq_of_lt hilt)
           have hvalCast : (val : ZMod 8380417) =
               if signs[i - (256 - s.params.τ)]! then -1 else 1 := by
-            have hgetD : signs.getD (i - (256 - s.params.τ)) false =
-                signs[i - (256 - s.params.τ)]! := by
-              simp only [List.getD_eq_getElem?_getD, List.getElem!_eq_getElem?_getD]; rfl
-            simp only [val, hgetD]; split_ifs <;> decide
+            simp only [val, List.getD_eq_getElem?_getD, List.getElem!_eq_getElem?_getD,
+              Bool.default_bool]
+            cases Option.getD signs[i - (256 - s.params.τ)]? false <;> decide
           by_cases hub : u = b
           · subst hub
-            have hblen : u.val < (c.set i (c.getD u.val 0)).length := by
-              rw [List.length_set, hlen]; exact u.isLt
             simp only [show u.val < i + 1 by omega, ↓reduceIte, hfi, Equiv.swap_apply_right,
-              lt_irrefl, c', List.getD_set_self hblen, hvalCast]
+              lt_irrefl, c', List.getD_set_self (by simp [hlen] :
+                u.val < (c.set i (c.getD u.val 0)).length), hvalCast]
           · by_cases hui : u = ⟨i, hilt⟩
             · subst hui
               have hne : b.val ≠ i := fun h => hub (Fin.ext h.symm)
               simp only [show i < i + 1 by omega, ↓reduceIte, hfi, Equiv.swap_apply_left,
                 show b.val < i by omega, c', List.getD_set_ne hne,
                 List.getD_set_self (hlen.symm ▸ hilt)]
-            · have hne1 : b.val ≠ u.val := fun h => hub (Fin.ext h.symm)
-              have hne2 : i ≠ u.val := fun h => hui (Fin.ext h.symm)
+            · have hne2 : i ≠ u.val := fun h => hui (Fin.ext h.symm)
               rw [hfi, Equiv.swap_apply_of_ne_of_ne hui hub]
               by_cases hlt' : u.val < i
               · simp only [show u.val < i + 1 by omega, hlt', ↓reduceIte, c',
-                  List.getD_set_ne hne1, List.getD_set_ne hne2]
+                  List.getD_set_ne (fun h => hub (Fin.ext h.symm)), List.getD_set_ne hne2]
               · simp only [show ¬ u.val < i + 1 by omega, hlt', ↓reduceIte]
 
 private theorem sampleInBallResidues_eq (s : Level) (bytes : List Byte) :
@@ -793,28 +786,23 @@ private theorem cpt_encodeHintBits (s : Level) {α : Type} {input : α ↪ List 
 
 private theorem encodeHintBits_eq (s : Level) (h : Fin s.params.k → Fin 256 → Bool) :
     encodeHintBits s (hintVecBits h) = encodeHint h := by
-  have hn : s.params.n = 256 := by cases s <;> rfl
-  have hrows : ((List.range s.params.k).map fun i =>
-      ((List.range s.params.n).filter fun j => ((hintVecBits h).getD i []).getD j false).map
-        (Fin.ofNat 256)) = hintRows h := by
+  have hrows : ((List.range s.params.k).map fun i => ((List.range s.params.n).filter fun j =>
+      ((hintVecBits h).getD i []).getD j false).map (Fin.ofNat 256)) = hintRows h := by
     refine List.ext_getElem (by simp [hintRows]) fun i hi _ => ?_
     have hik : i < s.params.k := by simpa using hi
-    simp only [List.getElem_map, List.getElem_range, hintRows, List.getElem_ofFn]
-    have hr : List.range s.params.n = (List.finRange 256).map Fin.val :=
-      List.ext_getElem (by simp) fun j _ _ => by simp
-    rw [hr, List.filter_map, List.map_map]
-    have hpred : ((fun j => ((hintVecBits h).getD i []).getD j false) ∘ Fin.val) = h ⟨i, hik⟩ :=
-      funext fun a => by
-        simp only [Function.comp_apply, hintVecBits, List.getD_eq_getElem?_getD,
-          List.getElem?_ofFn, hik, a.isLt, ↓reduceDIte, Option.getD_some]
-    have hfn : (Fin.ofNat 256 ∘ Fin.val : Fin 256 → Byte) = id :=
-      funext fun a => Fin.ext (by simp)
-    rw [hpred, hfn, List.map_id]
-  unfold encodeHintBits encodeHint
-  dsimp only
-  rw [hrows]
+    simp only [List.getElem_map, List.getElem_range, hintRows, List.getElem_ofFn,
+      show List.range s.params.n = (List.finRange 256).map Fin.val from
+        List.ext_getElem (by cases s <;> simp) fun _ _ _ => by simp,
+      List.filter_map, List.map_map]
+    rw [show ((fun j => ((hintVecBits h).getD i []).getD j false) ∘ Fin.val) = h ⟨i, hik⟩ from
+        funext fun a => by
+          simp only [Function.comp_apply, hintVecBits, List.getD_eq_getElem?_getD,
+            List.getElem?_ofFn, hik, a.isLt, ↓reduceDIte, Option.getD_some],
+      show (Fin.ofNat 256 ∘ Fin.val : Fin 256 → Byte) = id from funext fun _ => Fin.ext (by simp),
+      List.map_id]
+  simp only [encodeHintBits, encodeHint, hrows]
   congr 1
-  exact List.ext_getElem (by simp) fun i _ _ => by simp
+  exact List.ext_getElem (by simp) fun _ _ _ => by simp
 
 /-- Native signed-coefficient packing (`packSigned`) over residue lists. -/
 private def packSignedResidues (q width upper : ℕ) (z : List (List ℕ)) : List Byte :=
@@ -910,6 +898,15 @@ private theorem map_range_eq_hintVecBits {k : ℕ} (f : ℕ → ℕ → Bool)
   have hjn : j < 256 := by simpa only [List.length_map, List.length_range] using hj
   simpa only [List.getElem_map, List.getElem_range, List.getElem_ofFn] using hfg ⟨i, hik⟩ ⟨j, hjn⟩
 
+private theorem polyVecResidues_all_eq_decide {m : ℕ} (v : Fin m → Poly)
+    (p : ℕ → Prop) [DecidablePred p] (q : ZMod 8380417 → Prop)
+    {P : Prop} [Decidable P]
+    (hpq : ∀ x : ZMod 8380417, p x.val ↔ q x) (hP : (∀ i j, q (v i j)) ↔ P) :
+    ((polyVecResidues v).all fun poly => poly.all fun r => decide (p r)) = decide P := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [polyVecResidues, polyResidues, List.all_eq_true, List.mem_ofFn,
+    forall_exists_index, forall_apply_eq_imp_iff, decide_eq_true_eq, hpq, hP]
+
 private theorem simulateAttemptResidues_eq (s : Level) (pk : MLDSA.PublicKey s.params)
     (c : Poly) (d : FixedBytes (digestBytes s)) (z : Fin s.params.ℓ → Poly) :
     simulateAttemptResidues s (List.ofFn fun i => polyVecResidues (pk.A i))
@@ -920,46 +917,28 @@ private theorem simulateAttemptResidues_eq (s : Level) (pk : MLDSA.PublicKey s.p
             encodeSignature s ⟨d.toList, tr.signature.z, tr.signature.h⟩)
       else none) := by
   have : NeZero s.params.q := ⟨by cases s <;> decide⟩
-  have hq : s.params.q = 8380417 := by cases s <;> rfl
-  have hn : s.params.n = 256 := by cases s <;> rfl
-  unfold simulateAttemptResidues finishSimulatedAttempt
-  rw [responseShortResidues_eq]
+  simp only [simulateAttemptResidues, finishSimulatedAttempt, responseShortResidues_eq]
   by_cases hz : ResponseShort s.params z
-  · simp only [hz, decide_true, ↓reduceIte]
-    rw [verifierCommitmentResidues_eq pk z c]
+  · simp only [hz, decide_true, ↓reduceIte, verifierCommitmentResidues_eq pk z c]
     set r := verifierCommitment s.params pk z c
-    have hlow : ((polyVecResidues r).all fun poly => poly.all fun v =>
-        decide (|(decomposeResidue s.params.q s.params.γ₂ v).2| <
-          (s.params.γ₂ : ℤ) - s.params.β)) = decide (LowBitsShort s.params r) := by
-      apply Bool.eq_iff_iff.mpr
-      rw [decide_eq_true_eq]
-      simp only [polyVecResidues, polyResidues, LowBitsShort, lowBits,
-        List.all_eq_true, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff,
-        decide_eq_true_eq, decomposeResidue_eq]
-    dsimp only
-    rw [hlow, publicKeyLowPartResidues_eq s.params 13 pk]
+    rw [polyVecResidues_all_eq_decide r
+        (fun v => |(decomposeResidue s.params.q s.params.γ₂ v).2| < (s.params.γ₂ : ℤ) - s.params.β)
+        (fun x => |lowBits s.params.q s.params.γ₂ x| < (s.params.γ₂ : ℤ) - s.params.β)
+        (fun x => by simp only [lowBits, decomposeResidue_eq])
+        (Iff.rfl : _ ↔ LowBitsShort s.params r),
+      publicKeyLowPartResidues_eq s.params 13 pk]
     let ct0_typed : Fin s.params.k → Poly := fun i =>
       negacyclicMul c (publicKeyLowPart s.params 13 pk i)
-    have hct0 : ((List.range s.params.k).map fun i =>
-        negacyclicMulResidues s.params.n s.params.q (polyResidues c)
-          ((polyVecResidues (publicKeyLowPart s.params 13 pk)).getD i [])) =
+    have hct0 : ((List.range s.params.k).map fun i => negacyclicMulResidues s.params.n s.params.q
+        (polyResidues c) ((polyVecResidues (publicKeyLowPart s.params 13 pk)).getD i [])) =
         polyVecResidues ct0_typed := by
-      refine List.ext_getElem (by simp only [polyVecResidues, List.length_map, List.length_range,
-        List.length_ofFn]) fun i hi _ => ?_
-      have hik : i < s.params.k := by simpa only [List.length_map, List.length_range] using hi
-      have hmul := negacyclicMulResidues_ofFn (NeZero.pos s.params.q) c
-        (publicKeyLowPart s.params 13 pk ⟨i, hik⟩)
+      refine List.ext_getElem (by simp [polyVecResidues]) fun i hi _ => ?_
+      have hik : i < s.params.k := by simpa using hi
       simpa only [List.getElem_map, List.getElem_range, polyVecResidues, polyResidues,
         List.getD_eq_getElem?_getD, List.getElem?_ofFn, hik, ↓reduceDIte, Option.getD_some,
-        List.getElem_ofFn, ct0_typed] using hmul
-    have hprod : ((polyVecResidues ct0_typed).all fun poly => poly.all fun v =>
-        decide (|valMinAbsResidue s.params.q v| < s.params.γ₂)) =
-        decide (LowProductShort s.params ct0_typed) := by
-      apply Bool.eq_iff_iff.mpr
-      rw [decide_eq_true_eq]
-      simp only [polyVecResidues, polyResidues, LowProductShort,
-        List.all_eq_true, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff,
-        decide_eq_true_eq, valMinAbsResidue_val]
+        List.getElem_ofFn, ct0_typed] using
+        negacyclicMulResidues_ofFn (NeZero.pos s.params.q) c
+          (publicKeyLowPart s.params 13 pk ⟨i, hik⟩)
     let h_typed : Fin s.params.k → Fin 256 → Bool := fun i =>
       makeHintVec s.params.q s.params.γ₂ (-ct0_typed i) (r i + ct0_typed i)
     have hhints : hintMatrixResidues s (polyVecResidues r) (polyVecResidues ct0_typed) =
@@ -967,36 +946,29 @@ private theorem simulateAttemptResidues_eq (s : Level) (pk : MLDSA.PublicKey s.p
       refine map_range_eq_hintVecBits _ h_typed fun i j => ?_
       simp only [polyVecResidues, polyResidues, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
         i.isLt, j.isLt, ↓reduceDIte, Option.getD_some, h_typed, makeHintVec, Pi.neg_apply,
-        Pi.add_apply]
-      set x : ZMod 8380417 := ct0_typed i j
-      set y : ZMod 8380417 := r i j
-      rw [Nat.mod_eq_of_lt x.val_lt, ← ZMod.neg_val' x, ← ZMod.val_add y x]
-      exact makeHintResidue_val (q := 8380417) (-x) (y + x)
+        Pi.add_apply, Nat.mod_eq_of_lt (ct0_typed i j).val_lt, ← ZMod.neg_val', ← ZMod.val_add]
+      exact makeHintResidue_val (q := 8380417) (-ct0_typed i j) (r i j + ct0_typed i j)
     have hwt : ((hintVecBits h_typed).flatten.filter id).length = hintWeight s.params h_typed := by
       simp only [List.filter_flatten, List.length_flatten, hintVecBits, hintWeight, List.map_ofFn,
         Function.comp_def, List.sum_ofFn, ← List.countP_eq_length_filter]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [List.ofFn_eq_map, List.countP_map, ← Fin.countP_eq_countP_map_finRange]; rfl
-    have hfail : (failure : Option Unit) = none := rfl
-    simp only [hct0, hprod, hhints, hwt, guard, Option.pure_def, hfail, Option.bind_eq_bind]
-    by_cases hlb : LowBitsShort s.params r
-    · simp only [hlb, decide_true, ↓reduceIte, Option.bind_some]
-      change (if decide (LowProductShort s.params ct0_typed) &&
-            decide (hintWeight s.params h_typed ≤ hintLimit s) then _ else none) =
-        ((if LowProductShort s.params ct0_typed ∧ hintWeight s.params h_typed ≤ hintLimit s
-          then some () else none).bind _).map _
-      by_cases hok : LowProductShort s.params ct0_typed ∧ hintWeight s.params h_typed ≤ hintLimit s
-      · simp only [hok, and_self, decide_true, Bool.and_self, ↓reduceIte, Option.bind_some,
-          Option.map_some, highBitsVecResidues_eq, packSignedResidues_eq, encodeHintBits_eq,
-          encodeSignature]
-        rfl
-      · have hbf : (decide (LowProductShort s.params ct0_typed) &&
-            decide (hintWeight s.params h_typed ≤ hintLimit s)) = false := by
-          rw [Bool.and_eq_false_iff, decide_eq_false_iff_not, decide_eq_false_iff_not]
-          exact not_and_or.mp hok
-        simp only [hok, hbf, Bool.false_eq_true, ↓reduceIte, Option.bind_none, Option.map_none]
-    · simp only [hlb, decide_false, Bool.false_eq_true, ↓reduceIte, Option.bind_none,
-        Option.map_none]
+      exact Finset.sum_congr rfl fun i _ => by
+        simpa only [List.ofFn_eq_map, List.countP_map, Function.id_comp] using
+          (Fin.countP_eq_countP_map_finRange (h_typed i)).symm
+    simp only [hct0, polyVecResidues_all_eq_decide ct0_typed
+        (fun v => |valMinAbsResidue s.params.q v| < s.params.γ₂)
+        (fun x => |x.valMinAbs| < s.params.γ₂) (fun x => by rw [valMinAbsResidue_val])
+        (Iff.rfl : _ ↔ LowProductShort s.params ct0_typed),
+      hhints, hwt, guard, Option.pure_def, Option.bind_eq_bind]
+    by_cases hlb : LowBitsShort s.params r <;>
+      by_cases hlp : LowProductShort s.params ct0_typed <;>
+      by_cases hhw : hintWeight s.params h_typed ≤ hintLimit s
+    all_goals
+      dsimp only [ct0_typed, h_typed] at hlp hhw ⊢
+      simp only [hlb, hlp, hhw, and_self, and_false, false_and, decide_true, decide_false,
+        Bool.and_self, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+        show (failure : Option Unit) = none from rfl, Option.bind_some, Option.bind_none,
+        Option.map_some, Option.map_none, highBitsVecResidues_eq, packSignedResidues_eq,
+        encodeHintBits_eq, encodeSignature]
   · simp only [hz, decide_false, Bool.false_eq_true, ↓reduceIte]
 
 /-- Computing the public-pair simulated attempt result `(point, signature)` (or `none` on abort)
@@ -1018,11 +990,11 @@ theorem computableInPolyTime_simulateAttempt (s : Level) {α : Type} {input : α
   have _ : ComputableInPolyTime (fun x => encodePublicKey (inp x).pair) input encBits :=
     (by realize_ppt : ComputableInPolyTime (fun x => (inp x).pair) input
       (encFullPublicKey s)).of_enc_eq fun _ => rfl
-  have hzRes : ComputableInPolyTime (fun x => polyVecResidues (z x)) input encPolyVecResidues :=
+  have _ : ComputableInPolyTime (fun x => polyVecResidues (z x)) input encPolyVecResidues :=
     hz.of_enc_eq fun x => (encPolyVec_eq_polyVecResidues (z x)).symm
   have _ : ComputableInPolyTime (fun x => polyResidues (c x)) input (encList encNat) :=
     hc.of_enc_eq fun x => (encPoly_eq_polyResidues (c x)).symm
-  have hdList : ComputableInPolyTime (fun x => (d x).toList) input Keccak.encByteStringLE :=
+  have _ : ComputableInPolyTime (fun x => (d x).toList) input Keccak.encByteStringLE :=
     hd.of_enc_eq fun _ => rfl
   have _ := Cslib.computableInPolyTime_negacyclicMulResidues
   let keyOf (x : α) := sampleKeyResidues s.params (encodePublicKey (inp x).pair)
@@ -1033,57 +1005,40 @@ theorem computableInPolyTime_simulateAttempt (s : Level) {α : Type} {input : α
       ((publicKeyLowPartResidues s.params.q 13 (keyOf x).2).getD i [])
   have hr : ComputableInPolyTime rOf input encPolyVecResidues := by realize_ppt
   have hct0 : ComputableInPolyTime ct0Of input encPolyVecResidues := by polytime
-  have hlowOk : ComputableInPolyTime (fun r : List (List ℕ) => r.all fun poly => poly.all fun v =>
-      decide (|(decomposeResidue s.params.q s.params.γ₂ v).2| <
-        (s.params.γ₂ : ℤ) - s.params.β)) encPolyVecResidues encBool := by
-    simp only [Int.abs_eq_natAbs]; polytime
-  have hprodOk : ComputableInPolyTime (fun ct0 : List (List ℕ) => ct0.all fun poly =>
-      poly.all fun v => decide (|valMinAbsResidue s.params.q v| < s.params.γ₂))
-      encPolyVecResidues encBool := by
-    simp only [Int.abs_eq_natAbs]; polytime
-  have hhints := cpt_hintMatrixResidues s hr hct0
   have hlow : ComputableInPolyTime (fun x => (rOf x).all fun poly => poly.all fun v =>
       decide (|(decomposeResidue s.params.q s.params.γ₂ v).2| <
-        (s.params.γ₂ : ℤ) - s.params.β)) input encBool := hlowOk.comp hr
-  have hprod : ComputableInPolyTime (fun x => (ct0Of x).all fun poly => poly.all fun v =>
-      decide (|valMinAbsResidue s.params.q v| < s.params.γ₂)) input encBool := hprodOk.comp hct0
-  have hwt : ComputableInPolyTime (fun x =>
-      decide (((hintMatrixResidues s (rOf x) (ct0Of x)).flatten.filter id).length ≤ hintLimit s))
-      input encBool :=
-    (by realize_ppt : ComputableInPolyTime (fun h : List (List Bool) =>
-      decide ((h.flatten.filter id).length ≤ hintLimit s)) encCompressedHintVec encBool).comp hhints
+        (s.params.γ₂ : ℤ) - s.params.β)) input encBool := by
+    simp only [Int.abs_eq_natAbs]
+    polytime
+  have _ : ComputableInPolyTime (fun x => (ct0Of x).all fun poly => poly.all fun v =>
+      decide (|valMinAbsResidue s.params.q v| < s.params.γ₂)) input encBool := by
+    simp only [Int.abs_eq_natAbs]
+    polytime
+  have _ := cpt_hintMatrixResidues s hr hct0
   have hpair : ComputableInPolyTime (fun x =>
       some (highBitsVecResidues s.params (rOf x),
         (d x).toList ++ packSignedResidues s.params.q (s.params.γ₁.log2 + 1) s.params.γ₁
           (polyVecResidues (z x)) ++ encodeHintBits s (hintMatrixResidues s (rOf x) (ct0Of x))))
-      input (encSilentOption (encProd encIntVecLists Keccak.encByteStringLE)) :=
-    (ComputableInPolyTime.optionSome _).comp <|
-      (computableInPolyTime_highBitsVecResidues (.const _) hr).prod <|
-        (ComputableInPolyTime.listAppend Keccak.encByteLE).comp <|
-          ((ComputableInPolyTime.listAppend Keccak.encByteLE).comp
-            (hdList.prod (cpt_packSignedResidues _ _ _ hzRes))).prod
-          (cpt_encodeHintBits s hhints)
+      input (encSilentOption (encProd encIntVecLists Keccak.encByteStringLE)) := by realize_ppt
   have hsim : ComputableInPolyTime
       (fun x => simulateAttemptResidues s (keyOf x).1 (keyOf x).2
         (polyVecResidues (z x)) (polyResidues (c x)) (d x).toList)
       input (encSilentOption (encProd encIntVecLists Keccak.encByteStringLE)) :=
     (ComputableInPolyTime.ite (by realize_ppt)
       (ComputableInPolyTime.ite hlow
-        (ComputableInPolyTime.ite (ComputableInPolyTime.bool_and.comp (hprod.prod hwt))
-          hpair (.const none))
-        (.const none))
+        (ComputableInPolyTime.ite (by realize_ppt) hpair (.const none)) (.const none))
       (.const none)).of_enc_eq fun _ => rfl
-  exact hsim.of_enc_eq fun x => by
-    have : NeZero s.params.q := ⟨by cases s <;> decide⟩
-    dsimp only [keyOf]
-    rw [sampleKeyResidues_encodePublicKey, simulateAttemptResidues_eq]
-    by_cases hshort : ResponseShort s.params (z x)
-    · simp only [hshort, ↓reduceIte]
-      cases finishSimulatedAttempt s.params 13 (hintLimit s) (inp x).pair (c x) (z x) with
-      | none => rfl
-      | some tr =>
-        simp only [Option.map_some, encSilentOption_some, encProd_apply, encIntVec_eq_intVecLists]
-    · simp only [hshort, ↓reduceIte, encSilentOption_none]
+  refine hsim.of_enc_eq fun x => ?_
+  have : NeZero s.params.q := ⟨by cases s <;> decide⟩
+  dsimp only [keyOf]
+  rw [sampleKeyResidues_encodePublicKey, simulateAttemptResidues_eq]
+  by_cases hshort : ResponseShort s.params (z x)
+  · simp only [hshort, ↓reduceIte]
+    cases finishSimulatedAttempt s.params 13 (hintLimit s) (inp x).pair (c x) (z x) with
+    | none => rfl
+    | some tr =>
+      simp only [Option.map_some, encSilentOption_some, encProd_apply, encIntVec_eq_intVecLists]
+  · simp only [hshort, ↓reduceIte, encSilentOption_none]
 
 /-! ### Algorithm 27 (`sigDecode`) and self-target witness extraction (`extractFull`) -/
 
@@ -1163,39 +1118,21 @@ private theorem unpackHintRowOk_eq (ω : ℕ) (bytes : List Byte) (prev cur : �
   rw [unpackHintRowOk, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, and_assoc]
   refine and_congr_right fun _ => and_congr_right fun _ => ?_
   set row := (bytes.drop prev).take (cur - prev)
-  rw [List.all_eq_true, List.pairwise_iff_getElem]
-  constructor
-  · intro h a b ha hb hab
-    have h2 := (List.all_eq_true.mp (h a (List.mem_range.mpr ha))) b (List.mem_range.mpr hb)
-    simp only [hab, ↓reduceIte, decide_eq_true_eq, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem ha, List.getElem?_eq_getElem hb, Option.getD_some] at h2
-    exact Fin.lt_def.mpr h2
-  · intro h a ha
-    rw [List.all_eq_true]
-    intro b hb
-    have ha' := List.mem_range.mp ha
-    have hb' := List.mem_range.mp hb
-    split_ifs with hab
-    · simp only [decide_eq_true_eq, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem ha', List.getElem?_eq_getElem hb', Option.getD_some]
-      exact Fin.lt_def.mp (h a b ha' hb' hab)
+  simp only [List.all_eq_true, List.mem_range, List.pairwise_iff_getElem]
+  refine ⟨fun h a b ha hb hab => ?_, fun h a ha b hb => ?_⟩
+  · simpa [hab, ha, hb, List.getD_eq_getElem?_getD, ← Fin.lt_def] using h a ha b hb
+  · split_ifs with hab
+    · simpa [ha, hb, List.getD_eq_getElem?_getD, ← Fin.lt_def] using h a b ha hb hab
     · rfl
 
 private theorem unpackHintBits_eq (s : Level) (bytes : List Byte) :
     unpackHintBits s bytes = (unpackHint s bytes).map hintVecBits := by
-  have hn : s.params.n = 256 := by cases s <;> rfl
   let ends : List ℕ := 0 :: (List.range s.params.k).map fun i =>
     (bytes.getD (hintLimit s + i) 0).val
   have hend (i : ℕ) (hi : i ≤ s.params.k) : ends.getD i 0 = hintEnd (hintLimit s) bytes i := by
     cases i with
     | zero => rfl
-    | succ j =>
-      have hj : j < s.params.k := Nat.lt_of_succ_le hi
-      simp [ends, hj, hintEnd]
-  have hrow (i : ℕ) (hi : i < s.params.k) :
-      (bytes.drop (ends.getD i 0)).take (ends.getD (i + 1) 0 - ends.getD i 0) =
-        hintRow (hintLimit s) bytes i := by
-    rw [hend i hi.le, hend (i + 1) hi, hintRow]
+    | succ j => simp [ends, Nat.lt_of_succ_le hi, hintEnd]
   have hrowsEq :
       ((List.range s.params.k).all fun i =>
         unpackHintRowOk (hintLimit s) bytes (ends.getD i 0) (ends.getD (i + 1) 0)) =
@@ -1205,24 +1142,23 @@ private theorem unpackHintBits_eq (s : Level) (bytes : List Byte) :
           (hintRow (hintLimit s) bytes i).Pairwise (· < ·))) := by
     apply Bool.eq_iff_iff.mpr
     simp only [List.all_eq_true, List.mem_range]
-    refine forall_congr' fun i => imp_congr_right fun hi => ?_
-    rw [unpackHintRowOk_eq, hend i hi.le, hend (i + 1) hi, hintRow]
+    exact forall_congr' fun i => imp_congr_right fun hi => by
+      rw [unpackHintRowOk_eq, hend i hi.le, hend (i + 1) hi, hintRow]
   unfold unpackHintBits unpackHint
   dsimp only
   by_cases hlen : bytes.length = hintLimit s + s.params.k
   · simp only [hlen, bne_self_eq_false, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
       Bool.true_and]
-    change (if ((List.range s.params.k).all fun i =>
-          unpackHintRowOk (hintLimit s) bytes (ends.getD i 0) (ends.getD (i + 1) 0)) &&
-        ((bytes.take (hintLimit s)).drop (ends.getD s.params.k 0)).all (fun b => b == 0) then _
-      else none) = _
-    rw [hrowsEq, hend s.params.k le_rfl]
+    rw [show ((List.range s.params.k).all fun i =>
+          unpackHintRowOk (hintLimit s) bytes (ends.getD i 0) (ends.getD (i + 1) 0)) = _ from
+        hrowsEq,
+      show ends.getD s.params.k 0 = _ from hend s.params.k le_rfl]
     split_ifs
     · simp only [Option.map_some, Option.some.injEq]
       refine map_range_eq_hintVecBits _ _ fun i j => ?_
-      rw [List.contains_eq_mem,
-        show (bytes.drop (ends.getD i.val 0)).take (ends.getD (i.val + 1) 0 - ends.getD i.val 0) =
-          hintRow (hintLimit s) bytes i.val from hrow i.val i.isLt]
+      rw [List.contains_eq_mem, show (bytes.drop (ends.getD i.val 0)).take
+          (ends.getD (i.val + 1) 0 - ends.getD i.val 0) = hintRow (hintLimit s) bytes i.val by
+        rw [hend i.val i.isLt.le, hend (i.val + 1) i.isLt, hintRow]]
       apply Bool.eq_iff_iff.mpr
       simp only [List.any_eq_true, beq_iff_eq, decide_eq_true_eq]
       exact ⟨fun ⟨b, hb, hbj⟩ => (Fin.ext hbj : b = j) ▸ hb, fun hm => ⟨j, hm, rfl⟩⟩
@@ -1256,9 +1192,7 @@ private theorem cpt_sigDecodeResidues (s : Level) {α : Type} {input : α ↪ Li
 private theorem sigDecodeResidues_eq (s : Level) (bytes : List Byte) :
     sigDecodeResidues s bytes = (sigDecode s bytes).map fun σ =>
       (σ.digest, polyVecResidues σ.z, hintVecBits σ.h) := by
-  have hn : s.params.n = 256 := by cases s <;> rfl
-  rw [sigDecodeResidues, sigDecode]
-  dsimp only
+  unfold sigDecodeResidues sigDecode
   by_cases hlen : bytes.length =
       digestBytes s + 32 * (s.params.γ₁.log2 + 1) * s.params.ℓ + hintLimit s + s.params.k
   · simp only [hlen, bne_self_eq_false, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
@@ -1268,10 +1202,10 @@ private theorem sigDecodeResidues_eq (s : Level) (bytes : List Byte) :
     | some hints =>
       simp only [Option.map_some, Option.elim_some, Option.bind_some, Option.some.injEq,
         Prod.mk.injEq, true_and, and_true]
-      refine List.ext_getElem (by simp [polyVecResidues]) fun i hi _ => ?_
+      refine List.ext_getElem (by simp [polyVecResidues]) fun i _ _ => ?_
       simp only [List.getElem_map, List.getElem_range, polyVecResidues, List.getElem_ofFn]
       refine List.ext_getElem (by simp only [polyResidues, List.length_map, List.length_range,
-        List.length_ofFn]) fun j hj _ => ?_
+        List.length_ofFn]) fun j _ _ => ?_
       simp only [List.getElem_map, List.getElem_range, polyResidues, List.getElem_ofFn,
         Vector.getElem_ofFn, unpackCoeff]
       simpa only [Int.cast_sub, Int.cast_natCast, Nat.cast_ofNat] using

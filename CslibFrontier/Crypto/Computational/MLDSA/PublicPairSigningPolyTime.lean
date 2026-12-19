@@ -13,7 +13,9 @@ public import CslibFrontier.Computability.Probabilistic.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
+import CslibFrontier.Probability.IID.FirstSome
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -973,20 +975,6 @@ private theorem findSomeM?_map_const {α β γ : Type} (l : List β) (f : β →
   | cons _ rest ih =>
     simp only [List.map_cons, List.findSomeM?_cons, ih]
 
-private theorem findSomeM?_map_option {α β γ : Type} (l : List γ) (f : α → β)
-    (p : PMF (Option α)) :
-    l.findSomeM? (fun _ => p.map (Option.map f)) =
-      (l.findSomeM? (fun _ => p)).map (Option.map f) := by
-  induction l with
-  | nil => simp only [List.findSomeM?_nil, PMF.monad_pure_eq_pure, PMF.pure_map, Option.map_none]
-  | cons _ rest ih =>
-    simp only [List.findSomeM?_cons, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.bind_map, PMF.map_bind]
-    refine congrArg (PMF.bind p) (funext fun o => ?_)
-    cases o with
-    | none => exact ih
-    | some a => simp
-
 private theorem runWith_iterate_findSome {Query State α : Type} {spec : Query → Type}
     (oracle : (q : Query) → StateT State PMF (spec q))
     (step : ProbOracleComp spec (Option α)) (p : PMF (Option α)) (st : State)
@@ -996,13 +984,12 @@ private theorem runWith_iterate_findSome {Query State α : Type} {spec : Query �
       ((List.range k).findSomeM? fun _ => p).map (·, st) := by
   induction k with
   | zero =>
-    simp only [OracleComp.iterate_zero, ProbOracleComp.runWith_pure, List.range_zero,
-      List.findSomeM?_nil, PMF.monad_pure_eq_pure, PMF.pure_map]
+    simp only [OracleComp.iterate_zero, List.range_zero, List.findSomeM?_nil, runWith_norm,
+      pmf_norm]
   | succ k ih =>
     rw [OracleComp.iterate_succ_bind, List.range_succ_eq_map, List.findSomeM?_cons,
       findSomeM?_map_const]
-    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-      hstep, PMF.bind_map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind]
+    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hstep, runWith_norm, pmf_norm]
     refine congrArg (PMF.bind p) (funext fun o => ?_)
     cases o with
     | none => exact ih
@@ -1030,130 +1017,98 @@ theorem runWith_publicPairSigningController_eq (s : Level) (H : Xofs)
   let tr := H.h256.readBytes pk 64
   let ext := publicPairHandler H addressBits responseBytes workQubits
   let width := addressBits + 2 + 8 * responseBytes + workQubits
-  let initDev : DeviceState width Unit Unit := initialQuantumDevice width
   let initHist : QuantumSigningForger.History s H tr := ⟨H, [], [], .initial, by simp, by simp⟩
-  let typedDecode : (DeviceOperation ⊕ Unit) × List Bool →
-      ProbOracleComp (OracleSpec.sum (fun _ : DeviceRequest width Empty => List Bool)
-        (fun _ : SigningQuery => Option (List Byte))) (List Bool) := fun req =>
+  let spec : OracleSpec (DeviceRequest width Empty ⊕ SigningQuery) :=
+    OracleSpec.sum (fun _ => List Bool) (fun _ => Option (List Byte))
+  let typedDecode (req : (DeviceOperation ⊕ Unit) × List Bool) : ProbOracleComp spec (List Bool) :=
     match req.1 with
     | .inl op => match (DeviceRequest.codec width Empty).decodeQuery (.inl op, req.2) with
       | some cmd => ProbOracleComp.query (Sum.inl cmd) | none => pure []
     | .inr () => match decSigningQuery.decode req.2 with
       | some q => encSigningReply <$> ProbOracleComp.query (Sum.inr q) | none => pure []
   let typedCmds : (q : DeviceRequest width Empty ⊕ SigningQuery) →
-      StateT (DeviceState width Unit Unit × QuantumSigningForger.History s H tr) PMF
-        (OracleSpec.sum (fun _ : DeviceRequest width Empty => List Bool)
-          (fun _ : SigningQuery => Option (List Byte)) q) :=
+      StateT (DeviceState width Unit Unit × QuantumSigningForger.History s H tr) PMF (spec q) :=
     C.programmedCommands s H tr (QuantumSigningForger.publicDraw s pair) (·.xofs)
-  let typedOracle : (DeviceOperation ⊕ Unit) × List Bool →
-      StateT (DeviceState width Unit Unit × QuantumSigningForger.History s H tr) PMF (List Bool) :=
-    fun req => ProbOracleComp.runWith typedCmds (typedDecode req)
-  have hstep : ∀ req (st : DeviceState width Unit Unit × QuantumSigningForger.History s H tr),
-      (typedOracle req st).map (fun p => (p.1, p.2.2.writes.reverse, (p.2.1, p.2.2.xofs))) =
-      (ProbOracleComp.runWith ext
-          (publicSigningHandler s (⟨rho, pair⟩, tr) req st.2.writes.reverse)
-          (st.1, st.2.xofs)).map
-        (fun (((a, s₂), e) : (List Bool × List (TerminalSigningWrite s)) ×
-          (DeviceState width Unit Unit × Xofs)) => (a, s₂, e)) := by
-    rintro ⟨tag, raw⟩ ⟨dev, hist⟩
-    rcases tag with op | ⟨⟩
-    · let qtab := hist.xofs.queryTable addressBits responseBytes
-      let noSvc : Empty × List Bool → StateT Unit PMF (Fin 0 → Bool) := fun p => p.1.elim
-      cases hdec : (DeviceRequest.codec width Empty).decodeQuery (.inl op, raw) with
-      | none =>
-        have hinv := deviceWordHandler_of_invalid (m := width) (κ := Unit) qtab noSvc
-          (.inl op, raw) hdec dev
-        cases op <;> simp [typedOracle, typedDecode, publicSigningHandler, ext,
-          publicPairHandler, hdec, hinv, qtab, noSvc]
-      | some cmd =>
-        have hcmd : cmd.encode = (.inl op, raw) := by
-          simpa only [DeviceRequest.codec_encodeQuery] using
-            ((DeviceRequest.codec width Empty).decodeQuery_eq_some_iff _ _).mp hdec
-        have henc := deviceWordHandler_encode (m := width) (κ := Unit) qtab noSvc cmd
-        rw [hcmd] at henc; dsimp only [qtab, noSvc] at henc
-        dsimp only [typedOracle, typedDecode]; rw [hdec, ProbOracleComp.runWith_query]
-        dsimp only [typedCmds, QuantumSigningForger.programmedCommands,
-          QuantumSigningForger.statefulSigningCommands, QuantumSigningForger.deviceCommand,
-          OracleComp.sumHandler, C, WordQuantumForger.toQuantumSigningForger]
-        cases cmd with
-        | service e _ => exact e.elim
-        | gate _ | query =>
-          obtain rfl : op = _ := by
-            simpa [DeviceRequest.encode] using (congrArg Prod.fst hcmd).symm
-          simp only [publicSigningHandler, ext, publicPairHandler, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query, henc, deviceHandler_gate, deviceHandler_query,
-            PMF.pure_map, Prod.map_apply, id_eq, List.take_zero]
-        | measure _ =>
-          obtain rfl : op = .measure := by
-            simpa [DeviceRequest.encode] using (congrArg Prod.fst hcmd).symm
-          simp only [publicSigningHandler, ext, publicPairHandler, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query, henc, deviceHandler_measure, PMF.map_comp,
-            Function.comp_def, Prod.map_apply, id_eq, List.take_succ_cons, List.take_zero]
-          rfl
-    · cases hdec : decSigningQuery.decode raw with
-      | none => simp [typedOracle, typedDecode, publicSigningHandler, hdec]
-      | some q =>
-        dsimp only [typedOracle, typedDecode]
-        rw [hdec, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-        dsimp only [typedCmds, QuantumSigningForger.programmedCommands,
-          QuantumSigningForger.statefulSigningCommands, OracleComp.sumHandler, C,
-          WordQuantumForger.toQuantumSigningForger, publicSigningHandler, publicSigningCall,
-          QuantumSigningForger.signingCall]
-        by_cases hctx : 255 < q.context.length
-        · simp [hdec, hctx]
-        · have hrep := readWithRevWrites_eq_of_history hist.trace
-            (representativeInput tr (formatMessage q.message q.context)) 64
-          have hloop :
-              ProbOracleComp.runWith ext (publicDrawLoop s ⟨rho, pair⟩) (dev, hist.xofs) =
-                (((List.range 814).findSomeM? fun _ =>
-                    QuantumSigningForger.publicDraw s pair hist.xofs).map
-                  (Option.map fun t => (⟨t.point, t.digest, t.reply⟩ : TerminalData s))).map
-                  (·, (dev, hist.xofs)) :=
-            (runWith_iterate_findSome ext (publicDrawProgram s ⟨rho, pair⟩) _ (dev, hist.xofs)
-              (runWith_publicDrawProgram s H hist.xofs addressBits responseBytes workQubits
-                ⟨rho, pair⟩ dev hist.trace.challenge)
-              signingAttemptLimit).trans (by rw [signingAttemptLimit_eq, findSomeM?_map_option])
-          simp only [hdec, Option.isSome_some, ↓reduceIte, Option.getD_some, hctx,
-            ProbOracleComp.runWith_bind, runWith_read256_64_prog, hrep, hloop,
-            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.map_bind,
-            PMF.map_comp, PMF.bind_map, ext]
-          refine congrArg (PMF.bind _) (funext fun o => ?_)
-          cases o with
-          | none =>
-            simp only [Function.comp_apply, Option.map_none, Option.isSome_none,
-              Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map,
-              Prod.map_apply, id_eq]
-          | some w =>
-            simp only [Function.comp_apply, Option.map_some, Option.isSome_some, ↓reduceIte,
-              Option.getD_some, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-              PMF.pure_map, Prod.map_apply, id_eq, List.reverse_append, List.reverse_singleton,
-              List.singleton_append]
-            rw [runWith_writeCommitment_prog, PMF.pure_bind, PMF.pure_map]; rfl
-  have htrRead : H.h256.read (Keccak.bytesToBitsLE pk) 64 = tr := rfl
+  let typedOracle req := ProbOracleComp.runWith typedCmds (typedDecode req)
   have hrun := ProbOracleComp.runWith_run_interpret_map
     (publicSigningHandler s (⟨rho, pair⟩, tr)) ext typedOracle
-    (fun p => p.2.writes.reverse) (fun p => (p.1, p.2.xofs)) hstep (A pk) (initDev, initHist)
-  have htyped :
-      (C.publicPairSigning s H rho pair).map
-        (fun r => (r.trial.forgery, r.writes, r.device, r.trial.xofs)) =
-      (ProbOracleComp.runWith typedOracle (A pk) (initDev, initHist)).map
-        (fun (f, dev, hist) => (f, hist.writes, dev, hist.xofs)) := by
-    unfold QuantumSigningForger.publicPairSigning QuantumSigningForger.runProgrammed
-      QuantumSigningForger.runSigningProgram
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
-    change (ProbOracleComp.runWith typedCmds (OracleComp.interpret
-        (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n)) typedDecode)
-        (A pk)) (initDev, initHist)).bind _ = _
-    rw [ProbOracleComp.runWith_interpret_sumHandler]; rfl
-  unfold publicPairSigningController
-  rw [ProbOracleComp.runWith_bind, runWith_read256_64_prog, htrRead, PMF.pure_bind,
-    ProbOracleComp.runWith_map, PMF.map_comp]
-  dsimp only [initHist, List.reverse_nil] at hrun
-  change (ProbOracleComp.runWith ext _ (initDev, H)).map _ = _
-  rw [hrun, PMF.map_comp]
-  exact (congrArg (PMF.map · _) (funext fun (f, dev, hist) => by
-    simp only [Function.comp_apply, Prod.map_apply, id_eq, List.reverse_reverse])).trans
-    htyped.symm
+    (fun p => p.2.writes.reverse) (fun p => (p.1, p.2.xofs))
+    (fun ⟨tag, raw⟩ ⟨dev, hist⟩ => by
+      dsimp only [StateT.run]
+      rcases tag with op | ⟨⟩
+      · let qtab := hist.xofs.queryTable addressBits responseBytes
+        let noSvc : Empty × List Bool → StateT Unit PMF (Fin 0 → Bool) := fun p => p.1.elim
+        cases hdec : (DeviceRequest.codec width Empty).decodeQuery (.inl op, raw) with
+        | none =>
+          have hinv := deviceWordHandler_of_invalid (m := width) (κ := Unit) qtab noSvc
+            (.inl op, raw) hdec dev
+          cases op <;> simp [typedOracle, typedDecode, publicSigningHandler, ext,
+            publicPairHandler, hdec, hinv, qtab, noSvc]
+        | some cmd =>
+          have hcmd : cmd.encode = (.inl op, raw) := by
+            simpa only [DeviceRequest.codec_encodeQuery] using
+              ((DeviceRequest.codec width Empty).decodeQuery_eq_some_iff _ _).mp hdec
+          have henc := hcmd ▸ deviceWordHandler_encode (m := width) (κ := Unit) qtab noSvc cmd
+          dsimp only [qtab, noSvc] at henc
+          simp only [typedOracle, typedDecode, hdec, ProbOracleComp.runWith_query, typedCmds,
+            QuantumSigningForger.programmedCommands, QuantumSigningForger.statefulSigningCommands,
+            QuantumSigningForger.deviceCommand, OracleComp.sumHandler, C,
+            WordQuantumForger.toQuantumSigningForger]
+          cases cmd with
+          | service e _ => exact e.elim
+          | gate _ | query =>
+            obtain rfl : op = _ := by
+              simpa [DeviceRequest.encode] using (congrArg Prod.fst hcmd).symm
+            simp only [publicSigningHandler, ext, publicPairHandler, runWith_norm, pmf_norm, henc,
+              deviceHandler_gate, deviceHandler_query, Prod.map_apply, id_eq, List.take_zero]
+          | measure _ =>
+            obtain rfl : op = .measure := by
+              simpa [DeviceRequest.encode] using (congrArg Prod.fst hcmd).symm
+            simp only [publicSigningHandler, ext, publicPairHandler, runWith_norm, pmf_norm, henc,
+              deviceHandler_measure, Prod.map_apply, id_eq, List.take_succ_cons, List.take_zero]
+            rfl
+      · cases hdec : decSigningQuery.decode raw with
+        | none => simp [typedOracle, typedDecode, publicSigningHandler, hdec]
+        | some q =>
+          simp only [typedOracle, typedDecode, hdec, ProbOracleComp.runWith_map,
+            ProbOracleComp.runWith_query, typedCmds, QuantumSigningForger.programmedCommands,
+            QuantumSigningForger.statefulSigningCommands, OracleComp.sumHandler, C,
+            WordQuantumForger.toQuantumSigningForger, publicSigningHandler, publicSigningCall,
+            QuantumSigningForger.signingCall, Option.isSome_some, ↓reduceIte, Option.getD_some]
+          by_cases hctx : 255 < q.context.length
+          · simp [hctx]
+          · have hloop : ProbOracleComp.runWith ext (publicDrawLoop s ⟨rho, pair⟩)
+                (dev, hist.xofs) = _ :=
+              (runWith_iterate_findSome ext (publicDrawProgram s ⟨rho, pair⟩) _ (dev, hist.xofs)
+                (runWith_publicDrawProgram s H hist.xofs addressBits responseBytes workQubits
+                  ⟨rho, pair⟩ dev hist.trace.challenge) signingAttemptLimit).trans
+                (by rw [signingAttemptLimit_eq, PMF.findSomeM_map_option])
+            simp only [hctx, ↓reduceIte, runWith_read256_64_prog,
+              readWithRevWrites_eq_of_history hist.trace _ 64, hloop, runWith_norm, pmf_norm, ext]
+            refine congrArg (PMF.bind _) (funext fun o => ?_)
+            cases o with
+            | none => simp only [Option.map_none, Option.isSome_none, Bool.false_eq_true,
+                ↓reduceIte, runWith_norm, pmf_norm]
+            | some w =>
+              simp only [Option.map_some, Option.isSome_some, ↓reduceIte, Option.getD_some,
+                runWith_writeCommitment_prog, runWith_norm, pmf_norm,
+                List.reverse_append, List.reverse_singleton, List.singleton_append]
+              rfl)
+    (A pk) (initialQuantumDevice width, initHist)
+  unfold publicPairSigningController QuantumSigningForger.publicPairSigning
+    QuantumSigningForger.runProgrammed QuantumSigningForger.runSigningProgram
+  simp only [ProbOracleComp.runWith_bind, runWith_read256_64_prog, ProbOracleComp.runWith_map,
+    pmf_norm, show H.h256.read (Keccak.bytesToBitsLE (encodePublic s rho.toList pair.t)) 64 = tr
+      from rfl]
+  dsimp only [initHist, List.reverse_nil, pk, ext, width] at hrun
+  rw [hrun, PMF.map_comp, show ProbOracleComp.runWith
+      (C.programmedCommands s H tr (QuantumSigningForger.publicDraw s pair) (·.xofs))
+      (C.program (encodePublic s rho.toList pair.t)) (C.initial.1, initHist) =
+      ProbOracleComp.runWith typedOracle (A (encodePublic s rho.toList pair.t))
+        (initialQuantumDevice (addressBits + 2 + 8 * responseBytes + workQubits), initHist) from
+    ProbOracleComp.runWith_interpret_sumHandler typedCmds typedDecode _ _]
+  exact congrArg (PMF.bind _) (funext fun (f, dev, hist) => by
+    simp only [Function.comp_apply, Prod.map_apply, id_eq, List.reverse_reverse])
 
 /-- Running `publicPairWitnessController` against `publicPairHandler` from `initialQuantumDevice`
 and `H` has the exact output `PMF` law of `QuantumSigningForger.publicPairWitness`. -/
