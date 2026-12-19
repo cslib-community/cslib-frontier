@@ -8,13 +8,11 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Computational.Commitment
-import CslibFrontier.Crypto.Computational.KZG.Security
 import CslibFrontier.Crypto.Computational.Pairing.BDN.Security
 import CslibFrontier.Crypto.Computational.Pairing.BGLS.Security
 import CslibFrontier.Crypto.Computational.PedersenCommitment.Concrete
 import CslibFrontier.Crypto.Computational.PietrzakVDF.Scheme
 import CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK
-import CslibFrontier.Crypto.Computational.ZeroKnowledge.Levin
 import CslibFrontier.Crypto.Protocols.BCS.Basic
 import CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness
 import CslibFrontier.Crypto.Protocols.BulletproofIPA
@@ -36,8 +34,8 @@ import CslibFrontier.Crypto.Protocols.TreeSpecialSound.RomExtract
 /-!
 # Collected results: Zero-knowledge proofs, IOPs, commitments, and pairings atlas
 
-Result registry entries covering pairing-based multi-signatures and aggregate signatures, KZG,
-Pedersen, and Naor commitments, Pietrzak VDFs, Sigma protocols and Fiat–Shamir NIZKs, PLONK,
+Result registry entries covering pairing-based multi-signatures and aggregate signatures,
+Pedersen and Naor commitments, Pietrzak VDFs, Sigma protocols and Fiat–Shamir NIZKs, PLONK,
 Plookup, Nova folding, Bulletproofs IPA, BCS compilation, FRI, DEEP-ALI, Ligero, and Spartan.
 -/
 
@@ -82,23 +80,6 @@ register_result "bgls-aggregate-signatures-kosk-and-distinct-co-cdh" where
     for BGLS aggregate signatures under `PrimeOrderGroupFamily.CoCDH` on deterministic group \
     schedules: a generalized KOSK step over asymmetric Type-3 pairings and a distinct-message \
     step without KOSK over pairings admitting a linear homomorphism `ψ : G₁ →ₗ[ZMod q] G₀`."
-  review := .recorded
-
-register_result "kzg-evaluation-binding-from-tsdh" where
-  title := "Word-level KZG single-point evaluation binding from bilateral t-SDH"
-  topic := "cryptography"
-  sources := [
-    { paper := KateZaveruchaGoldberg2010, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    Cslib.Crypto.PairingGroupFamily.isPPT_evalBindingToTSDH,
-    Cslib.Crypto.PairingGroupFamily.succProbability_evalBindingGame_le_tsdhGame,
-    Cslib.Crypto.PairingGroupFamily.evalBindingSecure_of_tSDH
-  ]
-  scope := "Formalizes the library-novel bilateral asymptotic `t`-Strong Diffie–Hellman (`TSDH`) \
-    assumption and single-point evaluation-binding security (`EvalBindingSecure`) for word-level \
-    KZG commitments over any `PairingGroupFamily`, certifying a uniform strict-PPT reduction \
-    with a `1 / 2 ^ n` fair-coin SRS sampling gap."
   review := .recorded
 
 section
@@ -421,31 +402,6 @@ register_result "bulletproofs-ipa-algebraic-folding-and-extraction" where
     `F`-module `G`. Rewinding tree generation, witness-extended emulation, Fiat–Shamir ROM \
     security, and computational discrete-log reductions are outside the module scope."
   review := .recorded
-
-section
-open Cslib.Crypto
-
-register_result "np-relation-zero-knowledge-via-levin-reduction" where
-  title := "Single-session NP-relation zero knowledge via Levin reductions to 3SAT"
-  topic := "cryptography"
-  sources := [
-    { paper := GoldreichMicaliWigderson1991, theorem := unverified, locator := unverified },
-    { paper := Goldreich1998Fragments, theorem := unverified, locator := unverified },
-    { paper := Goldreich2008, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    ZKProof.AuxiliaryInputZeroKnowledge.withRelationWitness,
-    PseudorandomGenerator.isWitness_levinSingleZKProof,
-    PseudorandomGenerator.auxiliaryInputZeroKnowledge_levinSingleZKProof_of_advicePRG
-  ]
-  scope := "Single-session (`1 / 3`-soundness) step rather than the full GMW theorem: lifts \
-    masked-3SAT single-session zero knowledge to any NP relation Levin-reducible to 3SAT while \
-    preserving the relation's own witness checker, proving auxiliary-input zero knowledge under \
-    the library-novel `Cslib.Crypto.GMW.AdvicePRG` premise (and uniform generable ZK under \
-    uniform PRGs)."
-  review := .recorded
-
-end
 
 register_result "bcs-transform-completeness-and-table-binding" where
   title := "BCS transform completeness, Merkle-collision dichotomy, and table binding"
