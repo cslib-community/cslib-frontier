@@ -311,7 +311,7 @@ abbrev CoreTuple (k rVal : ℕ) :=
       h2, LinearHash.hash (block h2 ∘ Fin.castLE (cfg.l2Val_le_h2Rows k r.val)) x⟩
 
 /-- Ideal uniform core tuple distribution matching `cfg.coreLHLDist`. -/
-@[expose] noncomputable def unifCoreDist (k rVal : ℕ) : PMF (cfg.CoreTuple k rVal) := do
+noncomputable def unifCoreDist (k rVal : ℕ) : PMF (cfg.CoreTuple k rVal) := do
   let h1 ← PMF.uniformOfFintype (BitString (k * cfg.imgLen k))
   let d1 ← PMF.uniformOfFintype (BitString (cfg.l1Val k rVal))
   let h2 ← PMF.uniformOfFintype (BitString (cfg.h2Rows k * k))
@@ -447,8 +447,8 @@ theorem unifCoreDist_bind_pad_append (k rVal padLen : ℕ) :
   pmf_swap
 
 /-- The LHL entropy-loss prefix budget is strictly smaller than `n` once `coreSeedLen k ≤ n`,
-`2 ≤ k`, and `2 * (d * log₂ k) ≤ k`. -/
-theorem lhlLoss_lt {k n : ℕ} (hfits : cfg.coreSeedLen k ≤ n) (hk2 : 2 ≤ k)
+`1 ≤ k`, and `2 * (d * log₂ k) ≤ k`. -/
+theorem lhlLoss_lt {k n : ℕ} (hfits : cfg.coreSeedLen k ≤ n) (hk1 : 1 ≤ k)
     (hk_2d : 2 * (cfg.d * Nat.log 2 k) ≤ k) :
     2 * (cfg.d * Nat.log 2 k) + Nat.log 2 k + 1 < n := by
   have : 2 * k ≤ cfg.h2Rows k * k := Nat.mul_le_mul_right k (by grind)
@@ -459,7 +459,7 @@ theorem lhlLoss_lt {k n : ℕ} (hfits : cfg.coreSeedLen k ≤ n) (hk2 : 2 ≤ k)
 theorem entropy_fullGen_condSeedSet_ge (r : ∀ k, Fin (k + 1))
     (hS : ∀ k, (cfg.bucket (r k)).Nonempty) {n : ℕ}
     (hfits : cfg.coreSeedLen (cfg.param n) ≤ n)
-    (hk2 : 2 ≤ cfg.param n)
+    (hk1 : 1 ≤ cfg.param n)
     (hk_2d : 2 * (cfg.d * Nat.log 2 (cfg.param n)) ≤ cfg.param n)
     (himgLen : ∀ x, (cfg.g x).length = cfg.imgLen x.length)
     (hdist : dist (cfg.coreLHLDist (r (cfg.param n)) (hS (cfg.param n)))
@@ -475,7 +475,7 @@ theorem entropy_fullGen_condSeedSet_ge (r : ∀ k, Fin (k + 1))
   let packWord (c : cfg.CoreTuple k (r k).val) :=
     (PMF.uniformOfFintype (BitString (n - cfg.coreSeedLen k))).map fun pad => cfg.packCoreWord pad c
   let packLHL c := (packWord c).map (ofList mLhl)
-  have hloss := cfg.lhlLoss_lt hfits hk2 hk_2d
+  have hloss := cfg.lhlLoss_lt hfits hk1 hk_2d
   have hlen : (n - cfg.coreSeedLen k) + k * cfg.imgLen k + cfg.l1Val k (r k).val +
       cfg.h2Rows k * k + cfg.l2Val k (r k).val = mLhl := by grind
   have hreal_lhl : D_lhl = (cfg.coreLHLDist (r k) (hS k)).bind packLHL := by

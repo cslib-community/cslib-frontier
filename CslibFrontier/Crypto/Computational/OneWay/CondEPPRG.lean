@@ -248,7 +248,7 @@ private theorem fullGen_condSeedSet_advantage_le (ic : InvCfg)
       rw [show (ic.γ + 1) * n = ic.γ * n + n by ring]
       grind
     nlinarith
-  have hdist := ic.dist_condSeedSet_uniform_le r hS adversary hlaw hfits (by grind) hk_2d hgap
+  have hdist := ic.dist_condSeedSet_uniform_le r hS adversary hlaw hfits hk_2d hgap
     (by grind) himgLen (hdense k)
   have hlhl_err : Real.sqrt (2 * (k + 1 : ℝ) / (2 : ℝ) ^ (ic.d * Nat.log 2 k)) ≤
       1 / (4 * (n : ℝ) ^ (δ + 2)) := hd ▸ sqrt_lhl_err_le (δ := δ) (by omega) hn_pos hn_le_pow

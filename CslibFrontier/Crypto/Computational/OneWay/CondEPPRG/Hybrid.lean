@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
@@ -538,8 +539,10 @@ private theorem bucketHybrid_total_le {k n : ℕ}
         BitString.uniformList, PMF.bind_apply_toReal, beq_eq_decide, invX, hitProb]
       refine Finset.sum_congr rfl fun x₀ _ => ?_
       simp only [PMF.map, Function.comp_def, hitsFiber, ic.fn_ofFn himgLen x₀]
+    rw [← Nat.cast_one (R := ℝ), ← Nat.cast_add]
     simpa only [W, mul_assoc, hsucc] using mul_le_mul_of_nonneg_left
-      (sum_uniformOfFinset_le_mul_uniformOfFintype (ic.bucket r) hS hdense invX
+      (sum_uniformOfFinset_le_mul_uniformOfFintype hS
+        (by simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using hdense) invX
         fun _ => ENNReal.toReal_nonneg) (by positivity : 0 ≤ W)
 
 /-! ### Hybrid endpoint identifications and combined distinguishing bound -/
@@ -643,7 +646,6 @@ theorem dist_condSeedSet_uniform_le
       ic.cEval * ((encProd encUnary encBits a).length + 1) ^ ic.dEval ≤ length →
       ProbComp.eval (adversary a.1 a.2) = (BitString.uniformList length).map (ic.evaluate a))
     {n : ℕ} (hfits : ic.coreSeedLen (ic.param n) ≤ n)
-    (hlt_next : n < ic.coreSeedLen (ic.param n + 1))
     (hk_2d : 2 * (ic.d * Nat.log 2 (ic.param n)) ≤ ic.param n)
     (hgap : (r (ic.param n)).val + ic.d * Nat.log 2 (ic.param n) ≤ ic.param n)
     (hm_le : ic.l2Val (ic.param n) (r (ic.param n)).val + ic.mActual (ic.param n) n ≤
@@ -693,7 +695,8 @@ theorem dist_condSeedSet_uniform_le
         ic.bind_fiberHybridAcceptDist_zero_eq .., hP₂]
     exact (PMF.dist_bind_le _ _ _).trans
       (ic.dist_coreLHLDist_unifCoreDist_le_of_gap (r k) (hS k) hdense hgap)
-  have hbucket := ic.bucketHybrid_total_le himgLen (r k) (hS k) hdense pol hfits hgap hlt_next hm_le
+  have hbucket := ic.bucketHybrid_total_le himgLen (r k) (hS k) hdense pol hfits hgap
+    (ic.lt_coreSeedLen_param_succ n) hm_le
   rw [← ic.bind_fiberHybridAcceptDist_top_eq r hS pol hfits hk_2d himgLen hm_le]
   linarith [show (m : ℝ) * (1 / (GoldreichLevin.precision ic.deg k : ℝ) +
       2 * Real.sqrt (1 / (2 : ℝ) ^ (ic.d * Nat.log 2 k))) =

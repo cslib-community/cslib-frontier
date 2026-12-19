@@ -15,15 +15,14 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Regularity buckets and fiber resampling for conditional entropy-preserving PRGs
 
-Regularity-bucket pigeonhole lemma, fiber resampling invariance, dense-bucket image-mass and
-expectation bounds, and asymptotic regularity gap for one-way functions
+Regularity-bucket pigeonhole lemma, fiber resampling invariance, dense-bucket image-mass bound, and
+asymptotic regularity gap for one-way functions
 ([Liu and Pass, Lemma 5.2 and Claim 3, §5.3, p. 15 of arXiv:2009.11514v1][LiuPass2020]).
 -/
 
@@ -182,26 +181,6 @@ private theorem uniformOfFintype_bitString_toReal (k : ℕ) (x : BitString k) :
   push_cast
   rfl
 
-/-- Expectation of a nonnegative function over a dense subset $S \subseteq \{0, 1\}^n$ is at most
-$(n + 1)$ times its uniform expectation. -/
-theorem sum_uniformOfFinset_le_mul_uniformOfFintype {n : ℕ}
-    (S : Finset (BitString n)) (hS : S.Nonempty) (hdense : 2 ^ n ≤ (n + 1) * S.card)
-    (G : BitString n → ℝ) (hG : ∀ x, 0 ≤ G x) :
-    ∑ x : BitString n, (PMF.uniformOfFinset S hS x).toReal * G x ≤
-      (n + 1 : ℝ) * ∑ x : BitString n, (PMF.uniformOfFintype (BitString n) x).toReal * G x := by
-  rw [Finset.mul_sum]
-  refine Finset.sum_le_sum fun x _ => ?_
-  rw [← mul_assoc]
-  refine mul_le_mul_of_nonneg_right ?_ (hG x)
-  rw [PMF.uniformOfFinset_apply, uniformOfFintype_bitString_toReal]
-  split_ifs
-  · ennreal_to_real
-    rw [inv_eq_one_div, inv_eq_one_div, mul_one_div,
-      div_le_div_iff₀ (Nat.cast_pos.mpr hS.card_pos) (by positivity)]
-    cast_linarith [hdense]
-  · simp only [ENNReal.toReal_zero]
-    positivity
-
 /-- For any fixed-output-length OWF `g` and dense regularity indices `r(k)`, eventually
 `r(k) + D * Nat.log 2 k ≤ k`. -/
 theorem eventually_regularity_gap {g : List Bool → List Bool} (hg : OneWay g)
@@ -248,8 +227,11 @@ theorem eventually_regularity_gap {g : List Bool → List Bool} (hg : OneWay g)
   have htriv : (2 : ℝ) ^ (r k).val / ((k + 1 : ℝ) * (2 : ℝ) ^ k) ≤ 1 / (k + 1 : ℝ) ^ (D + 1) := by
     refine le_trans ?_ (by simpa only [Nat.cast_pow, Nat.cast_add, Nat.cast_one] using hk)
     rw [heval, mul_comm (k + 1 : ℝ), ← div_div, div_le_iff₀ (by positivity), mul_comm]
-    exact hlower.trans (sum_uniformOfFinset_le_mul_uniformOfFintype S hS (hdense k) fib
-      fun _ => by positivity)
+    exact hlower.trans <| by
+      rw [← Nat.cast_one (R := ℝ), ← Nat.cast_add]
+      exact sum_uniformOfFinset_le_mul_uniformOfFintype hS
+        (by simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using hdense k)
+        fib fun _ => by positivity
   rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, pow_succ', mul_left_comm] at htriv
   have hpow_log : 2 ^ (D * Nat.log 2 k) ≤ (k + 1) ^ D := by
     rw [mul_comm, pow_mul]
