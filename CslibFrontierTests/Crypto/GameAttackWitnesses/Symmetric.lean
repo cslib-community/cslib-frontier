@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -154,7 +155,7 @@ theorem advantage_cpaExperiment_keyLeakNonceCipher (n : ℕ) :
     simp only [eval_cpaExperiment, unitCPACodec.runWith_adapt, keyLeakCPADistinguisher,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       ProbOracleComp.runWith_pure]
-    simp_rw [functionOracle_stateT_of_some _ _ hq]
+    simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq]
     simp only [cpaOracle, unitCPACodec, keyLeakNonceCipher, BitString.eval_sampleList,
       MessagePair.select, List.length_singleton, beq_self_eq_true, Bool.true_and,
       List.not_mem_nil, not_false_eq_true, decide_true, ↓reduceIte, ProbComp.eval_pure,
@@ -265,8 +266,8 @@ theorem tidy_trivialTagCipher : trivialTagCipher.Tidy := by
       subst hdec
       simp [trivialTagCipher]
 
-/-- Uniform 1-query two-channel oracle-PPT forger attacking `NonceCipher.intCtxtGame` directly via
-the verification channel (`true`) with the unqueried valid-tag triple `⟨[true], [], []⟩`. -/
+/-- Uniform 1-query two-channel oracle-PPT forger attacking `NonceCipher.verifyIntCtxtGame` directly
+via the verification channel (`true`) with the unqueried valid-tag triple `⟨[true], [], []⟩`. -/
 @[expose] noncomputable def trivialTagIntCtxtForger :
     ℕ → List Bool → FunctionOracleComp Bool Bool :=
   fun _ _ => do
@@ -278,20 +279,20 @@ the verification channel (`true`) with the unqueried valid-tag triple `⟨[true]
 theorem isOraclePPT_trivialTagIntCtxtForger : IsOraclePPT encBool trivialTagIntCtxtForger := by
   realize_ppt [trivialTagIntCtxtForger, intCtxtTwoChannelCodec]
 
-/-- `trivialTagIntCtxtForger` achieves exact forgery probability `1` directly in `intCtxtGame`
-against `trivialTagCipher` at every `n`. -/
-theorem succProbability_intCtxtGame_trivialTagCipher (n : ℕ) :
-    Game.succProbability (ProbComp.eval (trivialTagCipher.intCtxtGame (BitString.sampleList n)
+/-- `trivialTagIntCtxtForger` achieves exact forgery probability `1` directly in
+`verifyIntCtxtGame` against `trivialTagCipher` at every `n`. -/
+theorem succProbability_verifyIntCtxtGame_trivialTagCipher (n : ℕ) :
+    Game.succProbability (ProbComp.eval (trivialTagCipher.verifyIntCtxtGame (BitString.sampleList n)
       (fun _ => true) (fun _ => true) (trivialTagIntCtxtForger n []))) = 1 := by
   have hq : intCtxtTwoChannelCodec.decodeQuery
       (intCtxtTwoChannelCodec.encodeQuery (Sum.inr ⟨[true], [], []⟩)) =
       some (Sum.inr ⟨[true], [], []⟩) :=
     (intCtxtTwoChannelCodec.decodeQuery_eq_some_iff _ _).mpr rfl
-  simp only [intCtxtGame, eval_intCtxtExperiment, intCtxtTwoChannelCodec.runWith_adapt,
+  simp only [verifyIntCtxtGame, eval_verifyIntCtxtExperiment, intCtxtTwoChannelCodec.runWith_adapt,
     trivialTagIntCtxtForger, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
-  simp_rw [functionOracle_stateT_of_some _ _ hq]
-  simp [intCtxtOracle, trivialTagCipher, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+  simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq]
+  simp [verifyIntCtxtOracle, trivialTagCipher, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
     PMF.bind_const, Game.succProbability]
 
 /-- Witness 2: `trivialTagCipher` fails canonical `NonceCipher.INTCTXT` (exact forgery probability
@@ -302,7 +303,7 @@ theorem not_intCtxt_trivialTagCipher :
   intro h
   have hneg := h.negligible trivialTagIntCtxtForger isOraclePPT_trivialTagIntCtxtForger
   exact not_negligible_const one_ne_zero
-    (hneg.congr succProbability_intCtxtGame_trivialTagCipher)
+    (hneg.congr succProbability_verifyIntCtxtGame_trivialTagCipher)
 
 /-! ### 3. `MRAE` (`NonceCipher.MRAE`): nonce-reuse-breaking pad cipher -/
 
@@ -381,7 +382,8 @@ theorem eval_aeRealGame_nonceReuseMRAEDistinguisher (n : ℕ) :
   simp only [aeRealGame, eval_aeRealExperiment, aeadTwoChannelCodec.runWith_adapt,
     nonceReuseMRAEDistinguisher, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
-  simp_rw [functionOracle_stateT_of_some _ _ hq₁, functionOracle_stateT_of_some _ _ hq₂]
+  simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+    OracleCodec.functionOracle_stateT_of_some _ _ hq₂]
   simp [aeRealOracle, noncePadCipher, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
     PMF.bind_const]
 
@@ -402,7 +404,8 @@ private theorem eval_mraeRealGame_noncePadCipher (n : ℕ) :
   simp only [mraeRealGame, eval_mraeRealExperiment, aeadTwoChannelCodec.runWith_adapt,
     nonceReuseMRAEDistinguisher, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
-  simp_rw [functionOracle_stateT_of_some _ _ hq₁, functionOracle_stateT_of_some _ _ hq₂]
+  simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+    OracleCodec.functionOracle_stateT_of_some _ _ hq₂]
   simp only [mraeRealOracle, aeadTwoChannelCodec, noncePadCipher, Bool.true_and,
     List.not_mem_nil]
   refine (PMF.bind_congr_on_support _ _ _ fun k _ => ?_).trans (PMF.bind_const _ _)
@@ -435,7 +438,8 @@ private theorem succProbability_mraeIdealGame_nonceReuse :
     simp only [mraeIdealGame, eval_mraeIdealExperiment, aeadTwoChannelCodec.runWith_adapt,
       nonceReuseMRAEDistinguisher, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
       ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
-    simp_rw [functionOracle_stateT_of_some _ _ hq₁, functionOracle_stateT_of_some _ _ hq₂]
+    simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+    OracleCodec.functionOracle_stateT_of_some _ _ hq₂]
     simp only [mraeIdealOracle, aeadTwoChannelCodec, List.length_singleton, Bool.true_and,
       List.not_mem_nil, decide_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList, BitString.uniformList_succ 0, BitString.uniformList_zero,
@@ -489,45 +493,38 @@ changing `(k, m)` together (`(0^n, 0^n)` vs `(1^n, 1^n)`) produces an identical 
     NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
   encrypt k m d nonce := delimit d ++ delimit nonce ++ xorPad k m
   decrypt k c d nonce :=
-    match decodeFramedTriple c with
-    | some (d', nonce', body) =>
-      if d' == d && nonce' == nonce then some (xorPad k body) else none
+    match decodeFramed c with
+    | some (d', rest) =>
+      match decodeFramed rest with
+      | some (nonce', body) =>
+        if d' == d && nonce' == nonce then some (xorPad k body) else none
+      | none => none
     | none => none
 
 /-- `adNonceCommitOnlyCipher` is decryption-correct. -/
 theorem correct_adNonceCommitOnlyCipher : adNonceCommitOnlyCipher.Correct := by
   intro k m d nonce
-  have htr : decodeFramedTriple (delimit d ++ delimit nonce ++ xorPad k m) =
-      some (d, nonce, xorPad k m) := by
-    simp [decodeFramedTriple, List.append_assoc]
-  simp only [adNonceCommitOnlyCipher, htr, beq_self_eq_true, Bool.and_self, ↓reduceIte,
-    xorPad_xorPad]
+  simp only [adNonceCommitOnlyCipher, List.append_assoc, decodeFramed_delimit_append,
+    beq_self_eq_true, Bool.and_self, ↓reduceIte, xorPad_xorPad]
 
 /-- `adNonceCommitOnlyCipher` is tidy. -/
 theorem tidy_adNonceCommitOnlyCipher : adNonceCommitOnlyCipher.Tidy := by
   intro k c d nonce m hdec
   simp only [adNonceCommitOnlyCipher] at hdec ⊢
-  cases htr : decodeFramedTriple c with
-  | none => simp [htr] at hdec
-  | some p =>
-    rcases p with ⟨d', nonce', body⟩
-    simp only [htr, Option.ite_none_right_eq_some, Bool.and_eq_true, beq_iff_eq,
-      Option.some.injEq] at hdec
-    rcases hdec with ⟨⟨rfl, rfl⟩, rfl⟩
-    rw [xorPad_xorPad]
-    unfold decodeFramedTriple at htr
-    cases h₁ : decodeFramed c with
-    | none => simp [h₁] at htr
-    | some q₁ =>
-      rcases q₁ with ⟨a, rest⟩
-      cases h₂ : decodeFramed rest with
-      | none => simp [h₁, h₂] at htr
-      | some q₂ =>
-        rcases q₂ with ⟨b, rem⟩
-        simp only [h₁, h₂, Option.some.injEq, Prod.mk.injEq] at htr
-        rcases htr with ⟨rfl, rfl, rfl⟩
-        rw [decodeFramed_eq_some_iff] at h₁ h₂
-        simp [← h₁, ← h₂, List.append_assoc]
+  cases h₁ : decodeFramed c with
+  | none => simp [h₁] at hdec
+  | some q₁ =>
+    rcases q₁ with ⟨d', rest⟩
+    cases h₂ : decodeFramed rest with
+    | none => simp [h₁, h₂] at hdec
+    | some q₂ =>
+      rcases q₂ with ⟨nonce', body⟩
+      simp only [h₁, h₂, Option.ite_none_right_eq_some, Bool.and_eq_true, beq_iff_eq,
+        Option.some.injEq] at hdec
+      rcases hdec with ⟨⟨rfl, rfl⟩, rfl⟩
+      rw [xorPad_xorPad]
+      rw [decodeFramed_eq_some_iff] at h₁ h₂
+      simp [← h₁, ← h₂, List.append_assoc]
 
 /-- Concrete encryption collision on `adNonceCommitOnlyCipher`: `(0^n, 0^n)` and `(1^n, 1^n)`
 encrypt to the exact same ciphertext `delimit [] ++ delimit [] ++ 0^n`. -/
