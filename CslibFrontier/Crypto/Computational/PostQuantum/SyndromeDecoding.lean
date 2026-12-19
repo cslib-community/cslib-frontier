@@ -53,10 +53,8 @@ returned vector is a valid solution. The decision games `sdRealGame` and `sdUnif
   `Cslib.Crypto.PostQuantum.SyndromeDecoding.sdUniformGame`: canonical search and decision SD
   experiments and games.
 * `Cslib.Crypto.PostQuantum.SyndromeDecoding.SDSearchHard`,
-  `Cslib.Crypto.PostQuantum.SyndromeDecoding.SDDecisionHard`,
-  `Cslib.Crypto.PostQuantum.SyndromeDecoding.SDSearchWithin`,
-  `Cslib.Crypto.PostQuantum.SyndromeDecoding.SDDecisionWithin`: asymptotic and concrete hardness
-  predicates (novel to this library).
+  `Cslib.Crypto.PostQuantum.SyndromeDecoding.SDDecisionHard`: asymptotic hardness predicates
+  (novel to this library).
 * `Cslib.Crypto.PostQuantum.SyndromeDecoding.sdZeroSolver`,
   `Cslib.Crypto.PostQuantum.SyndromeDecoding.sdZeroDistinguisher`,
   `Cslib.Crypto.PostQuantum.SyndromeDecoding.sdWeightOneFind`,
@@ -72,7 +70,7 @@ returned vector is a valid solution. The decision games `sdRealGame` and `sdUnif
   exact `w = 0` search (`succProbability = 1`) and decision (`advantage = 1 - |F|^{-r} ≥ 1/2`)
   attacks.
 * `Cslib.Crypto.PostQuantum.SyndromeDecoding.succProbability_sdSearchGame_weightOneSolver`:
-  computable `O(n r)` column-lookup attack achieving `succProbability = 1` at `w = 1`.
+  computable column-lookup attack achieving `succProbability = 1` at `w = 1`.
 * `Cslib.Crypto.PostQuantum.SyndromeDecoding.succProbability_sdSearchGame_zeroSolver_pos`,
   `Cslib.Crypto.PostQuantum.SyndromeDecoding.succProbability_sdSearchGame_zeroSolver_lt_one`,
   `Cslib.Crypto.PostQuantum.SyndromeDecoding.advantage_sdDummyDistinguisher`: non-vacuity bounds
@@ -425,43 +423,32 @@ uniformly. -/
     (p : SDParams) (D : SDDistinguisher F p.rows p.cols) : Game :=
   ProbComp.eval (sdUniformExperiment F p D)
 
-/-! ### 3. Concrete and asymptotic SD hardness predicates -/
-
-/-- Concrete bounded-error Search Syndrome Decoding hardness against adversary class `Admissible`:
-novel to this library. Parameterized by an arbitrary finite-field schedule `F`, parameter schedule
-`P`, adversary class `Admissible`, and error budget `ε : ℕ → ℝ≥0`. -/
-def SDSearchWithin (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    [∀ κ, DecidableEq (F κ)] (P : ℕ → SDParams)
-    (Admissible : (∀ κ, SDSolver (F κ) (P κ).rows (P κ).cols) → Prop) (ε : ℕ → ℝ≥0) : Prop :=
-  Game.IndistinguishableWithError (fun A κ => sdSearchGame (F κ) (P κ) (A κ))
-    (fun _ _ => PMF.pure false) Admissible ε
+/-! ### 3. Asymptotic SD hardness predicates -/
 
 /-- Asymptotic Search Syndrome Decoding hardness against adversary class `Admissible`:
 novel to this library. Parameterized by an arbitrary finite-field schedule `F`, parameter schedule
 `P`, and caller-supplied adversary class `Admissible`, asserting negligible `Game.succProbability`
-in `sdSearchGame`. Related to classical binary Syndrome Decoding (Berlekamp–McEliece–van Tilborg
-1978) when `F κ = ZMod 2` and `Admissible` is a uniform PPT solver class; fails on degenerate
-schedules such as `weight = 0` or `weight = 1`. -/
-def SDSearchHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+in `sdSearchGame` (sampling exact weight `P.weight` from `weightSphere` and accepting bounded
+weight `≤ P.weight`). Related to worst-case NP-completeness of binary Syndrome Decoding
+([BerlekampMcElieceVanTilborg1978]) when `F κ = ZMod 2` and `Admissible` is an efficient solver
+class; plausible for standard non-degenerate growing code-based parameter regimes (where
+information-set decoding takes superpolynomial time), and false on degenerate schedules such as
+`weight = 0` or `weight = 1`. -/
+@[expose] def SDSearchHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     [∀ κ, DecidableEq (F κ)] (P : ℕ → SDParams)
     (Admissible : (∀ κ, SDSolver (F κ) (P κ).rows (P κ).cols) → Prop) : Prop :=
   Game.Indistinguishable (fun A κ => sdSearchGame (F κ) (P κ) (A κ))
     (fun _ _ => PMF.pure false) Admissible
 
-/-- Concrete bounded-error Decision Syndrome Decoding hardness against distinguisher class
-`Admissible`: novel to this library. -/
-def SDDecisionWithin (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    [∀ κ, DecidableEq (F κ)] (P : ℕ → SDParams)
-    (Admissible : (∀ κ, SDDistinguisher (F κ) (P κ).rows (P κ).cols) → Prop)
-    (ε : ℕ → ℝ≥0) : Prop :=
-  Game.IndistinguishableWithError (fun D κ => sdRealGame (F κ) (P κ) (D κ))
-    (fun D κ => sdUniformGame (F κ) (P κ) (D κ)) Admissible ε
-
 /-- Asymptotic Decision Syndrome Decoding hardness against distinguisher class `Admissible`:
 novel to this library. Parameterized by an arbitrary finite-field schedule `F`, parameter schedule
 `P`, and caller-supplied distinguisher class `Admissible`, asserting negligible `Game.advantage`
-between `sdRealGame` and `sdUniformGame`. Fails on degenerate schedules such as `weight = 0`. -/
-def SDDecisionHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+between `sdRealGame` (sampling exact weight `P.weight` from `weightSphere`) and `sdUniformGame`.
+Generalizes binary quasi-cyclic syndrome distinguishing ([HQC2026]) to unstructured uniform
+parity-check matrices over arbitrary finite fields; plausible for standard non-degenerate growing
+code-based parameter regimes under efficient distinguisher classes, and false on degenerate
+schedules such as `weight = 0`. -/
+@[expose] def SDDecisionHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     [∀ κ, DecidableEq (F κ)] (P : ℕ → SDParams)
     (Admissible : (∀ κ, SDDistinguisher (F κ) (P κ).rows (P κ).cols) → Prop) : Prop :=
   Game.Indistinguishable (fun D κ => sdRealGame (F κ) (P κ) (D κ))
@@ -536,16 +523,15 @@ theorem advantage_sdZeroDistinguisher_weight_zero (F : Type) [Field F] [Fintype 
   rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     succProbability_sdUniformGame_zeroDistinguisher]
 
-/-- **Quantitative decision attack (`w = 0`):** for `1 ≤ p.rows` and `2 ≤ |F|`,
+/-- **Quantitative decision attack (`w = 0`):** for `1 ≤ p.rows`,
 `sdZeroDistinguisher` achieves advantage at least `1 / 2`. -/
 theorem half_le_advantage_sdZeroDistinguisher_weight_zero (F : Type) [Field F] [Fintype F]
-    [DecidableEq F] (p : SDParams) (hw : p.weight = 0) (hr : 1 ≤ p.rows)
-    (hF : 2 ≤ Fintype.card F) :
+    [DecidableEq F] (p : SDParams) (hw : p.weight = 0) (hr : 1 ≤ p.rows) :
     (1 / 2 : ℝ≥0) ≤
       Game.advantage (sdRealGame F p sdZeroDistinguisher)
         (sdUniformGame F p sdZeroDistinguisher) := by
   rw [advantage_sdZeroDistinguisher_weight_zero F p hw]
-  exact half_le_one_sub_inv_pow_nnreal hr hF
+  exact half_le_one_sub_inv_pow_nnreal hr (Nat.succ_le_of_lt Fintype.one_lt_card)
 
 /-- Real-valued `Pr[...]` form of `advantage_sdZeroDistinguisher_weight_zero`. -/
 theorem pr_sdZeroDistinguisher_weight_zero (F : Type) [Field F] [Fintype F] [DecidableEq F]
@@ -561,7 +547,7 @@ theorem pr_sdZeroDistinguisher_weight_zero (F : Type) [Field F] [Fintype F] [Dec
     Game.coe_succProbability, NNReal.coe_sub hle] at h
   simpa using h
 
-/-- Computable `O(n r)` column-lookup solver for weight-`1` Syndrome Decoding over any field `F`:
+/-- Computable column-lookup solver for weight-`1` Syndrome Decoding over any field `F`:
 if `s = 0`, scan for a zero column `H.col j = 0` and return `Pi.single j 1`; otherwise pick a
 nonzero syndrome coordinate `i₀` and scan columns `j` for `c_j = s i₀ * (H i₀ j)⁻¹` matching
 `H *ᵥ (Pi.single j c_j) = s`. -/
@@ -717,13 +703,12 @@ theorem succProbability_sdSearchGame_zeroSolver_pos (F : Type) [Field F] [Fintyp
   rw [Nat.cast_pow, inv_pow]
 
 /-- **Non-vacuity bound (`< 1`):** on any non-degenerate SD parameter set (`1 ≤ p.rows`,
-`1 ≤ p.weight`, `2 ≤ |F|`), `sdZeroSolver` has `Game.succProbability < 1`. -/
+`1 ≤ p.weight`), `sdZeroSolver` has `Game.succProbability < 1`. -/
 theorem succProbability_sdSearchGame_zeroSolver_lt_one (F : Type) [Field F] [Fintype F]
-    [DecidableEq F] (p : SDParams) (hr : 1 ≤ p.rows) (hw : 1 ≤ p.weight)
-    (hF : 2 ≤ Fintype.card F) :
+    [DecidableEq F] (p : SDParams) (hr : 1 ≤ p.rows) (hw : 1 ≤ p.weight) :
     Game.succProbability (sdSearchGame F p sdZeroSolver) < 1 := by
   rw [succProbability_sdSearchGame_zeroSolver_pos F p hw]
-  exact inv_pow_lt_one_nnreal hr hF
+  exact inv_pow_lt_one_nnreal hr (Nat.succ_le_of_lt Fintype.one_lt_card)
 
 /-- Constant-`false` dummy distinguisher for Syndrome Decoding. -/
 @[expose] def sdDummyDistinguisher {F : Type} {r n : ℕ} : SDDistinguisher F r n :=
@@ -758,11 +743,11 @@ theorem not_sdSearchHard_weight_zero (F : ℕ → Type) [∀ κ, Field (F κ)] [
   rw [succProbability_sdSearchGame_zeroSolver_weight_zero (F κ) (P κ) (hw κ)]
   norm_num
 
-/-- `SDDecisionHard` fails on any parameter schedule with `weight = 0`, `1 ≤ rows`, and
-`2 ≤ |F κ|` whenever `sdZeroDistinguisher` is admissible. -/
+/-- `SDDecisionHard` fails on any parameter schedule with `weight = 0` and `1 ≤ rows` whenever
+`sdZeroDistinguisher` is admissible. -/
 theorem not_sdDecisionHard_weight_zero (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     [∀ κ, DecidableEq (F κ)] (P : ℕ → SDParams) (hw : ∀ κ, (P κ).weight = 0)
-    (hr : ∀ κ, 1 ≤ (P κ).rows) (hF : ∀ κ, 2 ≤ Fintype.card (F κ))
+    (hr : ∀ κ, 1 ≤ (P κ).rows)
     (Admissible : (∀ κ, SDDistinguisher (F κ) (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => sdZeroDistinguisher)) :
     ¬ SDDecisionHard F P Admissible := by
@@ -770,7 +755,7 @@ theorem not_sdDecisionHard_weight_zero (F : ℕ → Type) [∀ κ, Field (F κ)]
   have hneg := hhard (fun _ => sdZeroDistinguisher) hadm
   exact not_negligible_of_half_le
     (fun κ => half_le_advantage_sdZeroDistinguisher_weight_zero (F κ) (P κ)
-      (hw κ) (hr κ) (hF κ)) hneg
+      (hw κ) (hr κ)) hneg
 
 /-- `SDSearchHard` fails on any parameter schedule with `weight = 1` whenever `sdWeightOneSolver`
 is admissible. -/
@@ -796,7 +781,7 @@ private example :
         (sdUniformGame (ZMod 2) p sdDummyDistinguisher) < 1 := by
   dsimp only
   refine ⟨succProbability_sdSearchGame_zeroSolver_lt_one (ZMod 2) ⟨1, 2, 1, by omega⟩
-      le_rfl le_rfl (by simp),
+      le_rfl le_rfl,
     succProbability_sdSearchGame_weightOneSolver (ZMod 2) ⟨1, 2, 1, by omega⟩ rfl, ?_⟩
   rw [advantage_sdDummyDistinguisher]
   norm_num

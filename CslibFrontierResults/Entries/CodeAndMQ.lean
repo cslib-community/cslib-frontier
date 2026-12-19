@@ -32,9 +32,9 @@ register_result "postquantum-code-mq-minrank-spine" where
     { paper := BeullensCamposCeliHessKannwischer2026, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    isSolution_rsdOfSDInstance_of_sd,
-    isSolution_sdOfMcElieceFiniteCode,
-    mcEliece_synDecode_solves_sd,
+    rankWeight_diagonal,
+    isSolution_rsdOfSDInstance_diagonal_iff,
+    isExactSolution_rsdOfSDInstance_diagonal_iff,
     niederreiterDecrypt_solves_sdOfMcElieceMasked,
     sd_syndrome_matches_mcElieceEncrypt,
     hqcSystematicMatrix_mulVec_append,
@@ -44,11 +44,11 @@ register_result "postquantum-code-mq-minrank-spine" where
     advantage_mqOilVanishingDistinguisher_uovIdeal,
     advantage_mqOilVanishingDistinguisher_uovBlock,
     advantage_mqOilVanishingDistinguisher_mayo,
-    rank_polarEvalMatrix_le_of_vanishesOn,
-    isSolution_minRankOfMQPolar_of_mem,
-    isSolution_minRankOfMQPolar_uovIdeal,
-    isSolution_minRankOfMQPolar_uovBlock,
-    isSolution_minRankOfMQPolar_mayo
+    rank_stackedPolarEvalMatrix_le_of_vanishesOn,
+    isSolution_minRankOfMQStackedPolar_of_mem,
+    isSolution_minRankOfMQStackedPolar_uovIdeal,
+    isSolution_minRankOfMQStackedPolar_uovBlock,
+    isSolution_minRankOfMQStackedPolar_mayo
   ]
   corollaries := [
     SyndromeDecoding.succProbability_sdSearchGame_zeroSolver_weight_zero,
@@ -82,13 +82,14 @@ register_result "postquantum-code-mq-minrank-spine" where
     and are not assumed by any registered theorem here. (2) Randomness: exact finite uniform \
     distributions via PMF.uniformOfFintype and PMF.uniformOfFinset (with probabilities in ℝ via \
     Pr[e] and advantages/success probabilities in ℝ≥0 via Game.advantage and \
-    Game.succProbability). (3) Objects proved: algebraic embeddings and solution/distinguisher \
-    bridges connecting SD to single-row RSD, McEliece/Niederreiter FiniteCode parity checks and \
-    decoders, systematic HQC circulant syndromes [I_n | circulant h] over ZMod 2, UOV ideal/block \
-    public maps and MAYO whipped maps to MQ oil-vanishing distinguishers, and characteristic-\
-    independent rectangular polar-evaluation matrices P'(·, v) from oil-vanishing MQ maps (and \
-    UOV/MAYO specializations) to bounded-rank homogeneous MinRank solutions, alongside exact \
-    attack witnesses (succProbability = 1 or advantage ≥ 1/2) and non-vacuity witnesses (< 1). \
+    Game.succProbability). (3) Objects proved: faithful metric-preserving n × n diagonal \
+    embeddings connecting SD to RSD, masked Niederreiter/McEliece parity checks and decoders, \
+    systematic HQC circulant syndromes [I_n | circulant h] over ZMod 2, UOV ideal/block public \
+    maps and MAYO whipped maps to MQ oil-vanishing distinguishers, and characteristic-independent \
+    stacked c-block (c * m) × n rectangular polar-evaluation matrices from oil-vanishing MQ maps \
+    (and UOV/MAYO specializations) to non-degenerate bounded-rank inhomogeneous MinRank \
+    solutions, alongside exact attack witnesses (succProbability = 1 or advantage ≥ 1/2) and \
+    non-vacuity witnesses (< 1). \
     (4) Quantifiers and parameters: universally quantified over arbitrary finite fields F (and \
     ZMod 2 for McEliece/HQC/GF(2)-linearized MQ) and all valid dimension/weight/rank parameters \
     satisfying the stated guards. (5) Assumptions: unconditional (zero computational hardness \

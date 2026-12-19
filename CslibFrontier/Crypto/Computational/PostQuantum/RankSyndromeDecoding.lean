@@ -46,10 +46,8 @@ syndrome space `Fin r → F` of cardinality `|F| ^ r`.
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdUniformGame`: canonical search and decision RSD
   experiments and games.
 * `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.RSDSearchHard`,
-  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.RSDDecisionHard`,
-  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.RSDSearchWithin`,
-  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.RSDDecisionWithin`: asymptotic and concrete RSD
-  hardness predicates (novel to this library).
+  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.RSDDecisionHard`: asymptotic RSD hardness
+  predicates (novel to this library).
 * `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdZeroSolver`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdZeroDistinguisher`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageSolver`,
@@ -380,43 +378,32 @@ open Classical in
     (p : RSDParams) (D : RSDDistinguisher F p.checks p.rows p.cols) : Game :=
   ProbComp.eval (rsdUniformExperiment F p D)
 
-/-! ### 3. Concrete and asymptotic RSD hardness predicates -/
-
-/-- Concrete bounded-error Search Rank Syndrome Decoding hardness against adversary class
-`Admissible`: novel to this library. -/
-def RSDSearchWithin (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    (P : ℕ → RSDParams)
-    (Admissible : (∀ κ, RSDSolver (F κ) (P κ).checks (P κ).rows (P κ).cols) → Prop)
-    (ε : ℕ → ℝ≥0) : Prop :=
-  Game.IndistinguishableWithError (fun A κ => rsdSearchGame (F κ) (P κ) (A κ))
-    (fun _ _ => PMF.pure false) Admissible ε
+/-! ### 3. Asymptotic RSD hardness predicates -/
 
 /-- Asymptotic Search Rank Syndrome Decoding hardness against adversary class `Admissible`:
 novel to this library. Parameterized by an arbitrary finite-field schedule `F`, parameter schedule
 `P`, and caller-supplied adversary class `Admissible`, asserting negligible `Game.succProbability`
-in `rsdSearchGame`. Related to Gaborit–Zémor rank syndrome decoding ([GaboritZemor2016]); fails on
-degenerate schedules such as `rankBound = 0` or `rankBound ≥ min rows cols`. -/
-def RSDSearchHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+in `rsdSearchGame` (sampling exact rank `P.rankBound` from `rankSphere` and accepting bounded rank
+`≤ P.rankBound`). Unlike the `𝔽_{q^m}`-linear parity-check formulation of Gaborit–Zémor
+([GaboritZemor2016]), checks are drawn uniformly from unstructured `F`-linear matrix tuples
+`Fin r → Matrix (Fin m) (Fin n) F` (matrix-code RSD); plausible for standard non-degenerate growing
+rank-metric parameter regimes under efficient solver classes, and false on degenerate schedules such
+as `rankBound = 0` or `min rows cols ≤ rankBound`. -/
+@[expose] def RSDSearchHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     (P : ℕ → RSDParams)
     (Admissible : (∀ κ, RSDSolver (F κ) (P κ).checks (P κ).rows (P κ).cols) → Prop) : Prop :=
   Game.Indistinguishable (fun A κ => rsdSearchGame (F κ) (P κ) (A κ))
     (fun _ _ => PMF.pure false) Admissible
 
-/-- Concrete bounded-error Decision Rank Syndrome Decoding hardness against distinguisher class
-`Admissible`: novel to this library. -/
-def RSDDecisionWithin (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    (P : ℕ → RSDParams)
-    (Admissible : (∀ κ, RSDDistinguisher (F κ) (P κ).checks (P κ).rows (P κ).cols) → Prop)
-    (ε : ℕ → ℝ≥0) : Prop :=
-  Game.IndistinguishableWithError (fun D κ => rsdRealGame (F κ) (P κ) (D κ))
-    (fun D κ => rsdUniformGame (F κ) (P κ) (D κ)) Admissible ε
-
 /-- Asymptotic Decision Rank Syndrome Decoding hardness against distinguisher class `Admissible`:
 novel to this library. Parameterized by an arbitrary finite-field schedule `F`, parameter schedule
 `P`, and caller-supplied distinguisher class `Admissible`, asserting negligible `Game.advantage`
-between `rsdRealGame` and `rsdUniformGame`. Fails on degenerate schedules such as
-`rankBound = 0`. -/
-def RSDDecisionHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+between `rsdRealGame` (sampling exact rank `P.rankBound` from `rankSphere`) and `rsdUniformGame`.
+Unlike the `𝔽_{q^m}`-linear parity-check formulation of Gaborit–Zémor ([GaboritZemor2016]), checks
+are drawn uniformly from unstructured `F`-linear matrix tuples (matrix-code RSD); plausible for
+standard non-degenerate growing rank-metric parameter regimes under efficient distinguisher classes,
+and false on degenerate schedules such as `rankBound = 0`. -/
+@[expose] def RSDDecisionHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     (P : ℕ → RSDParams)
     (Admissible : (∀ κ, RSDDistinguisher (F κ) (P κ).checks (P κ).rows (P κ).cols) → Prop) :
     Prop :=
@@ -503,16 +490,15 @@ theorem advantage_rsdZeroDistinguisher_rank_zero (F : Type) [Field F] [Fintype F
   rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     succProbability_rsdUniformGame_zeroDistinguisher]
 
-/-- **Quantitative decision attack (`w = 0`):** for `1 ≤ p.checks` and `2 ≤ |F|`,
+/-- **Quantitative decision attack (`w = 0`):** for `1 ≤ p.checks`,
 `rsdZeroDistinguisher` achieves advantage at least `1 / 2`. -/
 theorem half_le_advantage_rsdZeroDistinguisher_rank_zero (F : Type) [Field F] [Fintype F]
-    [DecidableEq F] (p : RSDParams) (hw : p.rankBound = 0) (hr : 1 ≤ p.checks)
-    (hF : 2 ≤ Fintype.card F) :
+    [DecidableEq F] (p : RSDParams) (hw : p.rankBound = 0) (hr : 1 ≤ p.checks) :
     (1 / 2 : ℝ≥0) ≤
       Game.advantage (rsdRealGame F p rsdZeroDistinguisher)
         (rsdUniformGame F p rsdZeroDistinguisher) := by
   rw [advantage_rsdZeroDistinguisher_rank_zero F p hw]
-  exact half_le_one_sub_inv_pow_nnreal hr hF
+  exact half_le_one_sub_inv_pow_nnreal hr (Nat.succ_le_of_lt Fintype.one_lt_card)
 
 /-- Real-valued `Pr[...]` form of `advantage_rsdZeroDistinguisher_rank_zero`. -/
 theorem pr_rsdZeroDistinguisher_rank_zero (F : Type) [Field F] [Fintype F] [DecidableEq F]
@@ -629,12 +615,12 @@ theorem succProbability_rsdSearchGame_zeroSolver_pos (F : Type) [Field F] [Finty
   rw [Nat.cast_pow, inv_pow]
 
 /-- **Non-vacuity bound (`< 1`):** on any non-degenerate RSD parameter set (`1 ≤ p.checks`,
-`1 ≤ p.rankBound`, `2 ≤ |F|`), `rsdZeroSolver` has `Game.succProbability < 1`. -/
+`1 ≤ p.rankBound`), `rsdZeroSolver` has `Game.succProbability < 1`. -/
 theorem succProbability_rsdSearchGame_zeroSolver_lt_one (F : Type) [Field F] [Fintype F]
-    (p : RSDParams) (hr : 1 ≤ p.checks) (hw : 1 ≤ p.rankBound) (hF : 2 ≤ Fintype.card F) :
+    (p : RSDParams) (hr : 1 ≤ p.checks) (hw : 1 ≤ p.rankBound) :
     Game.succProbability (rsdSearchGame F p rsdZeroSolver) < 1 := by
   rw [succProbability_rsdSearchGame_zeroSolver_pos F p hw]
-  exact inv_pow_lt_one_nnreal hr hF
+  exact inv_pow_lt_one_nnreal hr (Nat.succ_le_of_lt Fintype.one_lt_card)
 
 /-- Constant-`false` dummy distinguisher for Rank Syndrome Decoding. -/
 @[expose] def rsdDummyDistinguisher {F : Type} {r m n : ℕ} : RSDDistinguisher F r m n :=
@@ -669,11 +655,11 @@ theorem not_rsdSearchHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F κ)] [�
   rw [succProbability_rsdSearchGame_zeroSolver_rank_zero (F κ) (P κ) (hw κ)]
   norm_num
 
-/-- `RSDDecisionHard` fails on any parameter schedule with `rankBound = 0`, `1 ≤ checks`, and
-`2 ≤ |F κ|` whenever `rsdZeroDistinguisher` is admissible. -/
+/-- `RSDDecisionHard` fails on any parameter schedule with `rankBound = 0` and `1 ≤ checks`
+whenever `rsdZeroDistinguisher` is admissible. -/
 theorem not_rsdDecisionHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     [∀ κ, DecidableEq (F κ)] (P : ℕ → RSDParams) (hw : ∀ κ, (P κ).rankBound = 0)
-    (hr : ∀ κ, 1 ≤ (P κ).checks) (hF : ∀ κ, 2 ≤ Fintype.card (F κ))
+    (hr : ∀ κ, 1 ≤ (P κ).checks)
     (Admissible : (∀ κ, RSDDistinguisher (F κ) (P κ).checks (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => rsdZeroDistinguisher)) :
     ¬ RSDDecisionHard F P Admissible := by
@@ -681,7 +667,7 @@ theorem not_rsdDecisionHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F κ)] 
   have hneg := hhard (fun _ => rsdZeroDistinguisher) hadm
   exact not_negligible_of_half_le
     (fun κ => half_le_advantage_rsdZeroDistinguisher_rank_zero (F κ) (P κ)
-      (hw κ) (hr κ) (hF κ)) hneg
+      (hw κ) (hr κ)) hneg
 
 /-- `RSDSearchHard` fails on any rank-degenerate parameter schedule (`min rows cols ≤ rankBound`)
 whenever `rsdLinearPreimageSolver` is admissible. -/
@@ -707,7 +693,7 @@ private example :
       Game.succProbability (rsdSearchGame (ZMod 2) pDeg rsdLinearPreimageSolver) = 1 := by
   dsimp only
   refine ⟨succProbability_rsdSearchGame_zeroSolver_lt_one (ZMod 2) ⟨1, 2, 2, 1, by omega⟩
-      le_rfl le_rfl (by simp), ?_,
+      le_rfl le_rfl, ?_,
     succProbability_rsdSearchGame_linearPreimageSolver_of_min_le (ZMod 2)
       ⟨1, 2, 2, 2, by omega⟩ (by decide)⟩
   rw [advantage_rsdDummyDistinguisher]

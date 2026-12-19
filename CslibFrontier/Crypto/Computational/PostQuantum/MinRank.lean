@@ -46,10 +46,8 @@ Evaluating at a coefficient vector `x : Fin r → F` yields
   `Cslib.Crypto.PostQuantum.MinRank.minRankUniformGame`: planted search and real-vs-uniform
   decision games.
 * `Cslib.Crypto.PostQuantum.MinRank.MinRankSearchHard`,
-  `Cslib.Crypto.PostQuantum.MinRank.MinRankDecisionHard`,
-  `Cslib.Crypto.PostQuantum.MinRank.MinRankSearchWithin`,
-  `Cslib.Crypto.PostQuantum.MinRank.MinRankDecisionWithin`: asymptotic and concrete MinRank
-  hardness predicates (novel to this library).
+  `Cslib.Crypto.PostQuantum.MinRank.MinRankDecisionHard`: asymptotic MinRank hardness predicates
+  (novel to this library).
 * `Cslib.Crypto.PostQuantum.MinRank.minRankZeroRankSolver`,
   `Cslib.Crypto.PostQuantum.MinRank.minRankSpanDistinguisher`,
   `Cslib.Crypto.PostQuantum.MinRank.minRankFirstUnitSolver`,
@@ -62,7 +60,7 @@ Evaluating at a coefficient vector `x : Fin r → F` yields
 * `succProbability_minRankSearchGame_zeroRankSolver`: exact `t = 0` search attack
   (`succProbability = 1`).
 * `half_le_advantage_minRankSpanDistinguisher_rank_zero`: `t = 0` decision attack achieving
-  `Game.advantage ≥ 1 / 2` whenever `r < m * k` and `2 ≤ |F|`.
+  `Game.advantage ≥ 1 / 2` whenever `r < m * k`.
 * `succProbability_minRankSearchGame_firstUnitSolver_of_min_le`: rank-degenerate `min m k ≤ t`
   attack achieving `succProbability = 1`.
 * `succProbability_minRankSearchGame_zeroDummySolver`,
@@ -287,44 +285,33 @@ exact rank `t`; run `A inst` and accept iff the returned `x'` satisfies `inst.Is
     (p : MinRankParams) (D : MinRankDistinguisher F p.numMatrices p.rows p.cols) : Game :=
   ProbComp.eval (minRankUniformExperiment F p D)
 
-/-! ### 3. Concrete and asymptotic MinRank hardness predicates -/
-
-/-- Concrete bounded-error Search MinRank hardness against adversary class `Admissible`:
-novel to this library. -/
-def MinRankSearchWithin (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    [∀ κ, DecidableEq (F κ)] (P : ℕ → MinRankParams)
-    (Admissible : (∀ κ, MinRankSolver (F κ) (P κ).numMatrices (P κ).rows (P κ).cols) → Prop)
-    (ε : ℕ → ℝ≥0) : Prop :=
-  Game.IndistinguishableWithError (fun A κ => minRankSearchGame (F κ) (P κ) (A κ))
-    (fun _ _ => PMF.pure false) Admissible ε
+/-! ### 3. Asymptotic MinRank hardness predicates -/
 
 /-- Asymptotic Search MinRank hardness against adversary class `Admissible`:
 novel to this library. Parameterized by an arbitrary finite-field schedule `F`, parameter schedule
 `P`, and caller-supplied adversary class `Admissible`, asserting negligible `Game.succProbability`
-in `minRankSearchGame`. Related to Buss–Frandsen–Shallit MinRank ([BussFrandsenShallit1999]); fails
-on degenerate schedules such as `rankBound = 0` or `rankBound ≥ min rows cols`. -/
-def MinRankSearchHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+in `minRankSearchGame` (sampling exact rank `P.rankBound` from `rankSphere` for the planted target
+`E - linearComb M x` while accepting any nonzero witness of bounded rank `≤ P.rankBound`). Related
+to worst-case NP-completeness of MinRank ([BussFrandsenShallit1999]) and average-case multivariate
+cryptanalysis; plausible for standard non-degenerate growing MinRank parameter regimes under
+efficient solver classes, and false on degenerate schedules such as `rankBound = 0` or
+`min rows cols ≤ rankBound`. -/
+@[expose] def MinRankSearchHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     [∀ κ, DecidableEq (F κ)] (P : ℕ → MinRankParams)
     (Admissible : (∀ κ, MinRankSolver (F κ) (P κ).numMatrices (P κ).rows (P κ).cols) → Prop) :
     Prop :=
   Game.Indistinguishable (fun A κ => minRankSearchGame (F κ) (P κ) (A κ))
     (fun _ _ => PMF.pure false) Admissible
 
-/-- Concrete bounded-error Decision MinRank hardness against distinguisher class `Admissible`:
-novel to this library. -/
-def MinRankDecisionWithin (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    [∀ κ, DecidableEq (F κ)] (P : ℕ → MinRankParams)
-    (Admissible : (∀ κ, MinRankDistinguisher (F κ) (P κ).numMatrices (P κ).rows (P κ).cols) → Prop)
-    (ε : ℕ → ℝ≥0) : Prop :=
-  Game.IndistinguishableWithError (fun D κ => minRankRealGame (F κ) (P κ) (D κ))
-    (fun D κ => minRankUniformGame (F κ) (P κ) (D κ)) Admissible ε
-
 /-- Asymptotic Decision MinRank hardness against distinguisher class `Admissible`:
 novel to this library. Parameterized by an arbitrary finite-field schedule `F`, parameter schedule
 `P`, and caller-supplied distinguisher class `Admissible`, asserting negligible `Game.advantage`
-between `minRankRealGame` and `minRankUniformGame`. Fails on degenerate schedules such as
-`rankBound = 0` with `numMatrices < rows * cols`. -/
-def MinRankDecisionHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+between `minRankRealGame` (sampling exact rank `P.rankBound` from `rankSphere`) and
+`minRankUniformGame`. Related to [BussFrandsenShallit1999] in an average-case planted-target
+distinguishing form; plausible for standard non-degenerate growing MinRank parameter regimes under
+efficient distinguisher classes, and false on degenerate schedules such as `rankBound = 0` with
+`numMatrices < rows * cols`. -/
+@[expose] def MinRankDecisionHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     [∀ κ, DecidableEq (F κ)] (P : ℕ → MinRankParams)
     (Admissible : (∀ κ, MinRankDistinguisher (F κ)
       (P κ).numMatrices (P κ).rows (P κ).cols) → Prop) : Prop :=
@@ -383,50 +370,48 @@ theorem pr_minRankSearchExperiment_zeroRankSolver (F : Type) [Field F] [Fintype 
   have h := succProbability_minRankSearchGame_zeroRankSolver F p ht
   simpa [minRankSearchGame, Game.coe_succProbability] using congrArg NNReal.toReal h
 
+/-- For a fixed basis tuple `M`, the probability that a uniform `m × k` target lies in the linear
+span of `M` is at most `|F|^r * |F|^{-(m * k)}`. -/
+private theorem uniform_target_in_span_le (F : Type) [Field F] [Fintype F] {r m k : ℕ}
+    (M : Fin r → Matrix (Fin m) (Fin k) F) :
+    ((PMF.uniformOfFintype (Matrix (Fin m) (Fin k) F)).bind fun target =>
+      PMF.pure (@decide (∃ x : Fin r → F, x ≠ 0 ∧ target + linearComb M x = 0)
+        (Classical.propDecidable _))) true ≤
+      (Fintype.card F : ENNReal) ^ r * ((Fintype.card F : ENNReal) ^ (m * k))⁻¹ := by
+  classical
+  rw [PMF.bind_apply, tsum_fintype]
+  set S : Finset (Matrix (Fin m) (Fin k) F) :=
+    Finset.univ.image fun x : Fin r → F => -linearComb M x
+  have hcard : Fintype.card (Matrix (Fin m) (Fin k) F) = Fintype.card F ^ (m * k) := by
+    rw [Fintype.card_congr (Matrix.of.symm.trans (Equiv.curry (Fin m) (Fin k) F).symm),
+      Fintype.card_fun, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
+  have hsum_le : ∑ target : Matrix (Fin m) (Fin k) F,
+      PMF.uniformOfFintype (Matrix (Fin m) (Fin k) F) target *
+        (PMF.pure (@decide (∃ x : Fin r → F, x ≠ 0 ∧ target + linearComb M x = 0)
+          (Classical.propDecidable _))) true ≤
+      ∑ target : Matrix (Fin m) (Fin k) F,
+        if target ∈ S then ((Fintype.card F : ENNReal) ^ (m * k))⁻¹ else 0 := by
+    refine Finset.sum_le_sum fun target _ => ?_
+    by_cases h : ∃ x : Fin r → F, x ≠ 0 ∧ target + linearComb M x = 0
+    · obtain ⟨x, _, hx⟩ := h
+      have hmem : target ∈ S := Finset.mem_image.mpr
+        ⟨x, Finset.mem_univ x, (eq_neg_of_add_eq_zero_left hx).symm⟩
+      simp only [hmem, ↓reduceIte, PMF.uniformOfFintype_apply, hcard, Nat.cast_pow]
+      exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
+    · simp [h]
+  refine hsum_le.trans ?_
+  rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
+  have hcard_le : (S.card : ENNReal) ≤ (Fintype.card F : ENNReal) ^ r := by
+    have h1 : S.card ≤ (Finset.univ : Finset (Fin r → F)).card := Finset.card_image_le
+    simpa [Fintype.card_fun, Fintype.card_fin] using (Nat.cast_le (α := ENNReal).mpr h1)
+  exact mul_le_mul_of_nonneg_right hcard_le zero_le
+
 /-- Acceptance probability of `minRankSpanDistinguisher` in `minRankUniformGame` is at most
 `|F|^r / |F|^{m * k}`. -/
 theorem succProbability_minRankUniformGame_spanDistinguisher_le (F : Type) [Field F] [Fintype F]
     (p : MinRankParams) :
     Game.succProbability (minRankUniformGame F p minRankSpanDistinguisher) ≤
       (Fintype.card F : ℝ≥0) ^ p.numMatrices / (Fintype.card F : ℝ≥0) ^ (p.rows * p.cols) := by
-  classical
-  have hinner : ∀ M : Fin p.numMatrices → Matrix (Fin p.rows) (Fin p.cols) F,
-      ((PMF.uniformOfFintype (Matrix (Fin p.rows) (Fin p.cols) F)).bind fun target =>
-        PMF.pure (decide (∃ x : Fin p.numMatrices → F, x ≠ 0 ∧
-          target + linearComb M x = 0))) true ≤
-      (Fintype.card F : ENNReal) ^ p.numMatrices *
-        ((Fintype.card F : ENNReal) ^ (p.rows * p.cols))⁻¹ := by
-    intro M
-    rw [PMF.bind_apply, tsum_fintype]
-    set S : Finset (Matrix (Fin p.rows) (Fin p.cols) F) :=
-      Finset.univ.image fun x : Fin p.numMatrices → F => -linearComb M x
-    have hsum_le : ∑ target : Matrix (Fin p.rows) (Fin p.cols) F,
-        PMF.uniformOfFintype (Matrix (Fin p.rows) (Fin p.cols) F) target *
-          (PMF.pure (decide (∃ x : Fin p.numMatrices → F, x ≠ 0 ∧
-            target + linearComb M x = 0))) true ≤
-        ∑ target : Matrix (Fin p.rows) (Fin p.cols) F,
-          if target ∈ S then ((Fintype.card F : ENNReal) ^ (p.rows * p.cols))⁻¹ else 0 := by
-      refine Finset.sum_le_sum fun target _ => ?_
-      by_cases h : ∃ x : Fin p.numMatrices → F, x ≠ 0 ∧ target + linearComb M x = 0
-      · obtain ⟨x, _, hx⟩ := h
-        have hmem : target ∈ S := Finset.mem_image.mpr
-          ⟨x, Finset.mem_univ x, (eq_neg_of_add_eq_zero_left hx).symm⟩
-        simp only [hmem, ↓reduceIte, PMF.uniformOfFintype_apply]
-        have hcard : Fintype.card (Matrix (Fin p.rows) (Fin p.cols) F) =
-            Fintype.card F ^ (p.rows * p.cols) := by
-          rw [Fintype.card_congr
-            (Matrix.of.symm.trans (Equiv.curry (Fin p.rows) (Fin p.cols) F).symm),
-            Fintype.card_fun, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
-        rw [hcard, Nat.cast_pow]
-        exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
-      · simp [h]
-    refine hsum_le.trans ?_
-    rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
-    have hcard_le : (S.card : ENNReal) ≤ (Fintype.card F : ENNReal) ^ p.numMatrices := by
-      have h1 : S.card ≤ (Finset.univ : Finset (Fin p.numMatrices → F)).card :=
-        Finset.card_image_le
-      simpa [Fintype.card_fun, Fintype.card_fin] using (Nat.cast_le (α := ENNReal).mpr h1)
-    exact mul_le_mul_of_nonneg_right hcard_le zero_le
   have hbound : (minRankUniformGame F p minRankSpanDistinguisher) true ≤
       (Fintype.card F : ENNReal) ^ p.numMatrices *
         ((Fintype.card F : ENNReal) ^ (p.rows * p.cols))⁻¹ := by
@@ -434,42 +419,40 @@ theorem succProbability_minRankUniformGame_spanDistinguisher_le (F : Type) [Fiel
         (PMF.uniformOfFintype (Fin p.numMatrices → Matrix (Fin p.rows) (Fin p.cols) F)).bind
           fun M =>
             (PMF.uniformOfFintype (Matrix (Fin p.rows) (Fin p.cols) F)).bind fun target =>
-              PMF.pure (decide (∃ x : Fin p.numMatrices → F, x ≠ 0 ∧
-                target + linearComb M x = 0)) := by
+              PMF.pure (@decide (∃ x : Fin p.numMatrices → F, x ≠ 0 ∧
+                target + linearComb M x = 0) (Classical.propDecidable _)) := by
       simp only [minRankUniformGame, minRankUniformExperiment, minRankSpanDistinguisher,
         MinRankInstance.eval, pmf_norm, ProbComp.eval_uniform]
-      refine congrArg (PMF.bind _) (funext fun M => congrArg (PMF.bind _) (funext fun target =>
-        congrArg PMF.pure ?_))
-      by_cases h : ∃ x : Fin p.numMatrices → F, x ≠ 0 ∧ target + linearComb M x = 0 <;> simp [h]
+      rfl
     rw [hlaw, PMF.bind_apply]
     calc ∑' M, PMF.uniformOfFintype _ M * _
         ≤ ∑' M, PMF.uniformOfFintype _ M *
             ((Fintype.card F : ENNReal) ^ p.numMatrices *
               ((Fintype.card F : ENNReal) ^ (p.rows * p.cols))⁻¹) :=
-          tsum_le_tsum fun M => mul_le_mul_of_nonneg_left (hinner M) zero_le
+          tsum_le_tsum fun M =>
+            mul_le_mul_of_nonneg_left (uniform_target_in_span_le F M) zero_le
       _ = (Fintype.card F : ENNReal) ^ p.numMatrices *
             ((Fintype.card F : ENNReal) ^ (p.rows * p.cols))⁻¹ := by
           rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   have hne : (Fintype.card F : ENNReal) ^ p.numMatrices *
-      ((Fintype.card F : ENNReal) ^ (p.rows * p.cols))⁻¹ ≠ ⊤ := by
-    refine ENNReal.mul_ne_top (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)) ?_
-    exact ENNReal.inv_ne_top.mpr (pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-  have hnn := ENNReal.toNNReal_mono hne hbound
+      ((Fintype.card F : ENNReal) ^ (p.rows * p.cols))⁻¹ ≠ ⊤ :=
+    ENNReal.mul_ne_top (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))
+      (ENNReal.inv_ne_top.mpr (pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)))
   rw [Game.succProbability]
-  refine hnn.trans_eq ?_
+  refine (ENNReal.toNNReal_mono hne hbound).trans_eq ?_
   rw [div_eq_mul_inv]
   ennreal_to_nnreal
 
 /-- **Negative decision attack (`t = 0`):** on any rank-`0` MinRank parameter set with
-`numMatrices < rows * cols` and `2 ≤ |F|`, `minRankSpanDistinguisher` achieves
-`Game.advantage ≥ 1 / 2`. -/
+`numMatrices < rows * cols`, `minRankSpanDistinguisher` achieves `Game.advantage ≥ 1 / 2`. -/
 theorem half_le_advantage_minRankSpanDistinguisher_rank_zero (F : Type) [Field F] [Fintype F]
     [DecidableEq F] (p : MinRankParams) (ht : p.rankBound = 0)
-    (hdim : p.numMatrices < p.rows * p.cols) (hF : 2 ≤ Fintype.card F) :
+    (hdim : p.numMatrices < p.rows * p.cols) :
     (1 / 2 : ℝ≥0) ≤
       Game.advantage (minRankRealGame F p minRankSpanDistinguisher)
         (minRankUniformGame F p minRankSpanDistinguisher) := by
   classical
+  have hF : 2 ≤ Fintype.card F := Nat.succ_le_of_lt Fintype.one_lt_card
   have hreal : minRankRealGame F p minRankSpanDistinguisher = PMF.pure true := by
     simp only [minRankRealGame, minRankRealExperiment, minRankSpanDistinguisher, pmf_norm]
     refine Eq.trans (congrArg (PMF.bind _) (funext fun M =>
@@ -638,12 +621,11 @@ theorem not_minRankSearchHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F κ)
   rw [succProbability_minRankSearchGame_zeroRankSolver (F κ) (P κ) (ht κ)]
   norm_num
 
-/-- `MinRankDecisionHard` fails on any parameter schedule with `rankBound = 0`,
-`numMatrices < rows * cols`, and `2 ≤ |F κ|` whenever `minRankSpanDistinguisher` is admissible. -/
+/-- `MinRankDecisionHard` fails on any parameter schedule with `rankBound = 0` and
+`numMatrices < rows * cols` whenever `minRankSpanDistinguisher` is admissible. -/
 theorem not_minRankDecisionHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     [∀ κ, DecidableEq (F κ)] (P : ℕ → MinRankParams) (ht : ∀ κ, (P κ).rankBound = 0)
     (hdim : ∀ κ, (P κ).numMatrices < (P κ).rows * (P κ).cols)
-    (hF : ∀ κ, 2 ≤ Fintype.card (F κ))
     (Admissible : (∀ κ, MinRankDistinguisher (F κ) (P κ).numMatrices (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => minRankSpanDistinguisher)) :
     ¬ MinRankDecisionHard F P Admissible := by
@@ -651,7 +633,7 @@ theorem not_minRankDecisionHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F �
   have hneg := hhard (fun _ => minRankSpanDistinguisher) hadm
   exact not_negligible_of_half_le
     (fun κ => half_le_advantage_minRankSpanDistinguisher_rank_zero (F κ) (P κ)
-      (ht κ) (hdim κ) (hF κ)) hneg
+      (ht κ) (hdim κ)) hneg
 
 /-- `MinRankSearchHard` fails on any rank-degenerate parameter schedule (`min rows cols ≤
 rankBound`) whenever `minRankFirstUnitSolver` is admissible. -/
@@ -681,7 +663,7 @@ private example :
         (minRankUniformGame (ZMod 2) pMid minRankDummyDistinguisher) < 1 := by
   dsimp only
   refine ⟨succProbability_minRankSearchGame_zeroRankSolver (ZMod 2) _ rfl,
-    half_le_advantage_minRankSpanDistinguisher_rank_zero (ZMod 2) _ rfl (by decide) (by simp),
+    half_le_advantage_minRankSpanDistinguisher_rank_zero (ZMod 2) _ rfl (by decide),
     succProbability_minRankSearchGame_firstUnitSolver_lt_one (ZMod 2) _ (by decide) (by decide),
     ?_⟩
   rw [advantage_minRankDummyDistinguisher]

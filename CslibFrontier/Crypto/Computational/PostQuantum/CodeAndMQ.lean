@@ -34,30 +34,36 @@ In addition to exposing the four problem spines, this module establishes exact a
 game-level bridges across them and to the existing `McEliece`, `HQC`, `UOV`, and `MAYO` scheme
 formalizations without duplicating or modifying any scheme module:
 
-* **SD → RSD (`m = 1` embedding):** `rsdOfSDInstance` embeds every `SDInstance F r n` as a
-  single-row `RSDInstance F r 1 n` with identical syndrome (`rsdSyndrome_rsdOfSDInstance`).
+* **SD → RSD (faithful `n × n` diagonal embedding):** `rsdOfSDInstance` embeds every
+  `SDInstance F r n` into an `n × n` `RSDInstance F r n n` placing each parity-check row on the
+  diagonal; `Matrix.diagonal` preserves the metric exactly (`rankWeight_diagonal :
+  rankWeight (Matrix.diagonal e) = hammingWeight e`), yielding exact equivalences
+  `isSolution_rsdOfSDInstance_diagonal_iff` and `isExactSolution_rsdOfSDInstance_diagonal_iff`.
 * **McEliece / Niederreiter → SD:** `sdOfMcElieceFiniteCode` and `sdOfMcElieceMasked` bridge
   `Cslib.Crypto.Protocols.McEliece.FiniteCode` and masked Niederreiter public keys directly into
   `SDInstance (ZMod 2) r n`, preserving syndromes, weights, and bounded-distance syndrome decoders.
 * **HQC → systematic SD:** `hqcSystematicMatrix` builds `[I_n | circulant h]` over `ZMod 2` and
   proves exact algebraic equivalence `Cslib.Code.syndrome (hqcSystematicMatrix h) (x, y) =
-  toZModSpace n (HQC.syndrome h x y)` together with exact Hamming weight additivity
+  toZModSpace (Fin n) (HQC.syndrome h x y)` together with exact Hamming weight additivity
   `hammingWeight (x, y) = weight x + weight y`, lifting every sample in `HQC.realSyndromeLaw`
   into a valid weight-`2w` binary `SDInstance`.
 * **UOV & MAYO → MQ:** `mqOfUOVIdeal`, `mqOfUOVBlock`, and `mqOfMAYO` bridge UOV ideal/block keys
   and MAYO's `whippedMap` into `MQInstance`, producing explicit nonzero oil-vector witnesses that
   drive `mqOilVanishingDistinguisher` to exact advantage `1 - |F|^{-m} ≥ 1/2`.
-* **MQ (oil subspace) → MinRank (rectangular polar-matrix bridge):** for any quadratic map
+* **MQ (oil subspace) → MinRank (stacked `c`-block polar-matrix bridge):** for any quadratic map
   `P : MultivariateQuadraticMap F (Fin n) (Fin m)` vanishing on an oil subspace `O` of dimension
-  `o`, the rectangular polar-evaluation matrix `polarEvalMatrix P v` (`(polarEvalMatrix P v) *ᵥ x =
-  P.polarBilin x v`) is linear in `v` and vanishes on `O` whenever `v ∈ O`, forcing
-  `(polarEvalMatrix P v).rank ≤ n - o` (`rank_polarEvalMatrix_le_of_vanishesOn`). Specializing to
-  `UOV.IdealKeyMaterial`, `UOV.BlockKeyMaterial`, and `MAYO.whippedMap` yields concrete bounded-rank
-  `MinRank` solutions in every characteristic (including characteristic two).
+  `o`, stacking `c` polar-evaluation blocks `stackedPolarEvalMatrix P vs : Matrix (Fin (c * m))
+  (Fin n) F` yields a `(c * m) × n` matrix vanishing on `O` whenever every `vs a ∈ O`, forcing
+  `(stackedPolarEvalMatrix P vs).rank ≤ n - o` (`rank_stackedPolarEvalMatrix_le_of_vanishesOn`).
+  Fixing `c` affine pivots and `s` shift directions yields the inhomogeneous MinRank instance
+  `minRankOfMQStackedPolar P pivots shifts t` of shape `(c * m) × n`, which is strictly
+  non-degenerate whenever `n - o < min (c * m) n` (e.g., `c = 2` on all Round-3 UOV parameter sets
+  with `v < 2 * o`, and MAYO with `k * (n - o) < c * m'`), and specializes cleanly to
+  `UOV.IdealKeyMaterial`, `UOV.BlockKeyMaterial`, and `MAYO.whippedMap` in every characteristic.
 
 ## Main definitions
 
-* `Cslib.Crypto.PostQuantum.rsdOfSDInstance`: single-row embedding of SD into RSD.
+* `Cslib.Crypto.PostQuantum.rsdOfSDInstance`: faithful `n × n` diagonal embedding of SD into RSD.
 * `Cslib.Crypto.PostQuantum.sdOfMcElieceFiniteCode`,
   `Cslib.Crypto.PostQuantum.sdOfMcElieceMasked`: McEliece/Niederreiter-to-SD bridges.
 * `Cslib.Crypto.PostQuantum.hqcSystematicMatrix`, `Cslib.Crypto.PostQuantum.sdOfHQC`: HQC
@@ -68,15 +74,16 @@ formalizations without duplicating or modifying any scheme module:
 * `Cslib.Crypto.PostQuantum.mayoInputEquiv`, `Cslib.Crypto.PostQuantum.mayoWhippedMQ`,
   `Cslib.Crypto.PostQuantum.mqOfMAYO`, `Cslib.Crypto.PostQuantum.mayoOilVector`: MAYO-to-MQ bridge
   and explicit product-oil witness.
-* `Cslib.Crypto.PostQuantum.polarEvalMatrix`, `Cslib.Crypto.PostQuantum.polarEvalMatrixBasis`,
-  `Cslib.Crypto.PostQuantum.minRankOfMQPolar`: rectangular polar-form MinRank instance of an MQ
-  map.
+* `Cslib.Crypto.PostQuantum.polarEvalMatrix`, `Cslib.Crypto.PostQuantum.stackedPolarEvalMatrix`,
+  `Cslib.Crypto.PostQuantum.minRankOfMQStackedPolar`: stacked `c`-block rectangular polar-form
+  MinRank instance of an MQ map.
 
 ## Main results
 
-* `rsdSyndrome_rsdOfSDInstance`, `isSolution_rsdOfSDInstance_of_sd`: SD-to-RSD bridge.
-* `isSolution_sdOfMcElieceFiniteCode`, `mcEliece_synDecode_solves_sd`,
-  `niederreiterDecrypt_solves_sdOfMcElieceMasked`, `sd_syndrome_matches_mcElieceEncrypt`:
+* `rankWeight_diagonal`, `rsdSyndrome_rsdOfSDInstance_diagonal`,
+  `isSolution_rsdOfSDInstance_diagonal_iff`, `isExactSolution_rsdOfSDInstance_diagonal_iff`:
+  faithful diagonal SD-to-RSD metric and solution-equivalence bridge.
+* `niederreiterDecrypt_solves_sdOfMcElieceMasked`, `sd_syndrome_matches_mcElieceEncrypt`:
   McEliece/Niederreiter-to-SD bridge theorems.
 * `hqcSystematicMatrix_mulVec_append`, `hammingWeight_append_toZModSpace`,
   `isExactSolution_sdOfHQC`, `exists_sdExactSolution_of_mem_support_realSyndromeLaw`: HQC-to-SD
@@ -85,11 +92,11 @@ formalizations without duplicating or modifying any scheme module:
   `advantage_mqOilVanishingDistinguisher_uovBlock`, `mayoWhippedMQ_vanishesOn`,
   `advantage_mqOilVanishingDistinguisher_mayo`: UOV and MAYO oil-vanishing MQ distinguishing
   witnesses.
-* `polarEvalMatrix_mulVec`, `linearComb_polarEvalMatrixBasis`,
-  `rank_polarEvalMatrix_le_of_vanishesOn`, `isSolution_minRankOfMQPolar_of_mem`,
-  `isSolution_minRankOfMQPolar_uovIdeal`, `isSolution_minRankOfMQPolar_uovBlock`,
-  `isSolution_minRankOfMQPolar_mayo`: characteristic-independent structural bridges from
-  oil-subspace MQ maps (including UOV and MAYO) to bounded-rank MinRank solutions.
+* `stackedPolarEvalMatrix_mulVec`, `eval_minRankOfMQStackedPolar`,
+  `rank_stackedPolarEvalMatrix_le_of_vanishesOn`, `isSolution_minRankOfMQStackedPolar_of_mem`,
+  `isSolution_minRankOfMQStackedPolar_uovIdeal`, `isSolution_minRankOfMQStackedPolar_uovBlock`,
+  `isSolution_minRankOfMQStackedPolar_mayo`: characteristic-independent non-degenerate structural
+  bridges from oil-subspace MQ maps (including UOV and MAYO) to bounded-rank inhomogeneous MinRank.
 
 ## References
 
@@ -112,44 +119,105 @@ open Cslib.Crypto.PostQuantum.MQ
 open Cslib.Crypto.PostQuantum.MinRank
 open scoped NNReal
 
-/-! ### 1. SyndromeDecoding → RankSyndromeDecoding (`m = 1` embedding) -/
+/-! ### 1. SyndromeDecoding → RankSyndromeDecoding (faithful `n × n` diagonal embedding) -/
 
-/-- Embed a Syndrome Decoding instance `inst : SDInstance F r n` as a single-row (`1 × n`) Rank
-Syndrome Decoding instance `RSDInstance F r 1 n`. -/
-@[expose] def rsdOfSDInstance {F : Type*} {r n : ℕ} (inst : SDInstance F r n) :
-    RSDInstance F r 1 n where
-  checkMaps i := Matrix.of fun _ j => inst.parityCheck i j
+/-- Exact metric preservation of the diagonal embedding: the matrix rank of `Matrix.diagonal e`
+equals the Hamming weight of `e` over any field `F`. -/
+@[simp, scoped grind =]
+theorem rankWeight_diagonal {F : Type*} [Field F] [DecidableEq F] {n : ℕ} (e : Fin n → F) :
+    rankWeight (Matrix.diagonal e) = hammingWeight e := by
+  rw [rankWeight, ← Matrix.finrank_range_mulVecLin]
+  let eEquiv : LinearMap.range (Matrix.diagonal e).mulVecLin ≃ₗ[F] ({i : Fin n // e i ≠ 0} → F) :=
+    { toFun := fun y i => y.val i.val
+      invFun := fun z =>
+        ⟨fun i => if h : e i ≠ 0 then z ⟨i, h⟩ else 0,
+         ⟨fun i => if h : e i ≠ 0 then (e i)⁻¹ * z ⟨i, h⟩ else 0, by
+            ext i
+            rw [Matrix.mulVecLin_apply, Matrix.mulVec_diagonal]
+            split_ifs with h
+            · rw [← mul_assoc, mul_inv_cancel₀ h, one_mul]
+            · push Not at h; simp [h]⟩⟩
+      left_inv := fun y => Subtype.ext <| funext fun i => by
+        obtain ⟨x, hx⟩ := y.property
+        dsimp only
+        split_ifs with h
+        · rfl
+        · push Not at h
+          rw [← hx]
+          simp [Matrix.mulVec_diagonal, h]
+      right_inv := fun z => funext fun ⟨i, h⟩ => by simp [h]
+      map_add' := fun _ _ => rfl
+      map_smul' := fun _ _ => rfl }
+  rw [eEquiv.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_subtype]
+  rfl
+
+/-- Embed a Syndrome Decoding instance `inst : SDInstance F r n` faithfully as an `n × n` Rank
+Syndrome Decoding instance `RSDInstance F r n n` placing each parity-check row on the diagonal. -/
+@[expose] def rsdOfSDInstance {F : Type*} [Zero F] {r n : ℕ} (inst : SDInstance F r n) :
+    RSDInstance F r n n where
+  checkMaps i := Matrix.diagonal (inst.parityCheck i)
   syndrome := inst.syndrome
   rankBound := inst.weight
 
-/-- The single-row RSD syndrome of `rsdOfSDInstance inst` equals the SD syndrome
-`Cslib.Code.syndrome inst.parityCheck e`. -/
+/-- The diagonal embedding preserves the rank-bound feasibility invariant `rankBound ≤ min n n`. -/
+theorem rsdOfSDInstance_rankBound_le_min {F : Type*} [Zero F] {r n : ℕ}
+    {inst : SDInstance F r n} (hw : inst.weight ≤ n) :
+    (rsdOfSDInstance inst).rankBound ≤ min n n := by
+  simpa [rsdOfSDInstance] using hw
+
+/-- The diagonal RSD syndrome of `rsdOfSDInstance inst` at `Matrix.diagonal e` equals the SD
+syndrome `Cslib.Code.syndrome inst.parityCheck e`. -/
 @[simp]
-theorem rsdSyndrome_rsdOfSDInstance {F : Type*} [CommRing F] {r n : ℕ}
+theorem rsdSyndrome_rsdOfSDInstance_diagonal {F : Type*} [CommRing F] {r n : ℕ}
     (inst : SDInstance F r n) (e : Fin n → F) :
-    rsdSyndrome (rsdOfSDInstance inst).checkMaps (Matrix.of fun _ : Fin 1 => e) =
+    rsdSyndrome (rsdOfSDInstance inst).checkMaps (Matrix.diagonal e) =
       Cslib.Code.syndrome inst.parityCheck e := by
   ext i
-  simp [rsdOfSDInstance, rsdSyndrome, Cslib.Code.syndrome_eq, Matrix.mulVec, dotProduct]
+  simp only [rsdOfSDInstance, rsdSyndrome_apply, Cslib.Code.syndrome_eq, Matrix.mulVec,
+    dotProduct, Matrix.diagonal_apply]
+  refine Finset.sum_congr rfl fun a _ => ?_
+  rw [Finset.sum_eq_single a]
+  · simp
+  · intro b _ hb; simp [Ne.symm hb]
+  · intro habs; exact absurd (Finset.mem_univ _) habs
 
-/-- Every SD solution `e` of `inst` yields a valid single-row RSD solution `Matrix.of fun _ => e`
-of `rsdOfSDInstance inst`. -/
-theorem isSolution_rsdOfSDInstance_of_sd {F : Type*} [Field F] [DecidableEq F] {r n : ℕ}
-    {inst : SDInstance F r n} {e : Fin n → F} (hsol : inst.IsSolution e) :
-    (rsdOfSDInstance inst).IsSolution (Matrix.of fun _ : Fin 1 => e) := by
-  refine ⟨?_, by rw [rsdSyndrome_rsdOfSDInstance, hsol.2]; rfl⟩
-  by_cases he0 : e = 0
-  · subst he0
-    have hm0 : (Matrix.of fun _ : Fin 1 => (0 : Fin n → F)) = 0 := by ext _ _; rfl
-    rw [hm0, rankWeight_zero]
-    exact Nat.zero_le _
-  · have hw1 : 1 ≤ inst.weight := by
-      have hpos : 0 < hammingWeight e := Nat.pos_of_ne_zero (mt hammingWeight_eq_zero.mp he0)
-      have hle : hammingWeight e ≤ inst.weight := hsol.1
-      omega
-    have hr1 : rankWeight (Matrix.of fun _ : Fin 1 => e) ≤ 1 :=
-      (rankWeight_le_min _).trans (min_le_left 1 n)
-    exact hr1.trans hw1
+/-- Exact equivalence between bounded-weight SD solutions `e` of `inst` and diagonal RSD solutions
+`Matrix.diagonal e` of `rsdOfSDInstance inst`. -/
+theorem isSolution_rsdOfSDInstance_diagonal_iff {F : Type*} [Field F] [DecidableEq F] {r n : ℕ}
+    (inst : SDInstance F r n) (e : Fin n → F) :
+    (rsdOfSDInstance inst).IsSolution (Matrix.diagonal e) ↔ inst.IsSolution e := by
+  rw [RSDInstance.IsSolution, SDInstance.IsSolution, rankWeight_diagonal,
+    rsdSyndrome_rsdOfSDInstance_diagonal]
+  rfl
+
+/-- Exact equivalence between exact-weight SD solutions `e` of `inst` and diagonal exact-rank RSD
+solutions `Matrix.diagonal e` of `rsdOfSDInstance inst`. -/
+theorem isExactSolution_rsdOfSDInstance_diagonal_iff {F : Type*} [Field F] [DecidableEq F]
+    {r n : ℕ} (inst : SDInstance F r n) (e : Fin n → F) :
+    (rsdOfSDInstance inst).IsExactSolution (Matrix.diagonal e) ↔ inst.IsExactSolution e := by
+  rw [RSDInstance.IsExactSolution, SDInstance.IsExactSolution, rankWeight_diagonal,
+    rsdSyndrome_rsdOfSDInstance_diagonal]
+  rfl
+
+/-- Concrete non-degenerate witness for the diagonal SD → RSD bridge over `ZMod 2` (`r = 1`,
+`n = 3`, `weight = 1`): `e₁ = ![1, 0, 0]` solves `rsdOfSDInstance inst`, whereas `e₃ = ![1, 1, 1]`
+matches the syndrome `![1]` yet fails because `rankWeight (diagonal e₃) = 3 > 1`. -/
+private example :
+    let inst : SDInstance (ZMod 2) 1 3 := ⟨!![1, 1, 1], ![1], 1⟩
+    let e₁ : Fin 3 → ZMod 2 := ![1, 0, 0]
+    let e₃ : Fin 3 → ZMod 2 := ![1, 1, 1]
+    (rsdOfSDInstance inst).IsSolution (Matrix.diagonal e₁) ∧
+      Cslib.Code.syndrome inst.parityCheck e₃ = inst.syndrome ∧
+      ¬ (rsdOfSDInstance inst).IsSolution (Matrix.diagonal e₃) := by
+  dsimp only
+  refine ⟨(isSolution_rsdOfSDInstance_diagonal_iff _ _).mpr ⟨by decide, by
+      ext i; fin_cases i
+      simp [Cslib.Code.syndrome_eq, Matrix.mulVec, dotProduct, Fin.sum_univ_three]⟩,
+    by ext i; fin_cases i; rw [Cslib.Code.syndrome_eq]; decide,
+    ?_⟩
+  rw [isSolution_rsdOfSDInstance_diagonal_iff]
+  rintro ⟨hw, _⟩
+  exact absurd hw (by decide)
 
 /-! ### 2. McEliece / Niederreiter → SyndromeDecoding bridge -/
 
@@ -499,7 +567,7 @@ theorem advantage_mqOilVanishingDistinguisher_mayo {F : Type} [Field F] [Fintype
 
 end UOVAndMAYOToMQ
 
-/-! ### 5. Rectangular Polar-Matrix MQ → MinRank Structural Bridge (UOV and MAYO) -/
+/-! ### 5. Stacked Polar-Matrix MQ → MinRank Structural Bridge (UOV and MAYO) -/
 
 section PolarMinRankBridge
 
@@ -511,13 +579,6 @@ open Cslib.Crypto.UOV Cslib.Crypto.MAYO
     (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)) (v : Fin n → F) :
     Matrix (Fin m) (Fin n) F :=
   Matrix.of fun k j => P.polarBilin (Pi.single j 1) v k
-
-/-- Basis tuple of `n` rectangular `m × n` polar matrices `i ↦ P'(·, e_i)` whose linear
-combinations equal `polarEvalMatrix P v`. -/
-@[expose] def polarEvalMatrixBasis {F : Type*} [CommRing F] {n m : ℕ}
-    (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)) :
-    Fin n → Matrix (Fin m) (Fin n) F :=
-  fun i => polarEvalMatrix P (Pi.single i 1)
 
 /-- Matrix-vector multiplication by `polarEvalMatrix P v` evaluates the bilinear polar form
 `P.polarBilin x v` (valid in every characteristic). -/
@@ -532,59 +593,152 @@ theorem polarEvalMatrix_mulVec {F : Type*} [CommRing F] {n m : ℕ}
   simp only [polarEvalMatrix, Matrix.mulVec, dotProduct, Matrix.of_apply, LinearMap.sum_apply,
     Finset.sum_apply, map_smul, LinearMap.smul_apply, Pi.smul_apply, smul_eq_mul, mul_comm]
 
-/-- `linearComb (polarEvalMatrixBasis P) v` equals `polarEvalMatrix P v`. -/
-@[simp, scoped grind =]
-theorem linearComb_polarEvalMatrixBasis {F : Type*} [CommRing F] {n m : ℕ}
-    (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)) (v : Fin n → F) :
-    linearComb (polarEvalMatrixBasis P) v = polarEvalMatrix P v := by
-  have hv : v = ∑ i : Fin n, v i • Pi.single i 1 := by
-    simpa using (Pi.basisFun F (Fin n)).sum_equivFun v |>.symm
-  ext k j
-  conv_rhs => rw [polarEvalMatrix, Matrix.of_apply, hv, map_sum]
-  simp only [linearComb, polarEvalMatrixBasis, polarEvalMatrix, Matrix.sum_apply,
-    Matrix.smul_apply, Matrix.of_apply, Finset.sum_apply, map_smul, Pi.smul_apply, smul_eq_mul]
+/-- Stacked `(c * m) × n` rectangular polar-evaluation matrix `[P'(·, vs 0); …; P'(·, vs (c-1))]`
+obtained by stacking `c` polar-evaluation blocks vertically. Stacking `c` oil vectors with
+`n - o < min (c * m) n` produces a strictly non-degenerate low-rank matrix (e.g., `c = 2` covers
+all standard UOV regimes `v < 2 * o`). -/
+@[expose] def stackedPolarEvalMatrix {F : Type*} [CommRing F] {n m c : ℕ}
+    (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)) (vs : Fin c → Fin n → F) :
+    Matrix (Fin (c * m)) (Fin n) F :=
+  Matrix.of fun row j =>
+    let p := finProdFinEquiv.symm row
+    polarEvalMatrix P (vs p.1) p.2 j
 
-/-- The homogeneous MinRank instance formed from the `n` rectangular polar basis matrices of `P`
-with rank bound `t`. -/
-@[expose] def minRankOfMQPolar {F : Type*} [CommRing F] {n m : ℕ}
-    (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)) (t : ℕ) :
-    MinRankInstance F n m n :=
-  MinRankInstance.homogeneous (polarEvalMatrixBasis P) t
+/-- Evaluating `stackedPolarEvalMatrix P vs *ᵥ x` at block row `(a, k)` yields
+`P.polarBilin x (vs a) k` (valid in every characteristic). -/
+@[simp]
+theorem stackedPolarEvalMatrix_mulVec {F : Type*} [CommRing F] {n m c : ℕ}
+    (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)) (vs : Fin c → Fin n → F)
+    (x : Fin n → F) (a : Fin c) (k : Fin m) :
+    (stackedPolarEvalMatrix P vs *ᵥ x) (finProdFinEquiv (a, k)) = P.polarBilin x (vs a) k := by
+  rw [← polarEvalMatrix_mulVec P (vs a) x]
+  simp only [stackedPolarEvalMatrix, Matrix.mulVec, dotProduct, Matrix.of_apply,
+    Equiv.symm_apply_apply]
 
-/-- Whenever `P` vanishes on an oil subspace `O` and `v ∈ O`, every vector in `O` lies in the
-kernel of `(polarEvalMatrix P v).mulVecLin`. -/
-theorem le_ker_polarEvalMatrix_of_vanishesOn {F : Type*} [CommRing F] {n m : ℕ}
+/-- `stackedPolarEvalMatrix P` is additive in the stacked vector tuple `vs`. -/
+theorem stackedPolarEvalMatrix_add {F : Type*} [CommRing F] {n m c : ℕ}
+    (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)) (vs₁ vs₂ : Fin c → Fin n → F) :
+    stackedPolarEvalMatrix P (vs₁ + vs₂) =
+      stackedPolarEvalMatrix P vs₁ + stackedPolarEvalMatrix P vs₂ := by
+  ext row j
+  simp [stackedPolarEvalMatrix, polarEvalMatrix, map_add]
+
+/-- `stackedPolarEvalMatrix P` is homogeneous in the stacked vector tuple `vs`. -/
+theorem stackedPolarEvalMatrix_smul {F : Type*} [CommRing F] {n m c : ℕ}
+    (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)) (r : F) (vs : Fin c → Fin n → F) :
+    stackedPolarEvalMatrix P (r • vs) = r • stackedPolarEvalMatrix P vs := by
+  ext row j
+  simp [stackedPolarEvalMatrix, polarEvalMatrix, map_smul]
+
+/-- `stackedPolarEvalMatrix P` preserves finite sums in the stacked vector tuple `vs`. -/
+theorem stackedPolarEvalMatrix_sum {F : Type*} [CommRing F] {ι : Type*} {n m c : ℕ}
+    (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)) (s : Finset ι)
+    (f : ι → Fin c → Fin n → F) :
+    stackedPolarEvalMatrix P (∑ i ∈ s, f i) = ∑ i ∈ s, stackedPolarEvalMatrix P (f i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    ext row j
+    simp [stackedPolarEvalMatrix, polarEvalMatrix]
+  | insert a s ha ih =>
+    rw [Finset.sum_insert ha, stackedPolarEvalMatrix_add, ih, Finset.sum_insert ha]
+
+/-- Inhomogeneous `(c * m) × n` stacked polar-matrix MinRank instance parameterized by `c` fixed
+affine pivot vectors `pivots : Fin c → Fin n → F` and `s` shift directions
+`shifts : Fin s → Fin n → F`, with rank bound `t`. Choosing `pivots` outside `span shifts` prevents
+any single-block zeroing degeneracy. -/
+@[expose] def minRankOfMQStackedPolar {F : Type*} [CommRing F] {n m c s : ℕ}
+    (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m))
+    (pivots : Fin c → Fin n → F) (shifts : Fin s → Fin n → F) (t : ℕ) :
+    MinRankInstance F (c * s) (c * m) n where
+  matrices idx :=
+    let p := finProdFinEquiv.symm idx
+    stackedPolarEvalMatrix P (Pi.single p.1 (shifts p.2))
+  target := stackedPolarEvalMatrix P pivots
+  rankBound := t
+
+/-- Evaluating `minRankOfMQStackedPolar P pivots shifts t` at flattened coefficients `w` yields
+`stackedPolarEvalMatrix P (fun a => pivots a + ∑ j, W a j • shifts j)` where
+`W = mayoInputEquiv F c s w`. -/
+@[simp]
+theorem eval_minRankOfMQStackedPolar {F : Type*} [CommRing F] {n m c s : ℕ}
+    (P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m))
+    (pivots : Fin c → Fin n → F) (shifts : Fin s → Fin n → F) (t : ℕ) (w : Fin (c * s) → F) :
+    (minRankOfMQStackedPolar P pivots shifts t).eval w =
+      stackedPolarEvalMatrix P
+        (fun a => pivots a + ∑ j : Fin s, mayoInputEquiv F c s w a j • shifts j) := by
+  have hcomb : linearComb (minRankOfMQStackedPolar P pivots shifts t).matrices w =
+      stackedPolarEvalMatrix P (fun a => ∑ j : Fin s, mayoInputEquiv F c s w a j • shifts j) := by
+    rw [linearComb, ← finProdFinEquiv.sum_comp]
+    have hterm : ∀ p : Fin c × Fin s,
+        w (finProdFinEquiv p) •
+            (minRankOfMQStackedPolar P pivots shifts t).matrices (finProdFinEquiv p) =
+          stackedPolarEvalMatrix P (mayoInputEquiv F c s w p.1 p.2 • Pi.single p.1 (shifts p.2)) :=
+      fun p => by
+        simp only [minRankOfMQStackedPolar, Equiv.symm_apply_apply, stackedPolarEvalMatrix_smul]
+        rfl
+    simp_rw [hterm]
+    rw [← stackedPolarEvalMatrix_sum, Fintype.sum_prod_type]
+    congr 1
+    ext a i
+    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+    rw [Finset.sum_eq_single a]
+    · simp
+    · intro b _ hb
+      exact Finset.sum_eq_zero fun j _ => by simp [Pi.single_eq_of_ne (Ne.symm hb)]
+    · intro habs; exact absurd (Finset.mem_univ _) habs
+  rw [MinRankInstance.eval, hcomb, minRankOfMQStackedPolar, ← stackedPolarEvalMatrix_add]
+  rfl
+
+/-- Whenever `P` vanishes on an oil subspace `O` and every `vs a ∈ O`, the entire subspace `O`
+lies in the kernel of `(stackedPolarEvalMatrix P vs).mulVecLin`. -/
+theorem le_ker_stackedPolarEvalMatrix_of_vanishesOn {F : Type*} [CommRing F] {n m c : ℕ}
     {P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)} {O : Submodule F (Fin n → F)}
-    (hP : Cslib.MultivariateQuadraticMap.VanishesOn P O) {v : Fin n → F} (hv : v ∈ O) :
-    O ≤ LinearMap.ker (polarEvalMatrix P v).mulVecLin := by
+    (hP : Cslib.MultivariateQuadraticMap.VanishesOn P O) {vs : Fin c → Fin n → F}
+    (hvs : ∀ a, vs a ∈ O) :
+    O ≤ LinearMap.ker (stackedPolarEvalMatrix P vs).mulVecLin := by
   intro x hx
-  rw [LinearMap.mem_ker, Matrix.mulVecLin_apply, polarEvalMatrix_mulVec]
-  exact hP.polarBilin_eq_zero hx hv
+  rw [LinearMap.mem_ker, Matrix.mulVecLin_apply]
+  ext row
+  obtain ⟨⟨a, k⟩, rfl⟩ := finProdFinEquiv.surjective row
+  rw [stackedPolarEvalMatrix_mulVec, hP.polarBilin_eq_zero hx (hvs a)]
+  rfl
 
-/-- **Rectangular polar-matrix rank bound (any characteristic):** whenever `P : F^n → F^m`
-vanishes on an oil subspace `O` and `v ∈ O`, the polar-evaluation matrix `polarEvalMatrix P v` has
-rank at most `n - Module.finrank F O`. -/
-theorem rank_polarEvalMatrix_le_of_vanishesOn {F : Type*} [Field F] {n m : ℕ}
+/-- **Stacked polar-matrix rank bound (any characteristic):** whenever `P : F^n → F^m` vanishes on
+an oil subspace `O` and every `vs a ∈ O`, `stackedPolarEvalMatrix P vs` has rank at most
+`n - Module.finrank F O`, regardless of the stacking count `c`. -/
+theorem rank_stackedPolarEvalMatrix_le_of_vanishesOn {F : Type*} [Field F] {n m c : ℕ}
     {P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)} {O : Submodule F (Fin n → F)}
-    (hP : Cslib.MultivariateQuadraticMap.VanishesOn P O) {v : Fin n → F} (hv : v ∈ O) :
-    (polarEvalMatrix P v).rank ≤ n - Module.finrank F O := by
+    (hP : Cslib.MultivariateQuadraticMap.VanishesOn P O) {vs : Fin c → Fin n → F}
+    (hvs : ∀ a, vs a ∈ O) :
+    (stackedPolarEvalMatrix P vs).rank ≤ n - Module.finrank F O := by
   have hle : Module.finrank F O ≤
-      Module.finrank F (LinearMap.ker (polarEvalMatrix P v).mulVecLin) :=
-    Submodule.finrank_mono (le_ker_polarEvalMatrix_of_vanishesOn hP hv)
-  have hrn := Matrix.rank_add_finrank_ker_mulVecLin (polarEvalMatrix P v)
+      Module.finrank F (LinearMap.ker (stackedPolarEvalMatrix P vs).mulVecLin) :=
+    Submodule.finrank_mono (le_ker_stackedPolarEvalMatrix_of_vanishesOn hP hvs)
+  have hrn := Matrix.rank_add_finrank_ker_mulVecLin (stackedPolarEvalMatrix P vs)
   rw [Fintype.card_fin] at hrn
   omega
 
-/-- **Structural MQ-to-MinRank bridge:** every nonzero oil vector `v ∈ O` solves the homogeneous
-MinRank instance `minRankOfMQPolar P (n - Module.finrank F O)`. -/
-theorem isSolution_minRankOfMQPolar_of_mem {F : Type*} [Field F] {n m : ℕ}
+/-- **Structural MQ-to-MinRank bridge (stacked polar matrices):** any nonzero coefficient matrix
+`W : Fin c → Fin s → F` whose affine rows `pivots a + ∑ j, W a j • shifts j` all lie in the oil
+subspace `O` yields a solution `(mayoInputEquiv F c s).symm W` of the `(c * m) × n` inhomogeneous
+MinRank instance `minRankOfMQStackedPolar P pivots shifts (n - Module.finrank F O)`. -/
+theorem isSolution_minRankOfMQStackedPolar_of_mem {F : Type*} [Field F] {n m c s : ℕ}
     {P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)} {O : Submodule F (Fin n → F)}
-    (hP : Cslib.MultivariateQuadraticMap.VanishesOn P O) {v : Fin n → F}
-    (hv_mem : v ∈ O) (hv_ne : v ≠ 0) :
-    (minRankOfMQPolar P (n - Module.finrank F O)).IsSolution v := by
-  rw [minRankOfMQPolar, MinRankInstance.isSolution_homogeneous_iff,
-    linearComb_polarEvalMatrixBasis]
-  exact ⟨hv_ne, rank_polarEvalMatrix_le_of_vanishesOn hP hv_mem⟩
+    (hP : Cslib.MultivariateQuadraticMap.VanishesOn P O)
+    (pivots : Fin c → Fin n → F) (shifts : Fin s → Fin n → F)
+    {W : Fin c → Fin s → F} (hW_ne : W ≠ 0)
+    (hW_mem : ∀ a, pivots a + ∑ j : Fin s, W a j • shifts j ∈ O) :
+    (minRankOfMQStackedPolar P pivots shifts (n - Module.finrank F O)).IsSolution
+      ((mayoInputEquiv F c s).symm W) := by
+  refine ⟨?_, ?_⟩
+  · intro h0
+    apply hW_ne
+    have h1 := congrArg (mayoInputEquiv F c s) h0
+    simpa using h1
+  · rw [eval_minRankOfMQStackedPolar]
+    simpa only [minRankOfMQStackedPolar, LinearEquiv.apply_symm_apply] using
+      rank_stackedPolarEvalMatrix_le_of_vanishesOn hP hW_mem
 
 /-- The coordinate oil subspace `UOV.oilSubspace F v o` has exact dimension `o`. -/
 theorem finrank_uovOilSubspace (F : Type) [Field F] (v o : ℕ) :
@@ -624,18 +778,24 @@ theorem finrank_uovIdealOilSubspace {F : Type} [Field F] {v o : ℕ}
       map_smul' := fun c _ => Subtype.ext (map_smul key.inputEquiv c _) }
   rw [e.finrank_eq, finrank_uovOilSubspace]
 
-/-- **UOV ideal-key → MinRank bridge:** every polar-evaluation matrix `P'(·, x)` at a hidden oil
-vector `x` has rank at most `v`, and when `0 < o`, `uovIdealOilVector key ho` solves
-`minRankOfMQPolar key.publicMap v`. -/
-theorem isSolution_minRankOfMQPolar_uovIdeal {F : Type} [Field F] {v o : ℕ}
-    (key : IdealKeyMaterial F v o) (ho : 0 < o) :
-    (minRankOfMQPolar key.publicMap v).IsSolution (uovIdealOilVector key ho) := by
+/-- **UOV ideal-key → stacked-polar MinRank bridge:** any nonzero `W : Fin c → Fin s → F` whose
+affine rows `pivots a + ∑ j, W a j • shifts j` lie in the hidden oil subspace solves the
+`(c * o) × (v + o)` inhomogeneous MinRank instance `minRankOfMQStackedPolar key.publicMap pivots
+shifts v` (strictly non-degenerate whenever `v < c * o`). -/
+theorem isSolution_minRankOfMQStackedPolar_uovIdeal {F : Type} [Field F] {v o c s : ℕ}
+    (key : IdealKeyMaterial F v o)
+    (pivots : Fin c → Fin (v + o) → F) (shifts : Fin s → Fin (v + o) → F)
+    {W : Fin c → Fin s → F} (hW_ne : W ≠ 0)
+    (hW_mem : ∀ a, pivots a + ∑ j : Fin s, W a j • shifts j ∈
+      (oilSubspace F v o).comap key.inputEquiv.toLinearMap) :
+    (minRankOfMQStackedPolar key.publicMap pivots shifts v).IsSolution
+      ((mayoInputEquiv F c s).symm W) := by
   have hdim : (v + o) - Module.finrank F ((oilSubspace F v o).comap key.inputEquiv.toLinearMap) =
       v := by
     rw [finrank_uovIdealOilSubspace]
     omega
-  have hsol := isSolution_minRankOfMQPolar_of_mem key.publicMap_vanishesOn
-    (uovIdealOilVector_mem key ho) (uovIdealOilVector_ne_zero key ho)
+  have hsol := isSolution_minRankOfMQStackedPolar_of_mem key.publicMap_vanishesOn
+    pivots shifts hW_ne hW_mem
   rw [hdim] at hsol
   exact hsol
 
@@ -651,16 +811,79 @@ theorem finrank_uovBlockOilSubspace {F : Type*} [Field F] {v m : ℕ}
     LinearEquiv.ofInjective (oilEmbed O) (oilEmbed_injective O)
   rw [← e.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
 
-/-- **Round-3 UOV block-key → MinRank bridge:** when `0 < m`, `uovBlockOilVector key hm` solves
-`minRankOfMQPolar key.publicMap v` (rank bound `≤ v`). -/
-theorem isSolution_minRankOfMQPolar_uovBlock {F : Type*} [Field F] {v m : ℕ}
-    (key : BlockKeyMaterial F v m) (hm : 0 < m) :
-    (minRankOfMQPolar key.publicMap v).IsSolution (uovBlockOilVector key hm) := by
+/-- Canonical oil-coordinate pivots `e_{v + a}` for the systematic `c`-block Round-3 UOV
+stacked-polar MinRank instance (`c ≤ m`). -/
+@[expose] def uovBlockPivots (F : Type*) [Zero F] [One F] (v m c : ℕ) (hc : c ≤ m) :
+    Fin c → Fin (v + m) → F :=
+  fun a => Pi.single ⟨v + a.val, by omega⟩ 1
+
+/-- Canonical vinegar-coordinate shift directions `e_i` for Round-3 UOV (`i : Fin v`). -/
+@[expose] def uovBlockShifts (F : Type*) [Zero F] [One F] (v m : ℕ) :
+    Fin v → Fin (v + m) → F :=
+  fun i => Pi.single ⟨i.val, by omega⟩ 1
+
+/-- **Round-3 UOV block-key → stacked-polar MinRank bridge:** for any `c ≤ m` where the first `c`
+columns of `key.oilMatrix` are nonzero (`W a i := key.oilMatrix i ⟨a, _⟩`), the flattened oil
+submatrix `(mayoInputEquiv F c v).symm W` solves the systematic `(c * m) × (v + m)` inhomogeneous
+MinRank instance with rank bound `≤ v` (strictly `< min (c * m) (v + m)` whenever `v < c * m`,
+covering all Round-3 UOV parameter sets at `c = 2`). -/
+theorem isSolution_minRankOfMQStackedPolar_uovBlock {F : Type*} [Field F] {v m c : ℕ}
+    (key : BlockKeyMaterial F v m) (hc : c ≤ m)
+    (hO : (fun (a : Fin c) (i : Fin v) => key.oilMatrix i ⟨a.val, by omega⟩) ≠ 0) :
+    (minRankOfMQStackedPolar key.publicMap
+      (uovBlockPivots F v m c hc) (uovBlockShifts F v m) v).IsSolution
+      ((mayoInputEquiv F c v).symm fun a i => key.oilMatrix i ⟨a.val, by omega⟩) := by
   have hdim : (v + m) - Module.finrank F (blockOilSubspace key.oilMatrix) = v := by
     rw [finrank_uovBlockOilSubspace]
     omega
-  have hsol := isSolution_minRankOfMQPolar_of_mem key.publicMap_vanishesOn
-    (oilEmbed_mem_blockOilSubspace key.oilMatrix _) (uovBlockOilVector_ne_zero key hm)
+  have hmem : ∀ a : Fin c,
+      uovBlockPivots F v m c hc a +
+        ∑ i : Fin v, key.oilMatrix i ⟨a.val, by omega⟩ • uovBlockShifts F v m i ∈
+      blockOilSubspace key.oilMatrix := by
+    intro a
+    have heq : uovBlockPivots F v m c hc a +
+        ∑ i : Fin v, key.oilMatrix i ⟨a.val, by omega⟩ • uovBlockShifts F v m i =
+        oilEmbed key.oilMatrix (Pi.single ⟨a.val, by omega⟩ 1) := by
+      ext k
+      obtain ⟨i | j, rfl⟩ := finSumFinEquiv.surjective k
+      · simp only [uovBlockPivots, uovBlockShifts, Pi.add_apply, Finset.sum_apply, Pi.smul_apply,
+          smul_eq_mul, finSumFinEquiv_apply_left, oilEmbed_apply, Fin.append_left, Matrix.mulVec,
+          dotProduct]
+        have hne_piv : (Fin.castAdd m i : Fin (v + m)) ≠ ⟨v + a.val, by omega⟩ :=
+          Fin.ne_of_val_ne (by dsimp; omega)
+        rw [Pi.single_eq_of_ne hne_piv, zero_add]
+        rw [Finset.sum_eq_single i, Finset.sum_eq_single ⟨a.val, by omega⟩]
+        · have hEq : (Fin.castAdd m i : Fin (v + m)) = ⟨i.val, by omega⟩ := Fin.ext rfl
+          simp [hEq]
+        · intro b _ hb; simp [Pi.single_eq_of_ne hb]
+        · intro habs; exact absurd (Finset.mem_univ _) habs
+        · intro i' _ hi'
+          have hne : (Fin.castAdd m i : Fin (v + m)) ≠ ⟨i'.val, by omega⟩ :=
+            Fin.ne_of_val_ne (by dsimp; exact fun h => hi' (Fin.ext h.symm))
+          simp [Pi.single_eq_of_ne hne]
+        · intro habs; exact absurd (Finset.mem_univ _) habs
+      · simp only [uovBlockPivots, uovBlockShifts, Pi.add_apply, Finset.sum_apply, Pi.smul_apply,
+          smul_eq_mul, finSumFinEquiv_apply_right, oilEmbed_apply, Fin.append_right]
+        have hsum0 : ∑ i : Fin v,
+            key.oilMatrix i ⟨a.val, by omega⟩ *
+              (Pi.single ⟨i.val, by omega⟩ (1 : F) : Fin (v + m) → F) (Fin.natAdd v j) = 0 :=
+          Finset.sum_eq_zero fun i _ => by
+            have hne : (Fin.natAdd v j : Fin (v + m)) ≠ ⟨i.val, by omega⟩ :=
+              Fin.ne_of_val_ne (by dsimp; omega)
+            simp [Pi.single_eq_of_ne hne]
+        rw [hsum0, add_zero]
+        by_cases hj : j = ⟨a.val, by omega⟩
+        · subst hj
+          have hEq : (Fin.natAdd v ⟨a.val, by omega⟩ : Fin (v + m)) = ⟨v + a.val, by omega⟩ :=
+            Fin.ext rfl
+          simp [hEq]
+        · have hne : (Fin.natAdd v j : Fin (v + m)) ≠ ⟨v + a.val, by omega⟩ :=
+            Fin.ne_of_val_ne (by dsimp; exact fun h => hj (Fin.ext (by dsimp; omega)))
+          simp [Pi.single_eq_of_ne hne, Pi.single_eq_of_ne hj]
+    rw [heq]
+    exact oilEmbed_mem_blockOilSubspace key.oilMatrix _
+  have hsol := isSolution_minRankOfMQStackedPolar_of_mem key.publicMap_vanishesOn
+    (uovBlockPivots F v m c hc) (uovBlockShifts F v m) hO hmem
   rw [hdim] at hsol
   exact hsol
 
@@ -689,19 +912,89 @@ theorem finrank_mayoOilProductSpace {F : Type*} [Field F] {k n : ℕ}
   rw [(e1.trans e2).finrank_eq, Module.finrank_pi_fintype, Finset.sum_const, Finset.card_univ,
     Fintype.card_fin, smul_eq_mul]
 
-/-- **MAYO whipped-map → MinRank bridge:** whenever `P` vanishes on an oil subspace `O` and
-`oVec ∈ O` is nonzero (`0 < k`), `mayoOilVector F k n oVec` solves
-`minRankOfMQPolar (mayoWhippedMQ P E) (k * n - k * Module.finrank F O)`. -/
-theorem isSolution_minRankOfMQPolar_mayo {F : Type*} [Field F] {k n m m' : ℕ}
+/-- **MAYO whipped-map → stacked-polar MinRank bridge:** whenever `P` vanishes on an oil subspace
+`O` and `W : Fin c → Fin s → F` is nonzero with every affine row
+`pivots a + ∑ j, W a j • shifts j` lying in the flattened product oil subspace,
+`(mayoInputEquiv F c s).symm W` solves the `(c * m') × (k * n)` inhomogeneous MinRank instance
+`minRankOfMQStackedPolar (mayoWhippedMQ P E) pivots shifts (k * n - k * Module.finrank F O)`
+(strictly non-degenerate whenever `k * (n - Module.finrank F O) < min (c * m') (k * n)`). -/
+theorem isSolution_minRankOfMQStackedPolar_mayo {F : Type*} [Field F] {k n m m' c s : ℕ}
     {P : Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)}
     (E : Fin k → Fin k → ((Fin m → F) →ₗ[F] (Fin m' → F)))
     {O : Submodule F (Fin n → F)} (hP : Cslib.MultivariateQuadraticMap.VanishesOn P O)
-    (hk : 0 < k) {oVec : Fin n → F} (ho_mem : oVec ∈ O) (ho_ne : oVec ≠ 0) :
-    (minRankOfMQPolar (mayoWhippedMQ P E) (k * n - k * Module.finrank F O)).IsSolution
-      (mayoOilVector F k n oVec) := by
+    (pivots : Fin c → Fin (k * n) → F) (shifts : Fin s → Fin (k * n) → F)
+    {W : Fin c → Fin s → F} (hW_ne : W ≠ 0)
+    (hW_mem : ∀ a, pivots a + ∑ j : Fin s, W a j • shifts j ∈
+      (oilProductSpace O k).comap (mayoInputEquiv F k n).toLinearMap) :
+    (minRankOfMQStackedPolar (mayoWhippedMQ P E) pivots shifts
+        (k * n - k * Module.finrank F O)).IsSolution
+      ((mayoInputEquiv F c s).symm W) := by
   rw [← finrank_mayoOilProductSpace (k := k) O]
-  exact isSolution_minRankOfMQPolar_of_mem (mayoWhippedMQ_vanishesOn E hP)
-    (mayoOilVector_mem ho_mem) (mayoOilVector_ne_zero hk ho_ne)
+  exact isSolution_minRankOfMQStackedPolar_of_mem (mayoWhippedMQ_vanishesOn E hP)
+    pivots shifts hW_ne hW_mem
+
+/-- **Checked non-degeneracy witness for the stacked-polar UOV → MinRank bridge** at `F = ZMod 2`,
+`v = 3`, `m = 2`, `c = 2` (matrix shape `4 × 5`, target rank `t = 3 < min 4 5 = 4`): for an
+explicit `BlockKeyMaterial (ZMod 2) 3 2` with nonzero oil matrix, the secret oil witness `wOil`
+solves the `4 × 5` inhomogeneous MinRank instance (`rank ≤ 3`), whereas the nonzero wrong witness
+`wWrong` fails because its stacked polar matrix has exact rank `4 > 3`. -/
+private example :
+    let key : BlockKeyMaterial (ZMod 2) 3 2 :=
+      { oilMatrix := !![1, 0; 0, 0; 0, 0]
+        vinegarBlock := ![0, 0]
+        mixedBlock := ![!![1, 1; 0, 0; 0, 0], !![0, 0; 1, 0; 0, 1]]
+        isUpperTriangular_vinegarBlock := fun i => by fin_cases i <;> exact fun _ _ _ => rfl }
+    let inst := minRankOfMQStackedPolar key.publicMap
+      (uovBlockPivots (ZMod 2) 3 2 2 le_rfl) (uovBlockShifts (ZMod 2) 3 2) 3
+    let wOil : Fin (2 * 3) → ZMod 2 :=
+      (mayoInputEquiv (ZMod 2) 2 3).symm fun a i => key.oilMatrix i a
+    let wWrong : Fin (2 * 3) → ZMod 2 :=
+      (mayoInputEquiv (ZMod 2) 2 3).symm fun a i => if a = 1 ∧ i = 1 then 1 else 0
+    inst.IsSolution wOil ∧ wWrong ≠ 0 ∧ ¬ inst.IsSolution wWrong := by
+  dsimp only
+  set key : BlockKeyMaterial (ZMod 2) 3 2 :=
+    { oilMatrix := !![1, 0; 0, 0; 0, 0]
+      vinegarBlock := ![0, 0]
+      mixedBlock := ![!![1, 1; 0, 0; 0, 0], !![0, 0; 1, 0; 0, 1]]
+      isUpperTriangular_vinegarBlock := fun i => by fin_cases i <;> exact fun _ _ _ => rfl }
+  set inst := minRankOfMQStackedPolar key.publicMap
+    (uovBlockPivots (ZMod 2) 3 2 2 le_rfl) (uovBlockShifts (ZMod 2) 3 2) 3
+  set wOil : Fin (2 * 3) → ZMod 2 :=
+    (mayoInputEquiv (ZMod 2) 2 3).symm fun a i => key.oilMatrix i a
+  set wWrong : Fin (2 * 3) → ZMod 2 :=
+    (mayoInputEquiv (ZMod 2) 2 3).symm fun a i => if a = 1 ∧ i = 1 then 1 else 0
+  have hO_ne : (fun (a : Fin 2) (i : Fin 3) => key.oilMatrix i a) ≠ 0 := by
+    intro h0
+    have h1 := congrFun (congrFun h0 0) 0
+    simp [key] at h1
+  have hOil : inst.IsSolution wOil :=
+    isSolution_minRankOfMQStackedPolar_uovBlock key le_rfl hO_ne
+  have hWrong_ne : wWrong ≠ 0 := by
+    intro h0
+    have h1 := congrFun (congrFun (congrArg (mayoInputEquiv (ZMod 2) 2 3) h0) 1) 1
+    simp [wWrong] at h1
+  refine ⟨hOil, hWrong_ne, ?_⟩
+  rintro ⟨_, hrank⟩
+  have hmat : inst.eval wWrong =
+      !![(1 : ZMod 2), 0, 0, 0, 1; 0, 1, 0, 0, 0; 1, 0, 0, 1, 0; 0, 0, 1, 1, 0] := by
+    rw [show inst.eval wWrong = stackedPolarEvalMatrix key.publicMap
+      (fun a => uovBlockPivots (ZMod 2) 3 2 2 le_rfl a +
+        ∑ i : Fin 3, (if a = 1 ∧ i = 1 then (1 : ZMod 2) else 0) •
+          uovBlockShifts (ZMod 2) 3 2 i) by
+      simp only [inst, wWrong, eval_minRankOfMQStackedPolar, LinearEquiv.apply_symm_apply]]
+    decide
+  have hsurj : Function.Surjective (inst.eval wWrong).mulVecLin := by
+    rw [hmat]
+    intro y
+    refine ⟨![0, y 1, y 3 + y 2, y 2, y 0], ?_⟩
+    ext r
+    fin_cases r <;>
+      simp [Matrix.mulVec, dotProduct, Fin.sum_univ_five, add_assoc, CharTwo.add_self_eq_zero]
+  have hrank4 : (inst.eval wWrong).rank = 4 := by
+    rw [← Matrix.finrank_range_mulVecLin, LinearMap.range_eq_top.mpr hsurj,
+      finrank_top, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
+  have hbound : inst.rankBound = 3 := rfl
+  omega
 
 end PolarMinRankBridge
 

@@ -43,10 +43,8 @@ characteristic (`eval_sampleUniformMQ_apply_eq_uniform`), `P o` is exactly unifo
   `Cslib.Crypto.PostQuantum.MQ.mqDistinguishRealGame`,
   `Cslib.Crypto.PostQuantum.MQ.mqDistinguishUniformExperiment`,
   `Cslib.Crypto.PostQuantum.MQ.mqDistinguishUniformGame`: search and distinguishing MQ games.
-* `Cslib.Crypto.PostQuantum.MQ.MQSearchHard`, `Cslib.Crypto.PostQuantum.MQ.MQDistinguishHard`,
-  `Cslib.Crypto.PostQuantum.MQ.MQSearchWithin`,
-  `Cslib.Crypto.PostQuantum.MQ.MQDistinguishWithin`: asymptotic and concrete MQ hardness predicates
-  (novel to this library).
+* `Cslib.Crypto.PostQuantum.MQ.MQSearchHard`, `Cslib.Crypto.PostQuantum.MQ.MQDistinguishHard`:
+  asymptotic MQ hardness predicates (novel to this library).
 * `Cslib.Crypto.PostQuantum.MQ.mqZeroSolver`, `Cslib.Crypto.PostQuantum.MQ.gf2IdentityMQ`,
   `Cslib.Crypto.PostQuantum.MQ.mqIdentitySolver`,
   `Cslib.Crypto.PostQuantum.MQ.mqOilVanishingDistinguisher`,
@@ -239,23 +237,15 @@ uniform `x ← $ᵗ (Fin p.vars → F)`, then ask `A` to invert `P` at `P x`. -/
     (n m : ℕ) (D : MQDistinguisher F n m) : Game :=
   ProbComp.eval (mqDistinguishUniformExperiment F n m D)
 
-/-- Concrete bounded-error MQ search hardness for a map-law family `mapLaw` and input-law family
-`inputLaw` against adversary class `Admissible`: novel to this library. -/
-def MQSearchWithin (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, DecidableEq (F κ)]
-    (P : ℕ → MQParams)
-    (mapLaw : ∀ κ, ProbComp (Cslib.MultivariateQuadraticMap (F κ) (Fin (P κ).vars)
-      (Fin (P κ).equations)))
-    (inputLaw : ∀ κ, ProbComp (Fin (P κ).vars → F κ))
-    (Admissible : (∀ κ, MQSolver (F κ) (P κ).vars (P κ).equations) → Prop)
-    (ε : ℕ → ℝ≥0) : Prop :=
-  Game.IndistinguishableWithError (fun A κ => mqSearchGameOf (mapLaw κ) (inputLaw κ) (A κ))
-    (fun _ _ => PMF.pure false) Admissible ε
-
-/-- Asymptotic MQ search hardness for a map-law family `mapLaw` and input-law family `inputLaw`
-against adversary class `Admissible`: novel to this library. Parameterized by arbitrary finite
-fields, dimension schedules, distributions, and adversary class; fails on zero maps, zero targets,
-or linearized `GF(2)` diagonal maps. -/
-def MQSearchHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, DecidableEq (F κ)]
+/-- Asymptotic MQ search hardness for a map-law family `mapLaw` and arbitrary input-law family
+`inputLaw` against adversary class `Admissible`: novel to this library. Parameterized by arbitrary
+finite fields, dimension schedules, map/input distributions (via `mqSearchGameOf`), and adversary
+class; generalizes textbook random-MQ inversion ([Patarin1996], [UOV2026],
+[BeullensCamposCeliHessKannwischer2026]) to arbitrary map and input laws and abstract `Admissible`.
+Plausible for uniform or cryptographically indistinguishable growing MQ families with high-entropy
+inputs under efficient solver classes, and fails on zero maps, zero targets, or linearized `GF(2)`
+diagonal maps. -/
+@[expose] def MQSearchHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, DecidableEq (F κ)]
     (P : ℕ → MQParams)
     (mapLaw : ∀ κ, ProbComp (Cslib.MultivariateQuadraticMap (F κ) (Fin (P κ).vars)
       (Fin (P κ).equations)))
@@ -264,24 +254,14 @@ def MQSearchHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, DecidableEq 
   Game.Indistinguishable (fun A κ => mqSearchGameOf (mapLaw κ) (inputLaw κ) (A κ))
     (fun _ _ => PMF.pure false) Admissible
 
-/-- Concrete bounded-error MQ key-distinguishing hardness between `structuredLaw` and
-`sampleUniformMQ`: novel to this library. -/
-def MQDistinguishWithin (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    (P : ℕ → MQParams)
-    (structuredLaw : ∀ κ, ProbComp (Cslib.MultivariateQuadraticMap (F κ) (Fin (P κ).vars)
-      (Fin (P κ).equations)))
-    (Admissible : (∀ κ, MQDistinguisher (F κ) (P κ).vars (P κ).equations) → Prop)
-    (ε : ℕ → ℝ≥0) : Prop :=
-  Game.IndistinguishableWithError
-    (fun D κ => mqDistinguishRealGame (structuredLaw κ) (D κ))
-    (fun D κ => mqDistinguishUniformGame (F κ) (P κ).vars (P κ).equations (D κ))
-    Admissible ε
-
 /-- Asymptotic MQ key-distinguishing hardness between `structuredLaw` and `sampleUniformMQ`:
 novel to this library. Parameterized by arbitrary finite fields, dimension schedules, structured
-key distribution, and adversary class; fails whenever `structuredLaw` vanishes on a known nonzero
-oil vector `o ≠ 0`. -/
-def MQDistinguishHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+key distribution, and adversary class; models public-key pseudorandomness for trapdoor multivariate
+schemes ([Patarin1996], [UOV2026], [BeullensCamposCeliHessKannwischer2026]) against abstract
+distinguisher classes `Admissible`. Plausible for hidden-oil-subspace key distributions (such as
+UOV and MAYO public keys) when the oil subspace is secret, and fails whenever `structuredLaw`
+vanishes on a known nonzero oil vector `o ≠ 0`. -/
+@[expose] def MQDistinguishHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     (P : ℕ → MQParams)
     (structuredLaw : ∀ κ, ProbComp (Cslib.MultivariateQuadraticMap (F κ) (Fin (P κ).vars)
       (Fin (P κ).equations)))
@@ -410,20 +390,20 @@ theorem advantage_mqOilVanishingDistinguisher (F : Type) [Field F] [Fintype F] [
   rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     succProbability_mqDistinguishUniformGame_oilVanishing F ho]
 
-/-- **Quantitative oil-vanishing attack:** for `1 ≤ m` and `2 ≤ |F|`,
+/-- **Quantitative oil-vanishing attack:** for `1 ≤ m`,
 `mqOilVanishingDistinguisher o` achieves advantage at least `1 / 2`. -/
 theorem half_le_advantage_mqOilVanishingDistinguisher (F : Type) [Field F] [Fintype F]
     [DecidableEq F] {n m : ℕ}
     (structuredLaw : ProbComp (Cslib.MultivariateQuadraticMap F (Fin n) (Fin m)))
     {o : Fin n → F} (ho : o ≠ 0)
     (hvan : ∀ P ∈ (ProbComp.eval structuredLaw).support, P o = 0)
-    (hm : 1 ≤ m) (hF : 2 ≤ Fintype.card F) :
+    (hm : 1 ≤ m) :
     (1 / 2 : ℝ≥0) ≤
       Game.advantage
         (mqDistinguishRealGame structuredLaw (mqOilVanishingDistinguisher o))
         (mqDistinguishUniformGame F n m (mqOilVanishingDistinguisher o)) := by
   rw [advantage_mqOilVanishingDistinguisher F structuredLaw ho hvan]
-  exact half_le_one_sub_inv_pow_nnreal hm hF
+  exact half_le_one_sub_inv_pow_nnreal hm (Nat.succ_le_of_lt Fintype.one_lt_card)
 
 /-- Real-valued `Pr[...]` form of `advantage_mqOilVanishingDistinguisher`. -/
 theorem pr_mqOilVanishingDistinguisher (F : Type) [Field F] [Fintype F] [DecidableEq F]
@@ -509,13 +489,13 @@ theorem succProbability_mqSearchGame_zeroSolver (F : Type) [Field F] [Fintype F]
       Nat.cast_sub hpos, Nat.cast_pow, Nat.cast_one, inv_pow, sub_mul, mul_inv_cancel₀ hq0, one_mul]
   rw [hsub]
 
-/-- **Non-vacuity bound (`< 1`):** for `1 ≤ p.vars`, `1 ≤ p.equations`, and `2 ≤ |F|`,
+/-- **Non-vacuity bound (`< 1`):** for `1 ≤ p.vars` and `1 ≤ p.equations`,
 `mqZeroSolver` has `Game.succProbability < 1` (in fact `≤ 3 / 4`). -/
 theorem succProbability_mqSearchGame_zeroSolver_lt_one (F : Type) [Field F] [Fintype F]
-    [DecidableEq F] (p : MQParams) (hn : 1 ≤ p.vars) (hm : 1 ≤ p.equations)
-    (hF : 2 ≤ Fintype.card F) :
+    [DecidableEq F] (p : MQParams) (hn : 1 ≤ p.vars) (hm : 1 ≤ p.equations) :
     Game.succProbability (mqSearchGame F p mqZeroSolver) < 1 := by
   rw [succProbability_mqSearchGame_zeroSolver]
+  have hF : 2 ≤ Fintype.card F := Nat.succ_le_of_lt Fintype.one_lt_card
   set a : ℝ≥0 := (Fintype.card F : ℝ≥0)⁻¹ ^ p.vars
   set b : ℝ≥0 := (Fintype.card F : ℝ≥0)⁻¹ ^ p.equations
   have ha : a ≤ 1 / 2 := inv_pow_le_half_nnreal hn hF
@@ -564,14 +544,14 @@ theorem not_mqSearchHard_zeroMap (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ 
   norm_num
 
 /-- `MQDistinguishHard` fails whenever `structuredLaw κ` vanishes on a known nonzero vector
-`o κ ≠ 0`, `1 ≤ (P κ).equations`, `2 ≤ |F κ|`, and the oil-vanishing distinguisher is admissible. -/
+`o κ ≠ 0`, `1 ≤ (P κ).equations`, and the oil-vanishing distinguisher is admissible. -/
 theorem not_mqDistinguishHard_oilVanishing (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     [∀ κ, DecidableEq (F κ)] (P : ℕ → MQParams)
     (structuredLaw : ∀ κ, ProbComp (Cslib.MultivariateQuadraticMap (F κ) (Fin (P κ).vars)
       (Fin (P κ).equations)))
     (o : ∀ κ, Fin (P κ).vars → F κ) (ho : ∀ κ, o κ ≠ 0)
     (hvan : ∀ κ, ∀ Q ∈ (ProbComp.eval (structuredLaw κ)).support, Q (o κ) = 0)
-    (hm : ∀ κ, 1 ≤ (P κ).equations) (hF : ∀ κ, 2 ≤ Fintype.card (F κ))
+    (hm : ∀ κ, 1 ≤ (P κ).equations)
     (Admissible : (∀ κ, MQDistinguisher (F κ) (P κ).vars (P κ).equations) → Prop)
     (hadm : Admissible (fun κ => mqOilVanishingDistinguisher (o κ))) :
     ¬ MQDistinguishHard F P structuredLaw Admissible := by
@@ -579,7 +559,7 @@ theorem not_mqDistinguishHard_oilVanishing (F : ℕ → Type) [∀ κ, Field (F 
   have hneg := hhard (fun κ => mqOilVanishingDistinguisher (o κ)) hadm
   exact not_negligible_of_half_le
     (fun κ => half_le_advantage_mqOilVanishingDistinguisher (F κ) (structuredLaw κ) (ho κ)
-      (hvan κ) (hm κ) (hF κ)) hneg
+      (hvan κ) (hm κ)) hneg
 
 /-- Concrete binary (`ZMod 2`) MQ non-vacuity and attack witnesses on `(n = 2, m = 2)`. -/
 private example :
@@ -592,7 +572,7 @@ private example :
         (mqDistinguishUniformGame (ZMod 2) 2 2 mqDummyDistinguisher) < 1 := by
   dsimp only
   refine ⟨succProbability_mqSearchGame_zeroSolver_lt_one (ZMod 2) ⟨2, 2⟩
-      (by decide) (by decide) (by simp),
+      (by decide) (by decide),
     succProbability_mqSearchGameOf_gf2Identity 2 _, ?_⟩
   rw [advantage_mqDummyDistinguisher]
   norm_num
