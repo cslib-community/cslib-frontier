@@ -12,7 +12,7 @@ import CslibFrontier.Crypto.Protocols.SFrame.Counterexamples
 import CslibFrontier.Crypto.Protocols.SFrame.TruncatedTagForgery
 import CslibFrontier.Crypto.Protocols.SFrame.Confidentiality
 import CslibFrontier.Crypto.Protocols.SFrame.ForwardSecrecy
-import CslibFrontier.Crypto.Protocols.SFrame.PolyTime
+import CslibFrontier.Crypto.Protocols.SFrame.PolyTime.Core
 
 /-!
 # RFC 9605 SFrame Kernel-Verified Test Vectors and Non-Vacuity Witnesses

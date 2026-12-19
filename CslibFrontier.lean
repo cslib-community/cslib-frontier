@@ -7054,7 +7054,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Oracle.ModGates
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoonMoserAndCaroWei
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
-public import CslibFrontier.Crypto.Protocols.SFrame.PolyTime
 public import CslibFrontier.Foundations.Probability.WeightedSecondMoment
 public import CslibFrontier.DataStructure.RMQ.WordRAM.EulerTour
 public import CslibFrontier.Foundations.Data.Nat.CeilDiv.Mul
@@ -9304,6 +9303,7 @@ public import CslibFrontier.Crypto.Computational.GoldwasserMicali.Nonuniform
 public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientDescent
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 public import CslibFrontier.Computability.WordRAM.RepeatEach
+public import CslibFrontier.Crypto.Protocols.SFrame.PolyTime.Confidentiality
 public import CslibFrontier.Crypto.Protocols.VDAF.Prio3
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Representation
 public import CslibFrontier.Foundations.GroupTheory.SLTower.UT
@@ -15218,6 +15218,7 @@ public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Child
 public import CslibFrontier.Computability.WordRAM.Realization.Result
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.RefreshRound
 public import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichter
+public import CslibFrontier.Crypto.Protocols.SFrame.PolyTime.Core
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Instance
 public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessFlattening
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SheraliAdams
@@ -18253,6 +18254,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyRowMasks
 public import CslibFrontier.Foundations.Algebra.BooleanCubePolarization
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierLevelL1
+public import CslibFrontier.Crypto.Protocols.SFrame.PolyTime.Forgery
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.GateAndIntersection
 public import CslibFrontier.Computability.Complexity.Classes.Toda.RandomParitySAT
 public import CslibFrontier.Computability.Circuit.Fusion.Semifilter
