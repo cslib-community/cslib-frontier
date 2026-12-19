@@ -1109,8 +1109,7 @@ private theorem rawAppend_common_facts {bp : BlockPoolState} (hbal : bp.Balanced
       bp_x.q b = bp.q b → bp_x.r b = bp.r b + 1 → bp_x.BktHyst b 16) := by
   have hv := hbal.core
   have hK := hv.K_pos
-  have hK64 := hv.K_ge
-  obtain ⟨_, hr_lt, _, hc_le, _⟩ := hv.bkt_bounds b hb
+  have hr_lt := (hv.bkt_bounds b hb).2.1
   have hh_b := hbal.hyst b hb
   have hoff_lt : bp.rem < bp.K := Nat.mod_lt bp.nSide hK
   obtain ⟨_, htb_top_eq⟩ := hv.tbAlloc.tb_fwd bp.bFull le_rfl (Or.inl hv.blkTag_top)
