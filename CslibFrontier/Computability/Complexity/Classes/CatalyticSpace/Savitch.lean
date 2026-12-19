@@ -1183,7 +1183,7 @@ theorem CNSPACE_subset_CSPACE_sq {α : Type} {enc : α ↪ List Bool} {s c : ℕ
   let cardS := Fintype.card (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)
   let D_c := kmpsGenCatFactor k cardS
   let mach := kmpsExtMachine M eS D_c savitchInitExtra savitchSolveStep
-  obtain ⟨C_B, hB_enc⟩ := kmpsGen_encNat_regBound_le k cardS hlog hsc haddr
+  obtain ⟨C_B, hB_enc⟩ := kmpsGen_encNat_regBound_le k cardS hlog haddr
   let DmaxFn (n : ℕ) : ℕ := 2 * (kmpsGenBConst k cardS * (s n + 1)) + 4
   let BFn (n : ℕ) : ℕ := D_c * (c n + 1) + kmpsGenRegBound k cardS n (s n) (c n)
   let LFn (n : ℕ) : ℕ := 1024 * (DmaxFn n + 1) * (C_B * (s n + 1) + 2) + 512
@@ -1208,15 +1208,15 @@ theorem CNSPACE_subset_CSPACE_sq {α : Type} {enc : α ↪ List Bool} {s c : ℕ
       let n := (enc a).length
       exact reaches_ext_genSLoop (M := M) (eS := eS) (initEx := savitchInitExtra)
         (encEx := eSavitchExtra) (solveStep := savitchSolveStep) (outBit := decide (a ∈ A))
-        hlen (hlog n) (hsc n) (haddr n) le_rfl
+        hlen ((hlog n).trans (hsc n)) (hsc n) le_rfl
         (fun st hBst => (length_savitchState_le hBst (savitchInitExtra_bounded _ _)).trans
           (hL_bound n))
         (fun τAct hτ => let ⟨T, hV, _⟩ := DecidesCatalyticallyNTM.choiceTable_spec hdec a τAct hτ
           ⟨T, hV⟩)
         (fun s' hs' st36 hin36 catMid T hvalMid iStart tStart hlenM hm36 hi36 hc36 hcp36 hp36
             hex36 his36 _ hB36 hsmM htStart heqStart hcntStart => by
-          have hpComp := kmpsGenParams_compOk M eS (hlog n) hs' (hsc n) (haddr n)
-            (kmpsGenRegBound_le_uniform (hlog n) hs' (hsc n) (haddr n)) le_rfl
+          have hpComp := kmpsGenParams_compOk M eS ((hlog n).trans (hsc n)) (hs'.trans (hsc n))
+            (kmpsGenRegBound_le_uniform hs') le_rfl
           have hctx : SavitchCtx M eS (enc a) catMid s' (c n) (BFn n) (LFn n) (DmaxFn n)
               (D_c * (c n + 1)) st36.params st36.comp.actOff :=
             { hlenCat := hlenM, hp := hp36.symm ▸ hpComp.toKMPSCoreParamsOk,

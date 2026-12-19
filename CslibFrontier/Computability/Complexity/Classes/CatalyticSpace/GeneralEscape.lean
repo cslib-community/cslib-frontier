@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSQuery
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSReach
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -235,30 +235,26 @@ theorem kmpsGenParams_b_le {k cardS n s' s c ic : ℕ}
   nlinarith
 
 /-- Linear catalytic footprint bound: `extraBase ≤ kmpsGenCatFactor k cardS * (c + 1)` whenever
-`Nat.log2 n ≤ s ≤ c ≤ 2 ^ s` and `s' ≤ s`. -/
-theorem kmpsGenParams_extraBase_le {k cardS n s' s c ic : ℕ}
-    (hlog : Nat.log2 n ≤ s) (hs' : s' ≤ s) (hsc : s ≤ c) (hc : c ≤ 2 ^ s) :
+`Nat.log2 n ≤ c` and `s' ≤ c`. -/
+theorem kmpsGenParams_extraBase_le {k cardS n s' c ic : ℕ}
+    (hlog : Nat.log2 n ≤ c) (hs' : s' ≤ c) :
     (kmpsGenParams k cardS n s' c ic).extraBase ≤ kmpsGenCatFactor k cardS * (c + 1) := by
-  have hb := kmpsGenParams_b_le (k := k) (cardS := cardS) (ic := ic) hlog hs' hc
+  have hb := kmpsGenParams_b_le (k := k) (cardS := cardS) (ic := ic) hlog hs' Nat.lt_two_pow_self.le
   set p := kmpsGenParams k cardS n s' c ic
   have hdiv : c / p.b * p.b ≤ c := Nat.div_mul_le_self c p.b
   have hms : p.mSteps * p.b = c / p.b * p.b + 2 * p.b := by
     change (c / p.b + 2) * p.b = c / p.b * p.b + 2 * p.b
     ring
-  have hbc : p.b ≤ kmpsGenBConst k cardS * (c + 1) :=
-    hb.trans (Nat.mul_le_mul_left _ (by omega))
   rw [kmpsGenParams_extraBase, hms]
   unfold kmpsGenCatFactor
   nlinarith
 
-/-- Monotone uniform ceiling: for any `s' ≤ s` with `Nat.log2 n ≤ s ≤ c ≤ 2 ^ s`, the per-window
-register ceiling `kmpsGenRegBound k cardS n s' c` is bounded by
+/-- Monotone uniform ceiling: for any `s' ≤ s`, the per-window register ceiling
+`kmpsGenRegBound k cardS n s' c` is bounded by
 `kmpsGenCatFactor k cardS * (c + 1) + kmpsGenRegBound k cardS n s c`. -/
-theorem kmpsGenRegBound_le_uniform {k cardS n s' s c : ℕ}
-    (hlog : Nat.log2 n ≤ s) (hs' : s' ≤ s) (hsc : s ≤ c) (hc : c ≤ 2 ^ s) :
+theorem kmpsGenRegBound_le_uniform {k cardS n s' s c : ℕ} (hs' : s' ≤ s) :
     kmpsGenRegBound k cardS n s' c ≤
       kmpsGenCatFactor k cardS * (c + 1) + kmpsGenRegBound k cardS n s c := by
-  have hex := kmpsGenParams_extraBase_le (k := k) (cardS := cardS) (ic := 0) hlog hs' hsc hc
   have hp3 : pow3Window s' ≤ pow3Window s := Nat.pow_le_pow_right (by decide) (by omega)
   have htb : cleanTapeBase s' ≤ cleanTapeBase s :=
     Nat.mul_le_mul (by omega) hp3
@@ -272,6 +268,20 @@ theorem kmpsGenRegBound_le_uniform {k cardS n s' s c : ℕ}
     Nat.clog_mono_right 2 (Nat.add_le_add_right hkt 1)
   have hlp : (kmpsGenParams k cardS n s' c 0).lPow ≤ (kmpsGenParams k cardS n s c 0).lPow :=
     Nat.pow_le_pow_right (by decide) hdp
+  have hex : (kmpsGenParams k cardS n s' c 0).extraBase ≤
+      kmpsGenCatFactor k cardS * (c + 1) + (kmpsGenParams k cardS n s c 0).extraBase := by
+    set p' := kmpsGenParams k cardS n s' c 0
+    set p := kmpsGenParams k cardS n s c 0
+    have hdiv : c / p'.b * p'.b ≤ c := Nat.div_mul_le_self c p'.b
+    have h1 : p'.extraBase = c + c / p'.b * p'.b + 2 * p'.b := by
+      change c + (c / p'.b + 2) * p'.b = _
+      ring
+    have h2 : c + 2 * p.b ≤ p.extraBase :=
+      Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_add_left 2 _)) c
+    have hcat : c ≤ kmpsGenCatFactor k cardS * (c + 1) := by
+      unfold kmpsGenCatFactor kmpsGenBConst
+      nlinarith
+    omega
   unfold kmpsGenRegBound
   dsimp only
   rw [kmpsGenParams_pow3, kmpsGenParams_pow3]
@@ -279,13 +289,11 @@ theorem kmpsGenRegBound_le_uniform {k cardS n s' s c : ℕ}
 
 /-- Exponential bound on `kmpsGenRegBound` (`O(s)` clean bits) for all `s' ≤ s`. -/
 theorem kmpsGenRegBound_le_two_pow (k cardS : ℕ) :
-    ∃ C : ℕ, ∀ {n s' s c : ℕ}, Nat.log2 n ≤ s → s' ≤ s → s ≤ c → c ≤ 2 ^ s →
+    ∃ C : ℕ, ∀ {n s' s c : ℕ}, Nat.log2 n ≤ s → s' ≤ s → c ≤ 2 ^ s →
       kmpsGenRegBound k cardS n s' c ≤ 2 ^ (C * (s + 1)) := by
-  refine ⟨4 * kmpsGenBConst k cardS + kmpsGenCatFactor k cardS + 20,
-    fun {n s' s c} hlog hs' hsc hc => ?_⟩
+  refine ⟨4 * kmpsGenBConst k cardS + 20, fun {n s' s c} hlog hs' hc => ?_⟩
   set p := kmpsGenParams k cardS n s' c 0
   have hb := kmpsGenParams_b_le (k := k) (cardS := cardS) (ic := 0) hlog hs' hc
-  have hex := kmpsGenParams_extraBase_le (k := k) (cardS := cardS) (ic := 0) hlog hs' hsc hc
   have hkt : p.kThr ≤ 2 ^ (2 * kmpsGenBConst k cardS * (s + 1)) := by
     change 2 ^ (2 * p.b) ≤ _
     exact Nat.pow_le_pow_right (by decide) (by nlinarith)
@@ -310,16 +318,22 @@ theorem kmpsGenRegBound_le_two_pow (k cardS : ℕ) :
     rcases eq_or_ne n 0 with rfl | hne
     · exact Nat.zero_le _
     · exact ((Nat.log2_lt hne).mp (by omega : Nat.log2 n < s + 1)).le
-  have hex2 : p.extraBase ≤ 2 ^ ((kmpsGenCatFactor k cardS + 2) * (s + 1)) := by
-    have hD : kmpsGenCatFactor k cardS ≤ 2 ^ kmpsGenCatFactor k cardS :=
-      (Nat.lt_two_pow_self).le
-    have hc1 : c + 1 ≤ 2 ^ (s + 1) := by rw [pow_succ]; have := Nat.two_pow_pos s; omega
-    calc p.extraBase ≤ kmpsGenCatFactor k cardS * (c + 1) := hex
-      _ ≤ 2 ^ kmpsGenCatFactor k cardS * 2 ^ (s + 1) := Nat.mul_le_mul hD hc1
-      _ = 2 ^ (kmpsGenCatFactor k cardS + (s + 1)) := (pow_add ..).symm
-      _ ≤ 2 ^ ((kmpsGenCatFactor k cardS + 2) * (s + 1)) :=
+  have hex2 : p.extraBase ≤ 2 ^ ((kmpsGenBConst k cardS + 2) * (s + 1)) := by
+    have hdiv : c / p.b * p.b ≤ c := Nat.div_mul_le_self c p.b
+    have hex_le : p.extraBase ≤ 2 * c + 2 * p.b := by
+      change c + (c / p.b + 2) * p.b ≤ _
+      nlinarith
+    have hc2 : 2 * c ≤ 2 ^ ((kmpsGenBConst k cardS + 1) * (s + 1)) :=
+      ((Nat.mul_le_mul_left 2 hc).trans_eq (pow_succ' 2 s).symm).trans
+        (Nat.pow_le_pow_right (by decide) (by nlinarith))
+    have hb2 : 2 * p.b ≤ 2 ^ ((kmpsGenBConst k cardS + 1) * (s + 1)) :=
+      ((Nat.mul_le_mul_left 2 (hb.trans Nat.lt_two_pow_self.le)).trans_eq
+        (pow_succ' 2 _).symm).trans (Nat.pow_le_pow_right (by decide) (by nlinarith))
+    calc p.extraBase ≤ 2 * 2 ^ ((kmpsGenBConst k cardS + 1) * (s + 1)) := by omega
+      _ = 2 ^ ((kmpsGenBConst k cardS + 1) * (s + 1) + 1) := (pow_succ' ..).symm
+      _ ≤ 2 ^ ((kmpsGenBConst k cardS + 2) * (s + 1)) :=
           Nat.pow_le_pow_right (by decide) (by nlinarith)
-  set E := 4 * kmpsGenBConst k cardS + kmpsGenCatFactor k cardS + 10
+  set E := 4 * kmpsGenBConst k cardS + 10
   have hpow_le (a : ℕ) (ha : a ≤ E * (s + 1)) : 2 ^ a ≤ 2 ^ (E * (s + 1)) :=
     Nat.pow_le_pow_right (by decide) ha
   have hE1 : p.extraBase ≤ 2 ^ (E * (s + 1)) :=
@@ -329,7 +343,7 @@ theorem kmpsGenRegBound_le_two_pow (k cardS : ℕ) :
   have hE4 : n ≤ 2 ^ (E * (s + 1)) := hn.trans (hpow_le _ (by dsimp only [E]; nlinarith))
   have hE5 : 1 ≤ 2 ^ (E * (s + 1)) := Nat.one_le_pow _ _ (by decide)
   have hmul : 2 ^ (E * (s + 1)) * 2 ^ 10 ≤
-      2 ^ ((4 * kmpsGenBConst k cardS + kmpsGenCatFactor k cardS + 20) * (s + 1)) := by
+      2 ^ ((4 * kmpsGenBConst k cardS + 20) * (s + 1)) := by
     rw [← pow_add]
     exact Nat.pow_le_pow_right (by decide) (by dsimp only [E]; nlinarith)
   have hreg : kmpsGenRegBound k cardS n s' c ≤ 1024 * 2 ^ (E * (s + 1)) := by

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSExt
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.NondetStepMachine
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.TreeReach
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSQuery
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Linarith

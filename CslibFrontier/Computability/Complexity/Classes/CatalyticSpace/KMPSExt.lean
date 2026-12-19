@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.GeneralLoop
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSQuery
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Tactic.Space
@@ -732,7 +733,7 @@ theorem reaches_ext_queryAccept {k : ℕ} {State Extra : Type} [Fintype State]
 /-- Linear-in-`s(n)` bit-length bound for the uniform register bound
 `D_c * (c n + 1) + kmpsGenRegBound k cardS n (s n) (c n)`. -/
 theorem kmpsGen_encNat_regBound_le (k cardS : ℕ) {s c : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n) (haddr : ∀ n, c n ≤ 2 ^ s n) :
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (haddr : ∀ n, c n ≤ 2 ^ s n) :
     ∃ C_B : ℕ, ∀ n,
       (encNat (kmpsGenCatFactor k cardS * (c n + 1) +
         kmpsGenRegBound k cardS n (s n) (c n))).length ≤ C_B * (s n + 1) + 1 := by
@@ -741,7 +742,7 @@ theorem kmpsGen_encNat_regBound_le (k cardS : ℕ) {s c : ℕ → ℕ}
   refine ⟨max (D_c + 2) Creg + 4, fun n => ?_⟩
   have h1 : D_c * (c n + 1) ≤ 2 ^ ((D_c + 2) * (s n + 1)) := kmpsGenCatFactor_addr D_c haddr n
   have h2 : kmpsGenRegBound k cardS n (s n) (c n) ≤ 2 ^ (Creg * (s n + 1)) :=
-    hCreg (hlog n) le_rfl (hsc n) (haddr n)
+    hCreg (hlog n) le_rfl (haddr n)
   have hmax1 := Nat.pow_le_pow_right (by decide : 1 ≤ 2)
     (Nat.mul_le_mul_right (s n + 1) (le_max_left (D_c + 2) Creg))
   have hmax2 := Nat.pow_le_pow_right (by decide : 1 ≤ 2)
@@ -787,7 +788,7 @@ theorem reaches_ext_genSLoop {k : ℕ} {State Extra : Type} [Fintype State]
     {solveStep : StepInput (KMPSState × Extra) → StepAction (KMPSState × Extra)}
     {w τ : List Bool} {s c B L : ℕ} {outBit : Bool}
     (hlenτ : τ.length = kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hlog : Nat.log2 w.length ≤ s) (hsc : s ≤ c) (hc : c ≤ 2 ^ s)
+    (hlog : Nat.log2 w.length ≤ c) (hsc : s ≤ c)
     (hB : kmpsGenCatFactor k (Fintype.card State) * (c + 1) +
       kmpsGenRegBound k (Fintype.card State) w.length s c ≤ B)
     (hL : ∀ st : KMPSState, st.Bounded B → (encProd eKMPSState encEx (st, initEx)).length ≤ L)
@@ -845,7 +846,7 @@ theorem reaches_ext_genSLoop {k : ℕ} {State Extra : Type} [Fintype State]
     fun _ c₁ c₂ => KMPSExtReaches encEx extM w L cTot (liftExtCfg initEx c₁) (liftExtCfg initEx c₂)
   obtain ⟨_, inP, catP, _, hcatP, hr⟩ :=
     reaches_genSLoop (isKMPSGenLoopMachine_kmpsGenBaseMachine M eS D_c) (qStep := 0)
-      (outBit := outBit) hlenτ hlog hsc hc hB hval R
+      (outBit := outBit) hlenτ hlog hsc hB hval R
       (fun h => KMPSExtReaches.ofGen initEx hL h)
       (fun h1 h2 => h1.trans h2)
       (fun s' hs' st36 hin36 catMid T hvalMid iStart tStart hlenM hm36 hi36 hc36 hcp36 hp36 hex36

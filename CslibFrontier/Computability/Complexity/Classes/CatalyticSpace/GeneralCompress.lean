@@ -137,11 +137,11 @@ private theorem KMPSCompParamsOk.compOffsets {k : ℕ} {State : Type} [Fintype S
   omega
 
 /-- `kmpsGenParams` satisfies `KMPSCompParamsOk` for any `B ≥ kmpsGenRegBound` and
-`cTot ≥ kmpsGenCatFactor * (c + 1)` whenever `Nat.log2 w.length ≤ s ≤ c ≤ 2 ^ s` and `s' ≤ s`. -/
+`cTot ≥ kmpsGenCatFactor * (c + 1)` whenever `Nat.log2 w.length ≤ c` and `s' ≤ c`. -/
 theorem kmpsGenParams_compOk {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    {w : List Bool} {s' s c B cTot : ℕ}
-    (hlog : Nat.log2 w.length ≤ s) (hs' : s' ≤ s) (hsc : s ≤ c) (hc : c ≤ 2 ^ s)
+    {w : List Bool} {s' c B cTot : ℕ}
+    (hlog : Nat.log2 w.length ≤ c) (hs' : s' ≤ c)
     (hB : kmpsGenRegBound k (Fintype.card State) w.length s' c ≤ B)
     (hcTot : kmpsGenCatFactor k (Fintype.card State) * (c + 1) ≤ cTot) :
     KMPSCompParamsOk M eS w s' c
@@ -155,7 +155,7 @@ theorem kmpsGenParams_compOk {k : ℕ} {State : Type} [Fintype State]
       unfold kmpsGenRegBound at hB; dsimp only at hB; omega
     exact hreg
   extraBase_le_cTot := (kmpsGenParams_extraBase_le (k := k) (cardS := Fintype.card State)
-    (ic := initCleanCode (k := k) eS w.length s' c M.initial) hlog hs' hsc hc).trans hcTot
+    (ic := initCleanCode (k := k) eS w.length s' c M.initial) hlog hs').trans hcTot
 
 /-! ### `kmpsStepComp` mode equations and Euler/bit helpers -/
 

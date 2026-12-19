@@ -1776,7 +1776,7 @@ theorem CPrSPACE_subset_CSPACE_sq {α : Type} {enc : α ↪ List Bool} {s c : �
   let cardS := Fintype.card State
   let D_c := kmpsGenCatFactor k cardS
   let mach := kmpsExtMachine M eS D_c bcpInitExtra bcpSolveStep
-  obtain ⟨C_B, hB_enc⟩ := kmpsGen_encNat_regBound_le k cardS hlog hsc haddr
+  obtain ⟨C_B, hB_enc⟩ := kmpsGen_encNat_regBound_le k cardS hlog haddr
   let DmaxFn (n : ℕ) : ℕ := 2 * (kmpsGenBConst k cardS * (s n + 1)) + 4
   let BFn (n : ℕ) : ℕ := D_c * (c n + 1) + kmpsGenRegBound k cardS n (s n) (c n)
   let LFn (n : ℕ) : ℕ := 2048 * (DmaxFn n + 1) * (C_B * (s n + 1) + 2) + 1024
@@ -1801,16 +1801,16 @@ theorem CPrSPACE_subset_CSPACE_sq {α : Type} {enc : α ↪ List Bool} {s c : �
       let n := (enc a).length
       exact reaches_ext_genSLoop (M := M) (eS := eS) (initEx := bcpInitExtra)
         (encEx := eBCPExtra) (solveStep := bcpSolveStep) (outBit := decide (a ∈ A))
-        hlen (hlog n) (hsc n) (haddr n) le_rfl
+        hlen ((hlog n).trans (hsc n)) (hsc n) le_rfl
         (fun st hBst => (length_bcpState_le hBst (bcpInitExtra_bounded _ _)).trans (hL_bound n))
         (fun τAct hτ => let ⟨T, hV, _, _⟩ := hdec a τAct hτ; ⟨T, hV⟩)
         (fun s' hs' st36 hin36 catMid T hvalMid iStart tStart hlenM hm36 hi36 hc36 hcp36 hp36
             hex36 his36 _ hB36 hsmM htStart heqStart hcntStart => by
-          have hpComp := kmpsGenParams_compOk M eS (hlog n) hs' (hsc n) (haddr n)
-            (kmpsGenRegBound_le_uniform (hlog n) hs' (hsc n) (haddr n)) le_rfl
+          have hpComp := kmpsGenParams_compOk M eS ((hlog n).trans (hsc n)) (hs'.trans (hsc n))
+            (kmpsGenRegBound_le_uniform hs') le_rfl
           have hlPowB : st36.params.lPow ≤ BFn n := by
             have h1 : kmpsGenRegBound k cardS n s' (c n) ≤ BFn n :=
-              kmpsGenRegBound_le_uniform (k := k) (cardS := cardS) (hlog n) hs' (hsc n) (haddr n)
+              kmpsGenRegBound_le_uniform (k := k) (cardS := cardS) hs'
             have h2 : (kmpsGenParams k cardS n s' (c n) 0).lPow ≤
                 kmpsGenRegBound k cardS n s' (c n) := by
               unfold kmpsGenRegBound

@@ -233,26 +233,6 @@ theorem kmpsGenStepComp_inSpace :
 
 /-! ### Startup measurement (`mode 0 → 1 → 2`), parameter loader (`mode 2 → 40`), and locate -/
 
-/-- The initial clean configuration code fits strictly below `ptmWCard`. -/
-private theorem initCleanCode_lt_ptmWCard {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (w : List Bool) (s' c : ℕ) :
-    initCleanCode (k := k) eS w.length s' c M.initial <
-      ptmWCard k (Fintype.card State) w.length s' c := by
-  rw [show initCleanCode (k := k) eS w.length s' c M.initial =
-    encodeCleanCfg eS s' c (catalyticInitNTM M.toNTM w (List.replicate c false)) from
-      (encodeCleanCfg_init eS M.toNTM w (List.replicate c false) s' c).symm]
-  have hcat : IsBinaryCatalytic c (catalyticTape (List.replicate c false)) 0 := by
-    refine ⟨by decide, Nat.cast_nonneg c, fun z => ?_⟩
-    split_ifs with hz
-    · simp [catalyticTape, hz.1, show z.toNat < c by omega]
-    · simp only [catalyticTape]
-      split_ifs with h1
-      · exact List.getElem?_eq_none (by rw [List.length_replicate]; omega)
-      · rfl
-  exact encodeCleanCfg_lt eS (cleanInWindow_init M.toNTM w (List.replicate c false) s')
-    (by simpa [catalyticInitNTM] using hcat)
-
 /-- Phase 0 measurement (`mode 0 → 1 → 2`): from `mach.initCfg w cat`, measures `n = w.length` and
 `cTot = cat.length`, sets `s := sInit.getD (fun _ => 0) w.length` and `c = cTot / D_c - 1`, and
 arrives aligned at `mode = 2` with `pow3 = 1`, `tour.steps = 0`, `inPos = tgtIn = 1`,
@@ -395,27 +375,15 @@ theorem reaches_genInit_params {k : ℕ} {State : Type} [Fintype State]
     KMPSGenReaches mach w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st40 hin cat) ∧
       st40.Bounded B := by
   have hcore := kmpsGenParams_coreOk M eS w s' c B hBreg
-  have hW : ptmWCard k (Fintype.card State) w.length s' c ≤ B := by
-    have := hcore.two_wCard_le_B; dsimp only [kmpsGenParams] at this; omega
-  have hK : 2 ^ (2 * (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1)) ≤ B := by
-    have := hcore.two_kThr_le_B; dsimp only [kmpsGenParams] at this; omega
-  have hb : Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1 ≤ B :=
-    ((Nat.lt_two_pow_self.le).trans hcore.two_pow_b_le).trans hK
-  have hex : c + (c / (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1) + 2) *
-      (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1) ≤ B := by
-    dsimp only [kmpsGenRegBound, kmpsGenParams] at hBreg; omega
-  have hm : c / (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1) + 2 ≤ B :=
-    ((Nat.le_mul_of_pos_right _ hcore.b_pos).trans (Nat.le_add_left _ _)).trans hex
   have hl : 2 ^ Nat.clog 2
       (2 ^ (2 * (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1)) + 1) ≤ B := by
-    dsimp only [kmpsGenRegBound, kmpsGenParams] at hBreg; omega
+    dsimp only [kmpsGenRegBound, kmpsGenParams] at hBreg
+    omega
   exact reaches_stepInitParams M eS false (mach := mach)
     (fun x h2 h4 hi' hc' => (hgen.init_aligned_eq x (by omega) h4 hi' hc').trans
       (by simp [kmpsGenStepInit, show x.state.head.mode ≠ 0 by omega,
         show x.state.head.mode ≠ 1 by omega]))
-    st hmode hi hc hn hs hcc hp3 hsteps0 hB hin hcat hcore.sixtyfour_le_B hcore.pow3_le_B hW hb
-    hK hm (Nat.lt_two_pow_self.le.trans hl) hl (Nat.zero_le _) hex
-    ((initCleanCode_lt_ptmWCard M eS w s' c).le.trans hW)
+    st hmode hi hc hn hs hcc hp3 hsteps0 hB hin hcat hcore.pow3_le_B hl
 
 /-- Phase 1 of initial-configuration location (`modes 33 → 13 → 34`): starts at `v0` (encoded
 initial configuration on `τAct = List.ofFn σ`) and runs backward unwinding for up to `2 * kThr`
@@ -470,7 +438,7 @@ private theorem reaches_genLocateUnwind {k : ℕ} {State : Type} [Fintype State]
       (by simp [kmpsGenStepLocate, hmode, st13])) hB hcat rfl rfl
   have hinit_lt : st33.params.initCode < W := by
     rw [hp.initCode_eq]
-    exact initCleanCode_lt_ptmWCard M eS w s' c
+    exact initCleanCode_lt_ptmWCard (k := k) eS w.length s' c M.initial
   have hnode13 : st13.tour.node ≤ st13.params.wCard := by
     dsimp only [st13]
     rw [hp.wCard_eq]
@@ -797,7 +765,7 @@ theorem reaches_genUnwind_finish {k : ℕ} {State : Type} [Fintype State]
     (hgen : IsKMPSGenLoopMachine M eS (kmpsGenCatFactor k (Fintype.card State)) mach)
     {w τ catMid : List Bool} {s s' c B in51 cat51 : ℕ} {outBit ans' : Bool}
     {tr51 : KMPSTour} {q51 : KMPSQuery} {sr51 : KMPSStream} {pw51 : KMPSPow} {rp51 : KMPSRip}
-    (hlog : Nat.log2 w.length ≤ s) (hs' : s' ≤ s) (hsc : s ≤ c) (hc : c ≤ 2 ^ s)
+    (hs' : s' ≤ s)
     (hB : kmpsGenCatFactor k (Fintype.card State) * (c + 1) +
       kmpsGenRegBound k (Fintype.card State) w.length s c ≤ B)
     (st2 st33 : KMPSState) (hin51 : in51 < w.length + 2)
@@ -824,8 +792,7 @@ theorem reaches_genUnwind_finish {k : ℕ} {State : Type} [Fintype State]
           mode := 51, inPos := in51, tgtIn := in51, catPos := cat51, tgtCat := cat51 },
         comp := { st33.comp with ans := ans' },
         tour := tr51, query := q51, stream := sr51, pow := pw51, rip := rp51 } hin51 catMid
-    (∃ (inP : Fin (w.length + 2)) (catP : ℕ),
-      catP ≤ cTot ∧
+    (∃ (inP : Fin (w.length + 2)) (catP : ℕ), catP ≤ cTot ∧
       KMPSGenReaches mach w B cTot c51
         { state := none, out := some outBit, inPos := inP,
           catTape := catalyticTape τ, catPos := (catP : ℤ) }) ∨
@@ -835,10 +802,10 @@ theorem reaches_genUnwind_finish {k : ℕ} {State : Type} [Fintype State]
       st2'.params.n = w.length ∧ st2'.params.s = s' + 1 ∧ st2'.params.c = c ∧
       st2'.params.pow3 = 1 ∧ st2'.tour.steps = 0 ∧ st2'.Bounded B ∧
       KMPSGenReaches mach w B cTot c51 (kmpsCfg w st2' hin2' τ)) := by
-  intro cTot c51
+  intro cTot _
   have hBreg (r : ℕ) (hr : r ≤ s) :
       kmpsGenRegBound k (Fintype.card State) w.length r c ≤ B :=
-    (kmpsGenRegBound_le_uniform hlog hr hsc hc).trans hB
+    (kmpsGenRegBound_le_uniform hr).trans hB
   obtain ⟨in54, cat54, br54, tr54, bs54, hin54, hcat54, hrUnw, hB54⟩ :=
     hcont in51 cat51 ans' tr51 q51 sr51 pw51 rp51 hin51 hcat51 hB51
   let st54 : KMPSState :=
@@ -885,21 +852,19 @@ theorem reaches_genUnwind_finish {k : ℕ} {State : Type} [Fintype State]
           (Nat.pow_le_pow_right (by decide) (by omega))
       exact h1.trans h3
     have hB2Next : st2Next.Bounded B := by
-      simp only [KMPSState.Bounded, st2Next, st54] at hB54 ⊢
-      omega
+      simp only [KMPSState.Bounded, st2Next, st54] at hB54 ⊢; omega
     exact ⟨hsLt, st2Next, hin54, rfl, rfl, rfl, hcat54, rfl, rfl, rfl, rfl, rfl,
       hB2Next, hrUnw.trans hrNext⟩
 
-/-- Finish a `mode 51` exit from `reaches_genSStage`: unwinds through `hcont` to `mode 54`
-(`τ` restored), then either halts with `out = some outBit` (`sr51.tBit = true`) or advances
-`s' → s' + 1` at aligned `mode = 2` (`sr51.tBit = false`). -/
+/-- Post-solve unwinding and stage exit (`mode 51 → 54 → halt / mode 2`): applies
+`reaches_genUnwind_finish` inside the abstract cost-tracked reachability relation `R`. -/
 private theorem reaches_genSStage_finish {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState}
     (hgen : IsKMPSGenLoopMachine M eS (kmpsGenCatFactor k (Fintype.card State)) mach)
     {w τ catMid : List Bool} {s s' c B qStep q in51 cat51 : ℕ} {outBit ans' : Bool}
     {tr51 : KMPSTour} {q51 : KMPSQuery} {sr51 : KMPSStream} {pw51 : KMPSPow} {rp51 : KMPSRip}
-    (hlog : Nat.log2 w.length ≤ s) (hs' : s' ≤ s) (hsc : s ≤ c) (hc : c ≤ 2 ^ s)
+    (hs' : s' ≤ s)
     (hB : kmpsGenCatFactor k (Fintype.card State) * (c + 1) +
       kmpsGenRegBound k (Fintype.card State) w.length s c ≤ B)
     (R : ℕ → CatalyticStepCfg KMPSState w → CatalyticStepCfg KMPSState w → Prop)
@@ -942,9 +907,9 @@ private theorem reaches_genSStage_finish {k : ℕ} {State : Type} [Fintype State
       st2'.params.n = w.length ∧ st2'.params.s = s' + 1 ∧ st2'.params.c = c ∧
       st2'.params.pow3 = 1 ∧ st2'.tour.steps = 0 ∧ st2'.Bounded B ∧
       R q' (kmpsCfg w st2 hin2 τ) (kmpsCfg w st2' hin2' τ)) := by
-  rcases reaches_genUnwind_finish hgen hlog hs' hsc hc hB st2 st33 hin51 hcont hcat51 hans hsTrue
-      hB51 with ⟨inP, catP, hcatP, hr⟩ |
-      ⟨hsLt, st2', hin2', hm2', hi2', hc2', hcp2', hn2', hs2', hcc2', hp3', hst0', hB2', hr⟩
+  rcases reaches_genUnwind_finish hgen hs' hB st2 st33 hin51 hcont hcat51 hans hsTrue hB51 with
+    ⟨inP, catP, hcatP, hr⟩ |
+    ⟨hsLt, st2', hin2', hm2', hi2', hc2', hcp2', hn2', hs2', hcc2', hp3', hst0', hB2', hr⟩
   · exact Or.inl ⟨q + 0, inP, catP, by omega, hcatP, hTrans hrTo51 (hLift hr)⟩
   · exact Or.inr ⟨hsLt, q + 0, st2', hin2', by omega, hm2', hi2', hc2', hcp2', hn2', hs2', hcc2',
       hp3', hst0', hB2', hTrans hrTo51 (hLift hr)⟩
@@ -960,7 +925,7 @@ private theorem reaches_genSStage {k : ℕ} {State : Type} [Fintype State]
     (hgen : IsKMPSGenLoopMachine M eS (kmpsGenCatFactor k (Fintype.card State)) mach)
     {w τ : List Bool} {s s' c B qStep : ℕ} {outBit : Bool}
     (hlenτ : τ.length = kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hlog : Nat.log2 w.length ≤ s) (hs' : s' ≤ s) (hsc : s ≤ c) (hc : c ≤ 2 ^ s)
+    (hlog : Nat.log2 w.length ≤ c) (hs' : s' ≤ s) (hsc : s ≤ c)
     (hB : kmpsGenCatFactor k (Fintype.card State) * (c + 1) +
       kmpsGenRegBound k (Fintype.card State) w.length s c ≤ B)
     (hval : ∀ τAct : List Bool, τAct.length = c → ∃ T, CatalyticPTMValid M w τAct s c T)
@@ -1023,10 +988,10 @@ private theorem reaches_genSStage {k : ℕ} {State : Type} [Fintype State]
       R q (kmpsCfg w st2 hin2 τ) (kmpsCfg w st2' hin2' τ)) := by
   intro cTot
   have hBreg : kmpsGenRegBound k (Fintype.card State) w.length s' c ≤ B :=
-    (kmpsGenRegBound_le_uniform hlog hs' hsc hc).trans hB
+    (kmpsGenRegBound_le_uniform hs').trans hB
   obtain ⟨hrPar, hB40⟩ := reaches_genInit_params hgen st2 hm2 hi2 hc2 hn2 hs2 hcc2 hp3 hst0
     hBreg hB2 hin2 hcp2
-  have hpOk := kmpsGenParams_compOk M eS hlog hs' hsc hc hBreg le_rfl
+  have hpOk := kmpsGenParams_compOk M eS hlog (hs'.trans hsc) hBreg le_rfl
   obtain ⟨st33, hin33, catMid, hm33, hi33, hc33, hcp33, hp33, hex33, hB33, hlenM, hsmM,
     hrComp, hcont⟩ :=
     reaches_compress_to_solve hgen.toIsKMPSCompMachine _ τ hlenτ hpOk rfl rfl rfl
@@ -1049,10 +1014,10 @@ private theorem reaches_genSStage {k : ℕ} {State : Type} [Fintype State]
       hrSol, hB51⟩ :=
       hSolve st36 hin36 catMid T hvalMid iStart tStart hlenM rfl rfl rfl hcat36 hp33'
         (hp33'.symm ▸ hex33) rfl rfl hB36 (hp33'.symm ▸ hsmM) htStart heqStart hcntStart
-    exact reaches_genSStage_finish hgen hlog hs' hsc hc hB R hLift hTrans st2 st33 hin2 hin51
+    exact reaches_genSStage_finish hgen hs' hB R hLift hTrans st2 st33 hin2 hin51
       hcont (by omega : 0 + q ≤ qStep) hcat51 hans hsTrue
       (hTrans (hLift ((hrPar.trans hrComp).trans hrLoc)) hrSol) hB51
-  · exact reaches_genSStage_finish hgen hlog hs' hsc hc hB R hLift hTrans st2 st33 hin2 hin51
+  · exact reaches_genSStage_finish hgen hs' hB R hLift hTrans st2 st33 hin2 hin51
       hcont (Nat.zero_le _) hcat51 (fun h => by cases h) (fun h => absurd h hne)
       (hLift ((hrPar.trans hrComp).trans hrEsc)) hB51
 
@@ -1065,7 +1030,7 @@ theorem reaches_genSLoop {k : ℕ} {State : Type} [Fintype State]
     (hgen : IsKMPSGenLoopMachine M eS (kmpsGenCatFactor k (Fintype.card State)) mach)
     {w τ : List Bool} {s c B qStep : ℕ} {outBit : Bool}
     (hlenτ : τ.length = kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hlog : Nat.log2 w.length ≤ s) (hsc : s ≤ c) (hc : c ≤ 2 ^ s)
+    (hlog : Nat.log2 w.length ≤ c) (hsc : s ≤ c)
     (hB : kmpsGenCatFactor k (Fintype.card State) * (c + 1) +
       kmpsGenRegBound k (Fintype.card State) w.length s c ≤ B)
     (hval : ∀ τAct : List Bool, τAct.length = c → ∃ T, CatalyticPTMValid M w τAct s c T)
@@ -1117,7 +1082,7 @@ theorem reaches_genSLoop {k : ℕ} {State : Type} [Fintype State]
           catTape := catalyticTape τ, catPos := (catP : ℤ) } := by
   intro cTot
   have hcore0 := kmpsGenParams_coreOk M eS w 0 c B
-    ((kmpsGenRegBound_le_uniform hlog (Nat.zero_le _) hsc hc).trans hB)
+    ((kmpsGenRegBound_le_uniform (Nat.zero_le _)).trans hB)
   obtain ⟨hreachMeas, hB2_0⟩ := reaches_genInit_measure hgen hlenτ
     (kmpsGenCatFactor_recover k (Fintype.card State) c) hcore0.n_add_two_le_B
     (Nat.le_trans (Nat.le_add_right _ _) hB) (Nat.zero_le _) hcore0.sixtyfour_le_B
@@ -1136,14 +1101,14 @@ theorem reaches_genSLoop {k : ℕ} {State : Type} [Fintype State]
     induction rem with
     | zero =>
       intro s' hs' hrem st2 hin2 hm2 hi2 hc2 hcp2 hn2 hs2 hcc2 hp3 hst0 hB2
-      rcases reaches_genSStage hgen hlenτ hlog hs' hsc hc hB hval R hLift hTrans st2 hin2
+      rcases reaches_genSStage hgen hlenτ hlog hs' hsc hB hval R hLift hTrans st2 hin2
           hm2 hi2 hc2 hcp2 hn2 hs2 hcc2 hp3 hst0 hB2 (hSolve s' hs') with
         ⟨q, inP, catP, hq, hcp, hr⟩ | ⟨hsLt, _⟩
       · exact ⟨q, inP, catP, by simpa using hq, hcp, hr⟩
       · omega
     | succ rem ih =>
       intro s' hs' hrem st2 hin2 hm2 hi2 hc2 hcp2 hn2 hs2 hcc2 hp3 hst0 hB2
-      rcases reaches_genSStage hgen hlenτ hlog hs' hsc hc hB hval R hLift hTrans st2 hin2
+      rcases reaches_genSStage hgen hlenτ hlog hs' hsc hB hval R hLift hTrans st2 hin2
           hm2 hi2 hc2 hcp2 hn2 hs2 hcc2 hp3 hst0 hB2 (hSolve s' hs') with
         ⟨q, inP, catP, hq, hcp, hr⟩ |
         ⟨hsLt, q, st2', hin2', hq, hm', hi', hc', hcp', hn', hs', hcc', hp3', hst0', hB', hr⟩

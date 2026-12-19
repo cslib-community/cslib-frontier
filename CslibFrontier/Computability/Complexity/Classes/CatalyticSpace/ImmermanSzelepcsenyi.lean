@@ -986,8 +986,7 @@ private theorem is_genSStage_finish {α : Type} {enc : α ↪ List Bool} {k : �
     {A : Set α} {s c : ℕ → ℕ} (a : α) (τ catMid : List Bool) {s' B L in51 cat51 : ℕ}
     {ans' : Bool} {tr51 : KMPSTour} {q51 : KMPSQuery} {sr51 : KMPSStream}
     {pw51 : KMPSPow} {rp51 : KMPSRip} (st2 st33 : KMPSState) (hin51 : in51 < (enc a).length + 2)
-    (hlog : Nat.log2 (enc a).length ≤ s (enc a).length) (hs' : s' ≤ s (enc a).length)
-    (hsc : s (enc a).length ≤ c (enc a).length) (hc : c (enc a).length ≤ 2 ^ s (enc a).length)
+    (hs' : s' ≤ s (enc a).length)
     (hB : kmpsGenCatFactor k
         (Fintype.card (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)) * (c (enc a).length + 1) +
       kmpsGenRegBound k (Fintype.card (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State))
@@ -1065,7 +1064,7 @@ private theorem is_genSStage_finish {α : Type} {enc : α ↪ List Bool} {k : �
     fun h => kmpsNondetExt_ofGen isInitExtra
       (fun st hBst => (length_isState_le hBst (isInitExtra_bounded B)).trans hL) h
   constructor
-  · rcases reaches_genUnwind_finish hgen hlog hs' hsc hc hB st2 st33 hin51 hcont hcat51
+  · rcases reaches_genUnwind_finish hgen hs' hB st2 st33 hin51 hcont hcat51
         (outBit := ans') (fun _ => rfl) hsTrue hB51 with
       ⟨inP, catP, hcatP, hr⟩ |
       ⟨hsLt, st2', hin2', hm2', hi2', hc2', hcp2', hn2', hs2', hcc2', hp3', hst0', hB2', hr⟩
@@ -1075,7 +1074,7 @@ private theorem is_genSStage_finish {α : Type} {enc : α ↪ List Bool} {k : �
     · exact (hLift hr).1.bind fun _ hEq =>
         hEq ▸ (hNext hsLt st2' hin2' hm2' hi2' hc2' hcp2' hn2' hs2' hcc2' hp3' hst0' hB2').1
   · intro hok haA
-    rcases reaches_genUnwind_finish hgen hlog hs' hsc hc hB st2 st33 hin51 hcont hcat51
+    rcases reaches_genUnwind_finish hgen hs' hB st2 st33 hin51 hcont hcat51
         (outBit := true) hok hsTrue hB51 with
       ⟨_, _, _, hr⟩ |
       ⟨hsLt, st2', hin2', hm2', hi2', hc2', hcp2', hn2', hs2', hcc2', hp3', hst0', hB2', hr⟩
@@ -1098,7 +1097,7 @@ private theorem is_genSStage {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Sta
     (hlenτ : τ.length = kmpsGenCatFactor k
       (Fintype.card (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)) * (c (enc a).length + 1))
     (hlog : Nat.log2 (enc a).length ≤ s (enc a).length) (hs' : s' ≤ s (enc a).length)
-    (hsc : s (enc a).length ≤ c (enc a).length) (hc : c (enc a).length ≤ 2 ^ s (enc a).length)
+    (hsc : s (enc a).length ≤ c (enc a).length)
     (hB : kmpsGenCatFactor k
         (Fintype.card (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)) * (c (enc a).length + 1) +
       kmpsGenRegBound k (Fintype.card (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State))
@@ -1154,10 +1153,10 @@ private theorem is_genSStage {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Sta
       NondetExists (isMach M eS) w (liftExtCfg isInitExtra c₁) (liftExtCfg isInitExtra c₂) :=
     fun h => kmpsNondetExt_ofGen isInitExtra
       (fun st hBst => (length_isState_le hBst (isInitExtra_bounded B)).trans hL) h
-  have hBreg := (kmpsGenRegBound_le_uniform (k := k) (cardS := cardS) hlog hs' hsc hc).trans hB
+  have hBreg := (kmpsGenRegBound_le_uniform (k := k) (cardS := cardS) hs').trans hB
   obtain ⟨hrPar, hB40⟩ := reaches_genInit_params hgen st2 hm2 hi2 hc2 hn2 hs2 hcc2 hp3 hst0
     hBreg hB2 hin2 hcp2
-  have hpOk := kmpsGenParams_compOk M eS hlog hs' hsc hc hBreg le_rfl
+  have hpOk := kmpsGenParams_compOk M eS (hlog.trans hsc) (hs'.trans hsc) hBreg le_rfl
   obtain ⟨st33, hin33, catMid, hm33, hi33, hc33, hcp33, hp33, hex33, hB33, hlenM, hsmM,
     hrComp, hcont⟩ :=
     reaches_compress_to_solve hgen.toIsKMPSCompMachine _ τ hlenτ hpOk rfl rfl rfl
@@ -1196,7 +1195,7 @@ private theorem is_genSStage {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Sta
     refine ⟨hrPreTo.bind fun _ hEq => hEq ▸ hSolTo.bind fun cfg h51 => ?_, fun haA => ?_⟩
     · obtain ⟨in51, cat51, ans', tb', tr51, q51, hin51, hcat51, ⟨hEsc, hAns⟩, hcfg, hB51⟩ := h51
       rw [hcfg]
-      exact (is_genSStage_finish ntm eS a τ catMid st2 st33 hin51 hlog hs' hsc hc hB hL hcont
+      exact (is_genSStage_finish ntm eS a τ catMid st2 st33 hin51 hs' hB hL hcont
         hcat51 (fun hsEq => by
           cases tb' with
           | true => rfl
@@ -1217,7 +1216,7 @@ private theorem is_genSStage {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Sta
           hrSol htbSn haOk
         obtain ⟨rfl, rfl⟩ := hEq tb1 a1 hP
         obtain ⟨cE, h1, h2, hrF⟩ :=
-          (is_genSStage_finish ntm eS a τ catMid st2 st33 hin51 hlog hs' hsc hc hB hL hcont
+          (is_genSStage_finish ntm eS a τ catMid st2 st33 hin51 hs' hB hL hcont
             hcat51 htbSn hB51 (fun _ => haA) hNext).2 haOk haA
         exact ⟨cE, h1, h2, (hrPreEx.trans hrSol).trans hrF⟩
       by_cases hnoEsc : ∀ u ∈ reachFinset C iStart st36.params.kThr,
@@ -1234,7 +1233,7 @@ private theorem is_genSStage {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Sta
           (fun hsEq => absurd (hnoEscAtSn hsEq huR) hne2) (fun h => by cases h)
   · obtain ⟨hrPreTo, hrPreEx⟩ := hLift ((hrPar.trans hrComp).trans hrEsc)
     obtain ⟨hFTo, hFEx⟩ :=
-      is_genSStage_finish ntm eS a τ catMid st2 st33 hin51 hlog hs' hsc hc hB hL hcont
+      is_genSStage_finish ntm eS a τ catMid st2 st33 hin51 hs' hB hL hcont
         hcat51 (fun hsEq => absurd hsEq hne) hB51 (fun h => by cases h) hNext
     exact ⟨hrPreTo.bind fun _ hEq => hEq ▸ hFTo,
       fun haA => let ⟨cE, h1, h2, hrF⟩ := hFEx (fun h => by cases h) haA
@@ -1254,7 +1253,7 @@ private theorem is_genSLoop {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Stat
     (hlenτ : τ.length = kmpsGenCatFactor k
       (Fintype.card (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)) * (c (enc a).length + 1))
     (hlog : Nat.log2 (enc a).length ≤ s (enc a).length)
-    (hsc : s (enc a).length ≤ c (enc a).length) (hc : c (enc a).length ≤ 2 ^ s (enc a).length)
+    (hsc : s (enc a).length ≤ c (enc a).length)
     (hB : kmpsGenCatFactor k
         (Fintype.card (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)) * (c (enc a).length + 1) +
       kmpsGenRegBound k (Fintype.card (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State))
@@ -1289,14 +1288,14 @@ private theorem is_genSLoop {α : Type} {enc : α ↪ List Bool} {k : ℕ} {Stat
     induction rem with
     | zero =>
       intro s' hs' hrem
-      exact is_genSStage ntm eS hdec a τ hlenτ hlog hs' hsc hc hB hL
+      exact is_genSStage ntm eS hdec a τ hlenτ hlog hs' hsc hB hL
         (fun hlt => by dsimp only [sn, w] at hs' hrem; omega)
     | succ rem ih =>
       intro s' hs' hrem
-      exact is_genSStage ntm eS hdec a τ hlenτ hlog hs' hsc hc hB hL
+      exact is_genSStage ntm eS hdec a τ hlenτ hlog hs' hsc hB hL
         (fun hlt => ih (s' + 1) hlt (by omega))
   have hcore0 := kmpsGenParams_coreOk M eS w 0 cn B
-    ((kmpsGenRegBound_le_uniform hlog (Nat.zero_le _) hsc hc).trans hB)
+    ((kmpsGenRegBound_le_uniform (Nat.zero_le _)).trans hB)
   obtain ⟨hrMeas, hB2_0⟩ := reaches_genInit_measure hgen hlenτ (kmpsGenCatFactor_recover k cardS cn)
     hcore0.n_add_two_le_B (Nat.le_trans (Nat.le_add_right _ _) hB) (Nat.zero_le _)
     hcore0.sixtyfour_le_B
@@ -1331,7 +1330,7 @@ theorem coCNSPACE_subset_CNSPACE {α : Type} {enc : α ↪ List Bool} {s c : ℕ
   let cardS := Fintype.card (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)
   let D_c := kmpsGenCatFactor k cardS
   let mach := isMach M eS
-  obtain ⟨C_B, hB_enc⟩ := kmpsGen_encNat_regBound_le k cardS hlog hsc haddr
+  obtain ⟨C_B, hB_enc⟩ := kmpsGen_encNat_regBound_le k cardS hlog haddr
   let BFn (n : ℕ) : ℕ := D_c * (c n + 1) + kmpsGenRegBound k cardS n (s n) (c n)
   let LFn (n : ℕ) : ℕ := 2048 * ((C_B + 1) * (s n + 1) + 2) + 1024
   have hL_bound (n : ℕ) : 2048 * ((encNat (BFn n)).length + 1) + 1024 ≤ LFn n := by
@@ -1354,7 +1353,7 @@ theorem coCNSPACE_subset_CNSPACE {α : Type} {enc : α ↪ List Bool} {s c : ℕ
       (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ (by dsimp only [LFn]; nlinarith))))
     (fun a τ hlen => by
       let n := (enc a).length
-      obtain ⟨⟨T, hTo⟩, hEx⟩ := is_genSLoop ntm eS hdec a τ hlen (hlog n) (hsc n) (haddr n)
+      obtain ⟨⟨T, hTo⟩, hEx⟩ := is_genSLoop ntm eS hdec a τ hlen (hlog n) (hsc n)
         le_rfl (hL_bound n)
       obtain ⟨hpre, hterm⟩ := hTo.to_runBits fun _ h => ⟨h.1, h.2.1⟩
       refine ⟨T, fun bs hbs =>

@@ -8,7 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Theorem7Stream
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.CPrL
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
+public import CslibFrontier.Computability.Complexity.Classes.Promise.Space
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatWalkOracles
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.OracleStepMachine
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Theorem7Stream
 import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Linarith
 
@@ -102,7 +108,7 @@ private theorem mem_CSPACEWithPromiseOracle_kmpsThm7 {α : Type} {k : ℕ} {Stat
       obtain ⟨qTot, inP, catP, _, _, hR⟩ := reaches_genSLoop
         (isKMPSGenLoopMachine_kmpsThm7Base M eS none) (w := w) (τ := τ) (s := s w.length)
         (c := c w.length) (B := B) (qStep := 2) (outBit := open scoped Classical in decide (a ∈ A))
-        hτ (hlog w.length) (hsc w.length) (hc w.length) le_rfl (hval a) R
+        hτ ((hlog w.length).trans (hsc w.length)) (hsc w.length) le_rfl (hval a) R
         (fun hgen ans₁ q₁ => ⟨ans₁, by simpa using OracleKMPSReaches.ofGen (Nat.zero_le qLen) hgen⟩)
         (fun h₁ h₂ ans₁ q₁ => by
           obtain ⟨ans₂, hr₁⟩ := h₁ ans₁ q₁
@@ -111,15 +117,15 @@ private theorem mem_CSPACEWithPromiseOracle_kmpsThm7 {α : Type} {k : ℕ} {Stat
         (fun s' hs' st36 hin36 catMid Tm hvalM iStart tStart hlenM hm36 hi36 hc36 hcp36 hp36 hex36
             hiSt htBit hB36 hsmM htStart heqStart hcntStart => by
           have hcore := kmpsGenParams_coreOk M eS w s' (c w.length) B
-            (kmpsGenRegBound_le_uniform (hlog w.length) hs' (hsc w.length) (hc w.length))
-          have hcomp := kmpsGenParams_compOk M eS (hlog w.length) hs' (hsc w.length) (hc w.length)
-            (kmpsGenRegBound_le_uniform (hlog w.length) hs' (hsc w.length) (hc w.length)) le_rfl
+            (kmpsGenRegBound_le_uniform hs')
+          have hcomp := kmpsGenParams_compOk M eS ((hlog w.length).trans (hsc w.length))
+            (hs'.trans (hsc w.length)) (kmpsGenRegBound_le_uniform hs') le_rfl
           have hcert' := hcert a s' hs' (catSlice catMid st36.comp.actOff (c w.length))
             st36.params.kThr (hp36.symm ▸ hcore.kThr_ge) hsmM iStart tStart Tm hvalM htStart
             heqStart hcntStart oracle hadm
           have hqLe : matWalkQueryLen st36.params.kThr ≤ qLen := by
             rw [hp36]
-            exact hQlen (hlog w.length) hs' (hsc w.length) (hc w.length)
+            exact hQlen (hlog w.length) hs' (hc w.length)
           exact reaches_thm7_twoQuery (M := M) (eS := eS) (safeReply := safeReply) (w := w)
             (catMid := catMid) (oracle := oracle) (s' := s') (s := s w.length)
             (c := c w.length) (B := B) (cTot := cTot) (qLen := qLen)
@@ -135,7 +141,7 @@ private theorem mem_CSPACEWithPromiseOracle_kmpsThm7 {α : Type} {k : ℕ} {Stat
       refine ⟨T, fun t ht => ?_, fun t ht => ?_, hQbuf, by rw [hEnd]; rfl, by rw [hEnd]; rfl,
         by rw [hEnd]; rfl⟩
       · obtain ⟨st, hst, hout, hBt⟩ := hRunB t ht
-        exact ⟨st, hst, hout, hEncLen (hlog w.length) (hsc w.length) (hc w.length) hBt⟩
+        exact ⟨st, hst, hout, hEncLen (hlog w.length) (hc w.length) hBt⟩
       · obtain ⟨h0, h1⟩ := hPos t ht
         exact ⟨(by omega : (-1 : ℤ) ≤ 0).trans h0, h1⟩
   refine ⟨D * (C_L + 1), D_c, D_q,
@@ -187,14 +193,13 @@ private theorem mem_CSPACEWithSinglePromiseOracleQuery_kmpsThm7 {α : Type} {k :
     haddr fun a τ hτ oracle => by
       obtain ⟨inP, catP, σ, K, iStart, tStart, Tm, hvalM, ans2, hK, hsm, htStart, heqStart,
         hcntStart, hcatP, T, hEnd, hRunB, hPos, hQbuf⟩ :=
-        reaches_thm7_singleQuery_run M eS s oracle hτ (hlog (enc a).length) (hsc (enc a).length)
-          (hc (enc a).length) (hval a)
-          (hQlen (hlog (enc a).length) le_rfl (hsc (enc a).length) (hc (enc a).length))
+        reaches_thm7_singleQuery_run M eS s oracle hτ
+          ((hlog (enc a).length).trans (hsc (enc a).length)) (hsc (enc a).length) (hval a)
+          (hQlen (hlog (enc a).length) le_rfl (hc (enc a).length))
       refine ⟨T, fun t ht => ?_, fun t ht => ?_, hQbuf, by rw [hEnd]; exact le_rfl,
         by rw [hEnd]; rfl, by rw [hEnd]; rfl, fun hadm => ?_⟩
       · obtain ⟨st, hst, hout, hBt⟩ := hRunB t ht
-        exact ⟨st, hst, hout, hEncLen (hlog (enc a).length) (hsc (enc a).length)
-          (hc (enc a).length) hBt⟩
+        exact ⟨st, hst, hout, hEncLen (hlog (enc a).length) (hc (enc a).length) hBt⟩
       · obtain ⟨h0, h1⟩ := hPos t ht
         exact ⟨(by omega : (-1 : ℤ) ≤ 0).trans h0, h1⟩
       · rw [hEnd]
