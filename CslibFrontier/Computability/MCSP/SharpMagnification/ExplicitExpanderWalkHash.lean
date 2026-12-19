@@ -27,12 +27,13 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Explicit Expander-Walk Linear `B₂` Hash Steps toward `#14011`
+# Explicit Expander-Walk Linear `B₂` Hash Family
 
-Intermediate hash-construction steps toward `#14011` (after Chen, Li, and Yang, CCC 2022 /
-ECCC TR22-086, Construction 4 and Lemma 3.5; `#14011` stays open until the asymptotic magnification
-endpoints land). This module lifts the fixed-length expander-walk hash of `ExpanderWalkHash.lean`
-to a uniform, explicitly binary-seeded, polynomial-time computable `AlmostUniversalHashB2` family:
+Explicit binary-seeded expander-walk linear `B₂` hash construction after Chen, Li, and Yang
+(CCC 2022 / ECCC TR22-086, Construction 4 and Lemma 3.5), used by `AsymptoticHash.lean` and
+`AsymptoticMagnification.lean`. This module lifts the fixed-length expander-walk hash of
+`ExpanderWalkHash.lean` to a uniform, explicitly binary-seeded, polynomial-time computable
+`AlmostUniversalHashB2` family:
 
 1. **Explicit binary-seeded hash families (`ExplicitHashB2`):**
    Specializes `AlmostUniversalHashB2` to concrete binary seeds `BitString s`, closed under
@@ -574,7 +575,7 @@ theorem computableInPolyTime_expwHashEval :
 
 /-- Mask bit-string associated to a vertex `v : ZMod (2 ^ w) × ZMod (2 ^ w)` of the powering
 space. -/
-@[expose] def expwVertexMask (n : ℕ)
+private def expwVertexMask (n : ℕ)
     (v : ZMod (2 ^ smallBiasDegree n 10) × ZMod (2 ^ smallBiasDegree n 10)) : BitString n :=
   let w := smallBiasDegree n 10
   ofList n (poweringWord (fieldTable w) n (lowBits w v.1.val) (lowBits w v.2.val))
@@ -747,12 +748,11 @@ theorem ofList_expwHashEval_eq_eval_exp {n ℓ : ℕ} (hℓ : 1 ≤ ℓ)
       ((explicitExpanderWalkHashB2Exp n ℓ hℓ).circuit s).eval fullInterpretation x :=
   ofList_expwHashEval_eq_eval hℓ s x
 
-/-- Intermediate step toward `#14011` (after Chen–Li–Yang, CCC 2022 / ECCC TR22-086, Construction 4
-and Lemma 3.5; not registered as a standalone cited endpoint): for any output-length schedule
-`ℓ : ℕ → ℕ` with `∀ᶠ n, 1 ≤ ℓ n`, `explicitExpanderWalkHashB2Exp` provides an explicitly
-binary-seeded `ExplicitHashB2` family of circuit size `n * ℓ n + 1`, collision probability
-`exp (-ℓ n / 20480)`, seed length `O(log n + ℓ n)`, and uniform polynomial-time evaluation via
-`expwHashEval`. -/
+/-- Uniform explicit expander-walk linear `B₂` hash family (after Chen–Li–Yang, CCC 2022 / ECCC
+TR22-086, Construction 4 and Lemma 3.5): for any output-length schedule `ℓ : ℕ → ℕ` with
+`∀ᶠ n, 1 ≤ ℓ n`, `explicitExpanderWalkHashB2Exp` provides an explicitly binary-seeded
+`ExplicitHashB2` family of circuit size `n * ℓ n + 1`, collision probability `exp (-ℓ n / 20480)`,
+seed length `O(log n + ℓ n)`, and uniform polynomial-time evaluation via `expwHashEval`. -/
 theorem explicitExpanderWalkHashB2_asymptotic_step {ℓ : ℕ → ℕ}
     (hℓ : ∀ᶠ n in Filter.atTop, 1 ≤ ℓ n) :
     ComputableInPolyTime

@@ -18,8 +18,9 @@ import Mathlib.Tactic.NormNum
 
 Verifies concrete admitted parameter regimes with collision / union-bound error strictly less than
 `1` for the fixed-length CLY22 steps, including the polylogarithmic-seed threshold, together with
-executable checks and concrete non-vacuity witnesses for the explicit binary-seeded hash steps
-toward `#14011`:
+executable checks and concrete/asymptotic non-vacuity witnesses for the explicit binary-seeded hash
+family (`AsymptoticHash.lean`) and asymptotic magnification theorems
+(`AsymptoticMagnification.lean`):
 
 1. `exists_moderateHashB2` (`HighGirthDetector.lean`) at `n = 210, m = 42, b = 60, d = 10, g = 3,
    r = 10`: output length `m + b = 102 < 210 = n` and collision bound `1 / 201 + exp (-10 / 7) < 1`.
@@ -39,10 +40,8 @@ toward `#14011`:
    `expwHashEval`, `feistelWalkPermEval`, and `kwiseBitsCoordEval`, plus concrete and asymptotic
    non-vacuity checks for `clyFinalHashB2` and `clyFinalHashB2_asymptotic_step` at
    `n = 2 ^ (2 ^ 15)` (`L = 32768`, `LL = 15`, `ℓ = 55924`).
-6. Executable checks (`clyPaddedLen`, `clyDecodeTuple`, `clyObstructionDecider`), concrete
-   `1/5`-exponent padding checks (`nthRoot_five_clyPaddedLen`,
-   `two_pow_mul_nthRoot_clyPaddedLen_le`, `lt_two_pow_of_clyPaddedLen_eq`), and asymptotic
-   sparsity-schedule non-vacuity checks for CLY22 Theorems 4.1 and 4.5.
+6. Executable check for `clyPaddedLen` and asymptotic sparsity-schedule non-vacuity witness for
+   Theorems 4.1 and 4.5 (`AsymptoticMagnification.lean`).
 -/
 
 set_option linter.privateModule false
@@ -354,7 +353,7 @@ example (n : ℕ) (hn : n = 2 ^ 32768) :
     norm_num
     exact he.trans_le (Real.exp_le_exp.mpr (by norm_num))
 
-/-! ### Explicit binary-seeded hash steps (`#14011`) -/
+/-! ### Explicit binary-seeded hash family and asymptotic magnification -/
 
 -- 7. Executable deterministic greedy high-girth edge list (`m = 10, d = 2, g = 3, E = 5`).
 example :
@@ -466,76 +465,50 @@ example :
   have h := clyFinalHashB2_asymptotic_step hℓ
   exact ⟨h.1, h.2.1⟩
 
--- 14. Kernel (`decide`) executable check for `clyPaddedLen`.
-example : clyPaddedLen 1 (2 ^ 16) = 32768 := by decide
-
--- 15. Kernel (`decide`) executable check for `clyDecodeTuple` on a framed bit string.
+-- 14. Executable kernel check for `clyPaddedLen` and `nthRoot_five_clyPaddedLen`.
 example :
-    clyDecodeTuple
-        (delimit (clyHeader 42 7 [true, false, true] ++ [false, true]) ++ [false, false]) =
-      ((42, 7), ([true, false, true], [false, true])) := by decide
-
--- 16. `clyObstructionDecider` accepts a framed hash image of a `true`-labeled pair, rejects
--- a mismatched hash image, and rejects out-of-bounds `n > N_ub`.
-example :
-    let pairs : ℕ → List (List Bool × Bool) := fun _ =>
-      [([true, false, true, false], true), ([false, false, false, false], false)]
-    let v : List Bool := [false, true]
-    let hHit := clyFinalHashEval 4 2 v [true, false, true, false]
-    let hMiss := true :: hHit
-    let wHit := delimit (clyHeader 4 2 v ++ hHit) ++ [false]
-    let wMiss := delimit (clyHeader 4 2 v ++ hMiss) ++ [false]
-    clyObstructionDecider pairs (fun _ => 4) wHit = true ∧
-      clyObstructionDecider pairs (fun _ => 4) wMiss = false ∧
-      clyObstructionDecider pairs (fun _ => 3) wHit = false := by
-  intro pairs v hHit hMiss wHit wMiss
-  have hne : hHit ≠ hMiss := fun h => by
-    have := congrArg List.length h
-    simp [hMiss] at this
+    clyPaddedLen 1 (2 ^ 4) = 32 ∧
+    Nat.nthRoot 5 (clyPaddedLen 1 (2 ^ 4)) = 2 ∧
+    clyPaddedLen 2 (2 ^ 12) = 243 := by
   refine ⟨?_, ?_, ?_⟩
-  · simp [clyObstructionDecider, wHit, clyDecodeTuple_delimit, pairs, hHit]
-  · simp [clyObstructionDecider, wMiss, clyDecodeTuple_delimit, pairs, hHit, hne]
-  · simp [clyObstructionDecider, wHit, clyDecodeTuple_delimit]
+  · rw [clyPaddedLen_eq]
+    decide
+  · rw [nthRoot_five_clyPaddedLen]
+    decide
+  · rw [clyPaddedLen_eq]
+    decide
 
--- 17. Concrete check of `nthRoot_five_clyPaddedLen`, `two_pow_mul_nthRoot_clyPaddedLen_le`, and
--- `lt_two_pow_of_clyPaddedLen_eq` at `c = 2`, `n = 2 ^ 32`.
-example :
-    Nat.nthRoot 5 (clyPaddedLen 2 (2 ^ 32)) = 8 ∧
-    2 ^ (2 * Nat.nthRoot 5 (clyPaddedLen 2 (2 ^ 32))) ≤ Nat.sqrt (2 ^ 32) ∧
-    2 ^ 32 < 2 ^ (2 * 2 * (Nat.nthRoot 5 (clyPaddedLen 2 (2 ^ 32)) + 1)) := by
-  refine ⟨?_, two_pow_mul_nthRoot_clyPaddedLen_le (by decide),
-    lt_two_pow_of_clyPaddedLen_eq (by decide) rfl⟩
-  rw [nthRoot_five_clyPaddedLen]
-  decide
-
--- 18. Non-vacuity of the asymptotic sparsity schedule for CLY22 Theorems 4.1 and 4.5.
+-- 15. Asymptotic sparsity-schedule non-vacuity witness for Theorems 4.1 and 4.5:
+-- `s n := clyPolylogMaxOutputLength n / 81920` eventually satisfies both
+-- `1 ≤ s n ∧ 61440 * s n ≤ clyPolylogMaxOutputLength n` and
+-- `1 ≤ s n ∧ 81920 * s n ≤ clyPolylogMaxOutputLength n`.
 example :
     let s : ℕ → ℕ := fun n => clyPolylogMaxOutputLength n / 81920
-    ∀ᶠ n in Filter.atTop,
-      1 ≤ s n ∧
-      61440 * s n ≤ clyPolylogMaxOutputLength n ∧
-      81920 * s n ≤ clyPolylogMaxOutputLength n := by
+    (∀ᶠ n in Filter.atTop, 1 ≤ s n ∧ 61440 * s n ≤ clyPolylogMaxOutputLength n) ∧
+    (∀ᶠ n in Filter.atTop, 1 ≤ s n ∧ 81920 * s n ≤ clyPolylogMaxOutputLength n) := by
   intro s
-  have hpow : ∀ᶠ L in Filter.atTop, 81920 * 1280 * L ≤ L ^ 2 := by
-    filter_upwards [Filter.eventually_ge_atTop (81920 * 1280)] with L hL
-    have : (81920 * 1280) * L ≤ L * L := Nat.mul_le_mul_right L hL
-    simpa [sq, mul_assoc] using this
-  obtain ⟨L₀, hL₀⟩ := Filter.eventually_atTop.mp hpow
-  filter_upwards [Filter.eventually_ge_atTop (2 ^ max L₀ 16)] with n hn
-  have hL : max L₀ 16 ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) hn
-  have hL16 : 16 ≤ Nat.log 2 n := (le_max_right _ _).trans hL
-  have hLL_pos : 0 < Nat.log 2 (Nat.log 2 n) := Nat.log_pos (by decide) (by omega)
-  have hLL_le : Nat.log 2 (Nat.log 2 n) ≤ Nat.log 2 n := Nat.log_le_self 2 _
-  have hmax_ge : 81920 ≤ clyPolylogMaxOutputLength n := by
-    unfold clyPolylogMaxOutputLength
-    refine (Nat.le_div_iff_mul_le (by positivity)).mpr ?_
-    have h1 := hL₀ (Nat.log 2 n) ((le_max_left _ _).trans hL)
-    have h2 : 81920 * (1280 * Nat.log 2 (Nat.log 2 n)) ≤ 81920 * 1280 * Nat.log 2 n := by
-      rw [← mul_assoc]
-      exact Nat.mul_le_mul_left _ hLL_le
-    exact h2.trans h1
-  have hs1 : 1 ≤ s n := Nat.div_pos hmax_ge (by decide)
-  have h81920 : 81920 * s n ≤ clyPolylogMaxOutputLength n := Nat.mul_div_le _ _
-  exact ⟨hs1, by omega, h81920⟩
+  have hbound : ∀ᶠ n in Filter.atTop, 1 ≤ s n ∧ 81920 * s n ≤ clyPolylogMaxOutputLength n := by
+    let k : ℕ := 2 ^ 32
+    filter_upwards [Filter.eventually_ge_atTop (2 ^ k)] with n hn
+    have hL : k ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) hn
+    clear hn
+    have hLL : 32 ≤ Nat.log 2 (Nat.log 2 n) :=
+      Nat.le_log_of_pow_le (by decide) hL
+    have hpow : 104857600 * Nat.log 2 (Nat.log 2 n) ≤ Nat.log 2 n := by
+      have grow (m : ℕ) (hm : 32 ≤ m) : 104857600 * m ≤ 2 ^ m := by
+        induction m, hm using Nat.le_induction with
+        | base => decide
+        | succ m _ ih => rw [pow_succ]; omega
+      exact (grow _ hLL).trans (Nat.pow_log_le_self _ (by omega))
+    have h81920 : 81920 ≤ clyPolylogMaxOutputLength n := by
+      change 81920 ≤ (Nat.log 2 n) ^ 2 / (1280 * Nat.log 2 (Nat.log 2 n))
+      have hLL_pos : 0 < 1280 * Nat.log 2 (Nat.log 2 n) := by omega
+      exact (Nat.le_div_iff_mul_le hLL_pos).mpr (by
+        have h1 : 81920 * (1280 * Nat.log 2 (Nat.log 2 n)) =
+            104857600 * Nat.log 2 (Nat.log 2 n) := by ring
+        have h2 : Nat.log 2 n ≤ (Nat.log 2 n) ^ 2 := Nat.le_self_pow (by decide) _
+        omega)
+    refine ⟨(Nat.le_div_iff_mul_le (by decide)).mpr (by omega), Nat.mul_div_le _ _⟩
+  exact ⟨hbound.mono fun _ ⟨h1, h2⟩ => ⟨h1, by omega⟩, hbound⟩
 
 end CslibFrontierTests.Computability.MCSP.SharpMagnification

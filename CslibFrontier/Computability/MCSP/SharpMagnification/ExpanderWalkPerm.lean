@@ -53,8 +53,6 @@ literal `1 / 5` exponent in CLY22 Theorems 3.9, 4.1, and 4.5.
 * `Cslib.MCSP.SharpMagnification.expanderWalkPerm_event_prob_le`: general expander-walk
   amplification bound for any permutation family whose forward and inverse single-step action on
   `V` is `δ`-close to uniform.
-* `Cslib.MCSP.SharpMagnification.feistel3_symm_eq_conj`: inverse symmetry of 3-round Feistel over
-  any additive group.
 * `Cslib.MCSP.SharpMagnification.vertexFeistelPerm_tuple_dist_le`: single-step forward and inverse
   `k`-tuple statistical distance bound for `vertexFeistelPerm`.
 * `Cslib.MCSP.SharpMagnification.feistelWalkPerm_eulerian_prob_le`: Eulerian miss bound for
@@ -89,32 +87,25 @@ section ExpanderWalkPermCore
 variable {S D V : Type*}
 
 /-- Action of a permutation `σ : Equiv.Perm D` on `k`-tuples of distinct elements `Fin k ↪ D`. -/
-@[expose] def embPerm {k : ℕ} {D : Type*} (σ : Equiv.Perm D) : Equiv.Perm (Fin k ↪ D) where
+private def embPerm {k : ℕ} {D : Type*} (σ : Equiv.Perm D) : Equiv.Perm (Fin k ↪ D) where
   toFun y := y.trans σ.toEmbedding
   invFun y := y.trans σ.symm.toEmbedding
-  left_inv y := by ext i; simp
-  right_inv y := by ext i; simp
+  left_inv y := by
+    ext i
+    simp
+  right_inv y := by
+    ext i
+    simp
 
-/-- Applying `embPerm σ` composes the embedding with `σ`. -/
-@[simp, scoped grind =]
-theorem embPerm_apply {k : ℕ} {D : Type*} (σ : Equiv.Perm D) (y : Fin k ↪ D) :
+private theorem embPerm_apply {k : ℕ} {D : Type*} (σ : Equiv.Perm D) (y : Fin k ↪ D) :
     embPerm σ y = y.trans σ.toEmbedding := rfl
 
-/-- The inverse of `embPerm σ` is `embPerm σ.symm`. -/
-@[simp, scoped grind =]
-theorem embPerm_symm {k : ℕ} {D : Type*} (σ : Equiv.Perm D) :
-    (embPerm (k := k) σ).symm = embPerm σ.symm := rfl
-
-/-- `embPerm` preserves permutation composition. -/
-@[simp, scoped grind =]
-theorem embPerm_mul {k : ℕ} {D : Type*} (σ₁ σ₂ : Equiv.Perm D) :
+private theorem embPerm_mul {k : ℕ} {D : Type*} (σ₁ σ₂ : Equiv.Perm D) :
     embPerm (k := k) (σ₁ * σ₂) = embPerm σ₁ * embPerm σ₂ := by
   ext y i
   rfl
 
-/-- `embPerm` sends the identity permutation to the identity. -/
-@[simp, scoped grind =]
-theorem embPerm_one {k : ℕ} {D : Type*} : embPerm (k := k) (1 : Equiv.Perm D) = 1 := by
+private theorem embPerm_one {k : ℕ} {D : Type*} : embPerm (k := k) (1 : Equiv.Perm D) = 1 := by
   ext y i
   rfl
 
@@ -627,65 +618,9 @@ theorem expanderWalkPerm_event_prob_le [Fintype S] [Nonempty S] [Fintype D] [Non
 
 end ExpanderWalkPermCore
 
-/-! ### Section 2: 3-round Feistel inverse symmetry & modular chunk decoding -/
+/-! ### Section 2: Modular chunk decoding for Feistel keys -/
 
-section FeistelInverseAndChunks
-
-/-- **3-round Feistel inverse symmetry:** over any additive group `G`, the inverse of
-`feistel3 f₁ f₂ f₃` equals `feistel3 (-f₃) (-f₂) (-f₁)` conjugated by `Equiv.prodComm`. -/
-theorem feistel3_symm_eq_conj {G : Type*} [AddGroup G] (f₁ f₂ f₃ : G → G) :
-    (feistel3 f₁ f₂ f₃).symm =
-      (Equiv.prodComm G G).trans ((feistel3 (-f₃) (-f₂) (-f₁)).trans (Equiv.prodComm G G)) := by
-  ext ⟨v, w⟩ <;> simp [feistel3_apply, feistel3_symm_apply, sub_eq_add_neg]
-
-/-- Negating the coefficient vector negates `polynomialHash`. -/
-private theorem polynomialHash_neg {R : Type*} [Ring R] {r : ℕ} (c : Fin r → R) :
-    polynomialHash (-c) = -polynomialHash c := by
-  funext x
-  simp [polynomialHash, Finset.sum_neg_distrib]
-
-/-- **Single 3-round Feistel inverse `k`-tuple distance bound:** over `F × F`, the inverse
-permutation `(feistel3Cipher polynomialHash keys).symm` satisfies the same `k`-tuple statistical
-distance bound as the forward permutation. -/
-theorem feistel3_polyHash_symm_tuple_dist_le {F : Type} [Field F] [Fintype F]
-    (r k : ℕ) (h3k : 3 * k ≤ r) (x : Fin k ↪ F × F) :
-    let _ : Nonempty (Fin k ↪ F × F) := ⟨x⟩
-    let round := (polynomialHash : (Fin r → F) → F → F)
-    dist ((PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun keys =>
-        x.trans (feistel3Cipher round keys).symm.toEmbedding)
-      (PMF.uniformOfFintype (Fin k ↪ F × F)) ≤
-      2 * (k.choose 2 : ℝ) / Fintype.card F +
-        (k.choose 2 : ℝ) / Fintype.card F ^ 2 := by
-  classical
-  intro _ round
-  let swapEmb : Equiv.Perm (Fin k ↪ F × F) := embPerm (Equiv.prodComm F F)
-  let x' : Fin k ↪ F × F := swapEmb x
-  let keyInv : Equiv.Perm (Fin 3 → Fin r → F) :=
-    { toFun := fun keys i => -keys i.rev
-      invFun := fun keys i => -keys i.rev
-      left_inv := fun keys => by funext i; simp
-      right_inv := fun keys => by funext i; simp }
-  have hrel (keys : Fin 3 → Fin r → F) :
-      x.trans (feistel3Cipher round keys).symm.toEmbedding =
-        swapEmb (x'.trans (feistel3Cipher round (keyInv keys)).toEmbedding) := by
-    have hconj := feistel3_symm_eq_conj (round (keys 0)) (round (keys 1)) (round (keys 2))
-    have hr0 : -round (keys 2) = round (keyInv keys 0) := (polynomialHash_neg _).symm
-    have hr1 : -round (keys 1) = round (keyInv keys 1) := (polynomialHash_neg _).symm
-    have hr2 : -round (keys 0) = round (keyInv keys 2) := (polynomialHash_neg _).symm
-    refine DFunLike.ext _ _ fun i => ?_
-    change (feistel3 (round (keys 0)) (round (keys 1)) (round (keys 2))).symm (x i) = _
-    rw [hconj, hr0, hr1, hr2]
-    rfl
-  have hmap1 :
-      ((PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun keys =>
-          x.trans (feistel3Cipher round keys).symm.toEmbedding) =
-        ((PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun keys =>
-          x'.trans (feistel3Cipher round keys).toEmbedding).map swapEmb := by
-    relabel_uniform keyInv with keys
-    exact hrel keys
-  rw [hmap1, ← PMF.uniformOfFintype_map_equiv swapEmb]
-  exact (Probability.PMF.dist_map_le _ _ swapEmb).trans
-    (feistel3_polyHash_tuple_dist_le r k h3k x')
+section FeistelChunks
 
 /-- Splitting a uniform `(m * chunk)`-bit string into `m` consecutive `chunk`-bit blocks via
 `Cslib.BitString.block` and reducing each block modulo `q` lies within statistical distance
@@ -744,7 +679,7 @@ private theorem val_equivFin_block (m chunk : ℕ) (s : BitString (m * chunk)) (
 /-- Decoding `3 * rPoly` `chunk`-bit coefficients from the first coordinate of a uniform vertex
 `(a, b) ∈ ZMod (2 ^ (3 * rPoly * chunk)) × ZMod (2 ^ (3 * rPoly * chunk))` is within statistical
 distance `3 * rPoly * p / 2 ^ chunk` of the uniform distribution on `Fin 3 → Fin rPoly → ZMod p`. -/
-theorem dist_decodeFeistelKeys_le (p rPoly chunk : ℕ) [NeZero p] :
+private theorem dist_decodeFeistelKeys_le (p rPoly chunk : ℕ) [NeZero p] :
     let w := 3 * rPoly * chunk
     let _ : NeZero (2 ^ w) := ⟨by positivity⟩
     dist ((PMF.uniformOfFintype (ZMod (2 ^ w) × ZMod (2 ^ w))).map fun v =>
@@ -775,7 +710,7 @@ theorem dist_decodeFeistelKeys_le (p rPoly chunk : ℕ) [NeZero p] :
   exact (Probability.PMF.dist_map_le _ _ _).trans (by
     simpa [Nat.cast_mul] using dist_decodeModChunks_le p (3 * rPoly) chunk)
 
-end FeistelInverseAndChunks
+end FeistelChunks
 
 /-! ### Section 3: Binary-seeded `feistelWalkPerm`, `PolyTime` evaluator, & Eulerian bound -/
 
@@ -821,9 +756,9 @@ theorem feistelWalkSeedLen_eq (rPoly chunk t : ℕ) :
     (decodeFeistelKeys p rPoly chunk v.1.val)
 
 /-- **Single-step `k`-tuple statistical distance bound for `vertexFeistelPerm`:**
-both the forward action `v ↦ embPerm (vertexFeistelPerm p rPoly chunk v) y` and its inverse
-`v ↦ (embPerm (vertexFeistelPerm p rPoly chunk v)).symm y` are within statistical distance
-`3 * rPoly * p / 2 ^ chunk + 2 * k.choose 2 / p + k.choose 2 / p ^ 2` of uniform on
+both the forward action `v ↦ y.trans (vertexFeistelPerm p rPoly chunk v).toEmbedding` and its
+inverse `v ↦ y.trans (vertexFeistelPerm p rPoly chunk v).symm.toEmbedding` are within statistical
+distance `3 * rPoly * p / 2 ^ chunk + 2 * k.choose 2 / p + k.choose 2 / p ^ 2` of uniform on
 `Fin k ↪ ZMod p × ZMod p`. -/
 theorem vertexFeistelPerm_tuple_dist_le {p : ℕ} [Fact p.Prime] (rPoly chunk k : ℕ)
     (h3k : 3 * k ≤ rPoly) (y : Fin k ↪ ZMod p × ZMod p) :
@@ -833,10 +768,10 @@ theorem vertexFeistelPerm_tuple_dist_le {p : ℕ} [Fact p.Prime] (rPoly chunk k 
     let δ : ℝ := (3 * rPoly : ℝ) * p / (2 ^ chunk : ℝ) +
       2 * (k.choose 2 : ℝ) / p + (k.choose 2 : ℝ) / p ^ 2
     dist ((PMF.uniformOfFintype (ZMod (2 ^ w) × ZMod (2 ^ w))).map fun v =>
-        embPerm (vertexFeistelPerm p rPoly chunk v) y)
+        y.trans (vertexFeistelPerm p rPoly chunk v).toEmbedding)
       (PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p)) ≤ δ ∧
     dist ((PMF.uniformOfFintype (ZMod (2 ^ w) × ZMod (2 ^ w))).map fun v =>
-        (embPerm (vertexFeistelPerm p rPoly chunk v)).symm y)
+        y.trans (vertexFeistelPerm p rPoly chunk v).symm.toEmbedding)
       (PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p)) ≤ δ := by
   classical
   intro w _ _ δ
@@ -865,9 +800,9 @@ theorem vertexFeistelPerm_tuple_dist_le {p : ℕ} [Fact p.Prime] (rPoly chunk k 
     have h1 := (Probability.PMF.dist_map_le _ _ f).trans hdec
     linarith
   refine ⟨hstep (fun keys => y.trans (feistel3Cipher polynomialHash keys).toEmbedding)
-      (fun v => embPerm (vertexFeistelPerm p rPoly chunk v) y) (fun _ => rfl) ?_,
+      (fun v => y.trans (vertexFeistelPerm p rPoly chunk v).toEmbedding) (fun _ => rfl) ?_,
     hstep (fun keys => y.trans (feistel3Cipher polynomialHash keys).symm.toEmbedding)
-      (fun v => (embPerm (vertexFeistelPerm p rPoly chunk v)).symm y) (fun _ => rfl) ?_⟩
+      (fun v => y.trans (vertexFeistelPerm p rPoly chunk v).symm.toEmbedding) (fun _ => rfl) ?_⟩
   · simpa only [ZMod.card] using feistel3_polyHash_tuple_dist_le (F := ZMod p) rPoly k h3k y
   · simpa only [ZMod.card] using feistel3_polyHash_symm_tuple_dist_le (F := ZMod p) rPoly k h3k y
 
@@ -1261,9 +1196,9 @@ theorem feistelWalkPerm_eulerian_prob_le {p m g r_bound rPoly chunk t : ℕ} [Fa
           (embPerm_walkPerm Gwalk (vertexFeistelPerm p rPoly chunk) t (eqv s)).symm
         rw [hperm, embPerm_apply]
         change IsEulerianEdgeSet edgeMap _ ↔
-          IsEulerianEdgeSet edgeMap (Finset.univ.image fun i : Fin k =>
-            e.symm (feistelWalkPerm p rPoly chunk t s (e (S_x.orderEmbOfFin rfl i))))
-        rw [orderEmbOfFin_image_eq S_x (fun j => e.symm (feistelWalkPerm p rPoly chunk t s (e j)))])
+          IsEulerianEdgeSet edgeMap (Finset.univ.image
+            ((fun j => e.symm (feistelWalkPerm p rPoly chunk t s (e j))) ∘ S_x.orderEmbOfFin rfl))
+        rw [← Finset.image_image, S_x.image_orderEmbOfFin_univ rfl])
     · exact congrArg Nat.cast (Fintype.card_congr eqv)
   rw [hseed_eq]
   exact hamp.trans (add_le_add hcardE
