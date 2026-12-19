@@ -43,3 +43,27 @@ register_result "pumping-not-sufficient-hash-pad" where
     L = {aⁿbⁿ} with letters a ≠ b, L# violates Lemma 4.2's pumping-in-context condition \
     (stated inline, with context u = #, v = bᵏ and factor w = aᵏ; Yu uses u = #, v = λ, \
     w = aᵏbᵏ). Example 4.3 (L_$) is not formalized here."
+
+register_result "pumping-not-sufficient-one-letter-pads" where
+  title := "For L ⊆ b*, a⁺L ∪ b* and b* ∪ aL ∪ aa⁺{a,b}* satisfy the classical pumping condition \
+    and are regular only if L is"
+  topic := "automata theory"
+  sources := [
+    { paper := Yu1997,
+      theorem := "Example 4.2",
+      locator := "Vol. 1, Ch. 2, §4.1, p. 84" }
+  ]
+  theorems := [
+    Language.hasPumpingProperty_aPlusPad,
+    Language.IsRegular.of_aPlusPad,
+    Language.hasPumpingProperty_aaPad,
+    Language.IsRegular.of_aaPad
+  ]
+  scope := "Over an alphabet type α with letters a ≠ b and any L ⊆ b* (every letter of every word \
+    of L is b), Language.aPlusPad a b L is a⁺L ∪ b* and Language.aaPad a b L is \
+    b* ∪ aL ∪ aa⁺{a,b}*, written as b* ∪ aL ∪ aa{a,b}* (the same language). Both have \
+    Lemma 4.1's condition Cslib.Language.HasPumpingProperty, with pumping lengths 1 and 3; Yu \
+    gives no lengths. Both are regular only if L is, so a nonregular L ⊆ b* gives nonregular \
+    languages with the pumping property, as Yu claims. The regularity direction recovers L as \
+    the left quotient by a intersected with b*. The pumping property of a⁺L ∪ b* does not need \
+    a ≠ b."
