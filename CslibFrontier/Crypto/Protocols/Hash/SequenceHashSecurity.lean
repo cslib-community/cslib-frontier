@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Crypto.Protocols.Hash.HashThenPRFWord
 public import CslibFrontier.Crypto.Protocols.Hash.SequenceHash
 public import CslibFrontier.Crypto.Protocols.Hash.SequenceHashPolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -25,21 +27,25 @@ Probabilistic security games and uniform PPT reductions for [C2SPSequenceHash] (
 1. **Game 1 — CRHF (`collisionGameFor`):** wires `extractSequenceCollision` (`SequenceFunction`,
    `SequenceHash`, `SequenceMAC`, and cross-mode separation) into `Cslib.Crypto.collisionGameFor`
    over strict canonical encodings (`PartialDecoder`), proving zero-loss bounds, strict-PPT
-   certificates, and `CollisionResistantForOn` transfers.
-2. **Game 2 — `SequenceMAC` PRF & `EUF-CMA` MAC:** models `SequenceMAC` in the two-key NMAC /
-   hash-then-PRF setting where `(HInner, keyInner)` computes `sequenceMACOuterBody` and an
-   independent uniform outer key evaluates `outerF` into `[Fintype Digest]` (matching `sequenceMAC`
-   on the diagonal `keyOuter = keyInner`, with strict inner-vs-outer disjointness via
-   `innerInput_ne_outerInput`; collapsing to one key without a related-key/KDF PRF assumption is
-   outside scope). Proves `prfAdvantage_sequenceMAC_le` (outer PRF + inner CRHF),
-   `succProbability_sequenceMACEufCmaGame_le` (PRF + `1 / Fintype.card Digest`), their end-to-end
-   composition, strict PPT/oracle-PPT certificates, and a finite `BitString 4` witness (`1/16 < 1`).
+   certificates, and asymptotic `CollisionResistantForOn` transfers.
+2. **Game 2 — `SequenceMAC` PRF & `EUF-CMA` MAC (concrete reduction bounds):** models `SequenceMAC`
+   in the two-key NMAC / deterministic hash-then-PRF setting where `(HInner, keyInner)` computes
+   `sequenceMACOuterBody` (enforcing the mandatory `32 ≤ keyInner.length` key-length check of
+   [C2SPSequenceHash]) and an independent uniform outer key evaluates `outerF` into `[Fintype
+   Digest]` (matching `sequenceMAC` identically on the diagonal `keyOuter = keyInner`, with strict
+   inner-vs-outer disjointness via `innerInput_ne_outerInput`; collapsing to one key without a
+   related-key/KDF PRF assumption is outside scope). Proves concrete fixed-instance bounds
+   `prfAdvantage_sequenceMAC_le` (outer PRF + inner CRHF),
+   `succProbability_sequenceMACEufCmaGame_le` (PRF + `1 / Fintype.card Digest`), and their
+   end-to-end composition, with uniform PPT/oracle-PPT certificates and checked game-evaluation /
+   negative attack witnesses on `BitString 4`.
 
 ## References
 
 * [O. Wright, S. Arciszewski, *SequenceHash and SequenceMAC*, v1.0.0][C2SPSequenceHash].
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, v0.6][BonehShoup2023],
-  §§6.3, 7.3, 8.1.
+  Section 6.3 (Theorem 6.2, PRF-to-MAC), Section 7.3 (hash-then-PRF paradigm), and Section 8.1
+  (Definition 8.2, collision resistance).
 -/
 
 public section
@@ -47,7 +53,7 @@ public section
 namespace Cslib.Crypto.Protocols.Hash.SequenceHash
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.Hash Cslib.Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal
+open scoped NNReal
 
 /-! ### Game 1: CRHF security games and reductions -/
 
@@ -286,22 +292,24 @@ end CRHF
 
 /-! ### Game 2: `SequenceMAC` hash-then-PRF and `EUF-CMA` MAC security games -/
 
-/-- The outer hash body of `SequenceMAC` after `K_O`. -/
+/-- The outer hash body of `SequenceMAC` after `K_O`, enforcing the mandatory `32 ≤ keyInner.length`
+key-length check of [C2SPSequenceHash] (`none` when `keyInner.length < 32`). -/
 @[expose] def sequenceMACOuterBody (H : HashSpec) (keyInner : List Byte) (q : CustomItems) :
     Option (List Byte) :=
-  outerBody H ⟨keyInner, q.custom, .seqMAC, q.items⟩
+  if keyInner.length < 32 then none else outerBody H ⟨keyInner, q.custom, .seqMAC, q.items⟩
 
 /-- **Diagonal Agreement with `sequenceMAC`**: prepending `K_O` to `sequenceMACOuterBody H key q`
-and hashing with `H` recovers `sequenceMAC H key q.custom q.items` identically. -/
-theorem sequenceMAC_eq_outerBody (H : HashSpec) {key : List Byte} (hkey : 32 ≤ key.length)
-    (q : CustomItems) :
+and hashing with `H` recovers `sequenceMAC H key q.custom q.items` identically for all keys
+(including rejecting short keys `key.length < 32` with `none`). -/
+theorem sequenceMAC_eq_outerBody (H : HashSpec) (key : List Byte) (q : CustomItems) :
     sequenceMAC H key q.custom q.items =
       (sequenceMACOuterBody H key q).map
         (fun body => H.hash (deriveBlock H.hash H.blockSize 0xaa key ++ body)) := by
-  have hnotlt : ¬ key.length < 32 := Nat.not_lt.mpr hkey
-  simp only [sequenceMAC, hnotlt, ↓reduceIte, sequenceFunction, sequenceMACOuterBody,
-    outerInput_eq_map_outerBody H ⟨key, q.custom, .seqMAC, q.items⟩, Option.map_map,
-    Function.comp_def]
+  by_cases hlt : key.length < 32
+  · simp [sequenceMAC, sequenceMACOuterBody, hlt]
+  · simp only [sequenceMAC, sequenceMACOuterBody, hlt, ↓reduceIte, sequenceFunction,
+      outerInput_eq_map_outerBody H ⟨key, q.custom, .seqMAC, q.items⟩, Option.map_map,
+      Function.comp_def]
 
 /-- **Inner-Collision Extraction from Matching `SequenceMAC` Outer Bodies**: distinct `CustomItems`
 colliding on `sequenceMACOuterBody` yield an `H`-collision; on one-block keys and customizers,
@@ -317,16 +325,18 @@ theorem extractSequenceMACInnerCollision_spec {H : HashSpec}
       (keyInner.length ≤ H.blockSize → q₁.custom.length ≤ H.blockSize →
         ∀ key' custom' F' items' out', outerInput H key' custom' F' items' = some out' →
           p.1 ≠ out' ∧ p.2 ≠ out') := by
+  have hnotlt : ¬ keyInner.length < 32 := by
+    intro hlt; simp [sequenceMACOuterBody, hlt] at h₁
+  have hb₁ : outerBody H ⟨keyInner, q₁.custom, .seqMAC, q₁.items⟩ = some body := by
+    simpa [sequenceMACOuterBody, hnotlt] using h₁
+  have hb₂ : outerBody H ⟨keyInner, q₂.custom, .seqMAC, q₂.items⟩ = some body := by
+    simpa [sequenceMACOuterBody, hnotlt] using h₂
   have ho₁ : outerInput H keyInner q₁.custom .seqMAC q₁.items =
       some (deriveBlock H.hash H.blockSize 0xaa keyInner ++ body) := by
-    rw [outerInput_eq_map_outerBody H ⟨keyInner, q₁.custom, .seqMAC, q₁.items⟩,
-      show outerBody H ⟨keyInner, q₁.custom, .seqMAC, q₁.items⟩ = some body from h₁]
-    rfl
+    rw [outerInput_eq_map_outerBody H ⟨keyInner, q₁.custom, .seqMAC, q₁.items⟩, hb₁]; rfl
   have ho₂ : outerInput H keyInner q₂.custom .seqMAC q₂.items =
       some (deriveBlock H.hash H.blockSize 0xaa keyInner ++ body) := by
-    rw [outerInput_eq_map_outerBody H ⟨keyInner, q₂.custom, .seqMAC, q₂.items⟩,
-      show outerBody H ⟨keyInner, q₂.custom, .seqMAC, q₂.items⟩ = some body from h₂]
-    rfl
+    rw [outerInput_eq_map_outerBody H ⟨keyInner, q₂.custom, .seqMAC, q₂.items⟩, hb₂]; rfl
   have htuple : (keyInner, q₁.custom, FunctionIndicator.seqMAC, q₁.items) ≠
       (keyInner, q₂.custom, FunctionIndicator.seqMAC, q₂.items) := by
     intro h
@@ -443,15 +453,28 @@ private theorem computableInPolyTime_sequenceMACBodyOpt :
     ComputableInPolyTime (fun p : α × List Bool =>
       (partialDecCustomItems.decode p.2).bind (sequenceMACOuterBody (HInner p.1) (keyInner p.1)))
       (encProd encIn encBits) (encSilentOption encBytes) := by
-  let bodyFn : α × CustomItems → Option (List Byte) :=
-    fun p => sequenceMACOuterBody (HInner p.1) (keyInner p.1) p.2
-  have _ : ComputableInPolyTime bodyFn (encProd encIn encCustomItems) (encSilentOption encBytes) :=
-    ((computableInPolyTime_outerBody hBlock hHash hDigest).comp
+  have houter : ComputableInPolyTime
+      (fun p : α × CustomItems =>
+        outerBody (HInner p.1) ⟨keyInner p.1, p.2.custom, .seqMAC, p.2.items⟩)
+      (encProd encIn encCustomItems) (encSilentOption encBytes) :=
+    (computableInPolyTime_outerBody hBlock hHash hDigest).comp
       (by
         have _ := hKey
         polytime : ComputableInPolyTime
           (fun p : α × CustomItems => (p.1, ⟨keyInner p.1, p.2.custom, .seqMAC, p.2.items⟩))
-          (encProd encIn encCustomItems) (encParamSeqInput encIn))).of_enc_eq fun _ => rfl
+          (encProd encIn encCustomItems) (encParamSeqInput encIn))
+  let bodyFn : α × CustomItems → Option (List Byte) :=
+    fun p => sequenceMACOuterBody (HInner p.1) (keyInner p.1) p.2
+  have _ : ComputableInPolyTime bodyFn (encProd encIn encCustomItems)
+      (encSilentOption encBytes) := by
+    have _ := hKey
+    change ComputableInPolyTime (fun p : α × CustomItems =>
+      if (keyInner p.1).length < 32 then none
+      else outerBody (HInner p.1) ⟨keyInner p.1, p.2.custom, .seqMAC, p.2.items⟩) _ _
+    exact ComputableInPolyTime.ite_decide
+      (by polytime : ComputableInPolyTime (fun p : α × CustomItems =>
+        decide ((keyInner p.1).length < 32)) (encProd encIn encCustomItems) encBool)
+      (.const none) houter
   have _ := partialDecCustomItems.computable
   change ComputableInPolyTime (fun p : α × List Bool =>
     (partialDecCustomItems.decode p.2).bind fun q => bodyFn (p.1, q)) _ _
@@ -579,16 +602,19 @@ theorem prfAdvantage_sequenceMAC_le
 
 /-- Strict oracle-PPT certificate for `sequenceMACForgerToPRFDistinguisher`. -/
 theorem isOraclePPTOn_sequenceMACForgerToPRFDistinguisher {replyCap : ℕ}
-    (hBlock : ComputableInPolyTime (fun _ : ℕ => HInner.blockSize) encUnary encUnary)
-    (hDigest : ComputableInPolyTime (fun _ : ℕ => HInner.digestLen) encUnary encUnary)
-    (hHash : ComputableInPolyTime (fun p : ℕ × List Byte => HInner.hash p.2)
-      (encParamBytes encUnary) encBytes)
+    (hHash : ComputableInPolyTime HInner.hash encBytes encBytes)
     {forger : Forger} (hForger : IsOraclePPT encWordPair forger) :
     IsOraclePPT encBool (fun n _ =>
-      sequenceMACForgerToPRFDistinguisher HInner keyInner replyCap (forger n [])) :=
-  isOraclePPT_wordMacForgerToPRFDistinguisher
-    ((computableInPolyTime_validSequenceMACBodyWord hBlock hDigest hHash (.const keyInner)).comp
-      ((ComputableInPolyTime.const (0 : ℕ)).prod .id')) hForger
+      sequenceMACForgerToPRFDistinguisher HInner keyInner replyCap (forger n [])) := by
+  have hval : ComputableInPolyTime (fun w : List Bool => validSequenceMACBodyWord HInner keyInner w)
+      encBits encBool := by
+    have _ := computableInPolyTime_validSequenceMACBodyWord (encIn := encUnary)
+      (HInner := fun _ : ℕ => HInner) (keyInner := fun _ : ℕ => keyInner)
+      (by polytime) (by polytime) (by have _ := hHash; polytime) (by polytime)
+    change ComputableInPolyTime
+      (fun w : List Bool => validSequenceMACBodyWord HInner keyInner ((0 : ℕ), w).2) encBits encBool
+    polytime
+  exact isOraclePPT_wordMacForgerToPRFDistinguisher hval hForger
 
 /-- **PRF-to-MAC (`EUF-CMA`) Reduction for `SequenceMAC`**: forging succeeds at most as often as
 `sequenceMACForgerToPRFDistinguisher` distinguishes `SequenceMAC` plus `1 / Fintype.card Digest`. -/
@@ -626,26 +652,161 @@ theorem succProbability_sequenceMACEufCmaGame_le_outerPRF_add_crhf
 
 end SequenceMACSecurity
 
-/-! ### Concrete finite non-vacuity witness (`BitString 4`, guessing loss `1 / 16 < 1`) -/
+/-! ### Concrete finite non-vacuity and negative attack witnesses (`BitString 4`) -/
 
-/-- Concrete 4-byte witness `HashSpec` (`blockSize = 64`, `digestLen = 4`) for non-vacuity. -/
-@[expose] def witnessInnerHash : HashSpec := ⟨fun bs => List.replicate 4 (bs.headD 0), 64, 4⟩
+private def witnessInnerHash : HashSpec := ⟨fun bs => List.replicate 4 (bs.headD 0), 64, 4⟩
 
 /-- Concrete non-vacuity witness: all `SequenceMAC` reduction hypotheses hold jointly on
 `BitString 4` (`Fintype.card = 16`, guessing loss `1 / 16 < 1`) with exact diagonal agreement. -/
 theorem sequenceMAC_concrete_nonvacuous_witness :
-    (∀ x, (witnessInnerHash.hash x).length = witnessInnerHash.digestLen) ∧
-    witnessInnerHash.digestLen ≤ witnessInnerHash.blockSize ∧
+    let H : HashSpec := ⟨fun bs => List.replicate 4 (bs.headD 0), 64, 4⟩
+    (∀ x, (H.hash x).length = H.digestLen) ∧
+    H.digestLen ≤ H.blockSize ∧
     ((1 : ℝ≥0) / (Fintype.card (BitString 4) : ℝ≥0) < 1) ∧
     (∀ d : BitString 4, (List.ofFn d).length ≤ 4) ∧
-    (∀ q : CustomItems,
-      sequenceMAC witnessInnerHash (List.replicate 32 7) q.custom q.items =
-        (sequenceMACOuterBody witnessInnerHash (List.replicate 32 7) q).map
-          (fun body => witnessInnerHash.hash
-            (deriveBlock witnessInnerHash.hash witnessInnerHash.blockSize 0xaa
-              (List.replicate 32 7) ++ body))) := by
+    (∀ key q,
+      sequenceMAC H key q.custom q.items =
+        (sequenceMACOuterBody H key q).map
+          (fun body => H.hash
+            (deriveBlock H.hash H.blockSize 0xaa key ++ body))) := by
+  intro H
   refine ⟨fun _ => List.length_replicate, by decide, ?_, fun d => by simp,
-    fun q => sequenceMAC_eq_outerBody witnessInnerHash (by simp) q⟩
+    fun key q => sequenceMAC_eq_outerBody H key q⟩
   norm_num [Fintype.card_pi]
+
+private example :
+    let q₁ : SequenceInput := ⟨[], [], .seqHash, [[0]]⟩
+    let q₂ : SequenceInput := ⟨[], [], .seqHash, [[1]]⟩
+    let adv : CollisionFinderFor Unit := fun _ _ => pure (encSequenceInput q₁, encSequenceInput q₂)
+    Game.succProbability (sequenceCollisionGame (fun _ => PMF.pure ())
+        (fun _ => witnessInnerHash) adv 0) = 1 ∧
+      Game.succProbability (sequenceHashCollisionGame (fun _ => PMF.pure ())
+        (fun _ => witnessInnerHash) adv 0) = 1 ∧
+      Game.succProbability (sequenceHashMACCollisionGame (fun _ => PMF.pure ())
+        (fun _ => witnessInnerHash) adv 0) = 1 ∧
+      Game.succProbability (underlyingCollisionGame (fun _ => PMF.pure ())
+        (fun _ => witnessInnerHash)
+        (sequenceToUnderlyingCollisionFinder (fun _ => witnessInnerHash) adv) 0) = 1 ∧
+      ¬ CollisionResistantForOn encUnit (fun _ => PMF.pure ())
+        (sequenceFunctionWord fun _ => witnessInnerHash)
+        (validSequenceHashWord fun _ => witnessInnerHash) := by
+  intro q₁ q₂ adv
+  have hcolHash : ∀ n, isCollisionFor (sequenceFunctionWord fun _ => witnessInnerHash)
+      (validSequenceHashWord fun _ => witnessInnerHash) n ()
+      (encSequenceInput q₁) (encSequenceInput q₂) = true := fun _ => by
+    rw [isCollisionFor_eq_true_iff]
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · simp only [validSequenceHashWord, validSequenceWord, sequenceFunctionWord,
+        PartialDecoder.decode_enc]
+      decide
+    · simp only [validSequenceHashWord, validSequenceWord, sequenceFunctionWord,
+        PartialDecoder.decode_enc]
+      decide
+    · intro h
+      have hitems := congrArg SequenceInput.items (encSequenceInput.injective h)
+      simp [q₁, q₂] at hitems
+    · simp only [sequenceFunctionWord, PartialDecoder.decode_enc]
+      decide
+  have hprobHash : ∀ n, Game.succProbability (sequenceHashCollisionGame (fun _ => PMF.pure ())
+      (fun _ => witnessInnerHash) adv n) = 1 := fun n => by
+    simp only [sequenceHashCollisionGame, collisionGameFor, Game.withSetup, collisionExperiment,
+      adv, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hcolHash n,
+      Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  have hprobSeq : Game.succProbability (sequenceCollisionGame (fun _ => PMF.pure ())
+      (fun _ => witnessInnerHash) adv 0) = 1 :=
+    le_antisymm (Game.succProbability_le_one _) ((hprobHash 0).symm.le.trans <| by
+      apply Game.succProbability_mono
+      simp only [sequenceHashCollisionGame, sequenceCollisionGame, collisionGameFor,
+        Game.withSetup, collisionExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
+      exact PMF.bind_apply_mono_on_support _ _ fun _ _ => PMF.map_true_mono _ fun _ _ hc => by
+        rw [isCollisionFor_eq_true_iff] at hc ⊢
+        exact ⟨validSequenceWord_of_hash hc.1, validSequenceWord_of_hash hc.2.1, hc.2.2⟩)
+  have hprobHM : Game.succProbability (sequenceHashMACCollisionGame (fun _ => PMF.pure ())
+      (fun _ => witnessInnerHash) adv 0) = 1 :=
+    le_antisymm (Game.succProbability_le_one _) ((hprobHash 0).symm.le.trans <| by
+      apply Game.succProbability_mono
+      simp only [sequenceHashCollisionGame, sequenceHashMACCollisionGame, collisionGameFor,
+        Game.withSetup, collisionExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
+      exact PMF.bind_apply_mono_on_support _ _ fun _ _ => PMF.map_true_mono _ fun _ _ hc => by
+        rw [isCollisionFor_eq_true_iff] at hc ⊢
+        exact ⟨by simp [validSequenceHashMACWord, hc.1],
+          by simp [validSequenceHashMACWord, hc.2.1], hc.2.2⟩)
+  have hprobUnd : Game.succProbability (underlyingCollisionGame (fun _ => PMF.pure ())
+      (fun _ => witnessInnerHash)
+      (sequenceToUnderlyingCollisionFinder (fun _ => witnessInnerHash) adv) 0) = 1 :=
+    le_antisymm (Game.succProbability_le_one _) ((hprobHash 0).symm.le.trans
+      (succProbability_sequenceHashCollisionGame_le (fun _ => PMF.pure ())
+        (fun _ => witnessInnerHash) (fun _ _ => List.length_replicate) (fun _ => by decide) adv 0))
+  exact ⟨hprobSeq, hprobHash 0, hprobHM, hprobUnd,
+    not_collisionResistantForOn_of_le_succProbability one_ne_zero adv
+      (by realize_ppt) fun n => (hprobHash n).symm.le⟩
+
+private example :
+    let key32 : List Byte := List.replicate 32 7
+    let m₀ : List Bool := encCustomItems ⟨[], []⟩
+    let out₀ : BitString 4 := fun _ => false
+    let outerF : Unit → List Byte → BitString 4 := fun _ _ => out₀
+    let forger₀ : FunctionOracleComp Unit (List Bool × List Bool) :=
+      pure (m₀, encBitString 4 out₀)
+    let dist₁ : FunctionOracleComp Unit Bool := do
+      let r ← ProbOracleComp.query ((), m₀)
+      return decide (r = encBitString 4 out₀)
+    validSequenceMACBodyWord witnessInnerHash (List.replicate 31 7) m₀ = false ∧
+      Game.succProbability (ProbComp.eval
+        (sequenceMACEufCmaGame witnessInnerHash key32 outerF (encBitString 4) forger₀)) = 1 ∧
+      sequenceMACPRFAdvantage witnessInnerHash key32 outerF (encBitString 4) dist₁ =
+        (15 : ℝ≥0) / 16 := by
+  intro key32 m₀ out₀ outerF forger₀ dist₁
+  have hvalid : validSequenceMACBodyWord witnessInnerHash key32 m₀ = true := by
+    simp only [validSequenceMACBodyWord, m₀, PartialDecoder.decode_enc]
+    decide
+  have hshort : validSequenceMACBodyWord witnessInnerHash (List.replicate 31 7) m₀ = false := by
+    simp only [validSequenceMACBodyWord, m₀, PartialDecoder.decode_enc]
+    decide
+  obtain ⟨b₀, hb₀⟩ := Option.isSome_iff_exists.mp hvalid
+  have htag : ∀ k : Unit, ((partialDecCustomItems.decode m₀).bind
+      (sequenceMACOuterBody witnessInnerHash key32)).map (outerF k) = some out₀ := fun _ => by
+    rw [hb₀]; rfl
+  have hforger : Game.succProbability (ProbComp.eval
+      (sequenceMACEufCmaGame witnessInnerHash key32 outerF (encBitString 4) forger₀)) = 1 := by
+    simp only [sequenceMACEufCmaGame, wordMacEufCmaGame, wordMacTagWord, forger₀,
+      ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_pure, PMF.pure_bind, hvalid, htag,
+      List.contains_nil, Bool.not_false, Bool.true_and, beq_self_eq_true, PMF.bind_const,
+      Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  have hreal : ProbComp.eval (sequenceMACPRFRealGame witnessInnerHash key32 outerF
+      (encBitString 4) dist₁) = PMF.pure true := by
+    simp only [sequenceMACPRFRealGame, wordPRFRealGame, dist₁, ProbComp.eval_bind,
+      ProbComp.eval_pure, ProbOracleComp.eval_run, OracleComp.interpret_bind,
+      ProbOracleComp.interpret_query, OracleComp.interpret_pure, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, htag, decide_true, PMF.pure_bind, PMF.bind_const]
+  have hideal : Game.succProbability (ProbComp.eval
+      (sequenceMACPRFIdealGame witnessInnerHash key32 (encBitString 4) dist₁)) =
+      (1 : ℝ≥0) / 16 := by
+    have hcard : Fintype.card (BitString 4) = 16 := by simp [Fintype.card_pi]
+    have hpmf : (ProbComp.eval (sequenceMACPRFIdealGame witnessInnerHash key32
+        (encBitString 4) dist₁)) true = (16 : ENNReal)⁻¹ := by
+      simp only [sequenceMACPRFIdealGame, wordPRFIdealGame, dist₁, ProbComp.eval_map,
+        ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure, cachedSamplerOracle, hvalid, ↓reduceIte,
+        memoize, List.lookup_nil, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
+        PMF.bind_bind, PMF.pure_bind, PMF.map_bind, PMF.bind_map, PMF.pure_map, Function.comp_def,
+        (encBitString 4).injective.eq_iff]
+      exact (PMF.bind_pure_decide_eq_apply_true' (PMF.uniformOfFintype (BitString 4)) out₀).trans
+        (by rw [PMF.uniformOfFintype_apply, hcard]; norm_num)
+    rw [Game.succProbability, hpmf, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, one_div]
+  have hadv : sequenceMACPRFAdvantage witnessInnerHash key32 outerF (encBitString 4) dist₁ =
+      (15 : ℝ≥0) / 16 := by
+    rw [sequenceMACPRFAdvantage, wordPRFAdvantage, hreal, Game.advantage_pure_true_left]
+    have hsum := Game.succProbability_add_failProbability
+      (ProbComp.eval (sequenceMACPRFIdealGame witnessInnerHash key32 (encBitString 4) dist₁))
+    rw [hideal] at hsum
+    have hreal_eq : (Game.failProbability (ProbComp.eval
+        (sequenceMACPRFIdealGame witnessInnerHash key32 (encBitString 4) dist₁)) : ℝ) =
+        ((15 : ℝ≥0) / 16 : ℝ≥0) := by
+      have h' := congrArg (fun x : ℝ≥0 => (x : ℝ)) hsum
+      push_cast at h' ⊢; linarith
+    exact NNReal.coe_injective hreal_eq
+  exact ⟨hshort, hforger, hadv⟩
 
 end Cslib.Crypto.Protocols.Hash.SequenceHash

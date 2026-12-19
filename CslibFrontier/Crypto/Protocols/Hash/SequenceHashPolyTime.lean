@@ -115,9 +115,6 @@ dec_structure encCustomItems decCustomItems : CustomItems where
 @[expose] def partialDecCustomItems : PartialDecoder encCustomItems :=
   PartialDecoder.ofDecoder decCustomItems
 
-/-- Encoding of `(n, param)` with unary `n`. -/
-abbrev encParamWith {Param : Type} (encParam : Param ↪ List Bool) : ℕ × Param ↪ List Bool :=
-  encProd encUnary encParam
 /-- Encoding of `(param, bytes)`. -/
 abbrev encParamBytes {Param : Type} (encParam : Param ↪ List Bool) :
     Param × List Byte ↪ List Bool := encProd encParam encBytes
@@ -258,7 +255,8 @@ private theorem computableInPolyTime_encodeItems :
         have hlen_bs (bs : List Byte) : (encBytes bs).length ≤ 513 * bs.length := by
           simpa only [mul_comm] using length_encList_le_mul encByte le_rfl (fun b _ => hlen_b b)
         have hmle : m.length ≤ (encByteList xs).length :=
-          (length_le_length_encList encByte m).trans (length_mem_le_length_encList encBytes hm)
+          (Turing.MultiTapeTM.length_le_length_encList encByte m).trans
+            (SizedListEncoding.length_elem_le (encA := encBytes) (encL := encByteList) xs m hm)
         have hmlm : (encBytes (m ++ lm)).length ≤ 513 * (m.length + 16) := by
           simpa only [List.length_append, encodeLSBF_length hlm] using hlen_bs (m ++ lm)
         have happ : (encBytes (p ++ (m ++ lm))).length =

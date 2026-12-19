@@ -24,9 +24,11 @@ reversal; values `≥ 2^128` are rejected with `none` per the specification, and
 rejects keys shorter than 32 bytes with `none`. Item-sequence framing injectivity (`encodeItems`)
 and header domain separation require no assumptions on `H`; full collision extraction requires only
 `∀ x, (H.hash x).length = H.digestLen` and `H.digestLen ≤ H.blockSize` (met by every hash function
-in the specification's block-size table). As a deliberate model boundary, collision transfer is
-proved via an explicit deterministic extractor rather than an asymptotic PPT machine reduction,
-and optional short-hash warnings or hash-specific aggregate input-length caps are left to callers.
+in the specification's block-size table). This module provides the executable specification and
+deterministic collision extractor (`extractSequenceCollision_spec`); canonical probabilistic CRHF,
+PRF, and `EUF-CMA` security games and uniform PPT reductions are formalized in
+`SequenceHashSecurity.lean`. Optional short-hash warnings and hash-specific aggregate input-length
+caps are left to callers.
 
 ## Main definitions
 

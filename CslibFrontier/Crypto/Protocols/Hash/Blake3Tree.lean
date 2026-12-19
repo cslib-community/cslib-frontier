@@ -15,20 +15,25 @@ import Mathlib.Data.Nat.Log
 
 This module formalizes the BLAKE3 binary tree hashing mode of operation, compression flag domain
 separation, incremental CV-stack streaming algorithm, and deterministic collision extraction from
-the C2SP specification ([C2SPBLAKE3], Sections 1.3, 2.4, 3.1, 4.1–4.4, and 5.1, where Section 5.1
-defers the trailing-zero CV-stack merge and finalization algorithm to Section 5.1 / §5.1.2 of the
-BLAKE3 paper and reference implementation linked there).
+the C2SP specification ([C2SPBLAKE3], Sections 1.1–1.3, 2.4, 3.1, 4.1–4.4, and 5.1, where Section
+5.1 defers the trailing-zero CV-stack merge and finalization algorithm to Section 5.1 / §5.1.2 of
+the BLAKE3 paper and reference implementation linked there).
 
 **Model and scope.** All operations are parameterized by an abstract chaining-value carrier `CV`,
 a 64-byte message-block carrier `Block`, a parent-block pairing map `pairCV : CV → CV → Block`,
 and a truncated compression function `compress : CompressInput CV Block → CV`. Streaming-vs-tree
 equivalence and flag domain separation require no assumptions on `compress` or `pairCV`; explicit
-collision extraction requires only pair injectivity `Function.Injective (Function.uncurry pairCV)`.
-Counters are modeled in `ℕ` rather than `UInt64`, matching BLAKE3 exactly on all valid inputs
-(which have length at most `2^64 - 1` bytes, hence fewer than `2^54` chunks). The 7-round ChaCha
-compression permutation and byte-to-word serialization ([C2SPBLAKE3], Sections 2.1–2.3 and 3)
-are abstracted away by `compress`, and collision extraction is stated deterministically rather than
-as an asymptotic PPT machine reduction.
+collision extraction requires only that `pairCV` is injective on pairs of `compress` outputs
+(`∀ i₁ i₂ j₁ j₂, pairCV (compress i₁) (compress i₂) = pairCV (compress j₁) (compress j₂) →
+compress i₁ = compress j₁ ∧ compress i₂ = compress j₂`), directly instantiating raw chaining-value
+concatenation ([C2SPBLAKE3], Section 4.3.1) on fixed-length compression outputs while subsuming
+global `Function.Injective (Function.uncurry pairCV)`. Counters are modeled in `ℕ` rather than
+`UInt64`, matching BLAKE3 exactly on all valid inputs (which have length at most `2^64 - 1` bytes,
+hence fewer than `2^54` chunks). The 7-round ChaCha compression permutation and byte-to-word
+serialization ([C2SPBLAKE3], Sections 2.1–2.3 and 3) are abstracted away by `compress`. This module
+provides the executable specification and deterministic collision extractor; canonical probabilistic
+CRHF, PRF, `EUF-CMA` MAC, and multi-mode domain-separation security games and uniform PPT
+reductions are formalized in `Blake3Security.lean`.
 
 ## Main definitions
 
@@ -1369,7 +1374,9 @@ private theorem drop_largestPowerOfTwoLt_ne_nil {α : Type*} {xs : List α} (h :
 inputs of two multi-chunk subtrees. -/
 private theorem parent_input_eq_children {CV Block : Type*}
     (compress : CompressInput CV Block → CV) (pairCV : CV → CV → Block)
-    (hpair : Function.Injective (Function.uncurry pairCV))
+    (hpair : ∀ i₁ i₂ j₁ j₂,
+      pairCV (compress i₁) (compress i₂) = pairCV (compress j₁) (compress j₂) →
+        compress i₁ = compress j₁ ∧ compress i₂ = compress j₂)
     {key₁ key₂ : CV} {mode : Mode} {base : ℕ} {isRoot : Bool}
     {cs₁ cs₂ : List (Chunk Block)} (hge₁ : 2 ≤ cs₁.length) (hge₂ : 2 ≤ cs₂.length)
     (hne₁ : cs₁ ≠ []) (hne₂ : cs₂ ≠ [])
@@ -1399,11 +1406,11 @@ private theorem parent_input_eq_children {CV Block : Type*}
   cases isRoot with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, parentOutput, Output.toInput] at hcv hblk
-    obtain ⟨hl, hr⟩ := Prod.mk.inj (hpair hblk)
+    obtain ⟨hl, hr⟩ := hpair _ _ _ _ hblk
     exact ⟨hcv, hl, hr⟩
   | true =>
     simp only [↓reduceIte, parentOutput, Output.toRootInput] at hcv hblk
-    obtain ⟨hl, hr⟩ := Prod.mk.inj (hpair hblk)
+    obtain ⟨hl, hr⟩ := hpair _ _ _ _ hblk
     exact ⟨hcv, hl, hr⟩
 
 private theorem right_split_ne_of_left_eq {α : Type*} {cs₁ cs₂ : List α}
@@ -1425,7 +1432,9 @@ private theorem right_split_ne_of_left_eq {α : Type*} {cs₁ cs₂ : List α}
 private theorem extractSubtreeCollisionFuel_spec {CV Block : Type*}
     [DecidableEq CV] [DecidableEq Block]
     (compress : CompressInput CV Block → CV) (pairCV : CV → CV → Block)
-    (hpair : Function.Injective (Function.uncurry pairCV))
+    (hpair : ∀ i₁ i₂ j₁ j₂,
+      pairCV (compress i₁) (compress i₂) = pairCV (compress j₁) (compress j₂) →
+        compress i₁ = compress j₁ ∧ compress i₂ = compress j₂)
     (key₁ key₂ : CV) (mode : Mode) (fuel : ℕ) :
     ∀ (base : ℕ) (isRoot : Bool)
       (chunks₁ : List (Chunk Block)) (hne₁ : chunks₁ ≠ [])
@@ -1505,13 +1514,17 @@ private theorem extractSubtreeCollisionFuel_spec {CV Block : Type*}
     ((treeRootOutput compress pairCV key₁ mode₁ chunks₁ hne₁).toRootInput 0,
      (treeRootOutput compress pairCV key₂ mode₂ chunks₂ hne₂).toRootInput 0)
 
-/-- **Deterministic CRHF Collision Extraction for BLAKE3 Tree Mode**: given injective parent
-pairing `pairCV`, any two distinct `(key, mode, chunks)` triples that produce the same `treeRoot`
-digest explicitly yield a pair `(in₁, in₂)` of distinct `CompressInput`s colliding under
-`compress`. -/
+/-- **Deterministic CRHF Collision Extraction for BLAKE3 Tree Mode**: given parent pairing
+`pairCV` injective on pairs of `compress` outputs (instantiating [C2SPBLAKE3] Section 4.3.1
+raw chaining-value concatenation on fixed-length compression outputs and subsuming global
+`Function.Injective (Function.uncurry pairCV)`), any two distinct `(key, mode, chunks)` triples
+that produce the same `treeRoot` digest explicitly yield a pair `(in₁, in₂)` of distinct
+`CompressInput`s colliding under `compress`. -/
 theorem extractTreeCollision_spec {CV Block : Type*} [DecidableEq CV] [DecidableEq Block]
     (compress : CompressInput CV Block → CV) (pairCV : CV → CV → Block)
-    (hpair : Function.Injective (Function.uncurry pairCV))
+    (hpair : ∀ i₁ i₂ j₁ j₂,
+      pairCV (compress i₁) (compress i₂) = pairCV (compress j₁) (compress j₂) →
+        compress i₁ = compress j₁ ∧ compress i₂ = compress j₂)
     {key₁ key₂ : CV} {mode₁ mode₂ : Mode}
     {chunks₁ : List (Chunk Block)} {hne₁ : chunks₁ ≠ []}
     {chunks₂ : List (Chunk Block)} {hne₂ : chunks₂ ≠ []}

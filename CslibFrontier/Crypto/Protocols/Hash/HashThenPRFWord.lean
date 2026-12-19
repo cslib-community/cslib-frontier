@@ -20,7 +20,6 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PolyTime
@@ -31,13 +30,17 @@ import CslibFrontier.Tactic.SuppCases
 # Shared Word-Level Hash-then-PRF and PRF-to-MAC Game-Hopping Lemmas
 
 Generic probabilistic security games and strict-PPT reductions shared by the BLAKE3
-(`Blake3Security`) and `SequenceMAC` (`SequenceHashSecurity`) security proofs:
+(`Blake3Security`) and `SequenceMAC` (`SequenceHashSecurity`) security proofs. This module
+complements `CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF` (which formalizes
+keyed CUHF-then-PRF, [BonehShoup2023] Theorem 7.7, over fixed-width bit-string keys and outputs) by
+handling an unkeyed deterministic word preprocessor `hashWord` with explicit underlying collision
+extraction into `collisionGameFor` and an arbitrary finite digest carrier `[Fintype Out]`:
 
-1. **Hash-then-PRF (`prfAdvantage_wordHashThenPRF_le`):** composes a deterministic word
-   preprocessor `hashWord` with a keyed outer function `outerEval` into an arbitrary finite digest
-   carrier `[Fintype Out]` (allowing arbitrary-length structured queries without `[Fintype Msg]`),
-   proving a two-hop bound (`outerPRFAdvantage + collisionGameFor` success probability) with
-   strict-PPT certificates for both reductions.
+1. **Deterministic CRHF-then-PRF (`prfAdvantage_wordHashThenPRF_le`):** composes a deterministic
+   word preprocessor `hashWord` with a keyed outer function `outerEval` into `[Fintype Out]`
+   (allowing arbitrary-length structured queries without `[Fintype Msg]`), proving a two-hop bound
+   (`outerPRFAdvantage + collisionGameFor` success probability) with strict-PPT certificates for
+   both reductions.
 2. **PRF-to-MAC (`succProbability_wordMacEufCmaGame_le`):** bounds adaptive `EUF-CMA` forgery
    probability against `wordMacEufCmaGame` by `wordPRFAdvantage` plus `1 / Fintype.card Out`,
    reusing `macToPrfOnDistinguisher` and `eval_run_macToPrfOnDistinguisher` from `MAC`.
@@ -45,7 +48,8 @@ Generic probabilistic security games and strict-PPT reductions shared by the BLA
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 6.3 (Theorem 6.2), Section 7.3 (Theorem 7.7), and Section 8.1 (Definition 8.2).
+  Section 6.3 (Theorem 6.2, PRF-to-MAC), Section 7.3 (hash-then-PRF paradigm; Theorem 7.7 treats
+  the keyed-CUHF case), and Section 8.1 (Definition 8.2, collision resistance).
 -/
 
 public section
@@ -58,25 +62,9 @@ open scoped ENNReal NNReal
 /-- Encoding of a pair of bit-string messages for `collisionGameFor`. -/
 abbrev encWordPair : List Bool × List Bool ↪ List Bool := encProd encBits encBits
 
-/-- The list length never exceeds its framed `encList` bit length. -/
-theorem length_le_length_encList {α : Type} (enc : α ↪ List Bool) (l : List α) :
-    l.length ≤ (encList enc l).length := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-    simp only [List.length_cons]
-    enc_len
-
-/-- Any element's encoding length is bounded by the `encList` encoding length. -/
-theorem length_mem_le_length_encList {α : Type} (enc : α ↪ List Bool) {a : α}
-    {l : List α} (h : a ∈ l) : (enc a).length ≤ (encList enc l).length := by
-  induction l with
-  | nil => cases h
-  | cons b t ih =>
-    rcases List.mem_cons.mp h with rfl | ht
-    · enc_len
-    · have := ih ht
-      enc_len
+/-- Encoding of `(n, param)` with unary `n`. -/
+abbrev encParamWith {Param : Type} (encParam : Param ↪ List Bool) : ℕ × Param ↪ List Bool :=
+  encProd encUnary encParam
 
 /-- Generic word-level real PRF experiment for `evalKey : Key → List Bool → Option Out`. -/
 @[expose] noncomputable def wordPRFRealGame {Key Out : Type} [Fintype Key] [Nonempty Key]
@@ -187,9 +175,7 @@ theorem isPPTOn_wordHashCollisionFinder {α Out : Type} [Fintype Out] [Nonempty 
     polytime
   realize_ppt [wordHashCollisionFinder]
 
-/-- Simulate an oracle program by forwarding only queries satisfying `valid` and returning `[]`
-otherwise. -/
-@[expose] def validWordProg {α : Type} (valid : List Bool → Bool)
+private def validWordProg {α : Type} (valid : List Bool → Bool)
     (P : FunctionOracleComp Unit α) : ProbOracleComp (fun _ : List Bool => List Bool) α :=
   ProbOracleComp.simulate (fun req => if valid req.2 then ProbOracleComp.query req.2 else pure []) P
 
@@ -257,9 +243,7 @@ private theorem findWordCollisionPair_spec {f : List Bool → List Bool}
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hp
     exact ⟨(a, b), rfl, ha, hb, hsat.1, hsat.2⟩
 
-/-- The ideal outer PRF experiment run on `wordHashToPRFAdversary` equals a lazy random oracle on
-`hashWord`-images of valid queries. -/
-theorem eval_wordPRFIdeal_wordHashToPRFAdversary {Out : Type} [Fintype Out] [Nonempty Out]
+private theorem eval_wordPRFIdeal_wordHashToPRFAdversary {Out : Type} [Fintype Out] [Nonempty Out]
     (validDomain validOuter : List Bool → Bool) (hashWord : List Bool → List Bool)
     (encOut : Out ↪ List Bool) {replyCap : ℕ}
     (hValid : ∀ w, validDomain w = true → validOuter (hashWord w) = true)
@@ -276,16 +260,10 @@ theorem eval_wordPRFIdeal_wordHashToPRFAdversary {Out : Type} [Fintype Out] [Non
           (validWordProg validDomain A)) := by
     simp only [validWordProg, wordHashToPRFAdversary, ProbOracleComp.simulate_simulate]
     refine congrArg (ProbOracleComp.simulate · A) (funext fun req => ?_)
-    by_cases hv : validDomain req.2 = true
-    · simp [hv, hValid req.2 hv]
-    · simp [hv]
-  have hdist : ∀ r ∈ (ProbComp.eval (encOut <$> ProbComp.uniform Out)).support,
-      r.length ≤ replyCap := by
-    intro r hr
-    supp_cases hr
-    exact hCap _
+    by_cases hv : validDomain req.2 = true <;> simp [hv, hValid]
   rw [wordPRFIdealGame, ProbComp.eval_map, eval_cachedSamplerRun, hsim,
-    runWith_memoize_simulate_take _ replyCap hdist _ [] (by simp),
+    runWith_memoize_simulate_take _ replyCap (fun r hr => by supp_cases hr; exact hCap _) _ []
+      (by simp),
     RandomOracle.runWith_memoize_map_fst_eq_answer, RandomOracle.ofList_nil]
 
 /-- **Generic Two-Hop Hash-then-PRF Word Reduction**: bounds `wordPRFAdvantage` of the composed
@@ -425,28 +403,21 @@ private theorem wordIdealLogOracle_inv {Out : Type} [Fintype Out] [Nonempty Out]
       ProbOracleComp.interpret_query] at hstep
     dsimp only [Functor.map, StateT.map, StateT.run] at hstep
     supp_cases hstep with ⟨_, ⟨⟨v, nextCache⟩, hans, rfl⟩, _, rfl, rfl⟩
-    unfold cachedSamplerOracle at hans
-    simp only [hv, ↓reduceIte, ProbComp.eval_memoize] at hans
-    dsimp only at hans ⊢
+    simp only [cachedSamplerOracle, hv, ↓reduceIte, ProbComp.eval_memoize] at hans
     rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hans with ⟨-, hc⟩ | ⟨-, -, hc⟩
-    · dsimp only at hc
-      rw [hc]
-      exact fun e he => List.mem_cons_of_mem _ (hst e he)
-    · dsimp only at hc
-      rw [hc]
-      exact fun e he => by
-        rcases List.mem_cons.mp he with rfl | htail
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (hst e htail)
+    · dsimp only at hc ⊢
+      exact fun e he => List.mem_cons_of_mem _ (hst e (hc ▸ he))
+    · dsimp only at hc ⊢
+      exact fun e he => (List.mem_cons.mp (hc ▸ he)).elim
+        (fun h => by subst h; exact List.mem_cons_self)
+        fun ht => List.mem_cons_of_mem _ (hst e ht)
   · simp only [Bool.eq_false_iff.mpr hv, Bool.false_eq_true, ↓reduceIte,
       OracleComp.interpret_pure] at hstep
     dsimp only [Pure.pure, StateT.pure] at hstep
     supp_cases hstep
     exact hst
 
-/-- Against the ideal uniform word PRF oracle, `wordMacForgerToPRFDistinguisher` accepts with
-probability at most `1 / Fintype.card Out`. -/
-theorem succProbability_wordPRFIdeal_macForger_le {Out : Type} [Fintype Out] [Nonempty Out]
+private theorem succProbability_wordPRFIdeal_macForger_le {Out : Type} [Fintype Out] [Nonempty Out]
     (valid : List Bool → Bool) (encOut : Out ↪ List Bool) {replyCap : ℕ}
     (hCap : ∀ d : Out, (encOut d).length ≤ replyCap)
     (forger : FunctionOracleComp Unit (List Bool × List Bool)) :
@@ -470,9 +441,9 @@ theorem succProbability_wordPRFIdeal_macForger_le {Out : Type} [Fintype Out] [No
           (wordIdealLogOracle valid encOut replyCap)) forger).run ([], [])).bind post := by
     rw [wordPRFIdealGame, ProbComp.eval_map, ProbOracleComp.eval_runState,
       ProbOracleComp.runWith_eq_run_interpret]
-    dsimp only [wordMacForgerToPRFDistinguisher, macToPrfOnDistinguisher, wordIdealLogOracle]
-    simp only [OracleComp.interpret_bind, StateT.run_bind,
-      ProbOracleComp.run_interpret_run_interpret, pmf_norm]
+    simp only [wordMacForgerToPRFDistinguisher, macToPrfOnDistinguisher,
+      OracleComp.interpret_bind, StateT.run_bind, ProbOracleComp.run_interpret_run_interpret,
+      pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨(msg, tag), queried, cache⟩ _ => ?_
     dsimp only [post]
     by_cases hcond : (valid msg && !queried.contains msg) = true
@@ -486,23 +457,18 @@ theorem succProbability_wordPRFIdeal_macForger_le {Out : Type} [Fintype Out] [No
       have hinv := wordIdealLogOracle_inv valid encOut replyCap forger hmem
       dsimp only [post]
       by_cases hcond : (valid msg && !queried.contains msg) = true
-      · simp only [hcond, ↓reduceIte]
+      · simp only [hcond, ↓reduceIte, Functor.map_map, OracleComp.interpret_map, StateT.run_map,
+          ProbOracleComp.interpret_query, PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def]
         simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcond
         have hmiss : cache.lookup msg = none := List.lookup_eq_none_iff.mpr fun e he =>
           bne_iff_ne.mpr fun heq => Bool.false_ne_true
             (hcond.2.symm.trans (List.contains_iff_mem.mpr (heq.symm ▸ hinv e he)))
-        simp only [Functor.map_map, OracleComp.interpret_map, StateT.run_map,
-          ProbOracleComp.interpret_query, PMF.monad_map_eq_map, PMF.map_comp, Function.comp_def]
-        unfold cachedSamplerOracle
-        simp only [hcond.1, ↓reduceIte, ProbComp.eval_memoize, ProbComp.eval_map,
-          ProbComp.eval_uniform]
-        dsimp only [StateT.run]
-        rw [memoize, hmiss]
-        simp only [← PMF.bind_pure_comp, pmf_norm, List.take_of_length_le (hCap _)]
-        refine (PMF.uniformOfFintype_bind_pure_apply_true_le (E := fun d => encOut d == tag)
+        simp only [cachedSamplerOracle, hcond.1, ↓reduceIte, ProbComp.eval_map,
+          ProbComp.eval_uniform, StateT.run, memoize, hmiss, ← PMF.bind_pure_comp, pmf_norm,
+          List.take_of_length_le (hCap _)]
+        exact (PMF.uniformOfFintype_bind_pure_apply_true_le (E := fun d => encOut d == tag)
           fun a ha b hb => encOut.injective ((beq_iff_eq.mp ha).trans (beq_iff_eq.mp hb).symm)
-          ).trans_eq ?_
-        simp [one_div]
+          ).trans_eq (by simp [one_div])
       · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte, PMF.pure_apply,
           reduceCtorEq, zero_le]
 

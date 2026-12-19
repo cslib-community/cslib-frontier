@@ -20,12 +20,12 @@ public import CslibFrontier.Foundations.Data.BitString.BitVec
 
 Canonical `enc_structure` encodings, total polynomial-time `Decoder`s, and strict
 `PartialDecoder`s for BLAKE3 tree-mode compression inputs, outputs, chunks, multi-mode tree
-queries, and keyed-mode queries ([C2SPBLAKE3], Sections 2.4, 3.1, and 4.1–4.4).
+queries, and mode-tagged chunk queries ([C2SPBLAKE3], Sections 1.1, 2.4, 3.1, and 4.1–4.3).
 
 ## References
 
 * [J. O'Connor, J.-P. Aumasson, S. Neves, Z. Wilcox-O'Hearn, *The BLAKE3 Hashing
-  Framework*][C2SPBLAKE3], Sections 2.4, 3.1, and 4.1–4.4.
+  Framework*][C2SPBLAKE3], Sections 1.1, 2.4, 3.1, and 4.1–4.3.
 -/
 
 public section
@@ -33,28 +33,6 @@ public section
 namespace Cslib.Crypto.Protocols.Hash.Blake3
 
 open Cslib Cslib.Crypto.Protocols.Hash.Blake3Tree Turing.MultiTapeTM
-
-/-- The three keyed BLAKE3 domain-separated modes (`keyedHash`, `deriveKeyContext`,
-`deriveKeyMaterial`, [C2SPBLAKE3], Section 2.4). -/
-inductive KeyedMode where
-  /-- Keyed hashing (`KEYED_HASH`, `0x10`). -/
-  | keyedHash
-  /-- Key-derivation context phase (`DERIVE_KEY_CONTEXT`, `0x20`). -/
-  | deriveKeyContext
-  /-- Key-derivation material phase (`DERIVE_KEY_MATERIAL`, `0x40`). -/
-  | deriveKeyMaterial
-  deriving @[expose] DecidableEq, Repr
-
-/-- Embed `KeyedMode` into `Blake3Tree.Mode`. -/
-@[expose] def KeyedMode.toMode : KeyedMode → Mode
-  | .keyedHash => .keyedHash
-  | .deriveKeyContext => .deriveKeyContext
-  | .deriveKeyMaterial => .deriveKeyMaterial
-
-/-- Distinct `KeyedMode`s map to distinct `Blake3Tree.Mode`s. -/
-theorem KeyedMode.toMode_injective : Function.Injective KeyedMode.toMode := by
-  intro a b h
-  cases a <;> cases b <;> first | rfl | cases h
 
 /-- A full structured multi-mode input `(key, mode, chunks)` to BLAKE3 `treeRoot`. -/
 structure TreeQuery (CV Block : Type) where
@@ -66,10 +44,10 @@ structure TreeQuery (CV Block : Type) where
   chunks : List (Chunk Block)
   deriving DecidableEq
 
-/-- A structured multi-mode keyed query `(mode, chunks)` across keyed BLAKE3 modes. -/
-structure KeyedModeQuery (Block : Type) where
-  /-- One of the three keyed modes (`keyedHash`, `deriveKeyContext`, `deriveKeyMaterial`). -/
-  mode : KeyedMode
+/-- A structured mode-tagged query `(mode, chunks)` across BLAKE3 compression mode flags. -/
+structure ModeQuery (Block : Type) where
+  /-- BLAKE3 compression mode (`hash`, `keyedHash`, `deriveKeyContext`, `deriveKeyMaterial`). -/
+  mode : Mode
   /-- Sequence of chunks (valid queries are non-empty). -/
   chunks : List (Chunk Block)
   deriving DecidableEq
@@ -105,21 +83,6 @@ abbrev encMode : Mode ↪ List Bool :=
 @[expose] def decMode : Decoder encMode :=
   (Decoder.bool.pair Decoder.bool).mapEquiv modeEquivBoolProd
 
-/-- Three-element equivalence for `KeyedMode`. -/
-@[expose] def keyedModeEquivOptionBool : KeyedMode ≃ Option Bool where
-  toFun | .keyedHash => none | .deriveKeyContext => some false | .deriveKeyMaterial => some true
-  invFun | none => .keyedHash | some false => .deriveKeyContext | some true => .deriveKeyMaterial
-  left_inv m := by cases m <;> rfl
-  right_inv o := by rcases o with _ | b <;> [rfl; cases b <;> rfl]
-
-/-- Canonical encoding of `KeyedMode`. -/
-abbrev encKeyedMode : KeyedMode ↪ List Bool :=
-  keyedModeEquivOptionBool.toEmbedding.trans (encSilentOption encBool)
-
-/-- Total polynomial-time decoder for `KeyedMode`. -/
-@[expose] def decKeyedMode : Decoder encKeyedMode :=
-  Decoder.bool.option.mapEquiv keyedModeEquivOptionBool
-
 /-- Structure encoding of `BlockInput Block` (block with unary `blockLen`). -/
 enc_structure encBlockInput (Block : Type) (encBlock : Block ↪ List Bool) :
     BlockInput Block where
@@ -144,10 +107,10 @@ enc_structure encTreeQuery (CV : Type) (Block : Type) (encCV : CV ↪ List Bool)
     (encBlock : Block ↪ List Bool) : TreeQuery CV Block where
   key : encCV, mode : encMode, chunks : (encList (encChunk Block encBlock))
 
-/-- Structure encoding of `KeyedModeQuery Block`. -/
-enc_structure encKeyedModeQuery (Block : Type) (encBlock : Block ↪ List Bool) :
-    KeyedModeQuery Block where
-  mode : encKeyedMode, chunks : (encList (encChunk Block encBlock))
+/-- Structure encoding of `ModeQuery Block`. -/
+enc_structure encModeQuery (Block : Type) (encBlock : Block ↪ List Bool) :
+    ModeQuery Block where
+  mode : encMode, chunks : (encList (encChunk Block encBlock))
 
 section Decoders
 
@@ -193,16 +156,13 @@ abbrev encChunks (encBlock : Block ↪ List Bool) : List (Chunk Block) ↪ List 
       (fun ⟨key, mode, chunks⟩ => ⟨key, mode, chunks⟩) (fun q => (q.key, q.mode, q.chunks))
       (fun _ => rfl) (fun _ => rfl)
 
-/-- Strict canonical partial decoder for `KeyedModeQuery Block`. -/
-@[expose] def partialDecKeyedModeQuery (decBlock : Decoder encBlock) :
-    PartialDecoder (encKeyedModeQuery Block encBlock) :=
+/-- Strict canonical partial decoder for `ModeQuery Block`. -/
+@[expose] def partialDecModeQuery (decBlock : Decoder encBlock) :
+    PartialDecoder (encModeQuery Block encBlock) :=
   PartialDecoder.ofDecoder <|
-    (decKeyedMode.pair (decChunk decBlock).list).map
-      (fun p => ⟨p.1, p.2⟩) (fun q => (q.mode, q.chunks)) (fun _ => rfl) (fun _ => rfl)
-
-/-- Encoding of `(n, param)` with unary `n`. -/
-abbrev encParamWith {Param : Type} (encParam : Param ↪ List Bool) : ℕ × Param ↪ List Bool :=
-  encProd encUnary encParam
+    (decMode.pair (decChunk decBlock).list).map
+      (fun ⟨mode, chunks⟩ => ⟨mode, chunks⟩) (fun q => (q.mode, q.chunks))
+      (fun _ => rfl) (fun _ => rfl)
 
 /-- Encoding of `(param, compressInput)`. -/
 abbrev encParamCompress {Param : Type} (encParam : Param ↪ List Bool)
