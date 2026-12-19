@@ -15,24 +15,28 @@ import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Sphinx Layered Onion Routing and Verifiable Mixnet Shuffle Security
+# Algebraic Sphinx Onion Routing and Exact-PMF Verifiable Mixnet Cascades
 
-This module formalizes two foundational anonymity primitives:
+This module formalizes two anonymity primitives in an algebraic and exact-`PMF` model:
 
-1. **Sphinx layered onion routing** ([DanezisGoldberg2009]; [CamenischLysyanskaya2005]): fixed-size
-   `L`-slot headers carrying a blinded group element `α_i`, a masked/shifted routing vector
-   `Fin L → RoutingSlot`, and a per-hop MAC, paired with layered-masked payloads. Multi-hop
-   wrapping (`wrapOnion`) and hop-by-hop peeling (`peelRoute`) preserve the packet header shape
-   across all hops (`sphinxHeader_slotCount_invariant`), recover the exact original payload and
-   group element (`peelRoute_wrapOnion_payload`, `peelRoute_wrapOnion_groupElem`), and expose each
-   hop's routing instruction in order whenever `k ≤ L` (`peelRoute_wrapOnion_routing`). Under fresh
-   uniform per-hop blinding and stream masking in a prime-order group, an honest Sphinx hop
-   achieves exact `0`-advantage unlinkability (`sphinx_onionUnlinkability_advantage_zero`).
-2. **Verifiable `k`-server ElGamal mixnet cascades** ([Chaum1981]) built directly on
-   `Cslib.Crypto.Protocols.ElGamalMixnet`: multi-server cascades (`mixCascade`) preserve the exact
-   multiset of plaintexts (`map_dec_mixCascade`), compose into a single equivalent mix server
-   (`mixCascade_eq_mixStep_composeCascade`), support per-hop transcript verification
-   (`verifyMixCascade_preserves_multiset`), and achieve **honest-node shuffle anonymity**
+1. **Algebraic Sphinx layered onion routing** ([DanezisGoldberg2009]; [CamenischLysyanskaya2005]):
+   fixed-size `L`-slot headers carrying a blinded group element `α_i`, a masked/shifted routing
+   vector `Fin L → RoutingSlot`, and a per-hop MAC (`verifyHopMac`), paired with layered-masked
+   payloads. Multi-hop wrapping (`wrapOnion`) and hop-by-hop peeling (`peelRoute`) preserve the
+   `Fin L` routing-vector shape across hops, recover the exact original payload and group element
+   (`peelRoute_wrapOnion_payload`, `peelRoute_wrapOnion_groupElem`), expose each hop's routing
+   instruction in order whenever `k ≤ L` (`peelRoute_wrapOnion_routing`), and validate hop MACs
+   (`verifyHopMac_wrapHop`, `verifyHopMac_tampered_false`). In the idealized uniform-key model
+   where per-hop blinding scalars and stream masks are fresh uniform draws in a prime-order group,
+   an honest Sphinx hop achieves exact `0`-advantage unlinkability
+   (`sphinx_onionUnlinkability_advantage_zero`).
+2. **Exact-PMF verifiable `k`-server ElGamal mixnet cascades** ([Chaum1981]) built directly on
+   `Cslib.Crypto.Protocols.ElGamalMixnet`: `VerifiableMixnet` cascades preserve the exact
+   multiset of plaintexts (`map_dec_mixCascade`, `VerifiableMixnet.map_dec_run`), collapse into a
+   single equivalent mix server (`mixCascade_eq_mixStep_composeCascade`,
+   `VerifiableMixnet.run_eq_mixStep_composeCascade`), generate verified hop-by-hop transcripts
+   (`VerifiableMixnet.transcript`, `VerifiableMixnet.verifyMixCascade_transcript`,
+   `verifyMixCascade_preserves_multiset`), and achieve **honest-node shuffle anonymity**
    (`mixCascadeDist_eq_of_honest_node`, `mixnetUnlinkability_advantage_zero_of_honest_node`): as
    long as at least one server `j : Fin k` in the cascade runs an honest uniform ElGamal shuffle,
    the entire cascade output law is invariant under plaintext permutations (`Game.advantage = 0`),
@@ -62,12 +66,13 @@ This module formalizes two foundational anonymity primitives:
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.OnionScheme`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.SphinxHopKey`: Sphinx onion domain structures.
 * `Cslib.Crypto.Protocols.Voting.SphinxOnion.sphinxScheme`,
+  `Cslib.Crypto.Protocols.Voting.SphinxOnion.verifyHopMac`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.wrapOnion`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.peelRoute`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.peelRouteSlots`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.sphinxHopDist`,
-  `Cslib.Crypto.Protocols.Voting.SphinxOnion.onionUnlinkabilityGame`: algebraic Sphinx routing and
-  canonical unlinkability experiment.
+  `Cslib.Crypto.Protocols.Voting.SphinxOnion.onionUnlinkabilityGame`: algebraic Sphinx routing,
+  hop MAC verification, and canonical unlinkability experiment.
 * `Cslib.Crypto.Protocols.Voting.SphinxOnion.MixServer`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.VerifiableMixnet`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.MixTranscript`,
@@ -75,23 +80,25 @@ This module formalizes two foundational anonymity primitives:
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.composeCascade`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.mixCascadeDist`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.mixnetUnlinkabilityGame`: verifiable `k`-server
-  ElGamal mixnet cascade structures, executions, and unlinkability game.
+  ElGamal mixnet cascade structures, transcripts, executions, and unlinkability game.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.Voting.SphinxOnion.peelRoute_wrapOnion_payload`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.peelRoute_wrapOnion_groupElem`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.peelRoute_wrapOnion_routing`,
-  `Cslib.Crypto.Protocols.Voting.SphinxOnion.sphinxHeader_slotCount_invariant`: multi-hop Sphinx
-  correctness and constant header-shape invariance.
+  `Cslib.Crypto.Protocols.Voting.SphinxOnion.verifyHopMac_wrapHop`,
+  `Cslib.Crypto.Protocols.Voting.SphinxOnion.verifyHopMac_tampered_false`: algebraic multi-hop
+  Sphinx correctness and hop MAC verification/tampering checks.
 * `Cslib.Crypto.Protocols.Voting.SphinxOnion.sphinxHopDist_eq`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.sphinx_onionUnlinkability_advantage_zero`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.sphinx_onionUnlinkability_indistinguishableWithin`:
-  exact `0`-advantage Sphinx hop unlinkability.
+  idealized uniform-key `0`-advantage Sphinx hop unlinkability.
 * `Cslib.Crypto.Protocols.Voting.SphinxOnion.map_dec_mixCascade`,
-  `Cslib.Crypto.Protocols.Voting.SphinxOnion.mixCascade_eq_mixStep_composeCascade`,
+  `Cslib.Crypto.Protocols.Voting.SphinxOnion.VerifiableMixnet.map_dec_run`,
+  `Cslib.Crypto.Protocols.Voting.SphinxOnion.VerifiableMixnet.verifyMixCascade_transcript`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.verifyMixCascade_preserves_multiset`: `k`-server
-  cascade multiset preservation, composition, and per-hop transcript soundness.
+  cascade multiset preservation, transcript completeness, and per-hop transcript soundness.
 * `Cslib.Crypto.Protocols.Voting.SphinxOnion.mixCascadeDist_eq_of_honest_node`,
   `mixnetUnlinkability_advantage_zero_of_honest_node`,
   `mixnetUnlinkability_indistinguishableWithin_of_honest_node`: exact `0`-advantage honest-node
@@ -300,6 +307,47 @@ variable {q L : ℕ} {G Slot Tag Payload : Type*}
     (pkt : SphinxPacket G Slot Tag Payload L) : Slot :=
   pkt.header.routingInfo ⟨0, hL⟩ - key.routeMask ⟨0, hL⟩
 
+/-- Verify the per-hop header authentication tag `pkt.header.mac` against `key.hopMac`. -/
+@[expose] def verifyHopMac [DecidableEq Tag] (key : SphinxHopKey q L Slot Tag Payload)
+    (pkt : SphinxPacket G Slot Tag Payload L) : Bool :=
+  decide (pkt.header.mac = key.hopMac)
+
+/-- Strip one payload mask layer directly from an `OnionLayer` snapshot. -/
+@[expose] def peelOnionLayer (layer : OnionLayer (SphinxHopKey q L Slot Tag Payload) Payload Tag) :
+    Payload :=
+  layer.maskedPayload - layer.hopKey.payloadMask
+
+/-- Wrapping a packet installs the exact hop MAC expected by `verifyHopMac`. -/
+@[simp, scoped grind =]
+theorem verifyHopMac_wrapHop [DecidableEq Tag] (key : SphinxHopKey q L Slot Tag Payload)
+    (slot : Slot) (pkt : SphinxPacket G Slot Tag Payload L) :
+    verifyHopMac key ((sphinxScheme q L G Slot Tag Payload).wrapHop key slot pkt) = true := by
+  simp only [verifyHopMac, sphinxScheme, decide_true]
+
+omit [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup Slot] [AddCommGroup Payload] in
+/-- **Tampered hop MAC rejection**: replacing `pkt.header.mac` with any `badMac ≠ key.hopMac`
+causes `verifyHopMac` to reject (`false`). -/
+theorem verifyHopMac_tampered_false [DecidableEq Tag] (key : SphinxHopKey q L Slot Tag Payload)
+    (pkt : SphinxPacket G Slot Tag Payload L) {badMac : Tag} (hne : badMac ≠ key.hopMac) :
+    verifyHopMac key ⟨⟨pkt.header.groupElem, pkt.header.routingInfo, badMac⟩, pkt.payload⟩ =
+      false := by
+  simp only [verifyHopMac, decide_eq_false hne]
+
+/-- Peeling the outermost `OnionLayer` of a wrapped packet recovers the exact inner payload. -/
+@[simp, scoped grind =]
+theorem peelOnionLayer_wrapHop (key : SphinxHopKey q L Slot Tag Payload) (slot : Slot)
+    (pkt : SphinxPacket G Slot Tag Payload L) :
+    peelOnionLayer (packetOnionLayer key
+      ((sphinxScheme q L G Slot Tag Payload).wrapHop key slot pkt)) = pkt.payload := by
+  simp only [peelOnionLayer, packetOnionLayer, sphinxScheme, add_sub_cancel_right]
+
+/-- The `OnionLayer` snapshot of a wrapped packet carries `key.hopMac` as its tag. -/
+@[simp, scoped grind =]
+theorem packetOnionLayer_wrapHop_tag (key : SphinxHopKey q L Slot Tag Payload) (slot : Slot)
+    (pkt : SphinxPacket G Slot Tag Payload L) :
+    (packetOnionLayer key ((sphinxScheme q L G Slot Tag Payload).wrapHop key slot pkt)).tag =
+      key.hopMac := rfl
+
 /-- Single-hop round-trip on the group element: `peelHop` cancels `wrapHop`'s inverse blinding. -/
 @[simp, scoped grind =]
 theorem peelHop_wrapHop_groupElem (key : SphinxHopKey q L Slot Tag Payload) (slot : Slot)
@@ -385,55 +433,42 @@ theorem peelRoute_zero (route : SphinxRoute Slot (SphinxHopKey q L Slot Tag Payl
     (pkt : SphinxPacket G Slot Tag Payload L) :
     peelRoute route pkt = pkt := rfl
 
-/-- **Multi-hop Sphinx payload correctness** ([DanezisGoldberg2009]; [CamenischLysyanskaya2005]):
-peeling a `k`-hop wrapped onion recovers the exact original payload. -/
+/-- Shared congruence helper: any packet projection whose single-hop peel depends only on that
+projection is preserved across multi-hop `peelRoute` executions. -/
+private theorem peelRoute_proj_congr {α : Type*} (proj : SphinxPacket G Slot Tag Payload L → α)
+    (hstep : ∀ (key : SphinxHopKey q L Slot Tag Payload) {p₁ p₂},
+      proj p₁ = proj p₂ →
+      proj ((sphinxScheme q L G Slot Tag Payload).peelHop key p₁) =
+        proj ((sphinxScheme q L G Slot Tag Payload).peelHop key p₂)) :
+    ∀ {m : ℕ} (r : SphinxRoute Slot (SphinxHopKey q L Slot Tag Payload) m)
+      {p₁ p₂ : SphinxPacket G Slot Tag Payload L},
+      proj p₁ = proj p₂ → proj (peelRoute r p₁) = proj (peelRoute r p₂)
+  | 0, _, _, _, h => h
+  | _ + 1, r, _, _, h => peelRoute_proj_congr proj hstep (routeTail r) (hstep (r.sharedKeys 0) h)
+
+/-- **Algebraic multi-hop Sphinx payload correctness** ([DanezisGoldberg2009];
+[CamenischLysyanskaya2005]): peeling a `k`-hop wrapped onion recovers the exact original payload. -/
 theorem peelRoute_wrapOnion_payload : ∀ {k : ℕ}
     (route : SphinxRoute Slot (SphinxHopKey q L Slot Tag Payload) k)
     (pkt : SphinxPacket G Slot Tag Payload L),
     (peelRoute route (wrapOnion route pkt)).payload = pkt.payload
   | 0, _, _ => rfl
-  | _ + 1, route, pkt => by
-    have hstep :
-        ((sphinxScheme q L G Slot Tag Payload).peelHop (route.sharedKeys 0)
-          (wrapOnion route pkt)).payload =
-        (wrapOnion (routeTail route) pkt).payload :=
-      peelHop_wrapHop_payload _ _ _
-    -- Payload evolution along `peelRoute` depends only on the payload component.
-    have hcongr : ∀ {m : ℕ} (r : SphinxRoute Slot (SphinxHopKey q L Slot Tag Payload) m)
-        {p₁ p₂ : SphinxPacket G Slot Tag Payload L},
-        p₁.payload = p₂.payload → (peelRoute r p₁).payload = (peelRoute r p₂).payload := by
-      intro m r
-      induction m with
-      | zero => intro _ _ hp; exact hp
-      | succ m ih =>
-        intro p₁ p₂ hp
-        exact ih (routeTail r) (by simp only [sphinxScheme, hp])
-    exact (hcongr (routeTail route) hstep).trans (peelRoute_wrapOnion_payload (routeTail route) pkt)
+  | _ + 1, route, pkt =>
+    (peelRoute_proj_congr SphinxPacket.payload (fun _ _ _ hp => by simp only [sphinxScheme, hp])
+      (routeTail route) (peelHop_wrapHop_payload _ _ _)).trans
+      (peelRoute_wrapOnion_payload (routeTail route) pkt)
 
-/-- **Multi-hop Sphinx group-element correctness**: peeling a `k`-hop wrapped onion recovers the
-exact initial group element `pkt.header.groupElem`. -/
+/-- **Algebraic multi-hop Sphinx group-element correctness**: peeling a `k`-hop wrapped onion
+recovers the exact initial group element `pkt.header.groupElem`. -/
 theorem peelRoute_wrapOnion_groupElem : ∀ {k : ℕ}
     (route : SphinxRoute Slot (SphinxHopKey q L Slot Tag Payload) k)
     (pkt : SphinxPacket G Slot Tag Payload L),
     (peelRoute route (wrapOnion route pkt)).header.groupElem = pkt.header.groupElem
   | 0, _, _ => rfl
-  | _ + 1, route, pkt => by
-    have hstep :
-        ((sphinxScheme q L G Slot Tag Payload).peelHop (route.sharedKeys 0)
-          (wrapOnion route pkt)).header.groupElem =
-        (wrapOnion (routeTail route) pkt).header.groupElem :=
-      peelHop_wrapHop_groupElem _ _ _
-    have hcongr : ∀ {m : ℕ} (r : SphinxRoute Slot (SphinxHopKey q L Slot Tag Payload) m)
-        {p₁ p₂ : SphinxPacket G Slot Tag Payload L},
-        p₁.header.groupElem = p₂.header.groupElem →
-          (peelRoute r p₁).header.groupElem = (peelRoute r p₂).header.groupElem := by
-      intro m r
-      induction m with
-      | zero => intro _ _ hg; exact hg
-      | succ m ih =>
-        intro p₁ p₂ hg
-        exact ih (routeTail r) (by simp only [sphinxScheme, hg])
-    exact (hcongr (routeTail route) hstep).trans
+  | _ + 1, route, pkt =>
+    (peelRoute_proj_congr (fun p => p.header.groupElem)
+      (fun _ _ _ hg => by simp only [sphinxScheme, hg])
+      (routeTail route) (peelHop_wrapHop_groupElem _ _ _)).trans
       (peelRoute_wrapOnion_groupElem (routeTail route) pkt)
 
 /-- Two packets whose routing vectors agree on the first `k` slots (`k ≤ L`) expose identical
@@ -486,14 +521,6 @@ theorem peelRoute_wrapOnion_routing (hL : 0 < L) : ∀ {k : ℕ} (_hk : k ≤ L)
       exact peelRoute_wrapOnion_routing hL (Nat.le_of_succ_le hk) (routeTail route) pkt
     rw [htail]
     exact Fin.cons_self_tail route.hops
-
-/-- **Constant Sphinx header shape invariance**: every hop peel (and any `k`-hop `peelRoute`)
-preserves the exact `L`-slot routing vector length `L`. -/
-theorem sphinxHeader_slotCount_invariant {k : ℕ}
-    (route : SphinxRoute Slot (SphinxHopKey q L Slot Tag Payload) k)
-    (pkt : SphinxPacket G Slot Tag Payload L) :
-    (List.ofFn (peelRoute route pkt).header.routingInfo).length = L := by
-  simp only [List.length_ofFn]
 
 end SphinxAlgebra
 
@@ -606,8 +633,9 @@ theorem sphinxHopDist_eq [Fact q.Prime] [Fintype G]
   funext i
   exact (peelHop_rekeyHopEquiv (hu (π i)) (keys i)).symm
 
-/-- **Exact `0`-advantage Sphinx hop unlinkability** ([DanezisGoldberg2009]): any two nonzero-header
-packet batches are perfectly unlinkable (`Game.advantage = 0`) after an honest Sphinx hop. -/
+/-- **Idealized uniform-key Sphinx hop unlinkability (`Game.advantage = 0`)**
+([DanezisGoldberg2009]): under fresh uniform per-hop blinding and stream masks in a prime-order
+group, any two nonzero-header packet batches are perfectly unlinkable (`Game.advantage = 0`). -/
 theorem sphinx_onionUnlinkability_advantage_zero [Fact q.Prime] [Fintype G]
     [Fintype Slot] [Nonempty Slot] [Fintype Tag] [Nonempty Tag]
     [Fintype Payload] [Nonempty Payload]
@@ -751,6 +779,53 @@ theorem map_dec_mixCascade : ∀ {k : ℕ} (g : G) (sk : ZMod q)
     rw [mixCascade_succ, map_dec_mixCascade g sk (Fin.tail servers), mixStep]
     exact map_dec_shuffle g sk (servers 0).perm (servers 0).rand cts
 
+/-- **Mixnet execution multiset preservation**: running any `VerifiableMixnet` `M` whose public
+key satisfies `M.publicKey = sk • M.generator` preserves the exact multiset of decrypted
+plaintexts. -/
+theorem VerifiableMixnet.map_dec_run {k : ℕ} (M : VerifiableMixnet G q n k) (sk : ZMod q)
+    (hpk : M.publicKey = sk • M.generator) (cts : Fin n → Ciphertext G) :
+    (Finset.univ.val.map fun i => dec sk (M.run cts i)) =
+      Finset.univ.val.map fun i => dec sk (cts i) := by
+  rw [VerifiableMixnet.run, hpk]
+  exact map_dec_mixCascade M.generator sk M.servers cts
+
+/-- **Mixnet execution collapse**: running `M : VerifiableMixnet G q n k` equals running the single
+collapsed server `composeCascade M.servers`. -/
+theorem VerifiableMixnet.run_eq_mixStep_composeCascade {k : ℕ} (M : VerifiableMixnet G q n k)
+    (cts : Fin n → Ciphertext G) :
+    M.run cts = mixStep M.generator M.publicKey (composeCascade M.servers) cts :=
+  mixCascade_eq_mixStep_composeCascade M.generator M.publicKey M.servers cts
+
+/-- Build the full `MixTranscript` of intermediate batches produced by executing `servers`
+sequentially on `cts`. -/
+@[expose] def mkMixTranscript (g pk : G) : ∀ {k : ℕ},
+    (Fin k → MixServer G q n) → (Fin n → Ciphertext G) → MixTranscript G n k
+  | 0, _, cts => ⟨fun _ => cts⟩
+  | _ + 1, servers, cts =>
+    ⟨Fin.cons cts (mkMixTranscript g pk (Fin.tail servers) (mixStep g pk (servers 0) cts)).boards⟩
+
+/-- Build the public `MixTranscript` produced by running `M : VerifiableMixnet G q n k` on `cts`. -/
+@[expose] def VerifiableMixnet.transcript {k : ℕ} (M : VerifiableMixnet G q n k)
+    (cts : Fin n → Ciphertext G) : MixTranscript G n k :=
+  mkMixTranscript M.generator M.publicKey M.servers cts
+
+/-- The initial board of `mkMixTranscript` is `cts`. -/
+@[simp, scoped grind =]
+theorem mkMixTranscript_boards_zero : ∀ {k : ℕ} (g pk : G) (servers : Fin k → MixServer G q n)
+    (cts : Fin n → Ciphertext G),
+    (mkMixTranscript g pk servers cts).boards 0 = cts
+  | 0, _, _, _, _ => rfl
+  | _ + 1, _, _, _, _ => rfl
+
+/-- The final board of `mkMixTranscript` equals `mixCascade`. -/
+theorem mkMixTranscript_boards_last : ∀ {k : ℕ} (g pk : G) (servers : Fin k → MixServer G q n)
+    (cts : Fin n → Ciphertext G),
+    (mkMixTranscript g pk servers cts).boards (Fin.last k) = mixCascade g pk servers cts
+  | 0, _, _, _, _ => rfl
+  | k + 1, g, pk, servers, cts => by
+    simp only [← Fin.succ_last, mkMixTranscript, Fin.cons_succ, mkMixTranscript_boards_last,
+      mixCascade_succ]
+
 /-- Algebraic per-hop shuffle verification: accepts iff `outCts = mixStep g pk proof inCts`
 (modeling an idealized sound zero-knowledge proof of shuffle). -/
 @[expose] def verifyMixHop [DecidableEq G] (g pk : G) (inCts outCts : Fin n → Ciphertext G)
@@ -762,6 +837,28 @@ theorem map_dec_mixCascade : ∀ {k : ℕ} (g : G) (sk : ZMod q)
     (tr : MixTranscript G n k) (proofs : Fin k → MixServer G q n) : Bool :=
   decide (∀ i : Fin k, verifyMixHop g pk (tr.boards i.castSucc) (tr.boards i.succ) (proofs i) =
     true)
+
+/-- **Transcript verification completeness for `VerifiableMixnet`**: the transcript produced by
+`M.transcript cts` passes `verifyMixCascade M.generator M.publicKey _ M.servers`. -/
+theorem VerifiableMixnet.verifyMixCascade_transcript [DecidableEq G] {k : ℕ}
+    (M : VerifiableMixnet G q n k) (cts : Fin n → Ciphertext G) :
+    verifyMixCascade M.generator M.publicKey (M.transcript cts) M.servers = true := by
+  have hall : ∀ {m : ℕ} (g pk : G) (servers : Fin m → MixServer G q n)
+      (inCts : Fin n → Ciphertext G) (i : Fin m),
+      verifyMixHop g pk ((mkMixTranscript g pk servers inCts).boards i.castSucc)
+        ((mkMixTranscript g pk servers inCts).boards i.succ) (servers i) = true := by
+    intro m
+    induction m with
+    | zero => intro _ _ _ _ i; exact Fin.elim0 i
+    | succ m ih =>
+      intro g pk servers inCts i
+      refine Fin.cases ?_ (fun j => ?_) i
+      · simp only [verifyMixHop, mkMixTranscript, Fin.castSucc_zero, Fin.cons_zero, Fin.cons_succ,
+          mkMixTranscript_boards_zero, decide_true]
+      · simp only [mkMixTranscript, Fin.castSucc_succ, Fin.cons_succ]
+        exact ih g pk (Fin.tail servers) (mixStep g pk (servers 0) inCts) j
+  rw [verifyMixCascade, VerifiableMixnet.transcript, decide_eq_true_eq]
+  exact hall M.generator M.publicKey M.servers cts
 
 /-- **Verifiable cascade transcript soundness**: if every hop in `tr` passes `verifyMixHop` under
 `pk = sk • g`, then the final output board `tr.boards (Fin.last k)` has the exact same multiset of

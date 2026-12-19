@@ -17,7 +17,7 @@ import CslibFrontier.Crypto.Protocols.Voting.SphinxOnion
 open Cslib.Crypto.Protocols.Voting
 
 register_result "helios-homomorphic-verifiable-voting" where
-  title := "Helios-style additively homomorphic ElGamal tallying and universal verifiability"
+  title := "Idealized-ZK Helios homomorphic ElGamal tallying and universal verifiability"
   topic := "cryptography"
   sources := [
     { paper := CramerGennaroSchoenmakers1997,
@@ -34,21 +34,21 @@ register_result "helios-homomorphic-verifiable-voting" where
   ]
   corollaries := [
     VerifiableVoting.unvalidatedHelios_ballotStuffing_succProbability_one,
-    VerifiableVoting.validatedHelios_universalVerifiability_nonvacuous
+    VerifiableVoting.validatedHelios_universalVerifiability_nonvacuous,
+    VerifiableVoting.validElGamalTally_zmod5_both_sides
   ]
   review := .recorded
-  scope := "Algebraic and exact-PMF Helios-style homomorphic ElGamal voting over an additive \
-    ZMod q-module G with generator g and public key pk = sk • g, built on \
-    Cslib.Crypto.Protocols.ElGamalMixnet. Ballot-validity ({0, 1}) and tally-decryption checks \
-    are modeled by idealized sound algebraic witnesses rather than Fiat-Shamir NIZKs in the \
-    random-oracle model, and small-range discrete-log tally extraction is out of scope. Paired \
-    with a ballot-stuffing witness (Game.succProbability = 1 when {0, 1} ballot validation is \
-    omitted) and a non-vacuity witness (Game.succProbability = 0 < 1 with satisfiable cheating \
-    predicate)."
+  scope := "Unified idealized-ZK algebraic Helios homomorphic ElGamal scheme (heliosScheme n g, \
+    Proof := Unit, TallyProof := Unit) over an additive ZMod q-module G with injective scalar \
+    multiplication c ↦ c • g, built on Cslib.Crypto.Protocols.ElGamalMixnet. Ballot-validity \
+    ({0, 1}) and tally-decryption verification check the idealized zero-knowledge existence \
+    relations without hardwiring sk or publishing plaintext witnesses; random-oracle Fiat-Shamir \
+    NIZKs and small-range discrete-log tally extraction are out of scope. Paired with a \
+    ballot-stuffing witness (Game.succProbability = 1 when verifyBallot is omitted) and ZMod 5 \
+    witnesses exhibiting both valid and invalid tallies with Game.succProbability = 0 < 1."
 
 register_result "verifiable-voting-ballot-privacy-and-receipt-freeness" where
-  title := "Ballot privacy (mix-rerandomized and DDH-based swapped-ballot) and receipt-freeness \
-    boundaries for homomorphic ElGamal elections"
+  title := "Mix-rerandomized and DDH swapped-ballot privacy and receipt-freeness boundaries"
   topic := "cryptography"
   sources := [
     { paper := BernhardEtAl2015,
@@ -65,26 +65,32 @@ register_result "verifiable-voting-ballot-privacy-and-receipt-freeness" where
     VerifiableVoting.mixedHelios_ballotPrivacy_advantage_zero,
     VerifiableVoting.heliosTwoVoterSwap_indistinguishable_of_ddh,
     VerifiableVoting.receiptRevealingHelios_breaks_receiptFreeness,
-    VerifiableVoting.reEncryptedHelios_receipt_unbinding
+    VerifiableVoting.pedersen_receiptFreeness_advantage_zero
   ]
   corollaries := [
     VerifiableVoting.mixedHelios_ballotPrivacy_indistinguishableWithin,
+    VerifiableVoting.unmixedDetHelios_equalTally_ballotPrivacy_advantage_one,
+    VerifiableVoting.mixedHelios_equalTally_ballotPrivacy_nonvacuous,
     VerifiableVoting.swappedBallotPair_indistinguishable_of_indcpa,
+    VerifiableVoting.swappedBallotPairGame_plaintext_advantage_one,
+    VerifiableVoting.reEncryptedHelios_receipt_unbinding,
     VerifiableVoting.reEncryptedHelios_coercer_check_prob,
-    VerifiableVoting.reRandomizedTwoVoter_receiptFree_advantage_zero
+    VerifiableVoting.receiptFreenessGame_nonvacuous_zmod5
   ]
   review := .recorded
-  scope := "Combines (1) unconditional 0-advantage BPRIV-style ballot privacy for equal-tally \
-    binary profiles cast through ElGamalMixnet.shuffleDist under surjective scalar multiplication \
-    c ↦ c • g; (2) uniform strict-PPT computational two-voter swapped-ballot privacy under \
-    PrimeOrderGroupFamily.DDH via certified PPT hybrid reductions to Encryption.INDCPA; and \
-    (3) the sharp receipt-freeness boundary showing randomness-revealing Helios fails \
-    receipt-freeness with Game.advantage = 1 against every simulator in prime-order groups while \
-    re-encryption (ElGamalMixnet.reEncDist) unbinds voter randomness (Game.advantage = 0 and \
-    randomness-receipt acceptance probability 1/q)."
+  scope := "Combines (1) unconditional 0-advantage BPRIV-style ballot privacy on unified \
+    heliosScheme for equal-tally binary profiles cast through mixedBoardDist under surjective \
+    c ↦ c • g, paired with equal-tally board-inspecting attack (advantage = 1) and ZMod 5 \
+    non-vacuity (< 1) witnesses; (2) uniform strict-PPT computational two-voter swapped-ballot \
+    privacy under PrimeOrderGroupFamily.DDH via certified PPT hybrid reductions to \
+    Encryption.INDCPA, paired with a plaintext-encryption attack witness (advantage = 1); and \
+    (3) the sharp ReceiptFreenessGame boundary showing randomness-revealing Helios fails with \
+    advantage = 1 against every simulator in prime-order groups while a trapdoor-hiding Pedersen \
+    ballot scheme achieves advantage = 0 < 1 with valid honest and forged receipts, and ElGamal \
+    re-encryption lowers randomness-receipt acceptance probability from 1 to 1/q."
 
 register_result "sphinx-layered-onion-routing" where
-  title := "Sphinx constant-shape layered onion routing correctness and hop unlinkability"
+  title := "Algebraic Sphinx routing correctness and idealized uniform-key hop unlinkability"
   topic := "cryptography"
   sources := [
     { paper := DanezisGoldberg2009,
@@ -101,21 +107,24 @@ register_result "sphinx-layered-onion-routing" where
   ]
   corollaries := [
     SphinxOnion.peelRoute_wrapOnion_groupElem,
-    SphinxOnion.sphinxHeader_slotCount_invariant,
+    SphinxOnion.verifyHopMac_wrapHop,
+    SphinxOnion.verifyHopMac_tampered_false,
     SphinxOnion.sphinx_onionUnlinkability_indistinguishableWithin,
     SphinxOnion.brokenOnion_unlinkability_advantage_one,
     SphinxOnion.honestSphinx_unlinkability_nonvacuous
   ]
   review := .recorded
-  scope := "Algebraic and exact-PMF Sphinx onion routing over a prime-order ZMod q-module G with \
-    constant L-slot routing vectors, invertible group blinding in (ZMod q)ˣ, and additive stream \
-    masks. Multi-hop wrapping and peeling preserve header slot count L, recover the payload and \
-    group element for every hop count k, and expose each hop's routing slot in order for k ≤ L. \
-    Unlinkability (Game.advantage = 0) idealizes per-hop blinding scalars and stream masks as \
-    fresh uniform draws rather than computational DDH/PRF key derivation."
+  scope := "Algebraic and idealized uniform-key Sphinx onion routing over a prime-order \
+    ZMod q-module G with constant-shape L-slot routing vectors, invertible group blinding in \
+    (ZMod q)ˣ, per-hop MAC verification (verifyHopMac), and additive stream masks. Multi-hop \
+    wrapping and peeling recover the payload and group element for every hop count k and expose \
+    each hop's routing slot in order for k ≤ L. Unlinkability (Game.advantage = 0) idealizes \
+    per-hop blinding scalars and stream masks as fresh uniform draws rather than computational \
+    DDH/PRF key derivation."
 
 register_result "verifiable-mixnet-cascade-anonymity" where
-  title := "Verifiable k-server ElGamal mixnet cascade integrity and honest-node shuffle anonymity"
+  title := "Exact-PMF verifiable k-server ElGamal mixnet cascade integrity and honest-node \
+    shuffle anonymity"
   topic := "cryptography"
   sources := [
     { paper := Chaum1981,
@@ -128,6 +137,8 @@ register_result "verifiable-mixnet-cascade-anonymity" where
     SphinxOnion.mixnetUnlinkability_advantage_zero_of_honest_node
   ]
   corollaries := [
+    SphinxOnion.VerifiableMixnet.map_dec_run,
+    SphinxOnion.VerifiableMixnet.verifyMixCascade_transcript,
     SphinxOnion.mixCascade_eq_mixStep_composeCascade,
     SphinxOnion.mixCascadeDist_eq_of_honest_node,
     SphinxOnion.mixnetUnlinkability_indistinguishableWithin_of_honest_node,
@@ -136,8 +147,9 @@ register_result "verifiable-mixnet-cascade-anonymity" where
   ]
   review := .recorded
   scope := "Exact algebraic and PMF formalization of k-server ElGamal re-encryption mix cascades \
-    built on Cslib.Crypto.Protocols.ElGamalMixnet. Proves cascade multiset preservation, collapse \
-    to a single equivalent server, per-hop transcript soundness (with idealized shuffle witnesses \
-    rather than zero-knowledge shuffle proofs), and exact 0-advantage unlinkability whenever at \
-    least one server in the cascade is honest and scalar multiplication c ↦ c • g is surjective, \
-    paired with all-corrupt (Game.advantage = 1) and 3-server ZMod 5 non-vacuity (< 1) witnesses."
+    (VerifiableMixnet, mixCascade, mixCascadeDist) built on Cslib.Crypto.Protocols.ElGamalMixnet. \
+    Proves cascade multiset preservation, collapse to a single equivalent server, per-hop \
+    transcript completeness and soundness (with explicit shuffle witnesses rather than \
+    zero-knowledge shuffle proofs), and exact 0-advantage unlinkability whenever at least one \
+    server in the cascade is honest and scalar multiplication c ↦ c • g is surjective, paired \
+    with all-corrupt (Game.advantage = 1) and 3-server ZMod 5 non-vacuity (< 1) witnesses."

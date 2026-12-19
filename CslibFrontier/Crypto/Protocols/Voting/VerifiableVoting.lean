@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.ElGamal.ProbComp
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.ElGamalMixnet
 public import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
@@ -19,40 +20,52 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# End-to-End Verifiable Voting and Helios-Style Homomorphic ElGamal Elections
+# End-to-End Verifiable Voting and Idealized-ZK Helios Homomorphic ElGamal Elections
 
 This module formalizes End-to-End (E2E) verifiable election abstractions and game-based security
 properties — ballot privacy (`BPRIV`-style left-or-right indistinguishability, [BernhardEtAl2015]),
 universal verifiability / tally integrity ([CramerGennaroSchoenmakers1997]; [Adida2008]), and
-receipt-freeness boundaries ([Benaloh2006]; [Adida2008]) — together with a Helios-style additively
-homomorphic ElGamal election scheme built directly on `Cslib.Crypto.Protocols.ElGamalMixnet`.
+receipt-freeness boundaries ([Benaloh2006]; [Adida2008]) — together with a unified Helios-style
+additively homomorphic ElGamal election scheme built directly on
+`Cslib.Crypto.Protocols.ElGamalMixnet`.
 
 ## Model and scope
 
-* **Algebraic and exact-`PMF` core**: homomorphic tallying (`helios_tally_correct`), universal
-  verifiability (`helios_universalVerifiability_sound`,
-  `helios_universalVerifiability_succProbability_zero`), mix-rerandomized ballot privacy
-  (`mixedHelios_ballotPrivacy_advantage_zero`), and the receipt-freeness separation
-  (`receiptRevealingHelios_breaks_receiptFreeness`, `reEncryptedHelios_receipt_unbinding`,
-  `reEncryptedHelios_coercer_check_prob`) are stated over an additive `ZMod q`-module `G` with
-  generator `g` and public key `pk = sk • g`. Ballot-validity (`v ∈ {0, 1}`) and tally-decryption
-  proofs in `heliosScheme` are modeled by idealized sound witnesses rather than Fiat–Shamir NIZK
-  extractors in the random-oracle model, and recovering the integer tally from `(tallyBool v) • g`
-  via small-range discrete logarithms is out of scope.
+* **Unified idealized-ZK algebraic Helios model**: `heliosScheme n g` carries no plaintext vote or
+  randomness on the bulletin board (`Proof := Unit`, `TallyProof := Unit`) and does not hardwire
+  `sk` into `verifyTally`. Instead, `verifyBallot` checks the idealized zero-knowledge `{0, 1}`
+  ciphertext membership relation `∃ v r, b.payload = enc g pk (voteScalar v • g) r`, and
+  `verifyTally` checks the idealized zero-knowledge Chaum–Pedersen decryption relation
+  `∃ sk', pk = sk' • g ∧ res.tally = dec sk' (boardCiphertextSum board)`. Fiat–Shamir NIZK
+  soundness/extraction in the random-oracle model and small-range discrete-log tally extraction are
+  out of scope.
 * **Computational swapped-ballot privacy**: for unmixed bulletin boards,
   `swappedBallotPair_indistinguishable_of_indcpa` and
-  `heliosTwoVoterSwap_indistinguishable_of_ddh` give uniform strict-PPT two-voter swapped-ballot
+  `heliosTwoVoterSwap_indistinguishable_of_ddh` prove uniform strict-PPT two-voter swapped-ballot
   privacy under `Encryption.INDCPA` and `PrimeOrderGroupFamily.DDH`, via certified `IsPPT` hybrid
-  reductions (`swappedBallotHop₀`, `swappedBallotHop₁`).
-* **Checked boundary witnesses**: `unvalidatedHelios_ballotStuffing_succProbability_one` and
-  `unvalidatedHelios_ballotStuffing_advantage_one` show that omitting the `{0, 1}` ballot-validity
-  check permits a single malicious voter to inject `2 • g`, passing tally verification while
-  violating valid-vote tally integrity with success probability `1`;
-  `validatedHelios_universalVerifiability_nonvacuous` pairs this with `succProbability = 0 < 1`
-  for the validated scheme and an explicit invalid board witnessing non-vacuity of the cheating
-  predicate.
+  reductions (`swappedBallotHop₀`, `swappedBallotHop₁`), paired with a broken plaintext-encryption
+  attack witness (`swappedBallotPairGame_plaintext_advantage_one`).
+* **Checked boundary witnesses on every game**:
+  - `UniversalVerifiabilityGame`: `unvalidatedHelios_ballotStuffing_succProbability_one` achieves
+    `Game.succProbability = 1` when `{0, 1}` validation is omitted;
+    `validatedHelios_universalVerifiability_nonvacuous` and `validElGamalTally_zmod5_both_sides`
+    certify `Game.succProbability = 0 < 1` and show both `ValidElGamalTally` and
+    `¬ ValidElGamalTally` are satisfiable over `ZMod 5`.
+  - `BallotPrivacyGame`: `unmixedDetHelios_equalTally_ballotPrivacy_advantage_one` breaks privacy
+    with `Game.advantage = 1` on equal-tally distinct profiles `![false, true]` vs `![true, false]`
+    by inspecting `board.entries 0`; `mixedHelios_equalTally_ballotPrivacy_nonvacuous` achieves
+    `Game.advantage = 0 < 1` on the exact same profiles under honest mixed `heliosScheme`; and
+    `mixedHelios_ballotPrivacy_advantage_one_of_ne_tally` certifies unequal-tally separation.
+  - `ReceiptFreenessGame`: `receiptRevealingHelios_breaks_receiptFreeness` proves
+    `Game.advantage = 1` for randomness-revealing Helios against every simulator;
+    `pedersen_receiptFreeness_advantage_zero` and `receiptFreenessGame_nonvacuous_zmod5` certify
+    a trapdoor-hiding Pedersen ballot scheme achieving `Game.advantage = 0 < 1` directly on
+    `ReceiptFreenessGame` where `verifyReceipt` accepts both honest and forged receipts; and
+    `reEncryptedHelios_coercer_check_prob` shows re-encryption lowers randomness-receipt
+    acceptance probability from `1` to `(q : ℝ)⁻¹`.
 
 ## Main definitions
 
@@ -69,13 +82,13 @@ homomorphic ElGamal election scheme built directly on `Cslib.Crypto.Protocols.El
 * `Cslib.Crypto.Protocols.Voting.VerifiableVoting.voteScalar`,
   `Cslib.Crypto.Protocols.Voting.VerifiableVoting.tallyBool`: binary vote embedding and exact yes
   count.
-* `Cslib.Crypto.Protocols.Voting.VerifiableVoting.HeliosValidityWitness`,
-  `Cslib.Crypto.Protocols.Voting.VerifiableVoting.HeliosTallyProof`,
-  `Cslib.Crypto.Protocols.Voting.VerifiableVoting.heliosScheme`,
-  `Cslib.Crypto.Protocols.Voting.VerifiableVoting.unvalidatedHeliosScheme`: validated and
-  unvalidated Helios-style homomorphic ElGamal schemes.
-* `Cslib.Crypto.Protocols.Voting.VerifiableVoting.mixedBoardDist`: mix-rerandomized bulletin board
-  distribution built on `ElGamalMixnet.shuffleDist`.
+* `Cslib.Crypto.Protocols.Voting.VerifiableVoting.heliosScheme`,
+  `Cslib.Crypto.Protocols.Voting.VerifiableVoting.unvalidatedHeliosScheme`,
+  `Cslib.Crypto.Protocols.Voting.VerifiableVoting.mixedBoardDist`: unified idealized-ZK Helios
+  scheme, unvalidated ballot-stuffing variant, and mix-rerandomized board-casting channel.
+* `Cslib.Crypto.Protocols.Voting.VerifiableVoting.pedersenBallotScheme`,
+  `Cslib.Crypto.Protocols.Voting.VerifiableVoting.pedersenFakeReceipt`: trapdoor-hiding Pedersen
+  ballot commitment scheme and receipt-forging simulator witnessing `ReceiptFreenessGame`.
 * `Cslib.Crypto.Protocols.Voting.VerifiableVoting.swappedBallotPairGame`,
   `Cslib.Crypto.Protocols.Voting.VerifiableVoting.swappedBallotHop₀`,
   `Cslib.Crypto.Protocols.Voting.VerifiableVoting.swappedBallotHop₁`: direct two-voter
@@ -88,22 +101,18 @@ homomorphic ElGamal election scheme built directly on `Cslib.Crypto.Protocols.El
 * `Cslib.Crypto.Protocols.Voting.VerifiableVoting.helios_tally_correct`: homomorphic ElGamal
   tallying decrypts the sum of encrypted binary votes to `(tallyBool v : ZMod q) • g`.
 * `Cslib.Crypto.Protocols.Voting.VerifiableVoting.helios_universalVerifiability_sound`,
-  `helios_universalVerifiability_succProbability_zero`: every verified board and tally in
-  `heliosScheme` matches the exact sum of valid `{0, 1}` votes, giving `Game.succProbability = 0`.
-* `Cslib.Crypto.Protocols.Voting.VerifiableVoting.unvalidatedHelios_ballotStuffing_advantage_one`,
-  `unvalidatedHelios_ballotStuffing_succProbability_one`: ballot-stuffing attack achieving
-  `Game.succProbability = 1` and `Game.advantage = 1` when `{0, 1}` validity checks are omitted.
+  `helios_universalVerifiability_succProbability_zero`: under injective `c ↦ c • g`, every
+  verified board and tally in `heliosScheme` satisfies `ValidElGamalTally`, giving
+  `Game.succProbability = 0`.
 * `Cslib.Crypto.Protocols.Voting.VerifiableVoting.mixedHelios_ballotPrivacy_advantage_zero`,
   `mixedHelios_ballotPrivacy_indistinguishableWithin`: exact `0`-advantage ballot privacy for
-  equal-tally binary profiles under mix-rerandomized casting.
+  equal-tally binary profiles under mix-rerandomized casting on `heliosScheme`.
 * `Cslib.Crypto.Protocols.Voting.VerifiableVoting.swappedBallotPair_indistinguishable_of_indcpa`,
   `heliosTwoVoterSwap_indistinguishable_of_ddh`: computational two-voter swapped-ballot privacy
   under `Encryption.INDCPA` and `PrimeOrderGroupFamily.DDH`.
 * `Cslib.Crypto.Protocols.Voting.VerifiableVoting.receiptRevealingHelios_breaks_receiptFreeness`,
-  `Cslib.Crypto.Protocols.Voting.VerifiableVoting.reEncryptedHelios_receipt_unbinding`,
-  `Cslib.Crypto.Protocols.Voting.VerifiableVoting.reEncryptedHelios_coercer_check_prob`:
-  receipt-freeness impossibility (`Game.advantage = 1` for every simulator) for randomness-revealing
-  Helios, and receipt-unbinding restoration via `ElGamalMixnet.reEncDist`.
+  `pedersen_receiptFreeness_advantage_zero`, `reEncryptedHelios_coercer_check_prob`: sharp
+  receipt-freeness separation (`Game.advantage = 1` vs `0`) and re-encryption unbinding (`1 / q`).
 
 ## References
 
@@ -146,7 +155,7 @@ instance Ballot.instDecidableEq {Payload Proof : Type*} [DecidableEq Payload] [D
 @[ext]
 structure Receipt (Token : Type*) where
   /-- Receipt artifact returned to the voter upon casting (e.g., encryption randomness or
-  tracking hash). -/
+  commitment opening). -/
   token : Token
 
 /-- Decidable equality on `Receipt` when token equality is decidable. -/
@@ -451,40 +460,7 @@ theorem exists_perm_of_tallyBool_eq {n : ℕ} (v₀ v₁ : Fin n → Bool) :
     refine Finset.card_equiv σ fun i => ?_
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, hσ]
 
-/-! ### Helios-style additively homomorphic ElGamal voting -/
-
-/-- Algebraic ballot-validity witness certifying that an ElGamal ballot encrypts a binary vote
-`vote ∈ {false, true}` with randomness `rand`. Models an idealized sound `{0, 1}` membership
-proof in the algebraic/information-theoretic layer. -/
-@[ext]
-structure HeliosValidityWitness (q : ℕ) where
-  /-- Claimed binary vote encoded in the ballot. -/
-  vote : Bool
-  /-- Encryption randomness opening the ciphertext to `voteScalar vote • g`. -/
-  rand : ZMod q
-
-/-- Decidable equality on `HeliosValidityWitness q`. -/
-instance HeliosValidityWitness.instDecidableEq {q : ℕ} :
-    DecidableEq (HeliosValidityWitness q)
-  | ⟨v₁, r₁⟩, ⟨v₂, r₂⟩ =>
-    if hv : v₁ = v₂ then
-      if hr : r₁ = r₂ then isTrue (by subst hv hr; rfl)
-      else isFalse fun h => hr (by cases h; rfl)
-    else isFalse fun h => hv (by cases h; rfl)
-
-/-- Tally decryption verification artifact certifying the decrypted homomorphic sum of all
-ciphertexts on the bulletin board. Models an idealized sound Chaum–Pedersen decryption proof. -/
-@[ext]
-structure HeliosTallyProof (G : Type*) where
-  /-- Certified decryption of the homomorphic ballot sum. -/
-  decryptedSum : G
-
-/-- Decidable equality on `HeliosTallyProof G`. -/
-instance HeliosTallyProof.instDecidableEq {G : Type*} [DecidableEq G] :
-    DecidableEq (HeliosTallyProof G)
-  | ⟨d₁⟩, ⟨d₂⟩ =>
-    if hd : d₁ = d₂ then isTrue (by subst hd; rfl)
-    else isFalse fun h => hd (by cases h; rfl)
+/-! ### Unified idealized-ZK Helios homomorphic ElGamal voting -/
 
 section HeliosAlgebra
 
@@ -495,10 +471,11 @@ variable {q : ℕ} [NeZero q] {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [
     (board : BulletinBoard (Fin n) (Ciphertext G) Proof) : Ciphertext G :=
   ∑ i : Fin n, (board.entries i).payload
 
-/-- Construct a bulletin board of validated Helios ballots from votes `v` and randomness `r`. -/
+/-- Construct a bulletin board of encrypted Helios ballots (with `Proof := Unit`, revealing no
+plaintext votes or randomness on the board) from votes `v` and randomness `r`. -/
 @[expose] def mkHeliosBoard {n : ℕ} (g pk : G) (v : Fin n → Bool) (r : Fin n → ZMod q) :
-    BulletinBoard (Fin n) (Ciphertext G) (HeliosValidityWitness q) :=
-  ⟨fun i => ⟨enc g pk (voteScalar (q := q) (v i) • g) (r i), ⟨v i, r i⟩⟩⟩
+    BulletinBoard (Fin n) (Ciphertext G) Unit :=
+  ⟨fun i => ⟨enc g pk (voteScalar (q := q) (v i) • g) (r i), ()⟩⟩
 
 omit [NeZero q] [DecidableEq G] in
 /-- Field projection for `mkHeliosBoard`. -/
@@ -506,98 +483,141 @@ omit [NeZero q] [DecidableEq G] in
 theorem mkHeliosBoard_entries {n : ℕ} (g pk : G) (v : Fin n → Bool) (r : Fin n → ZMod q)
     (i : Fin n) :
     (mkHeliosBoard g pk v r).entries i =
-      ⟨enc g pk (voteScalar (q := q) (v i) • g) (r i), ⟨v i, r i⟩⟩ := rfl
+      ⟨enc g pk (voteScalar (q := q) (v i) • g) (r i), ()⟩ := rfl
 
-/-- **Validated Helios-style homomorphic ElGamal voting scheme** ([CramerGennaroSchoenmakers1997];
-[Adida2008]): each ballot carries a sound `{0, 1}` validity check (`verifyBallot`), tallying
-homomorphically sums ciphertexts and decrypts with `sk`, `verifyTally` checks consistency against
-the true homomorphic decryption under `sk`, and `verifyReceipt` checks whether a voter-supplied
-randomness token opens the ballot ciphertext to `v`. -/
-@[expose] noncomputable def heliosScheme (n : ℕ) (g : G) (sk : ZMod q) :
-    VotingScheme (Fin n) Bool G (ZMod q) (Ciphertext G) (HeliosValidityWitness q) (ZMod q) G
-      (HeliosTallyProof G) where
+/-- **Unified idealized-ZK Helios homomorphic ElGamal voting scheme**
+([CramerGennaroSchoenmakers1997]; [Adida2008]):
+* `cast` encrypts `voteScalar v • g` with uniform randomness `r`, publishes only the ciphertext
+  (`Proof := Unit`) without leaking `(v, r)` onto the bulletin board, and returns `⟨r⟩` as the
+  voter-held receipt.
+* `verifyBallot` checks the idealized zero-knowledge `{0, 1}` ciphertext membership relation
+  `∃ v r, b.payload = enc g pk (voteScalar v • g) r`.
+* `tally` homomorphically sums all board ciphertexts and decrypts with `sk`.
+* `verifyTally` checks the idealized zero-knowledge Chaum–Pedersen decryption relation
+  `∃ sk', pk = sk' • g ∧ res.tally = dec sk' (boardCiphertextSum board)` without hardwiring `sk`.
+* `verifyReceipt` checks whether a voter-supplied randomness token opens the ballot ciphertext to
+  `v`. -/
+@[expose] noncomputable def heliosScheme (n : ℕ) (g : G) :
+    VotingScheme (Fin n) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G Unit where
   cast pk v :=
     (PMF.uniformOfFintype (ZMod q)).map fun r =>
-      (⟨enc g pk (voteScalar (q := q) v • g) r, ⟨v, r⟩⟩, ⟨r⟩)
+      (⟨enc g pk (voteScalar (q := q) v • g) r, ()⟩, ⟨r⟩)
   verifyBallot pk b :=
-    decide (b.payload = enc g pk (voteScalar (q := q) b.validityProof.vote • g)
-      b.validityProof.rand)
-  tally _ sk' board :=
-    let res := dec sk' (boardCiphertextSum board)
-    ⟨res, ⟨res⟩⟩
-  verifyTally _ board res :=
-    decide (res.tally = dec sk (boardCiphertextSum board) ∧ res.tallyProof.decryptedSum = res.tally)
+    open scoped Classical in
+    decide (∃ (v : Bool) (r : ZMod q), b.payload = enc g pk (voteScalar (q := q) v • g) r)
+  tally _ sk board := ⟨dec sk (boardCiphertextSum board), ()⟩
+  verifyTally pk board res :=
+    open scoped Classical in
+    decide (∃ sk' : ZMod q, pk = sk' • g ∧ res.tally = dec sk' (boardCiphertextSum board))
   verifyReceipt pk v b rcpt :=
     decide (b.payload = enc g pk (voteScalar (q := q) v • g) rcpt.token)
 
-/-- **Broken unvalidated Helios variant** omitting the `{0, 1}` ballot-validity check
-(`verifyBallot := fun _ _ => true`) while retaining exact homomorphic tally verification. -/
-@[expose] noncomputable def unvalidatedHeliosScheme (n : ℕ) (g : G) (sk : ZMod q) :
-    VotingScheme (Fin n) Bool G (ZMod q) (Ciphertext G) (HeliosValidityWitness q) (ZMod q) G
-      (HeliosTallyProof G) :=
-  { heliosScheme n g sk with verifyBallot := fun _ _ => true }
+/-- **Broken unvalidated Helios variant** differing from `heliosScheme n g` solely by omitting the
+`{0, 1}` ballot-validity check (`verifyBallot := fun _ _ => true`) while retaining exact
+idealized-ZK tally verification. -/
+@[expose] noncomputable def unvalidatedHeliosScheme (n : ℕ) (g : G) :
+    VotingScheme (Fin n) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G Unit :=
+  { heliosScheme (q := q) n g with verifyBallot := fun _ _ => true }
 
 /-- **Homomorphic tally correctness** ([CramerGennaroSchoenmakers1997]; [Adida2008]): decrypting
 the homomorphic sum of encrypted binary votes `v : Fin n → Bool` under `pk = sk • g` yields
 `(tallyBool v : ZMod q) • g`, independently of all ballot encryption randomness `r`. -/
 theorem helios_tally_correct {n : ℕ} (g : G) (sk : ZMod q) (v : Fin n → Bool)
     (r : Fin n → ZMod q) :
-    ((heliosScheme n g sk).tally (sk • g) sk (mkHeliosBoard g (sk • g) v r)).tally =
+    ((heliosScheme (q := q) n g).tally (sk • g) sk (mkHeliosBoard g (sk • g) v r)).tally =
       (tallyBool v : ZMod q) • g := by
   change dec sk (∑ i : Fin n, enc g (sk • g) (voteScalar (q := q) (v i) • g) (r i)) = _
   rw [dec_sum_enc_smul, sum_voteScalar_eq_tallyBool]
 
+/-- An honestly encrypted Helios ballot passes `heliosScheme.verifyBallot`. -/
+@[simp, scoped grind =]
+theorem helios_verifyBallot_enc {n : ℕ} (g pk : G) (v : Bool) (r : ZMod q) :
+    (heliosScheme (q := q) n g).verifyBallot pk ⟨enc g pk (voteScalar (q := q) v • g) r, ()⟩ =
+      true := by
+  classical
+  simp only [heliosScheme, decide_eq_true_eq]
+  exact ⟨v, r, rfl⟩
+
+/-- Honestly computed Helios tallies pass `heliosScheme.verifyTally`. -/
+@[simp, scoped grind =]
+theorem helios_verifyTally_tally {n : ℕ} (g : G) (sk : ZMod q)
+    (board : BulletinBoard (Fin n) (Ciphertext G) Unit) :
+    (heliosScheme (q := q) n g).verifyTally (sk • g) board
+      ((heliosScheme (q := q) n g).tally (sk • g) sk board) = true := by
+  classical
+  simp only [heliosScheme, decide_eq_true_eq]
+  exact ⟨sk, rfl, rfl⟩
+
+/-- **Honest Helios verification completeness**: every ballot on `mkHeliosBoard g (sk • g) v r`
+passes `verifyBallot`, and the honestly computed tally passes `verifyTally`. -/
+theorem helios_honest_verifies {n : ℕ} (g : G) (sk : ZMod q) (v : Fin n → Bool)
+    (r : Fin n → ZMod q) :
+    (∀ i : Fin n, (heliosScheme (q := q) n g).verifyBallot (sk • g)
+      ((mkHeliosBoard g (sk • g) v r).entries i) = true) ∧
+      (heliosScheme (q := q) n g).verifyTally (sk • g) (mkHeliosBoard g (sk • g) v r)
+        ((heliosScheme (q := q) n g).tally (sk • g) sk (mkHeliosBoard g (sk • g) v r)) = true :=
+  ⟨fun i => by simp only [mkHeliosBoard_entries, helios_verifyBallot_enc],
+    helios_verifyTally_tally g sk _⟩
+
 /-- Ground-truth valid-tally predicate for an ElGamal bulletin board: there exists a binary vote
 profile `v : Fin n → Bool` such that every ballot decrypts to `voteScalar (v i) • g` and the
 announced tally equals `(tallyBool v : ZMod q) • g`. -/
-@[expose] def ValidElGamalTally {n : ℕ} {Proof : Type*} (g : G) (sk : ZMod q)
+@[expose] def ValidElGamalTally {n : ℕ} {Proof TallyProof : Type*} (g : G) (sk : ZMod q)
     (board : BulletinBoard (Fin n) (Ciphertext G) Proof)
-    (res : TallyResult G (HeliosTallyProof G)) : Prop :=
+    (res : TallyResult G TallyProof) : Prop :=
   ∃ v : Fin n → Bool,
     (∀ i : Fin n, dec sk (board.entries i).payload = voteScalar (q := q) (v i) • g) ∧
     res.tally = (tallyBool v : ZMod q) • g
 
-/-- **Universal verifiability soundness** ([CramerGennaroSchoenmakers1997]; [Adida2008]): if every
-ballot on `board` passes `(heliosScheme n g sk).verifyBallot (sk • g)` and `res` passes
-`verifyTally`, then `ValidElGamalTally g sk board res` holds. -/
-theorem helios_universalVerifiability_sound {n : ℕ} (g : G) (sk : ZMod q)
-    (board : BulletinBoard (Fin n) (Ciphertext G) (HeliosValidityWitness q))
-    (res : TallyResult G (HeliosTallyProof G))
-    (hBallots : ∀ i : Fin n, (heliosScheme n g sk).verifyBallot (sk • g) (board.entries i) = true)
-    (hTally : (heliosScheme n g sk).verifyTally (sk • g) board res = true) :
+/-- **Idealized-ZK universal verifiability soundness** ([CramerGennaroSchoenmakers1997];
+[Adida2008]): whenever `c ↦ c • g` is injective, every bulletin board whose ballots pass
+`(heliosScheme n g).verifyBallot (sk • g)` and whose tally passes `verifyTally (sk • g)` satisfies
+`ValidElGamalTally g sk board res`. -/
+theorem helios_universalVerifiability_sound {n : ℕ} {g : G}
+    (hinj : Function.Injective fun c : ZMod q => c • g) (sk : ZMod q)
+    (board : BulletinBoard (Fin n) (Ciphertext G) Unit)
+    (res : TallyResult G Unit)
+    (hBallots : ∀ i : Fin n, (heliosScheme (q := q) n g).verifyBallot (sk • g) (board.entries i) =
+      true)
+    (hTally : (heliosScheme (q := q) n g).verifyTally (sk • g) board res = true) :
     ValidElGamalTally (q := q) g sk board res := by
-  let v : Fin n → Bool := fun i => (board.entries i).validityProof.vote
+  classical
+  have hBallotEx : ∀ i : Fin n, ∃ (v : Bool) (r : ZMod q),
+      (board.entries i).payload = enc g (sk • g) (voteScalar (q := q) v • g) r := fun i =>
+    of_decide_eq_true (hBallots i)
+  choose v r hvr using hBallotEx
+  obtain ⟨sk', hpk, hres⟩ := of_decide_eq_true hTally
+  have hsk : sk = sk' := hinj hpk
+  subst hsk
   have hDec : ∀ i : Fin n, dec sk (board.entries i).payload = voteScalar (q := q) (v i) • g := by
     intro i
-    have hi := of_decide_eq_true (hBallots i)
-    rw [hi, dec_enc]
+    rw [hvr i, dec_enc]
   refine ⟨v, hDec, ?_⟩
-  have ht := (of_decide_eq_true hTally).1
-  rw [ht, boardCiphertextSum, dec_sum]
+  rw [hres, boardCiphertextSum, dec_sum]
   simp only [hDec, ← Finset.sum_smul, sum_voteScalar_eq_tallyBool]
 
-/-- **Universal verifiability game soundness (`Game.succProbability = 0`)**: in `heliosScheme`, no
-adversary can produce a verified bulletin board and verified tally violating `ValidElGamalTally`. -/
-theorem helios_universalVerifiability_succProbability_zero {n : ℕ} (g : G) (sk : ZMod q)
-    (adv : PMF (BulletinBoard (Fin n) (Ciphertext G) (HeliosValidityWitness q) ×
-      TallyResult G (HeliosTallyProof G)))
-    (decV : DecidablePred fun p : BulletinBoard (Fin n) (Ciphertext G) (HeliosValidityWitness q) ×
-      TallyResult G (HeliosTallyProof G) => ValidElGamalTally (q := q) g sk p.1 p.2) :
-    let game : UniversalVerifiabilityGame (Fin n) Bool G (ZMod q) (Ciphertext G)
-        (HeliosValidityWitness q) (ZMod q) G (HeliosTallyProof G) :=
-      ⟨heliosScheme n g sk, sk • g, ValidElGamalTally (q := q) g sk, decV, adv⟩
+/-- **Idealized-ZK universal verifiability game soundness (`Game.succProbability = 0`)**: under
+injective `c ↦ c • g`, no adversary can produce a verified bulletin board and verified tally in
+`heliosScheme` violating `ValidElGamalTally`. -/
+theorem helios_universalVerifiability_succProbability_zero {n : ℕ} {g : G}
+    (hinj : Function.Injective fun c : ZMod q => c • g) (sk : ZMod q)
+    (adv : PMF (BulletinBoard (Fin n) (Ciphertext G) Unit × TallyResult G Unit))
+    (decV : DecidablePred fun p : BulletinBoard (Fin n) (Ciphertext G) Unit × TallyResult G Unit =>
+      ValidElGamalTally (q := q) g sk p.1 p.2) :
+    let game : UniversalVerifiabilityGame (Fin n) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G
+        Unit :=
+      ⟨heliosScheme (q := q) n g, sk • g, ValidElGamalTally (q := q) g sk, decV, adv⟩
     Game.succProbability game.run = 0 := by
   intro game
   rw [Game.succProbability_eq_zero_iff]
-  have hfalse : ∀ p : BulletinBoard (Fin n) (Ciphertext G) (HeliosValidityWitness q) ×
-      TallyResult G (HeliosTallyProof G),
+  have hfalse : ∀ p : BulletinBoard (Fin n) (Ciphertext G) Unit × TallyResult G Unit,
       (game.allBallotsValid p.1 && game.scheme.verifyTally game.pk p.1 p.2 &&
         !(@decide (game.validTally p.1 p.2) (game.decValid p))) = false := by
     intro ⟨board, res⟩
     by_cases hb : game.allBallotsValid board = true
     · by_cases ht : game.scheme.verifyTally game.pk board res = true
       · have hval : game.validTally board res :=
-          helios_universalVerifiability_sound g sk board res
+          helios_universalVerifiability_sound hinj sk board res
             ((UniversalVerifiabilityGame.allBallotsValid_eq_true_iff game board).mp hb) ht
         have hdec : @decide (game.validTally board res) (game.decValid (board, res)) = true :=
           @decide_eq_true _ (game.decValid (board, res)) hval
@@ -607,8 +627,7 @@ theorem helios_universalVerifiability_succProbability_zero {n : ℕ} (g : G) (sk
     · simp only [Bool.not_eq_true] at hb
       simp only [hb, Bool.false_and]
   rw [UniversalVerifiabilityGame.run,
-    show (fun p : BulletinBoard (Fin n) (Ciphertext G) (HeliosValidityWitness q) ×
-        TallyResult G (HeliosTallyProof G) =>
+    show (fun p : BulletinBoard (Fin n) (Ciphertext G) Unit × TallyResult G Unit =>
         game.allBallotsValid p.1 && game.scheme.verifyTally game.pk p.1 p.2 &&
           !(@decide (game.validTally p.1 p.2) (game.decValid p))) = Function.const _ false from
       funext hfalse,
@@ -616,17 +635,17 @@ theorem helios_universalVerifiability_succProbability_zero {n : ℕ} (g : G) (sk
 
 /-- Real-valued probability corollary `Pr[game.run] = 0` for validated Helios universal
 verifiability. -/
-theorem helios_universalVerifiability_prob_zero {n : ℕ} (g : G) (sk : ZMod q)
-    (adv : PMF (BulletinBoard (Fin n) (Ciphertext G) (HeliosValidityWitness q) ×
-      TallyResult G (HeliosTallyProof G)))
-    (decV : DecidablePred fun p : BulletinBoard (Fin n) (Ciphertext G) (HeliosValidityWitness q) ×
-      TallyResult G (HeliosTallyProof G) => ValidElGamalTally (q := q) g sk p.1 p.2) :
-    let game : UniversalVerifiabilityGame (Fin n) Bool G (ZMod q) (Ciphertext G)
-        (HeliosValidityWitness q) (ZMod q) G (HeliosTallyProof G) :=
-      ⟨heliosScheme n g sk, sk • g, ValidElGamalTally (q := q) g sk, decV, adv⟩
+theorem helios_universalVerifiability_prob_zero {n : ℕ} {g : G}
+    (hinj : Function.Injective fun c : ZMod q => c • g) (sk : ZMod q)
+    (adv : PMF (BulletinBoard (Fin n) (Ciphertext G) Unit × TallyResult G Unit))
+    (decV : DecidablePred fun p : BulletinBoard (Fin n) (Ciphertext G) Unit × TallyResult G Unit =>
+      ValidElGamalTally (q := q) g sk p.1 p.2) :
+    let game : UniversalVerifiabilityGame (Fin n) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G
+        Unit :=
+      ⟨heliosScheme (q := q) n g, sk • g, ValidElGamalTally (q := q) g sk, decV, adv⟩
     Pr[game.run] = 0 := by
   intro game
-  have h := helios_universalVerifiability_succProbability_zero g sk adv decV
+  have h := helios_universalVerifiability_succProbability_zero hinj sk adv decV
   rw [← Game.coe_succProbability, h, NNReal.coe_zero]
 
 /-! ### Ballot-stuffing attack and non-vacuity witnesses -/
@@ -634,10 +653,9 @@ theorem helios_universalVerifiability_prob_zero {n : ℕ} (g : G) (sk : ZMod q)
 /-- Single-voter ballot-stuffing board encrypting the invalid vote `2 • g` instead of a `{0, 1}`
 vote, paired with its exact decrypted tally `2 • g`. -/
 @[expose] def ballotStuffingBoard (g pk : G) :
-    BulletinBoard (Fin 1) (Ciphertext G) (HeliosValidityWitness q) ×
-      TallyResult G (HeliosTallyProof G) :=
-  (⟨fun _ => ⟨enc g pk (((2 : ℕ) : ZMod q) • g) (0 : ZMod q), ⟨true, 0⟩⟩⟩,
-    ⟨((2 : ℕ) : ZMod q) • g, ⟨((2 : ℕ) : ZMod q) • g⟩⟩)
+    BulletinBoard (Fin 1) (Ciphertext G) Unit × TallyResult G Unit :=
+  (⟨fun _ => ⟨enc g pk (((2 : ℕ) : ZMod q) • g) (0 : ZMod q), ()⟩⟩,
+    ⟨((2 : ℕ) : ZMod q) • g, ()⟩)
 
 omit [NeZero q] [DecidableEq G] in
 /-- Helper showing that `ballotStuffingBoard` violates `ValidElGamalTally` whenever `q ≥ 3` is
@@ -665,20 +683,22 @@ lets a single malicious voter cast `2 • g`, passing `verifyBallot` and `verify
 violating `ValidElGamalTally` with exact success probability `1`. -/
 theorem unvalidatedHelios_ballotStuffing_succProbability_one [Fact q.Prime] [Fintype G]
     (hcard : Fintype.card G = q) (hq3 : 3 ≤ q) {g : G} (hg : g ≠ 0) (sk : ZMod q)
-    (decV : DecidablePred fun p : BulletinBoard (Fin 1) (Ciphertext G) (HeliosValidityWitness q) ×
-      TallyResult G (HeliosTallyProof G) => ValidElGamalTally (q := q) g sk p.1 p.2) :
-    let game : UniversalVerifiabilityGame (Fin 1) Bool G (ZMod q) (Ciphertext G)
-        (HeliosValidityWitness q) (ZMod q) G (HeliosTallyProof G) :=
-      ⟨unvalidatedHeliosScheme 1 g sk, sk • g, ValidElGamalTally (q := q) g sk, decV,
+    (decV : DecidablePred fun p : BulletinBoard (Fin 1) (Ciphertext G) Unit × TallyResult G Unit =>
+      ValidElGamalTally (q := q) g sk p.1 p.2) :
+    let game : UniversalVerifiabilityGame (Fin 1) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G
+        Unit :=
+      ⟨unvalidatedHeliosScheme (q := q) 1 g, sk • g, ValidElGamalTally (q := q) g sk, decV,
         PMF.pure (ballotStuffingBoard (q := q) g (sk • g))⟩
     Game.succProbability game.run = 1 := by
+  classical
   intro game
   have hnotValid := not_validElGamalTally_ballotStuffingBoard hcard hq3 hg sk
   have hTally : game.scheme.verifyTally game.pk
       (ballotStuffingBoard (q := q) g (sk • g)).1
       (ballotStuffingBoard (q := q) g (sk • g)).2 = true := by
     simp only [game, unvalidatedHeliosScheme, heliosScheme, ballotStuffingBoard, boardCiphertextSum,
-      Fin.sum_univ_one, dec_enc, and_self, decide_true]
+      Fin.sum_univ_one, decide_eq_true_eq]
+    exact ⟨sk, rfl, (dec_enc g (((2 : ℕ) : ZMod q) • g) sk (0 : ZMod q)).symm⟩
   have hAll : game.allBallotsValid (ballotStuffingBoard (q := q) g (sk • g)).1 = true := by
     rw [UniversalVerifiabilityGame.allBallotsValid_eq_true_iff]
     intro _
@@ -695,11 +715,11 @@ distinguishes the unvalidated Helios soundness game from `PMF.pure false` with e
 `1`. -/
 theorem unvalidatedHelios_ballotStuffing_advantage_one [Fact q.Prime] [Fintype G]
     (hcard : Fintype.card G = q) (hq3 : 3 ≤ q) {g : G} (hg : g ≠ 0) (sk : ZMod q)
-    (decV : DecidablePred fun p : BulletinBoard (Fin 1) (Ciphertext G) (HeliosValidityWitness q) ×
-      TallyResult G (HeliosTallyProof G) => ValidElGamalTally (q := q) g sk p.1 p.2) :
-    let game : UniversalVerifiabilityGame (Fin 1) Bool G (ZMod q) (Ciphertext G)
-        (HeliosValidityWitness q) (ZMod q) G (HeliosTallyProof G) :=
-      ⟨unvalidatedHeliosScheme 1 g sk, sk • g, ValidElGamalTally (q := q) g sk, decV,
+    (decV : DecidablePred fun p : BulletinBoard (Fin 1) (Ciphertext G) Unit × TallyResult G Unit =>
+      ValidElGamalTally (q := q) g sk p.1 p.2) :
+    let game : UniversalVerifiabilityGame (Fin 1) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G
+        Unit :=
+      ⟨unvalidatedHeliosScheme (q := q) 1 g, sk • g, ValidElGamalTally (q := q) g sk, decV,
         PMF.pure (ballotStuffingBoard (q := q) g (sk • g))⟩
     Game.advantage game.run (PMF.pure false) = 1 := by
   intro game
@@ -708,46 +728,34 @@ theorem unvalidatedHelios_ballotStuffing_advantage_one [Fact q.Prime] [Fintype G
 
 /-- **Non-vacuity witness for validated Helios universal verifiability**: against the same
 ballot-stuffing adversary (confirming `¬ ValidElGamalTally` is satisfiable in `G` of prime order
-`q ≥ 3`), the validated Helios scheme achieves `Game.succProbability = 0 < 1`. -/
+`q ≥ 3`), the validated `heliosScheme` achieves `Game.succProbability = 0 < 1`. -/
 theorem validatedHelios_universalVerifiability_nonvacuous [Fact q.Prime] [Fintype G]
     (hcard : Fintype.card G = q) (hq3 : 3 ≤ q) {g : G} (hg : g ≠ 0) (sk : ZMod q)
-    (decV : DecidablePred fun p : BulletinBoard (Fin 1) (Ciphertext G) (HeliosValidityWitness q) ×
-      TallyResult G (HeliosTallyProof G) => ValidElGamalTally (q := q) g sk p.1 p.2) :
+    (decV : DecidablePred fun p : BulletinBoard (Fin 1) (Ciphertext G) Unit × TallyResult G Unit =>
+      ValidElGamalTally (q := q) g sk p.1 p.2) :
     let stuffed := ballotStuffingBoard (q := q) g (sk • g)
-    let game : UniversalVerifiabilityGame (Fin 1) Bool G (ZMod q) (Ciphertext G)
-        (HeliosValidityWitness q) (ZMod q) G (HeliosTallyProof G) :=
-      ⟨heliosScheme 1 g sk, sk • g, ValidElGamalTally (q := q) g sk, decV, PMF.pure stuffed⟩
+    let game : UniversalVerifiabilityGame (Fin 1) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G
+        Unit :=
+      ⟨heliosScheme (q := q) 1 g, sk • g, ValidElGamalTally (q := q) g sk, decV, PMF.pure stuffed⟩
     (¬ ValidElGamalTally (q := q) g sk stuffed.1 stuffed.2) ∧
       Game.succProbability game.run < 1 := by
   intro stuffed game
+  have hinj := (ZMod.smul_left_bijective_of_card_eq hcard hg).injective
   refine ⟨not_validElGamalTally_ballotStuffingBoard hcard hq3 hg sk, ?_⟩
-  rw [helios_universalVerifiability_succProbability_zero g sk (PMF.pure stuffed) decV]
+  rw [helios_universalVerifiability_succProbability_zero hinj sk (PMF.pure stuffed) decV]
   exact zero_lt_one
 
-/-! ### Mix-rerandomized ballot privacy (`BPRIV`, `Game.advantage = 0`) -/
-
-/-- Mix-rerandomized Helios voting scheme whose bulletin board carries shuffled ciphertexts
-produced via `ElGamalMixnet.shuffleDist` and trivial receipt `Unit`. -/
-@[expose] noncomputable def mixedHeliosScheme (n : ℕ) (g : G) (sk : ZMod q) :
-    VotingScheme (Fin n) Bool G (ZMod q) (Ciphertext G) Unit Unit G (HeliosTallyProof G) where
-  cast pk v :=
-    (reEncDist q g pk (enc g pk (voteScalar (q := q) v • g) (0 : ZMod q))).map fun ct =>
-      (⟨ct, ()⟩, ⟨()⟩)
-  verifyBallot _ _ := true
-  tally _ sk' board :=
-    let res := dec sk' (boardCiphertextSum board)
-    ⟨res, ⟨res⟩⟩
-  verifyTally _ board res :=
-    decide (res.tally = dec sk (boardCiphertextSum board) ∧ res.tallyProof.decryptedSum = res.tally)
-  verifyReceipt _ _ _ _ := true
+/-! ### Mix-rerandomized ballot privacy (`BPRIV`, `Game.advantage = 0`) on unified `heliosScheme` -/
 
 variable (q) in
-/-- Publish a binary vote profile `v : Fin n → Bool` through an ElGamal mix-shuffle
-(`ElGamalMixnet.shuffleDist q g pk`) onto the bulletin board. -/
+/-- Mix-rerandomized board-casting channel for `heliosScheme`: each voter encrypts their binary
+vote under fresh uniform randomness `r : Fin n → ZMod q` and the resulting ballot vector passes
+through `ElGamalMixnet.shuffleDist q g pk` before publication. -/
 @[expose] noncomputable def mixedBoardDist {n : ℕ} (g pk : G) (v : Fin n → Bool) :
     PMF (BulletinBoard (Fin n) (Ciphertext G) Unit) :=
-  (shuffleDist q g pk fun i => enc g pk (voteScalar (q := q) (v i) • g) (0 : ZMod q)).map
-    fun cts => ⟨fun i => ⟨cts i, ()⟩⟩
+  ((PMF.uniformOfFintype (Fin n → ZMod q)).bind fun r =>
+    shuffleDist q g pk fun i => enc g pk (voteScalar (q := q) (v i) • g) (r i)).map
+      fun cts => ⟨fun i => ⟨cts i, ()⟩⟩
 
 omit [DecidableEq G] in
 /-- **Mix-rerandomized board distribution invariance**: whenever `c ↦ c • g` is surjective and two
@@ -760,39 +768,40 @@ theorem mixedBoardDist_eq_of_tallyBool_eq {n : ℕ} {g : G}
   obtain ⟨σ, hσ⟩ := (exists_perm_of_tallyBool_eq v₀ v₁).mp hTally
   simp only [mixedBoardDist]
   congr 1
+  congr 1
+  funext r
   exact shuffleDist_eq_of_perm hg sk σ fun i => by simp only [dec_enc, hσ]
 
-/-- **Mix-rerandomized `BPRIV` ballot privacy (world equality)**: under surjective `c ↦ c • g`,
-any two equal-tally binary vote profiles induce identical `(BulletinBoard, TallyResult)` game
-distributions, even against an unbounded distinguisher knowing the tally and `sk`. -/
+/-- **Mix-rerandomized `BPRIV` ballot privacy (world equality)** on the unified `heliosScheme`:
+under surjective `c ↦ c • g`, any two equal-tally binary vote profiles induce identical
+`(BulletinBoard, TallyResult)` game distributions, even against an unbounded distinguisher knowing
+the tally and `sk`. -/
 theorem mixedHelios_ballotPrivacy_world_eq {n : ℕ} {g : G}
     (hg : Function.Surjective fun c : ZMod q => c • g) (sk : ZMod q)
     {v₀ v₁ : Fin n → Bool} (hTally : tallyBool v₀ = tallyBool v₁)
-    (D : BulletinBoard (Fin n) (Ciphertext G) Unit → TallyResult G (HeliosTallyProof G) → Game) :
-    let game : BallotPrivacyGame (Fin n) Bool G (ZMod q) (Ciphertext G) Unit Unit G
-        (HeliosTallyProof G) :=
-      ⟨mixedHeliosScheme n g sk, sk • g, sk, v₀, v₁, mixedBoardDist q g, D⟩
+    (D : BulletinBoard (Fin n) (Ciphertext G) Unit → TallyResult G Unit → Game) :
+    let game : BallotPrivacyGame (Fin n) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G Unit :=
+      ⟨heliosScheme (q := q) n g, sk • g, sk, v₀, v₁, mixedBoardDist q g, D⟩
     game.world false = game.world true := by
   intro game
   simp only [BallotPrivacyGame.world_false, BallotPrivacyGame.world_true, game]
   rw [mixedBoardDist_eq_of_tallyBool_eq hg sk hTally]
 
-/-- **Exact `0`-advantage mix-rerandomized ballot privacy** ([BernhardEtAl2015]): equal-tally
-binary vote profiles have `advantage = 0` under mix-rerandomized Helios casting. -/
+/-- **Exact `0`-advantage mix-rerandomized ballot privacy** ([BernhardEtAl2015]) on the unified
+`heliosScheme`: equal-tally binary vote profiles have `advantage = 0` under `mixedBoardDist`. -/
 theorem mixedHelios_ballotPrivacy_advantage_zero {n : ℕ} {g : G}
     (hg : Function.Surjective fun c : ZMod q => c • g) (sk : ZMod q)
     {v₀ v₁ : Fin n → Bool} (hTally : tallyBool v₀ = tallyBool v₁)
-    (D : BulletinBoard (Fin n) (Ciphertext G) Unit → TallyResult G (HeliosTallyProof G) → Game) :
-    let game : BallotPrivacyGame (Fin n) Bool G (ZMod q) (Ciphertext G) Unit Unit G
-        (HeliosTallyProof G) :=
-      ⟨mixedHeliosScheme n g sk, sk • g, sk, v₀, v₁, mixedBoardDist q g, D⟩
+    (D : BulletinBoard (Fin n) (Ciphertext G) Unit → TallyResult G Unit → Game) :
+    let game : BallotPrivacyGame (Fin n) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G Unit :=
+      ⟨heliosScheme (q := q) n g, sk • g, sk, v₀, v₁, mixedBoardDist q g, D⟩
     game.advantage = 0 := by
   intro game
   rw [BallotPrivacyGame.advantage_eq, mixedHelios_ballotPrivacy_world_eq hg sk hTally D,
     Game.advantage_self]
 
 /-- **Concrete `0`-error `Game.IndistinguishableWithin` ballot privacy** for mix-rerandomized
-Helios over any security-parameter-indexed family of groups and equal-tally binary profiles. -/
+`heliosScheme` over any security-parameter-indexed family of groups and equal-tally profiles. -/
 theorem mixedHelios_ballotPrivacy_indistinguishableWithin (qF : ℕ → ℕ) (GF : ℕ → Type*)
     (nF : ℕ → ℕ) (gF : ∀ k, GF k) (skF : ∀ k, ZMod (qF k))
     (v₀F v₁F : ∀ k, Fin (nF k) → Bool)
@@ -802,12 +811,12 @@ theorem mixedHelios_ballotPrivacy_indistinguishableWithin (qF : ℕ → ℕ) (GF
     (hTally : ∀ k, tallyBool (v₀F k) = tallyBool (v₁F k))
     {Adversary Resource : Type*} (Within : ℕ → Resource → Adversary → Prop)
     (D : Adversary → ∀ k, BulletinBoard (Fin (nF k)) (Ciphertext (GF k)) Unit →
-      TallyResult (GF k) (HeliosTallyProof (GF k)) → Game) :
+      TallyResult (GF k) Unit → Game) :
     Game.IndistinguishableWithin
-      (fun A k => (BallotPrivacyGame.mk (mixedHeliosScheme (nF k) (gF k) (skF k))
+      (fun A k => (BallotPrivacyGame.mk (heliosScheme (q := qF k) (nF k) (gF k))
         (skF k • gF k) (skF k) (v₀F k) (v₁F k) (mixedBoardDist (qF k) (gF k)) (D A k)).world
         false)
-      (fun A k => (BallotPrivacyGame.mk (mixedHeliosScheme (nF k) (gF k) (skF k))
+      (fun A k => (BallotPrivacyGame.mk (heliosScheme (q := qF k) (nF k) (gF k))
         (skF k • gF k) (skF k) (v₀F k) (v₁F k) (mixedBoardDist (qF k) (gF k)) (D A k)).world
         true)
       Within (fun _ _ => 0) := by
@@ -821,17 +830,16 @@ distinguisher reading the announced tally breaks `BallotPrivacyGame` with exact 
 theorem mixedHelios_ballotPrivacy_advantage_one_of_ne_tally {n : ℕ} (g : G) (sk : ZMod q)
     {v₀ v₁ : Fin n → Bool}
     (hne : (tallyBool v₀ : ZMod q) • g ≠ (tallyBool v₁ : ZMod q) • g) :
-    let D : BulletinBoard (Fin n) (Ciphertext G) Unit → TallyResult G (HeliosTallyProof G) →
-        Game :=
+    let D : BulletinBoard (Fin n) (Ciphertext G) Unit → TallyResult G Unit → Game :=
       fun _ res => PMF.pure (decide (res.tally = (tallyBool v₀ : ZMod q) • g))
-    let game : BallotPrivacyGame (Fin n) Bool G (ZMod q) (Ciphertext G) Unit Unit G
-        (HeliosTallyProof G) :=
-      ⟨mixedHeliosScheme n g sk, sk • g, sk, v₀, v₁, mixedBoardDist q g, D⟩
+    let game : BallotPrivacyGame (Fin n) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G Unit :=
+      ⟨heliosScheme (q := q) n g, sk • g, sk, v₀, v₁, mixedBoardDist q g, D⟩
     game.advantage = 1 := by
   intro D game
-  have hTallyShuffle (v : Fin n → Bool) (π : Equiv.Perm (Fin n)) (r : Fin n → ZMod q) :
+  have hTallyShuffle (v : Fin n → Bool) (rCast : Fin n → ZMod q)
+      (π : Equiv.Perm (Fin n)) (r : Fin n → ZMod q) :
       dec sk (∑ i : Fin n, shuffle g (sk • g) π r
-          (fun j => enc g (sk • g) (voteScalar (q := q) (v j) • g) (0 : ZMod q)) i) =
+          (fun j => enc g (sk • g) (voteScalar (q := q) (v j) • g) (rCast j)) i) =
         (tallyBool v : ZMod q) • g := by
     rw [dec_sum]
     simp only [shuffle, dec_reEnc, dec_enc]
@@ -839,20 +847,46 @@ theorem mixedHelios_ballotPrivacy_advantage_one_of_ne_tally {n : ℕ} (g : G) (s
       sum_voteScalar_eq_tallyBool]
   have hWorld (v : Fin n → Bool) :
       (mixedBoardDist q g (sk • g) v).bind
-          (fun board => D board ((mixedHeliosScheme n g sk).tally (sk • g) sk board)) =
+          (fun board => D board ((heliosScheme (q := q) n g).tally (sk • g) sk board)) =
         PMF.pure (decide ((tallyBool v : ZMod q) • g = (tallyBool v₀ : ZMod q) • g)) := by
-    simp only [mixedBoardDist, shuffleDist, mixedHeliosScheme, boardCiphertextSum, D, pmf_norm]
+    simp only [mixedBoardDist, shuffleDist, heliosScheme, boardCiphertextSum, D, pmf_norm]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun rCast _ => ?_
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun π _ => ?_
     exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => by
-      rw [hTallyShuffle v π r]
+      rw [hTallyShuffle v rCast π r]
   rw [BallotPrivacyGame.advantage_eq, BallotPrivacyGame.world_false, BallotPrivacyGame.world_true]
   change Game.advantage
     ((mixedBoardDist q g (sk • g) v₀).bind fun board =>
-      D board ((mixedHeliosScheme n g sk).tally (sk • g) sk board))
+      D board ((heliosScheme (q := q) n g).tally (sk • g) sk board))
     ((mixedBoardDist q g (sk • g) v₁).bind fun board =>
-      D board ((mixedHeliosScheme n g sk).tally (sk • g) sk board)) = 1
+      D board ((heliosScheme (q := q) n g).tally (sk • g) sk board)) = 1
   rw [hWorld v₀, hWorld v₁, decide_eq_true rfl, decide_eq_false hne.symm]
   exact Game.advantage_pure_of_ne Bool.false_ne_true.symm
+
+/-- Broken deterministic board-casting channel that publishes unmixed ballots with fixed zero
+randomness `r = 0`. -/
+@[expose] noncomputable def detBoardDist {n : ℕ} (g pk : G) (v : Fin n → Bool) :
+    PMF (BulletinBoard (Fin n) (Ciphertext G) Unit) :=
+  PMF.pure (mkHeliosBoard (q := q) g pk v fun _ => 0)
+
+/-- Two-voter swapped-ballot `BallotPrivacyGame` corollary with trivial receipt `Unit`: for
+equal-tally swapped profiles `![vFake, vReal]` and `![vReal, vFake]`, `mixedBoardDist` gives
+`Game.advantage = 0` against any distinguisher observing the board, tally, and trivial receipt. -/
+theorem mixedHelios_twoVoterSwap_trivialReceipt_advantage_zero {g : G}
+    (hg : Function.Surjective fun c : ZMod q => c • g) (sk : ZMod q) (vReal vFake : Bool)
+    (D : BulletinBoard (Fin 2) (Ciphertext G) Unit → TallyResult G Unit → Receipt Unit → Game) :
+    let prof₀ : Fin 2 → Bool := ![vFake, vReal]
+    let prof₁ : Fin 2 → Bool := ![vReal, vFake]
+    let game : BallotPrivacyGame (Fin 2) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G Unit :=
+      ⟨heliosScheme (q := q) 2 g, sk • g, sk, prof₀, prof₁, mixedBoardDist q g,
+        fun board res => D board res ⟨()⟩⟩
+    game.advantage = 0 := by
+  intro prof₀ prof₁ game
+  have hTally : tallyBool prof₀ = tallyBool prof₁ := by
+    refine (exists_perm_of_tallyBool_eq prof₀ prof₁).mpr ⟨Equiv.swap (0 : Fin 2) 1, fun i => ?_⟩
+    fin_cases i <;> rfl
+  exact mixedHelios_ballotPrivacy_advantage_zero hg sk hTally
+    (fun board res => D board res ⟨()⟩)
 
 /-! ### Receipt-freeness / coercion-resistance boundary theorems -/
 
@@ -886,14 +920,13 @@ achieves exact `advantage = 1`. -/
 theorem receiptRevealingHelios_breaks_receiptFreeness [Fact q.Prime] [Fintype G]
     (hcard : Fintype.card G = q) {g : G} (hg : g ≠ 0) (n : ℕ) (sk : ZMod q)
     {vReal vFake : Bool} (hne : vReal ≠ vFake)
-    (sim : G → Bool → Bool → Ballot (Ciphertext G) (HeliosValidityWitness q) → Receipt (ZMod q) →
+    (sim : G → Bool → Bool → Ballot (Ciphertext G) Unit → Receipt (ZMod q) →
       PMF (Receipt (ZMod q))) :
-    let scheme := heliosScheme n g sk
+    let scheme := heliosScheme (q := q) n g
     let pk := sk • g
-    let coercer : Ballot (Ciphertext G) (HeliosValidityWitness q) → Receipt (ZMod q) → Game :=
+    let coercer : Ballot (Ciphertext G) Unit → Receipt (ZMod q) → Game :=
       fun b rcpt => PMF.pure (scheme.verifyReceipt pk vFake b rcpt)
-    let game : ReceiptFreenessGame (Fin n) Bool G (ZMod q) (Ciphertext G)
-        (HeliosValidityWitness q) (ZMod q) G (HeliosTallyProof G) :=
+    let game : ReceiptFreenessGame (Fin n) Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G Unit :=
       ⟨scheme, pk, vReal, vFake, sim, coercer⟩
     game.advantage = 1 := by
   intro scheme pk coercer game
@@ -931,8 +964,8 @@ theorem reEncryptedHelios_receipt_unbinding {g : G}
 
 /-- **Re-encryption defeats deterministic randomness-receipt verification**: if a voter's ballot
 `enc g pk (voteScalar v • g) r₀` is re-randomized by `ElGamalMixnet.reEncDist` before posting,
-the probability that the posted ciphertext still matches the voter's claimed randomness `r₀`
-drops from `1` to exactly `(q : ℝ)⁻¹` in a prime-order group `G` (`g ≠ 0`). -/
+the probability that the posted ciphertext still matches a claimed randomness `rClaim` drops from
+`1` to exactly `(q : ℝ)⁻¹` in a prime-order group `G` (`g ≠ 0`). -/
 theorem reEncryptedHelios_coercer_check_prob [Fact q.Prime] [Fintype G]
     (hcard : Fintype.card G = q) {g : G} (hg : g ≠ 0) (pk : G) (v : Bool) (r₀ rClaim : ZMod q) :
     Pr[(reEncDist q g pk (enc g pk (voteScalar (q := q) v • g) r₀)).map fun ct =>
@@ -956,29 +989,188 @@ theorem reEncryptedHelios_coercer_check_prob [Fact q.Prime] [Fintype G]
   rw [hEq, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card,
     ENNReal.toReal_inv, ENNReal.toReal_natCast]
 
-/-- **Mix-rerandomized receipt-freeness (`Game.advantage = 0`)**: in a 2-voter election with a
-compensating honest voter (`(vReal, vFake)` vs `(vFake, vReal)`), passing ballots through
-`mixedBoardDist` and emitting only a dummy receipt `⟨()⟩` makes the coercer's view of the
-published board, tally, and receipt identically distributed in both worlds (`advantage = 0`). -/
-theorem reRandomizedTwoVoter_receiptFree_advantage_zero {g : G}
-    (hg : Function.Surjective fun c : ZMod q => c • g) (sk : ZMod q) (vReal vFake : Bool)
-    (coercer : BulletinBoard (Fin 2) (Ciphertext G) Unit → TallyResult G (HeliosTallyProof G) →
-      Receipt Unit → Game) :
-    let prof₀ : Fin 2 → Bool := ![vFake, vReal]
-    let prof₁ : Fin 2 → Bool := ![vReal, vFake]
-    let game : BallotPrivacyGame (Fin 2) Bool G (ZMod q) (Ciphertext G) Unit Unit G
-        (HeliosTallyProof G) :=
-      ⟨mixedHeliosScheme 2 g sk, sk • g, sk, prof₀, prof₁, mixedBoardDist q g,
-        fun board res => coercer board res ⟨()⟩⟩
+/-- **Trapdoor-hiding Pedersen ballot scheme** (witnessing `ReceiptFreenessGame` non-vacuity and
+exact receipt-freeness): under public commitment base `pk = t • g`, casting vote `v` draws uniform
+opening `r : ZMod q`, publishes `voteScalar v • pk + r • g`, and issues `⟨r⟩` as the receipt;
+`verifyReceipt` checks exact Pedersen opening equality. -/
+@[expose] noncomputable def pedersenBallotScheme (n : ℕ) (g : G) :
+    VotingScheme (Fin n) Bool G (ZMod q) G Unit (ZMod q) G Unit where
+  cast pk v :=
+    (PMF.uniformOfFintype (ZMod q)).map fun r =>
+      (⟨voteScalar (q := q) v • pk + r • g, ()⟩, ⟨r⟩)
+  verifyBallot _ _ := true
+  tally _ _ _ := ⟨0, ()⟩
+  verifyTally _ _ _ := true
+  verifyReceipt pk v b rcpt :=
+    decide (b.payload = voteScalar (q := q) v • pk + rcpt.token • g)
+
+/-- Trapdoor receipt-forging simulator for `pedersenBallotScheme`: knowing trapdoor `t` with
+`pk = t • g`, shifts the real opening `rReal` to `rReal + (voteScalar vReal - voteScalar vFake) * t`
+so the original ballot opens cleanly to `vFake`. -/
+@[expose] noncomputable def pedersenFakeReceipt (t : ZMod q) :
+    G → Bool → Bool → Ballot G Unit → Receipt (ZMod q) → PMF (Receipt (ZMod q)) :=
+  fun _ vReal vFake _ rcptReal =>
+    PMF.pure ⟨rcptReal.token + (voteScalar (q := q) vReal - voteScalar (q := q) vFake) * t⟩
+
+omit [NeZero q] [DecidableEq G] in
+/-- Algebraic Pedersen trapdoor identity: shifting opening `r` by `(a - b) * t` opens a commitment
+under `pk = t • g` from `a` to `b`. -/
+private theorem pedersen_trapdoor_eq (g : G) (t a b r : ZMod q) :
+    b • (t • g) + (r + (a - b) * t) • g = a • (t • g) + r • g := by
+  simp only [smul_smul, ← add_smul]
+  congr 1
+  ring
+
+/-- **Both honest and forged Pedersen receipts pass `verifyReceipt`**: for `pk = t • g`, an honest
+opening of `vFake` passes `verifyReceipt`, and the trapdoor-shifted opening produced by
+`pedersenFakeReceipt t` on a ballot cast for `vReal` also passes `verifyReceipt` for `vFake`. -/
+theorem pedersen_verifyReceipt_real_and_fake (n : ℕ) (g : G) (t : ZMod q)
+    (vReal vFake : Bool) (r : ZMod q) :
+    let scheme := pedersenBallotScheme (q := q) n g
+    let pk := t • g
+    let bFake : Ballot G Unit := ⟨voteScalar (q := q) vFake • pk + r • g, ()⟩
+    let bReal : Ballot G Unit := ⟨voteScalar (q := q) vReal • pk + r • g, ()⟩
+    let rForged : Receipt (ZMod q) :=
+      ⟨r + (voteScalar (q := q) vReal - voteScalar (q := q) vFake) * t⟩
+    scheme.verifyReceipt pk vFake bFake ⟨r⟩ = true ∧
+      scheme.verifyReceipt pk vFake bReal rForged = true := by
+  intro scheme pk bFake bReal rForged
+  refine ⟨?_, ?_⟩
+  · simp only [scheme, pedersenBallotScheme, bFake, decide_true]
+  · simp only [scheme, pedersenBallotScheme, bReal, rForged, pk, decide_eq_true_eq]
+    exact (pedersen_trapdoor_eq g t (voteScalar (q := q) vReal) (voteScalar (q := q) vFake) r).symm
+
+/-- **Exact `0`-advantage receipt-freeness directly on `ReceiptFreenessGame`**: for
+`pedersenBallotScheme` under `pk = t • g` with `pedersenFakeReceipt t`, the honest coerced world
+(`vFake`) and the evasive world (`vReal` + forged receipt) have identical distributions
+(`Game.advantage = 0`) against every unbounded coercer. -/
+theorem pedersen_receiptFreeness_advantage_zero (n : ℕ) (g : G) (t : ZMod q)
+    (vReal vFake : Bool) (coercer : Ballot G Unit → Receipt (ZMod q) → Game) :
+    let game : ReceiptFreenessGame (Fin n) Bool G (ZMod q) G Unit (ZMod q) G Unit :=
+      ⟨pedersenBallotScheme (q := q) n g, t • g, vReal, vFake, pedersenFakeReceipt t, coercer⟩
     game.advantage = 0 := by
-  intro prof₀ prof₁ game
-  have hTally : tallyBool prof₀ = tallyBool prof₁ := by
-    refine (exists_perm_of_tallyBool_eq prof₀ prof₁).mpr ⟨Equiv.swap (0 : Fin 2) 1, fun i => ?_⟩
-    fin_cases i <;> rfl
-  exact mixedHelios_ballotPrivacy_advantage_zero hg sk hTally
-    (fun board res => coercer board res ⟨()⟩)
+  intro game
+  have hWorld : game.world false = game.world true := by
+    simp only [ReceiptFreenessGame.world_false, ReceiptFreenessGame.world_true, game,
+      pedersenBallotScheme, pedersenFakeReceipt, pmf_norm]
+    let δ : ZMod q := (voteScalar (q := q) vReal - voteScalar (q := q) vFake) * t
+    relabel_uniform ← (· + δ) with r
+    have hbal : voteScalar (q := q) vFake • (t • g) + (r + δ) • g =
+        voteScalar (q := q) vReal • (t • g) + r • g :=
+      pedersen_trapdoor_eq g t (voteScalar (q := q) vReal) (voteScalar (q := q) vFake) r
+    rw [hbal]
+  rw [ReceiptFreenessGame.advantage_eq, hWorld, Game.advantage_self]
 
 end HeliosAlgebra
+
+/-! ### Concrete `ZMod 5` boundary and non-vacuity witnesses -/
+
+section ConcreteZMod5Witnesses
+
+/-- **Concrete `ZMod 5` check witnessing both sides of `ValidElGamalTally`**: over `ZMod 5`
+(`g = 1`, `sk = 3`), an honestly encrypted 1-voter board satisfies `ValidElGamalTally`, while the
+ballot-stuffing board encrypting `2 • 1` violates `ValidElGamalTally`. -/
+theorem validElGamalTally_zmod5_both_sides :
+    let g : ZMod 5 := 1
+    let sk : ZMod 5 := 3
+    let honestBoard := mkHeliosBoard (q := 5) g (sk • g) ![true] ![2]
+    let honestRes := (heliosScheme (q := 5) 1 g).tally (sk • g) sk honestBoard
+    let stuffed := ballotStuffingBoard (q := 5) g (sk • g)
+    ValidElGamalTally (q := 5) g sk honestBoard honestRes ∧
+      ¬ ValidElGamalTally (q := 5) g sk stuffed.1 stuffed.2 := by
+  have hg : (1 : ZMod 5) ≠ 0 := by decide
+  have : Fact (Nat.Prime 5) := ⟨by decide⟩
+  intro g sk honestBoard honestRes stuffed
+  refine ⟨⟨![true], fun i => ?_, ?_⟩,
+    not_validElGamalTally_ballotStuffingBoard (ZMod.card 5) (by decide) hg sk⟩
+  · fin_cases i
+    simp only [honestBoard, mkHeliosBoard_entries, dec_enc]
+  · exact helios_tally_correct g sk ![true] ![2]
+
+/-- **Equal-tally `BallotPrivacyGame` attack witness (`Game.advantage = 1`)**: on `ZMod 5` with
+equal-tally distinct profiles `![false, true]` and `![true, false]` (`tallyBool = 1` in both),
+unmixed deterministic casting (`detBoardDist`, `r = 0`) is broken with exact `advantage = 1` by a
+distinguisher that inspects `board.entries 0` (ignoring the tally). -/
+theorem unmixedDetHelios_equalTally_ballotPrivacy_advantage_one :
+    let g : ZMod 5 := 1
+    let sk : ZMod 5 := 3
+    let pk : ZMod 5 := sk • g
+    let v₀ : Fin 2 → Bool := ![false, true]
+    let v₁ : Fin 2 → Bool := ![true, false]
+    let D : BulletinBoard (Fin 2) (Ciphertext (ZMod 5)) Unit → TallyResult (ZMod 5) Unit → Game :=
+      fun board _ => PMF.pure (decide ((board.entries 0).payload = enc g pk (0 • g) (0 : ZMod 5)))
+    let game : BallotPrivacyGame (Fin 2) Bool (ZMod 5) (ZMod 5) (Ciphertext (ZMod 5)) Unit
+        (ZMod 5) (ZMod 5) Unit :=
+      ⟨heliosScheme (q := 5) 2 g, pk, sk, v₀, v₁, detBoardDist (q := 5) g, D⟩
+    tallyBool v₀ = tallyBool v₁ ∧ game.advantage = 1 := by
+  intro g sk pk v₀ v₁ D game
+  have hTally : tallyBool v₀ = tallyBool v₁ := by
+    refine (exists_perm_of_tallyBool_eq v₀ v₁).mpr ⟨Equiv.swap (0 : Fin 2) 1, fun i => ?_⟩
+    fin_cases i <;> rfl
+  refine ⟨hTally, ?_⟩
+  have hL : game.world false = PMF.pure true := by
+    simp [game, BallotPrivacyGame.world_false, detBoardDist, D, v₀]
+  have hne : enc g pk g (0 : ZMod 5) ≠ enc g pk (0 : ZMod 5) (0 : ZMod 5) := by
+    intro h
+    have hc₂ : (0 : ZMod 5) • pk + g = (0 : ZMod 5) • pk + (0 : ZMod 5) :=
+      congrArg Ciphertext.c₂ h
+    have h10 : (1 : ZMod 5) = 0 := by simpa [g] using add_left_cancel hc₂
+    exact absurd h10 (by decide)
+  have hR : game.world true = PMF.pure false := by
+    simp [game, BallotPrivacyGame.world_true, detBoardDist, D, v₁, hne]
+  rw [BallotPrivacyGame.advantage_eq, hL, hR]
+  exact Game.advantage_pure_of_ne Bool.false_ne_true.symm
+
+/-- **Concrete `ZMod 5` non-vacuity witness for honest mixed `BallotPrivacyGame` (`< 1`)**: on the
+exact same equal-tally profiles `![false, true]` vs `![true, false]` over `ZMod 5`, honest mixed
+`heliosScheme 2 1` achieves `game.advantage = 0 < 1` against every distinguisher `D`. -/
+theorem mixedHelios_equalTally_ballotPrivacy_nonvacuous
+    (D : BulletinBoard (Fin 2) (Ciphertext (ZMod 5)) Unit → TallyResult (ZMod 5) Unit → Game) :
+    let g : ZMod 5 := 1
+    let sk : ZMod 5 := 3
+    let v₀ : Fin 2 → Bool := ![false, true]
+    let v₁ : Fin 2 → Bool := ![true, false]
+    let game : BallotPrivacyGame (Fin 2) Bool (ZMod 5) (ZMod 5) (Ciphertext (ZMod 5)) Unit
+        (ZMod 5) (ZMod 5) Unit :=
+      ⟨heliosScheme (q := 5) 2 g, sk • g, sk, v₀, v₁, mixedBoardDist 5 g, D⟩
+    game.advantage < 1 := by
+  intro g sk v₀ v₁ game
+  have hg : Function.Surjective fun c : ZMod 5 => c • g :=
+    fun y => ⟨y, by simp only [g, smul_eq_mul, mul_one]⟩
+  have hTally : tallyBool v₀ = tallyBool v₁ := by
+    refine (exists_perm_of_tallyBool_eq v₀ v₁).mpr ⟨Equiv.swap (0 : Fin 2) 1, fun i => ?_⟩
+    fin_cases i <;> rfl
+  rw [mixedHelios_ballotPrivacy_advantage_zero hg sk hTally D]
+  exact zero_lt_one
+
+/-- **Concrete `ZMod 5` non-vacuity witness directly on `ReceiptFreenessGame` (`< 1`)**: over
+`ZMod 5` (`g = 1`, trapdoor `t = 2`, `pk = 2`, `vReal = true ≠ false = vFake`),
+`pedersenBallotScheme` with `pedersenFakeReceipt 2` satisfies:
+1. `verifyReceipt` accepts both an honest cast of `vFake = false` and a forged opening of a cast
+   for `vReal = true` (at concrete randomness `r = 3`), and
+2. `ReceiptFreenessGame.advantage < 1` (`= 0 < 1`) against every unbounded coercer. -/
+theorem receiptFreenessGame_nonvacuous_zmod5
+    (coercer : Ballot (ZMod 5) Unit → Receipt (ZMod 5) → Game) :
+    let g : ZMod 5 := 1
+    let t : ZMod 5 := 2
+    let scheme := pedersenBallotScheme (q := 5) 1 g
+    let bFake : Ballot (ZMod 5) Unit := ⟨voteScalar (q := 5) false • (t • g) + (3 : ZMod 5) • g, ()⟩
+    let bReal : Ballot (ZMod 5) Unit := ⟨voteScalar (q := 5) true • (t • g) + (3 : ZMod 5) • g, ()⟩
+    let rForged : Receipt (ZMod 5) :=
+      ⟨(3 : ZMod 5) + (voteScalar (q := 5) true - voteScalar (q := 5) false) * t⟩
+    let game : ReceiptFreenessGame (Fin 1) Bool (ZMod 5) (ZMod 5) (ZMod 5) Unit (ZMod 5) (ZMod 5)
+        Unit :=
+      ⟨scheme, t • g, true, false, pedersenFakeReceipt (q := 5) t, coercer⟩
+    scheme.verifyReceipt (t • g) false bFake ⟨3⟩ = true ∧
+      scheme.verifyReceipt (t • g) false bReal rForged = true ∧
+      game.advantage < 1 := by
+  intro g t scheme bFake bReal rForged game
+  have hVer := pedersen_verifyReceipt_real_and_fake (q := 5) 1 g t true false (3 : ZMod 5)
+  refine ⟨hVer.1, hVer.2, ?_⟩
+  rw [pedersen_receiptFreeness_advantage_zero 1 g t true false coercer]
+  exact zero_lt_one
+
+end ConcreteZMod5Witnesses
 
 /-! ### Computational two-voter swapped-ballot privacy under `Encryption.INDCPA` and `DDH` -/
 
@@ -1117,6 +1309,41 @@ theorem heliosTwoVoterSwap_indistinguishable_of_ddh {F : PrimeOrderGroupFamily}
   swappedBallotPair_indistinguishable_of_indcpa
     (PrimeOrderGroupFamily.DDH.indcpa_elGamalBitEncryptProb hDDH)
     (F.isPPTOn_elGamalEncryptProb F.computableInPolyTime_encodeBit hd)
+
+/-- Broken plaintext bit encryption sending `[b]` verbatim. -/
+@[expose] def plaintextBitEncrypt : ℕ → List Bool → Bool → ProbComp (List Bool) :=
+  fun _ _ b => pure [b]
+
+/-- Uniform strict-PPT distinguisher for `swappedBallotPairGame` that extracts voter `0`'s
+ciphertext `ct₀` from `(pk, ct₀, ct₁)` and outputs its leading bit. -/
+@[expose] def swappedBallotPlaintextDistinguisher : ℕ → List Bool → ProbComp Bool :=
+  fun _ inp => pure ((undelimit (dropDelimited inp)).headD false)
+
+/-- Efficiency certificate: `swappedBallotPlaintextDistinguisher` is uniform strict PPT. -/
+theorem isPPT_swappedBallotPlaintextDistinguisher :
+    Probability.IsPPT encBool swappedBallotPlaintextDistinguisher := by
+  realize_ppt [swappedBallotPlaintextDistinguisher]
+
+/-- **Broken-encryption attack witness for `swappedBallotPairGame` (`Game.advantage = 1`)**: under
+`plaintextBitEncrypt`, `swappedBallotPlaintextDistinguisher` distinguishes `(0, 1)` from `(1, 0)`
+with exact advantage `1` at every security parameter `n`. -/
+theorem swappedBallotPairGame_plaintext_advantage_one
+    (keyGen : ℕ → ProbComp (List Bool × List Bool)) (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval
+        (swappedBallotPairGame keyGen plaintextBitEncrypt
+          swappedBallotPlaintextDistinguisher false n))
+      (ProbComp.eval
+        (swappedBallotPairGame keyGen plaintextBitEncrypt
+          swappedBallotPlaintextDistinguisher true n)) = 1 := by
+  have hEval (b : Bool) :
+      ProbComp.eval
+        (swappedBallotPairGame keyGen plaintextBitEncrypt
+          swappedBallotPlaintextDistinguisher b n) = PMF.pure b := by
+    simp only [swappedBallotPairGame, plaintextBitEncrypt, swappedBallotPlaintextDistinguisher,
+      pmf_norm, dropDelimited_encProd, undelimit_encProd_encBits, List.headD_cons, PMF.bind_const]
+  rw [hEval false, hEval true]
+  exact Game.advantage_pure_of_ne Bool.false_ne_true
 
 end ComputationalSwappedBallot
 
