@@ -489,7 +489,7 @@ def fxnor : ℕ → ℕ → ℕ → ℕ := fun n x y => x ^^^ y ^^^ ones n
 /-- `and` of tables. -/
 def fand : ℕ → ℕ → ℕ → ℕ := fun _ x y => x &&& y
 /-- `or` of tables. -/
-def f_or : ℕ → ℕ → ℕ → ℕ := fun _ x y => x ||| y
+def fOr : ℕ → ℕ → ℕ → ℕ := fun _ x y => x ||| y
 
 /-- **A two-input gate on values**, in the regions `rs` (or inherited). -/
 def gate2 (R : ℕ → List ℕ) (op : Op) (rs : List ℕ) (a b : HV) : Option HV :=
@@ -507,7 +507,7 @@ def gate2 (R : ℕ → List ℕ) (op : Op) (rs : List ℕ) (a b : HV) : Option H
   | .or => match a.cst?, b.cst? with
     | some c, _ => some (cond c (.lin true 0) b)
     | _, some c => some (cond c (.lin true 0) a)
-    | none, none => some (.tts (tabs2 R f_or a b (regsFor rs a b)))
+    | none, none => some (.tts (tabs2 R fOr a b (regsFor rs a b)))
   | _ => none
 
 /-- `not` of a value. -/
@@ -535,7 +535,7 @@ theorem gate2_sound {R : ℕ → List ℕ} {ρ : ℕ → Bool} {op : Op} {rs : L
     intro S u w; simp only [fxnor, tval_xor, tval_ones, Bool.xor_true]
   have hand : ∀ S u w, tval ρ S (fand S.length u w) = (tval ρ S u && tval ρ S w) :=
     fun S u w => tval_and ρ S u w
-  have hor : ∀ S u w, tval ρ S (f_or S.length u w) = (tval ρ S u || tval ρ S w) :=
+  have hor : ∀ S u w, tval ρ S (fOr S.length u w) = (tval ρ S u || tval ρ S w) :=
     fun S u w => tval_or ρ S u w
   cases op with
   | not => simp [gate2] at hg
