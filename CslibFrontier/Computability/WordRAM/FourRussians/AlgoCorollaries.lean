@@ -366,11 +366,6 @@ theorem elimFriendly_fullWord_execCodeDist (F : MixedOpFamily)
 
 /-! ## §2. End-to-End Witness (`popcountBitOp` & `arrayPopcount_standard`) -/
 
-private theorem popcountBitOp_congr {k₁ k₂ : ℕ}
-    {x₁ : Fin (2 ^ k₁)} {x₂ : Fin (2 ^ k₂)} (hx : x₁.val = x₂.val) :
-    popcountBitOp k₁ x₁ = popcountBitOp k₂ x₂ :=
-  congrArg (fun v : ℕ => v.bitIndices.length) hx
-
 section
 
 open Cslib.WordRAM.Realization Cslib.DataStructure
