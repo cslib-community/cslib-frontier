@@ -242,6 +242,11 @@ theorem powWinProb_le_powValue [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
   have : Finite (∀ i : P, (Fin n → Q i) → (Fin n → ZMod p)) := inferInstance
   exact le_ciSup (Set.finite_range _).bddAbove f
 
+/-- The `n`-fold parallel repetition value of a generalized XOR game is nonnegative. -/
+theorem powValue_nonneg [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
+    (Φ : GeneralizedXORGame p P Q) (n : ℕ) : 0 ≤ Φ.powValue n :=
+  (Φ.powWinProb_nonneg n fun _ _ _ => 0).trans (Φ.powWinProb_le_powValue n fun _ _ _ => 0)
+
 /-- The complex **tensor bias** of `Φ` across finite coordinate index set `α` with character
 weights `a : α → ZMod p` and `1`-bounded complex player strategies `F`. -/
 @[expose] noncomputable def tensorBias [Fintype P] [DecidableEq P] [∀ i, Fintype (Q i)]

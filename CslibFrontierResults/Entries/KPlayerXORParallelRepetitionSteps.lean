@@ -9,10 +9,58 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.PCP.KPlayerXOR.CommutingEmbedding
 import CslibFrontier.Computability.PCP.KPlayerXOR.Gluing
+import CslibFrontier.Computability.PCP.KPlayerXOR.ParallelRepetition
 
 /-!
-# Collected results: Intermediate commuting-embedding and gluing steps for `k`-player XOR games
+# Collected results: Parallel repetition for `k`-player XOR games over `𝔽_p`
 -/
+
+register_result "kplayer-xor-parallel-repetition" where
+  title := "Braverman–Minzer parallel repetition theorem for k-player XOR games over prime fields"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BravermanMinzer2026,
+      theorem := "Theorem 1.3, Abstract, Section 2.2 Lemma 2.3, Section 3.3 Lemma 3.5, and \
+        Section 4 Claim 4.1",
+      locator := "arXiv:2610.30455v1 (2026-10-21), Abstract p. 1, §1.2 Thm. 1.3 p. 4, \
+        §2.2 Lem. 2.3 pp. 9–10, §3.3 Lem. 3.5 p. 13, §4 Claim 4.1 p. 14" }
+  ]
+  theorems := [
+    Cslib.PCP.KPlayerXORGame.exists_powValue_le_pow_of_value_lt_one,
+    Cslib.PCP.KPlayerXORGame.exists_powValue_le_two_rpow_neg_of_value_lt_one,
+    Cslib.PCP.GeneralizedXORGame.exists_powValue_le_pow_of_value_lt_one
+  ]
+  corollaries := [
+    Cslib.PCP.GeneralizedXORGame.exists_powValue_le_two_rpow_neg_of_value_lt_one,
+    Cslib.PCP.GeneralizedXORGame.no_commutingEmbedding_iff_exists_orderedContradiction,
+    Cslib.PCP.GeneralizedXORGame.exists_tensorBias_le_pow_of_orderedContradiction,
+    Cslib.PCP.GeneralizedXORGame.powValue_le_of_tensorBias_decay,
+    Cslib.PCP.GeneralizedXORGame.exists_powValue_le_pow_of_orderedContradiction,
+    Cslib.PCP.GeneralizedXORGame.tendsto_powValue_zero_of_value_lt_one,
+    Cslib.PCP.KPlayerXORGame.tendsto_powValue_zero_of_value_lt_one,
+    Cslib.PCP.KPlayerXORGame.exists_pow_value_le_pow_of_xorGame_value_lt_one
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author audit by agy-results-1219 on 2026-12-19 (PR #18384). \
+    Checked opened definitions (KPlayerXORGame, GeneralizedXORGame, CommutingEmbedding, \
+    OrderedContradiction, blr, glue, tensorBias, TwoProverGame.xorGame) and all theorems in \
+    KPlayerXOR/ParallelRepetition.lean against open-access BravermanMinzer2026 arXiv:2610.30455v1 \
+    (https://arxiv.org/pdf/2610.30455v1.pdf, SHA-256 \
+    a4654cf7f839690670ce7675fa3fe730b5d220697df14cde227412b3287817f4, pp. 1–18; ECCC TR26-285 \
+    verified); agent review is not human review."
+  scope := "Unconditionally proves exponential parallel repetition for all finite k-player XOR \
+    games and generalized XOR games over prime fields 𝔽_p ([Fact p.Prime]) with value < 1 \
+    (BravermanMinzer2026, Theorem 1.3 and Abstract): val(Ψ^{⊗n}) ≤ (1 - ε)^n for some ε ∈ (0, 1] \
+    depending only on Ψ, base-2 decay ≤ 2^{-c n}, and Tendsto → 0 as n → ∞, covering both k ≥ 1 \
+    (via the BLR-trick, Lemma 2.3, Lemma 3.5, and Claim 4.1) and the k = 0 boundary (via exact \
+    powValue_eq_value_pow_of_isEmpty). Classical value and powValue maximize over deterministic \
+    strategies (standard equivalence with randomized strategies by convexity). CommutingEmbedding \
+    quantifies over invertible linear operators V ≃ₗ[ℂ] V on arbitrary complex vector spaces V \
+    rather than Hilbert-space unitaries (Def. 1.6 of arXiv:2610.30455v1), strengthening the \
+    converse of Lemma 2.3 and no_commutingEmbedding_blr_of_value_lt_one (leaving Theorem 1.3 \
+    unaffected) while strengthening the non-existence hypothesis in the forward direction of \
+    Lemma 2.3. Remark 1.4 (arbitrary finite Abelian groups) is not formalized, and ε(Ψ) > 0 is \
+    existential as in Theorem 1.3."
 
 register_result "kplayer-xor-commuting-embedding-step" where
   title := "Braverman–Minzer intermediate step: BLR-trick, absence of commuting embeddings, and \
@@ -40,17 +88,16 @@ register_result "kplayer-xor-commuting-embedding-step" where
     BravermanMinzer2026 arXiv:2610.30455v1 (https://arxiv.org/pdf/2610.30455v1.pdf, SHA-256 \
     a4654cf7f8396906, pp. 7–10 & 14); accepted algebraic generalization from Hilbert-space \
     unitaries (Def. 1.6) to invertible complex linear operators; agent review is not human review."
-  scope := "Intermediate step toward parallel repetition for k-player XOR games over prime fields \
-    𝔽_p (BravermanMinzer2026, using Defs. 1.6 & 2.1–2.2), not yet the assembled \
-    parallel-repetition decay theorem, which remains open (#12075). Formalizes the k → 2k \
-    BLR-trick game transformation \
-    Φ ↦ Φ.blr, repetition monotonicity Φ.powValue n ≤ Φ.blr.powValue n, the absence of complex \
-    commuting-operator embeddings for Φ.blr whenever Φ.value < 1, and the passage from no \
-    commuting embedding to a finite-length free-group OrderedContradiction via an induced \
-    monomial representation (forward implication of Lemma 2.3). CommutingEmbedding quantifies \
-    over invertible linear operators on arbitrary complex vector spaces V rather than \
-    Hilbert-space unitaries (Def. 1.6 of arXiv:2610.30455v1), strengthening \
-    no_commutingEmbedding_blr_of_value_lt_one algebraically."
+  scope := "Intermediate commuting-embedding step for parallel repetition of k-player XOR games \
+    over prime fields 𝔽_p (BravermanMinzer2026, using Defs. 1.6 & 2.1–2.2), now assembled into \
+    the full parallel-repetition decay theorem registered in kplayer-xor-parallel-repetition. \
+    Formalizes the k → 2k BLR-trick game transformation Φ ↦ Φ.blr, repetition monotonicity \
+    Φ.powValue n ≤ Φ.blr.powValue n, the absence of complex commuting-operator embeddings for \
+    Φ.blr whenever Φ.value < 1, and the passage from no commuting embedding to a finite-length \
+    free-group OrderedContradiction via an induced monomial representation (forward implication \
+    of Lemma 2.3). CommutingEmbedding quantifies over invertible linear operators on arbitrary \
+    complex vector spaces V rather than Hilbert-space unitaries (Def. 1.6 of arXiv:2610.30455v1), \
+    strengthening no_commutingEmbedding_blr_of_value_lt_one algebraically."
 
 register_result "kplayer-xor-gluing-decay-step" where
   title := "Braverman–Minzer intermediate step: game gluing, tensorized Cauchy–Schwarz, and \
@@ -77,9 +124,9 @@ register_result "kplayer-xor-gluing-decay-step" where
     BravermanMinzer2026 arXiv:2610.30455v1 (https://arxiv.org/pdf/2610.30455v1.pdf, SHA-256 \
     a4654cf7f8396906, §3.1 pp. 10–11 & §3.3 p. 13; §3.2 Def. 3.2 & Lems. 3.3–3.4 pp. 11–13 \
     used internally); agent review is not human review."
-  scope := "Intermediate step toward parallel repetition for k-player XOR games over prime fields \
-    𝔽_p (BravermanMinzer2026), not yet the assembled parallel-repetition decay theorem, which \
-    remains open (#12075). Defines \
+  scope := "Intermediate gluing and tensor-bias decay step for parallel repetition of k-player \
+    XOR games over prime fields 𝔽_p (BravermanMinzer2026), now assembled into the full \
+    parallel-repetition decay theorem registered in kplayer-xor-parallel-repetition. Defines \
     the gluing operation Φ ↦ Φ.glue I on 2(k - |I|) players, proves the tensorized Cauchy–Schwarz \
     inequality ‖Φ.tensorBias a F‖ ^ 2 ≤ ‖(Φ.glue I).tensorBias a (glueStrat I F)‖, and proves via \
     well-founded induction on lexicographic reading sequences (BravermanMinzer2026 §3.2 Def. 3.2 \

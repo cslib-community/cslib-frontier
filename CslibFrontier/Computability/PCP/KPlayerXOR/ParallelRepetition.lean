@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.KPlayerXOR.CommutingEmbedding
 public import CslibFrontier.Computability.PCP.KPlayerXOR.Gluing
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.ToReal
 
 /-!
 # Parallel Repetition for `k`-Player XOR Games over `𝔽_p`
@@ -26,7 +25,13 @@ games over prime fields `𝔽_p` ([Braverman and Minzer, §1.2 Theorem 1.3][Brav
    ([Braverman and Minzer, §2.2 Lemma 2.3][BravermanMinzer2026]):**
    `GeneralizedXORGame.isEmpty_commutingEmbedding_of_orderedContradiction` and
    `GeneralizedXORGame.no_commutingEmbedding_iff_exists_orderedContradiction` complete the converse
-   direction to `exists_orderedContradiction_of_no_commutingEmbedding`.
+   direction to `exists_orderedContradiction_of_no_commutingEmbedding`. As in
+   `OrderedContradiction.lean`, `CommutingEmbedding` quantifies over invertible linear operators
+   `V ≃ₗ[ℂ] V` on arbitrary complex vector spaces `V` rather than Hilbert-space unitaries
+   ([BravermanMinzer2026, Def. 1.6]); this algebraically strengthens
+   `isEmpty_commutingEmbedding_of_orderedContradiction` and
+   `no_commutingEmbedding_blr_of_value_lt_one` (leaving Theorem 1.3 unaffected), while making the
+   forward implication of Lemma 2.3 assume a stronger non-existence hypothesis.
 2. **Support-restricted tensor-bias decay
    ([Braverman and Minzer, §3.3 Lemma 3.5][BravermanMinzer2026]):**
    combining `Gluing.exists_tensorBias_decay_of_orderedContradiction` with
@@ -45,7 +50,7 @@ games over prime fields `𝔽_p` ([Braverman and Minzer, §1.2 Theorem 1.3][Brav
    `powValue_eq_value_pow_of_isEmpty` proves unconditional exponential decay
    `val(Ψ^{⊗n}) ≤ (1 - ε)^n`, the `2^{-c n}` bound, and
    `Tendsto (fun n => Ψ.powValue n) atTop (nhds 0)` for every `GeneralizedXORGame` and
-   `KPlayerXORGame` over `𝔽_p` with `val(Ψ) < 1`, together with a direct bridge corollary for
+   `KPlayerXORGame` over `𝔽_p` with `val(Ψ) < 1`, together with a compatibility corollary for
    binary `TwoProverGame.xorGame`.
 
 ## Main results
@@ -68,7 +73,7 @@ games over prime fields `𝔽_p` ([Braverman and Minzer, §1.2 Theorem 1.3][Brav
   `Cslib.PCP.KPlayerXORGame.tendsto_powValue_zero_of_value_lt_one`:
   `2^{-c n}` decay rate and asymptotic vanishing of `Ψ.powValue n`.
 * `Cslib.PCP.KPlayerXORGame.exists_pow_value_le_pow_of_xorGame_value_lt_one`:
-  exponential parallel repetition corollary for `TwoProverGame.xorGame`.
+  compatibility corollary for `TwoProverGame.xorGame`.
 
 ## References
 
@@ -84,28 +89,14 @@ open Cslib.Probability.PMF (pi pi_apply)
 
 namespace GeneralizedXORGame
 
-/-! ### Basic bounds on `powValue` -/
-
-/-- The `n`-fold parallel repetition value of a generalized XOR game is nonnegative. -/
-theorem powValue_nonneg {p : ℕ} [NeZero p] {P : Type*} [Fintype P] {Q : P → Type*}
-    [∀ i, Finite (Q i)] (Φ : GeneralizedXORGame p P Q) (n : ℕ) :
-    0 ≤ Φ.powValue n :=
-  (Φ.powWinProb_nonneg n fun _ _ _ => 0).trans (Φ.powWinProb_le_powValue n fun _ _ _ => 0)
-
-/-- The `n`-fold parallel repetition value of a generalized XOR game is at most `1`. -/
-theorem powValue_le_one {p : ℕ} [NeZero p] {P : Type*} [Fintype P] {Q : P → Type*}
-    [∀ i, Finite (Q i)] (Φ : GeneralizedXORGame p P Q) (n : ℕ) :
-    Φ.powValue n ≤ 1 := by
-  have : Nonempty (∀ i : P, (Fin n → Q i) → (Fin n → ZMod p)) := ⟨fun _ _ _ => 0⟩
-  rw [powValue_eq]
-  exact ciSup_le (Φ.powWinProb_le_one n)
-
 /-! ### Converse of Lemma 2.3: ordered contradictions obstruct commuting embeddings -/
 
-/-- Inverse eigenvalue identity for a commuting embedding: the product of inverse player operators
-on a supported challenge `(e, t)` acts on `E.state` as `ω^{-t}`. -/
-theorem _root_.Cslib.PCP.CommutingEmbedding.eigen_inv {p : ℕ} [NeZero p] {P : Type*} [Fintype P]
-    {Q : P → Type*} {Φ : GeneralizedXORGame p P Q} {V : Type*} [AddCommGroup V] [Module ℂ V]
+section OrderedContradictionObstructs
+
+variable {p : ℕ} [Fact p.Prime] {N : ℕ} {P : Type*} [Fintype P] {Q : P → Type*}
+  {V : Type*} [AddCommGroup V] [Module ℂ V]
+
+private theorem commutingEmbedding_eigen_inv {Φ : GeneralizedXORGame p P Q}
     (E : CommutingEmbedding Φ V) {q : (∀ i : P, Q i) × ZMod p} (hq : q ∈ Φ.dist.support) :
     (Finset.univ.noncommProd (fun i : P => (E.op i (q.fst i))⁻¹)
       (fun i _ j _ hij => (E.commute i j hij _ _).inv_left.inv_right)) E.state =
@@ -125,13 +116,11 @@ theorem _root_.Cslib.PCP.CommutingEmbedding.eigen_inv {p : ℕ} [NeZero p] {P : 
   rw [← mul_apply_eq_comp, hmul1, one_apply_eq_self, map_smul, E.eigen q hq, smul_smul,
     ← AddChar.map_add_eq_mul, neg_add_cancel, AddChar.map_zero_eq_one, one_smul]
 
-section OrderedContradictionObstructs
-
-variable {p : ℕ} [Fact p.Prime] {N : ℕ} {P : Type*} [Fintype P] {Q : P → Type*}
-  {V : Type*} [AddCommGroup V] [Module ℂ V]
-
 /-- An ordered contradiction rules out any commuting embedding over any complex vector space
-([Braverman and Minzer, §2.2 Lemma 2.3][BravermanMinzer2026]). -/
+([Braverman and Minzer, §2.2 Lemma 2.3][BravermanMinzer2026]). Because `CommutingEmbedding` allows
+arbitrary invertible complex linear operators `V ≃ₗ[ℂ] V` rather than only Hilbert-space unitaries
+([BravermanMinzer2026, Def. 1.6]), this algebraic converse is strictly stronger than the unitary
+form. -/
 theorem isEmpty_commutingEmbedding_of_orderedContradiction
     (Φ : GeneralizedXORGame p P Q) (R : OrderedContradiction Φ N) :
     IsEmpty (CommutingEmbedding Φ V) := by
@@ -158,7 +147,7 @@ theorem isEmpty_commutingEmbedding_of_orderedContradiction
   have hM_eigen (r : Fin N) : M r E.state = ZMod.stdAddChar (sT r) • E.state := by
     cases hsr : R.sign r
     · simpa only [M, opS, sT, hsr, Bool.cond_false, Bool.false_eq_true, ↓reduceIte] using
-        E.eigen_inv (R.mem_support r)
+        commutingEmbedding_eigen_inv E (R.mem_support r)
     · simpa only [M, opS, sT, hsr, Bool.cond_true, ↓reduceIte] using E.eigen _ (R.mem_support r)
   let prodL (l : List (Fin N)) : V ≃ₗ[ℂ] V :=
     Finset.univ.noncommProd (fun i : P => (l.map (opS i)).prod)
@@ -197,7 +186,11 @@ end OrderedContradictionObstructs
 /-- Exact characterization of games without commuting embeddings
 ([Braverman and Minzer, §2.2 Lemma 2.3][BravermanMinzer2026]): a generalized XOR game `Φ` over
 `𝔽_p` has no commuting embedding over any complex vector space if and only if `Φ` admits a
-finite-length ordered contradiction. -/
+finite-length ordered contradiction. Note that `CommutingEmbedding` quantifies over invertible
+linear operators `V ≃ₗ[ℂ] V` on arbitrary complex vector spaces `V` rather than unitaries on a
+complex Hilbert space ([BravermanMinzer2026, Def. 1.6]), so the forward direction assumes absence
+of all invertible-operator commuting embeddings (which is supplied for `Φ.blr` by
+`no_commutingEmbedding_blr_of_value_lt_one`). -/
 theorem no_commutingEmbedding_iff_exists_orderedContradiction.{u, v} {p : ℕ} [Fact p.Prime]
     {P : Type u} [Fintype P] {Q : P → Type v} (Φ : GeneralizedXORGame p P Q) :
     (∀ (V : Type (max u v)) [AddCommGroup V] [Module ℂ V],
@@ -208,30 +201,11 @@ theorem no_commutingEmbedding_iff_exists_orderedContradiction.{u, v} {p : ℕ} [
 
 /-! ### Support-restricted tensor-bias decay (Lemma 3.5) and Fourier averaging (Claim 4.1) -/
 
-/-- Support-restricted tensor-bias decay from an ordered contradiction
-([Braverman and Minzer, §3.3 Lemma 3.5][BravermanMinzer2026]): if `Φ` has an ordered contradiction
-of length `N`, then there exists `ρ ∈ [0, 1)` such that for every `n : ℕ`, character vector
-`a : Fin n → ZMod p`, and `1`-bounded `F`,
-`‖Φ.tensorBias a F‖ ≤ ρ ^ |{r : Fin n | a r ≠ 0}|`. -/
-theorem exists_tensorBias_decay_support_of_orderedContradiction {p : ℕ} [Fact p.Prime] {N : ℕ}
-    {P : Type*} [Fintype P] [DecidableEq P] [Nonempty P] {Q : P → Type*} [∀ i, Fintype (Q i)]
-    (Φ : GeneralizedXORGame p P Q) (R : OrderedContradiction Φ N) :
-    ∃ ρ : ℝ, 0 ≤ ρ ∧ ρ < 1 ∧
-      ∀ (n : ℕ) (a : Fin n → ZMod p) (F : ∀ i : P, (Fin n → Q i) → ℂ),
-        (∀ i x, ‖F i x‖ ≤ 1) →
-        ‖Φ.tensorBias a F‖ ≤ ρ ^ (Finset.univ.filter fun r : Fin n => a r ≠ 0).card := by
-  obtain ⟨ρ, hρ_nn, hρ_lt, hdecay⟩ := exists_tensorBias_decay_of_orderedContradiction Φ R
-  refine ⟨ρ, hρ_nn, hρ_lt, fun n a F hF => ?_⟩
-  refine Φ.norm_tensorBias_le_of_support a F hF fun G hG => ?_
-  have hcard : Fintype.card {r : Fin n // a r ≠ 0} =
-      (Finset.univ.filter fun r : Fin n => a r ≠ 0).card := Fintype.card_subtype _
-  rw [← hcard]
-  exact hdecay {r : Fin n // a r ≠ 0} (fun r => a r.val) (fun r => r.property) G hG
-
 /-- Tensorized Cauchy–Schwarz decay with explicit support-size threshold `d`
 ([Braverman and Minzer, §3.3 Lemma 3.5][BravermanMinzer2026]): if `Φ` has an ordered contradiction
-of length `N`, then there exists `ε ∈ (0, 1]` such that `‖Φ.tensorBias a F‖ ≤ (1 - ε) ^ d`
-whenever `a : Fin n → ZMod p` has at least `d` nonzero coordinates and `F` is `1`-bounded. -/
+of length `N` on a nonempty player set `P`, then there exists `ε ∈ (0, 1]` such that
+`‖Φ.tensorBias a F‖ ≤ (1 - ε) ^ d` whenever `a : Fin n → ZMod p` has at least `d` nonzero
+coordinates and `F` is `1`-bounded. -/
 theorem exists_tensorBias_le_pow_of_orderedContradiction {p : ℕ} [Fact p.Prime] {N : ℕ}
     {P : Type*} [Fintype P] [DecidableEq P] [Nonempty P] {Q : P → Type*} [∀ i, Fintype (Q i)]
     (Φ : GeneralizedXORGame p P Q) (R : OrderedContradiction Φ N) :
@@ -240,10 +214,15 @@ theorem exists_tensorBias_le_pow_of_orderedContradiction {p : ℕ} [Fact p.Prime
         d ≤ (Finset.univ.filter fun r : Fin n => a r ≠ 0).card →
         ∀ (F : ∀ i : P, (Fin n → Q i) → ℂ), (∀ i x, ‖F i x‖ ≤ 1) →
           ‖Φ.tensorBias a F‖ ≤ (1 - ε) ^ d := by
-  obtain ⟨ρ, hρ_nn, hρ_lt, hdecay⟩ := exists_tensorBias_decay_support_of_orderedContradiction Φ R
+  obtain ⟨ρ, hρ_nn, hρ_lt, hdecay⟩ := exists_tensorBias_decay_of_orderedContradiction Φ R
   refine ⟨1 - ρ, sub_pos.mpr hρ_lt, sub_le_self 1 hρ_nn, fun n d a hd F hF => ?_⟩
   rw [sub_sub_cancel]
-  exact (hdecay n a F hF).trans (pow_le_pow_of_le_one hρ_nn hρ_lt.le hd)
+  refine (Φ.norm_tensorBias_le_of_support a F hF fun G hG => ?_).trans
+    (pow_le_pow_of_le_one hρ_nn hρ_lt.le hd)
+  have hcard : Fintype.card {r : Fin n // a r ≠ 0} =
+      (Finset.univ.filter fun r : Fin n => a r ≠ 0).card := Fintype.card_subtype _
+  rw [← hcard]
+  exact hdecay {r : Fin n // a r ≠ 0} (fun r => a r.val) (fun r => r.property) G hG
 
 private theorem sum_pow_card_ne_zero {p : ℕ} [NeZero p] (n : ℕ) (ρ : ℝ) :
     (∑ a : Fin n → ZMod p, ρ ^ (Finset.univ.filter fun r : Fin n => a r ≠ 0).card) =
@@ -314,9 +293,10 @@ theorem exists_powValue_le_pow_of_orderedContradiction {p : ℕ} [Fact p.Prime] 
     ∃ ε : ℝ, 0 < ε ∧ ε ≤ 1 ∧ ∀ n : ℕ, Φ.powValue n ≤ (1 - ε) ^ n := by
   classical
   have (i : P) : Fintype (Q i) := Fintype.ofFinite (Q i)
-  obtain ⟨ρ, hρ_nn, hρ_lt, hdecay⟩ := exists_tensorBias_decay_support_of_orderedContradiction Φ R
+  obtain ⟨ε₀, hε₀_pos, hε₀_le, hdecay⟩ := exists_tensorBias_le_pow_of_orderedContradiction Φ R
   have hp2 : (2 : ℝ) ≤ (p : ℝ) := by exact_mod_cast (Fact.out : p.Prime).two_le
   have hp_pos : (0 : ℝ) < (p : ℝ) := by linarith
+  let ρ : ℝ := 1 - ε₀
   let ρ' : ℝ := (1 + ((p : ℝ) - 1) * ρ) / (p : ℝ)
   have hρ'_nn : 0 ≤ ρ' := by
     have : 0 ≤ 1 + ((p : ℝ) - 1) * ρ := by nlinarith
@@ -326,7 +306,7 @@ theorem exists_powValue_le_pow_of_orderedContradiction {p : ℕ} [Fact p.Prime] 
     nlinarith
   refine ⟨1 - ρ', sub_pos.mpr hρ'_lt, sub_le_self 1 hρ'_nn, fun n => ?_⟩
   rw [sub_sub_cancel]
-  exact Φ.powValue_le_of_tensorBias_decay n (hdecay n)
+  exact Φ.powValue_le_of_tensorBias_decay n fun a F hF => hdecay n _ a le_rfl F hF
 
 /-! ### `0`-player exact repetition identity and full parallel repetition theorem -/
 
@@ -434,29 +414,6 @@ end GeneralizedXORGame
 
 namespace KPlayerXORGame
 
-/-- The `n`-fold parallel repetition winning probability of any strategy is nonnegative. -/
-theorem powWinProb_nonneg {p k : ℕ} {Q : Fin k → Type*} [∀ i, Finite (Q i)]
-    (Ψ : KPlayerXORGame p k Q) (n : ℕ) (f : ∀ i : Fin k, (Fin n → Q i) → (Fin n → ZMod p)) :
-    0 ≤ Ψ.powWinProb n f := by
-  rw [powWinProb_eq]
-  exact ENNReal.toReal_nonneg
-
-/-- The `n`-fold parallel repetition value of a `k`-player XOR game is nonnegative. -/
-theorem powValue_nonneg {p k : ℕ} {Q : Fin k → Type*} [∀ i, Finite (Q i)]
-    (Ψ : KPlayerXORGame p k Q) (n : ℕ) :
-    0 ≤ Ψ.powValue n :=
-  (Ψ.powWinProb_nonneg n fun _ _ _ => 0).trans (Ψ.powWinProb_le_powValue n fun _ _ _ => 0)
-
-/-- The `n`-fold parallel repetition value of a `k`-player XOR game is at most `1`. -/
-theorem powValue_le_one {p k : ℕ} {Q : Fin k → Type*} [∀ i, Finite (Q i)]
-    (Ψ : KPlayerXORGame p k Q) (n : ℕ) :
-    Ψ.powValue n ≤ 1 := by
-  have : Nonempty (∀ i : Fin k, (Fin n → Q i) → (Fin n → ZMod p)) := ⟨fun _ _ _ => 0⟩
-  rw [powValue_eq]
-  exact ciSup_le fun f => by
-    rw [powWinProb_eq]
-    exact Cslib.Probability.PMF.toOuterMeasure_toReal_le_one _ _
-
 /-- **Parallel repetition for `k`-player XOR games over `𝔽_p`**
 ([Braverman and Minzer, §1.2 Theorem 1.3][BravermanMinzer2026]): if a `k`-player XOR game `Ψ` over
 a prime field `𝔽_p` with finite question alphabets satisfies `Ψ.value < 1`, then there exists
@@ -493,7 +450,9 @@ theorem tendsto_powValue_zero_of_value_lt_one {p k : ℕ} [Fact p.Prime]
 
 /-- Compatibility corollary for binary two-prover XOR games (`TwoProverGame.xorGame`): if
 `(TwoProverGame.xorGame μ t).value < 1`, then `((TwoProverGame.xorGame μ t).pow n).value` decays
-exponentially as `(1 - ε) ^ n`. -/
+exponentially as `(1 - ε) ^ n`. For general two-prover games, Holenstein's
+`TwoProverGame.value_pow_le` in `CslibFrontier/Computability/PCP/ParallelRepetition.lean` already
+yields an explicit quantitative bound; this corollary exercises the `ofTwoProverXORGame` bridge. -/
 theorem exists_pow_value_le_pow_of_xorGame_value_lt_one.{u} {X Y : Type u} [Finite X] [Finite Y]
     (μ : PMF (X × Y)) (t : X → Y → Bool) (hval : (TwoProverGame.xorGame μ t).value < 1) :
     ∃ ε : ℝ, 0 < ε ∧ ε ≤ 1 ∧ ∀ n : ℕ, ((TwoProverGame.xorGame μ t).pow n).value ≤ (1 - ε) ^ n := by
@@ -505,5 +464,97 @@ theorem exists_pow_value_le_pow_of_xorGame_value_lt_one.{u} {X Y : Type u} [Fini
     simpa only [powValue_ofTwoProverXORGame μ t n] using hdecay n⟩
 
 end KPlayerXORGame
+
+/-! ### Inline non-vacuity and boundary witnesses -/
+
+section NonVacuityWitnesses
+
+open Cslib.Probability.PMF (uniformOfFintype)
+
+/-- Non-vacuity witness on the 3-player GHZ game over `𝔽₂` ([BravermanMinzer2026, §1.1]):
+`val(GHZ) < 1`, yielding exponential decay, base-`2` decay, and asymptotic vanishing. -/
+private example :
+    let ghzTriple : Fin 4 → (Fin 3 → Bool) := fun
+      | ⟨0, _⟩ => ![false, false, false]
+      | ⟨1, _⟩ => ![false, true, true]
+      | ⟨2, _⟩ => ![true, false, true]
+      | ⟨3, _⟩ => ![true, true, false]
+    let ghz : KPlayerXORGame 2 3 (fun _ => Bool) :=
+      { questions := (uniformOfFintype (Fin 4)).map ghzTriple
+        target := fun q => if q 0 || q 1 || q 2 then 1 else 0 }
+    (∃ ε : ℝ, 0 < ε ∧ ε ≤ 1 ∧ ∀ n : ℕ, ghz.powValue n ≤ (1 - ε) ^ n) ∧
+    (∃ c : ℝ, 0 < c ∧ ∀ n : ℕ, ghz.powValue n ≤ (2 : ℝ) ^ (-c * (n : ℝ))) ∧
+    Tendsto (fun n => ghz.powValue n) atTop (nhds 0) := by
+  intro ghzTriple ghz
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have hlt : ghz.value < 1 := by
+    rw [KPlayerXORGame.value_lt_one_iff]
+    intro f
+    by_contra hall
+    push Not at hall
+    have hmem (i : Fin 4) : ghzTriple i ∈ ghz.questions.support := by
+      rw [PMF.support_map]; exact ⟨i, by simp, rfl⟩
+    have h0 := hall (ghzTriple 0) (hmem 0)
+    have h1 := hall (ghzTriple 1) (hmem 1)
+    have h2 := hall (ghzTriple 2) (hmem 2)
+    have h3 := hall (ghzTriple 3) (hmem 3)
+    simp only [Fin.sum_univ_three, ghz, ghzTriple, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, Bool.or_false, Bool.or_true,
+      Bool.false_eq_true, ↓reduceIte] at h0 h1 h2 h3
+    have h2z (z : ZMod 2) : z + z = 0 := by fin_cases z <;> rfl
+    have hsum : (f 0 false + f 1 false + f 2 false) + (f 0 false + f 1 true + f 2 true) +
+        (f 0 true + f 1 false + f 2 true) + (f 0 true + f 1 true + f 2 false) = 0 := by
+      calc (f 0 false + f 1 false + f 2 false) + (f 0 false + f 1 true + f 2 true) +
+            (f 0 true + f 1 false + f 2 true) + (f 0 true + f 1 true + f 2 false)
+          = (f 0 false + f 0 false) + (f 0 true + f 0 true) +
+            (f 1 false + f 1 false) + (f 1 true + f 1 true) +
+            (f 2 false + f 2 false) + (f 2 true + f 2 true) := by ring
+        _ = 0 := by simp only [h2z]
+    rw [h0, h1, h2, h3] at hsum
+    have h11 : (1 : ZMod 2) + 1 = 0 := rfl
+    simp only [zero_add, h11, one_ne_zero] at hsum
+  exact ⟨ghz.exists_powValue_le_pow_of_value_lt_one hlt,
+    ghz.exists_powValue_le_two_rpow_neg_of_value_lt_one hlt,
+    ghz.tendsto_powValue_zero_of_value_lt_one hlt⟩
+
+/-- Non-vacuity witness on the odd-prime `𝔽₃` 3-player XOR game (`p = 3, k = 3`) and the `0`-player
+boundary (`p = 3, k = 0`). -/
+private example (n : ℕ) :
+    let mod3 : KPlayerXORGame 3 3 (fun _ => Bool) :=
+      { questions := uniformOfFintype (Fin 3 → Bool)
+        target := fun q => if q 0 && q 1 && q 2 then 1 else 0 }
+    let empty3 : KPlayerXORGame 3 0 (fun _ => Unit) :=
+      { questions := PMF.pure (fun _ => ())
+        target := fun _ => 1 }
+    (∃ ε : ℝ, 0 < ε ∧ ε ≤ 1 ∧ ∀ m : ℕ, mod3.powValue m ≤ (1 - ε) ^ m) ∧
+    empty3.toGeneralized.powValue n = empty3.toGeneralized.value ^ n ∧
+    (∃ ε : ℝ, 0 < ε ∧ ε ≤ 1 ∧ ∀ m : ℕ, empty3.powValue m ≤ (1 - ε) ^ m) := by
+  intro mod3 empty3
+  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+  have hmod3 : mod3.value < 1 := by
+    rw [KPlayerXORGame.value_lt_one_iff]
+    intro f
+    by_contra hall
+    push Not at hall
+    have h00 := hall ![false, false, true] (by simp [mod3])
+    have h01 := hall ![false, true, true] (by simp [mod3])
+    have h10 := hall ![true, false, true] (by simp [mod3])
+    have h11 := hall ![true, true, true] (by simp [mod3])
+    simp only [Fin.sum_univ_three, mod3, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, Bool.and_false, Bool.and_true,
+      Bool.false_eq_true, ↓reduceIte] at h00 h01 h10 h11
+    have hsum : (f 0 false + f 1 false + f 2 true) - (f 0 false + f 1 true + f 2 true) -
+        (f 0 true + f 1 false + f 2 true) + (f 0 true + f 1 true + f 2 true) = 0 := by ring
+    rw [h00, h01, h10, h11] at hsum
+    simp only [sub_zero, zero_add, one_ne_zero] at hsum
+  have hempty : empty3.value < 1 := by
+    rw [KPlayerXORGame.value_lt_one_iff]
+    intro f
+    exact ⟨fun _ => (), by simp [empty3], by simp [empty3]⟩
+  exact ⟨mod3.exists_powValue_le_pow_of_value_lt_one hmod3,
+    empty3.toGeneralized.powValue_eq_value_pow_of_isEmpty n,
+    empty3.exists_powValue_le_pow_of_value_lt_one hempty⟩
+
+end NonVacuityWitnesses
 
 end Cslib.PCP
