@@ -8466,6 +8466,7 @@ public import CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.ConvDrawings
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT.Collapse
 public import CslibFrontier.DataStructure.BTree.BinarySearch
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability.Thomassen
 public import CslibFrontier.Computability.CellProbe.DecisionTree
 public import CslibFrontier.Crypto.Protocols.HashSig.Common
 public import CslibFrontier.DataStructure.BTree.WordRAM.SplitRoot
@@ -9007,6 +9008,7 @@ public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.Pless
 public import CslibFrontier.Crypto.Computational.MerkleTree.Concrete
 public import CslibFrontier.Foundations.Data.Nat.Primrec
 public import CslibFrontier.Computability.Complexity.Classes.QMIP
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability.KonigAndKernels
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.VariableFibers
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
 public import CslibFrontier.Foundations.Geometry.CAT0.TableSubclass
@@ -19081,6 +19083,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CCA
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Decode
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Ports
 public import CslibFrontier.Foundations.Data.BitString.HalfSplit
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability.ErdosRubinTaylor
 public import CslibFrontier.Computability.DecisionTree.Switching
 public import CslibFrontier.Foundations.TermRewriting.TermGraph
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCornerSwap
@@ -19359,6 +19362,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymC
 public import CslibFrontier.Foundations.Combinatorics.SoulesPermanent
 public import CslibFrontier.Crypto.Game.RepeatedInversion
 public import CslibFrontier.Computability.Complexity.Problems.SharpTwoSATParity
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability.AlonTarsi
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Foundations.GroupTheory.GowersQuasirandom.Alternating
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent
