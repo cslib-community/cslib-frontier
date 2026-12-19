@@ -20,12 +20,14 @@ public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 
 import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.JacobiTrudiAndMacMahon.DiagonalGridAndSecondJT
 import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.JacobiMinors
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Eval
 import Mathlib.Algebra.Polynomial.Basic
 import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Finset.Powerset
+import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Rat.Defs
 import Mathlib.GroupTheory.Perm.Sign
 import Mathlib.LinearAlgebra.Matrix.Block
@@ -204,18 +206,13 @@ private theorem sum_range_neg_one_pow_mul_choose (R : Type u) [CommRing R] {s N 
   have htrunc : ∑ r ∈ Finset.range N, (-1 : R) ^ r * (s.choose r : R) =
       ∑ r ∈ Finset.range (s + 1), (-1 : R) ^ r * (s.choose r : R) :=
     (Finset.sum_subset (Finset.range_mono hs) fun r _ hnot => by
-      have hgt : s < r := by
-        simp only [Finset.mem_range, not_lt] at hnot
-        omega
+      have hgt : s < r := Nat.lt_of_succ_le (not_lt.mp (by simpa [Finset.mem_range] using hnot))
       rw [Nat.choose_eq_zero_of_lt hgt, Nat.cast_zero, mul_zero]).symm
+  have hcast := congrArg (Int.cast (R := R)) (Int.alternating_sum_range_choose (n := s))
   rw [htrunc]
-  by_cases hs0 : s = 0
-  · subst hs0
-    simp
-  · simp only [hs0, ↓reduceIte]
-    have hbin := add_pow (-1 : R) 1 s
-    simp only [one_pow, mul_one, neg_add_cancel, zero_pow hs0] at hbin
-    simpa only [mul_comm] using hbin.symm
+  split_ifs at hcast ⊢ <;>
+    simpa only [Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
+      Int.cast_zero, Int.cast_natCast] using hcast
 
 private theorem coeff_sum_alt_powersetCard_mul_hsymm (R : Type u) [CommRing R] {n : ℕ}
     (U : Finset (Fin n)) (M N : ℕ) (hN : U.card < N ∨ M < N) (μ : Fin n →₀ ℕ) :
@@ -296,62 +293,6 @@ theorem sum_alt_esymm_mul_hsymm (R : Type u) [CommRing R] (n : ℕ) {m : ℕ} (h
   omega
 
 /-! ### 2. First Jacobi–Trudi Identity via Jacobi's complementary minor theorem -/
-
-private theorem sign_eq_signAux {n : ℕ} (p : Equiv.Perm (Fin n)) :
-    Equiv.Perm.sign p = Equiv.Perm.signAux p := by
-  induction p using Equiv.Perm.swap_induction_on with
-  | one => simp
-  | swap_mul f x y hxy ih =>
-    rw [map_mul, Equiv.Perm.sign_swap hxy, ih, Equiv.Perm.signAux_mul, Equiv.Perm.signAux_swap hxy]
-
-private theorem det_comp_minor {A : Type u} [CommRing A] {ℓ m : ℕ}
-    (H E : Matrix (Fin (ℓ + m)) (Fin (ℓ + m)) A) (hHE : H * E = 1)
-    (p : Equiv.Perm (Fin (ℓ + m))) :
-    (Equiv.Perm.sign p : A) * H.det *
-        (Matrix.of fun i j : Fin m => E (Fin.natAdd ℓ i) (p (Fin.natAdd ℓ j))).det =
-      (Matrix.of fun i j : Fin ℓ => H (p (Fin.castAdd m i)) (Fin.castAdd m j)).det := by
-  let e : Fin ℓ ⊕ Fin m ≃ Fin (ℓ + m) := finSumFinEquiv
-  let H' : Matrix (Fin ℓ ⊕ Fin m) (Fin ℓ ⊕ Fin m) A := H.submatrix (p ∘ e) e
-  let E' : Matrix (Fin ℓ ⊕ Fin m) (Fin ℓ ⊕ Fin m) A := E.submatrix e (p ∘ e)
-  have hprod : H' * E' = 1 := by
-    apply Matrix.ext
-    intro i j
-    rw [Matrix.mul_apply]
-    simp only [H', E', Matrix.submatrix_apply, Function.comp_apply]
-    rw [Fintype.sum_equiv e (fun k => H (p (e i)) (e k) * E (e k) (p (e j)))
-      (fun r => H (p (e i)) r * E r (p (e j))) (fun _ => rfl)]
-    have hmul : (H * E) (p (e i)) (p (e j)) = (1 : Matrix _ _ A) (p (e i)) (p (e j)) :=
-      congrFun (congrFun hHE _) _
-    rw [Matrix.mul_apply] at hmul
-    rw [hmul, Matrix.one_apply, Matrix.one_apply]
-    simp only [p.injective.eq_iff, e.injective.eq_iff]
-  let M : Matrix (Fin ℓ ⊕ Fin m) (Fin ℓ ⊕ Fin m) A :=
-    Matrix.fromBlocks 1 (E'.submatrix Sum.inl Sum.inr) 0 (E'.submatrix Sum.inr Sum.inr)
-  have hHM : H' * M =
-      Matrix.fromBlocks (H'.submatrix Sum.inl Sum.inl) 0 (H'.submatrix Sum.inr Sum.inl) 1 := by
-    ext x y
-    rw [Matrix.mul_apply]
-    cases y with
-    | inl j =>
-      rw [Fintype.sum_sum_type]
-      simp only [M, Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₂₁, Matrix.zero_apply,
-        mul_zero, Finset.sum_const_zero, add_zero, Matrix.one_apply, mul_ite, mul_one,
-        Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-      cases x <;> rfl
-    | inr j =>
-      have hrow : ∑ k : Fin ℓ ⊕ Fin m, H' x k * M k (Sum.inr j) = (H' * E') x (Sum.inr j) := by
-        rw [Matrix.mul_apply]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        cases k <;> rfl
-      rw [hrow, hprod]
-      cases x <;> simp [Matrix.one_apply]
-  have hdet_H' : H'.det = (Equiv.Perm.sign p : A) * H.det := by
-    have hsub : H' = (H.submatrix p id).submatrix e e := rfl
-    rw [hsub, Matrix.det_submatrix_equiv_self e, Matrix.det_permute p H]
-  have hdet := congrArg Matrix.det hHM
-  rw [Matrix.det_mul, hdet_H', Matrix.det_fromBlocks_zero₂₁, Matrix.det_fromBlocks_zero₁₂,
-    Matrix.det_one, Matrix.det_one, one_mul, mul_one] at hdet
-  exact hdet
 
 private theorem toeplitz_hsymm_mul_esymm (R : Type u) [CommRing R] (n N : ℕ) :
     let H : Matrix (Fin N) (Fin N) (MvPolynomial (Fin n) R) := Matrix.of fun p q =>
@@ -495,60 +436,57 @@ private theorem maya_perm_and_sign {ℓ m : ℕ} (lam : YoungDiagram)
       (∀ i : Fin ℓ, (p (Fin.castAdd m i)).val = lam.rowLen (ℓ - 1 - i.val) + i.val) ∧
       (∀ j : Fin m, (p (Fin.natAdd ℓ j)).val = ℓ + j.val - lam.colLen j.val) ∧
       Equiv.Perm.sign p = (-1 : ℤˣ) ^ (∑ j : Fin m, lam.colLen j.val) := by
-  have hcol_le : ∀ j : ℕ, lam.colLen j ≤ ℓ := fun j =>
-    (lam.colLen_anti 0 j (Nat.zero_le _)).trans hℓ
   obtain ⟨hmono_lt, hmono_ge, hf_inj⟩ := mayaFun_mono_and_inj lam hℓ hm
   let p : Equiv.Perm (Fin (ℓ + m)) :=
     Equiv.ofBijective (mayaFun lam ℓ hm) (Finite.injective_iff_bijective.mp hf_inj)
   refine ⟨p, fun i => by simp [p, mayaFun, i.isLt],
     fun j => by simp [p, mayaFun, show ¬ (ℓ + j.val < ℓ) by omega], ?_⟩
-  rw [sign_eq_signAux, Equiv.Perm.signAux, Finset.prod_ite, Finset.prod_const,
-    Finset.prod_const_one, mul_one]
+  rw [Equiv.Perm.sign_eq_prod_prod_Ioi, Fin.prod_univ_add]
+  have hright : ∏ j : Fin m, ∏ y ∈ Finset.Ioi (Fin.natAdd ℓ j),
+      (if p (Fin.natAdd ℓ j) < p y then (1 : ℤˣ) else -1) = 1 :=
+    Finset.prod_eq_one fun j _ => Finset.prod_eq_one fun y hy =>
+      ite_eq_left_iff.mpr fun h =>
+        absurd (hmono_ge (Finset.mem_Ioi.mp hy) (Nat.le_add_right ℓ j.val)) h
+  have hrow (i : Fin ℓ) : (∏ y ∈ Finset.Ioi (Fin.castAdd m i),
+      if p (Fin.castAdd m i) < p y then (1 : ℤˣ) else -1) =
+      ∏ j : Fin m, if (ℓ - 1 - i.val, j.val) ∈ lam then (-1 : ℤˣ) else 1 := by
+    rw [show Finset.Ioi (Fin.castAdd m i) = Finset.univ.filter (Fin.castAdd m i < ·)
+        from Finset.ext fun _ => by simp, Finset.prod_filter, Fin.prod_univ_add]
+    have hLL : ∏ i' : Fin ℓ, (if Fin.castAdd m i < Fin.castAdd m i' then
+        if p (Fin.castAdd m i) < p (Fin.castAdd m i') then (1 : ℤˣ) else -1 else 1) = 1 :=
+      Finset.prod_eq_one fun i' _ => by
+        split_ifs with h₁ h₂ <;> first | rfl | exact absurd (hmono_lt h₁ i'.isLt) h₂
+    rw [hLL, one_mul]
+    refine Finset.prod_congr rfl fun j _ => ?_
+    have hlt : Fin.castAdd m i < Fin.natAdd ℓ j :=
+      Fin.lt_def.mpr (i.isLt.trans_le (Nat.le_add_right ℓ j.val))
+    have hcross := (mayaFun_cross_iff lam hℓ hm (a := Fin.castAdd m i) (b := Fin.natAdd ℓ j)
+      i.isLt (Nat.le_add_right ℓ j.val)).1
+    simp only [Fin.val_castAdd, Fin.val_natAdd, Nat.add_sub_cancel_left] at hcross
+    rw [ite_eq_left hlt]
+    by_cases hmem : (ℓ - 1 - i.val, j.val) ∈ lam
+    · rw [ite_eq_left hmem]
+      exact ite_eq_right_iff.mpr fun h => absurd h (not_lt.mpr (hcross.mpr hmem))
+    · rw [ite_eq_right hmem]
+      exact ite_eq_left_iff.mpr fun h => absurd (not_le.mp (mt hcross.mp hmem)) h
+  rw [hright, mul_one, Finset.prod_congr rfl fun i _ => hrow i, Finset.prod_comm,
+    ← Finset.prod_pow_eq_pow_sum]
+  refine Finset.prod_congr rfl fun j _ => ?_
+  rw [← Equiv.prod_comp Fin.revPerm]
+  have hcol_le : lam.colLen j.val ≤ ℓ := (lam.colLen_anti 0 j.val (Nat.zero_le _)).trans hℓ
+  rw [Finset.prod_congr rfl
+      (g := fun i : Fin ℓ => if i.val < lam.colLen j.val then (-1 : ℤˣ) else 1) fun i _ => by
+        have hi := i.isLt
+        simp only [Fin.revPerm_apply, Fin.val_rev, show ℓ - 1 - (ℓ - (i.val + 1)) = i.val by omega,
+          YoungDiagram.mem_iff_lt_colLen],
+    Finset.prod_ite, Finset.prod_const_one, Finset.prod_const, mul_one]
   congr 1
-  have hcard_eq : ((Equiv.Perm.finPairsLT (ℓ + m)).filter fun x => p x.1 ≤ p x.2).card =
-      ((Finset.univ : Finset (Fin m)).sigma fun j =>
-        (Finset.univ : Finset (Fin (lam.colLen j.val)))).card := by
-    refine (Finset.card_bij
-      (fun (q : Σ j : Fin m, Fin (lam.colLen j.val)) _ =>
-        (⟨⟨ℓ + q.1.val, by have := q.1.isLt; omega⟩,
-          ⟨ℓ - 1 - q.2.val, by have := hcol_le q.1.val; have := q.2.isLt; omega⟩⟩ :
-          Σ _ : Fin (ℓ + m), Fin (ℓ + m)))
-      (fun q _ => by
-        have hq2 := q.2.isLt
-        have hcq := hcol_le q.1.val
-        refine Finset.mem_filter.mpr ⟨Equiv.Perm.mem_finPairsLT.mpr (by
-          change ℓ - 1 - q.2.val < ℓ + q.1.val; omega), ?_⟩
-        refine (mayaFun_cross_iff lam hℓ hm (by dsimp; omega) (by dsimp; omega)).1.mpr ?_
-        have hsub1 : ℓ - 1 - (ℓ - 1 - q.2.val) = q.2.val := by omega
-        have hsub2 : ℓ + q.1.val - ℓ = q.1.val := by omega
-        rw [hsub1, hsub2]
-        exact YoungDiagram.mem_iff_lt_colLen.mpr hq2)
-      (fun ⟨j₁, r₁⟩ _ ⟨j₂, r₂⟩ _ h => by
-        have h1 : ℓ + j₁.val = ℓ + j₂.val := congrArg (fun x => x.1.val) h
-        have h2 : ℓ - 1 - r₁.val = ℓ - 1 - r₂.val := congrArg (fun x => x.2.val) h
-        obtain rfl : j₁ = j₂ := Fin.ext (by omega)
-        have hc := hcol_le j₁.val
-        have hr1 := r₁.isLt
-        have hr2 := r₂.isLt
-        have hreq : r₁ = r₂ := Fin.ext (by omega)
-        exact Sigma.ext rfl (heq_of_eq hreq))
-      (fun x hx => by
-        obtain ⟨hlt, hle⟩ := Finset.mem_filter.mp hx
-        have hxlt : x.2 < x.1 := Equiv.Perm.mem_finPairsLT.mp hlt
-        have h2lt : x.2.val < ℓ := by
-          by_contra hge
-          exact not_le.mpr (hmono_ge hxlt (not_lt.mp hge)) hle
-        have h1ge : ℓ ≤ x.1.val := by
-          by_contra hlt1
-          exact not_le.mpr (hmono_lt hxlt (lt_of_not_ge hlt1)) hle
-        have hmem := (mayaFun_cross_iff lam hℓ hm h2lt h1ge).1.mp hle
-        refine ⟨⟨⟨x.1.val - ℓ, by have := x.1.isLt; omega⟩,
-          ⟨ℓ - 1 - x.2.val, YoungDiagram.mem_iff_lt_colLen.mp hmem⟩⟩,
-          Finset.mem_sigma.mpr ⟨Finset.mem_univ _, Finset.mem_univ _⟩, ?_⟩
-        exact Sigma.ext (Fin.ext (by dsimp; omega))
-          (heq_of_eq (Fin.ext (by dsimp; omega))))).symm
-  rw [hcard_eq, Finset.card_sigma]
-  simp
+  have hfilt : (Finset.univ.filter fun i : Fin ℓ => i.val < lam.colLen j.val) =
+      Finset.univ.map (Fin.castLEEmb hcol_le) := by
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map, Fin.castLEEmb_apply]
+    exact ⟨fun h => ⟨⟨i.val, h⟩, Fin.ext rfl⟩, fun ⟨r, hr⟩ => hr ▸ r.isLt⟩
+  rw [hfilt, Finset.card_map, Finset.card_fin]
 
 /-- **First Jacobi–Trudi Identity** over every `[CommRing R]`, stated on `YoungDiagram` and
 Mathlib's `MvPolynomial.hsymm`. -/
@@ -567,11 +505,18 @@ theorem schurPoly_eq_det_hsymm (R : Type u) [CommRing R] (n ℓ : ℕ)
       (-1 : MvPolynomial (Fin n) R) ^ (p.val - q.val) * MvPolynomial.esymm (Fin n) R (p.val - q.val)
     else 0
   have ⟨hHE, hHdet⟩ := toeplitz_hsymm_mul_esymm R n (ℓ + m)
+  have hEdet : E.det = 1 := by
+    simpa only [Matrix.det_mul, hHdet, one_mul, Matrix.det_one] using congrArg Matrix.det hHE
   obtain ⟨p, hp_row, hp_col, hp_sign⟩ := maya_perm_and_sign lam hℓ le_rfl
-  have hcomp := det_comp_minor H E hHE p
-  rw [hHdet, mul_one, hp_sign, Units.val_pow_eq_pow_val, Units.val_neg, Units.val_one,
-    Int.cast_pow, Int.cast_neg, Int.cast_one] at hcomp
-  have hH_block : (Matrix.of fun i j : Fin ℓ => H (p (Fin.castAdd m i)) (Fin.castAdd m j)).det =
+  have hcomp := Cslib.ForMathlib.Matrix.det_submatrix_mul_eq_smul_compl
+    (finSumFinEquiv.trans p) finSumFinEquiv (d := (1 : MvPolynomial (Fin n) R))
+    (by rwa [one_smul])
+  have hperm : finSumFinEquiv.symm.trans (finSumFinEquiv.trans p) = p :=
+    Equiv.ext fun x => by simp
+  rw [hEdet, mul_one, one_pow, mul_one, hperm, hp_sign, Units.val_pow_eq_pow_val, Units.val_neg,
+    Units.val_one, Int.cast_pow, Int.cast_neg, Int.cast_one] at hcomp
+  have hH_block : (H.submatrix ((finSumFinEquiv.trans p) ∘ Sum.inl)
+      (finSumFinEquiv ∘ Sum.inl)).det =
       Matrix.det (Matrix.of fun i j : Fin ℓ =>
         if i.val ≤ lam.rowLen i.val + j.val then
           MvPolynomial.hsymm (Fin n) R (lam.rowLen i.val + j.val - i.val)
@@ -580,21 +525,25 @@ theorem schurPoly_eq_det_hsymm (R : Type u) [CommRing R] (n ℓ : ℕ)
     congr 1
     apply Matrix.ext
     intro i j
-    simp only [Matrix.submatrix_apply, Fin.revPerm_apply, Matrix.of_apply, H, Fin.val_castAdd]
+    simp only [Matrix.submatrix_apply, Function.comp_apply, Equiv.trans_apply,
+      finSumFinEquiv_apply_left, Fin.revPerm_apply, Matrix.of_apply, H, Fin.val_castAdd]
     rw [hp_row i.rev]
     simp only [Fin.val_rev]
     have hi := i.isLt
     have hj := j.isLt
-    have hiff : ℓ - (j.val + 1) ≤ lam.rowLen (ℓ - 1 - (ℓ - (i.val + 1))) + (ℓ - (i.val + 1)) ↔
-        i.val ≤ lam.rowLen i.val + j.val := by
-      rw [show ℓ - 1 - (ℓ - (i.val + 1)) = i.val by omega]
-      omega
+    rw [show ℓ - 1 - (ℓ - (i.val + 1)) = i.val by omega]
+    have hiff : ℓ - (j.val + 1) ≤ lam.rowLen i.val + (ℓ - (i.val + 1)) ↔
+        i.val ≤ lam.rowLen i.val + j.val := by omega
     by_cases hc : i.val ≤ lam.rowLen i.val + j.val
-    · rw [ite_eq_left (hiff.mpr hc), ite_eq_left hc,
-        show ℓ - 1 - (ℓ - (i.val + 1)) = i.val by omega]
+    · rw [ite_eq_left (hiff.mpr hc), ite_eq_left hc]
       exact congrArg (MvPolynomial.hsymm (Fin n) R) (by omega)
     · rw [ite_eq_right (mt hiff.mp hc), ite_eq_right hc]
-  have hE_block : (Matrix.of fun i j : Fin m => E (Fin.natAdd ℓ i) (p (Fin.natAdd ℓ j))).det =
+  have hneg_sub : ∀ {a b : ℕ}, b ≤ a →
+      (-1 : MvPolynomial (Fin n) R) ^ a * (-1) ^ b = (-1) ^ (a - b) := fun {a b} hba => by
+    rw [← pow_add, show a + b = (a - b) + 2 * b by omega, pow_add, pow_mul, neg_one_sq, one_pow,
+      mul_one]
+  have hE_block : (E.submatrix (finSumFinEquiv ∘ Sum.inr)
+      ((finSumFinEquiv.trans p) ∘ Sum.inr)).det =
       (-1 : MvPolynomial (Fin n) R) ^ (∑ j : Fin m, lam.colLen j.val) * schurPoly R n lam := by
     let D₁ : Matrix (Fin m) (Fin m) (MvPolynomial (Fin n) R) :=
       Matrix.diagonal fun i => (-1 : MvPolynomial (Fin n) R) ^ (ℓ + i.val)
@@ -604,28 +553,21 @@ theorem schurPoly_eq_det_hsymm (R : Type u) [CommRing R] (n ℓ : ℕ)
       if i.val ≤ lam.colLen i.val + j.val then
         MvPolynomial.esymm (Fin n) R (lam.colLen i.val + j.val - i.val)
       else 0
-    have hfact : (Matrix.of fun i j : Fin m => E (Fin.natAdd ℓ i) (p (Fin.natAdd ℓ j))) =
+    have hfact : E.submatrix (finSumFinEquiv ∘ Sum.inr) ((finSumFinEquiv.trans p) ∘ Sum.inr) =
         D₁ * E_jt.transpose * D₂ := by
       apply Matrix.ext
       intro i j
-      simp only [Matrix.mul_diagonal, Matrix.diagonal_mul, Matrix.of_apply, Matrix.transpose_apply,
-        D₁, D₂, E, E_jt, Fin.val_natAdd]
+      simp only [Matrix.mul_diagonal, Matrix.diagonal_mul, Matrix.submatrix_apply,
+        Function.comp_apply, Equiv.trans_apply, finSumFinEquiv_apply_right, Matrix.of_apply,
+        Matrix.transpose_apply, D₁, D₂, E, E_jt, Fin.val_natAdd]
       rw [hp_col j]
       have hc := (lam.colLen_anti 0 j.val (Nat.zero_le _)).trans hℓ
       have hiff : ℓ + j.val - lam.colLen j.val ≤ ℓ + i.val ↔
           j.val ≤ lam.colLen j.val + i.val := by omega
       by_cases h : j.val ≤ lam.colLen j.val + i.val
-      · rw [ite_eq_left (hiff.mpr h), ite_eq_left h]
-        have hsub :
-            ℓ + i.val - (ℓ + j.val - lam.colLen j.val) = lam.colLen j.val + i.val - j.val := by
-          omega
-        have hpow : (-1 : MvPolynomial (Fin n) R) ^ (ℓ + i.val) *
-            (-1 : MvPolynomial (Fin n) R) ^ (ℓ + j.val - lam.colLen j.val) =
-            (-1 : MvPolynomial (Fin n) R) ^ (lam.colLen j.val + i.val - j.val) := by
-          rw [← pow_add, show (ℓ + i.val) + (ℓ + j.val - lam.colLen j.val) =
-            (lam.colLen j.val + i.val - j.val) + 2 * (ℓ + j.val - lam.colLen j.val) by omega,
-            pow_add, pow_mul, neg_one_sq, one_pow, mul_one]
-        rw [hsub, ← hpow]
+      · rw [ite_eq_left (hiff.mpr h), ite_eq_left h, ← hneg_sub (hiff.mpr h),
+          show ℓ + i.val - (ℓ + j.val - lam.colLen j.val) = lam.colLen j.val + i.val - j.val by
+            omega]
         ring
       · rw [ite_eq_right (mt hiff.mp h), ite_eq_right h, mul_zero, zero_mul]
     rw [hfact, Matrix.det_mul, Matrix.det_mul, Matrix.det_diagonal, Matrix.det_diagonal,
@@ -636,19 +578,11 @@ theorem schurPoly_eq_det_hsymm (R : Type u) [CommRing R] (n ℓ : ℕ)
       rw [← Finset.prod_mul_distrib, ← Finset.prod_pow_eq_pow_sum]
       refine Finset.prod_congr rfl fun j _ => ?_
       have hc := (lam.colLen_anti 0 j.val (Nat.zero_le _)).trans hℓ
-      rw [← pow_add, show (ℓ + j.val) + (ℓ + j.val - lam.colLen j.val) =
-        lam.colLen j.val + 2 * (ℓ + j.val - lam.colLen j.val) by omega,
-        pow_add, pow_mul, neg_one_sq, one_pow, mul_one]
-    calc (∏ i : Fin m, (-1 : MvPolynomial (Fin n) R) ^ (ℓ + i.val)) * schurPoly R n lam *
-            (∏ j : Fin m, (-1 : MvPolynomial (Fin n) R) ^ (ℓ + j.val - lam.colLen j.val))
-        = ((∏ i : Fin m, (-1 : MvPolynomial (Fin n) R) ^ (ℓ + i.val)) *
-            (∏ j : Fin m, (-1 : MvPolynomial (Fin n) R) ^ (ℓ + j.val - lam.colLen j.val))) *
-            schurPoly R n lam := by ring
-      _ = (-1 : MvPolynomial (Fin n) R) ^ (∑ j : Fin m, lam.colLen j.val) * schurPoly R n lam := by
-            rw [hsign_prod]
+      exact (hneg_sub (by omega)).trans (congrArg _ (by omega))
+    rw [mul_right_comm, hsign_prod]
   rw [hH_block, hE_block, ← mul_assoc, ← pow_add, ← two_mul, pow_mul, neg_one_sq, one_pow,
     one_mul] at hcomp
-  exact hcomp
+  exact hcomp.symm
 
 /-! ### 3. Single-row/column Schur specializations & Cauchy bialternant identity -/
 
@@ -868,13 +802,8 @@ theorem card_boundedSSYTFinset_mul_prod_diff {n : ℕ}
   have hev1 := congrArg ev1 hcancel
   have hschur1 : ev1 (ev (schurPoly (Polynomial ℚ) n lam)) =
       ((boundedSSYTFinset lam n).card : ℚ) := by
-    rw [schurPoly_eq_sum_finSSYT, map_sum, map_sum]
-    have hterm : ∀ T : FinSSYT lam n,
-        ev1 (ev (∏ c : YoungBox lam, MvPolynomial.X (T.val c))) = 1 := fun T => by
-      rw [map_prod, map_prod]
-      exact Finset.prod_eq_one fun c _ => by simp [ev, ev1]
-    rw [Finset.sum_congr rfl fun T _ => hterm T, Finset.sum_const, nsmul_eq_mul, mul_one,
-      Finset.card_univ, Fintype.card_coe, ← card_boundedSSYTFinset_eq_card_finSSYT]
+    rw [schurPoly_eq_sum_monomial, map_sum, map_sum]
+    simp [ev, ev1, MvPolynomial.eval_monomial, card_boundedSSYTFinset_eq_card_finSSYT]
   have hprod1 : ∀ (e : Fin n → ℕ),
       ev1 (∏ s : Fin n, ∏ t ∈ Finset.Ioi s,
         ((Polynomial.X : Polynomial ℚ) ^ e t *

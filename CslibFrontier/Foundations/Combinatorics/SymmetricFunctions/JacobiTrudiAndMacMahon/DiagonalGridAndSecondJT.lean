@@ -606,21 +606,35 @@ private theorem card_colSet {m n : ℕ} {lam : YoungDiagram} (T : FinSSYT lam n)
     (Finset.univ.image (colFun T j)).card = lam.colLen j.val :=
   (Finset.card_image_of_injective _ (colFun_strictMono T j).injective).trans (Finset.card_fin _)
 
+private def diagSrc (W n m : ℕ) (hmW : m ≤ W) (i : Fin m) : Fin (W * (n + 1)) :=
+  gridIdx W n ⟨m - 1 - i.val, by have := i.isLt; omega⟩ ⟨0, Nat.succ_pos n⟩
+
+private def diagSnk (W n m : ℕ) (lam : YoungDiagram)
+    (hbound : ∀ j : Fin m, m - 1 - j.val + lam.colLen j.val < W) (j : Fin m) :
+    Fin (W * (n + 1)) :=
+  gridIdx W n ⟨lam.colLen j.val + (m - 1 - j.val),
+    Nat.add_comm (m - 1 - j.val) _ ▸ hbound j⟩ ⟨n, Nat.lt_succ_self n⟩
+
+private def diagSSYTPath {W n m : ℕ} {lam : YoungDiagram}
+    (hbound : ∀ j : Fin m, m - 1 - j.val + lam.colLen j.val < W)
+    (T : FinSSYT lam n) (j : Fin m) : List (Fin (W * (n + 1))) :=
+  diagPathOfSet (m - 1 - j.val) (Finset.univ.image (colFun T j))
+    ((card_colSet T j).symm ▸ hbound j) 0 n (Nat.zero_le n) le_rfl
+
+private theorem youngBox_col_lt {m : ℕ} {lam : YoungDiagram} (hm : lam.rowLen 0 ≤ m)
+    (cell : YoungBox lam) : cell.val.2 < m :=
+  lt_of_lt_of_le (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_rowLen.mp cell.prop)
+    (lam.rowLen_anti 0 cell.val.1 (Nat.zero_le _))) hm
+
 private theorem diag_ssyt_path_mem {W n m : ℕ} (hW : 0 < W) (hmW : m ≤ W) (lam : YoungDiagram)
     (hbound : ∀ j : Fin m, m - 1 - j.val + lam.colLen j.val < W) (T : FinSSYT lam n) :
-    let src : Fin m → Fin (W * (n + 1)) := fun i =>
-      gridIdx W n ⟨m - 1 - i.val, by have := i.isLt; omega⟩ ⟨0, Nat.succ_pos n⟩
-    let snk : Fin m → Fin (W * (n + 1)) := fun j =>
-      gridIdx W n ⟨lam.colLen j.val + (m - 1 - j.val),
-        Nat.add_comm (m - 1 - j.val) _ ▸ hbound j⟩ ⟨n, Nat.lt_succ_self n⟩
-    let P : Fin m → List (Fin (W * (n + 1))) := fun j =>
-      diagPathOfSet (m - 1 - j.val) (Finset.univ.image (colFun T j))
-        ((card_colSet T j).symm ▸ hbound j) 0 n (Nat.zero_le n) le_rfl
-    P ∈ (nonIntersectingPathTuples (W * (n + 1)) src snk).filter
-      (fun Q => ∀ r : Fin m, (Q r).IsChain (diagStep W n)) := by
-  intro src snk P
+    diagSSYTPath hbound T ∈
+      (nonIntersectingPathTuples (W * (n + 1)) (diagSrc W n m hmW)
+        (diagSnk W n m lam hbound)).filter
+        (fun Q => ∀ r : Fin m, (Q r).IsChain (diagStep W n)) := by
   have hrow := ((mem_finSSYTFinset_iff T.val).mp T.prop).1
-  have hdisj_lt : ∀ j₁ j₂ : Fin m, j₁ < j₂ → ∀ v, v ∈ P j₁ → v ∉ P j₂ := by
+  have hdisj_lt : ∀ j₁ j₂ : Fin m, j₁ < j₂ → ∀ v,
+      v ∈ diagSSYTPath hbound T j₁ → v ∉ diagSSYTPath hbound T j₂ := by
     intro j₁ j₂ hlt v hv1 hv2
     have hm1 := (mem_diagPathOfSet_iff _ _ _ (Nat.zero_le n) le_rfl v).mp hv1
     have hm2 := (mem_diagPathOfSet_iff _ _ _ (Nat.zero_le n) le_rfl v).mp hv2
@@ -628,15 +642,8 @@ private theorem diag_ssyt_path_mem {W n m : ℕ} (hW : 0 < W) (hmW : m ≤ W) (l
     have hfilt : ∀ j : Fin m,
         ((Finset.univ.image (colFun T j)).filter fun a : Fin n => a.val < v.val / W).card =
         (Finset.univ.filter
-          fun r : Fin (lam.colLen j.val) => (colFun T j r).val < v.val / W).card :=
-      fun j => (Finset.card_bij (fun r _ => colFun T j r)
-        (fun r hr => Finset.mem_filter.mpr
-          ⟨Finset.mem_image_of_mem _ (Finset.mem_univ r), (Finset.mem_filter.mp hr).2⟩)
-        (fun _ _ _ _ h => (colFun_strictMono T j).injective h)
-        (fun a ha => by
-          obtain ⟨r, _, rfl⟩ := Finset.mem_image.mp (Finset.mem_filter.mp ha).1
-          exact ⟨r, Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp ha).2⟩,
-            rfl⟩)).symm
+          fun r : Fin (lam.colLen j.val) => (colFun T j r).val < v.val / W).card := fun j => by
+      rw [Finset.filter_image, Finset.card_image_of_injective _ (colFun_strictMono T j).injective]
     have hcard_le :
         ((Finset.univ.image (colFun T j₂)).filter
             fun a : Fin n => 0 ≤ a.val ∧ a.val < v.val / W).card ≤
@@ -645,57 +652,49 @@ private theorem diag_ssyt_path_mem {W n m : ℕ} (hW : 0 < W) (hmW : m ≤ W) (l
       simp only [Nat.zero_le, true_and, hfilt]
       exact Finset.card_le_card_of_injOn
         (fun r => (⟨r.val, r.isLt.trans_le hlam'_le⟩ : Fin (lam.colLen j₁.val)))
-        (fun r hr => by
-          have hle_row : colFun T j₁ ⟨r.val, r.isLt.trans_le hlam'_le⟩ ≤ colFun T j₂ r :=
-            hrow _ _ rfl hlt.le
-          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-            lt_of_le_of_lt hle_row (Finset.mem_filter.mp hr).2⟩)
+        (fun r hr => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+          lt_of_le_of_lt
+            (show colFun T j₁ ⟨r.val, r.isLt.trans_le hlam'_le⟩ ≤ colFun T j₂ r from
+              hrow _ _ rfl hlt.le)
+            (Finset.mem_filter.mp hr).2⟩)
         (fun _ _ _ _ h => Fin.ext (by simpa using congrArg Fin.val h))
     have hstart : m - 1 - j₂.val < m - 1 - j₁.val := by
       have : j₁.val < j₂.val := hlt
       have := j₂.isLt
       omega
     omega
+  have hSsub : ∀ (j : Fin m), ∀ a ∈ Finset.univ.image (colFun T j), 0 ≤ a.val ∧ a.val < n :=
+    fun _ a _ => ⟨Nat.zero_le _, a.isLt⟩
+  have hch : ∀ j : Fin m, (diagSSYTPath hbound T j).IsChain (diagStep W n) := fun j =>
+    (diagPathOfSet_isChain_and_weight (fun _ : Fin n => (1 : ℤ)) _ _ _
+      (Nat.zero_le n) le_rfl (hSsub j)).1
   refine Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Fintype.mem_piFinset.mpr fun j => ?_,
     fun j₁ j₂ hne v hv1 hv2 => (lt_or_gt_of_ne hne).elim (fun h => hdisj_lt j₁ j₂ h v hv1 hv2)
-      (fun h => hdisj_lt j₂ j₁ h v hv2 hv1)⟩,
-    fun j => (diagPathOfSet_isChain_and_weight (fun _ : Fin n => (1 : ℤ)) _ _ _
-      (Nat.zero_le n) le_rfl (fun a _ => ⟨Nat.zero_le _, a.isLt⟩)).1⟩
-  have hSsub : ∀ a ∈ Finset.univ.image (colFun T j), 0 ≤ a.val ∧ a.val < n := fun a _ =>
-    ⟨Nat.zero_le _, a.isLt⟩
-  have ⟨hch, _⟩ := diagPathOfSet_isChain_and_weight (fun _ : Fin n => (1 : ℤ)) (W := W)
-    (m - 1 - j.val) (Finset.univ.image (colFun T j))
-    ((card_colSet T j).symm ▸ hbound j) (Nat.zero_le n) le_rfl hSsub
-  refine mem_dagPaths_iff.mpr ⟨List.IsChain.pairwise (hch.imp fun _ _ h => diagStep_lt hW h),
+      (fun h => hdisj_lt j₂ j₁ h v hv2 hv1)⟩, hch⟩
+  refine mem_dagPaths_iff.mpr ⟨List.IsChain.pairwise ((hch j).imp fun _ _ h => diagStep_lt hW h),
     diagPathOfSet_head? _ _ _ (Nat.zero_le n) le_rfl, ?_⟩
-  rw [diagPathOfSet_getLast? _ _ _ (Nat.zero_le n) le_rfl hSsub]
+  rw [diagSSYTPath, diagPathOfSet_getLast? _ _ _ (Nat.zero_le n) le_rfl (hSsub j)]
   exact congrArg some (gridIdx_congr (by simp [card_colSet, Nat.add_comm]) rfl)
 
 private theorem diag_ssyt_of_path {W n m : ℕ} (hW : 0 < W) (hmW : m ≤ W) (lam : YoungDiagram)
     (hm : lam.rowLen 0 ≤ m) (hbound : ∀ j : Fin m, m - 1 - j.val + lam.colLen j.val < W)
     {P : Fin m → List (Fin (W * (n + 1)))}
-    (hP : P ∈ (nonIntersectingPathTuples (W * (n + 1))
-        (fun i : Fin m => gridIdx W n ⟨m - 1 - i.val, by have := i.isLt; omega⟩ ⟨0, Nat.succ_pos n⟩)
-        (fun j : Fin m => gridIdx W n ⟨lam.colLen j.val + (m - 1 - j.val),
-          Nat.add_comm (m - 1 - j.val) _ ▸ hbound j⟩ ⟨n, Nat.lt_succ_self n⟩)).filter
+    (hP : P ∈ (nonIntersectingPathTuples (W * (n + 1)) (diagSrc W n m hmW)
+        (diagSnk W n m lam hbound)).filter
       (fun Q => ∀ r : Fin m, (Q r).IsChain (diagStep W n))) :
-    ∃ T : FinSSYT lam n, ∀ j : Fin m,
-      diagPathOfSet (m - 1 - j.val) (Finset.univ.image (colFun T j))
-        ((card_colSet T j).symm ▸ hbound j) 0 n (Nat.zero_le n) le_rfl = P j := by
+    ∃ T : FinSSYT lam n, ∀ j : Fin m, diagSSYTPath hbound T j = P j := by
   obtain ⟨hPni, hPch⟩ := Finset.mem_filter.mp hP
   have hPpi := Fintype.mem_piFinset.mp (Finset.mem_filter.mp hPni).1
-  have hbox_col : ∀ cell : YoungBox lam, cell.val.2 < m := fun cell =>
-    lt_of_lt_of_le (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_rowLen.mp cell.prop)
-      (lam.rowLen_anti 0 cell.val.1 (Nat.zero_le _))) hm
   have hex_set : ∀ j : Fin m, ∃ (S : Finset (Fin n)) (hcard : S.card = lam.colLen j.val),
       P j = diagPathOfSet (m - 1 - j.val) S (hcard.symm ▸ hbound j)
         0 n (Nat.zero_le n) le_rfl := fun j => by
     obtain ⟨S, hsum, _, hPj_eq⟩ := diag_chain_path_eq hW (Nat.zero_le n) le_rfl (hPpi j) (hPch j)
-    exact ⟨S, by dsimp at hsum; omega, hPj_eq⟩
+    exact ⟨S, by dsimp only [diagSrc, diagSnk] at hsum; omega, hPj_eq⟩
   choose S hScard hPeq using hex_set
   let colEmb (j : Fin m) : Fin (lam.colLen j.val) ↪o Fin n := (S j).orderEmbOfFin (hScard j)
   let Tfn : YoungBox lam → Fin n := fun cell =>
-    colEmb ⟨cell.val.2, hbox_col cell⟩ ⟨cell.val.1, YoungDiagram.mem_iff_lt_colLen.mp cell.prop⟩
+    colEmb ⟨cell.val.2, youngBox_col_lt hm cell⟩
+      ⟨cell.val.1, YoungDiagram.mem_iff_lt_colLen.mp cell.prop⟩
   have hadj_col : ∀ (j : Fin m) (hj : j.val + 1 < m) (r : Fin (lam.colLen (j.val + 1))),
       colEmb j ⟨r.val, r.isLt.trans_le (lam.colLen_anti _ _ (Nat.le_succ j.val))⟩ ≤
         colEmb ⟨j.val + 1, hj⟩ r := by
@@ -726,35 +725,24 @@ private theorem diag_ssyt_of_path {W n m : ℕ} (hW : 0 < W) (hmW : m ≤ W) (la
       hcard_r ▸ Finset.card_lt_card hssub
     dsimp only [j'] at hlev hlt_card
     omega
-  have hcol_mono : ∀ (d : ℕ) (x y : Fin m) (_hxy : y.val = x.val + d) (r : ℕ)
-      (hx : r < lam.colLen x.val) (hy : r < lam.colLen y.val),
-      colEmb x ⟨r, hx⟩ ≤ colEmb y ⟨r, hy⟩ := by
-    intro d
-    induction d with
-    | zero =>
-      intro x y hxy r hx hy
-      obtain rfl : y = x := Fin.ext hxy
+  have hcol_mono : ∀ (x : Fin m) {yv : ℕ} (_hxy : x.val ≤ yv) (hyv : yv < m) (r : ℕ)
+      (hx : r < lam.colLen x.val) (hy : r < lam.colLen yv),
+      colEmb x ⟨r, hx⟩ ≤ colEmb ⟨yv, hyv⟩ ⟨r, hy⟩ := by
+    intro x yv hxy
+    induction yv, hxy using Nat.le_induction with
+    | base =>
+      intro _ _ _ _
       exact le_rfl
-    | succ d ih =>
-      intro x y hxy r hx hy
-      have hmid_lt : x.val + d < m := by
-        have := y.isLt
-        omega
-      have hmid1_lt : x.val + d + 1 < m := by
-        have := y.isLt
-        omega
-      have hmid : r < lam.colLen (x.val + d) :=
-        hy.trans_le (lam.colLen_anti _ _ (by omega))
-      have hy_eq : y = ⟨x.val + d + 1, hmid1_lt⟩ := Fin.ext hxy
-      refine (ih x ⟨x.val + d, hmid_lt⟩ rfl r hx hmid).trans ?_
-      subst hy_eq
-      exact hadj_col ⟨x.val + d, hmid_lt⟩ hmid1_lt ⟨r, hy⟩
+    | succ k _ ih =>
+      intro hyv r hx hy
+      have hk : k < m := Nat.lt_of_succ_lt hyv
+      have hmid : r < lam.colLen k := hy.trans_le (lam.colLen_anti _ _ (Nat.le_succ k))
+      exact (ih hk r hx hmid).trans (hadj_col ⟨k, hk⟩ hyv ⟨r, hy⟩)
   have hTmem : Tfn ∈ finSSYTFinset lam n := by
     rw [mem_finSSYTFinset_iff]
     refine ⟨fun a b hr hc => ?_, ?_⟩
-    · have hstep := hcol_mono (b.val.2 - a.val.2) ⟨a.val.2, hbox_col a⟩ ⟨b.val.2, hbox_col b⟩
-        (by dsimp only; omega) a.val.1 (YoungDiagram.mem_iff_lt_colLen.mp a.prop)
-        (hr ▸ YoungDiagram.mem_iff_lt_colLen.mp b.prop)
+    · have hstep := hcol_mono ⟨a.val.2, youngBox_col_lt hm a⟩ hc (youngBox_col_lt hm b) a.val.1
+        (YoungDiagram.mem_iff_lt_colLen.mp a.prop) (hr ▸ YoungDiagram.mem_iff_lt_colLen.mp b.prop)
       simpa only [Tfn, hr] using hstep
     · rintro ⟨⟨r₁, c₁⟩, h₁⟩ ⟨⟨r₂, c₂⟩, h₂⟩ hr hc
       dsimp only at hr hc ⊢
@@ -762,13 +750,10 @@ private theorem diag_ssyt_of_path {W n m : ℕ} (hW : 0 < W) (hmW : m ≤ W) (la
       exact (colEmb _).lt_iff_lt.mpr hr
   refine ⟨⟨Tfn, hTmem⟩, fun j => ?_⟩
   have hcol_eq : Finset.univ.image (colFun ⟨Tfn, hTmem⟩ j) = S j := by
-    ext a
-    simp only [colFun, Tfn, Finset.mem_image, Finset.mem_univ, true_and]
-    refine ⟨fun ⟨r, hr⟩ => hr ▸ Finset.orderEmbOfFin_mem (S j) (hScard j) r, fun ha => ?_⟩
-    let q := ((S j).orderIsoOfFin (hScard j)).symm ⟨a, ha⟩
-    exact ⟨q, by change ((S j).orderIsoOfFin (hScard j) q).val = a; simp [q]⟩
+    rw [← Finset.coe_inj, Finset.coe_image, Finset.coe_univ, Set.image_univ]
+    exact (S j).range_orderEmbOfFin (hScard j)
   rw [hPeq j]
-  simp only [hcol_eq]
+  simp only [diagSSYTPath, hcol_eq]
 
 private theorem diag_det_eq_sum {R : Type u} [CommRing R] {W n m : ℕ} (hW : 0 < W) (hmW : m ≤ W)
     (lam : YoungDiagram) (hbound : ∀ j : Fin m, m - 1 - j.val + lam.colLen j.val < W) :
@@ -776,29 +761,22 @@ private theorem diag_det_eq_sum {R : Type u} [CommRing R] {W n m : ℕ} (hW : 0 
         if i.val ≤ lam.colLen i.val + j.val then
           MvPolynomial.esymm (Fin n) R (lam.colLen i.val + j.val - i.val)
         else 0) =
-      ∑ P ∈ (nonIntersectingPathTuples (W * (n + 1))
-          (fun i : Fin m =>
-            gridIdx W n ⟨m - 1 - i.val, by have := i.isLt; omega⟩ ⟨0, Nat.succ_pos n⟩)
-          (fun j : Fin m => gridIdx W n ⟨lam.colLen j.val + (m - 1 - j.val),
-            Nat.add_comm (m - 1 - j.val) _ ▸ hbound j⟩ ⟨n, Nat.lt_succ_self n⟩)).filter
+      ∑ P ∈ (nonIntersectingPathTuples (W * (n + 1)) (diagSrc W n m hmW)
+          (diagSnk W n m lam hbound)).filter
         (fun Q => ∀ r : Fin m, (Q r).IsChain (diagStep W n)),
         ∏ r : Fin m, dagPathWeight
           (diagWeight W n (MvPolynomial.X : Fin n → MvPolynomial (Fin n) R)) (P r) := by
   let stepWt : Fin n → MvPolynomial (Fin n) R := MvPolynomial.X
-  let src : Fin m → Fin (W * (n + 1)) := fun i =>
-    gridIdx W n ⟨m - 1 - i.val, by have := i.isLt; omega⟩ ⟨0, Nat.succ_pos n⟩
-  let snk : Fin m → Fin (W * (n + 1)) := fun j =>
-    gridIdx W n ⟨lam.colLen j.val + (m - 1 - j.val),
-      Nat.add_comm (m - 1 - j.val) _ ▸ hbound j⟩ ⟨n, Nat.lt_succ_self n⟩
   have hmat : Matrix.of (fun i j : Fin m =>
-        dagPathWeightSum (diagWeight W n stepWt) (src i) (snk j)) =
+        dagPathWeightSum (diagWeight W n stepWt) (diagSrc W n m hmW i)
+          (diagSnk W n m lam hbound j)) =
       (Matrix.of fun i j : Fin m =>
         if i.val ≤ lam.colLen i.val + j.val then
           MvPolynomial.esymm (Fin n) R (lam.colLen i.val + j.val - i.val)
         else 0).transpose := by
     apply Matrix.ext
     intro i j
-    simp only [Matrix.of_apply, Matrix.transpose_apply, src, snk]
+    simp only [Matrix.of_apply, Matrix.transpose_apply, diagSrc, diagSnk]
     rw [dagPathWeightSum_diag hW stepWt _ _ 0 n (Nat.zero_le n) le_rfl,
       Finset.filter_true_of_mem fun k _ => ⟨Nat.zero_le _, k.isLt⟩]
     have hi := i.isLt
@@ -811,7 +789,8 @@ private theorem diag_det_eq_sum {R : Type u} [CommRing R] {W n m : ℕ} (hW : 0 
     · rw [ite_eq_right (mt hiff.mp hcond), ite_eq_right hcond]
   rw [← Matrix.det_transpose, ← hmat]
   refine det_dagPathWeightSum_eq_sum_nonIntersecting_isChain (diagWeight W n stepWt)
-    (diagStep W n) (diagWeight_eq_zero_of_not_step W n stepWt) src snk ?_
+    (diagStep W n) (diagWeight_eq_zero_of_not_step W n stepWt)
+    (diagSrc W n m hmW) (diagSnk W n m lam hbound) ?_
   intro σ i j hij hσji P hP hall
   have hpi := Fintype.mem_piFinset.mp (Finset.mem_filter.mp hP).1 i
   have hpj := Fintype.mem_piFinset.mp (Finset.mem_filter.mp hP).1 j
@@ -828,7 +807,7 @@ private theorem diag_det_eq_sum {R : Type u} [CommRing R] {W n m : ℕ} (hW : 0 
   have hlam'_mono : lam.colLen (σ i).val ≤ lam.colLen (σ j).val := lam.colLen_anti _ _ hσji.le
   have hσ_val : (σ j).val < (σ i).val := hσji
   have hσi_lt : (σ i).val < m := (σ i).isLt
-  dsimp only at hsum_i hsum_j
+  dsimp only [diagSrc, diagSnk] at hsum_i hsum_j
   omega
 
 /-- **Second (Nägelsbach–Kostka / Dual) Jacobi–Trudi Identity** over every `[CommRing R]`, stated on
@@ -847,39 +826,23 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
     have := lam.colLen_anti 0 j.val (Nat.zero_le _)
     omega
   rw [diag_det_eq_sum hW (by omega) lam hbound, schurPoly_eq_sum_finSSYT]
-  let pathOfSSYT (T : FinSSYT lam n) : Fin m → List (Fin (W * (n + 1))) := fun j =>
-    diagPathOfSet (m - 1 - j.val) (Finset.univ.image (colFun T j))
-      ((card_colSet T j).symm ▸ hbound j) 0 n (Nat.zero_le n) le_rfl
-  refine Finset.sum_bij (fun T _ => pathOfSSYT T)
+  refine Finset.sum_bij (fun T _ => diagSSYTPath hbound T)
     (fun T _ => diag_ssyt_path_mem hW (by omega) lam hbound T) ?_
     (fun P hP => by
       obtain ⟨T, hT⟩ := diag_ssyt_of_path hW (by omega) lam hm hbound hP
       exact ⟨T, Finset.mem_univ _, funext hT⟩) ?_
   · intro T₁ _ T₂ _ heq
-    have hbox_col : ∀ cell : YoungBox lam, cell.val.2 < m := fun cell =>
-      lt_of_lt_of_le (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_rowLen.mp cell.prop)
-        (lam.rowLen_anti 0 cell.val.1 (Nat.zero_le _))) hm
     apply Subtype.ext
     funext cell
-    let j : Fin m := ⟨cell.val.2, hbox_col cell⟩
+    let j : Fin m := ⟨cell.val.2, youngBox_col_lt hm cell⟩
     have hset_eq := diagPathOfSet_injective_set (Nat.zero_le n) le_rfl
       (fun a _ => ⟨Nat.zero_le _, a.isLt⟩) (fun a _ => ⟨Nat.zero_le _, a.isLt⟩) (congrFun heq j)
-    have h1 := Finset.orderEmbOfFin_unique (card_colSet T₁ j)
-      (fun r => Finset.mem_image_of_mem _ (Finset.mem_univ r)) (colFun_strictMono T₁ j)
+    have h1 := Finset.orderEmbOfFin_unique (card_colSet T₂ j)
+      (fun r => hset_eq ▸ Finset.mem_image_of_mem _ (Finset.mem_univ r)) (colFun_strictMono T₁ j)
     have h2 := Finset.orderEmbOfFin_unique (card_colSet T₂ j)
       (fun r => Finset.mem_image_of_mem _ (Finset.mem_univ r)) (colFun_strictMono T₂ j)
-    have hemb : ∀ (S₁ S₂ : Finset (Fin n)) (hc₁ : S₁.card = lam.colLen j.val)
-        (hc₂ : S₂.card = lam.colLen j.val), S₁ = S₂ →
-        S₁.orderEmbOfFin hc₁ = S₂.orderEmbOfFin hc₂ := by
-      rintro S _ _ _ rfl
-      rfl
-    have heq_f : colFun T₁ j = colFun T₂ j :=
-      h1.trans ((congrArg DFunLike.coe (hemb _ _ _ _ hset_eq)).trans h2.symm)
-    exact congrFun heq_f ⟨cell.val.1, YoungDiagram.mem_iff_lt_colLen.mp cell.prop⟩
+    exact congrFun (h1.trans h2.symm) ⟨cell.val.1, YoungDiagram.mem_iff_lt_colLen.mp cell.prop⟩
   · intro T _
-    have hbox_col : ∀ cell : YoungBox lam, cell.val.2 < m := fun cell =>
-      lt_of_lt_of_le (lt_of_lt_of_le (YoungDiagram.mem_iff_lt_rowLen.mp cell.prop)
-        (lam.rowLen_anti 0 cell.val.1 (Nat.zero_le _))) hm
     have hprod_box :
         (∏ cell : YoungBox lam, (MvPolynomial.X (T.val cell) : MvPolynomial (Fin n) R)) =
         ∏ j : Fin m, ∏ r : Fin (lam.colLen j.val), MvPolynomial.X (colFun T j r) := by
@@ -893,7 +856,7 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
         (fun ⟨j₁, r₁⟩ _ ⟨j₂, r₂⟩ _ h => by
           obtain rfl : j₁ = j₂ := Fin.ext (congrArg (fun x : YoungBox lam => x.val.2) h)
           exact Sigma.ext rfl (heq_of_eq (Fin.ext (congrArg (fun x : YoungBox lam => x.val.1) h))))
-        (fun cell _ => ⟨⟨⟨cell.val.2, hbox_col cell⟩,
+        (fun cell _ => ⟨⟨⟨cell.val.2, youngBox_col_lt hm cell⟩,
           ⟨cell.val.1, YoungDiagram.mem_iff_lt_colLen.mp cell.prop⟩⟩,
           Finset.mem_sigma.mpr ⟨Finset.mem_univ _, Finset.mem_univ _⟩, Subtype.ext rfl⟩)
         (fun _ _ => rfl)).symm
@@ -904,7 +867,7 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
       (W := W) (m - 1 - j.val) (Finset.univ.image (colFun T j))
       ((card_colSet T j).symm ▸ hbound j) (Nat.zero_le n) le_rfl
       (fun a _ => ⟨Nat.zero_le _, a.isLt⟩)
-    rw [hwt, Finset.prod_image fun _ _ _ _ h => (colFun_strictMono T j).injective h]
+    rw [diagSSYTPath, hwt, Finset.prod_image fun _ _ _ _ h => (colFun_strictMono T j).injective h]
 
 /-! ### 4. Gessel–Viennot binomial minor total nonnegativity -/
 

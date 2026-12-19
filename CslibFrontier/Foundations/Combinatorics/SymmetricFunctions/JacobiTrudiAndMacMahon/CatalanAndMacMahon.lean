@@ -22,6 +22,7 @@ public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.JacobiTrudiAndMacMahon.DiagonalGridAndSecondJT
 import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.JacobiTrudiAndMacMahon.FirstJTAndBialternant
 import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Basic
+import CslibFrontier.Foundations.Data.Fin.Order
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.Eval
@@ -329,24 +330,6 @@ private theorem colLen_rectDiagram (a b j : ℕ) :
   rw [colLen_ofAntitone_eq]
   by_cases hj : j < b <;> simp [hj]
 
-private theorem strictMono_fin_add_le {a : ℕ} {f : Fin a → ℕ} (hf : StrictMono f)
-    {i j : Fin a} (hij : i ≤ j) : f i + (j.val - i.val) ≤ f j := by
-  have hgen : ∀ (d : ℕ) (r : Fin a) (hr : r.val + d < a),
-      f r + d ≤ f ⟨r.val + d, hr⟩ := by
-    intro d
-    induction d with
-    | zero => intro r _; simp
-    | succ d ih =>
-      intro r hr
-      have h1 := ih r (by omega)
-      have h2 : f ⟨r.val + d, by omega⟩ < f ⟨r.val + (d + 1), hr⟩ :=
-        hf (by change r.val + d < r.val + (d + 1); omega)
-      omega
-  have h := hgen (j.val - i.val) i (by have := j.isLt; have : i.val ≤ j.val := hij; omega)
-  have hj_eq : (⟨i.val + (j.val - i.val), by have := j.isLt; have : i.val ≤ j.val := hij; omega⟩ :
-      Fin a) = j := Fin.ext (Nat.add_sub_of_le hij)
-  rwa [hj_eq] at h
-
 private theorem card_planePartitions_eq_card_ssyt (a b c : ℕ) :
     (planePartitions a b c).card = (boundedSSYTFinset (rectDiagram a b) (a + c)).card := by
   rw [card_boundedSSYTFinset_eq_card_finSSYT]
@@ -390,7 +373,7 @@ private theorem card_planePartitions_eq_card_ssyt (a b c : ℕ) :
       fun col _ _ hlt => hTssyt.2 _ _ hlt rfl
     let π : Fin a → Fin b → Fin (c + 1) := fun i j =>
       ⟨(T (cellOf i j)).val - i.rev.val, by
-        have hstep := strictMono_fin_add_le (hcol_sm j.rev)
+        have hstep := Cslib.ForMathlib.Fin.strictMono_add_le (hcol_sm j.rev)
           (show i.rev ≤ ⟨a - 1, by have := i.isLt; omega⟩ from Nat.le_sub_one_of_lt i.rev.isLt)
         have hlt := (T ⟨(a - 1, j.rev.val),
           mem_rectDiagram_iff.mpr ⟨by have := i.isLt; omega, j.rev.isLt⟩⟩).isLt
@@ -399,7 +382,7 @@ private theorem card_planePartitions_eq_card_ssyt (a b c : ℕ) :
         omega⟩
     refine ⟨π, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_, ?_⟩, ?_⟩
     · intro i₁ i₂ j hi
-      have hstep := strictMono_fin_add_le (hcol_sm j.rev) (Fin.rev_le_rev.mpr hi)
+      have hstep := Cslib.ForMathlib.Fin.strictMono_add_le (hcol_sm j.rev) (Fin.rev_le_rev.mpr hi)
       have hge := finSSYT_row_le_val hTssyt (cellOf i₂ j)
       change (T (cellOf i₂ j)).val - i₂.rev.val ≤ (T (cellOf i₁ j)).val - i₁.rev.val
       dsimp only [cellOf] at hstep hge ⊢
