@@ -13,6 +13,7 @@ public import Mathlib.Basic.Sign.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Size
 public import Mathlib.Data.Rat.BigOperators
+import CslibFrontier.Foundations.Data.Rat.ClearDenom
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -359,18 +360,6 @@ theorem abs_rational_logbTruncation {z : ℚ} (hz : 1 ≤ z) (hz' : z ≤ 2) (k 
   norm_num at H
   nlinarith [pow_pos (by norm_num : (0 : ℝ) < 1 / 2) k]
 
-/-- Common-denominator divisibility for finite sums of rationals. -/
-theorem sum_den_dvd {ι : Type*} (s : Finset ι) (f : ι → ℚ) (D : ℕ)
-    (h : ∀ i ∈ s, (f i).den ∣ D) : (∑ i ∈ s, f i).den ∣ D := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert i s his ih =>
-    rw [Finset.sum_insert his]
-    exact (Rat.add_den_dvd_lcm _ _).trans (Nat.lcm_dvd
-      (h i (Finset.mem_insert_self i s))
-      (ih (fun j hj => h j (Finset.mem_insert_of_mem hj))))
-
 private theorem oddTerm_den_dvd (x : ℚ) (j : ℕ) (hj : 0 < j) :
     (x ^ j / (j : ℚ)).den ∣ x.den ^ j * j := by
   rw [div_eq_mul_inv]
@@ -385,7 +374,7 @@ theorem logTruncation_den_dvd {m M : ℕ} (hm : m ≤ M) (z : ℚ) :
   let d := x.den ^ (2 * M) * (2 * M).factorial
   let f (i : ℕ) := x ^ (2 * i + 1) / (2 * (i : ℚ) + 1)
   have H : (∑ i ∈ Finset.range m, f i).den ∣ d := by
-    apply sum_den_dvd
+    apply Cslib.ForMathlib.Rat.sum_den_dvd
     intro i hi
     have hle : 2 * i + 1 ≤ 2 * M := by have := Finset.mem_range.mp hi; omega
     have hterm := oddTerm_den_dvd x (2 * i + 1) (by omega)
@@ -414,16 +403,6 @@ private theorem logTruncation_nonneg_le {z : ℚ} (hz : 1 ≤ z) (M : ℕ) :
       div_nonneg (pow_nonneg hx₀ _) (by positivity)))
   · exact mul_le_mul_of_nonneg_left hs (by norm_num)
 
-/-- Numerator magnitude bound `q.num.natAbs ≤ n * q.den` for `0 ≤ q ≤ n`. -/
-theorem numerator_le_mul_den {q : ℚ} {n : ℕ} (hq₀ : 0 ≤ q) (hq : q ≤ n) :
-    q.num.natAbs ≤ n * q.den := by
-  have hpos : 0 < (q.den : ℚ) := by exact_mod_cast q.den_pos
-  have hr : (q.num : ℚ) / (q.den : ℚ) = q := q.num_div_den
-  have H : (q.num : ℚ) ≤ (n : ℚ) * (q.den : ℚ) := (div_le_iff₀ hpos).1 (by rw [hr]; exact hq)
-  have hi : q.num ≤ ((n * q.den : ℕ) : ℤ) := by exact_mod_cast H
-  have hcast : (q.num.natAbs : ℤ) = q.num := Int.natAbs_of_nonneg (Rat.num_nonneg.mpr hq₀)
-  exact_mod_cast hcast ▸ hi
-
 /-- Polynomial binary-size bound for every partial sum of `logTruncation z` up to order `M`. -/
 theorem logTruncation_bitSize {z : ℚ} (hz : 1 ≤ z) {m M : ℕ} (hm : m ≤ M) :
     let w := (z - 1) / (z + 1)
@@ -447,7 +426,7 @@ theorem logTruncation_bitSize {z : ℚ} (hz : 1 ≤ z) {m M : ℕ} (hm : m ≤ M
   have hup' : logTruncation z m ≤ (s : ℚ) := by
     dsimp [s]; push_cast; exact hup.trans (by exact_mod_cast Nat.mul_le_mul_left 2 hm)
   have hnum : (logTruncation z m).num.natAbs ≤ s * D :=
-    (numerator_le_mul_den hlo hup').trans (Nat.mul_le_mul_left _ hden)
+    (Cslib.ForMathlib.Rat.numerator_le_mul_den hlo hup').trans (Nat.mul_le_mul_left _ hden)
   have hmax : s * D ≤ 2 ^ (e + s) := by
     rw [pow_add, Nat.mul_comm]
     exact Nat.mul_le_mul hpow (show s < 2 ^ s from Nat.lt_two_pow_self).le

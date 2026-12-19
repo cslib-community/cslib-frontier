@@ -68,7 +68,7 @@ open scoped Matrix BigOperators
 variable {K : Type*} {m d r : ℕ}
 
 /-- Materialize all entries of a square matrix in a flat array before reuse. -/
-@[expose] def tabulate (A : Matrix (Fin r) (Fin r) K) : Matrix (Fin r) (Fin r) K :=
+def tabulate (A : Matrix (Fin r) (Fin r) K) : Matrix (Fin r) (Fin r) K :=
   Matrix.ofArray (Array.ofFn fun j : Fin (r * r) => A j.divNat j.modNat) (by simp)
 
 @[simp, scoped grind =]
@@ -76,7 +76,7 @@ theorem tabulate_eq (A : Matrix (Fin r) (Fin r) K) : tabulate A = A :=
   Matrix.ofArray_ofFn A
 
 /-- Cache in-bounds entries of a Bird-determinant stage table in a materialized matrix. -/
-@[expose] def cacheEntries (n : ℕ) (f : ℕ → ℕ → K) : ℕ → ℕ → K :=
+def cacheEntries (n : ℕ) (f : ℕ → ℕ → K) : ℕ → ℕ → K :=
   let t := tabulate (Matrix.of fun i j : Fin n => f i.val j.val)
   fun i j => if hi : i < n then if hj : j < n then t ⟨i, hi⟩ ⟨j, hj⟩ else f i j else f i j
 
@@ -87,7 +87,7 @@ theorem cacheEntries_eq (n : ℕ) (f : ℕ → ℕ → K) : cacheEntries n f = f
 
 /-- Computable division-free determinant using Bird's recurrence with fresh materialized tables
 at every stage. -/
-@[expose] def determinant [CommRing K] : {r : ℕ} → Matrix (Fin r) (Fin r) K → K
+def determinant [CommRing K] : {r : ℕ} → Matrix (Fin r) (Fin r) K → K
   | 0, _ => 1
   | k + 1, A =>
     let n := k + 1
@@ -107,7 +107,7 @@ theorem determinant_eq [CommRing K] (A : Matrix (Fin r) (Fin r) K) :
     simpa only [determinant, cacheEntries_eq, BirdDet.birdDet_succ, a] using heq.symm
 
 /-- Materialize a vector once before its coordinates are accessed repeatedly. -/
-@[expose] def tabulateVec (w : Fin d → K) : Fin d → K :=
+def tabulateVec (w : Fin d → K) : Fin d → K :=
   let a := Vector.ofFn w
   fun i => a[i]
 
@@ -147,7 +147,7 @@ theorem gram_det_ne_zero (B : Matrix (Fin m) (Fin r) K) :
   rw [← LinearMap.ker_eq_bot, ← LinearMap.ker_eq_bot, Matrix.ker_mulVecLin_transpose_mul_self]
 
 /-- Scan a candidate column list, retaining each column that keeps the Gram determinant nonzero. -/
-@[expose] def scan (A : Matrix (Fin m) (Fin d) K) : List (Fin d) → Selection d
+def scan (A : Matrix (Fin m) (Fin d) K) : List (Fin d) → Selection d
   | [] => ⟨[], []⟩
   | j :: js =>
     let prev := scan A js
@@ -204,7 +204,7 @@ theorem scan_cost (A : Matrix (Fin m) (Fin d) K) (js : List (Fin d)) :
       · exact (ih.2.2 k hk).trans (Nat.le_succ _)
 
 /-- Extract an explicit linearly independent column basis of `A`. -/
-@[expose] def columnBasis (A : Matrix (Fin m) (Fin d) K) : List (Fin d) :=
+def columnBasis (A : Matrix (Fin m) (Fin d) K) : List (Fin d) :=
   (scan A (List.finRange d)).indices
 
 /-- The columns in `columnBasis A` are linearly independent and span `range A.col`. -/
@@ -229,33 +229,37 @@ theorem columnBasis_length (A : Matrix (Fin m) (Fin d) K) : (columnBasis A).leng
   rw [← Matrix.finrank_span_range_col, ← hs]
   simpa using (finrank_span_eq_card hi).symm
 
+omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- Solve a square system `A *ᵥ x = b` by Cramer's rule using Bird determinants, returning `none`
 iff `A.det = 0`. -/
-@[expose] def solveSquare (A : Matrix (Fin r) (Fin r) K) (b : Fin r → K) : Option (Fin r → K) :=
+def solveSquare [DecidableEq K] (A : Matrix (Fin r) (Fin r) K) (b : Fin r → K) :
+    Option (Fin r → K) :=
   let a := determinant A
   if a = 0 then none else
     some (tabulateVec fun i => determinant (A.updateCol i b) / a)
 
-omit [IsStrictOrderedRing K] in
+omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- Closed-form Cramer formula for `solveSquare` on nonsingular matrices. -/
-theorem solveSquare_formula (A : Matrix (Fin r) (Fin r) K) (b : Fin r → K) (h : A.det ≠ 0) :
+theorem solveSquare_formula [DecidableEq K] (A : Matrix (Fin r) (Fin r) K) (b : Fin r → K)
+    (h : A.det ≠ 0) :
     solveSquare A b = some (A.det⁻¹ • A.cramer b) := by
   simp only [solveSquare, determinant_eq, ite_eq_right h, tabulateVec_eq, Option.some.injEq]
   funext i
   simp [cramer_apply, div_eq_mul_inv, mul_comm]
 
-omit [IsStrictOrderedRing K] in
+omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- Soundness of `solveSquare`: any returned vector satisfies `A *ᵥ x = b`. -/
-theorem solveSquare_correct (A : Matrix (Fin r) (Fin r) K) (b x : Fin r → K)
+theorem solveSquare_correct [DecidableEq K] (A : Matrix (Fin r) (Fin r) K) (b x : Fin r → K)
     (h : solveSquare A b = some x) : A *ᵥ x = b := by
   by_cases hn : A.det = 0
   · simp [solveSquare, hn] at h
   · rw [solveSquare_formula A b hn, Option.some.injEq] at h
     rw [← h, Matrix.mulVec_smul, Matrix.mulVec_cramer, smul_smul, inv_mul_cancel₀ hn, one_smul]
 
-omit [IsStrictOrderedRing K] in
+omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- Round-trip recovery for a nonsingular square matrix. -/
-theorem solveSquare_mulVec (A : Matrix (Fin r) (Fin r) K) (c : Fin r → K) (h : A.det ≠ 0) :
+theorem solveSquare_mulVec [DecidableEq K] (A : Matrix (Fin r) (Fin r) K) (c : Fin r → K)
+    (h : A.det ≠ 0) :
     solveSquare A (A *ᵥ c) = some c := by
   have heq := solveSquare_formula A (A *ᵥ c) h
   have hsol := solveSquare_correct A _ _ heq
@@ -264,7 +268,7 @@ theorem solveSquare_mulVec (A : Matrix (Fin r) (Fin r) K) (c : Fin r → K) (h :
   rw [heq, hinj hsol]
 
 /-- Scatter selected-column coefficients back into ambient coordinates `Fin d`. -/
-@[expose] def scatter (s : List (Fin d)) (w : Fin s.length → K) : Fin d → K :=
+def scatter (s : List (Fin d)) (w : Fin s.length → K) : Fin d → K :=
   tabulateVec fun j => ∑ k, if s.get k = j then w k else 0
 
 omit [LinearOrder K] [IsStrictOrderedRing K] in
@@ -281,7 +285,7 @@ theorem mulVec_scatter (A : Matrix (Fin m) (Fin d) K) (s : List (Fin d)) (w : Fi
 
 /-- Exact solver for arbitrary rectangular linear systems `A *ᵥ x = b` via Gram normal equations
 on `columnBasis A` followed by an explicit consistency check. -/
-@[expose] def solve (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) : Option (Fin d → K) :=
+def solve (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) : Option (Fin d → K) :=
   let s := columnBasis A
   let B := columns A s
   let G := tabulate (Bᵀ * B)

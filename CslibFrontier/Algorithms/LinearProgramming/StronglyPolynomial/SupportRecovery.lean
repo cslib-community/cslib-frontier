@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Elimination
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Farkas
 public import CslibFrontier.Init
-public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.List.FinRange
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.Linarith

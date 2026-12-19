@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Cali
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Elimination
 public import CslibFrontier.Init
 public import Mathlib.Data.List.MinMax
+import CslibFrontier.Foundations.Data.Rat.ClearDenom
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -306,7 +307,7 @@ theorem roundedPower_error {θ : ℚ} (hθ : θ ≤ 0) (B : ℕ) :
 /-- Common denominator for all partial exponential Taylor sums up to order `M`. -/
 theorem expTruncation_den_dvd (x : ℚ) {m M : ℕ} (hm : m ≤ M) :
     (expTruncation x m).den ∣ x.den ^ M * M.factorial := by
-  apply sum_den_dvd
+  apply Cslib.ForMathlib.Rat.sum_den_dvd
   intro i hi
   have hiM : i ≤ M := (Finset.mem_range.mp hi).le.trans hm
   have hiPos := Nat.factorial_pos i
@@ -342,7 +343,8 @@ theorem expTruncation_bitSize {x : ℚ} (hx : 0 ≤ x) (hx' : x ≤ 1) {m M : �
       _ ≤ M := by exact_mod_cast hm
   have hs₀ : 0 ≤ expTruncation x m := Finset.sum_nonneg fun i _ =>
     div_nonneg (pow_nonneg hx i) (by positivity)
-  have hnum := (numerator_le_mul_den hs₀ hsum).trans (Nat.mul_le_mul_left M hden)
+  have hnum := (Cslib.ForMathlib.Rat.numerator_le_mul_den hs₀ hsum).trans
+    (Nat.mul_le_mul_left M hden)
   have hnum' : M * D ≤ 2 ^ (E + M) := by
     rw [pow_add, Nat.mul_comm]; exact Nat.mul_le_mul hpow Nat.lt_two_pow_self.le
   change (expTruncation x m).den.size ≤ E + M + 1 ∧
@@ -624,7 +626,7 @@ theorem mem_candidateList (raw : Fin n → ℚ) (j : Fin n) :
 
 /-- Single adaptive pivot stage: evaluate bordered minor signs, query compressed logs on nonzero
 columns, and select a column maximizing `log - price`. -/
-@[expose] def pivotStep (D : Matrix (Fin (k + 1)) (Fin n) ℚ) (J : Fin k → Fin n)
+def pivotStep (D : Matrix (Fin (k + 1)) (Fin n) ℚ) (J : Fin k → Fin n)
     (price : Fin n → ℚ) : MinorQuery (PivotKey n) (Option (PivotRow n)) :=
   let table := Vector.ofFn (borderedMinor D J)
   let raw := table.get
@@ -686,7 +688,7 @@ theorem pivotStep_eval (D : Matrix (Fin (k + 1)) (Fin n) ℚ) (J : Fin k → Fin
     exact hm.2.1 u ((mem_candidateList _ _).mpr hu)
 
 /-- Iteratively construct the first `a ≤ m` adaptive pivot rows for `D` at prices `price`. -/
-@[expose] def pivotPrefix (D : Matrix (Fin m) (Fin n) ℚ) (price : Fin n → ℚ) :
+def pivotPrefix (D : Matrix (Fin m) (Fin n) ℚ) (price : Fin n → ℚ) :
     (a : ℕ) → a ≤ m → MinorQuery (PivotKey n) (Option (Fin a → PivotRow n))
   | 0, _ => .done (some Fin.elim0)
   | a + 1, ha => (pivotPrefix D price a (by omega)).bind fun

@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CircuitImbalance
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 public import CslibFrontier.Init
-public import Mathlib.LinearAlgebra.Dimension.Constructions
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import Mathlib.Tactic.Ring
 
 /-!
@@ -29,6 +28,8 @@ Fourier–Motzkin elimination or orthogonal-complement definitions.
 
 ## Main definitions
 
+* `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.SparseCertificate`: verified sparse Farkas
+  infeasibility certificate (`0 ≤ y`, `Aᵀ *ᵥ y = 0`, `b ⬝ᵥ y < 0`, `|supp y| ≤ A.rank + 1`).
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.slackMap`: homogeneous slack embedding
   `(β, u) ↦ (β, β • b - A *ᵥ u)`.
 
@@ -379,5 +380,18 @@ theorem slack_dual_iff (A : Matrix (Fin m) (Fin d) K) (b : Fin m → K) :
       fun i => Fin.cases (neg_pos.mpr hneg).le hn i, neg_pos.mpr hneg⟩
 
 end SubspaceAlternative
+
+/-- Verified sparse Farkas infeasibility certificate for `A *ᵥ x ≤ b`. -/
+structure SparseCertificate {K : Type*} [Field K] [LinearOrder K]
+    {I J : Type*} [Fintype I] [Fintype J]
+    (A : Matrix I J K) (b y : I → K) : Prop where
+  /-- Nonnegativity of the row multipliers. -/
+  nonnegative : 0 ≤ y
+  /-- Row combination annihilates all columns of `A`. -/
+  annihilates : Aᵀ *ᵥ y = 0
+  /-- Strict contradiction on the right-hand side. -/
+  negative : b ⬝ᵥ y < 0
+  /-- Support cardinality is at most `A.rank + 1`. -/
+  sparse : (Finset.univ.filter fun i => y i ≠ 0).card ≤ A.rank + 1
 
 end Cslib.Algorithms.LinearProgramming.StronglyPolynomial

@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.GramSchmidtOrtho
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-public import Mathlib.LinearAlgebra.Matrix.Rank
+import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -314,13 +314,15 @@ theorem coordinateNorm_projector_le_of_unit_test (P : Matrix (Fin n) (Fin n) ℝ
 theorem geometric_projection_bounds (U : Matrix (Fin n) (Fin r) ℝ)
     (V : Matrix (Fin n) (Fin s) ℝ) (hU : Uᵀ * U = 1) (hV : Vᵀ * V = 1)
     (hrank : r + s = n) (hn : 0 < n) (x y : Fin n → ℝ)
-    (hx : ∀ i, |x i| ≤ 1) (δ : ℝ) (hδ0 : 0 ≤ δ)
+    (hx : ∀ i, |x i| ≤ 1) (δ : ℝ)
     (hbudget : 30 * (n : ℝ) ^ 3 * 4 ^ n * δ ≤ 1 / (2000 * n))
     (hcross : ∀ i j, |(Uᵀ * V) i j| ≤ 10 * n * 4 ^ n * δ)
     (hQx : coordinateNorm ((V * Vᵀ) *ᵥ x) ≤ 10 * n * 2 ^ n * δ)
     (hPy : coordinateNorm ((U * Uᵀ) *ᵥ y) ≤ 10 * n * 2 ^ n * δ) :
     coordinateNorm ((1 - U * Uᵀ) *ᵥ x) ≤ 1 / (2000 * n) ∧
     coordinateNorm ((U * Uᵀ) *ᵥ y) ≤ 1 / (2000 * n) := by
+  have hδ0 : 0 ≤ δ :=
+    nonneg_of_mul_nonneg_right ((norm_nonneg _).trans hQx) (by positivity)
   have hn1 : 1 ≤ (n : ℝ) := by exact_mod_cast hn
   have hn0 : 0 ≤ (n : ℝ) := by positivity
   have h2n : (2 : ℝ) ^ n ≤ 4 ^ n := pow_le_pow_left₀ (by norm_num) (by norm_num) n
@@ -555,7 +557,7 @@ and `2^n` triangular conditioning yield `≤ 1 / (2000 * n)` projection residual
 theorem rounded_projector_estimates
     (D : Matrix (Fin r) (Fin n) ℝ) (E : Matrix (Fin s) (Fin n) ℝ)
     (hD : LinearIndependent ℝ D.row) (hE : LinearIndependent ℝ E.row)
-    (hrank : r + s = n) (hn : 0 < n) (δ : ℝ) (hδ : 0 ≤ δ)
+    (hrank : r + s = n) (hn : 0 < n) (δ : ℝ)
     (hbudget : 30 * (n : ℝ) ^ 3 * 4 ^ n * δ ≤ 1 / (2000 * n))
     (x y : Fin n → ℝ) (hx : ∀ i, |x i| ≤ 1)
     (hrows : ∀ i j, |D.row i ⬝ᵥ E.row j| ≤ 10 * n * δ)
@@ -565,6 +567,12 @@ theorem rounded_projector_estimates
     (hrepE : ∀ c : Fin s → ℝ, coordinateNorm (Eᵀ *ᵥ c) = 1 → ∑ i, |c i| ≤ 2 ^ n) :
     coordinateNorm ((1 - rowGramProjector D) *ᵥ x) ≤ 1 / (2000 * n) ∧
     coordinateNorm (rowGramProjector D *ᵥ y) ≤ 1 / (2000 * n) := by
+  have hδ : 0 ≤ δ := by
+    have hpos : (0 : ℝ) < 10 * (n : ℝ) := by positivity
+    by_cases hr : 0 < r
+    · exact nonneg_of_mul_nonneg_right ((abs_nonneg _).trans (hyD ⟨0, hr⟩)) hpos
+    · have hs : 0 < s := by omega
+      exact nonneg_of_mul_nonneg_right ((abs_nonneg _).trans (hxE ⟨0, hs⟩)) hpos
   obtain ⟨U, hU, hsD, hDP⟩ := exists_orthonormal_frame_of_rows D hD
   obtain ⟨V, hV, hsE, hEQ⟩ := exists_orthonormal_frame_of_rows E hE
   have hε : 0 ≤ 10 * (n : ℝ) * δ := by positivity
@@ -575,7 +583,7 @@ theorem rounded_projector_estimates
   have hQx := rowGramProjector_mulVec_le_of_row_test E hE x hε hL hxE hrepE
   rw [hDP] at hPy ⊢
   rw [hEQ] at hQx
-  apply geometric_projection_bounds U V hU hV hrank hn x y hx δ hδ hbudget
+  apply geometric_projection_bounds U V hU hV hrank hn x y hx δ hbudget
   · intro i j
     calc
       _ ≤ _ := hcross i j

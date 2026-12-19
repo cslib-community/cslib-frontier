@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Clipping
-public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SupportRecovery
 public import CslibFrontier.Init
+public import Mathlib.Data.Finset.Max
 public import Mathlib.LinearAlgebra.Matrix.Adjugate
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
+import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SupportRecovery
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

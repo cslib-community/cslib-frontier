@@ -7,10 +7,10 @@ Authors: OpenAI, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
+public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Farkas
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Sum
-public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -37,8 +37,7 @@ primal–dual optimal pair of equal value, while infeasibility yields an improvi
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.jointRhs`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.equationMultiplier`: joint primal–dual
   optimality feasibility system.
-* `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.SparseCertificate`,
-  `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.FeasibilityReply`,
+* `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.FeasibilityReply`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.OptimizationReply`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.FeasibilityTree`: verified replies and
   adaptive feasibility-query trees.
@@ -206,22 +205,13 @@ section TwoCallReduction
 
 universe u v
 
-variable {K : Type u} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+section Replies
+
+variable {K : Type u} [Field K] [LinearOrder K]
 variable {I J : Type} [Fintype I] [Fintype J]
 
-/-- Verified sparse Farkas infeasibility certificate for `A *ᵥ x ≤ b`. -/
-structure SparseCertificate (A : Matrix I J K) (b y : I → K) : Prop where
-  /-- Nonnegativity of the row multipliers. -/
-  nonnegative : 0 ≤ y
-  /-- Row combination annihilates all columns of `A`. -/
-  annihilates : Aᵀ *ᵥ y = 0
-  /-- Strict contradiction on the right-hand side. -/
-  negative : b ⬝ᵥ y < 0
-  /-- Support cardinality is at most `A.rank + 1`. -/
-  sparse : (Finset.univ.filter fun i => y i ≠ 0).card ≤ A.rank + 1
-
 /-- A sparse Farkas certificate rules out every primal feasible point. -/
-theorem SparseCertificate.excludes {A : Matrix I J K} {b y : I → K}
+theorem SparseCertificate.excludes [IsStrictOrderedRing K] {A : Matrix I J K} {b y : I → K}
     (h : SparseCertificate A b y) (x : J → K) : ¬ A *ᵥ x ≤ b := by
   intro hx
   have hbound := weak_duality_transpose hx h.nonnegative h.annihilates
@@ -250,40 +240,13 @@ inductive OptimizationReply (A : Matrix I J K) (b : I → K) (c : J → K)
       (ray : A *ᵥ v ≤ 0) (unitGain : c ⬝ᵥ v = 1)
 
 /-- Adaptive decision tree making at most `n` feasibility queries over the ordered field `K`. -/
-inductive FeasibilityTree (K : Type u) [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+inductive FeasibilityTree (K : Type u) [Field K] [LinearOrder K]
     (α : Type v) : ℕ → Type (max 1 u v)
   /-- Terminal answer using zero additional queries. -/
   | done {n : ℕ} (a : α) : FeasibilityTree K α n
   /-- Issue one feasibility query `(A, b)` and branch on its verified reply. -/
   | query {n : ℕ} {R C : Type} [Fintype R] [Fintype C] (A : Matrix R C K) (b : R → K)
       (next : FeasibilityReply A b → FeasibilityTree K α n) : FeasibilityTree K α (n + 1)
-
-/-- Decode the second feasibility reply (on the joint system) using the feasible base point `x₀`
-from the first call. -/
-@[expose] def finish [DecidableEq I] (A : Matrix I J K) (b : I → K) (c x₀ : J → K)
-    (hx₀ : A *ᵥ x₀ ≤ b) :
-    FeasibilityReply (jointMatrix A b c) (jointRhs b c) → OptimizationReply A b c
-  | .feasible z hz => by
-    obtain ⟨hx, hy, hdual, hgap⟩ := (joint_feasible_iff A b c z).1 hz
-    have heq := le_antisymm hgap (weak_duality_transpose hx hy hdual)
-    exact .optimal _ _ _ hx hy hdual rfl heq
-      (fun x' hx' => (weak_duality_transpose hx' hy hdual).trans_eq heq)
-      (fun y' hy' hd' => weak_duality_transpose hx hy' hd')
-  | .infeasible s hs => by
-    obtain ⟨hdual, hprimal, hneg⟩ := joint_certificate A b c s hs.annihilates hs.negative
-    obtain ⟨hray, hgain⟩ := ray_of_multipliers hx₀
-      (fun i => hs.nonnegative (.inl i)) (fun i => hs.nonnegative (.inr (.inl i)))
-      (hs.nonnegative (.inr (.inr (.inr (.inr ()))))) hdual hprimal hneg
-    exact .unbounded x₀ _ hx₀ hray hgain
-
-/-- Two-query adaptive optimization algorithm: test primal feasibility first, and if feasible,
-solve the joint primal–dual feasibility system. -/
-@[expose] def optimize [DecidableEq I] (A : Matrix I J K) (b : I → K) (c : J → K) :
-    FeasibilityTree K (OptimizationReply A b c) 2 :=
-  .query A b fun
-    | .infeasible y hy => .done (.infeasible y hy)
-    | .feasible x₀ hx₀ => .query (jointMatrix A b c) (jointRhs b c)
-        (fun answer => .done (finish A b c x₀ hx₀ answer))
 
 variable {α : Type v}
 
@@ -294,7 +257,7 @@ the exact number of queries made along the execution path. -/
       FeasibilityReply A b) :
     {n : ℕ} → FeasibilityTree K α n → α × ℕ
   | _, .done a => (a, 0)
-  | _, @FeasibilityTree.query _ _ _ _ _ _ R C iR iC A b next =>
+  | _, @FeasibilityTree.query _ _ _ _ _ R C iR iC A b next =>
       let answer := (next (@solver R C iR iC A b)).run solver
       (answer.1, answer.2 + 1)
 
@@ -305,6 +268,38 @@ theorem FeasibilityTree.run_calls_le
   induction p with
   | done => exact Nat.zero_le _
   | query A b next ih => exact Nat.succ_le_succ (ih (solver A b))
+
+end Replies
+
+variable {K : Type u} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+variable {I J : Type} [Fintype I] [Fintype J]
+
+/-- Decode the second feasibility reply (on the joint system) using the feasible base point `x₀`
+from the first call. -/
+@[expose] def finish [DecidableEq I] (A : Matrix I J K) (b : I → K) (c x₀ : J → K)
+    (hx₀ : A *ᵥ x₀ ≤ b) :
+    FeasibilityReply (jointMatrix A b c) (jointRhs b c) → OptimizationReply A b c
+  | .feasible z hz =>
+    let ⟨hx, hy, hdual, hgap⟩ := (joint_feasible_iff A b c z).1 hz
+    let heq := le_antisymm hgap (weak_duality_transpose hx hy hdual)
+    .optimal _ _ _ hx hy hdual rfl heq
+      (fun _ hx' => (weak_duality_transpose hx' hy hdual).trans_eq heq)
+      (fun _ hy' hd' => weak_duality_transpose hx hy' hd')
+  | .infeasible s hs =>
+    let ⟨hdual, hprimal, hneg⟩ := joint_certificate A b c s hs.annihilates hs.negative
+    let ⟨hray, hgain⟩ := ray_of_multipliers hx₀
+      (fun i => hs.nonnegative (.inl i)) (fun i => hs.nonnegative (.inr (.inl i)))
+      (hs.nonnegative (.inr (.inr (.inr (.inr ()))))) hdual hprimal hneg
+    .unbounded x₀ _ hx₀ hray hgain
+
+/-- Two-query adaptive optimization algorithm: test primal feasibility first, and if feasible,
+solve the joint primal–dual feasibility system. -/
+@[expose] def optimize [DecidableEq I] (A : Matrix I J K) (b : I → K) (c : J → K) :
+    FeasibilityTree K (OptimizationReply A b c) 2 :=
+  .query A b fun
+    | .infeasible y hy => .done (.infeasible y hy)
+    | .feasible x₀ hx₀ => .query (jointMatrix A b c) (jointRhs b c)
+        (fun answer => .done (finish A b c x₀ hx₀ answer))
 
 /-- Exact two-call reduction bound: LP optimization requires at most `2` feasibility queries. -/
 theorem optimize_calls_le_two [DecidableEq I] (A : Matrix I J K) (b : I → K) (c : J → K)

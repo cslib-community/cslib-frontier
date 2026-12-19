@@ -14,7 +14,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Rat.Cast.Lemmas
 public import Mathlib.Data.Rat.Cast.Order
-import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Clipping
+import CslibFrontier.Foundations.Data.Rat.ClearDenom
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
@@ -286,7 +286,7 @@ theorem fwIterate_weighted (Q : Matrix (Fin n) (Fin n) K) (i : Fin n) (p : ℕ) 
     ring
 
 /-- Materialized array-backed Frank–Wolfe loop avoiding exponential re-evaluation. -/
-@[expose] def fwArray (Q : Matrix (Fin n) (Fin n) K) (i : Fin n) : ℕ → Vector K n
+def fwArray (Q : Matrix (Fin n) (Fin n) K) (i : Fin n) : ℕ → Vector K n
   | 0 => Vector.ofFn (fwLower i)
   | p + 1 =>
     let z := fwArray Q i p
@@ -404,15 +404,20 @@ theorem fwRat_accept_real (Q : Matrix (Fin n) (Fin n) ℚ) (hs : Qᵀ = Q) (he :
   rw [fwCastEnergy_field, fwCastIterate]
   exact_mod_cast h
 
-/-- Separation tolerance `1 / (1000 * n)` for the geometric label oracle. -/
-@[expose] def fwTolerance (n : ℕ) : ℚ := 1 / (1000 * (n : ℚ))
+/-- Separation tolerance `1 / (1000 * n)` for the geometric label oracle over any field `K`. -/
+@[expose] def fwTolerance {K : Type*} [Field K] (n : ℕ) : K := 1 / (1000 * (n : K))
+
+/-- Rational `fwTolerance` casts to real `fwTolerance`. -/
+@[simp] theorem fwTolerance_cast (n : ℕ) :
+    ((fwTolerance n : ℚ) : ℝ) = fwTolerance n := by
+  simp [fwTolerance]
 
 /-- Dimension-cubic Frank–Wolfe iteration count `8_000_000 * n ^ 3 = 8 n / fwTolerance(n)²`. -/
 @[expose] def fwRounds (n : ℕ) : ℕ := 8000000 * n ^ 3
 
 /-- Exact identity `(fwRounds n) * (fwTolerance n) ^ 2 = 8 * n` for positive dimension `n`. -/
 theorem fwRounds_exact (i : Fin n) :
-    (fwRounds n : ℚ) * fwTolerance n ^ 2 = 8 * n := by
+    (fwRounds n : ℚ) * (fwTolerance n : ℚ) ^ 2 = 8 * n := by
   have hn : n ≠ 0 := Nat.ne_zero_of_lt i.isLt
   have hn' : (n : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hn
   unfold fwRounds fwTolerance
@@ -422,8 +427,8 @@ theorem fwRounds_exact (i : Fin n) :
 
 /-- Computable rational Boolean predicate testing whether `fwEnergy ≤ fwTolerance(n)²` after
 `fwRounds n` conditional-gradient steps. -/
-@[expose] def fwLabel (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n) : Bool :=
-  decide (fwEnergy Q (fwArray Q i (fwRounds n)).get ≤ fwTolerance n ^ 2)
+def fwLabel (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n) : Bool :=
+  decide (fwEnergy Q (fwArray Q i (fwRounds n)).get ≤ (fwTolerance n : ℚ) ^ 2)
 
 /-- Completeness of `fwLabel`: any real box witness with energy `≤ fwTolerance(n)² / 4` forces
 `fwLabel Q i = true`. -/
@@ -432,12 +437,13 @@ theorem fwLabel_complete (Q : Matrix (Fin n) (Fin n) ℚ) (hs : Qᵀ = Q) (he : 
     (hstrict : fwEnergy (Q.map (Rat.castHom ℝ)) w ≤ (fwTolerance n : ℝ) ^ 2 / 4) :
     fwLabel Q i = true := by
   apply decide_eq_true
-  exact fwRat_accept_real Q hs he i w hw _ hstrict _ (fwRounds_exact i).ge
+  exact fwRat_accept_real Q hs he i w hw (fwTolerance n)
+    (by simpa only [fwTolerance_cast] using hstrict) _ (fwRounds_exact i).ge
 
 /-- Soundness of `fwLabel`: acceptance yields a rational box witness with energy
 `≤ fwTolerance(n)²`. -/
 theorem fwLabel_sound (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n) (h : fwLabel Q i = true) :
-    ∃ z : Fin n → ℚ, InLabelBox i z ∧ fwEnergy Q z ≤ fwTolerance n ^ 2 := by
+    ∃ z : Fin n → ℚ, InLabelBox i z ∧ fwEnergy Q z ≤ (fwTolerance n : ℚ) ^ 2 := by
   have hz := fwIterate_mem Q i (fwRounds n)
   rw [← fwArray_correct] at hz
   exact ⟨_, hz, of_decide_eq_true h⟩
@@ -498,7 +504,7 @@ theorem fwLabel_sound_real (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n)
       exact Rat.cast_le.mpr h₁
     · change (w j : ℝ) ≤ 1
       exact_mod_cast h₂
-  · rw [← fwCastEnergy_field]
+  · rw [← fwCastEnergy_field, ← fwTolerance_cast]
     exact_mod_cast he
 
 /-- Exact agreement between executable rational `fwLabel Q i` and the real energy predicate. -/
@@ -506,7 +512,8 @@ theorem fwLabel_cast_eq (Q : Matrix (Fin n) (Fin n) ℚ) (i : Fin n) :
     fwLabel Q i = decide (fwEnergy (Q.map (Rat.castHom ℝ))
       (fwIterate (Q.map (Rat.castHom ℝ)) i (fwRounds n)) ≤ (fwTolerance n : ℝ) ^ 2) := by
   unfold fwLabel
-  rw [decide_eq_decide, fwArray_correct, ← fwCastIterate, ← fwCastEnergy_field, ← Rat.cast_pow]
+  rw [decide_eq_decide, fwArray_correct, ← fwCastIterate, ← fwCastEnergy_field, ← fwTolerance_cast,
+    ← Rat.cast_pow]
   exact Rat.cast_le.symm
 
 /-- Common-denominator divisibility and magnitude bound for intermediate rational registers. -/
@@ -518,7 +525,7 @@ theorem fwDotPartialBound (s : Finset (Fin n)) (x y : Fin n → ℚ) (D E : ℕ)
     (hy : ∀ j, FWBounded E V (y j)) :
     FWBounded (D * E) (n * U * V) (∑ j ∈ s, x j * y j) := by
   constructor
-  · apply sum_den_dvd
+  · apply Cslib.ForMathlib.Rat.sum_den_dvd
     exact fun j _ => (Rat.mul_den_dvd _ _).trans (Nat.mul_dvd_mul (hx j).1 (hy j).1)
   · have hc : (s.card : ℚ) ≤ n := by
       exact_mod_cast (Finset.card_le_univ s).trans_eq (Fintype.card_fin n)

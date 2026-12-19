@@ -38,10 +38,9 @@ Frank–Wolfe predicate `fwLabel (1 - rowGramProjector D) i` (using ONLY the pri
 ## Main definitions
 
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.priceNormalize`,
-  `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.labelIterations`,
-  `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.labelTolerance`,
   `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.projectorLabel`:
-  priced normalization and projector-based Boolean label predicate.
+  priced normalization and projector-based Boolean label predicate (reusing `fwRounds` and
+  `fwTolerance` from `CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.FrankWolfe`).
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.IsPivotFrame`:
   unit-diagonal, lower-zero, entrywise-bounded triangular pivot frame invariant.
 * `Cslib.Algorithms.LinearProgramming.StronglyPolynomial.geoCutoff`,
@@ -169,53 +168,38 @@ theorem priceNormalize_normalizedMinorRow (v f t : Fin n → ℝ) :
       div_eq_mul_inv, _root_.mul_inv_rev, inv_inv]
     field_simp [hz]
 
-/-- Frank–Wolfe iteration count `8_000_000 * n ^ 3` for the label oracle. -/
-@[expose] def labelIterations (n : ℕ) : ℕ := 8000000 * n ^ 3
-
-/-- Label tolerance `1 / (1000 * n)` over an arbitrary field `K`. -/
-@[expose] def labelTolerance {K : Type*} [Field K] (n : ℕ) : K := 1 / (1000 * (n : K))
-
 /-- Computable projector-based Boolean label test over any linearly ordered field `K`. -/
 @[expose] def projectorLabel {K : Type*} [Field K] [LinearOrder K]
     (P : Matrix (Fin n) (Fin n) K) (i : Fin n) : Bool :=
   let Q := 1 - P
-  decide (fwEnergy Q (fwIterate Q i (labelIterations n)) ≤ (labelTolerance n : K) ^ 2)
+  decide (fwEnergy Q (fwIterate Q i (fwRounds n)) ≤ (fwTolerance n : K) ^ 2)
 
 /-- `squareLength x = x ⬝ᵥ x`. -/
 theorem squareLength_eq_dot (x : Fin n → ℝ) : squareLength x = x ⬝ᵥ x := by
   simp only [squareLength, dotProduct, pow_two]
 
-/-- Unpack `InLabelBox i z` into `[0, 1]^n` bounds and `1 / 4 ≤ z i`. -/
-theorem labelBox_to_coordinates {i : Fin n} {z : Fin n → ℝ} (hz : InLabelBox i z) :
-    (∀ j, 0 ≤ z j ∧ z j ≤ 1) ∧ 1 / 4 ≤ z i := by
-  constructor
-  · intro j
-    have hl : (0 : ℝ) ≤ fwLower i j := by unfold fwLower; split <;> norm_num
-    exact ⟨hl.trans (hz j).1, (hz j).2⟩
-  · simpa [fwLower] using (hz i).1
-
 /-- Separation soundness of `projectorLabel` for any symmetric idempotent `P` satisfying primal
-and dual residual bounds `(labelTolerance n)² / 4`. -/
+and dual residual bounds `(fwTolerance n)² / 4`. -/
 theorem projectorLabel_spec {C D : Finset (Fin n → ℝ)}
     (hC : ∀ c ∈ C, ∀ j, 0 ≤ c j) (hD : ∀ d ∈ D, ∀ j, 0 ≤ d j)
     (t : Fin n → ℝ) (P : Matrix (Fin n) (Fin n) ℝ)
     (hs : P.IsSymm) (he : P * P = P)
     (hp : ∀ c ∈ C, squareLength (priceNormalize t c - P *ᵥ priceNormalize t c) ≤
-      (labelTolerance n : ℝ) ^ 2 / 4)
-    (hd : ∀ d ∈ D, squareLength (P *ᵥ priceNormalize (-t) d) ≤ (labelTolerance n : ℝ) ^ 2 / 4)
+      (fwTolerance n : ℝ) ^ 2 / 4)
+    (hd : ∀ d ∈ D, squareLength (P *ᵥ priceNormalize (-t) d) ≤ (fwTolerance n : ℝ) ^ 2 / 4)
     (i : Fin n) :
     ((0 < circuitEnvelope C i ∧ ∀ j, 0 < circuitEnvelope C j →
        circuitCost C i + t i ≤ circuitCost C j + t j + 2) → projectorLabel P i = true) ∧
     ((0 < circuitEnvelope D i ∧ ∀ j, 0 < circuitEnvelope D j →
        circuitCost D i - t i ≤ circuitCost D j - t j + 2) → projectorLabel P i = false) := by
   have hn : 0 < (n : ℝ) := by exact_mod_cast i.pos
-  have hτ : 0 < (labelTolerance n : ℝ) := by unfold labelTolerance; positivity
-  have hsmall : 2 * (Fintype.card (Fin n) : ℝ) * labelTolerance n < 1 / 16 := by
-    simp only [Fintype.card_fin, labelTolerance]
+  have hτ : 0 < (fwTolerance n : ℝ) := by unfold fwTolerance; positivity
+  have hsmall : 2 * (Fintype.card (Fin n) : ℝ) * fwTolerance n < 1 / 16 := by
+    simp only [Fintype.card_fin, fwTolerance]
     field_simp
     linarith
-  have hiter : 8 * (n : ℝ) ≤ labelIterations n * (labelTolerance n : ℝ) ^ 2 := by
-    simp only [labelIterations, labelTolerance, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+  have hiter : 8 * (n : ℝ) ≤ fwRounds n * (fwTolerance n : ℝ) ^ 2 := by
+    simp only [fwRounds, fwTolerance, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
     field_simp
     ring_nf
     exact le_rfl
@@ -234,10 +218,10 @@ theorem projectorLabel_spec {C D : Finset (Fin n → ℝ)}
         circuitCost D i + (-t) i ≤ circuitCost D j + (-t) j + 2 := by
       simpa only [Pi.neg_apply, sub_eq_add_neg] using hnear
     obtain ⟨d, hd', hw⟩ := priceNormalize_in_labelBox hD (-t) i hi hnear'
-    obtain ⟨hy, hyi⟩ := labelBox_to_coordinates hw
-    obtain ⟨hz, hzi⟩ := labelBox_to_coordinates (fwIterate_mem Q i (labelIterations n))
-    have hpy : squareLength (P *ᵥ priceNormalize (-t) d) ≤ (labelTolerance n : ℝ) ^ 2 := by
-      nlinarith [hd d hd', sq_nonneg (labelTolerance n : ℝ)]
+    obtain ⟨hy, hyi⟩ := (inLabelBox_iff i _).mp hw
+    obtain ⟨hz, hzi⟩ := (inLabelBox_iff i _).mp (fwIterate_mem Q i (fwRounds n))
+    have hpy : squareLength (P *ᵥ priceNormalize (-t) d) ≤ (fwTolerance n : ℝ) ^ 2 := by
+      nlinarith [hd d hd', sq_nonneg (fwTolerance n : ℝ)]
     apply decide_eq_false
     rw [henergy]
     exact dual_witness_excludes_small_residual P hs i _ hτ.le hsmall hy hz hyi hzi hpy
@@ -249,7 +233,7 @@ theorem fwLabel_one_sub_eq_projectorLabel (P : Matrix (Fin n) (Fin n) ℚ) (i : 
   have hQ : (1 - P).map (Rat.castHom ℝ) = 1 - P.map (Rat.castHom ℝ) := by
     simp [Matrix.map_sub]
   rw [hQ]
-  simp [projectorLabel, fwTolerance, labelTolerance, labelIterations, fwRounds]
+  rfl
 
 /-- Rational separation theorem: executable `fwLabel (1 - P) i` certifies extremal primal and
 dual circuit coordinates. -/
@@ -259,9 +243,9 @@ theorem rational_projectorLabel_spec {C D : Finset (Fin n → ℝ)}
     (hs : (P.map (Rat.castHom ℝ)).IsSymm)
     (he : P.map (Rat.castHom ℝ) * P.map (Rat.castHom ℝ) = P.map (Rat.castHom ℝ))
     (hp : ∀ c ∈ C, squareLength (priceNormalize t c -
-       P.map (Rat.castHom ℝ) *ᵥ priceNormalize t c) ≤ (labelTolerance n : ℝ) ^ 2 / 4)
+       P.map (Rat.castHom ℝ) *ᵥ priceNormalize t c) ≤ (fwTolerance n : ℝ) ^ 2 / 4)
     (hd : ∀ d ∈ D, squareLength (P.map (Rat.castHom ℝ) *ᵥ priceNormalize (-t) d) ≤
-      (labelTolerance n : ℝ) ^ 2 / 4)
+      (fwTolerance n : ℝ) ^ 2 / 4)
     (i : Fin n) :
     ((0 < circuitEnvelope C i ∧ ∀ j, 0 < circuitEnvelope C j →
        circuitCost C i + t i ≤ circuitCost C j + t j + 2) → fwLabel (1 - P) i = true) ∧
@@ -302,34 +286,44 @@ theorem IsPivotFrame.independent {D : Matrix (Fin r) (Fin n) ℝ} {p : Fin r →
 /-- Every Euclidean unit vector in the row span of a pivot frame has coefficient `ℓ_1` norm at
 most `2 ^ n`. -/
 theorem IsPivotFrame.coeff_bound {D : Matrix (Fin r) (Fin n) ℝ} {p : Fin r → Fin n}
-    (h : IsPivotFrame D p) (origin : Fin n) (hr : r ≤ n) (c : Fin r → ℝ)
+    (h : IsPivotFrame D p) (c : Fin r → ℝ)
     (hu : coordinateNorm (Dᵀ *ᵥ c) = 1) : ∑ i, |c i| ≤ 2 ^ n := by
-  let c' (j : ℕ) : ℝ := if hj : j < r then c ⟨j, hj⟩ else 0
-  let D' (j : ℕ) (l : Fin n) : ℝ := if hj : j < r then D ⟨j, hj⟩ l else 0
-  let p' (j : ℕ) : Fin n := if hj : j < r then p ⟨j, hj⟩ else origin
-  let x := Dᵀ *ᵥ c
-  have hcoord j : |x j| ≤ 1 := by
-    apply abs_coordinate_le_of_squareLength_le zero_le_one
-    change (∑ i, x i ^ 2) ≤ 1 ^ 2
-    rw [← coordinateNorm_sq, show coordinateNorm x = 1 from hu]
-  have rep (j : Fin n) : x j = ∑ i ∈ range r, c' i * D' i j := by
-    change (∑ i : Fin r, D i j * c i) = _
-    rw [sum_fin_eq_sum_range]
-    apply sum_congr rfl
-    intro a ha
-    simp [c', D', mem_range.mp ha, mul_comm]
-  have hbound := triangular_l1_bound r D' p' c' x
-      (fun i hi => by simp [D', p', hi, h.diagonal])
-      (fun i hi j hj hij => by simpa [D', p', hi, hj] using h.vanishes ⟨i, hi⟩ ⟨j, hj⟩ hij)
-      (fun i hi j => by simpa [D', hi] using h.bounded ⟨i, hi⟩ j)
-      hcoord rep
-  have hsum : ∑ i : Fin r, |c i| = ∑ i ∈ range r, |c' i| := by
-    rw [sum_fin_eq_sum_range]
-    apply sum_congr rfl
-    intro a ha
-    simp [c', mem_range.mp ha]
-  rw [hsum]
-  exact hbound.trans ((sub_le_self _ zero_le_one).trans (pow_le_pow_right₀ (by norm_num) hr))
+  by_cases hr0 : r = 0
+  · subst hr0
+    simp only [Finset.univ_eq_empty, Finset.sum_empty]
+    positivity
+  · have hrpos : 0 < r := Nat.pos_of_ne_zero hr0
+    have hr : r ≤ n := by
+      simpa only [Fintype.card_fin, Module.finrank_fin_fun] using
+        h.independent.fintype_card_le_finrank
+    let c' (j : ℕ) : ℝ := if hj : j < r then c ⟨j, hj⟩ else 0
+    let D' (j : ℕ) (l : Fin n) : ℝ := if hj : j < r then D ⟨j, hj⟩ l else 0
+    let p' (j : ℕ) : Fin n := if hj : j < r then p ⟨j, hj⟩ else p ⟨0, hrpos⟩
+    let x := Dᵀ *ᵥ c
+    have hcoord j : |x j| ≤ 1 := by
+      apply abs_coordinate_le_of_squareLength_le zero_le_one
+      change (∑ i, x i ^ 2) ≤ 1 ^ 2
+      rw [← coordinateNorm_sq, show coordinateNorm x = 1 from hu]
+    have rep (j : Fin n) : x j = ∑ i ∈ range r, c' i * D' i j := by
+      change (∑ i : Fin r, D i j * c i) = _
+      rw [sum_fin_eq_sum_range]
+      apply sum_congr rfl
+      intro a ha
+      simp only [c', D', dite_eq_left (mem_range.mp ha), mul_comm]
+    have hbound := triangular_l1_bound r D' p' c' x
+        (fun i hi => by simp only [D', p', dite_eq_left hi, h.diagonal])
+        (fun i hi j hj hij => by
+          simpa only [D', p', dite_eq_left hi, dite_eq_left hj] using
+            h.vanishes ⟨i, hi⟩ ⟨j, hj⟩ hij)
+        (fun i hi j => by simpa only [D', dite_eq_left hi] using h.bounded ⟨i, hi⟩ j)
+        hcoord rep
+    have hsum : ∑ i : Fin r, |c i| = ∑ i ∈ range r, |c' i| := by
+      rw [sum_fin_eq_sum_range]
+      apply sum_congr rfl
+      intro a ha
+      simp only [c', dite_eq_left (mem_range.mp ha)]
+    rw [hsum]
+    exact hbound.trans ((sub_le_self _ zero_le_one).trans (pow_le_pow_right₀ (by norm_num) hr))
 
 /-- Logarithmic clipping cutoff `100 * (n + 1)^3` for an `n`-coordinate system. -/
 @[expose] def geoCutoff (n : ℕ) : ℕ := 100 * (n + 1) ^ 3
@@ -342,14 +336,14 @@ theorem geoDelta_nonneg (n : ℕ) : 0 ≤ geoDelta n := Real.rpow_nonneg (by nor
 
 private theorem squareLength_le_of_coordinateNorm {x : Fin n → ℝ}
     (hx : coordinateNorm x ≤ 1 / (2000 * n)) :
-    squareLength x ≤ (labelTolerance n : ℝ) ^ 2 / 4 := by
-  have hτ : (1 : ℝ) / (2000 * n) = labelTolerance n / 2 := by
-    unfold labelTolerance
+    squareLength x ≤ (fwTolerance n : ℝ) ^ 2 / 4 := by
+  have hτ : (1 : ℝ) / (2000 * n) = fwTolerance n / 2 := by
+    unfold fwTolerance
     ring
   rw [hτ] at hx
   have h := pow_le_pow_left₀ (show 0 ≤ coordinateNorm x from norm_nonneg _) hx 2
   rw [coordinateNorm_sq] at h
-  exact (show squareLength x ≤ (labelTolerance n / 2 : ℝ) ^ 2 from h).trans (by linarith)
+  exact (show squareLength x ≤ (fwTolerance n / 2 : ℝ) ^ 2 from h).trans (by linarith)
 
 /-- Soundness of the rational Frank–Wolfe label test `fwLabel (1 - rowGramProjector D) i`
 from pairwise rounded-row correlation bounds and `2^n` representation conditioning. -/
@@ -375,8 +369,7 @@ theorem label_from_rounded_row_bounds
   have herr : 0 ≤ 10 * (n : ℝ) * geoDelta n := by have := geoDelta_nonneg n; positivity
   have hbudget : 30 * (n : ℝ) ^ 3 * 4 ^ n * geoDelta n ≤ 1 / (2000 * n) :=
     projection_precision n i.pos
-  have hbound := rounded_projector_estimates D' E hD hE hrank i.pos (geoDelta n)
-    (geoDelta_nonneg _) hbudget
+  have hbound := rounded_projector_estimates D' E hD hE hrank i.pos (geoDelta n) hbudget
   apply rational_projectorLabel_spec hC hC' t (rowGramProjector D)
   · rw [rowGramProjector_map]
     exact rowGramProjector_transpose D'
@@ -514,8 +507,8 @@ theorem label_of_registered_frames [Fintype κ] {W V : Submodule ℝ (Fin n → 
   · intro c h j
     exact roundedRegistered_dot_bound horth (hD.bounded j) (hd j)
       ((hcy c h).rounded (geoDelta_nonneg n)) hc
-  · exact hD.coeff_bound i (by omega)
-  · exact hE.coeff_bound i (by omega)
+  · exact hD.coeff_bound
+  · exact hE.coeff_bound
 
 end RegisteredCalibration
 
