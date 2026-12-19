@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.BSS.Machine
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
 
@@ -703,7 +704,7 @@ private theorem hc_branch_count_one {K : Type u} [Field K] {pcCheck pcNext pre t
       ⟨pcCheck, w1, tape, idx1⟩)
     (h7 : idx1 7 = cnt) (h8 : idx1 8 = 1) (hw0 : w1 0 = w0 0)
     (hok : (hcBSSMachine K).ReachIn tOk ⟨pcCheck + 2, w1, tape, idx1⟩ ⟨pcNext, w1, tape, idx2⟩)
-    (hInv : Inv idx2) (hBok : pre + tc + 1 + tOk ≤ B) (hBfail : pre + tc + 2 ≤ B + 2) :
+    (hInv : Inv idx2) (hBok : pre + tc + 1 + tOk ≤ B) :
     (cnt = 1 → ∃ t ≤ B, ∃ (w' : Fin 2 → K) (idx' : Fin 10 → ℕ),
         (hcBSSMachine K).ReachIn t ⟨pcNext, w0, tape, idx0⟩ ⟨pcNext, w', tape, idx'⟩ ∧
         w' 0 = w0 0 ∧ Inv idx') ∧
@@ -712,7 +713,7 @@ private theorem hc_branch_count_one {K : Type u} [Field K] {pcCheck pcNext pre t
   ⟨fun hk1 => ⟨pre + tc + 1 + tOk, hBok, w1, idx2,
       (hreach.trans (b := 1) ⟨_, step_idxBranchEq_true hp_br (by rw [h7, hk1, h8]), rfl⟩).trans
         hok, hw0, hInv⟩,
-   fun hk1 => ⟨pre + tc + 2, hBfail, w1, idx1,
+   fun hk1 => ⟨pre + tc + 2, by omega, w1, idx1,
       hreach.trans
         ⟨_, step_idxBranchEq_false hp_br (by grind),
          _, BSSMachine.step_of_eq hp_fail rfl, rfl⟩⟩⟩
@@ -755,7 +756,7 @@ private theorem hc_rowLoop {K : Type u} [Field K] [DecidableEq K] (n : ℕ) (tap
         ⟨_, BSSMachine.step_of_eq rfl rfl, _, BSSMachine.step_of_eq rfl rfl,
          _, BSSMachine.step_of_eq rfl rfl, rfl⟩
         ⟨by simp [idxN, f1'], by simp [idxN, f2'], by simp [idxN, f3'], ?_, by simp [idxN, f8']⟩
-        (by omega) (by omega)
+        (by omega)
       dsimp only [idxN]
       update_simp
       rw [f6', f1']
@@ -801,7 +802,7 @@ private theorem hc_colLoop {K : Type u} [Field K] [DecidableEq K] (n : ℕ) (tap
       exact hc_branch_count_one (pcCheck := 45) (tOk := 2) (9 * n + 9) (idx2 := idxN)
         (Inv := Inv (k + 1)) rfl rfl (hpre.trans hcnt) h7' f8' hw0
         ⟨_, BSSMachine.step_of_eq rfl rfl, _, BSSMachine.step_of_eq rfl rfl, rfl⟩
-        (by simp [Inv, idxN, f1', f2', f4', f8']) (by omega) (by omega))
+        (by simp [Inv, idxN, f1', f2', f4', f8']) (by omega))
     work idx ⟨h1, h2, h4, h8⟩
 
 private theorem hc_find_loop {K : Type u} [Field K]
@@ -853,15 +854,6 @@ private theorem hc_find_loop {K : Type u} [Field K]
   exact ⟨t + (3 + 2), by omega, wf, idxf, by simp [wf, hw1], hInv_5 target idx1 _ hinv1,
     (hr.trans hload).trans htail⟩
 
-private theorem finRotate_val_eq_ite {k m : ℕ} (hlt : m < k + 1) :
-    (finRotate (k + 1) ⟨m, hlt⟩).val = if m + 1 = k + 1 then 0 else m + 1 := by
-  rw [finRotate_apply, Fin.val_add_one]
-  by_cases hlast : (⟨m, hlt⟩ : Fin (k + 1)) = Fin.last k
-  · have hm : m = k := by simpa only [Fin.val_last] using congrArg Fin.val hlast
-    rw [ite_eq_left hlast, ite_eq_left (by omega)]
-  · have hm : m ≠ k := fun he => hlast (Fin.ext (by simpa only [Fin.val_last] using he))
-    rw [ite_eq_right hlast, ite_eq_right (by omega)]
-
 private theorem hc_edgeLoop_wrap {K : Type u} [Field K] {k m : ℕ} (hlt : m < k + 1)
     (w1 : Fin 2 → K) (tape : ℕ → K) (idx3 : Fin 10 → ℕ)
     (h1' : idx3 1 = k + 1) (h2' : idx3 2 = (k + 1) * (k + 1)) (h3'' : idx3 3 = m)
@@ -885,13 +877,13 @@ private theorem hc_edgeLoop_wrap {K : Type u} [Field K] {k m : ℕ} (hlt : m < k
         ⟨_, step_idxBranchEq_true rfl (by simp [idxA, h3'', h1', hwrap]),
          _, BSSMachine.step_of_eq rfl rfl, _, BSSMachine.step_of_eq rfl rfl, rfl⟩,
         fun r h6 h7 => by simp [h6, h7], ?_, by simp⟩
-      rw [finRotate_val_eq_ite hlt, ite_eq_left hwrap]
+      rw [val_finRotate mi, ite_eq_left hwrap]
       simp
     · refine ⟨Function.update idxA 7 0,
         ⟨_, step_idxBranchEq_false rfl (by simp [idxA, h3'', h1', show m ≠ k by omega]),
          _, BSSMachine.step_of_eq rfl rfl, _, BSSMachine.step_of_eq rfl rfl, rfl⟩,
         fun r _ h7 => by simp [h7], ?_, by simp⟩
-      rw [finRotate_val_eq_ite hlt, ite_eq_right hwrap]
+      rw [val_finRotate mi, ite_eq_right hwrap]
       dsimp only [idxA]
       update_simp
       rw [h6', h1']
@@ -980,7 +972,9 @@ private theorem hc_edgeLoop {K : Type u} [Field K] {k : ℕ} (π : Equiv.Perm (F
           rw [hfilt, Finset.prod_insert (by simp [mi]), mul_left_comm, ← hw]
           simp [hw20, hw10, h5_9, h5_7, mul_comm]
         · update_simp
-          rw [h5_6, finRotate_val_eq_ite hlt, ite_eq_right (by omega)])
+          rw [h5_6, val_finRotate mi]
+          dsimp only [mi]
+          rw [ite_eq_right (by omega)])
       work idx ⟨by simp, h1, h2, h3, fun _ => by simpa using h6⟩
   refine ⟨t, by simpa only [Nat.sub_zero] using ht, w', idx', ?_, hr⟩
   simpa only [Fin.is_lt, Finset.filter_true] using hw'

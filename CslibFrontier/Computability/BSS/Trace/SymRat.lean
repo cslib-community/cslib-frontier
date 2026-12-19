@@ -210,14 +210,15 @@ theorem symRat_nondiv_den_not_P {K : Type u} [CommRing K] {σ : Type*} {k : ℕ}
 
 /-- Shared division step invariant for `¬ P (vals j).den` across `traceMod` and `lexTraceMod`. -/
 theorem symRat_div_den_not_P {K : Type u} [CommRing K] {σ : Type*} {k : ℕ}
-    {P : MvPolynomial σ K → Prop} (hP1 : ¬ P 1) (hPmul : ∀ p q, P (p * q) → P p ∨ P q)
+    {P : MvPolynomial σ K → Prop} (hPmul : ∀ p q, P (p * q) → P p ∨ P q)
     {vals : Fin k → SymRat K σ} (hvals : ∀ j, ¬ P (vals j).den)
     (a b : AlgArg K σ k) (hb : ¬ P (b.symRat vals).num) :
     ∀ j, ¬ P (SymRat.appendOpStep vals .div a b j).den :=
   Fin.lastCases (by
     simp only [SymRat.appendOpStep, Fin.snoc_last, AlgOp.symRat]
-    intro h
-    exact (hPmul _ _ h).elim (algArg_symRat_den_not_P hP1 hvals a) hb)
+    cases a with
+    | input _ | const _ => simpa only [AlgArg.symRat, one_mul] using hb
+    | val i => exact fun h => (hPmul _ _ h).elim (hvals i) hb)
     (fun j => by simpa [SymRat.appendOpStep] using hvals j)
 
 /-! ### Shared division-free degree bounds -/

@@ -444,10 +444,9 @@ theorem AlgTree.lexTraceModFrom_invariants {σ : Type*} {α : ℕ → Type*} {k 
           obtain ⟨hg₀, _⟩ := lexTraceModFrom_div_guard φ (b.symRat vals).num h0
           obtain ⟨h1, h2, h3, h4, h5⟩ := AlgTree.lexTraceModFrom_invariants φ next _ _ Es
             (List.forall_mem_cons.mpr ⟨hg₀, hgs⟩) hEs
-            (symRat_div_den_not_P (P := P) hP1 hPmul hvals a b h0)
+            (symRat_div_den_not_P (P := P) hPmul hvals a b h0)
           exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
   | _, .branch .pos v pos nonpos, vals, gs, Es, hgs, hEs, hvals => by
-      have hP1 : ¬ (φ 1 = 0) := by simp
       rw [lexTraceModFrom_branch_ite]
       by_cases hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))
       · rw [ite_eq_left hlp]
@@ -504,7 +503,7 @@ theorem AlgTree.lexTraceModFrom_sound {σ : Type*} {α : ℕ → Type*} {k : ℕ
             rw [(eval_algArg_of_ratValsMatch hm b).2, hzero _ (List.mem_cons_self ..), zero_div]
           simp only [hbeval, ↓reduceIte]
         · rw [ite_eq_right h0] at hpos hzero ⊢
-          have hvals' := symRat_div_den_not_P (P := P) hP1 hPmul hvals a b h0
+          have hvals' := symRat_div_den_not_P (P := P) hPmul hvals a b h0
           obtain ⟨hg₀, hne_of_pos⟩ := lexTraceModFrom_div_guard φ (b.symRat vals).num h0
           have hgs' : ∀ g ∈ _ :: gs, isLexPos (φ g) := List.forall_mem_cons.mpr ⟨hg₀, hgs⟩
           have hmem := (AlgTree.lexTraceModFrom_invariants φ next _ _ Es hgs' hEs

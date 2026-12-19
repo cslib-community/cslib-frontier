@@ -161,7 +161,7 @@ theorem AlgTree.traceModFrom_invariants {K : Type u} [CommRing K] {σ : Type*} {
         · rw [ite_eq_right hP]
           obtain ⟨h1, h2, h3, h4, h5⟩ := AlgTree.traceModFrom_invariants hP1 hPmul next _
             (B * (b.symRat vals).num) Es (fun h => (hPmul _ _ h).elim hB hP) hEs
-            (symRat_div_den_not_P hP1 hPmul hvals a b hP)
+            (symRat_div_den_not_P hPmul hvals a b hP)
           exact ⟨h1, dvd_trans (dvd_mul_right B _) h2, h3, h4, h5⟩
   | _, .branch .zero v yes no, vals, B, Es, hB, hEs, hvals => by
       rw [traceModFrom_branch_ite]
@@ -221,7 +221,7 @@ theorem AlgTree.traceModFrom_sound {K : Type u} [Field K] {σ : Type*} {α : ℕ
           simp only [hbeval, ↓reduceIte]
         · rw [ite_eq_right hP] at hden hzero ⊢
           have hB' : ¬ P (B * (b.symRat vals).num) := fun h => (hPmul _ _ h).elim hB hP
-          have hvals' := symRat_div_den_not_P hP1 hPmul hvals a b hP
+          have hvals' := symRat_div_den_not_P hPmul hvals a b hP
           have hbnum := eval_ne_zero_of_mul_dvd
             (AlgTree.traceModFrom_invariants hP1 hPmul next _ _ Es hB' hEs hvals').2.1 hden
           obtain ⟨hbeval_ne, hm'⟩ := ratValsMatch_step_div hm a b hbnum
