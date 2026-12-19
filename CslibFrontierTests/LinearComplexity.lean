@@ -337,9 +337,10 @@ theorem leastPeriod_period3 : leastPeriod (periodicSeq 3 3) = 3 := by
     decide +kernel
   · exact h1
 
-/-- **Preperiodic impulse witness**: `impulse = (1, 0, 0, …)` has minimal polynomial `X`,
-pure minimal period `0`, ultimate `leastPeriod = 1`, `preperiod = 1`, invertible `1 × 1` Hankel
-matrix, and singular `r × r` Hankel matrix for every `r > 1`. -/
+/-- **Preperiodic impulse witness** (Lidl–Niederreiter Theorem 8.51, pp. 422–423, at `r = 1`,
+and forward direction of Theorem 8.75, pp. 438–439, at every `r > 1`): `impulse = (1, 0, 0, …)`
+has minimal polynomial `X`, pure minimal period `0`, ultimate `leastPeriod = 1`, `preperiod = 1`,
+invertible `1 × 1` Hankel matrix, and singular `r × r` Hankel matrix for every `r > 1`. -/
 theorem impulse_ultimate_period_and_hankel :
     leastPeriod impulse = 1 ∧ preperiod impulse = 1 ∧
       Function.minimalPeriod shift impulse = 0 ∧
@@ -363,7 +364,9 @@ private theorem isCoprime_minpoly_impulse_period3 :
     coeff_polyOfCode]
   decide
 
-/-- **Preperiodic sum witness for Lidl–Niederreiter Theorems 8.44, 8.51, and 8.59**:
+/-- **Preperiodic sum witness for Lidl–Niederreiter Theorems 8.44, 8.51, 8.59, and 8.75**
+(nonsingular `3 × 3` Hankel matrix at `r = L = 3` by Theorem 8.51, pp. 422–423; singular `4 × 4`
+Hankel matrix at `r = 4 > L` by the forward direction of Theorem 8.75, pp. 438–439):
 adding `impulse = (1, 0, 0, …)` (minimal polynomial `X`, ultimate period `1`, pure period `0`)
 to `periodicSeq 3 3 = (1, 1, 0, …)` (minimal polynomial `X ^ 2 + X + 1`, period `3`) yields
 ultimate `leastPeriod = lcm 1 3 = 3` and `preperiod = 1` (whereas pure periodicity collapses to

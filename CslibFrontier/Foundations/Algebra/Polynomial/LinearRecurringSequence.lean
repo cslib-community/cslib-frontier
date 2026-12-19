@@ -124,8 +124,10 @@ Hankel matrix of the sequence instead. Finite prefixes are in
 * `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel`, `Cslib.LinearRecurringSeq.det_hankel_ne_zero`,
   `Cslib.LinearRecurringSeq.det_hankel_eq_zero`: a monic annihilating polynomial `m` of degree `d`
   is the minimal polynomial exactly when the `d × d` Hankel matrix has a left inverse; the Hankel
-  matrix of size `r` has nonzero determinant at `r = L` and zero determinant for every `r > L`,
-  after [Lidl and Niederreiter, Theorem 8.51][LidlNiederreiter1997].
+  matrix of size `r` has nonzero determinant at `r = L` (after
+  [Lidl and Niederreiter, Theorem 8.51, pp. 422–423][LidlNiederreiter1997]) and zero determinant
+  for every `r > L` (the forward direction of
+  [Lidl and Niederreiter, Theorem 8.75, pp. 438–439][LidlNiederreiter1997]).
 * `Cslib.LinearRecurringSeq.periodic_iff_aeval_shift`,
   `Cslib.LinearRecurringSeq.minpoly_ne_zero_of_periodic`: a sequence is `N`-periodic exactly when
   `X ^ N - 1` annihilates it, so a periodic sequence has a nonzero minimal polynomial.
@@ -678,9 +680,10 @@ theorem det_hankel_ne_zero {u : ℕ → K} (h : minpoly u ≠ 0) :
       exact this.symm
   exact hq0 (eq_zero_of_dvd_of_natDegree_lt (minpoly_dvd_iff.2 hw) hqd)
 
-/-- **Hankel matrices larger than the linear complexity are singular**, the `r > L` direction of
-[Lidl and Niederreiter, Theorem 8.51, pp. 422–423][LidlNiederreiter1997], pairing with
-`Cslib.LinearRecurringSeq.det_hankel_ne_zero` at `r = L`. The coefficients of `minpoly u` form a
+/-- **Hankel matrices larger than the linear complexity are singular**, the forward direction of
+[Lidl and Niederreiter, Theorem 8.75, pp. 438–439][LidlNiederreiter1997], pairing with
+`Cslib.LinearRecurringSeq.det_hankel_ne_zero` at `r = L` (after
+[Theorem 8.51, pp. 422–423][LidlNiederreiter1997]). The coefficients of `minpoly u` form a
 nonzero vector in the right kernel of `hankel u r`. The hypothesis `minpoly u ≠ 0` is essential: a
 sequence with no nonzero annihilating polynomial has junk value `linearComplexity u = 0 < 1`, yet
 `(hankel u 1).det = u 0` can be nonzero. -/
@@ -816,8 +819,8 @@ noncomputable def leastPeriod {α : Type*} (u : ℕ → α) : ℕ :=
 
 /-- **The preperiod** of a sequence `u : ℕ → α`: the least `n₀ : ℕ` (in `ℕ∞`) from which `u` is
 periodic with some positive period, or `⊤` when `u` is not ultimately periodic
-[Lidl and Niederreiter, Definition 8.3, p. 398][LidlNiederreiter1997]. Returning `ℕ∞` keeps
-non-ultimately-periodic sequences (`⊤`) distinct from purely periodic sequences (`0`). -/
+([Lidl and Niederreiter, Ch. 8, §1, p. 398, following Lemma 8.6][LidlNiederreiter1997]). Returning
+`ℕ∞` keeps non-ultimately-periodic sequences (`⊤`) distinct from purely periodic sequences (`0`). -/
 noncomputable def preperiod {α : Type*} (u : ℕ → α) : ℕ∞ :=
   ⨅ (n₀ : ℕ) (_ : ∃ r > 0, ∀ n ≥ n₀, u (n + r) = u n), (n₀ : ℕ∞)
 
@@ -831,7 +834,7 @@ private theorem eq_of_eventually_periodic_mul {α : Type*} {u : ℕ → α} {n�
     rw [Nat.mul_succ, ← Nat.add_assoc, h (n + r * k) (by omega), ih]
 
 /-- **Every ultimate period is a multiple of the least period**, after
-[Lidl and Niederreiter, Lemma 8.6, p. 398][LidlNiederreiter1997]: `leastPeriod u ∣ r` holds
+[Lidl and Niederreiter, Lemma 8.4, p. 398][LidlNiederreiter1997]: `leastPeriod u ∣ r` holds
 exactly when `u` is eventually `r`-periodic, for every `r : ℕ` (including `r = 0` and
 non-ultimately-periodic sequences, where `leastPeriod u = 0`). -/
 theorem leastPeriod_dvd_iff {α : Type*} {u : ℕ → α} {r : ℕ} :
