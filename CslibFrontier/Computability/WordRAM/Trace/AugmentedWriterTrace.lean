@@ -147,4 +147,13 @@ theorem size_augmentedWriterCheck (a w d u n : ℕ)
   rw [augmentedWriterCheck, Circuit.size_comp, size_augmentedReadCheck, size_substituteCircuit]
   omega
 
+-- Two commands write false and then true to cell zero. With no live probes, both
+-- reads see the last write, so a disagreeing second claim is rejected.
+private example (b : Bool) :
+    (augmentedWriterCheck 1 0 2 0 2 [] (fun _ => 0) (fun _ => 0)).eval interpretation
+      (Fin.append ![false, true] (Fin.append (fun _ : Fin 0 => false) ![true, b])) 0 = true ↔
+      b = true := by
+  rw [eval_augmentedWriterCheck (u := 0)]
+  cases b <;> simp [List.ofFn_succ, replayMemory, commandMemory, Fin.forall_fin_succ]
+
 end Cslib.WordRAM.RegisterTrace.Jobs

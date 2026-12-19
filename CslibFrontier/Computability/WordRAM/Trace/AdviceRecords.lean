@@ -57,15 +57,6 @@ theorem readProbe_probeBits {a w : ℕ} (b : Bool) (addr : Fin (2 ^ a)) (v : Fin
 @[expose] def adviceMemory {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) : ℕ → ℕ :=
   advice.foldl (fun m e => Function.update m e.1.val e.2.val) fun _ => 0
 
-/-- A list of writes always replays. Later entries overwrite earlier values at the
-same address, independently of the representation of each entry. -/
-theorem replay_writes {α : Type*} (ws : List α) (addr val : α → ℕ) (m : ℕ → ℕ) :
-    replayMemory (ws.map fun e => write (addr e) (val e)) m =
-      some (ws.foldl (fun z e => Function.update z (addr e) (val e)) m) := by
-  induction ws generalizing m with
-  | nil => rfl
-  | cons e es ih => exact ih _
-
 private def depth (s n : ℕ) := Nat.clog 2 (s + n)
 
 private def adviceRows {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ) :
