@@ -478,6 +478,7 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Program
 public import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit
 public import CslibFrontier.Crypto.Protocols.AEAD.Committing.Attacks
 public import CslibFrontier.Probability.LocalLemma
+public import CslibFrontier.Computability.Interactive.GKR.CoreProver.Prover
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.BareissMMatrix
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Rank
@@ -11731,6 +11732,7 @@ public import CslibFrontier.Computability.Complexity.Fagin.Ordered
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SaltConc
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Arborescence
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.ContinuousFaces
+public import CslibFrontier.Computability.Interactive.GKR.CoreProver.LayerTable
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshDemand
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
 public import CslibFrontier.Algorithms.LinearAlgebra.GainMarginCertificate
@@ -16553,6 +16555,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile
 public import CslibFrontier.Logics.FirstOrder.Ordered.Packing
 public import CslibFrontier.Foundations.NumberTheory.LargeSieve.Additive
 public import CslibFrontier.Probability.DDGTree
+public import CslibFrontier.Computability.Interactive.GKR.CoreProver.Sumcheck
 public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Regularity
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.ColumnSupportMatrix
 public import CslibFrontier.Foundations.Computability.RecursiveInSmn
