@@ -35,11 +35,6 @@ open Cslib.Circuits Cslib.Circuits.Boolean
 open _root_.Turing _root_.Turing.MultiTapeTM
 open scoped Cslib.Circuits.Boolean.VenkateswaranSAC1
 
-private theorem ofBits_take_succ (bs : List Bool) {j : ℕ} (hj : j < bs.length) :
-    ofBits (bs.take (j + 1)) = ofBits (bs.take j) + if bs[j] then 2 ^ j else 0 := by
-  rw [List.take_succ_eq_append_getElem hj, ofBits_append, List.length_take_of_le hj.le]
-  cases bs[j] <;> simp [ofBits]
-
 /-- Generic 2-phase little-endian binary reader running `2 * (encNat w).length` deterministic
 steps over the framed bits of `encNat w`. -/
 private theorem detRun_readNat_bits {y : List Bool} {B w : ℕ}

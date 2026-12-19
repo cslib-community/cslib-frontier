@@ -279,11 +279,7 @@ private theorem recomputeStack_reachable_mem {σ : Type} (M : CountingStackMachi
       exact ⟨M.stepState y m stk b, 0, Nat.zero_le _,
         by simpa only [hst, hop] using hm.branch hlive (hbrEq.symm.trans hbr) b, hst⟩
 
-private theorem length_encStackOp_le (op : AuxPDA.StackOp BitStackSym) :
-    (encStackOp op).length ≤ 3 := by
-  cases op with
-  | stay | pop => decide
-  | push s => rcases s with _ | (_ | _) <;> decide
+attribute [local fun_prop] nuSym_budget
 
 private theorem recomputeStack_next_inSpace {σ : Type} {encS : σ ↪ List Bool}
     (M : CountingStackMachine σ) (d : Desc)
@@ -294,52 +290,24 @@ private theorem recomputeStack_next_inSpace {σ : Type} {encS : σ ↪ List Bool
     ComputableInSpaceWithOutput (recomputeStack M d).next
       (encProd (eRecomputeStack σ encS) encStepEnv) (eRecomputeStack σ encS)
       fun p => (encProd (eRecomputeStack σ encS) encStepEnv p).length := by
-  have hp := fst (eRecomputeStack σ encS) encStepEnv
-  have henv := snd (eRecomputeStack σ encS) encStepEnv
-  have hinner := eRecomputeStack_inner_budget σ encS hp
-  have hcfg := eRecomputeStack_cfg_budget σ encS hp
-  have hcount := eRecomputeStack_count_budget σ encS hp
-  have hfound := eRecomputeStack_found_budget σ encS hp
-  have hread : ComputableInSpaceWithOutput (fun q : RecomputeStackState σ × StepEnv => q.2.readBit)
-      (encProd (eRecomputeStack σ encS) encStepEnv) (encOption encBool)
-      (fun q => (encProd (eRecomputeStack σ encS) encStepEnv q).length) :=
-    budget_finite (encC := encOption encBool) (fun e : StepEnv => e.readBit) henv
-  have hans : ComputableInSpaceWithOutput (fun q : RecomputeStackState σ × StepEnv => q.1.answer)
-      (encProd (eRecomputeStack σ encS) encStepEnv) (encSilentOption encBool)
-      (fun q => (encProd (eRecomputeStack σ encS) encStepEnv q).length) := by
-    have hansOpt : ComputableInSpaceWithOutput
-        (fun q : RecomputeStackState σ × StepEnv => q.1.answer)
-        (encProd (eRecomputeStack σ encS) encStepEnv) (encOption encBool)
-        (fun q => (encProd (eRecomputeStack σ encS) encStepEnv q).length) := by
-      space [RecomputeStackState.answer]
-    exact budget_finite (encC := encSilentOption encBool) id hansOpt
-  have henv' := encStepEnv_mk_budget hans (encStepEnv_topStack_budget henv)
-    (encStepEnv_choice_budget henv)
-  have hm := budget_comp_linear hnext (budget_prod hinner henv')
-  have hstep := budget_comp_linear (of_inO stepWith_inO)
-    (budget_prod (budget_prod (budget_const d) hcfg)
-      (nuSym_budget (eCfg_inputPos_budget hcfg) hread))
-  have hnz : ComputableInSpaceWithOutput (fun q : RecomputeStackState σ × StepEnv =>
-      decide ((stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2.readBit)).2 ≠ some 0))
-      _ encBool _ :=
-    (budget_boolNot (budget_comp_linear (of_inO (ComputableInOWithOutput.eq eSym))
-      (budget_prod hstep.snd' (budget_const (some 0))))).of_enc_eq fun _ => by simp
+  let E := encProd (eRecomputeStack σ encS) encStepEnv
+  have hstep : ComputableInSpaceWithOutput (fun q : RecomputeStackState σ × StepEnv =>
+      stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2.readBit)) E (encProd eCfg eSym)
+      fun q => (E q).length :=
+    budget_comp_linear (f := fun q : RecomputeStackState σ × StepEnv =>
+      ((d, q.1.cfg), nuSym q.1.cfg.inputPos q.2.readBit)) (of_inO stepWith_inO) (by space)
   have htick : ComputableInSpaceWithOutput (fun q : RecomputeStackState σ × StepEnv =>
       NondeterministicQueryMachine.tickOpt (q.1.count, q.1.found)
-        (stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2.readBit)).2)
-      _ (encProd encNat encBool) _ :=
-    (budget_ite (budget_optionIsSome hstep.snd')
-      (budget_prod (budget_natPred hcount) (budget_ite (budget_natEq hcount (budget_const 1))
-        hnz hfound)) (budget_prod hcount hfound)).of_enc_eq fun q => by
-      cases (stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2.readBit)).2 <;>
-        simp [NondeterministicQueryMachine.tickOpt, NondeterministicQueryMachine.tick]
-  have hbr1 := eRecomputeStack_mk_budget σ encS hinner hstep.fst' htick.fst' htick.snd'
-    (budget_const (encB := encStackOp) .stay)
-  have hbr2 := eRecomputeStack_mk_budget σ encS hm (budget_const (Universal.init d))
-    (budget_natSucc (budget_comp_linear hquery hm)) (budget_const false)
-    (budget_comp_linear hstackOp hm)
-  exact (budget_ite (budget_optionIsSome (eCfg_state_budget hcfg)) hbr1 hbr2).of_enc_eq
-    fun _ => rfl
+        (stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2.readBit)).2) E
+      (encProd encNat encBool) fun q => (E q).length :=
+    (by space : ComputableInSpaceWithOutput (fun q : RecomputeStackState σ × StepEnv =>
+      let o := (stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2.readBit)).2
+      if o.isSome then (q.1.count - 1, if decide (q.1.count = 1) then decide (o ≠ some 0)
+        else q.1.found) else (q.1.count, q.1.found)) E (encProd encNat encBool)
+      fun q => (E q).length).of_enc_eq fun q => by
+        cases (stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2.readBit)).2 <;>
+          simp [NondeterministicQueryMachine.tickOpt, NondeterministicQueryMachine.tick]
+  space [recomputeStack, recomputeStackNext, recomputeStackStart, RecomputeStackState.answer]
 
 private theorem recomputeStack_size_le {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : CountingStackMachine σ) (d : Desc) {y : α → List Bool} {u : α → ℕ}

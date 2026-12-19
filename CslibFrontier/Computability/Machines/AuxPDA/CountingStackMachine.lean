@@ -123,6 +123,13 @@ theorem stackOpCode_injective : Function.Injective stackOpCode := by
 @[expose] def encStackOp : AuxPDA.StackOp BitStackSym ↪ List Bool :=
   ⟨fun op => encNat (stackOpCode op), encNat.injective.comp stackOpCode_injective⟩
 
+/-- Every encoded stack operation has bit-length at most `3`. -/
+theorem length_encStackOp_le (op : AuxPDA.StackOp BitStackSym) :
+    (encStackOp op).length ≤ 3 := by
+  cases op with
+  | stay | pop => decide
+  | push s => rcases s with _ | (_ | _) <;> decide
+
 /-- Canonical binary encoding of `Option BitStackSym` (top of stack), using silent option encoding
 (`none` as `[]`, `some x` as `true :: enc x`). -/
 abbrev encTopStack : Option BitStackSym ↪ List Bool :=

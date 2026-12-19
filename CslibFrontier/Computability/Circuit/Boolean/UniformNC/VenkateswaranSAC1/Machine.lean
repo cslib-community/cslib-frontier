@@ -135,10 +135,7 @@ public theorem length_eSacEval_le {B : ℕ} {s : SacEvalState} (h : SacBounded B
   have h9 := length_encNat_mono h.remDepth_le
   have h10 := length_encNat_mono h.pushWire_le
   have h11 := length_encNat_mono h.pushDepth_le
-  have hp : (encStackOp s.op).length ≤ 3 := by
-    cases s.op with
-    | stay | pop => decide
-    | push sym => rcases sym with _ | (_ | _) <;> decide
+  have hp := length_encStackOp_le s.op
   enc_len [eSacEval_apply, eSacEvalFields]
 
 /-! ### 2. Transition table and `sacEvalMachine` -/

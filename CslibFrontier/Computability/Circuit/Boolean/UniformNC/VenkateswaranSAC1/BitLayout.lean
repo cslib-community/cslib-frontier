@@ -413,10 +413,6 @@ public theorem sacInput_wireEnd {x : List Bool} {C : Circuit Unbounded.signature
 
 /-! ### 2. Little-endian bit decoding, MSB-first stack frames, and proof-tree potential -/
 
-private theorem ofBits_take_le (bs : List Bool) (j : ℕ) : ofBits (bs.take j) ≤ ofBits bs := by
-  conv_rhs => rw [← List.take_append_drop j bs, ofBits_append]
-  exact Nat.le_add_right _ _
-
 /-- Bounds on intermediate accumulator and power-of-two registers while reading `encNat w`. -/
 public theorem sacReadBits_bounds (w k : ℕ) (hk : k ≤ (encNat w).length) :
     ofBits ((encNat w).take k) ≤ w ∧ 2 ^ k ≤ 2 * (w + 1) := by
