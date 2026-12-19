@@ -54,10 +54,9 @@ without Sophos's `O(1)` trapdoor-permutation compression—in two models:
 * `Cslib.Crypto.Protocols.SSE.isQueryBounded_counterSSEPRFReduction`,
   `Cslib.Crypto.Protocols.SSE.eval_prfRealExperiment_counterSSEPRFReduction`,
   `Cslib.Crypto.Protocols.SSE.eval_prfIdealExperiment_counterSSEPRFReduction`,
-  `Cslib.Crypto.Protocols.SSE.counterPRFSSE_advantage_eq_prf_advantage`,
   `Cslib.Crypto.Protocols.SSE.counterPRFSSE_advantage_le_of_prf_queryBound`: exact two-world PRF
-  law equivalence, `A.numSteps` query bound, direct reduction equality, and query-only finite-type
-  forward-privacy transfer lemma (see `## Scope` and `#5293`).
+  law equivalence, `A.numSteps` query bound, and query-only finite-type forward-privacy transfer
+  lemma (see `## Scope` and `#5293`).
 * `Cslib.Crypto.Protocols.SSE.isQueryBounded_counterPRFCorrectnessAdv`,
   `Cslib.Crypto.Protocols.SSE.eval_prfRealExperiment_counterPRFCorrectnessAdv`,
   `Cslib.Crypto.Protocols.SSE.eval_prfIdealExperiment_counterPRFCorrectnessAdv`,
@@ -899,22 +898,6 @@ theorem eval_prfIdealExperiment_counterSSEPRFReduction {W Id Tag Mask : Type}
   rw [hreal, sseRealTranscript_counterIdealSSE_eq_ideal]
   rfl
 
-/-- **Direct finite-PRF forward-privacy reduction equality for `counterPRFSSE`**: whenever
-`A.numSteps ≤ C`, the forward-private simulation advantage of `A` against `counterPRFSSE codec C F`
-(relative to `counterSSESimulator codec`) equals the exact PRF distinguishing advantage of the
-explicit `A.numSteps`-query distinguisher `counterSSEPRFReduction codec C A`. -/
-theorem counterPRFSSE_advantage_eq_prf_advantage {Key W Id Tag Mask : Type}
-    [Fintype Key] [Nonempty Key] [Fintype W] [DecidableEq W] [DecidableEq Id]
-    [DecidableEq Tag] [Fintype Tag] [Nonempty Tag] [AddCommGroup Mask] [Fintype Mask]
-    (codec : PayloadCodec Id Mask) (C : ℕ) (F : Key → (W × Fin C) → (Tag × Mask))
-    (A : SSEAdversary W Id Unit (CounterEntry Tag Mask) (List (CounterToken Tag Mask)))
-    (hsteps : A.numSteps ≤ C) :
-    Game.advantage (sseRealGame (counterPRFSSE codec C F) A)
-      (sseIdealGame (counterForwardLeakage W Id) (counterSSESimulator codec) A) =
-      PRF.advantage F (counterSSEPRFReduction codec C A) := by
-  rw [PRF.advantage, eval_prfRealExperiment_counterSSEPRFReduction codec C F A,
-    eval_prfIdealExperiment_counterSSEPRFReduction codec C A hsteps]
-
 /-- **Query-only finite-type forward-privacy transfer lemma for `counterPRFSSE`** (not a uniform
 PPT computational security theorem; uniform PPT machine-time certification is tracked in `#5293`):
 if every computationally unbounded (time-unbounded) `A.numSteps`-query adaptive `PRF.Adversary`
@@ -933,7 +916,8 @@ theorem counterPRFSSE_advantage_le_of_prf_queryBound {Key W Id Tag Mask : Type}
       B.IsQueryBounded A.numSteps → PRF.advantage F B ≤ ε) :
     Game.advantage (sseRealGame (counterPRFSSE codec C F) A)
       (sseIdealGame (counterForwardLeakage W Id) (counterSSESimulator codec) A) ≤ ε := by
-  rw [counterPRFSSE_advantage_eq_prf_advantage codec C F A hsteps]
+  rw [← eval_prfRealExperiment_counterSSEPRFReduction codec C F A,
+    ← eval_prfIdealExperiment_counterSSEPRFReduction codec C A hsteps]
   exact hprf (counterSSEPRFReduction codec C A) (isQueryBounded_counterSSEPRFReduction codec C A)
 
 /-! ### Finite-PRF Correctness Bound for `counterPRFSSE` -/
