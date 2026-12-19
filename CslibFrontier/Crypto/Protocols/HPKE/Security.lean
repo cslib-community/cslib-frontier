@@ -553,21 +553,21 @@ private example :
           return ⟨m₀, m₁, [], [], []⟩
         guess := fun _ _ _ => pure false }
     (2 * (1 : ℝ≥0) * ((6 : ℝ≥0)⁻¹) < 1) ∧
-      Experiment.advantage (hpkeBaseIndCca2Exp E ks aead (fun _ _ => true) A false)
-          (hpkeBaseIndCca2Exp E ks aead (fun _ _ => true) A true) ≤
+      Experiment.advantage (hpkeBaseIndCca2Experiment E ks aead (fun _ _ => true) A false)
+          (hpkeBaseIndCca2Experiment E ks aead (fun _ _ => true) A true) ≤
         2 * Experiment.advantage
-            (kemIndCcaExp E sampleSS (hpkeBaseKemRed ks aead (fun _ _ => true) 16 A) false)
-            (kemIndCcaExp E sampleSS (hpkeBaseKemRed ks aead (fun _ _ => true) 16 A) true) +
+            (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead (fun _ _ => true) 16 A) false)
+            (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead (fun _ _ => true) 16 A) true) +
           2 * (1 : ℝ≥0) * ((6 : ℝ≥0)⁻¹) +
           2 * Experiment.advantage
-            (kdfPrfExp ks sampleSS sampleKN
+            (kdfPrfExperiment ks sampleSS sampleKN
               (hpkeBaseKdfRed E ks aead (fun _ _ => true) 49 A) false)
-            (kdfPrfExp ks sampleSS sampleKN
+            (kdfPrfExperiment ks sampleSS sampleKN
               (hpkeBaseKdfRed E ks aead (fun _ _ => true) 49 A) true) +
           Experiment.advantage
-            (aeadIndCcaExp aead sampleKN (fun _ _ => true)
+            (aeadIndCcaExperiment aead sampleKN (fun _ _ => true)
               (hpkeBaseAeadRed E ks sampleKN aead 16 A) false)
-            (aeadIndCcaExp aead sampleKN (fun _ _ => true)
+            (aeadIndCcaExperiment aead sampleKN (fun _ _ => true)
               (hpkeBaseAeadRed E ks sampleKN aead 16 A) true) := by
   refine ⟨by norm_num, ?_⟩
   have hEnc : ∀ keys ∈ (ProbComp.eval toyDHKEM.toWordKEM.keyGen).support, ∀ c,
@@ -612,26 +612,26 @@ private example :
           return ⟨m₀, m₁, [], [], []⟩
         guess := fun _ _ _ => pure false }
     (2 * (1 : ℝ≥0) * ((6 : ℝ≥0)⁻¹) < 1) ∧
-      Experiment.advantage (hpkeAuthIndCca2Exp K ks aead (fun _ _ => true) A false)
-          (hpkeAuthIndCca2Exp K ks aead (fun _ _ => true) A true) ≤
+      Experiment.advantage (hpkeAuthIndCca2Experiment K ks aead (fun _ _ => true) A false)
+          (hpkeAuthIndCca2Experiment K ks aead (fun _ _ => true) A true) ≤
         2 * Experiment.advantage
-            (authKemInsiderCcaExp K sampleSS
+            (authKemInsiderCcaExperiment K sampleSS
               (hpkeAuthKemRed ks aead (fun _ _ => true) 16 16 A) false)
-            (authKemInsiderCcaExp K sampleSS
+            (authKemInsiderCcaExperiment K sampleSS
               (hpkeAuthKemRed ks aead (fun _ _ => true) 16 16 A) true) +
           2 * (1 : ℝ≥0) * ((6 : ℝ≥0)⁻¹) +
           2 * Experiment.advantage
-            (kdfPrfExp ks sampleSS sampleKN
+            (kdfPrfExperiment ks sampleSS sampleKN
               (hpkeBaseKdfRed K.toEffectiveKEM ks aead (fun _ _ => true) 49
                 (hpkeAuthToBaseAdv 16 A)) false)
-            (kdfPrfExp ks sampleSS sampleKN
+            (kdfPrfExperiment ks sampleSS sampleKN
               (hpkeBaseKdfRed K.toEffectiveKEM ks aead (fun _ _ => true) 49
                 (hpkeAuthToBaseAdv 16 A)) true) +
           Experiment.advantage
-            (aeadIndCcaExp aead sampleKN (fun _ _ => true)
+            (aeadIndCcaExperiment aead sampleKN (fun _ _ => true)
               (hpkeBaseAeadRed K.toEffectiveKEM ks sampleKN aead 16
                 (hpkeAuthToBaseAdv 16 A)) false)
-            (aeadIndCcaExp aead sampleKN (fun _ _ => true)
+            (aeadIndCcaExperiment aead sampleKN (fun _ _ => true)
               (hpkeBaseAeadRed K.toEffectiveKEM ks sampleKN aead 16
                 (hpkeAuthToBaseAdv 16 A)) true) := by
   refine ⟨by norm_num, ?_⟩
@@ -673,23 +673,23 @@ private example :
       { choose := fun _ _ => pure ⟨List.replicate 8 false, [], [], []⟩
         forge := fun _ enc ct => pure ⟨enc, [], [], ct⟩ }
     K.Correct ∧
-      Experiment.succProbability (hpkeAuthSenderAuthExp K ks aead A) ≤
+      Experiment.succProbability (hpkeAuthSenderAuthExperiment K ks aead A) ≤
         Experiment.advantage
-            (authKemOutsiderAuthExp K sampleSS (hpkeAuthSenderKemRed ks aead 16 A) false)
-            (authKemOutsiderAuthExp K sampleSS (hpkeAuthSenderKemRed ks aead 16 A) true) +
+            (authKemOutsiderAuthExperiment K sampleSS (hpkeAuthSenderKemRed ks aead 16 A) false)
+            (authKemOutsiderAuthExperiment K sampleSS (hpkeAuthSenderKemRed ks aead 16 A) true) +
           Experiment.advantage
-            (kdfPrfExp ks sampleSS sampleKN (hpkeAuthSenderKdfRedSame K aead 49 A) false)
-            (kdfPrfExp ks sampleSS sampleKN (hpkeAuthSenderKdfRedSame K aead 49 A) true) +
+            (kdfPrfExperiment ks sampleSS sampleKN (hpkeAuthSenderKdfRedSame K aead 49 A) false)
+            (kdfPrfExperiment ks sampleSS sampleKN (hpkeAuthSenderKdfRedSame K aead 49 A) true) +
           Experiment.advantage
-            (kdfPrfExp ks sampleSS sampleKN
+            (kdfPrfExperiment ks sampleSS sampleKN
               (hpkeAuthSenderKdfRedFresh K ks sampleSS aead 49 A) false)
-            (kdfPrfExp ks sampleSS sampleKN
+            (kdfPrfExperiment ks sampleSS sampleKN
               (hpkeAuthSenderKdfRedFresh K ks sampleSS aead 49 A) true) +
           Experiment.succProbability
-            (aeadIntCtxtExp aead sampleKN (hpkeAuthSenderAeadRedSame K A)) +
-          Experiment.succProbability (aeadFreshIntCtxtExp aead sampleKN
+            (aeadIntCtxtExperiment aead sampleKN (hpkeAuthSenderAeadRedSame K A)) +
+          Experiment.succProbability (aeadFreshIntCtxtExperiment aead sampleKN
             (hpkeAuthSenderAeadRedDiffInfo K sampleKN aead A)) +
-          Experiment.succProbability (aeadFreshIntCtxtExp aead sampleKN
+          Experiment.succProbability (aeadFreshIntCtxtExperiment aead sampleKN
             (hpkeAuthSenderAeadRedFreshEnc K ks sampleSS aead A)) := by
   refine ⟨dhkemToWordAuthKEM_correct toyDHKEM (by decide), ?_⟩
   refine hpkeAuth_senderAuth_adv_le toyDHKEM.toWordAuthKEM

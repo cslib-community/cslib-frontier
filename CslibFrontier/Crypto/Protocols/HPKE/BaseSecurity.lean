@@ -41,9 +41,11 @@ RFC 9180 `DHKEM`/`HPKESuiteParams` instantiations are built on top of this modul
 * `Cslib.Crypto.Protocols.HPKE.HPKEBaseChoice`, `Cslib.Crypto.Protocols.HPKE.HPKEBaseQuery`,
   `Cslib.Crypto.Protocols.HPKE.HPKEBaseCCAAdv`, `Cslib.Crypto.Protocols.HPKE.AEADChoice`,
   `Cslib.Crypto.Protocols.HPKE.AEADCCAAdv`: word-level Base-mode HPKE and AEAD CCA2 records.
-* `Cslib.Crypto.Protocols.HPKE.hpkeBaseIndCca2Exp`, `Cslib.Crypto.Protocols.HPKE.kemIndCcaExp`,
-  `Cslib.Crypto.Protocols.HPKE.kdfPrfExp`, `Cslib.Crypto.Protocols.HPKE.aeadIndCcaExp`:
-  Base-mode HPKE, KEM-CCA, KDF-PRF, and AEAD-CCA experiments.
+* `Cslib.Crypto.Protocols.HPKE.hpkeBaseIndCca2Experiment`,
+  `Cslib.Crypto.Protocols.HPKE.kemIndCcaExperiment`,
+  `Cslib.Crypto.Protocols.HPKE.kdfPrfExperiment`,
+  `Cslib.Crypto.Protocols.HPKE.aeadIndCcaExperiment`:
+  Base-mode HPKE, KEM-CCA, KDF-PRF, and AEAD-CCA benchmark security experiments.
 * `Cslib.Crypto.Protocols.HPKE.hpkeBaseKemRed`, `Cslib.Crypto.Protocols.HPKE.hpkeBaseKdfRed`,
   `Cslib.Crypto.Protocols.HPKE.hpkeBaseAeadRed`: explicit Base-mode reductions.
 
@@ -186,7 +188,7 @@ challenge tuple `(enc*, info*, aad*, ct*)`. -/
 samples `(pk, sk) ← E.keyGen`, runs Phase 1 against `hpkeBasePhase1Oracle`, checks `valid`, seals
 `if bit then msg₁ else msg₀` using `E.encaps pk`, `ks`, and `aead.encrypt`, and runs Phase 2
 against `hpkeBasePhase2Oracle`. -/
-@[expose] noncomputable def hpkeBaseIndCca2Exp
+@[expose] noncomputable def hpkeBaseIndCca2Experiment
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -203,9 +205,10 @@ against `hpkeBasePhase2Oracle`. -/
   else
     return false
 
-/-- **KEM `IND-CCA` experiment** (extending `Cslib.Crypto.KEM.cpaExperiment` with a decapsulation
-oracle rejecting the challenge ciphertext `enc*`). -/
-@[expose] noncomputable def kemIndCcaExp
+/-- **KEM `IND-CCA` benchmark security game** (not a reduction): extends
+`Cslib.Crypto.KEM.cpaExperiment` with a decapsulation oracle rejecting the challenge ciphertext
+`enc*`. -/
+@[expose] noncomputable def kemIndCcaExperiment
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleSS : ProbComp (List Bool))
     (D : KEM.Challenge (List Bool) (List Bool) (List Bool) → FunctionOracleComp Unit Bool)
@@ -217,10 +220,10 @@ oracle rejecting the challenge ciphertext `enc*`). -/
     if req.2 == encOut.1 then pure []
     else pure (encSilentOption encBits (E.decaps keys.2 req.2))
 
-/-- **KDF `PRF` experiment**: in world `false` answers query `info` with
-`encProd encBits encBits (ks ss info)` for `ss ← sampleSS`; in world `true` answers via a lazy
+/-- **KDF `PRF` benchmark security game** (not a reduction): in world `false` answers query `info`
+with `encProd encBits encBits (ks ss info)` for `ss ← sampleSS`; in world `true` answers via a lazy
 random table `cachedSamplerOracle` over `encProd encBits encBits <$> sampleKN`. -/
-@[expose] noncomputable def kdfPrfExp
+@[expose] noncomputable def kdfPrfExperiment
     (ks : List Bool → List Bool → List Bool × List Bool)
     (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
     (D : FunctionOracleComp Unit Bool) (bit : Bool) : Experiment :=
@@ -232,10 +235,10 @@ random table `cachedSamplerOracle` over `encProd encBits encBits <$> sampleKN`. 
     let ss ← sampleSS
     D.run fun req => pure (encProd encBits encBits (ks ss req.2))
 
-/-- **One-time nonce-based AEAD `IND-CCA2` experiment**: draws `(k*, n*) ← sampleKN`, runs
-`A.choose`, encrypts `if bit then msg₁ else msg₀`, and runs `A.guess` against a Phase-2 decryption
-oracle rejecting `(aad*, ct*)`. -/
-@[expose] noncomputable def aeadIndCcaExp
+/-- **One-time nonce-based AEAD `IND-CCA2` benchmark security game** (not a reduction): draws
+`(k*, n*) ← sampleKN`, runs `A.choose`, encrypts `if bit then msg₁ else msg₀`, and runs `A.guess`
+against a Phase-2 decryption oracle rejecting `(aad*, ct*)`. -/
+@[expose] noncomputable def aeadIndCcaExperiment
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKN : ProbComp (List Bool × List Bool))
     (valid : List Bool → List Bool → Bool) (A : AEADCCAAdv) (bit : Bool) : Experiment := do
@@ -552,10 +555,11 @@ private theorem eval_kemIndCcaExp_false
     (valid : List Bool → List Bool → Bool) {ssLen : ℕ}
     (hSSLen : ∀ sk c ss, E.decaps sk c = some ss → ss.length ≤ ssLen)
     (A : HPKEBaseCCAAdv) :
-    ProbComp.eval (kemIndCcaExp E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false) =
+    ProbComp.eval (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false) =
       (PMF.uniformOfFintype Bool).bind fun b =>
-        (ProbComp.eval (hpkeBaseIndCca2Exp E ks aead valid A b)).map fun g => g ^^ b := by
-  simp only [kemIndCcaExp, hpkeBaseKemRed, hpkeBaseIndCca2Exp, Bool.false_eq_true, ↓reduceIte,
+        (ProbComp.eval (hpkeBaseIndCca2Experiment E ks aead valid A b)).map fun g => g ^^ b := by
+  simp only [kemIndCcaExperiment, hpkeBaseKemRed, hpkeBaseIndCca2Experiment,
+    Bool.false_eq_true, ↓reduceIte,
     ProbOracleComp.eval_run_eq_evalWith, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
     ProbOracleComp.evalWith_sumHandler_unifOracle_sample,
     ProbOracleComp.evalWith_interpret_sumHandler, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -644,10 +648,10 @@ private theorem eval_kemIndCcaExp_true
     (valid : List Bool → List Bool → Bool) {ssLen : ℕ}
     (hSSLen : ∀ sk c ss, E.decaps sk c = some ss → ss.length ≤ ssLen)
     (A : HPKEBaseCCAAdv) :
-    ProbComp.eval (kemIndCcaExp E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) =
+    ProbComp.eval (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) =
       (PMF.uniformOfFintype Bool).bind fun b =>
         (ProbComp.eval (baseHybrid1All E sampleSS ks aead valid A b)).map fun g => g ^^ b := by
-  simp only [kemIndCcaExp, hpkeBaseKemRed, baseHybrid1All, ↓reduceIte,
+  simp only [kemIndCcaExperiment, hpkeBaseKemRed, baseHybrid1All, ↓reduceIte,
     ProbOracleComp.eval_run_eq_evalWith, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
     ProbOracleComp.evalWith_sumHandler_unifOracle_sample,
     ProbOracleComp.evalWith_interpret_sumHandler, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -779,11 +783,11 @@ private theorem eval_kdfPrfExp_false
     (valid : List Bool → List Bool → Bool) {knCap : ℕ}
     (hKnCap : ∀ ss info, (encProd encBits encBits (ks ss info)).length ≤ knCap)
     (A : HPKEBaseCCAAdv) :
-    ProbComp.eval (kdfPrfExp ks sampleSS sampleKN
+    ProbComp.eval (kdfPrfExperiment ks sampleSS sampleKN
         (hpkeBaseKdfRed E ks aead valid knCap A) false) =
       (PMF.uniformOfFintype Bool).bind fun b =>
         (ProbComp.eval (baseHybrid1 E sampleSS ks aead valid A b)).map fun g => g ^^ b := by
-  simp only [kdfPrfExp, hpkeBaseKdfRed, baseHybrid1, Bool.false_eq_true, ↓reduceIte,
+  simp only [kdfPrfExperiment, hpkeBaseKdfRed, baseHybrid1, Bool.false_eq_true, ↓reduceIte,
     ProbOracleComp.eval_run_eq_evalWith, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
     ProbOracleComp.evalWith_sumHandler_unifOracle_sample,
     ProbOracleComp.evalWith_interpret_sumHandler, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -967,12 +971,12 @@ private theorem eval_kdfPrfExp_true
       (encProd encBits encBits kn).length ≤ knCap)
     (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad)
     (A : HPKEBaseCCAAdv) :
-    ProbComp.eval (kdfPrfExp ks sampleSS sampleKN
+    ProbComp.eval (kdfPrfExperiment ks sampleSS sampleKN
         (hpkeBaseKdfRed E ks aead valid knCap A) true) =
       (PMF.uniformOfFintype Bool).bind fun b =>
-        (ProbComp.eval (aeadIndCcaExp aead sampleKN valid
+        (ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
           (hpkeBaseAeadRed E ks sampleKN aead pad A) b)).map fun g => g ^^ b := by
-  simp only [kdfPrfExp, hpkeBaseKdfRed, aeadIndCcaExp, hpkeBaseAeadRed, ↓reduceIte,
+  simp only [kdfPrfExperiment, hpkeBaseKdfRed, aeadIndCcaExperiment, hpkeBaseAeadRed, ↓reduceIte,
     ProbComp.eval_map, ProbOracleComp.eval_runState, runWith_norm, eval_cachedSamplerOracle,
     ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind, PMF.bind_bind,
     PMF.pure_bind, decAeadRedState.decode_enc]
@@ -1050,31 +1054,33 @@ theorem hpkeBase_indCca2_adv_le
     (hKnSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
       (encProd encBits encBits kn).length ≤ knCap)
     (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad) :
-    Experiment.advantage (hpkeBaseIndCca2Exp E ks aead valid A false)
-        (hpkeBaseIndCca2Exp E ks aead valid A true) ≤
+    Experiment.advantage (hpkeBaseIndCca2Experiment E ks aead valid A false)
+        (hpkeBaseIndCca2Experiment E ks aead valid A true) ≤
       2 * Experiment.advantage
-          (kemIndCcaExp E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false)
-          (kemIndCcaExp E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) +
+          (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false)
+          (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) +
         2 * (q₁ : ℝ≥0) * γ +
         2 * Experiment.advantage
-          (kdfPrfExp ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) false)
-          (kdfPrfExp ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) true) +
+          (kdfPrfExperiment ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) false)
+          (kdfPrfExperiment ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) true) +
         Experiment.advantage
-          (aeadIndCcaExp aead sampleKN valid (hpkeBaseAeadRed E ks sampleKN aead pad A) false)
-          (aeadIndCcaExp aead sampleKN valid (hpkeBaseAeadRed E ks sampleKN aead pad A) true) := by
+          (aeadIndCcaExperiment aead sampleKN valid
+            (hpkeBaseAeadRed E ks sampleKN aead pad A) false)
+          (aeadIndCcaExperiment aead sampleKN valid
+            (hpkeBaseAeadRed E ks sampleKN aead pad A) true) := by
   have hHop1 :
-      Experiment.advantage (hpkeBaseIndCca2Exp E ks aead valid A false)
-          (hpkeBaseIndCca2Exp E ks aead valid A true) ≤
+      Experiment.advantage (hpkeBaseIndCca2Experiment E ks aead valid A false)
+          (hpkeBaseIndCca2Experiment E ks aead valid A true) ≤
         2 * Experiment.advantage
-            (kemIndCcaExp E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false)
-            (kemIndCcaExp E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) +
+            (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false)
+            (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) +
           Experiment.advantage (baseHybrid1All E sampleSS ks aead valid A false)
             (baseHybrid1All E sampleSS ks aead valid A true) := by
     simp only [Experiment.advantage,
       eval_kemIndCcaExp_false E hCorr sampleSS ks aead valid hSSLen A,
       eval_kemIndCcaExp_true E sampleSS ks aead valid hSSLen A]
     exact Game.advantage_le_two_mul_uniform_bool_xor
-      (fun b => ProbComp.eval (hpkeBaseIndCca2Exp E ks aead valid A b))
+      (fun b => ProbComp.eval (hpkeBaseIndCca2Experiment E ks aead valid A b))
       (fun b => ProbComp.eval (baseHybrid1All E sampleSS ks aead valid A b))
   have hHop15 :
       Experiment.advantage (baseHybrid1All E sampleSS ks aead valid A false)
@@ -1100,32 +1106,34 @@ theorem hpkeBase_indCca2_adv_le
       Experiment.advantage (baseHybrid1 E sampleSS ks aead valid A false)
           (baseHybrid1 E sampleSS ks aead valid A true) ≤
         2 * Experiment.advantage
-            (kdfPrfExp ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) false)
-            (kdfPrfExp ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) true) +
+            (kdfPrfExperiment ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) false)
+            (kdfPrfExperiment ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) true) +
           Experiment.advantage
-            (aeadIndCcaExp aead sampleKN valid
+            (aeadIndCcaExperiment aead sampleKN valid
               (hpkeBaseAeadRed E ks sampleKN aead pad A) false)
-            (aeadIndCcaExp aead sampleKN valid
+            (aeadIndCcaExperiment aead sampleKN valid
               (hpkeBaseAeadRed E ks sampleKN aead pad A) true) := by
     simp only [Experiment.advantage,
       eval_kdfPrfExp_false E sampleSS sampleKN ks aead valid hKnCap A,
       eval_kdfPrfExp_true E sampleSS sampleKN ks aead valid hKnSupp hPtLen A]
     exact Game.advantage_le_two_mul_uniform_bool_xor
       (fun b => ProbComp.eval (baseHybrid1 E sampleSS ks aead valid A b))
-      (fun b => ProbComp.eval (aeadIndCcaExp aead sampleKN valid
+      (fun b => ProbComp.eval (aeadIndCcaExperiment aead sampleKN valid
         (hpkeBaseAeadRed E ks sampleKN aead pad A) b))
   calc _ ≤ _ := hHop1
     _ ≤ 2 * Experiment.advantage
-            (kemIndCcaExp E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false)
-            (kemIndCcaExp E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) +
+            (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) false)
+            (kemIndCcaExperiment E sampleSS (hpkeBaseKemRed ks aead valid ssLen A) true) +
           (2 * (q₁ : ℝ≥0) * γ +
             (2 * Experiment.advantage
-              (kdfPrfExp ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) false)
-              (kdfPrfExp ks sampleSS sampleKN (hpkeBaseKdfRed E ks aead valid knCap A) true) +
+              (kdfPrfExperiment ks sampleSS sampleKN
+                (hpkeBaseKdfRed E ks aead valid knCap A) false)
+              (kdfPrfExperiment ks sampleSS sampleKN
+                (hpkeBaseKdfRed E ks aead valid knCap A) true) +
             Experiment.advantage
-              (aeadIndCcaExp aead sampleKN valid
+              (aeadIndCcaExperiment aead sampleKN valid
                 (hpkeBaseAeadRed E ks sampleKN aead pad A) false)
-              (aeadIndCcaExp aead sampleKN valid
+              (aeadIndCcaExperiment aead sampleKN valid
                 (hpkeBaseAeadRed E ks sampleKN aead pad A) true))) :=
         add_le_add le_rfl (hHop15.trans (add_le_add le_rfl hHop2))
     _ = _ := by ring
