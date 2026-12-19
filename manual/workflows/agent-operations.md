@@ -232,7 +232,8 @@ python3 scripts/tender_report.py --actions
 This read-only view batches GraphQL checks for up to 40 PRs per call. Use one row per non-draft
 head to assign work. The owner column names the author, reviewer, hold owner or responsible role.
 Check unresolved requests even when an author replied. A missing or incomplete check snapshot
-requires a live check. `--actions --json` retains the underlying sections and full hold history.
+requires a live check. `--actions --json` retains the detailed sections, including expired holds.
+See the PR timeline for released holds.
 Omit `--actions` for the detailed report.
 
 Start source checks alongside ordinary review once the statement and locator stabilize. Group

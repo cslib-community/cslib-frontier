@@ -961,12 +961,16 @@ def next_actions(gh: gr.GitHub, report: dict, analyses: list[Analysis],
         claims = a.active_claims(now)
         holds = [h for h in a.holds if h.state(now) == "active"]
         waiting = groups["depends"].get(n, {}).get("waiting", [])
-        request = next(iter(open_requests(a)), None)
+        requests = open_requests(a)
+        unanswered = next((v for v in requests
+                           if request_unanswered(a.pr, events[n], a.posts, v)), None)
+        request = unanswered or (requests[-1] if requests else None)
         removed = a.at_head and any(
             event.get("event") == "removed_from_merge_queue" and event.get("created_at")
             and gr.parse_time(event["created_at"]) >= a.approval.post.when
             for event in events[n])
         flags = [*waiting, *status.get("failed_other", []), *a.notes]
+        flags.extend(link(v.post, "Open request") for v in requests if v is not request)
         flags.extend(f"{h.owner} until {gr.fmt_time(h.expires)}" for h in holds)
         flags.extend(f"{c.by} until {gr.fmt_time(c.expires)}" for c in claims)
         for key in ("blocked", "review_deferred", "needs_check"):
@@ -986,7 +990,7 @@ def next_actions(gh: gr.GitHub, report: dict, analyses: list[Analysis],
             action, owner = "Arrange takeover", "coordinator"
         elif request:
             url = request.post.url
-            if request_unanswered(a.pr, events[n], a.posts, request):
+            if unanswered:
                 action = "Answer review"
             else:
                 action, owner = "Check response", request.reviewer or request.post.author

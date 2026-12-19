@@ -393,6 +393,16 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(rows[2]["owner"], "rev")
         self.assertIn("Check replay", tr.render_actions(report))
 
+    def test_new_request_after_author_response(self):
+        request = f"**REQUEST_CHANGES** at {sha(1)} by rev"
+        events = [comment(request, 5), comment("Updated", 10, login="author"), comment(request, 17)]
+        gh = fake_github(routes([pr(1)], {1: events}))
+        with mock.patch.object(tr, "action_status", return_value={}):
+            row, = tr.build_report(gh, NOW, actions=True)["actions"]
+        self.assertEqual((row["action"], row["owner"]), ("Answer review", "author"))
+        self.assertEqual((row["url"], row["age"]), ("https://x/c/17", "7h"))
+        self.assertIn("https://x/c/5", str(row["flags"]))
+
     def test_batch_rejects_moved_incomplete_and_unavailable_heads(self):
         analyses = [tr.analyze(pr(n), [], lambda _: True) for n in range(1, 42)]
         check = {"name": "ci-checks", "status": "COMPLETED", "conclusion": "SUCCESS",
