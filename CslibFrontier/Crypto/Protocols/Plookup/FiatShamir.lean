@@ -39,23 +39,30 @@ list-memoized random-oracle model:
    proves zero-error completeness conditioned on nonzero round-1 grand-product denominators, and
    unconditional statistical completeness in `Game.advantage` against `PMF.pure true` within
    `(2 * (d + 1) + 1) / q` starting from the empty RO cache.
-3. **`Q`-query algebraic / known-polynomial ROM soundness (`FSPlookupAlgQuery`, `FSPlookupAlgProof`,
-   `fsPlookupAlgHandler`, `fsPlookupAlgHandler_strip_eq_memoize`,
-   `fsPlookupKZGEscapeGame_advantage_le`, `fsPlookupKZGCheatGame_advantage_le`)**:
-   models a `Q`-query algebraic ROM prover whose RO queries carry degree-bounded SRS polynomials
-   stripped down to KZG commitments `kzgCommit srs` before memoized lookup (identical in output and
-   commitment-cache law to commitment-keyed `memoize`). Proves that for every `Q`-query prover,
-   the non-interactive soundness escape probability (accepting an invalid lookup without extracting
-   a shifted trapdoor via `plookupKZGExtract` or witnessing a KZG commitment collision) is at most
+3. **`Q`-query algebraic / known-polynomial ROM soundness (`DegBoundPoly`, `FSPlookupAlgQuery`,
+   `FSPlookupAlgProof`, `FSPlookupAlgRecord`, `fsPlookupAlgHandler`,
+   `fsPlookupAlgHandler_strip_eq_memoize`, `exists_kzgCommit_collision_of_hasProofCommitCollision`,
+   `exists_trapdoor_annihilator_of_hasProofCommitCollision`, `fsPlookupKZGEscapeGame_advantage_le`,
+   `fsPlookupKZGCheatGame_advantage_le`)**:
+   models a `Q`-query algebraic ROM prover whose RO queries and output proofs carry polynomials
+   structurally degree-bounded by `≤ tSrs` (`DegBoundPoly tSrs F`), stripped down to KZG commitments
+   `kzgCommit srs` before memoized lookup (identical in output and commitment-cache law to
+   commitment-keyed `memoize`). Because degree `≤ tSrs` is enforced on every query, any
+   `HasProofCommitCollision` yields two distinct degree-`≤ tSrs` polynomials with equal KZG
+   commitments and therefore a nonzero degree-`≤ tSrs` polynomial annihilating the SRS trapdoor `τ`.
+   Proves that for every `Q`-query prover, the non-interactive soundness escape probability
+   (accepting an invalid lookup without extracting a shifted trapdoor via `plookupKZGExtract` or
+   witnessing a degree-`≤ tSrs` KZG commitment collision) is at most
    `(Q + 3) * max (4 * d + 4) (3 * tSrs + 1) / q` in canonical `Game.advantage` (`ℝ≥0`), and
    decomposes total cheating advantage into this ROM escape bound plus the
    trapdoor-extraction-or-commitment-collision advantage.
-4. **Checked weak-Fiat–Shamir soundness-failure witness (`WeakFSPlookupQuery`,
-   `weakFSPlookupKZGVerifyROM`, `weakFSForgeProver`, `weakFSPlookupKZG_forge_advantage_eq_one`)**:
+4. **Checked weak-Fiat–Shamir soundness-failure witness (`WeakFSPlookupQuery`, `WeakFSChallenges`,
+   `weakFSPlookupKZGChalROM`, `weakFSPlookupKZGVerifyROM`, `weakFSForgeProver`,
+   `weakFSPlookupKZG_forge_advantage_eq_one`)**:
    when the prover commitments `(c₁, c₂, c₃)` are omitted from the Fiat–Shamir transcript deriving
    `(β, γ, v, ζ)`, constructs an explicit 3-query degree-`≤ 1` forging prover that passes all 10
-   honest KZG openings and `plookupCheckEq` on an out-of-table witness with exact
-   `Game.advantage = 1` and zero trapdoor extraction.
+   honest KZG openings and `plookupCheckEq` on an out-of-table witness while `plookupKZGExtract`
+   returns `none`, giving exact `Game.advantage = 1` in `weakFSPlookupKZGCheatGame`.
 
 ## Scope
 
@@ -63,11 +70,13 @@ list-memoized random-oracle model:
   `#13158` Item 3; it does not claim a computational PPT `q`-SDH reduction for arbitrary
   non-algebraic bit-string provers (cf. `CslibFrontier.Crypto.Protocols.Plookup.AGM` for the
   interactive strict-PPT AGM-to-`QSDHHard` reduction).
-* In `fsPlookupAlgHandler`, queries carry explicit polynomials whose KZG commitments serve as the
-  sole memoization lookup key (`fsPlookupAlgHandler_strip_eq_memoize`); a query that hits an
-  existing commitment key with a different polynomial triggers `HasProofCommitCollision`, which
-  yields an explicit KZG commitment collision `p₁ ≠ p₂ ∧ kzgCommit srs p₁ = kzgCommit srs p₂`
-  (`exists_kzgCommit_collision_of_hasProofCommitCollision`).
+* In `fsPlookupAlgHandler`, queries carry explicit `DegBoundPoly tSrs F` polynomials whose KZG
+  commitments serve as the sole memoization lookup key (`fsPlookupAlgHandler_strip_eq_memoize`); a
+  query that hits an existing commitment key with a different polynomial triggers
+  `HasProofCommitCollision`, which yields distinct degree-`≤ tSrs` polynomials with equal KZG
+  commitments (`exists_kzgCommit_collision_of_hasProofCommitCollision`) and a nonzero
+  degree-`≤ tSrs` polynomial vanishing at the SRS trapdoor `τ`
+  (`exists_trapdoor_annihilator_of_hasProofCommitCollision`).
 * Zero-knowledge blinding and multi-point KZG batching are out of scope.
 
 ## Main definitions
@@ -77,14 +86,18 @@ list-memoized random-oracle model:
   `Cslib.Crypto.Protocols.Plookup.fsPlookupKZGProveROM`,
   `Cslib.Crypto.Protocols.Plookup.fsPlookupKZGCompleteGame`: commitment-keyed Fiat–Shamir ROM
   queries, non-interactive proof, verifier, honest prover, and completeness game.
-* `Cslib.Crypto.Protocols.Plookup.FSPlookupAlgQuery`,
+* `Cslib.Crypto.Protocols.Plookup.DegBoundPoly`,
+  `Cslib.Crypto.Protocols.Plookup.FSPlookupAlgQuery`,
   `Cslib.Crypto.Protocols.Plookup.FSPlookupAlgProof`,
+  `Cslib.Crypto.Protocols.Plookup.FSPlookupAlgRecord`,
   `Cslib.Crypto.Protocols.Plookup.fsPlookupAlgHandler`,
   `Cslib.Crypto.Protocols.Plookup.fsPlookupKZGCheatGame`,
   `Cslib.Crypto.Protocols.Plookup.fsPlookupKZGEscapeGame`,
-  `Cslib.Crypto.Protocols.Plookup.fsPlookupKZGExtractOrCollGame`: algebraic `Q`-query ROM
-  interface and soundness / escape / extraction-or-collision games.
+  `Cslib.Crypto.Protocols.Plookup.fsPlookupKZGExtractOrCollGame`: degree-bounded algebraic
+  `Q`-query ROM interface and soundness / escape / extraction-or-collision games.
 * `Cslib.Crypto.Protocols.Plookup.WeakFSPlookupQuery`,
+  `Cslib.Crypto.Protocols.Plookup.WeakFSChallenges`,
+  `Cslib.Crypto.Protocols.Plookup.weakFSPlookupKZGChalROM`,
   `Cslib.Crypto.Protocols.Plookup.weakFSPlookupKZGVerifyROM`,
   `Cslib.Crypto.Protocols.Plookup.weakFSForgeProver`,
   `Cslib.Crypto.Protocols.Plookup.weakFSPlookupKZGCheatGame`: weak Fiat–Shamir verifier and
@@ -96,13 +109,15 @@ list-memoized random-oracle model:
   `Cslib.Crypto.Protocols.Plookup.fsPlookupKZG_complete_rom_advantage_le`: zero-error
   denominator-guarded completeness and statistical `Game.advantage` completeness bound.
 * `Cslib.Crypto.Protocols.Plookup.fsPlookupAlgHandler_strip_eq_memoize`,
-  `Cslib.Crypto.Protocols.Plookup.exists_kzgCommit_collision_of_hasProofCommitCollision`:
-  commitment-only RO equivalence and commitment-collision extraction.
+  `Cslib.Crypto.Protocols.Plookup.exists_kzgCommit_collision_of_hasProofCommitCollision`,
+  `Cslib.Crypto.Protocols.Plookup.exists_trapdoor_annihilator_of_hasProofCommitCollision`:
+  commitment-only RO equivalence, degree-bounded commitment-collision extraction, and SRS trapdoor
+  annihilator extraction.
 * `Cslib.Crypto.Protocols.Plookup.fsPlookupKZGEscapeGame_advantage_le`,
   `Cslib.Crypto.Protocols.Plookup.fsPlookupKZGCheatGame_advantage_le`: concrete `Q`-query
   algebraic ROM Fiat–Shamir soundness bounds in canonical `Game.advantage`.
 * `Cslib.Crypto.Protocols.Plookup.weakFSPlookupKZG_forge_advantage_eq_one`: exact
-  `Game.advantage = 1` soundness failure under weak Fiat–Shamir.
+  `Game.advantage = 1` soundness failure (with `plookupKZGExtract = none`) under weak Fiat–Shamir.
 
 ## References
 
@@ -309,21 +324,31 @@ private theorem memoize_lookup_self_of_support {Q α : Type} [DecidableEq Q] {f 
     (hm : (a, cb) ∈ (memoize (m := PMF) f q ca).support) :
     cb.lookup q = some a := by
   rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hm with ⟨hl, hc⟩ | ⟨_, _, hc⟩
-  · dsimp only at hl hc; rw [hc]; exact hl
-  · dsimp only at hc; rw [hc]; exact List.lookup_cons_self
+  · dsimp only at hl hc
+    rw [hc]
+    exact hl
+  · dsimp only at hc
+    rw [hc]
+    exact List.lookup_cons_self
 
 private theorem memoize_lookup_preserved {Q α : Type} [DecidableEq Q] {f : Q → PMF α}
     {q₁ q₂ : Q} {a v : α} {ca cb : List (Q × α)} (hne : q₁ ≠ q₂) (hca : ca.lookup q₁ = some a)
     (hm : (v, cb) ∈ (memoize (m := PMF) f q₂ ca).support) : cb.lookup q₁ = some a := by
   rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hm with ⟨_, hc⟩ | ⟨_, _, hc⟩
-  · dsimp only at hc; rw [hc]; exact hca
-  · dsimp only at hc; rw [hc]; simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hne, hca]
+  · dsimp only at hc
+    rw [hc]
+    exact hca
+  · dsimp only at hc
+    rw [hc]
+    simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hne, hca]
 
 private theorem memoize_hit_of_lookup {Q α : Type} [DecidableEq Q] {f : Q → PMF α}
     {q : Q} {a b : α} {ca cb : List (Q × α)} (hlu : ca.lookup q = some a)
     (hm : (b, cb) ∈ (memoize (m := PMF) f q ca).support) : b = a ∧ cb = ca := by
   rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hm with ⟨hl, hc⟩ | ⟨hl, _, _⟩
-  · dsimp only at hl hc; rw [hlu] at hl; exact ⟨Option.some.inj hl.symm, hc⟩
+  · dsimp only at hl hc
+    rw [hlu] at hl
+    exact ⟨Option.some.inj hl.symm, hc⟩
   · exact absurd hl (by simp [hlu])
 
 private theorem fsPlookup_prove_verify_eval_of_den {τ : ZMod (P.G₀.order desc)} {d : ℕ}
@@ -386,9 +411,9 @@ private theorem fsPlookup_prove_verify_eval_of_den {τ : ZMod (P.G₀.order desc
   rcases memoize_hit_of_lookup hlu1 hm1 with ⟨rfl, rfl⟩
   have hlu2 := memoize_lookup_self_of_support hm2
   have hlu3 := memoize_lookup_self_of_support hm3
-  have hlu1_c3 := memoize_lookup_preserved (by intro h; cases h)
-    (memoize_lookup_preserved (by intro h; cases h) hlu1 hm2) hm3
-  have hlu2_c3 := memoize_lookup_preserved (by intro h; cases h) hlu2 hm3
+  have hlu1_c3 := memoize_lookup_preserved (by simp)
+    (memoize_lookup_preserved (by simp) hlu1 hm2) hm3
+  have hlu2_c3 := memoize_lookup_preserved (by simp) hlu2 hm3
   obtain ⟨hbg2, hc4⟩ := memoize_hit_of_lookup hlu1_c3 hm4
   rw [hbg2] at hm5 hm6 ⊢
   rw [hc4] at hm5
@@ -505,110 +530,117 @@ end CoreFS
 
 section AlgebraicROM
 
-/-- Algebraic random-oracle query for Fiat–Shamir KZG-Plookup: carries explicit degree-bounded
-polynomials alongside transcript challenges. The lazy ROM handler `fsPlookupAlgHandler` strips
-polynomials down to their KZG commitments `kzgCommit srs` before cache lookup, so oracle answers
-depend solely on the commitment tuple `FSPlookupQuery`. -/
-inductive FSPlookupAlgQuery (F : Type) [Semiring F] where
-  /-- Algebraic round-1 query for `(fPoly, h₁Poly, h₂Poly)`. -/
-  | algRound1 (fPoly h₁Poly h₂Poly : Polynomial F)
-  /-- Algebraic round-2 query for `(fPoly, h₁Poly, h₂Poly, β, γ, zPoly)`. -/
-  | algRound2 (fPoly h₁Poly h₂Poly : Polynomial F) (β γ : F) (zPoly : Polynomial F)
-  /-- Algebraic round-3 query for `(fPoly, h₁Poly, h₂Poly, β, γ, zPoly, v, qPoly)`. -/
-  | algRound3 (fPoly h₁Poly h₂Poly : Polynomial F) (β γ : F) (zPoly : Polynomial F) (v : F)
-      (qPoly : Polynomial F)
+/-- Polynomial over `F` structurally bounded to degree `≤ tSrs` (matching the KZG SRS degree
+bound so `kzgCommit srs` never silently truncates higher-degree terms). -/
+abbrev DegBoundPoly (tSrs : ℕ) (F : Type) [Semiring F] : Type :=
+  {p : Polynomial F // p.natDegree ≤ tSrs}
 
-/-- Algebraic non-interactive Fiat–Shamir KZG-Plookup proof carrying the 5 prover polynomials
-together with evaluations and opening proofs. -/
-structure FSPlookupAlgProof (F G₀ : Type) [Semiring F] where
-  /-- Witness polynomial `f`. -/
-  fPoly : Polynomial F
-  /-- First merged-half polynomial `h₁`. -/
-  h₁Poly : Polynomial F
-  /-- Second merged-half polynomial `h₂`. -/
-  h₂Poly : Polynomial F
-  /-- Grand-product polynomial `Z`. -/
-  zPoly : Polynomial F
-  /-- Subgroup quotient polynomial `Q`. -/
-  qPoly : Polynomial F
+/-- Algebraic random-oracle query for Fiat–Shamir KZG-Plookup: carries explicit polynomials
+structurally degree-bounded by `≤ tSrs` alongside transcript challenges. The lazy ROM handler
+`fsPlookupAlgHandler` strips polynomials down to their KZG commitments `kzgCommit srs` before cache
+lookup, so oracle answers depend solely on the commitment tuple `FSPlookupQuery`. -/
+inductive FSPlookupAlgQuery (tSrs : ℕ) (F : Type) [Semiring F] where
+  /-- Algebraic round-1 query for `(fPoly, h₁Poly, h₂Poly)`. -/
+  | algRound1 (fPoly h₁Poly h₂Poly : DegBoundPoly tSrs F)
+  /-- Algebraic round-2 query for `(fPoly, h₁Poly, h₂Poly, β, γ, zPoly)`. -/
+  | algRound2 (fPoly h₁Poly h₂Poly : DegBoundPoly tSrs F) (β γ : F)
+      (zPoly : DegBoundPoly tSrs F)
+  /-- Algebraic round-3 query for `(fPoly, h₁Poly, h₂Poly, β, γ, zPoly, v, qPoly)`. -/
+  | algRound3 (fPoly h₁Poly h₂Poly : DegBoundPoly tSrs F) (β γ : F)
+      (zPoly : DegBoundPoly tSrs F) (v : F) (qPoly : DegBoundPoly tSrs F)
+
+/-- Algebraic non-interactive Fiat–Shamir KZG-Plookup proof carrying five degree-`≤ tSrs` prover
+polynomials together with evaluations and opening proofs. -/
+structure FSPlookupAlgProof (tSrs : ℕ) (F G₀ : Type) [Semiring F] where
+  /-- Degree-`≤ tSrs` witness polynomial `f`. -/
+  fPoly : DegBoundPoly tSrs F
+  /-- Degree-`≤ tSrs` first merged-half polynomial `h₁`. -/
+  h₁Poly : DegBoundPoly tSrs F
+  /-- Degree-`≤ tSrs` second merged-half polynomial `h₂`. -/
+  h₂Poly : DegBoundPoly tSrs F
+  /-- Degree-`≤ tSrs` grand-product polynomial `Z`. -/
+  zPoly : DegBoundPoly tSrs F
+  /-- Degree-`≤ tSrs` subgroup quotient polynomial `Q`. -/
+  qPoly : DegBoundPoly tSrs F
   /-- Claimed evaluations at `ζ` and `ω * ζ`. -/
   evals : PlookupEvaluations F
   /-- Claimed KZG opening proofs. -/
   opens : PlookupOpenings G₀
 
-/-- Degree bound `≤ tSrs` on all five polynomials of an algebraic Fiat–Shamir proof. -/
-@[expose] def FSPlookupAlgProof.DegreeLE {F G₀ : Type} [Semiring F] (tSrs : ℕ)
-    (pf : FSPlookupAlgProof F G₀) : Prop :=
-  pf.fPoly.natDegree ≤ tSrs ∧ pf.h₁Poly.natDegree ≤ tSrs ∧ pf.h₂Poly.natDegree ≤ tSrs ∧
-    pf.zPoly.natDegree ≤ tSrs ∧ pf.qPoly.natDegree ≤ tSrs
-
-/-- Random-oracle specification for algebraic queries returning uniform `F × F`. -/
-abbrev FSPlookupAlgROSpec (F : Type) [Semiring F] : FSPlookupAlgQuery F → Type :=
+/-- Random-oracle specification for degree-bounded algebraic queries returning uniform `F × F`. -/
+abbrev FSPlookupAlgROSpec (tSrs : ℕ) (F : Type) [Semiring F] : FSPlookupAlgQuery tSrs F → Type :=
   fun _ => F × F
 
 variable {P : PairingGroupFamily} {desc : P.G₀.Desc} {tSrs : ℕ}
 
 /-- Project an algebraic proof to its commitment-only `FSPlookupProof` via `kzgCommit srs`. -/
 @[expose] def FSPlookupAlgProof.toFSPlookupProof (srs : KZGSRS P desc tSrs)
-    (pf : FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)) :
+    (pf : FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)) :
     FSPlookupProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc) where
-  commF := kzgCommit srs pf.fPoly
-  commH₁ := kzgCommit srs pf.h₁Poly
-  commH₂ := kzgCommit srs pf.h₂Poly
-  commZ := kzgCommit srs pf.zPoly
-  commQ := kzgCommit srs pf.qPoly
+  commF := kzgCommit srs pf.fPoly.val
+  commH₁ := kzgCommit srs pf.h₁Poly.val
+  commH₂ := kzgCommit srs pf.h₂Poly.val
+  commZ := kzgCommit srs pf.zPoly.val
+  commQ := kzgCommit srs pf.qPoly.val
   evals := pf.evals
   opens := pf.opens
 
-/-- Commit all polynomials in an algebraic RO query to obtain its commitment-only `FSPlookupQuery`.
--/
+/-- Commit all polynomials in a degree-bounded algebraic RO query to obtain its commitment-only
+`FSPlookupQuery`. -/
 @[expose] def commitAlgQuery (srs : KZGSRS P desc tSrs) (commT : P.G₀.Carrier desc) :
-    FSPlookupAlgQuery (ZMod (P.G₀.order desc)) →
+    FSPlookupAlgQuery tSrs (ZMod (P.G₀.order desc)) →
       FSPlookupQuery (P.G₀.Carrier desc) (ZMod (P.G₀.order desc))
   | .algRound1 fP h1P h2P =>
-      .round1 commT (kzgCommit srs fP) (kzgCommit srs h1P) (kzgCommit srs h2P)
+      .round1 commT (kzgCommit srs fP.val) (kzgCommit srs h1P.val) (kzgCommit srs h2P.val)
   | .algRound2 fP h1P h2P β γ zP =>
-      .round2 commT (kzgCommit srs fP) (kzgCommit srs h1P) (kzgCommit srs h2P) β γ
-        (kzgCommit srs zP)
+      .round2 commT (kzgCommit srs fP.val) (kzgCommit srs h1P.val) (kzgCommit srs h2P.val) β γ
+        (kzgCommit srs zP.val)
   | .algRound3 fP h1P h2P β γ zP v qP =>
-      .round3 commT (kzgCommit srs fP) (kzgCommit srs h1P) (kzgCommit srs h2P) β γ
-        (kzgCommit srs zP) v (kzgCommit srs qP)
+      .round3 commT (kzgCommit srs fP.val) (kzgCommit srs h1P.val) (kzgCommit srs h2P.val) β γ
+        (kzgCommit srs zP.val) v (kzgCommit srs qP.val)
 
-/-- Cache type for `fsPlookupAlgHandler`: maps commitment keys `FSPlookupQuery` to pairs
-`(firstAlgQuery, roResponse)`. -/
-abbrev FSPlookupAlgCache (P : PairingGroupFamily) (desc : P.G₀.Desc) : Type :=
+/-- Algebraic cache entry pairing the first recorded degree-bounded algebraic query with its
+sampled random-oracle response. -/
+structure FSPlookupAlgRecord (tSrs : ℕ) (F : Type) [Semiring F] where
+  /-- First degree-bounded algebraic query recorded at this commitment key. -/
+  algQuery : FSPlookupAlgQuery tSrs F
+  /-- Uniform random-oracle response sampled for this commitment key. -/
+  response : F × F
+
+/-- Cache type for `fsPlookupAlgHandler`: maps commitment keys `FSPlookupQuery` to
+`FSPlookupAlgRecord` entries. -/
+abbrev FSPlookupAlgCache (P : PairingGroupFamily) (desc : P.G₀.Desc) (tSrs : ℕ) : Type :=
   List (FSPlookupQuery (P.G₀.Carrier desc) (ZMod (P.G₀.order desc)) ×
-    (FSPlookupAlgQuery (ZMod (P.G₀.order desc)) ×
-      (ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc))))
+    FSPlookupAlgRecord tSrs (ZMod (P.G₀.order desc)))
 
 /-- Commitment-keyed lazy ROM handler with algebraic trace: lookups match ONLY on the commitment
 tuple `commitAlgQuery srs commT algQ`; fresh queries sample uniform `(ZMod q × ZMod q)` and record
-the accompanying algebraic query as ghost state. -/
+the accompanying degree-bounded algebraic query as ghost state. -/
 @[expose] noncomputable def fsPlookupAlgHandler (srs : KZGSRS P desc tSrs)
-    (commT : P.G₀.Carrier desc) (algQ : FSPlookupAlgQuery (ZMod (P.G₀.order desc))) :
-    StateT (FSPlookupAlgCache P desc) PMF
+    (commT : P.G₀.Carrier desc) (algQ : FSPlookupAlgQuery tSrs (ZMod (P.G₀.order desc))) :
+    StateT (FSPlookupAlgCache P desc tSrs) PMF
       (ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc)) := fun cache =>
   let key := commitAlgQuery srs commT algQ
   match cache.lookup key with
-  | some (_, resp) => pure (resp, cache)
+  | some rec => pure (rec.response, cache)
   | none => do
       let resp ← PMF.uniformOfFintype (ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc))
-      pure (resp, (key, (algQ, resp)) :: cache)
+      pure (resp, (key, ⟨algQ, resp⟩) :: cache)
 
 /-- Strip the ghost algebraic queries from an `FSPlookupAlgCache`, leaving the raw commitment-keyed
 RO cache. -/
-@[expose] def stripAlgCache (cache : FSPlookupAlgCache P desc) :
+@[expose] def stripAlgCache (cache : FSPlookupAlgCache P desc tSrs) :
     List (FSPlookupQuery (P.G₀.Carrier desc) (ZMod (P.G₀.order desc)) ×
       (ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc))) :=
-  cache.map fun (key, (_, resp)) => (key, resp)
+  cache.map fun (key, rec) => (key, rec.response)
 
-private theorem lookup_stripAlgCache (cache : FSPlookupAlgCache P desc)
+private theorem lookup_stripAlgCache (cache : FSPlookupAlgCache P desc tSrs)
     (key : FSPlookupQuery (P.G₀.Carrier desc) (ZMod (P.G₀.order desc))) :
-    (stripAlgCache cache).lookup key = (cache.lookup key).map Prod.snd := by
+    (stripAlgCache cache).lookup key = (cache.lookup key).map FSPlookupAlgRecord.response := by
   induction cache with
   | nil => rfl
   | cons hd tl ih =>
-    rcases hd with ⟨k, algQ, resp⟩
+    rcases hd with ⟨k, rec⟩
     simp only [stripAlgCache, List.map_cons, List.lookup_cons]
     cases (key == k)
     · exact ih
@@ -617,8 +649,8 @@ private theorem lookup_stripAlgCache (cache : FSPlookupAlgCache P desc)
 /-- **Commitment-only RO equivalence**: dropping ghost algebraic queries from `fsPlookupAlgHandler`
 produces the exact same response-and-cache distribution as standard commitment-keyed `memoize`. -/
 theorem fsPlookupAlgHandler_strip_eq_memoize (srs : KZGSRS P desc tSrs)
-    (commT : P.G₀.Carrier desc) (algQ : FSPlookupAlgQuery (ZMod (P.G₀.order desc)))
-    (cache : FSPlookupAlgCache P desc) :
+    (commT : P.G₀.Carrier desc) (algQ : FSPlookupAlgQuery tSrs (ZMod (P.G₀.order desc)))
+    (cache : FSPlookupAlgCache P desc tSrs) :
     (fsPlookupAlgHandler srs commT algQ cache).map (fun r => (r.1, stripAlgCache r.2)) =
       memoize (fun _ => PMF.uniformOfFintype (ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc)))
         (commitAlgQuery srs commT algQ) (stripAlgCache cache) := by
@@ -630,26 +662,29 @@ theorem fsPlookupAlgHandler_strip_eq_memoize (srs : KZGSRS P desc tSrs)
     simp [PMF.monad_pure_eq_pure]
 
 /-- Predicate that a proof's commitment-keyed RO lookup matched an earlier query carrying a
-different polynomial tuple (`prevAlgQ ≠ algQ`). -/
+different degree-`≤ tSrs` polynomial tuple (`rec.algQuery ≠ algQ`). -/
 @[expose] def HasProofCommitCollision (srs : KZGSRS P desc tSrs) (commT : P.G₀.Carrier desc)
-    (cache : FSPlookupAlgCache P desc)
-    (pf : FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))
+    (cache : FSPlookupAlgCache P desc tSrs)
+    (pf : FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))
     (β γ v : ZMod (P.G₀.order desc)) : Prop :=
   let q1 := FSPlookupAlgQuery.algRound1 pf.fPoly pf.h₁Poly pf.h₂Poly
   let q2 := FSPlookupAlgQuery.algRound2 pf.fPoly pf.h₁Poly pf.h₂Poly β γ pf.zPoly
   let q3 := FSPlookupAlgQuery.algRound3 pf.fPoly pf.h₁Poly pf.h₂Poly β γ pf.zPoly v pf.qPoly
-  (∃ prev resp, cache.lookup (commitAlgQuery srs commT q1) = some (prev, resp) ∧ prev ≠ q1) ∨
-  (∃ prev resp, cache.lookup (commitAlgQuery srs commT q2) = some (prev, resp) ∧ prev ≠ q2) ∨
-  (∃ prev resp, cache.lookup (commitAlgQuery srs commT q3) = some (prev, resp) ∧ prev ≠ q3)
+  (∃ rec, cache.lookup (commitAlgQuery srs commT q1) = some rec ∧ rec.algQuery ≠ q1) ∨
+  (∃ rec, cache.lookup (commitAlgQuery srs commT q2) = some rec ∧ rec.algQuery ≠ q2) ∨
+  (∃ rec, cache.lookup (commitAlgQuery srs commT q3) = some rec ∧ rec.algQuery ≠ q3)
 
 private theorem exists_kzgCommit_collision_of_algQuery_ne {srs : KZGSRS P desc tSrs}
-    {commT : P.G₀.Carrier desc} {q₁ q₂ : FSPlookupAlgQuery (ZMod (P.G₀.order desc))}
+    {commT : P.G₀.Carrier desc}
+    {q₁ q₂ : FSPlookupAlgQuery tSrs (ZMod (P.G₀.order desc))}
     (hne : q₁ ≠ q₂) (hcomm : commitAlgQuery srs commT q₁ = commitAlgQuery srs commT q₂) :
     ∃ p₁ p₂ : Polynomial (ZMod (P.G₀.order desc)),
-      p₁ ≠ p₂ ∧ kzgCommit srs p₁ = kzgCommit srs p₂ := by
+      p₁.natDegree ≤ tSrs ∧ p₂.natDegree ≤ tSrs ∧ p₁ ≠ p₂ ∧
+      kzgCommit srs p₁ = kzgCommit srs p₂ := by
   by_contra hno
-  have hinj : ∀ p₁ p₂, kzgCommit srs p₁ = kzgCommit srs p₂ → p₁ = p₂ := fun p₁ p₂ hc =>
-    by_contra fun h => hno ⟨p₁, p₂, h, hc⟩
+  have hinj : ∀ p₁ p₂ : DegBoundPoly tSrs (ZMod (P.G₀.order desc)),
+      kzgCommit srs p₁.val = kzgCommit srs p₂.val → p₁ = p₂ := fun p₁ p₂ hc =>
+    Subtype.ext (by_contra fun h => hno ⟨p₁.val, p₂.val, p₁.property, p₂.property, h, hc⟩)
   cases q₁ <;> cases q₂ <;> simp only [commitAlgQuery, FSPlookupQuery.round1.injEq,
     FSPlookupQuery.round2.injEq, FSPlookupQuery.round3.injEq, reduceCtorEq] at hcomm
   · rcases hcomm with ⟨_, hF, h1, h2⟩
@@ -659,44 +694,65 @@ private theorem exists_kzgCommit_collision_of_algQuery_ne {srs : KZGSRS P desc t
   · rcases hcomm with ⟨_, hF, h1, h2, rfl, rfl, hZ, rfl, hQ⟩
     exact hne (by rw [hinj _ _ hF, hinj _ _ h1, hinj _ _ h2, hinj _ _ hZ, hinj _ _ hQ])
 
-/-- Any `HasProofCommitCollision` on a well-formed cache yields an explicit KZG commitment
-collision `p₁ ≠ p₂ ∧ kzgCommit srs p₁ = kzgCommit srs p₂`. -/
+/-- Any `HasProofCommitCollision` on a well-formed cache yields two distinct degree-`≤ tSrs`
+polynomials with equal KZG commitments. -/
 theorem exists_kzgCommit_collision_of_hasProofCommitCollision {srs : KZGSRS P desc tSrs}
-    {commT : P.G₀.Carrier desc} {cache : FSPlookupAlgCache P desc}
-    (hvalid : ∀ key algQ resp, (key, (algQ, resp)) ∈ cache →
-      key = commitAlgQuery srs commT algQ)
-    {pf : FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)}
+    {commT : P.G₀.Carrier desc} {cache : FSPlookupAlgCache P desc tSrs}
+    (hvalid : ∀ key rec, (key, rec) ∈ cache → key = commitAlgQuery srs commT rec.algQuery)
+    {pf : FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)}
     {β γ v : ZMod (P.G₀.order desc)}
     (hcoll : HasProofCommitCollision srs commT cache pf β γ v) :
     ∃ p₁ p₂ : Polynomial (ZMod (P.G₀.order desc)),
-      p₁ ≠ p₂ ∧ kzgCommit srs p₁ = kzgCommit srs p₂ := by
-  have hfrom : ∀ {algQ prev resp},
-      cache.lookup (commitAlgQuery srs commT algQ) = some (prev, resp) → prev ≠ algQ →
+      p₁.natDegree ≤ tSrs ∧ p₂.natDegree ≤ tSrs ∧ p₁ ≠ p₂ ∧
+      kzgCommit srs p₁ = kzgCommit srs p₂ := by
+  have hfrom : ∀ {algQ} {rec : FSPlookupAlgRecord tSrs (ZMod (P.G₀.order desc))},
+      cache.lookup (commitAlgQuery srs commT algQ) = some rec → rec.algQuery ≠ algQ →
       ∃ p₁ p₂ : Polynomial (ZMod (P.G₀.order desc)),
-        p₁ ≠ p₂ ∧ kzgCommit srs p₁ = kzgCommit srs p₂ := by
-    intro algQ prev resp hlu hne
+        p₁.natDegree ≤ tSrs ∧ p₂.natDegree ≤ tSrs ∧ p₁ ≠ p₂ ∧
+        kzgCommit srs p₁ = kzgCommit srs p₂ := by
+    intro algQ rec hlu hne
     obtain ⟨before, after, hlist, _⟩ := List.lookup_eq_some_iff.mp hlu
-    have hmem : (commitAlgQuery srs commT algQ, (prev, resp)) ∈ cache := by simp [hlist]
-    exact exists_kzgCommit_collision_of_algQuery_ne hne (hvalid _ _ _ hmem).symm
-  rcases hcoll with ⟨prev, resp, hlu, hne⟩ | ⟨prev, resp, hlu, hne⟩ | ⟨prev, resp, hlu, hne⟩
+    have hmem : (commitAlgQuery srs commT algQ, rec) ∈ cache := by simp [hlist]
+    exact exists_kzgCommit_collision_of_algQuery_ne hne (hvalid _ _ hmem).symm
+  rcases hcoll with ⟨rec, hlu, hne⟩ | ⟨rec, hlu, hne⟩ | ⟨rec, hlu, hne⟩
   · exact hfrom hlu hne
   · exact hfrom hlu hne
   · exact hfrom hlu hne
 
-/-- Shifted-trapdoor extraction witness predicate for an algebraic Fiat–Shamir proof. -/
+/-- Any `HasProofCommitCollision` on a well-formed cache under `KZGSRS.setup P desc tSrs τ` yields
+an explicit nonzero degree-`≤ tSrs` polynomial vanishing at the SRS trapdoor `τ`. -/
+theorem exists_trapdoor_annihilator_of_hasProofCommitCollision {τ : ZMod (P.G₀.order desc)}
+    {commT : P.G₀.Carrier desc} {cache : FSPlookupAlgCache P desc tSrs}
+    (hvalid : ∀ key rec, (key, rec) ∈ cache →
+      key = commitAlgQuery (KZGSRS.setup P desc tSrs τ) commT rec.algQuery)
+    {pf : FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)}
+    {β γ v : ZMod (P.G₀.order desc)}
+    (hcoll : HasProofCommitCollision (KZGSRS.setup P desc tSrs τ) commT cache pf β γ v) :
+    ∃ r : Polynomial (ZMod (P.G₀.order desc)),
+      r ≠ 0 ∧ r.natDegree ≤ tSrs ∧ r.eval τ = 0 := by
+  obtain ⟨p₁, p₂, hp₁, hp₂, hne, hcomm⟩ :=
+    exists_kzgCommit_collision_of_hasProofCommitCollision hvalid hcoll
+  rw [kzgCommit_setup hp₁, kzgCommit_setup hp₂] at hcomm
+  have heval : p₁.eval τ = p₂.eval τ := (P.G₀.smul_generator_bijective desc).1 hcomm
+  refine ⟨p₁ - p₂, sub_ne_zero.mpr hne,
+    (Polynomial.natDegree_sub_le p₁ p₂).trans (max_le hp₁ hp₂), ?_⟩
+  rw [Polynomial.eval_sub, heval, sub_self]
+
+/-- Shifted-trapdoor extraction witness predicate for a degree-bounded algebraic Fiat–Shamir
+proof. -/
 @[expose] def IsValidFSPlookupTrapdoor (τ : ZMod (P.G₀.order desc)) (d : ℕ)
     (ω ζ : ZMod (P.G₀.order desc)) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (pf : FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)) : Prop :=
+    (pf : FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)) : Prop :=
   let srs := KZGSRS.setup P desc tSrs τ
-  ∃ z w, plookupKZGExtract srs ω ζ pf.fPoly (plookupInterp d ω t) pf.h₁Poly pf.h₂Poly
-      pf.zPoly pf.qPoly pf.evals pf.opens = some (z, w) ∧
+  ∃ z w, plookupKZGExtract srs ω ζ pf.fPoly.val (plookupInterp d ω t) pf.h₁Poly.val pf.h₂Poly.val
+      pf.zPoly.val pf.qPoly.val pf.evals pf.opens = some (z, w) ∧
     τ ≠ z ∧ w = (τ - z)⁻¹ • P.G₀.generator desc ∧
     P.pair desc w (srs.g1Tau - z • P.G₁.generator desc) = P.GT.generator desc
 
 /-- Outcome record of running an algebraic ROM prover followed by the 3 verifier RO queries. -/
-structure FSPlookupRunResult (F G₀ : Type) [Semiring F] where
-  /-- Prover's algebraic proof. -/
-  proof : FSPlookupAlgProof F G₀
+structure FSPlookupRunResult (tSrs : ℕ) (F G₀ : Type) [Semiring F] where
+  /-- Prover's degree-bounded algebraic proof. -/
+  proof : FSPlookupAlgProof tSrs F G₀
   /-- Derived round-1 challenge `β`. -/
   β : F
   /-- Derived round-1 challenge `γ`. -/
@@ -706,13 +762,13 @@ structure FSPlookupRunResult (F G₀ : Type) [Semiring F] where
   /-- Derived round-3 challenge `ζ`. -/
   ζ : F
 
-/-- Execute an algebraic ROM prover `prover` and then derive the verifier's three Fiat–Shamir
-challenges `(β, γ)`, `v`, `ζ` via the RO. -/
+/-- Execute a degree-bounded algebraic ROM prover `prover` and then derive the verifier's three
+Fiat–Shamir challenges `(β, γ)`, `v`, `ζ` via the RO. -/
 @[expose] noncomputable def fsPlookupAlgRunProg
-    (prover : ProbOracleComp (FSPlookupAlgROSpec (ZMod (P.G₀.order desc)))
-      (FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) :
-    ProbOracleComp (FSPlookupAlgROSpec (ZMod (P.G₀.order desc)))
-      (FSPlookupRunResult (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)) := do
+    (prover : ProbOracleComp (FSPlookupAlgROSpec tSrs (ZMod (P.G₀.order desc)))
+      (FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) :
+    ProbOracleComp (FSPlookupAlgROSpec tSrs (ZMod (P.G₀.order desc)))
+      (FSPlookupRunResult tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)) := do
   let pf ← prover
   let bg ← ProbOracleComp.query (.algRound1 pf.fPoly pf.h₁Poly pf.h₂Poly)
   let vPair ← ProbOracleComp.query (.algRound2 pf.fPoly pf.h₁Poly pf.h₂Poly bg.1 bg.2 pf.zPoly)
@@ -724,88 +780,91 @@ challenges `(β, γ)`, `v`, `ζ` via the RO. -/
 the empty cache `[]`. -/
 @[expose] noncomputable def fsPlookupAlgRunPMF (τ : ZMod (P.G₀.order desc)) {d : ℕ}
     (ω : ZMod (P.G₀.order desc)) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (prover : ProbOracleComp (FSPlookupAlgROSpec (ZMod (P.G₀.order desc)))
-      (FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) :
-    PMF (FSPlookupRunResult (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc) ×
-      FSPlookupAlgCache P desc) :=
+    (prover : ProbOracleComp (FSPlookupAlgROSpec tSrs (ZMod (P.G₀.order desc)))
+      (FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) :
+    PMF (FSPlookupRunResult tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc) ×
+      FSPlookupAlgCache P desc tSrs) :=
   let srs := KZGSRS.setup P desc tSrs τ
   let commT := kzgCommit srs (plookupInterp d ω t)
   ProbOracleComp.runWith (fsPlookupAlgHandler srs commT) (fsPlookupAlgRunProg prover) []
 
-/-- Cheating `Game` for Fiat–Shamir KZG-Plookup against an algebraic ROM prover: accepts iff all 5
-proof polynomials have degree `≤ tSrs`, `plookupKZGVerify` accepts against the derived Fiat–Shamir
-challenges, and some witness node `fPoly(ω^i)` lies outside `Set.range t`. -/
+/-- Cheating `Game` for Fiat–Shamir KZG-Plookup against a degree-bounded algebraic ROM prover:
+accepts iff `plookupKZGVerify` accepts against the derived Fiat–Shamir challenges and some witness
+node `fPoly(ω^i)` lies outside `Set.range t`. -/
 @[expose] noncomputable def fsPlookupKZGCheatGame (τ : ZMod (P.G₀.order desc)) {d : ℕ}
     (ω : ZMod (P.G₀.order desc)) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (prover : ProbOracleComp (FSPlookupAlgROSpec (ZMod (P.G₀.order desc)))
-      (FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) : Game :=
+    (prover : ProbOracleComp (FSPlookupAlgROSpec tSrs (ZMod (P.G₀.order desc)))
+      (FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) : Game :=
   let srs := KZGSRS.setup P desc tSrs τ
   let tPoly := plookupInterp d ω t
-  (fsPlookupAlgRunPMF (tSrs := tSrs) τ ω t prover).map fun r =>
-    let pf := r.1.proof
-    let comms := plookupKZGCommit srs pf.fPoly tPoly pf.h₁Poly pf.h₂Poly pf.zPoly pf.qPoly
-    @decide (pf.DegreeLE tSrs ∧
-      plookupKZGVerify srs d ω r.1.β r.1.γ r.1.v r.1.ζ comms pf.evals pf.opens = true ∧
-      ∃ i : Fin (d + 1), pf.fPoly.eval (ω ^ i.val) ∉ Set.range t) (Classical.propDecidable _)
+  (fsPlookupAlgRunPMF (tSrs := tSrs) τ ω t prover).map fun ⟨res, _⟩ =>
+    let pf := res.proof
+    let comms := plookupKZGCommit srs pf.fPoly.val tPoly pf.h₁Poly.val pf.h₂Poly.val pf.zPoly.val
+      pf.qPoly.val
+    @decide (plookupKZGVerify srs d ω res.β res.γ res.v res.ζ comms pf.evals pf.opens = true ∧
+      ∃ i : Fin (d + 1), pf.fPoly.val.eval (ω ^ i.val) ∉ Set.range t) (Classical.propDecidable _)
 
-/-- Escape `Game` for Fiat–Shamir KZG-Plookup against an algebraic ROM prover: the prover wins
-`fsPlookupKZGCheatGame` while neither `plookupKZGExtract` returns a valid shifted trapdoor nor a
-commitment collision occurred on any of the three proof queries. -/
+/-- Escape `Game` for Fiat–Shamir KZG-Plookup against a degree-bounded algebraic ROM prover: the
+prover wins `fsPlookupKZGCheatGame` while neither `plookupKZGExtract` returns a valid shifted
+trapdoor nor a degree-`≤ tSrs` commitment collision occurred on any of the three proof queries. -/
 @[expose] noncomputable def fsPlookupKZGEscapeGame (τ : ZMod (P.G₀.order desc)) {d : ℕ}
     (ω : ZMod (P.G₀.order desc)) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (prover : ProbOracleComp (FSPlookupAlgROSpec (ZMod (P.G₀.order desc)))
-      (FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) : Game :=
+    (prover : ProbOracleComp (FSPlookupAlgROSpec tSrs (ZMod (P.G₀.order desc)))
+      (FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) : Game :=
   let srs := KZGSRS.setup P desc tSrs τ
   let tPoly := plookupInterp d ω t
   let commT := kzgCommit srs tPoly
-  (fsPlookupAlgRunPMF (tSrs := tSrs) τ ω t prover).map fun r =>
-    let pf := r.1.proof
-    let comms := plookupKZGCommit srs pf.fPoly tPoly pf.h₁Poly pf.h₂Poly pf.zPoly pf.qPoly
-    @decide (pf.DegreeLE tSrs ∧
-      plookupKZGVerify srs d ω r.1.β r.1.γ r.1.v r.1.ζ comms pf.evals pf.opens = true ∧
-      (∃ i : Fin (d + 1), pf.fPoly.eval (ω ^ i.val) ∉ Set.range t) ∧
-      ¬ IsValidFSPlookupTrapdoor (tSrs := tSrs) τ d ω r.1.ζ t pf ∧
-      ¬ HasProofCommitCollision srs commT r.2 pf r.1.β r.1.γ r.1.v) (Classical.propDecidable _)
+  (fsPlookupAlgRunPMF (tSrs := tSrs) τ ω t prover).map fun ⟨res, cache⟩ =>
+    let pf := res.proof
+    let comms := plookupKZGCommit srs pf.fPoly.val tPoly pf.h₁Poly.val pf.h₂Poly.val pf.zPoly.val
+      pf.qPoly.val
+    @decide (plookupKZGVerify srs d ω res.β res.γ res.v res.ζ comms pf.evals pf.opens = true ∧
+      (∃ i : Fin (d + 1), pf.fPoly.val.eval (ω ^ i.val) ∉ Set.range t) ∧
+      ¬ IsValidFSPlookupTrapdoor (tSrs := tSrs) τ d ω res.ζ t pf ∧
+      ¬ HasProofCommitCollision srs commT cache pf res.β res.γ res.v) (Classical.propDecidable _)
 
-/-- Trapdoor-extraction or commitment-collision `Game` for Fiat–Shamir KZG-Plookup. -/
+/-- Trapdoor-extraction or degree-bounded commitment-collision `Game` for Fiat–Shamir KZG-Plookup.
+-/
 @[expose] noncomputable def fsPlookupKZGExtractOrCollGame (τ : ZMod (P.G₀.order desc)) {d : ℕ}
     (ω : ZMod (P.G₀.order desc)) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (prover : ProbOracleComp (FSPlookupAlgROSpec (ZMod (P.G₀.order desc)))
-      (FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) : Game :=
+    (prover : ProbOracleComp (FSPlookupAlgROSpec tSrs (ZMod (P.G₀.order desc)))
+      (FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) : Game :=
   let srs := KZGSRS.setup P desc tSrs τ
   let commT := kzgCommit srs (plookupInterp d ω t)
-  (fsPlookupAlgRunPMF (tSrs := tSrs) τ ω t prover).map fun r =>
-    @decide (IsValidFSPlookupTrapdoor (tSrs := tSrs) τ d ω r.1.ζ t r.1.proof ∨
-      HasProofCommitCollision srs commT r.2 r.1.proof r.1.β r.1.γ r.1.v)
+  (fsPlookupAlgRunPMF (tSrs := tSrs) τ ω t prover).map fun ⟨res, cache⟩ =>
+    @decide (IsValidFSPlookupTrapdoor (tSrs := tSrs) τ d ω res.ζ t res.proof ∨
+      HasProofCommitCollision srs commT cache res.proof res.β res.γ res.v)
       (Classical.propDecidable _)
 
 /-- Single-entry ROM soundness-escape bad event across all three domain-separated query types. -/
-private def fsPlookupBadEntry {d : ℕ} (tSrs : ℕ) (ω : ZMod (P.G₀.order desc))
+private def fsPlookupBadEntry {d : ℕ} (ω : ZMod (P.G₀.order desc))
     (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (algQ : FSPlookupAlgQuery (ZMod (P.G₀.order desc)))
+    (algQ : FSPlookupAlgQuery tSrs (ZMod (P.G₀.order desc)))
     (resp : ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc)) : Prop :=
   match algQ with
   | .algRound1 fPoly h₁Poly h₂Poly =>
-      (∃ i : Fin (d + 1), fPoly.eval (ω ^ i.val) ∉ Set.range t) ∧
-        plookupEvalLHS (fun k : Fin (d + 1) => fPoly.eval (ω ^ k.val)) t resp.1 resp.2 =
-          plookupEvalRHS (plookupGlueS (fun k : Fin (d + 2) => h₁Poly.eval (ω ^ k.val))
-            (fun k : Fin (d + 2) => h₂Poly.eval (ω ^ k.val))) resp.1 resp.2
+      (∃ i : Fin (d + 1), fPoly.val.eval (ω ^ i.val) ∉ Set.range t) ∧
+        plookupEvalLHS (fun k : Fin (d + 1) => fPoly.val.eval (ω ^ k.val)) t resp.1 resp.2 =
+          plookupEvalRHS (plookupGlueS (fun k : Fin (d + 2) => h₁Poly.val.eval (ω ^ k.val))
+            (fun k : Fin (d + 2) => h₂Poly.val.eval (ω ^ k.val))) resp.1 resp.2
   | .algRound2 fPoly h₁Poly h₂Poly β γ zPoly =>
-      ¬ PlookupSubgroupCheck d ω β γ fPoly (plookupInterp d ω t) h₁Poly h₂Poly zPoly ∧
+      ¬ PlookupSubgroupCheck d ω β γ fPoly.val (plookupInterp d ω t) h₁Poly.val h₂Poly.val
+          zPoly.val ∧
         X ^ (d + 2) - 1 ∣
-          plookupAggPoly d ω β γ resp.1 fPoly (plookupInterp d ω t) h₁Poly h₂Poly zPoly
+          plookupAggPoly d ω β γ resp.1 fPoly.val (plookupInterp d ω t) h₁Poly.val h₂Poly.val
+            zPoly.val
   | .algRound3 fPoly h₁Poly h₂Poly β γ zPoly v qPoly =>
-      fPoly.natDegree ≤ tSrs ∧ h₁Poly.natDegree ≤ tSrs ∧ h₂Poly.natDegree ≤ tSrs ∧
-        zPoly.natDegree ≤ tSrs ∧ qPoly.natDegree ≤ tSrs ∧
-        ¬ (X ^ (d + 2) - 1 ∣
-          plookupAggPoly d ω β γ v fPoly (plookupInterp d ω t) h₁Poly h₂Poly zPoly) ∧
-        (plookupAggPoly d ω β γ v fPoly (plookupInterp d ω t) h₁Poly h₂Poly zPoly).eval resp.1 =
-          qPoly.eval resp.1 * (resp.1 ^ (d + 2) - 1)
+      ¬ (X ^ (d + 2) - 1 ∣
+        plookupAggPoly d ω β γ v fPoly.val (plookupInterp d ω t) h₁Poly.val h₂Poly.val
+          zPoly.val) ∧
+      (plookupAggPoly d ω β γ v fPoly.val (plookupInterp d ω t) h₁Poly.val h₂Poly.val
+          zPoly.val).eval resp.1 =
+        qPoly.val.eval resp.1 * (resp.1 ^ (d + 2) - 1)
 
 /-- Monotone bad-cache predicate: some fresh RO sample in `cache` triggered `fsPlookupBadEntry`. -/
-private def fsPlookupBadCache {d : ℕ} (tSrs : ℕ) (ω : ZMod (P.G₀.order desc))
-    (t : Fin (d + 2) → ZMod (P.G₀.order desc)) (cache : FSPlookupAlgCache P desc) : Prop :=
-  ∃ e ∈ cache, fsPlookupBadEntry tSrs ω t e.2.1 e.2.2
+private def fsPlookupBadCache {d : ℕ} (ω : ZMod (P.G₀.order desc))
+    (t : Fin (d + 2) → ZMod (P.G₀.order desc)) (cache : FSPlookupAlgCache P desc tSrs) : Prop :=
+  ∃ key rec, (key, rec) ∈ cache ∧ fsPlookupBadEntry ω t rec.algQuery rec.response
 
 private theorem toOuterMeasure_fst_prod_le {F : Type*} [Fintype F] [Nonempty F]
     (S : Set F) (B : ℝ≥0∞) (hS : (PMF.uniformOfFintype F).toOuterMeasure S ≤ B) :
@@ -818,10 +877,7 @@ private theorem toOuterMeasure_fst_prod_le {F : Type*} [Fintype F] [Nonempty F]
         ∑ _b : F, (Fintype.card (F × F) : ℝ≥0∞)⁻¹ := by
       rw [Fintype.sum_prod_type]
       simp
-    have hsum' : (∑ b : F × F,
-        if x = b.1 then (PMF.uniformOfFintype (F × F)) b else 0) =
-        ∑ _b : F, (Fintype.card (F × F) : ℝ≥0∞)⁻¹ := hsum
-    convert hsum'.trans _ using 2
+    convert hsum.trans _ using 2
     rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Fintype.card_prod, Nat.cast_mul,
       ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
         (Or.inl (ENNReal.natCast_ne_top _)),
@@ -832,83 +888,89 @@ private theorem toOuterMeasure_fst_prod_le {F : Type*} [Fintype F] [Nonempty F]
 
 private theorem fsPlookupBadEntry_round3_measure_le {d : ℕ} {ω : ZMod (P.G₀.order desc)}
     (htSrs : d + 1 ≤ tSrs) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (fPoly h₁Poly h₂Poly : Polynomial (ZMod (P.G₀.order desc))) (β γ : ZMod (P.G₀.order desc))
-    (zPoly : Polynomial (ZMod (P.G₀.order desc))) (v : ZMod (P.G₀.order desc))
-    (qPoly : Polynomial (ZMod (P.G₀.order desc))) :
+    (fPoly h₁Poly h₂Poly : DegBoundPoly tSrs (ZMod (P.G₀.order desc)))
+    (β γ : ZMod (P.G₀.order desc)) (zPoly : DegBoundPoly tSrs (ZMod (P.G₀.order desc)))
+    (v : ZMod (P.G₀.order desc)) (qPoly : DegBoundPoly tSrs (ZMod (P.G₀.order desc))) :
     (PMF.uniformOfFintype (ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc))).toOuterMeasure
-        {resp | fsPlookupBadEntry tSrs ω t
-          (.algRound3 fPoly h₁Poly h₂Poly β γ zPoly v qPoly) resp} ≤
+        {resp | fsPlookupBadEntry ω t (.algRound3 fPoly h₁Poly h₂Poly β γ zPoly v qPoly) resp} ≤
       ((max (4 * d + 4) (3 * tSrs + 1) : ℕ) : ℝ≥0∞) / (P.G₀.order desc : ℝ≥0∞) := by
   let q := P.G₀.order desc
-  by_cases hpre : fPoly.natDegree ≤ tSrs ∧ h₁Poly.natDegree ≤ tSrs ∧ h₂Poly.natDegree ≤ tSrs ∧
-      zPoly.natDegree ≤ tSrs ∧ qPoly.natDegree ≤ tSrs ∧
-      ¬ (X ^ (d + 2) - 1 ∣
-        plookupAggPoly d ω β γ v fPoly (plookupInterp d ω t) h₁Poly h₂Poly zPoly)
-  · rcases hpre with ⟨hf, hh₁, hh₂, hz, hq, hndvd⟩
-    have ht_deg : (plookupInterp d ω t).natDegree ≤ tSrs :=
+  by_cases hndvd : ¬ (X ^ (d + 2) - 1 ∣
+      plookupAggPoly d ω β γ v fPoly.val (plookupInterp d ω t) h₁Poly.val h₂Poly.val zPoly.val)
+  · have ht_deg : (plookupInterp d ω t).natDegree ≤ tSrs :=
       (natDegree_plookupInterp_le t).trans htSrs
-    have hU := toOuterMeasure_plookupQuot_eval_eq_le (qPoly := qPoly) hndvd htSrs hf ht_deg hh₁ hh₂
-      hz (by omega)
+    have hq_deg : qPoly.val.natDegree + (d + 2) ≤ 3 * tSrs + 1 := by
+      have hq := qPoly.property
+      omega
+    have hU := toOuterMeasure_plookupQuot_eval_eq_le (qPoly := qPoly.val) hndvd htSrs
+      fPoly.property ht_deg h₁Poly.property h₂Poly.property zPoly.property hq_deg
     rw [ZMod.card q] at hU
     have hsub : {resp : ZMod q × ZMod q |
-        fsPlookupBadEntry tSrs ω t (.algRound3 fPoly h₁Poly h₂Poly β γ zPoly v qPoly) resp} ⊆
+        fsPlookupBadEntry ω t (.algRound3 fPoly h₁Poly h₂Poly β γ zPoly v qPoly) resp} ⊆
         {p : ZMod q × ZMod q |
-          (plookupAggPoly d ω β γ v fPoly (plookupInterp d ω t) h₁Poly h₂Poly zPoly).eval p.1 =
-            qPoly.eval p.1 * (p.1 ^ (d + 2) - 1)} := fun _ h => h.2.2.2.2.2.2
+          (plookupAggPoly d ω β γ v fPoly.val (plookupInterp d ω t) h₁Poly.val h₂Poly.val
+              zPoly.val).eval p.1 =
+            qPoly.val.eval p.1 * (p.1 ^ (d + 2) - 1)} := fun _ h => h.2
     refine (MeasureTheory.measure_mono hsub).trans ?_
     exact toOuterMeasure_fst_prod_le _ _ (hU.trans
       (ENNReal.div_le_div_right (Nat.cast_le.mpr (le_max_right _ _)) _))
   · have hemp : {resp : ZMod q × ZMod q |
-        fsPlookupBadEntry tSrs ω t (.algRound3 fPoly h₁Poly h₂Poly β γ zPoly v qPoly) resp} =
-        ∅ := by
+        fsPlookupBadEntry ω t (.algRound3 fPoly h₁Poly h₂Poly β γ zPoly v qPoly) resp} = ∅ := by
       ext r
       simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, fsPlookupBadEntry]
-      rintro ⟨hf, hh₁, hh₂, hz, hq, hndvd, _⟩
-      exact hpre ⟨hf, hh₁, hh₂, hz, hq, hndvd⟩
-    rw [hemp]; simp
+      rintro ⟨hnd, _⟩
+      exact hndvd hnd
+    rw [hemp]
+    simp
 
 private theorem fsPlookupBadEntry_measure_le {d : ℕ} {ω : ZMod (P.G₀.order desc)}
     (htSrs : d + 1 ≤ tSrs) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (algQ : FSPlookupAlgQuery (ZMod (P.G₀.order desc))) :
+    (algQ : FSPlookupAlgQuery tSrs (ZMod (P.G₀.order desc))) :
     (PMF.uniformOfFintype (ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc))).toOuterMeasure
-        {resp | fsPlookupBadEntry tSrs ω t algQ resp} ≤
+        {resp | fsPlookupBadEntry ω t algQ resp} ≤
       ((max (4 * d + 4) (3 * tSrs + 1) : ℕ) : ℝ≥0∞) / (P.G₀.order desc : ℝ≥0∞) := by
   let q := P.G₀.order desc
   cases algQ with
   | algRound1 fPoly h₁Poly h₂Poly =>
-    by_cases hbad : ∃ i : Fin (d + 1), fPoly.eval (ω ^ i.val) ∉ Set.range t
+    by_cases hbad : ∃ i : Fin (d + 1), fPoly.val.eval (ω ^ i.val) ∉ Set.range t
     · have hsub : {resp : ZMod q × ZMod q |
-          fsPlookupBadEntry tSrs ω t (.algRound1 fPoly h₁Poly h₂Poly) resp} ⊆
+          fsPlookupBadEntry ω t (.algRound1 fPoly h₁Poly h₂Poly) resp} ⊆
           {resp : ZMod q × ZMod q |
-            plookupEvalLHS (fun k : Fin (d + 1) => fPoly.eval (ω ^ k.val)) t resp.1 resp.2 =
-              plookupEvalRHS (plookupGlueS (fun k : Fin (d + 2) => h₁Poly.eval (ω ^ k.val))
-                (fun k : Fin (d + 2) => h₂Poly.eval (ω ^ k.val))) resp.1 resp.2} := fun _ h => h.2
+            plookupEvalLHS (fun k : Fin (d + 1) => fPoly.val.eval (ω ^ k.val)) t resp.1 resp.2 =
+              plookupEvalRHS (plookupGlueS (fun k : Fin (d + 2) => h₁Poly.val.eval (ω ^ k.val))
+                (fun k : Fin (d + 2) => h₂Poly.val.eval (ω ^ k.val))) resp.1 resp.2} :=
+        fun _ h => h.2
       have hU := toOuterMeasure_plookupEval_eq_le hbad
-        (plookupGlueS (fun k : Fin (d + 2) => h₁Poly.eval (ω ^ k.val))
-          (fun k : Fin (d + 2) => h₂Poly.eval (ω ^ k.val)))
+        (plookupGlueS (fun k : Fin (d + 2) => h₁Poly.val.eval (ω ^ k.val))
+          (fun k : Fin (d + 2) => h₂Poly.val.eval (ω ^ k.val)))
       rw [ZMod.card q] at hU
       refine (MeasureTheory.measure_mono hsub).trans (hU.trans ?_)
       exact ENNReal.div_le_div_right (Nat.cast_le.mpr (by omega)) _
     · have hemp : {resp : ZMod q × ZMod q |
-          fsPlookupBadEntry tSrs ω t (.algRound1 fPoly h₁Poly h₂Poly) resp} = ∅ := by
+          fsPlookupBadEntry ω t (.algRound1 fPoly h₁Poly h₂Poly) resp} = ∅ := by
         ext r
         simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, fsPlookupBadEntry]
         rintro ⟨h1, _⟩
         exact hbad h1
-      rw [hemp]; simp
+      rw [hemp]
+      simp
   | algRound2 fPoly h₁Poly h₂Poly β γ zPoly =>
-    by_cases hchk : PlookupSubgroupCheck d ω β γ fPoly (plookupInterp d ω t) h₁Poly h₂Poly zPoly
+    by_cases hchk :
+        PlookupSubgroupCheck d ω β γ fPoly.val (plookupInterp d ω t) h₁Poly.val h₂Poly.val
+          zPoly.val
     · have hemp : {resp : ZMod q × ZMod q |
-          fsPlookupBadEntry tSrs ω t (.algRound2 fPoly h₁Poly h₂Poly β γ zPoly) resp} = ∅ := by
+          fsPlookupBadEntry ω t (.algRound2 fPoly h₁Poly h₂Poly β γ zPoly) resp} = ∅ := by
         ext r
         simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, fsPlookupBadEntry]
         rintro ⟨h1, _⟩
         exact h1 hchk
-      rw [hemp]; simp
+      rw [hemp]
+      simp
     · have hsub : {resp : ZMod q × ZMod q |
-          fsPlookupBadEntry tSrs ω t (.algRound2 fPoly h₁Poly h₂Poly β γ zPoly) resp} ⊆
+          fsPlookupBadEntry ω t (.algRound2 fPoly h₁Poly h₂Poly β γ zPoly) resp} ⊆
           {p : ZMod q × ZMod q | p.1 ∈ {v : ZMod q | X ^ (d + 2) - 1 ∣
-            plookupAggPoly d ω β γ v fPoly (plookupInterp d ω t) h₁Poly h₂Poly zPoly}} :=
+            plookupAggPoly d ω β γ v fPoly.val (plookupInterp d ω t) h₁Poly.val h₂Poly.val
+              zPoly.val}} :=
         fun _ h => h.2
       refine (MeasureTheory.measure_mono hsub).trans (toOuterMeasure_fst_prod_le _ _ ?_)
       have hU := toOuterMeasure_plookupAgg_dvd_le hchk
@@ -919,35 +981,35 @@ private theorem fsPlookupBadEntry_measure_le {d : ℕ} {ω : ZMod (P.G₀.order 
     exact fsPlookupBadEntry_round3_measure_le htSrs t fPoly h₁Poly h₂Poly β γ zPoly v qPoly
 
 private theorem mem_cache_of_algHandler_support {srs : KZGSRS P desc tSrs}
-    {commT : P.G₀.Carrier desc} {algQ : FSPlookupAlgQuery (ZMod (P.G₀.order desc))}
-    {cache cache' : FSPlookupAlgCache P desc}
+    {commT : P.G₀.Carrier desc} {algQ : FSPlookupAlgQuery tSrs (ZMod (P.G₀.order desc))}
+    {cache cache' : FSPlookupAlgCache P desc tSrs}
     {resp : ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc)}
     (hmem : (resp, cache') ∈ (fsPlookupAlgHandler srs commT algQ cache).support) :
-    ∃ prev, cache'.lookup (commitAlgQuery srs commT algQ) = some (prev, resp) ∧
-      (commitAlgQuery srs commT algQ, (prev, resp)) ∈ cache' := by
+    ∃ rec, cache'.lookup (commitAlgQuery srs commT algQ) = some rec ∧
+      rec.response = resp ∧
+      (commitAlgQuery srs commT algQ, rec) ∈ cache' := by
   simp only [fsPlookupAlgHandler] at hmem
   cases hlu : cache.lookup (commitAlgQuery srs commT algQ) with
-  | some p =>
+  | some rec =>
     simp only [hlu, PMF.monad_pure_eq_pure] at hmem
     supp_cases hmem with ⟨rfl, rfl⟩
     obtain ⟨before, after, hlist, _⟩ := List.lookup_eq_some_iff.mp hlu
-    exact ⟨p.1, hlu, by simp [hlist]⟩
+    exact ⟨rec, hlu, rfl, by simp [hlist]⟩
   | none =>
     simp only [hlu, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at hmem
     supp_cases hmem with ⟨r', rfl, rfl⟩
-    exact ⟨algQ, by simp, List.mem_cons_self⟩
+    exact ⟨⟨algQ, resp⟩, by simp, rfl, List.mem_cons_self⟩
 
 private theorem lookup_preserved_of_algHandler_support {srs : KZGSRS P desc tSrs}
-    {commT : P.G₀.Carrier desc} {algQ : FSPlookupAlgQuery (ZMod (P.G₀.order desc))}
-    {cache cache' : FSPlookupAlgCache P desc}
+    {commT : P.G₀.Carrier desc} {algQ : FSPlookupAlgQuery tSrs (ZMod (P.G₀.order desc))}
+    {cache cache' : FSPlookupAlgCache P desc tSrs}
     {key : FSPlookupQuery (P.G₀.Carrier desc) (ZMod (P.G₀.order desc))}
-    {val : FSPlookupAlgQuery (ZMod (P.G₀.order desc)) ×
-      (ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc))}
+    {rec : FSPlookupAlgRecord tSrs (ZMod (P.G₀.order desc))}
     {resp : ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc)}
     (hne : key ≠ commitAlgQuery srs commT algQ)
-    (hlu : cache.lookup key = some val)
+    (hlu : cache.lookup key = some rec)
     (hmem : (resp, cache') ∈ (fsPlookupAlgHandler srs commT algQ cache).support) :
-    cache'.lookup key = some val ∧ (key, val) ∈ cache' := by
+    cache'.lookup key = some rec ∧ (key, rec) ∈ cache' := by
   simp only [fsPlookupAlgHandler] at hmem
   cases hlu2 : cache.lookup (commitAlgQuery srs commT algQ) with
   | some p =>
@@ -965,22 +1027,21 @@ private theorem lookup_preserved_of_algHandler_support {srs : KZGSRS P desc tSrs
 private theorem fsPlookupBadCache_of_escape {τ : ZMod (P.G₀.order desc)} {d : ℕ}
     {ω : ZMod (P.G₀.order desc)} (hω : IsPrimitiveRoot ω (d + 2)) (htSrs : d + 1 ≤ tSrs)
     (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    {prover : ProbOracleComp (FSPlookupAlgROSpec (ZMod (P.G₀.order desc)))
-      (FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))}
-    {res : FSPlookupRunResult (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)}
-    {cache' : FSPlookupAlgCache P desc}
+    {prover : ProbOracleComp (FSPlookupAlgROSpec tSrs (ZMod (P.G₀.order desc)))
+      (FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))}
+    {res : FSPlookupRunResult tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)}
+    {cache' : FSPlookupAlgCache P desc tSrs}
     (hsupp : (res, cache') ∈ (fsPlookupAlgRunPMF (tSrs := tSrs) τ ω t prover).support)
-    (hdeg : res.proof.DegreeLE tSrs)
     (hver : plookupKZGVerify (KZGSRS.setup P desc tSrs τ) d ω res.β res.γ res.v res.ζ
-      (plookupKZGCommit (KZGSRS.setup P desc tSrs τ) res.proof.fPoly (plookupInterp d ω t)
-        res.proof.h₁Poly res.proof.h₂Poly res.proof.zPoly res.proof.qPoly)
+      (plookupKZGCommit (KZGSRS.setup P desc tSrs τ) res.proof.fPoly.val (plookupInterp d ω t)
+        res.proof.h₁Poly.val res.proof.h₂Poly.val res.proof.zPoly.val res.proof.qPoly.val)
       res.proof.evals res.proof.opens = true)
-    (hbad : ∃ i : Fin (d + 1), res.proof.fPoly.eval (ω ^ i.val) ∉ Set.range t)
+    (hbad : ∃ i : Fin (d + 1), res.proof.fPoly.val.eval (ω ^ i.val) ∉ Set.range t)
     (hno_trap : ¬ IsValidFSPlookupTrapdoor (tSrs := tSrs) τ d ω res.ζ t res.proof)
     (hno_coll : ¬ HasProofCommitCollision (KZGSRS.setup P desc tSrs τ)
       (kzgCommit (KZGSRS.setup P desc tSrs τ) (plookupInterp d ω t))
       cache' res.proof res.β res.γ res.v) :
-    fsPlookupBadCache tSrs ω t cache' := by
+    fsPlookupBadCache ω t cache' := by
   let srs := KZGSRS.setup P desc tSrs τ
   let commT := kzgCommit srs (plookupInterp d ω t)
   simp only [fsPlookupAlgRunPMF, fsPlookupAlgRunProg, ProbOracleComp.runWith_bind,
@@ -990,57 +1051,62 @@ private theorem fsPlookupBadCache_of_escape {τ : ZMod (P.G₀.order desc)} {d :
   let q2 := FSPlookupAlgQuery.algRound2 pf.fPoly pf.h₁Poly pf.h₂Poly bg.1 bg.2 pf.zPoly
   let q3 := FSPlookupAlgQuery.algRound3 pf.fPoly pf.h₁Poly pf.h₂Poly bg.1 bg.2 pf.zPoly vPair.1
     pf.qPoly
-  obtain ⟨prev1, hlu1, _⟩ := mem_cache_of_algHandler_support hm1
-  obtain ⟨prev2, hlu2, _⟩ := mem_cache_of_algHandler_support hm2
-  obtain ⟨prev3, hlu3, hmem3⟩ := mem_cache_of_algHandler_support hm3
-  have ⟨hlu1_c2, _⟩ := lookup_preserved_of_algHandler_support
-    (by intro h; cases h) hlu1 hm2
-  have ⟨hlu1_c3, hmem1⟩ := lookup_preserved_of_algHandler_support
-    (by intro h; cases h) hlu1_c2 hm3
-  have ⟨hlu2_c3, hmem2⟩ := lookup_preserved_of_algHandler_support
-    (by intro h; cases h) hlu2 hm3
-  have hprev1 : prev1 = q1 := by_contra fun hne =>
-    hno_coll (Or.inl ⟨prev1, bg, hlu1_c3, hne⟩)
-  have hprev2 : prev2 = q2 := by_contra fun hne =>
-    hno_coll (Or.inr (Or.inl ⟨prev2, vPair, hlu2_c3, hne⟩))
-  have hprev3 : prev3 = q3 := by_contra fun hne =>
-    hno_coll (Or.inr (Or.inr ⟨prev3, zPair, hlu3, hne⟩))
-  subst hprev1; subst hprev2; subst hprev3
-  rcases hdeg with ⟨hf, hh₁, hh₂, hz, hq⟩
+  obtain ⟨rec1, hlu1, hresp1, _⟩ := mem_cache_of_algHandler_support hm1
+  obtain ⟨rec2, hlu2, hresp2, _⟩ := mem_cache_of_algHandler_support hm2
+  obtain ⟨rec3, hlu3, hresp3, hmem3⟩ := mem_cache_of_algHandler_support hm3
+  have ⟨hlu1_c2, _⟩ := lookup_preserved_of_algHandler_support (by simp [commitAlgQuery]) hlu1 hm2
+  have ⟨hlu1_c3, hmem1⟩ :=
+    lookup_preserved_of_algHandler_support (by simp [commitAlgQuery]) hlu1_c2 hm3
+  have ⟨hlu2_c3, hmem2⟩ :=
+    lookup_preserved_of_algHandler_support (by simp [commitAlgQuery]) hlu2 hm3
+  have hprev1 : rec1.algQuery = q1 := by_contra fun hne => hno_coll (Or.inl ⟨rec1, hlu1_c3, hne⟩)
+  have hprev2 : rec2.algQuery = q2 :=
+    by_contra fun hne => hno_coll (Or.inr (Or.inl ⟨rec2, hlu2_c3, hne⟩))
+  have hprev3 : rec3.algQuery = q3 :=
+    by_contra fun hne => hno_coll (Or.inr (Or.inr ⟨rec3, hlu3, hne⟩))
   have ht_deg : (plookupInterp d ω t).natDegree ≤ tSrs :=
     (natDegree_plookupInterp_le t).trans htSrs
-  have hpoly_id : (plookupAggPoly d ω bg.1 bg.2 vPair.1 pf.fPoly (plookupInterp d ω t)
-      pf.h₁Poly pf.h₂Poly pf.zPoly).eval zPair.1 =
-      pf.qPoly.eval zPair.1 * (zPair.1 ^ (d + 2) - 1) := by
+  have hpoly_id : (plookupAggPoly d ω bg.1 bg.2 vPair.1 pf.fPoly.val (plookupInterp d ω t)
+      pf.h₁Poly.val pf.h₂Poly.val pf.zPoly.val).eval zPair.1 =
+      pf.qPoly.val.eval zPair.1 * (zPair.1 ^ (d + 2) - 1) := by
     rcases plookupKZGVerify_evalCheck_or_extractTrapdoor τ d ω bg.1 bg.2 vPair.1 zPair.1
-      hf ht_deg hh₁ hh₂ hz hq hver with hid | ⟨z, w, hext, htrap⟩
+      pf.fPoly.property ht_deg pf.h₁Poly.property pf.h₂Poly.property pf.zPoly.property
+      pf.qPoly.property hver with hid | ⟨z, w, hext, htrap⟩
     · exact hid
     · exact absurd ⟨z, w, hext, htrap⟩ hno_trap
-  by_cases hev : plookupEvalLHS (fun k : Fin (d + 1) => pf.fPoly.eval (ω ^ k.val)) t bg.1 bg.2 =
-      plookupEvalRHS (plookupGlueS (fun k : Fin (d + 2) => pf.h₁Poly.eval (ω ^ k.val))
-        (fun k : Fin (d + 2) => pf.h₂Poly.eval (ω ^ k.val))) bg.1 bg.2
-  · exact ⟨_, hmem1, hbad, hev⟩
-  · have hchk : ¬ PlookupSubgroupCheck d ω bg.1 bg.2 pf.fPoly (plookupInterp d ω t)
-        pf.h₁Poly pf.h₂Poly pf.zPoly := fun h => by
+  by_cases hev :
+      plookupEvalLHS (fun k : Fin (d + 1) => pf.fPoly.val.eval (ω ^ k.val)) t bg.1 bg.2 =
+        plookupEvalRHS (plookupGlueS (fun k : Fin (d + 2) => pf.h₁Poly.val.eval (ω ^ k.val))
+          (fun k : Fin (d + 2) => pf.h₂Poly.val.eval (ω ^ k.val))) bg.1 bg.2
+  · refine ⟨_, rec1, hmem1, ?_⟩
+    rw [hprev1, hresp1]
+    exact ⟨hbad, hev⟩
+  · have hchk : ¬ PlookupSubgroupCheck d ω bg.1 bg.2 pf.fPoly.val (plookupInterp d ω t)
+        pf.h₁Poly.val pf.h₂Poly.val pf.zPoly.val := fun h => by
       have he := plookupIOP_evalEq_of_subgroupCheck hω h
       have ht_eval : (fun k : Fin (d + 2) => (plookupInterp d ω t).eval (ω ^ k.val)) = t :=
         funext fun k => eval_plookupInterp hω t k
       rw [ht_eval] at he
       exact hev he
     by_cases hdvd : X ^ (d + 2) - 1 ∣
-        plookupAggPoly d ω bg.1 bg.2 vPair.1 pf.fPoly (plookupInterp d ω t)
-          pf.h₁Poly pf.h₂Poly pf.zPoly
-    · exact ⟨_, hmem2, hchk, hdvd⟩
-    · exact ⟨_, hmem3, hf, hh₁, hh₂, hz, hq, hdvd, hpoly_id⟩
+        plookupAggPoly d ω bg.1 bg.2 vPair.1 pf.fPoly.val (plookupInterp d ω t)
+          pf.h₁Poly.val pf.h₂Poly.val pf.zPoly.val
+    · refine ⟨_, rec2, hmem2, ?_⟩
+      rw [hprev2, hresp2]
+      exact ⟨hchk, hdvd⟩
+    · refine ⟨_, rec3, hmem3, ?_⟩
+      rw [hprev3, hresp3]
+      exact ⟨hdvd, hpoly_id⟩
 
 private theorem fsPlookupAlgHandler_bad_step_le {d : ℕ} {ω : ZMod (P.G₀.order desc)}
     (srs : KZGSRS P desc tSrs) (commT : P.G₀.Carrier desc) (htSrs : d + 1 ≤ tSrs)
     (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (algQ : FSPlookupAlgQuery (ZMod (P.G₀.order desc))) (cache : FSPlookupAlgCache P desc)
-    (hgood : ¬ fsPlookupBadCache tSrs ω t cache) :
+    (algQ : FSPlookupAlgQuery tSrs (ZMod (P.G₀.order desc)))
+    (cache : FSPlookupAlgCache P desc tSrs)
+    (hgood : ¬ fsPlookupBadCache ω t cache) :
     (fsPlookupAlgHandler srs commT algQ cache).toOuterMeasure
-        {x | fsPlookupBadCache tSrs ω t x.2} ≤
-      ((fun _ : FSPlookupAlgQuery (ZMod (P.G₀.order desc)) => 1) algQ : ℕ) *
+        {x | fsPlookupBadCache ω t x.2} ≤
+      ((fun _ : FSPlookupAlgQuery tSrs (ZMod (P.G₀.order desc)) => 1) algQ : ℕ) *
         (((max (4 * d + 4) (3 * tSrs + 1) : ℕ) : ℝ≥0∞) / (P.G₀.order desc : ℝ≥0∞)) := by
   simp only [Nat.cast_one, one_mul, fsPlookupAlgHandler]
   cases hlu : cache.lookup (commitAlgQuery srs commT algQ) with
@@ -1052,28 +1118,29 @@ private theorem fsPlookupAlgHandler_bad_step_le {d : ℕ} {ω : ZMod (P.G₀.ord
     refine (le_of_eq ?_).trans (fsPlookupBadEntry_measure_le (ω := ω) htSrs t algQ)
     rw [PMF.toOuterMeasure_apply]
     refine tsum_congr fun resp => ?_
-    have hiff : fsPlookupBadCache tSrs ω t
-        ((commitAlgQuery srs commT algQ, (algQ, resp)) :: cache) ↔
-        fsPlookupBadEntry tSrs ω t algQ resp := by
+    have hiff : fsPlookupBadCache ω t
+        ((commitAlgQuery srs commT algQ, ⟨algQ, resp⟩) :: cache) ↔
+        fsPlookupBadEntry ω t algQ resp := by
       constructor
-      · rintro ⟨e, he, hbe⟩
-        rcases List.mem_cons.mp he with rfl | hrest
-        · exact hbe
-        · exact absurd ⟨e, hrest, hbe⟩ hgood
+      · rintro ⟨k, r, he, hbe⟩
+        rcases List.mem_cons.mp he with hhead | hrest
+        · rcases Prod.mk.inj hhead with ⟨_, rfl⟩
+          exact hbe
+        · exact absurd ⟨k, r, hrest, hbe⟩ hgood
       · intro hbe
-        exact ⟨_, List.mem_cons_self, hbe⟩
-    by_cases hb : fsPlookupBadEntry tSrs ω t algQ resp <;> simp [hiff, hb]
+        exact ⟨_, _, List.mem_cons_self, hbe⟩
+    by_cases hb : fsPlookupBadEntry ω t algQ resp <;> simp [hiff, hb]
 
 /-- **Fiat–Shamir Plookup-KZG `Q`-query algebraic ROM escape soundness** in canonical
-`Game.advantage` (`ℝ≥0`, advancing `#13158` Item 3): for any `Q`-query algebraic ROM prover
-`prover`, primitive `(d + 2)`-th root of unity `ω`, and `d + 1 ≤ tSrs`,
+`Game.advantage` (`ℝ≥0`, advancing `#13158` Item 3): for any `Q`-query degree-`≤ tSrs` algebraic
+ROM prover `prover`, primitive `(d + 2)`-th root of unity `ω`, and `d + 1 ≤ tSrs`,
 `Game.advantage (fsPlookupKZGEscapeGame τ ω t prover) (PMF.pure false) ≤
 (Q + 3) * max (4 * d + 4) (3 * tSrs + 1) / q`. -/
 theorem fsPlookupKZGEscapeGame_advantage_le (τ : ZMod (P.G₀.order desc)) {d Q : ℕ}
     {ω : ZMod (P.G₀.order desc)} (hω : IsPrimitiveRoot ω (d + 2)) (htSrs : d + 1 ≤ tSrs)
     (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    {prover : ProbOracleComp (FSPlookupAlgROSpec (ZMod (P.G₀.order desc)))
-      (FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))}
+    {prover : ProbOracleComp (FSPlookupAlgROSpec tSrs (ZMod (P.G₀.order desc)))
+      (FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))}
     (hQ : prover.IsQueryBounded Q) :
     Game.advantage (fsPlookupKZGEscapeGame (tSrs := tSrs) τ ω t prover) (PMF.pure false) ≤
       ((Q + 3 : ℕ) : ℝ≥0) * ((max (4 * d + 4) (3 * tSrs + 1) : ℕ) : ℝ≥0) /
@@ -1087,31 +1154,31 @@ theorem fsPlookupKZGEscapeGame_advantage_le (τ : ZMod (P.G₀.order desc)) {d Q
     Game.succProbability_map_le_iff_toOuterMeasure_le, ENNReal.coe_div hq0, ENNReal.coe_mul,
     ENNReal.coe_natCast, ENNReal.coe_natCast, ENNReal.coe_natCast, mul_div_assoc]
   have hQ_run : (fsPlookupAlgRunProg (P := P) (desc := desc) prover).IsQueryBounded (Q + 3) := by
-    have hq1 : ∀ (algQ : FSPlookupAlgQuery (ZMod q)),
-        (ProbOracleComp.query (spec := FSPlookupAlgROSpec (ZMod q)) algQ).IsQueryBounded 1 :=
+    have hq1 : ∀ (algQ : FSPlookupAlgQuery tSrs (ZMod q)),
+        (ProbOracleComp.query (spec := FSPlookupAlgROSpec tSrs (ZMod q)) algQ).IsQueryBounded 1 :=
       fun algQ => OracleComp.IsCostBounded.query (spec := _)
         (cost := Sum.elim (fun _ => 0) (fun _ => 1)) (Sum.inr algQ)
     exact hQ.bind fun pf =>
       (hq1 _).bind fun bg => (hq1 _).bind fun vPair => (hq1 _).bind fun zPair => .pure _ 0
   have hle_bad : (fsPlookupAlgRunPMF (tSrs := tSrs) τ ω t prover).toOuterMeasure
-      {r | @decide (r.1.proof.DegreeLE tSrs ∧
+      {r | @decide (
         plookupKZGVerify srs d ω r.1.β r.1.γ r.1.v r.1.ζ
-          (plookupKZGCommit srs r.1.proof.fPoly (plookupInterp d ω t) r.1.proof.h₁Poly
-            r.1.proof.h₂Poly r.1.proof.zPoly r.1.proof.qPoly)
+          (plookupKZGCommit srs r.1.proof.fPoly.val (plookupInterp d ω t) r.1.proof.h₁Poly.val
+            r.1.proof.h₂Poly.val r.1.proof.zPoly.val r.1.proof.qPoly.val)
           r.1.proof.evals r.1.proof.opens = true ∧
-        (∃ i : Fin (d + 1), r.1.proof.fPoly.eval (ω ^ i.val) ∉ Set.range t) ∧
+        (∃ i : Fin (d + 1), r.1.proof.fPoly.val.eval (ω ^ i.val) ∉ Set.range t) ∧
         ¬ IsValidFSPlookupTrapdoor (tSrs := tSrs) τ d ω r.1.ζ t r.1.proof ∧
         ¬ HasProofCommitCollision srs commT r.2 r.1.proof r.1.β r.1.γ r.1.v)
         (Classical.propDecidable _) = true} ≤
       (fsPlookupAlgRunPMF (tSrs := tSrs) τ ω t prover).toOuterMeasure
-        {r | fsPlookupBadCache tSrs ω t r.2} := by
+        {r | fsPlookupBadCache ω t r.2} := by
     refine (fsPlookupAlgRunPMF (tSrs := tSrs) τ ω t prover).toOuterMeasure_mono
       fun ⟨res, cache'⟩ h => ?_
     rcases h with ⟨hdec, hmem⟩
     rcases (@decide_eq_true_iff _ (Classical.propDecidable _)).mp hdec with
-      ⟨hdeg, hver, hbad, hnt, hnc⟩
-    exact fsPlookupBadCache_of_escape hω htSrs t hmem hdeg hver hbad hnt hnc
-  have hbound := ProbOracleComp.toOuterMeasure_bad_le (bad := fsPlookupBadCache tSrs ω t) (s := [])
+      ⟨hver, hbad, hnt, hnc⟩
+    exact fsPlookupBadCache_of_escape hω htSrs t hmem hver hbad hnt hnc
+  have hbound := ProbOracleComp.toOuterMeasure_bad_le (bad := fsPlookupBadCache ω t) (s := [])
     (fun _ => 1) (fun _ => ε) 0
     (fun algQ cache hg => fsPlookupAlgHandler_bad_step_le srs commT htSrs t algQ cache hg)
     (fun _ _ _ _ _ _ => by simp) hQ_run hQ_run (by simp [fsPlookupBadCache])
@@ -1120,12 +1187,13 @@ theorem fsPlookupKZGEscapeGame_advantage_le (τ : ZMod (P.G₀.order desc)) {d Q
 /-- **Fiat–Shamir Plookup-KZG `Q`-query algebraic ROM cheating decomposition** in canonical
 `Game.advantage`: cheating advantage is bounded by
 `(Q + 3) * max (4 * d + 4) (3 * tSrs + 1) / q` plus the probability of either extracting a valid
-shifted trapdoor via `plookupKZGExtract` or triggering a KZG commitment collision. -/
+shifted trapdoor via `plookupKZGExtract` or triggering a degree-`≤ tSrs` KZG commitment collision
+(which yields a nonzero degree-`≤ tSrs` polynomial annihilating `τ`). -/
 theorem fsPlookupKZGCheatGame_advantage_le (τ : ZMod (P.G₀.order desc)) {d Q : ℕ}
     {ω : ZMod (P.G₀.order desc)} (hω : IsPrimitiveRoot ω (d + 2)) (htSrs : d + 1 ≤ tSrs)
     (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    {prover : ProbOracleComp (FSPlookupAlgROSpec (ZMod (P.G₀.order desc)))
-      (FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))}
+    {prover : ProbOracleComp (FSPlookupAlgROSpec tSrs (ZMod (P.G₀.order desc)))
+      (FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))}
     (hQ : prover.IsQueryBounded Q) :
     Game.advantage (fsPlookupKZGCheatGame (tSrs := tSrs) τ ω t prover) (PMF.pure false) ≤
       ((Q + 3 : ℕ) : ℝ≥0) * ((max (4 * d + 4) (3 * tSrs + 1) : ℕ) : ℝ≥0) /
@@ -1140,54 +1208,22 @@ theorem fsPlookupKZGCheatGame_advantage_le (τ : ZMod (P.G₀.order desc)) {d Q 
       ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
       fsPlookupKZGCheatGame, fsPlookupKZGEscapeGame, fsPlookupKZGExtractOrCollGame,
       PMF.map_apply, PMF.map_apply, PMF.map_apply, ← tsum_add]
-    refine tsum_le_tsum fun r => ?_
-    by_cases hch : r.1.proof.DegreeLE tSrs ∧
-        plookupKZGVerify (KZGSRS.setup P desc tSrs τ) d ω r.1.β r.1.γ r.1.v r.1.ζ
-          (plookupKZGCommit (KZGSRS.setup P desc tSrs τ) r.1.proof.fPoly (plookupInterp d ω t)
-            r.1.proof.h₁Poly r.1.proof.h₂Poly r.1.proof.zPoly r.1.proof.qPoly)
-          r.1.proof.evals r.1.proof.opens = true ∧
-        ∃ i : Fin (d + 1), r.1.proof.fPoly.eval (ω ^ i.val) ∉ Set.range t
-    · have hch_t : @decide (r.1.proof.DegreeLE tSrs ∧
-          plookupKZGVerify (KZGSRS.setup P desc tSrs τ) d ω r.1.β r.1.γ r.1.v r.1.ζ
-            (plookupKZGCommit (KZGSRS.setup P desc tSrs τ) r.1.proof.fPoly (plookupInterp d ω t)
-              r.1.proof.h₁Poly r.1.proof.h₂Poly r.1.proof.zPoly r.1.proof.qPoly)
-            r.1.proof.evals r.1.proof.opens = true ∧
-          ∃ i : Fin (d + 1), r.1.proof.fPoly.eval (ω ^ i.val) ∉ Set.range t)
-          (Classical.propDecidable _) = true :=
-        (@decide_eq_true_iff _ (Classical.propDecidable _)).mpr hch
-      by_cases htc : IsValidFSPlookupTrapdoor (tSrs := tSrs) τ d ω r.1.ζ t r.1.proof ∨
-          HasProofCommitCollision (KZGSRS.setup P desc tSrs τ)
-            (kzgCommit (KZGSRS.setup P desc tSrs τ) (plookupInterp d ω t))
-            r.2 r.1.proof r.1.β r.1.γ r.1.v
-      · have h2 : @decide (IsValidFSPlookupTrapdoor (tSrs := tSrs) τ d ω r.1.ζ t r.1.proof ∨
-            HasProofCommitCollision (KZGSRS.setup P desc tSrs τ)
-              (kzgCommit (KZGSRS.setup P desc tSrs τ) (plookupInterp d ω t))
-              r.2 r.1.proof r.1.β r.1.γ r.1.v) (Classical.propDecidable _) = true :=
-          (@decide_eq_true_iff _ (Classical.propDecidable _)).mpr htc
-        simp [hch_t, h2]
-      · rw [not_or] at htc
-        have h1 : @decide (r.1.proof.DegreeLE tSrs ∧
-            plookupKZGVerify (KZGSRS.setup P desc tSrs τ) d ω r.1.β r.1.γ r.1.v r.1.ζ
-              (plookupKZGCommit (KZGSRS.setup P desc tSrs τ) r.1.proof.fPoly (plookupInterp d ω t)
-                r.1.proof.h₁Poly r.1.proof.h₂Poly r.1.proof.zPoly r.1.proof.qPoly)
-              r.1.proof.evals r.1.proof.opens = true ∧
-            (∃ i : Fin (d + 1), r.1.proof.fPoly.eval (ω ^ i.val) ∉ Set.range t) ∧
-            ¬ IsValidFSPlookupTrapdoor (tSrs := tSrs) τ d ω r.1.ζ t r.1.proof ∧
-            ¬ HasProofCommitCollision (KZGSRS.setup P desc tSrs τ)
-              (kzgCommit (KZGSRS.setup P desc tSrs τ) (plookupInterp d ω t))
-              r.2 r.1.proof r.1.β r.1.γ r.1.v) (Classical.propDecidable _) = true :=
-          (@decide_eq_true_iff _ (Classical.propDecidable _)).mpr
-            ⟨hch.1, hch.2.1, hch.2.2, htc.1, htc.2⟩
-        simp [hch_t, h1]
-    · have h0 : @decide (r.1.proof.DegreeLE tSrs ∧
-          plookupKZGVerify (KZGSRS.setup P desc tSrs τ) d ω r.1.β r.1.γ r.1.v r.1.ζ
-            (plookupKZGCommit (KZGSRS.setup P desc tSrs τ) r.1.proof.fPoly (plookupInterp d ω t)
-              r.1.proof.h₁Poly r.1.proof.h₂Poly r.1.proof.zPoly r.1.proof.qPoly)
-            r.1.proof.evals r.1.proof.opens = true ∧
-          ∃ i : Fin (d + 1), r.1.proof.fPoly.eval (ω ^ i.val) ∉ Set.range t)
-          (Classical.propDecidable _) = false :=
-        (@decide_eq_false_iff_not _ (Classical.propDecidable _)).mpr hch
-      simp [h0]
+    refine tsum_le_tsum fun ⟨res, cache⟩ => ?_
+    dsimp only
+    simp only [eq_comm (a := true), decide_eq_true_eq]
+    split_ifs
+    · exact le_add_of_nonneg_right zero_le
+    · exact le_add_of_nonneg_right zero_le
+    · exact le_add_of_nonneg_left zero_le
+    · exfalso
+      rename_i hch hesc htc
+      rw [eq_comm, @decide_eq_true_eq _ (Classical.propDecidable _)] at hesc htc
+      rw [not_or] at htc
+      exact hesc ⟨hch.1, hch.2, htc.1, htc.2⟩
+    · exact zero_le
+    · exact zero_le
+    · exact zero_le
+    · exact zero_le
   rw [Game.advantage_pure_false, Game.advantage_pure_false]
   have hesc := fsPlookupKZGEscapeGame_advantage_le (tSrs := tSrs) τ hω htSrs t hQ
   rw [Game.advantage_pure_false] at hesc
@@ -1215,36 +1251,53 @@ inductive WeakFSPlookupQuery (G₀ F : Type) where
 abbrev WeakFSPlookupROSpec (G₀ F : Type) : WeakFSPlookupQuery G₀ F → Type :=
   fun _ => F × F
 
+/-- Challenges `(β, γ, v, ζ)` derived from the public table commitment under weak Fiat–Shamir. -/
+structure WeakFSChallenges (F : Type) where
+  /-- Round-1 grand-product challenge `β`. -/
+  β : F
+  /-- Round-1 grand-product challenge `γ`. -/
+  γ : F
+  /-- Round-2 aggregation challenge `v`. -/
+  v : F
+  /-- Round-3 KZG evaluation challenge `ζ`. -/
+  ζ : F
+
 variable {P : PairingGroupFamily} {desc : P.G₀.Desc} {tSrs : ℕ}
+
+/-- Weak Fiat–Shamir challenge derivation omitting all prover commitments `(c₁, c₂, c₃)`:
+derives `(β, γ, v, ζ)` solely from `commT`. -/
+@[expose] noncomputable def weakFSPlookupKZGChalROM (commT : P.G₀.Carrier desc) :
+    ProbOracleComp (WeakFSPlookupROSpec (P.G₀.Carrier desc) (ZMod (P.G₀.order desc)))
+      (WeakFSChallenges (ZMod (P.G₀.order desc))) := do
+  let bg ← ProbOracleComp.query (.round1 commT)
+  let vPair ← ProbOracleComp.query (.round2 commT bg.1 bg.2)
+  let zPair ← ProbOracleComp.query (.round3 commT bg.1 bg.2 vPair.1)
+  return ⟨bg.1, bg.2, vPair.1, zPair.1⟩
 
 /-- Weak Fiat–Shamir KZG-Plookup verifier omitting `(c₁, c₂, c₃)` from all RO queries. -/
 @[expose] noncomputable def weakFSPlookupKZGVerifyROM (srs : KZGSRS P desc tSrs) (d : ℕ)
     (ω : ZMod (P.G₀.order desc)) (commT : P.G₀.Carrier desc)
     (pf : FSPlookupProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)) :
     ProbOracleComp (WeakFSPlookupROSpec (P.G₀.Carrier desc) (ZMod (P.G₀.order desc))) Bool := do
-  let bg ← ProbOracleComp.query (.round1 commT)
-  let vPair ← ProbOracleComp.query (.round2 commT bg.1 bg.2)
-  let zPair ← ProbOracleComp.query (.round3 commT bg.1 bg.2 vPair.1)
+  let chal ← weakFSPlookupKZGChalROM commT
   let comms : PlookupCommitments (P.G₀.Carrier desc) :=
     ⟨pf.commF, commT, pf.commH₁, pf.commH₂, pf.commZ, pf.commQ⟩
-  return plookupKZGVerify srs d ω bg.1 bg.2 vPair.1 zPair.1 comms pf.evals pf.opens
+  return plookupKZGVerify srs d ω chal.β chal.γ chal.v chal.ζ comms pf.evals pf.opens
 
 /-- Explicit 3-query weak-Fiat–Shamir forging prover: queries `(β, γ, v, ζ)` from `commT` before
 committing to any polynomial, then builds a degree-`≤ 1` witness `fPoly` satisfying
 `fPoly(ζ) = -γ` and `fPoly(ω ^ i₁) = yBad ∉ Set.range t`, paired with `h₁ = h₂ = -γ`, `Z = 1`,
 `Q = 0`, and honest KZG commitments/openings. -/
 @[expose] noncomputable def weakFSForgeProver (srs : KZGSRS P desc tSrs) {d : ℕ} (hd : 1 ≤ d)
-    (ω : ZMod (P.G₀.order desc)) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
-    (yBad : ZMod (P.G₀.order desc)) :
+    (htSrs : d + 1 ≤ tSrs) (ω : ZMod (P.G₀.order desc))
+    (t : Fin (d + 2) → ZMod (P.G₀.order desc)) (yBad : ZMod (P.G₀.order desc)) :
     ProbOracleComp (WeakFSPlookupROSpec (P.G₀.Carrier desc) (ZMod (P.G₀.order desc)))
-      (FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)) := do
+      (FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc)) := do
   let tPoly := plookupInterp d ω t
   let commT := kzgCommit srs tPoly
-  let bg ← ProbOracleComp.query (.round1 commT)
-  let vPair ← ProbOracleComp.query (.round2 commT bg.1 bg.2)
-  let zPair ← ProbOracleComp.query (.round3 commT bg.1 bg.2 vPair.1)
-  let γ := bg.2
-  let ζ := zPair.1
+  let chal ← weakFSPlookupKZGChalROM commT
+  let γ := chal.γ
+  let ζ := chal.ζ
   let i₁ : Fin (d + 1) := if ζ = 1 then ⟨1, by omega⟩ else ⟨0, by omega⟩
   let fPoly : Polynomial (ZMod (P.G₀.order desc)) :=
     C (-γ) + C ((yBad + γ) * (ω ^ i₁.val - ζ)⁻¹) * (X - C ζ)
@@ -1252,33 +1305,45 @@ committing to any polynomial, then builds a degree-`≤ 1` witness `fPoly` satis
   let h₂Poly : Polynomial (ZMod (P.G₀.order desc)) := C (-γ)
   let zPoly : Polynomial (ZMod (P.G₀.order desc)) := 1
   let qPoly : Polynomial (ZMod (P.G₀.order desc)) := 0
+  have hf_deg : fPoly.natDegree ≤ tSrs := by
+    have h1 : fPoly.natDegree ≤ 1 := by
+      unfold fPoly
+      nat_degree
+    omega
   return {
-    fPoly := fPoly
-    h₁Poly := h₁Poly
-    h₂Poly := h₂Poly
-    zPoly := zPoly
-    qPoly := qPoly
+    fPoly := ⟨fPoly, hf_deg⟩
+    h₁Poly := ⟨h₁Poly, by simp [h₁Poly]⟩
+    h₂Poly := ⟨h₂Poly, by simp [h₂Poly]⟩
+    zPoly := ⟨zPoly, by simp [zPoly]⟩
+    qPoly := ⟨qPoly, by simp [qPoly]⟩
     evals := plookupKZGEvals ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly
     opens := plookupKZGOpen srs ω ζ fPoly tPoly h₁Poly h₂Poly zPoly qPoly
   }
 
-/-- Cheating `Game` for weak Fiat–Shamir KZG-Plookup: runs `pf ← prover`, checks `pf.DegreeLE tSrs`,
-verifies `weakFSPlookupKZGVerifyROM` on `pf.toFSPlookupProof srs`, and checks that `pf.fPoly`
-evaluates outside `Set.range t` at some witness node. -/
+/-- Cheating `Game` for weak Fiat–Shamir KZG-Plookup: runs `pf ← prover`, derives weak
+Fiat–Shamir challenges via `weakFSPlookupKZGChalROM`, checks `plookupKZGVerify` on the committed
+proof, checks that `pf.fPoly` evaluates outside `Set.range t` at some witness node, and checks that
+`plookupKZGExtract` returns `none` (zero trapdoor extraction). -/
 @[expose] noncomputable def weakFSPlookupKZGCheatGame (τ : ZMod (P.G₀.order desc)) {d : ℕ}
     (ω : ZMod (P.G₀.order desc)) (t : Fin (d + 2) → ZMod (P.G₀.order desc))
     (prover : ProbOracleComp (WeakFSPlookupROSpec (P.G₀.Carrier desc) (ZMod (P.G₀.order desc)))
-      (FSPlookupAlgProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) : Game :=
+      (FSPlookupAlgProof tSrs (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))) : Game :=
   let srs := KZGSRS.setup P desc tSrs τ
-  let commT := kzgCommit srs (plookupInterp d ω t)
+  let tPoly := plookupInterp d ω t
+  let commT := kzgCommit srs tPoly
   (ProbOracleComp.runWith
     (memoize fun _ : WeakFSPlookupQuery (P.G₀.Carrier desc) (ZMod (P.G₀.order desc)) =>
       PMF.uniformOfFintype (ZMod (P.G₀.order desc) × ZMod (P.G₀.order desc)))
     (do
       let pf ← prover
-      let ok ← weakFSPlookupKZGVerifyROM srs d ω commT (pf.toFSPlookupProof srs)
-      return @decide (pf.DegreeLE tSrs ∧ ok = true ∧
-        ∃ i : Fin (d + 1), pf.fPoly.eval (ω ^ i.val) ∉ Set.range t) (Classical.propDecidable _))
+      let chal ← weakFSPlookupKZGChalROM commT
+      let comms := plookupKZGCommit srs pf.fPoly.val tPoly pf.h₁Poly.val pf.h₂Poly.val
+        pf.zPoly.val pf.qPoly.val
+      let ok := plookupKZGVerify srs d ω chal.β chal.γ chal.v chal.ζ comms pf.evals pf.opens
+      return @decide (ok = true ∧
+        (∃ i : Fin (d + 1), pf.fPoly.val.eval (ω ^ i.val) ∉ Set.range t) ∧
+        plookupKZGExtract srs ω chal.ζ pf.fPoly.val tPoly pf.h₁Poly.val pf.h₂Poly.val pf.zPoly.val
+          pf.qPoly.val pf.evals pf.opens = none) (Classical.propDecidable _))
     []).map Prod.fst
 
 private theorem weakFS_forged_verify (τ : ZMod (P.G₀.order desc)) {d : ℕ} (hd : 1 ≤ d)
@@ -1289,15 +1354,14 @@ private theorem weakFS_forged_verify (τ : ZMod (P.G₀.order desc)) {d : ℕ} (
     let i₁ : Fin (d + 1) := if ζ = 1 then ⟨1, by omega⟩ else ⟨0, by omega⟩
     let fPoly : Polynomial (ZMod (P.G₀.order desc)) :=
       C (-γ) + C ((yBad + γ) * (ω ^ i₁.val - ζ)⁻¹) * (X - C ζ)
-    (fPoly.natDegree ≤ tSrs ∧ (C (-γ) : Polynomial (ZMod (P.G₀.order desc))).natDegree ≤ tSrs ∧
-        (C (-γ) : Polynomial (ZMod (P.G₀.order desc))).natDegree ≤ tSrs ∧
-        (1 : Polynomial (ZMod (P.G₀.order desc))).natDegree ≤ tSrs ∧
-        (0 : Polynomial (ZMod (P.G₀.order desc))).natDegree ≤ tSrs) ∧
-      plookupKZGVerify srs d ω β γ v ζ
+    plookupKZGVerify srs d ω β γ v ζ
         (plookupKZGCommit srs fPoly (plookupInterp d ω t) (C (-γ)) (C (-γ)) 1 0)
         (plookupKZGEvals ω ζ fPoly (plookupInterp d ω t) (C (-γ)) (C (-γ)) 1 0)
         (plookupKZGOpen srs ω ζ fPoly (plookupInterp d ω t) (C (-γ)) (C (-γ)) 1 0) = true ∧
-      ∃ i : Fin (d + 1), fPoly.eval (ω ^ i.val) ∉ Set.range t := by
+      (∃ i : Fin (d + 1), fPoly.eval (ω ^ i.val) ∉ Set.range t) ∧
+      plookupKZGExtract srs ω ζ fPoly (plookupInterp d ω t) (C (-γ)) (C (-γ)) 1 0
+        (plookupKZGEvals ω ζ fPoly (plookupInterp d ω t) (C (-γ)) (C (-γ)) 1 0)
+        (plookupKZGOpen srs ω ζ fPoly (plookupInterp d ω t) (C (-γ)) (C (-γ)) 1 0) = none := by
   intro srs i₁ fPoly
   have hi₁_ne : ω ^ i₁.val ≠ ζ := by
     dsimp only [i₁]
@@ -1308,7 +1372,9 @@ private theorem weakFS_forged_verify (τ : ZMod (P.G₀.order desc)) {d : ℕ} (
       omega
     · simpa using Ne.symm hζ1
   have hf_deg : fPoly.natDegree ≤ tSrs := by
-    have h1 : fPoly.natDegree ≤ 1 := by unfold fPoly; nat_degree
+    have h1 : fPoly.natDegree ≤ 1 := by
+      unfold fPoly
+      nat_degree
     omega
   have ht_deg : (plookupInterp d ω t).natDegree ≤ tSrs :=
     (natDegree_plookupInterp_le t).trans htSrs
@@ -1331,49 +1397,59 @@ private theorem weakFS_forged_verify (τ : ZMod (P.G₀.order desc)) {d : ℕ} (
     have hrhs : γ * (1 + β) + -γ + β * -γ = 0 := by ring
     rw [hrhs]
     ring
-  exact ⟨⟨hf_deg, hh_deg, hh_deg, hz_deg, hq_deg⟩, hver, ⟨i₁, hf_eval_i₁ ▸ hyBad⟩⟩
+  have hext : plookupKZGExtract srs ω ζ fPoly (plookupInterp d ω t) (C (-γ)) (C (-γ)) 1 0
+      (plookupKZGEvals ω ζ fPoly (plookupInterp d ω t) (C (-γ)) (C (-γ)) 1 0)
+      (plookupKZGOpen srs ω ζ fPoly (plookupInterp d ω t) (C (-γ)) (C (-γ)) 1 0) = none := by
+    simp [plookupKZGExtract, plookupForgedSlotExtract, plookupKZGEvals]
+  exact ⟨hver, ⟨i₁, hf_eval_i₁ ▸ hyBad⟩, hext⟩
 
 /-- **Weak Fiat–Shamir soundness failure (`Game.advantage = 1`)**: when prover commitments
 `(c₁, c₂, c₃)` are omitted from the Fiat–Shamir hash deriving `(β, γ, v, ζ)`, for any `1 ≤ d`,
 `d + 1 ≤ tSrs`, primitive `(d + 2)`-th root `ω`, and any out-of-table value `yBad ∉ Set.range t`,
 the explicit 3-query prover `weakFSForgeProver` produces a degree-`≤ 1` invalid witness that
-verifies with exact `Game.advantage = 1` (and `plookupKZGExtract = none`). -/
+verifies with `plookupKZGExtract = none` and exact `Game.advantage = 1` in
+`weakFSPlookupKZGCheatGame`. -/
 theorem weakFSPlookupKZG_forge_advantage_eq_one (τ : ZMod (P.G₀.order desc)) {d : ℕ} (hd : 1 ≤ d)
     {ω : ZMod (P.G₀.order desc)} (hω : IsPrimitiveRoot ω (d + 2)) (htSrs : d + 1 ≤ tSrs)
     (t : Fin (d + 2) → ZMod (P.G₀.order desc)) {yBad : ZMod (P.G₀.order desc)}
     (hyBad : yBad ∉ Set.range t) :
     let srs := KZGSRS.setup P desc tSrs τ
-    (weakFSForgeProver srs hd ω t yBad).IsQueryBounded 3 ∧
+    (weakFSForgeProver srs hd htSrs ω t yBad).IsQueryBounded 3 ∧
       Game.advantage
-        (weakFSPlookupKZGCheatGame (tSrs := tSrs) τ ω t (weakFSForgeProver srs hd ω t yBad))
+        (weakFSPlookupKZGCheatGame (tSrs := tSrs) τ ω t
+          (weakFSForgeProver srs hd htSrs ω t yBad))
         (PMF.pure false) = 1 := by
   intro srs
-  have hQ3 : (weakFSForgeProver srs hd ω t yBad).IsQueryBounded 3 := by
+  have hQ3 : (weakFSForgeProver srs hd htSrs ω t yBad).IsQueryBounded 3 := by
     have hq1 : ∀ (wq : WeakFSPlookupQuery (P.G₀.Carrier desc) (ZMod (P.G₀.order desc))),
         (ProbOracleComp.query
           (spec := WeakFSPlookupROSpec (P.G₀.Carrier desc) (ZMod (P.G₀.order desc)))
             wq).IsQueryBounded 1 := fun wq =>
       OracleComp.IsCostBounded.query (spec := _)
         (cost := Sum.elim (fun _ => 0) (fun _ => 1)) (Sum.inr wq)
-    exact (hq1 _).bind fun _ => (hq1 _).bind fun _ => (hq1 _).bind fun _ => .pure _ 0
+    have hchal : ∀ commT, (weakFSPlookupKZGChalROM commT).IsQueryBounded 3 := fun commT =>
+      (hq1 _).bind fun _ => (hq1 _).bind fun _ => (hq1 _).bind fun _ => .pure _ 0
+    exact (hchal _).bind fun _ => .pure _ 0
   refine ⟨hQ3, ?_⟩
   rw [Game.advantage_pure_false, Game.succProbability_eq_one_iff]
   refine pmf_eq_pure_true_of_support fun r hr => ?_
   rw [weakFSPlookupKZGCheatGame, PMF.mem_support_map_iff] at hr
   obtain ⟨⟨b, cEnd⟩, hrun, rfl⟩ := hr
-  simp only [weakFSForgeProver, weakFSPlookupKZGVerifyROM, ProbOracleComp.runWith_bind,
+  simp only [weakFSForgeProver, weakFSPlookupKZGChalROM, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure] at hrun
-  supp_cases hrun with ⟨⟨pf, cP⟩, hP, ⟨ok, cV⟩, hV, rfl, rfl⟩
-  rcases hP with ⟨⟨bg1, c1⟩, hm1, ⟨v1, c2⟩, hm2, ⟨z1, c3⟩, hm3, hpf⟩
+  supp_cases hrun with ⟨⟨pf, cP⟩, hP, ⟨chal, cV⟩, hV, rfl, rfl⟩
+  rcases hP with ⟨⟨chal1, c3⟩, hC1, hpf⟩
   rcases Prod.mk.inj hpf with ⟨rfl, rfl⟩
-  rcases hV with ⟨⟨bg2, c4⟩, hm4, ⟨v2, c5⟩, hm5, ⟨z2, c6⟩, hm6, hok⟩
-  rcases Prod.mk.inj hok with ⟨rfl, rfl⟩
+  rcases hC1 with ⟨⟨bg1, c1⟩, hm1, ⟨v1, c2⟩, hm2, ⟨z1, c3'⟩, hm3, hch1⟩
+  rcases Prod.mk.inj hch1 with ⟨rfl, rfl⟩
+  rcases hV with ⟨⟨bg2, c4⟩, hm4, ⟨v2, c5⟩, hm5, ⟨z2, c6⟩, hm6, hch2⟩
+  rcases Prod.mk.inj hch2 with ⟨rfl, rfl⟩
   have hlu1 := memoize_lookup_self_of_support hm1
   have hlu2 := memoize_lookup_self_of_support hm2
   have hlu3 := memoize_lookup_self_of_support hm3
-  have hlu1_c3 := memoize_lookup_preserved (by intro h; cases h)
-    (memoize_lookup_preserved (by intro h; cases h) hlu1 hm2) hm3
-  have hlu2_c3 := memoize_lookup_preserved (by intro h; cases h) hlu2 hm3
+  have hlu1_c3 := memoize_lookup_preserved (by simp)
+    (memoize_lookup_preserved (by simp) hlu1 hm2) hm3
+  have hlu2_c3 := memoize_lookup_preserved (by simp) hlu2 hm3
   rcases memoize_hit_of_lookup hlu1_c3 hm4 with ⟨rfl, rfl⟩
   rcases memoize_hit_of_lookup hlu2_c3 hm5 with ⟨rfl, rfl⟩
   rcases memoize_hit_of_lookup hlu3 hm6 with ⟨rfl, rfl⟩

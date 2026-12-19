@@ -13,14 +13,10 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 
-import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
+import CslibFrontier.Crypto.Protocols.Plonk.PermutationArgument
 import CslibFrontier.Probability.PMF.PolynomialAgreement
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.NatDegree
-import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # PLONK Univariate Polynomial IOP
@@ -216,26 +212,17 @@ end Domain
 section PermutationArgument
 
 /-- Left-hand bivariate permutation polynomial `∏_p (val p + tag p * β + γ)` in
-`MvPolynomial (Fin 2) F` (with `X 0 = β`, `X 1 = γ`). -/
+`MvPolynomial (Fin 2) F` (with `X 0 = β`, `X 1 = γ`), instantiating `permArgPolyL` at `m = 3`. -/
 noncomputable def permPolyL {F : Type*} [CommRing F] {n : ℕ}
     (tagFn : Fin 3 × Fin n → F) (val : Fin 3 × Fin n → F) : MvPolynomial (Fin 2) F :=
-  ∏ p : Fin 3 × Fin n,
-    (MvPolynomial.C (val p) + MvPolynomial.C (tagFn p) * MvPolynomial.X 0 + MvPolynomial.X 1)
+  permArgPolyL tagFn val
 
 /-- Right-hand bivariate permutation polynomial `∏_p (val p + tag (σ p) * β + γ)` in
-`MvPolynomial (Fin 2) F` (with `X 0 = β`, `X 1 = γ`). -/
+`MvPolynomial (Fin 2) F` (with `X 0 = β`, `X 1 = γ`), instantiating `permArgPolyR` at `m = 3`. -/
 noncomputable def permPolyR {F : Type*} [CommRing F] {n : ℕ}
     (tagFn : Fin 3 × Fin n → F) (σ : Equiv.Perm (Fin 3 × Fin n)) (val : Fin 3 × Fin n → F) :
     MvPolynomial (Fin 2) F :=
-  ∏ p : Fin 3 × Fin n,
-    (MvPolynomial.C (val p) + MvPolynomial.C (tagFn (σ p)) * MvPolynomial.X 0 + MvPolynomial.X 1)
-
-private theorem totalDegree_permPolyL_sub_permPolyR_le {F : Type*} [CommRing F] {n : ℕ}
-    (tagFn : Fin 3 × Fin n → F) (σ : Equiv.Perm (Fin 3 × Fin n)) (val : Fin 3 × Fin n → F) :
-    (permPolyL tagFn val - permPolyR tagFn σ val).totalDegree ≤ 3 * n := by
-  unfold permPolyL permPolyR
-  total_degree
-  all_goals simp [Fintype.card_prod]
+  permArgPolyR tagFn σ val
 
 /-- **Permutation polynomial identity**: provided `tag k ω` is injective on `Fin 3 × Fin n`,
 copy satisfaction `PlonkCopySat C w` holds iff `permPolyL = permPolyR` as bivariate polynomials
@@ -243,47 +230,9 @@ in `(β, γ)`. -/
 theorem plonk_copySat_iff_permPoly_eq {F : Type*} [CommRing F] [IsDomain F] {n : ℕ}
     (C : PlonkCircuit F n) (w : PlonkWitness F n) (k : Fin 3 → F) (ω : F)
     (hinj : Function.Injective (tag (n := n) k ω)) :
-    PlonkCopySat C w ↔ permPolyL (tag k ω) (wireVal w) = permPolyR (tag k ω) C.σ (wireVal w) := by
-  constructor
-  · intro hcopy
-    unfold permPolyL permPolyR
-    have heq :
-        (∏ p : Fin 3 × Fin n,
-          (MvPolynomial.C (wireVal w (C.σ p)) +
-            MvPolynomial.C (tag k ω (C.σ p)) * MvPolynomial.X 0 +
-            MvPolynomial.X 1 : MvPolynomial (Fin 2) F)) =
-        ∏ p : Fin 3 × Fin n,
-          (MvPolynomial.C (wireVal w p) +
-            MvPolynomial.C (tag k ω (C.σ p)) * MvPolynomial.X 0 + MvPolynomial.X 1) :=
-      Finset.prod_congr rfl fun p _ => by rw [hcopy p]
-    exact (Fintype.prod_equiv C.σ _ _ fun _ => rfl).symm.trans heq
-  · intro hpoly p₀
-    let q₀ := C.σ p₀
-    let φ : MvPolynomial (Fin 2) F →+* F[X] :=
-      MvPolynomial.eval₂Hom Polynomial.C
-        ![X, -(Polynomial.C (wireVal w q₀) + Polynomial.C (tag k ω q₀) * X)]
-    have hL : φ (permPolyL (tag k ω) (wireVal w)) = 0 := by
-      simp only [permPolyL, map_prod]
-      exact Finset.prod_eq_zero (Finset.mem_univ q₀) (by simp [φ])
-    have hR : φ (permPolyR (tag k ω) C.σ (wireVal w)) = 0 := by rw [← hpoly]; exact hL
-    simp only [permPolyR, map_prod] at hR
-    obtain ⟨p, _, hp⟩ := Finset.prod_eq_zero_iff.mp hR
-    have hp' :
-        Polynomial.C (wireVal w p - wireVal w q₀) +
-          Polynomial.C (tag k ω (C.σ p) - tag k ω q₀) * X = 0 := by
-      have hp0 :
-          Polynomial.C (wireVal w p) + Polynomial.C (tag k ω (C.σ p)) * X +
-            -(Polynomial.C (wireVal w q₀) + Polynomial.C (tag k ω q₀) * X) = 0 := by
-        simpa [φ] using hp
-      simpa only [map_sub] using (by linear_combination hp0 :
-        (Polynomial.C (wireVal w p) - Polynomial.C (wireVal w q₀)) +
-          (Polynomial.C (tag k ω (C.σ p)) - Polynomial.C (tag k ω q₀)) * X = 0)
-    have htag : tag k ω (C.σ p) = tag k ω q₀ := by
-      simpa [coeff_C, sub_eq_zero] using congrArg (fun f : F[X] => f.coeff 1) hp'
-    have hval : wireVal w p = wireVal w q₀ := by
-      simpa [coeff_C, sub_eq_zero] using congrArg (fun f : F[X] => f.coeff 0) hp'
-    rw [C.σ.injective (hinj htag)] at hval
-    exact hval.symm
+    PlonkCopySat C w ↔ permPolyL (tag k ω) (wireVal w) = permPolyR (tag k ω) C.σ (wireVal w) :=
+  permArg_copySat_iff_prod_eq k ω C.σ (wireVal w)
+    ((disjointCosetShifts_iff_injective (n := n) k ω).mpr hinj)
 
 private def stepNum {F : Type*} [CommRing F] {n : ℕ}
     (k : Fin 3 → F) (ω : F) (a b c : F[X]) (β γ : F) (i : Fin n) : F :=
@@ -335,8 +284,8 @@ private theorem eval_permPoly_eq_of_prod_step_eq {F : Type*} [CommRing F] {n : �
       MvPolynomial.eval ![β, γ] (permPolyR (tag k ω) σ (wireVal w)) := by
   intro w
   rw [prod_stepNum_eq, prod_stepDen_eq] at hprod
-  simp only [permPolyL, permPolyR, map_prod, map_add, map_mul, MvPolynomial.eval_C,
-    MvPolynomial.eval_X, Matrix.cons_val_zero, Matrix.cons_val_one]
+  simp only [permPolyL, permPolyR, permArgPolyL, permArgPolyR, map_prod, map_add, map_mul,
+    MvPolynomial.eval_C, MvPolynomial.eval_X, Matrix.cons_val_zero, Matrix.cons_val_one]
   convert hprod using 2 with q _ <;> ring
 
 private def plonkGrandProdVec {F : Type*} [Field F] {n : ℕ}
@@ -666,30 +615,9 @@ theorem toOuterMeasure_permPoly_collision_le {F : Type*} [Field F] [Fintype F] {
         {bg : F × F |
           MvPolynomial.eval ![bg.1, bg.2] (permPolyL (tag k ω) (wireVal w)) =
             MvPolynomial.eval ![bg.1, bg.2] (permPolyR (tag k ω) C.σ (wireVal w))} ≤
-      ((3 * n : ℕ) : ℝ≥0∞) / Fintype.card F := by
-  classical
-  let Pdiff : MvPolynomial (Fin 2) F :=
-    permPolyL (tag k ω) (wireVal w) - permPolyR (tag k ω) C.σ (wireVal w)
-  have hne : Pdiff ≠ 0 :=
-    sub_ne_zero.mpr ((plonk_copySat_iff_permPoly_eq C w k ω hinj).not.mp hncopy)
-  have hsz := MvPolynomial.card_filter_eval_eq_zero_mul_card_le hne
-    (totalDegree_permPolyL_sub_permPolyR_le (tag k ω) C.σ (wireVal w))
-  let e2 : (F × F) ≃ (Fin 2 → F) := ⟨fun bg => ![bg.1, bg.2], fun f => (f 0, f 1),
-    fun ⟨_, _⟩ => rfl, fun f => by ext i; fin_cases i <;> rfl⟩
-  have hcard : (Finset.univ.filter fun bg : F × F =>
-      MvPolynomial.eval ![bg.1, bg.2] (permPolyL (tag k ω) (wireVal w)) =
-        MvPolynomial.eval ![bg.1, bg.2] (permPolyR (tag k ω) C.σ (wireVal w))).card ≤
-      (Finset.univ.filter fun f : Fin 2 → F => MvPolynomial.eval f Pdiff = 0).card :=
-    Finset.card_le_card_of_injOn e2
-      (fun _ hbg => by
-        simpa [Pdiff, e2, sub_eq_zero] using (Finset.mem_filter.mp hbg).2)
-      (fun _ _ _ _ h => e2.injective h)
-  refine PMF.toOuterMeasure_uniformOfFintype_le_div Fintype.card_pos ?_
-  calc Fintype.card F * _
-      ≤ (Finset.univ.filter fun f : Fin 2 → F => MvPolynomial.eval f Pdiff = 0).card *
-          Fintype.card F := by rw [mul_comm]; exact Nat.mul_le_mul_right _ hcard
-    _ ≤ (3 * n) * Fintype.card F ^ 2 := hsz
-    _ = (3 * n) * Fintype.card (F × F) := by rw [Fintype.card_prod, sq]
+      ((3 * n : ℕ) : ℝ≥0∞) / Fintype.card F :=
+  toOuterMeasure_permArgPoly_collision_le k ω C.σ (wireVal w)
+    ((disjointCosetShifts_iff_injective (n := n) k ω).mpr hinj) hncopy
 
 /-- **Aggregation-challenge soundness**: if at least one of the three subgroup constraint
 polynomials (`plonkGatePoly`, `plonkPermStepPoly`, `lagrangeZero * (Z - 1)`) is not divisible by

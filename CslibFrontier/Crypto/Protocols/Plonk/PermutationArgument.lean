@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Crypto.Protocols.PolynomialIOP.Subgroup
 public import Mathlib.Algebra.MvPolynomial.Basic
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Protocols.PolynomialIOP.Subgroup
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformBound
@@ -22,9 +22,9 @@ import Mathlib.Tactic.LinearCombination
 # General `m`-Column PLONK Grand-Product Permutation Argument
 
 Standalone algebraic and information-theoretic formalization of the general `m`-column PLONK
-grand-product permutation argument ([GabizonWilliamsonCiobotaru2019], Section 5) over an arbitrary
+grand-product permutation argument (motivated by [GabizonWilliamsonCiobotaru2019]) over an arbitrary
 multiplicative subgroup `H = {1, ω, …, ω ^ (n - 1)}` with `m` pairwise-disjoint coset shifts
-`k : Fin m → F`, generalizing the 3-column circuit specialization in
+`k : Fin m → F`, providing the shared `m`-column core instantiated at `m = 3` by
 `CslibFrontier.Crypto.Protocols.Plonk.PIOP`:
 
 1. **Coset shifts, tags, and bivariate permutation polynomials (`cosetTag`, `DisjointCosetShifts`,
@@ -80,6 +80,11 @@ multiplicative subgroup `H = {1, ω, …, ω ^ (n - 1)}` with `m` pairwise-disjo
 
 * `Cslib.Crypto.Protocols.Plonk.permArg_copySat_iff_prod_eq`: copy satisfaction iff bivariate
   polynomial product identity across all `m` columns.
+* `Cslib.Crypto.Protocols.Plonk.prod_permArgStepNum_eq`,
+  `Cslib.Crypto.Protocols.Plonk.prod_permArgStepDen_eq`: row-product factorizations matching
+  evaluated `permArgPolyL` / `permArgPolyR`.
+* `Cslib.Crypto.Protocols.Plonk.toOuterMeasure_permArgPoly_collision_le`: bivariate
+  Schwartz–Zippel `(m * n) / |F|` collision bound for invalid copy assignments.
 * `Cslib.Crypto.Protocols.Plonk.permArg_complete`,
   `Cslib.Crypto.Protocols.Plonk.permArg_complete_advantage_le`: accumulator completeness and
   `Game.advantage` completeness bound against `PMF.pure true`.
@@ -91,10 +96,12 @@ multiplicative subgroup `H = {1, ω, …, ω ^ (n - 1)}` with `m` pairwise-disjo
 
 ## References
 
+Background reference motivating the PLONK permutation argument (primary-source PDF was not
+inspected locally for section, theorem, or page locators):
+
 * [A. Gabizon, Z. J. Williamson, and O. Ciobotaru, *PLONK: Permutations over Lagrange-bases for
   Oecumenical Noninteractive arguments of Knowledge*][GabizonWilliamsonCiobotaru2019], IACR
-  Cryptology ePrint Archive, Paper 2019/953, Section 5 (primary-source PDF was not inspected
-  locally for theorem or page locators).
+  Cryptology ePrint Archive, Paper 2019/953.
 -/
 
 public section
@@ -136,14 +143,14 @@ permutation `σ : Equiv.Perm (Fin m × Fin n)`. -/
 
 /-- Left-hand `m`-column bivariate permutation polynomial `∏_p (w p + tagFn p * β + γ)` in
 `MvPolynomial (Fin 2) F` (with `X 0 = β`, `X 1 = γ`). -/
-noncomputable def permArgPolyL [CommRing F] {m n : ℕ}
+@[expose] noncomputable def permArgPolyL [CommRing F] {m n : ℕ}
     (tagFn w : Fin m × Fin n → F) : MvPolynomial (Fin 2) F :=
   ∏ p : Fin m × Fin n,
     (MvPolynomial.C (w p) + MvPolynomial.C (tagFn p) * MvPolynomial.X 0 + MvPolynomial.X 1)
 
 /-- Right-hand `m`-column bivariate permutation polynomial `∏_p (w p + tagFn (σ p) * β + γ)` in
 `MvPolynomial (Fin 2) F` (with `X 0 = β`, `X 1 = γ`). -/
-noncomputable def permArgPolyR [CommRing F] {m n : ℕ}
+@[expose] noncomputable def permArgPolyR [CommRing F] {m n : ℕ}
     (tagFn : Fin m × Fin n → F) (σ : Equiv.Perm (Fin m × Fin n)) (w : Fin m × Fin n → F) :
     MvPolynomial (Fin 2) F :=
   ∏ p : Fin m × Fin n,
@@ -156,10 +163,10 @@ private theorem totalDegree_permArgPolyL_sub_permArgPolyR_le [CommRing F] {m n :
   total_degree
   all_goals simp [Fintype.card_prod]
 
-/-- **General `m`-column PLONK permutation polynomial identity**
-([GabizonWilliamsonCiobotaru2019], Section 5): over any integral domain `F` with pairwise-disjoint
-coset shifts `DisjointCosetShifts k ω`, copy-constraint satisfaction `PermArgCopySat σ w` holds if
-and only if `permArgPolyL (cosetTag k ω) w = permArgPolyR (cosetTag k ω) σ w`. -/
+/-- **General `m`-column PLONK permutation polynomial identity** (motivated by
+[GabizonWilliamsonCiobotaru2019]): over any integral domain `F` with pairwise-disjoint coset shifts
+`DisjointCosetShifts k ω`, copy-constraint satisfaction `PermArgCopySat σ w` holds if and only if
+`permArgPolyL (cosetTag k ω) w = permArgPolyR (cosetTag k ω) σ w`. -/
 theorem permArg_copySat_iff_prod_eq [CommRing F] [IsDomain F] {m n : ℕ}
     (k : Fin m → F) (ω : F) (σ : Equiv.Perm (Fin m × Fin n)) (w : Fin m × Fin n → F)
     (hdisj : DisjointCosetShifts (n := n) k ω) :
@@ -224,7 +231,9 @@ product. -/
     (β γ : F) (i : Fin n) : F :=
   ∏ j : Fin m, (w (j, i) + β * cosetTag k ω (σ (j, i)) + γ)
 
-private theorem prod_permArgStepNum_eq [CommRing F] {m n : ℕ}
+/-- Product of row numerators `permArgStepNum` across `Fin n` equals `permArgPolyL` evaluated
+at `(β, γ)`. -/
+theorem prod_permArgStepNum_eq [CommRing F] {m n : ℕ}
     (k : Fin m → F) (ω : F) (w : Fin m × Fin n → F) (β γ : F) :
     (∏ i : Fin n, permArgStepNum k ω w β γ i) =
       MvPolynomial.eval ![β, γ] (permArgPolyL (cosetTag k ω) w) := by
@@ -235,7 +244,9 @@ private theorem prod_permArgStepNum_eq [CommRing F] {m n : ℕ}
     Matrix.cons_val_zero, Matrix.cons_val_one]
   ring
 
-private theorem prod_permArgStepDen_eq [CommRing F] {m n : ℕ}
+/-- Product of row denominators `permArgStepDen` across `Fin n` equals `permArgPolyR` evaluated
+at `(β, γ)`. -/
+theorem prod_permArgStepDen_eq [CommRing F] {m n : ℕ}
     (k : Fin m → F) (ω : F) (σ : Equiv.Perm (Fin m × Fin n)) (w : Fin m × Fin n → F)
     (β γ : F) :
     (∏ i : Fin n, permArgStepDen k ω σ w β γ i) =
@@ -430,8 +441,49 @@ theorem permArg_complete_advantage_le [Field F] [Fintype F] [DecidableEq F] {m n
     fun ⟨β, γ⟩ hbad hden => hbad (permArg_complete k ω σ w hcopy β γ hden)).trans
     (permArg_denBad_measure_le k ω σ w)
 
+/-- **General `m`-column permutation-challenge soundness**: if `DisjointCosetShifts k ω` holds
+and `¬ PermArgCopySat σ w`, then `permArgPolyL` and `permArgPolyR` agree at uniform
+`(β, γ) : F × F` with probability at most `(m * n) / |F|`. -/
+theorem toOuterMeasure_permArgPoly_collision_le [Field F] [Fintype F] {m n : ℕ}
+    (k : Fin m → F) (ω : F) (σ : Equiv.Perm (Fin m × Fin n)) (w : Fin m × Fin n → F)
+    (hdisj : DisjointCosetShifts (n := n) k ω) (hncopy : ¬ PermArgCopySat σ w) :
+    (PMF.uniformOfFintype (F × F)).toOuterMeasure
+        {bg : F × F |
+          MvPolynomial.eval ![bg.1, bg.2] (permArgPolyL (cosetTag k ω) w) =
+            MvPolynomial.eval ![bg.1, bg.2] (permArgPolyR (cosetTag k ω) σ w)} ≤
+      ((m * n : ℕ) : ℝ≥0∞) / Fintype.card F := by
+  classical
+  let Pdiff : MvPolynomial (Fin 2) F :=
+    permArgPolyL (cosetTag k ω) w - permArgPolyR (cosetTag k ω) σ w
+  have hne : Pdiff ≠ 0 :=
+    sub_ne_zero.mpr ((permArg_copySat_iff_prod_eq k ω σ w hdisj).not.mp hncopy)
+  have hsz := MvPolynomial.card_filter_eval_eq_zero_mul_card_le hne
+    (totalDegree_permArgPolyL_sub_permArgPolyR_le (cosetTag k ω) σ w)
+  let e2 : (F × F) ≃ (Fin 2 → F) :=
+    ⟨fun bg => ![bg.1, bg.2], fun f => (f 0, f 1), fun ⟨_, _⟩ => rfl, fun f => by
+      ext i
+      match i with
+      | ⟨0, _⟩ => rfl
+      | ⟨1, _⟩ => rfl⟩
+  have hcard : (Finset.univ.filter fun bg : F × F =>
+      MvPolynomial.eval ![bg.1, bg.2] (permArgPolyL (cosetTag k ω) w) =
+        MvPolynomial.eval ![bg.1, bg.2] (permArgPolyR (cosetTag k ω) σ w)).card ≤
+      (Finset.univ.filter fun f : Fin 2 → F => MvPolynomial.eval f Pdiff = 0).card :=
+    Finset.card_le_card_of_injOn e2
+      (fun _ hbg => by
+        simpa [Pdiff, e2, sub_eq_zero] using (Finset.mem_filter.mp hbg).2)
+      (fun _ _ _ _ h => e2.injective h)
+  refine PMF.toOuterMeasure_uniformOfFintype_le_div Fintype.card_pos ?_
+  calc Fintype.card F * _
+      ≤ (Finset.univ.filter fun f : Fin 2 → F => MvPolynomial.eval f Pdiff = 0).card *
+          Fintype.card F := by
+        rw [mul_comm]
+        exact Nat.mul_le_mul_right _ hcard
+    _ ≤ (m * n) * Fintype.card F ^ 2 := hsz
+    _ = (m * n) * Fintype.card (F × F) := by rw [Fintype.card_prod, sq]
+
 /-- **Adaptive soundness of the `m`-column PLONK permutation argument** in `Game.advantage`
-(`ℝ≥0`, [GabizonWilliamsonCiobotaru2019], Section 5): if the coset shifts are pairwise disjoint
+(`ℝ≥0`, motivated by [GabizonWilliamsonCiobotaru2019]): if the coset shifts are pairwise disjoint
 (`DisjointCosetShifts k ω`) and copy satisfaction fails (`¬ PermArgCopySat σ w`), then every
 adaptive accumulator strategy `ZStrat : F → F → (Fin n → F)` succeeds with
 `Game.advantage (permArgGame k ω σ w ZStrat) (PMF.pure false) ≤ (m * n) / |F|`. -/
@@ -441,38 +493,20 @@ theorem permArg_sound_advantage_le [Field F] [Fintype F] [DecidableEq F] {m n : 
     (ZStrat : F → F → (Fin n → F)) :
     Game.advantage (permArgGame k ω σ w ZStrat) (PMF.pure false) ≤
       ((m * n : ℕ) : ℝ≥0) / (Fintype.card F : ℝ≥0) := by
-  classical
   have hcard_ne : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   rw [Game.advantage_pure_false, permArgGame, Game.succProbability_map_le_iff_toOuterMeasure_le,
     ENNReal.coe_div hcard_ne, ENNReal.coe_natCast, ENNReal.coe_natCast]
-  let Pdiff : MvPolynomial (Fin 2) F :=
-    permArgPolyL (cosetTag k ω) w - permArgPolyR (cosetTag k ω) σ w
-  have hne : Pdiff ≠ 0 :=
-    sub_ne_zero.mpr ((permArg_copySat_iff_prod_eq k ω σ w hdisj).not.mp hncopy)
-  have hsz := MvPolynomial.card_filter_eval_eq_zero_mul_card_le hne
-    (totalDegree_permArgPolyL_sub_permArgPolyR_le (cosetTag k ω) σ w)
-  let e2 : (F × F) ≃ (Fin 2 → F) := ⟨fun bg => ![bg.1, bg.2], fun f => (f 0, f 1),
-    fun ⟨_, _⟩ => rfl, fun f => by ext i; fin_cases i <;> rfl⟩
   have hsub :
       {bg : F × F |
         decide (PermArgAccCheck k ω σ w bg.1 bg.2 (ZStrat bg.1 bg.2)) = true} ⊆
-      {bg : F × F | MvPolynomial.eval ![bg.1, bg.2] Pdiff = 0} := by
+      {bg : F × F |
+        MvPolynomial.eval ![bg.1, bg.2] (permArgPolyL (cosetTag k ω) w) =
+          MvPolynomial.eval ![bg.1, bg.2] (permArgPolyR (cosetTag k ω) σ w)} := by
     intro ⟨β, γ⟩ hbg
     simp only [Set.mem_ofPred_eq, decide_eq_true_eq] at hbg ⊢
-    simpa [Pdiff, sub_eq_zero] using permArg_eval_prod_eq_of_accCheck k ω σ w β γ hbg
-  refine (MeasureTheory.measure_mono hsub).trans ?_
-  have hcard : (Finset.univ.filter fun bg : F × F =>
-      MvPolynomial.eval ![bg.1, bg.2] Pdiff = 0).card ≤
-      (Finset.univ.filter fun f : Fin 2 → F => MvPolynomial.eval f Pdiff = 0).card :=
-    Finset.card_le_card_of_injOn e2
-      (fun _ hbg => by simpa [e2] using (Finset.mem_filter.mp hbg).2)
-      (fun _ _ _ _ h => e2.injective h)
-  refine PMF.toOuterMeasure_uniformOfFintype_le_div Fintype.card_pos ?_
-  calc Fintype.card F * _
-      ≤ (Finset.univ.filter fun f : Fin 2 → F => MvPolynomial.eval f Pdiff = 0).card *
-          Fintype.card F := by rw [mul_comm]; exact Nat.mul_le_mul_right _ hcard
-    _ ≤ (m * n) * Fintype.card F ^ 2 := hsz
-    _ = (m * n) * Fintype.card (F × F) := by rw [Fintype.card_prod, sq]
+    exact permArg_eval_prod_eq_of_accCheck k ω σ w β γ hbg
+  exact (MeasureTheory.measure_mono hsub).trans
+    (toOuterMeasure_permArgPoly_collision_le k ω σ w hdisj hncopy)
 
 end AccumulatorAndSoundness
 
@@ -500,9 +534,11 @@ theorem permArg_forged_collidingShifts_advantage_eq_one [CommRing F] [Nontrivial
     exact zero_ne_one h0
   have htag_eq : ∀ p : Fin m × Fin n, cosetTag k ω (σ p) = cosetTag k ω p := fun p => by
     by_cases hp1 : p = (i₁, 0)
-    · subst hp1; simp [σ, cosetTag, hcoll]
+    · subst hp1
+      simp [σ, cosetTag, hcoll]
     · by_cases hp2 : p = (i₂, 0)
-      · subst hp2; simp [σ, cosetTag, hcoll]
+      · subst hp2
+        simp [σ, cosetTag, hcoll]
       · simp [σ, Equiv.swap_apply_of_ne_of_ne hp1 hp2]
   have hacc : ∀ β γ : F, PermArgAccCheck k ω σ w β γ (fun _ => 1) := fun β γ => by
     refine ⟨rfl, fun i => ?_⟩

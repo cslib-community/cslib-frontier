@@ -34,12 +34,13 @@ experiments, and proves sharp forged-degree soundness-failure witnesses:
      accepted with `0` advantage against `PMF.pure true`.
    * `friFoldStepGame_advantage_le_unique`: unique-decoding proximity-gap soundness bound
      `((a - 1) * N : ℝ≥0) / |F|` in `Game.advantage` (bridging
-     `toOuterMeasure_foldWord_reedSolomon_close_le_unique`, [BenSassonCarmonIshaiKoppartySaraf2020],
-     Theorems 1.2, 4.1, and 6.1).
+     `toOuterMeasure_foldWord_reedSolomon_close_le_unique`, derived from
+     [BenSassonCarmonIshaiKoppartySaraf2020], Theorems 1.5 and 6.1).
    * `friFoldWeightedStepGame_advantage_le_johnson`: weighted Guruswami–Sudan Johnson-regime
      soundness bound `johnsonCurveBound N m_GS (k - 1) D (a - 1) W_tot / |F|` in `Game.advantage`
-     (bridging `toOuterMeasure_foldWord_reedSolomon_weighted_agree_le_johnson_exact`,
-     [BenSassonCarmonIshaiKoppartySaraf2020], Theorems 1.5, 6.2, and 7.2).
+     (bridging `toOuterMeasure_foldWord_reedSolomon_weighted_agree_le_johnson_exact`, using this
+     library's explicit-parameter Siegel bound rather than the unproved asymptotic Johnson constant
+     tracked in `#5968`).
 3. **Sharp forged-degree soundness-failure witnesses (`forgedFoldPoly`, `forgedFoldWord`)**:
    * `not_foldWord_mem_reedSolomon_of_natDegree_eq_mul`: shows why exceeding the degree bound
      `< a * k` by `1` at degree `a * k` itself never collides under `foldWord` when `k < N` (the
@@ -58,6 +59,8 @@ experiments, and proves sharp forged-degree soundness-failure witnesses:
 
 * All theorems operate directly on the single-step `a`-to-1 coset folding operator `foldWord` from
   `CslibFrontier.Crypto.Protocols.FRI.Folding` over any finite field `F` with `(a : F) ≠ 0`.
+* `friFoldWeightedStepGame_advantage_le_johnson` uses this library's explicit-parameter Siegel
+  bound `johnsonCurveBound` rather than the unproved asymptotic Johnson constant tracked in `#5968`.
 * Full multi-round FRI IOP and BCS-FRI compiled ROM soundness live in
   `CslibFrontier.Crypto.Protocols.FRI.JohnsonSoundness` and `FRI.Concrete`.
 
@@ -89,8 +92,9 @@ experiments, and proves sharp forged-degree soundness-failure witnesses:
 ## References
 
 * [E. Ben-Sasson, D. Carmon, Y. Ishai, S. Kopparty, S. Saraf, *Proximity Gaps for Reed–Solomon
-  Codes*][BenSassonCarmonIshaiKoppartySaraf2020], Journal of the ACM 70(5), 2023, Theorems 1.2,
-  1.5, 4.1, 6.1, 6.2, and 7.2, Section 8.2.
+  Codes*][BenSassonCarmonIshaiKoppartySaraf2020], Journal of the ACM 70(5), 2023 (unique-decoding
+  correlated agreement aligned with `FRI.DeepALI`, Theorems 1.5 and 6.1; Johnson-regime explicit
+  Siegel constant tracked in `#5968`).
 -/
 
 public section
@@ -162,8 +166,9 @@ theorem friFoldStepGame_advantage_pure_true_of_mem [Fintype F] {g ω : F} {a N k
     Game.advantage_self]
 
 /-- **Single-step FRI folding unique-decoding proximity-gap soundness** in canonical
-`Game.advantage` (`ℝ≥0`) spelling ([BenSassonCarmonIshaiKoppartySaraf2020], Theorems 1.2, 4.1, and
-6.1): if `2 * (e / a) + k ≤ N` and `f` has Hamming distance `> e` from
+`Game.advantage` (`ℝ≥0`) spelling (bridging `toOuterMeasure_foldWord_reedSolomon_close_le_unique`,
+derived from [BenSassonCarmonIshaiKoppartySaraf2020], Theorems 1.5 and 6.1): if
+`2 * (e / a) + k ≤ N` and `f` has Hamming distance `> e` from
 `reedSolomon (cosetPoint g ω (a * N)) (a * k)`, then
 `Game.advantage (friFoldStepGame g ω a N k e f) (PMF.pure false) ≤ ((a - 1) * N) / |F|`. -/
 theorem friFoldStepGame_advantage_le_unique [Fintype F] {g ω : F} {a N k e : ℕ}
@@ -179,15 +184,17 @@ theorem friFoldStepGame_advantage_le_unique [Fintype F] {g ω : F} {a N k e : �
         hammingDist (foldWord g ω f z) c' ≤ e / a) (Classical.propDecidable _) = true} =
       {z : F | ∃ c' ∈ reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k,
         hammingDist (foldWord g ω f z) c' ≤ e / a} := by
-    ext z; exact @decide_eq_true_iff _ (Classical.propDecidable _)
+    ext z
+    exact @decide_eq_true_iff _ (Classical.propDecidable _)
   rw [hset]
   have hcard_ne : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   simpa only [ENNReal.coe_div hcard_ne, ENNReal.coe_natCast] using hbound
 
 /-- **Single-step weighted FRI folding Guruswami–Sudan Johnson soundness** in canonical
-`Game.advantage` (`ℝ≥0`) spelling (in the setting of [BenSassonCarmonIshaiKoppartySaraf2020],
-Theorems 1.5, 6.2, and 7.2): if no codeword in `reedSolomon (cosetPoint g ω (a * N)) (a * k)`
-achieves `W`-weighted agreement `> B` with `f`, then
+`Game.advantage` (`ℝ≥0`) spelling (using this library's explicit-parameter Siegel bound
+`johnsonCurveBound` rather than the unproved asymptotic Johnson constant tracked in `#5968`):
+if no codeword in `reedSolomon (cosetPoint g ω (a * N)) (a * k)` achieves `W`-weighted agreement
+`> B` with `f`, then
 `Game.advantage (friFoldWeightedStepGame g ω a N k B W f) (PMF.pure false) ≤
 johnsonCurveBound N m_GS (k - 1) D (a - 1) W_tot / |F|`. -/
 theorem friFoldWeightedStepGame_advantage_le_johnson [Fintype F]
@@ -213,7 +220,8 @@ theorem friFoldWeightedStepGame_advantage_le_johnson [Fintype F]
           pushWeight W j) (Classical.propDecidable _) = true} =
       {z : F | ∃ c' ∈ reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k,
         B < ∑ j ∈ Finset.univ.filter (fun j => foldWord g ω f z j = c' j), pushWeight W j} := by
-    ext z; exact @decide_eq_true_iff _ (Classical.propDecidable _)
+    ext z
+    exact @decide_eq_true_iff _ (Classical.propDecidable _)
   rw [hset]
   have hcard_ne : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   simpa only [ENNReal.coe_div hcard_ne, ENNReal.coe_natCast] using hbound
@@ -223,6 +231,12 @@ end Games
 section ForgedDegreeWitness
 
 variable {F : Type*} [Field F]
+
+private theorem cosetPoint_pow_injective {g ω : F} {a N : ℕ}
+    (hg : g ≠ 0) (ha_pos : 0 < a) (hω : IsPrimitiveRoot ω (a * N)) :
+    Function.Injective (cosetPoint (g ^ a) (ω ^ a) N) :=
+  cosetPoint_injective (pow_ne_zero a hg)
+    (by simpa only [Nat.mul_div_cancel_left N ha_pos] using hω.pow_of_dvd ha_pos.ne' ⟨N, rfl⟩)
 
 /-- Evaluation distance lower bound: for any injective evaluation domain `α : ι → F`, any
 polynomial `p : F[X]` with `p.natDegree = d`, and any codeword `c ∈ reedSolomon α k` with `k ≤ d`,
@@ -234,30 +248,16 @@ private theorem hammingDist_eval_ge_of_natDegree_eq {ι : Type*} [Fintype ι] [D
     Fintype.card ι - d ≤ hammingDist (fun i => p.eval (α i)) c := by
   classical
   obtain ⟨q, hq_deg, rfl⟩ := mem_reedSolomon.mp hc
-  have hq_lt : q.degree < p.degree := by
-    rw [degree_eq_natDegree hp_ne, hp_deg]
-    exact hq_deg.trans_le (Nat.cast_le.mpr hk)
-  have hdiff_ne : p - q ≠ 0 := fun h0 => by
-    have hpq : p = q := sub_eq_zero.mp h0
-    rw [hpq] at hq_lt
-    exact lt_irrefl _ hq_lt
-  have hdiff_deg : (p - q).natDegree = d := by
-    have hdeg_eq : (p - q).degree = (d : WithBot ℕ) := by
-      rw [degree_sub_eq_left_of_degree_lt hq_lt, degree_eq_natDegree hp_ne, hp_deg]
-    exact natDegree_eq_of_degree_eq_some hdeg_eq
-  have hagree_sub : (Finset.univ.filter fun i : ι => p.eval (α i) = q.eval (α i)).image α ⊆
-      (p - q).roots.toFinset := by
-    intro x hx
-    rcases Finset.mem_image.mp hx with ⟨i, hi, rfl⟩
-    rw [Multiset.mem_toFinset, mem_roots hdiff_ne, IsRoot.def, eval_sub, sub_eq_zero]
-    exact (Finset.mem_filter.mp hi).2
+  have hq_nat : q.natDegree ≤ d := by
+    rcases eq_or_ne q 0 with rfl | hq0
+    · simp
+    · exact ((natDegree_lt_iff_degree_lt hq0).mpr hq_deg).le.trans hk
+  have hpq_ne : p ≠ q := fun h => by
+    subst h
+    have := (natDegree_lt_iff_degree_lt hp_ne).mpr hq_deg
+    omega
   have hagree_le : (Finset.univ.filter fun i : ι => p.eval (α i) = q.eval (α i)).card ≤ d :=
-    calc _ = ((Finset.univ.filter fun i : ι => p.eval (α i) = q.eval (α i)).image α).card :=
-            (Finset.card_image_of_injective _ hα).symm
-      _ ≤ (p - q).roots.toFinset.card := Finset.card_le_card hagree_sub
-      _ ≤ (p - q).roots.card := Multiset.toFinset_card_le _
-      _ ≤ (p - q).natDegree := card_roots' _
-      _ = d := hdiff_deg
+    card_filter_eval_eq_eval_le hα hp_deg.le hq_nat hpq_ne
   have htot := card_filter_eq_add_hammingDist (fun i => p.eval (α i)) (fun i => q.eval (α i))
   omega
 
@@ -280,7 +280,8 @@ theorem not_foldWord_mem_reedSolomon_of_natDegree_eq_mul {g ω : F} {a N k : ℕ
     · intro r _ hr
       have hr0 : 0 < r.val := Nat.pos_of_ne_zero (fun h => hr (Fin.ext h))
       rw [coeff_eq_zero_of_natDegree_lt (by omega), mul_zero]
-    · intro hmem; exact False.elim (hmem (Finset.mem_univ _))
+    · intro hmem
+      exact False.elim (hmem (Finset.mem_univ _))
   have hcoeff_gt : ∀ n, k < n → (foldPoly a p z).coeff n = 0 := fun n hn => by
     simp only [foldPoly, finsetSum_coeff, coeff_C_mul, coeff_polyComp ha_pos]
     exact Finset.sum_eq_zero fun r _ => by
@@ -291,9 +292,7 @@ theorem not_foldWord_mem_reedSolomon_of_natDegree_eq_mul {g ω : F} {a N k : ℕ
   have hfold_deg : (foldPoly a p z).natDegree = k :=
     le_antisymm (natDegree_le_iff_coeff_eq_zero.mpr hcoeff_gt)
       (le_natDegree_of_ne_zero (hcoeff_k ▸ hlead_ne))
-  have hpow_inj : Function.Injective (cosetPoint (g ^ a) (ω ^ a) N) :=
-    cosetPoint_injective (pow_ne_zero a hg)
-      (by simpa only [Nat.mul_div_cancel_left N ha_pos] using hω.pow_of_dvd ha_pos.ne' ⟨N, rfl⟩)
+  have hpow_inj := cosetPoint_pow_injective hg ha_pos hω
   intro hmem
   have hword_eq : foldWord g ω (fun i => p.eval (cosetPoint g ω (a * N) i)) z =
       fun j => (foldPoly a p z).eval (cosetPoint (g ^ a) (ω ^ a) N j) :=
@@ -318,7 +317,9 @@ theorem natDegree_forgedFoldPoly (a k : ℕ) (zStar : F) :
     forgedFoldPoly a k zStar ≠ 0 ∧ (forgedFoldPoly a k zStar).natDegree = a * k + 1 := by
   have hlt : (C zStar * X ^ (a * k)).degree < (X ^ (a * k + 1) : F[X]).degree := by
     have hle : (C zStar * X ^ (a * k)).natDegree ≤ a * k := by compute_degree!
-    exact degree_le_natDegree.trans_lt (by rw [degree_X_pow]; exact Nat.cast_lt.mpr (by omega))
+    refine degree_le_natDegree.trans_lt ?_
+    rw [degree_X_pow]
+    exact Nat.cast_lt.mpr (by omega)
   have hdeg : (forgedFoldPoly a k zStar).natDegree = a * k + 1 := by
     unfold forgedFoldPoly
     exact natDegree_eq_of_degree_eq_some
@@ -409,9 +410,11 @@ theorem foldWord_forgedFoldWord_at_bad_mem_reedSolomon {g ω : F} {a N k : ℕ}
   exact Submodule.zero_mem _
 
 /-- **Forged-degree soundness failure under deterministic / adversarial challenge selection**:
-choosing the bad folding challenge `zStar` deterministically (`PMF.pure zStar`) makes the far
-forged-degree word `forgedFoldWord g ω a N k zStar` pass `friFoldStepGameWith` with exact
-`Game.advantage = 1`. -/
+choosing the bad folding challenge `zStar` deterministically (`PMF.pure zStar`) makes the
+forged-degree word `forgedFoldWord g ω a N k zStar` (which lies outside and far from
+`reedSolomon (cosetPoint g ω (a * N)) (a * k)` whenever `a * k + 1 < a * N`, by
+`forgedFoldWord_hammingDist_ge` and `forgedFoldWord_not_mem_reedSolomon`) pass
+`friFoldStepGameWith` with exact `Game.advantage = 1`. -/
 theorem friFoldStepGameWith_forgedFoldWord_advantage_eq_one [DecidableEq F] {g ω : F}
     {a N k e : ℕ} (hg : g ≠ 0) (ha2 : 2 ≤ a) (ha : (a : F) ≠ 0) (hN : 0 < N)
     (hω : IsPrimitiveRoot ω (a * N)) (zStar : F) :
@@ -435,9 +438,7 @@ theorem friFoldStepGame_forgedFoldWord_advantage_eq_inv_card [Fintype F] [Decida
     Game.advantage (friFoldStepGame g ω a N k e (forgedFoldWord g ω a N k zStar))
       (PMF.pure false) = (Fintype.card F : ℝ≥0)⁻¹ := by
   have ha_pos : 0 < a := by omega
-  have hpow_inj : Function.Injective (cosetPoint (g ^ a) (ω ^ a) N) :=
-    cosetPoint_injective (pow_ne_zero a hg)
-      (by simpa only [Nat.mul_div_cancel_left N ha_pos] using hω.pow_of_dvd ha_pos.ne' ⟨N, rfl⟩)
+  have hpow_inj := cosetPoint_pow_injective hg ha_pos hω
   have hset : {z : F | @decide (∃ c' ∈ reedSolomon (cosetPoint (g ^ a) (ω ^ a) N) k,
         hammingDist (foldWord g ω (forgedFoldWord g ω a N k zStar) z) c' ≤ e / a)
         (Classical.propDecidable _) = true} =

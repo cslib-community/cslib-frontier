@@ -14,12 +14,12 @@ import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
-# Multi-Column Batched LogUp, Lasso Subtable-Decomposed Lookups, and Multiplicity-Forgery Witnesses
+# Multi-Column Batched LogUp, Subtable-Decomposed LogUp Lookups, and Multiplicity-Forgery Witnesses
 
 This module extends the single-column LogUp core of `CslibFrontier.Crypto.Protocols.LogUp` in two
 directions and establishes checked forged-multiplicity soundness-failure witnesses:
 
-1. **Multi-column Batched LogUp** ([Habock2022], Section 3):
+1. **Multi-column Batched LogUp** (motivated by [Habock2022]):
    for `M` witness columns `f : Fin M → List (ZMod q)` against a single duplicate-free table
    `t : List (ZMod q)` and combined multiplicities `m : Fin t.length → ℕ`, batches all `M`
    logarithmic-derivative sums into `batchLogUpWitnessRat f = ∑ i, logUpWitnessRat (f i)` and
@@ -31,16 +31,19 @@ directions and establishes checked forged-multiplicity soundness-failure witness
    * `batchLogUp_sound_zmod`, `batchLogUpGame_sound_advantage_le` (pole-avoiding bound
      `(|⋃ f_i ∪ t| - 1) / q`), and `batchLogUpEvalGame_sound_advantage_le` (direct evaluation
      bound `(2 * |⋃ f_i ∪ t| - 1) / q`).
-2. **Lasso Subtable-Decomposed Sparse Lookup** ([SettyThalerWahby2023]):
+2. **Original LogUp-Instantiated Subtable-Decomposed Lookup Model** (inspired by
+   [SettyThalerWahby2023]):
    for a structured virtual table `virtualTable : Fin N → ZMod q` decomposed via a combining map
    `combine : (Fin c → ZMod q) → ZMod q` into `c` duplicate-free small subtables
-   `subtables : Fin c → List (ZMod q)` (`LassoTableSpec`), proves that checking `c` subtable LogUp
-   identities alongside the combining relation `∀ r, w r = combine (fun k => subCols k r)` implies
-   every witness entry `w r` lies in `Set.range virtualTable`, both in `RatFunc (ZMod q)`
-   (`lasso_sound_ratFunc_zmod`) and in the single-challenge `Game` `lassoLookupGame` with concrete
-   `Game.advantage` bound `(sup_k |subCols_k ∪ subtables_k| - 1) / q`
-   (`lassoLookupGame_sound_advantage_le`, without a multiplicative factor of `c`).
-3. **Checked forged-multiplicity soundness-failure witnesses**:
+   `subtables : Fin c → List (ZMod q)` (`SubtableDecompSpec`), proves that checking `c` subtable
+   LogUp identities alongside the combining relation `∀ r, w r = combine (fun k => subCols k r)`
+   in the clear implies every witness entry `w r` lies in `Set.range virtualTable`, both in
+   `RatFunc (ZMod q)` (`subtableLogUp_sound_ratFunc_zmod`) and in the single-challenge `Game`
+   `subtableLogUpGame` with concrete `Game.advantage` bound
+   `(sup_k |subCols_k ∪ subtables_k| - 1) / q` (`subtableLogUpGame_sound_advantage_le`, without a
+   multiplicative factor of `c`).
+3. **Checked forged-multiplicity soundness-failure witnesses** (in `batchLogUpEvalGame`, which omits
+   pole checks and relies on Lean's `0⁻¹ = 0` totalization at poles `β = -x`):
    * **Characteristic wraparound on multiplicities**
      (`batchLogUp_forgedMult_wraparound_advantage_eq_one`): adding `q` to any table entry's
      multiplicity yields exact `RatFunc` equality and `Game.advantage = 1` in `batchLogUpEvalGame`.
@@ -58,6 +61,15 @@ directions and establishes checked forged-multiplicity soundness-failure witness
 
 * All results build directly on `CslibFrontier.Crypto.Protocols.LogUp` without duplicating
   denominator-clearing proofs.
+* Part 2 (`SubtableDecompSpec`, `subtableLogUp_*`, `subtableLogUpGame*`) is an **original
+  LogUp-instantiated algebraic subtable-decomposition model inspired by [SettyThalerWahby2023]**,
+  not a formalization of the Lasso protocol itself: [SettyThalerWahby2023] uses offline memory
+  checking (grand-product Spice) together with Spark/Surge sparse polynomial commitments and
+  sumcheck rather than LogUp, and checks virtual table indices rather than verifying
+  `w r = combine (fun k => subCols k r)` in the clear.
+* Following `CslibFrontier.Crypto.Protocols.LogUp`, `batchLogUpEvalGame` omits explicit pole checks
+  and relies on Lean's `0⁻¹ = 0` totalization at `β = -x`; `batchLogUpGame` and `subtableLogUpGame`
+  enforce explicit pole avoidance `β + x ≠ 0`.
 * Polynomial commitments, multivariate sumcheck over the boolean hypercube, and zero-knowledge
   blinding are outside the scope of this algebraic / information-theoretic lookup layer.
 
@@ -69,9 +81,9 @@ directions and establishes checked forged-multiplicity soundness-failure witness
   `Cslib.Crypto.Protocols.LogUp.batchLogUpGame`,
   `Cslib.Crypto.Protocols.LogUp.batchLogUpEvalGame`: multi-column batched LogUp sums, flattening
   map, and pole-avoiding / direct evaluation games.
-* `Cslib.Crypto.Protocols.LogUp.LassoTableSpec`,
-  `Cslib.Crypto.Protocols.LogUp.lassoLookupGame`: Lasso subtable decomposition specification and
-  single-challenge verification game.
+* `Cslib.Crypto.Protocols.LogUp.SubtableDecompSpec`,
+  `Cslib.Crypto.Protocols.LogUp.subtableLogUpGame`: subtable decomposition specification and
+  single-challenge LogUp subtable verification game.
 
 ## Main results
 
@@ -80,11 +92,11 @@ directions and establishes checked forged-multiplicity soundness-failure witness
   `Cslib.Crypto.Protocols.LogUp.batchLogUpGame_sound_advantage_le`,
   `Cslib.Crypto.Protocols.LogUp.batchLogUpEvalGame_sound_advantage_le`: multi-column batched
   LogUp completeness and soundness.
-* `Cslib.Crypto.Protocols.LogUp.lasso_complete_ratFunc`,
-  `Cslib.Crypto.Protocols.LogUp.lasso_sound_ratFunc_zmod`,
-  `Cslib.Crypto.Protocols.LogUp.lassoLookupGame_complete_advantage_le`,
-  `Cslib.Crypto.Protocols.LogUp.lassoLookupGame_sound_advantage_le`: Lasso subtable-decomposed
-  lookup completeness and soundness.
+* `Cslib.Crypto.Protocols.LogUp.subtableLogUp_complete_ratFunc`,
+  `Cslib.Crypto.Protocols.LogUp.subtableLogUp_sound_ratFunc_zmod`,
+  `Cslib.Crypto.Protocols.LogUp.subtableLogUpGame_complete_advantage_le`,
+  `Cslib.Crypto.Protocols.LogUp.subtableLogUpGame_sound_advantage_le`: original LogUp-instantiated
+  subtable-decomposed lookup completeness and soundness.
 * `Cslib.Crypto.Protocols.LogUp.batchLogUp_forgedMult_wraparound_advantage_eq_one`,
   `Cslib.Crypto.Protocols.LogUp.batchLogUp_forgedOutOfTable_wraparound_advantage_eq_one`,
   `Cslib.Crypto.Protocols.LogUp.batchLogUp_forgedMult_dupTable_advantage_eq_one`,
@@ -93,12 +105,13 @@ directions and establishes checked forged-multiplicity soundness-failure witness
 
 ## References
 
+Background references motivating multi-column batched LogUp and subtable-decomposed lookups
+(primary-source PDFs were not inspected locally for section, theorem, or page locators):
+
 * [U. Haböck, *Multivariate lookups based on logarithmic derivatives*][Habock2022], IACR Cryptology
-  ePrint Archive, Paper 2022/1530, Section 3 (primary-source PDF was not inspected locally for
-  theorem or page locators).
+  ePrint Archive, Paper 2022/1530.
 * [S. Setty, J. Thaler, R. Wahby, *Unlocking the lookup singularity with
-  Lasso*][SettyThalerWahby2023], IACR Cryptology ePrint Archive, Paper 2023/1216 (primary-source
-  PDF was not inspected locally for theorem or page locators).
+  Lasso*][SettyThalerWahby2023], IACR Cryptology ePrint Archive, Paper 2023/1216.
 -/
 
 public section
@@ -212,10 +225,10 @@ theorem batchLogUp_complete_eval {F : Type*} [Field F] [DecidableEq F] {M : ℕ}
     rw [count_batchLogUpFlat]
     exact hm j
 
-/-- **Multi-column Batched LogUp characteristic-guarded soundness (`ZMod q`)** ([Habock2022],
-Section 3): over a prime field `ZMod q`, if `t.Nodup`, `(∑ i, (f i).length) < q`, `∀ j, m j < q`,
-and `batchLogUpWitnessRat f = logUpTableRat t m`, then every entry of every witness column lies in
-`t` and `m j = ∑ i, (f i).count t[j]` for every `j`. -/
+/-- **Multi-column Batched LogUp characteristic-guarded soundness (`ZMod q`)** (motivated by
+[Habock2022]): over a prime field `ZMod q`, if `t.Nodup`, `(∑ i, (f i).length) < q`,
+`∀ j, m j < q`, and `batchLogUpWitnessRat f = logUpTableRat t m`, then every entry of every witness
+column lies in `t` and `m j = ∑ i, (f i).count t[j]` for every `j`. -/
 theorem batchLogUp_sound_zmod {q M : ℕ} [Fact (Nat.Prime q)] {f : Fin M → List (ZMod q)}
     {t : List (ZMod q)} {m : Fin t.length → ℕ} (ht : t.Nodup)
     (hf : (∑ i : Fin M, (f i).length) < q) (hm : ∀ j : Fin t.length, m j < q)
@@ -237,7 +250,8 @@ uniform `β : ZMod q` and accepts iff `β` avoids all witness and table poles an
       batchLogUpWitnessEval f β = logUpTableEval t m β)
 
 /-- Direct evaluation-equality single-challenge `Game` for multi-column batched LogUp over `ZMod q`:
-samples uniform `β : ZMod q` and checks `batchLogUpWitnessEval f β = logUpTableEval t m β`. -/
+samples uniform `β : ZMod q` and checks `batchLogUpWitnessEval f β = logUpTableEval t m β` without
+pole checks (relying on Lean's `0⁻¹ = 0` totalization at poles `β = -x`). -/
 @[expose] noncomputable def batchLogUpEvalGame (q : ℕ) [Fact (Nat.Prime q)] {M : ℕ}
     (f : Fin M → List (ZMod q)) (t : List (ZMod q)) (m : Fin t.length → ℕ) : Game :=
   (PMF.uniformOfFintype (ZMod q)).map fun β =>
@@ -274,7 +288,9 @@ theorem batchLogUpGame_complete_advantage_le {q M : ℕ} [Fact (Nat.Prime q)]
   have hy : ∀ y ∈ t, β + y ≠ 0 := fun y hy => hno y (List.mem_toFinset.mpr hy)
   exact hbad ⟨fun i x hx => hy x (hmem i x hx), hy, batchLogUp_complete_eval ht hmem hm β⟩
 
-/-- **Zero-error completeness of `batchLogUpEvalGame`** in canonical `Game.advantage`. -/
+/-- **Zero-error completeness of `batchLogUpEvalGame`** in canonical `Game.advantage` (relying on
+Lean's `0⁻¹ = 0` totalization at poles `β = -x`; see `batchLogUpGame_complete_advantage_le` for the
+pole-avoiding completeness bound). -/
 theorem batchLogUpEvalGame_complete_advantage_eq_zero {q M : ℕ} [Fact (Nat.Prime q)]
     {f : Fin M → List (ZMod q)} {t : List (ZMod q)} {m : Fin t.length → ℕ}
     (ht : t.Nodup) (hmem : ∀ i : Fin M, ∀ x ∈ f i, x ∈ t)
@@ -287,9 +303,9 @@ theorem batchLogUpEvalGame_complete_advantage_eq_zero {q M : ℕ} [Fact (Nat.Pri
   rw [batchLogUpEvalGame, hpred, PMF.map_const, Game.advantage_self]
 
 /-- **Multi-column Batched LogUp soundness (`batchLogUpGame`)** in canonical `Game.advantage`
-(`ℝ≥0`, [Habock2022], Section 3): under `t.Nodup`, `(∑ i, (f i).length) < q`, and `∀ j, m j < q`,
-any invalid multi-column witness or multiplicity vector passes `batchLogUpGame` with advantage at
-most `(|(⋃ i, f i) ∪ t| - 1) / q`. -/
+(`ℝ≥0`, motivated by [Habock2022]): under `t.Nodup`, `(∑ i, (f i).length) < q`, and
+`∀ j, m j < q`, any invalid multi-column witness or multiplicity vector passes `batchLogUpGame` with
+advantage at most `(|(⋃ i, f i) ∪ t| - 1) / q`. -/
 theorem batchLogUpGame_sound_advantage_le {q M : ℕ} [Fact (Nat.Prime q)]
     {f : Fin M → List (ZMod q)} {t : List (ZMod q)} {m : Fin t.length → ℕ}
     (ht : t.Nodup) (hf : (∑ i : Fin M, (f i).length) < q) (hm : ∀ j : Fin t.length, m j < q)
@@ -375,16 +391,20 @@ theorem batchLogUpEvalGame_sound_advantage_le {q M : ℕ} [Fact (Nat.Prime q)]
 
 end BatchedLogUp
 
-/-! ### Part 2: Lasso Subtable-Decomposed Sparse Lookup -/
+/-! ### Part 2: Original LogUp-Instantiated Subtable-Decomposed Lookup Model -/
 
-section Lasso
+section SubtableDecomp
 
-/-- Specification of a Lasso subtable-decomposed structured lookup table ([SettyThalerWahby2023]):
-a large virtual table `virtualTable : Fin N → ZMod q` decomposed into `c` duplicate-free small
-subtables `subtables : Fin c → List (ZMod q)` via a combining function
+/-- Specification of a subtable-decomposed structured lookup table (an original LogUp-instantiated
+algebraic model inspired by [SettyThalerWahby2023]): a large virtual table
+`virtualTable : Fin N → ZMod q` decomposed into `c` duplicate-free small subtables
+`subtables : Fin c → List (ZMod q)` via a combining function
 `combine : (Fin c → ZMod q) → ZMod q` such that every tuple of valid subtable entries combines into
-`Set.range virtualTable`. -/
-structure LassoTableSpec (q c N : ℕ) where
+`Set.range virtualTable`. Unlike [SettyThalerWahby2023], which uses offline memory checking
+(grand-product Spice) with Spark/Surge sparse polynomial commitments and sumcheck, this model
+instantiates subtable membership via LogUp and checks `w r = combine (fun k => subCols k r)` in the
+clear. -/
+structure SubtableDecompSpec (q c N : ℕ) where
   /-- Virtual large lookup table `T : Fin N → ZMod q`. -/
   virtualTable : Fin N → ZMod q
   /-- The `c` duplicate-free small subtables `T_0, …, T_{c-1}`. -/
@@ -398,30 +418,30 @@ structure LassoTableSpec (q c N : ℕ) where
   soundDecomp : ∀ u : Fin c → ZMod q, (∀ k : Fin c, u k ∈ subtables k) →
     combine u ∈ Set.range virtualTable
 
-/-- **Lasso subtable-decomposed completeness (`RatFunc`)**: given subtable columns `subCols` whose
-entries lie in `spec.subtables` and combine to `w`, the honest per-subtable multiplicity counts
-satisfy all `c` LogUp `RatFunc` subtable identities. -/
-theorem lasso_complete_ratFunc {q c N L : ℕ} [Fact (Nat.Prime q)]
-    (spec : LassoTableSpec q c N) (w : Fin L → ZMod q) (subCols : Fin c → Fin L → ZMod q)
-    (hcomb : ∀ r : Fin L, w r = spec.combine (fun k => subCols k r))
+/-- **LogUp subtable-decomposed completeness (`RatFunc`)**: given subtable columns `subCols` whose
+entries lie in `spec.subtables`, the honest per-subtable multiplicity counts satisfy all `c` LogUp
+`RatFunc` subtable identities. -/
+theorem subtableLogUp_complete_ratFunc {q c N L : ℕ} [Fact (Nat.Prime q)]
+    (spec : SubtableDecompSpec q c N) (subCols : Fin c → Fin L → ZMod q)
     (hmem : ∀ k : Fin c, ∀ r : Fin L, subCols k r ∈ spec.subtables k) :
-    (∀ r : Fin L, w r = spec.combine (fun k => subCols k r)) ∧
-      ∀ k : Fin c,
-        logUpWitnessRat (List.ofFn (subCols k)) =
-          logUpTableRat (spec.subtables k)
-            (fun j => (List.ofFn (subCols k)).count (spec.subtables k)[j]) := by
-  refine ⟨hcomb, fun k => logUp_complete_ratFunc (spec.subtables_nodup k) ?_ (fun _ => rfl)⟩
+    ∀ k : Fin c,
+      logUpWitnessRat (List.ofFn (subCols k)) =
+        logUpTableRat (spec.subtables k)
+          (fun j => (List.ofFn (subCols k)).count (spec.subtables k)[j]) := by
+  intro k
+  refine logUp_complete_ratFunc (spec.subtables_nodup k) ?_ (fun _ => rfl)
   intro x hx
   obtain ⟨r, rfl⟩ := List.mem_ofFn.mp hx
   exact hmem k r
 
-/-- **Lasso subtable-decomposed algebraic soundness (`RatFunc (ZMod q)`)**
-([SettyThalerWahby2023]): if `L < q`, `∀ k j, mults k j < q`, every witness element satisfies
-`w r = spec.combine (fun k => subCols k r)`, and all `c` subtable LogUp `RatFunc` identities hold,
-then every witness entry `w r` lies in the virtual table `Set.range spec.virtualTable` and all
-subtable multiplicities match exact counts. -/
-theorem lasso_sound_ratFunc_zmod {q c N L : ℕ} [Fact (Nat.Prime q)]
-    (spec : LassoTableSpec q c N) (w : Fin L → ZMod q) (subCols : Fin c → Fin L → ZMod q)
+/-- **LogUp subtable-decomposed algebraic soundness (`RatFunc (ZMod q)`)** (original
+LogUp-instantiated subtable-decomposition model inspired by [SettyThalerWahby2023]): if `L < q`,
+`∀ k j, mults k j < q`, every witness element satisfies `w r = spec.combine (fun k => subCols k r)`
+in the clear, and all `c` subtable LogUp `RatFunc` identities hold, then every witness entry `w r`
+lies in the virtual table `Set.range spec.virtualTable` and all subtable multiplicities match exact
+counts. -/
+theorem subtableLogUp_sound_ratFunc_zmod {q c N L : ℕ} [Fact (Nat.Prime q)]
+    (spec : SubtableDecompSpec q c N) (w : Fin L → ZMod q) (subCols : Fin c → Fin L → ZMod q)
     (mults : ∀ k : Fin c, Fin (spec.subtables k).length → ℕ)
     (hL : L < q) (hm : ∀ k : Fin c, ∀ j : Fin (spec.subtables k).length, mults k j < q)
     (hcomb : ∀ r : Fin L, w r = spec.combine (fun k => subCols k r))
@@ -440,11 +460,12 @@ theorem lasso_sound_ratFunc_zmod {q c N L : ℕ} [Fact (Nat.Prime q)]
   exact spec.soundDecomp (fun k => subCols k r) fun k =>
     (hsound k).1 (subCols k r) (List.mem_ofFn.mpr ⟨r, rfl⟩)
 
-/-- Single-challenge Lasso subtable-decomposed sparse lookup `Game` over `ZMod q`: samples a single
-uniform challenge `β : ZMod q` shared across all `c` subtables and checks the combining relation
-together with pole avoidance and all `c` subtable LogUp evaluations. -/
-@[expose] noncomputable def lassoLookupGame {q c N L : ℕ} [Fact (Nat.Prime q)]
-    (spec : LassoTableSpec q c N) (w : Fin L → ZMod q) (subCols : Fin c → Fin L → ZMod q)
+/-- Single-challenge LogUp subtable-decomposed lookup `Game` over `ZMod q` (original model inspired
+by [SettyThalerWahby2023]): samples a single uniform challenge `β : ZMod q` shared across all `c`
+subtables and checks the combining relation in the clear together with pole avoidance and all `c`
+subtable LogUp evaluations. -/
+@[expose] noncomputable def subtableLogUpGame {q c N L : ℕ} [Fact (Nat.Prime q)]
+    (spec : SubtableDecompSpec q c N) (w : Fin L → ZMod q) (subCols : Fin c → Fin L → ZMod q)
     (mults : ∀ k : Fin c, Fin (spec.subtables k).length → ℕ) : Game :=
   (PMF.uniformOfFintype (ZMod q)).map fun β =>
     decide ((∀ r : Fin L, w r = spec.combine (fun k => subCols k r)) ∧
@@ -454,23 +475,23 @@ together with pole avoidance and all `c` subtable LogUp evaluations. -/
         logUpWitnessEval (List.ofFn (subCols k)) β =
           logUpTableEval (spec.subtables k) (mults k) β)
 
-/-- **Completeness of `lassoLookupGame`** in canonical `Game.advantage`: honest subtable
+/-- **Completeness of `subtableLogUpGame`** in canonical `Game.advantage`: honest subtable
 decompositions and multiplicity counts fail only when uniform `β` hits `-y` for some entry `y` in
 the union of all `c` subtables, with advantage at most `|(⋃ k, subtables k)| / q` against
 `PMF.pure true`. -/
-theorem lassoLookupGame_complete_advantage_le {q c N L : ℕ} [Fact (Nat.Prime q)]
-    (spec : LassoTableSpec q c N) (w : Fin L → ZMod q) (subCols : Fin c → Fin L → ZMod q)
+theorem subtableLogUpGame_complete_advantage_le {q c N L : ℕ} [Fact (Nat.Prime q)]
+    (spec : SubtableDecompSpec q c N) (w : Fin L → ZMod q) (subCols : Fin c → Fin L → ZMod q)
     (hcomb : ∀ r : Fin L, w r = spec.combine (fun k => subCols k r))
     (hmem : ∀ k : Fin c, ∀ r : Fin L, subCols k r ∈ spec.subtables k) :
     Game.advantage
-        (lassoLookupGame spec w subCols
+        (subtableLogUpGame spec w subCols
           (fun k j => (List.ofFn (subCols k)).count (spec.subtables k)[j]))
         (PMF.pure true) ≤
       ((Finset.univ.biUnion fun k : Fin c => (spec.subtables k).toFinset).card : ℝ≥0) /
         (q : ℝ≥0) := by
   let S : Finset (ZMod q) := Finset.univ.biUnion fun k : Fin c => (spec.subtables k).toFinset
   have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero
-  rw [Game.advantage_pure_true, Game.failProbability_le_iff_apply_false_le, lassoLookupGame,
+  rw [Game.advantage_pure_true, Game.failProbability_le_iff_apply_false_le, subtableLogUpGame,
     PMF.map_decide_apply_false, ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.coe_natCast]
   refine (MeasureTheory.measure_mono (t := {β : ZMod q | ∃ a ∈ S, β + a = 0})
     fun β hbad => ?_).trans (pole_set_measure_le S)
@@ -483,23 +504,25 @@ theorem lassoLookupGame_complete_advantage_le {q c N L : ℕ} [Fact (Nat.Prime q
   obtain ⟨r, rfl⟩ := List.mem_ofFn.mp hx
   exact hmem k r
 
-/-- **Soundness of `lassoLookupGame`** in canonical `Game.advantage` (`ℝ≥0`,
-[SettyThalerWahby2023]): if `L < q`, `∀ k j, mults k j < q`, and some witness element `w r₀` lies
-outside the virtual table `Set.range spec.virtualTable`, then `lassoLookupGame` accepts with
-advantage at most `(sup_k |(ofFn (subCols k)) ∪ subtables k| - 1) / q` (incurring no
-multiplicative factor in `c`). -/
-theorem lassoLookupGame_sound_advantage_le {q c N L : ℕ} [Fact (Nat.Prime q)]
-    (spec : LassoTableSpec q c N) (w : Fin L → ZMod q) (subCols : Fin c → Fin L → ZMod q)
+/-- **Soundness of `subtableLogUpGame`** in canonical `Game.advantage` (`ℝ≥0`, original
+LogUp-instantiated subtable-decomposition model inspired by [SettyThalerWahby2023]): if `L < q`,
+`∀ k j, mults k j < q`, and some witness element `w r₀` lies outside the virtual table
+`Set.range spec.virtualTable`, then `subtableLogUpGame` accepts with advantage at most
+`(sup_k |(ofFn (subCols k)) ∪ subtables k| - 1) / q` (incurring no multiplicative factor in `c`).
+-/
+theorem subtableLogUpGame_sound_advantage_le {q c N L : ℕ} [Fact (Nat.Prime q)]
+    (spec : SubtableDecompSpec q c N) (w : Fin L → ZMod q) (subCols : Fin c → Fin L → ZMod q)
     (mults : ∀ k : Fin c, Fin (spec.subtables k).length → ℕ)
     (hL : L < q) (hm : ∀ k : Fin c, ∀ j : Fin (spec.subtables k).length, mults k j < q)
     (hinvalid : ∃ r : Fin L, w r ∉ Set.range spec.virtualTable) :
-    Game.advantage (lassoLookupGame spec w subCols mults) (PMF.pure false) ≤
+    Game.advantage (subtableLogUpGame spec w subCols mults) (PMF.pure false) ≤
       (((Finset.univ.sup fun k : Fin c =>
           ((List.ofFn (subCols k)).toFinset ∪ (spec.subtables k).toFinset).card) - 1 : ℕ) : ℝ≥0) /
         (q : ℝ≥0) := by
   have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero
-  rw [Game.advantage_pure_false, lassoLookupGame, Game.succProbability_map_le_iff_toOuterMeasure_le,
-    ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.coe_natCast]
+  rw [Game.advantage_pure_false, subtableLogUpGame,
+    Game.succProbability_map_le_iff_toOuterMeasure_le, ENNReal.coe_div hq0, ENNReal.coe_natCast,
+    ENNReal.coe_natCast]
   by_cases hcomb : ∀ r : Fin L, w r = spec.combine (fun k => subCols k r)
   · obtain ⟨r₀, hr₀⟩ := hinvalid
     have hbad_sub : ∃ k₀ : Fin c, subCols k₀ r₀ ∉ spec.subtables k₀ := by
@@ -540,11 +563,12 @@ theorem lassoLookupGame_sound_advantage_le {q c N L : ℕ} [Fact (Nat.Prime q)]
           ∀ k : Fin c, (∀ r : Fin L, β + subCols k r ≠ 0) ∧ (∀ y ∈ spec.subtables k, β + y ≠ 0) ∧
             logUpWitnessEval (List.ofFn (subCols k)) β =
               logUpTableEval (spec.subtables k) (mults k) β) = true} = ∅ := by
-      ext β; simp [hcomb]
+      ext β
+      simp [hcomb]
     rw [hemp]
     simp
 
-end Lasso
+end SubtableDecomp
 
 /-! ### Part 3: Checked Forged-Multiplicity Soundness-Failure Witnesses -/
 
@@ -553,7 +577,8 @@ section ForgedMultiplicityWitnesses
 /-- **Forged-multiplicity witness 1a (characteristic wraparound `+ q` on table multiplicities)**:
 adding `q` to any entry `j₀` of a valid multiplicity vector `m` produces a forged vector `m'` that
 disagrees with the true column counts yet yields exact equality in `RatFunc (ZMod q)` and exact
-`Game.advantage = 1` in `batchLogUpEvalGame`. -/
+`Game.advantage = 1` in `batchLogUpEvalGame` (which omits pole checks via Lean's `0⁻¹ = 0`
+totalization at `β = -x`). -/
 theorem batchLogUp_forgedMult_wraparound_advantage_eq_one {q M : ℕ} [Fact (Nat.Prime q)]
     {f : Fin M → List (ZMod q)} {t : List (ZMod q)} {m : Fin t.length → ℕ}
     (ht : t.Nodup) (hmem : ∀ i : Fin M, ∀ x ∈ f i, x ∈ t)
@@ -596,7 +621,8 @@ theorem batchLogUp_forgedMult_wraparound_advantage_eq_one {q M : ℕ} [Fact (Nat
 /-- **Forged-multiplicity witness 1b (characteristic wraparound via `q` out-of-table copies)**:
 placing `q` copies of any element `x : ZMod q` in column `0` against the empty table `t = []`
 violates lookup membership (`∃ i y, y ∈ f i ∧ y ∉ []`), yet yields exact `RatFunc` equality
-(`0 = 0`) and exact `Game.advantage = 1` in `batchLogUpEvalGame`. -/
+(`0 = 0`) and exact `Game.advantage = 1` in `batchLogUpEvalGame` (which omits pole checks via
+Lean's `0⁻¹ = 0` totalization at `β = -x`). -/
 theorem batchLogUp_forgedOutOfTable_wraparound_advantage_eq_one {q M : ℕ} [Fact (Nat.Prime q)]
     [NeZero M] (x : ZMod q) :
     let f : Fin M → List (ZMod q) := fun i => if i = 0 then List.replicate q x else []
@@ -618,7 +644,8 @@ theorem batchLogUp_forgedOutOfTable_wraparound_advantage_eq_one {q M : ℕ} [Fac
       rw [hq0, zero_mul]
     · intro i _ hi
       simp [f, hi, logUpWitnessRat]
-    · intro h0; exact False.elim (h0 (Finset.mem_univ _))
+    · intro h0
+      exact False.elim (h0 (Finset.mem_univ _))
   have heval : ∀ β : ZMod q,
       batchLogUpWitnessEval f β = logUpTableEval ([] : List (ZMod q)) Fin.elim0 β := fun β => by
     unfold batchLogUpWitnessEval logUpTableEval
@@ -626,7 +653,8 @@ theorem batchLogUp_forgedOutOfTable_wraparound_advantage_eq_one {q M : ℕ} [Fac
     · simp [f, logUpWitnessEval]
     · intro i _ hi
       simp [f, hi, logUpWitnessEval]
-    · intro h0; exact False.elim (h0 (Finset.mem_univ _))
+    · intro h0
+      exact False.elim (h0 (Finset.mem_univ _))
   refine ⟨hmem, hrat, ?_⟩
   rw [Game.advantage_pure_false, Game.succProbability_eq_one_iff, batchLogUpEvalGame]
   have hpred : (fun β : ZMod q =>
@@ -676,7 +704,7 @@ private theorem logUpTable_shift_dup_eq {F : Type*} [Field F] {t : List F}
 duplicate entry `t[j₁] = t[j₂]` (`j₁ ≠ j₂`) and `(f, t, m)` agrees in `RatFunc` and pointwise at
 all `β` with `0 < m j₁`, shifting `1` unit from `j₁` to `j₂` yields a distinct multiplicity vector
 `m' ≠ m` that still satisfies exact `RatFunc` equality and achieves exact `Game.advantage = 1` in
-`batchLogUpEvalGame`. -/
+`batchLogUpEvalGame` (which omits pole checks via Lean's `0⁻¹ = 0` totalization at `β = -x`). -/
 theorem batchLogUp_forgedMult_dupTable_advantage_eq_one {q M : ℕ} [Fact (Nat.Prime q)]
     {f : Fin M → List (ZMod q)} {t : List (ZMod q)} {m : Fin t.length → ℕ}
     {j₁ j₂ : Fin t.length} (hne : j₁ ≠ j₂) (hdup : t[j₁] = t[j₂]) (hpos : 0 < m j₁)
@@ -704,7 +732,8 @@ theorem batchLogUp_forgedMult_dupTable_advantage_eq_one {q M : ℕ} [Fact (Nat.P
 characteristic guards hold (`(∑ i, (f i).length) = 1 < q` and `∀ j, m' j < q`), on the duplicate
 table `t = [a, a]` with `f = ![ [a] ]`, the shifted multiplicity vector `m' = ![0, 1]` disagrees
 with the true witness count `1` at `j = 0`, yet passes `batchLogUpEvalGame` with exact
-`Game.advantage = 1` (proving `t.Nodup` is essential). -/
+`Game.advantage = 1` (proving `t.Nodup` is essential; `batchLogUpEvalGame` omits pole checks via
+Lean's `0⁻¹ = 0` totalization at `β = -a`). -/
 theorem batchLogUp_dupTable_forgedMult_guardSafe_advantage_eq_one {q : ℕ} [Fact (Nat.Prime q)]
     (a : ZMod q) :
     let f : Fin 1 → List (ZMod q) := fun _ => [a]
