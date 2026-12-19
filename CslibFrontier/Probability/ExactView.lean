@@ -90,7 +90,8 @@ def ExactA (LA : Lens MA K) (V : MA → PA → MB → PB → γ) : Prop :=
 
 omit [Fintype Ω₁] [Fintype R] [Fintype PA] [Fintype MA] [Fintype K] in
 /-- Resampling the B mask within its class. -/
-theorem ExactB.resample [Nonempty MB] [Nonempty PB] {LB : Lens MB K} {V : MA → PA → MB → PB → γ}
+private theorem ExactB.resample [Nonempty MB] [Nonempty PB] {LB : Lens MB K}
+    {V : MA → PA → MB → PB → γ}
     (hB : ExactB LB V)
     (ma : MA) (pa : PA) (mb : MB) :
     SameLaw (V ma pa mb) (fun y : MB × PB => V ma pa (LB.set y.1 (LB.get mb)) y.2) :=
@@ -101,11 +102,11 @@ theorem ExactB.resample [Nonempty MB] [Nonempty PB] {LB : Lens MB K} {V : MA →
 
 omit [Fintype Ω₁] [Fintype R] [Fintype MB] [Fintype K] in
 /-- Resampling the A mask within its class. -/
-theorem ExactA.resample [Nonempty MA] [Nonempty PA] [Nonempty PB] {LA : Lens MA K}
+private theorem ExactA.resample [Nonempty MA] [Nonempty PA] [Nonempty PB] {LA : Lens MA K}
     {V : MA → PA → MB → PB → γ} (hA : ExactA LA V)
     (ma : MA) (mb : MB) :
     SameLaw (fun y : PA × PB => V ma y.1 mb y.2)
-      (fun z : MA × (PA × PB) => V (LA.set z.1 (LA.get ma)) z.2.1 mb z.2.2) :=
+      (fun ((m, pa, pb) : MA × (PA × PB)) => V (LA.set m (LA.get ma)) pa mb pb) :=
   (sameLaw_snd (Ω' := MA) (fun y : PA × PB => V ma y.1 mb y.2)).symm.trans
     (sameLaw_prod_of_forall (F := fun (_ : MA) (y : PA × PB) => V ma y.1 mb y.2)
       (F' := fun (ma' : MA) (y : PA × PB) => V (LA.set ma' (LA.get ma)) y.1 mb y.2)
@@ -114,10 +115,10 @@ theorem ExactA.resample [Nonempty MA] [Nonempty PA] [Nonempty PB] {LA : Lens MA 
 omit [Fintype Ω₁] [Fintype R] in
 /-- The last step: with both masks rebuilt from a uniform coordinate and a uniform rest, the view
 has its fresh law. -/
-theorem sameLaw_rebuild (LA : Lens MA K) (LB : Lens MB K) (V : MA → PA → MB → PB → γ) :
-    SameLaw (fun w : ((K × K) × MB) × (MA × (PA × PB)) =>
-        V (LA.set w.2.1 w.1.1.1) w.2.2.1 (LB.set w.1.2 w.1.1.2) w.2.2.2)
-      (fun v : MA × PA × MB × PB => V v.1 v.2.1 v.2.2.1 v.2.2.2) := by
+private theorem sameLaw_rebuild (LA : Lens MA K) (LB : Lens MB K) (V : MA → PA → MB → PB → γ) :
+    SameLaw (fun ((((ka, kb), mb), m, pa, pb) : ((K × K) × MB) × (MA × (PA × PB))) =>
+        V (LA.set m ka) pa (LB.set mb kb) pb)
+      (fun ((ma, pa, mb, pb) : MA × PA × MB × PB) => V ma pa mb pb) := by
   classical
   let e : ((K × K) × MB) × (MA × (PA × PB)) ≃ (MA × K) × (PA × ((MB × K) × PB)) :=
     { toFun := fun w => ((w.2.1, w.1.1.1), (w.2.2.1, ((w.1.2, w.1.1.2), w.2.2.2)))
@@ -138,8 +139,8 @@ theorem sameLaw_exact [DecidableEq K] [Nonempty Ω₁] [Nonempty R] [Nonempty PA
     (hmA : IsUniform fun ω => LA.get (mA ω)) (mB : Ω₁ → PA → R → MB)
     (hmB : ∀ ω pa, IsUniform fun r => LB.get (mB ω pa r)) (V : MA → PA → MB → PB → γ)
     (hA : ExactA LA V) (hB : ExactB LB V) :
-    SameLaw (fun w : ((Ω₁ × PA) × R) × PB => V (mA w.1.1.1) w.1.1.2 (mB w.1.1.1 w.1.1.2 w.1.2) w.2)
-      (fun v : MA × PA × MB × PB => V v.1 v.2.1 v.2.2.1 v.2.2.2) := by
+    SameLaw (fun ((((ω, pa), r), pb) : ((Ω₁ × PA) × R) × PB) => V (mA ω) pa (mB ω pa r) pb)
+      (fun ((ma, pa, mb, pb) : MA × PA × MB × PB) => V ma pa mb pb) := by
   classical
   -- resample the B mask within its class
   have s1 := sameLaw_prod_of_forall
@@ -185,8 +186,8 @@ theorem sameLaw_exactB [DecidableEq K] [DecidableEq MA] [Nonempty Ω₁] [Nonemp
     [Nonempty PB] [Nonempty MB] [Nonempty K] (LB : Lens MB K) (mA : Ω₁ → MA) (hmA : IsUniform mA)
     (mB : Ω₁ → PA → R → MB) (hmB : ∀ ω pa, IsUniform fun r => LB.get (mB ω pa r))
     (V : MA → PA → MB → PB → γ) (hB : ExactB LB V) :
-    SameLaw (fun w : ((Ω₁ × PA) × R) × PB => V (mA w.1.1.1) w.1.1.2 (mB w.1.1.1 w.1.1.2 w.1.2) w.2)
-      (fun v : MA × PA × MB × PB => V v.1 v.2.1 v.2.2.1 v.2.2.2) := by
+    SameLaw (fun ((((ω, pa), r), pb) : ((Ω₁ × PA) × R) × PB) => V (mA ω) pa (mB ω pa r) pb)
+      (fun ((ma, pa, mb, pb) : MA × PA × MB × PB) => V ma pa mb pb) := by
   classical
   have s1 := sameLaw_prod_of_forall
     (F := fun (u : (Ω₁ × PA) × R) pb => V (mA u.1.1) u.1.2 (mB u.1.1 u.1.2 u.2) pb)
@@ -216,8 +217,8 @@ independent of the A side) and the A coordinate of the true A mask is uniform. -
 theorem sameLaw_exactA [DecidableEq K] [Nonempty Ω₁] [Nonempty PA] [Nonempty PB] [Nonempty MA]
     [Nonempty MB] [Nonempty K] (LA : Lens MA K) (mA : Ω₁ → MA)
     (hmA : IsUniform fun ω => LA.get (mA ω)) (V : MA → PA → MB → PB → γ) (hA : ExactA LA V) :
-    SameLaw (fun w : (Ω₁ × PA) × (MB × PB) => V (mA w.1.1) w.1.2 w.2.1 w.2.2)
-      (fun v : MA × PA × MB × PB => V v.1 v.2.1 v.2.2.1 v.2.2.2) := by
+    SameLaw (fun (((ω, pa), mb, pb) : (Ω₁ × PA) × (MB × PB)) => V (mA ω) pa mb pb)
+      (fun ((ma, pa, mb, pb) : MA × PA × MB × PB) => V ma pa mb pb) := by
   classical
   let e : (Ω₁ × PA) × (MB × PB) ≃ (Ω₁ × MB) × (PA × PB) :=
     { toFun := fun w => ((w.1.1, w.2.1), (w.1.2, w.2.2))
