@@ -1000,7 +1000,8 @@ lPow, bitW, extraBase, initCode`. -/
 
 /-! ### Linear-space transition certificate (`kmpsStep_inSpace`) -/
 
-private theorem budget_ofDigits_replicate {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+/-- Compute `Nat.ofDigits base (List.replicate k val)` in linear space for any fixed `k`. -/
+theorem budget_ofDigits_replicate {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {base : α → ℕ} (hbase : ComputableInSpaceWithOutput base encIn encNat Bs) :
     ∀ (k : ℕ) {val : α → ℕ}, ComputableInSpaceWithOutput val encIn encNat Bs →
       ComputableInSpaceWithOutput (fun x => Nat.ofDigits (base x) (List.replicate k (val x)))
@@ -1522,7 +1523,8 @@ private theorem budget_optionMap_xor {α : Type} {encIn : α ↪ List Bool} {Bs 
     (fun p : Option Bool × Bool => p.1.map fun b => b ^^ p.2)
     (ComputableInSpaceWithOutput.budget_prod ho hfl)
 
-private theorem kmpsStepTour_inSpace {k : ℕ} {State : Type} [Fintype State]
+/-- Linear-space certificate for the KMPS Euler-tour phase (`modes 5..13`). -/
+theorem kmpsStepTour_inSpace {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State)) :
     ComputableInSpaceWithOutput (kmpsStepTour M eS) (encStepInput eKMPSState)
       (encStepAction eKMPSState) fun x => (encStepInput eKMPSState x).length := by
@@ -1549,7 +1551,8 @@ private theorem kmpsStepTour_inSpace {k : ℕ} {State : Type} [Fintype State]
       (encStepAction eKMPSState) Bs := by space [kmpsStepTourLoops]
   space [kmpsStepTour, wState, wInPos, wCatPos]
 
-private theorem kmpsStepBits_inSpace :
+/-- Linear-space certificate for the KMPS bit-slice read/write phase (`modes 14..17`). -/
+theorem kmpsStepBits_inSpace :
     ComputableInSpaceWithOutput kmpsStepBits (encStepInput eKMPSState)
       (encStepAction eKMPSState) fun x => (encStepInput eKMPSState x).length := by
   have hst := computableInSpace_stepInput_state eKMPSState
@@ -1557,7 +1560,8 @@ private theorem kmpsStepBits_inSpace :
   have hcont_dyn := @kmpsContDyn_inSpace
   space [kmpsStepBits]
 
-private theorem kmpsStepQuery_inSpace {k : ℕ} {State : Type} [Fintype State]
+/-- Linear-space certificate for the KMPS matrix-entry query phase (`modes 18..24`). -/
+theorem kmpsStepQuery_inSpace {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State)) :
     ComputableInSpaceWithOutput (kmpsStepQuery M eS) (encStepInput eKMPSState)
       (encStepAction eKMPSState) fun x => (encStepInput eKMPSState x).length := by
@@ -1603,7 +1607,8 @@ private theorem kmpsStepSolve_inSpace :
   have hcont_stay := @kmpsContConst_inSpace .stay false
   space [kmpsStepSolve, flatMatAddr]
 
-private theorem kmpsStepComp_inSpace :
+/-- Linear-space certificate for the KMPS compress-or-compute outer loop (`modes 40..56`). -/
+theorem kmpsStepComp_inSpace :
     ComputableInSpaceWithOutput kmpsStepComp (encStepInput eKMPSState)
       (encStepAction eKMPSState) fun x => (encStepInput eKMPSState x).length := by
   let Bs : StepInput KMPSState → ℕ := fun x => (encStepInput eKMPSState x).length

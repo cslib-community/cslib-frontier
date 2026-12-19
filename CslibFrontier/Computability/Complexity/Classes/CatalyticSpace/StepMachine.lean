@@ -13,13 +13,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OnWords
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
+public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
@@ -422,7 +422,7 @@ theorem inputSymAt_eq_inputSymbolAt (w : List Bool) (p : Fin (w.length + 2)) :
 
 /-- Catalytic configuration holding clean words `ws` (heads at `0`) on tapes `Fin.castSucc` and
 preloaded catalytic tape `(catTape, catPos)` on `Fin.last k`. -/
-private def catCfg {k : ℕ} {State : Type*} (w : List Bool) (q : Option State)
+@[expose] def catCfg {k : ℕ} {State : Type*} (w : List Bool) (q : Option State)
     (inPos : Fin (w.length + 2)) (ws : Fin k → List Bool)
     (catTape : ℤ → Option Bool) (catPos : ℤ) (out : List Bool) :
     Cfg (k + 1) Bool State w where
@@ -434,16 +434,18 @@ private def catCfg {k : ℕ} {State : Type*} (w : List Bool) (q : Option State)
 
 /-- Step-by-step catalytic safety invariant: clean heads in `[-s, s]` and tape `Fin.last k`
 strictly binary on `[0, cb)` with head in `[-1, cb]`. -/
-private def CatSafe {k : ℕ} {State : Type*} {w : List Bool} (s cb : ℕ)
+@[expose] def CatSafe {k : ℕ} {State : Type*} {w : List Bool} (s cb : ℕ)
     (cfg : Cfg (k + 1) Bool State w) : Prop :=
   CleanInWindow s cfg ∧
     IsBinaryCatalytic cb (cfg.workTapes (Fin.last k)) (cfg.workTapePos (Fin.last k))
 
-private theorem catSafe_withState {k : ℕ} {S₀ S₁ : Type*} {w : List Bool} {s cb : ℕ}
+/-- Replacing the control state of a configuration preserves `CatSafe`. -/
+theorem catSafe_withState {k : ℕ} {S₀ S₁ : Type*} {w : List Bool} {s cb : ℕ}
     {cfg : Cfg (k + 1) Bool S₀ w} {q : Option S₁} :
     CatSafe s cb (cfg.withState q) ↔ CatSafe s cb cfg := Iff.rfl
 
-private theorem catSafe_catCfg {k : ℕ} {State : Type*} {w : List Bool} {s cb : ℕ}
+/-- A `catCfg` with all clean heads at `0` satisfies `CatSafe` whenever the catalytic tape does. -/
+theorem catSafe_catCfg {k : ℕ} {State : Type*} {w : List Bool} {s cb : ℕ}
     {q : Option State} {inPos : Fin (w.length + 2)} {ws : Fin k → List Bool}
     {catTape : ℤ → Option Bool} {catPos : ℤ} {out : List Bool}
     (hbin : IsBinaryCatalytic cb catTape catPos) :
@@ -452,12 +454,15 @@ private theorem catSafe_catCfg {k : ℕ} {State : Type*} {w : List Bool} {s cb :
 
 /-- Compositional catalytic run: started at `c.withState (some tm.q₀)`, `tm` halts by step `t`
 at `c'.withState none` while maintaining `CatSafe s cb` at every step `r ≤ t`. -/
-private structure CatRuns {k : ℕ} {State : Type*} (tm : MultiTapeTM (k + 1) Bool State)
+structure CatRuns {k : ℕ} {State : Type*} (tm : MultiTapeTM (k + 1) Bool State)
     {w : List Bool} (s cb : ℕ) (c c' : Cfg (k + 1) Bool Unit w) (t : ℕ) : Prop where
+  /-- Final configuration reached at step `t`. -/
   run_eq : tm.runFrom (c.withState (some tm.q₀)) t = c'.withState none
+  /-- Catalytic safety holds at every intermediate step `r ≤ t`. -/
   safe : ∀ r ≤ t, CatSafe s cb (tm.runFrom (c.withState (some tm.q₀)) r)
 
-private theorem CatRuns.safe_all {k : ℕ} {State : Type*} {tm : MultiTapeTM (k + 1) Bool State}
+/-- A halting `CatRuns` maintains `CatSafe` at all steps `r : ℕ`, including after halting. -/
+theorem CatRuns.safe_all {k : ℕ} {State : Type*} {tm : MultiTapeTM (k + 1) Bool State}
     {w : List Bool} {s cb t : ℕ} {c c' : Cfg (k + 1) Bool Unit w}
     (h : CatRuns tm s cb c c' t) (r : ℕ) :
     CatSafe s cb (tm.runFrom (c.withState (some tm.q₀)) r) := by
@@ -467,7 +472,8 @@ private theorem CatRuns.safe_all {k : ℕ} {State : Type*} {tm : MultiTapeTM (k 
     rw [runFrom_eq_of_halt _ _ (by omega) hhalt]
     exact h.safe t le_rfl
 
-private theorem CatRuns.seq {k : ℕ} {S₀ S₁ : Type*}
+/-- Sequential composition of two `CatRuns` executions. -/
+theorem CatRuns.seq {k : ℕ} {S₀ S₁ : Type*}
     {tm₀ : MultiTapeTM (k + 1) Bool S₀} {tm₁ : MultiTapeTM (k + 1) Bool S₁}
     {w : List Bool} {s cb t₀ t₁ : ℕ} {c₀ c₁ c₂ : Cfg (k + 1) Bool Unit w}
     (h₀ : CatRuns tm₀ s cb c₀ c₁ t₀) (h₁ : CatRuns tm₁ s cb c₁ c₂ t₁) :
@@ -519,11 +525,13 @@ private theorem CatSteps.toCatRuns {k : ℕ} {State : Type*} {tm : MultiTapeTM (
 /-- Lift any clean `k`-tape `TransformsTapes` machine onto the `k` clean tapes `Fin.castSucc`
 of a `(k + 1)`-tape catalytic machine via `freezeInput` + `extendTapes Fin.castSuccEmb`,
 keeping `inputPos`, `catTape`, and `catPos` invariant at every step. -/
-private noncomputable abbrev liftClean {k : ℕ} {State : Type*}
+noncomputable abbrev liftClean {k : ℕ} {State : Type*}
     (tm : MultiTapeTM k Bool State) : MultiTapeTM (k + 1) Bool State :=
   tm.freezeInput.extendTapes Fin.castSuccEmb
 
-private theorem CatRuns.of_clean {k : ℕ} {State : Type*} {tm : MultiTapeTM k Bool State}
+/-- Lifting a clean `TransformsTapes` computation produces a safe `CatRuns` preserving the
+input head and catalytic tape. -/
+theorem CatRuns.of_clean {k : ℕ} {State : Type*} {tm : MultiTapeTM k Bool State}
     {P : List Bool → (Fin k → List Bool) → Prop}
     {Q : List Bool → (Fin k → List Bool) → (Fin k → List Bool) → List Bool → Prop}
     {t sc s cb : ℕ} (h : TransformsTapes tm P Q t sc) (hsc : sc ≤ s)
@@ -621,7 +629,7 @@ private theorem CatRuns.whileLoop {k : ℕ} {State : Type*}
 /-! #### Clean word-writing and header-stripping machines -/
 
 /-- Write a constant Boolean word `w₀` onto blank clean tape `t : Fin K`. -/
-private theorem exists_writeConstTape {K : ℕ} (w₀ : List Bool) (t : Fin K) :
+theorem exists_writeConstTape {K : ℕ} (w₀ : List Bool) (t : Fin K) :
     ∃ (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (tW : ℕ),
       TransformsTapes tm (fun inp ws => inp = [] ∧ ws t = [])
         (fun _ ws ws' e => ws' = Function.update ws t w₀ ∧ e = [])
@@ -710,7 +718,8 @@ private theorem transformsTapes_drop6Slot4 {K : ℕ} (inT outT scratchT : Fin K)
 
 /-! #### Minimal catalytic hardware primitives: `peekInAndCat` and `applyCatAction` -/
 
-private def singleTapeAct {k : ℕ} {S : Type*} (t : Fin (k + 1)) (w : Option (Option Bool))
+/-- Action updating only a single work tape `t` with write `w`, move `d`, and next state `q'`. -/
+@[expose] def singleTapeAct {k : ℕ} {S : Type*} (t : Fin (k + 1)) (w : Option (Option Bool))
     (d : SignType) (q' : Option S) : Action (k + 1) Bool S where
   inputTape := 0
   workTapes := Function.update (fun _ => (none, 0)) t (w, d)
@@ -719,7 +728,7 @@ private def singleTapeAct {k : ℕ} {S : Type*} (t : Fin (k + 1)) (w : Option (O
 
 /-- Catalytic configuration with arbitrary work-tape map `tp`, clean head `t` at position `p`,
 all other clean heads at `0`, and catalytic head at `catPos`. -/
-private def catWorkCfg {K : ℕ} {S : Type*} (w : List Bool) (q : Option S)
+@[expose] def catWorkCfg {K : ℕ} {S : Type*} (w : List Bool) (q : Option S)
     (inPos : Fin (w.length + 2)) (tp : Fin (K + 1) → ℤ → Option Bool) (t : Fin K) (p : ℤ)
     (catPos : ℤ) (out : List Bool) : Cfg (K + 1) Bool S w where
   state := q
@@ -728,7 +737,8 @@ private def catWorkCfg {K : ℕ} {S : Type*} (w : List Bool) (q : Option S)
   workTapePos := Function.update (Fin.lastCases catPos fun _ => 0) t.castSucc p
   output := out
 
-private theorem catWorkCfg_zero {K : ℕ} {S₀ S₁ : Type*} (w : List Bool) (q₀ : Option S₀)
+/-- Rewriting a `catCfg` with control state `q₁` as a `catWorkCfg` with head `t` at `0`. -/
+theorem catWorkCfg_zero {K : ℕ} {S₀ S₁ : Type*} (w : List Bool) (q₀ : Option S₀)
     (q₁ : Option S₁) (inPos : Fin (w.length + 2)) (ws : Fin K → List Bool)
     (t : Fin K) (catTape : ℤ → Option Bool) (catPos : ℤ) (out : List Bool) :
     (catCfg w q₀ inPos ws catTape catPos out).withState q₁ =
@@ -737,7 +747,9 @@ private theorem catWorkCfg_zero {K : ℕ} {S₀ S₁ : Type*} (w : List Bool) (q
   induction i using Fin.lastCases <;>
     simp [catCfg, Cfg.withState, catWorkCfg, Function.update_apply, (Fin.castSucc_ne_last _).symm]
 
-private theorem catSafe_catWorkCfg {K : ℕ} {S : Type*} {w : List Bool} {s cb : ℕ}
+/-- A `catWorkCfg` satisfies `CatSafe` when the single moving clean head `p` stays in `[-s, s]`
+and the catalytic tape satisfies `IsBinaryCatalytic`. -/
+theorem catSafe_catWorkCfg {K : ℕ} {S : Type*} {w : List Bool} {s cb : ℕ}
     {q : Option S} {inPos : Fin (w.length + 2)} {tp : Fin (K + 1) → ℤ → Option Bool}
     {t : Fin K} {p catPos : ℤ} {out : List Bool}
     (hp : p.natAbs ≤ s) (hbin : IsBinaryCatalytic cb (tp (Fin.last K)) catPos) :
@@ -1182,7 +1194,7 @@ private theorem catRuns_applyCatAction_cont {K : ℕ} (outT flagT : Fin K)
 
 /-- Replace an arbitrary time bound on a tidy computation by the configuration-counting bound
 `(input.length + 2) * storageBound Bool State k s`. -/
-private theorem computesTidily_of_card {k : ℕ} {State : Type*} [Fintype State]
+theorem computesTidily_of_card {k : ℕ} {State : Type*} [Fintype State]
     {tm : MultiTapeTM k Bool State} {input output : List Bool} {t s : ℕ}
     (h : tm.ComputesTidilyInTimeAndSpace input output t s) :
     tm.ComputesTidilyInTimeAndSpace input output
@@ -1218,7 +1230,7 @@ private theorem computesTidily_of_card {k : ℕ} {State : Type*} [Fintype State]
 
 /-- Round time-bound arithmetic helper for
 `CatalyticStepMachine.exists_decider_in_time_and_space`. -/
-private theorem stepMachine_round_card_bound {State0 : Type*} [Fintype State0]
+theorem stepMachine_round_card_bound {State0 : Type*} [Fintype State0]
     {k0 cN Llen inLen actLen : ℕ}
     (hin : inLen ≤ Llen + 4) (hact : actLen ≤ cN * (Llen + 5)) :
     let Bbase := storageBoundBase Bool State0 k0
@@ -1264,7 +1276,8 @@ private theorem stepMachine_round_card_bound {State0 : Type*} [Fintype State0]
     exact this.trans (Nat.mul_le_mul_left _ hpow_big)
   exact ⟨hcard_le, hact_le, hpow_big, Nat.two_pow_pos _⟩
 
-private def stepMachine_mkWs {K : ℕ} (inT' flagT : Fin K)
+/-- Clean work-tape word map placing `wIn` on `inT'` and `wFlag` on `flagT` (blank elsewhere). -/
+@[expose] def stepMachine_mkWs {K : ℕ} (inT' flagT : Fin K)
     (wIn wFlag : List Bool) : Fin K → List Bool :=
   Function.update (Function.update (fun _ => []) flagT wFlag) inT' wIn
 
@@ -1349,7 +1362,9 @@ private theorem stepMachine_init_runs {σ : Type} {encS : σ ↪ List Bool}
   rw [hws_eq] at h3
   exact h1.seq (h2.seq h3)
 
-private theorem stepMachine_round_prefix {k1 : ℕ} {StateW : Type}
+/-- Shared step-machine round prefix: run the transition machine `tmW` from `inT'` to `outT'`
+and clear `inT'`. -/
+theorem stepMachine_round_prefix {k1 : ℕ} {StateW : Type}
     {tmW : MultiTapeTM (k1 + 1 + 2) Bool StateW} {inT outT : Fin (k1 + 1 + 2)}
     (hne : inT ≠ outT) {inW actW : List Bool} {tStep sStep s cb : ℕ}
     (htrW : TransformsTapes tmW
