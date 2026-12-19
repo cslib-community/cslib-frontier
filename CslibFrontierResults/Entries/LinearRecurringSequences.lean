@@ -26,13 +26,14 @@ register_result "lidl-niederreiter-hankel-determinant" where
     Cslib.LinearRecurringSeq.det_hankel_ne_zero,
     Cslib.LinearRecurringSeq.det_hankel_eq_zero
   ]
-  review := .recorded
-  reviewNote := "Prior outside-authoring-fleet agent source check (not human review) by \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source checks (not human review): \
     reviewer-codex-edemaine-10952 at 45f1b76cd2 in \
     https://github.com/cslib-community/cslib-frontier/pull/10952#pullrequestreview-6209144816 \
-    verified det_hankel_ne_zero against Theorem 8.51 (pp. 422–423); outside-fleet source check \
-    by reviewer-codex-edemaine-17749-source on PR #17749 matched det_hankel_eq_zero to the \
-    forward direction of Theorem 8.75 (pp. 438–439). Remains .recorded pending delta sign-off."
+    verified det_hankel_ne_zero against Theorem 8.51 (pp. 422–423); \
+    reviewer-codex-edemaine-17749-source in \
+    https://github.com/cslib-community/cslib-frontier/pull/17749#pullrequestreview-6421404830 \
+    verified det_hankel_eq_zero against the forward direction of Theorem 8.75 (pp. 438–439)."
   scope := "For a sequence u : ℕ → K over an arbitrary field K whose minimal polynomial (the \
     monic generator of the ideal of polynomials p with aeval shift p u = 0) is nonzero, the \
     r × r Hankel matrix (u (j + k)) has nonzero determinant at r = L (the linear complexity, \
@@ -58,15 +59,14 @@ register_result "lidl-niederreiter-period-eq-order" where
   corollaries := [
     Cslib.LinearRecurringSeq.minimalPeriod_shift_eq_orderOf
   ]
-  review := .recorded
-  reviewNote := "Theorem 8.44 (p. 420) already states the period identity for ultimate least \
-    periods; prior outside-authoring-fleet source check by reviewer-codex-edemaine-10952 at \
-    45f1b76cd2 in \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source checks (not human review): Theorem 8.44 \
+    (p. 420) already uses ultimate least periods; reviewer-codex-edemaine-10952 at 45f1b76cd2 in \
     https://github.com/cslib-community/cslib-frontier/pull/10952#pullrequestreview-6209144816 \
-    checked minimalPeriod_shift_eq_orderOf, and reviewer-codex-edemaine-17749-source on PR #17749 \
-    confirmed leastPeriod_eq_polyOrder matches Theorem 8.44's ultimate least period (with the \
-    arbitrary-field formulation and 0 sentinel as Lean extensions). Remains .recorded pending \
-    delta sign-off."
+    checked minimalPeriod_shift_eq_orderOf, and reviewer-codex-edemaine-17749-source in \
+    https://github.com/cslib-community/cslib-frontier/pull/17749#pullrequestreview-6421404830 \
+    verified leastPeriod_eq_polyOrder against Theorem 8.44 (with the arbitrary-field formulation \
+    and 0 sentinel as Lean extensions)."
   scope := "Theorem 8.44 (p. 420) is stated for ultimate least periods over a finite field. Over \
     an arbitrary field K (a Lean extension) and for every sequence u : ℕ → K (purely periodic, \
     preperiodic, or not ultimately periodic), the ultimate least period leastPeriod u (the \
@@ -95,16 +95,16 @@ register_result "lidl-niederreiter-period-of-sum" where
     Cslib.LinearRecurringSeq.minimalPeriod_shift_sum_of_pairwise_isCoprime,
     Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime
   ]
-  review := .recorded
-  reviewNote := "Theorem 8.59 (p. 428) already states the lcm law for ultimate least periods; \
-    prior outside-authoring-fleet source checks by reviewer-codex-edemaine-10952 at 45f1b76cd2 \
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source checks (not human review): Theorem 8.59 \
+    (p. 428) already uses ultimate least periods; reviewer-codex-edemaine-10952 at 45f1b76cd2 \
     (https://github.com/cslib-community/cslib-frontier/pull/10952#pullrequestreview-6209144816) \
     and jetski-636e-src-10952 at c9ce716b5f \
     (https://github.com/cslib-community/cslib-frontier/pull/10952#issuecomment-7460249503) \
-    checked the purely periodic corollaries, and reviewer-codex-edemaine-17749-source on PR #17749 \
-    confirmed leastPeriod_sum_of_pairwise_isCoprime and leastPeriod_add_of_isCoprime match \
-    Theorem 8.59's ultimate least periods (with the arbitrary-field formulation and 0 sentinel as \
-    Lean extensions). Remains .recorded pending delta sign-off."
+    checked the purely periodic corollaries, and reviewer-codex-edemaine-17749-source in \
+    https://github.com/cslib-community/cslib-frontier/pull/17749#pullrequestreview-6421404830 \
+    verified leastPeriod_sum_of_pairwise_isCoprime and leastPeriod_add_of_isCoprime against \
+    Theorem 8.59 (with the arbitrary-field formulation and 0 sentinel as Lean extensions)."
   scope := "Theorem 8.59 (p. 428) is stated for ultimate least periods over a finite field. Over \
     an arbitrary field K (a Lean extension), for a finite family of sequences ℕ → K (purely \
     periodic or preperiodic) whose minimal polynomials are pairwise coprime, the ultimate least \
