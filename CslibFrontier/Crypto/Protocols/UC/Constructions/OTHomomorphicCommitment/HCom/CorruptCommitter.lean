@@ -809,7 +809,8 @@ private theorem stepCC_verifySetup_active {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
       simp [sampleSet, simSetupSampleSet, hext, G, S]
     have hSsubG : S ⊆ G := Finset.filter_subset _ _
     have hSsubSample : S ⊆ sampleSet := fun j hj => by
-      rw [hss, Finset.mem_sdiff]; exact ⟨Finset.mem_univ j, fun h => (Finset.mem_sdiff.mp h).2 hj⟩
+      rw [hss, Finset.mem_sdiff]
+      exact ⟨Finset.mem_univ j, fun h => (Finset.mem_sdiff.mp h).2 hj⟩
     have hcardRem : 4 * κ - sampleSet.card = (G \ S).card := by
       rw [hss, Finset.card_sdiff, Finset.inter_univ, Finset.card_univ, Fintype.card_fin]
       have hle : (G \ S).card ≤ 4 * κ := (Finset.card_le_univ _).trans_eq (Fintype.card_fin _)
@@ -1040,9 +1041,10 @@ private theorem stepCC_recvOpen_match {cap : ℕ → ℕ} {κ : ℕ} {C : Finset
         not_recvOpen_del := fun ids' hnone => by
           rcases eq_or_ne ids' ids with rfl | h
           · simp [sS'] at hnone
-          · update_simp [sS', sF'] at hnone ⊢; exact hI.not_recvOpen_del ids' hnone }
+          · update_simp [sS', sF'] at hnone ⊢
+            exact hI.not_recvOpen_del ids' hnone }
     refine stepCC_pure_exact hk (.inr (.inl .ack)) ?_ (fun Δ hΔ => ?_) hI'
-      (by simp only [budgetCC, sS']; exact le_rfl)
+      (by simp [budgetCC, sS'])
     · rw [idealStep_outer]
       simp only [simOuter, h1, h0, habF, hspT, hroNone, hallD, hext, Option.getD_some,
         decide_false, Bool.or_self, Bool.false_eq_true, Bool.not_true, Option.isSome_none,
@@ -1269,7 +1271,8 @@ private theorem stepCC_sub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
               · rw [hv] at hrcJ; simp [hrcJ] at hrc0
               · rfl
             exact ⟨hvs, by rw [hsmEq hsm0]; exact hsm0⟩
-        · update_simp [sS'] at hd ⊢; exact hI.sub_del_imp j hd
+        · update_simp [sS'] at hd ⊢
+          exact hI.sub_del_imp j hd
       chal_imp := fun es hchal => by
         have hEq : simMainDiffs (c := cap κ) (κ := κ) sS'.sub = simMainDiffs sS.sub :=
           funext fun j => by simp only [simMainDiffs, hfrozen es hchal j]
@@ -1290,7 +1293,7 @@ private theorem stepCC_sub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     | some es =>
       have hEq : simMainDiffs (c := cap κ) (κ := κ) sS'.sub = simMainDiffs sS.sub :=
         funext fun j => by simp only [simMainDiffs, hfrozen es hchal j]
-      simp only [sS', hEq]; exact le_rfl
+      simp [sS', hEq]
   refine stepCC_pure_exact hk (.inr (.inr p.1)) ?_ (fun Δ _ => ?_) hI' hbud
   · rw [idealStep_inr]
     simp only [hComSim0, h0, not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
@@ -1443,13 +1446,15 @@ private theorem stepCC_recvCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
           rcases eq_or_ne id' id with rfl | h
           · simp only [sS', Function.update_self, Option.some.injEq] at hd'
             exact ⟨hid, by simp [sS', sF', b, hd']⟩
-          · update_simp [sS', sF'] at hd' ⊢; exact hI.recvD_bits id' d' hd'
+          · update_simp [sS', sF'] at hd' ⊢
+            exact hI.recvD_bits id' d' hd'
         not_recvD_bits := fun id' hnone => by
           rcases eq_or_ne id' id with rfl | h
           · simp [sS'] at hnone
-          · update_simp [sS', sF'] at hnone ⊢; exact hI.not_recvD_bits id' hnone }
+          · update_simp [sS', sF'] at hnone ⊢
+            exact hI.not_recvD_bits id' hnone }
     refine stepCC_pure_exact hk (.inr (.inl .ack)) ?_ (fun Δ _ => ?_) hI'
-      (by simp only [budgetCC, sS']; exact le_rfl)
+      (by simp [budgetCC, sS'])
     · rw [idealStep_outer]
       have hbf : sF.bits id = none := hI.not_recvD_bits id hrdNone
       have habF' : sF.aborted = false := hI.aborted_eq.trans habF

@@ -422,44 +422,36 @@ structure InvHC (c κ : ℕ) (C : Finset (Fin 2)) (sS : HComSimState c κ) (sF :
 /-! ### Reusable algebraic & kernel helpers for `0 ∉ C` -/
 
 /-- A concatenated `(c + κ)`-bit word has length `c + κ`. -/
-@[simp, scoped grind =, hcom_simps]
+@[simp]
 theorem length_mkWord {c κ : ℕ} (p : BitString c × BitString κ) :
     (mkWord p).length = c + κ := by
   simp [mkWord]
 
 /-- Reading a main-part coordinate `id < c` from `mkWord p` recovers `p.1 ⟨id, h⟩`. -/
-@[scoped grind =, hcom_simps]
 theorem getD_mkWord_lt {c κ : ℕ} (p : BitString c × BitString κ) {id : ℕ} (h : id < c) :
     (mkWord p).getD id false = p.1 ⟨id, h⟩ := by
   simp [mkWord, List.getD_eq_getElem?_getD, List.getElem?_append_left, h]
 
-/-- Reading a mask-part coordinate `c + t.val` from `mkWord p` recovers `p.2 t`. -/
-@[scoped grind =, hcom_simps]
-theorem getD_mkWord_add {c κ : ℕ} (p : BitString c × BitString κ) (t : Fin κ) :
+private theorem getD_mkWord_add {c κ : ℕ} (p : BitString c × BitString κ) (t : Fin κ) :
     (mkWord p).getD (c + t.val) false = p.2 t := by
   simp [mkWord, List.getD_eq_getElem?_getD, t.isLt]
 
-/-- Projecting the first `c` bits of `mkWord p` recovers `p.1`. -/
-@[simp, scoped grind =, hcom_simps]
-theorem ofList_mkWord {c κ : ℕ} (p : BitString c × BitString κ) :
+private theorem ofList_mkWord {c κ : ℕ} (p : BitString c × BitString κ) :
     ofList c (mkWord p) = p.1 := funext fun i => getD_mkWord_lt p i.isLt
 
 /-- Evaluating `checkVal` on `mkWord p` splits into the mask bit XOR the main dot product. -/
-@[hcom_simps]
 theorem checkVal_mkWord {c κ : ℕ} (p : BitString c × BitString κ) (t : Fin κ)
     (e : List Bool) :
     checkVal c t.val e (mkWord p) = (p.2 t ^^ (ofList c e ⬝ᵥ p.1)) := by
   simp only [checkVal, dotMain, getD_mkWord_add, ofList_mkWord]
 
 /-- Evaluating `xorList` on `mkWord p` over in-bounds indices equals the GF(2) dot product. -/
-@[hcom_simps]
 theorem xorList_mkWord {c κ : ℕ} (p : BitString c × BitString κ) {ids : List ℕ}
     (hids : ∀ id ∈ ids, id < c) :
     xorList (mkWord p) ids = linVec c ids ⬝ᵥ p.1 := by
   rw [← linVec_dotProduct_ofList (mkWord p) hids, ofList_mkWord]
 
 /-- Bitwise XOR of two `mkWord` words equals `mkWord` of their componentwise sums. -/
-@[hcom_simps]
 theorem listXor_mkWord_pair {c κ : ℕ} (p q : BitString c × BitString κ) :
     listXor (c + κ) [mkWord p, mkWord q] = mkWord (p.1 + q.1, p.2 + q.2) := by
   refine List.ext_getElem (by simp) fun i hi _ => ?_
@@ -822,7 +814,8 @@ theorem InvHC.of_sendCommit {c κ : ℕ} {C : Finset (Fin 2)}
     sentD_imp := fun id' h' => by
       rcases eq_or_ne id' id with rfl | h
       · exact ⟨hI.bits_lt id' (by simp [hb]), by simp [hb]⟩
-      · update_simp at h'; exact hI.sentD_imp id' h'
+      · update_simp at h'
+        exact hI.sentD_imp id' h'
     openEqs_wf := fun j e he => by
       obtain ⟨hs, hv⟩ := hI.openEqs_wf j e he
       exact ⟨fun i hi => by by_cases h : i.val = id <;> simp [h, hs i hi], hv⟩
@@ -951,7 +944,8 @@ theorem InvHC.of_deliver_corruptVerifier {c κ : ℕ} {C : Finset (Fin 2)} (h1 :
       sub_del_imp := fun j hdel => by
         rcases eq_or_ne j.val sid with h | h
         · exact ⟨hcsT, by simp [h, hrc]⟩
-        · update_simp at hdel ⊢; exact hI.sub_del_imp j hdel
+        · update_simp at hdel ⊢
+          exact hI.sub_del_imp j hdel
       not_cs := fun h => by simp [hcsT] at h
       setupResp_wf := fun es resp hsr => by
         obtain ⟨h1', h2', h3', h4', h5', h6'⟩ := hI.setupResp_wf es resp hsr
@@ -964,7 +958,8 @@ theorem InvHC.of_deliver_corruptVerifier {c κ : ℕ} {C : Finset (Fin 2)} (h1 :
           cases (resp.tags.getD t.val []).getD sid false <;>
             cases ofList c (es.getD t.val []) ⬝ᵥ qMain <;>
             cases δ && resp.ys.getD t.val false <;> rfl
-        · update_simp [j₀] at hed; exact h6' j entry hed t
+        · update_simp [j₀] at hed
+          exact h6' j entry hed t
       sentOpen_wf := fun ids y tag ho => by
         obtain ⟨h1', h2', h3', h4'⟩ := hI.sentOpen_wf ids y tag ho
         refine ⟨h1', h2', h3', fun j => ?_⟩
@@ -985,7 +980,8 @@ theorem InvHC.of_deliver_corruptVerifier {c κ : ℕ} {C : Finset (Fin 2)} (h1 :
         rcases eq_or_ne j j₀ with rfl | hj
         · simp [j₀, hrc]
         · have hne : j.val ≠ sid := fun e => hj (Fin.ext e)
-          update_simp [j₀]; exact (hI.delQ_iff j).2 h1
+          update_simp [j₀]
+          exact (hI.delQ_iff j).2 h1
       honVer_rc := fun hn => absurd h1 hn
       honVer_ab := fun hn => absurd h1 hn
       honVer_chal := fun hn => absurd h1 hn
@@ -1006,7 +1002,8 @@ theorem InvHC.of_commit {c κ : ℕ} {C : Finset (Fin 2)}
       bits_lt := fun id' h' => by
         rcases eq_or_ne id' id with rfl | h
         · exact hid
-        · update_simp at h'; exact hI.bits_lt id' h'
+        · update_simp at h'
+          exact hI.bits_lt id' h'
       opened_eq := fun ids v ho => by
         obtain ⟨hall, hv⟩ := hI.opened_eq ids v ho
         have hni : id ∉ ids := fun hm => by simpa [hbn] using hall id hm
@@ -1108,7 +1105,8 @@ theorem InvHC.of_sub_step {c κ : ℕ} {C : Finset (Fin 2)} (h0 : (0 : Fin 2) �
           · obtain ⟨hcs0, hrc0⟩ := hI.sub_del_imp j (h ▸ hd0)
             exact ⟨hcs0, by rw [hrcPres (h ▸ hrc0)]; exact h ▸ hrc0⟩
           · exact ⟨hI.sub_sm j ▸ (h ▸ hsm0), by rw [hrcPres hrc0]; exact hrc0⟩
-        · update_simp at hd ⊢; exact hI.sub_del_imp j hd
+        · update_simp at hd ⊢
+          exact hI.sub_del_imp j hd
       delQ_iff := fun j => by
         refine ⟨(hI.delQ_iff j).1, fun h1 => ?_⟩
         rcases eq_or_ne j.val sid with h | h

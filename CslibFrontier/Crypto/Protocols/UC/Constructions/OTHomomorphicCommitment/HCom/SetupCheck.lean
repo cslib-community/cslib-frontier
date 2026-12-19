@@ -57,14 +57,6 @@ unconditional `fotFixedLen → fHCom` UC realization:
   exact guessing probability on untouched coordinates.
 -/
 
-public meta section
-
-/-- The simp set `hcom_simps` normalizes `hComProtocol0` / `hComSim0` stepping, eager dynamic OT
-router loops, and setup/opening algebraic accessors. -/
-register_simp_attr hcom_simps
-
-end
-
 public section
 
 namespace Cslib.Crypto.Protocols.UC.HCom
@@ -87,12 +79,9 @@ private theorem foldl_xorList_init (v : List Bool) (init : Bool) (ids : List ℕ
     simp only [xorList, List.foldl_cons, Bool.false_xor]
     rw [ih, ih (v.getD id false), Bool.xor_assoc]
 
-/-- `xorList` over the empty index list is `false`. -/
-@[simp, scoped grind =]
-theorem xorList_nil (v : List Bool) : xorList v [] = false := rfl
+@[simp] private theorem xorList_nil (v : List Bool) : xorList v [] = false := rfl
 
 /-- Unfolding equation for `xorList` on a nonempty index list. -/
-@[simp, scoped grind =]
 theorem xorList_cons (v : List Bool) (id : ℕ) (ids : List ℕ) :
     xorList v (id :: ids) = (v.getD id false ^^ xorList v ids) := by
   simp only [xorList, List.foldl_cons, Bool.false_xor]
@@ -143,9 +132,7 @@ private theorem foldl_linVec_init (c : ℕ) (init : BitString c) (ids : List ℕ
     · rw [zero_add, ih, ih (Pi.single ⟨id, h⟩ true), add_assoc]
     · exact ih init
 
-/-- The indicator vector of the empty index list is `0`. -/
-@[simp, scoped grind =]
-theorem linVec_nil (c : ℕ) : linVec c [] = 0 := rfl
+@[simp] private theorem linVec_nil (c : ℕ) : linVec c [] = 0 := rfl
 
 private theorem linVec_cons (c id : ℕ) (ids : List ℕ) :
     linVec c (id :: ids) =
@@ -167,7 +154,6 @@ private theorem linVec_dotProduct {c : ℕ} (v : BitString c) {ids : List ℕ}
     simp [Bool.add_eq_xor, Bool.mul_eq_and, hid]
 
 /-- Dot product of `linVec c ids` with `ofList c w` equals `xorList w ids` on in-bounds indices. -/
-@[scoped grind =]
 theorem linVec_dotProduct_ofList {c : ℕ} (w : List Bool) {ids : List ℕ}
     (hids : ∀ id ∈ ids, id < c) :
     linVec c ids ⬝ᵥ ofList c w = xorList w ids := by
@@ -189,7 +175,6 @@ theorem linVec_dotProduct_eq_xorBits {c : ℕ} (bits : ℕ → Option Bool) {ids
     simp [hid]
 
 /-- Any coordinate outside `ids` has value `false` in `linVec c ids`. -/
-@[scoped grind =]
 theorem linVec_apply_of_notMem {c : ℕ} {ids : List ℕ} {i : Fin c} (hi : i.val ∉ ids) :
     linVec c ids i = false := by
   induction ids with
@@ -210,7 +195,6 @@ theorem linVec_apply_of_notMem {c : ℕ} {ids : List ℕ} {i : Fin c} (hi : i.va
   v.getD (c + t) false ^^ dotMain c e v
 
 /-- Truncation `ofList c` is additive over pairwise `listXor L` whenever `c ≤ L`. -/
-@[scoped grind =]
 theorem ofList_listXor_pair_le {c L : ℕ} (h : c ≤ L) (a b : List Bool) :
     ofList c (listXor L [a, b]) = ofList c a + ofList c b := by
   funext i
@@ -241,18 +225,17 @@ theorem checkVal_select {c κ t : ℕ} (ht : t < κ) (e m₀ m₁ : List Bool) (
   Finset.univ.filter fun x => eqs.all fun p => p.1 ⬝ᵥ x == p.2
 
 /-- Membership characterization of the affine GF(2) solution set `linSol`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem mem_linSol_iff {c : ℕ} {eqs : List (BitString c × Bool)} {x : BitString c} :
     x ∈ linSol c eqs ↔ ∀ p ∈ eqs, p.1 ⬝ᵥ x = p.2 := by
   simp [linSol]
 
 /-- An empty list of linear equations imposes no constraints (`linSol c [] = Finset.univ`). -/
-@[simp, scoped grind =]
+@[simp]
 theorem linSol_nil (c : ℕ) : linSol c [] = Finset.univ := by
   ext x; simp
 
 /-- Adding a linear equation `(a, b)` filters `linSol c eqs` by `a ⬝ᵥ x = b`. -/
-@[scoped grind =]
 theorem linSol_cons {c : ℕ} (a : BitString c) (b : Bool) (eqs : List (BitString c × Bool)) :
     linSol c ((a, b) :: eqs) = (linSol c eqs).filter fun x => a ⬝ᵥ x = b := by
   ext x
@@ -619,7 +602,6 @@ theorem badChallenges_measure_le {κ c : ℕ} (P : Fin (4 * κ) → BitString c)
 /-! ### Lazy coordinate splitting and exact guessing probability on `affSet` -/
 
 /-- Membership characterization of the coordinate-fixed affine set `affSet K known`. -/
-@[simp, scoped grind =]
 theorem mem_affSet_iff {m : ℕ} {K : Finset (Fin m)} {known Δ : BitString m} :
     Δ ∈ affSet K known ↔ ∀ j ∈ K, Δ j = known j := by
   simp [affSet]

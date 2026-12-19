@@ -121,10 +121,6 @@ theorem le_andUSlot (c κ idD r : ℕ) : c ≤ andUSlot c κ idD r :=
 
 scoped grind_pattern le_andUSlot => andUSlot c κ idD r
 
-/-- Linear bridge relating adjacent `[r]` and `[u]` auxiliary slot indices. -/
-@[scoped grind =]
-theorem andRSlot_add_one (c κ idD r : ℕ) : andRSlot c κ idD r + 1 = andUSlot c κ idD r := rfl
-
 /-- Auxiliary `[r]` slot indices lie strictly below `c + 2 * κ * c`. -/
 theorem andRSlot_lt {c κ idD r : ℕ} (hd : idD < c) (hr : r < κ) :
     andRSlot c κ idD r < c + 2 * κ * c := by
@@ -584,7 +580,6 @@ proof-announcement channel from honest provers, whereas `deliverChallenge` is un
     handle := comAndHybridHandle cap κ C }
 
 /-- On a corrupted party's input port, `comAndHybrid` returns `none` without changing state. -/
-@[scoped grind =]
 theorem comAndHybrid_handle_corruptParty (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     {i : Fin 2} (hi : i ∈ C) (x : HComAndInput) (s : ComAndHybridState) :
     ((comAndHybrid cap κ C).handle (.inl (i, x))).run s = pure (none, s) := by
@@ -656,38 +651,41 @@ theorem comAndHybrid_polyBounded (cap : ℕ → ℕ) :
   rcases q with ⟨i, x⟩ | nq <;> dsimp only [comAndHybrid, comAndHybridHandle, StateT.run]
   · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
     · exact .pure _ _
-    · cases x with
-      | commit _ _ | openLin _ | queryOpen _ =>
-        dsimp only; split_ifs <;> first
-          | exact .pure _ _
-          | exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
-      | queryCommit _ => exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
-      | proveAnd _ _ _ =>
-        dsimp only; split_ifs <;> try exact .pure _ _
+    · cases x <;> dsimp only
+      · split_ifs <;> try exact .pure _ _
+        exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
+      · split_ifs <;> try exact .pure _ _
+        exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
+      · exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
+      · split_ifs <;> exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
+      · split_ifs <;> try exact .pure _ _
         cases s.proverBits i _ <;> try exact .pure _ _
         cases s.proverBits i _ <;> try exact .pure _ _
         cases s.proverBits i _ <;> try exact .pure _ _
-        dsimp only; split_ifs <;> try exact .pure _ _
+        dsimp only
+        split_ifs <;> try exact .pure _ _
         exact ((Machine.isQueryBounded_sample (sampleBits_isQueryBounded κ)).bind fun r =>
           (commitAuxLoop_isQueryBounded i (cap κ) κ _ _ r κ).bind_pure).mono (by omega)
-      | queryAnd _ _ _ =>
-        dsimp only
-        cases s.verifierProof (1 - i) _ with
+      · cases s.verifierProof (1 - i) _ with
         | verified _ _ =>
-          dsimp only; split_ifs <;> first
-            | exact .pure _ _
-            | exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
+          dsimp only
+          split_ifs <;> try exact .pure _ _
+          exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
         | aborted => exact .pure _ _
         | idle | challenged _ _ _ =>
           exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
   · cases nq with
-    | readProof _ _ => dsimp only; split_ifs <;> exact .pure _ _
+    | readProof _ _ =>
+      dsimp only
+      split_ifs <;> exact .pure _ _
     | sendChallenge sender idA idB idD =>
       dsimp only
       by_cases hv : (1 - sender) ∈ C <;> simp only [hv, ↓reduceIte]
       · exact .pure _ _
       · cases s.verifierProof sender idD with
-        | challenged _ _ _ => dsimp only; split_ifs <;> exact .pure _ _
+        | challenged _ _ _ =>
+          dsimp only
+          split_ifs <;> exact .pure _ _
         | verified _ _ | aborted => exact .pure _ _
         | idle =>
           dsimp only
@@ -705,7 +703,8 @@ theorem comAndHybrid_polyBounded (cap : ℕ → ℕ) :
                     fun _ => by
                       split_ifs <;> try exact .pure _ _
                       exact (Machine.isQueryBounded_sample
-                        (sampleBits_isQueryBounded κ)).bind_pure).mono (by omega)
+                        (sampleBits_isQueryBounded κ)).bind_pure).mono
+              (by omega)
           · exact .pure _ _
     | deliverChallenge sender idD es =>
       dsimp only
@@ -713,10 +712,10 @@ theorem comAndHybrid_polyBounded (cap : ℕ → ℕ) :
       · exact .pure _ _
       · cases s.proverProof sender idD with
         | committed idA idB rBits =>
-          dsimp only; split_ifs <;> first
-            | exact .pure _ _
-            | exact (openAuxLoop_isQueryBounded sender (cap κ) κ idD idA idB _ rBits es
-                κ).bind_pure.mono (by omega)
+          dsimp only
+          split_ifs <;> try exact .pure _ _
+          exact (openAuxLoop_isQueryBounded sender (cap κ) κ idD idA idB _ rBits es
+            κ).bind_pure.mono (by omega)
         | idle | responded _ _ => exact .pure _ _
     | finishVerify sender idD =>
       dsimp only
@@ -1032,7 +1031,6 @@ def comAndSimHandle (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     handle := comAndSimHandle cap κ C }
 
 /-- On a routed party-input query, `comAndSim` returns `.inl none` without changing state. -/
-@[scoped grind =]
 theorem comAndSim_handle_inl (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : Fin 2 × HComAndInput) (s : ComAndSimState) :
     ((comAndSim cap κ C).handle (.inl q)).run s = pure (.inl none, s) := by
@@ -1083,9 +1081,9 @@ theorem comAndSim_polyBounded (cap : ℕ → ℕ) :
   · exact .pure _ _
   · cases nq with
     | readProof sender idD =>
-      dsimp only; split_ifs <;> first
-        | exact .pure _ _
-        | exact (simSyncProof_qb C (cap κ) κ sender idD s).bind_pure.mono (by omega)
+      dsimp only
+      split_ifs <;> try exact .pure _ _
+      exact (simSyncProof_qb C (cap κ) κ sender idD s).bind_pure.mono (by omega)
     | sendChallenge sender _ _ idD =>
       dsimp only
       by_cases hv : (1 - sender) ∈ C <;> simp only [hv, ↓reduceIte]
@@ -1093,12 +1091,14 @@ theorem comAndSim_polyBounded (cap : ℕ → ℕ) :
       · refine ((simSyncProof_qb C (cap κ) κ sender idD s).bind (m := κ) fun s1 => ?_).mono
           (by omega)
         cases s1.simVerifier sender idD with
-        | challenged _ _ _ => dsimp only; split_ifs <;> exact .pure _ _
+        | challenged _ _ _ =>
+          dsimp only
+          split_ifs <;> exact .pure _ _
         | verified _ _ | aborted => exact .pure _ _
         | idle =>
-          dsimp only; split_ifs <;> first
-            | exact .pure _ _
-            | exact (Machine.isQueryBounded_sample (sampleBits_isQueryBounded κ)).bind_pure
+          dsimp only
+          split_ifs <;> try exact .pure _ _
+          all_goals exact (Machine.isQueryBounded_sample (sampleBits_isQueryBounded κ)).bind_pure
     | deliverChallenge sender idD _ =>
       dsimp only
       by_cases hm : sender ∈ C <;> simp only [hm, ↓reduceIte]
@@ -1107,9 +1107,9 @@ theorem comAndSim_polyBounded (cap : ℕ → ℕ) :
           (by omega)
         cases s1.simProver sender idD with
         | committed _ _ =>
-          dsimp only; split_ifs <;> first
-            | exact .pure _ _
-            | exact (Machine.isQueryBounded_sample (sampleBits_isQueryBounded κ)).bind_pure
+          dsimp only
+          split_ifs <;> try exact .pure _ _
+          exact (Machine.isQueryBounded_sample (sampleBits_isQueryBounded κ)).bind_pure
         | idle | responded _ _ _ _ => exact .pure _ _
     | finishVerify sender idD =>
       dsimp only
@@ -1121,7 +1121,8 @@ theorem comAndSim_polyBounded (cap : ℕ → ℕ) :
           cases (s.simHCom.bank sender).aborted <;> simp only [Bool.false_eq_true, ↓reduceIte]
           · cases evalVerifyAux (s.simHCom.bank sender) (cap κ) κ idD idA idB es κ with
             | accepted =>
-              dsimp only; split_ifs
+              dsimp only
+              split_ifs
               · exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
                   (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
               · exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
@@ -1131,9 +1132,8 @@ theorem comAndSim_polyBounded (cap : ℕ → ℕ) :
         | idle | verified _ _ | aborted => exact .pure _ _
   · by_cases hi : i ∈ C <;> simp only [hi, not_true_eq_false, not_false_eq_true, ↓reduceIte]
     · cases cmd <;> dsimp only <;> try exact .pure _ _
-      all_goals split_ifs <;> first
-        | exact .pure _ _
-        | exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
+      all_goals split_ifs <;> try exact .pure _ _
+      all_goals exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
     · exact .pure _ _
   · cases bq with
     | queryCommit id =>
@@ -1142,12 +1142,12 @@ theorem comAndSim_polyBounded (cap : ℕ → ℕ) :
       exact (simSyncUserOpen_qb C (cap κ) sender ids s).bind_pure.mono (by omega)
     | deliverCommit id =>
       exact ((simSyncSlot_qb C (cap κ) κ sender id s).bind (m := 1) fun _ => by
-        split_ifs <;> first | exact .pure _ _ | exact (OracleComp.IsCostBounded.query _).bind_pure
-        ).mono (by omega)
+        split_ifs <;> try exact .pure _ _
+        exact (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
     | deliverOpen ids =>
       exact ((simSyncUserOpen_qb C (cap κ) sender ids s).bind (m := 1) fun _ => by
-        split_ifs <;> first | exact .pure _ _ | exact (OracleComp.IsCostBounded.query _).bind_pure
-        ).mono (by omega)
+        split_ifs <;> try exact .pure _ _
+        exact (OracleComp.IsCostBounded.query _).bind_pure).mono (by omega)
     | abort => exact (OracleComp.IsCostBounded.query _).bind_pure.mono (by omega)
 
 
@@ -1239,7 +1239,6 @@ private theorem syncProofPure_bits_of_ne (C : Finset (Fin 2)) (c κ : ℕ) (send
   · cases sF.andSlots sender idD <;> simp [hne]
 
 /-- `syncProofPure` preserves committed bits of every corrupted party `s ∈ C`. -/
-@[scoped grind =]
 theorem syncProofPure_bits_of_corrupt {C : Finset (Fin 2)} (c κ : ℕ) (sender : Fin 2)
     {s : Fin 2} (hs : s ∈ C) (idD : ℕ) (sS : ComAndSimState) (sF : HComAndState) :
     ((syncProofPure C c κ sender idD sS sF).simHCom.bank s).bits = (sS.simHCom.bank s).bits := by
@@ -1256,7 +1255,6 @@ theorem syncSlotPure_simVerifier (C : Finset (Fin 2)) (c κ : ℕ) (sender : Fin
   split_ifs <;> simp
 
 /-- `syncSlotPure` preserves committed bits of every corrupted party `s ∈ C`. -/
-@[scoped grind =]
 theorem syncSlotPure_bits_of_corrupt {C : Finset (Fin 2)} (c κ : ℕ) (sender : Fin 2)
     {s : Fin 2} (hs : s ∈ C) (id : ℕ) (sS : ComAndSimState) (sF : HComAndState) :
     ((syncSlotPure C c κ sender id sS sF).simHCom.bank s).bits = (sS.simHCom.bank s).bits := by
@@ -1298,7 +1296,8 @@ theorem hcom2_stepInput_openLin_bits (b : HCom2State) (i s : Fin 2) (ids : List 
     ((b.stepInput i (.openLin ids)).2.bank s).bits = (b.bank s).bits := by
   dsimp only [HCom2State.stepInput, HComState.stepSender]
   rcases eq_or_ne s i with rfl | e
-  · simp only [Function.update_self]; split_ifs <;> rfl
+  · simp only [Function.update_self]
+    split_ifs <;> rfl
   · simp [e]
 
 private theorem runFrom_fHComAnd_qNet (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -1501,16 +1500,17 @@ theorem recordAuxOpen_spec (bank : HComState) (c κ idD idA idB : ℕ)
       rw [Function.update_of_ne (by grind), Function.update_of_ne (by grind), huser ids hu]
     · dsimp only [recordAuxOpen]
       by_cases h2' : ids = andLin2 c κ idD idB k (es.getD k false) (tBits.getD k false)
-      · rw [h2', Function.update_self]; rfl
+      · simp [h2']
       · rw [Function.update_of_ne h2']
         by_cases h1' : ids = andLin1 c κ idD idA k (es.getD k false)
-        · rw [h1', Function.update_self]; rfl
-        · rw [Function.update_of_ne h1']; exact hmono ids hsome
+        · simp [h1']
+        · rw [Function.update_of_ne h1']
+          exact hmono ids hsome
     · dsimp only [recordAuxOpen]
       by_cases h2' :
           andLin2 c κ idD' idB' r e t =
             andLin2 c κ idD idB k (es.getD k false) (tBits.getD k false)
-      · rw [h2', Function.update_self]; decide
+      · simp [h2']
       · have hne12 := Ne.symm (andLin1_ne_andLin2 c κ idD idA k (es.getD k false) idD' idB' r e t)
         update_simp [hne12]
         exact hno idD' idB' r e t hnt
@@ -1561,15 +1561,22 @@ theorem evalVerifyAux_accepted_iff (bank : HComState) (c κ idD idA idB : ℕ)
     · intro h
       split_ifs at h with hr hd1
       cases ho1 : bank.opened (andLin1 c κ idD idA k (es.getD k false)) with
-      | none => rw [ho1] at h; cases h
+      | none =>
+        rw [ho1] at h
+        cases h
       | some t =>
-        rw [ho1] at h; dsimp only at h
+        rw [ho1] at h
+        dsimp only at h
         split_ifs at h with hd2
         cases ho2 : bank.opened (andLin2 c κ idD idB k (es.getD k false) t) with
-        | none => rw [ho2] at h; cases h
+        | none =>
+          rw [ho2] at h
+          cases h
         | some v =>
           cases v with
-          | true => rw [ho2] at h; cases h
+          | true =>
+            rw [ho2] at h
+            cases h
           | false =>
             rw [ho2] at h
             intro r hlt
@@ -1635,11 +1642,10 @@ theorem closeEval_ideal_readProof (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fi
   refine (closeEval_ideal_inr_eq cap κ C _ sS sF).trans ?_
   dsimp only [comAndSimHandle]
   by_cases hm : sender ∈ C
-  · simp only [hm, ↓reduceIte, runFrom_fHComAnd_pure]; uc_norm
+  · uc_norm [hm, ↓reduceIte, runFrom_fHComAnd_pure]
   · simp only [hm, ↓reduceIte]
-    rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_syncProof cap κ C (cap κ) sender idD sS sF),
-      runFrom_fHComAnd_pure]
-    uc_norm
+    rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_syncProof cap κ C (cap κ) sender idD sS sF)]
+    uc_norm [runFrom_fHComAnd_pure]
 
 theorem closeEval_ideal_sendChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idA idB idD : ℕ) (sS : ComAndSimState) (sF : HComAndState) :
@@ -1669,19 +1675,18 @@ theorem closeEval_ideal_sendChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset
   refine (closeEval_ideal_inr_eq cap κ C _ sS sF).trans ?_
   dsimp only [comAndSimHandle]
   by_cases hv : (1 - sender) ∈ C
-  · simp only [hv, ↓reduceIte, runFrom_fHComAnd_pure]; uc_norm
+  · uc_norm [hv, ↓reduceIte, runFrom_fHComAnd_pure]
   · simp only [hv, ↓reduceIte]
     rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_syncProof cap κ C (cap κ) sender idD sS sF)]
     generalize syncProofPure C (cap κ) κ sender idD sS sF = s1'
     cases s1'.simVerifier sender idD with
     | challenged a' b' es =>
-      dsimp only; split_ifs <;> (rw [runFrom_fHComAnd_pure]; uc_norm)
-    | verified _ _ | aborted => rw [runFrom_fHComAnd_pure]; uc_norm
+      dsimp only
+      split_ifs <;> uc_norm [runFrom_fHComAnd_pure]
+    | verified _ _ | aborted => uc_norm [runFrom_fHComAnd_pure]
     | idle =>
       dsimp only
-      split_ifs <;> first
-        | (rw [runFrom_fHComAnd_sample_pure]; uc_norm)
-        | (rw [runFrom_fHComAnd_pure]; uc_norm)
+      split_ifs <;> uc_norm [runFrom_fHComAnd_sample_pure, runFrom_fHComAnd_pure]
 
 theorem closeEval_ideal_deliverChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (es : List Bool) (sS : ComAndSimState) (sF : HComAndState) :
@@ -1705,18 +1710,17 @@ theorem closeEval_ideal_deliverChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Fin
   refine (closeEval_ideal_inr_eq cap κ C _ sS sF).trans ?_
   dsimp only [comAndSimHandle]
   by_cases hm : sender ∈ C
-  · simp only [hm, ↓reduceIte, runFrom_fHComAnd_pure]; uc_norm
+  · uc_norm [hm, ↓reduceIte, runFrom_fHComAnd_pure]
   · simp only [hm, ↓reduceIte]
     rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_syncProof cap κ C (cap κ) sender idD sS sF)]
     dsimp only [s1]
     clear s1
     generalize syncProofPure C (cap κ) κ sender idD sS sF = s1'
     cases s1'.simProver sender idD with
-    | idle | responded _ _ _ _ => rw [runFrom_fHComAnd_pure]; uc_norm
+    | idle | responded _ _ _ _ => uc_norm [runFrom_fHComAnd_pure]
     | committed idA idB =>
-      dsimp only; split_ifs
-      · rw [runFrom_fHComAnd_sample_pure]; uc_norm
-      · rw [runFrom_fHComAnd_pure]; uc_norm
+      dsimp only
+      split_ifs <;> uc_norm [runFrom_fHComAnd_sample_pure, runFrom_fHComAnd_pure]
 
 theorem closeEval_ideal_finishVerify (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (sS : ComAndSimState) (sF : HComAndState) :
@@ -1744,32 +1748,30 @@ theorem closeEval_ideal_finishVerify (cap : ℕ → ℕ) (κ : ℕ) (C : Finset 
   refine (closeEval_ideal_inr_eq cap κ C _ sS sF).trans ?_
   dsimp only [comAndSimHandle]
   by_cases hv : (1 - sender) ∈ C
-  · simp only [hv, ↓reduceIte, runFrom_fHComAnd_pure]; uc_norm
+  · uc_norm [hv, ↓reduceIte, runFrom_fHComAnd_pure]
   · simp only [hv, ↓reduceIte]
     cases sS.simVerifier sender idD with
-    | idle | verified _ _ | aborted => rw [runFrom_fHComAnd_pure]; uc_norm
+    | idle | verified _ _ | aborted => uc_norm [runFrom_fHComAnd_pure]
     | challenged idA idB es =>
-      dsimp only; cases (sS.simHCom.bank sender).aborted with
-      | true => simp only [↓reduceIte, runFrom_fHComAnd_pure]; uc_norm
+      dsimp only
+      cases (sS.simHCom.bank sender).aborted with
+      | true => uc_norm [↓reduceIte, runFrom_fHComAnd_pure]
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         cases evalVerifyAux (sS.simHCom.bank sender) (cap κ) κ idD idA idB es κ with
-        | waiting => rw [runFrom_fHComAnd_pure]; uc_norm
+        | waiting => uc_norm [runFrom_fHComAnd_pure]
         | rejected =>
-          rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ sF),
-            runFrom_fHComAnd_pure]
-          uc_norm
+          rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ sF)]
+          uc_norm [runFrom_fHComAnd_pure]
         | accepted =>
           by_cases hm : sender ∈ C
           · simp only [hm, ↓reduceIte]
             rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_party cap κ C hm _ sF),
-              runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ _),
-              runFrom_fHComAnd_pure]
-            uc_norm
+              runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ _)]
+            uc_norm [runFrom_fHComAnd_pure]
           · simp only [hm, ↓reduceIte]
-            rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ sF),
-              runFrom_fHComAnd_pure]
-            uc_norm
+            rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ sF)]
+            uc_norm [runFrom_fHComAnd_pure]
 
 theorem closeEval_ideal_corruptHCom (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (cmd : HComInput) (sS : ComAndSimState) (sF : HComAndState) :
@@ -1798,17 +1800,19 @@ theorem closeEval_ideal_corruptHCom (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
   · simp only [hi, not_true_eq_false, ↓reduceIte]
     cases cmd with
     | commit id b =>
-      dsimp only; split_ifs
-      · rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_party cap κ C hi _ sF),
-          runFrom_fHComAnd_pure]; uc_norm
-      · rw [runFrom_fHComAnd_pure]; uc_norm
+      dsimp only
+      split_ifs
+      · rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_party cap κ C hi _ sF)]
+        uc_norm [runFrom_fHComAnd_pure]
+      · uc_norm [runFrom_fHComAnd_pure]
     | openLin ids =>
-      dsimp only; split_ifs
-      · rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_party cap κ C hi _ sF),
-          runFrom_fHComAnd_pure]; uc_norm
-      · rw [runFrom_fHComAnd_pure]; uc_norm
-    | queryCommit _ | queryOpen _ => rw [runFrom_fHComAnd_pure]; uc_norm
-  · simp only [hi, not_false_eq_true, ↓reduceIte, runFrom_fHComAnd_pure]; uc_norm
+      dsimp only
+      split_ifs
+      · rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_party cap κ C hi _ sF)]
+        uc_norm [runFrom_fHComAnd_pure]
+      · uc_norm [runFrom_fHComAnd_pure]
+    | queryCommit _ | queryOpen _ => uc_norm [runFrom_fHComAnd_pure]
+  · uc_norm [hi, not_false_eq_true, ↓reduceIte, runFrom_fHComAnd_pure]
 
 theorem closeEval_ideal_hcomBackdoor (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (bq : HComBackdoor) (sS : ComAndSimState) (sF : HComAndState) :
@@ -1856,16 +1860,16 @@ theorem closeEval_ideal_hcomBackdoor (cap : ℕ → ℕ) (κ : ℕ) (C : Finset 
     dsimp only
     rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_syncSlot cap κ C (cap κ) sender id sS sF)]
     by_cases hlt : id < cap κ <;> simp only [hlt, ↓reduceIte]
-    · rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ sF),
-        runFrom_fHComAnd_pure]; uc_norm
-    · rw [runFrom_fHComAnd_pure]; uc_norm
+    · rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ sF)]
+      uc_norm [runFrom_fHComAnd_pure]
+    · uc_norm [runFrom_fHComAnd_pure]
   | deliverOpen ids =>
     dsimp only
     rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_syncUserOpen cap κ C (cap κ) sender ids sS sF)]
     cases ids.all (· < cap κ) <;> simp only [Bool.false_eq_true, ↓reduceIte]
-    · rw [runFrom_fHComAnd_pure]; uc_norm
-    · rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ sF),
-        runFrom_fHComAnd_pure]; uc_norm
+    · uc_norm [runFrom_fHComAnd_pure]
+    · rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ sF)]
+      uc_norm [runFrom_fHComAnd_pure]
   | abort =>
     rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_fHComAnd_backdoor cap κ C _ sF),
       runFrom_fHComAnd_pure]
@@ -2226,10 +2230,9 @@ theorem closeEval_real_commit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)
   dsimp only [comAndHybridHandle]
   simp only [hi, ↓reduceIte]
   split_ifs
-  · rw [runFrom_liftParty_bind_of_pure _ _ (runFrom_fHCom2_party cap κ C hi _ _),
-      runFrom_fHCom2_pure]
-    uc_norm
-  · rw [runFrom_fHCom2_pure]; uc_norm
+  · rw [runFrom_liftParty_bind_of_pure _ _ (runFrom_fHCom2_party cap κ C hi _ _)]
+    uc_norm [runFrom_fHCom2_pure]
+  · uc_norm [runFrom_fHCom2_pure]
 
 theorem closeEval_real_openLin {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {i : Fin 2} (hi : i ∉ C) (ids : List ℕ) (sρ : ComAndHybridState) (sσ : HCom2State) :
@@ -2242,10 +2245,9 @@ theorem closeEval_real_openLin {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2
   dsimp only [comAndHybridHandle]
   simp only [hi, ↓reduceIte]
   split_ifs
-  · rw [runFrom_liftParty_bind_of_pure _ _ (runFrom_fHCom2_party cap κ C hi _ _),
-      runFrom_fHCom2_pure]
-    uc_norm
-  · rw [runFrom_fHCom2_pure]; uc_norm
+  · rw [runFrom_liftParty_bind_of_pure _ _ (runFrom_fHCom2_party cap κ C hi _ _)]
+    uc_norm [runFrom_fHCom2_pure]
+  · uc_norm [runFrom_fHCom2_pure]
 
 theorem closeEval_real_queryCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {i : Fin 2} (hi : i ∉ C) (id : ℕ) (sρ : ComAndHybridState) (sσ : HCom2State) :
@@ -2273,8 +2275,8 @@ theorem closeEval_real_queryOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
   simp only [hi, ↓reduceIte]
   cases ids.all (· < cap κ) <;>
     simp only [Bool.false_eq_true, ↓reduceIte] <;>
-    (rw [runFrom_liftParty_bind_of_pure _ _ (runFrom_fHCom2_party cap κ C hi _ _),
-      runFrom_fHCom2_pure]; uc_norm)
+    rw [runFrom_liftParty_bind_of_pure _ _ (runFrom_fHCom2_party cap κ C hi _ _)] <;>
+    uc_norm [runFrom_fHCom2_pure]
 
 theorem closeEval_real_queryAnd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {i : Fin 2} (hi : i ∉ C) (idA idB idD : ℕ) (sρ : ComAndHybridState) (sσ : HCom2State) :
@@ -2294,14 +2296,15 @@ theorem closeEval_real_queryAnd {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
   simp only [hi, ↓reduceIte]
   cases sρ.verifierProof (1 - i) idD with
   | verified idA' idB' =>
-    dsimp only; split_ifs
-    · rw [runFrom_fHCom2_pure]; uc_norm
-    · rw [runFrom_liftParty_bind_of_pure _ _ (runFrom_fHCom2_party cap κ C hi _ _),
-        runFrom_fHCom2_pure]; uc_norm
-  | aborted => rw [runFrom_fHCom2_pure]; uc_norm
+    dsimp only
+    split_ifs
+    · uc_norm [runFrom_fHCom2_pure]
+    · rw [runFrom_liftParty_bind_of_pure _ _ (runFrom_fHCom2_party cap κ C hi _ _)]
+      uc_norm [runFrom_fHCom2_pure]
+  | aborted => uc_norm [runFrom_fHCom2_pure]
   | idle | challenged _ _ _ =>
-    rw [runFrom_liftParty_bind_of_pure _ _ (runFrom_fHCom2_party cap κ C hi _ _),
-      runFrom_fHCom2_pure]; uc_norm
+    rw [runFrom_liftParty_bind_of_pure _ _ (runFrom_fHCom2_party cap κ C hi _ _)]
+    uc_norm [runFrom_fHCom2_pure]
 
 theorem closeEval_real_proveAnd_go {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {i : Fin 2} (hi : i ∉ C) {idA idB idD : ℕ} {a b : Bool}
@@ -2344,21 +2347,15 @@ theorem closeEval_real_proveAnd_noop {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
   simp only [hi, ↓reduceIte]
   by_cases hidle : sρ.proverProof i idD = .idle
   · simp only [hidle, ↓reduceIte]
-    have hnh : bitsAndHolds (sρ.proverBits i) idA idB idD = false := by
-      cases hh : bitsAndHolds (sρ.proverBits i) idA idB idD with
-      | false => rfl
-      | true => exact (hno ⟨hidle, hh⟩).elim
+    have hnh : bitsAndHolds (sρ.proverBits i) idA idB idD = false :=
+      Bool.eq_false_iff.mpr fun hh => hno ⟨hidle, hh⟩
     dsimp only [bitsAndHolds] at hnh
-    cases ha : sρ.proverBits i idA <;> rw [ha] at hnh <;>
-      try (rw [runFrom_fHCom2_pure]; uc_norm)
-    cases hb : sρ.proverBits i idB <;> rw [hb] at hnh <;>
-      try (rw [runFrom_fHCom2_pure]; uc_norm)
-    cases hd : sρ.proverBits i idD <;> rw [hd] at hnh <;>
-      try (rw [runFrom_fHCom2_pure]; uc_norm)
+    cases ha : sρ.proverBits i idA <;> rw [ha] at hnh <;> try uc_norm [runFrom_fHCom2_pure]
+    cases hb : sρ.proverBits i idB <;> rw [hb] at hnh <;> try uc_norm [runFrom_fHCom2_pure]
+    cases hd : sρ.proverBits i idD <;> rw [hd] at hnh <;> uc_norm [runFrom_fHCom2_pure]
     simp only [decide_eq_false_iff_not] at hnh
-    simp only [hnh, ↓reduceIte, runFrom_fHCom2_pure]
-    uc_norm
-  · simp only [hidle, ↓reduceIte, runFrom_fHCom2_pure]; uc_norm
+    uc_norm [hnh, ↓reduceIte, runFrom_fHCom2_pure]
+  · uc_norm [hidle, ↓reduceIte, runFrom_fHCom2_pure]
 
 theorem closeEval_real_readProof {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (sender : Fin 2) (idD : ℕ) (sρ : ComAndHybridState) (sσ : HCom2State) :
@@ -2398,12 +2395,13 @@ theorem closeEval_real_sendChallenge {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
   refine (closeEval_real_hybridNet_eq _ sρ sσ).trans ?_
   dsimp only [comAndHybridHandle]
   by_cases hv : (1 - sender) ∈ C
-  · simp only [hv, ↓reduceIte, runFrom_fHCom2_pure]; uc_norm
+  · uc_norm [hv, ↓reduceIte, runFrom_fHCom2_pure]
   · simp only [hv, ↓reduceIte]
     cases sρ.verifierProof sender idD with
-    | verified _ _ | aborted => rw [runFrom_fHCom2_pure]; uc_norm
+    | verified _ _ | aborted => uc_norm [runFrom_fHCom2_pure]
     | challenged a' b' es =>
-      dsimp only; split_ifs <;> (rw [runFrom_fHCom2_pure]; uc_norm)
+      dsimp only
+      split_ifs <;> uc_norm [runFrom_fHCom2_pure]
     | idle =>
       dsimp only
       have hsub : 1 - (1 - sender) = sender := sub_sub_cancel (1 : Fin 2) sender
@@ -2439,15 +2437,14 @@ theorem closeEval_real_sendChallenge {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
           cases ((sσ.bank sender).comDelivered idA && (sσ.bank sender).comDelivered idB &&
               (sσ.bank sender).comDelivered idD &&
               evalCheckAuxCom (sσ.bank sender) (cap κ) κ idD κ) with
-          | false => simp only [Bool.false_eq_true, ↓reduceIte, runFrom_fHCom2_pure]; uc_norm
+          | false => uc_norm [Bool.false_eq_true, ↓reduceIte, runFrom_fHCom2_pure]
           | true =>
             simp only [↓reduceIte]
             refine (congrArg (PMF.map _) (closeEval_runFrom_liftParty_sample_bind
               (corruptRouter C ((fHCom2 (extCap cap)).toProtocol κ C)) _ _ sσ)).trans ?_
             rw [PMF.map_bind]
             refine congrArg _ (_root_.funext fun es => ?_)
-            rw [runFrom_fHCom2_pure]
-            uc_norm
+            uc_norm [runFrom_fHCom2_pure]
 
 theorem closeEval_real_deliverChallenge {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (sender : Fin 2) (idD : ℕ) (es : List Bool) (sρ : ComAndHybridState) (sσ : HCom2State) :
@@ -2468,17 +2465,17 @@ theorem closeEval_real_deliverChallenge {cap : ℕ → ℕ} {κ : ℕ} {C : Fins
   refine (closeEval_real_hybridNet_eq _ sρ sσ).trans ?_
   dsimp only [comAndHybridHandle]
   by_cases hm : sender ∈ C
-  · simp only [hm, ↓reduceIte, runFrom_fHCom2_pure]; uc_norm
+  · uc_norm [hm, ↓reduceIte, runFrom_fHCom2_pure]
   · simp only [hm, ↓reduceIte]
     cases sρ.proverProof sender idD with
-    | idle | responded _ _ => rw [runFrom_fHCom2_pure]; uc_norm
+    | idle | responded _ _ => uc_norm [runFrom_fHCom2_pure]
     | committed idA idB rBits =>
-      dsimp only; split_ifs
+      dsimp only
+      split_ifs
       · rw [runFrom_liftParty_bind_of_pure _ _
-          (runFrom_openAuxLoop cap κ C hm (cap κ) idD idA idB _ rBits es sσ κ),
-          runFrom_fHCom2_pure]
-        uc_norm
-      · rw [runFrom_fHCom2_pure]; uc_norm
+          (runFrom_openAuxLoop cap κ C hm (cap κ) idD idA idB _ rBits es sσ κ)]
+        uc_norm [runFrom_fHCom2_pure]
+      · uc_norm [runFrom_fHCom2_pure]
 
 theorem closeEval_real_finishVerify {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (sender : Fin 2) (idD : ℕ) (sρ : ComAndHybridState) (sσ : HCom2State)
@@ -2500,10 +2497,10 @@ theorem closeEval_real_finishVerify {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (
   refine (closeEval_real_hybridNet_eq _ sρ sσ).trans ?_
   dsimp only [comAndHybridHandle]
   by_cases hv : (1 - sender) ∈ C
-  · simp only [hv, ↓reduceIte, runFrom_fHCom2_pure]; uc_norm
+  · uc_norm [hv, ↓reduceIte, runFrom_fHCom2_pure]
   · simp only [hv, ↓reduceIte]
     cases sρ.verifierProof sender idD with
-    | idle | verified _ _ | aborted => rw [runFrom_fHCom2_pure]; uc_norm
+    | idle | verified _ _ | aborted => uc_norm [runFrom_fHCom2_pure]
     | challenged idA idB es =>
       have hsub : 1 - (1 - sender) = sender := sub_sub_cancel (1 : Fin 2) sender
       dsimp only
@@ -2511,13 +2508,13 @@ theorem closeEval_real_finishVerify {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (
       dsimp only [HCom2State.stepInput]
       rw [hsub, hsent]
       cases hab : (sσ.bank sender).aborted with
-      | true => simp only [↓reduceIte, beq_self_eq_true, runFrom_fHCom2_pure]; uc_norm
+      | true => uc_norm [↓reduceIte, beq_self_eq_true, runFrom_fHCom2_pure]
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte, beq_iff_eq, reduceCtorEq]
         rw [runFrom_liftParty_bind_of_pure _ _
           (runFrom_verifyAuxLoop cap κ C hv (cap κ) idD idA idB es sσ (by rwa [hsub]) κ), hsub]
         cases evalVerifyAux (sσ.bank sender) (cap κ) κ idD idA idB es κ <;>
-          (rw [runFrom_fHCom2_pure]; uc_norm)
+          uc_norm [runFrom_fHCom2_pure]
 
 /-! ### Honest-run completeness -/
 

@@ -10,7 +10,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommi
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Invariant
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Probability.PMF.BindFailure
@@ -142,7 +141,7 @@ private theorem evalVerifyAux_accepted_imp_andHolds {cap : ℕ → ℕ} {κ : �
       simpa only [xorBits_andLin2 huBit hd hb] using ((h sender).corrupt_opened_xor hm _ _ ho2).2
     dsimp only at ha hb hd hrBit huBit hfail
     simp only [ha, hb, hd, hrBit, huBit, Option.getD_some] at hfail
-    rw [ht, hfail] at hfv; cases hfv
+    simp only [ht, hfail, Bool.false_eq_true] at hfv
 
 private theorem soundGood_corruptCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {sS : ComAndSimState} {sF : HComAndState} {i : Fin 2} {id : ℕ} {b : Bool}
@@ -154,7 +153,8 @@ private theorem soundGood_corruptCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Fins
       sF.andSlots := by split_ifs <;> rfl
   intro s hm hv idD
   rcases eq_or_ne s i with rfl | es
-  · have h0 := h s; dsimp only at h0
+  · have h0 := h s
+    dsimp only at h0
     have hg0 := hg s hm hv idD
     refine ⟨by simpa [hand] using hg0.1, by simpa [hand] using hg0.2.1, fun idA idB es hc hbh => ?_⟩
     have hslot := h0.corrupt_ver_chal hm hv idD idA idB es hc
@@ -163,8 +163,8 @@ private theorem soundGood_corruptCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Fins
       dsimp only [HComState.stepSender]
       split_ifs with hcond
       · exact Function.update_of_ne (fun eq => by
-          rw [eq, Option.isNone_iff_eq_none.mp ((Bool.and_eq_true _ _).mp hcond).2] at hj; cases hj)
-          _ _
+          rw [eq, Option.isNone_iff_eq_none.mp ((Bool.and_eq_true _ _).mp hcond).2] at hj
+          cases hj) _ _
       · rfl
     have hstepS (j : ℕ) (hj : ((sS.simHCom.bank s).bits j).isSome = true) :
         ((sS.simHCom.stepInput s (.commit id b)).2.bank s).bits j = (sS.simHCom.bank s).bits j := by
@@ -331,12 +331,15 @@ private theorem queryAnd_eq_of_soundGood {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
     · exact ⟨fun h1 => ((h sender).honest_ver_no_abort hm idD h1).elim,
         fun h2 => ((h sender).honest_and_no_abort hm idD h2).elim⟩
   cases hvS : sS.simVerifier sender idD with
-  | verified a₁ b₁ => rw [(hver a₁ b₁).mp hvS]; dsimp only; split_ifs <;> rfl
+  | verified a₁ b₁ =>
+    rw [(hver a₁ b₁).mp hvS]
+    dsimp only
+    split_ifs <;> rfl
   | aborted => rw [hab.mp hvS]
   | idle | challenged _ _ _ =>
     cases hvF : sF.andSlots sender idD with
-    | verified a₂ b₂ => have h1 := (hver a₂ b₂).mpr hvF; rw [hvS] at h1; cases h1
-    | aborted => have h1 := hab.mpr hvF; rw [hvS] at h1; cases h1
+    | verified a₂ b₂ => exact absurd ((hver a₂ b₂).mpr hvF) (by simp [hvS])
+    | aborted => exact absurd (hab.mpr hvF) (by simp [hvS])
     | idle | pending _ _ => rfl
 
 private theorem hop2_step_same {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {α : Type}
@@ -418,16 +421,11 @@ private theorem hop2_step_sendChallenge {cap : ℕ → ℕ} {κ : ℕ} {C : Fins
       remainingCount_of_ver_eq (syncProofPure_simVerifier C (cap κ) κ sender idD sS sF)
     generalize hs1 : syncProofPure C (cap κ) κ sender idD sS sF = s1 at h1 hg1 hrc1 ⊢
     cases hvs : s1.simVerifier sender idD with
-    | challenged a' b' es =>
+    | challenged _ _ _ =>
       dsimp only
-      split_ifs <;>
-        exact by
-          rw [PMF.pure_bind, PMF.pure_bind, ← hrc1]
-          exact hk _ (s1, sF) h1 hg1
+      split_ifs <;> simpa only [PMF.pure_bind, ← hrc1] using hk _ (s1, sF) h1 hg1
     | verified _ _ | aborted =>
-      dsimp only
-      rw [PMF.pure_bind, PMF.pure_bind, ← hrc1]
-      exact hk _ (s1, sF) h1 hg1
+      simpa only [PMF.pure_bind, ← hrc1] using hk _ (s1, sF) h1 hg1
     | idle =>
       dsimp only
       cases hcond : (decide (idA < cap κ) && decide (idB < cap κ) && decide (idD < cap κ) &&
@@ -436,8 +434,8 @@ private theorem hop2_step_sendChallenge {cap : ℕ → ℕ} {κ : ℕ} {C : Fins
           (s1.simHCom.bank sender).comDelivered idB && (s1.simHCom.bank sender).comDelivered idD &&
           evalCheckAuxCom (s1.simHCom.bank sender) (cap κ) κ idD κ) with
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, ← hrc1]
-        exact hk _ (s1, sF) h1 hg1
+        simpa only [Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, ← hrc1] using
+          hk _ (s1, sF) h1 hg1
       | true =>
         simp only [↓reduceIte]
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
@@ -515,6 +513,14 @@ private theorem hop2_step_sendChallenge {cap : ℕ → ℕ} {κ : ℕ} {C : Fins
           exact (hk _ _ (hI' eVec) hG').mono
             (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle) zero_le)
 
+private theorem soundGood_rc_of_pure {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {α : Type}
+    {r : α} {st st₀ : ComAndSimState × HComAndState} {y : α × (ComAndSimState × HComAndState)}
+    (hy : y ∈ (PMF.pure (r, st)).support) (hg : SoundGood cap κ C st)
+    (hrc : remainingCount cap κ C st ≤ remainingCount cap κ C st₀) :
+    SoundGood cap κ C y.2 ∧ remainingCount cap κ C y.2 ≤ remainingCount cap κ C st₀ := by
+  supp_cases hy
+  exact ⟨hg, hrc⟩
+
 private theorem hop2_step_finishVerify {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {sender : Fin 2} {idD : ℕ} {sS : ComAndSimState} {sF : HComAndState}
     (h : SimInv cap κ C (sS, sF)) (hg : SoundGood cap κ C (sS, sF))
@@ -528,24 +534,33 @@ private theorem hop2_step_finishVerify {cap : ℕ → ℕ} {κ : ℕ} {C : Finse
       (.inr (.inr (.inl (.finishVerify sender idD))))).run (sS, sF))).support at hy
   rw [closeEval_ideal_finishVerify cap κ C sender idD sS sF] at hy
   by_cases hv : (1 - sender) ∈ C
-  · simp only [hv, ↓reduceIte] at hy; supp_cases hy; exact ⟨hg, le_rfl⟩
+  · simp only [hv, ↓reduceIte] at hy
+    exact soundGood_rc_of_pure hy hg le_rfl
   · simp only [hv, ↓reduceIte] at hy
     cases hvs : sS.simVerifier sender idD with
-    | idle | verified _ _ | aborted => simp only [hvs] at hy; supp_cases hy; exact ⟨hg, le_rfl⟩
+    | idle | verified _ _ | aborted =>
+      simp only [hvs] at hy
+      exact soundGood_rc_of_pure hy hg le_rfl
     | challenged idA idB es =>
       simp only [hvs] at hy
       cases hab : (sS.simHCom.bank sender).aborted with
-      | true => simp only [hab, ↓reduceIte] at hy; supp_cases hy; exact ⟨hg, le_rfl⟩
+      | true =>
+        simp only [hab, ↓reduceIte] at hy
+        exact soundGood_rc_of_pure hy hg le_rfl
       | false =>
         simp only [hab, Bool.false_eq_true, ↓reduceIte] at hy
         cases hev : evalVerifyAux (sS.simHCom.bank sender) (cap κ) κ idD idA idB es κ with
-        | waiting => simp only [hev] at hy; supp_cases hy; exact ⟨hg, le_rfl⟩
+        | waiting =>
+          simp only [hev] at hy
+          exact soundGood_rc_of_pure hy hg le_rfl
         | rejected =>
-          simp only [hev] at hy; supp_cases hy
+          simp only [hev] at hy
+          supp_cases hy
           by_cases hm : sender ∈ C
           · have hslot := (h sender).corrupt_ver_chal hm hv idD idA idB es hvs
             rw [show (sF.stepBackdoor (.abortAnd sender idD)).2 = sF.setAnd sender idD .aborted by
-              dsimp only [HComAndState.stepBackdoor]; rw [hslot.and_idle]]
+              simp only [HComAndState.stepBackdoor, show sF.andSlots sender idD = .idle from
+                hslot.and_idle]]
             exact ⟨soundGood_setVerifier_terminal hg (by simp) (by simp) (by simp),
               (remainingCount_setVerifier_same (Or.inr (Or.inr ⟨by simp [hvs], by simp⟩))).le⟩
           · exact (evalVerifyAux_ne_rejected idA es
@@ -553,7 +568,8 @@ private theorem hop2_step_finishVerify {cap : ℕ → ℕ} {κ : ℕ} {C : Finse
         | accepted =>
           simp only [hev] at hy
           by_cases hm : sender ∈ C
-          · simp only [hm, ↓reduceIte] at hy; supp_cases hy
+          · simp only [hm, ↓reduceIte] at hy
+            supp_cases hy
             have hslot := (h sender).corrupt_ver_chal hm hv idD idA idB es hvs
             have hhold := evalVerifyAux_accepted_imp_andHolds h hg hm hv hvs hev
             have habF : (sF.hcom.bank sender).aborted = false := (h sender).aborted_eq ▸ hab
@@ -565,15 +581,16 @@ private theorem hop2_step_finishVerify {cap : ℕ → ℕ} {κ : ℕ} {C : Finse
                 Bool.not_false, Function.update_self, Function.update_idem]]
             exact ⟨soundGood_setVerifier_terminal hg (by simp) (by simp) (by simp),
               (remainingCount_setVerifier_same (Or.inr (Or.inr ⟨by simp [hvs], by simp⟩))).le⟩
-          · simp only [hm, ↓reduceIte] at hy; supp_cases hy
+          · simp only [hm, ↓reduceIte] at hy
+            supp_cases hy
             refine ⟨soundGood_of_corrupt_eq hg fun s hms _ => ?_,
               (remainingCount_setVerifier_same (Or.inl hm)).le⟩
             have hne : s ≠ sender := fun e => hm (e ▸ hms)
-            refine ⟨rfl, by dsimp only [HComAndState.stepBackdoor]; split_ifs <;>
-                cases sF.andSlots sender idD <;> rfl,
-              by simp [ComAndSimState.setVerifier, hne],
-              by dsimp only [HComAndState.stepBackdoor]; split_ifs <;>
-                cases sF.andSlots sender idD <;> simp [HComAndState.setAnd, hne]⟩
+            refine ⟨rfl, ?_, by simp [ComAndSimState.setVerifier, hne], ?_⟩
+            · dsimp only [HComAndState.stepBackdoor]
+              split_ifs <;> cases sF.andSlots sender idD <;> rfl
+            · dsimp only [HComAndState.stepBackdoor]
+              split_ifs <;> cases sF.andSlots sender idD <;> simp [HComAndState.setAnd, hne]
 
 private theorem closeTo_mid_ideal {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (prog : ProbOracleComp ComAndExecSpec α) :
@@ -613,12 +630,13 @@ private theorem closeTo_mid_ideal {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C 
               (by simp only [midMachine, hi, ↓reduceIte, StateT.run_pure, Machine.closeEval_pure])
               ((closeEval_ideal_inl cap κ C i _ sS sF).trans (ite_eq_left hi)).symm) hk' hG le_rfl
         · exact hop2_step_det hI
-            (by simp only [midMachine, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure]; rfl)
+            (by
+              simp only [midMachine, hi, ↓reduceIte, StateT.run, Machine.closeEval_pure]
+              rfl)
             (queryAnd_eq_of_soundGood hI hG hi idA idB idD) hk' hG le_rfl
       · have hne : ∀ a b d, x ≠ .queryAnd a b d := fun a b d e => hqa ⟨a, b, d, e⟩
-        have hEq := congrArg (fun f => Machine.closeEval (f.run (sS, sF)))
-          (midMachine_handle_inl_of_ne_queryAnd cap κ C i x hne)
-        have hMid := hEq.trans (closeEval_ideal_inl cap κ C i x sS sF)
+        have hMid := closeEval_mid_inl_of_ne_queryAnd cap κ C i x hne sS sF
+        have hEq := hMid.trans (closeEval_ideal_inl cap κ C i x sS sF).symm
         by_cases hi : i ∈ C
         · exact hop2_step_det hI (by rw [hMid, ite_eq_left hi]) hEq hk' hG le_rfl
         · refine hop2_step_det (st' := (sS, (sF.stepInput i x).2)) hI
@@ -628,19 +646,25 @@ private theorem closeTo_mid_ideal {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C 
           cases x with
           | queryAnd a b d => exact (hne a b d rfl).elim
           | proveAnd _ _ _ =>
-            exact ⟨rfl, by dsimp only [HComAndState.stepInput]; split_ifs <;> rfl, rfl,
-              by dsimp only [HComAndState.stepInput]
-                 split_ifs <;> simp [HComAndState.setAnd, hne_i]⟩
+            refine ⟨rfl, ?_, rfl, ?_⟩
+            · dsimp only [HComAndState.stepInput]
+              split_ifs <;> rfl
+            · dsimp only [HComAndState.stepInput]
+              split_ifs <;> simp [HComAndState.setAnd, hne_i]
           | commit _ _ | openLin _ | queryCommit _ | queryOpen _ =>
             exact ⟨rfl, by simp [HComAndState.stepInput, HCom2State.stepInput, hne_i], rfl, rfl⟩
     · rcases nq with ⟨i, x⟩ | nq | ⟨i, cmd⟩ | ⟨sender, bq⟩
       · exact hop2_step_det hI
           (closeEval_ideal_inr_of_pure cap κ C (.inl (i, x)) sS sS sF sF (.inl none)
-            (by rw [comAndSim_handle_inl]; rfl)) rfl hk' hG le_rfl
+            (by
+              rw [comAndSim_handle_inl]
+              rfl)) rfl hk' hG le_rfl
       · cases nq with
         | readProof sender idD =>
           refine hop2_step_det hI (closeEval_ideal_readProof cap κ C sender idD sS sF) rfl hk' ?_ ?_
-          · split_ifs <;> [exact hG; exact soundGood_syncProof hG]
+          · split_ifs
+            · exact hG
+            · exact soundGood_syncProof hG
           · split_ifs
             · exact le_rfl
             · exact (remainingCount_of_ver_eq (syncProofPure_simVerifier ..)).le
@@ -653,7 +677,8 @@ private theorem closeTo_mid_ideal {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C 
               (.inr (.inr (.inl (.deliverChallenge sender idD es))))).run (sS, sF))).support at hy
           rw [closeEval_ideal_deliverChallenge cap κ C sender idD es sS sF] at hy
           by_cases hm : sender ∈ C
-          · simp only [hm, ↓reduceIte] at hy; supp_cases hy; exact ⟨hG, le_rfl⟩
+          · simp only [hm, ↓reduceIte] at hy
+            exact soundGood_rc_of_pure hy hG le_rfl
           · simp only [hm, ↓reduceIte] at hy
             have hg1 := soundGood_syncProof (sender := sender) (idD := idD) hG
             have hrc1 : remainingCount cap κ C (syncProofPure C (cap κ) κ sender idD sS sF, sF) =
@@ -661,7 +686,9 @@ private theorem closeTo_mid_ideal {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C 
               remainingCount_of_ver_eq (syncProofPure_simVerifier ..)
             generalize hs1 : syncProofPure C (cap κ) κ sender idD sS sF = s1 at hy hg1 hrc1
             cases hp : s1.simProver sender idD with
-            | idle | responded _ _ _ _ => simp only [hp] at hy; supp_cases hy; exact ⟨hg1, hrc1.le⟩
+            | idle | responded _ _ _ _ =>
+              simp only [hp] at hy
+              exact soundGood_rc_of_pure hy hg1 hrc1.le
             | committed idA idB =>
               simp only [hp] at hy
               split_ifs at hy with hlen
@@ -669,7 +696,7 @@ private theorem closeTo_mid_ideal {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C 
                 exact ⟨soundGood_of_corrupt_eq hg1 fun s hms _ =>
                     ⟨by simp [show s ≠ sender from fun e => hm (e ▸ hms)], rfl, rfl, rfl⟩,
                   (remainingCount_of_ver_eq (st := (s1, sF)) rfl).trans hrc1 |>.le⟩
-              · supp_cases hy; exact ⟨hg1, hrc1.le⟩
+              · exact soundGood_rc_of_pure hy hg1 hrc1.le
         | finishVerify sender idD =>
           exact hop2_step_same rfl hk' fun y hy =>
             ⟨simInv_mid_step cap κ C _ (sS, sF) hI y hy, hop2_step_finishVerify hI hG hy⟩
@@ -680,11 +707,11 @@ private theorem closeTo_mid_ideal {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C 
           | commit id b =>
             exact hop2_step_det hI hMid rfl hk' (soundGood_corruptCommit hI hG hi) le_rfl
           | openLin ids =>
-            exact hop2_step_det hI hMid rfl hk'
-              (soundGood_of_corrupt_eq hG fun s _ _ =>
-                ⟨hcom2_stepInput_openLin_bits _ i s ids,
-                  by split_ifs <;> [exact hcom2_stepInput_openLin_bits _ i s ids; rfl],
-                  rfl, by split_ifs <;> rfl⟩) le_rfl
+            refine hop2_step_det hI hMid rfl hk' (soundGood_of_corrupt_eq hG fun s _ _ => ?_) le_rfl
+            refine ⟨hcom2_stepInput_openLin_bits _ i s ids, ?_, rfl, by split_ifs <;> rfl⟩
+            split_ifs
+            · exact hcom2_stepInput_openLin_bits _ i s ids
+            · rfl
           | queryCommit _ | queryOpen _ => exact hop2_step_det hI hMid rfl hk' hG le_rfl
         · simp only [hi, not_false_eq_true, ↓reduceIte] at hMid
           exact hop2_step_det hI hMid rfl hk' hG le_rfl
