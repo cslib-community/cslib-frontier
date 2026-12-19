@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Logic.Function.Defs
 import CslibFrontier.Foundations.Data.List.Counting
-import Mathlib.Data.List.Basic
 
 /-!
 # Concatenations of blocks of one length

@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.GenericRAM.Function
 import CslibFrontier.Computability.GenericRAM.SparseMemory.FromList
-import Mathlib.Data.Fin.VecNotation
 
 /-!
 # Slice output of an exact Real RAM

@@ -13,7 +13,6 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.FixedWidth
 import CslibFrontier.Foundations.Data.List.RowMajor
-import Mathlib.Data.List.OfFn
 
 /-!
 # Value encodings for algebraic RAMs
