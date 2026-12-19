@@ -2591,6 +2591,8 @@ example (mode : CorruptionMode) (mem : PartyMemory)
         (mapNetRAdversary liftDistributedWriteOnceErasingNetR A_wo) Z_a κ z ∧
     exec (P_corruptMark.toWriteOnceAdaptive mem).toStatic A_mark C Z_s κ z =
       exec (P_corruptMark.toAdaptive .erasing).toStatic A_mark C Z_s κ z ∧
+    exec (P_corruptMark.toWriteOnceAdaptive mem).toStatic A_mark ∅ Z_s κ z =
+      exec P_corruptMark.toProtocol A_mark ∅ Z_s κ z ∧
     exec (P_msg.toWriteOnceAdaptive mem).toStatic A_stat C Z_s κ z =
       exec P_msg.toProtocol A_stat C Z_s κ z ∧
     AdaptiveEmulatesWithin mode (P_msg.toWriteOnceAdaptive .erasing) (P_msg.toAdaptive .erasing)
@@ -2623,7 +2625,10 @@ example (mode : CorruptionMode) (mem : PartyMemory)
    adaptiveExec_toWriteOnceAdaptive_erasing mode P_msg A_wo Z_a κ z,
    adaptiveExec_toWriteOnceAdaptive_erasing_eq mode P_msg A_wo Z_a κ z,
    P_corruptMark.exec_toWriteOnceAdaptive_toStatic mem A_mark C Z_s κ z,
-   P_msg.exec_toWriteOnceAdaptive_toStatic_of_onCorrupt_eq mem (fun _ _ _ => rfl) A_stat C Z_s κ z,
+   P_corruptMark.exec_toWriteOnceAdaptive_toStatic_of_onCorrupt_eq mem A_mark ∅ Z_s κ z
+     (fun _ hi _ => absurd hi (Finset.notMem_empty _)),
+   P_msg.exec_toWriteOnceAdaptive_toStatic_of_onCorrupt_eq mem A_stat C Z_s κ z
+     (fun _ _ _ => rfl),
    AdaptiveEmulatesWithin.toWriteOnceAdaptive_erasing_iff.mpr
      (AdaptiveEmulatesWithin.refl mode (P_msg.toAdaptive .erasing)),
    AdaptiveEmulates.toWriteOnceAdaptive_erasing_iff.mpr

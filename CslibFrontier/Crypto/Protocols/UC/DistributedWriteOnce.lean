@@ -889,16 +889,36 @@ theorem DistributedProtocol.exec_toWriteOnceAdaptive_toStatic
     ← mapNetRAdversary_projectDistributedWriteOnceNetR_ofStatic A (fun _ => C),
     adaptiveExec_toWriteOnceAdaptive_project]
 
-/-- When `P.onCorrupt` is the identity, static execution of `(P.toWriteOnceAdaptive mem).toStatic`
-recovers `exec P.toProtocol` identically. -/
+/-- When `P.onCorrupt κ i` is the identity on every initially corrupted party `i ∈ C`, static
+execution of `(P.toWriteOnceAdaptive mem).toStatic` at `(κ, C)` recovers `exec P.toProtocol`
+identically. -/
 theorem DistributedProtocol.exec_toWriteOnceAdaptive_toStatic_of_onCorrupt_eq
     (P : DistributedProtocol n In Out NetQ NetR) (mem : PartyMemory)
-    (hon : ∀ κ i ps, P.onCorrupt κ i ps = ps)
     (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR) (C : Finset (Fin n))
-    (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
+    (hon : ∀ i ∈ C, ∀ ps, P.onCorrupt κ i ps = ps) :
     exec (P.toWriteOnceAdaptive mem).toStatic A C Z κ z = exec P.toProtocol A C Z κ z := by
-  rw [P.exec_toWriteOnceAdaptive_toStatic mem A C Z κ z,
-    P.toAdaptive_toStatic_of_onCorrupt_eq .erasing hon]
+  have hfn : (fun acc i => if i ∈ C then (P.toAdaptive .erasing).onCorrupt κ i acc else acc) =
+      fun acc (_ : Fin n) => id acc := by
+    funext acc i
+    by_cases hi : i ∈ C
+    · simp only [hi, ↓reduceIte, id_eq]
+      exact DistributedState.ext (by simp only [toAdaptive, hon i hi, Function.update_eq_self]) rfl
+    · simp only [hi, ↓reduceIte, id_eq]
+  have hid : (P.toAdaptive .erasing).applyInitialCorruptions κ C = id := by
+    funext s
+    change (List.finRange n).foldl
+      (fun acc i => if i ∈ C then (P.toAdaptive .erasing).onCorrupt κ i acc else acc) s = s
+    rw [hfn, List.foldl_const (f := id), Function.iterate_id]
+    rfl
+  have hstat : (P.toAdaptive .erasing).toStatic κ C = P.toProtocol κ C := by
+    have hmap : (P.toAdaptive .erasing).applyInitialCorruptions κ C <$> (P.toMachine κ).init =
+        (P.toMachine κ).init :=
+      (congrArg (· <$> (P.toMachine κ).init) hid).trans (id_map _)
+    exact congrArg (fun init => Machine.mk (DistributedState n P.PartyState P.NetState) init
+      (P.toMachine κ).handle) hmap
+  rw [P.exec_toWriteOnceAdaptive_toStatic mem A C Z κ z]
+  simp only [exec, execMachine, hstat]
 
 /-- Concrete adaptive emulation of `P.toWriteOnceAdaptive .nonErasing` implies concrete adaptive
 emulation of `P.toAdaptive .erasing` with identical simulator budget and error. -/
