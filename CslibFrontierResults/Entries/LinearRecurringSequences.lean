@@ -19,11 +19,8 @@ register_result "lidl-niederreiter-hankel-determinant" where
   topic := "coding theory"
   sources := [
     { paper := LidlNiederreiter1997,
-      theorem := "Theorem 8.51",
-      locator := "Finite Fields, 2nd ed., Ch. 8, pp. 422–423" },
-    { paper := LidlNiederreiter1997,
-      theorem := "Theorem 8.75 (forward direction)",
-      locator := "Finite Fields, 2nd ed., Ch. 8, pp. 438–439" }
+      theorem := "Theorem 8.51; Theorem 8.75 (forward direction)",
+      locator := "Finite Fields, 2nd ed., Ch. 8, pp. 422–423 and pp. 438–439" }
   ]
   theorems := [
     Cslib.LinearRecurringSeq.det_hankel_ne_zero,
