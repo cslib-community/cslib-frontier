@@ -4339,6 +4339,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTasks
 public import CslibFrontier.Computability.Complexity.Classes.Toda.FormulaAmplification
 public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Concrete
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Attestation.Core
 public import CslibFrontier.Foundations.LinearAlgebra.ExteriorPower.SplitWedge
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Cut
 public import CslibFrontier.Tactic.FinIndex.Init
@@ -11529,6 +11530,7 @@ public import CslibFrontier.Foundations.Data.Code.OddCircuit
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RelocCompile
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WelchBound
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Attestation
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.LowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Feature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Preprocess
