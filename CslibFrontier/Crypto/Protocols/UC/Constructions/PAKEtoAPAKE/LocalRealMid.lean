@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalRealMidBase
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Tactic.SuppCases
 
@@ -21,12 +22,6 @@ agreement between `G₁` and `G₀ := midStep true` on transitions with
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.midStep_bad_monotone`: monotonicity of the sticky `bad`
-  flag across `midStep`.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.midStep_false_preserves_midInv`: `MidInv C` preservation
-  for good transitions of `G₁ := midStep false`.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.g1_g0_agree_good`: pointwise agreement of `G₁` and `G₀`
-  on good-to-good transitions under `MidInv C`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.closeTo_g0_g1`: `CloseTo` bound between `G₀` and `G₁`
   by `Pr[bad = true in G₁]`.
 -/
@@ -42,50 +37,8 @@ open Cslib.Crypto.Protocols.UC.APAKE
 
 /-! ### 1. List and RO-table injectivity helpers -/
 
-private theorem mem_of_lookup_eq_some_mid {α β : Type} [DecidableEq α]
-    {l : List (α × β)} {k : α} {v : β} (h : l.lookup k = some v) : (k, v) ∈ l := by
-  induction l with
-  | nil => simp at h
-  | cons hd tl ih =>
-    rcases hd with ⟨k', v'⟩
-    by_cases hk : k = k'
-    · subst hk
-      simp only [List.lookup_cons_self, Option.some.injEq] at h
-      subst h
-      exact List.mem_cons_self ..
-    · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hk] at h
-      exact List.mem_cons_of_mem _ (ih h)
-
-private theorem lookup_eq_some_of_mem_nodup_mid {α β : Type} [DecidableEq α]
-    {l : List (α × β)} (hnd : (l.map Prod.fst).Nodup) {k : α} {v : β}
-    (hm : (k, v) ∈ l) : l.lookup k = some v := by
-  induction l with
-  | nil => cases hm
-  | cons hd tl ih =>
-    rcases hd with ⟨k', v'⟩
-    simp only [List.map_cons, List.nodup_cons] at hnd
-    rcases List.mem_cons.mp hm with heq | htl
-    · cases heq
-      simp
-    · have hne : k ≠ k' := fun h => hnd.1 (h ▸ List.mem_map.mpr ⟨(k, v), htl, rfl⟩)
-      simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hne]
-      exact ih hnd.2 htl
-
-private theorem eq_of_mem_nodup_snd {α β : Type}
-    {l : List (α × β)} (hnd : (l.map Prod.snd).Nodup)
-    {x₁ x₂ : α × β} (h₁ : x₁ ∈ l) (h₂ : x₂ ∈ l) (hsnd : x₁.2 = x₂.2) : x₁ = x₂ := by
-  induction l with
-  | nil => cases h₁
-  | cons hd tl ih =>
-    simp only [List.map_cons, List.nodup_cons] at hnd
-    rcases List.mem_cons.mp h₁ with rfl | ht₁ <;> rcases List.mem_cons.mp h₂ with rfl | ht₂
-    · rfl
-    · exact absurd (hsnd ▸ List.mem_map.mpr ⟨x₂, ht₂, rfl⟩) hnd.1
-    · exact absurd (hsnd.symm ▸ List.mem_map.mpr ⟨x₁, ht₁, rfl⟩) hnd.1
-    · exact ih hnd.2 ht₁ ht₂
-
 /-- Injectivity of `f` on elements of `l` whenever `(l.filterMap f).Nodup`. -/
-theorem eq_of_filterMap_nodup {α β : Type}
+private theorem eq_of_filterMap_nodup {α β : Type}
     {l : List α} {f : α → Option β} (hnd : (l.filterMap f).Nodup)
     {x₁ x₂ : α} {v : β} (h₁ : x₁ ∈ l) (h₂ : x₂ ∈ l)
     (hf₁ : f x₁ = some v) (hf₂ : f x₂ = some v) : x₁ = x₂ := by
@@ -115,7 +68,7 @@ theorem eq_of_filterMap_nodup {α β : Type}
       · exact ih hnd.2 ht₁ ht₂
 
 /-- Combined `MidState.roLookup` is injective on good states satisfying `MidInv C`. -/
-theorem roLookup_inj_of_midInv {C : Finset (Fin 2)} {s : MidState}
+private theorem roLookup_inj_of_midInv {C : Finset (Fin 2)} {s : MidState}
     (hinv : MidInv C s) (hgood : s.bad = false)
     {q₁ q₂ : PAKEtoAPAKEHashQuery} {v : List Bool}
     (h₁ : s.roLookup q₁ = some v) (h₂ : s.roLookup q₂ = some v) : q₁ = q₂ := by
@@ -129,12 +82,13 @@ theorem roLookup_inj_of_midInv {C : Finset (Fin 2)} {s : MidState}
   | some v₁ =>
     simp only [ha₁, Option.some_or, Option.some.injEq] at h₁
     subst h₁
-    have hm₁ := mem_of_lookup_eq_some_mid ha₁
+    have hm₁ := List.mem_of_lookup_eq_some ha₁
     cases ha₂ : s.advRO.lookup q₂ with
     | some v₂ =>
       simp only [ha₂, Option.some_or, Option.some.injEq] at h₂
       subst h₂
-      exact congrArg Prod.fst (eq_of_mem_nodup_snd hndAdv hm₁ (mem_of_lookup_eq_some_mid ha₂) rfl)
+      exact congrArg Prod.fst
+        (List.inj_on_of_nodup_map hndAdv hm₁ (List.mem_of_lookup_eq_some ha₂) rfl)
     | none =>
       simp only [ha₂, Option.none_or] at h₂
       have hvA : v₁ ∈ s.advRO.map Prod.snd := List.mem_map.mpr ⟨(q₁, v₁), hm₁, rfl⟩
@@ -148,7 +102,7 @@ theorem roLookup_inj_of_midInv {C : Finset (Fin 2)} {s : MidState}
       simp only [ha₂, Option.some_or, Option.some.injEq] at h₂
       subst h₂
       have hvA : v₂ ∈ s.advRO.map Prod.snd :=
-        List.mem_map.mpr ⟨(q₂, v₂), mem_of_lookup_eq_some_mid ha₂, rfl⟩
+        List.mem_map.mpr ⟨(q₂, v₂), List.mem_of_lookup_eq_some ha₂, rfl⟩
       have hvH : v₂ ∈ s.honestROKeys.filterMap s.honestRO :=
         List.mem_filterMap.mpr ⟨q₁, hHmem q₁ (by simp [h₁]), h₁⟩
       exact absurd rfl (hdisj v₂ hvA v₂ hvH)
@@ -158,7 +112,7 @@ theorem roLookup_inj_of_midInv {C : Finset (Fin 2)} {s : MidState}
         (hHmem q₁ (by simp [h₁])) (hHmem q₂ (by simp [h₂])) h₁ h₂
 
 /-- When RO outputs in `l` are duplicate-free, `findHashPreimage` recovers `hq.pw` for `(hq, v)`. -/
-theorem findHashPreimage_eq_some_of_mem {l : List (PAKEtoAPAKEHashQuery × List Bool)}
+private theorem findHashPreimage_eq_some_of_mem {l : List (PAKEtoAPAKEHashQuery × List Bool)}
     (hndSnd : (l.map Prod.snd).Nodup) {hq : PAKEtoAPAKEHashQuery} {v : List Bool}
     (hm : (hq, v) ∈ l) : findHashPreimage hq.uid hq.salt v l = some hq.pw := by
   dsimp only [findHashPreimage]
@@ -176,7 +130,7 @@ theorem findHashPreimage_eq_some_of_mem {l : List (PAKEtoAPAKEHashQuery × List 
 
 /-- Every `some pw` returned by `findHashPreimage` witnesses membership of `({uid, salt, pw}, rw)`
 in `l`. -/
-theorem mem_of_findHashPreimage_eq_some {l : List (PAKEtoAPAKEHashQuery × List Bool)}
+private theorem mem_of_findHashPreimage_eq_some {l : List (PAKEtoAPAKEHashQuery × List Bool)}
     {uid : APAKEUserId} {salt rw pw : List Bool}
     (h : findHashPreimage uid salt rw l = some pw) :
     ({ uid := uid, salt := salt, pw := pw } : PAKEtoAPAKEHashQuery) ∈
@@ -217,7 +171,7 @@ private theorem filterMap_update_of_notMem {α β : Type} [DecidableEq α]
       ih (fun h => hnm (List.mem_cons_of_mem _ h))]
 
 /-- Moving an entry `(q, v)` from `honestRO` to the front of `advRO` permutes `allROOutputs`. -/
-theorem perm_move_honest_to_adv {α β : Type} [DecidableEq α]
+private theorem perm_move_honest_to_adv {α β : Type} [DecidableEq α]
     (l : List α) (hnd : l.Nodup) (f : α → Option β) (q : α) (v : β)
     (hm : q ∈ l) (hf : f q = some v) :
     List.Perm (v :: (l.filter (· != q)).filterMap (Function.update f q none))
@@ -249,7 +203,7 @@ theorem perm_move_honest_to_adv {α β : Type} [DecidableEq α]
 /-! ### 2. Sticky `bad`-flag monotonicity for `midStep` -/
 
 /-- `midEvalAdvRO` preserves `bad = true`. -/
-theorem midEvalAdvRO_bad_monotone (isReal : Bool) (outLen : ℕ → ℕ) (κ : ℕ)
+private theorem midEvalAdvRO_bad_monotone (isReal : Bool) (outLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (hq : PAKEtoAPAKEHashQuery) (s : MidState) (hb : s.bad = true)
     (v : List Bool) (s' : MidState)
     (hm : (v, s') ∈ (midEvalAdvRO isReal outLen κ C hq s).support) : s'.bad = true := by
@@ -277,7 +231,7 @@ theorem midEvalAdvRO_bad_monotone (isReal : Bool) (outLen : ℕ → ℕ) (κ : �
         simp [hb]
 
 /-- Party-port `bad`-flag monotonicity for `midStepParty`. -/
-theorem midStepParty_bad_monotone (isReal : Bool) (saltLen outLen : ℕ → ℕ)
+private theorem midStepParty_bad_monotone (isReal : Bool) (saltLen outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : APAKEInput)
     (s : MidState) (hb : s.bad = true) (a : Option (APAKEOutput (List Bool))) (s' : MidState)
     (hm : (a, s') ∈ (midStepParty isReal saltLen outLen κ C i x s).support) :
@@ -469,7 +423,7 @@ private theorem midStepOuterNet_support (isReal : Bool) (outLen : ℕ → ℕ)
           exact hP
 
 /-- Outer-network `bad`-flag monotonicity for `midStepOuterNet`. -/
-theorem midStepOuterNet_bad_monotone (isReal : Bool) (outLen : ℕ → ℕ)
+private theorem midStepOuterNet_bad_monotone (isReal : Bool) (outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ)
     (s : MidState) (hb : s.bad = true)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (s' : MidState)
@@ -648,7 +602,7 @@ private theorem midStepSub_pake_support (isReal : Bool) (outLen keyLen kcLen : �
                   _ (fun b => hNewCl sid cl salt rw₁ b hgc hs hrw) (a, s') hm
 
 /-- Subroutine-port `bad`-flag monotonicity for `midStepSub`. -/
-theorem midStepSub_bad_monotone (isReal : Bool) (outLen keyLen kcLen : ℕ → ℕ)
+private theorem midStepSub_bad_monotone (isReal : Bool) (outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (j : Fin 2)
     (sq : RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j))
     (s : MidState) (hb : s.bad = true)
@@ -677,7 +631,7 @@ theorem midStepSub_bad_monotone (isReal : Bool) (outLen keyLen kcLen : ℕ → �
       exact midEvalAdvRO_bad_monotone isReal outLen κ C hq s hb v s'' hm
 
 /-- Full `bad`-flag monotonicity for `midStep`. -/
-theorem midStep_bad_monotone (isReal : Bool) (saltLen outLen keyLen kcLen : ℕ → ℕ)
+private theorem midStep_bad_monotone (isReal : Bool) (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
     (s : MidState) (hb : s.bad = true)
@@ -695,7 +649,7 @@ theorem midStep_bad_monotone (isReal : Bool) (saltLen outLen keyLen kcLen : ℕ 
 /-! ### 3. `MidInv` preservation for good transitions of `G₁` (`midStep false`) -/
 
 /-- On good states satisfying `MidInv C`, `midEvalAdvRO false` equals `midEvalAdvRO true`. -/
-theorem midEvalAdvRO_false_eq_true_of_good (outLen : ℕ → ℕ) (κ : ℕ)
+private theorem midEvalAdvRO_false_eq_true_of_good (outLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (hq : PAKEtoAPAKEHashQuery) (s : MidState)
     (hinv : MidInv C s) (hgood : s.bad = false) :
     midEvalAdvRO false outLen κ C hq s = midEvalAdvRO true outLen κ C hq s := by
@@ -729,7 +683,7 @@ theorem midEvalAdvRO_false_eq_true_of_good (outLen : ℕ → ℕ) (κ : ℕ)
     · simp [h0]
 
 /-- `midEvalAdvRO false` preserves `MidInv C` on good-to-good transitions. -/
-theorem midEvalAdvRO_preserves_midInv (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem midEvalAdvRO_preserves_midInv (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (hq : PAKEtoAPAKEHashQuery) (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (v : List Bool) (s' : MidState)
     (hm : (v, s') ∈ (midEvalAdvRO false outLen κ C hq s).support) (hgood' : s'.bad = false) :
@@ -834,7 +788,7 @@ theorem midEvalAdvRO_preserves_midInv (outLen : ℕ → ℕ) (κ : ℕ) (C : Fin
         exact hro_pres _ _ (hClRO sid cl salt rw hcl hs hrw)
 
 /-- Inserting a fresh `(hq, rw)` pair into `honestRO` preserves all RO-table parts of `MidInv C`. -/
-theorem midInv_addHonestRO {C : Finset (Fin 2)} {s : MidState}
+private theorem midInv_addHonestRO {C : Finset (Fin 2)} {s : MidState}
     (hinv : MidInv C s) (hgood : s.bad = false)
     (hq : PAKEtoAPAKEHashQuery) (rw : List Bool)
     (hnone : s.roLookup hq = none) (hrw_nm : rw ∉ s.allROOutputs) :
@@ -888,7 +842,7 @@ theorem midInv_addHonestRO {C : Finset (Fin 2)} {s : MidState}
     simpa only [MidState.roLookup, Function.update_of_ne hne] using hlk
 
 /-- `storePwdFile` party-port `MidInv C` preservation for `midStepParty false`. -/
-theorem midStepParty_storePwdFile_false_preserves_midInv (saltLen outLen : ℕ → ℕ)
+private theorem midStepParty_storePwdFile_false_preserves_midInv (saltLen outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (uid : APAKEUserId) (pw : List Bool)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (a : Option (APAKEOutput (List Bool))) (s' : MidState)
@@ -984,7 +938,7 @@ theorem midStepParty_storePwdFile_false_preserves_midInv (saltLen outLen : ℕ �
             exact hpres' _ _ (hFileRO u pw' sf hf)
 
 /-- Party-port `MidInv C` preservation for `midStepParty false`. -/
-theorem midStepParty_false_preserves_midInv (saltLen outLen : ℕ → ℕ)
+private theorem midStepParty_false_preserves_midInv (saltLen outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : APAKEInput)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (a : Option (APAKEOutput (List Bool))) (s' : MidState)
@@ -1087,7 +1041,7 @@ theorem midStepParty_false_preserves_midInv (saltLen outLen : ℕ → ℕ)
        exact hinv)
 
 /-- `deliverSalt` outer-network `MidInv C` preservation for `midStepOuterNet false`. -/
-theorem midStepOuterNet_deliverSalt_false_preserves_midInv (outLen : ℕ → ℕ)
+private theorem midStepOuterNet_deliverSalt_false_preserves_midInv (outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (salt : List Bool)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (s' : MidState)
@@ -1181,7 +1135,7 @@ theorem midStepOuterNet_deliverSalt_false_preserves_midInv (outLen : ℕ → ℕ
 
 /-- Updating a client record's `pakeStatus`/`pakeBundle`/`outcome` while preserving
 `(uid, pw, salt, rw)` preserves `MidInv C`. -/
-theorem midInv_update_client_meta {C : Finset (Fin 2)} {s : MidState}
+private theorem midInv_update_client_meta {C : Finset (Fin 2)} {s : MidState}
     (hinv : MidInv C s) (hgood : s.bad = false)
     {sid : PAKESessionId} {cl cl' : MidClientRec} {salt : List Bool}
     (hgc : s.clients sid = some cl) (hs : cl.salt = some salt)
@@ -1198,7 +1152,9 @@ theorem midInv_update_client_meta {C : Finset (Fin 2)} {s : MidState}
       subst hc'
       have hiff := (hC _ cl hgc).2.1
       rw [hsalt, hrw]
-      exact ⟨(hC _ cl hgc).1, hiff, fun h => by rw [hs] at h; cases h⟩
+      exact ⟨(hC _ cl hgc).1, hiff, fun h => by
+        rw [hs] at h
+        cases h⟩
     · simp only [Function.update_of_ne hsid] at hc'
       exact hC sid' c' hc'
   · by_cases hsid : sid' = sid
@@ -1212,7 +1168,7 @@ theorem midInv_update_client_meta {C : Finset (Fin 2)} {s : MidState}
 
 /-- Updating a server record's `pakeStatus`/`pakeBundle`/`outcome` while preserving
 `(uid, salt, rw)` preserves `MidInv C`. -/
-theorem midInv_update_server_meta {C : Finset (Fin 2)} {s : MidState}
+private theorem midInv_update_server_meta {C : Finset (Fin 2)} {s : MidState}
     (hinv : MidInv C s) (hgood : s.bad = false)
     {sid : PAKESessionId} {sv sv' : MidServerRec}
     (hgs : s.servers sid = some sv)
@@ -1236,7 +1192,7 @@ theorem midInv_update_server_meta {C : Finset (Fin 2)} {s : MidState}
       exact hSvrFile sid' s' hs'
 
 /-- Outer-network `MidInv C` preservation for `midStepOuterNet false`. -/
-theorem midStepOuterNet_false_preserves_midInv (outLen : ℕ → ℕ)
+private theorem midStepOuterNet_false_preserves_midInv (outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (s' : MidState)
@@ -1252,7 +1208,7 @@ theorem midStepOuterNet_false_preserves_midInv (outLen : ℕ → ℕ)
     a s' hm hgood'
 
 /-- Subroutine-port `MidInv C` preservation for `midStepSub false`. -/
-theorem midStepSub_false_preserves_midInv (outLen keyLen kcLen : ℕ → ℕ)
+private theorem midStepSub_false_preserves_midInv (outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (j : Fin 2)
     (sq : RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j))
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
@@ -1287,7 +1243,7 @@ theorem midStepSub_false_preserves_midInv (outLen keyLen kcLen : ℕ → ℕ)
       exact midEvalAdvRO_preserves_midInv outLen κ C hq s hinv hgood v s'' hm hgood'
 
 /-- Full `MidInv C` preservation for good-to-good transitions of `G₁` (`midStep false`). -/
-theorem midStep_false_preserves_midInv (saltLen outLen keyLen kcLen : ℕ → ℕ)
+private theorem midStep_false_preserves_midInv (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
@@ -1306,7 +1262,7 @@ theorem midStep_false_preserves_midInv (saltLen outLen keyLen kcLen : ℕ → �
 
 /-- Party-port pointwise agreement between `midStepParty false` and `midStepParty true` on
 good-to-good transitions. -/
-theorem midStepParty_agree_good (saltLen outLen : ℕ → ℕ)
+private theorem midStepParty_agree_good (saltLen outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : APAKEInput)
     (s : MidState) (a : Option (APAKEOutput (List Bool))) (s' : MidState)
     (hgood' : s'.bad = false) :
@@ -1358,7 +1314,7 @@ theorem midStepParty_agree_good (saltLen outLen : ℕ → ℕ)
 
 /-- Outer-network pointwise agreement between `midStepOuterNet false` and `midStepOuterNet true`
 on good-to-good transitions. -/
-theorem midStepOuterNet_agree_good (outLen : ℕ → ℕ)
+private theorem midStepOuterNet_agree_good (outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ)
     (s : MidState) (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR)
     (s' : MidState) (hgood' : s'.bad = false) :
@@ -1449,7 +1405,7 @@ theorem midStepOuterNet_agree_good (outLen : ℕ → ℕ)
 
 /-- Server-side (`p = 0`) `fpake.testPwd` pointwise agreement between `G₁` and `G₀` on good
 transitions. -/
-theorem midStepSub_testPwd_server_agree_good (outLen keyLen kcLen : ℕ → ℕ)
+private theorem midStepSub_testPwd_server_agree_good (outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (rwGuess : List Bool)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR)
@@ -1507,7 +1463,7 @@ theorem midStepSub_testPwd_server_agree_good (outLen keyLen kcLen : ℕ → ℕ)
               simp only [hv, Option.some_or, Option.some.injEq] at hro₀
               exact hro₀
             subst hveq
-            have hfp := findHashPreimage_eq_some_of_mem hndAdvSnd (mem_of_lookup_eq_some_mid hv)
+            have hfp := findHashPreimage_eq_some_of_mem hndAdvSnd (List.mem_of_lookup_eq_some hv)
             simp [hfp, hreg]
           · simp only [hrg, decide_false]
             cases hfp : findHashPreimage sv.uid sv.salt rwGuess s.advRO with
@@ -1516,7 +1472,7 @@ theorem midStepSub_testPwd_server_agree_good (outLen keyLen kcLen : ℕ → ℕ)
               by_cases hpw : pw₀ = pwG
               · subst hpw
                 have hmem := (mem_of_findHashPreimage_eq_some hfp).2
-                have hlk := lookup_eq_some_of_mem_nodup_mid hndA hmem
+                have hlk := (List.lookup_eq_some_iff_mem hndA).mpr hmem
                 dsimp only [MidState.roLookup] at hro₀
                 simp only [hlk, Option.some_or, Option.some.injEq] at hro₀
                 exact absurd hro₀ hrg
@@ -1529,7 +1485,7 @@ theorem midStepSub_testPwd_server_agree_good (outLen keyLen kcLen : ℕ → ℕ)
 
 /-- Client-side (`p = 1`) `fpake.testPwd` decision equality on good states whenever `blindHit` does
 not fire. -/
-theorem client_testPwd_idealOk_eq_realOk {C : Finset (Fin 2)} {s : MidState}
+private theorem client_testPwd_idealOk_eq_realOk {C : Finset (Fin 2)} {s : MidState}
     (hinv : MidInv C s) (hgood : s.bad = false)
     {sid : PAKESessionId} {cl : MidClientRec} {salt rw₁ rwGuess : List Bool}
     (hgc : s.clients sid = some cl) (hs : cl.salt = some salt) (hrw : cl.rw = some rw₁)
@@ -1622,21 +1578,21 @@ theorem client_testPwd_idealOk_eq_realOk {C : Finset (Fin 2)} {s : MidState}
           simp only [MidState.roLookup, hq₁, hv, Option.some_or, Option.some.injEq] at hro₁
           exact hro₁
         subst hveq
-        simp [findHashPreimage_eq_some_of_mem hndAdvSnd (mem_of_lookup_eq_some_mid hv)]
+        simp [findHashPreimage_eq_some_of_mem hndAdvSnd (List.mem_of_lookup_eq_some hv)]
     · simp only [hrg, decide_false]
       cases hfp : findHashPreimage cl.uid salt rwGuess s.advRO with
       | none => rfl
       | some pwG =>
         by_cases hpw : pwG = cl.pw
         · subst hpw
-          have hlk := lookup_eq_some_of_mem_nodup_mid hndA (mem_of_findHashPreimage_eq_some hfp).2
+          have hlk := (List.lookup_eq_some_iff_mem hndA).mpr (mem_of_findHashPreimage_eq_some hfp).2
           simp only [MidState.roLookup, hq₁, hlk, Option.some_or, Option.some.injEq] at hro₁
           exact absurd hro₁ hrg
         · simp [hpw]
 
 /-- Client-side (`p = 1`) `fpake.testPwd` pointwise agreement between `G₁` and `G₀` on good
 transitions. -/
-theorem midStepSub_testPwd_client_agree_good (outLen keyLen kcLen : ℕ → ℕ)
+private theorem midStepSub_testPwd_client_agree_good (outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (rwGuess : List Bool)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR)
@@ -1687,7 +1643,7 @@ theorem midStepSub_testPwd_client_agree_good (outLen keyLen kcLen : ℕ → ℕ)
         · simp only [hfr, Bool.false_eq_true, ↓reduceIte]
 
 /-- `fpake.newKey` pointwise agreement between `G₁` and `G₀` on good states. -/
-theorem midStepSub_newKey_agree_good (outLen keyLen kcLen : ℕ → ℕ)
+private theorem midStepSub_newKey_agree_good (outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2) (chosen? : Option PAKEKeyBundle)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false) :
     midStepSub false outLen keyLen kcLen κ C 0 (.inr (.newKey sid p chosen?)) s =
@@ -1779,7 +1735,7 @@ theorem midStepSub_newKey_agree_good (outLen keyLen kcLen : ℕ → ℕ)
 
 /-- Subroutine-port pointwise agreement between `midStepSub false` and `midStepSub true` on good
 transitions. -/
-theorem midStepSub_agree_good (outLen keyLen kcLen : ℕ → ℕ)
+private theorem midStepSub_agree_good (outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (j : Fin 2)
     (sq : RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j))
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)
@@ -1811,7 +1767,7 @@ theorem midStepSub_agree_good (outLen keyLen kcLen : ℕ → ℕ)
 
 /-- Full pointwise agreement between `G₁` (`midStep false`) and `G₀` (`midStep true`) on
 good-to-good transitions under `MidInv C`. -/
-theorem g1_g0_agree_good (saltLen outLen keyLen kcLen : ℕ → ℕ)
+private theorem g1_g0_agree_good (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false)

@@ -33,8 +33,10 @@ three UC hybrid models:
    logged while environment and adversary calls are logged).
 
 All three instantiations share identical party logic, satisfy strict inter-party state isolation
-(party `0` reads only server state, party `1` reads only client state), and carry explicit constant
-polynomial call-budget certificates.
+across login and session handlers (while `storePwdFile` on honest client `1` reads and writes
+`s.files` and reads `s.serverCorrupt` to model the atomic registration handoff matching
+`fapakeOnInput`), and carry explicit constant polynomial call-budget certificates for the positive
+`PAKE-to-aPAKE` realization theorems tracked in #18075.
 
 ## Main definitions
 
@@ -486,7 +488,7 @@ theorem goroSetup_polyBounded (outBits : ℕ) :
         (.inr (.component ⟨(), some p⟩, .hash () q)))
       κ C
 
-/-- Composed `(fpakeBundle, GlobalRO.obsResource)`-hybrid global protocol via `gCompose`. -/
+/-- Composed `(fpakeBundle, ObservableRO.obsResource)`-hybrid global protocol via `gCompose`. -/
 @[expose] def pakeToApakeGOROProtocol (outBits : ℕ) (allowEnvCompromise : Bool)
     (saltLen keyLen kcLen : ℕ → ℕ) :
     GlobalProtocol 2 APAKEInput (APAKEOutput (List Bool))
