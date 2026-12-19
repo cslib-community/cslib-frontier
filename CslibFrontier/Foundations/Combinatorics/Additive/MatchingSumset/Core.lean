@@ -24,8 +24,8 @@ import Mathlib.Tactic.Linarith
 
 Internal Layer-A infrastructure shared across `MatchingSumset.Cube`, `MatchingSumset.Log`, and
 `MatchingSumset.Stability`: representation counts (`reps`), shift boundary losses (`loss`),
-bounded-degree predicates (`Deg`), subgroup coset slices (`slice`) with `simp`/`scoped grind`
-automation, counting identities, coset lifting, and greedy subgroup rank growth (`grow_rank`).
+bounded-degree predicates (`Deg`), subgroup coset slices (`slice`) with `simp` automation,
+counting identities, coset lifting, and greedy subgroup rank growth (`grow_rank`).
 
 ## Main definitions
 
@@ -60,16 +60,9 @@ variable {G : Type*} [AddCommGroup G] [Fintype G] [DecidableEq G]
 
 omit [Fintype G] in
 /-- Shifting by zero loses no points of `A`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem loss_zero (A : Finset G) : loss A 0 = 0 := by
   simp [loss]
-
-omit [Fintype G] in
-/-- Every shift loses at most `#A` points of `A`. -/
-theorem loss_le_card (A : Finset G) (g : G) : loss A g ≤ #A :=
-  card_filter_le _ _
-
-scoped grind_pattern loss_le_card => loss A g
 
 /-- Sum of holes at `i` plus `#A + #B` is bounded by `|G| + reps A B i`. -/
 theorem holes_bound (A B : Finset G) (i : G) :
@@ -129,23 +122,22 @@ theorem total_reps (A B D : Finset G) (r : ℕ) (hab : Deg A B D r) :
     (card_filter (fun z => z - a ∈ B) D).symm ▸ row_count A B D r hab a ha
 
 /-- At least half the labels in `D` have pairwise differences with small shift loss on `A`. -/
-theorem many_small_shifts (A B D : Finset G) (r : ℕ) (hr : 0 < r) (ha : 0 < #A)
+theorem many_small_shifts (A B D : Finset G) (r : ℕ)
     (h : Fintype.card G ≤ #A + #B) (hab : Deg A B D r) :
     ∃ S ⊆ D, #D ≤ 2 * #S ∧ ∀ i ∈ S, ∀ j ∈ S, #D * loss A (i - j) ≤ 4 * (r * #A) := by
   let S := {z ∈ D | #D * reps A B z ≤ 2 * (r * #A)}
   refine ⟨S, filter_subset _ _, ?_, fun i hi j hj => ?_⟩
-  · have hs := (D \ S).card_nsmul_le_sum (fun z => #D * reps A B z) (2 * (r * #A)) fun z hz => by
-      simp only [S, mem_sdiff, mem_filter, not_and, not_le] at hz
-      exact (hz.2 hz.1).le
-    rw [smul_eq_mul, ← mul_assoc, ← mul_sum] at hs
+  · have hs := (D \ S).card_nsmul_le_sum (fun z => #D * reps A B z) (2 * (r * #A) + 1)
+      fun z hz => by
+        simp only [S, mem_sdiff, mem_filter, not_and, not_le] at hz
+        exact hz.2 hz.1
+    rw [smul_eq_mul, ← mul_sum] at hs
     have hb := hs.trans (Nat.mul_le_mul_left _
       ((sum_le_sum_of_subset sdiff_subset).trans (total_reps A B D r hab)))
     have hcard := card_sdiff_add_card_eq_card (show S ⊆ D from filter_subset _ _)
-    nlinarith only [hb, hcard, Nat.mul_pos hr ha]
+    nlinarith only [hb, hcard, Nat.zero_le (r * #A)]
   · have he := Nat.mul_le_mul_left #D (shift_loss A B h i j)
-    have := (mem_filter.mp hi).2
-    have := (mem_filter.mp hj).2
-    linarith only [he, this, (mem_filter.mp hi).2]
+    linarith only [he, (mem_filter.mp hi).2, (mem_filter.mp hj).2]
 
 omit [Fintype G] in
 /-- Subadditivity of shift loss under group addition. -/
@@ -191,7 +183,7 @@ theorem few_shifts [Finite G] (A U : Finset G) (ha : 0 < #A)
     simpa only [← mul_sum, sum_const, smul_eq_mul] using sum_le_sum fun g hg => hu g hg
   have h2 : ∑ g ∈ univ \ U, loss A g ≤ (Fintype.card G - #U) * #A := by
     simpa only [sum_const, smul_eq_mul, card_sdiff_of_subset (subset_univ U), card_univ] using
-      sum_le_sum (s := univ \ U) fun g _ => loss_le_card A g
+      sum_le_sum (s := univ \ U) fun g _ => (show loss A g ≤ #A from card_filter_le _ _)
   have ht : (∑ g ∈ univ \ U, loss A g) + ∑ g ∈ U, loss A g = #A * (Fintype.card G - #A) :=
     (sum_sdiff (subset_univ U)).trans (loss_total A)
   have hU := card_le_univ U
@@ -208,7 +200,7 @@ variable (H : AddSubgroup G) [Fintype H]
 
 omit [Fintype G] in
 /-- Membership characterization for a subgroup coset slice. -/
-@[simp, scoped grind =]
+@[simp]
 theorem mem_slice {A : Finset G} {x : G} {u : H} : u ∈ slice H A x ↔ x + (u : G) ∈ A := by
   simp [slice]
 
@@ -232,8 +224,6 @@ omit [Fintype G] in
 theorem slice_card_le (A : Finset G) (x : G) : #(slice H A x) ≤ #A :=
   card_le_card_of_injOn (fun u : H => x + (u : G)) (fun _ hu => (mem_slice H).mp hu)
     (fun _ _ _ _ e => Subtype.ext (add_left_cancel e))
-
-scoped grind_pattern slice_card_le => slice H A x
 
 omit [Fintype G] in
 /-- Slicing into paired cosets preserves the row-degree bound `Deg`. -/
@@ -296,8 +286,7 @@ theorem deg_subset {A B S D : Finset G} {r : ℕ} (hab : Deg A B D r) (hs : S �
     (hab a ha)
 
 omit [Fintype G] [DecidableEq G] in
-/-- A strictly larger subgroup has at least twice the cardinality. -/
-theorem double_card [Finite G] {H K : AddSubgroup G} (hK : H < K) :
+private theorem double_card [Finite G] {H K : AddSubgroup G} (hK : H < K) :
     2 * Nat.card H ≤ Nat.card K := by
   have := Nat.le_of_dvd (Nat.sub_pos_of_lt (AddSubgroup.card_lt_of_lt hK))
     (Nat.dvd_sub (AddSubgroup.card_dvd_of_le hK.le) (dvd_refl _))

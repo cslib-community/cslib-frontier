@@ -422,7 +422,7 @@ private theorem compress (A B D : Finset G) (r C : ℕ)
     have := (holes_lt A B h z).trans_le ((single_le_sum (f := reps A B)
       (fun _ _ => Nat.zero_le _) hz).trans (total_reps A B D r hab))
     exact Nat.pos_of_mul_pos_right ((Nat.zero_le _).trans_lt this)
-  obtain ⟨S, hs, hl, hshift⟩ := many_small_shifts A B D r hr ha h.le hab
+  obtain ⟨S, hs, hl, hshift⟩ := many_small_shifts A B D r h.le hab
   have hlarge := many_labels r #A #D (by
       have := labels_le A B D r h.le hab ha
       omega)
@@ -569,7 +569,7 @@ private theorem critical_step (A B D : Finset G) (r : ℕ)
   have hp := card_pos.mpr ⟨a, ha⟩
   have hle := labels_le A B D r h hab hp
   have hlarge := many_labels r #A #D (by omega) (by nlinarith only [hb])
-  obtain ⟨S, hs, hc, hl⟩ := many_small_shifts A B D r hr hp h hab
+  obtain ⟨S, hs, hc, hl⟩ := many_small_shifts A B D r h hab
   obtain ⟨P, L, hP, hsize, hg, hL⟩ :=
     bounded_pack A B D S r 4096 (by decide) hp h (deg_subset hab hs) (deg_subset hba hs)
       hr hlarge hc hl hb

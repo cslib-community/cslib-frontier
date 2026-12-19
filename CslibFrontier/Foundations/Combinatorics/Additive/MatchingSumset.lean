@@ -29,6 +29,14 @@ infrastructure in `MatchingSumset.Core`.
   equality.
 * `Cslib.haar_stability`: stability below the critical size threshold for bounded exponent.
 
+These are original results. Lev's Theorem 3 [Lev2000] and Grynkiewicz–Wang's
+Theorem 3.2 [GrynkiewiczWang2026] give square-root estimates for matchings.
+Duan–Ouyang–Wang [DuanOuyangWang2026, Theorem 1.1(i)] give a cube-root bound
+in prime order, allowing bounded degrees and equality in the size condition.
+`Cslib.matching_sumset_cube`, `Cslib.haar_degree_cube`, and
+`Cslib.haar_degree_bound` use strict excess. At equality, taking both sets to
+be the same index-two subgroup can leave half the group uncovered.
+
 ## References
 
 * [V. F. Lev, *Restricted Set Addition in Groups, II. A Generalization of the Erdős–Heilbronn

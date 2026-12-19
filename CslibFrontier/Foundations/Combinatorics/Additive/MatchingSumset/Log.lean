@@ -153,7 +153,7 @@ private theorem start_rank (A B D : Finset G) (q r k p c : ℕ) (hq : 0 < q)
   rcases hc with ⟨rfl, rfl⟩ | ⟨hpr, rfl⟩
   · exact ⟨⊥, 0, by simp, fun g hg => by simp [AddSubgroup.mem_bot.mp hg], by omega⟩
   subst p
-  obtain ⟨S, _, hs, hl⟩ := many_small_shifts A B D r hr ha h hab
+  obtain ⟨S, _, hs, hl⟩ := many_small_shifts A B D r h hab
   let b := 4 * (r * #A) / #D
   have hcost : ∀ x ∈ S - S, loss A x ≤ b := fun x hx => by
     obtain ⟨u, hu, v, hv, rfl⟩ := mem_sub.mp hx
