@@ -944,15 +944,6 @@ theorem toFinset_timeDB_eq_docs_evalDatabase {W Id : Type} [DecidableEq W] [Deci
             exact ⟨e, ⟨he, hne⟩, rfl⟩
       · cases kind <;> simp [← ih, timeDB, trackHistory, Ne.symm hw]
 
-/-- Forward-private update leakage exposing only `(kind, docId)`. -/
-@[ext]
-structure ForwardUpdateLeakage (Id : Type) where
-  /-- Kind of update (`add` or `del`). -/
-  kind : UpdateKind
-  /-- Document identifier modified by the update. -/
-  docId : Id
-  deriving DecidableEq, Repr
-
 /-- Type I backward-privacy search leakage ([BostMinaudOhrimenko2017]): active `(timestamp, docId)`
 pairs `TimeDB(w)` and total update count `a_w`. -/
 @[ext]

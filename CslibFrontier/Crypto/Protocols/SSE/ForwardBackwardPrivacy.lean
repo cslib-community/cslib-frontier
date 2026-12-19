@@ -7,40 +7,32 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Concrete
 public import CslibFrontier.Crypto.Protocols.SSE.CounterConstruction
 
-import CslibFrontier.Probability.PMF.UniformPi
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# Forward/Backward-Private SSE Witnesses and Unified ORAM Access Obliviousness
+# Forward- and Backward-Private Dynamic SSE Separations and Witnesses
 
 Top-level hub for dynamic forward- and backward-private Searchable Symmetric Encryption
 (re-exporting `CslibFrontier.Crypto.Protocols.SSE.Core` and
 `CslibFrontier.Crypto.Protocols.SSE.CounterConstruction`), paired with:
 1. Checked file-injection attack separation against naive deterministic-token dynamic SSE
    (`naiveDetSSE`, `fileInjectionSameAdv`, `fileInjectionDiffAdv`; [ZhangKatzPapamanthou2016],
-   [Bost2016]) and a checked non-vacuity witness for `counterIdealSSE`.
-2. A unified scheme-parametric `ORAMAccessScheme` access-pattern obliviousness framework
-   (`AdaptiveSchedule`, `ORAMAdversary`, `oramAccessGameLeft`, `oramAccessGameRight`,
-   `AccessPatternOblivious`) connecting directly to `Cslib.Crypto.Protocols.ORAM.PathORAM`
-   ([StefanovEtAl2013], [StefanovEtAl2018]), together with a checked advantage-`1` negative attack
-   witness on direct-access RAM (`directAccessRAMScheme`) and a checked non-vacuity witness for
-   Path ORAM.
+   [Bost2016]).
+2. Checked game-level backward-privacy separation showing forward-private `counterIdealSSE` fails
+   even Type-III backward privacy (`deletedDocAdversary`,
+   `not_lAdaptiveSecure_bpIII_counterIdealSSE`; [BostMinaudOhrimenko2017]).
+3. Concrete checked non-vacuity witnesses for `counterIdealSSE` and `counterPRFSSE`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.SSE.NaiveDetUpdateMsg`, `NaiveDetSearchMsg`, `NaiveDetServerState`,
   `naiveDetSSE`, `fileInjectionAdversary`, `fileInjectionSameAdv`, `fileInjectionDiffAdv`:
   deterministic-token dynamic SSE and concrete file-injection adversaries.
-* `Cslib.Crypto.Protocols.ORAM.AdaptiveSchedule`, `ORAMStepOut`, `ORAMRunOut`, `ORAMAccessScheme`,
-  `evalMemAdaptive`, `ORAMAccessScheme.IsCorrect`, `ORAMAdversary`, `oramAccessGameLeft`,
-  `oramAccessGameRight`, `AccessPatternObliviousWithError`, `AccessPatternOblivious`: unified
-  scheme-level ORAM correctness and adaptive/non-adaptive access-pattern obliviousness.
-* `Cslib.Crypto.Protocols.ORAM.pathORAMAccessScheme`: `PathORAM` wrapped into `ORAMAccessScheme`.
-* `Cslib.Crypto.Protocols.ORAM.directAccessRAMScheme`, `directAccessAdversary`: naive direct-access
-  RAM and its single-step distinguisher.
+* `Cslib.Crypto.Protocols.SSE.deletedDocAdversary`: three-step deleted-document recovery adversary
+  against counter-based dynamic SSE.
 
 ## Main results
 
@@ -52,31 +44,24 @@ Top-level hub for dynamic forward- and backward-private Searchable Symmetric Enc
   `Cslib.Crypto.Protocols.SSE.not_lAdaptiveSecureWithError_naiveDetSSE`: exact advantage-`1`
   real-world file-injection separation, exact sum `= 1` / max `≥ 1/2` against every forward-private
   simulator, and refutations of `ForwardPrivate` and `LAdaptiveSecureWithError` for `naiveDetSSE`.
-* `Cslib.Crypto.Protocols.SSE.deletedDocAdversary`,
-  `Cslib.Crypto.Protocols.SSE.counterIdealSSE_deletedDoc_real_advantage`,
+* `Cslib.Crypto.Protocols.SSE.counterIdealSSE_deletedDoc_real_advantage`,
   `Cslib.Crypto.Protocols.SSE.counterIdealSSE_bpIII_sum_advantage`,
   `Cslib.Crypto.Protocols.SSE.not_lAdaptiveSecure_bpIII_counterIdealSSE`: game-level separation
   showing forward-private `counterIdealSSE` is not even Type-III backward-private.
+
+## Checked witnesses
+
 * `Cslib.Crypto.Protocols.SSE.counterIdealSSE_nonvacuity_witness`,
-  `Cslib.Crypto.Protocols.SSE.counterPRFSSE_nonvacuity_witness`: concrete checked non-vacuity
-  witnesses for ideal and PRF-instantiated counter dynamic SSE.
-* `Cslib.Crypto.Protocols.ORAM.pathORAMAccessScheme_correct`,
-  `Cslib.Crypto.Protocols.ORAM.pathORAMAccessScheme_advantage_eq_zero`,
-  `Cslib.Crypto.Protocols.ORAM.pathORAMAccessScheme_accessPatternOblivious`,
-  `Cslib.Crypto.Protocols.ORAM.pathORAMAccessScheme_stash_overflow_bound`: exact correctness, exact
-  `Game.advantage = 0` adaptive/non-adaptive access-pattern obliviousness, and stash-overflow bound
-  `42 * (3 / 5) ^ R` for Path ORAM in the unified framework.
-* `Cslib.Crypto.Protocols.ORAM.directAccessRAMScheme_correct`,
-  `Cslib.Crypto.Protocols.ORAM.directAccessRAM_advantage_eq_one`,
-  `Cslib.Crypto.Protocols.ORAM.not_accessPatternOblivious_directAccessRAM`,
-  `Cslib.Crypto.Protocols.ORAM.pathORAMAccessScheme_nonvacuity_witness`: checked advantage-`1`
-  negative attack witness for direct-access RAM and concrete Path ORAM non-vacuity witness.
+  `Cslib.Crypto.Protocols.SSE.counterPRFSSE_nonvacuity_witness`: concrete non-vacuity witnesses
+  for ideal and PRF-instantiated counter dynamic SSE.
 
 ## Scope
 
-* `pathORAMAccessScheme` wraps the pre-populated leaf-index-only Path ORAM model of
-  `Cslib.Crypto.Protocols.ORAM.PathORAM` (unencrypted, unpadded buckets; pre-populated
-  `initPathORAMState`) and exposes accessed leaf indices in `Fin (2 ^ L)`.
+* `counterPRFSSE_nonvacuity_witness` instantiates the finite-PRF key space with the full function
+  space `Key := (Bool × Fin 4) → Fin 16 × (ZMod 2 × ZMod 2)` and `F := id` so the computationally
+  unbounded query-bounded PRF premise holds at `ε = 0` (short-key PRFs cannot satisfy the
+  time-unbounded premise once `q * log |Tag × Mask| > log |Key|`; uniform PPT machine-time
+  certification is tracked in `#5293`).
 
 ## References
 
@@ -88,12 +73,6 @@ Top-level hub for dynamic forward- and backward-private Searchable Symmetric Enc
 * [ZhangKatzPapamanthou2016] Yupeng Zhang, Jonathan Katz, and Charalampos Papamanthou, *All Your
   Queries Are Belong to Us: The Power of File-Injection Attacks on Searchable Encryption*, USENIX
   Security 2016.
-* [StefanovEtAl2013] Emil Stefanov, Marten van Dijk, Elaine Shi, Christopher W. Fletcher, Ling Ren,
-  Xiangyao Yu, and Srinivas Devadas, *Path ORAM: An Extremely Simple Oblivious RAM Protocol*, ACM
-  CCS 2013.
-* [StefanovEtAl2018] Emil Stefanov, Marten van Dijk, Elaine Shi, T.-H. Hubert Chan, Christopher W.
-  Fletcher, Ling Ren, Xiangyao Yu, and Srinivas Devadas, *Path ORAM: An Extremely Simple Oblivious
-  RAM Protocol*, J. ACM 65(4), 2018.
 -/
 
 public section
@@ -516,8 +495,10 @@ theorem counterIdealSSE_nonvacuity_witness :
     counterIdealSSE_correct_of_numUpdates_le_one (W := Bool) (Tag := Fin 16) (zmodPayloadCodec 2)
       (by simp)⟩
 
-/-- **Checked non-vacuity witness for `counterPRFSSE`**: instantiating the PRF key space with all
-functions `F := id : ((Bool × Fin 4) → Fin 16 × (ZMod 2 × ZMod 2)) → _` (exact PRF error `ε = 0`)
+/-- **Checked non-vacuity witness for `counterPRFSSE`**: instantiating the PRF key space with the
+full function space `Key := (Bool × Fin 4) → Fin 16 × (ZMod 2 × ZMod 2)` and `F := id` (so the
+computationally unbounded query-bounded PRF premise holds at exact error `ε = 0`; short-key PRFs
+cannot satisfy the time-unbounded premise once `q * log |Tag × Mask| > log |Key|`, see `#5293`)
 yields both `Game.advantage < 1` via `counterPRFSSE_advantage_le_of_prf_queryBound` and correctness
 failure probability `< 1` via `counterPRFSSE_correctness_failure_le_of_prf_queryBound`. -/
 theorem counterPRFSSE_nonvacuity_witness :
@@ -543,522 +524,3 @@ theorem counterPRFSSE_nonvacuity_witness :
     exact lt_of_le_of_lt hle (by norm_num [numUpdates])
 
 end Cslib.Crypto.Protocols.SSE
-
-/-! ### Unified ORAM Access-Pattern Obliviousness Game Connecting Path ORAM -/
-
-namespace Cslib.Crypto.Protocols.ORAM
-
-open Cslib.Crypto Cslib.Probability
-open Cslib.Crypto.Protocols.ORAM.PathORAM
-open scoped NNReal
-
-/-- Deterministic adaptive `q`-step logical ORAM operation schedule over `N` logical blocks and
-arbitrary physical access alphabet `Phys`: step `k` chooses the next logical read/write operation
-from the `k` prior physical accesses and `k` prior logical return values. -/
-abbrev AdaptiveSchedule (N q : ℕ) (Val Phys : Type*) :=
-  (k : Fin q) → (Fin k.val → Phys) → (Fin k.val → Val) → ORAMOp N Val
-
-/-- Residual `q`-step adaptive schedule after observing physical access `p₀` and logical return
-value `out₀`. -/
-@[expose] def AdaptiveSchedule.tail {N q : ℕ} {Val Phys : Type*}
-    (sched : AdaptiveSchedule N (q + 1) Val Phys) (p₀ : Phys) (out₀ : Val) :
-    AdaptiveSchedule N q Val Phys :=
-  fun j ps outs => sched j.succ (Fin.cons p₀ ps) (Fin.cons out₀ outs)
-
-/-- Evaluation equation for `AdaptiveSchedule.tail`. -/
-@[simp, scoped grind =]
-theorem AdaptiveSchedule.tail_apply {N q : ℕ} {Val Phys : Type*}
-    (sched : AdaptiveSchedule N (q + 1) Val Phys) (p₀ : Phys) (out₀ : Val)
-    (j : Fin q) (ps : Fin j.val → Phys) (outs : Fin j.val → Val) :
-    sched.tail p₀ out₀ j ps outs = sched j.succ (Fin.cons p₀ ps) (Fin.cons out₀ outs) := rfl
-
-/-- Embed a fixed non-adaptive operation sequence `ops` into `AdaptiveSchedule`. -/
-@[expose] def AdaptiveSchedule.ofNonAdaptive {N q : ℕ} {Val Phys : Type*}
-    (ops : Fin q → ORAMOp N Val) : AdaptiveSchedule N q Val Phys :=
-  fun k _ _ => ops k
-
-/-- Evaluation equation for `AdaptiveSchedule.ofNonAdaptive`. -/
-@[simp, scoped grind =]
-theorem AdaptiveSchedule.ofNonAdaptive_apply {N q : ℕ} {Val Phys : Type*}
-    (ops : Fin q → ORAMOp N Val) (k : Fin q) (ps : Fin k.val → Phys) (outs : Fin k.val → Val) :
-    AdaptiveSchedule.ofNonAdaptive ops k ps outs = ops k := rfl
-
-/-- Single-step output of an `ORAMAccessScheme`: server-visible physical access, client logical
-return value, and next internal state. -/
-structure ORAMStepOut (State Val Phys : Type*) where
-  /-- Physical access observed by the server at this step. -/
-  physAccess : Phys
-  /-- Logical block value returned to the client before any write takes effect. -/
-  outVal : Val
-  /-- Updated internal ORAM state. -/
-  nextState : State
-
-/-- Multi-step execution output of an `ORAMAccessScheme`: physical access transcript and logical
-return values. -/
-@[ext]
-structure ORAMRunOut (q : ℕ) (Val Phys : Type*) where
-  /-- Physical access observed by the server at each step. -/
-  accesses : Fin q → Phys
-  /-- Logical value returned to the client at each step. -/
-  outputs : Fin q → Val
-
-/-- Generic stateful ORAM access scheme over `N` logical blocks of type `Val` with server-visible
-physical access alphabet `Phys`. -/
-structure ORAMAccessScheme (N : ℕ) (Val Phys : Type*) where
-  /-- Combined client and server internal state type. -/
-  State : Type*
-  /-- Randomized initialization from an initial logical memory `mem₀ : Fin N → Val`. -/
-  init : (Fin N → Val) → PMF State
-  /-- Randomized single-step execution of a logical read/write operation. -/
-  step : State → ORAMOp N Val → PMF (ORAMStepOut State Val Phys)
-
-/-- Run `q` adaptive ORAM steps starting from internal state `st`. -/
-@[expose] noncomputable def ORAMAccessScheme.runAdaptiveFrom {N : ℕ} {Val Phys : Type*}
-    (S : ORAMAccessScheme N Val Phys) :
-    ∀ {q : ℕ}, S.State → AdaptiveSchedule N q Val Phys → PMF (ORAMRunOut q Val Phys)
-  | 0, _, _ => PMF.pure ⟨Fin.elim0, Fin.elim0⟩
-  | _ + 1, st, sched =>
-    let op₀ := sched 0 Fin.elim0 Fin.elim0
-    (S.step st op₀).bind fun out₀ =>
-      (S.runAdaptiveFrom out₀.nextState (sched.tail out₀.physAccess out₀.outVal)).map fun rest =>
-        ⟨Fin.cons out₀.physAccess rest.accesses, Fin.cons out₀.outVal rest.outputs⟩
-
-/-- Run `q` adaptive ORAM steps from initial logical memory `mem₀`. -/
-@[expose] noncomputable def ORAMAccessScheme.runAdaptive {N q : ℕ} {Val Phys : Type*}
-    (S : ORAMAccessScheme N Val Phys) (mem₀ : Fin N → Val)
-    (sched : AdaptiveSchedule N q Val Phys) : PMF (ORAMRunOut q Val Phys) :=
-  (S.init mem₀).bind fun st₀ => S.runAdaptiveFrom st₀ sched
-
-/-- Run `q` non-adaptive ORAM steps from initial logical memory `mem₀`. -/
-@[expose] noncomputable def ORAMAccessScheme.runNonAdaptive {N q : ℕ} {Val Phys : Type*}
-    (S : ORAMAccessScheme N Val Phys) (mem₀ : Fin N → Val) (ops : Fin q → ORAMOp N Val) :
-    PMF (ORAMRunOut q Val Phys) :=
-  S.runAdaptive mem₀ (AdaptiveSchedule.ofNonAdaptive ops)
-
-/-- Distribution of the `q`-step physical access transcript under an adaptive schedule. -/
-@[expose] noncomputable def ORAMAccessScheme.accessDistAdaptive {N q : ℕ} {Val Phys : Type*}
-    (S : ORAMAccessScheme N Val Phys) (mem₀ : Fin N → Val)
-    (sched : AdaptiveSchedule N q Val Phys) : PMF (Fin q → Phys) :=
-  (S.runAdaptive mem₀ sched).map ORAMRunOut.accesses
-
-/-- Distribution of the `q`-step physical access transcript under a fixed non-adaptive operation
-sequence. -/
-@[expose] noncomputable def ORAMAccessScheme.accessDistNonAdaptive {N q : ℕ} {Val Phys : Type*}
-    (S : ORAMAccessScheme N Val Phys) (mem₀ : Fin N → Val) (ops : Fin q → ORAMOp N Val) :
-    PMF (Fin q → Phys) :=
-  (S.runNonAdaptive mem₀ ops).map ORAMRunOut.accesses
-
-/-- Sequential logical memory evaluation of an adaptive schedule conditioned on a physical access
-transcript `ps`. -/
-@[expose] def evalMemAdaptive {N : ℕ} {Val Phys : Type*} :
-    ∀ {q : ℕ}, (Fin N → Val) → AdaptiveSchedule N q Val Phys → (Fin q → Phys) → EvalResult N q Val
-  | 0, mem, _, _ => ⟨Fin.elim0, mem⟩
-  | _ + 1, mem, sched, ps =>
-    let op₀ := sched 0 Fin.elim0 Fin.elim0
-    let out₀ := mem op₀.addr
-    let mem₁ := Function.update mem op₀.addr (op₀.writeVal.getD out₀)
-    let rest := evalMemAdaptive mem₁ (sched.tail (ps 0) out₀) (fun i => ps i.succ)
-    ⟨Fin.cons out₀ rest.outputs, rest.finalMem⟩
-
-/-- On a non-adaptive schedule, `evalMemAdaptive` coincides with `PathORAM.evalMem`. -/
-@[simp, scoped grind =]
-theorem evalMemAdaptive_ofNonAdaptive {N q : ℕ} {Val Phys : Type*}
-    (mem : Fin N → Val) (ops : Fin q → ORAMOp N Val) (ps : Fin q → Phys) :
-    evalMemAdaptive mem (AdaptiveSchedule.ofNonAdaptive ops) ps = evalMem mem ops := by
-  induction q generalizing mem with
-  | zero => rfl
-  | succ q ih =>
-    simp only [evalMemAdaptive, evalMem, AdaptiveSchedule.ofNonAdaptive]
-    have htail : AdaptiveSchedule.tail (AdaptiveSchedule.ofNonAdaptive (Phys := Phys) ops)
-        (ps 0) (mem (ops 0).addr) =
-        AdaptiveSchedule.ofNonAdaptive (fun i => ops i.succ) := rfl
-    rw [htail, ih]
-
-/-- Adaptive functional correctness of an `ORAMAccessScheme`: every execution in the support of
-`S.runAdaptive mem₀ sched` returns the exact sequential memory outputs of `evalMemAdaptive`. -/
-@[expose] def ORAMAccessScheme.IsCorrect {N : ℕ} {Val Phys : Type*}
-    (S : ORAMAccessScheme N Val Phys) : Prop :=
-  ∀ {q : ℕ} (mem₀ : Fin N → Val) (sched : AdaptiveSchedule N q Val Phys),
-    ∀ out ∈ (S.runAdaptive mem₀ sched).support,
-      out.outputs = (evalMemAdaptive mem₀ sched out.accesses).outputs
-
-/-- Adaptive correctness specializes to exact non-adaptive correctness against
-`PathORAM.evalMem`. -/
-theorem ORAMAccessScheme.IsCorrect.nonAdaptive {N q : ℕ} {Val Phys : Type*}
-    {S : ORAMAccessScheme N Val Phys} (hcorr : S.IsCorrect) (mem₀ : Fin N → Val)
-    (ops : Fin q → ORAMOp N Val) {out : ORAMRunOut q Val Phys}
-    (hout : out ∈ (S.runNonAdaptive mem₀ ops).support) :
-    out.outputs = (evalMem mem₀ ops).outputs := by
-  simpa using hcorr mem₀ (AdaptiveSchedule.ofNonAdaptive ops) out hout
-
-/-- Unified ORAM access-pattern obliviousness adversary choosing two initial memories, two
-equal-length adaptive operation schedules, and a randomized Boolean distinguisher on the `q`-step
-physical access transcript. -/
-structure ORAMAdversary (N q : ℕ) (Val Phys : Type*) where
-  /-- Initial logical memory in the left experiment. -/
-  mem₀ : Fin N → Val
-  /-- Initial logical memory in the right experiment. -/
-  mem₁ : Fin N → Val
-  /-- Adaptive `q`-step logical operation schedule in the left experiment. -/
-  sched₀ : AdaptiveSchedule N q Val Phys
-  /-- Adaptive `q`-step logical operation schedule in the right experiment. -/
-  sched₁ : AdaptiveSchedule N q Val Phys
-  /-- Randomized Boolean distinguisher observing only the `q`-step physical access transcript. -/
-  distinguish : (Fin q → Phys) → Game
-
-/-- Construct a non-adaptive `ORAMAdversary` from two equal-length operation sequences `ops₀`,
-`ops₁`. -/
-@[expose] def ORAMAdversary.ofNonAdaptive {N q : ℕ} {Val Phys : Type*}
-    (mem₀ mem₁ : Fin N → Val) (ops₀ ops₁ : Fin q → ORAMOp N Val)
-    (distinguish : (Fin q → Phys) → Game) : ORAMAdversary N q Val Phys where
-  mem₀ := mem₀
-  mem₁ := mem₁
-  sched₀ := AdaptiveSchedule.ofNonAdaptive ops₀
-  sched₁ := AdaptiveSchedule.ofNonAdaptive ops₁
-  distinguish := distinguish
-
-/-- Left experiment of the unified ORAM access-pattern obliviousness game. -/
-@[expose] noncomputable def oramAccessGameLeft {N q : ℕ} {Val Phys : Type*}
-    (S : ORAMAccessScheme N Val Phys) (A : ORAMAdversary N q Val Phys) : Game :=
-  (S.accessDistAdaptive A.mem₀ A.sched₀).bind A.distinguish
-
-/-- Right experiment of the unified ORAM access-pattern obliviousness game. -/
-@[expose] noncomputable def oramAccessGameRight {N q : ℕ} {Val Phys : Type*}
-    (S : ORAMAccessScheme N Val Phys) (A : ORAMAdversary N q Val Phys) : Game :=
-  (S.accessDistAdaptive A.mem₁ A.sched₁).bind A.distinguish
-
-/-- Concrete access-pattern obliviousness with error schedule `ε : ℕ → ℝ≥0`. -/
-@[expose] def AccessPatternObliviousWithError {N q : ℕ → ℕ} {Val : Type*} {Phys : ℕ → Type*}
-    (S : ∀ n, ORAMAccessScheme (N n) Val (Phys n))
-    (Admissible : (∀ n, ORAMAdversary (N n) (q n) Val (Phys n)) → Prop)
-    (ε : ℕ → ℝ≥0) : Prop :=
-  Game.IndistinguishableWithError
-    (fun A n => oramAccessGameLeft (S n) (A n))
-    (fun A n => oramAccessGameRight (S n) (A n))
-    Admissible ε
-
-/-- Asymptotic access-pattern obliviousness: left and right physical-access games are
-`Game.Indistinguishable` against every admissible adversary family. -/
-@[expose] def AccessPatternOblivious {N q : ℕ → ℕ} {Val : Type*} {Phys : ℕ → Type*}
-    (S : ∀ n, ORAMAccessScheme (N n) Val (Phys n))
-    (Admissible : (∀ n, ORAMAdversary (N n) (q n) Val (Phys n)) → Prop) : Prop :=
-  Game.Indistinguishable
-    (fun A n => oramAccessGameLeft (S n) (A n))
-    (fun A n => oramAccessGameRight (S n) (A n))
-    Admissible
-
-/-! ### Path ORAM Instantiation of `ORAMAccessScheme` -/
-
-/-- Wrap capacity-`Z`, depth-`L`, `N`-block `PathORAM` (`initPathORAMState`, `pathORAMStep`) into
-the unified `ORAMAccessScheme` interface with physical access alphabet `Fin (2 ^ L)`. -/
-@[expose] noncomputable def pathORAMAccessScheme (L N Z : ℕ) {Val : Type*} [Inhabited Val] :
-    ORAMAccessScheme N Val (Fin (2 ^ L)) where
-  State := PathORAMState L N Val
-  init mem₀ :=
-    (PMF.uniformOfFintype (Fin N → Fin (2 ^ L))).map fun pm₀ => initPathORAMState Z pm₀ mem₀
-  step st op :=
-    (PMF.uniformOfFintype (Fin (2 ^ L))).map fun newLeaf =>
-      let res := pathORAMStep Z st op newLeaf
-      ⟨st.posMap op.addr, res.outVal, res.state⟩
-
-private lemma evalMemAdaptive_eq_adaptiveEvalMem {L N q : ℕ} {Val : Type*}
-    (mem : Fin N → Val) (sched : AdaptiveSchedule N q Val (Fin (2 ^ L)))
-    (ps : Fin q → Fin (2 ^ L)) :
-    evalMemAdaptive mem sched ps = adaptiveEvalMem mem sched ps := by
-  induction q generalizing mem with
-  | zero => rfl
-  | succ q ih =>
-    simp only [evalMemAdaptive, adaptiveEvalMem]
-    have htail : sched.tail (ps 0) (mem (sched 0 Fin.elim0 Fin.elim0).addr) =
-        AdaptiveORAMSchedule.tail sched (ps 0) (mem (sched 0 Fin.elim0 Fin.elim0).addr) := rfl
-    rw [htail, ih]
-
-private lemma pathORAMAccessScheme_runAdaptiveFrom_eq {L N Z q : ℕ} {Val : Type*} [Inhabited Val]
-    (st : PathORAMState L N Val) (sched : AdaptiveSchedule N q Val (Fin (2 ^ L))) :
-    (pathORAMAccessScheme L N Z).runAdaptiveFrom st sched =
-      (PMF.uniformOfFintype (Fin q → Fin (2 ^ L))).map fun fresh =>
-        let res := adaptiveORAMRun (some Z) st sched fresh
-        ⟨res.accesses, res.outputs⟩ := by
-  induction q generalizing st with
-  | zero =>
-    dsimp only [ORAMAccessScheme.runAdaptiveFrom]
-    exact (PMF.map_const _ _).symm
-  | succ q ih =>
-    have hstep : ∀ op, (pathORAMAccessScheme L N Z).step st op =
-        (PMF.uniformOfFintype (Fin (2 ^ L))).map fun newLeaf =>
-          let res := pathORAMStep Z st op newLeaf
-          ⟨st.posMap op.addr, res.outVal, res.state⟩ := fun _ => rfl
-    simp only [ORAMAccessScheme.runAdaptiveFrom, hstep, PMF.bind_map]
-    rw [Probability.PMF.uniformOfFintype_fin_succ, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun newLeaf => ?_)
-    dsimp only [Function.comp_def]
-    rw [ih, PMF.map_comp, PMF.map_comp]
-    refine congrArg (fun g => PMF.map g _) (funext fun fresh => ?_)
-    simp only [Function.comp_apply, ORAMRunOut.mk.injEq]
-    exact ⟨rfl, rfl⟩
-
-/-- `pathORAMAccessScheme.runAdaptive` matches `adaptiveORAMRun` over a uniform initial position
-map and independent uniform fresh leaves. -/
-theorem pathORAMAccessScheme_runAdaptive_eq {L N Z q : ℕ} {Val : Type*} [Inhabited Val]
-    (mem₀ : Fin N → Val) (sched : AdaptiveSchedule N q Val (Fin (2 ^ L))) :
-    (pathORAMAccessScheme L N Z).runAdaptive mem₀ sched =
-      (PMF.uniformOfFintype (Fin N → Fin (2 ^ L))).bind fun pm₀ =>
-        (PMF.uniformOfFintype (Fin q → Fin (2 ^ L))).map fun fresh =>
-          let res := adaptiveORAMRun (some Z) (initPathORAMState Z pm₀ mem₀) sched fresh
-          ⟨res.accesses, res.outputs⟩ := by
-  simp only [ORAMAccessScheme.runAdaptive, pathORAMAccessScheme, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun pm₀ => ?_)
-  exact pathORAMAccessScheme_runAdaptiveFrom_eq (initPathORAMState Z pm₀ mem₀) sched
-
-/-- **Exact functional correctness of `pathORAMAccessScheme`**: derived directly from
-`adaptiveORAMRun_correct_and_posMap` (and `pathORAM_correct` for non-adaptive schedules). -/
-theorem pathORAMAccessScheme_correct (L N Z : ℕ) {Val : Type*} [Inhabited Val] :
-    (pathORAMAccessScheme L N Z (Val := Val)).IsCorrect := by
-  intro q mem₀ sched out hout
-  rw [pathORAMAccessScheme_runAdaptive_eq, PMF.support_bind] at hout
-  simp only [Set.mem_iUnion, PMF.mem_support_map_iff] at hout
-  rcases hout with ⟨pm₀, -, fresh, -, rfl⟩
-  rw [evalMemAdaptive_eq_adaptiveEvalMem]
-  exact (adaptiveORAMRun_correct_and_posMap (initPathORAMState_invariant Z pm₀ mem₀) sched fresh).1
-
-/-- The adaptive physical access distribution of `pathORAMAccessScheme` is exact uniform on
-`Fin q → Fin (2 ^ L)`, connecting directly to `PathORAM.adaptiveAccessDist_eq_uniform` (and
-`adaptivePosMapTrace_pmf_eq`). -/
-theorem pathORAMAccessScheme_accessDistAdaptive_eq_uniform {L N Z q : ℕ} {Val : Type*}
-    [Inhabited Val] (mem₀ : Fin N → Val) (sched : AdaptiveSchedule N q Val (Fin (2 ^ L))) :
-    (pathORAMAccessScheme L N Z).accessDistAdaptive mem₀ sched =
-      PMF.uniformOfFintype (Fin q → Fin (2 ^ L)) := by
-  have heq : (pathORAMAccessScheme L N Z).accessDistAdaptive mem₀ sched =
-      adaptiveAccessDist Z mem₀ sched := by
-    simp only [ORAMAccessScheme.accessDistAdaptive, pathORAMAccessScheme_runAdaptive_eq,
-      adaptiveAccessDist, PMF.map_bind, PMF.map_comp]
-    rfl
-  rw [heq]
-  exact adaptiveAccessDist_eq_uniform Z mem₀ sched
-
-/-- **Exact `Game.advantage = 0` for Path ORAM in the unified access-pattern obliviousness game**
-(covering both adaptive and non-adaptive schedules). -/
-theorem pathORAMAccessScheme_advantage_eq_zero {L N Z q : ℕ} {Val : Type*} [Inhabited Val]
-    (A : ORAMAdversary N q Val (Fin (2 ^ L))) :
-    Game.advantage (oramAccessGameLeft (pathORAMAccessScheme L N Z) A)
-      (oramAccessGameRight (pathORAMAccessScheme L N Z) A) = 0 := by
-  simp [oramAccessGameLeft, oramAccessGameRight, pathORAMAccessScheme_accessDistAdaptive_eq_uniform]
-
-/-- **Concrete `0`-error access-pattern obliviousness of Path ORAM** in the unified framework. -/
-theorem pathORAMAccessScheme_accessPatternObliviousWithError {L N Z q : ℕ → ℕ} {Val : Type*}
-    [Inhabited Val]
-    (Admissible : (∀ n, ORAMAdversary (N n) (q n) Val (Fin (2 ^ L n))) → Prop) :
-    AccessPatternObliviousWithError
-      (fun n => pathORAMAccessScheme (L n) (N n) (Z n) (Val := Val)) Admissible (fun _ => 0) :=
-  fun A _ n => by simp [pathORAMAccessScheme_advantage_eq_zero]
-
-/-- **Asymptotic access-pattern obliviousness of Path ORAM** (`Game.Indistinguishable`) across
-arbitrary parameter families `L, N, Z, q : ℕ → ℕ` and any admissibility predicate. -/
-theorem pathORAMAccessScheme_accessPatternOblivious {L N Z q : ℕ → ℕ} {Val : Type*} [Inhabited Val]
-    (Admissible : (∀ n, ORAMAdversary (N n) (q n) Val (Fin (2 ^ L n))) → Prop) :
-    AccessPatternOblivious
-      (fun n => pathORAMAccessScheme (L n) (N n) (Z n) (Val := Val)) Admissible :=
-  (pathORAMAccessScheme_accessPatternObliviousWithError Admissible).indistinguishable
-    negligible_zero
-
-/-- Final state distribution after running `q` non-adaptive operations on an `ORAMAccessScheme`. -/
-@[expose] noncomputable def ORAMAccessScheme.finalStateDistFrom {N : ℕ} {Val Phys : Type*}
-    (S : ORAMAccessScheme N Val Phys) :
-    ∀ {q : ℕ}, S.State → (Fin q → ORAMOp N Val) → PMF S.State
-  | 0, st, _ => PMF.pure st
-  | _ + 1, st, ops =>
-    (S.step st (ops 0)).bind fun out => S.finalStateDistFrom out.nextState (fun i => ops i.succ)
-
-/-- Final state distribution after initializing `S` on `mem₀` and executing `ops`. -/
-@[expose] noncomputable def ORAMAccessScheme.finalStateDist {N q : ℕ} {Val Phys : Type*}
-    (S : ORAMAccessScheme N Val Phys) (mem₀ : Fin N → Val) (ops : Fin q → ORAMOp N Val) :
-    PMF S.State :=
-  (S.init mem₀).bind fun st₀ => S.finalStateDistFrom st₀ ops
-
-private lemma pathORAMAccessScheme_finalStateDistFrom_eq {L N Z q : ℕ} {Val : Type*} [Inhabited Val]
-    (st : PathORAMState L N Val) (ops : Fin q → ORAMOp N Val) :
-    (pathORAMAccessScheme L N Z).finalStateDistFrom st ops =
-      (PMF.uniformOfFintype (Fin q → Fin (2 ^ L))).map fun fresh =>
-        (oramRun (some Z) st ops fresh).finalState := by
-  induction q generalizing st with
-  | zero =>
-    dsimp only [ORAMAccessScheme.finalStateDistFrom]
-    exact (PMF.map_const _ _).symm
-  | succ q ih =>
-    have hstep : ∀ op, (pathORAMAccessScheme L N Z).step st op =
-        (PMF.uniformOfFintype (Fin (2 ^ L))).map fun newLeaf =>
-          let res := pathORAMStep Z st op newLeaf
-          ⟨st.posMap op.addr, res.outVal, res.state⟩ := fun _ => rfl
-    simp only [ORAMAccessScheme.finalStateDistFrom, hstep, PMF.bind_map]
-    rw [Probability.PMF.uniformOfFintype_fin_succ, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun newLeaf => ?_)
-    dsimp only [Function.comp_def]
-    rw [ih, PMF.map_comp]
-    refine congrArg (fun g => PMF.map g _) (funext fun fresh => ?_)
-    simp [oramRun, pathORAMStep]
-
-/-- The final state distribution of `pathORAMAccessScheme` coincides identically with
-`PathORAM.pathORAMRunDist`. -/
-theorem pathORAMAccessScheme_finalStateDist_eq_pathORAMRunDist {L N Z q : ℕ} {Val : Type*}
-    [Inhabited Val] (mem₀ : Fin N → Val) (ops : Fin q → ORAMOp N Val) :
-    (pathORAMAccessScheme L N Z).finalStateDist mem₀ ops =
-      pathORAMRunDist (L := L) Z mem₀ ops := by
-  simp only [ORAMAccessScheme.finalStateDist, pathORAMAccessScheme, pathORAMRunDist, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun pm₀ => ?_)
-  exact pathORAMAccessScheme_finalStateDistFrom_eq (initPathORAMState Z pm₀ mem₀) ops
-
-/-- **Stash-overflow reliability bound for `pathORAMAccessScheme`**: for `N ≤ 2 ^ L` and `5 ≤ Z`,
-after any sequence of `q` operations from `mem₀`, the final stash length exceeds `R` with real
-probability at most `42 * (3 / 5) ^ R` (connecting directly to `pathORAM_stash_overflow_bound`). -/
-theorem pathORAMAccessScheme_stash_overflow_bound {L N Z q : ℕ} {Val : Type*} [Inhabited Val]
-    (hN : N ≤ 2 ^ L) (hZ : 5 ≤ Z) (mem₀ : Fin N → Val)
-    (ops : Fin q → ORAMOp N Val) (R : ℕ) :
-    Pr[(pathORAMAccessScheme L N Z).finalStateDist mem₀ ops, {st | st.stash.length > R}] ≤
-      42 * (3 / 5 : ℝ) ^ R := by
-  rw [pathORAMAccessScheme_finalStateDist_eq_pathORAMRunDist]
-  exact pathORAM_stash_overflow_bound hN hZ mem₀ ops R
-
-/-! ### Checked ORAM Negative Attack Witness (Direct-Access RAM) and Non-Vacuity Witness -/
-
-/-- **Naive direct-access (non-oblivious) RAM**: stores logical memory directly and exposes the
-requested logical address `op.addr` as the physical access at every step. -/
-@[expose] noncomputable def directAccessRAMScheme (N : ℕ) (Val : Type*) :
-    ORAMAccessScheme N Val (Fin N) where
-  State := Fin N → Val
-  init mem₀ := PMF.pure mem₀
-  step mem op :=
-    let v := mem op.addr
-    PMF.pure ⟨op.addr, v, Function.update mem op.addr (op.writeVal.getD v)⟩
-
-private lemma directAccessRAMScheme_runAdaptiveFrom_eq {N q : ℕ} {Val : Type*}
-    (mem : Fin N → Val) (sched : AdaptiveSchedule N q Val (Fin N)) :
-    ∃ acc : Fin q → Fin N,
-      (directAccessRAMScheme N Val).runAdaptiveFrom mem sched =
-        PMF.pure ⟨acc, (evalMemAdaptive mem sched acc).outputs⟩ := by
-  induction q generalizing mem with
-  | zero => exact ⟨Fin.elim0, rfl⟩
-  | succ q ih =>
-    let op₀ := sched 0 Fin.elim0 Fin.elim0
-    let out₀ := mem op₀.addr
-    let mem₁ := Function.update mem op₀.addr (op₀.writeVal.getD out₀)
-    obtain ⟨acc, hacc⟩ := ih mem₁ (sched.tail op₀.addr out₀)
-    refine ⟨Fin.cons op₀.addr acc, ?_⟩
-    change (PMF.pure (⟨op₀.addr, out₀, mem₁⟩ : ORAMStepOut (Fin N → Val) Val (Fin N))).bind
-      (fun out => ((directAccessRAMScheme N Val).runAdaptiveFrom out.nextState
-        (sched.tail out.physAccess out.outVal)).map fun rest =>
-          ORAMRunOut.mk (Fin.cons out.physAccess rest.accesses)
-            (Fin.cons out.outVal rest.outputs)) = _
-    rw [PMF.pure_bind, hacc, PMF.pure_map]
-    rfl
-
-/-- `directAccessRAMScheme` is 100% functionally correct (both adaptively and non-adaptively). -/
-theorem directAccessRAMScheme_correct (N : ℕ) (Val : Type*) :
-    (directAccessRAMScheme N Val).IsCorrect := by
-  intro q mem₀ sched out hout
-  obtain ⟨acc, hacc⟩ := directAccessRAMScheme_runAdaptiveFrom_eq mem₀ sched
-  have hrun : (directAccessRAMScheme N Val).runAdaptive mem₀ sched =
-      PMF.pure ⟨acc, (evalMemAdaptive mem₀ sched acc).outputs⟩ := by
-    change (PMF.pure mem₀).bind (fun st₀ : Fin N → Val =>
-      (directAccessRAMScheme N Val).runAdaptiveFrom st₀ sched) = _
-    rw [PMF.pure_bind]
-    exact hacc
-  rw [hrun, PMF.mem_support_pure_iff] at hout
-  subst hout
-  rfl
-
-private lemma directAccessRAMScheme_runNonAdaptiveFrom_eq {N q : ℕ} {Val : Type*}
-    (mem : Fin N → Val) (ops : Fin q → ORAMOp N Val) :
-    (directAccessRAMScheme N Val).runAdaptiveFrom mem (AdaptiveSchedule.ofNonAdaptive ops) =
-      PMF.pure ⟨fun i => (ops i).addr, (evalMem mem ops).outputs⟩ := by
-  induction q generalizing mem with
-  | zero =>
-    refine congrArg PMF.pure ?_
-    ext i <;> exact Fin.elim0 i
-  | succ q ih =>
-    let op₀ := ops 0
-    let out₀ := mem op₀.addr
-    let mem₁ := Function.update mem op₀.addr (op₀.writeVal.getD out₀)
-    change (PMF.pure (⟨op₀.addr, out₀, mem₁⟩ : ORAMStepOut (Fin N → Val) Val (Fin N))).bind
-      (fun out => ((directAccessRAMScheme N Val).runAdaptiveFrom out.nextState
-        (AdaptiveSchedule.ofNonAdaptive (fun i => ops i.succ))).map fun rest =>
-          ORAMRunOut.mk (Fin.cons out.physAccess rest.accesses)
-            (Fin.cons out.outVal rest.outputs)) = _
-    rw [PMF.pure_bind, ih mem₁ (fun i => ops i.succ), PMF.pure_map]
-    refine congrArg PMF.pure ?_
-    ext i
-    · cases i using Fin.cases <;> rfl
-    · cases i using Fin.cases <;> rfl
-
-/-- For any fixed non-adaptive operation sequence `ops`, `directAccessRAMScheme` emits the exact
-logical address sequence `fun i => (ops i).addr` with probability `1`. -/
-@[simp, scoped grind =]
-theorem directAccessRAMScheme_accessDistNonAdaptive_eq {N q : ℕ} {Val : Type*}
-    (mem₀ : Fin N → Val) (ops : Fin q → ORAMOp N Val) :
-    (directAccessRAMScheme N Val).accessDistNonAdaptive mem₀ ops =
-      PMF.pure (fun i => (ops i).addr) := by
-  change ((PMF.pure mem₀).bind fun st₀ : Fin N → Val =>
-      (directAccessRAMScheme N Val).runAdaptiveFrom st₀ (AdaptiveSchedule.ofNonAdaptive ops)).map
-    ORAMRunOut.accesses = _
-  rw [PMF.pure_bind, directAccessRAMScheme_runNonAdaptiveFrom_eq, PMF.pure_map]
-
-/-- Explicit single-step distinguisher against `directAccessRAMScheme` (`2 ≤ N`): compares a read
-of address `0` against a read of address `1` and tests whether the observed physical access is
-`0`. -/
-@[expose] noncomputable def directAccessAdversary {N : ℕ} {Val : Type*} [Inhabited Val]
-    (hN : 2 ≤ N) : ORAMAdversary N 1 Val (Fin N) :=
-  ORAMAdversary.ofNonAdaptive
-    (fun _ => default) (fun _ => default)
-    (fun _ => ⟨⟨0, by omega⟩, none⟩)
-    (fun _ => ⟨⟨1, hN⟩, none⟩)
-    (fun ps => PMF.pure (decide (ps 0 = ⟨0, by omega⟩)))
-
-/-- **Checked ORAM negative attack witness (`Game.advantage = 1`)**: `directAccessAdversary`
-distinguishes two equal-length single-read sequences on `directAccessRAMScheme` with exact
-advantage `1`. -/
-theorem directAccessRAM_advantage_eq_one {N : ℕ} {Val : Type*} [Inhabited Val] (hN : 2 ≤ N) :
-    Game.advantage
-      (oramAccessGameLeft (directAccessRAMScheme N Val) (directAccessAdversary hN))
-      (oramAccessGameRight (directAccessRAMScheme N Val) (directAccessAdversary hN)) = 1 := by
-  have hne : (⟨1, hN⟩ : Fin N) ≠ ⟨0, by omega⟩ := by
-    simp [Fin.ext_iff]
-  change Game.advantage
-    (((directAccessRAMScheme N Val).accessDistNonAdaptive _ _).bind _)
-    (((directAccessRAMScheme N Val).accessDistNonAdaptive _ _).bind _) = 1
-  simp [directAccessRAMScheme_accessDistNonAdaptive_eq, directAccessAdversary,
-    ORAMAdversary.ofNonAdaptive, hne, Game.succProbability]
-
-/-- **Refutation of `AccessPatternOblivious` for `directAccessRAMScheme`**: whenever `2 ≤ N n` for
-all `n` and `Admissible` admits the constant `directAccessAdversary` family, direct-access RAM is
-not `AccessPatternOblivious`. -/
-theorem not_accessPatternOblivious_directAccessRAM {N : ℕ → ℕ} {Val : Type*} [Inhabited Val]
-    (hN : ∀ n, 2 ≤ N n)
-    {Admissible : (∀ n, ORAMAdversary (N n) 1 Val (Fin (N n))) → Prop}
-    (hA : Admissible fun n => directAccessAdversary (hN n)) :
-    ¬ AccessPatternOblivious (fun n => directAccessRAMScheme (N n) Val) Admissible := by
-  intro hobl
-  have hone : Negligible (fun _ : ℕ => (1 : ℝ≥0)) :=
-    (hobl _ hA).congr fun n => directAccessRAM_advantage_eq_one (hN n)
-  exact not_negligible_const one_ne_zero hone
-
-/-- **Checked non-vacuity witness for unified ORAM obliviousness**: concrete Path ORAM at
-`(L = 2, N = 4, Z = 5)` is functionally correct, satisfies `AccessPatternOblivious` with exact
-advantage `0 < 1` against every adversary, and has stash-overflow bound `≤ 42 * (3 / 5) ^ 8 < 1`
-at stash threshold `R = 8`. -/
-theorem pathORAMAccessScheme_nonvacuity_witness :
-    (pathORAMAccessScheme 2 4 5 (Val := Bool)).IsCorrect ∧
-    AccessPatternOblivious (q := fun _ => 2)
-      (fun _ : ℕ => pathORAMAccessScheme 2 4 5 (Val := Bool)) (fun _ => True) ∧
-    (∀ A : ORAMAdversary 4 2 Bool (Fin (2 ^ 2)),
-      Game.advantage (oramAccessGameLeft (pathORAMAccessScheme 2 4 5) A)
-        (oramAccessGameRight (pathORAMAccessScheme 2 4 5) A) < 1) ∧
-    Pr[(pathORAMAccessScheme 2 4 5 (Val := Bool)).finalStateDist (fun _ => false)
-        (fun _ : Fin 2 => ⟨⟨0, by decide⟩, none⟩), {st | st.stash.length > 8}] < 1 := by
-  refine ⟨pathORAMAccessScheme_correct 2 4 5,
-    pathORAMAccessScheme_accessPatternOblivious (fun _ => True),
-    fun A => by rw [pathORAMAccessScheme_advantage_eq_zero A]; norm_num, ?_⟩
-  have hle := pathORAMAccessScheme_stash_overflow_bound (L := 2) (N := 4) (Z := 5) (q := 2)
-    (Val := Bool) (by norm_num) (by norm_num) (fun _ => false)
-    (fun _ : Fin 2 => ⟨⟨0, by decide⟩, none⟩) 8
-  exact hle.trans_lt (by norm_num)
-
-end Cslib.Crypto.Protocols.ORAM

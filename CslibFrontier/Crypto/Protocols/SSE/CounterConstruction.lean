@@ -19,7 +19,9 @@ import CslibFrontier.Tactic.UniformRelabel
 /-!
 # Concrete Forward-Private Counter-Based Dynamic SSE
 
-This module constructs a Sophos-style counter-based dynamic SSE scheme ([Bost2016]) in two models:
+This module constructs a per-keyword counter-PRF forward-private dynamic SSE scheme with `O(|W|)`
+client state and `O(a_w)` search tokens—inspired by [Bost2016]'s per-keyword counter paradigm
+without Sophos's `O(1)` trapdoor-permutation compression—in two models:
 * `counterIdealSSE`: each update draws a fresh uniform `(tag, mask)` in `Tag × Mask`, storing
   `⟨tag, mask + codec.encode kind ind⟩` at the server; `search(w)` reveals the chronological
   `(tag, mask)` list for `w`.
@@ -52,23 +54,30 @@ This module constructs a Sophos-style counter-based dynamic SSE scheme ([Bost201
 * `Cslib.Crypto.Protocols.SSE.isQueryBounded_counterSSEPRFReduction`,
   `Cslib.Crypto.Protocols.SSE.eval_prfRealExperiment_counterSSEPRFReduction`,
   `Cslib.Crypto.Protocols.SSE.eval_prfIdealExperiment_counterSSEPRFReduction`,
+  `Cslib.Crypto.Protocols.SSE.counterPRFSSE_advantage_eq_prf_advantage`,
   `Cslib.Crypto.Protocols.SSE.counterPRFSSE_advantage_le_of_prf_queryBound`: exact two-world PRF
-  law equivalence, `A.numSteps` query bound, and concrete finite-PRF forward-privacy reduction.
+  law equivalence, `A.numSteps` query bound, direct reduction equality, and query-only finite-type
+  forward-privacy transfer lemma (see `## Scope` and `#5293`).
 * `Cslib.Crypto.Protocols.SSE.isQueryBounded_counterPRFCorrectnessAdv`,
   `Cslib.Crypto.Protocols.SSE.eval_prfRealExperiment_counterPRFCorrectnessAdv`,
   `Cslib.Crypto.Protocols.SSE.eval_prfIdealExperiment_counterPRFCorrectnessAdv`,
+  `Cslib.Crypto.Protocols.SSE.counterPRFSSE_correctness_failure_le_add_prf_advantage`,
   `Cslib.Crypto.Protocols.SSE.counterPRFSSE_correctness_failure_le_of_prf_queryBound`: exact
-  `numUpdates ops`-query finite-PRF correctness-failure bound (`≤ (u.choose 2) / |Tag| + ε`) for
-  `counterPRFSSE`.
+  `numUpdates ops`-query direct reduction bound and query-only finite-type correctness-failure
+  transfer lemma (`≤ (u.choose 2) / |Tag| + ε`) for `counterPRFSSE` (see `## Scope` and `#5293`).
 
 ## Scope
 
 * Both `counterIdealSSE` and `counterPRFSSE` start from `Database.empty` (matching [Bost2016]'s
   empty-setup dynamic SSE convention).
-* `Cslib.Crypto.PRF` quantifies over computationally unbounded `q`-query adaptive oracle
-  distinguishers (`PRF.Adversary`), so `counterPRFSSE_advantage_le_of_prf_queryBound` and
-  `counterPRFSSE_correctness_failure_le_of_prf_queryBound` are concrete finite-type query-bounded
-  reductions without uniform PPT machine-time certification.
+* `counterPRFSSE` transmits all `ctr w` search tokens (`O(a_w)` search communication) derived from
+  a plain finite PRF rather than [Bost2016] Sophos's `O(1)` trapdoor-permutation chain.
+* `Cslib.Crypto.PRF` quantifies over computationally unbounded (time-unbounded) `q`-query adaptive
+  oracle distinguishers (`PRF.Adversary`), so `counterPRFSSE_advantage_le_of_prf_queryBound` and
+  `counterPRFSSE_correctness_failure_le_of_prf_queryBound` are query-only finite-type transfer
+  lemmas—unsatisfiable with small `ε` for short-key PRFs once `q * log |Tag × Mask| > log |Key|`,
+  not uniform PPT computational security theorems. Uniform PPT machine-time certification is
+  tracked in `#5293`.
 
 ## References
 
@@ -520,12 +529,8 @@ theorem counterIdealSSE_correctness_failure_le {W Id Tag Mask : Type}
       (fun _ _ h => by cases h) (fun _ _ h => by cases h) hinj)
   have hfst : (PMF.uniformOfFintype (Fin (numUpdates ops) → Tag × Mask)).map
       (fun draws i => (draws i).1) = PMF.uniformOfFintype (Fin (numUpdates ops) → Tag) := by
-    let e : ((Fin (numUpdates ops) → Tag) × (Fin (numUpdates ops) → Mask)) ≃
-        (Fin (numUpdates ops) → Tag × Mask) :=
-      { toFun := fun p i => (p.1 i, p.2 i)
-        invFun := fun f => (fun i => (f i).1, fun i => (f i).2)
-        left_inv := fun _ => rfl
-        right_inv := fun _ => rfl }
+    let e :=
+      (Equiv.arrowProdEquivProdArrow (Fin (numUpdates ops)) (fun _ => Tag) (fun _ => Mask)).symm
     have hprod : (PMF.uniformOfFintype (Fin (numUpdates ops) → Tag × Mask)) =
         (PMF.uniformOfFintype ((Fin (numUpdates ops) → Tag) × (Fin (numUpdates ops) → Mask))).map
           e := by
@@ -586,8 +591,10 @@ structure CounterPRFClientState (Key W : Type) where
   ctr : W → ℕ
 
 /-- **PRF-derived counter-based dynamic SSE (`counterPRFSSE`)**: stores only `(key, ctr)` at the
-client and derives `(tag, mask) = F key (w, c)` for the `c`-th update on keyword `w` (`c < C`)
-([Bost2016] counter-based PRF paradigm). -/
+client (`O(|W|)` client storage), derives `(tag, mask) = F key (w, c)` for the `c`-th update on
+keyword `w` (`c < C`), and sends all `ctr w` tokens (`O(a_w)` search tokens) on `search(w)`
+(inspired by [Bost2016]'s per-keyword counter paradigm without Sophos's trapdoor-permutation
+compression). -/
 @[expose] noncomputable def counterPRFSSE {Key W Id Tag Mask : Type}
     [Fintype Key] [Nonempty Key] [DecidableEq W] [DecidableEq Id]
     [DecidableEq Tag] [Nonempty Tag] [AddCommGroup Mask]
@@ -696,6 +703,46 @@ theorem isQueryBounded_counterSSEPRFReduction {W Id Tag Mask : Type}
     (isQueryBounded_counterSSEPRFSteps codec C A.nextOp A.numSteps (fun _ => 0) (fun _ => [])
       []).bind fun tr => ProbOracleComp.isCostBounded_sample (fun _ => 1) (A.distinguish tr)
 
+private lemma counterPRFSSE_search_eq {Key W Id Tag Mask : Type}
+    [Fintype Key] [Nonempty Key] [DecidableEq W] [DecidableEq Id]
+    [DecidableEq Tag] [Nonempty Tag] [AddCommGroup Mask]
+    (codec : PayloadCodec Id Mask) (C : ℕ) (F : Key → (W × Fin C) → (Tag × Mask)) (key : Key)
+    (ctr : W → ℕ) (entries : W → List (CounterToken Tag Mask))
+    (sSt : CounterServerState Tag Mask) (w : W)
+    (hw : entries w = (List.range (ctr w)).map fun i =>
+      if h : i < C then
+        let pair := F key (w, ⟨i, h⟩)
+        CounterToken.mk pair.1 pair.2
+      else CounterToken.mk (Classical.choice inferInstance) 0) :
+    (counterPRFSSE codec C F).search ⟨key, ctr⟩ sSt w =
+      PMF.pure ⟨evalCounterSearch codec sSt.table (entries w), ⟨key, ctr⟩, sSt, entries w⟩ := by
+  simp only [counterPRFSSE, hw]
+
+private lemma counterPRF_entries_inv_update {Key W Tag Mask : Type}
+    [DecidableEq W] [Nonempty Tag] [AddCommGroup Mask]
+    (C : ℕ) (F : Key → (W × Fin C) → (Tag × Mask)) (key : Key)
+    {ctr : W → ℕ} {entries : W → List (CounterToken Tag Mask)}
+    (hinv : ∀ w, entries w = (List.range (ctr w)).map fun i =>
+      if h : i < C then
+        let pair := F key (w, ⟨i, h⟩)
+        CounterToken.mk pair.1 pair.2
+      else CounterToken.mk (Classical.choice inferInstance) 0)
+    (w : W) :
+    ∀ w', Function.update entries w (entries w ++ [
+        if h : ctr w < C then
+          let pair := F key (w, ⟨ctr w, h⟩)
+          CounterToken.mk pair.1 pair.2
+        else CounterToken.mk (Classical.choice inferInstance) 0]) w' =
+      (List.range (Function.update ctr w (ctr w + 1) w')).map fun i =>
+        if h : i < C then
+          let pair := F key (w', ⟨i, h⟩)
+          CounterToken.mk pair.1 pair.2
+        else CounterToken.mk (Classical.choice inferInstance) 0 := fun w' => by
+  by_cases hw : w' = w
+  · subst hw
+    simp [Function.update, hinv w', List.range_succ]
+  · simp [Function.update, hw, hinv w']
+
 private lemma eval_run_counterSSEPRFSteps {Key W Id Tag Mask : Type}
     [Fintype Key] [Nonempty Key] [DecidableEq W] [DecidableEq Id]
     [DecidableEq Tag] [Nonempty Tag] [AddCommGroup Mask]
@@ -720,31 +767,11 @@ private lemma eval_run_counterSSEPRFSteps {Key W Id Tag Mask : Type}
     cases nextOp () views with
     | search w =>
       dsimp only
-      have hstep : (counterPRFSSE codec C F).search ⟨key, ctr⟩ sSt w =
-          PMF.pure ⟨evalCounterSearch codec sSt.table ((List.range (ctr w)).map fun i =>
-              if h : i < C then let pair := F key (w, ⟨i, h⟩); ⟨pair.1, pair.2⟩
-              else ⟨Classical.choice inferInstance, 0⟩),
-            ⟨key, ctr⟩, sSt, (List.range (ctr w)).map fun i =>
-              if h : i < C then let pair := F key (w, ⟨i, h⟩); ⟨pair.1, pair.2⟩
-              else ⟨Classical.choice inferInstance, 0⟩⟩ := rfl
-      rw [hstep, PMF.pure_bind, hinv w]
+      rw [counterPRFSSE_search_eq codec C F key ctr entries sSt w (hinv w), PMF.pure_bind]
       exact ih ctr entries sSt _ hinv
     | update kind w ind =>
       dsimp only
-      have hupd : ∀ w', Function.update entries w (entries w ++ [
-            if h : ctr w < C then
-              let pair := F key (w, ⟨ctr w, h⟩)
-              CounterToken.mk pair.1 pair.2
-            else CounterToken.mk (Classical.choice inferInstance) 0]) w' =
-          (List.range (Function.update ctr w (ctr w + 1) w')).map fun i =>
-            if h : i < C then
-              let pair := F key (w', ⟨i, h⟩)
-              CounterToken.mk pair.1 pair.2
-            else CounterToken.mk (Classical.choice inferInstance) 0 := fun w' => by
-        by_cases hw : w' = w
-        · subst hw
-          simp [Function.update, hinv w', List.range_succ]
-        · simp [Function.update, hw, hinv w']
+      have hupd := counterPRF_entries_inv_update C F key hinv w
       change ProbComp.eval _ =
         ((counterPRFSSE codec C F).update ⟨key, ctr⟩ sSt kind w ind).bind fun out => _
       dsimp only [counterPRFSSE]
@@ -872,11 +899,30 @@ theorem eval_prfIdealExperiment_counterSSEPRFReduction {W Id Tag Mask : Type}
   rw [hreal, sseRealTranscript_counterIdealSSE_eq_ideal]
   rfl
 
-/-- **Concrete finite-PRF forward-privacy reduction for `counterPRFSSE`**: if every
-`A.numSteps`-query adaptive PRF distinguisher `B` against `F` has `PRF.advantage F B ≤ ε`, then
-for any adaptive SSE adversary `A` with `A.numSteps ≤ C`, the forward-private simulation advantage
-of `A` against `counterPRFSSE codec C F` (relative to `counterSSESimulator codec`) is at most
-`ε`. -/
+/-- **Direct finite-PRF forward-privacy reduction equality for `counterPRFSSE`**: whenever
+`A.numSteps ≤ C`, the forward-private simulation advantage of `A` against `counterPRFSSE codec C F`
+(relative to `counterSSESimulator codec`) equals the exact PRF distinguishing advantage of the
+explicit `A.numSteps`-query distinguisher `counterSSEPRFReduction codec C A`. -/
+theorem counterPRFSSE_advantage_eq_prf_advantage {Key W Id Tag Mask : Type}
+    [Fintype Key] [Nonempty Key] [Fintype W] [DecidableEq W] [DecidableEq Id]
+    [DecidableEq Tag] [Fintype Tag] [Nonempty Tag] [AddCommGroup Mask] [Fintype Mask]
+    (codec : PayloadCodec Id Mask) (C : ℕ) (F : Key → (W × Fin C) → (Tag × Mask))
+    (A : SSEAdversary W Id Unit (CounterEntry Tag Mask) (List (CounterToken Tag Mask)))
+    (hsteps : A.numSteps ≤ C) :
+    Game.advantage (sseRealGame (counterPRFSSE codec C F) A)
+      (sseIdealGame (counterForwardLeakage W Id) (counterSSESimulator codec) A) =
+      PRF.advantage F (counterSSEPRFReduction codec C A) := by
+  rw [PRF.advantage, eval_prfRealExperiment_counterSSEPRFReduction codec C F A,
+    eval_prfIdealExperiment_counterSSEPRFReduction codec C A hsteps]
+
+/-- **Query-only finite-type forward-privacy transfer lemma for `counterPRFSSE`** (not a uniform
+PPT computational security theorem; uniform PPT machine-time certification is tracked in `#5293`):
+if every computationally unbounded (time-unbounded) `A.numSteps`-query adaptive `PRF.Adversary`
+distinguisher `B` against `F` has `PRF.advantage F B ≤ ε`, then for any adaptive SSE adversary `A`
+with `A.numSteps ≤ C`, the forward-private simulation advantage of `A` against
+`counterPRFSSE codec C F` (relative to `counterSSESimulator codec`) is at most `ε`. The
+time-unbounded premise `hprf` is unsatisfiable with small `ε` for short-key PRFs once
+`A.numSteps * log |Tag × Mask| > log |Key|`. -/
 theorem counterPRFSSE_advantage_le_of_prf_queryBound {Key W Id Tag Mask : Type}
     [Fintype Key] [Nonempty Key] [Fintype W] [DecidableEq W] [DecidableEq Id]
     [DecidableEq Tag] [Fintype Tag] [Nonempty Tag] [AddCommGroup Mask] [Fintype Mask]
@@ -887,8 +933,7 @@ theorem counterPRFSSE_advantage_le_of_prf_queryBound {Key W Id Tag Mask : Type}
       B.IsQueryBounded A.numSteps → PRF.advantage F B ≤ ε) :
     Game.advantage (sseRealGame (counterPRFSSE codec C F) A)
       (sseIdealGame (counterForwardLeakage W Id) (counterSSESimulator codec) A) ≤ ε := by
-  rw [← eval_prfRealExperiment_counterSSEPRFReduction codec C F A,
-    ← eval_prfIdealExperiment_counterSSEPRFReduction codec C A hsteps]
+  rw [counterPRFSSE_advantage_eq_prf_advantage codec C F A hsteps]
   exact hprf (counterSSEPRFReduction codec C A) (isQueryBounded_counterSSEPRFReduction codec C A)
 
 /-! ### Finite-PRF Correctness Bound for `counterPRFSSE` -/
@@ -934,8 +979,7 @@ match the exact plaintext search results `Database.empty.evalResults ops`. -/
   counterPRFEvalOps codec C ops (fun _ => 0) (fun _ => []) ⟨[]⟩ >>= fun res =>
     pure (decide (res ≠ Database.empty.evalResults ops))
 
-/-- `counterPRFEvalOps` makes at most `numUpdates ops` oracle queries from any starting state. -/
-theorem isQueryBounded_counterPRFEvalOps {W Id Tag Mask : Type}
+private lemma isQueryBounded_counterPRFEvalOps {W Id Tag Mask : Type}
     [DecidableEq W] [DecidableEq Id] [DecidableEq Tag] [Nonempty Tag] [AddCommGroup Mask]
     (codec : PayloadCodec Id Mask) (C : ℕ) (ops : List (SSEOp W Id))
     (ctr : W → ℕ) (entries : W → List (CounterToken Tag Mask))
@@ -985,32 +1029,13 @@ private lemma eval_run_counterPRFEvalOps {Key W Id Tag Mask : Type}
   | cons op rest ih =>
     cases op with
     | search w =>
-      have hstep : (counterPRFSSE codec C F).search ⟨key, ctr⟩ sSt w =
-          PMF.pure ⟨evalCounterSearch codec sSt.table ((List.range (ctr w)).map fun i =>
-              if h : i < C then let pair := F key (w, ⟨i, h⟩); ⟨pair.1, pair.2⟩
-              else ⟨Classical.choice inferInstance, 0⟩),
-            ⟨key, ctr⟩, sSt, (List.range (ctr w)).map fun i =>
-              if h : i < C then let pair := F key (w, ⟨i, h⟩); ⟨pair.1, pair.2⟩
-              else ⟨Classical.choice inferInstance, 0⟩⟩ := rfl
-      simp only [counterPRFEvalOps, DynamicSSEScheme.evalOps, hstep, ProbOracleComp.run_bind,
-        ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hinv w,
+      simp only [counterPRFEvalOps, DynamicSSEScheme.evalOps,
+        counterPRFSSE_search_eq codec C F key ctr entries sSt w (hinv w), ProbOracleComp.run_bind,
+        ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
         ih ctr entries sSt hinv]
       rfl
     | update kind w ind =>
-      have hupd : ∀ w', Function.update entries w (entries w ++ [
-            if h : ctr w < C then
-              let pair := F key (w, ⟨ctr w, h⟩)
-              CounterToken.mk pair.1 pair.2
-            else CounterToken.mk (Classical.choice inferInstance) 0]) w' =
-          (List.range (Function.update ctr w (ctr w + 1) w')).map fun i =>
-            if h : i < C then
-              let pair := F key (w', ⟨i, h⟩)
-              CounterToken.mk pair.1 pair.2
-            else CounterToken.mk (Classical.choice inferInstance) 0 := fun w' => by
-        by_cases hw : w' = w
-        · subst hw
-          simp [Function.update, hinv w', List.range_succ]
-        · simp [Function.update, hw, hinv w']
+      have hupd := counterPRF_entries_inv_update C F key hinv w
       have hstep : (counterPRFSSE codec C F).update ⟨key, ctr⟩ sSt kind w ind =
           let pair :=
             if h : ctr w < C then F key (w, ⟨ctr w, h⟩)
@@ -1115,10 +1140,38 @@ theorem eval_prfIdealExperiment_counterPRFCorrectnessAdv {W Id Tag Mask : Type}
   refine congrArg (fun f => PMF.map f _) (funext fun res => ?_)
   simp
 
-/-- **Concrete finite-PRF correctness-failure bound for `counterPRFSSE`**: whenever
-`numUpdates ops ≤ C` and every `numUpdates ops`-query PRF distinguisher `B` against `F` has
-`PRF.advantage F B ≤ ε`, the probability that `counterPRFSSE codec C F` fails to match
-`Database.empty.evalResults ops` is at most `(numUpdates ops).choose 2 / Fintype.card Tag + ε`. -/
+/-- **Direct finite-PRF correctness-failure reduction bound for `counterPRFSSE`**: whenever
+`numUpdates ops ≤ C`, the correctness-failure probability of `counterPRFSSE codec C F` on `ops`
+is at most the tag-collision birthday bound plus the exact PRF distinguishing advantage of the
+explicit `numUpdates ops`-query distinguisher `counterPRFCorrectnessAdv codec C ops`. -/
+theorem counterPRFSSE_correctness_failure_le_add_prf_advantage {Key W Id Tag Mask : Type}
+    [Fintype Key] [Nonempty Key] [Fintype W] [DecidableEq W] [DecidableEq Id]
+    [DecidableEq Tag] [Fintype Tag] [Nonempty Tag] [AddCommGroup Mask] [Fintype Mask]
+    (codec : PayloadCodec Id Mask) (C : ℕ) (F : Key → (W × Fin C) → (Tag × Mask))
+    (ops : List (SSEOp W Id)) (hu : numUpdates ops ≤ C) :
+    Pr[((counterPRFSSE codec C F).correctnessGame Database.empty ops).map Bool.not] ≤
+      ((numUpdates ops).choose 2 : ℝ) / Fintype.card Tag +
+        (PRF.advantage F (counterPRFCorrectnessAdv codec C ops) : ℝ) := by
+  have hadvR : |(Game.succProbability
+        (((counterPRFSSE codec C F).correctnessGame Database.empty ops).map Bool.not) : ℝ) -
+      Game.succProbability
+        (((counterIdealSSE (Tag := Tag) codec).correctnessGame Database.empty ops).map
+          Bool.not)| =
+      (PRF.advantage F (counterPRFCorrectnessAdv codec C ops) : ℝ) := by
+    rw [PRF.advantage, eval_prfRealExperiment_counterPRFCorrectnessAdv,
+      eval_prfIdealExperiment_counterPRFCorrectnessAdv codec C ops hu, Game.coe_advantage]
+  have hideal := counterIdealSSE_correctness_failure_le (Tag := Tag) codec ops
+  rw [← Game.coe_succProbability] at hideal ⊢
+  linarith [(abs_le.mp hadvR.le).2]
+
+/-- **Query-only finite-type correctness-failure transfer lemma for `counterPRFSSE`** (not a
+uniform PPT computational security theorem; uniform PPT machine-time certification is tracked in
+`#5293`): whenever `numUpdates ops ≤ C` and every computationally unbounded (time-unbounded)
+`numUpdates ops`-query `PRF.Adversary` distinguisher `B` against `F` has `PRF.advantage F B ≤ ε`,
+the probability that `counterPRFSSE codec C F` fails to match `Database.empty.evalResults ops` is
+at most `(numUpdates ops).choose 2 / Fintype.card Tag + ε`. The time-unbounded premise `hprf` is
+unsatisfiable with small `ε` for short-key PRFs once
+`numUpdates ops * log |Tag × Mask| > log |Key|`. -/
 theorem counterPRFSSE_correctness_failure_le_of_prf_queryBound {Key W Id Tag Mask : Type}
     [Fintype Key] [Nonempty Key] [Fintype W] [DecidableEq W] [DecidableEq Id]
     [DecidableEq Tag] [Fintype Tag] [Nonempty Tag] [AddCommGroup Mask] [Fintype Mask]
@@ -1128,19 +1181,10 @@ theorem counterPRFSSE_correctness_failure_le_of_prf_queryBound {Key W Id Tag Mas
       B.IsQueryBounded (numUpdates ops) → PRF.advantage F B ≤ ε) :
     Pr[((counterPRFSSE codec C F).correctnessGame Database.empty ops).map Bool.not] ≤
       ((numUpdates ops).choose 2 : ℝ) / Fintype.card Tag + ε := by
-  have hadv := hprf (counterPRFCorrectnessAdv codec C ops)
-    (isQueryBounded_counterPRFCorrectnessAdv codec C ops)
-  rw [PRF.advantage, eval_prfRealExperiment_counterPRFCorrectnessAdv,
-    eval_prfIdealExperiment_counterPRFCorrectnessAdv codec C ops hu] at hadv
-  have hadvR : |(Game.succProbability
-        (((counterPRFSSE codec C F).correctnessGame Database.empty ops).map Bool.not) : ℝ) -
-      Game.succProbability
-        (((counterIdealSSE (Tag := Tag) codec).correctnessGame Database.empty ops).map
-          Bool.not)| ≤ ε := by
-    rw [← Game.coe_advantage]
-    exact_mod_cast hadv
-  have hideal := counterIdealSSE_correctness_failure_le (Tag := Tag) codec ops
-  rw [← Game.coe_succProbability] at hideal ⊢
-  linarith [(abs_le.mp hadvR).2]
+  have hle := counterPRFSSE_correctness_failure_le_add_prf_advantage codec C F ops hu
+  have hadv : (PRF.advantage F (counterPRFCorrectnessAdv codec C ops) : ℝ) ≤ ε := by
+    exact_mod_cast hprf (counterPRFCorrectnessAdv codec C ops)
+      (isQueryBounded_counterPRFCorrectnessAdv codec C ops)
+  linarith
 
 end Cslib.Crypto.Protocols.SSE
