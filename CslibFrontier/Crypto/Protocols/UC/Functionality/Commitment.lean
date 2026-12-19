@@ -10,7 +10,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
-import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
+import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
@@ -340,9 +340,8 @@ theorem fcomVal_polyBounded (sender : Fin 2) (E : Type) :
 /-- Routing corruptions around `fcomVal` still makes zero oracle calls per activation. -/
 private theorem corruptRouter_fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ)
     (C : Finset (Fin 2)) :
-    (corruptRouter C ((fcomVal sender E).toProtocol κ C)).IsBounded 0 := by
-  open scoped Cslib.Crypto.Protocols.UC in
-  grind [fcomVal_isBounded]
+    (corruptRouter C ((fcomVal sender E).toProtocol κ C)).IsBounded 0 :=
+  isBounded_routeCorrupt C (fcomVal_isBounded sender E κ C)
 
 /-- Exhaustive 4-way case split on static corruption subsets of `Fin 2`. -/
 theorem finset_fin2_cases (C : Finset (Fin 2)) : C = ∅ ∨ C = {0} ∨ C = {1} ∨ C = {0, 1} := by

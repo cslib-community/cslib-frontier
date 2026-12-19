@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZK
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
-import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -95,7 +95,7 @@ theorem fnizk_permuteEnv_indistinguishableWithin {n : ℕ}
       (fun Z κ =>
         (exec (fnizk n R stmtBound witBound proofBound).toProtocol A C Z κ z).eval)
       Within (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ _ Z _ =>
+  Game.indistinguishableWithin_zero_of_eq fun κ _ Z _ =>
     congrArg ProbComp.eval (exec_fnizk_permuteEnv_eq R stmtBound witBound proofBound A C σ hC Z κ z)
 
 /-! ### Unconditional concrete ideal soundness in `Game.SuccWithin` -/
@@ -225,7 +225,7 @@ theorem fnizk_soundness_succWithin {n : ℕ}
     Game.SuccWithin
       (nizkSoundnessGame (fnizk n R stmtBound witBound proofBound).toProtocol R witBound A C i₀ z)
       Within (fun _ _ => 0) :=
-  succWithin_zero_of_support_false fun κ _ adv _ _ hb =>
+  Game.succWithin_zero_of_support_false fun κ _ adv _ _ hb =>
     fnizk_soundnessProgram_support_false R stmtBound witBound proofBound A C i₀ z adv κ hb
 
 end Cslib.Crypto.Protocols.UC

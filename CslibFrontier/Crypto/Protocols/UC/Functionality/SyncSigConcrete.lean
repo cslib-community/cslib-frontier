@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 
@@ -445,7 +446,7 @@ theorem fsyncSig_validChain_succWithin {n : ℕ} {M : Type} [DecidableEq M] {Adv
     (Within : ℕ → Resource → Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR → Prop) :
     Game.SuccWithin (syncSigEventGame sender rounds .invalidChain A C z) Within
       (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
+  Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
     syncSigEventGame_eq_pure_false sender rounds .invalidChain A (fun h => by cases h) z Z κ
 
 /-- **Concrete `0`-error threshold honest-signer authenticity of `fsyncSig`.** Every delivered chain
@@ -459,7 +460,7 @@ theorem fsyncSig_honestSigner_succWithin {n : ℕ} {M : Type} [DecidableEq M] {A
     (Within : ℕ → Resource → Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR → Prop) :
     Game.SuccWithin (syncSigEventGame sender rounds .missingHonestSigner A C z) Within
       (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
+  Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
     syncSigEventGame_eq_pure_false sender rounds .missingHonestSigner A (fun h => by cases h) z Z κ
 
 /-- **Concrete `0`-error sender unforgeability of `fsyncSig`.** Whenever `sender ∉ C`, no party ever
@@ -473,7 +474,7 @@ theorem fsyncSig_unforgeable_succWithin {n : ℕ} {M : Type} [DecidableEq M] {Ad
     (Within : ℕ → Resource → Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR → Prop) :
     Game.SuccWithin (syncSigEventGame sender rounds .senderForgery A C z) Within
       (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
+  Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
     syncSigEventGame_eq_pure_false sender rounds .senderForgery A (fun _ => hs) z Z κ
 
 /-- **Concrete `0`-error round and inbox consistency of `fsyncSig`.** Round indices remain bounded
@@ -488,7 +489,7 @@ theorem fsyncSig_roundConsistent_succWithin {n : ℕ} {M : Type} [DecidableEq M]
     (Within : ℕ → Resource → Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR → Prop) :
     Game.SuccWithin (syncSigEventGame sender rounds .roundInconsistency A C z) Within
       (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
+  Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
     syncSigEventGame_eq_pure_false sender rounds .roundInconsistency A (fun h => by cases h) z Z κ
 
 end Cslib.Crypto.Protocols.UC

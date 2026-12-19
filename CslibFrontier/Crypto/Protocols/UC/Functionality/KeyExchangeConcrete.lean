@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -244,7 +245,8 @@ theorem fkeAgree_succWithin {Resource : Type*} (keyGen : ℕ → ProbComp (List 
     (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2)) {AdvQ AdvR : Type}
     (Within : ℕ → Resource → KeExecInstance AdvQ AdvR → Prop) :
     Game.SuccWithin (keAgreeGame keyGen dom C) Within (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun κ _ cfg _ => keAgreeGame_eq_pure_false keyGen dom C cfg κ
+  Game.succWithin_zero_of_eq_pure_false fun κ _ cfg _ =>
+    keAgreeGame_eq_pure_false keyGen dom C cfg κ
 
 /-! ### Honest-key challenge secrecy and concrete guessing bounds (`C = ∅`) -/
 
@@ -328,6 +330,20 @@ private theorem keKeyIndep_backdoor (dom : ℕ → List Bool → Bool) (q : KeBa
     fin_cases i <;> simp_all [KeState.backdoor, KeState.setOut, KeKeyIndep]
   | setKey k => simp_all [KeState.backdoor, KeKeyIndep]
 
+private theorem execMachine_runFrom_comp_fst {n : ℕ} {In Out NetQ NetR AdvQ AdvR α : Type}
+    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (κ : ℕ) (C : Finset (Fin n))
+    (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
+    (st : (execMachine π A κ C).State) :
+    (Prod.fst <$> (execMachine π A κ C).runFrom prog st) =
+      (corruptRouter C (π κ C)).runFrom ((liftAdversary (A κ C)).runFrom prog st.1) st.2 >>=
+        fun ((a, _), _) => pure a := by
+  rcases st with ⟨sA, sP⟩
+  change Prod.fst <$> ((liftAdversary (A κ C)).comp (corruptRouter C (π κ C))).runFrom
+    prog (sA, sP) = _
+  rw [Machine.runFrom_comp]
+  uc_norm [← bind_pure_comp]
+
 private theorem execMachine_keHidden_runFrom_eq {AdvQ AdvR α : Type}
     (keyGen : ℕ → ProbComp (List Bool)) (dom : ℕ → List Bool → Bool)
     (A : ExecAdversary 2 Unit Unit KeBackdoor (Bool × Bool) AdvQ AdvR) (κ : ℕ)
@@ -354,7 +370,8 @@ private theorem execMachine_keHidden_runFrom_eq {AdvQ AdvR α : Type}
     (fun i _ _ _ hi => absurd hi (Finset.notMem_empty i))
     (fun q _ _ _ h => keKeyIndep_backdoor dom q h)
     ((liftAdversary (A κ ∅)).runFrom prog sA₀)
-    ((queriesSatisfy_all _).mono fun q _ => by rcases q with _ | (_ | _) <;> trivial)
+    ((ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _).mono
+      fun q _ => by rcases q with _ | (_ | _) <;> trivial)
     { secParam := κ, external := false, key := some k₁ }
     { secParam := κ, external := false, key := some k₂ }
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -402,7 +419,7 @@ theorem fkeChallenge_indistinguishableWithin {Resource : Type*}
       (keChallengeGame keyGen (KeState.backdoor dom) false A z)
       (keChallengeGame keyGen (KeState.backdoor dom) true A z)
       Within (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ _ Z _ => keChallengeGame_eq keyGen dom A z Z κ
+  Game.indistinguishableWithin_zero_of_eq fun κ _ Z _ => keChallengeGame_eq keyGen dom A z Z κ
 
 private theorem execMachine_keHidden_key_preserved {BackR AdvQ AdvR α : Type}
     (keyGen : ℕ → ProbComp (List Bool)) (onBack : KeBackdoor → KeState → BackR × KeState)

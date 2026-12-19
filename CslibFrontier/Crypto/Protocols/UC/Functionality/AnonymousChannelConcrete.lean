@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.SuppCases
@@ -144,7 +145,7 @@ theorem fanon_senderAnonymity_indistinguishableWithin
       (anonPermutedExecGame (fanon n reqDom repDom) σ C)
       (anonExecGame (fanon n reqDom repDom) C)
       Within (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ _ cfg _ =>
+  Game.indistinguishableWithin_zero_of_eq fun κ _ cfg _ =>
     congrArg ProbComp.eval
       (exec_fanon_anonPermuteEnv_eq reqDom repDom cfg.adv C σ h0 hfix cfg.env κ cfg.aux)
 
@@ -287,7 +288,7 @@ private theorem fanon_pollReply_succWithin_of_allowed {α : Type} {Resource : Ty
         let a ← cfg.env κ' z'
         let out ← queryParty (target a).1 (.pollReply (target a).2)
         pure (pred out)) κ cfg.aux).eval) Within (fun _ _ => 0) := by
-  refine succWithin_zero_of_support_false fun κ r cfg hw b hb => ?_
+  refine Game.succWithin_zero_of_support_false fun κ r cfg hw b hb => ?_
   obtain ⟨st₀, stFin, hst₀, _, hrun⟩ := mem_support_execMachine_run_ideal_of_init_pure rfl hb
   supp_cases hrun [Machine.runFrom_bind, Machine.closeEval_bind, Machine.runFrom_pure,
     Machine.closeEval_pure] with ⟨⟨a, st₁⟩, h₁, ⟨out, st₂⟩, hout, rfl, rfl⟩

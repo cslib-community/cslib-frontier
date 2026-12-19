@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Word-Port Bounds, Invariants, and Sharpness for `fAuthGMW`
@@ -511,8 +511,9 @@ theorem execMachine_fAuthGMW_monotone {n : ℕ} {AdvQ AdvR α : Type} (cap : ℕ
       let ⟨h₂, l₁₂⟩ := h₁₂ h
       let ⟨h₃, l₂₃⟩ := h₂₃ h₂
       ⟨h₃, l₁₂.trans l₂₃⟩)
-    (fun i x s₀ hs =>
-      ⟨((AuthGMWState.onInput_frame i x s₀).2.2.2.2.2.2.2.1 hs).2, AuthGMWState.le_onInput i x hs⟩)
+    (fun i x s₀ hs => by
+      obtain ⟨_, _, _, _, _, _, _, hin, _⟩ := AuthGMWState.onInput_frame i x s₀
+      exact ⟨(hin hs).2, AuthGMWState.le_onInput i x hs⟩)
     (fun q₀ s₀ hs => by
       obtain ⟨_, hcmd, hin, _⟩ := AuthGMWState.onBackdoor_fields q₀ s₀
       exact ⟨fun w j hj => hin ▸ hs w j (hcmd ▸ hj), AuthGMWState.le_onBackdoor q₀ s₀⟩)
@@ -571,7 +572,7 @@ private theorem exec_fAuthGMW_intertwine {n : ℕ} {AdvQ AdvR : Type}
       rcases q with ⟨i, x⟩ | a
       · rw [Machine.runFrom_query, Machine.runFrom_query]
         by_cases hi : i ∈ C
-        · uc_norm [uc_func_simps, hi, StateT.run]
+        · uc_norm [execMachine_handle_inl_of_mem _ A κ C hi, StateT.run]
           exact hk none _ _ ⟨hAeq, hrel⟩
         · obtain ⟨hr, hs'⟩ := hIn i x hi hq hrel
           uc_norm [execMachine_ideal_handle_inl_of_pure (fAuthGMW n cap₁) A κ C hi _ st₁
@@ -753,7 +754,7 @@ theorem fAuthGMW_cap_indistinguishableWithin {n : ℕ} {Resource : Type*}
       (ucDummyGame (fAuthGMW n cap₂).toProtocol)
       (fun κ r test => Within κ r test ∧ AuthGMWWithinCap (cap₁ κ) test κ)
       (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ _ test ⟨_, hcap⟩ =>
+  Game.indistinguishableWithin_zero_of_eq fun κ _ test ⟨_, hcap⟩ =>
     congrArg ProbComp.eval
       (exec_fAuthGMW_dummy_eq_of_cap_le cap₁ cap₂ hle test.corrupted test.env κ test.aux hcap)
 
@@ -1043,7 +1044,7 @@ theorem fAuthGMW_consensus_succWithin {n : ℕ} {AdvQ AdvR : Type} {Resource : T
     Game.SuccWithin
       (authGMWConsensusGame (fAuthGMWMonitor n cap) AuthGMWMonitorState.consensusBroken A C z)
       Within (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
+  Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
     authGMWConsensusGame_eq_pure_false cap A C z Z κ
 
 /-- Environment wrapper rewriting party `.commitInput w owner b` inputs via `f w owner b` while
@@ -1180,7 +1181,8 @@ theorem exec_fAuthGMW_mapInput_eq {n : ℕ} {AdvQ AdvR : Type} (i₀ : Fin n) (c
       have hid : authGMWMapInput (fun _ _ b => b) x = x := by cases x <;> rfl
       simpa only [hid] using hr.onInput i (fun _ _ b => b) x
         (by cases x <;> first | exact fun h => hi₀ (h ▸ hi) | trivial))
-    (fun q _ _ _ hr => hr.onBackdoor q) (fun _ _ => queriesSatisfy_all _) hZ)
+    (fun q _ _ _ hr => hr.onBackdoor q)
+    (fun _ _ => ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _) hZ)
   congr 3 with κ' z'
   dsimp only [mapAuthGMWInputEnv]
   congr 1 with (_ | ⟨_, x⟩ | _)
@@ -1202,7 +1204,7 @@ theorem fAuthGMW_preOpen_indistinguishableWithin {n : ℕ} {AdvQ AdvR : Type} {R
       (fun Z κ => (exec (fAuthGMW n cap).toProtocol A C (mapAuthGMWInputEnv f Z) κ z).eval)
       (fun Z κ => (exec (fAuthGMW n cap).toProtocol A C Z κ z).eval)
       Within (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ r Z hZ =>
+  Game.indistinguishableWithin_zero_of_eq fun κ r Z hZ =>
     congrArg ProbComp.eval (exec_fAuthGMW_mapInput_eq i₀ cap f A C hi₀ Z κ z (hno κ r Z hZ))
 
 /-! ### 4. Codec tightness and separation witnesses -/

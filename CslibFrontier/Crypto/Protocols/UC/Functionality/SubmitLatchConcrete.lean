@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SubmitLatch
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
-import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
@@ -316,7 +316,7 @@ theorem submitLatchOutcome_succWithin
     (Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop) :
     Game.SuccWithin (submitLatchOutcomeGame F honest submitted outcome A) Within
       (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun κ _ test _ =>
+  Game.succWithin_zero_of_eq_pure_false fun κ _ test _ =>
     submitLatchOutcomeGame_eq_pure_false F honest submitted outcome A test κ
       (hInit κ test.corrupted) (hStep κ test.corrupted)
 
@@ -372,7 +372,7 @@ theorem submitLatchStep_succWithin
     (A : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
     (Within : ℕ → Resource → UCTest n In Out AdvQ AdvR → Prop) :
     Game.SuccWithin (submitLatchStepGame F honest submitted outcome A) Within (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun κ _ test _ =>
+  Game.succWithin_zero_of_eq_pure_false fun κ _ test _ =>
     submitLatchStepGame_eq_pure_false F honest submitted outcome A test κ (hStep κ test.corrupted)
 
 /-! ### 2. Instantiation on `fbc` (`BroadcastStepRel`) -/
@@ -427,7 +427,7 @@ theorem fbc_submitLatchOutcome_succWithin {n : ℕ} {M AdvQ AdvR : Type} {Resour
       (submitLatchOutcomeGame (fbc n sender M) (fun st => !st.senderCorrupt)
         BroadcastState.submitted BroadcastState.outcome A)
       Within (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun _ _ _ _ =>
+  Game.succWithin_zero_of_eq_pure_false fun _ _ _ _ =>
     fbc_submitLatchOutcomeGame_eq_pure_false sender A _ _
 
 /-- `fbc` never triggers `latchStepViolation` (`PMF.pure false`) for any adversary `A` and
@@ -454,7 +454,7 @@ theorem fbc_submitLatchStep_succWithin {n : ℕ} {M AdvQ AdvR : Type} {Resource 
       (submitLatchStepGame (fbc n sender M) (fun st => !st.senderCorrupt)
         BroadcastState.submitted BroadcastState.outcome A)
       Within (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun _ _ _ _ =>
+  Game.succWithin_zero_of_eq_pure_false fun _ _ _ _ =>
     fbc_submitLatchStepGame_eq_pure_false sender A _ _
 
 /-! ### 3. Boolean `fbc` `WordPort` adapters and `ExecReplyBoundedOn` bound -/

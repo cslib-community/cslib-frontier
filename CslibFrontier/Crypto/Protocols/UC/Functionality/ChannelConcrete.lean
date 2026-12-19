@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -218,7 +219,7 @@ theorem exec_fsmt_mapSmtEnv_eq {AdvQ AdvR : Type} (dom : ℕ → List Bool → B
     (corruptRouter C ((fsmt dom).toProtocol κ C)) (corruptRouter C ((fsmt dom).toProtocol κ C))
     σ ProbOracleComp.query (fun _ => True)
     (fun s₁ s₂ => SmtInv dom κ s₂ ∧ s₁ = mapSmtState f s₂)
-    (absorbAdversary C A Z κ z) (queriesSatisfy_all _)
+    (absorbAdversary C A Z κ z) (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
     { secParam := κ } { secParam := κ } ⟨⟨rfl, fun _ h => by cases h⟩, rfl⟩
     (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl)
     fun q s₁ s₂ k₁ k₂ _ ⟨hs₂, heq⟩ hk => by
@@ -226,9 +227,9 @@ theorem exec_fsmt_mapSmtEnv_eq {AdvQ AdvR : Type} (dom : ℕ → List Bool → B
       · obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> [left; right] <;> rfl
         · obtain ⟨h0out, h0eq, h0inv⟩ := smt_onInput_0 dom f κ hdom x s₂ hs₂
           uc_norm [↓reduceIte]
-          simp only [corruptRouter_ideal_handle_inl_of_notMem (fsmt dom) κ C h0]
+          simp only [corruptRouter_handle_inl_of_notMem C _ h0]
           subst heq
-          uc_norm [fsmt, StateT.run]
+          uc_norm [IdealFunctionality.toProtocol, fsmt, StateT.run]
           rw [h0eq, show SmtState.input dom 0 x s₂ = (none, (SmtState.input dom 0 x s₂).2) from
             Prod.ext h0out rfl]
           exact hk none _ _ ⟨h0inv, rfl⟩
@@ -236,18 +237,17 @@ theorem exec_fsmt_mapSmtEnv_eq {AdvQ AdvR : Type} (dom : ℕ → List Bool → B
               if s₂.delivered = true then s₂.msg else none := by
             cases hm : s₂.msg <;> [simp; simp [hinv _ (hs₂.2 _ hm)]]
           uc_norm [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
-          simp only [corruptRouter_ideal_handle_inl_of_notMem (fsmt dom) κ C h1]
+          simp only [corruptRouter_handle_inl_of_notMem C _ h1]
           subst heq
-          uc_norm [fsmt, StateT.run, SmtState.input, mapSmtState, show (1 : Fin 2) ≠ 0 by decide,
-            ↓reduceIte, hout]
+          uc_norm [IdealFunctionality.toProtocol, fsmt, StateT.run, SmtState.input, mapSmtState,
+            show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, hout]
           exact hk _ _ { s₂ with receiverActive := true } ⟨hs₂, rfl⟩
       · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ (notC i)]
         exact hk (.inl none) s₁ s₂ ⟨hs₂, heq⟩
       · obtain ⟨hbEq, hbInv⟩ := smt_backdoor_inv dom f κ bq s₂ hs₂
-        uc_norm
-        simp only [corruptRouter_ideal_handle_inr_inr (fsmt dom) κ C]
+        uc_norm [corruptRouter_handle_inr_inr]
         subst heq
-        uc_norm [fsmt, StateT.run, hbEq]
+        uc_norm [IdealFunctionality.toProtocol, fsmt, StateT.run, hbEq]
         exact hk _ _ _ ⟨hbInv, rfl⟩
   have hsumL : OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k)) σ =
       OracleComp.sumHandler (fun k => OracleComp.query (.inl k)) σ :=
@@ -277,7 +277,7 @@ theorem fsmt_confidentiality_indistinguishableWithin {AdvQ AdvR : Type} {Resourc
       (fun Z κ => (exec (fsmt dom).toProtocol A C (mapSmtEnv f g Z) κ z).eval)
       (fun Z κ => (exec (fsmt dom).toProtocol A C Z κ z).eval)
       Within (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ _ Z _ =>
+  Game.indistinguishableWithin_zero_of_eq fun κ _ Z _ =>
     congrArg ProbComp.eval (exec_fsmt_mapSmtEnv_eq dom f g A C h0 h1 Z κ z (hdom κ) (hinv κ))
 
 /-! ### Shared single-slot forge monitor and `0`-error authenticity for `fauth` and `fsmt` -/
@@ -401,7 +401,7 @@ theorem channelForgeGame_eq_pure_false {In BackQ BackR AdvQ AdvR : Type}
     ⟨mach₀, hmach₀, rfl⟩
   refine (Machine.mem_support_closeEval_runFrom_invariant M (fun _ => True)
     (fun st₁ st₂ => Inv st₁ → Inv st₂) (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) (Z κ z)
-    (queriesSatisfy_all (Z κ z))
+    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) (Z κ z))
     { mach := mach₀ } hrun (fun q st y _ hy hst => channelForgeMonitor_step_inv F isSend slotMsg A
       κ C h0 h1 hIn0 hIn1 hBack q st y hy hst.1 hst.2)
     ⟨rfl, fun w hw => absurd hw (by simp [hinit _ (mem_support_execMachine_init hmach₀).2])⟩).1
@@ -418,7 +418,7 @@ theorem fauth_authenticity_succWithin {AdvQ AdvR : Type} {Resource : Type*}
       (fun Z κ =>
         channelForgeGame (fauth dom) (fun | .send w => some w | .recv => none) A C Z κ z)
       Within (fun _ _ => 0) := by
-  refine succWithin_zero_of_eq_pure_false fun κ _ Z _ => ?_
+  refine Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ => ?_
   refine channelForgeGame_eq_pure_false (fauth dom) _ (fun s => s.slot.msg) A C h0 h1 Z κ z
     (fun s hs => by supp_cases hs [fauth]; rfl) ?_ ?_ ?_
   · intro x s r hr w hw
@@ -466,7 +466,7 @@ theorem fsmt_authenticity_succWithin {AdvQ AdvR : Type} {Resource : Type*}
       (fun Z κ =>
         channelForgeGame (fsmt dom) (fun | .send m => some m | .recv => none) A C Z κ z)
       Within (fun _ _ => 0) := by
-  refine succWithin_zero_of_eq_pure_false fun κ _ Z _ => ?_
+  refine Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ => ?_
   refine channelForgeGame_eq_pure_false (fsmt dom) _ (fun s => s.msg) A C h0 h1 Z κ z
     (fun s hs => by supp_cases hs [fsmt]; rfl) (fsmt_in0_inv dom) ?_ ?_
   · intro x s r hr
@@ -515,9 +515,7 @@ private theorem fauth_mapChannelQuery_step {AdvQ AdvR : Type}
     · simp only [mapChannelQuery, ↓reduceIte]
       uc_norm
       by_cases h0 : (0 : Fin 2) ∈ C
-      · open scoped Cslib.Crypto.Protocols.UC in
-        uc_norm [show ((execMachine (fauth dom).toProtocol A κ C).handle (.inl (0, _))).run s₀ =
-          pure (none, s₀) by grind, hzero _ _ (hrem none)]
+      · uc_norm [execMachine_handle_inl_of_mem _ A κ C h0, hzero _ _ (hrem none)]
       · have hs (y : AuthInput) := execMachine_ideal_handle_inl_of_pure (fauth dom) A κ C h0 y s₀
           (r := none) (s' := (AuthState.input dom 0 y s₀.2).2) (by cases y <;> rfl)
         uc_norm [hs, hzero _ _ (hrem none)]
@@ -527,7 +525,7 @@ private theorem fauth_mapChannelQuery_step {AdvQ AdvR : Type}
     · simp only [mapChannelQuery, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
       uc_norm
       by_cases h1 : (1 : Fin 2) ∈ C
-      · uc_norm [uc_func_simps, h1, Option.map_none, hzero _ _ (hrem none)]
+      · uc_norm [execMachine_handle_inl_of_mem _ A κ C h1, Option.map_none, hzero _ _ (hrem none)]
       · have hs := execMachine_ideal_handle_inl_of_pure (fauth dom) A κ C h1 x s₀
           (r := none) (s' := s₀.2)
           (by cases x <;> simp [fauth, AuthState.input, AuthSlot.read, StateT.run, hs₀])

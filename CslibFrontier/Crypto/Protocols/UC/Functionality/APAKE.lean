@@ -926,7 +926,8 @@ private theorem fapake_testClosed_runFrom {Key α : Type} (sampleKey : ℕ → P
       ((corruptRouter C ((fapake sampleKey).toProtocol κ C)).runFrom prog s₁)).support) :
     ∃ rec₂, s₂.getRecord p sid = some rec₂ ∧ rec₂.testClosed :=
   fapake_runFrom_inv sampleKey κ C (fun _ => True) (fun _ => True)
-    (fun _ _ _ _ _ _ => trivial) (testClosed_closure p sid) prog (queriesSatisfy_all prog) hcl₁ h₂
+    (fun _ _ _ _ _ _ => trivial) (testClosed_closure p sid) prog
+    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) prog) hcl₁ h₂
 
 /-- **Per-party-session single online `testPwd` conservation:** once `testPwd` is invoked against
 `(p, sid)` with a defined effective password in `s₀`, `(p, sid)` can never be `fresh` and
@@ -1458,6 +1459,14 @@ theorem fapake_backdoor_hides_password {Key α : Type} (sampleKey : ℕ → Prob
 
 private abbrev sampleFin4 : ℕ → ProbComp (Fin 4) := fun _ => ProbComp.unifFin 3
 
+private theorem mem_support_fapake_pure (κ : ℕ) (C : Finset (Fin 2)) (s : APAKEState (Fin 4)) :
+    ((), s) ∈ (Machine.closeEval
+      ((corruptRouter C ((fapake sampleFin4).toProtocol κ C)).runFrom (pure ()) s)).support := by
+  let s' : (corruptRouter C ((fapake sampleFin4).toProtocol κ C)).State := s
+  exact show ((), s') ∈ (Machine.closeEval
+      ((corruptRouter C ((fapake sampleFin4).toProtocol κ C)).runFrom (pure ()) s')).support by
+    rw [Machine.runFrom_pure, Machine.mem_support_closeEval_pure]
+
 private theorem apake_example_setup {Key : Type} (κ : ℕ) (uid : APAKEUserId)
     (sid : PAKESessionId) (pw pwC : List Bool) :
     let s₀ : APAKEState Key := { secParam := κ, serverCorrupt := false, clientCorrupt := false }
@@ -1585,10 +1594,9 @@ private example :
   have hs₄ : s₄ = s₃.setFile uid₁ { password := [true], compromised := true } := by
     simp [s₄, fapakeOnInput, hf1, show s₃.isCorrupt 0 = false from rfl]
   have hu₂ : s₃.IsUncompromised uid₂ := fun f hf => Option.some.inj (hf2 ▸ hf) ▸ rfl
-  open scoped Cslib.Crypto.Protocols.UC in
   obtain ⟨_, _, hoff₂, himp₂⟩ := fapake_compromise_isolation sampleFin4 2 ∅ hne
-    (pure ()) (OracleComp.QueriesSatisfy.pure ()) rfl hu₂ (a := ()) (s₂ := s₄)
-    (by grind [fapake]) [false] sid
+    (pure ()) (OracleComp.QueriesSatisfy.pure ()) rfl hu₂ (mem_support_fapake_pure 2 ∅ s₄)
+    [false] sid
   exact ⟨rfl, rfl, by simp [fapakeOnBackdoor, hs₄], by
     change s₃.getRecord 1 sid = _
     simp [hs₃], hoff₂, himp₂⟩
@@ -1616,7 +1624,7 @@ private example :
     simpa using fapake_impersonate_spec sampleFin4 s₂ sid uid [true] [true] hf hrec
   obtain ⟨htp, _⟩ := fapake_testPwd_impersonate_mutex sampleFin4 2 {0} (pure ()) s₂ sid uid
     [true] [true] hf hrec (r₁ := .testResult true) (by simp [himp])
-    (mem_support_closeEval_corruptRouter_ideal_pure (fapake sampleFin4) 2 {0} () s₃) [true] uid
+    (mem_support_fapake_pure 2 {0} s₃) [true] uid
   exact ⟨rfl, rfl, himp, htp⟩
 
 /-- Symmetric mutual exclusion witness under `C = {0}`: a wrong `testPwd` against client `(1, sid)`
@@ -1639,8 +1647,7 @@ private example :
     simp [fapakeOnBackdoor, hrec, APAKEState.sessionPassword, s₃]
   obtain ⟨_, himp⟩ := fapake_testPwd_blocks_impersonate sampleFin4 2 {0} (pure ()) s₂ sid
     { uid := uid, password := some [true] } hrec rfl [false] (r₁ := .testResult false)
-    (by simp [htp])
-    (mem_support_closeEval_corruptRouter_ideal_pure (fapake sampleFin4) 2 {0} () s₃) [true] uid
+    (by simp [htp]) (mem_support_fapake_pure 2 {0} s₃) [true] uid
   exact ⟨htp, himp⟩
 
 /-- Multi-step backdoor password-hiding witness for `fapake` exercising `listFiles`,

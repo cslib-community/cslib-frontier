@@ -133,7 +133,7 @@ private theorem mem_support_execMachine_fro_secParam {n : ℕ} {Query Value AdvQ
       let ⟨_, hv⟩ := evalRandomOracle_some_mem hr
       (evalRandomOracle_secParam_eq sample q s hv).trans hs)
     (fun q s hs _ hr => (evalRandomOracle_secParam_eq sample q s hr).trans hs)
-    prog (queriesSatisfy_all prog) hsec hx
+    prog (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) prog) hsec hx
 
 /-! ### Fresh list-hit UC game -/
 
@@ -425,7 +425,7 @@ theorem exec_fro_repeat_eq {n : ℕ} {Query Value AdvQ AdvR : Type} [BEq Query] 
   congr 1
   funext st₀
   by_cases hi₀ : i₀ ∈ C
-  · uc_norm [uc_func_simps, hi₀]
+  · uc_norm [execMachine_handle_inl_of_mem _ A κ C hi₀]
   · have hstep (st : (execMachine (fro n sample).toProtocol A κ C).State) :
         ((execMachine (fro n sample).toProtocol A κ C).handle (.inl (i₀, q))).run st =
           (fun p => (some p.1,

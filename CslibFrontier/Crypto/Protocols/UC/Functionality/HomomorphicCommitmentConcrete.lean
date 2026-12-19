@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.SuppCases
@@ -178,7 +179,7 @@ theorem fHCom_cap_mono_indistinguishableWithin {sender : Fin 2} {cap₁ cap₂ :
       (ucDummyGame (fHCom sender cap₁).toProtocol)
       (ucDummyGame (fHCom sender cap₂).toProtocol)
       (fun κ r test => Within κ r test ∧ HComWithinCap cap₁ κ test) (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ _ test ⟨_, hcap⟩ =>
+  Game.indistinguishableWithin_zero_of_eq fun κ _ test ⟨_, hcap⟩ =>
     congrArg ProbComp.eval (exec_fHCom_cap_mono_eq (hle κ) test.corrupted test.env test.aux hcap)
 
 private theorem hcom2StepInput_capRel {cap₁ cap₂ : ℕ} (hle : cap₁ ≤ cap₂)
@@ -232,7 +233,7 @@ theorem fHCom2_cap_mono_indistinguishableWithin {cap₁ cap₂ : ℕ → ℕ}
       (ucDummyGame (fHCom2 cap₁).toProtocol)
       (ucDummyGame (fHCom2 cap₂).toProtocol)
       (fun κ r test => Within κ r test ∧ HComWithinCap cap₁ κ test) (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ _ test ⟨_, hcap⟩ =>
+  Game.indistinguishableWithin_zero_of_eq fun κ _ test ⟨_, hcap⟩ =>
     congrArg ProbComp.eval (exec_fHCom2_cap_mono_eq (hle κ) test.corrupted test.env test.aux hcap)
 
 private def HComAndCapRel (cap₁ cap₂ : ℕ) (s₁ s₂ : HComAndState) : Prop :=
@@ -260,11 +261,13 @@ private theorem hcomAndStepInput_capRel {cap₁ cap₂ : ℕ} (hle : cap₁ ≤ 
   | queryCommit id => exact liftH (.queryCommit id) trivial
   | queryOpen ids => exact liftH (.queryOpen ids) trivial
   | proveAnd idA idB idD =>
+    obtain ⟨_, _, hbits, _, _, _, _⟩ := hb i
     simp only [HComAndState.stepInput, HComAndState.setAnd, HComAndState.andHolds, bitsAndHolds,
-      (hb i).2.2.1, ha, Bool.and_eq_true, decide_eq_true_eq, HComAndCapRel]
+      hbits, ha, Bool.and_eq_true, decide_eq_true_eq, HComAndCapRel]
     split_ifs <;> exact ⟨rfl, hb, by simp [ha]⟩
   | queryAnd idA idB idD =>
-    simp only [HComAndState.stepInput, ha, (hb (1 - i)).2.2.2.2.2.2]
+    obtain ⟨_, _, _, _, _, _, hab⟩ := hb (1 - i)
+    simp only [HComAndState.stepInput, ha, hab]
     cases s₂.andSlots (1 - i) idD <;> dsimp only <;>
       first | exact ⟨rfl, hb, ha⟩ | (split_ifs <;> exact ⟨rfl, hb, ha⟩)
 
@@ -278,10 +281,12 @@ private theorem hcomAndStepBackdoor_capRel {cap₁ cap₂ : ℕ}
     rcases hcom2StepBackdoor_capRel hb q' with ⟨hout, hbank⟩
     exact ⟨congrArg (Option.map HComOutput.toAnd) hout, hbank, ha⟩
   | queryAnd sender idD =>
-    simp only [HComAndState.stepBackdoor, ha, (hb sender).2.2.2.2.2.2]
+    obtain ⟨_, _, _, _, _, _, hab⟩ := hb sender
+    simp only [HComAndState.stepBackdoor, ha, hab]
     cases s₂.andSlots sender idD <;> exact ⟨rfl, hb, ha⟩
   | deliverAnd sender idD =>
-    simp only [HComAndState.stepBackdoor, ha, (hb sender).2.2.2.2.2.2]
+    obtain ⟨_, _, _, _, _, _, hab⟩ := hb sender
+    simp only [HComAndState.stepBackdoor, ha, hab]
     cases s₂.andSlots sender idD <;> dsimp only <;> split_ifs <;>
       exact ⟨rfl, fun j => by simpa [HComAndState.setAnd] using hb j,
         by simp [HComAndState.setAnd, ha]⟩
@@ -318,7 +323,7 @@ theorem fHComAnd_cap_mono_indistinguishableWithin {cap₁ cap₂ : ℕ → ℕ}
       (ucDummyGame (fHComAnd cap₁).toProtocol)
       (ucDummyGame (fHComAnd cap₂).toProtocol)
       (fun κ r test => Within κ r test ∧ HComAndWithinCap cap₁ κ test) (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ _ test ⟨_, hcap⟩ =>
+  Game.indistinguishableWithin_zero_of_eq fun κ _ test ⟨_, hcap⟩ =>
     congrArg ProbComp.eval
       (exec_fHComAnd_cap_mono_eq (hle κ) test.corrupted test.env test.aux hcap)
 
@@ -547,7 +552,7 @@ theorem fHCom_openEquiv_succWithin {AdvQ AdvR : Type} {Resource : Type*}
     (A : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) AdvQ AdvR)
     (C : Finset (Fin 2)) (Within : ℕ → Resource → HComOpenEquivEnv AdvQ AdvR → Prop) :
     Game.SuccWithin (hcomOpenEquivGame sender cap A C) Within (fun _ _ => 0) := by
-  refine succWithin_zero_of_support_false fun κ _ env _ b hb => ?_
+  refine Game.succWithin_zero_of_support_false fun κ _ env _ b hb => ?_
   obtain ⟨st₀, _, _, hst₀, hrun⟩ :=
     mem_support_execMachine_run_ideal_of_init_pure (F := fHCom sender cap) rfl hb
   supp_cases hrun [Machine.runFrom_bind, Machine.closeEval_bind, Machine.runFrom_pure,
@@ -651,7 +656,7 @@ theorem fHCom_linHom_succWithin {AdvQ AdvR : Type} {Resource : Type*}
     (Within : ℕ → Resource →
       (ℕ → ProbOracleComp (execSpec 2 HComInput HComOutput AdvQ AdvR) (List ℕ × List ℕ)) → Prop) :
     Game.SuccWithin (hcomLinHomGame sender cap A C) Within (fun _ _ => 0) :=
-  succWithin_zero_of_support_false fun κ _ env _ _ hb =>
+  Game.succWithin_zero_of_support_false fun κ _ env _ _ hb =>
     linHom_game_support_false (fHCom sender cap) sender (cap κ) id A C κ (env κ) rfl
       (fun hst₀ h₁ => execMachine_fHCom_inv sender cap A κ C _ hst₀ h₁)
       (fun s ids => by
@@ -686,7 +691,7 @@ theorem fHCom2_linHom_succWithin {AdvQ AdvR : Type} {Resource : Type*}
     (Within : ℕ → Resource →
       (ℕ → ProbOracleComp (execSpec 2 HComInput HComOutput AdvQ AdvR) (List ℕ × List ℕ)) → Prop) :
     Game.SuccWithin (hcom2LinHomGame sender cap A C) Within (fun _ _ => 0) :=
-  succWithin_zero_of_support_false fun κ _ env _ _ hb =>
+  Game.succWithin_zero_of_support_false fun κ _ env _ _ hb =>
     linHom_game_support_false (fHCom2 cap) sender (cap κ) (fun s => s.bank (1 - (sender + 1)))
       A C κ (env κ) rfl
       (fun hst₀ h₁ => execMachine_fHCom2_inv cap A κ C _ hst₀ h₁ (1 - (sender + 1)))
@@ -751,7 +756,8 @@ theorem exec_fHComHiding_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) (challeng
     ⟨rfl, rfl⟩ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩
     (HComState.BitsRel (HComHidingBits challengeId)) (fun _ => True) (fun _ => True)
     (fun _ _ _ => trivial) ⟨rfl, ⟨rfl, fun _ _ => rfl⟩, rfl, rfl, rfl, rfl⟩ ?_
-    (fun bq _ _ _ hs => hs.stepBackdoor hcomHidingBits_isSome bq) (queriesSatisfy_all _)
+    (fun bq _ _ _ hs => hs.stepBackdoor hcomHidingBits_isSome bq)
+    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
   intro i x ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩ ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩ hs _
   rcases hs with ⟨rfl, hP, rfl, rfl, rfl, rfl⟩
   dsimp only at hP
@@ -802,7 +808,7 @@ theorem fHCom_hiding_indistinguishableWithin {AdvQ AdvR : Type} {Resource : Type
       (ucGame (fHComHiding sender cap challengeId false).toProtocol A)
       (ucGame (fHComHiding sender cap challengeId true).toProtocol A)
       Within (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ _ test _ => congrArg ProbComp.eval <| by
+  Game.indistinguishableWithin_zero_of_eq fun κ _ test _ => congrArg ProbComp.eval <| by
     rw [exec_eq_exec_dummy _ A, exec_eq_exec_dummy _ A, exec_fHComHiding_dummy_eq]
 
 /-- Party inputs for the XOR-homomorphic parity-hiding experiment on paired slots `(id₀, id₁)`. -/
@@ -906,7 +912,7 @@ theorem exec_fHComXorChallenge_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) (id
       (fun bq _ _ _ hs => hs.stepBackdoor
         (fun {b₀ b₁} (h : b₁ = flipPair id₀ id₁ b₀) id =>
           h ▸ (flipPair_isSome id₀ id₁ b₀ id).symm) bq)
-      (queriesSatisfy_all _)
+      (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
     intro i x ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩ ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩ hs _
     rcases hs with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hsame : HComState.BitsRel (fun b₀ b₁ => b₁ = flipPair id₀ id₁ b₀)
@@ -964,7 +970,7 @@ theorem fHCom_xorOpen_indistinguishableWithin {AdvQ AdvR : Type} {Resource : Typ
       (ucGame (fHComXorChallenge sender cap id₀ id₁ false false).toProtocol A)
       (ucGame (fHComXorChallenge sender cap id₀ id₁ false true).toProtocol A)
       Within (fun _ _ => 0) :=
-  indistinguishableWithin_zero_of_eq fun κ _ test _ => congrArg ProbComp.eval <| by
+  Game.indistinguishableWithin_zero_of_eq fun κ _ test _ => congrArg ProbComp.eval <| by
     rw [exec_eq_exec_dummy _ A, exec_eq_exec_dummy _ A,
       exec_fHComXorChallenge_dummy_eq sender cap id₀ id₁]
 
@@ -1118,7 +1124,7 @@ theorem fHComAnd_andSound_succWithin {AdvQ AdvR : Type} {Resource : Type*}
     (Within : ℕ → Resource →
       (ℕ → ProbOracleComp (execSpec 2 HComAndInput HComAndOutput AdvQ AdvR) (ℕ × ℕ × ℕ)) → Prop) :
     Game.SuccWithin (hcomAndSoundGame sender (fHComAnd cap) A C) Within (fun _ _ => 0) := by
-  refine succWithin_zero_of_support_false fun κ _ env _ b hb => ?_
+  refine Game.succWithin_zero_of_support_false fun κ _ env _ b hb => ?_
   obtain ⟨st₀, _, _, hst₀, hrun⟩ :=
     mem_support_execMachine_run_ideal_of_init_pure (F := fHComAnd cap) rfl hb
   supp_cases hrun [Machine.runFrom_bind, Machine.closeEval_bind, Machine.runFrom_pure,

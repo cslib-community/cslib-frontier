@@ -7,98 +7,57 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Execution
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteInit
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete Normalization, Invariant, and Bisimulation Spine for UC Ideal Functionalities
+# Concrete Stepping, Invariant, and Bisimulation Spine for UC Ideal Functionalities
 
-This module provides a 4-tier `simp` / `scoped grind` / `uc_func_simps` automation spine for
-concrete UC ideal functionalities (`CslibFrontier/Crypto/Protocols/UC/Functionality/*`), composing
-with `uc_norm` and `pmf_norm` without modifying `CslibFrontier/Crypto/Protocols/UC/Norm.lean`:
+Shared pure-stepping, support-unpacking, invariant-lifting, and bisimulation theorems for concrete
+UC ideal functionalities (`CslibFrontier/Crypto/Protocols/UC/Functionality/*`), composing with
+`uc_norm` and `pmf_norm` without modifying `CslibFrontier/Crypto/Protocols/UC/Norm.lean`.
 
-* **Tier 1 (`@[simp, uc_func_simps]` / `@[uc_func_simps, scoped grind =]`):** confluent normal-form
-  equations for `IdealFunctionality.toProtocol` handlers, `corruptRouter` pure-program support, and
-  honest `execMachine` party-port steps.
-* **Tier 2 (`@[scoped grind =]`):** conditional party-port handler dispatch keeping `simp` normal
-  forms abstract while letting `grind` close `i ∈ C` / `i ∉ C` branches.
-* **Tier 3 (`scoped grind_pattern`):** query-bound preservation across `corruptRouter` and support
-  membership patterns.
-* **Tier 4 (`uc_func_simps`, declared in `ConcreteInit.lean`):** reusable invariant-lifting engines,
-  pure-functionality bisimulation engines, and zero-error concrete game helpers.
+## Main results
+
+* **Pure initialization, handler, and support equations:**
+  `Cslib.Crypto.Protocols.UC.mem_support_execMachine_queryParty_of_mem`,
+  `Cslib.Crypto.Protocols.UC.execMachine_dummy_handle_inr_inr_of_pure`,
+  `Cslib.Crypto.Protocols.UC.execMachine_ideal_init_of_pure`,
+  `Cslib.Crypto.Protocols.UC.execMachine_ideal_init_of_pure_pair`,
+  `Cslib.Crypto.Protocols.UC.execMachine_ideal_handle_inl_of_notMem`,
+  `Cslib.Crypto.Protocols.UC.execMachine_ideal_handle_inl_of_pure`,
+  `Cslib.Crypto.Protocols.UC.mem_support_execMachine_ideal_init_of_pure`,
+  `Cslib.Crypto.Protocols.UC.mem_support_execMachine_ideal_handle_inl_of_notMem`,
+  `Cslib.Crypto.Protocols.UC.mem_support_execMachine_ideal_queryParty_of_pure`, and
+  `Cslib.Crypto.Protocols.UC.mem_support_execMachine_run_ideal_of_init_pure`.
+* **Query-guarded and pure invariant-lifting engines:**
+  `Cslib.Crypto.Protocols.UC.corruptRouter_ideal_invariant_of_mem_support_runFrom`,
+  `Cslib.Crypto.Protocols.UC.corruptRouter_ideal_liftNet_invariant_of_mem_support_runFrom`,
+  `Cslib.Crypto.Protocols.UC.execMachine_ideal_invariant_of_mem_support_runFrom`,
+  `Cslib.Crypto.Protocols.UC.execMachine_ideal_rel_of_pure`,
+  `Cslib.Crypto.Protocols.UC.execMachine_ideal_inv_of_pure`, and
+  `Cslib.Crypto.Protocols.UC.execMachine_ideal_obs_eq_pure_false_of_inv`.
+* **Pure-functionality intertwining and dummy-adversary bisimulation:**
+  `Cslib.Crypto.Protocols.UC.corruptRouter_ideal_runFrom_intertwine_of_pure` and
+  `Cslib.Crypto.Protocols.UC.exec_ideal_dummy_eq_of_pure_rel`.
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.Crypto Cslib.Probability
-open scoped NNReal
+open Cslib.Probability
 
-/-! ### 1. Handler, query-party, initialization, and call-budget equations -/
+/-! ### 1. Handler, query-party, initialization, and support equations -/
 
 section CoreNorm
 
 variable {n : ℕ} {In Out BackQ BackR NetQ NetR AdvQ AdvR : Type}
-
-/-- Trivial `QueriesSatisfy` witness under everywhere-`True` query predicates. -/
-theorem queriesSatisfy_all {ι : Type} {spec : OracleSpec ι} {α : Type}
-    (prog : ProbOracleComp spec α) :
-    OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (fun _ : ι => True)) prog :=
-  OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) prog
-
-/-- Lifting a `netSpec` program satisfying `PNet` via `liftNet` satisfies `Sum.elim PIn PNet`. -/
-theorem queriesSatisfy_liftNet {α : Type} {PIn : Fin n × In → Prop} {PNet : NetQ → Prop}
-    {netProg : ProbOracleComp (netSpec NetQ NetR) α}
-    (hnet : ProbOracleComp.QueriesSatisfy PNet netProg) :
-    ProbOracleComp.QueriesSatisfy (Sum.elim PIn PNet)
-      (liftNet (n := n) (In := In) (Out := Out) netProg) :=
-  OracleComp.IsCostBounded.interpret (fun
-    | .inl k => (OracleComp.IsCostBounded.query (Sum.inl k)).mono (by simp)
-    | .inr q => by
-        by_cases hq : PNet q <;>
-          exact (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr q))).mono (by simp [hq])) hnet
-
-/-- Routing static corruptions around any `B`-bounded protocol machine preserves `IsBounded B`. -/
-theorem corruptRouter_isBounded (C : Finset (Fin n))
-    {P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR)} {B : ℕ}
-    (hP : P.IsBounded B) : (corruptRouter C P).IsBounded B := by
-  refine ⟨hP.1, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | q)
-  · by_cases hi : i ∈ C
-    · simpa [corruptRouter_handle_inl_of_mem C P hi] using OracleComp.IsCostBounded.pure _ B
-    · rw [corruptRouter_handle_inl_of_notMem C P hi]
-      exact hP.2 (.inl (i, x)) s
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem C P hi]
-      uc_norm
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hP.2 (.inl (i, x)) s)
-    · simpa [corruptRouter_handle_inr_inl_of_notMem C P hi] using OracleComp.IsCostBounded.pure _ B
-  · rw [corruptRouter_handle_inr_inr]
-    uc_norm
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hP.2 (.inr q) s)
-
-scoped grind_pattern corruptRouter_isBounded => (corruptRouter C P).IsBounded B
-
-/-- Factor `Prod.fst <$> (execMachine π A κ C).runFrom prog st` through `corruptRouter`. -/
-theorem execMachine_runFrom_comp_fst {α : Type}
-    (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin n))
-    (prog : ProbOracleComp (execSpec n In Out AdvQ AdvR) α)
-    (st : (execMachine π A κ C).State) :
-    (Prod.fst <$> (execMachine π A κ C).runFrom prog st) =
-      (corruptRouter C (π κ C)).runFrom ((liftAdversary (A κ C)).runFrom prog st.1) st.2 >>=
-        fun ((a, _), _) => pure a := by
-  rcases st with ⟨sA, sP⟩
-  change Prod.fst <$> ((liftAdversary (A κ C)).comp (corruptRouter C (π κ C))).runFrom
-    prog (sA, sP) = _
-  rw [Machine.runFrom_comp]
-  uc_norm [← bind_pure_comp]
 
 /-- Support characterization of `queryParty i x` when `i ∈ C`: reply is `none`, state unchanged. -/
 theorem mem_support_execMachine_queryParty_of_mem
@@ -112,48 +71,9 @@ theorem mem_support_execMachine_queryParty_of_mem
     uc_norm [queryParty, execMachine_handle_inl_of_mem π A κ C hi]
   exact Prod.mk.inj (Machine.mem_support_closeEval_pure.mp (hrun ▸ hsup))
 
-section IdealCore
-
-variable (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
-
-attribute [uc_func_simps]
-  execMachine_handle_inl_of_mem corruptRouter_handle_inl_of_mem
-  corruptRouter_handle_inr_inl_of_notMem
-
-/-- Honest party-port handler for `corruptRouter C (F.toProtocol κ C)` when `i ∉ C`. -/
-theorem corruptRouter_ideal_handle_inl_of_notMem
-    {i : Fin n} (hi : i ∉ C) (x : In) (s : (corruptRouter C (F.toProtocol κ C)).State) :
-    (((corruptRouter C (F.toProtocol κ C)).handle (.inl (i, x))).run s) =
-      ProbOracleComp.sample ((F.onInput i x).run s) := by
-  rw [corruptRouter_handle_inl_of_notMem C (F.toProtocol κ C) hi]
-  rfl
-
-/-- Backdoor handler for `corruptRouter C (F.toProtocol κ C)` on `.inr (.inr q)`. -/
-@[uc_func_simps, scoped grind =] theorem corruptRouter_ideal_handle_inr_inr
-    (q : BackQ) (s : (corruptRouter C (F.toProtocol κ C)).State) :
-    (((corruptRouter C (F.toProtocol κ C)).handle (.inr (.inr q))).run s) =
-      (fun p : BackR × F.State =>
-        ((Sum.inr p.1, p.2) :
-          RoutedNetR Out BackR × (corruptRouter C (F.toProtocol κ C)).State))
-        <$> ProbOracleComp.sample ((F.onBackdoor q).run s) := by
-  rw [corruptRouter_handle_inr_inr]
-  uc_norm
-
-/-- Running `pure a` against `corruptRouter C (F.toProtocol κ C)` includes `(a, s)` in support. -/
-@[simp, uc_func_simps] theorem mem_support_closeEval_corruptRouter_ideal_pure
-    {α : Type} (a : α) (s : F.State) :
-    (a, s) ∈ (Machine.closeEval
-      ((corruptRouter C (F.toProtocol κ C)).runFrom (pure a) s)).support := by
-  let s' : (corruptRouter C (F.toProtocol κ C)).State := s
-  exact show (a, s') ∈ (Machine.closeEval
-      ((corruptRouter C (F.toProtocol κ C)).runFrom (pure a) s')).support by
-    rw [Machine.runFrom_pure, Machine.mem_support_closeEval_pure]
-
-scoped grind_pattern mem_support_closeEval_corruptRouter_ideal_pure =>
-  (corruptRouter C (F.toProtocol κ C)).runFrom (pure a) s
-
 /-- Dummy-adversary backdoor handler equation when `(F.onBackdoor bq).run st.2 = pure (r, s')`. -/
 theorem execMachine_dummy_handle_inr_inr_of_pure
+    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
     (bq : BackQ) (st : (execMachine F.toProtocol (dummyAdversary n _ _) κ C).State)
     {r : BackR} {s' : F.State} (hpure : (F.onBackdoor bq).run st.2 = pure (r, s')) :
     ((execMachine F.toProtocol (dummyAdversary n _ _) κ C).handle (.inr (.inr bq))).run st =
@@ -165,8 +85,6 @@ theorem execMachine_dummy_handle_inr_inr_of_pure
     fun a => pure ((Sum.inr a.1 : RoutedNetR Out BackR), (st.1, a.2))) = _
   rw [hpure]
   uc_norm
-
-end IdealCore
 
 section IdealExec
 
@@ -188,7 +106,7 @@ theorem execMachine_ideal_init_of_pure_pair {sA : (A κ C).State} {sF : F.State}
   uc_norm [execMachine_ideal_init_of_pure F A κ C hF, hA]
 
 /-- Honest party-port handler equation for `execMachine F.toProtocol A κ C` when `i ∉ C`. -/
-@[uc_func_simps, scoped grind =] theorem execMachine_ideal_handle_inl_of_notMem
+theorem execMachine_ideal_handle_inl_of_notMem
     {i : Fin n} (hi : i ∉ C) (x : In) (st : (execMachine F.toProtocol A κ C).State) :
     ((execMachine F.toProtocol A κ C).handle (.inl (i, x))).run st =
       (fun p : Option Out × F.State =>
@@ -196,18 +114,6 @@ theorem execMachine_ideal_init_of_pure_pair {sA : (A κ C).State} {sF : F.State}
         ProbOracleComp.sample ((F.onInput i x).run st.2) := by
   rw [execMachine_handle_inl_of_notMem F.toProtocol A κ C hi]
   rfl
-
-/-- Conditional party-port handler equation for `execMachine F.toProtocol A κ C`. -/
-@[scoped grind =] theorem execMachine_ideal_handle_inl
-    (i : Fin n) (x : In) (st : (execMachine F.toProtocol A κ C).State) :
-    ((execMachine F.toProtocol A κ C).handle (.inl (i, x))).run st =
-      if i ∈ C then pure (none, st)
-      else (fun p : Option Out × F.State =>
-        ((p.1, (st.1, p.2)) : Option Out × (execMachine F.toProtocol A κ C).State)) <$>
-        ProbOracleComp.sample ((F.onInput i x).run st.2) := by
-  by_cases hi : i ∈ C
-  · simp only [hi, ↓reduceIte, execMachine_handle_inl_of_mem F.toProtocol A κ C hi, StateT.run_pure]
-  · simp only [hi, ↓reduceIte, execMachine_ideal_handle_inl_of_notMem F A κ C hi]
 
 /-- Pure honest party-port handler equation for `execMachine F.toProtocol A κ C`. -/
 theorem execMachine_ideal_handle_inl_of_pure
@@ -339,7 +245,8 @@ theorem corruptRouter_ideal_liftNet_invariant_of_mem_support_runFrom
     (Sum.elim (fun _ => False) (fun _ => True)) P (fun _ _ _ h => h.elim)
     (fun i x s _ hi hs r hr => hCorrupt i x s hi hs r hr)
     (fun bq s _ hs r hr => hBack bq s hs r hr) (liftNet netProg)
-    (queriesSatisfy_liftNet (queriesSatisfy_all netProg)) hs₀ hx
+    (queriesSatisfy_liftNet (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) netProg))
+    hs₀ hx
 
 end CorruptRouterInv
 
@@ -548,35 +455,6 @@ theorem exec_ideal_dummy_eq_of_pure_rel (C : Finset (Fin n))
   exact congrArg Machine.closeProgram hrun
 
 end Bisimulation
-
-/-! ### 4. Concrete `Game.SuccWithin` and `Game.IndistinguishableWithin` zero-error helpers -/
-
-section ConcreteGames
-
-variable {Adv Resource : Type*} {G G₁ G₂ : Adv → ℕ → Game} {Within : ℕ → Resource → Adv → Prop}
-
-/-- Concrete `0`-error `Game.SuccWithin` when every supported outcome is `false`. -/
-theorem succWithin_zero_of_support_false
-    (h : ∀ κ r adv, Within κ r adv → ∀ b ∈ (G adv κ).support, b = false) :
-    Game.SuccWithin G Within (fun _ _ => 0) := fun κ r adv hw => by
-  have hzero : (G adv κ) true = 0 :=
-    (PMF.apply_eq_zero_iff _ true).mpr fun hmem =>
-      Bool.false_ne_true (h κ r adv hw true hmem).symm
-  simp only [Game.succProbability, hzero, ENNReal.toNNReal_zero, le_refl]
-
-/-- Concrete `0`-error `Game.SuccWithin` when `G adv κ = PMF.pure false`. -/
-theorem succWithin_zero_of_eq_pure_false
-    (h : ∀ κ r adv, Within κ r adv → G adv κ = PMF.pure false) :
-    Game.SuccWithin G Within (fun _ _ => 0) :=
-  fun κ r adv hw => by simp [h κ r adv hw, Game.succProbability]
-
-/-- Concrete `0`-error `Game.IndistinguishableWithin` when `G₁ adv κ = G₂ adv κ`. -/
-theorem indistinguishableWithin_zero_of_eq
-    (h : ∀ κ r adv, Within κ r adv → G₁ adv κ = G₂ adv κ) :
-    Game.IndistinguishableWithin G₁ G₂ Within (fun _ _ => 0) :=
-  fun κ r adv hw => by rw [h κ r adv hw, Game.advantage_self]
-
-end ConcreteGames
 
 end Cslib.Crypto.Protocols.UC
 

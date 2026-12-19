@@ -3497,7 +3497,6 @@ public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.SymplecticG
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.BlockSim
 public import CslibFrontier.Foundations.RingTheory.Polynomial.ResultantCoeffNorm
 public import CslibFrontier.Probability.MarkovChain.HardCore
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteInit
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Primitives
@@ -4273,6 +4272,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Threshold
 public import CslibFrontier.Foundations.Algebra.Covering.Gauge
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Crypto.Game.ZeroError
 public import CslibFrontier.Foundations.LinearAlgebra.UnitarySpectrum
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Bounded
 public import CslibFrontier.Computability.Distributed.ByzantineGraph.PurifiedOM

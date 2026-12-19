@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannel
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
@@ -184,8 +185,8 @@ theorem execMachine_fauthDuplex_mem_support_slot_msg {dom : ℕ → List Bool �
     by_cases hw : w? = none
     · exact (hnone hw).2.mono fun q hq => by
         rcases q with _ | _ <;> [exact trivial; exact fun _ => hq]
-    · exact (queriesSatisfy_all prog).mono fun q _ => by
-        rcases q with _ | _ <;> [exact trivial; exact fun h' => absurd h' hw]
+    · exact (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) prog).mono
+        fun _ _ h' => absurd h' hw
   exact execMachine_ideal_invariant_of_mem_support_runFrom (fauthDuplex dom) A κ C Inv
     (fun t => (t.get i).msg = w?)
     (fun j x t hq _ ht r hr => by
@@ -268,7 +269,7 @@ theorem fauthDuplex_integrity_succWithin (dom : ℕ → List Bool → Bool) (i :
     (hi : i ∉ C) (hdom : ∀ κ, dom κ (w κ) = true) :
     Game.SuccWithin (duplexIntegrityGame (fauthDuplex dom).toProtocol i w C z) Within
       (fun _ _ => 0) :=
-  succWithin_zero_of_eq_pure_false fun κ _ D _ =>
+  Game.succWithin_zero_of_eq_pure_false fun κ _ D _ =>
     duplexIntegrityGame_fauthDuplex_eq_pure_false dom i w C z D κ hi (hdom κ)
 
 /-- **Concrete unauthenticated-forgery impossibility for `fauthDuplex`:** when honest sender `i ∉ C`
@@ -280,7 +281,7 @@ theorem fauthDuplex_unauthForge_succWithin (dom : ℕ → List Bool → Bool) (i
     Game.SuccWithin (duplexUnauthForgeGame (fauthDuplex dom).toProtocol i C z)
       (fun κ (_ : Unit) (D : DuplexInteract AdvQ AdvR) => DuplexProgNoSend i (D.body κ z))
       (fun _ _ => 0) := by
-  refine succWithin_zero_of_eq_pure_false fun κ _ D hno => ?_
+  refine Game.succWithin_zero_of_eq_pure_false fun κ _ D hno => ?_
   have hprog :
       duplexUnauthForgeEnv i D.body κ z =
         (do D.body κ z

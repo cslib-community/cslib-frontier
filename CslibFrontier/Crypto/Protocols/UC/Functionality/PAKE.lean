@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Foundations.Data.List.LookupUpdate
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
-import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
@@ -968,7 +967,11 @@ private example :
       PAKEState.getRecord, PAKEState.setRecord, upsertAssoc]
   exact ⟨rfl, fpake_single_testPwd_per_party_session sampleFin4 2 ∅ (pure ()) s₁ sid 0
     { password := [true] } rfl [false] h₁
-    (mem_support_closeEval_corruptRouter_ideal_pure (fpake sampleFin4) 2 ∅ () s₂) [true]⟩
+    (by
+      let s' : (corruptRouter ∅ ((fpake sampleFin4).toProtocol 2 ∅)).State := s₂
+      exact show ((), s') ∈ (Machine.closeEval
+        ((corruptRouter ∅ ((fpake sampleFin4).toProtocol 2 ∅)).runFrom (pure ()) s')).support by
+        rw [Machine.runFrom_pure, Machine.mem_support_closeEval_pure]) [true]⟩
 
 /-- Multi-step backdoor password-hiding witness exercising `listSessions`, `newKey`, and
 `readSession`: starting `(0, sid)` with `[true]` vs `[false]` gives equal output distribution. -/
