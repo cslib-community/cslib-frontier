@@ -4,8 +4,6 @@
 > Source links point to specific revisions. Check the
 > [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
 
-> **Frozen in November 2026.** The reference chapters are not kept current. The Lean source, its docstrings and the API documentation are authoritative.
-
 [Operator's Manual](README.md) · [Task routes](workflows/index.md) · [Build the documentation](BUILD.md)
 
 The reference chapters describe the library's models, major theorems and bridges, resource
