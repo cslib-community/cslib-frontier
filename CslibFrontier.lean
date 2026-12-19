@@ -13470,6 +13470,7 @@ public import CslibFrontier.Algorithms.Lean.SteinerTree.Metric
 public import CslibFrontier.DataStructure.Online.SkiRental.Continuous
 public import CslibFrontier.Computability.Circuit.SignedTropical.Defs
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Lookup
+public import CslibFrontier.Foundations.Combinatorics.Additive.ShelahHalesJewettAndRadoColumns.HalesJewett
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Runs
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Packed
 public import CslibFrontier.Computability.Circuit.Boolean.LMN
@@ -17624,6 +17625,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEnd
 public import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
 public import CslibFrontier.Probability.Entropy.BitString
 public import CslibFrontier.Foundations.Data.List.WordsLe
+public import CslibFrontier.Foundations.Combinatorics.Additive.ShelahHalesJewettAndRadoColumns.RadoColumns
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.TseitinLowerBounds
 public import CslibFrontier.Foundations.Combinatorics.LineCode.Menu.Collision
 public import CslibFrontier.Computability.Languages.EqualitySet
@@ -17654,6 +17656,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.ExpConcave
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Data
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormula
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
+public import CslibFrontier.Foundations.Combinatorics.Additive.ShelahHalesJewettAndRadoColumns.AdditiveRamsey
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputationProgram
 public import CslibFrontier.Foundations.Data.BitString.LinearEquiv
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Register
