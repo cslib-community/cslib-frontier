@@ -13,10 +13,14 @@ public import CslibFrontier.Crypto.Game
 import CslibFrontier.Languages.Probabilistic.Sharing
 
 /-!
-# Side-Channel Masking and Probing Security (`t`-Probing, `t`-NI, `t`-SNI, `t`-PINI)
+# Non-Adaptive Probing-Security Abstractions for Additive Masking
 
-This module formalizes information-theoretic probing security for additive masking gadgets of
-arbitrary masking order `d` (`d + 1` shares) over a commutative group `F`.
+This module formalizes intermediate **non-adaptive, glitch-free, distribution-level (`PMF`)**
+probing-security abstractions for additive masking gadgets of arbitrary masking order `d` (`d + 1`
+shares) over a finite additive commutative group `F`. These definitions and implications are
+intermediate non-adaptive steps rather than registered published adaptive or glitch-extended
+endpoints (adaptive and hardware-glitch-extended extensions and endpoint registration are tracked
+in `#18294`).
 
 A secret `s : F` is encoded as a `(d + 1)`-tuple `x : Sharing F d := Fin (d + 1) → F` summing to
 `s` (`decode x = ∑ i, x i`). Uniform additive encoding (`encodeSecret d s`) draws the first `d`
@@ -25,22 +29,25 @@ shares uniformly and determines the final share from the sum constraint, delegat
 independent of `s` (`encodeSecret_map_restrict`).
 
 Randomized unary and binary masking gadgets (`UnaryGadget`, `BinaryGadget`) emit an execution trace
-`GadgetTrace F d Wire` pairing all probeable internal wires with the output sharing. Probing
-internal wires `O_int` and output shares `O_out` restricts the trace to a `ProbeView`. Over this
-model we define the four canonical probing security notions:
+`GadgetTrace F d Wire` pairing all probeable internal wires with the output sharing. Probing a
+fixed, non-adaptive set of internal wires `O_int` and output shares `O_out` restricts the trace to a
+`ProbeView`. Over this non-adaptive, glitch-free model we define four probing-security abstractions
+motivated by the masking literature:
 
-* **Ishai–Sahai–Wagner `t`-probing security** (`IsTProbingSecure`; Ishai, Sahai, Wagner,
-  CRYPTO 2003): on freshly encoded secrets, any `≤ t` probes have a distribution independent of the
-  secret inputs.
-* **`t`-Non-Interference (`IsTNI`)** and **`t`-Strong Non-Interference (`IsTSNI`)** (Barthe et al.,
-  CCS 2016): any `|O_int| + |O_out| ≤ t` probes are exactly simulatable from at most
-  `|O_int| + |O_out|` (respectively at most `|O_int|`) shares of each input sharing.
-* **`t`-Probe-Isolating Non-Interference (`IsTPINI`)** (Cassiers and Standaert, TCHES 2020):
-  any `|O_int| + |O_out| ≤ t` probes are simulatable from input shares in `S ∪ O_out` for a single
-  share-domain set `S` of size at most `|O_int|`.
+* **Non-adaptive `t`-probing security** (`IsTProbingSecure`, motivated by the probing model of
+  Ishai, Sahai, and Wagner): on freshly encoded secrets, any `≤ t` non-adaptive probes have a
+  distribution independent of the secret inputs.
+* **Non-adaptive `t`-Non-Interference (`IsTNI`)** and **`t`-Strong Non-Interference (`IsTSNI`)**
+  (motivated by Barthe et al.): any `|O_int| + |O_out| ≤ t` non-adaptive probes are exactly
+  simulatable from at most `|O_int| + |O_out|` (respectively at most `|O_int|`) shares of each input
+  sharing.
+* **Non-adaptive `t`-Probe-Isolating Non-Interference (`IsTPINI`)** (motivated by Cassiers and
+  Standaert): any `|O_int| + |O_out| ≤ t` non-adaptive probes are simulatable from input shares in
+  `S ∪ O_out` for a single share-domain set `S` of size at most `|O_int|`.
 
-All definitions are purely distribution-level (`PMF`) security properties; no machine execution or
-running-time claim is made.
+All definitions are purely distribution-level (`PMF`) security properties for fixed probe sets
+`(O_int, O_out)`; no machine execution, running-time, adaptive-probe, or hardware-glitch claim is
+made here.
 
 ## Main definitions
 
@@ -53,8 +60,8 @@ running-time claim is made.
 * `Cslib.Crypto.Primitives.Masking.UnaryGadget.IsTProbingSecure`,
   `Cslib.Crypto.Primitives.Masking.UnaryGadget.IsTNI`,
   `Cslib.Crypto.Primitives.Masking.UnaryGadget.IsTSNI`,
-  `Cslib.Crypto.Primitives.Masking.UnaryGadget.IsTPINI` (and binary counterparts): probing security
-  notions.
+  `Cslib.Crypto.Primitives.Masking.UnaryGadget.IsTPINI` (and binary counterparts): non-adaptive,
+  glitch-free probing-security abstractions.
 * `Cslib.Crypto.Primitives.Masking.idGadget`: deterministic identity gadget separating `t`-PINI
   (and `t`-NI) from `t`-SNI.
 
@@ -68,18 +75,23 @@ running-time claim is made.
   `Cslib.Crypto.Primitives.Masking.UnaryGadget.IsTSNI.toIsTPINI`,
   `Cslib.Crypto.Primitives.Masking.UnaryGadget.IsTPINI.toIsTNI`,
   `Cslib.Crypto.Primitives.Masking.BinaryGadget.IsTSNI.toIsTNI`,
-  `Cslib.Crypto.Primitives.Masking.BinaryGadget.IsTPINI.toIsTNI`: hierarchy implications.
+  `Cslib.Crypto.Primitives.Masking.BinaryGadget.IsTPINI.toIsTNI`: non-adaptive hierarchy
+  implications.
 * `Cslib.Crypto.Primitives.Masking.UnaryGadget.IsTNI.probingSecure_of_uniformSharing`,
-  `Cslib.Crypto.Primitives.Masking.BinaryGadget.IsTNI.probingSecure_of_uniformSharing`: `t`-NI
-  implies ISW `t`-probing security on uniformly masked inputs whenever `t ≤ d`.
+  `Cslib.Crypto.Primitives.Masking.BinaryGadget.IsTNI.probingSecure_of_uniformSharing`: non-adaptive
+  `t`-NI implies non-adaptive `t`-probing security on uniformly masked inputs whenever `t ≤ d`.
 * `Cslib.Crypto.Primitives.Masking.UnaryGadget.IsTProbingSecure.advantage_eq_zero`,
   `Cslib.Crypto.Primitives.Masking.BinaryGadget.IsTProbingSecure.advantage_eq_zero`: zero
-  distinguishing advantage (`Cslib.Crypto.Game.advantage`) under `t`-probing security.
+  distinguishing advantage (`Cslib.Crypto.Game.advantage`) under non-adaptive `t`-probing security.
 * `Cslib.Crypto.Primitives.Masking.idGadget_isTPINI`,
   `Cslib.Crypto.Primitives.Masking.not_idGadget_isTSNI`: separation showing `t`-PINI does not imply
   `t`-SNI.
 
-## References
+## Background
+
+The definitions and lemmas in this module formalize intermediate non-adaptive, glitch-free
+distribution-level steps motivated by the following literature, rather than registered published
+endpoints (adaptive and glitch-extended extensions are tracked in `#18294`):
 
 * Y. Ishai, A. Sahai, D. Wagner, *Private Circuits: Securing Hardware against Probing Attacks*,
   CRYPTO 2003.
@@ -232,8 +244,10 @@ structure BinaryGadget (F : Type*) (d : ℕ) (Wire : Type*) where
 
 /-! ### Security notions: `t`-probing, `t`-NI, `t`-SNI, and `t`-PINI -/
 
-/-- **Ishai–Sahai–Wagner `t`-probing security** for a unary gadget: on a freshly uniformly encoded
-secret `a ← encodeSecret d s`, any `≤ t` probes are distributed independently of `s`. -/
+/-- Non-adaptive, glitch-free `t`-probing security for a unary gadget (intermediate `PMF`
+abstraction motivated by the ISW probing model; adaptive and glitch-extended extensions are tracked
+in `#18294`): on a freshly uniformly encoded secret `a ← encodeSecret d s`, any `≤ t` fixed probes
+are distributed independently of `s`. -/
 @[expose] def UnaryGadget.IsTProbingSecure {F : Type*} [AddCommGroup F] [Fintype F]
     {d : ℕ} {Wire : Type*} (G : UnaryGadget F d Wire) (t : ℕ) : Prop :=
   ∀ (O_int : Finset Wire) (O_out : Finset (Fin (d + 1))),
@@ -241,8 +255,10 @@ secret `a ← encodeSecret d s`, any `≤ t` probes are distributed independentl
     ∃ sim : PMF (ProbeView F O_int O_out),
       ∀ s : F, (encodeSecret d s).bind (G.observe O_int O_out) = sim
 
-/-- **Ishai–Sahai–Wagner `t`-probing security** for a binary gadget: on independently uniformly
-encoded secrets `(a, b)`, any `≤ t` probes are distributed independently of `(s₁, s₂)`. -/
+/-- Non-adaptive, glitch-free `t`-probing security for a binary gadget (intermediate `PMF`
+abstraction motivated by the ISW probing model; adaptive and glitch-extended extensions are tracked
+in `#18294`): on independently uniformly encoded secrets `(a, b)`, any `≤ t` fixed probes are
+distributed independently of `(s₁, s₂)`. -/
 @[expose] def BinaryGadget.IsTProbingSecure {F : Type*} [AddCommGroup F] [Fintype F]
     {d : ℕ} {Wire : Type*} (G : BinaryGadget F d Wire) (t : ℕ) : Prop :=
   ∀ (O_int : Finset Wire) (O_out : Finset (Fin (d + 1))),
@@ -252,8 +268,10 @@ encoded secrets `(a, b)`, any `≤ t` probes are distributed independently of `(
         (encodeSecret d s₁).bind (fun a => (encodeSecret d s₂).bind (G.observe O_int O_out a)) =
           sim
 
-/-- **Barthe et al. `t`-Non-Interference (`t`-NI)** for a unary gadget: any `|O_int| + |O_out| ≤ t`
-probes are simulatable using at most `|O_int| + |O_out|` shares of the input sharing. -/
+/-- Non-adaptive, glitch-free `t`-Non-Interference (`t`-NI) for a unary gadget (intermediate `PMF`
+abstraction motivated by Barthe et al.; adaptive and glitch-extended models are tracked in
+`#18294`): any `|O_int| + |O_out| ≤ t` fixed probes are simulatable using at most
+`|O_int| + |O_out|` shares of the input sharing. -/
 @[expose] def UnaryGadget.IsTNI {F : Type*} {d : ℕ} {Wire : Type*}
     (G : UnaryGadget F d Wire) (t : ℕ) : Prop :=
   ∀ (O_int : Finset Wire) (O_out : Finset (Fin (d + 1))),
@@ -262,9 +280,10 @@ probes are simulatable using at most `|O_int| + |O_out|` shares of the input sha
       I.card ≤ O_int.card + O_out.card ∧
       ∀ a : Sharing F d, G.observe O_int O_out a = sim (I.restrict a)
 
-/-- **Barthe et al. `t`-Strong Non-Interference (`t`-SNI)** for a unary gadget: any
-`|O_int| + |O_out| ≤ t` probes are simulatable using at most `|O_int|` input shares, independent
-of the number of output probes `|O_out|`. -/
+/-- Non-adaptive, glitch-free `t`-Strong Non-Interference (`t`-SNI) for a unary gadget (intermediate
+`PMF` abstraction motivated by Barthe et al.; adaptive and glitch-extended models are tracked in
+`#18294`): any `|O_int| + |O_out| ≤ t` fixed probes are simulatable using at most `|O_int|` input
+shares, independent of the number of output probes `|O_out|`. -/
 @[expose] def UnaryGadget.IsTSNI {F : Type*} {d : ℕ} {Wire : Type*}
     (G : UnaryGadget F d Wire) (t : ℕ) : Prop :=
   ∀ (O_int : Finset Wire) (O_out : Finset (Fin (d + 1))),
@@ -273,9 +292,10 @@ of the number of output probes `|O_out|`. -/
       I.card ≤ O_int.card ∧
       ∀ a : Sharing F d, G.observe O_int O_out a = sim (I.restrict a)
 
-/-- **Cassiers–Standaert `t`-Probe-Isolating Non-Interference (`t`-PINI)** for a unary gadget: any
-`|O_int| + |O_out| ≤ t` probes are simulatable from input shares indexed by `S ∪ O_out` for some
-set `S` of size at most `|O_int|`. -/
+/-- Non-adaptive, glitch-free `t`-Probe-Isolating Non-Interference (`t`-PINI) for a unary gadget
+(intermediate `PMF` abstraction motivated by Cassiers and Standaert; adaptive and glitch-extended
+models are tracked in `#18294`): any `|O_int| + |O_out| ≤ t` fixed probes are simulatable from input
+shares indexed by `S ∪ O_out` for some set `S` of size at most `|O_int|`. -/
 @[expose] def UnaryGadget.IsTPINI {F : Type*} {d : ℕ} {Wire : Type*}
     (G : UnaryGadget F d Wire) (t : ℕ) : Prop :=
   ∀ (O_int : Finset Wire) (O_out : Finset (Fin (d + 1))),
@@ -285,9 +305,10 @@ set `S` of size at most `|O_int|`. -/
       S.card ≤ O_int.card ∧
       ∀ a : Sharing F d, G.observe O_int O_out a = sim ((S ∪ O_out).restrict a)
 
-/-- **Barthe et al. `t`-Non-Interference (`t`-NI)** for a binary gadget: any
-`|O_int| + |O_out| ≤ t` probes are simulatable using at most `|O_int| + |O_out|` shares from each
-of the two input sharings. -/
+/-- Non-adaptive, glitch-free `t`-Non-Interference (`t`-NI) for a binary gadget (intermediate `PMF`
+abstraction motivated by Barthe et al.; adaptive and glitch-extended models are tracked in
+`#18294`): any `|O_int| + |O_out| ≤ t` fixed probes are simulatable using at most
+`|O_int| + |O_out|` shares from each of the two input sharings. -/
 @[expose] def BinaryGadget.IsTNI {F : Type*} {d : ℕ} {Wire : Type*}
     (G : BinaryGadget F d Wire) (t : ℕ) : Prop :=
   ∀ (O_int : Finset Wire) (O_out : Finset (Fin (d + 1))),
@@ -298,9 +319,10 @@ of the two input sharings. -/
       I_b.card ≤ O_int.card + O_out.card ∧
       ∀ a b : Sharing F d, G.observe O_int O_out a b = sim (I_a.restrict a) (I_b.restrict b)
 
-/-- **Barthe et al. `t`-Strong Non-Interference (`t`-SNI)** for a binary gadget: any
-`|O_int| + |O_out| ≤ t` probes are simulatable using at most `|O_int|` shares from each input
-sharing, strictly independent of `|O_out|`. -/
+/-- Non-adaptive, glitch-free `t`-Strong Non-Interference (`t`-SNI) for a binary gadget
+(intermediate `PMF` abstraction motivated by Barthe et al.; adaptive and glitch-extended models are
+tracked in `#18294`): any `|O_int| + |O_out| ≤ t` fixed probes are simulatable using at most
+`|O_int|` shares from each input sharing, strictly independent of `|O_out|`. -/
 @[expose] def BinaryGadget.IsTSNI {F : Type*} {d : ℕ} {Wire : Type*}
     (G : BinaryGadget F d Wire) (t : ℕ) : Prop :=
   ∀ (O_int : Finset Wire) (O_out : Finset (Fin (d + 1))),
@@ -311,9 +333,11 @@ sharing, strictly independent of `|O_out|`. -/
       I_b.card ≤ O_int.card ∧
       ∀ a b : Sharing F d, G.observe O_int O_out a b = sim (I_a.restrict a) (I_b.restrict b)
 
-/-- **Cassiers–Standaert `t`-Probe-Isolating Non-Interference (`t`-PINI)** for a binary gadget:
-any `|O_int| + |O_out| ≤ t` probes are simulatable from shares indexed by `S ∪ O_out` on both
-inputs for a single shared domain set `S` of size at most `|O_int|`. -/
+/-- Non-adaptive, glitch-free `t`-Probe-Isolating Non-Interference (`t`-PINI) for a binary gadget
+(intermediate `PMF` abstraction motivated by Cassiers and Standaert; adaptive and glitch-extended
+models are tracked in `#18294`): any `|O_int| + |O_out| ≤ t` fixed probes are simulatable from
+shares indexed by `S ∪ O_out` on both inputs for a single shared domain set `S` of size at most
+`|O_int|`. -/
 @[expose] def BinaryGadget.IsTPINI {F : Type*} {d : ℕ} {Wire : Type*}
     (G : BinaryGadget F d Wire) (t : ℕ) : Prop :=
   ∀ (O_int : Finset Wire) (O_out : Finset (Fin (d + 1))),
@@ -324,16 +348,18 @@ inputs for a single shared domain set `S` of size at most `|O_int|`. -/
       ∀ a b : Sharing F d,
         G.observe O_int O_out a b = sim ((S ∪ O_out).restrict a) ((S ∪ O_out).restrict b)
 
-/-! ### Hierarchy implications and bridge to ISW `t`-probing security -/
+/-! ### Hierarchy implications and bridge to non-adaptive `t`-probing security -/
 
-/-- Every `t`-SNI unary gadget is `t`-NI. -/
+/-- Every non-adaptive `t`-SNI unary gadget is `t`-NI. -/
 theorem UnaryGadget.IsTSNI.toIsTNI {F : Type*} {d : ℕ} {Wire : Type*}
     {G : UnaryGadget F d Wire} {t : ℕ} (h : G.IsTSNI t) : G.IsTNI t := by
   intro O_int O_out hle
   obtain ⟨I, sim, hcard, hsim⟩ := h O_int O_out hle
   exact ⟨I, sim, hcard.trans (Nat.le_add_right _ _), hsim⟩
 
-/-- Every `t`-SNI unary gadget is `t`-PINI (Cassiers and Standaert, TCHES 2020). -/
+/-- Intermediate non-adaptive, glitch-free probing-security step (motivated by the
+`t`-SNI-to-`t`-PINI implication of Cassiers and Standaert; not a registered glitch-extended
+endpoint, tracked in `#18294`): every non-adaptive `t`-SNI unary gadget is `t`-PINI. -/
 theorem UnaryGadget.IsTSNI.toIsTPINI {F : Type*} {d : ℕ} {Wire : Type*}
     {G : UnaryGadget F d Wire} {t : ℕ} (h : G.IsTSNI t) : G.IsTPINI t := by
   intro O_int O_out hle
@@ -342,21 +368,21 @@ theorem UnaryGadget.IsTSNI.toIsTPINI {F : Type*} {d : ℕ} {Wire : Type*}
     hcard, fun a => ?_⟩
   exact hsim a
 
-/-- Every `t`-PINI unary gadget is `t`-NI. -/
+/-- Every non-adaptive `t`-PINI unary gadget is `t`-NI. -/
 theorem UnaryGadget.IsTPINI.toIsTNI {F : Type*} {d : ℕ} {Wire : Type*}
     {G : UnaryGadget F d Wire} {t : ℕ} (h : G.IsTPINI t) : G.IsTNI t := by
   intro O_int O_out hle
   obtain ⟨S, sim, hcard, hsim⟩ := h O_int O_out hle
   exact ⟨S ∪ O_out, sim, (Finset.card_union_le S O_out).trans (Nat.add_le_add_right hcard _), hsim⟩
 
-/-- Every `t`-SNI binary gadget is `t`-NI. -/
+/-- Every non-adaptive `t`-SNI binary gadget is `t`-NI. -/
 theorem BinaryGadget.IsTSNI.toIsTNI {F : Type*} {d : ℕ} {Wire : Type*}
     {G : BinaryGadget F d Wire} {t : ℕ} (h : G.IsTSNI t) : G.IsTNI t := by
   intro O_int O_out hle
   obtain ⟨I_a, I_b, sim, ha, hb, hsim⟩ := h O_int O_out hle
   exact ⟨I_a, I_b, sim, ha.trans (Nat.le_add_right _ _), hb.trans (Nat.le_add_right _ _), hsim⟩
 
-/-- Every `t`-PINI binary gadget is `t`-NI. -/
+/-- Every non-adaptive `t`-PINI binary gadget is `t`-NI. -/
 theorem BinaryGadget.IsTPINI.toIsTNI {F : Type*} {d : ℕ} {Wire : Type*}
     {G : BinaryGadget F d Wire} {t : ℕ} (h : G.IsTPINI t) : G.IsTNI t := by
   intro O_int O_out hle
@@ -365,8 +391,9 @@ theorem BinaryGadget.IsTPINI.toIsTNI {F : Type*} {d : ℕ} {Wire : Type*}
     (Finset.card_union_le S O_out).trans (Nat.add_le_add_right hcard _)
   exact ⟨S ∪ O_out, S ∪ O_out, sim, hle', hle', hsim⟩
 
-/-- Any `t`-NI unary gadget satisfies ISW `t`-probing security when its input is freshly masked with
-order `d ≥ t`. -/
+/-- Intermediate non-adaptive, glitch-free probing-security step: any non-adaptive `t`-NI unary
+gadget satisfies non-adaptive `t`-probing security when its input is freshly masked with order
+`d ≥ t`. -/
 theorem UnaryGadget.IsTNI.probingSecure_of_uniformSharing {F : Type*} [AddCommGroup F] [Fintype F]
     {d t : ℕ} {Wire : Type*} {G : UnaryGadget F d Wire}
     (h : G.IsTNI t) (ht : t ≤ d) : G.IsTProbingSecure t := by
@@ -383,8 +410,9 @@ theorem UnaryGadget.IsTNI.probingSecure_of_uniformSharing {F : Type*} [AddCommGr
     _ = (PMF.uniformOfFintype ((i : I) → F)).bind sim := by
           rw [encodeSecret_map_restrict hI s]
 
-/-- Any `t`-NI binary gadget satisfies ISW `t`-probing security when both inputs are independently
-freshly masked with order `d ≥ t`. -/
+/-- Intermediate non-adaptive, glitch-free probing-security step: any non-adaptive `t`-NI binary
+gadget satisfies non-adaptive `t`-probing security when both inputs are independently freshly
+masked with order `d ≥ t`. -/
 theorem BinaryGadget.IsTNI.probingSecure_of_uniformSharing {F : Type*} [AddCommGroup F] [Fintype F]
     {d t : ℕ} {Wire : Type*} {G : BinaryGadget F d Wire}
     (h : G.IsTNI t) (ht : t ≤ d) : G.IsTProbingSecure t := by
@@ -473,14 +501,8 @@ theorem not_idGadget_isTSNI {F : Type*} [Nontrivial F] {d t : ℕ} (ht : 1 ≤ t
       (idGadget F d).observe ∅ {0} (fun _ => y) := by
     rw [hsim, hsim, hrest]
   simp only [UnaryGadget.observe, idGadget, PMF.pure_map] at heq
-  let vx := GadgetTrace.observe (∅ : Finset Empty) ({0} : Finset (Fin (d + 1)))
-    ⟨Empty.elim, fun _ => x⟩
-  let vy := GadgetTrace.observe (∅ : Finset Empty) ({0} : Finset (Fin (d + 1)))
-    ⟨Empty.elim, fun _ => y⟩
-  have hval : (PMF.pure vx) vx = (PMF.pure vy) vx := congrArg (fun p => p vx) heq
-  simp only [PMF.pure_apply, ↓reduceIte] at hval
-  split_ifs at hval with hview
-  · exact hxy (congrFun (congrArg ProbeView.output hview) ⟨0, Finset.mem_singleton_self 0⟩)
-  · simp at hval
+  have hsupp := congrArg PMF.support heq
+  simp only [PMF.support_pure, Set.singleton_eq_singleton_iff] at hsupp
+  exact hxy (congrFun (congrArg ProbeView.output hsupp) ⟨0, Finset.mem_singleton_self 0⟩)
 
 end Cslib.Crypto.Primitives.Masking

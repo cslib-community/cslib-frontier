@@ -13,28 +13,34 @@ public import CslibFrontier.Crypto.Primitives.Masking.Basic
 import CslibFrontier.Tactic.FinsetCard
 
 /-!
-# Compositional Security for Side-Channel Masking Gadgets (`t`-NI, `t`-SNI, `t`-PINI)
+# Non-Adaptive Compositional Wiring Steps for Masking Gadgets
 
-This module proves the compositional wiring theorems for probing-secure masking gadgets,
-explicitly exposing all intermediate wires passed between composed gadgets to adversarial probes:
+This module proves intermediate compositional wiring theorems for the **non-adaptive, glitch-free,
+distribution-level (`PMF`)** probing-security abstractions (`IsTNI`, `IsTSNI`, `IsTPINI`) defined in
+`CslibFrontier.Crypto.Primitives.Masking.Basic`, explicitly exposing all intermediate wires passed
+between composed gadgets to adversarial probes. These results are intermediate non-adaptive steps
+rather than registered published adaptive or hardware-glitch-extended endpoints (adaptive and
+glitch-extended extensions and endpoint registration are tracked in `#18294`):
 
 * **Sequential unary composition (`UnaryGadget.seq`)**:
-  - `comp_tNI_tNI_isTNI`: composing two `t`-NI unary gadgets yields a `t`-NI gadget.
-  - `comp_tNI_tSNI_isTSNI`: composing a `t`-SNI gadget at the output of a `t`-NI gadget yields a
-    `t`-SNI gadget (Barthe et al., CCS 2016).
+  - `comp_tNI_tNI_isTNI`: composing two non-adaptive `t`-NI unary gadgets yields a `t`-NI gadget.
+  - `comp_tNI_tSNI_isTSNI`: non-adaptive step motivated by Barthe et al. showing that composing a
+    `t`-SNI gadget at the output of a `t`-NI gadget yields a `t`-SNI gadget.
   - `comp_tSNI_tNI_isTSNI`: composing a `t`-NI gadget at the output of a `t`-SNI gadget also yields
     a `t`-SNI gadget (and hence `t`-NI).
-  - `comp_tPINI`: sequential composition of `t`-PINI gadgets is `t`-PINI (Cassiers and Standaert,
-    TCHES 2020).
+  - `comp_tPINI`: non-adaptive step motivated by Cassiers and Standaert showing that sequential
+    composition of `t`-PINI gadgets is `t`-PINI.
 * **Refresh-protected fan-out (`BinaryGadget.fanoutWithRefresh`)**:
-  - `fanoutWithRefresh_isTSNI`: wiring a `t`-SNI refresh gadget on one input branch of a `t`-SNI
-    binary gadget eliminates input-share amplification, yielding a `t`-SNI unary gadget
-    `a ↦ G(a, R(a))` (Barthe et al., CCS 2016).
-* **Trivial `t`-PINI composition (`BinaryGadget.diag`, `wireBinary`)**:
-  - `BinaryGadget.IsTPINI.diag`: fanning a single input into both inputs of a `t`-PINI binary
-    gadget requires zero refresh gadgets and remains `t`-PINI.
-  - `wire_tPINI`: feeding two `t`-PINI unary gadgets into a `t`-PINI binary gadget is `t`-PINI
-    (with zero extra refresh gadgets; Cassiers and Standaert, TCHES 2020).
+  - `fanoutWithRefresh_isTSNI`: non-adaptive step motivated by Barthe et al. showing that wiring a
+    `t`-SNI refresh gadget on one input branch of a `t`-SNI binary gadget eliminates input-share
+    amplification, yielding a `t`-SNI unary gadget `a ↦ G(a, R(a))`.
+* **Diagonal fan-out and parallel binary wiring (`BinaryGadget.diag`, `wireBinary`)**:
+  - `BinaryGadget.IsTPINI.diag`: non-adaptive step motivated by Cassiers and Standaert showing that
+    fanning a single input into both inputs of a `t`-PINI binary gadget requires zero refresh
+    gadgets and remains `t`-PINI.
+  - `wire_tPINI`: non-adaptive step motivated by Cassiers and Standaert showing that feeding two
+    `t`-PINI unary gadgets into a `t`-PINI binary gadget is `t`-PINI with zero extra refresh
+    gadgets.
   - `wire_tSNI`: feeding two `t`-NI unary gadgets into a `t`-SNI binary gadget is `t`-SNI.
 
 ## Main definitions
@@ -55,14 +61,18 @@ explicitly exposing all intermediate wires passed between composed gadgets to ad
 * `Cslib.Crypto.Primitives.Masking.comp_tNI_tNI_isTNI`,
   `Cslib.Crypto.Primitives.Masking.comp_tNI_tSNI_isTSNI`,
   `Cslib.Crypto.Primitives.Masking.comp_tSNI_tNI_isTSNI`,
-  `Cslib.Crypto.Primitives.Masking.comp_tPINI`: sequential unary composition theorems.
-* `Cslib.Crypto.Primitives.Masking.fanoutWithRefresh_isTSNI`: `t`-SNI refresh breaks input-share
-  amplification on fan-out into a `t`-SNI binary gadget.
+  `Cslib.Crypto.Primitives.Masking.comp_tPINI`: non-adaptive sequential unary composition steps.
+* `Cslib.Crypto.Primitives.Masking.fanoutWithRefresh_isTSNI`: non-adaptive `t`-SNI refresh step
+  breaking input-share amplification on fan-out into a `t`-SNI binary gadget.
 * `Cslib.Crypto.Primitives.Masking.BinaryGadget.IsTPINI.diag`,
   `Cslib.Crypto.Primitives.Masking.wire_tPINI`,
-  `Cslib.Crypto.Primitives.Masking.wire_tSNI`: fan-out and binary wiring theorems.
+  `Cslib.Crypto.Primitives.Masking.wire_tSNI`: non-adaptive fan-out and binary wiring steps.
 
-## References
+## Background
+
+The theorems in this module formalize intermediate non-adaptive, glitch-free compositional steps
+motivated by the following literature, rather than registered published endpoints (adaptive and
+glitch-extended extensions are tracked in `#18294`):
 
 * G. Barthe, S. Belaïd, F. Dupressoir, P.-A. Fouque, B. Grégoire, P.-Y. Strub, R. Zucchini,
   *Strong Non-Interference and Type-Directed Higher-Order Masking*, ACM CCS 2016.
@@ -233,7 +243,8 @@ private theorem observe_twoStage_eq {F : Type*} {d : ℕ} {W₁ W₂ : Type*}
     (fun v₁ => (sim₂ (Finset.restrict₂ (π := fun _ => F) Finset.subset_union_right v₁.output)).map
       (combineSeqView v₁))).symm
 
-/-- Sequential composition of two `t`-NI unary gadgets is `t`-NI. -/
+/-- Intermediate non-adaptive, glitch-free composition step: sequential composition of two `t`-NI
+unary gadgets is `t`-NI. -/
 theorem comp_tNI_tNI_isTNI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
     {G₁ : UnaryGadget F d W₁} {G₂ : UnaryGadget F d W₂}
     (h₁ : G₁.IsTNI t) (h₂ : G₂.IsTNI t) : (G₁.seq G₂).IsTNI t := by
@@ -252,8 +263,9 @@ theorem comp_tNI_tNI_isTNI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
   change (G₁.observe _ _ a).bind _ = _
   rw [hsim₁ a]
 
-/-- Composing a `t`-SNI gadget at the output of a `t`-NI gadget yields a `t`-SNI gadget
-(Barthe et al., CCS 2016). -/
+/-- Intermediate non-adaptive, glitch-free composition step (motivated by Barthe et al.; not a
+registered adaptive or glitch-extended endpoint, tracked in `#18294`): composing a `t`-SNI gadget
+at the output of a `t`-NI gadget yields a `t`-SNI gadget. -/
 theorem comp_tNI_tSNI_isTSNI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
     {G₁ : UnaryGadget F d W₁} {G₂ : UnaryGadget F d W₂}
     (h₁ : G₁.IsTNI t) (h₂ : G₂.IsTSNI t) : (G₁.seq G₂).IsTSNI t := by
@@ -272,8 +284,9 @@ theorem comp_tNI_tSNI_isTSNI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
   change (G₁.observe _ _ a).bind _ = _
   rw [hsim₁ a]
 
-/-- Composing a `t`-NI gadget at the output of a `t`-SNI gadget yields a `t`-SNI gadget (and hence
-also a `t`-NI gadget via `UnaryGadget.IsTSNI.toIsTNI`). -/
+/-- Intermediate non-adaptive, glitch-free composition step: composing a `t`-NI gadget at the output
+of a `t`-SNI gadget yields a `t`-SNI gadget (and hence also `t`-NI via
+`UnaryGadget.IsTSNI.toIsTNI`). -/
 theorem comp_tSNI_tNI_isTSNI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
     {G₁ : UnaryGadget F d W₁} {G₂ : UnaryGadget F d W₂}
     (h₁ : G₁.IsTSNI t) (h₂ : G₂.IsTNI t) : (G₁.seq G₂).IsTSNI t := by
@@ -292,8 +305,10 @@ theorem comp_tSNI_tNI_isTSNI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
   change (G₁.observe _ _ a).bind _ = _
   rw [hsim₁ a]
 
-/-- **Sequential `t`-PINI composition** (Cassiers and Standaert, TCHES 2020): the sequential
-composition of two `t`-PINI unary gadgets is `t`-PINI with zero extra refresh gadgets. -/
+/-- Intermediate non-adaptive, glitch-free sequential `t`-PINI composition step (motivated by
+Cassiers and Standaert; not a registered adaptive or glitch-extended endpoint, tracked in `#18294`):
+the sequential composition of two `t`-PINI unary gadgets is `t`-PINI with zero extra refresh
+gadgets. -/
 theorem comp_tPINI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
     {G₁ : UnaryGadget F d W₁} {G₂ : UnaryGadget F d W₂}
     (h₁ : G₁.IsTPINI t) (h₂ : G₂.IsTPINI t) : (G₁.seq G₂).IsTPINI t := by
@@ -320,7 +335,8 @@ theorem comp_tPINI {F : Type*} {d t : ℕ} {W₁ W₂ : Type*}
   rw [hsim₁ a]
   rfl
 
-/-- **Refresh breaks input-share amplification** (Barthe et al., CCS 2016): placing a `t`-SNI
+/-- Intermediate non-adaptive, glitch-free fan-out composition step (motivated by Barthe et al.;
+not a registered adaptive or glitch-extended endpoint, tracked in `#18294`): placing a `t`-SNI
 refresh `R` on one branch of a `t`-SNI binary gadget `G` produces a `t`-SNI unary gadget
 `a ↦ G(a, R(a))`. -/
 theorem fanoutWithRefresh_isTSNI {F : Type*} {d t : ℕ} {W_R W_G : Type*}
@@ -362,8 +378,10 @@ theorem BinaryGadget.outputDist_diag {F : Type*} {d : ℕ} {Wire : Type*}
     (G : BinaryGadget F d Wire) (a : Sharing F d) :
     G.diag.outputDist a = G.outputDist a a := rfl
 
-/-- **Zero-refresh fan-out for `t`-PINI** (Cassiers and Standaert, TCHES 2020): wiring a single
-input sharing into both inputs of a `t`-PINI binary gadget stays `t`-PINI without any refresh. -/
+/-- Intermediate non-adaptive, glitch-free diagonal fan-out step (motivated by Cassiers and
+Standaert; not a registered adaptive or glitch-extended endpoint, tracked in `#18294`): wiring a
+single input sharing into both inputs of a `t`-PINI binary gadget stays `t`-PINI without any
+refresh gadget. -/
 theorem BinaryGadget.IsTPINI.diag {F : Type*} {d t : ℕ} {Wire : Type*}
     {G : BinaryGadget F d Wire} (h : G.IsTPINI t) : G.diag.IsTPINI t := by
   intro O_int O_out hle
@@ -544,10 +562,11 @@ private theorem observe_wireBinary_eq {F : Type*} {d : ℕ} {W_a W_b W_G : Type*
   simp_rw [hmid]
   exact (PMF.bind_map (G_a.eval a) obsA (fun v_a => ((G_b.eval b).map obsB).bind (cont v_a))).symm
 
-/-- **Binary-wired `t`-PINI composition** (Cassiers and Standaert, TCHES 2020): feeding two
-`t`-PINI unary gadgets into a `t`-PINI binary gadget is `t`-PINI with zero extra refresh gadgets.
-Combined with `BinaryGadget.IsTPINI.diag`, arbitrary DAGs of `t`-PINI gadgets compose without
-refresh insertions. -/
+/-- Intermediate non-adaptive, glitch-free parallel binary `t`-PINI wiring step (motivated by
+Cassiers and Standaert; not a registered adaptive or glitch-extended endpoint, tracked in `#18294`):
+feeding two `t`-PINI unary gadgets into a `t`-PINI binary gadget is `t`-PINI with zero extra refresh
+gadgets. Combined with `BinaryGadget.IsTPINI.diag`, arbitrary DAGs of `t`-PINI gadgets compose
+without refresh insertions in the non-adaptive `PMF` model. -/
 theorem wire_tPINI {F : Type*} {d t : ℕ} {W_a W_b W_G : Type*}
     {G_a : UnaryGadget F d W_a} {G_b : UnaryGadget F d W_b} {G : BinaryGadget F d W_G}
     (ha : G_a.IsTPINI t) (hb : G_b.IsTPINI t) (hg : G.IsTPINI t) :
@@ -585,7 +604,8 @@ theorem wire_tPINI {F : Type*} {d t : ℕ} {W_a W_b W_G : Type*}
     hsim_a a, hsim_b b]
   rfl
 
-/-- Feeding two `t`-NI unary gadgets into a `t`-SNI binary gadget yields a `t`-SNI binary gadget. -/
+/-- Intermediate non-adaptive, glitch-free parallel binary `t`-SNI wiring step: feeding two `t`-NI
+unary gadgets into a `t`-SNI binary gadget yields a `t`-SNI binary gadget. -/
 theorem wire_tSNI {F : Type*} {d t : ℕ} {W_a W_b W_G : Type*}
     {G_a : UnaryGadget F d W_a} {G_b : UnaryGadget F d W_b} {G : BinaryGadget F d W_G}
     (ha : G_a.IsTNI t) (hb : G_b.IsTNI t) (hg : G.IsTSNI t) :
