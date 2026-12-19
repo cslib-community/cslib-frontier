@@ -242,12 +242,53 @@ private theorem length_queried_le {F : DNF (Fin n)} (hlen : ∀ c ∈ F, c.lengt
       List.length_map] using (List.length_filter_le _ _).trans
         (hlen t (List.mem_of_find?_eq_some ht))
 
+private theorem toFinset_termList_subset_free (F : DNF (Fin n)) (q : ℕ)
+    (σ : PartialAssignment (Fin n)) (y : BitString n) :
+    (termList F q σ y).toFinset ⊆ σ.free := by
+  by_cases hq : q = 0
+  · subst hq
+    simp [termList]
+  by_cases h : F.queried σ = []
+  · have htr : roundTrace F q σ y = [] := by
+      rw [roundTrace, ite_eq_right hq, dite_eq_left h]
+    simp [termList, htr]
+  rw [termList, roundTrace_step hq h, List.flatMap_cons, List.toFinset_append]
+  exact union_subset DNF.toFinset_queried_subset_free
+    ((toFinset_termList_subset_free F (q - (F.queried σ).length)
+      (σ.assign (F.queried σ).toFinset y) y).trans
+        (PartialAssignment.free_assign σ (F.queried σ).toFinset y ▸ sdiff_subset))
+termination_by #σ.free
+decreasing_by exact DNF.card_free_assign_lt h y
+
+private theorem length_termList_le {F : DNF (Fin n)} (hlen : ∀ c ∈ F, c.length ≤ k)
+    (q : ℕ) (σ : PartialAssignment (Fin n)) (y : BitString n) :
+    (termList F q σ y).length ≤ q + k - 1 := by
+  by_cases hq : q = 0
+  · subst hq
+    simp [termList]
+  by_cases h : F.queried σ = []
+  · have htr : roundTrace F q σ y = [] := by
+      rw [roundTrace, ite_eq_right hq, dite_eq_left h]
+    simp [termList, htr]
+  have hVk : (F.queried σ).length ≤ k := length_queried_le hlen σ
+  have hVpos : 0 < (F.queried σ).length := List.length_pos_of_ne_nil h
+  simp only [termList, roundTrace_step hq h, List.flatMap_cons, List.length_append]
+  by_cases hle : q ≤ (F.queried σ).length
+  · simp only [Nat.sub_eq_zero_of_le hle, roundTrace_zero, List.flatMap_nil,
+      List.length_nil, add_zero]
+    omega
+  · have ih := length_termList_le hlen (q - (F.queried σ).length)
+      (σ.assign (F.queried σ).toFinset y) y
+    dsimp only [termList] at ih
+    omega
+termination_by #σ.free
+decreasing_by exact DNF.card_free_assign_lt h y
+
 private theorem roundTrace_spec {F : DNF (Fin n)} (hlen : ∀ c ∈ F, c.length ≤ k)
     (hnd : ∀ c ∈ F, (c.map Prod.fst).Nodup) (q : ℕ) (σ : PartialAssignment (Fin n))
     (y : BitString n) :
     let W := termList F q σ y
-    W.toFinset ⊆ σ.free ∧ W.Nodup ∧ (q ≤ F.pathLength σ y → q ≤ W.length) ∧
-      (1 ≤ k → 1 ≤ q → W.length ≤ q + k - 1) ∧
+    W.Nodup ∧ (q ≤ F.pathLength σ y → q ≤ W.length) ∧
       ∀ st ∈ roundTrace F q σ y, st.term.length ≤ k ∧ ∀ v ∈ st.vars, v ∈ st.term.map Prod.fst := by
   by_cases hq : q = 0
   · subst hq
@@ -260,14 +301,12 @@ private theorem roundTrace_spec {F : DNF (Fin n)} (hlen : ∀ c ∈ F, c.length 
   set σ' := σ.assign V.toFinset y
   have hWstep : termList F q σ y = V ++ termList F (q - V.length) σ' y := by
     simp only [termList, roundTrace_step hq h, List.flatMap_cons, V, σ']
-  obtain ⟨hsub', hnd', hge', hle', hst'⟩ := roundTrace_spec hlen hnd (q - V.length) σ' y
-  refine ⟨by rw [hWstep, List.toFinset_append]
-             exact union_subset DNF.toFinset_queried_subset_free
-               (hsub'.trans (PartialAssignment.free_assign σ V.toFinset y ▸ sdiff_subset)),
-    by rw [hWstep, List.nodup_append]
-       exact ⟨DNF.nodup_queried hnd, hnd', fun v hv₁ _ hw₂ hvw =>
-         (mem_sdiff.1 (PartialAssignment.free_assign σ V.toFinset y ▸
-           hsub' (List.mem_toFinset.2 (hvw ▸ hw₂)))).2 (List.mem_toFinset.2 hv₁)⟩,
+  have hsub' := toFinset_termList_subset_free F (q - V.length) σ' y
+  obtain ⟨hnd', hge', hst'⟩ := roundTrace_spec hlen hnd (q - V.length) σ' y
+  refine ⟨by rw [hWstep, List.nodup_append]
+             exact ⟨DNF.nodup_queried hnd, hnd', fun v hv₁ _ hw₂ hvw =>
+               (mem_sdiff.1 (PartialAssignment.free_assign σ V.toFinset y ▸
+                 hsub' (List.mem_toFinset.2 (hvw ▸ hw₂)))).2 (List.mem_toFinset.2 hv₁)⟩,
     fun hpath => by
       rw [hWstep, List.length_append]
       rw [DNF.pathLength_of_queried_ne_nil h] at hpath
@@ -275,15 +314,6 @@ private theorem roundTrace_spec {F : DNF (Fin n)} (hlen : ∀ c ∈ F, c.length 
         dsimp only [V, σ'] at hpath ⊢
         omega)
       omega,
-    fun hk hq1 => by
-      rw [hWstep, List.length_append]
-      have hVk : V.length ≤ k := length_queried_le hlen σ
-      by_cases hle : q ≤ V.length
-      · simp only [termList, Nat.sub_eq_zero_of_le hle, roundTrace_zero, List.flatMap_nil,
-          List.length_nil, add_zero]
-        omega
-      · have := hle' hk (by omega)
-        omega,
     fun st hmem => by
       rw [roundTrace_step hq h] at hmem
       rcases List.mem_cons.1 hmem with rfl | hmem'
@@ -360,7 +390,7 @@ private theorem roundDecodeAux_none {F : DNF (Fin n)} {m cnt : ℕ}
   simp [roundDecodeAux]
 
 private theorem roundDecodeAux_roundCode {F : DNF (Fin n)}
-    (hlen : ∀ c ∈ F, c.length ≤ k) (hnd : ∀ c ∈ F, (c.map Prod.fst).Nodup)
+    (hnd : ∀ c ∈ F, (c.map Prod.fst).Nodup)
     {m q cnt : ℕ} (hq : 1 ≤ q) (hcm : cnt + q = m)
     {σ θy θx : PartialAssignment (Fin n)} {y x : BitString n} (hpath : q ≤ F.pathLength σ y)
     (hext : θy.Extends σ) (Q : Finset (Fin n)) (rest : List MultiSymbol) :
@@ -377,7 +407,7 @@ private theorem roundDecodeAux_roundCode {F : DNF (Fin n)}
     set σ' := σ.assign V.toFinset y
     set tr' := roundTrace F (q - V.length) σ' y
     have hsub' : (tr'.flatMap TraceStep.vars).toFinset ⊆ σ'.free :=
-      (roundTrace_spec hlen hnd (q - V.length) σ' y).1
+      toFinset_termList_subset_free F (q - V.length) σ' y
     have hcode_ne : stageCode8 t y x V ++ (traceCode y x tr' ++ rest) ≠ [] := by
       obtain ⟨v, W, hV⟩ := List.exists_cons_of_ne_nil hne
       simp [hV, stageCode8]
@@ -405,7 +435,7 @@ private theorem roundDecodeAux_roundCode {F : DNF (Fin n)}
         change q - V.length ≤ F.pathLength (σ.assign (F.queried σ).toFinset y) y
         omega
       rw [hassign θy y, hassign θx x,
-        roundDecodeAux_roundCode hlen hnd (by omega) (by omega) hpath'
+        roundDecodeAux_roundCode hnd (by omega) (by omega) hpath'
           (extends_assign_left hext V.toFinset y) (Q ∪ V.toFinset) rest,
         assign_union, List.toFinset_append, union_assoc]
       rfl
@@ -432,20 +462,17 @@ noncomputable def multiTree (Fs : Fin M → DNF (Fin n)) (m : ℕ) :
     else .leaf σ
 
 /-- Depth bound for `multiTree` on `M` width-`k` DNFs. -/
-theorem depth_multiTree_le (Fs : Fin M → DNF (Fin n)) {m : ℕ} (hk : 1 ≤ k) (hm : 1 ≤ m)
-    (hlen : ∀ i c, c ∈ Fs i → c.length ≤ k) (hnd : ∀ i c, c ∈ Fs i → (c.map Prod.fst).Nodup)
-    (r : ℕ) (σ : PartialAssignment (Fin n)) :
+theorem depth_multiTree_le (Fs : Fin M → DNF (Fin n)) {m : ℕ}
+    (hlen : ∀ i c, c ∈ Fs i → c.length ≤ k) (r : ℕ) (σ : PartialAssignment (Fin n)) :
     (multiTree Fs m r σ).depth ≤ r * (m + k - 1) := by
   induction r generalizing σ with
   | zero => simp [multiTree]
   | succ r ih =>
     unfold multiTree
     split_ifs with h
-    · obtain ⟨-, -, -, hWle', -⟩ := roundTrace_spec (hlen h.choose) (hnd h.choose) m σ
-        h.choose_spec.choose
-      refine (depth_graft_le _ _ _ (d := r * (m + k - 1)) fun a => ih _).trans ?_
+    · refine (depth_graft_le _ _ _ (d := r * (m + k - 1)) fun a => ih _).trans ?_
       rw [Nat.succ_mul, add_comm (r * (m + k - 1))]
-      exact Nat.add_le_add_right (hWle' hk hm) _
+      exact Nat.add_le_add_right (length_termList_le (hlen h.choose) m σ h.choose_spec.choose) _
     · simp
 
 private theorem assign_graft_eval_eq {W : List (Fin n)} {σ : PartialAssignment (Fin n)}
@@ -459,7 +486,6 @@ private theorem assign_graft_eval_eq {W : List (Fin n)} {σ : PartialAssignment 
 
 /-- Every leaf reached by `multiTree` extends `σ` and preserves `σ.fill x`. -/
 theorem eval_multiTree_extends_and_fill (Fs : Fin M → DNF (Fin n)) (m r : ℕ)
-    (hlen : ∀ i c, c ∈ Fs i → c.length ≤ k) (hnd : ∀ i c, c ∈ Fs i → (c.map Prod.fst).Nodup)
     (σ : PartialAssignment (Fin n)) (x : BitString n) :
     ((multiTree Fs m r σ).eval (σ.fill x)).Extends σ ∧
       ((multiTree Fs m r σ).eval (σ.fill x)).fill x = σ.fill x := by
@@ -468,14 +494,14 @@ theorem eval_multiTree_extends_and_fill (Fs : Fin M → DNF (Fin n)) (m r : ℕ)
   | succ r ih =>
     unfold multiTree
     split_ifs with h
-    · have hWsub := (roundTrace_spec (hlen h.choose) (hnd h.choose) m σ h.choose_spec.choose).1
+    · have hWsub := toFinset_termList_subset_free (Fs h.choose) m σ h.choose_spec.choose
       rw [eval_graft, assign_graft_eval_eq hWsub x,
         ← PartialAssignment.fill_assign hWsub (a := x) (x := x) fun _ _ => rfl]
       exact ⟨(ih _).1.trans (PartialAssignment.extends_assign hWsub x), (ih _).2⟩
     · exact ⟨PartialAssignment.Extends.refl σ, rfl⟩
 
 private theorem exists_multiEncoding_of_not_forall_shallow (Fs : Fin M → DNF (Fin n)) {m : ℕ}
-    (hk : 1 ≤ k) (hm : 1 ≤ m) (hlen : ∀ i c, c ∈ Fs i → c.length ≤ k)
+    (hm : 1 ≤ m) (hlen : ∀ i c, c ∈ Fs i → c.length ≤ k)
     (hnd : ∀ i c, c ∈ Fs i → (c.map Prod.fst).Nodup) (r : ℕ) (σ : PartialAssignment (Fin n))
     (x : BitString n)
     (hbad : ¬ ∀ i : Fin M,
@@ -496,9 +522,10 @@ private theorem exists_multiEncoding_of_not_forall_shallow (Fs : Fin M → DNF (
       have hy : m ≤ (Fs i).pathLength σ y := h.choose_spec.choose_spec
       set tr := roundTrace (Fs i) m σ y
       set W := termList (Fs i) m σ y
-      obtain ⟨hWsub, hWnd, hWge', hWle', htr⟩ := roundTrace_spec (hlen i) (hnd i) m σ y
+      have hWsub : W.toFinset ⊆ σ.free := toFinset_termList_subset_free (Fs i) m σ y
+      have hWle : W.length ≤ m + k - 1 := length_termList_le (hlen i) m σ y
+      obtain ⟨hWnd, hWge', htr⟩ := roundTrace_spec (hlen i) (hnd i) m σ y
       have hWge : m ≤ W.length := hWge' hy
-      have hWle : W.length ≤ m + k - 1 := hWle' hk hm
       rw [eval_graft, assign_graft_eval_eq hWsub x,
         ← PartialAssignment.fill_assign hWsub (a := x) (x := x) fun _ _ => rfl] at hbad
       obtain ⟨θ₁, idxs₁, code₁, hext₁, hlen₁, hge₁, hle₁, hfree₁, hpos₁, hdec₁⟩ :=
@@ -520,7 +547,7 @@ private theorem exists_multiEncoding_of_not_forall_shallow (Fs : Fin M → DNF (
         by omega, fun e he => (List.mem_append.1 he).elim (pos_lt_of_mem_traceCode htr) (hpos₁ e),
         fun Q => ?_⟩
       simp only [multiDecodeAux]
-      rw [roundDecodeAux_roundCode (hlen i) (hnd i) hm (zero_add m) hy hext_σ Q code₁,
+      rw [roundDecodeAux_roundCode (hnd i) hm (zero_add m) hy hext_σ Q code₁,
         PartialAssignment.assign_eq_self fun v hv =>
           hext₁ v (x v) (PartialAssignment.assign_of_mem hv x),
         hdec₁ (Q ∪ W.toFinset)]
@@ -575,7 +602,7 @@ theorem card_filter_exists_not_shallow_multiTree_le {m a ℓ : ℕ} (Fs : Fin M 
     obtain ⟨hρext, x, hx⟩ := mem_filter.1 hρ
     obtain ⟨hext₀, hρfree⟩ := PartialAssignment.mem_extensions.1 hρext
     obtain ⟨θ, idxs, code, hextθ, hilen, hcge, hcle, hθfree, hpos, hdec⟩ :=
-      exists_multiEncoding_of_not_forall_shallow Fs hk hm hlen hnd a ρ x hx
+      exists_multiEncoding_of_not_forall_shallow Fs hm hlen hnd a ρ x hx
     have hθmem : θ ∈ ρ₀.extensions (ℓ - (a * m + (code.length - a * m))) :=
       PartialAssignment.mem_extensions.2 ⟨hextθ.trans hext₀, by omega⟩
     exact mem_biUnion.2 ⟨code.length - a * m, mem_range.2 (by omega),

@@ -71,8 +71,10 @@ small-depth circuits*, 2014) and its consequences for `AC⁰` parity correlation
 
 The proof internals are split into three privately imported submodules under
 `MultiSwitchingHastadTal/Internal/`: `WholeTermCode` (whole-term `8k`-alphabet encoding and
-`multiTree`), `LeafPartition` (restriction compatibility, join, and leaf union bounds), and
-`AC0Collapse` (multi-stage induction and top-gate leaf stitching).
+`multiTree`), `LeafPartition` (leaf-binding evaluation and leaf union bounds built on
+`PartialAssignment.Compatible` and `PartialAssignment.comp` from
+`CslibFrontier.Computability.Circuit.Boolean.Restriction`), and `AC0Collapse` (multi-stage
+induction and top-gate leaf stitching).
 
 ## References
 
@@ -120,9 +122,9 @@ theorem card_filter_not_multiShallow_le {m a ℓ : ℕ} (Fs : Fin M → DNF (Fin
     (card_filter_exists_not_shallow_multiTree_le Fs ρ₀ hk hm hlen hnd haℓ hfree)
   obtain ⟨hρext, hnotMS⟩ := mem_filter.1 hρ
   exact mem_filter.2 ⟨hρext, not_forall.1 fun hgood => hnotMS ⟨multiTree Fs m a ρ,
-    depth_multiTree_le Fs hk hm hlen hnd a ρ, fun x =>
-      ⟨(eval_multiTree_extends_and_fill Fs m a hlen hnd ρ x).1,
-       (eval_multiTree_extends_and_fill Fs m a hlen hnd ρ x).2, hgood x⟩⟩⟩
+    depth_multiTree_le Fs hlen a ρ, fun x =>
+      ⟨(eval_multiTree_extends_and_fill Fs m a ρ x).1,
+       (eval_multiTree_extends_and_fill Fs m a ρ x).2, hgood x⟩⟩⟩
 
 /-- **Optimal-exponent `AC⁰` parity correlation bound** (J. Håstad, 2014): a circuit of AND/OR
 depth (`Circuit.depthWith andOrCost`, negations free) at most `d ≥ 1` with at most `M` AND/OR gates
