@@ -8,12 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Languages.Probabilistic.Semantics
 public import Cslib.Probability.PMF
 public import Mathlib.LinearAlgebra.Span.Defs
 public import Mathlib.LinearAlgebra.Vandermonde
 import CslibFrontier.Algorithms.Matching.Edmonds
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Probability.Uniform.Translate
 import Mathlib.LinearAlgebra.Lagrange
 
 /-!
@@ -74,7 +76,8 @@ This module formalizes five layers of linear OKVS:
 
 * `Cslib.Crypto.OKVS.LinearOKVS`, `Cslib.Crypto.OKVS.LinearOKVS.decode`,
   `Cslib.Crypto.OKVS.LinearOKVS.rowMatrix`: linear OKVS, decoding, and key-list row matrices.
-* `Cslib.Crypto.OKVS.encodeDist`: the randomized affine-fiber encoder.
+* `Cslib.Crypto.OKVS.encodeDist`, `Cslib.Crypto.OKVS.encodeComp`: the randomized affine-fiber
+  encoder as a `PMF` and as a `ProbComp` program (`Cslib.Crypto.OKVS.eval_encodeComp`).
 * `Cslib.Crypto.OKVS.rightInvOrZero`: a fixed right inverse, for encoding at random keys.
 * `Cslib.Crypto.OKVS.vandermondeOKVS`: the polynomial OKVS.
 * `Cslib.Crypto.OKVS.LinearOKVS.RowOutsideSpan`: a key's row lies outside the encoded row space.
@@ -159,6 +162,12 @@ variable {K R : Type*} {m n : ℕ}
 theorem rowMatrix_apply (O : LinearOKVS K R m) (keys : Fin n → K) (i : Fin n) (j : Fin m) :
     O.rowMatrix keys i j = O.row (keys i) j := rfl
 
+/-- Decoding the zero store gives `0`. -/
+@[simp]
+theorem decode_zero [Semiring R] (O : LinearOKVS K R m) (k : K) :
+    O.decode 0 k = 0 :=
+  dotProduct_zero (O.row k)
+
 /-- Decoding is additive in the store. -/
 @[simp]
 theorem decode_add [Semiring R] (O : LinearOKVS K R m) (P Q : Fin m → R) (k : K) :
@@ -187,6 +196,28 @@ affine fiber `{P | M *ᵥ P = v}` and attains every point of it (`mem_support_en
 noncomputable def encodeDist [Fintype R] (M : Matrix (Fin n) (Fin m) R)
     (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) : PMF (Fin m → R) :=
   (PMF.uniformOfFintype (Fin m → R)).map fun u => Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u))
+
+/-- Explicit pushforward formula for `encodeDist`. -/
+theorem encodeDist_eq [Fintype R] (M : Matrix (Fin n) (Fin m) R)
+    (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) :
+    encodeDist M Rinv v =
+      (PMF.uniformOfFintype (Fin m → R)).map fun u => Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u)) := by
+  rfl
+
+/-- The randomized affine-fiber encoder as a `ProbComp` program whose evaluation is
+`encodeDist M Rinv v` (`eval_encodeComp`). -/
+@[expose] noncomputable def encodeComp {R : Type} [Ring R] [Fintype R] {m n : ℕ}
+    (M : Matrix (Fin n) (Fin m) R) (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) :
+    ProbComp (Fin m → R) := do
+  let u ← ProbComp.uniform (Fin m → R)
+  return Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u))
+
+/-- Evaluating `encodeComp` recovers `encodeDist`. -/
+@[simp] theorem eval_encodeComp {R : Type} [Ring R] [Fintype R] {m n : ℕ}
+    (M : Matrix (Fin n) (Fin m) R) (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) :
+    ProbComp.eval (encodeComp M Rinv v) = encodeDist M Rinv v := by
+  simp only [encodeComp, encodeDist, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  rfl
 
 /-- A fixed right inverse of `M` when one exists, and `0` otherwise. Protocols whose encoded keys
 are themselves random, so that no right inverse can be fixed in advance, encode with
@@ -232,16 +263,10 @@ theorem encodeDist_uniform_of_uniform_values (M : Matrix (Fin n) (Fin m) R)
     (Rinv : Matrix (Fin m) (Fin n) R) :
     (PMF.uniformOfFintype (Fin n → R)).bind (encodeDist M Rinv) =
       PMF.uniformOfFintype (Fin m → R) := by
-  rw [show (PMF.uniformOfFintype (Fin n → R)).bind (encodeDist M Rinv) =
-      (PMF.uniformOfFintype ((Fin n → R) × (Fin m → R))).map
-        (fun p => Rinv *ᵥ p.1 + (p.2 - Rinv *ᵥ (M *ᵥ p.2))) from
-    PMF.uniformOfFintype_bind_map (fun v u => Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u)))]
-  refine PMF.uniformOfFintype_map_of_shift fun t =>
-    ⟨Equiv.addRight (M *ᵥ t, t), fun ⟨v, u⟩ => ?_⟩
-  change Rinv *ᵥ (v + M *ᵥ t) + (u + t - Rinv *ᵥ (M *ᵥ (u + t))) =
-    Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u)) + t
-  simp only [mulVec_add]
-  abel
+  rw [← PMF.uniformOfFintype_bind_shifted_add_uniform M.mulVec Rinv.mulVec]
+  refine congrArg (PMF.bind _) (funext fun v => congrArg (PMF.map · _) (funext fun u => ?_))
+  change Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u)) = Rinv *ᵥ (v - M *ᵥ u) + u
+  rw [mulVec_sub]; abel
 
 end Core
 
@@ -512,12 +537,9 @@ theorem rowOutsideSpan_iff_exists_ker_decode_one (O : LinearOKVS K F m) (keys : 
     O.RowOutsideSpan keys x ↔ ∃ z : Fin m → F, O.rowMatrix keys *ᵥ z = 0 ∧ O.decode z x = 1 := by
   refine ⟨exists_ker_dotProduct_one, ?_⟩
   rintro ⟨z, hz, hdec⟩ hmem
-  let φ : (Fin m → F) →ₗ[F] F := (dotProductBilin F F).flip z
-  have hle : Submodule.span F (Set.range (O.rowMatrix keys)) ≤ LinearMap.ker φ := by
-    rw [Submodule.span_le]
-    rintro _ ⟨i, rfl⟩
-    exact congrFun hz i
-  exact zero_ne_one ((hle hmem : O.decode z x = 0).symm.trans hdec)
+  have h0 : O.decode z x = 0 :=
+    ForMathlib.dotProduct_eq_zero_of_mem_span_left (Set.forall_mem_range.2 (congrFun hz)) hmem
+  exact zero_ne_one (h0.symm.trans hdec)
 
 end LinearOKVS
 

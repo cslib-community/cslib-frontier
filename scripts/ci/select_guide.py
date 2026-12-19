@@ -398,6 +398,8 @@ def guide_import_closure(root: Path) -> set[str]:
     queue: deque[str] = deque()
     for gf in guide_files:
         for mod in parse_header_imports(gf):
+            if mod.split(".", 1)[0] in ("CslibFrontierResults", "CslibFrontierTests"):
+                raise AmbiguousHeader(f"guide imports non-library module: {mod}")
             if mod == "CslibFrontier" or mod.startswith("CslibFrontier."):
                 if mod not in closure:
                     closure.add(mod)

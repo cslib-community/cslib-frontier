@@ -8,7 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Computational.NybergRueppelSig.Security
+import CslibFrontier.Crypto.Computational.NybergRueppelSig.Concrete
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.NumberTheory.Bertrand
@@ -30,6 +30,10 @@ Exercises:
    `runWith_nrROMVerify_encoded`), applying `DiscreteLog.eufCma_nrNativeROMScheme` to an adaptive
    `IsOraclePPT` word forger, and discharging all parameter hypotheses via Bertrand primes
    (`width n = 2n + 2`, `msgWidth n = n`).
+4. Concrete `(t, q, ε)` reductions and sharpness witnesses (`NybergRueppelSig/Concrete`):
+   `< 1` concrete error surface, finite-control transfer over an abstract family,
+   exact `1 / 8` `0`-query floor on `d23`, exact `3 / 4 ≥ 1 / 2` `1`-query zero-redundancy break
+   over `𝔽₅`, and bounded-order discrete-logarithm guessing via `dlogZeroGuesser`.
 -/
 
 set_option linter.privateModule false
@@ -245,12 +249,102 @@ private theorem polynomiallyBounded_bertrandPrimeNR :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
-example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrimeNR n)) :
+/-- The additive family meets the size and order conditions but exposes every exponent. -/
+example :
+    (PolynomiallyBounded fun n => (primeFields.encDesc (bertrandPrimeNR n)).length) ∧
+    (∀ n, 2 ^ (2 * n + 2) ≤ primeFields.order (bertrandPrimeNR n)) ∧
+    ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrimeNR n)) :=
+  ⟨polynomiallyBounded_bertrandPrimeNR, two_pow_le_order_bertrandPrimeNR,
+    PrimeFieldGroups.not_discreteLog _⟩
+
+/-- Reduction over an abstract family, independent of the insecure additive fixture. -/
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ (2 * n + 2) ≤ G.order (desc n))
+    (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     ROMSignature.EUFCMA (fun n => encBitString (2 * n + 2))
-      (fun n => primeFields.nrNativeROMScheme n (bertrandPrimeNR n) (2 * n + 2) n) :=
-  hDL.eufCma_nrNativeROMScheme polynomiallyBounded_bertrandPrimeNR
+      (fun n => G.nrNativeROMScheme n (desc n) (2 * n + 2) n) :=
+  hDL.eufCma_nrNativeROMScheme hsize
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary)
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
-    two_pow_le_order_bertrandPrimeNR negligible_two_pow_div
+    horder negligible_two_pow_div
+
+/-! ### Concrete bounds, finite-control transfers, and sharpness witnesses -/
+
+private def d5 : primeFields.Desc := ⟨5, by norm_num⟩
+
+-- Concrete `< 1` regime check: `q = 2, n = 10, w = 12, m = 4, ε_DL = 1 / 256`.
+example : nrConcreteError 2 10 12 4 (1 / 256) < 1 := by
+  refine nrConcreteError_lt_one 2 10 12 4 (1 / 256) ?_ ?_ ?_ <;> norm_num
+
+-- Finite-control EUF-CMA transfer via `ControlProfile` bounds on an abstract family.
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ (2 * n + 2) ≤ G.order (desc n))
+    {ε_DL : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (G.discreteLogGame fun n => PMF.pure (desc n))
+      G.WithinDiscreteLogControl ε_DL)
+    (hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
+      Negligible fun n => ε_DL n b) :
+    ROMSignature.EUFCMA (fun n => encBitString (2 * n + 2))
+      (fun n => G.nrNativeROMScheme n (desc n) (2 * n + 2) n) :=
+  G.eufCma_nrNativeROMScheme_of_controlWithin hdlog hneg
+    hsize
+    (by fun_prop : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary)
+    (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
+    horder negligible_two_pow_div
+
+-- Concrete `0`-query `2 ^ -width` floor on `d23` (`width = 3`, `msgWidth = 2`, exact `1 / 8`).
+example (n : ℕ) (pk : List Bool) :
+    (nrZeroQueryForger 2 pk).IsQueryBounded 0 ∧
+      IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
+        (fun p : ℕ × List Bool => nrZeroQueryForger 2 p.2) ∧
+      Game.succProbability (wordEufCmaGame (encBitString 3)
+        (schnorrGroups.nrNativeROMScheme n d23 3 2) (nrZeroQueryForger 2)) =
+      (1 : ℝ≥0) / 8 := by
+  refine ⟨isQueryBounded_nrZeroQueryForger 2 pk,
+    isOraclePPTOn_nrZeroQueryForger (msgWidth := fun _ => 2) (ComputableInPolyTime.const 2), ?_⟩
+  rw [schnorrGroups.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroQueryForger
+    n 3 2 d23 (by decide)]
+  norm_num
+
+-- Concrete `1`-query zero-redundancy break on `𝔽₅` (`width = 2`, `msgWidth = 2`, exact `3 / 4`).
+example (n : ℕ) (pk : List Bool) :
+    (primeFields.nrZeroPointRecoveryForger 2 2 d5 pk).IsQueryBounded 1 ∧
+      IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
+        (fun p : ℕ × List Bool => primeFields.nrZeroPointRecoveryForger 2 2 d5 p.2) ∧
+      Game.succProbability (wordEufCmaGame (encBitString 2)
+        (primeFields.nrNativeROMScheme n d5 2 2) (primeFields.nrZeroPointRecoveryForger 2 2 d5)) =
+        (3 : ℝ≥0) / 4 ∧
+      (1 / 2 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 2)
+        (primeFields.nrNativeROMScheme n d5 2 2)
+        (primeFields.nrZeroPointRecoveryForger 2 2 d5)) := by
+  refine ⟨primeFields.isQueryBounded_nrZeroPointRecoveryForger 2 2 d5 pk,
+    primeFields.isOraclePPTOn_nrZeroPointRecoveryForger
+      (description := fun _ => d5) (width := fun _ => 2) (msgWidth := fun _ => 2)
+      (ComputableInPolyTime.const d5) (ComputableInPolyTime.const 2)
+      (ComputableInPolyTime.const 2), ?_, ?_⟩
+  · rw [primeFields.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroPointRecoveryForger
+      n 2 2 d5 (by decide) (by decide) (by decide)]
+    norm_num [d5, primeFields]
+  · exact primeFields.half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy
+      n 2 d5 (by decide) (by decide)
+
+-- Also holds when `F.order d5 < 2 ^ 3` (no `2 ^ width ≤ F.order d` required).
+example (n : ℕ) :
+    (1 / 2 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 3)
+      (primeFields.nrNativeROMScheme n d5 3 3) (primeFields.nrZeroPointRecoveryForger 3 3 d5)) :=
+  primeFields.half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy
+    n 3 d5 (by decide) (by decide)
+
+-- Concrete bounded-order discrete-logarithm lower bound on `d23` (`1 / 11`).
+example (n : ℕ) :
+    (11 : ℝ≥0)⁻¹ ≤
+      Game.succProbability (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23)
+        schnorrGroups.dlogZeroGuesser n) :=
+  schnorrGroups.inv_le_succProbability_discreteLogGame_zeroGuesser _ fun d hd => by
+    simp only [PMF.mem_support_pure_iff] at hd
+    subst hd
+    decide
 
 end CslibFrontierTests.Crypto.NybergRueppelSigSecurity
