@@ -59,7 +59,7 @@ theorem clientState_map (p : D.Client α) (g : α → β) (s : D.State) :
 
 /-- `clientState_map`, stated in the form that `simp` indexes (see `fst_snd_runClient_bind`). -/
 @[client_simps] theorem fst_snd_runClient_map (p : D.Client α) (g : α → β) (s : D.State) :
-    Prod.fst (Prod.snd (D.runClient s (g <$> p))) = D.clientState s p :=
+    D.runClientState (D.runClient s (g <$> p)) = D.clientState s p :=
   clientState_map p g s
 
 /-- A mapped client issues the client's operations. -/
@@ -69,7 +69,7 @@ theorem clientHistory_map (p : D.Client α) (g : α → β) (s : D.State) :
 
 /-- `clientHistory_map`, stated in the form that `simp` indexes (see `snd_snd_runClient_bind`). -/
 @[client_simps] theorem snd_snd_runClient_map (p : D.Client α) (g : α → β) (s : D.State) :
-    Prod.snd (Prod.snd (D.runClient s (g <$> p))) = D.clientHistory s p :=
+    D.runClientHistory (D.runClient s (g <$> p)) = D.clientHistory s p :=
   clientHistory_map p g s
 
 /-- A mapped client is admissible when the client is. -/
