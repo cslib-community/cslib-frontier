@@ -40,11 +40,15 @@ register_result "promise-bptime-polynomial-hierarchy" where
     Cslib.Complexity.PromiseBPTIME_pow_mul_subset_of_subset,
     Cslib.Complexity.mem_PromiseBPP_iff_exists_mem_PromiseBPTIME
   ]
-  review := .recorded
-  reviewNote := "Recorded at review := .recorded pending a separate outside-fleet primary-source \
-    check against ECCC TR25-004 (January 2025 PDF Corollary 4 p. 4 and Corollary 5 p. 5; \
-    Revision 1 PDF Definition 1 p. 3 and Corollaries 5–6 p. 5); direct PDF download from \
-    eccc.weizmann.ac.il was unreachable from this build host."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent primary-source check (not human review) by \
+    source_18452_native on 2026-12-19 at commit 274ddb1ae4359e1a48241cc47646b8165fe069d9 \
+    (https://github.com/cslib-community/cslib-frontier/pull/18452#issuecomment-7867456153). \
+    Checked both pinned ECCC TR25-004 PDFs firsthand: January 2025 initial posting Corollary 4 \
+    (p. 4) and Corollary 5 (p. 5), and Revision 1 Definition 1 (p. 3) and Corollaries 5–6 \
+    (p. 5), confirming the positive integer-degree native total-halting framing, open bridge to \
+    Revision 1's broader off-promise model, and open advice-free language hierarchy. Background \
+    method references (Zak1983, FortnowSanthanam2006) were outside the source check."
   scope := "Native total-halting multi-tape fair-coin probabilistic promise time (PromiseBPTIME \
     encBits, constant factors absorbed) over binary words, restricted to natural-number \
     polynomial degrees 1 ≤ a < b (not arbitrary real exponents or general time-constructible \
