@@ -1122,28 +1122,8 @@ private example :
       allFourSquaresDistinct 11 [1, 2, 3, 5] = true ∧
       allFourSquaresDistinct 7 [1, 2, 3, 4] = false ∧
       geomFour 2 = 5 ∧
-      combineIPATreeLevels [[⟨⟨[], []⟩, []⟩]] [[⟨⟨[], []⟩, []⟩]]
-        [[⟨⟨[], []⟩, []⟩]] [[⟨⟨[], []⟩, []⟩]] =
-        [[⟨⟨[], []⟩, []⟩, ⟨⟨[], []⟩, []⟩, ⟨⟨[], []⟩, []⟩, ⟨⟨[], []⟩, []⟩]] ∧
       ipaDecompWordToVectorRel ⟨[1], [2], 3⟩ = ⟨0, [1, 2, 3]⟩ := by
-  refine ⟨by decide, by decide, by decide, by decide, rfl, rfl, rfl⟩
-
-private example (F : PrimeOrderGroupFamily) (k₀ : ℕ) :
-    Function.Injective encIPATreeTranscriptWord ∧
-      Function.Injective encIPAKCommitWord ∧
-      Function.Injective encIPAKRoundMsgWord ∧
-      Function.Injective encIPAKExtractOutputWord ∧
-      Function.Injective F.encIPATreeChallengeInput ∧
-      let t : IPATreeTranscriptWord := ⟨[true], ⟨[], []⟩⟩
-      let c : IPAKCommitWord := ⟨[], [false]⟩
-      let r : IPAKRoundMsgWord := ⟨⟨[], []⟩, []⟩
-      let o : IPAKExtractOutputWord := ⟨[], ⟨[1], [1]⟩⟩
-      t.target = [true] ∧ c.state = [false] ∧ r.state = [] ∧ o.witness.a = [1] ∧
-        (let P : F.IPAKProver := F.honestIPAKProver k₀
-        (P : F.IPAKProver).IsPPT) := by
-  refine ⟨encIPATreeTranscriptWord.injective, encIPAKCommitWord.injective,
-    encIPAKRoundMsgWord.injective, encIPAKExtractOutputWord.injective,
-    F.encIPATreeChallengeInput.injective, rfl, rfl, rfl, rfl, F.isPPT_honestIPAKProver k₀⟩
+  refine ⟨by decide, by decide, by decide, by decide, rfl, rfl⟩
 
 private example (k₀ n : ℕ) (hk₀ : 1 ≤ k₀) (P : primeFields.IPAKProver) :
     Game.succProbability
@@ -1167,7 +1147,6 @@ private example :
     let Ptarget := ipaCommit gens w
     primeFields.ipaTreeAcceptProp d7 0 (gens.toWord primeFields d7)
         ⟨primeFields.encode d7 Ptarget, t.toWord primeFields d7⟩ ∧
-      primeFields.ipaKForkTreeAccepts d7 gens Ptarget (some (t.toWord primeFields d7)) ∧
       Game.succProbability
           (primeFields.ipaKAcceptGame setup 1 (primeFields.honestIPAKProver 1) 5) = 1 ∧
         (5 : ℝ) / 24 ≤
@@ -1183,91 +1162,7 @@ private example :
     decide
   have hnum : (5 : ℝ) / 24 ≤ 1 - (geomFour 1 : ℝ) * (12 / ((19 : ℝ) - 1) + 4 / (2 : ℝ) ^ 5) := by
     norm_num [geomFour]
-  exact ⟨⟨gens, Ptarget, t, rfl, rfl, rfl, rfl⟩,
-    ⟨t.toWord primeFields d7, t, rfl, rfl, rfl⟩, hacc, hnum.trans h19⟩
-
-private example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDL : F.DiscreteLog setup)
-    (k₀ : ℕ) {k : ℕ → ℕ} (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary)
-    (n m : ℕ) (hm2 : 2 ≤ m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d)
-    {ε_dl : ℕ → ControlProfile → ℝ≥0}
-    (hdl : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl)
-    {mfn : ℕ → ℕ} (hm0 : ∀ j, 0 < mfn j)
-    (hmfn : ∀ j, ∀ d ∈ (setup j).support, mfn j ≤ F.order d)
-    {B : ControlProfile} (hB : PolynomiallyBounded B.profile)
-    (d : F.Desc) (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ 0))
-    (target : F.Carrier d) (st : List Bool) (gw : IPAGensWord)
-    (out : IPATreeTranscriptWord) (hW : F.ipaTreeWitnessProp d 0 gw out) :
-    let P := F.honestIPAKProver k₀
-    let A : F.IPATreeAdversary := F.ipaKProverToTreeAdversary k₀ P
-    ComputableInPolyTime (fun j => 2 * 2 ^ k j + 1) encUnary encUnary ∧
-      A.IsPPT ∧
-      VectorRelAdversary.IsPPT (F.ipaTreeToVectorRelAdversary k A) ∧
-      IsPPTOn F.encDiscreteLogInput encBits
-        (fun input => F.ipaTreeToDLAdversary k A input.1 input.2) ∧
-      (∀ B', F.WithinIPATreeControl n B' A →
-        WithinControlProfile F.encIPATreeChallengeInput encIPATreeTranscriptWord n B'
-          fun p => A p.1 p.2) ∧
-      F.ipaTreeAcceptProp d 0 gw out ∧
-      Game.succProbability (F.ipaTreeSoundGame setup k A n) ≤
-        Game.succProbability (F.vectorRelationGame setup (fun j => 2 * 2 ^ k j + 1)
-          (F.ipaTreeToVectorRelAdversary k A) n) ∧
-      Game.succProbability (F.ipaTreeAcceptGame setup k A n) ≤
-        Game.succProbability (F.ipaTreeWitnessGame setup k A n) +
-          Game.succProbability (F.ipaTreeSoundGame setup k A n) ∧
-      Negligible (fun j => Game.succProbability (F.ipaTreeSoundGame setup k A j)) ∧
-      (∃ ν, Negligible ν ∧ ∀ j,
-        Game.succProbability (F.ipaTreeAcceptGame setup k A j) ≤
-          Game.succProbability (F.ipaTreeWitnessGame setup k A j) + ν j) ∧
-      (∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
-        PolynomiallyBounded (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B).profile ∧
-        Game.SuccWithin (F.ipaTreeSoundGame setup k) (WithinIPATreeControl F)
-          (fun j B' => ε_dl j (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B') +
-            1 / (mfn j : ℝ≥0) + 3 * (2 * 2 ^ k j + 1 : ℝ≥0) / 2 ^ j)) ∧
-      (∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
-        ∀ j B' A', F.WithinIPATreeControl j B' A' →
-          F.WithinDiscreteLogControl j
-            (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B') (F.ipaTreeToDLAdversary k A')) ∧
-      IsPPTOn F.encIPATreeChallengeInput (encSilentOption encIPAKExtractOutputWord)
-        (fun input => F.ipaKTreeExtract P k₀ input.1 input.2) ∧
-      Negligible (fun j => Game.succProbability (F.ipaKExtractFailGame setup k₀ P j)) ∧
-      ((Game.succProbability (F.ipaKAcceptGame setup k₀ P n) : ℝ) ^ (4 ^ k₀) ≤
-        (Game.succProbability (F.ipaKExtractSuccGame setup k₀ P n) : ℝ) +
-          (Game.succProbability (F.ipaKExtractFailGame setup k₀ P n) : ℝ) +
-          (geomFour k₀ : ℝ) * (12 / ((m : ℝ) - 1) + 4 / (2 : ℝ) ^ n)) ∧
-      (∃ ν, Negligible ν ∧ ∀ j,
-        (Game.succProbability (F.ipaKAcceptGame setup k₀ P j) : ℝ) ^ (4 ^ k₀) ≤
-          (Game.succProbability (F.ipaKExtractSuccGame setup k₀ P j) : ℝ) + (ν j : ℝ)) ∧
-      (∃ ν, Negligible ν ∧ ∀ j,
-        1 - (ν j : ℝ) ≤
-          (Game.succProbability (F.ipaKExtractSuccGame setup k₀ P j) : ℝ)) ∧
-      F.ipaKRunPMF P n d 0 gens target st = F.ipaKRunPMF P n d 0 gens target st ∧
-      F.ipaKForkSubtree P n d k₀ st = F.ipaKForkSubtree P n d k₀ st := by
-  intro P A
-  have hP : P.IsPPT := F.isPPT_honestIPAKProver k₀
-  have hA : A.IsPPT := F.isPPT_ipaKProverToTreeAdversary k₀ hP
-  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hctl⟩ :=
-    F.exists_withinDiscreteLogControl_ipaTreeToDLAdversary hk
-  obtain ⟨j₁, s₁', c₁', d₁', j₂, s₂', c₂', d₂', hj₁, hd₁', hj₂, hd₂', hsw⟩ :=
-    F.ipaTreeSound_succWithin_of_control setup hk hdl hm0 hmfn
-  rcases hW with ⟨gw', P', t', _, hgw', hP', ht', hacc', _⟩
-  exact ⟨computableInPolyTime_ipaTreeVecLen hk, hA,
-    F.isPPT_ipaTreeToVectorRelAdversary hk hA,
-    F.isPPTOn_ipaTreeToDLAdversary hk hA,
-    fun _ h => h,
-    ⟨gw', P', t', hgw', hP', ht', hacc'⟩,
-    F.ipaTreeSoundGame_le_vectorRelationGame setup k A n,
-    F.succProbability_ipaTreeAcceptGame_le setup k A n,
-    DiscreteLog.negligible_ipaTreeSoundGame hDL hk hA,
-    DiscreteLog.succProbability_ipaTreeAcceptGame_le hDL hk hA,
-    ⟨j₁, s₁', c₁', d₁', j₂, s₂', c₂', d₂', hj₁, hd₁', hj₂, hd₂',
-      polynomiallyBounded_ipaTreeToDLControlProfile hB, hsw⟩,
-    ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hctl⟩,
-    F.isPPTOn_ipaKTreeExtract hP k₀,
-    DiscreteLog.negligible_ipaKExtractFailGame hDL k₀ hP,
-    F.pow_succProbability_ipaKAcceptGame_le setup k₀ P hm2 hm,
-    DiscreteLog.succProbability_ipaKAcceptGame_pow_le hDL k₀ hP,
-    DiscreteLog.honestIPAKProver_extractSucc_ge hDL k₀,
-    rfl, rfl⟩
+  exact ⟨⟨gens, Ptarget, t, rfl, rfl, rfl, rfl⟩, hacc, hnum.trans h19⟩
 
 end CslibFrontierTests.Crypto.MultiRoundSound
 

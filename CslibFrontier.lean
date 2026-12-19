@@ -143,6 +143,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleCheck
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation
 public import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+public import CslibFrontier.Crypto.Computational.BulletproofIPA.ForkCommon
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.ProductRank
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.AdviceEval
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorChains
@@ -15368,6 +15369,7 @@ public import CslibFrontier.Computability.PCP.Encoded.Iteration
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Relational.ExtensionAxiom
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Optimality
 public import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
+public import CslibFrontier.Probability.PMF.PowerExpect
 public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Circuit.Arithmetic.GeneralLowerBound
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Encrypted

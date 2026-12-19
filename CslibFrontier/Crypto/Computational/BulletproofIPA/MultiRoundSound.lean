@@ -7,17 +7,19 @@ Authors: Abdulrahman Diaa, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.BulletproofIPA.ForkCommon
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.TreeExtract
-public import CslibFrontier.Crypto.Computational.BulletproofIPA.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.PowerExpect
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.FinCases
@@ -133,102 +135,6 @@ noncomputable def ipaTreeWitnessGame (setup : ℕ → PMF F.Desc) (k : ℕ → �
   let out ← (A n (d, gw)).eval
   return open Classical in decide (F.ipaTreeWitnessProp d (k n) gw out)
 
-/-- Convert an `IPABasisDecompWord` `(a, b, z)` for `IPAGens _ _ len` into a `VectorRelWord` for
-the flattened generator vector `g ++ h ++ [u]` (`gCoeff = 0`, `coeffs = a ++ b ++ [z]`). -/
-@[expose] def ipaDecompWordToVectorRel (r : IPABasisDecompWord) : VectorRelWord :=
-  ⟨0, r.a ++ r.b ++ [r.z]⟩
-
-private theorem list_getD_append_left {α : Type*} {l₁ l₂ : List α} {d : α} {i : ℕ}
-    (hi : i < l₁.length) : (l₁ ++ l₂).getD i d = l₁.getD i d := by
-  simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hi]
-
-private theorem list_getD_append_right {α : Type*} {l₁ l₂ : List α} {d : α} {i : ℕ}
-    (hi : l₁.length ≤ i) : (l₁ ++ l₂).getD i d = l₂.getD (i - l₁.length) d := by
-  simp [List.getD_eq_getElem?_getD, List.getElem?_append_right hi]
-
-private theorem ipaDecompWord_spec (F : PrimeOrderGroupFamily) {d : F.Desc} {m : ℕ}
-    {vec : Fin (2 * m + 1) → F.Carrier d} {rel : DLRelation (F.ipaGensOfVec d m vec)}
-    {relWord : IPABasisDecompWord} (hword : rel.coeffs.toWord = relWord) :
-    relWord.a.length = m ∧ relWord.b.length = m ∧
-      (∀ i : Fin m, (relWord.a ++ relWord.b ++ [relWord.z]).getD i.val 0 = (rel.coeffs.a i).val) ∧
-      (∀ i : Fin m, (relWord.a ++ relWord.b ++ [relWord.z]).getD (m + i.val) 0 =
-        (rel.coeffs.b i).val) ∧
-      (relWord.a ++ relWord.b ++ [relWord.z]).getD (2 * m) 0 = rel.coeffs.z.val := by
-  have ha : relWord.a.length = m := by rw [← hword, IPABasisDecomp.toWord, List.length_ofFn]
-  have hb : relWord.b.length = m := by rw [← hword, IPABasisDecomp.toWord, List.length_ofFn]
-  refine ⟨ha, hb, fun i => ?_, fun i => ?_, ?_⟩
-  · rw [List.append_assoc, list_getD_append_left (by omega), ← hword]
-    simp [IPABasisDecomp.toWord]
-  · rw [List.append_assoc, list_getD_append_right (by omega),
-      show m + i.val - relWord.a.length = i.val by omega,
-      list_getD_append_left (by omega), ← hword]
-    simp [IPABasisDecomp.toWord]
-  · rw [List.append_assoc, list_getD_append_right (by omega),
-      show 2 * m - relWord.a.length = m by omega,
-      list_getD_append_right (by omega), show m - relWord.b.length = 0 by omega, ← hword]
-    simp [IPABasisDecomp.toWord]
-
-private theorem ipaBasisCommit_ofVec_eq (F : PrimeOrderGroupFamily) (d : F.Desc) (m : ℕ)
-    (vec : Fin (2 * m + 1) → F.Carrier d)
-    {rel : DLRelation (F.ipaGensOfVec d m vec)} {relWord : IPABasisDecompWord}
-    (hword : rel.coeffs.toWord = relWord) :
-    (∑ j : Fin (2 * m + 1),
-      (((relWord.a ++ relWord.b ++ [relWord.z]).getD j.val 0 : ℕ) :
-        ZMod (F.order d)) • vec j) =
-      ipaBasisCommit (F.ipaGensOfVec d m vec) rel.coeffs := by
-  obtain ⟨_, _, hga, hgb, hgz⟩ := F.ipaDecompWord_spec hword
-  rw [Fin.sum_univ_castSucc]
-  have hsum2m : (∑ j : Fin (2 * m),
-      (((relWord.a ++ relWord.b ++ [relWord.z]).getD j.castSucc.val 0 : ℕ) :
-        ZMod (F.order d)) • vec j.castSucc) =
-      (∑ i : Fin m, rel.coeffs.a i • (F.ipaGensOfVec d m vec).g i) +
-        (∑ i : Fin m, rel.coeffs.b i • (F.ipaGensOfVec d m vec).h i) := by
-    rw [← Equiv.sum_comp (finCongr (show m + m = 2 * m by omega)), Fin.sum_univ_add]
-    congr 1
-    · refine Finset.sum_congr rfl fun i _ => ?_
-      have hvec : vec (Fin.cast (by omega) (Fin.castAdd m i)).castSucc =
-          (F.ipaGensOfVec d m vec).g i := by
-        simp only [ipaGensOfVec]
-        congr 1
-      change (((relWord.a ++ relWord.b ++ [relWord.z]).getD i.val 0 : ℕ) :
-          ZMod (F.order d)) • vec (Fin.cast (by omega) (Fin.castAdd m i)).castSucc = _
-      rw [hvec, hga i, ZMod.natCast_zmod_val]
-    · refine Finset.sum_congr rfl fun i _ => ?_
-      have hvec : vec (Fin.cast (by omega) (Fin.natAdd m i)).castSucc =
-          (F.ipaGensOfVec d m vec).h i := by
-        simp only [ipaGensOfVec]
-        congr 1
-      change (((relWord.a ++ relWord.b ++ [relWord.z]).getD (m + i.val) 0 : ℕ) :
-          ZMod (F.order d)) • vec (Fin.cast (by omega) (Fin.natAdd m i)).castSucc = _
-      rw [hvec, hgb i, ZMod.natCast_zmod_val]
-  have hlast : (((relWord.a ++ relWord.b ++ [relWord.z]).getD (Fin.last (2 * m)).val 0 : ℕ) :
-      ZMod (F.order d)) • vec (Fin.last (2 * m)) = rel.coeffs.z • (F.ipaGensOfVec d m vec).u := by
-    simp only [Fin.val_last]
-    rw [hgz, ZMod.natCast_zmod_val]
-    rfl
-  rw [hsum2m, hlast]
-  rfl
-
-private theorem isVectorRelation_ipaDecompWordToVectorRel (d : F.Desc) (m : ℕ)
-    (vec : Fin (2 * m + 1) → F.Carrier d)
-    {rel : DLRelation (F.ipaGensOfVec d m vec)} {relWord : IPABasisDecompWord}
-    (hword : rel.coeffs.toWord = relWord) :
-    F.IsVectorRelation d vec (ipaDecompWordToVectorRel relWord) := by
-  obtain ⟨haLen, hbLen, hga, hgb, hgz⟩ := F.ipaDecompWord_spec hword
-  refine ⟨?_, ?_, ?_⟩
-  · simp [ipaDecompWordToVectorRel, haLen, hbLen]
-    omega
-  · right
-    rcases rel.nontrivial with ⟨i, hi⟩ | ⟨i, hi⟩ | hz
-    · refine ⟨⟨i.val, by omega⟩, ?_⟩
-      simpa only [ipaDecompWordToVectorRel, hga i, ZMod.natCast_zmod_val] using hi
-    · refine ⟨⟨m + i.val, by omega⟩, ?_⟩
-      simpa only [ipaDecompWordToVectorRel, hgb i, ZMod.natCast_zmod_val] using hi
-    · refine ⟨⟨2 * m, by omega⟩, ?_⟩
-      simpa only [ipaDecompWordToVectorRel, hgz, ZMod.natCast_zmod_val] using hz
-  · simp only [ipaDecompWordToVectorRel, Nat.cast_zero, zero_smul, zero_add]
-    exact (F.ipaBasisCommit_ofVec_eq d m vec hword).trans rel.sum_eq_zero
-
 /-- Vector-relation adversary built from a multi-round `IPATreeAdversary`: repacks the `2 * 2^k + 1`
 group elements as `IPAGensWord`, invokes `A`, and converts any extracted `.relation` into a
 `VectorRelWord`. -/
@@ -244,9 +150,7 @@ group elements as `IPAGensWord`, invokes `A`, and converts any extracted `.relat
     ℕ → F.Desc × List Bool → ProbComp (List Bool) :=
   F.vectorRelationToDLAdversary (fun n => 2 * 2 ^ k n + 1) (F.ipaTreeToVectorRelAdversary k A)
 
-/-- Flattened generator length `n ↦ 2 * 2 ^ k n + 1` is computable in unary polynomial time when
-`n ↦ 2 ^ k n` is. -/
-theorem computableInPolyTime_ipaTreeVecLen {k : ℕ → ℕ}
+private theorem computableInPolyTime_ipaTreeVecLen {k : ℕ → ℕ}
     (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
     ComputableInPolyTime (fun n => 2 * 2 ^ k n + 1) encUnary encUnary := by
   have _ := hk
@@ -336,20 +240,6 @@ theorem exists_withinDiscreteLogControl_ipaTreeToDLAdversary {k : ℕ → ℕ}
 
 end ControlProfileReduction
 
-private theorem ipaGens_toWord_injective (F : PrimeOrderGroupFamily) (d : F.Desc) {m : ℕ}
-    {g₁ g₂ : IPAGens (ZMod (F.order d)) (F.Carrier d) m}
-    (h : g₁.toWord F d = g₂.toWord F d) : g₁ = g₂ := by
-  have hg := congrArg IPAGensWord.g h
-  have hh := congrArg IPAGensWord.h h
-  have hu := congrArg IPAGensWord.u h
-  simp only [IPAGens.toWord] at hg hh hu
-  rcases g₁ with ⟨_, _, _⟩
-  rcases g₂ with ⟨_, _, _⟩
-  congr 1
-  · exact funext fun i => F.encode_injective d (congrFun (List.ofFn_injective hg) i)
-  · exact funext fun i => F.encode_injective d (congrFun (List.ofFn_injective hh) i)
-  · exact F.encode_injective d hu
-
 /-- Pointwise soundness bound: `ipaTreeSoundGame` success probability is at most
 `vectorRelationGame` success probability for `ipaTreeToVectorRelAdversary`. -/
 theorem ipaTreeSoundGame_le_vectorRelationGame (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
@@ -372,7 +262,7 @@ theorem ipaTreeSoundGame_le_vectorRelationGame (setup : ℕ → PMF F.Desc) (k :
   by_cases hL : F.ipaTreeAcceptProp d (k n) gw out ∧
       ∃ relWord, F.ipaExtractTreeWord d out.tree = IPAExtractResultWord.relation relWord
   · have ⟨⟨gens, P, t, hgw, hP, ht, hacc⟩, relWord, hext⟩ := hL
-    have hgensEq : F.ipaGensOfVec d (2 ^ k n) gensVec = gens := F.ipaGens_toWord_injective d
+    have hgensEq : F.ipaGensOfVec d (2 ^ k n) gensVec = gens := F.toWord_injective d (2 ^ k n)
       ((F.ipaGensFromList_ofFn d (2 ^ k n) gensVec).symm.trans hgw.symm)
     have hR : ∃ gens' : Fin (2 * 2 ^ k n + 1) → F.Carrier d,
         (List.ofFn fun j => F.encode d (gens' j)) = (List.ofFn fun j => F.encode d (gensVec j)) ∧
@@ -532,24 +422,18 @@ structure IPAKProver where
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encIPAWitnessWord
       (fun p => P.finish p.1 p.2)
 
-private noncomputable def ofWord? {α β : Type*} (f : α → β) (w : β) : Option α :=
-  open Classical in if h : ∃ a, f a = w then some h.choose else none
-
-private theorem ofWord?_toWord {α β : Type*} {f : α → β} (hf : Function.Injective f) (a : α) :
-    ofWord? f (f a) = some a := by
-  classical
-  have h : ∃ a', f a' = f a := ⟨a, rfl⟩
-  simp only [ofWord?, h, ↓reduceDIte]
-  exact congrArg some (hf h.choose_spec)
+private noncomputable def ofWord? {α β : Type*} (f : α → β) : β → Option α :=
+  Function.extend f Option.some fun _ => none
 
 private theorem ofWord?_eq_some_iff {α β : Type*} {f : α → β} (hf : Function.Injective f)
     (w : β) (a : α) : ofWord? f w = some a ↔ f a = w := by
-  refine ⟨fun hw => ?_, fun h => h ▸ ofWord?_toWord hf a⟩
-  classical
-  rw [ofWord?] at hw
-  split_ifs at hw with hex
-  cases hw
-  exact hex.choose_spec
+  refine ⟨fun h => ?_, fun h => h ▸ hf.extend_apply Option.some (fun _ => none) a⟩
+  by_cases hex : ∃ a', f a' = w
+  · obtain ⟨a', rfl⟩ := hex
+    rw [ofWord?, hf.extend_apply] at h
+    cases h; rfl
+  · rw [ofWord?, Function.extend_apply' Option.some (fun _ => none) w hex] at h
+    cases h
 
 private noncomputable def gensOfWord? (d : F.Desc) (m : ℕ) (gw : IPAGensWord) :
     Option (IPAGens (ZMod (F.order d)) (F.Carrier d) m) := ofWord? (IPAGens.toWord F d) gw
@@ -573,16 +457,14 @@ private theorem carrierOfWord?_eq_some_iff (d : F.Desc) (w : List Bool) (P : F.C
 private theorem gensOfWord?_eq_some_iff (d : F.Desc) (m : ℕ) (gw : IPAGensWord)
     (g : IPAGens (ZMod (F.order d)) (F.Carrier d) m) :
     F.gensOfWord? d m gw = some g ↔ g.toWord F d = gw :=
-  ofWord?_eq_some_iff (fun _ _ h => F.ipaGens_toWord_injective d h) gw g
+  ofWord?_eq_some_iff (fun _ _ h => F.toWord_injective d m h) gw g
 
 private theorem roundOfWord?_eq_some_iff (d : F.Desc) (rw : IPARoundWord)
     (r : IPARound (F.Carrier d)) :
     F.roundOfWord? d rw = some r ↔ r.toWord F d = rw :=
   ofWord?_eq_some_iff (F.ipaRound_toWord_injective d) rw r
 
-/-- Recursive single-path `r`-round IPA interaction (`PMF Bool`) from `(gens, target, st)`,
-drawing uniform verifier challenges in `(ZMod (F.order d))ˣ`. -/
-noncomputable def ipaKRunPMF (P : F.IPAKProver) (n : ℕ) (d : F.Desc) :
+private noncomputable def ipaKRunPMF (P : F.IPAKProver) (n : ℕ) (d : F.Desc) :
     (r : ℕ) → IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ r) →
       F.Carrier d → List Bool → PMF Bool
   | 0, gens, target, st => do
@@ -608,9 +490,7 @@ noncomputable def ipaKAcceptGame (setup : ℕ → PMF F.Desc) (k₀ : ℕ)
   | some gens, some target => F.ipaKRunPMF P n d k₀ gens target com.state
   | _, _ => return false
 
-/-- Combine four child `IPATreeWord` level lists by levelwise concatenation (matching
-`IPATree.toWord` on `IPATree.node`). -/
-@[expose] def combineIPATreeLevels (l0 l1 l2 l3 : List (List IPATreeNodeWord)) :
+private def combineIPATreeLevels (l0 l1 l2 l3 : List (List IPATreeNodeWord)) :
     List (List IPATreeNodeWord) :=
   (((l0.zip l1).map fun p => p.1 ++ p.2).zip ((l2.zip l3).map fun p => p.1 ++ p.2)).map
     fun p => p.1 ++ p.2
@@ -625,16 +505,6 @@ private theorem combineIPATreeLevels_eq_zipWith (l0 l1 l2 l3 : List (List IPATre
     | cons x xs ih => cases b with | nil => rfl | cons y ys =>
       simp [List.zip_cons_cons, List.zipWith_cons_cons, ih ys]
   simp only [combineIPATreeLevels, hzip]
-
-/-- Pure Boolean test checking that `xs` has length `4`, all entries are nonzero modulo `q`, and
-their squares modulo `q` are pairwise distinct. -/
-@[expose] def allFourSquaresDistinct (q : ℕ) (xs : List ℕ) : Bool :=
-  let s0 := (xs.getD 0 0 * xs.getD 0 0) % q
-  let s1 := (xs.getD 1 0 * xs.getD 1 0) % q
-  let s2 := (xs.getD 2 0 * xs.getD 2 0) % q
-  let s3 := (xs.getD 3 0 * xs.getD 3 0) % q
-  decide (xs.length = 4 ∧ s0 ≠ s1 ∧ s0 ≠ s2 ∧ s0 ≠ s3 ∧ s1 ≠ s2 ∧ s1 ≠ s3 ∧ s2 ≠ s3 ∧
-    xs.getD 0 0 % q ≠ 0 ∧ xs.getD 1 0 % q ≠ 0 ∧ xs.getD 2 0 % q ≠ 0 ∧ xs.getD 3 0 % q ≠ 0)
 
 /-- Combine a round message, four challenges mod `q`, and child trees into one `IPATreeWord`. -/
 private def mkIPAForkNode (q : ℕ) (rw : IPARoundWord) (xs : List ℕ)
@@ -752,203 +622,11 @@ theorem DiscreteLog.negligible_ipaKExtractFailGame {F : PrimeOrderGroupFamily}
   | 0 => 0
   | r + 1 => 4 * geomFour r + 1
 
-/-- Predicate expressing that `treeOpt = some tree` encodes an accepting `IPATree` of depth `r`
-for `(gens, target)`. -/
-@[expose] def ipaKForkTreeAccepts (d : F.Desc) {r : ℕ}
+private def ipaKForkTreeAccepts (d : F.Desc) {r : ℕ}
     (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ r)) (target : F.Carrier d)
     (treeOpt : Option IPATreeWord) : Prop :=
   ∃ (tree : IPATreeWord) (t : IPATree (ZMod (F.order d)) (F.Carrier d) r),
     treeOpt = some tree ∧ t.toWord F d = tree ∧ t.Accepts gens target
-
-private theorem toReal_bind_apply_true {α : Type*} (μ : PMF α) (K : α → PMF Bool) :
-    ((μ.bind K) true).toReal = ∑' a, (μ a).toReal * (K a true).toReal := by
-  rw [PMF.bind_apply, ENNReal.tsum_toReal_eq fun a =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
-  simp only [ENNReal.toReal_mul]
-
-private theorem toReal_bind_bool_and (μ ν : PMF Bool) :
-    ((μ.bind fun a => ν.bind fun b => PMF.pure (a && b)) true).toReal =
-      (μ true).toReal * (ν true).toReal := by
-  rw [toReal_bind_apply_true]
-  have hinner (a : Bool) : ((ν.bind fun b => PMF.pure (a && b)) true).toReal =
-        (if a then (1 : ℝ) else 0) * (ν true).toReal := by
-    cases a <;> simp [PMF.bind_pure]
-  simp_rw [hinner, ← mul_assoc, tsum_mul_right]
-  rw [show (∑' a : Bool, (μ a).toReal * if a then (1 : ℝ) else 0) = (μ true).toReal by simp]
-
-private theorem toReal_bind_and4 (b0 b1 b2 b3 : PMF Bool) :
-    ((b0.bind fun x0 => b1.bind fun x1 => b2.bind fun x2 =>
-      b3.bind fun x3 => PMF.pure (x0 && x1 && x2 && x3)) true).toReal =
-      (b0 true).toReal * (b1 true).toReal * (b2 true).toReal * (b3 true).toReal := by
-  have h : ∀ (u v : PMF Bool) (k : Bool → PMF Bool),
-      (u.bind fun a => v.bind fun b => k (a && b)) =
-        (u.bind fun a => v.bind fun b => PMF.pure (a && b)).bind k := fun u v k => by
-    simp only [PMF.bind_bind, PMF.pure_bind]
-  rw [h b0 b1 (fun a => b2.bind fun x2 => b3.bind fun x3 => PMF.pure (a && x2 && x3)),
-    h _ b2 (fun a => b3.bind fun x3 => PMF.pure (a && x3))]
-  simp only [toReal_bind_bool_and]
-
-private theorem summable_unit {α : Type*} (μ : PMF α) {f : α → ℝ}
-    (hf0 : ∀ x ∈ μ.support, 0 ≤ f x) (hf1 : ∀ x ∈ μ.support, f x ≤ 1) :
-    Summable fun x => (μ x).toReal * f x :=
-  Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun x hx =>
-    (abs_of_nonneg (hf0 x hx)).trans_le (hf1 x hx)
-
-private theorem tsum_unit_le_affine {α : Type*} (μ : PMF α) {a b : ℝ} {f g : α → ℝ}
-    (hf0 : ∀ x, 0 ≤ f x) (hf1 : ∀ x, f x ≤ 1) (hg0 : ∀ x, 0 ≤ g x) (hg1 : ∀ x, g x ≤ 1)
-    (h : ∀ x ∈ μ.support, f x ≤ a + b * g x) :
-    (∑' x, (μ x).toReal * f x) ≤ a + b * ∑' x, (μ x).toReal * g x :=
-  Probability.PMF.tsum_toReal_mul_le_affine_of_support μ
-    (summable_unit μ (fun x _ => hf0 x) (fun x _ => hf1 x))
-    (summable_unit μ (fun x _ => hg0 x) (fun x _ => hg1 x)) h
-
-private theorem pow_two_pow_tsum_le {α : Type*} (μ : PMF α) (k : ℕ) {g : α → ℝ}
-    (hg0 : ∀ a, 0 ≤ g a) (hg1 : ∀ a, g a ≤ 1) :
-    (∑' a, (μ a).toReal * g a) ^ (2 ^ k) ≤ ∑' a, (μ a).toReal * g a ^ (2 ^ k) := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [show 2 ^ (k + 1) = 2 ^ k * 2 by ring, pow_mul]
-    have hsq := Probability.PMF.sq_tsum_le_tsum_sq μ (g := fun a => g a ^ (2 ^ k))
-      (fun a => pow_nonneg (hg0 a) _) (fun a => pow_le_one₀ (hg0 a) (hg1 a))
-    exact (pow_le_pow_left₀ (pow_nonneg (tsum_nonneg fun a =>
-      mul_nonneg ENNReal.toReal_nonneg (hg0 a)) _) ih 2).trans
-      (hsq.trans_eq (tsum_congr fun a => by rw [← pow_mul]))
-
-private theorem pow_four_pow_tsum_le {α : Type*} (μ : PMF α) (r : ℕ) {g : α → ℝ}
-    (hg0 : ∀ a, 0 ≤ g a) (hg1 : ∀ a, g a ≤ 1) :
-    (∑' a, (μ a).toReal * g a) ^ (4 ^ r) ≤ ∑' a, (μ a).toReal * g a ^ (4 ^ r) := by
-  rw [show (4 : ℕ) ^ r = 2 ^ (2 * r) by rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]]
-  exact pow_two_pow_tsum_le μ (2 * r) hg0 hg1
-
-private theorem pow_four_pow_bind_le {α : Type*} (μ : PMF α) (k : ℕ) {f g : α → ℝ} {c : ℝ}
-    (hf0 : ∀ x, 0 ≤ f x) (hf1 : ∀ x, f x ≤ 1) (hg0 : ∀ x, 0 ≤ g x) (hg1 : ∀ x, g x ≤ 1)
-    (h : ∀ x ∈ μ.support, f x ^ (4 ^ k) ≤ g x + c) :
-    (∑' x, (μ x).toReal * f x) ^ (4 ^ k) ≤ (∑' x, (μ x).toReal * g x) + c := by
-  have hS := tsum_unit_le_affine μ (fun x => pow_nonneg (hf0 x) _)
-    (fun x => pow_le_one₀ (hf0 x) (hf1 x)) hg0 hg1 fun x hx => by
-      rw [one_mul, add_comm c]
-      exact h x hx
-  rw [one_mul, add_comm c] at hS
-  exact (pow_four_pow_tsum_le μ k hf0 hf1).trans hS
-
-private theorem prod4_sub_le {a b : Fin 4 → ℝ} {e : ℝ} (he : 0 ≤ e)
-    (ha0 : ∀ i, 0 ≤ a i) (ha1 : ∀ i, a i ≤ 1)
-    (hb0 : ∀ i, 0 ≤ b i) (hb1 : ∀ i, b i ≤ 1) (h : ∀ i, a i ≤ b i + e) :
-    (∏ i : Fin 4, a i) ≤ (∏ i : Fin 4, b i) + 4 * e := by
-  have m1 : ∀ {x y : ℝ}, x ≤ 1 → 0 ≤ y → y ≤ 1 → x * y ≤ 1 :=
-    fun {_ _} hx hy0 hy1 => (mul_le_of_le_one_left hy0 hx).trans hy1
-  have h2 : ∀ {x y u v s t : ℝ}, 0 ≤ s → 0 ≤ t → 0 ≤ y → y ≤ 1 → 0 ≤ u → u ≤ 1 →
-      x ≤ u + s → y ≤ v + t → x * y ≤ u * v + (s + t) :=
-    fun {_ _ _ _ _ _} hs _ hy0 hy1 hu0 _ h1 h2 => by nlinarith
-  have h01 := h2 he he (ha0 1) (ha1 1) (hb0 0) (hb1 0) (h 0) (h 1)
-  have h012 := h2 (by linarith) he (ha0 2) (ha1 2)
-    (mul_nonneg (hb0 0) (hb0 1)) (m1 (hb1 0) (hb0 1) (hb1 1)) h01 (h 2)
-  have h0123 := h2 (by linarith) he (ha0 3) (ha1 3)
-    (mul_nonneg (mul_nonneg (hb0 0) (hb0 1)) (hb0 2))
-    (m1 (m1 (hb1 0) (hb0 1) (hb1 1)) (hb0 2) (hb1 2)) h012 (h 3)
-  rw [Fin.prod_univ_four, Fin.prod_univ_four]
-  exact h0123.trans_eq (by ring)
-
-private theorem sum_pmf_prod4 {α : Type*} [Fintype α] (μ : PMF α) (g : α → ℝ) :
-    (∑ a : α, (μ a).toReal * g a) ^ 4 =
-      ∑ f : Fin 4 → α, ((PMF.iid μ 4) f).toReal * ∏ i : Fin 4, g (f i) := by
-  rw [Finset.sum_pow', Fintype.piFinset_univ]
-  refine Finset.sum_congr rfl fun f _ => ?_
-  simp only [PMF.iid_apply, ENNReal.toReal_prod, Finset.prod_mul_distrib]
-
-private theorem badPair_filter_card_le (q : ℕ) [Fact (Nat.Prime q)] {i j : Fin 4} (hij : i ≠ j) :
-    (Finset.univ.filter fun f : Fin 4 → (ZMod q)ˣ =>
-      (f i : ZMod q) ^ 2 = (f j : ZMod q) ^ 2).card ≤ 2 * (Fintype.card (ZMod q)ˣ) ^ 3 := by
-  let S := Finset.univ.filter fun f : Fin 4 → (ZMod q)ˣ => (f i : ZMod q) ^ 2 = (f j : ZMod q) ^ 2
-  let enc : (Fin 4 → (ZMod q)ˣ) → (Fin 3 → (ZMod q)ˣ) × Bool :=
-    fun f => (fun k => f (j.succAbove k), decide (f j = f i))
-  have hinj : Set.InjOn enc S := fun f hf g hg hfg => by
-    simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hf hg
-    have hrest : ∀ k : Fin 4, k ≠ j → f k = g k := fun k hkj =>
-      let ⟨m, hm⟩ := Fin.exists_succAbove_eq hkj
-      hm ▸ congrFun (Prod.mk.inj hfg).1 m
-    funext k
-    by_cases hkj : k = j
-    · subst hkj
-      have hdec : f k = f i ↔ g k = g i := by
-        simpa only [decide_eq_decide] using (Prod.mk.inj hfg).2
-      by_cases hfk : f k = f i
-      · rw [hfk, hdec.mp hfk, hrest i hij]
-      · exact Units.ext (by
-          have h1 := (sq_eq_sq_iff_eq_or_eq_neg.mp hf.symm).resolve_left fun h => hfk (Units.ext h)
-          have h2 := (sq_eq_sq_iff_eq_or_eq_neg.mp hg.symm).resolve_left fun h =>
-            hfk (hdec.mpr (Units.ext h))
-          simp [h1, h2, hrest i hij])
-    · exact hrest k hkj
-  exact (Finset.card_le_card_of_injOn enc (fun _ _ => Finset.mem_univ _) hinj).trans (by
-    simp [Fintype.card_bool, mul_comm])
-
-private theorem badFourPairs_card_le (q : ℕ) [Fact (Nat.Prime q)] : open Classical in
-    (Finset.univ.filter fun f : Fin 4 → (ZMod q)ˣ =>
-      ¬ Pairwise fun i j => (f i : ZMod q) ^ 2 ≠ (f j : ZMod q) ^ 2).card ≤
-      12 * (Fintype.card (ZMod q)ˣ) ^ 3 := by
-  classical
-  let U := (ZMod q)ˣ
-  let pairs : Finset (Fin 4 × Fin 4) := {(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)}
-  have hsub : (Finset.univ.filter fun f : Fin 4 → U =>
-      ¬ Pairwise fun i j => (f i : ZMod q) ^ 2 ≠ (f j : ZMod q) ^ 2) ⊆
-      pairs.biUnion fun p => Finset.univ.filter fun f : Fin 4 → U =>
-        (f p.1 : ZMod q) ^ 2 = (f p.2 : ZMod q) ^ 2 := fun f hf => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Pairwise, not_forall,
-      Classical.not_not] at hf
-    rcases hf with ⟨i, j, hij, heq⟩
-    obtain ⟨p, hp, hpeq⟩ : ∃ p ∈ pairs, (f p.1 : ZMod q) ^ 2 = (f p.2 : ZMod q) ^ 2 := by
-      rcases lt_or_gt_of_ne hij with _ | _ <;> fin_cases i <;> fin_cases j <;> simp_all [pairs]
-    exact Finset.mem_biUnion.mpr ⟨p, hp, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpeq⟩⟩
-  refine (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans ?_)
-  have hpairs : ∀ p ∈ pairs, (Finset.univ.filter fun f : Fin 4 → U =>
-      (f p.1 : ZMod q) ^ 2 = (f p.2 : ZMod q) ^ 2).card ≤ 2 * (Fintype.card U) ^ 3 := fun p hp =>
-    badPair_filter_card_le q (by
-      simp only [pairs, Finset.mem_insert, Finset.mem_singleton] at hp
-      rcases hp with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)
-  exact ((Finset.sum_le_sum hpairs).trans (by
-    simpa only [Finset.sum_const, smul_eq_mul] using
-      Nat.mul_le_mul_right (2 * (Fintype.card U) ^ 3) (by decide : pairs.card ≤ 6))).trans_eq
-    (by ring)
-
-private theorem badFourPairs_units_le (q : ℕ) [Fact (Nat.Prime q)] : (∑ f : Fin 4 → (ZMod q)ˣ,
-      ((Probability.PMF.uniformOfFintype (Fin 4 → (ZMod q)ˣ)) f).toReal * open Classical in
-        if Pairwise (fun i j : Fin 4 => (f i : ZMod q) ^ 2 ≠ (f j : ZMod q) ^ 2)
-        then (0 : ℝ) else 1) ≤ 12 / ((q : ℝ) - 1) := by
-  classical
-  let U := (ZMod q)ˣ
-  have hcardU : Fintype.card U = q - 1 := by
-    rw [ZMod.card_units_eq_totient, Nat.totient_prime Fact.out]
-  have hq2 : 2 ≤ q := (Fact.out : Nat.Prime q).two_le
-  let bad := Finset.univ.filter fun f : Fin 4 → U =>
-    ¬ Pairwise fun i j => (f i : ZMod q) ^ 2 ≠ (f j : ZMod q) ^ 2
-  have hrew : (∑ f : Fin 4 → U, ((Probability.PMF.uniformOfFintype (Fin 4 → U)) f).toReal *
-      if Pairwise (fun i j : Fin 4 => (f i : ZMod q) ^ 2 ≠ (f j : ZMod q) ^ 2)
-      then (0 : ℝ) else 1) = (bad.card : ℝ) / ((Fintype.card U : ℝ) ^ 4) := by
-    simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-      Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
-    rw [← Finset.mul_sum, mul_comm, ← div_eq_mul_inv]
-    congr 1
-    simp only [Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, mul_zero, mul_one, zero_add]
-    congr 1
-  have hqsub : (Fintype.card U : ℝ) = (q : ℝ) - 1 := by
-    rw [hcardU, Nat.cast_sub (by omega), Nat.cast_one]
-  have hqpos : 0 < (q : ℝ) - 1 := by
-    rw [← hqsub, hcardU]
-    exact_mod_cast Nat.sub_pos_of_lt hq2
-  have hbadR : (bad.card : ℝ) ≤ 12 * (Fintype.card U : ℝ) ^ 3 :=
-    mod_cast show bad.card ≤ 12 * (Fintype.card U) ^ 3 from badFourPairs_card_le q
-  rw [hrew, show (Fintype.card U : ℝ) ^ 4 = (Fintype.card U : ℝ) ^ 3 * ((q : ℝ) - 1) by
-    rw [hqsub]
-    ring, div_le_div_iff₀ (by positivity) hqpos]
-  nlinarith
-
-private theorem ipaKRunPMF_le_one (P : F.IPAKProver) (n : ℕ) (d : F.Desc) :
-    ∀ (r : ℕ) (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ r))
-      (target : F.Carrier d) (st : List Bool),
-      ((F.ipaKRunPMF P n d r gens target st) true).toReal ≤ 1 := fun _ _ _ _ =>
-  PMF.toReal_apply_le_one _ true
 
 private theorem ipaKForkTreeAccepts_zero (d : F.Desc)
     (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ 0))
@@ -957,340 +635,90 @@ private theorem ipaKForkTreeAccepts_zero (d : F.Desc)
       w.toWord = wWord ∧ ipaCommit gens w = target) :
     F.ipaKForkTreeAccepts d gens target (some { levels := [], leaves := [wWord] }) := by
   rcases hw with ⟨w, rfl, hcom⟩
-  refine ⟨{ levels := [], leaves := [w.toWord] }, IPATree.leaf (w.a 0) (w.b 0), rfl, ?_, ?_⟩
-  · simp [IPATree.toWord, IPAWitness.toWord, List.ofFn_succ]
-  · have hwEq : ({ a := fun _ => w.a 0, b := fun _ => w.b 0 } :
-        IPAWitness (ZMod (F.order d)) (2 ^ 0)) = w := by
-      cases w
-      congr 1 <;> funext i <;> rw [Fin.eq_zero i]
-    simp only [IPATree.Accepts]
-    rw [hwEq]
-    exact hcom
+  refine ⟨_, IPATree.leaf (w.a 0) (w.b 0), rfl,
+    by simp [IPATree.toWord, IPAWitness.toWord, List.ofFn_succ], ?_⟩
+  have hwEq : ({ a := fun _ => w.a 0, b := fun _ => w.b 0 } :
+      IPAWitness (ZMod (F.order d)) (2 ^ 0)) = w := by
+    cases w; congr 1 <;> funext i <;> rw [Fin.eq_zero i]
+  simpa only [IPATree.Accepts, hwEq] using hcom
 
 private theorem ipaKForkTreeAccepts_none (d : F.Desc) {r : ℕ}
     (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ r)) (target : F.Carrier d) :
-    ¬ F.ipaKForkTreeAccepts d gens target none := by
-  rintro ⟨_, _, h, _⟩
-  cases h
+    ¬ F.ipaKForkTreeAccepts d gens target none := fun ⟨_, _, h, _⟩ => by cases h
 
-private noncomputable def forkSeqPMF (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (r : ℕ)
-    (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (r + 1))) (target : F.Carrier d)
-    (rw : IPARoundWord) (stMsg : List Bool) (xs : List ℕ) : PMF Bool :=
-  (P.nextState n (d, stMsg, xs.getD 0 0 % F.order d)).eval.bind fun st0 =>
-  (F.ipaKForkSubtree P n d r st0).eval.bind fun sub0 =>
-  (P.nextState n (d, stMsg, xs.getD 1 0 % F.order d)).eval.bind fun st1 =>
-  (F.ipaKForkSubtree P n d r st1).eval.bind fun sub1 =>
-  (P.nextState n (d, stMsg, xs.getD 2 0 % F.order d)).eval.bind fun st2 =>
-  (F.ipaKForkSubtree P n d r st2).eval.bind fun sub2 =>
-  (P.nextState n (d, stMsg, xs.getD 3 0 % F.order d)).eval.bind fun st3 =>
-  (F.ipaKForkSubtree P n d r st3).eval.bind fun sub3 =>
-  PMF.pure (open Classical in decide (F.ipaKForkTreeAccepts d gens target
-    (sub0.elim none fun t0 => sub1.elim none fun t1 =>
-      sub2.elim none fun t2 => sub3.elim none fun t3 =>
-        some (mkIPAForkNode (F.order d) rw xs t0 t1 t2 t3))))
-
-private theorem allFourSquaresDistinct_of_units {q : ℕ} [Fact (Nat.Prime q)]
-    {x : Fin 4 → (ZMod q)ˣ} (hsq : Pairwise fun i j => (x i : ZMod q) ^ 2 ≠ (x j : ZMod q) ^ 2) :
-    allFourSquaresDistinct q (List.ofFn fun i => (x i : ZMod q).val) = true := by
-  have hne0 : ∀ i : Fin 4, (x i : ZMod q).val % q ≠ 0 := fun i hv =>
-    (x i).ne_zero ((ZMod.val_eq_zero _).mp (by rwa [Nat.mod_eq_of_lt (ZMod.val_lt _)] at hv))
-  have hsqmod : ∀ i j : Fin 4, i ≠ j → ((x i : ZMod q).val * (x i : ZMod q).val) % q ≠
-        ((x j : ZMod q).val * (x j : ZMod q).val) % q := fun i j hij heq => by
-    apply hsq hij
-    rw [sq, sq, ← ZMod.natCast_zmod_val (x i : ZMod q), ← ZMod.natCast_zmod_val (x j : ZMod q)]
-    simpa [ZMod.natCast_mod, Nat.cast_mul] using congrArg (Nat.cast (R := ZMod q)) heq
-  have hg (i : Fin 4) :
-      (List.ofFn fun j : Fin 4 => (x j : ZMod q).val).getD i.val 0 = (x i : ZMod q).val := by
-    fin_cases i <;> rfl
-  simpa only [allFourSquaresDistinct, decide_eq_true_eq, List.length_ofFn, Fin.val_zero,
-    Fin.val_one, Fin.val_two, show ((3 : Fin 4) : ℕ) = 3 from rfl, hg 0, hg 1, hg 2, hg 3] using
-    ⟨trivial, hsqmod 0 1 (by decide), hsqmod 0 2 (by decide), hsqmod 0 3 (by decide),
-      hsqmod 1 2 (by decide), hsqmod 1 3 (by decide), hsqmod 2 3 (by decide),
-      hne0 0, hne0 1, hne0 2, hne0 3⟩
-
+open Classical in
 private noncomputable def forkKernelPMF (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (r : ℕ)
     (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (r + 1))) (target : F.Carrier d)
     (round : IPARound (F.Carrier d)) (stMsg : List Bool)
     (y : Fin 4 → ZMod (F.order d)) : PMF Bool :=
-  let q := F.order d
-  let xs := List.ofFn fun i => (y i).val
-  if allFourSquaresDistinct q xs = true then
-    if hy0 : ∀ i : Fin 4, y i ≠ 0 then
-      let x : Fin 4 → (ZMod q)ˣ := fun i => Units.mk0 (y i) (hy0 i)
-      let br (i : Fin 4) : PMF Bool :=
-        (P.nextState n (d, stMsg, (y i).val)).eval.bind fun st =>
-          (F.ipaKForkSubtree P n d r st).eval.bind fun sub => PMF.pure (open Classical in
-            decide (F.ipaKForkTreeAccepts d (ipaFoldGenerators gens (x i))
-              (ipaFoldTarget target round (x i)) sub))
-      br 0 |>.bind fun b0 => br 1 |>.bind fun b1 =>
-        br 2 |>.bind fun b2 => br 3 |>.bind fun b3 => PMF.pure (b0 && b1 && b2 && b3)
-    else PMF.pure false
+  if hy : Pairwise (fun i j : Fin 4 => y i ^ 2 ≠ y j ^ 2) ∧ ∀ i : Fin 4, y i ≠ 0 then
+    let x : Fin 4 → (ZMod (F.order d))ˣ := fun i => Units.mk0 (y i) (hy.2 i)
+    let br (i : Fin 4) : PMF Bool :=
+      (P.nextState n (d, stMsg, (y i).val)).eval.bind fun st =>
+        (F.ipaKForkSubtree P n d r st).eval.bind fun sub => PMF.pure (open Classical in
+          decide (F.ipaKForkTreeAccepts d (ipaFoldGenerators gens (x i))
+            (ipaFoldTarget target round (x i)) sub))
+    br 0 |>.bind fun b0 => br 1 |>.bind fun b1 =>
+      br 2 |>.bind fun b2 => br 3 |>.bind fun b3 => PMF.pure (b0 && b1 && b2 && b3)
   else PMF.pure false
 
-private theorem forkKernelPMF_of_units (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (r : ℕ)
-    (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (r + 1))) (target : F.Carrier d)
-    (round : IPARound (F.Carrier d)) (stMsg : List Bool) (f : Fin 4 → (ZMod (F.order d))ˣ)
-    (hsq : Pairwise fun i j => (f i : ZMod (F.order d)) ^ 2 ≠ (f j : ZMod (F.order d)) ^ 2) :
-    (F.forkKernelPMF P n d r gens target round stMsg
-        (fun i => (f i : ZMod (F.order d))) true).toReal = ∏ i : Fin 4,
-        (((P.nextState n (d, stMsg, (f i : ZMod (F.order d)).val)).eval.bind fun stNext =>
-          (F.ipaKForkSubtree P n d r stNext).eval.bind fun opt =>
-            PMF.pure (open Classical in decide
-              (F.ipaKForkTreeAccepts d (ipaFoldGenerators gens (f i))
-                (ipaFoldTarget target round (f i)) opt))) true).toReal := by
-  classical
-  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
-  have hy0 : ∀ i : Fin 4, (f i : ZMod (F.order d)) ≠ 0 := fun i => (f i).ne_zero
-  dsimp only [forkKernelPMF]
-  simp only [allFourSquaresDistinct_of_units hsq, ↓reduceIte]
-  split_ifs with h2
-  · simp only [show ∀ i : Fin 4, Units.mk0 (f i : ZMod (F.order d)) (hy0 i) = f i from
-      fun _ => Units.ext rfl]
-    rw [toReal_bind_and4, Fin.prod_univ_four]
-  · exact absurd hy0 h2
-
-private theorem sum_brRun_pow_le_iid_brTree {q : ℕ} [Fact (Nat.Prime q)]
-    (r : ℕ) (errR : ℝ) (herrR : 0 ≤ errR) (brRun brTree : (ZMod q)ˣ → ℝ)
-    (hbr0 : ∀ x, 0 ≤ brRun x) (hbr1 : ∀ x, brRun x ≤ 1)
-    (hbt0 : ∀ x, 0 ≤ brTree x) (hbt1 : ∀ x, brTree x ≤ 1)
-    (hbranch : ∀ x, brRun x ^ (4 ^ r) ≤ brTree x + errR) :
-    (∑ x : (ZMod q)ˣ, ((Probability.PMF.uniformOfFintype (ZMod q)ˣ) x).toReal * brRun x) ^
-        (4 ^ (r + 1)) ≤ (∑ f : Fin 4 → (ZMod q)ˣ,
-        ((PMF.iid (Probability.PMF.uniformOfFintype (ZMod q)ˣ) 4) f).toReal *
-          ∏ i : Fin 4, brTree (f i)) + 4 * errR := by
-  let μU : PMF (ZMod q)ˣ := Probability.PMF.uniformOfFintype (ZMod q)ˣ
-  have hsum0 : 0 ≤ ∑ x : (ZMod q)ˣ, (μU x).toReal * brRun x :=
-    Finset.sum_nonneg fun x _ => mul_nonneg ENNReal.toReal_nonneg (hbr0 x)
-  have hJ : (∑ x : (ZMod q)ˣ, (μU x).toReal * brRun x) ^ (4 ^ r) ≤
-      ∑ x : (ZMod q)ˣ, (μU x).toReal * brRun x ^ (4 ^ r) := by
-    simpa [tsum_fintype] using pow_four_pow_tsum_le μU r hbr0 hbr1
-  have hstep1 : (∑ x : (ZMod q)ˣ, (μU x).toReal * brRun x) ^ (4 ^ (r + 1)) ≤
-      ∑ f : Fin 4 → (ZMod q)ˣ, ((PMF.iid μU 4) f).toReal * ∏ i, brRun (f i) ^ (4 ^ r) := by
-    rw [show (4 : ℕ) ^ (r + 1) = 4 ^ r * 4 by ring, pow_mul,
-      ← sum_pmf_prod4 μU fun x => brRun x ^ (4 ^ r)]
-    exact pow_le_pow_left₀ (pow_nonneg hsum0 _) hJ 4
-  have hstep2 : (∑ f : Fin 4 → (ZMod q)ˣ, ((PMF.iid μU 4) f).toReal * ∏ i, brRun (f i) ^ (4 ^ r)) ≤
-      (∑ f : Fin 4 → (ZMod q)ˣ, ((PMF.iid μU 4) f).toReal * ∏ i, brTree (f i)) + 4 * errR := by
-    refine (Finset.sum_le_sum fun f _ => mul_le_mul_of_nonneg_left
-      (prod4_sub_le herrR (fun i => pow_nonneg (hbr0 (f i)) _)
-        (fun i => pow_le_one₀ (hbr0 (f i)) (hbr1 (f i))) (fun i => hbt0 (f i))
-        (fun i => hbt1 (f i)) fun i => hbranch (f i)) ENNReal.toReal_nonneg).trans_eq ?_
-    simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
-  exact hstep1.trans hstep2
-
-private theorem sum_iid_brTree_le_forkKernel (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (r : ℕ)
-    (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (r + 1))) (target : F.Carrier d)
-    (round : IPARound (F.Carrier d)) (stMsg : List Bool) : (∑ f : Fin 4 → (ZMod (F.order d))ˣ,
-      ((PMF.iid (Probability.PMF.uniformOfFintype (ZMod (F.order d))ˣ) 4) f).toReal *
-        ∏ i : Fin 4,
-          (((P.nextState n (d, stMsg, (f i : ZMod (F.order d)).val)).eval.bind fun stNext =>
-            (F.ipaKForkSubtree P n d r stNext).eval.bind fun opt =>
-              PMF.pure (open Classical in decide
-                (F.ipaKForkTreeAccepts d (ipaFoldGenerators gens (f i))
-                  (ipaFoldTarget target round (f i)) opt))) true).toReal) ≤
-      (((PMF.iid (PMF.map Units.val (Probability.PMF.uniformOfFintype (ZMod (F.order d))ˣ))
-        4).bind (F.forkKernelPMF P n d r gens target round stMsg)) true).toReal +
-        12 / ((F.order d : ℝ) - 1) := by
-  classical
-  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
-  rw [PMF.iid_map, PMF.bind_map, PMF.iid_uniformOfFintype, toReal_bind_apply_true, tsum_fintype]
-  let brTree (x : (ZMod (F.order d))ˣ) : ℝ :=
-    (((P.nextState n (d, stMsg, (x : ZMod (F.order d)).val)).eval.bind fun stNext =>
-      (F.ipaKForkSubtree P n d r stNext).eval.bind fun opt =>
-        PMF.pure (decide (F.ipaKForkTreeAccepts d (ipaFoldGenerators gens x)
-          (ipaFoldTarget target round x) opt))) true).toReal
-  have hsplit : ∀ f : Fin 4 → (ZMod (F.order d))ˣ, (∏ i : Fin 4, brTree (f i)) ≤
-      (F.forkKernelPMF P n d r gens target round stMsg (fun i => (f i : ZMod (F.order d)))
-        true).toReal + if Pairwise (fun i j : Fin 4 =>
-        (f i : ZMod (F.order d)) ^ 2 ≠ (f j : ZMod (F.order d)) ^ 2) then 0 else 1 := fun f => by
-    by_cases hsq : Pairwise fun i j : Fin 4 =>
-        (f i : ZMod (F.order d)) ^ 2 ≠ (f j : ZMod (F.order d)) ^ 2
-    · simp only [hsq, ↓reduceIte, add_zero]
-      exact (F.forkKernelPMF_of_units P n d r gens target round stMsg f hsq).symm.le
-    · simp only [hsq, ↓reduceIte]
-      have h1 : (∏ i : Fin 4, brTree (f i)) ≤ 1 := (prod4_sub_le le_rfl
-        (fun _ => ENNReal.toReal_nonneg) (fun _ => PMF.toReal_apply_le_one _ true)
-        (fun _ => zero_le_one) (fun _ => le_rfl) fun _ =>
-          (PMF.toReal_apply_le_one _ true).trans_eq (add_zero 1).symm).trans_eq (by simp)
-      linarith [ENNReal.toReal_nonneg (a :=
-        F.forkKernelPMF P n d r gens target round stMsg (fun i => (f i : ZMod (F.order d))) true)]
-  refine (Finset.sum_le_sum fun f _ =>
-    mul_le_mul_of_nonneg_left (hsplit f) ENNReal.toReal_nonneg).trans ?_
-  simp only [mul_add, Finset.sum_add_distrib]
-  exact add_le_add le_rfl (badFourPairs_units_le (F.order d))
-
-private theorem pow_ipaKForkSubtree_step_msg (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (r : ℕ)
-    (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (r + 1))) (target : F.Carrier d)
-    (round : IPARound (F.Carrier d)) (stMsg : List Bool)
-    (ih : ∀ (gens' : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ r))
-        (target' : F.Carrier d) (st' : List Bool),
-      ((F.ipaKRunPMF P n d r gens' target' st') true).toReal ^ (4 ^ r) ≤
-        (((F.ipaKForkSubtree P n d r st').eval.bind fun opt =>
-          PMF.pure (open Classical in decide (F.ipaKForkTreeAccepts d gens' target' opt)))
-            true).toReal + (geomFour r : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n)) :
-    (∑ x : (ZMod (F.order d))ˣ,
-      ((Probability.PMF.uniformOfFintype (ZMod (F.order d))ˣ) x).toReal *
-        (((P.nextState n (d, stMsg, (x : ZMod (F.order d)).val)).eval.bind fun stNext =>
-          F.ipaKRunPMF P n d r (ipaFoldGenerators gens x) (ipaFoldTarget target round x) stNext)
-            true).toReal) ^ (4 ^ (r + 1)) ≤
-      (((PMF.iid (PMF.map Nat.cast (F.sampleNonzeroExp n d).eval) 4).bind
-        (F.forkKernelPMF P n d r gens target round stMsg)) true).toReal +
-        (geomFour (r + 1) : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n) := by
-  classical
-  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
-  let q := F.order d
-  let errR : ℝ := (geomFour r : ℝ) * (12 / ((q : ℝ) - 1) + 4 / (2 : ℝ) ^ n)
-  have herrR : 0 ≤ errR := by
-    have : 0 < (q : ℝ) - 1 := sub_pos.mpr (by exact_mod_cast (F.prime_order d).one_lt)
-    positivity
-  have h12 := sum_brRun_pow_le_iid_brTree r errR herrR
-    (fun x => (((P.nextState n (d, stMsg, (x : ZMod q).val)).eval.bind fun stNext =>
-      F.ipaKRunPMF P n d r (ipaFoldGenerators gens x) (ipaFoldTarget target round x) stNext)
-        true).toReal)
-    (fun x => (((P.nextState n (d, stMsg, (x : ZMod q).val)).eval.bind fun stNext =>
-      (F.ipaKForkSubtree P n d r stNext).eval.bind fun opt => PMF.pure (open Classical in
-        decide (F.ipaKForkTreeAccepts d (ipaFoldGenerators gens x)
-          (ipaFoldTarget target round x) opt))) true).toReal)
-    (fun _ => ENNReal.toReal_nonneg) (fun _ => PMF.toReal_apply_le_one _ true)
-    (fun _ => ENNReal.toReal_nonneg) (fun _ => PMF.toReal_apply_le_one _ true) fun x => by
-      rw [toReal_bind_apply_true, toReal_bind_apply_true]
-      exact pow_four_pow_bind_le _ r (fun _ => ENNReal.toReal_nonneg)
-        (fun stNext => F.ipaKRunPMF_le_one P n d r _ _ stNext) (fun _ => ENNReal.toReal_nonneg)
-        (fun _ => PMF.toReal_apply_le_one _ true) fun stNext _ =>
-          ih (ipaFoldGenerators gens x) (ipaFoldTarget target round x) stNext
-  have hhop := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩)
-    (Game.apply_true_le_of_advantage_le (Game.advantage_bind_le_of_closeTo
-      (Probability.CloseTo.iid (F.closeTo_sampleNonzeroExp_units n d) 4).symm
-      (F.forkKernelPMF P n d r gens target round stMsg))).1
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top, ENNReal.coe_toReal] at hhop
-  push_cast at hhop
-  rw [show (4 : ℝ) * (1 / (2 : ℝ) ^ n) = 4 / (2 : ℝ) ^ n by ring] at hhop
-  have hgeom : 4 * errR + 12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n =
-      (geomFour (r + 1) : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n) := by
-    simp only [errR, geomFour, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one, q]
-    ring
-  linarith [F.sum_iid_brTree_le_forkKernel P n d r gens target round stMsg, hhop]
-
-private theorem forkKernelPMF_branch_le (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (r : ℕ)
-    (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (r + 1))) (target : F.Carrier d)
-    (round : IPARound (F.Carrier d)) (stMsg : List Bool)
-    (f : Fin 4 → ℕ) (hy0 : ∀ i : Fin 4, (f i : ZMod (F.order d)) ≠ 0)
-    (hsqP : Pairwise fun i j : Fin 4 =>
-      ((Units.mk0 (f i : ZMod (F.order d)) (hy0 i) : (ZMod (F.order d))ˣ) :
-        ZMod (F.order d)) ^ 2 ≠
-      ((Units.mk0 (f j : ZMod (F.order d)) (hy0 j) : (ZMod (F.order d))ˣ) :
-        ZMod (F.order d)) ^ 2) :
-    let x := fun i : Fin 4 => Units.mk0 (f i : ZMod (F.order d)) (hy0 i)
-    let br (i : Fin 4) : PMF Bool :=
-      (P.nextState n (d, stMsg, (f i : ZMod (F.order d)).val)).eval.bind fun st =>
-        (F.ipaKForkSubtree P n d r st).eval.bind fun sub =>
-          PMF.pure (open Classical in decide (F.ipaKForkTreeAccepts d (ipaFoldGenerators gens (x i))
-              (ipaFoldTarget target round (x i)) sub))
-    (br 0 |>.bind fun b0 => br 1 |>.bind fun b1 =>
-      br 2 |>.bind fun b2 => br 3 |>.bind fun b3 => PMF.pure (b0 && b1 && b2 && b3)) true ≤
-      (F.forkSeqPMF P n d r gens target (round.toWord F d) stMsg (List.ofFn f)) true := by
-  classical
-  dsimp only [forkSeqPMF]
-  simp only [fun i => ZMod.val_natCast (F.order d) (f i), PMF.bind_bind]
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun st0 _ =>
-    Probability.PMF.bind_apply_mono_on_support _ true fun sub0 _ => ?_
-  rw [PMF.pure_bind]
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun st1 _ =>
-    Probability.PMF.bind_apply_mono_on_support _ true fun sub1 _ => ?_
-  rw [PMF.pure_bind]
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun st2 _ =>
-    Probability.PMF.bind_apply_mono_on_support _ true fun sub2 _ => ?_
-  rw [PMF.pure_bind]
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun st3 _ =>
-    Probability.PMF.bind_apply_mono_on_support _ true fun sub3 _ => ?_
-  rw [PMF.pure_bind, PMF.pure_apply, PMF.pure_apply]
-  cases sub0 <;> cases sub1 <;> cases sub2 <;> cases sub3
-  all_goals
-    simp only [Option.elim_none, Option.elim_some,
-      decide_eq_false (F.ipaKForkTreeAccepts_none _ _ _), Bool.and_false, Bool.false_and,
-      Bool.false_eq_true, ↓reduceIte, Bool.true_eq, Bool.and_eq_true, decide_eq_true_eq]
-  all_goals try exact zero_le
-  split_ifs with hA hB
-  · exact le_rfl
-  · exfalso
-    refine hB (decide_eq_true_eq.mpr ?_)
-    rcases hA with ⟨⟨⟨⟨w0, t0, h0, ht0, ha0⟩, ⟨w1, t1, h1, ht1, ha1⟩⟩,
-      ⟨w2, t2, h2, ht2, ha2⟩⟩, ⟨w3, t3, h3, ht3, ha3⟩⟩
-    cases h0
-    cases h1
-    cases h2
-    cases h3
-    refine ⟨_, IPATree.node round (fun i => Units.mk0 (f i : ZMod (F.order d)) (hy0 i))
-      hsqP ![t0, t1, t2, t3], rfl, ?_, fun i => by fin_cases i <;> assumption⟩
-    simp [mkIPAForkNode, IPATree.toWord, combineIPATreeLevels_eq_zipWith, ht0, ht1, ht2, ht3,
-      fun i => ZMod.val_natCast (F.order d) (f i), List.ofFn_succ]
-  · exact zero_le
-  · exact le_rfl
-
-private theorem forkKernelPMF_le_forkSubtree (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (r : ℕ)
+private theorem forkKernelPMF_le_subtree (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (r : ℕ)
     (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (r + 1))) (target : F.Carrier d)
     (round : IPARound (F.Carrier d)) (stMsg : List Bool) :
     ((PMF.iid (PMF.map Nat.cast (F.sampleNonzeroExp n d).eval) 4).bind
       (F.forkKernelPMF P n d r gens target round stMsg)) true ≤
       ((ProbComp.eval (OracleComp.replicate 4 (F.sampleNonzeroExp n d))).bind fun xs =>
-        if allFourSquaresDistinct (F.order d) xs then
-          F.forkSeqPMF P n d r gens target (round.toWord F d) stMsg xs
-        else PMF.pure false) true := by
+        (if allFourSquaresDistinct (F.order d) xs then
+          (P.nextState n (d, stMsg, xs.getD 0 0 % F.order d)).eval.bind fun st0 =>
+          (F.ipaKForkSubtree P n d r st0).eval.bind fun s0 =>
+          (P.nextState n (d, stMsg, xs.getD 1 0 % F.order d)).eval.bind fun st1 =>
+          (F.ipaKForkSubtree P n d r st1).eval.bind fun s1 =>
+          (P.nextState n (d, stMsg, xs.getD 2 0 % F.order d)).eval.bind fun st2 =>
+          (F.ipaKForkSubtree P n d r st2).eval.bind fun s2 =>
+          (P.nextState n (d, stMsg, xs.getD 3 0 % F.order d)).eval.bind fun st3 =>
+          (F.ipaKForkSubtree P n d r st3).eval.bind fun s3 =>
+          PMF.pure (s0.elim none fun t0 => s1.elim none fun t1 =>
+            s2.elim none fun t2 => s3.elim none fun t3 =>
+              some (mkIPAForkNode (F.order d) (round.toWord F d) xs t0 t1 t2 t3))
+        else PMF.pure none).bind fun opt =>
+          PMF.pure (open Classical in decide (F.ipaKForkTreeAccepts d gens target opt))) true := by
   classical
-  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
   rw [PMF.iid_map, PMF.bind_map, ProbComp.eval_replicate_iid, PMF.bind_map]
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun f hf => ?_
-  have hall : allFourSquaresDistinct (F.order d)
-      (List.ofFn fun i : Fin 4 => ((f i : ZMod (F.order d))).val) =
-      allFourSquaresDistinct (F.order d) (List.ofFn f) := by
-    simp only [allFourSquaresDistinct, List.ofFn_succ, List.ofFn_zero, Fin.isValue,
-      Fin.succ_zero_eq_one, Fin.succ_one_eq_two, Fin.reduceSucc, List.length_cons,
-      List.length_nil, List.getD_cons_zero, List.getD_cons_succ,
-      fun i => ZMod.val_natCast (F.order d) (f i), Nat.mod_mul_mod, Nat.mul_mod_mod, Nat.mod_mod]
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun f _ => ?_
   dsimp only [Function.comp_apply, forkKernelPMF]
-  rw [hall]
-  by_cases hsq : allFourSquaresDistinct (F.order d) (List.ofFn f) = true
-  · have hy0 : ∀ i : Fin 4, (f i : ZMod (F.order d)) ≠ 0 := fun i => by
-      have hp := (PMF.mem_support_iff _ _).mp hf
-      rw [PMF.iid_apply] at hp
-      exact F.natCast_ne_zero_of_mem_sampleNonzeroExp n d
-        (fun h0 => hp (Finset.prod_eq_zero (Finset.mem_univ i) h0))
-    have hsqP : Pairwise fun i j : Fin 4 =>
-        ((Units.mk0 (f i : ZMod (F.order d)) (hy0 i) : (ZMod (F.order d))ˣ) :
-          ZMod (F.order d)) ^ 2 ≠
-        ((Units.mk0 (f j : ZMod (F.order d)) (hy0 j) : (ZMod (F.order d))ˣ) :
-          ZMod (F.order d)) ^ 2 := fun i j hij h => by
-      simp only [allFourSquaresDistinct, decide_eq_true_eq, List.ofFn_succ, List.ofFn_zero,
-        Fin.isValue, Fin.succ_zero_eq_one, Fin.succ_one_eq_two, Fin.reduceSucc,
-        List.length_cons, List.length_nil, List.getD_cons_zero, List.getD_cons_succ] at hsq
-      have hc : (f i * f i) % F.order d = (f j * f j) % F.order d := by
-        simpa [sq, ZMod.val_mul, ZMod.val_natCast, Nat.mod_mul_mod, Nat.mul_mod_mod] using
-          congrArg ZMod.val h
-      fin_cases i <;> fin_cases j <;> simp_all
-    simp only [hsq, eq_true hy0, ↓reduceIte, ↓reduceDIte]
-    exact F.forkKernelPMF_branch_le P n d r gens target round stMsg f hy0 hsqP
-  · simp only [hsq, Bool.false_eq_true, ↓reduceIte, le_rfl]
-
-private theorem ipaKForkSubtree_step_eq (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (r : ℕ)
-    (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (r + 1))) (target : F.Carrier d)
-    (st : List Bool) : (((F.ipaKForkSubtree P n d (r + 1) st).eval.bind fun opt =>
-        PMF.pure (open Classical in decide (F.ipaKForkTreeAccepts d gens target opt)))
-          true).toReal = ∑' msg, ((P.roundMsg n (d, st)).eval msg).toReal *
-        (((ProbComp.eval (OracleComp.replicate 4 (F.sampleNonzeroExp n d))).bind fun xs =>
-          if allFourSquaresDistinct (F.order d) xs then
-            F.forkSeqPMF P n d r gens target msg.round msg.state xs
-          else PMF.pure false) true).toReal := by
-  classical
-  simp only [ipaKForkSubtree, ProbComp.eval_bind, PMF.bind_bind]
-  rw [toReal_bind_apply_true]
-  refine tsum_congr fun msg => congrArg _ ?_
-  congr 2
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun xs _ => ?_
-  split_ifs
-  · simp only [forkSeqPMF, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  · simp only [ProbComp.eval_pure, PMF.pure_bind,
-      decide_eq_false (F.ipaKForkTreeAccepts_none d gens target)]
+  by_cases hy : Pairwise (fun i j : Fin 4 => (f i : ZMod (F.order d)) ^ 2 ≠
+      (f j : ZMod (F.order d)) ^ 2) ∧ ∀ i : Fin 4, (f i : ZMod (F.order d)) ≠ 0
+  · rw [dite_eq_left_of_eq_true (eq_true hy)]
+    have hget (j : Fin 4) : (List.ofFn f).getD j.val 0 = f j := by fin_cases j <;> rfl
+    have hsq := allFourSquaresDistinct_of_units (fun i => Units.mk0 _ (hy.2 i)) hy.1
+      (xs := List.ofFn f) (by simp) fun j => by rw [hget j, Units.val_mk0]
+    simp only [hsq, ↓reduceIte, ZMod.val_natCast, PMF.bind_bind, PMF.pure_bind]
+    refine (Probability.PMF.bind_apply_mono_on_support _ true fun _ _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun s0 _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun _ _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun s1 _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun _ _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun s2 _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun _ _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun s3 _ => ?_)
+    rcases s0 with _ | w0 <;> rcases s1 with _ | w1 <;> rcases s2 with _ | w2 <;>
+      rcases s3 with _ | w3 <;> simp only [Option.elim_none, Option.elim_some,
+        decide_eq_false (F.ipaKForkTreeAccepts_none _ _ _), PMF.pure_apply, Bool.false_eq_true,
+        ↓reduceIte, Bool.and_false, Bool.false_and, Bool.true_eq, Bool.and_eq_true,
+        decide_eq_true_eq] <;> try exact zero_le
+    split_ifs with hA hB
+    · exact le_rfl
+    · rcases hA with ⟨⟨⟨⟨_, t0, h0, ht0, ha0⟩, ⟨_, t1, h1, ht1, ha1⟩⟩,
+        ⟨_, t2, h2, ht2, ha2⟩⟩, ⟨_, t3, h3, ht3, ha3⟩⟩
+      simp only [Option.some.injEq] at h0 h1 h2 h3; subst h0 h1 h2 h3
+      exact absurd (decide_eq_true_eq.mpr ⟨_, IPATree.node round (fun i => Units.mk0 _ (hy.2 i))
+        hy.1 ![t0, t1, t2, t3], rfl, by simp [mkIPAForkNode, IPATree.toWord,
+          combineIPATreeLevels_eq_zipWith, ht0, ht1, ht2, ht3, ZMod.val_natCast, List.ofFn_succ],
+        fun i => by fin_cases i <;> assumption⟩) hB
+    · exact zero_le
+    · exact le_rfl
+  · rw [dite_eq_right_of_eq_false (eq_false hy), PMF.pure_apply]
+    simp only [Bool.true_eq_false, ↓reduceIte, zero_le]
 
 private theorem pow_ipaKForkSubtree_le_succ (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (r : ℕ)
     (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ (r + 1))) (target : F.Carrier d)
@@ -1307,49 +735,48 @@ private theorem pow_ipaKForkSubtree_le_succ (P : F.IPAKProver) (n : ℕ) (d : F.
         (geomFour (r + 1) : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n) := by
   classical
   have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
-  let gRun : IPAKRoundMsgWord → ℝ := fun msg => match F.roundOfWord? d msg.round with
-    | none => 0
-    | some round =>
-      ∑ x : (ZMod (F.order d))ˣ, (Probability.PMF.uniformOfFintype (ZMod (F.order d))ˣ x).toReal *
-          (((P.nextState n (d, msg.state, (x : ZMod (F.order d)).val)).eval.bind fun stNext =>
-            F.ipaKRunPMF P n d r (ipaFoldGenerators gens x)
-              (ipaFoldTarget target round x) stNext) true).toReal
-  have hL : ((F.ipaKRunPMF P n d (r + 1) gens target st) true).toReal =
-      ∑' msg, ((P.roundMsg n (d, st)).eval msg).toReal * gRun msg := by
-    rw [ipaKRunPMF]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    rw [toReal_bind_apply_true]
-    refine tsum_congr fun msg => congrArg _ ?_
-    dsimp only [gRun]
-    rw [toReal_bind_apply_true, tsum_fintype]
-    cases F.roundOfWord? d msg.round
-    · simp only [PMF.bind_const, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-        ENNReal.toReal_zero, mul_zero, Finset.sum_const_zero]
-    · exact Finset.sum_congr rfl fun _ _ => rfl
-  rw [hL, F.ipaKForkSubtree_step_eq P n d r gens target st]
-  have hq2 : (2 : ℝ) ≤ (F.order d : ℝ) := by exact_mod_cast (F.prime_order d).two_le
-  have hq1 : 0 < (F.order d : ℝ) - 1 := by linarith
-  refine pow_four_pow_bind_le ((P.roundMsg n (d, st)).eval) (r + 1) (fun msg => by
-      dsimp only [gRun]
-      cases F.roundOfWord? d msg.round <;> first
-        | exact le_rfl
-        | exact Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-    (fun msg => by
-      dsimp only [gRun]
-      cases F.roundOfWord? d msg.round <;> first
-        | exact zero_le_one
-        | exact Probability.PMF.sum_mul_le _ _ 1 fun _ => PMF.toReal_apply_le_one _ true)
-    (fun _ => ENNReal.toReal_nonneg) (fun _ => PMF.toReal_apply_le_one _ true) fun msg _ => ?_
-  dsimp only [gRun]
+  have hq1 : 0 < (F.order d : ℝ) - 1 := sub_pos.mpr (by exact_mod_cast (F.prime_order d).one_lt)
+  rw [ipaKRunPMF, ipaKForkSubtree]
+  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, apply_ite ProbComp.eval,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind]
+  refine Probability.PMF.pow_four_pow_bind_bool_le _ (r + 1) _ _ fun msg _ => ?_
   cases hro : F.roundOfWord? d msg.round with
   | none =>
-    rw [zero_pow (by positivity)]
+    simp only [PMF.bind_const, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+      ENNReal.toReal_zero, zero_pow (pow_ne_zero (r + 1) (by decide : 4 ≠ 0))]
     positivity
   | some round =>
+    dsimp only
+    rw [Probability.PMF.bind_apply_toReal_tsum, tsum_fintype]
+    let brTree (x : (ZMod (F.order d))ˣ) : PMF Bool :=
+      (P.nextState n (d, msg.state, (x : ZMod (F.order d)).val)).eval.bind fun stN =>
+        (F.ipaKForkSubtree P n d r stN).eval.bind fun opt => PMF.pure (decide
+          (F.ipaKForkTreeAccepts d (ipaFoldGenerators gens x) (ipaFoldTarget target round x) opt))
+    have h1 := Probability.PMF.sum_pow_four_pow_succ_le_iid_bool
+      (Probability.PMF.uniformOfFintype (ZMod (F.order d))ˣ) r (by positivity)
+      (fun x => (P.nextState n (d, msg.state, (x : ZMod (F.order d)).val)).eval.bind fun stN =>
+        F.ipaKRunPMF P n d r (ipaFoldGenerators gens x) (ipaFoldTarget target round x) stN)
+      brTree fun x => Probability.PMF.pow_four_pow_bind_bool_le _ r _ _ fun stN _ => ih _ _ stN
+    have h2 := sum_uniformUnits_four_prod_le (F.order d) brTree
+      (F.forkKernelPMF P n d r gens target round msg.state) fun f hsq => by
+        dsimp only [forkKernelPMF, brTree]
+        rw [dite_eq_left_of_eq_true (eq_true ⟨hsq, fun i => (f i).ne_zero⟩)]
+        simp only [show ∀ i : Fin 4, Units.mk0 (f i : ZMod (F.order d)) (f i).ne_zero = f i from
+          fun _ => Units.ext rfl, Probability.PMF.toReal_bind_and4, Fin.prod_univ_four]
+        exact le_rfl
+    rw [← PMF.iid_uniformOfFintype, ← PMF.iid_map] at h2
+    have hhop := (Game.apply_true_le_of_advantage_le (Game.advantage_bind_le_of_closeTo
+      (Probability.CloseTo.iid (F.closeTo_sampleNonzeroExp_units n d) 4).symm
+      (F.forkKernelPMF P n d r gens target round msg.state))).1
+    ennreal_to_real at hhop; push_cast at hhop; rw [mul_one_div] at hhop
     have hfk := ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-      (F.forkKernelPMF_le_forkSubtree P n d r gens target round msg.state)
+      (F.forkKernelPMF_le_subtree P n d r gens target round msg.state)
     rw [(F.roundOfWord?_eq_some_iff d _ _).mp hro] at hfk
-    linarith [F.pow_ipaKForkSubtree_step_msg P n d r gens target round msg.state ih]
+    have hgeom : 4 * ((geomFour r : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n)) +
+        12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n =
+        (geomFour (r + 1) : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n) := by
+      simp only [geomFour]; push_cast; ring
+    linarith [h1, h2, hhop, hfk, hgeom]
 
 private theorem pow_ipaKForkSubtree_le (P : F.IPAKProver) (n : ℕ) (d : F.Desc) :
     ∀ (r : ℕ) (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ r))
@@ -1361,11 +788,10 @@ private theorem pow_ipaKForkSubtree_le (P : F.IPAKProver) (n : ℕ) (d : F.Desc)
   | 0, gens, target, st => by
     classical
     simp only [pow_zero, pow_one, geomFour, Nat.cast_zero, zero_mul, add_zero, ipaKRunPMF,
-      ipaKForkSubtree, ProbComp.eval_bind, PMF.bind_bind]
-    refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ true fun wWord _ => ?_
-    simp only [ProbComp.eval_pure, PMF.pure_bind, PMF.monad_pure_eq_pure, PMF.pure_apply,
-      true_eq_decide_iff]
+      ipaKForkSubtree, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    refine ENNReal.toReal_mono (PMF.apply_ne_top _ _)
+      (Probability.PMF.bind_apply_mono_on_support _ true fun wWord _ => ?_)
+    simp only [PMF.monad_pure_eq_pure, PMF.pure_apply, true_eq_decide_iff]
     by_cases hw : ∃ w : IPAWitness (ZMod (F.order d)) (2 ^ 0),
         w.toWord = wWord ∧ ipaCommit gens w = target
     · simp only [hw, F.ipaKForkTreeAccepts_zero d gens target wWord hw, ↓reduceIte, le_rfl]
@@ -1392,150 +818,34 @@ private theorem ipaKAccept_tree_le_succ_add_fail (setup : ℕ → PMF F.Desc) (k
   refine Probability.PMF.bind_apply_le_add_on_support _ true fun d _ =>
     Probability.PMF.bind_apply_le_add_on_support _ true fun gw _ =>
       Probability.PMF.bind_apply_le_add_on_support _ true fun com _ => ?_
-  cases hgw : F.gensOfWord? d (2 ^ k₀) gw with
-  | none => simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
-  | some gens =>
-    have hgens : gens.toWord F d = gw := (F.gensOfWord?_eq_some_iff d (2 ^ k₀) gw gens).mp hgw
-    cases htar : F.carrierOfWord? d com.target with
-    | none => simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
-    | some target =>
-      have htarget : F.encode d target = com.target :=
-        (F.carrierOfWord?_eq_some_iff d com.target target).mp htar
-      refine Probability.PMF.bind_apply_le_add_on_support _ true fun opt _ => ?_
-      simp only [PMF.pure_bind, PMF.pure_apply, true_eq_decide_iff]
-      by_cases hacc : F.ipaKForkTreeAccepts d gens target opt
-      · rcases hacc with ⟨tree, t, rfl, ht, hta⟩
-        have hacc' : F.ipaKForkTreeAccepts d gens target (some tree) := ⟨tree, t, rfl, ht, hta⟩
-        cases hext : F.ipaExtractTreeWord d tree with
-        | witness wWord =>
-          obtain ⟨w, hwWord, hwCom⟩ :=
-            F.ipaExtractTreeWord_witness_spec d t gens target hta (ht.symm ▸ hext)
-          have hS : ∃ (gens' : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ k₀))
-              (target' : F.Carrier d) (w' : IPAWitness (ZMod (F.order d)) (2 ^ k₀)),
-              gens'.toWord F d = gw ∧
-              ((some tree).elim none fun tr => (F.ipaExtractTreeWord d tr).witness?.map
-                fun ww => (⟨com.target, ww⟩ : IPAKExtractOutputWord)) =
-                some ⟨F.encode d target', w'.toWord⟩ ∧ ipaCommit gens' w' = target' :=
-            ⟨gens, target, w, hgens, by simp only [Option.elim_some, hext,
-              IPAExtractResultWord.witness?, Option.map_some, hwWord, htarget], hwCom⟩
-          simp only [hacc', hS, ↓reduceIte, le_self_add]
-        | relation relWord =>
-          simp only [hacc', Option.getD_some,
-            (⟨⟨gens, target, t, hgens, htarget, ht, hta⟩, relWord, hext⟩ :
-              F.ipaTreeAcceptProp d k₀ gw ⟨com.target, tree⟩ ∧
-                ∃ rw, F.ipaExtractTreeWord d tree = IPAExtractResultWord.relation rw),
-            and_self, ↓reduceIte, le_add_self]
-      · simp only [hacc, ↓reduceIte, zero_le]
-
-private noncomputable def ipaKComRun (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (k₀ : ℕ)
-    (gw : IPAGensWord) (com : IPAKCommitWord) : ℝ :=
-  match F.gensOfWord? d (2 ^ k₀) gw, F.carrierOfWord? d com.target with
-  | some gens, some target => ((F.ipaKRunPMF P n d k₀ gens target com.state) true).toReal
-  | _, _ => 0
-
-private noncomputable def ipaKComTree (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (k₀ : ℕ)
-    (gw : IPAGensWord) (com : IPAKCommitWord) : ℝ :=
-  match F.gensOfWord? d (2 ^ k₀) gw, F.carrierOfWord? d com.target with
-  | some gens, some target => (((F.ipaKForkSubtree P n d k₀ com.state).eval.bind fun opt =>
-      PMF.pure (open Classical in decide (F.ipaKForkTreeAccepts d gens target opt))) true).toReal
-  | _, _ => 0
-
-private theorem ipaKCom_unit_bounds {α : Type*} (μ : PMF α) (score : α → ℝ)
-    (hs0 : ∀ a, 0 ≤ score a) (hs1 : ∀ a, score a ≤ 1) :
-    (0 ≤ ∑' a, (μ a).toReal * score a) ∧ (∑' a, (μ a).toReal * score a) ≤ 1 :=
-  ⟨tsum_nonneg fun a => mul_nonneg ENNReal.toReal_nonneg (hs0 a),
-    Probability.PMF.tsum_toReal_mul_le_of_support μ
-      (summable_unit μ (fun a _ => hs0 a) fun a _ => hs1 a) fun a _ => hs1 a⟩
-
-private theorem ipaKCom_gw_bounds (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (k₀ : ℕ)
-    (score : IPAGensWord → IPAKCommitWord → ℝ) (hs : ∀ gw c, 0 ≤ score gw c ∧ score gw c ≤ 1) :
-    (0 ≤ ∑' gw, ((F.ipaSampleGensWord n d (2 ^ k₀)).eval gw).toReal *
-      ∑' com, ((P.commit n (d, gw)).eval com).toReal * score gw com) ∧
-    (∑' gw, ((F.ipaSampleGensWord n d (2 ^ k₀)).eval gw).toReal *
-      ∑' com, ((P.commit n (d, gw)).eval com).toReal * score gw com) ≤ 1 :=
-  let hi := fun gw => ipaKCom_unit_bounds ((P.commit n (d, gw)).eval) (score gw)
-    (fun c => (hs gw c).1) (fun c => (hs gw c).2)
-  ipaKCom_unit_bounds _ _ (fun gw => (hi gw).1) (fun gw => (hi gw).2)
-
-private theorem ipaKComRun_bounds (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (k₀ : ℕ)
-    (gw : IPAGensWord) (com : IPAKCommitWord) :
-    0 ≤ F.ipaKComRun P n d k₀ gw com ∧ F.ipaKComRun P n d k₀ gw com ≤ 1 := by
-  dsimp only [ipaKComRun]
-  cases F.gensOfWord? d (2 ^ k₀) gw <;> cases F.carrierOfWord? d com.target <;> dsimp only
-  all_goals try exact ⟨le_rfl, zero_le_one⟩
-  exact ⟨ENNReal.toReal_nonneg, PMF.toReal_apply_le_one _ _⟩
-
-private theorem ipaKComTree_bounds (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (k₀ : ℕ)
-    (gw : IPAGensWord) (com : IPAKCommitWord) :
-    0 ≤ F.ipaKComTree P n d k₀ gw com ∧ F.ipaKComTree P n d k₀ gw com ≤ 1 := by
-  dsimp only [ipaKComTree]
-  cases F.gensOfWord? d (2 ^ k₀) gw <;> cases F.carrierOfWord? d com.target <;> dsimp only
-  all_goals try exact ⟨le_rfl, zero_le_one⟩
-  exact ⟨ENNReal.toReal_nonneg, PMF.toReal_apply_le_one _ _⟩
-
-private theorem ipaKCom_sum_pow_le (P : F.IPAKProver) (n : ℕ) (d : F.Desc) (k₀ : ℕ) {e : ℝ}
-    (he0 : 0 ≤ e)
-    (heB : min 1 ((geomFour k₀ : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n)) ≤ e) :
-    (∑' gw, ((F.ipaSampleGensWord n d (2 ^ k₀)).eval gw).toReal *
-        ∑' com, ((P.commit n (d, gw)).eval com).toReal * F.ipaKComRun P n d k₀ gw com) ^ (4 ^ k₀) ≤
-      (∑' gw, ((F.ipaSampleGensWord n d (2 ^ k₀)).eval gw).toReal *
-        ∑' com, ((P.commit n (d, gw)).eval com).toReal * F.ipaKComTree P n d k₀ gw com) + e := by
-  classical
-  have hr := F.ipaKComRun_bounds P n d k₀
-  have ht := F.ipaKComTree_bounds P n d k₀
-  have hrb := fun gw => ipaKCom_unit_bounds ((P.commit n (d, gw)).eval) (F.ipaKComRun P n d k₀ gw)
-    (fun c => (hr gw c).1) (fun c => (hr gw c).2)
-  have htb := fun gw => ipaKCom_unit_bounds ((P.commit n (d, gw)).eval) (F.ipaKComTree P n d k₀ gw)
-    (fun c => (ht gw c).1) (fun c => (ht gw c).2)
-  refine pow_four_pow_bind_le _ k₀ (fun gw => (hrb gw).1) (fun gw => (hrb gw).2)
-    (fun gw => (htb gw).1) (fun gw => (htb gw).2) fun gw _ => ?_
-  by_cases h1 : 1 ≤ (geomFour k₀ : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n)
-  · exact (pow_le_one₀ (hrb gw).1 (hrb gw).2).trans
-      (by linarith [(htb gw).1, (min_eq_left h1).symm.trans_le heB])
-  · refine pow_four_pow_bind_le _ k₀ (fun c => (hr gw c).1) (fun c => (hr gw c).2)
-      (fun c => (ht gw c).1) (fun c => (ht gw c).2) fun com _ => ?_
-    dsimp only [ipaKComRun, ipaKComTree]
-    cases F.gensOfWord? d (2 ^ k₀) gw <;> cases F.carrierOfWord? d com.target <;> dsimp only
-    all_goals first
-      | simpa using he0
-      | exact (F.pow_ipaKForkSubtree_le P n d k₀ _ _ com.state).trans
-          (add_le_add le_rfl ((min_eq_right (le_of_not_ge h1)).symm.trans_le heB))
-
-private theorem ipaKCom_bind_toReal_eq (setup : ℕ → PMF F.Desc) (k₀ : ℕ) (P : F.IPAKProver)
-    (n : ℕ) (M : F.Desc → IPAGensWord → IPAKCommitWord → PMF Bool)
-    (R : F.Desc → IPAGensWord → IPAKCommitWord → ℝ)
-    (hMR : ∀ d gw com, (M d gw com true).toReal = R d gw com) :
-    (((setup n).bind fun d => (F.ipaSampleGensWord n d (2 ^ k₀)).eval.bind fun gw =>
-      (P.commit n (d, gw)).eval.bind fun com => M d gw com) true).toReal =
-      ∑' d, ((setup n) d).toReal * ∑' gw, ((F.ipaSampleGensWord n d (2 ^ k₀)).eval gw).toReal *
-        ∑' com, ((P.commit n (d, gw)).eval com).toReal * R d gw com := by
-  simp_rw [toReal_bind_apply_true, hMR]
-
-private theorem ipaKAcceptGame_toReal_eq (setup : ℕ → PMF F.Desc) (k₀ : ℕ)
-    (P : F.IPAKProver) (n : ℕ) : (Game.succProbability (F.ipaKAcceptGame setup k₀ P n) : ℝ) =
-      ∑' d, ((setup n) d).toReal * ∑' gw, ((F.ipaSampleGensWord n d (2 ^ k₀)).eval gw).toReal *
-        ∑' com, ((P.commit n (d, gw)).eval com).toReal * F.ipaKComRun P n d k₀ gw com := by
-  rw [Game.coe_succProbability]
-  simp only [ipaKAcceptGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  refine F.ipaKCom_bind_toReal_eq setup k₀ P n _ _ fun d gw com => ?_
-  dsimp only [ipaKComRun]
-  cases F.gensOfWord? d (2 ^ k₀) gw <;> cases F.carrierOfWord? d com.target <;>
-    first | rfl | simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero]
-
-private theorem ipaKTreeBind_toReal_eq (setup : ℕ → PMF F.Desc) (k₀ : ℕ)
-    (P : F.IPAKProver) (n : ℕ) :
-    (∑' d, ((setup n) d).toReal * ∑' gw, ((F.ipaSampleGensWord n d (2 ^ k₀)).eval gw).toReal *
-        ∑' com, ((P.commit n (d, gw)).eval com).toReal * F.ipaKComTree P n d k₀ gw com) =
-      (((setup n).bind fun d => (F.ipaSampleGensWord n d (2 ^ k₀)).eval.bind fun gw =>
-        (P.commit n (d, gw)).eval.bind fun com =>
-        match F.gensOfWord? d (2 ^ k₀) gw, F.carrierOfWord? d com.target with
-        | some gens, some target => (F.ipaKForkSubtree P n d k₀ com.state).eval.bind fun opt =>
-            PMF.pure (open Classical in decide (F.ipaKForkTreeAccepts d gens target opt))
-        | _, _ => PMF.pure false) true).toReal := by
-  refine (F.ipaKCom_bind_toReal_eq setup k₀ P n _ _ fun d gw com => ?_).symm
-  dsimp only [ipaKComTree]
-  cases F.gensOfWord? d (2 ^ k₀) gw <;> cases F.carrierOfWord? d com.target <;>
-    first | rfl | simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero]
+  cases hgw : F.gensOfWord? d (2 ^ k₀) gw <;> [simp [PMF.pure_apply]; skip]
+  case some gens =>
+  cases htar : F.carrierOfWord? d com.target <;> [simp [PMF.pure_apply]; skip]
+  case some target =>
+  refine Probability.PMF.bind_apply_le_add_on_support _ true fun opt _ => ?_
+  simp only [PMF.pure_bind, PMF.pure_apply, true_eq_decide_iff]
+  by_cases hacc : F.ipaKForkTreeAccepts d gens target opt
+  · obtain ⟨tree, t, rfl, ht, hta⟩ := hacc
+    simp only [show F.ipaKForkTreeAccepts d gens target (some tree) from ⟨tree, t, rfl, ht, hta⟩,
+      ↓reduceIte]
+    cases hext : F.ipaExtractTreeWord d tree with
+    | witness wWord =>
+      obtain ⟨w, hwWord, hwCom⟩ :=
+        F.ipaExtractTreeWord_witness_spec d t gens target hta (ht.symm ▸ hext)
+      refine le_trans ?_ le_self_add
+      split_ifs with hS
+      · exact le_rfl
+      · exact absurd ⟨gens, target, w, (F.gensOfWord?_eq_some_iff _ _ _ _).mp hgw,
+          by simp [hext, IPAExtractResultWord.witness?, hwWord,
+            (F.carrierOfWord?_eq_some_iff _ _ _).mp htar], hwCom⟩ hS
+    | relation relWord =>
+      simp only [Option.getD_some]
+      refine le_add_of_nonneg_of_le zero_le ?_
+      split_ifs with hF
+      · exact le_rfl
+      · exact absurd ⟨⟨gens, target, t, (F.gensOfWord?_eq_some_iff _ _ _ _).mp hgw,
+          (F.carrierOfWord?_eq_some_iff _ _ _).mp htar, ht, hta⟩, relWord, hext⟩ hF
+  · simp [hacc]
 
 private theorem pow_ipaKAcceptGame_le_err (setup : ℕ → PMF F.Desc) (k₀ : ℕ)
     (P : F.IPAKProver) (n : ℕ) {err : F.Desc → ℝ} {B : ℝ}
@@ -1547,29 +857,32 @@ private theorem pow_ipaKAcceptGame_le_err (setup : ℕ → PMF F.Desc) (k₀ : �
       (Game.succProbability (F.ipaKExtractSuccGame setup k₀ P n) : ℝ) +
         (Game.succProbability (F.ipaKExtractFailGame setup k₀ P n) : ℝ) + B := by
   classical
-  have hgwB := fun d => F.ipaKCom_gw_bounds P n d k₀ _ (F.ipaKComRun_bounds P n d k₀)
-  have htrB := fun d => F.ipaKCom_gw_bounds P n d k₀ _ (F.ipaKComTree_bounds P n d k₀)
-  have hsT := summable_unit (setup n) (fun d _ => (htrB d).1) (fun d _ => (htrB d).2)
-  have hsE := summable_unit (setup n) herr0 herr1
-  have hsum : (∑' d, ((setup n) d).toReal *
-        ∑' gw, ((F.ipaSampleGensWord n d (2 ^ k₀)).eval gw).toReal *
-          ∑' com, ((P.commit n (d, gw)).eval com).toReal * F.ipaKComRun P n d k₀ gw com) ^
-        (4 ^ k₀) ≤ (∑' d, ((setup n) d).toReal *
-        ∑' gw, ((F.ipaSampleGensWord n d (2 ^ k₀)).eval gw).toReal *
-          ∑' com, ((P.commit n (d, gw)).eval com).toReal * F.ipaKComTree P n d k₀ gw com) +
-        ∑' d, ((setup n) d).toReal * err d := by
-    refine (pow_four_pow_tsum_le (setup n) k₀ (fun d => (hgwB d).1) (fun d => (hgwB d).2)).trans
-      ((Probability.PMF.tsum_toReal_mul_mono_support (setup n) (summable_unit (setup n)
-          (fun d _ => pow_nonneg (hgwB d).1 (4 ^ k₀)) fun d _ => pow_le_one₀ (hgwB d).1 (hgwB d).2)
-        (by simpa only [mul_add] using hsT.add hsE) fun d hd =>
-        F.ipaKCom_sum_pow_le P n d k₀ (herr0 d hd) (herrB d hd)).trans_eq ?_)
-    rw [← hsT.tsum_add hsE]
-    exact tsum_congr fun d => mul_add _ _ _
-  have hbound := ENNReal.toReal_mono (by simp) (F.ipaKAccept_tree_le_succ_add_fail setup k₀ P n)
-  rw [ENNReal.toReal_add ENNReal.coe_ne_top ENNReal.coe_ne_top, ENNReal.coe_toReal,
-    ENNReal.coe_toReal, ← F.ipaKTreeBind_toReal_eq setup k₀ P n] at hbound
-  rw [F.ipaKAcceptGame_toReal_eq setup k₀ P n]
-  linarith
+  let wrap (M : ∀ d, IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ k₀) →
+      F.Carrier d → IPAKCommitWord → PMF Bool) (d : F.Desc) : PMF Bool :=
+    (F.ipaSampleGensWord n d (2 ^ k₀)).eval.bind fun gw =>
+      (P.commit n (d, gw)).eval.bind fun com =>
+      match F.gensOfWord? d (2 ^ k₀) gw, F.carrierOfWord? d com.target with
+      | some gens, some target => M d gens target com
+      | _, _ => PMF.pure false
+  have hpow := Probability.PMF.pow_four_pow_bind_bool_le_expect (setup n) k₀
+    (wrap fun d gens target com => F.ipaKRunPMF P n d k₀ gens target com.state)
+    (wrap fun d gens target com => (F.ipaKForkSubtree P n d k₀ com.state).eval.bind fun opt =>
+      PMF.pure (decide (F.ipaKForkTreeAccepts d gens target opt))) herr0 herr1 fun d hd => by
+    have hnonneg : (0 : ℝ) ≤ (geomFour k₀ : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n) :=
+      mul_nonneg (Nat.cast_nonneg _) (add_nonneg (div_nonneg (by norm_num)
+        (sub_nonneg.mpr (by exact_mod_cast (F.prime_order d).one_lt.le))) (by positivity))
+    refine Probability.PMF.pow_four_pow_bind_bool_min_le _ k₀ _ _ (herrB d hd) fun gw _ =>
+      Probability.PMF.pow_four_pow_bind_bool_le _ k₀ _ _ fun com _ => ?_
+    cases F.gensOfWord? d (2 ^ k₀) gw <;> cases F.carrierOfWord? d com.target <;> dsimp only
+    all_goals first
+      | simpa only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero,
+          zero_pow (pow_ne_zero k₀ (by decide : 4 ≠ 0)), zero_add] using hnonneg
+      | exact F.pow_ipaKForkSubtree_le P n d k₀ _ _ com.state
+  have hbound := F.ipaKAccept_tree_le_succ_add_fail setup k₀ P n
+  ennreal_to_real at hbound
+  rw [Game.coe_succProbability]
+  simp only [ipaKAcceptGame, wrap, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] at hpow ⊢
+  linarith [hpow, hbound, hE]
 
 /-- **Concrete constant-round `4 ^ k₀` extraction bound**: across any setup producing groups of
 order at least `m ≥ 2`, `(accProb) ^ (4 ^ k₀)` is bounded by extracted witness probability plus
@@ -1605,15 +918,14 @@ private theorem sum_setup_err_le_zeroGuesser (setup : ℕ → PMF F.Desc) (k₀ 
     rw [Game.coe_succProbability, F.discreteLogGame_dlogZeroGuesser_eq setup n,
       ENNReal.tsum_toReal_eq fun d => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
         (ENNReal.inv_ne_top.mpr (by exact_mod_cast (F.prime_order d).ne_zero))]
-    exact tsum_congr fun d => by
-      simp only [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast]
+    exact tsum_congr fun d => by ennreal_to_real
   have hq2 : ∀ d, (2 : ℝ) ≤ (F.order d : ℝ) := fun d => by exact_mod_cast (F.prime_order d).two_le
-  have hf := summable_unit (setup n)
+  have hf := Probability.PMF.summable_toReal_mul_unit (setup n)
     (f := fun d => min 1 ((geomFour k₀ : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n)))
     (fun d _ => le_min zero_le_one (by
       have : 0 < (F.order d : ℝ) - 1 := by linarith [hq2 d]
       positivity)) fun _ _ => min_le_left _ _
-  have hg := summable_unit (setup n) (f := fun d => (F.order d : ℝ)⁻¹)
+  have hg := Probability.PMF.summable_toReal_mul_unit (setup n) (f := fun d => (F.order d : ℝ)⁻¹)
     (fun _ _ => by positivity) fun d _ => inv_le_one_of_one_le₀ (by linarith [hq2 d])
   have haff := Probability.PMF.tsum_toReal_mul_le_affine_of_support (setup n) hf hg
       (a := 4 * (geomFour k₀ : ℝ) / (2 : ℝ) ^ n) (b := 24 * (geomFour k₀ : ℝ)) fun d _ => by
@@ -1637,9 +949,9 @@ theorem DiscreteLog.succProbability_ipaKAcceptGame_pow_le {F : PrimeOrderGroupFa
       24 * (geomFour k₀ : ℝ≥0) *
         Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n) +
       ((4 * geomFour k₀ : ℕ) : ℝ≥0) / 2 ^ n
-  refine ⟨ν, ((DiscreteLog.negligible_ipaKExtractFailGame hDL k₀ hP).add
-    ((hDL _ F.isPPTOn_dlogZeroGuesser).const_mul _)).add
-    (Cslib.PolynomiallyBounded.const _).negligible_div_two_pow, fun n => ?_⟩
+  have _ := DiscreteLog.negligible_ipaKExtractFailGame hDL k₀ hP
+  have _ := hDL _ F.isPPTOn_dlogZeroGuesser
+  refine ⟨ν, by negligible [ν], fun n => ?_⟩
   have h2 := F.pow_ipaKAcceptGame_le_err setup k₀ P n
     (fun d _ => le_min zero_le_one (mul_nonneg (Nat.cast_nonneg _) (add_nonneg (div_nonneg
       (by norm_num) (sub_nonneg.mpr (by exact_mod_cast (F.prime_order d).one_lt.le)))
@@ -1924,47 +1236,6 @@ theorem DiscreteLog.honestIPAKProver_extractSucc_ge {F : PrimeOrderGroupFamily}
   have hn := hbound n
   rw [(F.honestIPAKProver_completeness setup k₀ n).1, NNReal.coe_one, one_pow] at hn
   linarith
-
-private theorem allFourSquaresDistinct_false_of_le_seven {q : ℕ} (hp : q.Prime) (hq7 : q ≤ 7)
-    (xs : List ℕ) : allFourSquaresDistinct q xs = false := by
-  by_contra h
-  have ht := Bool.eq_true_of_not_eq_false h
-  simp only [allFourSquaresDistinct, decide_eq_true_eq] at ht
-  rcases ht with ⟨_, h01, h02, h03, h12, h13, h23, hz0, hz1, hz2, hz3⟩
-  have hq2 := hp.two_le
-  rcases (by omega : q = 2 ∨ 2 < q) with rfl | hqgt
-  · have hm0 : xs.getD 0 0 % 2 = 1 := by omega
-    exact h01 (by rw [Nat.mul_mod (xs.getD 0 0), hm0, Nat.mul_mod (xs.getD 1 0),
-      (by omega : xs.getD 1 0 % 2 = 1)])
-  · have : Fact q.Prime := ⟨hp⟩
-    have h20 : (2 : ZMod q) ≠ 0 := fun h0 => by
-      have := Nat.le_of_dvd (by decide) ((ZMod.natCast_eq_zero_iff 2 q).mp h0)
-      omega
-    let v (i : Fin 4) : ℕ := xs.getD i.val 0
-    have hvz (i : Fin 4) : (v i : ZMod q) ≠ 0 := fun h0 =>
-      have hm := Nat.dvd_iff_mod_eq_zero.mp ((ZMod.natCast_eq_zero_iff (v i) q).mp h0)
-      match i with | ⟨0, _⟩ => hz0 hm | ⟨1, _⟩ => hz1 hm | ⟨2, _⟩ => hz2 hm | ⟨3, _⟩ => hz3 hm
-    let u (i : Fin 4) : (ZMod q)ˣ := Units.mk0 (v i : ZMod q) (hvz i)
-    let φ : Fin 4 × Bool → (ZMod q)ˣ := fun (i, b) => if b then u i else -u i
-    have hinj : Function.Injective φ := fun ⟨i, b₁⟩ ⟨j, b₂⟩ heq => by
-      have hsq : (u i : ZMod q) ^ 2 = (u j : ZMod q) ^ 2 := by
-        have h0 := congrArg (fun x : (ZMod q)ˣ => (x : ZMod q) ^ 2) heq
-        cases b₁ <;> cases b₂ <;> simpa [φ, neg_sq] using h0
-      have hij : i = j := by
-        by_contra hne
-        have hc : (v i * v i) % q = (v j * v j) % q := by
-          simpa [u, sq, ZMod.val_mul, ZMod.val_natCast, Nat.mod_mul_mod, Nat.mul_mod_mod] using
-            congrArg ZMod.val hsq
-        fin_cases i <;> fin_cases j <;> simp_all [v]
-      subst hij
-      have hneq : u i ≠ -u i := fun h => mul_ne_zero h20 (u i).ne_zero (by
-        rw [two_mul]
-        exact add_eq_zero_iff_eq_neg.mpr (by simpa using congrArg Units.val h))
-      cases b₁ <;> cases b₂ <;> first | rfl | exact absurd heq.symm hneq | exact absurd heq hneq
-    have hcard := (Fintype.card_le_of_injective φ hinj).trans_eq
-      (by rw [ZMod.card_units_eq_totient, Nat.totient_prime hp])
-    simp only [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool] at hcard
-    omega
 
 /-- **Sharpness at `q ≤ 7`**: for every `k₀ ≥ 1` and every prover `P`, witness extraction using
 `4` distinct squared challenges succeeds with probability `0` over any setup whose supported groups
