@@ -50,8 +50,6 @@ strictly smaller than `n`, separate empty (`[]`), leaf (`0x00 || x`), and interi
 
 * `Cslib.Crypto.Protocols.TLog.leafHashInput_ne_nodeHashInput`,
   `Cslib.Crypto.Protocols.TLog.nodeHashInput_injective`,
-  `Cslib.Crypto.Protocols.TLog.nodeHashInput_inj`,
-  `Cslib.Crypto.Protocols.TLog.injective_append_toBytes_of_fixed_length`,
   `Cslib.Crypto.Protocols.TLog.DigestPairInjective.of_injective_append`,
   `Cslib.Crypto.Protocols.TLog.DigestPairInjective.of_fixed_length`: domain separation
   between empty, leaf, and interior hash inputs and injectivity under fixed-length digests.
@@ -210,23 +208,6 @@ theorem nodeHashInput_injective {D : Type*} {toBytes : D → List UInt8}
     (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2)) :
     Function.Injective (fun p : D × D => nodeHashInput toBytes p.1 p.2) :=
   fun _ _ h => hpair (List.tail_eq_of_cons_eq h)
-
-/-- Unbundled injectivity of `nodeHashInput`: equal interior node preimages have equal left and
-right child digests whenever digest pair concatenation is injective. -/
-theorem nodeHashInput_inj {D : Type*} {toBytes : D → List UInt8}
-    (hpair : Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2))
-    {l₁ r₁ l₂ r₂ : D} (h : nodeHashInput toBytes l₁ r₁ = nodeHashInput toBytes l₂ r₂) :
-    l₁ = l₂ ∧ r₁ = r₂ :=
-  Prod.mk.inj (nodeHashInput_injective hpair (a₁ := (l₁, r₁)) (a₂ := (l₂, r₂)) h)
-
-/-- Any fixed-length injective digest serializer makes pair concatenation
-`(l, r) ↦ toBytes l ++ toBytes r` injective (covering e.g. 32-byte SHA-256 digests). -/
-theorem injective_append_toBytes_of_fixed_length {D : Type*} {toBytes : D → List UInt8} {d : ℕ}
-    (hlen : ∀ x, (toBytes x).length = d) (hinj : Function.Injective toBytes) :
-    Function.Injective (fun p : D × D => toBytes p.1 ++ toBytes p.2) := by
-  rintro ⟨l₁, r₁⟩ ⟨l₂, r₂⟩ h
-  have ⟨hl, hr⟩ := List.append_inj h ((hlen l₁).trans (hlen l₂).symm)
-  exact Prod.ext (hinj hl) (hinj hr)
 
 /-- Pair-concatenation injectivity on pairs where either both left digests or both right digests
 match the serialized byte length of an `H`-output. Holds both when `toBytes l ++ toBytes r` is
@@ -678,11 +659,6 @@ private theorem two_pow_succ_mul (l H : ℕ) :
     2 ^ ((l + 1) * H) = 2 ^ H * 2 ^ (l * H) := by
   rw [Nat.add_mul, Nat.one_mul, Nat.pow_add, Nat.mul_comm]
 
-private theorem sub_div_mul_eq_mod (a b : ℕ) : a - a / b * b = a % b := by
-  have h := Nat.div_add_mod a b
-  rw [Nat.mul_comm] at h
-  omega
-
 /-- A full tile at `(level, tileIndex)` contains exactly `2 ^ tileHeight` hashes (`256` for
 `tileHeight = 8` in [C2SPTLogTiles]). -/
 @[simp, scoped grind =]
@@ -706,7 +682,7 @@ theorem length_tileHashes_rightmost {D : Type*} (H : List UInt8 → D) (toBytes 
     (tileHashes H toBytes tileHeight leaves level
       (leaves.length / 2 ^ ((level + 1) * tileHeight))).length =
       (leaves.length / 2 ^ (level * tileHeight)) % 2 ^ tileHeight := by
-  simp only [tileHashes, List.length_map, List.length_range, sub_div_mul_eq_mod]
+  simp only [tileHashes, List.length_map, List.length_range, ← Nat.mod_eq_sub_div_mul]
   rw [Nat.min_eq_right (Nat.mod_lt _ (Nat.two_pow_pos _)).le, two_pow_succ_mul,
     Nat.mul_comm (2 ^ tileHeight), Nat.mod_mul_right_div_self]
 
@@ -723,9 +699,7 @@ theorem tileHashes_prefix_append {D : Type*} (H : List UInt8 → D) (toBytes : D
   set c₁ := min tileSpan (L₁.length - tileIndex * tileSpan) / span
   set c₂ := min tileSpan ((L₁ ++ L₂).length - tileIndex * tileSpan) / span
   have hc : c₁ ≤ c₂ := Nat.div_le_div_right (by simp only [List.length_append]; omega)
-  have hmul : tileSpan = 2 ^ tileHeight * span := by
-    change 2 ^ ((level + 1) * tileHeight) = 2 ^ tileHeight * 2 ^ (level * tileHeight)
-    rw [Nat.add_mul, Nat.one_mul, Nat.pow_add, Nat.mul_comm]
+  have hmul : tileSpan = 2 ^ tileHeight * span := two_pow_succ_mul level tileHeight
   refine ⟨(List.range (c₂ - c₁)).map fun i =>
     mth H toBytes
       ((List.drop ((tileIndex * 2 ^ tileHeight + (c₁ + i)) * span) (L₁ ++ L₂)).take span), ?_⟩
@@ -883,9 +857,7 @@ theorem mthFromHashes_tileHashes_full {D : Type*} (H : List UInt8 → D) (toByte
   set span := 2 ^ (level * tileHeight)
   set tileSpan := 2 ^ ((level + 1) * tileHeight)
   set slice := (leaves.drop (tileIndex * tileSpan)).take tileSpan
-  have hmul : tileSpan = 2 ^ tileHeight * span := by
-    change 2 ^ ((level + 1) * tileHeight) = 2 ^ tileHeight * 2 ^ (level * tileHeight)
-    rw [Nat.add_mul, Nat.one_mul, Nat.pow_add, Nat.mul_comm]
+  have hmul : tileSpan = 2 ^ tileHeight * span := two_pow_succ_mul level tileHeight
   have hle : tileSpan ≤ leaves.length - tileIndex * tileSpan := by
     rw [Nat.add_mul, Nat.one_mul] at hfull
     omega
@@ -940,7 +912,7 @@ private theorem tiledMthAcc_eq {D : Type*} (H : List UInt8 → D) (toBytes : D �
         Nat.div_add_mod]
     have hrem_l_lt : rem_l.length < span :=
       (List.length_drop ..).trans_lt
-        ((sub_div_mul_eq_mod ..).trans_lt (Nat.mod_lt _ hspan_pos))
+        ((Nat.mod_eq_sub_div_mul ..).symm.trans_lt (Nat.mod_lt _ hspan_pos))
     have hrem_len : rem.length = d * span + rem_l.length := by
       have := Nat.div_mul_le_self leaves.length span
       simp only [rem, rem_l, List.length_drop]

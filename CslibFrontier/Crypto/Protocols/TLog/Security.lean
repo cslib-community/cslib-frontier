@@ -30,7 +30,7 @@ collision resistance (`Cslib.Crypto.collisionGameFor`, `Cslib.Crypto.CollisionRe
 
 Given a public setup distribution `setup : ℕ → PMF Param`, a parameterized bit-string hash family
 `H : Param → List Bool → D` evaluated on byte strings via canonical 8-bit big-endian serialization
-`byteHash H d xs := H d (encBytes xs)`, and an injective-pair digest serializer
+`byteHash H d xs := H d (encUInt8List xs)`, and an injective-pair digest serializer
 `toBytes : D → List UInt8`, we formalize three standard transparency-log security games and prove
 exact zero-loss reductions to `collisionGameFor`:
 
@@ -62,7 +62,7 @@ exact zero-loss reductions to `collisionGameFor`:
    `tiledRootCollisionResistant_of_collisionResistantForOn`).
 
 **Model scope.** Adversaries are uniform strict PPT (`IsPPTOn`) over `encProd encUnary encParam`
-with byte strings serialized via `encBytes` and indices in unary (`encUnary`), matching
+with byte strings serialized via `encUInt8List` and indices in unary (`encUnary`), matching
 `CollisionResistantForOn` and `MerklePositionBinding`. The reductions assume only the standard
 assumption `CollisionResistantForOn`, polynomial-time computability of `H` and `toBytes`, a
 polynomial bound on `H`'s encoded digest length in `(encParam d).length`, per-parameter
@@ -147,25 +147,25 @@ open scoped NNReal
 
 private def unwrapCollisionPair (opt : Option (List UInt8 × List UInt8)) :
     List Bool × List Bool :=
-  opt.elim ([], []) fun uv => (encBytes uv.1, encBytes uv.2)
+  opt.elim ([], []) fun uv => (encUInt8List uv.1, encUInt8List uv.2)
 
 private theorem computableInPolyTime_unwrapCollisionPair :
     ComputableInPolyTime unwrapCollisionPair
       encByteCollisionOption (encProd encBits encBits) := by
-  have _ : ComputableInPolyTime (fun xs : List UInt8 => encBytes xs) encBytes encBits :=
-    computableInPolyTime_encBytes .id'
+  have _ : ComputableInPolyTime (fun xs : List UInt8 => encUInt8List xs) encUInt8List encBits :=
+    ComputableInPolyTime.encoding_comp .id'
   realize_ppt [unwrapCollisionPair]
 
 private theorem isCollisionFor_unwrapCollisionPair {Param D : Type} [DecidableEq D]
     {H : Param → List Bool → D} {valid : ℕ → Param → List Bool → Bool}
     {n : ℕ} {d : Param} {opt : Option (List UInt8 × List UInt8)}
-    (hvalid : ∀ xs : List UInt8, valid n d (encBytes xs) = true)
+    (hvalid : ∀ xs : List UInt8, valid n d (encUInt8List xs) = true)
     (hex : ∃ u v, opt = some (u, v) ∧ u ≠ v ∧ byteHash H d u = byteHash H d v) :
     isCollisionFor (Digest := fun _ => D) H valid n d
       (unwrapCollisionPair opt).1 (unwrapCollisionPair opt).2 = true := by
   obtain ⟨u, v, rfl, hne, heq⟩ := hex
   rw [isCollisionFor_eq_true_iff]
-  exact ⟨hvalid u, hvalid v, encBytes.injective.ne hne, heq⟩
+  exact ⟨hvalid u, hvalid v, encUInt8List.injective.ne hne, heq⟩
 
 /-! ### Game 1: Log inclusion-forgery security -/
 
@@ -188,7 +188,8 @@ structure InclusionForgeryOutput (D : Type) where
 bytes, and framed digest proof list. -/
 enc_structure encInclusionForgeryOutput (D : Type) (encD : D ↪ List Bool) :
     InclusionForgeryOutput D where
-  leaves : (encList encBytes), index : encUnary, forgedLeaf : encBytes, proof : (encList encD)
+  leaves : (encList encUInt8List), index : encUnary,
+  forgedLeaf : encUInt8List, proof : (encList encD)
 
 /-- A transparency-log inclusion-forgery adversary receives the unary security parameter `n` and
 public parameter `d : Param` and outputs an `InclusionForgeryOutput D`. -/
@@ -272,7 +273,7 @@ theorem TLogInclusionUnforgeable.of_negligible
 end InclusionUnforgeableAPI
 
 /-- Explicit collision-finding reduction from an `InclusionForger`: run `adversary n d` and invoke
-`extractInclusionCollision`, serializing any extracted byte collision via `encBytes`. -/
+`extractInclusionCollision`, serializing any extracted byte collision via `encUInt8List`. -/
 def inclusionForgerToCollisionFinder {Param D : Type} [DecidableEq D]
     (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (adversary : InclusionForger Param D) : CollisionFinderFor Param :=
@@ -290,7 +291,7 @@ theorem succProbability_tlogInclusionForgeryGame_le_collisionGameFor
     (valid : ℕ → Param → List Bool → Bool)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (adversary : InclusionForger Param D) (n : ℕ)
-    (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encBytes xs) = true) :
+    (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encUInt8List xs) = true) :
     Game.succProbability (tlogInclusionForgeryGame setup H toBytes adversary n) ≤
       Game.succProbability (collisionGameFor (Digest := fun _ => D) setup H valid
         (inclusionForgerToCollisionFinder H toBytes adversary) n) := by
@@ -317,7 +318,7 @@ theorem isPPTOn_inclusionForgerToCollisionFinder {Param D : Type} [DecidableEq D
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {adversary : InclusionForger Param D}
     (hAdv : IsPPTOn (encProd encUnary encParam) (encInclusionForgeryOutput D encD)
       (fun p => adversary p.1 p.2)) :
@@ -344,10 +345,10 @@ theorem inclusionUnforgeable_of_collisionResistantForOn {Param D : Type} [Decida
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, ∀ xs : List UInt8,
-      valid n d (encBytes xs) = true) :
+      valid n d (encUInt8List xs) = true) :
     TLogInclusionUnforgeable encParam encD setup H toBytes :=
   hCR.of_eventually_succProbability_reduction
     (inclusionForgerToCollisionFinder H toBytes)
@@ -374,7 +375,8 @@ structure ConsistencyEquivocationOutput (D : Type) where
 digests. -/
 enc_structure encConsistencyEquivocationOutput (D : Type) (encD : D ↪ List Bool) :
     ConsistencyEquivocationOutput D where
-  firstLeaves : (encList encBytes), secondLeaves : (encList encBytes), proof : (encList encD)
+  firstLeaves : (encList encUInt8List), secondLeaves : (encList encUInt8List),
+  proof : (encList encD)
 
 /-- A transparency-log consistency-equivocation adversary receives `(n, d)` and outputs a
 `ConsistencyEquivocationOutput D`. -/
@@ -455,7 +457,8 @@ theorem TLogConsistencySound.of_negligible
 end ConsistencySoundAPI
 
 /-- Explicit collision-finding reduction from a `ConsistencyEquivocator`: run `adversary n d` and
-invoke `extractConsistencyCollision`, serializing any extracted byte collision via `encBytes`. -/
+invoke `extractConsistencyCollision`, serializing any extracted byte collision via
+`encUInt8List`. -/
 def consistencyEquivocatorToCollisionFinder {Param D : Type} [DecidableEq D]
     (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (adversary : ConsistencyEquivocator Param D) : CollisionFinderFor Param :=
@@ -473,7 +476,7 @@ theorem succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor
     (valid : ℕ → Param → List Bool → Bool)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (adversary : ConsistencyEquivocator Param D) (n : ℕ)
-    (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encBytes xs) = true) :
+    (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encUInt8List xs) = true) :
     Game.succProbability (tlogConsistencyEquivocationGame setup H toBytes adversary n) ≤
       Game.succProbability (collisionGameFor (Digest := fun _ => D) setup H valid
         (consistencyEquivocatorToCollisionFinder H toBytes adversary) n) := by
@@ -500,7 +503,7 @@ theorem isPPTOn_consistencyEquivocatorToCollisionFinder {Param D : Type} [Decida
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {adversary : ConsistencyEquivocator Param D}
     (hAdv : IsPPTOn (encProd encUnary encParam) (encConsistencyEquivocationOutput D encD)
       (fun p => adversary p.1 p.2)) :
@@ -527,10 +530,10 @@ theorem consistencySound_of_collisionResistantForOn {Param D : Type} [DecidableE
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, ∀ xs : List UInt8,
-      valid n d (encBytes xs) = true) :
+      valid n d (encUInt8List xs) = true) :
     TLogConsistencySound encParam encD setup H toBytes :=
   hCR.of_eventually_succProbability_reduction
     (consistencyEquivocatorToCollisionFinder H toBytes)
@@ -552,7 +555,7 @@ structure TiledCollisionOutput where
 
 /-- Encoding of `TiledCollisionOutput`: framed `L₁` followed by framed `L₂`. -/
 enc_structure encTiledCollisionOutput : TiledCollisionOutput where
-  firstLeaves : (encList encBytes), secondLeaves : (encList encBytes)
+  firstLeaves : (encList encUInt8List), secondLeaves : (encList encUInt8List)
 
 /-- A tiled-log root-collision finder receives `(n, d)` and outputs a `TiledCollisionOutput`. -/
 abbrev TiledCollisionFinder (Param : Type) :=
@@ -630,7 +633,7 @@ theorem TLogTiledRootCollisionResistant.of_negligible
 end TiledCollisionAPI
 
 /-- Explicit collision-finding reduction from a `TiledCollisionFinder`: run `adversary n d` and
-invoke `extractMthCollision`, serializing any extracted byte collision via `encBytes`. -/
+invoke `extractMthCollision`, serializing any extracted byte collision via `encUInt8List`. -/
 def tiledCollisionFinderToHashCollision {Param D : Type} [DecidableEq D]
     (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (adversary : TiledCollisionFinder Param) : CollisionFinderFor Param :=
@@ -649,7 +652,7 @@ theorem succProbability_tlogTiledCollisionGame_le_collisionGameFor
     (valid : ℕ → Param → List Bool → Bool) {tileHeight : ℕ} (hTile : 1 ≤ tileHeight)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (adversary : TiledCollisionFinder Param) (n : ℕ)
-    (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encBytes xs) = true) :
+    (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encUInt8List xs) = true) :
     Game.succProbability (tlogTiledCollisionGame setup H toBytes tileHeight adversary n) ≤
       Game.succProbability (collisionGameFor (Digest := fun _ => D) setup H valid
         (tiledCollisionFinderToHashCollision H toBytes adversary) n) := by
@@ -677,7 +680,7 @@ theorem isPPTOn_tiledCollisionFinderToHashCollision {Param D : Type} [DecidableE
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {adversary : TiledCollisionFinder Param}
     (hAdv : IsPPTOn (encProd encUnary encParam) encTiledCollisionOutput
       (fun p => adversary p.1 p.2)) :
@@ -704,10 +707,10 @@ theorem tiledRootCollisionResistant_of_collisionResistantForOn {Param D : Type} 
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, ∀ xs : List UInt8,
-      valid n d (encBytes xs) = true) :
+      valid n d (encUInt8List xs) = true) :
     TLogTiledRootCollisionResistant encParam setup H toBytes tileHeight :=
   hCR.of_eventually_succProbability_reduction
     (tiledCollisionFinderToHashCollision H toBytes)
@@ -836,8 +839,8 @@ private example :
         (consistencyEquivocatorToCollisionFinder H id A₂) n) = 1 ∧
       Game.succProbability (collisionGameFor (Digest := fun _ => List UInt8) setup H valid
         (tiledCollisionFinderToHashCollision H id A₃) n) = 1) ∧
-    ¬ TLogInclusionUnforgeable encBits encBytes setup H id ∧
-    ¬ TLogConsistencySound encBits encBytes setup H id ∧
+    ¬ TLogInclusionUnforgeable encBits encUInt8List setup H id ∧
+    ¬ TLogConsistencySound encBits encUInt8List setup H id ∧
     ¬ TLogTiledRootCollisionResistant encBits setup H id 8 := by
   intro setup H valid L₁ L₂ A₁ A₂ A₃
   have hpair : ∀ d : List Bool, DigestPairInjective (byteHash H d) id :=
@@ -856,10 +859,11 @@ private example :
         Game.succProbability, pmf_norm]
   have hg3 : ∀ n, Game.succProbability (tlogTiledCollisionGame setup H id 8 A₃ n) = 1 := fun n => by
     simp [tlogTiledCollisionGame, Game.withSetup, setup, A₃, hwin3, Game.succProbability, pmf_norm]
-  have hA1 : IsPPTOn (encProd encUnary encBits) (encInclusionForgeryOutput (List UInt8) encBytes)
+  have hA1 : IsPPTOn (encProd encUnary encBits)
+      (encInclusionForgeryOutput (List UInt8) encUInt8List)
       (fun p => A₁ p.1 p.2) := (ComputableInPolyTime.const _).isPPTOn
   have hA2 : IsPPTOn (encProd encUnary encBits)
-      (encConsistencyEquivocationOutput (List UInt8) encBytes) (fun p => A₂ p.1 p.2) :=
+      (encConsistencyEquivocationOutput (List UInt8) encUInt8List) (fun p => A₂ p.1 p.2) :=
     (ComputableInPolyTime.const _).isPPTOn
   have hA3 : IsPPTOn (encProd encUnary encBits) encTiledCollisionOutput (fun p => A₃ p.1 p.2) :=
     (ComputableInPolyTime.const _).isPPTOn
@@ -887,20 +891,20 @@ private example (setup : ℕ → PMF (List Bool)) (H : List Bool → List Bool �
     (hCR : CollisionResistantForOn (Digest := fun _ => List UInt8) encBits setup H
       (fun _ _ _ => true))
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBytes)
+      (encProd encBits encBits) encUInt8List)
     (hlen : ∀ k x, (H k x).length = k.length) :
-    TLogInclusionUnforgeable encBits encBytes setup H id ∧
-    TLogConsistencySound encBits encBytes setup H id ∧
+    TLogInclusionUnforgeable encBits encUInt8List setup H id ∧
+    TLogConsistencySound encBits encUInt8List setup H id ∧
     TLogTiledRootCollisionResistant encBits setup H id 8 := by
   have hDlen : ∃ poly : Polynomial ℕ,
-      ∀ k x, (encBytes (H k x)).length ≤ poly.eval (encBits k).length :=
+      ∀ k x, (encUInt8List (H k x)).length ≤ poly.eval (encBits k).length :=
     ⟨Polynomial.C 8 * Polynomial.X, fun k x => by
-      simp [length_encBytes, hlen k x, encBits_apply]⟩
+      simp [length_encUInt8List, hlen k x, encBits_apply]⟩
   have hpair : ∀ k, DigestPairInjective (byteHash H k) id :=
     fun k => DigestPairInjective.of_fixed_length Function.injective_id
-      ⟨k.length, fun xs => hlen k (encBytes xs)⟩
+      ⟨k.length, fun xs => hlen k (encUInt8List xs)⟩
   have hvalid : ∀ᶠ n in Filter.atTop, ∀ k ∈ (setup n).support, ∀ xs : List UInt8,
-      (fun _ _ _ => true) n k (encBytes xs) = true :=
+      (fun _ _ _ => true) n k (encUInt8List xs) = true :=
     Filter.Eventually.of_forall fun _ _ _ _ => rfl
   exact ⟨inclusionUnforgeable_of_collisionResistantForOn hCR hH hDlen .id' hpair hvalid,
     consistencySound_of_collisionResistantForOn hCR hH hDlen .id' hpair hvalid,

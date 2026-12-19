@@ -32,8 +32,7 @@ with a different within-byte convention, such as FIPS 202's Keccak, keep that co
 
 ## Main results
 
-* `Cslib.Crypto.length_bytesToBitsBE`, `Cslib.Crypto.bytesToBitsBE_append`: byte serialization has
-  eight bits per byte and commutes with concatenation.
+* `Cslib.Crypto.length_bytesToBitsBE`: byte serialization has eight bits per byte.
 * `Cslib.Crypto.byteOfBitsBE_byteBitsBE`, `Cslib.Crypto.byteBitsBE_byteOfBitsBE`: converting one
   byte to bits and back is exact in either direction.
 * `Cslib.Crypto.bytesToBitsBE_bitsToFixedBytesBE`,
@@ -103,13 +102,6 @@ def bytesToBitsBE : List Byte → List Bool
     simp only [bytesToBitsBE, byteBitsBE, List.length_append, ih, List.length_cons,
       length_binaryWord x.isLt]
     omega
-
-/-- Big-endian byte serialization commutes with list concatenation. -/
-@[simp] theorem bytesToBitsBE_append (X Y : List Byte) :
-    bytesToBitsBE (X ++ Y) = bytesToBitsBE X ++ bytesToBitsBE Y := by
-  induction X with
-  | nil => rfl
-  | cons x X ih => simp [bytesToBitsBE, ih]
 
 /-- One byte and its eight-bit big-endian serialization have the same strict order. -/
 private theorem byteBitsBE_lt_iff_lt (x y : Byte) :

@@ -25,7 +25,7 @@ register_result "c2sp-tlog-inclusion-forgery-crhf" where
       locator := "c2sp.org/tlog-proof (commit 036496465e60816d209d67dbf550e5f3d7c79d81), \
         \"Format\" and \"Verifying a tlog proof\"" },
     { paper := BonehShoup2023, theorem := "Attack Game 8.1 and Definitions 8.1–8.2",
-      locator := "Version 0.6, Section 8.1.1, printed pp. 290–291" }
+      locator := "Version 0.6, Sections 8.1–8.1.1, printed pp. 290–291" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.TLog.succProbability_tlogInclusionForgeryGame_le_collisionGameFor,
@@ -43,13 +43,13 @@ register_result "c2sp-tlog-inclusion-forgery-crhf" where
     inclusion-proof forgery (tlogInclusionForgeryGame, TLogInclusionUnforgeable) to \
     setup-parameterized collision resistance (CollisionResistantForOn). (1) Adversary class: \
     uniform classical strict-PPT Turing machines (IsPPTOn over encProd encUnary encParam and \
-    encInclusionForgeryOutput, with byte strings serialized via 8-bit big-endian encBytes and \
+    encInclusionForgeryOutput, with byte strings serialized via 8-bit big-endian encUInt8List and \
     leaf indices encoded in unary). (2) Reduction: explicit inclusionForgerToCollisionFinder \
     running extractInclusionCollision, certified uniform strict PPT \
     (isPPTOn_inclusionForgerToCollisionFinder) whenever H and toBytes are ComputableInPolyTime \
     and H's encoded digests are polynomially bounded in (encParam d).length. (3) Assumption: \
     standard CollisionResistantForOn on a domain valid eventually containing all byte-aligned \
-    words encBytes xs, plus per-parameter DigestPairInjective (byteHash H d) toBytes. \
+    words encUInt8List xs, plus per-parameter DigestPairInjective (byteHash H d) toBytes. \
     (4) Digest-type scope and limitations: DigestPairInjective.of_fixed_length holds whenever \
     toBytes is injective and H d has parameter-dependent fixed serialized byte length \
     (∀ d, ∃ ℓ, ∀ x, (toBytes (H d x)).length = ℓ), so \
@@ -69,7 +69,7 @@ register_result "c2sp-tlog-consistency-equivocation-crhf" where
     { paper := RFC9162, theorem := "Verifying Consistency between Two Tree Heads (Section 2.1.4.2)",
       locator := "RFC 9162 (December 2021), Section 2.1.4.2" },
     { paper := BonehShoup2023, theorem := "Attack Game 8.1 and Definitions 8.1–8.2",
-      locator := "Version 0.6, Section 8.1.1, printed pp. 290–291" }
+      locator := "Version 0.6, Sections 8.1–8.1.1, printed pp. 290–291" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.TLog.succProbability_tlogConsistencyEquivocationGame_le_collisionGameFor,
@@ -92,9 +92,10 @@ register_result "c2sp-tlog-consistency-equivocation-crhf" where
     (isPPTOn_consistencyEquivocatorToCollisionFinder) whenever H and toBytes are \
     ComputableInPolyTime and H's encoded digests are polynomially bounded in (encParam d).length. \
     (3) Assumption: standard CollisionResistantForOn on a domain valid eventually containing all \
-    byte-aligned words encBytes xs, plus per-parameter DigestPairInjective (byteHash H d) toBytes \
-    (with verifyConsistency checking that every proof digest matches (toBytes secondRoot).length, \
-    mirroring RFC 6962 / RFC 9162 fixed-width hash nodes and merkleVerify). (4) Digest-type scope \
+    byte-aligned words encUInt8List xs, plus per-parameter DigestPairInjective (byteHash H d) \
+    toBytes (with verifyConsistency checking that every proof digest matches \
+    (toBytes secondRoot).length, mirroring RFC 6962 / RFC 9162 fixed-width hash nodes and \
+    merkleVerify). (4) Digest-type scope \
     and limitations: DigestPairInjective.of_fixed_length enables \
     consistencySound_of_collisionResistantForOn to directly instantiate exact RFC 6962 \
     0x01 || l || r node hashing (D = List UInt8, toBytes = id) over standard keyed CRHFs with \
@@ -112,7 +113,7 @@ register_result "c2sp-tlog-tiles-root-collision-crhf" where
     { paper := RFC6962, theorem := "Merkle Tree Hash (Section 2.1)",
       locator := "RFC 6962 (June 2013), Section 2.1" },
     { paper := BonehShoup2023, theorem := "Attack Game 8.1 and Definitions 8.1–8.2",
-      locator := "Version 0.6, Section 8.1.1, printed pp. 290–291" }
+      locator := "Version 0.6, Sections 8.1–8.1.1, printed pp. 290–291" }
   ]
   theorems := [
     Cslib.Crypto.Protocols.TLog.succProbability_tlogTiledCollisionGame_le_collisionGameFor,
@@ -136,7 +137,7 @@ register_result "c2sp-tlog-tiles-root-collision-crhf" where
     (isPPTOn_tiledCollisionFinderToHashCollision) whenever H and toBytes are ComputableInPolyTime \
     and H's encoded digests are polynomially bounded in (encParam d).length. (3) Assumption: \
     standard CollisionResistantForOn on a domain valid eventually containing all byte-aligned \
-    words encBytes xs, plus per-parameter DigestPairInjective (byteHash H d) toBytes. \
+    words encUInt8List xs, plus per-parameter DigestPairInjective (byteHash H d) toBytes. \
     (4) Digest-type scope and limitations: DigestPairInjective.of_fixed_length enables \
     tiledRootCollisionResistant_of_collisionResistantForOn to directly instantiate exact RFC 6962 \
     0x01 || l || r node hashing (D = List UInt8, toBytes = id) over standard keyed CRHFs with \

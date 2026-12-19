@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bytes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import CslibFrontier.Crypto.Primitives.ByteString
 public import CslibFrontier.Crypto.Protocols.TLog.MerkleLog
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -22,22 +22,20 @@ import Mathlib.Data.List.GetD
 /-!
 # Core Polynomial-Time Certificates for RFC 6962 Transparency Logs
 
-This module provides the byte-string-to-bit-string bridge and core uniform polynomial-time
-certificates (`Turing.MultiTapeTM.ComputableInPolyTime`) for RFC 6962 transparency-log primitives
+This module provides the byte-string-to-bit-string bridge (reusing
+`Turing.MultiTapeTM.encUInt8List`) and core uniform polynomial-time certificates
+(`Turing.MultiTapeTM.ComputableInPolyTime`) for RFC 6962 transparency-log primitives
 (`CslibFrontier.Crypto.Protocols.TLog.MerkleLog`):
 
-* `Cslib.Crypto.Protocols.TLog.encBytes`: canonical 8-bit big-endian byte-string bit encoding
-  (`Cslib.Crypto.bytesToBitsBE`, `8` bits per byte, matching FIPS 180-4 / RFC 6962).
 * `Cslib.Crypto.Protocols.TLog.byteHash`: byte-string hash induced by a parameterized bit-string
-  hash family `H : Param → List Bool → D` via `encBytes`.
+  hash family `H : Param → List Bool → D` via `Turing.MultiTapeTM.encUInt8List`.
 * Composable `ComputableInPolyTime` certificates for `largestPowerOfTwoLt`, `leafHashInput`,
   `nodeHashInput`, `byteHash`, `mth`, `foldInclusion`, and `evalConsistency`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.TLog.encBytes`: canonical 8-bit big-endian byte-string embedding.
 * `Cslib.Crypto.Protocols.TLog.encByteCollisionOption`: optional byte-string collision-pair
-  encoding (`encSilentOption (encProd encBytes encBytes)`).
+  encoding (`encSilentOption (encProd encUInt8List encUInt8List)`).
 * `Cslib.Crypto.Protocols.TLog.byteHash`: byte-string hash induced by a bit-string hash family.
 
 ## Main results
@@ -57,93 +55,39 @@ namespace Cslib.Crypto.Protocols.TLog
 
 open Cslib.Crypto Turing.MultiTapeTM
 
-/-! ### Canonical 8-bit big-endian byte-string encoding -/
-
-/-- Canonical 8-bit big-endian bit-string embedding of byte strings (`List UInt8`), reusing
-`Cslib.Crypto.bytesToBitsBE` (`8` bits per byte, matching FIPS 180-4 / RFC 6962). -/
-@[expose] def encBytes : List UInt8 ↪ List Bool where
-  toFun xs := bytesToBitsBE (xs.map fun b => ⟨b.toNat, b.toNat_lt⟩)
-  inj' xs ys h := by
-    have hmap := bytesToBitsBE_injective h
-    have hfin : Function.Injective (fun b : UInt8 => (⟨b.toNat, b.toNat_lt⟩ : Byte)) := by
-      intro a b hab
-      exact UInt8.toNat_inj.mp (congrArg Fin.val hab)
-    exact List.map_injective_iff.mpr hfin hmap
-
-/-- The empty byte string encodes to the empty bit string. -/
-@[simp, scoped grind =]
-theorem encBytes_nil : encBytes [] = [] := rfl
-
-/-- Prepending a byte prepends its 8 big-endian bits. -/
-@[simp, scoped grind =]
-theorem encBytes_cons (b : UInt8) (xs : List UInt8) :
-    encBytes (b :: xs) = byteBitsBE ⟨b.toNat, b.toNat_lt⟩ ++ encBytes xs := rfl
-
-/-- Byte-string concatenation commutes with `encBytes`. -/
-@[simp, scoped grind =]
-theorem encBytes_append (xs ys : List UInt8) :
-    encBytes (xs ++ ys) = encBytes xs ++ encBytes ys := by
-  change bytesToBitsBE ((xs ++ ys).map _) = bytesToBitsBE (xs.map _) ++ bytesToBitsBE (ys.map _)
-  rw [List.map_append, bytesToBitsBE_append]
-
-/-- Every byte string encodes to `8 * xs.length` bits. -/
-@[simp, scoped grind =]
-theorem length_encBytes (xs : List UInt8) : (encBytes xs).length = 8 * xs.length := by
-  simp [encBytes]
+/-! ### Byte-string hash and collision-pair bridge over `encUInt8List` -/
 
 /-- Encoding of an optional extracted byte-string hash-collision pair: `none` as `[]` and
-`some (u, v)` as `true :: encProd encBytes encBytes (u, v)`. -/
+`some (u, v)` as `true :: encProd encUInt8List encUInt8List (u, v)`. -/
 abbrev encByteCollisionOption : Option (List UInt8 × List UInt8) ↪ List Bool :=
-  encSilentOption (encProd encBytes encBytes)
+  encSilentOption (encProd encUInt8List encUInt8List)
 
-/-- Byte-string hash induced by a parameterized bit-string hash family `H` via `encBytes`. -/
+/-- Byte-string hash induced by a parameterized bit-string hash family `H` via
+`Turing.MultiTapeTM.encUInt8List`. -/
 @[expose] def byteHash {Param D : Type*} (H : Param → List Bool → D) (d : Param)
     (xs : List UInt8) : D :=
-  H d (encBytes xs)
-
-/-- `encBytes` is the tape identity from `encBytes` to `encBits`, hence computable in polynomial
-time. -/
-theorem computableInPolyTime_encBytes {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → List UInt8} (hf : ComputableInPolyTime f encIn encBytes) :
-    ComputableInPolyTime (fun x => encBytes (f x)) encIn encBits :=
-  hf.of_enc_eq fun _ => rfl
-
-private theorem computableInPolyTime_append_bytes {γ : Type} {encIn : γ ↪ List Bool}
-    {f g : γ → List UInt8}
-    (hf : ComputableInPolyTime f encIn encBytes)
-    (hg : ComputableInPolyTime g encIn encBytes) :
-    ComputableInPolyTime (fun x => f x ++ g x) encIn encBytes := by
-  have hf' := computableInPolyTime_encBytes hf
-  have hg' := computableInPolyTime_encBytes hg
-  have happ : ComputableInPolyTime (fun x => encBytes (f x) ++ encBytes (g x)) encIn encBits := by
-    realize_ppt
-  exact happ.of_enc_eq fun x => encBytes_append (f x) (g x)
+  H d (encUInt8List xs)
 
 /-- Domain-separated RFC 6962 leaf preimage formatting (`0x00 || leaf`) is computable in polynomial
 time. -/
 @[program_certificate]
 theorem computableInPolyTime_leafHashInput {γ : Type} {encIn : γ ↪ List Bool}
-    {f : γ → List UInt8} (hf : ComputableInPolyTime f encIn encBytes) :
-    ComputableInPolyTime (fun x => leafHashInput (f x)) encIn encBytes := by
-  have h0 : ComputableInPolyTime (fun _ : γ => ([0x00] : List UInt8)) encIn encBytes :=
-    ComputableInPolyTime.const _
-  exact (computableInPolyTime_append_bytes h0 hf).of_enc_eq fun _ => rfl
+    {f : γ → List UInt8} (hf : ComputableInPolyTime f encIn encUInt8List) :
+    ComputableInPolyTime (fun x => leafHashInput (f x)) encIn encUInt8List :=
+  ComputableInPolyTime.uint8List_cons' (.const (0x00 : UInt8)) hf
 
 /-- Domain-separated RFC 6962 internal-node preimage formatting (`0x01 || toBytes l || toBytes r`)
 is computable in polynomial time whenever `toBytes` is. -/
 @[program_certificate]
 theorem computableInPolyTime_nodeHashInput {γ D : Type} {encIn : γ ↪ List Bool}
     {encD : D ↪ List Bool} {toBytes : D → List UInt8}
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {l r : γ → D}
     (hl : ComputableInPolyTime l encIn encD)
     (hr : ComputableInPolyTime r encIn encD) :
-    ComputableInPolyTime (fun x => nodeHashInput toBytes (l x) (r x)) encIn encBytes := by
-  have h1 : ComputableInPolyTime (fun _ : γ => ([0x01] : List UInt8)) encIn encBytes :=
-    ComputableInPolyTime.const _
-  exact (computableInPolyTime_append_bytes h1
-    (computableInPolyTime_append_bytes (htoBytes.comp hl) (htoBytes.comp hr))).of_enc_eq
-      fun _ => rfl
+    ComputableInPolyTime (fun x => nodeHashInput toBytes (l x) (r x)) encIn encUInt8List :=
+  ComputableInPolyTime.uint8List_cons' (.const (0x01 : UInt8))
+    (ComputableInPolyTime.uint8List_append' (htoBytes.comp hl) (htoBytes.comp hr))
 
 /-- Evaluating `byteHash H` is computable in polynomial time whenever `H` is. -/
 @[program_certificate]
@@ -154,9 +98,9 @@ theorem computableInPolyTime_byteHash {γ Param D : Type} {encIn : γ ↪ List B
       (encProd encParam encBits) encD)
     {d : γ → Param} {xs : γ → List UInt8}
     (hd : ComputableInPolyTime d encIn encParam)
-    (hxs : ComputableInPolyTime xs encIn encBytes) :
+    (hxs : ComputableInPolyTime xs encIn encUInt8List) :
     ComputableInPolyTime (fun x => byteHash H (d x) (xs x)) encIn encD :=
-  hH.comp (hd.prod (computableInPolyTime_encBytes hxs))
+  hH.comp (hd.prod (ComputableInPolyTime.encoding_comp hxs))
 
 private theorem computableInPolyTime_leafHash {γ Param D : Type} {encIn : γ ↪ List Bool}
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
@@ -165,7 +109,7 @@ private theorem computableInPolyTime_leafHash {γ Param D : Type} {encIn : γ �
       (encProd encParam encBits) encD)
     {d : γ → Param} {xs : γ → List UInt8}
     (hd : ComputableInPolyTime d encIn encParam)
-    (hxs : ComputableInPolyTime xs encIn encBytes) :
+    (hxs : ComputableInPolyTime xs encIn encUInt8List) :
     ComputableInPolyTime (fun x => leafHash (byteHash H (d x)) (xs x)) encIn encD :=
   computableInPolyTime_byteHash hH hd (computableInPolyTime_leafHashInput hxs)
 
@@ -174,7 +118,7 @@ private theorem computableInPolyTime_nodeHash {γ Param D : Type} {encIn : γ �
     {H : Param → List Bool → D} {toBytes : D → List UInt8}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {d : γ → Param} {l r : γ → D}
     (hd : ComputableInPolyTime d encIn encParam)
     (hl : ComputableInPolyTime l encIn encD)
@@ -465,7 +409,7 @@ private theorem computableInPolyTime_pairUp {Param D : Type}
     {H : Param → List Bool → D} {toBytes : D → List UInt8}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime (fun p : PairUpIn Param D => pairUp (byteHash H p.param) toBytes p.hs)
       (encPairUpIn Param encParam D encD) (encList encD) := by
   have hlen : ComputableInPolyTime (fun p : PairUpIn Param D => (p.hs.length + 1) / 2)
@@ -503,13 +447,13 @@ private theorem computableInPolyTime_mth_pair {Param D : Type}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime (fun p : Param × List (List UInt8) => mth (byteHash H p.1) toBytes p.2)
-      (encProd encParam (encList encBytes)) encD := by
+      (encProd encParam (encList encUInt8List)) encD := by
   obtain ⟨poly, hpoly⟩ := hDlen
   have hleaf : ComputableInPolyTime
       (fun p : Param × List UInt8 => leafHash (byteHash H p.1) p.2)
-      (encProd encParam encBytes) encD :=
+      (encProd encParam encUInt8List) encD :=
     computableInPolyTime_leafHash hH (.fst _ _) (.snd _ _)
   have hpairUp : ComputableInPolyTime
       (fun p : Param × List D => pairUp (byteHash H p.1) toBytes p.2)
@@ -517,10 +461,11 @@ private theorem computableInPolyTime_mth_pair {Param D : Type}
     (computableInPolyTime_pairUp hH htoBytes).comp
       (encPairUpIn_mk_polyTime Param encParam D encD (.fst _ _) (.snd _ _))
   have hnil : ComputableInPolyTime (fun p : Param × List (List UInt8) => byteHash H p.1 [])
-      (encProd encParam (encList encBytes)) encD :=
+      (encProd encParam (encList encUInt8List)) encD :=
     computableInPolyTime_byteHash hH (.fst _ _) (.const [])
   have hiter := (ComputableInPolyTime.iterateWith_spec
-    (encIn := encProd encParam (encList encBytes)) (encPar := encParam) (encState := encList encD)
+    (encIn := encProd encParam (encList encUInt8List))
+    (encPar := encParam) (encState := encList encD)
     (par := fun p => p.1) (count := fun p => p.2.length)
     (init := fun p => p.2.map (leafHash (byteHash H p.1)))
     (step := fun d hs => pairUp (byteHash H d) toBytes hs)
@@ -539,7 +484,7 @@ private theorem computableInPolyTime_mth_pair {Param D : Type}
     (size := fun p => p.2.length * (2 * poly.eval (encParam p.1).length + 1))
     (by
       have hpolyB : PolyBounded (fun p : Param × List (List UInt8) =>
-          (encProd encParam (encList encBytes) p).length)
+          (encProd encParam (encList encUInt8List) p).length)
           (fun p => poly.eval (encParam p.1).length) :=
         PolyBounded.of_polynomiallyBounded_comp (Cslib.PolynomiallyBounded.polynomial_eval poly)
           (by growth_poly)
@@ -560,10 +505,10 @@ theorem computableInPolyTime_mth {γ Param D : Type} {encIn : γ ↪ List Bool}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {d : γ → Param} {leaves : γ → List (List UInt8)}
     (hd : ComputableInPolyTime d encIn encParam)
-    (hleaves : ComputableInPolyTime leaves encIn (encList encBytes)) :
+    (hleaves : ComputableInPolyTime leaves encIn (encList encUInt8List)) :
     ComputableInPolyTime (fun x => mth (byteHash H (d x)) toBytes (leaves x)) encIn encD :=
   (computableInPolyTime_mth_pair hH hDlen htoBytes).comp (hd.prod hleaves)
 
@@ -626,7 +571,7 @@ private theorem computableInPolyTime_consFoldStep {Param D : Type}
     {H : Param → List Bool → D} {toBytes : D → List UInt8}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
       (fun q : (Param × Option (ConsFoldState D)) × D =>
         consFoldStep (byteHash H q.1.1) toBytes q.1.2 q.2)
@@ -695,7 +640,7 @@ private theorem computableInPolyTime_foldConsistency {Param D : Type}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
       (fun x : ConsFoldIn Param D =>
         foldConsistency (byteHash H x.param) toBytes x.fn x.sn x.fr x.sr x.proof)
@@ -768,7 +713,7 @@ theorem computableInPolyTime_foldInclusion {γ Param D : Type} {encIn : γ ↪ L
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {d : γ → Param} {fn sn : γ → ℕ} {root : γ → D} {proof : γ → List D}
     (hd : ComputableInPolyTime d encIn encParam)
     (hfn : ComputableInPolyTime fn encIn encUnary)
@@ -820,7 +765,7 @@ private theorem computableInPolyTime_evalConsBranch {Param D : Type}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime (evalConsBranch H toBytes)
       (encEvalConsIn Param encParam D encD) (encSilentOption (encProd encD encD)) := by
   have hfold := computableInPolyTime_foldConsistency (encParam := encParam) (encD := encD)
@@ -864,7 +809,7 @@ private theorem computableInPolyTime_evalConsistency_struct {Param D : Type}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
       (fun x : EvalConsIn Param D =>
         evalConsistency (byteHash H x.param) toBytes x.first x.second x.complete x.firstRoot
@@ -907,7 +852,7 @@ theorem computableInPolyTime_evalConsistency {γ Param D : Type} {encIn : γ ↪
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {d : γ → Param} {first second : γ → ℕ} {complete : γ → Bool}
     {firstRoot : γ → D} {proof : γ → List D}
     (hd : ComputableInPolyTime d encIn encParam)

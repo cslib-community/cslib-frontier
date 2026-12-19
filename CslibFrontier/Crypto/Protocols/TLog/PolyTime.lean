@@ -40,14 +40,6 @@ open Cslib.Crypto Turing.MultiTapeTM
 
 /-! ### Shared length, digest-origin, and node-branch helpers -/
 
-private theorem length_encList_take_le {α : Type} (enc : α ↪ List Bool) (l : List α) (k : ℕ) :
-    (encList enc (l.take k)).length ≤ (encList enc l).length :=
-  length_encList_sublist enc (List.take_sublist k l)
-
-private theorem length_encList_drop_le {α : Type} (enc : α ↪ List Bool) (l : List α) (k : ℕ) :
-    (encList enc (l.drop k)).length ≤ (encList enc l).length :=
-  length_encList_sublist enc (List.drop_sublist k l)
-
 private theorem length_encList_reverse_tail_reverse_le {α : Type} (enc : α ↪ List Bool)
     (l : List α) : (encList enc l.reverse.tail.reverse).length ≤ (encList enc l).length := by
   have hsub : List.Sublist l.reverse.tail.reverse l := by
@@ -59,31 +51,30 @@ private theorem mth_toBytes_length_le {Param D : Type}
     {H : Param → List Bool → D} {toBytes : D → List UInt8}
     {poly q : Polynomial ℕ}
     (hpoly : ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (hq : ∀ y : D, (encBytes (toBytes y)).length ≤ q.eval (encD y).length)
+    (hq : ∀ y : D, (encUInt8List (toBytes y)).length ≤ q.eval (encD y).length)
     (d : Param) (L : List (List UInt8)) :
-    (encBytes (toBytes (mth (byteHash H d) toBytes L))).length ≤
+    (encUInt8List (toBytes (mth (byteHash H d) toBytes L))).length ≤
       q.eval (poly.eval (encParam d).length) := by
   rw [← hash_mthInput (byteHash H d) toBytes L]
   exact (hq _).trans (Polynomial.eval_mono q (hpoly d _))
 
 private theorem leafHashInput_length_le (x : List UInt8) :
-    (encBytes (leafHashInput x)).length = (encBytes x).length + 8 := by
-  simp only [leafHashInput, encBytes_cons, List.length_append, byteBitsBE,
-    BitString.length_binaryWord (by decide : (0x00 : UInt8).toNat < 2 ^ 8)]
+    (encUInt8List (leafHashInput x)).length = (encUInt8List x).length + 8 := by
+  simp only [leafHashInput, encUInt8List_cons, List.length_append, length_encUInt8]
   omega
 
 private theorem nodeHashInput_length_le {D : Type} {toBytes : D → List UInt8}
     {l r : D} {B : ℕ}
-    (hl : (encBytes (toBytes l)).length ≤ B) (hr : (encBytes (toBytes r)).length ≤ B) :
-    (encBytes (nodeHashInput toBytes l r)).length ≤ 2 * B + 8 := by
-  simp only [nodeHashInput, encBytes_cons, encBytes_append, List.length_append, byteBitsBE,
-    BitString.length_binaryWord (by decide : (0x01 : UInt8).toNat < 2 ^ 8)]
+    (hl : (encUInt8List (toBytes l)).length ≤ B) (hr : (encUInt8List (toBytes r)).length ≤ B) :
+    (encUInt8List (nodeHashInput toBytes l r)).length ≤ 2 * B + 8 := by
+  simp only [nodeHashInput, encUInt8List_cons, encUInt8List_append, List.length_append,
+    length_encUInt8]
   omega
 
 private def sumInv {S : Type} (U₁ U₂ : ℕ) (P : S → Prop) :
     Option (List UInt8 × List UInt8) ⊕ S → Prop
   | Sum.inl none => True
-  | Sum.inl (some (u, v)) => (encBytes u).length ≤ U₁ ∧ (encBytes v).length ≤ U₂
+  | Sum.inl (some (u, v)) => (encUInt8List u).length ≤ U₁ ∧ (encUInt8List v).length ≤ U₂
   | Sum.inr s => P s
 
 private theorem polyBounded_eval {α : Type*} (enc : α ↪ List Bool) {f : α → ℕ} (p : Polynomial ℕ)
@@ -120,7 +111,7 @@ private theorem nodeCollisionStep_iterate_eq {D S : Type} [DecidableEq D] {f : �
 private theorem nodeCollisionBranch_inv {D S : Type} [DecidableEq D]
     (H : List UInt8 → D) (u v : List UInt8) (next : S)
     (P : S → Prop) (U : ℕ)
-    (hu : (encBytes u).length ≤ U) (hv : (encBytes v).length ≤ U) (hnext : P next) :
+    (hu : (encUInt8List u).length ≤ U) (hv : (encUInt8List v).length ≤ U) (hnext : P next) :
     sumInv U U P (if u ≠ v then if H u = H v then Sum.inl (some (u, v)) else Sum.inl none
       else Sum.inr next) := by
   by_cases huv : u ≠ v
@@ -190,11 +181,11 @@ private theorem computableInPolyTime_proofNodeBranch {γ Param D S : Type} [Deci
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {d : γ → Param} {leaves : γ → List (List UInt8)} {proof : γ → List D}
     {goLeft : γ → Bool} {evalL evalR : γ → Option D} {nextL nextR : γ → S}
     (hd : ComputableInPolyTime d encIn encParam)
-    (hleaves : ComputableInPolyTime leaves encIn (encList encBytes))
+    (hleaves : ComputableInPolyTime leaves encIn (encList encUInt8List))
     (hproof : ComputableInPolyTime proof encIn (encList encD))
     (hgoLeft : ComputableInPolyTime goLeft encIn encBool)
     (hevalL : ComputableInPolyTime evalL encIn (encSilentOption encD))
@@ -213,15 +204,15 @@ private theorem computableInPolyTime_proofNodeBranch {γ Param D S : Type} [Deci
         nodeHashInput toBytes
           (mth (byteHash H (d x)) toBytes ((leaves x).take k))
           (mth (byteHash H (d x)) toBytes ((leaves x).drop k)))
-      encIn encBytes :=
+      encIn encUInt8List :=
     computableInPolyTime_nodeHashInput htoBytes
       (computableInPolyTime_mth hH hDlen htoBytes hd (by realize_ppt))
       (computableInPolyTime_mth hH hDlen htoBytes hd (by realize_ppt))
   have hnodeIn : ComputableInPolyTime
-      (fun p : D × D => nodeHashInput toBytes p.1 p.2) (encProd encD encD) encBytes :=
+      (fun p : D × D => nodeHashInput toBytes p.1 p.2) (encProd encD encD) encUInt8List :=
     computableInPolyTime_nodeHashInput htoBytes (.fst _ _) (.snd _ _)
   have hbyteH : ComputableInPolyTime
-      (fun p : Param × List UInt8 => byteHash H p.1 p.2) (encProd encParam encBytes) encD :=
+      (fun p : Param × List UInt8 => byteHash H p.1 p.2) (encProd encParam encUInt8List) encD :=
     computableInPolyTime_byteHash hH (.fst _ _) (.snd _ _)
   realize_ppt [proofNodeBranch]
 
@@ -230,15 +221,15 @@ private theorem proofNodeBranch_inv {Param D S : Type} [DecidableEq D]
     {H : Param → List Bool → D} {toBytes : D → List UInt8}
     {poly q : Polynomial ℕ}
     (hpoly : ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (hq : ∀ y : D, (encBytes (toBytes y)).length ≤ q.eval (encD y).length)
+    (hq : ∀ y : D, (encUInt8List (toBytes y)).length ≤ q.eval (encD y).length)
     {d : Param} {leaves : List (List UInt8)} {proof : List D}
     {goLeft : Bool} {evalL evalR : Option D} {nextL nextR : S}
     {P : S → Prop} {M U : ℕ}
     (hMp : poly.eval (encParam d).length ≤ M)
     (hMpr : (encList encD proof).length ≤ M)
     (hU : 2 * q.eval M + 8 ≤ U)
-    (hevalL : ∀ l', evalL = some l' → (encBytes (toBytes l')).length ≤ q.eval M)
-    (hevalR : ∀ r', evalR = some r' → (encBytes (toBytes r')).length ≤ q.eval M)
+    (hevalL : ∀ l', evalL = some l' → (encUInt8List (toBytes l')).length ≤ q.eval M)
+    (hevalR : ∀ r', evalR = some r' → (encUInt8List (toBytes r')).length ≤ q.eval M)
     (hnextL : P nextL) (hnextR : P nextR) :
     sumInv U U P (proofNodeBranch (byteHash H d) toBytes leaves proof goLeft
       evalL evalR nextL nextR) := by
@@ -249,14 +240,14 @@ private theorem proofNodeBranch_inv {Param D S : Type} [DecidableEq D]
       evalL evalR nextL nextR hrev]
     dsimp only
     have hsib_mem : sib ∈ proof := List.mem_reverse.mp (hrev ▸ List.mem_cons_self ..)
-    have hsib_b : (encBytes (toBytes sib)).length ≤ q.eval M :=
+    have hsib_b : (encUInt8List (toBytes sib)).length ≤ q.eval M :=
       (hq sib).trans (Polynomial.eval_mono q
         ((SizedListEncoding.length_elem_le (encA := encD) (encL := encList encD)
           proof sib hsib_mem).trans hMpr))
     have hmth_b : ∀ l : List (List UInt8),
-        (encBytes (toBytes (mth (byteHash H d) toBytes l))).length ≤ q.eval M := fun l =>
+        (encUInt8List (toBytes (mth (byteHash H d) toBytes l))).length ≤ q.eval M := fun l =>
       (mth_toBytes_length_le hpoly hq d l).trans (Polynomial.eval_mono q hMp)
-    have hv_le : (encBytes (nodeHashInput toBytes
+    have hv_le : (encUInt8List (nodeHashInput toBytes
         (mth (byteHash H d) toBytes (leaves.take (largestPowerOfTwoLt leaves.length)))
         (mth (byteHash H d) toBytes (leaves.drop (largestPowerOfTwoLt leaves.length))))).length ≤
         U :=
@@ -280,14 +271,15 @@ private theorem mthInput_length_le {Param D : Type}
     {H : Param → List Bool → D} {toBytes : D → List UInt8}
     {poly q : Polynomial ℕ}
     (hpoly : ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (hq : ∀ y : D, (encBytes (toBytes y)).length ≤ q.eval (encD y).length)
+    (hq : ∀ y : D, (encUInt8List (toBytes y)).length ≤ q.eval (encD y).length)
     (d : Param) (L : List (List UInt8)) :
-    (encBytes (mthInput (byteHash H d) toBytes L)).length ≤
-      (encList encBytes L).length + 2 * q.eval (poly.eval (encParam d).length) + 8 := by
+    (encUInt8List (mthInput (byteHash H d) toBytes L)).length ≤
+      (encList encUInt8List L).length + 2 * q.eval (poly.eval (encParam d).length) + 8 := by
   match L with
   | [] => simp [mthInput]
   | [x] =>
-    have hx := SizedListEncoding.length_elem_le (encA := encBytes) (encL := encList encBytes)
+    have hx := SizedListEncoding.length_elem_le (encA := encUInt8List)
+      (encL := encList encUInt8List)
       [x] x (List.mem_cons_self ..)
     rw [mthInput, leafHashInput_length_le]
     omega
@@ -307,14 +299,14 @@ private structure MthExtIn (Param : Type) where
 
 private enc_structure encMthExtIn (Param : Type) (encParam : Param ↪ List Bool) :
     MthExtIn Param where
-  param : encParam, firstLeaves : (encList encBytes), secondLeaves : (encList encBytes)
+  param : encParam, firstLeaves : (encList encUInt8List), secondLeaves : (encList encUInt8List)
 
 private structure MthExtPair where
   first : List (List UInt8)
   second : List (List UInt8)
 
 private enc_structure encMthExtPair : MthExtPair where
-  first : (encList encBytes), second : (encList encBytes)
+  first : (encList encUInt8List), second : (encList encUInt8List)
 
 private def mthExtStep {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) :
@@ -383,18 +375,18 @@ private theorem computableInPolyTime_mthInput {Param D : Type}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
       (fun p : Param × List (List UInt8) => mthInput (byteHash H p.1) toBytes p.2)
-      (encProd encParam (encList encBytes)) encBytes := by
-  have hleafIn : ComputableInPolyTime leafHashInput encBytes encBytes :=
+      (encProd encParam (encList encUInt8List)) encUInt8List := by
+  have hleafIn : ComputableInPolyTime leafHashInput encUInt8List encUInt8List :=
     computableInPolyTime_leafHashInput .id'
   have hnode : ComputableInPolyTime
       (fun p : Param × List (List UInt8) =>
         nodeHashInput toBytes
           (mth (byteHash H p.1) toBytes (p.2.take (largestPowerOfTwoLt p.2.length)))
           (mth (byteHash H p.1) toBytes (p.2.drop (largestPowerOfTwoLt p.2.length))))
-      (encProd encParam (encList encBytes)) encBytes :=
+      (encProd encParam (encList encUInt8List)) encUInt8List :=
     computableInPolyTime_nodeHashInput htoBytes
       (computableInPolyTime_mth hH hDlen htoBytes (.fst _ _) (by realize_ppt))
       (computableInPolyTime_mth hH hDlen htoBytes (.fst _ _) (by realize_ppt))
@@ -406,7 +398,7 @@ private theorem computableInPolyTime_mthInput {Param D : Type}
           nodeHashInput toBytes
             (mth (byteHash H p.1) toBytes (p.2.take (largestPowerOfTwoLt p.2.length)))
             (mth (byteHash H p.1) toBytes (p.2.drop (largestPowerOfTwoLt p.2.length))))
-      (encProd encParam (encList encBytes)) encBytes := by
+      (encProd encParam (encList encUInt8List)) encUInt8List := by
     realize_ppt
   exact hcomp.of_enc_eq fun ⟨_, L⟩ => by
     rcases L with _ | ⟨x, _ | ⟨y, rest⟩⟩ <;> rfl
@@ -417,7 +409,7 @@ private theorem computableInPolyTime_mthExtStep {Param D : Type} [DecidableEq D]
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
       (fun p : Param × (Option (List UInt8 × List UInt8) ⊕ MthExtPair) =>
         mthExtStep (byteHash H p.1) toBytes p.2)
@@ -460,7 +452,7 @@ private theorem computableInPolyTime_extractMthCollision_struct {Param D : Type}
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
       (fun x : MthExtIn Param =>
         extractMthCollision (byteHash H x.param) toBytes x.firstLeaves x.secondLeaves)
@@ -477,12 +469,13 @@ private theorem computableInPolyTime_extractMthCollision_struct {Param D : Type}
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (computableInPolyTime_mthExtStep hH ⟨poly, hpoly⟩ htoBytes)
     (fun x _ st => sumInv
-      ((encList encBytes x.firstLeaves).length +
+      ((encList encUInt8List x.firstLeaves).length +
         2 * q.eval (poly.eval (encParam x.param).length) + 8)
-      ((encList encBytes x.secondLeaves).length +
+      ((encList encUInt8List x.secondLeaves).length +
         2 * q.eval (poly.eval (encParam x.param).length) + 8)
-      (fun p => (encList encBytes p.first).length ≤ (encList encBytes x.firstLeaves).length ∧
-        (encList encBytes p.second).length ≤ (encList encBytes x.secondLeaves).length) st)
+      (fun p =>
+        (encList encUInt8List p.first).length ≤ (encList encUInt8List x.firstLeaves).length ∧
+        (encList encUInt8List p.second).length ≤ (encList encUInt8List x.secondLeaves).length) st)
     (fun _ => ⟨le_rfl, le_rfl⟩)
     (fun x _ st _ hinv => by
       cases st with
@@ -494,13 +487,13 @@ private theorem computableInPolyTime_extractMthCollision_struct {Param D : Type}
         · trivial
         · exact ⟨(mthInput_length_le hpoly hq x.param p.first).trans (by omega),
             (mthInput_length_le hpoly hq x.param p.second).trans (by omega)⟩
-        · exact ⟨(length_encList_take_le encBytes _ _).trans hinv.1,
-            (length_encList_take_le encBytes _ _).trans hinv.2⟩
-        · exact ⟨(length_encList_drop_le encBytes _ _).trans hinv.1,
-            (length_encList_drop_le encBytes _ _).trans hinv.2⟩
+        · exact ⟨(length_encList_sublist encUInt8List (List.take_sublist _ _)).trans hinv.1,
+            (length_encList_sublist encUInt8List (List.take_sublist _ _)).trans hinv.2⟩
+        · exact ⟨(length_encList_sublist encUInt8List (List.drop_sublist _ _)).trans hinv.1,
+            (length_encList_sublist encUInt8List (List.drop_sublist _ _)).trans hinv.2⟩
         · trivial)
-    (size := fun x => 3 * ((encList encBytes x.firstLeaves).length +
-      (encList encBytes x.secondLeaves).length +
+    (size := fun x => 3 * ((encList encUInt8List x.firstLeaves).length +
+      (encList encUInt8List x.secondLeaves).length +
       2 * q.eval (poly.eval (encParam x.param).length) + 8) + 4)
     (by
       growth_poly [polyBounded_eval (encMthExtIn Param encParam) q
@@ -535,11 +528,11 @@ theorem computableInPolyTime_extractMthCollision {γ Param D : Type} [DecidableE
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {d : γ → Param} {L₁ L₂ : γ → List (List UInt8)}
     (hd : ComputableInPolyTime d encIn encParam)
-    (hL₁ : ComputableInPolyTime L₁ encIn (encList encBytes))
-    (hL₂ : ComputableInPolyTime L₂ encIn (encList encBytes)) :
+    (hL₁ : ComputableInPolyTime L₁ encIn (encList encUInt8List))
+    (hL₂ : ComputableInPolyTime L₂ encIn (encList encUInt8List)) :
     ComputableInPolyTime
       (fun x => extractMthCollision (byteHash H (d x)) toBytes (L₁ x) (L₂ x))
       encIn encByteCollisionOption :=
@@ -554,7 +547,7 @@ private structure IncExtParam (Param : Type) where
 
 private enc_structure encIncExtParam (Param : Type) (encParam : Param ↪ List Bool) :
     IncExtParam Param where
-  param : encParam, leaf' : encBytes
+  param : encParam, leaf' : encUInt8List
 
 private structure IncExtState (D : Type) where
   leaves : List (List UInt8)
@@ -563,7 +556,7 @@ private structure IncExtState (D : Type) where
 
 private enc_structure encIncExtState (D : Type) (encD : D ↪ List Bool) :
     IncExtState D where
-  leaves : (encList encBytes), index : encUnary, proof : (encList encD)
+  leaves : (encList encUInt8List), index : encUnary, proof : (encList encD)
 
 private def incExtBranch {D : Type} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (leaf' : List UInt8) (st : IncExtState D) :
@@ -662,18 +655,18 @@ private theorem computableInPolyTime_incExtStep {Param D : Type} [DecidableEq D]
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
       (fun p : IncExtParam Param × (Option (List UInt8 × List UInt8) ⊕ IncExtState D) =>
         incExtStep (byteHash H p.1.param) toBytes p.1.leaf' p.2)
       (encProd (encIncExtParam Param encParam)
         (encSum encByteCollisionOption (encIncExtState D encD)))
       (encSum encByteCollisionOption (encIncExtState D encD)) := by
-  have hleafIn : ComputableInPolyTime leafHashInput encBytes encBytes :=
+  have hleafIn : ComputableInPolyTime leafHashInput encUInt8List encUInt8List :=
     computableInPolyTime_leafHashInput .id'
   have hleafH : ComputableInPolyTime
       (fun p : Param × List UInt8 => leafHash (byteHash H p.1) p.2)
-      (encProd encParam encBytes) encD :=
+      (encProd encParam encUInt8List) encD :=
     computableInPolyTime_byteHash hH (.fst _ _) (computableInPolyTime_leafHashInput (.snd _ _))
   have hleafQ : ComputableInPolyTime
       (fun q : IncExtParam Param × IncExtState D => leafHash (byteHash H q.1.param) q.1.leaf')
@@ -719,20 +712,21 @@ private structure IncExtIn (Param D : Type) where
 
 private enc_structure encIncExtIn (Param : Type) (encParam : Param ↪ List Bool)
     (D : Type) (encD : D ↪ List Bool) : IncExtIn Param D where
-  param : encParam, leaves : (encList encBytes), index : encUnary,
-  forgedLeaf : encBytes, proof : (encList encD)
+  param : encParam, leaves : (encList encUInt8List), index : encUnary,
+  forgedLeaf : encUInt8List, proof : (encList encD)
 
 private theorem incExtStep_inv {Param D : Type} [DecidableEq D]
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
     {H : Param → List Bool → D} {toBytes : D → List UInt8}
     {poly q : Polynomial ℕ}
     (hpoly : ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (hq : ∀ y : D, (encBytes (toBytes y)).length ≤ q.eval (encD y).length)
+    (hq : ∀ y : D, (encUInt8List (toBytes y)).length ≤ q.eval (encD y).length)
     (x : IncExtIn Param D) (st : Option (List UInt8 × List UInt8) ⊕ IncExtState D) :
     let M := poly.eval (encParam x.param).length + (encList encD x.proof).length
-    let U := (encBytes x.forgedLeaf).length + (encList encBytes x.leaves).length + 2 * q.eval M + 8
+    let U := (encUInt8List x.forgedLeaf).length + (encList encUInt8List x.leaves).length +
+      2 * q.eval M + 8
     let P := fun s : IncExtState D =>
-      (encList encBytes s.leaves).length ≤ (encList encBytes x.leaves).length ∧
+      (encList encUInt8List s.leaves).length ≤ (encList encUInt8List x.leaves).length ∧
         s.index ≤ x.index ∧ (encList encD s.proof).length ≤ (encList encD x.proof).length
     sumInv U U P st →
       sumInv U U P (incExtStep (byteHash H x.param) toBytes x.forgedLeaf st) := by
@@ -757,8 +751,8 @@ private theorem incExtStep_inv {Param D : Type} [DecidableEq D]
               cases hl : s.leaves with
               | nil => simp [hl] at hlen1
               | cons _ _ => exact List.mem_cons_self ..
-            have hxle := (SizedListEncoding.length_elem_le (encA := encBytes)
-              (encL := encList encBytes) s.leaves _ hxmem).trans hinv.1
+            have hxle := (SizedListEncoding.length_elem_le (encA := encUInt8List)
+              (encL := encList encUInt8List) s.leaves _ hxmem).trans hinv.1
             simp only [sumInv, U, leafHashInput_length_le]
             omega
           · trivial
@@ -766,7 +760,7 @@ private theorem incExtStep_inv {Param D : Type} [DecidableEq D]
           have hfold_b : ∀ {fn sn : ℕ} {res : D},
               foldInclusion (byteHash H x.param) toBytes fn sn
                 (leafHash (byteHash H x.param) x.forgedLeaf) s.proof.reverse.tail.reverse =
-                some res → (encBytes (toBytes res)).length ≤ q.eval M := by
+                some res → (encUInt8List (toBytes res)).length ≤ q.eval M := by
             intro fn sn res hfl
             rw [foldInclusion_eq_map_snd_foldConsistency
               (fr := leafHash (byteHash H x.param) x.forgedLeaf), Option.map_eq_some_iff] at hfl
@@ -778,9 +772,9 @@ private theorem incExtStep_inv {Param D : Type} [DecidableEq D]
           exact proofNodeBranch_inv hpoly hq (Nat.le_add_right _ _)
             (hinv.2.2.trans (Nat.le_add_left _ _)) (by dsimp only [U, M]; omega)
             (fun _ h => hfold_b h) (fun _ h => hfold_b h)
-            ⟨(length_encList_take_le encBytes _ _).trans hinv.1, hinv.2.1,
+            ⟨(length_encList_sublist encUInt8List (List.take_sublist _ _)).trans hinv.1, hinv.2.1,
               (length_encList_reverse_tail_reverse_le encD _).trans hinv.2.2⟩
-            ⟨(length_encList_drop_le encBytes _ _).trans hinv.1,
+            ⟨(length_encList_sublist encUInt8List (List.drop_sublist _ _)).trans hinv.1,
               (Nat.sub_le _ _).trans hinv.2.1,
               (length_encList_reverse_tail_reverse_le encD _).trans hinv.2.2⟩
 
@@ -791,7 +785,7 @@ private theorem computableInPolyTime_extractInclusionCollision_struct
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
       (fun x : IncExtIn Param D =>
         extractInclusionCollision (byteHash H x.param) toBytes
@@ -803,7 +797,8 @@ private theorem computableInPolyTime_extractInclusionCollision_struct
   let M := fun x : IncExtIn Param D =>
     poly.eval (encParam x.param).length + (encList encD x.proof).length
   let U := fun x : IncExtIn Param D =>
-    (encBytes x.forgedLeaf).length + (encList encBytes x.leaves).length + 2 * q.eval (M x) + 8
+    (encUInt8List x.forgedLeaf).length + (encList encUInt8List x.leaves).length +
+      2 * q.eval (M x) + 8
   have hiter := (ComputableInPolyTime.iterateWith_spec
     (encIn := encIncExtIn Param encParam D encD) (encPar := encIncExtParam Param encParam)
     (encState := encSum encByteCollisionOption (encIncExtState D encD))
@@ -813,11 +808,11 @@ private theorem computableInPolyTime_extractInclusionCollision_struct
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (computableInPolyTime_incExtStep hH ⟨poly, hpoly⟩ htoBytes)
     (fun x _ st => sumInv (U x) (U x)
-      (fun s => (encList encBytes s.leaves).length ≤ (encList encBytes x.leaves).length ∧
+      (fun s => (encList encUInt8List s.leaves).length ≤ (encList encUInt8List x.leaves).length ∧
         s.index ≤ x.index ∧ (encList encD s.proof).length ≤ (encList encD x.proof).length) st)
     (fun _ => ⟨le_rfl, le_rfl, le_rfl⟩)
     (fun x _ st _ hinv => incExtStep_inv hpoly hq x st hinv)
-    (size := fun x => 3 * U x + 2 * (encList encBytes x.leaves).length + 2 * x.index +
+    (size := fun x => 3 * U x + 2 * (encList encUInt8List x.leaves).length + 2 * x.index +
       (encList encD x.proof).length + 6)
     (by
       dsimp only [U]
@@ -858,13 +853,13 @@ theorem computableInPolyTime_extractInclusionCollision {γ Param D : Type} [Deci
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {d : γ → Param} {leaves : γ → List (List UInt8)} {index : γ → ℕ}
     {forgedLeaf : γ → List UInt8} {proof : γ → List D}
     (hd : ComputableInPolyTime d encIn encParam)
-    (hleaves : ComputableInPolyTime leaves encIn (encList encBytes))
+    (hleaves : ComputableInPolyTime leaves encIn (encList encUInt8List))
     (hindex : ComputableInPolyTime index encIn encUnary)
-    (hforged : ComputableInPolyTime forgedLeaf encIn encBytes)
+    (hforged : ComputableInPolyTime forgedLeaf encIn encUInt8List)
     (hproof : ComputableInPolyTime proof encIn (encList encD)) :
     ComputableInPolyTime
       (fun x => extractInclusionCollision (byteHash H (d x)) toBytes
@@ -891,7 +886,7 @@ private structure ConsExtState (D : Type) where
 
 private enc_structure encConsExtState (D : Type) (encD : D ↪ List Bool) :
     ConsExtState D where
-  first : encUnary, leaves : (encList encBytes), complete : encBool, proof : (encList encD)
+  first : encUnary, leaves : (encList encUInt8List), complete : encBool, proof : (encList encD)
 
 private def consExtBranch {D : Type} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (firstRoot : D) (st : ConsExtState D) :
@@ -1002,7 +997,7 @@ private theorem computableInPolyTime_consExtStep {Param D : Type} [DecidableEq D
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
       (fun p : ConsExtParam Param D × (Option (List UInt8 × List UInt8) ⊕ ConsExtState D) =>
         consExtStep (byteHash H p.1.param) toBytes p.1.firstRoot p.2)
@@ -1037,7 +1032,7 @@ private structure ConsRootExtIn (Param D : Type) where
 
 private enc_structure encConsRootExtIn (Param : Type) (encParam : Param ↪ List Bool)
     (D : Type) (encD : D ↪ List Bool) : ConsRootExtIn Param D where
-  param : encParam, secondLeaves : (encList encBytes), first : encUnary,
+  param : encParam, secondLeaves : (encList encUInt8List), first : encUnary,
   firstRoot : encD, proof : (encList encD)
 
 private theorem consExtStep_inv {Param D : Type} [DecidableEq D]
@@ -1045,7 +1040,7 @@ private theorem consExtStep_inv {Param D : Type} [DecidableEq D]
     {H : Param → List Bool → D} {toBytes : D → List UInt8}
     {poly q : Polynomial ℕ}
     (hpoly : ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (hq : ∀ a : D, (encBytes (toBytes a)).length ≤ q.eval (encD a).length)
+    (hq : ∀ a : D, (encUInt8List (toBytes a)).length ≤ q.eval (encD a).length)
     (x : ConsRootExtIn Param D)
     (st : Option (List UInt8 × List UInt8) ⊕ ConsExtState D)
     (hinv : sumInv
@@ -1054,7 +1049,7 @@ private theorem consExtStep_inv {Param D : Type} [DecidableEq D]
       (2 * q.eval (poly.eval (encParam x.param).length + (encD x.firstRoot).length +
         (encList encD x.proof).length) + 8)
       (fun s : ConsExtState D => s.first ≤ x.first ∧
-        (encList encBytes s.leaves).length ≤ (encList encBytes x.secondLeaves).length ∧
+        (encList encUInt8List s.leaves).length ≤ (encList encUInt8List x.secondLeaves).length ∧
         (encList encD s.proof).length ≤ (encList encD x.proof).length) st) :
     sumInv
       (2 * q.eval (poly.eval (encParam x.param).length + (encD x.firstRoot).length +
@@ -1062,7 +1057,7 @@ private theorem consExtStep_inv {Param D : Type} [DecidableEq D]
       (2 * q.eval (poly.eval (encParam x.param).length + (encD x.firstRoot).length +
         (encList encD x.proof).length) + 8)
       (fun s : ConsExtState D => s.first ≤ x.first ∧
-        (encList encBytes s.leaves).length ≤ (encList encBytes x.secondLeaves).length ∧
+        (encList encUInt8List s.leaves).length ≤ (encList encUInt8List x.secondLeaves).length ∧
         (encList encD s.proof).length ≤ (encList encD x.proof).length)
       (consExtStep (byteHash H x.param) toBytes x.firstRoot st) := by
   let M := poly.eval (encParam x.param).length + (encD x.firstRoot).length +
@@ -1077,7 +1072,7 @@ private theorem consExtStep_inv {Param D : Type} [DecidableEq D]
     · have hs'_b : ∀ {m n' : ℕ} {c : Bool} {b : D},
           ((evalConsistency (byteHash H x.param) toBytes m n' c x.firstRoot
             s.proof.reverse.tail.reverse).elim none fun p => some p.2) = some b →
-          (encBytes (toBytes b)).length ≤ q.eval M := by
+          (encUInt8List (toBytes b)).length ≤ q.eval M := by
         intro m n' c b hev
         cases hraw : evalConsistency (byteHash H x.param) toBytes m n' c x.firstRoot
             s.proof.reverse.tail.reverse with
@@ -1097,9 +1092,10 @@ private theorem consExtStep_inv {Param D : Type} [DecidableEq D]
             exact (hq _).trans (Polynomial.eval_mono q ((hpoly x.param _).trans (by omega)))
       exact proofNodeBranch_inv hpoly hq (by omega) (hinv.2.2.trans (by omega)) le_rfl
         (fun _ h => hs'_b h) (fun _ h => hs'_b h)
-        ⟨hinv.1, (length_encList_take_le encBytes _ _).trans hinv.2.1,
+        ⟨hinv.1, (length_encList_sublist encUInt8List (List.take_sublist _ _)).trans hinv.2.1,
           (length_encList_reverse_tail_reverse_le encD _).trans hinv.2.2⟩
-        ⟨(Nat.sub_le _ _).trans hinv.1, (length_encList_drop_le encBytes _ _).trans hinv.2.1,
+        ⟨(Nat.sub_le _ _).trans hinv.1,
+          (length_encList_sublist encUInt8List (List.drop_sublist _ _)).trans hinv.2.1,
           (length_encList_reverse_tail_reverse_le encD _).trans hinv.2.2⟩
 
 private theorem computableInPolyTime_extractConsistencyRootCollision_struct
@@ -1109,7 +1105,7 @@ private theorem computableInPolyTime_extractConsistencyRootCollision_struct
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes) :
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List) :
     ComputableInPolyTime
       (fun x : ConsRootExtIn Param D =>
         extractConsistencyRootCollision (byteHash H x.param) toBytes
@@ -1132,11 +1128,11 @@ private theorem computableInPolyTime_extractConsistencyRootCollision_struct
     (computableInPolyTime_consExtStep hH ⟨poly, hpoly⟩ htoBytes)
     (fun x _ st => sumInv (U x) (U x)
       (fun s => s.first ≤ x.first ∧
-        (encList encBytes s.leaves).length ≤ (encList encBytes x.secondLeaves).length ∧
+        (encList encUInt8List s.leaves).length ≤ (encList encUInt8List x.secondLeaves).length ∧
         (encList encD s.proof).length ≤ (encList encD x.proof).length) st)
     (fun _ => ⟨le_rfl, le_rfl, le_rfl⟩)
     (fun x _ st _ hinv => consExtStep_inv hpoly hq x st hinv)
-    (size := fun x => 3 * U x + 2 * x.first + 2 * (encList encBytes x.secondLeaves).length +
+    (size := fun x => 3 * U x + 2 * x.first + 2 * (encList encUInt8List x.secondLeaves).length +
       (encList encD x.proof).length + 10)
     (by
       dsimp only [U]
@@ -1177,11 +1173,11 @@ private theorem computableInPolyTime_extractConsistencyRootCollision
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {d : γ → Param} {secondLeaves : γ → List (List UInt8)} {first : γ → ℕ}
     {firstRoot : γ → D} {proof : γ → List D}
     (hd : ComputableInPolyTime d encIn encParam)
-    (hsecond : ComputableInPolyTime secondLeaves encIn (encList encBytes))
+    (hsecond : ComputableInPolyTime secondLeaves encIn (encList encUInt8List))
     (hfirst : ComputableInPolyTime first encIn encUnary)
     (hfirstRoot : ComputableInPolyTime firstRoot encIn encD)
     (hproof : ComputableInPolyTime proof encIn (encList encD)) :
@@ -1202,17 +1198,17 @@ theorem computableInPolyTime_extractConsistencyCollision {γ Param D : Type} [De
     (hH : ComputableInPolyTime (fun p : Param × List Bool => H p.1 p.2)
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
-    (htoBytes : ComputableInPolyTime toBytes encD encBytes)
+    (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {d : γ → Param} {L₁ L₂ : γ → List (List UInt8)} {proof : γ → List D}
     (hd : ComputableInPolyTime d encIn encParam)
-    (hL₁ : ComputableInPolyTime L₁ encIn (encList encBytes))
-    (hL₂ : ComputableInPolyTime L₂ encIn (encList encBytes))
+    (hL₁ : ComputableInPolyTime L₁ encIn (encList encUInt8List))
+    (hL₂ : ComputableInPolyTime L₂ encIn (encList encUInt8List))
     (hproof : ComputableInPolyTime proof encIn (encList encD)) :
     ComputableInPolyTime
       (fun x => extractConsistencyCollision (byteHash H (d x)) toBytes (L₁ x) (L₂ x) (proof x))
       encIn encByteCollisionOption := by
   have hprefix : ComputableInPolyTime (fun x => (L₂ x).take (L₁ x).length)
-      encIn (encList encBytes) := by realize_ppt
+      encIn (encList encUInt8List) := by realize_ppt
   have hmth₁ := computableInPolyTime_mth hH hDlen htoBytes hd hL₁
   have hmth₂ := computableInPolyTime_mth hH hDlen htoBytes hd hprefix
   have hcond : ComputableInPolyTime
