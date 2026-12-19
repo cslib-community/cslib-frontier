@@ -78,13 +78,6 @@ abbrev sortMod (ms : List ℕ) (i : Fin ms.length) : ℕ :=
 private theorem sortModAt_ge_two (ms : List ℕ) (i : ℕ) : 2 ≤ sortModAt ms i :=
   le_max_left 2 _
 
-/-- Every clamped sort modulus is positive. -/
-theorem sortModAt_pos' (ms : List ℕ) (i : ℕ) : 0 < sortModAt ms i :=
-  lt_of_lt_of_le (by decide) (sortModAt_ge_two ms i)
-
-instance instNeZeroSortModAtPub (ms : List ℕ) (i : ℕ) : NeZero (sortModAt ms i) :=
-  ⟨(sortModAt_pos' ms i).ne'⟩
-
 /-- Key dimension of typed sort `i : Fin n`. -/
 abbrev sortKeyLen (ks : List ℕ) {n : ℕ} (i : Fin n) : ℕ :=
   sortKeyLenAt ks i.val
@@ -193,7 +186,7 @@ theorem labelToWord_hashAt (hash : List Bool → List Bool → List Bool) (k : �
   refine labelToWord_wordToLabel ms ks j (by simp [hashWordAt, digestToWord]) fun x hx => ?_
   simp only [hashWordAt, digestToWord, List.mem_map] at hx
   obtain ⟨r, -, rfl⟩ := hx
-  exact Nat.mod_lt _ (sortModAt_pos' ms j.val)
+  exact Nat.mod_lt _ (sortModAt_pos ms j.val)
 
 /-! ### Algebraic compatibility of `labelToWord` -/
 
@@ -217,7 +210,7 @@ theorem labelToWord_zero (ms ks : List ℕ) (i : Fin ms.length) :
   refine (labelToWord_ext ms ks (by simp [zeroModVec]) (fun x hx => by
     rw [zeroModVec, List.mem_replicate] at hx
     rcases hx with ⟨-, rfl⟩
-    exact sortModAt_pos' ms i.val) (fun r => ?_) ?_).symm
+    exact sortModAt_pos ms i.val) (fun r => ?_) ?_).symm
   · rw [zeroModVec, List.getD_eq_getElem?_getD, List.getElem?_replicate]
     split_ifs <;> simp [Option.getD]
   · rw [zeroModVec, List.getD_eq_getElem?_getD, List.getElem?_replicate]
@@ -232,7 +225,7 @@ theorem labelToWord_add (ms ks : List ℕ) {i : Fin ms.length}
   refine (labelToWord_ext ms ks (by simp [addModVec]) (fun x hx => by
     simp only [addModVec, List.mem_map] at hx
     obtain ⟨r, -, rfl⟩ := hx
-    exact Nat.mod_lt _ (sortModAt_pos' ms i.val)) (fun r => ?_) ?_).symm
+    exact Nat.mod_lt _ (sortModAt_pos ms i.val)) (fun r => ?_) ?_).symm
   · rw [addModVec, List.getD_map_range _ _ (Nat.lt_succ_of_lt r.isLt),
       getD_labelToWord_key, getD_labelToWord_key, ZMod.natCast_mod, Nat.cast_add,
       ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
@@ -250,7 +243,7 @@ theorem labelToWord_neg (ms ks : List ℕ) {i : Fin ms.length}
   refine (labelToWord_ext ms ks (by simp [negModVec]) (fun x hx => by
     simp only [negModVec, List.mem_map] at hx
     obtain ⟨r, -, rfl⟩ := hx
-    exact Nat.mod_lt _ (sortModAt_pos' ms i.val)) (fun r => ?_) ?_).symm
+    exact Nat.mod_lt _ (sortModAt_pos ms i.val)) (fun r => ?_) ?_).symm
   · rw [negModVec, List.getD_map_range _ _ (Nat.lt_succ_of_lt r.isLt),
       getD_labelToWord_key, ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg,
       ZMod.natCast_zmod_val]
@@ -269,7 +262,7 @@ theorem labelToWord_sub (ms ks : List ℕ) {i : Fin ms.length}
   refine (labelToWord_ext ms ks (by simp [subModVec]) (fun x hx => by
     simp only [subModVec, List.mem_map] at hx
     obtain ⟨r, -, rfl⟩ := hx
-    exact Nat.mod_lt _ (sortModAt_pos' ms i.val)) (fun r => ?_) ?_).symm
+    exact Nat.mod_lt _ (sortModAt_pos ms i.val)) (fun r => ?_) ?_).symm
   · rw [subModVec, List.getD_map_range _ _ (Nat.lt_succ_of_lt r.isLt),
       getD_labelToWord_key, getD_labelToWord_key, ZMod.natCast_mod, Nat.cast_add,
       ZMod.natCast_sub_mod_eq_neg, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, ← sub_eq_add_neg]
@@ -287,7 +280,7 @@ theorem labelToWord_smul (ms ks : List ℕ) {i : Fin ms.length} (c : ZMod (sortM
   refine (labelToWord_ext ms ks (by simp [smulModVec]) (fun x hx => by
     simp only [smulModVec, List.mem_map] at hx
     obtain ⟨r, -, rfl⟩ := hx
-    exact Nat.mod_lt _ (sortModAt_pos' ms i.val)) (fun r => ?_) ?_).symm
+    exact Nat.mod_lt _ (sortModAt_pos ms i.val)) (fun r => ?_) ?_).symm
   · rw [smulModVec, List.getD_map_range _ _ (Nat.lt_succ_of_lt r.isLt),
       getD_labelToWord_key, ZMod.natCast_mod, Nat.cast_mul,
       ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
@@ -393,7 +386,8 @@ private theorem decodeCCRQuery_eq_some_iff (k : ℕ) (ms ks : List ℕ)
       have htgt : w.target = j.val := congrArg (fun r => r.target.val) hq
       have hi : (⟨w.source, h.2.2.1⟩ : Fin ms.length) = i := Fin.ext hsrc
       have hj : (⟨w.target, h.2.2.2.1⟩ : Fin ms.length) = j := Fin.ext htgt
-      subst hi; subst hj
+      subst hi
+      subst hj
       obtain ⟨-, -, hL, ha, hb⟩ := CCRInput.mk.inj hq
       have hL' : wordToLabel ms ks ⟨w.source, h.2.2.1⟩ w.label = L := eq_of_heq hL
       have ha' : (w.a : ZMod (sortMod ms ⟨w.source, h.2.2.1⟩)) = a := eq_of_heq ha
@@ -401,13 +395,20 @@ private theorem decodeCCRQuery_eq_some_iff (k : ℕ) (ms ks : List ℕ)
       have hwEq : encodeCCRQueryWord k ms ks
           (t, ⟨⟨w.source, h.2.2.1⟩, ⟨w.target, h.2.2.2.1⟩, L, a, b⟩) = w :=
         wordCCRQuery_eq
-          (by dsimp [encodeCCRQueryWord]; rw [← ht, BitString.ofFn_ofList h.2.1])
+          (by
+            dsimp [encodeCCRQueryWord]
+            rw [← ht, BitString.ofFn_ofList h.2.1])
           rfl rfl
-          (by dsimp [encodeCCRQueryWord]
-              rw [← hL', labelToWord_wordToLabel ms ks ⟨w.source, h.2.2.1⟩
-                h.2.2.2.2.1 h.2.2.2.2.2.1])
-          (by dsimp [encodeCCRQueryWord]; rw [← ha', ZMod.val_natCast_of_lt h.2.2.2.2.2.2.1])
-          (by dsimp [encodeCCRQueryWord]; rw [← hb', ZMod.val_natCast_of_lt h.2.2.2.2.2.2.2])
+          (by
+            dsimp [encodeCCRQueryWord]
+            rw [← hL', labelToWord_wordToLabel ms ks ⟨w.source, h.2.2.1⟩
+              h.2.2.2.2.1 h.2.2.2.2.2.1])
+          (by
+            dsimp [encodeCCRQueryWord]
+            rw [← ha', ZMod.val_natCast_of_lt h.2.2.2.2.2.2.1])
+          (by
+            dsimp [encodeCCRQueryWord]
+            rw [← hb', ZMod.val_natCast_of_lt h.2.2.2.2.2.2.2])
       rw [hwEq, h.1]
     · rintro rfl
       have hgen : ∀ (w : WordCCRQuery) (hw : w = encodeCCRQueryWord k ms ks (t, ⟨i, j, L, a, b⟩))
@@ -639,7 +640,7 @@ theorem decodeWord_eq_envResiduesToWord (ms ks : List ℕ) {Θ : List (Fin ms.le
             ZMod (sortMod ms i)) = L.2 - c := by
           rw [ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg,
             ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, ← sub_eq_add_neg]
-        rw [← hcast, ZMod.val_natCast_of_lt (Nat.mod_lt _ (sortModAt_pos' ms i.val))]
+        rw [← hcast, ZMod.val_natCast_of_lt (Nat.mod_lt _ (sortModAt_pos ms i.val))]
       · exact ih Y' d'
 
 /-- Encode one typed projection table into `μ i - 1` label words indexed by `r ↦ colour (r + 1)`. -/
@@ -716,8 +717,7 @@ structure TypedChallenge (ms : List ℕ) where
       ⟨s, by simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h; exact h.1⟩ ::
         listToFinSorts ms ss (by simp only [List.all_cons, Bool.and_eq_true] at h; exact h.2)
 
-/-- `sortsOf (listToFinSorts ms sorts h) = sorts`. -/
-theorem sortsOf_listToFinSorts (ms : List ℕ) :
+private theorem sortsOf_listToFinSorts (ms : List ℕ) :
     (sorts : List ℕ) → (h : sorts.all (fun s => decide (s < ms.length)) = true) →
       sortsOf (listToFinSorts ms sorts h) = sorts
   | [], _ => rfl
@@ -725,14 +725,59 @@ theorem sortsOf_listToFinSorts (ms : List ℕ) :
       simp only [listToFinSorts, sortsOf, List.map_cons]
       exact congrArg (s :: ·) (sortsOf_listToFinSorts ms ss _)
 
-/-- Folding `admissibleGateStep` from `false` stays `false`. -/
-theorem foldl_admissibleGateStep_false' (ms sorts : List ℕ) :
-    ∀ gs : List WordBMRGate, (gs.foldl (admissibleGateStep ms) (false, sorts)).1 = false
-  | [] => rfl
-  | g :: gs => by
-      rw [List.foldl_cons, show admissibleGateStep ms (false, sorts) g = (false, sorts) by
-        simp [admissibleGateStep]]
-      exact foldl_admissibleGateStep_false' ms sorts gs
+/-- Indexing `sortsOf Γ` at a valid wire index returns the wire's sort index. -/
+theorem sortsOf_getD {n : ℕ} (Γ : List (Fin n)) (r : ℕ) (hr : r < Γ.length) :
+    (sortsOf Γ).getD r 0 = Γ[r].val := by
+  simp [sortsOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr]
+
+/-- Admissibility of a gate list starting at `g :: gs` implies admissibility of `g`. -/
+theorem admissibleGate_of_foldl_cons (ms : List ℕ) (Γ : List (Fin ms.length))
+    (g : WordBMRGate) (gs : List WordBMRGate)
+    (hadm : ((g :: gs).foldl (admissibleGateStep ms) (true, sortsOf Γ)).1 = true) :
+    admissibleGate ms (sortsOf Γ) g = true := by
+  by_contra h
+  simp [admissibleGateStep, h, foldl_admissibleGateStep_false] at hadm
+
+/-- Unpack an admissible addition gate (`g.kind = 0`). -/
+theorem admissibleGate_add_parts (ms : List ℕ) (Γ : List (Fin ms.length)) (g : WordBMRGate)
+    (hg : admissibleGate ms (sortsOf Γ) g = true) (h0 : g.kind = 0) :
+    g.targetSort < ms.length ∧
+      g.args.all (fun r => decide (r < Γ.length) &&
+        decide ((sortsOf Γ).getD r 0 = g.targetSort)) = true := by
+  simpa only [admissibleGate, h0, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq,
+    sortsOf, List.length_map] using hg
+
+/-- Unpack an admissible scalar-multiplication gate (`g.kind = 1`). -/
+theorem admissibleGate_mul_parts (ms : List ℕ) (Γ : List (Fin ms.length)) (g : WordBMRGate)
+    (hg : admissibleGate ms (sortsOf Γ) g = true) (h1 : g.kind = 1) :
+    g.arg < Γ.length ∧ ∀ harg : g.arg < Γ.length, g.coeff < sortModAt ms Γ[g.arg].val := by
+  simp only [admissibleGate, h1, one_ne_zero, ↓reduceIte, Bool.and_eq_true,
+    decide_eq_true_eq] at hg
+  have harg : g.arg < Γ.length := by simpa [sortsOf] using hg.1
+  refine ⟨harg, fun _ => ?_⟩
+  simpa only [sortsOf_getD Γ g.arg harg] using hg.2
+
+/-- Unpack an admissible projection gate (`g.kind ≠ 0`, `g.kind ≠ 1`). -/
+theorem admissibleGate_proj_parts (ms : List ℕ) (Γ : List (Fin ms.length)) (g : WordBMRGate)
+    (hg : admissibleGate ms (sortsOf Γ) g = true) (h0 : g.kind ≠ 0) (h1 : g.kind ≠ 1) :
+    g.kind = 2 ∧ g.arg < Γ.length ∧ g.targetSort < ms.length := by
+  simp only [admissibleGate, h0, h1, ↓reduceIte] at hg
+  by_cases hk : g.kind = 2
+  · simp only [hk, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq, sortsOf,
+      List.length_map] at hg
+    exact ⟨hk, hg.1.1.1, hg.1.1.2⟩
+  · simp only [hk, ↓reduceIte] at hg
+    exact absurd hg Bool.false_ne_true
+
+/-- One step of `foldl (admissibleGateStep ms)` when `g` is admissible and advances `sortsOf Γ`
+to `sortsOf Γ'`. -/
+theorem foldl_admissibleGateStep_cons_of_eq (ms : List ℕ) (Γ Γ' : List (Fin ms.length))
+    (g : WordBMRGate) (gs : List WordBMRGate)
+    (hg : admissibleGate ms (sortsOf Γ) g = true)
+    (hstep : stepGateSorts (sortsOf Γ) g = sortsOf Γ') :
+    (g :: gs).foldl (admissibleGateStep ms) (true, sortsOf Γ) =
+      gs.foldl (admissibleGateStep ms) (true, sortsOf Γ') := by
+  simp [admissibleGateStep, hg, hstep]
 
 /-- Decode validated output wire references into a typed output sort list and reference bundle. -/
 @[expose] def buildOuts {n : ℕ} (Γ : List (Fin n)) :
@@ -759,11 +804,7 @@ theorem foldl_admissibleGateStep_false' (ms sorts : List ℕ) :
       have h2 : rs.all (fun r =>
           decide (r < Γ.length) && decide ((sortsOf Γ).getD r 0 = i.val)) = true := by
         simp only [List.all_cons, Bool.and_eq_true] at h; exact h.2
-      have hsort : Γ[r] = i := Fin.ext (by
-        have hg := h1.2
-        simp only [sortsOf, List.getD_eq_getElem?_getD, List.getElem?_map,
-          List.getElem?_eq_getElem h1.1, Option.map_some, Option.getD_some] at hg
-        exact hg)
+      have hsort : Γ[r] = i := Fin.ext ((sortsOf_getD Γ r h1.1).symm.trans h1.2)
       (hsort ▸ refOfNat Γ r h1.1) :: buildAddArgs Γ i rs h2
 
 /-- Decode a validated list of `WordBMRGate`s into a typed `MixedModulusCircuit`. -/
@@ -774,76 +815,35 @@ theorem foldl_admissibleGateStep_false' (ms sorts : List ℕ) :
         decide (r < (gs.foldl (admissibleGateStep ms) (true, sortsOf Γ)).2.length)) = true →
       (Θ : List (Fin ms.length)) × MixedModulusCircuit (sortMod ms) (Projection (sortMod ms)) Γ Θ
   | [], Γ, outs, _, houts =>
-      have houts' : outs.all (fun r => decide (r < Γ.length)) = true := by
-        simpa [sortsOf] using houts
-      let res := buildOuts Γ outs houts'
+      let res := buildOuts Γ outs (by simpa [sortsOf] using houts)
       ⟨res.1, .output res.2⟩
   | g :: gs, Γ, outs, hadm, houts =>
-      have hg : admissibleGate ms (sortsOf Γ) g = true := by
-        by_contra h
-        simp [admissibleGateStep, h, foldl_admissibleGateStep_false'] at hadm
-      have hstep : admissibleGateStep ms (true, sortsOf Γ) g =
-          (true, stepGateSorts (sortsOf Γ) g) := by
-        simp [admissibleGateStep, hg]
+      have hg := admissibleGate_of_foldl_cons ms Γ g gs hadm
       if h0 : g.kind = 0 then
-        have hgi : g.targetSort < ms.length ∧
-            g.args.all (fun r => decide (r < (sortsOf Γ).length) &&
-              decide ((sortsOf Γ).getD r 0 = g.targetSort)) = true := by
-          simpa only [admissibleGate, h0, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] using hg
+        have hgi := admissibleGate_add_parts ms Γ g hg h0
         let i : Fin ms.length := ⟨g.targetSort, hgi.1⟩
-        have hargs : g.args.all (fun r => decide (r < Γ.length) &&
-            decide ((sortsOf Γ).getD r 0 = i.val)) = true := by
-          simpa [sortsOf, i] using hgi.2
-        have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (i :: Γ) := by
-          simp [stepGateSorts, gateOutSort, h0, sortsOf, i]
-        have hadm' : (gs.foldl (admissibleGateStep ms) (true, sortsOf (i :: Γ))).1 = true := by
-          rw [List.foldl_cons, hstep, hstepSorts] at hadm; exact hadm
-        have houts' : outs.all (fun r =>
-            decide (r < (gs.foldl (admissibleGateStep ms) (true, sortsOf (i :: Γ))).2.length)) =
-            true := by
-          rw [List.foldl_cons, hstep, hstepSorts] at houts; exact houts
-        let next := buildGates ms gs (i :: Γ) outs hadm' houts'
-        ⟨next.1, .add (buildAddArgs Γ i g.args hargs) next.2⟩
+        have hfold := foldl_admissibleGateStep_cons_of_eq ms Γ (i :: Γ) g gs hg
+          (by simp [stepGateSorts, gateOutSort, h0, sortsOf, i])
+        let next := buildGates ms gs (i :: Γ) outs (hfold ▸ hadm) (hfold ▸ houts)
+        ⟨next.1, .add (buildAddArgs Γ i g.args hgi.2) next.2⟩
       else if h1 : g.kind = 1 then
-        have harg : g.arg < Γ.length := by
-          simp only [admissibleGate, h1, one_ne_zero, ↓reduceIte, Bool.and_eq_true,
-            decide_eq_true_eq, sortsOf, List.length_map] at hg
-          exact hg.1
+        have harg := (admissibleGate_mul_parts ms Γ g hg h1).1
         let i : Fin ms.length := Γ[g.arg]
-        have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (i :: Γ) := by
-          simp only [stepGateSorts, gateOutSort, h1, ↓reduceIte, sortsOf, List.map_cons,
-            List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem harg,
-            Option.map_some, Option.getD_some, i]
-        have hadm' : (gs.foldl (admissibleGateStep ms) (true, sortsOf (i :: Γ))).1 = true := by
-          rw [List.foldl_cons, hstep, hstepSorts] at hadm; exact hadm
-        have houts' : outs.all (fun r =>
-            decide (r < (gs.foldl (admissibleGateStep ms) (true, sortsOf (i :: Γ))).2.length)) =
-            true := by
-          rw [List.foldl_cons, hstep, hstepSorts] at houts; exact houts
-        let next := buildGates ms gs (i :: Γ) outs hadm' houts'
+        have hfold := foldl_admissibleGateStep_cons_of_eq ms Γ (i :: Γ) g gs hg
+          (by
+            simp only [stepGateSorts, gateOutSort, h1, ↓reduceIte, sortsOf_getD Γ g.arg harg]
+            rfl)
+        let next := buildGates ms gs (i :: Γ) outs (hfold ▸ hadm) (hfold ▸ houts)
         ⟨next.1, .mul (g.coeff : ZMod (sortMod ms i)) (refOfNat Γ g.arg harg) next.2⟩
       else
-        have h2 : g.kind = 2 ∧ g.arg < Γ.length ∧ g.targetSort < ms.length := by
-          simp only [admissibleGate, h0, h1, ↓reduceIte] at hg
-          by_cases hk : g.kind = 2
-          · simp only [hk, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq, sortsOf,
-              List.length_map] at hg
-            exact ⟨hk, hg.1.1.1, hg.1.1.2⟩
-          · simp only [hk, ↓reduceIte] at hg
-            exact absurd hg Bool.false_ne_true
+        have h2 := admissibleGate_proj_parts ms Γ g hg h0 h1
         let i : Fin ms.length := Γ[g.arg]
         let j : Fin ms.length := ⟨g.targetSort, h2.2.2⟩
         let φ : Projection (sortMod ms) i j :=
           fun x => (g.projTable.getD x.val 0 : ZMod (sortMod ms j))
-        have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (j :: Γ) := by
-          simp [stepGateSorts, gateOutSort, h1, sortsOf, j]
-        have hadm' : (gs.foldl (admissibleGateStep ms) (true, sortsOf (j :: Γ))).1 = true := by
-          rw [List.foldl_cons, hstep, hstepSorts] at hadm; exact hadm
-        have houts' : outs.all (fun r =>
-            decide (r < (gs.foldl (admissibleGateStep ms) (true, sortsOf (j :: Γ))).2.length)) =
-            true := by
-          rw [List.foldl_cons, hstep, hstepSorts] at houts; exact houts
-        let next := buildGates ms gs (j :: Γ) outs hadm' houts'
+        have hfold := foldl_admissibleGateStep_cons_of_eq ms Γ (j :: Γ) g gs hg
+          (by simp [stepGateSorts, gateOutSort, h1, sortsOf, j])
+        let next := buildGates ms gs (j :: Γ) outs (hfold ▸ hadm) (hfold ▸ houts)
         ⟨next.1, .proj (refOfNat Γ g.arg h2.2.1) φ next.2⟩
 
 /-- Decode an admissible `BMRChallenge` into a typed `TypedChallenge ms`. -/
@@ -861,19 +861,24 @@ theorem foldl_admissibleGateStep_false' (ms sorts : List ℕ) :
     have hf : (ch.circuit.inputSorts.all fun s => decide (s < ms.length)) = false := by
       cases hs : ch.circuit.inputSorts.all (fun s => decide (s < ms.length)) <;> simp_all
     have := hparts.1
-    rw [admissibleGates, hf, foldl_admissibleGateStep_false'] at this
+    rw [admissibleGates, hf, foldl_admissibleGateStep_false] at this
     exact absurd this Bool.false_ne_true
   let Γ := listToFinSorts ms ch.circuit.inputSorts hinSorts
-  have hΓ : sortsOf Γ = ch.circuit.inputSorts := sortsOf_listToFinSorts ms _ hinSorts
+  have hΓ : sortsOf Γ = ch.circuit.inputSorts := by
+    suffices ∀ (ss : List ℕ) (hs : ss.all (fun s => decide (s < ms.length)) = true),
+        sortsOf (listToFinSorts ms ss hs) = ss from this ch.circuit.inputSorts hinSorts
+    intro ss
+    induction ss with
+    | nil => intro _; rfl
+    | cons s ss ih =>
+        intro hs
+        simp only [listToFinSorts, sortsOf, List.map_cons]
+        exact congrArg (s :: ·) (ih _)
   have hfold : admissibleGates ms ch.circuit.inputSorts ch.circuit.gates =
       ch.circuit.gates.foldl (admissibleGateStep ms) (true, sortsOf Γ) := by
     rw [admissibleGates, hinSorts, hΓ]
-  have hadmG : (ch.circuit.gates.foldl (admissibleGateStep ms) (true, sortsOf Γ)).1 = true :=
-    hfold ▸ hparts.1
-  have houtsG : ch.circuit.outputs.all (fun r =>
-      decide (r < (ch.circuit.gates.foldl (admissibleGateStep ms) (true, sortsOf Γ)).2.length)) =
-      true := hfold ▸ hparts.2.2
-  let built := buildGates ms ch.circuit.gates Γ ch.circuit.outputs hadmG houtsG
+  let built := buildGates ms ch.circuit.gates Γ ch.circuit.outputs
+    (hfold ▸ hparts.1) (hfold ▸ hparts.2.2)
   ⟨Γ, built.1, built.2, wordToEnvResidues ms Γ ch.input⟩
 
 /-- `sortsOf (toTypedChallenge k ms ch hadm).inSorts = ch.circuit.inputSorts`. -/
@@ -881,6 +886,33 @@ theorem sortsOf_toTypedChallenge_inSorts (k : ℕ) (ms : List ℕ) (ch : BMRChal
     (hadm : admissibleBMR k ms ch = true) :
     sortsOf (toTypedChallenge k ms ch hadm).inSorts = ch.circuit.inputSorts :=
   sortsOf_listToFinSorts ms ch.circuit.inputSorts _
+
+/-- Extract the gate-fold and output-bound obligations of `buildGates` from `admissibleBMR`. -/
+theorem admissibleGates_of_admissibleBMR (k : ℕ) (ms : List ℕ) (ch : BMRChallenge)
+    (hadm : admissibleBMR k ms ch = true) :
+    (ch.circuit.gates.foldl (admissibleGateStep ms)
+      (true, sortsOf (toTypedChallenge k ms ch hadm).inSorts)).1 = true ∧
+    ch.circuit.outputs.all (fun r =>
+      decide (r < (ch.circuit.gates.foldl (admissibleGateStep ms)
+        (true, sortsOf (toTypedChallenge k ms ch hadm).inSorts)).2.length)) = true := by
+  have hparts : (admissibleGates ms ch.circuit.inputSorts ch.circuit.gates).1 = true ∧
+      ch.circuit.outputs.all (fun r =>
+        decide (r < (admissibleGates ms ch.circuit.inputSorts ch.circuit.gates).2.length)) =
+        true := by
+    simp only [admissibleBMR, admissibleCircuit, Bool.and_eq_true] at hadm
+    exact ⟨hadm.1.1.1, hadm.1.2⟩
+  have hinSorts : ch.circuit.inputSorts.all (fun s => decide (s < ms.length)) = true := by
+    by_contra h
+    have hf : (ch.circuit.inputSorts.all fun s => decide (s < ms.length)) = false := by
+      cases hs : ch.circuit.inputSorts.all (fun s => decide (s < ms.length)) <;> simp_all
+    have := hparts.1
+    rw [admissibleGates, hf, foldl_admissibleGateStep_false] at this
+    exact absurd this Bool.false_ne_true
+  have hfold : admissibleGates ms ch.circuit.inputSorts ch.circuit.gates =
+      ch.circuit.gates.foldl (admissibleGateStep ms)
+        (true, sortsOf (toTypedChallenge k ms ch hadm).inSorts) := by
+    rw [admissibleGates, hinSorts, sortsOf_toTypedChallenge_inSorts]
+  exact ⟨hfold ▸ hparts.1, hfold ▸ hparts.2⟩
 
 /-- `envResiduesToWord` of `(toTypedChallenge k ms ch hadm).input` equals `ch.input`. -/
 theorem envResiduesToWord_toTypedChallenge_input (k : ℕ) (ms : List ℕ) (ch : BMRChallenge)
@@ -1057,24 +1089,17 @@ private theorem eval_buildGates (ms : List ℕ) :
       envResiduesToWord ms ((buildGates ms gs Γ outs hadm houts).2.eval V) =
         outs.map fun r =>
           (evalCircuitState ms (sortsOf Γ) (envResiduesToWord ms V) gs).2.getD r 0
-  | [], Γ, outs, _, houts, V => by
+  | [], Γ, outs, _, _, V => by
       simp only [buildGates, MixedModulusCircuit.eval, evalCircuitState, List.foldl_nil]
       exact envResiduesToWord_gather_buildOuts ms V outs _
   | g :: gs, Γ, outs, hadm, houts, V => by
       rw [buildGates]
-      have hg : admissibleGate ms (sortsOf Γ) g = true := by
-        by_contra h
-        simp [admissibleGateStep, h, foldl_admissibleGateStep_false'] at hadm
+      have hg := admissibleGate_of_foldl_cons ms Γ g gs hadm
       by_cases h0 : g.kind = 0
-      · have hgi : g.targetSort < ms.length ∧
-            g.args.all (fun r => decide (r < Γ.length) &&
-              decide ((sortsOf Γ).getD r 0 = g.targetSort)) = true := by
-          simpa only [admissibleGate, h0, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq,
-            sortsOf, List.length_map] using hg
+      · have hgi := admissibleGate_add_parts ms Γ g hg h0
         rw [dite_eq_left h0]
         simp only [MixedModulusCircuit.eval, evalCircuitState, List.foldl_cons]
-        have hstepSorts : stepGateSorts (sortsOf Γ) g =
-            sortsOf (⟨g.targetSort, hgi.1⟩ :: Γ) := by
+        have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (⟨g.targetSort, hgi.1⟩ :: Γ) := by
           simp [stepGateSorts, gateOutSort, h0, sortsOf]
         have hval : evalGateVal ms (sortsOf Γ) (envResiduesToWord ms V) g =
             ((buildAddArgs Γ ⟨g.targetSort, hgi.1⟩ g.args hgi.2).map V.get).sum.val := by
@@ -1085,35 +1110,22 @@ private theorem eval_buildGates (ms : List ℕ) :
         rw [← hval]
       · rw [dite_eq_right h0]
         by_cases h1 : g.kind = 1
-        · rw [dite_eq_left h1]
+        · obtain ⟨harg, _⟩ := admissibleGate_mul_parts ms Γ g hg h1
+          rw [dite_eq_left h1]
           simp only [MixedModulusCircuit.eval, evalCircuitState, List.foldl_cons]
-          have harg : g.arg < Γ.length := by
-            simp only [admissibleGate, h1, one_ne_zero, ↓reduceIte, Bool.and_eq_true,
-              decide_eq_true_eq, sortsOf, List.length_map] at hg
-            exact hg.1
           have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (Γ[g.arg] :: Γ) := by
-            simp [stepGateSorts, gateOutSort, h1, sortsOf, List.getD_eq_getElem?_getD,
-              List.getElem?_eq_getElem harg]
+            simp only [stepGateSorts, gateOutSort, h1, ↓reduceIte, sortsOf_getD Γ g.arg harg]; rfl
           have hval : evalGateVal ms (sortsOf Γ) (envResiduesToWord ms V) g =
               (((g.coeff : ZMod (sortMod ms Γ[g.arg])) * V.get (refOfNat Γ g.arg harg)).val) := by
-            simp only [evalGateVal, h1, one_ne_zero, ↓reduceIte]
-            have hs : (sortsOf Γ).getD g.arg 0 = Γ[g.arg].val := by
-              simp [sortsOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem harg]
-            rw [hs, getD_envResiduesToWord ms V g.arg harg, ← ZMod.val_natCast, Nat.cast_mul,
+            simp only [evalGateVal, h1, one_ne_zero, ↓reduceIte, sortsOf_getD Γ g.arg harg,
+              getD_envResiduesToWord ms V g.arg harg, ← ZMod.val_natCast, Nat.cast_mul,
               ZMod.natCast_zmod_val]
           rw [eval_buildGates ms gs _ outs _ _ _, evalCircuitState, hstepSorts]
           dsimp only [envResiduesToWord, Env.cons]
           rw [← hval]
-        · rw [dite_eq_right h1]
+        · have h2 := admissibleGate_proj_parts ms Γ g hg h0 h1
+          rw [dite_eq_right h1]
           simp only [MixedModulusCircuit.eval, evalCircuitState, List.foldl_cons]
-          have h2 : g.kind = 2 ∧ g.arg < Γ.length ∧ g.targetSort < ms.length := by
-            simp only [admissibleGate, h0, h1, ↓reduceIte] at hg
-            by_cases hk : g.kind = 2
-            · simp only [hk, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq, sortsOf,
-                List.length_map] at hg
-              exact ⟨hk, hg.1.1.1, hg.1.1.2⟩
-            · simp only [hk, ↓reduceIte] at hg
-              exact absurd hg Bool.false_ne_true
           have hstepSorts : stepGateSorts (sortsOf Γ) g =
               sortsOf (⟨g.targetSort, h2.2.2⟩ :: Γ) := by
             simp [stepGateSorts, gateOutSort, h1, sortsOf]
@@ -1138,22 +1150,6 @@ theorem evalOutputsWord_eq_envResiduesToWord (k : ℕ) (ms : List ℕ) (ch : BMR
   rw [eval_buildGates, hΓ, hin]
   rfl
 
-private theorem foldl_garbleStep_tablesRev' {hash : List Bool → List Bool → List Bool} {k : ℕ}
-    {ms ks : List ℕ} {δs : List (List ℕ)} :
-    ∀ (gs : List WordBMRGate) (st : GarbleState),
-      gs.foldl (garbleStep hash k ms ks δs) st =
-        { gs.foldl (garbleStep hash k ms ks δs) { st with tablesRev := [] } with
-          tablesRev := (gs.foldl (garbleStep hash k ms ks δs) { st with tablesRev := [] }).tablesRev
-            ++ st.tablesRev }
-  | [], ⟨_, _, _, _⟩ => rfl
-  | g :: gs, st => by
-      have hT : (garbleStep hash k ms ks δs st g).tablesRev =
-          (garbleStep hash k ms ks δs { st with tablesRev := [] } g).tablesRev ++ st.tablesRev := by
-        simp only [garbleStep]; split_ifs <;> rfl
-      rw [List.foldl_cons, List.foldl_cons, foldl_garbleStep_tablesRev' gs,
-        foldl_garbleStep_tablesRev' gs (garbleStep hash k ms ks δs { st with tablesRev := [] } g)]
-      simp only [hT, List.append_assoc]; rfl
-
 private theorem garble_buildGates (hash : List Bool → List Bool → List Bool) (k : ℕ)
     (ms ks : List ℕ) (δ : ∀ i : Fin ms.length, Fin (sortKeyLen ks i) → ZMod (sortMod ms i)) :
     ∀ (gs : List WordBMRGate) (idx : ℕ) (Γ : List (Fin ms.length)) (outs : List ℕ)
@@ -1168,73 +1164,44 @@ private theorem garble_buildGates (hash : List Bool → List Bool → List Bool)
       G.tablesRev.reverse = tablesToWord ms ks built.2 res.1 ∧
         (outs.map fun r => G.sorts.getD r 0) = sortsOf built.1 ∧
         (outs.map fun r => G.zeroLabels.getD r []) = envLabelsToWord ms ks res.2
-  | [], idx, Γ, outs, _, houts, E => by
+  | [], _, Γ, outs, _, _, E => by
       simp only [buildGates, garbleWith, List.foldl_nil, List.reverse_nil, tablesToWord, true_and]
       exact ⟨(sortsOf_buildOuts Γ outs _).symm,
         (envLabelsToWord_gather_buildOuts ms ks E outs _).symm⟩
   | g :: gs, idx, Γ, outs, hadm, houts, E => by
       dsimp only
       rw [buildGates]
-      have hg : admissibleGate ms (sortsOf Γ) g = true := by
-        by_contra h
-        simp [admissibleGateStep, h, foldl_admissibleGateStep_false'] at hadm
+      have hg := admissibleGate_of_foldl_cons ms Γ g gs hadm
       by_cases h0 : g.kind = 0
-      · have hgi : g.targetSort < ms.length ∧
-            g.args.all (fun r => decide (r < Γ.length) &&
-              decide ((sortsOf Γ).getD r 0 = g.targetSort)) = true := by
-          simpa only [admissibleGate, h0, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq,
-            sortsOf, List.length_map] using hg
+      · have hgi := admissibleGate_add_parts ms Γ g hg h0
         rw [dite_eq_left h0]
         simp only [garbleWith, tablesToWord, List.foldl_cons, garbleStep, garbleGate, h0,
-          ↓reduceIte, show ¬ (2 ≤ (0 : ℕ)) by decide]
-        have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (⟨g.targetSort, hgi.1⟩ :: Γ) := by
-          simp [stepGateSorts, gateOutSort, h0, sortsOf]
-        have hlbl : sumModVec (sortModAt ms g.targetSort) (sortKeyLenAt ks g.targetSort)
-            (g.args.map fun r => (envLabelsToWord ms ks E).getD r []) =
-            labelToWord ms ks
-              ((buildAddArgs Γ ⟨g.targetSort, hgi.1⟩ g.args hgi.2).map E.get).sum := by
-          rw [labelToWord_sum, map_labelToWord_buildAddArgs]
-        rw [hstepSorts, hlbl]
+          ↓reduceIte, show ¬ (2 ≤ (0 : ℕ)) by decide,
+          show stepGateSorts (sortsOf Γ) g = sortsOf (⟨g.targetSort, hgi.1⟩ :: Γ) by
+            simp [stepGateSorts, gateOutSort, h0, sortsOf]]
+        rw [← map_labelToWord_buildAddArgs ms ks E ⟨g.targetSort, hgi.1⟩ g.args hgi.2,
+          ← labelToWord_sum (i := ⟨g.targetSort, hgi.1⟩)]
         exact garble_buildGates hash k ms ks δ gs (idx + 1) _ outs _ _
           (Env.cons ((buildAddArgs Γ ⟨g.targetSort, hgi.1⟩ g.args hgi.2).map E.get).sum E)
       · rw [dite_eq_right h0]
         by_cases h1 : g.kind = 1
-        · rw [dite_eq_left h1]
-          have harg : g.arg < Γ.length := by
-            simp only [admissibleGate, h1, one_ne_zero, ↓reduceIte, Bool.and_eq_true,
-              decide_eq_true_eq, sortsOf, List.length_map] at hg
-            exact hg.1
+        · obtain ⟨harg, hcoeff⟩ := admissibleGate_mul_parts ms Γ g hg h1
+          rw [dite_eq_left h1]
           have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (Γ[g.arg] :: Γ) := by
-            simp [stepGateSorts, gateOutSort, h1, sortsOf, List.getD_eq_getElem?_getD,
-              List.getElem?_eq_getElem harg]
-          have hcoeff : g.coeff < sortModAt ms Γ[g.arg].val := by
-            simp only [admissibleGate, h1, one_ne_zero, ↓reduceIte, Bool.and_eq_true,
-              decide_eq_true_eq, sortsOf, List.getD_eq_getElem?_getD, List.getElem?_map,
-              List.getElem?_eq_getElem harg, Option.map_some, Option.getD_some] at hg
-            exact hg.2
-          have hlbl : smulModVec (sortModAt ms ((sortsOf Γ).getD g.arg 0))
-              (sortKeyLenAt ks ((sortsOf Γ).getD g.arg 0)) g.coeff
-              ((envLabelsToWord ms ks E).getD g.arg []) =
-              labelToWord ms ks ((g.coeff : ZMod (sortMod ms Γ[g.arg])) •
-                E.get (refOfNat Γ g.arg harg)) := by
-            have hs : (sortsOf Γ).getD g.arg 0 = Γ[g.arg].val := by
-              simp [sortsOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem harg]
-            rw [hs, getD_envLabelsToWord ms ks E g.arg harg, labelToWord_smul,
-              ZMod.val_natCast_of_lt hcoeff]
-          simp only [garbleWith, List.foldl_cons, garbleStep, garbleGate, h1,
-            one_ne_zero, ↓reduceIte, show ¬ (2 ≤ (1 : ℕ)) by decide]
-          rw [hstepSorts, hlbl]
+            simp only [stepGateSorts, gateOutSort, h1, ↓reduceIte, sortsOf_getD Γ g.arg harg]
+            rfl
+          simp only [garbleWith, List.foldl_cons, garbleStep, garbleGate, h1, one_ne_zero,
+            ↓reduceIte, show ¬ (2 ≤ (1 : ℕ)) by decide, hstepSorts,
+            sortsOf_getD Γ g.arg harg, getD_envLabelsToWord ms ks E g.arg harg]
+          rw [show smulModVec (sortModAt ms Γ[g.arg].val) (sortKeyLenAt ks Γ[g.arg].val) g.coeff
+                (labelToWord ms ks (E.get (refOfNat Γ g.arg harg))) =
+              labelToWord ms ks
+                ((g.coeff : ZMod (sortMod ms Γ[g.arg])) • E.get (refOfNat Γ g.arg harg)) by
+              rw [labelToWord_smul, ZMod.val_natCast_of_lt (hcoeff harg)]]
           exact garble_buildGates hash k ms ks δ gs (idx + 1) (Γ[g.arg] :: Γ) outs _ _
             (Env.cons ((g.coeff : ZMod (sortMod ms Γ[g.arg])) • E.get (refOfNat Γ g.arg harg)) E)
-        · rw [dite_eq_right h1]
-          have h2 : g.kind = 2 ∧ g.arg < Γ.length ∧ g.targetSort < ms.length := by
-            simp only [admissibleGate, h0, h1, ↓reduceIte] at hg
-            by_cases hk : g.kind = 2
-            · simp only [hk, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq, sortsOf,
-                List.length_map] at hg
-              exact ⟨hk, hg.1.1.1, hg.1.1.2⟩
-            · simp only [hk, ↓reduceIte] at hg
-              exact absurd hg Bool.false_ne_true
+        · have h2 := admissibleGate_proj_parts ms Γ g hg h0 h1
+          rw [dite_eq_right h1]
           let i : Fin ms.length := Γ[g.arg]
           let j : Fin ms.length := ⟨g.targetSort, h2.2.2⟩
           let W₀ := E.get (refOfNat Γ g.arg h2.2.1)
@@ -1243,72 +1210,53 @@ private theorem garble_buildGates (hash : List Bool → List Bool → List Bool)
           let u : ZMod (sortMod ms i) → Label (sortMod ms) (sortKeyLen ks) j :=
             fun x => hashAt hash k ms ks (tweakAt k idx) i (W₀ + x • offset δ i) j +
               φ x • offset δ j
-          have hrowEq : ∀ x : ZMod (sortMod ms i),
-              garbleProjRow hash k ms ks idx i.val j.val (labelToWord ms ks W₀)
-                (offsetsToWord ms ks δ) g.projTable x.val = labelToWord ms ks (u x) := fun x => by
-            simp only [garbleProjRow, u, Nat.mod_eq_of_lt x.val_lt,
+          let row := garbleProjRow hash k ms ks idx i.val j.val (labelToWord ms ks W₀)
+            (offsetsToWord ms ks δ) g.projTable
+          have hrowEq (x : ZMod (sortMod ms i)) : row x.val = labelToWord ms ks (u x) := by
+            simp only [row, garbleProjRow, u, Nat.mod_eq_of_lt x.val_lt,
               encodeLabelWord_eq_labelToWord, offsetWord_offsetsToWord]
-            have hφ : (g.projTable.getD x.val 0 : ZMod (sortMod ms j)).val =
-                g.projTable.getD x.val 0 % sortModAt ms j.val :=
-              ZMod.val_natCast (g.projTable.getD x.val 0) (n := sortMod ms j)
-            have hsmul : smulModVec (sortModAt ms j.val) (sortKeyLenAt ks j.val)
-                (g.projTable.getD x.val 0) (labelToWord ms ks (offset δ j)) =
+            rw [show smulModVec (sortModAt ms j.val) (sortKeyLenAt ks j.val)
+                  (g.projTable.getD x.val 0) (labelToWord ms ks (offset δ j)) =
                 smulModVec (sortModAt ms j.val) (sortKeyLenAt ks j.val)
-                  (φ x).val (labelToWord ms ks (offset δ j)) := by
-              simp only [smulModVec, φ, hφ, Nat.mod_mul_mod]
-            rw [hsmul, ← ofFn_tweakAt k idx, ← labelToWord_hashAt, ← labelToWord_smul,
-              ← labelToWord_add]
-          have hnegTau : ((sortModAt ms i.val -
+                  (φ x).val (labelToWord ms ks (offset δ j)) by
+                simp only [smulModVec, φ, ZMod.val_natCast, Nat.mod_mul_mod, sortMod],
+              ← ofFn_tweakAt k idx, ← labelToWord_hashAt, ← labelToWord_smul, ← labelToWord_add]
+          have hnegTau : (sortModAt ms i.val -
               (labelToWord ms ks W₀).getD (sortKeyLenAt ks i.val) 0 % sortModAt ms i.val) %
-                sortModAt ms i.val) = (-W₀.2).val := by
-            have hcast : (((sortModAt ms i.val -
-                (labelToWord ms ks W₀).getD (sortKeyLenAt ks i.val) 0 % sortModAt ms i.val) %
-                  sortModAt ms i.val : ℕ) : ZMod (sortMod ms i)) = -W₀.2 := by
-              rw [ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg, getD_labelToWord_colour,
-                ZMod.natCast_zmod_val]
-            rw [← hcast, ZMod.val_natCast_of_lt (Nat.mod_lt _ (sortModAt_pos' ms i.val))]
-          have hlbl : negModVec (sortModAt ms j.val) (sortKeyLenAt ks j.val)
-              (garbleProjRow hash k ms ks idx i.val j.val (labelToWord ms ks W₀)
-                (offsetsToWord ms ks δ) g.projTable (-W₀.2).val) =
-              labelToWord ms ks (reduceRows u W₀.2).2 := by
-            rw [hrowEq (-W₀.2), ← labelToWord_neg]; rfl
+                sortModAt ms i.val = (-W₀.2).val := by
+            rw [← show (((sortModAt ms i.val - (labelToWord ms ks W₀).getD (sortKeyLenAt ks i.val)
+                0 % sortModAt ms i.val) % sortModAt ms i.val : ℕ) : ZMod (sortMod ms i)) = -W₀.2 by
+                rw [ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg, getD_labelToWord_colour,
+                  ZMod.natCast_zmod_val],
+              ZMod.val_natCast_of_lt (Nat.mod_lt _ (sortModAt_pos ms i.val))]
           have htbl : ((List.range (sortModAt ms i.val - 1)).map fun r =>
               subModVec (sortModAt ms j.val) (sortKeyLenAt ks j.val)
-                (garbleProjRow hash k ms ks idx i.val j.val (labelToWord ms ks W₀)
-                  (offsetsToWord ms ks δ) g.projTable ((r + 1 + (-W₀.2).val) % sortModAt ms i.val))
-                (garbleProjRow hash k ms ks idx i.val j.val (labelToWord ms ks W₀)
-                  (offsetsToWord ms ks δ) g.projTable (-W₀.2).val)) =
+                (row ((r + 1 + (-W₀.2).val) % sortModAt ms i.val)) (row (-W₀.2).val)) =
               projTableToWord ms ks (reduceRows u W₀.2).1 := by
-            refine List.ext_getElem (by simp [projTableToWord]) fun r hr1 hr2 => ?_
+            refine List.ext_getElem (by simp [projTableToWord]) fun r hr1 _ => ?_
             simp only [List.length_map, List.length_range] at hr1
             simp only [projTableToWord, List.getElem_map, List.getElem_range, hr1, ↓reduceDIte,
               reduceRows]
-            have hargEq : (r + 1 + (-W₀.2).val) % sortModAt ms i.val =
-                (((r + 1 : ℕ) : ZMod (sortMod ms i)) - W₀.2).val := by
-              have hc : (((r + 1 + (-W₀.2).val) % sortModAt ms i.val : ℕ) : ZMod (sortMod ms i)) =
-                  ((r + 1 : ℕ) : ZMod (sortMod ms i)) - W₀.2 := by
-                rw [ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_zmod_val, ← sub_eq_add_neg]
-              rw [← hc, ZMod.val_natCast_of_lt (Nat.mod_lt _ (sortModAt_pos' ms i.val))]
-            rw [hargEq, hrowEq, hrowEq, ← labelToWord_sub]
-          have hs : (sortsOf Γ).getD g.arg 0 = i.val := by
-            simp [sortsOf, i, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2.2.1]
+            rw [show (r + 1 + (-W₀.2).val) % sortModAt ms i.val =
+                (((r + 1 : ℕ) : ZMod (sortMod ms i)) - W₀.2).val by
+              rw [← show (((r + 1 + (-W₀.2).val) % sortModAt ms i.val : ℕ) : ZMod (sortMod ms i)) =
+                  ((r + 1 : ℕ) : ZMod (sortMod ms i)) - W₀.2 by
+                  rw [ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_zmod_val, ← sub_eq_add_neg],
+                ZMod.val_natCast_of_lt (Nat.mod_lt _ (sortModAt_pos ms i.val))],
+              hrowEq, hrowEq, ← labelToWord_sub]
+          have hlbl : negModVec (sortModAt ms j.val) (sortKeyLenAt ks j.val) (row (-W₀.2).val) =
+              labelToWord ms ks (reduceRows u W₀.2).2 := by
+            rw [hrowEq (-W₀.2), ← labelToWord_neg]; rfl
           have hstepSorts : stepGateSorts (sortsOf Γ) g = sortsOf (j :: Γ) := by
             simp [stepGateSorts, gateOutSort, h1, sortsOf, j]
-          have hstep' : admissibleGateStep ms (true, sortsOf Γ) g = (true, sortsOf (j :: Γ)) := by
-            simp [admissibleGateStep, hg, hstepSorts]
-          have hadm' : (gs.foldl (admissibleGateStep ms) (true, sortsOf (j :: Γ))).1 = true := by
-            rw [List.foldl_cons, hstep'] at hadm; exact hadm
-          have houts' : outs.all (fun r =>
-              decide (r < (gs.foldl (admissibleGateStep ms) (true, sortsOf (j :: Γ))).2.length)) =
-              true := by
-            rw [List.foldl_cons, hstep'] at houts; exact houts
-          have hih := garble_buildGates hash k ms ks δ gs (idx + 1) (j :: Γ) outs hadm' houts'
-            (Env.cons (reduceRows u W₀.2).2 E)
-          dsimp only [j, W₀] at hnegTau hlbl htbl
+          have hfold := foldl_admissibleGateStep_cons_of_eq ms Γ (j :: Γ) g gs hg hstepSorts
+          have hih := garble_buildGates hash k ms ks δ gs (idx + 1) (j :: Γ) outs
+            (hfold ▸ hadm) (hfold ▸ houts) (Env.cons (reduceRows u W₀.2).2 E)
+          dsimp only [i, j, W₀, row] at hnegTau hlbl htbl
           simp only [garbleWith, tablesToWord, List.foldl_cons, garbleStep, garbleGate,
             h2.1, le_refl, show (2 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide, ↓reduceIte,
-            hs, getD_envLabelsToWord ms ks E g.arg h2.2.1, hnegTau]
-          rw [hstepSorts, hlbl, htbl, foldl_garbleStep_tablesRev']
+            sortsOf_getD Γ g.arg h2.2.1, getD_envLabelsToWord ms ks E g.arg h2.2.1, hnegTau]
+          rw [hstepSorts, hlbl, htbl, foldl_garbleStep_tablesRev]
           simp only [List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
             List.singleton_append]
           exact ⟨congrArg (projTableToWord ms ks (reduceRows u W₀.2).1 :: ·) hih.1,
@@ -1327,29 +1275,7 @@ theorem garbleViewFromCoins_eq_viewToWord (hash : List Bool → List Bool → Li
             (toTypedChallenge k ms ch hadm).input) := by
   have hΓ := sortsOf_toTypedChallenge_inSorts k ms ch hadm
   have hin := envResiduesToWord_toTypedChallenge_input k ms ch hadm
-  have hparts : (admissibleGates ms ch.circuit.inputSorts ch.circuit.gates).1 = true ∧
-      ch.circuit.outputs.all (fun r =>
-        decide (r < (admissibleGates ms ch.circuit.inputSorts ch.circuit.gates).2.length)) =
-        true := by
-    simp only [admissibleBMR, admissibleCircuit, Bool.and_eq_true] at hadm
-    exact ⟨hadm.1.1.1, hadm.1.2⟩
-  have hfold : admissibleGates ms ch.circuit.inputSorts ch.circuit.gates =
-      ch.circuit.gates.foldl (admissibleGateStep ms)
-        (true, sortsOf (toTypedChallenge k ms ch hadm).inSorts) := by
-    have hinSorts : ch.circuit.inputSorts.all (fun s => decide (s < ms.length)) = true := by
-      by_contra h
-      have hf : (ch.circuit.inputSorts.all fun s => decide (s < ms.length)) = false := by
-        cases hs : ch.circuit.inputSorts.all (fun s => decide (s < ms.length)) <;> simp_all
-      have := hparts.1
-      rw [admissibleGates, hf, foldl_admissibleGateStep_false'] at this
-      exact absurd this Bool.false_ne_true
-    rw [admissibleGates, hinSorts, hΓ]
-  have hadmG : (ch.circuit.gates.foldl (admissibleGateStep ms)
-      (true, sortsOf (toTypedChallenge k ms ch hadm).inSorts)).1 = true := hfold ▸ hparts.1
-  have houtsG : ch.circuit.outputs.all (fun r =>
-      decide (r < (ch.circuit.gates.foldl (admissibleGateStep ms)
-        (true, sortsOf (toTypedChallenge k ms ch hadm).inSorts)).2.length)) = true :=
-    hfold ▸ hparts.2
+  obtain ⟨hadmG, houtsG⟩ := admissibleGates_of_admissibleBMR k ms ch hadm
   dsimp only [toTypedChallenge] at E hΓ hin hadmG houtsG ⊢
   simp only [garbleViewFromCoins, viewToWord, Garbled.view, Garbled.ofKeys, Garbled.encode,
     BMRView.mk.injEq]
@@ -1358,8 +1284,7 @@ theorem garbleViewFromCoins_eq_viewToWord (hash : List Bool → List Bool → Li
   rw [hΓ] at hg
   refine ⟨hg.1, ?_, ?_⟩
   · have he := encodeWord_eq_envLabelsToWord ms ks δ E (wordToEnvResidues ms _ ch.input)
-    rw [hΓ, hin] at he
-    exact he
+    rw [hΓ, hin] at he; exact he
   · rw [hg.2.1, hg.2.2]
     exact coloursWord_eq_envResiduesToWord ms ks _
 
@@ -1380,7 +1305,7 @@ private theorem evalShapeState_buildGates (hash : List Bool → List Bool → Li
       (outs.map fun r => V.sorts.getD r 0) = sortsOf built.1 ∧
         (outs.map fun r => V.labels.getD r []) =
           envLabelsToWord ms ks (evaluate (hashAt hash k ms ks) (tweakAt k) idx built.2 R A)
-  | [], idx, Γ, outs, _, houts, _, A, _ => by
+  | [], _, Γ, outs, _, _, _, A, _ => by
       simp only [buildGates, evaluate, List.map_nil, List.foldl_nil]
       exact ⟨(sortsOf_buildOuts Γ outs _).symm,
         (envLabelsToWord_gather_buildOuts ms ks A outs _).symm⟩
@@ -1388,15 +1313,9 @@ private theorem evalShapeState_buildGates (hash : List Bool → List Bool → Li
       revert R
       dsimp only
       rw [buildGates]
-      have hg : admissibleGate ms (sortsOf Γ) g = true := by
-        by_contra h
-        simp [admissibleGateStep, h, foldl_admissibleGateStep_false'] at hadm
+      have hg := admissibleGate_of_foldl_cons ms Γ g gs hadm
       by_cases h0 : g.kind = 0
-      · have hgi : g.targetSort < ms.length ∧
-            g.args.all (fun r => decide (r < Γ.length) &&
-              decide ((sortsOf Γ).getD r 0 = g.targetSort)) = true := by
-          simpa only [admissibleGate, h0, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq,
-            sortsOf, List.length_map] using hg
+      · have hgi := admissibleGate_add_parts ms Γ g hg h0
         rw [dite_eq_left h0]
         intro R
         have hstepSorts : stepShapeSorts (sortsOf Γ) g.toShape =
@@ -1416,29 +1335,20 @@ private theorem evalShapeState_buildGates (hash : List Bool → List Bool → Li
           (Env.cons ((buildAddArgs Γ ⟨g.targetSort, hgi.1⟩ g.args hgi.2).map A.get).sum A) rest
       · rw [dite_eq_right h0]
         by_cases h1 : g.kind = 1
-        · rw [dite_eq_left h1]
+        · obtain ⟨harg, hcoeff⟩ := admissibleGate_mul_parts ms Γ g hg h1
+          rw [dite_eq_left h1]
           intro R
-          have harg : g.arg < Γ.length := by
-            simp only [admissibleGate, h1, one_ne_zero, ↓reduceIte, Bool.and_eq_true,
-              decide_eq_true_eq, sortsOf, List.length_map] at hg
-            exact hg.1
-          have hcoeff : g.coeff < sortModAt ms Γ[g.arg].val := by
-            simp only [admissibleGate, h1, one_ne_zero, ↓reduceIte, Bool.and_eq_true,
-              decide_eq_true_eq, sortsOf, List.getD_eq_getElem?_getD, List.getElem?_map,
-              List.getElem?_eq_getElem harg, Option.map_some, Option.getD_some] at hg
-            exact hg.2
           have hstepSorts : stepShapeSorts (sortsOf Γ) g.toShape = sortsOf (Γ[g.arg] :: Γ) := by
-            simp [stepShapeSorts, shapeGateOutSort, WordBMRGate.toShape, h1, sortsOf,
-              List.getD_eq_getElem?_getD, List.getElem?_eq_getElem harg]
+            simp only [stepShapeSorts, shapeGateOutSort, WordBMRGate.toShape, h1, ↓reduceIte,
+              sortsOf_getD Γ g.arg harg]
+            rfl
           have hlbl : smulModVec (sortModAt ms ((sortsOf Γ).getD g.arg 0))
               (sortKeyLenAt ks ((sortsOf Γ).getD g.arg 0)) g.coeff
               ((envLabelsToWord ms ks A).getD g.arg []) =
               labelToWord ms ks ((g.coeff : ZMod (sortMod ms Γ[g.arg])) •
                 A.get (refOfNat Γ g.arg harg)) := by
-            have hs : (sortsOf Γ).getD g.arg 0 = Γ[g.arg].val := by
-              simp [sortsOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem harg]
-            rw [hs, getD_envLabelsToWord ms ks A g.arg harg, labelToWord_smul,
-              ZMod.val_natCast_of_lt hcoeff]
+            rw [sortsOf_getD Γ g.arg harg, getD_envLabelsToWord ms ks A g.arg harg,
+              labelToWord_smul, ZMod.val_natCast_of_lt (hcoeff harg)]
           simp only [evaluate, tablesToWord, List.map_cons, List.foldl_cons, evalShapeStep,
             hstepSorts]
           simp only [evalShapeLabel, WordBMRGate.toShape, h1, one_ne_zero, ↓reduceIte,
@@ -1447,21 +1357,11 @@ private theorem evalShapeState_buildGates (hash : List Bool → List Bool → Li
           exact evalShapeState_buildGates hash k ms ks gs (idx + 1) _ outs _ _ R
             (Env.cons ((g.coeff : ZMod (sortMod ms Γ[g.arg])) • A.get (refOfNat Γ g.arg harg)) A)
             rest
-        · rw [dite_eq_right h1]
-          intro R
-          have h2 : g.kind = 2 ∧ g.arg < Γ.length ∧ g.targetSort < ms.length := by
-            simp only [admissibleGate, h0, h1, ↓reduceIte] at hg
-            by_cases hk : g.kind = 2
-            · simp only [hk, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq, sortsOf,
-                List.length_map] at hg
-              exact ⟨hk, hg.1.1.1, hg.1.1.2⟩
-            · simp only [hk, ↓reduceIte] at hg
-              exact absurd hg Bool.false_ne_true
-          rcases R with ⟨R₁, R₂⟩
+        · have h2 := admissibleGate_proj_parts ms Γ g hg h0 h1
+          rw [dite_eq_right h1]
+          intro ⟨R₁, R₂⟩
           let i : Fin ms.length := Γ[g.arg]
           let j : Fin ms.length := ⟨g.targetSort, h2.2.2⟩
-          have hs : (sortsOf Γ).getD g.arg 0 = i.val := by
-            simp [sortsOf, i, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2.2.1]
           have hstepSorts : stepShapeSorts (sortsOf Γ) g.toShape = sortsOf (j :: Γ) := by
             simp [stepShapeSorts, shapeGateOutSort, WordBMRGate.toShape, h1, sortsOf, j]
           have hlbl : subModVec (sortModAt ms j.val) (sortKeyLenAt ks j.val)
@@ -1475,26 +1375,19 @@ private theorem evalShapeState_buildGates (hash : List Bool → List Bool → Li
                   hashAt hash k ms ks (tweakAt k idx) i (A.get (refOfNat Γ g.arg h2.2.1)) j) := by
             rw [getD_labelToWord_colour, rowWord_projTableToWord, ← ofFn_tweakAt k idx,
               ← labelToWord_hashAt, ← labelToWord_sub]
-          have hstepSortsG : stepGateSorts (sortsOf Γ) g = sortsOf (j :: Γ) := by
-            simp [stepGateSorts, gateOutSort, h1, sortsOf, j]
-          have hstep' : admissibleGateStep ms (true, sortsOf Γ) g = (true, sortsOf (j :: Γ)) := by
-            simp [admissibleGateStep, hg, hstepSortsG]
-          have hadm' : (gs.foldl (admissibleGateStep ms) (true, sortsOf (j :: Γ))).1 = true := by
-            rw [List.foldl_cons, hstep'] at hadm; exact hadm
-          have houts' : outs.all (fun r =>
-              decide (r < (gs.foldl (admissibleGateStep ms) (true, sortsOf (j :: Γ))).2.length)) =
-              true := by
-            rw [List.foldl_cons, hstep'] at houts; exact houts
-          have hih := evalShapeState_buildGates hash k ms ks gs (idx + 1) (j :: Γ) outs hadm' houts'
-            R₂ (Env.cons
+          have hfold := foldl_admissibleGateStep_cons_of_eq ms Γ (j :: Γ) g gs hg
+            (by simp [stepGateSorts, gateOutSort, h1, sortsOf, j])
+          have hih := evalShapeState_buildGates hash k ms ks gs (idx + 1) (j :: Γ) outs
+            (hfold ▸ hadm) (hfold ▸ houts) R₂ (Env.cons
               (BMR16.row R₁ (A.get (refOfNat Γ g.arg h2.2.1)).2 -
                 hashAt hash k ms ks (tweakAt k idx) i (A.get (refOfNat Γ g.arg h2.2.1)) j) A) rest
-          dsimp only [j] at hlbl
+          dsimp only [i, j] at hlbl
           simp only [evaluate, tablesToWord, List.cons_append, List.map_cons, List.foldl_cons,
             evalShapeStep, hstepSorts]
           simp only [evalShapeLabel, WordBMRGate.toShape, h2.1, le_refl,
             show (2 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide, ↓reduceIte,
-            List.headD_cons, List.tail_cons, hs, getD_envLabelsToWord ms ks A g.arg h2.2.1]
+            List.headD_cons, List.tail_cons, sortsOf_getD Γ g.arg h2.2.1,
+            getD_envLabelsToWord ms ks A g.arg h2.2.1]
           rw [hlbl]
           exact hih
 

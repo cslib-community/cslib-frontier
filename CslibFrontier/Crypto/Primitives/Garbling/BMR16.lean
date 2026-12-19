@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
@@ -794,7 +793,7 @@ section Legality
 omit [Fintype ι] [DecidableEq ι] [∀ i, NeZero (μ i)]
 
 /-- A run of a program followed by `pure` is a run of the program. -/
-private theorem isRun_bind_pure {α β : Type} {p : ProbOracleComp (ccrSpec T μ ℓ) α} {f : α → β}
+theorem isRun_bind_pure {α β : Type} {p : ProbOracleComp (ccrSpec T μ ℓ) α} {f : α → β}
     {requests : List (ℕ ⊕ (T × CCRInput μ ℓ))} {b : β}
     (h : IsRun (p >>= fun a => pure (f a)) requests b) : ∃ a, IsRun p requests a := by
   obtain ⟨r₁, a, r₂, h₁, h₂, rfl⟩ := h.bind
@@ -802,7 +801,7 @@ private theorem isRun_bind_pure {α β : Type} {p : ProbOracleComp (ccrSpec T μ
   exact ⟨a, by rw [List.append_nil]; exact h₁⟩
 
 /-- Private sampling makes no oracle query. -/
-private theorem filterMap_getRight_of_isRun_sample {α : Type} (p : ProbComp α)
+theorem filterMap_getRight_of_isRun_sample {α : Type} (p : ProbComp α)
     {requests : List (ℕ ⊕ (T × CCRInput μ ℓ))} {a : α}
     (h : IsRun (ProbOracleComp.sample (spec := ccrSpec T μ ℓ) p) requests a) :
     requests.filterMap Sum.getRight? = [] := by
