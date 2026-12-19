@@ -8,10 +8,6 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Primitives.Curves.Ristretto255
--- Kernel reduction of unexposed `SHA2.sha512Bytes` for `decide +kernel` Ed25519 test vectors.
-import all CslibFrontier.Crypto.Primitives.Hash.SHA2
--- Kernel reduction of unexposed `ByteString.natToFixedBytesBE` used by `SHA2.sha512Bytes`.
-import all CslibFrontier.Crypto.Primitives.ByteString
 
 /-!
 # Curve25519, X25519, Ed25519, and ristretto255 official test vectors
@@ -21,7 +17,7 @@ referencing the canonical definitions in `Cslib.Crypto.Curve25519`, `Cslib.Crypt
 `Cslib.Crypto.Ristretto255`:
 
 * RFC 7748 Section 5.2 scalar-multiplication vectors 1 and 2 (`x25519`) and Section 6.1 X25519
-  Diffie–Hellman key generation and shared-secret vectors (`x25519KeyGen`, `x25519SharedSecret`).
+  Diffie–Hellman key generation and shared-secret vectors (`x25519KeyGen`, `x25519`).
 * RFC 8032 Section 7.1 Ed25519 Test Vector 1 (empty message): `Ed25519.keygen`, `Ed25519.sign`,
   `Ed25519.verify` acceptance, plus 1-bit tamper rejection on both the signature and the message.
 * RFC 9496 Appendix A.1 `ristretto255` identity, basepoint `B`, and `2 • B` encoding and decoding
@@ -116,10 +112,10 @@ example : x25519KeyGen rfc7748AliceSk = rfc7748AlicePk := by
 example : x25519KeyGen rfc7748BobSk = rfc7748BobPk := by
   decide +kernel
 
-example : x25519SharedSecret rfc7748AliceSk rfc7748BobPk = rfc7748Shared := by
+example : x25519 rfc7748AliceSk rfc7748BobPk = rfc7748Shared := by
   decide +kernel
 
-example : x25519SharedSecret rfc7748BobSk rfc7748AlicePk = rfc7748Shared := by
+example : x25519 rfc7748BobSk rfc7748AlicePk = rfc7748Shared := by
   decide +kernel
 
 /-! ### RFC 8032 Section 7.1 Ed25519 Test Vector 1 -/
@@ -171,7 +167,7 @@ example : Ed25519.verify rfc8032Test1Pk [] rfc8032Test1SigTampered = false := by
 example : Ed25519.verify rfc8032Test1Pk [0x01] rfc8032Test1Sig = false := by
   decide +kernel
 
-example : Ed25519.decodePoint (encodeLittleEndian 32 (1 + 2 ^ 255)) = none := by
+example : Ed25519.decodePoint (natToBytesLE 32 (1 + 2 ^ 255)) = none := by
   decide +kernel
 
 /-! ### RFC 9496 Appendix A.1 and A.2 ristretto255 test vectors -/

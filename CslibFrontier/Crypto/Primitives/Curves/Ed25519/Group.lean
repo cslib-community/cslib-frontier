@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.Curves.Curve25519
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Edwards
+import Mathlib.NumberTheory.LegendreSymbol.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -149,17 +149,14 @@ theorem d25519_mul_add_two :
 square in `Fp25519`. -/
 theorem not_isSquare_of_euler_neg_one {a : Fp25519}
     (heuler : a ^ ((p25519 - 1) / 2) = -1) : ¬ IsSquare a := by
-  rintro ⟨r, rfl⟩
-  have hr : r ≠ 0 := by
-    intro hr0
-    rw [hr0, mul_zero, zero_pow (by decide : (p25519 - 1) / 2 ≠ 0)] at heuler
+  intro hsq
+  have ha : a ≠ 0 := fun h0 => by
+    rw [h0, zero_pow (by decide : (p25519 - 1) / 2 ≠ 0)] at heuler
     exact neg_ne_zero.mpr one_ne_zero heuler.symm
-  have hpow : (r * r) ^ ((p25519 - 1) / 2) = r ^ (p25519 - 1) := by
-    rw [← sq, ← pow_mul]
-    congr 1
-  rw [hpow, ZMod.pow_card_sub_one_eq_one hr] at heuler
-  have h2 : (2 : Fp25519) = 0 := by linear_combination heuler
-  exact two_ne_zero_fp25519 h2
+  have h1 : a ^ ((p25519 - 1) / 2) = 1 := by
+    simpa only [show p25519 / 2 = (p25519 - 1) / 2 by decide] using
+      (ZMod.euler_criterion p25519 ha).mp hsq
+  exact two_ne_zero_fp25519 (by linear_combination heuler - h1)
 
 /-- `d25519` is not a square in `Fp25519`. -/
 theorem not_isSquare_d25519 : ¬ IsSquare d25519 :=
@@ -209,6 +206,17 @@ theorem d25519_mul_sq_add_one_ne_zero (y : Fp25519) : d25519 * y ^ 2 + 1 ≠ 0 :
   · refine not_isSquare_d25519 ⟨sqrtMinusOne / y, ?_⟩
     field_simp [hy]
     linear_combination h - sqrtMinusOne_sq
+
+private lemma one_sub_d25519_mul_sq_ne_zero (x : Fp25519) : 1 - d25519 * x ^ 2 ≠ 0 := by
+  intro h
+  by_cases hx : x = 0
+  · simp [hx] at h
+  · refine not_isSquare_d25519 ⟨1 / x, ?_⟩
+    field_simp [hx]
+    linear_combination -h
+
+private lemma birationalC_sq_mul_one_add_d : birationalC ^ 2 * (1 + d25519) = -4 := by
+  linear_combination (1 + d25519) * birationalC_sq - d25519_mul_add_two
 
 /-! ### Untwisted Edwards bridge and `Ed25519Point` -/
 
@@ -314,15 +322,15 @@ theorem denom_ne_zero (P Q : Ed25519Point) :
   rwa [untwisted_d_prod] at hden
 
 /-- The neutral point `(0, 1)` on `edwards25519`. -/
-@[expose] def edZero : Ed25519Point := ⟨0, 1, by simp [Equation]⟩
+private def edZero : Ed25519Point := ⟨0, 1, by simp [Equation]⟩
 
 /-- Point negation `(x, y) ↦ (-x, y)` on `edwards25519`. -/
-@[expose] def edNeg (P : Ed25519Point) : Ed25519Point :=
+private def edNeg (P : Ed25519Point) : Ed25519Point :=
   ⟨-P.x, P.y, by simpa [Equation] using P.eq⟩
 
 /-- Complete unified twisted Edwards addition law on `Ed25519Point`
 ([JosefssonLiusvaara2017], Section 3). -/
-@[expose] def edAdd (P Q : Ed25519Point) : Ed25519Point where
+private def edAdd (P Q : Ed25519Point) : Ed25519Point where
   x := (P.x * Q.y + Q.x * P.y) / (1 + d25519 * P.x * Q.x * P.y * Q.y)
   y := (P.y * Q.y + P.x * Q.x) / (1 - d25519 * P.x * Q.x * P.y * Q.y)
   eq := by
@@ -334,29 +342,16 @@ theorem denom_ne_zero (P Q : Ed25519Point) :
     set Y := (P.y * Q.y + P.x * Q.x) / (1 - d25519 * P.x * Q.x * P.y * Q.y)
     linear_combination hsum - (X ^ 2 + d25519 * X ^ 2 * Y ^ 2) * sqrtMinusOne_sq
 
-/-- `toUntwistedEquiv` preserves addition. -/
-theorem toUntwistedEquiv_add (P Q : Ed25519Point) :
-    toUntwistedEquiv (edAdd P Q) =
-      untwistedEdwards25519.add not_isSquare_neg_d25519
-        (toUntwistedEquiv P) (toUntwistedEquiv Q) := by
-  ext
-  · exact (untwisted_add_x P Q).symm
-  · exact (untwisted_add_y P Q).symm
-
-/-- Left identity for `edAdd`. -/
-theorem edAdd_zero_left (P : Ed25519Point) : edAdd edZero P = P := by
+private lemma edAdd_zero_left (P : Ed25519Point) : edAdd edZero P = P := by
   ext <;> simp [edAdd, edZero]
 
-/-- Right identity for `edAdd`. -/
-theorem edAdd_zero_right (P : Ed25519Point) : edAdd P edZero = P := by
+private lemma edAdd_zero_right (P : Ed25519Point) : edAdd P edZero = P := by
   ext <;> simp [edAdd, edZero]
 
-/-- Commutativity of `edAdd`. -/
-theorem edAdd_comm (P Q : Ed25519Point) : edAdd P Q = edAdd Q P := by
+private lemma edAdd_comm (P Q : Ed25519Point) : edAdd P Q = edAdd Q P := by
   ext <;> simp [edAdd] <;> ring
 
-/-- Left inverse law for `edAdd`. -/
-theorem edAdd_neg_left (P : Ed25519Point) : edAdd (edNeg P) P = edZero := by
+private lemma edAdd_neg_left (P : Ed25519Point) : edAdd (edNeg P) P = edZero := by
   have hden := (denom_ne_zero (edNeg P) P).2
   have heq : -P.x ^ 2 + P.y ^ 2 = 1 + d25519 * P.x ^ 2 * P.y ^ 2 := P.eq
   simp only [edNeg] at hden
@@ -374,14 +369,17 @@ private lemma edAdd_order2Point (P : Ed25519Point) :
     edAdd order2Point P = ⟨-P.x, -P.y, by simpa [Equation] using P.eq⟩ := by
   ext <;> simp [edAdd, order2Point]
 
+private lemma edAdd_order2Point_assoc (P Q : Ed25519Point) :
+    edAdd P (edAdd order2Point Q) = edAdd order2Point (edAdd P Q) := by
+  rw [edAdd_order2Point, edAdd_order2Point]
+  ext <;> simp only [edAdd] <;> ring
+
 /-! ### Birational isomorphism with `curve25519` and `AddCommGroup Ed25519Point` -/
 
-/-- Affine equation for `curve25519.toWeierstrass.toAffine`. -/
-theorem toWeierstrass_equation_iff (u v : Fp25519) :
-    curve25519.toWeierstrass.toAffine.Equation u v ↔
-      v ^ 2 = u ^ 3 + (montgomeryA : Fp25519) * u ^ 2 + u := by
-  rw [← curve25519.equation_iff_toWeierstrass u v]
-  simp [MontgomeryCurve.Equation, curve25519]
+private lemma edCurve_birational (P : Ed25519Point) :
+    birationalC ^ 2 * (1 - P.y ^ 2) * (1 + P.x ^ 2) = 4 * P.x ^ 2 * P.y ^ 2 := by
+  have heq : -P.x ^ 2 + P.y ^ 2 = 1 + d25519 * P.x ^ 2 * P.y ^ 2 := P.eq
+  linear_combination -birationalC ^ 2 * heq - P.x ^ 2 * P.y ^ 2 * birationalC_sq_mul_one_add_d
 
 private lemma weierstrass_u_ne_neg_one {u v : Fp25519}
     (h : curve25519.toWeierstrass.toAffine.Equation u v) : u ≠ -1 := by
@@ -408,32 +406,17 @@ private lemma weierstrass_u_eq_zero_iff_v_eq_zero {u v : Fp25519}
     by_contra hu
     exact weierstrass_v_ne_zero_of_u_ne_zero h hu hv
 
-private lemma weierstrass_addX (u₁ u₂ lam : Fp25519) :
-    curve25519.toWeierstrass.toAffine.addX u₁ u₂ lam =
-      lam ^ 2 - u₁ - u₂ - (montgomeryA : Fp25519) := by
-  simp [Affine.addX, toWeierstrass_eq_ofCubic]
-  ring
-
-private lemma weierstrass_addY (u₁ u₂ v₁ lam : Fp25519) :
-    curve25519.toWeierstrass.toAffine.addY u₁ u₂ v₁ lam =
-      -(lam * (curve25519.toWeierstrass.toAffine.addX u₁ u₂ lam - u₁) + v₁) := by
-  simp [Affine.addY, Affine.negAddY, Affine.negY, toWeierstrass_eq_ofCubic]
-
 private def weierstrassOrder2 : curve25519.toWeierstrass.toAffine.Point :=
   .some 0 0 (Affine.equation_iff_nonsingular.mp
     ((toWeierstrass_equation_iff 0 0).mpr (by ring)))
 
-private lemma ed_y_eq_one_imp_x_eq_zero {P : Ed25519Point} (hy : P.y = 1) : P.x = 0 := by
+/-- Any point on `edwards25519` with `y² = 1` satisfies `x = 0`. -/
+theorem x_eq_zero_of_y_sq_eq_one {P : Ed25519Point} (hy : P.y ^ 2 = 1) : P.x = 0 := by
   have heq := P.eq
-  simp only [Equation, hy, one_pow, mul_one] at heq
-  have h0 : (1 + d25519) * P.x ^ 2 = 0 := by linear_combination -heq
-  exact sq_eq_zero_iff.mp ((mul_eq_zero.mp h0).resolve_left one_add_d25519_ne_zero)
-
-private lemma ed_y_eq_neg_one_imp_x_eq_zero {P : Ed25519Point} (hy : P.y = -1) : P.x = 0 := by
-  have heq := P.eq
-  simp only [Equation, hy, neg_sq, one_pow, mul_one] at heq
-  have h0 : (1 + d25519) * P.x ^ 2 = 0 := by linear_combination -heq
-  exact sq_eq_zero_iff.mp ((mul_eq_zero.mp h0).resolve_left one_add_d25519_ne_zero)
+  simp only [Equation, hy, mul_one] at heq
+  exact sq_eq_zero_iff.mp
+    ((mul_eq_zero.mp (by linear_combination -heq : (1 + d25519) * P.x ^ 2 = 0)).resolve_left
+      one_add_d25519_ne_zero)
 
 private lemma ed_x_eq_zero_iff (P : Ed25519Point) : P.x = 0 ↔ P.y = 1 ∨ P.y = -1 := by
   constructor
@@ -441,15 +424,19 @@ private lemma ed_x_eq_zero_iff (P : Ed25519Point) : P.x = 0 ↔ P.y = 1 ∨ P.y 
     have heq := P.eq
     simp only [Equation, hx, zero_pow two_ne_zero, neg_zero, zero_add, mul_zero, zero_mul,
       add_zero] at heq
-    have hfac : (P.y - 1) * (P.y + 1) = 0 := by linear_combination heq
-    rcases mul_eq_zero.mp hfac with h | h
-    · left
-      linear_combination h
-    · right
-      linear_combination h
+    exact sq_eq_one_iff.mp heq
   · rintro (hy | hy)
-    · exact ed_y_eq_one_imp_x_eq_zero hy
-    · exact ed_y_eq_neg_one_imp_x_eq_zero hy
+    · exact x_eq_zero_of_y_sq_eq_one (by rw [hy, one_pow])
+    · exact x_eq_zero_of_y_sq_eq_one (by rw [hy, neg_sq, one_pow])
+
+private lemma toWeierstrass_equation_of_ne {P : Ed25519Point} (hy : P.y ≠ 1) (hx : P.x ≠ 0) :
+    curve25519.toWeierstrass.toAffine.Equation ((1 + P.y) / (1 - P.y))
+      (birationalC * ((1 + P.y) / (1 - P.y)) / P.x) := by
+  rw [toWeierstrass_equation_iff]
+  have h1my : 1 - P.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hy)
+  field_simp [h1my, hx]
+  linear_combination (1 + P.y) * edCurve_birational P -
+    (1 + P.y) ^ 2 * (1 - P.y) * P.x ^ 2 * birationalC_sq
 
 /-- Forward birational map `Ed25519Point → curve25519.toWeierstrass.toAffine.Point`
 ([LangleyHamburgTurner2016], Section 4.1). -/
@@ -462,28 +449,13 @@ private lemma ed_x_eq_zero_iff (P : Ed25519Point) : P.x = 0 ↔ P.y = 1 ∨ P.y 
   else
     let u := (1 + P.y) / (1 - P.y)
     let v := birationalC * u / P.x
-    Affine.Point.some u v (Affine.equation_iff_nonsingular.mp
-      ((toWeierstrass_equation_iff u v).mpr (by
-      have h1my : 1 - P.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hy)
-      have heq : -P.x ^ 2 + P.y ^ 2 = 1 + d25519 * P.x ^ 2 * P.y ^ 2 := P.eq
-      have hA : ((montgomeryA : Fp25519) + 2) ≠ 0 := fun h =>
-        birationalC_ne_zero (sq_eq_zero_iff.mp (by rw [birationalC_sq, h, neg_zero]))
-      have hAd : d25519 = (2 - (montgomeryA : Fp25519)) / ((montgomeryA : Fp25519) + 2) :=
-        eq_div_of_mul_eq hA d25519_mul_add_two
-      have heq' : (-P.x ^ 2 + P.y ^ 2) * ((montgomeryA : Fp25519) + 2) =
-          ((montgomeryA : Fp25519) + 2) + (2 - (montgomeryA : Fp25519)) * P.x ^ 2 * P.y ^ 2 := by
-        rw [hAd] at heq
-        field_simp [hA] at heq
-        linear_combination heq
-      dsimp only [u, v]
-      field_simp [h1my, hx]
-      rw [birationalC_sq]
-      linear_combination (1 + P.y) * heq')))
+    Affine.Point.some u v (Affine.equation_iff_nonsingular.mp (by
+      exact toWeierstrass_equation_of_ne hy hx))
 
 /-- Inverse birational map `curve25519.toWeierstrass.toAffine.Point → Ed25519Point`
 ([LangleyHamburgTurner2016], Section 4.1). -/
 @[expose] def ofWeierstrass : curve25519.toWeierstrass.toAffine.Point → Ed25519Point
-  | 0 => edZero
+  | 0 => ⟨0, 1, by simp [Equation]⟩
   | .some u v hns =>
     if hu : u = 0 then
       order2Point
@@ -496,44 +468,41 @@ private lemma ed_x_eq_zero_iff (P : Ed25519Point) : P.x = 0 ↔ P.y = 1 ∨ P.y 
         have hu1 : u + 1 ≠ 0 := fun h =>
           weierstrass_u_ne_neg_one hns.1 (eq_neg_of_add_eq_zero_left h)
         have hv : v ≠ 0 := weierstrass_v_ne_zero_of_u_ne_zero hns.1 hu
-        have hA : ((montgomeryA : Fp25519) + 2) ≠ 0 := fun h =>
-          birationalC_ne_zero (sq_eq_zero_iff.mp (by rw [birationalC_sq, h, neg_zero]))
         have hAd : d25519 = (2 - (montgomeryA : Fp25519)) / ((montgomeryA : Fp25519) + 2) :=
-          eq_div_of_mul_eq hA d25519_mul_add_two
+          eq_div_of_mul_eq montgomeryA_add_two_ne_zero d25519_mul_add_two
         change -x ^ 2 + y ^ 2 = 1 + d25519 * x ^ 2 * y ^ 2
         dsimp only [x, y]
         rw [hAd]
-        field_simp [hu1, hv, hA]
+        field_simp [hu1, hv, montgomeryA_add_two_ne_zero]
         rw [birationalC_sq, heq]
         ring⟩
 
-/-- `ofWeierstrass` is a left inverse to `toWeierstrass`. -/
-theorem ofWeierstrass_toWeierstrass (P : Ed25519Point) :
+private lemma ed_one_sub_add_y_ne {P : Ed25519Point} (hy : P.y ≠ 1) (hx : P.x ≠ 0) :
+    1 - P.y ≠ 0 ∧ 1 + P.y ≠ 0 :=
+  ⟨sub_ne_zero.mpr hy.symm,
+    fun h => hx ((ed_x_eq_zero_iff P).mpr (Or.inr (eq_neg_of_add_eq_zero_right h)))⟩
+
+private lemma ofWeierstrass_toWeierstrass (P : Ed25519Point) :
     ofWeierstrass (toWeierstrass P) = P := by
   unfold toWeierstrass
   split_ifs with hy hx
   · ext
-    · exact (ed_y_eq_one_imp_x_eq_zero hy).symm
+    · exact ((ed_x_eq_zero_iff P).mpr (Or.inl hy)).symm
     · exact hy.symm
   · have hy' : P.y = -1 := ((ed_x_eq_zero_iff P).mp hx).resolve_left hy
     ext
     · exact hx.symm
     · exact hy'.symm
-  · have h1my : 1 - P.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hy)
-    have h1py : 1 + P.y ≠ 0 := fun h =>
-      hx (ed_y_eq_neg_one_imp_x_eq_zero (eq_neg_of_add_eq_zero_right h))
+  · obtain ⟨h1my, h1py⟩ := ed_one_sub_add_y_ne hy hx
     have hu : (1 + P.y) / (1 - P.y) ≠ 0 := div_ne_zero h1py h1my
     simp only [ofWeierstrass, hu, ↓reduceDIte]
-    have h2 : (2 : Fp25519) ≠ 0 := two_ne_zero_fp25519
-    have hc : birationalC ≠ 0 := birationalC_ne_zero
     ext
-    · field_simp [h1my, h1py, hx, hc]
+    · field_simp [h1my, h1py, hx, birationalC_ne_zero]
     · field_simp [h1my]
-      rw [show 1 + P.y + (1 - P.y) = 2 by ring, div_eq_iff h2]
+      rw [show 1 + P.y + (1 - P.y) = 2 by ring, div_eq_iff two_ne_zero_fp25519]
       ring
 
-/-- `toWeierstrass` is a left inverse to `ofWeierstrass`. -/
-theorem toWeierstrass_ofWeierstrass (W : curve25519.toWeierstrass.toAffine.Point) :
+private lemma toWeierstrass_ofWeierstrass (W : curve25519.toWeierstrass.toAffine.Point) :
     toWeierstrass (ofWeierstrass W) = W := by
   cases W with
   | zero =>
@@ -543,462 +512,283 @@ theorem toWeierstrass_ofWeierstrass (W : curve25519.toWeierstrass.toAffine.Point
     simp only [ofWeierstrass]
     split_ifs with hu
     · have hv : v = 0 := (weierstrass_u_eq_zero_iff_v_eq_zero hns.1).mp hu
-      have h1 : (-1 : Fp25519) ≠ 1 := fun h =>
-        two_ne_zero_fp25519 (by linear_combination -h)
+      have h1 : (-1 : Fp25519) ≠ 1 := fun h => two_ne_zero_fp25519 (by linear_combination -h)
       simp only [toWeierstrass, order2Point, h1, ↓reduceDIte]
       subst hu hv
       rfl
     · have hu1 : u + 1 ≠ 0 := fun h =>
         weierstrass_u_ne_neg_one hns.1 (eq_neg_of_add_eq_zero_left h)
       have hv : v ≠ 0 := weierstrass_v_ne_zero_of_u_ne_zero hns.1 hu
-      have h2 : (2 : Fp25519) ≠ 0 := two_ne_zero_fp25519
-      have hy1 : (u - 1) / (u + 1) ≠ 1 := by
-        intro h
-        have h' := (div_eq_one_iff_eq hu1).mp h
-        exact h2 (by linear_combination -h')
-      have hx0 : birationalC * u / v ≠ 0 :=
-        div_ne_zero (mul_ne_zero birationalC_ne_zero hu) hv
+      have hy1 : (u - 1) / (u + 1) ≠ 1 := fun h =>
+        two_ne_zero_fp25519 (by linear_combination -(div_eq_one_iff_eq hu1).mp h)
+      have hx0 : birationalC * u / v ≠ 0 := div_ne_zero (mul_ne_zero birationalC_ne_zero hu) hv
       simp only [toWeierstrass, hy1, hx0, ↓reduceDIte, Affine.Point.some.injEq]
       refine ⟨?_, ?_⟩
       · field_simp [hu1]
-        rw [show u + 1 - (u - 1) = 2 by ring, div_eq_iff h2]
+        rw [show u + 1 - (u - 1) = 2 by ring, div_eq_iff two_ne_zero_fp25519]
         ring
-      · have hc : birationalC ≠ 0 := birationalC_ne_zero
-        field_simp [hu1, hv, hu, hc]
-        rw [show u + 1 - (u - 1) = 2 by ring, div_eq_iff h2]
+      · field_simp [hu1, hv, hu, birationalC_ne_zero]
+        rw [show u + 1 - (u - 1) = 2 by ring, div_eq_iff two_ne_zero_fp25519]
         ring
 
-/-- Bijection between `Ed25519Point` and `curve25519.toWeierstrass.toAffine.Point`. -/
-@[expose] def toWeierstrassEquiv : Ed25519Point ≃ curve25519.toWeierstrass.toAffine.Point where
-  toFun := toWeierstrass
-  invFun := ofWeierstrass
-  left_inv := ofWeierstrass_toWeierstrass
-  right_inv := toWeierstrass_ofWeierstrass
+private lemma toWeierstrass_neg (P : Ed25519Point) :
+    toWeierstrass (edNeg P) = -toWeierstrass P := by
+  by_cases hy : P.y = 1
+  · simp only [toWeierstrass, edNeg, hy, ↓reduceDIte, neg_zero]
+  · by_cases hx : P.x = 0
+    · simp only [toWeierstrass, edNeg, hy, hx, neg_zero, ↓reduceDIte, Affine.Point.neg_some,
+        toWeierstrass_negY]
+    · have hnx : -P.x ≠ 0 := neg_ne_zero.mpr hx
+      simp only [toWeierstrass, edNeg, hy, hx, hnx, ↓reduceDIte, Affine.Point.neg_some,
+        toWeierstrass_negY, div_neg]
 
-/-- `Ed25519Point` is finite. -/
-instance instFiniteEd25519Point : Finite Ed25519Point :=
-  Finite.of_equiv _ toWeierstrassEquiv.symm
+private lemma toWeierstrass_zero : toWeierstrass edZero = 0 := by simp [toWeierstrass, edZero]
 
-private lemma ofWeierstrass_neg (W : curve25519.toWeierstrass.toAffine.Point) :
-    ofWeierstrass (-W) = edNeg (ofWeierstrass W) := by
-  cases W with
-  | zero =>
-    change ofWeierstrass (-0) = edNeg (ofWeierstrass 0)
-    rw [neg_zero]
-    ext <;> simp [ofWeierstrass, edNeg, edZero]
-  | some u v hns =>
-    rw [Affine.Point.neg_some]
-    simp only [ofWeierstrass, toWeierstrass_negY]
-    split_ifs with hu
-    · ext <;> simp [edNeg, order2Point]
-    · ext
-      · simp only [edNeg, div_neg]
-      · rfl
+private lemma toWeierstrass_order2Point : toWeierstrass order2Point = weierstrassOrder2 := by
+  have h1 : (-1 : Fp25519) ≠ 1 := fun h => two_ne_zero_fp25519 (by linear_combination -h)
+  simp only [toWeierstrass, order2Point, h1, ↓reduceDIte, weierstrassOrder2]
 
-private lemma ofWeierstrass_add_order2 (W : curve25519.toWeierstrass.toAffine.Point) :
-    ofWeierstrass (weierstrassOrder2 + W) = edAdd order2Point (ofWeierstrass W) := by
-  cases W with
-  | zero =>
-    change ofWeierstrass (weierstrassOrder2 + 0) = edAdd order2Point edZero
-    rw [add_zero, edAdd_zero_right]
-    simp [weierstrassOrder2, ofWeierstrass]
-  | some u v hns =>
-    by_cases hu : u = 0
-    · have hv : v = 0 := (weierstrass_u_eq_zero_iff_v_eq_zero hns.1).mp hu
-      subst hu hv
-      have hadd : weierstrassOrder2 + Affine.Point.some 0 0 hns = 0 :=
+private lemma toWeierstrass_add_order2 (P : Ed25519Point) :
+    toWeierstrass (edAdd order2Point P) = weierstrassOrder2 + toWeierstrass P := by
+  by_cases hy : P.y = 1
+  · have hP : P = edZero := Ed25519Point.ext ((ed_x_eq_zero_iff P).mpr (Or.inl hy)) hy
+    subst hP
+    rw [edAdd_zero_right]
+    change toWeierstrass order2Point = weierstrassOrder2 + 0
+    rw [add_zero, toWeierstrass_order2Point]
+  · by_cases hx : P.x = 0
+    · have hP : P = order2Point :=
+        Ed25519Point.ext hx (((ed_x_eq_zero_iff P).mp hx).resolve_left hy)
+      subst hP
+      have hadd0 : weierstrassOrder2 + weierstrassOrder2 = 0 :=
         Affine.Point.add_of_Y_eq rfl (by rw [toWeierstrass_negY]; ring)
-      rw [hadd]
-      ext <;> simp [ofWeierstrass, edAdd, order2Point, edZero]
-    · have hv : v ≠ 0 := weierstrass_v_ne_zero_of_u_ne_zero hns.1 hu
-      have heq : v ^ 2 = u ^ 3 + (montgomeryA : Fp25519) * u ^ 2 + u :=
-        (toWeierstrass_equation_iff u v).mp hns.1
-      have hsum : weierstrassOrder2 + Affine.Point.some u v hns =
-          Affine.Point.some (1 / u) (-v / u ^ 2)
-            (Affine.equation_iff_nonsingular.mp ((toWeierstrass_equation_iff _ _).mpr (by
-              field_simp [hu]
-              linear_combination heq))) := by
-        dsimp [weierstrassOrder2]
-        rw [Affine.Point.add_some (fun ⟨h, _⟩ => hu h.symm)]
-        simp only [Affine.Point.some.injEq]
-        have hslope : curve25519.toWeierstrass.toAffine.slope 0 u 0 v = v / u := by
-          rw [Affine.slope_of_X_ne (Ne.symm hu)]
-          field_simp [hu]
-          ring
-        have hx : curve25519.toWeierstrass.toAffine.addX 0 u (v / u) = 1 / u := by
-          rw [weierstrass_addX]
-          field_simp [hu]
-          linear_combination heq
-        refine ⟨by rw [hslope, hx], ?_⟩
-        rw [weierstrass_addY, hslope, hx]
-        field_simp [hu]
-        ring
-      rw [hsum]
-      have hinv : (1 : Fp25519) / u ≠ 0 := div_ne_zero one_ne_zero hu
-      have hu1 : u + 1 ≠ 0 := fun h =>
-        weierstrass_u_ne_neg_one hns.1 (eq_neg_of_add_eq_zero_left h)
-      have h1u : 1 + u ≠ 0 := by rwa [add_comm]
-      simp only [ofWeierstrass, hu, hinv, ↓reduceDIte, edAdd_order2Point]
-      ext
-      · field_simp [hu, hv]
-      · field_simp [hu, hu1, h1u]
-        ring
+      rw [toWeierstrass_order2Point, hadd0, edAdd_order2Point]
+      simp [toWeierstrass, order2Point]
+    · obtain ⟨h1my, h1py⟩ := ed_one_sub_add_y_ne hy hx
+      have hu : (1 + P.y) / (1 - P.y) ≠ 0 := div_ne_zero h1py h1my
+      have hny1 : -P.y ≠ 1 := fun h => h1py (by linear_combination -h)
+      have hnx : -P.x ≠ 0 := neg_ne_zero.mpr hx
+      simp only [edAdd_order2Point, toWeierstrass, hy, hx, hny1, hnx, ↓reduceDIte,
+        weierstrassOrder2]
+      rw [Affine.Point.add_some (fun ⟨h, _⟩ => hu h.symm)]
+      have hslope : curve25519.toWeierstrass.toAffine.slope 0 ((1 + P.y) / (1 - P.y)) 0
+          (birationalC * ((1 + P.y) / (1 - P.y)) / P.x) = birationalC / P.x := by
+        rw [toWeierstrass_slope_of_ne hu.symm, sub_zero, sub_zero]
+        field_simp [hu, hx]
+      have haddX : curve25519.toWeierstrass.toAffine.addX 0 ((1 + P.y) / (1 - P.y))
+          (birationalC / P.x) = (1 - P.y) / (1 + P.y) := by
+        rw [toWeierstrass_addX]
+        field_simp [h1my, h1py, hx]
+        linear_combination edCurve_birational P - (1 + P.y) * (1 - P.y) * P.x ^ 2 * birationalC_sq
+      simp only [Affine.Point.some.injEq, hslope, haddX]
+      refine ⟨by ring, ?_⟩
+      rw [toWeierstrass_addY, haddX]
+      field_simp [h1my, h1py, hx]
+      ring
 
-private lemma ofWeierstrass_double {u v : Fp25519}
-    (hns : curve25519.toWeierstrass.toAffine.Nonsingular u v) (hu : u ≠ 0) :
-    ofWeierstrass (Affine.Point.some u v hns + Affine.Point.some u v hns) =
-      edAdd (ofWeierstrass (Affine.Point.some u v hns))
-        (ofWeierstrass (Affine.Point.some u v hns)) := by
-  have hv : v ≠ 0 := weierstrass_v_ne_zero_of_u_ne_zero hns.1 hu
-  have h2 : (2 : Fp25519) ≠ 0 := two_ne_zero_fp25519
+private lemma toWeierstrass_double {P : Ed25519Point} (hy : P.y ≠ 1) (hx : P.x ≠ 0) :
+    toWeierstrass (edAdd P P) = toWeierstrass P + toWeierstrass P := by
+  obtain ⟨h1my, h1py⟩ := ed_one_sub_add_y_ne hy hx
+  have h1my2 : 1 - P.y ^ 2 ≠ 0 := fun h =>
+    hx (x_eq_zero_of_y_sq_eq_one (by linear_combination -h))
+  have hden := denom_ne_zero P P
+  have heqP : -P.x ^ 2 + P.y ^ 2 = 1 + d25519 * P.x ^ 2 * P.y ^ 2 := P.eq
+  have hd1 : 1 + d25519 * P.x * P.x * P.y * P.y = P.y ^ 2 - P.x ^ 2 := by linear_combination -heqP
+  have hd2 : 1 - d25519 * P.x * P.x * P.y * P.y = 2 - P.y ^ 2 + P.x ^ 2 := by
+    linear_combination heqP
+  set u := (1 + P.y) / (1 - P.y)
+  set v := birationalC * u / P.x
+  have hv : v ≠ 0 := div_ne_zero (mul_ne_zero birationalC_ne_zero (div_ne_zero h1py h1my)) hx
   have hne : v ≠ curve25519.toWeierstrass.toAffine.negY u v := by
     rw [toWeierstrass_negY]
-    intro h
-    exact mul_ne_zero h2 hv (by linear_combination h)
-  have heq : v ^ 2 = u ^ 3 + (montgomeryA : Fp25519) * u ^ 2 + u :=
-    (toWeierstrass_equation_iff u v).mp hns.1
-  have hu1 : u + 1 ≠ 0 := fun h =>
-    weierstrass_u_ne_neg_one hns.1 (eq_neg_of_add_eq_zero_left h)
-  have hA2 : (montgomeryA : Fp25519) + 2 ≠ 0 := fun h =>
-    birationalC_ne_zero (sq_eq_zero_iff.mp (by rw [birationalC_sq, h, neg_zero]))
-  have hslope : curve25519.toWeierstrass.toAffine.slope u u v v =
-      (3 * u ^ 2 + 2 * (montgomeryA : Fp25519) * u + 1) / (2 * v) := by
-    rw [Affine.slope_of_Y_ne rfl hne]
-    simp only [toWeierstrass_eq_ofCubic, ofCubic_a₁, ofCubic_a₂, ofCubic_a₃, ofCubic_a₄,
-      Affine.negY, zero_mul, sub_zero]
-    congr 1
-    ring
-  have haddX : curve25519.toWeierstrass.toAffine.addX u u
-      (curve25519.toWeierstrass.toAffine.slope u u v v) = (u ^ 2 - 1) ^ 2 / (4 * v ^ 2) := by
-    rw [weierstrass_addX, hslope]
-    have h2v : 2 * v ≠ 0 := mul_ne_zero h2 hv
-    rw [show (4 : Fp25519) * v ^ 2 = (2 * v) ^ 2 by ring]
-    field_simp [h2v]
-    linear_combination -(4 * (montgomeryA : Fp25519) + 8 * u) * heq
-  rw [Affine.Point.add_some (fun ⟨_, h⟩ => hne h)]
-  set u3 := curve25519.toWeierstrass.toAffine.addX u u
-    (curve25519.toWeierstrass.toAffine.slope u u v v)
-  set v3 := curve25519.toWeierstrass.toAffine.addY u u v
-    (curve25519.toWeierstrass.toAffine.slope u u v v)
-  have hns3 : curve25519.toWeierstrass.toAffine.Nonsingular u3 v3 :=
-    Affine.nonsingular_add (h₁ := hns) (h₂ := hns) (fun ⟨_, h⟩ => hne h)
-  change ofWeierstrass (Affine.Point.some u3 v3 hns3) = _
-  have hu3_eq : u3 = (u ^ 2 - 1) ^ 2 / (4 * v ^ 2) := haddX
-  by_cases hu_one : u = 1
-  · have hu3_zero : u3 = 0 := by
-      rw [hu3_eq, hu_one]
-      norm_num
-    simp only [ofWeierstrass, hu3_zero, hu, ↓reduceDIte]
-    have hvsq : v ^ 2 = (montgomeryA : Fp25519) + 2 := by
-      rw [heq, hu_one]
+    exact fun h => mul_ne_zero two_ne_zero_fp25519 hv (by linear_combination h)
+  have hns : curve25519.toWeierstrass.toAffine.Equation u v := toWeierstrass_equation_of_ne hy hx
+  by_cases hy0 : P.y = 0
+  · have hP2 : edAdd P P = order2Point := by
+      ext
+      · simp [edAdd, order2Point, hy0]
+      · simp only [edAdd, order2Point, hy0, mul_zero, zero_add, sub_zero, div_one]
+        rw [hy0] at heqP
+        linear_combination -heqP
+    rw [hP2, toWeierstrass_order2Point]
+    simp only [toWeierstrass, hy, hx, ↓reduceDIte, weierstrassOrder2]
+    rw [Affine.Point.add_some (fun ⟨_, h⟩ => hne h), Affine.Point.some.injEq]
+    have hu3_0 : curve25519.toWeierstrass.toAffine.addX u u
+        (curve25519.toWeierstrass.toAffine.slope u u v v) = 0 := by
+      rw [toWeierstrass_addX_double hns hv]
+      simp [u, hy0]
+    have hns3 := (Affine.nonsingular_add (h₁ := Affine.equation_iff_nonsingular.mp hns)
+      (h₂ := Affine.equation_iff_nonsingular.mp hns) (fun ⟨_, h⟩ => hne h)).1
+    exact ⟨hu3_0.symm, ((weierstrass_u_eq_zero_iff_v_eq_zero hns3).mp hu3_0).symm⟩
+  · have hx3_ne : (edAdd P P).x ≠ 0 := by
+      simp only [edAdd, show P.x * P.y + P.x * P.y = 2 * P.x * P.y by ring]
+      exact div_ne_zero (mul_ne_zero (mul_ne_zero two_ne_zero_fp25519 hx) hy0) hden.1
+    have hy3_ne : (edAdd P P).y ≠ 1 := fun h => by
+      have h1 : P.y * P.y + P.x * P.x = 2 - P.y ^ 2 + P.x ^ 2 :=
+        hd2 ▸ (div_eq_one_iff_eq hden.2).mp h
+      exact mul_ne_zero two_ne_zero_fp25519 h1my2 (by linear_combination -h1)
+    have hu3_eq : (1 + (edAdd P P).y) / (1 - (edAdd P P).y) = (1 + P.x ^ 2) / (1 - P.y ^ 2) := by
+      have hden2 : 2 - P.y ^ 2 + P.x ^ 2 ≠ 0 := hd2 ▸ hden.2
+      rw [div_eq_div_iff (sub_ne_zero.mpr hy3_ne.symm) h1my2]
+      simp only [edAdd, hd2]
+      field_simp [hden2]
       ring
-    ext
-    · simp [edAdd, hu_one, order2Point]
-    · simp only [edAdd, hu_one, order2Point, sub_self, zero_div, mul_zero, sub_zero,
-        zero_add, div_one]
-      field_simp [hv]
-      linear_combination -birationalC_sq - hvsq
-  · have hu3_ne : u3 ≠ 0 := by
-      rw [hu3_eq]
-      have hsq : u ^ 2 - 1 ≠ 0 := by
-        intro h
-        have hfac : (u - 1) * (u + 1) = 0 := by linear_combination h
-        rcases mul_eq_zero.mp hfac with h1 | h1
-        · exact hu_one (by linear_combination h1)
-        · exact hu1 h1
-      exact div_ne_zero (pow_ne_zero 2 hsq) (mul_ne_zero (by
-        rw [show (4 : Fp25519) = 2 * 2 by norm_num]
-        exact mul_ne_zero h2 h2) (pow_ne_zero 2 hv))
-    have hu3_p1 : u3 + 1 ≠ 0 := fun h =>
-      weierstrass_u_ne_neg_one hns3.1 (eq_neg_of_add_eq_zero_left h)
-    have hv3_ne : v3 ≠ 0 := weierstrass_v_ne_zero_of_u_ne_zero hns3.1 hu3_ne
-    have h4 : (4 : Fp25519) ≠ 0 := by
-      rw [show (4 : Fp25519) = 2 * 2 by norm_num]
-      exact mul_ne_zero h2 h2
-    have h8 : (8 : Fp25519) ≠ 0 := by
-      rw [show (8 : Fp25519) = 2 * 4 by norm_num]
-      exact mul_ne_zero h2 h4
-    have hv3_eq : v3 = -((3 * u ^ 2 + 2 * (montgomeryA : Fp25519) * u + 1) *
-        ((u ^ 2 - 1) ^ 2 - 4 * u * v ^ 2) + 8 * v ^ 4) / (8 * v ^ 3) := by
-      dsimp only [v3]
-      rw [weierstrass_addY]
-      change -(curve25519.toWeierstrass.toAffine.slope u u v v * (u3 - u) + v) = _
-      rw [hslope, hu3_eq]
-      field_simp [h2, h4, h8, hv]
-      ring
-    simp only [ofWeierstrass, hu3_ne, hu, ↓reduceDIte]
-    set P := ofWeierstrass (Affine.Point.some u v hns)
-    have hden1 := (denom_ne_zero P P).1
-    have hden2 := (denom_ne_zero P P).2
-    simp only [P, ofWeierstrass, hu, ↓reduceDIte] at hden1 hden2
-    have hA_d : d25519 = (2 - (montgomeryA : Fp25519)) / ((montgomeryA : Fp25519) + 2) :=
-      eq_div_of_mul_eq hA2 d25519_mul_add_two
-    have hCsq : (birationalC * u / v) * (birationalC * u / v) =
-        -((montgomeryA : Fp25519) + 2) * u ^ 2 / v ^ 2 := by
-      trans birationalC ^ 2 * u ^ 2 / v ^ 2
-      · ring
-      · rw [birationalC_sq]
-    have hC2 : d25519 * (birationalC * u / v) * (birationalC * u / v) =
-        -((2 - (montgomeryA : Fp25519)) * u ^ 2) / v ^ 2 := by
-      rw [mul_assoc, hCsq, hA_d]
-      field_simp [hv, hA2]
-    ext
-    · simp only [edAdd]
-      rw [div_eq_div_iff hv3_ne hden1, hu3_eq, hv3_eq, hC2]
-      field_simp [h4, h8, hv, hu1]
-      rw [show v ^ 4 = (v ^ 2) ^ 2 by ring, heq]
-      ring
-    · simp only [edAdd]
-      rw [div_eq_div_iff hu3_p1 hden2, hu3_eq, hC2, hCsq]
-      field_simp [h4, hv, hu1]
-      rw [heq]
-      ring
+    simp only [toWeierstrass, hy, hx, hy3_ne, hx3_ne, ↓reduceDIte]
+    rw [Affine.Point.add_some (fun ⟨_, h⟩ => hne h), Affine.Point.some.injEq]
+    have hX : (1 + (edAdd P P).y) / (1 - (edAdd P P).y) =
+        curve25519.toWeierstrass.toAffine.addX u u
+          (curve25519.toWeierstrass.toAffine.slope u u v v) := by
+      rw [hu3_eq, toWeierstrass_addX_double hns hv]
+      dsimp only [u, v]
+      field_simp [h1my, h1py, h1my2, hx, birationalC_ne_zero, four_ne_zero_fp25519]
+      linear_combination 4 * (1 - P.y ^ 2) * edCurve_birational P
+    refine ⟨hX, ?_⟩
+    rw [toWeierstrass_addY, ← hX, hu3_eq, toWeierstrass_slope_double hv]
+    have hden1 : P.y ^ 2 - P.x ^ 2 ≠ 0 := hd1 ▸ hden.1
+    have hA : (montgomeryA : Fp25519) = -birationalC ^ 2 - 2 := by linear_combination birationalC_sq
+    simp only [edAdd, hd1, hA, show P.x * P.y + P.x * P.y = 2 * P.x * P.y by ring]
+    have hD1 : 2 * v = 2 * birationalC * (1 + P.y) / (P.x * (1 - P.y)) := by
+      dsimp only [u, v]
+      field_simp [h1my, hx]
+    rw [hD1]
+    field_simp [h1my, h1py, h1my2, hx, hy0, birationalC_ne_zero, two_ne_zero_fp25519, hden1]
+    linear_combination (1 - P.y) *
+      (2 * P.y + 5 * P.y ^ 2 + 2 * P.y ^ 3 - P.x ^ 2 - 2 * P.x ^ 2 * P.y) * edCurve_birational P
 
-private lemma ofWeierstrass_add_ne {u₁ v₁ u₂ v₂ : Fp25519}
-    (h₁ : curve25519.toWeierstrass.toAffine.Nonsingular u₁ v₁)
-    (h₂ : curve25519.toWeierstrass.toAffine.Nonsingular u₂ v₂)
-    (hu₁ : u₁ ≠ 0) (hu₂ : u₂ ≠ 0) (hne : u₁ ≠ u₂) :
-    ofWeierstrass (Affine.Point.some u₁ v₁ h₁ + Affine.Point.some u₂ v₂ h₂) =
-      edAdd (ofWeierstrass (Affine.Point.some u₁ v₁ h₁))
-        (ofWeierstrass (Affine.Point.some u₂ v₂ h₂)) := by
-  have hv₁ : v₁ ≠ 0 := weierstrass_v_ne_zero_of_u_ne_zero h₁.1 hu₁
-  have hv₂ : v₂ ≠ 0 := weierstrass_v_ne_zero_of_u_ne_zero h₂.1 hu₂
-  have heq₁ : v₁ ^ 2 = u₁ ^ 3 + (montgomeryA : Fp25519) * u₁ ^ 2 + u₁ :=
-    (toWeierstrass_equation_iff u₁ v₁).mp h₁.1
-  have heq₂ : v₂ ^ 2 = u₂ ^ 3 + (montgomeryA : Fp25519) * u₂ ^ 2 + u₂ :=
-    (toWeierstrass_equation_iff u₂ v₂).mp h₂.1
-  have hu₁p : u₁ + 1 ≠ 0 := fun h =>
-    weierstrass_u_ne_neg_one h₁.1 (eq_neg_of_add_eq_zero_left h)
-  have hu₂p : u₂ + 1 ≠ 0 := fun h =>
-    weierstrass_u_ne_neg_one h₂.1 (eq_neg_of_add_eq_zero_left h)
-  have hA2 : (montgomeryA : Fp25519) + 2 ≠ 0 := fun h =>
-    birationalC_ne_zero (sq_eq_zero_iff.mp (by rw [birationalC_sq, h, neg_zero]))
-  have hA_d : d25519 = (2 - (montgomeryA : Fp25519)) / ((montgomeryA : Fp25519) + 2) :=
-    eq_div_of_mul_eq hA2 d25519_mul_add_two
-  have hdiff : u₂ - u₁ ≠ 0 := sub_ne_zero.mpr hne.symm
-  rw [Affine.Point.add_some (fun ⟨h, _⟩ => hne h)]
-  set lam := curve25519.toWeierstrass.toAffine.slope u₁ u₂ v₁ v₂
-  set u3 := curve25519.toWeierstrass.toAffine.addX u₁ u₂ lam
-  set v3 := curve25519.toWeierstrass.toAffine.addY u₁ u₂ v₁ lam
-  have hns3 : curve25519.toWeierstrass.toAffine.Nonsingular u3 v3 :=
-    Affine.nonsingular_add (h₁ := h₁) (h₂ := h₂) (fun ⟨h, _⟩ => hne h)
-  change ofWeierstrass (Affine.Point.some u3 v3 hns3) = _
-  have hlam : lam = (v₂ - v₁) / (u₂ - u₁) := by
-    dsimp only [lam]
-    rw [Affine.slope_of_X_ne hne]
-    field_simp [hdiff, sub_ne_zero.mpr hne]
-    ring
-  set S : Fp25519 := (u₁ + u₂) * (u₁ * u₂ + 1) + 2 * (montgomeryA : Fp25519) * u₁ * u₂
-  have hu3_mul : u3 * (u₂ - u₁) ^ 2 = S - 2 * v₁ * v₂ := by
-    dsimp only [u3, S]
-    rw [weierstrass_addX, hlam]
-    field_simp [hdiff]
-    linear_combination heq₁ + heq₂
-  by_cases hu3 : u3 = 0
-  · have hW : Affine.Point.some u₁ v₁ h₁ + Affine.Point.some u₂ v₂ h₂ = weierstrassOrder2 := by
-      rw [Affine.Point.add_some (fun ⟨h, _⟩ => hne h)]
-      have hv3 : v3 = 0 := (weierstrass_u_eq_zero_iff_v_eq_zero hns3.1).mp hu3
-      simp only [weierstrassOrder2, Affine.Point.some.injEq]
-      exact ⟨hu3, hv3⟩
-    have hW2 : Affine.Point.some u₂ v₂ h₂ =
-        weierstrassOrder2 + (-(Affine.Point.some u₁ v₁ h₁)) := by
-      calc Affine.Point.some u₂ v₂ h₂
-          = (Affine.Point.some u₁ v₁ h₁ + Affine.Point.some u₂ v₂ h₂) +
-              (-(Affine.Point.some u₁ v₁ h₁)) := by abel
-        _ = weierstrassOrder2 + (-(Affine.Point.some u₁ v₁ h₁)) := by rw [hW]
-    rw [hW2, ofWeierstrass_add_order2, ofWeierstrass_neg]
-    set P := ofWeierstrass (Affine.Point.some u₁ v₁ h₁)
-    change (if hu : u3 = 0 then order2Point else _) = edAdd P (edAdd order2Point (edNeg P))
-    simp only [hu3, ↓reduceDIte]
-    rw [edAdd_order2Point]
-    have hden := (denom_ne_zero P ⟨-(-P.x), -P.y, by simpa [Equation] using P.eq⟩).2
-    simp only [neg_neg] at hden
-    have heqP : -P.x ^ 2 + P.y ^ 2 = 1 + d25519 * P.x ^ 2 * P.y ^ 2 := P.eq
-    ext
-    · simp only [edAdd, edNeg, order2Point, neg_neg]
-      ring
-    · simp only [edAdd, edNeg, order2Point, neg_neg]
-      rw [eq_div_iff hden]
-      linear_combination heqP
-  · have hv3 : v3 ≠ 0 := weierstrass_v_ne_zero_of_u_ne_zero hns3.1 hu3
-    have hu3p : u3 + 1 ≠ 0 := fun h =>
-      weierstrass_u_ne_neg_one hns3.1 (eq_neg_of_add_eq_zero_left h)
-    have hv3_mul : v3 * (u₂ - u₁) ^ 3 =
-        ((S - u₁ * (u₂ - u₁) ^ 2) + 2 * (u₂ ^ 3 + (montgomeryA : Fp25519) * u₂ ^ 2 + u₂) -
-          (u₂ - u₁) ^ 3) * v₁ +
-        (-(S - u₁ * (u₂ - u₁) ^ 2) -
-          2 * (u₁ ^ 3 + (montgomeryA : Fp25519) * u₁ ^ 2 + u₁)) * v₂ := by
-      have hv3_raw : v3 * (u₂ - u₁) ^ 3 =
-          -((v₂ - v₁) * (u3 * (u₂ - u₁) ^ 2 - u₁ * (u₂ - u₁) ^ 2) + v₁ * (u₂ - u₁) ^ 3) := by
-        dsimp only [v3]
-        rw [weierstrass_addY]
-        change -(lam * (u3 - u₁) + v₁) * (u₂ - u₁) ^ 3 = _
-        rw [hlam]
-        field_simp [hdiff]
-      rw [hv3_raw, hu3_mul]
-      linear_combination 2 * v₁ * heq₂ - 2 * v₂ * heq₁
-    simp only [ofWeierstrass, hu3, hu₁, hu₂, ↓reduceDIte]
-    set P₁ := ofWeierstrass (Affine.Point.some u₁ v₁ h₁)
-    set P₂ := ofWeierstrass (Affine.Point.some u₂ v₂ h₂)
-    have hden1 := (denom_ne_zero P₁ P₂).1
-    have hden2 := (denom_ne_zero P₁ P₂).2
-    simp only [P₁, P₂, ofWeierstrass, hu₁, hu₂, ↓reduceDIte] at hden1 hden2
-    have hCsq : (birationalC * u₁ / v₁) * (birationalC * u₂ / v₂) =
-        -((montgomeryA : Fp25519) + 2) * u₁ * u₂ / (v₁ * v₂) := by
-      trans birationalC ^ 2 * u₁ * u₂ / (v₁ * v₂)
-      · ring
-      · rw [birationalC_sq]
-    have hC2 : d25519 * (birationalC * u₁ / v₁) * (birationalC * u₂ / v₂) =
-        -((2 - (montgomeryA : Fp25519)) * u₁ * u₂) / (v₁ * v₂) := by
-      rw [mul_assoc, hCsq, hA_d]
-      field_simp [hv₁, hv₂, hA2]
-    ext
-    · simp only [edAdd]
-      rw [div_eq_div_iff hv3 hden1, hC2]
-      apply mul_right_cancel₀ (pow_ne_zero 3 hdiff)
-      have hLHS : birationalC * u3 * (1 + -((2 - (montgomeryA : Fp25519)) * u₁ * u₂) / (v₁ * v₂) *
-          ((u₁ - 1) / (u₁ + 1)) * ((u₂ - 1) / (u₂ + 1))) * (u₂ - u₁) ^ 3 =
-          birationalC * ((u₂ - u₁) * (u3 * (u₂ - u₁) ^ 2)) *
-          ((v₁ * v₂ * (u₁ + 1) * (u₂ + 1) -
-            (2 - (montgomeryA : Fp25519)) * u₁ * u₂ * (u₁ - 1) * (u₂ - 1)) /
-            (v₁ * v₂ * (u₁ + 1) * (u₂ + 1))) := by
-        field_simp [hv₁, hv₂, hu₁p, hu₂p]
-        ring
-      have hRHS : (birationalC * u₁ / v₁ * ((u₂ - 1) / (u₂ + 1)) +
-          birationalC * u₂ / v₂ * ((u₁ - 1) / (u₁ + 1))) * v3 * (u₂ - u₁) ^ 3 =
-          birationalC * (u₁ * (u₂ - 1) * (u₁ + 1) * v₂ + u₂ * (u₁ - 1) * (u₂ + 1) * v₁) *
-          (v3 * (u₂ - u₁) ^ 3) / (v₁ * v₂ * (u₁ + 1) * (u₂ + 1)) := by
-        field_simp [hv₁, hv₂, hu₁p, hu₂p]
-      rw [hLHS, hRHS, hu3_mul, hv3_mul]
-      field_simp [hv₁, hv₂, hu₁p, hu₂p]
-      set f₁ := u₁ ^ 3 + (montgomeryA : Fp25519) * u₁ ^ 2 + u₁
-      set f₂ := u₂ ^ 3 + (montgomeryA : Fp25519) * u₂ ^ 2 + u₂
-      have hv12 : (v₁ * v₂) ^ 2 = f₁ * f₂ := by rw [mul_pow, heq₁, heq₂]
-      have hid : (u₂ - u₁) * (S - 2 * v₁ * v₂) *
-            (v₁ * v₂ * (u₁ + 1) * (u₂ + 1) -
-              (2 - (montgomeryA : Fp25519)) * u₁ * u₂ * (u₁ - 1) * (u₂ - 1)) =
-          (u₁ * (u₂ - 1) * (u₁ + 1) * v₂ + u₂ * (u₁ - 1) * (u₂ + 1) * v₁) *
-            (((S - u₁ * (u₂ - u₁) ^ 2) + 2 * f₂ - (u₂ - u₁) ^ 3) * v₁ +
-              (-(S - u₁ * (u₂ - u₁) ^ 2) - 2 * f₁) * v₂) := by
-        have hdiff_eq :
-            (u₂ - u₁) * (S - 2 * v₁ * v₂) *
-              (v₁ * v₂ * (u₁ + 1) * (u₂ + 1) -
-                (2 - (montgomeryA : Fp25519)) * u₁ * u₂ * (u₁ - 1) * (u₂ - 1)) -
-            (u₁ * (u₂ - 1) * (u₁ + 1) * v₂ + u₂ * (u₁ - 1) * (u₂ + 1) * v₁) *
-              (((S - u₁ * (u₂ - u₁) ^ 2) + 2 * f₂ - (u₂ - u₁) ^ 3) * v₁ +
-                (-(S - u₁ * (u₂ - u₁) ^ 2) - 2 * f₁) * v₂) =
-            -(u₂ * (u₁ - 1) * (u₂ + 1) * ((S - u₁ * (u₂ - u₁) ^ 2) + 2 * f₂ - (u₂ - u₁) ^ 3) *
-                (v₁ ^ 2 - f₁) +
-              u₁ * (u₂ - 1) * (u₁ + 1) * (-(S - u₁ * (u₂ - u₁) ^ 2) - 2 * f₁) * (v₂ ^ 2 - f₂) +
-              2 * (u₂ - u₁) * (u₁ + 1) * (u₂ + 1) * ((v₁ * v₂) ^ 2 - f₁ * f₂)) := by
-          dsimp [S, f₁, f₂]
-          ring
-        rw [heq₁, heq₂, hv12] at hdiff_eq
-        linear_combination hdiff_eq
-      linear_combination birationalC * hid
-    · simp only [edAdd]
-      rw [div_eq_div_iff hu3p hden2, hC2, hCsq]
-      apply mul_right_cancel₀ (pow_ne_zero 2 hdiff)
-      set N : Fp25519 :=
-        2 * ((u3 * (u₂ - u₁) ^ 2) *
-          (v₁ * v₂ * (u₁ + u₂) + u₁ * u₂ * (2 * (u₁ * u₂ + 1) +
-            (montgomeryA : Fp25519) * (u₁ + u₂))) -
-          (v₁ * v₂ * (u₁ * u₂ + 1) - u₁ * u₂ * ((montgomeryA : Fp25519) * (u₁ * u₂ + 1) +
-            2 * (u₁ + u₂))) * (u₂ - u₁) ^ 2)
-      have hsub : ((u3 - 1) * (1 - -((2 - (montgomeryA : Fp25519)) * u₁ * u₂) / (v₁ * v₂) *
-            ((u₁ - 1) / (u₁ + 1)) * ((u₂ - 1) / (u₂ + 1))) -
-          ((u₁ - 1) / (u₁ + 1) * ((u₂ - 1) / (u₂ + 1)) +
-            -((montgomeryA : Fp25519) + 2) * u₁ * u₂ / (v₁ * v₂)) * (u3 + 1)) * (u₂ - u₁) ^ 2 =
-          N / (v₁ * v₂ * (u₁ + 1) * (u₂ + 1)) := by
-        dsimp only [N]
-        field_simp [hv₁, hv₂, hu₁p, hu₂p]
-        ring
-      have hN0 : N = 0 := by
-        dsimp only [N]
-        rw [hu3_mul]
-        set f₁ := u₁ ^ 3 + (montgomeryA : Fp25519) * u₁ ^ 2 + u₁
-        set f₂ := u₂ ^ 3 + (montgomeryA : Fp25519) * u₂ ^ 2 + u₂
-        have hv12 : (v₁ * v₂) ^ 2 = f₁ * f₂ := by rw [mul_pow, heq₁, heq₂]
-        have hpoly : (S - 2 * v₁ * v₂) *
-              (v₁ * v₂ * (u₁ + u₂) + u₁ * u₂ * (2 * (u₁ * u₂ + 1) +
-                (montgomeryA : Fp25519) * (u₁ + u₂))) -
-            (v₁ * v₂ * (u₁ * u₂ + 1) - u₁ * u₂ * ((montgomeryA : Fp25519) * (u₁ * u₂ + 1) +
-              2 * (u₁ + u₂))) * (u₂ - u₁) ^ 2 =
-            -2 * (u₁ + u₂) * ((v₁ * v₂) ^ 2 - f₁ * f₂) := by
-              dsimp [S, f₁, f₂]
-              ring
-        rw [hpoly, hv12, sub_self, mul_zero, mul_zero]
-      rw [hN0, zero_div] at hsub
-      linear_combination hsub
-
-/-- `ofWeierstrass` preserves addition across all pairs of points. -/
-theorem ofWeierstrass_add (W₁ W₂ : curve25519.toWeierstrass.toAffine.Point) :
-    ofWeierstrass (W₁ + W₂) = edAdd (ofWeierstrass W₁) (ofWeierstrass W₂) := by
-  cases W₁ with
-  | zero =>
-    change ofWeierstrass (0 + W₂) = edAdd edZero (ofWeierstrass W₂)
-    rw [zero_add, edAdd_zero_left]
-  | some u₁ v₁ h₁ =>
-    cases W₂ with
-    | zero =>
-      change ofWeierstrass (Affine.Point.some u₁ v₁ h₁ + 0) =
-        edAdd (ofWeierstrass (Affine.Point.some u₁ v₁ h₁)) edZero
-      rw [add_zero, edAdd_zero_right]
-    | some u₂ v₂ h₂ =>
-      by_cases hu₁ : u₁ = 0
-      · have hv₁ : v₁ = 0 := (weierstrass_u_eq_zero_iff_v_eq_zero h₁.1).mp hu₁
-        subst hu₁ hv₁
-        exact ofWeierstrass_add_order2 (.some u₂ v₂ h₂)
-      · by_cases hu₂ : u₂ = 0
-        · have hv₂ : v₂ = 0 := (weierstrass_u_eq_zero_iff_v_eq_zero h₂.1).mp hu₂
-          subst hu₂ hv₂
-          rw [add_comm, edAdd_comm]
-          exact ofWeierstrass_add_order2 (.some u₁ v₁ h₁)
-        · by_cases hu12 : u₁ = u₂
-          · subst hu12
-            have heq₁ := (toWeierstrass_equation_iff u₁ v₁).mp h₁.1
-            have heq₂ := (toWeierstrass_equation_iff u₁ v₂).mp h₂.1
-            have hfac : (v₂ - v₁) * (v₂ + v₁) = 0 := by linear_combination heq₂ - heq₁
-            rcases mul_eq_zero.mp hfac with hv | hv
-            · have hv' : v₂ = v₁ := by linear_combination hv
-              subst hv'
-              exact ofWeierstrass_double h₁ hu₁
-            · have hv' : v₂ = -v₁ := by linear_combination hv
-              subst hv'
-              have hneg : Affine.Point.some u₁ (-v₁) h₂ = -(Affine.Point.some u₁ v₁ h₁) := by
-                rw [Affine.Point.neg_some]
-                simp only [toWeierstrass_negY]
-              rw [hneg, add_neg_cancel, ofWeierstrass_neg, edAdd_comm, edAdd_neg_left]
-              rfl
-          · exact ofWeierstrass_add_ne h₁ h₂ hu₁ hu₂ hu12
-
-/-- `toWeierstrass` preserves addition across all pairs of points. -/
-theorem toWeierstrass_add (P Q : Ed25519Point) :
+private lemma toWeierstrass_add (P Q : Ed25519Point) :
     toWeierstrass (edAdd P Q) = toWeierstrass P + toWeierstrass Q := by
-  have h := ofWeierstrass_add (toWeierstrass P) (toWeierstrass Q)
-  rw [ofWeierstrass_toWeierstrass, ofWeierstrass_toWeierstrass] at h
-  rw [← h, toWeierstrass_ofWeierstrass]
+  rcases eq_or_ne P.x 0 with hPx | hPx
+  · rcases (ed_x_eq_zero_iff P).mp hPx with hPy | hPy
+    · rw [(Ed25519Point.ext hPx hPy : P = edZero), edAdd_zero_left, toWeierstrass_zero, zero_add]
+    · rw [(Ed25519Point.ext hPx hPy : P = order2Point), toWeierstrass_order2Point,
+        toWeierstrass_add_order2]
+  rcases eq_or_ne Q.x 0 with hQx | hQx
+  · rcases (ed_x_eq_zero_iff Q).mp hQx with hQy | hQy
+    · rw [(Ed25519Point.ext hQx hQy : Q = edZero), edAdd_zero_right, toWeierstrass_zero, add_zero]
+    · rw [(Ed25519Point.ext hQx hQy : Q = order2Point), edAdd_comm, toWeierstrass_order2Point,
+        add_comm, toWeierstrass_add_order2]
+  have hPy : P.y ≠ 1 := fun h => hPx ((ed_x_eq_zero_iff P).mpr (Or.inl h))
+  have hQy : Q.y ≠ 1 := fun h => hQx ((ed_x_eq_zero_iff Q).mpr (Or.inl h))
+  have hPeq : -P.x ^ 2 + P.y ^ 2 = 1 + d25519 * P.x ^ 2 * P.y ^ 2 := P.eq
+  have hQeq : -Q.x ^ 2 + Q.y ^ 2 = 1 + d25519 * Q.x ^ 2 * Q.y ^ 2 := Q.eq
+  by_cases hy2 : Q.y ^ 2 = P.y ^ 2
+  · have hx2 : Q.x ^ 2 = P.x ^ 2 := sub_eq_zero.mp ((mul_eq_zero.mp
+      (by linear_combination -hQeq + hPeq + (1 - d25519 * Q.x ^ 2) * hy2 :
+        (d25519 * P.y ^ 2 + 1) * (Q.x ^ 2 - P.x ^ 2) = 0)).resolve_left
+      (d25519_mul_sq_add_one_ne_zero P.y))
+    rcases sq_eq_sq_iff_eq_or_eq_neg.mp hy2 with hy | hy <;>
+      rcases sq_eq_sq_iff_eq_or_eq_neg.mp hx2 with hx | hx
+    · rw [(Ed25519Point.ext hx hy : Q = P)]
+      exact toWeierstrass_double hPy hPx
+    · rw [(Ed25519Point.ext hx hy : Q = edNeg P), edAdd_comm, edAdd_neg_left, toWeierstrass_neg,
+        add_neg_cancel, toWeierstrass_zero]
+    · rw [(by ext <;> simp [edAdd_order2Point, edNeg, hx, hy] : Q = edAdd order2Point (edNeg P)),
+        edAdd_order2Point_assoc, edAdd_comm P (edNeg P), edAdd_neg_left, edAdd_zero_right,
+        toWeierstrass_add_order2, toWeierstrass_neg, toWeierstrass_order2Point]
+      abel
+    · rw [(by ext <;> simp [edAdd_order2Point, hx, hy] : Q = edAdd order2Point P),
+        edAdd_order2Point_assoc, toWeierstrass_add_order2, toWeierstrass_add_order2,
+        toWeierstrass_double hPy hPx]
+      abel
+  · have h1my1 : 1 - P.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hPy)
+    have h1my2 : 1 - Q.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hQy)
+    have hy_ne : Q.y - P.y ≠ 0 := fun h => hy2 (by rw [sub_eq_zero.mp h])
+    have hxy_sq_ne : P.x ^ 2 * Q.y ^ 2 ≠ Q.x ^ 2 * P.y ^ 2 := fun hsq =>
+      hy2 (sub_eq_zero.mp ((mul_eq_zero.mp ((mul_eq_zero.mp
+        (by linear_combination P.y ^ 2 * (Q.x ^ 2 * hPeq - P.x ^ 2 * hQeq) - (1 - P.y ^ 2) * hsq :
+          P.x ^ 2 * (P.y ^ 2 - Q.y ^ 2) * (1 - d25519 * (Q.x * P.y) ^ 2) = 0)).resolve_right
+        (one_sub_d25519_mul_sq_ne_zero (Q.x * P.y)))).resolve_left (pow_ne_zero 2 hPx))).symm
+    have hxy_sub_ne : P.x * Q.y - Q.x * P.y ≠ 0 := fun h =>
+      hxy_sq_ne (by linear_combination (P.x * Q.y + Q.x * P.y) * h)
+    have hxy_add_ne : P.x * Q.y + Q.x * P.y ≠ 0 := fun h =>
+      hxy_sq_ne (by linear_combination (P.x * Q.y - Q.x * P.y) * h)
+    have hx_add_ne : P.x + Q.x ≠ 0 := fun h => hy2 (sub_eq_zero.mp ((mul_eq_zero.mp
+      (by linear_combination hQeq - hPeq + (1 + d25519 * Q.y ^ 2) * (Q.x - P.x) * h :
+        (1 - d25519 * P.x ^ 2) * (Q.y ^ 2 - P.y ^ 2) = 0)).resolve_left
+      (one_sub_d25519_mul_sq_ne_zero P.x)))
+    have hden := denom_ne_zero P Q
+    have hy3_eq : (edAdd P Q).y = (P.x * P.y - Q.x * Q.y) / (P.x * Q.y - Q.x * P.y) := by
+      rw [edAdd, div_eq_div_iff hden.2 hxy_sub_ne]
+      linear_combination P.x * P.y * hQeq - Q.x * Q.y * hPeq
+    have hy3_ne : (edAdd P Q).y ≠ 1 := fun h =>
+      mul_ne_zero hx_add_ne hy_ne
+        (by linear_combination -((div_eq_one_iff_eq hxy_sub_ne).mp (hy3_eq ▸ h)))
+    have hx3_ne : (edAdd P Q).x ≠ 0 := div_ne_zero hxy_add_ne hden.1
+    have hu3_eq : (1 + (edAdd P Q).y) / (1 - (edAdd P Q).y) =
+        ((P.x - Q.x) * (P.y + Q.y)) / ((P.x + Q.x) * (Q.y - P.y)) := by
+      rw [hy3_eq, one_add_div hxy_sub_ne, one_sub_div hxy_sub_ne,
+        div_div_div_cancel_right₀ hxy_sub_ne]
+      congr 1 <;> ring
+    set u₁ := (1 + P.y) / (1 - P.y)
+    set u₂ := (1 + Q.y) / (1 - Q.y)
+    set v₁ := birationalC * u₁ / P.x
+    set v₂ := birationalC * u₂ / Q.x
+    have hdiff_u : u₂ - u₁ = 2 * (Q.y - P.y) / ((1 - P.y) * (1 - Q.y)) := by
+      dsimp only [u₁, u₂]
+      field_simp [h1my1, h1my2]
+      ring
+    have hu12 : u₁ ≠ u₂ := fun h =>
+      (div_eq_zero_iff.mp (hdiff_u ▸ sub_eq_zero.mpr h.symm)).elim
+        (mul_ne_zero two_ne_zero_fp25519 hy_ne) (mul_ne_zero h1my1 h1my2)
+    simp only [toWeierstrass, hPy, hPx, hQy, hQx, hy3_ne, hx3_ne, ↓reduceDIte]
+    rw [Affine.Point.add_some (fun ⟨h, _⟩ => hu12 h), Affine.Point.some.injEq]
+    have hX : (1 + (edAdd P Q).y) / (1 - (edAdd P Q).y) =
+        curve25519.toWeierstrass.toAffine.addX u₁ u₂
+          (curve25519.toWeierstrass.toAffine.slope u₁ u₂ v₁ v₂) := by
+      rw [hu3_eq, toWeierstrass_addX, toWeierstrass_slope_of_ne hu12, hdiff_u,
+        (by linear_combination birationalC_sq : (montgomeryA : Fp25519) = -birationalC ^ 2 - 2)]
+      dsimp only [u₁, u₂, v₁, v₂]
+      field_simp [h1my1, h1my2, hPx, hQx, hx_add_ne, hy_ne, two_ne_zero_fp25519]
+      linear_combination
+        Q.x ^ 2 * (1 - Q.y) ^ 2 * (P.x * (1 - 3 * P.y + 3 * Q.y - P.y * Q.y) -
+          Q.x * (1 + P.y) * (1 - Q.y)) * edCurve_birational P +
+        P.x ^ 2 * (1 - P.y) ^ 2 * (Q.x * (1 - 3 * Q.y + 3 * P.y - P.y * Q.y) -
+          P.x * (1 + Q.y) * (1 - P.y)) * edCurve_birational Q
+    refine ⟨hX, ?_⟩
+    rw [toWeierstrass_addY, ← hX, hu3_eq, toWeierstrass_slope_of_ne hu12, hdiff_u]
+    dsimp only [edAdd, u₁, u₂, v₁, v₂]
+    field_simp [h1my1, h1my2, hPx, hQx, hx_add_ne, hy_ne, hxy_add_ne, hden.1, two_ne_zero_fp25519]
+    linear_combination 2 * birationalC * (1 - P.y) * (P.x - Q.x) * P.y * Q.y *
+      (Q.x ^ 2 * hPeq - P.x ^ 2 * hQeq)
 
-/-- Associativity of `edAdd`. -/
-theorem edAdd_assoc (P Q R : Ed25519Point) :
-    edAdd (edAdd P Q) R = edAdd P (edAdd Q R) :=
-  toWeierstrassEquiv.injective (by
-    change toWeierstrass (edAdd (edAdd P Q) R) = toWeierstrass (edAdd P (edAdd Q R))
-    simp only [toWeierstrass_add, add_assoc])
+private lemma edAdd_assoc (P Q R : Ed25519Point) :
+    edAdd (edAdd P Q) R = edAdd P (edAdd Q R) := by
+  have h : toWeierstrass (edAdd (edAdd P Q) R) = toWeierstrass (edAdd P (edAdd Q R)) := by
+    simp only [toWeierstrass_add, add_assoc]
+  simpa only [ofWeierstrass_toWeierstrass] using congrArg ofWeierstrass h
 
 /-- Complete `AddCommGroup` structure on `Ed25519Point` using the unified twisted Edwards
-addition law (`0 = (0, 1)`, `-P = (-P.x, P.y)`, `P + Q = edAdd P Q`). -/
+addition law (`0 = (0, 1)`, `-P = (-P.x, P.y)`). -/
 instance instAddCommGroupEd25519Point : AddCommGroup Ed25519Point where
-  zero := edZero
-  neg := edNeg
-  add := edAdd
-  add_assoc := edAdd_assoc
-  zero_add := edAdd_zero_left
-  add_zero := edAdd_zero_right
-  neg_add_cancel := edAdd_neg_left
-  add_comm := edAdd_comm
-  nsmul := @nsmulRec _ ⟨edZero⟩ ⟨edAdd⟩
-  zsmul := @zsmulRec _ ⟨edZero⟩ ⟨edAdd⟩ ⟨edNeg⟩ (@nsmulRec _ ⟨edZero⟩ ⟨edAdd⟩)
+  zero := ⟨0, 1, by simp [Equation]⟩
+  neg P := ⟨-P.x, P.y, by simpa [Equation] using P.eq⟩
+  add P Q :=
+    ⟨(P.x * Q.y + Q.x * P.y) / (1 + d25519 * P.x * Q.x * P.y * Q.y),
+      (P.y * Q.y + P.x * Q.x) / (1 - d25519 * P.x * Q.x * P.y * Q.y), by exact (edAdd P Q).eq⟩
+  add_assoc := by exact edAdd_assoc
+  zero_add := by exact edAdd_zero_left
+  add_zero := by exact edAdd_zero_right
+  neg_add_cancel := by exact edAdd_neg_left
+  add_comm := by exact edAdd_comm
+  nsmul := @nsmulRec _ ⟨⟨0, 1, by simp [Equation]⟩⟩
+    ⟨fun P Q => ⟨(P.x * Q.y + Q.x * P.y) / (1 + d25519 * P.x * Q.x * P.y * Q.y),
+      (P.y * Q.y + P.x * Q.x) / (1 - d25519 * P.x * Q.x * P.y * Q.y), by exact (edAdd P Q).eq⟩⟩
+  zsmul := @zsmulRec _ ⟨⟨0, 1, by simp [Equation]⟩⟩
+    ⟨fun P Q => ⟨(P.x * Q.y + Q.x * P.y) / (1 + d25519 * P.x * Q.x * P.y * Q.y),
+      (P.y * Q.y + P.x * Q.x) / (1 - d25519 * P.x * Q.x * P.y * Q.y), by exact (edAdd P Q).eq⟩⟩
+    ⟨fun P => ⟨-P.x, P.y, by simpa [Equation] using P.eq⟩⟩
+    (@nsmulRec _ ⟨⟨0, 1, by simp [Equation]⟩⟩
+      ⟨fun P Q => ⟨(P.x * Q.y + Q.x * P.y) / (1 + d25519 * P.x * Q.x * P.y * Q.y),
+        (P.y * Q.y + P.x * Q.x) / (1 - d25519 * P.x * Q.x * P.y * Q.y), by exact (edAdd P Q).eq⟩⟩)
+
+/-- `toUntwistedEquiv` preserves addition. -/
+theorem toUntwistedEquiv_add (P Q : Ed25519Point) :
+    toUntwistedEquiv (P + Q) =
+      untwistedEdwards25519.add not_isSquare_neg_d25519
+        (toUntwistedEquiv P) (toUntwistedEquiv Q) := by
+  ext
+  · exact (untwisted_add_x P Q).symm
+  · exact (untwisted_add_y P Q).symm
 
 /-- The `x`-coordinate of `0 : Ed25519Point` is `0`. -/
 @[simp, scoped grind =] theorem zero_x : (0 : Ed25519Point).x = 0 := rfl
@@ -1024,8 +814,15 @@ instance instAddCommGroupEd25519Point : AddCommGroup Ed25519Point where
 `Ed25519Point ≃+ curve25519.toWeierstrass.toAffine.Point`. -/
 @[expose] def toWeierstrassAddEquiv :
     Ed25519Point ≃+ curve25519.toWeierstrass.toAffine.Point where
-  toEquiv := toWeierstrassEquiv
-  map_add' := toWeierstrass_add
+  toFun := toWeierstrass
+  invFun := ofWeierstrass
+  left_inv := by exact ofWeierstrass_toWeierstrass
+  right_inv := by exact toWeierstrass_ofWeierstrass
+  map_add' := by exact toWeierstrass_add
+
+/-- `Ed25519Point` is finite. -/
+instance instFiniteEd25519Point : Finite Ed25519Point :=
+  Finite.of_equiv _ toWeierstrassAddEquiv.toEquiv.symm
 
 /-! ### RFC 8032 Section 5.1.4 extended homogeneous coordinates -/
 

@@ -94,29 +94,25 @@ theorem neg_one_sub_d25519_ne_zero : (-1 : Fp25519) - d25519 ≠ 0 := fun h => b
 /-- `0` is non-negative (`isNeg 0 = false`). -/
 @[simp, scoped grind =] theorem isNeg_zero : isNeg 0 = false := by simp [isNeg]
 
+/-- For a canonical representative `n < p25519`, `isNeg (n : Fp25519)` is `n % 2 == 1`. -/
+@[simp, scoped grind =] theorem isNeg_natCast_of_lt {n : ℕ} (hn : n < p25519) :
+    isNeg (n : Fp25519) = (n % 2 == 1) := by
+  simp only [isNeg, ZMod.val_natCast, Nat.mod_eq_of_lt hn]
+
 /-- Negation flips `isNeg` for every nonzero field element. -/
 theorem isNeg_neg {a : Fp25519} (ha : a ≠ 0) : isNeg (-a) = !isNeg a := by
-  have hval : (-a).val = p25519 - a.val := by
-    rw [ZMod.neg_val]
-    simp [ha]
-  have hlt : a.val < p25519 := a.val_lt
-  have hodd : p25519 % 2 = 1 := p25519_odd
-  simp only [isNeg, hval]
-  have hpar : (p25519 - a.val) % 2 = 1 - a.val % 2 := by omega
-  rw [hpar]
+  simp only [isNeg, neg_val_parity_fp25519 ha]
   have hmod2 : a.val % 2 < 2 := Nat.mod_lt _ (by decide)
   interval_cases a.val % 2 <;> decide
 
 /-- Two non-negative field elements with equal squares are equal. -/
 theorem eq_of_sq_eq_of_isNeg_false {a b : Fp25519} (hsq : a ^ 2 = b ^ 2)
     (ha : isNeg a = false) (hb : isNeg b = false) : a = b := by
-  have hfac : (a - b) * (a + b) = 0 := by linear_combination hsq
-  rcases mul_eq_zero.mp hfac with h | h
-  · linear_combination h
-  · have hneg : a = -b := by linear_combination h
-    by_cases hb0 : b = 0
-    · rw [hneg, hb0, neg_zero]
-    · rw [hneg, isNeg_neg hb0, hb] at ha
+  rcases sq_eq_sq_iff_eq_or_eq_neg.mp hsq with rfl | rfl
+  · rfl
+  · by_cases hb0 : b = 0
+    · simp [hb0]
+    · rw [isNeg_neg hb0, hb] at ha
       exact absurd ha (by decide)
 
 /-- Non-negative field representative `CT_ABS(a)` modulo `p25519`. -/
@@ -136,11 +132,7 @@ theorem fpAbsNat_lt (a : ℕ) : fpAbsNat a < p25519 := by
   dsimp only [fpAbsNat]
   split_ifs with h
   · have hlt : a % p25519 < p25519 := Nat.mod_lt a p25519_prime.pos
-    have hne : a % p25519 ≠ 0 := by omega
-    have hsub : fpSub 0 (a % p25519) = p25519 - a % p25519 := by
-      unfold fpSub
-      rw [Nat.zero_mod, Nat.zero_add, Nat.mod_eq_of_lt hlt, Nat.mod_eq_of_lt (by omega)]
-    rw [hsub]
+    rw [fpSub_zero_val hlt (by omega)]
     have hodd : p25519 % 2 = 1 := p25519_odd
     omega
   · omega
@@ -148,7 +140,7 @@ theorem fpAbsNat_lt (a : ℕ) : fpAbsNat a < p25519 := by
 /-- Casting `fpAbsNat a` to `Fp25519` gives a non-negative element (`isNeg = false`). -/
 @[simp, scoped grind =] theorem isNeg_natCast_fpAbsNat (a : ℕ) :
     isNeg (fpAbsNat a : Fp25519) = false := by
-  simp only [isNeg, ZMod.val_natCast, Nat.mod_eq_of_lt (fpAbsNat_lt a), fpAbsNat_mod_two]
+  simp only [isNeg_natCast_of_lt (fpAbsNat_lt a), fpAbsNat_mod_two]
   decide
 
 /-- `(fpAbsNat a : Fp25519) ^ 2 = (a : Fp25519) ^ 2`. -/
@@ -216,151 +208,93 @@ theorem sqrtRatioM1Nat_spec_nonzero {u v : ℕ} (hu : (u : Fp25519) ≠ 0) (hv :
   set v7 := fpMul (fpMul v3 v3) vMod
   set r := fpMul (fpMul uMod v3) (fpPow (fpMul uMod v7) decodeExp)
   set check := fpMul vMod (fpSq r)
-  have hu_eq : (uMod : Fp25519) = (u : Fp25519) := ZMod.natCast_mod u p25519
-  have hv_eq : (vMod : Fp25519) = (v : Fp25519) := ZMod.natCast_mod v p25519
-  have hv3_eq : (v3 : Fp25519) = (v : Fp25519) ^ 3 := by
-    simp only [v3, natCast_fpMul, natCast_fpSq, hv_eq]
-    ring
-  have hv7_eq : (v7 : Fp25519) = (v : Fp25519) ^ 7 := by
-    simp only [v7, natCast_fpMul, hv3_eq, hv_eq]
-    ring
   set U : Fp25519 := (u : Fp25519)
   set V : Fp25519 := (v : Fp25519)
   set e4 := (p25519 - 1) / 4
   set c : Fp25519 := (U * V ^ 7) ^ e4
+  have hu_eq : (uMod : Fp25519) = U := ZMod.natCast_mod u p25519
+  have hv_eq : (vMod : Fp25519) = V := ZMod.natCast_mod v p25519
+  have hv3_eq : (v3 : Fp25519) = V ^ 3 := by
+    simp only [v3, natCast_fpMul, natCast_fpSq, hv_eq]; ring
+  have hv7_eq : (v7 : Fp25519) = V ^ 7 := by
+    simp only [v7, natCast_fpMul, hv3_eq, hv_eq]; ring
   have hcheck_cast : (check : Fp25519) = U * c := by
-    have hexp : 2 * decodeExp + 1 = e4 := by decide
-    simp only [check, r, natCast_fpMul, natCast_fpSq, natCast_fpPow, hu_eq, hv_eq, hv3_eq, hv7_eq]
-    calc V * (U * V ^ 3 * (U * V ^ 7) ^ decodeExp) ^ 2
-        = U * ((U * V ^ 7) ^ (2 * decodeExp + 1)) := by
-            conv_rhs => rw [pow_succ, pow_mul]
-            ring
-      _ = U * c := by rw [hexp]
-  have hUV7_ne : U * V ^ 7 ≠ 0 := mul_ne_zero hu (pow_ne_zero 7 hv)
-  have hc4 : c ^ 4 = 1 := by
+    simpa only [check, r, natCast_fpMul, natCast_fpSq, natCast_fpPow, hu_eq, hv_eq, hv3_eq,
+      hv7_eq] using sqrtRatioCand_mul_sq U V
+  have hvr2 : V * (r : Fp25519) ^ 2 = U * c := by
+    simpa only [check, natCast_fpMul, natCast_fpSq, hv_eq] using hcheck_cast
+  have hc2 : c ^ 2 = 1 ∨ c ^ 2 = -1 := sq_eq_one_iff.mp (by
     dsimp only [c]
-    rw [← pow_mul, show e4 * 4 = p25519 - 1 by decide]
-    exact ZMod.pow_card_sub_one_eq_one hUV7_ne
-  have hroots : c = 1 ∨ c = -1 ∨ c = sqrtMinusOne ∨ c = -sqrtMinusOne := by
-    have hfac : (c - 1) * (c + 1) * (c - sqrtMinusOne) * (c + sqrtMinusOne) = 0 := by
-      linear_combination hc4 - c ^ 2 * sqrtMinusOne_sq + sqrtMinusOne_sq
-    rcases mul_eq_zero.mp hfac with h123 | h4
-    · rcases mul_eq_zero.mp h123 with h12 | h3
-      · rcases mul_eq_zero.mp h12 with h1 | h2
-        · left
-          linear_combination h1
-        · right
-          left
-          linear_combination h2
-      · right
-        right
-        left
-        linear_combination h3
-    · right
-      right
-      right
-      linear_combination h4
+    rw [← pow_mul, ← pow_mul, show e4 * (2 * 2) = p25519 - 1 by decide]
+    exact ZMod.pow_card_sub_one_eq_one (mul_ne_zero hu (pow_ne_zero 7 hv)))
   have hcheck_eq_iff : ∀ (w : ℕ), w < p25519 →
-      ((check == w) = true ↔ (check : Fp25519) = (w : Fp25519)) := by
-    intro w hw
+      ((check == w) = true ↔ (check : Fp25519) = (w : Fp25519)) := fun w hw => by
     rw [beq_iff_eq, natCast_fp25519_eq_iff, Nat.mod_eq_of_lt (fpMul_lt _ _), Nat.mod_eq_of_lt hw]
   have h1 : (check == uMod) = true ↔ c = 1 := by
-    rw [hcheck_eq_iff uMod (Nat.mod_lt _ p25519_prime.pos), hcheck_cast, hu_eq]
-    constructor
-    · intro h
-      exact mul_left_cancel₀ hu (by rw [h, mul_one])
-    · intro h
-      rw [h, mul_one]
+    rw [hcheck_eq_iff uMod (Nat.mod_lt _ p25519_prime.pos), hcheck_cast, hu_eq, mul_eq_left₀ hu]
   have h2 : (check == fpSub 0 uMod) = true ↔ c = -1 := by
     rw [hcheck_eq_iff (fpSub 0 uMod) (fpSub_lt _ _), hcheck_cast, natCast_fpSub, Nat.cast_zero,
-      zero_sub, hu_eq]
-    constructor
-    · intro h
-      exact mul_left_cancel₀ hu (by rw [h, mul_neg_one])
-    · intro h
-      rw [h, mul_neg_one]
+      zero_sub, hu_eq, show -U = U * -1 by ring, mul_right_inj' hu]
   have h3 : (check == fpMul (fpSub 0 uMod) sqrtMinusOneNat) = true ↔ c = -sqrtMinusOne := by
     rw [hcheck_eq_iff _ (fpMul_lt _ _), hcheck_cast, natCast_fpMul, natCast_fpSub, Nat.cast_zero,
       zero_sub, hu_eq]
     change U * c = -U * sqrtMinusOne ↔ c = -sqrtMinusOne
-    constructor
-    · intro h
-      exact mul_left_cancel₀ hu (by linear_combination h)
-    · intro h
-      rw [h]
-      ring
+    rw [show -U * sqrtMinusOne = U * (-sqrtMinusOne) by ring, mul_right_inj' hu]
+  have hwasSq : (sqrtRatioM1Nat u v).1 = true ↔ c ^ 2 = 1 := by
+    change ((check == uMod) || (check == fpSub 0 uMod)) = true ↔ c ^ 2 = 1
+    simp only [Bool.or_eq_true, h1, h2, sq_eq_one_iff]
+  set rot := (check == fpSub 0 uMod) || (check == fpMul (fpSub 0 uMod) sqrtMinusOneNat)
+  have hrot : rot = true ↔ c = -1 ∨ c = -sqrtMinusOne := by
+    simp only [rot, Bool.or_eq_true, h2, h3]
+  have hvr_rot : ∀ (b : Bool), rot = b →
+      V * ((sqrtRatioM1Nat u v).2 : Fp25519) ^ 2 = if b then -(U * c) else U * c := by
+    intro b hb
+    change V * (fpAbsNat (if rot then fpMul sqrtMinusOneNat r else r) : Fp25519) ^ 2 = _
+    rw [hb]
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, natCast_fpAbsNat_sq, hvr2]
+    · simp only [↓reduceIte, natCast_fpAbsNat_sq, natCast_fpMul, mul_pow]
+      change V * (sqrtMinusOne ^ 2 * (r : Fp25519) ^ 2) = -(U * c)
+      rw [sqrtMinusOne_sq]
+      linear_combination -hvr2
   have h_one_ne_neg_one : (1 : Fp25519) ≠ -1 := fun h =>
     two_ne_zero_fp25519 (by linear_combination h)
-  have h_i_ne_one : sqrtMinusOne ≠ 1 := fun h =>
-    h_one_ne_neg_one (by have := sqrtMinusOne_sq; rw [h, one_pow] at this; exact this)
-  have h_i_ne_neg_one : sqrtMinusOne ≠ -1 := fun h =>
-    h_one_ne_neg_one (by have := sqrtMinusOne_sq; rw [h, neg_sq, one_pow] at this; exact this)
   have h_i_ne_ni : sqrtMinusOne ≠ -sqrtMinusOne := fun h =>
     mul_ne_zero two_ne_zero_fp25519 sqrtMinusOne_ne_zero (by linear_combination h)
-  have hvr2 : V * (r : Fp25519) ^ 2 = U * c := by
-    rw [← hcheck_cast]
-    simp [check, hv_eq]
-  have h_not_sq : c ^ 2 = -1 → ¬ IsSquare (U / V) := by
-    intro hc2 ⟨w, hw⟩
+  have htrue : (sqrtRatioM1Nat u v).1 = true →
+      V * ((sqrtRatioM1Nat u v).2 : Fp25519) ^ 2 = U := fun hw => by
+    rcases sq_eq_one_iff.mp (hwasSq.mp hw) with hc | hc
+    · have hrf : rot = false := Bool.eq_false_iff.mpr fun h => (hrot.mp h).elim
+        (fun h' => h_one_ne_neg_one (hc.symm.trans h'))
+        (fun h' => h_one_ne_neg_one (by
+          simpa only [hc, one_pow, neg_sq, sqrtMinusOne_sq] using
+            (congrArg (· ^ 2) h' : c ^ 2 = (-sqrtMinusOne) ^ 2)))
+      simpa only [hc, Bool.false_eq_true, ↓reduceIte, mul_one] using hvr_rot false hrf
+    · simpa only [hc, ↓reduceIte, mul_neg_one, neg_neg] using hvr_rot true (hrot.mpr (Or.inl hc))
+  have hfalse : (sqrtRatioM1Nat u v).1 = false →
+      V * ((sqrtRatioM1Nat u v).2 : Fp25519) ^ 2 = sqrtMinusOne * U := fun hw => by
+    have hc2_m1 : c ^ 2 = -1 :=
+      hc2.resolve_left fun h => Bool.noConfusion (hw.symm.trans (hwasSq.mpr h))
+    rcases sq_eq_sq_iff_eq_or_eq_neg.mp (hc2_m1.trans sqrtMinusOne_sq.symm) with hc | hc
+    · have hrf : rot = false := Bool.eq_false_iff.mpr fun h => (hrot.mp h).elim
+        (fun h' => h_one_ne_neg_one (by
+          simpa only [hc2_m1, neg_sq, one_pow] using
+            (congrArg (· ^ 2) h'.symm : (-1 : Fp25519) ^ 2 = c ^ 2)))
+        (fun h' => h_i_ne_ni (hc.symm.trans h'))
+      simpa only [hc, Bool.false_eq_true, ↓reduceIte, mul_comm] using hvr_rot false hrf
+    · simpa only [hc, ↓reduceIte, mul_neg, neg_neg, mul_comm] using
+        hvr_rot true (hrot.mpr (Or.inr hc))
+  refine ⟨⟨fun hw => ⟨((sqrtRatioM1Nat u v).2 : Fp25519), ?_⟩, fun ⟨w, hw⟩ => ?_⟩, htrue, hfalse⟩
+  · rw [div_eq_iff hv]
+    linear_combination -(htrue hw)
+  · by_contra hne
+    have hc2_m1 : c ^ 2 = -1 := hc2.resolve_left fun h => hne (hwasSq.mpr h)
     have heuler : (U * V ^ 7) ^ ((p25519 - 1) / 2) = -1 := by
-      dsimp only [c] at hc2
-      rwa [← pow_mul, show e4 * 2 = (p25519 - 1) / 2 by decide] at hc2
-    have hmul : U = w * w * V := (div_eq_iff hv).mp hw
-    exact not_isSquare_of_euler_neg_one heuler ⟨w * V ^ 4, by rw [hmul]; ring⟩
-  have hbf : ∀ b : Bool, (b = true → False) → b = false := fun b hb => by
-    cases b with | false => rfl | true => exact (hb rfl).elim
-  rcases hroots with hc | hc | hc | hc
-  · have hb1 : (check == uMod) = true := h1.mpr hc
-    have hb2 : (check == fpSub 0 uMod) = false :=
-      hbf _ fun h => h_one_ne_neg_one (hc.symm.trans (h2.mp h))
-    have hb3 : (check == fpMul (fpSub 0 uMod) sqrtMinusOneNat) = false :=
-      hbf _ fun h => h_i_ne_neg_one (by linear_combination hc.symm.trans (h3.mp h))
-    have hvr : V * (fpAbsNat r : Fp25519) ^ 2 = U := by rw [natCast_fpAbsNat_sq, hvr2, hc, mul_one]
-    rw [show sqrtRatioM1Nat u v = (true, fpAbsNat r) by
-      simp [sqrtRatioM1Nat, uMod, vMod, v3, v7, r, check, hb1, hb2, hb3]]
-    exact ⟨⟨fun _ => ⟨(fpAbsNat r : Fp25519), by rw [div_eq_iff hv]; linear_combination -hvr⟩,
-      fun _ => rfl⟩, fun _ => hvr, fun h => Bool.noConfusion h⟩
-  · have hb1 : (check == uMod) = false :=
-      hbf _ fun h => h_one_ne_neg_one.symm (hc.symm.trans (h1.mp h))
-    have hb2 : (check == fpSub 0 uMod) = true := h2.mpr hc
-    have hvr : V * (fpAbsNat (fpMul sqrtMinusOneNat r) : Fp25519) ^ 2 = U := by
-      rw [natCast_fpAbsNat_sq, natCast_fpMul, mul_pow]
-      change V * (sqrtMinusOne ^ 2 * (r : Fp25519) ^ 2) = U
-      rw [sqrtMinusOne_sq]
-      linear_combination -hvr2 - U * hc
-    rw [show sqrtRatioM1Nat u v = (true, fpAbsNat (fpMul sqrtMinusOneNat r)) by
-      simp [sqrtRatioM1Nat, uMod, vMod, v3, v7, r, check, hb1, hb2]]
-    exact ⟨⟨fun _ => ⟨(fpAbsNat (fpMul sqrtMinusOneNat r) : Fp25519), by
-        rw [div_eq_iff hv]
-        linear_combination -hvr⟩, fun _ => rfl⟩,
-      fun _ => hvr, fun h => Bool.noConfusion h⟩
-  · have hb1 : (check == uMod) = false := hbf _ fun h => h_i_ne_one (hc.symm.trans (h1.mp h))
-    have hb2 : (check == fpSub 0 uMod) = false :=
-      hbf _ fun h => h_i_ne_neg_one (hc.symm.trans (h2.mp h))
-    have hb3 : (check == fpMul (fpSub 0 uMod) sqrtMinusOneNat) = false :=
-      hbf _ fun h => h_i_ne_ni (hc.symm.trans (h3.mp h))
-    have hvr : V * (fpAbsNat r : Fp25519) ^ 2 = sqrtMinusOne * U := by
-      rw [natCast_fpAbsNat_sq, hvr2, hc]
-      ring
-    rw [show sqrtRatioM1Nat u v = (false, fpAbsNat r) by
-      simp [sqrtRatioM1Nat, uMod, vMod, v3, v7, r, check, hb1, hb2, hb3]]
-    exact ⟨⟨fun h => Bool.noConfusion h, fun h => (h_not_sq (by rw [hc, sqrtMinusOne_sq]) h).elim⟩,
-      fun h => Bool.noConfusion h, fun _ => hvr⟩
-  · have hb1 : (check == uMod) = false :=
-      hbf _ fun h => h_i_ne_neg_one (by linear_combination -(hc.symm.trans (h1.mp h)))
-    have hb2 : (check == fpSub 0 uMod) = false :=
-      hbf _ fun h => h_i_ne_one (by linear_combination -(hc.symm.trans (h2.mp h)))
-    have hb3 : (check == fpMul (fpSub 0 uMod) sqrtMinusOneNat) = true := h3.mpr hc
-    have hvr : V * (fpAbsNat (fpMul sqrtMinusOneNat r) : Fp25519) ^ 2 = sqrtMinusOne * U := by
-      rw [natCast_fpAbsNat_sq, natCast_fpMul, mul_pow]
-      change V * (sqrtMinusOne ^ 2 * (r : Fp25519) ^ 2) = sqrtMinusOne * U
-      rw [sqrtMinusOne_sq]
-      linear_combination -hvr2 - U * hc
-    rw [show sqrtRatioM1Nat u v = (false, fpAbsNat (fpMul sqrtMinusOneNat r)) by
-      simp [sqrtRatioM1Nat, uMod, vMod, v3, v7, r, check, hb1, hb2, hb3]]
-    exact ⟨⟨fun h => Bool.noConfusion h,
-      fun h => (h_not_sq (by rw [hc, neg_sq, sqrtMinusOne_sq]) h).elim⟩,
-      fun h => Bool.noConfusion h, fun _ => hvr⟩
+      dsimp only [c] at hc2_m1
+      rwa [← pow_mul, show e4 * 2 = (p25519 - 1) / 2 by decide] at hc2_m1
+    refine not_isSquare_of_euler_neg_one heuler ⟨w * V ^ 4, ?_⟩
+    rw [(div_eq_iff hv).mp hw]
+    ring
 
 /-- Whenever `(sqrtRatioM1Nat u v).1 = true`, the returned root `r` satisfies `v * r² = u`. -/
 theorem sqrtRatioM1Nat_mul_sq_of_true {u v : ℕ} (h : (sqrtRatioM1Nat u v).1 = true) :
@@ -527,6 +461,22 @@ theorem ristrettoRel_iff_sub_mem_fourTorsion (P Q : Ed25519Point) :
     · right
       linear_combination h
 
+/-- `RistrettoRel` is symmetric. -/
+theorem ristrettoRel_symm {P Q : Ed25519Point} (h : RistrettoRel P Q) : RistrettoRel Q P := by
+  rw [ristrettoRel_iff_sub_mem_fourTorsion] at h ⊢
+  simpa only [neg_sub] using neg_mem h
+
+/-- Non-membership in `fourTorsion` is preserved by `RistrettoRel`. -/
+theorem not_mem_fourTorsion_of_ristrettoRel {P Q : Ed25519Point}
+    (hP : P ∉ fourTorsion) (hrel : RistrettoRel P Q) : Q ∉ fourTorsion := fun hQ =>
+  hP (by simpa using sub_mem hQ ((ristrettoRel_iff_sub_mem_fourTorsion P Q).mp hrel))
+
+/-- Algebraic identity `(1 - P.y²) * (1 + P.x²) = (-1 - d25519) * P.x² * P.y²` on `edwards25519`. -/
+theorem one_sub_y_sq_mul_one_add_x_sq (P : Ed25519Point) :
+    (1 - P.y ^ 2) * (1 + P.x ^ 2) = (-1 - d25519) * P.x ^ 2 * P.y ^ 2 := by
+  have heq : -P.x ^ 2 + P.y ^ 2 = 1 + d25519 * P.x ^ 2 * P.y ^ 2 := P.eq
+  linear_combination -heq
+
 /-- The doubling endomorphism `P ↦ P + P` on `Ed25519Point`. -/
 @[expose] def doublingHom : Ed25519Point →+ Ed25519Point where
   toFun P := P + P
@@ -654,31 +604,20 @@ theorem isSquare_one_sub_y_sq_of_mem_evenSubgroup {P : Ed25519Point} (hP : P ∈
   change IsSquare (1 - (Q + Q).y ^ 2)
   have hden := (denom_ne_zero Q Q).2
   have heq : -Q.x ^ 2 + Q.y ^ 2 = 1 + d25519 * Q.x ^ 2 * Q.y ^ 2 := Q.eq
-  have hident : (1 - Q.y ^ 2) * (1 + Q.x ^ 2) = (-1 - d25519) * Q.x ^ 2 * Q.y ^ 2 := by
-    linear_combination -heq
   refine ⟨2 * Q.x * Q.y / (invSqrtAMinusD * (1 - d25519 * Q.x ^ 2 * Q.y ^ 2)), ?_⟩
   simp only [add_y]
   have hden_eq : 1 - d25519 * Q.x ^ 2 * Q.y ^ 2 ≠ 0 := by
     convert hden using 1
     ring
-  have hinv := invSqrtAMinusD_ne_zero
   rw [show Q.y * Q.y = Q.y ^ 2 by ring, show Q.x * Q.x = Q.x ^ 2 by ring,
     show d25519 * Q.x * Q.x * Q.y * Q.y = d25519 * Q.x ^ 2 * Q.y ^ 2 by ring]
   have hsq : 1 - d25519 * Q.x ^ 2 * Q.y ^ 2 = 2 + Q.x ^ 2 - Q.y ^ 2 := by linear_combination heq
   have hdiff : (1 - d25519 * Q.x ^ 2 * Q.y ^ 2) ^ 2 - (Q.y ^ 2 + Q.x ^ 2) ^ 2 =
-      4 * (1 - Q.y ^ 2) * (1 + Q.x ^ 2) := by
-        rw [hsq]
-        ring
-  rw [div_pow, one_sub_div (pow_ne_zero 2 hden_eq), hdiff, mul_assoc 4, hident]
-  field_simp [hden_eq, hinv]
+      4 * (1 - Q.y ^ 2) * (1 + Q.x ^ 2) := by rw [hsq]; ring
+  rw [div_pow, one_sub_div (pow_ne_zero 2 hden_eq), hdiff, mul_assoc 4,
+    one_sub_y_sq_mul_one_add_x_sq]
+  field_simp [hden_eq, invSqrtAMinusD_ne_zero]
   linear_combination 4 * Q.x ^ 2 * Q.y ^ 2 * invSqrtAMinusD_sq
-
-/-- Any point on `edwards25519` with `y² = 1` satisfies `x = 0`. -/
-theorem x_eq_zero_of_y_sq_eq_one {P : Ed25519Point} (h : P.y ^ 2 = 1) : P.x = 0 := by
-  have heq := P.eq
-  simp only [Equation, h, mul_one] at heq
-  exact sq_eq_zero_iff.mp ((mul_eq_zero.mp
-    (by linear_combination -heq : (1 + d25519) * P.x ^ 2 = 0)).resolve_left one_add_d25519_ne_zero)
 
 private lemma vieta_mul_isSquare {u₁ v₁ u₂ v₂ : Fp25519}
     (h₁ : curve25519.toWeierstrass.toAffine.Nonsingular u₁ v₁)
@@ -687,22 +626,11 @@ private lemma vieta_mul_isSquare {u₁ v₁ u₂ v₂ : Fp25519}
     IsSquare (u₁ * u₂ *
       curve25519.toWeierstrass.toAffine.addX u₁ u₂
         (curve25519.toWeierstrass.toAffine.slope u₁ u₂ v₁ v₂)) := by
-  have heq₁ : v₁ ^ 2 = u₁ ^ 3 + (montgomeryA : Fp25519) * u₁ ^ 2 + u₁ :=
-    (Curve25519.toWeierstrass_equation_iff u₁ v₁).mp h₁.1
-  have heq₂ : v₂ ^ 2 = u₂ ^ 3 + (montgomeryA : Fp25519) * u₂ ^ 2 + u₂ :=
-    (Curve25519.toWeierstrass_equation_iff u₂ v₂).mp h₂.1
-  have hdiff : u₂ - u₁ ≠ 0 := sub_ne_zero.mpr hne.symm
-  have hslope : curve25519.toWeierstrass.toAffine.slope u₁ u₂ v₁ v₂ = (v₂ - v₁) / (u₂ - u₁) := by
-    rw [Affine.slope_of_X_ne hne]
-    field_simp [hdiff, sub_ne_zero.mpr hne]
-    ring
-  have haddX : curve25519.toWeierstrass.toAffine.addX u₁ u₂ ((v₂ - v₁) / (u₂ - u₁)) =
-      ((v₂ - v₁) / (u₂ - u₁)) ^ 2 - u₁ - u₂ - (montgomeryA : Fp25519) := by
-    simp [Affine.addX, toWeierstrass_eq_ofCubic]
-    ring
-  rw [hslope, haddX]
+  have heq₁ := (Curve25519.toWeierstrass_equation_iff u₁ v₁).mp h₁.1
+  have heq₂ := (Curve25519.toWeierstrass_equation_iff u₂ v₂).mp h₂.1
+  rw [toWeierstrass_addX, toWeierstrass_slope_of_ne hne]
   refine ⟨(v₁ * u₂ - v₂ * u₁) / (u₂ - u₁), ?_⟩
-  field_simp [hdiff]
+  field_simp [sub_ne_zero.mpr hne.symm]
   linear_combination (u₁ * u₂ - u₂ ^ 2) * heq₁ + (u₁ * u₂ - u₁ ^ 2) * heq₂
 
 /-- Exact algebraic characterization of `evenSubgroup`: `P ∈ evenSubgroup ↔ IsSquare (1 - P.y ^ 2)`.
@@ -714,60 +642,20 @@ theorem mem_evenSubgroup_iff_isSquare (P : Ed25519Point) :
   have hT8_not : eightTorsionPoint ∉ evenSubgroup := fun h =>
     not_isSquare_one_sub_eightTorsionPoint_y_sq (isSquare_one_sub_y_sq_of_mem_evenSubgroup h)
   have hP_sub_T8 : P - eightTorsionPoint ∈ evenSubgroup := by
-    let q : Ed25519Point →+ (Ed25519Point ⧸ evenSubgroup) := QuotientAddGroup.mk' evenSubgroup
-    have hqP : q P ≠ 0 := fun h0 => hnot ((QuotientAddGroup.eq_zero_iff P).mp h0)
-    have hqT : q eightTorsionPoint ≠ 0 := fun h0 =>
-      hT8_not ((QuotientAddGroup.eq_zero_iff eightTorsionPoint).mp h0)
-    have hq_eq : q P = q eightTorsionPoint := by
-      classical
-      have : Finite (Ed25519Point ⧸ evenSubgroup) :=
-        Nat.finite_of_card_ne_zero (by
-          change evenSubgroup.index ≠ 0
-          rw [evenSubgroup_index]
-          decide)
-      let _ : Fintype (Ed25519Point ⧸ evenSubgroup) := Fintype.ofFinite _
-      have hft : Fintype.card (Ed25519Point ⧸ evenSubgroup) = 2 := by
-        rw [← Nat.card_eq_fintype_card]
-        exact evenSubgroup_index
-      by_contra hne
-      have hcard3 : ({0, q eightTorsionPoint, q P} :
-          Finset (Ed25519Point ⧸ evenSubgroup)).card = 3 := by
-        rw [Finset.card_insert_of_notMem (by simp [hqT.symm, hqP.symm]),
-          Finset.card_insert_of_notMem (by simp [Ne.symm hne]), Finset.card_singleton]
-      have hle := Finset.card_le_univ ({0, q eightTorsionPoint, q P} :
-        Finset (Ed25519Point ⧸ evenSubgroup))
-      omega
-    have hsub0 : q (P - eightTorsionPoint) = 0 := by rw [map_sub, hq_eq, sub_self]
-    exact (QuotientAddGroup.eq_zero_iff (P - eightTorsionPoint)).mp hsub0
+    rw [sub_eq_add_neg, AddSubgroup.add_mem_iff_of_index_two evenSubgroup_index, neg_mem_iff]
+    exact iff_of_false hnot hT8_not
   set R := P - eightTorsionPoint
-  have hP_eq : P = R + eightTorsionPoint := by
-    dsimp only [R]
-    abel
+  have hP_eq : P = R + eightTorsionPoint := by dsimp only [R]; abel
   have hu_sq : ∀ Q : Ed25519Point, Q.y ≠ 1 →
-      (IsSquare (1 - Q.y ^ 2) ↔ IsSquare ((1 + Q.y) / (1 - Q.y))) := by
-    intro Q hy1
+      (IsSquare (1 - Q.y ^ 2) ↔ IsSquare ((1 + Q.y) / (1 - Q.y))) := fun Q hy1 => by
     have h1my : 1 - Q.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hy1)
-    have hfac : 1 - Q.y ^ 2 = ((1 + Q.y) / (1 - Q.y)) * (1 - Q.y) ^ 2 := by
-      field_simp [h1my]
-      ring
-    rw [hfac]
-    refine ⟨fun ⟨a, ha⟩ => ⟨a / (1 - Q.y), ?_⟩,
+    rw [show 1 - Q.y ^ 2 = ((1 + Q.y) / (1 - Q.y)) * (1 - Q.y) ^ 2 by field_simp [h1my]; ring]
+    exact ⟨fun ⟨a, ha⟩ => ⟨a / (1 - Q.y), by field_simp [h1my] at ha ⊢; linear_combination ha⟩,
       fun ⟨a, ha⟩ => ⟨a * (1 - Q.y), by linear_combination (1 - Q.y) ^ 2 * ha⟩⟩
-    field_simp [h1my] at ha ⊢
-    linear_combination ha
-  have hT8_y1 : eightTorsionPoint.y ≠ 1 := by
-    intro h
-    apply not_isSquare_one_sub_eightTorsionPoint_y_sq
-    rw [h, one_pow, sub_self]
-    exact IsSquare.zero
-  have hT8_x0 : eightTorsionPoint.x ≠ 0 := by
-    intro h
-    have heq := eightTorsionPoint.eq
-    simp only [Equation, h, zero_pow two_ne_zero, neg_zero, zero_add, mul_zero, zero_mul,
-      add_zero] at heq
-    apply not_isSquare_one_sub_eightTorsionPoint_y_sq
-    rw [heq, sub_self]
-    exact IsSquare.zero
+  have hT8_y1 : eightTorsionPoint.y ≠ 1 := fun h =>
+    not_isSquare_one_sub_eightTorsionPoint_y_sq (by rw [h, one_pow, sub_self]; exact IsSquare.zero)
+  have hT8_x0 : eightTorsionPoint.x ≠ 0 := fun h =>
+    hT8_not (fourTorsion_le_evenSubgroup ((mem_fourTorsion_iff _).mpr (Or.inl h)))
   have hT8_not_u : ¬ IsSquare ((1 + eightTorsionPoint.y) / (1 - eightTorsionPoint.y)) :=
     fun h => not_isSquare_one_sub_eightTorsionPoint_y_sq ((hu_sq eightTorsionPoint hT8_y1).mpr h)
   by_cases hRx : R.x = 0
@@ -775,9 +663,8 @@ theorem mem_evenSubgroup_iff_isSquare (P : Ed25519Point) :
     · rw [hP_eq, hR, zero_add] at hsq
       exact not_isSquare_one_sub_eightTorsionPoint_y_sq hsq
     · rw [hP_eq, hR, add_comm, add_order2Point] at hsq
-      change IsSquare (1 - (-eightTorsionPoint.y) ^ 2) at hsq
-      rw [neg_sq] at hsq
-      exact not_isSquare_one_sub_eightTorsionPoint_y_sq hsq
+      exact not_isSquare_one_sub_eightTorsionPoint_y_sq
+        (by simpa only [neg_sq] using hsq)
     · rw [hR] at hRx
       exact sqrtMinusOne_ne_zero hRx
     · rw [hR] at hRx
@@ -799,38 +686,29 @@ theorem mem_evenSubgroup_iff_isSquare (P : Ed25519Point) :
       div_ne_zero (h1py_ne R hRx) (sub_ne_zero.mpr (Ne.symm hRy1))
     have hPu_ne : (1 + P.y) / (1 - P.y) ≠ 0 :=
       div_ne_zero (h1py_ne P hPx0) (sub_ne_zero.mpr (Ne.symm hPy1))
-    -- Apply Vieta's identity via the birational isomorphism `toWeierstrassAddEquiv`.
+    have hW_some : ∀ Q : Ed25519Point, Q.y ≠ 1 → Q.x ≠ 0 →
+        ∃ v hns, toWeierstrass Q = Affine.Point.some ((1 + Q.y) / (1 - Q.y)) v hns := by
+      intro Q hy hx
+      rcases hWQ : toWeierstrass Q with _ | ⟨u, v, hns⟩
+      · simp [toWeierstrass, hy, hx] at hWQ
+      · simp only [toWeierstrass, hy, hx, ↓reduceDIte, Affine.Point.some.injEq] at hWQ
+        exact ⟨v, hWQ.1 ▸ hns, by simp [hWQ.1]⟩
+    obtain ⟨v₁, hns₁, hWR⟩ := hW_some R hRy1 hRx
+    obtain ⟨v₂, hns₂, hWT⟩ := hW_some eightTorsionPoint hT8_y1 hT8_x0
+    obtain ⟨v₃, hns₃, hWP⟩ := hW_some P hPy1 hPx0
     have hWadd : toWeierstrass P = toWeierstrass R + toWeierstrass eightTorsionPoint := by
       have h := toWeierstrassAddEquiv.map_add R eightTorsionPoint
       rwa [← hP_eq] at h
-    rcases hWR : toWeierstrass R with _ | ⟨u₁, v₁, hns₁⟩
-    · simp [toWeierstrass, hRy1, hRx] at hWR
-    rcases hWT : toWeierstrass eightTorsionPoint with _ | ⟨u₂, v₂, hns₂⟩
-    · simp [toWeierstrass, hT8_y1, hT8_x0] at hWT
-    rcases hWP : toWeierstrass P with _ | ⟨u₃, v₃, hns₃⟩
-    · simp [toWeierstrass, hPy1, hPx0] at hWP
-    have hu₁ : u₁ = (1 + R.y) / (1 - R.y) := by
-      simp only [toWeierstrass, hRy1, hRx, ↓reduceDIte, Affine.Point.some.injEq] at hWR
-      exact hWR.left.symm
-    have hu₂ : u₂ = (1 + eightTorsionPoint.y) / (1 - eightTorsionPoint.y) := by
-      simp only [toWeierstrass, hT8_y1, hT8_x0, ↓reduceDIte, Affine.Point.some.injEq] at hWT
-      exact hWT.left.symm
-    have hu₃ : u₃ = (1 + P.y) / (1 - P.y) := by
-      simp only [toWeierstrass, hPy1, hPx0, ↓reduceDIte, Affine.Point.some.injEq] at hWP
-      exact hWP.left.symm
-    rw [hWR, hWT, hWP, Affine.Point.add_some (fun ⟨h, _⟩ => hu_ne (hu₁ ▸ hu₂ ▸ h))] at hWadd
+    rw [hWR, hWT, hWP, Affine.Point.add_some (fun ⟨h, _⟩ => hu_ne h)] at hWadd
     have hu3_eq := ((Affine.Point.some.injEq _ _ _ _ _ _).mp hWadd).left
-    have hvieta := vieta_mul_isSquare hns₁ hns₂ (by rwa [hu₁, hu₂])
-    rw [← hu3_eq, hu₁, hu₂, hu₃] at hvieta
     rcases hRu_sq with ⟨a, ha⟩
     rcases hPu_sq with ⟨b, hb⟩
-    rcases hvieta with ⟨c, hc⟩
+    rcases hu3_eq ▸ vieta_mul_isSquare hns₁ hns₂ hu_ne with ⟨c, hc⟩
     have ha0 : a ≠ 0 := fun h => hRu_ne (by rw [ha, h, mul_zero])
     have hb0 : b ≠ 0 := fun h => hPu_ne (by rw [hb, h, mul_zero])
     refine hT8_not_u ⟨c / (a * b), ?_⟩
-    have h1m : 1 - eightTorsionPoint.y ≠ 0 := sub_ne_zero.mpr (Ne.symm hT8_y1)
     rw [ha, hb] at hc
-    field_simp [ha0, hb0, h1m] at hc ⊢
+    field_simp [ha0, hb0, sub_ne_zero.mpr (Ne.symm hT8_y1)] at hc ⊢
     linear_combination hc
 
 /-- `fourTorsion` regarded as an additive subgroup of `evenSubgroup`. -/
