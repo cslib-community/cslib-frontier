@@ -534,4 +534,37 @@ theorem RandCallsBounded.randBitsBounded {w T R : ℕ} {p : Program B r} {s : St
 -- concrete step bounds `T`. Rewrite via `runRand_zero`, `runRand_succ`, and `runRand_add`.
 attribute [irreducible] runRand
 
+/-! ## Scoped automation API (`Cslib.WordRAM.Randomized`) -/
+
+namespace Randomized
+
+/-- Reading register `j` after updating register `i` to `v`. -/
+@[scoped grind =]
+theorem set_regs_apply {x : Data r} {i j : Fin r} {v : ℕ} :
+    (x.set i v).regs j = if j = i then v else x.regs j := by
+  simp [Data.set_regs, Function.update_apply]
+
+/-- Reading register `j` is unaffected by a memory write. -/
+@[scoped grind =]
+theorem write_regs_apply {x : Data r} {a v : ℕ} {j : Fin r} :
+    (x.write a v).regs j = x.regs j :=
+  rfl
+
+/-- Reading memory address `b` after writing `v` to address `a`. -/
+@[scoped grind =]
+theorem write_mem_apply {x : Data r} {a b v : ℕ} :
+    (x.write a v).mem b = if b = a then v else x.mem b := by
+  simp [Data.write_mem, Function.update_apply]
+
+/-- Reading memory address `b` is unaffected by a register update. -/
+@[scoped grind =]
+theorem set_mem_apply {x : Data r} {i : Fin r} {v b : ℕ} :
+    (x.set i v).mem b = x.mem b :=
+  rfl
+
+attribute [scoped simp] stepRand_halted stepRand_faulted
+attribute [scoped grind =] Cond.holds_lt Cond.holds_eq
+
+end Randomized
+
 end Cslib.WordRAM

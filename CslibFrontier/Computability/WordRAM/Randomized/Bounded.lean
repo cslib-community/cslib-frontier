@@ -56,6 +56,32 @@ def evalBoundedRandOp (w L : ℕ) : GenericOp B r → Data r → Option (ProbCom
   | .inl o, x => ((boundedInstructionSet w L B r).eval (.inl o) x).map pure
   | .inr draw, x => evalGenericOp (B := B) w (.inr draw) x
 
+/-- Evaluating a deterministic operation in `evalBoundedRandOp` succeeds with `m` iff the operation
+is access-bounded below `L`, evaluates to some `y`, and `m = pure y`. -/
+theorem evalBoundedRandOp_inl_eq_some_iff {w L : ℕ} {o : Op B r} {x : Data r}
+    {m : ProbComp (Data r)} :
+    evalBoundedRandOp w L (.inl o) x = some m ↔
+      ∃ y, o.BoundedAccess L x ∧ o.eval w x = some y ∧ m = pure y := by
+  by_cases hb : o.BoundedAccess L x <;>
+    simp [evalBoundedRandOp, hb, eq_comm (a := m)]
+
+/-- Evaluating a random draw in `evalBoundedRandOp` succeeds with `m` iff `evalGenericOp` succeeds
+with `m`. -/
+theorem evalBoundedRandOp_inr_eq_some_iff {w L : ℕ} {dst src : Fin r} {x : Data r}
+    {m : ProbComp (Data r)} :
+    evalBoundedRandOp (B := B) w L (.inr (dst, src)) x = some m ↔
+      Fits w (x.regs src) ∧ m = (fun k => x.set dst k.val) <$> ProbComp.unifFin (x.regs src) :=
+  evalGenericOp_inr_eq_some_iff (B := B)
+
+namespace Randomized
+
+attribute [scoped simp]
+  evalBoundedRandOp_inl_eq_some_iff evalBoundedRandOp_inr_eq_some_iff
+
+end Randomized
+
+open scoped Randomized
+
 /-- Generic randomized execution with every memory access strictly below `L`. -/
 abbrev ExecRandBounded (w L : ℕ) (c : Code B r) :=
   Cslib.Program.ExecRand (I := boundedInstructionSet w L B r) (evalBoundedRandOp w L) c
@@ -177,23 +203,19 @@ theorem rand {w L : ℕ} {dst src : Fin r} {x : Data r} (hf : Fits w (x.regs src
     (fun hc => loopUntil_exit hc) (fun hc hb hl ihb ihl => loopUntil_iter hc hb hl ihb ihl) h
   intro o x m he
   rcases o with o | ⟨dst, src⟩
-  · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp he
-    obtain ⟨hb, he⟩ := boundedInstructionSet_eval_eq_some.mp hy
-    simpa only [map_pure] using op hb he
-  · by_cases hf : Fits w (x.regs src)
-    · simp only [evalBoundedRandOp, evalGenericOp, hf, ↓reduceIte, Option.some.injEq] at he
-      subst m
-      simpa only [← bind_pure_comp, bind_assoc, pure_bind] using rand (dst := dst) hf
-    · simp [evalBoundedRandOp, evalGenericOp, hf] at he
+  · obtain ⟨y, hb, ho, rfl⟩ := evalBoundedRandOp_inl_eq_some_iff.mp he
+    simpa only [map_pure] using op hb ho
+  · obtain ⟨hf, rfl⟩ := evalBoundedRandOp_inr_eq_some_iff.mp he
+    simpa only [← bind_pure_comp, bind_assoc, pure_bind] using rand (dst := dst) hf
 
 /-- Forget the address bound `L` to obtain an `ExecRand` execution. -/
 theorem toExecRand {w L : ℕ} {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)}
     (h : ExecRandBounded w L c x m) : ExecRand w c x m := by
   have ops (o : GenericOp B r) (a : Data r) (dist : ProbComp (Data r))
       (he : evalBoundedRandOp w L o a = some dist) : evalGenericOp w o a = some (id <$> dist) := by
-    rcases o with o | draw
-    · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp he
-      simp [evalGenericOp, (boundedInstructionSet_eval_eq_some.mp hy).2]
+    rcases o with o | ⟨dst, src⟩
+    · obtain ⟨y, -, hy, rfl⟩ := evalBoundedRandOp_inl_eq_some_iff.mp he
+      simp [hy]
     · simpa [evalBoundedRandOp] using he
   simpa using Cslib.Program.ExecRand.map (I := boundedInstructionSet w L B r)
     (J := instructionSet w B r) (op := id) (test := id) (state := id) ops (fun _ _ => Iff.rfl) h
@@ -248,14 +270,10 @@ theorem rename {r' w L : ℕ} {f : Fin r → Fin r'} (hf : f.Injective)
       evalBoundedRandOp w L (GenericOp.rename f o) (a.extend f x) =
         some ((fun y => y.extend f x) <$> m) := by
     rcases o with o | draw
-    · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp he
-      obtain ⟨hb, hy⟩ := boundedInstructionSet_eval_eq_some.mp hy
-      have hb' : (o.rename f).BoundedAccess L (a.extend f x) :=
-        (Op.boundedAccess_rename_iff o _).mpr (by simpa only [Data.comap_extend hf] using hb)
-      have hy' : (o.rename f).eval w (a.extend f x) = some (y.extend f x) := by
-        simp [Op.eval_rename hf, Data.comap_extend hf, hy, Data.extend_extend hf]
-      simp only [GenericOp.rename, Sum.map_inl, evalBoundedRandOp, map_pure]
-      exact congrArg (Option.map pure) (boundedInstructionSet_eval_eq_some.mpr ⟨hb', hy'⟩)
+    · obtain ⟨y, hb, hy, rfl⟩ := evalBoundedRandOp_inl_eq_some_iff.mp he
+      refine evalBoundedRandOp_inl_eq_some_iff.mpr ⟨y.extend f x, ?_, ?_, map_pure _ _⟩
+      · exact (Op.boundedAccess_rename_iff o _).mpr (by simpa only [Data.comap_extend hf] using hb)
+      · simp [Op.eval_rename hf, Data.comap_extend hf, hy, Data.extend_extend hf]
     · change evalGenericOp w (GenericOp.rename f (.inr draw : GenericOp B r)) _ = _
       change evalGenericOp w (.inr draw : GenericOp B r) a = some m at he
       rw [evalGenericOp_rename hf, Data.comap_extend hf, he]
