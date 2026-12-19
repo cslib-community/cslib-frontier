@@ -11,12 +11,11 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Cor
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -814,17 +813,6 @@ end
 
 public section
 
-private theorem list_take_succ_encOption {cap : ℕ} {opt : Option (List Bool)}
-    (hopt : ∀ sig, opt = some sig → sig.length ≤ cap) :
-    List.take (cap + 1) (encSilentOption encBits opt) = encSilentOption encBits opt := by
-  refine List.take_of_length_le ?_
-  cases opt with
-  | none => simp [encSilentOption]
-  | some sig =>
-      have hlen := hopt sig rfl
-      simp [encSilentOption, encBits_apply]
-      omega
-
 private theorem wordExtractedReqTargetCom_wordConsReqToExtracted
     (q : ROMConservationQuery (List Bool) (List Bool) (List Bool))
     (w : ROMConservationWitness (List Bool) (List Bool) (List Bool)) :
@@ -1106,9 +1094,9 @@ private theorem eval_runWith_romConsToExtracted_eq {State : Type}
             (wordROMConservationRequestDecoder.decode arg).proof)
         rw [← wordConsReqToExtracted_eq ⟨_, _⟩ _, hwit]
         refine PMF.bind_congr_on_support _ _ _ fun p hp => ?_
-        rw [list_take_succ_encOption fun sig hsig => ?_]
+        rw [take_encSilentOption_of_le encBits fun sig hsig => ?_]
         rw [show p = (some sig, p.2) from Prod.ext hsig rfl] at hp
-        simpa only [wordExtractedReqTargetCom_wordConsReqToExtracted,
+        simpa only [encBits_apply, wordExtractedReqTargetCom_wordConsReqToExtracted,
           wordExtractedReqTargetRefund_wordConsReqToExtracted] using horacle _ st sig p.2 hp
       · simp only [eq_false hok, ite_false, runWith_norm, pmf_norm])
     (fun _ _ _ => runWith_romVOLEHandlerWord_leaf _ _ _ _ _)
@@ -1254,19 +1242,16 @@ theorem romUnextractedConservationWordGame_succProbability_le_negligible_add_of_
       hsigBound A hA
   have hcb := isCostBounded_romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound
     hm hleaf hfs
-  let numPoly : ℕ → ℕ := fun n =>
-    (Q_leaf n + m n * (2 ^ d - 1)) *
-      (Q_leaf n + m n * (2 ^ d - 1) + 2 ^ d * (Q_FS n + m n))
-  let comSlack : ℕ → ℝ≥0 := fun n => (numPoly n : ℝ≥0) / (2 : ℝ≥0) ^ comLen n
   have hExtNeg :
       Negligible (fun n => Game.succProbability
         (ProbComp.eval (Conservation.extractedConservationWordGame S H Aext n))) :=
     Conservation.negligible_extractedConservationWordGame S hS H hH hHCR Aext hAext
   refine ⟨fun n =>
       Game.succProbability (Conservation.extractedConservationWordGame S H Aext n).eval +
-        comSlack n,
-    by negligible [comSlack, numPoly], fun n => ?_⟩
+        voleithComSlack d comLen Q_leaf Q_FS m n,
+    hExtNeg.add_fun (negligible_voleithComSlack d hcomNeg hmPoly hQleafPoly hQFSPoly), fun n => ?_⟩
   refine succProbability_le_add_of_ennreal (PMF.apply_ne_top _ _) ?_
+  dsimp only [voleithComSlack]
   rw [← voleithKSBound_eq_slack_add d (comLen n) (Q_leaf n) (Q_FS n) (m n) (ε_rel n)]
   dsimp only [romUnextractedConservationWordGame, Conservation.extractedConservationWordGame]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]

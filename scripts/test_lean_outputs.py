@@ -161,6 +161,53 @@ class OutputCheckTests(unittest.TestCase):
         self.assertIn("run `lake build CslibFrontier`", str(error.exception.code))
         self.assertNotIn("CslibFrontierTests", str(error.exception.code))
 
+    def test_iter_ileans_and_definitions_only_trim_usages(self) -> None:
+        self.write(self.reference, "CslibFrontier.ilean", json.dumps({
+            "module": "CslibFrontier",
+            "directImports": [["CslibFrontier.A", False, False, False],
+                              ["CslibFrontier.B", False, False, False]],
+            "references": [],
+        }))
+        self.write(self.reference, "CslibFrontier/A.ilean", json.dumps({
+            "module": "CslibFrontier.A",
+            "directImports": [],
+            "references": [
+                [0, "CslibFrontier.A", "A.kept"],
+                {"definition": [1, 0, 1, 4], "usages": [[2, 0, 2, 4]]},
+                [0, "CslibFrontier.A", "A.refOnly"],
+                {"definition": None, "usages": [[3, 0, 3, 7]]},
+                [1, "CslibFrontier.A", "localVar"],
+                {"definition": [4, 0, 4, 8], "usages": []},
+            ],
+        }))
+        self.write(self.reference, "CslibFrontier/B.ilean", json.dumps({
+            "module": "CslibFrontier.B",
+            "directImports": [],
+            "references": {
+                json.dumps({"c": {"m": "CslibFrontier.B", "n": "B.kept"}}):
+                    {"definition": [1, 0, 1, 4], "usages": [[2, 0, 2, 4]]},
+                json.dumps({"c": {"m": "CslibFrontier.B", "n": "B.refOnly"}}):
+                    {"definition": None, "usages": [[3, 0, 3, 7]]},
+            },
+        }))
+        streamed = dict(lo.iter_ileans(
+            self.reference, glob=lambda _: [], roots=("CslibFrontier",), definitions_only=True
+        ))
+        self.assertEqual(sorted(streamed), ["CslibFrontier.A", "CslibFrontier.B"])
+        a_refs = list(lo.constant_references(streamed["CslibFrontier.A"]))
+        self.assertEqual(a_refs, [("A.kept", "CslibFrontier.A", {"definition": [1, 0, 1, 4]})])
+        b_refs = list(lo.constant_references(streamed["CslibFrontier.B"]))
+        self.assertEqual(b_refs, [("B.kept", "CslibFrontier.B", {"definition": [1, 0, 1, 4]})])
+        with mock.patch.object(lo, "load_constants", return_value=({}, [])):
+            lib = lo.Library(self.reference, roots=("CslibFrontier",), exported_only=True)
+        self.assertTrue(lib.definitions_only)
+        self.assertEqual(
+            list(lib.references("CslibFrontier.A", definitions_only=True)),
+            [("A.kept", "CslibFrontier.A", {"definition": [1, 0, 1, 4]})],
+        )
+        with self.assertRaisesRegex(ValueError, "definitions_only=True"):
+            list(lib.references("CslibFrontier.A"))
+
 
 class InventoryTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -197,6 +244,11 @@ class InventoryTests(unittest.TestCase):
         ir.parent.mkdir(parents=True)
         ir.write_text("fixture")
         self.assertTrue(lo.module_outputs_present(self.build, "Demo"))
+        # Merge-group build handoffs omit `ir/<mod>.ltar` while keeping its descriptor in `.trace`.
+        self.artifacts("Demo", c="0" * 16 + ".c", l="a" * 16 + ".ltar")
+        self.assertTrue(lo.module_outputs_present(self.build, "Demo"))
+        self.artifacts("Demo", c="0" * 16 + ".c", l="bad.ltar")
+        self.assertFalse(lo.module_outputs_present(self.build, "Demo"))
 
     def test_missing_and_malformed_trace_is_refused(self) -> None:
         self.assertFalse(lo.module_outputs_present(self.build, "Demo"))
@@ -435,6 +487,23 @@ class CompiledConstantsTests(unittest.TestCase):
                            cwd=lo.ROOT, check=True, capture_output=True, text=True)
         cls.modules = ["SplitA", "SplitB", "ClassicC"]
         cls.full_constants, cls.full_dups = lo.load_constants(cls.build, cls.modules)
+
+    @unittest.skipUnless((lo.DEFAULT_BUILD_DIR / "CslibFrontier.olean").is_file(), "needs the built library")
+    def test_encoder_source_names_match_exports(self) -> None:
+        import check_pr_names
+        import check_root_namespaces
+
+        module = "CslibFrontier.Logics.FirstOrder.Encoding"
+        text = lo.source_path(module).read_text(encoding="utf-8")
+        explicit = dict(check_root_namespaces.exported_declarations(text))
+        names = check_pr_names.Declarations()
+        check_pr_names.parse_source(text, names)
+        constants, _ = lo.load_constants(lo.DEFAULT_BUILD_DIR, [module], exported_only=True)
+        encoder = "Cslib.Logic.encStructure"
+        for name in (encoder, encoder + "Fields", encoder + "_apply"):
+            self.assertTrue(names.declared(name), name)
+            self.assertIn(name, constants)
+        self.assertEqual(explicit[encoder], constants[encoder]["r"][4])
 
     def test_exported_only_preserves_exported_surface_and_rejects_incomplete_splits(self) -> None:
         self.assertEqual({row["k"] for row in self.full_dups}, {"thm", "def"})
