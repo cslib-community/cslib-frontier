@@ -21,7 +21,7 @@ import Mathlib.Tactic.Ring
 
 Formalizes the **Plotkin–Shmoys–Tardos (PST)** framework for fractional packing/covering linear
 programming feasibility via the Multiplicative Weights Update method ([PlotkinShmoysTardos1995];
-[AroraHazanKale2012, §3.3, Theorem 3.2]), proved directly as a client of
+[AroraHazanKale2012, §3.3, Theorem 3.2], locator not verified), proved directly as a client of
 `CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights` (`mw_regret_le`) and
 `CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate` (`prob`, `adaptiveLoss`,
 `adaptiveLoss_eq`).
@@ -80,10 +80,13 @@ error `ε`) using a width-bounded oracle that solves a single weighted aggregati
 
 ## References
 
+Exact section, theorem, and equation locators in this module have not been verified against the
+primary PDFs (locator not verified).
+
 * [S. A. Plotkin, D. B. Shmoys, É. Tardos, *Fast Approximation Algorithms for Fractional Packing
-  and Covering Problems*][PlotkinShmoysTardos1995]
+  and Covering Problems*][PlotkinShmoysTardos1995] (locator not verified)
 * [S. Arora, E. Hazan, S. Kale, *The Multiplicative Weights Update Method: a Meta-Algorithm and
-  Applications*][AroraHazanKale2012], §3.3, Theorem 3.2
+  Applications*][AroraHazanKale2012], §3.3, Theorem 3.2 (locator not verified)
 -/
 
 public section

@@ -25,23 +25,24 @@ convex domains `K` in a real inner product space `E`, following [FrankWolfe1956]
 * **Linear Minimization Oracles (LMO)** (`IsApproxLMO`, `IsExactLMO`,
   `exists_isExactLMO_of_isCompact`): exact and additive `δ`-approximate linear minimization over
   `K`, with guaranteed existence of an exact LMO whenever `K` is nonempty and compact.
-* **Curvature constant `C_f`** (`HasCurvatureBound`, [Jaggi2013, Definition 1]) and smoothness
-  bridge (`hasCurvatureBound_of_isLSmoothOn_diam`, [Jaggi2013, Lemma 7]): any `L`-smooth function
-  (`IsLSmoothOn K L f grad`) on a convex set `K` of Euclidean diameter `D` has curvature at most
-  `L * D ^ 2`.
+* **Curvature constant `C_f`** (`HasCurvatureBound`, [Jaggi2013, Definition 1], locator not
+  verified) and smoothness bridge (`hasCurvatureBound_of_isLSmoothOn_diam`, [Jaggi2013, Lemma 7],
+  locator not verified): any `L`-smooth function (`IsLSmoothOn K L f grad`) on a convex set `K` of
+  Euclidean diameter `D` has curvature at most `L * D ^ 2`.
 * **Primal `O(C / T)` and `O(L D² / T)` convergence** (`fw_step_gap_le`, `fw_convergence_le`,
   `fw_convergence_le_exact`, `fw_convergence_le_of_isLSmoothOn`; [Jaggi2013, Lemma 5 and
-  Theorem 1]): with the standard harmonic step size `γ_k = 2 / (k + 2)` and additive LMO accuracy
-  `(1 / 2) * δ * γ_k * C`, every iterate `T ≥ 1` satisfies
+  Theorem 1], locator not verified): with the standard harmonic step size `γ_k = 2 / (k + 2)` and
+  additive LMO accuracy `(1 / 2) * δ * γ_k * C`, every iterate `T ≥ 1` satisfies
   `f (x T) - f u ≤ 2 * C * (1 + δ) / (T + 2)` (and `≤ 2 * L * D ^ 2 / (T + 2)` for exact LMO on
   an `L`-smooth objective over diameter `D`).
 * **Observable duality-gap `O(C / T)` convergence** (`fwDualityGap`, `sub_le_fwDualityGap_add`,
-  `exists_fwDualityGap_le`; cf. [Jaggi2013, Theorem 2]): over `T ≥ 2` steps with an exact LMO, some
-  iterate `t < T` attains observable duality gap `⟪grad (x t), x t - lmo (x t)⟫ ≤ 10 * C / (T + 2)`
-  (with constant `10` via second-half averaging rather than [Jaggi2013]'s `27 / 4`).
-* **Iterate sparsity** (`fwIterate_mem`, `fwIterate_mem_convexHull`; [Jaggi2013, §1]): every
-  iterate `T ≥ 1` under `γ_0 = 1` lies in the convex hull of the at most `T` atoms returned by the
-  LMO in rounds `0, …, T - 1`.
+  `exists_fwDualityGap_le`; cf. [Jaggi2013, Theorem 2], locator not verified): over `T ≥ 2` steps
+  with an exact LMO, some iterate `t < T` attains observable duality gap
+  `⟪grad (x t), x t - lmo (x t)⟫ ≤ 10 * C / (T + 2)` (with constant `10` via second-half averaging
+  rather than [Jaggi2013]'s `27 / 4`).
+* **Iterate sparsity** (`fwIterate_mem`, `fwIterate_mem_convexHull`; [Jaggi2013, §1], locator not
+  verified): every iterate `T ≥ 1` under `γ_0 = 1` lies in the convex hull of the at most `T` atoms
+  returned by the LMO in rounds `0, …, T - 1`.
 
 ## Main definitions
 
@@ -76,8 +77,13 @@ convex domains `K` in a real inner product space `E`, following [FrankWolfe1956]
 
 ## References
 
-* [M. Frank, P. Wolfe, *An Algorithm for Quadratic Programming*][FrankWolfe1956]
+Exact section, theorem, and equation locators in this module have not been verified against the
+primary PDFs (locator not verified).
+
+* [M. Frank, P. Wolfe, *An Algorithm for Quadratic Programming*][FrankWolfe1956] (locator not
+  verified)
 * [M. Jaggi, *Revisiting Frank–Wolfe: Projection-Free Sparse Convex Optimization*][Jaggi2013]
+  (locator not verified)
 -/
 
 public section

@@ -41,13 +41,13 @@ online mirror descent machinery in
     (`mirrorDescent_weightedAvg_sub_le`, reusing `omd_step_le`);
   - minimum-iterate `O(G √(2 B / (μ T)))` guarantee (`exists_mirrorDescent_sub_le_tuned`).
 * **Entropic Mirror Descent (Exponentiated Gradient) on the probability simplex**
-  ([BeckTeboulle2003, §5]): embeds `OCO.simplex ι` into `EuclideanSpace ℝ ι` (`euclidSimplex`),
-  identifies the Bregman divergence of negative Shannon entropy with KL divergence
-  (`bregmanDiv_euclidNegEntropy_eq_kl`), proves `1`-strong convexity in the `ℓ¹` norm directly
-  from Pinsker's inequality (`Cslib.Probability.PMF.two_mul_dist_sq_le_sum_mul_log_div`), proves
-  that the multiplicative exponentiated-gradient update satisfies `IsOMDStep`
-  (`isOMDStep_entropicMDStep`), and deduces the dimension-logarithmic
-  `O(G √(2 log n / T))` rate (`entropicMirrorDescent_avg_sub_le_tuned`).
+  ([BeckTeboulle2003, §5], locator not verified): embeds `OCO.simplex ι` into `EuclideanSpace ℝ ι`
+  (`euclidSimplex`), identifies the Bregman divergence of negative Shannon entropy with KL
+  divergence (`bregmanDiv_euclidNegEntropy_eq_kl`), proves `1`-strong convexity in the `ℓ¹` norm
+  directly from Pinsker's inequality (`Cslib.Probability.PMF.two_mul_dist_sq_le_sum_mul_log_div`),
+  proves that the multiplicative exponentiated-gradient update satisfies `IsOMDStep`
+  (`isOMDStep_entropicMDStep`), and deduces the dimension-logarithmic `O(G √(2 log n / T))` rate
+  (`entropicMirrorDescent_avg_sub_le_tuned`).
 
 ## Main definitions
 
@@ -85,10 +85,13 @@ online mirror descent machinery in
 
 ## References
 
+Exact section, theorem, and equation locators in this module have not been verified against the
+primary PDFs (locator not verified).
+
 * [A. S. Nemirovski, D. B. Yudin, *Problem Complexity and Method Efficiency in
-  Optimization*][NemirovskiYudin1983]
+  Optimization*][NemirovskiYudin1983] (locator not verified)
 * [A. Beck, M. Teboulle, *Mirror Descent and Nonlinear Projected Subgradient Methods for Convex
-  Optimization*][BeckTeboulle2003]
+  Optimization*][BeckTeboulle2003] (locator not verified)
 -/
 
 public section

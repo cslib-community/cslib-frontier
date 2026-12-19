@@ -10,6 +10,7 @@ module
 import CslibFrontier.Algorithms.Optimization.FirstOrder.FrankWolfe
 import CslibFrontier.Algorithms.Optimization.FirstOrder.NesterovAGD
 import CslibFrontier.Algorithms.Optimization.FirstOrder.PlotkinShmoysTardos
+import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -57,17 +58,10 @@ open Cslib.Algorithms.Optimization.FirstOrder
 
 /-! ### 1D calculus bridges: global `x ↦ x ^ 2` and bounded-domain `x ↦ x ^ 3 / 6` -/
 
-private theorem hasGradientAt_of_hasDerivAt {f : ℝ → ℝ} {d x : ℝ} (hd : HasDerivAt f d x) :
-    HasGradientAt f d x := by
-  rw [hasGradientAt_iff_hasFDerivAt]
-  convert hd.hasFDerivAt using 1
-  ext
-  simp [InnerProductSpace.toDual_apply_apply, ContinuousLinearMap.toSpanSingleton_apply]
-
 private theorem hasGradientAt_sq (x : ℝ) : HasGradientAt (fun t : ℝ => t ^ 2) (2 * x) x :=
-  hasGradientAt_of_hasDerivAt (by
+  (by
     convert hasDerivAt_pow 2 x using 1
-    norm_num)
+    norm_num : HasDerivAt (fun t : ℝ => t ^ 2) (2 * x) x).hasGradientAt
 
 private theorem lipschitzWith_two_mul : LipschitzWith 2 (fun x : ℝ => 2 * x) := by
   refine LipschitzWith.of_dist_le_mul fun a b => ?_
@@ -100,7 +94,7 @@ example :
         ring
       · ring
     exact hasGradientWithinAt_iff_hasFDerivWithinAt.mpr
-      (hasGradientAt_of_hasDerivAt hd).hasFDerivAt.hasFDerivWithinAt
+      hd.hasGradientAt.hasFDerivAt.hasFDerivWithinAt
   have hlip : LipschitzOnWith 1 (fun x : ℝ => x ^ 2 / 2) (Icc (0 : ℝ) 1) := by
     refine LipschitzOnWith.of_dist_le_mul fun a ha b hb => ?_
     rw [Real.dist_eq, Real.dist_eq, NNReal.coe_one, one_mul]
@@ -196,8 +190,7 @@ example (T : ℕ) (hT : 0 < T) :
   have hsc1 := nesterovSCAGD_linear_rate (μ := 1) (L := 4) (by norm_num) (by norm_num)
     quad2_smooth quad2_strongConvex quad2Start 0 T
   have hsc2 := nesterovSCAGD_two_step_kappa_rate (μ := 1) (L := 4) (by norm_num) (by norm_num)
-    quad2_smooth quad2_strongConvex (x₀ := quad2Start) (u := 0)
-    (by linarith [quad2_start_val, quad2_zero_val]) T
+    quad2_smooth quad2_strongConvex quad2Start 0 T
   have hsqrt_quarter : Real.sqrt (1 / 4 : ℝ) = 1 / 2 := by
     rw [show (1 / 4 : ℝ) = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
   have hsqrt_four : Real.sqrt (4 / 1 : ℝ) = 2 := by
@@ -296,19 +289,24 @@ example (f grad : ℝ → ℝ)
     zero_ne_one (hsc 0 1) hsm
   norm_num at hle
 
-/-- `T = 0` boundary for all four iterate sequences, plus co-coercivity and PL concrete checks on
-`quad2`. -/
+/-- Co-coercivity, `L = 0` Lipschitz-gradient converse (`norm_grad_sub_le`), PL inequality, and
+comparator-unrestricted `nesterovSCAGD_exp_rate` concrete checks. -/
 example :
-    gdIterate quad2Grad (1 / 4) quad2Start 0 = quad2Start ∧
-      nesterovAGD quad2Grad 4 quad2Start 0 = quad2Start ∧
-      nesterovPolyAGD quad2Grad 4 quad2Start 0 = quad2Start ∧
-      nesterovSCAGD quad2Grad 1 4 quad2Start 0 = quad2Start ∧
-      1 / 4 * ‖quad2Grad quad2Start - quad2Grad 0‖ ^ 2 ≤
+    1 / 4 * ‖quad2Grad quad2Start - quad2Grad 0‖ ^ 2 ≤
         ⟪quad2Grad quad2Start - quad2Grad 0, quad2Start - 0⟫ ∧
-      quad2 quad2Start - quad2 0 ≤ 1 / (2 * 1) * ‖quad2Grad quad2Start‖ ^ 2 := by
-  refine ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩
+      quad2 quad2Start - quad2 0 ≤ 1 / (2 * 1) * ‖quad2Grad quad2Start‖ ^ 2 ∧
+      ‖(0 : ℝ) - 0‖ ≤ (0 : ℝ) * ‖(1 : ℝ) - 0‖ ∧
+      quad2 (nesterovSCAGD quad2Grad 1 4 0 1) - quad2 quad2Start ≤
+        Real.exp (-Real.sqrt (1 / 4 : ℝ) * 1) *
+          (quad2 0 - quad2 quad2Start + 1 / 2 * ‖(0 : Vec2) - quad2Start‖ ^ 2) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
   · exact quad2_smooth.cocoercive_inner_le (by norm_num) quad2_convex quad2Start 0
   · exact pl_ineq_of_strongConvex (by norm_num) (quad2_strongConvex quad2Start 0)
+  · exact IsLSmoothOn.norm_grad_sub_le (L := 0) (f := fun _ : ℝ => (0 : ℝ)) (grad := fun _ => 0)
+      (fun _ _ _ _ => by simp) (fun _ _ => by simp) 1 0
+  · simpa only [Nat.cast_one] using
+      nesterovSCAGD_exp_rate (μ := 1) (L := 4) (by norm_num) (by norm_num)
+        quad2_smooth quad2_strongConvex 0 quad2Start 1
 
 /-! ### Frank–Wolfe on `[0, 2]` with extreme-point LMO -/
 
