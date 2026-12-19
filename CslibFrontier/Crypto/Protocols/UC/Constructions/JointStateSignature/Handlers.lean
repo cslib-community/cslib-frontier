@@ -67,6 +67,7 @@ abbrev jucIdealMachine (m κ : ℕ) (C : Finset (Fin 2)) :
   execMachine (fsig.multiSession (Fin m)).toProtocol (jucSigSim m) κ C
 
 /-- Party-input handler reduction for `fsig.multiSession (Fin m)`. -/
+@[juc_simps]
 theorem multi_onInput_run (m : ℕ) (i : Fin 2) (req : SubSessionInput (Fin m) SigInput)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((fsig.multiSession (Fin m)).onInput i req).run t = pure (jucMultiInput i req t) := by
@@ -88,6 +89,7 @@ private theorem multi_onBackdoor_run (m : ℕ) (req : SubSessionBackdoor (Fin m)
   cases t.sessions req.ssid <;> rfl
 
 /-- Network-step reduction for `corruptRouter C ((fsig.multiSession (Fin m)).toProtocol κ C)`. -/
+@[juc_simps]
 theorem multi_router_net (m κ : ℕ) (C : Finset (Fin 2)) (q : JucIdealQ m)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((corruptRouter C ((fsig.multiSession (Fin m)).toProtocol κ C)).handle (.inr q)).run t =
@@ -95,18 +97,17 @@ theorem multi_router_net (m κ : ℕ) (C : Finset (Fin 2)) (q : JucIdealQ m)
   refine ((fsig.multiSession (Fin m)).corruptRouter_handle_inr_run_pure κ C
     (multi_onInput_run m) (multi_onBackdoor_run m) q t).trans ?_
   rcases q with ⟨i, req⟩ | req
-  · erw [routedPure_inl]
-    by_cases hi : i ∈ C <;> uc_norm [jucMultiNet, routeNet_inl, hi, ↓reduceIte]
-  · erw [routedPure_inr]; rfl
+  · by_cases hi : i ∈ C <;>
+      simp only [routedPure, jucMultiNet_inl, routeNet_inl, hi, ↓reduceIte] <;> rfl
+  · rfl
+
+attribute [local uc_norm] fsig_router_party fsig_router_net multi_router_net
 
 private theorem sigRoutedCall_sigPoll (C : Finset (Fin 2)) (i : Fin 2) (e : SigState) :
     sigRoutedCall C i (sigPoll i) e = (sigPolled C i e, e) := by
-  revert i
-  refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
-  · by_cases h : (0 : Fin 2) ∈ C <;> simp only [sigPolled, sigRoutedCall, h, ↓reduceIte]
-    rfl
-  · by_cases h : (1 : Fin 2) ∈ C <;> simp only [sigPolled, sigRoutedCall, h, ↓reduceIte]
-    rfl
+  by_cases h : i ∈ C
+  · simp only [sigPolled, sigRoutedCall, h, ↓reduceIte]
+  · fin_cases i <;> simp only [sigPolled, sigRoutedCall, h, ↓reduceIte] <;> rfl
 
 private theorem sigRoutedCall_pollKey_snd (C : Finset (Fin 2)) (e : SigState) :
     (sigRoutedCall C 0 .pollKey e).2 = e := by
@@ -138,8 +139,6 @@ private theorem sigRun_call {α : Type} (i : Fin 2) (x : SigInput)
       sigRun m κ C (next (sigRoutedCall C i x e).1) (sigRoutedCall C i x e).2 := by
   dsimp only [sigRun]
   uc_norm
-  erw [fsig_router_party]
-  uc_norm
 
 /-- The poll that opens every activation reads the shared functionality and leaves it as is. -/
 private theorem sigRun_poll {α : Type} (i : Fin 2)
@@ -149,8 +148,7 @@ private theorem sigRun_poll {α : Type} (i : Fin 2)
         (ProbOracleComp.query (spec := partySpec 2 SigInput SigOutput) (i, sigPoll i) >>= next)
         e =
       sigRun m κ C (next (sigPolled C i e)) e := by
-  refine (sigRun_call m κ C i (sigPoll i) next e).trans ?_
-  rw [sigRoutedCall_sigPoll]
+  rw [sigRun_call, sigRoutedCall_sigPoll]
 
 /-- A program that returns a value keeps returning the image of the value when its reply is
 relabelled. -/
@@ -171,6 +169,7 @@ private theorem sigRun_party (i : Fin 2) (req : SubSessionInput (Fin m) SigInput
 
 /-- Library infrastructure (no cited result): an input for a corrupted party does not reach the
 protocol. -/
+@[juc_simps]
 theorem jucRealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C)
     (req : SubSessionInput (Fin m) SigInput) (s : JucState m) (e : SigState) :
     ((jucRealMachine m κ C).handle (.inl (i, req))).run (s, e) =
@@ -180,6 +179,7 @@ theorem jucRealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C)
 
 /-- Library infrastructure (no cited result): an activation of an honest party of the protocol
 machine is `jucRealParty`. -/
+@[juc_simps]
 theorem jucRealMachine_handle_inl_of_notMem {i : Fin 2} (hi : i ∉ C)
     (req : SubSessionInput (Fin m) SigInput) (s : JucState m) (e : SigState) :
     ((jucRealMachine m κ C).handle (.inl (i, req))).run (s, e) =
@@ -222,24 +222,21 @@ private theorem sigRun_net (nq : JucNetQ m) (s : JucState m) (e : SigState) :
     sigRun m κ C (((jucSigHybrid m κ C).handle (.inr nq)).run s) e =
       pure ((), (jucRealNet C (.inr (.inl nq)) (s, e)).2) := by
   cases nq with
-  | key j =>
-    refine (sigRun_poll m κ C 0 _ e).trans ?_
-    exact (sigRun_key_aux m κ C _ _ _ e).trans rfl
+  | key j => exact (sigRun_poll m κ C 0 _ e).trans ((sigRun_key_aux m κ C _ _ _ e).trans rfl)
   | submit i j =>
-    refine (sigRun_poll m κ C i _ e).trans ?_
-    exact (sigRun_submit_aux m κ C i _ _ _ e).trans rfl
+    exact (sigRun_poll m κ C i _ e).trans ((sigRun_submit_aux m κ C i _ _ _ e).trans rfl)
 
 /-- Library infrastructure (no cited result): a network activation of the protocol machine is
 `jucRealNet`. -/
+@[juc_simps]
 theorem jucRealMachine_handle_net (q : JucRoutedQ m) (s : JucState m) (e : SigState) :
     ((jucRealMachine m κ C).handle (.inr q)).run (s, e) = pure (jucRealNet C q (s, e)) := by
   rcases q with ⟨i, req⟩ | nq | q
   · by_cases hi : i ∈ C
     · uc_norm [corruptRouter_handle_inr_inl_of_mem C _ hi]
       refine (congrArg (_ <$> ·) (sigRun_party m κ C i req s e)).trans ?_
-      uc_norm [jucRealNet, routeNet_inl, hi, ↓reduceIte]
-    · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi, jucRealNet, routeNet_inl, hi,
-        ↓reduceIte]
+      uc_norm [jucRealNet_inl, hi, ↓reduceIte]
+    · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi, jucRealNet_inl, hi, ↓reduceIte]
   · uc_norm [corruptRouter_handle_inr_inr]
     refine (congrArg (_ <$> ·) ((congrArg (fun prog => sigRun m κ C prog e)
       (StateT.run_map _ _ _)).trans (sigRun_map_of_pure m κ C Sum.inl
@@ -248,8 +245,6 @@ theorem jucRealMachine_handle_net (q : JucRoutedQ m) (s : JucState m) (e : SigSt
   · uc_norm [corruptRouter_handle_inr_inr]
     change _ <$> (Equiv.prodAssoc _ _ _ <$> (corruptRouter C (fsig.toProtocol κ C)).runFrom
       ((StateT.lift (Sum.inr <$> queryAdv q)).run s) e) = _
-    uc_norm
-    erw [fsig_router_net]
     uc_norm
 
 end Real
@@ -279,11 +274,10 @@ private theorem multiRun_call {α : Type} (q : JucIdealQ m)
       multiRun m κ C (next (jucMultiNet C q t).1) (jucMultiNet C q t).2 := by
   dsimp only [multiRun, liftNet]
   uc_norm
-  erw [multi_router_net]
-  uc_norm
 
 /-- Library infrastructure (no cited result): an input of a corrupted party in the execution with
 the simulator returns `none` and changes nothing. -/
+@[juc_simps]
 theorem jucIdealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C)
     (req : SubSessionInput (Fin m) SigInput) (e : SigState)
     (t : MultiSessionState 2 (Fin m) SigState) :
@@ -294,6 +288,7 @@ theorem jucIdealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C)
 
 /-- Library infrastructure (no cited result): an input of an honest party in the execution with
 the simulator is the party step `jucMultiInput` of the multi-session functionality. -/
+@[juc_simps]
 theorem jucIdealMachine_handle_inl_of_notMem {i : Fin 2} (hi : i ∉ C)
     (req : SubSessionInput (Fin m) SigInput) (e : SigState)
     (t : MultiSessionState 2 (Fin m) SigState) :
@@ -353,11 +348,25 @@ private theorem multiRun_net (q : JucRoutedQ m) (e : SigState)
 
 /-- Library infrastructure (no cited result): a network activation of the simulator machine is
 `jucIdealNet`. -/
+@[juc_simps]
 theorem jucIdealMachine_handle_net (q : JucRoutedQ m) (e : SigState)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((jucIdealMachine m κ C).handle (.inr q)).run (e, t) = pure (jucIdealNet C q (e, t)) :=
   (execMachine_handle_inr (fsig.multiSession (Fin m)).toProtocol (jucSigSim m) κ C q
     (e, t)).trans (multiRun_net m κ C q e t)
+
+/-- Polling the simulator for the pending signing request is pure and leaves its state unchanged. -/
+@[juc_simps]
+theorem jucSigSim_handle_pollSign (e : SigState) :
+    ((jucSigSim m κ C).handle (.inr (.inr (.inr .pollSign)))).run e =
+      pure (.inr (.inr (.inr (.signPending e.pendingSign))), e) := rfl
+
+/-- Polling the simulator for the pending verification request is pure and leaves its state
+unchanged. -/
+@[juc_simps]
+theorem jucSigSim_handle_pollVerify (e : SigState) :
+    ((jucSigSim m κ C).handle (.inr (.inr (.inr .pollVerify)))).run e =
+      pure (.inr (.inr (.inr (.verifyPending e.pendingVerify))), e) := rfl
 
 end Ideal
 
