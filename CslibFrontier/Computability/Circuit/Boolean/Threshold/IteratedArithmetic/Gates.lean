@@ -11,17 +11,15 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibi
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Computability.Circuit.Boolean.Simps
-import CslibFrontier.Foundations.Data.BitString.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.Prefix
 
 /-!
-# Elementary `TC⁰` threshold combinators, budgets, symmetric gates, and comparators
+# Elementary `TC⁰` threshold combinators, budgets, word packing, and symmetric gates
 
 Shared Layer-A building blocks over `Threshold.signature`: constant gates (`constGate`), Boolean
-combinators (`bitWire`, `notGate`, `andGate`, `orGate`, `and2Gate`, `litBit`), simultaneous
-depth/size/wire budgets (`HasBudget`), masked disjunctions (`maskOrGate`), `finProdFinEquiv`
-multi-word packing (`packWords`), weighted symmetric circuits (`weightedSymCircuit`), and depth-4
-constant comparators (`constLeCircuit`).
+combinators (`bitWire`, `notGate`, `andGate`, `orGate`, `and2Gate`), simultaneous depth/size/wire
+budgets (`HasBudget`), `finProdFinEquiv` multi-word packing (`packWords`), and weighted symmetric
+circuits (`weightedSymCircuit`).
 -/
 
 public section
@@ -58,28 +56,9 @@ theorem totalFanIn_constGate (n : ℕ) (b : Bool) : (constGate n b).totalFanIn =
 
 namespace IteratedArithmetic
 
-attribute [scoped simp] eval_constGate size_constGate depth_constGate totalFanIn_constGate
+attribute [scoped simp] eval_constGate
 
 /-! ### Finite-sum and arithmetic helpers -/
-
-/-- Uniform upper bound on a sum over `Fin n`. -/
-theorem sum_fin_le {n c : ℕ} {f : Fin n → ℕ} (h : ∀ i, f i ≤ c) :
-    ∑ i : Fin n, f i ≤ n * c := by
-  simpa only [card_univ, Fintype.card_fin, smul_eq_mul] using
-    Finset.sum_le_card_nsmul (s := univ) f c fun i _ => h i
-
-/-- Geometric sum `∑ r < n, 2 ^ r = 2 ^ n - 1`. -/
-theorem sum_range_two_pow (n : ℕ) : ∑ r ∈ range n, 2 ^ r = 2 ^ n - 1 := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [sum_range_succ, ih, pow_succ]
-    have := Nat.one_le_two_pow (n := n)
-    omega
-
-/-- Geometric sum over `Fin n`: `∑ r : Fin n, 2 ^ r.val = 2 ^ n - 1`. -/
-theorem sum_fin_two_pow (n : ℕ) : ∑ r : Fin n, 2 ^ r.val = 2 ^ n - 1 := by
-  rw [Fin.sum_univ_eq_sum_range (fun r => 2 ^ r), sum_range_two_pow]
 
 /-- Split a sum over `Fin (a + b)` along `finSumFinEquiv`. -/
 theorem sum_finSum {a b : ℕ} (f : Fin (a + b) → ℕ) :
@@ -130,9 +109,9 @@ structure HasBudget {n m : ℕ} (C : Circuit signature n m) (d s w : ℕ) : Prop
   /-- Incoming wire-count upper bound. -/
   totalFanIn_le : C.totalFanIn ≤ w
 
-scoped grind_pattern HasBudget.depth_le => HasBudget C d s w
-scoped grind_pattern HasBudget.size_le => HasBudget C d s w
-scoped grind_pattern HasBudget.totalFanIn_le => HasBudget C d s w
+local grind_pattern HasBudget.depth_le => HasBudget C d s w
+local grind_pattern HasBudget.size_le => HasBudget C d s w
+local grind_pattern HasBudget.totalFanIn_le => HasBudget C d s w
 
 /-- Simultaneous gate-count and wire-count bounds extracted from `HasBudget`. -/
 theorem HasBudget.size_and_totalFanIn {n m d s w : ℕ} {C : Circuit signature n m}
@@ -167,9 +146,11 @@ theorem HasBudget.pi {n m d s w : ℕ} {cs : Fin m → Circuit signature n 1}
     HasBudget (Circuit.pi cs) d (m * s) (m * w) := by
   refine ⟨Circuit.depth_pi_le cs fun i => (h i).depth_le, ?_, ?_⟩
   · rw [Circuit.size_pi]
-    exact sum_fin_le fun i => (h i).size_le
+    simpa only [card_univ, Fintype.card_fin, smul_eq_mul] using
+      Finset.sum_le_card_nsmul univ (fun i => (cs i).size) s fun i _ => (h i).size_le
   · rw [Circuit.totalFanIn_pi]
-    exact sum_fin_le fun i => (h i).totalFanIn_le
+    simpa only [card_univ, Fintype.card_fin, smul_eq_mul] using
+      Finset.sum_le_card_nsmul univ (fun i => (cs i).totalFanIn) w fun i _ => (h i).totalFanIn_le
 
 /-- Pure wiring has budget `(0, 0, 0)`. -/
 theorem HasBudget.wiring {n m : ℕ} (f : Fin m → Fin n) :
@@ -183,7 +164,7 @@ theorem HasBudget.id (n : ℕ) : HasBudget (Circuit.id signature n) 0 0 0 :=
 /-- `constGate n b` has budget `(1, 1, 0)`. -/
 theorem HasBudget.constGate (n : ℕ) (b : Bool) :
     HasBudget (Threshold.constGate n b) 1 1 0 :=
-  ⟨by simp, by simp, by simp⟩
+  ⟨by simp [depth_constGate], by simp [size_constGate], by simp [totalFanIn_constGate]⟩
 
 private theorem HasBudget.oneGate {n : ℕ} (op : Op) (f : Fin op.arity → Fin n) :
     HasBudget (Circuit.oneGate (σ := signature) op f) 1 1 op.arity :=
@@ -210,7 +191,7 @@ def notGate {n : ℕ} (C : Circuit signature n 1) : Circuit signature n 1 :=
   (Circuit.oneGate (σ := signature) .not fun _ => (0 : Fin 1)).comp C
 
 /-- `notGate C` negates the output bit of `C`. -/
-@[simp, scoped grind =] theorem eval_notGate {n : ℕ} (C : Circuit signature n 1)
+@[simp, local grind =] theorem eval_notGate {n : ℕ} (C : Circuit signature n 1)
     (x : BitString n) (o : Fin 1) :
     (notGate C).eval interpretation x o = !C.eval interpretation x 0 := by
   simp only [notGate, circuit_simps, interpretation_not]
@@ -259,7 +240,7 @@ def and2Gate {n : ℕ} (A B : Circuit signature n 1) : Circuit signature n 1 :=
   (Circuit.oneGate (σ := signature) (.threshold 2 2) id).comp (A.append B)
 
 /-- `and2Gate A B` evaluates to the conjunction of `A` and `B`. -/
-@[scoped grind =] theorem eval_and2Gate {n : ℕ} (A B : Circuit signature n 1)
+@[local grind =] theorem eval_and2Gate {n : ℕ} (A B : Circuit signature n 1)
     (x : BitString n) (o : Fin 1) :
     (and2Gate A B).eval interpretation x o =
       (A.eval interpretation x 0 && B.eval interpretation x 0) := by
@@ -275,53 +256,7 @@ theorem HasBudget.and2Gate {n d₁ s₁ w₁ d₂ s₂ w₂ : ℕ} {A B : Circui
     HasBudget (IteratedArithmetic.and2Gate A B) (max d₁ d₂ + 1) (s₁ + s₂ + 1) (w₁ + w₂ + 2) :=
   (HasBudget.oneGate (.threshold 2 2) _root_.id).comp (hA.append hB)
 
-/-- Literal circuit testing `x k = b` in depth `≤ 1`. -/
-def litBit {w : ℕ} (k : Fin w) (b : Bool) : Circuit signature w 1 :=
-  if b then bitWire k else notGate (bitWire k)
-
-/-- `litBit k b` evaluates to `decide (x k = b)`. -/
-@[simp] theorem eval_litBit {w : ℕ} (k : Fin w) (b : Bool) (x : BitString w) (o : Fin 1) :
-    (litBit k b).eval interpretation x o = decide (x k = b) := by
-  cases b <;> simp [litBit]
-
-/-- `litBit k b` has budget `(1, 1, 1)`. -/
-theorem HasBudget.litBit {w : ℕ} (k : Fin w) (b : Bool) :
-    HasBudget (IteratedArithmetic.litBit k b) 1 1 1 := by
-  cases b
-  · exact (HasBudget.bitWire k).notGate
-  · exact (HasBudget.bitWire k).mono (by omega) (by omega) (by omega)
-
-/-! ### Masked disjunction and `finProdFinEquiv` multi-word packing -/
-
-/-- Masked disjunction `⋁_{i, p i} x (wire i)` in depth `≤ 2`, size `≤ m + 1`, and `≤ m` wires. -/
-def maskOrGate {n m : ℕ} (p : Fin m → Bool) (wire : Fin m → Fin n) : Circuit signature n 1 :=
-  orGate fun i => if p i then bitWire (wire i) else constGate n false
-
-/-- `maskOrGate p wire` holds iff some `i` satisfies `p i = true` and `x (wire i) = true`. -/
-theorem eval_maskOrGate {n m : ℕ} (p : Fin m → Bool) (wire : Fin m → Fin n)
-    (x : BitString n) (o : Fin 1) :
-    (maskOrGate p wire).eval interpretation x o =
-      decide (∃ i, p i = true ∧ x (wire i) = true) := by
-  rw [maskOrGate, eval_orGate, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-  refine exists_congr fun i => ?_
-  cases hp : p i <;> simp
-
-/-- If `x ∘ wire` is one-hot for `v < m`, then `maskOrGate p wire` outputs `p ⟨v, hv⟩`. -/
-theorem eval_maskOrGate_of_oneHot {n m v : ℕ} (p : Fin m → Bool) (wire : Fin m → Fin n)
-    (x : BitString n) (o : Fin 1) (hv : v < m)
-    (hhot : ∀ i : Fin m, x (wire i) = decide (v = i.val)) :
-    (maskOrGate p wire).eval interpretation x o = p ⟨v, hv⟩ := by
-  rw [eval_maskOrGate, Bool.eq_iff_iff, decide_eq_true_iff]
-  simp only [hhot, decide_eq_true_eq]
-  exact ⟨fun ⟨i, hpi, hvi⟩ => (Fin.ext hvi.symm : i = ⟨v, hv⟩) ▸ hpi, fun h => ⟨⟨v, hv⟩, h, rfl⟩⟩
-
-/-- `maskOrGate p wire` has budget `(2, m + 1, m)`. -/
-theorem HasBudget.maskOrGate {n m : ℕ} (p : Fin m → Bool) (wire : Fin m → Fin n) :
-    HasBudget (IteratedArithmetic.maskOrGate p wire) 2 (m + 1) m := by
-  refine (HasBudget.orGate (d := 1) (s := 1) (w := 0) fun i => ?_).mono le_rfl (by omega) (by omega)
-  cases p i
-  · exact HasBudget.constGate n false
-  · exact (HasBudget.bitWire (wire i)).mono (by omega) (by omega) le_rfl
+/-! ### `finProdFinEquiv` multi-word packing -/
 
 /-- Pack `m` word-producing subcircuits of width `W` into an `m * W`-output circuit indexed via
 `finProdFinEquiv`, so `BitString.block` recovers each word directly. -/
@@ -359,7 +294,7 @@ def weightedGeGate {n : ℕ} (w : Fin n → ℕ) (t : ℕ) : Circuit signature n
   Circuit.oneGate (σ := signature) (.threshold (∑ i, w i) t) (Unbounded.expandIndex w)
 
 /-- `weightedGeGate w t` decides `t ≤ ∑ i, w i * (x i).toNat`. -/
-@[scoped grind =] theorem eval_weightedGeGate {n : ℕ} (w : Fin n → ℕ) (t : ℕ)
+@[local grind =] theorem eval_weightedGeGate {n : ℕ} (w : Fin n → ℕ) (t : ℕ)
     (x : BitString n) (o : Fin 1) :
     (weightedGeGate w t).eval interpretation x o =
       decide (t ≤ ∑ i : Fin n, w i * (x i).toNat) := by
@@ -424,88 +359,6 @@ theorem HasBudget.weightedSymCircuit {n B : ℕ} (w : Fin n → ℕ) (f : ℕ �
   split_ifs
   · exact HasBudget.weightedEqCircuit w v.val h
   · exact (HasBudget.constGate n false).mono (by omega) (by omega) (by omega)
-
-/-- Quadratic wire-count specialization of `HasBudget.weightedSymCircuit` when `1 ≤ B`. -/
-theorem HasBudget.weightedSymCircuit_sq {n B : ℕ} (w : Fin n → ℕ) (f : ℕ → Bool)
-    (h : ∑ i, w i ≤ B) (hB : 1 ≤ B) :
-    HasBudget (IteratedArithmetic.weightedSymCircuit w f) 4 (4 * B + 5) (18 * B ^ 2) :=
-  (HasBudget.weightedSymCircuit w f h).mono le_rfl le_rfl (by nlinarith)
-
-/-! ### Constant comparison circuit `C ≤ X` in depth 4 -/
-
-private theorem nat_lt_iff_exists_bit {w X C : ℕ} (hX : X < 2 ^ w) (hC : C < 2 ^ w) :
-    X < C ↔ ∃ j : Fin w, X.testBit j.val = false ∧ C.testBit j.val = true ∧
-      ∀ k : Fin w, j.val < k.val → X.testBit k.val = C.testBit k.val := by
-  have hiff : X < C ↔ toLex (BitString.highBits w X) < toLex (BitString.highBits w C) :=
-    ((BitString.strictMono_highBits w).lt_iff_lt (a := ⟨X, hX⟩) (b := ⟨C, hC⟩)).symm
-  rw [hiff]
-  change (∃ i : Fin w, (∀ r : Fin w, r < i → BitString.highBits w X r = BitString.highBits w C r) ∧
-      BitString.highBits w X i < BitString.highBits w C i) ↔ _
-  simp only [BitString.highBits_apply_testBit hX, BitString.highBits_apply_testBit hC, Bool.lt_iff]
-  refine ⟨?_, ?_⟩
-  · rintro ⟨i, hhi, hXf, hCt⟩
-    refine ⟨i.rev, hXf, hCt, fun k hk => ?_⟩
-    simpa only [Fin.rev_rev] using hhi k.rev (by grind [Fin.lt_def])
-  · rintro ⟨j, hXf, hCt, hhi⟩
-    refine ⟨j.rev, fun r hr => hhi r.rev (by grind [Fin.lt_def]), ?_, ?_⟩
-    · simpa [Fin.rev_rev] using hXf
-    · simpa [Fin.rev_rev] using hCt
-
-/-- Depth-4 threshold circuit deciding `C ≤ (BitString.equivFin w x : ℕ)` via `¬ (X < C)`. -/
-def constLeCircuit (w C : ℕ) : Circuit signature w 1 :=
-  if C < 2 ^ w then
-    notGate <| orGate fun j : Fin w =>
-      if C.testBit j.val then
-        andGate fun k : Fin w =>
-          if j.val < k.val then litBit k (C.testBit k.val)
-          else if k = j then notGate (bitWire j)
-          else constGate w true
-      else constGate w false
-  else
-    constGate w false
-
-/-- `constLeCircuit w C` decides `C ≤ (BitString.equivFin w x : ℕ)`. -/
-theorem eval_constLeCircuit (w C : ℕ) (x : BitString w) (o : Fin 1) :
-    (constLeCircuit w C).eval interpretation x o =
-      decide (C ≤ (BitString.equivFin w x : ℕ)) := by
-  set X : ℕ := (BitString.equivFin w x : ℕ)
-  have hXlt : X < 2 ^ w := (BitString.equivFin w x).isLt
-  have htb (k : Fin w) : X.testBit k.val = x k := BitString.testBit_equivFin x k
-  unfold constLeCircuit
-  split_ifs with hC
-  · rw [eval_notGate, eval_orGate, Bool.eq_iff_iff, Bool.not_eq_true', decide_eq_false_iff_not,
-      decide_eq_true_iff, ← not_lt, nat_lt_iff_exists_bit hXlt hC]
-    refine not_congr (exists_congr fun j => ?_)
-    cases hCj : C.testBit j.val
-    · simp
-    · simp only [↓reduceIte, eval_andGate, decide_eq_true_eq, true_and]
-      refine ⟨fun hall => ⟨by simpa [← htb] using hall j, fun k hk => by
-          simpa [hk, ← htb] using hall k⟩, fun ⟨hjX, hhi⟩ k => ?_⟩
-      split_ifs with hjk hkj
-      · simp [← htb, hhi k hjk]
-      · subst hkj
-        simp [← htb, hjX]
-      · simp
-  · rw [eval_constGate, eq_comm, decide_eq_false_iff_not]
-    omega
-
-/-- `constLeCircuit w C` has budget `(4, w * (w + 1) + 2, 2 * w ^ 2 + w + 1)`. -/
-theorem HasBudget.constLeCircuit (w C : ℕ) :
-    HasBudget (IteratedArithmetic.constLeCircuit w C) 4
-      (w * (w + 1) + 2) (2 * w ^ 2 + w + 1) := by
-  unfold IteratedArithmetic.constLeCircuit
-  split_ifs
-  · refine (HasBudget.orGate (d := 2) (s := w + 1) (w := 2 * w) fun j => ?_).notGate.mono
-      le_rfl le_rfl (by nlinarith)
-    split_ifs
-    · refine (HasBudget.andGate (d := 1) (s := 1) (w := 1) fun k => ?_).mono
-        le_rfl (by omega) (by omega)
-      split_ifs
-      · exact HasBudget.litBit k _
-      · exact (HasBudget.bitWire j).notGate
-      · exact (HasBudget.constGate w true).mono le_rfl le_rfl (by omega)
-    · exact (HasBudget.constGate w false).mono (by omega) (by omega) (by omega)
-  · exact (HasBudget.constGate w false).mono (by omega) (by omega) (by omega)
 
 end IteratedArithmetic
 

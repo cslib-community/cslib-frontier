@@ -19,8 +19,7 @@ Umbrella re-export of the four fixed-depth unweighted threshold-circuit (`Thresh
 iterated-arithmetic modules:
 
 * `IteratedArithmetic.Gates`: constant gates, elementary Boolean combinators, simultaneous
-  depth/size/wire budgets (`HasBudget`), masked disjunctions, multi-word packing, weighted
-  symmetric circuits, and constant comparators.
+  depth/size/wire budgets (`HasBudget`), multi-word packing, and weighted symmetric circuits.
 * `IteratedArithmetic.Addition`: depth-`≤ 14` iterated integer addition (`iteratedAddCircuit`,
   `exists_iteratedAdd_circuit`) [ChandraStockmeyerVishkin1984; Vollmer1999].
 * `IteratedArithmetic.Multiplication`: depth-`≤ 48` nonuniform CRT iterated integer multiplication

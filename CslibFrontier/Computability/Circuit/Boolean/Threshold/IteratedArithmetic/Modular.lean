@@ -210,12 +210,6 @@ computes `P % M` (in `Nat.size M` bits) from a `B`-bit unsigned input `P` in dep
 def modConstCircuit (B M : ℕ) : Circuit signature B (Nat.size M) :=
   (modConstStep4 B M).comp ((modConstStep3 B M).comp ((modConstStep2 B M).comp (modConstStep1 B M)))
 
-private theorem equivFin_not_val (W : ℕ) (v : BitString W) :
-    (BitString.equivFin W (fun k => !v k) : ℕ) = 2 ^ W - 1 - (BitString.equivFin W v : ℕ) := by
-  rw [← BitString.toNat_equivBitVec_eq_equivFin, ← BitString.toNat_equivBitVec_eq_equivFin]
-  change (BitString.equivBitVec vᶜ).toNat = _
-  rw [BitString.equivBitVec_compl, BitVec.toNat_not]
-
 private theorem modConstWorkBits_bound {B M P : ℕ} (hP : P < 2 ^ B) :
     P + M < 2 ^ modConstWorkBits B M := by
   have hM_lt : M < 2 ^ Nat.size M := Nat.lt_size_self M
@@ -279,8 +273,13 @@ private theorem eval_modConstFeeds {B M : ℕ} (hM : 1 ≤ M) (x : BitString B) 
         (hP.trans_le (Nat.pow_le_pow_right two_pos (by omega)))).symm
   have hnot : (BitString.equivFin W fun k => (notHiWord B W k).eval interpretation y2 0 : ℕ) =
       2 ^ W - 1 - ((P * ((2 ^ B + M - 1) / M)) / 2 ^ B) * M := by
-    rw [show (fun k => (notHiWord B W k).eval interpretation y2 0) = fun k => !y2 (Fin.natAdd B k)
-        from funext fun _ => by simp [notHiWord], equivFin_not_val, hy2_def, hy2_R]
+    have hcompl : (fun k => (notHiWord B W k).eval interpretation y2 0) =
+        (fun k => y2 (Fin.natAdd B k))ᶜ := by
+      funext k
+      simp only [notHiWord, eval_notGate, eval_bitWire]
+      rfl
+    rw [hcompl, ← BitString.toNat_equivBitVec_eq_equivFin, BitString.equivBitVec_compl,
+      BitVec.toNat_not, BitString.toNat_equivBitVec_eq_equivFin, hy2_def, hy2_R]
   have hconst (C : ℕ) (hC : C < 2 ^ W) :
       (BitString.equivFin W fun k =>
         (constWord (B + W) W C k).eval interpretation y2 0 : ℕ) = C := by
@@ -454,7 +453,7 @@ theorem exists_modConst_circuit {B M : ℕ} :
 /-! ### Fixed-modulus subset products -/
 
 /-- Exact fixed-modulus subset product `(α₀ * ∏_{i, x i} α_i) % M`. -/
-@[expose] def modSubsetProdVal {n : ℕ} (M : ℕ) (α₀ : ℕ) (α : Fin n → ℕ) (x : BitString n) : ℕ :=
+@[expose] def modSubsetProdVal (M : ℕ) {n : ℕ} (α₀ : ℕ) (α : Fin n → ℕ) (x : BitString n) : ℕ :=
   (α₀ * ∏ i : Fin n, if x i then α i else 1) % M
 
 private def subsetProdInputs (n M : ℕ) (α₀ : ℕ) (α : Fin n → ℕ) :

@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic.Addition
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Circuit.Boolean.Simps
-import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.Prefix
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 import Mathlib.Data.ZMod.Units
@@ -251,7 +252,9 @@ private noncomputable def mulModWeight (m w s : ℕ) (ν : Fin s) (a : Fin m) : 
 private theorem sum_mulModWeight_le (m w s : ℕ) (ν : Fin s) (a : Fin m) :
     ∑ p : Fin (m * w), mulModWeight m w s ν a p ≤ w * Nat.chebyshevPrimeBound s := by
   simp only [mulModWeight, sum_finProd_ite_fst, Equiv.symm_apply_apply]
-  exact sum_fin_le fun _ => (Nat.mod_lt _ (crtPrime_prime s ν).pos).le.trans (crtPrime_le s ν)
+  simpa only [card_univ, Fintype.card_fin, smul_eq_mul] using
+    Finset.sum_le_card_nsmul (univ : Finset (Fin w)) _ (Nat.chebyshevPrimeBound s) fun _ _ =>
+      (Nat.mod_lt _ (crtPrime_prime s ν).pos).le.trans (crtPrime_le s ν)
 
 private theorem weightedSum_mulModWeight_mod (m w s : ℕ) (ν : Fin s) (a : Fin m)
     (x : BitString (m * w)) :
@@ -305,9 +308,123 @@ private theorem sum_mulDlogWeight_le (m w : ℕ) (ν : Fin (m * w + 1)) :
   rw [sum_finSum]
   simp only [mulDlogWeight, Equiv.symm_apply_apply, sum_const_zero, zero_add, sum_finProd_ite_fst]
   rw [sum_finProd]
-  refine (sum_fin_le (c := 2 * Nat.chebyshevPrimeBound (m * w + 1)) fun a => ?_).trans_eq (by ring)
-  simp only [Equiv.symm_apply_apply, sum_fin_two_pow]
-  exact (Nat.sub_le _ 1).trans (two_pow_crtDlogBits_le _)
+  refine (Finset.sum_le_card_nsmul univ _ (2 * Nat.chebyshevPrimeBound (m * w + 1))
+    fun a _ => ?_).trans_eq ?_
+  · simp only [Equiv.symm_apply_apply, Nat.sum_fin_two_pow]
+    exact (Nat.sub_le _ 1).trans (two_pow_crtDlogBits_le _)
+  · simp only [card_univ, Fintype.card_fin, smul_eq_mul]
+    ring
+
+private def litBit {w : ℕ} (k : Fin w) (b : Bool) : Circuit signature w 1 :=
+  if b then bitWire k else notGate (bitWire k)
+
+@[local simp] private theorem eval_litBit {w : ℕ} (k : Fin w) (b : Bool)
+    (x : BitString w) (o : Fin 1) :
+    (litBit k b).eval interpretation x o = decide (x k = b) := by
+  cases b <;> simp [litBit]
+
+private theorem litBit_budget {w : ℕ} (k : Fin w) (b : Bool) :
+    HasBudget (litBit k b) 1 1 1 := by
+  cases b
+  · exact (HasBudget.bitWire k).notGate
+  · exact (HasBudget.bitWire k).mono (by omega) (by omega) (by omega)
+
+private def maskOrGate {n m : ℕ} (p : Fin m → Bool) (wire : Fin m → Fin n) :
+    Circuit signature n 1 :=
+  orGate fun i => if p i then bitWire (wire i) else constGate n false
+
+private theorem eval_maskOrGate_of_oneHot {n m v : ℕ} (p : Fin m → Bool) (wire : Fin m → Fin n)
+    (x : BitString n) (o : Fin 1) (hv : v < m)
+    (hhot : ∀ i : Fin m, x (wire i) = decide (v = i.val)) :
+    (maskOrGate p wire).eval interpretation x o = p ⟨v, hv⟩ := by
+  rw [maskOrGate, eval_orGate, Bool.eq_iff_iff, decide_eq_true_iff]
+  refine ⟨fun ⟨i, hi⟩ => ?_, fun h => ⟨⟨v, hv⟩, by simp [h, hhot]⟩⟩
+  cases hp : p i
+  · simp [hp] at hi
+  · simp only [hp, ↓reduceIte, eval_bitWire, hhot, decide_eq_true_eq] at hi
+    exact (Fin.ext hi.symm : i = ⟨v, hv⟩) ▸ hp
+
+private theorem maskOrGate_budget {n m : ℕ} (p : Fin m → Bool) (wire : Fin m → Fin n) :
+    HasBudget (maskOrGate p wire) 2 (m + 1) m := by
+  refine (HasBudget.orGate (d := 1) (s := 1) (w := 0) fun i => ?_).mono le_rfl (by omega) (by omega)
+  cases p i
+  · exact HasBudget.constGate n false
+  · exact (HasBudget.bitWire (wire i)).mono (by omega) (by omega) le_rfl
+
+private theorem weightedSymCircuit_sq_budget {n B : ℕ} (w : Fin n → ℕ) (f : ℕ → Bool)
+    (h : ∑ i, w i ≤ B) (hB : 1 ≤ B) :
+    HasBudget (weightedSymCircuit w f) 4 (4 * B + 5) (18 * B ^ 2) :=
+  (HasBudget.weightedSymCircuit w f h).mono le_rfl le_rfl (by nlinarith)
+
+private theorem nat_lt_iff_exists_bit {w X C : ℕ} (hX : X < 2 ^ w) (hC : C < 2 ^ w) :
+    X < C ↔ ∃ j : Fin w, X.testBit j.val = false ∧ C.testBit j.val = true ∧
+      ∀ k : Fin w, j.val < k.val → X.testBit k.val = C.testBit k.val := by
+  have hiff : X < C ↔ toLex (BitString.highBits w X) < toLex (BitString.highBits w C) :=
+    ((BitString.strictMono_highBits w).lt_iff_lt (a := ⟨X, hX⟩) (b := ⟨C, hC⟩)).symm
+  rw [hiff]
+  change (∃ i : Fin w, (∀ r : Fin w, r < i → BitString.highBits w X r = BitString.highBits w C r) ∧
+      BitString.highBits w X i < BitString.highBits w C i) ↔ _
+  simp only [BitString.highBits_apply_testBit hX, BitString.highBits_apply_testBit hC, Bool.lt_iff]
+  refine ⟨?_, ?_⟩
+  · rintro ⟨i, hhi, hXf, hCt⟩
+    refine ⟨i.rev, hXf, hCt, fun k hk => ?_⟩
+    simpa only [Fin.rev_rev] using hhi k.rev (by grind [Fin.lt_def])
+  · rintro ⟨j, hXf, hCt, hhi⟩
+    refine ⟨j.rev, fun r hr => hhi r.rev (by grind [Fin.lt_def]), ?_, ?_⟩
+    · simpa [Fin.rev_rev] using hXf
+    · simpa [Fin.rev_rev] using hCt
+
+private def constLeCircuit (w C : ℕ) : Circuit signature w 1 :=
+  if C < 2 ^ w then
+    notGate <| orGate fun j : Fin w =>
+      if C.testBit j.val then
+        andGate fun k : Fin w =>
+          if j.val < k.val then litBit k (C.testBit k.val)
+          else if k = j then notGate (bitWire j)
+          else constGate w true
+      else constGate w false
+  else
+    constGate w false
+
+private theorem eval_constLeCircuit (w C : ℕ) (x : BitString w) (o : Fin 1) :
+    (constLeCircuit w C).eval interpretation x o =
+      decide (C ≤ (BitString.equivFin w x : ℕ)) := by
+  set X : ℕ := (BitString.equivFin w x : ℕ)
+  have hXlt : X < 2 ^ w := (BitString.equivFin w x).isLt
+  have htb (k : Fin w) : X.testBit k.val = x k := BitString.testBit_equivFin x k
+  unfold constLeCircuit
+  split_ifs with hC
+  · rw [eval_notGate, eval_orGate, Bool.eq_iff_iff, Bool.not_eq_true', decide_eq_false_iff_not,
+      decide_eq_true_iff, ← not_lt, nat_lt_iff_exists_bit hXlt hC]
+    refine not_congr (exists_congr fun j => ?_)
+    cases hCj : C.testBit j.val
+    · simp
+    · simp only [↓reduceIte, eval_andGate, decide_eq_true_eq, true_and]
+      refine ⟨fun hall => ⟨by simpa [← htb] using hall j, fun k hk => by
+          simpa [hk, ← htb] using hall k⟩, fun ⟨hjX, hhi⟩ k => ?_⟩
+      split_ifs with hjk hkj
+      · simp [← htb, hhi k hjk]
+      · subst hkj
+        simp [← htb, hjX]
+      · simp
+  · rw [eval_constGate, eq_comm, decide_eq_false_iff_not]
+    omega
+
+private theorem constLeCircuit_budget (w C : ℕ) :
+    HasBudget (constLeCircuit w C) 4 (w * (w + 1) + 2) (2 * w ^ 2 + w + 1) := by
+  unfold constLeCircuit
+  split_ifs
+  · refine (HasBudget.orGate (d := 2) (s := w + 1) (w := 2 * w) fun j => ?_).notGate.mono
+      le_rfl le_rfl (by nlinarith)
+    split_ifs
+    · refine (HasBudget.andGate (d := 1) (s := 1) (w := 1) fun k => ?_).mono
+        le_rfl (by omega) (by omega)
+      split_ifs
+      · exact litBit_budget k _
+      · exact (HasBudget.bitWire j).notGate
+      · exact (HasBudget.constGate w true).mono le_rfl le_rfl (by omega)
+    · exact (HasBudget.constGate w false).mono (by omega) (by omega) (by omega)
+  · exact (HasBudget.constGate w false).mono (by omega) (by omega) (by omega)
 
 private noncomputable def mulStage2Bit (m w : ℕ) (ν : Fin (m * w + 1))
     (c : Fin (Nat.chebyshevPrimeBound (m * w + 1))) :
@@ -655,12 +772,12 @@ private theorem mulStage1_2_budget (m w : ℕ) :
       (1000 * mulUnitBudget m w) (5000 * mulUnitBudget m w) := by
     have hL := HasBudget.packWords (word := fun ν a =>
         weightedSymCircuit (mulModWeight m w s ν a) fun v => decide (v % crtPrime s ν = 0))
-      fun ν a => HasBudget.weightedSymCircuit_sq _ _ (hM1 ν a) hpos1
+      fun ν a => weightedSymCircuit_sq_budget _ _ (hM1 ν a) hpos1
     have hR := HasBudget.packWords (word := fun ν (ak : Fin (m * crtDlogBits s)) =>
         let q := finProdFinEquiv.symm ak
         weightedSymCircuit (mulModWeight m w s ν q.1) fun v =>
           (primeDlog (crtPrime s ν) (crtPrime_prime s ν) v).testBit q.2.val)
-      fun ν ak => HasBudget.weightedSymCircuit_sq _ _ (hM1 ν (finProdFinEquiv.symm ak).1) hpos1
+      fun ν ak => weightedSymCircuit_sq_budget _ _ (hM1 ν (finProdFinEquiv.symm ak).1) hpos1
     have hcnt : s * m + s * (m * crtDlogBits s) ≤ 7 * (m + 1) * S ^ 3 := by
       have hS13 : S ≤ S ^ 3 :=
         (pow_one S).symm.trans_le (Nat.pow_le_pow_right (Nat.succ_pos s) (by decide))
@@ -705,7 +822,7 @@ private theorem mulStage1_2_budget (m w : ℕ) :
         (HasBudget.orGate fun _ => HasBudget.bitWire _).mono le_rfl (by omega) (by omega)
       split_ifs
       · exact hz.mono (by omega) (by nlinarith) (by nlinarith)
-      · exact (hz.notGate.and2Gate (HasBudget.weightedSymCircuit_sq _ _ (hM2 ν) hpos2)).mono
+      · exact (hz.notGate.and2Gate (weightedSymCircuit_sq_budget _ _ (hM2 ν) hpos2)).mono
           (by omega) (by nlinarith) (by nlinarith)
       · exact (HasBudget.constGate _ false).mono (by omega) (by nlinarith) (by omega)
     have hcnt2 : s * Nat.chebyshevPrimeBound s ≤ 6 * S ^ 3 :=
@@ -743,7 +860,7 @@ private theorem mulStage3_6_budget (m w outW : ℕ) :
     have h2 : Nat.chebyshevPrimeBound s + 1 ≤ 7 * S ^ 2 := by
       have : 1 ≤ S ^ 2 := Nat.one_le_pow 2 S hSpos
       omega
-    refine (HasBudget.packWords fun _ _ => HasBudget.maskOrGate _ _).mono le_rfl ?_ ?_
+    refine (HasBudget.packWords fun _ _ => maskOrGate_budget _ _).mono le_rfl ?_ ?_
     · exact ((Nat.mul_le_mul h1 h2).trans_eq (by ring)).trans
         (Nat.mul_le_mul (by decide : 42 ≤ 100) (Nat.pow_le_pow_right hSpos (by decide : 6 ≤ 10)))
     · exact ((Nat.mul_le_mul h1 hPmax).trans_eq (by ring)).trans
@@ -765,7 +882,7 @@ private theorem mulStage3_6_budget (m w outW : ℕ) :
           (notGate (constLeCircuit (crtSumBits s) ((t.val + 1) * crtMod s))))
         6 (s * (168 * S ^ 6)) (s * (320 * S ^ 6)) :=
       HasBudget.pi fun _ =>
-        ((HasBudget.constLeCircuit _ _).and2Gate (HasBudget.constLeCircuit _ _).notGate).mono
+        ((constLeCircuit_budget _ _).and2Gate (constLeCircuit_budget _ _).notGate).mono
           (by omega) (by nlinarith) (by nlinarith)
     have hs1 : s * (168 * S ^ 6) ≤ 200 * S ^ 10 :=
       ((Nat.mul_le_mul_right _ (Nat.le_add_right s 1)).trans_eq (by ring)).trans
@@ -779,7 +896,7 @@ private theorem mulStage3_6_budget (m w outW : ℕ) :
       HasBudget.packWords fun i _ => by
         fin_cases i
         · exact (HasBudget.bitWire _).mono (by omega) (by omega) (by omega)
-        · exact (HasBudget.maskOrGate _ _).mono le_rfl le_rfl (Nat.le_add_right s 1)
+        · exact (maskOrGate_budget _ _).mono le_rfl le_rfl (Nat.le_add_right s 1)
     have hle : 2 * crtSumBits s * S ≤ 20 * S ^ 10 :=
       ((Nat.mul_le_mul_right S (Nat.mul_le_mul_left 2 hWS)).trans_eq (by ring)).trans
         (Nat.mul_le_mul (by decide : 16 ≤ 20) (Nat.pow_le_pow_right hSpos (by decide : 4 ≤ 10)))
@@ -912,7 +1029,7 @@ private theorem eval_bitSelectCircuit {M idxW : ℕ} (hM : M ≤ 2 ^ idxW) (y : 
 private theorem bitSelectCircuit_budget (M idxW : ℕ) :
     HasBudget (bitSelectCircuit M idxW) 4 (M * (idxW + 2) + 1) (M * (2 * idxW + 3)) :=
   (HasBudget.orGate (d := 3) (s := idxW + 2) (w := 2 * idxW + 2) fun _ =>
-    ((HasBudget.bitWire _).and2Gate (HasBudget.andGate fun _ => HasBudget.litBit _ _)).mono
+    ((HasBudget.bitWire _).and2Gate (HasBudget.andGate fun _ => litBit_budget _ _)).mono
       (by omega) (by omega) (by omega)).mono le_rfl le_rfl (by nlinarith)
 
 /-- **Iterated integer multiplication lies in `TC0Wires`** [BeameCookHoover1986; ReifTate1992]. -/

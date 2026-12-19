@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic.Gates
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Ring
@@ -158,13 +159,15 @@ private theorem sum_addBlockWeight_le (m w : ℕ) (q : Fin (addNumBlocks m w)) :
     ∑ p : Fin (m * w), addBlockWeight m w q p ≤ m * (2 ^ addBlockBits m - 1) := by
   let b := addBlockBits m
   rw [sum_finProd]
-  refine sum_fin_le fun a => ?_
+  refine (Finset.sum_le_card_nsmul univ _ (2 ^ addBlockBits m - 1) fun a _ => ?_).trans_eq
+    (by simp only [card_univ, Fintype.card_fin, smul_eq_mul])
   let s := univ.filter fun j : Fin w => q.val * b ≤ j.val ∧ j.val < (q.val + 1) * b
   have heq : ∑ j : Fin w, addBlockWeight m w q (finProdFinEquiv (a, j)) =
       ∑ j ∈ s, 2 ^ (j.val - q.val * b) := by
     simp only [addBlockWeight, Equiv.symm_apply_apply, b, s, ← Finset.sum_filter]
   rw [heq, ← Finset.sum_image (f := fun r => 2 ^ r) (g := fun j : Fin w => j.val - q.val * b)]
-  · refine (sum_le_sum_of_subset fun r hr => ?_).trans_eq (sum_range_two_pow b)
+  · refine (sum_le_sum_of_subset fun r hr => ?_).trans_eq
+      ((Fin.sum_univ_eq_sum_range (fun r => 2 ^ r) b).symm.trans (Nat.sum_fin_two_pow b))
     obtain ⟨j, hj, rfl⟩ := mem_image.1 hr
     have h := (mem_filter.1 hj).2
     rw [Nat.add_mul, one_mul] at h
@@ -260,9 +263,9 @@ private theorem sum_addPairWeight_le (m w : ℕ) (q : Fin (addNumBlocks m w)) :
     ∑ idx, addPairWeight m w q idx ≤ 2 * (2 ^ addBlockBits m - 1) := by
   rw [sum_finSum]
   have hL : ∑ i, addPairWeight m w q (finSumFinEquiv (.inl i)) = 2 ^ addBlockBits m - 1 := by
-    simp only [addPairWeight, Equiv.symm_apply_apply, sum_finProd_ite_fst, sum_fin_two_pow]
+    simp only [addPairWeight, Equiv.symm_apply_apply, sum_finProd_ite_fst, Nat.sum_fin_two_pow]
   have hR : ∑ i, addPairWeight m w q (finSumFinEquiv (.inr i)) ≤ 2 ^ addBlockBits m - 1 := by
-    simp only [addPairWeight, Equiv.symm_apply_apply, sum_finProd_ite_pred, sum_fin_two_pow]
+    simp only [addPairWeight, Equiv.symm_apply_apply, sum_finProd_ite_pred, Nat.sum_fin_two_pow]
     split_ifs <;> omega
   omega
 
@@ -551,9 +554,7 @@ private theorem sum_addBlockWeight_le_sq (m w : ℕ) (q : Fin (addNumBlocks m w)
     _ ≤ (m + 1) * (2 * (m + 1)) := Nat.mul_le_mul (Nat.le_add_right m 1) (by omega)
     _ = 2 * (m + 1) ^ 2 := by ring
 
-/-- Simultaneous depth-`14`, polynomial gate-count, and polynomial wire-count budget for
-`iteratedAddCircuit m w outW`. -/
-theorem IteratedArithmetic.iteratedAddCircuit_budget (m w outW : ℕ) :
+private theorem iteratedAddCircuit_budget (m w outW : ℕ) :
     HasBudget (Threshold.iteratedAddCircuit m w outW) 14
       (30 * (w + 2 * m + 2) * (m + 1) ^ 2 + 20 * (w + 2) ^ 3 + 30 * outW * (m + 1) + 20)
       (60 * (w + 2 * m + 2) * (m + 1) ^ 4 + 20 * (w + 2) ^ 3 +
