@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.SharpMagnification.HighGirthDetector
+public import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
+public import CslibFrontier.Foundations.Combinatorics.Expander.Walk
 import CslibFrontier.Foundations.Combinatorics.Expander.Hitting
-import CslibFrontier.Foundations.Combinatorics.Expander.ShearTranslation
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.SmallBias.Powering
@@ -222,6 +223,26 @@ private theorem expanderWalk_coll_iff {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ : 1
     cases h1 : parityOn {k | g (e (G.walkAt p j.val)) k = true} x <;>
       cases h2 : parityOn {k | g (e (G.walkAt p j.val)) k = true} y <;> simp_all
 
+/-- On the lazy shear-translation expander on `ZMod (2 ^ w) × ZMod (2 ^ w)`, an `ℓ`-vertex random
+walk remains inside any subset `B` of density at most `3 / 5` with probability at most
+`(1 - 1 / 20480) ^ ℓ`. -/
+theorem lazyShear_walk_mem_le_pow {w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ : 1 ≤ ℓ)
+    (B : Finset (ZMod (2 ^ w) × ZMod (2 ^ w))) (hB : (Finset.dens B : ℝ) ≤ 3 / 5) :
+    (Finset.dens (Finset.univ.filter fun p : (ZMod (2 ^ w) × ZMod (2 ^ w)) ×
+        (Fin (ℓ - 1) → ((Fin 4 × Bool) ⊕ (Fin 4 × Bool))) =>
+        ∀ i ≤ ℓ - 1, (shearTranslation (2 ^ w)).lazy.walkAt p i ∈ B) : ℝ) ≤
+      (1 - (1 : ℝ) / 20480) ^ ℓ := by
+  let G := (shearTranslation (2 ^ w)).lazy
+  have hwalk := G.dens_filter_forall_walkAt_mem_le_pow (B := fun _ => B) (μ := 3 / 5)
+    (fun _ => hB) (by norm_num) (ℓ - 1)
+  have hspec := spectralExpansion_lazy_shearTranslation_le (2 ^ w)
+  have hstep : (3 : ℝ) / 5 + G.spectralExpansion * (1 - 3 / 5) ≤ 1 - 1 / 20480 := by linarith
+  have hpow_le : ((3 : ℝ) / 5 + G.spectralExpansion * (1 - 3 / 5)) ^ ((ℓ - 1) + 1) ≤
+      (1 - (1 : ℝ) / 20480) ^ ℓ := by
+    rw [show (ℓ - 1) + 1 = ℓ by omega]
+    exact pow_le_pow_left₀ (by have := G.spectralExpansion_nonneg; positivity) hstep ℓ
+  exact hwalk.trans hpow_le
+
 open Classical in
 private theorem expanderWalk_coll_div_le {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ : 1 ≤ ℓ)
     (hw : 10 * n ≤ 2 ^ w) (g : BitString (2 * w) → BitString n)
@@ -248,14 +269,6 @@ private theorem expanderWalk_coll_div_le {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ 
       parityOn (Finset.univ.filter fun i => (x + y) i = true) (g (e v)) = false
   have hB : (Finset.dens B : ℝ) ≤ 3 / 5 :=
     dens_mask_parityOn_le_of_smallBias g hg hw e (xorSupport_nonempty hxy)
-  have hwalk := G.dens_filter_forall_walkAt_mem_le_pow (B := fun _ => B) (μ := 3 / 5)
-    (fun _ => hB) (by norm_num) (ℓ - 1)
-  have hspec := spectralExpansion_lazy_shearTranslation_le (2 ^ w)
-  have hstep : (3 : ℝ) / 5 + G.spectralExpansion * (1 - 3 / 5) ≤ 1 - 1 / 20480 := by linarith
-  have hpow_le : ((3 : ℝ) / 5 + G.spectralExpansion * (1 - 3 / 5)) ^ ((ℓ - 1) + 1) ≤
-      (1 - (1 : ℝ) / 20480) ^ ℓ := by
-    rw [show (ℓ - 1) + 1 = ℓ by omega]
-    exact pow_le_pow_left₀ (by have := G.spectralExpansion_nonneg; positivity) hstep ℓ
   have hfilt : (Finset.univ.filter fun p =>
         (circOfSeed p).eval fullInterpretation x =
           (circOfSeed p).eval fullInterpretation y) =
@@ -266,7 +279,7 @@ private theorem expanderWalk_coll_div_le {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ 
   rw [show ((Finset.univ.filter fun p => _).card : ℝ) / _ =
       (Finset.dens (Finset.univ.filter fun p => ∀ i ≤ ℓ - 1, G.walkAt p i ∈ B) : ℝ) by
     rw [hfilt, Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast]]
-  exact hwalk.trans hpow_le
+  exact lazyShear_walk_mem_le_pow hℓ B hB
 
 /-- A step after CLY22 (not that theorem). At fixed `n` the expander walk uses
 `O(log n + ℓ)` seed bits. Explicit uniform evaluation remains open (#14011).
