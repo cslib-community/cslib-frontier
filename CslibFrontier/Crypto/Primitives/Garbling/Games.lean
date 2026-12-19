@@ -68,8 +68,6 @@ indistinguishability and simulation notions are in
 
 namespace Cslib.Crypto.Garbling
 
-open scoped NNReal
-
 variable {Fn Λ σ : Type}
 
 /-! ## Views -/

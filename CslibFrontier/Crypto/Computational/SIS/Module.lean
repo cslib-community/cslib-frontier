@@ -81,7 +81,7 @@ experiment draws a uniform unstructured matrix.
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-open scoped _root_.Matrix NNReal ENNReal
+open scoped _root_.Matrix ENNReal
 
 /-! ### Module-SIS, Ring-SIS and Structured-to-Unstructured Expansion -/
 

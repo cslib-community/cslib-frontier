@@ -75,7 +75,6 @@ public section
 namespace Cslib.Crypto.PRF
 
 open Probability
-open scoped NNReal
 
 variable {Key D R : Type} {t : ℕ}
 

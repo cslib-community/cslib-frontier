@@ -83,7 +83,6 @@ asymptotic implications `Scheme.Prv1Secure.prvSimSecure` and
 namespace Cslib.Crypto.Garbling
 
 open Probability
-open scoped NNReal
 
 variable {Fn Λ σ τ ρ : Type}
 

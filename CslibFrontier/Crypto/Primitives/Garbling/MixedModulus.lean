@@ -107,8 +107,6 @@ does not force `ℓ` to grow; this observation does not prove security.
 
 namespace Cslib.Crypto.Garbling.MixedModulus
 
-open scoped NNReal
-
 variable {ι : Type}
 
 /-! ### Typed contexts -/

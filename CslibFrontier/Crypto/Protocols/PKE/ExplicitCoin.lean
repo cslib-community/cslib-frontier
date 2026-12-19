@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
-public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Expect
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF
@@ -80,7 +79,7 @@ deterministic encryption. KEM transforms and their security reductions live in s
 namespace Cslib.Crypto.Protocols
 
 open Probability
-open scoped NNReal ENNReal
+open scoped ENNReal
 
 /-- A public-key encryption scheme `PKE = (Gen, Enc, Dec)` with explicit encryption coins `r : R`
 ([HofheinzHoevelmannsKiltz2017], ePrint 2017/604 (2 Nov 2021), §2.1): randomized encryption draws

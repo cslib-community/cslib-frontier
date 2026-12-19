@@ -156,7 +156,6 @@ running time is not tracked, so no asymptotic security or efficiency of the redu
 namespace Cslib.Crypto.Garbling
 
 open Probability
-open scoped NNReal
 
 /-- The output of garbling: a garbled circuit and, for each of the `m` input wires, its pair of
 labels for the bits `false` and `true`. -/

@@ -72,7 +72,7 @@ lattice reduction is formalized.
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-open scoped _root_.Matrix NNReal
+open scoped _root_.Matrix
 
 namespace SIS
 

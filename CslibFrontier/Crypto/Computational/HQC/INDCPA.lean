@@ -84,7 +84,6 @@ Fujisaki--Okamoto, IND-CCA2, and HQC-KEM remain separate obligations (#4987).
 namespace Cslib.Crypto.HQC
 
 open Matrix BitString Probability
-open scoped NNReal
 
 variable (P : PKEParams) [NeZero P.n]
 
