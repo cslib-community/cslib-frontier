@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.DeBruijnUniversalCyclesAndMartinFord.Arborescence
+public import CslibFrontier.Foundations.Combinatorics.DeBruijnUniversalCyclesAndMartinFord.Basic
 
+import CslibFrontier.Foundations.Combinatorics.DeBruijnUniversalCyclesAndMartinFord.Arborescence
 import CslibFrontier.Foundations.Combinatorics.DeBruijnUniversalCyclesAndMartinFord.Internal
 import CslibFrontier.Foundations.Combinatorics.Multidigraph.BEST
 import CslibFrontier.Foundations.Data.List.Finset

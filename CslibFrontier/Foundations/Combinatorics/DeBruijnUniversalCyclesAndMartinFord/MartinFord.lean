@@ -687,18 +687,6 @@ private theorem mfUsed_full_of_last_max {k n : ℕ} {hk : 1 ≤ k} {hn : 1 ≤ n
   rw [mfUsed_succ, ite_eq_left rfl]
   omega
 
-private theorem mfShiftPrepend_ne_root {k n : ℕ} {hk2 : 2 ≤ k} {hn2 : 2 ≤ n}
-    {Q r : ℕ} {i0 : Fin n} (hir : i0.val + r < n - 1)
-    (hi0 : ((finWordBaseEquiv k n (by omega)).symm
-      (mfArc k n (by omega) (by omega) Q) i0).val ≠ k - 1) :
-    (mfShiftPrepend k n (by omega) (by omega))^[r] (mfVert k n (by omega) (by omega) Q) ≠
-      mfVert k n (by omega) (by omega) 0 := fun hEq => hi0 (by
-  have h0 := congrFun (congrArg (finWordBaseEquiv k (n - 1) (by omega)).symm hEq) ⟨i0.val + r, hir⟩
-  rw [mfShiftPrepend_word_mfArc, (mfVert_initial_word k n hk2 hn2 0 (by omega)).left] at h0
-  simp only [show ¬ (i0.val + r < r) by omega, Nat.add_sub_cancel,
-    show i0.val + r < n - 1 - 0 by omega, ↓reduceIte] at h0
-  exact congrArg Fin.val h0)
-
 private theorem mfPrepend_shiftPrepend_word (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
     (Q r : ℕ) (j : Fin n) :
     ((finWordBaseEquiv k n hk).symm (deBruijnPrependArc k n hk hn
@@ -718,41 +706,6 @@ private theorem mfPrepend_shiftPrepend_word (k n : ℕ) (hk : 1 ≤ k) (hn : 1 �
     · omega
     · exact congrArg (fun x => ((finWordBaseEquiv k n hk).symm (mfArc k n hk hn Q) x).val)
         (Fin.ext (by dsimp only; omega))
-
-private theorem mfArc_ne_prepend_shiftPrepend {k n : ℕ} {hk : 1 ≤ k} {hn : 1 ≤ n}
-    {Q r : ℕ} {i0 : Fin n}
-    (hpref : ∀ idx < i0, (finWordBaseEquiv k n hk).symm (mfArc k n hk hn Q) idx =
-      ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩)
-    (hi0 : ((finWordBaseEquiv k n hk).symm (mfArc k n hk hn Q) i0).val ≠ k - 1) :
-    mfArc k n hk hn Q ≠ deBruijnPrependArc k n hk hn ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩
-      ((mfShiftPrepend k n hk hn)^[r] (mfVert k n hk hn Q)) := fun hEq => hi0 (by
-  have hc := congrArg Fin.val (congrFun (congrArg (finWordBaseEquiv k n hk).symm hEq) i0)
-  rw [mfPrepend_shiftPrepend_word] at hc
-  split_ifs at hc with hlt
-  · exact hc
-  · exact hc.trans (congrArg Fin.val (hpref ⟨i0.val - (r + 1), by omega⟩
-      (Fin.mk_lt_mk.mpr (by omega)))))
-
-private theorem mfCut_first_diff_zero {k n : ℕ} {hk2 : 2 ≤ k} {hn2 : 2 ≤ n}
-    {s Q p : ℕ} {i0 : Fin n} (hs : s < n - 1) (hp : p ≤ s) (hi0_lt : i0.val < n - 1 - s)
-    (hQ_tail : ∀ q (hq : q < n - 1 - s),
-      ((finWordBaseEquiv k n (by omega)).symm (mfArc k n (by omega) (by omega) Q)
-        ⟨s + 1 + q, by omega⟩).val = k - 1)
-    (hpeq : mfArc k n (by omega) (by omega) p =
-      deBruijnPrependArc k n (by omega) (by omega) ⟨k - 1, by omega⟩
-        ((mfShiftPrepend k n (by omega) (by omega))^[n - 1 - s - 1 - i0.val]
-          (mfVert k n (by omega) (by omega) Q))) :
-    i0.val = 0 := by
-  by_contra hi0_pos
-  have hlast := congrArg Fin.val
-    (congrFun (congrArg (finWordBaseEquiv k n (by omega)).symm hpeq) ⟨n - 1, by omega⟩)
-  rw [mfArc_initial_word k n hk2 hn2 (by omega), mfPrepend_shiftPrepend_word] at hlast
-  simp only [show ¬ (n - 1 < n - 1 - p) by omega,
-    show ¬ (n - 1 < n - 1 - s - 1 - i0.val + 1) by omega, ↓reduceIte] at hlast
-  have hidx : (⟨n - 1 - (n - 1 - s - 1 - i0.val + 1), by omega⟩ : Fin n) =
-      ⟨s + 1 + (i0.val - 1), by omega⟩ := Fin.ext (by dsimp only; omega)
-  rw [hidx, hQ_tail (i0.val - 1) (by omega)] at hlast
-  omega
 
 private theorem mfCut_step (k n : ℕ) (hk2 : 2 ≤ k) (hn2 : 2 ≤ n)
     {s t : ℕ} (hs : s < n - 1) (ht_lo : n ≤ t) (ht_hi : t < k ^ n)
@@ -803,11 +756,21 @@ private theorem mfCut_step (k n : ℕ) (hk2 : 2 ≤ k) (hn2 : 2 ≤ n)
   have hstep_in : ∀ r ≤ m - 1 - i0.val, mfUsed k n hk hn (Q + 1) (uVert r) = k →
       ∃ p < Q, mfArc k n hk hn p = deBruijnPrependArc k n hk hn ⟨k - 1, by omega⟩ (uVert r) := by
     intro r hr hfull
+    have hu_ne0 : uVert r ≠ mfVert k n hk hn 0 := fun hEq => hi0_ne (by
+      have h0 := congrFun (congrArg (finWordBaseEquiv k (n - 1) hk).symm hEq) ⟨i0.val + r, by omega⟩
+      rw [mfShiftPrepend_word_mfArc, mfVert_zero_word] at h0
+      simp only [show ¬ (i0.val + r < r) by omega, Nat.add_sub_cancel, ↓reduceIte] at h0
+      exact congrArg Fin.val h0)
     obtain ⟨p, hp, hpeq⟩ := mfInArcs_exists_of_full k n hk hn (fun q hq => hbound q (by omega))
-      hfull (mfShiftPrepend_ne_root (hk2 := hk2) (hn2 := hn2) (by omega) hi0_ne)
-      (deBruijn_head_prependArc k n hk hn ⟨k - 1, by omega⟩ (uVert r))
-    exact ⟨p, lt_of_le_of_ne (Nat.lt_succ_iff.mp hp) fun hEq =>
-      mfArc_ne_prepend_shiftPrepend hi0_pref hi0_ne (hEq ▸ hpeq), hpeq⟩
+      hfull hu_ne0 (deBruijn_head_prependArc k n hk hn ⟨k - 1, by omega⟩ (uVert r))
+    refine ⟨p, lt_of_le_of_ne (Nat.lt_succ_iff.mp hp) fun hEq => hi0_ne (by
+      have hc := congrArg Fin.val
+        (congrFun (congrArg (finWordBaseEquiv k n hk).symm (hEq ▸ hpeq)) i0)
+      rw [mfPrepend_shiftPrepend_word] at hc
+      split_ifs at hc with hlt
+      · exact hc
+      · exact hc.trans (congrArg Fin.val (hi0_pref ⟨i0.val - (r + 1), by omega⟩
+          (Fin.mk_lt_mk.mpr (by omega))))), hpeq⟩
   have hu_full : ∀ r ≤ m - 1 - i0.val, mfUsed k n hk hn (Q + 1) (uVert r) = k := by
     intro r
     induction r with
@@ -838,8 +801,17 @@ private theorem mfCut_step (k n : ℕ) (hk2 : 2 ≤ k) (hn2 : 2 ≤ n)
     · dsimp only at hlt
       exact congrArg Fin.val (hi0_pref ⟨0 + q.val - (m - 1 - i0.val + 1), by omega⟩
         (Fin.mk_lt_mk.mpr (by omega)))
-  have hi0_zero : i0.val = 0 :=
-    mfCut_first_diff_zero (hk2 := hk2) (hn2 := hn2) hs hp_le_s hi0_lt_m hQ_tail hpeq
+  have hi0_zero : i0.val = 0 := by
+    by_contra hi0_pos
+    have hlast := congrArg Fin.val
+      (congrFun (congrArg (finWordBaseEquiv k n hk).symm hpeq) ⟨n - 1, by omega⟩)
+    rw [mfArc_initial_word k n hk2 hn2 (by omega), mfPrepend_shiftPrepend_word] at hlast
+    simp only [show ¬ (n - 1 < n - 1 - p) by omega,
+      show ¬ (n - 1 < m - 1 - i0.val + 1) by omega, ↓reduceIte] at hlast
+    have hidx : (⟨n - 1 - (m - 1 - i0.val + 1), by omega⟩ : Fin n) =
+        ⟨s + 1 + (i0.val - 1), by omega⟩ := Fin.ext (by dsimp only; omega)
+    rw [hidx, hQ_tail (i0.val - 1) (by omega)] at hlast
+    omega
   have hp_eq_s : p = s := by
     by_contra hne
     have hm_e := congrArg Fin.val
@@ -927,9 +899,13 @@ private theorem martinFordDeBruijn_isCyclic (k n : ℕ) (hk : 1 ≤ k) (hn : 1 �
     (finWordBaseEquiv k n hk).symm.injective (funext fun j => by
       rw [← mfWord_arc_eq_cyclicWindow k n hk hn i₁ j,
         ← mfWord_arc_eq_cyclicWindow k n hk hn i₂ j, hwin])
-  exact fin_add_mod_inj hkn_pos (n - 1) (mfArc_injOn_of_used_le k n hk hn hbound
-    (Finset.mem_coe.mpr (Finset.mem_range.mpr (Nat.mod_lt _ hkn_pos)))
-    (Finset.mem_coe.mpr (Finset.mem_range.mpr (Nat.mod_lt _ hkn_pos))) harc_eq)
+  have : NeZero (k ^ n) := ⟨hkn_pos.ne'⟩
+  have hmod : (i₁.val + (n - 1)) % k ^ n = (i₂.val + (n - 1)) % k ^ n :=
+    mfArc_injOn_of_used_le k n hk hn hbound
+      (Finset.mem_coe.mpr (Finset.mem_range.mpr (Nat.mod_lt _ hkn_pos)))
+      (Finset.mem_coe.mpr (Finset.mem_range.mpr (Nat.mod_lt _ hkn_pos))) harc_eq
+  exact add_right_cancel (b := ⟨(n - 1) % k ^ n, Nat.mod_lt _ hkn_pos⟩)
+    (Fin.ext (by simpa only [Fin.val_add, Nat.add_mod_mod] using hmod))
 
 private theorem martinFordDeBruijn_val_n_one (k : ℕ) (hk : 1 ≤ k) (i : Fin (k ^ 1)) :
     (martinFordDeBruijn k 1 hk (le_refl 1) i).val = i.val := by

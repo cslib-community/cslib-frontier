@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.DeBruijnUniversalCyclesAndMartinFord.Basic
 
-import Mathlib.Data.ZMod.Defs
 import Mathlib.Tactic.Ring
 
 /-!
@@ -18,9 +17,9 @@ import Mathlib.Tactic.Ring
 Shared internal Layer-A helpers for de Bruijn arc construction (`deBruijnAppendArc`,
 `deBruijnPrependArc`), big-endian word-coordinate projections (`wordOf_tail`, `wordOf_head`,
 `deBruijn_word_appendArc`, `deBruijn_word_prependArc`), degree equalities (`deBruijn_outDeg_eq`,
-`deBruijn_inDeg_eq`), and modular/power arithmetic (`pow_sub_one_mul`, `deBruijn_n_le_pow`,
-`fin_add_mod_inj`). Imported privately by `Arborescence`, `UniversalCycles`, and `MartinFord` and
-never re-exported by the public barrel.
+`deBruijn_inDeg_eq`), and power arithmetic (`pow_sub_one_mul`, `deBruijn_n_le_pow`). Imported
+privately by `Arborescence`, `UniversalCycles`, and `MartinFord` and never re-exported by the
+public barrel.
 -/
 
 public section
@@ -49,14 +48,6 @@ theorem deBruijn_n_le_pow (k n : ℕ) (hk : 2 ≤ k) (hn : 1 ≤ n) : n ≤ k ^ 
         _ ≤ k * (m' + 1) := Nat.mul_le_mul_right _ hk
         _ ≤ k * k ^ m' := Nat.mul_le_mul_left k hm
         _ = k ^ (m' + 1) := (pow_succ' k m').symm
-
-/-- Right-cancellation for modular translation on `Fin M` (`0 < M`). -/
-theorem fin_add_mod_inj {M : ℕ} (hM : 0 < M) (s : ℕ) {i₁ i₂ : Fin M}
-    (h : (i₁.val + s) % M = (i₂.val + s) % M) : i₁ = i₂ := by
-  have : NeZero M := ⟨hM.ne'⟩
-  have heq : i₁ + ⟨s % M, Nat.mod_lt s hM⟩ = i₂ + ⟨s % M, Nat.mod_lt s hM⟩ :=
-    Fin.ext (by simpa only [Fin.val_add, Nat.add_mod_mod] using h)
-  exact add_right_cancel heq
 
 /-- Coordinate projection of `(deBruijnDigraph k n).tail e` under `finWordBaseEquiv.symm`. -/
 theorem wordOf_tail (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
@@ -163,8 +154,8 @@ theorem deBruijn_appendArc_eq_of_tail (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) 
   · rw [wordOf_tail]
   · exact congrArg ((finWordBaseEquiv k n hk).symm e) (Fin.ext (by dsimp only; omega))
 
-/-- Every arc `e` is reconstructed from its first letter and head via `deBruijnPrependArc`. -/
-theorem deBruijn_prependArc_eq_of_head (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) (e : Fin (k ^ n)) :
+private theorem deBruijn_prependArc_eq_of_head (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
+    (e : Fin (k ^ n)) :
     deBruijnPrependArc k n hk hn ((finWordBaseEquiv k n hk).symm e ⟨0, hn⟩)
       ((deBruijnDigraph k n hk hn).head e) = e := by
   apply (finWordBaseEquiv k n hk).symm.injective
