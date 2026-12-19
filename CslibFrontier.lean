@@ -2109,6 +2109,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Complexity.Classes.PH.Meyer
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleHistory
 public import CslibFrontier.Computability.Complexity.Classes.Time.BoundedCount
+public import CslibFrontier.Computability.Complexity.ExplicitObstructions.Basic
 public import CslibFrontier.Foundations.Data.BitString.List.LowBits
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingRounding
 public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzieTapp.NormalForm
@@ -15555,6 +15556,7 @@ public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Prim
 public import CslibFrontier.Foundations.Combinatorics.Expander.Reingold
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Rate
 public import CslibFrontier.Crypto.Protocols.McEliece.WordEquivalence
+public import CslibFrontier.Computability.Complexity.ExplicitObstructions.PolyHash
 public import CslibFrontier.Foundations.Combinatorics.Additive.CyclicBasisBounds
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.Layout
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.RecordRun
@@ -19115,6 +19117,7 @@ public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.TrieModel
 public import CslibFrontier.Computability.Communication.Lifting.RareDanger
 public import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding
 public import CslibFrontier.Computability.ExternalMemory.BPlusTree
+public import CslibFrontier.Computability.Complexity.ExplicitObstructions.Unconditional
 public import CslibFrontier.Computability.Complexity.Reduction.LinearApproximation
 public import CslibFrontier.Computability.Circuit.Quantum.QFT
 public import CslibFrontier.Crypto.Protocols.Messaging.TreeKEM
