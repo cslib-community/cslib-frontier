@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.FRI.Folding
 public import CslibFrontier.Crypto.Protocols.ZK.Folding
+public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.BundleIOPPSoundness
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 
@@ -30,6 +31,8 @@ CRS batch-folding `Cslib.Crypto.Protocols.ZK.FoldingScheme` at fixed weight `w`
 * **Reed–Solomon codes:** `constrainedRS` is defined directly as a subcode of
   `Cslib.Code.reedSolomon`, inheriting MDS distance bounds
   (`Cslib.Code.le_hammingNorm_of_mem_reedSolomon`).
+* **Boolean hypercube indexing:** `hypercubeWeightSum` indexes polynomial coefficients directly via
+  the canonical little-endian equivalence `Cslib.BitString.equivFin`.
 * **Multilinear extensions:** `hypercubeWeightSum m (eqWeight m r) f` coincides identically with
   `Cslib.Code.Capacity.mleEval m f r` from
   `CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.BundleIOPPSoundness`, while
@@ -47,8 +50,6 @@ CRS batch-folding `Cslib.Crypto.Protocols.ZK.FoldingScheme` at fixed weight `w`
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.WHIR.binIdx`, `Cslib.Crypto.Protocols.WHIR.binIdxEquiv`: little-endian
-  bijection `(Fin m → Bool) ≃ Fin (2 ^ m)`.
 * `Cslib.Crypto.Protocols.WHIR.hypercubeWeightSum`,
   `Cslib.Crypto.Protocols.WHIR.hypercubeWeightLinear`: weighted hypercube sum functional on `F[X]`.
 * `Cslib.Crypto.Protocols.WHIR.eqWeight`, `Cslib.Crypto.Protocols.WHIR.powWeight`: multilinear
@@ -109,113 +110,12 @@ open scoped BigOperators NNReal
 
 section HypercubeWeights
 
-/-- Little-endian binary index `∑ j, if b j then 2 ^ j else 0` of a Boolean hypercube point
-`b : Fin m → Bool`. -/
-def binIdx {m : ℕ} (b : Fin m → Bool) : ℕ :=
-  ∑ j : Fin m, if b j then 2 ^ j.val else 0
-
-@[simp, scoped grind =]
-theorem binIdx_zero (b : Fin 0 → Bool) : binIdx b = 0 := by
-  simp [binIdx]
-
-/-- Splitting `binIdx` along `Fin.cons` shifts the tail index by `2` and adds the head bit. -/
-theorem binIdx_cons {m : ℕ} (b0 : Bool) (b' : Fin m → Bool) :
-    binIdx (Fin.cons (α := fun _ => Bool) b0 b') = 2 * binIdx b' + if b0 then 1 else 0 := by
-  unfold binIdx
-  rw [Fin.sum_univ_succ, Fin.cons_zero, Fin.val_zero, pow_zero, add_comm]
-  congr 1
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  simp only [Fin.cons_succ, Fin.val_succ, pow_succ']
-  split_ifs <;> ring
-
-@[simp, scoped grind =]
-theorem binIdx_cons_false {m : ℕ} (b' : Fin m → Bool) :
-    binIdx (Fin.cons (α := fun _ => Bool) false b') = 2 * binIdx b' := by
-  simp [binIdx_cons]
-
-@[simp, scoped grind =]
-theorem binIdx_cons_true {m : ℕ} (b' : Fin m → Bool) :
-    binIdx (Fin.cons (α := fun _ => Bool) true b') = 2 * binIdx b' + 1 := by
-  simp [binIdx_cons]
-
-/-- Every Boolean hypercube point `b : Fin m → Bool` maps strictly below `2 ^ m`. -/
-theorem binIdx_lt {m : ℕ} (b : Fin m → Bool) : binIdx b < 2 ^ m := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    have hb : b = Fin.cons (α := fun _ => Bool) (b 0) (b ∘ Fin.succ) :=
-      funext fun i => Fin.cases rfl (fun _ => rfl) i
-    rw [hb, binIdx_cons]
-    have hlt := ih (b ∘ Fin.succ)
-    rw [pow_succ']
-    cases b 0 <;> simp <;> omega
-
-scoped grind_pattern binIdx_lt => binIdx b
-
-/-- Round-trip: `binIdx` recovers any natural number `n < 2 ^ m` from its `testBit` vector. -/
-@[simp]
-theorem binIdx_testBit {m : ℕ} (n : ℕ) (hn : n < 2 ^ m) :
-    binIdx (fun j : Fin m => n.testBit j.val) = n := by
-  induction m generalizing n with
-  | zero =>
-    simp only [pow_zero] at hn
-    simp [Nat.lt_one_iff.mp hn]
-  | succ m ih =>
-    have hdiv : n / 2 < 2 ^ m := by
-      rw [pow_succ'] at hn
-      omega
-    have hcons : (fun j : Fin (m + 1) => n.testBit j.val) =
-        Fin.cons (α := fun _ => Bool) (n.testBit 0) (fun j : Fin m => (n / 2).testBit j.val) := by
-      funext j
-      refine Fin.cases ?_ (fun i => ?_) j
-      · rfl
-      · simp [Nat.testBit_div_two]
-    rw [hcons, binIdx_cons, ih (n / 2) hdiv, Nat.testBit_zero]
-    have hmod := Nat.div_add_mod n 2
-    rcases Nat.mod_two_eq_zero_or_one n with h0 | h1
-    · simp [h0]; omega
-    · simp [h1]; omega
-
-/-- Round-trip: reading bit `j` of `binIdx b` recovers `b j`. -/
-@[simp, scoped grind =]
-theorem testBit_binIdx {m : ℕ} (b : Fin m → Bool) (j : Fin m) :
-    (binIdx b).testBit j.val = b j := by
-  induction m with
-  | zero => exact j.elim0
-  | succ m ih =>
-    have hb : b = Fin.cons (α := fun _ => Bool) (b 0) (b ∘ Fin.succ) :=
-      funext fun i => Fin.cases rfl (fun _ => rfl) i
-    rw [hb, binIdx_cons]
-    refine Fin.cases ?_ (fun i => ?_) j
-    · simp only [Fin.val_zero, Fin.cons_zero, Nat.testBit_zero]
-      cases b 0 <;> simp
-    · simp only [Fin.val_succ, Fin.cons_succ]
-      rw [← Nat.testBit_div_two]
-      have hdiv : (2 * binIdx (b ∘ Fin.succ) + if b 0 then 1 else 0) / 2 =
-          binIdx (b ∘ Fin.succ) := by
-        cases b 0
-        · simp
-        · simp; omega
-      rw [hdiv]
-      exact ih (b ∘ Fin.succ) i
-
-/-- Explicit little-endian bijection `(Fin m → Bool) ≃ Fin (2 ^ m)` via `binIdx`. -/
-def binIdxEquiv (m : ℕ) : (Fin m → Bool) ≃ Fin (2 ^ m) where
-  toFun b := ⟨binIdx b, binIdx_lt b⟩
-  invFun n j := n.val.testBit j.val
-  left_inv b := funext fun j => testBit_binIdx b j
-  right_inv n := Fin.ext (binIdx_testBit n.val n.isLt)
-
-@[simp, scoped grind =]
-theorem binIdxEquiv_apply_val (m : ℕ) (b : Fin m → Bool) :
-    (binIdxEquiv m b).val = binIdx b := rfl
-
 variable {F : Type*} [CommSemiring F]
 
-/-- Weighted hypercube sum functional `∑_{b ∈ {0,1}^m} w(b) * f.coeff (binIdx b)`. -/
+/-- Weighted hypercube sum functional
+`∑_{b ∈ {0,1}^m} w(b) * f.coeff (BitString.equivFin m b)`. -/
 def hypercubeWeightSum (m : ℕ) (w : (Fin m → Bool) → F) (f : F[X]) : F :=
-  ∑ b : Fin m → Bool, w b * f.coeff (binIdx b)
+  ∑ b : Fin m → Bool, w b * f.coeff (BitString.equivFin m b)
 
 /-- Bundled `F`-linear map `f ↦ hypercubeWeightSum m w f`. -/
 def hypercubeWeightLinear (m : ℕ) (w : (Fin m → Bool) → F) : F[X] →ₗ[F] F where
@@ -255,11 +155,10 @@ evaluation `f.eval x` into a WHIR hypercube weight constraint. -/
 def powWeight (m : ℕ) (x : F) (b : Fin m → Bool) : F :=
   ∏ j : Fin m, if b j then x ^ (2 ^ j.val) else 1
 
-/-- `powWeight m x b` equals `x ^ (binIdx b)`. -/
-theorem powWeight_eq_pow_binIdx (m : ℕ) (x : F) (b : Fin m → Bool) :
-    powWeight m x b = x ^ binIdx b := by
-  unfold powWeight binIdx
-  rw [← Finset.prod_pow_eq_pow_sum]
+/-- `powWeight m x b` equals `x ^ (BitString.equivFin m b : ℕ)`. -/
+theorem powWeight_eq_pow_equivFin (m : ℕ) (x : F) (b : Fin m → Bool) :
+    powWeight m x b = x ^ (BitString.equivFin m b : ℕ) := by
+  rw [powWeight, BitString.val_equivFin_eq_sum, ← Finset.prod_pow_eq_pow_sum]
   refine Finset.prod_congr rfl fun j _ => ?_
   cases b j <;> simp
 
@@ -268,11 +167,11 @@ theorem powWeight_eq_pow_binIdx (m : ℕ) (x : F) (b : Fin m → Bool) :
 theorem hypercubeWeightSum_powWeight (m : ℕ) (x : F) {f : F[X]} (hf : f.degree < (2 ^ m : ℕ)) :
     hypercubeWeightSum m (powWeight m x) f = f.eval x := by
   unfold hypercubeWeightSum
-  simp_rw [powWeight_eq_pow_binIdx]
-  have hsum : ∑ b : Fin m → Bool, x ^ binIdx b * f.coeff (binIdx b) =
-      ∑ n : Fin (2 ^ m), f.coeff n.val * x ^ n.val := by
-    rw [← Fintype.sum_equiv (binIdxEquiv m) (fun b => x ^ binIdx b * f.coeff (binIdx b))
-      (fun n => f.coeff n.val * x ^ n.val) (fun b => by simp [mul_comm])]
+  simp_rw [powWeight_eq_pow_equivFin]
+  have hsum : ∑ b : Fin m → Bool, x ^ (BitString.equivFin m b : ℕ) *
+        f.coeff (BitString.equivFin m b) =
+      ∑ n : Fin (2 ^ m), f.coeff n.val * x ^ n.val :=
+    Fintype.sum_equiv (BitString.equivFin m) _ _ fun b => mul_comm _ _
   rw [hsum, Fin.sum_univ_eq_sum_range (fun n => f.coeff n * x ^ n) (2 ^ m), Polynomial.eval_eq_sum,
     Polynomial.sum_def]
   symm
@@ -324,23 +223,20 @@ theorem hypercubeWeightSum_even_odd_split (m : ℕ) (w : (Fin (m + 1) → Bool) 
     (f₀ f₁ : F[X]) :
     hypercubeWeightSum (m + 1) w (f₀.comp (X ^ 2) + X * f₁.comp (X ^ 2)) =
       hypercubeWeightSum m (weightEven w) f₀ + hypercubeWeightSum m (weightOdd w) f₁ := by
-  let e : (Bool × (Fin m → Bool)) ≃ (Fin (m + 1) → Bool) :=
-    { toFun := fun p => Fin.cons (α := fun _ => Bool) p.1 p.2
-      invFun := fun b => (b 0, b ∘ Fin.succ)
-      left_inv := fun ⟨_, _⟩ => Prod.ext rfl (funext fun _ => rfl)
-      right_inv := fun b => funext fun i => Fin.cases rfl (fun _ => rfl) i }
+  let e := Fin.consEquiv (fun _ : Fin (m + 1) => Bool)
   unfold hypercubeWeightSum
   rw [← Fintype.sum_equiv e
-      (fun p => w (e p) * (f₀.comp (X ^ 2) + X * f₁.comp (X ^ 2)).coeff (binIdx (e p)))
+      (fun p => w (e p) *
+        (f₀.comp (X ^ 2) + X * f₁.comp (X ^ 2)).coeff (BitString.equivFin (m + 1) (e p)))
       _ (fun _ => rfl),
     Fintype.sum_prod_type, Fintype.sum_bool, add_comm]
   congr 1
   · refine Finset.sum_congr rfl fun b' _ => ?_
-    simp only [e, Equiv.coe_fn_mk, binIdx_cons_false, weightEven_apply,
-      (coeff_even_odd_split f₀ f₁ _).1]
+    simp only [e, Fin.consEquiv_apply, BitString.val_equivFin_cons, Bool.toNat_false, zero_add,
+      weightEven_apply, (coeff_even_odd_split f₀ f₁ _).1]
   · refine Finset.sum_congr rfl fun b' _ => ?_
-    simp only [e, Equiv.coe_fn_mk, binIdx_cons_true, weightOdd_apply,
-      (coeff_even_odd_split f₀ f₁ _).2]
+    simp only [e, Fin.consEquiv_apply, BitString.val_equivFin_cons, Bool.toNat_true, add_comm 1,
+      weightOdd_apply, (coeff_even_odd_split f₀ f₁ _).2]
 
 end HypercubeWeights
 
@@ -431,8 +327,12 @@ variable {F : Type*} [Field F]
 coincides identically with `Cslib.Code.Capacity.mleEval m f r`. -/
 theorem hypercubeWeightSum_eqWeight (m : ℕ) (r : Fin m → F) (f : F[X]) :
     hypercubeWeightSum m (eqWeight m r) f = mleEval m f r := by
-  unfold hypercubeWeightSum eqWeight mleEval binIdx
-  refine Finset.sum_congr rfl fun b _ => mul_comm _ _
+  unfold hypercubeWeightSum eqWeight mleEval
+  refine Finset.sum_congr rfl fun b _ => ?_
+  rw [BitString.val_equivFin_eq_sum, mul_comm]
+  congr 2
+  refine Finset.sum_congr rfl fun j _ => ?_
+  cases b j <;> simp
 
 /-- Affine 2-to-1 polynomial folding `C (1 - z) * polyComp 2 f 0 + C z * polyComp 2 f 1`. -/
 noncomputable def affineFoldPoly (f : F[X]) (z : F) : F[X] :=

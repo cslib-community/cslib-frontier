@@ -169,7 +169,7 @@ def evalCoeffVec {K : ℕ} (c : Fin K → F) (x : F) : F :=
 
 /-- Computable hypercube weight sum of a polynomial given by its coefficient vector. -/
 def hypercubeWeightSumVec (m : ℕ) (w : (Fin m → Bool) → F) (c : Fin (2 ^ m) → F) : F :=
-  ∑ b : Fin m → Bool, w b * c (binIdxEquiv m b)
+  ∑ b : Fin m → Bool, w b * c (BitString.equivFin m b)
 
 /-- Polynomial `∑ k, C (c k) * X ^ k` reconstructed from coefficient vector `c : Fin K → F`. -/
 noncomputable def polyOfCoeffs {K : ℕ} (c : Fin K → F) : F[X] :=
@@ -210,8 +210,7 @@ theorem hypercubeWeightSum_polyOfCoeffs (m : ℕ) (w : (Fin m → Bool) → F) (
     hypercubeWeightSum m w (polyOfCoeffs c) = hypercubeWeightSumVec m w c := by
   unfold hypercubeWeightSum hypercubeWeightSumVec
   refine Finset.sum_congr rfl fun b _ => ?_
-  rw [polyOfCoeffs_coeff, dite_eq_left (binIdx_lt b)]
-  rfl
+  rw [polyOfCoeffs_coeff, dite_eq_left (BitString.equivFin m b).isLt]
 
 /-- Recover `f` from its first `K` coefficients when `f.degree < K`. -/
 theorem polyOfCoeffs_coeff_eq {K : ℕ} {f : F[X]} (hf : f.degree < (K : ℕ)) :
