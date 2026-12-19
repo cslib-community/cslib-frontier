@@ -29,6 +29,8 @@ and direct pairwise `fHCom2` subroutine activations (`.inr (.inr (.sub e subQ))`
   discharge preserving `MultiHComInv` and `multiHComTotalBudget`.
 * `Cslib.Crypto.Protocols.UC.closeTo_step_multiHCom_routedParty`: adversary-routed party
   `.inr (.inl (i, x))` step discharge.
+* `Cslib.Crypto.Protocols.UC.stepSender_preserves_bank`: pairwise `HComState.stepSender`
+  capacity, bit-monotonicity, and delivery preservation.
 * `Cslib.Crypto.Protocols.UC.closeTo_step_multiHCom_subNet`: direct pairwise `fHCom2`
   subroutine `.inr (.inr (.sub e subQ))` step discharge preserving `MultiHComInv` and
   monotonically bounding `multiHComTotalBudget`.
@@ -565,7 +567,9 @@ theorem closeTo_step_multiHCom_routedParty {n : ℕ} {β : Type} (cap : ℕ → 
 
 /-! ### Direct pairwise `fHCom2` subroutine step -/
 
-private theorem stepSender_preserves_bank (bk : HComState) (x : HComInput) :
+/-- Committer-side `HComState.stepSender` preserves capacity, bit monotonicity, opening
+invariants, and delivery flags. -/
+theorem stepSender_preserves_bank (bk : HComState) (x : HComInput) :
     let bk' := (bk.stepSender x).2
     bk'.cap = bk.cap ∧
     (∀ sl b, bk.bits sl = some b → bk'.bits sl = some b) ∧

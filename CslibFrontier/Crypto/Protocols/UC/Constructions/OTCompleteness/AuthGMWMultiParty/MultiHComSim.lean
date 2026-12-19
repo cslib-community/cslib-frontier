@@ -488,174 +488,65 @@ private theorem runWith_idealNet_sample_pair {n : ℕ} (cap : ℕ → ℕ) (C : 
   erw [ProbOracleComp.runWith_pure, PMF.pure_map]
   rfl
 
-private theorem closeEval_ideal_respondCheck {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) (ck : CheckKey n) (zCorrupt : Bool)
-    (s : MultiHComSimState n) (sF : MultiHComState n) :
-    Machine.closeEval (((execMachine (fMultiHCom n cap).toProtocol (multiHComSim n cap) κ C).handle
-        (.inr (.inr (.outer (.respondCheck ck zCorrupt))))).run (s, sF)) =
-      (multiHComIdealNetStep κ (cap κ) C (.respondCheck ck zCorrupt) s sF).map
-        fun p => (.inr (.inl p.1), p.2) := by
-  refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
-    (.inr (.outer (.respondCheck ck zCorrupt))) s sF).trans ?_
-  dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
-  by_cases h1 : (ck.valid κ (cap κ) && (s.pub.response ck).isNone) = true
-  · simp only [h1, ↓reduceIte]
-    cases s.pub.challenge ck with
-    | none => exact runWith_idealNet_pure_pair _ _ _ _ _
-    | some ch =>
-      dsimp only
-      split_ifs
-      · exact runWith_idealNet_pure_pair _ _ _ _ _
-      · exact runWith_idealNet_sample_pair cap C sF _
-      · exact runWith_idealNet_pure_pair _ _ _ _ _
-  · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-    exact runWith_idealNet_pure_pair _ _ _ _ _
-
-private theorem closeEval_ideal_verifyCheck {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) (vk : VerKey n) (s : MultiHComSimState n)
-    (sF : MultiHComState n) :
-    Machine.closeEval (((execMachine (fMultiHCom n cap).toProtocol (multiHComSim n cap) κ C).handle
-        (.inr (.inr (.outer (.verifyCheck vk))))).run (s, sF)) =
-      (multiHComIdealNetStep κ (cap κ) C (.verifyCheck vk) s sF).map
-        fun p => (.inr (.inl p.1), p.2) := by
-  refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
-    (.inr (.outer (.verifyCheck vk))) s sF).trans ?_
-  dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
-  by_cases hne : vk.verifier ≠ vk.check.sender
-  · simp only [dite_eq_left hne]
-    by_cases h1 : (vk.check.valid κ (cap κ) && !s.pub.pubVer vk) = true
-    · simp only [h1, ↓reduceIte]
-      cases s.pub.challenge vk.check <;> cases s.pub.response vk.check <;>
-        dsimp only <;> try exact runWith_idealNet_pure_pair _ _ _ _ _
-      by_cases hv : vk.verifier ∈ C
-      · simp only [hv, ↓reduceIte]
-        exact runWith_idealNet_pure_pair _ _ _ _ _
-      · simp only [hv, ↓reduceIte]
-        split_ifs <;> exact runWith_idealNet_pure_pair _ _ _ _ _
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      exact runWith_idealNet_pure_pair _ _ _ _ _
-  · simp only [dite_eq_right hne]
-    exact runWith_idealNet_pure_pair _ _ _ _ _
-
-private theorem closeEval_ideal_execOpen {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) (sender : Fin n) (ids : List ℕ) (s : MultiHComSimState n)
-    (sF : MultiHComState n) :
-    Machine.closeEval (((execMachine (fMultiHCom n cap).toProtocol (multiHComSim n cap) κ C).handle
-        (.inr (.inr (.outer (.execOpen sender ids))))).run (s, sF)) =
-      (multiHComIdealNetStep κ (cap κ) C (.execOpen sender ids) s sF).map
-        fun p => (.inr (.inl p.1), p.2) := by
-  refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
-    (.inr (.outer (.execOpen sender ids))) s sF).trans ?_
-  dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
-  by_cases hc : (decide (sender ∉ C) && !s.openSent (sender, ids) &&
-      ids.all (fun id => s.dataCommitted (sender, id))) = true
-  · simp only [hc, ↓reduceIte]
-    erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
-    dsimp only [MultiHComState.stepBackdoor]
-    cases (sF.bank sender).opened ids with
-    | some v =>
-      simp only [decide_true, Bool.and_self, ↓reduceIte]
-      exact runWith_idealNet_pure_bind_pair _ _ _ _ _
-    | none =>
-      cases (sF.bank sender).aborted <;>
-        simp only [Bool.false_eq_true, ↓reduceIte] <;>
-        exact runWith_idealNet_pure_bind_pair _ _ _ _ _
-  · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-    exact runWith_idealNet_pure_pair _ _ _ _ _
-
-private theorem closeEval_ideal_deliverOpen {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) (r sender : Fin n) (ids : List ℕ) (s : MultiHComSimState n)
-    (sF : MultiHComState n) :
-    Machine.closeEval (((execMachine (fMultiHCom n cap).toProtocol (multiHComSim n cap) κ C).handle
-        (.inr (.inr (.outer (.deliverOpen r sender ids))))).run (s, sF)) =
-      (multiHComIdealNetStep κ (cap κ) C (.deliverOpen r sender ids) s sF).map
-        fun p => (.inr (.inl p.1), p.2) := by
-  refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
-    (.inr (.outer (.deliverOpen r sender ids))) s sF).trans ?_
-  dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
-  by_cases hne : r ≠ sender
-  · simp only [dite_eq_left hne]
-    by_cases hcond : (decide (r ∉ C) && !s.aborted sender && !s.openDelivered (r, sender, ids) &&
-        ids.all (fun id => s.comDelivered (r, sender, id))) = true
-    · simp only [hcond, ↓reduceIte]
-      cases extractPairOpened (ids.map (multiHComDataSlot n κ))
-          (pairSubQueryReply s.hm r sender hne (.queryOpen (ids.map (multiHComDataSlot n κ)))) with
-      | none => exact runWith_idealNet_pure_pair _ _ _ _ _
-      | some v =>
-        by_cases hs : sender ∈ C
-        · simp only [hs, ↓reduceIte]
-          erw [ProbOracleComp.runWith_bind, runWith_idealNet_inl _ _ hs, runWith_idealNet_inr]
-          exact runWith_idealNet_pure_bind_pair _ _ _ _ _
-        · simp only [hs, ↓reduceIte]
-          erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
-          exact runWith_idealNet_pure_bind_pair _ _ _ _ _
-    · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
-      exact runWith_idealNet_pure_pair _ _ _ _ _
-  · simp only [dite_eq_right hne]
-    exact runWith_idealNet_pure_pair _ _ _ _ _
-
 /-- Closed single-step evaluation of `(fMultiHCom, multiHComSim)` on an outer network query. -/
 theorem closeEval_multiHComIdeal_net {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
     (q : MultiHComNetQ n) (s : MultiHComSimState n) (sF : MultiHComState n) :
     Machine.closeEval (((execMachine (fMultiHCom n cap).toProtocol (multiHComSim n cap) κ C).handle
         (.inr (.inr (.outer q)))).run (s, sF)) =
       (multiHComIdealNetStep κ (cap κ) C q s sF).map fun p => (.inr (.inl p.1), p.2) := by
-  cases q with
-  | commitData sender id =>
-    refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
-      (.inr (.outer (.commitData sender id))) s sF).trans ?_
-    dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
-    by_cases hc : (decide (sender ∉ C) && decide (id < cap κ) &&
-        !s.dataCommitted (sender, id)) = true
+  refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
+    (.inr (.outer q)) s sF).trans ?_
+  have hp := runWith_idealNet_pure_pair cap C
+  cases q <;> dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
+  · rename_i sender id
+    by_cases hc :
+        (decide (sender ∉ C) && decide (id < cap κ) && !s.dataCommitted (sender, id)) = true
     · simp only [hc, ↓reduceIte]
       erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
       dsimp only [MultiHComState.stepBackdoor]
       simp only [Sum.inr.injEq]
       split_ifs <;> exact runWith_idealNet_pure_bind_pair _ _ _ _ _
     · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-      exact runWith_idealNet_pure_pair _ _ _ _ _
-  | commitMask ck =>
-    refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
-      (.inr (.outer (.commitMask ck))) s sF).trans ?_
-    dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
-    split_ifs <;> exact runWith_idealNet_pure_pair _ _ _ _ _
-  | ackMask vk =>
-    refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
-      (.inr (.outer (.ackMask vk))) s sF).trans ?_
-    dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
-    split_ifs <;> exact runWith_idealNet_pure_pair _ _ _ _ _
-  | sampleChallenge ck cCorrupt =>
-    refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
-      (.inr (.outer (.sampleChallenge ck cCorrupt))) s sF).trans ?_
-    dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
-    split_ifs
-    · exact runWith_idealNet_pure_pair _ _ _ _ _
-    · exact runWith_idealNet_sample_pair cap C sF _
-    · exact runWith_idealNet_pure_pair _ _ _ _ _
-  | respondCheck ck zCorrupt =>
-    exact closeEval_ideal_respondCheck cap κ C ck zCorrupt s sF
-  | verifyCheck vk =>
-    exact closeEval_ideal_verifyCheck cap κ C vk s sF
-  | deliverCommit r sender id =>
-    refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
-      (.inr (.outer (.deliverCommit r sender id))) s sF).trans ?_
-    dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
-    split_ifs with hne hcond hs
+      exact hp _ _ _
+  · split_ifs <;> exact hp _ _ _
+  · split_ifs <;> exact hp _ _ _
+  · split_ifs <;> first | exact hp _ _ _ | exact runWith_idealNet_sample_pair cap C sF _
+  · cases s.pub.challenge _ <;> dsimp only <;>
+      split_ifs <;> first | exact hp _ _ _ | exact runWith_idealNet_sample_pair cap C sF _
+  · cases s.pub.challenge _ <;> cases s.pub.response _ <;> dsimp only <;>
+      split_ifs <;> exact hp _ _ _
+  · split_ifs with hne hcond hs <;> try exact hp _ _ _
     · erw [ProbOracleComp.runWith_bind, runWith_idealNet_inl _ _ hs, runWith_idealNet_inr]
       exact runWith_idealNet_pure_bind_pair _ _ _ _ _
     · erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
       exact runWith_idealNet_pure_bind_pair _ _ _ _ _
-    · exact runWith_idealNet_pure_pair _ _ _ _ _
-    · exact runWith_idealNet_pure_pair _ _ _ _ _
-  | execOpen sender ids =>
-    exact closeEval_ideal_execOpen cap κ C sender ids s sF
-  | deliverOpen r sender ids =>
-    exact closeEval_ideal_deliverOpen cap κ C r sender ids s sF
-  | abort sender =>
-    refine (closeEval_execMachine_ideal_inr (fMultiHCom n cap) (multiHComSim n cap) κ C
-      (.inr (.outer (.abort sender))) s sF).trans ?_
-    dsimp only [multiHComSim, StateT.run, multiHComIdealNetStep]
+  · split_ifs with hc <;> try exact hp _ _ _
     erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
+    dsimp only [MultiHComState.stepBackdoor]
+    cases (sF.bank _).opened _
+    · cases (sF.bank _).aborted <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+        exact runWith_idealNet_pure_bind_pair _ _ _ _ _
+    · simp only [decide_true, Bool.and_self, ↓reduceIte]
+      exact runWith_idealNet_pure_bind_pair _ _ _ _ _
+  · rename_i r sender ids
+    by_cases hne : r ≠ sender
+    · simp only [dite_eq_left hne]
+      by_cases hcond : (decide (r ∉ C) && !s.aborted sender && !s.openDelivered (r, sender, ids) &&
+          ids.all fun id => s.comDelivered (r, sender, id)) = true
+      · simp only [hcond, ↓reduceIte]
+        cases extractPairOpened (ids.map (multiHComDataSlot n κ))
+            (pairSubQueryReply s.hm r sender hne (.queryOpen (ids.map (multiHComDataSlot n κ))))
+        · exact hp _ _ _
+        · by_cases hs : sender ∈ C <;> simp only [hs, ↓reduceIte]
+          · erw [ProbOracleComp.runWith_bind, runWith_idealNet_inl _ _ hs, runWith_idealNet_inr]
+            exact runWith_idealNet_pure_bind_pair _ _ _ _ _
+          · erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
+            exact runWith_idealNet_pure_bind_pair _ _ _ _ _
+      · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
+        exact hp _ _ _
+    · simp only [dite_eq_right hne]
+      exact hp _ _ _
+  · erw [ProbOracleComp.runWith_bind, runWith_idealNet_inr]
     exact runWith_idealNet_pure_bind_pair _ _ _ _ _
 
 end Cslib.Crypto.Protocols.UC
