@@ -452,8 +452,7 @@ theorem mulCost_lower_bound_doubled_of_spectralSpace {K : Type} [Field K]
   obtain ⟨T, hcard, hcov, hrank⟩ := exists_interval_decomposition_of_circuit (d := 2 * k)
     (by omega) c
   rw [hc] at hcov
-  exact rank_lower_bound_of_balancedCover S hk hn
-    (one_le_mulCost_of_doubled hn (by omega) c hc) T hcard hcov hrank
+  exact rank_lower_bound_of_balancedCover S hk hn T hcard hcov hrank
 
 /-- **Sharp-rate multiplication-gate lower bound for `doubled`** ([Raz2026NonCommutative], §5.4,
 p. 17): when the circle diagonal rate satisfies `S.delta (univ.image (circleSite (2 * k))) ≤ π`,
@@ -467,8 +466,7 @@ theorem mulCost_lower_bound_doubled_of_spectralSpace_delta_le_pi {K : Type} [Fie
   obtain ⟨T, hcard, hcov, hrank⟩ := exists_interval_decomposition_of_circuit (d := 2 * k)
     (by omega) c
   rw [hc] at hcov
-  exact rank_lower_bound_of_balancedCover_delta_le_pi S hk hn
-    (one_le_mulCost_of_doubled hn (by omega) c hc) hdelta T hcard hcov hrank
+  exact rank_lower_bound_of_balancedCover_delta_le_pi S hk hn T hcard hcov hrank hdelta
 
 /-- **Explicit multiplication-gate lower bound for `doubled` from 2D Euclidean pricing**
 ([Raz2026NonCommutative], §5.4, pp. 16–17): whenever the Euclidean metric on `ℝ²` is a wire price
