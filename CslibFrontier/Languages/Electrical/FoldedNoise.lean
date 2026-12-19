@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Electrical.IntegratedNoise
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
-import Mathlib.MeasureTheory.Group.LIntegral
 
 /-!
 # Noise at a sampler: the whole band, its tail, and the noise that folds onto a band
@@ -64,7 +63,9 @@ so they overlap at most at endpoints, and the folded power is at most `∫_0^∞
 (`Cslib.Electrical.lintegral_folded_le`, in `ℝ≥0∞` and with no measurability hypothesis;
 `Cslib.Electrical.folded_le_integral` for an integrable real density). With a full-band
 certificate this bounds the noise folded onto any band below `fs / 2` by a rational
-(`Cslib.Electrical.FullBandCert.folded_le`), whatever the band. The bound is the whole noise
+(`Cslib.Electrical.FullBandCert.folded_le`, through the lower-integral bound
+`Cslib.Electrical.FullBandCert.lintegral_le`, so with no measurability hypothesis), whatever the
+band. The bound is the whole noise
 power, which is what folds onto `[0, fs / 2]`; a band narrower than that receives less, by an
 amount this module does not bound.
 
@@ -89,20 +90,21 @@ integration of the same model gives `13.0 µV` and `48.8 µV` (untrusted).
 
 * `Cslib.LinearAlgebra.ParamTF.eval_mulSPow`: `s^r H (s)`.
 * `Cslib.Electrical.integral_Ioi_portPSD_le`: the tail beyond `F`.
-* `Cslib.Electrical.integral_Ioi_zero_portPSD_le`: the whole band.
+* `Cslib.Electrical.integral_Ioi_zero_portPSD_le`: the whole band, and
+  `Cslib.Electrical.FullBandCert.lintegral_le`, its lower-integral form with no measurability.
 * `Cslib.Electrical.lintegral_folded_le`, `Cslib.Electrical.folded_le_integral`: folding.
 * `Cslib.Electrical.FullBandCert.folded_le`: the certified bound of the folded noise.
 -/
 
 public section
 
-open Set Polynomial MeasureTheory Cslib.LinearAlgebra
+open Set Polynomial MeasureTheory Cslib.LinearAlgebra Cslib.ForMathlib.MeasureTheory
 open scoped ENNReal
 
 namespace Cslib.LinearAlgebra
 
 /-- `P (s, κ) ↦ s^r P (s, κ)` on the coefficient lists of `sEval`. -/
-theorem sEval_map_replicate (P : List (List ℚ)) (r : ℕ) (κ : ℝ) (s : ℂ) :
+private theorem sEval_map_replicate (P : List (List ℚ)) (r : ℕ) (κ : ℝ) (s : ℂ) :
     sEval (P.map (List.replicate r 0 ++ ·)) κ s = s ^ r * sEval P κ s := by
   induction P with
   | nil => simp [sEval]
@@ -271,21 +273,17 @@ private theorem sq_norm_le_tail {tf : ParamTF} (hF : 0 < F) {r : ℕ} {k₁ k₂
 
 variable {m : ℕ} {src : Fin m → ShapedSource} {k₁ k₂ : ℚ}
 
-/-- **The integrated noise of a tail.** If the checks of the tail `[F, ∞)` accept, then for every
-parameter value `κ ∈ [k₁, k₂]`, every family of densities admitted by the sources and every
-family of transfer functions that agree with the sources' `ParamTF`s at `κ` on `(F, ∞)` wherever
-their denominators do not vanish, a port density that is a.e.-strongly measurable on `(F, ∞)` is
-integrable there and `∫_F^∞ portPSD H S ≤ bound`. -/
-theorem integral_Ioi_portPSD_le {b : TailIntegral m} (h : b.ok src k₁ k₂ = true)
+/-- The certified envelope of a tail: if the checks of the tail `[F, ∞)` accept, the port density
+is below an integrable function on `(F, ∞)` whose integral is `TailIntegral.bound`. -/
+private theorem tail_envelope {b : TailIntegral m} (h : b.ok src k₁ k₂ = true)
     {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
     {H : Fin m → ℂ → ℂ}
     (hH : ∀ k f, f ∈ Ioi (b.F : ℝ) →
       sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
       H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
-        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
-    (hm : AEStronglyMeasurable (portPSD H S) (volume.restrict (Ioi (b.F : ℝ)))) :
-    IntegrableOn (portPSD H S) (Ioi (b.F : ℝ)) ∧
-      ∫ f in Ioi (b.F : ℝ), portPSD H S f ≤ b.bound src := by
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I)) :
+    ∃ E : ℝ → ℝ, IntegrableOn E (Ioi (b.F : ℝ)) ∧
+      (∀ x ∈ Ioi (b.F : ℝ), portPSD H S x ≤ E x) ∧ ∫ x in Ioi (b.F : ℝ), E x = b.bound src := by
   simp only [TailIntegral.ok, Bool.and_eq_true, List.all_eq_true, List.mem_finRange,
     true_implies, decide_eq_true_eq] at h
   obtain ⟨hF, hk⟩ := h
@@ -311,8 +309,6 @@ theorem integral_Ioi_portPSD_le {b : TailIntegral m} (h : b.ok src k₁ k₂ = t
     obtain ⟨-, -, -, -, hr, -⟩ := hspec k
     exact (integral_Ioi_envVal hF _ hr).1.const_mul _
   have hEi : IntegrableOn E (Ioi (b.F : ℝ)) := integrable_finsetSum _ fun k _ => hti k
-  have hP0 : ∀ x, 0 ≤ portPSD H S x := fun x =>
-    Finset.sum_nonneg fun k _ => mul_nonneg ((hS k).1 x) (sq_nonneg _)
   have hPE : ∀ x ∈ Ioi (b.F : ℝ), portPSD H S x ≤ E x := by
     intro x hx
     refine Finset.sum_le_sum fun k _ => ?_
@@ -330,14 +326,32 @@ theorem integral_Ioi_portPSD_le {b : TailIntegral m} (h : b.ok src k₁ k₂ = t
             (x ^ (2 * (b.upper k).r))⁻¹) :=
           mul_le_mul hSx hgain (sq_nonneg _) ((hS0 x).trans hSx)
       _ = _ := by ring
-  have hPi : IntegrableOn (portPSD H S) (Ioi (b.F : ℝ)) :=
-    hEi.mono' hm (ae_restrict_of_forall_mem measurableSet_Ioi fun x hx => by
-      simpa [Real.norm_of_nonneg (hP0 x)] using hPE x hx)
-  refine ⟨hPi, (setIntegral_mono_on hPi hEi measurableSet_Ioi hPE).trans (le_of_eq ?_)⟩
+  refine ⟨E, hEi, hPE, ?_⟩
   rw [integral_finsetSum _ fun k _ => hti k, TailIntegral.bound, List.sum_ofFn, Rat.cast_sum]
   refine Finset.sum_congr rfl fun k _ => ?_
   obtain ⟨-, -, -, -, hr, -⟩ := hspec k
   rw [integral_const_mul, (integral_Ioi_envVal hF _ hr).2, Rat.cast_mul]
+
+/-- **The integrated noise of a tail.** If the checks of the tail `[F, ∞)` accept, then for every
+parameter value `κ ∈ [k₁, k₂]`, every family of densities admitted by the sources and every
+family of transfer functions that agree with the sources' `ParamTF`s at `κ` on `(F, ∞)` wherever
+their denominators do not vanish, a port density that is a.e.-strongly measurable on `(F, ∞)` is
+integrable there and `∫_F^∞ portPSD H S ≤ bound`. -/
+theorem integral_Ioi_portPSD_le {b : TailIntegral m} (h : b.ok src k₁ k₂ = true)
+    {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
+    {H : Fin m → ℂ → ℂ}
+    (hH : ∀ k f, f ∈ Ioi (b.F : ℝ) →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
+    (hm : AEStronglyMeasurable (portPSD H S) (volume.restrict (Ioi (b.F : ℝ)))) :
+    IntegrableOn (portPSD H S) (Ioi (b.F : ℝ)) ∧
+      ∫ f in Ioi (b.F : ℝ), portPSD H S f ≤ b.bound src := by
+  obtain ⟨E, hEi, hPE, hEB⟩ := tail_envelope h hS hκ hH
+  have hPi : IntegrableOn (portPSD H S) (Ioi (b.F : ℝ)) :=
+    hEi.mono' hm (ae_restrict_of_forall_mem measurableSet_Ioi fun x hx => by
+      simpa [Real.norm_of_nonneg (portPSD_nonneg hS H x)] using hPE x hx)
+  exact ⟨hPi, (setIntegral_mono_on hPi hEi measurableSet_Ioi hPE).trans hEB.le⟩
 
 /-! ### The whole band -/
 
@@ -406,6 +420,13 @@ private theorem portPSD_le_lowLimit {c : FullBandCert m}
   simpa [portPSD, H', FullBandCert.lowRow] using
     portPSD_le_of_budgetCheck hlow hS hκ hH' _ List.mem_cons_self x hmem
 
+/-- The partition `(0, ∞) = (0, a] ∪ (a, F] ∪ (F, ∞)` of the whole band, into disjoint parts. -/
+private theorem Ioi_zero_partition {a F : ℝ} (ha : 0 ≤ a) (haF : a ≤ F) :
+    Ioi (0 : ℝ) = (Ioc 0 a ∪ Ioc a F) ∪ Ioi F ∧ Disjoint (Ioc 0 a) (Ioc a F) ∧
+      Disjoint (Ioc 0 a ∪ Ioc a F) (Ioi F) := by
+  rw [Ioc_union_Ioc_eq_Ioc ha haF, Ioc_union_Ioi_eq_Ioi (ha.trans haF)]
+  exact ⟨rfl, Ioc_disjoint_Ioc_of_le le_rfl, Ioc_disjoint_Ioi_same⟩
+
 /-- **The integrated noise over the whole band.** If the full-band checks accept, then for every
 parameter value `κ ∈ [k₁, k₂]`, every family of densities admitted by the sources and every
 family of transfer functions that agree with the sources' `ParamTF`s at `κ` on `(0, ∞)` wherever
@@ -425,14 +446,12 @@ theorem integral_Ioi_zero_portPSD_le {c : FullBandCert m} (h : c.ok src k₁ k�
   have ha' : (0 : ℝ) ≤ c.lowHi := by exact_mod_cast ha
   have haF : (c.lowHi : ℝ) ≤ c.tail.F := by exact_mod_cast bandsOk_le hbands
   have hlowPt := portPSD_le_lowLimit hlow hS hκ hH
-  have hP0 : ∀ x, 0 ≤ portPSD H S x := fun x =>
-    Finset.sum_nonneg fun k _ => mul_nonneg ((hS k).1 x) (sq_nonneg _)
   have hconst : IntegrableOn (fun _ : ℝ => ((c.lowLimit : ℚ) : ℝ)) (Ioc 0 (c.lowHi : ℝ)) :=
     continuous_const.integrableOn_Icc.mono_set Ioc_subset_Icc_self
   have hlowI : IntegrableOn (portPSD H S) (Ioc 0 (c.lowHi : ℝ)) :=
     hconst.mono' (hm.mono_set Ioc_subset_Ioi_self)
       (ae_restrict_of_forall_mem measurableSet_Ioc fun x hx => by
-        simpa [Real.norm_of_nonneg (hP0 x)] using hlowPt x hx)
+        simpa [Real.norm_of_nonneg (portPSD_nonneg hS H x)] using hlowPt x hx)
   have hlowB : ∫ f in Ioc 0 (c.lowHi : ℝ), portPSD H S f ≤ c.lowHi * c.lowLimit := by
     refine (setIntegral_mono_on hlowI hconst measurableSet_Ioc hlowPt).trans (le_of_eq ?_)
     rw [setIntegral_const, Real.volume_real_Ioc_of_le ha', sub_zero, smul_eq_mul]
@@ -448,15 +467,7 @@ theorem integral_Ioi_zero_portPSD_le {c : FullBandCert m} (h : c.ok src k₁ k�
   obtain ⟨htI, htB⟩ := integral_Ioi_portPSD_le htail hS hκ
     (fun k f hf hden => hH k f (hsubT hf) hden) (hm.mono_set hsubT)
   -- assemble `(0, ∞) = (0, a] ∪ (a, F] ∪ (F, ∞)`
-  have e₁ : Ioi (0 : ℝ) = (Ioc 0 (c.lowHi : ℝ) ∪ Ioc (c.lowHi : ℝ) c.tail.F) ∪ Ioi (c.tail.F : ℝ) :=
-    by rw [Ioc_union_Ioc_eq_Ioc ha' haF, Ioc_union_Ioi_eq_Ioi (ha'.trans haF)]
-  have hd₁ : Disjoint (Ioc 0 (c.lowHi : ℝ)) (Ioc (c.lowHi : ℝ) c.tail.F) :=
-    Set.disjoint_left.2 fun x h₁ h₂ => absurd h₂.1 (not_lt.2 h₁.2)
-  have hd₂ : Disjoint (Ioc 0 (c.lowHi : ℝ) ∪ Ioc (c.lowHi : ℝ) c.tail.F) (Ioi (c.tail.F : ℝ)) :=
-    Set.disjoint_left.2 fun x h₁ h₂ => by
-      rcases h₁ with h₁ | h₁
-      · exact absurd (h₁.2.trans haF) (not_le.2 h₂)
-      · exact absurd h₁.2 (not_le.2 h₂)
+  obtain ⟨e₁, hd₁, hd₂⟩ := Ioi_zero_partition ha' haF
   have hI : IntegrableOn (portPSD H S) (Ioi 0) := by
     rw [e₁]
     exact (hlowI.union hbI).union htI
@@ -465,6 +476,41 @@ theorem integral_Ioi_zero_portPSD_le {c : FullBandCert m} (h : c.ok src k₁ k�
     setIntegral_union hd₁ measurableSet_Ioc hlowI hbI, FullBandCert.bound, Rat.cast_add,
     Rat.cast_add, Rat.cast_mul]
   exact add_le_add (add_le_add hlowB hbB) htB
+
+/-- **The integrated noise over the whole band, with no measurability.** Under the other
+hypotheses of `integral_Ioi_zero_portPSD_le`, the lower integral `∫⁻_0^∞ portPSD H S` is at most
+`FullBandCert.bound`. -/
+theorem FullBandCert.lintegral_le {c : FullBandCert m} (h : c.ok src k₁ k₂ = true)
+    {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
+    {H : Fin m → ℂ → ℂ}
+    (hH : ∀ k f, 0 < f →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I)) :
+    ∫⁻ f in Ioi 0, ENNReal.ofReal (portPSD H S f) ≤ ENNReal.ofReal (c.bound src) := by
+  simp only [FullBandCert.ok, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨ha, hlow⟩, hbands⟩, htail⟩ := h
+  have ha' : (0 : ℝ) ≤ c.lowHi := by exact_mod_cast ha
+  have haF : (c.lowHi : ℝ) ≤ c.tail.F := by exact_mod_cast bandsOk_le hbands
+  -- the low band, below the constant `limit`
+  obtain ⟨h0₁, hl₁⟩ := lintegral_ofReal_le_of_forall_le measurableSet_Ioc
+    (continuous_const.integrableOn_Icc.mono_set Ioc_subset_Icc_self :
+      IntegrableOn (fun _ : ℝ => ((c.lowLimit : ℚ) : ℝ)) (Ioc 0 (c.lowHi : ℝ)))
+    (fun x _ => portPSD_nonneg hS H x) (portPSD_le_lowLimit hlow hS hκ hH)
+  rw [setIntegral_const, Real.volume_real_Ioc_of_le ha', sub_zero, smul_eq_mul] at h0₁ hl₁
+  -- the bands from `a` to `F`, and the tail
+  obtain ⟨h0₂, hl₂⟩ := lintegral_portPSD_le_sum hbands hS hκ
+    fun k f hf hden => hH k f (ha'.trans_lt hf.1) hden
+  obtain ⟨E, hEi, hPE, hEB⟩ := tail_envelope htail hS hκ
+    fun k f hf hden => hH k f ((ha'.trans haF).trans_lt hf) hden
+  obtain ⟨h0₃, hl₃⟩ := lintegral_ofReal_le_of_forall_le measurableSet_Ioi hEi
+    (fun x _ => portPSD_nonneg hS H x) hPE
+  rw [hEB] at h0₃ hl₃
+  obtain ⟨e₁, hd₁, hd₂⟩ := Ioi_zero_partition ha' haF
+  rw [e₁, lintegral_union measurableSet_Ioi hd₂, lintegral_union measurableSet_Ioc hd₁,
+    FullBandCert.bound, Rat.cast_add, Rat.cast_add, Rat.cast_mul,
+    ENNReal.ofReal_add (add_nonneg h0₁ h0₂) h0₃, ENNReal.ofReal_add h0₁ h0₂]
+  exact add_le_add (add_le_add hl₁ hl₂) hl₃
 
 /-! ### Folding onto a band -/
 
@@ -491,13 +537,18 @@ private theorem lintegral_Icc_sub (S : ℝ → ℝ≥0∞) (c lo hi : ℝ) :
   simp only [indicator_apply, this]
 
 /-- **The noise folded onto a band is at most the whole noise.** For a density `S ≥ 0` (in
-`ℝ≥0∞`, with no measurability hypothesis), a rate `fs > 0` and a band `[lo, hi]` with `0 ≤ lo` and
+`ℝ≥0∞`, with no measurability hypothesis), a rate `fs` and a band `[lo, hi]` with `0 ≤ lo` and
 `hi ≤ fs / 2`, the integrals over `[lo, hi]` of the images `S (k fs + a)` and `S ((k + 1) fs - a)`,
 summed over `k ∈ ℕ`, are at most `∫_0^∞ S`. -/
-theorem lintegral_folded_le (S : ℝ → ℝ≥0∞) {fs lo hi : ℝ} (hfs : 0 < fs) (hlo : 0 ≤ lo)
-    (hhi : hi ≤ fs / 2) :
+theorem lintegral_folded_le (S : ℝ → ℝ≥0∞) {fs lo hi : ℝ} (hlo : 0 ≤ lo) (hhi : hi ≤ fs / 2) :
     ∑' k : ℕ, ((∫⁻ a in Icc lo hi, S (k * fs + a)) + ∫⁻ a in Icc lo hi, S ((k + 1) * fs - a)) ≤
       ∫⁻ f in Ioi 0, S f := by
+  rcases le_or_gt fs 0 with hfs | hfs
+  · -- then `hi ≤ 0 ≤ lo`, and the band is null
+    have h0 : volume (Icc lo hi) = 0 := by
+      rw [Real.volume_Icc, ENNReal.ofReal_eq_zero]
+      linarith
+    simp [Measure.restrict_eq_zero.2 h0]
   let P : ℕ → Set ℝ := fun k => Ico (k * fs) ((k + 1) * fs)
   have hP : ∀ k : ℕ, (∫⁻ a in Icc lo hi, S (k * fs + a)) +
       ∫⁻ a in Icc lo hi, S ((k + 1) * fs - a) ≤ ∫⁻ f in P k, S f := by
@@ -529,17 +580,16 @@ theorem lintegral_folded_le (S : ℝ → ℝ≥0∞) {fs lo hi : ℝ} (hfs : 0 <
 /-- **Folding for a real density**: for `S` nonnegative and integrable on `(0, ∞)`, the folded
 noise of `lintegral_folded_le` is at most `∫_0^∞ S`. -/
 theorem folded_le_integral {S : ℝ → ℝ} (hS0 : ∀ f ∈ Ioi (0 : ℝ), 0 ≤ S f)
-    (hS : IntegrableOn S (Ioi 0)) {fs lo hi : ℝ} (hfs : 0 < fs) (hlo : 0 ≤ lo)
-    (hhi : hi ≤ fs / 2) :
+    (hS : IntegrableOn S (Ioi 0)) {fs lo hi : ℝ} (hlo : 0 ≤ lo) (hhi : hi ≤ fs / 2) :
     ∑' k : ℕ, ((∫⁻ a in Icc lo hi, ENNReal.ofReal (S (k * fs + a))) +
         ∫⁻ a in Icc lo hi, ENNReal.ofReal (S ((k + 1) * fs - a))) ≤
       ENNReal.ofReal (∫ f in Ioi 0, S f) := by
   rw [ofReal_integral_eq_lintegral_ofReal hS (ae_restrict_of_forall_mem measurableSet_Ioi hS0)]
-  exact lintegral_folded_le (fun x => ENNReal.ofReal (S x)) hfs hlo hhi
+  exact lintegral_folded_le (fun x => ENNReal.ofReal (S x)) hlo hhi
 
 /-- **The certified bound of the folded noise.** Under the hypotheses of
-`integral_Ioi_zero_portPSD_le`, the noise of the port density folded onto any band `[lo, hi]` with
-`0 ≤ lo` and `hi ≤ fs / 2` is at most `FullBandCert.bound`. -/
+`FullBandCert.lintegral_le` (no measurability is needed), the noise of the port density folded
+onto any band `[lo, hi]` with `0 ≤ lo` and `hi ≤ fs / 2` is at most `FullBandCert.bound`. -/
 theorem FullBandCert.folded_le {c : FullBandCert m} (h : c.ok src k₁ k₂ = true)
     {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
     {H : Fin m → ℂ → ℂ}
@@ -547,14 +597,11 @@ theorem FullBandCert.folded_le {c : FullBandCert m} (h : c.ok src k₁ k₂ = tr
       sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
       H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
         (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
-    (hm : AEStronglyMeasurable (portPSD H S) (volume.restrict (Ioi 0))) {fs lo hi : ℝ}
-    (hfs : 0 < fs) (hlo : 0 ≤ lo) (hhi : hi ≤ fs / 2) :
+    {fs lo hi : ℝ} (hlo : 0 ≤ lo) (hhi : hi ≤ fs / 2) :
     ∑' k : ℕ, ((∫⁻ a in Icc lo hi, ENNReal.ofReal (portPSD H S (k * fs + a))) +
         ∫⁻ a in Icc lo hi, ENNReal.ofReal (portPSD H S ((k + 1) * fs - a))) ≤
-      ENNReal.ofReal (c.bound src) := by
-  obtain ⟨hI, hB⟩ := integral_Ioi_zero_portPSD_le h hS hκ hH hm
-  exact (folded_le_integral (fun x _ => Finset.sum_nonneg fun k _ =>
-    mul_nonneg ((hS k).1 x) (sq_nonneg _)) hI hfs hlo hhi).trans (ENNReal.ofReal_le_ofReal hB)
+      ENNReal.ofReal (c.bound src) :=
+  (lintegral_folded_le _ hlo hhi).trans (FullBandCert.lintegral_le h hS hκ hH)
 
 /-! ### A synthetic client: an ADC driver and its anti-alias low-pass
 
@@ -696,7 +743,7 @@ private example {S : Fin 5 → ℝ → ℝ} (hS : ∀ k, (drvSrc k).Admits (S k)
     exact this
   refine ⟨Real.sqrt_le_iff.2 ⟨by norm_num, ((integral_Ioi_zero_portPSD_le drv_check.1 hS
     (κ := 0) (by norm_num) (fun _ _ _ _ => rfl) hm).2.trans hc)⟩, fun lo hi hlo hhi => ?_⟩
-  exact (drvCert.folded_le drv_check.1 hS (κ := 0) (by norm_num) (fun _ _ _ _ => rfl) hm
-    (by norm_num) hlo (by linarith)).trans (ENNReal.ofReal_le_ofReal hc)
+  exact (drvCert.folded_le drv_check.1 hS (κ := 0) (by norm_num) (fun _ _ _ _ => rfl) hlo
+    (by linarith)).trans (ENNReal.ofReal_le_ofReal hc)
 
 end Cslib.Electrical

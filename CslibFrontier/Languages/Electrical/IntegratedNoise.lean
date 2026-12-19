@@ -71,14 +71,33 @@ Laplace transform of `LTISystem` kernels; together they would prove it.
 
 * `Cslib.Electrical.log_div_le_logUpper`: the rational bound of the logarithm.
 * `Cslib.Electrical.integral_envVal_le`: the integral of an envelope.
-* `Cslib.Electrical.integral_portPSD_le`, `Cslib.Electrical.integral_portPSD_le_sum`.
+* `Cslib.Electrical.integral_portPSD_le`, `Cslib.Electrical.integral_portPSD_le_sum`, and their
+  lower-integral forms `Cslib.Electrical.lintegral_portPSD_le`,
+  `Cslib.Electrical.lintegral_portPSD_le_sum`, which need no measurability of the port density.
+* `Cslib.ForMathlib.MeasureTheory.lintegral_ofReal_le_of_forall_le`.
 -/
 
 public section
 
 open Set Polynomial MeasureTheory Cslib.LinearAlgebra
 
+namespace Cslib.ForMathlib.MeasureTheory
+
+/-- **A lower integral below an integrable bound.** If `0 ≤ f ≤ e` on a measurable set `s` and
+`e` is integrable on `s`, then `∫⁻_s f ≤ ∫_s e` (and `0 ≤ ∫_s e`), with no measurability of `f`. -/
+theorem lintegral_ofReal_le_of_forall_le {s : Set ℝ} (hs : MeasurableSet s) {f e : ℝ → ℝ}
+    (he : IntegrableOn e s) (hf0 : ∀ x ∈ s, 0 ≤ f x) (hfe : ∀ x ∈ s, f x ≤ e x) :
+    0 ≤ ∫ x in s, e x ∧ ∫⁻ x in s, ENNReal.ofReal (f x) ≤ ENNReal.ofReal (∫ x in s, e x) := by
+  refine ⟨setIntegral_nonneg hs fun x hx => (hf0 x hx).trans (hfe x hx), ?_⟩
+  rw [ofReal_integral_eq_lintegral_ofReal he
+    (ae_restrict_of_forall_mem hs fun x hx => (hf0 x hx).trans (hfe x hx))]
+  exact setLIntegral_mono' hs fun x hx => ENNReal.ofReal_le_ofReal (hfe x hx)
+
+end Cslib.ForMathlib.MeasureTheory
+
 namespace Cslib.Electrical
+
+open Cslib.ForMathlib.MeasureTheory
 
 /-! ### The logarithm along a chain -/
 
@@ -265,21 +284,17 @@ private theorem portPSD_le_shapedEnvelope_on {b : BandIntegral m} (hlo : (0 : �
     · rfl
   simpa [portPSD, H'] using portPSD_le_shapedEnvelope hup hS hκ hH' hxm
 
-/-- **The integrated noise of a band.** If the checks of the band `[lo, hi]` accept, then for
-every parameter value `κ ∈ [k₁, k₂]`, every family of densities admitted by the sources and every
-family of transfer functions that agree with the sources' `ParamTF`s at `κ` on `(lo, hi]` wherever
-their denominators do not vanish, a port density that is a.e.-strongly measurable on `(lo, hi]` is
-integrable on `[lo, hi]` and `∫_lo^hi portPSD H S ≤ bound`. -/
-theorem integral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true)
-    {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
-    {H : Fin m → ℂ → ℂ}
-    (hH : ∀ k f, f ∈ Ioc (b.lo : ℝ) b.hi →
-      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
-      H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
-        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
-    (hm : AEStronglyMeasurable (portPSD H S) (volume.restrict (uIoc (b.lo : ℝ) b.hi))) :
-    IntervalIntegrable (portPSD H S) volume b.lo b.hi ∧
-      ∫ f in (b.lo : ℝ)..b.hi, portPSD H S f ≤ b.bound src := by
+/-- A port density of admitted densities is nonnegative. -/
+theorem portPSD_nonneg {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) (H : Fin m → ℂ → ℂ)
+    (x : ℝ) : 0 ≤ portPSD H S x :=
+  Finset.sum_nonneg fun k _ => mul_nonneg ((hS k).1 x) (sq_nonneg _)
+
+/-- **The certified envelope of a band** is integrable on `[lo, hi]`, and its integral is at most
+`BandIntegral.bound`. -/
+theorem BandIntegral.integral_shapedEnvelope_le {b : BandIntegral m}
+    (h : b.ok src k₁ k₂ = true) :
+    IntervalIntegrable (shapedEnvelope src b.upper) volume b.lo b.hi ∧
+      ∫ f in (b.lo : ℝ)..b.hi, shapedEnvelope src b.upper f ≤ b.bound src := by
   simp only [BandIntegral.ok, Bool.and_eq_true, List.all_eq_true, List.mem_finRange,
     true_implies] at h
   obtain ⟨hch, hup⟩ := h
@@ -300,20 +315,7 @@ theorem integral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true)
     rw [Finset.sum_fn] at this
     exact this.congr_ae (ae_restrict_of_forall_mem measurableSet_uIoc
       fun x hx => (hE x (uIoc_subset_uIcc hx)).symm)
-  have hP0 : ∀ x, 0 ≤ portPSD H S x := fun x =>
-    Finset.sum_nonneg fun k _ => mul_nonneg ((hS k).1 x) (sq_nonneg _)
-  have hPE : ∀ x ∈ Ioc (b.lo : ℝ) b.hi, portPSD H S x ≤ shapedEnvelope src b.upper x :=
-    fun _ hx => portPSD_le_shapedEnvelope_on hlo' hup hS hκ hH hx
-  have hPi : IntervalIntegrable (portPSD H S) volume b.lo b.hi :=
-    hEi.mono_fun' hm (ae_restrict_of_forall_mem measurableSet_uIoc fun x hx => by
-      rw [uIoc_of_le hle'] at hx
-      simpa [Real.norm_of_nonneg (hP0 x)] using hPE x hx)
-  have hmono : ∫ f in (b.lo : ℝ)..b.hi, portPSD H S f ≤
-      ∫ f in (b.lo : ℝ)..b.hi, shapedEnvelope src b.upper f :=
-    intervalIntegral.integral_mono_ae_restrict hle' hPi hEi
-      (by rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc]
-          exact ae_restrict_of_forall_mem measurableSet_Ioc hPE)
-  refine ⟨hPi, hmono.trans ?_⟩
+  refine ⟨hEi, ?_⟩
   rw [intervalIntegral.integral_congr hE, intervalIntegral.integral_finsetSum fun k _ => hti k,
     BandIntegral.bound, List.sum_ofFn, Rat.cast_sum]
   refine Finset.sum_le_sum fun k _ => ?_
@@ -322,6 +324,67 @@ theorem integral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true)
   rw [intervalIntegral.integral_const_mul, Rat.cast_mul, hc]
   exact mul_le_mul_of_nonneg_left (integral_envVal_le hlo hle (log_div_le_logUpper hch)
     he.1 0) h0
+
+/-- **The integrated noise of a band.** If the checks of the band `[lo, hi]` accept, then for
+every parameter value `κ ∈ [k₁, k₂]`, every family of densities admitted by the sources and every
+family of transfer functions that agree with the sources' `ParamTF`s at `κ` on `(lo, hi]` wherever
+their denominators do not vanish, a port density that is a.e.-strongly measurable on `(lo, hi]` is
+integrable on `[lo, hi]` and `∫_lo^hi portPSD H S ≤ bound`. -/
+theorem integral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true)
+    {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
+    {H : Fin m → ℂ → ℂ}
+    (hH : ∀ k f, f ∈ Ioc (b.lo : ℝ) b.hi →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I))
+    (hm : AEStronglyMeasurable (portPSD H S) (volume.restrict (uIoc (b.lo : ℝ) b.hi))) :
+    IntervalIntegrable (portPSD H S) volume b.lo b.hi ∧
+      ∫ f in (b.lo : ℝ)..b.hi, portPSD H S f ≤ b.bound src := by
+  obtain ⟨hEi, hEB⟩ := BandIntegral.integral_shapedEnvelope_le h
+  simp only [BandIntegral.ok, Bool.and_eq_true, List.all_eq_true, List.mem_finRange,
+    true_implies] at h
+  obtain ⟨hch, hup⟩ := h
+  obtain ⟨hlo, hle⟩ := chainOk_bounds hch
+  have hlo' : (0 : ℝ) < b.lo := by exact_mod_cast hlo
+  have hle' : (b.lo : ℝ) ≤ b.hi := by exact_mod_cast hle
+  have hPE : ∀ x ∈ Ioc (b.lo : ℝ) b.hi, portPSD H S x ≤ shapedEnvelope src b.upper x :=
+    fun _ hx => portPSD_le_shapedEnvelope_on hlo' hup hS hκ hH hx
+  have hPi : IntervalIntegrable (portPSD H S) volume b.lo b.hi :=
+    hEi.mono_fun' hm (ae_restrict_of_forall_mem measurableSet_uIoc fun x hx => by
+      rw [uIoc_of_le hle'] at hx
+      simpa [Real.norm_of_nonneg (portPSD_nonneg hS H x)] using hPE x hx)
+  have hmono : ∫ f in (b.lo : ℝ)..b.hi, portPSD H S f ≤
+      ∫ f in (b.lo : ℝ)..b.hi, shapedEnvelope src b.upper f :=
+    intervalIntegral.integral_mono_ae_restrict hle' hPi hEi
+      (by rw [← Measure.restrict_congr_set Ioc_ae_eq_Icc]
+          exact ae_restrict_of_forall_mem measurableSet_Ioc hPE)
+  exact ⟨hPi, hmono.trans hEB⟩
+
+/-- **The integrated noise of a band, with no measurability.** Under the other hypotheses of
+`integral_portPSD_le`, the lower integral of the port density over `(lo, hi]` is at most `bound`,
+and `bound` is nonnegative. -/
+theorem lintegral_portPSD_le {b : BandIntegral m} (h : b.ok src k₁ k₂ = true)
+    {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
+    {H : Fin m → ℂ → ℂ}
+    (hH : ∀ k f, f ∈ Ioc (b.lo : ℝ) b.hi →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I)) :
+    0 ≤ (b.bound src : ℝ) ∧
+      ∫⁻ f in Ioc (b.lo : ℝ) b.hi, ENNReal.ofReal (portPSD H S f) ≤
+        ENNReal.ofReal (b.bound src) := by
+  obtain ⟨hEi, hEB⟩ := BandIntegral.integral_shapedEnvelope_le h
+  simp only [BandIntegral.ok, Bool.and_eq_true, List.all_eq_true, List.mem_finRange,
+    true_implies] at h
+  obtain ⟨hch, hup⟩ := h
+  obtain ⟨hlo, hle⟩ := chainOk_bounds hch
+  have hlo' : (0 : ℝ) < b.lo := by exact_mod_cast hlo
+  have hle' : (b.lo : ℝ) ≤ b.hi := by exact_mod_cast hle
+  rw [intervalIntegrable_iff_integrableOn_Ioc_of_le hle'] at hEi
+  rw [intervalIntegral.integral_of_le hle'] at hEB
+  obtain ⟨h0, hl⟩ := lintegral_ofReal_le_of_forall_le measurableSet_Ioc hEi
+    (fun x _ => portPSD_nonneg hS H x) fun _ hx => portPSD_le_shapedEnvelope_on hlo' hup hS hκ hH hx
+  exact ⟨h0.trans hEB, hl.trans (ENNReal.ofReal_le_ofReal hEB)⟩
 
 /-- Consecutive bands from `a` to `c`: the first starts at `a`, each starts where the previous
 ends, the last ends at `c`, and each band passes `BandIntegral.ok`. -/
@@ -382,6 +445,43 @@ theorem integral_portPSD_le_sum {a : ℚ} {bs : List (BandIntegral m)} {c : ℚ}
     refine ⟨hi₁.trans hi₂, ?_⟩
     rw [← intervalIntegral.integral_add_adjacent_intervals hi₁ hi₂, List.map_cons,
       List.sum_cons, Rat.cast_add]
+    exact add_le_add hb₁ hb₂
+
+/-- **The integrated noise over consecutive bands, with no measurability.** If `bandsOk` accepts
+the bands from `a` to `c`, then (with the other hypotheses of `integral_portPSD_le_sum`) the lower
+integral of the port density over `(a, c]` is at most the sum of the bands' bounds, and that sum
+is nonnegative. -/
+theorem lintegral_portPSD_le_sum {a : ℚ} {bs : List (BandIntegral m)} {c : ℚ}
+    (h : bandsOk src k₁ k₂ a bs c = true)
+    {S : Fin m → ℝ → ℝ} (hS : ∀ k, (src k).Admits (S k)) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
+    {H : Fin m → ℂ → ℂ}
+    (hH : ∀ k f, f ∈ Ioc (a : ℝ) c →
+      sEval (src k).tf.den κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) ≠ 0 →
+      H k (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I) =
+        (src k).tf.eval κ (((2 * Real.pi * f : ℝ) : ℂ) * Complex.I)) :
+    0 ≤ (((bs.map (BandIntegral.bound src)).sum : ℚ) : ℝ) ∧
+      ∫⁻ f in Ioc (a : ℝ) c, ENNReal.ofReal (portPSD H S f) ≤
+        ENNReal.ofReal (bs.map (BandIntegral.bound src)).sum := by
+  induction bs generalizing a with
+  | nil =>
+    simp only [bandsOk, decide_eq_true_eq] at h
+    subst h
+    simp
+  | cons b bs ih =>
+    simp only [bandsOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨⟨rfl, hb⟩, htl⟩ := h
+    have hch : chainOk b.lo b.chain b.hi = true := by
+      simp only [BandIntegral.ok, Bool.and_eq_true] at hb
+      exact hb.1
+    have hlo_le : (b.lo : ℝ) ≤ b.hi := by exact_mod_cast (chainOk_bounds hch).2
+    have hhi_le : (b.hi : ℝ) ≤ c := by exact_mod_cast bandsOk_le htl
+    obtain ⟨h0₁, hb₁⟩ := lintegral_portPSD_le hb hS hκ
+      (fun k f hf => hH k f (Ioc_subset_Ioc_right hhi_le hf))
+    obtain ⟨h0₂, hb₂⟩ := ih htl fun k f hf => hH k f (Ioc_subset_Ioc_left hlo_le hf)
+    rw [List.map_cons, List.sum_cons, Rat.cast_add]
+    refine ⟨add_nonneg h0₁ h0₂, ?_⟩
+    rw [← Ioc_union_Ioc_eq_Ioc hlo_le hhi_le, lintegral_union measurableSet_Ioc
+      (Ioc_disjoint_Ioc_of_le le_rfl), ENNReal.ofReal_add h0₁ h0₂]
     exact add_le_add hb₁ hb₂
 
 end Cslib.Electrical
