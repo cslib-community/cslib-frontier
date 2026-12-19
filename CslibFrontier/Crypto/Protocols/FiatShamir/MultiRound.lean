@@ -69,7 +69,7 @@ built on `CslibFrontier.Crypto.Protocols.FiatShamir.MultiRound.Core`:
 * `fsQueryToBytes_injective`, `badEvent_of_fsQuery_duplexSqueeze_eq`,
   `isQueryBounded_fsChallengesProg`, `fsNIZK_complete`, `isQueryBounded_fsToSRProver`,
   `run_interpret_fsMemHandler_map_fs`, `runWith_srHandler_fsToSRHandler`,
-  `identicalUntilBad_fsHandlers`, `fsSoundnessGame_le_fsToSRProver`,
+  `identicalUntilBad_fsHandlers`,
   `fsSoundnessGame_le_of_stateRestoration`, `fsSoundnessGame_le_of_stateRestoration_of_le_one`,
   `fsSoundnessGame_le_of_roundByRound`, `fsSoundnessGame_le_of_treeSpecialSoundness`,
   `fsSoundnessGame_ofSigmaProtocol_le`.
@@ -1255,7 +1255,7 @@ private def srWinEvent (P : MultiRoundProtocol k Witness Statement Msg Chal Resp
 adaptive `Q`-query Fiat–Shamir ROM prover `A` in `fsSoundnessGame` is at most the state-restoration
 winning probability of `fsToSRProver k A` in `srSoundnessGameProb` plus the out-of-order collision
 error `(Q + k).choose 2 / |Chal|` (or `0` when `k ≤ 1`). -/
-theorem fsSoundnessGame_le_fsToSRProver (hA : A.IsQueryBounded Q) :
+private theorem fsSoundnessGame_le_fsToSRProver (hA : A.IsQueryBounded Q) :
     Game.succProbability (fsSoundnessGame P lang A) ≤
       Game.succProbability (srSoundnessGameProb P lang (fsToSRProver k A)) +
         (if k ≤ 1 then 0
