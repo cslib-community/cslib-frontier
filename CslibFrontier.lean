@@ -430,6 +430,7 @@ public import CslibFrontier.Computability.RelationAlgebra.Tiling.TilingOfWinning
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceCounter
 public import CslibFrontier.Computability.Catalytic.ThresholdLayer.BitTape
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.MorseHedlund
+public import CslibFrontier.Crypto.Computational.WatersSig.Security.Hops
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.ChildPass
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.AllRuns
 public import CslibFrontier.Crypto.Protocols.UC.Execution
@@ -17468,6 +17469,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWi
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSearch
 public import CslibFrontier.Computability.Distributed.Byzantine.DolevStrong
+public import CslibFrontier.Crypto.Computational.WatersSig.Security.Algebra
 public import CslibFrontier.Foundations.Geometry.CAT0.MidpointSystemSmoothing
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.DealClient
 public import CslibFrontier.MachineLearning.OnlineLearning.FTRL
