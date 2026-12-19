@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesni
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.FanLinks
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.Stations
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.Internal.Support
 
 /-!
@@ -28,7 +29,6 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal SlotGraph
-open scoped Cslib.Complexity.Plesnik.Layout.Internal
 open Internal
 
 variable {n : ℕ}

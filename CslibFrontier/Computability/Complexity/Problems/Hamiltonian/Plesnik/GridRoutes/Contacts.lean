@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesni
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.Stations
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.Internal.Support
-import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutedPorts
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -32,7 +31,6 @@ namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal SlotGraph
 open Graph.OrthogonalDrawing (SharedRouteEndpoint)
-open scoped Cslib.Complexity.Plesnik.Layout.Internal
 open Internal
 
 variable {n : ℕ}
@@ -144,16 +142,6 @@ private theorem GridRelayConnector.contact_arm {F : Formula n} {r : Route}
       have := next.trans_le (columns_eq F).le
       exact relayTurn_contact_arm (by omega) hp hq
 
-private theorem columnArmJoin_spec {F : Formula n} (a : ColumnArmJoin F) :
-    support a.route = support a.arm.route ∪ support (portArc a.tile a.port a.exit).route ∧
-      (if a.exit then a.route.getLast? else a.route.head?) = some a.arm.outer := by
-  have spec := columnArmJoin_route_spec a.tile a.port a.exit a.arm a.wall_eq
-  have hRoute : (if a.exit then (portArc a.tile a.port a.exit).route ++ a.arm.route.tail
-      else a.arm.route.reverse ++ (portArc a.tile a.port a.exit).route.tail) = a.route := by
-    rw [a.route_eq]
-    cases a.exit <;> simp [portArc_route]
-  exact ⟨hRoute ▸ spec.1, hRoute ▸ spec.2.2⟩
-
 /-- A relay bridge or turn meets a joined column arm only at the arm's outer
 endpoint, which must also be an endpoint of the connector. -/
 theorem ColumnArmJoin.contact_relayConnector {F : Formula n} (a : ColumnArmJoin F)
@@ -162,9 +150,10 @@ theorem ColumnArmJoin.contact_relayConnector {F : Formula n} (a : ColumnArmJoin 
     p = realPoint a.arm.outer ∧
       (if a.exit then a.route.getLast? else a.route.head?) = some a.arm.outer ∧
       (r.head? = some a.arm.outer ∨ r.getLast? = some a.arm.outer) := by
-  obtain ⟨trace, outer⟩ := columnArmJoin_spec a
+  obtain ⟨trace, _, outer⟩ := a.route_spec
   have away := kind.disjoint_patchArc (columnPatch_mem F a.col a.piece)
     (portArc a.tile a.port a.exit)
+  rw [portArc_route] at away
   obtain ⟨point, endR⟩ := kind.contact_arm a.arm hq
     ((trace ▸ hp).resolve_right fun atStub => Set.disjoint_left.mp away hq atStub)
   exact ⟨point, outer, endR⟩
@@ -252,99 +241,13 @@ private theorem complementArc_support_ge_rail (F : Formula n) (v : Fin (n + 1)) 
   have lower := (variableComplement_bounds F v listed (trace ▸ hp)).1.1
   rwa [variableRail_realX] at lower
 
-private theorem slabMem {k : ℕ} (hk : k < 12) : k ∈ ExclusiveOr.slabGraph.vertices :=
-  ExclusiveOr.slabGraph_vertices.symm ▸ List.mem_range.mpr hk
-
-private theorem fanRelayPort_eq (F : Formula n) (lane : Fin (grouped F).length) :
-    fanRelayPort F lane = slabPort false := by
-  have hlt : (fanRelayPort F lane).val < 2 := (fanRelayPort F lane).isLt
-  by_contra ne
-  have eq1 : fanRelayPort F lane = slabPort true := Fin.ext (by
-    change (fanRelayPort F lane).val = 1
-    have h0 : (fanRelayPort F lane).val ≠ 0 := fun h => ne (Fin.ext h)
-    omega)
-  have tag := fanRelayPort_tag F lane
-  rw [eq1] at tag
-  cases tag
-
 private theorem fanRelayPort_landing (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) :
     (patchTemplateGraph (fanPatch F lane).instruction).drawingPosition (fanPatch F lane).drawing
       (2 * (fanRelayPort F lane).val + exit.toNat) = (fanRoute F lane (!exit)).getLastD (0, 0) := by
-  rw [fanRelayPort_eq]
+  rw [fanRelayPort_val]
   cases exit
   · exact fanPatch_terminal_position F lane 0
   · exact fanPatch_terminal_position F lane 1
-
-private theorem complementPort_val (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
-    (complementPort F v positive).val = (!positive).toNat := by
-  obtain ⟨u, _, _, head, _, numbers⟩ := complementStationRoute_draws_arc F v positive false
-  rw [(numbers rfl).1] at head
-  have pos := (gridVertexPositions_signedVariable F v positive false).symm.trans head
-  simp only [complementStationRoute, Bool.false_eq_true, ite_false] at pos
-  rw [((complementPatch F v).entryArc (complementPort F v positive)).start,
-    ← complementTerminal F v positive false] at pos
-  have hlt : (complementPort F v positive).val < 2 := (complementPort F v positive).isLt
-  have eq := Graph.OrthogonalDrawing.drawingPosition_injOn (variableComplement_planar F v)
-    (slabMem (by cases positive <;> decide)) (slabMem (by omega)) (Option.some.inj pos)
-  simp only [Bool.toNat_false, Nat.add_zero] at eq
-  omega
-
-private theorem fanRelayLinkRoute_internal_end (F : Formula n) (lane : Fin (grouped F).length)
-    (exit : Bool) :
-    (if exit then (fanRelayLinkRoute F lane exit).head?
-      else (fanRelayLinkRoute F lane exit).getLast?) =
-      (if exit then ((fanPatch F lane).exitArc (fanRelayPort F lane)).route.head?
-        else ((fanPatch F lane).entryArc (fanRelayPort F lane)).route.getLast?) := by
-  obtain ⟨before, after, plan, _, _⟩ := placedPatches_split_fan F lane
-  let tile := fanPatch F lane
-  let port := fanRelayPort F lane
-  have avoid := placedPatches_avoid_of_unique F plan port
-    (fanRelayPort_tag F lane ▸ routedProgram_relay_port_count_le_one F (lastCol F) _ false)
-  cases exit
-  · obtain ⟨_, _, _, internal, _, _, finish, dest⟩ := fanRelayLinkRoute_draws_arc F lane false
-    have hdest := numbered_base_port_dest F _ _ tile.instruction
-      (routedProgram_split F plan) port avoid.2
-    rw [fanRelayPort_tag] at hdest
-    have hfin : (gridVertexPositions F)[internal]? = (fanRelayLinkRoute F lane false).getLast? :=
-      finish
-    rw [(dest rfl).symm.trans hdest] at hfin
-    exact hfin.symm.trans ((gridVertexPositions_patch_internal F before after tile plan
-      (tile.instruction.entryOffset port)).trans (tile.entryArc port).finish.symm)
-  · let u := tile.instruction.exitOffset port
-    have hu3 : u.val = 3 := by
-      dsimp only [u, tile, port]
-      rw [fanRelayPort_eq]
-      rfl
-    have edge := mem_directedGraph_tile_exit_to_base F _ _ tile.instruction
-      (routedProgram_split F plan) port avoid.1
-    dsimp only at edge
-    rw [fanRelayPort_tag, Numbering.encode_baseRelay_dest] at edge
-    obtain ⟨route, _, _, head, last, kind⟩ :=
-      fanTileSource_draws_arc F lane before after plan u edge
-    have uPos := gridVertexPositions_patch_internal F before after tile plan u
-    let offset := (Numbering.baseNumbering F.length (relayNames F).length n).size +
-      ((before.map PlacedPatch.instruction).map Numbering.added).sum
-    have not8 {r : Route} (h1 : r.head? = (gridVertexPositions F)[offset + u.val]?)
-        (h2 : r.head? = some (Graph.drawingPosition ExclusiveOr.slabGraph (placedFanTile F lane) 8))
-        (h3 : u.val = 3) : False := by
-      rw [h3] at h1 uPos
-      have eq87 : 8 = 7 :=
-        Graph.OrthogonalDrawing.drawingPosition_injOn (placedFanTile_planar F lane)
-          (slabMem (by decide)) (slabMem (show 7 < 12 by decide))
-          (Option.some.inj (h2.symm.trans (h1.trans uPos)))
-      omega
-    generalize hU : u = u0 at kind head uPos not8
-    cases kind with
-    | internal _ v arc =>
-      have eq := gridVertexPositions_getElem?_inj F
-        (gridVertexPositions_patch_internal F before after tile plan v) (last.symm.trans arc.finish)
-      have := (relayId F (lastCol F) (grouped F)[lane.val]).isLt
-      rw [Numbering.base_size, Numbering.branchNumber] at eq
-      omega
-    | relay => exact head.trans (uPos.trans (tile.exitArc port).start.symm)
-    | next b adj _ => exact (not8 head (fanTileLinkRoute_valid F lane b adj).1 (hU ▸ hu3)).elim
-    | station hlast =>
-      exact (not8 head (stationFanLinkRoute_exit_valid F lane hlast).1 (hU ▸ hu3)).elim
 
 /-! ### Contacts across the final relay line and internal tile arcs -/
 
@@ -433,13 +336,14 @@ theorem GridVariableConnector.contact_columnArm {F : Formula n} {r : Route}
     {p : ℝ × ℝ} (hp : p ∈ support r) (hq : p ∈ support a.route) :
     p = realPoint a.arm.outer ∧ (r.head? = some a.arm.outer ∨ r.getLast? = some a.arm.outer) ∧
       (if a.exit then a.route.getLast? else a.route.head?) = some a.arm.outer := by
-  obtain ⟨trace, outer⟩ := columnArmJoin_spec a
+  obtain ⟨trace, _, outer⟩ := a.route_spec
   have west : p.1 ≤ 282 * (F.length : ℝ) + 46 ∧
       (p.1 = 282 * (F.length : ℝ) + 46 → p = realPoint a.arm.outer) := by
     rcases (trace ▸ hq) with onArm | onStub
     · exact a.arm.support_west (columnArc_support_west F a.col a.piece
         (portArc a.tile a.port a.exit) (a.wall_eq ▸ wall_mem_portArc a.tile a.port a.exit)) onArm
-    · have lt := columnArc_support_west F a.col a.piece (portArc a.tile a.port a.exit) onStub
+    · have lt := columnArc_support_west F a.col a.piece (portArc a.tile a.port a.exit)
+        (portArc_route _ _ _ ▸ onStub)
       exact ⟨lt.le, fun eq => (lt.ne eq).elim⟩
   obtain ⟨east, onR⟩ := kind.line hp
   have line := west.1.antisymm east
@@ -712,7 +616,8 @@ private def fanStub (F : Formula n) (lane : Fin (grouped F).length) (relay exit 
 private theorem fanStub_relay_route (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) :
     (fanStub F lane true exit).route =
       (portArc (fanPatch F lane) (fanRelayPort F lane) exit).route := by
-  rw [portArc_route, fanRelayPort_eq]
+  have hp : fanRelayPort F lane = slabPort false := Fin.ext (fanRelayPort_val F lane)
+  rw [portArc_route, hp]
   cases exit <;> rfl
 
 private theorem fanStub_disjoint (F : Formula n) {a b : Fin (grouped F).length}
@@ -733,7 +638,7 @@ private theorem fanJog_disjoint_stub (F : Formula n) (a b : Fin (grouped F).leng
   obtain ⟨rfl, point⟩ := fanRoute_tile_contact F a b (!exitA) listed hp (trace ▸ hq)
   have incident := arc_incident_of_terminal (fanStub F a relayB exitB)
     (fanRelayPort F a) exitA (fanRelayPort_landing F a exitA) (point ▸ hq)
-  simp only [fanRelayPort_eq, slabPort, Bool.toNat_false, Nat.mul_zero, Nat.zero_add] at incident
+  simp only [fanRelayPort_val, Nat.mul_zero, Nat.zero_add] at incident
   cases relayB <;> cases exitA <;> cases exitB
   all_goals
     first

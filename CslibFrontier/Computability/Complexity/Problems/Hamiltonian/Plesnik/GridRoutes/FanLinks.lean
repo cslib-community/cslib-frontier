@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchPorts
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.TileArcs
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.Internal.Support
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutedPorts
 
@@ -28,7 +29,6 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal SlotGraph
-open scoped Cslib.Complexity.Plesnik.Layout.Internal
 open Internal
 
 variable {n : ℕ}
@@ -253,11 +253,15 @@ def fanRelayPort (F : Formula n) (lane : Fin (grouped F).length) :
     change 0 < 2
     decide⟩
 
+/-- The fan tile's relay port is port `0` of its two-port slab template. -/
+theorem fanRelayPort_val (F : Formula n) (lane : Fin (grouped F).length) :
+    (fanRelayPort F lane).val = 0 := by
+  rfl
+
 /-- The final fan tile's relay port replaces the basic slot of the relay on that lane. -/
 theorem fanRelayPort_tag (F : Formula n) (lane : Fin (grouped F).length) :
     (fanPatch F lane).instruction.port (fanRelayPort F lane) =
       (.relay (relayId F (lastCol F) (grouped F)[lane.val]), false) := by
-  unfold fanRelayPort
   rfl
 
 private theorem fanRelayPort_count (F : Formula n) (lane : Fin (grouped F).length) :
@@ -274,6 +278,25 @@ def fanRelayLinkRoute (F : Formula n) (lane : Fin (grouped F).length) (exit : Bo
   let jog := fanRoute F lane !exit
   let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
   if exit then stub ++ jog.reverse.tail else jog ++ stub.tail
+
+/-- The tile-side endpoint of a final-relay fan connector is the internal endpoint of its
+relay boundary arc. -/
+theorem fanRelayLinkRoute_internal_end (F : Formula n) (lane : Fin (grouped F).length)
+    (exit : Bool) :
+    (if exit then (fanRelayLinkRoute F lane exit).head?
+      else (fanRelayLinkRoute F lane exit).getLast?) =
+      (if exit then ((fanPatch F lane).exitArc (fanRelayPort F lane)).route.head?
+        else ((fanPatch F lane).entryArc (fanRelayPort F lane)).route.getLast?) := by
+  cases exit
+  · have ne := List.ne_nil_of_mem (List.mem_of_mem_head? (fanRoute_head F lane true))
+    have hLast : (fanRoute F lane true).getLast? =
+        some ((fanRoute F lane true).getLastD (0, 0)) := by
+      rw [List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast ne, Option.getD_some]
+    exact last_join hLast (((fanPatch F lane).entryArc (fanRelayPort F lane)).start.trans
+      (congrArg some (fanPatch_terminal_position F lane 0)))
+  · exact List.head?_append_of_ne_nil _
+      (List.ne_nil_of_mem (List.mem_of_mem_head?
+        ((fanPatch F lane).exitArc (fanRelayPort F lane)).start))
 
 private theorem fanRelayLinkRoute_numbered_arc (F : Formula n)
     (lane : Fin (grouped F).length) (exit : Bool) :

@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchPorts
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.TileArcs
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
 import CslibFrontier.Foundations.Data.List.Range
 import Mathlib.Data.List.GetD
 
@@ -48,8 +48,6 @@ theorem patchTerminal_lt {op : Patch V} (port : Fin op.portCount) (exit : Bool) 
   rw [patchTerminalCount]
   omega
 
-scoped grind_pattern patchTerminal_lt => portWallLabel port exit
-
 /-- The oriented boundary arc of `tile` at `port`, directed into the tile when `exit = false`
 and out of the tile when `exit = true`. -/
 def portArc (tile : PlacedPatch V) (port : Fin tile.instruction.portCount) (exit : Bool) :
@@ -59,7 +57,7 @@ def portArc (tile : PlacedPatch V) (port : Fin tile.instruction.portCount) (exit
   | false => tile.entryArc port
   | true => tile.exitArc port
 
-@[simp, scoped grind =]
+@[simp]
 theorem portArc_route (tile : PlacedPatch V) (port : Fin tile.instruction.portCount)
     (exit : Bool) :
     (portArc tile port exit).route =
@@ -155,7 +153,7 @@ theorem placedPatches_stub_contact_internal (F : Formula n)
   · exact Or.inl r.start
   · exact Or.inr r.finish
 
-/-! ### Port extension and column-arm join specification -/
+/-! ### Port extension -/
 
 theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruction.portCount)
     (exit : Bool) (arm : Route) (wall : Point) (armEnd : arm.getLast? = some wall)
@@ -188,29 +186,6 @@ theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruction.por
     change support (arc.route ++ arm.reverse.tail) = support arm ∪ support arc.route
     rw [support_join finish start, support_reverse, Set.union_comm]
 
-theorem columnArmJoin_route_spec {F : Formula n} (tile : PlacedPatch (Name F))
-    (port : Fin tile.instruction.portCount) (exit : Bool) (arm : ColumnArm F)
-    (wall_eq : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
-      (2 * port.val + exit.toNat) = arm.wall) :
-    let stub := (portArc tile port exit).route
-    let route := if exit then stub ++ arm.route.tail else arm.route.reverse ++ stub.tail
-    support route = support arm.route ∪ support stub ∧
-      (if exit then route.head? else route.getLast?) =
-        (if exit then stub.head? else stub.getLast?) ∧
-      (if exit then route.getLast? else route.head?) = some arm.outer := by
-  obtain ⟨headArm, lastArm⟩ := arm.route_endpoints
-  obtain ⟨ortho, simple⟩ := arm.route_valid
-  obtain ⟨_, trace, start, finish, _⟩ := extend_tile_port tile port exit arm.route.reverse
-    arm.wall (List.getLast?_reverse.trans headArm)
-    ⟨(isOrthogonal_reverse_iff _).mpr ortho, (isSimple_reverse_iff _).mpr simple⟩ wall_eq
-  cases exit
-  · simp only [portArc_route, Bool.false_eq_true, ite_false, support_reverse,
-      List.head?_reverse, lastArm] at trace start finish ⊢
-    exact ⟨trace, finish, start⟩
-  · simp only [portArc_route, ite_true, List.reverse_reverse, support_reverse,
-      List.head?_reverse, lastArm] at trace start finish ⊢
-    exact ⟨trace, start, finish⟩
-
 /-! ### Grid vertex lookups and numbered port-arc drawing -/
 
 theorem drawing_getElem?_eq_drawingPosition {G : Graph} {d : Graph.OrthogonalDrawing}
@@ -223,13 +198,6 @@ theorem drawing_getElem?_eq_drawingPosition {G : Graph} {d : Graph.OrthogonalDra
     omega
   rw [List.getElem?_eq_getElem hp, Graph.drawingPosition, vertices,
     List.idxOf_range_of_lt hi, List.getD_eq_getElem _ _ hp]
-
-theorem gridVertexPositions_getElem?_inj (F : Formula n) {i j : ℕ} {q : Point}
-    (hi : (gridVertexPositions F)[i]? = some q)
-    (hj : (gridVertexPositions F)[j]? = some q) : i = j := by
-  obtain ⟨li, rfl⟩ := List.getElem?_eq_some_iff.mp hi
-  obtain ⟨lj, eq⟩ := List.getElem?_eq_some_iff.mp hj
-  exact (gridVertexPositions_nodup F).getElem_inj_iff.mp eq.symm
 
 theorem routedProgram_split (F : Formula n) {before after : List (PlacedPatch (Name F))}
     {tile : PlacedPatch (Name F)} (plan : placedPatches F = before ++ tile :: after) :

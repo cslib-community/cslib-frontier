@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesni
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.TileArcs
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.FanLinks
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.Internal.Support
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutedPorts
 
@@ -29,7 +30,6 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal SlotGraph
-open scoped Cslib.Complexity.Plesnik.Layout.Internal
 open Internal
 
 variable {n : ℕ}
@@ -72,6 +72,11 @@ def complementPort (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
   ⟨(!positive).toNat, by
     change (!positive).toNat < 2
     cases positive <;> decide⟩
+
+/-- The complement tile's port for `positive` has index `(!positive).toNat`. -/
+theorem complementPort_val (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
+    (complementPort F v positive).val = (!positive).toNat := by
+  rfl
 
 private theorem complementPort_tag (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
     (complementPatch F v).instruction.port (complementPort F v positive) =

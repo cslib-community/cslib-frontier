@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchPorts
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.TileArcs
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes.Internal.Support
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutedPorts
 import CslibFrontier.Tactic.LinarithCast
@@ -27,7 +28,6 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal SlotGraph
-open scoped Cslib.Complexity.Plesnik.Layout.Internal
 open Internal
 
 variable {n : ℕ}
@@ -225,13 +225,28 @@ theorem route_eq (a : ColumnArmJoin F) :
       else a.arm.route.reverse ++ (a.tile.entryArc a.port).route.tail := by
   cases h : a.exit <;> simp [route, h]
 
-private theorem route_spec (a : ColumnArmJoin F) :
-    support a.route = support a.arm.route ∪ support (portArc a.tile a.port a.exit).route ∧
+/-- A joined column arm combines the supports of its arm and tile boundary arc, meets the tile
+at the stub's internal endpoint, and terminates at the arm's outer endpoint. -/
+theorem route_spec (a : ColumnArmJoin F) :
+    support a.route = support a.arm.route ∪
+        support (if a.exit then (a.tile.exitArc a.port).route
+          else (a.tile.entryArc a.port).route) ∧
       (if a.exit then a.route.head? else a.route.getLast?) =
-        (if a.exit then (portArc a.tile a.port a.exit).route.head?
-          else (portArc a.tile a.port a.exit).route.getLast?) ∧
-      (if a.exit then a.route.getLast? else a.route.head?) = some a.arm.outer :=
-  columnArmJoin_route_spec a.tile a.port a.exit a.arm a.wall_eq
+        (if a.exit then (a.tile.exitArc a.port).route.head?
+          else (a.tile.entryArc a.port).route.getLast?) ∧
+      (if a.exit then a.route.getLast? else a.route.head?) = some a.arm.outer := by
+  obtain ⟨headArm, lastArm⟩ := a.arm.route_endpoints
+  obtain ⟨ortho, simple⟩ := a.arm.route_valid
+  obtain ⟨_, trace, start, finish, _⟩ := extend_tile_port a.tile a.port a.exit a.arm.route.reverse
+    a.arm.wall (List.getLast?_reverse.trans headArm)
+    ⟨(isOrthogonal_reverse_iff _).mpr ortho, (isSimple_reverse_iff _).mpr simple⟩ a.wall_eq
+  cases he : a.exit
+  · simp only [route, he, portArc_route, Bool.false_eq_true, ite_false, support_reverse,
+      List.head?_reverse, lastArm] at trace start finish ⊢
+    exact ⟨trace, finish, start⟩
+  · simp only [route, he, portArc_route, ite_true, List.reverse_reverse, support_reverse,
+      List.head?_reverse, lastArm] at trace start finish ⊢
+    exact ⟨trace, start, finish⟩
 
 /-- An arm's wall point fixes the tile, port, and orientation of its joined route. -/
 theorem route_eq_of_wall_eq (a b : ColumnArmJoin F) (same : a.arm.wall = b.arm.wall) :
@@ -303,7 +318,6 @@ theorem contact_of_wall_ne (a b : ColumnArmJoin F) (different : a.arm.wall ≠ b
     · exact Or.inl atSel
   obtain ⟨traceA, innerA, outerA⟩ := a.route_spec
   obtain ⟨traceB, innerB, outerB⟩ := b.route_spec
-  rw [portArc_route] at traceA traceB
   rw [traceA] at hp
   rw [traceB] at hq
   rcases a.arm.joined_column_contact_cases b.arm a.col b.col a.piece b.piece
@@ -321,7 +335,11 @@ theorem contact_of_wall_ne (a b : ColumnArmJoin F) (different : a.arm.wall ≠ b
       a.exit b.exit (portArc a.tile a.port a.exit) (portArc b.tile b.port b.exit)
       (patchTerminal_lt a.port a.exit) (patchTerminal_lt b.port b.exit)
       (Nat.le_add_right _ _) (Nat.le_add_right _ _) wallNe ha hb
-    exact ⟨q, point, either (innerA.trans endA), either (innerB.trans endB)⟩
+    exact ⟨q, point,
+      either (innerA.trans (by cases h : a.exit <;> simpa only [h, Bool.false_eq_true, ite_true,
+        ite_false, portArc_route] using endA)),
+      either (innerB.trans (by cases h : b.exit <;> simpa only [h, Bool.false_eq_true, ite_true,
+        ite_false, portArc_route] using endB))⟩
   · exact ⟨_, point, (either outerA).symm, (either (outerB.trans (congrArg some shared.symm))).symm⟩
 
 end ColumnArmJoin
@@ -629,8 +647,10 @@ theorem ColumnArmJoin.contact_internal {F : Formula n} (a : ColumnArmJoin F)
   have stubHit := (trace ▸ hp).resolve_left fun out => Set.disjoint_left.mp away out hq
   obtain ⟨q, point, internal, ends⟩ := placedPatches_stub_contact_internal F
     (columnPatch_mem F a.col a.piece) mem (portArc a.tile a.port a.exit) a.exit
-    (by cases a.exit <;> exact patchTerminal_lt a.port _) r stubHit hq
-  exact ⟨q, point, endpoint.trans internal, ends⟩
+    (by cases a.exit <;> exact patchTerminal_lt a.port _) r (portArc_route _ _ _ ▸ stubHit) hq
+  exact ⟨q, point, endpoint.trans (by
+    cases h : a.exit <;> simpa only [h, Bool.false_eq_true, ite_true, ite_false,
+      portArc_route] using internal), ends⟩
 
 /-! ### Column tile outgoing source routes -/
 
