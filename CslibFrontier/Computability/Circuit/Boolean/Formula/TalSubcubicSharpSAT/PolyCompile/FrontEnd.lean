@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -23,20 +24,19 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Internal polynomial-time certificates for Tal `#FormulaSAT` stages
+# Front-end polynomial-time certificates for Tal `#FormulaSAT` stages
 
-Internal `ComputableInPolyTime` certificates for the Tal `#FormulaSAT` parameter schedule,
-`FormulaToken → NnfTok` translation, NNF token operations, small-subformula canonicalizer
-(`buildMinNnfTable`, `canonWithTable`, `canonLeafSize`), macro-tree decomposition, integer
-conditional-expectation chooser (`chooseFreeSet`), branching-stage steps, round-header parameter
-projections (`RoundHdrPolyTime`), and radix-sort keying (`toksKey`).
-
-This module is imported privately by `StreamingStages` and `PolyCompile`.
+Native `MultiTapeTM` `ComputableInPolyTime` certificates for the Tal `#FormulaSAT` parameter
+schedule (`talM`), `FormulaToken → NnfTok` translation (`formulaTokensToNnf`), NNF token
+operations (`leafCountToks`, `simplifyNnfToks`, `talGuardBool`), small-subformula canonicalizer
+(`buildMinNnfTable`), macro-tree decomposition, integer conditional-expectation chooser
+(`chooseFreeSet`), and cross-submodule stage-step helpers under `PolyCompile.Internal` consumed by
+`PolyCompile.Streaming`.
 -/
 
 public section
 
-namespace Cslib.Circuits.Boolean.TalSubcubicSharpSAT.PolyCompile.Internal
+namespace Cslib.Circuits.Boolean.TalSubcubicSharpSAT
 
 open Cslib.BitString Cslib.Circuits Cslib.Circuits.Formula Cslib.Complexity
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime Finset Function
@@ -64,6 +64,8 @@ attribute [local irreducible] encNnfTok encMinNnfEntry encMacroTok encRoundEnv e
 
 /-! ### Shared encoding-bound and parameter helpers -/
 
+namespace PolyCompile.Internal
+
 /-- Joint list-length and per-element encoded-length bound `≤ M`. -/
 abbrev ListEncBounded {α : Type} (enc : α ↪ List Bool) (M : ℕ) (l : List α) : Prop :=
   l.length ≤ M ∧ ∀ a ∈ l, (enc a).length ≤ M
@@ -85,15 +87,14 @@ theorem ListEncBounded.tail {α : Type} {enc : α ↪ List Bool} {M : ℕ}
     {v : α} {vs : List α} (h : ListEncBounded enc M (v :: vs)) : ListEncBounded enc M vs :=
   ⟨Nat.le_of_succ_le h.1, fun u hu => h.2 u (List.mem_cons_of_mem _ hu)⟩
 
+end PolyCompile.Internal
+
+open PolyCompile.Internal
+
 private theorem polyBounded_enc {α : Type*} (enc : α ↪ List Bool) (bound : ℕ → ℕ)
     (hb : PolynomiallyBounded bound) :
     PolyBounded (fun x : α => (enc x).length) (fun x => bound (enc x).length) :=
   PolyBounded.of_polynomiallyBounded (fun x => (enc x).length) hb
-
-private theorem pt_unary_of_binary_le {α : Type} {encIn : α ↪ List Bool} {f b : α → ℕ}
-    (hb : ComputableInPolyTime b encIn encUnary) (hf : ComputableInPolyTime f encIn encNat)
-    (hle : ∀ x, f x ≤ b x) : ComputableInPolyTime f encIn encUnary :=
-  (binary_min_unary' hb hf).of_enc_eq fun x => congrArg encUnary (Nat.min_eq_right (hle x)).symm
 
 private theorem two_mul_talK_le (n : ℕ) : 2 * talK n ≤ n + 4 := by
   have := two_pow_two_mul_talK_le n
@@ -102,21 +103,30 @@ private theorem two_mul_talK_le (n : ℕ) : 2 * talK n ≤ n + 4 := by
 
 /-! ### Parameter schedule and NNF token engine -/
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_talK : ComputableInPolyTime talK encUnary encUnary := by polytime [talK]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_talA : ComputableInPolyTime talA encUnary encUnary := by polytime [talA]
+
+/-- Projecting `Formula.tokens` from `encDeMorganFormula` runs in polynomial time. -/
+@[fun_prop]
+theorem pt_encDeMorgan_toks :
+    ComputableInPolyTime (fun x : Σ n, Formula signature n => x.2.tokens)
+      encDeMorganFormula (encList encFormulaToken) :=
+  (snd encUnary (encList encFormulaToken)).comp
+    (sigmaView encUnary (encList encFormulaToken)
+      (fun _ (F : Formula signature _) => F.tokens) fun _ _ => rfl)
 
 /-- Polynomial-time certificate for `talM q` (`1 ≤ q`). -/
 @[fun_prop]
 theorem pt_talM (q : ℕ) (hq : 1 ≤ q) : ComputableInPolyTime (talM q) encUnary encUnary := by
   have _ : ComputableInPolyTime (Nat.nthRoot q) encUnary encUnary :=
-    pt_unary_of_binary_le id' (binary_nthRoot' (const q) unary_to_binary)
+    binary_to_unary_bounded (binary_nthRoot' (const q) unary_to_binary) id'
       (Nat.nthRoot_le_self (by omega))
   polytime [talM]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_negateNnfToks : ComputableInPolyTime negateNnfToks encNnfToks encNnfToks := by
   polytime [negateNnfToks, negateNnfTok]
 
@@ -256,6 +266,19 @@ theorem pt_formulaTokensToNnf :
 theorem pt_leafCountToks : ComputableInPolyTime leafCountToks encNnfToks encUnary := by
   polytime [leafCountToks]
 
+/-- Polynomial-time certificate for `talGuardBool q`. -/
+@[fun_prop]
+theorem pt_talGuardBool (q : ℕ) :
+    ComputableInPolyTime (talGuardBool q) encDeMorganFormula encBool := by
+  have _ : ComputableInPolyTime (fun x : Σ n, Formula signature n => x.1)
+      encDeMorganFormula encNat :=
+    unary_to_binary.comp (sigmaFst encUnary fun n => encFormula (n := n))
+  have _ : ComputableInPolyTime
+      (fun x : Σ n, Formula signature n => leafCountToks (formulaTokensToNnf x.2.tokens))
+      encDeMorganFormula encNat :=
+    unary_to_binary.comp (pt_leafCountToks.comp (pt_formulaTokensToNnf.comp pt_encDeMorgan_toks))
+  polytime [talGuardBool]
+
 private theorem pt_simplifyNnfStep :
     ComputableInPolyTime (fun p : List (List NnfTok) × NnfTok => simplifyNnfStep p.1 p.2)
       (encProd (encList encNnfToks) encNnfTok) (encList encNnfToks) :=
@@ -303,8 +326,8 @@ private theorem pt_evalNnfStep :
         cases stk with | nil => simp | cons _ r => cases r <;> simp)
 
 /-- Polynomial-time certificate for `evalNnfToks`. -/
-@[fun_prop]
-theorem pt_evalNnfToks :
+@[local fun_prop]
+theorem PolyCompile.Internal.pt_evalNnfToks :
     ComputableInPolyTime (fun p : List Bool × List NnfTok => evalNnfToks p.1 p.2)
       (encProd encBits encNnfToks) encBool := by
   have _ : ComputableInPolyTime
@@ -319,12 +342,12 @@ theorem pt_evalNnfToks :
     split_ifs <;> (cases stk with | nil => simp | cons _ r => cases r <;> simp)
   polytime [evalNnfToks]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_varsOfNnfToks :
     ComputableInPolyTime varsOfNnfToks encNnfToks (encList encNat) :=
   eraseDupsByWithInput (by polytime) (decide_eq' (fst _ _).snd' (snd _ _))
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_substTok :
     ComputableInPolyTime (fun p : List (ℕ × Bool) × NnfTok => substTok p.1 p.2)
       (encProd encDec encNnfTok) encNnfTok :=
@@ -340,13 +363,13 @@ private theorem pt_substTok :
         · cases rho.find? (fun q => decide (q.1 = t.varIdx)) <;> simp
         · rfl)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_restrictNnfToks :
     ComputableInPolyTime (fun p : List (ℕ × Bool) × List NnfTok => restrictNnfToks p.1 p.2)
       (encProd encDec encNnfToks) encNnfToks := by
   polytime [restrictNnfToks]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_renameNnfToks :
     ComputableInPolyTime (fun p : List ℕ × List NnfTok => renameNnfToks p.1 p.2)
       (encProd (encList encNat) encNnfToks) encNnfToks := by
@@ -357,7 +380,7 @@ private theorem pt_renameNnfToks :
     polytime [renameTok]
   polytime [renameNnfToks]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_unrenameNnfToks :
     ComputableInPolyTime (fun p : List ℕ × List NnfTok => unrenameNnfToks p.1 p.2)
       (encProd (encList encNat) encNnfToks) encNnfToks := by
@@ -370,7 +393,7 @@ private theorem pt_unrenameNnfToks :
 
 /-! ### Small-subformula canonicalizer (`buildMinNnfTable`) -/
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_enumList_talK :
     ComputableInPolyTime (fun n : ℕ => BitString.enumList (2 * talK n))
       encUnary (encList encBits) := by
@@ -381,13 +404,13 @@ private theorem pt_enumList_talK :
   simp only [encUnary_apply, List.length_replicate]
   exact Nat.mul_le_mul (by omega) (by omega)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_nnfTruthTable_talK :
     ComputableInPolyTime (fun p : ℕ × List NnfTok => nnfTruthTable (2 * talK p.1) p.2)
       (encProd encUnary encNnfToks) encBits :=
   mapToBitsWithInput (pt_enumList_talK.comp (by polytime)) (by polytime)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_minNnfStep :
     ComputableInPolyTime (fun p : (ℕ × List MinNnfEntry) × ℕ => minNnfStep p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary (encList encMinNnfEntry)) encUnary) (encList encMinNnfEntry) := by
@@ -535,7 +558,7 @@ private theorem pt_canonLeafSize_talK :
 
 /-! ### Macro-tree decomposition and canonicalizing reassembly -/
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_prefixSpan :
     ComputableInPolyTime prefixSpan encNnfToks encUnary := by
   have hstep : ComputableInPolyTime (fun p : (ℕ × ℕ) × NnfTok => prefixSpanStep p.1 p.2)
@@ -585,7 +608,7 @@ private theorem pt_spineWalkStep :
           · cases cur <;> rfl
           · rfl)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_heavySpineToks :
     ComputableInPolyTime (fun p : ℕ × List NnfTok => heavySpineToks p.1 p.2)
       (encProd encUnary encNnfToks) encSpineState := by
@@ -699,7 +722,7 @@ private theorem macroDecompStep_inv (k : ℕ) (toks : List NnfTok) {B : ℕ}
           simp only [List.mem_append, List.mem_cons] at hmem
           exact (by tauto : (m ∈ st.1 ∨ m ∈ rest) ∨ _).elim (hrest m) (htok m)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_macroTreeDecompToks :
     ComputableInPolyTime (fun p : ℕ × List NnfTok => macroTreeDecompToks p.1 p.2)
       (encProd encUnary encNnfToks) (encList encMacroTok) := by
@@ -764,7 +787,7 @@ private theorem pt_reassembleMacroTree_talK :
 
 /-! ### Conditional-expectation chooser and deterministic free-set selection -/
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_ternEnum_talK :
     ComputableInPolyTime (fun p : ℕ × ℕ => ternEnum (min p.1 (2 * talK p.2)))
       (encProd encUnary encUnary) (encList (encList encUnary)) := by
@@ -796,7 +819,7 @@ private theorem pt_ternEnum_talK :
         rcases htc c hc with rfl | rfl | rfl <;> omega
   simpa only [hit_eq] using h
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_coordWeight {α : Type} {encIn : α ↪ List Bool}
     {a : α → ℕ} {dec : α → List (ℕ × Bool)} {u c : α → ℕ}
     (ha : ComputableInPolyTime a encIn encUnary) (hdec : ComputableInPolyTime dec encIn encDec)
@@ -811,7 +834,7 @@ private theorem pt_coordWeight {α : Type} {encIn : α ↪ List Bool}
       dsimp only [coordWeight]
       rcases h : (dec x).find? fun q => decide (q.1 = u x) with _ | ⟨_, _ | _⟩ <;> simp [h])
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_ternWeight {α : Type} {encIn : α ↪ List Bool}
     {a : α → ℕ} {us : α → List ℕ} {dec : α → List (ℕ × Bool)} {t : α → List ℕ}
     (ha : ComputableInPolyTime a encIn encUnary)
@@ -870,7 +893,7 @@ private theorem pt_totalExpScaled_talK :
   binary_sum.comp (mapWithInput (by polytime)
     ((pt_compExpScaled_talK.comp ((fst _ _).fst'.prod (snd _ _))).of_enc_eq fun _ => rfl))
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_binomRow :
     ComputableInPolyTime (fun p : ℕ × ℕ => binomRow p.1 p.2)
       (encProd encUnary encUnary) (encList encNat) := by
@@ -904,7 +927,7 @@ private theorem pt_binomRow :
     rw [← pow_mul]
     exact Nat.pow_lt_pow_right (by decide) (by nlinarith))
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_binomTailScaled {α : Type} {encIn : α ↪ List Bool}
     {a n' c r mLo : α → ℕ}
     (ha : ComputableInPolyTime a encIn encUnary) (hn' : ComputableInPolyTime n' encIn encUnary)
@@ -1013,7 +1036,9 @@ private theorem pt_chooseFreeSet_talK :
     (encFixParam_mLo_polyTime (fst _ _).fst')
   exact (hJ.prod (filterWith pt_listNotMem hJ (snd _ _))).of_enc_eq fun _ => rfl
 
-/-! ### Stage step and round-header polynomial-time certificates -/
+/-! ### Cross-submodule stage step and round-header polynomial-time certificates -/
+
+namespace PolyCompile.Internal
 
 /-- Polynomial-time certificate for `branchWeightedStep`. -/
 theorem pt_branchWeightedStep :
@@ -1090,19 +1115,19 @@ theorem pt_reassembleFixNode :
         (encFixNode_macroToks_polyTime (snd _ _)))).of_enc_eq fun _ => rfl
   polytime
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_two_pow_talA_unary :
     ComputableInPolyTime (fun n : ℕ => 2 ^ talA n) encUnary encUnary :=
-  pt_unary_of_binary_le (by polytime : ComputableInPolyTime (fun n => n + 4) encUnary encUnary)
-    (binary_two_pow.comp pt_talA) fun n => (two_pow_talA_le n).trans (two_mul_talK_le n)
+  binary_to_unary_bounded (binary_two_pow.comp pt_talA)
+    (by polytime : ComputableInPolyTime (fun n => n + 4) encUnary encUnary)
+    fun n => (two_pow_talA_le n).trans (two_mul_talK_le n)
 
-@[fun_prop]
+@[local fun_prop]
 private theorem pt_two_pow_eShrink_unary (q : ℕ) :
     ComputableInPolyTime (fun n : ℕ => 2 ^ (2 * talA n - (talA n / (2 * q) + 1)))
       encUnary encUnary :=
-  pt_unary_of_binary_le
-    (by polytime : ComputableInPolyTime (fun n => (n + 4) ^ 2) encUnary encUnary)
-    (by polytime) fun n =>
+  binary_to_unary_bounded (by polytime)
+    (by polytime : ComputableInPolyTime (fun n => (n + 4) ^ 2) encUnary encUnary) fun n =>
       (Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _)).trans <| by
         rw [show 2 * talA n = talA n * 2 by ring, pow_mul]
         exact Nat.pow_le_pow_left ((two_pow_talA_le n).trans (two_mul_talK_le n)) 2
@@ -1155,4 +1180,6 @@ theorem pt_weightedToKeyTok :
     bitsAppend (of_eq fun _ => rfl) (const [true])
   polytime
 
-end Cslib.Circuits.Boolean.TalSubcubicSharpSAT.PolyCompile.Internal
+end PolyCompile.Internal
+
+end Cslib.Circuits.Boolean.TalSubcubicSharpSAT

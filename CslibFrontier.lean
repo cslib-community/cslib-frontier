@@ -2157,7 +2157,6 @@ public import CslibFrontier.Algorithms.ThreeSum.RealToInt.FrankTardos
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLine
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Actions
 public import CslibFrontier.Probability.AntiConcentration.BallSincIntegral
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile.Internal.PolyTimeCerts
 public import CslibFrontier.GameTheory.Market.SpendingConstraint
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.SessionPath
 public import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
@@ -2388,7 +2387,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Cer
 public import CslibFrontier.Computability.Circuit.Boolean.DenseCore
 public import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
 public import CslibFrontier.Foundations.Data.Nat.DescFactorial
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile.Internal.StreamingStages
 public import CslibFrontier.Foundations.Quantum.Pauli
 public import CslibFrontier.Algorithms.Lean.Karger.Contraction
 public import CslibFrontier.Foundations.Data.Nat.Clog
@@ -8030,6 +8028,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Quantum
 public import CslibFrontier.Crypto.Computational.Homomorphic.Basic
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile.Streaming
 public import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.PrimStepCoordProg
 public import CslibFrontier.Crypto.Quantum.QROM.TwoChannelStability
@@ -16784,6 +16783,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORBarriers
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Insert
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile.FrontEnd
 public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Basic
 public import CslibFrontier.Foundations.NumberTheory.LargeSieve.HilbertInequality
 public import CslibFrontier.Computability.PolyTime.FixedPointExp

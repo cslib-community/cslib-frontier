@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.StageDefs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 
-import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile.Internal.PolyTimeCerts
+import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile.FrontEnd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -21,35 +21,30 @@ import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 
 /-!
-# Internal streaming complexity certificates for Tal `#FormulaSAT` stages
+# Streaming complexity certificates for Tal `#FormulaSAT` stages
 
-Native `MultiTapeTM` streaming `ComputableInOWithOutput` certificates for `dedupSorted`,
-`bruteForceWeighted`, `heavyStage`, `fixStage`, `shrinkRound`, and `talFinalStage`, built on
-shared `linearPolyBox` combinators and branching-stage encoding bounds.
-
-This module is imported privately by `PolyCompile`.
+Native `MultiTapeTM` streaming `ComputableInOWithOutput` certificates for `bruteForceWeighted`,
+`shrinkRound`, and `talFinalStage`, built on private `linearPolyBox` combinators and
+branching-stage encoding bounds.
 -/
 
 public section
 
-namespace Cslib.Circuits.Boolean.TalSubcubicSharpSAT.PolyCompile.Internal
+namespace Cslib.Circuits.Boolean.TalSubcubicSharpSAT
 
 open Cslib.BitString Cslib.Circuits Cslib.Circuits.Formula Cslib.Complexity
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime Function
+open PolyCompile.Internal
 
 attribute [local irreducible] encNnfTok encMinNnfEntry encMacroTok encNat encUnary
 
 /-! ### Shared `linearPolyBox`, polynomial-growth, and branching-stage helpers -/
 
-/-- Symmetric `linearPolyBox` `ComputableInOWithOutput` certificate at exponent `d`. -/
-abbrev BoxInO {ι α : Type} (f : ι → α) (encIn : ι ↪ List Bool) (encOut : α ↪ List Bool)
+private abbrev BoxInO {ι α : Type} (f : ι → α) (encIn : ι ↪ List Bool) (encOut : α ↪ List Bool)
     (E N W : ι → ℕ) (d : ℕ) : Prop :=
   ComputableInOWithOutput f encIn encOut
     (fun x => linearPolyBox (E x) (N x) (W x) d)
     (fun x => linearPolyBox (E x) (N x) (W x) d)
-
-private theorem len_encNat (n : ℕ) : (encNat n).length = n.size := by
-  rw [encNat_apply, Nat.size_eq_bits_len]
 
 private theorem flatMap_iterate_inv {α : Type*} (step : α → List α) (P : α → Prop)
     (hlen : ∀ q, (step q).length ≤ 2) (hpres : ∀ q, P q → ∀ r ∈ step q, P r)
@@ -94,25 +89,10 @@ private theorem poly_pow_step {a c x k B d D' : ℕ} (ha : a ≤ c * (x ^ d + 1)
   have _ : 1 ≤ k ^ d := Nat.one_le_pow _ _ hk
   nlinarith
 
-private theorem poly_sq_shift_le {c0 d0 S n : ℕ}
-    (hn : n ≤ 16 * (c0 * ((S + 1) ^ d0 + 1) + 12) ^ 2) :
-    n ≤ 16 * (2 * c0 + 13) ^ 2 * ((S + 1) ^ (2 * d0 + 1) + 1) := by
-  have _ : 1 ≤ (S + 1) ^ d0 := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  have hm : c0 * ((S + 1) ^ d0 + 1) + 12 ≤ (2 * c0 + 13) * (S + 1) ^ d0 := by nlinarith
-  refine hn.trans <| (Nat.mul_le_mul_left 16 (Nat.pow_le_pow_left hm 2)).trans ?_
-  rw [Nat.mul_pow, ← pow_mul, ← Nat.mul_assoc]
-  exact Nat.mul_le_mul_left _
-    ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : d0 * 2 ≤ 2 * d0 + 1)).trans (Nat.le_succ _))
-
 private theorem encWeightedNode_unit_le (r : FormulaNode) :
     (encWeightedNode ⟨r.vars, r.toks, 1⟩).length ≤ 2 * (encFormulaNode r).length + 2 := by
   enc_len [encWeightedNode_apply, encWeightedNodeFields, encFormulaNode_apply,
     encFormulaNodeFields, encNat_apply, Nat.size_eq_bits_len, Nat.size_one]
-
-private theorem linearPolyBox_exp_le {ι : Type*} {E N W : ι → ℕ} {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) :
-    (fun x => linearPolyBox (E x) (N x) (W x) d₁) ≼
-      fun x => linearPolyBox (E x) (N x) (W x) d₂ :=
-  BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl hd
 
 private theorem BigOLe.le_succ_pow {ι : Type*} {S : ι → ℕ} {d : ℕ} (hd : 1 ≤ d) :
     S ≼ fun x => (S x + 1) ^ d :=
@@ -125,7 +105,8 @@ private theorem BigOLe.of_le_pow {ι : Type*} {f S : ι → ℕ} {d : ℕ} (hd :
 private theorem BigOLe.encNat_le_mul_two_pow {ι : Type*} {M B k W : ι → ℕ}
     (hM : ∀ x, M x ≤ B x * 2 ^ k x) (hB : (fun x => (B x).size) ≼ W) (hk : k ≼ W) :
     (fun x => (encNat (M x)).length) ≼ W :=
-  (BigOLe.of_le fun x => (len_encNat (M x)).le).trans (BigOLe.size_of_le_mul_two_pow hM hB hk)
+  (BigOLe.of_le fun x => (length_encNat_eq_size (M x)).le).trans
+    (BigOLe.size_of_le_mul_two_pow hM hB hk)
 
 private theorem BigOLe.encProd_list_linearPolyBox {ι α β : Type}
     (encA : α ↪ List Bool) (encB : β ↪ List Bool)
@@ -217,23 +198,10 @@ private theorem mem_le_of_listMax_le {ι α : Type} {enc : α ↪ List Bool}
     have _ : S x + 1 ≤ (S x + 1) ^ d := Nat.le_self_pow (by omega) _
     omega⟩
 
-private def NnfToksBounded (M : ℕ) (toks : List NnfTok) : Prop :=
-  toks.length ≤ max 1 M ∧ ∀ t ∈ toks, (encNnfTok t).length ≤ max 11 M
-
-private theorem nnfToksBounded_of_length_le {M : ℕ} {toks : List NnfTok}
-    (h : (encNnfToks toks).length ≤ M) : NnfToksBounded M toks :=
-  let hb := listEncBounded_of_length_le h
-  ⟨hb.1.trans (le_max_right _ _), fun t ht => (hb.2 t ht).trans (le_max_right _ _)⟩
-
-private theorem NnfToksBounded.enc_length_le {M : ℕ} {toks : List NnfTok}
-    (h : NnfToksBounded M toks) : (encNnfToks toks).length ≤ (M + 1) * (2 * (M + 11) + 1) :=
-  length_encList_le_mul encNnfTok (by have := h.1; omega)
-    fun t ht => (h.2 t ht).trans (by omega)
-
-private theorem NnfToksBounded.restrict_single {M : ℕ} {toks : List NnfTok}
-    (h : NnfToksBounded M toks) (v : ℕ) (b : Bool) :
-    NnfToksBounded M (restrictNnfToks [(v, b)] toks) := by
-  have hmap : ∀ u ∈ toks.map (substTok [(v, b)]), (encNnfTok u).length ≤ max 11 M := by
+private theorem listEncBounded_restrict_single {M : ℕ} {toks : List NnfTok}
+    (h : ListEncBounded encNnfTok (M + 11) toks) (v : ℕ) (b : Bool) :
+    ListEncBounded encNnfTok (M + 11) (restrictNnfToks [(v, b)] toks) := by
+  have hmap : ∀ u ∈ toks.map (substTok [(v, b)]), (encNnfTok u).length ≤ M + 11 := by
     intro u hu
     obtain ⟨t₀, ht₀, rfl⟩ := List.mem_map.1 hu
     have h0 := h.2 t₀ ht₀
@@ -245,9 +213,10 @@ private theorem NnfToksBounded.restrict_single {M : ℕ} {toks : List NnfTok}
         dsimp only
         split_ifs <;> simp only [length_encNnfTok, Nat.size_zero] <;> omega
     · exact h0
-  exact ⟨((length_simplifyNnfToks_le _).trans (by rw [List.length_map])).trans
-      (by have := h.1; omega),
-    fun t ht => (mem_simplifyNnfToks_enc_le _ hmap t ht).trans (by omega)⟩
+  refine ⟨(length_simplifyNnfToks_le _).trans ?_, mem_simplifyNnfToks_enc_le _ hmap⟩
+  rw [List.length_map]
+  have := h.1
+  omega
 
 private theorem iter_map_branch_enc_bound {ι α β π : Type}
     {encP : π ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
@@ -265,15 +234,18 @@ private theorem iter_map_branch_enc_bound {ι α β π : Type}
         (encB q).length ≤ c * ((S x + 1) ^ d + 1) := by
   obtain ⟨c0, d0, hc0⟩ := hinit_pt.polyBounded_length.exists_le
   let c' := c0 * 11 ^ d0
-  refine ⟨16 * (2 * c' + 13) ^ 2, 2 * d0 + 1, by omega, fun x k hk => ?_⟩
+  refine ⟨16 * (2 * (c' + 11) + 1) ^ 2, 2 * d0 + 1, by omega, fun x k hk => ?_⟩
   let M0 := c' * ((S x + 1) ^ d0 + 1)
   obtain ⟨hl, hall⟩ := flatMap_iterate_inv step (P M0) hfan (hstep_P M0) (fun q hq => by
     obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hq
     exact hinit_P x M0 a ha
       (by simpa only [Nat.one_mul] using poly_bound_of_pow (hc0 (param x, a)) (hpar x a ha))) k
   rw [List.length_map] at hl
-  exact ⟨hl.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hk)),
-    fun q hq => poly_sq_shift_le (henc M0 q (hall q hq))⟩
+  refine ⟨hl.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hk)), fun q hq => ?_⟩
+  have hM : M0 + 11 ≤ (c' + 11) * ((S x + 1) ^ d0 + 1) := by
+    dsimp only [M0]
+    nlinarith [Nat.succ_pos ((S x + 1) ^ d0)]
+  exact poly_lift_exp (poly_bound_of_pow (henc M0 q (hall q hq)) hM) (by omega)
 
 /-! ### Sorted run-length deduplication -/
 
@@ -287,9 +259,7 @@ private theorem dedupNext_inv (L : List KeyTok) (xs : List (Option KeyTok)) (st 
       kt0 ∈ L ∧ c ≤ st.elim 0 Prod.snd + xs.length := by
   induction xs generalizing st with
   | nil =>
-    intro kt0 c hEq
-    rw [List.foldl_nil] at hEq
-    exact ⟨hst kt0 c hEq, hEq ▸ by simp⟩
+    exact fun kt0 c hEq => ⟨hst kt0 c hEq, (by simpa using hEq : st = some (kt0, c)) ▸ by simp⟩
   | cons a xs ih =>
     intro kt0 c hEq
     have hstep : (∀ kt1 c1, dedupNext (st, a) = some (kt1, c1) → kt1 ∈ L) ∧
@@ -346,13 +316,11 @@ private theorem dedupStream_state_bounds (L : List KeyTok) :
       obtain ⟨hkt, hc⟩ := dedupNext_inv L ((L.map some ++ [none]).take j) none htake_mem
         (fun _ _ h => nomatch h) q.1 q.2 hst
       have _ := le_listMax (f := fun p => (encKT p).length) hkt
-      have hc_le : q.2 ≤ L.length + 1 := by
-        have _ : ((L.map some ++ [none]).take j).length ≤ L.length + 1 :=
-          (List.length_take_le' _ _).trans (by simp)
-        simp only [Option.elim] at hc
-        omega
+      have hc_le : q.2 ≤ L.length + 1 :=
+        hc.trans (by simpa only [Option.elim, Nat.zero_add] using
+          (List.length_take_le' j (L.map some ++ [none])).trans (by simp))
       have _ : (encNat q.2).length ≤ L.length.size + 1 :=
-        (len_encNat q.2).le.trans <| (Nat.size_le_size hc_le).trans
+        (length_encNat_eq_size q.2).le.trans <| (Nat.size_le_size hc_le).trans
           (Nat.size_le.2 (by have := Nat.lt_size_self L.length; rw [pow_succ]; omega))
       rw [encDedupSt, encOption_some, List.length_cons, length_encProd]
       dsimp only [lMax]
@@ -366,7 +334,6 @@ private theorem dedupStream_state_bounds (L : List KeyTok) :
     · have hj_eq : j = L.length := Nat.le_antisymm (Nat.le_of_lt_succ (by simpa using hj))
         (Nat.not_lt.1 hjl)
       subst hj_eq
-      rw [List.getElem_append_right (by simp)]
       simp [encOption_none]
 
 private theorem computableInO_dedupSorted :
@@ -377,10 +344,8 @@ private theorem computableInO_dedupSorted :
   obtain ⟨_, hmap⟩ := computableInO_streamMap_box
     (toBox0 (N := List.length) (W := W) ComputableInOWithOutput.id') (optionSome encKT)
     (BigOLe.refl _)
-    ⟨1, fun L a ha => by
-      have _ := le_listMax (f := fun p => (encKT p).length) ha
-      dsimp only [W]
-      omega⟩
+    ⟨1, fun L a ha => (le_listMax (f := fun p => (encKT p).length) ha).trans
+      (by dsimp only [W]; omega)⟩
   have hcons := computableInO_append_box hmap
     (computableInO_const_box (encIn := encList encKT) (encA := encList (encOption encKT))
       (N := List.length) (W := W) 0 ([none] : List (Option KeyTok)))
@@ -400,7 +365,7 @@ private theorem computableInO_dedupSorted :
       obtain ⟨kt, hkt, hu1⟩ := List.mem_map.1 hm
       have _ := le_listMax (f := fun q => (encKT q).length) hkt
       have _ : (encNnfToks u.1).length ≤ (encKT kt).length := hu1 ▸ by enc_len [encKT]
-      have _ := (len_encNat u.2).le.trans (Nat.size_le_size hc)
+      have _ := (length_encNat_eq_size u.2).le.trans (Nat.size_le_size hc)
       rw [length_encProd]
       dsimp only [W]
       omega⟩
@@ -413,7 +378,8 @@ private theorem branchWeightedPass_enc_bound (L : List WeightedNode) (M k : ℕ)
     (branchWeightedPass^[k] L).length ≤ L.length * 2 ^ k ∧
     ∀ q ∈ branchWeightedPass^[k] L, (encWeightedNode q).length ≤ 16 * (M + 12) ^ 2 := by
   let P (q : WeightedNode) : Prop :=
-    ListEncBounded encNat M q.vars ∧ NnfToksBounded M q.toks ∧ (encNat q.weight).length ≤ M
+    ListEncBounded encNat M q.vars ∧ ListEncBounded encNnfTok (M + 11) q.toks ∧
+      (encNat q.weight).length ≤ M
   obtain ⟨hl, hall⟩ := flatMap_iterate_inv branchWeightedStep P
     (fun q => by cases h : q.vars <;> simp [branchWeightedStep, h])
     (fun r ⟨h1, h2, h3⟩ q hqr => by
@@ -424,9 +390,10 @@ private theorem branchWeightedPass_enc_bound (L : List WeightedNode) (M k : ℕ)
       | cons v vs =>
         simp only [branchWeightedStep, hvs, List.mem_cons, List.not_mem_nil, or_false] at hqr
         rw [hvs] at h1
-        rcases hqr with rfl | rfl <;> exact ⟨h1.tail, h2.restrict_single v _, h3⟩)
+        rcases hqr with rfl | rfl <;> exact ⟨h1.tail, listEncBounded_restrict_single h2 v _, h3⟩)
     (fun q hq => ⟨listEncBounded_of_length_le ((encWeightedNode_vars_length_le q).trans (hL q hq)),
-      nnfToksBounded_of_length_le ((encWeightedNode_toks_length_le q).trans (hL q hq)),
+      listEncBounded_of_length_le
+        (((encWeightedNode_toks_length_le q).trans (hL q hq)).trans (Nat.le_add_right _ _)),
       (encWeightedNode_weight_length_le q).trans (hL q hq)⟩) k
   refine ⟨hl, fun q hq => ?_⟩
   obtain ⟨h1, h2, h3⟩ := hall q hq
@@ -439,8 +406,7 @@ private theorem pt_unitWeighted :
     ComputableInPolyTime (fun p : FormulaNode => (⟨p.vars, p.toks, 1⟩ : WeightedNode))
       encFormulaNode encWeightedNode := by polytime
 
-/-- Streaming `BoxInO` certificate for `bruteForceWeighted`. -/
-theorem computableInO_bruteForceWeighted_box :
+private theorem computableInO_bruteForceWeighted_box :
     ∃ d, BoxInO (fun p : ℕ × List WeightedNode => bruteForceWeighted p.1 p.2)
       (encProd encNat (encList encWeightedNode)) encNat
       (fun p => (encProd encNat (encList encWeightedNode) p).length)
@@ -466,6 +432,7 @@ theorem computableInO_bruteForceWeighted_box :
     (toBox0 (ComputableInOWithOutput.snd encNat (encList encWeightedNode)))
     pt_branchWeightedStep (BigOLe.of_le_pow (by decide) fun _ => by dsimp only [S]; omega)
     (iterFlatMap_box_bound hinv)
+  have _ := pt_evalNnfToks
   obtain ⟨_, hev⟩ := computableInO_streamMap_box hiter
     (by polytime : ComputableInPolyTime
       (fun q : WeightedNode => if evalNnfToks [] q.toks then q.weight else 0)
@@ -483,6 +450,24 @@ theorem computableInO_bruteForceWeighted_box :
       · exact (encWeightedNode_weight_length_le q).trans ((hinv p p.1 le_rfl).2 q hq)
       · simp [encNat_apply]⟩
   exact collapse_pow_box_eq hsum fun _ => rfl
+
+/-- Native `MultiTapeTM` streaming `ComputableInOWithOutput` bound for `bruteForceWeighted`. -/
+theorem computableInO_bruteForceWeighted :
+    ∃ d, ComputableInOWithOutput (fun p : ℕ × List WeightedNode => bruteForceWeighted p.1 p.2)
+      (encProd encNat (encList encWeightedNode)) encNat
+      (fun p => (encProd encNat (encList encWeightedNode) p).length +
+        (p.1 + 1) * (p.2.length * 2 ^ p.1 + 1) *
+          (p.1 + p.2.length.size +
+            listMax (fun q => (encWeightedNode q).length) p.2 + 1) ^ d)
+      (fun p => (encProd encNat (encList encWeightedNode) p).length +
+        (p.2.length * 2 ^ p.1 + 1) *
+          (p.1 + p.2.length.size +
+            listMax (fun q => (encWeightedNode q).length) p.2 + 1) ^ d) := by
+  obtain ⟨d, hbox⟩ := computableInO_bruteForceWeighted_box
+  refine ⟨d, hbox.weaken (BigOLe.of_le fun p => ?_) (BigOLe.refl _)⟩
+  dsimp only [linearPolyBox]
+  exact Nat.add_le_add_left (Nat.mul_le_mul_right _
+    (Nat.le_mul_of_pos_left _ (Nat.succ_pos p.1))) _
 
 private theorem computableInO_add_bruteForceWeighted_box {ι : Type} {encIn : ι ↪ List Bool}
     {E N P : ι → ℕ} {dBad dM dW : ℕ} {badFn mFn : ι → ℕ} {wFn : ι → List WeightedNode}
@@ -520,12 +505,13 @@ private theorem heavyStage_iter_enc :
       rw [pow_one]
       enc_len [encUnary_apply])
     (fun M q => ListEncBounded encNat M q.heavyVars ∧ ListEncBounded encNat M q.lightVars ∧
-      NnfToksBounded M q.toks)
+      ListEncBounded encNnfTok (M + 11) q.toks)
     (fun q => by cases h : q.heavyVars <;> simp [heavyBranchStep, h])
     (fun _ _ _ _ hq =>
       ⟨listEncBounded_of_length_le ((encHeavyNode_heavyVars_length_le _).trans hq),
        listEncBounded_of_length_le ((encHeavyNode_lightVars_length_le _).trans hq),
-       nnfToksBounded_of_length_le ((encHeavyNode_toks_length_le _).trans hq)⟩)
+       listEncBounded_of_length_le
+         (((encHeavyNode_toks_length_le _).trans hq).trans (Nat.le_add_right _ _))⟩)
     (fun _ r ⟨h1, h2, h3⟩ q hqr => by
       cases hhv : r.heavyVars with
       | nil =>
@@ -534,7 +520,7 @@ private theorem heavyStage_iter_enc :
       | cons v vs =>
         simp only [heavyBranchStep, hhv, List.mem_cons, List.not_mem_nil, or_false] at hqr
         rw [hhv] at h1
-        rcases hqr with rfl | rfl <;> exact ⟨h1.tail, h2, h3.restrict_single v _⟩)
+        rcases hqr with rfl | rfl <;> exact ⟨h1.tail, h2, listEncBounded_restrict_single h3 v _⟩)
     (fun _ q ⟨h1, h2, h3⟩ => by
       have _ := h1.enc_length_le
       have _ := h2.enc_length_le
@@ -650,10 +636,10 @@ private theorem fixStage_bounds :
   have _ := (Nat.le_succ S).trans (Nat.le_self_pow (by omega : d1 ≠ 0) (S + 1))
   have _ : 1 ≤ (S + 1) ^ d1 := Nat.one_le_pow _ _ (Nat.succ_pos _)
   have _ : (encFixNode fn).length ≤ c1 * ((S + 1) ^ d1 + 1) := hall fn hfn
-  have hin : (encProd encRoundEnv encFixNode (p.param.env, fn)).length ≤
-      (c1 + 3) * ((S + 1) ^ d1 + 1) := by
-    nlinarith [@length_encProd _ _ encRoundEnv encFixNode (p.param.env, fn)]
-  exact poly_lift_exp (poly_bound_of_pow (hcre (p.param.env, fn)) hin) (Nat.le_succ _)
+  exact poly_lift_exp (poly_bound_of_pow (hcre (p.param.env, fn))
+    (by nlinarith [@length_encProd _ _ encRoundEnv encFixNode (p.param.env, fn)] :
+      (encProd encRoundEnv encFixNode (p.param.env, fn)).length ≤
+        (c1 + 3) * ((S + 1) ^ d1 + 1))) (Nat.le_succ _)
 
 private theorem computableInO_fixStage :
     ∃ D, BoxInO fixStage encFixStageIn (encList encFormulaNode)
@@ -676,13 +662,14 @@ private theorem computableInO_fixStage :
     (BigOLe.of_le_pow hd1 fun _ => Nat.le_add_right _ _)
     (BigOLe.of_le fun _ => Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
     (mem_le_of_listMax_le hd1 fun _ => Nat.le_add_left _ _)
-  obtain ⟨_, hcnt⟩ := box_unary_to_bin (liftBox0 (N := N) (W := W) encFixStageIn_param_inO
-    encFixStageIn_param_length_le encFixParam_fCnt_inO) hfCnt_W
+  let liftPar {α : Type} {encOut : α ↪ List Bool} {f : FixParam → α}
+      (hf : ComputableInOWithOutput f encFixParam encOut
+        (fun s => (encFixParam s).length) (fun s => (encFixParam s).length)) :=
+    liftBox0 (N := N) (W := W) encFixStageIn_param_inO encFixStageIn_param_length_le hf
+  obtain ⟨_, hcnt⟩ := box_unary_to_bin (liftPar encFixParam_fCnt_inO) hfCnt_W
   obtain ⟨_, hiter⟩ := computableInO_iterFlatMap_box hcnt hfix0_raw
     pt_fixBranchStep hfCnt_W (iterFlatMap_box_bound hiter_enc)
-  obtain ⟨dr, hreass⟩ := computableInO_streamMapWith_box
-    (liftBox0 (N := N) (W := W) encFixStageIn_param_inO encFixStageIn_param_length_le
-      encFixParam_env_inO)
+  obtain ⟨dr, hreass⟩ := computableInO_streamMapWith_box (liftPar encFixParam_env_inO)
     hiter pt_reassembleFixNode
     (BigOLe.of_le_pow hd1 fun p => (encFixParam_env_length_le p.param).trans (Nat.le_add_right _ _))
     (BigOLe.of_le fun p => (hiter_enc p p.param.fCnt le_rfl).1)
@@ -711,8 +698,7 @@ private def roundElseWork (q C_nat : ℕ) (st : RoundState) : ℕ :=
   st.good.length * 2 ^ (st.nCur - roundMLo st) +
     (roundBadNodes q C_nat st).length * 2 ^ roundMLo st
 
-/-- Width envelope for `shrinkRound`. -/
-abbrev roundElseWidth (st : RoundState) : ℕ :=
+private abbrev roundElseWidth (st : RoundState) : ℕ :=
   (encRoundHdr (roundHdr st)).length + listMax (fun r => (encFormulaNode r).length) st.good +
     st.good.length.size + (encNat st.bad).length
 
@@ -914,16 +900,12 @@ private theorem computableInO_shrinkRoundElse (q C_nat : ℕ) (hq : 1 ≤ q) :
   obtain ⟨dMu, co_mLoU⟩ := co_roundHdr_comp (q := q) (C_nat := C_nat) inv.hD hp.mLoUnary
   have hlNext_P : (fun st => (encUnary (roundLNext q C_nat st)).length) ≼ P :=
     BigOLe.trans ⟨6 * C_nat + 32, roundLNext_enc_le q C_nat⟩ hS_P
-  obtain ⟨dG, co_goodN⟩ := computableInO_streamFilterWith_box co_lNext co_reass
-    (by polytime : ComputableInPolyTime
-      (fun p : ℕ × FormulaNode => decide (leafCountToks p.2.toks ≤ p.1))
-      (encProd encUnary encFormulaNode) encBool)
-    hlNext_P (BigOLe.of_le inv.reass_len) ⟨inv.cR, inv.reass_P⟩
-  obtain ⟨_, co_badN⟩ := computableInO_streamFilterWith_box co_lNext co_reass
-    (by polytime : ComputableInPolyTime
-      (fun p : ℕ × FormulaNode => decide (p.1 < leafCountToks p.2.toks))
-      (encProd encUnary encFormulaNode) encBool)
-    hlNext_P (BigOLe.of_le inv.reass_len) ⟨inv.cR, inv.reass_P⟩
+  let filt (pred : ℕ × FormulaNode → Bool)
+      (hpred : ComputableInPolyTime pred (encProd encUnary encFormulaNode) encBool) :=
+    computableInO_streamFilterWith_box co_lNext co_reass hpred hlNext_P
+      (BigOLe.of_le inv.reass_len) ⟨inv.cR, inv.reass_P⟩
+  obtain ⟨dG, co_goodN⟩ := filt (fun p => decide (leafCountToks p.2.toks ≤ p.1)) (by polytime)
+  obtain ⟨_, co_badN⟩ := filt (fun p => decide (p.1 < leafCountToks p.2.toks)) (by polytime)
   have hbadN_len (st : RoundState) : (roundBadNodes q C_nat st).length ≤ N st :=
     (List.length_filter_le _ _).trans (inv.reass_len st)
   obtain ⟨_, co_badW⟩ := computableInO_streamMap_box co_badN pt_unitWeighted
@@ -951,47 +933,49 @@ private theorem computableInO_shrinkRoundElse (q C_nat : ℕ) (hq : 1 ≤ q) :
   exact collapse_pow_box_eq ((encRoundState_mk_inO (toBox0 (N := N) (W := P)
     encRoundState_env_inO) co_mLoU co_lNext co_goodN co_badTot).weaken hw hw) fun _ => rfl
 
-/-- Streaming `BoxInO` certificate for `shrinkRound q C_nat` (`1 ≤ q`). -/
-theorem computableInO_shrinkRound_box (q C_nat : ℕ) (hq : 1 ≤ q) :
-    ∃ D, BoxInO (shrinkRound q C_nat) encRoundState encRoundState
-      (fun st => (encRoundState st).length) (roundWork q C_nat) roundElseWidth D := by
+/-- Native `MultiTapeTM` streaming `ComputableInOWithOutput` bound for `shrinkRound`. -/
+theorem computableInO_shrinkRound (q C_nat : ℕ) (hq : 1 ≤ q) :
+    ∃ D, ComputableInOWithOutput (shrinkRound q C_nat) encRoundState encRoundState
+      (fun st => (encRoundState st).length +
+        (roundWork q C_nat st + 1) *
+          ((encRoundHdr (roundHdr st)).length +
+            listMax (fun r => (encFormulaNode r).length) st.good +
+            st.good.length.size + (encNat st.bad).length + 1) ^ D)
+      (fun st => (encRoundState st).length +
+        (roundWork q C_nat st + 1) *
+          ((encRoundHdr (roundHdr st)).length +
+            listMax (fun r => (encFormulaNode r).length) st.good +
+            st.good.length.size + (encNat st.bad).length + 1) ^ D) := by
   obtain ⟨dStop, io_stop⟩ := (pt_roundHdrParams q C_nat hq).stopFlag.exists_computableInO_pow
   obtain ⟨dElse, io_else⟩ := computableInO_shrinkRoundElse q C_nat hq
   have co_ite : ComputableInOWithOutput (shrinkRound q C_nat) encRoundState encRoundState _ _ :=
     ((io_stop.comp co_roundHdr).ite (ComputableInOWithOutput.of_eq fun _ => rfl) io_else).of_enc_eq
       fun _ => rfl
-  let D := dStop + dElse
-  have hb : (fun st =>
-      ((encRoundState st).length + ((encRoundHdr (roundHdr st)).length + 1) ^ dStop) +
-        if roundStopFlag q (roundHdr st) = true then (encRoundState st).length
-        else linearPolyBox (encRoundState st).length (roundElseWork q C_nat st)
-          (roundElseWidth st) dElse) ≼
-      fun st => linearPolyBox (encRoundState st).length (roundWork q C_nat st)
-        (roundElseWidth st) D := ⟨4, fun st => by
-    dsimp only [linearPolyBox]
-    set S := roundElseWidth st
-    have _ : ((encRoundHdr (roundHdr st)).length + 1) ^ dStop ≤
-        (roundWork q C_nat st + 1) * (S + 1) ^ D :=
-      ((Nat.pow_le_pow_left (by dsimp only [S, roundElseWidth]; omega) dStop).trans
-        (Nat.pow_le_pow_right (Nat.succ_pos _) (by dsimp only [D]; omega))).trans
-        (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-    by_cases hfl : roundStopFlag q (roundHdr st) = true
-    · rw [ite_eq_left hfl]
-      omega
-    · rw [ite_eq_right hfl]
-      have hW : roundElseWork q C_nat st = roundWork q C_nat st := by
-        unfold roundWork roundElseWork roundBadNext
-        simp [hfl]
-      have _ := Nat.mul_le_mul_left (roundWork q C_nat st + 1)
-        (Nat.pow_le_pow_right (by omega : 0 < S + 1) (by dsimp only [D]; omega : dElse ≤ D))
-      rw [hW]
-      omega⟩
-  exact ⟨D, co_ite.weaken hb hb⟩
+  refine ⟨dStop + dElse, (fun hb => co_ite.weaken hb hb) ⟨4, fun st => ?_⟩⟩
+  dsimp only [Function.comp_apply, linearPolyBox, roundElseWidth]
+  set S := (encRoundHdr (roundHdr st)).length +
+    listMax (fun r => (encFormulaNode r).length) st.good +
+    st.good.length.size + (encNat st.bad).length
+  have _ : ((encRoundHdr (roundHdr st)).length + 1) ^ dStop ≤
+      (roundWork q C_nat st + 1) * (S + 1) ^ (dStop + dElse) :=
+    ((Nat.pow_le_pow_left (by omega) dStop).trans
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_add_right _ _))).trans
+      (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+  by_cases hfl : roundStopFlag q (roundHdr st) = true
+  · rw [ite_eq_left hfl]
+    omega
+  · rw [ite_eq_right hfl]
+    have hW : roundElseWork q C_nat st = roundWork q C_nat st := by
+      unfold roundWork roundElseWork roundBadNext
+      simp [hfl]
+    have _ := Nat.mul_le_mul_left (roundWork q C_nat st + 1)
+      (Nat.pow_le_pow_right (by omega : 0 < S + 1) (Nat.le_add_left dElse dStop))
+    rw [hW]
+    omega
 
 /-! ### `talFinalStage` streaming bound -/
 
-/-- Width envelope for `talFinalStage`. -/
-abbrev finalWidth (p : FinalIn) : ℕ :=
+private abbrev finalWidth (p : FinalIn) : ℕ :=
   p.m + p.bKey + p.state.nCur + p.state.good.length.size +
     listMax (fun r => (encFormulaNode r).length) p.state.good + (encNat p.state.bad).length
 
@@ -1021,9 +1005,21 @@ private theorem talFinalStage_leaves_enc (p : FinalIn) (k : ℕ) (hk : k ≤ p.s
   have _ : 2 * M + 14 ≤ 16 * (finalWidth p + 1) := by dsimp only [M, finalWidth]; omega
   nlinarith [hm q hq]
 
+private theorem finalLeaves_len (p : FinalIn) :
+    (finalLeaves p).length ≤ p.state.good.length * 2 ^ (p.state.nCur - p.m) :=
+  (talFinalStage_leaves_enc p (p.state.nCur - p.m) le_rfl).1
+
 private theorem finalSorted_length (p : FinalIn) :
     (finalSorted p).length = (finalLeaves p).length :=
   ((perm_radixSortLSB p.bKey (finalKeyed p)).length_eq).trans (List.length_map ..)
+
+private theorem liftFinalState {α : Type} {encOut : α ↪ List Bool} {N W : FinalIn → ℕ}
+    {f : RoundState → α}
+    (hf : ComputableInOWithOutput f encRoundState encOut
+      (fun s => (encRoundState s).length) (fun s => (encRoundState s).length)) :
+    BoxInO (fun p : FinalIn => f p.state) encFinalIn encOut
+      (fun p => (encFinalIn p).length) N W 0 :=
+  liftBox0 encFinalIn_state_inO encFinalIn_state_length_le hf
 
 private structure FinalStageInvs where
   D : ℕ
@@ -1055,8 +1051,7 @@ private theorem talFinalStage_size_invs : Nonempty FinalStageInvs := by
     hkey_el p kt ((perm_radixSortLSB p.bKey (finalKeyed p)).mem_iff.1 hkt)
   have hsort_sz : (fun p => (finalSorted p).length.size) ≼ finalWidth :=
     BigOLe.size_of_le_mul_two_pow (B := fun p => p.state.good.length) (k := fun p => p.state.nCur)
-      (fun p => ((finalSorted_length p).le.trans
-        (talFinalStage_leaves_enc p (p.state.nCur - p.m) le_rfl).1).trans
+      (fun p => ((finalSorted_length p).le.trans (finalLeaves_len p)).trans
         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _))))
       (BigOLe.of_le fun _ => by dsimp only [finalWidth]; omega)
       (BigOLe.of_le fun _ => by dsimp only [finalWidth]; omega)
@@ -1066,9 +1061,9 @@ private theorem talFinalStage_size_invs : Nonempty FinalStageInvs := by
     obtain ⟨hmem, hcnt⟩ := dedupSorted_mem_and_cnt (finalSorted p) u hu
     obtain ⟨kt, hkt, hu1⟩ := List.mem_map.1 hmem
     have _ := hsort_el p kt hkt
-    have _ : (encNnfToks u.1).length ≤ (encKT kt).length := by rw [← hu1]; enc_len [encKT]
+    have _ : (encNnfToks u.1).length ≤ (encKT kt).length := hu1 ▸ by enc_len [encKT]
     have _ : (encNat u.2).length ≤ cs * (finalWidth p + 1) :=
-      (len_encNat u.2).le.trans ((Nat.size_le_size hcnt).trans (hcs p))
+      (length_encNat_eq_size u.2).le.trans ((Nat.size_le_size hcnt).trans (hcs p))
     have _ : finalWidth p + 1 ≤ P p :=
       Nat.le_self_pow (by dsimp only [D]; omega : D ≠ 0) (finalWidth p + 1)
     nlinarith [@length_encProd _ _ encNnfToks encNat u]
@@ -1078,7 +1073,7 @@ private theorem talFinalStage_size_invs : Nonempty FinalStageInvs := by
     have _ := huniq_el p u hu
     have _ : (encList encNat (List.range p.m)).length ≤ p.m * (2 * p.m + 1) :=
       length_encList_le_mul encNat (by rw [List.length_range]) fun _ hv =>
-        (len_encNat _).le.trans ((Nat.size_le_self _).trans (List.mem_range.1 hv).le)
+        (length_encNat_eq_size _).le.trans ((Nat.size_le_self _).trans (List.mem_range.1 hv).le)
     have _ : p.m ≤ finalWidth p := by dsimp only [finalWidth]; omega
     have _ : (finalWidth p + 1) ^ 2 ≤ P p :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (by dsimp only [D]; omega)
@@ -1115,9 +1110,7 @@ private theorem computableInO_talFinalUniq :
       (encWeightedNode q).length ≤ 4100 * (P p + 1) :=
     poly_lift_exp ((talFinalStage_leaves_enc p k hk).2 q hq) inv.hD
   obtain ⟨_, co_sub⟩ := computableInO_comp_polyTime_box
-    (computableInO_prod_box
-      (liftBox0 (N := N) (W := P) encFinalIn_state_inO encFinalIn_state_length_le
-        encRoundState_nCur_inO)
+    (computableInO_prod_box (liftFinalState (N := N) (W := P) encRoundState_nCur_inO)
       (toBox0 (N := N) (W := P) encFinalIn_m_inO))
     (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 - p.2)
       (encProd encUnary encUnary) encNat)
@@ -1125,41 +1118,45 @@ private theorem computableInO_talFinalUniq :
       (fun p : FinalIn => (encProd encUnary encUnary (p.state.nCur, p.m)).length) ≼
         finalWidth).trans hS_P)
   obtain ⟨_, co_att1⟩ := computableInO_streamMap_box
-    (liftBox0 (N := N) (W := P) encFinalIn_state_inO encFinalIn_state_length_le
-      encRoundState_good_inO) pt_unitWeighted
+    (liftFinalState (N := N) (W := P) encRoundState_good_inO) pt_unitWeighted
     (BigOLe.of_le fun _ => Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
     (mem_le_of_listMax_le hD1 fun _ => by dsimp only [finalWidth]; omega)
   obtain ⟨_, co_leaves⟩ := computableInO_iterFlatMap_box co_sub co_att1 pt_branchWeightedStep
     (BigOLe.of_le_pow hD1 fun _ => by dsimp only [Function.comp_apply, finalWidth]; omega)
     (iterFlatMap_box_bound fun p k hk => ⟨(talFinalStage_leaves_enc p k hk).1, hlv_mem p k hk⟩)
   obtain ⟨_, co_keyed⟩ := computableInO_streamMap_box co_leaves pt_weightedToKeyTok
-    (BigOLe.of_le fun p => (talFinalStage_leaves_enc p (p.state.nCur - p.m) le_rfl).1)
-    ⟨4100, fun p => hlv_mem p (p.state.nCur - p.m) le_rfl⟩
+    (BigOLe.of_le finalLeaves_len) ⟨4100, fun p => hlv_mem p (p.state.nCur - p.m) le_rfl⟩
   have hbKey_P : FinalIn.bKey ≼ P := BigOLe.of_le_pow hD1 fun _ => by dsimp only [finalWidth]; omega
   obtain ⟨_, co_bKey⟩ := box_unary_to_bin (toBox0 (N := N) (W := P) encFinalIn_bKey_inO) hbKey_P
   obtain ⟨_, _, co_sorted⟩ := computableInO_radixSortLSB_box co_bKey
     (co_keyed.of_enc_eq fun _ => rfl) (BigOLe.refl E) hbKey_P
-    (BigOLe.of_le fun p => (List.length_map ..).le.trans
-      (talFinalStage_leaves_enc p (p.state.nCur - p.m) le_rfl).1)
-    ⟨inv.cK, inv.key_el⟩
+    (BigOLe.of_le fun p => (List.length_map ..).le.trans (finalLeaves_len p)) ⟨inv.cK, inv.key_el⟩
   have hsort_N : (fun p : FinalIn => (finalSorted p).length) ≼ N :=
-    BigOLe.of_le fun p => (finalSorted_length p).le.trans
-      (talFinalStage_leaves_enc p (p.state.nCur - p.m) le_rfl).1
+    BigOLe.of_le fun p => (finalSorted_length p).le.trans (finalLeaves_len p)
   have co_uniq := computableInO_comp_box co_sorted io_ded
     (BigOLe.encList_linearPolyBox encKT hsort_N ⟨inv.cK, inv.sort_el⟩ (by omega))
     hsort_N ((inv.sort_sz.trans hS_P).add (BigOLe.listMax_of_mem_le inv.sort_el))
   exact collapse_pow_box_eq co_uniq fun _ => rfl
 
-/-- Streaming `BoxInO` certificate for `talFinalStage`. -/
-theorem computableInO_talFinalStage_box :
-    ∃ D, BoxInO (fun p : FinalIn => talFinalStage p.m p.bKey p.state) encFinalIn encNat
-      (fun p => (encFinalIn p).length)
-      (fun p => p.state.good.length * 2 ^ (p.state.nCur - p.m) +
-        (talFinalUniq p.m p.bKey p.state).length * 2 ^ p.m)
-      finalWidth D := by
+/-- Native `MultiTapeTM` streaming `ComputableInOWithOutput` bound for `talFinalStage`. -/
+theorem computableInO_talFinalStage :
+    ∃ D,
+      ComputableInOWithOutput
+      (fun p : FinalIn => talFinalStage p.m p.bKey p.state) encFinalIn encNat
+      (fun p =>
+        let L_len := p.state.good.length * 2 ^ (p.state.nCur - p.m)
+        let U_len := (talFinalUniq p.m p.bKey p.state).length
+        let S := p.m + p.bKey + p.state.nCur + p.state.good.length.size +
+          listMax (fun r => (encFormulaNode r).length) p.state.good + (encNat p.state.bad).length
+        (encFinalIn p).length + (L_len + U_len * 2 ^ p.m + 1) * (S + 1) ^ D)
+      (fun p =>
+        let L_len := p.state.good.length * 2 ^ (p.state.nCur - p.m)
+        let U_len := (talFinalUniq p.m p.bKey p.state).length
+        let S := p.m + p.bKey + p.state.nCur + p.state.good.length.size +
+          listMax (fun r => (encFormulaNode r).length) p.state.good + (encNat p.state.bad).length
+        (encFinalIn p).length + (L_len + U_len * 2 ^ p.m + 1) * (S + 1) ^ D) := by
   obtain ⟨inv⟩ := talFinalStage_size_invs
   obtain ⟨_, co_uniq_raw⟩ := computableInO_talFinalUniq
-  let E (p : FinalIn) := (encFinalIn p).length
   let N (p : FinalIn) :=
     p.state.good.length * 2 ^ (p.state.nCur - p.m) +
       (talFinalUniq p.m p.bKey p.state).length * 2 ^ p.m
@@ -1175,7 +1172,7 @@ theorem computableInO_talFinalStage_box :
   have huniq_N : (fun p => (talFinalUniq p.m p.bKey p.state).length) ≼ N :=
     BigOLe.of_le fun p =>
       (((length_dedupSorted_le (finalSorted p)).trans_eq (finalSorted_length p)).trans
-        (talFinalStage_leaves_enc p (p.state.nCur - p.m) le_rfl).1).trans (Nat.le_add_right _ _)
+        (finalLeaves_len p)).trans (Nat.le_add_right _ _)
   have hm_P : FinalIn.m ≼ P := BigOLe.of_le_pow hD1 fun _ => by dsimp only [finalWidth]; omega
   obtain ⟨_, co_wU⟩ := computableInO_streamMapWith_box
     (toBox0 (N := N) (W := P) encFinalIn_m_inO) co_uniq pt_attM
@@ -1183,9 +1180,7 @@ theorem computableInO_talFinalStage_box :
     huniq_N ⟨inv.cU, inv.uniq_el⟩
   obtain ⟨_, co_mBin⟩ := box_unary_to_bin (toBox0 (N := N) (W := P) encFinalIn_m_inO) hm_P
   obtain ⟨dAdd, co_tot⟩ := computableInO_add_bruteForceWeighted_box
-    (liftBox0 (N := N) (W := P) encFinalIn_state_inO encFinalIn_state_length_le
-      encRoundState_bad_inO)
-    co_mBin co_wU
+    (liftFinalState (N := N) (W := P) encRoundState_bad_inO) co_mBin co_wU
     (BigOLe.of_le_pow hD1 fun _ => by dsimp only [finalWidth]; omega) hm_P
     (by simpa only [List.length_map] using huniq_N)
     (BigOLe.of_le fun _ => (Nat.mul_le_mul_right _ (List.length_map ..).le).trans
@@ -1196,4 +1191,4 @@ theorem computableInO_talFinalStage_box :
     inv.wU_el (inv.fSat_sz.trans hS_P)
   exact collapse_pow_box_eq co_tot fun _ => rfl
 
-end Cslib.Circuits.Boolean.TalSubcubicSharpSAT.PolyCompile.Internal
+end Cslib.Circuits.Boolean.TalSubcubicSharpSAT
