@@ -7535,6 +7535,7 @@ public import CslibFrontier.Algorithms.Reachability.Savitch
 public import CslibFrontier.Computability.Languages.Code.KraftMaximal
 public import CslibFrontier.Crypto.Primitives.Masking.Basic
 public import CslibFrontier.Probability.FiniteSampleInformation.Estimation
+public import CslibFrontier.Crypto.Computational.ThresholdRSA.Security.ShareSim
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentCorners
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntry
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.SlotPop
@@ -15687,6 +15688,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.ColumnDetector
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.TotalComputability
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Boundary
+public import CslibFrontier.Crypto.Computational.ThresholdRSA.Security.Reduction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BalancedCut
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 public import CslibFrontier.Logics.Propositional.CSP.HastadTest
