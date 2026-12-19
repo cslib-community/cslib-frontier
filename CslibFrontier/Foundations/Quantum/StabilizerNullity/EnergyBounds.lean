@@ -199,8 +199,8 @@ theorem stabilizerNullity_energy_lb {n m a K : ℕ} (H : CheckHamiltonian n m)
     obtain ⟨q, hqS, hanti⟩ : ∃ q ∈ stabilizerSubspace ψ,
         pauliSymp q (liftPauliVec n a (P₁ i)) ≠ 0 ∨ pauliSymp q (liftPauliVec n a (P₂ i)) ≠ 0 := by
       simpa [B, imp_iff_not_or] using hi
-    have hq_stab := (mem_stabilizerSubspace_iff (StabilizerNullity.ne_zero_of_norm_eq_one hψ) q).mp
-      hqS
+    have hq_stab :=
+      (mem_stabilizerSubspace_iff (norm_ne_zero_iff.mp (hψ ▸ one_ne_zero)) q).mp hqS
     have hzero {P : PauliVec n} (h : pauliSymp q (liftPauliVec n a P) ≠ 0) :
         (hermPauliOp P * ρ).trace.re = 0 := by
       rw [show ρ = partialTraceAnc n a (pureState ψ) from rfl, trace_hermPauliOp_partialTraceAnc,

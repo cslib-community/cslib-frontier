@@ -53,19 +53,6 @@ namespace Cslib.Quantum
 open Matrix Finset BitString
 open scoped ComplexOrder
 
-/-! ### Shared normalization helpers -/
-
-/-- A unit vector is nonzero. -/
-theorem StabilizerNullity.ne_zero_of_norm_eq_one {N : ℕ} {ψ : Qubits N} (hψ : ‖ψ‖ = 1) :
-    ψ ≠ 0 :=
-  norm_ne_zero_iff.mp (hψ ▸ one_ne_zero)
-
-/-- Normalizing a nonzero vector by `‖v‖⁻¹` produces a unit vector. -/
-theorem StabilizerNullity.norm_inv_norm_smul {N : ℕ} {v : Qubits N} (hv : v ≠ 0) :
-    ‖((‖v‖⁻¹ : ℝ) : ℂ) • v‖ = 1 := by
-  rw [norm_smul, Complex.norm_real, Real.norm_of_nonneg (inv_nonneg.mpr (norm_nonneg v)),
-    inv_mul_cancel₀ (norm_ne_zero_iff.mpr hv)]
-
 /-! ### Clifford unitaries and `T` gates -/
 
 /-- A unitary `U` is **Clifford** if it maps every Hermitian Pauli operator to `± hermPauliOp q`. -/
@@ -255,7 +242,8 @@ theorem partialTraceAnc_zero (n : ℕ)
 
 private lemma stabilizerNullity_ket_zero (N : ℕ) :
     stabilizerNullity (ket (fun _ : Fin N => false)) = 0 := by
-  have hne := StabilizerNullity.ne_zero_of_norm_eq_one (norm_ket (fun _ : Fin N => false))
+  have hne : ket (fun _ : Fin N => false) ≠ 0 :=
+    norm_ne_zero_iff.mp (norm_ket (fun _ : Fin N => false) ▸ one_ne_zero)
   let emb : (Fin N → ZMod 2) →ₗ[ZMod 2] PauliVec N := LinearMap.inr (ZMod 2) _ _
   have hsub : LinearMap.range emb ≤ stabilizerSubspace (ket (fun _ : Fin N => false)) := by
     rintro _ ⟨b, rfl⟩
@@ -378,10 +366,10 @@ private lemma stabilizerNullity_pauliProj_le {N : ℕ} (p : PauliVec N) (b : Boo
       (((1 / 2 : ℂ) • (1 + (if b then (-1 : ℂ) else 1) • hermPauliOp p)) *ᵥ ψ.ofLp)
     stabilizerNullity (((‖φ‖⁻¹ : ℝ) : ℂ) • φ) ≤ stabilizerNullity ψ := by
   intro φ
-  have hψ_ne := StabilizerNullity.ne_zero_of_norm_eq_one hψ
+  have hψ_ne : ψ ≠ 0 := norm_ne_zero_iff.mp (hψ ▸ one_ne_zero)
   set ψ' : Qubits N := ((‖φ‖⁻¹ : ℝ) : ℂ) • φ
   have hψ'_ne : ψ' ≠ 0 :=
-    StabilizerNullity.ne_zero_of_norm_eq_one (StabilizerNullity.norm_inv_norm_smul hφ)
+    smul_ne_zero (Complex.ofReal_ne_zero.mpr (inv_ne_zero (norm_ne_zero_iff.mpr hφ))) hφ
   set s : ℂ := if b then -1 else 1
   let projM : Matrix (Fin N → Bool) (Fin N → Bool) ℂ := (1 / 2 : ℂ) • (1 + s • hermPauliOp p)
   have hP_proj : hermPauliOp p * projM = s • projM := by
@@ -499,7 +487,9 @@ private lemma branches_invariants {N t : ℕ} (C : AdaptiveCliffordT N t) :
       split_ifs with h0
       · simp [h0]
       · have hφ_ne : φ b ≠ 0 := fun h => h0 (by rw [h, norm_zero, zero_pow two_ne_zero])
-        obtain ⟨hs, hm⟩ := ih (StabilizerNullity.norm_inv_norm_smul hφ_ne)
+        obtain ⟨hs, hm⟩ := ih (ψ' := ((‖φ b‖⁻¹ : ℝ) : ℂ) • φ b) (by
+          simpa only [Complex.coe_smul, RCLike.ofReal_real_eq_id, id_eq] using
+            norm_smul_inv_norm (𝕜 := ℝ) hφ_ne)
         refine ⟨?_, fun x hx => ?_⟩
         · rw [List.map_map, show Prod.fst ∘ (fun x : ℝ × Qubits N => (‖φ b‖ ^ 2 * x.1, x.2)) =
             fun x => ‖φ b‖ ^ 2 * x.1 from rfl, List.sum_map_mul_left, hs, mul_one]

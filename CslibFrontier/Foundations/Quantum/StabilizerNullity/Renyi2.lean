@@ -171,8 +171,9 @@ private lemma normalized_comb_ket_props {n m : ℕ} (H : CheckHamiltonian n m)
     change ‖((a : ℂ) • φ + (b : ℂ) • ket x₀)‖ ^ 2 = _
     linarith
   have hraw_pos : 0 < ‖raw‖ := by nlinarith [norm_nonneg raw, mul_nonneg (mul_nonneg ha hb) hr]
-  have hψ_norm : ‖ψ‖ = 1 :=
-    StabilizerNullity.norm_inv_norm_smul (norm_ne_zero_iff.mp hraw_pos.ne')
+  have hψ_norm : ‖ψ‖ = 1 := by
+    simpa only [ψ, Complex.coe_smul, RCLike.ofReal_real_eq_id, id_eq] using
+      norm_smul_inv_norm (𝕜 := ℝ) (norm_ne_zero_iff.mp hraw_pos.ne')
   have hE : H.energy (pureState ψ) = (‖raw‖ ^ 2)⁻¹ * b ^ 2 * H.energy (pureState (ket x₀)) := by
     have hlin : ψ = ((‖raw‖⁻¹ * a : ℝ) : ℂ) • φ + ((‖raw‖⁻¹ * b : ℝ) : ℂ) • ket x₀ := by
       dsimp only [ψ, raw]
@@ -315,7 +316,7 @@ private lemma stabilizerSubspace_psiK_eq_bot {K : ℕ}
   rw [Submodule.eq_bot_iff]
   intro p hp
   by_contra hp0
-  rcases (mem_stabilizerSubspace_iff (StabilizerNullity.ne_zero_of_norm_eq_one hpsiK_norm) p).mp
+  rcases (mem_stabilizerSubspace_iff (norm_ne_zero_iff.mp (hpsiK_norm ▸ one_ne_zero)) p).mp
     hp with ⟨sp, hsp⟩
   let bx : Fin K → Bool := (toZModSpace (Fin K)).symm p.1
   let bz : Fin K → Bool := (toZModSpace (Fin K)).symm p.2
