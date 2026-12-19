@@ -118,9 +118,71 @@ abbrev roCommitRealNetPort : WordPort ROCommitRoutedQ ROCommitRoutedR :=
   WordPort.sum fcomPartyPort roCommitFullNetPort
 
 /-- An encoded random-oracle query `(b, r)` has length `(encNat r).length + 3`. -/
+@[simp, ro_commit_simps]
 theorem length_encROCommitQuery (q : ROCommitQuery) :
     (encROCommitQuery q).length = (encNat q.2).length + 3 := by
   enc_len [encROCommitQuery]
+
+/-- Encoded length of the routed no-op party reply `.inl none` on `roCommitRealNetPort`. -/
+@[simp, ro_commit_simps]
+theorem length_roCommitRealNetPort_reply_inl_none :
+    (roCommitRealNetPort.reply (.inl none)).length = 1 := rfl
+
+/-- Encoded length of the commitment-channel acknowledgement `.inr (.inl .ack)`. -/
+@[simp, ro_commit_simps]
+theorem length_roCommitRealNetPort_reply_ack :
+    (roCommitRealNetPort.reply (.inr (.inl .ack))).length = 2 := rfl
+
+/-- Encoded length of the empty commitment-message reply `.inr (.inl (.commitMsg none))`. -/
+@[simp, ro_commit_simps]
+theorem length_roCommitRealNetPort_reply_commitMsg_none :
+    (roCommitRealNetPort.reply (.inr (.inl (.commitMsg none)))).length = 4 := rfl
+
+/-- Encoded length of a commitment-digest reply `.inr (.inl (.commitMsg (some h)))`. -/
+@[simp, ro_commit_simps]
+theorem length_roCommitRealNetPort_reply_commitMsg_some (h : ℕ) :
+    (roCommitRealNetPort.reply (.inr (.inl (.commitMsg (some h))))).length =
+      (encNat h).length + 5 := by
+  change (true :: false :: true :: false :: true :: encNat h).length = _
+  simp only [List.length_cons]
+
+scoped grind_pattern length_roCommitRealNetPort_reply_commitMsg_some =>
+  PlainNetR.commitMsg (some h)
+
+/-- Encoded length of the empty opening-message reply `.inr (.inl (.openMsg none))`. -/
+@[simp, ro_commit_simps]
+theorem length_roCommitRealNetPort_reply_openMsg_none :
+    (roCommitRealNetPort.reply (.inr (.inl (.openMsg none)))).length = 4 := rfl
+
+/-- Encoded length of a commitment-opening reply `.inr (.inl (.openMsg (some o)))`. -/
+@[simp, ro_commit_simps]
+theorem length_roCommitRealNetPort_reply_openMsg_some (o : ROCommitQuery) :
+    (roCommitRealNetPort.reply (.inr (.inl (.openMsg (some o))))).length =
+      (encNat o.2).length + 8 := by
+  change (true :: false :: true :: true :: true :: encROCommitQuery o).length = _
+  simp only [List.length_cons, length_encROCommitQuery]
+
+scoped grind_pattern length_roCommitRealNetPort_reply_openMsg_some =>
+  PlainNetR.openMsg (some o)
+
+/-- Encoded length of a rejected random-oracle party reply `.inr (.inr (.inl none))`. -/
+@[simp, ro_commit_simps]
+theorem length_roCommitRealNetPort_reply_roParty_none :
+    (roCommitRealNetPort.reply (.inr (.inr (.inl none)))).length = 3 := rfl
+
+/-- Encoded length of an answered random-oracle party reply `.inr (.inr (.inl (some v)))`. -/
+@[simp, ro_commit_simps]
+theorem length_roCommitRealNetPort_reply_roParty_some (v : ℕ) :
+    (roCommitRealNetPort.reply (.inr (.inr (.inl (some v))))).length = (encNat v).length + 4 := by
+  change (true :: true :: false :: true :: encNat v).length = _
+  simp only [List.length_cons]
+
+/-- Encoded length of a random-oracle backdoor reply `.inr (.inr (.inr v))`. -/
+@[simp, ro_commit_simps]
+theorem length_roCommitRealNetPort_reply_roBack (v : ℕ) :
+    (roCommitRealNetPort.reply (.inr (.inr (.inr v)))).length = (encNat v).length + 3 := by
+  change (true :: true :: true :: encNat v).length = _
+  simp only [List.length_cons]
 
 /-- A `deliverCommit c` payload fits inside its encoded `roCommitRealNetPort` request. -/
 theorem length_encNat_le_roCommitRealNetPort_deliverCommit (c : ℕ) :
@@ -129,11 +191,17 @@ theorem length_encNat_le_roCommitRealNetPort_deliverCommit (c : ℕ) :
   simp only [List.length_cons]
   omega
 
+scoped grind_pattern length_encNat_le_roCommitRealNetPort_deliverCommit =>
+  PlainNetQ.deliverCommit c
+
 /-- A `deliverOpen (b, r)` salt fits inside its encoded `roCommitRealNetPort` request. -/
 theorem length_encNat_le_roCommitRealNetPort_deliverOpen (o : ROCommitQuery) :
     (encNat o.2).length ≤ (roCommitRealNetPort.query (.inr (.inl (.deliverOpen o)))).length := by
   change (encNat o.2).length ≤ (true :: false :: true :: true :: encROCommitQuery o).length
   enc_len [encROCommitQuery]
+
+scoped grind_pattern length_encNat_le_roCommitRealNetPort_deliverOpen =>
+  PlainNetQ.deliverOpen o
 
 /-- A routed random-oracle party query salt fits inside its encoded `roCommitRealNetPort` query. -/
 theorem length_encNat_le_roCommitRealNetPort_roParty (i : Fin 2) (q : ROCommitQuery) :
