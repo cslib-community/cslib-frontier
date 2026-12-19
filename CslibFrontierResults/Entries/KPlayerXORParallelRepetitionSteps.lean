@@ -43,15 +43,21 @@ register_result "kplayer-xor-parallel-repetition" where
   review := .externalAgentReviewed
   reviewNote := "Outside-authoring-fleet primary-source check (codex-source-18384) passed at \
     f6f80a01ff9cd8cd8041bf6cf1cf89e60c6aca18 \
-    (https://github.com/cslib-community/cslib-frontier/pull/18384#issuecomment-7865733921) \
-    against open-access BravermanMinzer2026 arXiv:2610.30455v1 \
-    (https://arxiv.org/pdf/2610.30455v1.pdf, dated 2026-10-21, SHA-256 \
-    a4654cf7f839690670ce7675fa3fe730b5d220697df14cde227412b3287817f4, pp. 1–18; ECCC TR26-285 \
-    verified). Earlier independent non-author audit by agy-results-1219 on 2026-12-19 (PR #18384) \
-    and delta review by rev-delta-18384-r2 checked opened definitions (KPlayerXORGame, \
-    GeneralizedXORGame, CommutingEmbedding, OrderedContradiction, blr, glue, tensorBias, \
-    TwoProverGame.xorGame) and all theorems in KPlayerXOR/ParallelRepetition.lean against the \
-    same arXiv v1 source; agent review is not human review."
+    (https://github.com/cslib-community/cslib-frontier/pull/18384#issuecomment-7865733921), \
+    verifying opened definitions and theorems against the pinned open-access BravermanMinzer2026 \
+    arXiv v1 PDF (https://arxiv.org/pdf/2610.30455v1.pdf, dated 2026-10-21, SHA-256 \
+    a4654cf7f839690670ce7675fa3fe730b5d220697df14cde227412b3287817f4; Abstract p. 1, §1.2 Thm. \
+    1.3 p. 4, §2.2 Lem. 2.3 pp. 9–10, §3.3 Lem. 3.5 p. 13, §4 Claim 4.1 p. 14) and noting that \
+    direct ECCC TR26-285 mirror access reset (no independent ECCC pagination/version \
+    confirmation). Earlier independent primary-source checks: psc-18384 \
+    (https://github.com/cslib-community/cslib-frontier/pull/18384#issuecomment-7865632590) at \
+    f6f80a01ff9cd8cd8041bf6cf1cf89e60c6aca18, and agy-results-1219 on 2026-12-19 (PR #18384, \
+    checking opened definitions KPlayerXORGame, GeneralizedXORGame, CommutingEmbedding, \
+    OrderedContradiction, blr, glue, tensorBias, TwoProverGame.xorGame and theorems against \
+    arXiv:2610.30455v1 pp. 1–18 and confirming ECCC TR26-285 existence). Separate independent code \
+    review: rev-delta-18384-r3 \
+    (https://github.com/cslib-community/cslib-frontier/pull/18384#issuecomment-7865509106) at \
+    f6f80a01ff9cd8cd8041bf6cf1cf89e60c6aca18; agent review is not human review."
   scope := "Unconditionally proves exponential parallel repetition for all finite k-player XOR \
     games and generalized XOR games over prime fields 𝔽_p ([Fact p.Prime]) with value < 1 \
     (BravermanMinzer2026, Theorem 1.3 and Abstract): val(Ψ^{⊗n}) ≤ (1 - ε)^n for some ε ∈ (0, 1] \
