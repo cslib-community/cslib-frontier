@@ -341,8 +341,9 @@ private def evalCtx {n : ℕ} (c : Circuit Unbounded.extSignature n 1) (jOut out
 private theorem supplierImmediate {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) {rep : RawController.Reply} {P : SupplierState → Prop}
     (hlen : (encSupplierState (.inl rep)).length ≤ 10) (hP : P (.inl rep)) :
-    BoundedHalt supplierQM (evalWord c x) encSupplierState (.inl rep) (200000 * evalS c x) P :=
-  BoundedHalt.immediate rfl hP (by
+    QueryMachine.BoundedHalt supplierQM (evalWord c x) encSupplierState (.inl rep)
+      (200000 * evalS c x) P :=
+  QueryMachine.BoundedHalt.immediate rfl hP (by
     dsimp only [evalS]
     omega)
 
@@ -352,7 +353,7 @@ private theorem supplierQM_call_correct {n jOut outBitIdx : ℕ}
     (regs : Cslib.TreeEval.Ary.State (ZMod (evalP c.size)) 2 (evalR c.size))
     (stack : List (Iter.Frame (ZMod (evalP c.size)) 2))
     (coeff : ZMod (evalP c.size)) (target : Fin 3) :
-    BoundedHalt supplierQM (evalWord c x) encSupplierState
+    QueryMachine.BoundedHalt supplierQM (evalWord c x) encSupplierState
       (supplierStart ⟨evalCtx c jOut outBitIdx, ⟨evalP c.size, 2, evalR c.size⟩,
         ⟨0, (Iter.path stack).map Fin.val, [], 0⟩⟩)
       (200000 * evalS c x) fun st =>
@@ -403,7 +404,7 @@ private theorem supplierQM_ret_correct {n jOut outBitIdx : ℕ}
     let req : RawController.Need :=
       ⟨1, (Iter.path stack).map Fin.val, RawController.point 2 (evalR c.size) fr.target.val
         (RawController.ofRegs regs), 0⟩
-    BoundedHalt supplierQM (evalWord c x) encSupplierState
+    QueryMachine.BoundedHalt supplierQM (evalWord c x) encSupplierState
       (supplierStart ⟨evalCtx c jOut outBitIdx, ⟨evalP c.size, 2, evalR c.size⟩, req⟩)
       (200000 * evalS c x) fun st =>
         RawController.ReplyCorrect (evalEncFn c.size) (evalExtFn c.size)
@@ -457,7 +458,7 @@ private theorem supplierQM_all_correct {n jOut outBitIdx : ℕ}
       (Iter.runFrom (by decide) (evalEncFn c.size) (evalExtFn c.size)
         (RawController.units (evalP c.size)) (evalTree c x jOut).nodeAt
         (Iter.initialCfg 0 1 0) stepIdx)) = some req) :
-    BoundedHalt supplierQM (evalWord c x) encSupplierState
+    QueryMachine.BoundedHalt supplierQM (evalWord c x) encSupplierState
       (supplierStart ⟨evalCtx c jOut outBitIdx, ⟨evalP c.size, 2, evalR c.size⟩, req⟩)
       (200000 * evalS c x) fun st =>
         RawController.ReplyCorrect (evalEncFn c.size) (evalExtFn c.size) (evalTree c x jOut).nodeAt
@@ -505,7 +506,8 @@ private theorem evalContext_enc_le {n jOut outBitIdx : ℕ}
 
 private theorem topQM_runs_direct {n : ℕ} (c : Circuit Unbounded.extSignature n 1) (x : BitString n)
     (hlt_n : (c.outputs 0).toNat < n) :
-    BoundedHalt topQM (evalWord c x) encTopState (startStateOfHeader (headerInfoOf ⟨n, c, x⟩))
+    QueryMachine.BoundedHalt topQM (evalWord c x) encTopState
+      (startStateOfHeader (headerInfoOf ⟨n, c, x⟩))
       (500000 * evalS c x) fun st =>
         encBool (c.eval (Unbounded.extInterpretation (modGate 2)) x 0) = topQM.finish st := by
   set h := headerInfoOf ⟨n, c, x⟩
@@ -528,7 +530,7 @@ private theorem topQM_runs_direct {n : ℕ} (c : Circuit Unbounded.extSignature 
       topQM.read (evalWord c x) (.inl ⟨pos, false, false⟩)) = _
     rw [hread]
     rfl
-  refine BoundedHalt.of_halt (U := 1) (hstep1.symm ▸ rfl) ?_ fun t ht => ?_
+  refine QueryMachine.BoundedHalt.of_halt (U := 1) (hstep1.symm ▸ rfl) ?_ fun t ht => ?_
   · rw [hstep1]
     change [c.eval (Unbounded.extInterpretation (modGate 2)) x 0] = [x ⟨h.outWire, hlt_n⟩]
     rw [Circuit.eval_eq_getD,
@@ -551,7 +553,7 @@ private theorem topQM_runs_direct {n : ℕ} (c : Circuit Unbounded.extSignature 
       enc_len [encTopState, encDirectState_apply, evalS]
 
 private theorem topQM_runs_bounded (inst : UnboundedXorCircuitValueInstance) :
-    BoundedHalt topQM (encUnboundedXorCircuitValue inst) encTopState
+    QueryMachine.BoundedHalt topQM (encUnboundedXorCircuitValue inst) encTopState
       (startStateOfHeader (headerInfoOf inst))
       (500000 * (blockWidth inst.circuit.size +
         Nat.log2 (encUnboundedXorCircuitValue inst).length + 1))
@@ -585,11 +587,11 @@ private theorem topQM_runs_bounded (inst : UnboundedXorCircuitValueInstance) :
             (0 : State (ZMod (evalP c.size)) 2 (evalR c.size)) 1 0)⟩) := by
       simp only [startStateOfHeader, headerInfoOf, hlt_n, ↓reduceIte,
         RawController.ofCfg_initial_zero, evalCtx, gOut, jOut, outBitIdx]
-    have hlift := runFrom_map (M := rawEvalQM) (N := topQM) Sum.inr (evalWord c x)
+    have hlift := QueryMachine.runFrom_map (M := rawEvalQM) (N := topQM) Sum.inr (evalWord c x)
       (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl)
     have hrun_top := (hstart_eq.symm ▸ (hlift _ clock).trans (congrArg Sum.inr hrun) :
       topQM.runFrom (evalWord c x) (startStateOfHeader (headerInfoOf ⟨n, c, x⟩)) clock = _)
-    refine BoundedHalt.of_halt (U := clock) ?_ ?_ fun t ht => ?_
+    refine QueryMachine.BoundedHalt.of_halt (U := clock) ?_ ?_ fun t ht => ?_
     · rw [hrun_top]
       change RawController.Query.halted _ = true
       simp [RawController.Query.halted, RawController.ofCfg, RawController.ofMode]

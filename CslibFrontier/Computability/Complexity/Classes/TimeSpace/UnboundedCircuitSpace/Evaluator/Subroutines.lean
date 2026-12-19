@@ -12,11 +12,11 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.BlockScanner
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.TreeReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.BalancedParameters
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.LinearSpace
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.QueryGateSpace
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerNative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabelsCorrect
 import CslibFrontier.Foundations.Data.Nat.Log2
@@ -26,12 +26,12 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Shared bounded-run combinators and leaf/gate-vector `QueryMachine` subroutines
+# Shared leaf and gate-vector `QueryMachine` subroutines
 
-Layer-A abstractions and query-machine subroutines shared by
-`UnboundedCircuitSpace.Evaluator.UnboundedXor` and `UnboundedCircuitSpace.Evaluator.DeMorgan`:
-`BoundedHalt`/`runFrom_map`, packed-parameter definitions and encoding bounds, `leafQM`,
-`gateVecQM` (reusing `BlockEvalParams` as the `QueryGate` context), and `mem_DSPACE_sqrt_of_eval`.
+Subroutines and parameter bounds shared by `UnboundedCircuitSpace.Evaluator.UnboundedXor` and
+`UnboundedCircuitSpace.Evaluator.DeMorgan`: packed-parameter definitions and encoding bounds,
+`leafQM`, `gateVecQM` (reusing `BlockEvalParams` as the `QueryGate` context), and
+`mem_DSPACE_sqrt_of_eval`.
 -/
 
 public section
@@ -45,69 +45,7 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Computabl
 open _root_.Turing.MultiTapePTM.BlockComputation
 open _root_.Turing.MultiTapePTM.BlockComputation.BalancedParameters (blockWidth)
 
-/-! ### 1. `BoundedHalt`, `runFrom_map`, and packed-parameter setup -/
-
-/-- Lifting `QueryMachine.runFrom` along a state map `f : σ → τ` preserving `query`, `halted`,
-and live `next` transitions. -/
-theorem runFrom_map {σ τ : Type*} {M : QueryMachine σ} {N : QueryMachine τ}
-    (f : σ → τ) (w : List Bool)
-    (hquery : ∀ s, N.query (f s) = M.query s)
-    (hhalted : ∀ s, N.halted (f s) = M.halted s)
-    (hnext : ∀ s b, M.halted s = false → N.next (f s, b) = f (M.next (s, b)))
-    (s : σ) (t : ℕ) : N.runFrom w (f s) t = f (M.runFrom w s t) := by
-  induction t with
-  | zero => rfl
-  | succ t ih =>
-    rw [QueryMachine.runFrom_succ, ih, QueryMachine.runFrom_succ,
-      QueryMachine.step, QueryMachine.step, hhalted]
-    cases h : M.halted (M.runFrom w s t)
-    · simp only [Bool.false_eq_true, ↓reduceIte, QueryMachine.read, hquery]
-      exact hnext _ _ h
-    · simp
-
-/-- `M` starting from `start` on `w` first halts within `B`-bit states, satisfying `P`. -/
-@[expose] def BoundedHalt {σ : Type} (M : QueryMachine σ) (w : List Bool) (encS : σ ↪ List Bool)
-    (start : σ) (B : ℕ) (P : σ → Prop) : Prop :=
-  ∃ T,
-    (∀ t < T, M.halted (M.runFrom w start t) = false) ∧
-    M.halted (M.runFrom w start T) = true ∧
-    P (M.runFrom w start T) ∧
-    ∀ t ≤ T, (encS (M.runFrom w start t)).length ≤ B
-
-/-- An already-halted state satisfies `BoundedHalt` at clock `0`. -/
-theorem BoundedHalt.immediate {σ : Type} {M : QueryMachine σ} {w : List Bool}
-    {encS : σ ↪ List Bool} {start : σ} {B : ℕ} {P : σ → Prop}
-    (hhalt : M.halted start = true) (hP : P start) (hB : (encS start).length ≤ B) :
-    BoundedHalt M w encS start B P :=
-  ⟨0, (fun _ h => nomatch h), hhalt, hP, fun _ ht => Nat.le_zero.mp ht ▸ hB⟩
-
-/-- Any bounded run halting at clock `U` yields a `BoundedHalt` at its first halt `T ≤ U`. -/
-theorem BoundedHalt.of_halt {σ : Type} {M : QueryMachine σ} {w : List Bool}
-    {encS : σ ↪ List Bool} {start : σ} {B U : ℕ} {P : σ → Prop}
-    (hhalt : M.halted (M.runFrom w start U) = true)
-    (hP : P (M.runFrom w start U))
-    (hB : ∀ t ≤ U, (encS (M.runFrom w start t)).length ≤ B) :
-    BoundedHalt M w encS start B P := by
-  obtain ⟨T, hTle, hThalt, hTpre, hTstate⟩ :=
-    QueryMachine.exists_first_halt_le M w start U hhalt
-  exact ⟨T, hTpre, hThalt, hTstate ▸ hP, fun t ht => hB t (ht.trans hTle)⟩
-
-/-- Transport a `BoundedHalt` along a state embedding commuting with `query`, `halted`, and
-`next`. -/
-theorem BoundedHalt.map {σ τ : Type} {M : QueryMachine σ} {N : QueryMachine τ} {w : List Bool}
-    {encS : σ ↪ List Bool} {encT : τ ↪ List Bool} {s : σ} {B B' : ℕ} {P : σ → Prop} {Q : τ → Prop}
-    (f : σ → τ) (h : BoundedHalt M w encS s B P)
-    (hquery : ∀ x, N.query (f x) = M.query x)
-    (hhalted : ∀ x, N.halted (f x) = M.halted x)
-    (hnext : ∀ x b, M.halted x = false → N.next (f x, b) = f (M.next (x, b)))
-    (hQ : ∀ x, P x → Q (f x))
-    (hB : ∀ x, (encS x).length ≤ B → (encT (f x)).length ≤ B') :
-    BoundedHalt N w encT (f s) B' Q := by
-  obtain ⟨T, hpre, hhalt, hP, hbd⟩ := h
-  have hlift := runFrom_map f w hquery hhalted hnext s
-  exact ⟨T, fun t ht => (hlift t).symm ▸ (hhalted _).symm ▸ hpre t ht,
-    (hlift T).symm ▸ (hhalted _).symm ▸ hhalt, (hlift T).symm ▸ hQ _ hP,
-    fun t ht => (hlift t).symm ▸ hB _ (hbd t ht)⟩
+/-! ### 1. Packed-parameter setup -/
 
 /-- Canonical encoded word of `(c, x)`. -/
 abbrev evalWord {n : ℕ} (c : Circuit Unbounded.extSignature n 1) (x : BitString n) : List Bool :=
@@ -366,7 +304,7 @@ private theorem leafState_circuit_enc_le {n j idx : ℕ}
 /-- Exact correctness and bounded workspace for `leafQM` on a circuit leaf block `j ≤ |w|`. -/
 theorem leafQM_runs_circuit {n j : ℕ} (c : Circuit Unbounded.extSignature n 1) (x : BitString n)
     (hj_le : j ≤ (evalWord c x).length) :
-    BoundedHalt leafQM (evalWord c x) encLeafState
+    QueryMachine.BoundedHalt leafQM (evalWord c x) encLeafState
       (leafInit (evalBlockParams c j 0 0) (2 ^ evalM c.size) (evalR c.size))
       (199998 * evalS c x) fun st =>
         (leafAnswer st).tag = 1 ∧
@@ -399,7 +337,7 @@ theorem leafQM_runs_circuit {n j : ℕ} (c : Circuit Unbounded.extSignature n 1)
           gridDigit (2 ^ evalM c.size) stEnd.outMask u.val⟩ := by
     rw [QueryMachine.runFrom_add, hph0 T₀ le_rfl, hrun₀,
       leafQM_phase1_run w (2 ^ evalM c.size) (evalR c.size) stEnd hhalt₀ _ le_rfl]
-  refine BoundedHalt.of_halt (U := T₀ + evalR c.size)
+  refine QueryMachine.BoundedHalt.of_halt (U := T₀ + evalR c.size)
     (by
       rw [hrun_end]
       simp [leafQM, hhalt₀])
@@ -431,17 +369,12 @@ theorem leafQM_runs_circuit {n j : ℕ} (c : Circuit Unbounded.extSignature n 1)
 
 /-! ### 3. Coordinate interpolation (`interpQM`) and complete gate-vector loop (`gateVecQM`) -/
 
-/-- Callee state pairing `(alphabet, chunk)` with a `BlockEvalState`. -/
-structure ChunkCalleeState where
-  /-- Packed chunk alphabet size `2 ^ m`. -/
+private structure ChunkCalleeState where
   alphabet : ℕ
-  /-- Output chunk index `chunk < r`. -/
   chunk : ℕ
-  /-- Embedded single-pass block-evaluator state. -/
   evalSt : BlockEvalState
 
-/-- Binary encoding of `ChunkCalleeState`. -/
-enc_structure encChunkCallee : ChunkCalleeState where
+private enc_structure encChunkCallee : ChunkCalleeState where
   alphabet : encNat, chunk : encNat, evalSt : encBlockEvalState
 
 private def chunkCalleeQM : QueryMachine ChunkCalleeState where
@@ -462,12 +395,10 @@ private def chunkStart (q : QueryGate.State BlockEvalParams) : ChunkCalleeState 
 private def interpTemplate : QueryGate.Params BlockEvalParams :=
   ⟨⟨0, 0, 0, 0, 0, 0, 0, 0, 0⟩, ⟨0, 0, 0⟩, [], 0⟩
 
-/-- State space of the single-coordinate packed interpolation machine. -/
-abbrev InterpState :=
+private abbrev InterpState :=
   QueryGate.State BlockEvalParams ⊕ (QueryGate.State BlockEvalParams × ChunkCalleeState)
 
-/-- Binary encoding of `InterpState`. -/
-abbrev encInterpState : InterpState ↪ List Bool :=
+private abbrev encInterpState : InterpState ↪ List Bool :=
   QueryGate.encMachineState encBlockEvalParams encChunkCallee
 
 private def interpQM : QueryMachine InterpState :=
@@ -489,7 +420,7 @@ private def interpCalleeBound {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
 private theorem interpQM_runs_bounded {n : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) (j i : ℕ)
     (xv : Fin 2 → Fin (evalR c.size) → ZMod (evalP c.size)) (chunk : Fin (evalR c.size)) :
-    BoundedHalt interpQM (evalWord c x) encInterpState
+    QueryMachine.BoundedHalt interpQM (evalWord c x) encInterpState
       (interpInitial (evalGateParams c j i chunk.val xv))
       (16 * ((QueryGate.encParams encBlockEvalParams
         (evalGateParams c j i chunk.val xv)).length + 1) +
@@ -505,7 +436,7 @@ private theorem interpQM_runs_bounded {n : ℕ} (c : Circuit Unbounded.extSignat
   let f := circuitGate n c.code.1 (List.ofFn x) (blockWidth c.size) j i
   let tbl := QueryGate.gateTable (Nat.two_pow_pos (evalM c.size)) (Packed.packBits hb_rm)
     (Packed.unpackBits hb_rm) f chunk
-  have hlift := runFrom_map (M := blockEvalQM) (N := chunkCalleeQM)
+  have hlift := QueryMachine.runFrom_map (M := blockEvalQM) (N := chunkCalleeQM)
     (fun s => (⟨2 ^ evalM c.size, chunk.val, s⟩ : ChunkCalleeState)) w
     (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl)
   obtain ⟨U, hU, hUbd⟩ := QueryGate.exists_runFrom_sumState_encoding_le encBlockEvalParams
@@ -542,8 +473,8 @@ private theorem interpQM_runs_bounded {n : ℕ} (c : Circuit Unbounded.extSignat
       (QueryGate.machine (evalGateParams c j i chunk.val xv)
         chunkCalleeQM chunkStart chunkCalleeAnswer).runFrom w
         (.inl (QueryGate.initial (evalGateParams c j i chunk.val xv))) t :=
-    runFrom_map id w (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) _
-  refine BoundedHalt.of_halt (U := U) ?_ ?_ fun t ht => hrun_eq t ▸ hUbd t ht
+    QueryMachine.runFrom_map id w (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) _
+  refine QueryMachine.BoundedHalt.of_halt (U := U) ?_ ?_ fun t ht => hrun_eq t ▸ hUbd t ht
   · rw [hrun_eq U, hU]
     exact decide_eq_true (QueryGate.sumState_counter .. ▸ le_rfl)
   · rw [hrun_eq U, hU]
@@ -562,25 +493,33 @@ structure GateVecParams where
 enc_structure encGateVecParams : GateVecParams where
   gate : (QueryGate.encParams encBlockEvalParams), count : encNat
 
-/-- Caller state of the gate-vector loop holding parameters, chunk cursor, and prefix values. -/
-structure GateVecCaller where
-  /-- Interpolation parameters and chunk count. -/
+private structure GateVecCaller where
   params : GateVecParams
-  /-- Next output chunk index. -/
   chunk : ℕ
-  /-- Accumulated reduced output coordinates. -/
   values : List ℕ
 
-/-- Binary encoding of `GateVecCaller`. -/
-enc_structure encGateVecCaller : GateVecCaller where
+private enc_structure encGateVecCaller : GateVecCaller where
   params : encGateVecParams, chunk : encNat, values : (encList encNat)
 
+private abbrev GateVecRaw := GateVecCaller ⊕ (GateVecCaller × InterpState)
+
+private abbrev encGateVecRaw : GateVecRaw ↪ List Bool :=
+  encSum encGateVecCaller (encProd encGateVecCaller encInterpState)
+
 /-- State space of the complete gate-vector `QueryMachine`. -/
-abbrev GateVecState := GateVecCaller ⊕ (GateVecCaller × InterpState)
+inductive GateVecState : Type where
+  | private mk : GateVecRaw → GateVecState
+
+private def GateVecState.raw : GateVecState → GateVecRaw
+  | .mk r => r
 
 /-- Binary encoding of `GateVecState`. -/
-abbrev encGateVecState : GateVecState ↪ List Bool :=
-  encSum encGateVecCaller (encProd encGateVecCaller encInterpState)
+def encGateVecState : GateVecState ↪ List Bool where
+  toFun s := encGateVecRaw s.raw
+  inj' a b h := by
+    cases a
+    cases b
+    exact congrArg GateVecState.mk (encGateVecRaw.injective h)
 
 private def setInterpChunk (q : QueryGate.Params BlockEvalParams) (chunk : ℕ) :
     QueryGate.Params BlockEvalParams :=
@@ -603,16 +542,24 @@ private def gateVecCaller : QueryMachine GateVecCaller where
   halted s := decide (s.params.count ≤ s.chunk)
   finish _ := []
 
-/-- Complete gate-vector `QueryMachine` looping `interpQM` across chunks `0, …, count - 1`. -/
-def gateVecQM : QueryMachine GateVecState :=
+private def gateVecRawQM : QueryMachine GateVecRaw :=
   gateVecCaller.withCalls interpQM gateVecRequest gateVecResume
 
+/-- Complete gate-vector `QueryMachine` looping `interpQM` across chunks `0, …, count - 1`. -/
+def gateVecQM : QueryMachine GateVecState where
+  init := ⟨gateVecRawQM.init⟩
+  query s := gateVecRawQM.query s.raw
+  next p := ⟨gateVecRawQM.next (p.1.raw, p.2)⟩
+  emit _ := []
+  halted s := gateVecRawQM.halted s.raw
+  finish _ := []
+
 /-- Initial `GateVecState` with empty output prefix and chunk cursor `0`. -/
-@[expose] def gateVecInitial (params : GateVecParams) : GateVecState := .inl ⟨params, 0, []⟩
+def gateVecInitial (params : GateVecParams) : GateVecState := ⟨.inl ⟨params, 0, []⟩⟩
 
 /-- Reply extracted from a halted `gateVecQM` state. -/
-@[expose] def gateVecAnswer : GateVecState → RawController.Reply :=
-  Sum.elim (fun s => ⟨0, s.values⟩) (fun _ => ⟨0, []⟩)
+def gateVecAnswer (s : GateVecState) : RawController.Reply :=
+  s.raw.elim (fun c => ⟨0, c.values⟩) (fun _ => ⟨0, []⟩)
 
 /-- Bundled native linear-space certificates for `gateVecQM`. -/
 theorem gateVecQM_linearSpace : gateVecQM.LinearSpace encGateVecState := by
@@ -634,29 +581,44 @@ theorem gateVecQM_linearSpace : gateVecQM.LinearSpace encGateVecState := by
       fun s => (encInterpState s).length :=
     sumElim (QueryGate.encState_acc_budget encBlockEvalParams (budget_id (.refl _)))
       (budget_const (encB := encNat) 0)
-  exact QueryMachine.LinearSpace.withCalls
-    { query := budget_const 0, next := fst _ _, emit := budget_const [],
-      halted := by space [gateVecCaller], finish := budget_const [] }
-    (QueryGate.machine_query_inSpace encBlockEvalParams encChunkCallee interpTemplate chunkCalleeQM
-      chunkStart chunkCalleeAnswer (by space [chunkCalleeQM]) hcs)
-    (QueryGate.machine_next_inSpace encBlockEvalParams encChunkCallee interpTemplate chunkCalleeQM
-      chunkStart chunkCalleeAnswer (by space [chunkCalleeQM]) (by space [chunkCalleeQM]) hcs hca)
-    (QueryGate.machine_halted_inSpace encBlockEvalParams encChunkCallee interpTemplate chunkCalleeQM
-      chunkStart chunkCalleeAnswer)
-    (by space [gateVecRequest, gateVecStart, interpInitial, QueryGate.initial, setInterpChunk])
-    (by space [gateVecResume])
+  have hraw : gateVecRawQM.LinearSpace encGateVecRaw :=
+    QueryMachine.LinearSpace.withCalls
+      { query := budget_const 0, next := fst _ _, emit := budget_const [],
+        halted := by space [gateVecCaller], finish := budget_const [] }
+      (QueryGate.machine_query_inSpace encBlockEvalParams encChunkCallee interpTemplate
+        chunkCalleeQM chunkStart chunkCalleeAnswer (by space [chunkCalleeQM]) hcs)
+      (QueryGate.machine_next_inSpace encBlockEvalParams encChunkCallee interpTemplate
+        chunkCalleeQM chunkStart chunkCalleeAnswer (by space [chunkCalleeQM])
+        (by space [chunkCalleeQM]) hcs hca)
+      (QueryGate.machine_halted_inSpace encBlockEvalParams encChunkCallee interpTemplate
+        chunkCalleeQM chunkStart chunkCalleeAnswer)
+      (by space [gateVecRequest, gateVecStart, interpInitial, QueryGate.initial, setInterpChunk])
+      (by space [gateVecResume])
+  exact
+    { query := hraw.query.of_encIn_eq GateVecState.raw fun _ => rfl
+      next := (hraw.next.of_encIn_eq (fun p : GateVecState × Option Bool => (p.1.raw, p.2))
+        fun _ => rfl).of_enc_eq fun _ => rfl
+      emit := budget_const []
+      halted := hraw.halted.of_encIn_eq GateVecState.raw fun _ => rfl
+      finish := budget_const [] }
 
 /-- `gateVecInitial` runs in linear space. -/
 theorem gateVecInitial_inSpace :
     ComputableInSpaceWithOutput gateVecInitial encGateVecParams encGateVecState
-      fun p => (encGateVecParams p).length := by
-  space [gateVecInitial]
+      fun p => (encGateVecParams p).length :=
+  (show ComputableInSpaceWithOutput (fun p : GateVecParams => (.inl ⟨p, 0, []⟩ : GateVecRaw))
+    encGateVecParams encGateVecRaw fun p => (encGateVecParams p).length by space).of_enc_eq
+      fun _ => rfl
 
 /-- `gateVecAnswer` runs in linear space. -/
 theorem gateVecAnswer_inSpace :
     ComputableInSpaceWithOutput gateVecAnswer encGateVecState RawController.encReply
-      fun s => (encGateVecState s).length := by
-  space [gateVecAnswer]
+      fun s => (encGateVecState s).length :=
+  (show ComputableInSpaceWithOutput
+    (Sum.elim (fun c : GateVecCaller => (⟨0, c.values⟩ : RawController.Reply))
+      (fun _ : GateVecCaller × InterpState => ⟨0, []⟩))
+    encGateVecRaw RawController.encReply fun s => (encGateVecRaw s).length by space).of_encIn_eq
+      GateVecState.raw fun _ => rfl
 
 private def gateVecCallerSpace (params : GateVecParams) : ℕ :=
   8 * ((encGateVecParams params).length + 1) +
@@ -720,7 +682,7 @@ private theorem gateVec_space_le {n j i : ℕ} (c : Circuit Unbounded.extSignatu
 theorem gateVecQM_runs_circuit {n j i : ℕ} (c : Circuit Unbounded.extSignature n 1)
     (x : BitString n) (hj_le : j ≤ (evalWord c x).length) (hi_le : i ≤ (evalWord c x).length)
     (xv : Fin 2 → Fin (evalR c.size) → ZMod (evalP c.size)) :
-    BoundedHalt gateVecQM (evalWord c x) encGateVecState
+    QueryMachine.BoundedHalt gateVecQM (evalWord c x) encGateVecState
       (gateVecInitial ⟨evalGateParams c j i 0 xv, evalR c.size⟩)
       (199998 * evalS c x) fun st =>
         ∀ ch : Fin (evalR c.size),
@@ -747,11 +709,11 @@ theorem gateVecQM_runs_circuit {n j i : ℕ} (c : Circuit Unbounded.extSignature
       (Nat.mul_le_mul_right _ hk)
     dsimp only [pref, gateVecCallerSpace, params, evalGateParams, QueryGate.gateParams] at *
     enc_len [encGateVecCaller_apply, encGateVecParams_apply]
-  obtain ⟨U, hU, hUbd⟩ := QueryMachine.exists_runFrom_chain_encoding_le (M := gateVecQM) (w := w)
-    encGateVecState (B := gateVecTotalBound c x j i xv) (fun k => .inl (pref k)) (evalR c.size)
+  obtain ⟨U, hU, hUbd⟩ := QueryMachine.exists_runFrom_chain_encoding_le (M := gateVecRawQM) (w := w)
+    encGateVecRaw (B := gateVecTotalBound c x j i xv) (fun k => .inl (pref k)) (evalR c.size)
     (by
       have h0 := hpref_le 0 (Nat.zero_le _)
-      enc_len [encGateVecState, gateVecTotalBound, params] at h0 ⊢)
+      enc_len [encGateVecRaw, gateVecTotalBound, params] at h0 ⊢)
     (fun k hk => by
       let ch : Fin (evalR c.size) := ⟨k, hk⟩
       have hres : gateVecResume (pref k)
@@ -774,15 +736,17 @@ theorem gateVecQM_runs_circuit {n j i : ℕ} (c : Circuit Unbounded.extSignature
             enc_len [gateVecCalleeBound, interpCalleeBound, QueryGate.encParams_apply,
               QueryGate.encGridParams_apply, evalGateParams, QueryGate.gateParams,
               encBlockEvalParams_apply, evalBlockParams, ch]⟩)
-  refine BoundedHalt.of_halt (U := U)
-    (show gateVecQM.halted (gateVecQM.runFrom w (.inl (pref 0)) U) = true from
-      hU.symm ▸ decide_eq_true le_rfl)
-    ?_ fun t ht => (hUbd t ht).trans (gateVec_space_le c x hj_le hi_le xv)
-  intro ch
-  rw [show gateVecQM.runFrom w (gateVecInitial params) U = .inl (pref (evalR c.size)) from hU]
-  simp only [gateVecAnswer, Sum.elim_inl, pref, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-    dite_eq_left ch.isLt, Option.getD_some, ZMod.natCast_mod]
-  simpa only [vals, ch.isLt, ↓reduceDIte] using hscalar ch
+  refine QueryMachine.BoundedHalt.map GateVecState.mk
+    (QueryMachine.BoundedHalt.of_halt (M := gateVecRawQM) (encS := encGateVecRaw)
+      (start := .inl (pref 0)) (U := U) (hU.symm ▸ decide_eq_true le_rfl)
+      (by
+        intro ch
+        rw [hU]
+        simp only [gateVecAnswer, GateVecState.raw, Sum.elim_inl, pref, List.getD_eq_getElem?_getD,
+          List.getElem?_ofFn, dite_eq_left ch.isLt, Option.getD_some, ZMod.natCast_mod]
+        simpa only [vals, ch.isLt, ↓reduceDIte] using hscalar ch)
+      fun t ht => (hUbd t ht).trans (gateVec_space_le c x hj_le hi_le xv))
+    (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) (fun _ h => h) fun _ h => h
 
 /-! ### 4. Lifting `O(√(g log g) + log |enc|)` circuit evaluation to `DSPACE(√(L log L))` -/
 
