@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 81 | 0 | 32 | 0 | 23 | **59.6%** | 54.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 127 | 4 | 75 | 0 | 94 | **43.7%** | 42.4% |
 | Lemma | 142 | 76 | 53.5% | 66 | 31 | 0 | 16 | 0 | 19 | **47.0%** | 21.8% |
-| Exercise | 440 | 115 | 26.1% | 325 | 45 | 0 | 49 | 0 | 231 | **13.8%** | 10.2% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **284** | **4** | **172** | **0** | **367** | **34.8%** | **27.7%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 46 | 0 | 48 | 0 | 231 | **14.2%** | 10.5% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **285** | **4** | **171** | **0** | **367** | **34.9%** | **27.8%** |
 
 ### Rationale for non-reusable items
 
@@ -31,7 +31,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 31 | 0 | 14 | 10 | **56.4%** |
+| Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 32 | 0 | 13 | 10 | **58.2%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 64 | 0 | 17 | 25 | **60.4%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 27 | 0 | 22 | 26 | **36.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
@@ -45,7 +45,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 
 ## Chapter 1: Boolean functions and the Fourier expansion
 
-Audited 64 items (55 formalizable, 9 not reusable): **31 covered** (56.4% of formalizable; 31 direct, 0 source corrected), 14 partial, 10 not located.
+Audited 64 items (55 formalizable, 9 not reusable): **32 covered** (58.2% of formalizable; 32 direct, 0 source corrected), 13 partial, 10 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -83,7 +83,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **31 covered** (56.4% of for
 | 1 §1.6 (BLR Test), BLR Linearity Test | Definition | 32 | **Covered.** `Cslib.BitString.blrAcceptance` and `Cslib.BitString.blrAcceptance_eq_sum_fourierCoeff_pow_three` in [Linearity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Linearity.lean), and `Cslib.PCP.HadamardTester.blrTest` in [AssignmentTester.lean](../CslibFrontier/Computability/PCP/AssignmentTester.lean). |
 | 1.30, Theorem 1.30 (BLR test soundness) | Theorem | 32 | **Covered.** `Cslib.BitString.exists_hammingDist_parityOn_le_of_le_blrAcceptance` and `Cslib.BitString.blrAcceptance_parityOn` in [Linearity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Linearity.lean). |
 | 1.31, Proposition 1.31 (Local correctability of linear functions) | Theorem | 33 | **Covered.** `Cslib.BitString.selfCorrect` and `Cslib.BitString.one_sub_two_mul_le_expect_selfCorrect` in [Hadamard.lean](../CslibFrontier/Foundations/Data/Code/Hadamard.lean). |
-| Ex. 1.1, Fourier expansions of standard functions | Exercise | 33 | **Partial.** Part (c) point indicator is `Cslib.BitString.fourierCoeff_ite_eq` in [Fourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean) and part (g) inner product mod 2 is covered by `Cslib.BitString.fourierCoeff_signVal_dotProduct_fstBits_sndBits` and `Cslib.BitString.abs_fourierCoeff_signVal_dotProduct_fstBits_sndBits` in [InnerProduct.lean](../CslibFrontier/Foundations/BooleanAnalysis/InnerProduct.lean) (registered `odonnell-inner-product-fourier-spectrum`); remaining fixed 2- and 3-bit drills (a, b, i, j) and other subparts are not formalized. |
+| Ex. 1.1, Fourier expansions of standard functions | Exercise | 33 | **Covered.** Part (c) point indicator is `Cslib.BitString.fourierCoeff_ite_eq` in [Fourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean), part (g) inner product mod 2 is in [InnerProduct.lean](../CslibFrontier/Foundations/BooleanAnalysis/InnerProduct.lean) (`odonnell-inner-product-fourier-spectrum`), part (o) odd majority (`Maj_5`, `Maj_7`) is `Cslib.BitString.fourierCoeff_signVal_majority_of_card_eq` in [MajorityFourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajorityFourier.lean), and all remaining parts (a, b, d, e, f, h, i, j, k, l, m, n, p) — including general AND/OR, point/edge/product densities, `Equ_n`/`NAE_n`/`mod_3`, `Sel`, `OXR`, `Sort_4`, Kushilevitz's hemi-icosahedron `HI`, and the complete quadratic function `CQ_n` — are in [StandardExpansions.lean](../CslibFrontier/Foundations/BooleanAnalysis/StandardExpansions.lean) (registered `odonnell-standard-fourier-expansions`). |
 | Ex. 1.2, Count of Boolean functions with 1 nonzero Fourier coefficient | Exercise | 35 | **Not reusable.** Elementary counting drill (`2 · 2^n` functions `±χ_S`) immediately derivable from Parseval's Theorem. |
 | Ex. 1.3, Odd-cardinality support implies all Fourier coefficients nonzero | Exercise | 35 | **Not located.** Clean parity-divisibility lemma on Fourier coefficients; not located in the library. |
 | Ex. 1.4, Multilinear extension expectation under independent means | Exercise | 35 | **Covered.** `Cslib.BitString.sum_meanWeight_mul_eq_sum_fourierCoeff` and `Cslib.BitString.sum_meanWeight_mul_eq_eval_multilinearExtension` in [MeanWeight.lean](../CslibFrontier/Foundations/BooleanAnalysis/MeanWeight.lean) (registered `odonnell-mean-bits-fourier-expansion`). |
@@ -92,7 +92,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **31 covered** (56.4% of for
 | Ex. 1.7, Mean and variance of random Boolean function Fourier coefficients | Exercise | 35 | **Not located.** Moments of Fourier coefficients of a uniformly random Boolean function; not located. |
 | Ex. 1.8, Boolean dual, odd and even parts | Exercise | 35 | **Partial.** `Cslib.BitString.fourierCoeff_comp_not` and `Cslib.BitString.fourierCoeff_eq_zero_of_odd_card` in [Fourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean) cover input negation and even-function vanishing on odd sets, and `Cslib.BitString.IsOdd.fourierCoeff_of_even` in [LongCode.lean](../CslibFrontier/Foundations/BooleanAnalysis/LongCode.lean) covers odd functions; named dual `f†` and parts (b), (d) are not packaged. |
 | Ex. 1.9, Real multilinear representation over {0,1} | Exercise | 35 | **Partial.** `Cslib.BitString.eq_sum_subsetMobius_smul_monomial` in [Mobius.lean](../CslibFrontier/Foundations/BooleanAnalysis/Mobius.lean) and `Cslib.BitString.exists_fourierCoeff_eq_intCast_div_two_pow_of_mem_lowDegree` in [LowDegreeGranularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/LowDegreeGranularity.lean) cover existence, uniqueness, and integer coefficients (a, c, d); part (b) explicit 0-1 formulas for Exercise 1.1 functions are not formalized. |
-| Ex. 1.10, Real Fourier degree invariance properties | Exercise | 36 | **Partial.** `Cslib.BitString.totalDegree` and `Cslib.BitString.totalDegree_signVal_comp` in [Degree.lean](../CslibFrontier/Foundations/BooleanAnalysis/Degree.lean) cover degree invariance under sign encoding; affine rescaling `deg(a + bf)` is not stated separately. |
+| Ex. 1.10, Real Fourier degree invariance properties | Exercise | 36 | **Partial.** `Cslib.BitString.totalDegree` and `Cslib.BitString.totalDegree_signVal_comp` in [Degree.lean](../CslibFrontier/Foundations/BooleanAnalysis/Degree.lean) cover degree invariance under sign encoding, and part (c) (nontrivial-degree classification of every Exercise 1.1 function) is in [StandardExpansions.lean](../CslibFrontier/Foundations/BooleanAnalysis/StandardExpansions.lean) (registered `odonnell-standard-fourier-degrees`); parts (a)–(b) (`deg(a + bf)` and `k`-junta span) are not yet formalized on `main`. |
 | Ex. 1.11, Granularity of low-degree Boolean functions | Exercise | 36 | **Partial.** Part (b) is covered and registered via `Cslib.BitString.exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree` in [LowDegreeGranularity.lean](../CslibFrontier/Foundations/BooleanAnalysis/LowDegreeGranularity.lean) (`odonnell-low-degree-granularity`); part (a) degree equality over `{0,1}` is in [Degree.lean](../CslibFrontier/Foundations/BooleanAnalysis/Degree.lean) (`Cslib.BitString.totalDegree_signVal_comp`); part (c) `L^1`/sparsity consequences not packaged. |
 | Ex. 1.12, Walsh-Hadamard matrices and fast transform | Exercise | 36 | **Not located.** Recursive Walsh-Hadamard matrix construction and fast Walsh-Hadamard transform complexity are not located. |
 | Ex. 1.13, Monotonicity of L^p norms | Exercise | 37 | **Partial.** `Cslib.lpNorm_le_lpNorm_of_exponent_le` in [LpNorm.lean](../CslibFrontier/Foundations/Analysis/LpNorm.lean) proves `‖f‖_p ≤ ‖f‖_q` for all `0 < p ≤ q < ∞` (registered `odonnell-lp-norm-monotone-in-p`), omitting the `q = ∞` extension. |
