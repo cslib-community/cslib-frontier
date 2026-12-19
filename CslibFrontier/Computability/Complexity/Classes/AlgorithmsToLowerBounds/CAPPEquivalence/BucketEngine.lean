@@ -294,7 +294,7 @@ abbrev arityBound (S : MABucketSetup) (n : ℕ) : ℕ :=
 abbrev sizeBound (S : MABucketSetup) (n : ℕ) : ℕ :=
   S.sizeConst * (n + 1) ^ S.sizeDeg
 
-@[simp, scoped grind =]
+@[simp]
 theorem maArity_delimit (S : MABucketSetup) (x y : List Bool) :
     S.maArity (delimit x ++ y) = S.randPoly.eval x.length + x.length + 1 := by
   simp only [maArity, undelimit_delimit_append]
@@ -306,19 +306,6 @@ theorem maArity_delimit_le (S : MABucketSetup) (x y : List Bool) :
   exact S.hArityBound x.length
 
 end MABucketSetup
-
-/-- Any polynomially bounded `f n` is bounded by `(m + 1) ^ d` for all `1 ≤ n` and `n + 1 ≤ m`. -/
-theorem exists_succ_pow_bound_of_polynomiallyBounded {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
-    ∃ d : ℕ, ∀ {n m : ℕ}, 1 ≤ n → n + 1 ≤ m → f n ≤ (m + 1) ^ d := by
-  obtain ⟨C, d₀, hC⟩ := polynomiallyBounded_iff_le.mp hf
-  refine ⟨C.size + d₀ + 2, fun {n m} hn hmn => (hC n).trans ?_⟩
-  have hC_le : C ≤ (n + 1) ^ C.size :=
-    (Nat.lt_size_self C).le.trans (Nat.pow_le_pow_left (by omega) _)
-  calc C * (n + 1) ^ d₀ ≤ (n + 1) ^ C.size * (n + 1) ^ d₀ := Nat.mul_le_mul_right _ hC_le
-    _ = (n + 1) ^ (C.size + d₀) := (pow_add _ _ _).symm
-    _ ≤ (m + 1) ^ (C.size + d₀ + 2) :=
-        (Nat.pow_le_pow_left (by omega) _).trans
-          (Nat.pow_le_pow_right (Nat.succ_pos m) (by omega))
 
 /-- Under `NEXP encBits ⊆ PPolyOn encBits`, construct an `MABucketSetup`. -/
 theorem exists_ma_bucket_setup_of_NEXP_subset_PPoly
@@ -352,7 +339,7 @@ private def padCircuit {σ : Signature} {q m : ℕ} (c : Circuit σ q 1) (hqm : 
     Circuit σ m 1 :=
   c.comp (Circuit.wiring σ (Fin.castLE hqm))
 
-@[local simp, local grind =]
+@[local grind =]
 private theorem size_padCircuit {σ : Signature} {q m : ℕ} (c : Circuit σ q 1) (hqm : q ≤ m) :
     (padCircuit c hqm).size = c.size := by
   simp only [padCircuit, Circuit.size_comp, Circuit.size_wiring, zero_add]
@@ -365,7 +352,7 @@ local grind_pattern depth_padCircuit_le => (padCircuit c hqm).depth
 
 private theorem fanInAtMost_padCircuit {σ : Signature} {q m K : ℕ} (c : Circuit σ q 1)
     (hqm : q ≤ m) (hfan : c.FanInAtMost K) : (padCircuit c hqm).FanInAtMost K :=
-  hfan.comp (Program.fanInAtMost_iff.2 fun k => k.elim0)
+  hfan.comp (Circuit.fanInAtMost_wiring _ _)
 
 private theorem satCount_padCircuit_div {σ : Signature} (I : Interpretation σ Bool) {q m : ℕ}
     (c : Circuit σ q 1) (hqm : q ≤ m) :
@@ -558,7 +545,6 @@ private def cmpTwo (p : Option ℚ × Option ℚ) : Bool :=
   p.1.isSome && decide (p.1.getD 1 ≤ (1 : ℚ) / 12) &&
     p.2.isSome && decide ((5 : ℚ) / 8 ≤ p.2.getD 0)
 
-@[local simp, local grind =]
 private theorem cmpTwo_eq_true_iff (o₁ o₂ : Option ℚ) :
     cmpTwo (o₁, o₂) = true ↔
       ∃ μ₁ μ₂ : ℚ, o₁ = some μ₁ ∧ o₂ = some μ₂ ∧ μ₁ ≤ 1 / 12 ∧ 5 / 8 ≤ μ₂ := by
@@ -572,7 +558,7 @@ private def checkPreTwoQuery (S : MABucketSetup) : (List Bool × List Bool) × L
       decide ((undelimit (dropDelimited cert)).length ≤ 2 ^ Nat.nthRoot r m) &&
       decide ((dropDelimited (dropDelimited cert)).length ≤ 2 ^ Nat.nthRoot r m)
 
-@[local simp, local grind =]
+@[local simp]
 private theorem checkPreTwoQuery_eq_true_iff (S : MABucketSetup) (adv x cert : List Bool) :
     checkPreTwoQuery S ((adv, x), cert) = true ↔
       (undelimit (undelimit cert)).length = S.witnessPoly.eval x.length ∧
@@ -586,22 +572,22 @@ private theorem checkPreTwoQuery_eq_true_iff (S : MABucketSetup) (adv x cert : L
 private def twoQueryCert (y G πB πO : List Bool) : List Bool :=
   delimit (delimit y ++ G) ++ (delimit πB ++ πO)
 
-@[local simp, local grind =]
+@[local simp]
 private theorem undelimit_undelimit_twoQueryCert (y G πB πO : List Bool) :
     undelimit (undelimit (twoQueryCert y G πB πO)) = y := by
   simp only [twoQueryCert, undelimit_delimit_append]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem dropDelimited_undelimit_twoQueryCert (y G πB πO : List Bool) :
     dropDelimited (undelimit (twoQueryCert y G πB πO)) = G := by
   simp only [twoQueryCert, undelimit_delimit_append, dropDelimited_delimit_append]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem undelimit_dropDelimited_twoQueryCert (y G πB πO : List Bool) :
     undelimit (dropDelimited (twoQueryCert y G πB πO)) = πB := by
   simp only [twoQueryCert, dropDelimited_delimit_append, undelimit_delimit_append]
 
-@[local simp, local grind =]
+@[local simp]
 private theorem dropDelimited_dropDelimited_twoQueryCert (y G πB πO : List Bool) :
     dropDelimited (dropDelimited (twoQueryCert y G πB πO)) = πO := by
   simp only [twoQueryCert, dropDelimited_delimit_append]
@@ -783,15 +769,6 @@ private theorem twoQuery_gap_false {q cB cO cM : ℕ} {μB μO : ℚ}
     exact div_le_div_of_nonneg_right (by exact_mod_cast hsand) (by positivity)
   linarith
 
-private theorem eventually_pow_le_two_pow_div_four {f : ℕ → ℕ} (hf : PolynomiallyBounded f)
-    (D : ℕ) : ∀ᶠ n in atTop, f n ^ D ≤ 2 ^ (n / 4) := by
-  obtain ⟨C_P, d_P, hCP⟩ := polynomiallyBounded_iff_le.mp hf
-  obtain ⟨N1, hN1⟩ := eventually_atTop.1 (PolynomiallyBounded.eventually_lt_two_pow
-    (f := fun n => (C_P * (4 * n + 4) ^ d_P) ^ D) (by fun_prop))
-  exact (eventually_ge_atTop (4 * N1 + 4)).mono fun n hn =>
-    (Nat.pow_le_pow_left ((hCP n).trans (Nat.mul_le_mul_left C_P
-      (Nat.pow_le_pow_left (by omega) d_P))) D).trans (hN1 (n / 4) (by omega)).le
-
 private noncomputable def bucketAdvice (S : MABucketSetup) (α : ℕ → List Bool)
     (Pgood : ℕ → Prop) (n : ℕ) : List Bool :=
   open Classical in
@@ -873,8 +850,9 @@ theorem MABucketSetup.false_of_rawCertPair
   let P_n (n : ℕ) : ℕ := 4 * n + 8 * S.witnessPoly.eval n + 4 * P_G n + 28
   refine S.hNoDec hchkO β hβ_ev (BigC.size + 4) <|
     ((frequently_bucket_of_frequently S.hBucketConstPos S.hBucketDegPos (P := Pgood) hfreq)
-      |>.and_eventually (hev_b.and (hβ_ev.and ((eventually_pow_le_two_pow_div_four (by fun_prop :
-        PolynomiallyBounded P_n) D).and (eventually_ge_atTop 16))))).mono
+      |>.and_eventually (hev_b.and (hβ_ev.and ((((by fun_prop :
+        PolynomiallyBounded fun n => P_n n ^ D).eventually_lt_two_pow_div (m := 4)
+          (by decide)).mono fun _ => le_of_lt).and (eventually_ge_atTop 16))))).mono
       fun n ⟨hgood_n, hbn, hβ4, hPn, hn_big⟩ x hx_len => ?_
   set m := Classical.choose hgood_n
   obtain ⟨hm_lo, hm_hi, hm_good⟩ :
