@@ -441,22 +441,45 @@ example :
   refine ⟨Hirsch.not_polynomialHirsch, Hirsch.main, Hirsch.theorem_1_2, F n, hs, hc, ?_⟩
   simpa [hfac] using hgt
 
-/-- Concrete check of `PolytopeLP.exists_of_regular` on the unit square anchored at `bottom`:
-it yields a standard-form LP with `dim = 2`, `ineqs = 2` (`2 + 2 = 4` facets), strictly positive
-right-hand side, and edge-distance bound `2 ≤ k` for every feasible pivot chain reaching `top`. -/
+/-- Concrete check of `PolytopeLP.exists_of_regular`, `dist_le_of_pivotChain`,
+`objRange_bounds_of_approx`, `gap_of_optimal_dict`, and `gap_of_dict_pair` on the unit square
+anchored at `sumObjective.low` (`bottom`). -/
 example :
-    ∃ P : Cslib.Algorithms.Lean.Simplex.PolytopeLP square isRegular bottom,
+    ∃ P : Cslib.Algorithms.Lean.Simplex.PolytopeLP square isRegular sumObjective.low,
       P.ineqs = 2 ∧ (∀ i, 0 < P.b i) ∧
-      ∀ (c : Fin square.dimension → ℚ) (k : ℕ) (D' : Cslib.Algorithms.Lean.Simplex.Dictionary _ ℚ)
-        (hch : (P.toStandardLP c).dict.PivotChain D' k) (hf : D'.Feasible),
-        P.vertexOf D' hch.equivalent hf = top → 2 ≤ k := by
-  obtain ⟨P⟩ := Cslib.Algorithms.Lean.Simplex.PolytopeLP.exists_of_regular square isRegular bottom
-  refine ⟨P, ?_, P.b_pos, fun c k D' hch hf htop => ?_⟩
+      (∀ (c : Fin square.dimension → ℚ) (k : ℕ) (D' : Cslib.Algorithms.Lean.Simplex.Dictionary _ ℚ)
+        (hch : (P.toStandardLP c).dict.PivotChain D' k),
+        P.vertexOf D' hch.equivalent (hch.feasible_right (P.toStandardLP c).dict_feasible) = top →
+          2 ≤ k) ∧
+      ∃ c : Fin square.dimension → ℚ,
+        (3 / 2 : ℝ) ≤ (P.toStandardLP c).objRange ∧ (P.toStandardLP c).objRange ≤ 5 / 2 ∧
+        (∀ D' (heq : (P.toStandardLP c).dict.Equivalent D') (hf : D'.Feasible),
+          (∀ j ∉ D'.basis, D'.objCoeff j ≤ 0) →
+            (1 / 2 : ℝ) ≤ sumObjective.gap (P.vertexOf D' heq hf) sumObjective.low) ∧
+        (∀ D₀ D₁ (heq₀ : (P.toStandardLP c).dict.Equivalent D₀) (hf₀ : D₀.Feasible)
+          (heq₁ : (P.toStandardLP c).dict.Equivalent D₁) (hf₁ : D₁.Feasible),
+          |(((D₁.objConst - D₀.objConst : ℚ) : ℝ))| - 1 / 2 ≤
+            |sumObjective.lin (P.vertexOf D₁ heq₁ hf₁).val -
+              sumObjective.lin (P.vertexOf D₀ heq₀ hf₀).val|) := by
+  obtain ⟨P⟩ :=
+    Cslib.Algorithms.Lean.Simplex.PolytopeLP.exists_of_regular square isRegular sumObjective.low
+  obtain ⟨c, hc⟩ := P.exists_rat_objective sumObjective (δ := 1 / 4) (by norm_num)
+  have hR : sumObjective.lin sumObjective.high.val - sumObjective.lin sumObjective.low.val = 2 := by
+    change sumForm 1 - sumForm 0 = 2
+    norm_num [sumForm_apply]
+  have hrg := P.objRange_bounds_of_approx hc
+  dsimp only at hrg
+  rw [hR] at hrg
+  refine ⟨P, ?_, P.b_pos, fun c' k D' hch htop => ?_, c, by linarith, by linarith,
+    fun D' heq hf hopt => P.gap_of_optimal_dict (by linarith) hc heq hf hopt,
+    fun D₀ D₁ heq₀ hf₀ heq₁ hf₁ => ?_⟩
   · have h := P.dim_add_ineqs
     rw [square_dimension, square_facetCount] at h
     omega
-  · have hdist := P.dist_le_of_pivotChain (.refl _) (P.toStandardLP c).dict_feasible hch hf
-    rw [P.vertexOf_dict, htop, dist_bottom_top] at hdist
-    exact hdist
+  · have hdist := P.dist_le_of_pivotChain (.refl _) (P.toStandardLP c').dict_feasible hch
+    rw [P.vertexOf_dict, htop] at hdist
+    exact dist_bottom_top ▸ hdist
+  · have hp := P.gap_of_dict_pair hc heq₀ hf₀ heq₁ hf₁
+    linarith
 
 end CslibFrontierTests.PolyhedraHirsch

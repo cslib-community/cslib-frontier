@@ -106,11 +106,7 @@ theorem superpolynomial_graph_diameter :
         (family n).facetCount = n) ∧
       Subpolynomial (fun n => (family n).dimension) ∧
       Superpolynomial (fun n => (faceGraph (family n).body 1).diam) := by
-  have sub : Subpolynomial (fun _ => 1) := by
-    intro eps he
-    filter_upwards [eventually_ge_atTop 1] with n hn
-    simpa using Real.one_le_rpow (show (1 : ℝ) ≤ n by exact_mod_cast hn) he.le
-  obtain ⟨F, hF, hd, hh, _⟩ := theorem_1_1 _ (fun _ => Nat.zero_lt_one) sub
+  obtain ⟨F, hF, hd, hh, _⟩ := theorem_1_1 _ (fun _ => Nat.zero_lt_one) subpolynomial_one
   exact ⟨fun n => (F n).poly, hF, hd, hh⟩
 
 /-- A single family of bounded simple rational polytopes with connected edge graphs and
