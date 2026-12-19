@@ -56,9 +56,9 @@ keyed polynomial-time pre-hash family `H`:
 
 ## Main definitions
 
-* `Cslib.Crypto.CompositeSig.CompositePK`, `CompositeSK`, `CompositeSigVal` and their
-  `dec_structure` codecs `encCompositePK`/`compositePKDecoder`,
-  `encCompositeSK`/`compositeSKDecoder`, `encCompositeSig`/`compositeSigDecoder`.
+* `Cslib.Crypto.CompositeSig.CompositePK`, `CompositeSK`, `CompositeSigVal` and their binary
+  codecs `encCompositePK`/`compositePKDecoder`, `encCompositeSK`/`compositeSKDecoder`,
+  `encCompositeSig`/`compositeSigDecoder`.
 * `Cslib.Crypto.CompositeSig.domainTagBits`, `Cslib.Crypto.CompositeSig.framedRep`: RFC 10073
   domain-tag bit framing and composite message representative.
 * `Cslib.Crypto.CompositeSig.compositeKeyGen`, `compositeSign`, `compositeVerify`,

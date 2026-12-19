@@ -41,8 +41,8 @@ counterexample proving that omitting public-key binding breaks exclusive ownersh
 * **Exclusive Ownership (`BuffCEO`, `BuffDEO`) and Message-Bound Signatures (`BuffMBS`):**
   tight loss-1 concrete and asymptotic reductions to `CollisionResistant H` (`buff_ceo_of_crhf`,
   `buff_deo_of_crhf`, `buff_mbs_of_crhf`) via explicit uniform strict PPT collision finders
-  (`ceoToCollisionFinder`, `deoToCollisionFinder`, `mbsToCollisionFinder`), plus the structural
-  implication `BuffDEO.ceo`.
+  (`ceoToCollisionFinder`, `deoToCollisionFinder`, `mbsToCollisionFinder`), plus the exact
+  CEO-to-DEO game equivalence `eval_ceoGame_eq_deoGame`.
 * **Non-Resignability in the Random Oracle Model (`BuffNRROM`):** exact concrete query-bounded
   upper bound `((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)` (`succProbability_nrRomGame_le`) via an
   `OracleComp.IdenticalUntilBad` decoupling hop and
@@ -71,8 +71,9 @@ counterexample proving that omitting public-key binding breaks exclusive ownersh
 * `Cslib.Crypto.CompositeSig.verify_sign_buff`: completeness of the BUFF composite transform.
 * `Cslib.Crypto.CompositeSig.succProbability_ceoGame_le`, `buff_ceo_of_crhf`: Conservative
   Exclusive Ownership under `CollisionResistant H`.
-* `Cslib.Crypto.CompositeSig.succProbability_deoGame_le`, `buff_deo_of_crhf`, `BuffDEO.ceo`:
-  Destructive Exclusive Ownership under `CollisionResistant H` and implication `DEO → CEO`.
+* `Cslib.Crypto.CompositeSig.succProbability_deoGame_le`, `buff_deo_of_crhf`,
+  `eval_ceoGame_eq_deoGame`: Destructive Exclusive Ownership under `CollisionResistant H` and exact
+  CEO-to-DEO game equivalence.
 * `Cslib.Crypto.CompositeSig.succProbability_mbsGame_le`, `buff_mbs_of_crhf`: malicious-key
   Message-Bound Signatures under `CollisionResistant H`.
 * `Cslib.Crypto.CompositeSig.succProbability_nrRomGame_le`, `buff_nr_rom`: Non-Resignability in
