@@ -259,6 +259,14 @@ private theorem hasSep_childMid {h : ℕ} {u v : Fin (Nat.twoTower (h + 2))}
     obtain ⟨r', hr'⟩ := (encChunks_eq_nil_or_delim h u xs₂).resolve_left hne
     exact .inr ⟨h + 1, le_rfl, r', hr'⟩
 
+private theorem append_split_of_le_length {α : Type*} {a b c d : List α}
+    (h : a ++ b = c ++ d) (hle : a.length ≤ c.length) :
+    ∃ s, c = a ++ s ∧ b = s ++ d := by
+  rcases List.append_eq_append_iff.1 h with ⟨s, hs1, hs2⟩ | ⟨s, hs1, hs2⟩
+  · exact ⟨s, hs1, hs2⟩
+  · obtain rfl : s = [] := List.eq_nil_of_length_eq_zero (by grind)
+    exact ⟨[], by simpa using hs1.symm, by simpa using hs2.symm⟩
+
 private theorem length_le_of_noDelim_append {k : ℕ} {a b c d : List CounterSym}
     (ha : NoDelim k a) (hb : b = [] ∨ ∃ b', delim (k + 1) ++ b' = b)
     (hd : d = [] ∨ ∃ d', delim (k + 1) ++ d' = d) (heq : a ++ b = c ++ d) :

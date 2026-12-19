@@ -256,15 +256,19 @@ private theorem extract_eq_middle {α : Type*} {w l m r : List α} {a b : ℕ}
   rw [h, List.extract_eq_take_drop, List.drop_zero, Nat.sub_zero, List.take_left' rfl]
 
 private theorem extract_sub_middle {α : Type*} {w l m r : List α} {a b c d : ℕ}
-    (h : w.extract a b = l ++ m ++ r) (hab : a ≤ b) (hb : b ≤ w.length)
+    (h : w.extract a b = l ++ m ++ r)
     (hc : c = a + l.length) (hd : d = a + l.length + m.length) : w.extract c d = m := by
   subst hc hd
-  have hlen := length_of_extract_eq h hb
-  simp only [List.length_append] at hlen
-  have h1 := List.extract_extract w (a := a) (b := b) (c := l.length)
-    (d := l.length + m.length) (by omega)
-  rw [h, extract_eq_middle rfl rfl rfl] at h1
-  simpa only [Nat.add_assoc] using h1.symm
+  have hlen := congrArg List.length h
+  simp only [List.extract_eq_take_drop, List.length_take, List.length_drop,
+    List.length_append] at hlen
+  by_cases hab : a ≤ b
+  · have h1 := List.extract_extract w (a := a) (b := b) (c := l.length)
+      (d := l.length + m.length) (by omega)
+    rw [h, extract_eq_middle rfl rfl rfl] at h1
+    simpa only [Nat.add_assoc] using h1.symm
+  · obtain rfl : m = [] := List.eq_nil_of_length_eq_zero (by omega)
+    simp [List.extract_eq_take_drop]
 
 private theorem extract_append_singleton_iff {α : Type*} {w l : List α} {a b : ℕ} {c : α}
     (hab : a ≤ b) (hb : b < w.length) :
@@ -399,11 +403,10 @@ private theorem extract_after_encWord_boundary {h : ℕ} {w : List CounterSym}
           w.extract q₀ ((q₀ : ℕ) + (h + 2) + 1) = header (h + 1) (u.val.testBit j.val)) := by
   have htot := length_of_extract_eq hrem hi.isLt.le
   simp only [List.length_append] at htot
-  have ha_le : a ≤ hi := by grind
-  have hq₀_le : a + (encWord h i).length ≤ hi := by omega
+  have hq₀_le : a + (encWord h i).length ≤ hi := by grind
   let q₀ : Fin w.length := ⟨a + (encWord h i).length, lt_of_le_of_lt hq₀_le hi.isLt⟩
   have hex_enc : w.extract a q₀ = encWord h i :=
-    extract_sub_middle (l := []) hrem ha_le hi.isLt.le (by grind) (by grind)
+    extract_sub_middle (l := []) hrem (by grind) (by grind)
   cases xs₂ with
   | nil =>
     simp only [encChunks, List.flatMap_nil, List.length_nil, add_zero] at htot
@@ -423,20 +426,21 @@ private theorem extract_after_encWord_boundary {h : ℕ} {w : List CounterSym}
       simpa only [header, delim, List.append_assoc, List.cons_append, List.nil_append] using
         hchunk)).1
     have hex_hb : w.extract q₀ ((q₀ : ℕ) + (h + 2) + 1) = header (h + 1) (u.val.testBit j.val) :=
-      extract_sub_middle (l := []) hchunk hq₀_le hi.isLt.le (by grind) (by grind)
+      extract_sub_middle (l := []) hchunk (by grind) (by grind)
     exact ⟨q₀, rfl, hq₀_le, hex_enc, .inr hbar, .inr ⟨j, hlt, hex_hb⟩⟩
 
 private theorem no_headerBar_in_encWord {h : ℕ} {w : List CounterSym}
     {i : Fin (Nat.twoTower (h + 1))} {a b z e : ℕ} {b' : Bool}
-    (hb_lt : b < w.length) (he_lt : e < w.length)
-    (hb_sym : w[b] = .hash ∨ w[b] = .bar) (hex : w.extract a b = encWord h i)
-    (haz : a ≤ z) (hzb : z < b) (hze : z + (h + 1 + 1) = e)
+    (hb_lt : b < w.length) (hb_sym : w[b] = .hash ∨ w[b] = .bar)
+    (hex : w.extract a b = encWord h i) (haz : a ≤ z) (hzb : z < b)
     (hex_z : w.extract z (e + 1) = header (h + 1) b') : False := by
-  have he_lt_b : e < b := by
+  have hlen := congrArg List.length hex_z
+  simp only [List.extract_eq_take_drop, List.length_take, List.length_drop, length_header] at hlen
+  have he_lt_b : z + (h + 2) < b := by
     by_contra hge
-    by_cases hbeq : b = e
+    by_cases hbeq : b = z + (h + 2)
     · have hg := congrArg (·[h + 2]?) hex_z
-      rw [List.getElem?_extract w (by omega), hze, ← hbeq,
+      rw [List.getElem?_extract w (by omega), ← hbeq,
         List.getElem?_eq_getElem hb_lt, header, List.getElem?_append_right (by grind),
         length_delim, Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hg
       rcases hb_sym with hh | hh <;> simp [hh, Ne.symm] at hg
@@ -446,8 +450,7 @@ private theorem no_headerBar_in_encWord {h : ℕ} {w : List CounterSym}
         getElem?_delim_mark (by omega) (by omega), Option.some.injEq] at hg
       rcases hb_sym with hh | hh <;> simp [hh] at hg
   have hbar_rep : w.extract z (z + (h + 2)) = delim (h + 1) :=
-    extract_sub_middle (l := []) (m := delim (h + 1)) (r := [bitSym b']) hex_z (by omega) he_lt
-      (by grind) (by grind)
+    extract_sub_middle (l := []) (m := delim (h + 1)) (r := [bitSym b']) hex_z (by grind) (by grind)
   have hsplit : w.extract a b = w.extract a z ++ delim (h + 1) ++ w.extract (z + (h + 2)) b := by
     rw [← hbar_rep, List.append_assoc,
       List.extract_append_extract w (by omega) (by omega),
@@ -498,9 +501,9 @@ private theorem isChildSpan_sound {h : ℕ} {w : List CounterSym} {u : Fin (Nat.
           ⟨⟨(q₀ : ℕ) + (h + 2), lt_trans hlt_j (xs hi).isLt⟩, u.val.testBit j.val, rfl, hex_hb⟩)
     (by
       by_contra hlt
-      rcases hqend with hq_hi | ⟨_, ⟨e, b', he_eq, hex_q⟩⟩
+      rcases hqend with hq_hi | ⟨_, ⟨_, _, _, hex_q⟩⟩
       · exact absurd (congrArg Fin.val hq_hi) (by omega)
-      · exact no_headerBar_in_encWord q₀.isLt e.isLt hwq₀ hex_pq₀ (by omega) (by omega) he_eq hex_q)
+      · exact no_headerBar_in_encWord q₀.isLt hwq₀ hex_pq₀ (by omega) (by omega) hex_q)
   exact ⟨i, hbit_p.trans hbit_eq, hq_eq ▸ hwq₀, hq_eq ▸ hex_pq₀⟩
 
 private theorem isChildSpan_complete {h : ℕ} {w : List CounterSym} {u : Fin (Nat.twoTower (h + 2))}
@@ -520,17 +523,16 @@ private theorem isChildSpan_complete {h : ℕ} {w : List CounterSym} {u : Fin (N
         (encWord h i ++ encChunks h u xs₂) := by
     rw [hex, encWord_split_at_mem hfr u, List.append_assoc]
   have htot := length_of_extract_eq hex' (xs hi).isLt.le
-  have hlo_hi : (xs lo : ℕ) + 1 ≤ xs hi := by grind
   let s : ℕ := (xs lo : ℕ) + 1 + (encChunks h u xs₁).length
   let p_nat : ℕ := s + (h + 2)
   have hp_lt_hi : p_nat < xs hi := by grind
   let p : Fin w.length := ⟨p_nat, lt_trans hp_lt_hi (xs hi).isLt⟩
   have hex_hdr : w.extract s (p_nat + 1) = header (h + 1) (u.val.testBit i.val) :=
-    extract_sub_middle hex' hlo_hi (xs hi).isLt.le (by grind) (by grind)
+    extract_sub_middle hex' (by grind) (by grind)
   have hrem_eq : w.extract (p_nat + 1) (xs hi) = encWord h i ++ encChunks h u xs₂ :=
     extract_sub_middle (l := encChunks h u xs₁ ++ header (h + 1) (u.val.testBit i.val))
       (m := encWord h i ++ encChunks h u xs₂) (r := []) (by simpa using hex')
-      hlo_hi (xs hi).isLt.le (by grind) (by grind)
+      (by grind) (by grind)
   obtain ⟨q, hq_val, hq_le_hi, hex_enc, hwq, hbd⟩ := extract_after_encWord_boundary hhi hrem_eq
   have hwp : w[p] = bitSym (u.val.testBit i.val) :=
     ((extract_append_singleton_iff (by grind) p.isLt).1 hex_hdr).2
@@ -545,8 +547,8 @@ private theorem isChildSpan_complete {h : ℕ} {w : List CounterSym} {u : Fin (N
     · exact .inl hqi
     · exact .inr ⟨by omega,
         ⟨⟨(q : ℕ) + (h + 2), lt_trans hlt_j (xs hi).isLt⟩, u.val.testBit j.val, rfl, hex_hb⟩⟩
-  · intro z ⟨hpz, hzq⟩ ⟨e, b', he_eq, hex_z⟩
-    exact no_headerBar_in_encWord q.isLt e.isLt hwq hex_enc (by grind) hzq he_eq hex_z
+  · intro z ⟨hpz, hzq⟩ ⟨_, _, _, hex_z⟩
+    exact no_headerBar_in_encWord q.isLt hwq hex_enc (by grind) hzq hex_z
 
 /-! ### Exact `eqFO` and `foCounterSentence` semantics and state bounds -/
 

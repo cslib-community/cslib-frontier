@@ -67,8 +67,8 @@ theorem header_split_bar_eq_nil {r : ℕ} {b : Bool} {l t : List CounterSym}
   exact getElem?_header_ne_bar (List.length_pos_of_ne_nil hne)
     (by rw [h, List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero])
 
-/-- A run of `n` marks followed by a bit cannot match a prefix of `m > n` marks. -/
-theorem replicate_mark_bit_ne_replicate_mark {n m : ℕ} {b : Bool} {r₁ r₂ : List CounterSym}
+private theorem replicate_mark_bit_ne_replicate_mark {n m : ℕ} {b : Bool}
+    {r₁ r₂ : List CounterSym}
     (heq : List.replicate n .mark ++ bitSym b :: r₁ = List.replicate m .mark ++ r₂)
     (hnm : n < m) : False := by
   have h := congrArg (·[n]?) heq
@@ -90,15 +90,6 @@ theorem split_append_cons {α : Type*} {A B l r : List α} {x : α} (h : A ++ B 
     · exact .inr ⟨[], by simp, by simpa using hc.symm⟩
     · rcases List.cons.inj (by simpa only [List.cons_append] using hc) with ⟨rfl, rfl⟩
       exact .inl ⟨t, rfl, rfl⟩
-
-/-- Splitting `a ++ b = c ++ d` when `a.length ≤ c.length`. -/
-theorem append_split_of_le_length {α : Type*} {a b c d : List α}
-    (h : a ++ b = c ++ d) (hle : a.length ≤ c.length) :
-    ∃ s, c = a ++ s ∧ b = s ++ d := by
-  rcases List.append_eq_append_iff.1 h with ⟨s, hs1, hs2⟩ | ⟨s, hs1, hs2⟩
-  · exact ⟨s, hs1, hs2⟩
-  · obtain rfl : s = [] := List.eq_nil_of_length_eq_zero (by grind)
-    exact ⟨[], by simpa using hs1.symm, by simpa using hs2.symm⟩
 
 /-- Concatenation of level-`(k + 1)` chunks for a list of addresses `xs`. -/
 @[expose] def encChunks (k : ℕ) (x : Fin (Nat.twoTower (k + 2)))
