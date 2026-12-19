@@ -31,9 +31,10 @@ register_result "saddle-point-bound" where
     Cslib.Combinatorics.Analytic.saddlePoint_bound,
     Cslib.Combinatorics.Analytic.saddlePoint_bound_sInf
   ]
-  review := .recorded
-  reviewNote := "Locator verified against the CUP 2009 printed text (Section IV.3 p. 246); \
-    independent source review pending."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (not human review) passed in \
+    https://github.com/cslib-community/cslib-frontier/pull/18201#issuecomment-7865794470 \
+    (Flajolet & Sedgewick, CUP 2009, Section IV.3, Proposition IV.1 Eq. (19), p. 246)."
   scope := "For any nonnegative real sequence `a : ℕ → ℝ` (`∀ k, 0 ≤ a k`) whose complex scalar \
     power series represents `f` on `Metric.eball 0 R` (`0 < R ≤ ∞`), `saddlePoint_bound` proves \
     `a n ≤ (f r).re / r ^ n` for every `0 < r` with `ENNReal.ofReal r < R`, and \
@@ -60,9 +61,11 @@ register_result "hayman-saddle-point-theorem" where
   corollaries := [
     Cslib.Combinatorics.Analytic.inv_factorial_isEquivalent
   ]
-  review := .recorded
-  reviewNote := "Locators verified against the CUP 2009 printed text (Section VIII.5.1, \
-    pp. 564–566, and Section VIII.3, pp. 555–557); independent source review pending."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (not human review) passed in \
+    https://github.com/cslib-community/cslib-frontier/pull/18201#issuecomment-7865794470 \
+    (Flajolet & Sedgewick, CUP 2009, Section VIII.5.1 pp. 564–566 and Section VIII.3 \
+    pp. 555–557)."
   scope := "Formalizes Hayman admissibility (`IsHaymanAdmissibleWith` / `HaymanAdmissible`) for \
     complex functions analytic on `Metric.eball 0 ρ` (`0 < ρ ≤ ∞`), real and strictly positive \
     on `(R₀, ρ)`, satisfying the capture (`H1`), uniform locality (`H2`), and uniform decay \
@@ -95,9 +98,11 @@ register_result "involution-saddle-point-asymptotics" where
     Cslib.Combinatorics.Analytic.hasFPowerSeriesOnBall_involutionEGF,
     Cslib.Combinatorics.Analytic.involutionCount_isEquivalent
   ]
-  review := .recorded
-  reviewNote := "Locators verified against the CUP 2009 printed text (Section II.4.1 p. 122, \
-    Section VIII.4 pp. 558–560, and Section VIII.5.1 p. 565); independent source review pending."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (not human review) passed in \
+    https://github.com/cslib-community/cslib-frontier/pull/18201#issuecomment-7865794470 \
+    (Flajolet & Sedgewick, CUP 2009, Section II.4.1 p. 122, Section VIII.4 pp. 558–560, and \
+    Section VIII.5.1 p. 565)."
   scope := "Defines `involutionCount n` as the cardinality of `{σ : Equiv.Perm (Fin n) // \
     σ * σ = 1}`, proves the combinatorial recurrence `I_{n+2} = I_{n+1} + (n + 1) I_n` and \
     derives the exact Taylor expansion `exp (z + z^2 / 2) = ∑ (I_n / n!) z^n` \
