@@ -38,7 +38,7 @@ open scoped NNReal
 /-- Hardwiring a framed prefix `u` and suffix `w` around `ℓ` input bits (`delimit (u ++ y) ++ w`)
 adds at most two De Morgan gates compared to the slice at length
 `2 * (u.length + ℓ) + 1 + w.length`. -/
-private theorem complexity_slice_hardwire_delimit_le (L : Language Bool) (u w : List Bool) {ℓ : ℕ}
+theorem complexity_slice_hardwire_delimit_le (L : Language Bool) (u w : List Bool) {ℓ : ℕ}
     {g : BitString ℓ → Bool}
     (hg : ∀ y : BitString ℓ, g y = true ↔ Cslib.Encoding.delimit (u ++ List.ofFn y) ++ w ∈ L) :
     complexity Boolean.interpretation (single g) ≤

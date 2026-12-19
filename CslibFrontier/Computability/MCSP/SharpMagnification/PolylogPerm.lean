@@ -29,7 +29,9 @@ namespace Cslib.MCSP.SharpMagnification
 open Cslib.Crypto.LubyRackoff Cslib.Probability Finset
 open scoped Cslib.Probability.PMF
 
-private theorem tuple_event_prob {D ι : Type} [Fintype ι] [Nonempty ι]
+/-- Rewrites an event on the image of a subset `S` under a random permutation family `π` as the
+outer measure of an ordered-tuple event on `Fin S.card ↪ D`. -/
+theorem tuple_event_prob {D ι : Type} [Fintype ι] [Nonempty ι]
     {n : ℕ} (e : Fin n ≃ D) (S : Finset (Fin n)) (P : Finset (Fin n) → Prop)
     [DecidablePred P] (π : ι → Equiv.Perm D) :
     let x := (S.orderEmbOfFin rfl).toEmbedding.trans e.toEmbedding
