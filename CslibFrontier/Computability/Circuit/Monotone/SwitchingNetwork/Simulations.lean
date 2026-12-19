@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Monotone.DepthHierarchy
 public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.Basic
 
+import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Computability.Circuit.Balanced
 import CslibFrontier.Computability.Circuit.Iteration
 import CslibFrontier.Computability.Circuit.Monotone.Clique.Essential
@@ -100,24 +101,20 @@ private theorem addCases_preserved_of_bridges {n : ℕ} {N₀ N₁ : MonotoneSwi
           N₁.edges.map (MonotoneSwitchingEdge.mapFin (Fin.natAdd N₀.size)) ++ bridges⟩ x)
       a b) :
     Fin.addCases P₀ P₁ a → Fin.addCases P₀ P₁ b := by
-  intro ha₀
-  induction hab with
-  | refl => exact ha₀
-  | tail _ hstep hu =>
-    rcases hstep with ⟨e, he, huv, ha⟩
-    simp only [List.mem_append, List.mem_map] at he
-    rcases he with (⟨e₀, he₀, rfl⟩ | ⟨e₁, he₁, rfl⟩) | hebr
-    · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-        simp only [MonotoneSwitchingEdge.mapFin, Fin.addCases_left] at hu ⊢
-      · exact hP₀ _ _ hu ⟨e₀, he₀, Or.inl ⟨rfl, rfl⟩, ha⟩
-      · exact hP₀ _ _ hu ⟨e₀, he₀, Or.inr ⟨rfl, rfl⟩, ha⟩
-    · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-        simp only [MonotoneSwitchingEdge.mapFin, Fin.addCases_right] at hu ⊢
-      · exact hP₁ _ _ hu ⟨e₁, he₁, Or.inl ⟨rfl, rfl⟩, ha⟩
-      · exact hP₁ _ _ hu ⟨e₁, he₁, Or.inr ⟨rfl, rfl⟩, ha⟩
-    · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact (hbr e hebr ha).1 hu
-      · exact (hbr e hebr ha).2 hu
+  refine (Relation.preserves_reflTransGen_iff.2 fun _ _ ⟨e, he, huv, ha⟩ hu => ?_) hab
+  simp only [List.mem_append, List.mem_map] at he
+  rcases he with (⟨e₀, he₀, rfl⟩ | ⟨e₁, he₁, rfl⟩) | hebr
+  · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      simp only [MonotoneSwitchingEdge.mapFin, Fin.addCases_left] at hu ⊢
+    · exact hP₀ _ _ hu ⟨e₀, he₀, Or.inl ⟨rfl, rfl⟩, ha⟩
+    · exact hP₀ _ _ hu ⟨e₀, he₀, Or.inr ⟨rfl, rfl⟩, ha⟩
+  · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      simp only [MonotoneSwitchingEdge.mapFin, Fin.addCases_right] at hu ⊢
+    · exact hP₁ _ _ hu ⟨e₁, he₁, Or.inl ⟨rfl, rfl⟩, ha⟩
+    · exact hP₁ _ _ hu ⟨e₁, he₁, Or.inr ⟨rfl, rfl⟩, ha⟩
+  · rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact (hbr e hebr ha).1 hu
+    · exact (hbr e hebr ha).2 hu
 
 /-- Series composition of `N₀` and `N₁` on disjoint vertex blocks (`N₀.size + N₁.size`), joining
 `N₀.target` to `N₁.start` by a free rectifier edge. -/

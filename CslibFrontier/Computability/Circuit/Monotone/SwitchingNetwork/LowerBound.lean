@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
+import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.DualWitness
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import Mathlib.Algebra.Order.Chebyshev
@@ -154,16 +155,14 @@ private theorem dirDistStConnectivity_cutBit {r m N k : ℕ} (hN : 2 + nDual r *
   have hn : 0 < N := by omega
   rw [Bool.eq_false_iff, ne_eq]
   intro h
-  have hfin : ∀ v, Relation.ReflTransGen (dirAdj (cutBit hN C)) ⟨0, hn⟩ v →
-      cutColor hN C v = false := fun v hreach => by
-    induction hreach with
-    | refl => exact cutColor_zero hN C
-    | @tail b c _ hab ih =>
-      have hadj : cutColor hN C b = true ∨ cutColor hN C c = false := by
-        simpa [dirAdj, cutBit] using hab
-      grind
-  have hlast := hfin ⟨N - 1, by omega⟩
+  have hpres : Relation.Preserves (dirAdj (cutBit hN C)) (fun v => cutColor hN C v = false) := by
+    intro b c hab hb
+    have hadj : cutColor hN C b = true ∨ cutColor hN C c = false := by
+      simpa [dirAdj, cutBit] using hab
+    grind
+  have hlast := (Relation.preserves_reflTransGen_iff.2 hpres)
     ((dirStConnectivity_eq_true hn _).1 (dirDistStConnectivity_imp_dirStConnectivity h))
+    (cutColor_zero hN C)
   simp [cutColor_last] at hlast
 
 /-! ### Path fibers, Fourier decomposition, and averaging -/

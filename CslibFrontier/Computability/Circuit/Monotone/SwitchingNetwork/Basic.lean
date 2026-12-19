@@ -12,6 +12,7 @@ public import Cslib.Foundations.Data.BitString
 public import Cslib.Foundations.Data.Nat.PolynomialBound
 public import Cslib.Computability.Languages.Slice
 
+import Cslib.Foundations.Relation.RelatesInSteps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
@@ -123,32 +124,11 @@ private theorem reflTransGen_mono_iff {α : Type*} {r₁ r₂ : α → α → Pr
   ⟨Relation.ReflTransGen.mono (fun _ _ hh => (h _ _).1 hh) _ _,
    Relation.ReflTransGen.mono (fun _ _ hh => (h _ _).2 hh) _ _⟩
 
-private def IsPath {V : Type*} (R : V → V → Prop) : V → List V → V → Prop
-  | u, [], v => u = v
-  | u, w :: ws, v => R u w ∧ IsPath R w ws v
-
-private theorem IsPath.suffix_of_mem {V : Type*} {R : V → V → Prop} {u x v : V}
-    {xs : List V} (hp : IsPath R x xs v) (hnod : (x :: xs).Nodup) (hu : u ∈ x :: xs) :
-    ∃ ys : List V, IsPath R u ys v ∧ (u :: ys).Nodup := by
-  induction xs generalizing x with
-  | nil => exact ⟨[], (List.mem_singleton.1 hu) ▸ hp, List.nodup_singleton u⟩
-  | cons y ys ih =>
-    rcases List.mem_cons.1 hu with rfl | hu'
-    · exact ⟨y :: ys, hp, hnod⟩
-    · exact ih hp.2 hnod.of_cons hu'
-
-private theorem IsPath.to_fin_reach {V : Type*} {R : V → V → Prop} {u v : V} (l : List V)
-    (hl : IsPath R u l v) :
-    (u :: l).get (Fin.last l.length) = v ∧
-    (∀ q : Fin l.length, R ((u :: l).get q.castSucc) ((u :: l).get q.succ)) ∧
-    reachIn R l.length u v := by
-  induction l generalizing u with
-  | nil => exact ⟨hl, fun q => q.elim0, hl⟩
-  | cons w ws ih =>
-    obtain ⟨hlast, hstep, hreach⟩ := ih hl.2
-    refine ⟨hlast, fun q => Fin.cases hl.1 hstep q, ?_⟩
-    rw [List.length_cons, show ws.length + 1 = 1 + ws.length by omega, reachIn_add]
-    exact ⟨w, ⟨u, rfl, Or.inr hl.1⟩, hreach⟩
+private theorem relatesInSteps_imp_reachIn {V : Type*} {R : V → V → Prop} {k : ℕ} {u v : V}
+    (h : Relation.RelatesInSteps R u v k) : reachIn R k u v := by
+  induction h with
+  | refl => rfl
+  | tail _ _ _ _ hstep ih => exact ⟨_, ih, Or.inr hstep⟩
 
 /-- Every reflexive-transitive walk contains a simple (vertex-injective) finite path. -/
 theorem exists_injective_reachIn_of_reflTransGen {V : Type*} {R : V → V → Prop}
@@ -156,26 +136,16 @@ theorem exists_injective_reachIn_of_reflTransGen {V : Type*} {R : V → V → Pr
     ∃ (M : ℕ) (fp : Fin (M + 1) → V), Function.Injective fp ∧
       fp 0 = u ∧ fp (Fin.last M) = v ∧
       (∀ q : Fin M, R (fp q.castSucc) (fp q.succ)) ∧ reachIn R M u v := by
-  classical
-  have hex : ∃ l : List V, IsPath R u l v := by
-    induction h using Relation.ReflTransGen.head_induction_on with
-    | refl => exact ⟨[], rfl⟩
-    | head hxy _ ih =>
-      obtain ⟨l, hl⟩ := ih
-      exact ⟨_ :: l, hxy, hl⟩
-  have hnod_ex : ∃ l : List V, IsPath R u l v ∧ (u :: l).Nodup := by
-    clear h
-    obtain ⟨l, hl⟩ := hex
-    induction l generalizing u with
-    | nil => exact ⟨[], hl, List.nodup_singleton u⟩
-    | cons w ws ih =>
-      obtain ⟨ws', hws', hnod⟩ := ih hl.2
-      by_cases hu : u ∈ w :: ws'
-      · exact hws'.suffix_of_mem hnod hu
-      · exact ⟨w :: ws', ⟨hl.1, hws'⟩, List.nodup_cons.2 ⟨hu, hnod⟩⟩
-  obtain ⟨l, hl, hnod⟩ := hnod_ex
-  obtain ⟨hlast, hstep, hreach⟩ := hl.to_fin_reach
-  exact ⟨l.length, (u :: l).get, List.nodup_iff_injective_get.1 hnod, rfl, hlast, hstep, hreach⟩
+  obtain ⟨n₀, hn₀⟩ := h.relatesInSteps
+  obtain ⟨chain₀, hc₀, -⟩ := hn₀.exists_isChainFromTo
+  obtain ⟨chain, hc, hnod⟩ := hc₀.exists_nodup
+  obtain ⟨M, hlen⟩ : ∃ M, chain.length = M + 1 :=
+    ⟨chain.length - 1, (Nat.sub_add_cancel hc.length_pos).symm⟩
+  exact ⟨M, fun i => chain[i.val]'(by omega),
+    (List.nodup_iff_injective_getElem.1 hnod).comp (Fin.cast_injective hlen.symm),
+    hc.getElem_zero, by simpa [hlen] using hc.getElem_length_sub_one,
+    fun q => hc.isChain.getElem q.val (by omega),
+    relatesInSteps_imp_reachIn (hc.relatesInSteps hlen)⟩
 
 /-- On `Fin m`, `m`-step reachability coincides with reflexive-transitive reachability. -/
 @[scoped grind =]
