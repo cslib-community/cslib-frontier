@@ -158,13 +158,19 @@ example {d : ℕ} (v : EuclideanSpace ℝ (Fin d)) :
 
 example :
     ExecutesSlice (M := real) (r := 1) 0 [.halt 0] (.initList (.inl 0) []) [] 1 ∧
-      ¬ ExecutesSlice (M := real) (r := 1) 0 [.halt 0] (.initList (.inl 1) []) [] 1 := by
+      Executes (M := real) (r := 1) 0 [.halt 0] (.initList (.inr 0) []) (.inr 0) 1 ∧
+      ¬ ExecutesSlice (M := real) (r := 1) 0 [.halt 0] (.initList (.inr 0) []) [] 1 := by
   constructor
   · exact executesSlice_of_runs (ptr := 0) (.refl _) rfl (by decide) (by decide)
       (by simp [OutputsSlice]) (by simp)
-  · intro h
-    obtain ⟨_, hv⟩ := h.executes
-    exact not_executes_of_fault rfl hv
+  · let s : State real 1 := .initList (.inr 0) []
+    have hhalt : Executes (M := real) 0 [.halt 0] s (.inr 0) 1 := .halt rfl
+    refine ⟨hhalt, ?_⟩
+    rintro ⟨t, m, v, ptr, hr, hh, hn, haddr, _, _⟩
+    have hv : Executes (M := real) 0 [.halt 0] s v 1 := ⟨t, m, hr, hh, hn⟩
+    rw [(hv.unique hhalt).1] at haddr
+    change none = some ptr at haddr
+    cases haddr
 
 example (l : List (ℝ × ℝ)) (i : ℕ) :
     (State.initList (M := real) (r := 3) (.inl 0) (points.encode l)).data.mem i =
