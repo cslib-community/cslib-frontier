@@ -320,15 +320,12 @@ private theorem not_isCarmichael_of_lt_561 {n : ℕ} (hnlt : n < 561) (hc : IsCa
         have hpq := hsorted.1 q (by simp)
         have hqr := hsorted.2.1 r (by simp)
         have hrs := hsorted.2.2.1 s (by simp)
-        obtain ⟨hsp, _, hs_odd, _⟩ := hmem_l s (by simp)
         have hq2 := Nat.odd_iff.mp hq_odd
         have hr2 := Nat.odd_iff.mp hr_odd
-        have hs2 := Nat.odd_iff.mp hs_odd
-        have hs9 : s ≠ 9 := fun h => (by decide : ¬ Nat.Prime 9) (h ▸ hsp)
         have ht1 : 1 ≤ tail.prod := Nat.pos_of_ne_zero <| List.prod_ne_zero fun h0 =>
           (hmem_l 0 (by simp [h0])).1.ne_zero rfl
         simp only [List.prod_cons] at hprod
-        have : 3 * (5 * (7 * (11 * 1))) ≤ p * (q * (r * (s * tail.prod))) :=
+        have : 3 * (5 * (7 * (8 * 1))) ≤ p * (q * (r * (s * tail.prod))) :=
           Nat.mul_le_mul hp3 (Nat.mul_le_mul (by omega)
             (Nat.mul_le_mul (by omega) (Nat.mul_le_mul (by omega) ht1)))
         omega

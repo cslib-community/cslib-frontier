@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.ModEq
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.NumberTheory.Padics.PadicVal.Basic
 
+import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
@@ -279,15 +280,8 @@ private theorem card_powerset_filter_odd {s : Finset ℕ} (hs : s.Nonempty) :
 private theorem multiplicity_finset_prod {ι : Type*} (p : ℕ) (hp : p.Prime)
     (s : Finset ι) (f : ι → ℕ) (hf : ∀ i ∈ s, f i ≠ 0) :
     multiplicity p (∏ i ∈ s, f i) = ∑ i ∈ s, multiplicity p (f i) := by
-  classical
-  have : Fact p.Prime := ⟨hp⟩
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.prod_insert ha, Finset.sum_insert ha,
-      Nat.multiplicity_mul (hf a (Finset.mem_insert_self a s))
-        (Finset.prod_ne_zero_iff.mpr fun i hi => hf i (Finset.mem_insert_of_mem hi)),
-      ih fun i hi => hf i (Finset.mem_insert_of_mem hi)]
+  simp only [← Nat.factorization_def _ hp]
+  exact Nat.factorization_prod_apply hf
 
 private theorem two_pow_le_totient {m : ℕ} (hm : 2 ≤ m) :
     2 ^ (m.primeFactors.card - 1) ≤ m.totient := by
@@ -378,17 +372,6 @@ private theorem phiNum_phiDen_reduce_prime_pow {a b n P r m : ℕ}
       pow_mul, pow_mul]
   exact ⟨hred _, hred _⟩
 
-private theorem le_two_pow_sub_two {k : ℕ} (hk : 5 ≤ k) : k ≤ 2 ^ (k - 2) := by
-  induction k with
-  | zero => omega
-  | succ k ih =>
-    by_cases hk4 : k = 4
-    · subst hk4
-      decide
-    · have := ih (by omega)
-      rw [show k + 1 - 2 = (k - 2) + 1 by omega, pow_succ]
-      omega
-
 private theorem prime_mul_sub_lt_pow_sub_pow {A B P : ℕ} (hB : 1 ≤ B) (hBA : B < A)
     (hP : P.Prime) (hcase : P = 2 → 4 ≤ A) :
     P * (A - B) < A ^ P - B ^ P := by
@@ -422,13 +405,8 @@ private theorem prime_mul_sub_lt_pow_sub_pow {A B P : ℕ} (hB : 1 ≤ B) (hBA :
     have hgeom : (∑ i ∈ Finset.range P, (2 : ℤ) ^ i) = (2 : ℤ) ^ P - 1 := by
       linarith [geom_sum_mul (2 : ℤ) P]
     have h2P : P + 1 < 2 ^ P := by
-      by_cases hP5 : 5 ≤ P
-      · have := le_two_pow_sub_two hP5
-        have hpow : 2 ^ P = 4 * 2 ^ (P - 2) := by
-          conv_lhs => rw [show P = P - 2 + 2 by omega, pow_add]
-          ring
-        omega
-      · rcases (by omega : P = 3 ∨ P = 4) with rfl | rfl <;> decide
+      have := Nat.two_mul_lt_two_pow hP3
+      omega
     have h2PZ : (P : ℤ) + 1 < (2 : ℤ) ^ P := by exact_mod_cast h2P
     linarith
 
@@ -525,7 +503,9 @@ private theorem maxPrimeFac_le_pow_excess {a b n P r m : ℕ} (hb : 1 ≤ b) (hb
           _ = (P - 1) * m.totient := by rw [show P - 2 + 1 = P - 1 by omega]
       have h4 : P - 2 ≤ (P - 2) * m.totient := Nat.le_mul_of_pos_right _ h2
       omega
-    exact le_trans (le_two_pow_sub_two hP5)
+    have hP_le : P ≤ 2 ^ (P - 2) :=
+      (Nat.sub_add_cancel (by omega : 2 ≤ P)) ▸ Nat.add_two_le_two_pow (by omega : 2 ≤ P - 2)
+    exact le_trans hP_le
       (le_trans (Nat.pow_le_pow_right (by decide) hE_ge) (Nat.pow_le_pow_left hA2 _))
   · have hP_eq3 : P = 3 := by
       have := hP_prime.eq_two_or_odd
