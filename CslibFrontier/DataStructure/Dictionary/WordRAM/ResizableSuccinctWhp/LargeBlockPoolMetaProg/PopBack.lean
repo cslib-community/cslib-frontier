@@ -688,8 +688,8 @@ private theorem popTop_read_aux {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolS
   refine ⟨fun _ => mk _ _ le_rfl (Or.inl hcv.blkTag_top)
       (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.mod_lt bp.nSide hcv.K_pos)),
     fun hr0 => ?_⟩
-  obtain ⟨hBf, ht0, _, _⟩ := hbal.rem_zero_top_block hn hr0
-  exact ⟨hBf, hK ▸ mk _ _ (by lia) (Or.inl ht0) (Nat.sub_lt hcv.K_pos Nat.one_pos)⟩
+  have htop := hbal.rem_zero_top_block hn hr0
+  exact ⟨htop.1, hK ▸ mk _ _ (Nat.sub_le ..) (Or.inl htop.2.1) (Nat.sub_lt hcv.K_pos Nat.one_pos)⟩
 
 private theorem prepPop_read_t2_ft {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)

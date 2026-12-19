@@ -16,7 +16,6 @@ import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -860,13 +859,13 @@ theorem rawPostAppendMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout} {bp
     Memory.FramedTriple w s₀ (rawPostAppendMetaProg (L, b)) 60 L.footprint fun _ t =>
       Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧
       BlockPoolRep L (bp.rawPostAppend b) t.mem ∧ L.BktMetaOtherFrame s₀.mem t.mem := by
-  obtain ⟨hr, ht⟩ := hbal.rawAppend_bounds (hrep.M_eq ▸ hb)
-  have hrb_lt : bp.r b + 1 < 2 ^ L.ptrBits :=
-    hr.trans_le ((hrep.K_eq ▸ by
-      nlinarith [hval.hM] : 6 * bp.K ≤ 8 * L.M * L.K).trans hval.htailCap)
+  have hcf := hbal.rawAppend_bounds (hrep.M_eq ▸ hb)
+  have hrb_lt : bp.r b + 1 < 2 ^ L.ptrBits := by
+    obtain ⟨_, _, h6K, _⟩ := ptr_bounds hval
+    exact hcf.1.trans_le (hrep.K_eq ▸ h6K)
   have c12 := rawAppend_write3_abs hval hwf hfr hb
     (Nat.mod_lt (bp.head b + bp.r b) (Nat.mul_pos (by decide) hval.K_pos))
-    (hrep.M_eq ▸ hrep.K_eq ▸ ht) hn_fit hrb_lt
+    (hrep.M_eq ▸ hrep.K_eq ▸ hcf.2) hn_fit hrb_lt
   unfold rawPostAppendMetaProg rawPostAppendReadProg
   simp only [bind_assoc, pure_bind]
   refine (rawPostAppend_reads_ft hval hfr hrep hbal.core hb
@@ -963,9 +962,9 @@ private theorem rawPostAppend_realize_pre {w b : ℕ} {L : BlockPoolLayout} {bp 
   rw [hK] at hcf
   have h_bf2 : readPacked L.blkBase L.ptrBits L.w s.mem (4 * bp.bFull + 2) = bp.blkMeta2 bp.bFull :=
     hrep.blkMeta2 bp.bFull le_rfl
-  have hKM : 6 * L.K ≤ 8 * L.M * L.K := by nlinarith [hval.hM]
+  obtain ⟨_, _, h6K, _⟩ := ptr_bounds hval
   exact ⟨h_bf2, hrep.bkt_r b hb, hrep.bkt_head b hb, hrep.hdr_nSide,
-    hcf.1.trans_le (hKM.trans hval.htailCap), by omega, hrep.M_eq ▸ hcf.2,
+    hcf.1.trans_le h6K, by omega, hrep.M_eq ▸ hcf.2,
     Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos)⟩
 
 private theorem clientState_rawPostAppendRead (L : BlockPoolLayout) (b : ℕ) (s : Memory.State) :
