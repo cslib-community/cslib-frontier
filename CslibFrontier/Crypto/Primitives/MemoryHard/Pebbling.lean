@@ -402,19 +402,26 @@ theorem exists_blackPebbleGame_mTr_of_isValidParallelPebbling [DecidableEq V] {G
     obtain ⟨ms₂, hms₂⟩ := (hP m (by omega)).exists_blackPebbleGame_mTr (hs m (by omega))
     exact ⟨ms₁ ++ ms₂, LTS.MTr.comp _ hms₁ hms₂⟩
 
-/-- On a finite digraph, a vertex is sequentially black-pebblable (for some pebble budget) if and
-only if it admits a valid parallel pebbling. -/
-theorem exists_blackPebblable_iff_exists_validParallelPebbling [DecidableEq V] [Finite V]
+/-- On any digraph, a vertex is sequentially black-pebblable (for some pebble budget) if and only
+if it admits a valid parallel pebbling. -/
+theorem exists_blackPebblable_iff_exists_validParallelPebbling [DecidableEq V]
     {G : Digraph V} {v : V} :
     (∃ s, BlackPebblable G s v) ↔ ∃ P, ValidParallelPebbling G {v} P := by
-  have : Fintype V := Fintype.ofFinite V
   constructor
   · rintro ⟨s, hs⟩
     exact exists_validParallelPebbling_singleton_of_blackPebblable hs
   · rintro ⟨P, hPvalid, hPfin⟩
+    have hcard : ∀ k ≤ P.length, (pebbleConfig P k).card ≤ pebblingCMC P := fun k hk => by
+      cases k with
+      | zero => simp
+      | succ m => exact card_pebbleConfig_le_pebblingCMC P (Nat.succ_pos m) hk
     obtain ⟨ms, hms⟩ := exists_blackPebbleGame_mTr_of_isValidParallelPebbling
-      (s := Fintype.card V) hPvalid (fun _ _ => Finset.card_le_univ _)
-    exact ⟨Fintype.card V, ms, finalConfig P, hms, Finset.singleton_subset_iff.mp hPfin⟩
+      (s := 2 * pebblingCMC P) hPvalid fun t ht => by
+        have h1 := Finset.card_union_le (pebbleConfig P t) (pebbleConfig P (t + 1))
+        have h2 := hcard t (le_of_lt ht)
+        have h3 := hcard (t + 1) ht
+        omega
+    exact ⟨2 * pebblingCMC P, ms, finalConfig P, hms, Finset.singleton_subset_iff.mp hPfin⟩
 
 /-! ## Existence of parallel pebblings on finite DAGs -/
 

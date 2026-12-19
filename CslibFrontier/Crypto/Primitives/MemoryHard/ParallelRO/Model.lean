@@ -353,6 +353,11 @@ noncomputable def honestEvaluator (G : OrderedDAG V) (T : Finset V) (w : ℕ)
           exact hP.2 v.property
         finMap ⟨v.val, hmem⟩ }
 
+/-- The honest evaluator runs for `P.length` parallel rounds. -/
+@[simp] theorem honestEvaluator_rounds (G : OrderedDAG V) (T : Finset V) (w : ℕ)
+    (P : ParallelPebbleSeq V) (hP : ValidParallelPebbling G.toDigraph T P) :
+    (honestEvaluator G T w P hP).rounds = P.length := by rfl
+
 /-- The honest evaluator uses exactly `pebblingCMC P * w` cumulative bits of state. -/
 theorem honestEvaluator_cumulativeState (G : OrderedDAG V) (T : Finset V) (w : ℕ)
     (P : ParallelPebbleSeq V) (hP : ValidParallelPebbling G.toDigraph T P) :

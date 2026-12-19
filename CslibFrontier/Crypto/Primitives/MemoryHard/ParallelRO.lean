@@ -45,6 +45,7 @@ per-round pebble counts, yielding explicit `ℝ`-valued upper bounds on `Pr[eval
 * `Cslib.Crypto.MemoryHard.prom_cumulativeState_tradeoff`,
   `Cslib.Crypto.MemoryHard.prom_evalGame_prob_le`,
   `Cslib.Crypto.MemoryHard.prom_evalGame_prob_le_of_depthRobust`,
+  `Cslib.Crypto.MemoryHard.randomizedEvalGame_prob_eq`,
   `Cslib.Crypto.MemoryHard.randomized_prom_evalGame_prob_le`
 
 ## References
@@ -1321,11 +1322,23 @@ structure RandomizedParallelROAdversary {V : Type*} (G : OrderedDAG V) (T : Fins
 
 /-- Evaluation game for a randomized `pROM` adversary: sample private coins uniformly from
 `Coins` and run `evalGame` on the coin-fixed adversary. -/
-noncomputable def randomizedEvalGame {Coins : Type} [Fintype Coins] [Nonempty Coins]
+@[expose] noncomputable def randomizedEvalGame {Coins : Type} [Fintype Coins] [Nonempty Coins]
     (G : OrderedDAG V) (T : Finset V) (w : ℕ)
     (A : RandomizedParallelROAdversary G T w Coins) : Game := do
   let c ← PMF.uniformOfFintype Coins
   evalGame G T w (A.fix c)
+
+/-- Real-valued success probability of `randomizedEvalGame` as the average over private coins. -/
+theorem randomizedEvalGame_prob_eq {Coins : Type} [Fintype Coins] [Nonempty Coins]
+    (G : OrderedDAG V) (T : Finset V) (w : ℕ)
+    (A : RandomizedParallelROAdversary G T w Coins) :
+    Pr[randomizedEvalGame G T w A] =
+      (∑ c : Coins, Pr[evalGame G T w (A.fix c)]) / (Fintype.card Coins : ℝ) := by
+  unfold randomizedEvalGame
+  simp only [PMF.monad_bind_eq_bind, PMF.bind_apply, tsum_fintype,
+    PMF.uniformOfFintype_apply]
+  ennreal_to_real
+  simp_rw [inv_mul_eq_div, ← Finset.sum_div]
 
 /-- **Randomized Alwen–Serbinenko `pROM` Lower Bound**: if every coin-fixed execution of `A` runs
 at most `R` rounds, makes at most `q` queries, and uses cumulative state at most
@@ -1363,15 +1376,7 @@ theorem randomized_prom_evalGame_prob_le {Coins : Type} [Fintype Coins] [Nonempt
       exact hS c
     exact (div_le_div_of_nonneg_right hnum_le (by positivity)).trans
       (div_le_div_of_nonneg_left (by positivity) (by positivity) hden_le)
-  have hbind :
-      Pr[randomizedEvalGame G T w A] =
-        (∑ c : Coins, Pr[evalGame G T w (A.fix c)]) / (Fintype.card Coins : ℝ) := by
-    unfold randomizedEvalGame
-    simp only [PMF.monad_bind_eq_bind, PMF.bind_apply, tsum_fintype,
-      PMF.uniformOfFintype_apply]
-    ennreal_to_real
-    simp_rw [inv_mul_eq_div, ← Finset.sum_div]
-  rw [hbind, div_le_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)]
+  rw [randomizedEvalGame_prob_eq, div_le_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)]
   calc ∑ c : Coins, Pr[evalGame G T w (A.fix c)]
       ≤ ∑ _ : Coins, B := Finset.sum_le_sum fun c _ => hpoint c
     _ = B * (Fintype.card Coins : ℝ) := by
