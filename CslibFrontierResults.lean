@@ -517,6 +517,7 @@ import CslibFrontierResults.Entries.IrregularMooreBound
 import CslibFrontierResults.Entries.OperatorScalingDecision
 import CslibFrontierResults.Entries.SupplierPairValue
 import CslibFrontierResults.Entries.CBCMAC
+import CslibFrontierResults.Entries.NCodes
 import CslibFrontierResults.Entries.InvertingOntoFunctionsPaddable
 import CslibFrontierResults.Entries.NondeterministicTISP
 import CslibFrontierResults.Entries.CircuitPorts
