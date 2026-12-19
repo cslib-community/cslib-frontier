@@ -84,6 +84,10 @@ private def withDischargedMVars (F : Facts) (cache : IO.Ref Cache) (proof : Expr
     x'.mvarId!.assign h
   k (← instantiateMVars (mkAppN proof xs))
 
+private def defeqReducible (a b : Expr) : MetaM Bool := do
+  if a == b then return true
+  withReducible (isDefEq a b)
+
 private def sameMemMap (m₁ m₂ : Expr) : MetaM Bool := do
   if memKey m₁ == memKey m₂ then return true
   isDefEq (canonMem m₁) (canonMem m₂)
@@ -140,9 +144,9 @@ private def applyFrame (F : Facts) (cache : IO.Ref Cache) (f : Frame) (e : Expr)
     let .app mL larg := lhs.cleanupAnnotations | return .error none
     unless larg.isAppOfArity ``HAdd.hAdd 6 do return .error none
     let k := larg.getArg! 5
-    unless k.isMVar && (← sameMemMap mL mE) &&
-        (← withReducible (isDefEq (larg.getArg! 4) earg)) do
-      return .error none
+    unless k.isMVar do return .error none
+    unless ← sameMemMap mL mE do return .error none
+    unless ← withReducible (isDefEq (larg.getArg! 4) earg) do return .error none
     k.mvarId!.assign (mkNatLit 0)
     withDischargedMVars F cache f.proof xs fun pfRaw => do
       let .app rfn _ := (← instantiateMVars rhs).cleanupAnnotations | return .error none
@@ -160,9 +164,10 @@ private def applyExecFrame (F : Facts) (cache : IO.Ref Cache) (ef : Frame) :
   | .forallE _ p body _ =>
     if !body.hasLooseBVars && !p.hasLooseBVars then
       if let some (α, _, rhs) := body.cleanupAnnotations.eq? then
-        if (← isMemType α) && (← isProp p) then
-          let some h ← discharge F cache p | return .error (some p)
-          return .ok (rhs, mkApp ef.proof h)
+        if ← isMemType α then
+          if ← isProp p then
+            let some h ← discharge F cache p | return .error (some p)
+            return .ok (rhs, mkApp ef.proof h)
   | _ =>
     if let some (α, _, rhs) := ef.type.cleanupAnnotations.eq? then
       if ← isMemType α then return .ok (rhs, ef.proof)
@@ -192,7 +197,7 @@ private def stepWriteCore (F : Facts) (cache : IO.Ref Cache) (m a b v nextRead :
     (mkSelf : MetaM Expr) (mkOfNe : Expr → MetaM Expr) (mkOfEq : Expr → MetaM Expr) :
     MetaM (Except (MessageData × Expr) (Option (Expr × Expr × Bool))) := do
   let read := mkApp m a
-  if a == b || (← withReducible (isDefEq a b)) then
+  if ← defeqReducible a b then
     return .ok (some (v, ← mkExpectedTypeHint (← mkSelf) (mkNatEq read v), true))
   let neProp := mkNatNe a b
   if let some hne ← discharge F cache neProp then
@@ -234,8 +239,11 @@ def findWholeMemEq? (F : Facts) (cache : IO.Ref Cache) (m₁ m₂ : Expr) : Meta
       (({} : Std.HashMap Expr (Expr × Expr)).insert (memKey root) (root, initProof))
     let qRef ← IO.mkRef #[(root, initProof)]
     let mut idx := 0
-    while idx < (← qRef.get).size && (← visRef.get).size < 64 do
-      let (cur, pCur) := (← qRef.get)[idx]!
+    repeat
+      let q ← qRef.get
+      if idx ≥ q.size then break
+      if (← visRef.get).size ≥ 64 then break
+      let (cur, pCur) := q[idx]!
       idx := idx + 1
       let mCanon := canonMem cur
       let key := memKey cur
@@ -272,8 +280,9 @@ def findWholeMemEq? (F : Facts) (cache : IO.Ref Cache) (m₁ m₂ : Expr) : Meta
       if ← isDefEq mA mB then return some (← join pA pB)
   for (mA, pA) in q₁ do
     for (mB, pB) in q₂ do
-      if !mA.hasExprMVar && !mB.hasExprMVar && (← withReducible (isDefEq mA mB)) then
-        return some (← join pA pB)
+      if !mA.hasExprMVar && !mB.hasExprMVar then
+        if ← withReducible (isDefEq mA mB) then
+          return some (← join pA pB)
   return none
 
 /-! ## Two-phase read BFS and deferred slice/cell matching -/
@@ -319,7 +328,7 @@ private def matchingCellVals (F : Facts) (cache : IO.Ref Cache) (m a : Expr) (ar
   let mut hits : Array (Expr × Expr) := #[]
   let read := mkApp m a
   for cv in (F.cellVals.getD (memKey m) #[]).reverse do
-    let isExact := a == cv.addr || (← withReducible (isDefEq a cv.addr))
+    let isExact ← defeqReducible a cv.addr
     if !arith then
       if isExact then
         hits := hits.push (cv.val, ← mkExpectedTypeHint cv.proof (← mkEq read cv.val))
@@ -394,10 +403,10 @@ private def runReadBFS (F : Facts) (cache : IO.Ref Cache) (start : Expr)
   let loop : MetaM (Option Expr) := do
     let mut cheapIdx := startIdx
     let mut frameIdx := startIdx
-    while (cheapIdx < (← stRef.get).reach.readList.size ||
-        frameIdx < (← stRef.get).reach.readList.size) &&
-        (← stRef.get).reach.readList.size ≤ maxReads do
-      if cheapIdx < (← stRef.get).reach.readList.size then
+    repeat
+      let size := (← stRef.get).reach.readList.size
+      if !(cheapIdx < size || frameIdx < size) || size > maxReads then break
+      if cheapIdx < size then
         let idx := cheapIdx
         let (m, a, cur, pCur) := (← stRef.get).reach.readList[idx]!
         cheapIdx := cheapIdx + 1
@@ -472,8 +481,9 @@ private def expandDeferredVals (F : Facts) (cache : IO.Ref Cache) (start : Expr)
     return none
   let loop : MetaM (Option Expr) := do
     let mut defIdx := 0
-    while defIdx < (← rRef.get).readList.size && (← rRef.get).readList.size ≤ maxReads do
+    repeat
       let curSize := (← rRef.get).readList.size
+      if defIdx ≥ curSize || curSize > maxReads then break
       for i in [defIdx:curSize] do
         let (m, a, cur, pCur) := (← rRef.get).readList[i]!
         let (sliceHits, sliceFailed) ← matchingSliceVals F cache (canonMem m) a
@@ -540,12 +550,13 @@ def solveNatEq? (F : Facts) (cache : IO.Ref Cache) (lhs rhs : Expr) : MetaM (Opt
   let meetValues (rL rR : Reach) : MetaM (Option Expr) := do
     for (v1, p1) in rL.values do
       for (v2, p2) in rR.values do
-        if !v1.hasExprMVar && !v2.hasExprMVar && (← isDefEq v1 v2) then
-          return some (← mkEqTrans p1 (← mkEqSymm p2))
+        if !v1.hasExprMVar && !v2.hasExprMVar then
+          if ← isDefEq v1 v2 then
+            return some (← mkEqTrans p1 (← mkEqSymm p2))
     return none
   let meetReads (rL rR : Reach) : MetaM (Option Expr) := do
     let tryAddrMatch (m1 a1 p1 a2 p2 : Expr) : MetaM (Option Expr) := do
-      if a1 == a2 || (← withReducible (isDefEq a1 a2)) then
+      if ← defeqReducible a1 a2 then
         let p1' ← mkExpectedTypeHint p1 (mkNatEq lhs (mkApp m1 a1))
         let p2' ← mkExpectedTypeHint p2 (mkNatEq rhs (mkApp m1 a1))
         return some (← mkEqTrans p1' (← mkEqSymm p2'))
@@ -557,9 +568,11 @@ def solveNatEq? (F : Facts) (cache : IO.Ref Cache) (lhs rhs : Expr) : MetaM (Opt
       return none
     for (m1, a1, _, p1) in rL.readList do
       for (m2, a2, _, p2) in rR.readList do
-        if memKey m1 == memKey m2 ||
-            (!m1.hasExprMVar && !m2.hasExprMVar &&
-              (← withReducible (isDefEq (canonMem m1) (canonMem m2)))) then
+        let eqMem ← if memKey m1 == memKey m2 then pure true
+          else if !m1.hasExprMVar && !m2.hasExprMVar then
+            withReducible (isDefEq (canonMem m1) (canonMem m2))
+          else pure false
+        if eqMem then
           if let some pf ← tryAddrMatch m1 a1 p1 a2 p2 then return some pf
     if lhs.hasExprMVar || rhs.hasExprMVar then
       for (m1, a1, _, p1) in rL.readList do
@@ -603,7 +616,8 @@ def solveNatEq? (F : Facts) (cache : IO.Ref Cache) (lhs rhs : Expr) : MetaM (Opt
 /-- Single-path `simp` step used when memory reads/maps occur *inside* a compound expression
 (e.g. `some (y.mem a) = some (x.mem a)` or `TableRep ... y.mem`). -/
 def frameSimpStep (F : Facts) (cache : IO.Ref Cache) (e : Expr) : SimpM Simp.Step := do
-  if isTrackedMem F e && (← isMemType (← inferType e)) then
+  let isMem ← if isTrackedMem F e then isMemType (← inferType e) else pure false
+  if isMem then
     let mut cur := e
     let mut proof? : Option Expr := none
     let mut visited : Std.HashSet Expr := {}

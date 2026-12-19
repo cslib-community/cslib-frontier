@@ -123,21 +123,22 @@ private meta partial def closeAtomicWithBase (unfoldDefs : NameSet)
   if let some (α, lhs, rhs) := tgt.cleanupAnnotations.eq? then
     let lhs ← instantiateMVars lhs
     let rhs ← instantiateMVars rhs
-    if !α.isConstOf ``Nat && (← isMemType α) then
-      if let some pf ← findWholeMemEq? F cache lhs rhs then
-        return ← assignDone g (← mkExpectedTypeHint pf tgt)
-      let sfSnap? ← sharedStoreFree?.mapM fun (_, ref) => ref.get
-      let saved ← saveState
-      if let some gBody ← tryMeta? (do
-        let [g1] ← g.apply (mkConst ``funext [Level.one, Level.one]) | failure
-        return (← g1.intro1).2) then
+    if !α.isConstOf ``Nat then
+      if ← isMemType α then
+        if let some pf ← findWholeMemEq? F cache lhs rhs then
+          return ← assignDone g (← mkExpectedTypeHint pf tgt)
+        let sfSnap? ← sharedStoreFree?.mapM fun (_, ref) => ref.get
+        let saved ← saveState
+        if let some gBody ← tryMeta? (do
+          let [g1] ← g.apply (mkConst ``funext [Level.one, Level.one]) | failure
+          return (← g1.intro1).2) then
+          syncSF
+          if (← closeAtomicWithBase unfoldDefs hints base? sharedStoreFree? gBody).isNone then
+            return none
+        saved.restore
+        if let (some (_, ref), some snap) := (sharedStoreFree?, sfSnap?) then ref.set snap
         syncSF
-        if (← closeAtomicWithBase unfoldDefs hints base? sharedStoreFree? gBody).isNone then
-          return none
-      saved.restore
-      if let (some (_, ref), some snap) := (sharedStoreFree?, sfSnap?) then ref.set snap
-      syncSF
-      return some (tgt, tgt, (← cache.get).stuck)
+        return some (tgt, tgt, (← cache.get).stuck)
     if α.isConstOf ``Nat then
       if let some pf ← solveNatEq? F cache lhs rhs then
         return ← assignDone g (← mkExpectedTypeHint pf tgt)
@@ -154,7 +155,8 @@ private meta partial def closeAtomicWithBase (unfoldDefs : NameSet)
       if α.isConstOf ``Nat then
         if let some h ← discharge F cache tgt' then return ← assignDone g' h
     for d in ← getLCtx do
-      if !d.isImplementationDetail && (← withReducible (isDefEq d.type tgt')) then
+      if d.isImplementationDetail then continue
+      if ← withReducible (isDefEq d.type tgt') then
         return ← assignDone g' d.toExpr
     syncSF
     return some (tgt, tgt', (← cache.get).stuck)
@@ -217,7 +219,7 @@ private meta def elabHints (args : Array Term) :
       let sIdent ← saveState
       let n ← try withoutRecover <| realizeGlobalConstNoOverloadWithInfo raw
         catch ex =>
-          if ex.isInterrupt || ex.isRuntime then throw ex
+          rethrowFatal ex
           sIdent.restore (restoreInfo := true)
           pure Name.anonymous
       match env.find? n with

@@ -53,7 +53,8 @@ private def execFrame? (he ty : Expr) (J : Name) : MetaM (Option (Expr × Frame)
     let c ← mkConstWithFreshMVarLevels lemmaName
     let (xs, bis, _) ← forallMetaTelescope (← inferType c)
     let some idx := bis.findIdx? (· == .default) | return none
-    unless (← isDefEq (← inferType xs[idx]!) ty) && (← isDefEq xs[idx]! he) do return none
+    unless ← isDefEq (← inferType xs[idx]!) ty do return none
+    unless ← isDefEq xs[idx]! he do return none
     let proof := (← abstractMVars (mkAppN c xs) (levels := false)).expr
     if proof.hasMVar then return none
     let pTy ← inferType proof
@@ -127,12 +128,15 @@ private partial def structMayHaveMemField (env : Environment) (unfoldDefs : Name
           isSyntacticMemTy α then
         return ← cacheRes true
     if let .const sub _ := body.getAppFn then
-      if sub != c && (← structMayHaveMemField env unfoldDefs memo sub (depth + 1)) then
-        return ← cacheRes true
+      if sub != c then
+        if ← structMayHaveMemField env unfoldDefs memo sub (depth + 1) then
+          return ← cacheRes true
   cacheRes false
 
 private def unfoldOrWhnf (e : Expr) : MetaM Expr := do
-  return (← withAtLeastTransparency .default <| unfoldDefinition? e).getD (← whnf e)
+  if let some e' ← withAtLeastTransparency .default <| unfoldDefinition? e then
+    return e'
+  whnf e
 
 private def insertKnownMem (s : Std.HashSet Expr) (m : Expr) : Std.HashSet Expr :=
   (s.insert (memKey m)).insert m.cleanupAnnotations
@@ -149,7 +153,8 @@ private partial def addFact (structMemo : IO.Ref (Std.HashMap (Name × ℕ) Bool
   let reg (m : Expr) : StateT Facts MetaM Unit :=
     modify fun F => { F with knownMems := insertKnownMem F.knownMems m }
   let isKnownOrFVarMem (m : Expr) : StateT Facts MetaM Bool := do
-    if isIntrinsicMem m || (← get).knownMems.contains (memKey m) then return true
+    if isIntrinsicMem m then return true
+    if (← get).knownMems.contains (memKey m) then return true
     if m.isFVar then isMemType (← inferType m) else return false
   let addWholePair (m₁ m₂ pf occL occR : Expr) : StateT Facts MetaM Unit := do
     let addOne (a b p : Expr) (fwd : Bool) (nm : MessageData) : StateT Facts MetaM Unit := do
@@ -180,15 +185,18 @@ private partial def addFact (structMemo : IO.Ref (Std.HashMap (Name × ℕ) Bool
         if lhsU == lhs && rhsU == rhs then pure h else mkExpectedTypeHint h (mkNatEq lhsU rhsU)
       let mut handledLhs := false
       if let .app m a := lhsU then
-        if (← isKnownOrFVarMem m) && (rhsU.find? (· == lhsU)).isNone then
-          let h' ← mkH
-          addCell m a rhsU h' name
-          if let .app mR aR := rhsU then
-            if isIntrinsicMem mR || (← get).knownMems.contains (memKey mR) then
-              reg mR
-              if aR == a && (lhsU.find? (· == rhsU)).isNone then
-                addCell mR a lhsU (← mkEqSymm h') m!"{name}.symm"
-          handledLhs := true
+        if (rhsU.find? (· == lhsU)).isNone then
+          if ← isKnownOrFVarMem m then
+            let h' ← mkH
+            addCell m a rhsU h' name
+            if let .app mR aR := rhsU then
+              let isMemR ← if isIntrinsicMem mR then pure true
+                else pure ((← get).knownMems.contains (memKey mR))
+              if isMemR then
+                reg mR
+                if aR == a && (lhsU.find? (· == rhsU)).isNone then
+                  addCell mR a lhsU (← mkEqSymm h') m!"{name}.symm"
+            handledLhs := true
       if !handledLhs then
         if let .app m a := rhsU then
           if isIntrinsicMem m && (lhsU.find? (· == rhsU)).isNone then
@@ -229,7 +237,9 @@ private partial def addFact (structMemo : IO.Ref (Std.HashMap (Name × ℕ) Bool
     return
   if ty.isForall then
     if let some (m', m) := frameHead? ty then
-      if isIntrinsicMem m' || isIntrinsicMem m || (← isMemType (← inferType m')) then
+      let isMem ← if isIntrinsicMem m' || isIntrinsicMem m then pure true
+        else isMemType (← inferType m')
+      if isMem then
         reg m
         addFrame m' { proof := h, type := ty, name, targetMem? := some m }
         return
@@ -265,7 +275,8 @@ private partial def addFact (structMemo : IO.Ref (Std.HashMap (Name × ℕ) Bool
         addFact structMemo h ty' name (depth + 1) isHint
         return
   let env ← getEnv
-  unless depth < 3 && (← structMayHaveMemField env (← get).unfoldDefs structMemo c depth) do return
+  unless depth < 3 do return
+  unless ← structMayHaveMemField env (← get).unfoldDefs structMemo c depth do return
   let tyArgs := ty.getAppArgs
   for field in getStructureFields env c do
     let some proj := getProjFnForField? env c field | continue
@@ -278,7 +289,9 @@ private def registerMemFromType (ty : Expr) (F : Facts) : MetaM Facts := do
   let add2 (m₁ m₂ : Expr) : Facts :=
     { F with knownMems := insertKnownMem (insertKnownMem F.knownMems m₁) m₂ }
   if let some (α, lhs, rhs) := ty.eq? then
-    return if !α.isConstOf ``Nat && (← isMemType α) then add2 lhs rhs else F
+    if !α.isConstOf ``Nat then
+      if ← isMemType α then return add2 lhs rhs
+    return F
   if ty.isAppOfArity ``Modifies 3 then return add2 (ty.getArg! 1) (ty.getArg! 2)
   if ty.isAppOfArity ``Set.EqOn 5 then
     let f₁ := ty.getArg! 2
@@ -315,7 +328,8 @@ partial def scan (unfoldDefs : NameSet) (hints : Array (Expr × MessageData × B
     allFVars := allFVars.insert d.fvarId
     newDecls := newDecls.push d
     let ty ← instantiateMVars d.type
-    if !hasNewSF && (← declMayProvideStoreFree ty) then hasNewSF := true
+    if !hasNewSF then
+      if ← declMayProvideStoreFree ty then hasNewSF := true
     if !isNonMemScanHead ty then
       if ← isMemType ty then F := { F with knownMems := F.knownMems.insert d.toExpr }
       F ← registerMemFromType ty F

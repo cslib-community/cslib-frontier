@@ -191,13 +191,14 @@ private def natFinsetIcoIff? (memInst s a : Expr) : MetaM (Option (Expr × Expr)
     if let some val ← fv.getValue? then s := (← instantiateMVars val).cleanupAnnotations
   if s.isAppOfArity `Finset.Ico 5 then
     let preInst := s.getArg! 1
-    if (← isCanonicalNatPreorder (s.getArg! 0) preInst) &&
-        (← isCanonicalNatFinsetMem memInst) && (← getEnv).contains `Finset.mem_Ico then
-      let lo := s.getArg! 3
-      let hi := s.getArg! 4
-      let iffIco := mkAppN (mkConst `Finset.mem_Ico [.zero])
-        #[mkConst ``Nat, preInst, s.getArg! 2, lo, hi, a]
-      return some (mkNatIcoProp lo hi a, iffIco)
+    if ← isCanonicalNatPreorder (s.getArg! 0) preInst then
+      if ← isCanonicalNatFinsetMem memInst then
+        if (← getEnv).contains `Finset.mem_Ico then
+          let lo := s.getArg! 3
+          let hi := s.getArg! 4
+          let iffIco := mkAppN (mkConst `Finset.mem_Ico [.zero])
+            #[mkConst ``Nat, preInst, s.getArg! 2, lo, hi, a]
+          return some (mkNatIcoProp lo hi a, iffIco)
     return none
   let_expr Block.footprint b := s | return none
   unless ← isCanonicalNatFinsetMem memInst do return none
@@ -254,13 +255,6 @@ private partial def unpackNotMem (h inner : Expr) (out : Array Expr) : MetaM (Ar
       return out.push pf
   return out
 
-private def finBound? (ty e : Expr) : MetaM (Option Expr) := do
-  if ty.isAppOfArity ``Fin 1 then return some (mkApp2 (mkConst ``Fin.isLt) ty.appArg! e)
-  if !isNonMemScanHead ty && !ty.isForall && ty.getAppFn.isConst then
-    let tyR ← whnfR ty
-    if tyR.isAppOfArity ``Fin 1 then return some (mkApp2 (mkConst ``Fin.isLt) tyR.appArg! e)
-  return none
-
 /-- Extract arithmetic facts from local hypotheses (`Fin.isLt`, `Block.footprint`, `Finset.Ico`,
 `Finset`, `Set.Ico`) without mutating the context. -/
 private def collectDerivedArith : MetaM (Array Expr) := do
@@ -268,8 +262,8 @@ private def collectDerivedArith : MetaM (Array Expr) := do
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
     let ty := (← instantiateMVars d.type).cleanupAnnotations
-    if let some hFin ← finBound? ty d.toExpr then
-      out := out.push hFin
+    if ty.isAppOfArity ``Fin 1 then
+      out := out.push (mkApp2 (mkConst ``Fin.isLt) ty.appArg! d.toExpr)
       continue
     match_expr ty with
     | Not inner => out ← unpackNotMem d.toExpr inner out
@@ -278,13 +272,18 @@ private def collectDerivedArith : MetaM (Array Expr) := do
         out := out.push (mkApp4 (mkConst ``Iff.mp) ty icoProp iffPf d.toExpr)
       else match_expr s.cleanupAnnotations with
       | Set.Ico α inst lo hi =>
-        if (← isCanonicalNatPreorder α inst) && (← isCanonicalNatSetMem memInst) then
-          let p1 := mkNatLe lo a
-          let p2 := mkNatLt a hi
-          out := out.push (mkApp3 (mkConst ``And.left) p1 p2 d.toExpr)
-          out := out.push (mkApp3 (mkConst ``And.right) p1 p2 d.toExpr)
+        if ← isCanonicalNatPreorder α inst then
+          if ← isCanonicalNatSetMem memInst then
+            let p1 := mkNatLe lo a
+            let p2 := mkNatLt a hi
+            out := out.push (mkApp3 (mkConst ``And.left) p1 p2 d.toExpr)
+            out := out.push (mkApp3 (mkConst ``And.right) p1 p2 d.toExpr)
       | _ => pure ()
-    | _ => pure ()
+    | _ =>
+      if !isNonMemScanHead ty && !ty.isForall && ty.getAppFn.isConst then
+        let tyR ← whnfR ty
+        if tyR.isAppOfArity ``Fin 1 then
+          out := out.push (mkApp2 (mkConst ``Fin.isLt) tyR.appArg! d.toExpr)
   return out
 
 private def getDerivedArith (cache : IO.Ref Cache) : MetaM (Array Expr) := do
@@ -320,8 +319,10 @@ private partial def isOmegaArithProp (allowRegs : Bool) (ty : Expr) (fuel : ℕ 
     (match α.constName? with | some n => omegaScalarTypes.contains n | none => false) ||
       α.isAppOfArity ``Fin 1 || α.isAppOfArity ``BitVec 1 || α == mkSort .zero
   if let .forallE _ d b _ := ty then
-    return !b.hasLooseBVars && (← isOmegaArithProp allowRegs d (fuel - 1)) &&
-      (← isOmegaArithProp allowRegs b (fuel - 1))
+    if b.hasLooseBVars then return false
+    if ← isOmegaArithProp allowRegs d (fuel - 1) then
+      return ← isOmegaArithProp allowRegs b (fuel - 1)
+    return false
   match ty.getAppFn.constName?, ty.getAppNumArgs with
   | some ``Eq, 3 =>
     return isArithTy (ty.getArg! 0) &&
@@ -389,16 +390,17 @@ private def filterOmegaFacts (goalType : Expr) (negDecl? : Option LocalDecl)
     if ← isOmegaArithProp allowRegs ty then
       let fvs := fvarsOf ty
       cands := cands.push (d.toExpr, fvs, fvs, false)
-    else if !allowRegs && (← isOmegaArithProp true ty) then
-      let fvs := fvarsOf ty
-      let trig := match ty.eq? with
-        | some (_, lhs, rhs) =>
-          let addSide (acc : FVarIdSet) (s : Expr) :=
-            let sc := s.cleanupAnnotations
-            if sc.isAppOf ``Data.regs then acc else union acc (fvarsOf sc)
-          addSide (addSide {} lhs) rhs
-        | none => fvs
-      cands := cands.push (d.toExpr, fvs, trig, true)
+    else if !allowRegs then
+      if ← isOmegaArithProp true ty then
+        let fvs := fvarsOf ty
+        let trig := match ty.eq? with
+          | some (_, lhs, rhs) =>
+            let addSide (acc : FVarIdSet) (s : Expr) :=
+              let sc := s.cleanupAnnotations
+              if sc.isAppOf ``Data.regs then acc else union acc (fvarsOf sc)
+            addSide (addSide {} lhs) rhs
+          | none => fvs
+        cands := cands.push (d.toExpr, fvs, trig, true)
   for h in extra do
     let fvs := fvarsOf (← instantiateMVars (← inferType h))
     cands := cands.push (h, fvs, fvs, false)
@@ -587,8 +589,9 @@ partial def discharge (F : Facts) (cache : IO.Ref Cache) (p : Expr) : MetaM (Opt
       | Set.Ici α inst lo => some (α, inst, mkNatLe lo a)
       | _ => none
     if let some (α, inst, prop) := natSetProp? then
-      if (← isCanonicalNatPreorder α inst) && (← isCanonicalNatSetMem memInst) then
-        if let some h ← discharge F cache prop then return ← saveCast h
+      if ← isCanonicalNatPreorder α inst then
+        if ← isCanonicalNatSetMem memInst then
+          if let some h ← discharge F cache prop then return ← saveCast h
     else match_expr s.cleanupAnnotations with
       | Set.ofPred _ pred =>
         if memInst.cleanupAnnotations.isAppOf ``Set.instMembership then
