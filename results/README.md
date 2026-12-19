@@ -1,6 +1,6 @@
 # Results and reference inventory
 
-The canonical collection lives under `CslibFrontierResults/` (existing entries in [Entries.lean](../CslibFrontierResults/Entries.lean) and topic modules under `CslibFrontierResults/Entries/`, aggregated into [CslibFrontierResults.lean](../CslibFrontierResults.lean) by `lake exe mk_all`): readable Lean
+The canonical collection lives under `CslibFrontierResults/` (existing entries in [Entries.lean](../CslibFrontierResults/Entries.lean) and topic modules under `CslibFrontierResults/Entries/`, discovered automatically by Lake via a `.submodules` glob): readable Lean
 commands with real theorem identifiers. This is the initial collection for
 [#2012](https://github.com/cslib-community/cslib-frontier/issues/2012), not a complete inventory
 or a claim that every cited paper is fully formalized.
@@ -82,6 +82,22 @@ The [Katz–Lindell citation index](katz-lindell-2020.md), contributed by Jonath
 items from *Introduction to Modern Cryptography* (3rd ed., `KatzLindell2020`) cited in Lean
 and records their formalization status. The list is searchable on the
 [Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html#book=katz-lindell).
+
+Three curated cryptographic standards catalogs index formalized IETF/IRTF-CFRG, NIST, and C2SP
+specifications on `main` (each pairing pinned spec references, exact Lean modules and headline
+declarations, test vectors/witnesses, security games, reductions, hardness assumptions, and a
+Spec-Author Review Guide), rendered interactively on the
+[Standards page](https://www.cslib.io/cslib-frontier/viz/standards.html):
+
+- [IETF & IRTF-CFRG standards catalog](standards-ietf-cfrg.md) (RFC 9497 OPRF/VOPRF/POPRF,
+  RFC 9591 FROST, CFRG CPace & PQ-PAKE, RFC 9381 DLEQ-VRF, CFRG BBS/BBS+ & BLS, RFC 9180 DH-KEM
+  foundations, RFC 2104/4231 HMAC, RFC 8017 `I2OSP`/`MGF1`, and `VOLE-ACT` anonymous tokens)
+- [NIST standards & PQC portfolio catalog](standards-nist.md) (FIPS 203 ML-KEM, FIPS 204 ML-DSA,
+  FIPS 205 SLH-DSA, Draft FIPS 206 / Falcon v1.2, FIPS 202 SHA-3/SHAKE, FIPS 180-4 SHA-2,
+  FIPS 198-1 HMAC, FIPS 197 AES S-box/Canright, SP 800-38D GHASH, SP 800-38B CMAC, SP 800-38A
+  modes, SP 800-90A CTR_DRBG, HQC, FAEST, UOV, Classic McEliece, and additional PQC signatures)
+- [C2SP specifications & shared foundations catalog](standards-c2sp.md) (verified `main`
+  foundations and open spec layers for `tlog-tiles`/`tlog-checkpoint`, `X-Wing`, `age`, and `CCTV`)
 
 ## Source-pinned coverage audits and notes
 
@@ -169,14 +185,14 @@ imports or renamed declarations. The command also rejects private names, non-pro
 repeated IDs/references and theorem lists spanning different defining modules. It derives fully
 qualified names and module ownership; these are not maintained as duplicate strings.
 
-`CslibFrontierResults` is a separate local documentation library, included in the default
-`lake build` targets. Mathematical modules do not import the registry. Compiled environment
-entries survive imports and are exported by [ExportResults.lean](../scripts/ExportResults.lean).
-Place new `register_result` entries in topic modules under `CslibFrontierResults/Entries/`
-(importing `CslibFrontierResults.Registry` and the defining library module) and regenerate
-[CslibFrontierResults.lean](../CslibFrontierResults.lean) with `lake exe mk_all`, which
-`scripts/restack_mechanical.py` merges automatically, so concurrent pull requests do not collide on
-[Entries.lean](../CslibFrontierResults/Entries.lean).
+`CslibFrontierResults` is a separate local documentation library built from a Lake `.submodules`
+glob (`lake build CslibFrontierResults`). Mathematical modules do not import the registry. Compiled
+environment entries survive imports and are exported by
+[ExportResults.lean](../scripts/ExportResults.lean), which discovers every `.lean` module under
+`CslibFrontierResults/` directly. Place new `register_result` entries in topic modules under
+`CslibFrontierResults/Entries/` (importing `CslibFrontierResults.Registry` and the defining library
+module) so concurrent pull requests touch only their own topic module and never collide on
+[Entries.lean](../CslibFrontierResults/Entries.lean) or a shared root aggregator.
 JSON is generated output; there is no hand-maintained `registry.json`.
 
 ## Reading and checking
