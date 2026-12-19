@@ -742,6 +742,9 @@ def cslibPureTactics : List Name :=
     "Synthesis", "TotalDegree", "UniformRelabel", "UpdateSimp", "ValidProg", "WramOmega"
   ].map (Name.mkStr3 "CslibFrontier" "Tactic")) ++ [
     `CslibFrontier.Tactic.FirstOrder.Simp,
+    `CslibFrontier.Tactic.GameHop.HybridStep,
+    `CslibFrontier.Tactic.GameHop.ROReprogram,
+    `CslibFrontier.Tactic.GameHop.UntilBad,
     `CslibFrontier.Tactic.Realize.Goals,
     `CslibFrontier.Tactic.ValidProg.Cost
   ]
