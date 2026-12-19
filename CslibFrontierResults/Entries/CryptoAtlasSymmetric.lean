@@ -15,53 +15,19 @@ import CslibFrontier.Crypto.Computational.OneWay.Amplification
 import CslibFrontier.Crypto.Computational.OneWay.NP
 import CslibFrontier.Crypto.Computational.TargetCollisionResistant
 import CslibFrontier.Crypto.Computational.WeakPRF
-import CslibFrontier.Crypto.Primitives.BlockCipher.CBCMAC
 import CslibFrontier.Crypto.Primitives.ChameleonHash.ProbComp
 import CslibFrontier.Crypto.Primitives.PRP.StrongSwitching
 import CslibFrontier.Crypto.Protocols.Cipher.EvenMansour
-import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.CCAAttack
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
 
 /-!
 # Collected results: Symmetric cryptography atlas
 
 Result registry entries covering symmetric authenticated encryption, pseudorandom functions and
-permutations, Even–Mansour and Luby–Rackoff constructions, hash collision resistance and UOWHF
-tree hashing, chameleon hashes, Carter–Wegman issued-counter MACs, and one-way function
+permutations, Even–Mansour constructions, hash collision resistance and target collision
+resistance (UOWHF), chameleon hashes, Carter–Wegman issued-counter MACs, and one-way function
 foundations.
 -/
-
-register_result "cbc-mac-smoothness-and-forgery-separations" where
-  title := "Combinatorial prefix-free CBC-MAC smoothness and six deterministic forgery traces"
-  topic := "cryptography"
-  original := true
-  sources := []
-  theorems := [
-    Cslib.Crypto.cbcSmooth_of_prefixFree,
-    Cslib.Crypto.cbcTwoToFourAttack_valid,
-    Cslib.Crypto.cbcToThreeAttack_valid,
-    Cslib.Crypto.cbcLeakedTagsAttack_valid,
-    Cslib.Crypto.cbcRandomIVAttack_valid,
-    Cslib.Crypto.cbcLengthSuffixAttack_valid,
-    Cslib.Crypto.zeroPadAttack_valid
-  ]
-  review := .recorded
-  scope := "Library-original combinatorial smoothness and deterministic forgery-trace formulation \
-    over BitString n (no computational MACScheme or PPT adversary wrapper; motivated by \
-    Katz–Lindell 3rd ed. Section 4.4, pp. 122–127, and Chapter 4 Exercises, p. 140ff., \
-    paywalled/uninspected; compare the (Qℓ)² / (2|X|) collision bound in the proof of \
-    Boneh–Shoup v0.6 Section 6.4.1 Theorem 6.3, printed pp. 226–229 / PDF pp. 242–245, and \
-    Exercises 6.8–6.9, printed p. 249 / PDF p. 265). Proves (q, ℓ, q² ℓ² / (2 * 2 ^ n))-smoothness \
-    (CBCSmooth) of prefix-free cbcMacFinite g under uniform g : BitString n → BitString n \
-    (cbcSmooth_of_prefixFree), together with deterministic ForgeryTrace.Valid and tuple-equality \
-    identities against arbitrary fixed round functions g when prefix-freeness \
-    (cbcTwoToFourAttack_valid, cbcToThreeAttack_valid), intermediate-tag hiding \
-    (cbcLeakedTagsAttack_valid, requiring 0 < n), fixed zero IV (cbcRandomIVAttack_valid, \
-    requiring 0 < n), length prepending (cbcLengthSuffixAttack_valid, requiring 4 ≤ n), or \
-    injective padding (zeroPadAttack_valid, requiring 0 < n and 0 < ℓ; zeroPadCBC splits \
-    List.rightpad (ℓ * 2 ^ n) false m into (ℓ * 2 ^ n) / n blocks via floor division, exact only \
-    when n ∣ ℓ * 2 ^ n) is violated. Full computational prefix-free CBC-MAC PRF security is \
-    registered separately as cbc-mac-prefix-free-prf."
 
 register_result "mac-then-encrypt-cca-counterexample" where
   title := "MAC-then-Encrypt preserves IND-CPA but generically fails ciphertext integrity and \
@@ -124,30 +90,34 @@ register_result "ggm-prf-from-prg" where
     p. 147 footnote 2)."
 
 register_result "weak-prf-separation" where
-  title := "Zero-patching separation of weak PRFs from adaptive PRFs and EUF-CMA MACs"
+  title := "Weak PRFs from adaptive PRFs and zero-patching separation"
   topic := "cryptography"
-  original := true
-  sources := []
+  sources := [
+    { paper := BonehShoup2023,
+      theorem := "Definition 4.3, Exercise 4.1(e), and Exercise 4.2(a) (zero-patching witness)",
+      locator := "v0.6, Section 4.4.1, printed p. 133 (PDF p. 149); \
+        Section 4.10, printed p. 167 (PDF p. 183)" }
+  ]
   theorems := [
     Cslib.Crypto.PseudorandomFunction.weakPseudorandomFunction,
     Cslib.Crypto.WeakPseudorandomFunction.zeroPatch,
-    Cslib.Crypto.PseudorandomFunction.exists_weak_not_pseudorandom,
-    Cslib.Crypto.PseudorandomFunction.exists_weak_not_eufCma_prfMAC
+    Cslib.Crypto.PseudorandomFunction.exists_weak_not_pseudorandom
   ]
   review := .recorded
-  scope := "Library-original zero-patching (zeroPatch) separation suite for uniform \
-    WeakPseudorandomFunction (whose definition matches Boneh–Shoup v0.6 Section 4.4.1 Definition \
-    4.3, printed p. 133 / PDF p. 149; compare Boneh–Shoup Exercise 4.2(a) and Exercise 4.1(e), \
-    printed p. 167 / PDF p. 183, which separate weak from adaptive PRFs via F₅ without the MAC \
-    separation, and Katz–Lindell 3rd ed. Exercises 3.28 and 4.9, paywalled/uninspected). Each \
-    weakSample oracle call samples a fresh uniform n-bit input and pairs it with the keyed \
-    family's evaluation (real game) or uniform random function's evaluation (ideal game) rather \
-    than allowing adversary-chosen queries. Every uniform PseudorandomFunction is a \
-    WeakPseudorandomFunction, and patching a family on the all-zero input (zeroPatch) preserves \
-    WeakPseudorandomFunction while separating weak PRFs from adaptive PRFs and from EUF-CMA \
-    (hence also SUF-CMA) prfMAC. Companion lemmas in the same module \
-    (advantage_weakPrfRealGame_zeroPatch_le and not_eufCma_prfMAC_zeroPatch) establish the \
-    concrete Q / 2 ^ n weak-game bound and 0-query MAC forgery."
+  scope := "Uniform WeakPseudorandomFunction over K = X = Y = {0,1}^n against uniform strict \
+    oracle-PPT distinguishers, matching Boneh–Shoup v0.6 Section 4.4.1 Definition 4.3 (printed \
+    p. 133 / PDF p. 149): each weakSample oracle call draws a fresh uniform n-bit input and \
+    pairs it with the keyed family's evaluation (real game) or a uniform random function's \
+    evaluation (ideal game). Every uniform PseudorandomFunction is a WeakPseudorandomFunction \
+    (weakPseudorandomFunction), and patching a family on the all-zero input (zeroPatch) \
+    preserves WeakPseudorandomFunction (with concrete weak-game loss Q / 2 ^ n in companion \
+    lemma advantage_weakPrfRealGame_zeroPatch_le) while refuting adaptive PseudorandomFunction. \
+    Thus exists_weak_not_pseudorandom witnesses the same existential weak-vs.-adaptive PRF \
+    separation as Boneh–Shoup Exercises 4.1(e) and 4.2(a) (printed p. 167 / PDF p. 183, which \
+    use F₅((k₁, k₂), (x₁, x₂)) := F(k₁, x₁) ⊕ F(k₂, x₂) rather than zeroPatch; see also \
+    Katz–Lindell 3rd ed. Exercise 3.28, paywalled/uninspected). The companion \
+    exists_weak_not_eufCma_prfMAC separation is deferred pending firsthand inspection of \
+    Katz–Lindell 3rd ed. Exercise 4.9."
 
 register_result "even-mansour-word-prp-security" where
   title := "Word-level two-key and single-key Even–Mansour ideal-permutation PRP security"
@@ -201,57 +171,28 @@ register_result "even-mansour-whitening-key-necessity" where
     distinguishing insecurity against evenMansourIdealGame (Boneh–Shoup Attack Game 4.1, which \
     Exercise 4.20 asks for)."
 
-register_result "luby-rackoff-three-round-cca-separation" where
-  title := "Information-theoretic 3-query CCA distinguisher for unkeyed 3-round Feistel \
-    permutations"
+register_result "collision-resistant-implies-tcr" where
+  title := "Collision resistance implies target collision resistance (UOWHF)"
   topic := "cryptography"
-  original := true
-  sources := []
-  theorems := [
-    Cslib.Crypto.LubyRackoff.isQueryBounded_feistel3CCAAttack,
-    Cslib.Crypto.LubyRackoff.eval_feistel3_feistel3CCAAttack,
-    Cslib.Crypto.LubyRackoff.le_advantage_feistel3CCAAttack_idealStrongGame_of_ne,
-    Cslib.Crypto.LubyRackoff.advantage_feistel3CCAAttack_idealStrongGame_pos
+  sources := [
+    { paper := BonehShoup2023,
+      theorem := "Attack Game 8.5, Definition 8.7, and CR ⇒ TCR",
+      locator := "v0.6, Section 8.11.2, printed pp. 337–338 (PDF pp. 353–354)" }
   ]
-  review := .recorded
-  scope := "Library-original information-theoretic fixed-round-function core over any finite \
-    additive group G (motivated by Boneh–Shoup v0.6 Section 4.1.3, Section 4.5 Fig. 4.14 printed \
-    pp. 141–142 / PDF pp. 157–158, and Exercise 4.15(b) printed p. 172 / PDF p. 188): the explicit \
-    3-query coin-free bidirectional OracleComp distinguisher feistel3CCAAttack (2 forward queries \
-    + 1 inverse query) accepts every unkeyed 3-round Feistel permutation feistel3 f₁ f₂ f₃ (for \
-    arbitrary fixed round functions f₁, f₂, f₃ : G → G) with probability 1, achieves \
-    distinguishing advantage at least 1 - |G|⁻¹ - 4 * |G|⁻² against idealStrongGame whenever \
-    l₀ ≠ l₁, and achieves strictly positive advantage given three pairwise distinct elements \
-    l₀, l₁, l₂ : G (implying |G| ≥ 3). Information-theoretic oracle model without machine-runtime \
-    bounds; lifting this unkeyed core to ¬ (lubyRackoffCipher ...).StrongPRP against IsOraclePPT \
-    adversaries on the keyed BlockCipher of Computational/LubyRackoff.lean (matching Exercise \
-    4.15(b)) is not yet formalized."
-
-register_result "uowhf-target-collision-resistant-tree-hash" where
-  title := "Target collision resistance (UOWHF) and total-function independent-key tree hashing"
-  topic := "cryptography"
-  original := true
-  sources := []
   theorems := [
-    Cslib.Crypto.CollisionResistantOn.targetCollisionResistantOn,
-    Cslib.Crypto.succProbability_targetCollisionGame_uowhfTreeHash_le,
-    Cslib.Crypto.KeyedCompressionFamily.targetCollisionResistant_treeHash
+    Cslib.Crypto.CollisionResistantOn.targetCollisionResistantOn
   ]
   review := .recorded
   scope := "Two-stage uniform strict-PPT TargetCollisionResistantOn (UOWHF; matching Boneh–Shoup \
-    v0.6 Section 8.11.2 Attack Game 8.5 and Definition 8.7, printed pp. 337–338 / PDF pp. 353–354, \
-    which also notes CR ⇒ TCR on printed p. 338 / PDF p. 354), proving \
-    CollisionResistantOn ⇒ TargetCollisionResistantOn together with a library-original total \
-    List Bool bit-leaf level-keyed binary-tree + length-block domain extension uowhfTreeHash \
-    using (n + 1) * keyLen n key length and fair-coin ProbComp.sampleDyadic target-node selection \
-    (motivated by Naor–Yung 1989 §2 / 1995 rev. §2.3 and Goldreich 2004 §6.4.3.2, paywalled/\
-    uninspected; distinct from Shoup's linear single-key XOR-mask chain in Boneh–Shoup Theorem \
-    8.13, printed p. 340 / PDF p. 356). Concrete bound \
-    succProbability_targetCollisionGame_uowhfTreeHash_le incurs multiplicative loss \
-    dyadicSize ((n + 1) * maxBlocks n) assuming n ≤ blockLen n, 1 ≤ maxBlocks n, \
-    m₀.length ≤ maxBlocks n, and m₀.length, m₁.length < 2 ^ n. At fixed n, messages with \
-    msg.length > 2 ^ n exceed the n-level tree capacity (top.headD [] discards extra roots); \
-    asymptotic TargetCollisionResistant holds via PPT output-length bounds."
+    v0.6 Section 8.11.2 Attack Game 8.5 and Definition 8.7, printed pp. 337–338 / PDF \
+    pp. 353–354): CollisionResistantOn.targetCollisionResistantOn proves the zero-loss \
+    implication CollisionResistantOn H valid → TargetCollisionResistantOn id \
+    (fun _ k msg => H k msg) valid (CR ⇒ TCR, printed p. 338 / PDF p. 354) via the certified \
+    strict-PPT reduction tcrToCollisionFinder (preserving exact game PMF via PMF.bind_comm). \
+    The level-keyed binary-tree domain extension uowhfTreeHash in the same module \
+    (succProbability_targetCollisionGame_uowhfTreeHash_le and \
+    KeyedCompressionFamily.targetCollisionResistant_treeHash) is deferred pending firsthand \
+    verification of an open-access primary source."
 
 register_result "collision-resistant-generic-ppt-attacks" where
   title := "Certified PPT brute-force and birthday collision finders refute short-digest CRHFs"
@@ -391,9 +332,10 @@ register_result "owf-implies-p-ne-np" where
   scope := "Covers the one-way-function half of Arora–Barak Chapter 10, Exercise 1 (the \
     pseudorandom-generator half is not included here; see also Goldreich 2001 Vol. 1 Chapter 2 \
     and Katz–Lindell 3rd ed. Exercise 8.11, paywalled/uninspected). For any uniform strict-PPT \
-    OneWay function f : List Bool → List Bool (evaluated on uniform n-bit inputs with unary 1^n \
-    to the inverter, specializing Arora–Barak Definition 10.1's length-indexed family with \
-    superpolynomial time bound and negligible error), the preimage-prefix language \
+    OneWay function f : List Bool → List Bool (evaluated on uniform n-bit inputs with explicit \
+    unary 1^n to the inverter, relaxing Arora–Barak Definition 10.1's fixed output length m(n) \
+    to arbitrary List Bool and weakening the inverter runtime bound from superpolynomial s(n) \
+    to strict PPT, which strengthens OneWay → P ≠ NP), the preimage-prefix language \
     preimagePrefix f lies in NP (under encPreimagePrefix) but not in P, because bit-by-bit \
     prefix search yields a deterministic polynomial-time inverter contradicting OneWay. Hence \
     P ≠ NP (at encPreimagePrefix) and SAT ∉ P encCNF via Cook–Levin."
