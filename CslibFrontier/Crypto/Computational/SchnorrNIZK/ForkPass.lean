@@ -183,12 +183,6 @@ theorem schnorrOptSigma_verify_decode (u : F.Carrier d) (tW zW : List Bool) (c :
 
 end OptSigma
 
-/-- Boolean equality on canonical group encodings reflects carrier equality. -/
-@[simp]
-theorem encode_beq_encode (d : F.Desc) (y u : F.Carrier d) :
-    (F.encode d y == F.encode d u) = decide (y = u) :=
-  Bool.eq_iff_iff.mpr (by simp [(F.encode_injective d).eq_iff])
-
 /-! ### Canonical NIZK point codec and native word-level games -/
 
 /-- Canonical encoding of a `(statement, commitment)` NIZK hash point. -/
@@ -573,13 +567,6 @@ theorem schnorrNIZKSimCommit_encode (d : F.Desc) (y : F.Carrier d) (coin : NIZKS
     banks.coins₁.getD used ⟨[], 0⟩
   else
     banks.coins₂.getD used ⟨[], 0⟩
-
-/-- With an empty pass-1 query log, `nizkSelectCoin` always reads from `coins₂`. -/
-@[simp]
-theorem nizkSelectCoin_nil (c₁ c₂ : List NIZKSimCoin) (answers : List (List Bool)) (used : ℕ)
-    (yW : List Bool) :
-    nizkSelectCoin ⟨c₁, c₂, [], answers⟩ used yW = c₂.getD used ⟨[], 0⟩ := by
-  simp [nizkSelectCoin]
 
 /-- One step of the unified native Schnorr NIZK forking pass. Non-canonical hash or prove queries
 return `[]` without modifying `state`. When `checkWitness = true`, prove queries encode `(x, y)`
@@ -1230,7 +1217,10 @@ private theorem nizkProveGate_of_decode (checkWitness : Bool) (word : List Bool)
       (if checkWitness then (Decoder.bits.pair Decoder.bits).decode word else ([], word)).2)) =
       b := by
   rw [F.encode_eq_of_decode_eq_some hdec, ← hv]
-  cases checkWitness <;> simp [schnorrNIZKValid, F.smul_encode]
+  cases checkWitness
+  · simp [schnorrNIZKValid]
+  · exact Bool.eq_iff_iff.mpr
+      (by simp [schnorrNIZKValid, F.smul_encode, (F.encode_injective d).eq_iff])
 
 private theorem nizkForkStep_sim_agree {m : ℕ} {S : Type} (checkWitness : Bool)
     (simEval : S → F.Carrier d → Option (F.Carrier d) × BitString m × ZMod (F.order d))

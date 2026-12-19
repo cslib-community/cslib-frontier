@@ -160,9 +160,6 @@ private noncomputable abbrev nativeExtHandler (F : DecodablePrimeOrderGroupFamil
   else
     F.schnorrNIZKSimHandler d m ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)
 
-private theorem card_bitString_real (m : ℕ) : (Fintype.card (BitString m) : ℝ) = 2 ^ m := by
-  simp
-
 section HandlerTransport
 
 variable (d : F.Desc) {m : ℕ}
@@ -422,7 +419,8 @@ private theorem post_schnorrNativeNIZKExt_eq (decodeOuter checkWitness : Bool)
       | some t =>
         refine congrArg (PMF.bind _) (funext fun (ch, _) => congrArg PMF.pure ?_)
         rw [← hct, ← ht, F.schnorrOptSigma_verify_decode, F.encode_eq_of_decode_eq_some hy]
-        simp [DecodablePrimeOrderGroupFamily.isElem, ht]
+        exact Bool.eq_iff_iff.mpr
+          (by simp [DecodablePrimeOrderGroupFamily.isElem, ht, (F.encode_injective _).eq_iff])
 
 private theorem msg_of_mem_support_simExtract [Fintype (F.Carrier (description n))]
     (checkWitness : Bool)
@@ -582,9 +580,9 @@ theorem succProbability_schnorrNativeNIZKRealExtGameOn_bound :
   succProbability_schnorrNativeNIZKExt_step machine c e keyC keyD description width prover n hm
     hkey hsaved true true _ _
     (fun u => by
-      simpa only [idealExtGame, ↓reduceIte, card_bitString_real, NNReal.coe_inv, NNReal.coe_div,
-        NNReal.coe_one, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_ofNat, ← div_eq_mul_inv,
-        mul_one_div] using
+      simpa only [idealExtGame, ↓reduceIte, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+        Nat.cast_pow, Nat.cast_ofNat, NNReal.coe_inv, NNReal.coe_div, NNReal.coe_one,
+        NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_ofNat, ← div_eq_mul_inv, mul_one_div] using
         succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo
           (fun _ _ hv => of_decide_eq_true hv) (F.schnorrOptSigma_specialSoundness _ hm)
           (F.schnorrOptSigma_specialHVZK _ hm)
@@ -614,8 +612,9 @@ theorem succProbability_schnorrNativeNIZKRealExtGame_bound :
     hm hkey hsaved false true _ _
     (fun u => by
       simpa only [idealExtGame, fiatShamirNIZKRealExtGame, Bool.false_eq_true, ↓reduceIte,
-        card_bitString_real, NNReal.coe_inv, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow,
-        NNReal.coe_natCast, NNReal.coe_ofNat, ← div_eq_mul_inv, mul_one_div] using
+        Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
+        NNReal.coe_inv, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_natCast,
+        NNReal.coe_ofNat, ← div_eq_mul_inv, mul_one_div] using
         succProbability_fiatShamirNIZKRealExtGame_le_of_closeTo
           (fun _ _ hv => of_decide_eq_true hv) (F.schnorrOptSigma_specialSoundness _ hm)
           (F.schnorrOptSigma_specialHVZK _ hm)
@@ -639,7 +638,8 @@ theorem succProbability_schnorrNativeNIZKSimExtGameOn_bound :
   succProbability_schnorrNativeNIZKExt_step machine c e keyC keyD description width prover n hm
     hkey hsaved true false _ _
     (fun u => by
-      simpa only [idealExtGame, Bool.false_eq_true, ↓reduceIte, card_bitString_real] using
+      simpa only [idealExtGame, Bool.false_eq_true, ↓reduceIte, Fintype.card_fun,
+        Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
         succProbability_fiatShamirNIZKSimExtGameOn_le (F.schnorrOptSigma_specialSoundness _ hm)
           (F.schnorrOptSampledSimCoinSource n _ (width n)) (fun _ _ => true)
           (fun y => decide (y = u))
@@ -663,7 +663,7 @@ theorem succProbability_schnorrNativeNIZKSimExtGame_bound :
     hm hkey hsaved false false _ _
     (fun u => by
       simpa only [idealExtGame, fiatShamirNIZKSimExtGame, Bool.false_eq_true, ↓reduceIte,
-        card_bitString_real] using
+        Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat] using
         succProbability_fiatShamirNIZKSimExtGame_le (F.schnorrOptSigma_specialSoundness _ hm)
           (fun _ _ => true)
           (F.callBounded_schnorrNIZKSimProver machine c e keyC keyD n _ (width n) false false u))

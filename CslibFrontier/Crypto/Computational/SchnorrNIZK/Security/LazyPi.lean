@@ -557,7 +557,7 @@ private theorem nizkBanksMatch_patched {B : ℕ} (s₁ s₂ : Fin Q → BitStrin
       by_cases hy : y = y₁
       · subst hy
         simpa using nizkMatchCoin d y (s₁ ⟨i, hiQ⟩)
-      · simpa [hy, Ne.symm hy] using nizkMatchCoin d y (s₂ ⟨i, hiQ⟩)
+      · simpa [hy, Ne.symm hy, (F.encode_injective d).eq_iff] using nizkMatchCoin d y (s₂ ⟨i, hiQ⟩)
 
 section MachineBridge
 

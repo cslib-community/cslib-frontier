@@ -181,7 +181,14 @@ theorem ite_schnorrNIZKPiExtractor_eq (cw : Bool) (width : ℕ → ℕ) :
       F.schnorrNIZKTwoPassCore machine c e keyC keyD false cw width := by
   cases cw <;> rfl
 
-private theorem isPPTOn_schnorrNIZKTwoPassCore [Finite Control] (decodeOuter checkWitness : Bool)
+end Extractors
+
+section ExtractorPPT
+
+variable {k : ℕ} {Control : Type} [Finite Control]
+  (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
+
+private theorem isPPTOn_schnorrNIZKTwoPassCore (decodeOuter checkWitness : Bool)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
     IsPPTOn F.encDiscreteLogInput encBits
       (fun (n, d, pk) =>
@@ -193,7 +200,7 @@ private theorem isPPTOn_schnorrNIZKTwoPassCore [Finite Control] (decodeOuter che
   unfold schnorrNIZKTwoPassCore
   cases decodeOuter <;> simp only [↓reduceIte, Bool.false_eq_true] <;> realize_ppt
 
-variable [Finite Control] {width : ℕ → ℕ}
+variable {width : ℕ → ℕ}
 
 /-- `schnorrNIZKSimExtractor` is uniform strict PPT whenever `width` is polynomial-time. -/
 theorem isPPTOn_schnorrNIZKSimExtractor (hwidth : ComputableInPolyTime width encUnary encUnary) :
@@ -220,7 +227,7 @@ theorem isPPTOn_schnorrNIZKSimExtPiExtractor
       (fun (n, d, pk) => F.schnorrNIZKSimExtPiExtractor machine c e keyC keyD width n (d, pk)) :=
   F.isPPTOn_schnorrNIZKTwoPassCore machine c e keyC keyD false false hwidth
 
-end Extractors
+end ExtractorPPT
 
 /-! ### Algebraic two-pass fork identification -/
 
@@ -469,7 +476,7 @@ theorem discreteLogGame_schnorrNIZKExtractorCore (checkWitness : Bool) (width : 
       simp [List.getD_eq_getElem?_getD, hiQ]
     have hsel : nizkSelectCoin ⟨cw, cw, [], ans⟩ i (F.encode d y) =
         ⟨List.ofFn (coins ⟨i, hiQ⟩).1, (coins ⟨i, hiQ⟩).2⟩ := by
-      simp [cw, List.getD_eq_getElem?_getD, hiQ]
+      simp [nizkSelectCoin, cw, List.getD_eq_getElem?_getD, hiQ]
     dsimp only
     rw [hget, hsel]
     exact nizkMatchCoin d y (coins ⟨i, hiQ⟩)
