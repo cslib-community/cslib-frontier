@@ -604,9 +604,9 @@ theorem berkDepth_le_log_sq {L d W Kw : ℕ}
         ((Nat.pow_le_pow_left hL_lt 3).trans_eq (by rw [← pow_mul, mul_comm]))
         (Nat.pow_pos (Nat.succ_pos L))).trans_eq (pow_add ..).symm
   have hsz_W := (Nat.size_le_size (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans hsz_nW
-  have := Nat.clog_two_le_size d
-  have := Nat.clog_two_le_size ((d + 1) * W)
-  have := Nat.clog_two_le_size W
+  have := Cslib.ForMathlib.Nat.clog_two_le_size d
+  have := Cslib.ForMathlib.Nat.clog_two_le_size ((d + 1) * W)
+  have := Cslib.ForMathlib.Nat.clog_two_le_size W
   have : 4 ≤ K := Nat.le_add_left 4 _
   have : K ≤ K * lg := Nat.le_mul_of_pos_right K (Nat.succ_pos _)
   have : K * lg ≤ K * lg ^ 2 := Nat.mul_le_mul_left K (Nat.le_self_pow (by decide) lg)
