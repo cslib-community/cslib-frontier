@@ -17,11 +17,11 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Realize
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.Compose
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Realize
 import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore.SelfEst
 import CslibFrontier.Crypto.Quantum.Microcrypt.SamplingOWPuzzCore
 import CslibFrontier.Crypto.Quantum.QROM.AdaptiveReprogram
@@ -73,7 +73,7 @@ register_result "zhandry-compressed-oracle-multi-slot-recording-lemma" where
     { paper := CFHL2021, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    decompList_involutive,
+    decompAll_involutive,
     decompAll_comm_projAdv,
     norm_proj_eq_some_decompSlot_le,
     norm_mismatch_decompAll_le,
@@ -115,7 +115,8 @@ register_result "qrom-multi-target-preimage-quadratic-bound" where
   ]
   scope := "Proves the shared bad/good database splitting lemma and shows that any `q`-query \
     `QuantumOracleAlg` (`‖A.init‖ ≤ 1`) finds a preimage in target set `T ⊆ Y` with probability \
-    at most `(q * √(6 * |T|) + √(2 * |T|))² / |Y| ≤ (12 * q² + 4) * |T| / |Y|`."
+    at most `(q * √(6 * |T|) + √(2 * |T|))² / |Y| ≤ (12 * q² + 4) * |T| / |Y|` (explicit \
+    constants differ from Zhandry's CRYPTO 2019 constant)."
   review := .recorded
 
 register_result "qrom-merkle-tree-position-binding-bound" where
@@ -149,10 +150,10 @@ register_result "qrom-fiat-shamir-rbr-multi-round-soundness" where
     ip_decide_false_of_not_ipFsBadDB,
     fiat_shamir_rbr_qrom_soundness
   ]
-  scope := "Proves adaptive single-channel QROM soundness for the transcript-chained Fiat–Shamir \
-    transform of message-carrying `r`-round public-coin interactive proofs satisfying \
-    round-by-round soundness, against purely unitary sequential fixed-query `QuantumOracleAlg` \
-    adversaries with a single final measurement."
+  scope := "Proves adaptive single-channel QROM soundness (`6 * (q + r)² * ε + 2 * r / |Chal|`) \
+    for the transcript-chained Fiat–Shamir transform of message-carrying `r`-round public-coin \
+    interactive proofs satisfying round-by-round soundness, against purely unitary sequential \
+    fixed-query `QuantumOracleAlg` adversaries with a single final measurement."
   review := .recorded
 
 register_result "qrom-bcs-transform-soundness-and-knowledge-soundness" where
@@ -277,9 +278,11 @@ register_result "microcrypt-dist-owpuzz-to-weak-owpuzz-self-estimating" where
     isWeakOWPuzz_of_selfEstInverter_fail,
     isWeakOWPuzz_of_zeroProbApproximator_fail
   ]
-  scope := "Eliminates hash-length advice `k` via online exact-match phase-transition estimation \
-    using zero verifier calls, proving non-asymptotic TV-error bounds, negligible completeness \
-    error, and asymptotic probability-level chaining to weak one-way puzzles."
+  scope := "Intermediate probability-level steps over unbounded `PMF` maps with no `QPT`/`BQP` \
+    runtime or machine-class wrappers (not Chung–Goldin–Gray §10.2 Theorem 33): eliminates \
+    hash-length advice `k` via online exact-match phase-transition estimation using zero verifier \
+    calls, proving non-asymptotic TV-error bounds, negligible completeness error, and asymptotic \
+    chaining to weak one-way puzzles."
   review := .recorded
 
 end
@@ -321,8 +324,11 @@ register_result "uc-single-session-adaptive-snapshot-composition" where
     AdaptiveEmulates.compose
   ]
   scope := "Proves single-subroutine composition for call-bounded snapshot adaptive UC emulation \
-    under consistent cross-layer corruption synchronization. Models call-bounded machines with \
-    caller-supplied view snapshots rather than Canetti's PPT ITMs or write-once storage."
+    (machines with bounded oracle call counts and caller-supplied view snapshots, not Canetti's \
+    PPT ITMs or write-once storage): only `adaptiveAdvantage_compose_of_corruptSync` assumes \
+    `CorruptSync`, whereas the three main composition theorems (`AdaptiveEmulatesDummyWithin`, \
+    `AdaptiveEmulatesWithin`, `AdaptiveEmulates`) avoid `CorruptSync` via status-checked \
+    absorption and require `ViewStableOnCorrupt` on `ρ, π, φ` (vacuous for `.erasing`)."
   review := .recorded
 
 register_result "uc-static-emulation-from-adaptive-snapshot-emulation" where
@@ -336,8 +342,10 @@ register_result "uc-static-emulation-from-adaptive-snapshot-emulation" where
     AdaptiveEmulatesWithin.static_of_adaptive,
     AdaptiveEmulates.static_of_adaptive
   ]
-  scope := "Derives `.static`-mode emulation from `.adaptive`-mode emulation inside the snapshot \
-    corruption router by clamping adversaries and checking post-execution corruption sets via \
+  scope := "Library-original result in the call-bounded snapshot model (not a theorem of Canetti \
+    2020): derives snapshot `.static`-mode emulation (which is distinct from ordinary static \
+    `UC.Emulates` and still returns corruption reports for `i ∈ A.initial κ`) from `.adaptive`-\
+    mode emulation by clamping adversaries and checking post-execution corruption sets via \
     `.status` (shifting environment query budgets by `+ 1`)."
   review := .recorded
 
@@ -354,9 +362,10 @@ register_result "uc-static-vs-adaptive-erasing-separation" where
     not_adaptiveEmulatesWithin_sepAdapt,
     not_adaptiveEmulates_sepAdapt
   ]
-  scope := "Constructs a 1-party `.erasing` protocol pair in the call-bounded snapshot UC model \
-    that achieves `0`-error static emulation yet suffers exact adaptive distinguishing advantage \
-    `1 / 2` against a 3-call environment."
+  scope := "Library-original separation in the call-bounded snapshot UC model (not a theorem of \
+    Canetti 2020): constructs a 1-party `.erasing` protocol pair that achieves `0`-error static \
+    emulation yet suffers exact adaptive distinguishing advantage `1 / 2` against a 3-call \
+    environment."
   review := .recorded
 
 register_result "uc-crs-dual-mode-ddh-commitment-realization" where
@@ -453,26 +462,34 @@ register_result "uc-pke-realization-from-ind-cca2-and-cramer-shoup" where
     emulatesOn_cramerShoup_admissibleTesters
   ]
   scope := "Proves admissible-tester computational word-port UC emulation of single-session \
-    pull-port `fpke` from any perfectly correct strict-PPT IND-CCA2 `WordPKEScheme` with PPT \
-    leakage, and instantiates it with Cramer–Shoup encryption."
+    pull-port `fpke` from a perfectly correct strict-PPT IND-CCA2 `WordPKEScheme` with PPT \
+    leakage, and instantiates it with Cramer–Shoup (assuming full collision resistance on \
+    well-formed inputs plus DDH on a deterministic poly-time group selector `d`). Uses sealed-key \
+    corruption for `0 ∈ C` (corrupted decryptor neither learns `sk`/coins nor chooses `pk`) and \
+    simulator-dependent tester class `PKEReplyFit` for `0 ∉ C`."
   review := .recorded
 
-register_result "uc-signature-realization-from-euf-cma" where
-  title := "Computational word-port UC realization of F_sig from EUF-CMA signatures"
+register_result "uc-unconditional-homomorphic-commitment-and-and-from-bit-ot" where
+  title := "Unconditional statistical UC realizations of fHCom, fHCom2, and fHComAnd from bit OT"
   topic := "cryptography"
   sources := [
-    { paper := Canetti2004, theorem := unverified,
-      locator := "Aug. 15, 2004 rev., Sections 2.2–2.3 (word-port analogue of Theorem 2)" }
+    { paper := BrassardCrepeauRobert1987, theorem := unverified, locator := unverified },
+    { paper := Crepeau1988, theorem := unverified, locator := unverified },
+    { paper := CanettiFischlin2001, theorem := unverified, locator := unverified },
+    { paper := Canetti2020, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    sig_close,
-    sig_witness,
-    sig_emulatesOn,
-    sig_dummy_witness
+    realizes_hCom_of_fotFixedLen,
+    realizes_hCom2_of_fotFixedLen,
+    realizes_hCom_of_fot,
+    realizes_hCom2_of_fot,
+    realizes_hComAnd_of_fot
   ]
-  scope := "Proves the EUF-CMA-to-UC-realization direction for `sigProtocol S` emulating `fsig` \
-    in this library's static-corruption, strict-PPT word-port UC model over testers carrying \
-    `AdversaryCap` and `ProtocolCap` (distinct from Canetti's unrestricted ITM model)."
+  scope := "Composes unidirectional string-OT homomorphic commitment, party-swap symmetry, \
+    two-session routing, string OT from bit OT, and committed-AND to realize `fHCom`, `fHCom2`, \
+    and `fHComAnd` unconditionally in the call-bounded static-corruption pull-port UC model (no \
+    PPT ITM claim). Bit-OT realizations require `PolynomiallyBounded cap`, pairwise bidirectional \
+    bit OT (no unidirectional OT reversal), and authenticated-channel outer wire guards."
   review := .recorded
 
 register_result "uc-joint-state-signatures-computational-emulation" where
@@ -488,9 +505,10 @@ register_result "uc-joint-state-signatures-computational-emulation" where
     jucSig_admissible_witness,
     jucSig_emulatesOn_admissible
   ]
-  scope := "Certifies strict polynomial-time composition of `jucSigSim m` with admissible \
-    adversaries and proves zero-assumption, identical-distribution `Computational.EmulatesOn` \
-    realization of `fsig.multiSession (Fin m)` by `jucSigProtocol m` in the word-port UC model."
+  scope := "Certifies strict polynomial-time composition of `jucSigSim m` (for fixed `m ≥ 1`) with \
+    adversaries satisfying `JucSigAdversaryAdmissible` and proves zero-assumption, identical-\
+    distribution `Computational.EmulatesOn` realization of `fsig.multiSession (Fin m)` by \
+    `jucSigProtocol m` in the word-port UC model."
   review := .recorded
 
 register_result "uc-dolev-strong-exact-zero-error-broadcast-realization" where
@@ -510,7 +528,9 @@ register_result "uc-dolev-strong-exact-zero-error-broadcast-realization" where
   ]
   scope := "Proves exact `0`-error execution equality and unrestricted dishonest-majority (`t = n \
     - 1`, simulator call budget `2`) call-bounded statistical UC realization of `fbc n sender M` \
-    by the `fsyncSig`-hybrid Dolev–Strong protocol."
+    by the uncapped `dsProtocol` over the library-novel `fsyncSig` hybrid, omitting Theorem 3's \
+    two-value relay cap, message deduplication, and `O(n²)` communication bound, and leaving \
+    local computation unbounded."
   review := .recorded
 
 register_result "uc-malicious-gmw-word-port-realization-of-fsfe" where
@@ -531,8 +551,8 @@ register_result "uc-malicious-gmw-word-port-realization-of-fsfe" where
   ]
   scope := "Pairs exact zero-error simulation with uniform strict-PPT certificates to prove \
     word-port UC realization (`Computational.EmulatesOn`, including `ExecCap`-hardened target \
-    profiles) of `fsfe` for any fixed Boolean circuit `(n, wIn, wOut, C)` by `fAuthGMW`-hybrid \
-    malicious GMW."
+    profiles) of `fsfe` in the ideal `fAuthGMW` hybrid for each fixed Boolean circuit `(n, wIn, \
+    wOut, C)` (non-uniform across circuit sizes)."
   review := .recorded
 
 end
