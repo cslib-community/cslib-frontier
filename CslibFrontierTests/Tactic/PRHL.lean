@@ -225,6 +225,21 @@ example (q : ℕ) [NeZero q] (c : ZMod q) (A : ZMod q → Game) (ε : ℝ≥0) :
   rhl_rnd using (Equiv.addRight c)
   rhl_step
 
+example (G : Game) : (Game.advantage G G : ℝ) = 0 := by
+  rhl_prob_le
+  rhl_step
+
+example (G : Game) : (Game.advantage G G : ℝ) ≤ 0 := by
+  rhl_prob_le
+  rhl_step
+
+example (μ₁ μ₂ μ₃ : PMF ℕ) (ε₁ ε₂ : ℝ≥0∞)
+    (h₁ : ApproxCoupled μ₁ μ₂ (· ≤ ·) ε₁) (h₂ : ApproxCoupled μ₂ μ₃ (· ≤ ·) ε₂) :
+    ApproxCoupled μ₁ μ₃ (· ≤ ·) (ε₁ + ε₂) := by
+  rhl_conseq using approx_trans h₁ h₂
+  rintro a c ⟨b, hab, hbc⟩
+  exact hab.trans hbc
+
 example (μ : PMF ℕ) : Coupled μ μ Eq := by
   rhl_rnd
 
@@ -366,12 +381,40 @@ example (μ₁ μ₂ : PMF ℕ) (f₁ f₂ : ℕ → PMF ℕ) (ε ε₁ ε₂ : 
 
 /- Universe-polymorphic coupling across distinct type universes. -/
 section UniversePoly
-universe u v
+universe u v w
 
 example {α : Type u} {β : Type v} (μ : PMF α) (f : α → β) :
     Coupled μ (μ.map f) (fun a b => b = f a) := by
   rhl_step
   rhl_pure
+
+example {β₁ : Type u} {α₂ : Type v} {β₂ : Type w} (b₁ : β₁) (μ₂ : PMF α₂) (f₂ : α₂ → β₂)
+    (R : β₁ → β₂ → Prop) (h : ∀ a₂ ∈ μ₂.support, R b₁ (f₂ a₂)) :
+    Coupled (PMF.pure b₁) (μ₂.bind fun a₂ => PMF.pure (f₂ a₂)) R := by
+  rhl_bind right with a₂
+  rhl_pure
+  exact h a₂ a₂_mem
+
+example {β₁ : Type u} {α₂ : Type v} {β₂ : Type w} (b₁ : β₁) (μ₂ : PMF α₂) (f₂ : α₂ → β₂)
+    (R : β₁ → β₂ → Prop) (h : ∀ a₂ ∈ μ₂.support, R b₁ (f₂ a₂)) :
+    Coupled (PMF.pure b₁) (μ₂.bind fun a₂ => PMF.pure (f₂ a₂)) R := by
+  rhl_step
+  rhl_pure
+  exact h a₂ a₂_mem
+
+example {β₁ : Type u} {α₂ : Type v} {β₂ : Type w} (b₁ : β₁) (μ₂ : PMF α₂) (f₂ : α₂ → β₂)
+    (R : β₁ → β₂ → Prop) (ε : ℝ≥0∞) (h : ∀ a₂ ∈ μ₂.support, R b₁ (f₂ a₂)) :
+    ApproxCoupled (PMF.pure b₁) (μ₂.bind fun a₂ => PMF.pure (f₂ a₂)) R ε := by
+  rhl_bind right with a₂
+  rhl_pure
+  exact h a₂ a₂_mem
+
+example {α₁ : Type u} {β₁ : Type v} {β₂ : Type w} (μ₁ : PMF α₁) (f₁ : α₁ → β₁) (b₂ : β₂)
+    (R : β₁ → β₂ → Prop) (h : ∀ a₁ ∈ μ₁.support, R (f₁ a₁) b₂) :
+    Coupled (μ₁.bind fun a₁ => PMF.pure (f₁ a₁)) (PMF.pure b₂) R := by
+  rhl_bind left with a₁
+  rhl_pure
+  exact h a₁ a₁_mem
 
 end UniversePoly
 
@@ -455,5 +498,47 @@ expected
 example (q : ℕ) [NeZero q] :
     Coupled (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFintype (ZMod q)) Eq := by
   rhl_rnd using (fun b : Bool => !b)
+
+/--
+error: rhl_prob_le: `using` is not supported on `CloseTo` goals; omit `using` or follow `rhl_prob_le` with `rhl_conseq using ...`
+-/
+#guard_msgs in
+example (μ : PMF ℕ) (ε : ℝ≥0∞) : CloseTo μ μ ε := by
+  rhl_prob_le using Eq
+
+/--
+error: rhl_prob_le: `using` is not supported on `Game.advantage` goals; omit `using` or follow `rhl_prob_le` with `rhl_conseq using ...`
+-/
+#guard_msgs in
+example (G : Game) : Game.advantage G G = 0 := by
+  rhl_prob_le using Eq
+
+/--
+error: rhl_prob_le: `using` is not supported on `PMF` equality goals; omit `using` or follow `rhl_prob_le` with `rhl_conseq using ...`
+-/
+#guard_msgs in
+example (μ : PMF ℕ) : μ = μ := by
+  rhl_prob_le using Eq
+
+/--
+error: rhl_prob_le: `using` is not supported on `Game.advantage` goals; omit `using` or follow `rhl_prob_le` with `rhl_conseq using ...`
+-/
+#guard_msgs in
+example (G : Game) (ε : ℝ≥0) : Game.advantage G G ≤ ε := by
+  rhl_prob_le using Eq
+
+/--
+error: rhl_prob_le: `using` is not supported on `Game.advantage` goals; omit `using` or follow `rhl_prob_le` with `rhl_conseq using ...`
+-/
+#guard_msgs in
+example (G : Game) (ε : ℝ≥0) : (Game.advantage G G : ℝ) ≤ (ε : ℝ≥0) := by
+  rhl_prob_le using Eq
+
+/--
+error: rhl_bind: `using` cannot be combined with `left` or `right`
+-/
+#guard_msgs in
+example (μ : PMF ℕ) (a : ℕ) : Coupled (μ.bind fun _ => PMF.pure a) (PMF.pure a) Eq := by
+  rhl_bind left using Eq
 
 end CslibFrontierTests.Tactic.PRHL

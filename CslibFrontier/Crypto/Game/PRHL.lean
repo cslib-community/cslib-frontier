@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.StatisticalDistance.Coupling
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -44,10 +46,9 @@ set of probability at most `ε : ℝ≥0∞`. At `ε = 0`, `ApproxCoupled` coinc
   `Cslib.Crypto.Game.PRHL.rhl_rnd_bind`, `Cslib.Crypto.Game.PRHL.rhl_bind_left`,
   `Cslib.Crypto.Game.PRHL.rhl_bind_right`,
   `Cslib.Crypto.Game.PRHL.rhl_cond`, `Cslib.Crypto.Game.PRHL.rhl_cond_same`,
-  `Cslib.Crypto.Game.PRHL.rhl_conseq`, `Cslib.Crypto.Game.PRHL.rhl_symm`,
-  `Cslib.Crypto.Game.PRHL.rhl_trans`: compositional pRHL inference rules, including bijective
-  coupling on `PMF.uniformOfFintype` and gluing transitivity.
-* `Cslib.Crypto.Game.PRHL.rhl_eq_of_coupled_eq`: `Coupled μ₁ μ₂ Eq ↔ μ₁ = μ₂`.
+  `Cslib.Crypto.Game.PRHL.rhl_conseq`, `Cslib.Crypto.Game.PRHL.rhl_symm`: compositional pRHL
+  inference rules, including bijective coupling on `PMF.uniformOfFintype`.
+* `Cslib.Crypto.Game.PRHL.coupled_eq_iff`: `Coupled μ₁ μ₂ Eq ↔ μ₁ = μ₂`.
 * `Cslib.Crypto.Game.PRHL.rhl_prob_le`, `Cslib.Crypto.Game.PRHL.rhl_prob_eq`,
   `Cslib.Crypto.Game.PRHL.rhl_prob_toReal_le`, `Cslib.Crypto.Game.PRHL.rhl_prob_toReal_eq`,
   `Cslib.Crypto.Game.PRHL.rhl_succProbability_le`,
@@ -156,8 +157,8 @@ theorem rhl_conseq {α : Type u} {β : Type v} {μ₁ : PMF α} {μ₂ : PMF β}
   let ⟨ω, hc, hsupp⟩ := h
   ⟨ω, hc, fun p hp => hRS p.1 p.2 (hsupp p hp)⟩
 
-/-- Restricting an exact coupling to the supports of its marginals. -/
-theorem rhl_support {α : Type u} {β : Type v} {μ₁ : PMF α} {μ₂ : PMF β} {R : α → β → Prop}
+/-- Private helper: restricting an exact coupling to the supports of its marginals. -/
+private theorem rhl_support {α : Type u} {β : Type v} {μ₁ : PMF α} {μ₂ : PMF β} {R : α → β → Prop}
     (h : Coupled μ₁ μ₂ R) :
     Coupled μ₁ μ₂ (fun a b => a ∈ μ₁.support ∧ b ∈ μ₂.support ∧ R a b) := by
   obtain ⟨ω, hc, hsupp⟩ := h
@@ -178,7 +179,7 @@ theorem rhl_symm {α : Type u} {β : Type v} {μ₁ : PMF α} {μ₂ : PMF β} {
 
 /-- Equality characterization: two distributions are coupled by `Eq` if and only if they are
 equal. -/
-theorem rhl_eq_of_coupled_eq {α : Type u} {μ₁ μ₂ : PMF α} :
+theorem coupled_eq_iff {α : Type u} {μ₁ μ₂ : PMF α} :
     Coupled μ₁ μ₂ Eq ↔ μ₁ = μ₂ := by
   refine ⟨?_, fun h => h ▸ rhl_rnd_eq μ₁⟩
   rintro ⟨ω, ⟨rfl, rfl⟩, hsupp⟩
@@ -360,7 +361,7 @@ theorem rhl_succProbability_eq {G₁ G₂ : Game} {R : Bool → Bool → Prop}
 /-- Exact equality coupling between Boolean games implies zero distinguishing advantage. -/
 theorem advantage_eq_zero_of_coupled {G₁ G₂ : Game} (h : Coupled G₁ G₂ Eq) :
     Game.advantage G₁ G₂ = 0 := by
-  rw [rhl_eq_of_coupled_eq.mp h, Game.advantage_self]
+  rw [coupled_eq_iff.mp h, Game.advantage_self]
 
 /-! ### Approximate pRHL inference rules and gluing transitivity -/
 
@@ -403,86 +404,6 @@ theorem approx_symm {α : Type u} {β : Type v} {μ₁ : PMF α} {μ₂ : PMF β
   rw [PMF.toOuterMeasure_map_apply]
   exact hω
 
-/-! #### Gluing helpers -/
-
-private theorem tsum_fst_eq_map_fst {α : Type u} {β : Type v} (ω : PMF (α × β)) (a : α) :
-    ∑' b : β, ω (a, b) = (ω.map Prod.fst) a := by
-  rw [PMF.map_apply, tsum_prod', tsum_comm]
-  simp only [tsum_ite_eq']
-
-private theorem tsum_snd_eq_map_snd {α : Type u} {β : Type v} (ω : PMF (α × β)) (b : β) :
-    ∑' a : α, ω (a, b) = (ω.map Prod.snd) b := by
-  rw [PMF.map_apply, tsum_prod']
-  simp only [tsum_ite_eq']
-
-private theorem glue_cancel_right {α : Type u} {β : Type v} {γ : Type w}
-    (ω₁₂ : PMF (α × β)) (ω₂₃ : PMF (β × γ)) (μ₂ : PMF β)
-    (h12 : ω₁₂.map Prod.snd = μ₂) (h23 : ω₂₃.map Prod.fst = μ₂)
-    (f : α × β → ℝ≥0∞) (hf : ∀ p, f p ≤ ω₁₂ p) (a : α) (b : β) :
-    ∑' c : γ, f (a, b) * ω₂₃ (b, c) * (μ₂ b)⁻¹ = f (a, b) := by
-  have hrow : ∑' c : γ, ω₂₃ (b, c) = μ₂ b :=
-    (tsum_fst_eq_map_fst ω₂₃ b).trans (congrFun (congrArg DFunLike.coe h23) b)
-  simp_rw [mul_right_comm _ _ (μ₂ b)⁻¹, ENNReal.tsum_mul_left, hrow]
-  by_cases hμ : μ₂ b = 0
-  · have hcol : ∑' x : α, ω₁₂ (x, b) = 0 :=
-      (tsum_snd_eq_map_snd ω₁₂ b).trans ((congrFun (congrArg DFunLike.coe h12) b).trans hμ)
-    have h0 : f (a, b) = 0 :=
-      le_antisymm ((hf (a, b)).trans ((le_tsum (f := fun x => ω₁₂ (x, b)) a).trans hcol.le)) zero_le
-    simp only [h0, zero_mul]
-  · rw [mul_assoc, mul_comm (μ₂ b)⁻¹, ENNReal.mul_inv_cancel hμ (μ₂.apply_ne_top b), mul_one]
-
-private theorem glue_cancel_left {α : Type u} {β : Type v} {γ : Type w}
-    (ω₁₂ : PMF (α × β)) (ω₂₃ : PMF (β × γ)) (μ₂ : PMF β)
-    (h12 : ω₁₂.map Prod.snd = μ₂) (h23 : ω₂₃.map Prod.fst = μ₂)
-    (g : β × γ → ℝ≥0∞) (hg : ∀ q, g q ≤ ω₂₃ q) (b : β) (c : γ) :
-    ∑' a : α, ω₁₂ (a, b) * g (b, c) * (μ₂ b)⁻¹ = g (b, c) := by
-  have hcol : ∑' a : α, ω₁₂ (a, b) = μ₂ b :=
-    (tsum_snd_eq_map_snd ω₁₂ b).trans (congrFun (congrArg DFunLike.coe h12) b)
-  simp_rw [ENNReal.tsum_mul_right, hcol]
-  by_cases hμ : μ₂ b = 0
-  · have hrow : ∑' z : γ, ω₂₃ (b, z) = 0 :=
-      (tsum_fst_eq_map_fst ω₂₃ b).trans ((congrFun (congrArg DFunLike.coe h23) b).trans hμ)
-    have h0 : g (b, c) = 0 :=
-      le_antisymm ((hg (b, c)).trans ((le_tsum (f := fun z => ω₂₃ (b, z)) c).trans hrow.le)) zero_le
-    simp only [h0, mul_zero, zero_mul]
-  · rw [mul_right_comm, ENNReal.mul_inv_cancel hμ (μ₂.apply_ne_top b), one_mul]
-
-/-- Private helper: glue two couplings `ω₁₂ : PMF (α × β)` and `ω₂₃ : PMF (β × γ)` sharing their
-middle marginal `μ₂ : PMF β` into a joint coupling on `α × γ`. -/
-private noncomputable def glueCoupling {α : Type u} {β : Type v} {γ : Type w}
-    (ω₁₂ : PMF (α × β)) (ω₂₃ : PMF (β × γ)) (μ₂ : PMF β)
-    (h12 : ω₁₂.map Prod.snd = μ₂) (h23 : ω₂₃.map Prod.fst = μ₂) :
-    PMF (α × γ) :=
-  ⟨fun p => ∑' b : β, ω₁₂ (p.1, b) * ω₂₃ (b, p.2) * (μ₂ b)⁻¹,
-    CompleteLattice.summable.hasSum_iff.mpr <| by
-      rw [tsum_prod']
-      have hrow (a : α) :
-          ∑' c : γ, ∑' b : β, ω₁₂ (a, b) * ω₂₃ (b, c) * (μ₂ b)⁻¹ =
-            (ω₁₂.map Prod.fst) a := by
-        rw [tsum_comm]
-        simp_rw [glue_cancel_right ω₁₂ ω₂₃ μ₂ h12 h23 ω₁₂ (fun _ => le_rfl)]
-        exact tsum_fst_eq_map_fst ω₁₂ a
-      rw [tsum_congr hrow, (ω₁₂.map Prod.fst).tsum_coe]⟩
-
-private theorem isCoupling_glueCoupling {α : Type u} {β : Type v} {γ : Type w}
-    (ω₁₂ : PMF (α × β)) (ω₂₃ : PMF (β × γ)) (μ₂ : PMF β)
-    (h12 : ω₁₂.map Prod.snd = μ₂) (h23 : ω₂₃.map Prod.fst = μ₂) :
-    Probability.PMF.IsCoupling (glueCoupling ω₁₂ ω₂₃ μ₂ h12 h23)
-      (ω₁₂.map Prod.fst) (ω₂₃.map Prod.snd) := by
-  constructor
-  · ext a
-    rw [← tsum_fst_eq_map_fst]
-    change ∑' c : γ, ∑' b : β, ω₁₂ (a, b) * ω₂₃ (b, c) * (μ₂ b)⁻¹ = _
-    rw [tsum_comm]
-    simp_rw [glue_cancel_right ω₁₂ ω₂₃ μ₂ h12 h23 ω₁₂ (fun _ => le_rfl)]
-    exact tsum_fst_eq_map_fst ω₁₂ a
-  · ext c
-    rw [← tsum_snd_eq_map_snd]
-    change ∑' a : α, ∑' b : β, ω₁₂ (a, b) * ω₂₃ (b, c) * (μ₂ b)⁻¹ = _
-    rw [tsum_comm]
-    simp_rw [glue_cancel_left ω₁₂ ω₂₃ μ₂ h12 h23 ω₂₃ (fun _ => le_rfl)]
-    exact tsum_snd_eq_map_snd ω₂₃ c
-
 /-- Gluing transitivity for approximate couplings: tolerances add across relational composition. -/
 theorem approx_trans {α : Type u} {β : Type v} {γ : Type w}
     {μ₁ : PMF α} {μ₂ : PMF β} {μ₃ : PMF γ}
@@ -492,61 +413,44 @@ theorem approx_trans {α : Type u} {β : Type v} {γ : Type w}
   classical
   obtain ⟨ω₁₂, hc₁₂, hω₁₂⟩ := h₁
   obtain ⟨ω₂₃, hc₂₃, hω₂₃⟩ := h₂
-  let ω := glueCoupling ω₁₂ ω₂₃ μ₂ hc₁₂.2 hc₂₃.1
-  refine ⟨ω, ?_, ?_⟩
-  · simpa only [hc₁₂.1, hc₂₃.2] using isCoupling_glueCoupling ω₁₂ ω₂₃ μ₂ hc₁₂.2 hc₂₃.1
-  · let E₁ : Set (α × β) := {p | ¬ R p.1 p.2}
-    let E₂ : Set (β × γ) := {q | ¬ S q.1 q.2}
-    rw [PMF.toOuterMeasure_apply, tsum_prod']
-    have hpt (a : α) (c : γ) :
-        {p : α × γ | ¬ ∃ b, R p.1 b ∧ S b p.2}.indicator ω (a, c) ≤
-          (∑' b : β, E₁.indicator ω₁₂ (a, b) * ω₂₃ (b, c) * (μ₂ b)⁻¹) +
-          (∑' b : β, ω₁₂ (a, b) * E₂.indicator ω₂₃ (b, c) * (μ₂ b)⁻¹) := by
-      by_cases hbad : ¬ ∃ b, R a b ∧ S b c
-      · rw [Set.indicator_of_mem (s := {p : α × γ | ¬ ∃ b, R p.1 b ∧ S b p.2}) hbad, ← tsum_add]
-        refine tsum_le_tsum fun b => ?_
-        by_cases hR : R a b
-        · have hS : (b, c) ∈ E₂ := fun hs => hbad ⟨b, hR, hs⟩
-          rw [Set.indicator_of_mem hS]
-          exact le_add_self
-        · have hR' : (a, b) ∈ E₁ := hR
-          rw [Set.indicator_of_mem hR']
-          exact le_self_add
-      · rw [Set.indicator_of_notMem (s := {p : α × γ | ¬ ∃ b, R p.1 b ∧ S b p.2}) hbad]
-        exact zero_le
+  let K : β → PMF γ := Probability.PMF.conditionalSnd ω₂₃
+  have hglue23 : (ω₁₂.bind fun p => (K p.2).map (p.2, ·)) = ω₂₃ :=
+    (PMF.bind_map ω₁₂ Prod.snd (fun b => (K b).map (b, ·))).symm.trans <| by
+      rw [hc₁₂.2, ← hc₂₃.1]
+      exact Probability.PMF.bind_conditionalSnd ω₂₃
+  refine ⟨ω₁₂.bind fun p => (K p.2).map (p.1, ·), ⟨?_, ?_⟩, ?_⟩
+  · rw [PMF.map_bind]
+    simpa only [PMF.map_comp, Function.comp_def, hc₁₂.1] using
+      Probability.PMF.bind_map_const ω₁₂ (fun p => K p.2) Prod.fst
+  · calc
+      (ω₁₂.bind fun p => (K p.2).map (p.1, ·)).map Prod.snd
+          = ω₁₂.bind fun p => K p.2 := by
+            rw [PMF.map_bind]
+            exact congrArg ω₁₂.bind
+              (funext fun p => Probability.PMF.map_map_eq_self _ fun _ => rfl)
+      _ = (ω₂₃.map Prod.fst).bind K := by
+            rw [hc₂₃.1, ← hc₁₂.2]
+            exact (PMF.bind_map ω₁₂ Prod.snd K).symm
+      _ = ((ω₂₃.map Prod.fst).bind fun b => (K b).map (b, ·)).map Prod.snd :=
+            (Probability.PMF.map_snd_bind_pair _ _).symm
+      _ = μ₃ := by rw [Probability.PMF.bind_conditionalSnd, hc₂₃.2]
+  · rw [PMF.toOuterMeasure_bind_apply]
     calc
-      ∑' a : α, ∑' c : γ, {p : α × γ | ¬ ∃ b, R p.1 b ∧ S b p.2}.indicator ω (a, c)
-          ≤ ∑' a : α, ∑' c : γ,
-              ((∑' b : β, E₁.indicator ω₁₂ (a, b) * ω₂₃ (b, c) * (μ₂ b)⁻¹) +
-               (∑' b : β, ω₁₂ (a, b) * E₂.indicator ω₂₃ (b, c) * (μ₂ b)⁻¹)) :=
-            tsum_le_tsum fun a => tsum_le_tsum fun c => hpt a c
-      _ = (∑' a : α, ∑' c : γ, ∑' b : β, E₁.indicator ω₁₂ (a, b) * ω₂₃ (b, c) * (μ₂ b)⁻¹) +
-          (∑' a : α, ∑' c : γ, ∑' b : β, ω₁₂ (a, b) * E₂.indicator ω₂₃ (b, c) * (μ₂ b)⁻¹) := by
-            simp only [tsum_add]
-      _ = ω₁₂.toOuterMeasure E₁ + ω₂₃.toOuterMeasure E₂ := by
-            congr 1
-            · rw [PMF.toOuterMeasure_apply, tsum_prod']
-              refine tsum_congr fun a => ?_
-              rw [tsum_comm]
-              exact tsum_congr fun b => glue_cancel_right ω₁₂ ω₂₃ μ₂ hc₁₂.2 hc₂₃.1
-                (E₁.indicator ω₁₂) (fun _ => Set.indicator_apply_le fun _ => le_rfl) a b
-            · rw [tsum_comm, PMF.toOuterMeasure_apply, tsum_prod']
-              conv_rhs => rw [tsum_comm]
-              refine tsum_congr fun c => ?_
-              rw [tsum_comm]
-              exact tsum_congr fun b => glue_cancel_left ω₁₂ ω₂₃ μ₂ hc₁₂.2 hc₂₃.1
-                (E₂.indicator ω₂₃) (fun _ => Set.indicator_apply_le fun _ => le_rfl) b c
+      ∑' p : α × β,
+          ω₁₂ p * ((K p.2).map (p.1, ·)).toOuterMeasure {q | ¬ ∃ b, R q.1 b ∧ S b q.2}
+          ≤ ∑' p : α × β, ({p : α × β | ¬ R p.1 p.2}.indicator ω₁₂ p +
+              ω₁₂ p * ((K p.2).map (p.2, ·)).toOuterMeasure {q | ¬ S q.1 q.2}) := by
+            refine tsum_le_tsum fun p => ?_
+            by_cases hR : R p.1 p.2
+            · refine le_add_of_le_right (mul_le_mul_of_nonneg_left ?_ zero_le)
+              rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
+              exact MeasureTheory.measure_mono fun c hc hS => hc ⟨p.2, hR, hS⟩
+            · rw [Set.indicator_of_mem (s := {p : α × β | ¬ R p.1 p.2}) hR]
+              exact le_add_of_le_left
+                (mul_le_of_le_one_right zero_le (Probability.PMF.toOuterMeasure_le_one _ _))
+      _ = ω₁₂.toOuterMeasure {p | ¬ R p.1 p.2} + ω₂₃.toOuterMeasure {q | ¬ S q.1 q.2} := by
+            rw [tsum_add, ← PMF.toOuterMeasure_apply, ← PMF.toOuterMeasure_bind_apply, hglue23]
       _ ≤ ε₁ + ε₂ := add_le_add hω₁₂ hω₂₃
-
-/-- Gluing transitivity for exact couplings. -/
-theorem rhl_trans {α : Type u} {β : Type v} {γ : Type w}
-    {μ₁ : PMF α} {μ₂ : PMF β} {μ₃ : PMF γ}
-    {R : α → β → Prop} {S : β → γ → Prop}
-    (h₁ : Coupled μ₁ μ₂ R) (h₂ : Coupled μ₂ μ₃ S) :
-    Coupled μ₁ μ₃ (fun a c => ∃ b, R a b ∧ S b c) :=
-  approxCoupled_zero_iff.mp <| by
-    simpa only [add_zero] using
-      approx_trans (approxCoupled_zero_iff.mpr h₁) (approxCoupled_zero_iff.mpr h₂)
 
 /-- Sequential composition (`bind`) for approximate pRHL: failure probabilities add. -/
 theorem approx_bind {α₁ : Type u₁} {α₂ : Type u₂} {β₁ : Type v₁} {β₂ : Type v₂}

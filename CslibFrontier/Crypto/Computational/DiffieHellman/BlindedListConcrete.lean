@@ -357,14 +357,13 @@ private theorem eval_enumList_row {G : Type} [AddCommGroup G] [DecidableEq G]
   by_cases ha : a = 0
   · simp [ha, hL0]
   · simp only [ha, ↓reduceIte]
-    have hshift :
-        ((PMF.uniformOfFintype (ZMod q)).bind fun b : ZMod q =>
-          PMF.pure (decide ((a * b).val < L))) =
-          (PMF.uniformOfFintype (ZMod q)).bind fun z : ZMod q =>
-            PMF.pure (decide (z.val < L)) :=
-      PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft₀ a ha)
-        (fun z : ZMod q => PMF.pure (decide (z.val < L)))
-    rw [hshift, PMF.bind_pure_decide_apply_true, PMF.toOuterMeasure_uniformOfFintype, ZMod.card]
+    trans (PMF.uniformOfFintype (ZMod q)).toOuterMeasure {z : ZMod q | z.val < L}
+    · rw [← PMF.toOuterMeasure_apply_singleton]
+      rhl_prob_le
+      rhl_rnd using (Equiv.mulLeft₀ a ha)
+      rhl_pure
+      simp only [Set.mem_singleton_iff, decide_eq_true_eq]
+    rw [PMF.toOuterMeasure_uniformOfFintype, ZMod.card]
     have hcard : (Finset.univ.filter fun z : ZMod q => z.val < L).card = L := by
       refine (Finset.card_bij (s := Finset.range L) (fun i _ => (i : ZMod q))
         ?_ ?_ ?_).symm.trans (Finset.card_range L)

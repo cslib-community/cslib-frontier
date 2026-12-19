@@ -149,7 +149,7 @@ private def rebuildPRHLGoal (goal : MVarId) (t : PRHLTarget) (μ₁' μ₂' : Ex
   if h₁?.isNone && h₂?.isNone then return goal
   let origProp ← instantiateMVars (← goal.getType)
   let newProp := t.rebuild μ₁' μ₂'
-  let mut curProp := t.rebuild t.lhs t.rhs
+  let curProp := t.rebuild t.lhs t.rhs
   let mut hAcc? : Option Expr := none
   if origProp != curProp then
     hAcc? := some (← castEqProof origProp curProp (← mkEqRefl curProp))
@@ -161,7 +161,6 @@ private def rebuildPRHLGoal (goal : MVarId) (t : PRHLTarget) (μ₁' μ₂' : Ex
     let hStep := mkApp6 (mkConst ``congrArg [uL, .succ .zero])
       (← inferType t.lhs) (mkSort .zero) t.lhs μ₁' ctxL (← castEqProof t.lhs μ₁' h₁)
     hAcc? ← chainEqOpt origProp midProp hAcc? (some hStep)
-    curProp := midProp
   if let some h₂ := h₂? then
     let uR ← getLevel (← inferType t.rhs)
     let ctxR ← withLocalDeclD `_R (← inferType t.rhs) fun xR =>
@@ -202,7 +201,8 @@ private def equivApplyNames : Array Name := #[
   ``Equiv.symm_apply_apply, ``Equiv.apply_symm_apply,
   `Equiv.coe_addRight, `Equiv.coe_addLeft, `Equiv.coe_subRight, `Equiv.coe_subLeft,
   `Equiv.subRight_apply, `Equiv.subLeft_apply, `Equiv.neg_apply,
-  `Equiv.coe_mulRight, `Equiv.coe_mulLeft, `Equiv.xor_apply
+  `Equiv.coe_mulRight, `Equiv.coe_mulLeft, `Equiv.coe_mulLeft₀, `Equiv.coe_mulRight₀,
+  `Equiv.mulLeft₀_apply, `Equiv.mulRight₀_apply, `Equiv.xor_apply
 ]
 
 private def simpEquivExpr (e : Expr) : MetaM (Expr × Option Expr) := do
@@ -342,11 +342,11 @@ private def applyBindOneSided (g : MVarId) (t : PRHLTarget) (isLeft : Bool)
       | .coupled v₁ v₂ β₁ β₂ _ _ R, true =>
         pure (mkAppN (mkConst ``rhl_bind_left [u, v₁, v₂]) #[α, β₁, β₂, μ, f, other, R])
       | .coupled v₁ v₂ β₁ β₂ _ _ R, false =>
-        pure (mkAppN (mkConst ``rhl_bind_right [v₁, u, v₂]) #[β₁, α, β₂, other, μ, f, R])
+        pure (mkAppN (mkConst ``rhl_bind_right [u, v₁, v₂]) #[β₁, α, β₂, other, μ, f, R])
       | .approx v₁ v₂ β₁ β₂ _ _ R ε, true =>
         pure (mkAppN (mkConst ``approx_bind_left [u, v₁, v₂]) #[α, β₁, β₂, μ, f, other, R, ε])
       | .approx v₁ v₂ β₁ β₂ _ _ R ε, false =>
-        pure (mkAppN (mkConst ``approx_bind_right [v₁, u, v₂]) #[β₁, α, β₂, other, μ, f, R, ε])
+        pure (mkAppN (mkConst ``approx_bind_right [u, v₁, v₂]) #[β₁, α, β₂, other, μ, f, R, ε])
     let .forallE _ premiseTy _ _ ← whnf (← inferType lemmaApp)
       | throwError "rhl_bind: internal error building one-sided bind lemma"
     let m ← mkFreshExprSyntheticOpaqueMVar premiseTy (← g.getTag)
@@ -608,6 +608,8 @@ elab_rules : tactic
       let r := t.rhs.cleanupAnnotations
       let lBind := l.isAppOfArity ``PMF.bind 4
       let rBind := r.isAppOfArity ``PMF.bind 4
+      if sideKind?.isSome && rStx?.isSome then
+        throwError "rhl_bind: `using` cannot be combined with `left` or `right`"
       if sideKind? == some true then
         unless lBind do
           throwError "rhl_bind left: left side is not a `PMF.bind`{indentExpr t.lhs}"
@@ -1087,6 +1089,12 @@ private def dispatchApproxProbRel (goal : MVarId) (α β μ₁ μ₂ P Q ε : Ex
     goal.assign (← finish hExpr mImpl)
     return [mImpl.mvarId!]
 
+private def rejectProbLeUsing (goalDesc : String) (uStx? : Option (TSyntax `term)) :
+    MetaM Unit := do
+  if uStx?.isSome then
+    throwError "rhl_prob_le: `using` is not supported on {goalDesc} goals; \
+      omit `using` or follow `rhl_prob_le` with `rhl_conseq using ...`"
+
 /-- `rhl_prob_le [using R | using h]` reduces a probability inequality/equality, `Game.advantage`
 bound, `CloseTo` goal, or `PMF` equality to a `Coupled` or `ApproxCoupled` goal:
 * `μ₁.toOuterMeasure S ≤/= μ₂.toOuterMeasure T`, `Pr[μ₁, S] ≤/= Pr[μ₂, T]`, point-mass
@@ -1094,9 +1102,11 @@ bound, `CloseTo` goal, or `PMF` equality to a `Coupled` or `ApproxCoupled` goal:
   `P a → Q b` or `P a ↔ Q b` by default, or an explicit relation `R` or coupling proof `h` via
   `using`).
 * `μ₁.toOuterMeasure S ≤ μ₂.toOuterMeasure T + ε` and `Pr[μ₁, S] ≤ Pr[μ₂, T] + ε.toReal` reduce to
-  `ApproxCoupled`.
-* `Game.advantage G₁ G₂ = 0` (or `≤ 0`) and `μ₁ = μ₂` reduce to `Coupled · · Eq`.
-* `Game.advantage G₁ G₂ ≤ ε` and `CloseTo μ₁ μ₂ ε` reduce to `ApproxCoupled · · Eq ε`. -/
+  `ApproxCoupled` (also accepting `using R` or `using h`).
+* `Game.advantage G₁ G₂ = 0` / `≤ 0` (in `ℝ≥0` or `ℝ`) and `μ₁ = μ₂` reduce to `Coupled · · Eq`
+  (without `using`).
+* `Game.advantage G₁ G₂ ≤ ε` (in `ℝ≥0` or `ℝ`) and `CloseTo μ₁ μ₂ ε` reduce to
+  `ApproxCoupled · · Eq ε` (without `using`). -/
 syntax (name := rhlProbLe) "rhl_prob_le" (" using " term)? : tactic
 
 @[inherit_doc rhlProbLe]
@@ -1106,6 +1116,7 @@ elab_rules : tactic
     let target := (← instantiateMVars (← goal.getType)).cleanupAnnotations
     -- 1. `CloseTo μ₁ μ₂ ε`
     if target.isAppOfArity ``CloseTo 4 then
+      rejectProbLeUsing "`CloseTo`" uStx?
       let a := target.getAppArgs
       let α := a[0]!; let μ₁ := a[1]!; let μ₂ := a[2]!; let ε := a[3]!
       let u ← getDecLevel α
@@ -1124,6 +1135,7 @@ elab_rules : tactic
         let g₁ := lhs.getArg! 0; let g₂ := lhs.getArg! 1
         let zeroNN ← mkNumeral (mkConst ``NNReal) 0
         if ← isDefEqRO rhs zeroNN then
+          rejectProbLeUsing "`Game.advantage`" uStx?
           let bTy := mkConst ``Bool
           let eqB := mkApp (mkConst ``Eq [.succ .zero]) bTy
           let m ← mkFreshExprSyntheticOpaqueMVar
@@ -1131,13 +1143,30 @@ elab_rules : tactic
           goal.assign (mkApp3 (mkConst ``advantage_eq_zero_of_coupled) g₁ g₂ m)
           replaceMainGoal [m.mvarId!]
           return
+      if lhs.isAppOfArity ``NNReal.toReal 1 then
+        let inner := (lhs.getArg! 0).cleanupAnnotations
+        if inner.isAppOfArity ``Game.advantage 2 then
+          let zeroR ← mkNumeral (mkConst ``Real) 0
+          if ← isDefEqRO rhs zeroR then
+            rejectProbLeUsing "`Game.advantage`" uStx?
+            let g₁ := inner.getArg! 0; let g₂ := inner.getArg! 1
+            let bTy := mkConst ``Bool
+            let eqB := mkApp (mkConst ``Eq [.succ .zero]) bTy
+            let m ← mkFreshExprSyntheticOpaqueMVar
+              (mkApp5 (mkConst ``Coupled [.zero, .zero]) bTy bTy g₁ g₂ eqB) (← goal.getTag)
+            let hNN := mkApp3 (mkConst ``advantage_eq_zero_of_coupled) g₁ g₂ m
+            let hIff ← mkAppOptM ``NNReal.coe_eq_zero #[some inner]
+            goal.assign (← mkAppM ``Iff.mpr #[hIff, hNN])
+            replaceMainGoal [m.mvarId!]
+            return
       if (← whnfR ty).isAppOfArity ``PMF 1 then
+        rejectProbLeUsing "`PMF` equality" uStx?
         let α := (← whnfR ty).getArg! 0
         let u ← getDecLevel α
         let eqC := mkApp (mkConst ``Eq [.succ u]) α
         let m ← mkFreshExprSyntheticOpaqueMVar
           (mkApp5 (mkConst ``Coupled [u, u]) α α lhs rhs eqC) (← goal.getTag)
-        let iffPf := mkApp3 (mkConst ``rhl_eq_of_coupled_eq [u]) α lhs rhs
+        let iffPf := mkApp3 (mkConst ``coupled_eq_iff [u]) α lhs rhs
         goal.assign (← mkAppM ``Iff.mp #[iffPf, m])
         replaceMainGoal [m.mvarId!]
         return
@@ -1192,6 +1221,7 @@ elab_rules : tactic
       let rhs := a[3]!.cleanupAnnotations
       -- 3a. `Game.advantage G₁ G₂ ≤ ε` (in `ℝ≥0`)
       if lhs.isAppOfArity ``Game.advantage 2 then
+        rejectProbLeUsing "`Game.advantage`" uStx?
         let g₁ := lhs.getArg! 0; let g₂ := lhs.getArg! 1
         let bTy := mkConst ``Bool
         let eqB := mkApp (mkConst ``Eq [.succ .zero]) bTy
@@ -1216,7 +1246,19 @@ elab_rules : tactic
           let g₁ := inner.getArg! 0; let g₂ := inner.getArg! 1
           let bTy := mkConst ``Bool
           let eqB := mkApp (mkConst ``Eq [.succ .zero]) bTy
+          let zeroR ← mkNumeral (mkConst ``Real) 0
+          if ← isDefEqRO rhs zeroR then
+            rejectProbLeUsing "`Game.advantage`" uStx?
+            let m ← mkFreshExprSyntheticOpaqueMVar
+              (mkApp5 (mkConst ``Coupled [.zero, .zero]) bTy bTy g₁ g₂ eqB) (← goal.getTag)
+            let hNN := mkApp3 (mkConst ``advantage_eq_zero_of_coupled) g₁ g₂ m
+            let hIff ← mkAppOptM ``NNReal.coe_eq_zero #[some inner]
+            let hEq ← mkAppM ``Iff.mpr #[hIff, hNN]
+            goal.assign (← mkAppM ``le_of_eq #[hEq])
+            replaceMainGoal [m.mvarId!]
+            return
           if rhs.isAppOfArity ``NNReal.toReal 1 then
+            rejectProbLeUsing "`Game.advantage`" uStx?
             let εNN := rhs.getArg! 0
             let εENN ← mkAppM ``ENNReal.ofNNReal #[εNN]
             let m ← mkFreshExprSyntheticOpaqueMVar
@@ -1228,6 +1270,7 @@ elab_rules : tactic
             replaceMainGoal [m.mvarId!]
             return
           if rhs.isAppOfArity ``ENNReal.toReal 1 then
+            rejectProbLeUsing "`Game.advantage`" uStx?
             let εENN := rhs.getArg! 0
             let topInst ← synthInstance (mkApp (mkConst ``Top [.zero]) (mkConst ``ENNReal))
             let topE := mkApp2 (mkConst ``Top.top [.zero]) (mkConst ``ENNReal) topInst
