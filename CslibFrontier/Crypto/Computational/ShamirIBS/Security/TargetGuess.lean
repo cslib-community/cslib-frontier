@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.ShamirIBS.Security.Game
+public import CslibFrontier.Crypto.Computational.ShamirIBS.Security.Common
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.SuppCases
@@ -27,6 +27,59 @@ namespace Cslib.Crypto.ShamirIBS.Internal
 
 open Cslib.Crypto.ShamirIBS Probability OracleComp Turing.MultiTapeTM
 open scoped ENNReal NNReal
+
+@[local simp]
+private theorem shamirEnsureId_extractLog (pk : RSAPublicKey) (banks : ShamirForkBanks)
+    (st : ShamirForkState) (id : List Bool) :
+    (shamirEnsureId pk banks st id).2.2.extractLog = st.extractLog := by
+  unfold shamirEnsureId
+  cases st.h1Table.find? _ with
+  | none => split_ifs <;> rfl
+  | some _ => rfl
+
+@[local simp]
+private theorem shamirEnsureId_aborted (pk : RSAPublicKey) (banks : ShamirForkBanks)
+    (st : ShamirForkState) (id : List Bool) :
+    (shamirEnsureId pk banks st id).2.2.aborted = st.aborted := by
+  unfold shamirEnsureId
+  cases st.h1Table.find? _ with
+  | none => split_ifs <;> rfl
+  | some _ => rfl
+
+@[local simp]
+private theorem shamirEnsureId_used (pk : RSAPublicKey) (banks : ShamirForkBanks)
+    (st : ShamirForkState) (id : List Bool) :
+    (shamirEnsureId pk banks st id).2.2.used = st.used := by
+  unfold shamirEnsureId
+  cases st.h1Table.find? _ with
+  | none => split_ifs <;> rfl
+  | some _ => rfl
+
+private theorem shamirEnsureId_mem_h1Table {pk : RSAPublicKey} {banks : ShamirForkBanks}
+    {st : ShamirForkState} {id : List Bool} {e : ShamirH1Entry} (he : e ∈ st.h1Table) :
+    e ∈ (shamirEnsureId pk banks st id).2.2.h1Table := by
+  unfold shamirEnsureId
+  cases st.h1Table.find? _ with
+  | none => by_cases h : st.used < banks.uSlots.length <;> simp [h, he]
+  | some _ => exact he
+
+private theorem typedEval_pure (w B : ℕ) (pk : RSAPublicKey)
+    (banks : ShamirForkBanks) (a : List Bool × List Bool × List Bool) (st : ShamirForkState)
+    (cnt : ℕ) :
+    typedEval w B pk banks (pure a) st cnt = shamirFinishPMF w (B + 1) pk banks a st cnt := by
+  simp only [typedEval, typedRun, shamirFinishPMF, interpret_pure, StateT.run_pure,
+    PFunctor.FreeM.bind_eq_bind, pure_bind]
+
+private theorem typedEval_liftBind (w B : ℕ) (pk : RSAPublicKey) (banks : ShamirForkBanks)
+    (q : ShamirOracleOp × List Bool)
+    (cont : List Bool → OracleComp RawShamirSpec (List Bool × List Bool × List Bool))
+    (st : ShamirForkState) (cnt : ℕ) :
+    typedEval w B pk banks (OracleComp.query (spec := RawShamirSpec) q >>= cont) st cnt =
+      (shamirStepPMF w pk banks q st cnt).bind fun ((res, st'), cnt') =>
+        typedEval w B pk banks (cont res) st' cnt' := by
+  simp only [typedEval, typedRun, shamirStepPMF, PFunctor.FreeM.bind_eq_bind, interp_norm,
+    pmf_norm]
+  exact congrArg (PMF.bind _) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)
 
 /-! ### Unit-vector re-blinding (`shiftUnitAt`) -/
 
@@ -64,7 +117,7 @@ private theorem zmodUnitToNat_shiftUnitAt_pow_e (desc : RSADesc) {B : ℕ}
   · have hfin : (⟨slot, hslot⟩ : Fin (B + 1)) = k := Fin.ext hs
     simp only [beq_iff_eq.mpr hs, ↓reduceIte, hfin, shiftUnitAt]
     rw [← zmodUnitToNat_pow_e desc (uVec k * x⁻¹), ← zmodUnitToNat_pow_e desc (uVec k),
-      Nat.mod_eq_of_lt (zmodUnitToNat_lt_modulus desc _)]
+      Nat.mod_eq_of_lt (zmodUnitToNat_lt _)]
     have hprod : x ^ desc.e * (uVec k * x⁻¹) ^ desc.e = uVec k ^ desc.e := by
       rw [mul_pow, mul_left_comm, ← mul_pow, mul_inv_cancel, one_pow, mul_one]
     have hval := congrArg (fun u : (ZMod desc.modulus)ˣ => ZMod.val (u : ZMod desc.modulus)) hprod
@@ -105,7 +158,7 @@ private theorem shamirEnsureId_target_eq (k : Fin (B + 1)) (x : (ZMod desc.modul
   cases st.h1Table.find? (fun entry => entry.id == id) with
   | some _ => rfl
   | none =>
-    simp only [Option.elim_none, banksOfVals_y, banksOfVals_targetIdx, banksOfVals_uSlots,
+    simp only [Option.elim_none, banksOfVals,
       List.getD_ofFn_of_lt _ hused, List.length_ofFn, hused, ↓reduceIte, hne0,
       beq_false_of_ne hused.ne, Bool.false_eq_true,
       zmodUnitToNat_shiftUnitAt_pow_e desc k x uVec st.used hused]
@@ -282,8 +335,10 @@ private theorem shamirTypedStep_target_step_or_bad (k : Fin (B + 1)) (x : (ZMod 
         rcases List.mem_cons.mp hex with hword | hex'
         · exact hsk (hs₀.symm.trans ((hinj2 e he e₀ he₀ (hword.trans hid₀.symm)).symm.trans hs))
         · exact hpres word e he hs hex'
-  · refine Or.inl ⟨by simp only [shamirStepPMF, shamirTypedStep, reduceCtorEq, ↓reduceIte,
-      shamirForkStep, shamirStepSign, ← heq_id _, banksOfVals_signNonces, banksOfVals_signChals],
+  · refine Or.inl ⟨by
+      simp only [shamirStepPMF, shamirTypedStep, reduceCtorEq, ↓reduceIte,
+        shamirForkStep, shamirStepSign, ← heq_id _]
+      rfl,
       fun p hp => ?_⟩
     supp_cases hp [shamirStepPMF, shamirTypedStep, reduceCtorEq, ↓reduceIte, shamirForkStep,
       shamirStepSign, interp_norm, pmf_norm]

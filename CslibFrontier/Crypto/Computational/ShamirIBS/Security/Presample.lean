@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.ShamirIBS.Security.Common
 public import CslibFrontier.Crypto.Computational.ShamirIBS.Security.SimHops
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -160,13 +161,8 @@ private theorem slotH1Step_used {N : ℕ} (k : List Bool) (u : (ZMod N)ˣ)
 private theorem lookup_map_proj {α β : Type} (k : List Bool) (f : α → List Bool) (g : α → β)
     (l : List α) :
     List.lookup k (l.map fun e => (f e, g e)) = (l.find? fun e => f e == k).map g := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    simp only [List.map_cons, List.lookup, List.find?]
-    by_cases h : f hd = k
-    · simp [h]
-    · simp [beq_false_of_ne h, beq_false_of_ne (Ne.symm h), ih]
+  rw [List.lookup_eq_map_find?, List.find?_map, Option.map_map]
+  simp only [Function.comp_def, BEq.comm]
 
 private theorem unif_bind_slotH1Step {N : ℕ} [NeZero N] (id : List Bool)
     (st : ShamirSlotState N) :
@@ -287,14 +283,8 @@ private theorem uniformOfFintype_triple_eq {α β γ : Type} [Fintype α] [Finty
     PMF.uniformOfFintype (α × β × γ) =
       (PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype β).bind fun b =>
         (PMF.uniformOfFintype γ).map fun c => (a, b, c) := by
-  ext ⟨a, b, c⟩
-  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, Prod.mk.injEq,
-    ENNReal.tsum_mul_left, Fintype.card_prod, Nat.cast_mul]
-  rw [tsum_eq_single a fun _ h => by simp [Ne.symm h],
-    tsum_eq_single b fun _ h => by simp [Ne.symm h],
-    tsum_eq_single c fun _ h => by simp [Ne.symm h]]
-  simp [ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-    (Or.inl (ENNReal.natCast_ne_top _))]
+  rw [← PMF.uniformOfFintype_prod α (β × γ), ← PMF.uniformOfFintype_prod β γ]
+  simp only [pmf_norm]
 
 private theorem iid_shamirSlotSampleSource_eq (w : ℕ) (desc : RSADesc) (n : ℕ) :
     Probability.PMF.iid (shamirSlotSampleSource w desc) n =
@@ -302,7 +292,6 @@ private theorem iid_shamirSlotSampleSource_eq (w : ℕ) (desc : RSADesc) (n : �
         (Probability.PMF.iid (PMF.uniformOfFintype (ZMod desc.modulus)ˣ) n).bind fun rVec =>
           (PMF.uniformOfFintype (Fin n → BitString w)).map fun cVec i =>
             (uVec i, rVec i, cVec i) := by
-  let _ : NeZero desc.modulus := ⟨desc.modulus_pos.ne'⟩
   have hsrc : shamirSlotSampleSource w desc =
       PMF.uniformOfFintype ((ZMod desc.modulus)ˣ × (ZMod desc.modulus)ˣ × BitString w) := by
     simpa only [shamirSlotSampleSource, PMF.map, Function.comp_def] using
@@ -361,13 +350,13 @@ private theorem shamirEnsureId_slotToForkState (st : ShamirSlotState desc.modulu
   cases hf : List.find? (fun e => e.1 == id) st.h1Table with
   | some e =>
     obtain ⟨hsl, heq⟩ := hv e (List.mem_of_find?_eq_some hf)
-    exact ⟨e.2.1, hsl, by simp [hne0, Nat.mod_eq_of_lt (zmodUnitToNat_lt_modulus desc _)], heq, hv⟩
+    exact ⟨e.2.1, hsl, by simp [hne0, Nat.mod_eq_of_lt (zmodUnitToNat_lt _)], heq, hv⟩
   | none =>
     refine ⟨st.used, hused, ?_, rfl, fun e he => ?_⟩
     · simp only [banksOfVals_uSlots, List.getD_ofFn_of_lt _ hused,
         banksOfVals_targetIdx, List.length_ofFn, hused, ↓reduceIte, hne0, beq_false_of_ne hused.ne,
         Bool.false_eq_true, ← zmodUnitToNat_pow_e,
-        Nat.mod_eq_of_lt (zmodUnitToNat_lt_modulus desc _), slotToForkState]
+        Nat.mod_eq_of_lt (zmodUnitToNat_lt _), slotToForkState]
       rfl
     · rcases List.mem_cons.mp he with rfl | he'
       exacts [⟨hused, rfl⟩, hv e he']
@@ -405,7 +394,7 @@ private theorem shamirTypedStep_h1_eq_slot (st : ShamirSlotState desc.modulus)
       shamirStepExtract, hens]
     simp only [banksOfVals_targetIdx, banksOfVals_uSlots_getD _ _ _ _ _ _ _ hslot,
       beq_false_of_ne hslot.ne, Bool.false_eq_true, ↓reduceIte, hne0, ← hres,
-      Nat.mod_eq_of_lt (zmodUnitToNat_lt_modulus desc _), simPresampledSlotOracle, slotToForkState,
+      Nat.mod_eq_of_lt (zmodUnitToNat_lt _), simPresampledSlotOracle, slotToForkState,
       slotH1Step_h2Table, slotH1Step_extractLog, slotH1Step_signLog, slotH1Step_count,
       slotH1Step_used, interp_norm, pmf_norm]
   · obtain ⟨_, _, hens, _, _⟩ := shamirEnsureId_slotToForkState desc uVec rVec cVec answers st
@@ -413,9 +402,8 @@ private theorem shamirTypedStep_h1_eq_slot (st : ShamirSlotState desc.modulus)
     simp only [shamirStepPMF, shamirTypedStep, reduceCtorEq, ↓reduceIte, shamirForkStep,
       shamirStepSign, hens]
     simp only [slotToForkState, slotH1Step_h2Table, slotH1Step_extractLog, slotH1Step_signLog,
-      slotH1Step_count, slotH1Step_used, banksOfVals_signNonces_getD _ _ _ _ _ _ _ hused,
-      banksOfVals_signChals_getD _ _ _ _ _ _ _ hused,
-      Nat.mod_eq_of_lt (zmodUnitToNat_lt_modulus desc _), hne0, ↓reduceIte,
+      slotH1Step_count, slotH1Step_used, banksOfVals, List.getD_ofFn_of_lt _ hused,
+      Nat.mod_eq_of_lt (zmodUnitToNat_lt _), hne0, ↓reduceIte,
       simPresampledSlotOracle, interp_norm, pmf_norm]
 
 private theorem simPresampledSlotOracle_preserves (st : ShamirSlotState desc.modulus)

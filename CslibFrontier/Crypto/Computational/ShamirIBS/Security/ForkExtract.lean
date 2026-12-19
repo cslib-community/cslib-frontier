@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.ShamirIBS.Security.Game
+public import CslibFrontier.Crypto.Computational.ShamirIBS.Security.Common
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.SuppCases
 # Shamir IBS Security: Game Hop 7 (Target-Slot Forking Lemma and RSA Root Extraction)
 
 Proves `hop7_ideal_toReal_le`: bounds the target-slot winning probability of `shamirTypedProgram`
-against the real `rsaUnitInversionGame` success probability of `shamirToRSAInverter`, using the
+against the real `rsaUnitInversionGame` success probability of `shamirToRSAInverterImpl`, using the
 general forking lemma (`OracleComp.toReal_le_add_sqrt_fork_of_le`), two-pass transcript alignment
 (`H2ForkInv`), algebraic RSA root extraction (`forkExtractKeyWord_pow_modEq` +
 `unblind_eq_of_pow_modEq`), and statistical closeness between ideal uniform unit banks and
@@ -194,6 +194,9 @@ private def H1Stable (st₁ st₂ : ShamirForkState) : Prop :=
 private structure ShamirEnsureSpec (st : ShamirForkState) (r : ℕ × ℕ × ShamirForkState) : Prop where
   stab : H1Stable banks st r.2.2
   h1Ok : ∀ e ∈ r.2.2.h1Table, H1EntryTargetOk pk banks e
+  h2_eq : r.2.2.h2Table = st.h2Table
+  count_eq : r.2.2.count = st.count
+  used_eq : r.2.2.used = st.used
   slot_lt : st.used < banks.uSlots.length → r.1 < banks.uSlots.length
   target_idVal : st.used < banks.uSlots.length → r.1 = banks.targetIdx → 0 < pk.N →
     r.2.1 = targetIdVal pk banks
@@ -205,8 +208,8 @@ private theorem shamirEnsureId_h1Stable (st : ShamirForkState) (k : List Bool)
   cases hfd : st.h1Table.find? (fun entry => entry.id == k) with
   | some e =>
     have he_mem := List.mem_of_find?_eq_some hfd
-    refine ⟨⟨fun _ _ h => h, le_rfl, fun _ => rfl⟩, hok, fun _ => (hok e he_mem).2.1,
-      fun _ hslot hN => ?_⟩
+    refine ⟨⟨fun _ _ h => h, le_rfl, fun _ => rfl⟩, hok, rfl, rfl, rfl,
+      fun _ => (hok e he_mem).2.1, fun _ hslot hN => ?_⟩
     simp only [Option.elim_some, hN.ne', ↓reduceIte, Nat.mod_eq_of_lt ((hok e he_mem).1 hN)]
     exact (hok e he_mem).2.2 hslot hN
   | none =>
@@ -234,13 +237,13 @@ private theorem shamirEnsureId_h1Stable (st : ShamirForkState) (k : List Bool)
             dsimp only at hslot
             simp [v, hN.ne', hslot, targetIdVal]⟩
       refine ⟨⟨hst, le_rfl, fun hle => absurd hlt (Nat.not_lt.mpr hle)⟩,
-        fun e he => ?_, fun _ => hlt, fun _ hslot hN => ?_⟩
+        fun e he => ?_, rfl, rfl, rfl, fun _ => hlt, fun _ hslot hN => ?_⟩
       · rcases List.mem_cons.mp he with rfl | hmem
         exacts [hnew, hok e hmem]
       · dsimp only at hslot
         simp [hN.ne', hslot, targetIdVal]
     · simp only [Option.elim_none, hlt, ↓reduceIte]
-      exact ⟨⟨fun _ _ h => h, le_rfl, fun _ => rfl⟩, hok,
+      exact ⟨⟨fun _ _ h => h, le_rfl, fun _ => rfl⟩, hok, rfl, rfl, rfl,
         fun h => absurd h hlt, fun h => absurd h hlt⟩
 
 private theorem shamirEnsureId_eq_of_h1Stable {st st' : ShamirForkState} (k : List Bool)
@@ -365,7 +368,7 @@ private theorem shamirTypedStep_runWithAnswers_h2ForkInv {w : ℕ} (default : Bi
       res.1.2.used ≤ st.used + 1 := by
   have hnoq : ∀ (k : List Bool) {ex : List (List Bool)} {sg : List (List Bool × List Bool)}
       {ab : Bool} {h2' : List ShamirForkEntry},
-      (∀ entry ∈ h2', entry.tag ≠ 0 → entry ∈ st.h2Table) →
+      (∀ entry ∈ h2', entry.tag ≠ 0 → entry ∈ (shamirEnsureId pk banks st k).2.2.h2Table) →
       let p := shamirEnsureId pk banks st k
       let st' : ShamirForkState :=
         ⟨p.2.2.h1Table, h2', ex, sg, ab, p.2.2.count, p.2.2.used + 1⟩
@@ -374,11 +377,12 @@ private theorem shamirTypedStep_runWithAnswers_h2ForkInv {w : ℕ} (default : Bi
     have hs := shamirEnsureId_h1Stable pk banks st k hinv.2.1
     exact ⟨H2ForkInv_step_preserve pk banks default answers hinv hs.h1Ok
       ⟨hs.stab.1, hs.stab.2.1.trans (Nat.le_succ _), hs.stab.2.2⟩
-      (by simp [hinv.1]) (fun e he hnz => Or.inl (hh2 e he hnz)), by simp⟩
+      (by simp [hs.count_eq, hinv.1]) (fun e he hnz => Or.inl (hs.h2_eq ▸ hh2 e he hnz)),
+      by simp [hs.used_eq]⟩
   rcases q with ⟨op, word⟩
   cases op <;> simp only [shamirTypedStep, reduceCtorEq, ↓reduceIte]
   · simp only [OracleComp.runWithAnswers_pure, shamirForkStep, ↓reduceIte, shamirStepHashId]
-    exact hnoq word fun _ he _ => by simpa using he
+    exact hnoq word fun _ he _ => he
   · have hs := shamirEnsureId_h1Stable pk banks st (idOfHashPoint word) hinv.2.1
     set p := shamirEnsureId pk banks st (idOfHashPoint word)
     cases hfd : p.2.2.h2Table.find? (fun entry => entry.point == word) with
@@ -390,27 +394,27 @@ private theorem shamirTypedStep_runWithAnswers_h2ForkInv {w : ℕ} (default : Bi
           p.2.2.count + 1, p.2.2.used + 1⟩
       refine ⟨H2ForkInv_step_preserve pk banks default answers hinv hs.h1Ok
         ⟨hs.stab.1, hs.stab.2.1.trans (Nat.le_succ _), hs.stab.2.2⟩
-        (by simp [p, hinv.1]) fun entry he _ => ?_, by simp [p]⟩
+        (by simp [p, hs.count_eq, hinv.1]) fun entry he _ => ?_, by simp [p, hs.used_eq]⟩
       rcases List.mem_cons.mp he with rfl | hmem
       · have hset' := (shamirEnsureId_self_settled pk banks st (idOfHashPoint word)).imp id
           (fun hle => hle.trans (Nat.le_succ _))
         have heq := shamirEnsureId_eq_of_h1Stable pk banks (idOfHashPoint word) hs.h1Ok
           (st' := st2) ⟨fun _ _ h => h, Nat.le_succ _, fun _ => rfl⟩
-        refine Or.inr ⟨by simp [p, hinv.1], rfl, hset', ?_, rfl⟩
+        refine Or.inr ⟨by simp [p, hs.count_eq, hinv.1], rfl, hset', ?_, rfl⟩
         rw [List.getElem?_cons_zero]
         exact congrArg some (Prod.ext rfl (Prod.ext heq.1.symm heq.2.symm))
-      · exact Or.inl (by simpa [p] using hmem)
+      · exact Or.inl (hs.h2_eq ▸ hmem)
     | some _ =>
       simp only [Option.elim, OracleComp.runWithAnswers_pure]
-      exact hnoq (idOfHashPoint word) fun _ he _ => by simpa [p] using he
+      exact hnoq (idOfHashPoint word) fun _ he _ => he
   · simp only [OracleComp.runWithAnswers_pure, shamirForkStep, reduceCtorEq, ↓reduceIte,
       shamirStepExtract]
-    split_ifs <;> exact hnoq word fun _ he _ => by simpa using he
+    split_ifs <;> exact hnoq word fun _ he _ => he
   · simp only [OracleComp.runWithAnswers_pure, shamirForkStep, reduceCtorEq, ↓reduceIte,
       shamirStepSign]
     exact hnoq ((Decoder.bits.pair Decoder.bits).decode word).1 fun entry he hnz => by
       rcases List.mem_cons.mp he with rfl | hmem
-      exacts [absurd rfl hnz, by simpa using hmem]
+      exacts [absurd rfl hnz, hmem]
 
 private theorem shamirTypedProgram_queries_len_and_used {k w : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
@@ -433,7 +437,8 @@ private theorem shamirTypedProgram_queries_len_and_used {k w : ℕ} {Control : T
     induction hprog with
     | pure a m =>
       intro st queries hinv
-      simp only [typedRun_pure, OracleComp.runWithAnswers_pure, List.append_nil]
+      simp only [typedRun, interpret_pure, StateT.run_pure, OracleComp.runWithAnswers_pure,
+        List.append_nil]
       exact ⟨hinv, Nat.le_add_right _ _⟩
     | @liftBind q cont m _ ih =>
       intro st queries hinv
@@ -552,7 +557,9 @@ private theorem shamirTargetForkProgram_run_specs {k w : ℕ} {Control : Type}
   rcases hstep with ⟨hstepInv, hstepUsed⟩
   rcases stepRes with ⟨⟨⟨id, msg, sig⟩, st⟩, qs⟩
   dsimp only at hstepInv hstepUsed
-  have hcnt_qs : (shamirEnsureId pk banks st id).2.2.count = qs.length := by simpa using hstepInv.1
+  have hs := shamirEnsureId_h1Stable pk banks st id hstepInv.2.1
+  have hcnt_qs : (shamirEnsureId pk banks st id).2.2.count = qs.length :=
+    hs.count_eq.trans hstepInv.1
   dsimp only [shamirTypedFinish]
   by_cases hnone : (shamirEnsureId pk banks st id).2.2.h2Table.find?
       (fun entry => entry.point == hashPoint id (decodeSig sig).1 msg) = none
@@ -561,12 +568,12 @@ private theorem shamirTargetForkProgram_run_specs {k w : ℕ} {Control : Type}
     refine shamirTypedFinish_checkWith_spec pk banks id msg sig st ans huLen hstepUsed
       hstepInv.2.1 _ _ _ _ fun idx hidx => ?_
     obtain rfl : (shamirEnsureId pk banks st id).2.2.count = idx := Option.some.inj hidx
-    refine ⟨Nat.lt_succ_self _, by simp [hstepInv.1],
+    refine ⟨Nat.lt_succ_self _, by simp [hs.count_eq, hstepInv.1],
       fun hlt => by rw [← hcnt_qs, List.getD_ofFn_of_lt _ hlt], ?_⟩
     rw [hcnt_qs, List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero]
   · obtain ⟨entry, hfind⟩ := Option.ne_none_iff_exists'.mp hnone
     simp only [hfind, Option.elim_some, haLen, OracleComp.runWithAnswers_pure, List.append_nil]
-    have hmem : entry ∈ st.h2Table := by simpa using List.mem_of_find?_eq_some hfind
+    have hmem : entry ∈ st.h2Table := hs.h2_eq ▸ List.mem_of_find?_eq_some hfind
     have hpt : entry.point = hashPoint id (decodeSig sig).1 msg := by
       simpa using List.find?_some hfind
     refine shamirTypedFinish_checkWith_spec pk banks id msg sig st ans huLen hstepUsed
@@ -784,7 +791,7 @@ private noncomputable def shamirIdealBankGameDesc (w : ℕ) (desc : RSADesc)
 private theorem closeTo_idealRSAUnitGame_real (gen : RSAGen) (challengeWidth : ℕ → ℕ)
     (hsize : ∀ desc ∈ (gen n).support, n ≤ desc.p.size ∧ n ≤ desc.q.size) :
     CloseTo (shamirIdealRSAUnitGame machine c d keyC keyD n gen challengeWidth)
-      (rsaUnitInversionGame gen (shamirToRSAInverter machine c d keyC keyD challengeWidth) n)
+      (rsaUnitInversionGame gen (shamirToRSAInverterImpl machine c d keyC keyD challengeWidth) n)
       ((2 : ℝ≥0∞) * (budget + 1 : ℕ) * (5 / 2 ^ n : ℝ≥0∞)) := by
   let w := challengeWidth n
   have hevalU : ∀ (desc : RSADesc),
@@ -818,13 +825,13 @@ private theorem closeTo_idealRSAUnitGame_real (gen : RSAGen) (challengeWidth : �
     rw [RSAPublicKey.val_eval, rsaEval, ← powMod_of_ne_zero d.modulus_pos.ne']
     exact (zmodUnitToNat_pow_e d x).symm
   have hrhs_eq : rsaUnitInversionGame gen
-        (shamirToRSAInverter machine c d keyC keyD challengeWidth) n =
+        (shamirToRSAInverterImpl machine c d keyC keyD challengeWidth) n =
       (gen n).bind fun desc => shamirIdealBankGameDesc machine c d keyC keyD n w desc
         (sampleNonceWord n desc.modulus) := by
     rw [rsaUnitInversionGame_eq]
     refine congrArg (PMF.bind (gen n)) (funext fun desc =>
       congrArg (PMF.bind _) (funext fun x => ?_))
-    simp only [shamirToRSAInverter, shamirSampleBanks, hy_eq, BitString.eval_sampleList,
+    simp only [shamirToRSAInverterImpl, shamirSampleBanks, hy_eq, BitString.eval_sampleList,
       isUnitRoot, pmf_norm]
     rfl
   rw [hlhs_eq, hrhs_eq]
@@ -854,7 +861,7 @@ private theorem shamirForkPass_eval_withAnswers {w : ℕ} (s : ShamirFirstState 
     (s.banks (ofFnBits ans)) s.tape ans (List.map_ofFn (f := ans) (g := List.ofFn)).symm default]
   have hcongr := shamirTypedProgram_withAnswers (w := w) machine c d keyC keyD n s.desc.publicKey
     s.zeroBanks (ofFnBits ans) s.tape
-    (by simp [ShamirFirstState.zeroBanks, ShamirFirstState.banks, ofFnBits])
+    (by simp [ShamirFirstState.zeroBanks, ShamirFirstState.banks, banksOfVals_answers, ofFnBits])
   dsimp only [OracleComp.forkingAlgorithm, OracleComp.runWithAnswersOutput, shamirTargetForkProgram]
   rw [OracleComp.runWithAnswers_map]
   exact congrArg (fun p => PMF.pure (OracleComp.runWithAnswers default p (List.ofFn ans)).1.2)
@@ -917,9 +924,7 @@ private theorem fork_onTapes_ideal_le (gen : RSAGen) (challengeWidth : ℕ → �
     dsimp only [isUnitRoot]
     refine (congrArg (fun b : Bool => (PMF.pure b : PMF Bool) true)
       (decide_eq_true (Fin.ext ?_))).trans (by simp)
-    exact (Nat.mod_mod _ s.desc.modulus).trans ((congrArg (· % s.desc.modulus)
-      (shamirForkExtractOut_banks_congr s.desc.publicKey (b₂ := s.zeroBanks) rfl rfl _ _)).trans
-      hsp.2.2)
+    exact (Nat.mod_mod _ s.desc.modulus).trans hsp.2.2
 
 private theorem fork_le_idealUnitInversion (gen : RSAGen) (challengeWidth : ℕ → ℕ)
     (hsize : ∀ desc ∈ (gen n).support, n ≤ desc.p.size ∧ n ≤ desc.q.size)
@@ -932,7 +937,8 @@ private theorem fork_le_idealUnitInversion (gen : RSAGen) (challengeWidth : ℕ 
     (PMF.map Option.isSome
       (Probability.Forking.fork first (OracleComp.forkingAlgorithm default (budget + 1) prog)))
         true ≤
-      (rsaUnitInversionGame gen (shamirToRSAInverter machine c d keyC keyD challengeWidth) n) true +
+      (rsaUnitInversionGame gen (shamirToRSAInverterImpl machine c d keyC keyD challengeWidth) n)
+        true +
         (2 : ℝ≥0∞) * (budget + 1 : ℕ) * (5 / 2 ^ n : ℝ≥0∞) := by
   intro w default first prog
   have hle_ideal :
@@ -1005,7 +1011,8 @@ private theorem hop7_countingUniform_le_validIndex (gen : RSAGen) (challengeWidt
 
 /-- Game hop 7: applies the general forking lemma (`OracleComp.toReal_le_add_sqrt_fork_of_le`)
 and RSA root extraction to bound any `p : ℝ≥0∞` dominated by `dyadicSize (B + 1)` times the
-target-slot typed winning probability against `shamirToRSAInverter` in `rsaUnitInversionGame`. -/
+target-slot typed winning probability against `shamirToRSAInverterImpl` in
+`rsaUnitInversionGame`. -/
 theorem hop7_ideal_toReal_le (gen : RSAGen) (challengeWidth : ℕ → ℕ)
     (hsize : ∀ desc ∈ (gen n).support, n ≤ desc.p.size ∧ n ≤ desc.q.size)
     (hw : ∀ desc ∈ (gen n).support, 2 ^ challengeWidth n < desc.e.minFac) {p : ℝ≥0∞}
@@ -1018,7 +1025,7 @@ theorem hop7_ideal_toReal_le (gen : RSAGen) (challengeWidth : ℕ → ℕ)
             fun ((_, res), _) => decide (0 < res.forkTag ∧ res.slot = s.targetIdx)) true) :
     let w := challengeWidth n
     let succ := Game.succProbability
-      (rsaUnitInversionGame gen (shamirToRSAInverter machine c d keyC keyD challengeWidth) n)
+      (rsaUnitInversionGame gen (shamirToRSAInverterImpl machine c d keyC keyD challengeWidth) n)
     p.toReal ≤ (Probability.dyadicSize (budget + 1) : ℝ) *
       (((budget + 1 : ℕ) : ℝ) / (2 ^ w : ℝ) +
         √(((budget + 1 : ℕ) : ℝ) *

@@ -20,14 +20,17 @@ import CslibFrontier.Tactic.PMFSwap
 /-!
 # Adaptive EUF-ID-CMA security of RSA Shamir IBS
 
-This module re-exports the adaptive EUF-ID-CMA game, assumption, and strict-PPT RSA inverter from
-`CslibFrontier.Crypto.Computational.ShamirIBS.Security.Game` and proves the concrete and asymptotic
-security reductions to `RSAUnitOneWay` and `RSAOneWay` by chaining the modular game hops in
-`ShamirIBS/Security/`:
+This module re-exports the adaptive EUF-ID-CMA game and assumption from
+`CslibFrontier.Crypto.Computational.ShamirIBS.Security.Game`, defines the strict-PPT RSA
+unit-inversion reduction (`shamirToRSAInverter`, `isPPT_shamirToRSAInverter`), and proves the
+concrete and asymptotic security reductions to `RSAUnitOneWay` and `RSAOneWay` by chaining the
+privately-imported modular game hops in `ShamirIBS/Security/`:
 
-* `ShamirIBS.Security.Game`: `ShamirOracleState`, `realH1Query`, `realH2Query`, `realShamirOracle`,
-  `shamirFinishCheck`, `shamirIBSEufIdCmaGame`, `EUFIDCMA`, `shamirToRSAInverter`,
-  `isPPT_shamirToRSAInverter`, and the `simp` automation API.
+* `ShamirIBS.Security.Game`: public adaptive EUF-ID-CMA game and security notion
+  (`ShamirOracleState`, `realH1Query`, `realH2Query`, `realShamirOracle`, `shamirFinishCheck`,
+  `shamirIBSEufIdCmaGame`, `EUFIDCMA`).
+* `ShamirIBS.Security.Common`: internal reduction implementation (`shamirToRSAInverterImpl`) and
+  shared multi-submodule presampled-bank / typed-run scaffolding.
 * `ShamirIBS.Security.SimHops`: Hops 1–4 (uniform nonces, `H₁` pre-touches, `H₂` reprogramming via
   `ro_reprogram`, and `u ↦ u ^ e` reindexing with witness-indistinguishable signing).
 * `ShamirIBS.Security.Presample`: Hop 5 (saved-coin replay and presampling into `banksOfVals`).
@@ -43,6 +46,20 @@ namespace Cslib.Crypto.ShamirIBS
 open Internal Probability OracleComp Turing.MultiTapeTM
 open _root_.Turing.MultiTapePTM
 open scoped ENNReal NNReal
+
+/-- Strict-PPT RSA unit-inversion reduction from a Shamir IBS word forger. -/
+noncomputable def shamirToRSAInverter {k : ℕ} {Control : Type}
+    (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
+    (c d keyC keyD : ℕ) (challengeWidth : ℕ → ℕ) : RSAInverter :=
+  shamirToRSAInverterImpl machine c d keyC keyD challengeWidth
+
+/-- **Strict-PPT witness for `shamirToRSAInverter`.** -/
+theorem isPPT_shamirToRSAInverter {k : ℕ} {Control : Type} [Finite Control]
+    (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
+    (c d keyC keyD : ℕ) {challengeWidth : ℕ → ℕ}
+    (hwidth : ComputableInPolyTime challengeWidth encUnary encUnary) :
+    (shamirToRSAInverter machine c d keyC keyD challengeWidth).IsPPT :=
+  isPPT_shamirToRSAInverterImpl machine c d keyC keyD hwidth
 
 /-! ### Combining hops 1–6 and main adaptive EUF-ID-CMA security theorems -/
 
@@ -222,8 +239,11 @@ theorem succProbability_shamirIBSEufIdCma_le {k : ℕ} {Control : Type}
   ennreal_to_real at h1
   dsimp only [err] at h1
   ennreal_to_real at h1
-  have h7 := hop7_ideal_toReal_le machine c d keyC keyD n gen challengeWidth hsize hw
-    (p := rhsMid) le_rfl
+  have h7 : rhsMid.toReal ≤ (Probability.dyadicSize (B + 1) : ℝ) *
+      (((B + 1 : ℕ) : ℝ) / (2 ^ w : ℝ) +
+        √(((B + 1 : ℕ) : ℝ) *
+          ((succ : ℝ) + 2 * ((B + 1 : ℕ) : ℝ) * ((5 : ℝ) / (2 ^ n : ℝ))))) :=
+    hop7_ideal_toReal_le machine c d keyC keyD n gen challengeWidth hsize hw (p := rhsMid) le_rfl
   linarith [h1, h7]
 
 end Cslib.Crypto.ShamirIBS
