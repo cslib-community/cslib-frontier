@@ -29,16 +29,6 @@ namespace Cslib.WordRAM.HPV
 open Cslib.WordRAM Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.WordRAM.HPV.Internal
 
-private noncomputable def oracleBody (c : HPVFrame × Option HPVRet) (l : List HPVFrame)
-    (s : ℕ × ℕ) (x : List Bool) : ((HPVFrame × HPVFrame) ⊕ HPVRet) × (ℕ × ℕ) :=
-  let f := c.1
-  if c.2.isSome then
-    let r1 := c.2.getD HPVRet.fail
-    if r1.wrote then (.inr ⟨true, true, r1.val, TMCPU.defaultCPU⟩, s)
-    else oracleDispatch f.L f.targetA s x l (f.i + 1)
-  else
-    oracleDispatch f.L f.targetA s x l 0
-
 /-- Single-step explicit-stack body implementing `evalHPV` and `oracleHPV` for `recWithRuns`. -/
 noncomputable def hpvBody {B : Basis} {r : ℕ} (p : Program B r) :
     (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) →
@@ -73,18 +63,11 @@ theorem hpvBody_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Pro
         else if (bodyFrame q).kind = 2 then
           match q with | (((c, _), s), _) => tryC1Body p c s
         else if (bodyFrame q).kind = 3 then
-          match q with
-          | (((c, l), s), a) =>
-            if c.2.isSome then
-              let r1 := c.2.getD HPVRet.fail
-              if r1.wrote then (.inr ⟨true, true, r1.val, TMCPU.defaultCPU⟩, s)
-              else oracleDispatch c.1.L c.1.targetA s a.1 l (c.1.i + 1)
-            else oracleDispatch c.1.L c.1.targetA s a.1 l 0
+          match q with | (((c, l), s), a) => oracleBody c l s a.1
         else (.inr HPVRet.fail, bodyScale q))
       encHPVBodyIn encHPVBodyOut hpvBodyBudget := by
     space [HPVRet.fail]
-  exact hmain.of_enc_eq fun ⟨⟨⟨⟨_, _⟩, _⟩, _⟩, ⟨_, _⟩⟩ => by
-    simp only [hpvBody, oracleBody, bodyFrame, bodyScale]
+  exact hmain.of_enc_eq fun ⟨⟨⟨⟨_, _⟩, _⟩, _⟩, ⟨_, _⟩⟩ => rfl
 
 /-- Unfolding `hpvBody` on an `oracle` frame (`kind = 3`). -/
 theorem hpvBody_oracle {B : Basis} {r : ℕ} (p : Program B r) (f : HPVFrame) (o : Option HPVRet)

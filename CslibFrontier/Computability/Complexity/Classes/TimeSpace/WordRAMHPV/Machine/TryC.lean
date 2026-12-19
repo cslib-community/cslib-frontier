@@ -122,9 +122,8 @@ def tryC1StartCode (f : HPVFrame) (s : ℕ × ℕ) (σMid1 : TMCPU) (mw : WriteI
       Cslib.findCode (fun code => codeStrictInc f.R s.2 f.i code (tMid + 1))
         startCode ((f.R * s.2) ^ f.i - startCode)
     else none
-  match found with
-  | none => tryC1Next f s
-  | some code =>
+  if found.isSome then
+    let code := found.getD 0
     if f.R ≤ tMid + 1 then
       (.inl ({ f with
           layerActive := true, subPhase := 6, code := code, q := 0,
@@ -135,6 +134,7 @@ def tryC1StartCode (f : HPVFrame) (s : ℕ × ℕ) (σMid1 : TMCPU) (mw : WriteI
           layerActive := true, subPhase := 3, code := code, q := 0,
           auxCPU := σMid1, mw := mw },
         evalFrame (tMid + 1) (tMid + 1) 0 Bchild σMid1), s)
+  else tryC1Next f s
 
 /-- Advance cross-load verification query offset `q` or enter `S₂` combination. -/
 @[expose] def tryC1NextQ (f : HPVFrame) (s : ℕ × ℕ) : ((HPVFrame × HPVFrame) ⊕ HPVRet) × (ℕ × ℕ) :=
@@ -229,22 +229,17 @@ private lemma findCode_spec (p : ℕ → Bool) (start count : ℕ) :
       ∀ c, start ≤ c → c < start + count → p c = false) ∨
     ∃ c, Cslib.findCode p start count = some c ∧ start ≤ c ∧ c < start + count ∧
       p c = true ∧ ∀ c', start ≤ c' → c' < c → p c' = false := by
-  induction count generalizing start with
-  | zero => exact Or.inl ⟨rfl, fun _ _ _ => by omega⟩
-  | succ count ih =>
-    unfold Cslib.findCode
-    cases hp : p start with
-    | true => exact Or.inr ⟨start, by simp, le_rfl, by omega, hp, fun _ _ _ => by omega⟩
-    | false =>
-      rcases ih (start + 1) with ⟨hnone, hall⟩ | ⟨c, hsome, h1, h2, hpc, hlt⟩
-      · refine Or.inl ⟨by simpa using hnone, fun c hc1 hc2 => ?_⟩
-        rcases eq_or_lt_of_le hc1 with rfl | hgt
-        · exact hp
-        · exact hall c (by omega) (by omega)
-      · refine Or.inr ⟨c, by simpa using hsome, by omega, by omega, hpc, fun c' hc1 hc2 => ?_⟩
-        rcases eq_or_lt_of_le hc1 with rfl | hgt
-        · exact hp
-        · exact hlt c' (by omega) hc2
+  rw [Cslib.findCode_eq]
+  cases hf : (List.range' start count).find? p with
+  | none =>
+    refine Or.inl ⟨rfl, fun c h1 h2 => ?_⟩
+    exact Bool.eq_false_iff.mpr
+      (List.find?_eq_none.mp hf c (List.mem_range'.mpr ⟨c - start, by omega, by omega⟩))
+  | some c =>
+    obtain ⟨hpc, i, hi, hget, hmin⟩ := List.find?_eq_some_iff_getElem.mp hf
+    simp only [List.length_range', List.getElem_range'] at hi hget hmin
+    refine Or.inr ⟨c, rfl, by omega, by omega, hpc, fun c' h1 h2 => ?_⟩
+    simpa [show start + (c' - start) = c' by omega] using hmin (c' - start) (by omega)
 
 /-- Exact characterization of `tryC1StartCode` searching for the next valid cross-load code. -/
 theorem tryC1StartCode_spec (f : HPVFrame) (hk : f.kind = 2) (s : ℕ × ℕ) (σMid1 : TMCPU)
@@ -355,8 +350,9 @@ theorem tryC2Body_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : P
       (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
       hpvBodyBudget := by
   obtain ⟨hsq, hadv1, hadv2⟩ := bodyStepHelpers_inSpace hB p
+  dsimp only [bodyRet] at hsq hadv1 hadv2
   have _ := bodyFrame_inSpace
-  have _ := bodyRet_inSpace
+  have _ := bodyOptRet_inSpace
   have _ := bodyScale_inSpace
   have _ := hsq
   have _ := hadv1
@@ -365,11 +361,6 @@ theorem tryC2Body_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : P
   have hmain : ComputableInSpaceWithOutput
       (fun q : HPVBodyIn => tryC2Body p (bodyFrame q, bodyOptRet q) (bodyScale q))
       encHPVBodyIn encHPVBodyOut hpvBodyBudget := by
-    dsimp only [bodyRet] at hsq hadv1 hadv2
-    have _ := bodyOptRet_inSpace
-    have _ := hsq
-    have _ := hadv1
-    have _ := hadv2
     simp only [tryC2Body, combineRet, evalFrame_eq, oracleFrame]
     space [HPVRet.fail, TMCPU.defaultCPU, WriteInfo.none]
   exact hmain.of_enc_eq fun ⟨⟨⟨⟨_, _⟩, _⟩, _⟩, ⟨_, _⟩⟩ => rfl
@@ -443,6 +434,13 @@ private lemma tryC1FindCode_inSpace (startCode : HPVBodyIn → ℕ)
             (startCode q) (((bodyFrame q).R * (bodyScale q).2) ^ (bodyFrame q).i - startCode q)
         else none)
       encHPVBodyIn (encSilentOption encNat) hpvBodyBudget := by
+  let bound (q : HPVBodyIn) : ℕ :=
+    if (bodyFrame q).kind = 2 then ((bodyFrame q).R * (bodyScale q).2) ^ (bodyFrame q).i else 0
+  let raw (q : HPVBodyIn) : Option ℕ :=
+    Cslib.findCode
+      (fun code => codeStrictInc (bodyFrame q).R (bodyScale q).2 (bodyFrame q).i code
+        ((bodyFrame q).L + (bodyFrame q).j + 1))
+      (startCode q) (bound q - startCode q)
   have htest : ComputableInSpaceWithOutput
       (fun p : CodeCtx × ℕ => codeStrictInc p.1.hi p.1.twoPowW p.1.M p.2 p.1.lo)
       (encProd encCodeCtx encNat) encBool
@@ -450,33 +448,26 @@ private lemma tryC1FindCode_inSpace (startCode : HPVBodyIn → ℕ)
     refine budget_comp_linear codeStrictInc_inSpace (f := fun p : CodeCtx × ℕ =>
       ((p.1.hi, p.1.twoPowW), (p.1.M, p.2, p.1.lo))) ?_
     space
-  have hraw : ComputableInSpaceWithOutput
-      (fun q : HPVBodyIn =>
-        Cslib.findCode
-          (fun code => codeStrictInc (bodyFrame q).R (bodyScale q).2 (bodyFrame q).i code
-            ((bodyFrame q).L + (bodyFrame q).j + 1))
-          (startCode q)
-          ((if (bodyFrame q).kind = 2 then ((bodyFrame q).R * (bodyScale q).2) ^ (bodyFrame q).i
-            else 0) - startCode q))
-      encHPVBodyIn (encSilentOption encNat) hpvBodyBudget := by
+  have hraw : ComputableInSpaceWithOutput raw encHPVBodyIn (encSilentOption encNat)
+      hpvBodyBudget := by
     refine budget_comp_linear (ComputableInSpaceWithOutput.findCode htest)
       (f := fun q : HPVBodyIn =>
         (⟨(bodyFrame q).R, (bodyScale q).2, (bodyFrame q).i,
             (bodyFrame q).L + (bodyFrame q).j + 1⟩,
-          (startCode q,
-            (if (bodyFrame q).kind = 2 then ((bodyFrame q).R * (bodyScale q).2) ^ (bodyFrame q).i
-              else 0) - startCode q))) ?_
+          (startCode q, bound q - startCode q))) ?_
     have _ := bodyFrame_inSpace
     have _ := bodyScale_inSpace
     have _ := hs
     have _ := tryC1BoundGuarded_inSpace
-    space
-  have hc : ComputableInSpaceWithOutput (fun q : HPVBodyIn => decide ((bodyFrame q).kind = 2))
-      encHPVBodyIn encBool hpvBodyBudget := by
+    space [bound]
+  have hite : ComputableInSpaceWithOutput
+      (fun q : HPVBodyIn => if (bodyFrame q).kind = 2 then raw q else none)
+      encHPVBodyIn (encSilentOption encNat) hpvBodyBudget := by
     have _ := bodyFrame_inSpace
+    have _ := hraw
     space
-  refine (budget_ite hc hraw (budget_const none)).of_enc_eq fun q => ?_
-  by_cases hk : (bodyFrame q).kind = 2 <;> simp [hk]
+  refine hite.of_enc_eq fun q => ?_
+  by_cases hk : (bodyFrame q).kind = 2 <;> simp [raw, bound, hk]
 
 private lemma tryC1Next_inSpace :
     ComputableInSpaceWithOutput (fun q : HPVBodyIn => tryC1Next (bodyFrame q) (bodyScale q))
@@ -503,48 +494,14 @@ private lemma tryC1StartCode_inSpace (σMid1 : HPVBodyIn → TMCPU) (mw : HPVBod
       (fun q : HPVBodyIn =>
         tryC1StartCode (bodyFrame q) (bodyScale q) (σMid1 q) (mw q) (startCode q))
       encHPVBodyIn encHPVBodyOut hpvBodyBudget := by
-  have hfc := tryC1FindCode_inSpace startCode hs
   have _ := bodyFrame_inSpace
   have _ := bodyScale_inSpace
   have _ := hσ
   have _ := hmw
-  have _ := hfc
+  have _ := tryC1FindCode_inSpace startCode hs
   have _ := tryC1Next_inSpace
-  have hmain : ComputableInSpaceWithOutput
-      (fun q : HPVBodyIn =>
-        let f := bodyFrame q
-        let s := bodyScale q
-        let tMid := f.L + f.j
-        let Bchild := f.budget - 2 - f.i
-        let found :=
-          if f.kind = 2 then
-            Cslib.findCode (fun code => codeStrictInc f.R s.2 f.i code (tMid + 1))
-              (startCode q) ((f.R * s.2) ^ f.i - startCode q)
-          else none
-        if found.isSome then
-          let code := found.getD 0
-          if f.R ≤ tMid + 1 then
-            (.inl ({ f with
-                layerActive := true, subPhase := 6, code := code, q := 0,
-                auxCPU := σMid1 q, mw := mw q },
-              evalFrame (tMid + 1) f.R f.targetA Bchild (σMid1 q)), s)
-          else
-            (.inl ({ f with
-                layerActive := true, subPhase := 3, code := code, q := 0,
-                auxCPU := σMid1 q, mw := mw q },
-              evalFrame (tMid + 1) (tMid + 1) 0 Bchild (σMid1 q)), s)
-        else tryC1Next f s)
-      encHPVBodyIn encHPVBodyOut hpvBodyBudget := by
-    simp only [evalFrame_eq]
-    space [TMCPU.defaultCPU, WriteInfo.none]
-  refine hmain.of_enc_eq fun q => ?_
-  dsimp only [tryC1StartCode]
-  cases h : (if (bodyFrame q).kind = 2 then
-      Cslib.findCode
-        (fun code => codeStrictInc (bodyFrame q).R (bodyScale q).2 (bodyFrame q).i code
-          ((bodyFrame q).L + (bodyFrame q).j + 1))
-        (startCode q) (((bodyFrame q).R * (bodyScale q).2) ^ (bodyFrame q).i - startCode q)
-    else none) <;> rfl
+  simp only [tryC1StartCode, evalFrame_eq]
+  space [TMCPU.defaultCPU, WriteInfo.none]
 
 private lemma tryC1Mid_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Program B r) :
     ComputableInSpaceWithOutput

@@ -33,75 +33,48 @@ open Cslib.WordRAM.HPV.Internal
 
 /-! ### Register-value and `stepAdvanceTMMin` word-size bounds -/
 
-private def maxRegList : List ℕ → ℕ
-  | [] => 0
-  | a :: rest => max a (maxRegList rest)
+private abbrev maxRegList (regs : List ℕ) : ℕ :=
+  listMax id regs
 
 private def maxConstInstr {B : Basis} {r : ℕ} : Instr B r → ℕ
   | .op (.const _ v) => v
   | _ => 0
 
 private def maxConstProg {B : Basis} {r : ℕ} (p : Program B r) : ℕ :=
-  maxRegList (p.map maxConstInstr)
-
-private lemma maxRegList_mem {v : ℕ} : ∀ {regs : List ℕ}, v ∈ regs → v ≤ maxRegList regs
-  | [], h => nomatch h
-  | a :: rest, h => by
-    rcases List.mem_cons.mp h with rfl | hrest
-    · exact le_max_left _ _
-    · exact (maxRegList_mem hrest).trans (le_max_right _ _)
+  listMax maxConstInstr p
 
 private lemma maxRegList_getD {regs : List ℕ} (i : ℕ) : regs.getD i 0 ≤ maxRegList regs := by
   rw [List.getD_eq_getElem?_getD]
   cases hg : regs[i]? with
   | none => exact Nat.zero_le _
-  | some v => exact maxRegList_mem (List.mem_of_getElem? hg)
+  | some v => exact le_listMax (f := id) (List.mem_of_getElem? hg)
 
-private lemma maxRegList_set :
-    ∀ (regs : List ℕ) (i v : ℕ), maxRegList (regs.set i v) ≤ max (maxRegList regs) v
-  | [], _, _ => Nat.zero_le _
-  | _ :: _, 0, _ => by
-    simp only [List.set, maxRegList]
-    omega
-  | _ :: rest, i + 1, v => by
-    have ih := maxRegList_set rest i v
-    simp only [List.set, maxRegList]
-    omega
+private lemma maxRegList_set (regs : List ℕ) (i v : ℕ) :
+    maxRegList (regs.set i v) ≤ max (maxRegList regs) v :=
+  listMax_le fun a ha => by
+    rcases List.mem_or_eq_of_mem_set ha with h | rfl
+    · exact (le_listMax (f := id) h).trans (le_max_left _ _)
+    · exact le_max_right _ _
 
 private lemma length_encNat_maxRegList_le :
     ∀ (regs : List ℕ), (encNat (maxRegList regs)).length ≤ (encList encNat regs).length
-  | [] => by simp [maxRegList]
+  | [] => by simp [maxRegList, listMax]
   | a :: rest => by
     have ih := length_encNat_maxRegList_le rest
-    dsimp only [maxRegList]
+    change (encNat (max a (maxRegList rest))).length ≤ _
     rcases le_total a (maxRegList rest) with h | h
     · rw [max_eq_right h]
       enc_len
     · rw [max_eq_left h]
       enc_len
 
-private lemma list_drop_set_of_lt {α : Type*} :
-    ∀ (l : List α) (r i : ℕ) (v : α), i < r → (l.set i v).drop r = l.drop r
-  | [], _, _, _, _ => by simp
-  | _ :: _, _ + 1, 0, _, _ => by simp
-  | _ :: rest, r + 1, i + 1, v, hi => by
-    simp only [List.set, List.drop_succ_cons]
-    exact list_drop_set_of_lt rest r i v (by omega)
-
 private lemma length_encList_nat_of_drop {r regM dropCap : ℕ} {regs : List ℕ}
     (hreg : ∀ v ∈ regs, v ≤ regM) (hdrop : (encList encNat (regs.drop r)).length ≤ dropCap) :
     (encList encNat regs).length ≤ r * (2 * (encNat regM).length + 1) + dropCap := by
-  have htake : (encList encNat (regs.take r)).length ≤ r * (2 * (encNat regM).length + 1) := by
-    rw [length_encList]
-    have hmap : ((regs.take r).map fun a => 2 * (encNat a).length + 1).sum ≤
-        ((regs.take r).map fun _ => 2 * (encNat regM).length + 1).sum := by
-      refine List.sum_le_sum fun a ha => ?_
-      have := length_encNat_mono (hreg a (List.take_subset r regs ha))
-      omega
-    have hsum : ((regs.take r).map fun _ => 2 * (encNat regM).length + 1).sum =
-        (regs.take r).length * (2 * (encNat regM).length + 1) := by
-      simp [List.map_const', List.sum_replicate]
-    exact hmap.trans (hsum ▸ Nat.mul_le_mul_right _ (List.length_take_le _ _))
+  have htake : (encList encNat (regs.take r)).length ≤ r * (2 * (encNat regM).length + 1) :=
+    (length_encList_le encNat (regs.take r) fun a ha =>
+      length_encNat_mono (hreg a (List.take_subset r regs ha))).trans
+      (Nat.mul_le_mul_right _ (List.length_take_le _ _))
   conv_lhs => rw [← List.take_append_drop r regs, encList_append, List.length_append]
   exact Nat.add_le_add htake hdrop
 
@@ -115,7 +88,7 @@ private lemma stepAdvanceTMMin_bound_op {B : Basis} {r : ℕ} (p : Program B r) 
     res.2.addr ≤ maxRegList s.regs ∧
     res.2.val ≤ maxRegList s.regs := by
   have hc : maxConstInstr (.op o) ≤ maxConstProg p :=
-    maxRegList_mem (List.mem_map.mpr ⟨.op o, List.mem_of_getElem? hp, rfl⟩)
+    le_listMax (f := maxConstInstr) (List.mem_of_getElem? hp)
   cases o with
   | const d v =>
     dsimp only [stepInstrTM]
@@ -124,18 +97,18 @@ private lemma stepAdvanceTMMin_bound_op {B : Basis} {r : ℕ} (p : Program B r) 
     · exact ⟨le_rfl,
         (maxRegList_set s.regs d.val v).trans (max_le (le_max_left _ _)
           (le_trans (hv.trans (Nat.le_add_left _ _)) (le_max_right _ _))),
-        Or.inr (list_drop_set_of_lt s.regs r d.val v d.isLt), Nat.zero_le _, Nat.zero_le _⟩
-    · exact ⟨Nat.zero_le _, by simp [maxRegList], Or.inl List.drop_nil, Nat.zero_le _,
+        Or.inr (List.drop_set_of_lt d.isLt), Nat.zero_le _, Nat.zero_le _⟩
+    · exact ⟨Nat.zero_le _, by simp [maxRegList, listMax], Or.inl List.drop_nil, Nat.zero_le _,
         Nat.zero_le _⟩
   | copy d src =>
     dsimp only [stepInstrTM]
     have hsrc := maxRegList_getD (regs := s.regs) src.val
     exact ⟨le_rfl, (maxRegList_set s.regs d.val _).trans (by omega),
-      Or.inr (list_drop_set_of_lt s.regs r d.val _ d.isLt), Nat.zero_le _, Nat.zero_le _⟩
+      Or.inr (List.drop_set_of_lt d.isLt), Nat.zero_le _, Nat.zero_le _⟩
   | load d _ =>
     dsimp only [stepInstrTM]
     exact ⟨le_rfl, (maxRegList_set s.regs d.val 0).trans (by omega),
-      Or.inr (list_drop_set_of_lt s.regs r d.val 0 d.isLt), Nat.zero_le _, Nat.zero_le _⟩
+      Or.inr (List.drop_set_of_lt d.isLt), Nat.zero_le _, Nat.zero_le _⟩
   | store a src =>
     dsimp only [stepInstrTM]
     exact ⟨le_rfl, le_max_left _ _, Or.inr rfl, maxRegList_getD a.val, maxRegList_getD src.val⟩
@@ -143,12 +116,12 @@ private lemma stepAdvanceTMMin_bound_op {B : Basis} {r : ℕ} (p : Program B r) 
     dsimp only [stepInstrTM]
     cases hi : interpChecked B (min w twoPowW.size) f (readArgs f args s.regs) with
     | none =>
-      exact ⟨Nat.zero_le _, by simp [maxRegList], Or.inl List.drop_nil, Nat.zero_le _,
+      exact ⟨Nat.zero_le _, by simp [maxRegList, listMax], Or.inl List.drop_nil, Nat.zero_le _,
         Nat.zero_le _⟩
     | some val =>
       have hval : val < 2 ^ min w twoPowW.size := interpChecked_lt_two_pow hi
       exact ⟨le_rfl, (maxRegList_set s.regs d.val val).trans (by omega),
-        Or.inr (list_drop_set_of_lt s.regs r d.val val d.isLt), Nat.zero_le _, Nat.zero_le _⟩
+        Or.inr (List.drop_set_of_lt d.isLt), Nat.zero_le _, Nat.zero_le _⟩
 
 private lemma stepAdvanceTMMin_bound {B : Basis} {r : ℕ} (p : Program B r) (w twoPowW : ℕ)
     (s : TMCPU) :
@@ -167,19 +140,21 @@ private lemma stepAdvanceTMMin_bound {B : Basis} {r : ℕ} (p : Program B r) (w 
   cases hp : p[s.pc]? with
   | none =>
     simp only [Option.map_none, Option.getD_none, stepInstrTM, WriteInfo.none]
-    exact ⟨Nat.zero_le _, by simp [maxRegList], Or.inl List.drop_nil, Nat.zero_le _, Nat.zero_le _⟩
+    exact ⟨Nat.zero_le _, by simp [maxRegList, listMax], Or.inl List.drop_nil, Nat.zero_le _,
+      Nat.zero_le _⟩
   | some ins =>
     simp only [Option.map_some, Option.getD_some]
     have hb := pcBound_of_getElem? hp
     cases ins with
     | rand _ _ =>
       simp only [stepInstrTM, WriteInfo.none]
-      exact ⟨Nat.zero_le _, by simp [maxRegList], Or.inl List.drop_nil, Nat.zero_le _,
+      exact ⟨Nat.zero_le _, by simp [maxRegList, listMax], Or.inl List.drop_nil, Nat.zero_le _,
         Nat.zero_le _⟩
     | halt i =>
       simp only [stepInstrTM, WriteInfo.none]
       have hg := maxRegList_getD (regs := s.regs) i.val
-      exact ⟨by omega, by simp [maxRegList], Or.inl List.drop_nil, Nat.zero_le _, Nat.zero_le _⟩
+      exact ⟨by omega, by simp [maxRegList, listMax], Or.inl List.drop_nil, Nat.zero_le _,
+        Nat.zero_le _⟩
     | jump t =>
       dsimp only [instrJumpTarget] at hb
       simp only [stepInstrTM, WriteInfo.none]
@@ -538,7 +513,8 @@ private lemma length_encBaseLocalSt_of_bounded {r wM tpM valM pcM regM dropCap :
   have hcur_len : (encTMCPU st.curCPU).length ≤
       8 * (r * (2 * (encNat regM).length + 1) + dropCap + (encNat pcM).length + 4) := by
     have _ := length_encNat_mono h.hcpc
-    have _ := length_encList_nat_of_drop (fun v hv => (maxRegList_mem hv).trans h.hcreg) h.hcdrop
+    have _ := length_encList_nat_of_drop
+      (fun v hv => (le_listMax (f := id) hv).trans h.hcreg) h.hcdrop
     enc_len [encTMCPU_apply, encTMCPUFields]
   have hs3 : (encNat st.status).length ≤ 2 := by
     rw [length_encNat_eq_size]
@@ -716,7 +692,8 @@ private lemma baseAdvRun_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}
       dsimp only [init, BaseLocalSt.ofFrame]
       refine ⟨rfl, rfl, ?_, ?_, ?_, rfl, ?_, ?_, ?_, Nat.zero_le _, Nat.zero_le _,
         Nat.zero_le _, ?_, ?_, ?_, ?_,
-        (length_encList_drop_le encNat f.auxCPU.regs r).trans (Nat.le_add_left _ _)⟩
+        (length_encList_sublist encNat (List.drop_sublist r f.auxCPU.regs)).trans
+          (Nat.le_add_left _ _)⟩
       all_goals
         dsimp only
         omega
@@ -725,9 +702,10 @@ private lemma baseAdvRun_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}
       (dropCap := (encList encNat f.σL.regs).length + (encList encNat f.auxCPU.regs).length)
       (σL₀ := f.σL) p
       (by omega) (by omega)
-      ((length_encList_drop_le encNat f.σL.regs r).trans (Nat.le_add_right _ _))
+      ((length_encList_sublist encNat (List.drop_sublist r f.σL.regs)).trans (Nat.le_add_right _ _))
       (by omega) (by omega) (by omega) (by omega)
-    exact length_encBaseLocalSt_of_bounded (iterate_preserves hpres h0 j)
+    exact length_encBaseLocalSt_of_bounded
+      (Set.MapsTo.iterate (s := {st | BaseStBounded r w twoPowW vM pM rM _ f.σL st}) hpres j h0)
   have hit := runUntil_inSpace (baseAdvStep_exists_done p) hinit (baseAdvStep_inSpace hB p) hdone
     hstate
   refine hit.weaken (.of_le_linear (192 * (r + 16) + 1)
@@ -850,6 +828,7 @@ theorem baseBody_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Pr
     have _ := bodyFrame_inSpace
     have _ := bodyScale_inSpace
     space
+  dsimp only [bodyRet] at hadv hrun
   have _ := bodyFrame_inSpace
   have _ := bodyOptRet_inSpace
   have _ := bodyScale_inSpace
@@ -860,10 +839,6 @@ theorem baseBody_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Pr
   have hmain : ComputableInSpaceWithOutput
       (fun q : HPVBodyIn => baseBody p (bodyFrame q, bodyOptRet q) (bodyScale q))
       encHPVBodyIn encHPVBodyOut hpvBodyBudget := by
-    dsimp only [bodyRet] at hadv hrun
-    have _ := hadv
-    have _ := baseFinish_inSpace _ hrun
-    have _ := baseFinish_inSpace _ hrun0
     space [baseBody, baseRun, HPVRet.fail]
   exact hmain.of_enc_eq fun ⟨⟨⟨⟨_, _⟩, _⟩, _⟩, ⟨_, _⟩⟩ => rfl
 

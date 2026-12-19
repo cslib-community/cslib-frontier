@@ -24,9 +24,9 @@ Provides the multi-submodule helpers used across `Machine.Base`, `Machine.Oracle
 and `Machine.Body`:
 
 * `Cslib.WordRAM.HPV.Internal.runUntil` and its unfolding/space lemmas (`exists_done_of_wf`,
-  `runUntil_of_not_done`, `runUntil_term`, `iterate_preserves`,
-  `runUntil_inSpace`) shared by `baseAdvRun` and `oracleScanRun`.
-* `Cslib.WordRAM.HPV.Internal.length_encList_drop_le` and `stepAdvanceTMMin_inSpace`.
+  `runUntil_of_not_done`, `runUntil_term`, `runUntil_inSpace`) shared by `baseAdvRun` and
+  `oracleScanRun`.
+* `Cslib.WordRAM.HPV.Internal.stepAdvanceTMMin_inSpace`.
 * Shared `hpvBody` input/output encodings, named accessors (avoiding positional projection chains),
   context coverage `hpvBodyRegCov`, and `tryC1Start_inSpace`.
 -/
@@ -91,14 +91,6 @@ theorem runUntil_term {S : Type*} {step : S → S} {done : S → Bool}
     runUntil step done h st = step st :=
   (runUntil_of_not_done hd0).trans (runUntil_of_done hd1)
 
-/-- Any invariant preserved by `step` holds at every iterate `step^[j] st`. -/
-theorem iterate_preserves {S : Type*} {step : S → S} {P : S → Prop}
-    (hstep : ∀ st, P st → P (step st)) {st : S} (h0 : P st) : ∀ j, P (step^[j] st)
-  | 0 => h0
-  | j + 1 => by
-    rw [Function.iterate_succ_apply']
-    exact hstep _ (iterate_preserves hstep h0 j)
-
 /-- Space certificate for `runUntil` with linear-space `step` and `done`. -/
 theorem runUntil_inSpace {α S : Type} {encIn : α ↪ List Bool} {encS : S ↪ List Bool}
     {init : α → S} {step : S → S} {done : S → Bool} {Si B : α → ℕ}
@@ -118,13 +110,7 @@ theorem runUntil_inSpace {α S : Type} {encIn : α ↪ List Bool} {encS : S ↪ 
     hstep_le
     hstate
 
-/-! ### Shared list-drop length bound and `stepAdvanceTMMin_inSpace` -/
-
-/-- Dropping a prefix does not increase the framed-list encoding length. -/
-theorem length_encList_drop_le {α : Type*} (enc : α ↪ List Bool) (l : List α) (k : ℕ) :
-    (encList enc (l.drop k)).length ≤ (encList enc l).length := by
-  conv_rhs => rw [← List.take_append_drop k l, encList_append, List.length_append]
-  exact Nat.le_add_left _ _
+/-! ### Shared `stepAdvanceTMMin_inSpace` -/
 
 /-- `stepAdvanceTMMin p` is computable in linear space for any `LinearSpaceBasis B`. -/
 theorem stepAdvanceTMMin_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}

@@ -66,20 +66,6 @@ private enc_structure encOracleScanIn : OracleScanIn where
   remL : (encList encHPVFrame),
   idx0 : encNat
 
-private structure OracleFinishIn where
-  tau : ℕ
-  addr : ℕ
-  scale : ℕ × ℕ
-  memVal : ℕ
-  st : OracleScanSt
-
-private enc_structure encOracleFinishIn : OracleFinishIn where
-  tau : encNat,
-  addr : encNat,
-  scale : (encProd encNat encNat),
-  memVal : encNat,
-  st : encOracleScanSt
-
 private def oracleScanStep (st : OracleScanSt) : OracleScanSt :=
   if st.done then st
   else if st.remL.isEmpty then { st with done := true, ans := none }
@@ -199,7 +185,7 @@ private lemma oracleScanStep_preserves {tau addr twoPowW idx0 : ℕ} {rem0 : Lis
           dsimp only
           rw [List.length_drop]
           omega
-        hlen := (length_encList_drop_le encHPVFrame rest _).trans hrest_le }
+        hlen := (length_encList_sublist encHPVFrame (List.drop_sublist _ rest)).trans hrest_le }
     · exact htail
     · cases hcode : codeLookup g.R st.twoPowW g.i g.code st.tau with
       | none => simp [hcode] at hlk
@@ -223,35 +209,16 @@ private noncomputable def oracleScanRun (tau addr twoPowW : ℕ) (rem0 : List HP
 private lemma oracleScanStep_inSpace :
     ComputableInSpaceWithOutput oracleScanStep encOracleScanSt encOracleScanSt
       fun st => (encOracleScanSt st).length := by
-  have hid := budget_id (enc := encOracleScanSt) (.refl _)
-  have hg : ComputableInSpaceWithOutput (fun st => st.remL.headD default)
-      encOracleScanSt encHPVFrame fun st => (encOracleScanSt st).length :=
-    budget_headD default (encOracleScanSt_remL_budget hid)
-  have hlk_arg : ComputableInSpaceWithOutput
-      (fun st : OracleScanSt =>
-        (((st.remL.headD default).R, st.twoPowW),
-          ((st.remL.headD default).i, (st.remL.headD default).code, st.tau)))
-      encOracleScanSt
-      (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat)))
-      fun st => (encOracleScanSt st).length := by
-    have _ := hg
-    space
   have _ : ComputableInSpaceWithOutput
       (fun st : OracleScanSt =>
         codeLookup (st.remL.headD default).R st.twoPowW (st.remL.headD default).i
           (st.remL.headD default).code st.tau)
-      encOracleScanSt (encSilentOption encNat) fun st => (encOracleScanSt st).length :=
-    budget_comp_linear codeLookup_inSpace hlk_arg
+      encOracleScanSt (encSilentOption encNat) fun st => (encOracleScanSt st).length := by
+    refine budget_comp_linear codeLookup_inSpace (f := fun st : OracleScanSt =>
+      (((st.remL.headD default).R, st.twoPowW),
+        ((st.remL.headD default).i, (st.remL.headD default).code, st.tau))) ?_
+    space
   space [oracleScanStep]
-
-private lemma length_le_length_encList_frame (l : List HPVFrame) :
-    l.length ≤ (encList encHPVFrame l).length := by
-  rw [length_encList]
-  induction l with
-  | nil => simp
-  | cons _ _ ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons]
-    omega
 
 private lemma oracleScanRun_inSpace :
     ComputableInSpaceWithOutput
@@ -268,10 +235,11 @@ private lemma oracleScanRun_inSpace :
   let B (q : OracleScanIn) := 32 * ((encOracleScanIn q).length + 1)
   have hstate (q : OracleScanIn) (j : ℕ) (_ : j ≤ Nat.find (oracleScanStep_exists_done (init q))) :
       (encOracleScanSt (oracleScanStep^[j] (init q))).length ≤ B q := by
-    have hb := iterate_preserves oracleScanStep_preserves
-      (⟨rfl, rfl, rfl, le_rfl, le_rfl, Nat.zero_le _⟩ :
-        OracleScanBounded q.tau q.addr q.twoPowW q.idx0 q.remL (init q)) j
-    have hrl := length_le_length_encList_frame q.remL
+    have hb : OracleScanBounded q.tau q.addr q.twoPowW q.idx0 q.remL
+        (oracleScanStep^[j] (init q)) :=
+      Set.MapsTo.iterate (s := {st | OracleScanBounded q.tau q.addr q.twoPowW q.idx0 q.remL st})
+        oracleScanStep_preserves j ⟨rfl, rfl, rfl, le_rfl, le_rfl, Nat.zero_le _⟩
+    have hrl := length_le_length_encList encHPVFrame q.remL
     have hidx_len : (encNat (oracleScanStep^[j] (init q)).curIdx).length ≤
         (encNat q.idx0).length + (encList encHPVFrame q.remL).length + 1 := by
       have hll := length_encNat_le_self q.remL.length
@@ -320,17 +288,6 @@ private lemma bodyStack_inSpace :
   have _ := budget_registers hpvBodyRegCov
   space [bodyStack]
 
-private lemma oracleScanFinish_inSpace :
-    ComputableInSpaceWithOutput
-      (fun p : OracleFinishIn => oracleScanFinish p.tau p.addr p.scale p.memVal p.st)
-      encOracleFinishIn encHPVBodyOut fun p => (encOracleFinishIn p).length := by
-  have hid := budget_id (enc := encOracleFinishIn) (.refl _)
-  have _ : ComputableInSpaceWithOutput (fun p : OracleFinishIn => p.st.remL.headD default)
-      encOracleFinishIn encHPVFrame fun p => (encOracleFinishIn p).length :=
-    budget_headD default (encOracleScanSt_remL_budget (encOracleFinishIn_st_budget hid))
-  simp only [oracleScanFinish, oracleFrame, evalFrame_eq]
-  space [TMCPU.defaultCPU, WriteInfo.none]
-
 private lemma oracleInitMem_inSpace :
     ComputableInSpaceWithOutput
       (fun q : HPVBodyIn => initMem (bodyInput q) (bodyFrame q).targetA)
@@ -351,50 +308,52 @@ private lemma oracleDispatch_inSpace (k : HPVBodyIn → ℕ)
         oracleDispatch (bodyFrame q).L (bodyFrame q).targetA (bodyScale q) (bodyInput q)
           (bodyStack q) (k q))
       encHPVBodyIn encHPVBodyOut hpvBodyBudget := by
-  unfold oracleDispatch
-  have _ := bodyFrame_inSpace
-  have _ := bodyScale_inSpace
-  have _ := bodyStack_inSpace
-  have _ := hk
-  have _ := oracleInitMem_inSpace
-  have hscanIn : ComputableInSpaceWithOutput
-      (fun q : HPVBodyIn =>
-        OracleScanIn.mk (bodyFrame q).L (bodyFrame q).targetA (bodyScale q).2
-          ((bodyStack q).drop (k q)) (k q))
-      encHPVBodyIn encOracleScanIn hpvBodyBudget := by
-    space
   have hscan : ComputableInSpaceWithOutput
       (fun q : HPVBodyIn =>
         oracleScanRun (bodyFrame q).L (bodyFrame q).targetA (bodyScale q).2
           ((bodyStack q).drop (k q)) (k q))
-      encHPVBodyIn encOracleScanSt hpvBodyBudget :=
-    (budget_comp_linear (g := fun p : OracleScanIn =>
-        oracleScanRun p.tau p.addr p.twoPowW p.remL p.idx0)
-      oracleScanRun_inSpace hscanIn).of_enc_eq fun _ => rfl
-  have hfinIn : ComputableInSpaceWithOutput
-      (fun q : HPVBodyIn =>
-        OracleFinishIn.mk (bodyFrame q).L (bodyFrame q).targetA (bodyScale q)
-          (initMem (bodyInput q) (bodyFrame q).targetA)
-          (oracleScanRun (bodyFrame q).L (bodyFrame q).targetA (bodyScale q).2
-            ((bodyStack q).drop (k q)) (k q)))
-      encHPVBodyIn encOracleFinishIn hpvBodyBudget := by
-    have _ := hscan
+      encHPVBodyIn encOracleScanSt hpvBodyBudget := by
+    refine (budget_comp_linear
+      (f := fun q : HPVBodyIn =>
+        OracleScanIn.mk (bodyFrame q).L (bodyFrame q).targetA (bodyScale q).2
+          ((bodyStack q).drop (k q)) (k q))
+      (g := fun p : OracleScanIn => oracleScanRun p.tau p.addr p.twoPowW p.remL p.idx0)
+      oracleScanRun_inSpace ?_).of_enc_eq fun _ => rfl
+    have _ := bodyFrame_inSpace
+    have _ := bodyScale_inSpace
+    have _ := bodyStack_inSpace
+    have _ := hk
     space
-  exact (budget_comp_linear (g := fun p : OracleFinishIn =>
-      oracleScanFinish p.tau p.addr p.scale p.memVal p.st)
-    oracleScanFinish_inSpace hfinIn).of_enc_eq fun _ => rfl
+  have hfin (st : HPVBodyIn → OracleScanSt)
+      (hst : ComputableInSpaceWithOutput st encHPVBodyIn encOracleScanSt hpvBodyBudget) :
+      ComputableInSpaceWithOutput
+        (fun q : HPVBodyIn =>
+          oracleScanFinish (bodyFrame q).L (bodyFrame q).targetA (bodyScale q)
+            (initMem (bodyInput q) (bodyFrame q).targetA) (st q))
+        encHPVBodyIn encHPVBodyOut hpvBodyBudget := by
+    have _ := bodyFrame_inSpace
+    have _ := bodyScale_inSpace
+    have _ := oracleInitMem_inSpace
+    have _ := hst
+    simp only [oracleScanFinish, oracleFrame, evalFrame_eq]
+    space [TMCPU.defaultCPU, WriteInfo.none]
+  exact hfin _ hscan
+
+/-- Dispatch step for `oracle` frames (`kind = 3`). -/
+@[expose] noncomputable def oracleBody (c : HPVFrame × Option HPVRet) (l : List HPVFrame)
+    (s : ℕ × ℕ) (x : List Bool) : ((HPVFrame × HPVFrame) ⊕ HPVRet) × (ℕ × ℕ) :=
+  let f := c.1
+  if c.2.isSome then
+    let r1 := c.2.getD HPVRet.fail
+    if r1.wrote then (.inr ⟨true, true, r1.val, TMCPU.defaultCPU⟩, s)
+    else oracleDispatch f.L f.targetA s x l (f.i + 1)
+  else oracleDispatch f.L f.targetA s x l 0
 
 /-- The oracle-frame branch (`kind = 3`) of `hpvBody` is computable within `hpvBodyBudget`. -/
 theorem oracleBody_inSpace :
     ComputableInSpaceWithOutput
       (fun q : (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) =>
-        match q with
-        | (((c, l), s), a) =>
-          if c.2.isSome then
-            let r1 := c.2.getD HPVRet.fail
-            if r1.wrote then (.inr ⟨true, true, r1.val, TMCPU.defaultCPU⟩, s)
-            else oracleDispatch c.1.L c.1.targetA s a.1 l (c.1.i + 1)
-          else oracleDispatch c.1.L c.1.targetA s a.1 l 0)
+        match q with | (((c, l), s), a) => oracleBody c l s a.1)
       (encProd (encProd (encProd
           (encProd encHPVFrame (encSilentOption encHPVRet)) (encList encHPVFrame))
         (encProd encNat encNat)) (encProd encBits encNat))
@@ -409,16 +368,12 @@ theorem oracleBody_inSpace :
   have _ := oracleDispatch_inSpace (fun q => (bodyFrame q).i + 1) hi
   have _ := oracleDispatch_inSpace (fun _ => 0) (budget_const 0)
   have hmain : ComputableInSpaceWithOutput
-      (fun q : HPVBodyIn =>
-        if (bodyOptRet q).isSome then
-          if (bodyRet q).wrote then
-            (.inr ⟨true, true, (bodyRet q).val, TMCPU.defaultCPU⟩, bodyScale q)
-          else oracleDispatch (bodyFrame q).L (bodyFrame q).targetA (bodyScale q) (bodyInput q)
-            (bodyStack q) ((bodyFrame q).i + 1)
-        else oracleDispatch (bodyFrame q).L (bodyFrame q).targetA (bodyScale q) (bodyInput q)
-          (bodyStack q) 0)
+      (fun q : HPVBodyIn => oracleBody (bodyFrame q, bodyOptRet q) (bodyStack q) (bodyScale q)
+        (bodyInput q))
       encHPVBodyIn encHPVBodyOut hpvBodyBudget := by
-    space [TMCPU.defaultCPU]
+    have _ : ComputableInSpaceWithOutput (fun q : HPVBodyIn => (bodyOptRet q).getD HPVRet.fail)
+        encHPVBodyIn encHPVRet hpvBodyBudget := bodyRet_inSpace
+    space [oracleBody, TMCPU.defaultCPU]
   exact hmain.of_enc_eq fun ⟨⟨⟨⟨_, _⟩, _⟩, _⟩, ⟨_, _⟩⟩ => rfl
 
 /-! ### Stack-drop and `oracleDispatch` unfolding lemmas -/
