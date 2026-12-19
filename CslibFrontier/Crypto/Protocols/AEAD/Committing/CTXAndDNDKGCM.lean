@@ -34,11 +34,10 @@ This module formalizes two flagship committing AEAD constructions and proves the
    * Exact `1:1` collision extraction (`ctxCMT4ToCollisionFinder`) with an explicit uniform
      strict-PPT efficiency certificate (`isPPTOn_ctxCMT4ToCollisionFinder`) and tight concrete
      winning-probability bound (`succProbability_cmt4_ctxWordCipher_le_collisionGameFor`).
-   * Asymptotic `CMT-4` / `CMT-3` / `CMT-1` security under standard `CollisionResistantForOn`
+   * Asymptotic `CMT-4` / `CMT-3` security under standard `CollisionResistantForOn`
      (`negligible_cmt4_ctxWordCipher_of_collisionResistantForOn`,
      `cmt4_ctxWordCipher_of_collisionResistantForOn`,
-     `cmt3_ctxWordCipher_of_collisionResistantForOn`,
-     `cmt1_ctxWordCipher_of_collisionResistantForOn`).
+     `cmt3_ctxWordCipher_of_collisionResistantForOn`).
    * Missing-check defensive counterexample (`not_cmt3_ctxOmitAD`): omitting associated data `d`
      from the `CTX` hash breaks `CMT-3`/`CMT-4` with probability `1` even when `H` is injective.
 
@@ -58,11 +57,13 @@ This module formalizes two flagship committing AEAD constructions and proves the
      `tidy_dndkWordCipher`).
    * Exact typed collision dichotomy (`dndkCipher_cmt4_dichotomy`): every `CMT-4` collision yields
      either a collision in `(K, N₀) ↦ KC` or a collision in `H(KC, N₁, A, T)`.
-   * Genuine two-assumption word-level `CMT-4`/`CMT-3`/`CMT-1` reduction for `dndkWordCipher`
+   * Genuine two-assumption word-level `CMT-4`/`CMT-3` reduction for `dndkWordCipher`
      requiring collision resistance of *both* the key-commitment derivation `deriveKC` and the
      context-binding hash `H`, with two explicit strict-PPT collision finders
      (`isPPTOn_dndkCMT4ToKCCollisionFinder`, `isPPTOn_dndkCMT4ToHashCollisionFinder`,
-     `cmt4_dndkWordCipher_of_collisionResistantForOn`).
+     `cmt4_dndkWordCipher_of_collisionResistantForOn`), plus a standalone `CMT-1` reduction
+     (`cmt1_dndkWordCipher_of_collisionResistantForOn`) from collision resistance of `deriveKC`
+     alone.
    * Missing-check defensive counterexample (`not_cmt1_dndkWordCipher_constDerive`): replacing
      `(deriveDK, deriveKC)` by constant functions breaks `CMT-1` (and `CMT-3`/`CMT-4`) with
      probability `1` even when `H = id` is injective.
@@ -97,9 +98,8 @@ This module formalizes two flagship committing AEAD constructions and proves the
   `Cslib.Crypto.Protocols.AEAD.Committing.negligible_cmt4_ctxWordCipher_of_collisionResistantForOn`,
   `Cslib.Crypto.Protocols.AEAD.Committing.cmt4_ctxWordCipher_of_collisionResistantForOn`,
   `Cslib.Crypto.Protocols.AEAD.Committing.cmt3_ctxWordCipher_of_collisionResistantForOn`,
-  `Cslib.Crypto.Protocols.AEAD.Committing.cmt1_ctxWordCipher_of_collisionResistantForOn`,
   `Cslib.Crypto.Protocols.AEAD.Committing.not_cmt3_ctxOmitAD`: `CTX` correctness, certified
-  `CMT-4`/`3`/`1` reductions, and missing-AD counterexample.
+  `CMT-4`/`3` reductions, and missing-AD counterexample.
 * `Cslib.Crypto.Protocols.AEAD.Committing.dndkDeriveBlock_injective`,
   `Cslib.Crypto.Protocols.AEAD.Committing.correct_dndkCipher`,
   `Cslib.Crypto.Protocols.AEAD.Committing.tidy_dndkCipher`,
@@ -110,9 +110,10 @@ This module formalizes two flagship committing AEAD constructions and proves the
   `Cslib.Crypto.Protocols.AEAD.Committing.isPPTOn_dndkCMT4ToKCCollisionFinder`,
   `Cslib.Crypto.Protocols.AEAD.Committing.isPPTOn_dndkCMT4ToHashCollisionFinder`,
   `Cslib.Crypto.Protocols.AEAD.Committing.cmt4_dndkWordCipher_of_collisionResistantForOn`,
+  `Cslib.Crypto.Protocols.AEAD.Committing.cmt1_dndkWordCipher_of_collisionResistantForOn`,
   `Cslib.Crypto.Protocols.AEAD.Committing.not_cmt1_dndkWordCipher_constDerive`:
-  `DNDK-GCM` correctness, key-commitment, certified two-branch `CMT-4`/`3`/`1` reductions, and
-  constant-derivation counterexample.
+  `DNDK-GCM` correctness, key-commitment, certified two-branch `CMT-4`/`3` and standalone `CMT-1`
+  reductions, and constant-derivation counterexample.
 
 ## References
 
@@ -512,20 +513,6 @@ theorem cmt3_ctxWordCipher_of_collisionResistantForOn
       validHash n () (encCtxInput ⟨k, nv, ad, t⟩) = true) :
     CMT3 (fun n => ctxWordCipher (E n) (H ())) validKey validNonce :=
   CMT4.cmt3 (cmt4_ctxWordCipher_of_collisionResistantForOn hCR hTag hValid)
-
-/-- Corollary: `ctxWordCipher` achieves `CMT1` under standard `CollisionResistantForOn`. -/
-theorem cmt1_ctxWordCipher_of_collisionResistantForOn
-    {E : ℕ → SplitTagAEAD (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    {H : Unit → List Bool → List Bool} {validHash : ℕ → Unit → List Bool → Bool}
-    {validKey validNonce : ℕ → List Bool → Bool}
-    (hCR : CollisionResistantForOn encUnit (fun _ => PMF.pure ()) H validHash)
-    (hTag : ComputableInPolyTime
-      (fun x : TagEvalInput => (E x.secParam).computeTag x.key x.nonce x.ad x.ctBody)
-      encTagEvalInput encBits)
-    (hValid : ∀ n k nv ad t, validKey n k = true → validNonce n nv = true →
-      validHash n () (encCtxInput ⟨k, nv, ad, t⟩) = true) :
-    CMT1 (fun n => ctxWordCipher (E n) (H ())) validKey validNonce :=
-  (cmt4_ctxWordCipher_of_collisionResistantForOn hCR hTag hValid).cmt1
 
 /-- **Missing-check counterexample for `CTX` (omitting associated data from `H`)**: if `CTX` hashes
 only `(k, n, t)` while omitting `ad`, then even with an injective hash `H = id` and a base cipher
@@ -1131,31 +1118,53 @@ theorem cmt3_dndkWordCipher_of_collisionResistantForOn
   CMT4.cmt3 (cmt4_dndkWordCipher_of_collisionResistantForOn hCR_KC hCR_H hDK hKC hTag
     hValidKC hValidH)
 
-/-- Corollary: `dndkWordCipher` achieves `CMT1` under collision resistance of `deriveKC` and `H`. -/
+/-- **Standalone `CMT-1` security of `dndkWordCipher` from key-commitment collision resistance
+alone**: reduces `CMT-1` directly to collision resistance of `(k, n₀) ↦ deriveKC k n₀` for
+*arbitrary* `deriveDK`, `inner`, and `H` (requiring neither collision resistance nor poly-time
+computability of `deriveDK`, `inner`, or `H`). -/
 theorem cmt1_dndkWordCipher_of_collisionResistantForOn
     {deriveDK : ℕ → List Bool → List Bool → List Bool}
     {deriveKC : List Bool → List Bool → List Bool}
     {inner : ℕ →
       SplitTagAEAD (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    {H : Unit → List Bool → List Bool}
-    {validKC validHash : ℕ → Unit → List Bool → Bool}
+    {H : ℕ → List Bool → List Bool}
+    {validKC : ℕ → Unit → List Bool → Bool}
     {validKey validNonce : ℕ → List Bool → Bool}
     (hCR_KC : CollisionResistantForOn encUnit (fun _ => PMF.pure ())
       (fun () w => deriveKC (undelimit w) (dropDelimited w)) validKC)
-    (hCR_H : CollisionResistantForOn encUnit (fun _ => PMF.pure ()) H validHash)
-    (hDK : ComputableInPolyTime
-      (fun x : KdfEvalInput => deriveDK x.secParam x.key x.nonce) encKdfEvalInput encBits)
-    (hKC : ComputableInPolyTime
-      (fun x : KdfEvalInput => deriveKC x.key x.nonce) encKdfEvalInput encBits)
-    (hTag : ComputableInPolyTime
-      (fun x : TagEvalInput => (inner x.secParam).computeTag x.key x.nonce x.ad x.ctBody)
-      encTagEvalInput encBits)
     (hValidKC : ∀ n k nv, validKey n k = true → validNonce n nv = true →
-      validKC n () (encProd encBits encBits (k, undelimit nv)) = true)
-    (hValidH : ∀ n kc n₁ ad t, validHash n () (encCtxInput ⟨kc, n₁, ad, t⟩) = true) :
-    CMT1 (fun n => dndkWordCipher (deriveDK n) deriveKC (inner n) (H ())) validKey validNonce :=
-  (cmt4_dndkWordCipher_of_collisionResistantForOn hCR_KC hCR_H hDK hKC hTag
-    hValidKC hValidH).cmt1
+      validKC n () (encProd encBits encBits (k, undelimit nv)) = true) :
+    CMT1 (fun n => dndkWordCipher (deriveDK n) deriveKC (inner n) (H n)) validKey validNonce := by
+  apply CMT1.of_negligible
+  intro A hA
+  have hnegKC := hCR_KC.negligible (dndkCMT4ToKCCollisionFinder A)
+    (isPPTOn_dndkCMT4ToKCCollisionFinder hA)
+  have hle : ∀ n, Game.succProbability (ProbComp.eval
+      ((dndkWordCipher (deriveDK n) deriveKC (inner n) (H n)).cmt1Experiment
+        (validKey n) (validNonce n) (A n []))) ≤
+      Game.succProbability (collisionGameFor (fun _ => PMF.pure ())
+        (fun () w => deriveKC (undelimit w) (dropDelimited w)) validKC
+        (dndkCMT4ToKCCollisionFinder A) n) := fun n => by
+    simp only [collisionGameFor, Game.withSetup, PMF.pure_bind]
+    refine Game.succProbability_mono ?_
+    simp only [cmt1Experiment, collisionExperiment, dndkCMT4ToKCCollisionFinder,
+      ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
+    change ((ProbComp.eval (A n [])).map _) true ≤ ((ProbComp.eval (A n [])).map _) true
+    refine Probability.PMF.map_true_mono _ fun col _ hcol => ?_
+    rw [isCMT1CollisionBool_eq_true_iff] at hcol
+    rcases hcol with ⟨hk₁, hk₂, hn₁, hn₂, hne, hd₁, hd₂⟩
+    simp only [dndkWordCipher] at hd₁ hd₂
+    split_ifs at hd₁ with h₁
+    · split_ifs at hd₂ with h₂
+      · simp only [Bool.and_eq_true, beq_iff_eq] at h₁ h₂
+        rw [isCollisionFor_eq_true_iff]
+        refine ⟨hValidKC n _ _ hk₁ hn₁, hValidKC n _ _ hk₂ hn₂,
+          fun heq => hne (congrArg Prod.fst ((encProd encBits encBits).injective heq)), ?_⟩
+        simpa [dndkExtractKCPair, encProd_apply, encBits_apply,
+          undelimit_delimit_append, dropDelimited_delimit_append] using h₁.1.2.trans h₂.1.2.symm
+      · simp at hd₂
+    · simp at hd₁
+  negligible using hle
 
 private def dndkConstDeriveAdversary
     (inner : SplitTagAEAD (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))

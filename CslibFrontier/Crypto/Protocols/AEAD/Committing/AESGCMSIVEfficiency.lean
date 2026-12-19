@@ -888,10 +888,11 @@ noncomputable def mraeSingleNonceHybridWord {u : ℕ} {K' : Type} [Fintype K'] [
 /-- Sampling a uniform `u`-tuple `Fin u → K'` is PPT under `encFinFun u encK'` whenever a single
 uniform key sample from `K'` is PPT. -/
 theorem isPPTOn_uniformFinFun {u : ℕ} {K' : Type} [Fintype K'] [Nonempty K']
-    (encK' : K' ↪ List Bool) (defaultK : K') (sampleKey' : ProbComp K')
+    (encK' : K' ↪ List Bool) (sampleKey' : ProbComp K')
     (hsample : IsPPTOn encUnit encK' fun _ => sampleKey')
     (hunif : ProbComp.eval sampleKey' = PMF.uniformOfFintype K') :
     IsPPTOn encUnit (encFinFun u encK') (fun _ : Unit => ProbComp.uniform (Fin u → K')) := by
+  let defaultK : K' := Classical.arbitrary K'
   have hrep : IsPPTOn encUnit (encList encK') (fun _ : Unit => OracleComp.replicate u sampleKey') :=
     hsample.replicate (.const u)
   have hproj : ComputableInPolyTime
@@ -1111,7 +1112,7 @@ private theorem isOraclePPTOn_hybridDecStep {u : ℕ} {α K' : Type}
 can be sampled uniformly in PPT and `inner.encrypt`, `inner.decrypt`, `sampleCt`, `validMsg`,
 `validNonce`, and output caps `ctCap`, `decCap` are polynomial-time computable. -/
 theorem isOraclePPTOn_mraeSingleNonceHybridWord {u : ℕ} {K' : Type} [Fintype K'] [Nonempty K']
-    {α : Type} (encK' : K' ↪ List Bool) (defaultK : K') (sampleKey' : ProbComp K')
+    {α : Type} (encK' : K' ↪ List Bool) (sampleKey' : ProbComp K')
     (hsampleKey : IsPPTOn encUnit encK' fun _ => sampleKey')
     (hunifKey : ProbComp.eval sampleKey' = PMF.uniformOfFintype K')
     {input : α ↪ List Bool}
@@ -1139,6 +1140,7 @@ theorem isOraclePPTOn_mraeSingleNonceHybridWord {u : ℕ} {K' : Type} [Fintype K
     IsOraclePPTOn input encBool
       (fun a => mraeSingleNonceHybridWord inner sampleCt validMsg validNonce nonces j
         ctCap decCap (A a)) := by
+  let defaultK : K' := Classical.arbitrary K'
   let encStep := hybridEncStep (α := α) inner sampleCt nonces j ctCap
   let decStep := hybridDecStep (α := α) inner nonces j decCap
   have hhandler := isOraclePPTOn_mraeTwoChannelWordHandler (encProd input (encFinFun u encK'))
@@ -1193,7 +1195,7 @@ theorem isOraclePPTOn_mraeSingleNonceHybridWord {u : ℕ} {K' : Type} [Fintype K
             exact ⟨trivial, by simp, Nat.le_add_right _ _⟩)
         hresult)
   have hkeys : IsPPTOn input (encFinFun u encK') (fun _ : α => ProbComp.uniform (Fin u → K')) :=
-    (isPPTOn_uniformFinFun encK' defaultK sampleKey' hsampleKey hunifKey).preprocess (.const ())
+    (isPPTOn_uniformFinFun encK' sampleKey' hsampleKey hunifKey).preprocess (.const ())
   refine ((hkeys.isOraclePPTOn (Operation := Bool)).bind_with
     (second := fun a keys => (fun res => res.2.ok && res.1) <$> (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))

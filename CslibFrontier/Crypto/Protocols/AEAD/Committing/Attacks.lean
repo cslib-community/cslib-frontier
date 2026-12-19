@@ -466,15 +466,13 @@ theorem exists_gcmJ0_collision_len96_len128 {H : BitString 128} (hH : H ≠ 0)
   simpa [h, target, len128] using congrArg bf128 hcalc
 
 /-- **Iwata–Ohashi–Minematsu Trap Witness 2 (two distinct non-96-bit IVs colliding in `J₀`)**: for
-every nonzero GHASH key `H ≠ 0` and every 128-bit IV `iv₁`, there exists an explicit 256-bit IV
-`iv₂` (`iv₂.length = 256 ≠ 128 = iv₁.length`, both non-96-bit) producing the *exact same* initial
-counter block `gcmJ0 H iv₂ = gcmJ0 H iv₁`. -/
-theorem exists_gcmJ0_collision_non96 {H : BitString 128} (hH : H ≠ 0)
-    (b₁ : BitString 128) :
+every GHASH key `H` (including `H = 0`) and every 128-bit IV `iv₁`, there exists an explicit
+256-bit IV `iv₂` (`iv₂.length = 256 ≠ 128 = iv₁.length`, both non-96-bit) producing the *exact
+same* initial counter block `gcmJ0 H iv₂ = gcmJ0 H iv₁`. -/
+theorem exists_gcmJ0_collision_non96 (H : BitString 128) (b₁ : BitString 128) :
     ∃ iv₂ : List Bool, iv₂.length = 256 ∧ iv₂ ≠ List.ofFn b₁ ∧
       gcmJ0 H iv₂ = gcmJ0 H (List.ofFn b₁) := by
   let h : BinaryField 128 := bf128.symm H
-  have hh : h ≠ 0 := fun hz => hH (by simpa [h] using congrArg bf128 hz)
   let x₁ : BinaryField 128 := bf128.symm b₁
   let len128 : BinaryField 128 := bf128.symm (gcmLengthBlock 0 128)
   let len256 : BinaryField 128 := bf128.symm (gcmLengthBlock 0 256)
@@ -502,12 +500,14 @@ theorem exists_gcmJ0_collision_non96 {H : BitString 128} (hH : H ≠ 0)
   have hy : bf128.symm y₁ = x₁ + (len128 - len256) * h⁻¹ := bf128.symm_apply_apply _
   rw [map_zero, zero_mul, zero_add, hy]
   change (x₁ + (len128 - len256) * h⁻¹) * h ^ 2 + len256 * h = x₁ * h ^ 2 + len128 * h
-  calc
-    (x₁ + (len128 - len256) * h⁻¹) * h ^ 2 + len256 * h
-        = x₁ * h ^ 2 + (len128 - len256) * (h⁻¹ * h) * h + len256 * h := by ring
-    _ = x₁ * h ^ 2 + len128 * h := by
-          rw [inv_mul_cancel₀ hh]
-          ring
+  by_cases hh : h = 0
+  · simp [hh]
+  · calc
+      (x₁ + (len128 - len256) * h⁻¹) * h ^ 2 + len256 * h
+          = x₁ * h ^ 2 + (len128 - len256) * (h⁻¹ * h) * h + len256 * h := by ring
+      _ = x₁ * h ^ 2 + len128 * h := by
+            rw [inv_mul_cancel₀ hh]
+            ring
 
 /-- Parameters of a 1-block variable-IV GCM AEAD over `BitString 128`, where both the encryption
 keystream mask and authentication tag mask depend on the variable-length IV solely through
