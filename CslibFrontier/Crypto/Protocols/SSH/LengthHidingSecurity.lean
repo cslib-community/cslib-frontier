@@ -12,22 +12,14 @@ public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.CPA
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.IntCtxt
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Crypto.Protocols.SSH.LengthHidingIntegrity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # OpenSSH Dual-Key Length-Hiding AEAD: Confidentiality (`INDCPAAD`) and Full `AEAD` Security
@@ -77,7 +69,8 @@ namespace Cslib.Crypto.Protocols.SSH
 
 open Cslib Cslib.Crypto Probability Turing.MultiTapeTM
 open Cslib.Crypto.NonceCipher (adCPACodec adCPACodec_decodeQuery_eq_ite cpaOracle cpaExperiment
-  eval_cpaExperiment CiphertextLengthLE take_encSilentOption_some_of_le INDCPAAD AEAD)
+  eval_cpaExperiment CiphertextLengthLE take_encSilentOption_some_of_le INDCPAAD AEAD
+  encValidPairInput)
 open scoped NNReal
 
 /-! ### 1. Header-PRF reduction (`lhCPAToHeaderPRF`) -/
@@ -87,11 +80,6 @@ encryption families. -/
 abbrev encAEADEncryptInput :
     ℕ × List Bool × List Bool × List Bool × List Bool ↪ List Bool :=
   encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits)))
-
-/-- Framed input encoding `(n, m₀, m₁)` for uniform polynomial-time CPA challenge-pair
-admissibility predicates. -/
-abbrev encCPAPairInput : ℕ × List Bool × List Bool ↪ List Bool :=
-  encProd encUnary (encProd encBits encBits)
 
 /-- Stateful CPA handler querying the external header PRF (`K_1`) on fresh valid nonces while
 computing `mainAEAD.encrypt` locally under a privately sampled key `kMain` (`K_2`). -/
@@ -179,7 +167,7 @@ private theorem isOraclePPTOn_lhCPAToHeaderPRFHandler {lenBits : ℕ → ℕ}
       encAEADEncryptInput encBits)
     (hmainValid : ComputableInPolyTime
       (fun ((n, m₀, m₁) : ℕ × List Bool × List Bool) => mainValidPair n m₀ m₁)
-      encCPAPairInput encBool)
+      encValidPairInput encBool)
     (hvalidNonce : ComputableInPolyTime (fun p : ℕ × List Bool => validNonce p.1 p.2)
       (encProd encUnary encBits) encBool) (b : Bool) :
     IsOraclePPTOn
@@ -189,40 +177,8 @@ private theorem isOraclePPTOn_lhCPAToHeaderPRFHandler {lenBits : ℕ → ℕ}
       (fun (((n, _), kMain), req, st) =>
         lhCPAToHeaderPRFHandler (lenBits n) (mainAEAD n) (mainValidPair n) (validNonce n)
           kMain b req st) := by
-  have hEq : (fun (p : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) ×
-        (Bool × List (List Bool))) =>
-      let ((n, _), kMain) := p.1
-      let (req, st) := p.2
-      lhCPAToHeaderPRFHandler (lenBits n) (mainAEAD n) (mainValidPair n) (validNonce n)
-        kMain b req st) =
-      fun p =>
-        let ((n, _), kMain) := p.1
-        let (req, st) := p.2
-        let m₀ := undelimit req.2
-        let rest₁ := dropDelimited req.2
-        let m₁ := undelimit rest₁
-        let rest₂ := dropDelimited rest₁
-        let ad := undelimit rest₂
-        let nonce := dropDelimited rest₂
-        if delimit m₀ ++ delimit m₁ ++ delimit ad ++ nonce == req.2 then
-          if st.1 && sshLHValidPair (lenBits n) (mainValidPair n) m₀ m₁ &&
-              validNonce n nonce && decide (nonce ∉ st.2) then
-            let msg := if b then m₁ else m₀
-            (fun mask =>
-              let encLen := xorMask (lenBits n) (msg.take (lenBits n)) mask
-              let mainCt := (mainAEAD n).encrypt kMain (msg.drop (lenBits n))
-                (delimit ad ++ encLen) nonce
-              (encSilentOption encBits (some (encLen ++ mainCt)), (true, nonce :: st.2))) <$>
-              (List.take (lenBits n) <$> ProbOracleComp.query ((), nonce))
-          else
-            pure ([], (false, st.2))
-        else
-          pure ([], st) := by
-    funext ⟨⟨⟨n, aux⟩, kMain⟩, ⟨req, st⟩⟩
-    exact lhCPAToHeaderPRFHandler_eq_ite (lenBits n) (mainAEAD n) (mainValidPair n)
-      (validNonce n) kMain b req st
-  rw [hEq]
-  realize_ppt [encHandlerCall, sshLHValidPair, xorMask, padOrTruncBits]
+  simp_rw [lhCPAToHeaderPRFHandler_eq_ite]
+  cases b <;> realize_ppt [encHandlerCall, sshLHValidPair, xorMask, padOrTruncBits]
 
 private theorem lhCPAToHeaderPRFHandler_step_bound {lenBits : ℕ → ℕ}
     {mainAEAD : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
@@ -257,8 +213,7 @@ private theorem lhCPAToHeaderPRFHandler_step_bound {lenBits : ℕ → ℕ}
       simp [← hword, length_delimit]
       omega
     split_ifs at hresult with hif
-    · obtain ⟨mask, hmask, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-      obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmask
+    · supp_cases hresult with ⟨mask, ⟨w, _, rfl⟩, rfl⟩
       have hmsgLen : ((MessagePair.mk m₀ m₁).select b).length ≤ word.length := by
         cases b <;> simp [MessagePair.select] <;> omega
       have hencLen : (xorMask (lenBits n) (((MessagePair.mk m₀ m₁).select b).take (lenBits n))
@@ -276,21 +231,13 @@ private theorem lhCPAToHeaderPRFHandler_step_bound {lenBits : ℕ → ℕ}
               (((MessagePair.mk m₀ m₁).select b).take (lenBits n)) (List.take (lenBits n) w),
             nonce)).length + 1 ≤
           2 * n + 2 * kMain.length + 6 * word.length + 4 * lenBits n + 20 := by
-        simp only [encProd_apply, encUnary_apply, encBits_apply, length_delimit,
-          List.length_append, List.length_replicate, List.length_drop]
-        omega
-      have hmainBound : ((mainAEAD n).encrypt kMain
-          (((MessagePair.mk m₀ m₁).select b).drop (lenBits n))
-          (delimit ad ++ xorMask (lenBits n)
-            (((MessagePair.mk m₀ m₁).select b).take (lenBits n)) (List.take (lenBits n) w))
-          nonce).length ≤
-          cEnc * (2 * n + 2 * kMain.length + 6 * word.length + 4 * lenBits n + 20) ^ dEnc :=
+        enc_len [List.length_drop]
+      have hmainBound :=
         hmainLe.trans (Nat.mul_le_mul_left cEnc (Nat.pow_le_pow_left hpow dEnc))
       refine ⟨trivial, ?_, ?_⟩
-      · simp only [encSilentOption_some, encBits_apply, List.length_cons, List.length_append]
-        omega
+      · enc_len
       · enc_len [List.length_singleton]
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
+    · supp_cases hresult
       exact ⟨trivial, by simp, by enc_len [List.length_singleton]⟩
 
 /-- **Uniform strict oracle-PPT certificate** for `lhCPAToHeaderPRF`. -/
@@ -306,7 +253,7 @@ theorem isOraclePPT_lhCPAToHeaderPRF {lenBits : ℕ → ℕ}
       encAEADEncryptInput encBits)
     (hmainValid : ComputableInPolyTime
       (fun ((n, m₀, m₁) : ℕ × List Bool × List Bool) => mainValidPair n m₀ m₁)
-      encCPAPairInput encBool)
+      encValidPairInput encBool)
     (hvalidNonce : ComputableInPolyTime (fun p : ℕ × List Bool => validNonce p.1 p.2)
       (encProd encUnary encBits) encBool)
     {adversary : OracleDistinguisher} (hAdv : IsOraclePPT encBool adversary) (b : Bool) :
@@ -433,7 +380,7 @@ private theorem isOraclePPTOn_lhCPAToMainHandler {lenBits : ℕ → ℕ}
     (hlenBits : ComputableInPolyTime lenBits encUnary encUnary)
     (hmainValid : ComputableInPolyTime
       (fun ((n, m₀, m₁) : ℕ × List Bool × List Bool) => mainValidPair n m₀ m₁)
-      encCPAPairInput encBool)
+      encValidPairInput encBool)
     (hvalidNonce : ComputableInPolyTime (fun p : ℕ × List Bool => validNonce p.1 p.2)
       (encProd encUnary encBits) encBool)
     (hctBound : ComputableInPolyTime (fun p : ℕ × ℕ => mainCtBound p.1 p.2)
@@ -447,40 +394,7 @@ private theorem isOraclePPTOn_lhCPAToMainHandler {lenBits : ℕ → ℕ}
           (mainCtBound n) req st) := by
   have _ : ComputableInPolyTime (Decoder.option Decoder.bits).decode encBits
       (encSilentOption encBits) := (Decoder.option Decoder.bits).computableInPolyTime
-  have hEq : (fun (p : (ℕ × List Bool) × (Unit × List Bool) × (Bool × List (List Bool))) =>
-      let (n, _) := p.1
-      let (req, st) := p.2
-      lhCPAToMainHandler (lenBits n) (mainValidPair n) (validNonce n) (mainCtBound n) req st) =
-      fun p =>
-        let (n, _) := p.1
-        let (req, st) := p.2
-        let m₀ := undelimit req.2
-        let rest₁ := dropDelimited req.2
-        let m₁ := undelimit rest₁
-        let rest₂ := dropDelimited rest₁
-        let ad := undelimit rest₂
-        let nonce := dropDelimited rest₂
-        if delimit m₀ ++ delimit m₁ ++ delimit ad ++ nonce == req.2 then
-          if st.1 && sshLHValidPair (lenBits n) (mainValidPair n) m₀ m₁ &&
-              validNonce n nonce && decide (nonce ∉ st.2) then do
-            let encLen ← ProbOracleComp.sample (BitString.sampleList (lenBits n))
-            let pay₀ := m₀.drop (lenBits n)
-            let pay₁ := m₁.drop (lenBits n)
-            let qWord := delimit pay₀ ++ delimit pay₁ ++ delimit (delimit ad ++ encLen) ++ nonce
-            let reply ← List.take (mainCtBound n pay₀.length + mainCtBound n pay₁.length + 1) <$>
-              ProbOracleComp.query ((), qWord)
-            match (Decoder.option Decoder.bits).decode reply with
-            | some mainCt => pure (encSilentOption encBits (some (encLen ++ mainCt)),
-                (true, nonce :: st.2))
-            | none => pure ([], (false, st.2))
-          else
-            pure ([], (false, st.2))
-        else
-          pure ([], st) := by
-    funext ⟨⟨n, aux⟩, ⟨req, st⟩⟩
-    exact lhCPAToMainHandler_eq_ite (lenBits n) (mainValidPair n) (validNonce n)
-      (mainCtBound n) req st
-  rw [hEq]
+  simp_rw [lhCPAToMainHandler_eq_ite]
   realize_ppt [encHandlerCall, sshLHValidPair]
 
 private theorem lhCPAToMainHandler_step_bound {lenBits : ℕ → ℕ}
@@ -517,24 +431,22 @@ private theorem lhCPAToMainHandler_step_bound {lenBits : ℕ → ℕ}
       simp [← hword, length_delimit]
       omega
     split_ifs at hresult with hif
-    · obtain ⟨encLen, hencMem, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
+    · supp_cases hresult with ⟨encLen, hencMem, reply, ⟨raw, _, rfl⟩, hfin⟩
       change encLen ∈ OracleComp.support (ProbOracleComp.sample (BitString.sampleList (lenBits n)))
         at hencMem
       rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hencMem
       have hencLen : encLen.length = lenBits n :=
         BitString.length_of_mem_support_uniformList hencMem
-      obtain ⟨reply, hreply, hfin⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
-      obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
       cases htake : List.take (mainCtBound n (m₀.drop (lenBits n)).length +
           mainCtBound n (m₁.drop (lenBits n)).length + 1) raw with
       | nil =>
         simp only [htake, Decoder.option, List.isEmpty_nil, ↓reduceIte] at hfin
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hfin
+        supp_cases hfin
         exact ⟨trivial, by simp, by enc_len [List.length_singleton]⟩
       | cons bit bs =>
         simp only [htake, Decoder.option, Decoder.bits, List.isEmpty_cons, Bool.false_eq_true,
           ↓reduceIte, List.tail_cons] at hfin
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hfin
+        supp_cases hfin
         have hbsLe : (bit :: bs).length ≤ mainCtBound n (m₀.drop (lenBits n)).length +
             mainCtBound n (m₁.drop (lenBits n)).length + 1 := by
           rw [← htake]
@@ -544,7 +456,7 @@ private theorem lhCPAToMainHandler_step_bound {lenBits : ℕ → ℕ}
             List.length_append, hencLen, hm₀, hm₁] at hbsLe ⊢
           omega
         · enc_len [List.length_singleton]
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
+    · supp_cases hresult
       exact ⟨trivial, by simp, by enc_len [List.length_singleton]⟩
 
 /-- **Uniform strict oracle-PPT certificate** for `lhCPAToMainINDCPAAD`. -/
@@ -554,7 +466,7 @@ theorem isOraclePPT_lhCPAToMainINDCPAAD {lenBits : ℕ → ℕ}
     (hlenBits : ComputableInPolyTime lenBits encUnary encUnary)
     (hmainValid : ComputableInPolyTime
       (fun ((n, m₀, m₁) : ℕ × List Bool × List Bool) => mainValidPair n m₀ m₁)
-      encCPAPairInput encBool)
+      encValidPairInput encBool)
     (hvalidNonce : ComputableInPolyTime (fun p : ℕ × List Bool => validNonce p.1 p.2)
       (encProd encUnary encBits) encBool)
     (hctBound : ComputableInPolyTime (fun p : ℕ × ℕ => mainCtBound p.1 p.2)
@@ -624,16 +536,6 @@ private noncomputable def sshLHIdealHdrGame (lenBits : ℕ)
     (ProbOracleComp.runWith
       (sshLHIdealHdrOracle lenBits mainAEAD mainValidPair validNonce kMain b)
       adversary (true, [])).map fun (guess, ok, _) => ok && guess
-
-private theorem lookup_eq_none_of_not_mem_fst {α β : Type} [BEq α] [LawfulBEq α]
-    {xs : List (α × β)} {k : α} (h : ∀ p ∈ xs, p.1 ≠ k) : xs.lookup k = none := by
-  induction xs with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨a, b⟩
-    have hne : (k == a) = false := beq_false_of_ne (Ne.symm (h (a, b) List.mem_cons_self))
-    simp only [List.lookup, hne]
-    exact ih fun p hp => h p (List.mem_cons_of_mem _ hp)
 
 private def hdrCacheInv :
     (Bool × List (List Bool)) × List (List Bool × List Bool) → Prop
@@ -720,6 +622,46 @@ private noncomputable def hdrIdealComposedOracle (lenBits : ℕ)
     ((lhCPAToHeaderPRFHandler lenBits mainAEAD mainValidPair validNonce kMain b req).run st.1)
     st.2).map fun ⟨⟨a, s⟩, c⟩ => (a, s, c)
 
+private theorem hdrIdealComposed_eq (lenBits : ℕ)
+    (mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (mainValidPair : List Bool → List Bool → Bool) (validNonce : List Bool → Bool)
+    (kMain : List Bool) (b : Bool) (req : Unit × List Bool)
+    (ok : Bool) (seen : List (List Bool)) (cache : List (List Bool × List Bool))
+    (hinv : hdrCacheInv ((ok, seen), cache)) :
+    hdrIdealComposedOracle lenBits mainAEAD mainValidPair validNonce kMain b req
+        ((ok, seen), cache) =
+      match adCPACodec.decodeQuery req with
+      | none => PMF.pure ([], (ok, seen), cache)
+      | some (pair, ad, nonce) =>
+        if ok && sshLHValidPair lenBits mainValidPair pair.msg₀ pair.msg₁ &&
+            validNonce nonce && decide (nonce ∉ seen) then
+          (BitString.uniformList lenBits).map fun mask =>
+            let encLen := xorMask lenBits ((pair.select b).take lenBits) mask
+            let mainCt := mainAEAD.encrypt kMain ((pair.select b).drop lenBits)
+              (delimit ad ++ encLen) nonce
+            (encSilentOption encBits (some (encLen ++ mainCt)),
+              (true, nonce :: seen), (nonce, mask) :: cache)
+        else
+          PMF.pure ([], (false, seen), cache) := by
+  dsimp only [hdrIdealComposedOracle, lhCPAToHeaderPRFHandler, StateT.run]
+  cases hdec : adCPACodec.decodeQuery req with
+  | none => simp [runWith_norm, PMF.pure_map]
+  | some q =>
+    rcases q with ⟨pair, ad, nonce⟩
+    dsimp only
+    split_ifs with hif
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at hif
+      obtain ⟨⟨_, hvn⟩, hfresh⟩ := hif
+      have hlookup : cache.lookup nonce = none :=
+        List.lookup_eq_none_iff.2 fun p hp => bne_iff_ne.2 fun h => hfresh (h ▸ hinv p hp)
+      simp only [Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        eval_cachedSamplerOracle, cachedDistOracle, hvn, ↓reduceIte, memoize, hlookup,
+        BitString.eval_sampleList, pmf_norm, Prod.map_apply, id_eq, PMF.map]
+      refine PMF.bind_congr_on_support _ _ _ fun mask hmask => ?_
+      have hmaskLen := BitString.length_of_mem_support_uniformList hmask
+      simp [List.take_of_length_le hmaskLen.le]
+    · simp [runWith_norm, PMF.pure_map]
+
 private theorem hdrIdealComposed_preserve (lenBits : ℕ)
     (mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (mainValidPair : List Bool → List Bool → Bool) (validNonce : List Bool → Bool)
@@ -731,42 +673,23 @@ private theorem hdrIdealComposed_preserve (lenBits : ℕ)
       (hdrIdealComposedOracle lenBits mainAEAD mainValidPair validNonce kMain b req st).support) :
     hdrCacheInv st' := by
   rcases st with ⟨⟨ok, seen⟩, cache⟩
-  rcases st' with ⟨⟨ok', seen'⟩, cache'⟩
-  dsimp only [hdrCacheInv] at hinv ⊢
-  dsimp only [hdrIdealComposedOracle, lhCPAToHeaderPRFHandler, StateT.run] at hmem
+  rw [hdrIdealComposed_eq lenBits mainAEAD mainValidPair validNonce kMain b req ok seen cache hinv]
+    at hmem
   cases hdec : adCPACodec.decodeQuery req with
   | none =>
-    simp only [hdec, runWith_norm, PMF.pure_map, PMF.support_pure, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hmem
-    rcases hmem with ⟨_, ⟨rfl, rfl⟩, rfl⟩
+    simp only [hdec] at hmem
+    supp_cases hmem
     exact hinv
   | some q =>
     rcases q with ⟨pair, ad, nonce⟩
     simp only [hdec] at hmem
     split_ifs at hmem with hif
-    · have hvn : validNonce nonce = true := by
-        simp only [Bool.and_eq_true] at hif
-        obtain ⟨⟨_, hvn⟩, _⟩ := hif
-        exact hvn
-      have hfresh : nonce ∉ seen := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hif
-        exact hif.2
-      have hlookup : cache.lookup nonce = none :=
-        lookup_eq_none_of_not_mem_fst fun p hp heq => hfresh (heq ▸ hinv p hp)
-      simp only [Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        eval_cachedSamplerOracle, cachedDistOracle, hvn, ↓reduceIte, memoize, hlookup,
-        BitString.eval_sampleList, pmf_norm, Prod.map_apply, id_eq,
-        PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff] at hmem
-      obtain ⟨mask, _, heq⟩ := hmem
-      simp only [Prod.mk.injEq] at heq
-      rcases heq with ⟨_, ⟨_, rfl⟩, rfl⟩
+    · supp_cases hmem with ⟨mask, _, _, rfl⟩
       intro p hp
       rcases List.mem_cons.mp hp with rfl | hp'
       · exact List.mem_cons_self
       · exact List.mem_cons_of_mem _ (hinv p hp')
-    · simp only [runWith_norm, PMF.pure_map, PMF.support_pure, Set.mem_singleton_iff,
-        Prod.mk.injEq] at hmem
-      rcases hmem with ⟨_, ⟨_, rfl⟩, rfl⟩
+    · supp_cases hmem
       exact hinv
 
 private theorem hdrIdealComposed_step (lenBits : ℕ)
@@ -779,54 +702,22 @@ private theorem hdrIdealComposed_step (lenBits : ℕ)
         (fun (a, s) => (a, s.1)) =
       sshLHIdealHdrOracle lenBits mainAEAD mainValidPair validNonce kMain b req st.1 := by
   rcases st with ⟨⟨ok, seen⟩, cache⟩
-  dsimp only [hdrCacheInv] at hinv
-  dsimp only [hdrIdealComposedOracle, lhCPAToHeaderPRFHandler, sshLHIdealHdrOracle, StateT.run]
+  rw [hdrIdealComposed_eq lenBits mainAEAD mainValidPair validNonce kMain b req ok seen cache hinv]
+  dsimp only [sshLHIdealHdrOracle]
   cases hdec : adCPACodec.decodeQuery req with
-  | none => simp [runWith_norm, PMF.pure_map]
+  | none => simp
   | some q =>
     rcases q with ⟨pair, ad, nonce⟩
     dsimp only
     split_ifs with hif
-    · have hvn : validNonce nonce = true := by
-        simp only [Bool.and_eq_true] at hif
-        obtain ⟨⟨_, hvn⟩, _⟩ := hif
-        exact hvn
-      have hfresh : nonce ∉ seen := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hif
-        exact hif.2
-      have hselGe : lenBits ≤ (pair.select b).length := by
+    · have htakeLen : ((pair.select b).take lenBits).length = lenBits := by
         simp only [sshLHValidPair, Bool.and_eq_true, decide_eq_true_eq] at hif
         obtain ⟨⟨⟨_, ⟨h0, h1⟩, _⟩, _⟩, _⟩ := hif
-        cases b <;> simp [MessagePair.select, h0, h1]
-      have htakeLen : ((pair.select b).take lenBits).length = lenBits := by
-        simp only [List.length_take]
-        omega
-      have hlookup : cache.lookup nonce = none :=
-        lookup_eq_none_of_not_mem_fst fun p hp heq => hfresh (heq ▸ hinv p hp)
-      simp only [Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        eval_cachedSamplerOracle, cachedDistOracle, hvn, ↓reduceIte, memoize, hlookup,
-        BitString.eval_sampleList, pmf_norm, Prod.map_apply, id_eq]
-      have hmap : (BitString.uniformList lenBits).map (fun mask =>
-          (encSilentOption encBits (some
-            (xorMask lenBits ((pair.select b).take lenBits) (List.take lenBits mask) ++
-              mainAEAD.encrypt kMain ((pair.select b).drop lenBits)
-                (delimit ad ++ xorMask lenBits ((pair.select b).take lenBits)
-                  (List.take lenBits mask)) nonce)),
-            (true, nonce :: seen))) =
-          ((BitString.uniformList lenBits).map
-            (xorMask lenBits ((pair.select b).take lenBits))).map fun encLen =>
-            (encSilentOption encBits (some
-              (encLen ++ mainAEAD.encrypt kMain ((pair.select b).drop lenBits)
-                (delimit ad ++ encLen) nonce)),
-              (true, nonce :: seen)) := by
-        rw [PMF.map_comp]
-        simp only [PMF.map]
-        refine PMF.bind_congr_on_support _ _ _ fun mask hmask => ?_
-        have hmaskLen := BitString.length_of_mem_support_uniformList hmask
-        simp [List.take_of_length_le hmaskLen.le]
-      rw [uniformList_map_xorMask htakeLen] at hmap
-      exact hmap
-    · simp [runWith_norm, PMF.pure_map]
+        cases b <;> simp [MessagePair.select, List.length_take, h0, h1]
+      conv_rhs => rw [← uniformList_map_xorMask htakeLen]
+      rw [PMF.map_comp, PMF.map_comp]
+      rfl
+    · simp
 
 private theorem eval_prfIdealGameOn_lhCPAToHeaderPRF
     {lenBits : ℕ → ℕ}
@@ -867,88 +758,31 @@ private noncomputable def mainCPAComposedOracle (lenBits : ℕ)
     ((lhCPAToMainHandler lenBits mainValidPair validNonce mainCtBound req).run st.1) st.2).map
     fun ⟨⟨a, s⟩, ms⟩ => (a, s, ms)
 
-private theorem mainCPAComposed_preserve {lenBits : ℕ}
+private theorem mainCPAComposed_eq {lenBits : ℕ}
     {mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {mainValidPair : List Bool → List Bool → Bool} {validNonce : List Bool → Bool}
     {mainCtBound : ℕ → ℕ} {kMain : List Bool} {b : Bool}
     (hct : ∀ pay₀ pay₁ ad nonce, mainValidPair pay₀ pay₁ = true → validNonce nonce = true →
       (mainAEAD.encrypt kMain ((MessagePair.mk pay₀ pay₁).select b) ad nonce).length ≤
         mainCtBound pay₀.length + mainCtBound pay₁.length)
-    (req : Unit × List Bool) (st : (Bool × List (List Bool)) × (Bool × List (List Bool)))
-    (hinv : mainStateInv st)
-    (ans : List Bool) (st' : (Bool × List (List Bool)) × (Bool × List (List Bool)))
-    (hmem : (ans, st') ∈ (mainCPAComposedOracle lenBits mainAEAD mainValidPair validNonce
-      mainCtBound kMain b req st).support) :
-    mainStateInv st' := by
-  rcases st with ⟨⟨ok, seen⟩, ⟨mOk, mSeen⟩⟩
-  rcases st' with ⟨⟨ok', seen'⟩, ⟨mOk', mSeen'⟩⟩
-  dsimp only [mainStateInv] at hinv ⊢
-  dsimp only [mainCPAComposedOracle, lhCPAToMainHandler, StateT.run] at hmem
-  cases hdec : adCPACodec.decodeQuery req with
-  | none =>
-    simp only [hdec, runWith_norm, PMF.pure_map, PMF.support_pure, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hmem
-    rcases hmem with ⟨_, ⟨rfl, rfl⟩, rfl, rfl⟩
-    exact hinv
-  | some q =>
-    rcases q with ⟨⟨m₀, m₁⟩, ad, nonce⟩
-    simp only [hdec] at hmem
-    split_ifs at hmem with hif
-    · simp only [sshLHValidPair, Bool.and_eq_true, decide_eq_true_eq] at hif
-      obtain ⟨⟨⟨hok, ⟨_, _⟩, hmvp⟩, hvn⟩, hfresh⟩ := hif
-      obtain ⟨hmOk, hseenEq⟩ := hinv hok
-      have hfresh' : nonce ∉ mSeen := hseenEq ▸ hfresh
-      simp only [ProbOracleComp.runWith_sample_bind, BitString.eval_sampleList, PMF.map_bind,
-        PMF.mem_support_bind_iff] at hmem
-      obtain ⟨encLen, _, hrest⟩ := hmem
-      set pay₀ := m₀.drop lenBits
-      set pay₁ := m₁.drop lenBits
-      set mainCt := mainAEAD.encrypt kMain ((MessagePair.mk pay₀ pay₁).select b)
-        (delimit ad ++ encLen) nonce
-      have hqDec : adCPACodec.decodeQuery
-          ((), delimit pay₀ ++ delimit pay₁ ++ delimit (delimit ad ++ encLen) ++ nonce) =
-          some (⟨pay₀, pay₁⟩, delimit ad ++ encLen, nonce) :=
-        (adCPACodec.decodeQuery_eq_some_iff _ _).mpr rfl
-      have htake : List.take (mainCtBound pay₀.length + mainCtBound pay₁.length + 1)
-          (encSilentOption encBits (some mainCt)) = encSilentOption encBits (some mainCt) :=
-        take_encSilentOption_some_of_le (hct pay₀ pay₁ (delimit ad ++ encLen) nonce hmvp hvn)
-      have hdecCt : (Decoder.option Decoder.bits).decode (encSilentOption encBits (some mainCt)) =
-          some mainCt := (Decoder.option Decoder.bits).decode_enc _
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query] at hrest
-      rw [adCPACodec.functionOracle_stateT_of_some _ hqDec] at hrest
-      simp only [cpaOracle] at hrest
-      split_ifs at hrest with hif2
-      · simp only [pmf_norm, adCPACodec, Prod.map_apply, id_eq] at hrest
-        rw [show mainAEAD.encrypt kMain ((MessagePair.mk pay₀ pay₁).select b)
-            (delimit ad ++ encLen) nonce = mainCt from rfl, htake, hdecCt] at hrest
-        simp only [runWith_norm, PMF.pure_map, PMF.support_pure, Set.mem_singleton_iff,
-          Prod.mk.injEq] at hrest
-        rcases hrest with ⟨_, ⟨rfl, rfl⟩, rfl, rfl⟩
-        intro _
-        exact ⟨rfl, congrArg (nonce :: ·) hseenEq⟩
-      · exact absurd (by simp [hmOk, hmvp, hvn, hfresh']) hif2
-    · simp only [runWith_norm, PMF.pure_map, PMF.support_pure, Set.mem_singleton_iff,
-        Prod.mk.injEq] at hmem
-      rcases hmem with ⟨_, ⟨rfl, rfl⟩, rfl, rfl⟩
-      intro hfalse
-      cases hfalse
-
-private theorem mainCPAComposed_step {lenBits : ℕ}
-    {mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    {mainValidPair : List Bool → List Bool → Bool} {validNonce : List Bool → Bool}
-    {mainCtBound : ℕ → ℕ} {kMain : List Bool} {b : Bool}
-    (hct : ∀ pay₀ pay₁ ad nonce, mainValidPair pay₀ pay₁ = true → validNonce nonce = true →
-      (mainAEAD.encrypt kMain ((MessagePair.mk pay₀ pay₁).select b) ad nonce).length ≤
-        mainCtBound pay₀.length + mainCtBound pay₁.length)
-    (req : Unit × List Bool) (st : (Bool × List (List Bool)) × (Bool × List (List Bool)))
-    (hinv : mainStateInv st) :
-    (mainCPAComposedOracle lenBits mainAEAD mainValidPair validNonce mainCtBound kMain b req
-        st).map (fun (a, s) => (a, s.1)) =
-      sshLHIdealHdrOracle lenBits mainAEAD mainValidPair validNonce kMain b req st.1 := by
-  rcases st with ⟨⟨ok, seen⟩, ⟨mOk, mSeen⟩⟩
-  dsimp only [mainStateInv] at hinv
-  dsimp only [mainCPAComposedOracle, lhCPAToMainHandler, sshLHIdealHdrOracle, StateT.run]
+    (req : Unit × List Bool) (ok : Bool) (seen : List (List Bool))
+    (mOk : Bool) (mSeen : List (List Bool))
+    (hinv : mainStateInv ((ok, seen), (mOk, mSeen))) :
+    mainCPAComposedOracle lenBits mainAEAD mainValidPair validNonce mainCtBound kMain b req
+        ((ok, seen), (mOk, mSeen)) =
+      match adCPACodec.decodeQuery req with
+      | none => PMF.pure ([], (ok, seen), (mOk, mSeen))
+      | some (pair, ad, nonce) =>
+        if ok && sshLHValidPair lenBits mainValidPair pair.msg₀ pair.msg₁ &&
+            validNonce nonce && decide (nonce ∉ seen) then
+          (BitString.uniformList lenBits).map fun encLen =>
+            let mainCt := mainAEAD.encrypt kMain ((pair.select b).drop lenBits)
+              (delimit ad ++ encLen) nonce
+            (encSilentOption encBits (some (encLen ++ mainCt)),
+              (true, nonce :: seen), (true, nonce :: mSeen))
+        else
+          PMF.pure ([], (false, seen), (mOk, mSeen)) := by
+  dsimp only [mainCPAComposedOracle, lhCPAToMainHandler, StateT.run]
   cases hdec : adCPACodec.decodeQuery req with
   | none => simp [runWith_norm, PMF.pure_map]
   | some q =>
@@ -989,6 +823,64 @@ private theorem mainCPAComposed_step {lenBits : ℕ}
         simp only [runWith_norm, PMF.pure_map, mainCt, hselDrop]
       · exact absurd (by simp [hmOk, hmvp, hvn, hfresh']) hif2
     · simp [runWith_norm, PMF.pure_map]
+
+private theorem mainCPAComposed_preserve {lenBits : ℕ}
+    {mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {mainValidPair : List Bool → List Bool → Bool} {validNonce : List Bool → Bool}
+    {mainCtBound : ℕ → ℕ} {kMain : List Bool} {b : Bool}
+    (hct : ∀ pay₀ pay₁ ad nonce, mainValidPair pay₀ pay₁ = true → validNonce nonce = true →
+      (mainAEAD.encrypt kMain ((MessagePair.mk pay₀ pay₁).select b) ad nonce).length ≤
+        mainCtBound pay₀.length + mainCtBound pay₁.length)
+    (req : Unit × List Bool) (st : (Bool × List (List Bool)) × (Bool × List (List Bool)))
+    (hinv : mainStateInv st)
+    (ans : List Bool) (st' : (Bool × List (List Bool)) × (Bool × List (List Bool)))
+    (hmem : (ans, st') ∈ (mainCPAComposedOracle lenBits mainAEAD mainValidPair validNonce
+      mainCtBound kMain b req st).support) :
+    mainStateInv st' := by
+  rcases st with ⟨⟨ok, seen⟩, ⟨mOk, mSeen⟩⟩
+  rw [mainCPAComposed_eq hct req ok seen mOk mSeen hinv] at hmem
+  cases hdec : adCPACodec.decodeQuery req with
+  | none =>
+    simp only [hdec] at hmem
+    supp_cases hmem
+    exact hinv
+  | some q =>
+    rcases q with ⟨pair, ad, nonce⟩
+    simp only [hdec] at hmem
+    split_ifs at hmem with hif
+    · simp only [Bool.and_eq_true] at hif
+      obtain ⟨_, hseenEq⟩ := hinv hif.1.1.1
+      supp_cases hmem with ⟨encLen, _, _, rfl⟩
+      intro _
+      exact ⟨rfl, congrArg (nonce :: ·) hseenEq⟩
+    · supp_cases hmem
+      intro hfalse
+      cases hfalse
+
+private theorem mainCPAComposed_step {lenBits : ℕ}
+    {mainAEAD : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {mainValidPair : List Bool → List Bool → Bool} {validNonce : List Bool → Bool}
+    {mainCtBound : ℕ → ℕ} {kMain : List Bool} {b : Bool}
+    (hct : ∀ pay₀ pay₁ ad nonce, mainValidPair pay₀ pay₁ = true → validNonce nonce = true →
+      (mainAEAD.encrypt kMain ((MessagePair.mk pay₀ pay₁).select b) ad nonce).length ≤
+        mainCtBound pay₀.length + mainCtBound pay₁.length)
+    (req : Unit × List Bool) (st : (Bool × List (List Bool)) × (Bool × List (List Bool)))
+    (hinv : mainStateInv st) :
+    (mainCPAComposedOracle lenBits mainAEAD mainValidPair validNonce mainCtBound kMain b req
+        st).map (fun (a, s) => (a, s.1)) =
+      sshLHIdealHdrOracle lenBits mainAEAD mainValidPair validNonce kMain b req st.1 := by
+  rcases st with ⟨⟨ok, seen⟩, ⟨mOk, mSeen⟩⟩
+  rw [mainCPAComposed_eq hct req ok seen mOk mSeen hinv]
+  dsimp only [sshLHIdealHdrOracle]
+  cases hdec : adCPACodec.decodeQuery req with
+  | none => simp
+  | some q =>
+    rcases q with ⟨pair, ad, nonce⟩
+    dsimp only
+    split_ifs with hif
+    · rw [PMF.map_comp]
+      rfl
+    · simp
 
 private theorem eval_cpaExperiment_lhCPAToMainINDCPAAD
     {lenBits : ℕ → ℕ}
@@ -1109,7 +1001,7 @@ theorem sshLengthHiding_indcpaAD {lenBits : ℕ → ℕ}
       encAEADEncryptInput encBits)
     (hmainValid : ComputableInPolyTime
       (fun ((n, m₀, m₁) : ℕ × List Bool × List Bool) => mainValidPair n m₀ m₁)
-      encCPAPairInput encBool)
+      encValidPairInput encBool)
     (hvalidNonce : ComputableInPolyTime (fun p : ℕ × List Bool => validNonce p.1 p.2)
       (encProd encUnary encBits) encBool)
     (hctBound : ComputableInPolyTime (fun p : ℕ × ℕ => mainCtBound p.1 p.2)
@@ -1135,7 +1027,7 @@ theorem sshLengthHiding_indcpaAD {lenBits : ℕ → ℕ}
   have h3 := hHdrPRF.secure
     (lhCPAToHeaderPRF lenBits mainAEAD sampleMainKey mainValidPair validNonce adversary true)
     (isOraclePPT_lhCPAToHeaderPRF hlenBits hsampleKey hmainEnc hmainValid hvalidNonce hAdv true)
-  refine negligible_of_le ((h1.add h2).add h3) fun n =>
+  negligible using fun n =>
     advantage_indcpaAD_sshLengthHiding_le lenBits hdrPRF mainAEAD sampleMainKey mainValidPair
       validNonce mainCtBound adversary n hHdrPRF.length_eq (hctPair n)
 
@@ -1155,7 +1047,7 @@ theorem sshLengthHiding_aead {lenBits : ℕ → ℕ}
       encAEADEncryptInput encBits)
     (hmainValid : ComputableInPolyTime
       (fun ((n, m₀, m₁) : ℕ × List Bool × List Bool) => mainValidPair n m₀ m₁)
-      encCPAPairInput encBool)
+      encValidPairInput encBool)
     (hvalidNonce : ComputableInPolyTime (fun p : ℕ × List Bool => validNonce p.1 p.2)
       (encProd encUnary encBits) encBool)
     (hctBound : ComputableInPolyTime (fun p : ℕ × ℕ => mainCtBound p.1 p.2)

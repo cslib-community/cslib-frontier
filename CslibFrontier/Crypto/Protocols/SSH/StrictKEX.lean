@@ -15,21 +15,18 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.IntCtxt
 public import CslibFrontier.Crypto.Protocols.SSH.ChaCha20Poly1305
 public import CslibFrontier.Crypto.Protocols.SSH.Wire
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # SSH Binary-Packet Prefix-Truncation Integrity, Terrapin Counterexample, and Strict KEX Immunity
@@ -116,7 +113,7 @@ open Cslib.Crypto.NonceCipher (EncQuery Forgery IntCtxtState encEncQuery encForg
   encQueryCodec decodeEncQuery intCtxtOracle intCtxtWins intCtxtWins_some intCtxtExperiment
   eval_intCtxtExperiment ciGame CiphertextIntegrity CiphertextLengthLE
   take_encSilentOption_some_of_le)
-open scoped NNReal
+open scoped NNReal Cslib.Crypto.NonceCipher
 
 /-! ### 1. Deterministic post-`NEWKEYS` stream model and Terrapin counterexample -/
 
@@ -329,7 +326,7 @@ theorem strictKex_prefixTruncation_yields_fresh_forgery [DecidableEq C]
     (hnoTx : msgNewKeys ∉ preTx) (hnoRx : msgNewKeys ∉ preRx)
     (hTx : runDirection (DirectionState.init .strictKex) (preTx ++ [msgNewKeys]) = some stTx)
     (hRx : runDirection (DirectionState.init .strictKex) (preRx ++ [msgNewKeys]) = some stRx)
-    {ms ms' : List M} {cs' : List C} (hms : ms.length < 2 ^ 32) (hcs' : cs'.length < 2 ^ 32)
+    {ms ms' : List M} {cs' : List C} (hms : ms.length ≤ 2 ^ 32) (hcs' : cs'.length < 2 ^ 32)
     (hdec : decryptPostNewKeys E k stRx.seq cs' = some ms')
     (hne : ms' ≠ ms.take ms'.length) :
     ∃ (c' : C) (j : ℕ),
@@ -365,7 +362,7 @@ theorem strictKex_prefixTruncation_yields_fresh_forgery [DecidableEq C]
       have hij : i = j := by
         have hval := congrArg Fin.val hseqEq
         simp only [postNewKeysSeq, Nat.zero_add] at hval
-        rw [Nat.mod_eq_of_lt (lt_trans hiMs hms), Nat.mod_eq_of_lt (lt_trans hj hcs')] at hval
+        rw [Nat.mod_eq_of_lt (lt_of_lt_of_le hiMs hms), Nat.mod_eq_of_lt (lt_trans hj hcs')] at hval
         exact hval
       subst hij
       have hctEq : E.encrypt k ms[i] () (postNewKeysSeq 0 i) = c' :=
@@ -757,27 +754,32 @@ private theorem strictKexToCIHandler_cons_step
   · cases hdec : decByte req.2 with
     | none =>
       simp only [hdec] at hres
-      exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hres))
+      supp_cases hres
+      exact Or.inl rfl
     | some code =>
       simp only [hdec] at hres
       split_ifs at hres
-      · exact Or.inr ⟨none, congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hres),
-          by simp⟩
-      · exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hres))
+      · supp_cases hres
+        exact Or.inr ⟨none, rfl, by simp⟩
+      · supp_cases hres
+        exact Or.inl rfl
   · cases hdec : decByte req.2 with
     | none =>
       simp only [hdec] at hres
-      exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hres))
+      supp_cases hres
+      exact Or.inl rfl
     | some code =>
       simp only [hdec] at hres
       split_ifs at hres
-      · exact Or.inr ⟨none, congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hres),
-          by simp⟩
-      · exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hres))
-      · exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hres))
-  · exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hres))
-  · obtain ⟨reply, hreply, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
+      · supp_cases hres
+        exact Or.inr ⟨none, rfl, by simp⟩
+      · supp_cases hres
+        exact Or.inl rfl
+      · supp_cases hres
+        exact Or.inl rfl
+  · supp_cases hres
+    exact Or.inl rfl
+  · supp_cases hres with ⟨reply, ⟨raw, _, rfl⟩, rfl⟩
     cases htake : List.take (ctBound a.1 req.2.length + 1) raw with
     | nil =>
       simp only [Decoder.option, List.isEmpty_nil, ↓reduceIte]
@@ -786,12 +788,11 @@ private theorem strictKexToCIHandler_cons_step
       simp only [Decoder.option, Decoder.bits, List.isEmpty_cons, Bool.false_eq_true,
         ↓reduceIte, List.tail_cons]
       refine Or.inr ⟨some bs, rfl, ?_⟩
-      have hlen : (b :: bs).length ≤ ctBound a.1 req.2.length + 1 := by
-        rw [← htake]
-        exact List.length_take_le _ _
-      simp only [encSilentOption_some, encBits_apply, List.length_cons] at hlen ⊢
-      omega
-  · exact Or.inl (congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hres))
+      have hlen : (b :: bs).length ≤ ctBound a.1 req.2.length + 1 :=
+        htake ▸ List.length_take_le _ _
+      enc_len at hlen ⊢
+  · supp_cases hres
+    exact Or.inl rfl
 
 /-- **Uniform strict oracle-PPT certificate** for `strictKexToCIAdversary`. -/
 theorem isOraclePPT_strictKexToCIAdversary
@@ -836,117 +837,62 @@ theorem isOraclePPT_strictKexToCIAdversary
     (entryBound := fun caller query => ctBound caller.1 query.length + 2)
     (by realize_ppt) hhandler (by realize_ppt) hbound
     (strictKexToCIHandler_cons_step validMsg seqNonce ctBound)
-  have _ : ComputableInPolyTime
-      (fun (n, pair) => mkSSHForgery seqNonce n pair)
-      (encProd encUnary (encProd encBits encUnary))
-      (encForgery encBits encBits encBits) := by
-    have hct' : ComputableInPolyTime
-        (fun ((_, (ct, _)) : ℕ × (List Bool × ℕ)) => ct)
-        (encProd encUnary (encProd encBits encUnary)) encBits := by realize_ppt
-    have had' : ComputableInPolyTime
-        (fun _ : ℕ × (List Bool × ℕ) => ([] : List Bool))
-        (encProd encUnary (encProd encBits encUnary)) encBits := by realize_ppt
-    have hpair : ComputableInPolyTime
-        (fun ((n, (_, j)) : ℕ × (List Bool × ℕ)) => (n, j))
-        (encProd encUnary (encProd encBits encUnary)) (encProd encUnary encUnary) := by
-      realize_ppt
-    have hnonce' : ComputableInPolyTime
-        (fun ((n, (_, j)) : ℕ × (List Bool × ℕ)) => seqNonce n j)
-        (encProd encUnary (encProd encBits encUnary)) encBits :=
-      hseqP.comp hpair
-    exact (ComputableInPolyTime.prod hct'
-      (ComputableInPolyTime.prod had' hnonce')).of_enc_eq fun ⟨n, ct, j⟩ => by
-        simp only [mkSSHForgery, encForgery, encProd_apply, encBits_apply]
-        rfl
-  realize_ppt [strictKexToCIAdversary]
+  realize_ppt [strictKexToCIAdversary, mkSSHForgery]
 
-/-- State coupling between the Strict KEX `sshPrefixTruncGame` state and the composed
-`(strictKexToCIHandler log, ciGame IntCtxtState)` state for a fixed key `k`. -/
-private def StrictKexCoupled
+private def wordCipherOfSeqNonce
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (seqNonce : ℕ → List Bool) (k : List Bool)
-    (st : SSHPrefixTruncState) (log : List (Option (List Bool)))
-    (ciSt : IntCtxtState (List Bool) (List Bool) (List Bool)) : Prop :=
+    (seqNonce : ℕ → List Bool) :
+    NonceCipher (List Bool) (List Bool) Unit (List Bool) (Fin (2 ^ 32)) where
+  encrypt k m _ j := E.encrypt k m [] (seqNonce j.val)
+  decrypt k c _ j := E.decrypt k c [] (seqNonce j.val)
+
+private theorem decryptPostNewKeysWordAux_eq_aux
+    (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (seqNonce : ℕ → List Bool) (k : List Bool) (baseSeq : ℕ) :
+    ∀ idx cs, decryptPostNewKeysWordAux E seqNonce k baseSeq idx cs =
+      decryptPostNewKeysAux (wordCipherOfSeqNonce E seqNonce) k baseSeq idx cs
+  | _, [] => rfl
+  | idx, c :: cs => by
+    simp only [decryptPostNewKeysWordAux, decryptPostNewKeysAux, wordCipherOfSeqNonce,
+      postNewKeysSeq, decryptPostNewKeysWordAux_eq_aux E seqNonce k baseSeq (idx + 1) cs]
+
+private def StrictKexInv (st : SSHPrefixTruncState) : Prop :=
   st.txState.mode = .strictKex ∧
-  ciSt.ok = true ∧
-  (match st.txState.phase with
-   | .preKexInit => log = [] ∧ st.txMsgsRev = [] ∧ ciSt.seen = [] ∧ ciSt.log = []
-   | .inInitialKex => log = [none] ∧ st.txMsgsRev = [] ∧ ciSt.seen = [] ∧ ciSt.log = []
-   | .postNewKeys =>
-     st.txMsgsRev.length ≤ 2 ^ 32 ∧
-     st.txState.seq = st.txMsgsRev.length % 2 ^ 32 ∧
-     log.length = st.txMsgsRev.length + 2 ∧
-     (∀ j, honestCtAt log j =
-       (st.txMsgsRev.reverse.mapIdx fun i m => E.encrypt k m [] (seqNonce i))[j]?) ∧
-     (∀ j < st.txMsgsRev.length, seqNonce j ∈ ciSt.seen) ∧
-     (∀ w ∈ ciSt.seen, ∃ j < st.txMsgsRev.length, w = seqNonce j) ∧
-     (∀ f ∈ ciSt.log, ∃ (j : ℕ) (_ : j < st.txMsgsRev.reverse.length),
-       f = ⟨E.encrypt k (st.txMsgsRev.reverse[j]) [] (seqNonce j), [], seqNonce j⟩))
+  (st.txState.phase ≠ .postNewKeys → st.txMsgsRev = []) ∧
+  (st.txState.phase = .postNewKeys →
+    st.txMsgsRev.length ≤ 2 ^ 32 ∧ st.txState.seq = st.txMsgsRev.length % 2 ^ 32)
 
-private theorem decryptPostNewKeysWordAux_of_prefix
-    {E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    {seqNonce : ℕ → List Bool} (hCorr : E.Correct) (k : List Bool)
-    (ms : List (List Bool)) (hms : ms.length ≤ 2 ^ 32)
-    (cs' : List (List Bool))
-    (hpre : cs' <+: ms.mapIdx fun i m => E.encrypt k m [] (seqNonce i)) :
-    decryptPostNewKeysWordAux E seqNonce k 0 0 cs' = some (ms.take cs'.length) := by
-  have haux : ∀ (off : ℕ) (ms' cs'' : List (List Bool)),
-      off + ms'.length ≤ 2 ^ 32 →
-      cs'' <+: ms'.mapIdx (fun i m => E.encrypt k m [] (seqNonce (off + i))) →
-      decryptPostNewKeysWordAux E seqNonce k 0 off cs'' = some (ms'.take cs''.length) := by
-    intro off ms' cs'' hbound hpr
-    induction cs'' generalizing off ms' with
-    | nil => rfl
-    | cons c cs'' ih =>
-      cases ms' with
-      | nil =>
-        simp only [List.mapIdx_nil, List.prefix_nil, reduceCtorEq] at hpr
-      | cons m ms' =>
-        simp only [List.mapIdx_cons, List.cons_prefix_cons, Nat.add_zero] at hpr
-        obtain ⟨rfl, htail⟩ := hpr
-        have hoffLt : off < 2 ^ 32 := by
-          simp only [List.length_cons] at hbound
-          omega
-        rw [decryptPostNewKeysWordAux, Nat.zero_add, Nat.mod_eq_of_lt hoffLt, hCorr]
-        simp only [Option.bind_some]
-        have htail' : cs'' <+:
-            ms'.mapIdx (fun i m => E.encrypt k m [] (seqNonce ((off + 1) + i))) := by
-          have hfn : (fun i m => E.encrypt k m [] (seqNonce ((off + 1) + i))) =
-              (fun i m => E.encrypt k m [] (seqNonce (off + (i + 1)))) := by
-            funext i m'
-            rw [show (off + 1) + i = off + (i + 1) by omega]
-          rw [hfn]
-          exact htail
-        have hbound' : (off + 1) + ms'.length ≤ 2 ^ 32 := by
-          simp only [List.length_cons] at hbound
-          omega
-        rw [ih (off + 1) ms' hbound' htail']
-        rfl
-  exact haux 0 ms cs' (by omega) (by simpa only [Nat.zero_add] using hpre)
+private def strictKexRep
+    (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (seqNonce : ℕ → List Bool) (k : List Bool) (st : SSHPrefixTruncState) :
+    List (Option (List Bool)) × IntCtxtState (List Bool) (List Bool) (List Bool) :=
+  match st.txState.phase with
+  | .preKexInit => ([], ⟨true, [], []⟩)
+  | .inInitialKex => ([none], ⟨true, [], []⟩)
+  | .postNewKeys =>
+    let ms := st.txMsgsRev.reverse
+    let log := (ms.mapIdx fun i m => some (E.encrypt k m [] (seqNonce i))).reverse ++ [none, none]
+    let seen := (List.range ms.length).reverse.map seqNonce
+    let ciLog := (ms.mapIdx fun i m =>
+      Forgery.mk (E.encrypt k m [] (seqNonce i)) [] (seqNonce i)).reverse
+    (log, ⟨true, seen, ciLog⟩)
 
-private theorem decryptPostNewKeysWordAux_getElem_isSome
-    {E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    {seqNonce : ℕ → List Bool} {k : List Bool} {baseSeq : ℕ} :
-    ∀ {idx : ℕ} {cs ms : List (List Bool)}
-      (_ : decryptPostNewKeysWordAux E seqNonce k baseSeq idx cs = some ms)
-      {j : ℕ} (hj : j < cs.length),
-      (E.decrypt k cs[j] [] (seqNonce ((baseSeq + (idx + j)) % 2 ^ 32))).isSome = true
-  | _, [], _, _, _, hj => absurd hj (Nat.not_lt_zero _)
-  | idx, c :: cs, ms, h, 0, _ => by
-    simp only [decryptPostNewKeysWordAux, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-    obtain ⟨m, hdec, _⟩ := h
-    simp only [Nat.add_zero, List.getElem_cons_zero, hdec, Option.isSome_some]
-  | idx, c :: cs, ms, h, j + 1, hj => by
-    simp only [decryptPostNewKeysWordAux, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-    obtain ⟨_, _, _, hrest, _⟩ := h
-    have ih := decryptPostNewKeysWordAux_getElem_isSome hrest (Nat.lt_of_succ_lt_succ hj)
-    simpa only [List.getElem_cons_succ, show idx + 1 + j = idx + (j + 1) by omega] using ih
-
-private theorem findLogMismatch_eq_findFirstCiphertextMismatch
-    {log : List (Option (List Bool))} {honestCs rxCts : List (List Bool)}
-    (h : ∀ j, honestCtAt log j = honestCs[j]?) :
-    findLogMismatch log rxCts = findFirstCiphertextMismatch honestCs rxCts := by
-  simp only [findLogMismatch, findFirstCiphertextMismatch, h]
+private theorem honestCtAt_reverse_append_two (cs : List (List Bool)) (j : ℕ) :
+    honestCtAt ((cs.map some).reverse ++ [none, none]) j = cs[j]? := by
+  have hlen : ((cs.map some).reverse ++ [none, none]).length = cs.length + 2 := by simp
+  by_cases hj : j < cs.length
+  · have hidx : cs.length - 1 - j < (cs.map some).length := by simp; omega
+    have hidxR : ((cs.map some).reverse ++ [none, none]).length - 3 - j = cs.length - 1 - j := by
+      omega
+    simp only [honestCtAt, show j + 2 < ((cs.map some).reverse ++ [none, none]).length by omega,
+      ↓reduceIte, hidxR]
+    rw [List.getElem?_append_left (by simpa using hidx), List.getElem?_reverse hidx]
+    simp only [List.length_map, show cs.length - 1 - (cs.length - 1 - j) = j by omega,
+      List.getElem?_map, List.getElem?_eq_getElem hj]
+    rfl
+  · simp only [honestCtAt,
+      show ¬ (j + 2 < ((cs.map some).reverse ++ [none, none]).length) by omega,
+      ↓reduceIte, List.getElem?_eq_none (Nat.le_of_not_lt hj)]
 
 private theorem strictKexToCI_wins_of_prefixTruncWins
     {E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
@@ -954,14 +900,12 @@ private theorem strictKexToCI_wins_of_prefixTruncWins
     (hCorr : E.Correct)
     (hseqValid : ∀ j < 2 ^ 32, validNonce (seqNonce j) = true)
     (hseqInj : ∀ i j, i < 2 ^ 32 → j < 2 ^ 32 → seqNonce i = seqNonce j → i = j)
-    {out : Option PrefixTruncClaim} {st : SSHPrefixTruncState}
-    {log : List (Option (List Bool))} {ciSt : IntCtxtState (List Bool) (List Bool) (List Bool)}
-    (hcoup : StrictKexCoupled E seqNonce k st log ciSt)
+    {out : Option PrefixTruncClaim} {st : SSHPrefixTruncState} (hinv : StrictKexInv st)
     (hwin : sshPrefixTruncWins .strictKex E seqNonce k out st = true) :
+    let rep := strictKexRep E seqNonce k st
     E.intCtxtWins validNonce k
       (out.bind fun claim =>
-        (findLogMismatch log claim.rxCts).map fun p =>
-          ⟨p.1, [], seqNonce p.2⟩) ciSt = true := by
+        (findLogMismatch rep.1 claim.rxCts).map fun p => ⟨p.1, [], seqNonce p.2⟩) rep.2 = true := by
   cases out with
   | none => simp [sshPrefixTruncWins] at hwin
   | some claim =>
@@ -979,50 +923,51 @@ private theorem strictKexToCI_wins_of_prefixTruncWins
       | none => simp [hdec] at hwin
       | some rxMsgs =>
         simp only [hdec, decide_eq_true_eq] at hwin
-        obtain ⟨_, hok, hph⟩ := hcoup
-        simp only [hphase] at hph
-        obtain ⟨hmsLen, _, _, hhonest, _, _, hlog⟩ := hph
-        set honestCs := st.txMsgsRev.reverse.mapIdx fun i m => E.encrypt k m [] (seqNonce i)
-        have hnotPre : ¬ (claim.rxCts <+: honestCs) := by
-          intro hpre
-          have heq := decryptPostNewKeysWordAux_of_prefix hCorr k st.txMsgsRev.reverse
-            (by simpa only [List.length_reverse] using hmsLen) claim.rxCts hpre
-          rw [hdec, Option.some.injEq] at heq
-          have hlenEq : rxMsgs.length = claim.rxCts.length := by
-            have hle : claim.rxCts.length ≤ st.txMsgsRev.reverse.length := by
-              have := List.IsPrefix.length_le hpre
-              simpa only [honestCs, List.length_mapIdx] using this
-            rw [heq, List.length_take, min_eq_left hle]
-          rw [hlenEq] at hwin
-          exact hwin heq
-        have hfindEq : findLogMismatch log claim.rxCts =
-            findFirstCiphertextMismatch honestCs claim.rxCts :=
-          findLogMismatch_eq_findFirstCiphertextMismatch hhonest
-        cases hfind : findFirstCiphertextMismatch honestCs claim.rxCts with
-        | none => exact absurd ((findFirstCiphertextMismatch_eq_none_iff _ _).mp hfind) hnotPre
-        | some p =>
-          rcases p with ⟨c', j⟩
-          obtain ⟨hj, hcj, hneAt⟩ := findFirstCiphertextMismatch_eq_some hfind
-          have hjLt : j < 2 ^ 32 := lt_trans hj hrxLen
-          have hnotIn : Forgery.mk c' [] (seqNonce j) ∉ ciSt.log := by
-            intro hmem
-            obtain ⟨i, hi, hforg⟩ := hlog _ hmem
-            have hseqEq : seqNonce j = seqNonce i := congrArg Forgery.nonce hforg
-            have hiLt : i < 2 ^ 32 := lt_of_lt_of_le
-              (by simpa only [List.length_reverse] using hi) hmsLen
-            have hji : j = i := hseqInj j i hjLt hiLt hseqEq
-            subst hji
-            have hctEq : c' = E.encrypt k st.txMsgsRev.reverse[j] [] (seqNonce j) :=
-              congrArg Forgery.ct hforg
-            have hget : honestCs[j]? = some c' := by
-              simp only [honestCs, List.getElem?_mapIdx, List.getElem?_eq_getElem hi,
-                Option.map_some, hctEq]
-            exact hneAt hget
-          have hisSome : (E.decrypt k c' [] (seqNonce j)).isSome = true := by
-            have h' := decryptPostNewKeysWordAux_getElem_isSome hdec hj
-            simpa only [Nat.zero_add, Nat.mod_eq_of_lt hjLt, hcj] using h'
-          simp only [Option.bind_some, hfindEq, hfind, Option.map_some, intCtxtWins_some, hok,
-            hseqValid j hjLt, decide_eq_true hnotIn, hisSome, Bool.and_self]
+        obtain ⟨hmsLen, _⟩ := hinv.2.2 hphase
+        set ms := st.txMsgsRev.reverse
+        have hmsLe : ms.length ≤ 2 ^ 32 := by simpa only [ms, List.length_reverse] using hmsLen
+        have hdecW : decryptPostNewKeys (wordCipherOfSeqNonce E seqNonce) k 0 claim.rxCts =
+            some rxMsgs :=
+          (decryptPostNewKeysWordAux_eq_aux E seqNonce k 0 0 claim.rxCts).symm.trans hdec
+        obtain ⟨c', j, hfind, hnotRec, hisSome⟩ :=
+          strictKex_prefixTruncation_yields_fresh_forgery (E := wordCipherOfSeqNonce E seqNonce)
+            (fun k m _ j => hCorr k m [] (seqNonce j.val)) k (preTx := [msgKexInit]) (by decide)
+            hnoNk (stTx := { mode := .strictKex, phase := .postNewKeys, seq := 0 }) (by decide) hrx
+            hmsLe hrxLen hdecW hwin
+        obtain ⟨hj, _, _⟩ := findFirstCiphertextMismatch_eq_some hfind
+        have hjLt : j < 2 ^ 32 := lt_trans hj hrxLen
+        have hlogMap : (ms.mapIdx fun i m => some (E.encrypt k m [] (seqNonce i))) =
+            (encryptPostNewKeys (wordCipherOfSeqNonce E seqNonce) k 0 ms).map some :=
+          List.ext_getElem (by simp [encryptPostNewKeys]) fun i hi _ => by
+            simp only [encryptPostNewKeys, wordCipherOfSeqNonce, List.getElem_mapIdx,
+              List.getElem_map, postNewKeysSeq, Nat.zero_add,
+              Nat.mod_eq_of_lt (lt_of_lt_of_le (by simpa using hi) hmsLe)]
+        have hfindEq :
+            findLogMismatch (strictKexRep E seqNonce k st).1 claim.rxCts = some (c', j) := by
+          rw [← hfind]
+          simp only [findLogMismatch, findFirstCiphertextMismatch, strictKexRep, hphase]
+          rw [show (st.txMsgsRev.reverse.mapIdx fun i m => some (E.encrypt k m [] (seqNonce i))) =
+            (encryptPostNewKeys (wordCipherOfSeqNonce E seqNonce) k 0 ms).map some from hlogMap]
+          simp only [honestCtAt_reverse_append_two]
+        have hnotIn : Forgery.mk c' [] (seqNonce j) ∉ (strictKexRep E seqNonce k st).2.log := by
+          simp only [strictKexRep, hphase]
+          rw [List.mem_reverse, List.mem_iff_getElem]
+          rintro ⟨i, hi, hforg⟩
+          have hiMs : i < ms.length := by simpa only [List.length_mapIdx] using hi
+          rw [List.getElem_mapIdx] at hforg
+          have hji : j = i := hseqInj j i hjLt (lt_of_lt_of_le hiMs hmsLe)
+            (congrArg Forgery.nonce hforg).symm
+          subst hji
+          exact hnotRec (List.mem_iff_getElem.mpr
+            ⟨j, by simpa [honestPostNewKeysRecords] using hiMs, by
+              simp only [honestPostNewKeysRecords, List.getElem_mapIdx, wordCipherOfSeqNonce,
+                postNewKeysSeq, Nat.zero_add, Nat.mod_eq_of_lt hjLt, Forgery.mk.injEq, and_true]
+              exact congrArg Forgery.ct hforg⟩)
+        simp only [wordCipherOfSeqNonce, postNewKeysSeq, Nat.zero_add,
+          Nat.mod_eq_of_lt hjLt] at hisSome
+        simp only [Option.bind_some, hfindEq, Option.map_some, intCtxtWins_some,
+          hseqValid j hjLt, decide_eq_true hnotIn, hisSome]
+        simp [strictKexRep, hphase]
 
 private noncomputable def ciWordOracle
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -1030,267 +975,6 @@ private noncomputable def ciWordOracle
     Unit × List Bool → StateT (IntCtxtState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
   encQueryCodec.functionOracle (m := StateT (IntCtxtState (List Bool) (List Bool) (List Bool)) PMF)
     fun q s => ProbComp.eval (E.intCtxtOracle validMsg validNonce k q s)
-
-private theorem strictKex_handler_step_kex
-    {E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    {validMsg validNonce : List Bool → Bool} {seqNonce : ℕ → List Bool} {ctBound : ℕ → ℕ}
-    {k : List Bool} (w : List Bool) (st : SSHPrefixTruncState)
-    (log : List (Option (List Bool))) (ciSt : IntCtxtState (List Bool) (List Bool) (List Bool))
-    (hcoup : StrictKexCoupled E seqNonce k st log ciSt) :
-    ∃ (ans : List Bool) (st' : SSHPrefixTruncState) (log' : List (Option (List Bool)))
-        (ciSt' : IntCtxtState (List Bool) (List Bool) (List Bool)),
-      ProbComp.eval (sshPrefixTruncOracle E validMsg seqNonce k (false, w) st) =
-          PMF.pure (ans, st') ∧
-      ProbOracleComp.runWith (ciWordOracle E validMsg validNonce k)
-        (strictKexToCIHandler validMsg seqNonce ctBound (false, w) log) ciSt =
-          PMF.pure ((ans, log'), ciSt') ∧
-      StrictKexCoupled E seqNonce k st' log' ciSt' := by
-  obtain ⟨hmode, hok, hph⟩ := hcoup
-  cases hphase : st.txState.phase with
-  | preKexInit =>
-    simp only [hphase] at hph
-    obtain ⟨rfl, hrev, hseen, hlog⟩ := hph
-    cases hdec : decByte w with
-    | none =>
-      refine ⟨encBool false, st, [], ciSt, ?_, ?_,
-        ⟨hmode, hok, by simp [hphase, hrev, hseen, hlog]⟩⟩
-      · simp [sshPrefixTruncOracle, hphase, hdec]
-      · simp [strictKexToCIHandler, hdec, runWith_norm]
-    | some code =>
-      by_cases hki : code = msgKexInit
-      · subst hki
-        let tx := st.txState
-        let st' : SSHPrefixTruncState :=
-          { st with txState := { tx with phase := .inInitialKex, seq := seqNext tx.seq } }
-        refine ⟨encBool true, st', [none], ciSt, ?_, ?_,
-          ⟨hmode, hok, by simp [st', hrev, hseen, hlog]⟩⟩
-        · simp [sshPrefixTruncOracle, hphase, hdec, stepDirection, st', tx]
-        · simp [strictKexToCIHandler, hdec, runWith_norm]
-      · have hbeq : (code == msgKexInit) = false := beq_eq_false_iff_ne.mpr hki
-        have hneLeg : (TransportMode.strictKex == TransportMode.legacy) = false := rfl
-        refine ⟨encBool false, st, [], ciSt, ?_, ?_,
-          ⟨hmode, hok, by simp [hphase, hrev, hseen, hlog]⟩⟩
-        · simp [sshPrefixTruncOracle, hphase, hdec, stepDirection, hmode, hbeq, hneLeg]
-        · simp [strictKexToCIHandler, hdec, hbeq, runWith_norm]
-  | inInitialKex =>
-    simp only [hphase] at hph
-    obtain ⟨rfl, hrev, hseen, hlog⟩ := hph
-    cases hdec : decByte w with
-    | none =>
-      refine ⟨encBool false, st, [none], ciSt, ?_, ?_,
-        ⟨hmode, hok, by simp [hphase, hrev, hseen, hlog]⟩⟩
-      · simp [sshPrefixTruncOracle, hphase, hdec]
-      · simp [strictKexToCIHandler, hdec, runWith_norm]
-    | some code =>
-      by_cases hnk : code = msgNewKeys
-      · subst hnk
-        let tx := st.txState
-        let st' : SSHPrefixTruncState :=
-          { st with txState := { tx with phase := .postNewKeys, seq := 0 } }
-        refine ⟨encBool true, st', [none, none], ciSt, ?_, ?_, ⟨hmode, hok, ?_⟩⟩
-        · simp [sshPrefixTruncOracle, hphase, hdec, stepDirection, hmode, st', tx]
-        · simp [strictKexToCIHandler, hdec, runWith_norm]
-        · simp [st', hrev, hseen, hlog, honestCtAt]
-      · have hbeq : (code == msgNewKeys) = false := beq_eq_false_iff_ne.mpr hnk
-        by_cases hpay : isInitialKexPayloadMsg code = true
-        · let tx := st.txState
-          let st' : SSHPrefixTruncState :=
-            { st with txState := { tx with seq := seqNext tx.seq } }
-          refine ⟨encBool true, st', [none], ciSt, ?_, ?_,
-            ⟨hmode, hok, by simp [st', tx, hphase, hrev, hseen, hlog]⟩⟩
-          · simp [sshPrefixTruncOracle, hphase, hdec, stepDirection, hbeq, hpay, st', tx]
-          · simp [strictKexToCIHandler, hdec, hbeq, hpay, runWith_norm]
-        · have hpayF : isInitialKexPayloadMsg code = false := Bool.eq_false_iff.mpr hpay
-          have hneLeg : (TransportMode.strictKex == TransportMode.legacy) = false := rfl
-          refine ⟨encBool false, st, [none], ciSt, ?_, ?_,
-            ⟨hmode, hok, by simp [hphase, hrev, hseen, hlog]⟩⟩
-          · simp [sshPrefixTruncOracle, hphase, hdec, stepDirection, hmode, hbeq, hpayF, hneLeg]
-          · simp [strictKexToCIHandler, hdec, hbeq, hpayF, runWith_norm]
-  | postNewKeys =>
-    simp only [hphase] at hph
-    obtain ⟨hms, hseq, hlogLen, hhon, hseen1, hseen2, hlog⟩ := hph
-    have hne0 : (log.length == 0) = false := beq_eq_false_iff_ne.mpr (by omega)
-    have hne1 : (log.length == 1) = false := beq_eq_false_iff_ne.mpr (by omega)
-    refine ⟨encBool false, st, log, ciSt, ?_, ?_, ?_⟩
-    · simp [sshPrefixTruncOracle, hphase]
-    · simp [strictKexToCIHandler, hne0, hne1, runWith_norm]
-    · refine ⟨hmode, hok, ?_⟩
-      rw [hphase]
-      exact ⟨hms, hseq, hlogLen, hhon, hseen1, hseen2, hlog⟩
-
-private theorem honestCtAt_cons_some {log : List (Option (List Bool))} {ct : List Bool}
-    {ms : List (List Bool)} (hlogLen : log.length = ms.length + 2)
-    (hhon : ∀ j, honestCtAt log j = ms[j]?) (j : ℕ) :
-    honestCtAt (some ct :: log) j = (ms ++ [ct])[j]? := by
-  by_cases hlt : j < ms.length
-  · have h1 : j + 2 < (some ct :: log).length := by simp [hlogLen]; omega
-    have h2 : j + 2 < log.length := by omega
-    have hidx : (some ct :: log).length - 3 - j = (log.length - 3 - j) + 1 := by
-      simp only [List.length_cons]
-      omega
-    have hprev := hhon j
-    simp only [honestCtAt, h1, h2, ↓reduceIte, hidx, List.getElem?_cons_succ] at hprev ⊢
-    rw [hprev, List.getElem?_append_left hlt]
-  · by_cases heq : j = ms.length
-    · subst heq
-      have h1 : ms.length + 2 < (some ct :: log).length := by simp [hlogLen]
-      have hidx : (some ct :: log).length - 3 - ms.length = 0 := by
-        simp only [List.length_cons]
-        omega
-      simp only [honestCtAt, h1, ↓reduceIte, hidx, List.getElem?_cons_zero, Option.getD_some,
-        List.getElem?_append_right le_rfl, Nat.sub_self]
-    · have hgt : ¬ (j + 2 < (some ct :: log).length) := by simp [hlogLen]; omega
-      have hge : (ms ++ [ct]).length ≤ j := by simp; omega
-      simp only [honestCtAt, hgt, ↓reduceIte, List.getElem?_eq_none hge]
-
-private theorem strictKexCoupled_postNewKeys_step
-    {E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    {seqNonce : ℕ → List Bool} {k : List Bool} {w : List Bool}
-    {st : SSHPrefixTruncState} {log : List (Option (List Bool))}
-    {ciSt : IntCtxtState (List Bool) (List Bool) (List Bool)}
-    (hmode : st.txState.mode = .strictKex) (hphase : st.txState.phase = .postNewKeys)
-    (hlt : st.txMsgsRev.length < 2 ^ 32) (hseqEq : st.txState.seq = st.txMsgsRev.length)
-    (hlogLen : log.length = st.txMsgsRev.length + 2)
-    (hhon : ∀ j, honestCtAt log j =
-      (st.txMsgsRev.reverse.mapIdx fun i m => E.encrypt k m [] (seqNonce i))[j]?)
-    (hseen1 : ∀ j < st.txMsgsRev.length, seqNonce j ∈ ciSt.seen)
-    (hseen2 : ∀ x ∈ ciSt.seen, ∃ j < st.txMsgsRev.length, x = seqNonce j)
-    (hlog : ∀ f ∈ ciSt.log, ∃ (j : ℕ) (_ : j < st.txMsgsRev.reverse.length),
-      f = ⟨E.encrypt k st.txMsgsRev.reverse[j] [] (seqNonce j), [], seqNonce j⟩) :
-    let idx := st.txMsgsRev.length
-    let ct := E.encrypt k w [] (seqNonce idx)
-    let tx := st.txState
-    StrictKexCoupled E seqNonce k
-      { txState := { tx with seq := seqNext tx.seq }, txMsgsRev := w :: st.txMsgsRev }
-      (some ct :: log)
-      ⟨true, seqNonce idx :: ciSt.seen, ⟨ct, [], seqNonce idx⟩ :: ciSt.log⟩ := by
-  intro idx ct tx
-  refine ⟨hmode, rfl, ?_⟩
-  simp only [tx, hphase, List.length_cons, seqNext, seqMod, hseqEq, hlogLen]
-  refine ⟨Nat.succ_le_of_lt hlt, trivial, trivial, ?_, ?_, ?_, ?_⟩
-  · intro j
-    have hmapLen :
-        (st.txMsgsRev.reverse.mapIdx fun i m => E.encrypt k m [] (seqNonce i)).length =
-          idx := by simp [idx]
-    have hc := honestCtAt_cons_some (ct := ct) (by omega : log.length = _ + 2) hhon j
-    simpa only [List.reverse_cons, List.mapIdx_append, List.mapIdx_cons, List.mapIdx_nil,
-      List.length_reverse, Nat.add_zero, Nat.zero_add, idx, ct] using hc
-  · intro j hj
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj' | rfl
-    · exact List.mem_cons_of_mem _ (hseen1 j hj')
-    · exact List.mem_cons_self
-  · intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx'
-    · exact ⟨idx, Nat.lt_succ_self idx, rfl⟩
-    · obtain ⟨j, hj, rfl⟩ := hseen2 x hx'
-      exact ⟨j, Nat.lt_succ_of_lt hj, rfl⟩
-  · intro f hf
-    rcases List.mem_cons.mp hf with rfl | hf'
-    · refine ⟨idx, by simp [idx], ?_⟩
-      simp [List.getElem_append_right, idx, ct]
-    · obtain ⟨j, hj, rfl⟩ := hlog f hf'
-      have hj' : j < (st.txMsgsRev.reverse ++ [w]).length := by
-        simp only [List.length_append, List.length_cons, List.length_nil]
-        omega
-      refine ⟨j, by simpa only [List.reverse_cons] using hj', ?_⟩
-      simp only [List.reverse_cons, List.getElem_append_left hj]
-
-private theorem strictKex_handler_step_enc
-    {E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
-    {sampleKey : ProbComp (List Bool)} {validMsg validNonce : List Bool → Bool}
-    {seqNonce : ℕ → List Bool} {ctBound : ℕ → ℕ}
-    (hseqValid : ∀ j < 2 ^ 32, validNonce (seqNonce j) = true)
-    (hseqInj : ∀ i j, i < 2 ^ 32 → j < 2 ^ 32 → seqNonce i = seqNonce j → i = j)
-    (hct : E.CiphertextLengthLE sampleKey validMsg validNonce ctBound)
-    {k : List Bool} (hk : k ∈ (ProbComp.eval sampleKey).support)
-    (w : List Bool) (st : SSHPrefixTruncState)
-    (log : List (Option (List Bool))) (ciSt : IntCtxtState (List Bool) (List Bool) (List Bool))
-    (hcoup : StrictKexCoupled E seqNonce k st log ciSt) :
-    ∃ (ans : List Bool) (st' : SSHPrefixTruncState) (log' : List (Option (List Bool)))
-        (ciSt' : IntCtxtState (List Bool) (List Bool) (List Bool)),
-      ProbComp.eval (sshPrefixTruncOracle E validMsg seqNonce k (true, w) st) =
-          PMF.pure (ans, st') ∧
-      ProbOracleComp.runWith (ciWordOracle E validMsg validNonce k)
-        (strictKexToCIHandler validMsg seqNonce ctBound (true, w) log) ciSt =
-          PMF.pure ((ans, log'), ciSt') ∧
-      StrictKexCoupled E seqNonce k st' log' ciSt' := by
-  obtain ⟨hmode, hok, hph⟩ := hcoup
-  cases hphase : st.txState.phase with
-  | preKexInit =>
-    simp only [hphase] at hph
-    obtain ⟨rfl, hrev, hseen, hlog⟩ := hph
-    refine ⟨[], st, [], ciSt, ?_, ?_, ⟨hmode, hok, by simp [hphase, hrev, hseen, hlog]⟩⟩
-    · simp [sshPrefixTruncOracle, hphase]
-    · simp [strictKexToCIHandler, runWith_norm]
-  | inInitialKex =>
-    simp only [hphase] at hph
-    obtain ⟨rfl, hrev, hseen, hlog⟩ := hph
-    refine ⟨[], st, [none], ciSt, ?_, ?_, ⟨hmode, hok, by simp [hphase, hrev, hseen, hlog]⟩⟩
-    · simp [sshPrefixTruncOracle, hphase]
-    · simp [strictKexToCIHandler, runWith_norm]
-  | postNewKeys =>
-    simp only [hphase] at hph
-    obtain ⟨hms, hseq, hlogLen, hhon, hseen1, hseen2, hlog⟩ := hph
-    have hge2 : 2 ≤ log.length := by omega
-    have hsub : log.length - 2 = st.txMsgsRev.length := by omega
-    by_cases hvalid : validMsg w = true ∧ st.txMsgsRev.length < 2 ^ 32
-    · obtain ⟨hvm, hlt⟩ := hvalid
-      set idx := st.txMsgsRev.length
-      set ct := E.encrypt k w [] (seqNonce idx)
-      have hseqEq : st.txState.seq = idx := by rw [hseq, Nat.mod_eq_of_lt hlt]
-      have hfresh : seqNonce idx ∉ ciSt.seen := by
-        intro hmem
-        obtain ⟨j, hj, heq⟩ := hseen2 _ hmem
-        have := hseqInj idx j hlt (lt_trans hj hlt) heq
-        omega
-      have hqWord : delimit w ++ delimit [] ++ seqNonce idx =
-          encEncQuery encBits encBits encBits ⟨w, [], seqNonce idx⟩ := by
-        simp only [encEncQuery, List.append_assoc]
-        rfl
-      have hqDec : encQueryCodec.decodeQuery ((), delimit w ++ delimit [] ++ seqNonce idx) =
-          some ⟨w, [], seqNonce idx⟩ := by
-        rw [hqWord]
-        simp [encQueryCodec]
-      have htake : List.take (ctBound w.length + 1) (encSilentOption encBits (some ct)) =
-          encSilentOption encBits (some ct) :=
-        take_encSilentOption_some_of_le (hct k hk w [] (seqNonce idx) hvm (hseqValid idx hlt))
-      have hdecCt : (Decoder.option Decoder.bits).decode (encSilentOption encBits (some ct)) =
-          some ct := (Decoder.option Decoder.bits).decode_enc _
-      let tx := st.txState
-      let st' : SSHPrefixTruncState :=
-        { txState := { tx with seq := seqNext tx.seq }, txMsgsRev := w :: st.txMsgsRev }
-      let ciSt' : IntCtxtState (List Bool) (List Bool) (List Bool) :=
-        ⟨true, seqNonce idx :: ciSt.seen, ⟨ct, [], seqNonce idx⟩ :: ciSt.log⟩
-      refine ⟨encSilentOption encBits (some ct), st', some ct :: log, ciSt', ?_, ?_,
-        strictKexCoupled_postNewKeys_step hmode hphase hlt hseqEq hlogLen hhon hseen1 hseen2 hlog⟩
-      · simp only [sshPrefixTruncOracle, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hphase,
-          beq_self_eq_true, hvm, hlt, decide_true, Bool.and_self, hseqEq, ProbComp.eval_pure,
-          st', tx, idx, ct]
-      · simp only [strictKexToCIHandler, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-          hge2, decide_true, hvm, hsub, hlt, Bool.and_self, Functor.map_map,
-          ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ciWordOracle]
-        rw [encQueryCodec.functionOracle_stateT_of_some _ hqDec]
-        simp only [intCtxtOracle]
-        split_ifs with hif
-        · simp only [pmf_norm, encQueryCodec, Prod.map_apply, id_eq, htake, hdecCt, ciSt', ct, idx]
-        · exact absurd (by simp [hok, hvm, hseqValid idx hlt, hfresh, idx]) hif
-    · have hcondF : (validMsg w && decide (st.txMsgsRev.length < 2 ^ 32)) = false := by
-        rw [Bool.and_eq_false_iff, Bool.eq_false_iff, decide_eq_false_iff_not]
-        exact not_and_or.mp hvalid
-      refine ⟨[], st, log, ciSt, ?_, ?_, ?_⟩
-      · simp only [sshPrefixTruncOracle, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hphase,
-          beq_self_eq_true, Bool.true_and, hcondF, ProbComp.eval_pure]
-      · simp only [strictKexToCIHandler, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hge2,
-          decide_true, Bool.true_and, hsub, hcondF, runWith_norm]
-      · refine ⟨hmode, hok, ?_⟩
-        rw [hphase]
-        exact ⟨hms, hseq, hlogLen, hhon, hseen1, hseen2, hlog⟩
-
-private structure StrictKexCoupledOutcome (α : Type) where
-  out : α
-  tx : SSHPrefixTruncState
-  log : List (Option (List Bool))
-  ci : IntCtxtState (List Bool) (List Bool) (List Bool)
 
 private noncomputable def strictKexComposedOracle
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -1303,7 +987,66 @@ private noncomputable def strictKexComposedOracle
     ((strictKexToCIHandler validMsg seqNonce ctBound q).run state.1) state.2).map
     fun ⟨⟨a, b⟩, c⟩ => (a, b, c)
 
-private theorem strictKex_runWith_coupled {α : Type}
+private theorem strictKexInv_preserve
+    (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validMsg : List Bool → Bool) (seqNonce : ℕ → List Bool) (k : List Bool)
+    (q : Bool × List Bool) (st : SSHPrefixTruncState) (hinv : StrictKexInv st)
+    (ans : List Bool) (st' : SSHPrefixTruncState)
+    (hmem : (ans, st') ∈
+      (ProbComp.eval (sshPrefixTruncOracle E validMsg seqNonce k q st)).support) :
+    StrictKexInv st' := by
+  obtain ⟨hmode, hpre, hpost⟩ := hinv
+  rcases q with ⟨ch, w⟩
+  unfold sshPrefixTruncOracle at hmem
+  cases ch with
+  | false =>
+    simp only [Bool.not_false, ↓reduceIte] at hmem
+    cases hphase : st.txState.phase with
+    | postNewKeys =>
+      simp only [hphase, beq_self_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.support_pure,
+        Set.mem_singleton_iff, Prod.mk.injEq] at hmem
+      exact hmem.2 ▸ ⟨hmode, hpre, hpost⟩
+    | preKexInit | inInitialKex =>
+      simp only [hphase, reduceCtorEq, beq_iff_eq, ↓reduceIte] at hmem
+      cases hdec : decByte w with
+      | none =>
+        simp only [hdec, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
+          Prod.mk.injEq] at hmem
+        exact hmem.2 ▸ ⟨hmode, hpre, hpost⟩
+      | some code =>
+        simp only [hdec] at hmem
+        cases hstep : stepDirection st.txState code with
+        | none =>
+          simp only [hstep, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
+            Prod.mk.injEq] at hmem
+          exact hmem.2 ▸ ⟨hmode, hpre, hpost⟩
+        | some tx' =>
+          simp only [hstep, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
+            Prod.mk.injEq] at hmem
+          rcases hmem with ⟨_, rfl⟩
+          have hrev : st.txMsgsRev = [] := hpre (by simp [hphase])
+          unfold stepDirection at hstep
+          simp only [hphase, hmode] at hstep
+          split_ifs at hstep <;> simp only [Option.some.injEq] at hstep
+          all_goals
+            subst hstep
+            exact ⟨by simp, fun _ => hrev, fun h => by simp [hrev] at h ⊢⟩
+  | true =>
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hmem
+    split_ifs at hmem with hcond
+    · simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hcond
+      obtain ⟨⟨hphase, _⟩, hlt⟩ := hcond
+      obtain ⟨_, hseq⟩ := hpost hphase
+      simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem
+      rcases hmem with ⟨_, rfl⟩
+      refine ⟨hmode, fun hne => absurd hphase hne, fun _ => ?_⟩
+      simp only [List.length_cons, seqNext, seqMod, hseq, Nat.mod_eq_of_lt hlt]
+      exact ⟨Nat.succ_le_of_lt hlt, trivial⟩
+    · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
+        Prod.mk.injEq] at hmem
+      exact hmem.2 ▸ ⟨hmode, hpre, hpost⟩
+
+private theorem strictKexRep_step
     {E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {sampleKey : ProbComp (List Bool)} {validMsg validNonce : List Bool → Bool}
     {seqNonce : ℕ → List Bool} {ctBound : ℕ → ℕ}
@@ -1311,77 +1054,69 @@ private theorem strictKex_runWith_coupled {α : Type}
     (hseqInj : ∀ i j, i < 2 ^ 32 → j < 2 ^ 32 → seqNonce i = seqNonce j → i = j)
     (hct : E.CiphertextLengthLE sampleKey validMsg validNonce ctBound)
     {k : List Bool} (hk : k ∈ (ProbComp.eval sampleKey).support)
-    (prog : FunctionOracleComp Bool α)
-    (st : SSHPrefixTruncState) (log : List (Option (List Bool)))
-    (ciSt : IntCtxtState (List Bool) (List Bool) (List Bool))
-    (hcoup : StrictKexCoupled E seqNonce k st log ciSt) :
-    ∃ μ : PMF (StrictKexCoupledOutcome α),
-      μ.map (fun t => (t.out, t.tx)) =
-        ProbOracleComp.runWith
-          (fun q s => ProbComp.eval (sshPrefixTruncOracle E validMsg seqNonce k q s)) prog st ∧
-      μ.map (fun t => (t.out, t.log, t.ci)) =
-        ProbOracleComp.runWith
-          (strictKexComposedOracle E validMsg validNonce seqNonce ctBound k) prog (log, ciSt) ∧
-      ∀ t ∈ μ.support, StrictKexCoupled E seqNonce k t.tx t.log t.ci := by
-  induction prog generalizing st log ciSt with
-  | pure a =>
-    refine ⟨PMF.pure ⟨a, st, log, ciSt⟩, by simp [runWith_norm], by simp [runWith_norm], ?_⟩
-    intro t ht
-    simp only [PMF.support_pure, Set.mem_singleton_iff] at ht
-    subst ht
-    exact hcoup
-  | liftBind op cont ih =>
-    cases op with
-    | inl m =>
-      have hbranch (i : Fin (m + 1)) := ih i st log ciSt hcoup
-      choose μf hL hR hS using hbranch
-      refine ⟨(ProbComp.unifOracle m).bind μf, ?_, ?_, ?_⟩
-      · rw [PMF.map_bind]
-        change ((ProbComp.unifOracle m).bind _) =
-          ((ProbComp.unifOracle m).map (·, st)).bind _
-        rw [PMF.bind_map]
-        exact congrArg (PMF.bind _) (funext hL)
-      · rw [PMF.map_bind]
-        change ((ProbComp.unifOracle m).bind _) =
-          ((ProbComp.unifOracle m).map (·, (log, ciSt))).bind _
-        rw [PMF.bind_map]
-        exact congrArg (PMF.bind _) (funext hR)
-      · intro t ht
-        simp only [PMF.support_bind, Set.mem_iUnion] at ht
-        obtain ⟨i, _, hti⟩ := ht
-        exact hS i t hti
-    | inr req =>
-      rcases req with ⟨b, w⟩
-      have hstep : ∃ (ans : List Bool) (st' : SSHPrefixTruncState)
-          (log' : List (Option (List Bool)))
-          (ciSt' : IntCtxtState (List Bool) (List Bool) (List Bool)),
-          ProbComp.eval (sshPrefixTruncOracle E validMsg seqNonce k (b, w) st) =
-            PMF.pure (ans, st') ∧
-          strictKexComposedOracle E validMsg validNonce seqNonce ctBound k (b, w) (log, ciSt) =
-            PMF.pure (ans, log', ciSt') ∧
-          StrictKexCoupled E seqNonce k st' log' ciSt' := by
-        cases b with
-        | false =>
-          obtain ⟨ans, st', log', ciSt', h1, h2, h3⟩ :=
-            strictKex_handler_step_kex (validMsg := validMsg) (validNonce := validNonce)
-              (ctBound := ctBound) w st log ciSt hcoup
-          refine ⟨ans, st', log', ciSt', h1, ?_, h3⟩
-          simp only [strictKexComposedOracle, StateT.run, h2, PMF.pure_map]
-        | true =>
-          obtain ⟨ans, st', log', ciSt', h1, h2, h3⟩ :=
-            strictKex_handler_step_enc hseqValid hseqInj hct hk w st log ciSt hcoup
-          refine ⟨ans, st', log', ciSt', h1, ?_, h3⟩
-          simp only [strictKexComposedOracle, StateT.run, h2, PMF.pure_map]
-      obtain ⟨ans, st', log', ciSt', hO1, hO2, hcoup'⟩ := hstep
-      obtain ⟨μ, hL, hR, hS⟩ := ih ans st' log' ciSt' hcoup'
-      refine ⟨μ, ?_, ?_, hS⟩
-      · change _ = (ProbComp.eval (sshPrefixTruncOracle E validMsg seqNonce k (b, w) st)).bind _
-        rw [hO1, PMF.pure_bind]
-        exact hL
-      · change _ = (strictKexComposedOracle E validMsg validNonce seqNonce ctBound k (b, w)
-            (log, ciSt)).bind _
-        rw [hO2, PMF.pure_bind]
-        exact hR
+    (q : Bool × List Bool) (st : SSHPrefixTruncState) (hinv : StrictKexInv st) :
+    (ProbComp.eval (sshPrefixTruncOracle E validMsg seqNonce k q st)).map
+        (fun (a, s') => (a, strictKexRep E seqNonce k s')) =
+      strictKexComposedOracle E validMsg validNonce seqNonce ctBound k q
+        (strictKexRep E seqNonce k st) := by
+  obtain ⟨hmode, hpre, hpost⟩ := hinv
+  rcases q with ⟨ch, w⟩
+  unfold sshPrefixTruncOracle strictKexComposedOracle strictKexToCIHandler
+  cases ch with
+  | false =>
+    cases hphase : st.txState.phase with
+    | postNewKeys => simp [strictKexRep, StateT.run, hphase, runWith_norm]
+    | preKexInit =>
+      cases decByte w with
+      | none => simp [strictKexRep, StateT.run, hphase, runWith_norm]
+      | some code =>
+        by_cases hki : code = msgKexInit <;>
+          simp [strictKexRep, StateT.run, hphase, stepDirection, hmode, hki, runWith_norm]
+    | inInitialKex =>
+      have hrev : st.txMsgsRev = [] := hpre (by simp [hphase])
+      cases decByte w with
+      | none => simp [strictKexRep, StateT.run, hphase, runWith_norm]
+      | some code =>
+        by_cases hnk : code = msgNewKeys
+        · simp [strictKexRep, StateT.run, hphase, stepDirection, hmode, hrev, hnk, runWith_norm]
+        · by_cases hpay : isInitialKexPayloadMsg code = true <;>
+            simp [strictKexRep, StateT.run, hphase, stepDirection, hmode, hnk, hpay, runWith_norm]
+  | true =>
+    cases hphase : st.txState.phase with
+    | preKexInit | inInitialKex => simp [strictKexRep, StateT.run, hphase, runWith_norm]
+    | postNewKeys =>
+      obtain ⟨_, hseq⟩ := hpost hphase
+      set cts := st.txMsgsRev.reverse.mapIdx fun i m => some (E.encrypt k m [] (seqNonce i))
+      have hge2 : 2 ≤ (cts.reverse ++ [none, none]).length := by simp
+      have hsub : (cts.reverse ++ [none, none]).length - 2 = st.txMsgsRev.length := by simp [cts]
+      by_cases hvalid : validMsg w = true ∧ st.txMsgsRev.length < 2 ^ 32
+      · obtain ⟨hvm, hlt⟩ := hvalid
+        have hseqEq : st.txState.seq = st.txMsgsRev.length := by rw [hseq, Nat.mod_eq_of_lt hlt]
+        have hfresh : seqNonce st.txMsgsRev.length ∉
+            (List.range st.txMsgsRev.length).reverse.map seqNonce := by
+          simp only [List.mem_map, List.mem_reverse, List.mem_range, not_exists, not_and]
+          exact fun j hj heq => Nat.ne_of_lt hj (hseqInj j _ (lt_trans hj hlt) hlt heq)
+        have hqDec : encQueryCodec.decodeQuery
+            ((), delimit w ++ delimit [] ++ seqNonce st.txMsgsRev.length) =
+            some ⟨w, [], seqNonce st.txMsgsRev.length⟩ := by
+          rw [List.append_assoc]
+          exact NonceCipher.decodeEncQuery_encEncQuery ⟨w, [], seqNonce st.txMsgsRev.length⟩
+        have htake := take_encSilentOption_some_of_le (hct k hk w []
+          (seqNonce st.txMsgsRev.length) hvm (hseqValid st.txMsgsRev.length hlt))
+        simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, hphase, beq_self_eq_true, hvm,
+          hlt, decide_true, Bool.and_self, hseqEq, strictKexRep, cts, hge2, hsub, StateT.run,
+          Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ciWordOracle,
+          ProbComp.eval_pure, PMF.pure_map]
+        rw [encQueryCodec.functionOracle_stateT_of_some _ hqDec]
+        simp only [intCtxtOracle, hvm, hseqValid st.txMsgsRev.length hlt, List.length_reverse,
+          hfresh, not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte, pmf_norm,
+          encQueryCodec, Prod.map_apply, id_eq, htake, (Decoder.option Decoder.bits).decode_enc,
+          List.reverse_cons, List.mapIdx_append, List.mapIdx_cons, List.mapIdx_nil,
+          List.reverse_append, List.reverse_nil, List.nil_append, List.cons_append,
+          List.length_append, List.length_singleton, List.range_succ, List.map_cons, Nat.zero_add]
+      · simp only [strictKexRep, StateT.run, hphase, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+          beq_self_eq_true, cts, hge2, hsub, decide_true, Bool.true_and, Bool.and_eq_true,
+          decide_eq_true_eq, hvalid, runWith_norm, ProbComp.eval_pure, PMF.pure_map]
 
 /-- **Concrete 1-to-1 Strict KEX prefix-truncation immunity bound**:
 for every `NonceCipher.Correct` cipher `E`, valid injective sequence-number nonce map `seqNonce`,
@@ -1407,28 +1142,38 @@ theorem succProbability_sshPrefixTruncGame_strictKex_le
   rw [eval_sshPrefixTruncGame, ciGame, eval_intCtxtExperiment, strictKexToCIAdversary]
   refine Probability.PMF.bind_apply_mono_on_support _ true fun k hk => ?_
   rw [encQueryCodec.runWith_adapt, ProbOracleComp.runWith_bind]
-  have hc0 : StrictKexCoupled E (seqNonce n) k ⟨DirectionState.init .strictKex, []⟩ []
-      ⟨true, [], []⟩ := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨μ, hL, hR, hS⟩ := strictKex_runWith_coupled hseqValid hseqInj hct hk
-    (adversary n []) ⟨DirectionState.init .strictKex, []⟩ [] ⟨true, [], []⟩ hc0
-  rw [← hL]
   change _ ≤ ((ProbOracleComp.runWith (ciWordOracle E validMsg validNonce k) _ _).bind _).map _ true
   rw [ProbOracleComp.runWith_run_interpret]
+  let sshO := fun q s => ProbComp.eval (sshPrefixTruncOracle E validMsg (seqNonce n) k q s)
+  let st₀ : SSHPrefixTruncState := ⟨DirectionState.init .strictKex, []⟩
+  have hinv₀ : StrictKexInv st₀ :=
+    ⟨rfl, fun _ => rfl, fun h => by simp [st₀, DirectionState.init] at h⟩
+  have hinvRun := ProbOracleComp.runWith_invariant sshO StrictKexInv
+    (strictKexInv_preserve E validMsg (seqNonce n) k) (adversary n []) st₀ hinv₀
+  have hsim := ProbOracleComp.runWith_map_state_of_invariant sshO
+    (strictKexComposedOracle E validMsg validNonce (seqNonce n) (ctBound n) k)
+    (strictKexRep E (seqNonce n) k) StrictKexInv
+    (strictKexInv_preserve E validMsg (seqNonce n) k)
+    (strictKexRep_step hseqValid hseqInj hct hk) (adversary n []) st₀ hinv₀
   change _ ≤ (((ProbOracleComp.runWith
       (strictKexComposedOracle E validMsg validNonce (seqNonce n) (ctBound n) k)
-      (adversary n []) ([], ⟨true, [], []⟩)).map (fun ⟨a, b, c⟩ => ((a, b), c))).bind _).map _ true
-  rw [← hR]
+      (adversary n []) (strictKexRep E (seqNonce n) k st₀)).map
+      (fun ⟨a, b, c⟩ => ((a, b), c))).bind _).map _ true
+  rw [← hsim]
   simp only [PMF.map_comp, PMF.bind_map, PMF.map_bind, runWith_norm, PMF.pure_map,
     Function.comp_def]
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun t ht => ?_
-  by_cases hw : sshPrefixTruncWins .strictKex E (seqNonce n) k t.out t.tx = true
+  change (ProbOracleComp.runWith sshO (adversary n []) st₀).bind _ true ≤
+    (ProbOracleComp.runWith sshO (adversary n []) st₀).bind _ true
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨out, st⟩ hmem => ?_
+  by_cases hw : sshPrefixTruncWins .strictKex E (seqNonce n) k out st = true
   · have hw' : E.intCtxtWins validNonce k
-        (t.out.bind fun a =>
-          Option.map (mkSSHForgery seqNonce n) (findLogMismatch t.log a.rxCts)) t.ci = true :=
-      strictKexToCI_wins_of_prefixTruncWins hCorr hseqValid hseqInj (hS t ht) hw
+        (out.bind fun a =>
+          Option.map (mkSSHForgery seqNonce n)
+            (findLogMismatch (strictKexRep E (seqNonce n) k st).1 a.rxCts))
+        (strictKexRep E (seqNonce n) k st).2 = true :=
+      strictKexToCI_wins_of_prefixTruncWins hCorr hseqValid hseqInj (hinvRun out st hmem) hw
     simp only [Function.comp_apply, hw, hw', le_rfl]
-  · simp only [Function.comp_apply, Bool.eq_false_iff.mpr hw, PMF.pure_apply, Bool.true_eq_false,
-      ↓reduceIte, zero_le]
+  · simp [Bool.eq_false_iff.mpr hw]
 
 /-- **Asymptotic Strict KEX prefix-truncation immunity theorem**:
 under standard `NonceCipher.CiphertextIntegrity` ([BonehShoup2023], Section 9.5, Attack Game 9.3,

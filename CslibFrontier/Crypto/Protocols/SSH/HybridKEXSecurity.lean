@@ -13,14 +13,12 @@ public import CslibFrontier.Crypto.Computational.ElGamal.ProbComp
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -590,7 +588,7 @@ theorem sshHybridKexSecure_of_pq {S : HybridKexScheme} (hEff : S.Efficient)
   have h1 := hPQ (sshKexToPQKEM S D) (isPPT_sshKexToPQKEM hEff hD)
   have h2 := hComb.secure (sshKexToLeftCombPRF S D) (isOraclePPT_sshKexToLeftCombPRF hEff hD)
   have h3 := hKdf.secure (sshKexToSessionKDF S D) (isOraclePPT_sshKexToSessionKDF hEff hD)
-  refine negligible_of_le ((h1.add h2).add h3) fun n =>
+  negligible using fun n =>
     advantage_sshHybridKex_le_pq S D n
       (fun k q => hComb.length_eq k q rfl)
       (fun k q => hKdf.length_eq k q rfl)
@@ -607,7 +605,7 @@ theorem sshHybridKexSecure_of_cl {S : HybridKexScheme} (hEff : S.Efficient)
   have h1 := hCL (sshKexToCLKEM S D) (isPPT_sshKexToCLKEM hEff hD)
   have h2 := hComb.secure (sshKexToRightCombPRF S D) (isOraclePPT_sshKexToRightCombPRF hEff hD)
   have h3 := hKdf.secure (sshKexToSessionKDF S D) (isOraclePPT_sshKexToSessionKDF hEff hD)
-  refine negligible_of_le ((h1.add h2).add h3) fun n =>
+  negligible using fun n =>
     advantage_sshHybridKex_le_cl S D n
       (fun k q => hComb.length_eq k q rfl)
       (fun k q => hKdf.length_eq k q rfl)
@@ -743,19 +741,12 @@ private theorem half_le_advantage_of_one_and_le_half {g₁ g₂ : Game}
     rw [h1]
     exact Game.succProbability_pure_true
   have hsp2 : Game.succProbability g₂ ≤ 1 / 2 := by
-    have hfin : (1 / 2 : ENNReal) ≠ ⊤ := by simp
-    have hnn := ENNReal.toNNReal_mono hfin h2
-    simpa only [Game.succProbability, ENNReal.toNNReal_div, ENNReal.toNNReal_one,
-      ENNReal.toNNReal_ofNat] using hnn
+    ennreal_to_nnreal [Game.succProbability] using h2
   have htri : Game.succProbability g₁ ≤ Game.succProbability g₂ + Game.advantage g₁ g₂ :=
     Game.succProbability_le_add_of_advantage_le le_rfl
   rw [hsp1] at htri
-  have hreal : (1 : ℝ) ≤ (1 / 2 : ℝ) + (Game.advantage g₁ g₂ : ℝ) := by
-    have h1' : (1 : ℝ) ≤ (Game.succProbability g₂ : ℝ) + (Game.advantage g₁ g₂ : ℝ) := by
-      exact_mod_cast htri
-    have h2' : (Game.succProbability g₂ : ℝ) ≤ 1 / 2 := by exact_mod_cast hsp2
-    linarith
-  have hfinal : (1 / 2 : ℝ) ≤ (Game.advantage g₁ g₂ : ℝ) := by linarith
+  have hfinal : (1 / 2 : ℝ) ≤ (Game.advantage g₁ g₂ : ℝ) := by
+    cast_linarith [htri, hsp2]
   exact_mod_cast hfinal
 
 /-- **Negative witness (constant/key-ignoring KDF)**:

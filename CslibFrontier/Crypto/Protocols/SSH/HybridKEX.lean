@@ -43,8 +43,6 @@ In both methods:
   method parameter records and canonical RFC 10042 / RFC 9941 instantiations.
 * `Cslib.Crypto.Protocols.SSH.HybridClientInit`, `encodeCInit`, `decodeCInit`,
   `HybridServerReply`, `encodeSReply`, `decodeSReply`: concatenated hybrid KEX wire payloads.
-* `Cslib.Crypto.Protocols.SSH.encodeKexHybridInitMsg`, `encodeKexHybridReplyMsg`: full SSH
-  hybrid KEX message encodings.
 * `Cslib.Crypto.Protocols.SSH.isAllZeroBytes`, `combineSharedSecret`: combined secret derivation
   `K = HASH(K_PQ ‖ K_CL)` with all-zero classical shared-secret rejection.
 * `Cslib.Crypto.Protocols.SSH.ExchangeHashInput`, `encodeExchangeHashInput`, `computeExchangeHash`:
@@ -231,16 +229,6 @@ theorem encodeSReply_injective {s₁ s₂ : HybridServerReply}
     s₁ = s₂ := by
   obtain ⟨h1, h2⟩ := List.append_inj heq hpq
   exact HybridServerReply.ext h1 h2
-
-/-- Encode the `SSH_MSG_KEX_HYBRID_INIT` payload (`byte 30 ‖ string C_INIT`). -/
-def encodeKexHybridInitMsg (cInit : List Byte) : List Byte :=
-  msgKexHybridInit :: encodeSSHStringBytes cInit
-
-/-- Encode the `SSH_MSG_KEX_HYBRID_REPLY` payload
-(`byte 31 ‖ string K_S ‖ string S_REPLY ‖ string signature`). -/
-def encodeKexHybridReplyMsg (hostKey sReply signature : List Byte) : List Byte :=
-  msgKexHybridReply :: (encodeSSHStringBytes hostKey ++ encodeSSHStringBytes sReply ++
-    encodeSSHStringBytes signature)
 
 /-! ### 3. Combined shared secret `K = HASH(K_PQ ‖ K_CL)` with all-zero check -/
 
@@ -463,19 +451,20 @@ theorem length_bits256ToBytes (bits : Fin 256 → Bool) : (bits256ToBytes bits).
 
 /-- **Honest X25519 hybrid KEX agreement**: whenever client and server agree on the post-quantum
 shared secret `ssPQ` and compute X25519 ephemeral shares from secret keys `clientClSk` and
-`serverClSk`, both parties compute identical combined shared secrets `K` (reusing
-`Cslib.Crypto.Curve25519.x25519_dh_comm`). -/
+`serverClSk`, both parties obtain identical `combineSharedSecret` outcomes (`Option (List Byte)`,
+reusing `Cslib.Crypto.Curve25519.x25519_dh_comm`). -/
 theorem hybridKex_x25519_agreement (m : HybridKexMethod) (ssPQ clientClSk serverClSk : List Byte) :
     combineSharedSecret m ssPQ (x25519 clientClSk (x25519KeyGen serverClSk)) =
       combineSharedSecret m ssPQ (x25519 serverClSk (x25519KeyGen clientClSk)) := by
   rw [x25519_dh_comm clientClSk serverClSk]
 
-/-- **End-to-end honest ML-KEM + X25519 hybrid KEX agreement**: composing
+/-- **Honest ML-KEM + X25519 combined-secret agreement**: composing
 `Cslib.Crypto.MLKEM.kemDecaps_encrypt_of_noise_le` with `Cslib.Crypto.Curve25519.x25519_dh_comm`,
 for any noise-bounded ML-KEM encapsulation and any X25519 ephemeral key pair, the client
 (decapsulating ML-KEM and running `x25519 clientClSk serverClPk`) and the server (encapsulating
-ML-KEM and running `x25519 serverClSk clientClPk`) compute the exact same combined shared secret
-`K`, exchange hash `H`, and derived 64-byte transport keys. -/
+ML-KEM and running `x25519 serverClSk clientClPk`) obtain the exact same `combineSharedSecret`
+outcome (`Option (List Byte)` — both accept with the same `K`, or both return `none` on small-order
+or invalid-length X25519 keys). -/
 theorem hybridKex_mlkem_x25519_agreement (P : MLKEM.Params) [NeZero P.q] {B : ℕ}
     (hB : 4 * B + 2 < P.q)
     (G : (Fin P.n → Bool) × (Fin 256 → Bool) → (Fin 256 → Bool) × MLKEM.Coins P)

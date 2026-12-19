@@ -7,12 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.SSH.Wire
 import CslibFrontier.Crypto.Protocols.SSH.HybridKEX
-import CslibFrontier.Crypto.Protocols.SSH.ChaCha20Poly1305
 import CslibFrontier.Crypto.Protocols.SSH.StrictKEX
 import CslibFrontier.Crypto.Protocols.SSH.HybridKEXSecurity
-import CslibFrontier.Crypto.Protocols.SSH.LengthHidingIntegrity
 import CslibFrontier.Crypto.Protocols.SSH.LengthHidingSecurity
 import CslibFrontier.Tactic.RealizePPT
 
@@ -196,13 +193,6 @@ theorem test_deriveKey64_encC2S_vector :
       sampleExchangeHExpected .encC2S = some sampleEncC2SKey64Expected := by
   decide +kernel
 
-theorem test_hybridKex_x25519_agreement_instantiation (clientSk serverSk : List Byte) :
-    combineSharedSecret mlkem768x25519Sha256 sampleSsPQ
-        (Curve25519.x25519 clientSk (Curve25519.x25519KeyGen serverSk)) =
-      combineSharedSecret mlkem768x25519Sha256 sampleSsPQ
-        (Curve25519.x25519 serverSk (Curve25519.x25519KeyGen clientSk)) :=
-  hybridKex_x25519_agreement mlkem768x25519Sha256 sampleSsPQ clientSk serverSk
-
 /-! ### 3. Kernel-checked OpenSSH `chacha20-poly1305@openssh.com` & Terrapin vectors -/
 
 private def sampleKey64 : FixedBytes 64 :=
@@ -211,11 +201,6 @@ private def sampleOpenSSHKey : OpenSSHChaChaKey := splitOpenSSHKey sampleKey64
 
 private def samplePtExtInfo : OpenSSHPacketPlaintext :=
   OpenSSHPacketPlaintext.ofBinaryPacket sampleExtInfoPacket
-
-private def samplePtServiceReq : OpenSSHPacketPlaintext :=
-  OpenSSHPacketPlaintext.ofBinaryPacket
-    { payload := [msgServiceRequest, 0, 0, 0, 4, 0x74, 0x65, 0x73, 0x74]
-      padding := [0x01, 0x02, 0x03, 0x04, 0x05, 0x06] }
 
 private def sampleEncLenExpected : List Byte := [0x2e, 0x2d, 0x2a, 0xba]
 
@@ -354,13 +339,6 @@ theorem test_sshChaCha_open_reject_tamperedTag :
       (sampleCtExtInfo.encLength.toList ++ sampleCtExtInfo.encPayload)
       (flipFirstFixedByte sampleCtExtInfo.tag) = false := by decide +kernel
   simp [hv]
-
-theorem test_terrapin_legacy_sshChaCha_concrete :
-    decryptPostNewKeys sshChaChaNonceCipher sampleOpenSSHKey 4
-        ((encryptPostNewKeys sshChaChaNonceCipher sampleOpenSSHKey 3
-          [samplePtExtInfo, samplePtServiceReq]).drop 1) =
-      some [samplePtServiceReq] :=
-  terrapin_legacy_sshChaCha_counterexample sampleOpenSSHKey samplePtExtInfo [samplePtServiceReq]
 
 /-! ### 4. Joint-satisfiability & non-vacuity witnesses for all reductions and counterexamples -/
 

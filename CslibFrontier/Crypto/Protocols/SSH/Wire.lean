@@ -21,9 +21,9 @@ locator not verified against published IETF `sshm-strict-kex` text).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.SSH.msgDisconnect`, `msgIgnore`, `msgUnimplemented`, `msgDebug`,
-  `msgServiceRequest`, `msgServiceAccept`, `msgExtInfo`, `msgKexInit`, `msgNewKeys`,
-  `msgKexHybridInit`, `msgKexHybridReply`: canonical SSH transport message numbers.
+* `Cslib.Crypto.Protocols.SSH.msgIgnore`, `msgUnimplemented`, `msgDebug`, `msgServiceRequest`,
+  `msgExtInfo`, `msgKexInit`, `msgNewKeys`, `msgKexHybridInit`, `msgKexHybridReply`: canonical SSH
+  transport message numbers.
 * `Cslib.Crypto.Protocols.SSH.encodeUint32`, `decodeUint32`, `encodeSSHString`,
   `encodeSSHStringBytes`, `decodeSSHString`: RFC 4251 Section 5 `uint32` and `string` codecs.
 * `Cslib.Crypto.Protocols.SSH.BinaryPacket`, `BinaryPacket.valid`, `BinaryPacket.encodeHeader`,
@@ -69,9 +69,6 @@ open Cslib.Crypto
 
 /-! ### 1. SSH transport message numbers (RFC 4253, RFC 8308, RFC 10042) -/
 
-/-- `SSH_MSG_DISCONNECT` (1, RFC 4253 Section 12). -/
-def msgDisconnect : Byte := 1
-
 /-- `SSH_MSG_IGNORE` (2, RFC 4253 Section 12). -/
 def msgIgnore : Byte := 2
 
@@ -83,9 +80,6 @@ def msgDebug : Byte := 4
 
 /-- `SSH_MSG_SERVICE_REQUEST` (5, RFC 4253 Section 12). -/
 def msgServiceRequest : Byte := 5
-
-/-- `SSH_MSG_SERVICE_ACCEPT` (6, RFC 4253 Section 12). -/
-def msgServiceAccept : Byte := 6
 
 /-- `SSH_MSG_EXT_INFO` (7, RFC 8308 Section 2.3). -/
 def msgExtInfo : Byte := 7
@@ -377,12 +371,6 @@ def strictKexClientExt : String := "kex-strict-c-v00@openssh.com"
 /-- OpenSSH server Strict KEX pseudo-algorithm advertised in `kex_algorithms` of `SSH_MSG_KEXINIT`.
 -/
 def strictKexServerExt : String := "kex-strict-s-v00@openssh.com"
-
-/-- RFC 8308 client extension-negotiation indicator (`ext-info-c`). -/
-def extInfoClientExt : String := "ext-info-c"
-
-/-- RFC 8308 server extension-negotiation indicator (`ext-info-s`). -/
-def extInfoServerExt : String := "ext-info-s"
 
 /-- Strict KEX is enabled for a connection iff the client's initial `SSH_MSG_KEXINIT` advertises
 `kex-strict-c-v00@openssh.com` and the server's initial `SSH_MSG_KEXINIT` advertises
