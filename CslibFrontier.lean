@@ -3206,6 +3206,7 @@ public import CslibFrontier.Computability.Communication.NOF.Cube
 public import CslibFrontier.Foundations.NumberTheory.Padics.RatValuation
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.SixFive
 public import CslibFrontier.Crypto.Computational.Falcon.BaseSampler
+public import CslibFrontier.Foundations.Data.Finset.IntersectionCounts
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Pass
 public import CslibFrontier.Computability.Streaming.AMS
 public import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Basic
