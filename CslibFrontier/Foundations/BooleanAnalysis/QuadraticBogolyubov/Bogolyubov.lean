@@ -8,17 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.CubeFibreCounts
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.FactorCounting
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.QuadraticVariety
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Regularity
-public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.RelativeCounting
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Data.Finset.Card
 
+import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.RelativeCounting
 import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.VarietyCounts
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

@@ -7,9 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Bogolyubov
-public import Mathlib.Tactic.NormNum
-public import Mathlib.Tactic.Ring
+public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.AdditiveEnergy
+public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Regularity
+public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.U3Inverse
+
+import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Bogolyubov
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
 # Tests for `QuadraticBogolyubov`

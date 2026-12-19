@@ -9,17 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Fourier.GowersNorm
-public import CslibFrontier.Foundations.Analysis.Fourier.Product
-public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.AdditiveEnergy
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.QuadraticVariety
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Analysis.Complex.Basic
-public import Mathlib.Combinatorics.Additive.Energy
 public import Mathlib.Data.Finset.Card
 
 import CslibFrontier.Foundations.Analysis.Fourier.GowersProperties
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonNormalForm
+import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.AdditiveEnergy
 import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.ZMod.Two
@@ -631,7 +629,6 @@ private theorem exists_linear_deriv_approx_of_u3 {n : ℕ} {f : (Fin n → ZMod 
       u3LinearApproxConst ε ≤
         𝔼 h : Fin n → ZMod 2, ‖fourierCoeff (mulDeriv h f) (zmodPiChar (M h + b))‖ ^ 2 := by
   classical
-  have hε1 : ε ≤ 1 := hu3.trans (gowersNorm_le_one_of_norm_le_one 3 hf)
   obtain ⟨H, φ, hH_card, hH_fourier⟩ := exists_large_deriv_fourier_set hf hε0 hu3
   let Γ : Finset ((Fin n → ZMod 2) × (Fin n → ZMod 2)) := H.image fun h => (h, φ h)
   have hΓ_card : Γ.card = H.card :=
