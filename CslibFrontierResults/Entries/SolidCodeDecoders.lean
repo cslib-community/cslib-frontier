@@ -28,16 +28,15 @@ register_result "solid-codes-state-invariant-decoders" where
     Cslib.Language.IsStateInvariantDecoder.isSolid,
     Cslib.Language.isStateInvariantDecoder_solidDecoder,
     Cslib.Language.solidDecoder_output,
-    Cslib.Language.solidDecoder_prefix,
-    Cslib.Language.SeqTransducer.output_append
+    Cslib.Language.solidDecoder_prefix
   ]
   review := .recorded
-  scope := "SeqTransducer Y X Q is a deterministic transducer with a transition function and a \
-    word-valued output function; IsStateInvariantDecoder A f states Definition 11.1 for finite \
-    input words: from every state, A outputs [x] on f x and nothing on any proper prefix of \
-    f x. For an injective f : X → List Y with X finite, Set.range f is a solid code iff such a \
-    decoder exists with finitely many states and at least one state. The decoder built for a \
-    solid code keeps the longest suffix of the input that is a proper prefix of a codeword, as \
-    in the chapter's proof. Only finite input words are covered (the theorem also allows \
-    infinite ones), and the assumptions that both alphabets have at least two letters are not \
-    needed."
+  scope := "Decoders are CSLib sequential transducers Cslib.Automata.SequentialTransducer Q Y X \
+    (a transition function, a start state and a word-valued output per transition); \
+    IsStateInvariantDecoder A f states Definition 11.1 for finite input words: from every \
+    state q, A.evalFrom q outputs [x] on f x and nothing on any proper prefix of f x. For an \
+    injective f : X → List Y with X finite, Set.range f is a solid code iff such a decoder \
+    exists with finitely many states. The decoder built for a solid code keeps the longest \
+    suffix of the input that is a proper prefix of a codeword, as in the chapter's proof. Only \
+    finite input words are covered (the theorem also allows infinite ones), and the assumptions \
+    that both alphabets have at least two letters are not needed."
