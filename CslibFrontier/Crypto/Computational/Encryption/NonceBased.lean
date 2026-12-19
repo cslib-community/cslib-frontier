@@ -20,9 +20,9 @@ public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Committin
 This umbrella module re-exports the canonical nonce-based authenticated encryption with associated
 data (AEAD) spine over `Cslib.Crypto.NonceCipher`:
 
-* `CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic`: zero-dependency typed core
-  (`NonceCipher`, `Correct`, `Tidy`, `EncQuery`, `DecQuery`) with no Turing-machine, encoding, or
-  polynomial-time imports.
+* `CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic`: lightweight typed core
+  (`NonceCipher`, `Correct`, `Tidy`, `EncQuery`, `DecQuery`) importing only `CslibFrontier.Init`
+  (zero Turing-machine, encoding, or polynomial-time imports).
 * `CslibFrontier.Crypto.Computational.Encryption.NonceBased.CPA`: left-or-right CPA
   (`cpaOracle`, `cpaExperiment`, `eval_cpaExperiment`), `enc_structure` query encodings and
   parameter-free canonical word codecs (`unitCPACodec`, `adCPACodec`, `encQueryCodec`,

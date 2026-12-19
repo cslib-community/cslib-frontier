@@ -7,6 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
+
 /-!
 # Nonce-based symmetric encryption syntax and typed query records
 
@@ -15,7 +17,7 @@ cipher with associated data (`NonceCipher`, [BonehShoup2023], Section 5.5, print
 and Section 9.5, printed p. 378), together with its structural correctness (`Correct`), tidiness
 (`Tidy`), and structured encryption/decryption query records (`EncQuery`, `DecQuery`).
 
-It has zero `CslibFrontier` dependencies (and in particular zero Turing-machine, word-encoding, or
+It publicly imports only `CslibFrontier.Init` (zero Turing-machine, word-encoding, or
 polynomial-time imports), so typed AEAD constructions (such as chunked streaming, nonce-extension,
 SIV, or protocol-level ciphers) can import `NonceBased.Basic` without pulling in computational
 complexity machinery. Chosen-plaintext games, canonical word codecs, and asymptotic security
