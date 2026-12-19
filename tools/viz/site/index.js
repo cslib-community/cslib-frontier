@@ -59,11 +59,12 @@
   if (H.standards != null && H.standards > 0) {
     const tv = H.standards_test_vectors || 0;
     const sp = H.standards_security_proofs || 0;
+    const fo = H.standards_foundations || 0;
+    const sub = `<b>${int(tv)}</b> test vectors · <b>${int(sp)}</b> security proofs` +
+      (fo ? ` · <b>${int(fo)}</b> foundations-only` : "");
     tile("Crypto standards", null,
       "IETF/CFRG, NIST & C2SP catalogs synced from results/",
-      int, H.standards, 0, 0,
-      `<b>${int(tv)}</b> test vectors · <b>${int(sp)}</b> security proofs`,
-      "standards.html");
+      int, H.standards, 0, 0, sub, "standards.html");
   }
 
   tile("Commits, last 24 hours", rows.map((r) => r.commits), "touching Lean files; trend per UTC day",

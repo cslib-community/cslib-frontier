@@ -345,9 +345,12 @@ class SiteShellTests(unittest.TestCase):
             "standards": {
                 "schema_version": 1,
                 "counts": {
-                    "total": 2,
-                    "by_body": {"ietf-cfrg": 1, "nist": 1},
-                    "by_badge": {"Test Vectors": 1, "Security Proof": 2, "Asymptotic PPT": 1},
+                    "total": 3,
+                    "formalized": 2,
+                    "foundations_only": 1,
+                    "by_body": {"ietf-cfrg": 1, "nist": 1, "c2sp": 1},
+                    "by_badge": {"Test Vectors": 1, "Security Proof": 2, "Asymptotic PPT": 1, "Foundations only": 1},
+                    "formalized_by_badge": {"Test Vectors": 1, "Security Proof": 2, "Asymptotic PPT": 1},
                 },
                 "standards": [
                     {
@@ -359,6 +362,7 @@ class SiteShellTests(unittest.TestCase):
                         "primitive": "OPRF / VOPRF / POPRF",
                         "modules": ["Crypto.DH"],
                         "badges": ["Test Vectors", "Security Proof", "Asymptotic PPT"],
+                        "foundations_only": False,
                         "assumptions_text": "GapCDH",
                     },
                     {
@@ -370,7 +374,20 @@ class SiteShellTests(unittest.TestCase):
                         "primitive": "KEM",
                         "modules": ["Crypto.DH"],
                         "badges": ["Security Proof"],
+                        "foundations_only": False,
                         "assumptions_text": "DecisionModuleLWEWith",
+                    },
+                    {
+                        "id": "c2sp-org-age",
+                        "body": "c2sp",
+                        "body_label": "C2SP",
+                        "spec_id": "c2sp.org/age",
+                        "title": "c2sp.org/age — File Encryption Foundations",
+                        "primitive": "File Encryption Foundations",
+                        "modules": ["Crypto.DH"],
+                        "badges": ["Foundations only", "Concrete Witnesses"],
+                        "foundations_only": True,
+                        "assumptions_text": "SecretGuessHard",
                     },
                 ],
             },
@@ -533,6 +550,7 @@ class SiteShellTests(unittest.TestCase):
         self.assertIn("Explore Results, Books &amp; Standards", home)
         self.assertIn('href="./viz/standards.html"', home)
         self.assertIn("Cryptographic standards", home)
+        self.assertIn('<span class="csf-metric-val">2</span><span class="csf-metric-lbl">Cryptographic standards</span><span class="csf-metric-sub">1 test vectors · 2 security proofs · 1 foundations-only</span>', home)
         self.assertIn("Cook–Levin: SAT is NP-complete", home)
         self.assertIn("CslibFrontier/Current.html#Cslib.Complexity.CookLevin.SAT_npComplete", home)
         self.assertIn("API Reference · cslib-frontier", api)

@@ -3483,6 +3483,7 @@ def collect_site_metrics(
                         audited_covered += 1
 
     standards_count = 0
+    standards_foundations = 0
     standards_test_vectors = 0
     standards_security_proofs = 0
     if viz_standards_data:
@@ -3490,14 +3491,19 @@ def collect_site_metrics(
         if isinstance(sp, dict):
             slist = sp.get("standards")
             if isinstance(slist, list):
-                standards_count = len(slist)
                 for s in slist:
-                    if isinstance(s, dict):
-                        bs = s.get("badges") or []
-                        if "Test Vectors" in bs:
-                            standards_test_vectors += 1
-                        if "Security Proof" in bs:
-                            standards_security_proofs += 1
+                    if not isinstance(s, dict):
+                        continue
+                    bs = s.get("badges") or []
+                    is_foundations = bool(s.get("foundations_only")) or ("Foundations only" in bs)
+                    if is_foundations:
+                        standards_foundations += 1
+                        continue
+                    standards_count += 1
+                    if "Test Vectors" in bs:
+                        standards_test_vectors += 1
+                    if "Security Proof" in bs:
+                        standards_security_proofs += 1
 
     std_assumptions = sum(1 for a in assumptions if a["status"] == "standard")
     return {
@@ -3513,6 +3519,7 @@ def collect_site_metrics(
         "audited_formalizable": audited_formalizable,
         "audited_covered": audited_covered,
         "standards_count": standards_count,
+        "standards_foundations": standards_foundations,
         "standards_test_vectors": standards_test_vectors,
         "standards_security_proofs": standards_security_proofs,
         "class_count": len(class_info.get("classes", [])),  # type: ignore[arg-type]
@@ -3630,10 +3637,14 @@ def render_homepage(
     if int(metrics.get("standards_count") or 0):  # type: ignore[arg-type]
         stv = int(metrics.get("standards_test_vectors") or 0)  # type: ignore[arg-type]
         ssp = int(metrics.get("standards_security_proofs") or 0)  # type: ignore[arg-type]
+        sfo = int(metrics.get("standards_foundations") or 0)  # type: ignore[arg-type]
+        std_sub = f"{stv} test vectors · {ssp} security proofs"
+        if sfo:
+            std_sub += f" · {sfo} foundations-only"
         add_metric(
             fmt_int(int(metrics["standards_count"])),  # type: ignore[arg-type]
             "Cryptographic standards",
-            f"{stv} with test vectors · {ssp} with security proofs",
+            std_sub,
             "viz/standards.html",
         )
     if int(metrics["class_count"]):  # type: ignore[arg-type]

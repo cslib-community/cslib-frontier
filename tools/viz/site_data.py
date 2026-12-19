@@ -1086,6 +1086,16 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
     n_mods = modules_payload.get("total", 0)
     n_res = len(results_payload.get("results") or [])
     std_items = (standards_payload or {}).get("standards") or []
+    std_counts = (standards_payload or {}).get("counts") or {}
+    std_formalized = std_counts.get("formalized", len(std_items))
+    std_foundations = std_counts.get("foundations_only", 0)
+    std_sub = (
+        f"{std_formalized:,} formalized IETF/CFRG and NIST standards"
+        + (f" (+ {std_foundations:,} foundations-only)" if std_foundations else "")
+        + " with Lean modules, test vectors, security games, and assumptions"
+        if std_items else
+        "IETF/CFRG, NIST, and C2SP cryptographic standards catalog"
+    )
     items: list[dict] = [
         {
             "title": "Registered Results Explorer",
@@ -1104,12 +1114,7 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
         {
             "title": "Cryptographic Standards Explorer",
             "kind": "Page",
-            "subtitle": (
-                f"{len(std_items):,} IETF/CFRG, NIST, and C2SP standards with Lean modules, "
-                "test vectors, security games, and assumptions"
-                if std_items else
-                "IETF/CFRG, NIST, and C2SP cryptographic standards catalog"
-            ),
+            "subtitle": std_sub,
             "url": "viz/standards.html",
             "keywords": "standards rfc fips cfrg nist c2sp ml-kem ml-dsa slh-dsa frost oprf pake test vectors",
         },

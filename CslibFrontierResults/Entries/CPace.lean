@@ -8,10 +8,9 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Protocols.PAKE.CPace.Spec
-import CslibFrontier.Crypto.Protocols.PAKE.SequentialCombiner
 
 /-!
-# Collected results: CFRG CPace PAKE and PQ-PAKE sequential combiner passive security
+# Collected results: CPace PAKE honest agreement and passive transcript password hiding
 -/
 
 register_result "cpace-pake-agreement-and-transcript-uniformity" where
@@ -34,24 +33,3 @@ register_result "cpace-pake-agreement-and-transcript-uniformity" where
     passiveTranscript_distrib_eq_of_ne_zero deduces unconditional zero-information passive \
     password hiding across any two nonzero-generator inputs. Active-adversary UC PAKE security \
     and concrete ciphersuite test vectors remain open."
-
-register_result "pqpake-sequential-combiner-passive-security" where
-  title := "Sequential PAKE combiner achieves best-of-both-worlds passive key indistinguishability \
-    and Stage-1 password hiding in the lazy ROM"
-  topic := "cryptography"
-  original := true
-  sources := []
-  theorems := [
-    Cslib.Crypto.Protocols.PAKE.seqCombine_honest_correctness,
-    Cslib.Crypto.Protocols.PAKE.seqCombine_passiveKeyInd_adv_le_min,
-    Cslib.Crypto.Protocols.PAKE.seqCombine_passwordHiding_of_stage1
-  ]
-  scope := "Library-original formalization of the sequential PAKE combiner underlying \
-    draft-vos-cfrg-pqpake in the classical lazy random-oracle model: seqCombine_honest_correctness \
-    proves honest key agreement; seqCombine_passiveKeyInd_adv_le_min bounds adaptive q-query \
-    passive key-indistinguishability advantage by the minimum of Stage-1 and Stage-2 advantages \
-    (up to q / |K₁| and q / |K₂|); seqCombine_passwordHiding_of_stage1 proves passive transcript \
-    password hiding from Stage-1 unconditional password hiding plus Stage-1 key \
-    indistinguishability even if Stage 2 leaks the ephemeral password-related string in plaintext. \
-    Active sessions, Stage-2 computational password hiding, multi-session UC security, and QROM \
-    bounds remain open."

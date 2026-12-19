@@ -110,6 +110,13 @@ BADGES: tuple[tuple[str, str, str, str, str], ...] = (
         "tb-muted",
         "Checked concrete non-vacuity, boundary, or toy-fixture witnesses in CslibFrontierTests/.",
     ),
+    (
+        "foundations-only",
+        "Foundations only",
+        "○",
+        "tb-warn",
+        "Verified component primitives on main only; no standalone specification wire-format or protocol module yet.",
+    ),
 )
 
 _BADGE_BY_LOWER: dict[str, str] = {
@@ -132,7 +139,7 @@ def _md_cells(line: str) -> list[str]:
     cur: list[str] = []
     in_code = False
     escaped = False
-    for ch in line.strip().strip("|"):
+    for ch in line.strip().removeprefix("|").removesuffix("|"):
         if escaped:
             cur.append(ch)
             escaped = False
@@ -196,8 +203,12 @@ def _module_from_path(rel_path: str) -> str:
 
 
 def _slugify(body_key: str, spec_id: str, seen: set[str]) -> str:
-    base = _SLUG_RE.sub("-", f"{body_key}-{spec_id}".lower()).strip("-")
-    if not base:
+    spec_slug = _SLUG_RE.sub("-", spec_id.lower()).strip("-")
+    if spec_slug == body_key or spec_slug.startswith(f"{body_key}-"):
+        base = spec_slug
+    elif spec_slug:
+        base = _SLUG_RE.sub("-", f"{body_key}-{spec_slug}".lower()).strip("-")
+    else:
         base = f"{body_key}-standard"
     cand = base
     n = 2
@@ -295,6 +306,24 @@ def _resolve_decl_for_standard(
             m, fn = in_hint[0]
             return m, fn, _line_for(m, fn)
     return lib_meta.resolve_decl(ident, hint_modules=hint_full_mods, require_unique=True)
+
+
+def _parse_callout_note(text: str) -> str:
+    """Extract the first GitHub-style `> [!NOTE]` callout paragraph from a catalog document."""
+    lines = text.splitlines()
+    for i, raw in enumerate(lines):
+        if raw.strip().lower().startswith("> [!note]"):
+            parts: list[str] = []
+            for follow in lines[i + 1:]:
+                s = follow.strip()
+                if not s.startswith(">"):
+                    break
+                content = s[1:].strip()
+                if content:
+                    parts.append(content)
+            if parts:
+                return _clean_text(" ".join(parts))
+    return ""
 
 
 def available_catalogs(repo: Path) -> list[StandardCatalog]:
@@ -464,7 +493,7 @@ def build_payload(
     seen_ids: set[str] = set()
     all_entries: list[dict] = []
     bodies_meta: list[dict] = []
-    review_guide: list[dict] = []
+    review_guides: dict[str, list[dict]] = {}
 
     for cat in available_catalogs(repo):
         text = (repo / cat.path).read_text(encoding="utf-8", errors="replace")
@@ -475,15 +504,20 @@ def build_payload(
             source_path=cat.path,
             seen_ids=seen_ids,
         )
-        if not review_guide and guide:
-            review_guide = guide
+        if guide:
+            review_guides[cat.key] = guide
+        note = _parse_callout_note(text)
+        n_foundations = sum(1 for e in raw_entries if "Foundations only" in e["badges"])
         bodies_meta.append({
             "key": cat.key,
             "label": cat.label,
             "short_label": cat.short_label,
             "path": cat.path,
             "description": cat.description,
+            "note": note,
             "count": len(raw_entries),
+            "formalized": len(raw_entries) - n_foundations,
+            "foundations_only": n_foundations,
         })
         for e in raw_entries:
             hint_full_mods = [f"CslibFrontier.{m}" for m in e["modules"]]
@@ -549,23 +583,32 @@ def build_payload(
                 "assumptions_text": e["assumptions_text"],
                 "assumptions": ass_ids,
                 "badges": e["badges"],
+                "foundations_only": "Foundations only" in e["badges"],
                 "results": linked_res,
                 "source_path": e["source_path"],
                 "line": e["line"],
             })
 
+    formalized_entries = [e for e in all_entries if not e["foundations_only"]]
+    foundations_entries = [e for e in all_entries if e["foundations_only"]]
     by_body = Counter(e["body"] for e in all_entries)
     by_badge = Counter(b for e in all_entries for b in e["badges"])
+    formalized_by_badge = Counter(b for e in formalized_entries for b in e["badges"])
+    default_guide = next(iter(review_guides.values()), [])
     return {
         "schema_version": 1,
         "bodies": bodies_meta,
         "badges": [list(b) for b in BADGES],
         "counts": {
             "total": len(all_entries),
+            "formalized": len(formalized_entries),
+            "foundations_only": len(foundations_entries),
             "by_body": dict(by_body),
             "by_badge": dict(by_badge),
+            "formalized_by_badge": dict(formalized_by_badge),
         },
         "assumptions": used_assumptions,
         "standards": all_entries,
-        "review_guide": review_guide,
+        "review_guide": default_guide,
+        "review_guides": review_guides,
     }

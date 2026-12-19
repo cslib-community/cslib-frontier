@@ -11,8 +11,16 @@
   const BODIES = SP.bodies || [];
   const BADGE_DEFS = SP.badges || [];
   const ASSUMPTIONS = SP.assumptions || [];
-  const REVIEW_GUIDE = SP.review_guide || [];
+  const REVIEW_GUIDES = SP.review_guides || {};
+  const DEFAULT_GUIDE = SP.review_guide || [];
   const COUNTS = SP.counts || { total: ITEMS.length, by_body: {}, by_badge: {} };
+  const FORMALIZED_BADGES = COUNTS.formalized_by_badge || COUNTS.by_badge || {};
+  const FORMALIZED_COUNT = COUNTS.formalized != null
+    ? COUNTS.formalized
+    : ITEMS.filter((s) => !s.foundations_only).length;
+  const FOUNDATIONS_COUNT = COUNTS.foundations_only != null
+    ? COUNTS.foundations_only
+    : ITEMS.length - FORMALIZED_COUNT;
 
   const byId = new Map(ITEMS.map((s, i) => [s.id, i]));
   const bodyByKey = new Map(BODIES.map((b) => [b.key, b]));
@@ -67,31 +75,34 @@
   const tilesEl = document.getElementById("tiles");
   if (tilesEl) {
     const byBody = COUNTS.by_body || {};
-    const byBadge = COUNTS.by_badge || {};
     const tileSpecs = [
       {
-        label: "Cataloged standards",
-        value: ITEMS.length,
-        note: `${BODIES.length} standards bodies synced from results/standards-*.md`,
+        label: "Formalized standards",
+        value: FORMALIZED_COUNT,
+        note: FOUNDATIONS_COUNT
+          ? `+ ${int(FOUNDATIONS_COUNT)} foundations-only · synced from results/standards-*.md`
+          : `${BODIES.length} standards bodies synced from results/standards-*.md`,
         action: () => { state.body = ""; state.badge = ""; syncControls(); render(true); },
       },
       ...BODIES.map((b) => ({
         label: b.label,
         value: byBody[b.key] || b.count || 0,
-        note: b.path,
+        note: b.foundations_only && b.foundations_only === b.count
+          ? `${b.path} (foundations only)`
+          : b.path,
         dot: BODY_COLOR[b.key],
         action: () => { state.body = state.body === b.key ? "" : b.key; syncControls(); render(true); },
       })),
       {
         label: "With test vectors",
-        value: byBadge["Test Vectors"] || 0,
+        value: FORMALIZED_BADGES["Test Vectors"] || 0,
         note: "official NIST / RFC / Round-3 KAT checks",
         action: () => { state.badge = state.badge === "Test Vectors" ? "" : "Test Vectors"; syncControls(); render(true); },
       },
       {
         label: "With security proofs",
-        value: byBadge["Security Proof"] || 0,
-        note: `${int(byBadge["Asymptotic PPT"] || 0)} asymptotic PPT · ${int(byBadge["UC"] || 0)} UC`,
+        value: FORMALIZED_BADGES["Security Proof"] || 0,
+        note: `${int(FORMALIZED_BADGES["Asymptotic PPT"] || 0)} asymptotic PPT · ${int(FORMALIZED_BADGES["UC"] || 0)} UC`,
         action: () => { state.badge = state.badge === "Security Proof" ? "" : "Security Proof"; syncControls(); render(true); },
       },
     ];
@@ -230,11 +241,19 @@
     if (!idx.length) {
       listEl.innerHTML = `<p class="empty" style="padding:14px">No standards match the current filters.</p>`;
     } else {
-      listEl.innerHTML =
+      const activeBodyMeta = state.body ? bodyByKey.get(state.body) : null;
+      const bodyBanner = activeBodyMeta && activeBodyMeta.note
+        ? `<div class="std-note" role="note">${esc(activeBodyMeta.note)}</div>`
+        : "";
+      listEl.innerHTML = bodyBanner +
         `<table><thead><tr><th scope="col">Standard &amp; primitive</th><th scope="col" class="r">Modules</th></tr></thead><tbody>` +
         idx.map((i) => {
           const s = ITEMS[i];
-          const bHtml = (s.badges || []).slice(0, 5).map((b) => renderBadge(b, true)).join("");
+          const allBadges = s.badges || [];
+          const overflow = allBadges.length > 5
+            ? `<span class="tbadge tb-muted tbadge-sm" data-tip="${esc(allBadges.slice(5).join(", "))}">+${int(allBadges.length - 5)}</span>`
+            : "";
+          const bHtml = allBadges.slice(0, 5).map((b) => renderBadge(b, true)).join("") + overflow;
           const bodyInfo = bodyByKey.get(s.body);
           const bodyShort = bodyInfo ? (bodyInfo.short_label || bodyInfo.label) : s.body_label;
           return `<tr data-i="${i}" aria-selected="${state.sel === i}">` +
@@ -247,6 +266,7 @@
         tr.onclick = () => select(+tr.dataset.i, true);
       });
     }
+    renderReviewGuide();
     if (updateUrl) pushHash();
   }
 
@@ -260,6 +280,14 @@
     html += `<p class="small" style="margin:0 0 8px;max-width:78ch">${esc(s.title)}</p>`;
     if (s.coverage) {
       html += `<p class="small muted" style="margin:0 0 8px">Coverage: ${esc(s.coverage)}</p>`;
+    }
+
+    if (s.foundations_only) {
+      const bMeta = bodyByKey.get(s.body);
+      const noteMsg = (bMeta && bMeta.note)
+        ? bMeta.note
+        : "Foundations only: verified component primitives on main; standalone specification layer remains open.";
+      html += `<div class="std-note" role="note"><b>Foundations only:</b> ${esc(noteMsg)}</div>`;
     }
 
     // 1. Assurance badges
@@ -364,15 +392,49 @@
     if (window.innerWidth <= 900) detailEl.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  // ---- Collapsible Spec-Author Review Guide -------------------------------------------------
-  if (guideEl && REVIEW_GUIDE.length) {
+  // ---- Collapsible Spec-Author Review Guide (per-body, switches with filter) ----------------
+  function renderReviewGuide() {
+    if (!guideEl) return;
+    const guideEntries = Object.entries(REVIEW_GUIDES).filter(([, steps]) => steps && steps.length);
+    if (!guideEntries.length && !DEFAULT_GUIDE.length) {
+      guideEl.innerHTML = "";
+      return;
+    }
+    const wasOpen = Boolean(guideEl.querySelector("details[open]"));
+    const openAttr = wasOpen ? " open" : "";
+    if (state.body && REVIEW_GUIDES[state.body] && REVIEW_GUIDES[state.body].length) {
+      const bMeta = bodyByKey.get(state.body);
+      const bLbl = bMeta ? bMeta.label : state.body;
+      const steps = REVIEW_GUIDES[state.body];
+      guideEl.innerHTML =
+        `<details class="card std-guide"${openAttr}>` +
+        `<summary><b>Spec-Author Review Guide — ${esc(bLbl)}</b> (${int(steps.length)} steps)</summary>` +
+        `<ol class="std-guide-list">` +
+        steps.map((step) => `<li><b>${esc(step.title)}:</b> ${esc(step.detail)}</li>`).join("") +
+        `</ol></details>`;
+      return;
+    }
+    if (guideEntries.length > 1) {
+      const sections = guideEntries.map(([bKey, steps]) => {
+        const bMeta = bodyByKey.get(bKey);
+        const bLbl = bMeta ? bMeta.label : bKey;
+        return `<div class="std-guide-body"><h4>${bodyDot(bKey)}${esc(bLbl)}</h4>` +
+          `<ol class="std-guide-list">` +
+          steps.map((step) => `<li><b>${esc(step.title)}:</b> ${esc(step.detail)}</li>`).join("") +
+          `</ol></div>`;
+      }).join("");
+      guideEl.innerHTML =
+        `<details class="card std-guide"${openAttr}>` +
+        `<summary><b>Spec-Author Review Guides</b> — how to audit formalized standards across all ${int(guideEntries.length)} bodies</summary>` +
+        sections + `</details>`;
+      return;
+    }
+    const steps = guideEntries.length ? guideEntries[0][1] : DEFAULT_GUIDE;
     guideEl.innerHTML =
-      `<details class="card std-guide">` +
-      `<summary><b>Spec-Author Review Guide</b> — how to audit a formalized cryptographic standard in cslib-frontier (${int(REVIEW_GUIDE.length)} steps)</summary>` +
+      `<details class="card std-guide"${openAttr}>` +
+      `<summary><b>Spec-Author Review Guide</b> — how to audit a formalized cryptographic standard in cslib-frontier (${int(steps.length)} steps)</summary>` +
       `<ol class="std-guide-list">` +
-      REVIEW_GUIDE.map((step) =>
-        `<li><b>${esc(step.title)}:</b> ${esc(step.detail)}</li>`
-      ).join("") +
+      steps.map((step) => `<li><b>${esc(step.title)}:</b> ${esc(step.detail)}</li>`).join("") +
       `</ol></details>`;
   }
 
@@ -386,17 +448,25 @@
     state.badge = badgeBySlug.get(rawBadge) || (badgeMeta.has(rawBadge) ? rawBadge : "");
     state.sort = h.sort && sortOpts.some(([v]) => v === h.sort) ? h.sort : "catalog";
     syncControls();
-    render(false);
     if (h.s && byId.has(h.s)) {
       const idx = byId.get(h.s);
+      render(false);
       if (initial || idx !== state.sel) select(idx, false);
     } else if (initial) {
+      render(false);
       if (!ITEMS.length) {
         detailEl.innerHTML = `<p class="empty">No standards catalogs (<code>results/standards-*.md</code>) were present in this build.</p>`;
       } else {
         const firstRow = listEl.querySelector("tbody tr[data-i]");
         if (firstRow) select(+firstRow.dataset.i, false);
       }
+    } else {
+      state.sel = null;
+      render(false);
+      const firstRow = listEl.querySelector("tbody tr[data-i]");
+      detailEl.innerHTML = firstRow
+        ? `<p class="empty">Select a standard from the list to inspect its Lean modules, declarations, test vectors, and hardness assumptions.</p>`
+        : `<p class="empty">No standards match the current filters.</p>`;
     }
   }
 

@@ -305,9 +305,12 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
     }
     textbooks = sd.textbooks(H, audit_rows, results, audit_daily, chapter_titles, ctx=ctx)
     standards_data = sd.standards(H, results, ctx=ctx)
-    headline["standards"] = standards_data["counts"]["total"]
-    headline["standards_test_vectors"] = standards_data["counts"]["by_badge"].get("Test Vectors", 0)
-    headline["standards_security_proofs"] = standards_data["counts"]["by_badge"].get("Security Proof", 0)
+    std_counts = standards_data["counts"]
+    std_f_badges = std_counts.get("formalized_by_badge") or std_counts["by_badge"]
+    headline["standards"] = std_counts.get("formalized", std_counts["total"])
+    headline["standards_foundations"] = std_counts.get("foundations_only", 0)
+    headline["standards_test_vectors"] = std_f_badges.get("Test Vectors", 0)
+    headline["standards_security_proofs"] = std_f_badges.get("Security Proof", 0)
     payloads = {
         "index": {
             "daily": daily,

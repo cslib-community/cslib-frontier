@@ -1804,7 +1804,20 @@ class StandardsExplorerTests(unittest.TestCase):
                 "# NIST Standards\n\n"
                 "| Standard & Pinned Spec | Primitive & Coverage | Formalized Modules & Key Declarations | Test Vectors / Witnesses | Security Game & Reduction | Hardness Assumptions | Badges |\n"
                 "|---|---|---|---|---|---|---|\n"
-                "| **NIST FIPS 203** — ML-KEM (https://doi.org/10.6028/NIST.FIPS.203) | KEM · K-PKE & FO | [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/Spec.lean) (`oprf_correct`) | — | IND-CPA | — | Security Proof, QROM |\n",
+                "| **NIST FIPS 203** — ML-KEM (https://doi.org/10.6028/NIST.FIPS.203) | KEM · K-PKE & FO | [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/Spec.lean) (`oprf_correct`) | — | IND-CPA | — | Security Proof, QROM |\n\n"
+                "## Spec-Author Review Guide\n\n"
+                "1. **NIST check:** Check FIPS parameters.\n",
+                encoding="utf-8",
+            )
+            (repo / "results/standards-c2sp.md").write_text(
+                "# C2SP Specifications\n\n"
+                "> [!NOTE]\n"
+                "> **Honest status:** Component primitives only; standalone spec wire formats remain open.\n\n"
+                "| Standard & Pinned Spec | Primitive & Coverage | Formalized Modules & Key Declarations | Test Vectors / Witnesses | Security Game & Reduction | Hardness Assumptions | Badges |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| **c2sp.org/age** — File Encryption Foundations (https://c2sp.org/age) | File Encryption Foundations · Component primitives | [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/Spec.lean) (`oprf_correct`) | — | Component foundation only | — | Foundations only, Concrete Witnesses |\n\n"
+                "## Spec-Author Review Guide\n\n"
+                "1. **C2SP check:** Confirm wire framing is not fabricated.\n",
                 encoding="utf-8",
             )
             (repo / "CslibFrontierResults/Entries/OPRF.lean").write_text(
@@ -1851,17 +1864,29 @@ class StandardsExplorerTests(unittest.TestCase):
             )
             idx_p = load_payload("index.html")
             self.assertEqual(idx_p["headline"]["standards"], 2)
+            self.assertEqual(idx_p["headline"]["standards_foundations"], 1)
             self.assertEqual(idx_p["headline"]["standards_test_vectors"], 1)
             self.assertEqual(idx_p["headline"]["standards_security_proofs"], 2)
 
             std_p = load_payload("standards.html")["standards"]
             self.assertEqual(std_p["schema_version"], 1)
-            self.assertEqual(std_p["counts"]["total"], 2)
-            self.assertEqual(std_p["counts"]["by_body"], {"ietf-cfrg": 1, "nist": 1})
+            self.assertEqual(std_p["counts"]["total"], 3)
+            self.assertEqual(std_p["counts"]["formalized"], 2)
+            self.assertEqual(std_p["counts"]["foundations_only"], 1)
+            self.assertEqual(std_p["counts"]["by_body"], {"ietf-cfrg": 1, "nist": 1, "c2sp": 1})
             self.assertEqual(len(std_p["review_guide"]), 2)
             self.assertEqual(std_p["review_guide"][0]["title"], "Pinned spec & test vectors")
+            self.assertEqual(set(std_p["review_guides"]), {"ietf-cfrg", "nist", "c2sp"})
+            self.assertEqual(std_p["review_guides"]["nist"][0]["title"], "NIST check")
+            self.assertEqual(std_p["review_guides"]["c2sp"][0]["title"], "C2SP check")
+            c2sp_body = next(b for b in std_p["bodies"] if b["key"] == "c2sp")
+            self.assertIn("Component primitives only", c2sp_body["note"])
 
             by_id = {s["id"]: s for s in std_p["standards"]}
+            self.assertIn("nist-fips-203", by_id)
+            self.assertIn("c2sp-org-age", by_id)
+            self.assertTrue(by_id["c2sp-org-age"]["foundations_only"])
+            self.assertFalse(by_id["nist-fips-203"]["foundations_only"])
             oprf = by_id["ietf-cfrg-rfc-9497"]
             self.assertEqual(oprf["spec_urls"], ["https://www.rfc-editor.org/rfc/rfc9497"])
             self.assertEqual(oprf["primitive"], "OPRF")
@@ -1931,10 +1956,12 @@ class StandardsExplorerTests(unittest.TestCase):
             lib = rm.LibraryIndex(repo, lib_paths)
             payload = standards.build_payload(repo, ctx={"lib": lib, "assumptions": []})
             by_id = {s["id"]: s for s in payload["standards"]}
-            drbg_decl = by_id["nist-nist-sp-800-90a"]["decls"][0]
+            drbg_decl = by_id["nist-sp-800-90a"]["decls"][0]
             self.assertEqual(drbg_decl[:3], ["State", "CslibFrontier.Crypto.DRBG.Basic", "Cslib.CtrDrbg.State"])
-            aes_sbox = by_id["nist-nist-fips-197"]["decls"][0]
+            aes_sbox = by_id["nist-fips-197"]["decls"][0]
             self.assertEqual(aes_sbox[:3], ["sbox", "CslibFrontier.Crypto.AES.SBox", "Cslib.Crypto.AES.sbox"])
+            # Trailing empty Markdown table cells are preserved (removeprefix/removesuffix).
+            self.assertEqual(standards._md_cells("| a ||"), ["a", ""])
 
     def test_repository_standards_catalogs_are_valid(self):
         import repo_meta as rm
@@ -1943,17 +1970,37 @@ class StandardsExplorerTests(unittest.TestCase):
         repo = Path(__file__).resolve().parents[2]
         raw_payload = standards.build_payload(repo)
         self.assertGreaterEqual(raw_payload["counts"]["total"], 25)
+        self.assertEqual(raw_payload["counts"]["formalized"], 28)
+        self.assertEqual(raw_payload["counts"]["foundations_only"], 4)
         self.assertEqual(
             {b["key"] for b in raw_payload["bodies"]},
             {"ietf-cfrg", "nist", "c2sp"},
         )
-        self.assertGreaterEqual(len(raw_payload["review_guide"]), 5)
+        # All three per-body Spec-Author Review Guides are preserved and non-empty.
+        self.assertEqual(set(raw_payload["review_guides"]), {"ietf-cfrg", "nist", "c2sp"})
+        for bkey, steps in raw_payload["review_guides"].items():
+            self.assertGreaterEqual(len(steps), 5, f"review guide too short for {bkey}")
+        c2sp_body = next(b for b in raw_payload["bodies"] if b["key"] == "c2sp")
+        self.assertIn("Honest status on main", c2sp_body["note"])
 
         referenced_paths: set[str] = set()
         for s in raw_payload["standards"]:
             self.assertTrue(s["spec_id"], s)
             self.assertTrue(s["title"], s)
             self.assertTrue(s["badges"], s)
+            self.assertFalse(
+                s["id"].startswith(f"{s['body']}-{s['body']}-"),
+                f"double-prefixed slug: {s['id']}",
+            )
+            if s["body"] == "c2sp":
+                self.assertTrue(s["foundations_only"], s["id"])
+                for disallowed in ("Security Proof", "Asymptotic PPT", "Test Vectors"):
+                    self.assertNotIn(disallowed, s["badges"], s["id"])
+            if "pqpake" in s["id"]:
+                self.assertNotIn("Asymptotic PPT", s["badges"], s["id"])
+            if s["id"] == "nist-fips-180-4":
+                self.assertNotIn("Security Proof", s["badges"], s["id"])
+                self.assertNotIn("Asymptotic PPT", s["badges"], s["id"])
             for mod in s["modules"]:
                 rel = Path("CslibFrontier") / (mod.replace(".", "/") + ".lean")
                 self.assertTrue((repo / rel).is_file(), f"{s['id']}: missing {rel}")
