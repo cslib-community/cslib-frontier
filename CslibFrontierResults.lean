@@ -462,6 +462,7 @@ import CslibFrontierResults.Entries.FoldedWronskianRankCondenser
 import CslibFrontierResults.Entries.SamplableNotComputable
 import CslibFrontierResults.Entries.MarkovChainConductance
 import CslibFrontierResults.Entries.ToeplitzHausdorff
+import CslibFrontierResults.Entries.CryptoAtlasMPC
 import CslibFrontierResults.Entries.DHKEM
 import CslibFrontierResults.Entries.PictureRecognizableEMSO
 import CslibFrontierResults.Entries.BrzozowskiMinimization
