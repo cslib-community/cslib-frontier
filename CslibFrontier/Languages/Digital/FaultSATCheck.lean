@@ -7,11 +7,11 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.List.SortBy
 public import CslibFrontier.Languages.Digital.FaultSAT
 public import CslibFrontier.Languages.Digital.Lanes
 public import CslibFrontier.Logics.Propositional.CNF.LRATSegment
 import CslibFrontier.Foundations.Data.List.OfFnGetD
-import Mathlib.Data.List.GetD
 
 /-!
 # Fault certificates on large netlists
@@ -21,7 +21,7 @@ whole formula `Cslib.Digital.Netlist.faultCNF`, which the kernel builds from the
 signal and cycle it reads the gate and the flip-flop input with `List.getD`, filters the whole list
 of allowed faults, and the silence clauses evaluate the fault-free run through the step map's
 functions. On a netlist of thousands of signals the kernel runs out of memory building it. This
-module checks certificates against a part of the formula instead, built in time linear in its size.
+module checks certificates against a part of the formula instead, built by lookup.
 
 **Parts.** A part (`Cslib.Digital.Netlist.FaultCNFPart`), chosen by an untrusted generator, names
 the nodes `(t, j)` (signal `j` at cycle `t`) whose clauses it keeps, and how many allowed faults,
@@ -35,16 +35,18 @@ certificate for a part proves detection
 nodes in the cone of the observed signals and the alert over the window, and orders the allowed
 faults so that those at these nodes come first.
 
-**Linear construction.** The clauses of each node are built as `Cslib.Digital.Netlist.nodeClauses`
-writes them (`Cslib.Digital.Netlist.nodeClausesFast_eq`), with
+**Construction by lookup.** The clauses of each node are built as
+`Cslib.Digital.Netlist.nodeClauses` writes them (`Cslib.Digital.Netlist.nodeClausesFast_eq`), with
 
-* the gates and the flip-flop inputs read from tables by position, and the allowed faults at a
-  signal and cycle from a table keyed by both (`Cslib.Digital.Buckets`: the entries sorted into
-  the leaves of a perfect binary tree by bits of their keys, so that a lookup follows the bits of
-  the key, and filters the entries of one leaf);
+* the gates and the flip-flop inputs read by position from `List.IndexTree`s, and the allowed
+  faults at a signal and cycle from a table keyed by both (`Cslib.Digital.Buckets`: the entries
+  sorted into the leaves of a perfect binary tree by bits of their keys, so that a lookup follows
+  the bits of the key, and filters the entries of one leaf);
 * the inputs, the initial state and the fault-free values in the silence clauses read from bits of
   numbers: the fault-free run simulated in one lane of `Cslib.Digital.Netlist.stepLanes`
   (`Cslib.Digital.Netlist.testBit_valueBits`).
+
+No bound on the cost of the construction is proved here.
 
 **Certificates in segments.** One certificate checked in one declaration is bounded by the
 kernel's memory, which grows with the work of the whole check. A certificate can instead be checked
@@ -79,7 +81,7 @@ open Cslib.Logic.PL
 /-- **Buckets**: the entries of a list sorted into the leaves of a perfect binary tree by bits of a
 key, so that the entries with a given key are found by following the bits of the key down the
 tree, in as many steps as the tree is deep. -/
-inductive Buckets (β : Type) where
+inductive Buckets (β : Type*) where
   /-- A bucket: the entries whose keys have the bits of the path to it. -/
   | leaf (entries : List β)
   /-- The entries whose key has the bit `0`, and those with the bit `1`, at this depth. -/
@@ -87,7 +89,7 @@ inductive Buckets (β : Type) where
 
 namespace Buckets
 
-variable {β : Type}
+variable {β : Type*}
 
 /-- Sort the entries `l` by the bits `s`, `s + 1`, …, `s + d - 1` of their keys, keeping their
 order in each bucket. -/
@@ -114,42 +116,13 @@ theorem get_build (key : β → ℕ) (k : ℕ) : ∀ (d s : ℕ) (l : List β),
 /-- **Exact lookup**: filtering the bucket of `k` by a test that implies the key `k` gives the
 entries of the whole list that pass the test. -/
 theorem filter_get_build (key : β → ℕ) (k d : ℕ) (l : List β) {p : β → Bool}
-    (hp : ∀ b, p b = true → key b = k) :
+    (hp : ∀ b ∈ l, p b = true → key b = k) :
     ((build key d 0 l).get 0 k).filter p = l.filter p := by
   rw [get_build, List.filter_filter]
-  congr 1
-  funext b
+  refine List.filter_congr fun b hb => ?_
   cases h : p b
   · rfl
-  · simp [hp b h]
-
-/-- The entries of `l` with their positions, sorted by position. -/
-def ofList (d : ℕ) (l : List β) : Buckets (β × ℕ) := build Prod.snd d 0 l.zipIdx
-
-/-- The entry at position `i` of a table of positions. -/
-def nth (B : Buckets (β × ℕ)) (i : ℕ) : Option β :=
-  (((B.get 0 i).filter (·.2 == i)).head?).map Prod.fst
-
-private theorem head?_filter_zipIdx (i : ℕ) : ∀ (l : List β) (n : ℕ),
-    (((l.zipIdx n).filter (·.2 == i)).head?).map Prod.fst = if n ≤ i then l[i - n]? else none
-  | [], n => by simp
-  | b :: l, n => by
-    have ih := head?_filter_zipIdx i l (n + 1)
-    rw [List.zipIdx_cons, List.filter_cons]
-    by_cases h : n = i
-    · subst h
-      simp
-    · simp only [beq_iff_eq, h, ↓reduceIte, ih]
-      by_cases h' : n ≤ i
-      · obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_lt (lt_of_le_of_ne h' h)
-        simp only [show n + m + 1 - n = m + 1 by omega, show n + 1 ≤ n + m + 1 by omega, h',
-          ↓reduceIte, Nat.add_sub_add_right, List.getElem?_cons_succ, Nat.add_sub_cancel_left]
-      · simp [h', show ¬n + 1 ≤ i by omega]
-
-/-- **The entry at a position** of the table of a list is the list's entry there. -/
-theorem nth_ofList (d : ℕ) (l : List β) (i : ℕ) : (ofList d l).nth i = l[i]? := by
-  rw [nth, ofList, filter_get_build _ _ _ _ fun b hb => by simpa using hb, head?_filter_zipIdx]
-  simp
+  · simp [hp b hb h]
 
 end Buckets
 
@@ -205,36 +178,25 @@ end Lanes
 variable (N : Netlist) (P : FaultSpec) (us : ℕ → BitString N.inputs) (x : BitString N.regs)
   (k : ℕ)
 
-/-- The depth of the tables of a list of `n` entries: about one entry per bucket. -/
-def tableDepth (n : ℕ) : ℕ := n.log2
-
 /-- The table of the gates, by position. -/
-def gateTable : Buckets ((Op × List ℕ) × ℕ) := Buckets.ofList (tableDepth N.gates.length) N.gates
+def gateTable : List.IndexTree (Op × List ℕ) := .ofList N.gates
 
 /-- The table of the flip-flop inputs, by position. -/
-def nextTable : Buckets (ℕ × ℕ) := Buckets.ofList (tableDepth N.next.length) N.next
+def nextTable : List.IndexTree ℕ := .ofList N.next
 
 /-- The key of signal `j` at cycle `t` in the table of allowed faults. -/
 def faultKey (t j : ℕ) : ℕ := j + t * N.signalCount
 
 /-- The table of the allowed faults with their indices, by signal and cycle. -/
 def faultTable : Buckets (Fault × ℕ) :=
-  Buckets.build (fun p => N.faultKey p.1.cycle p.1.loc) (tableDepth P.allowed.length) 0
-    P.allowed.zipIdx
+  Buckets.build (fun p => N.faultKey p.1.cycle p.1.loc) P.allowed.length.log2 0 P.allowed.zipIdx
 
 /-- **The node of signal `j` at cycle `t`, by lookup**: `Cslib.Digital.Netlist.node` with the
 inputs and the initial state read from their packed bits, and the flip-flop inputs and the gates
 from their tables. -/
 def nodeFast (t j : ℕ) : List ℕ × (List Bool → Bool) :=
-  if j < N.inputs then ([], fun _ => (packBits (us t)).testBit j)
-  else if j < N.inputs + N.regs then
-    if t = 0 then ([], fun _ => (packBits x).testBit (j - N.inputs))
-    else ([N.lit P (t - 1) ((N.nextTable.nth (j - N.inputs)).getD 0)], fun bs => bs.getD 0 false)
-  else
-    let g := (N.gateTable.nth (j - (N.inputs + N.regs))).getD (.not, [])
-    ((List.finRange (signature.Arity g.1)).map fun a =>
-        g.2[a.val]?.elim 0 fun w => if w < j then N.sigVar P t w else 0,
-      fun bs => interpretation g.1 fun a => bs.getD a false)
+  N.nodeWith P t j (packBits (us t)).testBit (packBits x).testBit
+    (fun i => (N.nextTable.get? i).getD 0) (fun i => (N.gateTable.get? i).getD (.not, []))
 
 /-- The clauses of signal `j` at cycle `t`, by lookup. -/
 def nodeClausesFast (t j : ℕ) : CNF ℕ :=
@@ -243,27 +205,7 @@ def nodeClausesFast (t j : ℕ) : CNF ℕ :=
 
 /-- The silence clauses, with the fault-free values read from the packed run. -/
 def silenceClausesFast : CNF ℕ :=
-  (List.range P.horizon).map (fun t => (1 + t, true)) ::
-    (List.range P.horizon).flatMap fun t =>
-      ((1 + t, false) :: P.obs.map fun j => (N.lit P t j, !(N.valueBits us x t).testBit j)) ::
-        (List.range (t + 1)).map fun s => [(1 + t, false), (N.lit P s P.alert, false)]
-
-/-- The counter clauses of `Cslib.Digital.Netlist.counterClauses` that read the first `m` allowed
-faults. -/
-def counterClausesUpTo (m : ℕ) : CNF ℕ :=
-  (List.range k).map (fun c => [(N.cntVar P k 0 c, false)]) ++
-    (List.range m).flatMap fun i =>
-      ((1 + P.horizon + i, false) ::
-          (match k with | 0 => [] | k' + 1 => [(N.cntVar P k i k', false)])) ::
-        (List.range k).flatMap fun c =>
-          [[(N.cntVar P k i c, false), (N.cntVar P k (i + 1) c, true)],
-            (1 + P.horizon + i, false) ::
-              ((match c with | 0 => [] | c' + 1 => [(N.cntVar P k i c', false)]) ++
-                [(N.cntVar P k (i + 1) c, true)])]
-
-/-- The counter clauses read every allowed fault. -/
-theorem counterClauses_eq_upTo : N.counterClauses P k = N.counterClausesUpTo P k P.allowed.length :=
-  rfl
+  N.silenceClausesWith P fun t j => (N.valueBits us x t).testBit j
 
 /-- **A part of the fault formula**, chosen by an untrusted generator: the nodes `(t, j)` (signal
 `j` at cycle `t`) whose clauses it keeps, and the number of allowed faults, from the first, that its
@@ -293,24 +235,26 @@ variable {N P us x k}
 
 /-- The node by lookup is the node. -/
 theorem nodeFast_eq {t j : ℕ} : N.nodeFast P us x t j = N.node P us x t j := by
-  unfold nodeFast node
+  unfold nodeFast node nodeWith
+  beta_reduce
   by_cases h1 : j < N.inputs
   · simp only [h1, ↓reduceIte, List.getD_ofFn_eq_dite]
     exact congrArg _ (funext fun _ => testBit_packBits (us t) ⟨j, h1⟩)
   by_cases h2 : j < N.inputs + N.regs
-  · simp only [h1, h2, ↓reduceIte, nextTable, Buckets.nth_ofList, ← List.getD_eq_getElem?_getD,
-      List.getD_ofFn_eq_dite, show j - N.inputs < N.regs by omega, dite_true]
+  · simp only [h1, h2, ↓reduceIte, nextTable, List.IndexTree.get?_ofList,
+      ← List.getD_eq_getElem?_getD, List.getD_ofFn_eq_dite, show j - N.inputs < N.regs by omega,
+      dite_true]
     split_ifs
     · exact congrArg _ (funext fun _ => testBit_packBits x ⟨j - N.inputs, by omega⟩)
     · rfl
-  · simp only [h1, h2, ↓reduceIte, gateTable]
-    rw [Buckets.nth_ofList, ← List.getD_eq_getElem?_getD]
+  · simp only [h1, h2, ↓reduceIte, gateTable, List.IndexTree.get?_ofList,
+      ← List.getD_eq_getElem?_getD]
 
 /-- **The clauses of a node by lookup** are its clauses. -/
 theorem nodeClausesFast_eq (t j : ℕ) :
     N.nodeClausesFast P us x t j = N.nodeClauses P us x t j := by
   rw [nodeClausesFast, nodeClauses, nodeFast_eq, faultTable,
-    Buckets.filter_get_build _ _ _ _ fun p hp => ?_]
+    Buckets.filter_get_build _ _ _ _ fun p _ hp => ?_]
   simp only [Bool.and_eq_true, beq_iff_eq] at hp
   rw [faultKey, faultKey, hp.1, hp.2]
 
@@ -321,8 +265,8 @@ theorem silenceClausesFast_eq : N.silenceClausesFast P us x = N.silenceClauses P
 /-- The counter clauses of at most the allowed faults are counter clauses. -/
 theorem mem_counterClauses_of_mem_upTo {m : ℕ} (hm : m ≤ P.allowed.length) {c : Clause ℕ}
     (hc : c ∈ N.counterClausesUpTo P k m) : c ∈ N.counterClauses P k := by
-  rw [counterClauses_eq_upTo]
-  simp only [counterClausesUpTo, List.mem_append, List.mem_flatMap, List.mem_range] at hc ⊢
+  simp only [counterClauses, counterClausesUpTo, List.mem_append, List.mem_flatMap,
+    List.mem_range] at hc ⊢
   rcases hc with hc | ⟨i, hi, hc⟩
   · exact .inl hc
   · exact .inr ⟨i, by omega, hc⟩

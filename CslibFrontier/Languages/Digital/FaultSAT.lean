@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Languages.Digital.Fault
 public import CslibFrontier.Logics.Propositional.CNF.LRATKernel
 import CslibFrontier.Foundations.Data.List.GetD
@@ -42,7 +43,7 @@ of operand variables and a Boolean function of their values, which give its valu
 faults. An input or the state at cycle `0` has no operands and a constant value; a flip-flop at
 cycle `t + 1` reads its input `D` at cycle `t`; a gate reads its operands at cycle `t`, an operand
 numbered at or above the gate's own number, or missing, being the false variable `0`, as in the
-netlist's semantics. For each row `α` of the operands' values (`Cslib.Digital.Netlist.rows`), the
+netlist's semantics. For each row `α` of the operands' values (`Cslib.BitString.enumList`), the
 clauses say: if the operands have the values `α`, then either a fault at `(j, t)` is selected and
 the faulty value is its effect applied to the value at `α`, or none is and the faulty value is the
 value at `α`. The silence clauses say that the corruption is observed at some cycle `t` and that
@@ -93,11 +94,6 @@ private theorem Fault.tamper_eq_first (F : List Fault) (t j : ℕ) (v : Bool) :
 
 namespace Netlist
 
-/-- Every list of `n` Booleans. -/
-def rows : ℕ → List (List Bool)
-  | 0 => [[]]
-  | n + 1 => (rows n).flatMap fun r => [false :: r, true :: r]
-
 /-- The clause that the variables `ops` do not have the values `α`. -/
 def mismatch (ops : List ℕ) (α : List Bool) : Clause ℕ := List.zipWith (fun v b => (v, !b)) ops α
 
@@ -115,25 +111,32 @@ def lit (t j : ℕ) : ℕ := if j < N.signalCount then N.sigVar P t j else 0
 def cntVar (i c : ℕ) : ℕ :=
   1 + P.horizon + P.allowed.length + P.horizon * N.signalCount + (c + i * k)
 
-/-- **The node of signal `j` at cycle `t`**: its operand variables, and its value before the
-faults as a function of their values. -/
-def node (t j : ℕ) : List ℕ × (List Bool → Bool) :=
-  if j < N.inputs then ([], fun _ => (List.ofFn (us t)).getD j false)
+/-- The node of signal `j` at cycle `t`, with the input bits at cycle `t`, the initial state, the
+flip-flop inputs and the gates read at their positions by `inp`, `init`, `nxt` and `gate`. -/
+def nodeWith (t j : ℕ) (inp init : ℕ → Bool) (nxt : ℕ → ℕ) (gate : ℕ → Op × List ℕ) :
+    List ℕ × (List Bool → Bool) :=
+  if j < N.inputs then ([], fun _ => inp j)
   else if j < N.inputs + N.regs then
-    if t = 0 then ([], fun _ => (List.ofFn x).getD (j - N.inputs) false)
-    else ([N.lit P (t - 1) (N.next.getD (j - N.inputs) 0)], fun bs => bs.getD 0 false)
+    if t = 0 then ([], fun _ => init (j - N.inputs))
+    else ([N.lit P (t - 1) (nxt (j - N.inputs))], fun bs => bs.getD 0 false)
   else
-    let g := N.gates.getD (j - (N.inputs + N.regs)) (.not, [])
+    let g := gate (j - (N.inputs + N.regs))
     ((List.finRange (signature.Arity g.1)).map fun a =>
         g.2[a.val]?.elim 0 fun w => if w < j then N.sigVar P t w else 0,
       fun bs => interpretation g.1 fun a => bs.getD a false)
+
+/-- **The node of signal `j` at cycle `t`**: its operand variables, and its value before the
+faults as a function of their values. -/
+def node (t j : ℕ) : List ℕ × (List Bool → Bool) :=
+  N.nodeWith P t j (fun i => (List.ofFn (us t)).getD i false) (fun i => (List.ofFn x).getD i false)
+    (fun i => N.next.getD i 0) (fun i => N.gates.getD i (.not, []))
 
 /-- The clauses of signal `j` at cycle `t` with the node `n` and the allowed faults `G` there,
 with their indices: for each row of the operands' values, the faulty value is the value at the row,
 changed by the selected fault of `G`, if any. -/
 def nodeClausesWith (t j : ℕ) (n : List ℕ × (List Bool → Bool)) (G : List (Fault × ℕ)) :
     CNF ℕ :=
-  (rows n.1.length).flatMap fun α =>
+  (BitString.enumList n.1.length).flatMap fun α =>
     (mismatch n.1 α ++ G.map (fun p => (1 + P.horizon + p.2, true)) ++
         [(N.sigVar P t j, n.2 α)]) ::
       G.map fun p => mismatch n.1 α ++
@@ -145,18 +148,21 @@ def nodeClauses (t j : ℕ) : CNF ℕ :=
   N.nodeClausesWith P t j (N.node P us x t j)
     (P.allowed.zipIdx.filter fun p => p.1.loc == j && p.1.cycle == t)
 
-/-- The silence clauses: an observed signal differs from its fault-free value at the chosen cycle,
-and the alert is not raised at that cycle or before. -/
-def silenceClauses : CNF ℕ :=
+/-- The silence clauses with the fault-free value of signal `j` at cycle `t` read as `val t j`. -/
+def silenceClausesWith (val : ℕ → ℕ → Bool) : CNF ℕ :=
   (List.range P.horizon).map (fun t => (1 + t, true)) ::
     (List.range P.horizon).flatMap fun t =>
-      ((1 + t, false) :: P.obs.map fun j => (N.lit P t j, !N.value us x t j)) ::
+      ((1 + t, false) :: P.obs.map fun j => (N.lit P t j, !val t j)) ::
         (List.range (t + 1)).map fun s => [(1 + t, false), (N.lit P s P.alert, false)]
 
-/-- The sequential counter: at most `k` allowed faults are selected. -/
-def counterClauses : CNF ℕ :=
+/-- The silence clauses: an observed signal differs from its fault-free value at the chosen cycle,
+and the alert is not raised at that cycle or before. -/
+def silenceClauses : CNF ℕ := N.silenceClausesWith P (N.value us x)
+
+/-- The sequential counter over the first `m` allowed faults: at most `k` of them are selected. -/
+def counterClausesUpTo (m : ℕ) : CNF ℕ :=
   (List.range k).map (fun c => [(N.cntVar P k 0 c, false)]) ++
-    (List.range P.allowed.length).flatMap fun i =>
+    (List.range m).flatMap fun i =>
       ((1 + P.horizon + i, false) ::
           (match k with | 0 => [] | k' + 1 => [(N.cntVar P k i k', false)])) ::
         (List.range k).flatMap fun c =>
@@ -164,6 +170,9 @@ def counterClauses : CNF ℕ :=
             (1 + P.horizon + i, false) ::
               ((match c with | 0 => [] | c' + 1 => [(N.cntVar P k i c', false)]) ++
                 [(N.cntVar P k (i + 1) c, true)])]
+
+/-- The sequential counter: at most `k` allowed faults are selected. -/
+def counterClauses : CNF ℕ := N.counterClausesUpTo P k P.allowed.length
 
 /-- **The formula of a silent witness of at most `k` faults.** -/
 def faultCNF : CNF ℕ :=
@@ -245,7 +254,8 @@ theorem faultyValue_eq_node (F : List Fault) (σ : ℕ → Bool) (h0 : σ 0 = fa
   have hlen : (List.ofFn (fun i => Fault.tamper F t i (us t i)) ++
       List.ofFn fun i => Fault.tamper F t (N.inputs + i) (N.faultyRun F us x t i)).length =
         N.inputs + N.regs := by simp
-  unfold faultyValue faultySignals node
+  unfold faultyValue faultySignals node nodeWith
+  beta_reduce
   by_cases h1 : j < N.inputs
   · rw [getD_foldl_faultyGate_of_lt _ _ _ (by omega), List.getD_ofFn_append]
     simp [List.getD_eq_getElem?_getD, h1]
@@ -410,8 +420,8 @@ theorem counterClauses_eval {sel : ℕ → Bool} (hk : (List.range P.allowed.len
       (hb : decide (c + 1 ≤ (List.range i).countP sel) = b) : ∃ l ∈ cl, σ l.1 = l.2 :=
     ⟨_, hm, (hcnt i c hc).trans hb⟩
   refine (CNF.eval_eq_true_iff _ _).2 fun cl hc => (Clause.eval_eq_true_iff _ _).2 ?_
-  simp only [counterClauses, List.mem_append, List.mem_map, List.mem_range, List.mem_flatMap,
-    List.mem_cons, List.not_mem_nil, or_false] at hc
+  simp only [counterClauses, counterClausesUpTo, List.mem_append, List.mem_map, List.mem_range,
+    List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with ⟨c, hc, rfl⟩ | ⟨i, hi, rfl | ⟨c, hc, rfl | rfl⟩⟩
   · exact hC (List.mem_singleton_self _) hc (by simp)
   · cases hs : sel i
@@ -449,12 +459,6 @@ private theorem eq_map_of_mismatch (σ : ℕ → Bool) :
     simp only [List.map_cons, hb, List.cons.injEq, true_and]
     exact eq_map_of_mismatch σ ops α (by simpa using hl) h.2
 
-private theorem length_of_mem_rows : ∀ {n : ℕ} {α : List Bool}, α ∈ rows n → α.length = n
-  | 0, α, h => by simp_all [rows]
-  | n + 1, α, h => by
-    simp only [rows, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at h
-    obtain ⟨r, hr, rfl | rfl⟩ := h <;> simp [length_of_mem_rows hr]
-
 /-- **A silent witness satisfies the formula.** -/
 theorem satisfiable_faultCNF {F : List Fault} (hF : Admissible P k F) (hS : Silent P us x F) :
     (N.faultCNF P us x k).Satisfiable := by
@@ -473,7 +477,7 @@ theorem satisfiable_faultCNF {F : List Fault} (hF : Admissible P k F) (hS : Sile
     by_cases hm : ∃ l ∈ mismatch n.1 α, σ l.1 = l.2
     · obtain ⟨l, hl, hσl⟩ := hm
       exact ⟨l, by rcases hc with rfl | ⟨p, -, rfl⟩ <;> simp [hl], hσl⟩
-    obtain rfl := eq_map_of_mismatch σ _ _ (length_of_mem_rows hα) hm
+    obtain rfl := eq_map_of_mismatch σ _ _ (BitString.length_of_mem_enumList hα) hm
     obtain ⟨hsel1, hsel2⟩ := selected_iff F hF.2 (t := t) (j := j)
     have hpi : ∀ p ∈ P.allowed.zipIdx.filter (fun p => p.1.loc == j && p.1.cycle == t),
         p.2 < P.allowed.length := fun p hp => by
@@ -493,8 +497,8 @@ theorem satisfiable_faultCNF {F : List Fault} (hF : Admissible P k F) (hS : Sile
           (witness_sigVar F t₀ ht hj).trans ?_⟩
         rw [hval, Fault.tamper_eq_first, hsel1 p hp hs]
   · -- the silence clauses: off the observed cycle, the cycle literal holds
-    simp only [silenceClauses, List.mem_cons, List.mem_flatMap, List.mem_range, List.mem_map]
-      at hc
+    simp only [silenceClauses, silenceClausesWith, List.mem_cons, List.mem_flatMap, List.mem_range,
+      List.mem_map] at hc
     rcases hc with rfl | ⟨t, ht, hc⟩
     · exact ⟨(1 + t₀, true), List.mem_map.2 ⟨t₀, List.mem_range.2 ht₀, rfl⟩,
         (witness_time F t₀ ht₀).trans (by simp)⟩
