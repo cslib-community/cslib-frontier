@@ -474,12 +474,12 @@ super-root `(none, τ)`. -/
 /-! ### Configuration encoding and tracking lemmas -/
 
 /-- All clean work tapes are blank (`none`) strictly outside `[-s, s]`. -/
-@[expose] def CleanBlankOutside {k : ℕ} {State : Type*} {w : List Bool} (s : ℕ)
+private def CleanBlankOutside {k : ℕ} {State : Type*} {w : List Bool} (s : ℕ)
     (cfg : Cfg (k + 1) Bool State w) : Prop :=
   ∀ (i : Fin k) (z : ℤ), s < z.natAbs → cfg.workTapes i.castSucc z = none
 
 /-- Initial catalytic configurations are blank strictly outside any clean window `[-s, s]`. -/
-theorem cleanBlankOutside_init {k : ℕ} {State : Type*}
+private theorem cleanBlankOutside_init {k : ℕ} {State : Type*}
     (ntm : MultiTapeNTM (k + 1) Bool State) (w τ : List Bool) (s : ℕ) :
     CleanBlankOutside s (catalyticInitNTM ntm w τ) := by
   intro i z _
@@ -495,7 +495,7 @@ theorem stepCoins_snoc {k : ℕ} {State : Type}
 
 /-- Staying inside `CleanInWindow s` along a coin prefix keeps clean work tapes blank outside
 `[-s, s]`. -/
-theorem cleanBlankOutside_of_prefix {k : ℕ} {State : Type}
+private theorem cleanBlankOutside_of_prefix {k : ℕ} {State : Type}
     (M : MultiTapePTM (k + 1) Bool State) {w τ : List Bool} {s : ℕ} {coins : List Bool}
     (hwin : ∀ j ≤ coins.length,
       CleanInWindow s (M.stepCoins (coins.take j) (catalyticInitNTM M.toNTM w τ))) :
@@ -599,7 +599,7 @@ theorem wInPos_encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
     cfg.inputPos.isLt
 
 /-- Extract shifted catalytic head position from `encodeCleanCfg`. -/
-theorem wCatPos_encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
+private theorem wCatPos_encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
     (eS : State ≃ Fin (Fintype.card State)) {w : List Bool} (s : ℕ) {c : ℕ}
     {cfg : Cfg (k + 1) Bool State w}
     (hcat : IsBinaryCatalytic c (cfg.workTapes (Fin.last k)) (cfg.workTapePos (Fin.last k))) :
@@ -1141,24 +1141,24 @@ theorem encodeVertex_mem_treeFinset {k : ℕ} {State : Type} [Fintype State]
         exact (ptmForest M eS w s c).inTree_of_parent hp' (by simpa [hnext_eq] using hmem')
 
 /-- Two configurations agree on everything transitions inspect (all fields except `output`). -/
-@[expose] def CfgEquiv {k : ℕ} {State : Type} {w : List Bool}
+private def CfgEquiv {k : ℕ} {State : Type} {w : List Bool}
     (c₁ c₂ : Cfg (k + 1) Bool State w) : Prop :=
   c₁.state = c₂.state ∧ c₁.inputPos = c₂.inputPos ∧
     c₁.workTapes = c₂.workTapes ∧ c₁.workTapePos = c₂.workTapePos
 
 /-- Symmetry of `CfgEquiv`. -/
-theorem CfgEquiv.symm {k : ℕ} {State : Type} {w : List Bool}
+private theorem CfgEquiv.symm {k : ℕ} {State : Type} {w : List Bool}
     {c₁ c₂ : Cfg (k + 1) Bool State w} (h : CfgEquiv c₁ c₂) : CfgEquiv c₂ c₁ :=
   ⟨h.1.symm, h.2.1.symm, h.2.2.1.symm, h.2.2.2.symm⟩
 
 /-- Transitivity of `CfgEquiv`. -/
-theorem CfgEquiv.trans {k : ℕ} {State : Type} {w : List Bool}
+private theorem CfgEquiv.trans {k : ℕ} {State : Type} {w : List Bool}
     {c₁ c₂ c₃ : Cfg (k + 1) Bool State w} (h₁ : CfgEquiv c₁ c₂) (h₂ : CfgEquiv c₂ c₃) :
     CfgEquiv c₁ c₃ :=
   ⟨h₁.1.trans h₂.1, h₁.2.1.trans h₂.2.1, h₁.2.2.1.trans h₂.2.2.1, h₁.2.2.2.trans h₂.2.2.2⟩
 
 /-- `stepCoins` preserves `CfgEquiv`. -/
-theorem stepCoins_cfgEquiv {k : ℕ} {State : Type}
+private theorem stepCoins_cfgEquiv {k : ℕ} {State : Type}
     (M : MultiTapePTM (k + 1) Bool State) {w : List Bool}
     {c₁ c₂ : Cfg (k + 1) Bool State w} (h : CfgEquiv c₁ c₂) (coins : List Bool) :
     CfgEquiv (M.stepCoins coins c₁) (M.stepCoins coins c₂) := by
@@ -1185,7 +1185,7 @@ theorem stepCoins_cfgEquiv {k : ℕ} {State : Type}
 
 /-- Equal encoded vertices imply `CfgEquiv` when both configurations are blank outside
 `[-s, s]`. -/
-theorem cfgEquiv_of_encodeVertex_eq {k : ℕ} {State : Type} [Fintype State]
+private theorem cfgEquiv_of_encodeVertex_eq {k : ℕ} {State : Type} [Fintype State]
     (eS : State ≃ Fin (Fintype.card State)) {w : List Bool} {s c : ℕ}
     {c₁ c₂ : Cfg (k + 1) Bool State w}
     (hwin1 : CleanInWindow s c₁) (hwin2 : CleanInWindow s c₂)
@@ -1324,7 +1324,7 @@ theorem halted_of_small_tree_prefix {k : ℕ} {State : Type} [Fintype State]
 /-- **Pigeonhole halting on small trees**: under `CatalyticPTMValid M w τ s c T`, if
 `|(ptmForest M eS w s c).treeFinset (encodeCatTape c (catalyticTape τ))| < K`, then EVERY coin
 sequence of length `≥ K` halts. -/
-theorem halted_of_small_tree {k : ℕ} {State : Type} [Fintype State]
+private theorem halted_of_small_tree {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w τ : List Bool} {s c T K : ℕ}
     (hval : CatalyticPTMValid M w τ s c T)
@@ -1667,7 +1667,7 @@ private theorem ptmTreeMatrix_mulVec_accept {k : ℕ} {State : Type} [Fintype St
 /-- **Exact matrix-power acceptance count**: on any small tree `|treeFinset τ| < K` and
 `L = 2 ^ Nat.clog 2 (K + 1)`, the `(i_start, K)` entry of `ptmTreeMatrix ^ L` equals
 `catalyticAcceptCoins M w τ (L - 1)`. -/
-theorem ptmTreeMatrix_pow_eq_catalyticAcceptCoins {k : ℕ} {State : Type} [Fintype State]
+private theorem ptmTreeMatrix_pow_eq_catalyticAcceptCoins {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w τ : List Bool} {s c T K : ℕ}
     (hval : CatalyticPTMValid M w τ s c T)

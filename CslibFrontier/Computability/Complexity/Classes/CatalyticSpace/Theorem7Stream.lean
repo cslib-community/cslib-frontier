@@ -17,51 +17,37 @@ import Mathlib.Tactic.Linarith
 /-!
 # KMPS Theorem 7 Streaming Oracle Driver (`kmpsThm7Machine`)
 
-Formalizes Theorem 7 and the §3 single-query universally restoring remark of
-Koucký–Mertz–Pyne–Sami ([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §3):
-for all `s, c : ℕ → ℕ` with `log n ≤ s(n) ≤ c(n) ≤ 2 ^ s(n)` (with NO space-constructibility
-assumption on `s` or `c`):
+Constructs and verifies the catalytic oracle step machine `kmpsThm7Machine` underlying Theorem 7
+and the §3 single-query universally restoring remark of Koucký–Mertz–Pyne–Sami
+([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §3): extending the `GeneralLoop` shell
+(`modes 0..24, 33..35, 40..56`) with a 4-mode query-streaming oracle driver (`modes 27, 36, 37,
+39`) that streams `encMatWalkQuery tag K iStart A` bit-by-bit onto the write-only oracle query
+tape via `reaches_queryEntry_gen` (`mode 18 → 27`) while storing row/column loop counters in
+`(pow.u, pow.v)`. Downstream `Theorem7.lean` packages these runs into the nine Theorem 7 and
+single-query complexity-class inclusions.
 
-- `CNSPACE enc s c` reduces into `CSPACEWithOracle` with an `NL` oracle (`MatWalkReachLang`) and
-  queries of length `2 ^ (O(s(n)))` (`CNSPACE_subset_CSPACEWithNLOracle`).
-- `coCNSPACE enc s c` reduces into `CSPACEWithOracle` with a `coNL` oracle (`MatWalkCoReachLang`)
-  and queries of length `2 ^ (O(s(n)))` (`coCNSPACE_subset_CSPACEWithCoNLOracle`).
-- `CBPSPACE enc s c` reduces into `CSPACEWithPromiseOracle` with a `PromiseBPL` oracle
-  (`MatWalkBPPromise`) and queries of length `2 ^ (O(s(n)))`
-  (`CBPSPACE_subset_CSPACEWithPromiseBPLOracle`).
-- `CPrSPACE enc s c` reduces into `CSPACEWithOracle` with a `PL` oracle (`MatWalkPrLang`, and
-  equivalently `PromisePL`) and queries of length `2 ^ (O(s(n)))`
-  (`CPrSPACE_subset_CSPACEWithPLOracle`, `CPrSPACE_subset_CSPACEWithPromisePLOracle`).
+## Main definitions
 
-In addition, when `s` is computable in `O(log n)` binary space, the machine skips candidate-window
-enumeration and emits a **single** oracle query whose catalytic unwinding restores `τ` bit-for-bit
-for **every** oracle (even dishonest or off-promise), matching the §3 remark
-(`CNSPACE_subset_singleQuery_NL`, `coCNSPACE_subset_singleQuery_coNL`,
-`CBPSPACE_subset_singleQuery_PromiseBPL`, `CPrSPACE_subset_singleQuery_PL`).
-
-## Architecture
-
-1. **`kmpsThm7Base` & `kmpsThm7Machine`**: extends the `GeneralLoop` shell (`modes 0..24, 33..35,
-   40..56`) with a 4-mode query-streaming oracle driver (`modes 27, 36, 37, 39`) that streams
-   `encMatWalkQuery tag K iStart A` bit-by-bit onto the write-only oracle query tape using
-   `reaches_queryEntry_gen` (`mode 18 → 27`) while storing row/column loop counters in
-   `(pow.u, pow.v)`.
-2. **`OracleKMPSReaches` & `liftOracleCfg`**: lifts every non-oracle `KMPSGenReaches` trace via
-   minimal-time fixed-point avoidance (`OracleKMPSReaches.ofGen`), then composes `reaches_genSLoop`
-   with `CatalyticOracleStepMachine.mem_CSPACEWithPromiseOracle` / `mem_CSPACEWithOracle` /
-   `mem_CSPACEWithSinglePromiseOracleQuery`.
+* `Cslib.Complexity.CatalyticStep.kmpsThm7Base`,
+  `Cslib.Complexity.CatalyticStep.kmpsThm7Machine`: non-oracle base shell and full catalytic
+  oracle step machine (`2`-query general mode for `sInit = none` and `1`-query direct-`s(n)`
+  mode for `sInit = some sFn`).
+* `Cslib.Complexity.CatalyticStep.toOracleCfg`,
+  `Cslib.Complexity.CatalyticStep.OracleKMPSReaches`: bounded oracle macro-step reachability.
+* `Cslib.Complexity.CatalyticStep.ptmTreeMatFin3`: `Fin 3`-valued view of `ptmTreeMatrix`.
 
 ## Main results
 
-* `Cslib.Complexity.CNSPACE_subset_CSPACEWithNLOracle`
-* `Cslib.Complexity.coCNSPACE_subset_CSPACEWithCoNLOracle`
-* `Cslib.Complexity.CBPSPACE_subset_CSPACEWithPromiseBPLOracle`
-* `Cslib.Complexity.CPrSPACE_subset_CSPACEWithPLOracle`
-* `Cslib.Complexity.CPrSPACE_subset_CSPACEWithPromisePLOracle`
-* `Cslib.Complexity.CNSPACE_subset_singleQuery_NL`,
-  `Cslib.Complexity.coCNSPACE_subset_singleQuery_coNL`,
-  `Cslib.Complexity.CBPSPACE_subset_singleQuery_PromiseBPL`,
-  `Cslib.Complexity.CPrSPACE_subset_singleQuery_PL`
+* `Cslib.Complexity.CatalyticStep.isKMPSGenLoopMachine_kmpsThm7Base`,
+  `Cslib.Complexity.CatalyticStep.kmpsThm7Machine_inSpace`,
+  `Cslib.Complexity.CatalyticStep.OracleKMPSReaches.ofGen`: base loop compatibility, linear-space
+  step certificate, and zero-query lifting of `KMPSGenReaches` into `OracleKMPSReaches`.
+* `Cslib.Complexity.CatalyticStep.reaches_thm7_twoQuery`: 2-query escape-then-decision protocol
+  from `mode 36` to `mode 51`.
+* `Cslib.Complexity.CatalyticStep.reaches_thm7_singleQuery_run`: end-to-end 1-query universally
+  restoring execution from `initCfg` to halt.
+* `Cslib.Complexity.CatalyticStep.exists_thm7_bounds`: uniform `O(s(n))` clean-state bit-length
+  and `2 ^ (O(s(n)))` query-length ceilings.
 
 ## References
 
@@ -80,7 +66,7 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 
 /-- Initial clean state for the single-query mode (`mode = 28`, aligned at
 `inPos = 1, catPos = 0`). -/
-@[expose] def kmpsSingleInitState : KMPSState :=
+private def kmpsSingleInitState : KMPSState :=
   { kmpsInitState with
     head := { kmpsInitState.head with
       mode := 28, inPos := 1, tgtIn := 1, catPos := 0, tgtCat := 0 } }
@@ -88,7 +74,7 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 /-- Direct-`s(n)` startup transitions (`modes 28, 29`, used when `sInit = some sFn` for the §3
 single-query universally restoring corollary): measures `n` (`mode 28`) and `cTot` (`mode 29`),
 then initializes `params.s := sFn n` and enters `mode 2`. -/
-@[expose] def kmpsThm7SingleInit (D_c : ℕ) (sInit : Option (ℕ → ℕ)) (x : StepInput KMPSState) :
+private def kmpsThm7SingleInit (D_c : ℕ) (sInit : Option (ℕ → ℕ)) (x : StepInput KMPSState) :
     StepAction KMPSState :=
   let st := x.state
   let p := st.params
@@ -116,7 +102,7 @@ then initializes `params.s := sFn n` and enters `mode 2`. -/
 /-- Non-oracle base transition function underlying `kmpsThm7Machine`: implements the full
 `IsKMPSGenLoopMachine` shell (`modes 0..24, 33..35, 40..56`) plus `modes 28..29` and makes every
 aligned oracle mode (`27, 36..39`) a fixed point so minimal `KMPSGenReaches` paths avoid them. -/
-@[expose] def kmpsThm7BaseStep {k : ℕ} {State : Type} [Fintype State]
+private def kmpsThm7BaseStep {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (sInit : Option (ℕ → ℕ)) (x : StepInput KMPSState) : StepAction KMPSState :=
   let st := x.state
@@ -141,14 +127,14 @@ aligned oracle mode (`27, 36..39`) a fixed point so minimal `KMPSGenReaches` pat
   else kmpsGenStepComp x
 
 /-- Non-oracle base `CatalyticStepMachine` corresponding to `kmpsThm7BaseStep`. -/
-@[expose] def kmpsThm7Base {k : ℕ} {State : Type} [Fintype State]
+def kmpsThm7Base {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (sInit : Option (ℕ → ℕ)) : CatalyticStepMachine KMPSState where
   init := kmpsInitState
   step := kmpsThm7BaseStep M eS sInit
 
 /-- Predicate identifying the aligned oracle-streaming modes (`27` and `36..39`). -/
-@[expose] def isThm7OracleMode (st : KMPSState) : Bool :=
+private def isThm7OracleMode (st : KMPSState) : Bool :=
   decide (st.head.inPos = st.head.tgtIn ∧ st.head.catPos = st.head.tgtCat ∧
     (st.head.mode = 27 ∨ (36 ≤ st.head.mode ∧ st.head.mode ≤ 39)))
 
@@ -162,7 +148,7 @@ aligned oracle mode (`27, 36..39`) a fixed point so minimal `KMPSGenReaches` pat
   after Query 1 (`!passSign`), if `ans = safeReply` loop to Query 2 (`tag = true`), else abort to
   `mode 51` with `tBit = false`; after Query 2 (`passSign = true`), exit to `mode 51` with
   `tBit = true, ans = ansBit`. -/
-@[expose] def kmpsThm7OracleStep (safeReply singleQuery : Bool) (x : OracleStepInput KMPSState) :
+private def kmpsThm7OracleStep (safeReply singleQuery : Bool) (x : OracleStepInput KMPSState) :
     OracleStepAction KMPSState :=
   let st := x.state
   let p := st.params
@@ -231,7 +217,7 @@ aligned oracle mode (`27, 36..39`) a fixed point so minimal `KMPSGenReaches` pat
           comp := { st.comp with ans := ansBit } } .stay false .stay
 
 /-- Full KMPS Theorem 7 catalytic oracle step machine. -/
-@[expose] def kmpsThm7Machine {k : ℕ} {State : Type} [Fintype State]
+def kmpsThm7Machine {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (safeReply : Bool) (sInit : Option (ℕ → ℕ)) : CatalyticOracleStepMachine KMPSState where
   init := if sInit.isSome then kmpsSingleInitState else kmpsInitState
@@ -404,6 +390,14 @@ given query buffer `qBuf`, answer tape `ans`, and query count `q`. -/
   ans := ans
   queriesMade := q
 
+/-- On `sInit = none`, lifting `(kmpsThm7Base M eS none).initCfg w τ` with empty oracle channels
+equals `(kmpsThm7Machine M eS safeReply none).initCfg w τ`. -/
+theorem kmpsThm7Machine_initCfg_eq {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (safeReply : Bool) (w τ : List Bool) :
+    toOracleCfg ((kmpsThm7Base M eS none).initCfg w τ) [] [] 0 =
+      (kmpsThm7Machine M eS safeReply none).initCfg w τ := by rfl
+
 /-- Bounded macro-step reachability for `CatalyticOracleStepMachine KMPSState`, tracking clean
 register bound `B`, catalytic head range `[0, cTot]`, and query buffer length `≤ qLen`. -/
 @[expose] def OracleKMPSReaches (M : CatalyticOracleStepMachine KMPSState) (w : List Bool)
@@ -418,7 +412,7 @@ register bound `B`, catalytic head range `[0, cTot]`, and query buffer length `�
     (∀ t ≤ T, (((M.macroStep w oracle)^[t] c₁).qBuf).length ≤ qLen)
 
 /-- Reflexivity of `OracleKMPSReaches`. -/
-theorem OracleKMPSReaches.refl {M : CatalyticOracleStepMachine KMPSState}
+private theorem OracleKMPSReaches.refl {M : CatalyticOracleStepMachine KMPSState}
     {w : List Bool} {oracle : List Bool → Bool} {B cTot qLen : ℕ}
     {c : CatalyticOracleStepCfg KMPSState w}
     (h0 : 0 ≤ c.catPos) (h1 : c.catPos ≤ cTot) (hq : c.qBuf.length ≤ qLen) :
@@ -433,7 +427,7 @@ theorem OracleKMPSReaches.refl {M : CatalyticOracleStepMachine KMPSState}
       exact hq⟩
 
 /-- Single macro-step constructor for `OracleKMPSReaches`. -/
-theorem OracleKMPSReaches.single {M : CatalyticOracleStepMachine KMPSState}
+private theorem OracleKMPSReaches.single {M : CatalyticOracleStepMachine KMPSState}
     {w : List Bool} {oracle : List Bool → Bool} {B cTot qLen : ℕ}
     {c₁ c₂ : CatalyticOracleStepCfg KMPSState w} {st : KMPSState}
     (hstep : M.macroStep w oracle c₁ = c₂) (hst : c₁.state = some st) (hout : c₁.out = none)
@@ -479,7 +473,7 @@ theorem OracleKMPSReaches.trans {M : CatalyticOracleStepMachine KMPSState}
       exact hq₂ (t - T₁) (by omega)
 
 /-- Any aligned oracle mode is a fixed point of `(kmpsThm7Base M eS sInit).macroStep w`. -/
-theorem baseMacroStep_fixed_of_oracleMode {k : ℕ} {State : Type} [Fintype State]
+private theorem baseMacroStep_fixed_of_oracleMode {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {sInit : Option (ℕ → ℕ)} {w : List Bool} {c : CatalyticStepCfg KMPSState w} {st : KMPSState}
     (hst : c.state = some st) (hout : c.out = none) (hor : isThm7OracleMode st = true) :
@@ -597,7 +591,7 @@ theorem ptmTreeAcceptVec_eq_mod_two {k : ℕ} {State : Type} [Fintype State]
       · simp [h]
 
 /-- Stream the `K` unary start-rank bits (`mode 37 → 18`), leaving `catMid` untouched. -/
-theorem reaches_streamStartBits {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_streamStartBits {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {safeReply : Bool} {sInit : Option (ℕ → ℕ)} {w catMid ans : List Bool}
     {oracle : List Bool → Bool} {B cTot qLen q0 : ℕ}
@@ -678,7 +672,7 @@ theorem reaches_streamStartBits {k : ℕ} {State : Type} [Fintype State]
 /-- Stream one matrix entry `(u, v)` (`mode 18 → 27 → 18/39`): invokes `reaches_queryEntry_gen`
 to evaluate `ptmTreeMatrix ... u v`, emits its two little-endian bits, restores `catMid`, and
 advances `(pow.u, pow.v)` in row-major order. -/
-theorem reaches_streamMatrixEntry {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_streamMatrixEntry {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {safeReply : Bool} {sInit : Option (ℕ → ℕ)} {w catMid qBuf : List Bool}
     {oracle : List Bool → Bool} {s' c B cTot qLen u v : ℕ}
@@ -793,7 +787,7 @@ theorem reaches_streamMatrixEntry {k : ℕ} {State : Type} [Fintype State]
       (by simp [toOracleCfg, matEntryBits]; omega))
 
 /-- Row-major quotient/remainder step for `(K + 1) × (K + 1)` matrix streaming. -/
-theorem rowMajor_succ_div_mod {K m : ℕ} (hm : m < (K + 1) * (K + 1)) :
+private theorem rowMajor_succ_div_mod {K m : ℕ} (hm : m < (K + 1) * (K + 1)) :
     let u := m / (K + 1)
     let v := m % (K + 1)
     (u = K ∧ v = K → m + 1 = (K + 1) * (K + 1)) ∧
@@ -830,7 +824,7 @@ theorem rowMajor_succ_div_mod {K m : ℕ} (hm : m < (K + 1) * (K + 1)) :
       simp
 
 /-- First `m` row-major 2-bit entry encodings of a `(K + 1) × (K + 1)` `{0, 1, 2}`-matrix `A`. -/
-@[expose] def matRowMajorBits (K : ℕ) (A : Fin (K + 1) → Fin (K + 1) → Fin 3) (m : ℕ) :
+private def matRowMajorBits (K : ℕ) (A : Fin (K + 1) → Fin (K + 1) → Fin 3) (m : ℕ) :
     List Bool :=
   (List.range m).flatMap fun idx =>
     matEntryBits <| if hu : idx / (K + 1) < K + 1 then
@@ -838,13 +832,14 @@ theorem rowMajor_succ_div_mod {K m : ℕ} (hm : m < (K + 1) * (K + 1)) :
     else 0
 
 /-- Length of `matRowMajorBits K A m` is `2 * m`. -/
-@[simp] theorem length_matRowMajorBits (K : ℕ) (A : Fin (K + 1) → Fin (K + 1) → Fin 3) (m : ℕ) :
+@[local simp]
+private theorem length_matRowMajorBits (K : ℕ) (A : Fin (K + 1) → Fin (K + 1) → Fin 3) (m : ℕ) :
     (matRowMajorBits K A m).length = 2 * m := by
   rw [matRowMajorBits, List.length_flatMap]
   simp [length_matEntryBits, List.map_const', List.sum_replicate, Nat.mul_comm]
 
 /-- Appending the `m`-th row-major entry extends `matRowMajorBits K A m` to `m + 1`. -/
-theorem matRowMajorBits_succ {K m : ℕ} (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
+private theorem matRowMajorBits_succ {K m : ℕ} (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
     (hu : m / (K + 1) < K + 1) (hv : m % (K + 1) < K + 1) :
     matRowMajorBits K A m ++ matEntryBits (A ⟨m / (K + 1), hu⟩ ⟨m % (K + 1), hv⟩).val =
       matRowMajorBits K A (m + 1) := by
@@ -853,7 +848,7 @@ theorem matRowMajorBits_succ {K m : ℕ} (A : Fin (K + 1) → Fin (K + 1) → Fi
 
 /-- Stream all `(K + 1) ^ 2` matrix entries (`mode 18 → 39`), appending the flat row-major entry
 bits to `qBuf` and restoring `catMid` bit-for-bit. -/
-theorem reaches_streamMatrixLoop {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_streamMatrixLoop {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {safeReply : Bool} {sInit : Option (ℕ → ℕ)} {w catMid pref : List Bool}
     {oracle : List Bool → Bool} {s' c B cTot qLen : ℕ}
@@ -982,7 +977,7 @@ theorem reaches_streamMatrixLoop {k : ℕ} {State : Type} [Fintype State]
 /-- Stream the complete query `encMatWalkQuery tag K iStart A` starting from `mode 37` with
 `qBuf = [tag]`, submit it at `mode 39`, and arrive at `mode 39` (`bitThr = true`) with `qBuf = []`,
 `ans = [oracle (encMatWalkQuery tag K iStart A)]`, and `queriesMade = q0 + 1`. -/
-theorem reaches_streamAndSubmit {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_streamAndSubmit {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {safeReply : Bool} {sInit : Option (ℕ → ℕ)} {w catMid : List Bool}
     {oracle : List Bool → Bool} {s' c B cTot qLen : ℕ}
@@ -1255,7 +1250,7 @@ theorem reaches_thm7_twoQuery {k : ℕ} {State : Type} [Fintype State]
 /-- Single-query small-tree solver (`mode 36 → 51`) for `kmpsThm7Machine` with `sInit = some sFn`:
 streams ONLY `encMatWalkQuery true K iStart A`, submits it once (`queriesMade = 1`), and exits to
 `mode = 51` with `tBit = true` and `ans = oracle qDec` for EVERY oracle (even dishonest). -/
-theorem reaches_thm7_singleQuery {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_thm7_singleQuery {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {sFn : ℕ → ℕ} {w catMid : List Bool} {oracle : List Bool → Bool}
     {s' c B cTot qLen : ℕ}
@@ -1366,7 +1361,7 @@ theorem exists_thm7_bounds (k cardS : ℕ) :
 /-- Direct-`s(n)` startup (`mode 28 → 29 → 2`) for the §3 single-query universally restoring
 corollary: measures `n = w.length` and `cTot = cat.length`, sets `params.s := sFn w.length`, and
 arrives aligned at `mode = 2` with `pow3 = 1, tour.steps = 0`. -/
-theorem reaches_singleInit_measure {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_singleInit_measure {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {sFn : ℕ → ℕ} {w cat : List Bool} {c B cTot : ℕ}
     (hlenCat : cat.length = cTot)

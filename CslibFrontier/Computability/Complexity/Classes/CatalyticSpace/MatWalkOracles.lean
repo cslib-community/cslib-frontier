@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatWalkMachine
+public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
+public import CslibFrontier.Computability.Complexity.Classes.Promise.Space
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -105,57 +107,6 @@ theorem MatWalkPrLang_mem_PL : MatWalkPrLang ∈ PL encBits := by
   change (1 : ℚ) / 2 < nqmProb (matWalkNQM .pr) w (walkStart w) (walkFuel w.length) ↔ _
   rw [← hrat, div_lt_div_iff₀ (by norm_num) hpos, one_mul, mul_comm _ (2 : ℚ)]
   exact_mod_cast Iff.rfl
-
-/-- Exact amplification identity relating `matWalkNQM .bpAmp` to `matWalkNQM .bpSingle` on EVERY
-bitstring `w : List Bool` (valid or malformed). -/
-theorem nqmProb_bpAmp_eq_bpSingle (w : List Bool) :
-    let p := nqmProb (matWalkNQM .bpSingle) w (walkStart w) (walkFuel w.length)
-    0 ≤ p ∧ p ≤ 1 ∧
-      nqmProb (matWalkNQM .bpAmp) w (walkStart w) (walkFuel w.length) =
-        if matWalkTag w then binTail 11 5 p else p ^ 7 := by
-  rcases nqmProb_prefix_decomp .bpSingle w with ⟨hno, h0⟩ |
-    ⟨K, iStart, hK1, hlen, hiLt, hiPrev, hiFalse, hps⟩
-  · rcases nqmProb_prefix_decomp .bpAmp w with ⟨_, h0A⟩ |
-      ⟨K, iStart, hK1, hlen, hiLt, _, hiFalse, _⟩
-    · refine ⟨by rw [h0], by rw [h0]; norm_num, ?_⟩
-      rw [h0, h0A]
-      cases matWalkTag w <;> norm_num [binTail]
-    · exact absurd ⟨K, hK1, hlen, iStart, hiLt, hiFalse⟩ hno
-  · rcases nqmProb_prefix_decomp .bpAmp w with ⟨hnoA, _⟩ |
-      ⟨K', iStart', _, hlen', hiLt', hiPrev', hiFalse', hpa⟩
-    · exact absurd ⟨K, hK1, hlen, iStart, hiLt, hiFalse⟩ hnoA
-    · have hKK : K' = K := matWalkQueryLen_injective (hlen'.symm.trans hlen)
-      subst K'
-      have hiEq : iStart' = iStart := by
-        rcases lt_trichotomy iStart' iStart with hlt | heq | hgt
-        · exact absurd (hiPrev iStart' hlt) hiFalse'
-        · exact heq
-        · exact absurd (hiPrev' iStart hgt) hiFalse
-      subst iStart'
-      have hwtEq : ∀ u m, walkTrialProb .bpAmp w K (matWalkTag w) u m =
-          walkTrialProb .bpSingle w K (matWalkTag w) u m := by
-        intro u m
-        induction m generalizing u with
-        | zero => simp [walkTrialProb, walkStayIsHit]
-        | succ m ih =>
-          have hescA : walkEscapeIsHit .bpAmp (matWalkTag w) = false := by
-            cases matWalkTag w <;> rfl
-          have hescS : walkEscapeIsHit .bpSingle (matWalkTag w) = false := by
-            cases matWalkTag w <;> rfl
-          simp only [walkTrialProb, hescA, hescS, Bool.false_eq_true, ↓reduceIte]
-          cases rowScan w K u 0 0 0 <;> cases rowScan w K u 1 0 0 <;> simp [ih]
-      have hpB := walkTrialProb_bounds .bpSingle w K (matWalkTag w) iStart K
-      simp only [show ¬ (WalkVariant.bpSingle = .pr ∧ matWalkTag w = false) by simp,
-        show ¬ (WalkVariant.bpAmp = .pr ∧ matWalkTag w = false) by simp, ↓reduceIte,
-        walkInitReps, walkTargetHits] at hps hpa
-      have hps' : nqmProb (matWalkNQM .bpSingle) w (walkStart w) (walkFuel w.length) =
-          walkTrialProb .bpSingle w K (matWalkTag w) iStart K := by
-        simpa [binTail_self_pow] using hps
-      refine ⟨hps' ▸ hpB.1, hps' ▸ hpB.2, ?_⟩
-      rw [hpa, hwtEq, ← hps']
-      cases htag : matWalkTag w with
-      | true => simp
-      | false => simp [binTail_self_pow]
 
 /-- `MatWalkBPPromise` belongs to `PromiseBPL encBits` (`= PromiseBPSPACE encBits Nat.log2`). -/
 theorem MatWalkBPPromise_mem_PromiseBPL : MatWalkBPPromise ∈ PromiseBPL encBits := by

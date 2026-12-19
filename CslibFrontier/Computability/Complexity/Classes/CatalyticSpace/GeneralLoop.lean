@@ -92,40 +92,8 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
         head := { st.head with mode := 2, tgtIn := 1, tgtCat := 0 },
         params := { p with s := 0, c := p.c / D_c - 1, pow3 := 1 },
         tour := { st.tour with steps := 0 } } .stay false .stay
-  else if st.head.mode = 2 then
-    if st.tour.steps < 2 * p.s + 1 then
-      .cont { st with
-        params := { p with pow3 := 3 * p.pow3 },
-        tour := { st.tour with steps := st.tour.steps + 1 } } .stay false .stay
-    else
-      let tapeB := (2 * p.s + 1) * p.pow3
-      let wc := (Fintype.card State + 1) * 3 * (p.n + 2) * (p.c + 2) * tapeB ^ k
-      let ic := packW (Fintype.card State) p.n p.c ((eS M.initial).val + 1) 0 1 1
-        (Nat.ofDigits tapeB (List.replicate k (packCleanTape p.s p.s 0)))
-      .cont { st with
-        head := { st.head with mode := 3 },
-        params := { p with wCard := wc, b := 1, kThr := 1, initCode := ic } } .stay false .stay
-  else if st.head.mode = 3 then
-    if p.kThr < p.wCard + 1 then
-      .cont { st with params := { p with b := p.b + 1, kThr := 2 * p.kThr } } .stay false .stay
-    else
-      let twoB := 2 * p.kThr
-      let kt := twoB * twoB
-      let ms := p.c / p.b + 2
-      .cont { st with
-        head := { st.head with mode := 4 },
-        params := { p with
-          kThr := kt, mSteps := ms, extraBase := p.c + ms * p.b,
-          dPow := 0, lPow := 1 } } .stay false .stay
   else
-    if p.lPow < p.kThr + 1 then
-      .cont { st with params := { p with dPow := p.dPow + 1, lPow := 2 * p.lPow } }
-        .stay false .stay
-    else
-      .cont { st with
-        head := { st.head with mode := 40 },
-        params := { p with bitW := 0 },
-        comp := { st.comp with compT := 0, actOff := 0, inBrute := false } } .stay false .stay
+    kmpsStepInitParams M eS false st
 
 /-- Reversible initial-configuration location (`modes 33..35`): unwinds `initCode + 1` up to
 `2 * kThr` steps; if root `(0, true)` is reached, enters `mode 36` with `stream.iStart = tour.cnt`
@@ -220,7 +188,7 @@ theorem kmpsGenStepInit_inSpace {k : ℕ} {State : Type} [Fintype State]
       ComputableInSpaceWithOutput (fun x => StepAction.cont (f x) id false cd)
         (encStepInput eKMPSState) (encStepAction eKMPSState) Bs :=
     computableInSpace_stepAction_cont_const eKMPSState hf id false cd
-  space [kmpsGenStepInit, packW, packCleanTape]
+  space [kmpsGenStepInit, kmpsStepInitParams, packW, packCleanTape]
 
 /-- Linear-space certificate for `kmpsGenStepLocate`. -/
 theorem kmpsGenStepLocate_inSpace :
@@ -255,7 +223,7 @@ theorem kmpsGenStepComp_inSpace :
 /-! ### Startup measurement (`mode 0 → 1 → 2`), parameter loader (`mode 2 → 40`), and locate -/
 
 /-- The initial clean configuration code fits strictly below `ptmWCard`. -/
-theorem initCleanCode_lt_ptmWCard {k : ℕ} {State : Type} [Fintype State]
+private theorem initCleanCode_lt_ptmWCard {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (w : List Bool) (s' c : ℕ) :
     initCleanCode (k := k) eS w.length s' c M.initial <
@@ -328,7 +296,7 @@ private theorem reaches_genLoop_stay {mach : CatalyticStepMachine KMPSState}
 /-- Phase 0a input scan (`mode 0 → 1`): from `mach.initCfg w cat`, counts `n = w.length` and
 aligns the input head back to `1`, arriving at `mode = 1` with `c = 0`, `inPos = tgtIn = 1`,
 `catPos = tgtCat = 0`. -/
-theorem reaches_genInit_scanIn {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_genInit_scanIn {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {D_c : ℕ} {mach : CatalyticStepMachine KMPSState} (hgen : IsKMPSGenLoopMachine M eS D_c mach)
     {w cat : List Bool} {B cTot : ℕ} (hnB : w.length + 2 ≤ B) (h64 : 64 ≤ B) :
@@ -410,7 +378,7 @@ theorem reaches_genInit_scanIn {k : ℕ} {State : Type} [Fintype State]
 /-- Phase 0 measurement (`mode 0 → 1 → 2`): from `mach.initCfg w cat`, measures `n = w.length` and
 `cTot = cat.length`, recovering `c = cTot / D_c - 1`, and arrives aligned at `mode = 2` with
 `s = 0`, `pow3 = 1`, `tour.steps = 0`, `inPos = tgtIn = 1`, `catPos = tgtCat = 0`. -/
-theorem reaches_genInit_measure {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_genInit_measure {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {D_c : ℕ} {mach : CatalyticStepMachine KMPSState} (hgen : IsKMPSGenLoopMachine M eS D_c mach)
     {w cat : List Bool} {c B cTot : ℕ} (hlenCat : cat.length = cTot)
@@ -494,7 +462,7 @@ theorem reaches_genInit_measure {k : ℕ} {State : Type} [Fintype State]
 
 /-- Phase 0b power-of-3 loop (`mode 2 → 3`): computes `pow3 = 3 ^ (2 * s' + 1)`, `wCard`, and
 `initCode` for the current candidate window `s'`. -/
-theorem reaches_genInit_pow3 {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_genInit_pow3 {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {D_c : ℕ} {mach : CatalyticStepMachine KMPSState} (hgen : IsKMPSGenLoopMachine M eS D_c mach)
     {w cat : List Bool} {s' c B cTot : ℕ}
@@ -540,10 +508,11 @@ theorem reaches_genInit_pow3 {k : ℕ} {State : Type} [Fintype State]
   have hr23 := reaches_genLoop_stay (mach := mach) (w := w) (cat := cat) (B := B) (cTot := cTot)
     hin hcat (2 * s' + 1) f2 st3 (fun _ _ => ⟨rfl, rfl⟩) ⟨rfl, rfl⟩
     (fun r hr => ⟨(hgen.init_aligned_eq _ (by simp [f2, hmode]) (by simp [f2, hmode]) hi hc).trans
-      (by simp [kmpsGenStepInit, f2, hmode, hs, hr, pow_succ, mul_comm 3]), hB2 r hr.le⟩)
+      (by simp [kmpsGenStepInit, kmpsStepInitParams, f2, hmode, hs, hr, pow_succ, mul_comm 3]),
+      hB2 r hr.le⟩)
     ⟨(hgen.init_aligned_eq _ (by simp [f2, hmode]) (by simp [f2, hmode]) hi hc).trans
-      (by simp [kmpsGenStepInit, f2, st3, hmode, hn, hs, hcc, p, kmpsGenParams, pow3Window,
-        cleanTapeBase, ptmWCard, initCleanCode]), hB2 (2 * s' + 1) le_rfl⟩
+      (by simp [kmpsGenStepInit, kmpsStepInitParams, f2, st3, hmode, hn, hs, hcc, p, kmpsGenParams,
+        pow3Window, cleanTapeBase, ptmWCard, initCleanCode]), hB2 (2 * s' + 1) le_rfl⟩
   have hf2_0 : f2 0 = st := by
     rcases st with ⟨hd, ⟨n0, s0, c0, p3, wc, b0, kt, ms, dp, lp, bw, ex, ic⟩, cp,
       ⟨fw, nd, dr, su, si, rt, sp, cn, gl, lr⟩, bs, q, sr, pw, rp⟩
@@ -563,7 +532,7 @@ theorem reaches_genInit_pow3 {k : ℕ} {State : Type} [Fintype State]
 
 /-- Phase 0c threshold loop (`mode 3 → 4`): computes `b = Nat.clog 2 (wCard + 1) + 1`,
 `kThr = 2 ^ (2 * b)`, `mSteps`, and `extraBase` for the current candidate window `s'`. -/
-theorem reaches_genInit_kThr {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_genInit_kThr {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {D_c : ℕ} {mach : CatalyticStepMachine KMPSState} (hgen : IsKMPSGenLoopMachine M eS D_c mach)
     {w cat : List Bool} {s' c B cTot : ℕ}
@@ -621,7 +590,7 @@ theorem reaches_genInit_kThr {k : ℕ} {State : Type} [Fintype State]
         dsimp only [clogW, p, kmpsGenParams] at hr
         omega
       exact ⟨(hgen.init_aligned_eq _ (by simp [f3, hmode]) (by simp [f3, hmode]) hi hc).trans
-        (by simp [kmpsGenStepInit, f3, hmode, hlt, pow_succ, mul_comm 2]),
+        (by simp [kmpsGenStepInit, kmpsStepInitParams, f3, hmode, hlt, pow_succ, mul_comm 2]),
         hB3 r hr.le⟩)
     ⟨(hgen.init_aligned_eq _ (by simp [f3, hmode]) (by simp [f3, hmode]) hi hc).trans (by
       have hge : ¬ 2 ^ clogW < st3.params.wCard + 1 := by
@@ -634,7 +603,7 @@ theorem reaches_genInit_kThr {k : ℕ} {State : Type} [Fintype State]
         rw [h1, ← sq, ← pow_mul, mul_comm p.b 2]
         rfl
       have hbEq : clogW + 1 = p.b := rfl
-      simp only [kmpsGenStepInit, f3, st4, hmode, show ¬(3 = 0) by decide,
+      simp only [kmpsGenStepInit, kmpsStepInitParams, f3, st4, hmode, show ¬(3 = 0) by decide,
         show ¬(3 = 1) by decide, show ¬(3 = 2) by decide, hge, ↓reduceIte, hkt, hbEq, hcc]
       rfl), hB3 clogW le_rfl⟩
   have hf3_0 : f3 0 = st3 := by
@@ -727,10 +696,11 @@ theorem reaches_genInit_params {k : ℕ} {State : Type} [Fintype State]
         dsimp only [p, kmpsGenParams] at hr hle
         omega
       exact ⟨(hgen.init_aligned_eq _ (by simp [f4, st4]) (by simp [f4, st4]) hi hc).trans
-        (by simp [kmpsGenStepInit, f4, st4, hlt, pow_succ, mul_comm 2]), hB4 r hr.le⟩)
+        (by simp [kmpsGenStepInit, kmpsStepInitParams, f4, st4, hlt, pow_succ, mul_comm 2]),
+        hB4 r hr.le⟩)
     ⟨(hgen.init_aligned_eq _ (by simp [f4, st4]) (by simp [f4, st4]) hi hc).trans (by
       have hge : ¬ 2 ^ p.dPow < p.kThr + 1 := not_lt.mpr (Nat.le_pow_clog (by decide) _)
-      simp only [kmpsGenStepInit, f4, st4, hge, ↓reduceIte]
+      simp only [kmpsGenStepInit, kmpsStepInitParams, f4, st4, hge, ↓reduceIte, Bool.false_eq_true]
       exact congrArg (fun s => StepAction.cont s .stay false .stay) hst40_eq), hB4 p.dPow le_rfl⟩
   have hB40 : st40.Bounded B := by
     rw [← hst40_eq]
@@ -744,7 +714,7 @@ theorem reaches_genInit_params {k : ℕ} {State : Type} [Fintype State]
 /-- Phase 1 of initial-configuration location (`modes 33 → 13 → 34`): starts at `v0` (encoded
 initial configuration on `τAct = List.ofFn σ`) and runs backward unwinding for up to `2 * kThr`
 steps, landing at `mode = 34` with exact Euler-tour endpoint `x1 = F'.tourPrev^[sp] (v0, true)`. -/
-theorem reaches_genLocateUnwind {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_genLocateUnwind {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {D_c : ℕ} {mach : CatalyticStepMachine KMPSState} (hgen : IsKMPSGenLoopMachine M eS D_c mach)
     {w cat : List Bool} {s s' c T B cTot : ℕ}
@@ -851,7 +821,7 @@ theorem reaches_genLocateUnwind {k : ℕ} {State : Type} [Fintype State]
 /-- Phase 2b of initial-configuration location (`modes 34 → 9 → 35 → 51`): when backward unwinding
 from `v0` did not reach root `(0, true)`, walks forward `sp` steps to restore `cat` bit-for-bit
 and transitions to `mode = 51` with `stream.tBit = false`. -/
-theorem reaches_genLocateEscape {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_genLocateEscape {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {D_c : ℕ} {mach : CatalyticStepMachine KMPSState} (hgen : IsKMPSGenLoopMachine M eS D_c mach)
     {w cat cat1 : List Bool} {s s' c T B cTot sp cnt1 in1 cat1Pos scanI1 ret1 : ℕ}
@@ -1113,7 +1083,7 @@ theorem reaches_genLocateInit {k : ℕ} {State : Type} [Fintype State]
 compression-unwinding continuation `hcont` to restore `τ` bit-for-bit, then either halts with
 `outBit` when `sr51.tBit = true` or increments `s' → s' + 1` at `mode = 2` when `sr51.tBit = false`.
 -/
-theorem reaches_genSStage_finish {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_genSStage_finish {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState}
     (hgen : IsKMPSGenLoopMachine M eS (kmpsGenCatFactor k (Fintype.card State)) mach)
@@ -1230,7 +1200,7 @@ theorem reaches_genSStage_finish {k : ℕ} {State : Type} [Fintype State]
 `reaches_genLocateInit`, `hSolve`, and `KMPSUnwindCont`, producing either a halted configuration
 with `out = some outBit` and `τ` restored (guaranteed when `s' = s`), or `s' < s` and an aligned
 `mode = 2` state with `params.s = s' + 1`, `τ` restored, and cost `q ≤ qStep`. -/
-theorem reaches_genSStage {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_genSStage {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState}
     (hgen : IsKMPSGenLoopMachine M eS (kmpsGenCatFactor k (Fintype.card State)) mach)

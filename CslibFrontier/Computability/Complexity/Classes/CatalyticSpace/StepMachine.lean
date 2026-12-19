@@ -442,7 +442,7 @@ strictly binary on `[0, cb)` with head in `[-1, cb]`. -/
     IsBinaryCatalytic cb (cfg.workTapes (Fin.last k)) (cfg.workTapePos (Fin.last k))
 
 /-- Replacing the control state of a configuration preserves `CatSafe`. -/
-theorem catSafe_withState {k : ℕ} {S₀ S₁ : Type*} {w : List Bool} {s cb : ℕ}
+private theorem catSafe_withState {k : ℕ} {S₀ S₁ : Type*} {w : List Bool} {s cb : ℕ}
     {cfg : Cfg (k + 1) Bool S₀ w} {q : Option S₁} :
     CatSafe s cb (cfg.withState q) ↔ CatSafe s cb cfg := Iff.rfl
 
@@ -1259,7 +1259,7 @@ theorem exists_onWords_of_computableInSpaceWithOutput {α β : Type}
 
 /-- Round time-bound arithmetic helper for
 `CatalyticStepMachine.exists_decider_in_time_and_space`. -/
-theorem stepMachine_round_card_bound {State0 : Type*} [Fintype State0]
+private theorem stepMachine_round_card_bound {State0 : Type*} [Fintype State0]
     {k0 cN Llen inLen actLen : ℕ}
     (hin : inLen ≤ Llen + 4) (hact : actLen ≤ cN * (Llen + 5)) :
     let Bbase := storageBoundBase Bool State0 k0

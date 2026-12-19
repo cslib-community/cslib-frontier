@@ -26,14 +26,13 @@ compress-or-compute engine from logspace `(O(log n), poly(n))` to arbitrary
      `extraBase ≤ D_c * (c + 1)` for every candidate window `s' ≤ s`.
    - Linear clean-space bit-length bound `kmpsGenRegBound ≤ 2 ^ (C * (s + 1))` and
      `KMPSCoreParamsOk` witness for every `s' ≤ s`.
-2. **Reversible initial-root uniqueness (`reachable_root_eq_of_inTree`,
-   `mem_treeFinset_of_tourPrev_root`)**:
+2. **Reversible initial-root uniqueness (`init_mem_treeFinset_of_tourPrev_root`)**:
    - Under `CatalyticPTMValid M w τ s c T` (at true space `s`), no reachable configuration can lie
      in `treeFinset τ'` of `ptmForest` at any candidate `s'` for any
      `τ' ≠ encodeCatTape c (catalyticTape τ)`.
    - Consequently, if backward Euler-tour unwinding from `(initCode, τ)` reaches a root
      `(none, τ')`, then `τ' = τ` automatically and `initCode` lies in `treeFinset τ`.
-3. **Prefix-stay matrix-power counts (`ptmTreeMatrix_stay_counts`, `acceptProb_stay_bounds`)**:
+3. **Prefix-stay matrix-power counts (`acceptProb_stay_bounds`, `stayCount_full_of_valid`)**:
    - At any candidate `s'` and small tree `|treeFinset τ| < K` containing the initial configuration
      at rank `iStart`, the entries of `C ^ m` and `C ^ m *ᵥ e` count exactly those `m`-coin walks
      staying inside `CleanInWindow s'` and `treeFinset τ`.
@@ -45,15 +44,13 @@ compress-or-compute engine from logspace `(O(log n), poly(n))` to arbitrary
 * `Cslib.Complexity.CatalyticStep.kmpsGenBConst`, `Cslib.Complexity.CatalyticStep.kmpsGenCatFactor`,
   `Cslib.Complexity.CatalyticStep.kmpsGenParams`, `Cslib.Complexity.CatalyticStep.kmpsGenRegBound`
 * `Cslib.Complexity.CatalyticStep.ptmTreeSub`, `Cslib.Complexity.CatalyticStep.ptmTreeAcceptVec`
-* `Cslib.Complexity.CatalyticStep.StayWalk`
 
 ## Main results
 
 * `Cslib.Complexity.CatalyticStep.kmpsGenParams_coreOk`,
   `Cslib.Complexity.CatalyticStep.kmpsGenParams_extraBase_le`,
   `Cslib.Complexity.CatalyticStep.kmpsGenRegBound_le_two_pow`
-* `Cslib.Complexity.CatalyticStep.reachable_root_eq_of_inTree`,
-  `Cslib.Complexity.CatalyticStep.mem_treeFinset_of_tourPrev_root`
+* `Cslib.Complexity.CatalyticStep.init_mem_treeFinset_of_tourPrev_root`
 * `Cslib.Complexity.CatalyticStep.acceptProb_stay_bounds`,
   `Cslib.Complexity.CatalyticStep.stayCount_full_of_valid`,
   `Cslib.Complexity.CatalyticStep.ptmTreeMatrix_cnspace_iff`,
@@ -106,32 +103,12 @@ registers for candidate window `s'`. -/
   let p := kmpsGenParams k cardS n s' c 0
   p.extraBase + 2 * p.lPow + 2 * p.kThr + p.pow3 + n + 64
 
-@[simp, scoped grind =]
-theorem kmpsGenParams_n (k cardS n s' c ic : ℕ) :
-    (kmpsGenParams k cardS n s' c ic).n = n := rfl
-
-@[simp, scoped grind =]
-theorem kmpsGenParams_s (k cardS n s' c ic : ℕ) :
-    (kmpsGenParams k cardS n s' c ic).s = s' := rfl
-
-@[simp, scoped grind =]
-theorem kmpsGenParams_c (k cardS n s' c ic : ℕ) :
-    (kmpsGenParams k cardS n s' c ic).c = c := rfl
-
-@[simp, scoped grind =]
-theorem kmpsGenParams_pow3 (k cardS n s' c ic : ℕ) :
+@[local simp, local grind =]
+private theorem kmpsGenParams_pow3 (k cardS n s' c ic : ℕ) :
     (kmpsGenParams k cardS n s' c ic).pow3 = pow3Window s' := rfl
 
-@[simp, scoped grind =]
-theorem kmpsGenParams_wCard (k cardS n s' c ic : ℕ) :
-    (kmpsGenParams k cardS n s' c ic).wCard = ptmWCard k cardS n s' c := rfl
-
-@[simp, scoped grind =]
-theorem kmpsGenParams_initCode (k cardS n s' c ic : ℕ) :
-    (kmpsGenParams k cardS n s' c ic).initCode = ic := rfl
-
-@[simp, scoped grind =]
-theorem kmpsGenParams_extraBase (k cardS n s' c ic : ℕ) :
+@[local simp, local grind =]
+private theorem kmpsGenParams_extraBase (k cardS n s' c ic : ℕ) :
     (kmpsGenParams k cardS n s' c ic).extraBase =
       c + (kmpsGenParams k cardS n s' c ic).mSteps * (kmpsGenParams k cardS n s' c ic).b := rfl
 
@@ -201,7 +178,7 @@ private theorem cleanTapeBase_le_two_pow (s' : ℕ) : cleanTapeBase s' ≤ 2 ^ (
 
 /-- Upper bound `ptmWCard k cardS n s' c + 1 ≤ 2 ^ ((6 * k + cardS.size + 10) * (s + 1))`
 whenever `Nat.log2 n ≤ s`, `s' ≤ s`, and `c ≤ 2 ^ s`. -/
-theorem ptmWCard_add_one_le_two_pow {k cardS n s' s c : ℕ}
+private theorem ptmWCard_add_one_le_two_pow {k cardS n s' s c : ℕ}
     (hlog : Nat.log2 n ≤ s) (hs' : s' ≤ s) (hc : c ≤ 2 ^ s) :
     ptmWCard k cardS n s' c + 1 ≤ 2 ^ ((6 * k + cardS.size + 10) * (s + 1)) := by
   have hcard : cardS + 1 ≤ 2 ^ (cardS.size + 1) := by
@@ -360,24 +337,6 @@ theorem kmpsGenRegBound_le_two_pow (k cardS : ℕ) :
     omega
   exact hreg.trans (by simpa [mul_comm] using hmul)
 
-/-- Linear clean-state encoding length bound for any `st.Bounded (kmpsGenRegBound ...)`. -/
-theorem length_eKMPSState_le_gen (k cardS : ℕ) :
-    ∃ C : ℕ, ∀ {n s' s c : ℕ} {st : KMPSState},
-      Nat.log2 n ≤ s → s' ≤ s → s ≤ c → c ≤ 2 ^ s →
-      st.Bounded (kmpsGenRegBound k cardS n s' c) →
-      (eKMPSState st).length ≤ C * (s + 1) := by
-  obtain ⟨C, hC⟩ := kmpsGenRegBound_le_two_pow k cardS
-  refine ⟨256 * (C + 2), fun {n s' s c st} hlog hs' hsc hc hB => ?_⟩
-  have hlen := length_eKMPSState_le hB
-  have hreg := hC hlog hs' hsc hc
-  have hsz : (kmpsGenRegBound k cardS n s' c).size ≤ C * (s + 1) + 1 := by
-    refine Nat.size_le.mpr ?_
-    have hpos : 0 < 2 ^ (C * (s + 1)) := Nat.two_pow_pos _
-    rw [pow_succ]
-    omega
-  rw [length_encNat_eq_size] at hlen
-  nlinarith
-
 /-- Addressability of `c_sim n = D_c * (c n + 1)` whenever `c n ≤ 2 ^ s n`. -/
 theorem kmpsGenCatFactor_addr {s c : ℕ → ℕ} (D_c : ℕ) (haddr : ∀ n, c n ≤ 2 ^ s n) :
     ∀ n, D_c * (c n + 1) ≤ 2 ^ ((D_c + 2) * (s n + 1)) := by
@@ -395,7 +354,7 @@ theorem kmpsGenCatFactor_addr {s c : ℕ → ℕ} (D_c : ℕ) (haddr : ∀ n, c 
 /-! ### Reversible initial-root uniqueness across candidate clean windows `s'` -/
 
 /-- If `F.tourPrev^[sp] (v, true) = ((none, τ'), true)`, then `v ∈ F.treeFinset τ'`. -/
-theorem mem_treeFinset_of_tourPrev_root {W c : ℕ} (F : LocalCatForest W c)
+private theorem mem_treeFinset_of_tourPrev_root {W c : ℕ} (F : LocalCatForest W c)
     {v : LocalCatForest.Vertex W c} {τ' : Fin c → Bool} {sp : ℕ}
     (h : F.tourPrev^[sp] (v, true) = ((none, τ'), true)) :
     v ∈ F.treeFinset τ' := by
@@ -424,7 +383,7 @@ theorem mem_treeFinset_of_tourPrev_root {W c : ℕ} (F : LocalCatForest W c)
   exact hmem
 
 /-- If `boundedRankAux F rem x acc = some r`, then some `sp ≤ rem` reaches a root-entering state. -/
-theorem boundedRankAux_eq_some_exists {W c : ℕ} (F : LocalCatForest W c) :
+private theorem boundedRankAux_eq_some_exists {W c : ℕ} (F : LocalCatForest W c) :
     ∀ {rem : ℕ} {x : LocalCatForest.Vertex W c × Bool} {acc r : ℕ},
       boundedRankAux F rem x acc = some r →
       ∃ (sp : ℕ) (τ' : Fin c → Bool), sp ≤ rem ∧ F.tourPrev^[sp] x = ((none, τ'), true)
@@ -466,7 +425,7 @@ private theorem encodeVertex_congr {k : ℕ} {State : Type} [Fintype State]
 /-- Under `CatalyticPTMValid M w τ s c T` (at true space `s`), no configuration reachable from
 `(w, τ)` can lie in `(ptmForest M eS w s' c).InTree τ'` at ANY candidate window `s'` unless
 `τ' = encodeCatTape c (catalyticTape τ)`. -/
-theorem reachable_root_eq_of_inTree {k : ℕ} {State : Type} [Fintype State]
+private theorem reachable_root_eq_of_inTree {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w τ : List Bool} {s s' c T : ℕ}
     (hval : CatalyticPTMValid M w τ s c T) {τ' : Fin c → Bool}
@@ -567,7 +526,7 @@ theorem init_mem_treeFinset_of_tourPrev_root {k : ℕ} {State : Type} [Fintype S
 
 /-- A suffix coin list `cs` starting from `M.stepCoins coins₀ c0` stays inside `CleanInWindow s'`
 and `(ptmForest M eS w s' c).treeFinset τFn` at every prefix `j ≤ cs.length`. -/
-@[expose] def StayWalk {k : ℕ} {State : Type} [Fintype State]
+private def StayWalk {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w τ : List Bool} {s c T : ℕ} (hval : CatalyticPTMValid M w τ s c T)
     (s' : ℕ) (coins₀ cs : List Bool) : Prop :=
@@ -704,7 +663,7 @@ private theorem ptmStepHitsRank_iff_stay {k : ℕ} {State : Type} [Fintype State
     simp
 
 /-- Exact row decomposition of `ptmTreeSub` at any reachable vertex `u : Fin K`. -/
-theorem ptmTreeSub_row_spec {k : ℕ} {State : Type} [Fintype State]
+private theorem ptmTreeSub_row_spec {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w τ : List Bool} {s s' c T K : ℕ} (hval : CatalyticPTMValid M w τ s c T)
     (hsmall : ((ptmForest M eS w s' c).treeFinset (encodeCatTape c (catalyticTape τ))).card < K)
@@ -815,7 +774,7 @@ theorem ptmTreeSub_row_spec {k : ℕ} {State : Type} [Fintype State]
 /-- **Prefix-stay matrix-power counts**: at any candidate window `s'` and small tree
 `|treeFinset τFn| < K`, `(C ^ m *ᵥ f) u` sums `f (rank (end))` over all `m`-coin strings from `u`
 that stay inside `CleanInWindow s'` and `treeFinset τFn` at every prefix. -/
-theorem ptmTreeSub_pow_mulVec_stay {k : ℕ} {State : Type} [Fintype State]
+private theorem ptmTreeSub_pow_mulVec_stay {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w τ : List Bool} {s s' c T K : ℕ} (hval : CatalyticPTMValid M w τ s c T)
     (hsmall : ((ptmForest M eS w s' c).treeFinset (encodeCatTape c (catalyticTape τ))).card < K)
@@ -930,7 +889,7 @@ theorem ptmTreeSub_pow_mulVec_stay {k : ℕ} {State : Type} [Fintype State]
     rw [hsplit, hbranch false, hbranch true]
 
 /-- Exact accepting-indicator evaluation of `ptmTreeAcceptVec` at any ranked vertex. -/
-theorem ptmTreeAcceptVec_eq {k : ℕ} {State : Type} [Fintype State]
+private theorem ptmTreeAcceptVec_eq {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w τ : List Bool} {s' c K : ℕ} {cfg : Cfg (k + 1) Bool State w}
     (hwin : CleanInWindow s' cfg)
@@ -962,7 +921,7 @@ theorem ptmTreeAcceptVec_eq {k : ℕ} {State : Type} [Fintype State]
   simp only [encodeVertex, hst_iff, hout_iff]
 
 /-- Splitting an `N`-coin acceptance count into an `m`-coin prefix and `(N - m)`-coin suffix. -/
-theorem catalyticAcceptCoins_eq_split_card {k : ℕ} {State : Type}
+private theorem catalyticAcceptCoins_eq_split_card {k : ℕ} {State : Type}
     (M : MultiTapePTM (k + 1) Bool State) (w τ : List Bool) {m N : ℕ} (hmN : m ≤ N) :
     catalyticAcceptCoins M w τ N =
       open scoped Classical in
@@ -1207,69 +1166,6 @@ theorem ptmTreeSub_rowSum_le_two {k : ℕ} {State : Type} [Fintype State]
     have h1 := hbit false x
     have h2 := hbit true x
     omega
-
-/-- Every vertex reachable from `iStart` in `ptmTreeSub` has row sum `2` at `s' = s`. -/
-theorem rowSum_eq_two_of_valid {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    {w τ : List Bool} {s c T K : ℕ} (hval : CatalyticPTMValid M w τ s c T)
-    (hsmall : ((ptmForest M eS w s c).treeFinset (encodeCatTape c (catalyticTape τ))).card < K)
-    {iStart : Fin K} {tStart : ℕ}
-    (htStart : tStart < 2 * ((ptmForest M eS w s c).treeFinset
-      (encodeCatTape c (catalyticTape τ))).card)
-    (heqStart : (ptmForest M eS w s c).tourNext^[tStart]
-        ((none, encodeCatTape c (catalyticTape τ)), true) =
-      (encodeVertex eS (catalyticInitNTM M.toNTM w τ) (cleanInWindow_init M.toNTM w τ s)
-        (hval.1 []).2, true))
-    (hcntStart : (ptmForest M eS w s c).enterCount
-        ((none, encodeCatTape c (catalyticTape τ)), true) tStart = iStart.val) :
-    let C := ptmTreeSub M eS w s c (encodeCatTape c (catalyticTape τ)) K
-    ∀ r (u : Fin K), 0 < (C ^ r) iStart u → ∑ v : Fin K, C u v = 2 := by
-  intro C r u hu
-  have hfull : ∀ m, (C ^ m *ᵥ fun _ => 1) iStart = 2 ^ m := fun m =>
-    stayCount_full_of_valid M eS hval hsmall htStart heqStart hcntStart
-  have hrow_le : ∀ x : Fin K, ∑ v : Fin K, C x v ≤ 2 :=
-    ptmTreeSub_rowSum_le_two M eS w s c (encodeCatTape c (catalyticTape τ)) K
-  have h1 := hfull (r + 1)
-  have h0 := hfull r
-  rw [pow_succ, ← Matrix.mulVec_mulVec] at h1
-  have heq : ∑ x : Fin K, (C ^ r) iStart x * (∑ v : Fin K, C x v) =
-      ∑ x : Fin K, (C ^ r) iStart x * 2 := by
-    have hl : (C ^ r *ᵥ (C *ᵥ fun _ => 1)) iStart =
-        ∑ x : Fin K, (C ^ r) iStart x * (∑ v : Fin K, C x v) := by
-      simp [Matrix.mulVec, dotProduct]
-    have hr : (C ^ r *ᵥ fun _ => 1) iStart * 2 = ∑ x : Fin K, (C ^ r) iStart x * 2 := by
-      simp [Matrix.mulVec, dotProduct, Finset.sum_mul]
-    rw [← hl, h1, pow_succ, ← h0, hr]
-  by_contra hne
-  have hlt : ∑ v : Fin K, C u v < 2 := lt_of_le_of_ne (hrow_le u) hne
-  have hstrict : ∑ x : Fin K, (C ^ r) iStart x * (∑ v : Fin K, C x v) <
-      ∑ x : Fin K, (C ^ r) iStart x * 2 :=
-    Finset.sum_lt_sum (fun x _ => Nat.mul_le_mul_left _ (hrow_le x))
-      ⟨u, Finset.mem_univ u, Nat.mul_lt_mul_of_pos_left hlt hu⟩
-  omega
-
-/-- **Graph-reachability no-escape implies full stay count** (`∑ v, (C ^ m) iStart v = 2 ^ m`). -/
-theorem stayCount_full_of_reachable_rowSum {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ)
-    (iStart : Fin K)
-    (hno : ∀ r (u : Fin K), 0 < (C ^ r) iStart u → ∑ v : Fin K, C u v = 2) :
-    ∀ m : ℕ, (C ^ m *ᵥ fun _ => 1) iStart = 2 ^ m
-  | 0 => by simp
-  | m + 1 => by
-    rw [pow_succ, ← Matrix.mulVec_mulVec]
-    have hmul : (C ^ m *ᵥ (C *ᵥ fun _ => 1)) iStart =
-        ∑ u : Fin K, (C ^ m) iStart u * (∑ v : Fin K, C u v) := by
-      simp [Matrix.mulVec, dotProduct]
-    rw [hmul]
-    have hterm : ∀ u : Fin K, (C ^ m) iStart u * (∑ v : Fin K, C u v) = (C ^ m) iStart u * 2 := by
-      intro u
-      rcases Nat.eq_zero_or_pos ((C ^ m) iStart u) with h0 | hpos
-      · simp [h0]
-      · rw [hno m u hpos]
-    simp_rw [hterm, ← Finset.sum_mul]
-    have ih := stayCount_full_of_reachable_rowSum C iStart hno m
-    have hsum : ∑ u : Fin K, (C ^ m) iStart u = 2 ^ m := by
-      simpa [Matrix.mulVec, dotProduct] using ih
-    rw [hsum, pow_succ]
 
 /-- **Exact `CNSPACE` / `coCNSPACE` decision via `ptmTreeSub` reachability** at ANY `s'` with
 no reachable escaping vertex: `a ∈ A ↔ ∃ u, (∃ r ≤ m, 0 < (C ^ r) iStart u) ∧ e u = 1` (and

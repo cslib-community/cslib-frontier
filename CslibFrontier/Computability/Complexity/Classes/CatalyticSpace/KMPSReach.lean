@@ -374,7 +374,7 @@ theorem KMPSGenReaches.single {c₁ c₂ : CatalyticStepCfg KMPSState w} {st : K
       simpa [hstep] using ⟨h0₂, h1₂⟩
 
 /-- Single `kmpsCfg` macro-step lift into `KMPSGenReaches`. -/
-theorem KMPSGenReaches.kmpsSingle {st st' : KMPSState} {hin : st.head.inPos < w.length + 2}
+private theorem KMPSGenReaches.kmpsSingle {st st' : KMPSState} {hin : st.head.inPos < w.length + 2}
     {hin' : st'.head.inPos < w.length + 2} {cat cat' : List Bool}
     (hstep : mach.macroStep w (kmpsCfg w st hin cat) = kmpsCfg w st' hin' cat')
     (hB : st.Bounded B) (hc₁ : st.head.catPos ≤ cTot) (hc₂ : st'.head.catPos ≤ cTot) :
@@ -1321,10 +1321,11 @@ private theorem reaches_init_mode2 {k : ℕ} {State : Type} [Fintype State]
     have hp3r : 3 ^ r ≤ p.pow3 := Nat.pow_le_pow_right (by decide) hr
     simp only [KMPSState.Bounded, f, st2, kmpsInitState]; dsimp only [p, B] at *; omega
   exact reaches_init_loop M eS dM pM (2 * p.s + 1) f st3 (fun _ _ => ⟨rfl, rfl⟩) ⟨rfl, rfl⟩
-    (fun r hr => ⟨by simp [kmpsStep, kmpsStepInit, kmpsInitState, f, st2, hr, pow_succ, mul_comm],
+    (fun r hr => ⟨by simp [kmpsStep, kmpsStepInit, kmpsStepInitParams, kmpsInitState, f, st2, hr,
+        pow_succ, mul_comm],
       hbd r (by omega)⟩)
-    ⟨by simp [kmpsStep, kmpsStepInit, kmpsInitState, f, st2, st3, p, kmpsParams, pow3Window,
-      cleanTapeBase, ptmWCard, initCleanCode], hbd (2 * p.s + 1) le_rfl⟩
+    ⟨by simp [kmpsStep, kmpsStepInit, kmpsStepInitParams, kmpsInitState, f, st2, st3, p, kmpsParams,
+      pow3Window, cleanTapeBase, ptmWCard, initCleanCode], hbd (2 * p.s + 1) le_rfl⟩
 
 private theorem reaches_init_mode3 {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1363,7 +1364,8 @@ private theorem reaches_init_mode3 {k : ℕ} {State : Type} [Fintype State]
         by_contra fun hge =>
           absurd ((Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr
             (show p.wCard + 1 ≤ 2 ^ r by omega)) (by omega)
-      exact ⟨by simp [kmpsStep, kmpsStepInit, kmpsInitState, f, st3, hlt, pow_succ, mul_comm],
+      exact ⟨by simp [kmpsStep, kmpsStepInit, kmpsStepInitParams, kmpsInitState, f, st3, hlt,
+          pow_succ, mul_comm],
         hbd r (by omega)⟩)
     ⟨by
       have hge3 : ¬ 2 ^ clogW < p.wCard + 1 := not_lt.mpr (Nat.le_pow_clog (by decide) _)
@@ -1372,8 +1374,8 @@ private theorem reaches_init_mode3 {k : ℕ} {State : Type} [Fintype State]
           dsimp only [p, kmpsParams, clogW]; rw [pow_succ, mul_comm]
         rw [h1, ← sq, ← pow_mul, mul_comm p.b 2]; rfl
       have hb_eq : clogW + 1 = p.b := rfl
-      simp only [kmpsStep, kmpsStepInit, kmpsInitState, f, st3, st4, hge3, ↓reduceIte,
-        hkt_eq, hb_eq]
+      simp only [kmpsStep, kmpsStepInit, kmpsStepInitParams, kmpsInitState, f, st3, st4, hge3,
+        ↓reduceIte, hkt_eq, hb_eq]
       simp [p, kmpsParams],
       hbd clogW le_rfl⟩
 
@@ -1413,11 +1415,13 @@ private theorem reaches_init_mode4 {k : ℕ} {State : Type} [Fintype State]
         exact by_contra fun hge =>
           absurd ((Nat.clog_le_iff_le_pow (by decide : 1 < 2)).mpr
             (show p.kThr + 1 ≤ 2 ^ r by omega)) (by omega)
-      exact ⟨by simp [kmpsStep, kmpsStepInit, kmpsInitState, f, st4, hlt, pow_succ, mul_comm],
+      exact ⟨by simp [kmpsStep, kmpsStepInit, kmpsStepInitParams, kmpsInitState, f, st4, hlt,
+          pow_succ, mul_comm],
         hbd r (by omega)⟩)
     ⟨by
       have hge4 : ¬ 2 ^ p.dPow < p.kThr + 1 := not_lt.mpr (Nat.le_pow_clog (by decide) _)
-      simp only [kmpsStep, kmpsStepInit, kmpsInitState, f, st4, st40, hge4, ↓reduceIte]
+      simp only [kmpsStep, kmpsStepInit, kmpsStepInitParams, kmpsInitState, f, st4, st40, hge4,
+        ↓reduceIte]
       simp [p, kmpsParams, ptmBitWidth],
       hbd p.dPow le_rfl⟩
 

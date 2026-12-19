@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Oracle
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Loop
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Sequential
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Loop
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
 
@@ -20,14 +19,12 @@ import Mathlib.Tactic.FinCases
 Compiles any `CatalyticOracleStepMachine σ` whose macro-step transition runs in linear space
 (`ComputableInSpaceWithOutput`) into a single finite-state `(K + 1)`-tape deterministic oracle
 machine `MultiTapeMachine (K + 1) Bool State Unit Id`, preserving clean space `O(L + 1)`,
-binary catalytic tape integrity, query-length bounds, oracle query count, halting, catalyst
-restoration, and output.
+binary catalytic tape integrity, query-length bounds, fixed oracle answer head `answerPos = 0`,
+oracle query count, halting, catalyst restoration, and output.
 
 ## Main results
 
-- `Cslib.Complexity.CatalyticStep.CatalyticOracleStepMachine.exists_native_machine`
 - `Cslib.Complexity.CatalyticStep.CatalyticOracleStepMachine.mem_CSPACEWithPromiseOracle`
-- `Cslib.Complexity.CatalyticStep.CatalyticOracleStepMachine.mem_CSPACEWithOracle`
 - `Cslib.Complexity.CatalyticStep.CatalyticOracleStepMachine.mem_CSPACEWithSinglePromiseOracleQuery`
 -/
 
@@ -42,7 +39,7 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 
 /-- Oracle-machine configuration built from clean words `ws`, catalytic tape `(catTape, catPos)`,
 output `out`, query buffer `qBuf`, and answer tape `ans` (answer head at `0`). -/
-@[expose] def oracleCatCfg {k : ℕ} {State : Type} (w : List Bool) (q : Option State)
+private def oracleCatCfg {k : ℕ} {State : Type} (w : List Bool) (q : Option State)
     (inPos : Fin (w.length + 2)) (ws : Fin k → List Bool)
     (catTape : ℤ → Option Bool) (catPos : ℤ) (out qBuf ans : List Bool) :
     MultiTapeMachine.Config (k + 1) Bool State Unit w where
@@ -50,14 +47,14 @@ output `out`, query buffer `qBuf`, and answer tape `ans` (answer head at `0`). -
   channels := fun _ => ⟨qBuf, ans, 0⟩
 
 /-- Replace the control state of a `MultiTapeMachine.Config`. -/
-@[expose] def cfgWithState {k : ℕ} {S₀ S₁ : Type} {w : List Bool}
+private def cfgWithState {k : ℕ} {S₀ S₁ : Type} {w : List Bool}
     (c : MultiTapeMachine.Config (k + 1) Bool S₀ Unit w) (q : Option S₁) :
     MultiTapeMachine.Config (k + 1) Bool S₁ Unit w :=
   { c with tapes := c.tapes.withState q }
 
 /-- Step-by-step safety invariant for a catalytic oracle machine: `CatSafe s cb` on the ordinary
 tapes, query buffer length at most `qLen`, and answer head at `0`. -/
-@[expose] def OracleCatSafe {k : ℕ} {State : Type} {w : List Bool} (s cb qLen : ℕ)
+private def OracleCatSafe {k : ℕ} {State : Type} {w : List Bool} (s cb qLen : ℕ)
     (cfg : MultiTapeMachine.Config (k + 1) Bool State Unit w) : Prop :=
   CatSafe s cb cfg.tapes ∧
     (cfg.channels ()).queryBuffer.length ≤ qLen ∧
@@ -65,7 +62,7 @@ tapes, query buffer length at most `qLen`, and answer head at `0`. -/
 
 /-- An `oracleCatCfg` satisfies `OracleCatSafe` whenever the catalytic tape is binary and the
 query buffer respects `qLen`. -/
-theorem oracleCatSafe_oracleCatCfg {k : ℕ} {State : Type} {w : List Bool}
+private theorem oracleCatSafe_oracleCatCfg {k : ℕ} {State : Type} {w : List Bool}
     {s cb qLen : ℕ} {q : Option State} {inPos : Fin (w.length + 2)} {ws : Fin k → List Bool}
     {catTape : ℤ → Option Bool} {catPos : ℤ} {out qBuf ans : List Bool}
     (hbin : IsBinaryCatalytic cb catTape catPos) (hq : qBuf.length ≤ qLen) :
@@ -75,7 +72,7 @@ theorem oracleCatSafe_oracleCatCfg {k : ℕ} {State : Type} {w : List Bool}
 /-- Compositional catalytic oracle run: started at `cfgWithState c (some tm.initial)`, `tm`
 halts by step `t` at `cfgWithState c' none`, preserving `OracleCatSafe` at every step `r ≤ t`
 and making at most `dq` oracle queries. -/
-structure OracleCatRuns {k : ℕ} {State : Type}
+private structure OracleCatRuns {k : ℕ} {State : Type}
     (tm : MultiTapeMachine (k + 1) Bool State Unit Id) (oracle : List Bool → Bool)
     {w : List Bool} (s cb qLen : ℕ)
     (c c' : MultiTapeMachine.Config (k + 1) Bool Unit Unit w) (t dq : ℕ) : Prop where
@@ -88,7 +85,7 @@ structure OracleCatRuns {k : ℕ} {State : Type}
   qcount : oracleQueryCount tm oracle t (cfgWithState c (some tm.initial)) ≤ dq
 
 /-- Safety holds at every step `r : ℕ`, including after halting. -/
-theorem OracleCatRuns.safe_all {k : ℕ} {State : Type}
+private theorem OracleCatRuns.safe_all {k : ℕ} {State : Type}
     {tm : MultiTapeMachine (k + 1) Bool State Unit Id} {oracle : List Bool → Bool}
     {w : List Bool} {s cb qLen t dq : ℕ}
     {c c' : MultiTapeMachine.Config (k + 1) Bool Unit Unit w}
@@ -121,7 +118,7 @@ private theorem stepWithOracle_ofDeterministic {k : ℕ} {State : Type} {w : Lis
 
 /-- Lift any deterministic `CatRuns` to an `OracleCatRuns` with `0` queries and unchanged
 channels. -/
-theorem OracleCatRuns.of_catRuns {k : ℕ} {State : Type}
+private theorem OracleCatRuns.of_catRuns {k : ℕ} {State : Type}
     {tm : MultiTapeTM (k + 1) Bool State} {oracle : List Bool → Bool}
     {w : List Bool} {s cb qLen t : ℕ} {c c' : Cfg (k + 1) Bool Unit w}
     {ch : Unit → MultiTapeMachine.Channel Bool}
@@ -208,7 +205,7 @@ private theorem stepWithOracle_leftAction_iterate {k : ℕ} {S₀ S₁ : Type} {
       Function.iterate_one, Function.iterate_one, h1.1, hqrest]
 
 /-- Sequential composition of two `OracleCatRuns` via `MultiTapeMachine.seq`. -/
-theorem OracleCatRuns.seq {k : ℕ} {S₀ S₁ : Type}
+private theorem OracleCatRuns.seq {k : ℕ} {S₀ S₁ : Type}
     {tm₀ : MultiTapeMachine (k + 1) Bool S₀ Unit Id}
     {tm₁ : MultiTapeMachine (k + 1) Bool S₁ Unit Id} {oracle : List Bool → Bool}
     {w : List Bool} {s cb qLen t₀ t₁ dq₀ dq₁ : ℕ}
@@ -268,7 +265,7 @@ theorem OracleCatRuns.seq {k : ℕ} {S₀ S₁ : Type}
     exact Nat.add_le_add (hqu.trans h₀.qcount) h₁.qcount
 
 /-- Loop combinator for `OracleCatRuns` using `RepeatUntilBlank.startAtCheck`. -/
-theorem OracleCatRuns.whileLoop {k : ℕ} {State : Type}
+private theorem OracleCatRuns.whileLoop {k : ℕ} {State : Type}
     {body : MultiTapeMachine (k + 1) Bool State Unit Id} {oracle : List Bool → Bool}
     {w : List Bool} {s cb qLen : ℕ} (flagT : Fin (k + 1))
     (cfg : ℕ → MultiTapeMachine.Config (k + 1) Bool Unit Unit w) (T B : ℕ) (tB dqB : ℕ → ℕ)
@@ -372,7 +369,7 @@ theorem OracleCatRuns.whileLoop {k : ℕ} {State : Type}
 
 /-- 8-state transducer dropping the uniform 7-bit oracle action header and prepending 6 slot zeros
 (and emitting `[]` on 3-bit `.halt`). -/
-@[expose] def drop7Slot6T : Transducer Bool (Fin 8) where
+private def drop7Slot6T : Transducer Bool (Fin 8) where
   q₀ := 0
   step q b := match q.val with
     | 0 => (1, [])
@@ -412,14 +409,14 @@ private theorem drop7Slot6T_run_halt (b0 b1 b2 : Bool) :
   simp [drop7Slot6T, Transducer.run_cons]
 
 /-- Multi-tape wrapper running `drop7Slot6T` from `outT` to `inT` using `scratchT`. -/
-@[expose] noncomputable def drop7Slot6TM {K : ℕ} (inT outT scratchT : Fin K)
+private noncomputable def drop7Slot6TM {K : ℕ} (inT outT scratchT : Fin K)
     (hio : inT ≠ outT) (his : inT ≠ scratchT) (hos : outT ≠ scratchT) :=
   ((drop7Slot6T.toTM.seq (rewindInput Bool)).onWords true).extendTapes
     (threeTapes inT outT scratchT hio his hos)
 
 /-- Specification of `drop7Slot6TM`: strips the 7-bit oracle action header from `outT` onto `inT`
 with 6 leading slot zeros (or `[]` on 3-bit `.halt`). -/
-theorem transformsTapes_drop7Slot6 {K : ℕ} (inT outT scratchT : Fin K)
+private theorem transformsTapes_drop7Slot6 {K : ℕ} (inT outT scratchT : Fin K)
     (hio : inT ≠ outT) (his : inT ≠ scratchT) (hos : outT ≠ scratchT) (v : List Bool) :
     TransformsTapes (drop7Slot6TM inT outT scratchT hio his hos)
       (fun _ ws => ws outT = v ∧ ws inT = [] ∧ ws scratchT = [])
@@ -523,7 +520,7 @@ private theorem update6_tapeOfList (b0 b1 b2 b3 b4 b5 : Bool) (l : List Bool)
 
 /-- Finite control states for `peekInCatAns`: writes the 6-bit `(inSym, catSym, ansSym)` header
 onto cells `0..5` of clean tape `inT` and rewinds back to cell `0` (10 steps total). -/
-inductive PeekOracleState : Type where
+private inductive PeekOracleState : Type where
   /-- Initial read state. -/
   | s0
   /-- Write header bit 1 and carry remaining bits. -/
@@ -545,7 +542,7 @@ inductive PeekOracleState : Type where
   /-- Rewind from cell 1 and halt at cell 0. -/
   | r1
 
-instance : Finite PeekOracleState := by
+private instance : Finite PeekOracleState := by
   let e : PeekOracleState → Fin 10 × Bool × Bool × Bool × Bool × Bool := fun
     | .s0 => (0, false, false, false, false, false)
     | .w1 a b c d e => (1, a, b, c, d, e)
@@ -565,7 +562,7 @@ instance : Finite PeekOracleState := by
 
 /-- Peek `(inSym, catSym, ansSym)` and write `oracleHeaderBits` to cells `0..5` of `inT`,
 rewinding `inT` back to cell `0` in 10 steps (`5 ≤ s`). -/
-@[expose] noncomputable def peekInCatAns {K : ℕ} (inT : Fin K) :
+private noncomputable def peekInCatAns {K : ℕ} (inT : Fin K) :
     MultiTapeMachine (K + 1) Bool PeekOracleState Unit Id where
   initial := .s0
   tr q inSym work ans :=
@@ -602,7 +599,7 @@ private theorem stepWithOracle_of_step {k : ℕ} {State : Type} {w : List Bool}
 
 /-- Specification of `peekInCatAns`: updates cells `0..5` of clean tape `t` with
 `oracleHeaderBits` in 10 steps and 0 oracle queries. -/
-theorem oracleCatRuns_peekInCatAns {K : ℕ} (t : Fin K) {oracle : List Bool → Bool}
+private theorem oracleCatRuns_peekInCatAns {K : ℕ} (t : Fin K) {oracle : List Bool → Bool}
     {w : List Bool} {s cb qLen : ℕ} (hs : 5 ≤ s) {inPos : Fin (w.length + 2)}
     {ws : Fin K → List Bool} (hw : ws t = [] ∨ 6 ≤ (ws t).length)
     {catTape : ℤ → Option Bool} {catPos : ℤ} (hbin : IsBinaryCatalytic cb catTape catPos)
@@ -712,7 +709,7 @@ theorem oracleCatRuns_peekInCatAns {K : ℕ} (t : Fin K) {oracle : List Bool →
 
 /-- Finite control states for `applyOracleAction`: decodes the 2-bit action tag on `outT` and
 executes `.halt`, `.emitQueryBit`, `.submitQuery`, or `.cont`, rewinding `outT` back to cell `0`. -/
-inductive ApplyOracleState : Type where
+private inductive ApplyOracleState : Type where
   /-- Read tag bit 0. -/
   | readTag0
   /-- Read tag bit 1 given bit 0. -/
@@ -744,7 +741,7 @@ inductive ApplyOracleState : Type where
   /-- Rewind `outT` from cell 1 and halt at cell 0. -/
   | rew1
 
-instance : Finite ApplyOracleState := by
+private instance : Finite ApplyOracleState := by
   let f3 : StepDir → Fin 3 | .left => 0 | .stay => 1 | .right => 2
   let g3 : Fin 3 → StepDir | ⟨0, _⟩ => .left | ⟨1, _⟩ => .stay | ⟨2, _⟩ => .right
   let e : ApplyOracleState → Fin 15 × Bool × Bool × Bool × Bool × Fin 3 × Fin 3 := fun
@@ -775,7 +772,7 @@ instance : Finite ApplyOracleState := by
   | _ => rfl
 
 /-- Decode and execute the `OracleStepAction` header written on `outT`, rewinding `outT` to `0`. -/
-@[expose] noncomputable def applyOracleAction {K : ℕ} (outT flagT : Fin K) :
+private noncomputable def applyOracleAction {K : ℕ} (outT flagT : Fin K) :
     MultiTapeMachine (K + 1) Bool ApplyOracleState Unit Id where
   initial := .readTag0
   tr q _ work _ :=
@@ -869,7 +866,7 @@ private theorem applyOracle_step_move {K : ℕ} {outT flagT : Fin K} {oracle : L
     (funext fun _ => rfl)
 
 /-- Specification of `applyOracleAction` on a `.halt b` action word. -/
-theorem oracleCatRuns_applyOracleAction_halt {K : ℕ} {outT flagT : Fin K}
+private theorem oracleCatRuns_applyOracleAction_halt {K : ℕ} {outT flagT : Fin K}
     (hne : outT ≠ flagT) {oracle : List Bool → Bool} {w : List Bool} {s cb qLen : ℕ}
     (hs : 2 ≤ s) {inPos : Fin (w.length + 2)} {ws : Fin K → List Bool} {b : Bool}
     (hout : ws outT = [false, false, b]) (hflag : ws flagT = [true])
@@ -963,8 +960,49 @@ theorem oracleCatRuns_applyOracleAction_halt {K : ℕ} {outT flagT : Fin K}
   · exact MultiTapeMachine.Config.ext (catWorkCfg_zero ..) rfl
   · exact MultiTapeMachine.Config.ext (catWorkCfg_zero ..).symm rfl
 
+/-- Shared two-step header read (`readTag0 → readTag1 → q₂`) for `.emitQueryBit` and
+`.submitQuery` on `applyOracleAction`. -/
+private theorem applyOracle_readTag01 {K : ℕ} {outT flagT : Fin K} {oracle : List Bool → Bool}
+    (w : List Bool) (inPos : Fin (w.length + 2)) {ws : Fin K → List Bool} {b0 b1 : Bool}
+    {tail : List Bool} (hout : ws outT = b0 :: b1 :: tail)
+    (catTape : ℤ → Option Bool) (catPos : ℤ) (out qBuf ans : List Bool)
+    (q₂ : Option ApplyOracleState) (d1 : SignType) (p2 : ℤ) (hp2 : 1 + (d1 : ℤ) = p2)
+    (hmatch : (match b0, b1 with
+        | false, false => ((1 : SignType), some ApplyOracleState.readHalt)
+        | false, true => (1, some .readEmit)
+        | true, false => (0, some .doSubmit)
+        | true, true => (1, some .readId0)) = (d1, q₂)) :
+    let tm := applyOracleAction outT flagT
+    let tp0 : Fin (K + 1) → ℤ → Option Bool := Fin.lastCases catTape fun i => tapeOfList (ws i)
+    let ch : Unit → MultiTapeMachine.Channel Bool := fun _ => ⟨qBuf, ans, 0⟩
+    (stepWithOracle tm oracle ⟨catWorkCfg w (some .readTag0) inPos tp0 outT 0 catPos out, ch⟩ =
+      ⟨catWorkCfg w (some (.readTag1 b0)) inPos tp0 outT 1 catPos out, ch⟩ ∧
+      oracleQueryCount tm oracle 1
+        ⟨catWorkCfg w (some .readTag0) inPos tp0 outT 0 catPos out, ch⟩ ≤ 0) ∧
+    (stepWithOracle tm oracle
+        ⟨catWorkCfg w (some (.readTag1 b0)) inPos tp0 outT 1 catPos out, ch⟩ =
+      ⟨catWorkCfg w q₂ inPos tp0 outT p2 catPos out, ch⟩ ∧
+      oracleQueryCount tm oracle 1
+        ⟨catWorkCfg w (some (.readTag1 b0)) inPos tp0 outT 1 catPos out, ch⟩ ≤ 0) := by
+  have s0 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
+    w inPos (Fin.lastCases catTape fun i => tapeOfList (ws i)) 0 1 catPos out qBuf ans
+    (q := .readTag0) (q' := some (.readTag1 b0)) (d := 1) (qSym := none) rfl
+    (by
+      dsimp only [applyOracleAction]
+      rw [oracleWork_read_out hout (p := 0) (idx := 0) rfl (by simp)]
+      simp)
+  have s1 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
+    w inPos (Fin.lastCases catTape fun i => tapeOfList (ws i)) 1 p2 catPos out qBuf ans
+    (q := .readTag1 b0) (q' := q₂) (d := d1) (qSym := none) hp2
+    (by
+      dsimp only [applyOracleAction]
+      rw [oracleWork_read_out hout (p := 1) (idx := 1) rfl (by simp)]
+      cases b0 <;> cases b1 <;> cases hmatch <;> rfl)
+  simp only [Option.toList_none, List.append_nil] at s0 s1
+  exact ⟨s0, s1⟩
+
 /-- Specification of `applyOracleAction` on an `.emitQueryBit` action word. -/
-theorem oracleCatRuns_applyOracleAction_emit {K : ℕ} (outT flagT : Fin K)
+private theorem oracleCatRuns_applyOracleAction_emit {K : ℕ} (outT flagT : Fin K)
     {oracle : List Bool → Bool} {w : List Bool} {s cb qLen : ℕ} (hs : 2 ≤ s)
     {inPos : Fin (w.length + 2)} {ws : Fin K → List Bool} {bit : Bool} {rest : List Bool}
     (hout : ws outT = [false, true, bit, false, false, false, false] ++ rest)
@@ -975,20 +1013,8 @@ theorem oracleCatRuns_applyOracleAction_emit {K : ℕ} (outT flagT : Fin K)
       (oracleCatCfg w none inPos ws catTape catPos out (qBuf ++ [bit]) ans) 4 0 := by
   let tp0 : Fin (K + 1) → ℤ → Option Bool := Fin.lastCases catTape fun i => tapeOfList (ws i)
   have hbin0 : IsBinaryCatalytic cb (tp0 (Fin.last K)) catPos := by simpa [tp0] using hbin
-  have s0 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
-    w inPos tp0 0 1 catPos out qBuf ans (q := .readTag0) (q' := some (.readTag1 false))
-    (d := 1) (qSym := none) rfl
-    (by
-      dsimp only [applyOracleAction]
-      rw [oracleWork_read_out hout (p := 0) (idx := 0) rfl (by simp)]
-      simp)
-  have s1 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
-    w inPos tp0 1 2 catPos out qBuf ans (q := .readTag1 false) (q' := some .readEmit)
-    (d := 1) (qSym := none) rfl
-    (by
-      dsimp only [applyOracleAction]
-      rw [oracleWork_read_out hout (p := 1) (idx := 1) rfl (by simp)]
-      simp)
+  obtain ⟨s0, s1⟩ := applyOracle_readTag01 (outT := outT) (flagT := flagT) (oracle := oracle)
+    w inPos hout catTape catPos out qBuf ans (some .readEmit) 1 2 rfl rfl
   have s2 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
     w inPos tp0 2 1 catPos out qBuf ans (q := .readEmit) (q' := some .rew1) (d := -1)
     (qSym := some bit) rfl
@@ -999,7 +1025,7 @@ theorem oracleCatRuns_applyOracleAction_emit {K : ℕ} (outT flagT : Fin K)
   have s3 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
     w inPos tp0 1 0 catPos out (qBuf ++ [bit]) ans (q := .rew1) (q' := none) (d := -1)
     (qSym := none) rfl rfl
-  simp only [Option.toList_none, Option.toList_some, List.append_nil] at s0 s1 s2 s3
+  simp only [Option.toList_none, Option.toList_some, List.append_nil] at s2 s3
   have hsteps : OracleCatSteps (applyOracleAction outT flagT) oracle s cb qLen
       ⟨catWorkCfg w (some .readTag0) inPos tp0 outT 0 catPos out, fun _ => ⟨qBuf, ans, 0⟩⟩
       ⟨catWorkCfg w none inPos tp0 outT 0 catPos out, fun _ => ⟨qBuf ++ [bit], ans, 0⟩⟩ 4 0 :=
@@ -1013,7 +1039,7 @@ theorem oracleCatRuns_applyOracleAction_emit {K : ℕ} (outT flagT : Fin K)
   · exact MultiTapeMachine.Config.ext (catWorkCfg_zero ..).symm rfl
 
 /-- Specification of `applyOracleAction` on a `.submitQuery` action word. -/
-theorem oracleCatRuns_applyOracleAction_submit {K : ℕ} (outT flagT : Fin K)
+private theorem oracleCatRuns_applyOracleAction_submit {K : ℕ} (outT flagT : Fin K)
     {oracle : List Bool → Bool} {w : List Bool} {s cb qLen : ℕ} (hs : 1 ≤ s)
     {inPos : Fin (w.length + 2)} {ws : Fin K → List Bool} {rest : List Bool}
     (hout : ws outT = [true, false, false, false, false, false, false] ++ rest)
@@ -1025,20 +1051,8 @@ theorem oracleCatRuns_applyOracleAction_submit {K : ℕ} (outT flagT : Fin K)
   let tm := applyOracleAction outT flagT
   let tp0 : Fin (K + 1) → ℤ → Option Bool := Fin.lastCases catTape fun i => tapeOfList (ws i)
   have hbin0 : IsBinaryCatalytic cb (tp0 (Fin.last K)) catPos := by simpa [tp0] using hbin
-  have s0 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
-    w inPos tp0 0 1 catPos out qBuf ans (q := .readTag0) (q' := some (.readTag1 true))
-    (d := 1) (qSym := none) rfl
-    (by
-      dsimp only [applyOracleAction]
-      rw [oracleWork_read_out hout (p := 0) (idx := 0) rfl (by simp)]
-      simp)
-  have s1 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
-    w inPos tp0 1 1 catPos out qBuf ans (q := .readTag1 true) (q' := some .doSubmit)
-    (d := 0) (qSym := none) rfl
-    (by
-      dsimp only [applyOracleAction]
-      rw [oracleWork_read_out hout (p := 1) (idx := 1) rfl (by simp)]
-      simp)
+  obtain ⟨s0, s1⟩ := applyOracle_readTag01 (outT := outT) (flagT := flagT) (oracle := oracle)
+    w inPos hout catTape catPos out qBuf ans (some .doSubmit) 0 1 rfl rfl
   have s2_step : stepWithOracle tm oracle
       ⟨catWorkCfg w (some .doSubmit) inPos tp0 outT 1 catPos out, fun _ => ⟨qBuf, ans, 0⟩⟩ =
       ⟨catWorkCfg w (some .rew1) inPos tp0 outT 1 catPos out, fun _ => ⟨[], [oracle qBuf], 0⟩⟩ := by
@@ -1050,7 +1064,7 @@ theorem oracleCatRuns_applyOracleAction_submit {K : ℕ} (outT flagT : Fin K)
   have s3 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
     w inPos tp0 1 0 catPos out [] [oracle qBuf] (q := .rew1) (q' := none) (d := -1)
     (qSym := none) rfl rfl
-  simp only [Option.toList_none, List.append_nil] at s0 s1 s3
+  simp only [Option.toList_none, List.append_nil] at s3
   have hsteps : OracleCatSteps tm oracle s cb qLen
       ⟨catWorkCfg w (some .readTag0) inPos tp0 outT 0 catPos out, fun _ => ⟨qBuf, ans, 0⟩⟩
       ⟨catWorkCfg w none inPos tp0 outT 0 catPos out, fun _ => ⟨[], [oracle qBuf], 0⟩⟩ 4 1 :=
@@ -1100,7 +1114,7 @@ private theorem applyOracle_cont_physStep {K : ℕ} (outT flagT : Fin K)
       by_cases hi : i = outT <;> simp [hi, (Fin.castSucc_injective K).ne, Fin.castSucc_ne_last]
 
 /-- Specification of `applyOracleAction` on a `.cont` action word. -/
-theorem oracleCatRuns_applyOracleAction_cont {K : ℕ} (outT flagT : Fin K)
+private theorem oracleCatRuns_applyOracleAction_cont {K : ℕ} (outT flagT : Fin K)
     {oracle : List Bool → Bool} {w : List Bool} {s cb qLen : ℕ} (hs : 6 ≤ s)
     {inPos : Fin (w.length + 2)} {ws : Fin K → List Bool} {idir cdir : StepDir} {flip : Bool}
     {rest : List Bool}
@@ -1195,7 +1209,7 @@ theorem oracleCatRuns_applyOracleAction_cont {K : ℕ} (outT flagT : Fin K)
 
 /-- Binary catalytic tape integrity holds throughout an oracle step machine run whenever the
 catalytic head stays in `[-1, cb]`. -/
-theorem oracleStepMachine_isBinaryCatalytic_all {σ : Type}
+private theorem oracleStepMachine_isBinaryCatalytic_all {σ : Type}
     (M : CatalyticOracleStepMachine σ) (w τ : List Bool) (oracle : List Bool → Bool) (cb T : ℕ)
     (hlen : τ.length = cb)
     (hpre : ∀ t < T, ∃ st, ((M.macroStep w oracle)^[t] (M.initCfg w τ)).state = some st)
@@ -1254,7 +1268,7 @@ private theorem queriesMade_sum_eq {σ : Type} (M : CatalyticOracleStepMachine �
 
 /-- Shared post-`applyOracleAction` cleanup: strip the 7-bit header onto `inT'`, clear `outT'`,
 and refill the 6-bit `(inSym, catSym, ansSym)` header on `inT'`. -/
-theorem oracleStepMachine_postAction {K : ℕ} (inT' outT' flagT scratchT : Fin K)
+private theorem oracleStepMachine_postAction {K : ℕ} (inT' outT' flagT scratchT : Fin K)
     (hio : inT' ≠ outT') (his : inT' ≠ scratchT) (hos : outT' ≠ scratchT)
     (hof : outT' ≠ flagT) (hif : inT' ≠ flagT) (hfs : flagT ≠ scratchT)
     {oracle : List Bool → Bool} (w : List Bool) (s cb qLen : ℕ)
@@ -1313,7 +1327,7 @@ theorem oracleStepMachine_postAction {K : ℕ} (inT' outT' flagT scratchT : Fin 
 
 /-- Tail sub-machine of one compiled `CatalyticOracleStepMachine` round: execute the action
 header, strip its 7-bit tag onto `inT'`, clear `outT'`, and refill the 6-bit header. -/
-noncomputable abbrev oracleRoundTail {K : ℕ} (inT' outT' flagT scratchT : Fin K)
+private noncomputable abbrev oracleRoundTail {K : ℕ} (inT' outT' flagT scratchT : Fin K)
     (hio : inT' ≠ outT') (his : inT' ≠ scratchT) (hos : outT' ≠ scratchT) :=
   (applyOracleAction outT' flagT).seq
     ((MultiTapeMachine.ofDeterministic
@@ -1324,7 +1338,7 @@ noncomputable abbrev oracleRoundTail {K : ℕ} (inT' outT' flagT scratchT : Fin 
 
 /-- Compose a single `applyOracleAction` step with post-action cleanup and header refill for any
 abstract `OracleStepAction` outcome. -/
-theorem oracleStepMachine_round_tail {K : ℕ} (inT' outT' flagT scratchT : Fin K)
+private theorem oracleStepMachine_round_tail {K : ℕ} (inT' outT' flagT scratchT : Fin K)
     (hio : inT' ≠ outT') (his : inT' ≠ scratchT) (hos : outT' ≠ scratchT)
     (hof : outT' ≠ flagT) (hif : inT' ≠ flagT) (hfs : flagT ≠ scratchT)
     {oracle : List Bool → Bool} (w : List Bool) (s cb qLen : ℕ)
@@ -1356,7 +1370,7 @@ theorem oracleStepMachine_round_tail {K : ℕ} (inT' outT' flagT scratchT : Fin 
 
 /-- Non-halting specialization of `oracleStepMachine_round_tail` when `actW` has a 7-bit header
 followed by `encS s'`. -/
-theorem oracleStepMachine_round_tail_keep {σ : Type} {encS : σ ↪ List Bool}
+private theorem oracleStepMachine_round_tail_keep {σ : Type} {encS : σ ↪ List Bool}
     {K : ℕ} (inT' outT' flagT scratchT : Fin K)
     (hio : inT' ≠ outT') (his : inT' ≠ scratchT) (hos : outT' ≠ scratchT)
     (hof : outT' ≠ flagT) (hif : inT' ≠ flagT) (hfs : flagT ≠ scratchT)
@@ -1399,7 +1413,7 @@ theorem oracleStepMachine_round_tail_keep {σ : Type} {encS : σ ↪ List Bool}
 
 /-- Execute the `.halt`, `.emitQueryBit`, `.submitQuery`, or `.cont` tail of a single macro-step
 round, returning the updated loop configuration and query-count increment. -/
-theorem oracleStepMachine_action_tail {σ : Type} {encS : σ ↪ List Bool}
+private theorem oracleStepMachine_action_tail {σ : Type} {encS : σ ↪ List Bool}
     (M : CatalyticOracleStepMachine σ) {K : ℕ} (inT' outT' flagT scratchT : Fin K)
     (hio : inT' ≠ outT') (his : inT' ≠ scratchT) (hos : outT' ≠ scratchT)
     (hof : outT' ≠ flagT) (hif : inT' ≠ flagT) (hfs : flagT ≠ scratchT)
@@ -1527,7 +1541,7 @@ theorem oracleStepMachine_action_tail {σ : Type} {encS : σ ↪ List Bool}
       Option.toList_none, Nat.sub_self] using hT⟩
 
 /-- One complete round of the compiled `CatalyticOracleStepMachine` loop. -/
-theorem oracleStepMachine_round_step {σ : Type} {encS : σ ↪ List Bool}
+private theorem oracleStepMachine_round_step {σ : Type} {encS : σ ↪ List Bool}
     {k0 k1 cN : ℕ} {State0 StateW : Type} [Fintype State0]
     (M : CatalyticOracleStepMachine σ) (tmW : MultiTapeTM (k1 + 1 + 2) Bool StateW)
     (inT outT : Fin (k1 + 1 + 2)) (hne : inT ≠ outT)
@@ -1649,7 +1663,7 @@ theorem oracleStepMachine_round_step {σ : Type} {encS : σ ↪ List Bool}
 
 /-- Initialization phase for a compiled `CatalyticOracleStepMachine`: writes the initial state
 word and loop flag `[true]`, then fills the initial 6-bit `(inSym, catSym, ansSym)` header. -/
-theorem oracleStepMachine_init_run {σ : Type} {encS : σ ↪ List Bool}
+private theorem oracleStepMachine_init_run {σ : Type} {encS : σ ↪ List Bool}
     (M : CatalyticOracleStepMachine σ) {K : ℕ} (inT' flagT : Fin K) (hif : inT' ≠ flagT)
     {Sw1 Sw2 : Type} (writeInitTM : MultiTapeTM K Bool Sw1) (writeFlagTM : MultiTapeTM K Bool Sw2)
     {tW1 tW2 : ℕ}
@@ -1709,7 +1723,7 @@ machine `tm` simulates `M` on every `(w, τ, oracle)` whose run has state encodi
 catalytic head in `[-1, cb]`, and query buffer length `≤ qLen`, maintaining `CleanInWindow` in
 `D * (L + 1)`, `IsBinaryCatalytic cb`, query buffer length `≤ qLen`, total oracle query count
 at most the abstract `queriesMade`, halting, catalyst restoration, and exact output. -/
-theorem CatalyticOracleStepMachine.exists_native_machine {σ : Type} {encS : σ ↪ List Bool}
+private theorem CatalyticOracleStepMachine.exists_native_machine {σ : Type} {encS : σ ↪ List Bool}
     (M : CatalyticOracleStepMachine σ)
     (hstep : ComputableInSpaceWithOutput M.step (encOracleStepInput encS) (encOracleStepAction encS)
       fun x => (encOracleStepInput encS x).length) :
@@ -1733,6 +1747,8 @@ theorem CatalyticOracleStepMachine.exists_native_machine {σ : Type} {encS : σ 
             (Fin.last K))) ∧
         (∀ t, (((stepWithOracle tm oracle)^[t]
           (catalyticInitOracle tm w τ)).channels ()).queryBuffer.length ≤ qLen) ∧
+        (∀ t, (((stepWithOracle tm oracle)^[t]
+          (catalyticInitOracle tm w τ)).channels ()).answerPos = 0) ∧
         ∃ Ttm, oracleQueryCount tm oracle Ttm (catalyticInitOracle tm w τ) ≤
             ((M.macroStep w oracle)^[T] (M.initCfg w τ)).queriesMade ∧
           ((stepWithOracle tm oracle)^[Ttm] (catalyticInitOracle tm w τ)).tapes.Halted ∧
@@ -1818,6 +1834,7 @@ theorem CatalyticOracleStepMachine.exists_native_machine {σ : Type} {encS : σ 
       simp [cfgWithState, catCfg, Cfg.withState, catalyticInitOracle]
   refine ⟨fun t => (hinit_eq ▸ hFull.safe_all t).1.1,
     fun t => (hinit_eq ▸ hFull.safe_all t).1.2, fun t => (hinit_eq ▸ hFull.safe_all t).2.1,
+    fun t => (hinit_eq ▸ hFull.safe_all t).2.2,
     tW1 + (tW2 + 10) + tLoop, ?_, ?_, ?_, ?_⟩
   · rw [← hinit_eq]
     exact hFull.qcount.trans_eq (by
@@ -1865,47 +1882,11 @@ theorem CatalyticOracleStepMachine.mem_CSPACEWithPromiseOracle {α σ : Type} {e
       (Nat.mul_le_mul_right _ (le_max_right D D₀))),
     K, State, hFin, tm, fun a τ hτ oracle hadm => ?_⟩
   obtain ⟨T, hpre, hpos, hqbuf, hhalt, hrest, hout⟩ := hrun a τ hτ oracle hadm
-  obtain ⟨hclean, hcat, hq, Ttm, _, hTtm, hcatT, houtT⟩ :=
+  obtain ⟨hclean, hcat, hq, hans, Ttm, _, hTtm, hcatT, houtT⟩ :=
     htm (enc a) τ oracle (L (enc a).length) (qLen (enc a).length) T hpre
       (by simpa only [hτ] using hpos) hqbuf hhalt
   exact ⟨fun t i => (hclean t i).trans (Nat.mul_le_mul_right _ (le_max_left D D₀)),
-    by simpa only [hτ] using hcat, hq, Ttm, hTtm, hcatT.trans hrest, by simp [houtT, hout]⟩
-
-/-- **Compiling a `CatalyticOracleStepMachine` into `CSPACEWithOracle`**. -/
-theorem CatalyticOracleStepMachine.mem_CSPACEWithOracle {α σ : Type} {enc : α ↪ List Bool}
-    {encS : σ ↪ List Bool} (M : CatalyticOracleStepMachine σ) {A : Set α} {O : Set (List Bool)}
-    (hstep : ComputableInSpaceWithOutput M.step (encOracleStepInput encS) (encOracleStepAction encS)
-      fun x => (encOracleStepInput encS x).length)
-    (L c qLen : ℕ → ℕ)
-    (haddr : ∃ D₀ : ℕ, ∀ n, c n ≤ 2 ^ (D₀ * (L n + 1)))
-    (hrun : ∀ (a : α) (τ : List Bool), τ.length = c (enc a).length →
-      ∀ oracle : List Bool → Bool,
-        (∀ x, oracle x = open scoped Classical in decide (x ∈ O)) →
-        ∃ T,
-          (∀ t < T, ∃ st, ((M.macroStep (enc a) oracle)^[t] (M.initCfg (enc a) τ)).state = some st ∧
-            ((M.macroStep (enc a) oracle)^[t] (M.initCfg (enc a) τ)).out = none ∧
-            (encS st).length ≤ L (enc a).length) ∧
-          (∀ t ≤ T,
-            -1 ≤ ((M.macroStep (enc a) oracle)^[t] (M.initCfg (enc a) τ)).catPos ∧
-            ((M.macroStep (enc a) oracle)^[t] (M.initCfg (enc a) τ)).catPos ≤ c (enc a).length) ∧
-          (∀ t ≤ T, (((M.macroStep (enc a) oracle)^[t] (M.initCfg (enc a) τ)).qBuf).length ≤
-            qLen (enc a).length) ∧
-          ((M.macroStep (enc a) oracle)^[T] (M.initCfg (enc a) τ)).state = none ∧
-          ((M.macroStep (enc a) oracle)^[T] (M.initCfg (enc a) τ)).catTape = catalyticTape τ ∧
-          ((M.macroStep (enc a) oracle)^[T] (M.initCfg (enc a) τ)).out =
-            some (open scoped Classical in decide (a ∈ A))) :
-    ∃ D : ℕ, A ∈ CSPACEWithOracle enc (fun n => D * (L n + 1)) c qLen O := by
-  obtain ⟨D, hD⟩ := M.mem_CSPACEWithPromiseOracle (A := A) (Q := PromiseProblem.ofSet O)
-    hstep L c qLen haddr fun a τ hτ oracle hadm => hrun a τ hτ oracle fun x => by
-      have hx := PromiseProblem.solvedBy_ofSet.mp hadm x
-      by_cases h : x ∈ O
-      · simp [h, hx.mp h]
-      · simp only [h, decide_false]
-        cases ho : oracle x with
-        | false => rfl
-        | true => exact (h (hx.mpr ho)).elim
-  rw [CSPACEWithPromiseOracle_ofSet] at hD
-  exact ⟨D, hD⟩
+    by simpa only [hτ] using hcat, hq, hans, Ttm, hTtm, hcatT.trans hrest, by simp [houtT, hout]⟩
 
 /-- **Compiling a single-query universally restoring `CatalyticOracleStepMachine` into
 `CSPACEWithSinglePromiseOracleQuery`** (matching the §3 remark in [KouckyMertzPyneSami2025]). -/
@@ -1940,11 +1921,11 @@ theorem CatalyticOracleStepMachine.mem_CSPACEWithSinglePromiseOracleQuery {α σ
       (Nat.mul_le_mul_right _ (le_max_right D D₀))),
     K, State, hFin, tm, fun a τ hτ oracle => ?_⟩
   obtain ⟨T, hpre, hpos, hqbuf, hq1, hhalt, hrest, hout⟩ := hrun a τ hτ oracle
-  obtain ⟨hclean, hcat, hq, Ttm, hqc, hTtm, hcatT, houtT⟩ :=
+  obtain ⟨hclean, hcat, hq, hans, Ttm, hqc, hTtm, hcatT, houtT⟩ :=
     htm (enc a) τ oracle (L (enc a).length) (qLen (enc a).length) T hpre
       (by simpa only [hτ] using hpos) hqbuf hhalt
   exact ⟨fun t i => (hclean t i).trans (Nat.mul_le_mul_right _ (le_max_left D D₀)),
-    by simpa only [hτ] using hcat, hq, Ttm, hqc.trans hq1, hTtm, hcatT.trans hrest,
+    by simpa only [hτ] using hcat, hq, hans, Ttm, hqc.trans hq1, hTtm, hcatT.trans hrest,
     fun hadm => by simp [houtT, hout hadm]⟩
 
 end Cslib.Complexity.CatalyticStep

@@ -124,7 +124,7 @@ theorem KMPSCompParamsOk.derived {k : ℕ} {State : Type} [Fintype State]
     h2c, by omega, h2b_le.trans (by omega)⟩
 
 /-- Shared compression-stack offset bounds for `reaches_compPush_gen` and `reaches_compPop_gen`. -/
-theorem KMPSCompParamsOk.compOffsets {k : ℕ} {State : Type} [Fintype State]
+private theorem KMPSCompParamsOk.compOffsets {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {w : List Bool} {s c B cTot t : ℕ} {p : KMPSParams}
     (hp : KMPSCompParamsOk M eS w s c p B cTot) (ht : t + 1 < p.mSteps) :
@@ -160,7 +160,7 @@ theorem kmpsGenParams_compOk {k : ℕ} {State : Type} [Fintype State]
 /-! ### `kmpsStepComp` mode equations and Euler/bit helpers -/
 
 /-- Exact `kmpsStepComp` equation at `mode = 40`. -/
-theorem kmpsStepComp_mode40 (x : StepInput KMPSState) (h : x.state.head.mode = 40) :
+private theorem kmpsStepComp_mode40 (x : StepInput KMPSState) (h : x.state.head.mode = 40) :
     kmpsStepComp x =
       .cont { x.state with
         head := { x.state.head with mode := 10 },
@@ -171,7 +171,7 @@ theorem kmpsStepComp_mode40 (x : StepInput KMPSState) (h : x.state.head.mode = 4
   simp only [h, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 41`. -/
-theorem kmpsStepComp_mode41 (x : StepInput KMPSState) (h : x.state.head.mode = 41) :
+private theorem kmpsStepComp_mode41 (x : StepInput KMPSState) (h : x.state.head.mode = 41) :
     kmpsStepComp x =
       if x.state.tour.steps < 2 * x.state.params.kThr then
         .cont { x.state with head := { x.state.head with mode := 33 } } .stay false .stay
@@ -185,7 +185,7 @@ theorem kmpsStepComp_mode41 (x : StepInput KMPSState) (h : x.state.head.mode = 4
   simp only [h, show ¬(41 = 40) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 42`. -/
-theorem kmpsStepComp_mode42 (x : StepInput KMPSState) (h : x.state.head.mode = 42) :
+private theorem kmpsStepComp_mode42 (x : StepInput KMPSState) (h : x.state.head.mode = 42) :
     kmpsStepComp x =
       if x.state.comp.compT + 1 < x.state.params.mSteps then
         .cont { x.state with
@@ -201,7 +201,7 @@ theorem kmpsStepComp_mode42 (x : StepInput KMPSState) (h : x.state.head.mode = 4
   simp only [h, show ¬(42 = 40) by decide, show ¬(42 = 41) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 43`. -/
-theorem kmpsStepComp_mode43 (x : StepInput KMPSState) (h : x.state.head.mode = 43) :
+private theorem kmpsStepComp_mode43 (x : StepInput KMPSState) (h : x.state.head.mode = 43) :
     kmpsStepComp x =
       .cont { x.state with
         head := { x.state.head with mode := 11 },
@@ -213,7 +213,7 @@ theorem kmpsStepComp_mode43 (x : StepInput KMPSState) (h : x.state.head.mode = 4
     ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 44`. -/
-theorem kmpsStepComp_mode44 (x : StepInput KMPSState) (h : x.state.head.mode = 44) :
+private theorem kmpsStepComp_mode44 (x : StepInput KMPSState) (h : x.state.head.mode = 44) :
     kmpsStepComp x =
       .cont { x.state with
         head := { x.state.head with mode := 16 },
@@ -224,7 +224,7 @@ theorem kmpsStepComp_mode44 (x : StepInput KMPSState) (h : x.state.head.mode = 4
     show ¬(44 = 43) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 45`. -/
-theorem kmpsStepComp_mode45 (x : StepInput KMPSState) (h : x.state.head.mode = 45) :
+private theorem kmpsStepComp_mode45 (x : StepInput KMPSState) (h : x.state.head.mode = 45) :
     kmpsStepComp x =
       .cont { x.state with
         head := { x.state.head with mode := 40 },
@@ -234,7 +234,7 @@ theorem kmpsStepComp_mode45 (x : StepInput KMPSState) (h : x.state.head.mode = 4
     show ¬(45 = 43) by decide, show ¬(45 = 44) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 46`. -/
-theorem kmpsStepComp_mode46 (x : StepInput KMPSState) (h : x.state.head.mode = 46) :
+private theorem kmpsStepComp_mode46 (x : StepInput KMPSState) (h : x.state.head.mode = 46) :
     kmpsStepComp x =
       .cont { x.state with
         head := { x.state.head with mode := 10 },
@@ -246,7 +246,7 @@ theorem kmpsStepComp_mode46 (x : StepInput KMPSState) (h : x.state.head.mode = 4
     show ¬(46 = 43) by decide, show ¬(46 = 44) by decide, show ¬(46 = 45) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 47`. -/
-theorem kmpsStepComp_mode47 (x : StepInput KMPSState) (h : x.state.head.mode = 47) :
+private theorem kmpsStepComp_mode47 (x : StepInput KMPSState) (h : x.state.head.mode = 47) :
     kmpsStepComp x =
       if x.state.tour.steps < 2 * x.state.params.kThr then
         .cont { x.state with head := { x.state.head with mode := 33 } } .stay false .stay
@@ -262,7 +262,7 @@ theorem kmpsStepComp_mode47 (x : StepInput KMPSState) (h : x.state.head.mode = 4
     show ¬(47 = 46) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 48`. -/
-theorem kmpsStepComp_mode48 (x : StepInput KMPSState) (h : x.state.head.mode = 48) :
+private theorem kmpsStepComp_mode48 (x : StepInput KMPSState) (h : x.state.head.mode = 48) :
     kmpsStepComp x =
       .cont { x.state with
         head := { x.state.head with mode := 49 },
@@ -273,7 +273,7 @@ theorem kmpsStepComp_mode48 (x : StepInput KMPSState) (h : x.state.head.mode = 4
     show ¬(48 = 46) by decide, show ¬(48 = 47) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 49`. -/
-theorem kmpsStepComp_mode49 (x : StepInput KMPSState) (h : x.state.head.mode = 49) :
+private theorem kmpsStepComp_mode49 (x : StepInput KMPSState) (h : x.state.head.mode = 49) :
     kmpsStepComp x =
       if x.state.comp.brIdx < x.state.params.c then
         .cont { x.state with head := { x.state.head with
@@ -285,7 +285,7 @@ theorem kmpsStepComp_mode49 (x : StepInput KMPSState) (h : x.state.head.mode = 4
     show ¬(49 = 46) by decide, show ¬(49 = 47) by decide, show ¬(49 = 48) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 50`. -/
-theorem kmpsStepComp_mode50 (x : StepInput KMPSState) (h : x.state.head.mode = 50) :
+private theorem kmpsStepComp_mode50 (x : StepInput KMPSState) (h : x.state.head.mode = 50) :
     kmpsStepComp x =
       if x.catSym.getD false then
         .cont { x.state with
@@ -299,7 +299,7 @@ theorem kmpsStepComp_mode50 (x : StepInput KMPSState) (h : x.state.head.mode = 5
     show ¬(50 = 49) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 51`. -/
-theorem kmpsStepComp_mode51 (x : StepInput KMPSState) (h : x.state.head.mode = 51) :
+private theorem kmpsStepComp_mode51 (x : StepInput KMPSState) (h : x.state.head.mode = 51) :
     kmpsStepComp x =
       if x.state.comp.inBrute then
         .cont { x.state with
@@ -313,7 +313,7 @@ theorem kmpsStepComp_mode51 (x : StepInput KMPSState) (h : x.state.head.mode = 5
     show ¬(51 = 49) by decide, show ¬(51 = 50) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 52`. -/
-theorem kmpsStepComp_mode52 (x : StepInput KMPSState) (h : x.state.head.mode = 52) :
+private theorem kmpsStepComp_mode52 (x : StepInput KMPSState) (h : x.state.head.mode = 52) :
     kmpsStepComp x =
       if x.state.comp.brIdx < x.state.params.c then
         .cont { x.state with head := { x.state.head with
@@ -329,7 +329,7 @@ theorem kmpsStepComp_mode52 (x : StepInput KMPSState) (h : x.state.head.mode = 5
     show ¬(52 = 49) by decide, show ¬(52 = 50) by decide, show ¬(52 = 51) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 53`. -/
-theorem kmpsStepComp_mode53 (x : StepInput KMPSState) (h : x.state.head.mode = 53) :
+private theorem kmpsStepComp_mode53 (x : StepInput KMPSState) (h : x.state.head.mode = 53) :
     kmpsStepComp x =
       .cont { x.state with
         head := { x.state.head with mode := 52 },
@@ -361,7 +361,7 @@ theorem kmpsStepComp_mode54 (x : StepInput KMPSState) (h : x.state.head.mode = 5
     show ¬(54 = 52) by decide, show ¬(54 = 53) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 55`. -/
-theorem kmpsStepComp_mode55 (x : StepInput KMPSState) (h : x.state.head.mode = 55) :
+private theorem kmpsStepComp_mode55 (x : StepInput KMPSState) (h : x.state.head.mode = 55) :
     kmpsStepComp x =
       .cont { x.state with
         head := { x.state.head with mode := 13 },
@@ -376,7 +376,7 @@ theorem kmpsStepComp_mode55 (x : StepInput KMPSState) (h : x.state.head.mode = 5
     show ¬(55 = 52) by decide, show ¬(55 = 53) by decide, show ¬(55 = 54) by decide, ↓reduceIte]
 
 /-- Exact `kmpsStepComp` equation at `mode = 56`. -/
-theorem kmpsStepComp_mode56 (x : StepInput KMPSState) (h : x.state.head.mode = 56) :
+private theorem kmpsStepComp_mode56 (x : StepInput KMPSState) (h : x.state.head.mode = 56) :
     kmpsStepComp x =
       .cont { x.state with
         head := { x.state.head with mode := 16 },
@@ -392,7 +392,7 @@ theorem kmpsStepComp_mode56 (x : StepInput KMPSState) (h : x.state.head.mode = 5
 
 /-- Backward Euler-tour return to a root-entering edge inside `treeFinset σ` recovers
 `((none, σ), true)`. -/
-theorem tourPrev_eq_root_of_isNone_and_dir {W c : ℕ} (F : LocalCatForest W c)
+private theorem tourPrev_eq_root_of_isNone_and_dir {W c : ℕ} (F : LocalCatForest W c)
     {σ : Fin c → Bool} {t s : ℕ}
     (hnone : LocalCatForest.tourCode (F.tourPrev^[s] (F.tourNext^[t] ((none, σ), true))) = none)
     (hdir : (F.tourPrev^[s] (F.tourNext^[t] ((none, σ), true))).2 = true) :
@@ -430,7 +430,7 @@ theorem encodeCatTape_catalyticTape_ofFn {c : ℕ} (σ : Fin c → Bool) :
   simp [encodeCatTape, catalyticTape, i.isLt]
 
 /-- Recover a bounded integer from its little-endian bit slice in `cat`. -/
-theorem readBitsVal_of_bits_eq {cat : List Bool} {off len x : ℕ} (hx : x < 2 ^ len)
+private theorem readBitsVal_of_bits_eq {cat : List Bool} {off len x : ℕ} (hx : x < 2 ^ len)
     (hget : ∀ i < len, cat.getD (off + i) false = x.testBit i) :
     readBitsVal cat off len = x := by
   refine Nat.eq_of_testBit_eq fun i => ?_
@@ -465,7 +465,7 @@ theorem unwindBounded_of_rank {W c : ℕ} (F : LocalCatForest W c) {σ : Fin c �
   exact ⟨hnone, hdir, hcnt, heq⟩
 
 /-- A bit-slice update starting at `off ≥ c` leaves the prefix slice `catSlice _ 0 c` unchanged. -/
-theorem catSlice_eq_of_disjoint_getD {cat cat' : List Bool} {c off len cTot : ℕ}
+private theorem catSlice_eq_of_disjoint_getD {cat cat' : List Bool} {c off len cTot : ℕ}
     {f : ℕ → Bool} (hc : c ≤ cTot) (hdisj : c ≤ off)
     (hget : ∀ j < cTot, cat'.getD j false =
       if off ≤ j ∧ j < off + len then f j else cat.getD j false) :
@@ -692,7 +692,7 @@ private theorem exists_zero_bit_of_succ_lt {c m : ℕ} (hm : m + 1 < 2 ^ c) :
 
 /-- Binary incrementer on the brute-force candidate slice `[c .. 2 * c)`
 (`modes 48 → 49 → 50 → 46`). -/
-theorem reaches_incBrute_gen {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_incBrute_gen {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
     {w : List Bool} {s c B cTot m : ℕ}
@@ -981,7 +981,7 @@ private theorem reaches_compTest_branch_gen {k : ℕ} {State : Type} [Fintype St
 
 /-- Phase 1 of compression push (`modes 42 → 14 → 43 → 11`): reads and clears the `2 * b`-bit
 rank `rT` at `off1 = c + compT * b` and loads it into `tour.goal` for `findRank`. -/
-theorem reaches_compPush_readRank {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_compPush_readRank {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
     {w : List Bool} {s c B cTot : ℕ}
@@ -1057,7 +1057,7 @@ theorem reaches_compPush_readRank {k : ℕ} {State : Type} [Fintype State]
 /-- One recursive compression push step (`modes 42 → 14 → 43 → 11 → 44 → 16 → 45 → 40`): reads
 and clears the `2 * b`-bit rank `rT`, advances the Euler tour to rank `rT`, writes the `b`-bit
 vertex code into `[off2 .. off2 + b)`, and increments `compT`. -/
-theorem reaches_compPush_gen {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_compPush_gen {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
     {w : List Bool} {s c B cTot : ℕ}
@@ -1192,7 +1192,7 @@ theorem reaches_compPush_gen {k : ℕ} {State : Type} [Fintype State]
 /-- Phase 1 of compression pop (`modes 54 → 14 → 55 → 13`): decrements `compT`, reads and clears
 the `b`-bit vertex code `node2` at `off2 = c + (tCur + 1) * b`, and loads `tour.node := node2`
 for backward unwinding. -/
-theorem reaches_compPop_readNode {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_compPop_readNode {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
     {w : List Bool} {s c B cTot tCur node2 : ℕ}
@@ -1280,7 +1280,7 @@ theorem reaches_compPop_readNode {k : ℕ} {State : Type} [Fintype State]
 /-- Pure tape-restoration lemma for compression pop: once `[0 .. c)` matches `catSlice cat 0 c`,
 `[off1 .. off1 + 2 * b)` is restored by XORing `readBitsVal cat off1 (2 * b)` onto zeros, and all
 other indices match `cat`, the full tape equals `cat`. -/
-theorem cat_eq_of_compPop_write {cat cat6 cat7 cat8 : List Bool} {c cTot tCur b : ℕ}
+private theorem cat_eq_of_compPop_write {cat cat6 cat7 cat8 : List Bool} {c cTot tCur b : ℕ}
     (hlenCat : cat.length = cTot) (hlen8 : cat8.length = cTot)
     (hout5 : ∀ j < cTot, c ≤ j →
       (j < c + (tCur + 1) * b ∨ c + (tCur + 1) * b + b ≤ j) →
@@ -1327,7 +1327,7 @@ theorem cat_eq_of_compPop_write {cat cat6 cat7 cat8 : List Bool} {c cTot tCur b 
 /-- One recursive compression pop/unwind step (`modes 54 → 14 → 55 → 13 → 56 → 16 → 54`): reads
 and clears the `b`-bit vertex code, unwinds the Euler tour back to root `((none, σ), true)`, and
 XOR-writes the recovered `2 * b`-bit rank `rT` back into `[off1 .. off1 + 2 * b)`. -/
-theorem reaches_compPop_gen {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_compPop_gen {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
     {w : List Bool} {s c B cTot T2 tCur : ℕ}
@@ -1488,7 +1488,7 @@ and `rip`. -/
         st54.Bounded B
 
 /-- Direct small-tree exit continuation (`mode 51 → 54`, `inBrute = false`). -/
-theorem KMPSUnwindCont.ofDirect {k : ℕ} {State : Type} [Fintype State]
+private theorem KMPSUnwindCont.ofDirect {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
     {w : List Bool} {B cTot : ℕ} {st st33 : KMPSState} {cat : List Bool}
@@ -1529,7 +1529,7 @@ theorem KMPSUnwindCont.ofDirect {k : ℕ} {State : Type} [Fintype State]
 
 /-- Brute-force fallback unwinding continuation (`mode 51 → 52 → clearSlice → 54`,
 `inBrute = true`): zeroes the brute-force region `[c .. 2*c)` and restores `cat` bit-for-bit. -/
-theorem KMPSUnwindCont.ofBruteClear {k : ℕ} {State : Type} [Fintype State]
+private theorem KMPSUnwindCont.ofBruteClear {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
     {w : List Bool} {s c B cTot : ℕ} {st st33 : KMPSState} {cat catR : List Bool}
@@ -1600,7 +1600,7 @@ theorem KMPSUnwindCont.ofBruteClear {k : ℕ} {State : Type} [Fintype State]
 
 /-- Brute-force fallback search (`modes 46..53`) finding a small-tree catalyst in region `B` and
 supplying the universal clear-and-return unwinding continuation (`mode 51 → 52 → 54`). -/
-theorem reaches_bruteSearch_to_solve {k : ℕ} {State : Type} [Fintype State]
+private theorem reaches_bruteSearch_to_solve {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
     {w : List Bool} {s c B cTot : ℕ}
@@ -1706,7 +1706,7 @@ theorem reaches_bruteSearch_to_solve {k : ℕ} {State : Type} [Fintype State]
 
 /-- Recursive pop continuation combinator: lifts an inner `KMPSUnwindCont` through one
 `reaches_compPop_gen` step. -/
-theorem KMPSUnwindCont.ofPop {k : ℕ} {State : Type} [Fintype State]
+private theorem KMPSUnwindCont.ofPop {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {mach : CatalyticStepMachine KMPSState} (hcomp : IsKMPSCompMachine M eS mach)
     {w : List Bool} {s c B cTot T2 : ℕ} {st st40' st33 : KMPSState} {cat cat5 catMid : List Bool}

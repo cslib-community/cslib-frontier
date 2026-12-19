@@ -130,7 +130,7 @@ private theorem mem_CSPACEWithPromiseOracle_kmpsThm7 {α : Type} {k : ℕ} {Stat
             (by simpa only [hiSt] using hcert'.1) (by simpa only [hiSt] using hcert'.2))
       obtain ⟨ans2, T, hEnd, hRunB, hPos, hQbuf⟩ := hR [] 0
       have hinit : toOracleCfg ((kmpsThm7Base M eS none).initCfg w τ) [] [] 0 = omach.initCfg w τ :=
-        rfl
+        kmpsThm7Machine_initCfg_eq M eS safeReply w τ
       rw [hinit] at hEnd hRunB hPos hQbuf
       refine ⟨T, fun t ht => ?_, fun t ht => ?_, hQbuf, by rw [hEnd]; rfl, by rw [hEnd]; rfl,
         by rw [hEnd]; rfl⟩
@@ -208,8 +208,8 @@ private theorem mem_CSPACEWithSinglePromiseOracleQuery_kmpsThm7 {α : Type} {k :
     exact Nat.mul_le_mul_left D (by nlinarith)
   refine ⟨fun n => (ha n).trans (Nat.pow_le_pow_right (by decide) (hS n)),
     k', St', hF', tm', fun a τ hτ oracle => ?_⟩
-  obtain ⟨hcl, hct, hqb, T, hq1, hh, hrest, hout⟩ := hdec' a τ hτ oracle
-  exact ⟨fun t i => (hcl t i).trans (hS _), hct, hqb, T, hq1, hh, hrest, hout⟩
+  obtain ⟨hcl, hct, hqb, hans, T, hq1, hh, hrest, hout⟩ := hdec' a τ hτ oracle
+  exact ⟨fun t i => (hcl t i).trans (hS _), hct, hqb, hans, T, hq1, hh, hrest, hout⟩
 
 end Cslib.Complexity.CatalyticStep
 

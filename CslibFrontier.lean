@@ -5399,6 +5399,7 @@ public import CslibFrontier.Foundations.NumberTheory.DeLaValleePoussinPNT.Perron
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Reduction
 public import CslibFrontier.Crypto.Computational.RSAHash.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Collapse
+public import CslibFrontier.Computability.Complexity.Classes.Promise.Space
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Evaluate
 public import CslibFrontier.Computability.Complexity.Classes.FPRAS
 public import CslibFrontier.Computability.PCP.TwoProverGame.Synchronous

@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
-public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
-public import CslibFrontier.Computability.Complexity.Classes.Space.Randomized
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Program
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
@@ -19,7 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Tactic.Space
 
 /-!
-# Oracle catalytic space and parametric probabilistic/promise space classes
+# Oracle catalytic space
 
 Formalizes deterministic oracle catalytic Turing machines directly on the canonical
 `Turing.MultiTapeMachine (k + 1) Bool State Unit Id` model ([KouckyMertzPyneSami2025],
@@ -34,16 +32,12 @@ arXiv:2504.08444v1, §2–§3, Definition 1 & Theorem 7), together with:
    - `Cslib.Complexity.CatalyticStep.DecidesCatalyticallyWithOracle`,
      `Cslib.Complexity.CSPACEWithOracle`, `Cslib.Complexity.CSPACEWithPromiseOracle`: deterministic
      catalytic space with a language or promise oracle, an explicit query-length bound `qLen`,
-     and the addressability condition `∀ n, c n ≤ 2 ^ s n`.
+     fixed oracle answer-tape head `answerPos = 0`, and addressability `∀ n, c n ≤ 2 ^ s n`.
    - `Cslib.Complexity.CatalyticStep.DecidesCatalyticallyWithSingleOracleQuery`,
      `Cslib.Complexity.CSPACEWithSinglePromiseOracleQuery`: single-query oracle catalytic space
      whose catalyst restoration holds regardless of the oracle's answer (matching the §3 remark
      in [KouckyMertzPyneSami2025]).
-2. **Parametric probabilistic and promise space classes**:
-   - `Cslib.Complexity.PrSPACE` (agreeing definitionally with `PL` at `Nat.log2`),
-   - `Cslib.Complexity.PromiseBPSPACE`, `Cslib.Complexity.PromiseBPL`,
-   - `Cslib.Complexity.PromisePrSPACE`, `Cslib.Complexity.PromisePL`.
-3. **Abstract `CatalyticOracleStepMachine` model and space-computability combinators** (compiled
+2. **Abstract `CatalyticOracleStepMachine` model and space-computability combinators** (compiled
    into native `MultiTapeMachine` in
    `CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/OracleStepMachine.lean`).
 
@@ -136,45 +130,12 @@ theorem stepWithOracle_iterate_eq_interpret_runConfigFrom {k : ℕ} {State : Typ
   (OracleComp.queriesWith (fun q : Unit × List Bool => [oracle q.2])
     (tm.runConfigFrom pure (fun op w => OracleComp.query (op, w)) t cfg)).length
 
-/-- Every submitted query during the first `t` steps has length at most `qLen` whenever the query
-buffer stays within `qLen` at every step `r ≤ t`. -/
-theorem length_le_of_mem_queriesWith_stepWithOracle {k : ℕ} {State : Type} {input : List Bool}
-    (tm : MultiTapeMachine (k + 1) Bool State Unit Id) (oracle : List Bool → Bool)
-    (t qLen : ℕ) (cfg : MultiTapeMachine.Config (k + 1) Bool State Unit input)
-    (hbuf : ∀ r ≤ t, (((stepWithOracle tm oracle)^[r] cfg).channels ()).queryBuffer.length ≤ qLen)
-    {q : Unit × List Bool}
-    (hq : q ∈ OracleComp.queriesWith (fun q : Unit × List Bool => [oracle q.2])
-      (tm.runConfigFrom pure (fun op w => OracleComp.query (op, w)) t cfg)) :
-    q.2.length ≤ qLen := by
-  induction t generalizing cfg with
-  | zero => simp [runConfigFrom] at hq
-  | succ t ih =>
-    cases hs : cfg.tapes.state with
-    | none => simp [runConfigFrom, hs] at hq
-    | some st =>
-      simp only [runConfigFrom, hs, pure_bind] at hq
-      cases htr : tm.tr st cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols with
-      | step act sym mv =>
-        rw [htr] at hq
-        refine ih (cfg.step act sym mv) (fun r hr => ?_) hq
-        have hstep := hbuf (r + 1) (by omega)
-        simp only [Function.iterate_succ_apply, stepWithOracle, hs, htr] at hstep
-        exact hstep
-      | query op next =>
-        cases op
-        rw [htr, OracleComp.queriesWith_query_bind, List.mem_cons] at hq
-        rcases hq with rfl | hq
-        · exact hbuf 0 (Nat.zero_le _)
-        · refine ih (cfg.receive () next [oracle (cfg.channels ()).queryBuffer]) (fun r hr => ?_) hq
-          have hstep := hbuf (r + 1) (by omega)
-          simp only [Function.iterate_succ_apply, stepWithOracle, hs, htr] at hstep
-          exact hstep
-
 /-- `tm` catalytically decides `A` (under `enc`) relative to any oracle satisfying `Admissible`,
 in clean space `s`, catalytic space `c`, and oracle query length `qLen`: clean heads stay within
 `[-s a, s a]`, tape `Fin.last k` stays strictly binary on `[0, c a)` with head in `[-1, c a]`,
-the write-only query buffer has length `≤ qLen a` at every step, and `tm` halts with output
-`[decide (a ∈ A)]` while restoring tape `Fin.last k` identically to `catalyticTape τ`. -/
+the write-only query buffer has length `≤ qLen a` and the single-bit oracle answer head stays at
+`0` at every step, and `tm` halts with output `[decide (a ∈ A)]` while restoring tape `Fin.last k`
+identically to `catalyticTape τ`. -/
 @[expose] def DecidesCatalyticallyWithOracle {α : Type} {k : ℕ} {State : Type}
     (tm : MultiTapeMachine (k + 1) Bool State Unit Id) (enc : α ↪ List Bool) (A : Set α)
     (Admissible : (List Bool → Bool) → Prop) (s c qLen : α → ℕ) : Prop :=
@@ -189,6 +150,8 @@ the write-only query buffer has length `≤ qLen a` at every step, and `tm` halt
           (Fin.last k))) ∧
       (∀ t, (((stepWithOracle tm oracle)^[t]
         (catalyticInitOracle tm (enc a) τ)).channels ()).queryBuffer.length ≤ qLen a) ∧
+      (∀ t, (((stepWithOracle tm oracle)^[t]
+        (catalyticInitOracle tm (enc a) τ)).channels ()).answerPos = 0) ∧
       ∃ T, ((stepWithOracle tm oracle)^[T] (catalyticInitOracle tm (enc a) τ)).tapes.Halted ∧
         ((stepWithOracle tm oracle)^[T] (catalyticInitOracle tm (enc a) τ)).tapes.workTapes
           (Fin.last k) = catalyticTape τ ∧
@@ -197,9 +160,9 @@ the write-only query buffer has length `≤ qLen a` at every step, and `tm` halt
 
 /-- Single-query variant of `DecidesCatalyticallyWithOracle` matching the §3 remark in
 [KouckyMertzPyneSami2025]: for **every** oracle `oracle : List Bool → Bool` (even off-promise or
-dishonest), the machine makes at most one oracle query, maintains all space and query-length bounds,
-and halts restoring the catalytic tape identically; whenever `Admissible oracle`, its output equals
-`[decide (a ∈ A)]`. -/
+dishonest), the machine makes at most one oracle query, maintains all space, query-length, and
+answer-head bounds, and halts restoring the catalytic tape identically; whenever
+`Admissible oracle`, its output equals `[decide (a ∈ A)]`. -/
 @[expose] def DecidesCatalyticallyWithSingleOracleQuery {α : Type} {k : ℕ} {State : Type}
     (tm : MultiTapeMachine (k + 1) Bool State Unit Id) (enc : α ↪ List Bool) (A : Set α)
     (Admissible : (List Bool → Bool) → Prop) (s c qLen : α → ℕ) : Prop :=
@@ -214,6 +177,8 @@ and halts restoring the catalytic tape identically; whenever `Admissible oracle`
           (Fin.last k))) ∧
       (∀ t, (((stepWithOracle tm oracle)^[t]
         (catalyticInitOracle tm (enc a) τ)).channels ()).queryBuffer.length ≤ qLen a) ∧
+      (∀ t, (((stepWithOracle tm oracle)^[t]
+        (catalyticInitOracle tm (enc a) τ)).channels ()).answerPos = 0) ∧
       ∃ T, oracleQueryCount tm oracle T (catalyticInitOracle tm (enc a) τ) ≤ 1 ∧
         ((stepWithOracle tm oracle)^[T] (catalyticInitOracle tm (enc a) τ)).tapes.Halted ∧
         ((stepWithOracle tm oracle)^[T] (catalyticInitOracle tm (enc a) τ)).tapes.workTapes
@@ -221,18 +186,6 @@ and halts restoring the catalytic tape identically; whenever `Admissible oracle`
         (Admissible oracle →
           ((stepWithOracle tm oracle)^[T] (catalyticInitOracle tm (enc a) τ)).tapes.output =
             [open scoped Classical in decide (a ∈ A)])
-
-/-- A single-query universally restoring oracle decider is in particular a standard catalytic
-oracle decider. -/
-theorem DecidesCatalyticallyWithSingleOracleQuery.toDecidesCatalyticallyWithOracle
-    {α : Type} {k : ℕ} {State : Type} {tm : MultiTapeMachine (k + 1) Bool State Unit Id}
-    {enc : α ↪ List Bool} {A : Set α} {Admissible : (List Bool → Bool) → Prop}
-    {s c qLen : α → ℕ}
-    (h : DecidesCatalyticallyWithSingleOracleQuery tm enc A Admissible s c qLen) :
-    DecidesCatalyticallyWithOracle tm enc A Admissible s c qLen := by
-  intro a τ hτ oracle hadm
-  obtain ⟨hclean, hcat, hqbuf, T, _, hhalt, hrest, hout⟩ := h a τ hτ oracle
-  exact ⟨hclean, hcat, hqbuf, T, hhalt, hrest, hout hadm⟩
 
 end Cslib.Complexity.CatalyticStep
 
@@ -277,13 +230,6 @@ variable {α : Type} {enc : α ↪ List Bool} {s s₁ s₂ c qLen qLen₁ qLen�
       DecidesCatalyticallyWithSingleOracleQuery tm enc A Q.SolvedBy
         (fun a => s (enc a).length) (fun a => c (enc a).length) (fun a => qLen (enc a).length)}
 
-/-- A single-query universally restoring promise-oracle class embeds into
-`CSPACEWithPromiseOracle`. -/
-theorem CSPACEWithSinglePromiseOracleQuery_subset (Q : PromiseProblem (List Bool)) :
-    CSPACEWithSinglePromiseOracleQuery enc s c qLen Q ⊆ CSPACEWithPromiseOracle enc s c qLen Q :=
-  fun _ ⟨haddr, k, State, hFin, tm, hdec⟩ =>
-    ⟨haddr, k, State, hFin, tm, hdec.toDecidesCatalyticallyWithOracle⟩
-
 /-- `CSPACEWithPromiseOracle` at `PromiseProblem.ofSet O` coincides with `CSPACEWithOracle O`. -/
 @[simp] theorem CSPACEWithPromiseOracle_ofSet (O : Set (List Bool)) :
     CSPACEWithPromiseOracle enc s c qLen (PromiseProblem.ofSet O) =
@@ -312,117 +258,8 @@ theorem CSPACEWithPromiseOracle_mono {Q : PromiseProblem (List Bool)}
   rintro A ⟨haddr, k, State, hFin, tm, hdec⟩
   refine ⟨fun n => (haddr n).trans (Nat.pow_le_pow_right (by omega) (hs n)),
     k, State, hFin, tm, fun a τ hτ oracle hadm => ?_⟩
-  obtain ⟨hclean, hcat, hqbuf, hhalt⟩ := hdec a τ hτ oracle hadm
-  exact ⟨fun t i => (hclean t i).trans (hs _), hcat, fun t => (hqbuf t).trans (hq _), hhalt⟩
-
-/-- Monotonicity of `CSPACEWithOracle` in the clean space and query-length bounds. -/
-theorem CSPACEWithOracle_mono {O : Set (List Bool)}
-    (hs : ∀ n, s₁ n ≤ s₂ n) (hq : ∀ n, qLen₁ n ≤ qLen₂ n) :
-    CSPACEWithOracle enc s₁ c qLen₁ O ⊆ CSPACEWithOracle enc s₂ c qLen₂ O := by
-  rw [← CSPACEWithPromiseOracle_ofSet, ← CSPACEWithPromiseOracle_ofSet]
-  exact CSPACEWithPromiseOracle_mono hs hq
-
-/-! ### Parametric unbounded-error (`PrSPACE`) and promise randomized space classes -/
-
-/-- **Parametric unbounded-error probabilistic space `PrSPACE enc s`** on native `MultiTapePTM`
-(read-once fair coins, every branch halting in space `c * (s |enc a| + 1)`, strict-majority
-acceptance `2 ^ t < 2 * M.acceptCoins (enc a) t`), generalizing `Cslib.Complexity.PL`. -/
-@[expose] def PrSPACE (enc : α ↪ List Bool) (s : ℕ → ℕ) : Set (Set α) :=
-  {A | ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapePTM k Bool State) (c : ℕ),
-    ∀ a, M.toNTM.RunsInSpace (enc a) (c * (s (enc a).length + 1)) ∧
-      ∃ t, M.toNTM.RunsInTime (enc a) t ∧
-        (a ∈ A ↔ 2 ^ t < 2 * M.acceptCoins (enc a) t)}
-
-/-- `PrSPACE` at `Nat.log2` coincides definitionally with `PL`. -/
-@[simp] theorem PrSPACE_log2_eq_PL : PrSPACE enc Nat.log2 = PL enc := rfl
-
-/-- Bounded-error probabilistic space embeds into unbounded-error probabilistic space. -/
-theorem BPSPACE_subset_PrSPACE : BPSPACE enc s ⊆ PrSPACE enc s := by
-  rintro A ⟨k, State, hFin, M, c, hM⟩
-  refine ⟨k, State, hFin, M, c, fun a => ⟨(hM a).1, ?_⟩⟩
-  obtain ⟨t, ht, hmem, hnot⟩ := (hM a).2
-  have hpos : 0 < 2 ^ t := Nat.two_pow_pos t
-  refine ⟨t, ht, fun ha => by have := hmem ha; omega, fun hgt => ?_⟩
-  by_contra hna
-  have := hnot hna
-  omega
-
-/-- `PrSPACE` absorbs multiplicative and additive constants in the space bound. -/
-theorem PrSPACE_mono_of_le_mul_add {C : ℕ} (h : ∀ n, s₁ n ≤ C * s₂ n + C) :
-    PrSPACE enc s₁ ⊆ PrSPACE enc s₂ := by
-  rintro A ⟨k, State, hFin, M, c, hM⟩
-  refine ⟨k, State, hFin, M, c * (C + 1), fun a => ⟨(hM a).1.mono ?_, (hM a).2⟩⟩
-  have := h (enc a).length
-  rw [Nat.mul_assoc]
-  exact Nat.mul_le_mul_left c (by nlinarith)
-
-/-- **Parametric promise bounded-error probabilistic space `PromiseBPSPACE enc s`**: every encoded
-input halts in space `c * (s |enc a| + 1)`, with acceptance `≥ 2 / 3` on `Q.yes` and `≤ 1 / 3` on
-`Q.no` ([KouckyMertzPyneSami2025], §3, Theorem 7). -/
-@[expose] def PromiseBPSPACE (enc : α ↪ List Bool) (s : ℕ → ℕ) : Set (PromiseProblem α) :=
-  {Q | ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapePTM k Bool State) (c : ℕ),
-    ∀ a, M.toNTM.RunsInSpace (enc a) (c * (s (enc a).length + 1)) ∧
-      ∃ t, M.toNTM.RunsInTime (enc a) t ∧
-        (a ∈ Q.yes → 2 * 2 ^ t ≤ 3 * M.acceptCoins (enc a) t) ∧
-        (a ∈ Q.no → 3 * M.acceptCoins (enc a) t ≤ 2 ^ t)}
-
-/-- Promise bounded-error logarithmic space `PromiseBPL := PromiseBPSPACE enc Nat.log2`. -/
-abbrev PromiseBPL (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
-  PromiseBPSPACE enc Nat.log2
-
-/-- A decision problem lies in `PromiseBPSPACE` iff it lies in `BPSPACE`. -/
-@[simp] theorem ofSet_mem_PromiseBPSPACE {A : Set α} :
-    PromiseProblem.ofSet A ∈ PromiseBPSPACE enc s ↔ A ∈ BPSPACE enc s := Iff.rfl
-
-/-- `PromiseBPSPACE` absorbs multiplicative and additive constants in the space bound. -/
-theorem PromiseBPSPACE_mono_of_le_mul_add {C : ℕ} (h : ∀ n, s₁ n ≤ C * s₂ n + C) :
-    PromiseBPSPACE enc s₁ ⊆ PromiseBPSPACE enc s₂ := by
-  rintro Q ⟨k, State, hFin, M, c, hM⟩
-  refine ⟨k, State, hFin, M, c * (C + 1), fun a => ⟨(hM a).1.mono ?_, (hM a).2⟩⟩
-  have := h (enc a).length
-  rw [Nat.mul_assoc]
-  exact Nat.mul_le_mul_left c (by nlinarith)
-
-/-- **Parametric promise unbounded-error probabilistic space `PromisePrSPACE enc s`**: every
-encoded input halts in space `c * (s |enc a| + 1)`, with strict-majority acceptance on `Q.yes`
-and non-strict-majority acceptance on `Q.no` ([KouckyMertzPyneSami2025], §3, Theorem 7). -/
-@[expose] def PromisePrSPACE (enc : α ↪ List Bool) (s : ℕ → ℕ) : Set (PromiseProblem α) :=
-  {Q | ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapePTM k Bool State) (c : ℕ),
-    ∀ a, M.toNTM.RunsInSpace (enc a) (c * (s (enc a).length + 1)) ∧
-      ∃ t, M.toNTM.RunsInTime (enc a) t ∧
-        (a ∈ Q.yes → 2 ^ t < 2 * M.acceptCoins (enc a) t) ∧
-        (a ∈ Q.no → 2 * M.acceptCoins (enc a) t ≤ 2 ^ t)}
-
-/-- Promise unbounded-error logarithmic space `PromisePL := PromisePrSPACE enc Nat.log2`. -/
-abbrev PromisePL (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
-  PromisePrSPACE enc Nat.log2
-
-/-- A decision problem lies in `PromisePrSPACE` iff it lies in `PrSPACE`. -/
-@[simp] theorem ofSet_mem_PromisePrSPACE {A : Set α} :
-    PromiseProblem.ofSet A ∈ PromisePrSPACE enc s ↔ A ∈ PrSPACE enc s := by
-  simp only [PromisePrSPACE, PrSPACE, PromiseProblem.ofSet, Set.mem_ofPred_eq, Set.mem_compl_iff]
-  refine exists_congr fun k => exists_congr fun State => exists_congr fun _ =>
-    exists_congr fun M => exists_congr fun c => forall_congr' fun a =>
-      and_congr_right fun _ => exists_congr fun t => and_congr_right fun _ => ?_
-  constructor
-  · rintro ⟨hy, hn⟩
-    refine ⟨hy, fun hgt => ?_⟩
-    by_contra hna
-    have := hn hna
-    omega
-  · intro h
-    refine ⟨h.mp, fun hna => ?_⟩
-    by_contra hgt
-    exact hna (h.mpr (by omega))
-
-/-- `PromiseBPSPACE` embeds into `PromisePrSPACE`. -/
-theorem PromiseBPSPACE_subset_PromisePrSPACE :
-    PromiseBPSPACE enc s ⊆ PromisePrSPACE enc s := by
-  rintro Q ⟨k, State, hFin, M, c, hM⟩
-  refine ⟨k, State, hFin, M, c, fun a => ⟨(hM a).1, ?_⟩⟩
-  obtain ⟨t, ht, hy, hn⟩ := (hM a).2
-  have hpos : 0 < 2 ^ t := Nat.two_pow_pos t
-  exact ⟨t, ht, fun ha => by have := hy ha; omega, fun ha => by have := hn ha; omega⟩
+  obtain ⟨hclean, hcat, hqbuf, hans, hhalt⟩ := hdec a τ hτ oracle hadm
+  exact ⟨fun t i => (hclean t i).trans (hs _), hcat, fun t => (hqbuf t).trans (hq _), hans, hhalt⟩
 
 end Cslib.Complexity
 
@@ -583,42 +420,6 @@ theorem computableInSpace_oracleStepInput_state {σ : Type} (encS : σ ↪ List 
   refine hdrop.of_enc_eq fun x => ?_
   simp [encBits_apply, encOracleStepInput, oracleHeaderBits]
 
-/-- Extract `OracleStepInput.inSym` in linear space. -/
-theorem computableInSpace_oracleStepInput_inSym {σ : Type} (encS : σ ↪ List Bool) :
-    ComputableInSpaceWithOutput (fun x : OracleStepInput σ => x.inSym)
-      (encOracleStepInput encS) (encOption encBool)
-      fun x => (encOracleStepInput encS x).length := by
-  have h0 := oracleStepInput_bit_inSpace encS 0
-  have h1 := oracleStepInput_bit_inSpace encS 1
-  have h : ComputableInSpaceWithOutput
-      (fun x : OracleStepInput σ =>
-        if (encOracleStepInput encS x).getD 0 false then
-          some ((encOracleStepInput encS x).getD 1 false)
-        else none)
-      (encOracleStepInput encS) (encOption encBool)
-      fun x => (encOracleStepInput encS x).length := by
-    space
-  refine h.of_enc_eq fun x => ?_
-  rcases x with ⟨s, _ | b, c, a⟩ <;> simp [encOracleStepInput, oracleHeaderBits, optBit0, optBit1]
-
-/-- Extract `OracleStepInput.catSym` in linear space. -/
-theorem computableInSpace_oracleStepInput_catSym {σ : Type} (encS : σ ↪ List Bool) :
-    ComputableInSpaceWithOutput (fun x : OracleStepInput σ => x.catSym)
-      (encOracleStepInput encS) (encOption encBool)
-      fun x => (encOracleStepInput encS x).length := by
-  have h2 := oracleStepInput_bit_inSpace encS 2
-  have h3 := oracleStepInput_bit_inSpace encS 3
-  have h : ComputableInSpaceWithOutput
-      (fun x : OracleStepInput σ =>
-        if (encOracleStepInput encS x).getD 2 false then
-          some ((encOracleStepInput encS x).getD 3 false)
-        else none)
-      (encOracleStepInput encS) (encOption encBool)
-      fun x => (encOracleStepInput encS x).length := by
-    space
-  refine h.of_enc_eq fun x => ?_
-  rcases x with ⟨s, i, _ | b, a⟩ <;> simp [encOracleStepInput, oracleHeaderBits, optBit0, optBit1]
-
 /-- Extract `OracleStepInput.ansSym` in linear space. -/
 theorem computableInSpace_oracleStepInput_ansSym {σ : Type} (encS : σ ↪ List Bool) :
     ComputableInSpaceWithOutput (fun x : OracleStepInput σ => x.ansSym)
@@ -658,18 +459,6 @@ theorem computableInSpace_oracleStepInput_toStepInput {σ : Type} (encS : σ ↪
     space
   refine h.of_enc_eq fun x => ?_
   simp [encBits_apply, encOracleStepInput, oracleHeaderBits, encStepInput, headerBits]
-
-/-- Construct `OracleStepAction.halt` in space `Bs`. -/
-theorem computableInSpace_oracleStepAction_halt {α σ : Type} {encIn : α ↪ List Bool}
-    {encS : σ ↪ List Bool} {Bs : α → ℕ} {fb : α → Bool}
-    (hfb : ComputableInSpaceWithOutput fb encIn encBool Bs) :
-    ComputableInSpaceWithOutput (fun a => OracleStepAction.halt (σ := σ) (fb a))
-      encIn (encOracleStepAction encS) Bs := by
-  have hb1 : ComputableInSpaceWithOutput (fun a => [fb a]) encIn encBits Bs :=
-    hfb.of_enc_eq fun _ => rfl
-  have h : ComputableInSpaceWithOutput (fun a => false :: false :: [fb a]) encIn encBits Bs := by
-    space
-  exact h.of_enc_eq fun _ => rfl
 
 /-- Construct `OracleStepAction.emitQueryBit` in space `Bs`. -/
 theorem computableInSpace_oracleStepAction_emit {α σ : Type} {encIn : α ↪ List Bool}

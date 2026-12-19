@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Oracle
-public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.Basic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.QueryMachineProb
 public import Mathlib.Data.Matrix.Basic
@@ -26,37 +24,35 @@ import Mathlib.Tactic.Ring
 # Unified Logspace Matrix-Walk Query Machine (`matWalkNQM`)
 
 Defines the canonical bitstring encoding `encMatWalkQuery` of a `(K + 1) × (K + 1)` small-tree
-transition matrix `(tag, K, iStart, A)` with entries in `{0, 1, 2}` and proves native logspace
-oracle membership for all four classes in Koucký–Mertz–Pyne–Sami Theorem 7
-([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §3):
-
-- `Cslib.Complexity.MatWalkReachLang ∈ NL encBits` (for `CNSPACE`),
-- `Cslib.Complexity.MatWalkCoReachLang ∈ coNL encBits` (for `coCNSPACE`),
-- `Cslib.Complexity.MatWalkBPPromise ∈ PromiseBPL encBits` (for `CBPSPACE`),
-- `Cslib.Complexity.MatWalkPrLang ∈ PL encBits` (for `CPrSPACE`).
-
-All four oracles are decided by a single unified binary-choice logspace query machine
-`matWalkNQM` compiled into a native fair-coin `MultiTapePTM` via
-`NondeterministicQueryMachine.exists_routines`, `Routines.exists_logSpace_polyClock`, and
+transition matrix `(tag, K, iStart, A)` with entries in `{0, 1, 2}` together with the unified
+binary-choice logspace query machine `matWalkNQM` compiled into a native fair-coin `MultiTapePTM`
+via `NondeterministicQueryMachine.exists_routines`, `Routines.exists_logSpace_polyClock`, and
 `table_acceptCoins_ratio`. On any valid query `encMatWalkQuery tag K iStart A` whose submatrix `C`
 has row sums `≤ 2`, one walk trial follows the exact 2-out-degree Markov transition `C / 2` for
 `K` steps, so stay probability equals `((C ^ K *ᵥ 1) iStart) / 2 ^ K` and accept-and-stay
-probability equals `((C ^ K *ᵥ e) iStart) / 2 ^ K`.
+probability equals `((C ^ K *ᵥ e) iStart) / 2 ^ K`. Downstream `MatWalkOracles.lean` packages the
+four oracle classes (`NL`, `coNL`, `PromiseBPL`, `PL`) for Koucký–Mertz–Pyne–Sami Theorem 7
+([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §3).
 
 ## Main definitions
 
-* `Cslib.Complexity.matWalkQueryLen`, `Cslib.Complexity.encMatWalkQuery`: fixed-length query format
-  of length `1 + K + 2 * (K + 1) ^ 2`.
-* `Cslib.Complexity.MatWalkReachLang`, `Cslib.Complexity.MatWalkCoReachLang`,
-  `Cslib.Complexity.MatWalkBPPromise`, `Cslib.Complexity.MatWalkPrLang`: the four KMPS Theorem 7
-  logspace oracles.
+* `Cslib.Complexity.matWalkQueryLen`, `Cslib.Complexity.matEntryBits`,
+  `Cslib.Complexity.encMatWalkQuery`, `Cslib.Complexity.matWalkTag`: fixed-length query format of
+  length `1 + K + 2 * (K + 1) ^ 2`.
+* `Cslib.Complexity.binTail`: exact binomial tail probability `P(Bin(r, p) ≥ θ)` for `PromiseBPL`
+  amplification.
+* `Cslib.Complexity.WalkVariant`, `Cslib.Complexity.WalkState`, `Cslib.Complexity.walkStart`,
+  `Cslib.Complexity.walkFuel`, `Cslib.Complexity.matWalkNQM`: unified binary-choice matrix-walk
+  query machine.
 
 ## Main results
 
-* `Cslib.Complexity.MatWalkReachLang_mem_NL`, `Cslib.Complexity.MatWalkCoReachLang_mem_coNL`,
-  `Cslib.Complexity.MatWalkBPPromise_mem_PromiseBPL`, `Cslib.Complexity.MatWalkPrLang_mem_PL`.
-* Exact characterizations of membership on `encMatWalkQuery tag K iStart A` in terms of
-  `(C ^ K *ᵥ 1) iStart` and `(C ^ K *ᵥ e) iStart`.
+* `Cslib.Complexity.matWalkNQM_compiled`: uniform logspace + polynomial-time native `MultiTapePTM`
+  compilation with exact acceptance-ratio agreement `acceptCoins / 2 ^ fuel = nqmProb`.
+* `Cslib.Complexity.nqmProb_encMatWalkQuery`: exact evaluation on `encMatWalkQuery tag K iStart A`
+  in terms of `(C ^ K *ᵥ 1) iStart` and `(C ^ K *ᵥ e) iStart`.
+* `Cslib.Complexity.nqmProb_bpAmp_eq_bpSingle`: universal amplification identity on every input
+  string `w : List Bool` relating `matWalkNQM .bpAmp` to `matWalkNQM .bpSingle`.
 
 ## References
 
@@ -79,13 +75,13 @@ open Matrix _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
   1 + K + 2 * (K + 1) ^ 2
 
 /-- Strict monotonicity of `matWalkQueryLen`. -/
-theorem matWalkQueryLen_strictMono : StrictMono matWalkQueryLen := by
+private theorem matWalkQueryLen_strictMono : StrictMono matWalkQueryLen := by
   intro a b hab
   dsimp only [matWalkQueryLen]
   nlinarith
 
 /-- `matWalkQueryLen` uniquely determines `K`. -/
-theorem matWalkQueryLen_injective : Function.Injective matWalkQueryLen :=
+private theorem matWalkQueryLen_injective : Function.Injective matWalkQueryLen :=
   matWalkQueryLen_strictMono.injective
 
 /-- Lower bound `K + 1 ≤ matWalkQueryLen K`. -/
@@ -101,13 +97,13 @@ theorem succ_le_matWalkQueryLen (K : ℕ) : K + 1 ≤ matWalkQueryLen K := by
 theorem length_matEntryBits (e : ℕ) : (matEntryBits e).length = 2 := rfl
 
 /-- Decoding `matEntryBits e` recovers `e` for every `e < 3`. -/
-@[simp]
-theorem decode_matEntryBits {e : ℕ} (he : e < 3) :
+@[local simp]
+private theorem decode_matEntryBits {e : ℕ} (he : e < 3) :
     (decide (e % 2 = 1)).toNat + 2 * (decide (e / 2 = 1)).toNat = e := by
   interval_cases e <;> rfl
 
 /-- Bit offset of entry `(u, v)` in an encoded `K`-vertex matrix-walk query. -/
-@[expose] def matWalkEntryOff (K u v : ℕ) : ℕ :=
+private def matWalkEntryOff (K u v : ℕ) : ℕ :=
   1 + K + 2 * (u * (K + 1) + v)
 
 /-- Encoded matrix-walk query for `(tag, K, iStart, A)`:
@@ -146,15 +142,9 @@ theorem length_encMatWalkQuery (tag : Bool) (K iStart : ℕ)
     List.length_ofFn, hflat, matWalkQueryLen]
   omega
 
-/-- Bit `0` of `encMatWalkQuery` is `tag`. -/
-@[simp, scoped grind =]
-theorem getElem?_encMatWalkQuery_zero (tag : Bool) (K iStart : ℕ)
-    (A : Fin (K + 1) → Fin (K + 1) → Fin 3) :
-    (encMatWalkQuery tag K iStart A)[0]? = some tag := rfl
-
 /-- Bit `1 + j` (`j < K`) of `encMatWalkQuery` is `decide (j < iStart)`. -/
-@[simp, scoped grind =]
-theorem getElem?_encMatWalkQuery_start (tag : Bool) (K iStart : ℕ)
+@[local simp, local grind =]
+private theorem getElem?_encMatWalkQuery_start (tag : Bool) (K iStart : ℕ)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3) {j : ℕ} (hj : j < K) :
     (encMatWalkQuery tag K iStart A)[1 + j]? = some (decide (j < iStart)) := by
   simp only [encMatWalkQuery, List.cons_append, show 1 + j = j + 1 by omega,
@@ -181,7 +171,7 @@ private theorem getElem?_flatMap_pair {n : ℕ} (f : ℕ → Bool × Bool) {idx 
       simp [hlen]
 
 /-- Bits `matWalkEntryOff K u v` and `+ 1` of `encMatWalkQuery` encode `(A u v).val`. -/
-theorem getElem?_encMatWalkQuery_entry (tag : Bool) (K iStart : ℕ)
+private theorem getElem?_encMatWalkQuery_entry (tag : Bool) (K iStart : ℕ)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3) (u v : Fin (K + 1)) :
     (encMatWalkQuery tag K iStart A)[matWalkEntryOff K u.val v.val]? =
       some (decide ((A u v).val % 2 = 1)) ∧
@@ -234,12 +224,12 @@ theorem matWalkTag_encMatWalkQuery (tag : Bool) (K iStart : ℕ)
     matWalkTag (encMatWalkQuery tag K iStart A) = tag := rfl
 
 /-- Decoded two-bit matrix entry `(u, v)` at `matWalkEntryOff K u v` in bitstring `w`. -/
-@[expose] def matWalkEntry (w : List Bool) (K u v : ℕ) : ℕ :=
+private def matWalkEntry (w : List Bool) (K u v : ℕ) : ℕ :=
   let pos := matWalkEntryOff K u v
   (decide (w[pos]? = some true)).toNat + 2 * (decide (w[pos + 1]? = some true)).toNat
 
-@[simp, scoped grind =]
-theorem matWalkEntry_encMatWalkQuery (tag : Bool) (K iStart : ℕ)
+@[local simp, local grind =]
+private theorem matWalkEntry_encMatWalkQuery (tag : Bool) (K iStart : ℕ)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3) (u v : Fin (K + 1)) :
     matWalkEntry (encMatWalkQuery tag K iStart A) K u.val v.val = (A u v).val := by
   have ⟨h0, h1⟩ := getElem?_encMatWalkQuery_entry tag K iStart A u v
@@ -254,8 +244,8 @@ theorem matWalkEntry_encMatWalkQuery (tag : Bool) (K iStart : ℕ)
   | r + 1, θ, p => p * binTail r (θ - 1) p + (1 - p) * binTail r θ p
 
 /-- `binTail r 0 p = 1` for every `r` and `p`. -/
-@[simp, scoped grind =]
-theorem binTail_zero (r : ℕ) (p : ℚ) : binTail r 0 p = 1 := by
+@[local simp, local grind =]
+private theorem binTail_zero (r : ℕ) (p : ℚ) : binTail r 0 p = 1 := by
   induction r with
   | zero => rfl
   | succ r ih =>
@@ -263,7 +253,7 @@ theorem binTail_zero (r : ℕ) (p : ℚ) : binTail r 0 p = 1 := by
     ring
 
 /-- `binTail r θ p` is antitone in the threshold `θ` for `0 ≤ p ≤ 1`. -/
-theorem binTail_anti_thr {r : ℕ} {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) {θ₁ θ₂ : ℕ}
+private theorem binTail_anti_thr {r : ℕ} {p : ℚ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) {θ₁ θ₂ : ℕ}
     (hθ : θ₁ ≤ θ₂) : binTail r θ₂ p ≤ binTail r θ₁ p := by
   induction r generalizing θ₁ θ₂ with
   | zero =>
@@ -370,7 +360,7 @@ private enc_structure encWalkState : WalkState where
   12 * (len * (2 * len + 3) + 5) + 2 * len + 20
 
 /-- Input query index requested by `matWalkNQM` in state `s`. -/
-@[expose] def walkQuery (s : WalkState) : ℕ :=
+private def walkQuery (s : WalkState) : ℕ :=
   if s.mode = 1 then 0
   else if s.mode = 2 then 1 + s.v
   else if s.mode = 6 then matWalkEntryOff s.K s.u s.v
@@ -379,16 +369,16 @@ private enc_structure encWalkState : WalkState where
   else 0
 
 /-- Whether an escaped trial counts as a hit for variant `var` and query `tag`. -/
-@[expose] def walkEscapeIsHit (var : WalkVariant) (tag : Bool) : Bool :=
+private def walkEscapeIsHit (var : WalkVariant) (tag : Bool) : Bool :=
   !tag && (decide (var = .reach) || decide (var = .pr))
 
 /-- Whether a stayed trial (with final-column bit0 `sym`) counts as a hit. -/
-@[expose] def walkStayIsHit (var : WalkVariant) (tag : Bool) (sym : Option Bool) : Bool :=
+private def walkStayIsHit (var : WalkVariant) (tag : Bool) (sym : Option Bool) : Bool :=
   if tag then decide (sym = some true)
   else decide (var = .bpSingle) || decide (var = .bpAmp)
 
 /-- One-step transition of `matWalkNQM var`. -/
-@[expose] def walkNext (var : WalkVariant) (s : WalkState) (sym : Option Bool)
+private def walkNext (var : WalkVariant) (s : WalkState) (sym : Option Bool)
     (choice : Bool) : WalkState :=
   if s.mode = 0 then
     if matWalkQueryLen s.K < s.len then { s with K := s.K + 1 }
@@ -436,7 +426,7 @@ private enc_structure encWalkState : WalkState where
   else s
 
 /-- The unified logspace binary-choice matrix-walk query machine. -/
-@[expose] def matWalkNQM (var : WalkVariant) : NondeterministicQueryMachine WalkState where
+def matWalkNQM (var : WalkVariant) : NondeterministicQueryMachine WalkState where
   init := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false⟩
   query := walkQuery
   next := fun (s, sym, ch) => walkNext var s sym ch
@@ -446,7 +436,7 @@ private enc_structure encWalkState : WalkState where
 /-! ### Reachable invariants, polynomial termination, and native logspace compilation -/
 
 /-- Register-bound invariant preserved by every reachable state of `matWalkNQM var`. -/
-structure WalkInv (len : ℕ) (s : WalkState) : Prop where
+private structure WalkInv (len : ℕ) (s : WalkState) : Prop where
   /-- Control mode lies in `0 .. 11`. -/
   mode_le : s.mode ≤ 11
   /-- Stored length matches input bitstring length. -/
@@ -479,7 +469,7 @@ structure WalkInv (len : ℕ) (s : WalkState) : Prop where
   reps_hits : 4 ≤ s.mode → s.mode ≤ 9 → s.repsRem + s.hits ≤ 11
 
 /-- Every step of `matWalkNQM var` preserves `WalkInv w.length`. -/
-theorem walkInv_step (var : WalkVariant) (w : List Bool) {s : WalkState}
+private theorem walkInv_step (var : WalkVariant) (w : List Bool) {s : WalkState}
     (hs : WalkInv w.length s) (choice : Bool) :
     WalkInv w.length ((matWalkNQM var).step w s choice) := by
   rcases s with ⟨mode, len, K, iStart, u, v, stepRem, cum, tgt, b0, repsRem, hits, tag⟩
@@ -593,7 +583,7 @@ private theorem walkInv_start (w : List Bool) : WalkInv w.length (walkStart w) :
     fun h _ => by simp [walkStart] at h, fun h _ => by simp [walkStart] at h⟩
 
 /-- Strictly decreasing potential function proving uniform polynomial halting of `matWalkNQM`. -/
-@[expose] def walkRank (s : WalkState) : ℕ :=
+private def walkRank (s : WalkState) : ℕ :=
   let L := s.len
   let T := L * (2 * L + 3) + 5
   match s.mode with
@@ -610,7 +600,7 @@ private theorem walkInv_start (w : List Bool) : WalkInv w.length (walkStart w) :
   | _ => 0
 
 /-- Every non-halted step of `matWalkNQM var` strictly decreases `walkRank`. -/
-theorem walkRank_step_lt (var : WalkVariant) (w : List Bool) {s : WalkState}
+private theorem walkRank_step_lt (var : WalkVariant) (w : List Bool) {s : WalkState}
     (hs : WalkInv w.length s) (hh : ¬ 10 ≤ s.mode) (choice : Bool) :
     walkRank ((matWalkNQM var).step w s choice) < walkRank s := by
   rcases s with ⟨mode, len, K, iStart, u, v, stepRem, cum, tgt, b0, repsRem, hits, tag⟩
@@ -833,7 +823,7 @@ theorem matWalkNQM_compiled (var : WalkVariant) :
 /-! ### Pure functional semantics and exact `nqmProb` analysis -/
 
 /-- Pure functional specification of the row-`u` half-edge scan (`modes 6..7`). -/
-@[expose] def rowScan (w : List Bool) (K u tgt : ℕ) : ℕ → ℕ → Option ℕ
+private def rowScan (w : List Bool) (K u tgt : ℕ) : ℕ → ℕ → Option ℕ
   | v, cum =>
     let e := matWalkEntry w K u v
     if cum ≤ tgt ∧ tgt < cum + e then some v
@@ -858,7 +848,7 @@ private theorem rowScan_lt {w : List Bool} {K u tgt v cum B vNext : ℕ}
 termination_by K - v
 
 /-- Pure functional single-trial hit probability from vertex `u` with `m` steps remaining. -/
-@[expose] def walkTrialProb (var : WalkVariant) (w : List Bool) (K : ℕ) (tag : Bool) : ℕ → ℕ → ℚ
+private def walkTrialProb (var : WalkVariant) (w : List Bool) (K : ℕ) (tag : Bool) : ℕ → ℕ → ℚ
   | u, 0 => if walkStayIsHit var tag (w[matWalkEntryOff K u K]?) then 1 else 0
   | u, m + 1 =>
     let br (tgt : ℕ) : ℚ :=
@@ -868,7 +858,7 @@ termination_by K - v
     (br 0 + br 1) / 2
 
 /-- Single-trial walk probability always lies in `[0, 1]`. -/
-theorem walkTrialProb_bounds (var : WalkVariant) (w : List Bool) (K : ℕ) (tag : Bool)
+private theorem walkTrialProb_bounds (var : WalkVariant) (w : List Bool) (K : ℕ) (tag : Bool)
     (u m : ℕ) : 0 ≤ walkTrialProb var w K tag u m ∧ walkTrialProb var w K tag u m ≤ 1 := by
   induction m generalizing u with
   | zero =>
@@ -891,11 +881,11 @@ theorem walkTrialProb_bounds (var : WalkVariant) (w : List Bool) (K : ℕ) (tag 
     constructor <;> linarith
 
 /-- Required trial hits for `matWalkNQM var` to accept at `mode = 9`. -/
-@[expose] def walkTargetHits (var : WalkVariant) (tag : Bool) : ℕ :=
+private def walkTargetHits (var : WalkVariant) (tag : Bool) : ℕ :=
   if var = .bpAmp then if tag then 5 else 7 else 1
 
 /-- Initial number of walk trials launched at `mode = 3` (except `.pr` + `tag = false`). -/
-@[expose] def walkInitReps (var : WalkVariant) (tag : Bool) : ℕ :=
+private def walkInitReps (var : WalkVariant) (tag : Bool) : ℕ :=
   if var = .bpAmp then if tag then 11 else 7 else 1
 
 private theorem nqmProb_det_step {σ : Type*} (Q : NondeterministicQueryMachine σ) (w : List Bool)
@@ -1054,7 +1044,7 @@ private theorem nqmProb_mode45_irrel (var : WalkVariant) (w : List Bool) (fuel :
               rfl v' cum' tgt' b0']
 
 /-- Exact `nqmProb` reduction for the row-scan loop (`modes 6..7`) via `rowScan`. -/
-theorem nqmProb_mode6_eq (var : WalkVariant) (w : List Bool) {s : WalkState}
+private theorem nqmProb_mode6_eq (var : WalkVariant) (w : List Bool) {s : WalkState}
     (hs : WalkInv w.length s) (hm : s.mode = 6) {fuel : ℕ} (hf : walkRank s ≤ fuel) :
     nqmProb (matWalkNQM var) w s fuel =
       match rowScan w s.K s.u s.tgt s.v s.cum with
@@ -1140,7 +1130,7 @@ theorem nqmProb_mode6_eq (var : WalkVariant) (w : List Bool) {s : WalkState}
           rfl s.u s.v s.stepRem s.cum s.tgt b0
 
 /-- Exact `nqmProb` reduction for a single `stepRem`-step random-walk trial (`mode 5`). -/
-theorem nqmProb_mode5_eq (var : WalkVariant) (w : List Bool) {s : WalkState}
+private theorem nqmProb_mode5_eq (var : WalkVariant) (w : List Bool) {s : WalkState}
     (hs : WalkInv w.length s) (hm : s.mode = 5) {fuel : ℕ} (hf : walkRank s ≤ fuel) :
     let p := walkTrialProb var w s.K s.tag s.u s.stepRem
     let pHit := nqmProb (matWalkNQM var) w
@@ -1242,7 +1232,7 @@ theorem nqmProb_mode5_eq (var : WalkVariant) (w : List Bool) {s : WalkState}
     ring
 
 /-- Exact `nqmProb` reduction for the independent-trials loop (`mode 4`) via `binTail`. -/
-theorem nqmProb_mode4_eq (var : WalkVariant) (w : List Bool) {s : WalkState}
+private theorem nqmProb_mode4_eq (var : WalkVariant) (w : List Bool) {s : WalkState}
     (hs : WalkInv w.length s) (hm : s.mode = 4) {fuel : ℕ} (hf : walkRank s ≤ fuel) :
     nqmProb (matWalkNQM var) w s fuel =
       binTail s.repsRem (walkTargetHits var s.tag - s.hits)
@@ -1372,7 +1362,7 @@ private theorem nqmProb_mode2_loop (var : WalkVariant) (w : List Bool) {s2 : Wal
       heqJ.trans (nqmProb_step_eq_of_det var w hinvJ (by simp [hm]) hstep hrJ)⟩
 
 /-- Exact `nqmProb` reduction for the trial-launch dispatch (`mode 3`). -/
-theorem nqmProb_mode3_eq (var : WalkVariant) (w : List Bool) {s3 : WalkState}
+private theorem nqmProb_mode3_eq (var : WalkVariant) (w : List Bool) {s3 : WalkState}
     (hs3 : WalkInv w.length s3) (hm : s3.mode = 3) {fuel : ℕ} (hf : walkRank s3 ≤ fuel) :
     nqmProb (matWalkNQM var) w s3 fuel =
       let p := walkTrialProb var w s3.K s3.tag s3.iStart s3.K
@@ -1411,7 +1401,7 @@ theorem nqmProb_mode3_eq (var : WalkVariant) (w : List Bool) {s3 : WalkState}
     simp [s4]
 
 /-- Exact prefix-parsing and walk-probability decomposition of `matWalkNQM var`. -/
-theorem nqmProb_prefix_decomp (var : WalkVariant) (w : List Bool) :
+private theorem nqmProb_prefix_decomp (var : WalkVariant) (w : List Bool) :
     (¬ ∃ K ≥ 1, w.length = matWalkQueryLen K ∧ ∃ j < K, w[1 + j]? ≠ some true) ∧
       nqmProb (matWalkNQM var) w (walkStart w) (walkFuel w.length) = 0 ∨
     ∃ (K iStart : ℕ), 1 ≤ K ∧ w.length = matWalkQueryLen K ∧ iStart < K ∧
@@ -1501,14 +1491,14 @@ theorem nqmProb_prefix_decomp (var : WalkVariant) (w : List Bool) :
 /-! ### Exact matrix-power evaluation on `encMatWalkQuery tag K iStart A` -/
 
 /-- Value assigned to a `rowScan` result by vertex continuation `f` and escape value `esc`. -/
-@[expose] def rowScanVal {K : ℕ} (w : List Bool) (u : Fin K) (f : Fin K → ℚ) (esc : ℚ)
+private def rowScanVal {K : ℕ} (w : List Bool) (u : Fin K) (f : Fin K → ℚ) (esc : ℚ)
     (tgt v cum : ℕ) : ℚ :=
   match rowScan w K u.val tgt v cum with
   | some j => if hj : j < K then f ⟨j, hj⟩ else esc
   | none => esc
 
 /-- Exact two-branch expectation identity for `rowScan` on any row with sum `≤ 2`. -/
-theorem rowScan_sum_eq {K : ℕ} (w : List Bool) (u : Fin K)
+private theorem rowScan_sum_eq {K : ℕ} (w : List Bool) (u : Fin K)
     (hrow : ∑ j : Fin K, matWalkEntry w K u.val j.val ≤ 2) (f : Fin K → ℚ) (esc : ℚ) :
     rowScanVal w u f esc 0 0 0 + rowScanVal w u f esc 1 0 0 =
       (∑ j : Fin K, (matWalkEntry w K u.val j.val : ℚ) * f j) +
@@ -1610,7 +1600,7 @@ theorem rowScan_sum_eq {K : ℕ} (w : List Bool) (u : Fin K)
 
 /-- Closed-form matrix-power evaluation of `walkTrialProb` for any submatrix `C` with row sums
 `≤ 2`. -/
-theorem walkTrialProb_eq_matrix (var : WalkVariant) {K : ℕ} (w : List Bool) (tag : Bool)
+private theorem walkTrialProb_eq_matrix (var : WalkVariant) {K : ℕ} (w : List Bool) (tag : Bool)
     (hrow : ∀ u : Fin K, ∑ v : Fin K, matWalkEntry w K u.val v.val ≤ 2) (m : ℕ) (u : Fin K) :
     let C : Matrix (Fin K) (Fin K) ℕ := Matrix.of fun i j => matWalkEntry w K i.val j.val
     let stayVec : Fin K → ℕ :=
@@ -1760,5 +1750,56 @@ theorem nqmProb_encMatWalkQuery (var : WalkVariant) (tag : Bool) {K : ℕ} (hK :
       simp [Matrix.mulVec, dotProduct]
     cases var <;> cases tag <;>
       simp [walkEscapeIsHit, walkInitReps, walkTargetHits, binTail, pStay, pAcc, hmul0]
+
+/-- Exact amplification identity relating `matWalkNQM .bpAmp` to `matWalkNQM .bpSingle` on EVERY
+bitstring `w : List Bool` (valid or malformed). -/
+theorem nqmProb_bpAmp_eq_bpSingle (w : List Bool) :
+    let p := nqmProb (matWalkNQM .bpSingle) w (walkStart w) (walkFuel w.length)
+    0 ≤ p ∧ p ≤ 1 ∧
+      nqmProb (matWalkNQM .bpAmp) w (walkStart w) (walkFuel w.length) =
+        if matWalkTag w then binTail 11 5 p else p ^ 7 := by
+  rcases nqmProb_prefix_decomp .bpSingle w with ⟨hno, h0⟩ |
+    ⟨K, iStart, hK1, hlen, hiLt, hiPrev, hiFalse, hps⟩
+  · rcases nqmProb_prefix_decomp .bpAmp w with ⟨_, h0A⟩ |
+      ⟨K, iStart, hK1, hlen, hiLt, _, hiFalse, _⟩
+    · refine ⟨by rw [h0], by rw [h0]; norm_num, ?_⟩
+      rw [h0, h0A]
+      cases matWalkTag w <;> norm_num [binTail]
+    · exact absurd ⟨K, hK1, hlen, iStart, hiLt, hiFalse⟩ hno
+  · rcases nqmProb_prefix_decomp .bpAmp w with ⟨hnoA, _⟩ |
+      ⟨K', iStart', _, hlen', hiLt', hiPrev', hiFalse', hpa⟩
+    · exact absurd ⟨K, hK1, hlen, iStart, hiLt, hiFalse⟩ hnoA
+    · have hKK : K' = K := matWalkQueryLen_injective (hlen'.symm.trans hlen)
+      subst K'
+      have hiEq : iStart' = iStart := by
+        rcases lt_trichotomy iStart' iStart with hlt | heq | hgt
+        · exact absurd (hiPrev iStart' hlt) hiFalse'
+        · exact heq
+        · exact absurd (hiPrev' iStart hgt) hiFalse
+      subst iStart'
+      have hwtEq : ∀ u m, walkTrialProb .bpAmp w K (matWalkTag w) u m =
+          walkTrialProb .bpSingle w K (matWalkTag w) u m := by
+        intro u m
+        induction m generalizing u with
+        | zero => simp [walkTrialProb, walkStayIsHit]
+        | succ m ih =>
+          have hescA : walkEscapeIsHit .bpAmp (matWalkTag w) = false := by
+            cases matWalkTag w <;> rfl
+          have hescS : walkEscapeIsHit .bpSingle (matWalkTag w) = false := by
+            cases matWalkTag w <;> rfl
+          simp only [walkTrialProb, hescA, hescS, Bool.false_eq_true, ↓reduceIte]
+          cases rowScan w K u 0 0 0 <;> cases rowScan w K u 1 0 0 <;> simp [ih]
+      have hpB := walkTrialProb_bounds .bpSingle w K (matWalkTag w) iStart K
+      simp only [show ¬ (WalkVariant.bpSingle = .pr ∧ matWalkTag w = false) by simp,
+        show ¬ (WalkVariant.bpAmp = .pr ∧ matWalkTag w = false) by simp, ↓reduceIte,
+        walkInitReps, walkTargetHits] at hps hpa
+      have hps' : nqmProb (matWalkNQM .bpSingle) w (walkStart w) (walkFuel w.length) =
+          walkTrialProb .bpSingle w K (matWalkTag w) iStart K := by
+        simpa [binTail_self_pow] using hps
+      refine ⟨hps' ▸ hpB.1, hps' ▸ hpB.2, ?_⟩
+      rw [hpa, hwtEq, ← hps']
+      cases htag : matWalkTag w with
+      | true => simp
+      | false => simp [binTail_self_pow]
 
 end Cslib.Complexity
