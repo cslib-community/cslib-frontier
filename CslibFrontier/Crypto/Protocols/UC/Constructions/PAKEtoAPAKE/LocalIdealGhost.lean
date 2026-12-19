@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalRealMid
 import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Union
@@ -54,15 +55,7 @@ open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
 
-/-! ### 1. List-membership and key-bundle marginal probability helpers -/
-
-private theorem toOuterMeasure_uniformList_mem_list_le (n : ℕ) (l : List (List Bool)) :
-    (BitString.uniformList n).toOuterMeasure {v | v ∈ l} ≤
-      (l.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) :=
-  PMF.toOuterMeasure_mem_list_le (BitString.uniformList n) id
-    (fun k => by
-      simpa only [id_eq, Set.ofPred_eq_eq_singleton, PMF.toOuterMeasure_apply_singleton] using
-        BitString.uniformList_apply_le n k) l
+/-! ### 1. Key-bundle marginal probability helpers -/
 
 private theorem map_kcS_sampleKeyBundle (keyLen kcLen : ℕ → ℕ) (κ : ℕ) :
     (sampleKeyBundle keyLen kcLen κ).eval.map PAKEKeyBundle.kcS =
@@ -368,7 +361,7 @@ private theorem toOuterMeasure_ghostEvalRO_eagerROColl_le (outLen : ℕ → ℕ)
     ext v
     simp [hnb]
   rw [hpre]
-  refine (toOuterMeasure_uniformList_mem_list_le (outLen κ) g.knownROOutputs).trans ?_
+  refine (PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) g.knownROOutputs).trans ?_
   gcongr
 
 private theorem toOuterMeasure_ghostEvalRO_eagerBlindHit_le (outLen : ℕ → ℕ) (κ : ℕ)
@@ -395,7 +388,7 @@ private theorem toOuterMeasure_ghostEvalRO_eagerBlindHit_le (outLen : ℕ → �
   refine ((BitString.uniformList (outLen κ)).toOuterMeasure.mono hsub).trans ?_
   change (BitString.uniformList (outLen κ)).toOuterMeasure {v | v ∈ g.blindGuesses.map Prod.snd} ≤ _
   simpa only [List.length_map] using
-    toOuterMeasure_uniformList_mem_list_le (outLen κ) (g.blindGuesses.map Prod.snd)
+    PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) (g.blindGuesses.map Prod.snd)
 
 private theorem toOuterMeasure_eq_zero_of_flag_eq {α : Type} (μ : PMF (α × GhostState))
     (flag : GhostState → Bool) {g : GhostState} (hnb : flag g = false)
@@ -462,7 +455,7 @@ private theorem g2_saltBad_prob_le (saltLen outLen keyLen kcLen : ℕ → ℕ) (
                   exact hns hbad).le).trans ?_
             simp only [Set.compl_ofPred, not_not, add_zero]
             simpa only [ghostROSize_allROSalts] using
-              toOuterMeasure_uniformList_mem_list_le (saltLen κ) g.allROSalts
+              PMF.toOuterMeasure_uniformList_mem_list_le (saltLen κ) g.allROSalts
       · exact (toOuterMeasure_eq_zero_of_flag_eq _ GhostState.saltBad hnbF fun x hx => by
           rcases q with ⟨i, xi⟩ | rq
           · exact ghostStep_inl_saltBad_eq saltLen outLen keyLen kcLen κ C i xi g
@@ -506,7 +499,7 @@ private theorem g2_eagerROColl_prob_le (saltLen outLen keyLen kcLen : ℕ → �
                 simp only [Set.mem_preimage, Set.mem_ofPred_eq, hnbF, Bool.false_or,
                   Bool.and_eq_true, decide_eq_true_eq] at hbad
                 exact hbad.2).trans ?_
-            refine (toOuterMeasure_uniformList_mem_list_le (outLen κ) g.knownROOutputs).trans ?_
+            refine (PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) g.knownROOutputs).trans ?_
             gcongr
       · by_cases hsub1 : ∃ sq, q = .inr (.inr (.sub 1 sq))
         · rcases hsub1 with ⟨sq, rfl⟩
@@ -577,7 +570,7 @@ private theorem toOuterMeasure_newKey_eagerTagHit_le {α : Type} (keyLen kcLen :
         (proj ⁻¹' {t | t ∈ tags.map Prod.snd}) ≤ _
     rw [← hmap, hproj]
     simpa only [List.length_map] using
-      toOuterMeasure_uniformList_mem_list_le (kcLen κ) (tags.map Prod.snd)
+      PMF.toOuterMeasure_uniformList_mem_list_le (kcLen κ) (tags.map Prod.snd)
   cases hst : st with
   | compromised =>
     cases chosen? <;>
@@ -689,7 +682,8 @@ private theorem samplePendingRO_notNodup_prob_le (outLen : ℕ → ℕ) (κ : �
           simpa only [List.length_cons] using ih hnd.2 (v :: known) (List.nodup_cons.mpr ⟨hv, hkn⟩)
       simpa only [Set.compl_ofPred, not_not] using hfail
     refine hsplit.trans ?_
-    refine (add_le_add (toOuterMeasure_uniformList_mem_list_le (outLen κ) known) le_rfl).trans ?_
+    refine (add_le_add (PMF.toOuterMeasure_uniformList_mem_list_le (outLen κ) known)
+      le_rfl).trans ?_
     rw [← add_mul]
     have hch : (tl.length + 1).choose 2 = tl.length.choose 2 + tl.length := by
       simpa [Nat.choose_one_right, add_comm] using Nat.choose_succ_succ tl.length 1
