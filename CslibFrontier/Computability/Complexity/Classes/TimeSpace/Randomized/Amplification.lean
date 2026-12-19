@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.FlipVerdict
 import CslibFrontier.Foundations.Analysis.ENNRealFraction
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
