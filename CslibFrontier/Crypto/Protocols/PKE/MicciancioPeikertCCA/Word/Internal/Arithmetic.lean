@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.PolyTime.GaloisRingUnits
+import CslibFrontier.Foundations.Data.Fin.Prod
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.RealizePPT
@@ -151,16 +152,6 @@ private theorem finProdFinEquiv_val {n w : ℕ} (p : Fin n × Fin w) :
     (finProdFinEquiv p).val = p.1.val * w + p.2.val := by
   dsimp [finProdFinEquiv]
   ring
-
-/-- Quotient projection of `finProdFinEquiv`. -/
-theorem finProdFinEquiv_div {n w : ℕ} (p : Fin n × Fin w) :
-    (finProdFinEquiv p).val / w = p.1.val :=
-  congrArg (fun q : Fin n × Fin w => q.1.val) (finProdFinEquiv.symm_apply_apply p)
-
-/-- Remainder projection of `finProdFinEquiv`. -/
-theorem finProdFinEquiv_mod {n w : ℕ} (p : Fin n × Fin w) :
-    (finProdFinEquiv p).val % w = p.2.val :=
-  congrArg (fun q : Fin n × Fin w => q.2.val) (finProdFinEquiv.symm_apply_apply p)
 
 /-- Pack a leading scalar and a `Fin mbar ⊕ (Fin n × Fin w)` row into `pkCols n mbar w` columns. -/
 @[expose] def packRow {n mbar w : ℕ} (head : ZMod (2 ^ w))
@@ -511,11 +502,8 @@ private theorem modSub_eq_val (w a b : ℕ) :
 /-- Casting `signedMod w z` to `ZMod (2 ^ w)` equals `(z : ZMod (2 ^ w))`. -/
 theorem natCast_signedMod (w : ℕ) (z : ℤ) :
     (signedMod w z : ZMod (2 ^ w)) = (z : ZMod (2 ^ w)) := by
-  have h : signedMod w z = (z : ZMod (2 ^ w)).val := by
-    unfold signedMod
-    simpa only [Int.toNat_natCast, Nat.cast_pow, Nat.cast_ofNat] using
-      (congrArg Int.toNat (ZMod.val_intCast (n := 2 ^ w) z)).symm
-  rw [h, ZMod.natCast_zmod_val]
+  rw [signedMod, show (2 : ℤ) ^ w = ((2 ^ w : ℕ) : ℤ) by norm_cast,
+    ZMod.toNat_emod_eq_val, ZMod.natCast_zmod_val]
 
 /-- A `Cslib.Matrix.buildBinary` word equals `Cslib.Matrix.toBinary M` when entry casts agree. -/
 theorem buildBinary_eq_toBinary {rows cols w : ℕ} (f : ℕ → ℕ → ℕ)
@@ -620,7 +608,7 @@ theorem pkBuildWord_eq {n mbar w : ℕ} (h0Cols : List (List ℕ)) (uvec : Fin n
       natCast_modSub, taggedMatrix, _root_.Matrix.fromCols_apply_inr, taggedRightBlock,
       _root_.Matrix.sub_apply, _root_.Matrix.mul_apply, gadgetMatrix_apply, mul_ite, mul_zero,
       Finset.mem_univ, Finset.sum_ite_eq', Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
-      finProdFinEquiv_div, finProdFinEquiv_mod]
+      finProdFinEquiv_val_div, finProdFinEquiv_val_mod]
     congr 1
     · rw [mul_comm, frdMatrixOfCols]
     · exact natCast_trapdoorMaskSum rWord p _ (Abar i) (Cslib.Matrix.binaryEntry_toBinary Abar i)
@@ -833,7 +821,7 @@ private theorem decryptCheckRight_eq_true_iff {n mbar w B1 : ℕ}
     simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
       natCast_sum_range_mul, hs, hsHu r, _root_.Matrix.vecMul, dotProduct, _root_.Matrix.toCols₂,
       _root_.Matrix.of_apply, decodePublicKey, unpackRowVec, Cslib.Matrix.ofBinary_apply]
-  simp only [finProdFinEquiv_div, finProdFinEquiv_mod, Bool.and_eq_true, beq_iff_eq, h1, h2,
+  simp only [finProdFinEquiv_val_div, finProdFinEquiv_val_mod, Bool.and_eq_true, beq_iff_eq, h1, h2,
     (ZMod.val_injective (2 ^ w)).eq_iff, ← isShortResidue_iff, modSub_eq_val, ZMod.natCast_zmod_val,
     decodeCtBody, unpackRowVec, Cslib.Matrix.ofBinary_apply, Fin.val_zero]
 

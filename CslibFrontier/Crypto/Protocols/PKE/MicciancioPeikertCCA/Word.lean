@@ -13,10 +13,11 @@ public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Basic
 public import CslibFrontier.Crypto.Protocols.PKE.TagCHK.Word
 public import Mathlib.Order.Filter.AtTopBot.Defs
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Regularity
 import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Internal.Bridge
+import CslibFrontier.Foundations.Data.Fin.Prod
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -208,7 +209,7 @@ private theorem encryptWithCoinsWord_eq {n mbar w b1 : ℕ} (hw : 1 ≤ w) {fBit
       Int.cast_pow, Int.cast_natCast, Int.cast_ofNat, natCast_sum_range_mul,
       binaryEntry_toBinary_vec, _root_.Matrix.vecMul, dotProduct, _root_.Matrix.toCols₂,
       _root_.Matrix.of_apply, decodePublicKey, unpackRowVec, Cslib.Matrix.ofBinary_apply,
-      decodeDyadicBox, finProdFinEquiv_div, finProdFinEquiv_mod, hfrd_pt]
+      decodeDyadicBox, finProdFinEquiv_val_div, finProdFinEquiv_val_mod, hfrd_pt]
     ring
 
 private theorem eval_wordEncrypt_valid {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool} {κ : ℕ}
