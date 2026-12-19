@@ -812,7 +812,8 @@ private theorem realLocalStepSub_toFn (outLen keyLen kcLen : ℕ → ℕ) (κ : 
         exact congrArg (fun l =>
             (Sum.inr (Sum.inr ⟨0, Sum.inr (PAKEBackR.sessionList l)⟩) :
               RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
-          (Cslib.ForMathlib.List.filterMap_lookup_eq_map_of_nodup st.pake.sessions PAKEPartyRecord.toView hndK).symm
+          (Cslib.ForMathlib.List.filterMap_lookup_eq_map_of_nodup
+            st.pake.sessions PAKEPartyRecord.toView hndK).symm
       | readSession sid p =>
         simp only [realLocalStepSub, realFnStepSub, fpakeOnBackdoor, ProbComp.eval_pure,
           PMF.pure_map]

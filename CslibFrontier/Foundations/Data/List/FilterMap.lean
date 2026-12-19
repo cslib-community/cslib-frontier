@@ -34,9 +34,11 @@ filters by `p` first (`List.flatMap_ite`).
   over `l`.
 * `List.sum_map_filterMap_le`: a sum over the values of `filterMap f` is at most a sum over the
   list that bounds every value.
-* `Cslib.ForMathlib.List.filterMap_lookup_eq_map_of_nodup`, `Cslib.ForMathlib.List.eq_of_filterMap_nodup`,
-  `Cslib.ForMathlib.List.perm_cons_filterMap_filter_update_none`: `Nodup` lookup recovery, injectivity from
-  `(l.filterMap f).Nodup`, and permuting a distinguished key's `filterMap` value to the front.
+* `Cslib.ForMathlib.List.filterMap_lookup_eq_map_of_nodup`,
+  `Cslib.ForMathlib.List.eq_of_filterMap_nodup`,
+  `Cslib.ForMathlib.List.perm_cons_filterMap_filter_update_none`: `Nodup` lookup recovery,
+  injectivity from `(l.filterMap f).Nodup`, and permuting a distinguished key's `filterMap` value
+  to the front.
 -/
 
 public section

@@ -450,8 +450,8 @@ private theorem midEvalAdvRO_preserves_midInv (outLen : ℕ → ℕ) (κ : ℕ) 
       · simp only [List.map_cons, List.nodup_cons]
         exact ⟨hnmA, hndA⟩
       · dsimp only [MidState.allROOutputs]
-        have hperm := Cslib.ForMathlib.List.perm_cons_filterMap_filter_update_none s.honestROKeys hndK
-          s.honestRO hq v hqK hh
+        have hperm := Cslib.ForMathlib.List.perm_cons_filterMap_filter_update_none
+          s.honestROKeys hndK s.honestRO hq v hqK hh
         have hperm2 : List.Perm
             (v :: s.advRO.map Prod.snd ++
               (s.honestROKeys.filter (· != hq)).filterMap (Function.update s.honestRO hq none))
