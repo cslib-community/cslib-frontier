@@ -8396,6 +8396,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.SignedProgram
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerReplay
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter.Branching
+public import CslibFrontier.Crypto.Protocols.Handshake.HandshakeEfficiency
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Padding
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.ListDecoding
 public import CslibFrontier.Computability.GenericRAM.Native.Degree
@@ -9373,6 +9374,7 @@ public import CslibFrontier.Algorithms.WordRAM.BinarySearch
 public import CslibFrontier.Tactic.SumRing
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.MOfFn
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+public import CslibFrontier.Crypto.Protocols.Handshake.NoiseXX
 public import CslibFrontier.DataStructure.NearNeighbor.PStable
 public import CslibFrontier.Foundations.Data.Matrix.IntegerBits
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Permutation
@@ -14242,6 +14244,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Measur
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierSubmodFamily
 public import CslibFrontier.Computability.RelationProgram.DNF
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.GoldwasserSipser
+public import CslibFrontier.Crypto.Protocols.Handshake.TLS13Core
 public import CslibFrontier.Algorithms.WordRAM.RadixSort.Program
 public import CslibFrontier.Computability.Distributed.MutualExclusion.Bakery
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSim
