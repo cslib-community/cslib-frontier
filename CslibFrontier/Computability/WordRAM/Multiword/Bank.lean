@@ -37,7 +37,7 @@ public section
 namespace Cslib.WordRAM.Multiword.Bank
 
 open Workspace
-open Schoolbook (registers registers_bounds nodup_registers)
+open Schoolbook (registers nodup_registers)
 
 variable {n : ℕ}
 
@@ -67,7 +67,7 @@ theorem mem_regs {j : Fin n} {i : Fin (capacity n + 4)} (hi : i ∈ regs j) :
 theorem digit_regs (j : Fin n) : ∀ i ∈ regs j, IsDigit i := fun _ _ => by grind
 
 /-- The register list `regs j` of a bank entry has no duplicates. -/
-@[simp, scoped grind .] theorem nodup_regs (j : Fin n) : (regs j).Nodup :=
+theorem nodup_regs (j : Fin n) : (regs j).Nodup :=
   nodup_registers _ _ _
 
 /-- Distinct bank entries occupy disjoint lists of physical registers. -/

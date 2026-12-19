@@ -199,18 +199,20 @@ private theorem exec_divNormScaleV {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
       (frame_mono ⟨hm₂, fun i hi _ _ => hf₂r i hi⟩ (by simp))
   have hs₂s : s₂.regs (dmS m n) = s := (hf₂r _ (by grind)).trans (by grind)
   have hs₂_v : ∀ i ∈ v, s₂.regs i = x.regs i := fun _ _ => by grind
+  have hs₂c_v : ∀ i ∈ v, (s₂.set carry 0).regs i = x.regs i := fun i hi =>
+    (show (s₂.set carry 0).regs i = s₂.regs i by grind).trans (hs₂_v i hi)
+  have hs₂c_v' : ∀ i ∈ v', (s₂.set carry 0).regs i = 0 := fun i hi =>
+    (show (s₂.set carry 0).regs i = s₂.regs i by grind).trans (hs₂0 i hi)
   obtain ⟨s₃, hs₃, hs₃v', _, hs₃eq, hf₃⟩ := exec_mulAddRow (w := w) (dmS m n) v v'
     (by simp [v, v', hkn]) (by grind) (fun _ _ => by grind) (fun _ _ => by grind)
     (by simp [v']) (by grind) (List.disjoint_left.mpr fun _ _ _ => by grind)
     (s₂.set carry 0) (by grind) (by grind)
-    (fun i hi => by have := hs₂_v i hi; have := hv i (by grind); grind)
-    (fun i hi => by have := hs₂0 i hi; grind) (radix_pos w)
+    (fun i hi => hs₂c_v i hi ▸ hv i (by grind))
+    (bounded_zero_of_forall (radix_pos w) hs₂c_v') (radix_pos w)
   have hv_len : v.length = k := by simp [v, hkn]
   have hv'_len : v'.length = k := by simp [v', hkn]
-  rw [value_congr (x := s₂.set carry 0) (y := x) (ds := v)
-        fun i hi => by have := hs₂_v i hi; grind,
-    hv_eq, value_eq_zero_of_forall (x := s₂.set carry 0) (ds := v')
-      fun i hi => by have := hs₂0 i hi; grind,
+  rw [value_congr (x := s₂.set carry 0) (y := x) (ds := v) hs₂c_v,
+    hv_eq, value_eq_zero_of_forall hs₂c_v',
     show (s₂.set carry 0).regs (dmS m n) = s by grind,
     show (s₂.set carry 0).regs carry = 0 by grind, add_zero, add_zero, hv'_len] at hs₃eq
   have hv_sp := value_split_top1 (by omega) hv_len (bounded_mono hv (List.take_subset _ _))
@@ -254,9 +256,12 @@ private theorem exec_divNormScaleU {w m n k : ℕ} (hk : 1 ≤ k)
   have hubuf_split : uBuf.take m ++ [uHi] = uBuf := take_append_getElem_eq_self (by simp [uBuf])
   obtain ⟨s₄, hs₄, hs₄u, hs₄u_val, hf₄⟩ := exec_mulScalarCode (w := w) (dmS m n)
     (divModDividend m n) (uBuf.take m) uHi (by simp [uBuf]) (by grind)
-    (fun _ _ => by grind) (fun i hi => by rw [hubuf_split] at hi; grind)
-    (by rw [hubuf_split]; simp [uBuf]) (fun hm => by rw [hubuf_split] at hm; grind)
-    (fun i hi hj => by rw [hubuf_split] at hi; grind) s₃ hbase (hs ▸ hs_lt) hu
+    (fun _ _ => by grind)
+    (hubuf_split.symm ▸ (fun _ _ => by grind : ∀ i ∈ uBuf, IsDigit i))
+    (hubuf_split.symm ▸ (by simp [uBuf] : uBuf.Nodup))
+    (hubuf_split.symm ▸ (by grind : dmS m n ∉ uBuf))
+    (hubuf_split.symm ▸ (List.disjoint_left.mpr fun _ _ _ => by grind :
+      List.Disjoint uBuf (divModDividend m n))) s₃ hbase (hs ▸ hs_lt) hu
   rw [hubuf_split] at hs₄u hs₄u_val hf₄
   rw [hs] at hs₄u_val
   obtain ⟨s₅, hs₅, hs₅q0, hm₅, hf₅r⟩ := exec_clearCode (w := w) (q.drop count) s₄
@@ -302,8 +307,11 @@ private theorem exec_divNormUnnorm {w m n k : ℕ} (hkn : k ≤ n)
     (List.disjoint_left.mpr fun _ _ _ => by grind) sz (by grind) (hsz0 ▸ hs_pos) (hsz0 ▸ hs_lt.le)
     (fun i hi => hsz_u i hi ▸ hu i hi)) with s₇ ⟨hs₇r, hs₇c, hs₇eq, hf₇⟩
   wram_call (exec_clearCode (w := w) (rem.drop k) s₇) with y ⟨hy0, hmy, hf₈⟩
-  have hy_keep : ∀ i, IsDigit i → i ∉ rem → y.regs i = s₆.regs i := fun i hid hni =>
-    (hf₈ i (by grind)).trans ((hf₇.digit_regs hid (by grind)).trans (by rw [hsz]; grind))
+  have hy_keep : ∀ i, IsDigit i → i ∉ rem → y.regs i = s₆.regs i := fun i hid hni => by
+    have h1 : y.regs i = s₇.regs i := hf₈ i (by grind)
+    have h2 : s₇.regs i = sz.regs i := hf₇.digit_regs hid (by grind)
+    rw [h1, h2, hsz]
+    grind
   have hy_q : ∀ i ∈ q, y.regs i = s₆.regs i := fun i _ => hy_keep i (by grind) (by grind)
   have hy_rem_lo : ∀ i ∈ rem.take k, y.regs i = s₇.regs i := fun i _ => hf₈ i (by grind)
   rw [value_congr hsz_u, hsz0] at hs₇eq
@@ -327,8 +335,10 @@ private theorem exec_divNormUnnorm {w m n k : ℕ} (hkn : k ≤ n)
       Nat.dvd_iff_mod_eq_zero.mp hdvd] at hmod
   have hrem_scaled : value (radix w) y rem * s = value (radix w) s₆ ((dmUBuf m n).take k) := by
     rw [hy_rem_val, ← hs₇eq, hc_zero, add_zero]
-  have hrem_lt' : value (radix w) y rem < vVal :=
-    Nat.lt_of_mul_lt_mul_right (by rw [hrem_scaled, Nat.mul_comm]; exact hrem_lt)
+  have hrem_lt' : value (radix w) y rem < vVal := by
+    apply Nat.lt_of_mul_lt_mul_right (a := s)
+    rw [hrem_scaled, Nat.mul_comm]
+    exact hrem_lt
   have ⟨hq_res, hrem_res⟩ : uVal / vVal = value (radix w) y q ∧
       uVal % vVal = value (radix w) y rem :=
     (Nat.div_mod_unique (Nat.zero_lt_of_lt hrem_lt')).mpr
@@ -452,7 +462,7 @@ theorem exec_divNormCode {w m n k : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k) (hkn : k 
     (q.take count) (by simp [uBuf]; omega) (by simp [q, count]; omega) (by simp [v', hkn])
     (by simp [prodLo]; omega) (divNorm_loop_isDigit hkn) (divNorm_loop_nodup hkn) s₅ hs₅b
     (by grind) hs₅u (fun i hi => hs₅_v' i hi ▸ hs₃v' i hi)
-    (by rw [hs₅_v' _ (List.getElem_mem _)]; exact hv'_norm) htop_lt) with
+    ((hs₅_v' _ (List.getElem_mem _)).symm ▸ hv'_norm) htop_lt) with
     s₆ ⟨hs₆u, hs₆q, hs₆rem_lt, hs₆eq, hs₆_b, hm₆, hf₆⟩
   have hs₆_s : s₆.regs (dmS m n) = s :=
     (hf₆ _ (by grind) (divNorm_not_loop hkn (Or.inr (Or.inr rfl)))).trans (by grind)

@@ -113,11 +113,15 @@ private theorem exec_addDigits {w : ℕ} (hw : 2 ≤ w) (as bs ds : List (Fin (r
     obtain ⟨z, hz, hzd, hzc, hzeq, hzf⟩ := exec_addCell hw x a b d hd0 hbase
       (ha a List.mem_cons_self) (hb b List.mem_cons_self) hc
     have hza : ∀ i ∈ as, z.regs i = x.regs i := fun i hi => by
-      have : i ≠ d := fun h => by subst h; exact hdis List.mem_cons_self (by grind)
+      have : i ≠ d := by
+        rintro rfl
+        exact hdis List.mem_cons_self (by grind)
       have : IsDigit i := hin i (by grind)
       grind
     have hzb : ∀ i ∈ bs, z.regs i = x.regs i := fun i hi => by
-      have : i ≠ d := fun h => by subst h; exact hdis List.mem_cons_self (by grind)
+      have : i ≠ d := by
+        rintro rfl
+        exact hdis List.mem_cons_self (by grind)
       have : IsDigit i := hin i (by grind)
       grind
     obtain ⟨y, hy, hyb, hyc, hyeq, hyf⟩ := ih as bs (by simpa using hab) (by simpa using hbb)
@@ -293,23 +297,23 @@ theorem addCode_exec {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (3 * d + 5))
         value (radix w) x (binFlagLeft d) + value (radix w) x (binFlagRight d) ∧
       y.mem = x.mem ∧ ∀ i ∈ binFlagLeft d ++ binFlagRight d, y.regs i = x.regs i := by
   obtain ⟨u, hu, hub, _, _, hum, huf⟩ := exec_setupCode hw x
+  have hu_in : ∀ i ∈ binFlagLeft d ++ binFlagRight d, (u.set carry 0).regs i = x.regs i :=
+    fun i hi => (show (u.set carry 0).regs i = u.regs i by grind).trans (huf i (by grind))
   obtain ⟨z, hz, hzb, hzc, hzeq, hzf⟩ := exec_addDigits hw (binFlagLeft d) (binFlagRight d)
     (binFlagOut d) (by simp) (by simp) (fun _ _ => by grind) (fun _ _ => by grind)
     (by simp) (List.disjoint_left.mpr fun _ _ _ => by grind) (u.set carry 0) (by grind)
-    (fun i hi => by have := huf i (by grind); grind)
-    (fun i hi => by have := huf i (by grind); grind) (by grind)
+    (fun i hi => hu_in i (by grind) ▸ ha i hi)
+    (fun i hi => hu_in i (by grind) ▸ hb i hi) (by grind)
   let y := z.set (binFlagBit d) (z.regs carry)
   have hyo : ∀ i ∈ binFlagOut d, y.regs i = z.regs i := fun _ _ => by grind
-  rw [value_congr (x := u.set carry 0) (y := x) fun i hi => by have := huf i (by grind); grind,
-    value_congr (x := u.set carry 0) (y := x) fun i hi => by have := huf i (by grind); grind]
-    at hzeq
+  rw [value_congr (x := u.set carry 0) (y := x) fun i hi => hu_in i (by grind),
+    value_congr (x := u.set carry 0) (y := x) fun i hi => hu_in i (by grind)] at hzeq
   simp only [Schoolbook.length_registers, show (u.set carry 0).regs carry = 0 by grind,
     add_zero] at hzeq
   refine ⟨y, (hu.seq ((ExecWithin.const (fits_zero w)).seq (hz.seq ExecWithin.copy))).mono
       (by simp; omega),
-    fun i hi => hyo i hi ▸ hzb i hi, by grind, ?_, by grind, fun i hi => by
-      have := huf i (by grind)
-      grind⟩
+    fun i hi => hyo i hi ▸ hzb i hi, by grind, ?_, by grind,
+    fun i hi => (show y.regs i = (u.set carry 0).regs i by grind).trans (hu_in i hi)⟩
   rw [value_congr hyo]
   simpa [y] using hzeq
 
@@ -337,26 +341,30 @@ private theorem subCode_exec_aux {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (3
   let u₁ := (u.set zero 1).set carry 0
   have hu₁ : ExecWithin (B := .exact) w (ram_exact[ zero ← #1; carry ← #0 ]) u u₁ 2 :=
     (ExecWithin.const (fits_one (by omega))).seq (ExecWithin.const (fits_zero w))
+  have hu₁_in : ∀ i ∈ binFlagLeft d ++ binFlagRight d, u₁.regs i = x.regs i :=
+    fun i hi => (show u₁.regs i = u.regs i by grind).trans (huf i (by grind))
   obtain ⟨z, hz, hzb, hzc, hzeq, hzf⟩ := exec_subDigits hw (binFlagLeft d) (binFlagRight d)
     (binFlagOut d) (by simp) (by simp)
     (fun _ _ => by grind) (fun _ _ => by grind) (fun _ _ => by grind) (by simp)
     (List.disjoint_left.mpr fun _ _ _ => by grind)
     (Or.inr (List.disjoint_left.mpr fun _ _ _ => by grind))
     u₁ (by grind) (by grind)
-    (fun i hi => by have := huf i (by grind); grind)
-    (fun i hi => by have := huf i (by grind); grind) (by grind)
+    (fun i hi => hu₁_in i (by grind) ▸ ha i hi)
+    (fun i hi => hu₁_in i (by grind) ▸ hb i hi) (by grind)
   let y := z.set (binFlagBit d) (z.regs carry)
   have hyo : ∀ i ∈ binFlagOut d, y.regs i = z.regs i := fun _ _ => by grind
-  rw [value_congr (x := u₁) (y := x) fun i hi => by have := huf i (by grind); grind,
-    value_congr (x := u₁) (y := x) fun i hi => by have := huf i (by grind); grind] at hzeq
+  rw [value_congr (x := u₁) (y := x) fun i hi => hu₁_in i (by grind),
+    value_congr (x := u₁) (y := x) fun i hi => hu₁_in i (by grind)] at hzeq
   have hzb_lt : value (radix w) z (binFlagOut d) < radix w ^ d := by
     simpa using value_lt_pow hzb
   simp only [Schoolbook.length_registers, show u₁.regs carry = 0 by grind, add_zero] at hzeq
   have hiff := borrow_eq_zero_iff hzb_lt hzc hzeq
   refine ⟨y, (hu.seq (hu₁.seq (hz.seq ExecWithin.copy))).mono (by simp; omega),
     fun i hi => hyo i hi ▸ hzb i hi, by grind, by grind,
-    by simpa [y] using hiff, by rw [value_congr hyo]; simpa [y] using hzeq,
-    by grind, fun i hi => by have := huf i (by grind); grind⟩
+    by simpa [y] using hiff, ?_, by grind,
+    fun i hi => (show y.regs i = u₁.regs i by grind).trans (hu₁_in i hi)⟩
+  rw [value_congr hyo]
+  simpa [y] using hzeq
 
 /-- Execute `d`-limb subtraction with borrow in at most `6 * d + 8` instructions (`2 ≤ w`),
 returning both the borrow-bit equivalence (`0` iff `right ≤ left`) and the unconditional

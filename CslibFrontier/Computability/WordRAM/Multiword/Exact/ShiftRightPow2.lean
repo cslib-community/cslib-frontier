@@ -263,7 +263,8 @@ theorem shiftRightCode_exec {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (2 * d 
   obtain ⟨u, hu, hub, huz, _, hum, huf⟩ := exec_setupCode hw x
   let z := u.set total (u.regs (shrAmt d))
   have hsh : u.regs (shrAmt d) = x.regs (shrAmt d) := huf _ (by grind)
-  have hzd : ∀ i, IsDigit i → z.regs i = x.regs i := fun i hi => by have := huf i hi; grind
+  have hzd : ∀ i, IsDigit i → z.regs i = x.regs i := fun i hi =>
+    (show z.regs i = u.regs i by grind).trans (huf i hi)
   obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := exec_shrDispatch (shrIn d) (shrOut d) (by simp)
     (fun _ _ => by grind) (fun _ _ => by grind) (by simp)
     (List.disjoint_left.mpr fun _ _ _ => by grind) z (by grind) (by grind)

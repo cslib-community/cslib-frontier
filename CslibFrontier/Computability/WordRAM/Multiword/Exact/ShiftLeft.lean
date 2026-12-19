@@ -441,8 +441,8 @@ theorem shiftLeftCode_exec {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (2 * d +
   obtain ⟨u, hu, hub, huz, _, hum, huf⟩ := exec_setupCode hw x
   let z := (u.set total (u.regs (shlAmt d))).set (shlOverflow d) 0
   have hsh : u.regs (shlAmt d) = x.regs (shlAmt d) := huf _ (by grind)
-  have hzd : ∀ i, IsDigit i → i ≠ shlOverflow d → z.regs i = x.regs i := fun i hi hne => by
-    have := huf i hi; grind
+  have hzd : ∀ i, IsDigit i → i ≠ shlOverflow d → z.regs i = x.regs i := fun i hi hne =>
+    (show z.regs i = u.regs i by grind).trans (huf i hi)
   obtain ⟨y, hy, hyb, hyov, hyiff, hyval, hym, hyf⟩ := exec_shlDispatch hw (shlOverflow d)
     (shlIn d).reverse [] (shlOut d) (by simp) (fun _ _ => by grind) (fun _ _ => by grind)
     (by grind) (by simp) (by grind) (by grind)

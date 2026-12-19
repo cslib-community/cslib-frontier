@@ -255,26 +255,31 @@ private theorem exec_divAdjust {w k : ℕ} (hw : 2 ≤ w) (L : DivStepLayout r k
       (L.hv_len.trans L.hp_len.symm) hq_d (fun i hi => hdig i (by simp [hi]))
       (fun i hi => hdig i (by grind)) hd.prod_nodup hd.qHat_not_prod hd.disj_pv u₁
       (by grind) (by grind) (fun i hi => hv_u₁ i hi ▸ hv i hi)
-    have hyq : y.regs L.qHat = x.regs L.qHat - 1 := by have := hd.qHat_not_prod; grind
+    have hyq : y.regs L.qHat = x.regs L.qHat - 1 :=
+      (hyf.digit_regs hq_d hd.qHat_not_prod).trans (by grind)
     rw [value_congr hv_u₁] at hyv
     refine ⟨y,
-      (hu.seq (ExecWithin.branch_pos (by simp [hu_flag, hu_one]) (hdec.seq hy))).mono
-        (by rw [L.hwin_len, L.hp_len]; omega),
+      (hu.seq (ExecWithin.branch_pos (by simp [hu_flag, hu_one]) (hdec.seq hy))).mono ?_,
       by simpa [q', hlt] using hyq, by omega, hyb, by simpa [q', hlt, u₁] using hyv,
       frame_trans (frame_mono hfu (by simp))
         (frame_trans (frame_mono hfu₁ (by simp))
           (frame_mono hyf fun _ h => by simp [prod, h]))⟩
+    rw [L.hwin_len, L.hp_len]
+    omega
   · have hu_flag : u.regs L.flag ≠ 1 := mt huiff.mp hlt
     have hu_one : u.regs L.oneR = 1 := (huf L.oneR hd.flag_ne_oneR.symm).trans hone
     have hu_prod : ∀ i ∈ prod, u.regs i = x.regs i := fun i hi =>
       huf i fun h => hd.flag_not_wp (List.mem_append_right _ (h ▸ hi))
     refine ⟨u,
       (hu.seq (ExecWithin.branch_neg (by simp [hu_flag, hu_one])
-        (Cslib.Program.ExecWithin.skip (T := 0)))).mono (by rw [L.hwin_len]; omega),
+        (Cslib.Program.ExecWithin.skip (T := 0)))).mono ?_,
       by simp [q', hlt, huf L.qHat hd.qHat_ne_flag],
-      by rw [huf L.qHat hd.qHat_ne_flag]; exact hq_lt,
-      fun i hi => hu_prod i hi ▸ hprod i hi,
-      by rw [value_congr hu_prod, hpeq]; simp [q', hlt], frame_mono hfu (by simp)⟩
+      huf L.qHat hd.qHat_ne_flag ▸ hq_lt,
+      fun i hi => hu_prod i hi ▸ hprod i hi, ?_, frame_mono hfu (by simp)⟩
+    · rw [L.hwin_len]
+      omega
+    · rw [value_congr hu_prod, hpeq]
+      simp [q', hlt]
 
 private theorem value_split_top2 {β k : ℕ} (hk : 2 ≤ k) {x : Data (r + 4)}
     {win : List (Fin (r + 4))} (hlen : win.length = k + 1) (hb : Bounded β x win) :
@@ -410,7 +415,9 @@ private theorem DivStepLayout.frame_keep {w k : ℕ} (L : DivStepLayout r k)
   have hso : s.regs L.oneR = 1 := by
     have := hdig L.oneR (by simp)
     have : L.oneR ∉ L.qHat :: L.flag :: (L.prodLo ++ [L.prodHi]) := by
-      have := hd.qHat_ne_oneR; have := hd.flag_ne_oneR; have := hd.oneR_not_wp; grind
+      simp only [List.mem_cons, not_or]
+      exact ⟨hd.qHat_ne_oneR.symm, hd.flag_ne_oneR.symm,
+        fun h => hd.oneR_not_wp (List.mem_append_right _ h)⟩
     grind
   exact ⟨hsb, hso, fun i hi => hsw i hi ▸ hwin i hi, fun i hi => hsv i hi ▸ hv i hi,
     value_congr hsw, value_congr hsv⟩
@@ -682,14 +689,13 @@ theorem exec_divLoop {w k count : ℕ} (hw : 2 ≤ w) (hk : 2 ≤ k)
       rw [← hq_split, value_append, value_singleton, List.length_take_of_le (by omega), hyqt,
         hu_split_x]
       exact divLoop_step_arith hyeq
-    · have h1 : i ∈ uNext → i ∈ uCur := List.mem_of_mem_take
-      have h2 : i ∈ qNext → i ∈ qCur := List.mem_of_mem_take
-      have h3 : i ∈ win → i ∈ uCur := fun h => hsub_u.subset h
-      refine (hyf i hid ?_).trans (hzf i hid ?_)
-      · simp only [List.mem_append, List.mem_cons, not_or] at hni ⊢
-        tauto
-      · simp only [L, prod, List.mem_append, List.mem_cons, not_or] at hni ⊢
-        refine ⟨fun h => hni.2.2.1.2 (h ▸ hqt_mem), by tauto⟩
+    · simp only [List.mem_append, List.mem_cons, not_or] at hni
+      refine (hyf i hid ?_).trans (hzf i hid ?_) <;>
+        simp only [L, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, not_or]
+      · exact ⟨hni.1, hni.2.1, ⟨⟨mt List.mem_of_mem_take hni.2.2.1.1,
+          mt List.mem_of_mem_take hni.2.2.1.2⟩, hni.2.2.2⟩⟩
+      · exact ⟨fun h => hni.2.2.1.2 (h ▸ hqt_mem), hni.1, hni.2.1,
+          fun h => hni.2.2.1.1 (hsub_u.subset h), by simpa [prod, not_or] using hni.2.2.2⟩
 
 
 end DivStep

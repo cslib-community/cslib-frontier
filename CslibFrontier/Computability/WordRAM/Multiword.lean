@@ -66,7 +66,6 @@ theorem one_lt_radix {w : ℕ} (hw : 2 ≤ w) : 1 < radix w :=
   Nat.one_lt_two_pow (by omega)
 
 scoped grind_pattern radix_pos => radix w
-scoped grind_pattern one_lt_radix => radix w
 
 /-- The square of the half-word radix is at most `2 ^ w`. -/
 theorem radix_sq_le (w : ℕ) : radix w ^ 2 ≤ 2 ^ w := by

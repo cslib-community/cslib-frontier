@@ -45,7 +45,7 @@ variable {r : ℕ}
 @[simp, scoped grind =] theorem value_nil (β : ℕ) (x : Data r) : value β x [] = 0 := rfl
 
 /-- Prepending a register adjoins its digit as the low digit. -/
-@[scoped grind =] theorem value_cons (β : ℕ) (x : Data r) (d : Fin r) (ds : List (Fin r)) :
+theorem value_cons (β : ℕ) (x : Data r) (d : Fin r) (ds : List (Fin r)) :
     value β x (d :: ds) = x.regs d + β * value β x ds := rfl
 
 /-- The value of a digit list depends only on the registers it lists. -/
@@ -90,15 +90,13 @@ theorem value_lt_pow {β : ℕ} {x : Data r} {ds : List (Fin r)}
   simpa only [value, List.length_map] using
     Nat.ofDigits_lt_base_pow_length_of_pos (ds.map x.regs) (List.forall_mem_map.mpr hd)
 
-scoped grind_pattern value_lt_pow => value β x ds, Bounded β x ds
-
 /-- Concatenating two little-endian digit lists shifts the high list by `β ^ as.length`. -/
-@[scoped grind =] theorem value_append (β : ℕ) (x : Data r) (as bs : List (Fin r)) :
+theorem value_append (β : ℕ) (x : Data r) (as bs : List (Fin r)) :
     value β x (as ++ bs) = value β x as + β ^ as.length * value β x bs := by
   simp only [value, List.map_append, Nat.ofDigits_append, List.length_map]
 
 /-- A singleton digit list has the value of its sole register. -/
-@[simp, scoped grind =] theorem value_singleton (β : ℕ) (x : Data r) (d : Fin r) :
+theorem value_singleton (β : ℕ) (x : Data r) (d : Fin r) :
     value β x [d] = x.regs d := by
   simp only [value, List.map_singleton, Nat.ofDigits_singleton]
 

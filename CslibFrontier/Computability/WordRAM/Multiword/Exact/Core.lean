@@ -134,7 +134,7 @@ theorem mem_drop_slice {s l t : ℕ} {h : s + l ≤ r} {i : Fin (r + 4)}
   base ← carry <<< zero ]
 
 /-- `setupCode` uses only register instructions. -/
-@[simp] theorem isRegOnly_setupCode : IsRegOnlyCode (setupCode (r := r)) := by
+theorem isRegOnly_setupCode : IsRegOnlyCode (setupCode (r := r)) := by
   simp [setupCode, IsRegOnlyCode, IsRegOnlyOp, Op.exactWidth, Op.exactBin]
 
 /-- Execute `setupCode` in at most `5` exact instructions, installing `radix w`, `w / 2`,
@@ -157,7 +157,7 @@ theorem exec_setupCode {w : ℕ} (hw : 2 ≤ w) (x : Data (r + 4)) :
   | d :: ds => .seq (.op (.const d 0)) (clearCode ds)
 
 /-- `clearCode` uses only register instructions. -/
-@[simp] theorem isRegOnly_clearCode {n : ℕ} (ds : List (Fin n)) : IsRegOnlyCode (clearCode ds) := by
+theorem isRegOnly_clearCode {n : ℕ} (ds : List (Fin n)) : IsRegOnlyCode (clearCode ds) := by
   induction ds with
   | nil => trivial
   | cons _ _ ih => exact ⟨trivial, ih⟩
@@ -189,7 +189,7 @@ theorem exec_clearCode {n w : ℕ} (ds : List (Fin n)) (x : Data n) :
   | _, _ => .skip
 
 /-- `copyCode` uses only register instructions. -/
-@[simp] theorem isRegOnly_copyCode {n : ℕ} (as ds : List (Fin n)) :
+theorem isRegOnly_copyCode {n : ℕ} (as ds : List (Fin n)) :
     IsRegOnlyCode (copyCode as ds) := by
   induction as generalizing ds with
   | nil => trivial
@@ -231,7 +231,7 @@ theorem exec_copyCode {n w : ℕ} (as ds : List (Fin n))
   .seq (copyCode src (dst.take src.length)) (clearCode (dst.drop src.length))
 
 /-- `copyPadCode` uses only register instructions. -/
-@[simp] theorem isRegOnly_copyPadCode {n : ℕ} (src dst : List (Fin n)) :
+theorem isRegOnly_copyPadCode {n : ℕ} (src dst : List (Fin n)) :
     IsRegOnlyCode (copyPadCode src dst) :=
   ⟨isRegOnly_copyCode _ _, isRegOnly_clearCode _⟩
 
@@ -318,7 +318,7 @@ private theorem exec_divScalarCell {w : ℕ} (x : Data (r + 4)) (a dst : Fin (r 
   | _, [] => .op (.const carry 0)
 
 /-- `divScalarDigits` uses only register instructions. -/
-@[simp] theorem isRegOnly_divScalarDigits (as ds : List (Fin (r + 4))) :
+theorem isRegOnly_divScalarDigits (as ds : List (Fin (r + 4))) :
     IsRegOnlyCode (divScalarDigits as ds) := by
   induction ds generalizing as with
   | nil => cases as <;> trivial

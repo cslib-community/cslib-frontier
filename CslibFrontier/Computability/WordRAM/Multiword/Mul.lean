@@ -532,11 +532,6 @@ theorem registers_bounds {start len : ℕ} {h : start + len ≤ r}
     ((registers start len h).take t).Nodup :=
   (nodup_registers start len h).sublist (List.take_sublist t _)
 
-/-- Any suffix of a contiguous register slice has no duplicate registers. -/
-@[simp, scoped grind .] theorem nodup_drop_registers (start len t : ℕ) (h : start + len ≤ r) :
-    ((registers start len h).drop t).Nodup :=
-  (nodup_registers start len h).sublist (List.drop_sublist t _)
-
 /-- The first operand occupies the first `m` digit registers. -/
 @[expose] def leftRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
   registers 0 m (by omega)

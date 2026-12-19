@@ -96,7 +96,8 @@ private theorem exec_divByOne {w m n : ℕ} (h1 : 1 ≤ n) (x : Data (divModRegs
   obtain ⟨z, hz, hzq, hzc, hzeq, hzf⟩ := exec_divScalarDigits (w := w) (divModDividend m n)
     (divModQuot m n) (by simp) (fun _ _ => by grind) (fun _ _ => by grind) (by simp)
     (List.disjoint_left.mpr fun _ _ _ => by grind) (x.set zero (x.regs v0)) (by grind)
-    hv0_pos hv0_lt.le (fun i hi => by have := hu i hi; grind)
+    hv0_pos hv0_lt.le (fun i hi => (show (x.set zero (x.regs v0)).regs i = x.regs i by grind) ▸
+      hu i hi)
   obtain ⟨u, hu_c, hu0, hmu, huf⟩ := exec_clearCode (w := w) (divModRem m n) z
   let y := u.set r0 (u.regs carry)
   have huc : u.regs carry = z.regs carry := huf carry (by grind)
@@ -112,8 +113,8 @@ private theorem exec_divByOne {w m n : ℕ} (h1 : 1 ≤ n) (x : Data (divModRegs
       have := hu0 i (List.mem_of_mem_tail hi)
       grind
     rw [value_eq_zero_of_forall htail, mul_zero, add_zero, show y.regs r0 = z.regs carry by grind]
-  have hy_q : ∀ i ∈ divModQuot m n, y.regs i = z.regs i := fun i _ => by
-    have := huf i (by grind); grind
+  have hy_q : ∀ i ∈ divModQuot m n, y.regs i = z.regs i := fun i _ =>
+    (show y.regs i = u.regs i by grind).trans (huf i (by grind))
   have hxzz : (x.set zero (x.regs v0)).regs zero = x.regs v0 := by grind
   rw [hxzz] at hzc hzeq
   rw [value_congr (x := x.set zero (x.regs v0)) (y := x) fun _ _ => by grind] at hzeq
@@ -125,14 +126,17 @@ private theorem exec_divByOne {w m n : ℕ} (h1 : 1 ≤ n) (x : Data (divModRegs
       value (radix w) x (divModDividend m n) % value (radix w) x (divModDivisor m n) =
         value (radix w) y (divModRem m n) :=
     (Nat.div_mod_unique (Nat.zero_lt_of_lt hrem_lt')).mpr
-      ⟨by rw [hy_rem_val, value_congr hy_q, hv0_eq, Nat.mul_comm (x.regs v0), add_comm]; exact hzeq,
+      ⟨by
+        rw [hy_rem_val, value_congr hy_q, hv0_eq, Nat.mul_comm (x.regs v0), add_comm]
+        exact hzeq,
         hrem_lt'⟩
   refine ⟨y, (ExecWithin.copy.seq (hz.seq (hu_c.seq ExecWithin.copy))).mono
       (by simp; nlinarith),
     fun i hi => hy_q i hi ▸ hzq i hi, fun i hi => by
-      have := hu0 i hi; grind,
-    hq_res.symm, hrem_res.symm, by grind, fun i hi => by
-      have := huf i (by grind); grind⟩
+      have := hu0 i hi
+      grind,
+    hq_res.symm, hrem_res.symm, by grind, fun i hi =>
+      (show y.regs i = u.regs i by grind).trans ((huf i (by grind)).trans (by grind))⟩
 
 private theorem exec_divSmall {w m n k : ℕ} (hk : k + 2 ≤ n) (hkm : ¬ k + 2 ≤ m)
     (x₀ : Data (divModRegs m n)) (hu : Bounded (radix w) x₀ (divModDividend m n))
@@ -271,8 +275,8 @@ theorem divModCode_exec {w : ℕ} (hw : 2 ≤ w) (m n : ℕ) (x : Data (divModRe
       y.mem = x.mem ∧ ∀ i ∈ divModDividend m n ++ divModDivisor m n, y.regs i = x.regs i := by
   obtain ⟨u, hu_e, hub, _, huc, hum, huf⟩ := exec_setupCode hw x
   let z := u.set (dmOne m n) (u.regs carry)
-  have hzd : ∀ i ∈ divModDividend m n ++ divModDivisor m n, z.regs i = x.regs i := fun i _ => by
-    have := huf i (by grind); grind
+  have hzd : ∀ i ∈ divModDividend m n ++ divModDivisor m n, z.regs i = x.regs i := fun i _ =>
+    (show z.regs i = u.regs i by grind).trans (huf i (by grind))
   have hzu : ∀ i ∈ divModDividend m n, z.regs i = x.regs i := fun i _ => hzd i (by grind)
   have hzv : ∀ i ∈ divModDivisor m n, z.regs i = x.regs i := fun i _ => hzd i (by grind)
   obtain ⟨y, hy, hyq, hyr, hqv, hrv, hym, hyf⟩ := exec_divDispatch hw le_rfl z

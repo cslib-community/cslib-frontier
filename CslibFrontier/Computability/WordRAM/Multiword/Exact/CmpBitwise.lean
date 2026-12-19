@@ -257,10 +257,14 @@ private theorem exec_bitwiseAux {w : ℕ} {f : BinOp} (hf : Bitwise.Supported f)
         rw [Op.eval_exactBin, evalExact_of_supported hf]
         exact Data.put_of_fits hfit)
     have hza : ∀ i ∈ as, z.regs i = x.regs i := fun i hi => by
-      have : i ≠ d := fun h => by subst h; exact hdis List.mem_cons_self (by grind)
+      have : i ≠ d := by
+        rintro rfl
+        exact hdis List.mem_cons_self (by grind)
       grind
     have hzb : ∀ i ∈ bs, z.regs i = x.regs i := fun i hi => by
-      have : i ≠ d := fun h => by subst h; exact hdis List.mem_cons_self (by grind)
+      have : i ≠ d := by
+        rintro rfl
+        exact hdis List.mem_cons_self (by grind)
       grind
     obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := ih as bs (by simpa using hab) (by simpa using hbb)
       hnd' (fun i hi hj => hdis (List.mem_cons_of_mem d hi) (by grind)) z

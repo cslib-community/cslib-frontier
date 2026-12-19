@@ -117,7 +117,9 @@ theorem exec_mulAddRow {w : ℕ} (a : Fin (r + 4)) (bs ds : List (Fin (r + 4)))
       (hb b List.mem_cons_self) (hd d List.mem_cons_self) hc
     have hza : z.regs a = x.regs a := by grind
     have hzb : ∀ i ∈ bs, z.regs i = x.regs i := fun i hi => by
-      have : i ≠ d := fun h => by subst h; exact hdis List.mem_cons_self (by grind)
+      have : i ≠ d := by
+        rintro rfl
+        exact hdis List.mem_cons_self (by grind)
       have : IsDigit i := hbs i (by grind)
       grind
     obtain ⟨y, hy, hyd, hyc, hyeq, hyf⟩ := ih ds (by simpa using hlen)
@@ -164,12 +166,22 @@ theorem exec_mulScalarCode {w : ℕ} (s : Fin (r + 4)) (src dstLo : List (Fin (r
   obtain ⟨u, hu, hu0, hum, huf⟩ := exec_clearCode (w := w) dstLo x
   have hfu : Frame x u dstLo := ⟨hum, fun i hi _ _ => huf i hi⟩
   have hdis_lo : List.Disjoint dstLo src := fun i hi hj => hdis (List.mem_append_left _ hi) hj
+  have hbase_u : (u.set carry 0).regs base = radix w :=
+    (show (u.set carry 0).regs base = u.regs base by grind).trans
+      ((hfu.base_regs hlo_d).trans hbase)
+  have hus : (u.set carry 0).regs s = x.regs s :=
+    (show (u.set carry 0).regs s = u.regs s by grind).trans (hfu.digit_regs hs_d (by grind))
+  have husrc : ∀ i ∈ src, (u.set carry 0).regs i = x.regs i := fun i hi => by
+    have := hsrc_d i hi
+    exact (show (u.set carry 0).regs i = u.regs i by grind).trans
+      (huf i fun hm => hdis_lo hm hi)
+  have hulo : ∀ i ∈ dstLo, (u.set carry 0).regs i = 0 := fun i hi => by
+    have := hlo_d i hi
+    exact (show (u.set carry 0).regs i = u.regs i by grind).trans (hu0 i hi)
   obtain ⟨z, hz, hzb, hzc, hzeq, hzf⟩ := exec_mulAddRow (w := w) s src dstLo hlen
-    hs_d hsrc_d hlo_d hnd'.1 (by grind) hdis_lo (u.set carry 0)
-    (by have := hfu.base_regs hlo_d; grind)
-    (by have := hfu.digit_regs hs_d (by grind); grind)
-    (fun i hi => by have := hsrc_d i hi; have : i ∉ dstLo := fun hm => hdis_lo hm hi; grind)
-    (fun i hi => by have := hlo_d i hi; have := hu0 i hi; grind) (radix_pos w)
+    hs_d hsrc_d hlo_d hnd'.1 (by grind) hdis_lo (u.set carry 0) hbase_u
+    (hus ▸ hs) (fun i hi => husrc i hi ▸ hsrc i hi)
+    (bounded_zero_of_forall (radix_pos w) hulo) (radix_pos w)
   let y := z.set dstHi (z.regs carry)
   have hfy : Frame z y [dstHi] := frame_set_mem z _
   have hframe : Frame x y (dstLo ++ [dstHi]) :=
@@ -179,9 +191,6 @@ theorem exec_mulScalarCode {w : ℕ} (s : Fin (r + 4)) (src dstLo : List (Fin (r
     value_congr fun i hi => by
       have : i ≠ dstHi := by grind
       grind
-  have husrc : value (radix w) (u.set carry 0) src = value (radix w) x src :=
-    value_congr fun i hi => by
-      have := hsrc_d i hi; have : i ∉ dstLo := fun hm => hdis_lo hm hi; grind
   refine ⟨y, (hu.seq ((ExecWithin.const (fits_zero w)).seq
       (hz.seq ExecWithin.copy))).mono (by omega),
     (bounded_append ..).mpr ⟨fun i hi => by
@@ -189,10 +198,7 @@ theorem exec_mulScalarCode {w : ℕ} (s : Fin (r + 4)) (src dstLo : List (Fin (r
       have := hzb i hi
       grind, (bounded_cons ..).mpr ⟨by grind, bounded_nil _ _⟩⟩, ?_, hframe⟩
   rw [value_append, value_singleton, hlo_val, show y.regs dstHi = z.regs carry by grind, hzeq,
-    husrc, value_eq_zero_of_forall (ds := dstLo) (fun i hi => by
-      have := hlo_d i hi; have := hu0 i hi; grind),
-    show (u.set carry 0).regs s = x.regs s by
-      have := hfu.digit_regs hs_d (by grind); grind,
+    value_congr husrc, value_eq_zero_of_forall hulo, hus,
     show (u.set carry 0).regs carry = 0 by grind]
   simp
 
@@ -347,9 +353,10 @@ theorem mulCode_exec {w : ℕ} (hw : 2 ≤ w) (m n : ℕ) (x : Data (2 * (m + n)
   split_ifs with hn0
   · subst hn0
     obtain ⟨y, hy, hy0, hym, hyf⟩ := exec_clearCode (w := w) (Schoolbook.outputRegs m 0) x
-    exact ⟨y, hy.mono (by simp; omega), bounded_zero_of_forall (radix_pos w) hy0,
-      by rw [value_eq_zero_of_forall hy0]; simp [Schoolbook.rightRegs, Schoolbook.registers],
+    refine ⟨y, hy.mono (by simp; omega), bounded_zero_of_forall (radix_pos w) hy0, ?_,
       hym, fun i hi => hyf i (by grind)⟩
+    rw [value_eq_zero_of_forall hy0]
+    simp [Schoolbook.rightRegs, Schoolbook.registers]
   refine WP.exists_execWithin ?_
   wram_call (exec_setupCode hw x) with u ⟨hub, _, _, hum, huf⟩
   wram_call (exec_clearCode (w := w) (Schoolbook.lowRegs m n) u) with z ⟨hz0, hzm, hzf⟩
