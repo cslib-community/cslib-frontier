@@ -1347,6 +1347,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.BitQuery
 public import CslibFrontier.Algorithms.ExactTriangle.Weights
 public import CslibFrontier.Algorithms.LinearAlgebra.DescriptorCertificate
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.VOPRF
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 public import CslibFrontier.Computability.WordRAM.Turing.UniformStep
 public import CslibFrontier.Foundations.Algebra.Homological.SnakeFiveNineLongExactSchanuelAndHilbertSyzygy.Schanuel
 public import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
@@ -3496,6 +3497,7 @@ public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.SymplecticG
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.BlockSim
 public import CslibFrontier.Foundations.RingTheory.Polynomial.ResultantCoeffNorm
 public import CslibFrontier.Probability.MarkovChain.HardCore
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteInit
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Primitives

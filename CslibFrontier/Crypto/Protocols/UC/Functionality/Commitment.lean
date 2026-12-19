@@ -10,6 +10,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
@@ -340,24 +341,8 @@ theorem fcomVal_polyBounded (sender : Fin 2) (E : Type) :
 private theorem corruptRouter_fcomVal_isBounded (sender : Fin 2) (E : Type) (κ : ℕ)
     (C : Finset (Fin 2)) :
     (corruptRouter C ((fcomVal sender E).toProtocol κ C)).IsBounded 0 := by
-  refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inl_of_mem C _ hi, StateT.run_pure]
-      exact OracleComp.IsCostBounded.pure _ 0
-    · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
-      exact (fcomVal_isBounded sender E κ C).2 (.inl (i, x)) s
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      erw [StateT.run_map]
-      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((fcomVal_isBounded sender E κ C).2 (.inl (i, x)) s)
-    · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hi, StateT.run_pure]
-      exact OracleComp.IsCostBounded.pure _ 0
-  · simp only [corruptRouter_handle_inr_inr]
-    erw [StateT.run_map]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((fcomVal_isBounded sender E κ C).2 (.inr q) s)
+  open scoped Cslib.Crypto.Protocols.UC in
+  grind [fcomVal_isBounded]
 
 /-- Exhaustive 4-way case split on static corruption subsets of `Fin 2`. -/
 theorem finset_fin2_cases (C : Finset (Fin 2)) : C = ∅ ∨ C = {0} ∨ C = {1} ∨ C = {0, 1} := by
