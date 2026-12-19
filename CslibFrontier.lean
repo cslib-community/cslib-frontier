@@ -15346,6 +15346,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GershgorinAndMMatri
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ClearShadowed
 public import CslibFrontier.Logics.FirstOrder.Ordered.TupleInterpretation
+public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.LeftoverHash
 public import CslibFrontier.Logics.Propositional.CSP.ParityProjection
 public import CslibFrontier.Foundations.Combinatorics.Expander.Hom
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Child
@@ -15806,6 +15807,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile
 public import CslibFrontier.Logics.FirstOrder.Ordered.Packing
 public import CslibFrontier.Foundations.NumberTheory.LargeSieve.Additive
 public import CslibFrontier.Probability.DDGTree
+public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Regularity
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.ColumnSupportMatrix
 public import CslibFrontier.Foundations.Computability.RecursiveInSmn
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Trajectory
@@ -17730,6 +17732,7 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Lattice
 public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ78Count
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 public import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverCounting
+public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Hybrid
 public import CslibFrontier.Crypto.Computational.Encryption.RandomFunctionHybrid
 public import CslibFrontier.Foundations.Analysis.PositiveLinearMap.RootMeanSquare
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.EulerTourAVL
