@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight
 import CslibFrontier.Crypto.Primitives.HQC.QROMINDCCA
 import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin.Correctness
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Concrete Finite Salted-FO Bridge Steps for Ideal HQC-PKE
