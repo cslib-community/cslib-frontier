@@ -15,10 +15,11 @@ public import Mathlib.Combinatorics.SimpleGraph.Hasse
 public import Mathlib.Combinatorics.SimpleGraph.Prod
 public import Mathlib.Data.Fintype.BigOperators
 
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PerfectElimination
+import CslibFrontier.Foundations.Data.MvPolynomial.MonomialProd
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Nullstellensatz
+import Mathlib.Combinatorics.SimpleGraph.Coloring.Constructions
 import Mathlib.Data.Fintype.EquivFin
 
 /-!
@@ -164,21 +165,6 @@ private lemma GraphOrientation.card_arcFinset_filter_fst {V : Type u} [Fintype V
       GraphOrientation.arcFinset] at hw ⊢
     exact ⟨(v, w), ⟨hw, rfl⟩, rfl⟩
 
-private lemma prod_X_eq_monomial (R : Type*) [CommRing R] {V : Type u}
-    {α : Type*} (T : Finset α) (f : α → V) :
-    ∏ e ∈ T, (MvPolynomial.X (f e) : MvPolynomial V R) =
-      MvPolynomial.monomial (∑ e ∈ T, Finsupp.single (f e) 1) (1 : R) := by
-  rw [MvPolynomial.monomial_sum_index, MvPolynomial.C_1, one_mul]
-  rfl
-
-private lemma sum_single_apply_eq_card_filter {V : Type u} [DecidableEq V]
-    {α : Type*} (T : Finset α) (f : α → V) (v : V) :
-    (∑ e ∈ T, Finsupp.single (f e) (1 : ℕ)) v = (T.filter fun e => f e = v).card := by
-  change FunLike.evalAddMonoidHom (V →₀ ℕ) v (∑ e ∈ T, Finsupp.single (f e) (1 : ℕ)) = _
-  rw [map_sum]
-  simp only [FunLike.evalAddMonoidHom_apply, Finsupp.single_apply, eq_comm (a := v),
-    Finset.sum_boole, Nat.cast_id]
-
 private lemma sum_neg_one_pow_card_eq_sub (R : Type*) [CommRing R] {α : Type*}
     (s : Finset (Finset α)) :
     ∑ H ∈ s, (-1 : R) ^ H.card =
@@ -206,18 +192,20 @@ theorem coeff_arcOutdeg_orientationPoly (R : Type*) [CommRing R] {V : Type u} [F
           ∏ e ∈ D.arcFinset \ H, MvPolynomial.X e.fst) *
           ∏ e ∈ H, MvPolynomial.X e.snd).coeff (Finsupp.equivFunOnFinite.symm D.arcOutdeg) =
         if H ∈ eulerianSubdigraphs D then (-1 : R) ^ H.card else 0 := fun H hH => by
-    rw [mul_assoc, prod_X_eq_monomial, prod_X_eq_monomial, MvPolynomial.monomial_mul_monomial,
-      mul_one, ← map_one MvPolynomial.C, ← map_neg, ← map_pow,
+    rw [mul_assoc, MvPolynomial.prod_X_eq_monomial_count, MvPolynomial.prod_X_eq_monomial_count,
+      MvPolynomial.monomial_mul_monomial, mul_one, ← map_one MvPolynomial.C, ← map_neg, ← map_pow,
       MvPolynomial.coeff_C_mul, MvPolynomial.coeff_monomial, mul_ite, mul_one, mul_zero]
     have hiff :
-        (∑ e ∈ D.arcFinset \ H, Finsupp.single e.fst 1) +
-            (∑ e ∈ H, Finsupp.single e.snd 1) = Finsupp.equivFunOnFinite.symm D.arcOutdeg ↔
+        (Finsupp.equivFunOnFinite.symm fun a : V =>
+            ((D.arcFinset \ H).filter fun e => e.fst = a).card) +
+          (Finsupp.equivFunOnFinite.symm fun a : V => (H.filter fun e => e.snd = a).card) =
+            Finsupp.equivFunOnFinite.symm D.arcOutdeg ↔
           H ∈ eulerianSubdigraphs D := by
       rw [Finsupp.ext_iff]
-      simp only [add_apply, sum_single_apply_eq_card_filter, eulerianSubdigraphs, Finset.mem_filter,
-        hH, true_and]
+      simp only [add_apply, eulerianSubdigraphs, Finset.mem_filter, hH, true_and]
       refine forall_congr' fun v => ?_
-      change _ = D.arcOutdeg v ↔ _
+      change ((D.arcFinset \ H).filter fun e => e.fst = v).card +
+          (H.filter fun e => e.snd = v).card = D.arcOutdeg v ↔ _
       have hsplit :
           ((D.arcFinset \ H).filter fun e => e.fst = v).card +
             (H.filter fun e => e.fst = v).card = D.arcOutdeg v := by
@@ -367,12 +355,6 @@ private lemma isChoosable_of_iso {V W : Type u} {G : SimpleGraph V} {H : SimpleG
 private lemma cycleGraph_even_isChoosable_two {m : ℕ} (hm : 2 ≤ m) :
     IsChoosable (SimpleGraph.cycleGraph (2 * m)) 2 := by
   have : NeZero (2 * m) := ⟨by omega⟩
-  have hbip : (SimpleGraph.cycleGraph (2 * m)).IsBipartite :=
-    ⟨SimpleGraph.Coloring.mk (fun i : Fin (2 * m) => ⟨i.val % 2, Nat.mod_lt _ two_pos⟩)
-      fun {u v} huv heq => by
-        have hmod : u.val % 2 = v.val % 2 := congrArg Fin.val heq
-        rw [SimpleGraph.cycleGraph_adj_iff_val (by omega)] at huv
-        omega⟩
   have h1val : (1 : Fin (2 * m)).val = 1 := by
     rw [Fin.val_one']
     exact Nat.mod_eq_of_lt (by omega)
@@ -394,7 +376,8 @@ private lemma cycleGraph_even_isChoosable_two {m : ℕ} (hm : 2 ≤ m) :
       adj_iff_arc := fun u v => by
         rw [SimpleGraph.cycleGraph_adj', decide_eq_true_eq, decide_eq_true_eq,
           hsucc u v, hsucc v u, or_comm] }
-  refine (bipartite_oddEulerianCount_eq_zero_and_choosable hbip D).right.right.mono fun v => ?_
+  refine (bipartite_oddEulerianCount_eq_zero_and_choosable
+    (SimpleGraph.IsBipartite.cycleGraph_of_even (even_two_mul m)) D).right.right.mono fun v => ?_
   have hset : (Finset.univ.filter fun w : Fin (2 * m) => D.arc v w = true) = {v + 1} := by
     ext w
     simp [D]
@@ -404,27 +387,12 @@ private lemma cycleGraph_even_isChoosable_two {m : ℕ} (hm : 2 ≤ m) :
 private lemma cycleGraph_odd_not_isChoosable_two {m : ℕ} (hm : 2 ≤ m) :
     ¬ IsChoosable (SimpleGraph.cycleGraph (2 * m + 1)) 2 := by
   intro hch
-  obtain ⟨c, hcmem, hcadj⟩ := hch (fun _ => {0, 1}) fun _ =>
-    (by decide : 2 ≤ ({0, 1} : Finset ℕ).card)
-  have hm0 : c ⟨0, by omega⟩ = 0 ∨ c ⟨0, by omega⟩ = 1 := by simpa using hcmem ⟨0, by omega⟩
-  have hpar : ∀ k (hk : k < 2 * m + 1),
-      c ⟨k, hk⟩ = if k % 2 = 0 then c ⟨0, by omega⟩ else 1 - c ⟨0, by omega⟩ := by
-    intro k
-    induction k with
-    | zero =>
-      intro _
-      simp
-    | succ k ih =>
-      intro hk
-      have hne := hcadj ⟨k, by omega⟩ ⟨k + 1, hk⟩
-        ((SimpleGraph.cycleGraph_adj_iff_val (by omega)).2 (Or.inl rfl))
-      have hms : c ⟨k + 1, hk⟩ = 0 ∨ c ⟨k + 1, hk⟩ = 1 := by simpa using hcmem ⟨k + 1, hk⟩
-      rw [ih (by omega)] at hne
-      split_ifs at hne ⊢ <;> omega
-  have hlast := hpar (2 * m) (by omega)
-  rw [ite_eq_left (by omega)] at hlast
-  exact hcadj _ _ ((SimpleGraph.cycleGraph_adj_iff_val (by omega)).2
-    (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩)))) hlast
+  obtain ⟨c, _, hcadj⟩ := hch.exists_listColoring (α := Fin 2) (fun _ => Finset.univ) fun _ => by
+    simp
+  have hle : (SimpleGraph.cycleGraph (2 * m + 1)).chromaticNumber ≤ 2 :=
+    (SimpleGraph.Coloring.mk c fun huv => hcadj _ _ huv).colorable.chromaticNumber_le
+  rw [SimpleGraph.chromaticNumber_cycleGraph_of_odd (2 * m + 1) (by omega) ⟨m, rfl⟩] at hle
+  exact absurd hle (by decide)
 
 private lemma cycleGraph_odd_isChoosable_three {m : ℕ} (hm : 2 ≤ m) :
     IsChoosable (SimpleGraph.cycleGraph (2 * m + 1)) 3 := by

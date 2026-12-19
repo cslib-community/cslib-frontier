@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability.AlonTarsi
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability.ErdosRubinTaylor
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PerfectElimination
 
 /-!
 # Inductive `(1, 1, 3, 5)` List-Coloring Step after Thomassen and Concrete Witnesses
@@ -27,7 +26,8 @@ is defined or connected to `IsThomassenReducible` here (#13864).
   chord-gluing and outer-vertex-deletion reductions used as the caller-supplied witness for the
   `(1, 1, 3, 5)` list-coloring step (not a formalization of planarity or outerplanarity; #13864).
 * `Cslib.Combinatorics.Choosability.wheelGraph`, `octahedronGraph`, `icosahedronGraph`: explicit
-  concrete graphs used to instantiate `IsThomassenReducible`.
+  concrete graphs (octahedron and icosahedron instantiate `IsThomassenReducible`; wheels use
+  `3`-degeneracy).
 
 ## Main results
 
@@ -394,238 +394,33 @@ instance instDecidableRelIcosahedronGraphAdj : DecidableRel icosahedronGraph.Adj
   unfold icosahedronGraph SimpleGraph.fromRel
   infer_instance
 
-private def wheelFanW (n k : ℕ) : Finset (Option (Fin n)) :=
-  insert none ((Finset.univ.filter fun i : Fin n => i.val ≤ k).image some)
-
-@[local simp] private lemma none_mem_wheelFanW (n k : ℕ) : none ∈ wheelFanW n k :=
-  Finset.mem_insert_self none _
-
-@[local simp] private lemma some_mem_wheelFanW {n k : ℕ} (i : Fin n) :
-    some i ∈ wheelFanW n k ↔ i.val ≤ k := by
-  simp [wheelFanW]
-
-private def wheelMid (n : ℕ) : ℕ → List (Option (Fin n))
-  | 0 => []
-  | m + 1 => wheelMid n m ++ if h : m + 2 < n then [some ⟨m + 2, h⟩] else []
-
-private lemma wheelMid_succ {n m : ℕ} (h : m + 2 < n) :
-    wheelMid n (m + 1) = wheelMid n m ++ [some ⟨m + 2, h⟩] := by
-  simp only [wheelMid, h, ↓reduceDIte]
-
-private lemma some_fin_ne {n a b : ℕ} {ha : a < n} {hb : b < n} (h : a ≠ b) :
-    (some ⟨a, ha⟩ : Option (Fin n)) ≠ some ⟨b, hb⟩ :=
-  fun hEq => h (congrArg Fin.val (Option.some.inj hEq))
-
-private lemma wheelMid_mem {n m : ℕ} (hm : m + 1 < n) (x : Option (Fin n)) :
-    x ∈ wheelMid n m ↔ ∃ i : Fin n, x = some i ∧ 2 ≤ i.val ∧ i.val < m + 2 := by
-  induction m with
-  | zero =>
-    simp only [wheelMid, List.not_mem_nil, false_iff, not_exists, not_and]
-    intro i _ _
-    omega
-  | succ m ih =>
-    have hlt : m + 2 < n := by omega
-    simp only [wheelMid_succ hlt, List.mem_append, List.mem_singleton, ih (by omega)]
-    refine ⟨?_, ?_⟩
-    · rintro (⟨i, rfl, h2, hlti⟩ | rfl)
-      · exact ⟨i, rfl, h2, by omega⟩
-      · exact ⟨⟨m + 2, hlt⟩, rfl,
-          by
-            dsimp only
-            omega,
-          by
-            dsimp only
-            omega⟩
-    · rintro ⟨i, rfl, h2, hlti⟩
-      by_cases hEq : i.val = m + 2
-      · exact Or.inr (congrArg some (Fin.ext hEq))
-      · exact Or.inl ⟨i, rfl, h2, by omega⟩
-
-private lemma none_notMem_wheelMid {n m : ℕ} (hm : m + 1 < n) : none ∉ wheelMid n m := fun h => by
-  obtain ⟨_, hEq, _, _⟩ := (wheelMid_mem hm none).1 h
-  cases hEq
-
-private lemma wheelMid_nodup {n m : ℕ} (hm : m + 1 < n) : (wheelMid n m).Nodup := by
-  induction m with
-  | zero => exact List.nodup_nil
-  | succ m ih =>
-    have hlt : m + 2 < n := by omega
-    simp only [wheelMid_succ hlt, List.nodup_append, List.nodup_singleton, List.mem_singleton]
-    refine ⟨ih (by omega), trivial, fun x hx y hy hEq => ?_⟩
-    subst hy hEq
-    obtain ⟨i, hsome, _, hlti⟩ := (wheelMid_mem (by omega) _).1 hx
-    have := congrArg Fin.val (Option.some.inj hsome)
-    dsimp only at this
-    omega
-
-private lemma wheelList_nodup {n m : ℕ} (hn : 3 ≤ n) (hm : m + 1 < n) (w : Option (Fin n))
-    (hw0 : w ≠ some ⟨0, by omega⟩) (hw1 : w ≠ some ⟨1, by omega⟩) (hwm : w ∉ wheelMid n m) :
-    (some ⟨0, by omega⟩ :: some ⟨1, by omega⟩ :: wheelMid n m ++ [w]).Nodup := by
-  rw [List.cons_append, List.cons_append, List.nodup_cons, List.nodup_cons, List.nodup_append]
-  refine ⟨?_, ?_, wheelMid_nodup hm, List.nodup_singleton _, fun x hx y hy hEq => ?_⟩
-  · simp only [List.mem_cons, List.mem_append, List.not_mem_nil, or_false, wheelMid_mem hm,
-      Option.some.injEq, Fin.ext_iff, not_or]
-    exact ⟨by omega, fun ⟨i, hEq, _, _⟩ => by omega, hw0.symm⟩
-  · simp only [List.mem_append, List.mem_singleton, wheelMid_mem hm, not_or]
-    refine ⟨fun ⟨i, hEq, _, _⟩ => ?_, hw1.symm⟩
-    have := congrArg Fin.val (Option.some.inj hEq)
-    dsimp only at this
-    omega
-  · subst hEq
-    exact hwm (List.mem_singleton.1 hy ▸ hx)
-
-private lemma wheelFan_mem_boundary {n k : ℕ} (hn : 3 ≤ n) (hk1 : 1 ≤ k) (hkn : k < n)
-    {x : Option (Fin n)} (hxW : x ∈ wheelFanW n k) :
-    x ∈ some ⟨0, by omega⟩ :: some ⟨1, by omega⟩ :: wheelMid n (k - 1) ++ [none] := by
-  rcases x with _ | i
-  · simp
-  · have hle : i.val ≤ k := (some_mem_wheelFanW i).1 hxW
-    simp only [List.mem_cons, List.mem_append, List.not_mem_nil, or_false,
-      Option.some.injEq, Fin.ext_iff, reduceCtorEq]
-    rw [wheelMid_mem (n := n) (m := k - 1) (by omega)]
-    by_cases h0 : i.val = 0
-    · exact Or.inl h0
-    · by_cases h1' : i.val = 1
-      · exact Or.inr (Or.inl h1')
-      · exact Or.inr (Or.inr ⟨i, rfl, by omega, by omega⟩)
-
-private lemma wheelFan_step {n k : ℕ} (hn : 3 ≤ n) (hk1 : 1 ≤ k) (hkn : k + 1 ≤ n - 2)
-    (h1 : IsThomassenReducible (wheelGraph n) (wheelFanW n k)
-      (some ⟨0, by omega⟩ :: some ⟨1, by omega⟩ :: wheelMid n (k - 1) ++ [none])) :
-    IsThomassenReducible (wheelGraph n) (wheelFanW n (k + 1))
-      (some ⟨0, by omega⟩ :: some ⟨1, by omega⟩ :: wheelMid n k ++ [none]) := by
-  let vk : Option (Fin n) := some ⟨k, by omega⟩
-  let vk1 : Option (Fin n) := some ⟨k + 1, by omega⟩
-  have hmid_step : wheelMid n k = wheelMid n (k - 1) ++ [vk1] := by
-    conv_lhs => rw [show k = (k - 1) + 1 by omega, wheelMid_succ (by omega)]
-    refine congrArg (wheelMid n (k - 1) ++ ·) (congrArg List.singleton (congrArg some (Fin.ext ?_)))
-    dsimp only
-    omega
-  have h2 : IsThomassenReducible (wheelGraph n) {none, vk, vk1} [none, vk, vk1] :=
-    IsThomassenReducible.triangle none vk vk1 (by simp [vk]) (by simp [vk1])
-      (some_fin_ne (by omega))
-  have hnodup :
-      (some (⟨0, by omega⟩ : Fin n) :: some (⟨1, by omega⟩ : Fin n) ::
-        wheelMid n k ++ [none]).Nodup :=
-    wheelList_nodup hn (m := k) (by omega) none (by simp) (by simp)
-      (none_notMem_wheelMid (by omega))
-  refine IsThomassenReducible.chordGlue h1 h2 hnodup ?_ ?_ trivial ?_ ?_
-    (fun _ hxW hxC => absurd (wheelFan_mem_boundary hn hk1 (by omega) hxW) hxC)
-    (fun _ hx => by
-      rw [List.mem_singleton.1 hx, hmid_step]
-      simp)
-    (fun _ hxW hxC => by
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hxW
-      simp only [List.mem_cons, not_or] at hxC
-      rcases hxW with rfl | rfl | rfl <;> simp at hxC)
-  · ext (_ | i)
-    · simp
-    · simp only [Finset.mem_union, some_mem_wheelFanW, Finset.mem_insert, Finset.mem_singleton,
-        vk, vk1, Option.some.injEq, Fin.ext_iff, reduceCtorEq, false_or]
-      omega
-  · ext (_ | i)
-    · simp
-    · simp only [Finset.mem_inter, some_mem_wheelFanW, Finset.mem_insert, Finset.mem_singleton,
-        vk, vk1, Option.some.injEq, Fin.ext_iff, reduceCtorEq, false_or]
-      omega
-  · intro u hu w hw
-    have hw_eq : w = vk1 := by
-      simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_singleton, not_or] at hw
-      exact hw.left.resolve_left hw.right.left |>.resolve_left hw.right.right
-    subst hw_eq
-    rcases u with _ | i
-    · exact absurd (Finset.mem_insert_self _ _) (Finset.mem_sdiff.1 hu).right
-    · simp only [Finset.mem_sdiff, some_mem_wheelFanW, Finset.mem_insert, Finset.mem_singleton,
-        vk, Option.some.injEq, reduceCtorEq, false_or, Fin.ext_iff] at hu
-      obtain ⟨hle, hne⟩ := hu
-      change ¬ (SimpleGraph.cycleGraph n).Adj i ⟨k + 1, by omega⟩
-      rw [SimpleGraph.cycleGraph_adj_iff_val (by omega)]
-      dsimp only
-      omega
-  · intro x hx
-    rw [hmid_step]
-    rcases List.mem_append.1 hx with hxm | hxn
-    · exact List.mem_append_left _ (List.mem_append_left _ hxm)
-    · exact List.mem_append_right _ hxn
-
-private lemma wheelFan_isThomassenReducible {n k : ℕ} (hn : 3 ≤ n) (hk1 : 1 ≤ k) (hkn : k ≤ n - 2) :
-    IsThomassenReducible (wheelGraph n) (wheelFanW n k)
-      (some ⟨0, by omega⟩ :: some ⟨1, by omega⟩ :: wheelMid n (k - 1) ++ [none]) := by
-  induction k with
-  | zero => omega
-  | succ k ih =>
-    by_cases hk0 : k = 0
-    · subst hk0
-      have hW : wheelFanW n 1 = {some ⟨0, by omega⟩, some ⟨1, by omega⟩, none} := by
-        ext (_ | i)
-        · simp
-        · simp only [some_mem_wheelFanW, Finset.mem_insert, Finset.mem_singleton,
-            Option.some.injEq, Fin.ext_iff, reduceCtorEq, or_false]
-          omega
-      rw [hW]
-      exact IsThomassenReducible.triangle _ _ none (some_fin_ne (by omega)) (by simp) (by simp)
-    · exact wheelFan_step hn (by omega) hkn (ih (by omega) (by omega))
-
 private lemma wheelGraph_isChoosable_five (n : ℕ) (hn : 3 ≤ n) :
     IsChoosable (wheelGraph n) 5 := by
-  let v0 : Option (Fin n) := some ⟨0, by omega⟩
-  let v1 : Option (Fin n) := some ⟨1, by omega⟩
-  let vLast : Option (Fin n) := some ⟨n - 1, by omega⟩
-  have hW_eq : insert vLast (wheelFanW n (n - 2)) = Finset.univ := by
-    ext (_ | i)
-    · simp
-    · have := i.isLt
-      simp only [Finset.mem_insert, some_mem_wheelFanW, vLast, Option.some.injEq, Fin.ext_iff,
-        Finset.mem_univ, iff_true]
-      omega
-  have hC_nodup : (v0 :: v1 :: wheelMid n (n - 3) ++ [vLast]).Nodup :=
-    wheelList_nodup hn (by omega) vLast (some_fin_ne (by omega)) (some_fin_ne (by omega))
-      fun h => by
-      obtain ⟨_, hEq, _, hlt⟩ := (wheelMid_mem (by omega) vLast).1 h
-      have := congrArg Fin.val (Option.some.inj hEq)
-      dsimp only [vLast] at this
-      omega
-  have hlast : (v1 :: wheelMid n (n - 3)).getLast (List.cons_ne_nil _ _) =
-      some ⟨n - 2, by omega⟩ := by
-    by_cases hn3 : n = 3
-    · subst hn3
-      rfl
-    · conv_lhs => rw [show n - 3 = (n - 4) + 1 by omega, wheelMid_succ (by omega)]
-      simp only [← List.cons_append, List.getLast_append_singleton]
-      exact congrArg some <| Fin.ext <| by
-        dsimp only
-        omega
-  have hNT : IsThomassenReducible (wheelGraph n) Finset.univ
-      (v0 :: v1 :: wheelMid n (n - 3) ++ [vLast]) := by
-    rw [← hW_eq]
-    refine IsThomassenReducible.vertexDelete (U := [none])
-      (by simpa [show n - 2 - 1 = n - 3 by omega] using
-        wheelFan_isThomassenReducible hn (by omega) le_rfl)
-      (by
-        rw [some_mem_wheelFanW]
-        dsimp only
-        omega) hC_nodup (List.nodup_singleton _) (by simp)
-      (fun u hu => by
-        rw [List.mem_singleton.1 hu]
-        simp only [List.cons_append, List.mem_cons, List.mem_append, List.not_mem_nil, or_false,
-          not_or, v0, v1, vLast]
-        exact ⟨by simp, by simp, none_notMem_wheelMid (by omega), by simp⟩)
-      fun w _ hadj => by
-        rw [hlast]
-        rcases w with _ | i
-        · exact Or.inr (Or.inr List.mem_cons_self)
-        · change (SimpleGraph.cycleGraph n).Adj ⟨n - 1, by omega⟩ i at hadj
-          rw [SimpleGraph.cycleGraph_adj_iff_val (by omega)] at hadj
-          dsimp only at hadj
-          rcases hadj with h | h | ⟨h, _⟩ | ⟨h, _⟩
-          · have := i.isLt
-            omega
-          · exact Or.inr (Or.inl (congrArg some (Fin.ext (by
-              dsimp only
-              omega))))
-          · omega
-          · exact Or.inl (congrArg some (Fin.ext h))
-  exact (isChoosable_five_and_boundary_three_of_isThomassenReducible le_rfl hNT).left
+  classical
+  have : NeZero n := ⟨by omega⟩
+  have h1val : (1 : Fin n).val = 1 := by
+    rw [Fin.val_one']
+    exact Nat.mod_eq_of_lt (by omega)
+  let rank : Option (Fin n) → ℕ | none => 0 | some i => i.val + 1
+  have hInj : Function.Injective rank
+    | none, none, _ => rfl
+    | some _, some _, h => congrArg some (Fin.ext (Nat.succ.inj h))
+  refine (isChoosable_of_degenerate (wheelGraph n) rank hInj (d := 3) fun v => ?_).mono
+    fun _ => by decide
+  rcases v with _ | i
+  · simp [rank]
+  · have hsub : (Finset.univ.filter fun u : Option (Fin n) =>
+        (wheelGraph n).Adj (some i) u ∧ rank u < rank (some i)) ⊆
+        {none, some (i - 1), some (i + 1)} := fun u hu => by
+      rcases u with _ | j
+      · simp
+      · have hadj := (SimpleGraph.cycleGraph_adj').1 (Finset.mem_filter.1 hu).right.left
+        simp only [Finset.mem_insert, Finset.mem_singleton, reduceCtorEq, false_or,
+          Option.some.injEq]
+        rcases hadj with h | h
+        · exact Or.inl (eq_sub_of_add_eq' (eq_add_of_sub_eq (Fin.ext (h.trans h1val.symm))).symm)
+        · exact Or.inr (by simpa [add_comm] using eq_add_of_sub_eq (Fin.ext (h.trans h1val.symm)))
+    exact (Finset.card_le_card hsub).trans Finset.card_le_three
 
 private lemma thomassen_glueTri {V : Type u} [DecidableEq V] {G : SimpleGraph V}
     {W W₂ : Finset V} {vᵢ vⱼ : V} {rest₂ : List V}
@@ -658,10 +453,10 @@ private lemma thomassen_delVert {V : Type u} [DecidableEq V] {G : SimpleGraph V}
   exact IsThomassenReducible.vertexDelete hsub hv hC hU hUsub hUdisj hNbh
 
 /-- Concrete `5`-choosability witnesses for four specific graphs and families, not a general
-planar `5`-choosability theorem: wheels `W_n` (`3 ≤ n`), the `4`-regular octahedron, and the
-`5`-regular icosahedron via explicit `IsThomassenReducible` derivations (after `[Thomassen1994]`),
-together with `K_{2, m}` directly from its `3`-choosability. Planarity is not defined or used
-here (#13864). -/
+planar `5`-choosability theorem: the `4`-regular octahedron and `5`-regular icosahedron via
+explicit `IsThomassenReducible` derivations (after `[Thomassen1994]`), wheels `W_n` (`3 ≤ n`)
+directly from their `3`-degeneracy (`4`-choosability), and `K_{2, m}` directly from its
+`3`-choosability. Planarity is not defined or used here (#13864). -/
 theorem wheel_completeBipartite_octahedron_icosahedron_choosable :
     (∀ n : ℕ, 3 ≤ n → IsChoosable (wheelGraph n) 5) ∧
     (∀ m : ℕ, IsChoosable (completeBipartiteGraph (Fin 2) (Fin m)) 5) ∧
