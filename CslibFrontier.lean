@@ -1719,6 +1719,7 @@ public import CslibFrontier.Crypto.Computational.WatersSig.Concrete
 public import CslibFrontier.Computability.Communication.Lifting.Partition
 public import CslibFrontier.Probability.KLocality.DirectProduct
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ShiftedCriticalObjectiveEvaluation
+public import CslibFrontier.Probability.MaskingPublicData
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Correctness
 public import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
 public import CslibFrontier.Crypto.Computational.Kilian.Concrete

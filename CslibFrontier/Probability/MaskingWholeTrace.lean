@@ -77,6 +77,10 @@ The statements and proofs are ours.
 * `Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le`: the same for leakage
   components that are exact (secret-independent marginals) or quantified (marginals within total
   variation `τ i`), with `R ≥ ∑ i, |A i|` and mean shift `ε ≥ ∑ i, 2 |Z i| τ i`.
+* `Cslib.Probability.abs_measureReal_pi_gaussianMixture_residual_sub_le_perTrace`,
+  `Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le_perTrace`: the same
+  bounds when trace `j` has its own secret `s j` (a fixed key with a public input per trace), with
+  the hypotheses holding uniformly over secrets.
 -/
 
 public section
@@ -588,6 +592,40 @@ section Advantage
 
 variable {S W : Type*} [Fintype W] [MeasurableSpace W] [MeasurableSingletonClass W] {d : ℕ}
 
+/-- **Advantage of `N` masked traces with a residual mean leakage and per-trace secrets.** As
+`abs_measureReal_pi_gaussianMixture_residual_sub_le`, but trace `j` is taken under its own secret
+`s j` (against `s' j`): for example a fixed key with a public input per trace. The hypotheses on
+`R` and `ε` hold uniformly over secrets, so the bound is unchanged:
+`√(exp (N c) - 1) / 2` with `c = residualCost R ε σsq`. -/
+theorem abs_measureReal_pi_gaussianMixture_residual_sub_le_perTrace (μ : S → Measure W)
+    [∀ s, IsProbabilityMeasure (μ s)] {N : ℕ} (L : S → Fin N → W → Fin d → ℝ) {R ε σsq : ℝ}
+    {v : ℝ≥0} (hR0 : 0 ≤ R) (hε0 : 0 ≤ ε) (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (hR : ∀ s j w, ∑ k, (L s j w k - mixMean (fun x => (μ s).real {x}) (L s j) k) ^ 2 ≤ R ^ 2)
+    (hε : ∀ s s' j, ∑ k, (mixMean (fun x => (μ s).real {x}) (L s j) k -
+      mixMean (fun x => (μ s').real {x}) (L s' j) k) ^ 2 ≤ ε ^ 2)
+    (s s' : Fin N → S) (B : Set (Fin N → Fin d → ℝ)) :
+    |(Measure.pi fun j => gaussianMixture (μ (s j)) (L (s j) j) v).real B -
+        (Measure.pi fun j => gaussianMixture (μ (s' j)) (L (s' j) j) v).real B| ≤
+      √(exp (N * residualCost R ε σsq) - 1) / 2 := by
+  have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
+  have h1 (s : S) : ∑ x, (μ s).real {x} = 1 := by
+    rw [sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
+  have hpos (s : S) (j : Fin N) (y : Fin d → ℝ) :
+      0 < mixDensity (fun x => (μ s).real {x}) (L s j) v y :=
+    mixDensity_pos (fun _ => measureReal_nonneg) (h1 s) (hR s j) hv0 y
+  obtain ⟨f, -, hEq, hD⟩ := Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le
+    (ρ := volume) (fun j y => (hpos (s j) j y).le) (fun j => hpos (s' j) j)
+    (fun j => measurable_mixDensity _ _ _) (fun j => measurable_mixDensity _ _ _)
+    (fun j => lintegral_sq_div_mixDensity_le (fun _ => measureReal_nonneg)
+      (fun _ => measureReal_nonneg) (h1 (s j)) (h1 (s' j)) hR0 hε0 hσ hv (hR (s j) j)
+      (hR (s' j) j) (hε (s j) (s' j) j))
+  have e (s : Fin N → S) :=
+    pi_gaussianMixture_eq_withDensity_perTrace (fun j => μ (s j)) (fun j => L (s j) j) hv0
+  rw [volume_pi] at e
+  rw [Fintype.card_fin] at hD
+  exact Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le (by rw [e, e]; exact hEq)
+    (by rw [e]; exact hD) B
+
 /-- **Advantage of `N` masked traces with a residual mean leakage.** In the setting of
 `pairwiseClose_pi_gaussianMixture_residual` (randomness of law `μ s` drawn afresh for each of `N`
 independent traces, centres within `R` of their mean, means of two secrets within `ε`, noise
@@ -605,41 +643,17 @@ theorem abs_measureReal_pi_gaussianMixture_residual_sub_le (μ : S → Measure W
     (s s' : S) (B : Set (Fin N → Fin d → ℝ)) :
     |(Measure.pi fun j => gaussianMixture (μ s) (L s j) v).real B -
         (Measure.pi fun j => gaussianMixture (μ s') (L s' j) v).real B| ≤
-      √(exp (N * residualCost R ε σsq) - 1) / 2 := by
-  have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
-  have h1 (s : S) : ∑ x, (μ s).real {x} = 1 := by
-    rw [sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
-  have hpos (s : S) (j : Fin N) (y : Fin d → ℝ) :
-      0 < mixDensity (fun x => (μ s).real {x}) (L s j) v y :=
-    mixDensity_pos (fun _ => measureReal_nonneg) (h1 s) (hR s j) hv0 y
-  obtain ⟨f, -, hEq, hD⟩ := Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le
-    (ρ := volume) (fun j y => (hpos s j y).le) (hpos s') (fun j => measurable_mixDensity _ _ _)
-    (fun j => measurable_mixDensity _ _ _)
-    (fun j => lintegral_sq_div_mixDensity_le (fun _ => measureReal_nonneg)
-      (fun _ => measureReal_nonneg) (h1 s) (h1 s') hR0 hε0 hσ hv (hR s j) (hR s' j)
-      (hε s s' j))
-  have e (s : S) := pi_gaussianMixture_eq_withDensity (μ s) (L s) hv0
-  rw [volume_pi] at e
-  rw [Fintype.card_fin] at hD
-  exact Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le (by rw [e, e]; exact hEq)
-    (by rw [e]; exact hD) B
+      √(exp (N * residualCost R ε σsq) - 1) / 2 :=
+  abs_measureReal_pi_gaussianMixture_residual_sub_le_perTrace μ L hR0 hε0 hσ hv hR hε
+    (fun _ => s) (fun _ => s') B
 
 end Advantage
 
-/-- **Advantage of masked traces whose components are exact or quantified.** A trace has finitely
-many leakage components indexed by `ι` whose views `x i` have the joint law `μ s` under secret
-`s`, with single marginal `ν s i`; sample `k` of trace `j` is `∑ i, ℓ j i (x i) k` plus Gaussian
-noise of variance `v ≥ σsq > 0`, and the `N` traces are independent. Each component stays within
-`A i` (Euclidean norm) of its mean under every secret and within `Z i` of a fixed centre
-`z j i`, and its marginals under any two secrets are within total variation `τ i`
-(`∑ u, |ν s i u - ν s' i u| ≤ 2 τ i`; an *exact* component has `τ i = 0`). Then the trace stays
-within `R ≥ ∑ i, |A i|` of its mean (Minkowski), the means of two secrets are within
-`ε ≥ ∑ i, 2 |Z i| τ i` of each other, and every test (any set) on the record has advantage at
-most `√(exp (N · residualCost R ε σsq) - 1) / 2`
-(`abs_measureReal_pi_gaussianMixture_residual_sub_le`). A component within `a` of a fixed centre
-has `A i = 2 a` and `Z i = a`; the mean under any one secret is also a valid centre, with
-`Z i = A i`. -/
-theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fintype ι]
+/-- **Advantage of masked traces with per-trace secrets, components exact or quantified.** As
+`abs_measureReal_pi_gaussianMixture_components_sub_le`, but trace `j` is taken under its own secret
+`s j` (against `s' j`), for example a fixed key with a public input per trace. The component
+hypotheses `hA`, `hZ` and `hτ` hold uniformly over secrets, so the bound is unchanged. -/
+theorem abs_measureReal_pi_gaussianMixture_components_sub_le_perTrace {S ι : Type*} [Fintype ι]
     [DecidableEq ι] {U : ι → Type*} [∀ i, Fintype (U i)] [∀ i, MeasurableSpace (U i)]
     [∀ i, MeasurableSingletonClass (U i)] (μ : S → Measure (∀ i, U i))
     [∀ s, IsProbabilityMeasure (μ s)] (ν : S → ∀ i, U i → ℝ)
@@ -649,13 +663,18 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fin
     (hA : ∀ s j i u, ∑ k, (ℓ j i u k - ∑ u', ν s i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
     {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
     (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
-    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
+    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : Fin N → S)
     (B : Set (Fin N → Fin d → ℝ)) :
-    |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
-        (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
+    |(Measure.pi fun j => gaussianMixture (μ (s j)) (fun x => ∑ i, ℓ j i (x i)) v).real B -
+        (Measure.pi fun j => gaussianMixture (μ (s' j)) (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
       √(exp (N * residualCost R ε σsq) - 1) / 2 := by
   have hA0 : 0 ≤ ∑ i, |A i| := sum_nonneg fun i _ => abs_nonneg _
-  have hτ0 (i : ι) : 0 ≤ τ i := by simpa using hτ s s i
+  rcases isEmpty_or_nonempty S with hS | ⟨⟨s₀⟩⟩
+  · -- no secrets: the record of secrets is unique
+    obtain rfl : s = s' := Subsingleton.elim _ _
+    rw [sub_self, abs_zero]
+    positivity
+  have hτ0 (i : ι) : 0 ≤ τ i := by simpa using hτ s₀ s₀ i
   have hε0' : 0 ≤ ∑ i, 2 * |Z i| * τ i :=
     sum_nonneg fun i _ => mul_nonneg (mul_nonneg (by norm_num) (abs_nonneg _)) (hτ0 i)
   have hν1 (s : S) (i : ι) : ∑ u, ν s i u = 1 := by
@@ -669,8 +688,9 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fin
     simp only [mixMean, Finset.sum_apply, mul_sum]
     rw [Finset.sum_comm (β := ℝ) (γ := ∀ i, U i)]
     exact Finset.sum_congr rfl fun i _ => hμ s i fun u => ℓ j i u k
-  refine abs_measureReal_pi_gaussianMixture_residual_sub_le μ (fun _ j x => ∑ i, ℓ j i (x i))
-    (hA0.trans hR) (hε0'.trans hε) hσ hv (fun s j x => ?_) (fun s s' j => ?_) s s' B
+  refine abs_measureReal_pi_gaussianMixture_residual_sub_le_perTrace μ
+    (fun _ j x => ∑ i, ℓ j i (x i)) (hA0.trans hR) (hε0'.trans hε) hσ hv (fun s j x => ?_)
+    (fun s s' j => ?_) s s' B
   · simp only [hmean]
     refine le_trans ?_ (pow_le_pow_left₀ hA0 hR 2)
     simpa only [Finset.sum_apply, sum_sub_distrib] using sum_sq_sum_le univ
@@ -710,6 +730,37 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fin
     congr 1
     exact Finset.sum_congr rfl fun i _ =>
       abs_of_nonneg (mul_nonneg (mul_nonneg (by norm_num) (abs_nonneg _)) (hτ0 i))
+
+/-- **Advantage of masked traces whose components are exact or quantified.** A trace has finitely
+many leakage components indexed by `ι` whose views `x i` have the joint law `μ s` under secret
+`s`, with single marginal `ν s i`; sample `k` of trace `j` is `∑ i, ℓ j i (x i) k` plus Gaussian
+noise of variance `v ≥ σsq > 0`, and the `N` traces are independent. Each component stays within
+`A i` (Euclidean norm) of its mean under every secret and within `Z i` of a fixed centre
+`z j i`, and its marginals under any two secrets are within total variation `τ i`
+(`∑ u, |ν s i u - ν s' i u| ≤ 2 τ i`; an *exact* component has `τ i = 0`). Then the trace stays
+within `R ≥ ∑ i, |A i|` of its mean (Minkowski), the means of two secrets are within
+`ε ≥ ∑ i, 2 |Z i| τ i` of each other, and every test (any set) on the record has advantage at
+most `√(exp (N · residualCost R ε σsq) - 1) / 2`
+(`abs_measureReal_pi_gaussianMixture_residual_sub_le`). A component within `a` of a fixed centre
+has `A i = 2 a` and `Z i = a`; the mean under any one secret is also a valid centre, with
+`Z i = A i`. -/
+theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fintype ι]
+    [DecidableEq ι] {U : ι → Type*} [∀ i, Fintype (U i)] [∀ i, MeasurableSpace (U i)]
+    [∀ i, MeasurableSingletonClass (U i)] (μ : S → Measure (∀ i, U i))
+    [∀ s, IsProbabilityMeasure (μ s)] (ν : S → ∀ i, U i → ℝ)
+    (hμ : ∀ s i (h : U i → ℝ), ∑ x, (μ s).real {x} * h (x i) = ∑ u, ν s i u * h u)
+    {N d : ℕ} {ℓ : Fin N → ∀ i, U i → Fin d → ℝ} {A τ : ι → ℝ} {R ε σsq : ℝ} {v : ℝ≥0}
+    (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (hA : ∀ s j i u, ∑ k, (ℓ j i u k - ∑ u', ν s i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
+    (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
+    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
+    (B : Set (Fin N → Fin d → ℝ)) :
+    |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
+        (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
+      √(exp (N * residualCost R ε σsq) - 1) / 2 :=
+  abs_measureReal_pi_gaussianMixture_components_sub_le_perTrace μ ν hμ hσ hv hA hZ hτ hR hε
+    (fun _ => s) (fun _ => s') B
 
 /-! ### A witness: a masked bit as two components -/
 
