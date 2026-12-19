@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 public import CslibFrontier.Probability.HashFamily
 import CslibFrontier.Crypto.Game.Forgery
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -67,12 +68,11 @@ hash (`CarterWegman.Instantiations`) modules.
   `Cslib.Crypto.Protocols.CarterWegman.counterGame`,
   `Cslib.Crypto.Protocols.CarterWegman.counterStrongGame`: adaptive multi-query issued-counter
   handlers, verification predicates, and experiments.
-* `Cslib.Crypto.Protocols.CarterWegman.simulateState`,
-  `Cslib.Crypto.Protocols.CarterWegman.carterWegmanKeyGen`,
+* `Cslib.Crypto.Protocols.CarterWegman.carterWegmanKeyGen`,
   `Cslib.Crypto.Protocols.CarterWegman.encLogCaller`,
-  `Cslib.Crypto.Protocols.CarterWegman.prfLogDistinguisher`: shared stateful open-oracle
-  simulation, `(k, prfKey)` key generator, caller encoding, and generic stateful log-handler
-  `OracleDistinguisher` for multi-query PRF-pad reductions.
+  `Cslib.Crypto.Protocols.CarterWegman.prfLogDistinguisher`: shared `(k, prfKey)` key generator,
+  caller encoding, and generic stateful log-handler `OracleDistinguisher` for multi-query PRF-pad
+  reductions.
 
 ## Main results
 
@@ -291,12 +291,12 @@ probability at most `ε`. -/
 theorem oneTimeGame_le {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0}
     (hh : IsDeltaUniversalHash seed hash ε) (forger : OneTimeForger M Y) :
     Pr[oneTimeGame seed hash forger] ≤ ε := by
-  have hle : oneTimeGame seed hash forger true ≤ (ε : ENNReal) := by
-    simp only [pmf_norm, oneTimeGame]
-    pmf_hoist forger.query
-    exact bind_apply_le_on_support forger.query fun m _ =>
-      hh.bind_uniform_offset_le m (forger.forge m) Prod.fst Prod.snd
-  ennreal_to_real using hle
+  refine ENNReal.toReal_le_of_le_ofReal (NNReal.coe_nonneg _) ?_
+  rw [ENNReal.ofReal_coe_nnreal]
+  simp only [pmf_norm, oneTimeGame]
+  pmf_hoist forger.query
+  exact bind_apply_le_on_support forger.query fun m _ =>
+    hh.bind_uniform_offset_le m (forger.forge m) Prod.fst Prod.snd
 
 /-- **One-time Carter–Wegman SUF-CMA security**: under `IsDeltaUniversalHash seed hash ε`, every
 adaptive one-time forger has strong-forgery probability at most `ε`. -/
@@ -483,27 +483,27 @@ degradation in the number of signing queries. -/
 theorem counterSlotGame_le {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0}
     (hh : IsDeltaUniversalHash seed hash ε) (forger : CounterForger M Y) :
     Pr[counterSlotGame seed hash forger] ≤ ε := by
-  have hle : counterSlotGame seed hash forger true ≤ (ε : ENNReal) := by
-    dsimp only [counterSlotGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    have hrun (k : K) (s : forger.Coins) :
-        (((OracleComp.interpret (counterRealHandler hash k) (forger.forge s)).run []).bind
-          fun res => PMF.pure (checkCounterSlot hash k res.2 res.1)) =
-        (((OracleComp.interpret counterSimHandler (forger.forge s)).run []).bind fun res =>
-          PMF.pure (checkCounterSlot hash k (transcriptToPads hash k res.2) res.1)) := by
-      have h := run_interpret_counterRealHandler hash k (forger.forge s) []
-      simp only [transcriptToPads, List.map_nil] at h
-      rw [h, PMF.bind_map]
-      rfl
-    simp only [hrun]
-    pmf_hoist forger.coins
-    refine bind_apply_le_on_support forger.coins fun s _ => ?_
-    pmf_hoist ((OracleComp.interpret counterSimHandler (forger.forge s)).run [])
-    refine bind_apply_le_on_support _ fun ⟨⟨idx, m', t'⟩, tr⟩ _ => ?_
-    simp only [checkCounterSlot, transcriptToPads, List.getElem?_map]
-    cases tr[idx]? with
-    | none => simp
-    | some p => exact hh.bind_recovered_offset_le p.1 m' p.2 t'
-  ennreal_to_real using hle
+  refine ENNReal.toReal_le_of_le_ofReal (NNReal.coe_nonneg _) ?_
+  rw [ENNReal.ofReal_coe_nnreal]
+  dsimp only [counterSlotGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  have hrun (k : K) (s : forger.Coins) :
+      (((OracleComp.interpret (counterRealHandler hash k) (forger.forge s)).run []).bind
+        fun res => PMF.pure (checkCounterSlot hash k res.2 res.1)) =
+      (((OracleComp.interpret counterSimHandler (forger.forge s)).run []).bind fun res =>
+        PMF.pure (checkCounterSlot hash k (transcriptToPads hash k res.2) res.1)) := by
+    have h := run_interpret_counterRealHandler hash k (forger.forge s) []
+    simp only [transcriptToPads, List.map_nil] at h
+    rw [h, PMF.bind_map]
+    rfl
+  simp only [hrun]
+  pmf_hoist forger.coins
+  refine bind_apply_le_on_support forger.coins fun s _ => ?_
+  pmf_hoist ((OracleComp.interpret counterSimHandler (forger.forge s)).run [])
+  refine bind_apply_le_on_support _ fun ⟨⟨idx, m', t'⟩, tr⟩ _ => ?_
+  simp only [checkCounterSlot, transcriptToPads, List.getElem?_map]
+  cases tr[idx]? with
+  | none => simp
+  | some p => exact hh.bind_recovered_offset_le p.1 m' p.2 t'
 
 /-- **Multi-query issued-counter Carter–Wegman EUF-CMA security**: under
 `IsDeltaUniversalHash seed hash ε`, every adaptive multi-query forger has issued-counter EUF-CMA
@@ -528,41 +528,6 @@ end Counter
 
 section LogHandlerSim
 
-/-- Run a probabilistic oracle program against a stateful handler over another oracle interface,
-forwarding private uniform draws without modifying the handler state. -/
-@[expose] def simulateState {Query Query' σ α : Type} {spec : Query → Type}
-    {spec' : Query' → Type}
-    (prog : ProbOracleComp spec α)
-    (handler : (q : Query) → StateT σ (ProbOracleComp spec') (spec q)) :
-    StateT σ (ProbOracleComp spec') α :=
-  OracleComp.interpret
-    (OracleComp.sumHandler
-      (fun m s => ProbOracleComp.sample (ProbComp.unifFin m) >>= fun r => pure (r, s))
-      handler)
-    prog
-
-private theorem interpret_deterministic_run_interpret {State α : Type}
-    (g : List Bool → List Bool)
-    (handler : Unit × List Bool → StateT State (FunctionOracleComp Unit) (List Bool))
-    (prog : FunctionOracleComp Unit α) (s : State) :
-    OracleComp.interpret
-      (OracleComp.sumHandler ProbComp.unifFin (fun request => pure (g request.2)))
-      ((simulateState prog handler).run s) =
-    (prog.runState fun request state =>
-      OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifFin (fun req => pure (g req.2)))
-        (handler request state)).run s := by
-  have hf : IsMonadHom (FunctionOracleComp Unit) ProbComp
-      (OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifFin (fun request => pure (g request.2)))) :=
-    PFunctor.FreeM.isMonadHom_liftM _
-  rw [simulateState, ProbOracleComp.runState, OracleComp.map_run_interpret hf]
-  congr 2
-  funext q state
-  cases q with
-  | inl k => simp [OracleComp.sumHandler, StateT.lift, ProbComp.unifFin]
-  | inr request => rfl
-
 private theorem eval_interpret_logHandler_le_runWith_adapt
     {Query : Type} {spec : Query → Type} {Out WState TState : Type}
     (extOracle : List Bool → List Bool)
@@ -585,46 +550,30 @@ private theorem eval_interpret_logHandler_le_runWith_adapt
     (prog : FunctionOracleComp Unit Out) (wstate : WState) (tstate : TState)
     (hR : R tstate wstate) :
     ((ProbComp.eval
-      (OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifFin (fun req => pure (extOracle req.2)))
-        ((simulateState prog wordHandler).run wstate))).bind fun out => PMF.pure (wordCheck out))
+      (((prog.simulateState wordHandler).run wstate).run fun req => pure (extOracle req.2))).bind
+        fun out => PMF.pure (wordCheck out))
       true ≤
     ((ProbOracleComp.runWith typedHandler
-      ((simulateState prog adaptStep).run wstate) tstate).bind fun res =>
+      ((prog.simulateState adaptStep).run wstate) tstate).bind fun res =>
         PMF.pure (typedCheck res)) true := by
-  rw [interpret_deterministic_run_interpret, ProbOracleComp.eval_runState,
-    ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret,
-    simulateState]
-  induction prog using OracleComp.induction generalizing wstate tstate with
+  rw [ProbOracleComp.run_simulateState, ProbOracleComp.eval_runState,
+    ProbOracleComp.runWith_simulateState, PMF.bind_map]
+  induction prog using ProbOracleComp.induction generalizing wstate tstate with
   | pure a =>
-    simp only [OracleComp.run_interpret_pure, PMF.monad_pure_eq_pure, PMF.pure_bind]
+    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind, Function.comp_def]
     by_cases h : wordCheck (a, wstate) = true
     · rw [h, hcheck a wstate tstate hR h]
     · simp [Bool.eq_false_iff.mpr h]
-  | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind, OracleComp.run_interpret_bind,
-      OracleComp.run_interpret_query,
-      OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
-      OracleComp.run_interpret_bind]
-    cases q with
-    | inl m =>
-      have hsample :
-          ((ProbOracleComp.sample (ProbComp.unifFin m) >>= fun r => pure (r, wstate)) :
-            ProbOracleComp spec (Fin (m + 1) × WState)) =
-          (OracleComp.query (Sum.inl m) >>= fun i => pure (i, wstate)) := by
-        simp [ProbOracleComp.sample, ProbComp.unifFin]
-      rw [OracleComp.sumHandler, OracleComp.sumHandler, hsample,
-        OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
-      simp only [pmf_norm, OracleComp.sumHandler, StateT.lift, OracleComp.run_interpret_pure]
-      exact bind_apply_mono_on_support (ProbComp.unifOracle m) true fun i _ =>
-        ih i wstate tstate hR
-    | inr request =>
-      dsimp only [OracleComp.sumHandler]
-      obtain ⟨hmap, hrel⟩ := hstep request wstate tstate hR
-      simp only [PMF.monad_bind_eq_bind, PMF.bind_bind]
-      rw [← ProbOracleComp.runWith_eq_run_interpret, ← hmap, PMF.bind_map]
-      exact bind_apply_mono_on_support _ true fun ⟨⟨reply, wstate'⟩, tstate'⟩ hmem =>
-        ih reply wstate' tstate' (hrel reply wstate' tstate' hmem)
+  | sample_bind m cont ih =>
+    simp only [ProbOracleComp.runWith_sample_bind, PMF.bind_bind]
+    exact bind_apply_mono_on_support _ true fun i _ => ih i wstate tstate hR
+  | query_bind request cont ih =>
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, pmf_norm]
+    obtain ⟨hmap, hrel⟩ := hstep request wstate tstate hR
+    rw [show ProbComp.eval (((wordHandler request).run wstate).run fun req =>
+          pure (extOracle req.2)) = _ from hmap.symm, PMF.bind_map]
+    exact bind_apply_mono_on_support _ true fun ⟨⟨reply, wstate'⟩, tstate'⟩ hmem =>
+      ih reply wstate' tstate' (hrel reply wstate' tstate' hmem)
 
 /-- Shared word-level secret-key sampler for computational Carter–Wegman MACs: samples `k ← seed n`
 and `prfKey ← BitString.sampleList n`, returning `encProd encBits encBits (k, prfKey)`. -/
@@ -658,7 +607,7 @@ def prfLogDistinguisher {Entry Out : Type}
     (accept : ℕ → List Bool → Out × List Entry → List Bool → Bool) :
     OracleDistinguisher := fun n _ => do
   let k ← ProbOracleComp.sample (seed n)
-  let out ← (simulateState (adversary n []) (logHandler n k)).run []
+  let out ← ((adversary n []).simulateState (logHandler n k)).run []
   (accept n k out) <$> (List.take n <$> ProbOracleComp.query ((), candNonce out))
 
 /-- `prfLogDistinguisher` is uniformly strict oracle-PPT (`IsOraclePPT encBool`) whenever `seed`,
@@ -694,7 +643,7 @@ theorem isOraclePPT_prfLogDistinguisher {Entry Out : Type}
     IsOraclePPT encBool (prfLogDistinguisher seed logHandler adversary candNonce accept) := by
   have hrun : IsOraclePPTOn encLogCaller (encProd encOut (encList encEntry))
       (fun caller : (ℕ × List Bool) × List Bool =>
-        (simulateState (adversary caller.1.1 []) (logHandler caller.1.1 caller.2)).run []) := by
+        ((adversary caller.1.1 []).simulateState (logHandler caller.1.1 caller.2)).run []) := by
     apply hadversary.run_interpret_preprocess_open
       (prepare := fun caller : (ℕ × List Bool) × List Bool => (caller.1.1, ([] : List Bool)))
       (initial := fun _ => ([] : List Entry))
@@ -739,20 +688,16 @@ theorem eval_prfRealGame_prfLogDistinguisher {Entry Out : Type}
       let sk ← carterWegmanKeyGen seed n
       let out ← ((adversary n []).runState (realOracle sk)).run []
       pure (realCheck sk out)) := by
-  simp only [pmf_norm, prfRealGame, id_eq, ProbOracleComp.run, prfLogDistinguisher,
-    carterWegmanKeyGen, Functor.map_map, OracleComp.interpret_bind, OracleComp.interpret_map,
-    ProbOracleComp.interpret_sample, ProbOracleComp.interpret_query, ProbComp.interpret_unifFin]
+  simp only [pmf_norm, prfRealGame, id_eq, prfLogDistinguisher, carterWegmanKeyGen,
+    Functor.map_map, ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_sample,
+    ProbOracleComp.run_query]
   peel_binds prfKey k
   rw [BitString.eval_sampleList] at prfKey_mem
   have hprfLen : prfKey.length = n := BitString.length_of_mem_support_uniformList prfKey_mem
-  rw [interpret_deterministic_run_interpret, ProbOracleComp.eval_runState,
-    ProbOracleComp.eval_runState,
+  rw [ProbOracleComp.run_simulateState, ProbOracleComp.eval_runState, ProbOracleComp.eval_runState,
     show (fun request state =>
-        ProbComp.eval
-          (OracleComp.interpret
-            (OracleComp.sumHandler ProbComp.unifFin
-              (fun req => pure (prfOracle family n prfKey req.2)))
-            (logHandler n k request state))) = _ from
+        ProbComp.eval (((logHandler n k request).run state).run fun req =>
+          pure (prfOracle family n prfKey req.2))) = _ from
       funext fun request => funext (hstep k prfKey hprfLen request)]
   refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
   rw [hcheck k prfKey hprfLen out]
@@ -792,13 +737,12 @@ theorem eval_prfIdealGame_prfLogDistinguisher_le
       Pr[(ProbComp.eval (seed n)).bind fun k =>
         (PMF.uniformOfFintype (BitString n → BitString n)).bind fun table =>
           (ProbOracleComp.runWith (typedHandler k table)
-            ((simulateState (adversary n []) adaptStep).run []) initTState).bind fun res =>
+            (((adversary n []).simulateState adaptStep).run []) initTState).bind fun res =>
             PMF.pure (typedCheck k table res)] := by
   refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-  simp only [pmf_norm, prfIdealGame, id_eq, ProbOracleComp.run, prfLogDistinguisher,
-    Functor.map_map, OracleComp.interpret_bind, OracleComp.interpret_map,
-    ProbOracleComp.interpret_sample, ProbOracleComp.interpret_query, ProbComp.interpret_unifFin,
-    ProbComp.eval_uniform]
+  simp only [pmf_norm, prfIdealGame, id_eq, prfLogDistinguisher, Functor.map_map,
+    ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_sample,
+    ProbOracleComp.run_query, ProbComp.eval_uniform]
   pmf_hoist (ProbComp.eval (seed n))
   refine bind_apply_mono_on_support (ProbComp.eval (seed n)) true fun k _ => ?_
   refine bind_apply_mono_on_support (PMF.uniformOfFintype (BitString n → BitString n)) true

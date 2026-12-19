@@ -439,18 +439,19 @@ example : IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5)) (ascendingHash sh
 example : ∀ k : ZMod 5, ascendingHash flippedLength k empty =
     ascendingHash flippedLength k (letter 1) := by decide
 
-theorem two_fifths_lt_one : (2 / 5 : NNReal) < 1 := by norm_num
+theorem two_fifths_lt_one : (2 / 5 : ENNReal) < 1 :=
+  (ENNReal.div_lt_iff (by norm_num) (by norm_num)).2 (by norm_num)
 
 example : ¬ IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5)) (fixedTopHash flippedLength)
-    ((2 / 5 : NNReal) : ENNReal) :=
+    (2 / 5) :=
   not_isDeltaUniversalHash_fixedTopHash (by norm_num) flippedLength_one two_fifths_lt_one
 
 example : ¬ IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5)) (ascendingHash flippedLength)
-    ((2 / 5 : NNReal) : ENNReal) :=
+    (2 / 5) :=
   not_isDeltaUniversalHash_ascendingHash (by norm_num) flippedLength_one two_fifths_lt_one
 
 example : ¬ IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 5))
-    (constantTermHash shiftedLength) ((2 / 5 : NNReal) : ENNReal) :=
+    (constantTermHash shiftedLength) (2 / 5) :=
   not_isDeltaUniversalHash_constantTermHash shiftedLength (by norm_num) two_fifths_lt_one
 
 end CslibFrontierTests.Crypto.WeakPRFAndPolyMAC

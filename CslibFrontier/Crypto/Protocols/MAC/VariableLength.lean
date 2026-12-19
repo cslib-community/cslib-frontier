@@ -16,6 +16,7 @@ public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
@@ -576,19 +577,6 @@ theorem computableInPolyTime_freshBlockPair_comp {E : Encoder} (hE : IsPolyTimeE
       encIn (encProd encBits encBits) := by
   realize_ppt
 
-/-- Run a probabilistic oracle program against a stateful handler over another oracle interface,
-forwarding private uniform draws without modifying the handler state. -/
-@[expose] def simulateState {Query Query' σ α : Type} {spec : Query → Type}
-    {spec' : Query' → Type}
-    (prog : ProbOracleComp spec α)
-    (handler : (q : Query) → StateT σ (ProbOracleComp spec') (spec q)) :
-    StateT σ (ProbOracleComp spec') α :=
-  OracleComp.interpret
-    (OracleComp.sumHandler
-      (fun m s => ProbOracleComp.sample (ProbComp.unifFin m) >>= fun r => pure (r, s))
-      handler)
-    prog
-
 end BlockwiseMAC
 
 /-- An adaptive adversary against a variable-length MAC: on security parameter `n` it queries a
@@ -692,7 +680,7 @@ and logs the query. -/
 `blockwiseSimulator`, then output the first block input of its message that no simulated query
 covered, with the matching block tag. -/
 @[expose] noncomputable def blockwiseReduction (A : BlockwiseMACAdversary) : Forger := fun n _ => do
-  let ((msg, tag), log) ← (simulateState (A n) (M.blockwiseSimulator E n)).run []
+  let ((msg, tag), log) ← ((A n).simulateState (M.blockwiseSimulator E n)).run []
   return freshBlockPair E (M.msgLen n) log msg tag
 
 /-- Output distribution of the blockwise adversary together with the final log. -/
@@ -824,7 +812,7 @@ private theorem runWith_blockwiseSimulator (A : BlockwiseMACAdversary) (n : ℕ)
       b.length = fieldWidth (M.msgLen n) →
         (E (fieldWidth (M.msgLen n)) (M.msgLen n) r len idx b).length = M.msgLen n) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingOracle n sk q s))
-      ((simulateState (A n) (M.blockwiseSimulator E n)).run []) [] =
+      (((A n).simulateState (M.blockwiseSimulator E n)).run []) [] =
       (M.blockwiseRun E A n sk).map fun out => (out, authenticatedInputs E (M.msgLen n) out.2) := by
   exact ProbOracleComp.runWith_run_interpret_map (M.blockwiseSimulator E n)
     (fun q s => ProbComp.eval (M.signingOracle n sk q s))
@@ -961,15 +949,14 @@ theorem blockwiseRepeatGame_le (A : BlockwiseMACAdversary) (n Q : ℕ)
     (hA : ProbOracleComp.IsQueryBounded (A n) Q) :
     Pr[M.blockwiseRepeatGame E A n] ≤
       ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / 2 ^ fieldWidth (M.msgLen n) := by
-  have hle : ProbComp.eval (M.blockwiseRepeatGame E A n) true ≤
-      ((∑ i ∈ Finset.range Q, i : ℕ) : ENNReal) / 2 ^ fieldWidth (M.msgLen n) := by
-    rw [eval_blockwiseRepeatGame]
-    refine PMF.bind_apply_le_on_support _ fun sk _ => ?_
-    rw [blockwiseRun]
-    have h := M.runWith_repeat_le E n sk hA []
-    simpa only [List.map_nil, List.nodup_nil, decide_true, Bool.not_true, List.length_nil,
-      zero_mul, zero_add, PMF.pure_apply, Bool.true_eq_false, ite_false] using h
-  ennreal_to_real using hle
+  refine ENNReal.toReal_le_of_le_ofReal (by positivity) ?_
+  rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast,
+    ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_ofNat, eval_blockwiseRepeatGame]
+  refine PMF.bind_apply_le_on_support _ fun sk _ => ?_
+  rw [blockwiseRun]
+  have h := M.runWith_repeat_le E n sk hA []
+  simpa only [List.map_nil, List.nodup_nil, decide_true, Bool.not_true, List.length_nil,
+    zero_mul, zero_add, PMF.pure_apply, Bool.true_eq_false, ite_false] using h
 
 /-- Concrete security of the blockwise construction against an adversary with at most `Q`
 signing queries: this is the concrete inequality behind [KatzLindell2020], Theorem 4.8 (locator
@@ -1288,7 +1275,7 @@ variable (E) in
 input of its message that no simulated query covered, with the matching block tag. -/
 @[expose] noncomputable def blockwiseBoundedReduction (tagBound : ℕ → ℕ) (F : BlockwiseMACForger) :
     Forger := fun n _ => do
-  let ((msg, tag), log) ← (simulateState (F n []) (M.blockwiseBoundedSimulator E tagBound n)).run []
+  let ((msg, tag), log) ← ((F n []).simulateState (M.blockwiseBoundedSimulator E tagBound n)).run []
   return freshBlockPair E (M.msgLen n) log msg tag
 
 /-- `blockwiseBoundedSimulator E tagBound` is strict oracle PPT in the caller `(n, aux)`, the
@@ -1344,7 +1331,7 @@ theorem isOraclePPT_blockwiseBoundedReduction (hE : IsPolyTimeEncoder E)
   have := M.msgLen_polyTime
   have hr : IsOraclePPTOn (encProd encUnary encBits) (encProd encForgerOutput encLog)
       (fun c : ℕ × List Bool =>
-        (simulateState (F c.1 []) (M.blockwiseBoundedSimulator E tagBound c.1)).run []) :=
+        ((F c.1 []).simulateState (M.blockwiseBoundedSimulator E tagBound c.1)).run []) :=
     hF.run_interpret_preprocess_open
       (input := encProd encUnary encBits)
       (prepare := fun c : ℕ × List Bool => (c.1, ([] : List Bool)))
@@ -1357,14 +1344,6 @@ theorem isOraclePPT_blockwiseBoundedReduction (hE : IsPolyTimeEncoder E)
       (fun c request log _ _ h => ⟨trivial, M.blockwiseBoundedSimulator_bound c request log h⟩)
   realize_ppt [blockwiseBoundedReduction]
 
-private theorem simulateState_eq_lift {Query Query' σ α : Type} {spec : Query → Type}
-    {spec' : Query' → Type} (prog : ProbOracleComp spec α)
-    (handler : (q : Query) → StateT σ (ProbOracleComp spec') (spec q)) :
-    simulateState prog handler =
-      OracleComp.interpret (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) handler) prog :=
-  rfl
-
 private theorem runWith_blockwiseBoundedSimulator (F : BlockwiseMACForger) (tagBound : ℕ → ℕ)
     (n : ℕ) (sk : List Bool)
     (htagBound : ∀ msg, msg.length = M.msgLen n →
@@ -1373,16 +1352,15 @@ private theorem runWith_blockwiseBoundedSimulator (F : BlockwiseMACForger) (tagB
       b.length = fieldWidth (M.msgLen n) →
         (E (fieldWidth (M.msgLen n)) (M.msgLen n) r len idx b).length = M.msgLen n) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingOracle n sk q s))
-      ((simulateState (F n []) (M.blockwiseBoundedSimulator E tagBound n)).run []) [] =
+      (((F n []).simulateState (M.blockwiseBoundedSimulator E tagBound n)).run []) [] =
       ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingOracle n sk q s))
-        ((simulateState (F.toAdversary n) (M.blockwiseSimulator E n)).run []) [] := by
-  rw [BlockwiseMACForger.toAdversary, simulateState_eq_lift, simulateState_eq_lift,
-    ProbOracleComp.interpret_simulate, ProbOracleComp.runWith_run_interpret,
-    ProbOracleComp.runWith_run_interpret]
+        (((F.toAdversary n).simulateState (M.blockwiseSimulator E n)).run []) [] := by
+  rw [BlockwiseMACForger.toAdversary, ProbOracleComp.simulateState_simulate,
+    ProbOracleComp.runWith_simulateState, ProbOracleComp.runWith_simulateState]
   refine congrArg (PMF.map _) (congrArg (fun o => ProbOracleComp.runWith o (F n []) ([], []))
     (funext fun request => funext fun state => congrArg (PMF.map _) ?_))
-  simp only [OracleComp.interpret_bind, ProbOracleComp.interpret_query, OracleComp.interpret_pure,
-    StateT.run_bind, StateT.run_pure]
+  simp only [ProbOracleComp.simulateState_bind, ProbOracleComp.simulateState_query,
+    ProbOracleComp.simulateState_pure, StateT.run_bind, StateT.run_pure]
   simp only [blockwiseBoundedSimulator, blockwiseSimulator, StateT.run,
     bind_assoc, pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
     ProbOracleComp.runWith_pure, BitString.eval_sampleList, PMF.bind_map, Function.comp_def]

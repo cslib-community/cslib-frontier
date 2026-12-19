@@ -87,7 +87,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib.Probability PolynomialEvaluation
-open scoped NNReal
+open scoped ENNReal
 
 variable {F : Type*} [Field F] {ℓ : ℕ}
 
@@ -153,12 +153,11 @@ theorem isDeltaUniversalHash_ghash [Fintype F] {X : Type*} (enc : X → List F)
 
 /-- **GHASH on all inputs of at most `ℓ ≥ 1` blocks is not universal** for any `ε < 1`: `[]` and
 `[0]` collide under every key. -/
-theorem not_isUniversalHash_ghash [Fintype F] (hℓ : 1 ≤ ℓ) {ε : ℝ≥0} (hε : ε < 1) :
+theorem not_isUniversalHash_ghash [Fintype F] (hℓ : 1 ≤ ℓ) {ε : ℝ≥0∞} (hε : ε < 1) :
     ¬ IsUniversalHash (PMF.uniformOfFintype F)
       (fun k (z : {z : List F // z.length ≤ ℓ}) => ghash k z) ε := fun hh =>
-  (ENNReal.coe_lt_one_iff.mpr hε).not_ge
-    (hh.one_le_of_forall_eq (x := ⟨[], Nat.zero_le _⟩) (x' := ⟨[0], hℓ⟩)
-      (by simp) (fun k => by simp [ghash_cons_zero]))
+  hε.not_ge (hh.one_le_of_forall_eq (x := ⟨[], Nat.zero_le _⟩) (x' := ⟨[0], hℓ⟩)
+    (by simp) (fun k => by simp [ghash_cons_zero]))
 
 /-! ### GHASH on bit strings -/
 
@@ -184,7 +183,7 @@ theorem isDeltaUniversalHash_ghashBits {w : ℕ} (e : F ≃+ BitString w) {X : T
     IsDeltaUniversalHash (PMF.uniformOfFintype (BitString w))
       (fun k x => ghashBits e k (enc x)) (ℓ / 2 ^ w) := by
   let : Fintype F := Fintype.ofEquiv (BitString w) e.symm.toEquiv
-  have hcard : (Fintype.card F : ENNReal) = 2 ^ w := by
+  have hcard : (Fintype.card F : ℝ≥0∞) = 2 ^ w := by
     rw [Fintype.card_congr e.toEquiv, BitString.card, Nat.cast_pow, Nat.cast_ofNat]
   have h := (isDeltaUniversalHash_ghash (F := F) (ℓ := ℓ) (fun x => (enc x).map e.symm)
     (fun x x' h => hinj (List.map_injective_iff.mpr e.symm.injective h))

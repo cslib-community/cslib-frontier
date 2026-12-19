@@ -77,7 +77,7 @@ public section
 namespace Cslib.Crypto.PolynomialEvaluation
 
 open Cslib.Probability Polynomial
-open scoped NNReal
+open scoped ENNReal
 
 variable {F : Type*} [Field F] {ℓ : ℕ}
 
@@ -338,11 +338,11 @@ private def singletonMessage (h : 1 < ℓ) (a : F) : Message F ℓ := ⟨[a], by
 layout is not `ε`-difference universal for any `ε < 1`; in particular not `ℓ / |F|`-difference
 universal when `ℓ < |F|`. -/
 theorem not_isDeltaUniversalHash_fixedTopHash [Fintype F] {encodeLength : Fin ℓ → F}
-    (h1 : 1 < ℓ) (hzero : encodeLength ⟨1, h1⟩ = 0) {ε : ℝ≥0} (hε : ε < 1) :
+    (h1 : 1 < ℓ) (hzero : encodeLength ⟨1, h1⟩ = 0) {ε : ℝ≥0∞} (hε : ε < 1) :
     ¬ IsDeltaUniversalHash (PMF.uniformOfFintype F) (fixedTopHash encodeLength) ε := by
   refine not_isDeltaUniversalHash_of_sub_const (x := emptyMessage h1)
     (x' := singletonMessage h1 (encodeLength ⟨0, by omega⟩))
-    (by simp [emptyMessage, singletonMessage]) 0 (fun k => ?_) (ENNReal.coe_lt_one_iff.mpr hε)
+    (by simp [emptyMessage, singletonMessage]) 0 (fun k => ?_) hε
   have hpow : k ^ (ℓ - 1) = k ^ (ℓ - 2) * k := by
     rw [← pow_succ]; congr 1; omega
   simp [fixedTopHash, hash, coefficients, ascendingEval, emptyMessage, singletonMessage, hzero,
@@ -356,13 +356,12 @@ encoding, the layout `m₁ k ^ (ℓ' - 1) + ⋯ + m_{ℓ'}` sends `[]` and `[0]`
 is the key-independent constant `e 0 - e 1`, so it is not `ε`-difference universal for any
 `ε < 1`. -/
 theorem not_isDeltaUniversalHash_constantTermHash [Fintype F] (encodeLength : Fin ℓ → F)
-    (h1 : 1 < ℓ) {ε : ℝ≥0} (hε : ε < 1) :
+    (h1 : 1 < ℓ) {ε : ℝ≥0∞} (hε : ε < 1) :
     ¬ IsDeltaUniversalHash (PMF.uniformOfFintype F) (constantTermHash encodeLength) ε :=
   not_isDeltaUniversalHash_of_sub_const (x := emptyMessage h1) (x' := singletonMessage h1 0)
     (by simp [emptyMessage, singletonMessage])
     (encodeLength ⟨0, by omega⟩ - encodeLength ⟨1, h1⟩)
-    (fun k => by simp [constantTermHash, coefficients, emptyMessage, singletonMessage])
-    (ENNReal.coe_lt_one_iff.mpr hε)
+    (fun k => by simp [constantTermHash, coefficients, emptyMessage, singletonMessage]) hε
 
 /-! ### Exercise 4.22(c) ([KatzLindell2020], locator not verified) -/
 
@@ -427,13 +426,12 @@ theorem isDeltaUniversalHash_ascendingHash [Fintype F]
 /-- **[KatzLindell2020], Exercise 4.22(c), negative part (locator not verified).** If the length
 `1` is encoded as zero and `ℓ ≥ 2`, the messages `[]` and `[e 0]` collide under every key. -/
 theorem not_isDeltaUniversalHash_ascendingHash [Fintype F] {encodeLength : Fin ℓ → F}
-    (h1 : 1 < ℓ) (hzero : encodeLength ⟨1, h1⟩ = 0) {ε : ℝ≥0} (hε : ε < 1) :
+    (h1 : 1 < ℓ) (hzero : encodeLength ⟨1, h1⟩ = 0) {ε : ℝ≥0∞} (hε : ε < 1) :
     ¬ IsDeltaUniversalHash (PMF.uniformOfFintype F) (ascendingHash encodeLength) ε :=
   not_isDeltaUniversalHash_of_sub_const (x := emptyMessage h1)
     (x' := singletonMessage h1 (encodeLength ⟨0, by omega⟩))
     (by simp [emptyMessage, singletonMessage]) 0
     (fun k => by
-      simp [ascendingHash, coefficients, ascendingEval, emptyMessage, singletonMessage, hzero])
-    (ENNReal.coe_lt_one_iff.mpr hε)
+      simp [ascendingHash, coefficients, ascendingEval, emptyMessage, singletonMessage, hzero]) hε
 
 end Cslib.Crypto.PolynomialEvaluation

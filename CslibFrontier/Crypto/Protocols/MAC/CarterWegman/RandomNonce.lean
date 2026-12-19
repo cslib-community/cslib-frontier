@@ -214,40 +214,38 @@ theorem probOracleComp_randomNonceSimHandler_not_nodup_le {α : Type}
   simp only [hnd]
   by_cases hnodup : (tr.map (fun e => e.1.2)).Nodup
   · simp only [hnodup, ↓reduceIte]
-    have hle :
-        ((ProbOracleComp.runWith randomNonceSimHandler prog tr).bind fun res =>
-          PMF.pure (!decide (res.2.map (fun e => e.1.2)).Nodup)) true ≤
-          ((∑ i ∈ Finset.range Q, (tr.length + i) : ℕ) : ENNReal) / Fintype.card N := by
-      simp only [← _root_.decide_not, bind_pure_decide_apply_true,
-        ProbOracleComp.runWith_eq_run_interpret]
-      refine (OracleComp.toOuterMeasure_bad_choose_two_of_isCostBounded
-        (bad := fun s : List ((M × N) × Y) => ¬ (s.map (fun e => e.1.2)).Nodup)
-        (Sum.elim (fun _ => 0) (fun _ => 1)) List.length (Fintype.card N : ENNReal)⁻¹
-        ?_ ?_ hprog (not_not.mpr hnodup)).trans_eq ?_
-      · rintro (num | m) s hs
-        · rw [← bind_pure_decide_apply_true]
-          simp [OracleComp.sumHandler, StateT.lift, not_not.mp hs]
-        · have hs' : (s.map (fun e => e.1.2)).Nodup := not_not.mp hs
-          have hbad (x : N) (t : Y) :
-              ¬ ((s ++ [((m, x), t)]).map (fun e => e.1.2)).Nodup ↔
-                x ∈ s.map (fun e => e.1.2) := by
-            simp [List.nodup_append, hs']
-          rw [← bind_pure_decide_apply_true]
-          simp only [pmf_norm, OracleComp.sumHandler, randomNonceSimHandler, hbad, PMF.bind_const,
-            Sum.elim_inr, one_mul, Nat.choose_eq_zero_of_lt Nat.one_lt_two, add_zero]
-          simpa only [bind_pure_decide_apply_true, List.length_map, one_div] using
-            Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le (s.map (fun e => e.1.2))
-      · rintro (num | m) s _ x hmem _
-        · supp_cases hmem [OracleComp.sumHandler, StateT.lift] with ⟨_, -, rfl⟩
-          simp
-        · supp_cases hmem [OracleComp.sumHandler, randomNonceSimHandler] with ⟨_, _, rfl⟩
-          simp
-      · rw [← div_eq_mul_inv]
-        congr 1
-        norm_cast
-        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul,
-          Finset.sum_range_id, Nat.choose_two_right]
-    ennreal_to_real using hle
+    refine ENNReal.toReal_le_of_le_ofReal (by positivity) ?_
+    rw [ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr Fintype.card_pos),
+      ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
+    simp only [← _root_.decide_not, bind_pure_decide_apply_true,
+      ProbOracleComp.runWith_eq_run_interpret]
+    refine (OracleComp.toOuterMeasure_bad_choose_two_of_isCostBounded
+      (bad := fun s : List ((M × N) × Y) => ¬ (s.map (fun e => e.1.2)).Nodup)
+      (Sum.elim (fun _ => 0) (fun _ => 1)) List.length (Fintype.card N : ENNReal)⁻¹
+      ?_ ?_ hprog (not_not.mpr hnodup)).trans_eq ?_
+    · rintro (num | m) s hs
+      · rw [← bind_pure_decide_apply_true]
+        simp [OracleComp.sumHandler, StateT.lift, not_not.mp hs]
+      · have hs' : (s.map (fun e => e.1.2)).Nodup := not_not.mp hs
+        have hbad (x : N) (t : Y) :
+            ¬ ((s ++ [((m, x), t)]).map (fun e => e.1.2)).Nodup ↔
+              x ∈ s.map (fun e => e.1.2) := by
+          simp [List.nodup_append, hs']
+        rw [← bind_pure_decide_apply_true]
+        simp only [pmf_norm, OracleComp.sumHandler, randomNonceSimHandler, hbad, PMF.bind_const,
+          Sum.elim_inr, one_mul, Nat.choose_eq_zero_of_lt Nat.one_lt_two, add_zero]
+        simpa only [bind_pure_decide_apply_true, List.length_map, one_div] using
+          Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le (s.map (fun e => e.1.2))
+    · rintro (num | m) s _ x hmem _
+      · supp_cases hmem [OracleComp.sumHandler, StateT.lift] with ⟨_, -, rfl⟩
+        simp
+      · supp_cases hmem [OracleComp.sumHandler, randomNonceSimHandler] with ⟨_, _, rfl⟩
+        simp
+    · rw [← div_eq_mul_inv]
+      congr 1
+      norm_cast
+      rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul,
+        Finset.sum_range_id, Nat.choose_two_right]
   · simpa only [hnodup, ↓reduceIte] using PMF.toReal_apply_le_one _ _
 
 omit [AddGroup Y] in
@@ -467,18 +465,15 @@ theorem randomNonceStrongGame_le_sum_add_max {seed : PMF K} {hash : K → M → 
     Pr[randomNonceStrongGame seed hash forger] ≤
       ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / Fintype.card N +
         max (ε : ℝ) (Fintype.card Y : ℝ)⁻¹ := by
-  have hle : randomNonceStrongGame seed hash forger true ≤
-      ENNReal.ofReal (((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / Fintype.card N +
-        max (ε : ℝ) (Fintype.card Y : ℝ)⁻¹) := by
-    dsimp only [randomNonceStrongGame, maskedRandomNonceStrongGame, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure]
-    pmf_hoist forger.coins
-    refine bind_apply_le_on_support forger.coins fun s _ => ?_
-    ennreal_to_real
-    simpa only [ProbOracleComp.runWith_liftRight, OracleComp.runWith_eq_run_interpret] using
-      seed_uniform_probOracleComp_checkRandomNonceSUF_le_sum_add_max hh
-        (OracleComp.IsCostBounded.liftRight (hforger s) fun _ => le_rfl) (fun x => x)
-  ennreal_to_real using hle
+  refine ENNReal.toReal_le_of_le_ofReal (by positivity) ?_
+  dsimp only [randomNonceStrongGame, maskedRandomNonceStrongGame, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure]
+  pmf_hoist forger.coins
+  refine bind_apply_le_on_support forger.coins fun s _ => ?_
+  ennreal_to_real
+  simpa only [ProbOracleComp.runWith_liftRight, OracleComp.runWith_eq_run_interpret] using
+    seed_uniform_probOracleComp_checkRandomNonceSUF_le_sum_add_max hh
+      (OracleComp.IsCostBounded.liftRight (hforger s) fun _ => le_rfl) (fun x => x)
 
 /-- **Ideal randomized Carter–Wegman SUF-CMA security**, a step of the proof of [BonehShoup2023],
 Theorem 7.9 (Section 7.4, p. 270), with a truly random function in place of the PRF: under
