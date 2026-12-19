@@ -24,7 +24,7 @@ Reusable deterministic and head-bound combinators (`HeadBound`, `TransferOutcome
 handlers (`gateVisitCase` for leaves, unary/binary ANDs, and packed OR queries).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
@@ -35,7 +35,7 @@ variable {N k : ℕ} {input : List Bool}
 /-! ### Reusable head-radius, transfer-effect, and query-reply combinators -/
 
 /-- Uniform head-position radius bound over all execution prefixes of `M` from `entry`. -/
-def HeadBound {State : Type} (M : CountingAuxPDA k Bool Bool State)
+@[expose] def HeadBound {State : Type} (M : CountingAuxPDA k Bool Bool State)
     (entry : AuxPDA.Cfg k Bool Bool State input) (r : ℕ) : Prop :=
   ∀ trace out, M.runBranch entry trace = some out → ∀ i, |out.tapes.workTapePos i| ≤ (r : ℤ)
 
@@ -81,7 +81,8 @@ structure TransferOutcome {S S' : Type} (status : Fin k) (base : Cfg k Bool S' i
   tapes_eq : ∀ i, i ≠ status → out.tapes.workTapes i = base.workTapes i
 
 /-- Lifting a halted configuration via a state map preserves `TransferOutcome`. -/
-theorem TransferOutcome.mapState {S S' T : Type} {status : Fin k} {base : Cfg k Bool S' input}
+private theorem TransferOutcome.mapState {S S' T : Type} {status : Fin k}
+    {base : Cfg k Bool S' input}
     {out : AuxPDA.Cfg k Bool Bool S input} {stack : List Bool} {flag : Bool} {heads : Fin k → ℤ}
     (h : TransferOutcome status base out stack flag heads) (f : S → T) :
     TransferOutcome status base (out.mapState (Option.map f)) stack flag heads :=
@@ -89,7 +90,7 @@ theorem TransferOutcome.mapState {S S' T : Type} {status : Fin k} {base : Cfg k 
     h.input_eq, h.output_eq, h.tapes_eq⟩
 
 /-- Rebase a `TransferOutcome` across an earlier configuration with matching non-status tapes. -/
-theorem TransferOutcome.rebase {S S₁ S₂ : Type} {status : Fin k}
+private theorem TransferOutcome.rebase {S S₁ S₂ : Type} {status : Fin k}
     {mid : Cfg k Bool S₁ input} {base : Cfg k Bool S₂ input}
     {out : AuxPDA.Cfg k Bool Bool S input} {stack : List Bool} {flag : Bool}
     {heads heads' : Fin k → ℤ} (h : TransferOutcome status mid out stack flag heads)
@@ -100,7 +101,7 @@ theorem TransferOutcome.rebase {S S₁ S₂ : Type} {status : Fin k}
     h.output_eq.trans hout, fun i hi => (h.tapes_eq i hi).trans (htapes i hi)⟩
 
 /-- A `tapeOfList marks` tape at head `0` supplies a marked interval of width `marks.length`. -/
-theorem markedInterval_of_tapeOfList {State : Type} (tape : Fin k)
+private theorem markedInterval_of_tapeOfList {State : Type} (tape : Fin k)
     (cfg : AuxPDA.Cfg k Bool Bool State input) (marks : List Bool) {width : ℕ}
     (hlen : marks.length = width) (hmarks : cfg.tapes.workTapes tape = tapeOfList marks)
     (hhead : cfg.tapes.workTapePos tape = 0) :
@@ -119,7 +120,9 @@ theorem ofDeterministic_runBranch_of_runsBetween {Q : Type}
     let start : AuxPDA.Cfg k Bool Bool Q input := ⟨c.withState (some tm.q₀), stack⟩
     M.HaltsWithin t start ∧
       ∃! trace, trace.length ≤ t ∧ M.runBranch start trace = some ⟨d.withState none, stack⟩ := by
-  have hhalt : (tm.runFrom (c.withState (some tm.q₀)) t).Halted := by rw [h.1]; rfl
+  have hhalt : (tm.runFrom (c.withState (some tm.q₀)) t).Halted := by
+    rw [h.1]
+    rfl
   refine ⟨(ofMultiTapeCTM_haltsWithin_iff (MultiTapeCTM.ofDeterministic tm) t _ stack).mpr
       ((MultiTapeCTM.haltsWithin_ofDeterministic_iff tm t _).mpr hhalt), ?_⟩
   simpa only [h.1] using existsUnique_runBranch_ofDeterministic tm
@@ -162,7 +165,8 @@ theorem seq_det_headBound {First Second : Type}
     (P := fun pos => ∀ j, |pos j| ≤ (r2 : ℤ))
     (fun js m hj j => (hpos1 js m hj j).trans (Int.ofNat_le.mpr hle))
     (fun js m hj hm s tgt ht' => by
-      obtain ⟨_, rfl⟩ := det_runBranch_eq first hdet h1 hh1 hj hm; exact hpos2 s tgt ht') ht
+      obtain ⟨_, rfl⟩ := det_runBranch_eq first hdet h1 hh1 hj hm
+      exact hpos2 s tgt ht') ht
 
 /-- Initial embedded tape configuration for a stored-prefix query on `pre`. -/
 abbrev queryEntryCfg {d m : ℕ} {Q : Type} (tm : MultiTapeTM (d + 1) Bool Q)
@@ -181,14 +185,14 @@ abbrev queryReplyCfg : Cfg m Bool (InputPrefix.Control Q) input :=
     (Function.update (fun _ => []) (Fin.last d) answer) [])) tapes heads
 
 /-- The output tape head of a normalized prefix query sits at cell `0`. -/
-@[replay_simps] theorem replayQuery_outputHead (hne : pre ≠ []) :
+theorem replayQuery_outputHead (hne : pre ≠ []) :
     (queryReplyCfg (input := input) (Q := Q) e pre answer tapes heads).workTapePos
       (e (Fin.last d).castSucc) = 0 := by
   rw [embed_workTapePos_embed, InputPrefix.config_wordsCfg pre hne]
   exact Fin.lastCases_castSucc (motive := fun _ : Fin (d + 1 + 1) => ℤ) _
 
 /-- The output tape of a normalized prefix query holds `tapeOfList answer`. -/
-@[replay_simps] theorem replayQuery_outputWord (hne : pre ≠ []) :
+theorem replayQuery_outputWord (hne : pre ≠ []) :
     (queryReplyCfg (input := input) (Q := Q) e pre answer tapes heads).workTapes
       (e (Fin.last d).castSucc) = tapeOfList answer := by
   rw [embed_workTapes_embed, InputPrefix.config_wordsCfg pre hne]
@@ -256,7 +260,8 @@ theorem replayScratchWithin_queryReply {m d : ℕ} {Q : Type}
   simp only [embed_workTapes_embed, embed_workTapePos_embed, InputPrefix.config_wordsCfg pre hne]
   cases j using Fin.lastCases with
   | last =>
-    rw [hp]; simpa [Fin.lastCases_last] using replayScratchWord_atOrigin (origin := 1) pre hpre
+    rw [hp]
+    simpa [Fin.lastCases_last] using replayScratchWord_atOrigin (origin := 1) pre hpre
   | cast j =>
     rw [hw j]
     by_cases hj : j = Fin.last d
@@ -306,10 +311,12 @@ theorem replayScratchWithin_packedQueryReply {d m : ℕ} {Q : Type}
       exacts [(hq ⟨Fin.last (d + 1), hshared.symm⟩).elim, (hreg1 hi).elim, rfl, (hreg3 hi).elim]
     obtain ⟨_, _, hblank, hpos, _, _⟩ := packedPrefixQueryReady_registers (input := input)
       registers first second baseTapes baseHeads
-    rw [hj, hblank, hpos, hreg2Origin, tapeOfList_nil]; exact replayScratchWord_blank 0 cap
+    rw [hj, hblank, hpos, hreg2Origin, tapeOfList_nil]
+    exact replayScratchWord_blank 0 cap
   · obtain ⟨ht, hp⟩ := packedPrefixQueryReady_preserves (input := input) registers first second
       baseTapes baseHeads hr
-    rw [ht, hp]; exact hbase i hi hr hq
+    rw [ht, hp]
+    exact hbase i hi hr hq
 
 /-! ### Stack frame push and pop -/
 
@@ -330,7 +337,7 @@ theorem pushGateFrame_runBranch (tape : Fin k) (cfg : AuxPDA.Cfg k Bool Bool Uni
     pushWorkWord_runBranch tape cfg (finWord g).reverse hstate (by simpa only [hlen] using hword)
 
 /-- Pop a gate frame into the marked register and rewind its head for inspection. -/
-noncomputable def popGateRegister (tape : Fin k) :
+@[expose] noncomputable def popGateRegister (tape : Fin k) :
     CountingAuxPDA k Bool Bool (Unit ⊕ RewindWorkState) :=
   (popWorkWord tape).seq (rewindAuxWorkWord tape)
 
@@ -381,8 +388,8 @@ theorem popGateRegister_runBranch (tape : Fin k) (cfg : AuxPDA.Cfg k Bool Bool U
 /-! ### Gate-kind dispatch and buffered answer decoder -/
 
 /-- Read the gate-kind prefix using the tags of `encGateKind`, with payloads omitted. -/
-def gateVisitKind (tapes : GateVisitTapes k) (_ : Option Bool) (work : Fin k → Option Bool)
-    (_ : Option Bool) : GateKind Unit :=
+@[expose] def gateVisitKind (tapes : GateVisitTapes k) (_ : Option Bool)
+    (work : Fin k → Option Bool) (_ : Option Bool) : GateKind Unit :=
   match work (tapes.tagBits 0), work (tapes.tagBits 1), work (tapes.tagBits 2) with
   | some false, some b, _ => .leaf b
   | some true, some true, _ => .or
@@ -454,7 +461,7 @@ section GateCases
 variable (tapes : GateVisitTapes k)
 
 /-- Finish a leaf case, leaving the stack in place and setting the rejection flag if false. -/
-def finishGateLeaf (truth : Bool) : CountingAuxPDA k Bool Bool Unit where
+private def finishGateLeaf (truth : Bool) : CountingAuxPDA k Bool Bool Unit where
   q₀ := ()
   tr _ _ _ _ :=
     [⟨⟨0, fun i => (if truth = false ∧ i = tapes.status then some (some false) else none, 0),
@@ -481,17 +488,22 @@ private theorem finishGateLeaf_runBranch (cfg : AuxPDA.Cfg k Bool Bool Unit inpu
     ⟨rfl, rfl, by cases truth
                   · simp [act, Turing.Action.apply, Cfg.workTapeSymbols]
                   · simpa [act, Turing.Action.apply, Cfg.workTapeSymbols] using hflag rfl,
-     by funext i; simp [act, Turing.Action.apply], moveInputPos_zero _,
+     by
+       funext i
+       simp [act, Turing.Action.apply],
+     moveInputPos_zero _,
      by simp [act, Turing.Action.apply], fun i hi => by
-       funext z; rw [Turing.Action.apply_workTapes_eq_ite]; simp [act, hi]⟩⟩
+       funext z
+       rw [Turing.Action.apply_workTapes_eq_ite]
+       simp [act, hi]⟩⟩
 
 /-- Push the prepared child frame only on a true verdict. A blank verdict also rejects. -/
-def orTransfer : CountingAuxPDA k Bool Bool (Option (Σ _ : Bool, Unit)) :=
+private def orTransfer : CountingAuxPDA k Bool Bool (Option (Σ _ : Bool, Unit)) :=
   dispatch (fun valid => if valid then pushWorkWord tapes.left else finishGateLeaf tapes false)
     (fun _ work _ => (work tapes.status).getD false)
 
 /-- Read the optional OR answer on `tapes.left`, setting `status` and advancing past `true`. -/
-def prepareOrAnswer : CountingAuxPDA k Bool Bool Unit where
+private def prepareOrAnswer : CountingAuxPDA k Bool Bool Unit where
   q₀ := ()
   tr _ _ work _ :=
     let valid := work tapes.left == some true
@@ -499,21 +511,22 @@ def prepareOrAnswer : CountingAuxPDA k Bool Bool Unit where
       if valid && i == tapes.left then 1 else 0), none, none⟩, .stay⟩]
 
 /-- Interpret a buffered optional frame at its first cell, then either push it or reject. -/
-def transferOrAnswer : CountingAuxPDA k Bool Bool (Unit ⊕ Option (Σ _ : Bool, Unit)) :=
+private def transferOrAnswer : CountingAuxPDA k Bool Bool (Unit ⊕ Option (Σ _ : Bool, Unit)) :=
   (prepareOrAnswer tapes).seq (orTransfer tapes)
 
 /-- `transferOrAnswer` is deterministic (at most one action per configuration). -/
-theorem transferOrAnswer_actions_length_le_one
+private theorem transferOrAnswer_actions_length_le_one
     (cfg : AuxPDA.Cfg k Bool Bool (Unit ⊕ Option (Σ _ : Bool, Unit)) input) :
     ((transferOrAnswer tapes).actions cfg).length ≤ 1 := by
   refine seq_actions_length_le_one _ _ (fun c => ?_) (Dispatch.actions_length_le_one _ _ ?_) cfg
   · cases hc : c.tapes.state <;> simp [actions, hc, prepareOrAnswer]
-  · intro valid d; cases valid
+  · intro valid d
+    cases valid
     · cases hd : d.tapes.state <;> simp [actions, hd, finishGateLeaf]
     · exact pushWorkWord_actions_length_le_one tapes.left d
 
 /-- Post-transfer head map for an OR gate: advances `tapes.left` by `width + 1` on a valid child. -/
-def orTransferHeads (width : ℕ) (valid : Bool) (heads : Fin k → ℤ) : Fin k → ℤ :=
+@[expose] def orTransferHeads (width : ℕ) (valid : Bool) (heads : Fin k → ℤ) : Fin k → ℤ :=
   if valid then Function.update heads tapes.left (heads tapes.left + (width : ℤ) + 1) else heads
 
 private theorem transferOrAnswer_runBranch (cfg : AuxPDA.Cfg k Bool Bool Unit input)
@@ -538,7 +551,9 @@ private theorem transferOrAnswer_runBranch (cfg : AuxPDA.Cfg k Bool Bool Unit in
   have hmStatus : mid.tapes.workTapeSymbols tapes.status = some child.isSome := by
     simp [mid, act, Turing.Action.apply, Cfg.workTapeSymbols, hdisjoint.symm, hv]
   have hmTapes i (hi : i ≠ tapes.status) : mid.tapes.workTapes i = cfg.tapes.workTapes i :=
-    funext fun z => by rw [Turing.Action.apply_workTapes_eq_ite]; simp [act, hi]
+    funext fun z => by
+      rw [Turing.Action.apply_workTapes_eq_ite]
+      simp [act, hi]
   let start : AuxPDA.Cfg k Bool Bool Unit input := ⟨mid.tapes.withState (some ()), mid.stack⟩
   have hdisp {b : Bool} {js out} (hb : child.isSome = b)
       (hr : (if b then pushWorkWord tapes.left else finishGateLeaf tapes false).runBranch start js =
@@ -563,16 +578,22 @@ private theorem transferOrAnswer_runBranch (cfg : AuxPDA.Cfg k Bool Bool Unit in
       funext fun i => by
         by_cases hi : i = tapes.left <;> simp [mid, act, Turing.Action.apply, hv, hi]
     have hpush := pushGateFrame_runBranch tapes.left start g pending rfl hstack fun j _ => by
+      have hidx : ((j + 1 : ℕ) : ℤ) = 1 + (j : ℤ) := by
+        push_cast
+        omega
       simpa only [start, Cfg.withState, hmTapes _ hdisjoint, hmPos, Function.update_self,
-        Int.add_assoc, ← show ((j + 1 : ℕ) : ℤ) = 1 + j by push_cast; omega, Option.map_some,
+        Int.add_assoc, ← hidx, Option.map_some,
         encSilentOption_some, encBits_apply, List.getElem?_cons_succ] using hword (j + 1)
     refine ⟨_, hdisp rfl hpush,
       ⟨rfl, rfl, by
         change mid.tapes.workTapes tapes.status
           (Function.update mid.tapes.workTapePos tapes.left _ tapes.status) = some true
-        rw [Function.update_of_ne hdisjoint.symm]; exact hmStatus,
-       by change Function.update start.tapes.workTapePos tapes.left _ = _
-          dsimp only [start, Cfg.withState]; rw [hmPos, Function.update_self, Function.update_idem]
+        rw [Function.update_of_ne hdisjoint.symm]
+        exact hmStatus,
+       by
+          change Function.update start.tapes.workTapePos tapes.left _ = _
+          dsimp only [start, Cfg.withState]
+          rw [hmPos, Function.update_self, Function.update_idem]
           simp [orTransferHeads, add_right_comm],
        moveInputPos_zero _,
       show mid.tapes.output = cfg.tapes.output by simp [mid, act, Turing.Action.apply], hmTapes⟩⟩
@@ -607,7 +628,8 @@ theorem gateVisitCase_actions_length_le_one {Check : Type}
         (pushWorkWord_actions_length_le_one _) cfg
 
 /-- Work-tape heads after a non-OR gate case (leaf or unary/binary AND). -/
-def replayNonOrHeads {G : Type} (width : ℕ) (kind : GateKind G) (heads : Fin k → ℤ) : Fin k → ℤ :=
+@[expose] def replayNonOrHeads {G : Type} (width : ℕ) (kind : GateKind G)
+    (heads : Fin k → ℤ) : Fin k → ℤ :=
   match kind with
   | .and (.unary _) => Function.update heads tapes.left (width : ℤ)
   | .and (.binary _ _) =>
@@ -615,7 +637,6 @@ def replayNonOrHeads {G : Type} (width : ℕ) (kind : GateKind G) (heads : Fin k
   | _ => heads
 
 /-- Any tape other than `left` and `right` keeps its head under `replayNonOrHeads`. -/
-@[scoped grind =]
 theorem replayNonOrHeads_apply_of_ne {G : Type} (width : ℕ) (kind : GateKind G)
     (heads : Fin k → ℤ) (i : Fin k) (hl : i ≠ tapes.left) (hr : i ≠ tapes.right) :
     replayNonOrHeads tapes width kind heads i = heads i := by
@@ -655,7 +676,10 @@ theorem gateVisitCase_nonOr_runBranch {Check S : Type}
   | or => exact (hne rfl).elim
   | leaf b =>
     obtain ⟨out, hrun, ho⟩ := finishGateLeaf_runBranch tapes base b rfl (fun _ => hflag)
-    exact ⟨[0], out, by change 1 ≤ _; omega, hrun,
+    exact ⟨[0], out, by
+        change 1 ≤ _
+        omega,
+      hrun,
       ⟨ho.halted, by cases b <;> simpa [replayGate] using ho.stack_eq.trans hstack,
         by cases b <;> exact ho.status_eq, ho.heads_eq, ho.input_eq, ho.output_eq, ho.tapes_eq⟩⟩
   | and children =>
@@ -666,7 +690,8 @@ theorem gateVisitCase_nonOr_runBranch {Check S : Type}
         ⟨rfl, rfl, by
           change cfg.tapes.workTapes tapes.status
             (Function.update cfg.tapes.workTapePos tapes.left _ tapes.status) = some true
-          rw [Function.update_of_ne hsl]; exact hflag,
+          rw [Function.update_of_ne hsl]
+          exact hflag,
           by simp [replayNonOrHeads, base, Cfg.withState, hlp], rfl, rfl, fun _ _ => rfl⟩⟩
     | binary left right =>
       let mid : AuxPDA.Cfg k Bool Bool Unit input := ⟨{ base.tapes with
@@ -687,7 +712,8 @@ theorem gateVisitCase_nonOr_runBranch {Check S : Type}
           change cfg.tapes.workTapes tapes.status
             (Function.update (Function.update cfg.tapes.workTapePos tapes.right _) tapes.left _
               tapes.status) = some true
-          rw [Function.update_of_ne hsl, Function.update_of_ne hsr]; exact hflag,
+          rw [Function.update_of_ne hsl, Function.update_of_ne hsr]
+          exact hflag,
          by simp [Sequential.right, Sequential.start, AuxPDA.Cfg.mapState, Cfg.mapState, mid,
            replayNonOrHeads, base, Cfg.withState, hlp, hrp, Function.update_of_ne hsep],
          rfl, rfl, fun _ _ => rfl⟩⟩
@@ -702,7 +728,7 @@ noncomputable def packedOrCheck {Q : Type} (tm : MultiTapeTM k Bool Q)
   (rewindAuxWorkWord (e 3)).seq (packedPrefixQuery tm layout e Bool)
 
 /-- Rewinding and running the packed OR query offer at most one transition per configuration. -/
-theorem packedOrCheck_actions_length_le_one {Q : Type} (tm : MultiTapeTM k Bool Q)
+private theorem packedOrCheck_actions_length_le_one {Q : Type} (tm : MultiTapeTM k Bool Q)
     (layout : Fin (k + 1) ↪ Fin N) (e : Fin 4 ↪ Fin N)
     (cfg : AuxPDA.Cfg N Bool Bool _ input) :
     ((packedOrCheck tm layout e).actions cfg).length ≤ 1 :=
@@ -789,8 +815,10 @@ private theorem guessAndRewind_runBranch (hguess : tapes.guess = e 3)
     have hr := guessWorkWord_runBranch (e 3) start guess rfl hm hb
     rw [hhead3, hmarks3, CopyBlock.writeBlock_tapeOfList marks guess hlen] at hr
     exact hr.trans (congrArg some (AuxPDA.Cfg.ext
-      (Cfg.ext rfl rfl htapesEq (by change Function.update rawE.workTapePos (e 3) (0 + _) = _
-                                    rw [zero_add]; rfl) rfl) rfl))
+      (Cfg.ext rfl rfl htapesEq (by
+        change Function.update rawE.workTapePos (e 3) (0 + _) = _
+        rw [zero_add]
+        rfl) rfl) rfl))
   obtain ⟨revTrace, ⟨hrevLen, hrev⟩, _⟩ := rewindAuxWorkWord_runBranch (e 3) guessed guess
     guess.length (by simp [guessed, embed_workTapes_embed, orRawCfg,
       FreezeInput.atPos, tapesCfg]) (Function.update_self _ _ _) le_rfl
@@ -896,7 +924,10 @@ private theorem gateVisitCase_or_guess_runBranch (guess : List Bool)
     hpos hout fun i _ => congrFun htapes i
   refine ⟨(revTrace ++ queryTrace) ++ transferTrace, _,
     Sequential.runBranch_append (guessWorkWord tapes.guess) cont hg rfl (hstartEq.symm ▸ hcontFull),
-    by have := hqc.length_le hcheck; simp only [List.length_append]; omega,
+    by
+      have := hqc.length_le hcheck
+      simp only [List.length_append]
+      omega,
     ⟨(hrebased.mapState Sum.inr).mapState Sum.inr,
       hrebased.input_eq.trans hio.1, hrebased.output_eq.trans hio.2⟩,
     fun js target hr ht =>
@@ -913,7 +944,8 @@ private theorem gateVisitCase_or_guess_runBranch (guess : List Bool)
         rw [hpair, hshift, hlen, hparent] at hb'
         exact hb'.trans (Int.ofNat_le.mpr (by
           dsimp only [qRad]
-          rw [show (delimit (finWord parent)).length = 2 * count.size + 1 from hshift]; omega))
+          rw [show (delimit (finWord parent)).length = 2 * count.size + 1 from hshift]
+          omega))
       exact ((hcontSpace hcheckSpace).mono (Nat.add_le_add_left htrLen _)) js tailOut hr' i⟩
 
 omit hblank hhead in
@@ -948,7 +980,8 @@ theorem gateVisitCase_or_of_buffered (cfg : AuxPDA.Cfg N Bool Bool S input)
   let guesser := guessWorkWord (StackSym := Bool) tapes.guess
   let cont := check.seq (transferOrAnswer tapes)
   have hentry : Sequential.left cont start = entry := by
-    dsimp only [start, orStartCfg, orRawCfg]; rw [← hstack, hraw]
+    dsimp only [start, orStartCfg, orRawCfg]
+    rw [← hstack, hraw]
     simp only [Sequential.left, Dispatch.start, entry, cont, gateVisitCase, seq_q₀, Cfg.mapState,
       Cfg.withState, Option.elim_some]
   have hstartPos (i : Fin N) : |start.tapes.workTapePos i| ≤ (r : ℤ) := by

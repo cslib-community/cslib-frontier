@@ -7,7 +7,6 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeReplay.Init
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -20,8 +19,8 @@ Defines the tape layout (`GateVisitTapes`, `ReplayVisitLayout`), live and entry 
 (`ReplayLiveRegisters`, `ReplayVisitReady`), readout predicates (`replayWeightWordWidth`,
 `replayReadTotal`, `replayReports`), scratch-word bounds (`ReplayScratchWord`,
 `ReplayScratchWithin`), and the combined compiler-query workspace (`compiledReplayLayout`),
-together with a 4-tier `simp` / `scoped grind` automation layer for tape indices, range
-membership, scratch origins, and register separation.
+together with `simp` and `scoped grind` lemmas for tape indices, scratch origins, and register
+separation.
 -/
 
 public section
@@ -73,28 +72,20 @@ section LayoutLemmas
 variable (layout : ReplayVisitLayout k)
 
 /-- The frame register is not a scratch tape. -/
-@[simp, replay_simps]
-theorem ReplayVisitLayout.frame_notMem_scratch : layout.gate.frame ∉ layout.scratch :=
+@[simp] theorem ReplayVisitLayout.frame_notMem_scratch : layout.gate.frame ∉ layout.scratch :=
   layout.scratch_separate _ (by simp)
-scoped grind_pattern ReplayVisitLayout.frame_notMem_scratch => layout.gate.frame ∈ layout.scratch
 
 /-- The guess register is not a scratch tape. -/
-@[simp, replay_simps]
-theorem ReplayVisitLayout.guess_notMem_scratch : layout.gate.guess ∉ layout.scratch :=
+@[simp] theorem ReplayVisitLayout.guess_notMem_scratch : layout.gate.guess ∉ layout.scratch :=
   layout.scratch_separate _ (by simp)
-scoped grind_pattern ReplayVisitLayout.guess_notMem_scratch => layout.gate.guess ∈ layout.scratch
 
 /-- The status register is not a scratch tape. -/
-@[simp, replay_simps]
-theorem ReplayVisitLayout.status_notMem_scratch : layout.gate.status ∉ layout.scratch :=
+@[simp] theorem ReplayVisitLayout.status_notMem_scratch : layout.gate.status ∉ layout.scratch :=
   layout.scratch_separate _ (by simp)
-scoped grind_pattern ReplayVisitLayout.status_notMem_scratch => layout.gate.status ∈ layout.scratch
 
 /-- The weight register is not a scratch tape. -/
-@[simp, replay_simps]
-theorem ReplayVisitLayout.weight_notMem_scratch : layout.weight ∉ layout.scratch :=
+@[simp] theorem ReplayVisitLayout.weight_notMem_scratch : layout.weight ∉ layout.scratch :=
   layout.scratch_separate _ (by simp)
-scoped grind_pattern ReplayVisitLayout.weight_notMem_scratch => layout.weight ∈ layout.scratch
 
 /-- The frame register is distinct from the guess register. -/
 theorem ReplayVisitLayout.frame_ne_guess : layout.gate.frame ≠ layout.gate.guess :=
@@ -190,14 +181,15 @@ theorem ReplayVisitReady.abs_workTapePos_le {State : Type} {layout : ReplayVisit
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
     rcases hi with rfl | rfl | rfl | rfl <;>
       simp [ready.frame_pos, ready.guess_pos, ready.status_pos, ready.weight_pos]
-  · rw [ready.scratch_pos i hi]; exact horigin i hi
+  · rw [ready.scratch_pos i hi]
+    exact horigin i hi
 
 /-- Width of the seed and total-weight register for a compiled replay. -/
 def replayWeightWordWidth (count potential : ℕ) : ℕ :=
   2 * Cslib.Code.JustesenFamily.codeLength count 0 + 1 + potential.size
 
 /-- Unfolding equation for `replayWeightWordWidth`. -/
-@[scoped grind =] theorem replayWeightWordWidth_eq (count potential : ℕ) :
+theorem replayWeightWordWidth_eq (count potential : ℕ) :
     replayWeightWordWidth count potential =
       2 * Cslib.Code.JustesenFamily.codeLength count 0 + 1 + potential.size := by rfl
 
@@ -219,7 +211,7 @@ def replayReadTotal {State : Type} (layout : ReplayVisitLayout k) (width : ℕ)
     cfg.tapes.workTapes layout.weight (i : ℤ)))
 
 /-- Mapping the control state leaves `replayReadTotal` unchanged. -/
-@[simp, scoped grind =, replay_simps] theorem replayReadTotal_mapState {State State' : Type}
+@[simp] theorem replayReadTotal_mapState {State State' : Type}
     (layout : ReplayVisitLayout k) (width : ℕ) (cfg : AuxPDA.Cfg k Bool Bool State input)
     (f : Option State → Option State') :
     replayReadTotal layout width (cfg.mapState f) = replayReadTotal layout width cfg := by rfl
@@ -263,7 +255,8 @@ or the blank cell immediately after it. -/
 theorem ReplayScratchWord.mono {tape : ℤ → Option Bool} {head origin : ℤ} {a b : ℕ}
     (h : ReplayScratchWord tape head origin a) (hle : a ≤ b) :
     ReplayScratchWord tape head origin b :=
-  let ⟨w, o, hl, hp, ht, hh⟩ := h; ⟨w, o, hl.trans hle, hp, ht, hh⟩
+  let ⟨w, o, hl, hp, ht, hh⟩ := h
+  ⟨w, o, hl.trans hle, hp, ht, hh⟩
 
 /-- A word of length at most `width` placed at its origin satisfies `ReplayScratchWord`. -/
 theorem replayScratchWord_atOrigin (word : List Bool) {origin : ℤ} {width : ℕ}
@@ -296,7 +289,8 @@ theorem ReplayScratchWithin.moveHeadToEnd {State : Type} {layout : ReplayVisitLa
       { cfg with workTapePos := (Function.update cfg.workTapePos i
           ((word.length : ℤ) + layout.origin i)) } width := fun j hj => by
   by_cases he : j = i
-  · subst j; exact ⟨word, word.length, hlen, le_rfl, ht, Function.update_self _ _ _⟩
+  · subst j
+    exact ⟨word, word.length, hlen, le_rfl, ht, Function.update_self _ _ _⟩
   · simpa only [Function.update_of_ne he] using h j hj
 
 /-! ### Combined compiler-query workspace -/
@@ -324,45 +318,55 @@ abbrev replayWorkTapes (kw ki ko : ℕ) : ℕ :=
   Fin.natAddEmb (12 + (kw + 1 + 1) + (ki + 1 + 1))
 
 /-- Value of a fixed register index in the combined workspace. -/
-@[simp, scoped grind =, replay_simps] theorem replayRegister_val {kw ki ko : ℕ} (r : Fin 12) :
+@[simp, scoped grind =] theorem replayRegister_val {kw ki ko : ℕ} (r : Fin 12) :
     (replayRegister kw ki ko r).val = r.val := rfl
 
 /-- Value of a weight-query tape index in the combined workspace. -/
-@[simp, scoped grind =, replay_simps] theorem replayWeightQuery_val {kw ki ko : ℕ}
+@[simp, scoped grind =] theorem replayWeightQuery_val {kw ki ko : ℕ}
     (j : Fin (kw + 1 + 1)) : (replayWeightQuery kw ki ko j).val = 12 + j.val := rfl
 
 /-- Value of a gate-kind-query tape index in the combined workspace. -/
-@[simp, scoped grind =, replay_simps] theorem replayKindQuery_val {kw ki ko : ℕ}
+@[simp, scoped grind =] theorem replayKindQuery_val {kw ki ko : ℕ}
     (j : Fin (ki + 1 + 1)) :
     (replayKindQuery kw ki ko j).val = 12 + (kw + 1 + 1) + j.val := rfl
 
 /-- Value of an OR-child-query tape index in the combined workspace. -/
-@[simp, scoped grind =, replay_simps] theorem replayOrQuery_val {kw ki ko : ℕ}
+@[simp, scoped grind =] theorem replayOrQuery_val {kw ki ko : ℕ}
     (j : Fin (ko + 1 + 1)) :
     (replayOrQuery kw ki ko j).val = 12 + (kw + 1 + 1) + (ki + 1 + 1) + j.val := rfl
 
 /-- Membership characterization for the weight-query block. -/
-@[scoped grind =, replay_simps] theorem mem_range_replayWeightQuery_iff {kw ki ko : ℕ}
+theorem mem_range_replayWeightQuery_iff {kw ki ko : ℕ}
     {i : Fin (replayWorkTapes kw ki ko)} :
     i ∈ Set.range (replayWeightQuery kw ki ko) ↔ 12 ≤ i.val ∧ i.val < 12 + (kw + 1 + 1) :=
-  ⟨fun ⟨j, hj⟩ => by have := congrArg Fin.val hj; grind,
+  ⟨fun ⟨j, hj⟩ => by
+      have := congrArg Fin.val hj
+      grind,
    fun ⟨_, _⟩ => ⟨⟨i.val - 12, by omega⟩, Fin.ext (by simp; omega)⟩⟩
 
 /-- Membership characterization for the gate-kind-query block. -/
-@[scoped grind =, replay_simps] theorem mem_range_replayKindQuery_iff {kw ki ko : ℕ}
+theorem mem_range_replayKindQuery_iff {kw ki ko : ℕ}
     {i : Fin (replayWorkTapes kw ki ko)} :
     i ∈ Set.range (replayKindQuery kw ki ko) ↔
       12 + (kw + 1 + 1) ≤ i.val ∧ i.val < 12 + (kw + 1 + 1) + (ki + 1 + 1) :=
-  ⟨fun ⟨j, hj⟩ => by have := congrArg Fin.val hj; grind,
+  ⟨fun ⟨j, hj⟩ => by
+      have := congrArg Fin.val hj
+      grind,
    fun ⟨_, _⟩ => ⟨⟨i.val - (12 + (kw + 1 + 1)), by omega⟩, Fin.ext (by simp; omega)⟩⟩
 
 /-- Membership characterization for the OR-child-query block. -/
-@[scoped grind =, replay_simps] theorem mem_range_replayOrQuery_iff {kw ki ko : ℕ}
+theorem mem_range_replayOrQuery_iff {kw ki ko : ℕ}
     {i : Fin (replayWorkTapes kw ki ko)} :
     i ∈ Set.range (replayOrQuery kw ki ko) ↔ 12 + (kw + 1 + 1) + (ki + 1 + 1) ≤ i.val :=
-  ⟨fun ⟨j, hj⟩ => by have := congrArg Fin.val hj; grind,
-   fun _ => ⟨⟨i.val - (12 + (kw + 1 + 1) + (ki + 1 + 1)), by
-     have := i.isLt; unfold replayWorkTapes at this; omega⟩, Fin.ext (by simp; omega)⟩⟩
+  ⟨fun ⟨j, hj⟩ => by
+      have := congrArg Fin.val hj
+      grind,
+   fun _ =>
+     ⟨⟨i.val - (12 + (kw + 1 + 1) + (ki + 1 + 1)), by
+        have := i.isLt
+        unfold replayWorkTapes at this
+        omega⟩,
+      Fin.ext (by simp; omega)⟩⟩
 
 /-- The concrete tape layout of the compiled replay machine. -/
 @[expose] def compiledReplayLayout (kw ki ko : ℕ) :
@@ -389,37 +393,37 @@ abbrev replayWorkTapes (kw ki ko : ℕ) : ℕ :=
       true_and, decide_eq_true_eq, Fin.ext_iff, replayRegister_val]; omega
 
 /-- The frame register of `compiledReplayLayout` is register `0`. -/
-@[simp, scoped grind =, replay_simps] theorem compiledReplayLayout_gate_frame (kw ki ko : ℕ) :
+@[simp, scoped grind =] theorem compiledReplayLayout_gate_frame (kw ki ko : ℕ) :
     (compiledReplayLayout kw ki ko).gate.frame = replayRegister kw ki ko 0 := rfl
 
 /-- The guess register of `compiledReplayLayout` is register `1`. -/
-@[simp, scoped grind =, replay_simps] theorem compiledReplayLayout_gate_guess (kw ki ko : ℕ) :
+@[simp, scoped grind =] theorem compiledReplayLayout_gate_guess (kw ki ko : ℕ) :
     (compiledReplayLayout kw ki ko).gate.guess = replayRegister kw ki ko 1 := rfl
 
 /-- The status register of `compiledReplayLayout` is register `2`. -/
-@[simp, scoped grind =, replay_simps] theorem compiledReplayLayout_gate_status (kw ki ko : ℕ) :
+@[simp, scoped grind =] theorem compiledReplayLayout_gate_status (kw ki ko : ℕ) :
     (compiledReplayLayout kw ki ko).gate.status = replayRegister kw ki ko 2 := rfl
 
 /-- The left child tape of `compiledReplayLayout` is the OR query's output tape. -/
-@[simp, scoped grind =, replay_simps] theorem compiledReplayLayout_gate_left (kw ki ko : ℕ) :
+@[simp, scoped grind =] theorem compiledReplayLayout_gate_left (kw ki ko : ℕ) :
     (compiledReplayLayout kw ki ko).gate.left = replayOrQuery kw ki ko (Fin.last ko).castSucc := rfl
 
 /-- The right child tape of `compiledReplayLayout` is register `10`. -/
-@[simp, scoped grind =, replay_simps] theorem compiledReplayLayout_gate_right (kw ki ko : ℕ) :
+@[simp, scoped grind =] theorem compiledReplayLayout_gate_right (kw ki ko : ℕ) :
     (compiledReplayLayout kw ki ko).gate.right = replayRegister kw ki ko 10 := rfl
 
 /-- The tag-bit tapes of `compiledReplayLayout` are registers `7, 8, 9`. -/
-@[simp, scoped grind =, replay_simps] theorem compiledReplayLayout_gate_tagBits (kw ki ko : ℕ)
+@[simp, scoped grind =] theorem compiledReplayLayout_gate_tagBits (kw ki ko : ℕ)
     (i : Fin 3) :
     (compiledReplayLayout kw ki ko).gate.tagBits i =
       replayRegister kw ki ko ((Fin.natAdd 7 i).castAdd 2) := rfl
 
 /-- The weight register of `compiledReplayLayout` is register `3`. -/
-@[simp, scoped grind =, replay_simps] theorem compiledReplayLayout_weight (kw ki ko : ℕ) :
+@[simp, scoped grind =] theorem compiledReplayLayout_weight (kw ki ko : ℕ) :
     (compiledReplayLayout kw ki ko).weight = replayRegister kw ki ko 3 := rfl
 
 /-- Scratch membership in `compiledReplayLayout` is equivalent to `4 ≤ i.val`. -/
-@[simp, scoped grind =, replay_simps] theorem mem_compiledReplayLayout_scratch_iff {kw ki ko : ℕ}
+@[simp] theorem mem_compiledReplayLayout_scratch_iff {kw ki ko : ℕ}
     (i : Fin (replayWorkTapes kw ki ko)) :
     i ∈ (compiledReplayLayout kw ki ko).scratch ↔ 4 ≤ i.val := by simp [compiledReplayLayout]
 
@@ -434,8 +438,8 @@ abbrev replayWorkTapes (kw ki ko : ℕ) : ℕ :=
 /-- Every tape origin in `compiledReplayLayout` has absolute value at most `1`. -/
 theorem compiledReplayLayout_origin_le (kw ki ko : ℕ) (i : Fin (replayWorkTapes kw ki ko)) :
     |(compiledReplayLayout kw ki ko).origin i| ≤ 1 := by
-  rw [compiledReplayLayout_origin_apply]; split <;> decide
-scoped grind_pattern compiledReplayLayout_origin_le => (compiledReplayLayout kw ki ko).origin i
+  rw [compiledReplayLayout_origin_apply]
+  split <;> decide
 
 /-- Any ready configuration in `compiledReplayLayout` has every work head within radius `1`. -/
 theorem compiledReplayLayout_ready_head_bound {kw ki ko count : ℕ} {State : Type}
@@ -477,38 +481,38 @@ theorem compiledReplayLayout_ready_head_bound {kw ki ko count : ℕ} {State : Ty
    by intro i j h; fin_cases i <;> fin_cases j <;> simp [Fin.ext_iff] at h ⊢ <;> omega⟩
 
 /-- Slot evaluation for `replayWeightInput`. -/
-@[simp, replay_simps] theorem replayWeightInput_apply (kw ki ko : ℕ) (j : Fin 4) :
+@[simp] theorem replayWeightInput_apply (kw ki ko : ℕ) (j : Fin 4) :
     replayWeightInput kw ki ko j =
       ![replayWeightQuery kw ki ko (Fin.last (kw + 1)), replayRegister kw ki ko 0,
         replayRegister kw ki ko 4, replayRegister kw ki ko 3] j := rfl
 
 /-- Slot evaluation for `replayWeightOutput`. -/
-@[simp, replay_simps] theorem replayWeightOutput_apply (kw ki ko : ℕ) (j : Fin 3) :
+@[simp] theorem replayWeightOutput_apply (kw ki ko : ℕ) (j : Fin 3) :
     replayWeightOutput kw ki ko j =
       ![replayRegister kw ki ko 3, replayWeightQuery kw ki ko (Fin.last kw).castSucc,
         replayRegister kw ki ko 4] j := rfl
 
 /-- Slot evaluation for `replayKindInput`. -/
-@[simp, replay_simps] theorem replayKindInput_apply (kw ki ko : ℕ) (j : Fin 3) :
+@[simp] theorem replayKindInput_apply (kw ki ko : ℕ) (j : Fin 3) :
     replayKindInput kw ki ko j =
       ![replayKindQuery kw ki ko (Fin.last (ki + 1)), replayRegister kw ki ko 0,
         replayRegister kw ki ko 5] j := rfl
 
 /-- Slot evaluation for `replayKindOutput`. -/
-@[simp, replay_simps] theorem replayKindOutput_apply (kw ki ko : ℕ) (j : Fin 7) :
+@[simp] theorem replayKindOutput_apply (kw ki ko : ℕ) (j : Fin 7) :
     replayKindOutput kw ki ko j =
       ![replayRegister kw ki ko 7, replayRegister kw ki ko 8, replayRegister kw ki ko 9,
         replayOrQuery kw ki ko (Fin.last ko).castSucc, replayRegister kw ki ko 10,
         replayKindQuery kw ki ko (Fin.last ki).castSucc, replayRegister kw ki ko 11] j := rfl
 
 /-- Slot evaluation for `replayOrInput`. -/
-@[simp, replay_simps] theorem replayOrInput_apply (kw ki ko : ℕ) (j : Fin 4) :
+@[simp] theorem replayOrInput_apply (kw ki ko : ℕ) (j : Fin 4) :
     replayOrInput kw ki ko j =
       ![replayOrQuery kw ki ko (Fin.last (ko + 1)), replayRegister kw ki ko 0,
         replayRegister kw ki ko 6, replayRegister kw ki ko 1] j := rfl
 
 /-- Membership characterization for `replayWeightInput`. -/
-@[scoped grind =, replay_simps] theorem mem_range_replayWeightInput_iff {kw ki ko : ℕ}
+theorem mem_range_replayWeightInput_iff {kw ki ko : ℕ}
     {i : Fin (replayWorkTapes kw ki ko)} :
     i ∈ Set.range (replayWeightInput kw ki ko) ↔
       i.val = 0 ∨ i.val = 3 ∨ i.val = 4 ∨ i.val = 12 + (kw + 1) :=
@@ -518,7 +522,7 @@ theorem compiledReplayLayout_ready_head_bound {kw ki ko count : ℕ} {State : Ty
       ⟨2, Fin.ext (by simp [h])⟩, ⟨0, Fin.ext (by simp [h])⟩]⟩
 
 /-- Membership characterization for `replayKindOutput`. -/
-@[scoped grind =, replay_simps] theorem mem_range_replayKindOutput_iff {kw ki ko : ℕ}
+theorem mem_range_replayKindOutput_iff {kw ki ko : ℕ}
     {i : Fin (replayWorkTapes kw ki ko)} :
     i ∈ Set.range (replayKindOutput kw ki ko) ↔
       (7 ≤ i.val ∧ i.val < 12) ∨ i.val = 12 + (kw + 1 + 1) + ki ∨
@@ -533,7 +537,7 @@ theorem compiledReplayLayout_ready_head_bound {kw ki ko count : ℕ} {State : Ty
     · exact ⟨3, Fin.ext (by simp [h])⟩⟩
 
 /-- Membership characterization for `replayOrInput`. -/
-@[scoped grind =, replay_simps] theorem mem_range_replayOrInput_iff {kw ki ko : ℕ}
+theorem mem_range_replayOrInput_iff {kw ki ko : ℕ}
     {i : Fin (replayWorkTapes kw ki ko)} :
     i ∈ Set.range (replayOrInput kw ki ko) ↔
       i.val = 0 ∨ i.val = 1 ∨ i.val = 6 ∨ i.val = 12 + (kw + 1 + 1) + (ki + 1 + 1) + (ko + 1) :=

@@ -11,13 +11,9 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTre
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeReplay.Layout
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeReplay.Loop
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.WeightGenerator
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.CompilerParametersSpace
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Data.Nat.Log
-import Mathlib.Data.Nat.Size
 
 /-!
 # Native proof-tree replay for semi-unbounded circuits

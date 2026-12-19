@@ -13,9 +13,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeRe
 # Native replay loop, trace correspondence, and root startup composition
 
 Wraps `compiledReplayVisit` in `repeatWhile (replayLoopGuard _)`, relates successful native
-occurrence traces to online proof-tree transcripts via `NativeReplayTrace`, proves
-`compiledReplayLoop_correct`, and composes the loop with `startReplayStack` in
-`startReplayStack_seq_correct`.
+occurrence traces to online proof-tree transcripts, proves `compiledReplayLoop_correct`, and
+composes the loop with `startReplayStack` in `startReplayStack_seq_correct`.
 -/
 
 public section
@@ -37,7 +36,7 @@ def replayLoopGuard (tapes : GateVisitTapes k) (_ : Option Bool)
 
 /-- The loop guard accepts precisely when the status tape holds `some true` and the stack is
 nonempty. -/
-theorem replayLoopGuard_test_eq_true {State : Type} (tapes : GateVisitTapes k)
+private theorem replayLoopGuard_test_eq_true {State : Type} (tapes : GateVisitTapes k)
     (cfg : AuxPDA.Cfg k Bool Bool State input) :
     Loop.test (replayLoopGuard tapes) cfg = true ↔
       cfg.tapes.workTapeSymbols tapes.status = some true ∧ cfg.stack ≠ [] := by
@@ -54,8 +53,8 @@ variable {State : Type} (body : CountingAuxPDA k Bool Bool State) (tapes : GateV
 include hready in
 /-- A replay loop with a verified per-visit clock is bounded by the total unfolding bound of its
 initial pending stack. -/
-theorem replayLoop_haltsWithin (C : LayeredSemiUnboundedCircuit (Fin N)) [DecidableRel C.orChild]
-    (visitClock : ℕ)
+private theorem replayLoop_haltsWithin (C : LayeredSemiUnboundedCircuit (Fin N))
+    [DecidableRel C.orChild] (visitClock : ℕ)
     (hbody : ∀ cfg g pending, ready cfg (g :: pending) →
       body.HaltsWithin visitClock (Loop.enter body cfg))
     (hvisit : ∀ cfg g pending, ready cfg (g :: pending) → ∀ indices out,
@@ -87,7 +86,9 @@ theorem replayLoop_haltsWithin (C : LayeredSemiUnboundedCircuit (Fin N)) [Decida
       | g :: rest => ⟨g, rest, h ▸ hv⟩
   rw [← hrank cfg pending hcfg]
   exact Loop.haltsWithin_of_rank body (replayLoopGuard tapes) valid rank visitClock
-    (fun c hc ht => let ⟨g, rest, hr⟩ := hnonempty c hc ht; hbody c g rest hr)
+    (fun c hc ht =>
+      let ⟨g, rest, hr⟩ := hnonempty c hc ht
+      hbody c g rest hr)
     (fun c hc ht indices out hrun hout =>
       let ⟨g, rest, hr⟩ := hnonempty c hc ht
       (hrank c (g :: rest) hr).symm ▸ (hvisit c g rest hr indices out hrun hout).elim
@@ -99,7 +100,7 @@ theorem replayLoop_haltsWithin (C : LayeredSemiUnboundedCircuit (Fin N)) [Decida
 
 include hready in
 /-- A common symmetric work-head bound for the visits bounds the space of the whole replay. -/
-theorem replayLoop_space_le (radius : ℕ)
+private theorem replayLoop_space_le (radius : ℕ)
     (hentry : ∀ cfg pending, ready cfg pending → ∀ i, |cfg.tapes.workTapePos i| ≤ (radius : ℤ))
     (hprefix : ∀ cfg g pending, ready cfg (g :: pending) →
       HeadBound body (Loop.enter body cfg) radius)
@@ -121,7 +122,8 @@ theorem replayLoop_space_le (radius : ℕ)
       | [] => (hstack (hready c [] hr).1).elim | g :: rest => ⟨g, rest, hr⟩)
       (fun ⟨hreject, _⟩ => (hreject hflag).elim)
   have hcard : (Finset.Icc (-(radius : ℤ)) (radius : ℤ)).card = 2 * radius + 1 := by
-    rw [Int.card_Icc]; omega
+    rw [Int.card_Icc]
+    omega
   simpa [cells, hcard, Nat.mul_comm] using Loop.space_le_of_invariant body (replayLoopGuard tapes)
     valid cells
     (fun c hv i => Finset.mem_Icc.mpr (abs_le.mp
@@ -188,7 +190,8 @@ private theorem NativeReplayTrace.of_online {cfg pending visits fuel weight tota
   induction fuel generalizing cfg pending visits weight with
   | zero =>
     cases pending <;> cases visits <;> simp only [replayOnlineFrom, Option.some.injEq,
-      reduceCtorEq] at htrace; exact ⟨[0], cfg, htrace ▸ .done hcfg⟩
+      reduceCtorEq] at htrace
+    exact ⟨[0], cfg, htrace ▸ .done hcfg⟩
   | succ fuel ih =>
     cases pending with
     | nil =>
@@ -241,11 +244,15 @@ private theorem NativeReplayTrace.of_success {cfg pending weight indices out}
         obtain ⟨_, he⟩ := (Loop.runBranch_eq_some_iff_of_test_false body (replayLoopGuard tapes)
           mid out hh after (Bool.eq_false_iff.mpr fun ht =>
             hbad ((replayLoopGuard_test_eq_true tapes mid).mp ht).1)).mp hrest
-        rw [he] at hflag; exact hbad hflag
+        rw [he] at hflag
+        exact hbad hflag
       obtain ⟨choice, next, hstep, hnext⟩ := hsound cfg g pending weight hcfg before mid
         hfirst hhalt hm
       obtain ⟨visits, final, total, htail, he⟩ := ih after.length
-        (by simp only [List.length_cons, List.length_append] at hn; omega) hnext hrest rfl
+        (by
+          simp only [List.length_cons, List.length_append] at hn
+          omega)
+        hnext hrest rfl
       exact ⟨choice :: visits, final, total, .visit hcfg hstep hfirst hhalt htail, he⟩
 
 private theorem NativeReplayTrace.online {cfg pending weight visits indices final total}
@@ -271,7 +278,9 @@ private theorem NativeReplayTrace.trace_eq
       (h : NativeReplayTrace body C w ready cfg pending weight visits indices final total) :
       ready cfg pending weight := by cases h <;> assumption
   induction h generalizing other final' total' with
-  | done => cases h'; rfl
+  | done =>
+    cases h'
+    rfl
   | @visit cfg mid _ g pending next weight _ choice _ before _ hc hs hr hh tail ih =>
     cases h' with
     | @visit _ mid' _ _ _ next' _ _ _ _ before' _ _ hs' hr' hh' tail' =>
@@ -303,7 +312,8 @@ private theorem replayLoop_reports_iff_and_unique
       NativeReplayTrace body C w ready cfg pending weight visits indices final target ∧
       M.runBranch (Loop.check cfg) indices = some (Loop.finish final) ∧ ready final [] target :=
     let ⟨indices, final, htr⟩ := NativeReplayTrace.of_online hvisit hcfg hv
-    let ⟨hr, hf⟩ := htr.runBranch hready; ⟨indices, final, htr, hr, hf⟩
+    let ⟨hr, hf⟩ := htr.runBranch hready
+    ⟨indices, final, htr, hr, hf⟩
   have hto indices out (hr : M.runBranch (Loop.check cfg) indices = some out) (hh : out.Halted)
       (hf : out.tapes.workTapeSymbols tapes.status = some true) (ht : readTotal out = target) :
       ∃ visits final,
@@ -312,7 +322,8 @@ private theorem replayLoop_reports_iff_and_unique
     obtain ⟨visits, final, total, htr, he⟩ :=
       NativeReplayTrace.of_success hready hsound hcfg hr hh hf
     have hw := hread final total (htr.runBranch hready).2
-    rw [he, ht] at hw; exact ⟨visits, final, hw ▸ htr, hw ▸ htr.online le_rfl⟩
+    rw [he, ht] at hw
+    exact ⟨visits, final, hw ▸ htr, hw ▸ htr.online le_rfl⟩
   exact ⟨⟨fun ⟨visits, hv⟩ => let ⟨indices, final, _, hr, hf⟩ := hof visits hv
       ⟨indices, Loop.finish final, hr, rfl, (hready final [] target hf).2, hread final target hf⟩,
     fun ⟨indices, out, hr, hh, hf, ht⟩ => let ⟨visits, _, _, hv⟩ := hto indices out hr hh hf ht
@@ -384,11 +395,15 @@ theorem compiledReplayLoop_correct {kw ki ko count : ℕ} {Qw Qi Qo : Type}
   have hready c p n (h : ready c p n) := And.intro h.1.stack_eq h.1.success
   have hread c n (h : ready c [] n) : replayReadTotal layout width (Loop.finish c) = n :=
     replayReadTotal_of_weightWord layout width (Loop.finish c) ⟨seed, n⟩ h.1.weight_word
-      (hwidth n (by have := h.2; omega))
+      (hwidth n (by
+        have := h.2
+        omega))
   have hvisit c g p n (h : ready c (g :: p) n) :
       body.HaltsWithin visitClock (Loop.enter body c) ∧ HeadBound body (Loop.enter body c) radius ∧
       ReplayVisitCorrect layout body (Loop.enter body c) C g p ⟨seed, n + w g⟩ := by
-    have hn : n ≤ potential := by have := h.2; omega
+    have hn : n ≤ potential := by
+      have := h.2
+      omega
     have hw : n + w g ≤ potential := by
       have := Nat.mul_le_mul_right weightBound (C.pendingVisitBound_pos_cons g p)
       have := hweightBound g
@@ -422,7 +437,8 @@ theorem compiledReplayLoop_correct {kw ki ko count : ℕ} {Qw Qi Qo : Type}
         ∃ choice next, replayGate (C.kind g) (fun c => decide (C.orChild g c)) choice p =
           some next ∧ ∃ n, ready out next n :=
     if hf : out.tapes.workTapeSymbols layout.gate.status = some true then
-      let ⟨n, hn⟩ := h; let ⟨choice, next, hs, hv⟩ := hsound c g p n hn indices out hr hh hf
+      let ⟨n, hn⟩ := h
+      let ⟨choice, next, hs, hv⟩ := hsound c g p n hn indices out hr hh hf
       Or.inr ⟨choice, next, hs, n + w g, hv⟩
     else Or.inl hf
   have hrep target := replayLoop_reports_iff_and_unique (tapes := layout.gate)
@@ -544,8 +560,11 @@ theorem replayReports_transfer_prefix {P Q : ℕ → List ℕ → Prop} {before 
     (∀ target, (∃ indices, Q target indices) ↔ ∃ indices, P target indices) ∧
       (∀ target, (∃! indices, Q target indices) → ∃! indices, P target indices) := by
   refine ⟨fun target => ⟨fun ⟨i, hi⟩ => ⟨before ++ i, (h target _).mpr ⟨i, rfl, hi⟩⟩,
-      fun ⟨i, hi⟩ => let ⟨r, _, hr⟩ := (h target i).mp hi; ⟨r, hr⟩⟩,
+      fun ⟨i, hi⟩ =>
+        let ⟨r, _, hr⟩ := (h target i).mp hi
+        ⟨r, hr⟩⟩,
     fun target ⟨i, hi, hu⟩ => ⟨before ++ i, (h target _).mpr ⟨i, rfl, hi⟩, fun other ho =>
-      let ⟨r, he, hr⟩ := (h target other).mp ho; he ▸ congrArg (before ++ ·) (hu r hr)⟩⟩
+      let ⟨r, he, hr⟩ := (h target other).mp ho
+      he ▸ congrArg (before ++ ·) (hu r hr)⟩⟩
 
 end Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit

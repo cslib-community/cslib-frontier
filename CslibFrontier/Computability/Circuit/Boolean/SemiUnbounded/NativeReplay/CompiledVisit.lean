@@ -32,19 +32,19 @@ variable {N k : ℕ} {input : List Bool}
 /-! ### Compiled visit machine and buffered callbacks -/
 
 /-- Weight-advance callback bound to the compiled workspace embeddings. -/
-noncomputable abbrev compiledReplayWeightAdvance {kw : ℕ} (ki ko : ℕ) {Q : Type}
+private noncomputable abbrev compiledReplayWeightAdvance {kw : ℕ} (ki ko : ℕ) {Q : Type}
     (tm : MultiTapeTM (kw + 1) Bool Q) :=
   advanceNativeReplayWeight tm (replayWeightQuery kw ki ko)
     (replayWeightInput kw ki ko) (replayWeightOutput kw ki ko)
 
 /-- Gate-kind inspection callback bound to the compiled workspace embeddings. -/
-noncomputable abbrev compiledReplayInspection {ki : ℕ} (kw ko : ℕ) {Q : Type}
+private noncomputable abbrev compiledReplayInspection {ki : ℕ} (kw ko : ℕ) {Q : Type}
     (tm : MultiTapeTM (ki + 1) Bool Q) :=
   inspectGateAnswer tm (replayKindQuery kw ki ko)
     (replayKindInput kw ki ko) (replayKindOutput kw ki ko)
 
 /-- Packed OR-child check bound to the compiled workspace embeddings. -/
-noncomputable abbrev compiledReplayOrCheck {ko : ℕ} (kw ki : ℕ) {Q : Type}
+private noncomputable abbrev compiledReplayOrCheck {ko : ℕ} (kw ki : ℕ) {Q : Type}
     (tm : MultiTapeTM (ko + 1) Bool Q) :=
   packedOrCheck tm (replayOrQuery kw ki ko) (replayOrInput kw ki ko)
 
@@ -110,7 +110,8 @@ theorem exists_replayBufferedQuery_of_budget {R A B : Type}
     (fun p : R × A => (encR p.1).length ≤ widthFactor * ((encA p.2).length.log2 + 1))
     (widthFactor + 1) (hf hctx (budget_ofInput hs hctx hlog) (.trans ⟨r, fun p => hr p.2⟩ hlog)
       (budget_ofInput ht hctx hlog)) hctx fun p hp => by
-        rw [Nat.add_mul, Nat.one_mul]; exact Nat.add_le_add_right hp _
+        rw [Nat.add_mul, Nat.one_mul]
+        exact Nat.add_le_add_right hp _
   refine ⟨k, Q, hQ, tm, B, d, W, fun reg a hreq => ⟨fun layout tapes heads stack => ?_⟩⟩
   obtain ⟨t', ht', h⟩ := hRun (reg, a) hreq
   obtain ⟨hs', hres⟩ := h layout tapes heads
@@ -222,7 +223,8 @@ private theorem visitBounds_le {width : ℕ} (g : Fin count) (kind : GateKind (F
   let scratch := (compiledReplayLayout kw ki ko).scratch.length
   let span := digits + width + 1
   have he : overhead = 350 * span + scratch * (75 * span) + tapes * (3 * span) := by
-    change (350 + scratch * 75 + tapes * 3) * span = _; simp only [Nat.add_mul, Nat.mul_assoc]
+    change (350 + scratch * 75 + tapes * 3) * span = _
+    simp only [Nat.add_mul, Nat.mul_assoc]
   have hgate : gate.length = digits := length_finWord g
   have hframe : (delimit gate).length = 2 * digits + 1 := by enc_len [hgate]
   have hpair :
@@ -230,9 +232,14 @@ private theorem visitBounds_le {width : ℕ} (g : Fin count) (kind : GateKind (F
     enc_len [hgate]
   have hanswer : (encGateKind encBits answer).length ≤ 3 * digits + 4 := by
     cases kind with
-    | leaf _ | or => change 2 ≤ _; omega
+    | leaf _ | or =>
+      change 2 ≤ _
+      omega
     | and xs => cases xs with
-      | unary c => change (finWord c).reverse.length + 3 ≤ _; simp [digits]; omega
+      | unary c =>
+        change (finWord c).reverse.length + 3 ≤ _
+        simp [digits]
+        omega
       | binary l r =>
         change (encProd encBits encBits ((finWord l).reverse, (finWord r).reverse)).length + 3 ≤ _
         enc_len [List.length_reverse, length_finWord]
@@ -267,8 +274,10 @@ private theorem visitBounds_le {width : ℕ} (g : Fin count) (kind : GateKind (F
   have htapes : 3 * tapes ≤ tapes * (3 * span) := by
     simpa only [Nat.mul_comm 3 tapes] using
       Nat.mul_le_mul_left tapes (show 3 ≤ 3 * span by dsimp only [span]; omega)
-  rw [he]; constructor <;> (
-    dsimp only [VisitBounds.clock, VisitBounds.radius, b, visitBounds, span, digits] at *; omega)
+  rw [he]
+  constructor <;> (
+    dsimp only [VisitBounds.clock, VisitBounds.radius, b, visitBounds, span, digits] at *
+    omega)
 
 private noncomputable abbrev PreMach {Qw Qi : Type} (weightTM : MultiTapeTM (kw + 1) Bool Qw)
     (kindTM : MultiTapeTM (ki + 1) Bool Qi) :=
@@ -287,12 +296,15 @@ private theorem replayVisitWasOr_of_tags {S T : Type} {layout : ReplayVisitLayou
     Dispatch.selected (replayVisitWasOr layout) d = match tag with | .or => true | _ => false := by
   have ht i : d.tapes.workTapeSymbols (layout.gate.tagBits i) =
       c.tapes.workTapeSymbols (layout.gate.tagBits i) := by
-    change d.tapes.workTapes _ (d.tapes.workTapePos _) = _; rw [(h i).1, (h i).2]; rfl
+    change d.tapes.workTapes _ (d.tapes.workTapePos _) = _
+    rw [(h i).1, (h i).2]
+    rfl
   have he : gateVisitKind layout.gate d.tapes.inputSymbol d.tapes.workTapeSymbols d.topSym = tag :=
     by simpa only [gateVisitKind, ht 0, ht 1, ht 2] using htag
   change (match gateVisitKind layout.gate d.tapes.inputSymbol d.tapes.workTapeSymbols d.topSym with
     | .or => true | _ => false) = _
-  rw [he]; cases tag <;> rfl
+  rw [he]
+  cases tag <;> rfl
 
 variable {Qw Qi Qo : Type}
   {weightTM : MultiTapeTM (kw + 1) Bool Qw} {kindTM : MultiTapeTM (ki + 1) Bool Qi}
@@ -373,7 +385,10 @@ private theorem compiledReplayVisit_weight_part
     advanceNativeReplayWeight_runBranch (input := input) weightTM query registers copy
       (by simp [registers, query])
       (fun i => by
-        have := i.isLt; simp only [registers, query, replay_simps, Fin.val_castSucc]; omega)
+        have := i.isLt
+        simp only [registers, query, mem_range_replayWeightInput_iff, replayWeightQuery_val,
+          Fin.val_castSucc]
+        omega)
       (by simp [copy, registers]) (by simp [copy, query]) (by simp [copy, registers]) gate oldWord
       newWord popped (fun i => (hbg i).1) (fun i => (hbg i).2) hraw
       (compiledReplayLayout_ready_head_bound (c := cfg) ready) hquery
@@ -388,9 +403,18 @@ private theorem compiledReplayVisit_weight_part
       tapes heads hr
     ⟨by rw [Function.update_of_ne hnc, embed_workTapes_of_notMem_range _ _ _ _ hq,
           hd.1, hret _ fun he => hr ⟨1, he.symm⟩],
-     by rw [Function.update_of_ne hnc, embed_workTapePos_of_notMem_range _ _ _ _ hq, hd.2]; rfl⟩
-  have hst := hkeep layout.gate.status (by simp only [layout, registers, replay_simps]; omega)
-    (by simp only [layout, query, replay_simps]; omega)
+     by
+       rw [Function.update_of_ne hnc, embed_workTapePos_of_notMem_range _ _ _ _ hq, hd.2]
+       rfl⟩
+  have hst := hkeep layout.gate.status
+    (by
+      simp only [layout, registers, mem_range_replayWeightInput_iff,
+        compiledReplayLayout_gate_status, replayRegister_val]
+      omega)
+    (by
+      simp only [layout, query, mem_range_replayWeightQuery_iff,
+        compiledReplayLayout_gate_status, replayRegister_val]
+      omega)
   have hreplyScratch := replayScratchWithin_packedQueryReply (input := input) (Q := Qw) layout query
     registers (by simp [registers, query]) (by simp [layout, query]; grind)
     (fun j => by simp [layout, query]; grind) layout.frame_notMem_scratch
@@ -404,9 +428,12 @@ private theorem compiledReplayVisit_weight_part
     ⟨(hwClock.length_le hw).trans (by
       dsimp only [gate, oldWord, newWord, wPrepSteps, wInstSteps]; omega), hw, rfl⟩,
     hwork,
-    ⟨rfl, by change Function.update done.workTapes (copy 0) (tapeOfList newWord) layout.gate.status
-               (Function.update done.workTapePos (copy 0) 0 layout.gate.status) = _
-             rw [hst.1, hst.2]; exact ready.success, rfl, rfl, ⟨gate, length_finWord g, hg⟩, hp,
+    ⟨rfl, by
+        change Function.update done.workTapes (copy 0) (tapeOfList newWord) layout.gate.status
+          (Function.update done.workTapePos (copy 0) 0 layout.gate.status) = _
+        rw [hst.1, hst.2]
+        exact ready.success,
+      rfl, rfl, ⟨gate, length_finWord g, hg⟩, hp,
       show Function.update done.workTapes (copy 0) (tapeOfList newWord) (copy 0) = _ from
         Function.update_self (copy 0) _ _,
       show Function.update done.workTapePos (copy 0) 0 (copy 0) = 0 from
@@ -416,7 +443,8 @@ private theorem compiledReplayVisit_weight_part
         ((show copy 0 = layout.weight from rfl) ▸ he ▸ hi)
       change ReplayScratchWord (Function.update done.workTapes (copy 0) _ i)
         (Function.update done.workTapePos (copy 0) 0 i) (layout.origin i) scratchWidth
-      rw [Function.update_of_ne hcopy, Function.update_of_ne hcopy]; exact hreplyScratch i hi,
+      rw [Function.update_of_ne hcopy, Function.update_of_ne hcopy]
+      exact hreplyScratch i hi,
     hg, hkeep⟩⟩
 
 private theorem inspection_framing_setup
@@ -443,8 +471,8 @@ private theorem inspection_framing_setup
       (hfar : i.val < 12 ∨ 12 + (kw + 1 + 1) ≤ i.val) (z : ℤ) (hz : layout.origin i = z) :
       tapes i = (fun _ => none) ∧ heads i = z :=
     let hm := (mem_compiledReplayLayout_scratch_iff i).mpr (by omega)
-    let ⟨ht, hp⟩ := w.keep i (by simp only [replay_simps]; omega)
-      (by simp only [replay_simps]; omega)
+    let ⟨ht, hp⟩ := w.keep i (by simp only [mem_range_replayWeightInput_iff]; omega)
+      (by simp only [mem_range_replayWeightQuery_iff]; omega)
     ⟨ht.trans (ready.scratch_blank i hm), (hp.trans (ready.scratch_pos i hm)).trans hz⟩
   have hpre := hclean (framing 0) (by simp [framing]; omega) (Or.inr (by simp [framing])) 1
     (by simp [layout, framing]; grind)
@@ -463,7 +491,8 @@ private theorem inspection_framing_setup
       (Cfg.ext rfl w.live.input_pos.symm rfl rfl w.live.output_nil.symm),
     fun i hq => by
       by_cases hi : i ∈ Set.range framing
-      · obtain ⟨j, rfl⟩ := hi; fin_cases j
+      · obtain ⟨j, rfl⟩ := hi
+        fin_cases j
         exacts [(hq ⟨Fin.last (ki + 1), by simp [framing, query]⟩).elim,
           by simpa [prepared, Cfg.shift, wordsCfgAt] using And.intro hfr.1.symm hfr.2.symm,
           by simpa [prepared, Cfg.shift, wordsCfgAt] using And.intro hsw.1.symm hsw.2.symm]
@@ -528,13 +557,14 @@ private theorem replayScratchWithin_decodedAnswer {S : Type} (kind : GateKind (L
         cases gateAnswerPartAt ⟨j.val, hj⟩ with
         | inl i =>
           have : (gateAnswerWord (.inl i) kind).length ≤ 1 := by
-            simp only [gateAnswerWord]; cases (encGateKind encBits kind)[i.val]? <;> simp
+            simp only [gateAnswerWord]
+            cases (encGateKind encBits kind)[i.val]? <;> simp
           dsimp only [gateAnsWidth]; omega
         | inr left => cases left <;> dsimp only [gateAnsWidth] <;> omega
       · rw [decodedGateAnswerWords_of_outside (Function.Embedding.refl (Fin 7)) kind _
           (fun i he => hj (show j.val < 5 from (congrArg Fin.val he).symm ▸ i.isLt))]
-        simp only [Function.update_apply]; split_ifs <;> simp only [List.length_nil, gateAnsWidth]
-          <;> omega
+        simp only [Function.update_apply]
+        split_ifs <;> simp only [List.length_nil, gateAnsWidth] <;> omega
     rw [embed_workTapes_embed, embed_workTapePos_embed, hdecOrig]
     simpa only [wordsCfgAt, sub_zero] using replayScratchWord_atOrigin (origin := 0) _
       (hlen.trans hcap)
@@ -566,7 +596,8 @@ private theorem compiledReplayVisit_inspect (kind : GateKind (List Bool))
   have hdecClean (j : Fin 7) (hj : j ≠ 5) :
       buffered.workTapes (decoder j) = (fun _ => none) ∧ buffered.workTapePos (decoder j) = 0 :=
     have hq : decoder j ∉ Set.range query := by
-      dsimp only [query]; rw [mem_range_replayKindQuery_iff]
+      dsimp only [query]
+      rw [mem_range_replayKindQuery_iff]
       fin_cases j <;> simp [decoder] at hj ⊢ <;> omega
     let ⟨ht, hp⟩ := hprepKeep (decoder j) hq
     ⟨(embed_workTapes_of_notMem_range _ _ _ _ hq).trans (ht.trans (hdecBase j hj).1),
@@ -575,7 +606,8 @@ private theorem compiledReplayVisit_inspect (kind : GateKind (List Bool))
     inspectGateAnswer_runBranch (input := input) kindTM query framing decoder layout.gate
       (by simp [framing, query])
       (fun i ⟨j, hj⟩ => by
-        have := i.isLt; fin_cases j <;> simp [framing, query, Fin.ext_iff] at hj <;> omega)
+        have := i.isLt
+        fin_cases j <;> simp [framing, query, Fin.ext_iff] at hj <;> omega)
       (by simp [decoder, query]) (replayKindOutput_tagBits kw ki ko)
       (by simp [layout, decoder]) (by simp [layout, decoder]) word kind w.after
       (fun i => (hqClean i).1) (fun i => (hqClean i).2) hraw
@@ -592,8 +624,8 @@ private theorem compiledReplayVisit_inspect (kind : GateKind (List Bool))
     rw [embed_workTapes_of_notMem_range _ _ _ _ hdr, embed_workTapePos_of_notMem_range _ _ _ _ hdr]
     simpa [buffered, hqr] using hprepKeep i hqr
   have hpers (i : Fin (replayWorkTapes kw ki ko)) (h : i.val < 4) :=
-    hpres i (by simp only [query, replay_simps]; omega)
-      (by simp only [decoder, replay_simps]; omega)
+    hpres i (by simp only [query, mem_range_replayKindQuery_iff]; omega)
+      (by simp only [decoder, mem_range_replayKindOutput_iff]; omega)
   have hstData := hpers layout.gate.status (by simp [layout])
   have hbufScratch : ReplayScratchWithin layout buffered scratchW :=
     replayScratchWithin_queryReply (Q := Qi) layout query (by simp [layout, query]; grind)
@@ -602,19 +634,21 @@ private theorem compiledReplayVisit_inspect (kind : GateKind (List Bool))
       (by dsimp only [scratchW]; omega) (by dsimp only [scratchW, gateAnsWidth]; omega)
       fun j hj hq => by
         obtain ⟨ht, hp⟩ := hprepKeep j hq
-        rw [ht, hp]; exact (w.scratch j hj).mono (by dsimp only [scratchW, word]; omega)
+        rw [ht, hp]
+        exact (w.scratch j hj).mono (by dsimp only [scratchW, word]; omega)
   have hkeep (i : Fin (replayWorkTapes kw ki ko))
       (hi : i.val = 1 ∨ i.val = 6 ∨ 12 + (kw + 1 + 1) + (ki + 1 + 1) ≤ i.val)
       (hLeft : i ≠ layout.gate.left) :
       decoded.workTapes i = cfg.tapes.workTapes i ∧
         decoded.workTapePos i = cfg.tapes.workTapePos i :=
-    have hq : i ∉ Set.range query := by simp only [query, replay_simps]; omega
+    have hq : i ∉ Set.range query := by simp only [query, mem_range_replayKindQuery_iff]; omega
     have hd : i ∉ Set.range decoder := by
-      simp only [decoder, replay_simps]
+      simp only [decoder, mem_range_replayKindOutput_iff]
       have : i.val ≠ 12 + (kw + 1 + 1) + (ki + 1 + 1) + ko := fun hv =>
         hLeft (Fin.ext (by simp [layout, hv]))
       omega
-    let hw := w.keep i (by simp only [replay_simps]; omega) (by simp only [replay_simps]; omega)
+    let hw := w.keep i (by simp only [mem_range_replayWeightInput_iff]; omega)
+      (by simp only [mem_range_replayWeightQuery_iff]; omega)
     ⟨(hpres i hq hd).1.trans hw.1, (hpres i hq hd).2.trans hw.2⟩
   have hentry : Sequential.left inspect
       (Sequential.start (compiledReplayWeightAdvance ki ko weightTM) w.popped) =
@@ -622,24 +656,32 @@ private theorem compiledReplayVisit_inspect (kind : GateKind (List Bool))
     simp only [PreMach, Sequential.left, Sequential.start, seq_q₀, Cfg.withState, Cfg.mapState,
       Option.elim_some]
   exact ⟨⟨w, w.weightTrace ++ insTrace, _,
-    ⟨by rw [List.length_append]; exact Nat.add_le_add w.weight.1 (hclock.length_le hout),
+    ⟨by
+        rw [List.length_append]
+        exact Nat.add_le_add w.weight.1 (hclock.length_le hout),
       hentry ▸ Sequential.runBranch_append _ inspect w.weight.2.1 w.weight.2.2 hout, rfl⟩,
     hentry ▸ seq_det_headBound _ inspect
       (advanceNativeReplayWeight_actions_length_le_one weightTM _ _ _) w.weight.2.1 w.weight.2.2
       w.headBound hwork (by dsimp only [iRadius]; omega), hkindTag,
     w.live.of_preserve w.live.stack_eq
-      (by change decoded.workTapes layout.gate.status (decoded.workTapePos _) = _
-          rw [hstData.1, hstData.2]; exact w.live.success)
+      (by
+        change decoded.workTapes layout.gate.status (decoded.workTapePos _) = _
+        rw [hstData.1, hstData.2]
+        exact w.live.success)
       rfl rfl (hpers layout.gate.frame (by simp [layout])) (hpers layout.weight (by simp [layout]))
       hstData.2,
     replayScratchWithin_decodedAnswer kind buffered (Nat.le_add_left _ _) hbufScratch,
     (hpers layout.gate.frame (by simp [layout])).1.trans w.frame,
-    ⟨hl, by change decoded.workTapePos layout.gate.left = 0
-            rw [show layout.gate.left = decoder 3 by simp [layout, decoder],
-              embed_workTapePos_embed]; rfl⟩,
-    ⟨hr, by change decoded.workTapePos layout.gate.right = 0
-            rw [show layout.gate.right = decoder 4 by simp [layout, decoder],
-              embed_workTapePos_embed]; rfl⟩, hkeep⟩⟩
+    ⟨hl, by
+        change decoded.workTapePos layout.gate.left = 0
+        rw [show layout.gate.left = decoder 3 by simp [layout, decoder],
+          embed_workTapePos_embed]
+        rfl⟩,
+    ⟨hr, by
+        change decoded.workTapePos layout.gate.right = 0
+        rw [show layout.gate.right = decoder 4 by simp [layout, decoder],
+          embed_workTapePos_embed]
+        rfl⟩, hkeep⟩⟩
 
 /-! ### OR-case and non-OR-case correctness -/
 
@@ -671,12 +713,15 @@ private theorem compiledReplayVisit_or_reset {T : Type}
   let cap := orScratchWidth count width
   have hposKeep i (hi : i ≠ layout.gate.left) : out.tapes.workTapePos i = reply.workTapePos i := by
     rw [ho.heads_eq, orTransferHeads]
-    cases (C.replayOrChild g guess).isSome; exacts [rfl, Function.update_of_ne hi _ _]
+    cases (C.replayOrChild g guess).isSome
+    exacts [rfl, Function.update_of_ne hi _ _]
   have hanswer : answer.length = if child.isSome then count.size + 1 else 0 := by
     cases h : child <;>
       simp [answer, replayOrFrame, show C.replayOrChild g guess = _ from h, hguess]
   have ha : answer.length ≤ cap := by
-    rw [hanswer]; dsimp only [cap, orScratchWidth]; split <;> omega
+    rw [hanswer]
+    dsimp only [cap, orScratchWidth]
+    split <;> omega
   obtain ⟨hpackT, hpackP, _, _, hpackFrameT, hpackFrameP⟩ :=
     packedPrefixQueryReady_registers (input := input) registers (finWord g) guess
       d.inspected.tapes.workTapes d.inspected.tapes.workTapePos
@@ -702,11 +747,12 @@ private theorem compiledReplayVisit_or_reset {T : Type}
         replayQuery_outputWord (Q := Qo) query pre answer _ _ (delimit_ne_nil _),
         show layout.origin (query (Fin.last ko).castSucc) = 0 by simp [layout, query]; grind]
       exact ⟨answer, answer.length, ha, le_rfl, by simp, by simp⟩
-    · rw [ho.tapes_eq i hst, hposKeep i he]; exact hreplyScratch i hi
+    · rw [ho.tapes_eq i hst, hposKeep i he]
+      exact hreplyScratch i hi
   have houtPack (i : Fin (replayWorkTapes kw ki ko)) (hi : i.val < 12) :
       (i ≠ layout.gate.status → out.tapes.workTapes i = packed.workTapes i) ∧
         out.tapes.workTapePos i = packed.workTapePos i :=
-    have hq : i ∉ Set.range query := by simp only [query, replay_simps]; omega
+    have hq : i ∉ Set.range query := by simp only [query, mem_range_replayOrQuery_iff]; omega
     ⟨fun hs => (ho.tapes_eq i hs).trans (embed_workTapes_of_notMem_range _ _ _ _ hq),
      (hposKeep i fun h => hq ⟨_, (compiledReplayLayout_gate_left kw ki ko).symm.trans h.symm⟩)
        |>.trans (embed_workTapePos_of_notMem_range _ _ _ _ hq)⟩
@@ -716,7 +762,7 @@ private theorem compiledReplayVisit_or_reset {T : Type}
         out.tapes.workTapePos i = d.inspected.tapes.workTapePos i :=
     let hp := packedPrefixQueryReady_preserves (input := input) (i := i) registers (finWord g)
       guess d.inspected.tapes.workTapes d.inspected.tapes.workTapePos
-      (by simp only [registers, replay_simps]; omega)
+      (by simp only [registers, mem_range_replayOrInput_iff]; omega)
     let ⟨ht, hpos⟩ := houtPack i (by omega)
     ⟨fun hs => (ht hs).trans hp.1, hpos.trans hp.2⟩
   have hgP := houtPack layout.gate.guess (by simp [layout])
@@ -728,7 +774,9 @@ private theorem compiledReplayVisit_or_reset {T : Type}
     (hgP.2.trans hpackP) cap hscratch
   have hfP := houtPack layout.gate.frame (by simp [layout])
   obtain ⟨hwt, hwp⟩ := hretained layout.weight (Or.inr (Or.inl (by simp [layout])))
-  exact ⟨hreset.mono (by change 2 * (finWord g).length + 1 + _ ≤ _; rw [length_finWord]),
+  exact ⟨hreset.mono (by
+      change 2 * (finWord g).length + 1 + _ ≤ _
+      rw [length_finWord]),
     fun trace cleaned hr hh => (hstatus trace cleaned hr hh).trans ho.status_eq, fun hs =>
       hready (child.toList ++ pending) next
         ⟨ho.stack_eq, ho.status_eq.trans (congrArg some hs), hin, hout,
@@ -778,7 +826,10 @@ private theorem compiledReplayVisit_or_correct (hk : C.kind g = .or)
     gateVisitCase_or_of_buffered (input := input) orTM query registers layout.gate C g pending
       marks (by simp [registers, query])
       (fun i => by
-        have := i.isLt; simp only [registers, query, replay_simps, Fin.val_castSucc]; omega)
+        have := i.isLt
+        simp only [registers, query, mem_range_replayOrInput_iff, replayOrQuery_val,
+          Fin.val_castSucc]
+        omega)
       (by simp [layout, registers]) (by simp [layout, query]) (by simp [layout, Fin.ext_iff]; omega)
       hmarks clockO spaceO d.inspected (fun i => (hclean i).1) (fun i => (hclean i).2)
       d.live.stack_eq (embed_packedRaw_eq_withState registers d.inspected.tapes (finWord g) marks
@@ -888,7 +939,9 @@ private theorem compiledReplayVisit_nonOr_reset {S : Type}
           { base with workTapePos := Function.update base.workTapePos j (count.size : ℤ) } cap := by
       simpa only [List.length_reverse, length_finWord, hO, add_zero] using
         hbase.moveHeadToEnd j (finWord c).reverse
-          (by rw [List.length_reverse, length_finWord]; exact le_max_right _ _)
+          (by
+            rw [List.length_reverse, length_finWord]
+            exact le_max_right _ _)
           (by simpa only [hO, sub_zero] using ht)
     have hlO : layout.origin layout.gate.left = 0 := by simp [layout]; grind
     rw [ho.tapes_eq i (fun h => layout.status_notMem_scratch (h ▸ hi)), ho.heads_eq]
@@ -987,7 +1040,10 @@ private theorem compiledReplayVisit_nonOr_correct (hk : C.kind g ≠ .or)
     | none =>
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hstep
       obtain ⟨after, final, ha, hf', hready⟩ :=
-        hspec.ready (by change result.isSome = true; rw [hstep]; rfl)
+        hspec.ready (by
+          change result.isSome = true
+          rw [hstep]
+          rfl)
       exact ⟨(d.w.popTrace ++ d.preTrace ++ 0 :: suffix) ++ after,
         ⟨Sequential.right final, hfwd suffix caseOut after final hcRun ho.halted ha,
           Option.map_eq_none_iff.mpr hf',

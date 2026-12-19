@@ -9,18 +9,17 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeReplay.GateCase
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.WorkWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordMoves
 import Mathlib.Tactic.FinCases
 
 /-!
 # Gate-visit composition, inspection, weight advance, and scratch reset
 
-Composes the gate-visit phases (`gateVisit`, `inspectGateAnswer`, `advanceNativeReplayWeight`,
-`restoreGateScratch`, `replayVisitReset`, `startReplayStack`, `nativeReplayVisit`) and packages
-their branch, head-radius, and readiness-restoration specifications (`ReplayResetSpec`).
+Composes the gate-visit phases (`inspectGateAnswer`, `advanceNativeReplayWeight`,
+`replayVisitReset`, `startReplayStack`, `nativeReplayVisit`) and packages their branch,
+head-radius, and readiness-restoration specifications (`ReplayResetSpec`).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
@@ -31,11 +30,11 @@ variable {N k : ℕ} {input : List Bool}
 /-! ### Inspection, dispatch, and full gate-visit composition -/
 
 /-- Control states for popping and rewinding a gate, inspecting it, and dispatching to its case. -/
-abbrev GateVisitState (Inspect Check : Type) :=
+private abbrev GateVisitState (Inspect Check : Type) :=
   (Unit ⊕ RewindWorkState) ⊕ (Inspect ⊕ Option (Σ kind : GateKind Unit, GateCaseState Check kind))
 
 /-- Pop and rewind the current gate, inspect its register, and dispatch to its gate case. -/
-noncomputable def gateVisit (tapes : GateVisitTapes k) {Inspect Check : Type}
+private noncomputable def gateVisit (tapes : GateVisitTapes k) {Inspect Check : Type}
     (inspect : CountingAuxPDA k Bool Bool Inspect) (orCheck : CountingAuxPDA k Bool Bool Check) :
     CountingAuxPDA k Bool Bool (GateVisitState Inspect Check) :=
   (popGateRegister tapes.frame).seq
@@ -123,7 +122,8 @@ theorem inspectGateAnswer_runBranch {Q S : Type} (tm : MultiTapeTM (k + 1) Bool 
       (encGateKind encBits kind) packed.workTapes packed.workTapePos (delimit_ne_nil word)
     (embed_eq_of_forall_embed decoder _ (fun i => by
       by_cases hi : i = 5
-      · subst i; simp [hsource, buffered, embed_workTapes_embed, InputPrefix.config_workTapes,
+      · subst i
+        simp [hsource, buffered, embed_workTapes_embed, InputPrefix.config_workTapes,
           ws, wordsCfg, wordsCfgAt]
       · simp [hspare i hi, wordsCfgAt, ws, hi]) hheads).trans
       (Cfg.ext rfl hio.1.symm rfl rfl hio.2.symm)
@@ -155,21 +155,21 @@ theorem inspectGateAnswer_runBranch {Q S : Type} (tm : MultiTapeTM (k + 1) Bool 
 /-! ### Weight commit, scratch restoration, and reset combinators -/
 
 /-- Unpack the guess after an OR query, or leave it in place for other gate kinds. -/
-noncomputable def restoreGateGuess (tape : Fin k) (packed : Bool) :
+private noncomputable def restoreGateGuess (tape : Fin k) (packed : Bool) :
     MultiTapeTM k Bool (if packed then EraseFrameState else Unit) :=
   match packed with
   | true => eraseFrame.freezeInput.extendTapes (tapeEmb tape)
   | false => nop k Bool
 
 /-- Restore the work tapes before the next visit. -/
-noncomputable def restoreGateScratch (tapes : GateVisitTapes k) (scratch : List (Fin k))
+private noncomputable def restoreGateScratch (tapes : GateVisitTapes k) (scratch : List (Fin k))
     (packed : Bool) : CountingAuxPDA k Bool Bool
       ((if packed then EraseFrameState else Unit) ⊕ ClearWorkTapesState scratch) :=
   ofMultiTapeCTM (MultiTapeCTM.ofDeterministic
     ((restoreGateGuess tapes.guess packed).seq (clearWorkTapes Bool scratch)))
 
 /-- Tape configuration after restoring scratch tapes and optionally unpacking `guess`. -/
-def restoredGateScratch {State : Type} (tapes : GateVisitTapes k)
+private def restoredGateScratch {State : Type} (tapes : GateVisitTapes k)
     (scratch : List (Fin k)) (origins : Fin k → ℤ) (packed : Bool) (guess : List Bool)
     (cfg : Cfg k Bool State input) : Cfg k Bool Unit input :=
   { cfg.withState none with
@@ -179,7 +179,7 @@ def restoredGateScratch {State : Type} (tapes : GateVisitTapes k)
       else if packed ∧ i = tapes.guess then 0 else cfg.workTapePos i }
 
 /-- Tape contents after `restoredGateScratch`. -/
-@[simp, scoped grind =, replay_simps] theorem restoredGateScratch_workTapes {State : Type}
+@[local simp] private theorem restoredGateScratch_workTapes {State : Type}
     (tapes : GateVisitTapes k) (scratch : List (Fin k)) (origins : Fin k → ℤ) (packed : Bool)
     (guess : List Bool) (cfg : Cfg k Bool State input) (i : Fin k) :
     (restoredGateScratch tapes scratch origins packed guess cfg).workTapes i =
@@ -187,7 +187,7 @@ def restoredGateScratch {State : Type} (tapes : GateVisitTapes k)
       else if packed ∧ i = tapes.guess then tapeOfList guess else cfg.workTapes i := rfl
 
 /-- Head positions after `restoredGateScratch`. -/
-@[simp, scoped grind =, replay_simps] theorem restoredGateScratch_workTapePos {State : Type}
+@[local simp] private theorem restoredGateScratch_workTapePos {State : Type}
     (tapes : GateVisitTapes k) (scratch : List (Fin k)) (origins : Fin k → ℤ) (packed : Bool)
     (guess : List Bool) (cfg : Cfg k Bool State input) (i : Fin k) :
     (restoredGateScratch tapes scratch origins packed guess cfg).workTapePos i =
@@ -217,8 +217,10 @@ private theorem runsBetween_restoreGateGuess (tape : Fin k) (c : Cfg k Bool Unit
     have hview :
         viewCfg (tapeEmb tape) c = (FreezeInput.atPos c.inputPos start).withState c.state :=
       Cfg.ext rfl rfl (funext fun _ => funext fun z => by
-        change c.workTapes tape z = _; rw [hw]
-        simp [start, FreezeInput.atPos, tapesCfg, o]; congr 1; omega) (funext fun _ => hp) rfl
+        change c.workTapes tape z = _
+        rw [hw]
+        simp only [start, FreezeInput.atPos, tapesCfg, Cfg.withState, o, sub_neg_eq_add])
+        (funext fun _ => hp) rfl
     have hsmall : RunsBetween eraseFrame.freezeInput (viewCfg (tapeEmb tape) c)
         (FreezeInput.atPos c.inputPos stop) (2 * word.length + 1) (1 * (2 * word.length + 1 + 1)) :=
       RunsBetween.of_runFrom (by
@@ -236,7 +238,7 @@ private theorem runsBetween_restoreGateGuess (tape : Fin k) (c : Cfg k Bool Unit
         (funext fun z => by simp [stop, FreezeInput.atPos])) rfl rfl)
 
 /-- Replace a packed replay register by the buffered query answer. -/
-noncomputable def commitReplayWeight (copy : Fin 3 ↪ Fin k) :=
+private noncomputable def commitReplayWeight (copy : Fin 3 ↪ Fin k) :=
   (restoreGateGuess (copy 0) true).seq (replaceWorkWord copy true)
 
 /-- Apply the packed weight query and install its answer on the live accumulator tape. -/
@@ -328,28 +330,35 @@ theorem advanceNativeReplayWeight_runBranch {Q S : Type} (tm : MultiTapeTM (k + 
       | 0 => by simp [unpacked]
       | 1 => by
         have hne : copy 1 ≠ copy 0 := copy.injective.ne (by decide)
-        dsimp only [unpacked]; rw [Function.update_of_ne hne, Function.update_of_ne hne, hanswer]
+        dsimp only [unpacked]
+        rw [Function.update_of_ne hne, Function.update_of_ne hne, hanswer]
         exact ⟨(congrFun hw _).trans (replayQuery_outputWord (Q := Q) layout pre next _ _
             (delimit_ne_nil word)),
           (congrFun hp _).trans (replayQuery_outputHead (Q := Q) layout pre next _ _
             (delimit_ne_nil word))⟩
       | 2 => by
         have hne : copy 2 ≠ copy 0 := copy.injective.ne (by decide)
-        dsimp only [unpacked]; rw [Function.update_of_ne hne, Function.update_of_ne hne, hscratch]
+        dsimp only [unpacked]
+        rw [Function.update_of_ne hne, Function.update_of_ne hne, hscratch]
         exact ⟨(hbufOut (by decide)).1.trans hscratchBlank, (hbufOut (by decide)).2.trans hsHead⟩
     have hfull := (runsBetween_restoreGateGuess (copy 0) c (some gate) old fun _ he =>
-      Option.some.inj he ▸ by rw [hstate]; exact ⟨(hbufOut (by decide)).1.trans hpacked,
-        (hbufOut (by decide)).2.trans hpHead⟩).seq
+      Option.some.inj he ▸ by
+        rw [hstate]
+        exact ⟨(hbufOut (by decide)).1.trans hpacked,
+          (hbufOut (by decide)).2.trans hpHead⟩).seq
       (runsBetween_replaceWorkWord copy true unpacked old next (fun i => (hup i).1)
         (fun i => (hup i).2))
-    simp only [unpacked, Function.update_idem] at hfull; exact RunsBetween.of_runFrom hfull.1
+    simp only [unpacked, Function.update_idem] at hfull
+    exact RunsBetween.of_runFrom hfull.1
   obtain ⟨_, _, ⟨hlen, hstore⟩, _⟩ :=
     ofDeterministic_runBranch_of_runsBetween (commitReplayWeight copy) hcommit buffered.stack
   obtain ⟨hclock', hrun, _, hrad⟩ := seq_det_runBranch
     (packedPrefixQuery tm layout registers Bool) _
     (packedPrefixQuery_actions_length_le_one tm layout registers)
     (ofDeterministic_actions_length_le_one _) hr hh hstore rfl
-  have hgate : registers 1 ≠ copy 0 := by rw [hstate, registers.injective.ne_iff]; decide
+  have hgate : registers 1 ≠ copy 0 := by
+    rw [hstate, registers.injective.ne_iff]
+    decide
   have hwStart :
       Sequential.left (ofMultiTapeCTM (MultiTapeCTM.ofDeterministic (commitReplayWeight copy)))
         ⟨(embed registers (FreezeInput.atPos (input := input) 0
@@ -367,29 +376,34 @@ theorem advanceNativeReplayWeight_runBranch {Q S : Type} (tm : MultiTapeTM (k + 
       (by exact congrArg (Function.update · (copy 0) 0) hp) (hout.trans hio.2)
   rw [hfinalEq, hs, hwStart] at hrun
   rw [hwStart] at hclock' hrad
-  exact ⟨hclock'.mono ((Nat.add_le_add (hclock.length_le hr) hlen).trans
-      (by dsimp only [packSteps, word]; omega)), ⟨_, hrun⟩,
+  exact ⟨hclock'.mono ((Nat.add_le_add (hclock.length_le hr) hlen).trans (by
+      dsimp only [packSteps, word]
+      omega)), ⟨_, hrun⟩,
     by simpa only [outData, Function.update_of_ne hgate, done,
          embed_workTapes_of_notMem_range _ _ _ _ (houtside (i := 1) (by decide))] using hgateWord,
     by simpa only [outData, Function.update_of_ne hgate, done,
          embed_workTapePos_of_notMem_range _ _ _ _ (houtside (i := 1) (by decide))] using hgHead,
     fun trace out htr i => by
       have hpos' := (hrad (hquerySpace (r := 1) (fun j => by
-          dsimp only [tapes, heads]; simpa only [Cfg.withState, hraw, Nat.cast_one] using hheads j)
+          dsimp only [tapes, heads]
+          simpa only [Cfg.withState, hraw, Nat.cast_one] using hheads j)
         fun js out' hj j => by
           simpa only [← max_assoc, max_self] using hqueryHead js out' hj j)).mono
         (Nat.add_le_add_left hlen _) trace out htr i
-      dsimp only [packSteps, word]; simpa only [Nat.add_assoc] using hpos'⟩
+      dsimp only [packSteps, word]
+      simpa only [Nat.add_assoc] using hpos'⟩
 
 /-- The retained gate tag decides whether the guess on the OR tape must be unpacked. -/
-def replayVisitWasOr (layout : ReplayVisitLayout k) (inp : Option Bool)
+@[expose] def replayVisitWasOr (layout : ReplayVisitLayout k) (inp : Option Bool)
     (work : Fin k → Option Bool) (top : Option Bool) : Bool :=
   match gateVisitKind layout.gate inp work top with
   | .or => true
   | _ => false
 
 /-- Select the unpacking sweep for an OR gate and the ordinary sweep for the other cases. -/
-noncomputable def replayVisitReset (layout : ReplayVisitLayout k) :=
+noncomputable def replayVisitReset (layout : ReplayVisitLayout k) :
+    CountingAuxPDA k Bool Bool (Option (Σ packed : Bool,
+      (if packed then EraseFrameState else Unit) ⊕ ClearWorkTapesState layout.scratch)) :=
   dispatch (restoreGateScratch layout.gate layout.scratch) (replayVisitWasOr layout)
 
 /-- `replayVisitReset` offers at most one transition per configuration. -/
@@ -477,12 +491,15 @@ theorem replayVisitReset_of_scratchWithin {State : Type} (layout : ReplayVisitLa
     cfg.tapes
   obtain ⟨hphaseClock, trace, ⟨_, hphaseRun⟩, _⟩ := ofDeterministic_runBranch_of_runsBetween _
     ((runsBetween_restoreGateGuess layout.gate.guess c parent guess fun word he => by
-        subst parent; exact ⟨hguess, hguessPos⟩).seq
+        subst parent
+        exact ⟨hguess, hguessPos⟩).seq
       (runsBetween_clearWorkTapes layout.scratch layout.scratch_nodup d words layout.origin offsets
         (fun i hi => by simpa only [(hdScr hi).1, words, hi, ↓reduceDIte] using (hspec i hi).2.2.1)
         (fun i hi => by
           simpa only [(hdScr hi).2, offsets, hi, ↓reduceDIte] using (hspec i hi).2.2.2)
-        (fun i hi => by simp only [words, offsets, hi, ↓reduceDIte]; exact (hspec i hi).2.1)))
+        (fun i hi => by
+          simp only [words, offsets, hi, ↓reduceDIte]
+          exact (hspec i hi).2.1)))
     cfg.stack
   have hio : d.state = none ∧ d.inputPos = cfg.tapes.inputPos ∧ d.output = cfg.tapes.output := by
     by_cases hp : parent.isSome <;> simp [d, c, hp, Cfg.withState]
@@ -505,7 +522,8 @@ theorem replayVisitReset_of_scratchWithin {State : Type} (layout : ReplayVisitLa
       (State := fun packed => (if packed then EraseFrameState else Unit) ⊕
         ClearWorkTapesState layout.scratch) parent.isSome ⟨data.withState none, cfg.stack⟩) := by
     change (dispatch phase (replayVisitWasOr layout)).runBranch (Dispatch.entry _ cfg) _ = _
-    rw [Dispatch.runBranch_entry, hmode]; exact congrArg (Option.map _) hphaseRun
+    rw [Dispatch.runBranch_entry, hmode]
+    exact congrArg (Option.map _) hphaseRun
   have hkeep i (hi : i ∉ layout.scratch) (hne : i ≠ layout.gate.guess) :
       data.workTapes i = cfg.tapes.workTapes i ∧ data.workTapePos i = cfg.tapes.workTapePos i := by
     simp [data, hi, hne]
@@ -514,7 +532,9 @@ theorem replayVisitReset_of_scratchWithin {State : Type} (layout : ReplayVisitLa
       cfg.tapes.workTapeSymbols layout.gate.status := by
     simp only [Cfg.workTapeSymbols, hstatus.1, hstatus.2]
   exact ⟨(Dispatch.haltsWithin_entry phase (replayVisitWasOr layout) cfg _
-      (hmode ▸ hphaseClock)).mono (by dsimp only [fuel]; omega),
+      (hmode ▸ hphaseClock)).mono (by
+        dsimp only [fuel]
+        omega),
     fun js out hr hh =>
       (det_runBranch_eq machine (replayVisitReset_actions_length_le_one layout)
         hcleanup rfl hr hh).2 ▸ hstSym,
@@ -525,14 +545,20 @@ theorem replayVisitReset_of_scratchWithin {State : Type} (layout : ReplayVisitLa
        ⟨guess, hglen, by
           change data.workTapes layout.gate.guess = tapeOfList guess
           cases parent <;> simp [data, hguess]⟩,
-       by change data.workTapePos layout.gate.guess = 0; cases parent <;> simp [data, hguessPos],
-       fun i hi => by change data.workTapes i = _; simp [data, hi],
-       fun i hi => by change data.workTapePos i = _; simp [data, hi]⟩⟩⟩
+       by
+         change data.workTapePos layout.gate.guess = 0
+         cases parent <;> simp [data, hguessPos],
+       fun i hi => by
+         change data.workTapes i = _
+         simp [data, hi],
+       fun i hi => by
+         change data.workTapePos i = _
+         simp [data, hi]⟩⟩⟩
 
 /-! ### Root stack startup and full visit machine -/
 
 /-- Push the reversed root word onto the stack, then rewind its register for the first pop. -/
-noncomputable def startReplayStack (tape : Fin k) :
+@[expose] noncomputable def startReplayStack (tape : Fin k) :
     CountingAuxPDA k Bool Bool (Unit ⊕ RewindWorkState) :=
   (pushWorkWord tape).seq (rewindAuxWorkWord tape)
 
@@ -584,7 +610,12 @@ theorem startReplayStack_runBranch (layout : ReplayVisitLayout k)
 noncomputable def nativeReplayVisit {Weight Inspect Check : Type}
     (layout : ReplayVisitLayout k)
     (weight : CountingAuxPDA k Bool Bool Weight) (inspect : CountingAuxPDA k Bool Bool Inspect)
-    (check : CountingAuxPDA k Bool Bool Check) :=
+    (check : CountingAuxPDA k Bool Bool Check) :
+    CountingAuxPDA k Bool Bool
+      (((Unit ⊕ RewindWorkState) ⊕
+          ((Weight ⊕ Inspect) ⊕ Option (Σ kind : GateKind Unit, GateCaseState Check kind))) ⊕
+        Option (Σ packed : Bool,
+          (if packed then EraseFrameState else Unit) ⊕ ClearWorkTapesState layout.scratch)) :=
   (gateVisit layout.gate (weight.seq inspect) check).seq (replayVisitReset layout)
 
 section VisitSpec
