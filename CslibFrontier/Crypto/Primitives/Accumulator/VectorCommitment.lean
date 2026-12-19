@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.MerkleTree
 public import CslibFrontier.Crypto.Game.WitnessSearch
-public import CslibFrontier.Crypto.Primitives.Accumulator.Basic
 public import CslibFrontier.Crypto.Protocols.CatalanoFioreVC
 public import CslibFrontier.Crypto.Protocols.KZG
 import CslibFrontier.Crypto.Game.Linear
@@ -841,13 +840,13 @@ theorem verify_openAt {ValidP : Params → Prop}
     {ValidTop : Params → Fin B₁ → CommitBot → Prop} {ValidBot : Params → Fin B₂ → Msg → Prop}
     (htop : vt.top.CorrectOn ValidP ValidTop) (hbot : vt.bot.CorrectOn ValidP ValidBot)
     {pp : Params} (hpp : ValidP pp) {leaves : Fin B₁ → Fin B₂ → Msg}
-    (hleaves : ∀ i j, ValidBot pp j (leaves i j))
-    (hchild : ∀ i, ValidTop pp i (vt.bot.commit pp (leaves i))) (idx : VerkleIndex B₁ B₂) :
+    (idx : VerkleIndex B₁ B₂) (hleaves : ∀ j, ValidBot pp j (leaves idx.outer j))
+    (hchild : ∀ i, ValidTop pp i (vt.bot.commit pp (leaves i))) :
     vt.verify pp (vt.commit pp leaves) idx (leaves idx.outer idx.inner)
       (vt.openAt pp leaves idx) = true := by
   simp only [verify, openAt, commit, Bool.and_eq_true]
   exact ⟨htop pp hpp (vt.childCommit pp leaves) hchild idx.outer,
-    hbot pp hpp (leaves idx.outer) (hleaves idx.outer) idx.inner⟩
+    hbot pp hpp (leaves idx.outer) hleaves idx.inner⟩
 
 /-- Proposition that `eqv` breaks Verkle position binding under `pp`. -/
 @[expose] def IsEquivocation (pp : Params)
