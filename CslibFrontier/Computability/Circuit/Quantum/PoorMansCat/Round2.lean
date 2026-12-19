@@ -298,7 +298,9 @@ private theorem eval_catPhaseQftLayer2_ket_apply (p n : ℕ) (hp : 2 ≤ p)
   have hcond_iff : (∀ q, (∀ i t, round2DataRegEmb p n i t ≠ q) → u q = u₀ q) ↔
       u ∘ round2InEmb p n = x := by
     simpa only [u₀, concatBlock_comp_left, round2DataRegEmb, round2DataEmb, round2InEmb] using
-      off_right_regEmb_iff (rfl : n + n * b = n + n * b) u u₀
+      off_regEmb_iff
+        (fun r s => (blockEmb_disjoint_split (rfl : n + n * b = n + n * b) s r).symm)
+        (fun q => (blockEmb_cover_split (rfl : n + n * b = n + n * b) q).symm) u u₀
   have hsingle (i : Fin n) :
       (pQftGate p hp : Matrix _ _ ℂ)
         (u ∘ round2DataRegEmb p n i) (u₀ ∘ round2DataRegEmb p n i) =

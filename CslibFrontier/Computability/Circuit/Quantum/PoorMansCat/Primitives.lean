@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.PoorMansCat.Registers
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import CslibFrontier.Foundations.Quantum.Fourier
 import Mathlib.Tactic.Ring
 
 /-!
@@ -50,8 +51,7 @@ open Finset Matrix
 @[expose] noncomputable def pRoot (p : ℕ) (k : ℤ) : ℂ :=
   Complex.exp (2 * Real.pi * Complex.I * (k : ℂ) / (p : ℂ))
 
-@[simp, scoped grind =]
-theorem pRoot_zero (p : ℕ) : pRoot p 0 = 1 := by
+@[simp] theorem pRoot_zero (p : ℕ) : pRoot p 0 = 1 := by
   simp only [pRoot, Int.cast_zero, mul_zero, zero_div, Complex.exp_zero]
 
 theorem pRoot_add (p : ℕ) (a b : ℤ) : pRoot p (a + b) = pRoot p a * pRoot p b := by
@@ -128,73 +128,28 @@ theorem sum_pRoot_mul (p : ℕ) (hp : 0 < p) (d : ℤ) :
 
 /-! ### Embedded `p`-point QFT gate -/
 
-/-- The `p × p` QFT matrix on `Fin p` is unitary. -/
-private theorem pQftMat_mem_unitary (p : ℕ) (hp : 2 ≤ p) :
-    (Matrix.of fun y x : Fin p =>
-        ((Real.sqrt p : ℂ)⁻¹) * pRoot p ((y.val * x.val : ℕ) : ℤ)) ∈
-      Matrix.unitaryGroup (Fin p) ℂ := by
-  rw [Matrix.mem_unitaryGroup_iff]
-  ext y x
-  rw [Matrix.mul_apply, Matrix.one_apply]
-  have hp0 : 0 < p := by omega
-  have hsqrt : ((Real.sqrt p : ℂ)⁻¹) * star ((Real.sqrt p : ℂ)⁻¹) = (p : ℂ)⁻¹ := by
-    rw [star_inv₀, show star (Real.sqrt p : ℂ) = (Real.sqrt p : ℂ) from Complex.conj_ofReal _,
-      ← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt (Nat.cast_nonneg p),
-      Complex.ofReal_natCast]
-  have hterm (c : Fin p) :
-      (((Real.sqrt p : ℂ)⁻¹) * pRoot p ((y.val * c.val : ℕ) : ℤ)) *
-        star (((Real.sqrt p : ℂ)⁻¹) * pRoot p ((x.val * c.val : ℕ) : ℤ)) =
-      (p : ℂ)⁻¹ * pRoot p (((y.val : ℤ) - (x.val : ℤ)) * (c.val : ℤ)) := by
-    rw [star_mul, star_pRoot,
-      show ((Real.sqrt p : ℂ)⁻¹) * pRoot p ((y.val * c.val : ℕ) : ℤ) *
-          (pRoot p (-((x.val * c.val : ℕ) : ℤ)) * star ((Real.sqrt p : ℂ)⁻¹)) =
-        (((Real.sqrt p : ℂ)⁻¹) * star ((Real.sqrt p : ℂ)⁻¹)) *
-          (pRoot p ((y.val * c.val : ℕ) : ℤ) * pRoot p (-((x.val * c.val : ℕ) : ℤ))) by ring,
-      hsqrt, ← pRoot_add]
-    congr 2
-    push_cast
-    ring
-  simp only [Matrix.star_apply, Matrix.of_apply, hterm, ← mul_sum, sum_pRoot_mul p hp0]
-  have hdvd : ((p : ℤ) ∣ (y.val : ℤ) - (x.val : ℤ)) ↔ y = x := by
-    constructor
-    · rintro ⟨m, hm⟩
-      have hy := y.isLt
-      have hx := x.isLt
-      have hm0 : m = 0 := by nlinarith
-      subst hm0
-      exact Fin.ext (by omega)
-    · rintro rfl
-      rw [sub_self]
-      exact dvd_zero _
-  rw [if_congr hdvd rfl rfl]
-  split_ifs
-  · exact inv_mul_cancel₀ (Nat.cast_ne_zero.mpr (by omega))
-  · exact mul_zero _
-
-/-- The `p × p` unitary QFT matrix on `Fin p`. -/
-private noncomputable def pQftMat (p : ℕ) (hp : 2 ≤ p) : Matrix.unitaryGroup (Fin p) ℂ :=
-  ⟨Matrix.of fun y x => ((Real.sqrt p : ℂ)⁻¹) * pRoot p ((y.val * x.val : ℕ) : ℤ),
-    pQftMat_mem_unitary p hp⟩
-
-/-- Embed a `p × p` unitary matrix on computational basis states `< p` inside a `k`-qubit gate,
-acting as the identity on states `≥ p`. -/
-private noncomputable def gateOfSubBlock {k p : ℕ} (hp : p ≤ 2 ^ k)
-    (U : Matrix.unitaryGroup (Fin p) ℂ) : Gate k :=
-  let e : (Fin k → Bool) ≃ Fin p ⊕ {v : Fin k → Bool // ¬ bitsToNat v < p} :=
-    { toFun := fun v => if h : bitsToNat v < p then Sum.inl ⟨bitsToNat v, h⟩ else Sum.inr ⟨v, h⟩
+/-- Embed a `p × p` unitary matrix on `ZMod p` onto computational basis states `< p` inside a
+`k`-qubit gate, acting as the identity on states `≥ p`. -/
+private noncomputable def gateOfSubBlock {k p : ℕ} [NeZero p] (hp : p ≤ 2 ^ k)
+    (U : Matrix.unitaryGroup (ZMod p) ℂ) : Gate k :=
+  let e : (Fin k → Bool) ≃ ZMod p ⊕ {v : Fin k → Bool // ¬ bitsToNat v < p} :=
+    { toFun := fun v =>
+        if h : bitsToNat v < p then Sum.inl (bitsToNat v : ZMod p) else Sum.inr ⟨v, h⟩
       invFun := Sum.elim (fun c => natToBits k c.val) Subtype.val
       left_inv := fun v => by
         dsimp only
-        split_ifs <;> simp [natToBits_bitsToNat]
+        split_ifs with h
+        · simp [ZMod.val_natCast_of_lt h, natToBits_bitsToNat]
+        · rfl
       right_inv := by
         rintro (c | ⟨v, hv⟩)
         · have hc : bitsToNat (natToBits k c.val) = c.val :=
-            bitsToNat_natToBits (lt_of_lt_of_le c.isLt hp)
-          simp [hc, c.isLt]
+            bitsToNat_natToBits (lt_of_lt_of_le c.val_lt hp)
+          simp [hc, c.val_lt]
         · simp [hv] }
-  let B : Matrix (Fin p ⊕ {v : Fin k → Bool // ¬ bitsToNat v < p})
-      (Fin p ⊕ {v : Fin k → Bool // ¬ bitsToNat v < p}) ℂ :=
-    Matrix.fromBlocks (U : Matrix (Fin p) (Fin p) ℂ) 0 0 1
+  let B : Matrix (ZMod p ⊕ {v : Fin k → Bool // ¬ bitsToNat v < p})
+      (ZMod p ⊕ {v : Fin k → Bool // ¬ bitsToNat v < p}) ℂ :=
+    Matrix.fromBlocks (U : Matrix (ZMod p) (ZMod p) ℂ) 0 0 1
   have hB : B ∈ Matrix.unitaryGroup _ ℂ := by
     rw [Matrix.mem_unitaryGroup_iff, Matrix.star_eq_conjTranspose]
     dsimp only [B]
@@ -207,17 +162,23 @@ private noncomputable def gateOfSubBlock {k p : ℕ} (hp : p ≤ 2 ^ k)
 /-- The `p`-point Quantum Fourier Transform gate embedded in `Nat.clog 2 p` qubits: acts as the
 exact `p`-point QFT on computational basis states `< p` and as the identity on states `≥ p`. -/
 noncomputable def pQftGate (p : ℕ) (hp : 2 ≤ p) : Gate (Nat.clog 2 p) :=
-  gateOfSubBlock (Nat.le_pow_clog (by omega : 1 < 2) p) (pQftMat p hp)
+  letI : NeZero p := ⟨by omega⟩
+  gateOfSubBlock (Nat.le_pow_clog (by omega : 1 < 2) p) (qft p)
 
 theorem pQftGate_apply (p : ℕ) (hp : 2 ≤ p) (y x : Fin (Nat.clog 2 p) → Bool) :
     (pQftGate p hp : Matrix (Fin (Nat.clog 2 p) → Bool) (Fin (Nat.clog 2 p) → Bool) ℂ) y x =
       if bitsToNat y < p ∧ bitsToNat x < p then
         ((Real.sqrt p : ℂ)⁻¹) * pRoot p ((bitsToNat y * bitsToNat x : ℕ) : ℤ)
       else if y = x then 1 else 0 := by
-  dsimp only [pQftGate, gateOfSubBlock, pQftMat, Matrix.submatrix_apply, Equiv.coe_fn_mk]
+  let : NeZero p := ⟨by omega⟩
+  dsimp only [pQftGate, gateOfSubBlock, Matrix.submatrix_apply, Equiv.coe_fn_mk]
   by_cases hy : bitsToNat y < p <;> by_cases hx : bitsToNat x < p
   · simp only [hy, hx, ↓reduceDIte, and_self, ↓reduceIte, Matrix.fromBlocks_apply₁₁,
-      Matrix.of_apply]
+      qft_apply_eq_exp, ZMod.val_natCast_of_lt hy, ZMod.val_natCast_of_lt hx, pRoot]
+    rw [div_eq_mul_inv, mul_comm]
+    congr 2
+    push_cast
+    ring
   · have hne : y ≠ x := fun h => hx (h ▸ hy)
     simp only [hy, hx, ↓reduceDIte, and_false, ↓reduceIte, hne, Matrix.fromBlocks_apply₁₂,
       Matrix.zero_apply]

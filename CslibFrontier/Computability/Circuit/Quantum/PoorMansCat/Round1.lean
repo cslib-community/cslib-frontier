@@ -376,6 +376,13 @@ theorem catBasis_comp_bondEmb (p n : ℕ) (hp : 2 ≤ p) (a : Fin p)
 
 /-! ### Exact Round-1 circuit evaluation -/
 
+private theorem concatBlock_eq_iff {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
+    (x₁ x₂ : Fin m₁ → Bool) (y₁ y₂ : Fin m₂ → Bool) :
+    concatBlock h x₁ y₁ = concatBlock h x₂ y₂ ↔ x₁ = x₂ ∧ y₁ = y₂ :=
+  ⟨fun heq => ⟨by rw [← concatBlock_comp_left h x₁ y₁, heq, concatBlock_comp_left],
+      by rw [← concatBlock_comp_right h x₁ y₁, heq, concatBlock_comp_right]⟩,
+    fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
+
 /-- Evaluation of Layer 1 (`poorMansCatLayer1`) on `|0⟩`. -/
 private theorem eval_poorMansCatLayer1_zero (p n : ℕ) (hp : 2 ≤ p) :
     Circuit.eval (poorMansCatLayer1 p n hp) (ket (fun _ => false)) =
@@ -386,8 +393,7 @@ private theorem eval_poorMansCatLayer1_zero (p n : ℕ) (hp : 2 ≤ p) :
   ext u
   rw [show poorMansCatLayer1 p n hp =
         (List.finRange n).map fun i => PlacedGate.mk b (pQftGate p hp) (e i) from
-      List.map_congr_left fun i _ =>
-        congrArg (PlacedGate.mk b (pQftGate p hp)) (regEmb_data_eq p n i),
+      List.map_congr_left fun i _ => congrArg _ (regEmb_data_eq p n i),
     eval_parallelGateLayer_ket_apply (pQftGate p hp) e
       (fun _ _ hne t₁ t₂ h => regEmb_disjoint hne t₁ t₂ ((catDataEmb p n).injective h)),
     WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, WithLp.ofLp_sum, Finset.sum_apply]
@@ -417,7 +423,8 @@ private theorem eval_poorMansCatLayer1_zero (p n : ℕ) (hp : 2 ≤ p) :
       Iff.rfl
   have hcond_iff : (∀ q, (∀ i t, e i t ≠ q) → u q = false) ↔
       u ∘ catBondEmb p n = fun _ => false :=
-    off_left_regEmb_iff (catSplit_eq p n) u (fun _ => false)
+    off_regEmb_iff (blockEmb_disjoint_split (catSplit_eq p n))
+      (blockEmb_cover_split (catSplit_eq p n)) u _
   simp only [Function.comp_def, hqft0]
   rw [if_congr hcond_iff rfl rfl]
   by_cases hgood : (∀ i : Fin n, decodeRegs (u ∘ catDataEmb p n) i < p) ∧
@@ -442,6 +449,33 @@ private theorem eval_poorMansCatLayer1_zero (p n : ℕ) (hp : 2 ≤ p) :
       exact Finset.prod_eq_zero (mem_univ i₀) (ite_eq_right hi₀)
     · rfl
 
+/-- Parallel layer of identical permutation gates on pairwise disjoint embeddings sends `|u₀⟩` to
+`|u₁⟩` whenever `u₁` agrees with `u₀` off all embeddings and applies `σ` on each embedding. -/
+private theorem eval_parallelPermLayer_ket {w m N : ℕ} (σ : Equiv.Perm (Fin w → Bool))
+    (e : Fin m → Fin w ↪ Fin N)
+    (hdisj : ∀ ⦃i j : Fin m⦄, i ≠ j → ∀ t₁ t₂, e i t₁ ≠ e j t₂)
+    (u₀ u₁ : Fin N → Bool)
+    (hoff : ∀ q, (∀ i t, e i t ≠ q) → u₁ q = u₀ q)
+    (hon : ∀ i, u₁ ∘ e i = σ (u₀ ∘ e i)) :
+    Circuit.eval ((List.finRange m).map fun i => PlacedGate.mk w (Gate.ofPerm σ) (e i)) (ket u₀) =
+      ket u₁ := by
+  ext y
+  rw [eval_parallelGateLayer_ket_apply (Gate.ofPerm σ) e hdisj, ket_apply]
+  by_cases hy : y = u₁
+  · subst hy
+    simp only [ite_eq_left hoff, ↓reduceIte, Gate.ofPerm_apply,
+      Finset.prod_congr rfl fun i _ => ite_eq_left (hon i), Finset.prod_const_one]
+  · rw [ite_eq_right hy]
+    split_ifs with h1
+    · obtain ⟨q, hq⟩ := Function.ne_iff.mp hy
+      by_cases hex : ∃ i t, e i t = q
+      · obtain ⟨i, t, rfl⟩ := hex
+        exact Finset.prod_eq_zero (mem_univ i) ((Gate.ofPerm_apply ..).trans
+          (ite_eq_right fun h => hq ((congrFun h t).trans (congrFun (hon i) t).symm)))
+      · have hnot : ∀ i t, e i t ≠ q := fun i t => not_exists.mp (not_exists.mp hex i) t
+        exact absurd ((h1 q hnot).trans (hoff q hnot).symm) hq
+    · rfl
+
 /-- Applying a parallel layer of `twoRegPerm` gates from injective data sources `src j` to bond
 registers `n + j` updates every bond register `z j` to `f (d (src j)) (z j)` while preserving all
 data registers `d`. -/
@@ -455,29 +489,26 @@ private theorem eval_bond_twoRegPerm_layer (p n : ℕ)
             (bondPairEmb p n src j))
         (ket (encodeDataBond p n (fun i => (d i).val) (fun j => (z j).val))) =
       ket (encodeDataBond p n (fun i => (d i).val) (fun j => (f (d (src j)) (z j)).val)) := by
+  let u₀ := encodeDataBond p n (fun i => (d i).val) (fun j => (z j).val)
   refine eval_parallelPermLayer_ket (twoRegPerm p f g hfg hgf) (bondPairEmb p n src)
-    (bondPairEmb_disjoint p n hsrc) _ _ (fun q hq => ?_) (fun j => ?_)
+    (bondPairEmb_disjoint p n hsrc) u₀ _ (fun q hq => ?_) (fun j => ?_)
   · rcases blockEmb_cover_split (catSplit_eq p n) q with ⟨r, rfl⟩ | ⟨r, rfl⟩
     · exact (congrFun (encodeDataBond_comp_dataEmb p n _ _) r).trans
         (congrFun (encodeDataBond_comp_dataEmb p n _ _) r).symm
     · obtain ⟨j, t, rfl⟩ := regEmb_surj r
       exact absurd (congrFun (bondPairEmb_comp_one p n src j) t) (hq j (regEmb 2 _ 1 t))
-  · have hdec0 : decodeRegs (encodeDataBond p n (fun i => (d i).val) (fun j => (z j).val) ∘
-        bondPairEmb p n src j) 0 = (d (src j)).val := by
+  · have hdec0 : decodeRegs (u₀ ∘ bondPairEmb p n src j) 0 = (d (src j)).val := by
       rw [decodeRegs, Function.comp_assoc, bondPairEmb_comp_zero, Function.Embedding.coe_trans,
         ← Function.comp_assoc, encodeDataBond_comp_dataEmb]
       exact decodeRegs_encodeRegs _
         (fun i => lt_of_lt_of_le (d i).isLt (Nat.le_pow_clog (by omega) p)) _
-    have hdec1 : decodeRegs (encodeDataBond p n (fun i => (d i).val) (fun j => (z j).val) ∘
-        bondPairEmb p n src j) 1 = (z j).val := by
+    have hdec1 : decodeRegs (u₀ ∘ bondPairEmb p n src j) 1 = (z j).val := by
       rw [decodeRegs, Function.comp_assoc, bondPairEmb_comp_one, Function.Embedding.coe_trans,
         ← Function.comp_assoc, encodeDataBond_comp_bondEmb]
       exact decodeRegs_encodeRegs _
         (fun k => lt_of_lt_of_le (z k).isLt (Nat.le_pow_clog (by omega) p)) _
-    have hcond : decodeRegs (encodeDataBond p n (fun i => (d i).val) (fun j => (z j).val) ∘
-        bondPairEmb p n src j) 0 < p ∧
-        decodeRegs (encodeDataBond p n (fun i => (d i).val) (fun j => (z j).val) ∘
-        bondPairEmb p n src j) 1 < p := ⟨hdec0 ▸ (d _).isLt, hdec1 ▸ (z _).isLt⟩
+    have hcond : decodeRegs (u₀ ∘ bondPairEmb p n src j) 0 < p ∧
+        decodeRegs (u₀ ∘ bondPairEmb p n src j) 1 < p := ⟨hdec0 ▸ (d _).isLt, hdec1 ▸ (z _).isLt⟩
     change _ = twoRegMap p f _
     unfold twoRegMap
     rw [dite_eq_left hcond,
@@ -585,6 +616,17 @@ noncomputable def postDataState (p n : ℕ)
     (ψ : Qubits ((2 * n - 1) * Nat.clog 2 p)) (w : Fin ((n - 1) * Nat.clog 2 p) → Bool) :
     Qubits (n * Nat.clog 2 p) :=
   WithLp.toLp 2 fun d => ψ.ofLp (concatBlock (catSplit_eq p n) d w)
+
+private theorem concatBlock_eq_glue {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
+    (x : Fin m₁ → Bool) (y : Fin m₂ → Bool) :
+    concatBlock h x y =
+      glue (blockEmb 0 (by omega)) x (glue (blockEmb m₁ (by omega)) y (fun _ => false)) := by
+  funext q
+  rcases blockEmb_cover_split h q with ⟨i, rfl⟩ | ⟨j, rfl⟩
+  · rw [glue_apply_emb]
+    exact congrFun (concatBlock_comp_left h x y) i
+  · rw [glue_of_not _ _ _ fun i => blockEmb_disjoint_split h i j, glue_apply_emb]
+    exact congrFun (concatBlock_comp_right h x y) j
 
 /-- For disjoint `catDataEmb` and `catBondEmb`, `postMeasureDataState` coincides with
 `postDataState`. -/

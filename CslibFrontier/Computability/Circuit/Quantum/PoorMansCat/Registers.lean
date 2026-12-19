@@ -73,7 +73,6 @@ private theorem bitsToNat_eq_equivFin {b : ℕ} (v : Fin b → Bool) :
   refine Finset.sum_congr rfl fun t _ => ?_
   cases v t <;> simp
 
-@[scoped grind =]
 theorem bitsToNat_zero (b : ℕ) : bitsToNat (fun _ : Fin b => false) = 0 := by
   simp only [bitsToNat, Bool.false_eq_true, ↓reduceIte, sum_const_zero]
 
@@ -81,14 +80,10 @@ theorem bitsToNat_lt {b : ℕ} (v : Fin b → Bool) : bitsToNat v < 2 ^ b := by
   rw [bitsToNat_eq_equivFin]
   exact (BitString.equivFin b v).isLt
 
-scoped grind_pattern bitsToNat_lt => bitsToNat v
-
-@[scoped grind =]
 theorem natToBits_bitsToNat {b : ℕ} (v : Fin b → Bool) : natToBits b (bitsToNat v) = v := by
   funext t
   rw [natToBits, bitsToNat_eq_equivFin, BitString.testBit_equivFin]
 
-@[scoped grind =]
 theorem bitsToNat_natToBits {b x : ℕ} (hx : x < 2 ^ b) : bitsToNat (natToBits b x) = x := by
   have h : natToBits b x = (BitString.equivFin b).symm ⟨x, hx⟩ := by
     funext t
@@ -107,8 +102,7 @@ theorem bitsToNat_eq_iff {b : ℕ} {v₁ v₂ : Fin b → Bool} :
     omega⟩
   inj' _ _ h := Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
 
-@[simp, scoped grind =]
-theorem regEmb_apply_val (k b : ℕ) (i : Fin k) (t : Fin b) :
+@[simp] theorem regEmb_apply_val (k b : ℕ) (i : Fin k) (t : Fin b) :
     (regEmb k b i t).val = i.val * b + t.val :=
   rfl
 
@@ -134,7 +128,6 @@ theorem regEmb_disjoint {k b : ℕ} {i j : Fin k} (hij : i ≠ j) (t₁ t₂ : F
   fun q =>
     (a ⟨q.val / b, Nat.div_lt_of_lt_mul (mul_comm k b ▸ q.isLt)⟩).testBit (q.val % b)
 
-@[scoped grind =]
 theorem encodeRegs_comp_regEmb (k b : ℕ) (a : Fin k → ℕ) (i : Fin k) :
     encodeRegs k b a ∘ regEmb k b i = natToBits b (a i) := by
   funext t
@@ -146,12 +139,10 @@ theorem encodeRegs_comp_regEmb (k b : ℕ) (a : Fin k → ℕ) (i : Fin k) :
     rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt t.isLt]
   rw [show (⟨(i.val * b + t.val) / b, _⟩ : Fin k) = i from Fin.ext hdiv, hmod]
 
-@[scoped grind =]
 theorem decodeRegs_encodeRegs {k b : ℕ} (a : Fin k → ℕ) (ha : ∀ i, a i < 2 ^ b) (i : Fin k) :
     decodeRegs (encodeRegs k b a) i = a i := by
   rw [decodeRegs, encodeRegs_comp_regEmb, bitsToNat_natToBits (ha i)]
 
-@[scoped grind =]
 theorem encodeRegs_decodeRegs {k b : ℕ} (z : Fin (k * b) → Bool) :
     encodeRegs k b (decodeRegs z) = z := by
   funext q

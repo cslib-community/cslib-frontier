@@ -17,9 +17,13 @@ Private shared proof engine imported (non-publicly) by `PoorMansCat.Round1` and
 `PoorMansCat.Round2`. Provides:
 
 * `regEmb_surj`: canonical `(div, mod)` surjectivity of `regEmb k b`.
-* `concatBlock` and its round-trip/gluing lemmas unifying data/bond and input/data splits.
-* `isDisjointLayer_parallelGateLayer` and `eval_parallelGateLayer_ket_apply`: exact matrix-entry
-  evaluation of a parallel layer of identical gates on pairwise-disjoint wire embeddings.
+* `concatBlock`, `concatBlock_comp_left`, `concatBlock_comp_right`, `concatBlock_eta`: two-block
+  bit-string concatenation and its projection/recombination equations.
+* `blockEmb_disjoint_split`, `blockEmb_cover_split`, `off_regEmb_iff`: disjointness, covering, and
+  off-block agreement for two-block partitions.
+* `isDisjointLayer_parallelGateLayer` and `eval_parallelGateLayer_ket_apply`: wire disjointness and
+  exact matrix-entry evaluation of a parallel layer of identical gates on pairwise-disjoint wire
+  embeddings.
 -/
 
 public section
@@ -42,12 +46,11 @@ theorem regEmb_surj {k b : ℕ} (q : Fin (k * b)) :
 /-! ### Two-block bit-string concatenation -/
 
 /-- Concatenate two bit strings on contiguous blocks of lengths `m₁` and `m₂` with `m₁ + m₂ = N`. -/
-@[expose] def concatBlock {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
+def concatBlock {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
     (x : Fin m₁ → Bool) (y : Fin m₂ → Bool) : Fin N → Bool :=
   fun q => if hq : q.val < m₁ then x ⟨q.val, hq⟩ else y ⟨q.val - m₁, by omega⟩
 
 /-- Reading the left block of `concatBlock h x y` recovers `x`. -/
-@[simp, scoped grind =]
 theorem concatBlock_comp_left {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
     (x : Fin m₁ → Bool) (y : Fin m₂ → Bool) :
     concatBlock h x y ∘ blockEmb 0 (by omega) = x := by
@@ -56,7 +59,6 @@ theorem concatBlock_comp_left {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
     Fin.eta]
 
 /-- Reading the right block of `concatBlock h x y` recovers `y`. -/
-@[simp, scoped grind =]
 theorem concatBlock_comp_right {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
     (x : Fin m₁ → Bool) (y : Fin m₂ → Bool) :
     concatBlock h x y ∘ blockEmb m₁ (by omega) = y := by
@@ -67,7 +69,6 @@ theorem concatBlock_comp_right {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
   exact Fin.ext (Nat.add_sub_cancel j.val m₁)
 
 /-- Recombining the left and right blocks of `u` recovers `u`. -/
-@[simp, scoped grind =]
 theorem concatBlock_eta {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N) (u : Fin N → Bool) :
     concatBlock h (u ∘ blockEmb 0 (by omega)) (u ∘ blockEmb m₁ (by omega)) = u := by
   funext q
@@ -80,30 +81,6 @@ theorem concatBlock_eta {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N) (u : Fin N →
       rw [blockEmb_apply_val]
       dsimp only
       omega
-
-/-- Two concatenated bit strings agree iff their left and right blocks agree. -/
-theorem concatBlock_eq_iff {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
-    (x₁ x₂ : Fin m₁ → Bool) (y₁ y₂ : Fin m₂ → Bool) :
-    concatBlock h x₁ y₁ = concatBlock h x₂ y₂ ↔ x₁ = x₂ ∧ y₁ = y₂ :=
-  ⟨fun heq => ⟨by rw [← concatBlock_comp_left h x₁ y₁, heq, concatBlock_comp_left],
-      by rw [← concatBlock_comp_right h x₁ y₁, heq, concatBlock_comp_right]⟩,
-    fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
-
-/-- `concatBlock` coincides with nested `glue` on the two complementary blocks. -/
-theorem concatBlock_eq_glue {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
-    (x : Fin m₁ → Bool) (y : Fin m₂ → Bool) :
-    concatBlock h x y =
-      glue (blockEmb 0 (by omega)) x (glue (blockEmb m₁ (by omega)) y (fun _ => false)) := by
-  funext q
-  rw [glue_blockEmb_apply, glue_blockEmb_apply]
-  dsimp only [concatBlock]
-  by_cases hq : q.val < m₁
-  · have h1 : 0 ≤ q.val ∧ q.val < 0 + m₁ := by omega
-    rw [dite_eq_left hq, dite_eq_left h1]
-    simp only [Nat.sub_zero]
-  · have h1 : ¬ (0 ≤ q.val ∧ q.val < 0 + m₁) := by omega
-    have h2 : m₁ ≤ q.val ∧ q.val < m₁ + m₂ := by omega
-    rw [dite_eq_right hq, dite_eq_right h1, dite_eq_left h2]
 
 /-- The left and right contiguous blocks of a partition `m₁ + m₂ = N` are wire-disjoint. -/
 theorem blockEmb_disjoint_split {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N)
@@ -125,32 +102,19 @@ theorem blockEmb_cover_split {m₁ m₂ N : ℕ} (h : m₁ + m₂ = N) (q : Fin 
       simp only [blockEmb_apply_val]
       omega⟩
 
-/-- Agreement off all registers embedded in the left block is equivalent to agreement on the
-right block. -/
-theorem off_left_regEmb_iff {n b m₂ N : ℕ} (h : n * b + m₂ = N) (u w : Fin N → Bool) :
-    (∀ q, (∀ (i : Fin n) (t : Fin b),
-        ((regEmb n b i).trans (blockEmb 0 (by omega : 0 + n * b ≤ N))) t ≠ q) → u q = w q) ↔
-      u ∘ blockEmb (n * b) (by omega : n * b + m₂ ≤ N) =
-        w ∘ blockEmb (n * b) (by omega : n * b + m₂ ≤ N) := by
-  refine ⟨fun hall => funext fun r => hall _ fun i t => blockEmb_disjoint_split h _ r,
-    fun hright q hq => ?_⟩
-  rcases blockEmb_cover_split h q with ⟨r, rfl⟩ | ⟨r, rfl⟩
+/-- Agreement off all registers embedded via `e₁` is equivalent to agreement on a complementary
+disjoint and covering block embedding `e₂`. -/
+theorem off_regEmb_iff {n b m N : ℕ} {e₁ : Fin (n * b) ↪ Fin N} {e₂ : Fin m ↪ Fin N}
+    (hdisj : ∀ r s, e₁ r ≠ e₂ s)
+    (hcover : ∀ q, (∃ r, e₁ r = q) ∨ (∃ s, e₂ s = q))
+    (u w : Fin N → Bool) :
+    (∀ q, (∀ (i : Fin n) (t : Fin b), ((regEmb n b i).trans e₁) t ≠ q) → u q = w q) ↔
+      u ∘ e₂ = w ∘ e₂ := by
+  refine ⟨fun hall => funext fun s => hall _ fun i t => hdisj _ s, fun hcomp q hq => ?_⟩
+  rcases hcover q with ⟨r, rfl⟩ | ⟨s, rfl⟩
   · obtain ⟨i, t, rfl⟩ := regEmb_surj r
     exact absurd rfl (hq i t)
-  · exact congrFun hright r
-
-/-- Agreement off all registers embedded in the right block is equivalent to agreement on the
-left block. -/
-theorem off_right_regEmb_iff {m₁ n b N : ℕ} (h : m₁ + n * b = N) (u w : Fin N → Bool) :
-    (∀ q, (∀ (i : Fin n) (t : Fin b),
-        ((regEmb n b i).trans (blockEmb m₁ (by omega : m₁ + n * b ≤ N))) t ≠ q) → u q = w q) ↔
-      u ∘ blockEmb 0 (by omega : 0 + m₁ ≤ N) = w ∘ blockEmb 0 (by omega : 0 + m₁ ≤ N) := by
-  refine ⟨fun hall => funext fun r => hall _ fun i t => (blockEmb_disjoint_split h r _).symm,
-    fun hleft q hq => ?_⟩
-  rcases blockEmb_cover_split h q with ⟨r, rfl⟩ | ⟨r, rfl⟩
-  · exact congrFun hleft r
-  · obtain ⟨i, t, rfl⟩ := regEmb_surj r
-    exact absurd rfl (hq i t)
+  · exact congrFun hcomp s
 
 /-! ### Parallel disjoint gate layers -/
 
@@ -204,38 +168,5 @@ theorem eval_parallelGateLayer_ket_apply {w n N : ℕ} (G : Gate w)
     refine List.map_congr_left fun i _ => ?_
     exact hsingle (y ∘ ⇑(e i)) (u₀ ∘ ⇑(e i))
   exact if_congr hcond hprod rfl
-
-/-- Parallel layer of identical permutation gates on pairwise disjoint embeddings sends `|u₀⟩` to
-`|u₁⟩` whenever `u₁` agrees with `u₀` off all embeddings and applies `σ` on each embedding. -/
-theorem eval_parallelPermLayer_ket {w m N : ℕ} (σ : Equiv.Perm (Fin w → Bool))
-    (e : Fin m → Fin w ↪ Fin N)
-    (hdisj : ∀ ⦃i j : Fin m⦄, i ≠ j → ∀ t₁ t₂, e i t₁ ≠ e j t₂)
-    (u₀ u₁ : Fin N → Bool)
-    (hoff : ∀ q, (∀ i t, e i t ≠ q) → u₁ q = u₀ q)
-    (hon : ∀ i, u₁ ∘ e i = σ (u₀ ∘ e i)) :
-    Circuit.eval ((List.finRange m).map fun i => PlacedGate.mk w (Gate.ofPerm σ) (e i)) (ket u₀) =
-      ket u₁ := by
-  ext y
-  rw [eval_parallelGateLayer_ket_apply (Gate.ofPerm σ) e hdisj, ket_apply]
-  by_cases hy : y = u₁
-  · subst hy
-    simp only [ite_eq_left hoff, ↓reduceIte, Gate.ofPerm_apply,
-      Finset.prod_congr rfl fun i _ => ite_eq_left (hon i), Finset.prod_const_one]
-  · rw [ite_eq_right hy]
-    split_ifs with h1
-    · by_contra hne
-      refine hy (funext fun q => ?_)
-      by_cases hq : ∃ i t, e i t = q
-      · obtain ⟨i, t, rfl⟩ := hq
-        have hi : (Gate.ofPerm σ : Matrix _ _ ℂ) (y ∘ e i) (u₀ ∘ e i) ≠ 0 :=
-          fun h0 => hne (Finset.prod_eq_zero (mem_univ i) h0)
-        rw [Gate.ofPerm_apply] at hi
-        have heq : y ∘ e i = σ (u₀ ∘ e i) := by
-          by_contra h
-          exact hi (ite_eq_right h)
-        exact (congrFun heq t).trans (congrFun (hon i) t).symm
-      · push Not at hq
-        exact (h1 q hq).trans (hoff q hq).symm
-    · rfl
 
 end Cslib.Quantum.PoorMansCat.Internal
