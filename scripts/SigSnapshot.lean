@@ -13,10 +13,13 @@ import Lean.Util.CollectAxioms
 Run as `lake env lean --run scripts/SigSnapshot.lean [--exclude-lib-dir <dir>]... [<lib-dir>] <
 modules.txt`, with one validated Lean module name per line on standard input. For every module
 whose `.olean` exists under `<lib-dir>` (default `.lake/build/lib/lean`), this tool validates the
-module name against path traversal, reads its `.olean` parts (checking split `module` completeness),
-imports the present modules with `<lib-dir>` placed first on `LEAN_PATH` and any
-`--exclude-lib-dir` directories stripped, and prints JSON lines:
+module name against path traversal and escaping symlinks, reads its `.olean` parts (checking split
+`module` completeness), imports split `module` files separately from classic `.olean` files with
+`<lib-dir>` placed first on `LEAN_PATH` and any `--exclude-lib-dir` directories stripped, and
+prints JSON lines:
 
+* One `{"moduleInfo": true, "module": ..., "isModule": ...}` line per loaded module recording its
+  `module` vs classic header explicitly.
 * One record per public declaration (`!isPrivateName && !hasMacroScopes`, including user-declared
   names matching `isInternalDetail` via `declRangeExt` and exported structure defaults `._default`):
   * `module`, `name`: the declaring module and fully-qualified constant name;
@@ -24,31 +27,39 @@ imports the present modules with `<lib-dir>` placed first on `LEAN_PATH` and any
     `rec`, `opaque`, `quot`, `axiom`);
   * `exportedKind`: the declaration kind in the exported `.olean`;
   * `safety`: `"safe"`, `"unsafe"`, or `"partial"`;
-  * `isNoncomputable`, `isMeta`, `irPhase` (`"runtime"`, `"comptime"`, `"all"`), `isProtected`,
-    `isClass`;
+  * `isNoncomputable`, `isMeta`, `irPhase` (`"runtime"`, `"comptime"`, `"all"` — derived purely
+    from the module's own `isModule` flag and `isMarkedMeta`, independent of sibling modules in
+    the batch), `isProtected`, `isClass` (from this module's `classExtension` entries);
   * `implementedBy`, `extern`: compiler replacement / extern target strings (`""` when absent);
   * `instanceAttrs`: sorted `global:<priority>` / `scoped(<ns>):<priority>` registrations from this
     module's `instanceExtension` entries;
-  * `reducibility`: for `kind == "def"` (both exposed and unexposed), `"reducible"`,
-    `"semireducible"`, `"irreducible"`, `"implicitReducible"`, or `"instanceReducible"` (`""`
-    otherwise);
+  * `structureInfo`: canonical structure metadata (fields, projections, subobjects, binder info,
+    autoParams, parents) for `structure` declarations (`""` for non-structures);
+  * `reducibility`: for `kind == "def"` (both exposed and unexposed), derived from this module's
+    own `reducibilityCoreExt` and global `reducibilityExtraExt` entries (`""` otherwise);
   * `levelParams`, `levelCount`: universe parameter names (with macro-scoped hygiene names
     sanitized without colliding with existing names) and count;
   * `type`: pretty-printed Lean type for human-readable diffs;
   * `kernelType`: canonical kernel-level `Expr` serialization with `Expr.mdata` stripped, universe
     parameters instantiated positionally *before* `Level.normalize`, `BinderInfo` preserved, binder
-    display names erased, and transitive same-module hidden auxiliary definitions (such as `match`
-    helpers, mutual auxiliaries, and classic `.olean` `private` helpers) summarized inline;
+    display names erased, and transitive same-module hidden auxiliaries (including `inductInfo`
+    constructors/layout, `ctorInfo`, `recInfo` rules, and `defnInfo` metadata) summarized inline;
   * `exposedBodyHash`: for exposed definitions (`exportedKind == "def"` and `kind == "def"`), a
     deterministic SHA-256 hex digest of the proof-erased (`Meta.isProof`) Merkle body plus
-    transitive same-module hidden auxiliary definitions (`""` otherwise);
+    transitive same-module hidden auxiliaries (`""` otherwise);
   * `axioms`: sorted list of transitive axiom dependencies from `Lean.collectAxioms`.
 * One `{"export": true, "module": ..., "alias": ..., "target": ...}` line per `export` alias in
   each module's `aliasExtension` entries.
+* One `{"moduleAttr": true, "module": ..., "kind": ..., "target": ..., "value": ...}` line per
+  module-level attribute entry (`instance` on foreign/non-public declarations, `default_instance`,
+  `class` with outParams, `reducibility` overrides in `reducibilityExtraExt`, `csimp`, `coe`,
+  `export_symbol`, and `deprecated`).
 * One `{"exportedAxiomIssue": true, "module": ..., "name": ..., "axioms": [...]}` line for any
-  exported non-private non-public constant whose transitive axioms contain a non-standard axiom.
+  remaining exported non-private constant, `@[implemented_by]` target (including `private` targets
+  in `.olean.private`), or `initialize`/`@[init]` hook whose transitive axioms contain a
+  non-standard axiom.
 * A final summary line `{"summary": true, "modules": [...], "declarations": N, "exports": E,
-  "exportedAxiomIssues": A, "missing": [...]}`.
+  "moduleAttrs": M, "exportedAxiomIssues": A, "missing": [...]}`.
 
 Security note: `enableInitializersExecution` with `loadExts := true` executes module initializers
 from inspected `.olean` artifacts; inspect only trusted or sandboxed build outputs.
@@ -82,11 +93,6 @@ def safetyOf : ConstantInfo → String
   | .thmInfo _ => "safe"
   | .quotInfo _ => "safe"
 
-def phaseToString : IRPhases → String
-  | .runtime => "runtime"
-  | .comptime => "comptime"
-  | .all => "all"
-
 def reducibilityToString : ReducibilityStatus → String
   | .reducible => "reducible"
   | .semireducible => "semireducible"
@@ -100,6 +106,11 @@ def binderTag : BinderInfo → String
   | .strictImplicit => "{{}}"
   | .instImplicit => "[]"
 
+def coeTypeToString : Meta.CoeFnType → String
+  | .coe => "coe"
+  | .coeFun => "coeFun"
+  | .coeSort => "coeSort"
+
 def formatExternEntry : ExternEntry → String
   | .adhoc backend => s!"adhoc({backend})"
   | .inline backend pat => s!"inline({backend},{repr pat})"
@@ -108,6 +119,9 @@ def formatExternEntry : ExternEntry → String
 
 def formatExternData (d : ExternAttrData) : String :=
   ",".intercalate (d.entries.map formatExternEntry)
+
+def formatNatArray (xs : Array Nat) : String :=
+  "[" ++ ",".intercalate (xs.toList.map toString) ++ "]"
 
 def standardAxioms : NameSet :=
   ({} : NameSet).insert ``propext |>.insert ``Classical.choice |>.insert ``Quot.sound
@@ -276,15 +290,16 @@ private def isProofChecked (e : Expr) : MetaM Bool := do
       throw ex
     return false
 
-/-- Proof-erased Merkle SHA-256 hash of an exposed definition's body, memoizing closed shared
-subterms by pointer address and collecting referenced hidden auxiliary constants outside proofs. -/
+/-- Proof-erased Merkle SHA-256 hash of an exposed definition's body, using de Bruijn levels for
+bound `fvar`s so shared subterms under binders are pointer-memoized, and collecting referenced
+hidden auxiliary constants outside proofs. -/
 unsafe def hashExposedExpr (isHiddenAux : Name → Bool)
     (levelParams : List Name) (levelSubst : List Level) (e : Expr) :
     MetaM (String × NameSet) := do
   let memoRef ← IO.mkRef ({} : Std.HashMap USize (String × NameSet))
   let rec go (depth : Nat) (fvars : Std.HashMap FVarId Nat) (e : Expr) :
       MetaM (String × NameSet) := do
-    let canMemo := !e.hasLooseBVars && !e.hasFVar
+    let canMemo := !e.hasLooseBVars
     if canMemo then
       if let some cached := (← memoRef.get)[ptrAddrUnsafe e]? then
         return cached
@@ -296,7 +311,7 @@ unsafe def hashExposedExpr (isHiddenAux : Name → Bool)
         | .bvar i => pure (s!"(bvar {i})", {})
         | .fvar id =>
           match fvars[id]? with
-          | some lvl => pure (s!"(bvar {depth - 1 - lvl})", {})
+          | some lvl => pure (s!"(lvl {lvl})", {})
           | none => pure (s!"(fvar {id.name})", {})
         | .mvar id => pure (s!"(mvar {id.name})", {})
         | .sort u => pure (s!"(sort {formatLevel levelParams levelSubst u})", {})
@@ -341,9 +356,70 @@ unsafe def hashExposedExpr (isHiddenAux : Name → Bool)
   let (h, refs) ← go 0 {} e
   return (sha256 h, refs)
 
-/-- Transitive canonical summary of same-module hidden auxiliary constants referenced from a type
-or exposed body, with per-module memoization and cycle handling. -/
+/-- Collect all constant names occurring anywhere in an `Expr` with pointer memoization. -/
+unsafe def exprUsedConstants (e : Expr) : NameSet :=
+  ((go e).run ({}, {})).2.2
+where
+  go (e : Expr) : StateM (Std.HashSet USize × NameSet) Unit := do
+    let key := ptrAddrUnsafe e
+    if (← get).1.contains key then
+      return
+    modify fun (seen, acc) => (seen.insert key, acc)
+    match e with
+    | .const n _ => modify fun (seen, acc) => (seen, acc.insert n)
+    | .app f a => go f; go a
+    | .lam _ t b _ => go t; go b
+    | .forallE _ t b _ => go t; go b
+    | .letE _ t v b _ => go t; go v; go b
+    | .mdata _ b => go b
+    | .proj _ _ b => go b
+    | _ => pure ()
+
+/-- Transitive axiom audit starting from a constant in `.olean.private` (`fullMap`), used to
+catch `sorryAx` or custom axioms inside `private` `@[implemented_by]` targets and `initialize`
+hooks. -/
+unsafe def collectPrivateAxioms
+    (env : Environment)
+    (fullMap : Std.HashMap Name ConstantInfo)
+    (rootName : Name) : CoreM (Array Name) := do
+  let mut queue : Array Name := #[rootName]
+  let mut visited : NameSet := {}
+  let mut axioms : NameSet := {}
+  while !queue.isEmpty do
+    let n := queue.back!
+    queue := queue.pop
+    if visited.contains n then
+      continue
+    visited := visited.insert n
+    if n == ``sorryAx then
+      axioms := axioms.insert n
+      continue
+    match fullMap[n]? with
+    | some c =>
+      match c with
+      | .axiomInfo _ => axioms := axioms.insert c.name
+      | _ => pure ()
+      let mut refs := exprUsedConstants c.type
+      if let some v := c.value? then
+        refs := unionNameSet refs (exprUsedConstants v)
+      if let some impl := Lean.Compiler.getImplementedBy? env c.name then
+        refs := refs.insert impl
+      for r in refs.toArray do
+        if !visited.contains r then
+          queue := queue.push r
+    | none =>
+      if env.contains n then
+        let axs ← Lean.collectAxioms n
+        for ax in axs do
+          axioms := axioms.insert ax
+  return axioms.toArray
+
+/-- Transitive canonical summary of same-module hidden auxiliary constants referenced from a type,
+structure autoParam, or exposed body, including inductive/constructor/recursor layout and
+definition metadata, with per-module memoization and cycle handling. -/
 unsafe def formatAuxClosure
+    (env : Environment)
+    (ownRedMap : Std.HashMap Name ReducibilityStatus)
     (exportedMap : Std.HashMap Name ConstantInfo)
     (fullMap : Std.HashMap Name ConstantInfo)
     (isHiddenAux : Name → Bool)
@@ -375,10 +451,56 @@ unsafe def formatAuxClosure
           | .defnInfo v =>
             let (bodyDigest, bodyRefs) ←
               hashExposedExpr isHiddenAux aux.levelParams auxSubst v.value
+            let auxRed := reducibilityToString (ownRedMap.getD n .semireducible)
+            let auxNoncomp := Lean.isNoncomputable env n
+            let auxMeta := Lean.isMarkedMeta env n
+            let auxImpl := (Lean.Compiler.getImplementedBy? env n).map (·.toString) |>.getD ""
+            let auxExt := (Lean.getExternAttrData? env n).map formatExternData |>.getD ""
+            let metaDigest := sha256 s!"{auxRed}|{auxNoncomp}|{auxMeta}|{auxImpl}|{auxExt}"
             let line :=
               s!"(aux {n} {kindOf auxFull} {kindOf aux} {safetyOf auxFull} " ++
-              s!"{aux.levelParams.length} {auxTypeDigest} {bodyDigest})"
+              s!"{aux.levelParams.length} {auxTypeDigest} {bodyDigest} {metaDigest})"
             pure (line, unionNameSet auxTypeRefs bodyRefs)
+          | .inductInfo v =>
+            let ctorsStr := ",".intercalate (v.ctors.map (·.toString))
+            let allStr := ",".intercalate (v.all.map (·.toString))
+            let mut indRefs := auxTypeRefs
+            for ct in v.ctors do
+              if isHiddenAux ct then indRefs := indRefs.insert ct
+            for al in v.all do
+              if isHiddenAux al then indRefs := indRefs.insert al
+            let layoutDigest := sha256 <|
+              s!"ind|{v.numParams}|{v.numIndices}|{v.numNested}|{v.isRec}|" ++
+              s!"{v.isUnsafe}|{v.isReflexive}|{allStr}|{ctorsStr}"
+            let line :=
+              s!"(aux {n} {kindOf auxFull} {kindOf aux} {safetyOf auxFull} " ++
+              s!"{aux.levelParams.length} {auxTypeDigest} {layoutDigest})"
+            pure (line, indRefs)
+          | .ctorInfo v =>
+            let ctorRefs :=
+              if isHiddenAux v.induct then auxTypeRefs.insert v.induct else auxTypeRefs
+            let layoutDigest := sha256
+              s!"ctor|{v.induct}|{v.cidx}|{v.numParams}|{v.numFields}|{v.isUnsafe}"
+            let line :=
+              s!"(aux {n} {kindOf auxFull} {kindOf aux} {safetyOf auxFull} " ++
+              s!"{aux.levelParams.length} {auxTypeDigest} {layoutDigest})"
+            pure (line, ctorRefs)
+          | .recInfo v =>
+            let allStr := ",".intercalate (v.all.map (·.toString))
+            let mut recRefs := auxTypeRefs
+            let mut ruleParts : Array String := #[]
+            for r in v.rules do
+              let (rhsStr, rhsRefs) := formatKernelExpr isHiddenAux aux.levelParams auxSubst r.rhs
+              recRefs := unionNameSet recRefs rhsRefs
+              ruleParts := ruleParts.push s!"{r.ctor}:{r.nfields}:{sha256 rhsStr}"
+            let rulesStr := ";".intercalate ruleParts.toList
+            let layoutDigest := sha256 <|
+              s!"rec|{allStr}|{v.numParams}|{v.numIndices}|{v.numMotives}|" ++
+              s!"{v.numMinors}|{v.k}|{v.isUnsafe}|{rulesStr}"
+            let line :=
+              s!"(aux {n} {kindOf auxFull} {kindOf aux} {safetyOf auxFull} " ++
+              s!"{aux.levelParams.length} {auxTypeDigest} {layoutDigest})"
+            pure (line, recRefs)
           | _ =>
             let line :=
               s!"(aux {n} {kindOf auxFull} {kindOf aux} {safetyOf auxFull} " ++
@@ -394,6 +516,40 @@ unsafe def formatAuxClosure
     return ""
   let sorted := entries.qsort fun a b => a.1 < b.1
   return " ".intercalate (sorted.map (·.2) |>.toList)
+
+/-- Format canonical `structure` metadata (fields, projections, subobjects, binder info,
+autoParams, and parents), returning `("", {})` for non-structures. -/
+unsafe def formatStructureInfo
+    (env : Environment)
+    (isHiddenAux : Name → Bool)
+    (c : ConstantInfo)
+    (levelSubst : List Level) : String × NameSet :=
+  if !Lean.isStructure env c.name then
+    ("", {})
+  else
+    match Lean.getStructureInfo? env c.name with
+    | none => ("", {})
+    | some si => Id.run do
+      let mut refs : NameSet := {}
+      let mut fieldParts : Array String := #[]
+      for fi in si.fieldInfo do
+        let subStr := fi.subobject?.map (·.toString) |>.getD ""
+        let autoStr ←
+          match fi.autoParam? with
+          | none => pure ""
+          | some ap => do
+            let (s, r) := formatKernelExpr isHiddenAux c.levelParams levelSubst ap
+            refs := unionNameSet refs r
+            pure (sha256 s)
+        fieldParts := fieldParts.push
+          s!"{fi.fieldName}:{fi.projFn}:{subStr}:{binderTag fi.binderInfo}:{autoStr}"
+      let mut parentParts : Array String := #[]
+      for pi in si.parentInfo do
+        parentParts := parentParts.push s!"{pi.structName}:{pi.subobject}:{pi.projFn}"
+      let summary :=
+        s!"struct(fields=[{",".intercalate fieldParts.toList}];" ++
+        s!"parents=[{",".intercalate parentParts.toList}])"
+      return (summary, refs)
 
 /-- Replace only macro-scoped universe parameters with fresh `u_i` names that do not collide with
 existing non-macro-scoped parameter names. -/
@@ -447,9 +603,21 @@ unsafe def declRangeNames (entries : Array (Name × Array EnvExtensionEntry)) : 
         s := s.insert n
   return s
 
+/-- Collect `(declName, initFnName)` pairs from `Lean.regularInitAttr` in `.olean.private`. -/
+unsafe def regularInitEntries
+    (entries : Array (Name × Array EnvExtensionEntry)) : Array (Name × Name) := Id.run do
+  let mut out : Array (Name × Name) := #[]
+  for (ext, es) in entries do
+    if ext == `Lean.regularInitAttr then
+      for e in es do
+        let pair := (unsafeCast e : Name × Name)
+        out := out.push pair
+  return out
+
 private def isValidModSegment (seg : String) : Bool :=
   !seg.isEmpty && seg != "." && seg != ".." && !seg.startsWith "-" &&
-  seg.all fun c => c != '/' && c != '\\' && c != '\x00' && !c.isWhitespace
+  !(seg.front.isDigit) &&
+  seg.all fun c => c != '/' && c != '\\' && c != '\x00' && c != '.' && !c.isWhitespace
 
 /-- Validate a dotted Lean module name and split it into safe relative path segments. -/
 def validateModuleSegments (mod : String) : IO (List String) := do
@@ -465,17 +633,39 @@ def moduleOleanPath (libDir : System.FilePath) (segs : List String) : System.Fil
   let rel := segs.foldl (fun acc seg => acc / System.FilePath.mk seg) libDir
   rel.addExtension "olean"
 
-/-- Read `.olean` parts of a module, verifying split `module` completeness and retaining all
-mapped `CompactedRegion`s while their `ModuleData` is used. -/
-unsafe def readModuleParts (base : System.FilePath) :
+private def canonicalPath (p : System.FilePath) : IO System.FilePath := do
+  try
+    IO.FS.realPath p
+  catch _ =>
+    return p.normalize
+
+private def isPathWithin (rootReal targetReal : System.FilePath) : Bool :=
+  let rc := rootReal.components
+  let tc := targetReal.components
+  rc.length <= tc.length && (rc.zip tc).all fun (a, b) => a == b
+
+private def ensureWithinLibDir (libDirReal : System.FilePath) (p : System.FilePath) : IO Unit := do
+  let pReal ← IO.FS.realPath p
+  unless isPathWithin libDirReal pReal do
+    throw <| IO.userError s!"module artifact resolves outside libDir: {p} -> {pReal}"
+
+/-- Read `.olean` parts of a module, verifying split `module` completeness, ensuring no part
+escapes `libDirReal` via symlink, and retaining mapped `CompactedRegion`s while used. -/
+unsafe def readModuleParts (libDirReal : System.FilePath) (base : System.FilePath) :
     IO (ModuleData × ModuleData × ModuleData × Bool × Array CompactedRegion) := do
-  let split ← (base.addExtension "private").pathExists
-  let server ← (base.addExtension "server").pathExists
+  ensureWithinLibDir libDirReal base
+  let privPath := base.addExtension "private"
+  let srvPath := base.addExtension "server"
+  let split ← privPath.pathExists
+  let server ← srvPath.pathExists
   unless split == server do
     throw <| IO.userError s!"incomplete split module outputs for {base}"
   let paths :=
     if !split then #[base]
-    else #[base, base.addExtension "server", base.addExtension "private"]
+    else #[base, srvPath, privPath]
+  if split then
+    ensureWithinLibDir libDirReal srvPath
+    ensureWithinLibDir libDirReal privPath
   let parts ← readModuleDataParts paths
   let some (exportedData, _) := parts[0]?
     | throw <| IO.userError s!"cannot read {base}"
@@ -488,12 +678,6 @@ unsafe def readModuleParts (base : System.FilePath) :
   let some (fullData, _) := parts[fullIdx]?
     | throw <| IO.userError s!"cannot read module data of {base}"
   return (exportedData, serverData, fullData, split, parts.map (·.2))
-
-private def canonicalPath (p : System.FilePath) : IO System.FilePath := do
-  try
-    IO.FS.realPath p
-  catch _ =>
-    return p.normalize
 
 private def moduleInstanceMap (env : Environment) (modName : Name) :
     Std.HashMap Name (Array String) := Id.run do
@@ -511,6 +695,25 @@ private def moduleInstanceMap (env : Environment) (modName : Name) :
           byDecl := byDecl.insert n (cur.push tag)
   return byDecl
 
+private def moduleOwnReducibilityMap (env : Environment) (modName : Name) :
+    Std.HashMap Name ReducibilityStatus := Id.run do
+  let mut m : Std.HashMap Name ReducibilityStatus := {}
+  if let some modIdx := env.getModuleIdx? modName then
+    for (n, st) in Lean.reducibilityCoreExt.getModuleEntries env modIdx do
+      m := m.insert n st
+    for entry in Lean.reducibilityExtraExt.ext.getModuleEntries env modIdx do
+      match entry with
+      | .global (n, st) => m := m.insert n st
+      | .scoped _ _ => pure ()
+  return m
+
+private def moduleOwnClassSet (env : Environment) (modName : Name) : NameSet := Id.run do
+  let mut s : NameSet := {}
+  if let some modIdx := env.getModuleIdx? modName then
+    for ce in Lean.classExtension.getModuleEntries env modIdx do
+      s := s.insert ce.name
+  return s
+
 private def moduleExports (env : Environment) (modName : Name) :
     Array (String × String) := Id.run do
   let mut out : Array (String × String) := #[]
@@ -519,6 +722,295 @@ private def moduleExports (env : Environment) (modName : Name) :
       if !isPrivateName a && !isPrivateName b then
         out := out.push (a.toString, b.toString)
   return out.qsort fun x y => x.1 < y.1 || (x.1 == y.1 && x.2 < y.2)
+
+/-- Collect sorted, deduplicated module-level attribute entries `(kind, target, value)` added by
+`modName` across foreign/extra instances, `default_instance`, `class`, `reducibilityExtraExt`,
+`csimp`, `coe`, `@[export ...]`, and `@[deprecated ...]`. -/
+private def moduleAttrsList
+    (env : Environment)
+    (modName : Name)
+    (pubSet : NameSet)
+    (exportedMap : Std.HashMap Name ConstantInfo) :
+    Array (String × String × String) := Id.run do
+  let mut out : Array (String × String × String) := #[]
+  let mut seen : Std.HashSet String := {}
+  let add (k t v : String) (acc : Array (String × String × String) × Std.HashSet String) :=
+    let key := s!"{k}\x00{t}\x00{v}"
+    if acc.2.contains key then acc else (acc.1.push (k, t, v), acc.2.insert key)
+  if let some modIdx := env.getModuleIdx? modName then
+    let mut state := (out, seen)
+    for entry in Meta.instanceExtension.ext.getModuleEntries env modIdx do
+      let (tag, ie) :=
+        match entry with
+        | .global ie => (s!"global:{ie.priority}", ie)
+        | .scoped ns ie => (s!"scoped({ns}):{ie.priority}", ie)
+      if let some n := ie.globalName? then
+        if !pubSet.contains n && !isPrivateName n &&
+            (!exportedMap.contains n || !n.isInternalDetail) then
+          state := add "instance" n.toString tag state
+    for e in Meta.defaultInstanceExtension.getModuleEntries env modIdx do
+      if !isPrivateName e.instanceName then
+        state := add "default_instance" e.instanceName.toString
+          s!"{e.className}:{e.priority}" state
+    for ce in Lean.classExtension.getModuleEntries env modIdx do
+      if !isPrivateName ce.name then
+        state := add "class" ce.name.toString
+          s!"out={formatNatArray ce.outParams},outLvl={formatNatArray ce.outLevelParams}" state
+    for entry in Lean.reducibilityExtraExt.ext.getModuleEntries env modIdx do
+      match entry with
+      | .global (n, st) =>
+        if !isPrivateName n then
+          state := add "reducibility" n.toString s!"global:{reducibilityToString st}" state
+      | .scoped ns (n, st) =>
+        if !isPrivateName n then
+          state := add "reducibility" n.toString s!"scoped({ns}):{reducibilityToString st}" state
+    for entry in Lean.Compiler.CSimp.ext.ext.getModuleEntries env modIdx do
+      let (scope, ce) :=
+        match entry with
+        | .global ce => ("global", ce)
+        | .scoped ns ce => (s!"scoped({ns})", ce)
+      if !isPrivateName ce.thmName then
+        state := add "csimp" ce.thmName.toString
+          s!"{scope}:{ce.fromDeclName}->{ce.toDeclName}" state
+    for entry in Lean.Meta.coeExt.ext.getModuleEntries env modIdx do
+      let (scope, n, info) :=
+        match entry with
+        | .global (n, info) => ("global", n, info)
+        | .scoped ns (n, info) => (s!"scoped({ns})", n, info)
+      if !isPrivateName n then
+        state := add "coe" n.toString
+          s!"{scope}:{coeTypeToString info.type}:{info.numArgs}:{info.coercee}" state
+    for (n, expN) in Lean.exportAttr.ext.getModuleEntries env modIdx do
+      if !isPrivateName n then
+        state := add "export_symbol" n.toString expN.toString state
+    for (n, dep) in Lean.Linter.deprecatedAttr.ext.getModuleEntries env modIdx do
+      if !isPrivateName n then
+        let newStr := dep.newName?.map (·.toString) |>.getD ""
+        let sinceStr := dep.since?.getD ""
+        let textStr := dep.text?.getD ""
+        state := add "deprecated" n.toString
+          s!"new={newStr};since={sinceStr};text={textStr}" state
+    out := state.1
+  return out.qsort fun a b =>
+    a.1 < b.1 || (a.1 == b.1 && (a.2.1 < b.2.1 || (a.2.1 == b.2.1 && a.2.2 < b.2.2)))
+
+private structure LoadedMod where
+  mod : String
+  exportedData : ModuleData
+  fullData : ModuleData
+  rangeNames : NameSet
+
+private structure EmitCounts where
+  decls : Nat := 0
+  exports : Nat := 0
+  moduleAttrs : Nat := 0
+  extraAx : Nat := 0
+
+private unsafe def emitBatch
+    (stdout : IO.FS.Stream)
+    (batch : Array LoadedMod)
+    (importLevel : OLeanLevel)
+    (counts : EmitCounts) : IO EmitCounts := do
+  if batch.isEmpty then
+    return counts
+  enableInitializersExecution
+  let imports := batch.map fun lm => ({ module := lm.mod.toName } : Import)
+  let env ← importModules imports {} (loadExts := true) (level := importLevel)
+  let opts : Options := Options.empty
+    |>.setBool `pp.universes false
+    |>.setBool `pp.explicit false
+    |>.setBool `pp.all false
+  let ctx : Core.Context := {
+    fileName := "<SigSnapshot>",
+    fileMap := default,
+    options := opts,
+    maxHeartbeats := 0
+  }
+  let mut coreState : Core.State := { env }
+  let mut cRef := counts
+  for lm in batch do
+    let mod := lm.mod
+    let exportedData := lm.exportedData
+    let fullData := lm.fullData
+    let rangeNames := lm.rangeNames
+    stdout.putStrLn <| Json.compress <| Json.mkObj [
+      ("moduleInfo", toJson true),
+      ("module", toJson mod),
+      ("isModule", toJson exportedData.isModule)]
+    let mut exportedMap : Std.HashMap Name ConstantInfo := {}
+    for c in exportedData.constants do
+      exportedMap := exportedMap.insert c.name c
+    let mut fullMap : Std.HashMap Name ConstantInfo := {}
+    for c in fullData.constants do
+      fullMap := fullMap.insert c.name c
+    let pubConsts := (exportedData.constants.filter fun c => isPublicDecl rangeNames c.name).qsort
+      fun a b => a.name.toString < b.name.toString
+    let mut pubSet : NameSet := {}
+    for c in pubConsts do
+      pubSet := pubSet.insert c.name
+    let isHiddenAux : Name → Bool := fun n => exportedMap.contains n && !pubSet.contains n
+    let auxCacheRef ← IO.mkRef ({} : Std.HashMap Name (String × NameSet))
+    let instByDecl := moduleInstanceMap env mod.toName
+    let ownRedMap := moduleOwnReducibilityMap env mod.toName
+    let ownClassSet := moduleOwnClassSet env mod.toName
+    let mut reportedExtraAx : Std.HashSet String := {}
+    for c in pubConsts do
+      let fullConst := fullMap.getD c.name c
+      let fullKind := kindOf fullConst
+      let expKind := kindOf c
+      let safety :=
+        let s := safetyOf fullConst
+        if s == "safe" && c.isUnsafe then "unsafe" else s
+      let isNoncomp := Lean.isNoncomputable env c.name
+      let isMetaFlag := Lean.isMarkedMeta env c.name
+      let irPhase :=
+        if !exportedData.isModule then "all"
+        else if isMetaFlag then "comptime"
+        else "runtime"
+      let isProt := Lean.isProtected env c.name
+      let isCls := ownClassSet.contains c.name
+      let implByOpt := Lean.Compiler.getImplementedBy? env c.name
+      let implBy := implByOpt.map (·.toString) |>.getD ""
+      let extStr := (Lean.getExternAttrData? env c.name).map formatExternData |>.getD ""
+      let instAttrs := (instByDecl.getD c.name #[]).qsort (· < ·)
+      let levelSubst := positionalLevels c.levelParams
+      let (rawKernelType, typeRefs) :=
+        formatKernelExpr isHiddenAux c.levelParams levelSubst c.type
+      let (rawStructInfo, structRefs) :=
+        formatStructureInfo env isHiddenAux c levelSubst
+      let (displayLevels, displayExpr) := sanitizeDisplayLevels c.levelParams c.type
+      let action : MetaM (String × String × Array String × String × String × String) := do
+        let typeAux ← formatAuxClosure env ownRedMap exportedMap fullMap isHiddenAux auxCacheRef
+          (unionNameSet typeRefs structRefs)
+        let kernelType :=
+          if typeAux.isEmpty then rawKernelType else s!"{rawKernelType} [aux: {typeAux}]"
+        let ppStr ← try
+          let fmt ← Meta.ppExpr displayExpr
+          pure (singleLine fmt.pretty)
+        catch ex =>
+          if ex.isInterrupt || ex.isRuntime then
+            throw ex
+          pure kernelType
+        let axs ← Lean.collectAxioms c.name
+        let axNames := (axs.map (·.toString)).qsort (· < ·)
+        let redStr :=
+          if fullKind == "def" then
+            reducibilityToString (ownRedMap.getD c.name .semireducible)
+          else
+            ""
+        let bodyHash ←
+          match c with
+          | .defnInfo v =>
+            if fullKind == "def" then
+              let (bodyDigest, bodyRefs) ←
+                hashExposedExpr isHiddenAux c.levelParams levelSubst v.value
+              let bodyAux ← formatAuxClosure env ownRedMap exportedMap fullMap isHiddenAux
+                auxCacheRef bodyRefs
+              let payload :=
+                if bodyAux.isEmpty then bodyDigest else s!"{bodyDigest} [aux: {bodyAux}]"
+              pure (sha256 payload)
+            else
+              pure ""
+          | _ => pure ""
+        return (kernelType, ppStr, axNames, redStr, bodyHash, rawStructInfo)
+      let ((kernelType, ppStr, axNames, redStr, bodyHash, structInfo), nextCore) ←
+        (action.run' {}).toIO ctx coreState
+      coreState := nextCore
+      cRef := { cRef with decls := cRef.decls + 1 }
+      stdout.putStrLn <| Json.compress <| Json.mkObj [
+        ("module", toJson mod),
+        ("name", toJson c.name.toString),
+        ("kind", toJson fullKind),
+        ("exportedKind", toJson expKind),
+        ("safety", toJson safety),
+        ("isNoncomputable", toJson isNoncomp),
+        ("isMeta", toJson isMetaFlag),
+        ("irPhase", toJson irPhase),
+        ("reducibility", toJson redStr),
+        ("isProtected", toJson isProt),
+        ("isClass", toJson isCls),
+        ("implementedBy", toJson implBy),
+        ("extern", toJson extStr),
+        ("instanceAttrs", toJson instAttrs),
+        ("structureInfo", toJson structInfo),
+        ("levelParams", toJson displayLevels),
+        ("levelCount", toJson c.levelParams.length),
+        ("type", toJson ppStr),
+        ("kernelType", toJson kernelType),
+        ("exposedBodyHash", toJson bodyHash),
+        ("axioms", toJson axNames)]
+
+      if let some implTarget := implByOpt then
+        let (implAxs, nextCore2) ←
+          (collectPrivateAxioms env fullMap implTarget).toIO ctx coreState
+        coreState := nextCore2
+        if implAxs.any fun ax => !standardAxioms.contains ax then
+          let issueName := s!"{c.name} [implemented_by {implTarget}]"
+          if !reportedExtraAx.contains issueName then
+            reportedExtraAx := reportedExtraAx.insert issueName
+            let axNames := (implAxs.map (·.toString)).qsort (· < ·)
+            cRef := { cRef with extraAx := cRef.extraAx + 1 }
+            stdout.putStrLn <| Json.compress <| Json.mkObj [
+              ("exportedAxiomIssue", toJson true),
+              ("module", toJson mod),
+              ("name", toJson issueName),
+              ("axioms", toJson axNames)]
+
+    for (aliasName, targetName) in moduleExports env mod.toName do
+      cRef := { cRef with exports := cRef.exports + 1 }
+      stdout.putStrLn <| Json.compress <| Json.mkObj [
+        ("export", toJson true),
+        ("module", toJson mod),
+        ("alias", toJson aliasName),
+        ("target", toJson targetName)]
+
+    for (attrKind, targetName, attrVal) in moduleAttrsList env mod.toName pubSet exportedMap do
+      cRef := { cRef with moduleAttrs := cRef.moduleAttrs + 1 }
+      stdout.putStrLn <| Json.compress <| Json.mkObj [
+        ("moduleAttr", toJson true),
+        ("module", toJson mod),
+        ("kind", toJson attrKind),
+        ("target", toJson targetName),
+        ("value", toJson attrVal)]
+
+    -- Audit axioms across remaining exported non-private constants so internal-named or
+    -- macro-scoped exported declarations cannot smuggle `sorryAx` or custom axioms.
+    let extraExported := (exportedData.constants.filter fun c =>
+      !pubSet.contains c.name && !isPrivateName c.name).qsort
+      fun a b => a.name.toString < b.name.toString
+    for c in extraExported do
+      let act : CoreM (Array Name) := Lean.collectAxioms c.name
+      let (axs, nextCore) ← act.toIO ctx coreState
+      coreState := nextCore
+      if axs.any fun ax => !standardAxioms.contains ax then
+        let issueName := c.name.toString
+        if !reportedExtraAx.contains issueName then
+          reportedExtraAx := reportedExtraAx.insert issueName
+          let axNames := (axs.map (·.toString)).qsort (· < ·)
+          cRef := { cRef with extraAx := cRef.extraAx + 1 }
+          stdout.putStrLn <| Json.compress <| Json.mkObj [
+            ("exportedAxiomIssue", toJson true),
+            ("module", toJson mod),
+            ("name", toJson issueName),
+            ("axioms", toJson axNames)]
+
+    -- Audit transitive non-standard axioms inside `initialize` / `@[init]` hooks.
+    for (initDecl, initFn) in regularInitEntries fullData.entries do
+      let target := if initFn.isAnonymous then initDecl else initFn
+      let (initAxs, nextCore) ← (collectPrivateAxioms env fullMap target).toIO ctx coreState
+      coreState := nextCore
+      if initAxs.any fun ax => !standardAxioms.contains ax then
+        let issueName := s!"{initDecl} [init]"
+        if !reportedExtraAx.contains issueName then
+          reportedExtraAx := reportedExtraAx.insert issueName
+          let axNames := (initAxs.map (·.toString)).qsort (· < ·)
+          cRef := { cRef with extraAx := cRef.extraAx + 1 }
+          stdout.putStrLn <| Json.compress <| Json.mkObj [
+            ("exportedAxiomIssue", toJson true),
+            ("module", toJson mod),
+            ("name", toJson issueName),
+            ("axioms", toJson axNames)]
+  return cRef
 
 unsafe def run (libDir : System.FilePath) (excludeDirs : Array System.FilePath) : IO Unit := do
   let stdin ← IO.getStdin
@@ -535,26 +1027,25 @@ unsafe def run (libDir : System.FilePath) (excludeDirs : Array System.FilePath) 
     requested := requested.push (mod, segs)
   requested := requested.qsort fun a b => a.1 < b.1
 
+  let libDirReal ← canonicalPath libDir
   let mut missing : Array String := #[]
-  let mut loaded : Array (String × ModuleData × ModuleData × NameSet) := #[]
+  let mut loaded : Array LoadedMod := #[]
   let mut regions : Array CompactedRegion := #[]
   for (mod, segs) in requested do
     let base := moduleOleanPath libDir segs
     if !(← base.pathExists) then
       missing := missing.push mod
       continue
-    let (exportedData, serverData, fullData, split, partRegions) ← readModuleParts base
+    let (exportedData, serverData, fullData, split, partRegions) ←
+      readModuleParts libDirReal base
     let rangeEntries :=
       if split then exportedData.entries ++ serverData.entries else exportedData.entries
     let rangeNames := declRangeNames rangeEntries
     regions := regions ++ partRegions
-    loaded := loaded.push (mod, exportedData, fullData, rangeNames)
+    loaded := loaded.push { mod, exportedData, fullData, rangeNames }
 
-  let mut declCount : Nat := 0
-  let mut exportCount : Nat := 0
-  let mut extraAxCount : Nat := 0
+  let mut counts : EmitCounts := {}
   if !loaded.isEmpty then
-    let libDirReal ← canonicalPath libDir
     let mut excludedReals : Std.HashSet String := {}
     excludedReals := excludedReals.insert libDirReal.toString
     for exDir in excludeDirs do
@@ -568,146 +1059,18 @@ unsafe def run (libDir : System.FilePath) (excludeDirs : Array System.FilePath) 
       if !excludedReals.contains spReal.toString then
         filtered := filtered ++ [sp]
     searchPathRef.set (libDir :: filtered)
-    enableInitializersExecution
-    let imports := loaded.map fun (mod, _, _, _) => ({ module := mod.toName } : Import)
-    let allModule := loaded.all fun (_, expData, _, _) => expData.isModule
-    let importLevel : OLeanLevel := if allModule then .exported else .private
-    let env ← importModules imports {} (loadExts := true) (level := importLevel)
-    let opts : Options := Options.empty
-      |>.setBool `pp.universes false
-      |>.setBool `pp.explicit false
-      |>.setBool `pp.all false
-    let ctx : Core.Context := {
-      fileName := "<SigSnapshot>",
-      fileMap := default,
-      options := opts,
-      maxHeartbeats := 0
-    }
-    let mut coreState : Core.State := { env }
-    for (mod, exportedData, fullData, rangeNames) in loaded do
-      let mut exportedMap : Std.HashMap Name ConstantInfo := {}
-      for c in exportedData.constants do
-        exportedMap := exportedMap.insert c.name c
-      let mut fullMap : Std.HashMap Name ConstantInfo := {}
-      for c in fullData.constants do
-        fullMap := fullMap.insert c.name c
-      let pubConsts := (exportedData.constants.filter fun c => isPublicDecl rangeNames c.name).qsort
-        fun a b => a.name.toString < b.name.toString
-      let mut pubSet : NameSet := {}
-      for c in pubConsts do
-        pubSet := pubSet.insert c.name
-      let isHiddenAux : Name → Bool := fun n => exportedMap.contains n && !pubSet.contains n
-      let auxCacheRef ← IO.mkRef ({} : Std.HashMap Name (String × NameSet))
-      let instByDecl := moduleInstanceMap env mod.toName
-      for c in pubConsts do
-        let fullConst := fullMap.getD c.name c
-        let fullKind := kindOf fullConst
-        let expKind := kindOf c
-        let safety :=
-          let s := safetyOf fullConst
-          if s == "safe" && c.isUnsafe then "unsafe" else s
-        let isNoncomp := Lean.isNoncomputable env c.name
-        let isMetaFlag := Lean.isMarkedMeta env c.name
-        let irPhase := phaseToString (Lean.getIRPhases env c.name)
-        let isProt := Lean.isProtected env c.name
-        let isCls := Lean.isClass env c.name
-        let implBy := (Lean.Compiler.getImplementedBy? env c.name).map (·.toString) |>.getD ""
-        let extStr := (Lean.getExternAttrData? env c.name).map formatExternData |>.getD ""
-        let instAttrs := (instByDecl.getD c.name #[]).qsort (· < ·)
-        let levelSubst := positionalLevels c.levelParams
-        let (rawKernelType, typeRefs) :=
-          formatKernelExpr isHiddenAux c.levelParams levelSubst c.type
-        let (displayLevels, displayExpr) := sanitizeDisplayLevels c.levelParams c.type
-        let action : MetaM (String × String × Array String × String × String) := do
-          let typeAux ← formatAuxClosure exportedMap fullMap isHiddenAux auxCacheRef typeRefs
-          let kernelType :=
-            if typeAux.isEmpty then rawKernelType else s!"{rawKernelType} [aux: {typeAux}]"
-          let ppStr ← try
-            let fmt ← Meta.ppExpr displayExpr
-            pure (singleLine fmt.pretty)
-          catch ex =>
-            if ex.isInterrupt || ex.isRuntime then
-              throw ex
-            pure kernelType
-          let axs ← Lean.collectAxioms c.name
-          let axNames := (axs.map (·.toString)).qsort (· < ·)
-          let redStr ←
-            if fullKind == "def" then
-              pure (reducibilityToString (← Lean.getReducibilityStatus c.name))
-            else
-              pure ""
-          let bodyHash ←
-            match c with
-            | .defnInfo v =>
-              if fullKind == "def" then
-                let (bodyDigest, bodyRefs) ←
-                  hashExposedExpr isHiddenAux c.levelParams levelSubst v.value
-                let bodyAux ← formatAuxClosure exportedMap fullMap isHiddenAux auxCacheRef bodyRefs
-                let payload :=
-                  if bodyAux.isEmpty then bodyDigest else s!"{bodyDigest} [aux: {bodyAux}]"
-                pure (sha256 payload)
-              else
-                pure ""
-            | _ => pure ""
-          return (kernelType, ppStr, axNames, redStr, bodyHash)
-        let ((kernelType, ppStr, axNames, redStr, bodyHash), nextCore) ←
-          (action.run' {}).toIO ctx coreState
-        coreState := nextCore
-        declCount := declCount + 1
-        stdout.putStrLn <| Json.compress <| Json.mkObj [
-          ("module", toJson mod),
-          ("name", toJson c.name.toString),
-          ("kind", toJson fullKind),
-          ("exportedKind", toJson expKind),
-          ("safety", toJson safety),
-          ("isNoncomputable", toJson isNoncomp),
-          ("isMeta", toJson isMetaFlag),
-          ("irPhase", toJson irPhase),
-          ("reducibility", toJson redStr),
-          ("isProtected", toJson isProt),
-          ("isClass", toJson isCls),
-          ("implementedBy", toJson implBy),
-          ("extern", toJson extStr),
-          ("instanceAttrs", toJson instAttrs),
-          ("levelParams", toJson displayLevels),
-          ("levelCount", toJson c.levelParams.length),
-          ("type", toJson ppStr),
-          ("kernelType", toJson kernelType),
-          ("exposedBodyHash", toJson bodyHash),
-          ("axioms", toJson axNames)]
-
-      for (aliasName, targetName) in moduleExports env mod.toName do
-        exportCount := exportCount + 1
-        stdout.putStrLn <| Json.compress <| Json.mkObj [
-          ("export", toJson true),
-          ("module", toJson mod),
-          ("alias", toJson aliasName),
-          ("target", toJson targetName)]
-
-      -- Audit axioms across remaining exported non-private constants so internal-named or
-      -- macro-scoped exported declarations cannot smuggle `sorryAx` or custom axioms.
-      let extraExported := (exportedData.constants.filter fun c =>
-        !pubSet.contains c.name && !isPrivateName c.name).qsort
-        fun a b => a.name.toString < b.name.toString
-      for c in extraExported do
-        let act : CoreM (Array Name) := Lean.collectAxioms c.name
-        let (axs, nextCore) ← act.toIO ctx coreState
-        coreState := nextCore
-        if axs.any fun ax => !standardAxioms.contains ax then
-          let axNames := (axs.map (·.toString)).qsort (· < ·)
-          extraAxCount := extraAxCount + 1
-          stdout.putStrLn <| Json.compress <| Json.mkObj [
-            ("exportedAxiomIssue", toJson true),
-            ("module", toJson mod),
-            ("name", toJson c.name.toString),
-            ("axioms", toJson axNames)]
+    let moduleBatch := loaded.filter fun lm => lm.exportedData.isModule
+    let classicBatch := loaded.filter fun lm => !lm.exportedData.isModule
+    counts ← emitBatch stdout moduleBatch .exported counts
+    counts ← emitBatch stdout classicBatch .private counts
 
   stdout.putStrLn <| Json.compress <| Json.mkObj [
     ("summary", toJson true),
-    ("modules", toJson (loaded.map (·.1))),
-    ("declarations", toJson declCount),
-    ("exports", toJson exportCount),
-    ("exportedAxiomIssues", toJson extraAxCount),
+    ("modules", toJson (loaded.map (·.mod))),
+    ("declarations", toJson counts.decls),
+    ("exports", toJson counts.exports),
+    ("moduleAttrs", toJson counts.moduleAttrs),
+    ("exportedAxiomIssues", toJson counts.extraAx),
     ("missing", toJson missing)]
   -- Retain mapped CompactedRegions until all expressions have been serialized.
   if regions.isEmpty then stdout.flush
