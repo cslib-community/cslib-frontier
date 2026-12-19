@@ -11,8 +11,9 @@ public import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMu
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.Characterization
+import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.HyperplaneSewing
 import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.Internal.AffineAndFlat
-import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.Internal.HyperplaneSewing
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.FinsetCard
@@ -27,18 +28,46 @@ import Mathlib.Tactic.Ring
 /-!
 # BKSSZ Bonferroni Lower Bound, Hyperplane Averaging, Inductive Soundness, and Amplification
 
-Internal implementation of `bkssz_rmFlatTest_complete_and_sound`
-[BhattacharyyaKoppartySchoenebeckSudanZuckerman2010].
+Proves `Cslib.PropertyTesting.ReedMuller.bkssz_rmFlatTest_complete_and_sound`
+[BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]: completeness, universal-constant
+`min(2 ^ d · δ, 1 / 64)` single-trial soundness of `rmFlatTest n d`, and `O(1 / ε + 2 ^ d)`
+query amplification.
+
+## Main results
+
+* `Cslib.PropertyTesting.ReedMuller.bkssz_rmFlatTest_complete_and_sound`: completeness,
+  universal-constant soundness, and amplified query bound.
 -/
 
 public section
 
-namespace Cslib.PropertyTesting.ReedMuller.Internal
+namespace Cslib.PropertyTesting.ReedMuller
 
-open Finset Function Cslib.BitString
+open Finset Function Cslib.BitString Internal
 open scoped BigOperators
 
-/-! ### Rejection probability and small-distance Bonferroni lower bound -/
+/-! ### Local `𝔽₂` helpers, closest codeword, and small-distance Bonferroni lower bound -/
+
+private theorem vec_add_cancel_left {n : ℕ} (u v : Fin n → ZMod 2) : u + (u + v) = v :=
+  funext fun i => by
+    rw [Pi.add_apply, Pi.add_apply, ← add_assoc, CharTwo.add_self_eq_zero, zero_add]
+
+private theorem map_linComb {n m k : ℕ} {F : Type*} [FunLike F (Fin n → ZMod 2) (Fin m → ZMod 2)]
+    [LinearMapClass F (ZMod 2) (Fin n → ZMod 2) (Fin m → ZMod 2)]
+    (T : F) (v : Fin k → Fin n → ZMod 2) (c : Fin k → ZMod 2) :
+    T (linComb v c) = linComb (T ∘ v) c := by
+  simp only [linComb, LinearMap.coe_mk, AddHom.coe_mk, map_sum, map_smul, Function.comp_apply]
+
+private theorem exists_closest_reedMuller {n d : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
+    ∃ P ∈ Code.reedMuller (ZMod 2) n d, relDistRM n d f = (hammingDist f P : ℝ) / 2 ^ n := by
+  classical
+  obtain ⟨P, hP, hdist⟩ := Nat.sInf_mem
+    (⟨hammingDist f 0, 0, Submodule.zero_mem _, rfl⟩ :
+      ((fun g => hammingDist f g) '' (Code.reedMuller (ZMod 2) n d : Set _)).Nonempty)
+  refine ⟨P, hP, congrArg (· / (2 : ℝ) ^ n) (IsLeast.csInf_eq ⟨⟨P, hP, rfl⟩, ?_⟩)⟩
+  rintro _ ⟨g, hg, rfl⟩
+  dsimp only at hdist
+  exact Nat.cast_le.2 (hdist ▸ Nat.sInf_le ⟨g, hg, rfl⟩)
 
 private noncomputable def rejProb (n d : ℕ) (f : (Fin n → ZMod 2) → ZMod 2) : ℝ :=
   (#{p : (Fin n → ZMod 2) × FlatFrame n (d + 1) | flatSum f p.1 p.2.val ≠ 0} : ℝ) /
@@ -147,8 +176,9 @@ private theorem sum_flat_pair_count {n d : ℕ} (E : Finset (Fin n → ZMod 2))
         ∑ y ∈ E.erase x, if linComb v.val (c₁ + c₂) = x + y then 1 else 0 := by
       have hvne : x + linComb v.val (c₁ + c₂) ≠ x := fun hEq =>
         hcne (v.property (c₁ + c₂) (by
+          have hx0 : x + x = 0 := funext fun _ => CharTwo.add_self_eq_zero _
           change linComb v.val (c₁ + c₂) = 0
-          simpa only [vec_add_cancel_left, vec_add_self] using congrArg (x + ·) hEq))
+          simpa only [vec_add_cancel_left, hx0] using congrArg (x + ·) hEq))
       simp only [hx, true_and, show ∀ y : Fin n → ZMod 2,
           (linComb v.val (c₁ + c₂) = x + y) ↔ x + linComb v.val (c₁ + c₂) = y from fun _ =>
         ⟨fun h => by rw [h, vec_add_cancel_left], fun h => by rw [← h, vec_add_cancel_left]⟩,
@@ -220,10 +250,10 @@ private theorem bonferroni_rejProb_ge {n d : ℕ} (hdn : d + 1 ≤ n) (f : (Fin 
   have hMpos : 0 < M := Nat.cast_pos.2 Fintype.card_pos
   have hsum_N : (∑ p : (Fin n → ZMod 2) × FlatFrame n (d + 1), (N p : ℝ)) =
       (2 : ℝ) ^ (d + 1) * δ * M := by
-    have hcast : (∑ p : (Fin n → ZMod 2) × FlatFrame n (d + 1), (N p : ℝ)) =
-        (2 : ℝ) ^ (d + 1) * (#E : ℝ) * Fintype.card (FlatFrame n (d + 1)) := by
-      exact_mod_cast sum_flat_err_count (d := d) E
-    rw [hcast, show M = (2 : ℝ) ^ n * Fintype.card (FlatFrame n (d + 1)) from card_flat_space n d]
+    rw [show (∑ p : (Fin n → ZMod 2) × FlatFrame n (d + 1), (N p : ℝ)) =
+        (2 : ℝ) ^ (d + 1) * (#E : ℝ) * Fintype.card (FlatFrame n (d + 1)) by
+          exact_mod_cast sum_flat_err_count (d := d) E,
+      show M = (2 : ℝ) ^ n * Fintype.card (FlatFrame n (d + 1)) from card_flat_space n d]
     simp only [δ]
     field_simp
   have hsum_pairs := sum_flat_err_pairs_le (d := d) (by omega : 1 ≤ n) E
@@ -239,10 +269,9 @@ private theorem bonferroni_rejProb_ge {n d : ℕ} (hdn : d + 1 ≤ n) (f : (Fin 
         have hdiff : flatSum f p.1 p.2.val =
             ∑ c : Fin (d + 1) → ZMod 2,
               if p.1 + linComb p.2.val c ∈ E then (1 : ZMod 2) else 0 := by
-          conv_lhs =>
-            rw [← add_zero (flatSum f p.1 p.2.val),
-              ← flatSum_eq_zero_of_mem_reedMuller hPmem p.1 p.2]
-          rw [flatSum, flatSum, ← sum_add_distrib]
+          rw [show flatSum f p.1 p.2.val = flatSum f p.1 p.2.val + flatSum P p.1 p.2.val by
+              rw [flatSum_eq_zero_of_mem_reedMuller hPmem p.1 p.2, add_zero],
+            flatSum, flatSum, ← sum_add_distrib]
           refine sum_congr rfl fun c _ => ?_
           change f (p.1 + linComb p.2.val c) + P (p.1 + linComb p.2.val c) = _
           simp only [E, mem_filter, mem_univ, true_and]
@@ -271,7 +300,6 @@ private theorem bonferroni_rejProb_ge {n d : ℕ} (hdn : d + 1 ≤ n) (f : (Fin 
     linarith [mul_nonneg (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (d + 1) * δ)
       (by linarith : (0 : ℝ) ≤ 1 / 2 - (2 : ℝ) ^ (d + 1) * δ),
       show (0 : ℝ) ≤ (2 : ℝ) ^ (d + 1) * δ ^ 2 by positivity]
-  rw [rejProb]
   exact (le_div_iff₀ hMpos).2 (by linarith [mul_le_mul_of_nonneg_right hquad hMpos.le])
 
 /-! ### Private named affine hyperplanes, `exists_linearEquiv_dot_eq` embeddings, and averaging -/
@@ -293,14 +321,9 @@ private def Hyperplane.equivProd (n : ℕ) :
 private instance instFintypeHyperplane (n : ℕ) : Fintype (Hyperplane n) :=
   Fintype.ofEquiv _ (Hyperplane.equivProd n).symm
 
-private theorem card_nonzero_vec (n : ℕ) :
-    Fintype.card {a : Fin n → ZMod 2 // a ≠ 0} = 2 ^ n - 1 := by
-  rw [Fintype.card_subtype_compl, Fintype.card_fun, Fintype.card_fin, ZMod.card,
-    Fintype.card_unique]
-
 private theorem card_hyperplanes (n : ℕ) : Fintype.card (Hyperplane n) = 2 * (2 ^ n - 1) := by
-  rw [Fintype.card_congr (Hyperplane.equivProd n), Fintype.card_prod, card_nonzero_vec, ZMod.card,
-    mul_comm]
+  rw [Fintype.card_congr (Hyperplane.equivProd n), Fintype.card_prod, Fintype.card_subtype_compl,
+    Fintype.card_fun, Fintype.card_fin, ZMod.card, Fintype.card_unique, mul_comm]
 
 private theorem card_hyperplanes_pos (m : ℕ) : (0 : ℝ) < Fintype.card (Hyperplane (m + 1)) := by
   rw [card_hyperplanes]
@@ -486,7 +509,7 @@ private theorem base_rejProb_eq_one_of_eq {d : ℕ} {f : (Fin (d + 1) → ZMod 2
     Fintype.sum_equiv ((linCombEquiv v).toEquiv.trans (Equiv.addLeft x₀))
       (fun c => f (x₀ + linComb v.val c)) f fun _ => rfl
   have hsum_ne : (∑ x : Fin (d + 1) → ZMod 2, f x) ≠ 0 := fun h0 =>
-    hf <| (mem_reedMuller_zmod2_iff_forall_flatSum_impl f).2 fun x₀ v => by rw [hflat_eq x₀ v, h0]
+    hf <| (mem_reedMuller_zmod2_iff_forall_flatSum f).2 fun x₀ v => by rw [hflat_eq x₀ v, h0]
   unfold rejProb
   rw [show (univ.filter fun p : (Fin (d + 1) → ZMod 2) × FlatFrame (d + 1) (d + 1) =>
       flatSum f p.1 p.2.val ≠ 0) = univ by
@@ -593,36 +616,44 @@ private theorem bad_hyperplanes_ge_of_not_deg_succ {m d : ℕ}
   classical
   set B := (univ : Finset (Hyperplane (m + 1))).filter fun h =>
     f ∘ h.emb ∉ Code.reedMuller (ZMod 2) m d
-  have hexB (a : {a : Fin (m + 1) → ZMod 2 // a ≠ 0}) :
-      ∃ b : ZMod 2, (⟨a.val, a.property, b⟩ : Hyperplane (m + 1)) ∈ B := by
+  have hexB (a : Fin (m + 1) → ZMod 2) (ha : a ≠ 0) :
+      ∃ b : ZMod 2, (⟨a, ha, b⟩ : Hyperplane (m + 1)) ∈ B := by
     by_contra hnone
     push Not at hnone
-    have hb (b : ZMod 2) : f ∘ hyperplaneEmb a.val a.property b ∈ Code.reedMuller (ZMod 2) m d := by
+    have hb (b : ZMod 2) : f ∘ hyperplaneEmb a ha b ∈ Code.reedMuller (ZMod 2) m d := by
       simpa only [B, Hyperplane.emb, mem_filter, mem_univ, true_and, not_not] using hnone b
-    let proj := hyperplaneProj a.val a.property
+    let proj := hyperplaneProj a ha
     let g (b : ZMod 2) : (Fin (m + 1) → ZMod 2) → ZMod 2 :=
-      fun x => (f ∘ hyperplaneEmb a.val a.property b) (proj x)
-    have hf_eq : f = g 0 + (fun x => ∑ i, a.val i * x i) * (g 0 + g 1) := funext fun x => by
+      fun x => (f ∘ hyperplaneEmb a ha b) (proj x)
+    have hf_eq : f = g 0 + (fun x => ∑ i, a i * x i) * (g 0 + g 1) := funext fun x => by
       simp only [g, proj, Pi.add_apply, Pi.mul_apply, Function.comp_apply]
-      rcases ZMod.eq_zero_or_one (∑ i, a.val i * x i) with hx0 | hx1
-      · rw [hx0, zero_mul, add_zero, hyperplaneEmb_eq_self a.val a.property 0 hx0]
+      rcases ZMod.eq_zero_or_one (∑ i, a i * x i) with hx0 | hx1
+      · rw [hx0, zero_mul, add_zero, hyperplaneEmb_eq_self a ha 0 hx0]
       · rw [hx1, one_mul, ← add_assoc, CharTwo.add_self_eq_zero, zero_add,
-          hyperplaneEmb_eq_self a.val a.property 1 hx1]
+          hyperplaneEmb_eq_self a ha 1 hx1]
     have hg_ld (b : ZMod 2) := mem_reedMuller_zmod2_iff_lowDegree.1
       (comp_linear_mem_reedMuller (hb b) proj)
-    have hL : (fun x : Fin (m + 1) → ZMod 2 => ∑ i, a.val i * x i) ∈
+    have hL : (fun x : Fin (m + 1) → ZMod 2 => ∑ i, a i * x i) ∈
         Code.reedMuller (ZMod 2) (m + 1) 1 :=
-      Code.mem_reedMuller.2 ⟨∑ i, MvPolynomial.C (a.val i) * MvPolynomial.X i, by total_degree,
+      Code.mem_reedMuller.2 ⟨∑ i, MvPolynomial.C (a i) * MvPolynomial.X i, by total_degree,
         funext fun x => by simp [map_sum, map_mul]⟩
     have hmul := mul_mem_lowDegree (mem_reedMuller_zmod2_iff_lowDegree.1 hL)
       (Submodule.add_mem _ (hg_ld 0) (hg_ld 1))
     rw [Nat.add_comm 1 d] at hmul
     exact hf1 (hf_eq ▸ mem_reedMuller_zmod2_iff_lowDegree.2
       (Submodule.add_mem _ (lowDegree_mono (Nat.le_succ d) (hg_ld 0)) hmul))
-  rw [← card_nonzero_vec (m + 1), ← card_univ]
-  exact card_le_card_of_injOn (fun a => ⟨a.val, a.property, Classical.choose (hexB a)⟩)
-    (fun a _ => mem_coe.2 (Classical.choose_spec (hexB a)))
-    fun _ _ _ _ h => Subtype.ext (congrArg Hyperplane.normal h)
+  rw [show 2 ^ (m + 1) - 1 = #((univ : Finset (Fin (m + 1) → ZMod 2)).erase 0) by
+    rw [card_erase_of_mem (mem_univ 0), card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card]]
+  exact card_le_card_of_injOn
+    (fun a => if ha : a ≠ 0 then ⟨a, ha, Classical.choose (hexB a ha)⟩
+      else ⟨Pi.single 0 1, fun h0 => by simpa using congrFun h0 0, 0⟩)
+    (fun a ha => by
+      have ha0 : a ≠ 0 := (mem_erase.1 (mem_coe.1 ha)).1
+      simpa only [dite_eq_left ha0] using mem_coe.2 (Classical.choose_spec (hexB a ha0)))
+    fun a₁ ha₁ a₂ ha₂ h => by
+      have h1 : a₁ ≠ 0 := (mem_erase.1 (mem_coe.1 ha₁)).1
+      have h2 : a₂ ≠ 0 := (mem_erase.1 (mem_coe.1 ha₂)).1
+      simpa only [dite_eq_left h1, dite_eq_left h2] using congrArg Hyperplane.normal h
 
 private theorem base_rejProb_ge {n d : ℕ} (hdn : d + 1 ≤ n)
     {f : (Fin n → ZMod 2) → ZMod 2} (hf : f ∉ Code.reedMuller (ZMod 2) n d) :
@@ -703,7 +734,7 @@ private theorem bkssz_bad_hyperplanes_le {m d : ℕ} (hdm : d + 6 ≤ m)
           bkssz_bad_hyperplane_mem h (mem_filter.1 hBad).2⟩))
       fun h₁ hh₁ h₂ hh₂ hEq =>
         Hyperplane.ext hEq ((mem_filter.1 hh₁).2.trans (mem_filter.1 hh₂).2.symm)).trans_lt
-      (bkssz_hyperplane_sewing_bound_impl (by omega) b hfar)
+      (bkssz_hyperplane_sewing_bound (by omega) b hfar)
   have hBad_card : #Bad ≤ 2 * (2 ^ (d + 5) - 1) := by
     have hsplit := card_filter_add_card_filter_not (s := Bad) (fun h => h.rhs = 0)
     rw [show Bad.filter (fun h => ¬ h.rhs = 0) = Bad.filter fun h => h.rhs = 1 by
@@ -726,7 +757,8 @@ private theorem bkssz_bad_hyperplanes_le {m d : ℕ} (hdm : d + 6 ≤ m)
 
 private theorem not_mem_reedMuller_of_pos_le_relDist {n d : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
     {r : ℝ} (hr : 0 < r) (h : r ≤ relDistRM n d f) : f ∉ Code.reedMuller (ZMod 2) n d :=
-  fun hf => by linarith [(relDistRM_eq_zero_iff f).2 hf ▸ h]
+  fun hf => by
+    linarith [relDistRM_le_hammingDist (f := f) hf, show (hammingDist f f : ℝ) / 2 ^ n = 0 by simp]
 
 private theorem bkssz_far_rejProb_ge {n d : ℕ} (hdn : d + 6 ≤ n)
     {f : (Fin n → ZMod 2) → ZMod 2} (hfar : (2 : ℝ) ^ (-(d + 3 : ℤ)) ≤ relDistRM n d f) :
@@ -807,8 +839,11 @@ private theorem bkssz_rmFlatTest_single_sound {n d : ℕ} (hdn : d + 1 ≤ n)
     exact (min_le_left _ _).trans (bonferroni_rejProb_ge hdn f
       (hfar.le.trans (zpow_le_zpow_right₀ (by norm_num) (by omega))))
 
-/-- Implementation of `bkssz_rmFlatTest_complete_and_sound`. -/
-theorem bkssz_rmFlatTest_complete_and_sound_impl {n d : ℕ} (hdn : d + 1 ≤ n) :
+/-- **BKSSZ universal-constant `1 / 64` soundness and `O(1 / ε + 2 ^ d)` tester** (`k` repeated
+trials of `rmFlatTest n d`, bounding both the query-index cardinality and the image of `query r` for
+every random choice `r` by `4 / ε + 256 * 2 ^ d`)
+[BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
+theorem bkssz_rmFlatTest_complete_and_sound {n d : ℕ} (hdn : d + 1 ≤ n) :
     (∀ g : (Fin n → Bool) → Bool, ofBoolTable g ∈ Code.reedMuller (ZMod 2) n d →
       ∀ k : ℕ, ((rmFlatTest n d).repeatAll k).acceptProb g = 1) ∧
     (∀ g : (Fin n → Bool) → Bool,
@@ -828,7 +863,7 @@ theorem bkssz_rmFlatTest_complete_and_sound_impl {n d : ℕ} (hdn : d + 1 ≤ n)
     fun ε hε => ?_⟩
   · rw [PCP.LocalTest.acceptProb_repeatAll,
       (PCP.LocalTest.acceptProb_eq_one_iff _).2 fun r => (passes_rmFlatTest_iff n d g r).2
-        ((mem_reedMuller_zmod2_iff_forall_flatSum_impl _).1 hg r.1 r.2), one_pow]
+        (flatSum_eq_zero_of_mem_reedMuller hg r.1 r.2), one_pow]
   · intro k
     set p : ℝ := 1 - (rmFlatTest n d).acceptProb g
     have hp_le1 : p ≤ 1 := by linarith [(rmFlatTest n d).acceptProb_nonneg g]
@@ -861,4 +896,4 @@ theorem bkssz_rmFlatTest_complete_and_sound_impl {n d : ℕ} (hdn : d + 1 ≤ n)
         ring)
     exact ⟨hQ_le, fun r => (Nat.cast_le.mpr (card_image_le.trans_eq card_univ)).trans hQ_le⟩
 
-end Cslib.PropertyTesting.ReedMuller.Internal
+end Cslib.PropertyTesting.ReedMuller

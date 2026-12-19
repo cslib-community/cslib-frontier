@@ -9,25 +9,22 @@ module
 
 public import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.Defs
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
-public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
-public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
-import CslibFrontier.Foundations.Data.Code.Linear
+import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Foundations.Data.ZMod.Two
-import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
-# Binary Reed–Muller Affine Primitives, Minimum Distance, Uniformity, and AKKLR Flat Sums
+# Shared Binary Reed–Muller Affine, Frame, Möbius, and Minimum-Distance Primitives
 
-Shared internal foundation for `BinaryReedMullerBKSSZ` and implementation of its first two headline
-theorems (`minDist_and_kwise_reedMuller_zmod2`, `mem_reedMuller_zmod2_iff_forall_flatSum`).
+Internal foundation shared across `BinaryReedMullerBKSSZ.Characterization`,
+`BinaryReedMullerBKSSZ.HyperplaneSewing`, and `BinaryReedMullerBKSSZ.Soundness`.
 -/
 
 public section
@@ -38,14 +35,6 @@ open Finset Function Cslib.BitString
 open scoped BigOperators
 
 /-! ### `ZMod 2` vector algebra, bit/support equivalences, and dyadic identities -/
-
-/-- Characteristic-2 self-cancellation on `Fin n → ZMod 2`. -/
-theorem vec_add_self {n : ℕ} (v : Fin n → ZMod 2) : v + v = 0 :=
-  funext fun i => CharTwo.add_self_eq_zero (v i)
-
-/-- Left cancellation `u + (u + v) = v` in `Fin n → ZMod 2`. -/
-theorem vec_add_cancel_left {n : ℕ} (u v : Fin n → ZMod 2) : u + (u + v) = v := by
-  rw [← add_assoc, vec_add_self, zero_add]
 
 /-- Two `𝔽₂`-vectors are equal iff their sum is zero. -/
 theorem vec_eq_of_add_eq_zero {n : ℕ} {u v : Fin n → ZMod 2} (h : u + v = 0) : u = v :=
@@ -61,46 +50,34 @@ theorem two_pow_mul_zpow_eq {k : ℕ} {b c : ℤ} (h : (k : ℤ) + b = c) :
     (2 : ℝ) ^ k * (2 : ℝ) ^ b = (2 : ℝ) ^ c := by
   rw [← zpow_natCast (2 : ℝ) k, two_zpow_mul_eq h]
 
-/-- Coordinatewise `AddEquiv` identifying `Fin n → ZMod 2` with `Fin n → Bool` via `bitEquiv`. -/
-@[expose] def vecBitEquiv (n : ℕ) : (Fin n → ZMod 2) ≃+ (Fin n → Bool) where
-  toFun x i := bitEquiv (x i)
-  invFun b i := bitEquiv.symm (b i)
-  left_inv x := funext fun i => bitEquiv.symm_apply_apply (x i)
-  right_inv b := funext fun i => bitEquiv.apply_symm_apply (b i)
-  map_add' x y := funext fun i => map_add bitEquiv (x i) (y i)
-
 /-- `0/1` indicator vector of a coordinate subset `T : Finset (Fin n)`. -/
 abbrev setInd {n : ℕ} (T : Finset (Fin n)) : Fin n → ZMod 2 :=
   fun i => if i ∈ T then 1 else 0
 
-/-- Support equivalence `(Fin n → ZMod 2) ≃ Finset (Fin n)` via `vecBitEquiv` and
+/-- Support equivalence `(Fin n → ZMod 2) ≃ Finset (Fin n)` via `toZModSpace` and
 `BitString.supportEquiv`. -/
-@[expose] def supportZMod2Equiv (n : ℕ) : (Fin n → ZMod 2) ≃ Finset (Fin n) :=
-  (vecBitEquiv n).toEquiv.trans BitString.supportEquiv
+def supportZMod2Equiv (n : ℕ) : (Fin n → ZMod 2) ≃ Finset (Fin n) :=
+  (toZModSpace (Fin n)).symm.toEquiv.trans BitString.supportEquiv
 
 /-- Forward characterization of `supportZMod2Equiv` as `{i | x i = 1}`. -/
 theorem supportZMod2Equiv_apply {n : ℕ} (x : Fin n → ZMod 2) :
     supportZMod2Equiv n x = univ.filter (fun i => x i = 1) := by
   ext i
-  simp [supportZMod2Equiv, vecBitEquiv, bitEquiv]
+  simp only [supportZMod2Equiv, Equiv.trans_apply, mem_supportEquiv, mem_filter, mem_univ, true_and]
+  change (toZModSpace (Fin n)).symm x i = true ↔ x i = 1
+  rw [toZModSpace_symm_apply]
+  simp [bitEquiv]
 
-/-- Rewriting `(vecBitEquiv n).symm` at a subset indicator gives `setInd T`. -/
-theorem vecBitEquiv_symm_decide_mem {n : ℕ} (T : Finset (Fin n)) :
-    (vecBitEquiv n).symm (fun i => decide (i ∈ T)) = setInd T := by
+/-- Applying `toZModSpace (Fin n)` to a subset indicator gives `setInd T`. -/
+theorem toZModSpace_decide_mem {n : ℕ} (T : Finset (Fin n)) :
+    toZModSpace (Fin n) (fun i => decide (i ∈ T)) = setInd T := by
   funext i
-  by_cases hi : i ∈ T <;> simp [vecBitEquiv, setInd, hi]
+  rw [toZModSpace_apply]
+  by_cases hi : i ∈ T <;> simp [setInd, hi]
 
-/-- `setInd` recovers `x` from `supportZMod2Equiv n x`. -/
-theorem setInd_supportZMod2Equiv {n : ℕ} (x : Fin n → ZMod 2) :
+private theorem setInd_supportZMod2Equiv {n : ℕ} (x : Fin n → ZMod 2) :
     setInd (supportZMod2Equiv n x) = x :=
-  (vecBitEquiv_symm_decide_mem _).symm.trans ((supportZMod2Equiv n).symm_apply_apply x)
-
-/-- Counting a predicate on `Fin n → Bool` via `(vecBitEquiv n).symm` equals counting on
-`Fin n → ZMod 2`. -/
-theorem card_filter_vecBitEquiv {n : ℕ} (P : (Fin n → ZMod 2) → Prop) [DecidablePred P] :
-    #{x : Fin n → Bool | P ((vecBitEquiv n).symm x)} = #{x : Fin n → ZMod 2 | P x} :=
-  card_equiv (vecBitEquiv n).symm.toEquiv fun _ => by
-    simp only [mem_filter, mem_univ, true_and, AddEquiv.toEquiv_eq_coe, EquivLike.coe_coe]
+  (toZModSpace_decide_mem _).symm.trans ((supportZMod2Equiv n).symm_apply_apply x)
 
 /-- In `ZMod 2`, the subset Möbius transform drops all signs. -/
 theorem subsetMobius_zmod2 {ι : Type*} (g : Finset ι → ZMod 2) (S : Finset ι) :
@@ -111,7 +88,8 @@ theorem subsetMobius_zmod2 {ι : Type*} (g : Finset ι → ZMod 2) (S : Finset �
 
 /-! ### Binary Reed–Muller characterization, affine invariance, and derivatives -/
 
-private theorem map_eq_sum_single {ι M : Type*} [Fintype ι] [DecidableEq ι]
+/-- Expansion of a `ZMod 2`-linear map on `ι → ZMod 2` in the standard basis. -/
+theorem map_eq_sum_single {ι M : Type*} [Fintype ι] [DecidableEq ι]
     [AddCommMonoid M] [Module (ZMod 2) M] (A : (ι → ZMod 2) →ₗ[ZMod 2] M) (y : ι → ZMod 2) :
     A y = ∑ j : ι, y j • A (Pi.single j 1) := by
   conv_lhs => rw [pi_eq_sum_univ y, map_sum]
@@ -124,24 +102,27 @@ private theorem map_eq_sum_single {ι M : Type*} [Fintype ι] [DecidableEq ι]
 private theorem aeval_bitVal_eq_eval {n : ℕ} (P : MvPolynomial (Fin n) (ZMod 2))
     (b : Fin n → Bool) :
     MvPolynomial.aeval (fun i (y : Fin n → Bool) => bitVal (ZMod 2) (y i)) P b =
-      MvPolynomial.eval ((vecBitEquiv n).symm b) P := by
+      MvPolynomial.eval (toZModSpace (Fin n) b) P := by
   induction P using MvPolynomial.induction_on with
   | C c => simp
   | add _ _ hp hq => simp [hp, hq]
-  | mul_X _ _ hp => simp [hp, vecBitEquiv, bitEquiv_symm_apply]
+  | mul_X _ _ hp =>
+    simp only [map_mul, MvPolynomial.aeval_X, MvPolynomial.eval_X, Pi.mul_apply, hp]
+    rw [toZModSpace_apply, bitEquiv_symm_apply]
 
 /-- Membership in `Code.reedMuller (ZMod 2) n d` coincides with `BitString.lowDegree` under
-`vecBitEquiv`. -/
+`toZModSpace`. -/
 theorem mem_reedMuller_zmod2_iff_lowDegree {n d : ℕ} {f : (Fin n → ZMod 2) → ZMod 2} :
     f ∈ Code.reedMuller (ZMod 2) n d ↔
-      (fun b => f ((vecBitEquiv n).symm b)) ∈ lowDegree (ZMod 2) (Fin n) d := by
+      (fun b => f (toZModSpace (Fin n) b)) ∈ lowDegree (ZMod 2) (Fin n) d := by
   rw [Code.mem_reedMuller, lowDegree_eq_map_restrictTotalDegree]
   refine exists_congr fun P => and_congr (MvPolynomial.mem_restrictTotalDegree _ _ _).symm ?_
   change (fun x => MvPolynomial.eval x P) = f ↔
     (fun b => MvPolynomial.aeval (fun i (y : Fin n → Bool) => bitVal (ZMod 2) (y i)) P b) = _
   simp only [aeval_bitVal_eq_eval]
   exact ⟨fun h => funext fun b => congrFun h _,
-    fun h => funext fun x => by simpa using congrFun h (vecBitEquiv n x)⟩
+    fun h => funext fun x => by
+      simpa only [LinearEquiv.apply_symm_apply] using congrFun h ((toZModSpace (Fin n)).symm x)⟩
 
 /-- A function on `Fin n → ZMod 2` lies in `RM(n, d)` iff its characteristic-2 Möbius sum vanishes
 on every subset `S` of cardinality strictly greater than `d`. -/
@@ -150,7 +131,7 @@ theorem mem_reedMuller_zmod2_iff_subsetMobius {n d : ℕ} {f : (Fin n → ZMod 2
       ∀ S : Finset (Fin n), d < #S → (∑ T ∈ S.powerset, f (setInd T)) = 0 := by
   rw [mem_reedMuller_zmod2_iff_lowDegree, mem_lowDegree_iff_subsetMobius_eq_zero]
   refine forall_congr' fun _ => imp_congr_right fun _ => ?_
-  simp only [subsetMobius_zmod2, vecBitEquiv_symm_decide_mem]
+  simp only [subsetMobius_zmod2, toZModSpace_decide_mem]
 
 /-- Precomposing a binary Reed–Muller codeword with an affine map preserves degree `≤ d`. -/
 theorem comp_affine_mem_reedMuller {n m d : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
@@ -183,7 +164,7 @@ theorem translate_add_mem_reedMuller {n d : ℕ} {f : (Fin n → ZMod 2) → ZMo
     (hf : f ∈ Code.reedMuller (ZMod 2) n (d + 1)) (u : Fin n → ZMod 2) :
     (fun x => f (x + u) + f x) ∈ Code.reedMuller (ZMod 2) n d := by
   rw [mem_reedMuller_zmod2_iff_lowDegree] at hf ⊢
-  let uBool : Fin n → Bool := vecBitEquiv n u
+  let uBool : Fin n → Bool := (toZModSpace (Fin n)).symm u
   have hspan (g : (Fin n → Bool) → ZMod 2) (hg : g ∈ lowDegree (ZMod 2) (Fin n) (d + 1)) :
       (fun b => g (b + uBool) + g b) ∈ lowDegree (ZMod 2) (Fin n) d := by
     refine Submodule.span_induction ?_ ?_ ?_ ?_ hg
@@ -211,7 +192,7 @@ theorem translate_add_mem_reedMuller {n d : ℕ} {f : (Fin n → ZMod 2) → ZMo
     · intro c _ _ hx
       simpa only [Pi.smul_def, Pi.smul_apply, smul_eq_mul, mul_add] using
         Submodule.smul_mem _ c hx
-  simpa only [uBool, map_add, AddEquiv.symm_apply_apply] using hspan _ hf
+  simpa only [uBool, map_add, LinearEquiv.apply_symm_apply] using hspan _ hf
 
 /-- Linear insertion of `0` at coordinate `j : Fin (m + 1)`. -/
 @[expose] def insertNthZeroLin {m : ℕ} (j : Fin (m + 1)) :
@@ -238,29 +219,14 @@ theorem linComb_single {n k : ℕ} (v : Fin k → Fin n → ZMod 2) (j : Fin k) 
   rw [sum_eq_single j (fun _ _ hl => by simp [hl]) (by simp)]
   simp
 
-/-- Applying any linear map or linear equivalence commutes with `linComb`. -/
-theorem map_linComb {n m k : ℕ} {F : Type*} [FunLike F (Fin n → ZMod 2) (Fin m → ZMod 2)]
-    [LinearMapClass F (ZMod 2) (Fin n → ZMod 2) (Fin m → ZMod 2)]
-    (T : F) (v : Fin k → Fin n → ZMod 2) (c : Fin k → ZMod 2) :
-    T (linComb v c) = linComb (T ∘ v) c := by
-  simp only [linComb, LinearMap.coe_mk, AddHom.coe_mk, map_sum, map_smul, Function.comp_apply]
-
 /-- An `n`-frame in `𝔽₂ⁿ` induces a linear automorphism via `linComb`. -/
 @[expose] noncomputable def linCombEquiv {n : ℕ} (v : FlatFrame n n) :
     (Fin n → ZMod 2) ≃ₗ[ZMod 2] (Fin n → ZMod 2) :=
   LinearEquiv.ofBijective (linComb v.val)
     (Finite.injective_iff_bijective.1 ((injective_iff_map_eq_zero (linComb v.val)).2 v.property))
 
-/-- The vectors of a `FlatFrame` are pairwise distinct. -/
-theorem isFlatFrame_injective {n k : ℕ} {a : Fin k → Fin n → ZMod 2} (ha : IsFlatFrame a) :
-    Injective a := fun i j hEq => by
-  by_contra hij
-  have hc : linComb a (Pi.single i 1 + Pi.single j 1) = 0 := by
-    rw [map_add, linComb_single, linComb_single, hEq, vec_add_self]
-  have h0 := congrFun (ha _ hc) i
-  simp [Ne.symm hij] at h0
-
-private theorem isFlatFrame_single_inj {n k : ℕ} {φ : Fin k → Fin n} (hφ : Injective φ) :
+/-- Standard basis vectors indexed by an injective map `φ : Fin k → Fin n` form a `k`-frame. -/
+theorem isFlatFrame_single_inj {n k : ℕ} {φ : Fin k → Fin n} (hφ : Injective φ) :
     IsFlatFrame (fun j : Fin k => Pi.single (φ j) (1 : ZMod 2)) := fun c hc => funext fun j => by
   have hj := congrFun hc (φ j)
   simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply, Pi.zero_apply] at hj
@@ -391,7 +357,7 @@ theorem card_filter_prefix_eq {n k : ℕ} (hkn : k ≤ n) (val : ZMod 2) :
     Fintype.card_filter_forall_mem_eq P (fun _ => val), ZMod.card, card_compl, Fintype.card_fin]
   simp only [P, card_map, card_univ, Fintype.card_fin]
 
-/-! ### Relative distance basics -/
+/-! ### Shared distance, minimum-weight, and flat-sum primitives -/
 
 /-- `relDistRM n d f` is bounded above by the relative Hamming distance to any codeword `P`. -/
 theorem relDistRM_le_hammingDist {n d : ℕ} {f P : (Fin n → ZMod 2) → ZMod 2}
@@ -403,33 +369,6 @@ theorem relDistRM_le_hammingDist {n d : ℕ} {f P : (Fin n → ZMod 2) → ZMod 
   refine csInf_le ⟨0, ?_⟩ ⟨P, hP, rfl⟩
   rintro _ ⟨_, _, rfl⟩
   exact Nat.cast_nonneg _
-
-/-- Every function attains its minimum relative Hamming distance to `RM(n, d)` at some codeword. -/
-theorem exists_closest_reedMuller {n d : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
-    ∃ P ∈ Code.reedMuller (ZMod 2) n d, relDistRM n d f = (hammingDist f P : ℝ) / 2 ^ n := by
-  classical
-  obtain ⟨P, hP, hdist⟩ := Nat.sInf_mem
-    (⟨hammingDist f 0, 0, Submodule.zero_mem _, rfl⟩ :
-      ((fun g => hammingDist f g) '' (Code.reedMuller (ZMod 2) n d : Set _)).Nonempty)
-  refine ⟨P, hP, congrArg (· / (2 : ℝ) ^ n) (IsLeast.csInf_eq ⟨⟨P, hP, rfl⟩, ?_⟩)⟩
-  rintro _ ⟨g, hg, rfl⟩
-  dsimp only at hdist
-  exact Nat.cast_le.2 (hdist ▸ Nat.sInf_le ⟨g, hg, rfl⟩)
-
-/-- Relative distance to `RM(n, d)` vanishes iff `f` is a codeword. -/
-theorem relDistRM_eq_zero_iff {n d : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) :
-    relDistRM n d f = 0 ↔ f ∈ Code.reedMuller (ZMod 2) n d := by
-  constructor
-  · intro h0
-    obtain ⟨P, hP, hdist⟩ := exists_closest_reedMuller (n := n) (d := d) f
-    have hnum : (hammingDist f P : ℝ) = 0 :=
-      (div_eq_zero_iff.1 (h0 ▸ hdist).symm).resolve_right (by positivity)
-    rwa [hammingDist_eq_zero.1 (Nat.cast_eq_zero.1 hnum)]
-  · intro hf
-    obtain ⟨_, _, hdist⟩ := exists_closest_reedMuller (n := n) (d := d) f
-    exact le_antisymm ((relDistRM_le_hammingDist hf).trans_eq (by simp)) (hdist ▸ by positivity)
-
-/-! ### Exact minimum distance, duality, and `k`-wise uniformity -/
 
 /-- Every nonzero binary Reed–Muller codeword of degree `d` in `n` variables has Hamming weight at
 least `2 ^ (n - d)`. -/
@@ -488,100 +427,6 @@ theorem pow_sub_le_hammingNorm_reedMuller {n d : ℕ} {f : (Fin n → ZMod 2) �
         rw [Nat.succ_sub_succ]
         exact (ih hdiff hh0).trans (hle.trans_eq hsplit.symm)
 
-private theorem dual_reedMuller_zmod2 {n d : ℕ} (hdn : d < n)
-    {h : (Fin n → ZMod 2) → ZMod 2}
-    (horth : ∀ g ∈ Code.reedMuller (ZMod 2) n d, ∑ x : Fin n → ZMod 2, h x * g x = 0) :
-    h ∈ Code.reedMuller (ZMod 2) n (n - d - 1) := by
-  rw [mem_reedMuller_zmod2_iff_subsetMobius]
-  intro S hS
-  have hSc : #Sᶜ ≤ d := by finset_card
-  have hind : (∑ x : Fin n → ZMod 2, h x * ∏ i ∈ Sᶜ, (1 + x i)) =
-      ∑ T ∈ S.powerset, h (setInd T) := by
-    rw [Fintype.sum_equiv (supportZMod2Equiv n) _
-      (fun T => h (setInd T) * ∏ i ∈ Sᶜ, (1 + setInd T i)) fun x => by
-        rw [setInd_supportZMod2Equiv]]
-    have hprod (T : Finset (Fin n)) :
-        (∏ i ∈ Sᶜ, (1 + setInd T i)) = if T ∈ S.powerset then 1 else 0 := by
-      by_cases hT : T ⊆ S
-      · rw [ite_eq_left (mem_powerset.2 hT)]
-        exact prod_eq_one fun i hi => by
-          simp [setInd, show i ∉ T from fun h => (mem_compl.1 hi) (hT h)]
-      · rw [ite_eq_right fun h => hT (mem_powerset.1 h)]
-        obtain ⟨i, hiT, hiS⟩ := not_subset.1 hT
-        exact prod_eq_zero (mem_compl.2 hiS) (by simp [setInd, hiT, CharTwo.add_self_eq_zero])
-    simp only [hprod, mul_ite, mul_one, mul_zero, ← sum_filter, filter_mem_eq_inter, univ_inter]
-  rw [← hind]
-  exact horth _ (Code.mem_reedMuller.2
-    ⟨∏ i ∈ Sᶜ, (1 + MvPolynomial.X i), by total_degree, funext fun x => by simp [map_prod]⟩)
-
-private theorem kwise_surjective_reedMuller_zmod2 {n d : ℕ} (S : Finset (Fin n → ZMod 2))
-    (hS : #S < 2 ^ (d + 1)) :
-    Surjective (fun (g : Code.reedMuller (ZMod 2) n d) (x : S) => g.val x.val) := by
-  by_cases hdlt : d < n
-  · let res : Code.reedMuller (ZMod 2) n d →ₗ[ZMod 2] (S → ZMod 2) :=
-      { toFun := fun g x => g.val x.val, map_add' := fun _ _ => rfl, map_smul' := fun _ _ => rfl }
-    change Surjective res
-    by_contra hnsurj
-    obtain ⟨φ, hφ0, hφker⟩ := Submodule.exists_le_ker_of_lt_top (LinearMap.range res)
-      (lt_top_iff_ne_top.2 fun htop => hnsurj (LinearMap.range_eq_top.1 htop))
-    let h : (Fin n → ZMod 2) → ZMod 2 := fun x => if hx : x ∈ S then φ (Pi.single ⟨x, hx⟩ 1) else 0
-    have hh0 : h ≠ 0 := fun hh0 => hφ0 <| LinearMap.ext fun y => by
-      rw [map_eq_sum_single φ y, LinearMap.zero_apply]
-      exact sum_eq_zero fun x _ => by
-        rw [show φ (Pi.single x 1) = 0 by simpa [h, x.property] using congrFun hh0 x.val, smul_zero]
-    have horth : ∀ g ∈ Code.reedMuller (ZMod 2) n d, ∑ x : Fin n → ZMod 2, h x * g x = 0 := by
-      intro g hg
-      have hmem := hφker ⟨⟨g, hg⟩, rfl⟩
-      rw [LinearMap.mem_ker, map_eq_sum_single] at hmem
-      rw [← sum_subset (subset_univ S) (fun _ _ hxS => by simp [h, hxS]), ← sum_attach S,
-        attach_eq_univ]
-      exact (sum_congr rfl fun x _ => by simp [h, x.property, res, mul_comm]).trans hmem
-    have hdist := pow_sub_le_hammingNorm_reedMuller (dual_reedMuller_zmod2 hdlt horth) hh0
-    have hsupp : hammingNorm h ≤ #S := card_le_card fun x hx => by
-      by_contra hxS
-      simp [h, hxS] at hx
-    rw [show n - (n - d - 1) = d + 1 by omega] at hdist
-    omega
-  · intro y
-    refine ⟨⟨fun x => if hx : x ∈ S then y ⟨x, hx⟩ else 0,
-      mem_reedMuller_zmod2_iff_lowDegree.2
-        (lowDegree_mono (by simpa using (by omega : n ≤ d)) (mem_lowDegree_self _))⟩,
-      funext fun x => by simp [x.property]⟩
-
-open scoped Classical in
-/-- Implementation of `minDist_and_kwise_reedMuller_zmod2`. -/
-theorem minDist_and_kwise_reedMuller_zmod2_impl {n d : ℕ} (hdn : d ≤ n) :
-    Code.minDist (Code.reedMuller (ZMod 2) n d : Set ((Fin n → ZMod 2) → ZMod 2)) =
-      ((2 ^ (n - d) : ℕ) : ℕ∞) ∧
-    (∀ S : Finset (Fin n → ZMod 2), #S < 2 ^ (d + 1) →
-      Surjective (fun (g : Code.reedMuller (ZMod 2) n d) (x : S) => g.val x.val)) ∧
-    (∀ S : Finset (Fin n → ZMod 2), #S < 2 ^ (d + 1) →
-      ∀ y : S → ZMod 2,
-        #{g : Code.reedMuller (ZMod 2) n d | (fun x : S => g.val x.val) = y} * 2 ^ #S =
-          Fintype.card (Code.reedMuller (ZMod 2) n d)) := by
-  refine ⟨le_antisymm ?_ ((Code.le_minDist_iff_hammingNorm _).2 fun f hf hf0 =>
-      Nat.cast_le.2 (pow_sub_le_hammingNorm_reedMuller hf hf0)),
-    kwise_surjective_reedMuller_zmod2, fun S hS y => ?_⟩
-  · let P : MvPolynomial (Fin n) (ZMod 2) := ∏ i : Fin d, MvPolynomial.X (Fin.castLE hdn i)
-    have hnorm : hammingNorm (fun x => MvPolynomial.eval x P) = 2 ^ (n - d) := by
-      rw [hammingNorm, show (univ.filter fun x : Fin n → ZMod 2 => MvPolynomial.eval x P ≠ 0) =
-          univ.filter fun x : Fin n → ZMod 2 => ∀ j : Fin d, x (Fin.castLE hdn j) = 1 by
-        ext x
-        simp only [mem_filter, mem_univ, true_and, P, map_prod, MvPolynomial.eval_X,
-          prod_ne_zero_iff, ForMathlib.ZMod.ne_zero_iff_eq_one, forall_const],
-        card_filter_prefix_eq hdn 1]
-    exact (Code.minDist_le_hammingDist
-      (Code.eval_mem_reedMuller (by total_degree : P.totalDegree ≤ d)) (Submodule.zero_mem _)
-      (hammingNorm_pos_iff.1 (hnorm ▸ pow_pos (by norm_num) _))).trans_eq
-      (by rw [hammingDist_zero_right, hnorm])
-  · let res : Code.reedMuller (ZMod 2) n d →+ (S → ZMod 2) :=
-      { toFun := fun g x => g.val x.val, map_zero' := rfl, map_add' := fun _ _ => rfl }
-    simpa only [res, AddMonoidHom.coe_mk, ZeroHom.coe_mk, Fintype.card_fun, Fintype.card_coe,
-      ZMod.card] using AddMonoidHom.card_filter_eq_mul_card_of_surjective res
-        (kwise_surjective_reedMuller_zmod2 S hS) y
-
-/-! ### AKKLR `(d + 1)`-flat exact characterization -/
-
 /-- Every binary Reed–Muller codeword of degree `d` has vanishing parity sum over every
 `(d + 1)`-dimensional affine flat. -/
 theorem flatSum_eq_zero_of_mem_reedMuller {n d : ℕ} {f : (Fin n → ZMod 2) → ZMod 2}
@@ -593,72 +438,5 @@ theorem flatSum_eq_zero_of_mem_reedMuller {n d : ℕ} {f : (Fin n → ZMod 2) �
   exact (Fintype.sum_equiv (supportZMod2Equiv (d + 1))
     (fun c => f (x₀ + linComb v.val c)) (fun T => f (x₀ + linComb v.val (setInd T)))
     fun c => by rw [setInd_supportZMod2Equiv]).trans hmob
-
-/-- Implementation of `mem_reedMuller_zmod2_iff_forall_flatSum`. -/
-theorem mem_reedMuller_zmod2_iff_forall_flatSum_impl {n d : ℕ}
-    (f : (Fin n → ZMod 2) → ZMod 2) :
-    f ∈ Code.reedMuller (ZMod 2) n d ↔
-      ∀ (x₀ : Fin n → ZMod 2) (v : FlatFrame n (d + 1)), flatSum f x₀ v.val = 0 := by
-  refine ⟨flatSum_eq_zero_of_mem_reedMuller, fun hall => ?_⟩
-  rw [mem_reedMuller_zmod2_iff_subsetMobius]
-  intro S hS
-  obtain ⟨S₀, hS₀sub, hS₀card⟩ := exists_subset_card_eq (by omega : d + 1 ≤ #S)
-  let e : Fin (d + 1) ≃ S₀ := (Fintype.equivFinOfCardEq (by simpa using hS₀card)).symm
-  let v : Fin (d + 1) → Fin n → ZMod 2 := fun j => Pi.single (e j).val 1
-  have hv_inj : Injective (fun j => (e j).val) := Subtype.val_injective.comp e.injective
-  have hlin (c : Fin (d + 1) → ZMod 2) (i : Fin n) :
-      linComb v c i = if h : i ∈ S₀ then c (e.symm ⟨i, h⟩) else 0 := by
-    simp only [linComb, LinearMap.coe_mk, AddHom.coe_mk, Finset.sum_apply, Pi.smul_apply,
-      smul_eq_mul, v, Pi.single_apply]
-    by_cases h : i ∈ S₀
-    · rw [dite_eq_left h, sum_eq_single (e.symm ⟨i, h⟩)
-        (fun j _ hj => by simp [show i ≠ (e j).val from fun heq =>
-          hj (e.symm_apply_eq.2 (Subtype.ext heq)).symm]) (by simp)]
-      simp
-    · rw [dite_eq_right h]
-      exact sum_eq_zero fun j _ => by
-        simp [show i ≠ (e j).val from fun heq => h (heq ▸ (e j).property)]
-  have hsum : (∑ T ∈ S.powerset, f (setInd T)) =
-      ∑ p ∈ (S \ S₀).powerset ×ˢ (univ : Finset (Fin (d + 1) → ZMod 2)),
-        f (setInd p.1 + linComb v p.2) :=
-    sum_nbij' (fun T => (T \ S₀, fun j => if (e j).val ∈ T then 1 else 0))
-      (fun p => p.1 ∪ (univ.filter fun j => p.2 j = 1).image fun j => (e j).val)
-      (fun _ hT => mem_product.2
-        ⟨mem_powerset.2 (sdiff_subset_sdiff (mem_powerset.1 hT) Subset.rfl), mem_univ _⟩)
-      (fun _ hp => mem_powerset.2 (union_subset
-        ((mem_powerset.1 (mem_product.1 hp).1).trans sdiff_subset) fun _ hi => by
-          obtain ⟨j, _, rfl⟩ := mem_image.1 hi
-          exact hS₀sub (e j).property))
-      (fun T _ => by
-        ext i
-        simp only [mem_union, mem_sdiff, mem_image, mem_filter, mem_univ, true_and]
-        by_cases hi : i ∈ S₀
-        · refine ⟨?_, fun h => Or.inr ⟨e.symm ⟨i, hi⟩, by simp [h], by simp⟩⟩
-          rintro (⟨_, hni⟩ | ⟨j, hj, rfl⟩)
-          · exact absurd hi hni
-          · by_contra h
-            simp [h] at hj
-        · refine ⟨?_, fun h => Or.inl ⟨h, hi⟩⟩
-          rintro (⟨h, _⟩ | ⟨j, _, rfl⟩)
-          · exact h
-          · exact absurd (e j).property hi)
-      (fun p hp => Prod.ext
-        (by
-          ext i
-          have hT₁ := mem_powerset.1 (mem_product.1 hp).1
-          simp only [mem_sdiff, mem_union, mem_image, mem_filter, mem_univ, true_and]
-          exact ⟨fun ⟨h, hni⟩ => h.resolve_right fun ⟨j, _, hj⟩ => hni (hj ▸ (e j).property),
-            fun h => ⟨Or.inl h, (mem_sdiff.1 (hT₁ h)).2⟩⟩)
-        (funext fun j => by
-          have hT₁ := mem_powerset.1 (mem_product.1 hp).1
-          have hnot : (e j).val ∉ p.1 := fun h => (mem_sdiff.1 (hT₁ h)).2 (e j).property
-          simp only [mem_union, hnot, false_or, mem_image, mem_filter, mem_univ, true_and,
-            hv_inj.eq_iff, exists_eq_right]
-          rcases ZMod.eq_zero_or_one (p.2 j) with h | h <;> simp [h]))
-      fun T _ => congrArg f <| funext fun i => by
-        simp only [Pi.add_apply, hlin, setInd, mem_sdiff]
-        by_cases hi : i ∈ S₀ <;> simp [hi]
-  rw [hsum, sum_product]
-  exact sum_eq_zero fun T₁ _ => hall (setInd T₁) ⟨v, isFlatFrame_single_inj hv_inj⟩
 
 end Cslib.PropertyTesting.ReedMuller.Internal

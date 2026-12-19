@@ -25,18 +25,38 @@ import Mathlib.Tactic.Ring
 /-!
 # BKSSZ Hyperplane Sewing Bound via ANF Stitching and Parseval's Identity
 
-Internal implementation of `bkssz_hyperplane_sewing_bound`
-[BhattacharyyaKoppartySchoenebeckSudanZuckerman2010].
+Proves `Cslib.PropertyTesting.ReedMuller.bkssz_hyperplane_sewing_bound`
+[BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]: any function at relative distance
+`≥ 2 ^ (-(d + 3))` from `RM(n, d)` (`d + 6 ≤ n`) can be `2 ^ (-(d + 5))`-close to `RM(n, d)` on
+fewer than `2 ^ (d + 5)` parallel affine hyperplanes `{x | ∑ i, a i * x i = b}`.
+
+## Main results
+
+* `Cslib.PropertyTesting.ReedMuller.bkssz_hyperplane_sewing_bound`: BKSSZ hyperplane-sewing bound.
 -/
 
 public section
 
-namespace Cslib.PropertyTesting.ReedMuller.Internal
+namespace Cslib.PropertyTesting.ReedMuller
 
-open Finset Function Cslib.BitString
+open Finset Function Cslib.BitString Internal
 open scoped BigOperators
 
 /-! ### Codimension-`r` affine uniqueness for binary Reed–Muller codewords -/
+
+private theorem isFlatFrame_injective {n k : ℕ} {a : Fin k → Fin n → ZMod 2} (ha : IsFlatFrame a) :
+    Injective a := fun i j hEq => by
+  by_contra hij
+  have hc : linComb a (Pi.single i 1 + Pi.single j 1) = 0 := by
+    rw [map_add, linComb_single, linComb_single, hEq]
+    exact funext fun _ => CharTwo.add_self_eq_zero _
+  have h0 := congrFun (ha _ hc) i
+  simp [Ne.symm hij] at h0
+
+private theorem card_filter_toZModSpace {n : ℕ} (P : (Fin n → ZMod 2) → Prop) [DecidablePred P] :
+    #{x : Fin n → Bool | P (toZModSpace (Fin n) x)} = #{x : Fin n → ZMod 2 | P x} :=
+  card_equiv (toZModSpace (Fin n)).toEquiv fun _ => by
+    simp only [mem_filter, mem_univ, true_and, LinearEquiv.coe_toEquiv]
 
 private theorem isFlatFrame_pair_of_ne {n : ℕ} {a₁ a₂ : Fin n → ZMod 2}
     (ha₁ : a₁ ≠ 0) (ha₂ : a₂ ≠ 0) (hne : a₁ ≠ a₂) : IsFlatFrame ![a₁, a₂] := fun c hc => by
@@ -96,21 +116,23 @@ private theorem eq_on_codim_of_card_lt {n r d : ℕ} (hrn : r ≤ n)
 
 /-! ### Coordinate-hyperplane ANF sewing -/
 
-private theorem monomial_vecBitEquiv {n : ℕ} (S : Finset (Fin n)) (x : Fin n → ZMod 2) :
-    monomial (ZMod 2) S (vecBitEquiv n x) = if ∀ i ∈ S, x i = 1 then 1 else 0 := by
+private theorem monomial_toZModSpace_symm {n : ℕ} (S : Finset (Fin n)) (x : Fin n → ZMod 2) :
+    monomial (ZMod 2) S ((toZModSpace (Fin n)).symm x) = if ∀ i ∈ S, x i = 1 then 1 else 0 := by
   rw [monomial_apply]
-  have hiff : (∀ i ∈ S, vecBitEquiv n x i = true) ↔ ∀ i ∈ S, x i = 1 :=
-    forall₂_congr fun _ _ => by simp [vecBitEquiv, bitEquiv]
+  have hiff : (∀ i ∈ S, (toZModSpace (Fin n)).symm x i = true) ↔ ∀ i ∈ S, x i = 1 :=
+    forall₂_congr fun _ _ => by
+      rw [toZModSpace_symm_apply]
+      simp [bitEquiv]
   simp only [hiff]
 
 private theorem anf_eval_eq_sum {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2) (x : Fin n → ZMod 2) :
     f x = ∑ S : Finset (Fin n),
       (∑ T ∈ S.powerset, f (setInd T)) * if ∀ i ∈ S, x i = 1 then 1 else 0 := by
-  have h := congrFun (eq_sum_subsetMobius_smul_monomial fun b => f ((vecBitEquiv n).symm b))
-    (vecBitEquiv n x)
-  rw [AddEquiv.symm_apply_apply] at h
+  have h := congrFun (eq_sum_subsetMobius_smul_monomial fun b => f (toZModSpace (Fin n) b))
+    ((toZModSpace (Fin n)).symm x)
+  rw [LinearEquiv.apply_symm_apply] at h
   simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, subsetMobius_zmod2,
-    vecBitEquiv_symm_decide_mem, monomial_vecBitEquiv] using h
+    toZModSpace_decide_mem, monomial_toZModSpace_symm] using h
 
 private def anfSliceCoeff {n k : ℕ} (hkn : k ≤ n) (P : Fin k → (Fin n → ZMod 2) → ZMod 2)
     (j : Fin k) (S : Finset (Fin n)) : ZMod 2 :=
@@ -240,8 +262,8 @@ private theorem anf_sewing {n d k : ℕ} (hdk : d + 2 ≤ k) (hkn : k ≤ n)
         (t := (univ : Finset (Finset (Fin n)))) (f := fun S => α S • monomial (ZMod 2) S)
         fun S _ => ?_ using 1
     · ext c
-      have hc (S : Finset (Fin n)) := monomial_vecBitEquiv S ((vecBitEquiv n).symm c)
-      simp only [AddEquiv.apply_symm_apply] at hc
+      have hc (S : Finset (Fin n)) := monomial_toZModSpace_symm S (toZModSpace (Fin n) c)
+      simp only [LinearEquiv.symm_apply_apply] at hc
       simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, hc]
     · by_cases hSd : #S ≤ d
       · exact Submodule.smul_mem _ _ (monomial_mem_lowDegree hSd)
@@ -257,21 +279,21 @@ private theorem anf_sewing {n d k : ℕ} (hdk : d + 2 ≤ k) (hkn : k ≤ n)
 
 private theorem chi_dot_eq {n : ℕ} (a : Fin n → ZMod 2) (x : Fin n → Bool) :
     chi ℝ (supportZMod2Equiv n a) x =
-      if (∑ i : Fin n, a i * (vecBitEquiv n).symm x i) = 1 then (-1 : ℝ) else 1 := by
+      if (∑ i : Fin n, a i * toZModSpace (Fin n) x i) = 1 then (-1 : ℝ) else 1 := by
   have hpar (S : Finset (Fin n)) :
-      chi ℝ S x = signVal (bitEquiv (∑ i ∈ S, (vecBitEquiv n).symm x i)) := by
+      chi ℝ S x = signVal (bitEquiv (∑ i ∈ S, toZModSpace (Fin n) x i)) := by
     induction S using Finset.induction_on with
     | empty => simp [signVal, bitEquiv]
     | insert i S hi ih =>
       rw [chi_eq_prod_signVal, prod_insert hi, ← chi_eq_prod_signVal, ih, sum_insert hi,
-        signVal_bitEquiv_add]
-      simp [vecBitEquiv]
-  rw [hpar, show (∑ i ∈ supportZMod2Equiv n a, (vecBitEquiv n).symm x i) =
-      ∑ i : Fin n, a i * (vecBitEquiv n).symm x i by
+        signVal_bitEquiv_add, toZModSpace_apply]
+      simp
+  rw [hpar, show (∑ i ∈ supportZMod2Equiv n a, toZModSpace (Fin n) x i) =
+      ∑ i : Fin n, a i * toZModSpace (Fin n) x i by
     simp only [supportZMod2Equiv_apply, ← smul_eq_mul, ForMathlib.sum_zmodTwo_smul_eq_sum_filter,
       ForMathlib.ZMod.ne_zero_iff_eq_one]]
-  rcases ZMod.eq_zero_or_one (∑ i : Fin n, a i * (vecBitEquiv n).symm x i) with h | h <;>
-    simp [h, signVal, bitEquiv]
+  rcases ZMod.eq_zero_or_one (∑ i : Fin n, a i * toZModSpace (Fin n) x i) with h | h <;>
+    rw [h] <;> simp [signVal, bitEquiv]
 
 private theorem badHyperplanes_sew_global {n d : ℕ} (hdn : d + 6 ≤ n) (b : ZMod 2)
     {G : Finset (Fin n → ZMod 2)} (hGne0 : ∀ v ∈ G, v ≠ 0)
@@ -341,7 +363,7 @@ private theorem badHyperplanes_parseval_contra {n d : ℕ} (hdn : d + 6 ≤ n) (
     (hQerr : ∀ v ∈ G, (#{x : Fin n → ZMod 2 | (∑ i, v i * x i) = b ∧ f x ≠ Q x} : ℝ) ≤
       (2 : ℝ) ^ (-(d + 5 : ℤ)) * 2 ^ (n - 1)) : False := by
   let indErr : (Fin n → Bool) → ℝ :=
-    fun x => if f ((vecBitEquiv n).symm x) ≠ Q ((vecBitEquiv n).symm x) then 1 else 0
+    fun x => if f (toZModSpace (Fin n) x) ≠ Q (toZModSpace (Fin n) x) then 1 else 0
   set δ : ℝ := (hammingDist f Q : ℝ) / 2 ^ n
   have hδ_ge4 : 4 * (2 : ℝ) ^ (-(d + 5 : ℤ)) ≤ δ :=
     ((show (4 : ℝ) = (2 : ℝ) ^ (2 : ℤ) by norm_num) ▸
@@ -349,7 +371,7 @@ private theorem badHyperplanes_parseval_contra {n d : ℕ} (hdn : d + 6 ≤ n) (
   have hδ_pos : 0 < δ :=
     lt_of_lt_of_le (mul_pos (by norm_num) (zpow_pos (by norm_num) _)) hδ_ge4
   have hind_sum : (∑ x : Fin n → Bool, indErr x) = (hammingDist f Q : ℝ) := by
-    simp only [indErr, sum_boole, card_filter_vecBitEquiv (fun x => f x ≠ Q x), hammingDist]
+    simp only [indErr, sum_boole, card_filter_toZModSpace (fun x => f x ≠ Q x), hammingDist]
   have hcoeff (v : Fin n → ZMod 2) :
       fourierCoeff indErr (supportZMod2Equiv n v) =
         (if b = 1 then -1 else 1) *
@@ -360,17 +382,16 @@ private theorem badHyperplanes_parseval_contra {n d : ℕ} (hdn : d + 6 ≤ n) (
     rw [fourierCoeff_eq_sum, Fintype.card_fin]
     have hterm (x : Fin n → Bool) : indErr x * chi ℝ (supportZMod2Equiv n v) x =
         (if b = 1 then -1 else 1) *
-          (2 * (if (∑ i, v i * (vecBitEquiv n).symm x i) = b ∧
-              f ((vecBitEquiv n).symm x) ≠ Q ((vecBitEquiv n).symm x) then (1 : ℝ) else 0) -
+          (2 * (if (∑ i, v i * toZModSpace (Fin n) x i) = b ∧
+              f (toZModSpace (Fin n) x) ≠ Q (toZModSpace (Fin n) x) then (1 : ℝ) else 0) -
             indErr x) := by
       rw [chi_dot_eq]
       simp only [indErr]
       rcases ZMod.eq_zero_or_one b with rfl | rfl <;>
-        rcases ZMod.eq_zero_or_one (∑ i, v i * (vecBitEquiv n).symm x i) with h | h <;>
-        by_cases herr : f ((vecBitEquiv n).symm x) ≠ Q ((vecBitEquiv n).symm x) <;>
-        simp [h, herr] <;> norm_num
+        rcases ZMod.eq_zero_or_one (∑ i, v i * toZModSpace (Fin n) x i) with h | h <;>
+        rw [h] <;> simp <;> split_ifs <;> norm_num
     simp only [hterm, ← mul_sum, sum_sub_distrib, sum_boole,
-      card_filter_vecBitEquiv (fun x => (∑ i, v i * x i) = b ∧ f x ≠ Q x), hind_sum]
+      card_filter_toZModSpace (fun x => (∑ i, v i * x i) = b ∧ f x ≠ Q x), hind_sum]
     rw [mul_div_assoc, sub_div, hpow_split, mul_div_mul_left _ _ (by norm_num), ← hpow_split]
   have hexp_sq : (𝔼 x : Fin n → Bool, indErr x ^ 2) = δ := by
     rw [Fintype.expect_eq_sum_div_card]
@@ -400,8 +421,9 @@ private theorem badHyperplanes_parseval_contra {n d : ℕ} (hdn : d + 6 ≤ n) (
   nlinarith
 
 open scoped Classical in
-/-- Implementation of `bkssz_hyperplane_sewing_bound`. -/
-theorem bkssz_hyperplane_sewing_bound_impl {n d : ℕ} (hdn : d + 6 ≤ n) (b : ZMod 2)
+/-- **BKSSZ hyperplane-sewing bound** (`d + 6 ≤ n`) for an affine hyperplane
+`{x | ∑ i, a i * x i = b}` [BhattacharyyaKoppartySchoenebeckSudanZuckerman2010]. -/
+theorem bkssz_hyperplane_sewing_bound {n d : ℕ} (hdn : d + 6 ≤ n) (b : ZMod 2)
     {f : (Fin n → ZMod 2) → ZMod 2} (hfar : (2 : ℝ) ^ (-(d + 3 : ℤ)) ≤ relDistRM n d f) :
     #{a : Fin n → ZMod 2 | a ≠ 0 ∧
       ∃ P ∈ Code.reedMuller (ZMod 2) n d,
@@ -455,4 +477,4 @@ theorem bkssz_hyperplane_sewing_bound_impl {n d : ℕ} (hdn : d + 6 ≤ n) (b : 
   simp only [mem_filter, mem_univ, true_and]
   exact and_congr_right fun hx => by rw [hQ_all v hv x hx]
 
-end Cslib.PropertyTesting.ReedMuller.Internal
+end Cslib.PropertyTesting.ReedMuller

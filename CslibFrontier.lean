@@ -4746,6 +4746,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ChunkParser
 public import CslibFrontier.Crypto.Primitives.MerkleSplit.PolyTime
 public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 public import CslibFrontier.Probability.KWiseIndependent.Concentration
+public import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.Characterization
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.LowWeightChevalleyWarning
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctParamSimps
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Concrete
@@ -6672,6 +6673,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.Hint
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalClassical
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ProcessorReplay
+public import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.Soundness
 public import CslibFrontier.Computability.Circuit.Accumulate
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingTreeBound
 public import CslibFrontier.Logics.Propositional.PropositionEncoding
@@ -7115,7 +7117,6 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Computability.Machines.Turing.TM2.WindowSpace
 public import CslibFrontier.DataStructure.StateTransition.Impl
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulKernel
-public import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.Internal.Soundness
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.MatroidGreedy
 public import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.MultiPass
@@ -12250,7 +12251,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictiona
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.IntCtxt
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.WirePos
-public import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.Internal.HyperplaneSewing
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedWeight
 public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS
@@ -13233,6 +13233,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RiceManyOne
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCopyLimit
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Relational
+public import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ.HyperplaneSewing
 public import CslibFrontier.Tactic.FirstOrder
 public import CslibFrontier.Computability.WordRAM.Trace.StreamRecord
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid
