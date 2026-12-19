@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bi
 public import CslibFrontier.Crypto.Primitives.PRP.Finite
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension
 public import Mathlib.Data.BitVec
+public import Mathlib.Data.FinEnum
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Cipher
 import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
@@ -1038,23 +1039,23 @@ private theorem isOraclePPTOn_stateless_wordAdapter {Q₁ R₁ Q₂ R₂ Caller 
     IsOraclePPTOn encCaller outEnc fun a =>
       pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
         (ProbOracleComp.simulate (typed a) (pcIn.codec.adapt AWord)) := by
-  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encCaller (encFinEnum Unit)) encBits
+  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encCaller encUnit) encBits
       fun pair => pcIn.codec.functionOracle (m := FunctionOracleComp Unit)
         (fun q => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed pair.1 q))
         pair.2 := by
     have hDec : ComputableInPolyTime
         (fun p : Caller × (Unit × List Bool) => pcIn.codec.decodeQuery p.2)
-        (encStatelessHandlerCall encCaller (encFinEnum Unit)) (encSilentOption encQ₁) :=
+        (encStatelessHandlerCall encCaller encUnit) (encSilentOption encQ₁) :=
       pcIn.hDecodeQuery.comp (ComputableInPolyTime.snd _ _)
     have hNone : IsOraclePPTOn (Operation := Unit)
-        (encStatelessHandlerCall encCaller (encFinEnum Unit)) encBits fun _ => pure [] := by
+        (encStatelessHandlerCall encCaller encUnit) encBits fun _ => pure [] := by
       realize_ppt
-    have hSome : IsOraclePPTOn (encProd (encStatelessHandlerCall encCaller (encFinEnum Unit)) encQ₁)
+    have hSome : IsOraclePPTOn (encProd (encStatelessHandlerCall encCaller encUnit) encQ₁)
         encBits fun r =>
         pcIn.codec.encodeReply r.2 <$>
           pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed r.1.1 r.2) := by
       have hPre := htyped.preprocess
-        (input := encProd (encStatelessHandlerCall encCaller (encFinEnum Unit)) encQ₁)
+        (input := encProd (encStatelessHandlerCall encCaller encUnit) encQ₁)
         (prepare := fun r : (Caller × (Unit × List Bool)) × Q₁ => (r.1.1, r.2))
         (by realize_ppt)
       have hEnc := pcIn.hEncodeReply
@@ -1065,7 +1066,7 @@ private theorem isOraclePPTOn_stateless_wordAdapter {Q₁ R₁ Q₂ R₂ Caller 
       hNone hSome).of_eq fun ⟨a, req⟩ => ?_
     unfold OracleCodec.functionOracle
     cases pcIn.codec.decodeQuery req <;> rfl
-  refine (hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
+  refine (hA.isOraclePPTOn_simulate (operationEncoding := encUnit)
     (handler := fun a req => pcIn.codec.functionOracle (m := FunctionOracleComp Unit)
       (fun q => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed a q)) req)
     (.const ()) hHandler).congr fun a _ _ _ => ?_
