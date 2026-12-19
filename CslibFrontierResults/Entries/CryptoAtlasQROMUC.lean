@@ -15,14 +15,11 @@ import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticSeparation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.Compose
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize
-import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore.SelfEst
-import CslibFrontier.Crypto.Quantum.Microcrypt.SamplingOWPuzzCore
 import CslibFrontier.Crypto.Quantum.QROM.AdaptiveReprogram
 import CslibFrontier.Crypto.Quantum.QROM.BcsQrom
 import CslibFrontier.Crypto.Quantum.QROM.CollisionQrom
@@ -33,12 +30,13 @@ import CslibFrontier.Crypto.Quantum.QROM.MerkleQrom
 import CslibFrontier.Crypto.Quantum.QROM.PreimageQrom
 
 /-!
-# Collected results: QROM, quantum cryptography, Microcrypt, and Universal Composability atlas
+# Collected results: QROM, quantum cryptography, and Universal Composability atlas
 
 Result registry entries covering Zhandry's compressed standard oracle, QROM collision, preimage,
-Merkle-binding, Fiat–Shamir, BCS, and adaptive reprogramming bounds, quantum one-time pad and key
-entropy lower bounds, Microcrypt one-way puzzle reductions, and Universal Composability
-composition, adaptive/static relations, and protocol realizations.
+Merkle-binding, Fiat–Shamir, BCS soundness, and library-original adaptive reprogramming bounds,
+quantum one-time pad and private-quantum-channel key-entropy lower bounds, and library-original
+Universal Composability snapshot-model composition, adaptive/static relations, and protocol
+realizations.
 -/
 
 section
@@ -58,10 +56,14 @@ register_result "zhandry-compressed-standard-oracle-equivalence" where
     compJointOracle_transition_norm_le,
     norm_projDB_compJointRun_le
   ]
-  scope := "Proves exact equivalence between purified standard and compressed oracle executions \
-    for finite additive ranges equipped with a symmetric orthonormal character basis (`BitString` \
-    or `ZMod`), adversary output-distribution invariance, database support size `≤ q`, and \
-    per-query transition and bad-database projection norm bounds."
+  scope := "Proves exact unitary equivalence between purified standard and compressed oracle \
+    executions for finite additive ranges equipped with a symmetric orthonormal character basis \
+    (`QromRange Y`, e.g., `BitString` or `ZMod`), adversary output-distribution invariance, \
+    database support size `≤ t`, and per-query transition and bad-database projection norm bounds. \
+    Adversaries are modeled as `QuantumOracleAlg` (purely unitary sequential single-query oracle \
+    algorithms with fixed query count, table-independent step isometries, and a single final \
+    computational-basis measurement; no intermediate measurements, parallel queries, or \
+    oracle-dependent quantum advice)."
   review := .recorded
 
 register_result "zhandry-compressed-oracle-multi-slot-recording-lemma" where
@@ -78,27 +80,30 @@ register_result "zhandry-compressed-oracle-multi-slot-recording-lemma" where
     norm_mismatch_decompAll_le,
     liftAdv_decompAll_comm
   ]
-  scope := "Lifts the single-slot compression involution to the multi-slot database register \
-    `OracleDB ι Y = ι → Option Y`, proving involutivity and commutativity of `decompAll` with \
-    adversary operators and proving Zhandry's multi-slot Recording Lemma \
-    (`norm_mismatch_decompAll_le`)."
+  scope := "Lifts the single-slot compression involution `localDecomp` to the multi-slot database \
+    register `OracleDB ι Y = ι → Option Y`, proving involutivity and commutativity of `decompAll` \
+    with adversary operators and adversary-register projections, the dual single-slot recording \
+    lemma, and Zhandry's multi-slot Recording Lemma \
+    `‖P_{D (slotOf a) ≠ some (valOf a)} (decompAll φ)‖ ≤ √(2 / |Y|) * ‖φ‖`."
   review := .recorded
 
 register_result "qrom-collision-resistance-cubic-bound" where
   title := "QROM O(q³/N) collision-resistance bound via Zhandry's compressed oracle"
   topic := "cryptography"
   sources := [
-    { paper := Zhandry2019, theorem := unverified, locator := unverified },
-    { paper := BHT1998, theorem := unverified, locator := unverified }
+    { paper := Zhandry2019, theorem := unverified, locator := unverified }
   ]
   theorems := [
     qrom_collision_bound,
     qrom_collision_bound_cubic
   ]
-  scope := "Proves that any `q`-query `QuantumOracleAlg` over finite domain `ι` and additive \
-    range `Y` with `‖A.init‖ ≤ 1` finds a collision `x₁ ≠ x₂`, `H x₁ = H x₂` with probability at \
-    most `6 * (q * √q + 2)² / |Y| ≤ (12 * q³ + 48) / |Y|` (explicit constants differ from \
-    Zhandry's CRYPTO 2019 constant)."
+  scope := "Proves that any `q`-query `QuantumOracleAlg` (purely unitary sequential single-query \
+    algorithm with fixed query count `q`, additive oracle `addStep`, finite domain `ι`, finite \
+    `[AddCommGroup Y]`, `‖A.init‖ ≤ 1`, and a single final measurement) finds a collision \
+    `x₁ ≠ x₂`, `H x₁ = H x₂` with probability at most \
+    `6 * (q * √q + 2)² / |Y| ≤ (12 * q³ + 48) / |Y|` (explicit constants differ from Zhandry's \
+    CRYPTO 2019 constant; matching `O(|Y|^{1/3})` quantum collision-finding algorithm: \
+    Brassard–Høyer–Tapp 1998)."
   review := .recorded
 
 register_result "qrom-multi-target-preimage-quadratic-bound" where
@@ -112,28 +117,32 @@ register_result "qrom-multi-target-preimage-quadratic-bound" where
     qrom_preimage_bound,
     qrom_preimage_bound_quad
   ]
-  scope := "Proves the shared bad/good database splitting lemma and shows that any `q`-query \
-    `QuantumOracleAlg` (`‖A.init‖ ≤ 1`) finds a preimage in target set `T ⊆ Y` with probability \
-    at most `(q * √(6 * |T|) + √(2 * |T|))² / |Y| ≤ (12 * q² + 4) * |T| / |Y|` (explicit \
-    constants differ from Zhandry's CRYPTO 2019 constant)."
+  scope := "Proves the shared bad/good compressed-database splitting lemma and shows that any \
+    `q`-query `QuantumOracleAlg` (purely unitary sequential single-query algorithm with additive \
+    oracle `addStep`, finite domain `ι`, finite `[AddCommGroup Y]`, `‖A.init‖ ≤ 1`, and a single \
+    final measurement) finds a preimage in target set `T ⊆ Y` with probability at most \
+    `(q * √(6 * |T|) + √(2 * |T|))² / |Y| ≤ (12 * q² + 4) * |T| / |Y|` (explicit constants differ \
+    from Zhandry's CRYPTO 2019 constant)."
   review := .recorded
 
 register_result "qrom-merkle-tree-position-binding-bound" where
   title := "Coherent QROM Merkle tree position-binding bound via sequential query augmentation"
   topic := "cryptography"
   sources := [
-    { paper := Zhandry2019, theorem := unverified, locator := unverified },
-    { paper := BHT1998, theorem := unverified, locator := unverified },
-    { paper := BonehShoup2023, theorem := unverified, locator := unverified }
+    { paper := Zhandry2019, theorem := unverified, locator := unverified }
   ]
   theorems := [
     qrom_merkle_binding_bound,
     qrom_merkle_binding_run_bound
   ]
-  scope := "Coherently augments any `q`-query `QuantumOracleAlg` outputting two conflicting \
-    depth-`d` Merkle openings at the same root and position with `2 * d` verification queries, \
-    yielding the QROM position-binding bound `6 * ((q + 2 * d) * √(q + 2 * d) + 2)² / 2 ^ lam` \
-    (single final measurement, no parallel queries or quantum advice)."
+  scope := "Coherently augments any `q`-query `QuantumOracleAlg` (`‖A.init‖ ≤ 1`, purely unitary \
+    sequential single-query algorithm with a single final measurement, no intermediate \
+    measurements, parallel queries, or quantum advice) outputting two conflicting depth-`d` Merkle \
+    openings at the same root and position with `2 * d` verification queries, under finite-domain \
+    partial left-inverse encodings (`hmt_leaf₁`, `hmt_leaf₂`, `hmt_node`), yielding the QROM \
+    position-binding bound `6 * ((q + 2 * d) * √(q + 2 * d) + 2)² / 2 ^ lam` (background/contrast \
+    context: Brassard–Høyer–Tapp 1998 for the collision-finding exponent and Boneh–Shoup 2023 \
+    Section 8.9.1 for classical Merkle binding)."
   review := .recorded
 
 register_result "qrom-fiat-shamir-rbr-multi-round-soundness" where
@@ -141,7 +150,6 @@ register_result "qrom-fiat-shamir-rbr-multi-round-soundness" where
   topic := "cryptography"
   sources := [
     { paper := CMS2019, theorem := unverified, locator := unverified },
-    { paper := CanettiCHLRRW2019, theorem := unverified, locator := unverified },
     { paper := Zhandry2019, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -149,48 +157,64 @@ register_result "qrom-fiat-shamir-rbr-multi-round-soundness" where
     ip_decide_false_of_not_ipFsBadDB,
     fiat_shamir_rbr_qrom_soundness
   ]
-  scope := "Proves adaptive single-channel QROM soundness (`6 * (q + r)² * ε + 2 * r / |Chal|`) \
-    for the transcript-chained Fiat–Shamir transform of message-carrying `r`-round public-coin \
-    interactive proofs satisfying round-by-round soundness, against purely unitary sequential \
-    fixed-query `QuantumOracleAlg` adversaries with a single final measurement."
+  scope := "Proves adaptive single-channel QROM soundness (`6 * (q + r)² * ε + 2 * r / |Chal|`, \
+    explicit compressed-oracle constants unverified against `CMS2019`) for the transcript-chained \
+    Fiat–Shamir transform of message-carrying `r`-round public-coin interactive proofs satisfying \
+    round-by-round soundness (definition background: Canetti–Chen–Holmgren–Lombardi–Rothblum–\
+    Rothblum–Wichs 2019), under finite-domain left-inverse query encoding `hfs_inv`, against \
+    purely unitary sequential fixed-query `QuantumOracleAlg` adversaries (`‖A.init‖ ≤ 1`, \
+    `A.queries ≤ q`) with a single final measurement (no intermediate measurements, parallel \
+    queries, or oracle-dependent quantum advice)."
   review := .recorded
 
-register_result "qrom-bcs-transform-soundness-and-knowledge-soundness" where
-  title := "Adaptive QROM soundness and deterministic-RBR knowledge soundness of BCS"
+register_result "qrom-bcs-transform-soundness" where
+  title := "Adaptive two-channel QROM soundness of the BCS transform from RBR soundness"
   topic := "cryptography"
   sources := [
     { paper := CMS2019, theorem := unverified, locator := unverified },
-    { paper := BenSassonChiesaSpooner2016, theorem := unverified, locator := unverified },
     { paper := Zhandry2019, theorem := unverified, locator := unverified }
   ]
   theorems := [
     bcs_qrom_soundness,
-    bcs_qrom_soundness_expanded,
-    bcs_qrom_deterministic_rbr_knowledge_soundness,
-    bcs_qrom_deterministic_rbr_knowledge_soundness_expanded
+    bcs_qrom_soundness_expanded
   ]
-  scope := "Lifts IOP round-by-round soundness and deterministic-extraction RBR knowledge \
-    soundness to adaptive two-channel QROM soundness and straight-line online knowledge soundness \
-    for Merkle + Fiat–Shamir BCS proofs against `TwoChannelQromAlg` adversaries with fixed \
-    deterministic channel-interleaving schedules."
+  scope := "Lifts `IOPRoundByRoundSoundness` of an `r`-round, depth-`d` `PublicCoinIOP` to \
+    adaptive two-channel QROM soundness of its Merkle-tree plus Fiat–Shamir BCS compilation \
+    (classical BCS transform background: Ben-Sasson–Chiesa–Spooner 2016) against \
+    `TwoChannelQromAlg` adversaries (`‖A.init‖ ≤ 1`) with fixed deterministic channel-interleaving \
+    schedules `A.sched` (single final measurement, no intermediate measurements or parallel \
+    queries), under finite-domain partial left-inverse encodings (`hdec`, `hmt_leaf`, `hmt_node`, \
+    `hfs_inv`) and verifier query cap `hK` (`q_V = K * (d + 1)`). Explicit compressed-oracle \
+    constants (`(Q_MT' * √(6 * (3 * Q_MT' + r * Q_FS') / 2^σ) + Q_FS' * √(6 * ε))² + 2 * r / \
+    |Chal| + 2 * q_V / 2^σ` and its expanded polynomial form) differ from `CMS2019` (exact \
+    theorem-number and constant correspondence with `CMS2019` is not verified). General \
+    probabilistic and state-restoration QROM knowledge soundness of BCS remain open in #6042 and \
+    #5293, so `bcs_qrom_deterministic_rbr_knowledge_soundness[_expanded]` are excluded here."
   review := .recorded
 
 register_result "qrom-adaptive-two-stage-and-multi-proof-reprogramming" where
   title := "q₂-independent two-stage and multi-proof QROM adaptive reprogramming bounds"
   topic := "cryptography"
-  sources := [
-    { paper := AHU2019, theorem := unverified, locator := unverified },
-    { paper := DFMS2019, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     qrom_twoStage_reprog_pointwise,
     qrom_twoStage_reprog_le,
     qrom_twoStage_salted_reprog_le,
     qrom_multiProof_fs_reprog_le
   ]
-  scope := "Proves `q₂`-independent two-stage QROM reprogramming bounds (`2 * q₁ * √δ`, linear in \
-    `q₁` via standard O2H rather than Grilo et al.'s `√q₁` uniform-fresh bound) and lifts them to \
-    multi-proof salted Fiat–Shamir reprogramming."
+  scope := "Library-original `q₂`-independent two-stage and multi-proof QROM reprogramming bounds \
+    (background motivation: Grilo–Hövelmanns–Hülsing–Majenz ASIACRYPT 2021, Ambainis–Hamburg–\
+    Unruh 2019, and Don–Fehr–Majenz–Schaffner 2019). Proves `2 * q₁ * √δ` two-stage reprogramming \
+    (linear in `q₁` via standard O2H rather than Grilo et al.'s `√q₁` uniform-fresh bound), \
+    `2 * q₁ / √|Salt|` salted two-stage reprogramming, and the sequential `Qp`-proof adaptive \
+    Fiat–Shamir reprogramming bound `Qp * (Qp - 1) / |Salt| + 2 * Qp * Qro / √|Salt|` (independent \
+    of `m`, for total superposition query budget `Qro`). Inherits the sequential unitary \
+    single-query `QuantumOracleAlg` model (`runStage`, no parallel queries, intermediate \
+    measurements, or quantum advice): neither `(ν, S, H')` in `qrom_twoStage_reprog_le` nor the \
+    prover request `req` in `MultiStageQromAdv` may depend on intermediate quantum measurements of \
+    preceding stages (`req` adapts only to classical proof replies from earlier stages), and \
+    `QromTwoPhaseSpec` requires a salt-independent abort predicate."
   review := .recorded
 
 end
@@ -203,8 +227,8 @@ register_result "private-quantum-channel-2n-bit-key-lower-bound" where
   topic := "cryptography"
   sources := [
     { paper := AmbainisMoscaTappdeWolf2000,
-      theorem := "Theorem 5.3, Corollary 5.4, and Corollary 5.5",
-      locator := "Section 5 and Appendix A" }
+      theorem := "Theorems 5.1 and 5.3, Corollaries 5.4 and 5.5",
+      locator := "Section 5 and Appendix A, FOCS 2000, pp. 550–553" }
   ]
   theorems := [
     logb_card_le_entropy_of_basis,
@@ -213,19 +237,26 @@ register_result "private-quantum-channel-2n-bit-key-lower-bound" where
     two_mul_card_le_entropy_of_pureStates,
     two_mul_card_le_entropy_noAncilla
   ]
-  scope := "Proves that any private quantum channel hiding all `n`-qubit states (even restricted \
-    to unentangled product states and allowing an arbitrary finite mixed ancilla `ρa`) requires \
-    at least `2n` bits of Shannon key entropy and at least `4^n` keys in its support."
+  scope := "Proves that any private quantum channel (`IsPrivateQuantumChannel`, AMTW Definition \
+    3.1 generalized to arbitrary finite key and register types) hiding all `n`-qubit pure states \
+    (even restricted to unentangled product states and allowing an arbitrary finite mixed ancilla \
+    `ρa`) requires at least `2n` bits of Shannon key entropy and at least `4^n` keys in its \
+    support: `logb_card_le_entropy_of_basis` (Theorem 5.3, p. 551), \
+    `two_mul_card_le_entropy_of_unentangled` and `four_pow_card_le_of_unentangled` (Corollary \
+    5.4, p. 551), `two_mul_card_le_entropy_of_pureStates` (Corollary 5.5, p. 551), and \
+    `two_mul_card_le_entropy_noAncilla` (Theorem 5.1, p. 550)."
   review := .recorded
 
 register_result "quantum-one-time-pad-pauli-twirl-secrecy" where
   title := "Correctness and entanglement-preserving secrecy of the 2n-bit quantum one-time pad"
   topic := "cryptography"
   sources := [
-    { paper := AmbainisMoscaTappdeWolf2000, theorem := "Theorem 4.1 (without ancilla)",
-      locator := unverified },
-    { paper := deWolf2019, theorem := "Exercise 5(b) (single-qubit case)",
-      locator := "Chapter 18" }
+    { paper := AmbainisMoscaTappdeWolf2000,
+      theorem := "Theorem 4.1 (without ancilla)",
+      locator := "Section 4, FOCS 2000, p. 549" },
+    { paper := deWolf2019,
+      theorem := "Exercise 5(b) (single-qubit case)",
+      locator := "Chapter 18, arXiv:1907.09415v6" }
   ]
   theorems := [
     OneTimePad.decrypt_encrypt,
@@ -235,53 +266,10 @@ register_result "quantum-one-time-pad-pauli-twirl-secrecy" where
     OneTimePad.averageCiphertextWith_eq_of_partialTraceLeft_eq
   ]
   scope := "Proves exact decryption correctness, key-averaged maximal mixing (`1 / 2^n`) via the \
-    Pauli twirl over `2n`-bit keys `(a, b)`, and entanglement-preserving secrecy `1 / 2^n ⊗ Tr_A \
-    ρ` against a reference system held by an eavesdropper."
-  review := .recorded
-
-end
-
-section
-open Cslib.Crypto.Quantum.Microcrypt
-
-register_result "microcrypt-sampling-to-distributional-owpuzz-core" where
-  title := "Oracle-preserving sampling-to-distributional one-way puzzle reduction core"
-  topic := "cryptography"
-  sources := [
-    { paper := KhuranaTomer2025, theorem := unverified, locator := unverified },
-    { paper := Hoeffding1963, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    telescoping_mult_approx_of_distInverter_le,
-    zeroProbApproximator_of_distInverter_le,
-    isPrefixDistOWPuzz_of_zeroProbApproximator_fail,
-    isPrefixDistOWPuzz_io_of_zeroProbApproximator_fail_io
-  ]
-  scope := "Formalizes the probability-level, black-box telescoping reduction from average-case \
-    multiplicative approximation of `D_θ(0^n)` to distributional inversion of the prefix \
-    conditional puzzle `Samp_pref(D_θ)`. Formalizes the oracle-preserving probability step only \
-    (uniform `QPT`/`BQP` runtime wrappers remain out of scope)."
-  review := .recorded
-
-register_result "microcrypt-dist-owpuzz-to-weak-owpuzz-self-estimating" where
-  title := "Advice-free self-estimating DistOWPuzz to Weak OWPuzz reduction"
-  topic := "cryptography"
-  sources := [
-    { paper := ChungGoldinGray2024, theorem := unverified, locator := unverified },
-    { paper := KhuranaTomer2025, theorem := unverified, locator := unverified },
-    { paper := ImpagliazzoLuby1989, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    distOWPuzz_to_weakOWPuzz_core,
-    hashWeakOWPuzzEnsemble_negligible_completeness,
-    isWeakOWPuzz_of_selfEstInverter_fail,
-    isWeakOWPuzz_of_zeroProbApproximator_fail
-  ]
-  scope := "Intermediate probability-level steps over unbounded `PMF` maps with no `QPT`/`BQP` \
-    runtime or machine-class wrappers (not Chung–Goldin–Gray §10.2 Theorem 33): eliminates \
-    hash-length advice `k` via online exact-match phase-transition estimation using zero verifier \
-    calls, proving non-asymptotic TV-error bounds, negligible completeness error, and asymptotic \
-    chaining to weak one-way puzzles."
+    Pauli twirl over `2n`-bit keys `(a, b)` for arbitrary density matrices (following from AMTW \
+    Definition 3.1 pure-state secrecy by linearity), and full entanglement-preserving product \
+    decoupling `1 / 2^n ⊗ Tr_A ρ` against a reference system held by an eavesdropper \
+    (strengthening the proof remark in Theorem 4.1)."
   review := .recorded
 
 end
@@ -290,11 +278,10 @@ section
 open Cslib.Crypto.Protocols.UC
 
 register_result "uc-single-session-adaptive-snapshot-composition" where
-  title := "Single-session adaptive UC composition in the snapshot corruption model"
+  title := "Single-session adaptive UC composition infrastructure in the snapshot corruption model"
   topic := "cryptography"
-  sources := [
-    { paper := Canetti2020, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     adaptiveAdvantage_compose_dummy_le_at,
     adaptiveAdvantage_compose_of_corruptSync,
@@ -302,38 +289,44 @@ register_result "uc-single-session-adaptive-snapshot-composition" where
     AdaptiveEmulatesWithin.compose,
     AdaptiveEmulates.compose
   ]
-  scope := "Proves single-subroutine composition for call-bounded snapshot adaptive UC emulation \
-    (machines with bounded oracle call counts and caller-supplied view snapshots, not Canetti's \
-    PPT ITMs or write-once storage): only `adaptiveAdvantage_compose_of_corruptSync` assumes \
-    `CorruptSync`, whereas the three main composition theorems (`AdaptiveEmulatesDummyWithin`, \
-    `AdaptiveEmulatesWithin`, `AdaptiveEmulates`) avoid `CorruptSync` via status-checked \
-    absorption and require `ViewStableOnCorrupt` on `ρ, π, φ` (vacuous for `.erasing`)."
+  scope := "Library-original single-subroutine composition infrastructure in this library's \
+    call-bounded, fixed-`n`-party, snapshot adaptive-corruption port model (#6043; background \
+    inspiration: Canetti 2020 Section 2.3 Theorem 3, Section 6.1 Theorem 22, and Section 7.1.1, \
+    not a formalization of those ITM theorems). Participants are bounded only by oracle call \
+    counts per activation (unbounded local computation, not PPT ITMs; `absorbAdaptiveHybrid` is \
+    call-bounded without an `IsPPT` certificate), sessions are fixed to one subroutine instance, \
+    and `.nonErasing` histories record caller-supplied `view` snapshots rather than enforcing \
+    write-once storage, coin exposure, or per-party activation granularity. Only \
+    `adaptiveAdvantage_compose_of_corruptSync` assumes `CorruptSync`; the three composition \
+    theorems (`AdaptiveEmulatesDummyWithin.compose`, `AdaptiveEmulatesWithin.compose`, \
+    `AdaptiveEmulates.compose`) avoid `CorruptSync` via status-checked absorption and require \
+    `ViewStableOnCorrupt` on `ρ, π, φ` (vacuous for `.erasing`)."
   review := .recorded
 
 register_result "uc-static-emulation-from-adaptive-snapshot-emulation" where
   title := "Static UC emulation from adaptive emulation in the snapshot corruption router"
   topic := "cryptography"
-  sources := [
-    { paper := Canetti2020, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     adaptiveExec_static_eq_adaptive_clampStatic,
     AdaptiveEmulatesWithin.static_of_adaptive,
     AdaptiveEmulates.static_of_adaptive
   ]
-  scope := "Library-original result in the call-bounded snapshot model (not a theorem of Canetti \
-    2020): derives snapshot `.static`-mode emulation (which is distinct from ordinary static \
-    `UC.Emulates` and still returns corruption reports for `i ∈ A.initial κ`) from `.adaptive`-\
-    mode emulation by clamping adversaries and checking post-execution corruption sets via \
-    `.status` (shifting environment query budgets by `+ 1`)."
+  scope := "Library-original consistency bridge in the call-bounded snapshot corruption model \
+    (background context: Canetti 2020; not a theorem of Canetti 2020; unbounded local \
+    computation): derives snapshot `.static`-mode emulation (which is distinct from ordinary \
+    static `UC.Emulates` and still returns corruption reports for `i ∈ A.initial κ` and allows \
+    `.status` queries) from `.adaptive`-mode emulation by clamping adversaries \
+    (`AdaptiveAdversary.clampStatic`) and checking post-execution corruption sets via `.status` \
+    (shifting environment query budgets from `pZ` to `pZ + 1`)."
   review := .recorded
 
 register_result "uc-static-vs-adaptive-erasing-separation" where
   title := "Static-vs-adaptive UC emulation separation for erasing protocols"
   topic := "cryptography"
-  sources := [
-    { paper := Canetti2020, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     adaptiveEmulatesWithin_static_sep,
     adaptiveEmulates_static_sep,
@@ -341,77 +334,98 @@ register_result "uc-static-vs-adaptive-erasing-separation" where
     not_adaptiveEmulatesWithin_sepAdapt,
     not_adaptiveEmulates_sepAdapt
   ]
-  scope := "Library-original separation in the call-bounded snapshot UC model (not a theorem of \
-    Canetti 2020): constructs a 1-party `.erasing` protocol pair that achieves `0`-error static \
-    emulation yet suffers exact adaptive distinguishing advantage `1 / 2` against a 3-call \
-    environment."
+  scope := "Library-original separation in the call-bounded snapshot UC model (background context: \
+    Canetti 2020; not a theorem of Canetti 2020; unbounded local computation, budgets count oracle \
+    calls and private samples): constructs a 1-party `.erasing` protocol pair \
+    (`staticVsAdaptReal`, `staticVsAdaptIdeal`) that achieves `0`-error static emulation yet \
+    suffers exact adaptive distinguishing advantage `1 / 2` against a 3-call environment \
+    (`sepAdaptEnv`) for every simulator `S`."
   review := .recorded
 
 register_result "uc-crs-dual-mode-ddh-commitment-realization" where
   title := "Computational word-port UC realization of dual-mode DDH commitment in F_crs-hybrid"
   topic := "cryptography"
-  sources := [
-    { paper := CanettiFischlin2001, theorem := unverified, locator := unverified },
-    { paper := Canetti2020, theorem := unverified, locator := unverified },
-    { paper := BonehShoup2023, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     isPPT_fixedCRSRun,
     crsCommitDummyWitness_of_ddh,
     crsCommitWitness_of_ddh,
     crsCommit_emulatesOn_admissible_of_ddh
   ]
-  scope := "Certifies the DDH distinguisher and proves `Computational.EmulatesOn` for the \
-    single-session two-party `fcrs`-hybrid dual-mode DDH commitment against `fcom` under DDH in \
-    this library's static-corruption, pull-based, uniform strict-PPT word-port UC model."
+  scope := "Library-original computational UC realization (#8377, #5293; background context: \
+    Canetti–Fischlin 2001, Canetti 2020, and Boneh–Shoup 2023 Section 10.5 Attack Game 10.6 for \
+    DDH). Certifies the uniform strict-PPT DDH distinguisher `fixedCRSRun` and proves \
+    `Computational.EmulatesOn` for the two-party, single-session `fcrs`-hybrid dual-mode DDH \
+    commitment `crsCommitProtocol F d` against `fcom` across all four static corruption sets in \
+    this library's pull-based, uniform strict-PPT word-port UC model (no ITM UC equivalence \
+    claimed). Assumes polynomial-time deterministic setup `fun n => PMF.pure (d n)` \
+    (`ComputableInPolyTime d encUnary F.encDesc`) and `PrimeOrderGroupFamily.DDH` for that setup, \
+    an authenticated `0 → 1` channel, and approximate exponent sampling (`sampleExp`). For \
+    arbitrary strict-PPT adversaries `crsCommitSource` restricts testers via \
+    `Computational.AdversaryCap` (unrestricted—every strict-PPT environment—only for \
+    `dummyAdversary` via `crsCommitSource_tests_dummy`). No `Protocol.IsPPT` certificate is proved \
+    for `crsCommitProtocol` itself (strict-PPT certificates cover `crsCommitSim`, `compSim`, and \
+    `fixedCRSRun`)."
   review := .recorded
 
 register_result "uc-local-ro-bit-commitment-realization" where
   title := "Statistical call-bounded UC realization of bit commitment in the local RO hybrid"
   topic := "cryptography"
-  sources := [
-    { paper := CanettiFischlin2001, theorem := unverified, locator := unverified },
-    { paper := CanettiDPW2007, theorem := unverified, locator := unverified },
-    { paper := Canetti2020, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     advantage_roCommitSim_le,
     emulatesDummyWithin_roCommit,
     realizesWithin_roCommit,
     realizes_roCommit
   ]
-  scope := "Assembles all four static corruption cases to prove statistical call-bounded UC \
-    realization of `fcom` by the hash-commitment protocol `h = H(b, r)` in the local \
-    `F_ro`-hybrid pull-port model (positive counterpart to plain-model impossibility)."
+  scope := "Library-original call-bounded statistical UC realization (#8377; background context: \
+    Canetti 2020 and Canetti–Fischlin 2001; the global-setup setting of \
+    Canetti–Dodis–Pass–Walfish 2007 is explicitly NOT modeled here, because `froDyadic` is a local \
+    subroutine whose cache `roCommitSim` owns and programs internally). Assembles all four static \
+    corruption cases to realize single-session `fcom` by `h = H(b, r)` (`roCommitProtocol`) over \
+    an authenticated `0 → 1` channel (`deliverCommit`/`deliverOpen` accept only exact messages \
+    posted by honest committer `0`), with simulator call budget `3` (`compSimPoly 3` black-box \
+    overhead). Asymptotic `realizes_roCommit` requires `∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ` and \
+    `∀ᶠ κ in Filter.atTop, κ ≤ outBits κ`. Proved in this library's call-bounded static-corruption \
+    pull-port model (`EmulatesWithin`/`Emulates`/`Realizes` bound oracle calls and private coins \
+    only, leaving local computation unbounded; no PPT ITM claim)."
   review := .recorded
 
 register_result "uc-pvw-dual-mode-ddh-ot-realization" where
   title := "Computational word-port UC realization of dual-mode DDH 1-out-of-2 OT in F_crs"
   topic := "cryptography"
-  sources := [
-    { paper := PeikertVaikuntanathanWaters2008, theorem := unverified, locator := unverified },
-    { paper := Canetti2020, theorem := unverified, locator := unverified },
-    { paper := BonehShoup2023, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     isPPT_pvwDDHDistinguisherSampled,
     pvwOTDummyWitness_of_ddh,
     pvwOTWitness_of_ddh,
     pvwOT_emulatesOn_admissible_of_ddh
   ]
-  scope := "Certifies the fair-coin DDH distinguisher and proves `Computational.EmulatesOn` for a \
-    shifted-key PVW-style dual-mode DDH 1-out-of-2 OT protocol against `fot Bool` in the \
-    single-session `fcrs`-hybrid uniform strict-PPT word-port UC model."
+  scope := "Library-original computational UC realization (#8377, #5293; background context: \
+    Peikert–Vaikuntanathan–Waters 2008 Sections 3–5, Canetti 2020, and Boneh–Shoup 2023 Sections \
+    10.5 and 23.5.7). Certifies the fair-coin DDH distinguisher `pvwDDHDistinguisherSampled` and \
+    proves `Computational.EmulatesOn` for the shifted-key single-session `fcrs`-hybrid dual-mode \
+    DDH 1-out-of-2 OT protocol `pvwOTProtocol F d` against `fot Bool` across all four static \
+    corruption sets in this library's pull-based, uniform strict-PPT word-port UC model (no ITM UC \
+    equivalence claimed). Runs over a `DecodablePrimeOrderGroupFamily` `F` with deterministic \
+    polytime setup `fun n => PMF.pure (d n)` (`ComputableInPolyTime d encUnary F.encDesc`), DDH \
+    for that setup, an authenticated `0 ↔ 1` channel, `F.isElem` validation on corrupt receiver \
+    keys, total decryption (`pvwDecrypt`), explicit abort (`OTOutput.aborted`), and approximate \
+    exponent sampling (`sampleExp`). For arbitrary strict-PPT adversaries `pvwOTSource` restricts \
+    testers via `Computational.AdversaryCap` (unrestricted—every strict-PPT environment—only for \
+    `dummyAdversary` via `pvwOTSource_tests_dummy`). No `Protocol.IsPPT` certificate is proved for \
+    `pvwOTProtocol` (strict-PPT certificates cover `pvwOTSim`, `compSim`, and \
+    `pvwDDHDistinguisherSampled`)."
   review := .recorded
 
 register_result "uc-unconditional-string-ot-from-bit-ot" where
   title := "Unconditional statistical UC realization of fixed-length string OT from bit OT"
   topic := "cryptography"
-  sources := [
-    { paper := BrassardCrepeauRobert1987, theorem := unverified, locator := unverified },
-    { paper := Crepeau1988, theorem := unverified, locator := unverified },
-    { paper := Canetti2020, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     eval_exec_stringOT_dummy_eq_of_not_corruptReceiver,
     advantage_stringOT_dummy_le,
@@ -419,44 +433,46 @@ register_result "uc-unconditional-string-ot-from-bit-ot" where
     realizes_stringOT,
     eval_exec_stringOTHonestEnv
   ]
-  scope := "Proves exact `0`-error simulation for `C ≠ {1}`, `2^{-(κ + 1)}` statistical \
-    simulation for corrupted receiver `C = {1}`, honest-run completeness, and unconditional \
-    asymptotic UC realization of `fotFixedLen len` from `fot Bool` in the call-bounded pull-port \
-    model."
+  scope := "Library-original unconditional statistical UC realization (background motivation: \
+    Brassard–Crépeau–Robert 1987, Crépeau 1988, and Canetti 2020) of `fotFixedLen len` by \
+    `stringOTProtocol len` in the dynamic-SID `fot Bool` hybrid (`composeDyn`). Proves exact \
+    `0`-error simulation for `C ≠ {1}`, `2^{-(κ + 1)}` statistical simulation for corrupted \
+    receiver `C = {1}`, honest-run completeness (`eval_exec_stringOTHonestEnv`), concrete \
+    realization (`compSimPoly 8`), and unconditional asymptotic realization in this library's \
+    call-bounded static-corruption pull-port UC model, with unbounded local computation and \
+    `noncomputable` simulator `stringOTSim len` (constant call budget `8`; no PPT ITM claim)."
   review := .recorded
 
 register_result "uc-pke-realization-from-ind-cca2-and-cramer-shoup" where
   title := "Admissible-tester word-port UC realization of F_pke from IND-CCA2 and Cramer–Shoup"
   topic := "cryptography"
-  sources := [
-    { paper := CramerShoup1998, theorem := unverified, locator := unverified },
-    { paper := CramerShoup2003, theorem := unverified, locator := unverified },
-    { paper := Canetti2020, theorem := unverified, locator := unverified },
-    { paper := BonehShoup2023, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     witness_pkeProtocol,
     emulatesOn_pkeProtocol_admissibleTesters,
     emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters,
     emulatesOn_cramerShoup_admissibleTesters
   ]
-  scope := "Proves admissible-tester computational word-port UC emulation of single-session \
-    pull-port `fpke` from a perfectly correct strict-PPT IND-CCA2 `WordPKEScheme` with PPT \
-    leakage, and instantiates it with Cramer–Shoup (assuming full collision resistance on \
-    well-formed inputs plus DDH on a deterministic poly-time group selector `d`). Uses sealed-key \
-    corruption for `0 ∈ C` (corrupted decryptor neither learns `sk`/coins nor chooses `pk`) and \
-    simulator-dependent tester class `PKEReplyFit` for `0 ∉ C`."
+  scope := "Library-original computational UC realization in this library's pull-based, \
+    static-corruption, uniform strict-PPT word-port model (#5293, #8377; no unrestricted ITM UC \
+    theorem is claimed; background context: Canetti 2020 Section 7.2, Canetti–Herzog 2011 \
+    Appendix B.2 Figure 14, Boneh–Shoup 2023 Sections 12.1 and 12.5, and Cramer–Shoup 1998/2003; \
+    non-UC Cramer–Shoup IND-CCA2 is separately registered as `cramer-shoup-ddh-cca`). Proves \
+    admissible-tester `Computational.EmulatesOn` of single-session pull-port `fpke` from a \
+    perfectly correct strict-PPT IND-CCA2 `WordPKEScheme` with PPT leakage (`INDCCA2On` / \
+    `WordINDCCA2`), and instantiates it with multiplicative Cramer–Shoup (assuming full collision \
+    resistance on well-formed inputs plus DDH on a deterministic poly-time group selector `d`). \
+    Uses sealed-key corruption for `0 ∈ C` (corrupted decryptor neither learns `sk`/coins nor \
+    chooses `pk`) and `Computational.AdversaryCap` plus simulator-dependent tester class \
+    `PKEReplyFit` for `0 ∉ C` (tracked in #5293 and #8377)."
   review := .recorded
 
 register_result "uc-unconditional-homomorphic-commitment-and-and-from-bit-ot" where
   title := "Unconditional statistical UC realizations of fHCom, fHCom2, and fHComAnd from bit OT"
   topic := "cryptography"
-  sources := [
-    { paper := BrassardCrepeauRobert1987, theorem := unverified, locator := unverified },
-    { paper := Crepeau1988, theorem := unverified, locator := unverified },
-    { paper := CanettiFischlin2001, theorem := unverified, locator := unverified },
-    { paper := Canetti2020, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     realizes_hCom_of_fotFixedLen,
     realizes_hCom2_of_fotFixedLen,
@@ -464,40 +480,47 @@ register_result "uc-unconditional-homomorphic-commitment-and-and-from-bit-ot" wh
     realizes_hCom2_of_fot,
     realizes_hComAnd_of_fot
   ]
-  scope := "Composes unidirectional string-OT homomorphic commitment, party-swap symmetry, \
-    two-session routing, string OT from bit OT, and committed-AND to realize `fHCom`, `fHCom2`, \
-    and `fHComAnd` unconditionally in the call-bounded static-corruption pull-port UC model (no \
-    PPT ITM claim). Bit-OT realizations require `PolynomiallyBounded cap`, pairwise bidirectional \
-    bit OT (no unidirectional OT reversal), and authenticated-channel outer wire guards."
+  scope := "Library-original unconditional statistical UC realizations (background motivation: \
+    Canetti 2020, Canetti–Fischlin 2001, Brassard–Crépeau–Robert 1987, and Crépeau 1988) \
+    composing unidirectional string-OT homomorphic commitment, party-swap symmetry, two-session \
+    routing, dynamic-SID `fot Bool`-hybrid string OT, and committed-AND to realize `fHCom`, \
+    `fHCom2`, and `fHComAnd` with zero computational assumptions in this library's call-bounded \
+    static-corruption pull-port UC model (unbounded local computation; no PPT ITM claim). Bit-OT \
+    realizations require `PolynomiallyBounded cap`, pairwise bidirectional dynamic-SID `fot Bool` \
+    hybrids (no unidirectional OT reversal), and authenticated-channel outer wire guards."
   review := .recorded
 
 register_result "uc-joint-state-signatures-computational-emulation" where
-  title := "Computational word-port UC emulation of multi-session signatures via joint state"
+  title := "Fixed-session admissible-adversary word-port UC emulation of multi-session signatures \
+    via joint state"
   topic := "cryptography"
-  sources := [
-    { paper := CanettiRabin2003, theorem := unverified, locator := unverified },
-    { paper := Canetti2020, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     isPPT_compSim_jucSigSim,
     jucSig_dummy_witness,
     jucSig_admissible_witness,
     jucSig_emulatesOn_admissible
   ]
-  scope := "Certifies strict polynomial-time composition of `jucSigSim m` (for fixed `m ≥ 1`) with \
+  scope := "Library-original construction in this library's static-corruption, pull-based, \
+    untagged-output, uniform strict-PPT word-port UC model (#8377, #5293; motivated by \
+    Canetti–Rabin 2003 and Canetti 2020, not the cited ITM UC theorem). For a fixed session count \
+    `m ≥ 1` (`[NeZero m]`), certifies strict polynomial-time composition of `jucSigSim m` with \
     adversaries satisfying `JucSigAdversaryAdmissible` and proves zero-assumption, identical-\
-    distribution `Computational.EmulatesOn` realization of `fsig.multiSession (Fin m)` by \
-    `jucSigProtocol m` in the word-port UC model."
+    distribution `Computational.EmulatesOn` emulation of `fsig.multiSession (Fin m)` by \
+    `jucSigProtocol m` for every strict-PPT environment. `JucSigAdversaryAdmissible` (satisfied by \
+    `dummyAdversary`) restricts adversaries to those admitting a strict-PPT certificate whose \
+    state-growth bound does not depend on the reply bound and whose per-activation sent network \
+    request length is polynomially bounded in `(κ, req)` (excluding unbounded state-doubling \
+    adversaries against uncut simulator replies; removing this admissibility restriction is \
+    tracked in #5293)."
   review := .recorded
 
 register_result "uc-dolev-strong-exact-zero-error-broadcast-realization" where
-  title := "Exact 0-error UC realization of broadcast by fsyncSig-hybrid Dolev–Strong"
+  title := "Exact 0-error call-bounded UC realization of broadcast by fsyncSig-hybrid Dolev–Strong"
   topic := "cryptography"
-  sources := [
-    { paper := DolevStrong1983, theorem := unverified,
-      locator := "Section 4, printed pp. 662–663 (UC adaptation of Theorem 3)" },
-    { paper := Canetti2020, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     DolevStrong.dsSim_polyBounded,
     DolevStrong.eval_exec_dolevStrong_eq_ideal,
@@ -505,33 +528,15 @@ register_result "uc-dolev-strong-exact-zero-error-broadcast-realization" where
     DolevStrong.realizesWithin_dolevStrong,
     DolevStrong.realizes_dolevStrong
   ]
-  scope := "Proves exact `0`-error execution equality and unrestricted dishonest-majority (`t = n \
-    - 1`, simulator call budget `2`) call-bounded statistical UC realization of `fbc n sender M` \
-    by the uncapped `dsProtocol` over the library-novel `fsyncSig` hybrid, omitting Theorem 3's \
-    two-value relay cap, message deduplication, and `O(n²)` communication bound, and leaving \
-    local computation unbounded."
-  review := .recorded
-
-register_result "uc-malicious-gmw-word-port-realization-of-fsfe" where
-  title := "Fixed-circuit word-port UC realization of F_sfe by fAuthGMW-hybrid malicious GMW"
-  topic := "cryptography"
-  sources := [
-    { paper := Goldreich2004, theorem := unverified, locator := unverified },
-    { paper := Canetti2020, theorem := unverified, locator := unverified },
-    { paper := BonehShoup2023, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    exec_maliciousGMWAuthBounded_eq,
-    maliciousGMWAuth_emulatesOn,
-    maliciousGMWAuthBounded_emulatesOn,
-    maliciousGMWAuth_emulatesOn_execCut,
-    isPPT_ideal_exec_maliciousGMWAuth,
-    isPPT_real_exec_maliciousGMWAuth
-  ]
-  scope := "Pairs exact zero-error simulation with uniform strict-PPT certificates to prove \
-    word-port UC realization (`Computational.EmulatesOn`, including `ExecCap`-hardened target \
-    profiles) of `fsfe` in the ideal `fAuthGMW` hybrid for each fixed Boolean circuit `(n, wIn, \
-    wOut, C)` (non-uniform across circuit sizes)."
+  scope := "Library-original call-bounded statistical UC realization (#8377, #6043; background \
+    motivation: Dolev–Strong 1983 Section 4 Theorem 3, printed pp. 662–663, and Canetti 2020; \
+    faithful non-UC Theorem 3 with its two-value relay cap and `O(n²)` communication bound is \
+    separately registered as `dolev-strong-authenticated-broadcast`). Proves exact `0`-error \
+    execution equality (`C.card ≤ t ∨ C = Finset.univ`) and unrestricted dishonest-majority \
+    (`t = n - 1`, simulator call budget `2`) call-bounded statistical UC realization of \
+    `fbc n sender M` by the uncapped `dsProtocol` over the library-novel `fsyncSig` hybrid, \
+    omitting Theorem 3's two-value relay cap, message deduplication, and `O(n²)` communication \
+    bound, and leaving local computation unbounded (no PPT ITM claim)."
   review := .recorded
 
 end
