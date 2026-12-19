@@ -17,7 +17,6 @@ import
   CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.BlockPebbling.Stream
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import CslibFrontier.Foundations.Data.Nat.Log2
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -206,7 +205,8 @@ theorem ComputableInTimeAndSpace.exists_space_of_evaluator
     rw [hpick u] at h1
     exact h1.trans (Nat.mul_le_mul_right _ (Nat.le_succ C_log))
   have hrun_u (u : Input) :=
-    streamDriver_run_spec (w := u.val) (S_u := S_target u) M E A P hE_p
+    streamDriver_run_spec (w := u.val) (out := encOut (f (pickA u))) (S_u := S_target u)
+      M E A P hE_p
       (by
         have h1 := (hMa u).1
         simp only [MultiTapeNTM.initCfg] at h1
@@ -216,7 +216,7 @@ theorem ComputableInTimeAndSpace.exists_space_of_evaluator
         simp only [MultiTapeNTM.initCfg] at h2
         rw [← hpick u]
         exact h2)
-      (hM (pickA u)).length_output_le (hlog_u_H u)
+      (hlog_u_H u)
       (fun N_virt T_probe hNV hmax => by
         have h1 := hDrv (pickA u) N_virt T_probe
         rw [hpick u] at h1

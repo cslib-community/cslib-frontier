@@ -155,7 +155,7 @@ private theorem virtCallee_linearSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     have _ := (Driver.machine_linearSpace E k' P).next
     have _ := natSize
     have _ : ComputableInSpaceWithOutput
-        (fun p : VirtCalleeState E × Option Bool => encNat p.1.1.2.2)
+        (fun (((_, _, j), _), _) => encNat j : VirtCalleeState E × Option Bool → List Bool)
         (QueryMachine.encStateRead (encVirtCallee E)) encBits
         (fun p => (QueryMachine.encStateRead (encVirtCallee E) p).length) :=
       budget_comp_linear
@@ -228,8 +228,8 @@ private theorem streamLoop_linearSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
   refine hcaller.withCalls hv.query hv.next hv.halted (by space [streamRequest]) ?_
   have hfin := budget_comp_linear hv.finish (snd encStreamCaller (encVirtCallee E))
   have _ : ComputableInSpaceWithOutput
-      (fun p : StreamCaller × VirtCalleeState E =>
-        ((Driver.machine E k' P).finish p.2.2).headD false)
+      (fun (_, (_, inner)) => ((Driver.machine E k' P).finish inner).headD false :
+        StreamCaller × VirtCalleeState E → Bool)
       (encProd encStreamCaller (encVirtCallee E)) encBool
       (fun p => (encProd encStreamCaller (encVirtCallee E) p).length) :=
     budget_comp_linear (of_inO (.of_linear (ListEncoding.headD false))) hfin
@@ -438,7 +438,6 @@ private theorem streamLoop_call_spec {k : ℕ} {Q : Type} (M : MultiTapeTM k Boo
     {w out : List Bool} {T C_drv S_u : ℕ}
     (hhalt_M : (M.runFrom (Cfg.init M.q₀ w) T).Halted)
     (hout_M : (M.runFrom (Cfg.init M.q₀ w) T).output = out)
-    (hout_len : out.length ≤ T)
     (hlogH : Nat.log2 (32 * max w.length T + 32) + 1 ≤ S_u)
     (hDrv : ∀ N_virt T_probe,
       N_virt ≤ 32 * max w.length T + 32 →
@@ -455,6 +454,8 @@ private theorem streamLoop_call_spec {k : ℕ} {Q : Type} (M : MultiTapeTM k Boo
   let VC := virtCallee E (k + 1) P
   let V := virtWord w mode j
   let clk := bitProbeClock w.length (encNat j).length T
+  have hout_len : out.length ≤ T :=
+    (hout_M ▸ M.length_output_runFrom_le (Cfg.init M.q₀ w) T).trans_eq (Nat.zero_add T)
   have hwT : w.length ≤ max w.length T := le_max_left _ _
   have hTw : T ≤ max w.length T := le_max_right _ _
   have hS1 : 1 ≤ S_u := le_trans (Nat.succ_pos _) hlogH
@@ -514,7 +515,6 @@ private theorem streamLoop_run_spec {k : ℕ} {Q : Type} (M : MultiTapeTM k Bool
     {w out : List Bool} {T C_drv S_u : ℕ}
     (hhalt_M : (M.runFrom (Cfg.init M.q₀ w) T).Halted)
     (hout_M : (M.runFrom (Cfg.init M.q₀ w) T).output = out)
-    (hout_len : out.length ≤ T)
     (hlogH : Nat.log2 (32 * max w.length T + 32) + 1 ≤ S_u)
     (hDrv : ∀ N_virt T_probe,
       N_virt ≤ 32 * max w.length T + 32 →
@@ -525,6 +525,8 @@ private theorem streamLoop_run_spec {k : ℕ} {Q : Type} (M : MultiTapeTM k Bool
       RunSeg (streamLoop E (k + 1) P) (encStreamLoop E) w
         (.inl (w.length, j, 0, false)) (.inl (w.length, out.length, 3, false))
         (out.drop j) ((32 * C_drv + 120) * S_u) := by
+  have hout_len : out.length ≤ T :=
+    (hout_M ▸ M.length_output_runFrom_le (Cfg.init M.q₀ w) T).trans_eq (Nat.zero_add T)
   have hS1 : 1 ≤ S_u := le_trans (Nat.succ_pos _) hlogH
   have hNw_sz : (encNat w.length).length ≤ S_u := by
     have := le_max_left w.length T
@@ -535,17 +537,17 @@ private theorem streamLoop_run_spec {k : ℕ} {Q : Type} (M : MultiTapeTM k Bool
     dsimp only
     rw [Nat.sub_zero, List.drop_length]
     simpa only [lt_irrefl, decide_false, Bool.false_eq_true, ↓reduceIte] using
-      streamLoop_call_spec M E A P hE_p hhalt_M hout_M hout_len hlogH hDrv
+      streamLoop_call_spec M E A P hE_p hhalt_M hout_M hlogH hDrv
         false out.length le_rfl 0 (.inl rfl) rfl
   | succ m ih =>
     dsimp only
     set j := out.length - (m + 1)
     have hj_lt : j < out.length := by omega
     have hT_le : T ≤ max w.length T := le_max_right _ _
-    have h0 := streamLoop_call_spec M E A P hE_p hhalt_M hout_M hout_len hlogH hDrv
+    have h0 := streamLoop_call_spec M E A P hE_p hhalt_M hout_M hlogH hDrv
       false j hj_lt.le 0 (.inl rfl) rfl
     simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_true hj_lt] at h0
-    have h1 := streamLoop_call_spec M E A P hE_p hhalt_M hout_M hout_len hlogH hDrv
+    have h1 := streamLoop_call_spec M E A P hE_p hhalt_M hout_M hlogH hDrv
       true j hj_lt.le 1 (.inr rfl) rfl
     simp only [↓reduceIte, show (1 : ℕ) = 0 ↔ False by decide] at h1
     have h2 : RunSeg (streamLoop E (k + 1) P) (encStreamLoop E) w
@@ -573,7 +575,6 @@ theorem streamDriver_run_spec {k : ℕ} {Q : Type} (M : MultiTapeTM k Bool Q)
     {w out : List Bool} {T C_drv S_u : ℕ}
     (hhalt_M : (M.runFrom (Cfg.init M.q₀ w) T).Halted)
     (hout_M : (M.runFrom (Cfg.init M.q₀ w) T).output = out)
-    (hout_len : out.length ≤ T)
     (hlogH : Nat.log2 (32 * max w.length T + 32) + 1 ≤ S_u)
     (hDrv : ∀ N_virt T_probe,
       N_virt ≤ 32 * max w.length T + 32 →
@@ -624,7 +625,7 @@ theorem streamDriver_run_spec {k : ℕ} {Q : Type} (M : MultiTapeTM k Bool Q)
         1 ≤ _
       nlinarith only [h1, hlog_w, hS1, Nat.zero_le (C_drv * S_u)]
   obtain ⟨U, hrunU, hemU, hliveU, hspU⟩ :=
-    streamLoop_run_spec M E A P hE_p hhalt_M hout_M hout_len hlogH hDrv out.length le_rfl
+    streamLoop_run_spec M E A P hE_p hhalt_M hout_M hlogH hDrv out.length le_rfl
   simp only [Nat.sub_self, List.drop_zero] at hrunU hemU hliveU hspU
   have hloop_seg : RunSeg SD encSD w (.inr (.inl (w.length, 0, 0, false)))
       (.inr (.inl (w.length, out.length, 3, false))) out ((64 * C_drv + 256) * S_u) := by

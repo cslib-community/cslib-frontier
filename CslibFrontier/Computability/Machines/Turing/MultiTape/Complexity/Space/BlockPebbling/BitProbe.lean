@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fr
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
 
@@ -285,13 +286,6 @@ private theorem inputAt_virtWord_bit (w : List Bool) (mode : Bool) (j r : ℕ) :
     virtWord, getElem?_delimit_append_boundary]
   rfl
 
-private theorem tapeOfList_neg_one (l : List Bool) : tapeOfList l (-1) = none := rfl
-
-private theorem tapeOfList_take_succ (l : List Bool) {r : ℕ} (hr : r < l.length) :
-    Function.update (tapeOfList (l.take r)) (r : ℤ) (some l[r]) =
-      tapeOfList (l.take (r + 1)) := by
-  rw [List.take_succ_eq_append_getElem hr, tapeOfList_append_single, List.length_take_of_le hr.le]
-
 private theorem tapeOfList_update_cons (pfx tl : List Bool) (old new : Bool) :
     Function.update (tapeOfList (pfx ++ old :: tl)) (pfx.length : ℤ) (some new) =
       tapeOfList (pfx ++ new :: tl) := by
@@ -309,22 +303,6 @@ private theorem tapeOfList_update_cons (pfx tl : List Bool) (old new : Bool) :
           show n - pfx.length = (n - pfx.length - 1) + 1 by omega]
         rfl
 
-private theorem tapeOfList_update_erase_last (l : List Bool) (x : Bool) :
-    Function.update (tapeOfList (l ++ [x])) (l.length : ℤ) none = tapeOfList l := by
-  funext z
-  cases z with
-  | negSucc _ => simp [Function.update]
-  | ofNat n =>
-    simp only [Function.update, Int.ofNat_eq_natCast, Nat.cast_inj, tapeOfList_ofNat]
-    split_ifs with h
-    · subst h
-      simp
-    · rcases lt_or_gt_of_ne h with hlt | hgt
-      · simp [List.getElem?_append_left hlt]
-      · rw [List.getElem?_eq_none (by
-          simp only [List.length_append, List.length_singleton]
-          omega), List.getElem?_eq_none hgt.le]
-
 private theorem fin_movePos {n i : ℕ} (hi : i < n + 2) (h : i < n + 1) :
     moveInputPos (⟨i, hi⟩ : Fin (n + 2)) 1 = ⟨i + 1, by omega⟩ :=
   Fin.ext (by
@@ -337,11 +315,6 @@ private theorem fin_moveNeg {n i : ℕ} (hi : i < n + 2) :
 
 private def physInputPos (N : ℕ) (p_M : Fin (N + 2)) : ℕ :=
   if p_M.val = N + 1 then 2 * N + 1 else 2 * p_M.val
-
-private theorem val_moveInputPos_pos_of_lt {n : ℕ} {p : Fin (n + 2)} (h : p.val < n + 1) :
-    (moveInputPos p 1).val = p.val + 1 := by
-  rw [val_moveInputPos_pos]
-  omega
 
 private theorem decide_moveInputPos_neg_eq {N : ℕ} (p : Fin (N + 2)) :
     decide ((moveInputPos p (-1)).val = N + 1) = false :=
@@ -517,7 +490,7 @@ private theorem bitProbeTM_phase1_copy {k : ℕ} {Q : Type} (M : MultiTapeTM k B
       rw [← Nat.add_assoc, runFrom_succ, ih hr_lt.le, step_probeCfg, inputAt_virtWord_bit,
         List.getElem?_eq_getElem hr_lt]
       simp only [bitProbeTr, apply_ctrWork_probeCfg, Option.elim_some,
-        tapeOfList_take_succ (encNat j) hr_lt, SignType.coe_one, ← Nat.cast_add_one]
+        update_tapeOfList_take (encNat j) hr_lt, SignType.coe_one, ← Nat.cast_add_one]
       rw [fin_movePos _ (by omega)]
       exact probeCfg_ip_eq (by
         dsimp only
@@ -538,7 +511,7 @@ private theorem bitProbeTM_ctrRewind {k : ℕ} {Q : Type} (M : MultiTapeTM k Boo
   induction off with
   | zero =>
     rw [Nat.cast_zero, zero_sub, zero_add, runFrom_one, step_probeCfg,
-      hNone _ _ (by simp [tapeOfList_neg_one])]
+      hNone _ _ (by simpa using tapeOfList_negSucc l 0)]
     simp
   | succ off ih =>
     have hwk : tapeOfList l (off : ℤ) = some l[off] := by
@@ -647,8 +620,8 @@ private theorem bitProbeTM_decScan {k : ℕ} {Q : Type} (M : MultiTapeTM k Bool 
     have hupd : Function.update (tapeOfList l₀) (off : ℤ) val = tapeOfList l₁ := by
       cases rest with
       | nil =>
-        simpa only [l₀, l₁, val, decBits, List.append_nil, List.length_replicate, List.head?_nil,
-          Option.map_none] using tapeOfList_update_erase_last (List.replicate off true) true
+        simp [l₀, l₁, val, decBits, tapeOfList_append_single, Function.update_idem,
+          Function.update_eq_self_iff, tapeOfList_ofNat]
       | cons b tl =>
         simpa only [l₀, l₁, val, decBits, List.length_replicate, List.head?_cons,
           Option.map_some] using tapeOfList_update_cons (List.replicate off true) (b :: tl)
@@ -785,11 +758,6 @@ private theorem bitProbeTM_step_sim_live {k : ℕ} {Q : Type} (M : MultiTapeTM k
   unfold bitProbeTr
   split_ifs <;> simp [probeCfg]
 
-private theorem runFrom_two {k : ℕ} {Q : Type} {V : List Bool} (M : MultiTapeTM k Bool Q)
-    (c : Cfg (k + 1) Bool (ProbeState Q) V) :
-    (bitProbeTM M).runFrom c 2 = (bitProbeTM M).step ((bitProbeTM M).step c) := by
-  rw [show (2 : ℕ) = 1 + 1 from rfl, runFrom_add, runFrom_one, runFrom_one]
-
 private theorem inputAt_physInputPos_isNone {w : List Bool} {mode : Bool} {j : ℕ}
     {p : Fin (w.length + 2)} (hbd : p.val ≠ w.length + 1) :
     (inputAt (virtWord w mode j) (physInputPos w.length p)).isNone = decide (p.val = 0) := by
@@ -834,7 +802,7 @@ private theorem bitProbeTM_move_step {k : ℕ} {Q : Type} (M : MultiTapeTM k Boo
   let ip₀ : Fin ((virtWord w mode j).length + 2) := ⟨_, physInputPos_lt c_M.inputPos⟩
   have hstep := bitProbeTM_step_sim_live M mode j c_M hnot_hit hq'
   have hstep1 := ((bitProbeTM M).runFrom_one (simCfg mode j c_M q)).trans hstep
-  have hstep2 := (runFrom_two M (simCfg mode j c_M q)).trans (congrArg (bitProbeTM M).step hstep)
+  have hstep2 : (bitProbeTM M).runFrom _ 2 = _ := congrArg (bitProbeTM M).step hstep
   have hvlen := length_virtWord w mode j
   have hp_lt := c_M.inputPos.isLt
   cases hm : act.inputTape with
@@ -859,9 +827,8 @@ private theorem bitProbeTM_move_step {k : ℕ} {Q : Type} (M : MultiTapeTM k Boo
           (by simp [val_moveInputPos_neg, c_M', Action.apply, hm, physInputPos_moveNeg,
             hppos.ne', hbd, Nat.sub_sub])
   | pos =>
-    have hbd_pos :
-        decide (c_M'.inputPos.val = w.length + 1) = decide (w.length ≤ c_M.inputPos.val) := by
-      simp [c_M', Action.apply, hm]
+    have hbd_pos : decide (c_M'.inputPos.val = w.length + 1) =
+        decide (w.length ≤ c_M.inputPos.val) := by simp [c_M', Action.apply, hm]
     by_cases hbd : c_M.inputPos.val = w.length + 1
     · exact probeCfg_move_done (Nat.le_succ 1)
         (by simpa [ip₀, c_M', act, hm, hbd, simMove] using hstep1)
@@ -888,8 +855,9 @@ private theorem bitProbeTM_move_step {k : ℕ} {Q : Type} (M : MultiTapeTM k Boo
           (by simpa only [hmv1, inputAt_virtWord_even hp_lt', beq_self_eq_true, ↓reduceIte]
             using hr2)
           (hbd_pos.trans (decide_eq_false (by omega)))
-          (by simp [val_moveInputPos_pos_of_lt (by omega : (moveInputPos ip₀ 1).val < _), hmv1,
-            c_M', Action.apply, hm, physInputPos, hp_lt'.ne, hp_lt'.le, Nat.mul_add])
+          (by simp [val_moveInputPos_pos, hmv1, c_M', Action.apply, hm, physInputPos, hp_lt'.ne,
+            hp_lt'.le, Nat.mul_add,
+            show 2 * c_M.inputPos.val < (virtWord w mode j).length by omega])
 
 private theorem simCfg_ctr_isNone {k : ℕ} {Q : Type} {w : List Bool}
     (mode : Bool) (j : ℕ) (c_M : Cfg k Bool Q w) (q : Q) :
