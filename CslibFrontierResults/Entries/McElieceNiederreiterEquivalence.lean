@@ -43,13 +43,16 @@ register_result "mceliece-niederreiter-owcpa-equivalence" where
     niederreiterWordPKE_correct) and strict-PPT/polytime, and the same scheme objects appear in \
     WordMcElieceOWCPA and WordNiederreiterOWCPA. (4) Quantifiers and parameters: universally \
     quantified over every WordCodeParams family (polytime dim, codim, blockLen, weight, \
-    generator/parity-check matrices, and decoders); non-vacuity and falsification at constant \
-    dimension k = 4 are checked via hamming7WordParams in CslibFrontierTests.Crypto.McEliece. \
+    strict-PPT secret code-family sampler sampleCode outputting (G, H, trapdoor) whose support \
+    yields valid FiniteCode instances, and polytime trapdoor-assisted decoders decodeWord and \
+    synDecodeWord); non-vacuity for a genuinely multi-code secret sampler over two \
+    non-permutation-equivalent [8, 4] codes with distinct trapdoors (twoCode8WordParams) and \
+    constant-dimension k = 4 falsification (hamming7WordParams, twoCode8WordParams) are checked \
+    in CslibFrontierTests.Crypto.McEliece. \
     (5) Assumptions: equivalence between WordMcElieceOWCPA params and WordNiederreiterOWCPA \
     params with no auxiliary hardness assumptions. (6) Accepted deviations from textbook \
-    McEliece/Niederreiter OW-CPA: (a) mcElieceWordKeyGen and niederreiterWordKeyGen mask a \
-    single deterministic code (params.code κ) per security parameter κ (sampling only (S, P) or \
-    (M, P)) rather than sampling a fresh secret code per key; (b) uniform strict PPT (IsPPTOn) \
-    rather than algorithms whose runtime bound may fail with negligible probability; (c) \
-    2⁻ᵏ-close-to-uniform samplers rather than exact uniform samplers; (d) only OW-CPA is \
+    McEliece/Niederreiter OW-CPA: (a) uniform strict PPT (IsPPTOn) rather than algorithms whose \
+    runtime bound may fail with negligible probability; (b) 2⁻ᵏ-close-to-uniform masking and \
+    error samplers (sampleGLBits, samplePermList, sampleSubsetProgram) rather than exact uniform \
+    samplers (while params.sampleCode is sampled directly by both schemes); (c) only OW-CPA is \
     claimed (IND-CPA/CCA2 and Goppa key-indistinguishability are out of scope)."
