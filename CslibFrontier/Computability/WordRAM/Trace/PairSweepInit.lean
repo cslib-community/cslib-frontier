@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweep
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # The native graph pair sweep initializes its own indexed table
@@ -194,10 +195,7 @@ theorem initializedCode_pairs_terminal (w : ℕ) (L : Layout) (m : ℕ → ℕ) 
     ext j : 2
     · rw [Data.comap_regs]
       change Function.extend initBank a.regs x.regs (sweepBank j) = _
-      rw [Function.extend_apply' _ _ _ (by
-        rintro ⟨i, hi⟩
-        have hv : i.val = 6 + j.val := congrArg Fin.val hi
-        omega)]
+      rw [Function.extend_apply' _ _ _ fun ⟨i, hi⟩ => Fin.castAdd_ne_natAdd i j hi]
       exact congrArg (fun q : Data 10 => q.regs j) (initializedData_sweep L m)
     · rfl
   have hs (p : ℕ) (hp : p < L.tableBase) : y.mem p = m p := by

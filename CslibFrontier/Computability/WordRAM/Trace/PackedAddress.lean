@@ -116,10 +116,6 @@ theorem address_injective (n head : ℕ) :
 /-- Processor ordinal and bit index for an ordered pair endpoint. -/
 @[expose] def endpoint (n head a : ℕ) : ℕ × ℕ := address n head (a / 3) (9 + a % 3)
 
-/-- Unfold an ordered pair endpoint into its packed record address. -/
-@[scoped grind =]
-theorem endpoint_eq (n head a : ℕ) : endpoint n head a = address n head (a / 3) (9 + a % 3) := rfl
-
 private def packedData (x : Data 10) : Data 10 :=
   let d := x.regs capacity
   let v := x.regs vertex
@@ -195,6 +191,6 @@ theorem endpoint_eq_packedIncidenceSlot (program : Desc) (n count : ℕ) (hn : 2
     endpoint n (delimit (eDesc program)).length (3 * v.val + j.val) =
       (((packedIncidenceSlot program n count hn hfit (v, j)).1.val),
         ((packedIncidenceSlot program n count hn hfit (v, j)).2.val)) := by
-  exact Prod.ext (by grind) (by grind)
+  exact Prod.ext (by grind [endpoint]) (by grind [endpoint])
 
 end Cslib.WordRAM.RegisterTrace.Jobs.PackedAddress

@@ -68,7 +68,6 @@ theorem upstream_lt (L : Layout) (m : ℕ → ℕ) (wire k : ℕ) (hw : wire < L
 scoped grind_pattern upstream_lt => upstream L m wire k
 
 /-- Every upstream endpoint is the third port (`% 3 = 2`) of its vertex. -/
-@[simp]
 theorem upstream_mod_three (L : Layout) (m : ℕ → ℕ) (wire k : ℕ) :
     upstream L m wire k % 3 = 2 := by
   induction k with

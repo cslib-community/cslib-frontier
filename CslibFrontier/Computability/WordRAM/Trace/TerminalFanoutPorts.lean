@@ -86,7 +86,7 @@ def terminalFanoutPorts (L : Layout) (m : ℕ → ℕ) :
   inj' _ _ he := upstream_injective_at L m L.count (congrArg Fin.val he)
 
 /-- The surviving port of each wire is the corresponding entry of the final upstream table. -/
-@[simp, scoped grind =]
+@[local grind =]
 theorem terminalFanoutPorts_val (L : Layout) (m : ℕ → ℕ) (w : Fin L.wireCount) :
     (terminalFanoutPorts L m w).val = upstream L m w.val L.count := by rfl
 

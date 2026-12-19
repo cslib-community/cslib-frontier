@@ -85,7 +85,6 @@ theorem Kind.test_copyBoundary (bits : BitString 3) :
     Kind.copyBoundary.test bits = (bits 0 == bits 1) := rfl
 
 /-- Each literal gate truth table tests the actual De Morgan operation. -/
-@[simp]
 theorem test_gate (op : Circuits.Boolean.Op) (bits : BitString 3) :
     (Kind.gate op).test bits =
       (interpretation op (fun j => bits (Fin.castLE ((arity_le_two op).trans (by decide)) j))

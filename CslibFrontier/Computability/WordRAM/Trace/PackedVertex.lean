@@ -62,7 +62,6 @@ def VertexCheck.accepts (v : VertexCheck) : Bool :=
   pred ∘ (BitString.equivFin 3).symm
 
 /-- Looking up the packed truth table evaluates the original local predicate. -/
-@[simp]
 theorem VertexCheck.accepts_of_predicate (pred : BitString 3 → Bool) (bits : BitString 3) :
     (VertexCheck.ofTable (vertexTable pred) bits).accepts = pred bits := by
   simp [VertexCheck.ofTable, VertexCheck.accepts, vertexTable, Fin.append_left,
@@ -141,7 +140,7 @@ private theorem checker_records (vs : List VertexCheck) (pad : ℕ) :
     simp only [List.flatMap_cons, List.all_cons, List.append_assoc, checker_record]
     by_cases h : VertexCheck.accepts v <;> simp_all [checker_reject]
 
-@[local simp, local grind =]
+@[local grind =]
 private theorem records_length (vs : List VertexCheck) :
     (vs.flatMap VertexCheck.word).length = 12 * vs.length := by
   rw [Nat.mul_comm]
@@ -220,7 +219,6 @@ def vertexBatches {α : Type*} (n : ℕ) (vs : List α) : List (List α) :=
 
 open scoped Nat in
 /-- The number of processors used by ordered groups of `n / 24` vertex checks. -/
-@[simp]
 theorem vertexBatches_length {α : Type*} (n : ℕ) (vs : List α) :
     (vertexBatches n vs).length = vs.length ⌈/⌉ (n / 24) := by
   simp only [vertexBatches, List.length_splitLengths, List.length_replicate]

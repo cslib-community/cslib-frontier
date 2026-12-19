@@ -144,7 +144,6 @@ theorem vertexInitial_mem (k : Kind) (base : ℕ) (m : ℕ → ℕ) :
     (vertexInitial k base m).mem = m := by rfl
 
 /-- The caller can retarget the output by updating just the cursor register. -/
-@[simp]
 theorem vertexInitial_set (k : Kind) (base addr : ℕ) (m : ℕ → ℕ) :
     (vertexInitial k base m).set vertexCursor addr = vertexInitial k addr m := by
   ext i : 2

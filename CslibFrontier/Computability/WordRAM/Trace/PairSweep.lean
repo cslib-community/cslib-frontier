@@ -227,7 +227,7 @@ theorem prefix_source (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated) (k a :
     obtain ⟨_, hp, _, ht, _, _, _⟩ := prefix_regs L m k
     update_simp [afterUses, step_mem] using ih
 
-scoped grind_pattern prefix_source => (afterUses k (initial L m)).mem a
+local grind_pattern prefix_source => (afterUses k (initial L m)).mem a
 
 /-- The single fixed sweep terminates in exactly 21 ticks per consumer and two ticks to stop.
 The source pointer always reads the original record and the per-wire table index fits. -/
@@ -243,9 +243,9 @@ theorem code_exec (w : ℕ) (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
   · have h := prefix_regs L m L.count
     simp [Cond.Holds, h]
   · intro i hi
-    have hr := prefix_regs L m i
+    obtain ⟨_, _, _, _, _, hone, _⟩ := prefix_regs L m i
     have hwire := hwires i hi
-    exact body_exec w (afterUses i (initial L m)) hr.2.2.2.2.2.1
+    exact body_exec w (afterUses i (initial L m)) hone
       ⟨hfit.of_le (by grind), hfit.of_le (by grind), hfit.of_le (by grind),
         hfit.of_le (by grind), hfit.of_le (by grind), by grind⟩
 
