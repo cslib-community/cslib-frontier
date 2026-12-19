@@ -658,9 +658,7 @@ theorem packOpprfBinAns_opprfAnsFn
   funext b
   exact (binAnsEquiv F C').apply_symm_apply _
 
-/-- Bad event for `idealEqMuxDist`: an unpacked OPPRF answer either flips the equality bit or
-fails to unmask the ideal payload on a matched bin. -/
-@[expose] def badEqMuxOut (S : CuckooScheme ID CSeed p) (seed : CSeed)
+private def badEqMuxOut (S : CuckooScheme ID CSeed p) (seed : CSeed)
     (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
     (rTag : Fin p.numBins → F) (rPay : Fin p.numBins → Fin C' → F)
     (outR : Fin p.numBins → Fin (C' + 1) → F) : Prop :=
@@ -670,8 +668,7 @@ fails to unmask the ideal payload on a matched bin. -/
     decide (a.1 = rTag b) ≠ tgt.1 ∨ (tgt.1 = true ∧ rPay b + a.2 ≠ tgt.2)
 
 omit [Fintype F] in
-/-- Outside `badEqMuxOut`, the equality-mux receiver output share equals `idealOut1Fn`. -/
-theorem eqMuxOut1Fn_eq_idealOut1Fn_of_not_bad
+private theorem eqMuxOut1Fn_eq_idealOut1Fn_of_not_bad
     (S : CuckooScheme ID CSeed p) (seed : CSeed)
     (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
     (rTag : Fin p.numBins → F) (rPay : Fin p.numBins → Fin C' → F)
@@ -691,32 +688,106 @@ theorem eqMuxOut1Fn_eq_idealOut1Fn_of_not_bad
       idealBinTarget_false_snd S seed senderIn recvIn b htgt]
   · simp only [↓reduceIte, hpay htgt]
 
-private noncomputable def realOpprfTriple (S : CuckooScheme ID CSeed p)
-    (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
-    (baseOkvs : SeededLinearOKVS F F SeedBase p.numBins mBase)
-    (progOkvs : SeededLinearOKVS F F SeedProg (nS * p.numHashes) mProg)
-    (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
-    (seed : CSeed) (dummies : Fin p.numBins → F) :
-    PMF ((Fin p.numBins → F) × (Fin p.numBins → Fin C' → F) ×
-      OPPRF.RsOpprfExec F SeedBase SeedProg (C' + 1) p.numBins mBase mProg ×
-        List (OPPRF.RsOpprfQuery F F × F)) :=
-  (PMF.uniformOfFintype (Fin p.numBins → F)).bind fun rTag =>
-    (PMF.uniformOfFintype (Fin p.numBins → Fin C' → F)).bind fun rPay =>
-      (OPPRF.rsOpprfRealJoint (C' + 1) baseOkvs progOkvs
-        (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
-        (opprfReceiverQueries S deriveQueryKey seed recvIn dummies)).map fun r => (rTag, rPay, r)
+private structure EqMuxRunSample (F OpOut : Type) (p : CuckooParams) (C' : ℕ) where
+  rTag : Fin p.numBins → F
+  rPay : Fin p.numBins → Fin C' → F
+  opOut : OpOut
 
-private noncomputable def idealOpprfTriple (S : CuckooScheme ID CSeed p)
-    (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
+private structure EqMuxOutSample (F : Type) (p : CuckooParams) (C' : ℕ) where
+  rTag : Fin p.numBins → F
+  rPay : Fin p.numBins → Fin C' → F
+  outR : Fin p.numBins → Fin (C' + 1) → F
+
+/-- General EqMux-to-`idealOut1Fn` coupling for any OPPRF execution kernel `opprfRun` whose
+projected `(C' + 1)`-column output `getOutR` is `εOpprf`-close to `OPPRF.rsOpprfIdealOut`: replaces
+`eqMuxOut1Fn` with `idealOut1Fn` inside any post-processing `post` at cost
+`p.numBins / |F| + εOpprf`. -/
+theorem circuitPSIVole_eqMux_closeTo_idealOut1_of_opprf {OpOut β : Type}
+    (S : CuckooScheme ID CSeed p) (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
     (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
-    (seed : CSeed) (dummies : Fin p.numBins → F) :
-    PMF ((Fin p.numBins → F) × (Fin p.numBins → Fin C' → F) ×
-      (Fin p.numBins → Fin (C' + 1) → F)) :=
-  (PMF.uniformOfFintype (Fin p.numBins → F)).bind fun rTag =>
-    (PMF.uniformOfFintype (Fin p.numBins → Fin C' → F)).bind fun rPay =>
-      (PMF.uniformOfFintype (Fin p.numBins → F × (Fin C' → F))).map fun fresh =>
-        (rTag, rPay, packOpprfBinAns
-          (opprfAnsFn S deriveQueryKey seed senderIn recvIn dummies rTag rPay fresh))
+    (hRNd : recvIn.Nodup) (hSLen : senderIn.length = nS)
+    (seed : CSeed) (table : Fin p.numBins → Option (BinEntry p.numHashes))
+    (hPlace : S.cuckooPlace seed recvIn = some table)
+    (hInj : Set.InjOn (Function.uncurry (deriveQueryKey seed))
+      (Set.univ ×ˢ {x | x ∈ senderIn.map Prod.fst ∨ x ∈ recvIn}))
+    (dummies : Fin p.numBins → F)
+    (hDum : DummiesDisjointFrom table dummies
+      (simpleHashSender (S.hashBin seed) (deriveQueryKey seed) (senderIn.map Prod.fst)))
+    (opprfRun : (Fin p.numBins → F) → (Fin p.numBins → Fin C' → F) → PMF OpOut)
+    (getOutR : OpOut → Fin p.numBins → Fin (C' + 1) → F) {εOpprf : ℝ≥0∞}
+    (hOpprf : ∀ rTag rPay,
+      CloseTo
+        ((opprfRun rTag rPay).map getOutR)
+        ((PMF.uniformOfFintype (Fin p.numBins → Fin (C' + 1) → F)).map fun fresh =>
+          OPPRF.rsOpprfIdealOut
+            (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+            (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) fresh)
+        εOpprf)
+    (post : (Fin p.numBins → F) → (Fin p.numBins → Fin C' → F) → OpOut →
+      (Fin p.numBins → Bool × (Fin C' → F)) →
+      (Fin p.numBins → Bool × (Fin C' → F)) → PMF β) :
+    CloseTo
+      ((PMF.uniformOfFintype (Fin p.numBins → F)).bind fun rTag =>
+        (PMF.uniformOfFintype (Fin p.numBins → Fin C' → F)).bind fun rPay =>
+          (opprfRun rTag rPay).bind fun r =>
+            (PMF.uniformOfFintype (Fin p.numBins → Bool × (Fin C' → F))).bind fun out₀ =>
+              post rTag rPay r out₀
+                (eqMuxOut1Fn p rTag rPay (unpackOpprfBinAns (getOutR r)) out₀))
+      ((PMF.uniformOfFintype (Fin p.numBins → F)).bind fun rTag =>
+        (PMF.uniformOfFintype (Fin p.numBins → Fin C' → F)).bind fun rPay =>
+          (opprfRun rTag rPay).bind fun r =>
+            (PMF.uniformOfFintype (Fin p.numBins → Bool × (Fin C' → F))).bind fun out₀ =>
+              post rTag rPay r out₀ (idealOut1Fn S seed senderIn recvIn out₀))
+      ((p.numBins : ℝ≥0∞) / Fintype.card F + εOpprf) := by
+  let ans rTag rPay fresh :=
+    packOpprfBinAns (opprfAnsFn S deriveQueryKey seed senderIn recvIn dummies rTag rPay fresh)
+  let μ : PMF (EqMuxRunSample F OpOut p C') :=
+    (PMF.uniformOfFintype _).bind fun rTag => (PMF.uniformOfFintype _).bind fun rPay =>
+      (opprfRun rTag rPay).map fun r => ⟨rTag, rPay, r⟩
+  let idealμ : PMF (EqMuxOutSample F p C') :=
+    (PMF.uniformOfFintype (Fin p.numBins → F × (Fin C' → F))).bind fun fresh =>
+      (PMF.uniformOfFintype _).bind fun rPay => (PMF.uniformOfFintype _).map fun rTag =>
+        ⟨rTag, rPay, ans rTag rPay fresh⟩
+  have hcb := CloseTo.bind_of_bad μ
+    {s | badEqMuxOut S seed senderIn recvIn s.rTag s.rPay (getOutR s.opOut)}
+    (f := fun s => (PMF.uniformOfFintype _).bind fun out₀ => post s.rTag s.rPay s.opOut out₀
+      (eqMuxOut1Fn p s.rTag s.rPay (unpackOpprfBinAns (getOutR s.opOut)) out₀))
+    (g := fun s => (PMF.uniformOfFintype _).bind fun out₀ =>
+      post s.rTag s.rPay s.opOut out₀ (idealOut1Fn S seed senderIn recvIn out₀))
+    (δ := 0) fun s _ hs => by
+      simp_rw [eqMuxOut1Fn_eq_idealOut1Fn_of_not_bad S seed senderIn recvIn s.rTag s.rPay
+        (getOutR s.opOut) hs]
+      exact CloseTo.refl _
+  have hclose : CloseTo (μ.map fun s => (⟨s.rTag, s.rPay, getOutR s.opOut⟩ : EqMuxOutSample F p C'))
+      idealμ εOpprf := by
+    rw [show idealμ = (PMF.uniformOfFintype _).bind fun rTag => (PMF.uniformOfFintype _).bind
+        fun rPay => (PMF.uniformOfFintype _).map fun fresh => ⟨rTag, rPay, ans rTag rPay fresh⟩ by
+      dsimp only [idealμ]
+      pmf_swap]
+    simp only [μ, ans, pmf_norm]
+    peel_binds rTag rPay
+    simpa only [uniform_packOpprfBinAns,
+      ← packOpprfBinAns_opprfAnsFn S deriveQueryKey seed senderIn recvIn hSLen dummies,
+      PMF.map, Function.comp_def, pmf_norm] using
+      (hOpprf rTag rPay).bind_left fun outR => PMF.pure (⟨rTag, rPay, outR⟩ : EqMuxOutSample F p C')
+  have hideal : idealμ.toOuterMeasure {s | badEqMuxOut S seed senderIn recvIn s.rTag s.rPay s.outR}
+      ≤ (p.numBins : ℝ≥0∞) / Fintype.card F := by
+    refine toOuterMeasure_bind_le _ _ _ fun fresh => toOuterMeasure_bind_le _ _ _ fun rPay => ?_
+    rw [PMF.toOuterMeasure_map_apply]
+    refine ((PMF.uniformOfFintype _).toOuterMeasure.mono ?_).trans
+      (prob_tag_hit_le p fun b => (fresh b).1)
+    intro rTag ⟨b, hb⟩
+    dsimp only [ans, unpackOpprfBinAns, packOpprfBinAns] at hb
+    rw [opprfAns_eq_of_good S deriveQueryKey senderIn recvIn hRNd seed table hPlace hInj dummies
+      hDum] at hb
+    cases htgt : (idealBinTarget S seed senderIn recvIn b).1
+    · exact ⟨b, by simpa only [htgt, Bool.false_eq_true, ↓reduceIte, false_and, or_false, ne_eq,
+        decide_eq_false_iff_not, not_not, Equiv.symm_apply_apply] using hb⟩
+    · simp [htgt, Equiv.symm_apply_apply] at hb
+  rw [add_zero] at hcb
+  simpa only [μ, pmf_norm] using hcb.mono (((PMF.toOuterMeasure_map_apply _ _ _).symm.le.trans
+    (hclose {s | badEqMuxOut S seed senderIn recvIn s.rTag s.rPay s.outR})).trans
+    (add_le_add hideal le_rfl))
 
 private theorem realJoint_eqMux_closeTo_idealOut1 {β : Type}
     (S : CuckooScheme ID CSeed p) (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
@@ -755,60 +826,22 @@ private theorem realJoint_eqMux_closeTo_idealOut1 {β : Type}
                 post rTag rPay r out₀ (idealOut1Fn S seed senderIn recvIn out₀))
       ((p.numBins : ℝ≥0∞) / Fintype.card F +
         OPPRF.rsOpprfCorrectBound (C' + 1) baseOkvs progOkvs) := by
-  let rIn := opprfReceiverQueries S deriveQueryKey seed recvIn dummies
-  have hrInj : Function.Injective rIn := by simpa only [rIn, opprfReceiverQueries, hPlace]
-  let μ := realOpprfTriple S deriveQueryKey baseOkvs progOkvs senderIn recvIn seed dummies
-  let idealμ := idealOpprfTriple S deriveQueryKey senderIn recvIn seed dummies
-  have hcb := CloseTo.bind_of_bad μ
-    {ω | badEqMuxOut S seed senderIn recvIn ω.1 ω.2.1 ω.2.2.1.outR}
-    (f := fun ω => (PMF.uniformOfFintype (Fin p.numBins → Bool × (Fin C' → F))).bind fun out₀ =>
-      post ω.1 ω.2.1 ω.2.2 out₀ (eqMuxOut1Fn p ω.1 ω.2.1 (unpackOpprfBinAns ω.2.2.1.outR) out₀))
-    (g := fun ω => (PMF.uniformOfFintype (Fin p.numBins → Bool × (Fin C' → F))).bind fun out₀ =>
-      post ω.1 ω.2.1 ω.2.2 out₀ (idealOut1Fn S seed senderIn recvIn out₀))
-    (δ := 0) fun ω _ hω => by
-      simp only [Set.mem_ofPred_eq] at hω
-      simp_rw [eqMuxOut1Fn_eq_idealOut1Fn_of_not_bad S seed senderIn recvIn ω.1 ω.2.1
-        ω.2.2.1.outR hω]
-      exact CloseTo.refl _
-  rw [add_zero] at hcb
-  have hclose : CloseTo (μ.map fun ω => (ω.1, ω.2.1, ω.2.2.1.outR)) idealμ
-      (OPPRF.rsOpprfCorrectBound (C' + 1) baseOkvs progOkvs) := by
-    simp only [μ, idealμ, realOpprfTriple, idealOpprfTriple, pmf_norm]
-    peel_binds rTag rPay
-    simpa only [rIn, OPPRF.rsOpprfRealOutputs, OPPRF.rsOpprfFunctionality, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, uniform_packOpprfBinAns,
-      ← packOpprfBinAns_opprfAnsFn S deriveQueryKey seed senderIn recvIn hValid.2.1 dummies,
-      PMF.map, Function.comp_def, pmf_norm] using
-      (OPPRF.rsOpprf_correct_closeTo (C := C' + 1) baseOkvs progOkvs
-        (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay) rIn
-        (circuitPSIVoleSenderIn_keys_injective S deriveQueryKey seed senderIn recvIn hValid.1
-          hValid.2.1 hInj rTag rPay) hrInj).bind_left (fun q => PMF.pure (rTag, rPay, q.2))
-  have hpre := hclose {ω | badEqMuxOut S seed senderIn recvIn ω.1 ω.2.1 ω.2.2}
-  rw [PMF.toOuterMeasure_map_apply] at hpre
-  have hideal : idealμ.toOuterMeasure {ω | badEqMuxOut S seed senderIn recvIn ω.1 ω.2.1 ω.2.2} ≤
-      (p.numBins : ℝ≥0∞) / Fintype.card F := by
-    rw [show idealμ = (PMF.uniformOfFintype (Fin p.numBins → F × (Fin C' → F))).bind fun fresh =>
-        (PMF.uniformOfFintype (Fin p.numBins → Fin C' → F)).bind fun rPay =>
-          (PMF.uniformOfFintype (Fin p.numBins → F)).map fun rTag =>
-            (rTag, rPay, packOpprfBinAns
-              (opprfAnsFn S deriveQueryKey seed senderIn recvIn dummies rTag rPay fresh)) by
-      dsimp only [idealμ, idealOpprfTriple]
-      pmf_swap]
-    refine toOuterMeasure_bind_le _ _ _ fun fresh => toOuterMeasure_bind_le _ _ _ fun rPay => ?_
-    rw [PMF.toOuterMeasure_map_apply]
-    refine ((PMF.uniformOfFintype _).toOuterMeasure.mono ?_).trans
-      (prob_tag_hit_le p fun b => (fresh b).1)
-    intro rTag ⟨b, hb⟩
-    dsimp only [unpackOpprfBinAns, packOpprfBinAns, Equiv.symm_apply_apply] at hb
-    rw [opprfAns_eq_of_good S deriveQueryKey senderIn recvIn hValid.2.2.1 seed table hPlace hInj
-      dummies hDum] at hb
-    cases htgt : (idealBinTarget S seed senderIn recvIn b).1 with
-    | true => simp [htgt] at hb
-    | false =>
-        simp only [htgt, Bool.false_eq_true, ↓reduceIte, false_and, or_false, ne_eq,
-          decide_eq_false_iff_not, not_not] at hb
-        exact ⟨b, hb⟩
-  simpa only [μ, realOpprfTriple, pmf_norm] using hcb.mono (hpre.trans (add_le_add hideal le_rfl))
+  have ⟨hSNd, hSLen, hRNd, _⟩ := hValid
+  refine circuitPSIVole_eqMux_closeTo_idealOut1_of_opprf S deriveQueryKey senderIn recvIn hRNd hSLen
+    seed table hPlace hInj dummies hDum
+    (fun rTag rPay => OPPRF.rsOpprfRealJoint (C' + 1) baseOkvs progOkvs
+      (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+      (opprfReceiverQueries S deriveQueryKey seed recvIn dummies))
+    (fun ⟨exec, _⟩ => exec.outR) (fun rTag rPay => ?_) post
+  simpa only [OPPRF.rsOpprfRealOutputs, OPPRF.rsOpprfFunctionality, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
+    Function.comp_def] using
+    (OPPRF.rsOpprf_correct_closeTo (C := C' + 1) baseOkvs progOkvs
+      (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+      (opprfReceiverQueries S deriveQueryKey seed recvIn dummies)
+      (circuitPSIVoleSenderIn_keys_injective S deriveQueryKey seed senderIn recvIn hSNd hSLen
+        hInj rTag rPay)
+      (by simpa only [opprfReceiverQueries, hPlace])).map Prod.snd
 
 end Helpers
 

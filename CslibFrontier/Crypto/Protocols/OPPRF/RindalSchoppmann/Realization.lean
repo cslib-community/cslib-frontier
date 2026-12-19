@@ -89,8 +89,6 @@ correctness holds within `badProb + rsOpprfCorrectBound C baseOkvs progOkvs` ove
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.OPPRF.rsOpprfRealJoint_eq_bind_core`: `rsOpprfRealJoint` equals
-  `rsOpprfOfVoleCore` averaged over `voleIdealDist F mBase`.
 * `Cslib.Crypto.Protocols.OPPRF.rsOpprfOfVoleCore_correct_closeTo`,
   `Cslib.Crypto.Protocols.OPPRF.rsOpprf_correct_closeTo_of_vole`: pure statistical TV output
   correctness for any valid correlation and any `VOLERealization` over `[CommRing F]`.
@@ -172,16 +170,6 @@ samples `(seedBase, seedProg)` from the OKVS seed distributions and runs `rsOppr
       ProbOracleComp.runWith
         (Cslib.memoize fun _ : RsOpprfQuery K F => PMF.uniformOfFintype F)
         (rsOpprfCoreProg C baseOkvs progOkvs sIn rIn c seedBase seedProg) []
-
-/-- `rsOpprfRealJoint` is `rsOpprfOfVoleCore` averaged over `voleIdealDist F mBase`. -/
-theorem rsOpprfRealJoint_eq_bind_core {K F SeedBase SeedProg : Type}
-    [DecidableEq K] [CommRing F] [Fintype F] [DecidableEq F] (C : ℕ) {nS nR mBase mProg : ℕ}
-    (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
-    (progOkvs : SeededLinearOKVS K F SeedProg nS mProg)
-    (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K) :
-    rsOpprfRealJoint C baseOkvs progOkvs sIn rIn =
-      (voleIdealDist F mBase).bind (rsOpprfOfVoleCore C baseOkvs progOkvs sIn rIn) :=
-  rfl
 
 /-- Joint real execution of two-stage RS-OPPRF over an arbitrary `VOLERealization V`. -/
 @[expose] noncomputable def rsOpprfRealJointOfVole {K F SeedBase SeedProg TrS TrR : Type}
@@ -355,9 +343,9 @@ theorem rsOpprfOfVoleCore_correct_closeTo
       ((rsOpprfCleanHybridOfVole baseOkvs progOkvs sIn rIn c.u c.v c.delta).map
         fun ⟨⟨_, out⟩, _⟩ => out) =
       (ProbComp.eval (rsOpprfFunctionality C nS nR sIn rIn)).map fun r => (r.out₀, r.out₁) := by
-    simp only [rsOpprfCleanHybridOfVole, rsOpprfFunctionality, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind, PMF.map_comp, PMF.pure_map,
-      Function.comp_def, PMF.bind_const]
+    simp only [rsOpprfCleanHybridOfVole, rsOpprfCleanHybridPoint, rsOpprfFunctionality,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind, PMF.map_comp,
+      PMF.pure_map, Function.comp_def, PMF.bind_const]
     rw [← PMF.bind_pure_comp]
     rfl
   rwa [hlhs, hrhs] at hclean
@@ -588,9 +576,8 @@ private noncomputable def rsOpprfVoleDistTail {K F SeedBase SeedProg Tr View : T
   let ⟨b, _⟩ ← ((D (proj exec tr)).runState memo).run cache
   return b
 
-private theorem rsOpprf_oracleDistAdvantage_le_of_voleHybrid {K F SeedBase SeedProg Tr View : Type}
+private theorem eval_rsOpprfVoleDistTail {α K F SeedBase SeedProg Tr View : Type}
     [DecidableEq K] [CommRing F] [Fintype F] [DecidableEq F] (C : ℕ) {nS nR mBase mProg : ℕ}
-    (realVole idealVole : ProbComp (VOLECorrelation F mBase × Tr))
     (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
     (progOkvs : SeededLinearOKVS K F SeedProg nS mProg)
     (baseSeedComp : ProbComp SeedBase) (progSeedComp : ProbComp SeedProg)
@@ -598,43 +585,19 @@ private theorem rsOpprf_oracleDistAdvantage_le_of_voleHybrid {K F SeedBase SeedP
     (hprogSeed : ProbComp.eval progSeedComp = progOkvs.seedDist)
     (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K)
     (proj : RsOpprfExec F SeedBase SeedProg C nR mBase mProg → Tr → View)
-    (idealDist : PMF (View × List (RsOpprfQuery K F × F)))
     (D : View → ProbOracleComp (fun _ : RsOpprfQuery K F => F) Bool)
-    {ε₁ ε₂ : ℝ≥0}
-    (h1 : Game.advantage
-      (ProbComp.eval (realVole >>=
-        rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D))
-      (ProbComp.eval (idealVole >>=
-        rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D)) ≤ ε₁)
-    (h2 : Game.oracleDistAdvantage
-      (Cslib.memoize fun _ : RsOpprfQuery K F => PMF.uniformOfFintype F) idealDist
-      ((ProbComp.eval idealVole).bind fun ⟨c, tr⟩ =>
-        (rsOpprfOfVoleCore C baseOkvs progOkvs sIn rIn c).map fun ⟨exec, cache⟩ =>
-          (proj exec tr, cache)) D ≤ ε₂) :
-    Game.oracleDistAdvantage
-      (Cslib.memoize fun _ : RsOpprfQuery K F => PMF.uniformOfFintype F) idealDist
-      ((ProbComp.eval realVole).bind fun ⟨c, tr⟩ =>
-        (rsOpprfOfVoleCore C baseOkvs progOkvs sIn rIn c).map fun ⟨exec, cache⟩ =>
-          (proj exec tr, cache)) D ≤ ε₁ + ε₂ := by
-  let dist := fun _ : RsOpprfQuery K F => PMF.uniformOfFintype F
-  have heval : ∀ μ : ProbComp (VOLECorrelation F mBase × Tr),
-      ProbComp.eval (μ >>=
-          rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D) =
-        Game.runOracleDistinguisher (Cslib.memoize dist)
-          ((ProbComp.eval μ).bind fun ⟨c, tr⟩ =>
-            (rsOpprfOfVoleCore C baseOkvs progOkvs sIn rIn c).map fun ⟨exec, cache⟩ =>
-              (proj exec tr, cache)) D := fun μ => by
-    simp only [rsOpprfVoleDistTail, rsOpprfOfVoleCore, Game.runOracleDistinguisher, pmf_norm,
-      ProbOracleComp.eval_runState, ProbComp.eval_memoize, ProbComp.eval_uniform, hbaseSeed,
-      hprogSeed, Function.comp_def, PMF.map]
-    rfl
-  rw [heval realVole, heval idealVole, Game.advantage_comm] at h1
-  rw [Game.oracleDistAdvantage] at h2 ⊢
-  rw [add_comm]
-  game_trans [Game.runOracleDistinguisher (Cslib.memoize dist)
-    ((ProbComp.eval idealVole).bind fun ⟨c, tr⟩ =>
-      (rsOpprfOfVoleCore C baseOkvs progOkvs sIn rIn c).map fun ⟨exec, cache⟩ =>
-        (proj exec tr, cache)) D] using [h2, h1]
+    (μ : ProbComp α) (f : α → VOLECorrelation F mBase × Tr) :
+    ProbComp.eval (μ >>= fun a =>
+        rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D (f a)) =
+      Game.runOracleDistinguisher
+        (Cslib.memoize fun _ : RsOpprfQuery K F => PMF.uniformOfFintype F)
+        ((ProbComp.eval μ).bind fun a =>
+          let ⟨c, tr⟩ := f a
+          (rsOpprfOfVoleCore C baseOkvs progOkvs sIn rIn c).map fun ⟨exec, cache⟩ =>
+            (proj exec tr, cache)) D := by
+  simp only [rsOpprfVoleDistTail, rsOpprfOfVoleCore, Game.runOracleDistinguisher, pmf_norm,
+    ProbOracleComp.eval_runState, ProbComp.eval_memoize, ProbComp.eval_uniform, hbaseSeed,
+    hprogSeed, Function.comp_def, PMF.map]
 
 /-- **Statistical (all-distinguisher) corrupt-sender (receiver-privacy) marginal NPROM composition
 for any `VOLERealization`:** over any finite commutative ring `F`, replacing ideal `F_sVOLE` with
@@ -665,23 +628,19 @@ theorem rsOpprf_of_vole_sender_marginal_privacy_nprom_bound
       RsOpprfFullSenderView K F SeedBase SeedProg TrR C nS mBase mProg :=
     fun exec trR => ⟨⟨sIn, exec.vole.receiverView, exec.seedBase, exec.seedProg, exec.maskedBase,
       exec.cosetMask⟩, trR⟩
-  let realVole : ProbComp (VOLECorrelation F mBase × TrR) := do
-    let out ← V.exec
-    return (out.corr, out.receiverTranscript)
-  have h1 : Game.advantage
-      (ProbComp.eval (realVole >>=
-        rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D))
-      (ProbComp.eval (fsVoleCorruptReceiverIdeal F simR >>=
-        rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D)) ≤
-      εV := by
-    simpa only [realVole, fsVoleCorruptReceiverAdvantage, bind_assoc, pure_bind] using
-      hV (rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D)
-  have h2 := rsOpprf_fsVoleReceiver_marginal_privacy_nprom_bound simR baseOkvs progOkvs
-    baseSeedComp progSeedComp hbaseSeed hprogSeed sIn rIn hrInj qD D hD
-  have h := rsOpprf_oracleDistAdvantage_le_of_voleHybrid C realVole
-    (fsVoleCorruptReceiverIdeal F simR) baseOkvs progOkvs baseSeedComp progSeedComp
-    hbaseSeed hprogSeed sIn rIn proj _ D h1 h2
-  simpa only [realVole, rsOpprfRealSenderViewOfVole, rsOpprfRealJointOfVole, proj, pmf_norm] using h
+  let exp := rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D
+  rw [Game.oracleDistAdvantage, Game.advantage_comm]
+  simpa only [exp, eval_rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp hbaseSeed
+      hprogSeed sIn rIn proj D V.exec (fun o => (o.corr, o.receiverTranscript)),
+    rsOpprfRealSenderViewOfVole, rsOpprfRealJointOfVole, PMF.map_bind, PMF.map_comp,
+    Function.comp_def, proj] using
+    (fsVoleHybrid_corruptReceiver_le V simR exp _).trans (add_le_add (hV exp) (by
+      rw [show (fsVoleCorruptReceiverIdeal F simR >>= exp).eval = _ from
+          eval_rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp hbaseSeed
+            hprogSeed sIn rIn proj D (fsVoleCorruptReceiverIdeal F simR) id,
+        Game.advantage_comm]
+      exact rsOpprf_fsVoleReceiver_marginal_privacy_nprom_bound simR baseOkvs progOkvs
+        baseSeedComp progSeedComp hbaseSeed hprogSeed sIn rIn hrInj qD D hD))
 
 /-- **Statistical (all-distinguisher) corrupt-receiver (sender-privacy) joint PROM composition for
 any `VOLERealization`:** over any finite field `F`, replacing ideal `F_sVOLE` with any
@@ -712,23 +671,19 @@ theorem rsOpprf_of_vole_receiver_privacy_prom_bound
         (PUnit.{1} × (Fin nR → Fin C → F)) :=
     fun exec trS => (⟨⟨rIn, exec.vole.senderView, exec.seedBase, exec.seedProg, exec.progTable⟩,
       trS⟩, (PUnit.unit, exec.outR))
-  let realVole : ProbComp (VOLECorrelation F mBase × TrS) := do
-    let out ← V.exec
-    return (out.corr, out.senderTranscript)
-  have h1 : Game.advantage
-      (ProbComp.eval (realVole >>=
-        rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D))
-      (ProbComp.eval (fsVoleCorruptSenderIdeal F simS >>=
-        rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D)) ≤
-      εV := by
-    simpa only [realVole, fsVoleCorruptSenderAdvantage, bind_assoc, pure_bind] using
-      hV (rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D)
-  have h2 := rsOpprf_fsVoleSender_privacy_prom_bound (C := C) simS baseOkvs progOkvs
-    baseSeedComp progSeedComp hbaseSeed hprogSeed sIn rIn hInj qD D hD
-  have h := rsOpprf_oracleDistAdvantage_le_of_voleHybrid C realVole
-    (fsVoleCorruptSenderIdeal F simS) baseOkvs progOkvs baseSeedComp progSeedComp
-    hbaseSeed hprogSeed sIn rIn proj _ D h1 h2
-  simpa only [realVole, rsOpprfRealReceiverOfVole, rsOpprfRealJointOfVole, proj, pmf_norm] using h
+  let exp := rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp sIn rIn proj D
+  rw [Game.oracleDistAdvantage, Game.advantage_comm]
+  simpa only [exp, eval_rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp hbaseSeed
+      hprogSeed sIn rIn proj D V.exec (fun o => (o.corr, o.senderTranscript)),
+    rsOpprfRealReceiverOfVole, rsOpprfRealJointOfVole, PMF.map_bind, PMF.map_comp,
+    Function.comp_def, proj] using
+    (fsVoleHybrid_corruptSender_le V simS exp _).trans (add_le_add (hV exp) (by
+      rw [show (fsVoleCorruptSenderIdeal F simS >>= exp).eval = _ from
+          eval_rsOpprfVoleDistTail C baseOkvs progOkvs baseSeedComp progSeedComp hbaseSeed
+            hprogSeed sIn rIn proj D (fsVoleCorruptSenderIdeal F simS) id,
+        Game.advantage_comm]
+      exact rsOpprf_fsVoleSender_privacy_prom_bound (C := C) simS baseOkvs progOkvs baseSeedComp
+        progSeedComp hbaseSeed hprogSeed sIn rIn hInj qD D hD))
 
 end VoleRealizationLifts
 
@@ -776,14 +731,11 @@ private example :
   have hrInj : Function.Injective rIn := by decide
   have hsd : ProbComp.eval (pure () : ProbComp Unit) = okvs.seedDist := by
     simp [okvs, SeededLinearOKVS.ofVandermonde, SeededLinearOKVS.ofFailBound]
-  have hBad : (ProbComp.eval V.exec).toOuterMeasure {out | ¬ out.corr.Valid} = 0 := by
-    rw [PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
-    intro out
-    by_cases hmem : out ∈ (ProbComp.eval V.exec).support
-    · supp_cases hmem [V, eval_voleIdealComp] with ⟨c, hc, rfl⟩
-      exact Set.indicator_of_notMem (fun (h : ¬ c.Valid) =>
-        h (valid_of_mem_support_voleIdealDist hc)) _
-    · simp [(PMF.apply_eq_zero_iff _ _).mpr hmem]
+  have hBad : (ProbComp.eval V.exec).toOuterMeasure {out | ¬ out.corr.Valid} = 0 :=
+    (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <| Set.disjoint_left.mpr fun out hmem
+      (h : ¬ out.corr.Valid) => by
+        supp_cases hmem [V, eval_voleIdealComp] with ⟨c, hc, rfl⟩
+        exact h (valid_of_mem_support_voleIdealDist hc)
   have hV_R : ∀ D', fsVoleCorruptReceiverAdvantage V simR D' ≤ 0 := fun D' => by
     rw [fsVoleCorruptReceiverAdvantage]
     have heq : ProbComp.eval (do let out ← V.exec; D' (out.corr, out.receiverTranscript)) =

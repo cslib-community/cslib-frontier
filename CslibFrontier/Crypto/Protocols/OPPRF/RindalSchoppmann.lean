@@ -70,6 +70,35 @@ namespace Cslib.Crypto.Protocols.OPPRF
 open Cslib Cslib.Crypto Cslib.Crypto.OKVS Cslib.Crypto.Protocols.VOLE Cslib.Probability
 open scoped ENNReal NNReal
 
+/-- Clamping `rsOpprfCorrectBound` plus the simulator hop error at `1` yields at most
+`rsOpprfReceiverBound`. -/
+theorem rsOpprf_correctBound_add_sim_le_receiverBound {K F SeedBase SeedProg : Type}
+    [Ring F] [Fintype F] [Nonempty F] {C nS nR mBase mProg : ℕ}
+    (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
+    (progOkvs : SeededLinearOKVS K F SeedProg nS mProg) (qD : ℕ) :
+    (min (rsOpprfCorrectBound C baseOkvs progOkvs +
+      (((nS + qD + if C ≤ 1 then 0 else qD * nS : ℕ) : ℝ≥0∞) / Fintype.card F)) 1).toNNReal ≤
+    rsOpprfReceiverBound C baseOkvs progOkvs qD := by
+  refine ENNReal.coe_le_coe.mp ?_
+  rw [ENNReal.coe_toNNReal (lt_of_le_of_lt (min_le_right _ _) ENNReal.one_lt_top).ne,
+    rsOpprfCorrectBound, add_assoc]
+  have hmin : min (baseOkvs.failBound + progOkvs.failBound +
+        (((if C ≤ 1 then 0 else Nat.choose (nR + nS) 2 : ℕ) : ℝ≥0∞) / Fintype.card F +
+          (((nS + qD + if C ≤ 1 then 0 else qD * nS : ℕ) : ℝ≥0∞) / Fintype.card F))) 1 ≤
+      min baseOkvs.failBound 1 + min progOkvs.failBound 1 +
+        (((if C ≤ 1 then 0 else Nat.choose (nR + nS) 2 : ℕ) : ℝ≥0∞) / Fintype.card F +
+          (((nS + qD + if C ≤ 1 then 0 else qD * nS : ℕ) : ℝ≥0∞) / Fintype.card F)) := by
+    rcases le_or_gt 1 baseOkvs.failBound with ha | ha
+    · rw [min_eq_right ha]; exact (min_le_right _ _).trans (le_self_add.trans le_self_add)
+    · rcases le_or_gt 1 progOkvs.failBound with hb | hb
+      · rw [min_eq_right hb]; exact (min_le_right _ _).trans (le_add_self.trans le_self_add)
+      · rw [min_eq_left ha.le, min_eq_left hb.le]; exact min_le_left _ _
+  refine hmin.trans ?_
+  simp only [rsOpprfReceiverBound, ENNReal.coe_add,
+    ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast,
+    ENNReal.coe_toNNReal (lt_of_le_of_lt (min_le_right _ _) ENNReal.one_lt_top).ne,
+    add_assoc, le_rfl]
+
 section SenderPrivacy
 
 variable {K F SeedBase SeedProg : Type} [DecidableEq K] [Field F] [Fintype F] [DecidableEq F]
@@ -539,7 +568,7 @@ theorem rsOpprf_cleanHybridOfVole_fixedUV_closeTo_sim
                   (RandomOracle.ofList patch)).map Prod.fst)
       (((nS + qD + if C ≤ 1 then 0 else qD * nS : ℕ) : ℝ≥0∞) / Fintype.card F) := by
   intro dist
-  simp only [rsOpprfCleanHybridOfVole, pmf_norm, Function.comp_def]
+  simp only [rsOpprfCleanHybridOfVole, rsOpprfCleanHybridPoint, pmf_norm, Function.comp_def]
   peel_binds seedBase seedProg
   have hbd : (((nS + qD + if C ≤ 1 then 0 else qD * nS : ℕ) : ℝ≥0∞) / Fintype.card F) =
       ((nS : ℝ≥0∞) / Fintype.card F + (qD : ℝ≥0∞) / Fintype.card F) +
@@ -551,35 +580,6 @@ theorem rsOpprf_cleanHybridOfVole_fixedUV_closeTo_sim
       u v D hD,
     rsOpprf_cleanHybrid_drop_unmPrg_okvsVal_hop baseOkvs progOkvs sIn rIn hsInj hrInj
       seedBase seedProg u v D hD]
-
-omit [DecidableEq K] [DecidableEq F] in
-/-- Clamping `rsOpprfCorrectBound` plus the simulator hop error at `1` yields at most
-`rsOpprfReceiverBound`. -/
-theorem rsOpprf_correctBound_add_sim_le_receiverBound
-    (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
-    (progOkvs : SeededLinearOKVS K F SeedProg nS mProg) (qD : ℕ) :
-    (min (rsOpprfCorrectBound C baseOkvs progOkvs +
-      (((nS + qD + if C ≤ 1 then 0 else qD * nS : ℕ) : ℝ≥0∞) / Fintype.card F)) 1).toNNReal ≤
-    rsOpprfReceiverBound C baseOkvs progOkvs qD := by
-  refine ENNReal.coe_le_coe.mp ?_
-  rw [ENNReal.coe_toNNReal (lt_of_le_of_lt (min_le_right _ _) ENNReal.one_lt_top).ne,
-    rsOpprfCorrectBound, add_assoc]
-  have hmin : min (baseOkvs.failBound + progOkvs.failBound +
-        (((if C ≤ 1 then 0 else Nat.choose (nR + nS) 2 : ℕ) : ℝ≥0∞) / Fintype.card F +
-          (((nS + qD + if C ≤ 1 then 0 else qD * nS : ℕ) : ℝ≥0∞) / Fintype.card F))) 1 ≤
-      min baseOkvs.failBound 1 + min progOkvs.failBound 1 +
-        (((if C ≤ 1 then 0 else Nat.choose (nR + nS) 2 : ℕ) : ℝ≥0∞) / Fintype.card F +
-          (((nS + qD + if C ≤ 1 then 0 else qD * nS : ℕ) : ℝ≥0∞) / Fintype.card F)) := by
-    rcases le_or_gt 1 baseOkvs.failBound with ha | ha
-    · rw [min_eq_right ha]; exact (min_le_right _ _).trans (le_self_add.trans le_self_add)
-    · rcases le_or_gt 1 progOkvs.failBound with hb | hb
-      · rw [min_eq_right hb]; exact (min_le_right _ _).trans (le_add_self.trans le_self_add)
-      · rw [min_eq_left ha.le, min_eq_left hb.le]; exact min_le_left _ _
-  refine hmin.trans ?_
-  simp only [rsOpprfReceiverBound, ENNReal.coe_add,
-    ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast,
-    ENNReal.coe_toNNReal (lt_of_le_of_lt (min_le_right _ _) ENNReal.one_lt_top).ne,
-    add_assoc, le_rfl]
 
 /-- Semi-honest corrupt-receiver (sender privacy) PROM security of two-stage RS-OPPRF: over any
 finite field `F`, for injective `sIn.keys` and `rIn` and any `qD`-query-bounded distinguisher `D`,
@@ -651,7 +651,7 @@ theorem rsOpprf_ideal_sender_privacy_prom_bound
               (rsOpprfCleanHybridOfVole baseOkvs progOkvs sIn rIn u v delta).bind fun r =>
                 (ProbOracleComp.runWith (RandomOracle.answer dist) (D r.1) r.2).map Prod.fst := by
       simp only [runAns, rsOpprfCleanHybrid, rsOpprfCleanHybridFixed, rsOpprfCleanHybridOfVole,
-        pmf_norm, Function.comp_def]
+        pmf_norm]
       pmf_swap
     rw [hcl]
     peel_binds u v

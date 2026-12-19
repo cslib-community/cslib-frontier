@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.CircuitPSI.VOLE
 public import CslibFrontier.Crypto.Protocols.OPPRF.RindalSchoppmann.Realization
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.HashFamily.Uniform
-import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.StatisticalDistance.BindBad
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
@@ -76,10 +75,9 @@ For any `V` with validity failure probability `badProb`, TV output correctness h
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVoleRealJoint_eq_bind_core`,
-  `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVoleOfVoleCore_correct_closeTo`,
-  `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_correct_closeTo_of_vole`: core decomposition
-  and statistical TV output correctness over `[CommRing F]`.
+* `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVoleOfVoleCore_correct_closeTo`,
+  `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_correct_closeTo_of_vole`: statistical TV output
+  correctness over `[CommRing F]`.
 * `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_fsVoleReceiver_sender_nprom_bound`,
   `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_fsVoleSender_receiver_prom_bound`,
   `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_of_vole_sender_nprom_bound`,
@@ -169,16 +167,6 @@ variable {ID F CSeed SeedBase SeedProg : Type} [CommRing F] [Fintype F] [Decidab
                   ⟨recvIn, seed, dummies, opExec.vole.senderView, opExec.seedBase, opExec.seedProg,
                     opExec.progTable, ans, out₁⟩
                 (⟨sView, rView, out₀, out₁⟩, cache)
-
-/-- `circuitPSIVoleRealJoint` equals `circuitPSIVoleOfVoleCore` averaged over
-`voleIdealDist F mBase`. -/
-theorem circuitPSIVoleRealJoint_eq_bind_core (senderIn : List (ID × (Fin C' → F)))
-    (recvIn : List ID) :
-    circuitPSIVoleRealJoint S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn =
-      (voleIdealDist F mBase).bind
-        (circuitPSIVoleOfVoleCore S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn) := by
-  simp only [circuitPSIVoleRealJoint, OPPRF.rsOpprfRealJoint_eq_bind_core, pmf_norm]
-  pmf_swap
 
 section RealizationDefs
 
@@ -298,126 +286,42 @@ end Simulators
 
 section RingTheorems
 
-open Cslib.Probability.PMF (toOuterMeasure_bind_le)
-
 variable {ID F CSeed SeedBase SeedProg : Type} [DecidableEq ID] [CommRing F] [Fintype F]
   [DecidableEq F] {p : CuckooParams} {nS C' mBase mProg : ℕ}
   (S : CuckooScheme ID CSeed p) (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
   (baseOkvs : SeededLinearOKVS F F SeedBase p.numBins mBase)
   (progOkvs : SeededLinearOKVS F F SeedProg (nS * p.numHashes) mProg)
 
-private structure OpprfVoleRunSample (F SeedBase SeedProg Tr : Type)
-    (p : CuckooParams) (C' mBase mProg : ℕ) where
-  rTag : Fin p.numBins → F
-  rPay : Fin p.numBins → Fin C' → F
-  exec : OPPRF.RsOpprfExec F SeedBase SeedProg (C' + 1) p.numBins mBase mProg
-  cache : List (OPPRF.RsOpprfQuery F F × F)
-  tr : Tr
-
-private structure OpprfVoleOutSample (F : Type) (p : CuckooParams) (C' : ℕ) where
-  rTag : Fin p.numBins → F
-  rPay : Fin p.numBins → Fin C' → F
-  outR : Fin p.numBins → Fin (C' + 1) → F
-
-private theorem realOfVole_eqMux_closeTo_idealOut1 {Tr β : Type}
+omit [DecidableEq ID] in
+private theorem rsOpprfOfVoleCore_outR_closeTo
     (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
-    (hValid : CircuitPSIVoleValid S nS senderIn recvIn)
+    (hSNd : (senderIn.map Prod.fst).Nodup) (hSLen : senderIn.length = nS)
     (seed : CSeed) (table : Fin p.numBins → Option (BinEntry p.numHashes))
     (hPlace : S.cuckooPlace seed recvIn = some table)
     (hInj : Set.InjOn (Function.uncurry (deriveQueryKey seed))
       (Set.univ ×ˢ {x | x ∈ senderIn.map Prod.fst ∨ x ∈ recvIn}))
     (dummies : Fin p.numBins → F)
-    (hDum : DummiesDisjointFrom table dummies
-      (simpleHashSender (S.hashBin seed) (deriveQueryKey seed) (senderIn.map Prod.fst)))
     (hrBinInj : Function.Injective
       (receiverQueryKeys (deriveQueryKey seed) recvIn table dummies))
-    (μVole : PMF (VOLECorrelation F mBase × Tr)) (hValidV : ∀ q ∈ μVole.support, q.1.Valid)
-    (post : (Fin p.numBins → F) → (Fin p.numBins → Fin C' → F) →
-      OPPRF.RsOpprfExec F SeedBase SeedProg (C' + 1) p.numBins mBase mProg →
-      List (OPPRF.RsOpprfQuery F F × F) → Tr →
-      (Fin p.numBins → Bool × (Fin C' → F)) → (Fin p.numBins → Bool × (Fin C' → F)) → PMF β) :
+    (rTag : Fin p.numBins → F) (rPay : Fin p.numBins → Fin C' → F)
+    {c : VOLECorrelation F mBase} (hc : c.Valid) :
     CloseTo
-      ((PMF.uniformOfFintype (Fin p.numBins → F)).bind fun rTag =>
-        (PMF.uniformOfFintype (Fin p.numBins → Fin C' → F)).bind fun rPay =>
-          μVole.bind fun ⟨c, tr⟩ =>
-            (OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
-              (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
-              (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c).bind
-              fun ⟨exec, cache⟩ =>
-                (PMF.uniformOfFintype (Fin p.numBins → Bool × (Fin C' → F))).bind fun out₀ =>
-                  post rTag rPay exec cache tr out₀
-                    (eqMuxOut1Fn p rTag rPay (unpackOpprfBinAns exec.outR) out₀))
-      ((PMF.uniformOfFintype (Fin p.numBins → F)).bind fun rTag =>
-        (PMF.uniformOfFintype (Fin p.numBins → Fin C' → F)).bind fun rPay =>
-          μVole.bind fun ⟨c, tr⟩ =>
-            (OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
-              (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
-              (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c).bind
-              fun ⟨exec, cache⟩ =>
-                (PMF.uniformOfFintype (Fin p.numBins → Bool × (Fin C' → F))).bind fun out₀ =>
-                  post rTag rPay exec cache tr out₀ (idealOut1Fn S seed senderIn recvIn out₀))
-      ((p.numBins : ℝ≥0∞) / Fintype.card F +
-        OPPRF.rsOpprfCorrectBound (C' + 1) baseOkvs progOkvs) := by
-  obtain ⟨hSNd, hSLen, hRNd, _⟩ := hValid
-  let rIn := opprfReceiverQueries S deriveQueryKey seed recvIn dummies
-  let ans rTag rPay fresh :=
-    packOpprfBinAns (opprfAnsFn S deriveQueryKey seed senderIn recvIn dummies rTag rPay fresh)
-  let μ : PMF (OpprfVoleRunSample F SeedBase SeedProg Tr p C' mBase mProg) :=
-    (PMF.uniformOfFintype _).bind fun rTag => (PMF.uniformOfFintype _).bind fun rPay =>
-      μVole.bind fun ⟨c, tr⟩ => (OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
-        (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay) rIn c).map
-        fun ⟨exec, cache⟩ => ⟨rTag, rPay, exec, cache, tr⟩
-  let idealμ : PMF (OpprfVoleOutSample F p C') :=
-    (PMF.uniformOfFintype (Fin p.numBins → F × (Fin C' → F))).bind fun fresh =>
-      (PMF.uniformOfFintype _).bind fun rPay => (PMF.uniformOfFintype _).map fun rTag =>
-        ⟨rTag, rPay, ans rTag rPay fresh⟩
-  have hcb := CloseTo.bind_of_bad μ
-    {s | badEqMuxOut S seed senderIn recvIn s.rTag s.rPay s.exec.outR}
-    (f := fun s => (PMF.uniformOfFintype _).bind fun out₀ => post s.rTag s.rPay s.exec s.cache s.tr
-      out₀ (eqMuxOut1Fn p s.rTag s.rPay (unpackOpprfBinAns s.exec.outR) out₀))
-    (g := fun s => (PMF.uniformOfFintype _).bind fun out₀ =>
-      post s.rTag s.rPay s.exec s.cache s.tr out₀ (idealOut1Fn S seed senderIn recvIn out₀))
-    (δ := 0) fun s _ hs => by
-      simp_rw [eqMuxOut1Fn_eq_idealOut1Fn_of_not_bad S seed senderIn recvIn s.rTag s.rPay
-        s.exec.outR hs]
-      exact CloseTo.refl _
-  have hclose : CloseTo (μ.map fun s => (⟨s.rTag, s.rPay, s.exec.outR⟩ : OpprfVoleOutSample F p C'))
-      idealμ (OPPRF.rsOpprfCorrectBound (C' + 1) baseOkvs progOkvs) := by
-    rw [show idealμ = (PMF.uniformOfFintype _).bind fun rTag => (PMF.uniformOfFintype _).bind
-        fun rPay => (PMF.uniformOfFintype _).map fun fresh => ⟨rTag, rPay, ans rTag rPay fresh⟩ by
-      dsimp only [idealμ]
-      pmf_swap]
-    simp only [μ, ans, pmf_norm]
-    peel_binds rTag rPay
-    refine Eq.mp (congrArg (CloseTo _ · _) (PMF.bind_const μVole _))
-      (CloseTo.bind_right μVole fun ⟨c, _⟩ hc => ?_)
-    simpa only [rIn, OPPRF.rsOpprfFunctionality, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure, uniform_packOpprfBinAns, PMF.map, Function.comp_def, pmf_norm,
-      ← packOpprfBinAns_opprfAnsFn S deriveQueryKey seed senderIn recvIn hSLen dummies] using
-      (OPPRF.rsOpprfOfVoleCore_correct_closeTo (C := C' + 1) baseOkvs progOkvs
-        (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay) rIn
-        (circuitPSIVoleSenderIn_keys_injective S deriveQueryKey seed senderIn recvIn hSNd hSLen
-          hInj rTag rPay) (by simpa only [rIn, opprfReceiverQueries, hPlace])
-        (hValidV _ hc)).bind_left fun ⟨_, outR⟩ => PMF.pure (⟨rTag, rPay, outR⟩ : OpprfVoleOutSample
-          F p C')
-  have hideal : idealμ.toOuterMeasure {s | badEqMuxOut S seed senderIn recvIn s.rTag s.rPay s.outR}
-      ≤ (p.numBins : ℝ≥0∞) / Fintype.card F := by
-    refine toOuterMeasure_bind_le _ _ _ fun fresh => toOuterMeasure_bind_le _ _ _ fun rPay => ?_
-    rw [PMF.toOuterMeasure_map_apply]
-    refine ((PMF.uniformOfFintype _).toOuterMeasure.mono ?_).trans
-      (prob_tag_hit_le p fun b => (fresh b).1)
-    intro rTag ⟨b, hb⟩
-    dsimp only [ans, unpackOpprfBinAns, packOpprfBinAns] at hb
-    rw [opprfAns_eq_of_good S deriveQueryKey senderIn recvIn hRNd seed table hPlace hInj dummies
-      hDum] at hb
-    cases htgt : (idealBinTarget S seed senderIn recvIn b).1
-    · exact ⟨b, by simpa only [htgt, Bool.false_eq_true, ↓reduceIte, false_and, or_false, ne_eq,
-        decide_eq_false_iff_not, not_not, Equiv.symm_apply_apply] using hb⟩
-    · simp [htgt, Equiv.symm_apply_apply] at hb
-  rw [add_zero] at hcb
-  simpa only [μ, pmf_norm] using hcb.mono (((PMF.toOuterMeasure_map_apply _ _ _).symm.le.trans
-    (hclose {s | badEqMuxOut S seed senderIn recvIn s.rTag s.rPay s.outR})).trans
-    (add_le_add hideal le_rfl))
+      ((OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
+        (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+        (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c).map fun ⟨exec, _⟩ =>
+        exec.outR)
+      ((PMF.uniformOfFintype (Fin p.numBins → Fin (C' + 1) → F)).map fun fresh =>
+        OPPRF.rsOpprfIdealOut
+          (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+          (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) fresh)
+      (OPPRF.rsOpprfCorrectBound (C' + 1) baseOkvs progOkvs) := by
+  simpa only [OPPRF.rsOpprfFunctionality, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
+    (OPPRF.rsOpprfOfVoleCore_correct_closeTo (C := C' + 1) baseOkvs progOkvs
+      (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+      (opprfReceiverQueries S deriveQueryKey seed recvIn dummies)
+      (circuitPSIVoleSenderIn_keys_injective S deriveQueryKey seed senderIn recvIn hSNd hSLen
+        hInj rTag rPay) (by simpa only [opprfReceiverQueries, hPlace]) hc).map Prod.snd
 
 /-- **Core statistical TV correctness for any valid VOLE correlation:** whenever `c.Valid` holds,
 `circuitPSIVoleOfVoleCore` produces output shares within `circuitPSIVoleCorrectBound` of
@@ -434,27 +338,30 @@ theorem circuitPSIVoleOfVoleCore_correct_closeTo
         fun ⟨exec, _⟩ => (exec.out₀, exec.out₁))
       ((circuitPSIFunctionality (Fin C' → F) S senderIn recvIn).map fun o => (o.out₀, o.out₁))
       (circuitPSIVoleCorrectBound F S keyCollErr nS C' baseOkvs progOkvs) := by
-  have ⟨_, hSLen, hRNd, hRLen⟩ := hValid
+  have ⟨hSNd, hSLen, hRNd, hRLen⟩ := hValid
   have hpeel := peel_good_cuckoo_closeTo S deriveQueryKey senderIn recvIn hRNd hRLen hColl
     (fun seed dummies => (PMF.uniformOfFintype _).bind fun rTag => (PMF.uniformOfFintype _).bind
-      fun rPay => (PMF.pure (c, PUnit.unit)).bind fun ⟨c', _⟩ =>
-        (OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
-          (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
-          (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c').bind fun ⟨exec, _⟩ =>
-          (PMF.uniformOfFintype _).bind fun out₀ =>
-            PMF.pure (out₀, eqMuxOut1Fn p rTag rPay (unpackOpprfBinAns exec.outR) out₀))
+      fun rPay => (OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
+        (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+        (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c).bind fun ⟨exec, _⟩ =>
+        (PMF.uniformOfFintype _).bind fun out₀ =>
+          PMF.pure (out₀, eqMuxOut1Fn p rTag rPay (unpackOpprfBinAns exec.outR) out₀))
     (fun seed dummies => (PMF.uniformOfFintype _).bind fun rTag => (PMF.uniformOfFintype _).bind
-      fun rPay => (PMF.pure (c, PUnit.unit)).bind fun ⟨c', _⟩ =>
-        (OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
-          (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
-          (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c').bind fun ⟨_, _⟩ =>
-          (PMF.uniformOfFintype _).bind fun out₀ =>
-            PMF.pure (out₀, idealOut1Fn S seed senderIn recvIn out₀))
+      fun rPay => (OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
+        (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+        (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c).bind fun ⟨_, _⟩ =>
+        (PMF.uniformOfFintype _).bind fun out₀ =>
+          PMF.pure (out₀, idealOut1Fn S seed senderIn recvIn out₀))
     fun seed table hPlace hInj dummies hDum hrBinInj =>
-      realOfVole_eqMux_closeTo_idealOut1 S deriveQueryKey baseOkvs progOkvs senderIn recvIn hValid
-        seed table hPlace hInj dummies hDum hrBinInj (PMF.pure (c, PUnit.unit))
-        (fun _ hmem => (PMF.support_pure _ ▸ hmem) ▸ hc)
-        fun _ _ _ _ _ out₀ out₁ => PMF.pure (out₀, out₁)
+      circuitPSIVole_eqMux_closeTo_idealOut1_of_opprf S deriveQueryKey senderIn recvIn hRNd hSLen
+        seed table hPlace hInj dummies hDum
+        (fun rTag rPay => OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
+          (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+          (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c)
+        (fun ⟨exec, _⟩ => exec.outR)
+        (fun rTag rPay => rsOpprfOfVoleCore_outR_closeTo S deriveQueryKey baseOkvs progOkvs senderIn
+          recvIn hSNd hSLen seed table hPlace hInj dummies hrBinInj rTag rPay hc)
+        fun _ _ _ out₀ out₁ => PMF.pure (out₀, out₁)
   convert hpeel using 1
   · simp only [circuitPSIVoleOfVoleCore, idealEqMuxDist, pmf_norm]
     rfl
@@ -516,9 +423,9 @@ private noncomputable def fullSenderPost (seed : CSeed) (rTag : Fin p.numBins �
 
 private noncomputable def fullSenderRealGame (simR : F → ProbComp (VOLEReceiverSimOut F mBase TrR))
     (recvIn : List ID) (seed : CSeed) (dummies : Fin p.numBins → F) : Game :=
-  (PMF.uniformOfFintype (Fin p.numBins → F)).bind fun rTag =>
-    (PMF.uniformOfFintype (Fin p.numBins → Fin C' → F)).bind fun rPay =>
-      (ProbComp.eval (fsVoleCorruptReceiverIdeal F simR)).bind fun ⟨c, trR⟩ =>
+  (ProbComp.eval (fsVoleCorruptReceiverIdeal F simR)).bind fun ⟨c, trR⟩ =>
+    (PMF.uniformOfFintype (Fin p.numBins → F)).bind fun rTag =>
+      (PMF.uniformOfFintype (Fin p.numBins → Fin C' → F)).bind fun rPay =>
         (OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
           (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
           (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c).bind fun ⟨exec, cache⟩ =>
@@ -539,6 +446,17 @@ private noncomputable def fullSenderGame (recvIn : List ID)
           (opView seed dummies rTag rPay) fun v =>
           D (fullSenderViewOfRs senderIn seed rTag rPay out₀ v,
             (out₀, idealOut1Fn S seed senderIn recvIn out₀))
+
+private noncomputable def fullSenderIdealGame
+    (simR : F → ProbComp (VOLEReceiverSimOut F mBase TrR))
+    (baseSeedComp : ProbComp SeedBase) (progSeedComp : ProbComp SeedProg)
+    (recvIn : List ID) (seed : CSeed) (dummies : Fin p.numBins → F) : Game :=
+  fullSenderGame S senderIn D recvIn (fun s _ rTag rPay =>
+    ProbOracleComp.runWith
+      (Cslib.memoize fun _ : OPPRF.RsOpprfQuery F F => PMF.uniformOfFintype F)
+      ((OPPRF.rsOpprfFullSimSender (C' + 1) (nS * p.numHashes) mBase mProg simR baseSeedComp
+        progSeedComp).sim (circuitPSIVoleSenderIn S deriveQueryKey nS C' s senderIn rTag rPay)
+        PUnit.unit PUnit.unit) []) seed dummies
 
 end SenderHelpers
 
@@ -567,18 +485,14 @@ theorem circuitPSIVole_fsVoleReceiver_sender_nprom_bound {TrR : Type}
       (fun senderIn recvIn _ _ =>
         circuitPSIVoleSenderBound F S (keyCollErr senderIn recvIn) nS C' baseOkvs progOkvs) := by
   intro senderIn recvIn hValid qD D hD
-  have ⟨_, hSLen, hRNd, hRLen⟩ := hValid
-  let dist := fun _ : OPPRF.RsOpprfQuery F F => PMF.uniformOfFintype F
+  have ⟨hSNd, hSLen, hRNd, hRLen⟩ := hValid
   let rG := fullSenderRealGame S deriveQueryKey baseOkvs progOkvs senderIn D simR recvIn
   let h1G := fullSenderGame S senderIn D recvIn fun seed dummies rTag rPay =>
     OPPRF.rsOpprfFsReceiverDealerSenderView (C' + 1) simR baseOkvs progOkvs
       (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
       (opprfReceiverQueries S deriveQueryKey seed recvIn dummies)
-  let iG := fullSenderGame S senderIn D recvIn fun seed _ rTag rPay =>
-    ProbOracleComp.runWith (Cslib.memoize dist)
-      ((OPPRF.rsOpprfFullSimSender (C' + 1) (nS * p.numHashes) mBase mProg simR baseSeedComp
-        progSeedComp).sim (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
-        PUnit.unit PUnit.unit) []
+  let iG := fullSenderIdealGame (nS := nS) S deriveQueryKey senderIn D simR baseSeedComp
+    progSeedComp recvIn
   rw [Game.oracleDistAdvantage]
   refine Game.advantage_le_min_one_toNNReal (CloseTo.symm ?_)
   have hpeel := peel_good_cuckoo_closeTo S deriveQueryKey senderIn recvIn hRNd hRLen
@@ -587,23 +501,29 @@ theorem circuitPSIVole_fsVoleReceiver_sender_nprom_bound {TrR : Type}
       OPPRF.rsOpprfCorrectBound (C' + 1) baseOkvs progOkvs) + baseOkvs.failBound)
     fun seed table hPlace hInj dummies hDum hrBinInj => by
       refine CloseTo.trans (ν := h1G seed dummies) ?_ ?_
-      · dsimp only [rG, fullSenderRealGame]
-        convert realOfVole_eqMux_closeTo_idealOut1 S deriveQueryKey baseOkvs progOkvs senderIn
-          recvIn hValid seed table hPlace hInj dummies hDum hrBinInj
-          (ProbComp.eval (fsVoleCorruptReceiverIdeal F simR))
-          (fun _ hp => valid_of_mem_support_fsVoleCorruptReceiverIdeal hp)
-          (fullSenderPost (nS := nS) S deriveQueryKey senderIn D seed) using 1
-        simp only [h1G, fullSenderGame, fullSenderPost, Game.runOracleDistinguisher,
-          OPPRF.rsOpprfFsReceiverDealerSenderView, pmf_norm]
-        refine congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ => ?_))
-        pmf_swap
-      · dsimp only [h1G, iG, fullSenderGame]
+      · convert CloseTo.bind_right (ProbComp.eval (fsVoleCorruptReceiverIdeal F simR))
+          (fun ct hc =>
+            circuitPSIVole_eqMux_closeTo_idealOut1_of_opprf S deriveQueryKey senderIn recvIn hRNd
+              hSLen seed table hPlace hInj dummies hDum
+              (fun rTag rPay => OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
+                (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
+                (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) (Prod.fst ct))
+              (fun ⟨exec, _⟩ => exec.outR)
+              (fun rTag rPay => rsOpprfOfVoleCore_outR_closeTo S deriveQueryKey baseOkvs progOkvs
+                senderIn recvIn hSNd hSLen seed table hPlace hInj dummies hrBinInj rTag rPay
+                (valid_of_mem_support_fsVoleCorruptReceiverIdeal hc))
+              fun rTag rPay ⟨exec, cache⟩ out₀ out₁ =>
+                fullSenderPost (nS := nS) S deriveQueryKey senderIn D seed rTag rPay exec cache
+                  (Prod.snd ct) out₀ out₁) using 1
+        · simp only [rG, fullSenderRealGame]
+        · simp only [h1G, fullSenderGame, fullSenderPost, Game.runOracleDistinguisher,
+            OPPRF.rsOpprfFsReceiverDealerSenderView, pmf_norm]
+          pmf_swap
+      · dsimp only [h1G, iG, fullSenderIdealGame, fullSenderGame]
         peel_binds rTag rPay out₀
         refine (Game.closeTo_iff_coe_advantage_le.mpr ((ENNReal.coe_le_coe.mpr
           (OPPRF.rsOpprf_fsVoleReceiver_marginal_privacy_nprom_bound (C := C' + 1) simR baseOkvs
-            progOkvs baseSeedComp progSeedComp hbaseSeed hprogSeed
-            (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
-            (opprfReceiverQueries S deriveQueryKey seed recvIn dummies)
+            progOkvs baseSeedComp progSeedComp hbaseSeed hprogSeed _ _
             (by simpa only [opprfReceiverQueries, hPlace]) qD
             (fun v => D (fullSenderViewOfRs senderIn seed rTag rPay out₀ v,
               (out₀, idealOut1Fn S seed senderIn recvIn out₀))) (fun _ => hD _))).trans
@@ -617,8 +537,8 @@ theorem circuitPSIVole_fsVoleReceiver_sender_nprom_bound {TrR : Type}
   · simp only [Game.runOracleDistinguisher, MPC.twoPartyIdealPROM,
       MPC.NPROMSimulator.toPROM, circuitPSIFunctionalityComp_eval S cseedComp hcseed,
       circuitPSIFunctionality, circuitPSIVoleFullSimSender, OPPRF.rsOpprfFullSimSender, iG,
-      fullSenderGame, fullSenderViewOfRs, MPC.twoPartyTuple_zero, Fin.isValue, Prod.map,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, ProbComp.eval_bind,
+      fullSenderIdealGame, fullSenderGame, fullSenderViewOfRs, MPC.twoPartyTuple_zero, Fin.isValue,
+      Prod.map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, ProbComp.eval_bind,
       ProbComp.eval_uniform, ProbComp.eval_pure, List.append_nil, pmf_norm, PMF.bind_const]
     refine congrArg (PMF.bind _) (funext fun _ => ?_)
     pmf_swap
@@ -822,50 +742,25 @@ private noncomputable def circuitPSIVoleDistTail :
   let ⟨b, _⟩ ← ((D (proj exec tr, (exec.out₀, exec.out₁))).runState memo).run cache
   return b
 
-private theorem circuitPSI_oracleDistAdvantage_le_of_voleHybrid
-    (realVole idealVole : ProbComp (VOLECorrelation F mBase × Tr))
+private theorem eval_circuitPSIVoleDistTail {α : Type}
     (hcseed : ProbComp.eval cseedComp = S.seedDist)
     (hbaseSeed : ProbComp.eval baseSeedComp = baseOkvs.seedDist)
     (hprogSeed : ProbComp.eval progSeedComp = progOkvs.seedDist)
-    (idealDist : PMF ((View ×
-        ((Fin p.numBins → Bool × (Fin C' → F)) × (Fin p.numBins → Bool × (Fin C' → F)))) ×
-      List (OPPRF.RsOpprfQuery F F × F))) {ε₁ ε₂ : ℝ≥0}
-    (h1 : Game.advantage
-      (ProbComp.eval (realVole >>= circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs
-        cseedComp baseSeedComp progSeedComp senderIn recvIn proj D))
-      (ProbComp.eval (idealVole >>= circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs
-        cseedComp baseSeedComp progSeedComp senderIn recvIn proj D)) ≤ ε₁)
-    (h2 : Game.oracleDistAdvantage
-      (Cslib.memoize fun _ : OPPRF.RsOpprfQuery F F => PMF.uniformOfFintype F) idealDist
-      ((ProbComp.eval idealVole).bind fun ⟨c, tr⟩ =>
-        (circuitPSIVoleOfVoleCore S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn c).map
-          fun ⟨exec, cache⟩ => ((proj exec tr, (exec.out₀, exec.out₁)), cache)) D ≤ ε₂) :
-    Game.oracleDistAdvantage
-      (Cslib.memoize fun _ : OPPRF.RsOpprfQuery F F => PMF.uniformOfFintype F) idealDist
-      ((ProbComp.eval realVole).bind fun ⟨c, tr⟩ =>
-        (circuitPSIVoleOfVoleCore S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn c).map
-          fun ⟨exec, cache⟩ => ((proj exec tr, (exec.out₀, exec.out₁)), cache)) D ≤ ε₁ + ε₂ := by
-  let dist := fun _ : OPPRF.RsOpprfQuery F F => PMF.uniformOfFintype F
-  have heval : ∀ μ : ProbComp (VOLECorrelation F mBase × Tr),
-      ProbComp.eval (μ >>= circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs
-          cseedComp baseSeedComp progSeedComp senderIn recvIn proj D) =
-        Game.runOracleDistinguisher (Cslib.memoize dist)
-          ((ProbComp.eval μ).bind fun ⟨c, tr⟩ =>
-            (circuitPSIVoleOfVoleCore S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn
-              c).map fun ⟨exec, cache⟩ => ((proj exec tr, (exec.out₀, exec.out₁)), cache)) D :=
-    fun μ => by
-      simp only [circuitPSIVoleDistTail, circuitPSIVoleOfVoleCore, OPPRF.rsOpprfOfVoleCore,
-        idealEqMuxDist, Game.runOracleDistinguisher, pmf_norm, ProbOracleComp.eval_runState,
-        ProbComp.eval_memoize, ProbComp.eval_uniform, hcseed, hbaseSeed, hprogSeed,
-        Function.comp_def, PMF.map]
-      rfl
-  rw [heval realVole, heval idealVole, Game.advantage_comm] at h1
-  rw [Game.oracleDistAdvantage] at h2 ⊢
-  rw [add_comm]
-  game_trans [Game.runOracleDistinguisher (Cslib.memoize dist)
-    ((ProbComp.eval idealVole).bind fun ⟨c, tr⟩ =>
-      (circuitPSIVoleOfVoleCore S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn c).map
-        fun ⟨exec, cache⟩ => ((proj exec tr, (exec.out₀, exec.out₁)), cache)) D] using [h2, h1]
+    (μ : ProbComp α) (f : α → VOLECorrelation F mBase × Tr) :
+    ProbComp.eval (μ >>= fun a =>
+        circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs cseedComp baseSeedComp
+          progSeedComp senderIn recvIn proj D (f a)) =
+      Game.runOracleDistinguisher
+        (Cslib.memoize fun _ : OPPRF.RsOpprfQuery F F => PMF.uniformOfFintype F)
+        ((ProbComp.eval μ).bind fun a =>
+          let ⟨c, tr⟩ := f a
+          (circuitPSIVoleOfVoleCore S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn
+            c).map fun ⟨exec, cache⟩ => ((proj exec tr, (exec.out₀, exec.out₁)), cache)) D := by
+  simp only [circuitPSIVoleDistTail, circuitPSIVoleOfVoleCore, OPPRF.rsOpprfOfVoleCore,
+    idealEqMuxDist, Game.runOracleDistinguisher, pmf_norm, ProbOracleComp.eval_runState,
+    ProbComp.eval_memoize, ProbComp.eval_uniform, hcseed, hbaseSeed, hprogSeed,
+    Function.comp_def, PMF.map]
+  rfl
 
 end TailHelpers
 
@@ -903,18 +798,23 @@ theorem circuitPSIVole_of_vole_sender_nprom_bound [DecidableEq ID] {TrS TrR : Ty
   let proj (exec : CircuitPSIVoleExec ID F CSeed SeedBase SeedProg p C' mBase mProg) (trR : TrR) :
       CircuitPSIVoleFullSenderView ID F CSeed SeedBase SeedProg TrR p C' mBase mProg :=
     ⟨exec.senderView, trR⟩
-  let realVole := V.exec >>= fun out => pure (out.corr, out.receiverTranscript)
-  have h := circuitPSI_oracleDistAdvantage_le_of_voleHybrid S deriveQueryKey nS C' baseOkvs progOkvs
-    cseedComp baseSeedComp progSeedComp senderIn recvIn proj D realVole
-    (fsVoleCorruptReceiverIdeal F simR) hcseed hbaseSeed hprogSeed _
-    (by simpa only [realVole, fsVoleCorruptReceiverAdvantage, bind_assoc, pure_bind] using
-      hV (circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs cseedComp baseSeedComp
-        progSeedComp senderIn recvIn proj D))
-    (circuitPSIVole_fsVoleReceiver_sender_nprom_bound S deriveQueryKey baseOkvs progOkvs simR
-      cseedComp baseSeedComp progSeedComp hcseed hbaseSeed hprogSeed keyCollErr hColl senderIn
-      recvIn hValid qD D hD)
-  simpa only [realVole, circuitPSIVoleRealSenderOfVole, circuitPSIVoleRealJointOfVole, proj,
-    pmf_norm] using h
+  let exp := circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs cseedComp
+    baseSeedComp progSeedComp senderIn recvIn proj D
+  rw [Game.oracleDistAdvantage, Game.advantage_comm]
+  simpa only [exp, eval_circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs cseedComp
+      baseSeedComp progSeedComp senderIn recvIn proj D hcseed hbaseSeed hprogSeed V.exec
+      (fun o => (o.corr, o.receiverTranscript)),
+    circuitPSIVoleRealSenderOfVole, circuitPSIVoleRealJointOfVole, PMF.map_bind, PMF.map_comp,
+    Function.comp_def, proj] using
+    (fsVoleHybrid_corruptReceiver_le V simR exp _).trans (add_le_add (hV exp) (by
+      rw [show (fsVoleCorruptReceiverIdeal F simR >>= exp).eval = _ from
+          eval_circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs cseedComp
+            baseSeedComp progSeedComp senderIn recvIn proj D hcseed hbaseSeed hprogSeed
+            (fsVoleCorruptReceiverIdeal F simR) id,
+        Game.advantage_comm]
+      exact circuitPSIVole_fsVoleReceiver_sender_nprom_bound S deriveQueryKey baseOkvs progOkvs
+        simR cseedComp baseSeedComp progSeedComp hcseed hbaseSeed hprogSeed keyCollErr hColl
+        senderIn recvIn hValid qD D hD))
 
 end VoleRealizationLifts
 
@@ -955,18 +855,23 @@ theorem circuitPSIVole_of_vole_receiver_prom_bound {ID F CSeed SeedBase SeedProg
   let proj (exec : CircuitPSIVoleExec ID F CSeed SeedBase SeedProg p C' mBase mProg) (trS : TrS) :
       CircuitPSIVoleFullReceiverView ID F CSeed SeedBase SeedProg TrS p C' mBase mProg :=
     ⟨exec.receiverView, trS⟩
-  let realVole := V.exec >>= fun out => pure (out.corr, out.senderTranscript)
-  have h := circuitPSI_oracleDistAdvantage_le_of_voleHybrid S deriveQueryKey nS C' baseOkvs progOkvs
-    cseedComp baseSeedComp progSeedComp senderIn recvIn proj D realVole
-    (fsVoleCorruptSenderIdeal F simS) hcseed hbaseSeed hprogSeed _
-    (by simpa only [realVole, fsVoleCorruptSenderAdvantage, bind_assoc, pure_bind] using
-      hV (circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs cseedComp baseSeedComp
-        progSeedComp senderIn recvIn proj D))
-    (circuitPSIVole_fsVoleSender_receiver_prom_bound S deriveQueryKey baseOkvs progOkvs simS
-      cseedComp baseSeedComp progSeedComp hcseed hbaseSeed hprogSeed keyCollErr hColl senderIn
-      recvIn hValid qD D hD)
-  simpa only [realVole, circuitPSIVoleRealReceiverOfVole, circuitPSIVoleRealJointOfVole, proj,
-    pmf_norm] using h
+  let exp := circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs cseedComp
+    baseSeedComp progSeedComp senderIn recvIn proj D
+  rw [Game.oracleDistAdvantage, Game.advantage_comm]
+  simpa only [exp, eval_circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs cseedComp
+      baseSeedComp progSeedComp senderIn recvIn proj D hcseed hbaseSeed hprogSeed V.exec
+      (fun o => (o.corr, o.senderTranscript)),
+    circuitPSIVoleRealReceiverOfVole, circuitPSIVoleRealJointOfVole, PMF.map_bind, PMF.map_comp,
+    Function.comp_def, proj] using
+    (fsVoleHybrid_corruptSender_le V simS exp _).trans (add_le_add (hV exp) (by
+      rw [show (fsVoleCorruptSenderIdeal F simS >>= exp).eval = _ from
+          eval_circuitPSIVoleDistTail S deriveQueryKey nS C' baseOkvs progOkvs cseedComp
+            baseSeedComp progSeedComp senderIn recvIn proj D hcseed hbaseSeed hprogSeed
+            (fsVoleCorruptSenderIdeal F simS) id,
+        Game.advantage_comm]
+      exact circuitPSIVole_fsVoleSender_receiver_prom_bound S deriveQueryKey baseOkvs progOkvs simS
+        cseedComp baseSeedComp progSeedComp hcseed hbaseSeed hprogSeed keyCollErr hColl senderIn
+        recvIn hValid qD D hD))
 
 end VoleRealizationFieldLift
 
@@ -1102,14 +1007,11 @@ private example :
   have hCorrLt : εC < 1 := by
     rw [show εC = ((295 / 398 : ℝ≥0) : ℝ≥0∞) from hCorrEq, ← ENNReal.coe_one, ENNReal.coe_lt_coe]
     norm_num
-  have hBad : (ProbComp.eval V.exec).toOuterMeasure {out | ¬ out.corr.Valid} = 0 := by
-    rw [PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
-    intro out
-    by_cases hmem : out ∈ (ProbComp.eval V.exec).support
-    · supp_cases hmem [V, eval_voleIdealComp] with ⟨c, hc, rfl⟩
-      exact Set.indicator_of_notMem (fun (h : ¬ c.Valid) =>
-        h (valid_of_mem_support_voleIdealDist hc)) _
-    · simp [(PMF.apply_eq_zero_iff _ _).mpr hmem]
+  have hBad : (ProbComp.eval V.exec).toOuterMeasure {out | ¬ out.corr.Valid} = 0 :=
+    (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <| Set.disjoint_left.mpr fun out hmem
+      (h : ¬ out.corr.Valid) => by
+        supp_cases hmem [V, eval_voleIdealComp] with ⟨c, hc, rfl⟩
+        exact h (valid_of_mem_support_voleIdealDist hc)
   have hV_R : ∀ D', fsVoleCorruptReceiverAdvantage V simR D' ≤ 0 := fun D' => by
     rw [fsVoleCorruptReceiverAdvantage, show ProbComp.eval (V.exec >>= fun out =>
         D' (out.corr, out.receiverTranscript)) =
