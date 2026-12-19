@@ -40,8 +40,9 @@ private theorem decodeRaw_rawVar (tbl : LinTable) (n : ℕ) {wire blk tape lay s
     (hb : blk < rBlk) (ht : tape < tbl.rTape) (hl : lay < tbl.rLay n) (hs : sub < tbl.rSub n) :
     decodeRaw tbl n (tbl.rawVar n wire blk tape lay sub) = (wire, blk, tape, lay, sub) := by
   dsimp only [decodeRaw, rawVar]
-  rw [mod_mul_add hs, Nat.mul_add_div_of_lt _ hs, mod_mul_add hl, Nat.mul_add_div_of_lt _ hl,
-    mod_mul_add ht, Nat.mul_add_div_of_lt _ ht, mod_mul_add hb, Nat.mul_add_div_of_lt _ hb]
+  rw [Nat.mul_add_mod_of_lt hs, Nat.mul_add_div_of_lt _ hs, Nat.mul_add_mod_of_lt hl,
+    Nat.mul_add_div_of_lt _ hl, Nat.mul_add_mod_of_lt ht, Nat.mul_add_div_of_lt _ ht,
+    Nat.mul_add_mod_of_lt hb, Nat.mul_add_div_of_lt _ hb]
 
 private def blk5Val (n v vN d l s : ℕ) : Bool :=
   match l with

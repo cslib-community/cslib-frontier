@@ -71,14 +71,6 @@ theorem optBoolBits_decodeOptBoolBits {b0 b1 : Bool} (hv : b1 = true → b0 = tr
     optBoolBits (decodeOptBoolBits b0 b1) = (b0, b1) := by
   cases b0 <;> cases b1 <;> first | rfl | exact Bool.noConfusion (hv rfl)
 
-/-- Strict row-major index bound `a * B + b < A * B`. -/
-theorem mul_add_lt_mul {a A b B : ℕ} (ha : a < A) (hb : b < B) : a * B + b < A * B :=
-  Nat.mul_comm B a ▸ Nat.mul_add_lt_mul_of_lt_of_lt ha hb
-
-/-- Remainder extraction `(a * d + b) % d = b` for `b < d`. -/
-theorem mod_mul_add {a b d : ℕ} (hb : b < d) : (a * d + b) % d = b := by
-  rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hb]
-
 /-- Reconstruct `v < 2 ^ k` from its `k` low bits. -/
 theorem ofBits_eq_of_testBit {k v : ℕ} {f : Fin k → Bool} (hv : v < 2 ^ k)
     (h : ∀ b : Fin k, f b = v.testBit b) : Nat.ofBits f = v :=
@@ -286,22 +278,27 @@ theorem acceptOk_getD {a : ℕ} (ha : a < ctx.N) :
 theorem stepStateOk_getD {a b : ℕ} (ha : a < ctx.N) (hb : b < ctx.N) :
     ctx.tbl.stepStateOk.getD (a * ctx.N + b) false =
       decide ((ctx.e.symm ⟨b, hb⟩).curState = (ctx.e.symm ⟨a, ha⟩).action.state) := by
-  simp only [tbl, ofNTM, List.getD_ofFn_of_lt _ (mul_add_lt_mul ha hb),
-    Nat.mul_add_div_of_lt _ hb, mod_mul_add hb]
+  simp only [tbl, ofNTM,
+    List.getD_ofFn_of_lt _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt ha hb),
+    Nat.mul_add_div_of_lt _ hb, Nat.mul_add_mod_of_lt hb]
 
 /-- Lookup equation for `outStepOk`. -/
 theorem outStepOk_getD {v a v' : ℕ} (hv : v < 3) (ha : a < ctx.N) (hv' : v' < 3) :
     ctx.tbl.outStepOk.getD ((v * ctx.N + a) * 3 + v') false =
       decide ((⟨v', hv'⟩ : Fin 3) = outViewStep ⟨v, hv⟩ (ctx.e.symm ⟨a, ha⟩).action.output) := by
-  simp only [tbl, ofNTM, List.getD_ofFn_of_lt _ (mul_add_lt_mul (mul_add_lt_mul hv ha) hv'),
-    Nat.mul_add_div_of_lt _ hv', mod_mul_add hv', Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
+  simp only [tbl, ofNTM, List.getD_ofFn_of_lt _ (Nat.mul_comm 3 _ ▸
+      Nat.mul_add_lt_mul_of_lt_of_lt (Nat.mul_comm ctx.N v ▸ Nat.mul_add_lt_mul_of_lt_of_lt hv ha)
+        hv'),
+    Nat.mul_add_div_of_lt _ hv', Nat.mul_add_mod_of_lt hv',
+    Nat.mul_add_div_of_lt _ ha, Nat.mul_add_mod_of_lt ha]
 
 /-- Lookup equation for `inDirOk`. -/
 theorem inDirOk_getD {a d : ℕ} (ha : a < ctx.N) (hd : d < 3) :
     ctx.tbl.inDirOk.getD (a * 3 + d) false =
       decide (signCode (ctx.e.symm ⟨a, ha⟩).action.inputTape = d) := by
-  simp only [tbl, ofNTM, signCode, List.getD_ofFn_of_lt _ (mul_add_lt_mul ha hd),
-    Nat.mul_add_div_of_lt _ hd, mod_mul_add hd]
+  simp only [tbl, ofNTM, signCode,
+    List.getD_ofFn_of_lt _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt ha hd),
+    Nat.mul_add_div_of_lt _ hd, Nat.mul_add_mod_of_lt hd]
   rfl
 
 /-- Lookup equations for `inRead0` and `inRead1`. -/
@@ -314,9 +311,11 @@ theorem inRead_getD {a : ℕ} (ha : a < ctx.N) :
 theorem wkDirOk_getD {j a d : ℕ} (hj : j < k) (ha : a < ctx.N) (hd : d < 3) :
     ctx.tbl.wkDirOk.getD ((j * ctx.N + a) * 3 + d) false =
       decide (signCode ((ctx.e.symm ⟨a, ha⟩).action.workTapes ⟨j, hj⟩).2 = d) := by
-  simp only [tbl, ofNTM, signCode,
-    List.getD_ofFn_of_lt _ (mul_add_lt_mul (mul_add_lt_mul hj ha) hd),
-    Nat.mul_add_div_of_lt _ hd, mod_mul_add hd, Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
+  simp only [tbl, ofNTM, signCode, List.getD_ofFn_of_lt _ (Nat.mul_comm 3 _ ▸
+      Nat.mul_add_lt_mul_of_lt_of_lt (Nat.mul_comm ctx.N j ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj ha)
+        hd),
+    Nat.mul_add_div_of_lt _ hd, Nat.mul_add_mod_of_lt hd,
+    Nat.mul_add_div_of_lt _ ha, Nat.mul_add_mod_of_lt ha]
   rfl
 
 /-- Lookup equations for `wkRead0` and `wkRead1`. -/
@@ -326,8 +325,9 @@ theorem wkRead_getD {j a : ℕ} (hj : j < k) (ha : a < ctx.N) :
     ctx.tbl.wkRead1.getD (j * ctx.N + a) false =
       (optBoolBits ((ctx.e.symm ⟨a, ha⟩).workSyms ⟨j, hj⟩)).2 := by
   constructor <;>
-    (simp only [tbl, ofNTM, optBoolBits, List.getD_ofFn_of_lt _ (mul_add_lt_mul hj ha),
-       Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
+    (simp only [tbl, ofNTM, optBoolBits,
+       List.getD_ofFn_of_lt _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj ha),
+       Nat.mul_add_div_of_lt _ ha, Nat.mul_add_mod_of_lt ha]
      rfl)
 
 /-- Lookup equations for `wkWrite0` and `wkWrite1`. -/
@@ -337,8 +337,9 @@ theorem wkWrite_getD {j a : ℕ} (hj : j < k) (ha : a < ctx.N) :
     ctx.tbl.wkWrite1.getD (j * ctx.N + a) false =
       (optBoolBits ((ctx.e.symm ⟨a, ha⟩).writtenSym ⟨j, hj⟩)).2 := by
   constructor <;>
-    (simp only [tbl, ofNTM, optBoolBits, List.getD_ofFn_of_lt _ (mul_add_lt_mul hj ha),
-       Nat.mul_add_div_of_lt _ ha, mod_mul_add ha]
+    (simp only [tbl, ofNTM, optBoolBits,
+       List.getD_ofFn_of_lt _ (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj ha),
+       Nat.mul_add_div_of_lt _ ha, Nat.mul_add_mod_of_lt ha]
      rfl)
 
 end EquivCtx
@@ -369,14 +370,6 @@ theorem eval_ite_and_taut {tbl : LinTable} {n : ℕ} {σ : ℕ → Bool} {P Q : 
 theorem eval_ite_iff {P : Prop} [Decidable P] {σ : ℕ → Bool} {c₁ c₂ : Clause ℕ} :
     (if P then c₁ else c₂).eval σ = true ↔ if P then c₁.eval σ = true else c₂.eval σ = true := by
   split_ifs <;> rfl
-
-private theorem ite_prop_true {P : Prop} [Decidable P] {A : Prop} :
-    (if P then A else True) ↔ (P → A) := by
-  split_ifs <;> simp [*]
-
-private theorem ite_prop_iff {P : Prop} [Decidable P] {A B : Prop} :
-    (if P then A else B) ↔ (P → A) ∧ (¬P → B) := by
-  split_ifs <;> simp [*]
 
 private theorem binCl_imp_iff {σ : ℕ → Bool} {v₁ v₂ : ℕ} {p₁ p₂ : Bool} :
     (binCl (v₁, p₁) (v₂, p₂)).eval σ = true ↔ (σ v₁ = !p₁ → σ v₂ = p₂) := by
@@ -564,7 +557,7 @@ theorem blk0OutVCl_eval_iff (t : ℕ) (σ : ℕ → Bool) :
   simp only [Fin.forall_fin_succ, IsEmpty.forall_iff, Fin.val_zero, Fin.val_succ, Nat.reduceAdd,
     and_true, blk0OutVCl, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, Bool.false_and,
     Bool.true_and, ↓reduceIte, eval_ite_iff, triCl_eval_iff, binCl_eval_iff, unitCl_eval_iff,
-    tbl.tautCl_eval, ite_prop_true, beq_iff_eq, Nat.reduceEqDiff]
+    tbl.tautCl_eval, ite_true_right, beq_iff_eq, Nat.reduceEqDiff]
   constructor
   · rintro ⟨h0, h1, h2, h3, h4, h5⟩
     have h1hot (f : ℕ → Bool) (v : Fin 3) (h0' : f 0 = decide (0 = v.val))
@@ -636,7 +629,7 @@ theorem blk1BitCl_eval_iff (t b : ℕ) (hb : b < tbl.m n + 1) (σ : ℕ → Bool
   rw [forall_lt_iff_Ico]
   simp only [blk1BitCl, hb, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
     eval_ite_iff, forall_Ico_ite_eq, forall_Ico_ite_and_lt, Nat.reduceLT, Nat.reduceAdd,
-    Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left, tbl.tautCl_eval, ite_prop_true,
+    Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left, tbl.tautCl_eval, ite_true_right,
     unitCl_eval_iff, andNotCl_eval_iff, andEqBoolCl_eval_iff, forall_Ico_imp]
   refine and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
     imp_congr_right fun _ => ?_
@@ -653,7 +646,7 @@ theorem blk2CtrlCl_eval_iff (j t : ℕ) (σ : ℕ → Bool) :
   rw [← Fin.forall_iff (p := fun c : Fin 4 => (tbl.blk2CtrlCl n j t c.val).eval σ = true)]
   simp only [Fin.forall_fin_succ, IsEmpty.forall_iff, Fin.val_zero, Fin.val_succ, Nat.reduceAdd,
     and_true, blk2CtrlCl, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, Bool.false_and,
-    Bool.true_and, ↓reduceIte, eval_ite_iff, unitCl_eval_iff, tbl.tautCl_eval, ite_prop_true,
+    Bool.true_and, ↓reduceIte, eval_ite_iff, unitCl_eval_iff, tbl.tautCl_eval, ite_true_right,
     decide_eq_true_eq, binCl_imp_iff, Bool.not_false]
 
 /-- Bidirectional specification of the 22 per-bit work-head clauses `blk2BitCl`. -/
@@ -668,7 +661,7 @@ theorem blk2BitCl_eval_iff (j t b : ℕ) (hb : b < tbl.m n + 1) (σ : ℕ → Bo
           (vG t 6 j 1 1) (vG t 6 j 1 2) (vG t 6 j 1 0) c).eval σ = true) := by
   rw [forall_lt_iff_Ico]
   simp only [blk2BitCl, hb, ↓reduceIte, beq_iff_eq, eval_ite_iff, forall_Ico_ite_eq,
-    Nat.reduceLT, Nat.reduceAdd, tbl.tautCl_eval, ite_prop_true, unitCl_eval_iff, forall_Ico_imp]
+    Nat.reduceLT, Nat.reduceAdd, tbl.tautCl_eval, ite_true_right, unitCl_eval_iff, forall_Ico_imp]
   refine and_congr_right fun _ => imp_congr_right fun _ => ?_
   simp only [forall_Ico_shift, Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left,
     forall_lt_21_headStepCl_iff]
@@ -685,8 +678,8 @@ theorem blk4BitCl_eval_iff (p b : ℕ) (σ : ℕ → Bool) :
       (b < L → σ (vG (W + p) 8 tbl.k 0 (L + b)) = σ (vG p 3 0 0 b)) := by
   rw [forall_lt_iff_Ico]
   simp only [blk4BitCl, beq_iff_eq, eval_ite_iff, forall_Ico_ite_eq, Nat.reduceLT, Nat.reduceAdd,
-    tbl.tautCl_eval, ite_prop_true, unitCl_eval_iff, forall_Ico_imp]
-  simp only [ite_prop_iff, and_assoc]
+    tbl.tautCl_eval, ite_true_right, unitCl_eval_iff, forall_Ico_imp]
+  simp only [ite_prop_iff_and, and_assoc]
   refine and_congr_right fun _ => and_congr_right fun _ =>
     and_congr_right fun _ => and_congr_right fun _ => imp_congr_right fun _ => ?_
   simp only [forall_Ico_shift, Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left,
@@ -709,7 +702,7 @@ theorem blk4SymCl_eval_iff (p : ℕ) (σ : ℕ → Bool) :
   rw [forall_lt_iff_Ico]
   simp only [blk4SymCl, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, eval_ite_iff,
     forall_Ico_ite_eq, forall_Ico_ite_and_lt, forall_Ico_imp_and_lt, Nat.reduceLT, Nat.reduceAdd,
-    Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left, tbl.tautCl_eval, ite_prop_true,
+    Nat.reduceLeDiff, Nat.reduceSub, Nat.add_sub_cancel_left, tbl.tautCl_eval, ite_true_right,
     unitCl_eval_iff, tbl.eqCl_eval_iff, imp_and, and_assoc]
 
 /-- Bidirectional specification of the 13 comparator-prefix clauses `sortCmpCl`. -/
@@ -760,7 +753,7 @@ theorem adjStepCl_eval_iff (tape L u sub : ℕ) (σ : ℕ → Bool) :
           σ (vG (u + 1) 8 tape Llast (2 * L + 2)) = false)) := by
   simp only [adjStepCl, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, eval_ite_iff,
     forall_Ico_ite_eq, forall_Ico_ite_and_lt, Nat.reduceLT, Nat.reduceAdd, Nat.reduceLeDiff,
-    Nat.reduceSub, Nat.add_sub_cancel_left, tbl.tautCl_eval, ite_prop_true, unitCl_eval_iff,
+    Nat.reduceSub, Nat.add_sub_cancel_left, tbl.tautCl_eval, ite_true_right, unitCl_eval_iff,
     tbl.xnorCl_eval_iff, tbl.andCl_eval_iff, forall_Ico_imp]
   refine and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
     imp_congr_right fun _ => ?_

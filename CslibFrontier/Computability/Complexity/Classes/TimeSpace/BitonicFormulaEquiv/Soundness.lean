@@ -84,11 +84,16 @@ private theorem eval_sort_work_of_blk5a
     {j : ℕ} (hj : j < tbl.k) (stage : ℕ) (hst : stage < mN) (h : ℕ) (hh : h < mN)
     (i : ℕ) (hi : i < 2 ^ mN) (sub : ℕ) (hsub : sub < 2 * mN + 5) (csel : ℕ) (hcs : csel < 24) :
     (tbl.sortCl n j mN stage h i sub csel).eval σ = true := by
-  simpa only [blk5aCl, mod_mul_add, Nat.mul_add_div_of_lt, ite_eq_left, hj, hst, hh, hi, hsub,
-    hcs] using h5a
+  have h1 : j * mN + stage < tbl.k * mN := Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hst
+  have h2 : (j * mN + stage) * mN + h < tbl.k * mN * mN :=
+    Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 hh
+  have h3 : ((j * mN + stage) * mN + h) * 2 ^ mN + i < tbl.k * mN * mN * 2 ^ mN :=
+    Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h2 hi
+  have h4 := Nat.mul_comm (2 * mN + 5) _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h3 hsub
+  simpa only [blk5aCl, Nat.mul_add_mod_of_lt, Nat.mul_add_div_of_lt, ite_eq_left, hj, hst, hh, hi,
+    hsub, hcs] using h5a
     (((((j * mN + stage) * mN + h) * 2 ^ mN + i) * (2 * mN + 5) + sub) * 24 + csel)
-    (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul
-      (mul_add_lt_mul hj hst) hh) hi) hsub) hcs)
+    (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h4 hcs)
 
 private theorem eval_sort_in_of_blk5b
     (h5b : ∀ idx < tbl.blk5bSize n, (tbl.blk5bCl n idx).eval σ = true)
@@ -96,26 +101,32 @@ private theorem eval_sort_in_of_blk5b
     (i : ℕ) (hi : i < 2 ^ (mN + 1)) (sub : ℕ) (hsub : sub < 2 * (mN + 1) + 5)
     (csel : ℕ) (hcs : csel < 24) :
     (tbl.sortCl n tbl.k (mN + 1) stage h i sub csel).eval σ = true := by
-  simpa only [blk5bCl, mod_mul_add, Nat.mul_add_div_of_lt, hst, hh, hi, hsub, hcs] using h5b
-    ((((stage * (mN + 1) + h) * 2 ^ (mN + 1) + i) * (2 * (mN + 1) + 5) + sub) * 24 + csel)
-    (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul hst hh) hi) hsub) hcs)
+  have h1 := Nat.mul_comm (mN + 1) stage ▸ Nat.mul_add_lt_mul_of_lt_of_lt hst hh
+  have h2 := Nat.mul_comm (2 ^ (mN + 1)) _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 hi
+  have h3 := Nat.mul_comm (2 * (mN + 1) + 5) _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h2 hsub
+  simpa only [blk5bCl, Nat.mul_add_mod_of_lt, Nat.mul_add_div_of_lt, hst, hh, hi, hsub, hcs] using
+    h5b ((((stage * (mN + 1) + h) * 2 ^ (mN + 1) + i) * (2 * (mN + 1) + 5) + sub) * 24 + csel)
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h3 hcs)
 
 private theorem eval_adj_work_of_blk6a
     (h6a : ∀ idx < tbl.blk6aSize n, (tbl.blk6aCl n idx).eval σ = true)
     {j : ℕ} (hj : j < tbl.k) (u : ℕ) (hu : u < 2 ^ mN) (sub : ℕ) (hsub : sub < mN + 1)
     (csel : ℕ) (hcs : csel < 16) :
     (tbl.adjCl n j mN u sub csel).eval σ = true := by
-  simpa only [blk6aCl, mod_mul_add, Nat.mul_add_div_of_lt, ite_eq_left, hj, hu, hsub, hcs] using
-    h6a (((j * 2 ^ mN + u) * (mN + 1) + sub) * 16 + csel)
-      (mul_add_lt_mul (mul_add_lt_mul (mul_add_lt_mul hj hu) hsub) hcs)
+  have h1 := Nat.mul_comm (2 ^ mN) j ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj hu
+  have h2 := Nat.mul_comm (mN + 1) _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 hsub
+  simpa only [blk6aCl, Nat.mul_add_mod_of_lt, Nat.mul_add_div_of_lt, ite_eq_left, hj, hu, hsub,
+    hcs] using h6a (((j * 2 ^ mN + u) * (mN + 1) + sub) * 16 + csel)
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h2 hcs)
 
 private theorem eval_adj_in_of_blk6b
     (h6b : ∀ idx < tbl.blk6bSize n, (tbl.blk6bCl n idx).eval σ = true)
     (u : ℕ) (hu : u < 2 ^ (mN + 1)) (sub : ℕ) (hsub : sub < mN + 2) (csel : ℕ) (hcs : csel < 16) :
     (tbl.adjCl n tbl.k (mN + 1) u sub csel).eval σ = true := by
-  simpa only [blk6bCl, mod_mul_add, Nat.mul_add_div_of_lt, ite_eq_left, hu, hsub, hcs] using
-    h6b ((u * (mN + 1 + 1) + sub) * 16 + csel)
-      (mul_add_lt_mul (mul_add_lt_mul hu hsub) hcs)
+  have h1 := Nat.mul_comm (mN + 1 + 1) u ▸ Nat.mul_add_lt_mul_of_lt_of_lt hu hsub
+  simpa only [blk6bCl, Nat.mul_add_mod_of_lt, Nat.mul_add_div_of_lt, ite_eq_left, hu, hsub,
+    hcs] using h6b ((u * (mN + 1 + 1) + sub) * 16 + csel)
+      (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 hcs)
 
 end Extract
 
@@ -149,12 +160,20 @@ private theorem forbid_decide {tbl : LinTable} {n : ℕ} {σ : ℕ → Bool} {c 
     | false, h =>
       absurd (by simpa only [hc, Bool.not_false, Bool.and_self, ↓reduceIte] using h) hfalse)
 
-private theorem jt_div_mod {W S : ℕ} {j t r : ℕ} (ht : t < W) (hr : r < S) :
+private theorem tr_div_mod {W S : ℕ} {t r : ℕ} (ht : t < W) (hr : r < S) :
+    t * S + r < W * S ∧ (t * S + r) / S = t ∧ (t * S + r) % S = r := by
+  rw [Nat.mul_add_div_of_lt _ hr, Nat.mul_add_mod_of_lt hr]
+  exact ⟨Nat.mul_comm S t ▸ Nat.mul_add_lt_mul_of_lt_of_lt ht hr, rfl, rfl⟩
+
+private theorem jt_div_mod {K W S : ℕ} {j t r : ℕ} (hj : j < K) (ht : t < W) (hr : r < S) :
+    ((j * W + t) * S + r) < K * W * S ∧
     ((j * W + t) * S + r) / S / W = j ∧
     ((j * W + t) * S + r) / S % W = t ∧
     ((j * W + t) * S + r) % S = r := by
-  rw [Nat.mul_add_div_of_lt _ hr, mod_mul_add hr, Nat.mul_add_div_of_lt _ ht, mod_mul_add ht]
-  exact ⟨rfl, rfl, rfl⟩
+  have h1 : j * W + t < K * W := Nat.mul_comm W j ▸ Nat.mul_add_lt_mul_of_lt_of_lt hj ht
+  rw [Nat.mul_add_div_of_lt _ hr, Nat.mul_add_mod_of_lt hr,
+    Nat.mul_add_div_of_lt _ ht, Nat.mul_add_mod_of_lt ht]
+  exact ⟨Nat.mul_comm S _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt h1 hr, rfl, rfl, rfl⟩
 
 section Soundness
 
@@ -185,12 +204,13 @@ private theorem blk0_sound (σ : ℕ → Bool)
     change ctx.N * (ctx.N + 16) + 6 = _
     ring
   have hstep (t : Fin (2 ^ mC)) (r : ℕ) (hr : r < ctx.tbl.blk0PerStep) := by
-    simpa only [blk0Cl, ofNTM_numTr, Nat.mul_add_div_of_lt _ hr, mod_mul_add hr,
-      ite_eq_left t.isLt] using hblk0 (t.val * ctx.tbl.blk0PerStep + r) (mul_add_lt_mul t.isLt hr)
+    have ⟨hlt, h1, h2⟩ := tr_div_mod t.isLt hr
+    simpa only [blk0Cl, ofNTM_numTr, h1, h2, ite_eq_left t.isLt] using
+      hblk0 (t.val * ctx.tbl.blk0PerStep + r) hlt
   choose trIdx htr using fun t : Fin (2 ^ mC) =>
     ((ctx.tbl.oneHotCl_eval_iff nC t.val 0 1 ctx.N ctx.one_le_N σ).1 fun idx hidx csel hcsel => by
       simpa only [ite_eq_left (show idx * 5 + csel < 5 * ctx.N by omega),
-        Nat.mul_add_div_of_lt _ hcsel, mod_mul_add hcsel] using
+        Nat.mul_add_div_of_lt _ hcsel, Nat.mul_add_mod_of_lt hcsel] using
         hstep t (idx * 5 + csel) (by omega)).imp fun _ h => h.1
   choose outV hout hout0 houtL using fun t : Fin (2 ^ mC) =>
     (blk0OutVCl_eval_iff ctx.tbl nC t.val σ).1 fun c hc => by
@@ -217,22 +237,22 @@ private theorem blk0_sound (σ : ℕ → Bool)
   · intro t ht
     let tF : Fin (2 ^ mC) := ⟨t, Nat.lt_of_succ_lt ht⟩
     let t1 : Fin (2 ^ mC) := ⟨t + 1, ht⟩
-    have hNN := mul_add_lt_mul (trIdx tF).isLt (trIdx t1).isLt
+    have hNN := (tr_div_mod (trIdx tF).isLt (trIdx t1).isLt).1
     have hcl := hstep tF (7 * ctx.N + ((trIdx tF).val * ctx.N + (trIdx t1).val)) (by omega)
     extract_branch hcl
     rw [Nat.add_sub_cancel_left, Nat.mul_add_div_of_lt _ (trIdx t1).isLt,
-      mod_mul_add (trIdx t1).isLt] at hcl
+      Nat.mul_add_mod_of_lt (trIdx t1).isLt] at hcl
     exact forbid_decide hcl (ctx.stepStateOk_getD (trIdx tF).isLt (trIdx t1).isLt)
       (decide_eq_true ht) fun h => ((binCl_eval_iff ..).1 h).elim (htr_f tF) (htr_f t1)
   · intro t ht
     let tF : Fin (2 ^ mC) := ⟨t, Nat.lt_of_succ_lt ht⟩
     let t1 : Fin (2 ^ mC) := ⟨t + 1, ht⟩
-    have h3N := mul_add_lt_mul (mul_add_lt_mul (outV tF).isLt (trIdx tF).isLt) (outV t1).isLt
+    have h3N := (jt_div_mod (outV tF).isLt (trIdx tF).isLt (outV t1).isLt).1
     have hcl := hstep tF (7 * ctx.N + ctx.N * ctx.N + 6 +
       (((outV tF).val * ctx.N + (trIdx tF).val) * 3 + (outV t1).val)) (by omega)
     extract_branch hcl
-    rw [Nat.add_sub_cancel_left, mod_mul_add (outV t1).isLt,
-      Nat.mul_add_div_of_lt _ (outV t1).isLt, mod_mul_add (trIdx tF).isLt,
+    rw [Nat.add_sub_cancel_left, Nat.mul_add_mod_of_lt (outV t1).isLt,
+      Nat.mul_add_div_of_lt _ (outV t1).isLt, Nat.mul_add_mod_of_lt (trIdx tF).isLt,
       Nat.mul_add_div_of_lt _ (trIdx tF).isLt] at hcl
     exact forbid_decide hcl (ctx.outStepOk_getD (outV tF).isLt (trIdx tF).isLt (outV t1).isLt)
       ((Bool.and_eq_true _ _).mpr ⟨decide_eq_true ht, decide_eq_true (outV tF).isLt⟩)
@@ -298,15 +318,15 @@ private theorem blk1_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → Fin ctx
             (ctx.e.symm (trIdx ⟨t, Nat.lt_of_succ_lt ht⟩)).action.inputTape := by
   have hper : ctx.tbl.blk1PerStep nC = 5 * ctx.N + 28 * (mC + 1) + 24 := rfl
   have hstep (t : Fin (2 ^ mC)) (r : ℕ) (hr : r < ctx.tbl.blk1PerStep nC) := by
-    simpa only [blk1Cl, ofNTM_numTr, Nat.mul_add_div_of_lt _ hr, mod_mul_add hr,
-      ite_eq_left t.isLt] using
-      hblk1 (t.val * ctx.tbl.blk1PerStep nC + r) (mul_add_lt_mul t.isLt hr)
+    have ⟨hlt, h1, h2⟩ := tr_div_mod t.isLt hr
+    simpa only [blk1Cl, ofNTM_numTr, h1, h2, ite_eq_left t.isLt] using
+      hblk1 (t.val * ctx.tbl.blk1PerStep nC + r) hlt
   have hdir (t : Fin (2 ^ mC)) (d : ℕ) (hd : d < 3) :
       σ (vC t.val 4 0 0 d) =
         decide (signCode (ctx.e.symm (trIdx t)).action.inputTape = d) := by
     have ha := (trIdx t).isLt
     have hcl := hstep t ((trIdx t).val * 3 + d) (by omega)
-    rw [ite_eq_left (by omega), Nat.mul_add_div_of_lt _ hd, mod_mul_add hd] at hcl
+    rw [ite_eq_left (by omega), Nat.mul_add_div_of_lt _ hd, Nat.mul_add_mod_of_lt hd] at hcl
     exact (eq_of_binCl_tr_eval hcl (htr t _ ha)).trans
       (by simpa only [Fin.eta] using ctx.inDirOk_getD ha hd)
   have hinSym (t : Fin (2 ^ mC)) :
@@ -326,7 +346,7 @@ private theorem blk1_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → Fin ctx
       (ctx.tbl.blk1BitCl (nC) t.val b c).eval σ = true := by
     have h := hstep t (5 * ctx.N + 24 + (b * 28 + c)) (by omega)
     extract_branch h
-    rwa [Nat.add_sub_cancel_left, Nat.mul_add_div_of_lt _ hc, mod_mul_add hc] at h
+    rwa [Nat.add_sub_cancel_left, Nat.mul_add_div_of_lt _ hc, Nat.mul_add_mod_of_lt hc] at h
   let inPosNat (t : ℕ) : ℕ := Nat.ofBits fun b : Fin (mC + 1) => σ (vC t 3 0 0 b)
   have hinit0 : inPosNat 0 = 1 :=
     ofBits_eq_of_testBit (Nat.one_lt_two_pow (Nat.succ_ne_zero (mC))) fun ⟨b, hb⟩ => by
@@ -368,24 +388,23 @@ private theorem blk2_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → Fin ctx
   intro workPos
   have hper : ctx.tbl.blk2PerStep nC = 3 * ctx.N + 22 * (mC + 1) + 4 := rfl
   have hstep (j : Fin k) (t : Fin (2 ^ mC)) (r : ℕ) (hr : r < ctx.tbl.blk2PerStep (nC)) := by
-    have ⟨h1, h2, h3⟩ := jt_div_mod (j := j.val) t.isLt hr
+    have ⟨hlt, h1, h2, h3⟩ := jt_div_mod j.isLt t.isLt hr
     simpa only [blk2Cl, ofNTM_numTr, ofNTM_k, h1, h2, h3, j.isLt, t.isLt, decide_true,
       Bool.and_self, ↓reduceIte] using
-      hblk2 ((j.val * 2 ^ mC + t.val) * ctx.tbl.blk2PerStep (nC) + r)
-        (mul_add_lt_mul (mul_add_lt_mul j.isLt t.isLt) hr)
+      hblk2 ((j.val * 2 ^ mC + t.val) * ctx.tbl.blk2PerStep (nC) + r) hlt
   have hwkDir (j : Fin k) (t : Fin (2 ^ mC)) (d : ℕ) (hd : d < 3) :
       σ (vC t.val 6 j.val 1 d) =
         decide (signCode ((ctx.e.symm (trIdx t)).action.workTapes j).2 = d) := by
     have ha := (trIdx t).isLt
     have hcl := hstep j t ((trIdx t).val * 3 + d) (by omega)
-    rw [ite_eq_left (by omega), Nat.mul_add_div_of_lt _ hd, mod_mul_add hd] at hcl
+    rw [ite_eq_left (by omega), Nat.mul_add_div_of_lt _ hd, Nat.mul_add_mod_of_lt hd] at hcl
     exact (eq_of_binCl_tr_eval hcl (htr t _ ha)).trans
       (by simpa only [Fin.eta] using ctx.wkDirOk_getD j.isLt ha hd)
   have hbit_spec (j : Fin k) (t : Fin (2 ^ mC)) (b : ℕ) (hb : b < mC + 1) :=
     (blk2BitCl_eval_iff ctx.tbl (nC) j.val t.val b hb σ).1 fun c hc => by
       have h := hstep j t (3 * ctx.N + 4 + (b * 22 + c)) (by omega)
       rwa [ite_eq_right (by omega), ite_eq_right (by omega), Nat.add_sub_cancel_left,
-        Nat.mul_add_div_of_lt _ hc, mod_mul_add hc] at h
+        Nat.mul_add_div_of_lt _ hc, Nat.mul_add_mod_of_lt hc] at h
   constructor
   · intro j
     refine ofBits_eq_of_testBit (k := mC + 1)
@@ -429,16 +448,15 @@ private theorem blk3_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → Fin ctx
        t, (ctx.e.symm (trIdx t)).workSyms j, (ctx.e.symm (trIdx t)).writtenSym j⟩ := by
   have hper : ctx.tbl.blk3PerStep (nC) = 3 * (mC + 1) + 4 * ctx.N := rfl
   have hstep (r : ℕ) (hr : r < ctx.tbl.blk3PerStep (nC)) := by
-    have ⟨h1, h2, h3⟩ := jt_div_mod (j := j.val) t.isLt hr
+    have ⟨hlt, h1, h2, h3⟩ := jt_div_mod j.isLt t.isLt hr
     simpa only [blk3Cl, ofNTM_numTr, ofNTM_k, h1, h2, h3, j.isLt, t.isLt, decide_true,
       Bool.and_self, ↓reduceIte] using
-      hblk3 ((j.val * 2 ^ mC + t.val) * ctx.tbl.blk3PerStep (nC) + r)
-        (mul_add_lt_mul (mul_add_lt_mul j.isLt t.isLt) hr)
+      hblk3 ((j.val * 2 ^ mC + t.val) * ctx.tbl.blk3PerStep (nC) + r) hlt
   have ha := (trIdx t).isLt
   have hsym (c : ℕ) (hc : c < 4) := by
     have hcl := hstep (3 * (mC + 1) + ((trIdx t).val * 4 + c)) (by omega)
     rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, Nat.mul_add_div_of_lt _ hc,
-      mod_mul_add hc] at hcl
+      Nat.mul_add_mod_of_lt hc] at hcl
     exact hcl
   have hr0 := (eq_of_binCl_tr_eval
     (by simpa only [beq_self_eq_true, ↓reduceIte] using hsym 0 (by omega)) (htr t _ ha)).trans
@@ -464,12 +482,12 @@ private theorem blk3_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → Fin ctx
     ((congrArg₂ decodeOptBoolBits hw0 hw1).trans (decodeOptBoolBits_optBoolBits _))
   · have hcl := hstep (b * 3 + (1 + o)) (by omega)
     rwa [ite_eq_left (by omega), Nat.mul_add_div_of_lt _ (by omega : 1 + o < 3),
-      mod_mul_add (by omega : 1 + o < 3),
+      Nat.mul_add_mod_of_lt (by omega : 1 + o < 3),
       ite_eq_right (by simp [beq_eq_false_iff_ne.2 (show 1 + o ≠ 0 by omega)]),
       Nat.add_sub_cancel_left] at hcl
   · have hcl := hstep (b * 3 + 0) (by omega)
     rw [ite_eq_left (by omega), Nat.mul_add_div_of_lt _ (by omega : 0 < 3),
-      mod_mul_add (by omega : 0 < 3)] at hcl
+      Nat.mul_add_mod_of_lt (by omega : 0 < 3)] at hcl
     simpa only [beq_self_eq_true, hb, ↓reduceIte, unitCl_eval_iff] using hcl
 
 private theorem blk4_inRead_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → Fin ctx.N)
@@ -491,12 +509,13 @@ private theorem blk4_inRead_sound (σ : ℕ → Bool) (trIdx : Fin (2 ^ mC) → 
   have hp1 : 2 ^ (mC + 1) = 2 ^ mC * 2 := pow_succ 2 mC
   have hp2 : 2 ^ (mC + 2) = 2 ^ (mC + 1) * 2 := pow_succ 2 (mC + 1)
   have hstep (p : Fin (2 ^ mC)) (r : ℕ) (hr : r < ctx.tbl.blk4PerStep nC) := by
-    simpa only [blk4Cl, Nat.mul_add_div_of_lt _ hr, mod_mul_add hr, ite_eq_left p.isLt] using
-      hblk4 (p.val * ctx.tbl.blk4PerStep nC + r) (mul_add_lt_mul p.isLt hr)
+    have ⟨hlt, h1, h2⟩ := tr_div_mod p.isLt hr
+    simpa only [blk4Cl, h1, h2, ite_eq_left p.isLt] using
+      hblk4 (p.val * ctx.tbl.blk4PerStep nC + r) hlt
   have hbit (p : Fin (2 ^ mC)) (b : ℕ) (hb : b < mC + 2) :=
     (blk4BitCl_eval_iff ctx.tbl nC p.val b σ).1 fun c hc => by
       simpa only [ite_eq_left (by omega : b * 5 + c < 5 * (mC + 2)), Nat.mul_add_div_of_lt _ hc,
-        mod_mul_add hc] using hstep p (b * 5 + c) (by omega)
+        Nat.mul_add_mod_of_lt hc] using hstep p (b * 5 + c) (by omega)
   have hsym (p : Fin (2 ^ mC)) :=
     (blk4SymCl_eval_iff ctx.tbl nC p.val σ).1 fun c hc => by
       simpa only [ite_eq_right (by omega : ¬5 * (mC + 2) + c < 5 * (mC + 2)),

@@ -82,8 +82,7 @@ private theorem xorBitonicLayer_congr {α κ : Type*} [LinearOrder κ] (key : α
   subst hdir hb
   rfl
 
-/-- XORing with `2 ^ h` preserves `< 2 ^ L` for `h < L`. -/
-theorem xor_two_pow_lt {L h i : ℕ} (hh : h < L) (hi : i < 2 ^ L) :
+private theorem xor_two_pow_lt {L h i : ℕ} (hh : h < L) (hi : i < 2 ^ L) :
     i ^^^ 2 ^ h < 2 ^ L := by
   simpa only [Nat.shiftLeft_eq, one_mul] using xor_pow_two_lt hi hh
 
@@ -160,7 +159,9 @@ private theorem ofBits_recBit_key {L : ℕ} (r : TapeRec L) :
     Nat.ofBits (fun b : Fin (2 * L + 1) => recBit r b) = tapeRecKey r := by
   have hpow : 2 ^ (2 * L + 1) = 2 ^ (L + 1) * 2 ^ L := by
     rw [← pow_add, show L + 1 + L = 2 * L + 1 by omega]
-  refine ofBits_eq_of_testBit (hpow ▸ mul_add_lt_mul r.pos.isLt r.time.isLt) fun ⟨b, hb⟩ => ?_
+  refine ofBits_eq_of_testBit (by
+    simpa only [tapeRecKey, hpow, Nat.mul_comm (2 ^ L) r.pos.val] using
+      Nat.mul_add_lt_mul_of_lt_of_lt r.pos.isLt r.time.isLt) fun ⟨b, hb⟩ => ?_
   dsimp only [recBit, tapeRecKey]
   rw [Nat.mul_comm r.pos.val (2 ^ L), Nat.testBit_two_pow_mul_add r.pos.val r.time.isLt b]
   split_ifs <;> rfl
@@ -425,7 +426,8 @@ theorem adjCl_sound (htape : tape < tbl.rTape)
         let lh := (bitonicLayerParams L)[lay]'(hℓ.trans_eq (length_bitonicLayerParams L).symm)
         let h := lh.1 - lh.2
         if hh : h < L then
-          let p : Fin (2 ^ L) := ⟨wire ^^^ 2 ^ h, xor_two_pow_lt hh hi⟩
+          let p : Fin (2 ^ L) :=
+            ⟨wire ^^^ 2 ^ h, ((Nat.shiftLeft_eq 1 h).trans (one_mul _)) ▸ xor_pow_two_lt hi hh⟩
           let A := recBit (layers ⟨lay, Nat.lt_succ_of_le hℓ.le⟩ p)
           let B := recBit (layers ⟨lay, Nat.lt_succ_of_le hℓ.le⟩ ⟨wire, hi⟩)
           let asc : Bool := (lh.1 + 1 == L) || !wire.testBit (lh.1 + 1)
