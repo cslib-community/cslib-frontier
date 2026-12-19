@@ -448,8 +448,6 @@ structure GMWRealInv {n k : ℕ}
   /-- Recorded OT outputs are `none` at or above `gateDone`. -/
   gateOTOut_ge : ∀ g' : Fin C_circ.size, s.1.ctrl.gateDone ≤ g'.val → s.1.gateOTOut g' = none
 
-scoped grind_pattern GMWRealInv.gateDone_le => GMWRealInv C_circ s
-
 /-- Under `GMWRealInv`, once `inputsShared = true`, `s.1` agrees with an all-submitted `SFEState`
 whose ideal circuit evaluation equals `circuitFunctionality 2 n k C_circ x`. -/
 theorem gmwRealInv_inputsShared_eval {n k : ℕ}

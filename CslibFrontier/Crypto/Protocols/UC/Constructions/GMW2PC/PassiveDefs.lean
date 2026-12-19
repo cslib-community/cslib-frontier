@@ -181,10 +181,7 @@ def GMWPassiveSimState.extractView {n k gCount : ℕ}
       peerOutShare := s.peerOut1 }
 
 attribute [gmw_simps]
-  GMWControl.inputsShared GMWControl.canStepGate GMWControl.canFinishMul GMWControl.canDeliver
-  GMWState.wireShare0 GMWState.wireShare1 GMWState.extractView
-  GMWPassiveSimState.inputsShared GMWPassiveSimState.canStepGate
-  GMWPassiveSimState.canFinishMul GMWPassiveSimState.canDeliver
+  GMWControl.inputsShared GMWState.wireShare0 GMWState.wireShare1 GMWState.extractView
   GMWPassiveSimState.wireShare0 GMWPassiveSimState.wireShare1 GMWPassiveSimState.extractView
 
 /-- Pure status-only transition of an `OTBackdoor` command on `OTStatus`. -/

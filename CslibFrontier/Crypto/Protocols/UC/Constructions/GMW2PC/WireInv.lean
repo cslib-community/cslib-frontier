@@ -69,8 +69,6 @@ structure GMWState.WireInv {n k : ℕ}
     xor ((s.gateShare0 g).getD false) ((s.gateShare1 g).getD false) =
       C_circ.program.eval Boolean.interpretation (BitString.blocksEquiv.symm x) g
 
-scoped grind_pattern GMWState.WireInv.gateDone_le => s.WireInv C_circ x
-
 /-- Wire-sharing invariant implies `xor (s.wireShare0 w) (s.wireShare1 w)` equals the circuit
 trace at every wire `w` below `s.ctrl.gateDone`. -/
 theorem GMWState.WireInv.wireShare_xor_eq {n k : ℕ}

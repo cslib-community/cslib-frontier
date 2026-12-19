@@ -124,8 +124,8 @@ Both parties maintain XOR-additive wire shares `(a₀, a₁)` with `a₀ ⊕ a�
 
 public meta section
 
-/-- Domain `simp` set for two-party GMW protocol guards, wire shares, simulator state projections,
-and single-step reductions in `Cslib.Crypto.Protocols.UC.GMW2PC`. -/
+/-- Domain `simp` set for `GMWControl.inputsShared` and `GMWState` / `GMWPassiveSimState`
+wire-share and view projections in `Cslib.Crypto.Protocols.UC.GMW2PC`. -/
 register_simp_attr gmw_simps
 
 end
@@ -408,7 +408,6 @@ delivery takes precedence over later aborts. -/
     none
 
 /-- Once party `i`'s output is delivered, `partyOutput` returns its reconstructed output. -/
-@[scoped grind =]
 theorem partyOutput_of_delivered {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
     (s : GMWState n C_circ.size) {i : Fin 2} (h : s.ctrl.delivered i = true) :
@@ -416,7 +415,6 @@ theorem partyOutput_of_delivered {n k : ℕ}
   simp [GMWState.partyOutput, h]
 
 /-- Before party `i`'s output is delivered, `partyOutput` returns `some .aborted` iff aborted. -/
-@[scoped grind =]
 theorem partyOutput_of_not_delivered {n k : ℕ}
     (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
     (s : GMWState n C_circ.size) {i : Fin 2} (h : s.ctrl.delivered i = false) :

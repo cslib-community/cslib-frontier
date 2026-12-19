@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Active-OT-Corruption Integrity Break for `gmwFotProtocol`
@@ -514,10 +515,6 @@ private theorem bind_active_step_pure {κ : ℕ} {q : (Fin 2 × SFEInput (BitStr
       (Machine.closeEval ((activeAndMachine κ).runFrom (cont r) s')).bind f :=
   (bind_active_step hstep).trans (PMF.pure_bind _ _)
 
-private theorem pmf_bind_const_of {α β : Type} (p : PMF α) (f : α → PMF β) (c : PMF β)
-    (h : ∀ a, f a = c) : p.bind f = c :=
-  (Probability.PMF.bind_congr_on_support _ _ _ fun a _ => h a).trans (PMF.bind_const _ _)
-
 private theorem bind_active_step_sample_const {κ : ℕ} {α : Type}
     {q : (Fin 2 × SFEInput (BitString 1)) ⊕ ActiveNetQ} {s : (activeAndMachine κ).State}
     {p : PMF α} {r : α → activeSpec q} {s' : α → (activeAndMachine κ).State}
@@ -530,7 +527,7 @@ private theorem bind_active_step_sample_const {κ : ℕ} {α : Type}
     (Machine.closeEval ((activeAndMachine κ).runFrom
         (ProbOracleComp.query q >>= cont) s)).bind f = c :=
   (bind_active_step hstep).trans <| (PMF.bind_bind _ _ _).trans <|
-    pmf_bind_const_of p _ c fun a => (PMF.pure_bind _ _).trans (hcont a)
+    Tactic.UniformRelabel.bind_const_of_eq p _ c fun a => (PMF.pure_bind _ _).trans (hcont a)
 
 private theorem activeAndMachine_init (κ : ℕ) :
     (activeAndMachine κ).init.eval =
@@ -592,8 +589,8 @@ private theorem eval_exec_gmwFot_maliciousAndEnv (κ : ℕ) (z : List Bool) :
     bind_active_step_sample_const
       (closeEval_active_shareInput_and κ _ ot0 1 rfl rfl rfl) fun m₁ =>
     (bind_active_step (closeEval_active_prepMulGate_and κ m₀ m₁)).trans <|
-      (PMF.bind_bind _ _ _).trans <| pmf_bind_const_of _ _ _ fun r =>
-      (PMF.bind_bind _ _ _).trans <| pmf_bind_const_of _ _ _ fun sc =>
+      (PMF.bind_bind _ _ _).trans <| Tactic.UniformRelabel.bind_const_of_eq _ _ _ fun r =>
+      (PMF.bind_bind _ _ _).trans <| Tactic.UniformRelabel.bind_const_of_eq _ _ _ fun sc =>
       (PMF.pure_bind _ _).trans ?_
   let sP := andStatePrep m₀ m₁ r sc
   let ot2 := andOTPrep κ m₀ m₁
