@@ -3082,9 +3082,9 @@ private theorem support_runWith_layerExecWith_honest {I : Type} (circuit : I →
   have h2k : 2 * kIn = kIn + kIn := Nat.two_mul kIn
   obtain ⟨hsc_ok, hsc_len, hsc_claim, hst⟩ := support_runWith_sumcheck_iterate_honest
     (C.summand i W z) prover (st (i + 1) stL.point) ⟨[], stL.value, stL.ok⟩ hok rfl hclaim0
-    (fun ch hch => honest.sumcheckRequest ch (by omega))
-    (fun ch hch => honest.sumcheckChallenge ch (by omega))
-    (2 * kIn) (by omega) mid hsc
+    (fun ch hch => honest.sumcheckRequest ch (by simpa only [Nat.two_mul] using hch))
+    (fun ch hch => honest.sumcheckChallenge ch (by simpa only [Nat.two_mul] using hch))
+    (2 * kIn) h2k.le mid hsc
   rw [hst] at hout
   rw [h2k] at hsc_claim
   exact support_runWith_lineStep_honest circuit check inst cw prover hcheck st hi stL hrem mid.1
