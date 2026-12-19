@@ -38,12 +38,13 @@ not verified).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.mem_mixSchedule_dhEE_iff`,
-  `mem_mixSchedule_dhES_iff`, `mem_mixSchedule_dhSE_iff`, `mem_mixSchedule_psk_iff`: exact
-  equivalences between token presence and key-mixing schedule membership.
-* `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.splitAtFirst_eq_some`: splitting a mixing
-  schedule at the first occurrence of any present `MixEvent` into `prefix ++ [ev] ++ suffix` with
-  `ev ∉ prefix`.
+* `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.HandshakePattern.mem_mixSchedule_dhEE_iff`,
+  `HandshakePattern.mem_mixSchedule_dhES_iff`, `HandshakePattern.mem_mixSchedule_dhSE_iff`,
+  `HandshakePattern.mem_mixSchedule_psk_iff`: exact equivalences between token presence and
+  key-mixing schedule membership.
+* `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.exists_splitAtFirst_of_mem`, `splitAtFirst_spec`:
+  splitting a mixing schedule at the first occurrence of any present `MixEvent` into
+  `prefix ++ [ev] ++ suffix` with `ev ∉ prefix`.
 * `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.validHandshake_canonical`: kernel-checked
   validity of `XX`, `IK`, `NK`, `IKpsk2`, and `IKNoEE`.
 * `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.securityProfile_XX`, `securityProfile_IK`,
