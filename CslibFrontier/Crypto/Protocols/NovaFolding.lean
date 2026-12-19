@@ -1080,6 +1080,20 @@ section BindingSoundness
 
 variable {q m l n : ℕ} [Fact q.Prime]
 
+/-- A nontrivial `gW`-only discrete-log relation (`rel.aW ≠ 0`, `rel.aE = 0`) contradicts
+perfect `gW`-binding of `vecPedersen ck.gW ck.h`. -/
+private theorem false_of_gW_binding_dlRelation {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
+    (ck : NovaCommitmentKey q G m n) (rel : DLRelation q m n)
+    (hgW : ∀ (v₁ v₂ : Fin n → ZMod q) (r₁ r₂ : ZMod q),
+      vecPedersen ck.gW ck.h v₁ r₁ = vecPedersen ck.gW ck.h v₂ r₂ → v₁ = v₂)
+    (hrel : IsNontrivialDLRelation ck rel) (haW : rel.aW ≠ 0) (haE : rel.aE = 0) : False := by
+  have hcomm : vecPedersen ck.gW ck.h rel.aW rel.b =
+      vecPedersen ck.gW ck.h (0 : Fin n → ZMod q) (0 : ZMod q) := by
+    have h0 := hrel.sum_eq_zero
+    rw [haE] at h0
+    simpa only [vecPedersen, Pi.zero_apply, zero_smul, Finset.sum_const_zero, add_zero] using h0
+  exact haW (hgW rel.aW 0 rel.b 0 hcomm)
+
 /-- **Information-Theoretic 3-Special Soundness Cardinality Bound**: information-theoretic
 perfectly-binding-key step (not computational soundness in prime-order Pedersen groups, where
 `vecPedersen ck.gW ck.h` admits discrete-log collisions whenever `n ≥ 1` with `ck.h ≠ 0` — i.e.,
@@ -1119,12 +1133,7 @@ theorem nova_fold_accepting_card_le_two_of_gW_binding {G : Type*} [AddCommGroup 
   | inr rel =>
     rw [hres] at hext
     rcases hext with ⟨hrel, haW, haE⟩
-    have hcomm : vecPedersen ck.gW ck.h rel.aW rel.b =
-        vecPedersen ck.gW ck.h (0 : Fin n → ZMod q) (0 : ZMod q) := by
-      have h0 := hrel.sum_eq_zero
-      rw [haE] at h0
-      simpa [vecPedersen] using h0
-    exact haW (hgW rel.aW 0 rel.b 0 hcomm)
+    exact false_of_gW_binding_dlRelation ck rel hgW hrel haW haE
   | inl out =>
     rcases out with ⟨W₁, W₂, _, _⟩
     rw [hres] at hext
@@ -1225,12 +1234,7 @@ theorem novaFoldingScheme_specialSoundness_of_gW_binding [Fact q.Prime]
   | inr rel =>
     rw [hres] at hext
     rcases hext with ⟨hrel, haW, haE⟩
-    have hcomm : vecPedersen ck.gW ck.h rel.aW rel.b =
-        vecPedersen ck.gW ck.h (0 : Fin n → ZMod q) (0 : ZMod q) := by
-      have h0 := hrel.sum_eq_zero
-      rw [haE] at h0
-      simpa only [vecPedersen, Pi.zero_apply, zero_smul, Finset.sum_const_zero, add_zero] using h0
-    exact False.elim (haW (hgW rel.aW 0 rel.b 0 hcomm))
+    exact False.elim (false_of_gW_binding_dlRelation ck rel hgW hrel haW haE)
 
 /-- **Nova folding soundness `≤ 2 / q` in `ℝ≥0` under perfectly `gW`-binding keys**:
 information-theoretic perfectly-binding-key step (not computational soundness in prime-order

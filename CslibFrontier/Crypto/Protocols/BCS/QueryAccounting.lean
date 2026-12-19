@@ -37,15 +37,14 @@ Chapter 25, Construction 25.1.1, printed pp. 274–275 / PDF pp. 290–291).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.BCS.PublicCoinIOP.roundQueryCount_le_queryComplexity`,
-  `Cslib.Crypto.Protocols.BCS.PublicCoinIOP.sum_roundQueryCount_eq_queryComplexity`: per-round
-  counts partition total query complexity across all `r` rounds.
+* `Cslib.Crypto.Protocols.BCS.PublicCoinIOP.sum_roundQueryCount_eq_queryComplexity`: per-round
+  query counts partition total query complexity across all `r` rounds.
 * `Cslib.Crypto.Protocols.BCS.PublicCoinIOP.HasRoundQueryBound.hasQueryBound`,
   `Cslib.Crypto.Protocols.BCS.PublicCoinIOP.HasQueryBound.hasRoundQueryBound`: conversions between
   per-round and total query bounds.
-* `Cslib.Crypto.Protocols.BCS.PublicCoinIOP.isCostBounded_bcsMTCost_bcsVerifyROM_of_hasQueryBound`,
-  `PublicCoinIOP.isCostBounded_bcsMTCost_bcsVerifyROM_of_hasRoundQueryBound`: direct Merkle hash
-  query-cost bounds for `bcsVerifyROM` from `HasQueryBound` and `HasRoundQueryBound`.
+* `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM_of_hasQueryBound`,
+  `Cslib.Crypto.Protocols.BCS.isCostBounded_bcsMTCost_bcsVerifyROM_of_hasRoundQueryBound`: direct
+  Merkle hash query-cost bounds for `bcsVerifyROM` from `HasQueryBound` and `HasRoundQueryBound`.
 
 ## References
 
@@ -143,7 +142,13 @@ theorem HasQueryBound.hasRoundQueryBound {iop : PublicCoinIOP r d Stmt Wit Sym C
     iop.HasRoundQueryBound (fun _ => Q) :=
   fun x chals j => (iop.roundQueryCount_le_queryComplexity x chals j).trans (hQ x chals)
 
+end PublicCoinIOP
+
 /-! ### Merkle hash query-cost bounds for `bcsVerifyROM` -/
+
+section MerkleVerifyBounds
+
+variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 
 /-- A total query bound `HasQueryBound Q` bounds `bcsVerifyROM` by `Q * (d + 1)` Merkle hash
 queries for every statement `x` and proof `prf`. -/
@@ -161,7 +166,7 @@ theorem isCostBounded_bcsMTCost_bcsVerifyROM_of_hasRoundQueryBound
     IsCostBounded bcsMTCost (bcsVerifyROM iop encSym x prf) ((∑ j : Fin r, q j) * (d + 1)) :=
   isCostBounded_bcsMTCost_bcsVerifyROM_of_hasQueryBound hq.hasQueryBound encSym x prf
 
-end PublicCoinIOP
+end MerkleVerifyBounds
 
 -- Defensive arithmetically nontrivial (`< 1`) non-vacuity check directly on canonical
 -- `BCS.PublicCoinIOP`, `stateRestorationSoundness_of_roundByRound`, and
@@ -219,7 +224,7 @@ private example :
     refine isCostBounded_bcsMTCost_bcsSoundnessProg iop encSym {true} (t_MT := 0) (q_V := 1)
       (.pure _ 0) fun x prf _ => ?_
     simpa only [Fin.sum_univ_one, Matrix.cons_val_zero, zero_add, mul_one] using
-      PublicCoinIOP.isCostBounded_bcsMTCost_bcsVerifyROM_of_hasRoundQueryBound hrb encSym x prf
+      isCostBounded_bcsMTCost_bcsVerifyROM_of_hasRoundQueryBound hrb encSym x prf
   have hrom := bcsROMSoundness_of_stateRestoration hsr hdec 0 8 (t_FS := 0) (Q_MT := 1)
     (.pure _ 0) hMT
   rw [Fintype.card_fin] at hrom

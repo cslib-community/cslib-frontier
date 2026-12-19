@@ -43,8 +43,9 @@ locator not verified):
   error `≤ 1 / |F|` in `ℝ≥0` over any finite field `F`.
 * `Cslib.Crypto.Protocols.FRI.rsLinearFoldingScheme_accumFold_invariant`: iterated `N`-step batch
   folding preserves membership in `Cslib.Code.reedSolomon α k`.
-* `Cslib.Crypto.Protocols.FRI.fold2_eq_rsLinearFoldingScheme_foldInstance`: exact connection to the
-  2-to-1 FRI coset folding operator `Cslib.Crypto.Protocols.FRI.fold2`.
+* `Cslib.Crypto.Protocols.FRI.mem_reedSolomon_of_fold2_mem_reedSolomon`: two-point soundness
+  converse to `FRI.fold2_mem_reedSolomon`, lifting two folded codewords via
+  `rsLinearFoldingScheme_twoSpecialSoundness` back to the unfolded Reed–Solomon coset.
 
 ## References
 
@@ -183,15 +184,45 @@ theorem rsLinearFoldingScheme_accumFold_invariant (α : ι → F) (k : ℕ)
     (rsLinearFoldingScheme_complete α k) acc steps hacc hsteps
   exact ⟨(rsLinearFoldingScheme_exists_rel_iff_mem_reedSolomon α k _).mp ⟨_, hrel⟩, hver⟩
 
-/-- **Bridge to 2-to-1 FRI coset folding**: `FRI.fold2 g ω f z` is literally
-`(rsLinearFoldingScheme (cosetPoint (g ^ 2) (ω ^ 2) N) k).foldInstance` applied to
-`(fold2Even f, fold2Odd g ω f)` at challenge `z`. -/
-theorem fold2_eq_rsLinearFoldingScheme_foldInstance (g ω : F) {N k : ℕ}
-    (f : Fin (2 * N) → F) (z : F) :
-    fold2 g ω f z =
-      (rsLinearFoldingScheme (cosetPoint (g ^ 2) (ω ^ 2) N) k).foldInstance
-        (fold2Even f) (fold2Odd g ω f) () z :=
-  rfl
+/-- **2-to-1 FRI coset folding two-point soundness**: converse to `FRI.fold2_mem_reedSolomon`.
+If `FRI.fold2 g ω f` lands in `reedSolomon (cosetPoint (g ^ 2) (ω ^ 2) N) k` at two distinct
+challenges `z₀ ≠ z₁`, then `rsLinearFoldingScheme_twoSpecialSoundness` extracts degree-`< k`
+witnesses for `fold2Even f` and `fold2Odd g ω f`, reconstructing
+`f ∈ reedSolomon (cosetPoint g ω (2 * N)) (2 * k)`. -/
+theorem mem_reedSolomon_of_fold2_mem_reedSolomon {g ω : F} {N k : ℕ}
+    (hg : g ≠ 0) (h2 : (2 : F) ≠ 0) (hN : 0 < N) (hω : IsPrimitiveRoot ω (2 * N))
+    {f : Fin (2 * N) → F} {z₀ z₁ : F} (hne : z₀ ≠ z₁)
+    (hz₀ : fold2 g ω f z₀ ∈ reedSolomon (cosetPoint (g ^ 2) (ω ^ 2) N) k)
+    (hz₁ : fold2 g ω f z₁ ∈ reedSolomon (cosetPoint (g ^ 2) (ω ^ 2) N) k) :
+    f ∈ reedSolomon (cosetPoint g ω (2 * N)) (2 * k) := by
+  obtain ⟨q₀, hq₀⟩ := (rsLinearFoldingScheme_exists_rel_iff_mem_reedSolomon _ k _).mpr hz₀
+  obtain ⟨q₁, hq₁⟩ := (rsLinearFoldingScheme_exists_rel_iff_mem_reedSolomon _ k _).mpr hz₁
+  let resps : Fin 2 → ZK.FoldedPair (Fin N → F) F[X] :=
+    ![⟨fold2 g ω f z₀, q₀⟩, ⟨fold2 g ω f z₁, q₁⟩]
+  let ext := rsLinearExtract (fold2Even f) (fold2Odd g ω f) () ![z₀, z₁] resps
+  have ⟨⟨hd₀, he₀⟩, ⟨hd₁, he₁⟩⟩ :=
+    rsLinearFoldingScheme_twoSpecialSoundness (cosetPoint (g ^ 2) (ω ^ 2) N) k
+      (fold2Even f) (fold2Odd g ω f) () ![z₀, z₁] resps
+      (fun i j hij => by
+        fin_cases i <;> fin_cases j <;>
+          first | rfl | exact absurd hij hne | exact absurd hij.symm hne)
+      (Fin.forall_fin_two.mpr ⟨⟨rfl, hq₀⟩, ⟨rfl, hq₁⟩⟩)
+  refine mem_reedSolomon.mpr ⟨reconstructPoly 2 ![ext.left, ext.right],
+    degree_reconstructPoly_lt two_pos (Fin.forall_fin_two.mpr ⟨hd₀, hd₁⟩), funext fun i => ?_⟩
+  let j : Fin N := ⟨i.val % N, Nat.mod_lt i.val hN⟩
+  let t : Fin 2 := ⟨i.val / N, (Nat.div_lt_iff_lt_mul hN).mpr i.isLt⟩
+  have hi : fiberIdx j t = i := Fin.ext <| by
+    simp only [fiberIdx, j, t]
+    rw [mul_comm (i.val / N), add_comm, Nat.div_add_mod]
+  have h0 : foldComp g ω f 0 j = fold2Even f j :=
+    congrFun (fold2Even_eq_foldComp (g := g) (ω := ω) f).symm j
+  have h1 : foldComp g ω f 1 j = fold2Odd g ω f j :=
+    congrFun (fold2Odd_eq_foldComp hN hω f).symm j
+  rw [← hi, ← reconstruct_foldComp hg (by simpa only [Nat.cast_ofNat] using h2) hN hω f j t,
+    eval_reconstructPoly]
+  simp only [Fin.sum_univ_two, Fin.val_zero, Fin.val_one, Matrix.cons_val_zero, Matrix.cons_val_one,
+    cosetPoint_pow_eq g ω hN hω, fiberIdx, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt j.isLt,
+    Fin.eta, ext, he₀, he₁, h0, h1]
 
 end RSLinearFolding
 

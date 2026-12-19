@@ -93,7 +93,7 @@ theorem ligeroPublicCoinIOP_queryComplexity (α : Fin n → F) (hnd : n ≤ 2 ^ 
 
 /-- **Concrete BCS Merkle verification cost for `ligeroPublicCoinIOP`**: `bcsVerifyROM` makes at
 most `(t + 1) * (d + 1)` Merkle hash queries for every statement `x` and proof `prf`, directly via
-`PublicCoinIOP.isCostBounded_bcsMTCost_bcsVerifyROM_of_hasRoundQueryBound`. -/
+`isCostBounded_bcsMTCost_bcsVerifyROM_of_hasRoundQueryBound`. -/
 theorem ligeroPublicCoinIOP_bcsVerifyROM_cost (α : Fin n → F) (hnd : n ≤ 2 ^ d)
     (masks : LigeroBlinding F n rRep := zeroBlinding F n rRep)
     (encSym : LigeroOracleSym F m n rRep → List Bool)
@@ -105,7 +105,7 @@ theorem ligeroPublicCoinIOP_bcsVerifyROM_cost (α : Fin n → F) (hnd : n ≤ 2 
       ((t + 1) * (d + 1)) := by
   simpa only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
     Matrix.cons_val_fin_one] using
-    PublicCoinIOP.isCostBounded_bcsMTCost_bcsVerifyROM_of_hasRoundQueryBound
+    isCostBounded_bcsMTCost_bcsVerifyROM_of_hasRoundQueryBound
       (ligeroPublicCoinIOP_hasRoundQueryBound (m := m) (nLin := nLin) (nQuad := nQuad) (w := w)
         (k := k) (rRep := rRep) (t := t) α hnd masks) encSym x prf
 
