@@ -24,14 +24,16 @@ register_result "hypercube-edge-slicing-wang-zhang" where
     Cslib.BitString.EdgeSlicing.slicing_bound
   ]
   review := .externalAgentReviewed
-  reviewNote := "Outside-authoring-fleet agent source check (reviewer-codex-edemaine-17837-source, \
-    requested by edemaine on PR #17837, 2026-12-19; not human review, no rebuild or full proof \
-    review) against arXiv:2612.20555v1: Theorem 1.1, inequality (2), §1.1, p. 2, and its \
-    specialization in §2.4, p. 7; the Lean statement, the locator and the n = 0 case match. \
-    Earlier, an author-commissioned agent check in a separate context (Claude Code, 2026-12-18, \
-    paper and public statements only) found the statement faithful. The source is an \
-    unrefereed preprint whose main result and proofs the authors state were produced by AI \
-    models and verified by the human author (§3, p. 7)."
+  reviewNote := "Outside-authoring-fleet agent source check by \
+    reviewer-codex-edemaine-17837-source, requested by edemaine on 2026-12-19: \
+    https://github.com/cslib-community/cslib-frontier/pull/17837#pullrequestreview-6421108000 \
+    (not human review, no rebuild or full proof review). It compared the statement with \
+    arXiv:2612.20555v1, Theorem 1.1, inequality (2), §1.1, p. 2, and its specialization in \
+    §2.4, p. 7; the Lean statement, the locator and the n = 0 case match. Earlier, an \
+    author-commissioned agent check in a separate context (Claude Code, 2026-12-18, paper and \
+    public statements only) found the statement faithful. The source is an unrefereed preprint \
+    whose main result and proofs the authors state were produced by AI models and verified by \
+    the human author (§3, p. 7)."
   scope := "For real offsets b : Fin m → ℝ and coefficients a : Fin m → Fin n → ℝ such that the \
     affine forms L_j(x) = b_j + Σ_k a_jk · signVal (x k) slice every edge of the cube strictly \
     (for every x and every coordinate i some j has L_j(x) · L_j(update x i (!x i)) < 0), proves \
