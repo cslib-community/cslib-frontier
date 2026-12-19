@@ -14,9 +14,7 @@ public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Probability.BitString.AffineHash.Word
 
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
-import CslibFrontier.Computability.Complexity.Classes.PH.Oracle
 import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
@@ -301,13 +299,6 @@ private def extractStepProgram (q₀ : CaiOracleQuery) (pref : List Bool) :
 private def extractBitsProgram (q₀ : CaiOracleQuery) : WordQueryComp Unit (List Bool) :=
   OracleComp.iterate q₀.targetLen (extractStepProgram q₀) []
 
-private theorem interpret_query_ite {γ : Type} (p : Prop) [Decidable p]
-    (t e : WordQueryComp Unit γ) :
-    OracleComp.interpret ProbOracleComp.query (if p then t else e) =
-      if p then OracleComp.interpret ProbOracleComp.query t
-      else OracleComp.interpret ProbOracleComp.query e := by
-  split_ifs <;> rfl
-
 private theorem isOraclePPTOn_caiQueryBit :
     IsOraclePPTOn encBits encBool
       (fun w => OracleComp.interpret ProbOracleComp.query (queryBit w)) :=
@@ -453,7 +444,8 @@ private theorem isOraclePPTOn_caiTrialStepProgram :
         OracleComp.interpret ProbOracleComp.query (caiTrialStepProgram pair.1 pair.2)) := by
   have _ := isOraclePPTOn_caiQueryBit
   have _ := isOraclePPTOn_extractBitsProgram.1
-  simp only [caiTrialStepProgram, OracleComp.interpret_bind, interpret_query_ite,
+  simp only [caiTrialStepProgram, OracleComp.interpret_bind,
+    apply_ite (OracleComp.interpret ProbOracleComp.query),
     OracleComp.interpret_map, OracleComp.interpret_pure]
   realize_ppt [trialSeedQuery, trialSeed, BitString.listBlock]
 
@@ -625,8 +617,8 @@ private theorem isOraclePPTOn_caiRoundStepProgram :
   have _ := isOraclePPTOn_caiQueryBit
   have _ := isOraclePPTOn_extractBitsProgram.1
   have _ := isOraclePPTOn_buildTrialListProgram.1
-  simp only [caiRoundStepProgram, interpret_query_ite, OracleComp.interpret_bind,
-    OracleComp.interpret_map, OracleComp.interpret_pure]
+  simp only [caiRoundStepProgram, apply_ite (OracleComp.interpret ProbOracleComp.query),
+    OracleComp.interpret_bind, OracleComp.interpret_map, OracleComp.interpret_pure]
   realize_ppt [caiQueryY, caiQueryZ, caiRoundTrialInput, BitString.listBlock]
 
 private theorem isOraclePPTOn_caiRoundLoop :
@@ -716,7 +708,8 @@ private theorem isOraclePPTOn_caiProgram (enc : α ↪ List Bool) (p q : Polynom
   have _ : ComputableInPolyTime (caiRoundInputOf enc p q) (encProd enc encBits)
       encCaiRoundInput := by
     realize_ppt [caiRoundInputOf, caiTrials, caiStride]
-  simp only [caiProgram, OracleComp.interpret_bind, interpret_query_ite,
+  simp only [caiProgram, OracleComp.interpret_bind,
+    apply_ite (OracleComp.interpret ProbOracleComp.query),
     OracleComp.interpret_map, OracleComp.interpret_pure]
   realize_ppt [caiQueryY]
 
