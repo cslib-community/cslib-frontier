@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.Basic
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -413,7 +414,7 @@ theorem twoPassReceivers_eq_mcReceivers {b : A → ℝ} (hb : ∀ i, 0 ≤ b i) 
         simp only [nodeContrib, hflt, sub_sub_sub_cancel_left]
         split_ifs with hR' hR <;> first
           | linarith [M.edgeCost_nonneg v]
-          | exact absurd (let ⟨j, hj, hvj⟩ := hR'; ⟨j, (Finset.mem_filter.mp hj).1, hvj⟩) hR
+          | exact False.elim (hR'.elim fun j ⟨hj, hvj⟩ => hR ⟨j, (Finset.mem_filter.mp hj).1, hvj⟩)
     rw [Finset.sum_sub_distrib, hin, sub_zero, localNetWelfare]
     linarith
   have hloc_le := (M.localNetWelfare_le_subtreeSurplus_and_upMsg hb w R).1
@@ -431,9 +432,8 @@ private theorem maxNetWelfareWithout_eq_update_zero (b : A → ℝ) (i : A) :
   set R := M.mcReceivers b'
   by_cases hiR : i ∈ R
   · refine le_trans ?_ (M.netWelfare_le_maxNetWelfareWithout (Finset.notMem_erase i R))
-    have hsum : ∑ j ∈ R, b' j = ∑ j ∈ R.erase i, b j := by
-      simp only [b', Finset.sum_update_of_mem hiR, zero_add, Finset.sdiff_singleton_eq_erase]
-    simp only [M.netWelfare_apply]
+    simp only [M.netWelfare_apply, b', Finset.sum_update_of_mem hiR, zero_add,
+      Finset.sdiff_singleton_eq_erase]
     linarith [M.toCostSharingGame_mono (Finset.erase_subset i R)]
   · exact (hnw_eq R hiR) ▸ M.netWelfare_le_maxNetWelfareWithout hiR
 
@@ -443,17 +443,14 @@ private theorem upMsg_update_zero_of_not_isAncestor (b : A → ℝ) (i : A) (u :
   refine M.bottomUp_ind
     (fun v => ¬ M.tree.IsAncestor v (M.loc i) → M.upMsg b' v = M.upMsg b v)
     (fun v ih hnot_anc => ?_) u
-  have hres : (∑ j : A with M.loc j = v, max (b' j) 0) =
-      ∑ j : A with M.loc j = v, max (b j) 0 :=
-    Finset.sum_congr rfl fun j hj => by
-      have hji : j ≠ i := fun h =>
-        hnot_anc ((h ▸ (Finset.mem_filter.mp hj).2) ▸ M.tree.isAncestor_refl _)
-      simp [b', Function.update_of_ne hji]
   have hch : ∑ c ∈ M.tree.children v, M.upMsg b' c = ∑ c ∈ M.tree.children v, M.upMsg b c :=
     Finset.sum_congr rfl fun c hc => ih c hc fun hci =>
       hnot_anc ((M.isAncestor_of_mem_children hc).trans hci)
   rw [upMsg, upMsg, subtreeSurplus, subtreeSurplus,
-    M.nodeWelfare_eq b' v, M.nodeWelfare_eq b v, hres, hch]
+    M.nodeWelfare_eq b' v, M.nodeWelfare_eq b v, hch,
+    Finset.sum_apply_update_of_notMem (s := Finset.univ.filter fun j : A => M.loc j = v)
+      (fun h => hnot_anc ((Finset.mem_filter.mp h).2 ▸ M.tree.isAncestor_refl _))
+      (fun _ x => max x 0) b 0]
 
 private theorem max_zero_sub_eq (s δ : ℝ) : max 0 (s - δ) = s - min δ s := by
   rw [min_comm, ← max_sub_sub_left, sub_self]
@@ -469,11 +466,8 @@ private theorem nodeWelfare_update_zero_anc {b : A → ℝ} (hb : ∀ j, 0 ≤ b
     have hch : ∑ c ∈ M.tree.children (M.loc i), M.upMsg b' c =
         ∑ c ∈ M.tree.children (M.loc i), M.upMsg b c :=
       Finset.sum_congr rfl fun c hc => M.upMsg_update_zero_of_not_isAncestor b i c (by grind)
-    have hsum_b' : (∑ j : A with M.loc j = M.loc i, max (b' j) 0) =
-        (∑ j : A with M.loc j = M.loc i, max (b j) 0) - b i := by
-      rw [Finset.sum_apply_update_eq_add_sub_of_mem (by simp) (fun _ x => max x 0) b 0,
-        max_self, zero_sub, ← sub_eq_add_neg, max_eq_left (hb i)]
-    rw [hch, hsum_b']
+    rw [hch, Finset.sum_apply_update_eq_add_sub_of_mem (by simp) (fun _ x => max x 0) b 0,
+      max_self, zero_sub, ← sub_eq_add_neg, max_eq_left (hb i)]
     ring
   | succ k ih =>
     set w := M.tree.parent^[k] (M.loc i)
@@ -488,20 +482,18 @@ private theorem nodeWelfare_update_zero_anc {b : A → ℝ} (hb : ∀ j, 0 ≤ b
       rw [upMsg, M.subtreeSurplus_eq, ih (by omega), sub_right_comm, ← M.subtreeSurplus_eq,
         max_zero_sub_eq, upMsg, max_eq_right hsw_nn]
     rw [Function.iterate_succ_apply', M.nodeWelfare_eq b' (M.tree.parent w),
-      M.nodeWelfare_eq b (M.tree.parent w)]
-    have hres : (∑ j : A with M.loc j = M.tree.parent w, max (b' j) 0) =
-        ∑ j : A with M.loc j = M.tree.parent w, max (b j) 0 :=
-      Finset.sum_congr rfl fun j hj => by
-        simp [b', Function.update_of_ne (show j ≠ i from fun h => by
-          have := (Finset.mem_filter.mp hj).2
-          grind)]
+      M.nodeWelfare_eq b (M.tree.parent w),
+      Finset.sum_apply_update_of_notMem
+        (s := Finset.univ.filter fun j : A => M.loc j = M.tree.parent w)
+        (fun h => absurd (Finset.mem_filter.mp h).2 (by grind))
+        (fun _ x => max x 0) b 0]
     have hch_other : ∑ c ∈ (M.tree.children (M.tree.parent w)).erase w, M.upMsg b' c =
         ∑ c ∈ (M.tree.children (M.tree.parent w)).erase w, M.upMsg b c :=
       Finset.sum_congr rfl fun c hc => M.upMsg_update_zero_of_not_isAncestor b i c fun hci =>
         Finset.disjoint_left.mp (M.tree.pairwiseDisjoint_children_subtreeNodes _
           (Finset.mem_erase.mp hc).2 hw_child (Finset.mem_erase.mp hc).1)
           (M.tree.mem_subtreeNodes.mpr hci) (M.tree.mem_subtreeNodes.mpr hwi)
-    rw [hres, ← Finset.sum_erase_add _ (M.upMsg b') hw_child,
+    rw [← Finset.sum_erase_add _ (M.upMsg b') hw_child,
       ← Finset.sum_erase_add _ (M.upMsg b) hw_child, hch_other, hup_w]
     change _ = _ - min (M.pathDrop b i (M.loc i) k) (M.subtreeSurplus b w)
     ring
@@ -516,8 +508,8 @@ theorem twoPassPayment_eq_mcMechanism_payment {b : A → ℝ} (hb : ∀ j, 0 ≤
   · have hi_mc : i ∈ M.mcReceivers b := hserv ▸ M.mem_twoPassReceivers.mpr hact
     have hb' : ∀ j, 0 ≤ Function.update b i 0 j := fun j => by
       by_cases h : j = i <;> simp [h, hb j]
-    have hroot_nw := M.nodeWelfare_update_zero_anc hb hact (M.tree.depth (M.loc i)) le_rfl
-    rw [M.tree.parent_iter_depth] at hroot_nw
+    have hroot_nw :=
+      M.tree.parent_iter_depth (M.loc i) ▸ M.nodeWelfare_update_zero_anc hb hact _ le_rfl
     rw [M.mcMechanism_payment_of_mem hi_mc, M.maxNetWelfareWithout_eq_update_zero b i,
       ← M.nodeWelfare_root_eq_maxNetWelfare hb', M.netWelfare_mcReceivers,
       ← M.nodeWelfare_root_eq_maxNetWelfare hb, hroot_nw, ← M.topDownThreshold_min_eq_pathDrop]

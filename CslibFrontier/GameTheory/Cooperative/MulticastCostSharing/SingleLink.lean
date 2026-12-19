@@ -271,7 +271,7 @@ private theorem sum_le_harmonic_sub_mul {A : Type*} {b : A → ℝ} {C : ℝ} (s
   | succ m ih =>
     obtain ⟨x, hxT, hbx⟩ := hpeel T (Finset.card_pos.mp (by omega)) Subset.rfl
     have ih_er := ih (T.erase x) (fun U hU hUT => hpeel U hU (hUT.trans (Finset.erase_subset x T)))
-      (by rw [Finset.card_erase_of_mem hxT, hm]; omega)
+      (by simp [Finset.card_erase_of_mem hxT, hm])
     have hh : (harmonic (s + (m + 1)) : ℝ) = (harmonic (s + m) : ℝ) + ((s + m + 1 : ℕ) : ℝ)⁻¹ := by
       rw [show s + (m + 1) = (s + m) + 1 by omega, harmonic_succ]
       push_cast
@@ -362,7 +362,7 @@ private theorem exists_peeling_order {A : Type*} [DecidableEq A] {C : ℝ} {ξ :
         rw [hbb S, ite_eq_left hSne, Finset.sum_const, nsmul_eq_mul,
           mul_div_cancel₀ _ (Nat.cast_pos.mpr hSne.card_pos).ne']
     obtain ⟨seq₀, hinj₀, himg₀, hshare₀⟩ :=
-      ih (S.erase a) (by rw [Finset.card_erase_of_mem haS, hc]; omega)
+      ih (S.erase a) (by simp [Finset.card_erase_of_mem haS, hc])
     let seq : Fin (m + 1) → A := Fin.cons a seq₀
     have hnot : ∀ j : Fin m, seq₀ j ≠ a := fun j h =>
       have hmem : seq₀ j ∈ S.erase a := himg₀ ▸ Finset.mem_image_of_mem seq₀ (Finset.mem_univ j)
@@ -371,7 +371,7 @@ private theorem exists_peeling_order {A : Type*} [DecidableEq A] {C : ℝ} {ξ :
       ext x
       simp only [Finset.mem_image, Finset.mem_univ, true_and, Fin.exists_fin_succ, seq,
         Fin.cons_zero, Fin.cons_succ]
-      rw [show (∃ i : Fin m, seq₀ i = x) ↔ x ∈ S.erase a from by rw [← himg₀]; simp]
+      rw [show (∃ i : Fin m, seq₀ i = x) ↔ x ∈ S.erase a from by simp [← himg₀]]
       simp only [Finset.mem_erase]
       grind
     refine ⟨seq, ?_, himg, Fin.cases ?_ fun t' => ?_⟩
@@ -445,8 +445,8 @@ theorem exists_welfareLoss_gt_harmonic_sub_one
     rw [Fin.sum_univ_eq_sum_range (fun r => C / ((n - r : ℕ) : ℝ)), ← Finset.sum_range_reflect]
     conv_rhs => rw [cast_harmonic, Finset.sum_mul]
     refine Finset.sum_congr rfl fun m hm => ?_
-    rw [show n - (n - 1 - m) = m + 1 by have := Finset.mem_range.mp hm; omega,
-      div_eq_mul_inv, mul_comm]
+    have hm_lt : m < n := Finset.mem_range.mp hm
+    rw [show n - (n - 1 - m) = m + 1 by omega, div_eq_mul_inv, mul_comm]
     push_cast
     rfl
   refine ⟨b, hb_nn, ?_⟩

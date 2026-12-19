@@ -175,8 +175,7 @@ omit [DecidableEq V] in
 theorem IsAncestor.antisymm {T : RootedTree V} {u w : V}
     (huw : T.IsAncestor u w) (hwu : T.IsAncestor w u) : u = w := by
   classical
-  have h := (T.isAncestor_iff_iterate.mp huw).1.symm
-  simpa [show T.depth w - T.depth u = 0 by have := hwu.depth_le; omega] using h
+  simpa [Nat.sub_eq_zero_of_le hwu.depth_le] using (T.isAncestor_iff_iterate.mp huw).1.symm
 
 /-- Two ancestors of the same vertex `w` are comparable by depth along the unique root path. -/
 theorem IsAncestor.of_ancestors_of_depth_le {T : RootedTree V} {u₁ u₂ w : V}
@@ -458,7 +457,9 @@ theorem shapleyScheme_share_eq_shShare (R : Finset A) (i : A) :
     split_ifs
     · congr 2
       rw [Finset.univ_eq_attach, ← Finset.card_map ⟨Subtype.val, Subtype.val_injective⟩]
-      exact congrArg Finset.card (by ext a; simp [and_comm])
+      exact congrArg Finset.card <| by
+        ext a
+        simp [and_comm]
     · rfl
   · simp [shShare, hi]
 

@@ -117,9 +117,9 @@ private def pathSuffixCount (k : ℕ) (z : Cslib.BitString k) (t : Fin k) : ℕ 
 
 private theorem pathSuffixCount_bounds (k : ℕ) (z : Cslib.BitString k) (t : Fin k) :
     1 ≤ pathSuffixCount k z t ∧ pathSuffixCount k z t ≤ k + 1 := by
-  have := Finset.card_le_univ (Finset.univ.filter fun r : Fin k => t ≤ r ∧ z r = true)
-  rw [Fintype.card_fin] at this
-  exact ⟨Nat.le_add_right 1 _, by dsimp only [pathSuffixCount]; omega⟩
+  have hle := Finset.card_le_univ (Finset.univ.filter fun r : Fin k => t ≤ r ∧ z r = true)
+  rw [Fintype.card_fin] at hle
+  exact ⟨Nat.le_add_right 1 _, (Nat.add_comm 1 k).symm ▸ Nat.add_le_add_left hle 1⟩
 
 private theorem pathBottomShare_eq_radix (k : ℕ) (z : Cslib.BitString k) :
     pathBottomShare k z =
@@ -141,7 +141,7 @@ private theorem pathBottomShare_eq_radix (k : ℕ) (z : Cslib.BitString k) :
   refine Finset.sum_congr rfl fun n _ => ?_
   set vn : Fin (k + 2) := n.succ.castSucc
   have hanc_bot : (pathMulticast k).tree.IsAncestor vn ((pathMulticast k).loc (Sum.inr ())) :=
-    (pathRootedTree_isAncestor_iff k vn ⟨k + 1, by omega⟩).mpr (by change n.val + 1 ≤ k + 1; omega)
+    (pathRootedTree_isAncestor_iff k vn ⟨k + 1, by omega⟩).mpr (Nat.add_le_add_right n.isLt.le 1)
   have hedge : (pathMulticast k).edgeCost vn = (L : ℝ) * ((L + 1 : ℝ) ^ n.val) := by
     have hne : ¬ (n.val + 1 = 0 ∨ n.val + 1 = k + 1) := by omega
     simp only [pathMulticast, vn, Fin.val_castSucc, Fin.val_succ, hne, ↓reduceIte,
@@ -205,7 +205,7 @@ theorem pathBottomShare_injective (k : ℕ) : Function.Injective (pathBottomShar
       omega
     · have hem : (Finset.univ.filter fun r : Fin k => t < r ∧ z r = true) = ∅ :=
         Finset.eq_empty_of_forall_notMem fun r hr =>
-          hnext (by have := (Finset.mem_filter.mp hr).2.1; have := r.isLt; omega)
+          hnext (Nat.lt_of_le_of_lt (Finset.mem_filter.mp hr).2.1 r.isLt)
       rw [dite_eq_right hnext, hsplit, hem, Finset.card_empty]
       omega
   funext t
@@ -295,7 +295,9 @@ theorem le_ecomplexityFun_pathMulticast_shServiced {k : ℕ} (hk : 0 < k) :
   have hfool : Cslib.Communication.IsFoolingSet
       (fun x y : Cslib.BitString k => decide (pathBottomShare k x ≤ pathBottomShare k y)) true
       ((Finset.univ : Finset (Cslib.BitString k)).image fun x => (x, x)) :=
-    ⟨fun _ hp => by obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hp; simp,
+    ⟨fun _ hp => by
+       obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hp
+       simp,
      fun _ hp _ hq h₁ h₂ => by
        obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hp
        obtain ⟨x', -, rfl⟩ := Finset.mem_image.mp hq
