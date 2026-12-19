@@ -11,11 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Evaluator
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Machine
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Potential
-public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Simulation.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FrameRecursion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -26,7 +24,7 @@ Provides the shared infrastructure used across the `WordRAMHPV.Simulation.*` sub
 * `Cslib.WordRAM.HPV.HPVCalls` and `hpvCalls_runs`: uniform call-tree accounting lifted to
   `Turing.MultiTapeTM.Runs`.
 * `Cslib.WordRAM.HPV.unitU`, `frameBaseConst`, `stepSlope`, `wRetCap`, `nRootCap`, `wFrameCap`:
-  linear space-cap constants with `scoped grind_pattern` lower bounds and frame/return length caps.
+  linear space-cap constants and frame/return length bounds.
 * `Prop`-valued invariant structures `CPUBounded`, `OptCPUBounded`, `RetBounded`, `RetValid`,
   `AuxPayload`, `FrameBounded`, and `EvalCtx`.
 * CPS simulation combinators `SimRuns`, `SimStep`, `EvalSpec`, `OracleSpec`, `SimStep.bind_eval`,
@@ -40,18 +38,6 @@ namespace Cslib.WordRAM.HPV
 
 open Cslib.WordRAM Turing.MultiTapeTM
 open Turing.MultiTapeTM.ComputableInSpaceWithOutput Turing.MultiTapeTM.CallStack
-
-attribute [hpv_simps]
-  TMCPU.defaultCPU_halted TMCPU.defaultCPU_faulted TMCPU.defaultCPU_pc TMCPU.defaultCPU_regs
-  TMCPU.toCPU_toTM TMCPU.isFaulted_toCPU
-  EvalRet.fail_ok EvalRet.fail_wrote EvalRet.fail_val EvalRet.fail_endCPU
-  ancFree_nil ancFree_cons_c1 ancFree_cons_c2 firstOk_zero allOk_zero allOk_succ oracleHPV_nil
-  HPVRet.fail_ok HPVRet.fail_wrote HPVRet.fail_val HPVRet.fail_endCPU_faulted
-  HPVRet.fail_endCPU_regs HPVRet.fail_toEval
-  HPVRet.toEval_ok HPVRet.toEval_wrote HPVRet.toEval_val HPVRet.toEval_endCPU
-  evalFrame_kind evalFrame_L evalFrame_R evalFrame_targetA evalFrame_budget evalFrame_σL
-  evalFrame_layerActive evalFrame_code evalFrame_mw
-  HPVFrame.toLayer?_of_inactive oracleEnv_nil oracleEnv_cons_oracle frameExtra_of_ne_two
 
 /-! ### Explicit call-tree accounting (`HPVCalls`) and `Runs` lifting -/
 
@@ -112,9 +98,7 @@ theorem length_le_cost_list {φ : Type} (encF : φ ↪ List Bool) (l : List φ) 
     simp only [List.length_cons, cost_cons]
     omega
 
-scoped grind_pattern length_le_cost_list => cost encF l
-
-/-! ### Linear space caps and `grind_pattern` lower bounds -/
+/-! ### Linear space caps and length bounds -/
 
 /-- Elementary word-plus-horizon unit `w + log₂(T_root + 2) + 1`. -/
 @[expose] def unitU (w T_root : ℕ) : ℕ := w + Nat.log2 (T_root + 2) + 1
@@ -145,69 +129,74 @@ scoped grind_pattern length_le_cost_list => cost encF l
 
 /-- `unitU w T_root` is at least `1`. -/
 theorem one_le_unitU (w T_root : ℕ) : 1 ≤ unitU w T_root := by
-  unfold unitU; omega
+  unfold unitU
+  omega
 
 /-- Word width `w` is at most `unitU w T_root`. -/
 theorem le_unitU_left (w T_root : ℕ) : w ≤ unitU w T_root := by
-  unfold unitU; omega
+  unfold unitU
+  omega
 
 /-- `Nat.log2 (T_root + 2) + 1` is at most `unitU w T_root`. -/
 theorem log2_succ_le_unitU (w T_root : ℕ) : Nat.log2 (T_root + 2) + 1 ≤ unitU w T_root := by
-  unfold unitU; omega
+  unfold unitU
+  omega
 
-/-- `pLogConst p` is at least `64`. -/
-theorem le_pLogConst {B : Basis} {r : ℕ} (p : Program B r) : 64 ≤ pLogConst p :=
+private lemma le_pLogConst {B : Basis} {r : ℕ} (p : Program B r) : 64 ≤ pLogConst p :=
   Nat.le_add_left 64 _
 
 /-- `hpvBudgetMax T` is at least `1`. -/
 theorem one_le_hpvBudgetMax (T : ℕ) : 1 ≤ hpvBudgetMax T := by
-  unfold hpvBudgetMax; omega
+  unfold hpvBudgetMax
+  omega
 
-/-- `frameBaseConst p * unitU w T_root` is bounded by `stepSlope p w T_root`. -/
-theorem frameBaseConst_mul_le_stepSlope {B : Basis} {r : ℕ} (p : Program B r) (w T_root : ℕ) :
+private lemma frameBaseConst_mul_le_stepSlope {B : Basis} {r : ℕ} (p : Program B r)
+    (w T_root : ℕ) :
     frameBaseConst p * unitU w T_root ≤ stepSlope p w T_root := by
   unfold stepSlope
   exact Nat.mul_le_mul_right _ (by omega)
 
-/-- `stepSlope p w T_root` is at least `1`. -/
-theorem one_le_stepSlope {B : Basis} {r : ℕ} (p : Program B r) (w T_root : ℕ) :
+private lemma one_le_stepSlope {B : Basis} {r : ℕ} (p : Program B r) (w T_root : ℕ) :
     1 ≤ stepSlope p w T_root :=
   (Nat.le_add_left 1 _).trans
     ((Nat.le_mul_of_pos_right _ (one_le_unitU w T_root)).trans
       (Nat.mul_le_mul_right _ (Nat.le_add_left _ _)))
 
-scoped grind_pattern one_le_unitU => unitU w T_root
-scoped grind_pattern le_unitU_left => unitU w T_root
-scoped grind_pattern log2_succ_le_unitU => unitU w T_root
-scoped grind_pattern le_pLogConst => pLogConst p
-scoped grind_pattern one_le_hpvBudgetMax => hpvBudgetMax T
-scoped grind_pattern frameBaseConst_mul_le_stepSlope => stepSlope p w T_root
-scoped grind_pattern one_le_stepSlope => stepSlope p w T_root
-
-/-- Upper power-of-two bound on `hpvBudgetMax T`. -/
-theorem hpvBudgetMax_lt_pow (T : ℕ) : hpvBudgetMax T < 2 ^ (Nat.log2 (T + 2) + 13) := by
+private lemma hpvBudgetMax_lt_pow (T : ℕ) : hpvBudgetMax T < 2 ^ (Nat.log2 (T + 2) + 13) := by
   have h1 : T / (Nat.log2 T + 1) ≤ T := Nat.div_le_self T _
   have h2 : T + 2 < 2 ^ (Nat.log2 (T + 2) + 1) := Nat.lt_log2_self
-  have h3 : hpvBudgetMax T ≤ 192 * T + 3074 := by unfold hpvBudgetMax; omega
+  have h3 : hpvBudgetMax T ≤ 192 * T + 3074 := by
+    unfold hpvBudgetMax
+    omega
   calc hpvBudgetMax T ≤ 192 * T + 3074 := h3
     _ < 2 ^ 12 * (T + 2) := by omega
     _ < 2 ^ 12 * 2 ^ (Nat.log2 (T + 2) + 1) := (Nat.mul_lt_mul_left (by decide)).mpr h2
-    _ = 2 ^ (Nat.log2 (T + 2) + 13) := by rw [← pow_add]; congr 1; omega
+    _ = 2 ^ (Nat.log2 (T + 2) + 13) := by
+      rw [← pow_add]
+      congr 1
+      omega
 
 private lemma root_stack_lt_pow {B : Basis} {r : ℕ} (p : Program B r) (w T_root : ℕ) :
     stepSlope p w T_root * hpvBudgetMax T_root < 2 ^ (pLogConst p + 2 * unitU w T_root) := by
   set A := 4096 * (r + (encNat (programPCBound p)).length + 10) + 256
-  have hsum : frameBaseConst p + 256 = A + 4096 * pLogConst p := by unfold frameBaseConst A; ring
+  have hsum : frameBaseConst p + 256 = A + 4096 * pLogConst p := by
+    unfold frameBaseConst A
+    ring
   have hpowA : A < 2 ^ (Nat.log2 (A + 1) + 1) := (Nat.lt_succ_self A).trans Nat.lt_log2_self
   have hlog_small : 4096 * (Nat.log2 (A + 1) + 64) < 2 ^ (Nat.log2 (A + 1) + 22) := by
     have h1 : Nat.log2 (A + 1) + 64 < 2 ^ (Nat.log2 (A + 1) + 7) := by
       have h2 := Nat.lt_two_pow_self (n := Nat.log2 (A + 1))
       have h3 : 1 ≤ 2 ^ Nat.log2 (A + 1) := Nat.one_le_two_pow
-      have h4 : 2 ^ (Nat.log2 (A + 1) + 7) = 2 ^ Nat.log2 (A + 1) * 128 := by rw [pow_add]; rfl
+      have h4 : 2 ^ (Nat.log2 (A + 1) + 7) = 2 ^ Nat.log2 (A + 1) * 128 := by
+        rw [pow_add]
+        rfl
       omega
     calc 4096 * (Nat.log2 (A + 1) + 64) = 2 ^ 12 * (Nat.log2 (A + 1) + 64) := rfl
       _ < 2 ^ 12 * 2 ^ (Nat.log2 (A + 1) + 7) := (Nat.mul_lt_mul_left (by decide)).mpr h1
-      _ = 2 ^ (Nat.log2 (A + 1) + 19) := by rw [← pow_add]; congr 1; omega
+      _ = 2 ^ (Nat.log2 (A + 1) + 19) := by
+        rw [← pow_add]
+        congr 1
+        omega
       _ ≤ 2 ^ (Nat.log2 (A + 1) + 22) := Nat.pow_le_pow_right (by decide) (by omega)
   have hcoef : frameBaseConst p + 256 < 2 ^ (pLogConst p - 14) := by
     have h1 : pLogConst p - 14 = Nat.log2 (A + 1) + 50 :=
@@ -219,18 +208,25 @@ private lemma root_stack_lt_pow {B : Basis} {r : ℕ} (p : Program B r) (w T_roo
       (Nat.pow_lt_pow_right (by decide) (by omega : _ < Nat.log2 (A + 1) + 49))
     have hpow_add : 2 ^ (Nat.log2 (A + 1) + 50) =
         2 ^ (Nat.log2 (A + 1) + 49) + 2 ^ (Nat.log2 (A + 1) + 49) := by
-      rw [show Nat.log2 (A + 1) + 50 = (Nat.log2 (A + 1) + 49) + 1 by omega, pow_succ]; omega
+      rw [show Nat.log2 (A + 1) + 50 = (Nat.log2 (A + 1) + 49) + 1 by omega, pow_succ]
+      omega
     omega
+  have hlogT := log2_succ_le_unitU w T_root
   have hB : hpvBudgetMax T_root < 2 ^ (unitU w T_root + 13) :=
-    (hpvBudgetMax_lt_pow T_root).trans (Nat.pow_lt_pow_right (by decide) (by unfold unitU; omega))
+    (hpvBudgetMax_lt_pow T_root).trans (Nat.pow_lt_pow_right (by decide) (by omega))
   have hprod1 : stepSlope p w T_root < 2 ^ (pLogConst p - 14 + unitU w T_root) := by
-    rw [stepSlope, pow_add]; exact Nat.mul_lt_mul'' hcoef Nat.lt_two_pow_self
+    rw [stepSlope, pow_add]
+    exact Nat.mul_lt_mul'' hcoef Nat.lt_two_pow_self
+  have hpL := le_pLogConst p
   calc stepSlope p w T_root * hpvBudgetMax T_root
       < 2 ^ (pLogConst p - 14 + unitU w T_root) * 2 ^ (unitU w T_root + 13) :=
         Nat.mul_lt_mul'' hprod1 hB
-    _ = 2 ^ (pLogConst p - 14 + 2 * unitU w T_root + 13) := by rw [← pow_add]; congr 1; omega
+    _ = 2 ^ (pLogConst p - 14 + 2 * unitU w T_root + 13) := by
+      rw [← pow_add]
+      congr 1
+      omega
     _ ≤ 2 ^ (pLogConst p + 2 * unitU w T_root) :=
-        Nat.pow_le_pow_right (by decide) (by have := le_pLogConst p; omega)
+        Nat.pow_le_pow_right (by decide) (by omega)
 
 private lemma length_encNat_code_le {R w i code T_root : ℕ} (hR : R ≤ T_root)
     (hcode : code ≤ (R * 2 ^ w) ^ i) :
@@ -239,13 +235,17 @@ private lemma length_encNat_code_le {R w i code T_root : ℕ} (hR : R ≤ T_root
     (lt_of_le_of_lt hR (by omega : T_root < T_root + 2)).trans Nat.lt_log2_self
   have hbase : R * 2 ^ w < 2 ^ (unitU w T_root + 1) :=
     (Nat.mul_lt_mul'' hRpow (Nat.pow_lt_pow_right (by decide) (by omega : w < w + 1))).trans_eq
-      (by rw [← pow_add, unitU]; congr 1; omega)
+      (by
+        rw [← pow_add, unitU]
+        congr 1
+        omega)
   have hpow : code < 2 ^ ((i + 1) * (unitU w T_root + 1)) :=
     calc code ≤ (R * 2 ^ w) ^ i := hcode
       _ ≤ (2 ^ (unitU w T_root + 1)) ^ i := Nat.pow_le_pow_left hbase.le i
       _ = 2 ^ (i * (unitU w T_root + 1)) := by rw [← pow_mul, Nat.mul_comm _ i]
       _ < 2 ^ ((i + 1) * (unitU w T_root + 1)) := Nat.pow_lt_pow_right (by decide) (by
-          rw [Nat.add_mul, Nat.one_mul]; exact Nat.lt_add_of_pos_right (Nat.succ_pos _))
+          rw [Nat.add_mul, Nat.one_mul]
+          exact Nat.lt_add_of_pos_right (Nat.succ_pos _))
   exact length_encNat_le_of_lt_two_pow hpow
 
 /-! ### Bundled `Prop`-valued invariant structures -/
@@ -273,20 +273,16 @@ theorem CPUBounded.toOpt {B : Basis} {r w : ℕ} {p : Program B r} {σ : TMCPU}
     (h : CPUBounded p w σ) : OptCPUBounded p w σ :=
   ⟨Or.inr h.validRegs, h.wordsLt, h.regsLen⟩
 
-/-- `TMCPU.defaultCPU` satisfies `OptCPUBounded`. -/
-@[simp, hpv_simps]
-theorem OptCPUBounded.default {B : Basis} {r w : ℕ} {p : Program B r} :
+private lemma OptCPUBounded.default {B : Basis} {r w : ℕ} {p : Program B r} :
     OptCPUBounded p w TMCPU.defaultCPU :=
   ⟨Or.inl rfl, TMCPU.defaultCPU_wordsLt, Nat.zero_le _⟩
 
-/-- `HPVRet.fail.endCPU` satisfies `CPUBounded`. -/
-@[simp, hpv_simps]
-theorem CPUBounded.fail {B : Basis} {r w : ℕ} {p : Program B r} :
+private lemma CPUBounded.fail {B : Basis} {r w : ℕ} {p : Program B r} :
     CPUBounded p w HPVRet.fail.endCPU :=
   ⟨HPVRet.fail_endCPU_validRegs, HPVRet.fail_endCPU_wordsLt, Nat.zero_le _⟩
 
 /-- `(initCPU r).toTM` satisfies `CPUBounded`. -/
-@[simp, hpv_simps]
+@[simp]
 theorem CPUBounded.init {B : Basis} {r w : ℕ} {p : Program B r} :
     CPUBounded p w (initCPU r).toTM :=
   ⟨CPUState.toTM_validRegs _, CPUState.initCPU_wordsLt, by simp [initCPU, CPUState.toTM]⟩
@@ -322,7 +318,7 @@ theorem RetValid.toRetBounded {B : Basis} {r w : ℕ} {p : Program B r} {ret : H
   ⟨h.valLt, h.cpu.toOpt⟩
 
 /-- `HPVRet.fail` satisfies `RetValid`. -/
-@[simp, hpv_simps]
+@[simp]
 theorem RetValid.fail {B : Basis} {r w : ℕ} {p : Program B r} : RetValid p w HPVRet.fail :=
   ⟨Nat.two_pow_pos w, CPUBounded.fail⟩
 
@@ -336,16 +332,6 @@ theorem RetBounded.mkDefault {B : Basis} {r w v : ℕ} {p : Program B r} (hv : v
   | none => True
   | some r0 => RetBounded p w r0
 
-/-- `OptRetBounded` holds trivially for `none`. -/
-@[simp, hpv_simps]
-theorem optRetBounded_none {B : Basis} {r w : ℕ} {p : Program B r} :
-    OptRetBounded p w none := trivial
-
-/-- `OptRetBounded` on `some r0` is `RetBounded p w r0`. -/
-@[simp, hpv_simps]
-theorem optRetBounded_some {B : Basis} {r w : ℕ} {p : Program B r} (r0 : HPVRet) :
-    OptRetBounded p w (some r0) ↔ RetBounded p w r0 := Iff.rfl
-
 /-- Auxiliary loop payload `(av, aux, mw)` carried across `tryC2` / `tryC1` iterations. -/
 structure AuxPayload {B : Basis} {r : ℕ} (p : Program B r) (w : ℕ)
     (av : ℕ) (aux : TMCPU) (mw : WriteInfo) : Prop where
@@ -357,7 +343,7 @@ structure AuxPayload {B : Basis} {r : ℕ} (p : Program B r) (w : ℕ)
   mwLt : mw.WordsLt w
 
 /-- Default auxiliary payload `(0, TMCPU.defaultCPU, WriteInfo.none)`. -/
-@[simp, hpv_simps]
+@[simp]
 theorem AuxPayload.default {B : Basis} {r w : ℕ} {p : Program B r} :
     AuxPayload p w 0 TMCPU.defaultCPU WriteInfo.none :=
   ⟨Nat.two_pow_pos w, OptCPUBounded.default, WriteInfo.none_wordsLt w⟩
@@ -437,8 +423,7 @@ theorem frameBounded_oracleFrame {B : Basis} {r w T_root tau addr skip : ℕ} {p
     (l : List HPVFrame) : Prop :=
   ∀ g ∈ l, FrameBounded p w T_root g
 
-/-- Pushing a bounded frame preserves `StackBounded`. -/
-theorem StackBounded.cons {B : Basis} {r w T_root : ℕ} {p : Program B r} {f : HPVFrame}
+private lemma StackBounded.cons {B : Basis} {r w T_root : ℕ} {p : Program B r} {f : HPVFrame}
     {l : List HPVFrame} (hf : FrameBounded p w T_root f) (hl : StackBounded p w T_root l) :
     StackBounded p w T_root (f :: l) :=
   fun _ hg => (List.mem_cons.mp hg).elim (· ▸ hf) (hl _)
@@ -474,14 +459,16 @@ private lemma frame_scalar_lengths_le {B : Basis} {r w T_root : ℕ} {p : Progra
     (encNat f.auxVal).length ≤ unitU w T_root := by
   have hwU := le_unitU_left w T_root
   have hlogT := log2_succ_le_unitU w T_root
+  have hkind := hf.kindLe
+  have hsp := hf.subPhaseLe
   have hle_T {n : ℕ} (hn : n ≤ T_root) : (encNat n).length ≤ unitU w T_root :=
     (length_encNat_le_of_lt_two_pow ((lt_of_le_of_lt hn (by omega)).trans Nat.lt_log2_self)).trans
       hlogT
-  refine ⟨length_encNat_le_of_lt_two_pow (by have := hf.kindLe; omega : f.kind < 2 ^ 2),
+  refine ⟨length_encNat_le_of_lt_two_pow (by omega : f.kind < 2 ^ 2),
     hle_T hf.leL, hle_T hf.leR, (length_encNat_le_of_lt_two_pow hf.targetALt).trans hwU,
     (length_encNat_le_of_lt_two_pow (lt_of_le_of_lt hf.budgetLe (hpvBudgetMax_lt_pow T_root))).trans
-      (by unfold unitU; omega),
-    length_encNat_le_of_lt_two_pow (by have := hf.subPhaseLe; omega : f.subPhase < 2 ^ 3), ?_,
+      (by omega),
+    length_encNat_le_of_lt_two_pow (by omega : f.subPhase < 2 ^ 3), ?_,
     hle_T hf.jLe, ?_, (length_encNat_le_of_lt_two_pow hf.auxValLt).trans hwU⟩
   · have hi := hf.iLe
     by_cases hk3 : f.kind = 3
@@ -490,18 +477,21 @@ private lemma frame_scalar_lengths_le {B : Basis} {r w T_root : ℕ} {p : Progra
     · rw [ite_eq_right hk3] at hi
       have h1 : T_root < 2 ^ (unitU w T_root + 13) :=
         ((by omega : T_root < T_root + 2).trans Nat.lt_log2_self).trans
-          (Nat.pow_lt_pow_right (by decide) (by unfold unitU; omega))
+          (Nat.pow_lt_pow_right (by decide) (by omega))
       have h2 : hpvBudgetMax T_root < 2 ^ (unitU w T_root + 13) :=
         (hpvBudgetMax_lt_pow T_root).trans
-          (Nat.pow_lt_pow_right (by decide) (by unfold unitU; omega))
-      exact (length_encNat_le_of_lt_two_pow (lt_of_le_of_lt hi (max_lt h1 h2))).trans
-        (by have := le_pLogConst p; omega)
+          (Nat.pow_lt_pow_right (by decide) (by omega))
+      have hpL := le_pLogConst p
+      exact (length_encNat_le_of_lt_two_pow (lt_of_le_of_lt hi (max_lt h1 h2))).trans (by omega)
   · have h1 : T_root < 2 ^ unitU w T_root :=
       ((by omega : T_root < T_root + 2).trans Nat.lt_log2_self).trans_le
         (Nat.pow_le_pow_right (by decide) hlogT)
     have h2 : 2 ^ w ≤ 2 ^ unitU w T_root := Nat.pow_le_pow_right (by decide) hwU
-    exact length_encNat_le_of_lt_two_pow
-      (lt_of_le_of_lt hf.qLe (by rw [pow_succ]; omega))
+    have hq_lt : f.q < 2 ^ (unitU w T_root + 1) := by
+      rw [pow_succ]
+      have hq := hf.qLe
+      omega
+    exact length_encNat_le_of_lt_two_pow hq_lt
 
 private lemma length_encHPVFrame_sum (f : HPVFrame) :
     (encHPVFrame f).length + 1 ≤
@@ -529,8 +519,7 @@ private lemma length_encTMCPU_unitU {B : Basis} {r w T_root : ℕ} {p : Program 
     (length_encTMCPU_le hwl hlen).trans (by gcongr)
   omega
 
-/-- Encoded length bound on any `FrameBounded` frame. -/
-theorem length_encHPVFrame_le {B : Basis} {r w T_root : ℕ} {p : Program B r}
+private lemma length_encHPVFrame_le {B : Basis} {r w T_root : ℕ} {p : Program B r}
     {f : HPVFrame} (hf : FrameBounded p w T_root f) :
     (encHPVFrame f).length + 1 ≤
       frameBaseConst p * unitU w T_root +
@@ -548,7 +537,8 @@ theorem length_encHPVFrame_le {B : Basis} {r w T_root : ℕ} {p : Program B r}
     (length_encWriteInfo_le hf.mwWords).trans (by omega)
   have hfb : frameBaseConst p * U =
       4096 * (r * U) + 4096 * (P * U) + 4096 * (pLogConst p * U) + 40960 * U := by
-    unfold frameBaseConst; ring
+    unfold frameBaseConst
+    ring
   have hsum := length_encHPVFrame_sum f
   have hcode := hf.codeLe
   split_ifs with hc
@@ -571,26 +561,28 @@ private lemma frameExtra_le {w T_root : ℕ} {f : HPVFrame} (hR : f.R ≤ T_root
   unfold frameExtra
   split_ifs with h2
   · have hlogT := log2_succ_le_unitU w T_root
+    have hwU := le_unitU_left w T_root
     have hU := one_le_unitU w T_root
     have e_R : (encNat f.R).length ≤ unitU w T_root :=
       (length_encNat_le_of_lt_two_pow ((lt_of_le_of_lt hR (by omega)).trans Nat.lt_log2_self)).trans
         hlogT
     have e_V : (encNat (2 ^ w)).length ≤ unitU w T_root + 1 := by
-      rw [length_encNat_two_pow]; unfold unitU; omega
+      rw [length_encNat_two_pow]
+      omega
     dsimp only
     exact (Nat.mul_le_mul_left (f.i + 1) (by omega : _ ≤ 5 * unitU w T_root)).trans_eq (by ring)
   · exact le_rfl
 
-/-- Active-frame plus `frameExtra` bit length is bounded by `wFrameCap p w T_root`. -/
-theorem frameCost_cap {B : Basis} {r w T_root : ℕ} {p : Program B r}
+private lemma frameCost_cap {B : Basis} {r w T_root : ℕ} {p : Program B r}
     {f : HPVFrame} (hf : FrameBounded p w T_root f) :
     (encHPVFrame f).length + frameExtra f (w, 2 ^ w) ≤ wFrameCap p w T_root := by
   have hlen := length_encHPVFrame_le hf
   have hex := frameExtra_le (w := w) hf.leR
   unfold wFrameCap
   by_cases h2 : f.kind = 2
-  · have hi1 : f.i + 1 ≤ hpvBudgetMax T_root := by
-      have := (hf.c1Inv h2).2; have := hf.budgetLe; omega
+  · have hci := (hf.c1Inv h2).2
+    have hbl := hf.budgetLe
+    have hi1 : f.i + 1 ≤ hpvBudgetMax T_root := by omega
     have h133 := Nat.mul_le_mul_left 133 (Nat.mul_le_mul_right (unitU w T_root) hi1)
     have h135 : 135 * (hpvBudgetMax T_root + 1) * unitU w T_root =
         135 * (hpvBudgetMax T_root * unitU w T_root) + 135 * unitU w T_root := by ring
@@ -599,12 +591,14 @@ theorem frameCost_cap {B : Basis} {r w T_root : ℕ} {p : Program B r}
     have hcomb5 : 5 * (f.i + 1) * unitU w T_root = 5 * ((f.i + 1) * unitU w T_root) := by ring
     simp only [h2, ↓reduceIte] at hex
     by_cases hsp : 3 ≤ f.subPhase
-    · simp only [h2, hsp, and_self, ↓reduceIte] at hlen; omega
-    · simp only [h2, hsp, and_false, ↓reduceIte] at hlen; omega
-  · simp only [h2, false_and, ↓reduceIte] at hlen hex; omega
+    · simp only [h2, hsp, and_self, ↓reduceIte] at hlen
+      omega
+    · simp only [h2, hsp, and_false, ↓reduceIte] at hlen
+      omega
+  · simp only [h2, false_and, ↓reduceIte] at hlen hex
+    omega
 
-/-- Uniform return-record and `(w, 2 ^ w)` state bit-length cap `wRetCap`. -/
-theorem ret_bounds_le {B : Basis} {r w T_root : ℕ} {p : Program B r} :
+private lemma ret_bounds_le {B : Basis} {r w T_root : ℕ} {p : Program B r} :
     (∀ ret : HPVRet, RetBounded p w ret →
       (encSilentOption encHPVRet (some ret)).length ≤ wRetCap p w T_root) ∧
     (encSilentOption encHPVRet none).length ≤ wRetCap p w T_root ∧
@@ -613,26 +607,26 @@ theorem ret_bounds_le {B : Basis} {r w T_root : ℕ} {p : Program B r} :
   have hwU := le_unitU_left w T_root
   have hW_eq : wRetCap p w T_root = 64 * (r * unitU w T_root) +
       64 * ((encNat (programPCBound p)).length * unitU w T_root) + 640 * unitU w T_root := by
-    unfold wRetCap; ring
+    unfold wRetCap
+    ring
   refine ⟨fun ret hret => ?_, Nat.zero_le _, ?_⟩
   · have e_v := (length_encNat_le_of_lt_two_pow hret.valLt).trans hwU
     have e_cpu := length_encTMCPU_unitU (T_root := T_root) hret.cpu.wordsLt hret.cpu.regsLen
     enc_len [encHPVRet_apply, encHPVRetFields]
   · have e_w := (length_encNat_le_of_lt_two_pow (Nat.lt_two_pow_self (n := w))).trans hwU
     have e_V : (encNat (2 ^ w)).length ≤ unitU w T_root + 1 := by
-      rw [length_encNat_two_pow]; unfold unitU; omega
+      rw [length_encNat_two_pow]
+      omega
     enc_len
 
-/-- Encoded length of a bounded `Option HPVRet` is at most `wRetCap p w T_root`. -/
-theorem ret_enc_le_of_opt {B : Basis} {r w T_root : ℕ} {p : Program B r}
+private lemma ret_enc_le_of_opt {B : Basis} {r w T_root : ℕ} {p : Program B r}
     {o : Option HPVRet} (ho : OptRetBounded p w o) :
     (encSilentOption encHPVRet o).length ≤ wRetCap p w T_root := by
   cases o with
   | none => exact ret_bounds_le.2.1
   | some r0 => exact ret_bounds_le.1 r0 ho
 
-/-- Encoded length of `(w, 2 ^ w)` is at most `wRetCap p w T_root`. -/
-theorem prod_state_le {B : Basis} {r w T_root : ℕ} {p : Program B r} :
+private lemma prod_state_le {B : Basis} {r w T_root : ℕ} {p : Program B r} :
     (encProd encNat encNat (w, 2 ^ w)).length ≤ wRetCap p w T_root :=
   ret_bounds_le.2.2
 
@@ -644,8 +638,7 @@ theorem nonC1_frame_len_le {B : Basis} {r w T_root : ℕ} {p : Program B r}
   rw [ite_eq_right hnc1] at h
   exact h.trans_eq (Nat.add_zero _)
 
-/-- Any bounded frame has encoded length `+ 1 ≤ (frameBaseConst p + 128 * (f.i + 1)) * unitU`. -/
-theorem C1_frame_len_le {B : Basis} {r w T_root : ℕ} {p : Program B r}
+private lemma C1_frame_len_le {B : Basis} {r w T_root : ℕ} {p : Program B r}
     {f : HPVFrame} (hf : FrameBounded p w T_root f) :
     (encHPVFrame f).length + 1 ≤
       frameBaseConst p * unitU w T_root + 128 * (f.i + 1) * unitU w T_root := by
@@ -692,9 +685,14 @@ theorem stepSlope_c1_cost {B : Basis} {r w T_root budget M_c1 : ℕ} {p : Progra
       stepSlope p w T_root * (M_c1 + 2) :=
     calc frameBaseConst p * unitU w T_root + 128 * (M_c1 + 1) * unitU w T_root
         ≤ (frameBaseConst p + 256) * ((M_c1 + 2) * unitU w T_root) := by omega
-      _ = stepSlope p w T_root * (M_c1 + 2) := by unfold stepSlope; ring
+      _ = stepSlope p w T_root * (M_c1 + 2) := by
+        unfold stepSlope
+        ring
   have hmul : stepSlope p w T_root * (budget - 2 - M_c1) + stepSlope p w T_root * (M_c1 + 2) =
-      stepSlope p w T_root * budget := by rw [← Nat.mul_add]; congr 1; omega
+      stepSlope p w T_root * budget := by
+    rw [← Nat.mul_add]
+    congr 1
+    omega
   omega
 
 /-- Two base frames fit in `stepSlope p w T_root * budget` whenever `2 ≤ budget`. -/
@@ -783,15 +781,16 @@ structure EvalCtx {B : Basis} {r : ℕ} (p : Program B r) (w : ℕ) (x : List Bo
 theorem EvalCtx.cost_le {B : Basis} {r w T_root M L R targetA budget : ℕ} {p : Program B r}
     {x : List Bool} {l : List HPVFrame} {σL : TMCPU}
     (h : EvalCtx p w x T_root M l L R targetA budget σL) :
-    cost encHPVFrame l ≤ nRootCap p w T_root := by
-  have := h.pot; omega
+    cost encHPVFrame l ≤ nRootCap p w T_root :=
+  Nat.le_of_add_right_le h.pot
 
 /-- Strengthen or transform the postcondition of `SimRuns`. -/
 theorem SimRuns.mono {B : Basis} {r w T_root : ℕ} {p : Program B r} {x : List Bool}
     {l : List HPVFrame} {c0 : HPVFrame × Option HPVRet} {P Q : HPVRet → Prop}
     (h : SimRuns p w x T_root l c0 P) (hPQ : ∀ res, P res → Q res) :
     SimRuns p w x T_root l c0 Q :=
-  let ⟨res, hc, hp⟩ := h; ⟨res, hc, hPQ res hp⟩
+  let ⟨res, hc, hp⟩ := h
+  ⟨res, hc, hPQ res hp⟩
 
 /-- Complete a `SimRuns` goal by returning `v` in one step. -/
 theorem SimRuns.ret {B : Basis} {r w T_root : ℕ} {p : Program B r} {x : List Bool}
@@ -801,8 +800,7 @@ theorem SimRuns.ret {B : Basis} {r w T_root : ℕ} {p : Program B r} {x : List B
     SimRuns p w x T_root l c0 P :=
   ⟨v, .ret hbody (frameCost_cap hc0.frame) (ret_enc_le_of_opt hc0.ret) prod_state_le (by omega), hv⟩
 
-/-- Complete a `SimRuns` goal via a recursive call `(saved, child)` and continuation. -/
-theorem SimRuns.call {B : Basis} {r w T_root : ℕ} {p : Program B r} {x : List Bool}
+private lemma SimRuns.call {B : Basis} {r w T_root : ℕ} {p : Program B r} {x : List Bool}
     {l : List HPVFrame} {c0 : HPVFrame × Option HPVRet} {saved child : HPVFrame}
     {Q P : HPVRet → Prop} (hc0 : CfgBounded p w T_root c0)
     (hcap : (encHPVFrame saved).length + 1 + cost encHPVFrame l ≤ nRootCap p w T_root)
@@ -812,8 +810,13 @@ theorem SimRuns.call {B : Basis} {r w T_root : ℕ} {p : Program B r} {x : List 
     SimRuns p w x T_root l c0 P := by
   obtain ⟨r1, h1c, hq⟩ := h1
   obtain ⟨res, h2c, hp⟩ := h2 r1 hq
+  have hn1 : (encHPVFrame saved).length + 1 +
+      (nRootCap p w T_root - cost encHPVFrame (saved :: l)) ≤
+      nRootCap p w T_root - cost encHPVFrame l := by
+    rw [cost_cons]
+    omega
   exact ⟨res, .call hbody (frameCost_cap hc0.frame) (ret_enc_le_of_opt hc0.ret) prod_state_le
-    (by omega) h1c h2c (by rw [cost_cons]; omega) le_rfl, hp⟩
+    (by omega) h1c h2c hn1 le_rfl, hp⟩
 
 /-- Apply a `SimStep` hypothesis to a concrete bounded configuration `c0`. -/
 theorem SimStep.apply {B : Basis} {r w T_root : ℕ} {p : Program B r} {x : List Bool}
@@ -859,8 +862,10 @@ theorem SimStep.of_ite {B : Basis} {r w T_root : ℕ} {p : Program B r} {x : Lis
     (ht : cond → SimStep p w x T_root l s₁ P) (hf : ¬ cond → SimStep p w x T_root l s₂ P) :
     SimStep p w x T_root l (if cond then s₁ else s₂) P := by
   by_cases hc : cond
-  · rw [ite_eq_left hc]; exact ht hc
-  · rw [ite_eq_right hc]; exact hf hc
+  · rw [ite_eq_left hc]
+    exact ht hc
+  · rw [ite_eq_right hc]
+    exact hf hc
 
 /-- CPS bind for a recursive `evalFrame` child call via `hEval`. -/
 theorem SimStep.bind_eval {B : Basis} {r w T_root M L' R' a' B' : ℕ} {p : Program B r}
@@ -878,7 +883,8 @@ theorem SimStep.bind_eval {B : Basis} {r w T_root M L' R' a' B' : ℕ} {p : Prog
     SimStep p w x T_root l (.inl (sav, evalFrame L' R' a' B' σ'), (w, 2 ^ w)) P := by
   intro c0 hc0 hbody
   have hcap : (encHPVFrame sav).length + 1 + cost encHPVFrame l ≤ nRootCap p w T_root := by
-    rw [cost_cons] at hPot'; omega
+    rw [cost_cons] at hPot'
+    omega
   exact SimRuns.call hc0 hcap hbody
     (hEval _ hM' (sav :: l) L' R' a' B' σ' le_rfl hL' hR' ha' hB' hσ' (hlmem.cons hsav) hPot')
     fun r1 ⟨hr1_v, hr1_eq⟩ => hCont r1 hr1_v hr1_eq
@@ -900,7 +906,8 @@ theorem SimStep.bind_oracle {B : Basis} {r w T_root M tau addr : ℕ} {p : Progr
     SimStep p w x T_root l (.inl (sav, oracleFrame tau addr 0), (w, 2 ^ w)) P := by
   intro c0 hc0 hbody
   have hcap : (encHPVFrame sav).length + 1 + cost encHPVFrame l ≤ nRootCap p w T_root := by
-    rw [cost_cons] at hPot'; omega
+    rw [cost_cons] at hPot'
+    omega
   have hora_run := hOra (sav :: l) 0 tau addr
     (by simpa only [List.drop_zero, hsav_env] using hAncM) (Nat.zero_le _) htau haddr
     (hlmem.cons hsav) (by simpa only [List.drop_zero, hsav_env] using hPot')
@@ -956,7 +963,8 @@ theorem firstOk_fail_eq {r n : ℕ} {f : ℕ → EvalRet r}
   firstOk_eq_fail_of_forall hf_fail fun j hj => by
     by_contra hne
     have hok := firstOk_ok_of_mem hj (Bool.eq_true_of_not_eq_false hne)
-    rw [h] at hok; cases hok
+    rw [h] at hok
+    cases hok
 
 /-- Equivalence between `firstOk n f` and `firstOkFrom n f k` after a failing prefix `< k`. -/
 theorem firstOk_eq_firstOkFrom {r n : ℕ} {f : ℕ → EvalRet r}
@@ -976,7 +984,8 @@ theorem firstOk_eq_firstOkFrom {r n : ℕ} {f : ℕ → EvalRet r}
     by_cases hkn : k < n
     · rw [firstOkFrom, ite_eq_left hkn]
       by_cases hok : (f k).ok = true
-      · rw [ite_eq_left hok]; exact firstOk_eq_of_prefix hkn hpref hok
+      · rw [ite_eq_left hok]
+        exact firstOk_eq_of_prefix hkn hpref hok
       · have hfk := Bool.eq_false_iff.mpr hok
         rw [ite_eq_right hok]
         exact ih (k + 1) (by omega) hkn fun j hj =>
@@ -992,7 +1001,7 @@ theorem firstOkFrom_fail_of_forall {r n : ℕ} {f : ℕ → EvalRet r} {k : ℕ}
   | 0, hrem => firstOkFrom_of_ge (by omega)
   | rem + 1, hrem => by
     by_cases hk : k < n
-    · rw [firstOkFrom, ite_eq_left hk, ite_eq_right (by rw [hf k le_rfl hk]; decide)]
+    · rw [firstOkFrom, ite_eq_left hk, ite_eq_right (by simp [hf k le_rfl hk])]
       exact firstOkFrom_fail_of_forall (fun i hi1 hi2 => hf i (by omega) hi2) rem (by omega)
     · exact firstOkFrom_of_ge (by omega)
 

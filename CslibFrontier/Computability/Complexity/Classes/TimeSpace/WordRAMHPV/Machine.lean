@@ -67,19 +67,19 @@ enc_structure encHPVRet : HPVRet where
   ⟨ret.ok, ret.wrote, ret.val, ret.endCPU.toCPU r⟩
 
 /-- `HPVRet.fail` has `ok = false`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVRet.fail_ok : HPVRet.fail.ok = false := rfl
 
 /-- `HPVRet.fail` has `wrote = false`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVRet.fail_wrote : HPVRet.fail.wrote = false := rfl
 
 /-- `HPVRet.fail` has `val = 0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVRet.fail_val : HPVRet.fail.val = 0 := rfl
 
 /-- `HPVRet.fail.endCPU` is faulted. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVRet.fail_endCPU_faulted : HPVRet.fail.endCPU.faulted = true := rfl
 
 /-- `HPVRet.fail.endCPU` satisfies `ValidRegs r` vacuously. -/
@@ -93,27 +93,27 @@ theorem HPVRet.fail_endCPU_wordsLt {w pcBound : ℕ} : HPVRet.fail.endCPU.WordsL
   ⟨Nat.zero_le _, fun _ h => nomatch h⟩
 
 /-- `HPVRet.fail.endCPU` has an empty register list. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVRet.fail_endCPU_regs : HPVRet.fail.endCPU.regs = [] := rfl
 
 /-- `HPVRet.fail` maps to `EvalRet.fail` under `toEval`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVRet.fail_toEval (r : ℕ) : HPVRet.fail.toEval r = EvalRet.fail := rfl
 
 /-- `(ret.toEval r).ok` is `ret.ok`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVRet.toEval_ok (r : ℕ) (ret : HPVRet) : (ret.toEval r).ok = ret.ok := rfl
 
 /-- `(ret.toEval r).wrote` is `ret.wrote`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVRet.toEval_wrote (r : ℕ) (ret : HPVRet) : (ret.toEval r).wrote = ret.wrote := rfl
 
 /-- `(ret.toEval r).val` is `ret.val`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVRet.toEval_val (r : ℕ) (ret : HPVRet) : (ret.toEval r).val = ret.val := rfl
 
 /-- `(ret.toEval r).endCPU` is `ret.endCPU.toCPU r`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVRet.toEval_endCPU (r : ℕ) (ret : HPVRet) :
     (ret.toEval r).endCPU = ret.endCPU.toCPU r := rfl
 
@@ -186,47 +186,47 @@ theorem evalFrame_eq (L R targetA budget : ℕ) (σL : TMCPU) :
   rfl
 
 /-- `evalFrame` has `kind = 0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem evalFrame_kind (L R targetA budget : ℕ) (σL : TMCPU) :
     (evalFrame L R targetA budget σL).kind = 0 := by rw [evalFrame_eq]
 
 /-- `evalFrame` has interval start `L`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem evalFrame_L (L R targetA budget : ℕ) (σL : TMCPU) :
     (evalFrame L R targetA budget σL).L = L := by rw [evalFrame_eq]
 
 /-- `evalFrame` has interval end `R`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem evalFrame_R (L R targetA budget : ℕ) (σL : TMCPU) :
     (evalFrame L R targetA budget σL).R = R := by rw [evalFrame_eq]
 
 /-- `evalFrame` has target address `targetA`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem evalFrame_targetA (L R targetA budget : ℕ) (σL : TMCPU) :
     (evalFrame L R targetA budget σL).targetA = targetA := by rw [evalFrame_eq]
 
 /-- `evalFrame` has potential budget `budget`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem evalFrame_budget (L R targetA budget : ℕ) (σL : TMCPU) :
     (evalFrame L R targetA budget σL).budget = budget := by rw [evalFrame_eq]
 
 /-- `evalFrame` has initial CPU state `σL`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem evalFrame_σL (L R targetA budget : ℕ) (σL : TMCPU) :
     (evalFrame L R targetA budget σL).σL = σL := by rw [evalFrame_eq]
 
 /-- `evalFrame` has `layerActive = false`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem evalFrame_layerActive (L R targetA budget : ℕ) (σL : TMCPU) :
     (evalFrame L R targetA budget σL).layerActive = false := by rw [evalFrame_eq]
 
 /-- `evalFrame` has `code = 0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem evalFrame_code (L R targetA budget : ℕ) (σL : TMCPU) :
     (evalFrame L R targetA budget σL).code = 0 := by rw [evalFrame_eq]
 
 /-- `evalFrame` has `mw = WriteInfo.none`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem evalFrame_mw (L R targetA budget : ℕ) (σL : TMCPU) :
     (evalFrame L R targetA budget σL).mw = WriteInfo.none := by rw [evalFrame_eq]
 
@@ -243,20 +243,18 @@ theorem evalFrame_mw (L R targetA budget : ℕ) (σL : TMCPU) :
   else none
 
 /-- An inactive frame exposes no oracle layer. -/
-@[simp, scoped grind =]
+@[simp]
 theorem HPVFrame.toLayer?_of_inactive (r twoPowW : ℕ) {f : HPVFrame}
     (ha : f.layerActive = false) : f.toLayer? r twoPowW = none := by
   simp [HPVFrame.toLayer?, ha]
 
 /-- An active `tryC2` frame (`kind = 1`) exposes a Case 2 oracle layer. -/
-@[scoped grind =]
 theorem HPVFrame.toLayer?_of_c2 (r twoPowW : ℕ) {f : HPVFrame}
     (ha : f.layerActive = true) (h1 : f.kind = 1) :
     f.toLayer? r twoPowW = some (.c2 f.L (f.L + f.j) (f.i + 2) (f.σL.toCPU r) f.mw) := by
   simp [HPVFrame.toLayer?, ha, h1]
 
 /-- An active `tryC1` frame (`kind = 2`) exposes a Case 1 oracle layer. -/
-@[scoped grind =]
 theorem HPVFrame.toLayer?_of_c1 (r twoPowW : ℕ) {f : HPVFrame}
     (ha : f.layerActive = true) (h2 : f.kind = 2) :
     f.toLayer? r twoPowW = some (.c1 f.R twoPowW f.i f.code f.mw) := by
@@ -283,7 +281,7 @@ theorem oracleEnv_eq (r twoPowW : ℕ) (l : List HPVFrame) :
   rfl
 
 /-- `oracleEnv` on the empty waiting frame list is `[]`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem oracleEnv_nil (r twoPowW : ℕ) : oracleEnv r twoPowW [] = [] := by
   unfold oracleEnv
   rfl
@@ -323,7 +321,7 @@ theorem oracleEnvFuel_eq_of_le (r twoPowW : ℕ) :
           | some lay => exact congrArg (lay :: ·) (ih fuel (Nat.lt_succ_self _) hrest)
 
 /-- Pushing an `oracleFrame` onto the waiting stack skips `skip + 1` frames in `oracleEnv`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem oracleEnv_cons_oracle (r twoPowW tau addr skip : ℕ) (l : List HPVFrame) :
     oracleEnv r twoPowW (oracleFrame tau addr skip :: l) =
       oracleEnv r twoPowW (l.drop (skip + 1)) := by
@@ -332,7 +330,6 @@ theorem oracleEnv_cons_oracle (r twoPowW tau addr skip : ℕ) (l : List HPVFrame
   exact oracleEnvFuel_eq_of_le r twoPowW (by simp)
 
 /-- Pushing a non-oracle frame exposing no layer leaves `oracleEnv` unchanged. -/
-@[scoped grind =]
 theorem oracleEnv_cons_nonLayer (r twoPowW : ℕ) {f : HPVFrame} (h3 : f.kind ≠ 3)
     (hl : f.toLayer? r twoPowW = none) (l : List HPVFrame) :
     oracleEnv r twoPowW (f :: l) = oracleEnv r twoPowW l := by
@@ -351,7 +348,7 @@ theorem oracleEnv_cons_layer (r twoPowW : ℕ) {f : HPVFrame} (h3 : f.kind ≠ 3
   if f.kind = 2 then (f.i + 1) * ((encNat f.R).length + (encNat s.2).length + 2) else 0
 
 /-- `frameExtra` vanishes on non-`tryC1` frames. -/
-@[simp, scoped grind =]
+@[simp]
 theorem frameExtra_of_ne_two {f : HPVFrame} {s : ℕ × ℕ} (h2 : f.kind ≠ 2) :
     frameExtra f s = 0 := by
   simp [frameExtra, h2]

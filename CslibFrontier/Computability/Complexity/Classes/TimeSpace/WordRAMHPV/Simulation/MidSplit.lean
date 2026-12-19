@@ -99,18 +99,50 @@ structure FrameCoreEq {B : Basis} {r : ℕ} (p : Program B r) (w : ℕ) (f f' : 
   /-- Same verification offset `q`. -/ q : f'.q = f.q
   /-- Bounded auxiliary payload on `f'`. -/ payload : AuxPayload p w f'.auxVal f'.auxCPU f'.mw
 
-/-- Every `FrameBounded` frame satisfies `FrameCoreEq` with itself. -/
-theorem FrameCoreEq.of_bounded {B : Basis} {r w T_root : ℕ} {p : Program B r} {f : HPVFrame}
+private lemma FrameCoreEq.of_bounded {B : Basis} {r w T_root : ℕ} {p : Program B r} {f : HPVFrame}
     (hf : FrameBounded p w T_root f) : FrameCoreEq p w f f :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hf.payload⟩
 
-private lemma stepMidSplit_sav_bounded {B : Basis} {r w T_root aM sp : ℕ} {p : Program B r}
-    {f : HPVFrame} {auxCPU : TMCPU} (hf : FrameBounded p w T_root f) (hf_c0 : f.code = 0)
-    (hsp : sp ≤ 7) (haux : CPUBounded p w auxCPU) (haM : aM < 2 ^ w) :
-    FrameBounded p w T_root
-      { f with layerActive := false, subPhase := sp, auxCPU := auxCPU, auxVal := aM } :=
-  ⟨hf.kindLe, hf.leL, hf.leR, hf.targetALt, hf.budgetLe, hf.σLValid, hf.σLWords, hf.σLLen,
-    hsp, hf.iLe, hf.jLe, by simp [hf_c0], hf.qLe, haux.toOpt, hf.mwWords, haM, hf.c2Inv, hf.c1Inv⟩
+private lemma stepMidSplit_sav_setup {B : Basis} {r w T_root aM sp : ℕ} {p : Program B r}
+    {l : List HPVFrame} {f : HPVFrame} {auxCPU : TMCPU} (hf : FrameBounded p w T_root f)
+    (hf_k3 : f.kind ≠ 3) (hf_c0 : f.code = 0) (hsp : sp ≤ 7) (haux : CPUBounded p w auxCPU)
+    (haM : aM < 2 ^ w) :
+    let sav := { f with layerActive := false, subPhase := sp, auxCPU := auxCPU, auxVal := aM }
+    FrameBounded p w T_root sav ∧
+      oracleEnv r (2 ^ w) (sav :: l) = oracleEnv r (2 ^ w) l ∧
+      FrameCoreEq p w f sav :=
+  ⟨⟨hf.kindLe, hf.leL, hf.leR, hf.targetALt, hf.budgetLe, hf.σLValid, hf.σLWords, hf.σLLen,
+      hsp, hf.iLe, hf.jLe, by simp [hf_c0], hf.qLe, haux.toOpt, hf.mwWords, haM, hf.c2Inv,
+      hf.c1Inv⟩,
+    oracleEnv_cons_nonLayer r (2 ^ w)
+      (f := { f with layerActive := false, subPhase := sp, auxCPU := auxCPU, auxVal := aM })
+      hf_k3 (HPVFrame.toLayer?_of_inactive r (2 ^ w) rfl) l,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨haM, haux.toOpt, hf.mwWords⟩⟩⟩
+
+private lemma stepMidSplit_eq_of_ok {B : Basis} {r w : ℕ} {p : Program B r} {x : List Bool}
+    {env : List (OracleLayer r)} {L tMid Bleft lv : ℕ} {σL : CPUState r} {r1 : HPVRet}
+    (h1 : r1.ok = (evalHPV p w x env L tMid 0 Bleft σL).ok)
+    (h2 : r1.endCPU.toCPU r = (evalHPV p w x env L tMid 0 Bleft σL).endCPU)
+    (hbad : ¬ (!r1.ok || r1.endCPU.faulted) = true)
+    (hlv_eq : lv = match stepQuery p (evalHPV p w x env L tMid 0 Bleft σL).endCPU with
+      | some aM =>
+        let rm := evalHPV p w x env L tMid aM Bleft σL
+        if rm.wrote then rm.val else oracleHPV p w x env tMid aM
+      | none => 0) :
+    stepMidSplit p w (evalHPV p w x) (oracleHPV p w x env) env L tMid Bleft σL =
+      let (σM, mw) := stepAdvance p w (r1.endCPU.toCPU r) lv
+      if σM.isFaulted then none else some (σM, mw) := by
+  have hev1 : (!r1.ok || r1.endCPU.faulted) =
+      (!(evalHPV p w x env L tMid 0 Bleft σL).ok ||
+        (evalHPV p w x env L tMid 0 Bleft σL).endCPU.isFaulted) := by
+    rw [← h1, ← h2, TMCPU.isFaulted_toCPU]
+  unfold stepMidSplit
+  dsimp only
+  rw [← hev1, ite_eq_right hbad]
+  rcases hq : stepQuery p (evalHPV p w x env L tMid 0 Bleft σL).endCPU with _ | aM
+  · have hlv0 : lv = 0 := by simpa [hq] using hlv_eq
+    simp [hlv0, h2]
+  · simp [show lv = _ by simpa [hq] using hlv_eq, h2]
 
 private lemma stepMidSplit_adv_calls {B : Basis} {r w T_root lv : ℕ} {p : Program B r}
     {x : List Bool} {l : List HPVFrame} {f : HPVFrame} {cpuM : TMCPU} {P : HPVRet → Prop}
@@ -170,11 +202,15 @@ private lemma stepMidSplit_ret_adv_calls {B : Basis} {r w T_root Bleft aM : ℕ}
         let rm' := evalHPV p w x (oracleEnv r (2 ^ w) l)
           f.L (f.L + f.j) aM' Bleft (f.σL.toCPU r)
         if rm'.wrote then rm'.val else oracleHPV p w x (oracleEnv r (2 ^ w) l) (f.L + f.j) aM'
-      | none => 0 := by rw [haM_eq]; exact hrm_val.symm
+      | none => 0 := by
+    rw [haM_eq]
+    exact hrm_val.symm
   exact (stepMidSplit_adv_calls (f := sav) hr1_v.cpu hrret_bd.valLt
     (fun hf => hFail ((hsm_base rret.val hlv).trans (by simp [hf])) sav hcore)
     (fun σM1 mw hσ hmw hEq hnf => hOk sav σM1 mw hcore hσ hmw
-      ((hsm_base rret.val hlv).trans (by rw [← hEq]; simp [hnf])))).apply
+      ((hsm_base rret.val hlv).trans (by
+        rw [← hEq]
+        simp [hnf])))).apply
     (CfgBounded.some hsav_bd hrret_bd) hSub
 
 /-- Lower the 3-sub-phase midpoint split protocol (`subPhase` `0`, `1`, `2`) to `stepMidSplit`. -/
@@ -235,40 +271,23 @@ theorem stepMidSplit_calls {B : Basis} {r w T_root M Bleft : ℕ} {p : Program B
   refine SimStep.of_ite (fun hbad => hFail (by simp [stepMidSplit, ← hev1, hbad]) f
     (FrameCoreEq.of_bounded hf_bd)) fun hbad => ?_
   have hsq_eq : stepQueryTM p r1.endCPU = stepQuery p (evalHPV p w x (oracleEnv r (2 ^ w) l)
-      f.L (f.L + f.j) 0 Bleft (f.σL.toCPU r)).endCPU := by rw [stepQueryTM_eq, h2]
-  have hsm_base (lv : ℕ) (hlv_eq : lv = match stepQuery p (evalHPV p w x (oracleEnv r (2 ^ w) l)
-      f.L (f.L + f.j) 0 Bleft (f.σL.toCPU r)).endCPU with
-      | some aM =>
-        let rm := evalHPV p w x (oracleEnv r (2 ^ w) l) f.L (f.L + f.j) aM Bleft (f.σL.toCPU r)
-        if rm.wrote then rm.val else oracleHPV p w x (oracleEnv r (2 ^ w) l) (f.L + f.j) aM
-      | none => 0) :
-      stepMidSplit p w (evalHPV p w x) (oracleHPV p w x (oracleEnv r (2 ^ w) l))
-        (oracleEnv r (2 ^ w) l) f.L (f.L + f.j) Bleft (f.σL.toCPU r) =
-      let (σM, mw) := stepAdvance p w (r1.endCPU.toCPU r) lv
-      if σM.isFaulted then none else some (σM, mw) := by
-    unfold stepMidSplit; dsimp only; rw [← hev1, ite_eq_right hbad]
-    rcases hq : stepQuery p (evalHPV p w x (oracleEnv r (2 ^ w) l) f.L (f.L + f.j) 0 Bleft
-        (f.σL.toCPU r)).endCPU with _ | aM
-    · have hlv0 : lv = 0 := by simpa [hq] using hlv_eq
-      simp [hlv0, h2]
-    · simp [show lv = _ by simpa [hq] using hlv_eq, h2]
+      f.L (f.L + f.j) 0 Bleft (f.σL.toCPU r)).endCPU := by
+    rw [stepQueryTM_eq, h2]
+  have hsm_base (lv : ℕ) := stepMidSplit_eq_of_ok (lv := lv) h1 h2 hbad
   refine SimStep.of_ite (fun hsq => ?_) (fun hsq => ?_)
   · set aM := (stepQueryTM p r1.endCPU).getD 0
     have hsq_eq' : stepQueryTM p r1.endCPU = some aM := by
-      cases h : stepQueryTM p r1.endCPU with | none => simp [h] at hsq | some v => simp [aM, h]
+      cases h : stepQueryTM p r1.endCPU with
+      | none => simp [h] at hsq
+      | some v => simp [aM, h]
     have haM_eq := hsq_eq ▸ hsq_eq'
     have haM_lt : aM < 2 ^ w := stepQueryTM_wordsLt p hr1_v.cpu.wordsLt hsq_eq'
     set sav1 := { f with layerActive := false, subPhase := 1, auxCPU := r1.endCPU, auxVal := aM }
-    set sav2 := { sav1 with layerActive := false, subPhase := 2 }
-    have hsav1_bd := stepMidSplit_sav_bounded (sp := 1) hf_bd hf_c0 (by decide) hr1_v.cpu haM_lt
-    have hsav2_bd : FrameBounded p w T_root sav2 :=
-      stepMidSplit_sav_bounded (sp := 2) hsav1_bd hf_c0 (by decide) hr1_v.cpu haM_lt
-    have hsav1_env : oracleEnv r (2 ^ w) (sav1 :: l) = oracleEnv r (2 ^ w) l :=
-      oracleEnv_cons_nonLayer r (2 ^ w) (show sav1.kind ≠ 3 from hf_k3)
-        (HPVFrame.toLayer?_of_inactive r (2 ^ w) rfl) l
-    have hsav2_env : oracleEnv r (2 ^ w) (sav2 :: l) = oracleEnv r (2 ^ w) l :=
-      oracleEnv_cons_nonLayer r (2 ^ w) (show sav2.kind ≠ 3 from hf_k3)
-        (HPVFrame.toLayer?_of_inactive r (2 ^ w) rfl) l
+    set sav2 := { f with layerActive := false, subPhase := 2, auxCPU := r1.endCPU, auxVal := aM }
+    obtain ⟨hsav1_bd, hsav1_env, hcore1⟩ :=
+      stepMidSplit_sav_setup (l := l) (sp := 1) hf_bd hf_k3 hf_c0 (by decide) hr1_v.cpu haM_lt
+    obtain ⟨hsav2_bd, hsav2_env, hcore2⟩ :=
+      stepMidSplit_sav_setup (l := l) (sp := 2) hf_bd hf_k3 hf_c0 (by decide) hr1_v.cpu haM_lt
     have hslope1 : (encHPVFrame sav1).length + 1 + stepSlope p w T_root * Bleft ≤
         stepSlope p w T_root * f.budget :=
       stepSlope_nonC1_cost hsav1_bd (Or.inr (by simp [sav1])) hBLt le_rfl
@@ -277,33 +296,52 @@ theorem stepMidSplit_calls {B : Basis} {r w T_root M Bleft : ℕ} {p : Program B
     have hslope2 :=
       two_base_le_stepSlope_mul (w := w) (T_root := T_root) p (by omega : 2 ≤ f.budget)
     rw [Nat.mul_add] at hPot
-    have hcore1 : FrameCoreEq p w f sav1 :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        ⟨haM_lt, hr1_v.cpu.toOpt, hf_bd.mwWords⟩⟩
-    have hcore2 : FrameCoreEq p w f sav2 :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        ⟨haM_lt, hr1_v.cpu.toOpt, hf_bd.mwWords⟩⟩
-    refine SimStep.bind_eval hEval hlmem hsav1_bd (by rw [hsav1_env]; omega) hf_bd.leL hf_tMid
-      haM_lt hBMax (hf_bd.σLBounded hf_k3)
-      (by rw [hsav1_env, cost_cons, Nat.mul_add]; omega) fun rm hrm_v hrm_eq => ?_
+    have hM1 : 2 * (Bleft + ancFree (oracleEnv r (2 ^ w) (sav1 :: l))) < M := by
+      rw [hsav1_env]
+      omega
+    have hPot1 : cost encHPVFrame (sav1 :: l) +
+        stepSlope p w T_root * (Bleft + ancFree (oracleEnv r (2 ^ w) (sav1 :: l))) ≤
+        nRootCap p w T_root := by
+      rw [hsav1_env, cost_cons, Nat.mul_add]
+      omega
+    refine SimStep.bind_eval hEval hlmem hsav1_bd hM1 hf_bd.leL hf_tMid haM_lt hBMax
+      (hf_bd.σLBounded hf_k3) hPot1 fun rm hrm_v hrm_eq => ?_
+    rw [hsav1_env] at hrm_eq
     have hrm_w : rm.wrote = (evalHPV p w x (oracleEnv r (2 ^ w) l) f.L (f.L + f.j) aM Bleft
-        (f.σL.toCPU r)).wrote := by simpa [hsav1_env] using congrArg EvalRet.wrote hrm_eq
+        (f.σL.toCPU r)).wrote := by simpa using congrArg EvalRet.wrote hrm_eq
     have hrm_val : rm.val = (evalHPV p w x (oracleEnv r (2 ^ w) l) f.L (f.L + f.j) aM Bleft
-        (f.σL.toCPU r)).val := by simpa [hsav1_env] using congrArg EvalRet.val hrm_eq
+        (f.σL.toCPU r)).val := by simpa using congrArg EvalRet.val hrm_eq
     have hsub1 := hSub1 aM rm haM_lt hrm_v.toRetBounded
     dsimp only at hsub1
     by_cases hrmw : rm.wrote = true
     · rw [ite_eq_left hrmw] at hsub1
-      exact stepMidSplit_ret_adv_calls hr1_v hrm_v.toRetBounded haM_eq
-        (by dsimp only; rw [← hrm_w, ite_eq_left hrmw, hrm_val]) hcore1 hsav1_bd hsub1 hsm_base
-        hFail hOk
+      have hval1 :
+          (let rm' := evalHPV p w x (oracleEnv r (2 ^ w) l)
+              f.L (f.L + f.j) aM Bleft (f.σL.toCPU r)
+           if rm'.wrote then rm'.val
+           else oracleHPV p w x (oracleEnv r (2 ^ w) l) (f.L + f.j) aM) = rm.val := by
+        dsimp only
+        rw [← hrm_w, ite_eq_left hrmw, hrm_val]
+      exact stepMidSplit_ret_adv_calls hr1_v hrm_v.toRetBounded haM_eq hval1 hcore1 hsav1_bd hsub1
+        hsm_base hFail hOk
     · have hrmwf := Bool.eq_false_iff.mpr hrmw
       rw [ite_eq_right hrmw] at hsub1
-      exact (SimStep.bind_oracle hOra hlmem hsav2_bd hsav2_env (by omega) hf_tMid haM_lt
-        (by rw [cost_cons]; omega) fun rora hrora_bd hrora_val =>
-        stepMidSplit_ret_adv_calls hr1_v hrora_bd haM_eq
-          (by dsimp only; rw [← hrm_w, hrmwf, ite_eq_right (by decide), hrora_val]) hcore2 hsav2_bd
-          (hSub2 aM rora haM_lt hrora_bd) hsm_base hFail hOk).apply
+      have hPot2 : cost encHPVFrame (sav2 :: l) +
+          stepSlope p w T_root * ancFree (oracleEnv r (2 ^ w) l) +
+          frameBaseConst p * unitU w T_root ≤ nRootCap p w T_root := by
+        rw [cost_cons]
+        omega
+      exact (SimStep.bind_oracle hOra hlmem hsav2_bd hsav2_env (by omega) hf_tMid haM_lt hPot2
+        fun rora hrora_bd hrora_val => by
+          have hval2 :
+              (let rm' := evalHPV p w x (oracleEnv r (2 ^ w) l)
+                  f.L (f.L + f.j) aM Bleft (f.σL.toCPU r)
+               if rm'.wrote then rm'.val
+               else oracleHPV p w x (oracleEnv r (2 ^ w) l) (f.L + f.j) aM) = rora.val := by
+            dsimp only
+            rw [← hrm_w, hrmwf, ite_eq_right (by decide), hrora_val]
+          exact stepMidSplit_ret_adv_calls hr1_v hrora_bd haM_eq hval2 hcore2 hsav2_bd
+            (hSub2 aM rora haM_lt hrora_bd) hsm_base hFail hOk).apply
         (CfgBounded.some hsav1_bd hrm_v.toRetBounded) hsub1
   · have hqn : stepQuery p (evalHPV p w x (oracleEnv r (2 ^ w) l) f.L (f.L + f.j) 0 Bleft
         (f.σL.toCPU r)).endCPU = none :=
@@ -312,6 +350,8 @@ theorem stepMidSplit_calls {B : Basis} {r w T_root M Bleft : ℕ} {p : Program B
       (fun hf => hFail ((hsm_base 0 (by rw [hqn])).trans (by simp [hf])) f
         (FrameCoreEq.of_bounded hf_bd))
       (fun σM1 mw hσ hmw hEq hnf => hOk f σM1 mw (FrameCoreEq.of_bounded hf_bd) hσ hmw
-        ((hsm_base 0 (by rw [hqn])).trans (by rw [← hEq]; simp [hnf])))
+        ((hsm_base 0 (by rw [hqn])).trans (by
+          rw [← hEq]
+          simp [hnf])))
 
 end Cslib.WordRAM.HPV

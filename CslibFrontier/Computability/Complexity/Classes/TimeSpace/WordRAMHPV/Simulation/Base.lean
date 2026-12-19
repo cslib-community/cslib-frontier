@@ -74,10 +74,9 @@ private lemma BaseLocal.of_init {B : Basis} {r w T_root M sp d q0 : ℕ} {p : Pr
     (hsp : sp ≤ 2) (hdLe : d ≤ f0.R - f0.L) (hdLt : sp ≠ 2 → d < f0.R - f0.L) (hq0 : q0 < 2 ^ w) :
     BaseLocal p w f0 { f0 with
       subPhase := sp, i := d, j := 0, auxCPU := f0.σL, auxBool := false, auxVal := 0, q := q0 } :=
-  ⟨by rw [ctx.f0_eq]; simp only [hpv_simps], rfl, rfl, rfl, rfl, rfl,
-    by rw [ctx.f0_eq]; simp only [hpv_simps], by rw [ctx.f0_eq]; simp only [hpv_simps],
-    by rw [ctx.f0_eq]; simp only [hpv_simps], hsp, hdLe, hdLt, Nat.zero_le _, hq0,
-    ctx.σLOk, Nat.two_pow_pos w⟩
+  ⟨ctx.f0_eq ▸ evalFrame_kind .., rfl, rfl, rfl, rfl, rfl, ctx.f0_eq ▸ evalFrame_layerActive ..,
+    ctx.f0_eq ▸ evalFrame_code .., ctx.f0_eq ▸ evalFrame_mw .., hsp, hdLe, hdLt, Nat.zero_le _,
+    hq0, ctx.σLOk, Nat.two_pow_pos w⟩
 
 private lemma BaseLocal.frame_with_eq {B : Basis} {r w : ℕ} {p : Program B r} {f0 f : HPVFrame}
     (hf0_eq : f0 = evalFrame f0.L f0.R f0.targetA f0.budget f0.σL) (h : BaseLocal p w f0 f)
@@ -89,7 +88,8 @@ private lemma BaseLocal.frame_with_eq {B : Basis} {r w : ℕ} {p : Program B r} 
         subPhase := sp, i := i', j := j', auxCPU := ac', auxBool := ab',
         auxVal := av', q := q' } := by
   have hfields : f0.kind = 0 ∧ f0.layerActive = false ∧ f0.code = 0 ∧ f0.mw = WriteInfo.none := by
-    rw [hf0_eq]; simp only [hpv_simps, and_self]
+    rw [hf0_eq]
+    simp
   cases f
   simp only [HPVFrame.mk.injEq]
   exact ⟨h.kind0.trans hfields.1.symm, h.eqL, h.eqR, h.eqTA, h.eqB, h.eqSig,
@@ -107,16 +107,22 @@ private lemma BaseLocal.frameBounded {B : Basis} {r w T_root M : ℕ} {p : Progr
     {x : List Bool} {l : List HPVFrame} {f0 f : HPVFrame}
     (ctx : BaseCtx p w x T_root M l f0) (h : BaseLocal p w f0 f) :
     FrameBounded p w T_root f := by
-  refine ⟨by rw [h.kind0]; decide, h.eqL ▸ ctx.ltLR.le.trans ctx.leRT, h.eqR ▸ ctx.leRT,
+  have hk0 : f.kind = 0 := h.kind0
+  refine ⟨by omega, h.eqL ▸ ctx.ltLR.le.trans ctx.leRT, h.eqR ▸ ctx.leRT,
     h.eqTA ▸ ctx.tA_lt, h.eqB ▸ ctx.leBT, fun _ => h.eqSig ▸ ctx.σLOk.validRegs,
     h.eqSig ▸ ctx.σLOk.wordsLt, h.eqSig ▸ ctx.σLOk.regsLen, h.spLe.trans (by decide), ?_, ?_, ?_,
     (lt_of_lt_of_le h.qLt (Nat.le_add_left _ _)).le, h.auxOk.toOpt,
-    h.mwN ▸ WriteInfo.none_wordsLt w, h.avLt,
-    (fun hn => by rw [h.kind0] at hn; cases hn), (fun hn => by rw [h.kind0] at hn; cases hn)⟩
-  · rw [ite_eq_right (by rw [h.kind0]; decide)]
+    h.mwN ▸ WriteInfo.none_wordsLt w, h.avLt, (fun hn => by omega), (fun hn => by omega)⟩
+  · rw [ite_eq_right (by omega)]
     exact h.iLe.trans (le_trans (Nat.sub_le _ _) (ctx.leRT.trans (le_max_left _ _)))
-  · have := h.jLe; have := h.iLe; have := ctx.leRT; split_ifs at * <;> omega
-  · rw [ite_eq_right (by simp [h.kind0])]; exact h.c0.le
+  · have hj := h.jLe
+    have hi := h.iLe
+    have hR := ctx.leRT
+    split_ifs at hj
+    · omega
+    · omega
+  · rw [ite_eq_right (by simp [hk0])]
+    exact h.c0.le
 
 /-! ### `runWithOracle` step and invariance lemmas -/
 
@@ -159,7 +165,8 @@ private lemma runWithOracle_not_faulted {B : Basis} {r : ℕ} (p : Program B r) 
       simp only [hst] at h ⊢
       by_cases hf : σ'.isFaulted = true
       · simp [hf] at h
-      · simp only [hf, Bool.false_eq_true, ↓reduceIte]; split_ifs <;> exact Bool.eq_false_iff.mpr hf
+      · simp only [hf, Bool.false_eq_true, ↓reduceIte]
+        split_ifs <;> exact Bool.eq_false_iff.mpr hf
     · simp [runWithOracle, hp] at h
 
 private lemma runWithOracle_ok_endCPU_indep {B : Basis} {r : ℕ} (p : Program B r) (w : ℕ)
@@ -177,7 +184,8 @@ private lemma runWithOracle_ok_endCPU_indep {B : Basis} {r : ℕ} (p : Program B
       dsimp only
       by_cases hf : σ'.isFaulted = true
       · simp [hf]
-      · simp only [hf, Bool.false_eq_true, ↓reduceIte]; split_ifs <;> simp
+      · simp only [hf, Bool.false_eq_true, ↓reduceIte]
+        split_ifs <;> simp
     · have hpf := Bool.eq_false_iff.mpr hp
       have hp2f := Bool.eq_false_iff.mpr (ih.1 ▸ hp)
       simp [runWithOracle, hpf, hp2f]
@@ -245,19 +253,25 @@ private lemma runWithOracle_step_eq {B : Basis} {r w : ℕ} {p : Program B r}
   have hnf' : σ'.isFaulted = false := hfa ▸ hnf
   set adv := stepAdvanceTMMin p ((w, 2 ^ w), f.auxCPU, lv)
   set hit := adv.2.hasWrite && decide (adv.2.addr = if f.subPhase = 2 then f.targetA else f.q)
+  have hav_lt : (if hit then adv.2.val else f.auxVal) < 2 ^ w := by
+    split_ifs
+    · exact hmw1.2
+    · exact hbd.avLt
   have hbd' : BaseLocal p w f0 { f with
       j := f.j + 1, auxCPU := adv.1,
       auxBool := if hit then true else f.auxBool,
       auxVal := if hit then adv.2.val else f.auxVal } :=
     ⟨hbd.kind0, hbd.eqL, hbd.eqR, hbd.eqTA, hbd.eqB, hbd.eqSig, hbd.laF, hbd.c0, hbd.mwN,
-      hbd.spLe, hbd.iLe, hbd.iLt, hj, hbd.qLt, hσ1,
-      by dsimp only; split_ifs <;> first | exact hmw1.2 | exact hbd.avLt⟩
-  refine ⟨hbd', by simp only [hnf', Bool.false_eq_true, ↓reduceIte]; split_ifs <;> rfl,
-    by simp only [hnf', Bool.false_eq_true, ↓reduceIte]; split_ifs <;> exact htoCPU,
-    by simp only [hnf', Bool.false_eq_true, ↓reduceIte, hit, adv, hwr, hbd.eqTA, ← haddr, hbool]
-       split_ifs <;> rfl,
-    by simp only [hnf', Bool.false_eq_true, ↓reduceIte, hit, adv, hwr, hbd.eqTA, ← haddr, hval]
-       split_ifs <;> rfl⟩
+      hbd.spLe, hbd.iLe, hbd.iLt, hj, hbd.qLt, hσ1, hav_lt⟩
+  refine ⟨hbd', ?_, ?_, ?_, ?_⟩
+  · simp only [hnf', Bool.false_eq_true, ↓reduceIte]
+    split_ifs <;> rfl
+  · simp only [hnf', Bool.false_eq_true, ↓reduceIte]
+    split_ifs <;> exact htoCPU
+  · simp only [hnf', Bool.false_eq_true, ↓reduceIte, hit, adv, hwr, hbd.eqTA, ← haddr, hbool]
+    split_ifs <;> rfl
+  · simp only [hnf', Bool.false_eq_true, ↓reduceIte, hit, adv, hwr, hbd.eqTA, ← haddr, hval]
+    split_ifs <;> rfl
 
 private lemma baseBody_saved_some_eq {B : Basis} {r : ℕ} (p : Program B r) (f0 f : HPVFrame)
     (r1 : HPVRet) (l : List HPVFrame) (s : ℕ × ℕ) (a : List Bool × ℕ)
@@ -308,7 +322,8 @@ private lemma baseRun_runWithOracle_calls {B : Basis} {r w T_root M : ℕ} {p : 
         (EvalPost p w (evalHPV p w x (oracleEnv r (2 ^ w) l)
           f0.L f0.R f0.targetA f0.budget (f0.σL.toCPU r)))
   | 0, f, hbd, _, _, _, hpok, hcpu, hbool, hval, _, hDone => by
-    have hj_eq : f.j = if f.subPhase = 2 then f0.R - f0.L else f.i := by have := hbd.jLe; omega
+    have hjLe := hbd.jLe
+    have hj_eq : f.j = if f.subPhase = 2 then f0.R - f0.L else f.i := by omega
     exact hDone f hbd rfl rfl hj_eq rfl (hj_eq ▸ hpok) (hj_eq ▸ hcpu) (hj_eq ▸ hbool) (hj_eq ▸ hval)
   | rem + 1, f, hbd, hrem, addrT, haddr, hpok, hcpu, hbool, hval, hbf, hDone => by
     by_cases hj_lt : f.j < if f.subPhase = 2 then f0.R - f0.L else f.i
@@ -318,13 +333,19 @@ private lemma baseRun_runWithOracle_calls {B : Basis} {r w T_root M : ℕ} {p : 
       refine SimStep.of_eq hunf (SimStep.of_ite (fun hsq => ?_) (fun hsq => ?_))
       · set aQ := (stepQueryTM p f.auxCPU).getD 0
         have hsq_eq : stepQueryTM p f.auxCPU = some aQ := by
-          cases h : stepQueryTM p f.auxCPU with | none => simp [h] at hsq | some v => simp [aQ, h]
+          cases h : stepQueryTM p f.auxCPU with
+          | none => simp [h] at hsq
+          | some v => simp [aQ, h]
         have haQ_eq : stepQuery p (runWithOracle p w (oracleHPV p w x (oracleEnv r (2 ^ w) l))
             f0.L addrT (f0.σL.toCPU r) f.j).endCPU = some aQ := by
           rw [← hcpu, ← stepQueryTM_eq, hsq_eq]
         have haQ_lt : aQ < 2 ^ w := stepQueryTM_wordsLt p hbd.auxOk.wordsLt hsq_eq
         have htau : f.L + f.j ≤ T_root := by
-          have := hbd.eqL; have := hbd.eqR; have := ctx.leRT; have := hbd.iLe; have := ctx.ltLR
+          have heL := hbd.eqL
+          have heR := hbd.eqR
+          have hRT := ctx.leRT
+          have hiL := hbd.iLe
+          have hLR := ctx.ltLR
           split_ifs at hj_lt <;> omega
         have hf_bd := hbd.frameBounded ctx
         have hf_len := nonC1_frame_len_le hf_bd (by simp [hbd.kind0])
@@ -332,14 +353,21 @@ private lemma baseRun_runWithOracle_calls {B : Basis} {r w T_root M : ℕ} {p : 
           oracleEnv_cons_nonLayer r (2 ^ w) (by simp [hbd.kind0])
             (HPVFrame.toLayer?_of_inactive r (2 ^ w) hbd.laF) l
         have hsl := two_base_le_stepSlope_mul (w := w) (T_root := T_root) p ctx.ge2B
-        have hPot' := ctx.pot; rw [Nat.mul_add] at hPot'
+        have hPot' := ctx.pot
+        rw [Nat.mul_add] at hPot'
+        have hPot_ora : cost encHPVFrame (f :: l) +
+            stepSlope p w T_root * ancFree (oracleEnv r (2 ^ w) l) +
+            frameBaseConst p * unitU w T_root ≤ nRootCap p w T_root := by
+          rw [cost_cons]
+          omega
         refine SimStep.of_eq (by rw [hbd.saved_eq ctx.f0_eq])
-          (SimStep.bind_oracle ctx.hOra ctx.hlmem hf_bd hf_env ctx.ancM htau haQ_lt
-            (by rw [cost_cons]; omega) fun r1 hr1_bd hr1_val => ?_)
+          (SimStep.bind_oracle ctx.hOra ctx.hlmem hf_bd hf_env ctx.ancM htau haQ_lt hPot_ora
+            fun r1 hr1_bd hr1_val => ?_)
         have hlv_eq : r1.val = match stepQuery p (runWithOracle p w (oracleHPV p w x
             (oracleEnv r (2 ^ w) l)) f0.L addrT (f0.σL.toCPU r) f.j).endCPU with
             | some a => oracleHPV p w x (oracleEnv r (2 ^ w) l) (f0.L + f.j) a | none => 0 := by
-          rw [haQ_eq, ← hbd.eqL]; exact hr1_val
+          rw [haQ_eq, ← hbd.eqL]
+          exact hr1_val
         have hrw := runWithOracle_step_eq hbd hj_lt hr1_bd.valLt haddr hpok hcpu hbool hval hlv_eq
         have hres := baseBody_saved_some_eq p f0 f r1 l (w, 2 ^ w) (x, T_root) ctx.f0_eq hbd
         dsimp only at hrw hres
@@ -349,7 +377,9 @@ private lemma baseRun_runWithOracle_calls {B : Basis} {r w T_root M : ℕ} {p : 
             (CfgBounded.some hf_bd hr1_bd) (by simpa only [hflt, ↓reduceIte] using hres)
         · have hnf := Bool.eq_false_iff.mpr hflt
           obtain ⟨hbd', hok', hcpu', hbool', hval'⟩ := hrw.2 hnf
-          exact (baseRun_runWithOracle_calls ctx rem _ hbd' (by dsimp only; omega) addrT haddr
+          have hrem' : (if f.subPhase = 2 then f0.R - f0.L else f.i) - (f.j + 1) ≤ rem := by
+            omega
+          exact (baseRun_runWithOracle_calls ctx rem _ hbd' hrem' addrT haddr
             hok' hcpu' hbool' hval' hbf hDone).apply
             (CfgBounded.some hf_bd hr1_bd)
             (by simpa only [hnf, Bool.false_eq_true, ↓reduceIte] using hres)
@@ -366,9 +396,12 @@ private lemma baseRun_runWithOracle_calls {B : Basis} {r w T_root M : ℕ} {p : 
               (runWithOracle_ok_mono p w _ f0.L addrT _ hj_lt h)))))
           fun hflt => ?_
         obtain ⟨hbd', hok', hcpu', hbool', hval'⟩ := hrw.2 (Bool.eq_false_iff.mpr hflt)
-        exact baseRun_runWithOracle_calls ctx rem _ hbd' (by dsimp only; omega) addrT haddr
+        have hrem' : (if f.subPhase = 2 then f0.R - f0.L else f.i) - (f.j + 1) ≤ rem := by
+          omega
+        exact baseRun_runWithOracle_calls ctx rem _ hbd' hrem' addrT haddr
           hok' hcpu' hbool' hval' hbf hDone
-    · have hj_eq : f.j = if f.subPhase = 2 then f0.R - f0.L else f.i := by have := hbd.jLe; omega
+    · have hjLe := hbd.jLe
+      have hj_eq : f.j = if f.subPhase = 2 then f0.R - f0.L else f.i := by omega
       exact hDone f hbd rfl rfl hj_eq rfl (hj_eq ▸ hpok) (hj_eq ▸ hcpu) (hj_eq ▸ hbool)
         (hj_eq ▸ hval)
 
@@ -388,7 +421,9 @@ private lemma baseRun_phase2_calls {B : Basis} {r w T_root M d : ℕ} {p : Progr
     (by simp) f0.targetA rfl (by simp [runWithOracle, hnf_cpu]) (by simp [runWithOracle, hnf_cpu])
     (by simp [runWithOracle, hnf_cpu]) (by simp [runWithOracle, hnf_cpu])
     (fun hf => by
-      dsimp only at hf; rw [ite_eq_left rfl] at hf; simp [evalBase, hall, hf])
+      dsimp only at hf
+      rw [ite_eq_left rfl] at hf
+      simp [evalBase, hall, hf])
     fun fLim hbdL hspL _ hjL _ hrLim hcpuL hboolL hvalL => ?_
   dsimp only at hspL hjL hrLim hcpuL hboolL hvalL
   simp only [↓reduceIte] at hjL hrLim hcpuL hboolL hvalL
@@ -399,13 +434,14 @@ private lemma baseRun_phase2_calls {B : Basis} {r w T_root M d : ℕ} {p : Progr
     exact runWithOracle_not_faulted p w _ f0.L f0.targetA _ (f0.R - f0.L) hrLim
   rw [ite_eq_right (by simp [hnfL])] at hunf2
   refine SimStep.of_eq hunf2 (SimStep.ret (v := ⟨true, fLim.auxBool, fLim.auxVal, fLim.auxCPU⟩)
-    (by have := ctx.pot; omega) ⟨⟨hbdL.avLt, hbdL.auxOk⟩, ?_⟩)
+    (Nat.le_of_add_right_le ctx.pot) ⟨⟨hbdL.avLt, hbdL.auxOk⟩, ?_⟩)
+  have hnotRL : ¬ f0.R ≤ f0.L := not_le.mpr ctx.ltLR
+  have hnotB2 : ¬ f0.budget < 2 := not_lt.mpr ctx.ge2B
   have hev_eq : evalHPV p w x (oracleEnv r (2 ^ w) l) f0.L f0.R f0.targetA f0.budget
       (f0.σL.toCPU r) = runWithOracle p w (oracleHPV p w x (oracleEnv r (2 ^ w) l))
       f0.L f0.targetA (f0.σL.toCPU r) (f0.R - f0.L) := by
     rw [evalHPV_eq]
-    simp [show ¬ f0.R ≤ f0.L by have := ctx.ltLR; omega,
-      show ¬ f0.budget < 2 by have := ctx.ge2B; omega, evalBase, hall, hrLim]
+    simp [hnotRL, hnotB2, evalBase, hall, hrLim]
   rw [hev_eq]
   rcases hr : runWithOracle p w (oracleHPV p w x (oracleEnv r (2 ^ w) l))
       f0.L f0.targetA (f0.σL.toCPU r) (f0.R - f0.L) with ⟨ok, wr, val, cpu⟩
@@ -496,7 +532,8 @@ private lemma baseRun_loop_calls {B : Basis} {r w T_root M : ℕ} {p : Program B
     have hunf0 := baseRun_step_phase0 p f0 fLim (w, 2 ^ w) hspL (hbdL.eqL ▸ hbdL.eqR ▸ ctx.ltLR)
       (hbdL.eqL ▸ hbdL.eqR ▸ (hiL ▸ hdLt)) (hjL.trans hiL.symm)
     have hnfL : fLim.auxCPU.faulted = false := by
-      rw [← TMCPU.isFaulted_toCPU, hcpuL]; exact runWithOracle_not_faulted p w _ f0.L q0 _ d hrLim
+      rw [← TMCPU.isFaulted_toCPU, hcpuL]
+      exact runWithOracle_not_faulted p w _ f0.L q0 _ d hrLim
     rw [ite_eq_right (by simp [hnfL])] at hunf0
     have heq_f := hbdL.frame_with_eq ctx.f0_eq
     have cont (q1 : ℕ) (hq1 : q1 < 2 ^ w) (hok : baseStepOk p w
@@ -580,7 +617,9 @@ theorem baseBody_calls {B : Basis} {r w T_root M L R targetA budget : ℕ} {p : 
         have hunf0 := baseRun_step_phase0 p f0
           { f0 with
             subPhase := 0, i := 0, j := 0, auxCPU := σL, auxBool := false, auxVal := 0, q := 0 }
-          (w, 2 ^ w) rfl (by simp [f0, hLR]) (by simp [f0]; omega) rfl
+          (w, 2 ^ w) rfl (by simp [f0, hLR]) (by
+            simp only [f0, evalFrame_L, evalFrame_R]
+            omega) rfl
         rw [ite_eq_left hflt] at hunf0
         exact ((hTryC2 hLR hB2').mono fun _ ⟨hv, heq⟩ => ⟨hv, heq.trans
           (evalHPV_eq_of_base_fail p w x _ L R targetA budget (σL.toCPU r) hLR hB2'
@@ -591,7 +630,9 @@ theorem baseBody_calls {B : Basis} {r w T_root M L R targetA budget : ℕ} {p : 
             by simpa [f0] using hctx.budgetLe, by simpa [f0] using Bool.eq_false_iff.mpr hflt,
             by simpa [f0] using hctx.σLOk, by simpa [f0] using hctx.pot, hAncM hB2',
             by simpa [f0] using hTryC2 hLR hB2'⟩
-        have hloop := baseRun_loop_calls ctx (R - L) 0 0 (by simp [f0]) (by simp [f0]; omega)
+        have hloop := baseRun_loop_calls ctx (R - L) 0 0 (by simp [f0]) (by
+            simp only [f0, evalFrame_L, evalFrame_R]
+            omega)
           (Nat.two_pow_pos w) (fun _ h => by omega)
         exact (hloop.mono (by simp [f0])).apply hf0_cfg
           (by simp [hpvBody_eq, baseBody, f0, hRL, hB2])

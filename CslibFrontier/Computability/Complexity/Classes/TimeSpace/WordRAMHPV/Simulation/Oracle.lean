@@ -72,7 +72,8 @@ private lemma codeLookup_lt {hi V : ℕ} (hV : 0 < V) :
   | M + 1, code, tau, v, h => by
     simp only [codeLookup] at h
     split_ifs at h
-    · cases h; exact Nat.mod_lt _ hV
+    · cases h
+      exact Nat.mod_lt _ hV
     · exact codeLookup_lt hV h
 
 private lemma oracleDispatch_nil_calls {B : Basis} {r w T_root k tau addr : ℕ} {p : Program B r}
@@ -119,24 +120,40 @@ private lemma oracleDispatch_c2_calls {B : Basis} {r w T_root M k tau addr : ℕ
     have hsav_len := nonC1_frame_len_le hsav (by simp [oracleFrame])
     have hanc_eq : ancFree (oracleEnv r (2 ^ w) (l.drop k)) =
         (g.i + 2) + ancFree (oracleEnv r (2 ^ w) (oracleFrame tau addr k :: l)) := by
-      simp only [hora_env, hpv_simps]
+      simp [hora_env]
+    have hci := (hgb.c2Inv h1).2
+    have hbl := hgb.budgetLe
+    have hPot' : cost encHPVFrame (oracleFrame tau addr k :: l) +
+        stepSlope p w T_root *
+          ((g.i + 2) + ancFree (oracleEnv r (2 ^ w) (oracleFrame tau addr k :: l))) ≤
+        nRootCap p w T_root := by
+      rw [← hanc_eq, cost_cons]
+      omega
     refine SimStep.bind_eval hEval hlmem hsav (by omega) hgb.leL ((hgb.c2Inv h1).1.trans hgb.leR)
-      haddr (by have := (hgb.c2Inv h1).2; have := hgb.budgetLe; omega) (hgb.σLBounded (by omega))
-      (by rw [← hanc_eq, cost_cons]; omega) fun r1 hr1_v hr1_eq => ?_
+      haddr (by omega) (hgb.σLBounded (by omega)) hPot' fun r1 hr1_v hr1_eq => ?_
     have hr1_w : r1.wrote = (evalHPV p w x (oracleEnv r (2 ^ w) (l.drop (k + 1)))
         g.L (g.L + g.j) addr (g.i + 2) (g.σL.toCPU r)).wrote := by
-      simpa only [hpv_simps] using congrArg EvalRet.wrote hr1_eq
+      simpa only [HPVRet.toEval_wrote, oracleEnv_cons_oracle] using congrArg EvalRet.wrote hr1_eq
     have hr1_val : r1.val = (evalHPV p w x (oracleEnv r (2 ^ w) (l.drop (k + 1)))
         g.L (g.L + g.j) addr (g.i + 2) (g.σL.toCPU r)).val := by
-      simpa only [hpv_simps] using congrArg EvalRet.val hr1_eq
+      simpa only [HPVRet.toEval_val, oracleEnv_cons_oracle] using congrArg EvalRet.val hr1_eq
     by_cases hrw : r1.wrote = true
-    · refine SimRuns.ret (CfgBounded.some hsav hr1_v.toRetBounded) (by omega)
-        (by rw [hpvBody_oracle p _ _ _ _ _ rfl]; simp [hrw]) ⟨RetBounded.mkDefault hr1_v.valLt, ?_⟩
+    · have hbody : hpvBody p
+          ((((oracleFrame tau addr k, some r1), l), (w, 2 ^ w)), (x, T_root)) =
+          (.inr ⟨true, true, r1.val, TMCPU.defaultCPU⟩, (w, 2 ^ w)) := by
+        rw [hpvBody_oracle p _ _ _ _ _ rfl]
+        simp [hrw]
+      refine SimRuns.ret (CfgBounded.some hsav hr1_v.toRetBounded) (by omega) hbody
+        ⟨RetBounded.mkDefault hr1_v.valLt, ?_⟩
       simp [HPVRet.toEval, hora_env, oracleHPV_c2, hmw, ← hr1_w, ← hr1_val, hrw]
     · have hrwf := Bool.eq_false_iff.mpr hrw
-      refine (hNext.apply (CfgBounded.some hsav hr1_v.toRetBounded)
-        (by rw [hpvBody_oracle p _ _ _ _ _ rfl]; simp [hrwf, oracleFrame])).mono fun res ⟨hb, he⟩ =>
-          ⟨hb, ?_⟩
+      have hbody : hpvBody p
+          ((((oracleFrame tau addr k, some r1), l), (w, 2 ^ w)), (x, T_root)) =
+          oracleDispatch tau addr (w, 2 ^ w) x l (k + 1) := by
+        rw [hpvBody_oracle p _ _ _ _ _ rfl]
+        simp [hrwf, oracleFrame]
+      refine (hNext.apply (CfgBounded.some hsav hr1_v.toRetBounded) hbody).mono
+        fun res ⟨hb, he⟩ => ⟨hb, ?_⟩
       simpa [hora_env, oracleHPV_c2, hmw, ← hr1_w, hrwf] using he
 
 private lemma oracleDispatch_c1_calls {B : Basis} {r w T_root k tau addr : ℕ} {p : Program B r}
@@ -189,7 +206,10 @@ private lemma oracleDispatch_calls_aux {B : Basis} {r w T_root M : ℕ} {p : Pro
       · let k' := k + min (g.i + 1) rest.length + 1
         have henv := oracleEnv_drop_cons_oracle (r := r) (twoPowW := 2 ^ w) hd h3
         have hstep := oracleDispatch_calls_aux hw hx hEval hlmem n k' (by omega) tau addr
-          (henv ▸ hkM) (by dsimp only [k']; omega) htau haddr (henv ▸ hPot)
+          (henv ▸ hkM) (by
+            dsimp only [k']
+            omega)
+          htau haddr (henv ▸ hPot)
         rw [← hd, henv]
         exact SimStep.of_eq (oracleDispatch_cons_oracle tau addr (w, 2 ^ w) x l k hd h3) hstep
       · by_cases hact : g.layerActive = true ∧ (g.kind = 2 ∨ g.kind = 1)
@@ -202,7 +222,8 @@ private lemma oracleDispatch_calls_aux {B : Basis} {r w T_root M : ℕ} {p : Pro
             simpa only [hd] using oracleDispatch_c1_calls hlmem (by omega) hd ha_t h2 hnext
           · have hanc_le : ancFree (oracleEnv r (2 ^ w) (l.drop (k + 1))) ≤
                 ancFree (oracleEnv r (2 ^ w) (l.drop k)) := by
-              rw [oracleEnv_drop_cons_c2 (r := r) (twoPowW := 2 ^ w) hd ha_t h1]; simp
+              rw [oracleEnv_drop_cons_c2 (r := r) (twoPowW := 2 ^ w) hd ha_t h1]
+              simp
             have hm_anc := Nat.mul_le_mul_left (stepSlope p w T_root) hanc_le
             have hnext := oracleDispatch_calls_aux hw hx hEval hlmem n (k + 1) (by omega) tau addr
               (by omega) (by omega) htau haddr (by omega)

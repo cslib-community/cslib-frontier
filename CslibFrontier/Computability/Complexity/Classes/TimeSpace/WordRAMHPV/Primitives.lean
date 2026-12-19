@@ -75,19 +75,19 @@ enc_structure encWriteInfo : WriteInfo where
 @[expose] def TMCPU.defaultCPU : TMCPU := ⟨false, false, 0, []⟩
 
 /-- `TMCPU.defaultCPU` is not halted. -/
-@[simp, scoped grind =]
+@[simp]
 theorem TMCPU.defaultCPU_halted : TMCPU.defaultCPU.halted = false := rfl
 
 /-- `TMCPU.defaultCPU` is not faulted. -/
-@[simp, scoped grind =]
+@[simp]
 theorem TMCPU.defaultCPU_faulted : TMCPU.defaultCPU.faulted = false := rfl
 
 /-- `TMCPU.defaultCPU` has program counter `0`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem TMCPU.defaultCPU_pc : TMCPU.defaultCPU.pc = 0 := rfl
 
 /-- `TMCPU.defaultCPU` has an empty register list. -/
-@[simp, scoped grind =]
+@[simp]
 theorem TMCPU.defaultCPU_regs : TMCPU.defaultCPU.regs = [] := rfl
 
 /-- Convert a `TMCPU` back to `CPUState r`. -/
@@ -115,7 +115,7 @@ theorem TMCPU.defaultCPU_regs : TMCPU.defaultCPU.regs = [] := rfl
   wr.addr < 2 ^ w ∧ wr.val < 2 ^ w
 
 /-- Round-trip conversion from `CPUState r` to `TMCPU` and back. -/
-@[simp, scoped grind =]
+@[simp]
 theorem TMCPU.toCPU_toTM {r : ℕ} (σ : CPUState r) : σ.toTM.toCPU r = σ := by
   cases σ with
   | faulted => rfl
@@ -127,7 +127,7 @@ theorem TMCPU.toCPU_toTM {r : ℕ} (σ : CPUState r) : σ.toTM.toCPU r = σ := b
     simp [List.getD_eq_getElem?_getD, i.isLt]
 
 /-- Converting a `TMCPU` to `CPUState r` preserves the `faulted` flag. -/
-@[simp, scoped grind =]
+@[simp]
 theorem TMCPU.isFaulted_toCPU {r : ℕ} (s : TMCPU) : (s.toCPU r).isFaulted = s.faulted := by
   unfold TMCPU.toCPU
   cases s.faulted
