@@ -56,8 +56,11 @@ proceedings version (pp. 263–275), where Propositions 3, 7 and 10 are on pp. 2
 ## Main results
 
 * `Cslib.Privacy.measure_le_of_lintegral_sq_le`: Rényi order 2 to `(ε, δ)`, for measures.
-* `Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le`: Rényi order 2 to `(ε, δ)`, for
-  products of explicit densities (nonnegative numerators, positive references).
+* `Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le`: Rényi order 2 to total variation,
+  `|μ A - ν A| ≤ √(exp D - 1) / 2`.
+* `Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le`,
+  `Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le`: Rényi order 2 for products of
+  explicit densities (nonnegative numerators, positive references), and its `(ε, δ)` form.
 * `Cslib.Privacy.pairwiseClose_pi_gaussianReal`: Gaussian trace laws are pairwise close.
 * `Cslib.Privacy.sum_inv_card_mul_measure_pi_gaussianReal_mem_le`: the guessing bound for a
   uniform secret observed through `N` Gaussian traces.
@@ -121,6 +124,116 @@ theorem measure_le_of_lintegral_sq_le {μ ν : Measure Ω} {f : Ω → ℝ≥0�
         · rw [one_div_div, mul_one_div]
         · exact div_mul_cancel₀ δ (exp_pos D).ne'
 
+/-- If `a ≤ λ Y / 2 + 1 / (8 λ)` for every `λ > 0`, then `a ≤ √Y / 2`. -/
+private theorem le_sqrt_div_two_of_forall {a Y : ℝ}
+    (h : ∀ l : ℝ, 0 < l → a ≤ l * Y / 2 + 1 / (8 * l)) : a ≤ √Y / 2 := by
+  rcases lt_or_ge 0 Y with hY | hY
+  · have hs := sqrt_pos.2 hY
+    have h' := h (1 / (2 * √Y)) (by positivity)
+    have e : 1 / (2 * √Y) * Y / 2 + 1 / (8 * (1 / (2 * √Y))) = √Y / 2 := by
+      have hsq := sq_sqrt hY.le
+      field_simp
+      nlinarith
+    linarith
+  · rw [sqrt_eq_zero'.2 hY, zero_div]
+    refine le_of_not_gt fun ha => ?_
+    have h' := h (1 / (4 * a)) (by positivity)
+    have e : 1 / (8 * (1 / (4 * a))) = a / 2 := by field_simp; ring
+    have : 1 / (4 * a) * Y / 2 ≤ 0 :=
+      div_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonneg_of_nonpos (by positivity) hY)
+        (by norm_num)
+    linarith
+
+/-- The Cauchy–Schwarz step of `abs_measureReal_sub_le_of_lintegral_sq_le`: for a probability
+density `g` with `∫ g² ≤ E`, `|∫ (1_A - 1/2) (g - 1)| ≤ √(E - 1) / 2`. -/
+private theorem abs_integral_indicator_sub_half_mul_le {ν : Measure Ω} [IsProbabilityMeasure ν]
+    {g : Ω → ℝ} (hgi : Integrable g ν) (hg2i : Integrable (fun x => g x ^ 2) ν)
+    (hg1 : ∫ x, g x ∂ν = 1) {E : ℝ} (hg2 : ∫ x, g x ^ 2 ∂ν ≤ E) (A : Set Ω) :
+    |∫ x, (A.indicator (fun _ => (1 : ℝ)) x - 1 / 2) * (g x - 1) ∂ν| ≤ √(E - 1) / 2 := by
+  refine le_sqrt_div_two_of_forall fun l hl => ?_
+  have i3 : Integrable (fun x => g x ^ 2 - 2 * g x) ν := hg2i.sub (hgi.const_mul 2)
+  have i4 : Integrable (fun x => g x ^ 2 - 2 * g x + 1) ν := i3.add (integrable_const 1)
+  have hb : Integrable (fun x => l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l)) ν :=
+    (i4.const_mul _).add (integrable_const _)
+  have hbI : ∫ x, (l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l)) ∂ν ≤
+      l * (E - 1) / 2 + 1 / (8 * l) := by
+    rw [integral_add (i4.const_mul _) (integrable_const _), integral_const_mul,
+      integral_add i3 (integrable_const 1), integral_sub hg2i (hgi.const_mul 2),
+      integral_const_mul, hg1, integral_const, integral_const, probReal_univ]
+    simp only [smul_eq_mul, one_mul]
+    nlinarith
+  have hpt (x : Ω) : |(A.indicator (fun _ => (1 : ℝ)) x - 1 / 2) * (g x - 1)| ≤
+      l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l) := by
+    set a := A.indicator (fun _ => (1 : ℝ)) x - 1 / 2
+    set b := |g x - 1|
+    have ha2 : |a| ^ 2 = 1 / 4 := by
+      rw [sq_abs]
+      by_cases hx : x ∈ A <;> simp [a, hx] <;> norm_num
+    have hb2 : g x ^ 2 - 2 * g x + 1 = b ^ 2 := by rw [sq_abs]; ring
+    rw [abs_mul, hb2]
+    have h3 : (l * b - |a|) ^ 2 / (2 * l) = l / 2 * b ^ 2 - |a| * b + 1 / (8 * l) := by
+      rw [show (l * b - |a|) ^ 2 = l ^ 2 * b ^ 2 - 2 * l * |a| * b + |a| ^ 2 by ring, ha2]
+      field_simp
+      ring
+    have h4 : 0 ≤ (l * b - |a|) ^ 2 / (2 * l) := by positivity
+    linarith
+  have hn := norm_integral_le_of_norm_le hb (ae_of_all _ fun x => (Real.norm_eq_abs _).le.trans
+    (hpt x))
+  rw [Real.norm_eq_abs] at hn
+  exact hn.trans hbI
+
+/-- **Rényi order 2 to total variation, for measures.** If the probability measure `μ` has
+density `f` with respect to the probability measure `ν` and `∫ f² dν ≤ exp D`, every measurable
+set has `|μ A - ν A| ≤ √(exp D - 1) / 2`: total variation is at most half the square root of the
+χ² divergence `∫ f² dν - 1` (Cauchy–Schwarz, in the form
+`(1_A - 1/2) (f - 1) ≤ λ (f - 1)² / 2 + 1 / (8 λ)`). -/
+theorem abs_measureReal_sub_le_of_lintegral_sq_le {μ ν : Measure Ω} [IsProbabilityMeasure μ]
+    [IsProbabilityMeasure ν] {f : Ω → ℝ≥0∞} (hf : Measurable f) (hμ : μ = ν.withDensity f)
+    {D : ℝ} (hD : ∫⁻ x, f x ^ 2 ∂ν ≤ ENNReal.ofReal (exp D)) {A : Set Ω} (hA : MeasurableSet A) :
+    |μ.real A - ν.real A| ≤ √(exp D - 1) / 2 := by
+  have h1 : ∫⁻ x, f x ∂ν = 1 := by
+    rw [← setLIntegral_univ, ← withDensity_apply _ MeasurableSet.univ, ← hμ, measure_univ]
+  have hfin : ∀ᵐ x ∂ν, f x < ∞ := ae_lt_top hf (by rw [h1]; exact ENNReal.one_ne_top)
+  set g : Ω → ℝ := fun x => (f x).toReal
+  have hgi : Integrable g ν :=
+    integrable_toReal_of_lintegral_ne_top hf.aemeasurable (by rw [h1]; exact ENNReal.one_ne_top)
+  have hf2 : ∫⁻ x, f x ^ 2 ∂ν ≠ ∞ := (hD.trans_lt ENNReal.ofReal_lt_top).ne
+  have hg2i : Integrable (fun x => g x ^ 2) ν :=
+    (integrable_toReal_of_lintegral_ne_top (hf.pow_const 2).aemeasurable hf2).congr
+      (ae_of_all _ fun x => by simp [g, ENNReal.toReal_pow])
+  have hg1 : ∫ x, g x ∂ν = 1 := by
+    rw [integral_toReal hf.aemeasurable hfin, h1, ENNReal.toReal_one]
+  have hg2 : ∫ x, g x ^ 2 ∂ν ≤ exp D := by
+    have : ∫ x, g x ^ 2 ∂ν = (∫⁻ x, f x ^ 2 ∂ν).toReal := by
+      rw [← integral_toReal (hf.pow_const 2).aemeasurable
+        (hfin.mono fun x hx => ENNReal.pow_lt_top hx)]
+      simp [g, ENNReal.toReal_pow]
+    rw [this]
+    exact (ENNReal.toReal_mono ENNReal.ofReal_ne_top hD).trans_eq
+      (ENNReal.toReal_ofReal (exp_pos D).le)
+  have hμA : μ.real A = ∫ x, A.indicator g x ∂ν := by
+    rw [integral_indicator hA, measureReal_def, hμ, withDensity_apply _ hA,
+      integral_toReal hf.aemeasurable.restrict (ae_restrict_of_ae hfin)]
+  have hνA : ν.real A = ∫ x, A.indicator (fun _ => (1 : ℝ)) x ∂ν := by
+    rw [integral_indicator_const _ hA, smul_eq_mul, mul_one]
+  set e : Ω → ℝ := fun x => (A.indicator (fun _ => (1 : ℝ)) x - 1 / 2) * (g x - 1)
+  have he : ∀ x, e x = A.indicator g x - A.indicator (fun _ => (1 : ℝ)) x - g x / 2 + 1 / 2 :=
+    fun x => by by_cases hx : x ∈ A <;> simp [e, hx] <;> ring
+  have hIi : Integrable (fun x => A.indicator g x) ν := hgi.indicator hA
+  have h1i : Integrable (fun x => A.indicator (fun _ => (1 : ℝ)) x) ν :=
+    (integrable_const (1 : ℝ)).indicator hA
+  have i1 : Integrable (fun x => A.indicator g x - A.indicator (fun _ => (1 : ℝ)) x) ν :=
+    hIi.sub h1i
+  have i2 : Integrable (fun x => A.indicator g x - A.indicator (fun _ => (1 : ℝ)) x - g x / 2) ν :=
+    i1.sub (hgi.div_const 2)
+  have hint : ∫ x, e x ∂ν = μ.real A - ν.real A := by
+    simp_rw [he]
+    rw [integral_add i2 (integrable_const _), integral_sub i1 (hgi.div_const 2),
+      integral_sub hIi h1i, integral_div, hg1, integral_const, probReal_univ, ← hμA, ← hνA]
+    simp
+  rw [← hint]
+  exact abs_integral_indicator_sub_half_mul_le hgi hg2i hg1 hg2 A
+
 /-- `∏ q' · (∏ p / ∏ q')² = ∏ (p² / q')` in `ℝ≥0∞`, for `q' > 0`. -/
 private theorem ofReal_prod_mul_ofReal_div_sq {ι : Type*} [Fintype ι] {p q : ι → ℝ}
     (hp : ∀ j, 0 ≤ p j) (hq : ∀ j, 0 < q j) :
@@ -134,19 +247,20 @@ private theorem ofReal_prod_mul_ofReal_div_sq {ι : Type*} [Fintype ι] {p q : �
   rw [Finset.prod_div_distrib, Finset.prod_pow]
   field_simp [hpos.ne']
 
-/-- **Product laws from per-observation Rényi order-2 moments.** If finitely many independent
+/-- **Product densities with bounded Rényi order-2 moments.** If finitely many independent
 observations have nonnegative densities `q j` and positive reference densities `q' j` with every
-`∫ (q j)² / q' j ≤ exp c`, then `P B ≤ exp (|ι| · c + log (1 / δ)) · P' B + δ`
-(`measure_le_of_lintegral_sq_le`). -/
-theorem withDensity_pi_le_of_lintegral_sq_div_le {Z ι : Type*} [MeasurableSpace Z] [Fintype ι]
-    {ρ : Measure Z} [SigmaFinite ρ] {q q' : ι → Z → ℝ} (hq : ∀ j z, 0 ≤ q j z)
+`∫ (q j)² / q' j ≤ exp c`, the product law `P` has a density `f` with respect to the reference
+product law `P'`, and `∫ f² dP' ≤ exp (|ι| · c)`. -/
+theorem exists_withDensity_pi_eq_withDensity_lintegral_sq_le {Z ι : Type*} [MeasurableSpace Z]
+    [Fintype ι] {ρ : Measure Z} [SigmaFinite ρ] {q q' : ι → Z → ℝ} (hq : ∀ j z, 0 ≤ q j z)
     (hq' : ∀ j z, 0 < q' j z) (hqm : ∀ j, Measurable (q j)) (hqm' : ∀ j, Measurable (q' j))
-    {c : ℝ} (hc : ∀ j, ∫⁻ z, ENNReal.ofReal (q j z ^ 2 / q' j z) ∂ρ ≤ ENNReal.ofReal (exp c))
-    {δ : ℝ} (hδ : 0 < δ) (B : Set (ι → Z)) :
-    ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q j (y j))) B ≤
-      ENNReal.ofReal (exp (Fintype.card ι * c + log (1 / δ))) *
-        ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q' j (y j))) B +
-      ENNReal.ofReal δ := by
+    {c : ℝ} (hc : ∀ j, ∫⁻ z, ENNReal.ofReal (q j z ^ 2 / q' j z) ∂ρ ≤ ENNReal.ofReal (exp c)) :
+    ∃ f : (ι → Z) → ℝ≥0∞, Measurable f ∧
+      (Measure.pi fun _ => ρ).withDensity (fun y => ENNReal.ofReal (∏ j, q j (y j))) =
+        ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q' j (y j))).withDensity
+          f ∧
+      ∫⁻ y, f y ^ 2 ∂((Measure.pi fun _ => ρ).withDensity fun y =>
+        ENNReal.ofReal (∏ j, q' j (y j))) ≤ ENNReal.ofReal (exp (Fintype.card ι * c)) := by
   have hPm : Measurable fun y : ι → Z => ENNReal.ofReal (∏ j, q' j (y j)) :=
     (Finset.measurable_prod _ fun j _ => (hqm' j).comp (measurable_pi_apply j)).ennreal_ofReal
   have hhm : Measurable fun y : ι → Z =>
@@ -154,8 +268,7 @@ theorem withDensity_pi_le_of_lintegral_sq_div_le {Z ι : Type*} [MeasurableSpace
     ((Finset.measurable_prod _ fun j _ => (hqm j).comp (measurable_pi_apply j)).div
       (Finset.measurable_prod _ fun j _ => (hqm' j).comp (measurable_pi_apply j))).ennreal_ofReal
   have hpos (y : ι → Z) : 0 < ∏ j, q' j (y j) := Finset.prod_pos fun j _ => hq' j (y j)
-  refine measure_le_of_lintegral_sq_le (f := fun y =>
-    ENNReal.ofReal ((∏ j, q j (y j)) / ∏ j, q' j (y j))) ?_ ?_ hδ
+  refine ⟨_, hhm, ?_, ?_⟩
   · rw [← withDensity_mul _ hPm hhm]
     congr 1
     funext y
@@ -172,6 +285,22 @@ theorem withDensity_pi_le_of_lintegral_sq_div_le {Z ι : Type*} [MeasurableSpace
     _ = ENNReal.ofReal (exp (Fintype.card ι * c)) := by
         rw [Finset.prod_const, Finset.card_univ, ← ENNReal.ofReal_pow (exp_pos _).le,
           ← exp_natCast_mul]
+
+/-- **Product laws from per-observation Rényi order-2 moments.** If finitely many independent
+observations have nonnegative densities `q j` and positive reference densities `q' j` with every
+`∫ (q j)² / q' j ≤ exp c`, then `P B ≤ exp (|ι| · c + log (1 / δ)) · P' B + δ`
+(`exists_withDensity_pi_eq_withDensity_lintegral_sq_le`, `measure_le_of_lintegral_sq_le`). -/
+theorem withDensity_pi_le_of_lintegral_sq_div_le {Z ι : Type*} [MeasurableSpace Z] [Fintype ι]
+    {ρ : Measure Z} [SigmaFinite ρ] {q q' : ι → Z → ℝ} (hq : ∀ j z, 0 ≤ q j z)
+    (hq' : ∀ j z, 0 < q' j z) (hqm : ∀ j, Measurable (q j)) (hqm' : ∀ j, Measurable (q' j))
+    {c : ℝ} (hc : ∀ j, ∫⁻ z, ENNReal.ofReal (q j z ^ 2 / q' j z) ∂ρ ≤ ENNReal.ofReal (exp c))
+    {δ : ℝ} (hδ : 0 < δ) (B : Set (ι → Z)) :
+    ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q j (y j))) B ≤
+      ENNReal.ofReal (exp (Fintype.card ι * c + log (1 / δ))) *
+        ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q' j (y j))) B +
+      ENNReal.ofReal δ := by
+  obtain ⟨f, -, hμ, hD⟩ := exists_withDensity_pi_eq_withDensity_lintegral_sq_le hq hq' hqm hqm' hc
+  exact measure_le_of_lintegral_sq_le hμ hD hδ
 
 /-- The law `𝓝(m₀, v)` has a density with respect to `𝓝(m₁, v)` whose second moment is
 `exp ((m₀ - m₁)² / v)`. -/
