@@ -73,14 +73,14 @@ private theorem isOraclePPTOn_gapWordHandler (F : DecodablePrimeOrderGroupFamily
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ)
     (houtBits : ComputableInPolyTime outBits encUnary encUnary) :
     IsOraclePPTOn
-      (encHandlerCall (encProd (encGapCDHInput F.toPrimeOrderGroupFamily) encBits)
+      (encHandlerCall (encGapCDHInput F.toPrimeOrderGroupFamily)
         (encFinite (oprfExecWire F descDecoder).Channel) encGapRedState)
       (encProd encBits encGapRedState)
-      (fun ⟨a, req, st⟩ =>
+      (fun ⟨inp, req, st⟩ =>
         oprfExecWordHandler F descDecoder
-          (fun a => F.isElem (a.1.groupParameters, a.1.leftPublic) &&
-            F.isElem (a.1.groupParameters, a.1.rightPublic))
-          (fun a => oprfGapStep F outBits a.1) a req st) := by
+          (fun inp => F.isElem (inp.groupParameters, inp.leftPublic) &&
+            F.isElem (inp.groupParameters, inp.rightPublic))
+          (oprfGapStep F outBits) inp req st) := by
   classical
   have _ := @computableInPolyTime_powMod
   have _ : ∀ {α : Type} {enc : α ↪ List Bool} {κ : α → ℕ} {d : α → F.Desc},
@@ -108,15 +108,13 @@ private theorem isOraclePPTOn_gapWordHandler (F : DecodablePrimeOrderGroupFamily
     refine IsOraclePPTOn.cond (by fun_prop) ?_ ?_
     · refine isOraclePPTOn_of_oprfROQuery_snd descDecoder ?_ ?_ <;>
         (dsimp only [oprfDummyReply]; realize_ppt [oprfRealNetPort, WordPort.sum])
-    · have hro : IsOraclePPTOn
-          (encProd (encProd (encProd (encGapCDHInput F.toPrimeOrderGroupFamily) encBits)
-            encGapRedState) (oprfROPort F descDecoder).query)
-          (encProd (oprfROPort F descDecoder).reply encGapRedState)
-          (fun p => oprfGapROStep F outBits p.1.1.1 p.2 p.1.2) := by
-        refine isOraclePPTOn_of_oprfROQuery_snd descDecoder ?_ ?_ <;>
-          (dsimp only [oprfGapROStep]; realize_ppt)
-      refine hro.bind (second := fun x => pure (Sum.inr (Sum.inr (Sum.inr x.1)), x.2)) ?_
-      realize_ppt [oprfRealNetPort, WordPort.sum]
+    · refine IsOraclePPTOn.bind (Operation := Unit)
+        (middle := encProd (oprfROPort F descDecoder).reply encGapRedState)
+        (second := fun x : OPRFROValue × GapRedState =>
+          pure (Sum.inr (Sum.inr (Sum.inr x.1)), x.2)) ?_
+        (by realize_ppt [oprfRealNetPort, WordPort.sum])
+      refine isOraclePPTOn_of_oprfROQuery_snd descDecoder ?_ ?_ <;>
+        (dsimp only [oprfGapROStep]; realize_ppt)
 
 private theorem mem_support_ensureGapH1_len (F : DecodablePrimeOrderGroupFamily) {κ : ℕ}
     {d : F.Desc} {m : List Bool} {h1 : List (List Bool × ℕ)} {r : ℕ} {h1' : List (List Bool × ℕ)}
@@ -293,13 +291,12 @@ theorem isOraclePPTOn_oprfGapCDHRed (F : DecodablePrimeOrderGroupFamily)
     (by dsimp only [guard]; fun_prop) (by fun_prop)
     (isOraclePPTOn_gapWordHandler F descDecoder outBits houtBits)
     (fun inp _ st => ∀ x y, (x, y) ∈ st.table → (encNat y).length ≤ outBits inp.secParam)
-    (fun _ _ _ h => by simp at h)
+    (fun _ _ _ _ h => by simp at h)
     32 (fun inp _ => 16 * (encNat (F.order inp.groupParameters)).length +
       16 * F.elemLenBound inp.groupParameters + 16 * outBits inp.secParam + 128) hbase
     (fun inp _ _ q st hg _ hst _ oracle ext _ _ _ hx =>
       oprfGapStep_state_preserve F outBits inp (Bool.and_eq_true _ _ |>.mp hg) q st hst
         oracle ext hx)
-    (fun _ _ _ hst => hst)
     (fun inp => GapReplyInv F outBits inp.secParam (elemCap inp.secParam inp.groupParameters))
     (fun inp _ => gapReplyInv_empty F outBits inp.secParam _)
     (fun inp hg q st hst hq _ oracle ext _ _ _ hx =>

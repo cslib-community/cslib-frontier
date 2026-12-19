@@ -1769,12 +1769,11 @@ theorem isOraclePPTOn_oprfGuardedDrawRun {F : DecodablePrimeOrderGroupFamily}
     (hguard : ComputableInPolyTime guard encInp encBool)
     (hextract : ComputableInPolyTime extract encState encOut)
     (hHandler : IsOraclePPTOn
-      (encHandlerCall (encProd encInp encBits)
-        (encFinite (oprfExecWire F descDecoder).Channel) encState)
+      (encHandlerCall encInp (encFinite (oprfExecWire F descDecoder).Channel) encState)
       (encProd encBits encState)
-      (fun ⟨a, req, st⟩ => oprfExecWordHandler F descDecoder (fun a => guard a.1)
-        (fun a => step a.1) a req st))
-    (growthInv : Inp → ℕ → State → Prop) (hGrowthInit : ∀ inp, growthInv inp 0 init)
+      (fun ⟨inp, req, st⟩ => oprfExecWordHandler F descDecoder guard step inp req st))
+    (growthInv : Inp → ℕ → State → Prop)
+    (hGrowthInit : ∀ inp, guard inp = true → growthInv inp 0 init)
     (coeff : ℕ) (baseGrowth : Inp → ℕ → ℕ)
     (hbaseGrowth : ComputableInPolyTime (fun p : Inp × ℕ => baseGrowth p.1 p.2)
       (encProd encInp encUnary) encUnary)
@@ -1785,7 +1784,6 @@ theorem isOraclePPTOn_oprfGuardedDrawRun {F : DecodablePrimeOrderGroupFamily}
         growthInv inp (k + 1) st' ∧
           (encState st').length ≤
             (encState st).length + (coeff * oprfExecPayloadLen F q + baseGrowth inp Q))
-    (hGrowthMonotone : ∀ inp k st, growthInv inp k st → growthInv inp (k + 1) st)
     (replyInv : Inp → State → Prop)
     (hReplyInit : ∀ inp, guard inp = true → replyInv inp init)
     (hReplyFits : ∀ inp, guard inp = true →
@@ -1810,7 +1808,7 @@ theorem isOraclePPTOn_oprfGuardedDrawRun {F : DecodablePrimeOrderGroupFamily}
       else
         pure fallback := by
   let I := oprfExecWire F descDecoder
-  let wh := oprfExecWordHandler F descDecoder (fun a : Inp × List Bool => guard a.1) (step ·.1)
+  let wh (a : Inp × List Bool) := oprfExecWordHandler F descDecoder guard step a.1
   let prepare (a : Inp × List Bool) : EnvParam :=
     ⟨secParam a.1, oprfReplyCap F outBits elemCap (secParam a.1) (desc a.1), a.2⟩
   have _ := computableInPolyTime_oprfReplyCap F outBits elemCap houtBits helemCap
@@ -1828,9 +1826,11 @@ theorem isOraclePPTOn_oprfGuardedDrawRun {F : DecodablePrimeOrderGroupFamily}
       (oprfReplyCap F outBits elemCap (secParam a.1) (desc a.1)))).run init
   have hsub : IsOraclePPTOn (encProd encInp encBits) (encProd encBool encState) runLowered :=
     hZ'.run_interpret_preprocess_open_of_budget
-      (operationEncoding := encFinite I.Channel) (stateEncoding := encState) hprepare hHandler
+      (operationEncoding := encFinite I.Channel) (stateEncoding := encState) hprepare
+      (hHandler.preprocess (input := encHandlerCall (encProd encInp encBits) _ encState)
+        (prepare := fun ⟨a, rest⟩ => (a.1, rest)) (by fun_prop [encHandlerCall]))
       (.const init) hbudget (fun a => (hbounds (prepare a)).1) (fun a => (hbounds (prepare a)).2)
-      (fun a => growthInv a.1) (fun a => hGrowthInit a.1)
+      (fun a k st => guard a.1 = true → growthInv a.1 k st) (fun a hg => hGrowthInit a.1 hg)
       (by simpa only [encUnary_apply, List.length_replicate] using hgrowth.polyBounded_length)
       (fun a k req st hk hreq hinv result hres => by
         obtain ⟨_, oracle, ext, _, hrun⟩ := ProbOracleComp.mem_support_iff_exists.mp hres
@@ -1839,15 +1839,15 @@ theorem isOraclePPTOn_oprfGuardedDrawRun {F : DecodablePrimeOrderGroupFamily}
         | false =>
           supp_cases hrun [wh, oprfExecWordHandler, hg, Bool.false_eq_true, ↓reduceIte,
             runWith_norm]
-          exact ⟨hGrowthMonotone a.1 k st hinv, Nat.le_add_right _ _⟩
+          exact ⟨fun h => absurd (hg ▸ h) Bool.false_ne_true, Nat.le_add_right _ _⟩
         | true =>
           supp_cases hrun [wh, oprfExecWordHandler, hg, ↓reduceIte, ProbOracleComp.runWith_map] with
             ⟨⟨⟨_, st''⟩, _⟩, hstep, heq⟩
           obtain ⟨hinv', hlen'⟩ := hStepPreserve a.1 k (budget a) (I.decodeQuery req.1 req.2)
-            st hg hk hinv oracle ext hstep
+            st hg hk (hinv hg) oracle ext hstep
           have hplen := (oprfExecPayloadLen_decodeQuery_le F descDecoder req.1 req.2).trans
             (hcP req.2)
-          exact congrArg (fun p => p.1.2) heq ▸ ⟨hinv', hlen'.trans (Nat.add_le_add_left
+          exact congrArg (fun p => p.1.2) heq ▸ ⟨fun _ => hinv', hlen'.trans (Nat.add_le_add_left
             (Nat.add_le_add_right (Nat.mul_le_mul_left coeff (hplen.trans (by gcongr))) _) _)⟩)
   have : Finite Op := hHandler.finite_operations
   have hLowered : IsOraclePPTOn encInp encOut fun inp => if guard inp then do

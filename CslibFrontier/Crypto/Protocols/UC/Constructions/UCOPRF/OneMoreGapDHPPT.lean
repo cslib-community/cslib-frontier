@@ -78,12 +78,12 @@ private theorem isOraclePPTOn_omWordHandler (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ)
     (houtBits : ComputableInPolyTime outBits encUnary encUnary) :
     IsOraclePPTOn
-      (encHandlerCall (encProd (encOneMoreGapDHInput F.toPrimeOrderGroupFamily) encBits)
+      (encHandlerCall (encOneMoreGapDHInput F.toPrimeOrderGroupFamily)
         (encFinite (oprfExecWire F descDecoder).Channel) encOMRedState)
       (encProd encBits encOMRedState)
-      (fun ⟨a, req, st⟩ =>
+      (fun ⟨inp, req, st⟩ =>
         oprfExecWordHandler F descDecoder (fun _ => true)
-          (fun a => oprfOMStep F outBits a.1) a req st) := by
+          (oprfOMStep F outBits) inp req st) := by
   classical
   have _ : ∀ {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc},
       ComputableInPolyTime d enc F.encDesc →
@@ -313,12 +313,11 @@ theorem isOraclePPTOn_oprfOMGapDHRed (F : DecodablePrimeOrderGroupFamily)
     houtBits helemCap hZ' hdraw (by fun_prop) (by fun_prop) (.const true) (by fun_prop)
     (isOraclePPTOn_omWordHandler F descDecoder outBits houtBits)
     (fun inp => OMGrowthInv outBits inp.secParam)
-    (fun _ => ⟨Nat.zero_le 0, fun _ _ _ h => by simp at h, fun _ _ h => by simp at h⟩)
+    (fun _ _ => ⟨Nat.zero_le 0, fun _ _ _ h => by simp at h, fun _ _ h => by simp at h⟩)
     64 (fun inp Q => 32 * Q + 16 * F.elemLenBound inp.groupParameters +
       16 * outBits inp.secParam + 128) hbase
     (fun inp k Q q st _ hk hinv _ oracle ext _ _ _ hx =>
       oprfOMStep_state_preserve F outBits inp k Q hk q st hinv oracle ext hx)
-    (fun _ _ _ hinv => ⟨Nat.le_succ_of_le hinv.1, hinv.2.1, hinv.2.2⟩)
     (fun inp => OMReplyInv F outBits inp.secParam (elemCap inp.secParam inp.groupParameters))
     (fun inp _ => omReplyInv_empty F outBits inp.secParam _)
     (fun inp _ q st hst hq _ oracle ext _ _ _ hx =>
