@@ -170,7 +170,7 @@ theorem RandStrategy.not_isCompetitive_of_lt_sylvester {k : ℕ} (hk : 1 ≤ k)
     (μ : RandStrategy (binPackingProblem (sylvesterCap k))) {a b : ℕ}
     (hab : sylvesterDen k * a < sylvesterNum k * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
     ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add :=
-  profile_rand_not_isCompetitive hk (SylvesterProfile.minimal hk) μ hab hc
+  profile_rand_not_isCompetitive hk SylvesterProfile.minimal μ hab hc
 
 /-- Randomized Yao-minimax `k`-phase Sylvester lower bound for arbitrary large capacity
 `C ≥ k * sylvesterPred k`. -/
@@ -178,7 +178,7 @@ theorem RandStrategy.not_isCompetitive_sylvester_of_ge_cap {k C : ℕ} (hk : 1 �
     (hC : k * sylvesterPred k ≤ C) (μ : RandStrategy (binPackingProblem C)) {a b : ℕ}
     (hab : sylvesterDen k * a < sylvesterNum k * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
     ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add :=
-  profile_rand_not_isCompetitive hk (SylvesterProfile.largeCap hk hC) μ hab hc
+  profile_rand_not_isCompetitive hk (SylvesterProfile.largeCap hC) μ hab hc
 
 /-! ### 3. Sharp Two-Phase `(1, C - 1)` Lower Bounds for Every `C ≥ 3` -/
 
@@ -357,7 +357,7 @@ theorem RandStrategy.not_isCompetitive_gt_15401474
     (hab : 10000000 * a ≤ 15401474 * b) (hb : 0 < b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
     ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add := by
   refine profile_rand_not_isCompetitive (by decide)
-    (sylvesterCap_six ▸ SylvesterProfile.minimal (k := 6) (by decide)) μ ?_ hc
+    (sylvesterCap_six ▸ SylvesterProfile.minimal (k := 6)) μ ?_ hc
   rw [sylvesterNum_six, sylvesterDen_six]
   omega
 

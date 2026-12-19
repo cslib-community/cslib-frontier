@@ -66,10 +66,6 @@ public section
 structure SylvesterProfile (k C : ℕ) (sz : ℕ → ℕ) : Prop where
   /-- `sylvester i` copies of `sz i` exceed capacity `C`. -/
   cap_lt : ∀ i, i < k → C < sylvester i * sz i
-  /-- Item sizes strictly decrease with phase index `i < k`. -/
-  strictAnti : ∀ i j, i < j → j < k → sz j < sz i
-  /-- Adjacent size ratio inequality `sz (i + 1) * sylvesterPred i ≤ sz i`. -/
-  step_le : ∀ i, i + 1 < k → sz (i + 1) * sylvesterPred i ≤ sz i
   /-- Optimal phase-`p` bin feasibility. -/
   opt_le : ∀ p, p < k → sylvesterPred p * (∑ i ∈ Finset.Ico p k, sz i) ≤ C
 
@@ -82,6 +78,36 @@ phase `p`. -/
 item size `sz i` (`p ≤ i < k`). -/
 @[expose] def SylvesterProfile.optBin (k : ℕ) (sz : ℕ → ℕ) (p : ℕ) : List ℕ :=
   (List.range (k - p)).flatMap fun t => List.replicate (sylvesterPred p) (sz (k - 1 - t))
+
+private theorem profile_step_lt {k C : ℕ} {sz : ℕ → ℕ} (P : SylvesterProfile k C sz)
+    {i : ℕ} (hi : i + 1 < k) : sz (i + 1) * sylvesterPred i < sz i := by
+  have hsingle : sz (i + 1) ≤ ∑ m ∈ Finset.Ico (i + 1) k, sz m :=
+    Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.left_mem_Ico.mpr hi)
+  have hle : sylvesterPred (i + 1) * sz (i + 1) ≤ C :=
+    le_trans (Nat.mul_le_mul_left _ hsingle) (P.opt_le (i + 1) hi)
+  have hlt : sylvester i * (sz (i + 1) * sylvesterPred i) < sylvester i * sz i := by
+    have heq : sylvester i * (sz (i + 1) * sylvesterPred i) =
+        sylvesterPred (i + 1) * sz (i + 1) := by
+      rw [sylvesterPred_succ]
+      ring
+    exact heq ▸ lt_of_le_of_lt hle (P.cap_lt i (by omega))
+  exact Nat.lt_of_mul_lt_mul_left hlt
+
+/-- Adjacent size ratio inequality `sz (i + 1) * sylvesterPred i ≤ sz i`, derived from `cap_lt`
+and `opt_le`. -/
+theorem SylvesterProfile.step_le {k C : ℕ} {sz : ℕ → ℕ} (P : SylvesterProfile k C sz)
+    {i : ℕ} (hi : i + 1 < k) : sz (i + 1) * sylvesterPred i ≤ sz i :=
+  Nat.le_of_lt (profile_step_lt P hi)
+
+/-- Item sizes in a `SylvesterProfile` strictly decrease with phase index `i < k`, derived from
+`cap_lt` and `opt_le`. -/
+theorem SylvesterProfile.strictAnti {k C : ℕ} {sz : ℕ → ℕ} (P : SylvesterProfile k C sz)
+    {i j : ℕ} (hij : i < j) (hjk : j < k) : sz j < sz i := by
+  have hstep : ∀ m, m + 1 < k → sz (m + 1) < sz m := fun m hm =>
+    lt_of_le_of_lt (Nat.le_mul_of_pos_right _ (sylvesterPred_pos m)) (profile_step_lt P hm)
+  induction j, hij using Nat.le_induction with
+  | base => exact hstep i hjk
+  | succ m _ ih => exact lt_trans (hstep m hjk) (ih (by omega))
 
 private def profileWeight (k : ℕ) (sz : ℕ → ℕ) (a : ℕ) : ℕ :=
   ∑ i ∈ Finset.range k, if a = sz i then sylvesterIdxWeight k i else 0
@@ -104,9 +130,9 @@ private theorem profile_sz_le_cap {k C : ℕ} {sz : ℕ → ℕ} (P : SylvesterP
 private theorem profile_sz_inj {k C : ℕ} {sz : ℕ → ℕ} (P : SylvesterProfile k C sz)
     {i j : ℕ} (hi : i < k) (hj : j < k) (h : sz i = sz j) : i = j := by
   rcases lt_trichotomy i j with hlt | heq | hgt
-  · exact absurd h (Nat.ne_of_gt (P.strictAnti i j hlt hj))
+  · exact absurd h (Nat.ne_of_gt (P.strictAnti hlt hj))
   · exact heq
-  · exact absurd h (Nat.ne_of_lt (P.strictAnti j i hgt hi))
+  · exact absurd h (Nat.ne_of_lt (P.strictAnti hgt hi))
 
 private theorem profile_sz_mul_weight_le {k C : ℕ} {sz : ℕ → ℕ} (P : SylvesterProfile k C sz)
     {j i : ℕ} (hji : j ≤ i) (hik : i < k) :
@@ -115,7 +141,7 @@ private theorem profile_sz_mul_weight_le {k C : ℕ} {sz : ℕ → ℕ} (P : Syl
   | base => exact le_rfl
   | succ m _ ih =>
     refine Nat.le_of_mul_le_mul_left ?_ (sylvesterPred_pos m)
-    have := P.step_le m hik
+    have := P.step_le hik
     have := sylvesterIdxWeight_succ hik
     have := ih (by omega)
     nlinarith
@@ -449,25 +475,19 @@ private theorem profile_exists_ratio_violation {k C : ℕ} {sz : ℕ → ℕ}
   have := Nat.mul_le_mul_left b hratio
   linarith
 
-/-- Minimal-capacity Sylvester profile at capacity `sylvesterCap k` (`k ≥ 1`). -/
-theorem SylvesterProfile.minimal {k : ℕ} (hk : 1 ≤ k) :
+/-- Minimal-capacity Sylvester profile at capacity `sylvesterCap k`. -/
+theorem SylvesterProfile.minimal {k : ℕ} :
     SylvesterProfile k (sylvesterCap k) (sylvesterSize k) where
   cap_lt i hi := by
     have := sylvester_mul_sylvesterSize hi
-    have := sylvesterCap_add_one hk
+    have := sylvesterCap_add_one (by omega : 1 ≤ k)
     omega
-  strictAnti _ _ hij hjk := sylvesterSize_strictAnti hij hjk
-  step_le _ hi := sylvesterSize_step_le hi
   opt_le _ hp := sylvesterPred_mul_sum_sylvesterSize_le hp
 
-/-- Arbitrary large-capacity Sylvester profile for every `C ≥ k * sylvesterPred k` (`k ≥ 1`). -/
-theorem SylvesterProfile.largeCap {k C : ℕ} (hk : 1 ≤ k) (hC : k * sylvesterPred k ≤ C) :
+/-- Arbitrary large-capacity Sylvester profile for every `C ≥ k * sylvesterPred k`. -/
+theorem SylvesterProfile.largeCap {k C : ℕ} (hC : k * sylvesterPred k ≤ C) :
     SylvesterProfile k C (sylvesterCapSize C) where
   cap_lt i _ := lt_sylvester_mul_sylvesterCapSize C i
-  strictAnti _ _ hij hjk :=
-    sylvesterCapSize_strictAnti (le_trans (Nat.le_mul_of_pos_left _ hk) hC) hij hjk
-  step_le _ hi :=
-    sylvesterCapSize_step_le (le_trans (Nat.le_mul_of_pos_left _ hk) hC) hi
   opt_le _ hp := sylvesterPred_mul_sum_sylvesterCapSize_le hC hp
 
 /-! ### 2. Minimal-Capacity Stream API and General `OnlinePacker` Theorems -/
@@ -502,10 +522,10 @@ from phase `k - 1` down to phase `p` (`p ≤ k`). -/
 
 /-- Per-bin dual weight upper bound: a feasible bin containing no item smaller than phase `p`
 has total dual weight at most `sylvesterPred p * sylvesterIdxWeight k p`. -/
-theorem sum_map_sylvesterWeight_le {k p : ℕ} (hk : 1 ≤ k) (hp : p < k) {b : List ℕ}
+theorem sum_map_sylvesterWeight_le {k p : ℕ} (_hk : 1 ≤ k) (hp : p < k) {b : List ℕ}
     (hb : b.sum ≤ sylvesterCap k) (hno : ∀ j, p < j → j < k → sylvesterSize k j ∉ b) :
     (b.map (sylvesterWeight k)).sum ≤ sylvesterPred p * sylvesterIdxWeight k p :=
-  sum_map_profileWeight_le (SylvesterProfile.minimal hk) hp hb hno
+  sum_map_profileWeight_le SylvesterProfile.minimal hp hb hno
 
 /-- The full stream `sylvesterPrefix k r 0` splits at any phase `p ≤ k` into
 `sylvesterPrefix k r p ++ sylvesterSuffix k r p`. -/
@@ -514,27 +534,27 @@ theorem sylvesterPrefix_zero_eq_append {k r p : ℕ} (hp : p ≤ k) :
   profilePrefix_zero_eq_append hp
 
 /-- Every item in `sylvesterSuffix k r p` fails `sylvesterHasGe k p`. -/
-theorem sylvesterHasGe_eq_false_of_mem_suffix {k r p a : ℕ} (hk : 1 ≤ k)
+theorem sylvesterHasGe_eq_false_of_mem_suffix {k r p a : ℕ} (_hk : 1 ≤ k)
     (ha : a ∈ sylvesterSuffix k r p) : sylvesterHasGe k p a = false :=
-  profileHasGe_eq_false_of_mem_suffix (SylvesterProfile.minimal hk) ha
+  profileHasGe_eq_false_of_mem_suffix SylvesterProfile.minimal ha
 
 /-- Every item in `sylvesterPrefix k r p` fits in `sylvesterCap k`. -/
-theorem le_cap_of_mem_sylvesterPrefix {k r p a : ℕ} (hk : 1 ≤ k)
+theorem le_cap_of_mem_sylvesterPrefix {k r p a : ℕ} (_hk : 1 ≤ k)
     (ha : a ∈ sylvesterPrefix k r p) : a ≤ sylvesterCap k :=
-  (SylvesterProfile.minimal hk).le_cap_of_mem_prefix ha
+  SylvesterProfile.minimal.le_cap_of_mem_prefix ha
 
 /-- `sylvesterOptPacking k r p` is a valid bin packing of `sylvesterPrefix k r p` with capacity
 `sylvesterCap k`. -/
 theorem isPacking_sylvesterOptPacking {k r p : ℕ} (hp : p < k) :
     IsPacking (sylvesterCap k) (sylvesterPrefix k r p) (sylvesterOptPacking k r p) :=
-  (SylvesterProfile.minimal (by omega)).isPacking_optPacking hp
+  SylvesterProfile.minimal.isPacking_optPacking hp
 
 /-- Exact offline optimality: every valid packing of `sylvesterPrefix k r p` uses at least
 `sylvesterOptCount k r p` bins. -/
 theorem sylvesterOptCount_le_length {k r p : ℕ} (hp : p < k) {Q : List (List ℕ)}
     (hQ : IsPacking (sylvesterCap k) (sylvesterPrefix k r p) Q) :
     sylvesterOptCount k r p ≤ Q.length :=
-  profile_optCount_le_length (SylvesterProfile.minimal (by omega)) hp hQ
+  profile_optCount_le_length SylvesterProfile.minimal hp hQ
 
 /-- Master Sylvester linear inequality for any deterministic online bin packer `A` with capacity
 `sylvesterCap k` (`k ≥ 1`). -/
@@ -542,7 +562,7 @@ theorem OnlinePacker.sum_sylvesterWeight_le_run {k : ℕ} (hk : 1 ≤ k)
     (A : OnlinePacker (sylvesterCap k)) (r : ℕ) :
     sylvesterPred (k - 1) * r * (∑ i ∈ Finset.range k, sylvesterIdxWeight k i) ≤
       ∑ p ∈ Finset.range k, sylvesterPhaseMult k p * (A.run (sylvesterPrefix k r p)).length :=
-  (SylvesterProfile.minimal hk).sum_weight_le_run hk A r
+  SylvesterProfile.minimal.sum_weight_le_run hk A r
 
 /-- Pigeonhole extraction: for every `k ≥ 1`, every online packer `A` of capacity
 `sylvesterCap k`, and every scale `r`, some prefix `p < k` achieves ratio at least
@@ -552,7 +572,7 @@ theorem OnlinePacker.exists_sylvester_phase_lower_bound {k : ℕ} (hk : 1 ≤ k)
     ∃ p < k,
       sylvesterNum k * sylvesterOptCount k r p ≤
         sylvesterDen k * (A.run (sylvesterPrefix k r p)).length :=
-  profile_exists_phase_lb hk (SylvesterProfile.minimal hk) A r
+  profile_exists_phase_lb hk SylvesterProfile.minimal A r
 
 /-- General `k`-phase Sylvester lower bound at minimal capacity `sylvesterCap k` with an explicit
 optimal offline packing `Q` satisfying `r ≤ Q.length` and `∀ x ∈ l, x ≤ sylvesterCap k`. -/
@@ -564,7 +584,7 @@ theorem OnlinePacker.exists_optimal_sylvester_lower_bound {k : ℕ} (hk : 1 ≤ 
       (∀ Q' : List (List ℕ), IsPacking (sylvesterCap k) l Q' → Q.length ≤ Q'.length) ∧
       r ≤ Q.length ∧
       sylvesterNum k * Q.length ≤ sylvesterDen k * (A.run l).length :=
-  profile_exists_optimal hk (SylvesterProfile.minimal hk) A r
+  profile_exists_optimal hk SylvesterProfile.minimal A r
 
 /-- General `k`-phase asymptotic ratio violation at minimal capacity `sylvesterCap k`. -/
 theorem OnlinePacker.exists_ratio_violation_of_lt_sylvester {k : ℕ} (hk : 1 ≤ k)
@@ -575,7 +595,7 @@ theorem OnlinePacker.exists_ratio_violation_of_lt_sylvester {k : ℕ} (hk : 1 �
       (∀ x ∈ l, x ≤ sylvesterCap k) ∧
       (∀ Q' : List (List ℕ), IsPacking (sylvesterCap k) l Q' → Q.length ≤ Q'.length) ∧
       a * Q.length + c < b * (A.run l).length :=
-  profile_exists_ratio_violation hk (SylvesterProfile.minimal hk) A hab c
+  profile_exists_ratio_violation hk SylvesterProfile.minimal A hab c
 
 /-- General `k`-phase Sylvester lower bound for every integer capacity `C ≥ k * sylvesterPred k`.
 -/
@@ -587,7 +607,7 @@ theorem OnlinePacker.exists_optimal_sylvester_of_ge_cap {k C : ℕ} (hk : 1 ≤ 
       (∀ Q' : List (List ℕ), IsPacking C l Q' → Q.length ≤ Q'.length) ∧
       r ≤ Q.length ∧
       sylvesterNum k * Q.length ≤ sylvesterDen k * (A.run l).length :=
-  profile_exists_optimal hk (SylvesterProfile.largeCap hk hC) A r
+  profile_exists_optimal hk (SylvesterProfile.largeCap hC) A r
 
 /-- General `k`-phase asymptotic ratio violation for every integer capacity
 `C ≥ k * sylvesterPred k`. -/
@@ -599,7 +619,7 @@ theorem OnlinePacker.exists_ratio_violation_sylvester_of_ge_cap {k C : ℕ} (hk 
       (∀ x ∈ l, x ≤ C) ∧
       (∀ Q' : List (List ℕ), IsPacking C l Q' → Q.length ≤ Q'.length) ∧
       a * Q.length + c < b * (A.run l).length :=
-  profile_exists_ratio_violation hk (SylvesterProfile.largeCap hk hC) A hab c
+  profile_exists_ratio_violation hk (SylvesterProfile.largeCap hC) A hab c
 
 /-! ### 3. Concrete Deterministic `OnlinePacker` Lower Bounds (`k = 3, 4, 5, 6`) -/
 
@@ -626,7 +646,7 @@ theorem OnlinePacker.yao_lower_bound_from_sylvester (A : OnlinePacker 41) (r : �
       (∀ Q' : List (List ℕ), IsPacking 41 l Q' → Q.length ≤ Q'.length) ∧
       r ≤ Q.length ∧
       3 * Q.length ≤ 2 * (A.run l).length :=
-  exists_optimal_of_scaled (by decide) (SylvesterProfile.minimal (k := 3) (by decide)) A r
+  exists_optimal_of_scaled (by decide) (SylvesterProfile.minimal (k := 3)) A r
     (by rw [sylvesterNum_three, sylvesterDen_three])
 
 /-- Brown (1979) / Liang (1980) `217 / 141 ≈ 1.539007 > 1.536` online bin-packing lower bound
@@ -638,7 +658,7 @@ theorem OnlinePacker.brown_liang_lower_bound (A : OnlinePacker 1805) (r : ℕ) :
       (∀ Q' : List (List ℕ), IsPacking 1805 l Q' → Q.length ≤ Q'.length) ∧
       r ≤ Q.length ∧
       217 * Q.length ≤ 141 * (A.run l).length :=
-  exists_optimal_of_scaled (by decide) (SylvesterProfile.minimal (k := 4) (by decide)) A r
+  exists_optimal_of_scaled (by decide) (SylvesterProfile.minimal (k := 4)) A r
     (by rw [sylvesterNum_four, sylvesterDen_four])
 
 /-- No deterministic online bin packer of capacity `1805` achieves competitive ratio
@@ -673,7 +693,7 @@ theorem OnlinePacker.van_vliet_lower_bound (A : OnlinePacker 3263441) (r : ℕ) 
       (∀ Q' : List (List ℕ), IsPacking 3263441 l Q' → Q.length ≤ Q'.length) ∧
       r ≤ Q.length ∧
       56029 * Q.length ≤ 36379 * (A.run l).length :=
-  exists_optimal_of_scaled (by decide) (SylvesterProfile.minimal (k := 5) (by decide)) A r
+  exists_optimal_of_scaled (by decide) (SylvesterProfile.minimal (k := 5)) A r
     (by rw [sylvesterNum_five, sylvesterDen_five])
 
 /-- No deterministic online bin packer of capacity `3263441` achieves competitive ratio
@@ -710,7 +730,7 @@ theorem OnlinePacker.van_vliet_six_phase_lower_bound (A : OnlinePacker 106500569
       r ≤ Q.length ∧
       386569703 * Q.length ≤ 250995257 * (A.run l).length :=
   exists_optimal_of_scaled (by decide)
-    (sylvesterCap_six ▸ SylvesterProfile.minimal (k := 6) (by decide)) A r
+    (sylvesterCap_six ▸ SylvesterProfile.minimal (k := 6)) A r
     (by rw [sylvesterNum_six, sylvesterDen_six])
 
 /-- No deterministic online bin packer of capacity `10650056950805` achieves competitive ratio
@@ -724,7 +744,7 @@ theorem OnlinePacker.exists_ratio_violation_van_vliet_six_phase
       (∀ Q' : List (List ℕ), IsPacking 10650056950805 l Q' → Q.length ≤ Q'.length) ∧
       a * Q.length + c < b * (A.run l).length := by
   refine profile_exists_ratio_violation (by decide)
-    (sylvesterCap_six ▸ SylvesterProfile.minimal (k := 6) (by decide)) A ?_ c
+    (sylvesterCap_six ▸ SylvesterProfile.minimal (k := 6)) A ?_ c
   rw [sylvesterNum_six, sylvesterDen_six]
   omega
 
@@ -749,8 +769,7 @@ theorem OnlinePacker.brown_liang_lower_bound_of_ge {C : ℕ} (hC : 7224 ≤ C)
       (∀ Q' : List (List ℕ), IsPacking C l Q' → Q.length ≤ Q'.length) ∧
       r ≤ Q.length ∧
       217 * Q.length ≤ 141 * (A.run l).length :=
-  exists_optimal_of_scaled (by decide : 1 ≤ 4)
-    (SylvesterProfile.largeCap (by decide : 1 ≤ 4) hC) A r
+  exists_optimal_of_scaled (by decide : 1 ≤ 4) (SylvesterProfile.largeCap hC) A r
     (by rw [sylvesterNum_four, sylvesterDen_four])
 
 /-- Arbitrary-capacity Brown–Liang ratio violation (`a / b ≤ 1.536`) for every `C ≥ 7224`. -/
@@ -775,8 +794,7 @@ theorem OnlinePacker.van_vliet_lower_bound_of_ge {C : ℕ} (hC : 16317210 ≤ C)
       (∀ Q' : List (List ℕ), IsPacking C l Q' → Q.length ≤ Q'.length) ∧
       r ≤ Q.length ∧
       56029 * Q.length ≤ 36379 * (A.run l).length :=
-  exists_optimal_of_scaled (by decide : 1 ≤ 5)
-    (SylvesterProfile.largeCap (by decide : 1 ≤ 5) hC) A r
+  exists_optimal_of_scaled (by decide : 1 ≤ 5) (SylvesterProfile.largeCap hC) A r
     (by rw [sylvesterNum_five, sylvesterDen_five])
 
 /-- Arbitrary-capacity van Vliet ratio violation (`a / b ≤ 1.5401`) for every `C ≥ 16317210`. -/
