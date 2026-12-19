@@ -59,19 +59,19 @@ private def halveVMToCoin (VReg MReg : Type*) :
 
 private def halveSwapEquiv (VReg MReg : Type*) :
     HalveVReg VReg × HalveMReg VReg MReg ≃ HalveVReg VReg × HalveMReg VReg MReg :=
-  involutionEquiv
+  Function.Involutive.toPerm
     (fun ((coin, ok, tb, v), (mb, mv, mm)) => ((coin, ok, mb, mv), (tb, v, mm)))
     (fun _ => rfl)
 
 private def halveXorCoinEquiv (VReg MReg : Type*) :
     HalveVReg VReg × HalveMReg VReg MReg ≃ HalveVReg VReg × HalveMReg VReg MReg :=
-  involutionEquiv
+  Function.Involutive.toPerm
     (fun ((coin, ok, tb, v), (mb, mv, mm)) => ((coin, ok, tb, v), (xor mb coin, mv, mm)))
     (fun ((coin, _, _, _), (mb, _, _)) => by cases coin <;> cases mb <;> rfl)
 
 private def halveCheckInitEquiv (V : QIPVerifier m VReg MReg) :
     HalveVReg VReg × HalveMReg VReg MReg ≃ HalveVReg VReg × HalveMReg VReg MReg :=
-  involutionEquiv
+  Function.Involutive.toPerm
     (fun ((coin, ok, tb, v), (mb, mv, mm)) =>
       ((coin, xor ok ((!coin) && decide (v = V.v0 ∧ (m % 2 = 0 → mm = V.m0))), tb, v),
         (mb, mv, mm)))
@@ -81,12 +81,15 @@ private def halveCheckInitEquiv (V : QIPVerifier m VReg MReg) :
 
 private def halveCheckAccEquiv (V : QIPVerifier m VReg MReg) :
     HalveVReg VReg × HalveMReg VReg MReg ≃ HalveVReg VReg × HalveMReg VReg MReg :=
-  involutionEquiv
+  Function.Involutive.toPerm
     (fun ((coin, ok, tb, v), (mb, mv, mm)) =>
       ((coin, xor ok (coin && decide (v ∈ V.acc)), tb, v), (mb, mv, mm)))
     (fun ((coin, ok, _, v), (_, _, _)) => by
       dsimp only
       cases ok <;> cases (coin && decide (v ∈ V.acc)) <;> rfl)
+
+private noncomputable def hadamardBool : unitaryGroup Bool ℂ :=
+  ⟨Gate.hadamardMatrix, Gate.hadamardMatrix_mem_unitaryGroup⟩
 
 private noncomputable def halveCtrlStep (U0 U1 : unitaryGroup (VReg × MReg) ℂ) :
     unitaryGroup (HalveVReg VReg × HalveMReg VReg MReg) ℂ :=
@@ -262,13 +265,13 @@ theorem halveVerifier_step_succ_apply (V : QIPVerifier m VReg MReg) (hm : 4 ≤ 
       else ((coin, ok, tb, v), (mb, mv, mm))) =
       (((coin, ok₁, tb, v), (mb, mv, mm)) : HalveVReg VReg × HalveMReg VReg MReg) := by
     by_cases h : t.val = halveMessages m / 2 <;>
-      simp [h, halveCheckAccEquiv, involutionEquiv, ok₁, a]
+      simp [h, halveCheckAccEquiv, Function.Involutive.toPerm, ok₁, a]
   have h2 : (if t.val = (m / 2) / 2 then
       (halveCheckInitEquiv V).symm ((coin, ok₁, tb, v), (mb, mv, mm))
       else ((coin, ok₁, tb, v), (mb, mv, mm))) =
       (((coin, ok₂, tb, v), (mb, mv, mm)) : HalveVReg VReg × HalveMReg VReg MReg) := by
     by_cases h : t.val = (m / 2) / 2 <;>
-      simp [h, halveCheckInitEquiv, involutionEquiv, ok₂, b]
+      simp [h, halveCheckInitEquiv, Function.Involutive.toPerm, ok₂, b]
   rw [permUnitary_ite_mul_apply, permUnitary_ite_mul_apply, h1, h2, halveCtrlStep_apply]
   have hxor : xor (xor ok (coin && a)) ((!coin) && b) = ok' ↔
       ok = xor ok' (if coin then a else b) := by
@@ -290,7 +293,7 @@ private noncomputable def liftTurnQ (U : unitaryGroup (HalveMReg VReg MReg × PR
 
 private def flipMsgBPBigEquiv (VReg PReg : Type*) :
     HalvePBig VReg PReg ≃ HalvePBig VReg PReg :=
-  involutionEquiv (fun (tb, mb, mv, p) => (tb, !mb, mv, p))
+  Function.Involutive.toPerm (fun (tb, mb, mv, p) => (tb, !mb, mv, p))
     (fun (_, mb, _, _) => by cases mb <;> rfl)
 
 private noncomputable def flipMsgB : unitaryGroup (MReg × HalvePBig VReg PReg) ℂ :=
@@ -338,7 +341,7 @@ private theorem norm_halveFwdState {V : QIPVerifier m VReg MReg} {hm : 4 ≤ m}
 
 private def xorOkEquiv {Z : Type*} (P : Z → Prop) [DecidablePred P] :
     Bool × Z ≃ Bool × Z :=
-  involutionEquiv (fun (b, z) => (xor b (decide (P z)), z)) fun (b, z) => by
+  Function.Involutive.toPerm (fun (b, z) => (xor b (decide (P z)), z)) fun (b, z) => by
     dsimp only
     cases b <;> cases decide (P z) <;> rfl
 
@@ -347,7 +350,7 @@ private theorem permUnitary_xorOkEquiv_of_false {Z : Type*} [Fintype Z] [Decidab
     permUnitary (xorOkEquiv P) = 1 :=
   Subtype.ext <| by
     ext ⟨b₁, z₁⟩ ⟨b₂, z₂⟩
-    simp [permUnitary_apply, xorOkEquiv, involutionEquiv, Matrix.one_apply, hP]
+    simp [permUnitary_apply, xorOkEquiv, Matrix.one_apply, hP]
 
 private def halveJointEquiv (VReg MReg PReg : Type*) :
     ((HalveVReg VReg × HalveMReg VReg MReg) × PReg) ≃
@@ -369,7 +372,7 @@ private theorem halveJointEquiv_symm_apply (coin ok : Bool) (v : VReg) (mm : MRe
 private noncomputable def halveCoinSlice
     (ψ : EuclideanSpace ℂ ((HalveVReg VReg × HalveMReg VReg MReg) × PReg)) (coin : Bool) :
     EuclideanSpace ℂ (Bool × ((VReg × MReg) × HalvePBig VReg PReg)) :=
-  condSlice (halveJointEquiv VReg MReg PReg) coin ψ
+  condState coin (reindexVec (halveJointEquiv VReg MReg PReg) ψ)
 
 omit [DecidableEq PReg] in
 private theorem acceptProbVec_halve_eq_sum_slices {V : QIPVerifier m VReg MReg} {hm : 4 ≤ m}
@@ -390,7 +393,7 @@ private theorem acceptProbVec_halve_eq_sum_slices {V : QIPVerifier m VReg MReg} 
   unfold measureProb
   rw [Finset.sum_filter, Finset.sum_filter, Finset.sum_filter, Fintype.sum_prod_type,
     Fintype.sum_bool, add_comm]
-  rfl
+  simp only [halveCoinSlice, condState_apply]
 
 private theorem halveCoinSlice_unitaryRight (U : unitaryGroup (HalveMReg VReg MReg × PReg) ℂ)
     (ψ : EuclideanSpace ℂ ((HalveVReg VReg × HalveMReg VReg MReg) × PReg)) (coin : Bool) :
@@ -398,7 +401,7 @@ private theorem halveCoinSlice_unitaryRight (U : unitaryGroup (HalveMReg VReg MR
       unitaryEquiv (kronUnitary (1 : unitaryGroup Bool ℂ)
           (unitaryRight (ι := VReg) (liftTurnQ U)))
         (halveCoinSlice ψ coin) :=
-  condSlice_unitaryEquiv (halveJointEquiv VReg MReg PReg) coin _ _
+  condState_reindexVec_unitaryEquiv (halveJointEquiv VReg MReg PReg) coin _ _
     (fun ⟨ok, ⟨⟨v, mm⟩, ⟨tb, mb, mv, p⟩⟩⟩ c' ⟨ok', ⟨⟨v', mm'⟩, ⟨tb', mb', mv', p'⟩⟩⟩ => by
       simp only [halveJointEquiv_symm_apply, unitaryRight_apply, kronUnitary_coe,
         OneMemClass.coe_one, kroneckerMap_apply, Matrix.one_apply, liftTurnQ, reindexUnitary_coe,
@@ -434,10 +437,10 @@ private theorem halveCoinSlice_step_succ (V : QIPVerifier m VReg MReg) (hm : 4 �
                 star (V.step ⟨(m / 2) / 2 - t.val, by omega⟩)
               else 1)))
         (halveCoinSlice ψ coin) :=
-  condSlice_unitaryEquiv (halveJointEquiv VReg MReg PReg) coin _ _
+  condState_reindexVec_unitaryEquiv (halveJointEquiv VReg MReg PReg) coin _ _
     (fun ⟨ok, ⟨⟨v, mm⟩, ⟨tb, mb, mv, p⟩⟩⟩ c' ⟨ok', ⟨⟨v', mm'⟩, ⟨tb', mb', mv', p'⟩⟩⟩ => by
       simp only [halveJointEquiv_symm_apply, unitaryLeft_apply, permUnitary_mul_apply, xorOkEquiv,
-        involutionEquiv, Equiv.coe_fn_symm_mk, kronUnitary_coe, OneMemClass.coe_one,
+        Function.Involutive.toPerm, Equiv.coe_fn_symm_mk, kronUnitary_coe, OneMemClass.coe_one,
         kroneckerMap_apply, Matrix.one_apply, initSupportPred]
       change (if p = p' then ((halveVerifier V hm).step t :
           Matrix (HalveVReg VReg × HalveMReg VReg MReg)
@@ -491,7 +494,8 @@ private theorem halveCoinSlice_step0 {V : QIPVerifier m VReg MReg} {hm : 4 ≤ m
       change (ket (mkHV false false false V.v0)).ofLp hv' * _ = _
       rw [ket_apply]
       split_ifs <;> simp
-    simp only [halveCoinSlice, condSlice, halveJointEquiv_symm_apply, UnitaryProver.stateAfter]
+    simp only [halveCoinSlice, condState_apply, reindexVec_apply, halveJointEquiv_symm_apply,
+      UnitaryProver.stateAfter]
     rw [unitaryEquiv_apply, unitaryLeft, kronUnitary_coe, OneMemClass.coe_one,
       Matrix.kronecker_one_mulVec_apply, Matrix.mulVec, dotProduct, Fintype.sum_prod_type,
       Finset.sum_comm]
@@ -535,8 +539,8 @@ private theorem halveCoinSlice_step0 {V : QIPVerifier m VReg MReg} {hm : 4 ≤ m
     rw [unitaryEquiv_apply, unitaryLeft, kronUnitary_coe, OneMemClass.coe_one,
       Matrix.kronecker_one_mulVec_apply, Matrix.mulVec, dotProduct]
     simp only [flipMsgB, unitaryEquiv_unitaryRight_one_permUnitary_apply, halveMidVec,
-      reindexVec_apply, halveMidEquiv, flipMsgBPBigEquiv, involutionEquiv, Equiv.coe_fn_symm_mk,
-      prodState_apply, ket_apply, mkHM]
+      reindexVec_apply, halveMidEquiv, flipMsgBPBigEquiv, Function.Involutive.toPerm,
+      Equiv.coe_fn_symm_mk, prodState_apply, ket_apply, mkHM]
     by_cases hok : ok = false <;> by_cases hmb : mb = true <;> by_cases hmv : mv = V.v0 <;>
       simp [hok, hmb, hmv]
 
@@ -550,8 +554,8 @@ private theorem measureProb_xorOk_prodState {Z : Type*} [Fintype Z] [DecidableEq
   rw [Finset.sum_filter, Finset.sum_filter, Fintype.sum_prod_type, Fintype.sum_bool]
   simp only [Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero, add_zero]
   refine sum_congr rfl fun z _ => ?_
-  simp only [unitaryEquiv_permUnitary_apply, xorOkEquiv, involutionEquiv, Equiv.coe_fn_symm_mk,
-    prodState_apply, ket_apply]
+  simp only [unitaryEquiv_permUnitary_apply, xorOkEquiv, Function.Involutive.toPerm,
+    Equiv.coe_fn_symm_mk, prodState_apply, ket_apply]
   by_cases hP : P z <;> simp [hP]
 
 private theorem halveCoinSlice_false_lt_mid {V : QIPVerifier m VReg MReg} {hm : 4 ≤ m}
@@ -587,7 +591,7 @@ private theorem measureProb_halveCoinSlice_false_ge_mid {V : QIPVerifier m VReg 
           halveCoinSlice_unitaryRight,
           halveCoinSlice_false_lt_mid Q k (by omega) (Nat.le_of_succ_le ht_le), unitaryEquiv_mul,
           map_smul, unitaryEquiv_kronUnitary_prodState, unitaryEquiv_one, measureProb_smul,
-          measureProb_xorOk_prodState, norm_inv_sqrt_two_sq, inv_mul_eq_div]
+          measureProb_xorOk_prodState, norm_inv_sqrt_sq zero_le_two, inv_mul_eq_div]
         have hback : halveBackState Q ((m / 2) / 2) le_rfl =
             halveBackState Q (k + 1) (le_of_eq hkm) := by
           congr 1
@@ -639,7 +643,7 @@ private theorem halveVerifier_acceptProb_eq {V : QIPVerifier m VReg MReg} {hm : 
     simp only [↓reduceIte, hk_succ, true_and, halveCoinSlice_unitaryRight,
       halveCoinSlice_true_lt_r' Q k (by omega), unitaryEquiv_mul, map_smul,
       unitaryEquiv_kronUnitary_prodState, unitaryEquiv_one, measureProb_smul,
-      measureProb_xorOk_prodState, norm_inv_sqrt_two_sq, inv_mul_eq_div]
+      measureProb_xorOk_prodState, norm_inv_sqrt_sq zero_le_two, inv_mul_eq_div]
     have hfwd : halveFwdState Q (halveMessages m / 2) le_rfl =
         halveFwdState Q (k + 1) (le_of_eq hk_succ) := by
       congr 1
@@ -734,8 +738,8 @@ private theorem embedHonest_flipMsgB (V : QIPVerifier m VReg MReg)
       embedHonest V true w := by
   ext ⟨vm, ⟨tb, b, mv, p⟩⟩
   rw [flipMsgB, unitaryEquiv_unitaryRight_one_permUnitary_apply]
-  simp only [embedHonest, reindexVec_apply, embedHonestEquiv, flipMsgBPBigEquiv, involutionEquiv,
-    Equiv.coe_fn_symm_mk, prodState_apply, ket_apply]
+  simp only [embedHonest, reindexVec_apply, embedHonestEquiv, flipMsgBPBigEquiv,
+    Function.Involutive.toPerm, Equiv.coe_fn_symm_mk, prodState_apply, ket_apply]
   cases b <;> simp
 
 private theorem embedHonest_liftTurn_boolCtrl (V : QIPVerifier m VReg MReg) (mb : Bool)

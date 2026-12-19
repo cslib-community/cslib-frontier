@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
-public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
+import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 
 /-!
 # Internal Exact Padding of 1- and 2-Message QIP Verifiers to 3 Messages
@@ -80,26 +80,22 @@ theorem padOneToThreeVerifier_value (V : QIPVerifier 1 VReg MReg) :
 
 /-! ### Padding a 2-message verifier to 3 messages -/
 
-/-- Swap the private ancilla `trash_m` with the message register `msg_m`. -/
-@[expose] def padTwoSwapEquiv (VReg MReg : Type*) :
+private def padTwoSwapEquiv (VReg MReg : Type*) :
     (VReg × MReg) × MReg ≃ (VReg × MReg) × MReg :=
-  involutionEquiv (fun ((v, tm), mm) => ((v, mm), tm)) (fun _ => rfl)
+  Function.Involutive.toPerm (fun ((v, tm), mm) => ((v, mm), tm)) (fun _ => rfl)
 
-/-- Reindex `(VReg × MReg) × MReg` to `MReg × (VReg × MReg)` isolating `trash_m`. -/
-@[expose] def padTwoVMToTrash (VReg MReg : Type*) :
+private def padTwoVMToTrash (VReg MReg : Type*) :
     (VReg × MReg) × MReg ≃ MReg × (VReg × MReg) :=
   ⟨fun ((v, tm), mm) => (tm, (v, mm)), fun (tm, (v, mm)) => ((v, tm), mm), fun _ => rfl,
    fun _ => rfl⟩
 
-/-- Lift a unitary on `VReg × MReg` to act on `(v, msg_m)` of `(VReg × MReg) × MReg` trivially on
-`trash_m`. -/
-@[expose] noncomputable def padTwoLiftVM (U : unitaryGroup (VReg × MReg) ℂ) :
+private noncomputable def padTwoLiftVM (U : unitaryGroup (VReg × MReg) ℂ) :
     unitaryGroup ((VReg × MReg) × MReg) ℂ :=
   reindexUnitary (padTwoVMToTrash VReg MReg).symm (kronUnitary (1 : unitaryGroup MReg ℂ) U)
 
 /-- Pad a `2`-message verifier to `3` messages by swapping the prover's initial message into a
 discarded ancilla `trash_m` and running `V` on `(v, msg_m)`. -/
-@[expose] noncomputable def padTwoToThreeVerifier (V : QIPVerifier 2 VReg MReg) :
+noncomputable def padTwoToThreeVerifier (V : QIPVerifier 2 VReg MReg) :
     QIPVerifier 3 (VReg × MReg) MReg where
   v0 := (V.v0, V.m0)
   m0 := V.m0
@@ -110,8 +106,20 @@ discarded ancilla `trash_m` and running `V` on `(v, msg_m)`. -/
     else
       padTwoLiftVM (V.step ⟨1, by omega⟩)
 
-/-- Matrix entries of `padTwoLiftVM U`. -/
-theorem padTwoLiftVM_apply (U : unitaryGroup (VReg × MReg) ℂ)
+/-- Initial private state of `padTwoToThreeVerifier V`. -/
+theorem padTwoToThreeVerifier_v0 (V : QIPVerifier 2 VReg MReg) :
+    (padTwoToThreeVerifier V).v0 = (V.v0, V.m0) := by rfl
+
+/-- Initial message state of `padTwoToThreeVerifier V`. -/
+theorem padTwoToThreeVerifier_m0 (V : QIPVerifier 2 VReg MReg) :
+    (padTwoToThreeVerifier V).m0 = V.m0 := by rfl
+
+/-- Accepting basis states of `padTwoToThreeVerifier V` match `V.acc` on the first coordinate. -/
+theorem mem_padTwoToThreeVerifier_acc (V : QIPVerifier 2 VReg MReg) (v : VReg) (tm : MReg) :
+    (v, tm) ∈ (padTwoToThreeVerifier V).acc ↔ v ∈ V.acc := by
+  simp [padTwoToThreeVerifier]
+
+private theorem padTwoLiftVM_apply (U : unitaryGroup (VReg × MReg) ℂ)
     (v : VReg) (tm mm : MReg) (v' : VReg) (tm' mm' : MReg) :
     (padTwoLiftVM U : Matrix ((VReg × MReg) × MReg) ((VReg × MReg) × MReg) ℂ)
         ((v, tm), mm) ((v', tm'), mm') =
@@ -133,6 +141,15 @@ theorem padTwoToThreeVerifier_step_zero_apply (V : QIPVerifier 2 VReg MReg)
   rw [mul_permUnitary_apply]
   exact padTwoLiftVM_apply (V.step ⟨0, Nat.succ_pos _⟩) v tm mm v' mm' tm'
 
+/-- Matrix entries of step `1` of `padTwoToThreeVerifier V`. -/
+theorem padTwoToThreeVerifier_step_one_apply (V : QIPVerifier 2 VReg MReg)
+    (v : VReg) (tm mm : MReg) (v' : VReg) (tm' mm' : MReg) :
+    ((padTwoToThreeVerifier V).step ⟨1, by omega⟩ :
+        Matrix ((VReg × MReg) × MReg) ((VReg × MReg) × MReg) ℂ)
+        ((v, tm), mm) ((v', tm'), mm') =
+      if tm = tm' then (V.step ⟨1, by omega⟩ : Matrix _ _ ℂ) (v, mm) (v', mm') else 0 :=
+  padTwoLiftVM_apply (V.step ⟨1, by omega⟩) v tm mm v' tm' mm'
+
 private def padTwoStateEquiv (VReg MReg PReg : Type*) :
     ((VReg × MReg) × MReg) × PReg ≃ (VReg × MReg) × (MReg × PReg) :=
   ⟨fun (((v, tm), mm), p) => ((v, mm), (tm, p)),
@@ -140,7 +157,7 @@ private def padTwoStateEquiv (VReg MReg PReg : Type*) :
 
 private def padTwoMPToTrash (MReg PReg : Type*) :
     MReg × (MReg × PReg) ≃ MReg × (MReg × PReg) :=
-  involutionEquiv (fun (mm, (tm, p)) => (tm, (mm, p))) (fun _ => rfl)
+  Function.Involutive.toPerm (fun (mm, (tm, p)) => (tm, (mm, p))) (fun _ => rfl)
 
 private def padTwoTrashFiberEquiv (VReg MReg PReg : Type*) :
     MReg × ((VReg × MReg) × PReg) ≃ (VReg × MReg) × (MReg × PReg) :=
@@ -170,7 +187,7 @@ private theorem padTwo_reindex_unitaryRight (U : unitaryGroup (MReg × PReg) ℂ
         (reindexVec (padTwoStateEquiv VReg MReg PReg) ψ) :=
   reindexVec_unitaryEquiv_eq (padTwoStateEquiv VReg MReg PReg) _ _ (fun ⟨⟨⟨v₁, t₁⟩, m₁⟩, p₁⟩
       ⟨⟨⟨v₂, t₂⟩, m₂⟩, p₂⟩ => by
-    simp only [padTwoStateEquiv, padTwoMPToTrash, involutionEquiv, Equiv.coe_fn_mk,
+    simp only [padTwoStateEquiv, padTwoMPToTrash, Function.Involutive.toPerm, Equiv.coe_fn_mk,
       unitaryRight_apply, reindexUnitary_coe, kronUnitary_coe, OneMemClass.coe_one,
       submatrix_apply, Equiv.symm_symm, kroneckerMap_apply, Matrix.one_apply, Prod.mk.injEq]
     by_cases hv : v₁ = v₂ <;> by_cases ht : t₁ = t₂ <;> simp [hv, ht]) ψ
@@ -193,9 +210,9 @@ private theorem padTwo_reindex_finalState (V : QIPVerifier 2 VReg MReg)
     ext ⟨⟨v, mm⟩, ⟨tm, p⟩⟩
     simp only [reindexVec_apply, padTwoStateEquiv, Equiv.coe_fn_symm_mk]
     rw [unitaryEquiv_unitaryLeft_permUnitary_apply]
-    simp only [padTwoSwapEquiv, involutionEquiv, Equiv.coe_fn_symm_mk, UnitaryProver.initVec,
-      padTwoToThreeVerifier, ↓reduceIte, reindexVec_apply, Equiv.symm_symm, Equiv.prodAssoc_apply,
-      prodState_apply, ket_apply, Prod.mk.injEq]
+    simp only [padTwoSwapEquiv, Function.Involutive.toPerm, Equiv.coe_fn_symm_mk,
+      UnitaryProver.initVec, padTwoToThreeVerifier, ↓reduceIte, reindexVec_apply, Equiv.symm_symm,
+      Equiv.prodAssoc_apply, prodState_apply, ket_apply, Prod.mk.injEq]
   change reindexVec (padTwoStateEquiv VReg MReg PReg) (Q.stateAfter (0 + 1) le_rfl) = _
   rw [UnitaryProver.stateAfter,
     show (padTwoToThreeVerifier V).step ⟨1, by omega⟩ = padTwoLiftVM (V.step ⟨1, by omega⟩)
@@ -237,9 +254,10 @@ theorem padTwoToThreeVerifier_prover_to (V : QIPVerifier 2 VReg MReg)
           (kronUnitary (1 : unitaryGroup MReg ℂ) U))) (emb w) =
         emb (unitaryEquiv (unitaryRight (ι := VReg) U) w) :=
     unitaryEquiv_reindexVec_prodState_ket e V.m0 _ _ (fun tm' ⟨⟨v', mm'⟩, p'⟩ ⟨⟨v, mm⟩, p⟩ => by
-      simp only [e, padTwoTrashFiberEquiv, padTwoMPToTrash, involutionEquiv, Equiv.coe_fn_mk,
-        unitaryRight_apply, reindexUnitary_coe, kronUnitary_coe, OneMemClass.coe_one,
-        submatrix_apply, Equiv.symm_symm, kroneckerMap_apply, Matrix.one_apply]
+      simp only [e, padTwoTrashFiberEquiv, padTwoMPToTrash, Function.Involutive.toPerm,
+        Equiv.coe_fn_mk, unitaryRight_apply, reindexUnitary_coe, kronUnitary_coe,
+        OneMemClass.coe_one, submatrix_apply, Equiv.symm_symm, kroneckerMap_apply,
+        Matrix.one_apply]
       by_cases hv : v' = v <;> by_cases ht : tm' = V.m0 <;> simp [hv, ht]) w
   have hinit : prodState (ket (V.v0, V.m0)) Q.initState = emb P.initVec := by
     ext ⟨⟨v, mm⟩, ⟨tm, p⟩⟩

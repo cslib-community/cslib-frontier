@@ -16,8 +16,7 @@ public import Mathlib.Data.Fintype.Prod
 Defines the message count `Cslib.Quantum.halveMessages`, single-step halving registers
 `Cslib.Quantum.HalveVReg` and `Cslib.Quantum.HalveMReg`, and iterated `m`-to-`3` compression
 registers `Cslib.Quantum.CompressedRegs`, `Cslib.Quantum.CompressedVReg`, and
-`Cslib.Quantum.CompressedMReg` together with their `Fintype` and `DecidableEq` instances and
-recursion equations.
+`Cslib.Quantum.CompressedMReg` together with their `Fintype` and `DecidableEq` instances.
 
 ## Main definitions
 
@@ -28,11 +27,6 @@ recursion equations.
   recursion and typeclass transport for iterated round halving.
 * `Cslib.Quantum.CompressedVReg`, `Cslib.Quantum.CompressedMReg`: verifier and message registers
   of the `3`-message compressed protocol.
-
-## Main results
-
-* `Cslib.Quantum.CompressedVReg_of_four_le`, `Cslib.Quantum.CompressedMReg_of_four_le`: one-step
-  recursion equations for `CompressedVReg` and `CompressedMReg` when `4 ≤ m`.
 -/
 
 public section
@@ -136,47 +130,6 @@ instance instDecidableEqCompressedMReg {VReg MReg : Type u} [DecidableEq VReg] [
     {m : ℕ} : DecidableEq (CompressedMReg VReg MReg m) :=
   (compressedRegsInst DecidableEq @instDecidableEqProd @instDecidableEqHalveVReg
     @instDecidableEqHalveMReg m VReg MReg inferInstance inferInstance m).2
-
-private theorem halveMessages_lt_self {m : ℕ} (hm : 4 ≤ m) : halveMessages m < m := by
-  unfold halveMessages
-  omega
-
-private theorem compressedRegs_eq :
-    ∀ (fuel₁ fuel₂ : ℕ) (VReg MReg : Type u) {m : ℕ}, m ≤ fuel₁ → m ≤ fuel₂ →
-      CompressedRegs fuel₁ VReg MReg m = CompressedRegs fuel₂ VReg MReg m
-  | 0, 0, _, _, 0, _, _ => rfl
-  | 0, _ + 1, _, _, 0, _, _ => rfl
-  | _ + 1, 0, _, _, 0, _, _ => rfl
-  | 0, _, _, _, _ + 1, h1, _ => absurd h1 (by omega)
-  | _, 0, _, _, _ + 1, _, h2 => absurd h2 (by omega)
-  | _ + 1, _ + 1, _, _, 0, _, _ => rfl
-  | _ + 1, _ + 1, _, _, 1, _, _ => rfl
-  | _ + 1, _ + 1, _, _, 2, _, _ => rfl
-  | _ + 1, _ + 1, _, _, 3, _, _ => rfl
-  | fuel₁ + 1, fuel₂ + 1, VReg, MReg, k + 4, h1, h2 =>
-      compressedRegs_eq fuel₁ fuel₂ (HalveVReg VReg) (HalveMReg VReg MReg)
-        (Nat.le_of_lt_succ ((halveMessages_lt_self (by omega)).trans_le h1))
-        (Nat.le_of_lt_succ ((halveMessages_lt_self (by omega)).trans_le h2))
-
-private theorem compressedRegs_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
-    CompressedRegs m VReg MReg m =
-      CompressedRegs (halveMessages m) (HalveVReg VReg) (HalveMReg VReg MReg)
-        (halveMessages m) := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hm
-  exact compressedRegs_eq (k + 3) (halveMessages (k + 4)) (HalveVReg VReg) (HalveMReg VReg MReg)
-    (Nat.le_of_lt_succ (halveMessages_lt_self (by omega))) le_rfl
-
-/-- One-step recursion equation for `CompressedVReg` when `4 ≤ m`. -/
-theorem CompressedVReg_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
-    CompressedVReg VReg MReg m =
-      CompressedVReg (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages m) :=
-  congrArg Prod.fst (compressedRegs_of_four_le VReg MReg hm)
-
-/-- One-step recursion equation for `CompressedMReg` when `4 ≤ m`. -/
-theorem CompressedMReg_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
-    CompressedMReg VReg MReg m =
-      CompressedMReg (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages m) :=
-  congrArg Prod.snd (compressedRegs_of_four_le VReg MReg hm)
 
 end CompressedRegisters
 

@@ -33,11 +33,6 @@ open scoped Kronecker InnerProductSpace
 
 /-! ### Message-count arithmetic and predicates -/
 
-/-- One halving step strictly decreases the message count for `4 ≤ m`. -/
-theorem halveMessages_lt {m : ℕ} (hm : 4 ≤ m) : halveMessages m < m := by
-  unfold halveMessages
-  omega
-
 /-- `halveMessages m` is always odd. -/
 theorem halveMessages_mod_two (m : ℕ) : halveMessages m % 2 = 1 := by
   unfold halveMessages
@@ -48,11 +43,6 @@ theorem halveMessages_mod_two (m : ℕ) : halveMessages m % 2 = 1 := by
 theorem halveMessages_div_two (m : ℕ) : halveMessages m / 2 = (m / 2 + 1) / 2 := by
   unfold halveMessages
   omega
-
-/-- Squared modulus of `(√2)⁻¹` viewed in `ℂ`. -/
-theorem norm_inv_sqrt_two_sq : ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ)‖ ^ 2 = (2 : ℝ)⁻¹ := by
-  rw [Complex.norm_real, Real.norm_of_nonneg (inv_nonneg.mpr (Real.sqrt_nonneg 2)),
-    inv_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
 
 /-- Predicate selecting valid initial `(v0, m0?)` configurations for an `m`-message verifier. -/
 @[expose] def initSupportPred {m : ℕ} {VReg MReg PReg : Type*}
@@ -66,10 +56,6 @@ instance instDecidablePredInitSupportPred {m : ℕ} {VReg MReg PReg : Type*}
     (V : QIPVerifier m VReg MReg) :
     DecidablePred (initSupportPred (PReg := PReg) V) :=
   fun ⟨⟨_, _⟩, _⟩ => inferInstanceAs (Decidable (_ ∧ _))
-
-/-- Construct a self-inverse bijection from an involution `f : α → α`. -/
-@[expose] def involutionEquiv {α : Type*} (f : α → α) (hf : Function.Involutive f) : α ≃ α :=
-  ⟨f, f, hf, hf⟩
 
 /-! ### Unitary building blocks and matrix-entry lemmas -/
 
@@ -147,10 +133,6 @@ theorem boolCtrlUnitary_apply (U0 U1 : unitaryGroup ι ℂ) (b b' : Bool) (i i' 
         ((if b then U1 else U0 : unitaryGroup ι ℂ) : Matrix ι ι ℂ) i i'
       else 0 := by
   cases b <;> rfl
-
-/-- Single-qubit Hadamard gate on `Bool`. -/
-@[expose] noncomputable def hadamardBool : unitaryGroup Bool ℂ :=
-  ⟨Gate.hadamardMatrix, Gate.hadamardMatrix_mem_unitaryGroup⟩
 
 /-- For any basis state `|p0⟩` and unit vector `ξ`, there exists a unitary mapping `|p0⟩` to `ξ`. -/
 theorem exists_unitary_ket_eq (p0 : κ) {ξ : EuclideanSpace ℂ κ} (hξ : ‖ξ‖ = 1) :
@@ -263,22 +245,18 @@ theorem unitaryEquiv_reindexVec_prodState_ket {α β γ : Type*}
     by_cases ha : a' = a <;> simp [ha]
   · exact fun x _ hx => sum_eq_zero fun y _ => by simp [Equiv.symm_apply_apply, hx]
 
-/-- Extract the `b`-slice of a vector on `γ` along a bijection `e : γ ≃ Bool × β`. -/
-@[expose] noncomputable def condSlice {γ β : Type*}
-    (e : γ ≃ Bool × β) (b : Bool) (ψ : EuclideanSpace ℂ γ) : EuclideanSpace ℂ β :=
-  WithLp.toLp 2 fun y => ψ.ofLp (e.symm (b, y))
-
-/-- If `U` decouples the `b`-slice of `e : γ ≃ Bool × β` and acts on it as `V`, then
-`condSlice e b (unitaryEquiv U ψ) = unitaryEquiv V (condSlice e b ψ)`. -/
-theorem condSlice_unitaryEquiv {γ β : Type*}
-    [Fintype γ] [DecidableEq γ] [Fintype β] [DecidableEq β]
-    (e : γ ≃ Bool × β) (b : Bool) (U : unitaryGroup γ ℂ) (V : unitaryGroup β ℂ)
+/-- If `U` decouples the `b`-fiber of `e : γ ≃ α × β` and acts on it as `V`, then
+`condState b (reindexVec e (unitaryEquiv U ψ)) = unitaryEquiv V (condState b (reindexVec e ψ))`. -/
+theorem condState_reindexVec_unitaryEquiv {α β γ : Type*}
+    [Fintype α] [DecidableEq α] [Fintype β] [DecidableEq β] [Fintype γ] [DecidableEq γ]
+    (e : γ ≃ α × β) (b : α) (U : unitaryGroup γ ℂ) (V : unitaryGroup β ℂ)
     (h : ∀ y b' y', (U : Matrix γ γ ℂ) (e.symm (b, y)) (e.symm (b', y')) =
       if b' = b then (V : Matrix β β ℂ) y y' else 0)
     (ψ : EuclideanSpace ℂ γ) :
-    condSlice e b (unitaryEquiv U ψ) = unitaryEquiv V (condSlice e b ψ) := by
+    condState b (reindexVec e (unitaryEquiv U ψ)) =
+      unitaryEquiv V (condState b (reindexVec e ψ)) := by
   ext y
-  simp only [condSlice, unitaryEquiv_apply, Matrix.mulVec, dotProduct]
+  simp only [condState_apply, reindexVec_apply, unitaryEquiv_apply, Matrix.mulVec, dotProduct]
   rw [← e.symm.sum_comp, Fintype.sum_prod_type, Finset.sum_eq_single_of_mem b (mem_univ b)]
   · exact sum_congr rfl fun y' _ => by simp [h]
   · exact fun b' _ hb' => sum_eq_zero fun y' _ => by simp [h, hb']

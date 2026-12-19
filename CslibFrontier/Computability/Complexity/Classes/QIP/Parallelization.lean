@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Defs
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Halving
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.PadToThree
+import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 
 /-!
 # Single-Instance Finite-Dimensional QIP Round Reduction
@@ -73,6 +74,10 @@ open Finset Matrix Parallelization.Internal
 section GeneralParallelization
 
 universe u
+
+private theorem halveMessages_lt {m : ℕ} (hm : 4 ≤ m) : halveMessages m < m := by
+  unfold halveMessages
+  omega
 
 private theorem one_add_sqrt_div_two_le_one_sub_div_four {s : ℝ} (hs0 : 0 ≤ s) :
     (1 + Real.sqrt s) / 2 ≤ 1 - (1 - s) / 4 := by
@@ -263,23 +268,23 @@ and identity on step `1`. -/
 @[simp] theorem compressToThreeVerifier_two_v0 {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
     (V : QIPVerifier 2 VReg MReg) (hm : 1 ≤ 2) :
-    (compressToThreeVerifier V hm).v0 = (V.v0, V.m0) := by rfl
+    (compressToThreeVerifier V hm).v0 = (V.v0, V.m0) :=
+  padTwoToThreeVerifier_v0 V
 
 /-- Initial message state of `compressToThreeVerifier` on a `2`-message verifier. -/
 @[simp] theorem compressToThreeVerifier_two_m0 {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
     (V : QIPVerifier 2 VReg MReg) (hm : 1 ≤ 2) :
-    (compressToThreeVerifier V hm).m0 = V.m0 := by rfl
+    (compressToThreeVerifier V hm).m0 = V.m0 :=
+  padTwoToThreeVerifier_m0 V
 
 /-- Accepting basis states of `compressToThreeVerifier` on a `2`-message verifier ignore the
 ancilla register and match `V.acc` on the first coordinate. -/
 @[simp] theorem mem_compressToThreeVerifier_two_acc {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
     (V : QIPVerifier 2 VReg MReg) (hm : 1 ≤ 2) (v : VReg) (tm : MReg) :
-    (v, tm) ∈ (compressToThreeVerifier V hm).acc ↔ v ∈ V.acc := by
-  change (v, tm) ∈ univ.filter (fun s : VReg × MReg => s.1 ∈ V.acc) ↔ v ∈ V.acc
-  rw [Finset.mem_filter]
-  simp
+    (v, tm) ∈ (compressToThreeVerifier V hm).acc ↔ v ∈ V.acc :=
+  mem_padTwoToThreeVerifier_acc V v tm
 
 /-- Matrix entries of step `0` of `compressToThreeVerifier` on a `2`-message verifier: swaps the
 incoming message into the discarded ancilla and applies `V.step 0`. -/
@@ -305,13 +310,50 @@ theorem compressToThreeVerifier_two_step_one_apply {VReg MReg : Type u}
           (CompressedVReg VReg MReg 2 × CompressedMReg VReg MReg 2) ℂ)
       ((v, tm), mm) ((v', tm'), mm') =
     if tm = tm' then (V.step ⟨1, by omega⟩ : Matrix _ _ ℂ) (v, mm) (v', mm') else 0 :=
-  padTwoLiftVM_apply (V.step ⟨1, by omega⟩) v tm mm v' tm' mm'
+  padTwoToThreeVerifier_step_one_apply V v tm mm v' tm' mm'
 
 /-- On a `3`-message verifier, `compressToThreeVerifier` is the identity. -/
 @[simp] theorem compressToThreeVerifier_three {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
     (V : QIPVerifier 3 VReg MReg) (hm : 1 ≤ 3) :
     compressToThreeVerifier V hm = V := by rfl
+
+private theorem compressedRegs_eq :
+    ∀ (fuel₁ fuel₂ : ℕ) (VReg MReg : Type u) {m : ℕ}, m ≤ fuel₁ → m ≤ fuel₂ →
+      CompressedRegs fuel₁ VReg MReg m = CompressedRegs fuel₂ VReg MReg m
+  | 0, 0, _, _, 0, _, _ => rfl
+  | 0, _ + 1, _, _, 0, _, _ => rfl
+  | _ + 1, 0, _, _, 0, _, _ => rfl
+  | 0, _, _, _, _ + 1, h1, _ => absurd h1 (by omega)
+  | _, 0, _, _, _ + 1, _, h2 => absurd h2 (by omega)
+  | _ + 1, _ + 1, _, _, 0, _, _ => rfl
+  | _ + 1, _ + 1, _, _, 1, _, _ => rfl
+  | _ + 1, _ + 1, _, _, 2, _, _ => rfl
+  | _ + 1, _ + 1, _, _, 3, _, _ => rfl
+  | fuel₁ + 1, fuel₂ + 1, VReg, MReg, k + 4, h1, h2 =>
+      compressedRegs_eq fuel₁ fuel₂ (HalveVReg VReg) (HalveMReg VReg MReg)
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le h1))
+        (Nat.le_of_lt_succ ((halveMessages_lt (by omega)).trans_le h2))
+
+private theorem compressedRegs_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
+    CompressedRegs m VReg MReg m =
+      CompressedRegs (halveMessages m) (HalveVReg VReg) (HalveMReg VReg MReg)
+        (halveMessages m) := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hm
+  exact compressedRegs_eq (k + 3) (halveMessages (k + 4)) (HalveVReg VReg) (HalveMReg VReg MReg)
+    (Nat.le_of_lt_succ (halveMessages_lt (by omega))) le_rfl
+
+/-- One-step recursion equation for `CompressedVReg` when `4 ≤ m`. -/
+theorem CompressedVReg_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
+    CompressedVReg VReg MReg m =
+      CompressedVReg (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages m) :=
+  congrArg Prod.fst (compressedRegs_of_four_le VReg MReg hm)
+
+/-- One-step recursion equation for `CompressedMReg` when `4 ≤ m`. -/
+theorem CompressedMReg_of_four_le (VReg MReg : Type u) {m : ℕ} (hm : 4 ≤ m) :
+    CompressedMReg VReg MReg m =
+      CompressedMReg (HalveVReg VReg) (HalveMReg VReg MReg) (halveMessages m) :=
+  congrArg Prod.snd (compressedRegs_of_four_le VReg MReg hm)
 
 /-- One-step recursion equation for `compressToThreeVerifier` when `4 ≤ m`: compressing `V`
 equals compressing `halveVerifier V hm` (heterogeneous over the equal register types
