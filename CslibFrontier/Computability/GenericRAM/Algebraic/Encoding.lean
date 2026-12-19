@@ -65,7 +65,7 @@ def encList (e : ValueEncoding (model K less) α) : ValueEncoding (model K less)
   append_inj {l l' xs ys} h := by
     change _ :: _ = _ :: _ at h
     obtain ⟨hlen, htail⟩ := List.cons.inj h
-    exact List.flatMap_append_inj_of_length_eq (fun _ _ _ _ => e.append_inj)
+    exact ForMathlib.List.flatMap_append_inj_of_length_eq (fun _ _ _ _ => e.append_inj)
       (Sum.inl.inj hlen) htail
 
 /-- One word tag, zero for `none` and one for `some`, followed by the payload when present. -/
@@ -101,7 +101,7 @@ def encFinVec (e : ValueEncoding (model K less) α) (d : ℕ) :
     ValueEncoding (model K less) (Fin d → α) where
   encode v := (List.ofFn v).flatMap e.encode
   append_inj h := by
-    obtain ⟨hv, ht⟩ := List.flatMap_append_inj_of_length_eq (fun _ _ _ _ => e.append_inj)
+    obtain ⟨hv, ht⟩ := ForMathlib.List.flatMap_append_inj_of_length_eq (fun _ _ _ _ => e.append_inj)
       (by simp) h
     exact ⟨List.ofFn_injective hv, ht⟩
 
