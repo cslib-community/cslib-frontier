@@ -25,14 +25,15 @@ at `∧`, `∃` and `∀ᶠ`. An atom is a *security claim* of one of these kind
   advantage, that is a constant whose last name component is `advantage` or `succProbability` or
   ends in `Advantage`;
 * `member`: a membership `x ∈ S`, the shape of an adversary class `𝒟`, unless `S` is a support,
-  range or interval (`ignoredContainers`), or a bound predicate applied to arguments, the shape of
-  an abstract admissibility class `Admissible x`;
+  range, mapped list or interval (`ignoredContainers`), or a bound predicate applied to arguments,
+  the shape of an abstract admissibility class `Admissible x`;
 * `efficiency`: a predicate whose last name component starts with `IsPPT` or `IsOraclePPT`;
 * `indistinguishable`: a predicate whose last name component contains `Indistinguishable`.
 
 Its *subjects* are the explicit arguments of the predicate (all arguments when the predicate is not
-a constant of the listed modules), both sides of the inequality, the element of the membership, or
-the arguments of the bound predicate.
+a constant of the listed modules; for `efficiency`, excluding encoding arguments whose type is
+`Function.Embedding` or an encoding structure), both sides of the inequality, the element of the
+membership, or the arguments of the bound predicate.
 An atom of no kind headed by a Prop-valued definition of the listed modules is unfolded, at most
 three times; there, only the constructed constants of the definition's arguments count (`unfolded`
 kinds). So a notion applied to a constructed object, such as `Secure (reduction A)`, is seen, while
@@ -45,11 +46,11 @@ structure projection, an instance or generated, whose last name component does n
 or `experiment` (any case) nor name an advantage, and whose type after `k` arguments, with type
 synonyms of the listed modules unfolded, is
 
-* a value whose type is not a distribution or game (`PMF`, `Game`), a number, `Bool`, a sort, `Set`
-  or an embedding: so a program, a scheme or adversary structure, or a key;
-* or a function whose final result is none of a number, `Bool`, `Prop` or an embedding (a
-  predicate, test, numeric function or family of encodings), and which is not an ensemble or game
-  family, a function of security parameters `ℕ → … → PMF _` or `→ Game`;
+* a value whose type is not a distribution or game (`PMF`, `Game`), a number, `Bool`, a sort, `Set`,
+  an embedding or an encoding structure: so a program, a scheme or adversary structure, or a key;
+* or a function whose final result is none of a number, `Bool`, `Prop`, an embedding or an encoding
+  structure (a predicate, test, numeric function or family of encodings), and which is not an
+  ensemble or game family, a function of security parameters `ℕ → … → PMF _` or `→ Game`;
 * or a distribution, game, ensemble or game family as above, when one of its `k` arguments is
   explicit and its domain is an *object type*: a type other than a sort, a type variable, a
   function type, a number, `Bool`, `Set`, `PMF` or `Game`, such as an adversary or scheme
@@ -220,7 +221,8 @@ by its name: generic notions such as `Game.Indistinguishable` are reported too, 
 decides which of them are vocabulary. An input line `<dir>\t<module>` reads a *context* module,
 such as one of CSLib's, from another build directory: its declarations are followed and reported,
 but its theorems are not scanned. It prints
-`{"a": assumption, "m": module, "l": line, "doc": docstring}` for each named assumption,
+`{"a": assumption, "m": module, "l": line, "doc": docstring}` for each named assumption (with
+`"mdoc"` carrying the module docstring for context modules whose `.olean` provides one),
 `{"t": theorem, "m": module, "l": line, "doc": docstring, "u": [assumptions]}` for each scanned
 theorem whose premises' claim atoms are headed by named assumptions, and the same summary line.
 
@@ -286,7 +288,7 @@ def ensembleCodomain : NameSet :=
 
 /-- Containers of a membership that are not adversary classes. -/
 def ignoredContainers : NameSet :=
-  [`PMF.support, `Set.range, `Finset.range, `List.range, `Finset.univ, `Set.univ,
+  [`PMF.support, `Set.range, `Finset.range, `List.range, `List.map, `Finset.univ, `Set.univ,
     `Finset.Icc, `Finset.Ico, `Set.Icc, `Set.Ico, `Set.Iio, `Set.Ioi].foldl (·.insert ·) {}
 
 /-- A binder's name, or `#i` for the `i`-th binder when its name is inaccessible, as for a premise
@@ -319,6 +321,7 @@ structure Env where
   moduleOf : Std.HashMap Name Name := {}
   skip : NameSet := {}
   docs : Std.HashMap Name String := {}
+  moduleDocs : Std.HashMap Name String := {}
   lines : Std.HashMap Name Nat := {}
   reducible : NameSet := {}
 
@@ -335,6 +338,39 @@ partial def unfoldSynonyms (env : Env) (fuel : Nat) (type : Expr) : Expr :=
       | _ => type
     | _ => type
   | _, _ => type
+
+/-- The final result of a type, with type synonyms of the environment unfolded at each step. -/
+partial def finalResult (env : Env) (fuel : Nat) (type : Expr) : Expr :=
+  match fuel, (unfoldSynonyms env 8 type).consumeMData with
+  | fuel + 1, t@(.forallE ..) => finalResult env fuel (stripForall t)
+  | _, t => t
+
+/-- Whether `type` is an encoding (`Function.Embedding`) or a non-recursive single-constructor
+structure whose non-parameter fields are all non-`Prop` types (`Type _`) or encodings (nested at
+most `fuel` deep), with at least one encoding field (such as `PartyEncoding` and
+`ProtocolFamily.Encoding`). -/
+partial def isEncodingType (env : Env) (fuel : Nat) (type : Expr) : Bool :=
+  match (finalResult env 8 type).consumeMData.getAppFn with
+  | .const c _ =>
+    if c == `Function.Embedding then true
+    else if fuel == 0 then false
+    else
+      match env.consts[c]? with
+      | some (.inductInfo v) =>
+        match v.ctors, v.isRec with
+        | [k], false =>
+          match env.consts[k]? with
+          | some info =>
+            let fields := forallDomains (dropForall v.numParams info.type)
+            let hasEnc := fields.any (isEncodingType env (fuel - 1))
+            hasEnc && fields.all fun d =>
+              match (finalResult env 8 d).consumeMData with
+              | .sort (.succ _) => true
+              | _ => isEncodingType env (fuel - 1) d
+          | none => false
+        | _, _ => false
+      | _ => false
+  | _ => false
 
 /-- The head of a type after unfolding type synonyms: a constant, or `Prop` for a sort. -/
 def typeHead (env : Env) (type : Expr) : Option Name :=
@@ -376,6 +412,7 @@ def constructedAt (env : Env) (c : Name) (k : Nat) : Bool := Id.run do
   let s := (last c).toLower
   if s.contains "game" || s.contains "experiment" || advantageName (last c) then return false
   let rest := unfoldSynonyms env 8 (dropForall k info.type)
+  if isEncodingType env 3 rest then return false
   -- A distribution, ensemble or game applied to an object, such as `simulatorView A`.
   let derived := objectArgument env info.type k
   match rest.consumeMData with
@@ -443,6 +480,22 @@ def explicitArgs (env : Env) (f : Name) (args : Array Expr) : Array Expr := Id.r
     | _ => out := out.push a
   return out
 
+/-- The explicit non-encoding arguments of an efficiency predicate `f`, dropping encoding
+parameters (`Function.Embedding` and encoding structures such as `ProtocolFamily.Encoding`) so
+that a scheme or group family appearing inside an encoding's type index does not flag a caller's
+variable as constructed. -/
+def efficiencySubjects (env : Env) (f : Name) (args : Array Expr) : Array Expr := Id.run do
+  let some info := env.consts[f]? | return args
+  let mut type := info.type
+  let mut out := #[]
+  for a in args do
+    match type.consumeMData with
+    | .forallE _ d b bi =>
+      if bi.isExplicit && !isEncodingType env 3 d then out := out.push a
+      type := b
+    | _ => out := out.push a
+  return out
+
 /-- The kind and subjects of a security atom, or `none`. -/
 def classify (env : Env) (e : Expr) : Option (String × Array Expr) :=
   match e.getAppFn with
@@ -459,7 +512,7 @@ def classify (env : Env) (e : Expr) : Option (String × Array Expr) :=
       match all[3]!.getAppFn with
       | .const g _ => if ignoredContainers.contains g then none else some ("member", #[all[4]!])
       | _ => some ("member", #[all[4]!])
-    else if efficiencyName s then some ("efficiency", args)
+    else if efficiencyName s then some ("efficiency", efficiencySubjects env f all)
     else if s.contains "Indistinguishable" then some ("indistinguishable", args)
     else none
   -- A bound predicate, such as an abstract admissibility class `Admissible B`.
@@ -629,6 +682,15 @@ unsafe def docEntries (entries : Array (Name × Array EnvExtensionEntry)) :
         out := out.push (unsafeCast e : Name × String)
   return out
 
+unsafe def moduleDocEntries (entries : Array (Name × Array EnvExtensionEntry)) :
+    Array String := Id.run do
+  let mut out := #[]
+  for (ext, es) in entries do
+    if privateToUserName ext == `Lean.moduleDocExt then
+      for e in es do
+        out := out.push (unsafeCast e : ModuleDoc).doc
+  return out
+
 unsafe def declRanges (entries : Array (Name × Array EnvExtensionEntry)) :
     NameMap DeclarationRanges := Id.run do
   let mut ranges : NameMap DeclarationRanges := {}
@@ -732,6 +794,12 @@ unsafe def loadSpecs (specs : Array ModuleSpec) :
     for (part, _) in parts do
       for (n, doc) in docEntries part.entries do
         env := { env with docs := env.docs.insert n doc }
+    if !spec.scan then
+      let mut mdocs : Array String := #[]
+      for (part, _) in parts do
+        mdocs := mdocs ++ moduleDocEntries part.entries
+      unless mdocs.isEmpty do
+        env := { env with moduleDocs := env.moduleDocs.insert m ("\n\n".intercalate mdocs.toList) }
     for (n, r) in declRanges data.entries do
       env := { env with lines := env.lines.insert n r.selectionRange.pos.line }
   return (env, mods, regions, missing)
@@ -741,11 +809,12 @@ key already present in `front`. Assumes context (`<dir>\t<module>`) lines preced
 modules on standard input (as passed by `check_hardness_assumptions.py`,
 `check_reduction_witnesses.py`, and `run_post_build.py`), so scanned modules take precedence. -/
 def mergeEnvBehind (front back : Env) : Env := Id.run do
-  let { consts, moduleOf, skip, docs, lines, reducible } := front
+  let { consts, moduleOf, skip, docs, moduleDocs, lines, reducible } := front
   let mut consts := consts
   let mut moduleOf := moduleOf
   let mut skip := skip
   let mut docs := docs
+  let mut moduleDocs := moduleDocs
   let mut lines := lines
   let mut reducible := reducible
   for (k, v) in back.consts do
@@ -759,12 +828,15 @@ def mergeEnvBehind (front back : Env) : Env := Id.run do
   for (k, v) in back.docs do
     unless docs.contains k do
       docs := docs.insert k v
+  for (k, v) in back.moduleDocs do
+    unless moduleDocs.contains k do
+      moduleDocs := moduleDocs.insert k v
   for (k, v) in back.lines do
     unless lines.contains k do
       lines := lines.insert k v
   for k in back.reducible do
     reducible := reducible.insert k
-  return { consts, moduleOf, skip, docs, lines, reducible }
+  return { consts, moduleOf, skip, docs, moduleDocs, lines, reducible }
 
 /-- Read the modules listed on standard input, one per line. A line `<dir>\t<module>` reads a
 *context* module from another build directory, such as CSLib's: its constants are in the
@@ -857,7 +929,10 @@ unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name
       assumptionSet := assumptionSet.insert c
       assumptions := assumptions.push c
   for c in assumptions.qsort Name.lt do
-    out.putStrLn (record "a" c [])
+    let extra := match (env.moduleOf.get? c).bind (env.moduleDocs.get? ·) with
+      | some mdoc => [("mdoc", toJson mdoc)]
+      | none => []
+    out.putStrLn (record "a" c extra)
   let mut scanned := 0
   for (m, data) in mods do
     for c in data.constants do
@@ -905,12 +980,6 @@ def witnessName (s : String) : Bool :=
 /-- Type heads of computations: distributions, and programs with coins or oracles. -/
 def computation : NameSet :=
   [`PMF, `PFunctor.FreeM].foldl (·.insert ·) {}
-
-/-- The final result of a type, with type synonyms of the environment unfolded at each step. -/
-partial def finalResult (env : Env) (fuel : Nat) (type : Expr) : Expr :=
-  match fuel, (unfoldSynonyms env 8 type).consumeMData with
-  | fuel + 1, t@(.forallE ..) => finalResult env fuel (stripForall t)
-  | _, t => t
 
 /-- Whether `type` is a program type: a computation with coins or oracles, or a function into a
 computation other than an ensemble `ℕ → … → PMF _`. -/
