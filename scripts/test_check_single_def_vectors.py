@@ -449,6 +449,8 @@ class SingleDefVectorsTests(unittest.TestCase):
             "namespace Cslib.Crypto.Other\n"
             "def otherHash (x : Nat) : Nat := x\n"
             "theorem unrelated_thm : otherHash 0 = 0 := rfl\n"
+            "def hash (xs : List Nat) : Nat := 0\n"
+            "theorem wrong_module_thm : hash [] = 0 := rfl\n"
             "end Cslib.Crypto.Other\n",
         )
         self.write(
@@ -456,11 +458,35 @@ class SingleDefVectorsTests(unittest.TestCase):
             "| Item | Canonical constant | Security theorem | Test file |\n"
             "|---|---|---|---|\n"
             "| Drift | `Cslib.Crypto.DemoHash.hash` | `Cslib.Crypto.Other.unrelated_thm` "
+            "| `CslibFrontierTests.Crypto.DemoHash` |\n"
+            "| CrossMod | `Cslib.Crypto.DemoHash.hash` | `Cslib.Crypto.Other.wrong_module_thm` "
             "| `CslibFrontierTests.Crypto.DemoHash` |\n",
         )
         code, _, err = self.run_main("--base", self.base_sha)
         self.assertEqual(code, 1)
-        self.assertIn("security_theorem_drift", err)
+        self.assertEqual(err.count("security_theorem_drift"), 2)
+        self.assertIn("does not import", err)
+
+        # File-level Schema A parity: a verified canonical `decide` test must not swallow
+        # a sibling `decide` test calling a locally shadowed `private def hash`.
+        self.write(
+            "CslibFrontierTests/Crypto/FilePartialShadow.lean",
+            "module\n"
+            "import CslibFrontier.Crypto.Primitives.DemoHash\n"
+            "private def hash (xs : List Nat) : Nat := 999\n"
+            "theorem vec_ok : Cslib.Crypto.DemoHash.hash [1] = 1 := by decide\n"
+            "theorem vec_shadow : hash [1] = 999 := by decide\n",
+        )
+        self.write(
+            "results/standards-thm-drift.md",
+            "| Item | Canonical constant | Test file |\n"
+            "|---|---|---|\n"
+            "| Partial | `Cslib.Crypto.DemoHash.hash` | `CslibFrontierTests/Crypto/FilePartialShadow.lean` |\n",
+        )
+        code, _, err = self.run_main("--base", self.base_sha)
+        self.assertEqual(code, 1)
+        self.assertIn("two_definition_drift", err)
+        self.assertIn("locally shadows", err)
 
     def test_ratchet_baseline_and_custom_glob(self) -> None:
         self.write(

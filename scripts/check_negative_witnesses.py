@@ -437,8 +437,17 @@ def _find_top_level_arrow(s: str, start: int = 0) -> tuple[int, int] | None:
     return None
 
 
-def _has_top_level_logic_connective(s: str, *, allow_arrow: bool = False) -> bool:
-    """Whether `s` contains a top-level `∨`, `↔`, `<->`, `∧`, or (unless `allow_arrow`) `→`/`->`."""
+def _has_top_level_logic_connective(
+    s: str,
+    *,
+    allow_arrow: bool = False,
+    allow_or: bool = False,
+    allow_and: bool = False,
+) -> bool:
+    """Whether `s` contains a disallowed top-level logic connective outside brackets.
+
+    Lean 4 precedence: `↔`/`<->` (20) < `→`/`->` (25) < `∨` (30) < `∧` (35).
+    """
     depth = 0
     n = len(s)
     i = 0
@@ -449,9 +458,11 @@ def _has_top_level_logic_connective(s: str, *, allow_arrow: bool = False) -> boo
         elif ch in ")]}⟩⦄":
             depth = max(0, depth - 1)
         elif depth == 0:
-            if ch in ("∨", "↔", "∧"):
+            if ch == "↔" or (ch == "<" and s.startswith("<->", i)):
                 return True
-            if ch == "<" and s.startswith("<->", i):
+            if not allow_or and ch == "∨":
+                return True
+            if not allow_and and ch == "∧":
                 return True
             if not allow_arrow:
                 if ch == "→":
@@ -463,7 +474,9 @@ def _has_top_level_logic_connective(s: str, *, allow_arrow: bool = False) -> boo
 
 
 def _strip_leading_implication(s: str) -> str | None:
-    """Strip one leading top-level `H → C` / `H -> C` unless `C` is `False` (which is a negation)."""
+    """Strip one leading top-level `H → C` / `H -> C` unless `C` is `False` or `s` has a lower-precedence `↔`/`<->`."""
+    if _has_top_level_logic_connective(s, allow_arrow=True, allow_or=True, allow_and=True):
+        return None
     arrow = _find_top_level_arrow(s)
     if arrow is None:
         return None
@@ -500,12 +513,16 @@ def _strip_proposition_shell(prop: str) -> str:
 
 
 def _split_top_level_and(prop: str) -> list[str]:
-    """Recursively strip proposition shells and split on top-level `∧` until no conjunct has one."""
+    """Recursively strip proposition shells and split on top-level `∧` while respecting Lean 4
+    connective precedence (`↔`/`<->` < `→`/`->` < `∨` < `∧`)."""
     work: list[str] = [prop]
     out: list[str] = []
     while work:
         cur = _strip_proposition_shell(work.pop())
         if not cur:
+            continue
+        if _has_top_level_logic_connective(cur, allow_and=True):
+            out.append(cur)
             continue
         parts: list[str] = []
         depth = 0

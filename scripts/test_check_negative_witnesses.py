@@ -86,6 +86,12 @@ class NegativeWitnessesTests(unittest.TestCase):
             "theorem p_or_eq_one : True ∨ Game.succProbability (toyForgingGame 0) = 1 := Or.inl trivial",
             "theorem p_neg_or_true : ¬ Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) ∨ True := Or.inr trivial",
             "theorem p_iff_rfl : Game.succProbability (toyForgingGame 0) = 1 ↔ Game.succProbability (toyForgingGame 0) = 1 := Iff.rfl",
+            "theorem p_imp_iff_rfl : True → Game.succProbability (toyForgingGame 0) = 1 ↔ True → Game.succProbability (toyForgingGame 0) = 1 := Iff.rfl",
+            "theorem p_imp_ascii_iff_rfl : True -> Game.succProbability (toyForgingGame 0) = 1 <-> True -> Game.succProbability (toyForgingGame 0) = 1 := Iff.rfl",
+            "theorem p_or_and_eq_one : True ∨ False ∧ Game.succProbability (toyForgingGame 0) = 1 := Or.inl trivial",
+            "theorem p_and_false_or_true : 0 < Game.succProbability (toyForgingGame 0) ∧ False ∨ True := Or.inr trivial",
+            "theorem p_and_iff_rfl : Game.succProbability (toyForgingGame 0) = 1 ∧ True ↔ Game.succProbability (toyForgingGame 0) = 1 ∧ True := Iff.rfl",
+            "theorem p_and_false_imp_false : Game.succProbability (toyForgingGame 0) = 1 ∧ False → False := fun h => h.2",
             "theorem p_sorry : Game.succProbability (toyForgingGame 0) = 1 := by sorry",
         ]
         # Verify EVERY probe individually AND all together fail to witness `toyForgingGame`.

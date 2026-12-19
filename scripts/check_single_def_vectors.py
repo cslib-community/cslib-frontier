@@ -1103,6 +1103,13 @@ def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
             resolved_sec_files.append(thm.file)
         thm_loaded = index.load_file(thm.file)
         assert thm_loaded is not None
+        if thm.file != canonical.file and not index.imports_reach_module(thm.file, canonical.file):
+            fail(
+                "security_theorem_drift",
+                f"security theorem `{thm.full_name}` ({thm.file}:{thm.line}) is in `{thm.file}` "
+                f"which does not import `{_path_to_module(canonical.file)}` for `{canonical_full}`",
+            )
+            continue
         thm_shadowed, thm_helpers = _local_helper_closure(
             thm_loaded.decls, canonical_full, is_spec_file=(thm.file == canonical.file)
         )
@@ -1229,37 +1236,46 @@ def _audit_vector_entry(index: RepoIndex, entry: StandardsEntry) -> EntryAudit:
         matching_decide = [
             d for d in decide_candidates if _mentions_any(d.signature, all_pats)
         ]
+        shadowed_decide = (
+            [
+                d for d in decide_candidates
+                if not _mentions_any(d.signature, all_pats) and _mentions_any(d.signature, shadow_pats)
+            ]
+            if shadow_pats
+            else []
+        )
+        if shadowed_decide:
+            fail(
+                "two_definition_drift",
+                f"`{entry.test_file}` locally shadows `{canonical_full}`; `decide` test "
+                f"`{shadowed_decide[0].full_name or f'{shadowed_decide[0].keyword}@{shadowed_decide[0].line}'}` "
+                "does not verify the canonical definition",
+            )
         if matching_decide:
             for d in matching_decide:
                 verified_vectors.append(d.full_name or f"{d.keyword}@{d.line}")
-        elif any(_SORRY_RE.search(d.proof_body) and _mentions_any(d.signature, all_pats) for d in proof_decls):
-            fail(
-                "sorry_in_vector_test",
-                f"`{entry.test_file}` contains `sorry`/`admit` in candidate vector test(s) for `{canonical_full}`",
-            )
-        elif any(_NATIVE_DECIDE_RE.search(d.proof_body) for d in proof_decls):
-            fail(
-                "uses_native_decide",
-                f"`{entry.test_file}` uses `native_decide` rather than kernel `decide` for `{canonical_full}`",
-            )
-        elif decide_candidates:
-            if shadow_pats and any(_mentions_any(d.signature, shadow_pats) for d in decide_candidates):
+        elif not shadowed_decide:
+            if any(_SORRY_RE.search(d.proof_body) and _mentions_any(d.signature, all_pats) for d in proof_decls):
                 fail(
-                    "two_definition_drift",
-                    f"`{entry.test_file}` locally shadows `{canonical_full}`; its `decide` test(s) "
-                    "do not verify the canonical definition",
+                    "sorry_in_vector_test",
+                    f"`{entry.test_file}` contains `sorry`/`admit` in candidate vector test(s) for `{canonical_full}`",
                 )
-            else:
+            elif any(_NATIVE_DECIDE_RE.search(d.proof_body) for d in proof_decls):
+                fail(
+                    "uses_native_decide",
+                    f"`{entry.test_file}` uses `native_decide` rather than kernel `decide` for `{canonical_full}`",
+                )
+            elif decide_candidates:
                 fail(
                     "two_definition_drift",
                     f"`{entry.test_file}` has `decide` test(s) but none reference canonical "
                     f"`{canonical_full}` in their statement signature",
                 )
-        else:
-            fail(
-                "missing_decide_proof",
-                f"`{entry.test_file}` contains no kernel `decide` test referencing `{canonical_full}`",
-            )
+            else:
+                fail(
+                    "missing_decide_proof",
+                    f"`{entry.test_file}` contains no kernel `decide` test referencing `{canonical_full}`",
+                )
 
     return EntryAudit(
         entry=entry,
