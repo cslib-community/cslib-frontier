@@ -51,7 +51,8 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
    `exists_polyTimeCoreProver_of_paddedWiring`,
    `exists_polyTimeCoreProver_of_isLogSpaceUniform`): achieves exact `acceptProb = 1` against
    `verifierWithLineCheck C (fun q => pure (check q)) inst` whenever `inst.modulus.Prime`,
-   `minModulus (C inst.index) ≤ inst.modulus`, `inst.CorrectOutputFor C`, and `check` accepts all
+   `minModulus (C inst.index) ≤ inst.modulus`, `inst.CorrectOutputFor C`, `wiring` recognizes
+   the circuit's wiring on valid layer queries, and `check` accepts all
    correct line equations, with native multi-tape `ComputableInOWithOutput` time and space
    polynomial in
    `S + |encReplyInput|` per message and total prover time polynomial in `S + |encInstance|` across
@@ -79,7 +80,7 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
 * `Cslib.Interactive.GKR.support_run_verifierWithLineCheck_coreHistoryProver_bounds`: transcript
   length and message/reply length bounds on every core GKR execution.
 * `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_coreHistoryProver`: exact completeness
-  `acceptProb = 1` against `verifierWithLineCheck` whenever `check` accepts correct line equations.
+  under the modulus, output, wiring and line-check conditions above.
 * `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_paddedWiring`,
   `Cslib.Interactive.GKR.exists_polyTimeCoreProver_of_paddedWiring`: native multi-tape
   `ComputableInOWithOutput` per-message and total-interaction `poly(S, log p, |encInstance|)`
@@ -1164,11 +1165,13 @@ private theorem acceptProb_verifierWithLineCheck_coreProver_withCheck {I : Type}
       Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
       Nat.add_sub_cancel, hch, lt_self_iff_false, Decoder.nat.decode_enc]
 
-/-- **Perfect completeness of a multiplexed `coreHistoryReply` prover**: any history-based prover
-that answers core messages (`isCore msg = true`) with `coreHistoryReply` on the filtered core
-history and delegated messages (`isCore msg = false`) with a stateless responder `delReply`
-achieves acceptance probability `1` against `verifierWithLineCheck C check inst` whenever `check`
-accepts every correct same-index, same-modulus line equation using `delReply`. -/
+/-- **Perfect completeness of a multiplexed `coreHistoryReply` prover.** Assume a correct output,
+a prime modulus meeting `minModulus` and correct wiring on valid layer queries. The prover
+answers core messages with `coreHistoryReply` on the filtered core history and other messages
+with `delReply`. It is accepted with certainty if `isCore` recognizes the empty word and all
+encoded naturals and lists of naturals, and `check` accepts every correct same-index,
+same-modulus line equation with certainty and preserves state whenever non-core messages
+are answered by `delReply` without changing state. -/
 theorem acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck {I : Type}
     (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
     (check : LineEquation I → FunctionOracleComp Unit Bool)
@@ -1201,7 +1204,7 @@ theorem acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck {I : Type}
 /-- **Perfect completeness of `coreHistoryProver`**: against `verifierWithLineCheck` with any
 line-equation checker accepting all correct equations, `coreHistoryProver C wiring inst` is
 accepted with probability `1` whenever `inst.modulus` is prime, meets `minModulus`, and `inst`
-carries the true circuit output. -/
+carries the true circuit output, provided `wiring` is correct on valid layer queries. -/
 theorem acceptProb_verifierWithLineCheck_coreHistoryProver {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (check : LineEquation I → Bool)
     (hcheck : ∀ q : LineEquation I, q.Correct C → check q = true)
