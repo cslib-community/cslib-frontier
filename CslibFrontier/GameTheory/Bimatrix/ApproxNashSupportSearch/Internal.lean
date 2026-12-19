@@ -7,8 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Bimatrix.ZeroSum
-public import CslibFrontier.GameTheory.Strategic.ApproxNash
+public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith

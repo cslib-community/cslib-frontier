@@ -7,25 +7,22 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch.RationalSolver
+public import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch.ZeroSumMixing
 public import CslibFrontier.GameTheory.Bimatrix.FNP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.PolyTime.Int.DotProduct
-import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
+import CslibFrontier.Foundations.Data.List.DotProduct
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch.Internal
+import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch.RationalSolver
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Polynomial-time `MultiTapeTM` approximate bimatrix Nash algorithms
 
 Canonical polynomial-time multi-tape Turing machine algorithms (`ComputableInPolyTime`) on
 `BimatrixCode`: unconditional `(1 / 2)`-approximate `(≤ 2, 1)`-support `dmpHalfCode`
-([DaskalakisMehtaPapadimitriou2006, Section 3, Theorem 1]) and denominator-cleared `(73 / 200)`
+([DaskalakisMehtaPapadimitriou2006, Section 3, Theorem 1]) and exact rational `(73 / 200)`
 (`< 3 / 8`) BBM refinement `bbmRefineFromZeroSum` ([BosseByrkaMarkakis2010, Algorithm 2]; LP
 solving on `MultiTapeTM` remains tracked in #7789).
 
@@ -91,16 +88,8 @@ def dmpHalfCode (c : BimatrixCode) : StrategyPair :=
       y := (List.range c.cols).map fun j => if j = j₀ then (1 : ℚ) else 0 }
   else { x := [], y := [] }
 
-private def prodDenList (l : List ℚ) : ℤ :=
-  (l.map fun q => (q.den : ℤ)).prod
-
-private def ratListDot (k : ℕ) (u v : List ℚ) : ℚ :=
-  let Du := prodDenList u
-  let Dv := prodDenList v
-  Rat.divInt (ListMatrix.dotProduct k (u.map (scaledEntry Du)) (v.map (scaledEntry Dv))) (Du * Dv)
-
 private def matMulVecList (m n : ℕ) (M : List (List ℚ)) (v : List ℚ) : List ℚ :=
-  (List.range m).map fun i => ratListDot n ((M.getD i []).take n) (v.take n)
+  (List.range m).map fun i => ListMatrix.dotProduct n (M.getD i []) v
 
 private def mixPureListRat (m : ℕ) (α : ℚ) (z : List ℚ) (idx : ℕ) : List ℚ :=
   (List.range m).map fun k => (1 - α) * z.getD k 0 + if k = idx then α else 0
@@ -109,8 +98,8 @@ private def bbmRefineOrientedList (m n : ℕ) (matA matB : List (List ℚ))
     (xL yL : List ℚ) : StrategyPair :=
   let Ay := matMulVecList m n matA yL
   let By := matMulVecList m n matB yL
-  let u₁ := ratListDot m (xL.take m) Ay
-  let u₂ := ratListDot m (xL.take m) By
+  let u₁ := ListMatrix.dotProduct m xL Ay
+  let u₂ := ListMatrix.dotProduct m xL By
   let i₁ := argmaxListRat m Ay
   let g₁ := Ay.getD i₁ 0 - u₁
   if g₁ ≤ bbmRatApproxBound then ⟨xL.take m, yL.take n⟩
@@ -137,8 +126,8 @@ def bbmRefineFromZeroSum (inp : BimatrixZeroSumInput) : StrategyPair :=
     let bt := transposeRatList m n c.matB
     let xB := matMulVecList n m bt xL
     let By := matMulVecList m n c.matB yL
-    let g₁ := Ay.getD (argmaxListRat m Ay) 0 - ratListDot m (xL.take m) Ay
-    let g₂ := xB.getD (argmaxListRat n xB) 0 - ratListDot m (xL.take m) By
+    let g₁ := Ay.getD (argmaxListRat m Ay) 0 - ListMatrix.dotProduct m xL Ay
+    let g₂ := xB.getD (argmaxListRat n xB) 0 - ListMatrix.dotProduct m xL By
     if g₂ ≤ g₁ then bbmRefineOrientedList m n c.matA c.matB xL yL
     else
       let p := bbmRefineOrientedList n m bt (transposeRatList m n c.matA) yL xL
@@ -175,8 +164,9 @@ private theorem ratListDot_polytime {k : α → ℕ} {u v : α → List ℚ}
     (hk : ComputableInPolyTime k encIn encUnary)
     (hu : ComputableInPolyTime u encIn (encList encRat))
     (hv : ComputableInPolyTime v encIn (encList encRat)) :
-    ComputableInPolyTime (fun x => ratListDot (k x) (u x) (v x)) encIn encRat := by
-  polytime [ratListDot, prodDenList]
+    ComputableInPolyTime (fun x => ListMatrix.dotProduct (k x) (u x) (v x)) encIn encRat := by
+  simp only [ListMatrix.dotProduct_eq_sum_map_range]
+  polytime
 
 @[local fun_prop]
 private theorem matMulVecList_polytime {m n : α → ℕ} {M : α → List (List ℚ)} {v : α → List ℚ}
@@ -229,16 +219,11 @@ private def listVec (m : ℕ) (l : List ℚ) : Fin m → ℚ := fun i => l.getD 
 private def listMat (m n : ℕ) (M : List (List ℚ)) : Matrix (Fin m) (Fin n) ℚ :=
   fun i j => (M.getD i.val []).getD j.val 0
 
-private lemma transposeRatList_spec (m n : ℕ) (M : List (List ℚ)) :
-    (transposeRatList m n M).length = n ∧
-      (∀ r ∈ transposeRatList m n M, r.length = m) ∧
-      listMat n m (transposeRatList m n M) = (listMat m n M)ᵀ := by
-  refine ⟨by simp [transposeRatList], fun r hr => ?_, ?_⟩
-  · rcases List.mem_map.1 hr with ⟨_, _, rfl⟩
-    simp
-  · ext j i
-    dsimp only [listMat, transposeRatList, transpose_apply]
-    rw [List.getD_map_range _ [] j.isLt, List.getD_map_range _ 0 i.isLt]
+private lemma listMat_transposeRatList (m n : ℕ) (M : List (List ℚ)) :
+    listMat n m (transposeRatList m n M) = (listMat m n M)ᵀ := by
+  ext j i
+  dsimp only [listMat, transposeRatList, transpose_apply]
+  rw [List.getD_map_range _ [] j.isLt, List.getD_map_range _ 0 i.isLt]
 
 private lemma argmaxListRat_spec {m : ℕ} (hm : 0 < m) (l : List ℚ) :
     argmaxListRat m l < m ∧ ∀ k < m, l.getD k 0 ≤ l.getD (argmaxListRat m l) 0 := by
@@ -281,7 +266,7 @@ theorem dmpHalfCode_isApproxNash {c : BimatrixCode} (hc : c.WellFormed)
     fun k => by
       rw [show Function.support (Pi.single k (1 : ℝ)) = {k} from Set.ext fun a => by simp,
         Set.ncard_singleton]
-  have hT := congrFun (transposeRatList_spec c.rows c.cols c.matA).2.2 j₀
+  have hT := congrFun (listMat_transposeRatList c.rows c.cols c.matA) j₀
   refine ⟨?_, ?_, by rw [hy_eq, hsupp_one j₀]⟩
   · rw [hx_eq, hy_eq, mixPure, show (1 - 1 / 2 : ℝ) = 1 / 2 by norm_num]
     exact c.toGame.isApproxNash_half_dmp (fun i j => rat_mem_Icc_cast (hA i j))
@@ -301,51 +286,23 @@ private lemma strategyVec_eq_of_listVec {m : ℕ} {l : List ℚ} {v : Fin m → 
     (h : listVec m l = v) : strategyVec l = fun i => (v i : ℝ) :=
   congrArg (fun w i => (w i : ℝ)) h
 
-private lemma ratListDot_eq_sum {k : ℕ} {u v : List ℚ} (hu : u.length = k) (hv : v.length = k) :
-    ratListDot k u v = listVec k u ⬝ᵥ listVec k v := by
-  have hpos : ∀ l : List ℚ, (0 : ℤ) < prodDenList l := fun l =>
-    List.prod_pos <| List.forall_mem_map.2 fun q _ => Int.natCast_pos.2 q.den_pos
-  have hdvd : ∀ {l : List ℚ} {q : ℚ}, q ∈ l → (q.den : ℤ) ∣ prodDenList l := fun hq =>
-    List.dvd_prod (List.mem_map_of_mem (f := fun r : ℚ => (r.den : ℤ)) hq)
-  dsimp only [ratListDot, dotProduct, listVec]
-  rw [Rat.divInt_eq_div, Int.cast_mul, ListMatrix.dotProduct_eq_sum_map_range, List.sum_map_range]
-  push_cast
-  rw [← mul_div_cancel_left₀ (∑ i : Fin k, u.getD i.val 0 * v.getD i.val 0)
-    (mul_ne_zero (Int.cast_ne_zero.2 (hpos u).ne') (Int.cast_ne_zero.2 (hpos v).ne'))]
-  congr 1
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [List.getD_map_of_lt _ u 0 0 (hu ▸ i.isLt), List.getD_map_of_lt _ v 0 0 (hv ▸ i.isLt),
-    scaledEntry_cast (hdvd (List.getD_mem 0 (hu ▸ i.isLt))),
-    scaledEntry_cast (hdvd (List.getD_mem 0 (hv ▸ i.isLt)))]
-  ring
+private lemma listDotProduct_eq (k : ℕ) (u v : List ℚ) :
+    ListMatrix.dotProduct k u v = listVec k u ⬝ᵥ listVec k v := by
+  simp only [ListMatrix.dotProduct_eq, dotProduct, ofList_apply, listVec]
 
 private lemma length_mixPureListRat (m : ℕ) (α : ℚ) (z : List ℚ) (idx : ℕ) :
     (mixPureListRat m α z idx).length = m := by simp [mixPureListRat]
 
-private lemma listVec_matMulVecList {m n : ℕ} {M : List (List ℚ)} {v : List ℚ}
-    (hMlen : M.length = m) (hMrows : ∀ r ∈ M, r.length = n) (hv : v.length = n) :
+private lemma listVec_matMulVecList (m n : ℕ) (M : List (List ℚ)) (v : List ℚ) :
     listVec m (matMulVecList m n M v) = listMat m n M *ᵥ listVec n v := by
   ext i
-  have hrlen : (M.getD i.val []).length = n := hMrows _ (List.getD_mem [] (hMlen ▸ i.isLt))
   dsimp only [listVec, matMulVecList]
-  rw [List.getD_map_range _ 0 i.isLt, List.take_of_length_le hrlen.le,
-    List.take_of_length_le hv.le, ratListDot_eq_sum hrlen hv]
+  rw [List.getD_map_range _ 0 i.isLt, listDotProduct_eq]
   rfl
 
-private lemma listVec_matMulVecList_transpose {m n : ℕ} {u : List ℚ} {M : List (List ℚ)}
-    (hu : u.length = m) :
+private lemma listVec_matMulVecList_transpose (m n : ℕ) (u : List ℚ) (M : List (List ℚ)) :
     listVec n (matMulVecList n m (transposeRatList m n M) u) = listVec m u ᵥ* listMat m n M := by
-  obtain ⟨hlen, hrows, hmat⟩ := transposeRatList_spec m n M
-  rw [listVec_matMulVecList hlen hrows hu, hmat, mulVec_transpose]
-
-private lemma ratListDot_matMulVecList {m n : ℕ} {M : List (List ℚ)} {xL yL : List ℚ}
-    (hMlen : M.length = m) (hMrows : ∀ r ∈ M, r.length = n)
-    (hx : xL.length = m) (hy : yL.length = n) :
-    ratListDot m (xL.take m) (matMulVecList m n M yL) =
-      listVec m xL ⬝ᵥ (listMat m n M *ᵥ listVec n yL) := by
-  rw [List.take_of_length_le hx.le, ratListDot_eq_sum hx (by simp [matMulVecList]),
-    listVec_matMulVecList hMlen hMrows hy]
+  rw [listVec_matMulVecList, listMat_transposeRatList, mulVec_transpose]
 
 private lemma listVec_mixPureListRat {m : ℕ} (α : ℚ) (z : List ℚ) (idx : Fin m) :
     listVec m (mixPureListRat m α z idx.val) = mixPureRat α (listVec m z) idx := by
@@ -369,19 +326,14 @@ private lemma listMax_eq_finMax {m : ℕ} [NeZero m] {l : List ℚ} {v : Fin m �
   exact congrFun h _
 
 private lemma bbmRefineOrientedList_eq_rat {m n : ℕ} [NeZero m] [NeZero n]
-    {matA matB : List (List ℚ)} {xL yL : List ℚ}
-    (hAlen : matA.length = m) (hBlen : matB.length = m)
-    (hArows : ∀ r ∈ matA, r.length = n) (hBrows : ∀ r ∈ matB, r.length = n)
-    (hx : xL.length = m) (hy : yL.length = n) :
+    (matA matB : List (List ℚ)) {xL yL : List ℚ} (hx : xL.length = m) (hy : yL.length = n) :
     let out := bbmRefineOrientedList m n matA matB xL yL
     let p := bbmRefineOrientedRat (listMat m n matA) (listMat m n matB)
       (listVec m xL) (listVec n yL)
     out.x.length = m ∧ out.y.length = n ∧ listVec m out.x = p.1 ∧ listVec n out.y = p.2 := by
-  have hAy := listVec_matMulVecList hAlen hArows hy
-  have hu₁ := ratListDot_matMulVecList hAlen hArows hx hy
-  have hu₂ := ratListDot_matMulVecList hBlen hBrows hx hy
+  have hAy := listVec_matMulVecList m n matA yL
   dsimp only [bbmRefineOrientedList, bbmRefineOrientedRat]
-  rw [listMax_eq_finMax hAy, hu₁]
+  rw [listMax_eq_finMax hAy, listDotProduct_eq, hAy]
   set g₁ := (listMat m n matA *ᵥ listVec n yL)
     (argmaxFinRat (listMat m n matA *ᵥ listVec n yL)) -
       listVec m xL ⬝ᵥ (listMat m n matA *ᵥ listVec n yL)
@@ -398,10 +350,11 @@ private lemma bbmRefineOrientedList_eq_rat {m n : ℕ} [NeZero m] [NeZero n]
     have hj₂ : argmaxListRat n
         (matMulVecList n m (transposeRatList m n matB) (mixPureListRat m α xL i₁.val)) =
         (argmaxFinRat (mixPureRat α (listVec m xL) i₁ ᵥ* listMat m n matB)).val := by
-      rw [argmaxListRat_eq_argmaxFinRat,
-        listVec_matMulVecList_transpose (length_mixPureListRat ..), hxHat]
-    rw [hi₁, hj₂, hu₂, show (matMulVecList n m (transposeRatList m n matB) xL).getD _ 0 =
-        (listVec m xL ᵥ* listMat m n matB) _ from congrFun (listVec_matMulVecList_transpose hx) _]
+      rw [argmaxListRat_eq_argmaxFinRat, listVec_matMulVecList_transpose, hxHat]
+    rw [hi₁, hj₂, listDotProduct_eq, listVec_matMulVecList,
+      show (matMulVecList n m (transposeRatList m n matB) xL).getD _ 0 =
+        (listVec m xL ᵥ* listMat m n matB) _ from
+          congrFun (listVec_matMulVecList_transpose m n xL matB) _]
     exact ⟨length_mixPureListRat .., length_mixPureListRat .., hxHat, listVec_mixPureListRat _ yL _⟩
 
 /-- **Soundness of `bbmRefineFromZeroSum`**: whenever `inp.code` is well-formed with payoffs in
@@ -423,21 +376,17 @@ theorem bbmRefineFromZeroSum_isApproxNash {inp : BimatrixZeroSumInput}
   rcases inp with ⟨c, ⟨xL, yL⟩⟩
   dsimp only at hc hA hB hxlen hylen hzs ⊢
   have hwfB : c.wellFormedB = true := (wellFormed_iff_wellFormedB c).1 hc
-  obtain ⟨hrows, hcols, hBlen, hArows, hBrows⟩ := hc
+  obtain ⟨hrows, hcols, -, -, -⟩ := hc
   have : NeZero c.rows := ⟨hrows.ne'⟩
   have : NeZero c.cols := ⟨hcols.ne'⟩
   have hmain := isApproxNash_bbmRefineRat (listMat c.rows c.cols c.matA)
     (listMat c.rows c.cols c.matB) hA hB (xStar := listVec c.rows xL) (yStar := listVec c.cols yL)
     hzs
-  have hmax₁ :=
-    listMax_eq_finMax (listVec_matMulVecList (m := c.rows) (n := c.cols) rfl hArows hylen)
-  have hmax₂ :=
-    listMax_eq_finMax (listVec_matMulVecList_transpose (M := c.matB) (n := c.cols) hxlen)
-  have hu₁ := ratListDot_matMulVecList (m := c.rows) (n := c.cols) rfl hArows hxlen hylen
-  have hu₂ := ratListDot_matMulVecList (m := c.rows) (n := c.cols) hBlen hBrows hxlen hylen
   dsimp only [bbmRefineFromZeroSum]
   simp only [hwfB, hxlen, hylen, decide_true, Bool.and_self, ↓reduceIte]
-  rw [hmax₁, hmax₂, hu₁, hu₂]
+  rw [listMax_eq_finMax (listVec_matMulVecList c.rows c.cols c.matA yL),
+    listMax_eq_finMax (listVec_matMulVecList_transpose c.rows c.cols xL c.matB),
+    listDotProduct_eq, listVec_matMulVecList, listDotProduct_eq, listVec_matMulVecList]
   dsimp only [bbmRefineRat] at hmain
   set xV := listVec c.rows xL
   set yV := listVec c.cols yL
@@ -446,15 +395,12 @@ theorem bbmRefineFromZeroSum_isApproxNash {inp : BimatrixZeroSumInput}
   by_cases hcmp : (xV ᵥ* mB) (argmaxFinRat (xV ᵥ* mB)) - xV ⬝ᵥ (mB *ᵥ yV) ≤
       (mA *ᵥ yV) (argmaxFinRat (mA *ᵥ yV)) - xV ⬝ᵥ (mA *ᵥ yV)
   · simp only [hcmp, ↓reduceIte] at hmain ⊢
-    obtain ⟨hlx, hly, hgx, hgy⟩ :=
-      bbmRefineOrientedList_eq_rat (m := c.rows) (n := c.cols) rfl hBlen hArows hBrows hxlen hylen
+    obtain ⟨hlx, hly, hgx, hgy⟩ := bbmRefineOrientedList_eq_rat c.matA c.matB hxlen hylen
     exact ⟨hlx, hly, strategyVec_eq_of_listVec hgx ▸ strategyVec_eq_of_listVec hgy ▸ hmain⟩
   · simp only [hcmp, ↓reduceIte] at hmain ⊢
-    obtain ⟨hTB_len, hTB_rows, hTB_mat⟩ := transposeRatList_spec c.rows c.cols c.matB
-    obtain ⟨hTA_len, hTA_rows, hTA_mat⟩ := transposeRatList_spec c.rows c.cols c.matA
-    obtain ⟨hlx, hly, hgx, hgy⟩ :=
-      bbmRefineOrientedList_eq_rat hTB_len hTA_len hTB_rows hTA_rows hylen hxlen
-    rw [hTB_mat, hTA_mat] at hgx hgy
+    obtain ⟨hlx, hly, hgx, hgy⟩ := bbmRefineOrientedList_eq_rat
+      (transposeRatList c.rows c.cols c.matB) (transposeRatList c.rows c.cols c.matA) hylen hxlen
+    rw [listMat_transposeRatList, listMat_transposeRatList] at hgx hgy
     exact ⟨hly, hlx, strategyVec_eq_of_listVec hgy ▸ strategyVec_eq_of_listVec hgx ▸ hmain⟩
 
 end Cslib.GameTheory
