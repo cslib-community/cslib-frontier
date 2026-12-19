@@ -7,12 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.TLog.Security
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Protocols.Transparency.Common
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.TLog.PolyTime
+import CslibFrontier.Crypto.Protocols.TLog.Security
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -223,15 +224,6 @@ transitivity violation where `verifyConsistency` accepts `(L₁, L₂, p₁₂)`
   else
     extractConsistencyCollision H toBytes L₂ L₃ p₂₃
 
-/-- Unfolding equation for `extractTransitivityCollision`. -/
-theorem extractTransitivityCollision_eq {D : Type*} [DecidableEq D] (H : List UInt8 → D)
-    (toBytes : D → List UInt8) (L₁ L₂ L₃ : List (List UInt8)) (p₁₂ p₂₃ : List D) :
-    extractTransitivityCollision H toBytes L₁ L₂ L₃ p₁₂ p₂₃ =
-      if L₁ ≠ L₂.take L₁.length then
-        extractConsistencyCollision H toBytes L₁ L₂ p₁₂
-      else
-        extractConsistencyCollision H toBytes L₂ L₃ p₂₃ := rfl
-
 /-- **Soundness of append-only consistency transitivity**: if `verifyConsistency` accepts both
 `(L₁, L₂, p₁₂)` and `(L₂, L₃, p₂₃)` while `L₁ ≠ L₃.take L₁.length`, then
 `extractTransitivityCollision` explicitly constructs an `H`-collision. -/
@@ -248,7 +240,7 @@ theorem extractTransitivityCollision_spec {D : Type*} [DecidableEq D] {H : List 
   have hle12 : L₁.length ≤ L₂.length := by
     by_contra hlt
     simp [verifyConsistency_of_lt H toBytes (by omega : L₂.length < L₁.length)] at h12
-  rw [extractTransitivityCollision_eq]
+  unfold extractTransitivityCollision
   by_cases hpre12 : L₁ ≠ L₂.take L₁.length
   · rw [ite_eq_left hpre12]
     exact extractConsistencyCollision_spec hpair h12 hpre12
@@ -373,7 +365,7 @@ def ctTransitivityBreakerToCollisionFinder {Param D : Type} [DecidableEq D]
     (adversary : CTTransitivityBreaker Param D) : CollisionFinderFor Param :=
   fun n d => do
     let out ← adversary n d
-    return unwrapByteCollision (extractTransitivityCollision (byteHash H d) toBytes
+    return unwrapCollisionPair (extractTransitivityCollision (byteHash H d) toBytes
       out.firstLeaves out.middleLeaves out.thirdLeaves out.proof₁₂ out.proof₂₃)
 
 /-- **Zero-loss CT consistency-transitivity reduction**: for every security parameter `n` and
@@ -397,7 +389,7 @@ theorem succProbability_ctTransitivityGame_le_collisionGameFor
   cases hwin : isCTTransitivityBreak (byteHash H d) toBytes out
   · simp
   · obtain ⟨hne, h12, h23⟩ := isCTTransitivityBreak_eq_true_iff.mp hwin
-    have hcol := isCollisionFor_unwrapByteCollision (H := H) (valid := valid) (n := n) (d := d)
+    have hcol := isCollisionFor_unwrapCollisionPair (H := H) (valid := valid) (n := n) (d := d)
       (hvalid d hd) (extractTransitivityCollision_spec (hpair d) h12 h23 hne)
     simp [hcol]
 
@@ -417,7 +409,7 @@ theorem isPPTOn_ctTransitivityBreakerToCollisionFinder {Param D : Type} [Decidab
       (fun p => adversary p.1 p.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => ctTransitivityBreakerToCollisionFinder H toBytes adversary p.1 p.2) := by
-  refine hAdv.map_pair (computableInPolyTime_unwrapByteCollision.comp
+  refine hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
     (g := fun p : (ℕ × Param) × CTTransitivityOutput D =>
       extractTransitivityCollision (byteHash H p.1.2) toBytes
         p.2.firstLeaves p.2.middleLeaves p.2.thirdLeaves p.2.proof₁₂ p.2.proof₂₃) ?_)
@@ -604,7 +596,7 @@ def ctLeafEquivocatorToCollisionFinder {Param D : Type} [DecidableEq D]
     (adversary : CTLeafEquivocator Param D) : CollisionFinderFor Param :=
   fun n d => do
     let out ← adversary n d
-    return unwrapByteCollision (extractLeafEquivocationCollision (byteHash H d) toBytes
+    return unwrapCollisionPair (extractLeafEquivocationCollision (byteHash H d) toBytes
       out.firstLeaves out.secondLeaves out.index out.leaf₁ out.leaf₂
       out.consProof out.incProof₁ out.incProof₂)
 
@@ -629,7 +621,7 @@ theorem succProbability_ctLeafEquivocationGame_le_collisionGameFor
   cases hwin : isCTLeafEquivocation (byteHash H d) toBytes out
   · simp
   · obtain ⟨hi, hne, hcons, hinc₁, hinc₂⟩ := isCTLeafEquivocation_eq_true_iff.mp hwin
-    have hcol := isCollisionFor_unwrapByteCollision (H := H) (valid := valid) (n := n) (d := d)
+    have hcol := isCollisionFor_unwrapCollisionPair (H := H) (valid := valid) (n := n) (d := d)
       (hvalid d hd) (extractLeafEquivocationCollision_spec (hpair d) hi hne hcons hinc₁ hinc₂)
     simp [hcol]
 
@@ -649,7 +641,7 @@ theorem isPPTOn_ctLeafEquivocatorToCollisionFinder {Param D : Type} [DecidableEq
       (fun p => adversary p.1 p.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => ctLeafEquivocatorToCollisionFinder H toBytes adversary p.1 p.2) := by
-  refine hAdv.map_pair (computableInPolyTime_unwrapByteCollision.comp
+  refine hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
     (g := fun p : (ℕ × Param) × CTLeafEquivocationOutput D =>
       extractLeafEquivocationCollision (byteHash H p.1.2) toBytes
         p.2.firstLeaves p.2.secondLeaves p.2.index p.2.leaf₁ p.2.leaf₂

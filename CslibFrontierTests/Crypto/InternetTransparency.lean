@@ -8,11 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.Transparency.Common
 import CslibFrontier.Crypto.Protocols.Transparency.CT
 import CslibFrontier.Crypto.Protocols.Transparency.KeyTransparency
-import CslibFrontier.Crypto.Protocols.Transparency.SCITT
-import CslibFrontier.Crypto.Protocols.Transparency.SCITTPolyTime
 import CslibFrontier.Crypto.Protocols.Transparency.SCITTSecurity
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PPT
@@ -195,15 +192,13 @@ example :
     ∃ u v, extractMMRInclusionCollision constByteHash id [[0x01], [0x02]] 0 [0x99]
         (mmrInclusionReceipt constByteHash id [[0x01], [0x02]] 0) = some (u, v) ∧
       u ≠ v ∧ constByteHash u = constByteHash v :=
-  extractMMRInclusionCollision_spec Function.injective_id constByteHash_pairInj
-    (by decide) (by decide) (by decide)
+  extractMMRInclusionCollision_spec constByteHash_pairInj (by decide) (by decide) (by decide)
 
 example :
     ∃ u v, extractMMRConsistencyCollision constByteHash id [[0x01]] [[0x99], [0x02]]
         (mmrConsistencyReceipt constByteHash id [[0x01]] [[0x01], [0x02]]) = some (u, v) ∧
       u ≠ v ∧ constByteHash u = constByteHash v :=
-  extractMMRConsistencyCollision_spec Function.injective_id constByteHash_pairInj
-    (by decide) (by decide)
+  extractMMRConsistencyCollision_spec constByteHash_pairInj (by decide) (by decide)
 
 /-! ### 3. IETF Key Transparency sparse prefix-tree and epoch-log lookup vectors -/
 
@@ -279,7 +274,7 @@ example :
         ⟨ktIdxA, (), [0x42], [], [[0x42], [0x42], [0x42], [0x42]]⟩
         ⟨ktIdxA, (), [0x42], [], [[0x42], [0x42], [0x42], [0x42]]⟩ = some (u, v) ∧
       u ≠ v ∧ constByteHash u = constByteHash v :=
-  extractKTEquivocationCollision_spec Function.injective_id constByteHash_pairInj
+  extractKTEquivocationCollision_spec constByteHash_pairInj
     (depth := 4) (vrfVerify := testVRFVerify) (vrfPK := ()) (label := [0x10]) (logRoot := [0x42])
     rfl (by decide) (by decide) (by decide)
 
@@ -328,13 +323,10 @@ private theorem all_five_reductions_jointly_satisfiable {Param : Type}
     Filter.Eventually.of_forall fun _ _ _ _ => rfl
   refine ⟨ctTransitivitySound_of_collisionResistantForOn hCR hH hDlen .id' hpair hvalid,
     ctLeafEquivocationFree_of_collisionResistantForOn hCR hH hDlen .id' hpair hvalid,
-    mmrInclusionSound_of_collisionResistantForOn hCR hH hDlen .id' Function.injective_id hpair
-      hvalid,
-    mmrConsistencySound_of_collisionResistantForOn hCR hH hDlen .id' Function.injective_id hpair
-      hvalid,
+    mmrInclusionSound_of_collisionResistantForOn hCR hH hDlen .id' hpair hvalid,
+    mmrConsistencySound_of_collisionResistantForOn hCR hH hDlen .id' hpair hvalid,
     ktDirectoryBinding_of_uniqueVRF_and_collisionResistant (vrf := fun _ => trivialUniqueVRF)
-      (fun _ => trivialUniqueVRF_unique _)
-      hCR hH hDlen .id' Function.injective_id hpair hvalid⟩
+      (fun _ => trivialUniqueVRF_unique _) hCR hH hDlen .id' hpair hvalid⟩
 
 private noncomputable def constSetup : ℕ → PMF Bool := fun _ => PMF.pure false
 private def constHash (_ : Bool) (_ : List Bool) : List UInt8 := [0x00]

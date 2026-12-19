@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.Transparency.SCITTPolyTimeCore
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -86,14 +84,10 @@ private theorem computableInPolyTime_ascColStep {Param D : Type} [DecidableEq D]
     realize_ppt
   have hu1 := hcond (a := fun q => q.1.2.d₁) (b := fun q => q.2.1) (by realize_ppt) (by realize_ppt)
   have hu2 := hcond (a := fun q => q.1.2.d₂) (b := fun q => q.2.2) (by realize_ppt) (by realize_ppt)
-  have hn1 := computableInPolyTime_byteHash hH (encIn := encS) (d := fun q => q.1.1)
+  have _ := computableInPolyTime_byteHash hH (encIn := encS) (d := fun q => q.1.1)
     (by realize_ppt) hu1
-  have hn2 := computableInPolyTime_byteHash hH (encIn := encS) (d := fun q => q.1.1)
+  have _ := computableInPolyTime_byteHash hH (encIn := encS) (d := fun q => q.1.1)
     (by realize_ppt) hu2
-  have _ := hu1
-  have _ := hu2
-  have _ := hn1
-  have _ := hn2
   realize_ppt [mmrAscentColStep]
 
 private theorem ascColStep_inv {Param D : Type} [DecidableEq D]
@@ -127,10 +121,9 @@ private theorem ascColStep_inv {Param D : Type} [DecidableEq D]
     | some (u, v) => (encUInt8List u).length ≤ U ∧ (encUInt8List v).length ≤ U := by
   dsimp only at hinv ⊢
   obtain ⟨h1, hH, hIdx, hd1, hd2, hfd⟩ := hinv
-  have hzi_lt : st.1 < (x.path₁.zip x.path₂).length := by omega
   have hmem : (x.path₁.zip x.path₂).getD st.1 (st.2.d₁, st.2.d₂) ∈ x.path₁.zip x.path₂ := by
-    rw [List.getD_eq_getElem _ _ hzi_lt]
-    exact List.getElem_mem hzi_lt
+    rw [List.getD_eq_getElem _ _ (by omega : st.1 < (x.path₁.zip x.path₂).length)]
+    exact List.getElem_mem _
   set B := max (poly.eval (encParam x.param).length)
     ((encD x.d₁).length + (encD x.d₂).length +
       (encList encD x.path₁).length + (encList encD x.path₂).length)
@@ -142,31 +135,25 @@ private theorem ascColStep_inv {Param D : Type} [DecidableEq D]
       (List.of_mem_zip hmem).2).trans ((by omega : _ ≤ _).trans (le_max_right _ _))
   unfold mmrAscentColStep
   by_cases hsome : st.2.found.isSome = true
-  · rw [ite_eq_left hsome]
-    exact ⟨by omega, by omega, hIdx, hd1, hd2, hfd⟩
+  · rw [ite_eq_left hsome]; exact ⟨by omega, by omega, hIdx, hd1, hd2, hfd⟩
   · rw [ite_eq_right hsome]
     dsimp only
     refine ⟨by omega, by omega, (Nat.div_le_self _ _).trans hIdx,
-      (hpoly x.param _).trans (le_max_left _ _),
-      (hpoly x.param _).trans (le_max_left _ _), ?_⟩
+      (hpoly x.param _).trans (le_max_left _ _), (hpoly x.param _).trans (le_max_left _ _), ?_⟩
     have hlenZ : (x.path₁.zip x.path₂).length ≤ x.path₁.length := by
-      rw [List.length_zip]
-      exact Nat.min_le_left _ _
-    have hnat := length_encUInt8List_encNatBytes_le (st.2.height + 1)
-    have hb1 := (hqBytes st.2.d₁).trans (Polynomial.eval_mono qBytes hd1)
-    have hb2 := (hqBytes st.2.d₂).trans (Polynomial.eval_mono qBytes hd2)
-    have hb3 := (hqBytes ((x.path₁.zip x.path₂).getD st.1 (st.2.d₁, st.2.d₂)).1).trans
-      (Polynomial.eval_mono qBytes hs1)
-    have hb4 := (hqBytes ((x.path₁.zip x.path₂).getD st.1 (st.2.d₁, st.2.d₂)).2).trans
-      (Polynomial.eval_mono qBytes hs2)
+      rw [List.length_zip]; exact Nat.min_le_left _ _
+    have hnd : ∀ a b, (encD a).length ≤ B → (encD b).length ≤ B →
+        (encUInt8List (mmrNodeInput toBytes (st.2.height + 1) a b)).length ≤
+          8 * (x.startH + x.path₁.length + 2) + 2 * qBytes.eval B + 16 := fun a b ha hb => by
+      have := length_encUInt8List_encNatBytes_le (st.2.height + 1)
+      have := (hqBytes a).trans (Polynomial.eval_mono qBytes ha)
+      have := (hqBytes b).trans (Polynomial.eval_mono qBytes hb)
+      simp only [mmrNodeInput, encUInt8List_cons, encUInt8List_append, List.length_append,
+        length_encUInt8]; omega
     by_cases hev : st.2.idx % 2 = 0 <;> simp only [hev, ↓reduceIte] <;> split_ifs
-    · simp only [mmrNodeInput, encUInt8List_cons, encUInt8List_append, List.length_append,
-        length_encUInt8]
-      omega
+    · exact ⟨hnd _ _ hd1 hs1, hnd _ _ hd2 hs2⟩
     · trivial
-    · simp only [mmrNodeInput, encUInt8List_cons, encUInt8List_append, List.length_append,
-        length_encUInt8]
-      omega
+    · exact ⟨hnd _ _ hs1 hd1, hnd _ _ hs2 hd2⟩
     · trivial
 
 private theorem ascColIter_eq_foldl {D : Type} [DecidableEq D] (H : List UInt8 → D)
@@ -231,15 +218,13 @@ theorem computableInPolyTime_extractMMRAscentCollision {γ Param D : Type} [Deci
       (fun q : (Param × List (D × D)) × (ℕ × MMRAscentColState D) =>
         (q.2.1 + 1, mmrAscentColStep (byteHash H q.1.1) toBytes q.2.2
           (q.1.2.getD q.2.1 (q.2.2.d₁, q.2.2.d₂)))) (encProd encP encSt) encSt := by
-    have hget := ComputableInPolyTime.listGetD_dyn (encIn := encProd encP encSt)
+    have _ := ComputableInPolyTime.listGetD_dyn (encIn := encProd encP encSt)
       (list := fun q => q.1.2) (index := fun q => q.2.1) (by realize_ppt) (by realize_ppt)
       (by realize_ppt : ComputableInPolyTime (fun q => (q.2.2.d₁, q.2.2.d₂))
         (encProd encP encSt) (encProd encD encD))
     have _ := (computableInPolyTime_ascColStep hH htoBytes).comp (encIn := encProd encP encSt)
       (g := fun q : (Param × List (D × D)) × (ℕ × MMRAscentColState D) =>
-        ((q.1.1, q.2.2), q.1.2.getD q.2.1 (q.2.2.d₁, q.2.2.d₂))) (by
-        have _ := hget
-        realize_ppt)
+        ((q.1.1, q.2.2), q.1.2.getD q.2.1 (q.2.2.d₁, q.2.2.d₂))) (by realize_ppt)
     realize_ppt
   have hiter := (ComputableInPolyTime.iterateWith_spec
     (encIn := encI) (encPar := encP) (encState := encSt)
@@ -271,9 +256,9 @@ theorem computableInPolyTime_extractMMRAscentCollision {γ Param D : Type} [Deci
         simpa only [encI, encUnary_apply, List.length_replicate] using
           (encAscColIn_idx_polyTime Param encParam D encD .id').polyBounded_length
       have hp1L : PolyBounded (fun x => (encI x).length) (fun x => x.path₁.length) := by
-        have hlen1 : ComputableInPolyTime (fun x : AscColIn Param D => x.path₁.length)
-            encI encUnary := by realize_ppt
-        simpa only [encI, encUnary_apply, List.length_replicate] using hlen1.polyBounded_length
+        simpa only [encI, encUnary_apply, List.length_replicate] using
+          (by realize_ppt : ComputableInPolyTime (fun x : AscColIn Param D => x.path₁.length)
+            encI encUnary).polyBounded_length
       have hB : PolyBounded (fun x => (encI x).length) B := by
         dsimp only [B]
         growth_poly [hpolyB,
@@ -286,31 +271,21 @@ theorem computableInPolyTime_extractMMRAscentCollision {γ Param D : Type} [Deci
         growth_poly [hsB, hp1L, PolyBounded.of_polynomiallyBounded_comp
           (Cslib.PolynomiallyBounded.polynomial_eval qBytes) hB]
       growth_poly [hp1L, hsB, hiB, hB, hU])
-    (fun x i st hi hinv => by
-      obtain ⟨h1, hH, hIdx, hd1, hd2, hfd⟩ := hinv
+    (fun x _ st hi ⟨_, _, _, _, _, hfd⟩ => by
       have hlenZ : (x.path₁.zip x.path₂).length ≤ x.path₁.length := by
-        rw [List.length_zip]
-        exact Nat.min_le_left _ _
-      have hfdLen : (encByteCollisionOption st.2.found).length ≤ 3 * U x + 4 := by
-        cases hopt : st.2.found with
-        | none => simp [encByteCollisionOption, encSilentOption_none]
-        | some uv =>
-          rw [hopt] at hfd
-          have ⟨ha, hb⟩ := hfd
-          enc_len
-      simp only [encSt, length_encProd, encAscColState_apply, encUnary_apply, List.length_replicate]
-      omega)).1
+        rw [List.length_zip]; exact Nat.min_le_left _ _
+      have := length_encByteCollisionOption_le (U := U x) hfd
+      enc_len [encSt, encAscColState_apply])).1
   have hmain : ComputableInPolyTime
       (fun x : AscColIn Param D =>
         extractMMRAscentCollision (byteHash H x.param) toBytes
           x.startH x.idx x.d₁ x.d₂ x.path₁ x.path₂) encI encByteCollisionOption :=
     ((encAscColState_found_polyTime D encD .id').comp
-      ((ComputableInPolyTime.snd encUnary (encAscColState D encD)).comp hiter)).of_enc_eq
-      fun x => by
-      apply congrArg encByteCollisionOption
-      dsimp only [Function.comp_apply]
-      rw [ascColIter_eq_foldl (byteHash H x.param) toBytes _ _ _ _ _ _ le_rfl, List.take_length]
-      rfl
+      ((ComputableInPolyTime.snd encUnary (encAscColState D encD)).comp hiter)).of_enc_eq fun x =>
+      congrArg encByteCollisionOption (by
+        dsimp only [Function.comp_apply]
+        rw [ascColIter_eq_foldl (byteHash H x.param) toBytes _ _ _ _ _ _ le_rfl, List.take_length]
+        rfl)
   exact hmain.comp (encAscColIn_mk_polyTime Param encParam D encD hd hstartH hidx hd₁ hd₂ hp₁ hp₂)
 
 /-! ### Polynomial-time certificate for `extractMMRPerfectLeafCollision` on power-of-two slices -/
@@ -410,99 +385,53 @@ private theorem computableInPolyTime_mmrPerfLeafStep {Param D : Type} [Decidable
   let encS := encProd encUnary (encProd (encList encUInt8List) (encList encUInt8List))
   let encQ := encProd encParam encS
   let encOut := encSum encByteCollisionOption encS
-  have hbranch0 : ComputableInPolyTime
+  have hbranch : ComputableInPolyTime
       (fun q : Param × S =>
-        let u := leafHashInput (q.2.2.1.getD 0 [])
-        let v := leafHashInput (q.2.2.2.getD 0 [])
-        (Sum.inl (if u ≠ v ∧ byteHash H q.1 u = byteHash H q.1 v then some (u, v) else none) :
-          Option (List UInt8 × List UInt8) ⊕ S)) encQ encOut := by
-    have hl0 := computableInPolyTime_leafHashInput (encIn := encQ)
-      (f := fun q => q.2.2.1.getD 0 []) (by realize_ppt)
-    have hr0 := computableInPolyTime_leafHashInput (encIn := encQ)
-      (f := fun q => q.2.2.2.getD 0 []) (by realize_ppt)
-    have hHl0 := computableInPolyTime_byteHash hH (d := fun q : Param × S => q.1)
-      (by realize_ppt) hl0
-    have hHr0 := computableInPolyTime_byteHash hH (d := fun q : Param × S => q.1)
-      (by realize_ppt) hr0
-    realize_ppt
-  have hbranchPos : ComputableInPolyTime
-      (fun q : Param × S =>
-        let half := cappedTwoPow (q.2.1 - 1) q.2.2.1.length
-        let xl := q.2.2.1.take half
-        let xr := q.2.2.1.drop half
-        let yl := q.2.2.2.take half
-        let yr := q.2.2.2.drop half
-        let u := mmrNodeInput toBytes q.2.1
-          (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) xl)
-          (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) xr)
-        let v := mmrNodeInput toBytes q.2.1
-          (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) yl)
-          (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) yr)
-        if u ≠ v then
-          Sum.inl (if byteHash H q.1 u = byteHash H q.1 v then some (u, v) else none)
-        else if xl ≠ yl then Sum.inr (q.2.1 - 1, xl, yl)
-        else Sum.inr (q.2.1 - 1, xr, yr)) encQ encOut := by
+        if q.2.1 = 0 then
+          let u := leafHashInput (q.2.2.1.getD 0 [])
+          let v := leafHashInput (q.2.2.2.getD 0 [])
+          (Sum.inl (if u ≠ v ∧ byteHash H q.1 u = byteHash H q.1 v then some (u, v) else none) :
+            Option (List UInt8 × List UInt8) ⊕ S)
+        else
+          let half := cappedTwoPow (q.2.1 - 1) q.2.2.1.length
+          let xl := q.2.2.1.take half
+          let xr := q.2.2.1.drop half
+          let yl := q.2.2.2.take half
+          let yr := q.2.2.2.drop half
+          let u := mmrNodeInput toBytes q.2.1
+            (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) xl)
+            (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) xr)
+          let v := mmrNodeInput toBytes q.2.1
+            (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) yl)
+            (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) yr)
+          if u ≠ v then
+            Sum.inl (if byteHash H q.1 u = byteHash H q.1 v then some (u, v) else none)
+          else if xl ≠ yl then Sum.inr (q.2.1 - 1, xl, yl)
+          else Sum.inr (q.2.1 - 1, xr, yr)) encQ encOut := by
     let half : Param × S → ℕ := fun q => cappedTwoPow (q.2.1 - 1) q.2.2.1.length
     have hhalf : ComputableInPolyTime half encQ encUnary := computableInPolyTime_cappedTwoPow.comp
       (encIn := encQ) (g := fun q : Param × S => (q.2.1 - 1, q.2.2.1.length)) (by realize_ppt)
-    have hxl : ComputableInPolyTime (fun q : Param × S => q.2.2.1.take (half q)) encQ
-        (encList encUInt8List) := by realize_ppt
-    have hxr : ComputableInPolyTime (fun q : Param × S => q.2.2.1.drop (half q)) encQ
-        (encList encUInt8List) := by realize_ppt
-    have hyl : ComputableInPolyTime (fun q : Param × S => q.2.2.2.take (half q)) encQ
-        (encList encUInt8List) := by realize_ppt
-    have hyr : ComputableInPolyTime (fun q : Param × S => q.2.2.2.drop (half q)) encQ
-        (encList encUInt8List) := by realize_ppt
     have hrf := fun {xs} (hxs : ComputableInPolyTime xs encQ (encList encUInt8List)) =>
       computableInPolyTime_mmrPerfectRootFast hH hDlen htoBytes (encIn := encQ)
         (d := fun q => q.1) (peakH := fun q => q.2.1 - 1) (xs := xs)
         (by realize_ppt) (by realize_ppt) hxs
-    have hrl1 := hrf hxl
-    have hrr1 := hrf hxr
-    have hrl2 := hrf hyl
-    have hrr2 := hrf hyr
+    have hl0 := computableInPolyTime_leafHashInput (encIn := encQ)
+      (f := fun q => q.2.2.1.getD 0 []) (by realize_ppt)
+    have hr0 := computableInPolyTime_leafHashInput (encIn := encQ)
+      (f := fun q => q.2.2.2.getD 0 []) (by realize_ppt)
+    have _ := computableInPolyTime_byteHash hH (d := fun q : Param × S => q.1) (by realize_ppt) hl0
+    have _ := computableInPolyTime_byteHash hH (d := fun q : Param × S => q.1) (by realize_ppt) hr0
     have hu := computableInPolyTime_mmrNodeInput htoBytes (h := fun q : Param × S => q.2.1)
-      (by realize_ppt) hrl1 hrr1
+      (by realize_ppt) (hrf (xs := fun q => q.2.2.1.take (half q)) (by realize_ppt))
+      (hrf (xs := fun q => q.2.2.1.drop (half q)) (by realize_ppt))
     have hv := computableInPolyTime_mmrNodeInput htoBytes (h := fun q : Param × S => q.2.1)
-      (by realize_ppt) hrl2 hrr2
+      (by realize_ppt) (hrf (xs := fun q => q.2.2.2.take (half q)) (by realize_ppt))
+      (hrf (xs := fun q => q.2.2.2.drop (half q)) (by realize_ppt))
     have hHu := computableInPolyTime_byteHash hH (d := fun q : Param × S => q.1) (by realize_ppt) hu
     have hHv := computableInPolyTime_byteHash hH (d := fun q : Param × S => q.1) (by realize_ppt) hv
-    let uFn : Param × S → List UInt8 := fun q => mmrNodeInput toBytes q.2.1
-      (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) (q.2.2.1.take (half q)))
-      (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) (q.2.2.1.drop (half q)))
-    let vFn : Param × S → List UInt8 := fun q => mmrNodeInput toBytes q.2.1
-      (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) (q.2.2.2.take (half q)))
-      (mmrPerfectRootFast (byteHash H q.1) toBytes (q.2.1 - 1) (q.2.2.2.drop (half q)))
-    have hcol : ComputableInPolyTime (fun q : Param × S =>
-        (Sum.inl (if byteHash H q.1 (uFn q) = byteHash H q.1 (vFn q) then
-          some (uFn q, vFn q) else none) : Option (List UInt8 × List UInt8) ⊕ S)) encQ encOut := by
-      realize_ppt
-    have hrec : ComputableInPolyTime (fun q : Param × S =>
-        (if q.2.2.1.take (half q) ≠ q.2.2.2.take (half q) then
-          Sum.inr (q.2.1 - 1, q.2.2.1.take (half q), q.2.2.2.take (half q))
-        else Sum.inr (q.2.1 - 1, q.2.2.1.drop (half q), q.2.2.2.drop (half q)) :
-          Option (List UInt8 × List UInt8) ⊕ S)) encQ encOut := by realize_ppt
-    have hne : ComputableInPolyTime (fun q : Param × S => decide (uFn q ≠ vFn q)) encQ encBool := by
-      realize_ppt
-    exact (ComputableInPolyTime.ite' hne hcol hrec).of_enc_eq fun q => by
-      dsimp only [uFn, vFn, half]
-      simp only [decide_eq_true_eq]
-  have hbranch : ComputableInPolyTime
-      (fun q : Param × S => mmrPerfLeafStep (byteHash H q.1) toBytes (Sum.inr q.2))
-      encQ encOut := by
-    have hz : ComputableInPolyTime (fun q : Param × S => decide (q.2.1 = 0)) encQ encBool := by
-      realize_ppt
-    exact (ComputableInPolyTime.ite' hz hbranch0 hbranchPos).of_enc_eq fun q => by
-      unfold mmrPerfLeafStep
-      simp only [Sum.elim_inr, decide_eq_true_eq]
-  have hleft : ComputableInPolyTime
-      (fun p : Param × Option (List UInt8 × List UInt8) =>
-        (Sum.inl p.2 : Option (List UInt8 × List UInt8) ⊕ S))
-      (encProd encParam encByteCollisionOption) encOut := by realize_ppt
-  exact (ComputableInPolyTime.sumElimSnd
-    (left := fun (_ : Param) opt => (Sum.inl opt : Option (List UInt8 × List UInt8) ⊕ S))
-    (right := fun d s => mmrPerfLeafStep (byteHash H d) toBytes (Sum.inr s))
-    hleft hbranch).of_enc_eq fun q => by rcases q with ⟨d, s | r⟩ <;> rfl
+    dsimp only [half] at hhalf hu hv hHu hHv ⊢
+    realize_ppt
+  realize_ppt [mmrPerfLeafStep]
 
 private theorem mmrPerfLeafStep_inv {Param D : Type} [DecidableEq D]
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
@@ -537,48 +466,37 @@ private theorem mmrPerfLeafStep_inv {Param D : Type} [DecidableEq D]
   | inr s =>
     rcases s with ⟨k, xs, ys⟩
     dsimp only at hinv
-    unfold mmrPerfLeafStep
-    simp only [Sum.elim_inr]
+    unfold mmrPerfLeafStep; simp only [Sum.elim_inr]
     by_cases hk0 : k = 0
     · rw [ite_eq_left hk0]
       split_ifs
       · have hget0 : ∀ (zs : List (List UInt8)) (m : ℕ),
             (encList encUInt8List zs).length ≤ m → (encUInt8List (zs.getD 0 [])).length ≤ m := by
-          intro zs m hzm
-          cases zs with
-          | nil => simp [encUInt8List_nil]
-          | cons a _ =>
-            exact (SizedListEncoding.length_elem_le (encA := encUInt8List)
+          rintro (_ | ⟨a, _⟩) m hzm
+          · simp [encUInt8List_nil]
+          · exact (SizedListEncoding.length_elem_le (encA := encUInt8List)
               (encL := encList encUInt8List) _ a (by simp)).trans hzm
-        have hx0 := hget0 xs _ hinv.2.1
-        have hy0 := hget0 ys _ hinv.2.2
-        simp only [leafHashInput, encUInt8List_cons, List.length_append, length_encUInt8]
-        omega
+        have := hget0 xs _ hinv.2.1; have := hget0 ys _ hinv.2.2
+        simp only [leafHashInput, encUInt8List_cons, List.length_append, length_encUInt8]; omega
       · trivial
     · rw [ite_eq_right hk0]
       split_ifs
-      · have hnat := length_encUInt8List_encNatBytes_le k
-        have h1 := (hqBytes (mmrPerfectRootFast (byteHash H x.1) toBytes (k - 1)
-          (xs.take (cappedTwoPow (k - 1) xs.length)))).trans
-          (Polynomial.eval_mono qBytes (mmrPerfectRootFast_encLen_le hpoly x.1 (k - 1) _))
-        have h2 := (hqBytes (mmrPerfectRootFast (byteHash H x.1) toBytes (k - 1)
-          (xs.drop (cappedTwoPow (k - 1) xs.length)))).trans
-          (Polynomial.eval_mono qBytes (mmrPerfectRootFast_encLen_le hpoly x.1 (k - 1) _))
-        have h3 := (hqBytes (mmrPerfectRootFast (byteHash H x.1) toBytes (k - 1)
-          (ys.take (cappedTwoPow (k - 1) xs.length)))).trans
-          (Polynomial.eval_mono qBytes (mmrPerfectRootFast_encLen_le hpoly x.1 (k - 1) _))
-        have h4 := (hqBytes (mmrPerfectRootFast (byteHash H x.1) toBytes (k - 1)
-          (ys.drop (cappedTwoPow (k - 1) xs.length)))).trans
-          (Polynomial.eval_mono qBytes (mmrPerfectRootFast_encLen_le hpoly x.1 (k - 1) _))
+      · have hroot : ∀ l, (encUInt8List (toBytes
+            (mmrPerfectRootFast (byteHash H x.1) toBytes (k - 1) l))).length ≤
+            qBytes.eval (poly.eval (encParam x.1).length) := fun l =>
+          (hqBytes _).trans
+            (Polynomial.eval_mono qBytes (mmrPerfectRootFast_encLen_le hpoly x.1 _ l))
+        have := length_encUInt8List_encNatBytes_le k
+        have := hroot (xs.take (cappedTwoPow (k - 1) xs.length))
+        have := hroot (xs.drop (cappedTwoPow (k - 1) xs.length))
+        have := hroot (ys.take (cappedTwoPow (k - 1) xs.length))
+        have := hroot (ys.drop (cappedTwoPow (k - 1) xs.length))
         simp only [mmrNodeInput, encUInt8List_cons, encUInt8List_append, List.length_append,
-          length_encUInt8]
-        omega
+          length_encUInt8]; omega
       · trivial
-      · exact ⟨by omega,
-          (length_encList_sublist _ (List.take_sublist _ _)).trans hinv.2.1,
+      · exact ⟨by omega, (length_encList_sublist _ (List.take_sublist _ _)).trans hinv.2.1,
           (length_encList_sublist _ (List.take_sublist _ _)).trans hinv.2.2⟩
-      · exact ⟨by omega,
-          (length_encList_sublist _ (List.drop_sublist _ _)).trans hinv.2.1,
+      · exact ⟨by omega, (length_encList_sublist _ (List.drop_sublist _ _)).trans hinv.2.1,
           (length_encList_sublist _ (List.drop_sublist _ _)).trans hinv.2.2⟩
 
 private theorem computableInPolyTime_extractMMRPerfectLeafCollisionFast {Param D : Type}
@@ -595,15 +513,13 @@ private theorem computableInPolyTime_extractMMRPerfectLeafCollisionFast {Param D
       encByteCollisionOption := by
   obtain ⟨poly, hpoly⟩ := hDlen
   obtain ⟨qBytes, hqBytes⟩ := htoBytes.polyBounded_length.exists_polynomial
+  let encS := encProd encUnary (encProd (encList encUInt8List) (encList encUInt8List))
+  let encI := encProd encParam encS
   let U := fun x : Param × (ℕ × List (List UInt8) × List (List UInt8)) =>
     8 * (x.2.1 + 2) + 2 * qBytes.eval (poly.eval (encParam x.1).length) +
       (encList encUInt8List x.2.2.1).length + (encList encUInt8List x.2.2.2).length + 16
-  have hiter := (ComputableInPolyTime.iterateWith_spec
-    (encIn := encProd encParam (encProd encUnary
-      (encProd (encList encUInt8List) (encList encUInt8List))))
-    (encPar := encParam)
-    (encState := encSum encByteCollisionOption
-      (encProd encUnary (encProd (encList encUInt8List) (encList encUInt8List))))
+  have _ := (ComputableInPolyTime.iterateWith_spec
+    (encIn := encI) (encPar := encParam) (encState := encSum encByteCollisionOption encS)
     (par := fun x => x.1) (count := fun x => x.2.1 + 1) (init := fun x => Sum.inr x.2)
     (step := fun d st => mmrPerfLeafStep (byteHash H d) toBytes st)
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
@@ -620,34 +536,18 @@ private theorem computableInPolyTime_extractMMRPerfectLeafCollisionFast {Param D
     (size := fun x => 3 * U x + 2 * x.2.1 + 3 * (encList encUInt8List x.2.2.1).length +
       3 * (encList encUInt8List x.2.2.2).length + 12)
     (by
-      have hpolyB := PolyBounded.of_polynomiallyBounded_comp
-        (Cslib.PolynomiallyBounded.polynomial_eval poly)
-        (by growth_poly : PolyBounded
-          (fun x : Param × (ℕ × List (List UInt8) × List (List UInt8)) =>
-            (encProd encParam (encProd encUnary
-              (encProd (encList encUInt8List) (encList encUInt8List))) x).length)
-          (fun x => (encParam x.1).length))
       have hqB := PolyBounded.of_polynomiallyBounded_comp
-        (Cslib.PolynomiallyBounded.polynomial_eval qBytes) hpolyB
-      have hU : PolyBounded
-          (fun x : Param × (ℕ × List (List UInt8) × List (List UInt8)) =>
-            (encProd encParam (encProd encUnary
-              (encProd (encList encUInt8List) (encList encUInt8List))) x).length) U := by
-        dsimp only [U]; growth_poly [hqB]
+        (Cslib.PolynomiallyBounded.polynomial_eval qBytes)
+        (PolyBounded.of_polynomiallyBounded_comp (Cslib.PolynomiallyBounded.polynomial_eval poly)
+          (by growth_poly :
+            PolyBounded (fun x => (encI x).length) (fun x => (encParam x.1).length)))
+      have hU : PolyBounded (fun x => (encI x).length) U := by dsimp only [U]; growth_poly [hqB]
       growth_poly [hU])
     (fun x _ st _ hinv => by
       cases st with
       | inl opt =>
-        cases opt with
-        | none => simp [encSum_inl, encByteCollisionOption, encSilentOption_none]
-        | some uv => exact (length_encSum_opt_le _ (U := U x) hinv).trans (by omega)
-      | inr s =>
-        rcases s with ⟨k, xs, ys⟩
-        dsimp only at hinv
-        simp only [encSum_inr, List.length_cons, length_encProd,
-          encUnary_apply, List.length_replicate]
-        omega)).1
-  have _ := hiter
+        exact (length_encSum_opt_le _ (U := U x) (by cases opt <;> exact hinv)).trans (by omega)
+      | inr s => rcases s with ⟨k, xs, ys⟩; dsimp only at hinv; enc_len [encS])).1
   realize_ppt [extractMMRPerfectLeafCollisionFast]
 
 /-! ### Main SCITT MMR collision-extractor polynomial-time certificates -/
@@ -912,33 +812,26 @@ private theorem computableInPolyTime_mmrConsPeakCheckFast {Param D : Type}
         mmrConsPeakCheckFast (byteHash H x.param) toBytes x.L₁ x.L₂ x.p₁ x.p₂ x.receipt x.j)
       (encMMRConsCheckIn Param encParam D encD) encByteCollisionOption := by
   let encI := encMMRConsCheckIn Param encParam D encD
-  let oldPk : MMRConsCheckIn Param D → MMRPeak D := fun x => x.p₁.getD x.j default
-  let oldOff : MMRConsCheckIn Param D → ℕ := fun x => cappedPeakOffset x.p₁ x.j x.L₁.length
-  let oldSz : MMRConsCheckIn Param D → ℕ := fun x => cappedTwoPow (oldPk x).height x.L₁.length
-  let s₁ : MMRConsCheckIn Param D → List (List UInt8) :=
-    fun x => (x.L₁.drop (oldOff x)).take (oldSz x)
-  let s₂ : MMRConsCheckIn Param D → List (List UInt8) :=
-    fun x => (x.L₂.drop (oldOff x)).take (oldSz x)
-  let asc : MMRConsCheckIn Param D → MMRPeakAscent D :=
-    fun x => x.receipt.ascentPaths.getD x.j default
-  let newPk : MMRConsCheckIn Param D → MMRPeak D :=
-    fun x => x.p₂.getD (asc x).targetPeakIndex default
-  let newOff : MMRConsCheckIn Param D → ℕ :=
-    fun x => cappedPeakOffset x.p₂ (asc x).targetPeakIndex x.L₂.length
-  let newSz : MMRConsCheckIn Param D → ℕ := fun x => cappedTwoPow (newPk x).height x.L₂.length
-  let newSlice : MMRConsCheckIn Param D → List (List UInt8) :=
-    fun x => (x.L₂.drop (newOff x)).take (newSz x)
-  let subIdx : MMRConsCheckIn Param D → ℕ := fun x => (oldOff x - newOff x) / oldSz x
+  let oldPk := fun x : MMRConsCheckIn Param D => x.p₁.getD x.j default
+  let oldOff := fun x : MMRConsCheckIn Param D => cappedPeakOffset x.p₁ x.j x.L₁.length
+  let oldSz := fun x : MMRConsCheckIn Param D => cappedTwoPow (oldPk x).height x.L₁.length
+  let s₁ := fun x : MMRConsCheckIn Param D => (x.L₁.drop (oldOff x)).take (oldSz x)
+  let s₂ := fun x : MMRConsCheckIn Param D => (x.L₂.drop (oldOff x)).take (oldSz x)
+  let asc := fun x : MMRConsCheckIn Param D => x.receipt.ascentPaths.getD x.j default
+  let newPk := fun x : MMRConsCheckIn Param D => x.p₂.getD (asc x).targetPeakIndex default
+  let newOff := fun x : MMRConsCheckIn Param D =>
+    cappedPeakOffset x.p₂ (asc x).targetPeakIndex x.L₂.length
+  let newSz := fun x : MMRConsCheckIn Param D => cappedTwoPow (newPk x).height x.L₂.length
+  let newSlice := fun x : MMRConsCheckIn Param D => (x.L₂.drop (newOff x)).take (newSz x)
+  let subIdx := fun x : MMRConsCheckIn Param D => (oldOff x - newOff x) / oldSz x
   have holdOff : ComputableInPolyTime oldOff encI encUnary :=
     computableInPolyTime_cappedPeakOffset (by realize_ppt) (by realize_ppt) (by realize_ppt)
   have hnewOff : ComputableInPolyTime newOff encI encUnary :=
     computableInPolyTime_cappedPeakOffset (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have holdSz : ComputableInPolyTime oldSz encI encUnary :=
-    computableInPolyTime_cappedTwoPow.comp (encIn := encI)
-      (g := fun x : MMRConsCheckIn Param D => ((oldPk x).height, x.L₁.length)) (by realize_ppt)
-  have hnewSz : ComputableInPolyTime newSz encI encUnary :=
-    computableInPolyTime_cappedTwoPow.comp (encIn := encI)
-      (g := fun x : MMRConsCheckIn Param D => ((newPk x).height, x.L₂.length)) (by realize_ppt)
+  have holdSz : ComputableInPolyTime oldSz encI encUnary := computableInPolyTime_cappedTwoPow.comp
+    (encIn := encI) (g := fun x => ((oldPk x).height, x.L₁.length)) (by realize_ppt)
+  have hnewSz : ComputableInPolyTime newSz encI encUnary := computableInPolyTime_cappedTwoPow.comp
+    (encIn := encI) (g := fun x => ((newPk x).height, x.L₂.length)) (by realize_ppt)
   have hs1 : ComputableInPolyTime s₁ encI (encList encUInt8List) := by realize_ppt
   have hs2 : ComputableInPolyTime s₂ encI (encList encUInt8List) := by realize_ppt
   have hr2 := computableInPolyTime_mmrPerfectRootFast hH hDlen htoBytes (encIn := encI)
@@ -962,19 +855,20 @@ private theorem computableInPolyTime_mmrConsPeakCheckFast {Param D : Type}
     (path₂ := fun x => mmrSubtreePathFast (byteHash H x.param) toBytes
       (newPk x).height (oldPk x).height (subIdx x) (newSlice x))
     (by realize_ppt) (by realize_ppt) hsubIdx (by realize_ppt) hr2 (by realize_ppt) hpath
-  have hc1 : ComputableInPolyTime (fun x => decide (s₁ x = s₂ x)) encI encBool := by realize_ppt
-  have hc2 : ComputableInPolyTime (fun x => decide ((oldPk x).digest =
-      mmrPerfectRootFast (byteHash H x.param) toBytes (oldPk x).height (s₂ x))) encI encBool := by
-    realize_ppt
-  have hc3 : ComputableInPolyTime (fun x => decide ((asc x).targetPeakIndex < x.p₂.length))
-      encI encBool := by realize_ppt
-  have hc4 : ComputableInPolyTime (fun x => decide ((oldPk x).height ≤ (newPk x).height ∧
-      newOff x ≤ oldOff x ∧ oldOff x + oldSz x ≤ newOff x + newSz x)) encI encBool := by
-    realize_ppt
-  have hb4 := ComputableInPolyTime.ite' hc4 hasc (.const none)
-  have hb3 := ComputableInPolyTime.ite' hc3 hb4 (.const none)
-  have hb2 := ComputableInPolyTime.ite' hc2 hleafCol hb3
-  have hb1 := ComputableInPolyTime.ite' hc1 (.const none) hb2
+  have hb4 := ComputableInPolyTime.ite'
+    (by realize_ppt : ComputableInPolyTime (fun x => decide ((oldPk x).height ≤ (newPk x).height ∧
+      newOff x ≤ oldOff x ∧ oldOff x + oldSz x ≤ newOff x + newSz x)) encI encBool)
+    hasc (.const none)
+  have hb3 := ComputableInPolyTime.ite'
+    (by realize_ppt : ComputableInPolyTime (fun x => decide ((asc x).targetPeakIndex < x.p₂.length))
+      encI encBool) hb4 (.const none)
+  have hb2 := ComputableInPolyTime.ite'
+    (by realize_ppt : ComputableInPolyTime (fun x => decide ((oldPk x).digest =
+      mmrPerfectRootFast (byteHash H x.param) toBytes (oldPk x).height (s₂ x))) encI encBool)
+    hleafCol hb3
+  have hb1 := ComputableInPolyTime.ite'
+    (by realize_ppt : ComputableInPolyTime (fun x => decide (s₁ x = s₂ x)) encI encBool)
+    (.const none) hb2
   exact hb1.of_enc_eq fun x => by
     unfold mmrConsPeakCheckFast
     dsimp only [Function.comp_apply, oldPk, oldOff, oldSz, s₁, s₂, asc, newPk, newOff, newSz,
@@ -991,21 +885,10 @@ private theorem mmrConsPeakCheckFast_eq {D : Type} [DecidableEq D] [Inhabited D]
         receipt j := by
   set p₁ := mmrPeaks H toBytes L₁
   set p₂ := mmrPeaks H toBytes L₂
-  have hp1_all : ∀ pk ∈ p₁, 2 ^ pk.height ≤ L₁.length :=
-    fun pk hpk => mmrPeaks_pow_le H toBytes L₁ hpk
-  have hp2_all : ∀ pk ∈ p₂, 2 ^ pk.height ≤ L₂.length :=
-    fun pk hpk => mmrPeaks_pow_le H toBytes L₂ hpk
-  have hget1 : p₁.getD j default = p₁[j] := List.getD_eq_getElem p₁ default hj
-  have holdOff : cappedPeakOffset p₁ j L₁.length = mmrPeakOffset p₁ j :=
-    cappedPeakOffset_eq_mmrPeakOffset hp1_all
-  have holdSz : cappedTwoPow (p₁.getD j default).height L₁.length =
-      2 ^ (p₁.getD j default).height :=
-    cappedTwoPow_eq (hp1_all _ (hget1 ▸ List.getElem_mem hj))
+  obtain ⟨holdOff, holdSz⟩ := cappedPeak_eq (fun _ hpk => mmrPeaks_pow_le H toBytes L₁ hpk) hj
+  have hs1_len := mmrPeakSlice_length_eq H toBytes L₁ hj
   have hold_end : mmrPeakOffset p₁ j + 2 ^ (p₁.getD j default).height ≤ L₁.length :=
     mmrPeakOffset_add_pow_le_leaves H toBytes L₁ hj
-  have hs1_len : ((L₁.drop (mmrPeakOffset p₁ j)).take (2 ^ (p₁.getD j default).height)).length =
-      2 ^ (p₁.getD j default).height := by
-    rw [List.length_take, List.length_drop, Nat.min_eq_left (by omega)]
   have hs2_len : ((L₂.drop (mmrPeakOffset p₁ j)).take (2 ^ (p₁.getD j default).height)).length =
       2 ^ (p₁.getD j default).height := by
     rw [List.length_take, List.length_drop, Nat.min_eq_left (by omega)]
@@ -1019,13 +902,12 @@ private theorem mmrConsPeakCheckFast_eq {D : Type} [DecidableEq D] [Inhabited D]
     by_cases hrt : (p₁.getD j default).digest = mmrPerfectRoot H toBytes (p₁.getD j default).height
         ((L₂.drop (mmrPeakOffset p₁ j)).take (2 ^ (p₁.getD j default).height))
     · rw [ite_eq_left hrt, ite_eq_left hrt, extractMMRPerfectLeafCollisionFast,
-        mmrPerfLeafStep_iter_eq H toBytes _ _ _ hs1_len hs2_len]
-      rfl
+        mmrPerfLeafStep_iter_eq H toBytes _ _ _ hs1_len hs2_len]; rfl
     · rw [ite_eq_right hrt, ite_eq_right hrt]
       set asc := receipt.ascentPaths.getD j default
       by_cases hq : asc.targetPeakIndex < p₂.length
       · rw [ite_eq_left hq, ite_eq_left hq]
-        obtain ⟨hnewOff, hnewSz⟩ := cappedPeak_eq hp2_all hq
+        obtain ⟨hnewOff, hnewSz⟩ := cappedPeak_eq (fun _ hpk => mmrPeaks_pow_le H toBytes L₂ hpk) hq
         rw [hnewOff, hnewSz]
         by_cases hcond : (p₁.getD j default).height ≤ (p₂.getD asc.targetPeakIndex default).height ∧
             mmrPeakOffset p₂ asc.targetPeakIndex ≤ mmrPeakOffset p₁ j ∧
@@ -1038,8 +920,7 @@ private theorem mmrConsPeakCheckFast_eq {D : Type} [DecidableEq D] [Inhabited D]
               2 ^ ((p₂.getD asc.targetPeakIndex default).height - (p₁.getD j default).height) := by
             rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add,
               Nat.sub_add_cancel hcond.1]
-            have := Nat.two_pow_pos (p₁.getD j default).height
-            omega
+            have := Nat.two_pow_pos (p₁.getD j default).height; omega
           rw [mmrSubtreePathFast_eq H toBytes hcond.1 hsub_lt
             (mmrPeakSlice_length_eq H toBytes L₂ hq)]
         · rw [ite_eq_right hcond, ite_eq_right hcond]
@@ -1097,28 +978,22 @@ private theorem extractMMRConsistencyCollisionFast_eq {D : Type} [DecidableEq D]
     extractMMRConsistencyCollisionFast H toBytes L₁ L₂ receipt =
       extractMMRConsistencyCollision H toBytes L₁ L₂ receipt := by
   unfold extractMMRConsistencyCollisionFast extractMMRConsistencyCollision
-  by_cases hlt : L₂.length < L₁.length
-  · rw [ite_eq_left hlt, ite_eq_left hlt]
-  · rw [ite_eq_right hlt, ite_eq_right hlt]
-    dsimp only
-    set p₁ := mmrPeaks H toBytes L₁
-    set p₂ := mmrPeaks H toBytes L₂
-    by_cases h1 : receipt.oldPeaks ≠ p₁
-    · rw [ite_eq_left h1, ite_eq_left h1]
-    · rw [ite_eq_right h1, ite_eq_right h1]
-      by_cases h2 : receipt.newPeaks ≠ p₂
-      · rw [ite_eq_left h2, ite_eq_left h2]
-      · rw [ite_eq_right h2, ite_eq_right h2, findSome_range_iter_eq]
-        have hcongr : ∀ (l : List ℕ) (f g : ℕ → Option (List UInt8 × List UInt8)),
-            (∀ j ∈ l, f j = g j) → l.findSome? f = l.findSome? g := by
-          intro l f g h
-          induction l with
-          | nil => rfl
-          | cons a rest ih =>
-            simp only [List.findSome?_cons, h a (by simp)]
-            cases g a <;> simp [ih fun b hb => h b (by simp [hb])]
-        exact hcongr (List.range p₁.length) _ _ fun j hj =>
-          mmrConsPeakCheckFast_eq H toBytes (by omega) receipt (List.mem_range.mp hj)
+  split_ifs with hlt
+  · rfl
+  · dsimp only
+    split_ifs with h1 h2
+    · rfl
+    · rfl
+    · rw [findSome_range_iter_eq]
+      have hcongr : ∀ (l : List ℕ) (f g : ℕ → Option (List UInt8 × List UInt8)),
+          (∀ j ∈ l, f j = g j) → l.findSome? f = l.findSome? g := fun l f g h => by
+        induction l with
+        | nil => rfl
+        | cons a rest ih =>
+          simp only [List.findSome?_cons, h a (by simp)]
+          cases g a <;> simp [ih fun b hb => h b (by simp [hb])]
+      exact hcongr _ _ _ fun j hj =>
+        mmrConsPeakCheckFast_eq H toBytes (by omega) receipt (List.mem_range.mp hj)
 
 /-- `extractMMRConsistencyCollision` is computable in polynomial time whenever `H` and `toBytes`
 are computable in polynomial time and `H`'s encoded digests are polynomially bounded in
@@ -1148,23 +1023,16 @@ theorem computableInPolyTime_extractMMRConsistencyCollision {γ Param D : Type}
     (d := fun x => x.param) (leaves := fun x => x.L₁) (by realize_ppt) (by realize_ppt)
   have hp2 := computableInPolyTime_mmrPeaks hH hDlen htoBytes (encIn := encI)
     (d := fun x => x.param) (leaves := fun x => x.L₂) (by realize_ppt) (by realize_ppt)
-  have hbag1 := computableInPolyTime_extractMMRBagCollision hH hDlen htoBytes (encIn := encI)
+  have _ := computableInPolyTime_extractMMRBagCollision hH hDlen htoBytes (encIn := encI)
     (d := fun x => x.param) (p₁ := fun x => x.receipt.oldPeaks)
     (p₂ := fun x => mmrPeaks (byteHash H x.param) toBytes x.L₁)
     (by realize_ppt) (by realize_ppt) hp1
-  have hbag2 := computableInPolyTime_extractMMRBagCollision hH hDlen htoBytes (encIn := encI)
+  have _ := computableInPolyTime_extractMMRBagCollision hH hDlen htoBytes (encIn := encI)
     (d := fun x => x.param) (p₁ := fun x => x.receipt.newPeaks)
     (p₂ := fun x => mmrPeaks (byteHash H x.param) toBytes x.L₂)
     (by realize_ppt) (by realize_ppt) hp2
   have hcheck := computableInPolyTime_mmrConsPeakCheckFast hH hDlen htoBytes
   obtain ⟨qCheck, hqCheck⟩ := hcheck.polyBounded_length.exists_polynomial
-  have hmkCheck := hcheck.comp
-    (encMMRConsCheckIn_mk_polyTime Param encParam D encD (encIn := encProd encP encSt)
-      (x0 := fun q => q.1.1.param) (x1 := fun q => q.1.1.L₁) (x2 := fun q => q.1.1.L₂)
-      (x3 := fun q => q.1.2.1) (x4 := fun q => q.1.2.2)
-      (x5 := fun q => q.1.1.receipt) (x6 := fun q => q.2.1)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt))
   have hstep : ComputableInPolyTime
       (fun q : (MMRConsColIn Param D × (List (MMRPeak D) × List (MMRPeak D))) ×
           (ℕ × Option (List UInt8 × List UInt8)) =>
@@ -1172,21 +1040,18 @@ theorem computableInPolyTime_extractMMRConsistencyCollision {γ Param D : Type}
         else (q.2.1 + 1, mmrConsPeakCheckFast (byteHash H q.1.1.param) toBytes
           q.1.1.L₁ q.1.1.L₂ q.1.2.1 q.1.2.2 q.1.1.receipt q.2.1))
       (encProd encP encSt) encSt := by
-    have _ := hmkCheck
+    have _ := hcheck.comp
+      (encMMRConsCheckIn_mk_polyTime Param encParam D encD (encIn := encProd encP encSt)
+        (x0 := fun q => q.1.1.param) (x1 := fun q => q.1.1.L₁) (x2 := fun q => q.1.1.L₂)
+        (x3 := fun q => q.1.2.1) (x4 := fun q => q.1.2.2) (x5 := fun q => q.1.1.receipt)
+        (x6 := fun q => q.2.1) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+        (by realize_ppt) (by realize_ppt) (by realize_ppt))
     realize_ppt
   let M := fun x : MMRConsColIn Param D =>
     (encMMRConsCheckIn Param encParam D encD
       ⟨x.param, x.L₁, x.L₂, mmrPeaks (byteHash H x.param) toBytes x.L₁,
         mmrPeaks (byteHash H x.param) toBytes x.L₂, x.receipt,
         (mmrPeaks (byteHash H x.param) toBytes x.L₁).length⟩).length
-  have hMlen : ∀ (x : MMRConsColIn Param D) (j : ℕ),
-      j ≤ (mmrPeaks (byteHash H x.param) toBytes x.L₁).length →
-      (encMMRConsCheckIn Param encParam D encD
-        ⟨x.param, x.L₁, x.L₂, mmrPeaks (byteHash H x.param) toBytes x.L₁,
-          mmrPeaks (byteHash H x.param) toBytes x.L₂, x.receipt, j⟩).length ≤ M x := by
-    intro x j hj
-    simp only [M, encMMRConsCheckIn_apply, length_encProd, encUnary_apply, List.length_replicate]
-    omega
   have hfind := (ComputableInPolyTime.iterateWith_spec
     (encIn := encI) (encPar := encP) (encState := encSt)
     (par := fun x => (x, mmrPeaks (byteHash H x.param) toBytes x.L₁,
@@ -1200,10 +1065,12 @@ theorem computableInPolyTime_extractMMRConsistencyCollision {γ Param D : Type}
     (by realize_ppt) (by realize_ppt) (.const (0, none)) hstep
     (fun x i st => st.1 = i ∧ (encByteCollisionOption st.2).length ≤ qCheck.eval (M x))
     (fun _ => ⟨rfl, by simp [encByteCollisionOption, encSilentOption_none]⟩)
-    (fun x i st hi hinv => by
+    (fun x _ st hi ⟨h1, h2⟩ => by
       split_ifs
-      · exact ⟨by omega, hinv.2⟩
-      · exact ⟨by omega, (hqCheck _).trans (Polynomial.eval_mono qCheck (hMlen x st.1 (by omega)))⟩)
+      · exact ⟨by omega, h2⟩
+      · exact ⟨by omega, (hqCheck ⟨x.param, x.L₁, x.L₂, mmrPeaks (byteHash H x.param) toBytes x.L₁,
+            mmrPeaks (byteHash H x.param) toBytes x.L₂, x.receipt, st.1⟩).trans
+          (Polynomial.eval_mono qCheck (by enc_len [M, encMMRConsCheckIn_apply]))⟩)
     (size := fun x =>
       2 * (mmrPeaks (byteHash H x.param) toBytes x.L₁).length + 1 + qCheck.eval (M x))
     (by
@@ -1214,18 +1081,15 @@ theorem computableInPolyTime_extractMMRConsistencyCollision {γ Param D : Type}
         (x5 := fun x => x.receipt)
         (x6 := fun x => (mmrPeaks (byteHash H x.param) toBytes x.L₁).length)
         (by realize_ppt) (by realize_ppt) (by realize_ppt) hp1 hp2 (by realize_ppt) (by realize_ppt)
-      have hqM := PolyBounded.of_polynomiallyBounded_comp
-        (Cslib.PolynomiallyBounded.polynomial_eval qCheck) hmkM.polyBounded_length
       have hcnt : PolyBounded (fun x => (encMMRConsColIn Param encParam D encD x).length)
           (fun x => (mmrPeaks (byteHash H x.param) toBytes x.L₁).length) := by
-        have hlenC : ComputableInPolyTime
+        simpa only [encI, encUnary_apply, List.length_replicate] using
+          (by realize_ppt : ComputableInPolyTime
             (fun x : MMRConsColIn Param D => (mmrPeaks (byteHash H x.param) toBytes x.L₁).length)
-            encI encUnary := by realize_ppt
-        simpa only [encI, encUnary_apply, List.length_replicate] using hlenC.polyBounded_length
-      growth_poly [hcnt, hqM])
-    (fun x i st hi hinv => by
-      simp only [encSt, length_encProd, encUnary_apply, List.length_replicate]
-      omega)).1
+            encI encUnary).polyBounded_length
+      growth_poly [hcnt, PolyBounded.of_polynomiallyBounded_comp
+        (Cslib.PolynomiallyBounded.polynomial_eval qCheck) hmkM.polyBounded_length])
+    (fun _ _ _ hi ⟨h1, h2⟩ => by enc_len [encSt])).1
   have hfast : ComputableInPolyTime
       (fun x : MMRConsColIn Param D =>
         extractMMRConsistencyCollisionFast (byteHash H x.param) toBytes x.L₁ x.L₂ x.receipt)

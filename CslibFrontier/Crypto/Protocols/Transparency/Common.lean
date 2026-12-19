@@ -7,12 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Protocols.TLog.PolyTime.Core
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryBitwise
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -29,9 +27,10 @@ RFC 9942 SCITT Merkle Mountain Range, and IETF Key Transparency protocol formali
    (LEB128) byte framing with continuation bit `0x80` on non-final bytes, giving prefix-free
    injectivity across all `ℕ`, single-byte encoding for values `< 128`, and a uniform
    polynomial-time certificate on unary inputs (`computableInPolyTime_encNatBytes`).
-2. **Collision-pair unwrapping (`unwrapByteCollision`):** converts optional extracted byte-string
-   collision pairs into bit-string pairs for `Cslib.Crypto.collisionGameFor`, with polynomial-time
-   and validity-transfer lemmas.
+2. **Shared digest-injectivity and collision-encoding bounds:** deriving `Function.Injective` for
+   `toBytes` directly from `TLog.DigestPairInjective` (`injective_toBytes_of_digestPairInjective`)
+   and a shared encoded bit-length bound for `TLog.encByteCollisionOption`
+   (`length_encByteCollisionOption_le`).
 3. **Two-proof RFC 9162 inclusion collision extraction (`extractTwoInclusionCollision`):**
    deterministically extracts an explicit hash collision `(u, v)` (`u ≠ v ∧ H u = H v`) directly
    from any two verified `TLog.verifyInclusion` proofs opening the same `(index, size, root)` to
@@ -41,8 +40,6 @@ RFC 9942 SCITT Merkle Mountain Range, and IETF Key Transparency protocol formali
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.Transparency.encNatBytes`: self-delimiting base-128 byte encoding of `ℕ`.
-* `Cslib.Crypto.Protocols.Transparency.unwrapByteCollision`: bit-string serializer for optional
-  extracted byte-string hash collisions.
 * `Cslib.Crypto.Protocols.Transparency.extractTwoInclusionCollision`: explicit deterministic
   collision extractor from two accepted RFC 9162 inclusion proofs for distinct leaves at the same
   position and root.
@@ -54,9 +51,9 @@ RFC 9942 SCITT Merkle Mountain Range, and IETF Key Transparency protocol formali
   `Cslib.Crypto.Protocols.Transparency.length_encNatBytes_le`,
   `Cslib.Crypto.Protocols.Transparency.computableInPolyTime_encNatBytes`: prefix-freeness,
   injectivity, linear length bound, and polynomial-time computability of `encNatBytes`.
-* `Cslib.Crypto.Protocols.Transparency.computableInPolyTime_unwrapByteCollision`,
-  `Cslib.Crypto.Protocols.Transparency.isCollisionFor_unwrapByteCollision`: polynomial-time and
-  `isCollisionFor` transfer lemmas for `unwrapByteCollision`.
+* `Cslib.Crypto.Protocols.Transparency.injective_toBytes_of_digestPairInjective`,
+  `Cslib.Crypto.Protocols.Transparency.length_encByteCollisionOption_le`: digest-serializer
+  injectivity from `DigestPairInjective` and bit-length bound for optional byte collisions.
 * `Cslib.Crypto.Protocols.Transparency.extractTwoInclusionCollision_spec`,
   `Cslib.Crypto.Protocols.Transparency.computableInPolyTime_extractTwoInclusionCollision`:
   soundness and uniform polynomial-time computability of `extractTwoInclusionCollision`.
@@ -274,41 +271,38 @@ theorem computableInPolyTime_encNatBytes :
     rw [natBytesStep_iterate_eq (n + 1) n [] (Nat.lt_succ_self n), List.nil_append,
       ← encNatBytes_eq_aux]
 
-/-! ### Shared collision-pair unwrapping -/
+/-! ### Shared digest-injectivity and collision-encoding bounds -/
 
-/-- Serialize an optional extracted byte-string hash collision `(u, v)` into a bit-string pair for
-`Cslib.Crypto.collisionGameFor` (`none ↦ ([], [])`). -/
-@[expose] def unwrapByteCollision (opt : Option (List UInt8 × List UInt8)) :
-    List Bool × List Bool :=
-  Prod.map encUInt8List encUInt8List (opt.getD ([], []))
+/-- `DigestPairInjective H toBytes` immediately implies `Function.Injective toBytes` by pairing
+both arguments with `H []`. -/
+theorem injective_toBytes_of_digestPairInjective {D : Type*} {H : List UInt8 → D}
+    {toBytes : D → List UInt8} (hpair : DigestPairInjective H toBytes) :
+    Function.Injective toBytes := fun a b hab =>
+  (hpair (r₁ := H []) (r₂ := H []) (Or.inr ⟨⟨[], rfl⟩, ⟨[], rfl⟩⟩) (by rw [hab])).1
 
-/-- `unwrapByteCollision` is computable in polynomial time from `encByteCollisionOption` to
-`encProd encBits encBits`. -/
-@[program_certificate]
-theorem computableInPolyTime_unwrapByteCollision :
-    ComputableInPolyTime unwrapByteCollision encByteCollisionOption (encProd encBits encBits) := by
-  have _ : ComputableInPolyTime (fun xs : List UInt8 => encUInt8List xs) encUInt8List encBits :=
-    ComputableInPolyTime.encoding_comp .id'
-  have hopt : ComputableInPolyTime
-      (fun opt : Option (List UInt8 × List UInt8) =>
-        opt.elim ([], []) fun uv => (encUInt8List uv.1, encUInt8List uv.2))
-      encByteCollisionOption (encProd encBits encBits) := by
-    realize_ppt
-  exact hopt.of_enc_eq fun opt => by
-    cases opt <;> simp [unwrapByteCollision, encUInt8List_nil]
+/-- Encoded bit-length bound for an optional byte-string collision pair whose components each
+have encoded bit-length at most `U`. -/
+theorem length_encByteCollisionOption_le {opt : Option (List UInt8 × List UInt8)} {U : ℕ}
+    (h : match opt with
+      | none => True
+      | some (u, v) => (encUInt8List u).length ≤ U ∧ (encUInt8List v).length ≤ U) :
+    (encByteCollisionOption opt).length ≤ 3 * U + 2 := by
+  cases opt with
+  | none => simp [encByteCollisionOption, encSilentOption_none]
+  | some uv =>
+    obtain ⟨h1, h2⟩ := h
+    enc_len
 
-/-- Any extracted valid byte collision `(u, v)` (`u ≠ v ∧ byteHash H d u = byteHash H d v`) passes
-`isCollisionFor H valid n d` after serialization via `unwrapByteCollision`. -/
-theorem isCollisionFor_unwrapByteCollision {Param D : Type} [DecidableEq D]
-    {H : Param → List Bool → D} {valid : ℕ → Param → List Bool → Bool}
-    {n : ℕ} {d : Param} {opt : Option (List UInt8 × List UInt8)}
-    (hvalid : ∀ xs : List UInt8, valid n d (encUInt8List xs) = true)
-    (hex : ∃ u v, opt = some (u, v) ∧ u ≠ v ∧ byteHash H d u = byteHash H d v) :
-    isCollisionFor (Digest := fun _ => D) H valid n d
-      (unwrapByteCollision opt).1 (unwrapByteCollision opt).2 = true := by
-  obtain ⟨u, v, rfl, hne, heq⟩ := hex
-  rw [isCollisionFor_eq_true_iff]
-  exact ⟨hvalid u, hvalid v, encUInt8List.injective.ne hne, heq⟩
+/-- Each component of a pair `p ∈ l₁.zip l₂` has encoded length bounded by the sum of the encoded
+lengths of `l₁` and `l₂`. -/
+theorem length_enc_fst_snd_of_mem_zip {α : Type} (encA : α ↪ List Bool) {l₁ l₂ : List α}
+    {p : α × α} (hmem : p ∈ l₁.zip l₂) :
+    (encA p.1).length ≤ (encList encA l₁).length + (encList encA l₂).length ∧
+      (encA p.2).length ≤ (encList encA l₁).length + (encList encA l₂).length :=
+  ⟨(SizedListEncoding.length_elem_le (encL := encList encA) l₁ p.1
+      (List.of_mem_zip hmem).1).trans (Nat.le_add_right _ _),
+    (SizedListEncoding.length_elem_le (encL := encList encA) l₂ p.2
+      (List.of_mem_zip hmem).2).trans (Nat.le_add_left _ _)⟩
 
 /-! ### Direct two-proof RFC 9162 inclusion collision extraction -/
 
@@ -324,26 +318,19 @@ private enc_structure encTwoIncState (D : Type) (encD : D ↪ List Bool) : TwoIn
 
 private def twoIncStep {D : Type} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (st : TwoIncState D) (ps : D × D) : TwoIncState D :=
-  match st.found with
-  | some col => { st with found := some col }
-  | none =>
-    if st.sn = 0 then st
-    else if st.fn % 2 = 1 ∨ st.fn = st.sn then
-      let q := (fun x : ℕ × ℕ =>
+  if st.found.isSome ∨ st.sn = 0 then st
+  else
+    let useLeft := st.fn % 2 = 1 ∨ st.fn = st.sn
+    let u₁ := if useLeft then nodeHashInput toBytes ps.1 st.d₁ else nodeHashInput toBytes st.d₁ ps.1
+    let u₂ := if useLeft then nodeHashInput toBytes ps.2 st.d₂ else nodeHashInput toBytes st.d₂ ps.2
+    let n₁ := H u₁
+    let n₂ := H u₂
+    let col := if u₁ ≠ u₂ ∧ n₁ = n₂ then some (u₁, u₂) else none
+    let q := if useLeft then
+      (fun x : ℕ × ℕ =>
         if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[st.fn] (st.fn, st.sn)
-      let u₁ := nodeHashInput toBytes ps.1 st.d₁
-      let u₂ := nodeHashInput toBytes ps.2 st.d₂
-      let n₁ := H u₁
-      let n₂ := H u₂
-      let col := if u₁ ≠ u₂ ∧ n₁ = n₂ then some (u₁, u₂) else none
-      ⟨q.1 / 2, q.2 / 2, n₁, n₂, col⟩
-    else
-      let u₁ := nodeHashInput toBytes st.d₁ ps.1
-      let u₂ := nodeHashInput toBytes st.d₂ ps.2
-      let n₁ := H u₁
-      let n₂ := H u₂
-      let col := if u₁ ≠ u₂ ∧ n₁ = n₂ then some (u₁, u₂) else none
-      ⟨st.fn / 2, st.sn / 2, n₁, n₂, col⟩
+      else (st.fn, st.sn)
+    ⟨q.1 / 2, q.2 / 2, n₁, n₂, col⟩
 
 /-- Deterministically extract an explicit hash collision `(u, v)` (`u ≠ v ∧ H u = H v`) directly
 from two RFC 9162 inclusion proofs `proof₁`, `proof₂` opening the same `(index, size, root)` to
@@ -366,8 +353,8 @@ private theorem foldl_twoIncStep_found_some {D : Type} [DecidableEq D] (H : List
   induction pairs generalizing st with
   | nil => exact h
   | cons p rest ih =>
-    simp only [List.foldl_cons, twoIncStep, h]
-    exact ih _ rfl
+    simp only [List.foldl_cons, twoIncStep, h, Option.isSome_some, true_or, ↓reduceIte]
+    exact ih _ h
 
 private theorem foldl_twoIncStep_spec {D : Type} [DecidableEq D] {H : List UInt8 → D}
     {toBytes : D → List UInt8} (hpair : DigestPairInjective H toBytes) :
@@ -392,13 +379,13 @@ private theorem foldl_twoIncStep_spec {D : Type} [DecidableEq D] {H : List UInt8
     simp only [foldInclusion] at h1 h2
     by_cases hsn : sn = 0
     · simp [hsn] at h1
-    · simp only [List.zip_cons_cons, List.foldl_cons, twoIncStep, hsn, ↓reduceIte]
-      set u₁ := if fn % 2 = 1 ∨ fn = sn then nodeHashInput toBytes s₁ d₁
-                else nodeHashInput toBytes d₁ s₁
-      set u₂ := if fn % 2 = 1 ∨ fn = sn then nodeHashInput toBytes s₂ d₂
-                else nodeHashInput toBytes d₂ s₂
+    · simp only [List.zip_cons_cons, List.foldl_cons, twoIncStep, Option.isSome_none,
+        Bool.false_eq_true, hsn, or_self, ↓reduceIte]
+      set useLeft := fn % 2 = 1 ∨ fn = sn
+      set u₁ := if useLeft then nodeHashInput toBytes s₁ d₁ else nodeHashInput toBytes d₁ s₁
+      set u₂ := if useLeft then nodeHashInput toBytes s₂ d₂ else nodeHashInput toBytes d₂ s₂
       have hu_ne : u₁ ≠ u₂ := by
-        by_cases hcond : fn % 2 = 1 ∨ fn = sn
+        by_cases hcond : useLeft
         · simp only [u₁, u₂, hcond, ↓reduceIte]
           exact fun heq => hne (hpair.nodeHashInput_inj
             (Or.inr ⟨⟨w₁, congrArg (List.length ∘ toBytes) hw₁⟩,
@@ -407,43 +394,22 @@ private theorem foldl_twoIncStep_spec {D : Type} [DecidableEq D] {H : List UInt8
           exact fun heq => hne (hpair.nodeHashInput_inj
             (Or.inl ⟨⟨w₁, congrArg (List.length ∘ toBytes) hw₁⟩,
               ⟨w₂, congrArg (List.length ∘ toBytes) hw₂⟩⟩) heq).1
-      set q := (fun x : ℕ × ℕ =>
-        if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[fn] (fn, sn)
-      set fn' := if fn % 2 = 1 ∨ fn = sn then q.1 / 2 else fn / 2
-      set sn' := if fn % 2 = 1 ∨ fn = sn then q.2 / 2 else sn / 2
-      have h1' : foldInclusion H toBytes fn' sn' (H u₁) t₁ = some r := by
+      set q := if useLeft then (fun x : ℕ × ℕ =>
+        if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[fn] (fn, sn) else (fn, sn)
+      have h1' : foldInclusion H toBytes (q.1 / 2) (q.2 / 2) (H u₁) t₁ = some r := by
         by_cases hcond : fn % 2 = 1 ∨ fn = sn <;>
-          simpa only [u₁, fn', sn', q, hsn, hcond, ↓reduceIte, nodeHash] using h1
-      have h2' : foldInclusion H toBytes fn' sn' (H u₂) t₂ = some r := by
+          simpa only [u₁, q, useLeft, hsn, hcond, ↓reduceIte, nodeHash] using h1
+      have h2' : foldInclusion H toBytes (q.1 / 2) (q.2 / 2) (H u₂) t₂ = some r := by
         by_cases hcond : fn % 2 = 1 ∨ fn = sn <;>
-          simpa only [u₂, fn', sn', q, hsn, hcond, ↓reduceIte, nodeHash] using h2
-      have hstep_eq :
-          ((t₁.zip t₂).foldl (twoIncStep H toBytes)
-            (if fn % 2 = 1 ∨ fn = sn then
-              let n₁ := H (nodeHashInput toBytes s₁ d₁)
-              let n₂ := H (nodeHashInput toBytes s₂ d₂)
-              ⟨q.1 / 2, q.2 / 2, n₁, n₂,
-                if nodeHashInput toBytes s₁ d₁ ≠ nodeHashInput toBytes s₂ d₂ ∧ n₁ = n₂ then
-                  some (nodeHashInput toBytes s₁ d₁, nodeHashInput toBytes s₂ d₂) else none⟩
-            else
-              let n₁ := H (nodeHashInput toBytes d₁ s₁)
-              let n₂ := H (nodeHashInput toBytes d₂ s₂)
-              ⟨fn / 2, sn / 2, n₁, n₂,
-                if nodeHashInput toBytes d₁ s₁ ≠ nodeHashInput toBytes d₂ s₂ ∧ n₁ = n₂ then
-                  some (nodeHashInput toBytes d₁ s₁, nodeHashInput toBytes d₂ s₂)
-                else none⟩)).found =
-          ((t₁.zip t₂).foldl (twoIncStep H toBytes)
-            ⟨fn', sn', H u₁, H u₂,
-              if u₁ ≠ u₂ ∧ H u₁ = H u₂ then some (u₁, u₂) else none⟩).found := by
-        by_cases hcond : fn % 2 = 1 ∨ fn = sn <;> simp only [u₁, u₂, fn', sn', hcond, ↓reduceIte]
-      rw [hstep_eq]
+          simpa only [u₂, q, useLeft, hsn, hcond, ↓reduceIte, nodeHash] using h2
       by_cases hH : H u₁ = H u₂
-      · refine ⟨u₁, u₂, ?_, hu_ne, hH⟩
-        exact foldl_twoIncStep_found_some H toBytes (t₁.zip t₂) _ (by simp [hu_ne, hH])
+      · exact ⟨u₁, u₂, foldl_twoIncStep_found_some H toBytes (t₁.zip t₂) _ (by simp [hu_ne, hH]),
+          hu_ne, hH⟩
       · have hnone : (if u₁ ≠ u₂ ∧ H u₁ = H u₂ then some (u₁, u₂) else none) = none := by
           simp [hH]
         rw [hnone]
-        exact foldl_twoIncStep_spec hpair t₁ t₂ fn' sn' (H u₁) (H u₂) r ⟨_, rfl⟩ ⟨_, rfl⟩ hH h1' h2'
+        exact foldl_twoIncStep_spec hpair t₁ t₂ (q.1 / 2) (q.2 / 2) (H u₁) (H u₂) r
+          ⟨_, rfl⟩ ⟨_, rfl⟩ hH h1' h2'
 
 /-- **Soundness of two-proof RFC 9162 inclusion collision extraction**: whenever two inclusion
 proofs open the same `(index, size, root)` to distinct leaves `leaf₁ ≠ leaf₂`,
@@ -464,9 +430,10 @@ theorem extractTwoInclusionCollision_spec {D : Type} [DecidableEq D] {H : List U
     unfold extractTwoInclusionCollision
     dsimp only
     by_cases hH : leafHash H leaf₁ = leafHash H leaf₂
-    · refine ⟨leafHashInput leaf₁, leafHashInput leaf₂, ?_, hu_ne, hH⟩
-      have hHeq : H (leafHashInput leaf₁) = H (leafHashInput leaf₂) := hH
-      exact foldl_twoIncStep_found_some H toBytes (proof₁.zip proof₂) _ (by simp [hu_ne, hHeq])
+    · have hHeq : H (leafHashInput leaf₁) = H (leafHashInput leaf₂) := hH
+      exact ⟨leafHashInput leaf₁, leafHashInput leaf₂,
+        foldl_twoIncStep_found_some H toBytes (proof₁.zip proof₂) _ (by simp [hu_ne, hHeq]),
+        hu_ne, hH⟩
     · have hnone : (if leafHashInput leaf₁ ≠ leafHashInput leaf₂ ∧
           H (leafHashInput leaf₁) = H (leafHashInput leaf₂) then
           some (leafHashInput leaf₁, leafHashInput leaf₂) else none) = none := by
@@ -475,40 +442,6 @@ theorem extractTwoInclusionCollision_spec {D : Type} [DecidableEq D] {H : List U
       rw [hnone]
       exact foldl_twoIncStep_spec hpair proof₁ proof₂ index (size - 1) _ _ root
         ⟨_, rfl⟩ ⟨_, rfl⟩ hH h1 h2
-
-private theorem computableInPolyTime_shiftTrailingZeros :
-    ComputableInPolyTime
-      (fun p : ℕ × ℕ =>
-        (fun x : ℕ × ℕ =>
-          if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
-      (encProd encUnary encUnary) (encProd encUnary encUnary) := by
-  refine (ComputableInPolyTime.iterate_spec
-    (encIn := encProd encUnary encUnary) (encState := encProd encUnary encUnary)
-    (count := fun p => p.1) (init := fun p => p)
-    (step := fun x => if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (fun p _ x => x.1 ≤ p.1 ∧ x.2 ≤ p.2) (fun _ => ⟨le_rfl, le_rfl⟩)
-    (fun p _ x _ hx => by
-      split_ifs
-      · exact ⟨(Nat.div_le_self _ _).trans hx.1, (Nat.div_le_self _ _).trans hx.2⟩
-      · exact hx)
-    (size := fun p => 2 * p.1 + 1 + p.2) (by growth_poly)
-    (fun p _ x _ hx => by
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      omega)).1
-
-private theorem shiftTrailingZeros_le (k fn sn : ℕ) :
-    ((fun x : ℕ × ℕ =>
-      if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[k] (fn, sn)).1 ≤ fn ∧
-    ((fun x : ℕ × ℕ =>
-      if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[k] (fn, sn)).2 ≤ sn := by
-  induction k with
-  | zero => exact ⟨le_rfl, le_rfl⟩
-  | succ k ih =>
-    rw [Function.iterate_succ_apply']
-    split_ifs
-    · exact ⟨(Nat.div_le_self _ _).trans ih.1, (Nat.div_le_self _ _).trans ih.2⟩
-    · exact ih
 
 private structure TwoIncIn (Param D : Type) where
   param : Param
@@ -536,22 +469,20 @@ private theorem computableInPolyTime_twoIncStep {Param D : Type} [DecidableEq D]
       (encProd (encProd encParam (encTwoIncState D encD)) (encProd encD encD))
       (encTwoIncState D encD) := by
   let encS := encProd (encProd encParam (encTwoIncState D encD)) (encProd encD encD)
-  have hpairN : ∀ {a b : ((Param × TwoIncState D) × (D × D)) → D},
+  have hcond : ∀ {a b : ((Param × TwoIncState D) × (D × D)) → D},
       ComputableInPolyTime a encS encD → ComputableInPolyTime b encS encD →
-      ComputableInPolyTime (fun q => nodeHashInput toBytes (a q) (b q)) encS encUInt8List ∧
-      ComputableInPolyTime (fun q => byteHash H q.1.1 (nodeHashInput toBytes (a q) (b q)))
-        encS encD := fun ha hb =>
-    let hu := computableInPolyTime_nodeHashInput htoBytes ha hb
-    ⟨hu, computableInPolyTime_byteHash hH (d := fun q => q.1.1) (by realize_ppt) hu⟩
-  have ⟨_, _⟩ := hpairN (a := fun q => q.2.1) (b := fun q => q.1.2.d₁)
-    (by realize_ppt) (by realize_ppt)
-  have ⟨_, _⟩ := hpairN (a := fun q => q.2.2) (b := fun q => q.1.2.d₂)
-    (by realize_ppt) (by realize_ppt)
-  have ⟨_, _⟩ := hpairN (a := fun q => q.1.2.d₁) (b := fun q => q.2.1)
-    (by realize_ppt) (by realize_ppt)
-  have ⟨_, _⟩ := hpairN (a := fun q => q.1.2.d₂) (b := fun q => q.2.2)
-    (by realize_ppt) (by realize_ppt)
-  have _ := computableInPolyTime_shiftTrailingZeros
+      ComputableInPolyTime
+        (fun q => if q.1.2.fn % 2 = 1 ∨ q.1.2.fn = q.1.2.sn then nodeHashInput toBytes (a q) (b q)
+                  else nodeHashInput toBytes (b q) (a q)) encS encUInt8List := by
+    intro a b ha hb
+    have _ := computableInPolyTime_nodeHashInput htoBytes ha hb
+    have _ := computableInPolyTime_nodeHashInput htoBytes hb ha
+    realize_ppt
+  have hu1 := hcond (a := fun q => q.2.1) (b := fun q => q.1.2.d₁) (by realize_ppt) (by realize_ppt)
+  have hu2 := hcond (a := fun q => q.2.2) (b := fun q => q.1.2.d₂) (by realize_ppt) (by realize_ppt)
+  have _ := computableInPolyTime_byteHash hH (d := fun q => q.1.1) (by realize_ppt) hu1
+  have _ := computableInPolyTime_byteHash hH (d := fun q => q.1.1) (by realize_ppt) hu2
+  have _ := computableInPolyTime_shiftRightWhileEven
   realize_ppt [twoIncStep]
 
 private theorem twoIncStep_inv {Param D : Type} [DecidableEq D]
@@ -561,85 +492,72 @@ private theorem twoIncStep_inv {Param D : Type} [DecidableEq D]
     (hpoly : ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
     (hqBytes : ∀ y : D, (encUInt8List (toBytes y)).length ≤ qBytes.eval (encD y).length)
     (x : TwoIncIn Param D) (st : TwoIncState D) (ps : D × D) (hmem : ps ∈ x.proof₁.zip x.proof₂)
-    (hinv : st.fn ≤ x.index ∧ st.sn ≤ x.size ∧
-      (encD st.d₁).length ≤ max (poly.eval (encParam x.param).length)
-        ((encList encD x.proof₁).length + (encList encD x.proof₂).length) ∧
-      (encD st.d₂).length ≤ max (poly.eval (encParam x.param).length)
-        ((encList encD x.proof₁).length + (encList encD x.proof₂).length) ∧
+    (hinv :
+      let B := max (poly.eval (encParam x.param).length)
+        ((encList encD x.proof₁).length + (encList encD x.proof₂).length)
+      let U := 2 * qBytes.eval B + (encUInt8List x.leaf₁).length +
+        (encUInt8List x.leaf₂).length + 16
+      st.fn ≤ x.index ∧ st.sn ≤ x.size ∧ (encD st.d₁).length ≤ B ∧ (encD st.d₂).length ≤ B ∧
       match st.found with
       | none => True
-      | some (u, v) =>
-        (encUInt8List u).length ≤ 2 * qBytes.eval (max (poly.eval (encParam x.param).length)
-          ((encList encD x.proof₁).length + (encList encD x.proof₂).length)) +
-          (encUInt8List x.leaf₁).length + (encUInt8List x.leaf₂).length + 16 ∧
-        (encUInt8List v).length ≤ 2 * qBytes.eval (max (poly.eval (encParam x.param).length)
-          ((encList encD x.proof₁).length + (encList encD x.proof₂).length)) +
-          (encUInt8List x.leaf₁).length + (encUInt8List x.leaf₂).length + 16) :
+      | some (u, v) => (encUInt8List u).length ≤ U ∧ (encUInt8List v).length ≤ U) :
+    let B := max (poly.eval (encParam x.param).length)
+      ((encList encD x.proof₁).length + (encList encD x.proof₂).length)
+    let U := 2 * qBytes.eval B + (encUInt8List x.leaf₁).length +
+      (encUInt8List x.leaf₂).length + 16
     let st' := twoIncStep (byteHash H x.param) toBytes st ps
-    st'.fn ≤ x.index ∧ st'.sn ≤ x.size ∧
-      (encD st'.d₁).length ≤ max (poly.eval (encParam x.param).length)
-        ((encList encD x.proof₁).length + (encList encD x.proof₂).length) ∧
-      (encD st'.d₂).length ≤ max (poly.eval (encParam x.param).length)
-        ((encList encD x.proof₁).length + (encList encD x.proof₂).length) ∧
-      match st'.found with
-      | none => True
-      | some (u, v) =>
-        (encUInt8List u).length ≤ 2 * qBytes.eval (max (poly.eval (encParam x.param).length)
-          ((encList encD x.proof₁).length + (encList encD x.proof₂).length)) +
-          (encUInt8List x.leaf₁).length + (encUInt8List x.leaf₂).length + 16 ∧
-        (encUInt8List v).length ≤ 2 * qBytes.eval (max (poly.eval (encParam x.param).length)
-          ((encList encD x.proof₁).length + (encList encD x.proof₂).length)) +
-          (encUInt8List x.leaf₁).length + (encUInt8List x.leaf₂).length + 16 := by
-  have hps1 : (encD ps.1).length ≤ max (poly.eval (encParam x.param).length)
-      ((encList encD x.proof₁).length + (encList encD x.proof₂).length) :=
-    (SizedListEncoding.length_elem_le (encL := encList encD) x.proof₁ ps.1
-      (List.of_mem_zip hmem).1).trans (le_trans (Nat.le_add_right _ _) (le_max_right _ _))
-  have hps2 : (encD ps.2).length ≤ max (poly.eval (encParam x.param).length)
-      ((encList encD x.proof₁).length + (encList encD x.proof₂).length) :=
-    (SizedListEncoding.length_elem_le (encL := encList encD) x.proof₂ ps.2
-      (List.of_mem_zip hmem).2).trans (le_trans (Nat.le_add_left _ _) (le_max_right _ _))
-  dsimp only
+    st'.fn ≤ x.index ∧ st'.sn ≤ x.size ∧ (encD st'.d₁).length ≤ B ∧ (encD st'.d₂).length ≤ B ∧
+    match st'.found with
+    | none => True
+    | some (u, v) => (encUInt8List u).length ≤ U ∧ (encUInt8List v).length ≤ U := by
+  dsimp only at hinv ⊢
+  set B := max (poly.eval (encParam x.param).length)
+    ((encList encD x.proof₁).length + (encList encD x.proof₂).length)
+  obtain ⟨hzip1, hzip2⟩ := length_enc_fst_snd_of_mem_zip encD hmem
+  have hps1 : (encD ps.1).length ≤ B := hzip1.trans (le_max_right _ _)
+  have hps2 : (encD ps.2).length ≤ B := hzip2.trans (le_max_right _ _)
   unfold twoIncStep
-  cases hfd : st.found with
-  | some col => simpa [hfd] using hinv
-  | none =>
+  by_cases hskip : st.found.isSome ∨ st.sn = 0
+  · rw [ite_eq_left hskip]
+    exact hinv
+  · rw [ite_eq_right hskip]
+    have hsh := halve_fst_snd_le (fun n => n != 0 && n % 2 == 0) st.fn st.fn st.sn
+    simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hsh
+    have hq1 : (if st.fn % 2 = 1 ∨ st.fn = st.sn then (fun y : ℕ × ℕ =>
+        if y.1 ≠ 0 ∧ y.1 % 2 = 0 then (y.1 / 2, y.2 / 2) else y)^[st.fn] (st.fn, st.sn)
+        else (st.fn, st.sn)).1 ≤ st.fn := by
+      split_ifs
+      · exact hsh.1
+      · exact le_rfl
+    have hq2 : (if st.fn % 2 = 1 ∨ st.fn = st.sn then (fun y : ℕ × ℕ =>
+        if y.1 ≠ 0 ∧ y.1 % 2 = 0 then (y.1 / 2, y.2 / 2) else y)^[st.fn] (st.fn, st.sn)
+        else (st.fn, st.sn)).2 ≤ st.sn := by
+      split_ifs
+      · exact hsh.2
+      · exact le_rfl
+    refine ⟨(Nat.div_le_self _ _).trans (hq1.trans hinv.1),
+      (Nat.div_le_self _ _).trans (hq2.trans hinv.2.1),
+      (hpoly x.param _).trans (le_max_left _ _), (hpoly x.param _).trans (le_max_left _ _), ?_⟩
+    have hb : ∀ d, (encD d).length ≤ B → (encUInt8List (toBytes d)).length ≤ qBytes.eval B :=
+      fun d hd => (hqBytes d).trans (Polynomial.eval_mono qBytes hd)
+    have hnd : ∀ a b, (encD a).length ≤ B → (encD b).length ≤ B →
+        (encUInt8List (nodeHashInput toBytes a b)).length ≤ 2 * qBytes.eval B + 8 :=
+      fun a b ha hb' => by
+      have := hb a ha
+      have := hb b hb'
+      simp only [nodeHashInput, encUInt8List_cons, encUInt8List_append, List.length_append,
+        length_encUInt8]
+      omega
     dsimp only
-    by_cases hsn : st.sn = 0
-    · rw [ite_eq_left hsn]
-      simpa [hfd] using hinv
-    · rw [ite_eq_right hsn]
-      by_cases hcond : st.fn % 2 = 1 ∨ st.fn = st.sn
-      · rw [ite_eq_left hcond]
-        dsimp only
-        have hsh := shiftTrailingZeros_le st.fn st.fn st.sn
-        refine ⟨(Nat.div_le_self _ _).trans (hsh.1.trans hinv.1),
-          (Nat.div_le_self _ _).trans (hsh.2.trans hinv.2.1),
-          (hpoly x.param _).trans (le_max_left _ _),
-          (hpoly x.param _).trans (le_max_left _ _), ?_⟩
-        split_ifs
-        · have h1 := (hqBytes ps.1).trans (Polynomial.eval_mono qBytes hps1)
-          have h2 := (hqBytes st.d₁).trans (Polynomial.eval_mono qBytes hinv.2.2.1)
-          have h3 := (hqBytes ps.2).trans (Polynomial.eval_mono qBytes hps2)
-          have h4 := (hqBytes st.d₂).trans (Polynomial.eval_mono qBytes hinv.2.2.2.1)
-          simp only [nodeHashInput, encUInt8List_cons, encUInt8List_append,
-            List.length_append, length_encUInt8]
-          omega
-        · trivial
-      · rw [ite_eq_right hcond]
-        dsimp only
-        refine ⟨(Nat.div_le_self _ _).trans hinv.1,
-          (Nat.div_le_self _ _).trans hinv.2.1,
-          (hpoly x.param _).trans (le_max_left _ _),
-          (hpoly x.param _).trans (le_max_left _ _), ?_⟩
-        split_ifs
-        · have h1 := (hqBytes st.d₁).trans (Polynomial.eval_mono qBytes hinv.2.2.1)
-          have h2 := (hqBytes ps.1).trans (Polynomial.eval_mono qBytes hps1)
-          have h3 := (hqBytes st.d₂).trans (Polynomial.eval_mono qBytes hinv.2.2.2.1)
-          have h4 := (hqBytes ps.2).trans (Polynomial.eval_mono qBytes hps2)
-          simp only [nodeHashInput, encUInt8List_cons, encUInt8List_append,
-            List.length_append, length_encUInt8]
-          omega
-        · trivial
+    by_cases hcond : st.fn % 2 = 1 ∨ st.fn = st.sn <;> simp only [hcond, ↓reduceIte] <;> split_ifs
+    · have := hnd ps.1 st.d₁ hps1 hinv.2.2.1
+      have := hnd ps.2 st.d₂ hps2 hinv.2.2.2.1
+      omega
+    · trivial
+    · have := hnd st.d₁ ps.1 hinv.2.2.1 hps1
+      have := hnd st.d₂ ps.2 hinv.2.2.2.1 hps2
+      omega
+    · trivial
 
 private theorem computableInPolyTime_extractTwoInclusionCollision_in
     {Param D : Type} [DecidableEq D]
@@ -656,6 +574,7 @@ private theorem computableInPolyTime_extractTwoInclusionCollision_in
       (encTwoIncIn Param encParam D encD) encByteCollisionOption := by
   obtain ⟨poly, hpoly⟩ := hDlen
   obtain ⟨qBytes, hqBytes⟩ := htoBytes.polyBounded_length.exists_polynomial
+  let encI := encTwoIncIn Param encParam D encD
   let B := fun x : TwoIncIn Param D =>
     max (poly.eval (encParam x.param).length)
       ((encList encD x.proof₁).length + (encList encD x.proof₂).length)
@@ -669,24 +588,16 @@ private theorem computableInPolyTime_extractTwoInclusionCollision_in
         let d₂ := byteHash H x.param u₂
         ({ fn := x.index, sn := x.size - 1, d₁, d₂,
            found := if u₁ ≠ u₂ ∧ d₁ = d₂ then some (u₁, u₂) else none } : TwoIncState D))
-      (encTwoIncIn Param encParam D encD) (encTwoIncState D encD) := by
-    have _ : ComputableInPolyTime (fun x : TwoIncIn Param D => leafHashInput x.leaf₁)
-        (encTwoIncIn Param encParam D encD) encUInt8List :=
-      computableInPolyTime_leafHashInput (by realize_ppt)
-    have _ : ComputableInPolyTime (fun x : TwoIncIn Param D => leafHashInput x.leaf₂)
-        (encTwoIncIn Param encParam D encD) encUInt8List :=
-      computableInPolyTime_leafHashInput (by realize_ppt)
-    have _ : ComputableInPolyTime
-        (fun x : TwoIncIn Param D => byteHash H x.param (leafHashInput x.leaf₁))
-        (encTwoIncIn Param encParam D encD) encD :=
-      computableInPolyTime_byteHash hH (by realize_ppt) (by realize_ppt)
-    have _ : ComputableInPolyTime
-        (fun x : TwoIncIn Param D => byteHash H x.param (leafHashInput x.leaf₂))
-        (encTwoIncIn Param encParam D encD) encD :=
-      computableInPolyTime_byteHash hH (by realize_ppt) (by realize_ppt)
+      encI (encTwoIncState D encD) := by
+    have hl1 := computableInPolyTime_leafHashInput (encIn := encI)
+      (f := fun x => x.leaf₁) (by realize_ppt)
+    have hl2 := computableInPolyTime_leafHashInput (encIn := encI)
+      (f := fun x => x.leaf₂) (by realize_ppt)
+    have _ := computableInPolyTime_byteHash hH (d := fun x => x.param) (by realize_ppt) hl1
+    have _ := computableInPolyTime_byteHash hH (d := fun x => x.param) (by realize_ppt) hl2
     realize_ppt
   have hfold := ComputableInPolyTime.foldlWith_inv
-    (encIn := encTwoIncIn Param encParam D encD) (encA := encProd encD encD)
+    (encIn := encI) (encA := encProd encD encD)
     (encL := encList (encProd encD encD)) (encP := encParam) (encB := encTwoIncState D encD)
     (par := fun x => x.param) (list := fun x => x.proof₁.zip x.proof₂)
     (init := fun x =>
@@ -713,44 +624,26 @@ private theorem computableInPolyTime_extractTwoInclusionCollision_in
     (fun x st ps hmem hinv => twoIncStep_inv hpoly hqBytes x st ps hmem hinv)
     (size := fun x => 2 * x.index + 2 * x.size + 4 * B x + 3 * U x + 32)
     (by
-      let encI := encTwoIncIn Param encParam D encD
-      have hp1 : PolyBounded (fun x => (encI x).length)
-          (fun x => (encList encD x.proof₁).length) :=
-        (encTwoIncIn_proof₁_polyTime Param encParam D encD .id').polyBounded_length
-      have hp2 : PolyBounded (fun x => (encI x).length)
-          (fun x => (encList encD x.proof₂).length) :=
-        (encTwoIncIn_proof₂_polyTime Param encParam D encD .id').polyBounded_length
-      have hl1 : PolyBounded (fun x => (encI x).length)
-          (fun x => (encUInt8List x.leaf₁).length) :=
-        (encTwoIncIn_leaf₁_polyTime Param encParam D encD .id').polyBounded_length
-      have hl2 : PolyBounded (fun x => (encI x).length)
-          (fun x => (encUInt8List x.leaf₂).length) :=
-        (encTwoIncIn_leaf₂_polyTime Param encParam D encD .id').polyBounded_length
-      have hpolyB : PolyBounded (fun x => (encI x).length)
-          (fun x => poly.eval (encParam x.param).length) :=
-        PolyBounded.of_polynomiallyBounded_comp (Cslib.PolynomiallyBounded.polynomial_eval poly)
-          (encTwoIncIn_param_polyTime Param encParam D encD .id').polyBounded_length
+      have hpolyB := PolyBounded.of_polynomiallyBounded_comp
+        (Cslib.PolynomiallyBounded.polynomial_eval poly)
+        (encTwoIncIn_param_polyTime Param encParam D encD .id').polyBounded_length
       have hB : PolyBounded (fun x => (encI x).length) B := by
         dsimp only [B]
-        growth_poly [hpolyB, hp1, hp2]
-      have hqB : PolyBounded (fun x => (encI x).length) (fun x => qBytes.eval (B x)) :=
-        PolyBounded.of_polynomiallyBounded_comp (Cslib.PolynomiallyBounded.polynomial_eval qBytes)
-          hB
+        growth_poly [hpolyB,
+          (encTwoIncIn_proof₁_polyTime Param encParam D encD .id').polyBounded_length,
+          (encTwoIncIn_proof₂_polyTime Param encParam D encD .id').polyBounded_length]
       have hU : PolyBounded (fun x => (encI x).length) U := by
         dsimp only [U]
-        growth_poly [hqB, hl1, hl2]
+        growth_poly [PolyBounded.of_polynomiallyBounded_comp
+            (Cslib.PolynomiallyBounded.polynomial_eval qBytes) hB,
+          (encTwoIncIn_leaf₁_polyTime Param encParam D encD .id').polyBounded_length,
+          (encTwoIncIn_leaf₂_polyTime Param encParam D encD .id').polyBounded_length]
       growth_poly [hB, hU])
     (fun x st hinv => by
       obtain ⟨hfn, hsn, hd1, hd2, hfd⟩ := hinv
-      have hfdLen : (encByteCollisionOption st.found).length ≤ 2 * U x + U x + 4 := by
-        cases hopt : st.found with
-        | none => simp [encByteCollisionOption, encSilentOption_none]
-        | some uv =>
-          rw [hopt] at hfd
-          have ⟨h1, h2⟩ := hfd
-          enc_len
-      simp only [encTwoIncState_apply, length_encProd, encUnary_apply, List.length_replicate]
-      omega)
+      have hfdLen := length_encByteCollisionOption_le (U := U x) hfd
+      simp only [encTwoIncState_apply]
+      enc_len)
   exact (encTwoIncState_found_polyTime D encD .id').comp hfold
 
 /-- `extractTwoInclusionCollision` is computable in polynomial time whenever `H` and `toBytes` are

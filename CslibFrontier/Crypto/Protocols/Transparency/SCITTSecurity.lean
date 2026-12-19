@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CollisionResistant
-public import CslibFrontier.Crypto.Protocols.Transparency.SCITTPolyTime
+public import CslibFrontier.Crypto.Protocols.Transparency.SCITTPolyTimeCore
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.TLog.Security
+import CslibFrontier.Crypto.Protocols.Transparency.SCITTPolyTime
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.List.GetD
 
 /-!
 # Probabilistic Security Games and CRHF Reductions for RFC 9942 SCITT MMR Receipts
@@ -169,7 +169,7 @@ def mmrInclusionForgerToCollisionFinder {Param D : Type} [DecidableEq D] [Inhabi
     (adversary : MMRInclusionForger Param D) : CollisionFinderFor Param :=
   fun n d => do
     let out ← adversary n d
-    return unwrapByteCollision (extractMMRInclusionCollision (byteHash H d) toBytes
+    return unwrapCollisionPair (extractMMRInclusionCollision (byteHash H d) toBytes
       out.leaves out.index out.forgedLeaf out.receipt)
 
 /-- **Zero-loss SCITT MMR inclusion-soundness reduction**: for every security parameter `n` and
@@ -179,7 +179,6 @@ theorem succProbability_mmrInclusionForgeryGame_le_collisionGameFor
     {Param D : Type} [DecidableEq D] [Inhabited D]
     (setup : ℕ → PMF Param) (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (valid : ℕ → Param → List Bool → Bool)
-    (hinj : Function.Injective toBytes)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (adversary : MMRInclusionForger Param D) (n : ℕ)
     (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encUInt8List xs) = true) :
@@ -194,8 +193,8 @@ theorem succProbability_mmrInclusionForgeryGame_le_collisionGameFor
   cases hwin : isMMRInclusionForgery (byteHash H d) toBytes out
   · simp
   · obtain ⟨hi, hne, hver⟩ := isMMRInclusionForgery_eq_true_iff.mp hwin
-    have hcol := isCollisionFor_unwrapByteCollision (H := H) (valid := valid) (n := n) (d := d)
-      (hvalid d hd) (extractMMRInclusionCollision_spec hinj (hpair d) hi hver hne)
+    have hcol := isCollisionFor_unwrapCollisionPair (H := H) (valid := valid) (n := n) (d := d)
+      (hvalid d hd) (extractMMRInclusionCollision_spec (hpair d) hi hver hne)
     simp [hcol]
 
 /-- **PPT efficiency witness for `mmrInclusionForgerToCollisionFinder`**: uniform strict PPT
@@ -214,7 +213,7 @@ theorem isPPTOn_mmrInclusionForgerToCollisionFinder {Param D : Type} [DecidableE
       (fun p => adversary p.1 p.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => mmrInclusionForgerToCollisionFinder H toBytes adversary p.1 p.2) :=
-  hAdv.map_pair (computableInPolyTime_unwrapByteCollision.comp
+  hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
     (computableInPolyTime_extractMMRInclusionCollision
       (encIn := encProd (encProd encUnary encParam) (encMMRInclusionForgeryOutput D encD))
       hH hDlen htoBytes (d := fun p => p.1.2) (leaves := fun p => p.2.leaves)
@@ -224,9 +223,9 @@ theorem isPPTOn_mmrInclusionForgerToCollisionFinder {Param D : Type} [DecidableE
 
 /-- **Asymptotic SCITT MMR inclusion receipt soundness from collision resistance**: if `H` is
 `CollisionResistantForOn` under `setup` on a domain eventually containing all byte-aligned inputs,
-`H` and `toBytes` are polynomial-time with polynomially bounded encoded digests, `toBytes` is
-injective, and `DigestPairInjective (byteHash H d) toBytes` holds for all `d`, then SCITT MMR
-inclusion receipts satisfy `MMRInclusionSound`. -/
+`H` and `toBytes` are polynomial-time with polynomially bounded encoded digests, and
+`DigestPairInjective (byteHash H d) toBytes` holds for all `d`, then SCITT MMR inclusion receipts
+satisfy `MMRInclusionSound`. -/
 theorem mmrInclusionSound_of_collisionResistantForOn {Param D : Type} [DecidableEq D] [Inhabited D]
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
     {setup : ℕ → PMF Param} {H : Param → List Bool → D} {toBytes : D → List UInt8}
@@ -236,7 +235,6 @@ theorem mmrInclusionSound_of_collisionResistantForOn {Param D : Type} [Decidable
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
     (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
-    (hinj : Function.Injective toBytes)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support,
       ∀ xs : List UInt8, valid n d (encUInt8List xs) = true) :
@@ -246,7 +244,7 @@ theorem mmrInclusionSound_of_collisionResistantForOn {Param D : Type} [Decidable
     (fun _ hAdv => isPPTOn_mmrInclusionForgerToCollisionFinder hH hDlen htoBytes hAdv)
     fun adversary _ => hvalid.mono fun n hn =>
       succProbability_mmrInclusionForgeryGame_le_collisionGameFor
-        setup H toBytes valid hinj hpair adversary n hn
+        setup H toBytes valid hpair adversary n hn
 
 /-! ### SCITT MMR consistency receipt soundness game and reduction -/
 
@@ -320,7 +318,7 @@ def mmrConsistencyEquivocatorToCollisionFinder {Param D : Type} [DecidableEq D] 
     (adversary : MMRConsistencyEquivocator Param D) : CollisionFinderFor Param :=
   fun n d => do
     let out ← adversary n d
-    return unwrapByteCollision (extractMMRConsistencyCollision (byteHash H d) toBytes
+    return unwrapCollisionPair (extractMMRConsistencyCollision (byteHash H d) toBytes
       out.firstLeaves out.secondLeaves out.receipt)
 
 /-- **Zero-loss SCITT MMR consistency-soundness reduction**: for every security parameter `n` and
@@ -330,7 +328,6 @@ theorem succProbability_mmrConsistencyEquivocationGame_le_collisionGameFor
     {Param D : Type} [DecidableEq D] [Inhabited D]
     (setup : ℕ → PMF Param) (H : Param → List Bool → D) (toBytes : D → List UInt8)
     (valid : ℕ → Param → List Bool → Bool)
-    (hinj : Function.Injective toBytes)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (adversary : MMRConsistencyEquivocator Param D) (n : ℕ)
     (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encUInt8List xs) = true) :
@@ -345,8 +342,8 @@ theorem succProbability_mmrConsistencyEquivocationGame_le_collisionGameFor
   cases hwin : isMMRConsistencyEquivocation (byteHash H d) toBytes out
   · simp
   · obtain ⟨hne, hver⟩ := isMMRConsistencyEquivocation_eq_true_iff.mp hwin
-    have hcol := isCollisionFor_unwrapByteCollision (H := H) (valid := valid) (n := n) (d := d)
-      (hvalid d hd) (extractMMRConsistencyCollision_spec hinj (hpair d) hver hne)
+    have hcol := isCollisionFor_unwrapCollisionPair (H := H) (valid := valid) (n := n) (d := d)
+      (hvalid d hd) (extractMMRConsistencyCollision_spec (hpair d) hver hne)
     simp [hcol]
 
 /-- **PPT efficiency witness for `mmrConsistencyEquivocatorToCollisionFinder`**: uniform strict PPT
@@ -366,7 +363,7 @@ theorem isPPTOn_mmrConsistencyEquivocatorToCollisionFinder {Param D : Type}
       (fun p => adversary p.1 p.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => mmrConsistencyEquivocatorToCollisionFinder H toBytes adversary p.1 p.2) :=
-  hAdv.map_pair (computableInPolyTime_unwrapByteCollision.comp
+  hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
     (computableInPolyTime_extractMMRConsistencyCollision
       (encIn := encProd (encProd encUnary encParam) (encMMRConsistencyEquivocationOutput D encD))
       hH hDlen htoBytes (d := fun p => p.1.2) (L₁ := fun p => p.2.firstLeaves)
@@ -375,9 +372,9 @@ theorem isPPTOn_mmrConsistencyEquivocatorToCollisionFinder {Param D : Type}
 
 /-- **Asymptotic SCITT MMR consistency receipt soundness from collision resistance**: if `H` is
 `CollisionResistantForOn` under `setup` on a domain eventually containing all byte-aligned inputs,
-`H` and `toBytes` are polynomial-time with polynomially bounded encoded digests, `toBytes` is
-injective, and `DigestPairInjective (byteHash H d) toBytes` holds for all `d`, then SCITT MMR
-consistency receipts satisfy `MMRConsistencySound`. -/
+`H` and `toBytes` are polynomial-time with polynomially bounded encoded digests, and
+`DigestPairInjective (byteHash H d) toBytes` holds for all `d`, then SCITT MMR consistency
+receipts satisfy `MMRConsistencySound`. -/
 theorem mmrConsistencySound_of_collisionResistantForOn {Param D : Type}
     [DecidableEq D] [Inhabited D]
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
@@ -388,7 +385,6 @@ theorem mmrConsistencySound_of_collisionResistantForOn {Param D : Type}
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
     (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
-    (hinj : Function.Injective toBytes)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support,
       ∀ xs : List UInt8, valid n d (encUInt8List xs) = true) :
@@ -398,6 +394,6 @@ theorem mmrConsistencySound_of_collisionResistantForOn {Param D : Type}
     (fun _ hAdv => isPPTOn_mmrConsistencyEquivocatorToCollisionFinder hH hDlen htoBytes hAdv)
     fun adversary _ => hvalid.mono fun n hn =>
       succProbability_mmrConsistencyEquivocationGame_le_collisionGameFor
-        setup H toBytes valid hinj hpair adversary n hn
+        setup H toBytes valid hpair adversary n hn
 
 end Cslib.Crypto.Protocols.Transparency

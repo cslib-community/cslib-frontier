@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Protocols.Transparency.SCITT
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -102,12 +101,11 @@ theorem computableInPolyTime_mmrNodeInput {γ D : Type} {encIn : γ ↪ List Boo
     (hh : ComputableInPolyTime h encIn encUnary)
     (hl : ComputableInPolyTime l encIn encD)
     (hr : ComputableInPolyTime r encIn encD) :
-    ComputableInPolyTime (fun x => mmrNodeInput toBytes (h x) (l x) (r x)) encIn encUInt8List :=
-  ComputableInPolyTime.uint8List_cons' (.const (0x01 : UInt8))
-    (ComputableInPolyTime.uint8List_append'
-      (ComputableInPolyTime.uint8List_append' (computableInPolyTime_encNatBytes.comp hh)
-        (htoBytes.comp hl))
-      (htoBytes.comp hr))
+    ComputableInPolyTime (fun x => mmrNodeInput toBytes (h x) (l x) (r x)) encIn encUInt8List := by
+  have _ := computableInPolyTime_encNatBytes.comp hh
+  have _ := htoBytes.comp hl
+  have _ := htoBytes.comp hr
+  realize_ppt [mmrNodeInput]
 
 private theorem computableInPolyTime_mmrNodeHash {γ Param D : Type} {encIn : γ ↪ List Bool}
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
@@ -132,12 +130,11 @@ private theorem computableInPolyTime_mmrBagNodeInput {γ D : Type} {encIn : γ �
     (hpk : ComputableInPolyTime pk encIn encD)
     (hacc : ComputableInPolyTime acc encIn encD) :
     ComputableInPolyTime (fun x => mmrBagNodeInput toBytes (h x) (pk x) (acc x))
-      encIn encUInt8List :=
-  ComputableInPolyTime.uint8List_cons' (.const (0x02 : UInt8))
-    (ComputableInPolyTime.uint8List_append'
-      (ComputableInPolyTime.uint8List_append' (computableInPolyTime_encNatBytes.comp hh)
-        (htoBytes.comp hpk))
-      (htoBytes.comp hacc))
+      encIn encUInt8List := by
+  have _ := computableInPolyTime_encNatBytes.comp hh
+  have _ := htoBytes.comp hpk
+  have _ := htoBytes.comp hacc
+  realize_ppt [mmrBagNodeInput]
 
 private theorem computableInPolyTime_mmrBagTailInput {γ D : Type} {encIn : γ ↪ List Bool}
     {encD : D ↪ List Bool} {toBytes : D → List UInt8}
@@ -145,10 +142,10 @@ private theorem computableInPolyTime_mmrBagTailInput {γ D : Type} {encIn : γ �
     {h : γ → ℕ} {pk : γ → D}
     (hh : ComputableInPolyTime h encIn encUnary)
     (hpk : ComputableInPolyTime pk encIn encD) :
-    ComputableInPolyTime (fun x => mmrBagTailInput toBytes (h x) (pk x)) encIn encUInt8List :=
-  ComputableInPolyTime.uint8List_cons' (.const (0x03 : UInt8))
-    (ComputableInPolyTime.uint8List_append' (computableInPolyTime_encNatBytes.comp hh)
-      (htoBytes.comp hpk))
+    ComputableInPolyTime (fun x => mmrBagTailInput toBytes (h x) (pk x)) encIn encUInt8List := by
+  have _ := computableInPolyTime_encNatBytes.comp hh
+  have _ := htoBytes.comp hpk
+  realize_ppt [mmrBagTailInput]
 
 /-- Encoded bit-length bound for a `Sum.inl` optional byte collision under `encSum`. -/
 theorem length_encSum_opt_le {S : Type} (encS : S ↪ List Bool)
@@ -157,12 +154,9 @@ theorem length_encSum_opt_le {S : Type} (encS : S ↪ List Bool)
       | none => True
       | some (u, v) => (encUInt8List u).length ≤ U ∧ (encUInt8List v).length ≤ U) :
     (encSum encByteCollisionOption encS (Sum.inl opt)).length ≤ 3 * U + 4 := by
-  cases opt with
-  | none => simp [encSum_inl, encByteCollisionOption, encSilentOption_none]
-  | some uv =>
-    dsimp only at h
-    have ⟨h1, h2⟩ := h
-    enc_len
+  rw [encSum_inl, List.length_cons]
+  have := length_encByteCollisionOption_le h
+  omega
 
 /-! ### Capped power-of-two helper and peak-offset certificate -/
 
@@ -206,7 +200,7 @@ theorem computableInPolyTime_cappedTwoPow :
     (fun p _ k => k ≤ p.2) (fun p => Nat.min_le_right 1 p.2)
     (fun p _ k _ _ => by unfold cappedTwoPowStep; split_ifs <;> omega)
     (size := fun p => p.2) (by growth_poly)
-    (fun p _ k _ hk => by simp only [encUnary_apply, List.length_replicate]; omega)).1
+    (fun _ _ _ _ hk => by enc_len)).1
 
 /-- Capped leaf-offset sum for peak index `j` bounded per peak by `bound`. -/
 def cappedPeakOffset {D : Type} (peaks : List (MMRPeak D)) (j bound : ℕ) : ℕ :=
@@ -255,31 +249,25 @@ private theorem computableInPolyTime_cappedPeakOffset_pair {D : Type} {encD : D 
     ComputableInPolyTime
       (fun p : (List (MMRPeak D) × ℕ) × ℕ => cappedPeakOffset p.1.1 p.1.2 p.2)
       (encProd (encProd (encList (encMMRPeak D encD)) encUnary) encUnary) encUnary := by
+  let encI := encProd (encProd (encList (encMMRPeak D encD)) encUnary) encUnary
   have hstep : ComputableInPolyTime
       (fun q : ℕ × (ℕ × List ℕ) => cappedSumStep q.1 q.2)
       (encProd encUnary (encProd encUnary (encList encUnary)))
       (encProd encUnary (encList encUnary)) := by
-    have hc : ComputableInPolyTime
-        (fun q : ℕ × (ℕ × List ℕ) => cappedTwoPow (q.2.2.headD 0) q.1)
-        (encProd encUnary (encProd encUnary (encList encUnary))) encUnary :=
-      computableInPolyTime_cappedTwoPow.comp
-        (encIn := encProd encUnary (encProd encUnary (encList encUnary)))
-        (g := fun q : ℕ × (ℕ × List ℕ) => (q.2.2.headD 0, q.1)) (by realize_ppt)
-    have _ := hc
+    have _ := computableInPolyTime_cappedTwoPow.comp
+      (encIn := encProd encUnary (encProd encUnary (encList encUnary)))
+      (g := fun q : ℕ × (ℕ × List ℕ) => (q.2.2.headD 0, q.1)) (by realize_ppt)
     realize_ppt [cappedSumStep]
   have hhs : ComputableInPolyTime
       (fun p : (List (MMRPeak D) × ℕ) × ℕ => (p.1.1.take p.1.2).map MMRPeak.height)
-      (encProd (encProd (encList (encMMRPeak D encD)) encUnary) encUnary) (encList encUnary) := by
-    have hmh : ComputableInPolyTime MMRPeak.height (encMMRPeak D encD) encUnary := by realize_ppt
-    have _ := hmh
+      encI (encList encUnary) := by
+    have _ : ComputableInPolyTime MMRPeak.height (encMMRPeak D encD) encUnary := by realize_ppt
     realize_ppt
   have hiter := (ComputableInPolyTime.iterateWith_spec
-    (encIn := encProd (encProd (encList (encMMRPeak D encD)) encUnary) encUnary)
-    (encPar := encUnary) (encState := encProd encUnary (encList encUnary))
+    (encIn := encI) (encPar := encUnary) (encState := encProd encUnary (encList encUnary))
     (par := fun p => p.2) (count := fun p => p.1.1.length)
-    (init := fun p => (0, (p.1.1.take p.1.2).map MMRPeak.height))
-    (step := cappedSumStep)
-    (by realize_ppt) (by realize_ppt) (by have _ := hhs; realize_ppt) hstep
+    (init := fun p => (0, (p.1.1.take p.1.2).map MMRPeak.height)) (step := cappedSumStep)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) hstep
     (fun p _ st =>
       st.1 + st.2.length * p.2 ≤ p.1.1.length * p.2 ∧
       (encList encUnary st.2).length ≤
@@ -295,25 +283,20 @@ private theorem computableInPolyTime_cappedPeakOffset_pair {D : Type} {encD : D 
         | cons h tl =>
           have hsub : List.Sublist tl st.2 := by rw [h2]; exact List.sublist_cons_self h tl
           have hcl := cappedTwoPow_le h p.2
-          refine ⟨?_, (length_encList_sublist encUnary hsub).trans hinv.2⟩
           simp only [List.headD_cons, List.tail_cons]
+          refine ⟨?_, (length_encList_sublist encUnary hsub).trans hinv.2⟩
           have hlen_st : st.2.length = tl.length + 1 := by simp [h2]
           rw [hlen_st, Nat.add_mul, Nat.one_mul] at hinv
           omega)
     (size := fun p => 2 * (p.1.1.length * p.2) + 1 +
       (encList encUnary ((p.1.1.take p.1.2).map MMRPeak.height)).length)
-    (by
-      have hhl := hhs.polyBounded_length
-      growth_poly [hhl])
-    (fun p _ st _ hinv => by
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      omega)).1
+    (by growth_poly [hhs.polyBounded_length])
+    (fun _ _ _ _ hinv => by enc_len)).1
   exact ((ComputableInPolyTime.fst encUnary (encList encUnary)).comp hiter).of_enc_eq fun p => by
     apply congrArg encUnary
-    dsimp only [Function.comp_apply]
     have hlen : ((p.1.1.take p.1.2).map MMRPeak.height).length ≤ p.1.1.length := by
-      simp only [List.length_map, List.length_take]
-      exact Nat.min_le_right _ _
+      simp only [List.length_map, List.length_take]; exact Nat.min_le_right _ _
+    dsimp only [Function.comp_apply]
     rw [cappedSumStep_iter_eq p.2 p.1.1.length 0 _ hlen]
     simp only [cappedPeakOffset, List.foldl_map]
 
@@ -487,30 +470,24 @@ private theorem mmrMergeStep_inv {Param D : Type} {encParam : Param ↪ List Boo
   obtain ⟨hlen, hnd, hch, hcd, hall⟩ := hinv
   unfold mmrMergeStep
   by_cases hd : st.done = true
-  · rw [ite_eq_left hd]
-    exact ⟨hlen, hnd, by omega, hcd, hall⟩
+  · rw [ite_eq_left hd]; exact ⟨hlen, hnd, by omega, hcd, hall⟩
   · rw [ite_eq_right hd]
     have hst_le : st.stack.length ≤ p.2.1.length := hnd (Bool.eq_false_iff.mpr hd)
     by_cases hemp : st.stack.isEmpty = true
-    · rw [ite_eq_left hemp]
-      dsimp only
-      refine ⟨by simp, by simp, by omega, hcd, fun q hq => ?_⟩
-      simp only [List.mem_singleton] at hq
-      subst hq
-      exact ⟨by omega, hcd⟩
-    · rw [ite_eq_right hemp]
-      dsimp only
+    · rw [ite_eq_left hemp]; dsimp only
+      exact ⟨by simp, by simp, by omega, hcd, fun q hq => by
+        rw [List.mem_singleton.mp hq]; exact ⟨by omega, hcd⟩⟩
+    · rw [ite_eq_right hemp]; dsimp only
       by_cases heq : (st.stack.headD st.cur).height = st.cur.height
       · rw [ite_eq_left heq]
         cases hst : st.stack with
         | nil => simp [hst] at hemp
         | cons top rest =>
-          simp only [List.tail_cons]
           have hrl : rest.length ≤ p.2.1.length := by simp [hst] at hst_le; omega
-          refine ⟨by omega, fun _ => hrl, by omega, (hpoly p.1 _).trans (le_max_left _ _),
+          exact ⟨by simp; omega, fun _ => hrl, by simp; omega,
+            (hpoly p.1 _).trans (le_max_left _ _),
             fun q hq => hall q (by rw [hst]; exact List.mem_cons_of_mem _ hq)⟩
-      · rw [ite_eq_right heq]
-        dsimp only
+      · rw [ite_eq_right heq]; dsimp only
         refine ⟨by simp; omega, by simp, by omega, hcd, fun q hq => ?_⟩
         rcases List.mem_cons.mp hq with rfl | hq'
         · exact ⟨by omega, hcd⟩
@@ -529,69 +506,54 @@ private theorem computableInPolyTime_mmrMerge_pair {Param D : Type}
       (encProd encParam (encProd (encList (encMMRPeak D encD)) (encMMRPeak D encD)))
       (encList (encMMRPeak D encD)) := by
   obtain ⟨poly, hpoly⟩ := hDlen
+  let encI := encProd encParam (encProd (encList (encMMRPeak D encD)) (encMMRPeak D encD))
   let B := fun p : Param × List (MMRPeak D) × MMRPeak D =>
     max (poly.eval (encParam p.1).length)
       ((encList (encMMRPeak D encD) p.2.1).length + (encMMRPeak D encD p.2.2).length)
   let Hmax := fun p : Param × List (MMRPeak D) × MMRPeak D =>
     (encList (encMMRPeak D encD) p.2.1).length + p.2.2.height + p.2.1.length + 1
   have hiter := (ComputableInPolyTime.iterateWith_spec
-    (encIn := encProd encParam (encProd (encList (encMMRPeak D encD)) (encMMRPeak D encD)))
-    (encPar := encParam) (encState := encMMRMergeState D encD)
+    (encIn := encI) (encPar := encParam) (encState := encMMRMergeState D encD)
     (par := fun p => p.1) (count := fun p => p.2.1.length + 1)
     (init := fun p => ⟨false, p.2.2, p.2.1⟩)
     (step := fun d st => mmrMergeStep (byteHash H d) toBytes st)
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (computableInPolyTime_mmrMergeStep hH htoBytes)
     (fun p i st =>
-      st.stack.length ≤ p.2.1.length + 1 ∧
-      (st.done = false → st.stack.length ≤ p.2.1.length) ∧
-      st.cur.height ≤ p.2.2.height + i ∧
-      (encD st.cur.digest).length ≤ B p ∧
+      st.stack.length ≤ p.2.1.length + 1 ∧ (st.done = false → st.stack.length ≤ p.2.1.length) ∧
+      st.cur.height ≤ p.2.2.height + i ∧ (encD st.cur.digest).length ≤ B p ∧
       (∀ q ∈ st.stack, q.height ≤ Hmax p ∧ (encD q.digest).length ≤ B p))
     (fun p => by
-      have hpD : (encD p.2.2.digest).length ≤ B p := by
-        have h1 : (encD p.2.2.digest).length ≤ (encMMRPeak D encD p.2.2).length := by
-          simp only [encMMRPeak_apply, length_encProd]; omega
-        exact h1.trans ((Nat.le_add_left _ _).trans (le_max_right _ _))
+      have hpD : (encD p.2.2.digest).length ≤ B p :=
+        (by enc_len [encMMRPeak_apply] :
+          (encD p.2.2.digest).length ≤ (encMMRPeak D encD p.2.2).length).trans
+          ((Nat.le_add_left _ _).trans (le_max_right _ _))
       refine ⟨Nat.le_succ _, fun _ => le_rfl, le_rfl, hpD, fun q hq => ?_⟩
       have hle := SizedListEncoding.length_elem_le (encA := encMMRPeak D encD)
         (encL := encList (encMMRPeak D encD)) p.2.1 q hq
-      simp only [encMMRPeak_apply, length_encProd, encUnary_apply, List.length_replicate] at hle
+      have hqh : q.height ≤ (encMMRPeak D encD q).length := by enc_len [encMMRPeak_apply]
+      have hqd : (encD q.digest).length ≤ (encMMRPeak D encD q).length := by
+        enc_len [encMMRPeak_apply]
       exact ⟨by dsimp only [Hmax]; omega,
-        (by omega : (encD q.digest).length ≤ (encList (encMMRPeak D encD) p.2.1).length).trans
-          ((Nat.le_add_right _ _).trans (le_max_right _ _))⟩)
+        (hqd.trans hle).trans ((Nat.le_add_right _ _).trans (le_max_right _ _))⟩)
     (fun p i st hi hinv => mmrMergeStep_inv hpoly p i st hi hinv)
     (size := fun p => 2 * (p.2.1.length + 1) * (2 * (2 * Hmax p + 1 + B p) + 1) +
       4 * Hmax p + 2 * B p + 10)
     (by
       have hpolyB := PolyBounded.of_polynomiallyBounded_comp
         (Cslib.PolynomiallyBounded.polynomial_eval poly)
-        (by growth_poly : PolyBounded
-          (fun p : Param × List (MMRPeak D) × MMRPeak D =>
-            (encProd encParam (encProd (encList (encMMRPeak D encD)) (encMMRPeak D encD)) p).length)
-          (fun p => (encParam p.1).length))
-      have hB : PolyBounded
-          (fun p : Param × List (MMRPeak D) × MMRPeak D =>
-            (encProd encParam (encProd (encList (encMMRPeak D encD)) (encMMRPeak D encD)) p).length)
-          B := by dsimp only [B]; growth_poly [hpolyB]
-      have hH : PolyBounded
-          (fun p : Param × List (MMRPeak D) × MMRPeak D =>
-            (encProd encParam (encProd (encList (encMMRPeak D encD)) (encMMRPeak D encD)) p).length)
-          Hmax := by dsimp only [Hmax]; growth_poly
+        (by growth_poly : PolyBounded (fun p => (encI p).length) (fun p => (encParam p.1).length))
+      have hB : PolyBounded (fun p => (encI p).length) B := by dsimp only [B]; growth_poly [hpolyB]
+      have hH : PolyBounded (fun p => (encI p).length) Hmax := by dsimp only [Hmax]; growth_poly
       growth_poly [hB, hH])
     (fun p i st hi hinv => by
       obtain ⟨hlen, _, hch, hcd, hall⟩ := hinv
       have hstack := length_encList_le_mul (encMMRPeak D encD) (b := 2 * Hmax p + 1 + B p) hlen
-        (fun q hq => by
-          obtain ⟨hh, hd⟩ := hall q hq
-          simp only [encMMRPeak_apply, length_encProd, encUnary_apply, List.length_replicate]
-          omega)
+        (fun q hq => by obtain ⟨hh, hd⟩ := hall q hq; enc_len [encMMRPeak_apply])
       have hcur_le : st.cur.height ≤ Hmax p := by dsimp only [Hmax]; omega
       have hmul : 2 * (p.2.1.length + 1) * (2 * (2 * Hmax p + 1 + B p) + 1) =
           2 * ((p.2.1.length + 1) * (2 * (2 * Hmax p + 1 + B p) + 1)) := Nat.mul_assoc ..
-      simp only [encMMRMergeState_apply, length_encProd, encBool_apply, List.length_singleton,
-        encMMRPeak_apply, encUnary_apply, List.length_replicate]
-      omega)).1
+      enc_len [encMMRMergeState_apply, encMMRPeak_apply])).1
   exact ((encMMRMergeState_stack_polyTime D encD .id').comp hiter).of_enc_eq fun p =>
     congrArg (encList (encMMRPeak D encD))
       (mmrMergeStep_iter_eq (byteHash H p.1) toBytes (p.2.1.length + 1) p.2.1 p.2.2 le_rfl).symm
@@ -612,116 +574,89 @@ theorem computableInPolyTime_mmrPeaks {γ Param D : Type} {encIn : γ ↪ List B
     ComputableInPolyTime (fun x => mmrPeaks (byteHash H (d x)) toBytes (leaves x))
       encIn (encList (encMMRPeak D encD)) := by
   obtain ⟨poly, hpoly⟩ := hDlen
-  have hmerge := computableInPolyTime_mmrMerge_pair hH ⟨poly, hpoly⟩ htoBytes
+  let encP := encProd encParam (encList encUInt8List)
+  let encSt := encProd encUnary (encList (encMMRPeak D encD))
   have hstep : ComputableInPolyTime
       (fun q : (Param × List (List UInt8)) × (ℕ × List (MMRPeak D)) =>
         (q.2.1 + 1, mmrMerge (byteHash H q.1.1) toBytes q.2.2
           ⟨0, leafHash (byteHash H q.1.1) (q.1.2.getD q.2.1 [])⟩))
-      (encProd (encProd encParam (encList encUInt8List))
-        (encProd encUnary (encList (encMMRPeak D encD))))
-      (encProd encUnary (encList (encMMRPeak D encD))) := by
-    have hleaf : ComputableInPolyTime
-        (fun q : (Param × List (List UInt8)) × (ℕ × List (MMRPeak D)) =>
-          leafHash (byteHash H q.1.1) (q.1.2.getD q.2.1 []))
-        (encProd (encProd encParam (encList encUInt8List))
-          (encProd encUnary (encList (encMMRPeak D encD)))) encD :=
-      computableInPolyTime_byteHash hH (by realize_ppt)
-        (computableInPolyTime_leafHashInput (by realize_ppt))
-    have hpk := encMMRPeak_mk_polyTime D encD (.const 0) hleaf
-    have hm := hmerge.comp
+      (encProd encP encSt) encSt := by
+    have hleaf := computableInPolyTime_byteHash hH (encIn := encProd encP encSt)
+      (d := fun q => q.1.1) (by realize_ppt)
+      (computableInPolyTime_leafHashInput (encIn := encProd encP encSt)
+        (f := fun q => q.1.2.getD q.2.1 []) (by realize_ppt))
+    have _ := encMMRPeak_mk_polyTime D encD (.const 0) hleaf
+    have _ := (computableInPolyTime_mmrMerge_pair hH ⟨poly, hpoly⟩ htoBytes).comp
+      (encIn := encProd encP encSt)
       (g := fun q : (Param × List (List UInt8)) × (ℕ × List (MMRPeak D)) =>
-        (q.1.1, q.2.2, ⟨0, leafHash (byteHash H q.1.1) (q.1.2.getD q.2.1 [])⟩))
-      (by have _ := hpk; realize_ppt)
-    have _ := hm
+        (q.1.1, q.2.2, ⟨0, leafHash (byteHash H q.1.1) (q.1.2.getD q.2.1 [])⟩)) (by realize_ppt)
     realize_ppt
   have hiter := (ComputableInPolyTime.iterateWith_spec
-    (encIn := encProd encParam (encList encUInt8List))
-    (encPar := encProd encParam (encList encUInt8List))
-    (encState := encProd encUnary (encList (encMMRPeak D encD)))
+    (encIn := encP) (encPar := encP) (encState := encSt)
     (par := id) (count := fun p => p.2.length) (init := fun _ => (0, []))
-    (step := fun p st =>
-      (st.1 + 1, mmrMerge (byteHash H p.1) toBytes st.2
-        ⟨0, leafHash (byteHash H p.1) (p.2.getD st.1 [])⟩))
+    (step := fun p st => (st.1 + 1, mmrMerge (byteHash H p.1) toBytes st.2
+      ⟨0, leafHash (byteHash H p.1) (p.2.getD st.1 [])⟩))
     .id' (by realize_ppt) (.const (0, [])) hstep
     (fun p i st => st.1 = i ∧ mmrPeakSize st.2 = i ∧
       ∀ q ∈ st.2, (encD q.digest).length ≤ poly.eval (encParam p.1).length)
     (fun _ => ⟨rfl, rfl, by simp⟩)
-    (fun p i st _ hinv => ⟨by omega,
-      by rw [mmrPeakSize_mmrMerge, hinv.2.1]; simp,
+    (fun p _ st _ hinv => ⟨by omega, by rw [mmrPeakSize_mmrMerge, hinv.2.1]; simp,
       mem_mmrMerge_digest_bound (fun w => hpoly p.1 _) st.2 _ hinv.2.2 (hpoly p.1 _)⟩)
     (size := fun p => 2 * p.2.length + 1 +
       p.2.length * (2 * (2 * p.2.length + 1 + poly.eval (encParam p.1).length) + 1))
     (by
       have hpolyB := PolyBounded.of_polynomiallyBounded_comp
         (Cslib.PolynomiallyBounded.polynomial_eval poly)
-        (by growth_poly : PolyBounded
-          (fun p : Param × List (List UInt8) =>
-            (encProd encParam (encList encUInt8List) p).length)
-          (fun p => (encParam p.1).length))
+        (by growth_poly : PolyBounded (fun p => (encP p).length) (fun p => (encParam p.1).length))
       growth_poly [hpolyB])
-    (fun p i st hi hinv => by
+    (fun p _ st hi hinv => by
       have hlen : st.2.length ≤ p.2.length := (length_le_mmrPeakSize st.2).trans (by omega)
       have hlist := length_encList_le_mul (encMMRPeak D encD)
         (b := 2 * p.2.length + 1 + poly.eval (encParam p.1).length) hlen (fun q hq => by
-          have hqh := (height_le_mmrPeakSize hq).trans (by omega : mmrPeakSize st.2 ≤ p.2.length)
-          have hqd := hinv.2.2 q hq
-          simp only [encMMRPeak_apply, length_encProd, encUnary_apply, List.length_replicate]
-          omega)
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      omega)).1
+          have := (height_le_mmrPeakSize hq).trans (by omega : mmrPeakSize st.2 ≤ p.2.length)
+          have := hinv.2.2 q hq
+          enc_len [encMMRPeak_apply])
+      enc_len [encSt])).1
   have hrev_eq : ∀ (d0 : Param) (L : List (List UInt8)) (k : ℕ), k ≤ L.length →
       ((fun st : ℕ × List (MMRPeak D) =>
         (st.1 + 1, mmrMerge (byteHash H d0) toBytes st.2
-          ⟨0, leafHash (byteHash H d0) (L.getD st.1 [])⟩))^[k] (0, [])).2 =
-      mmrPeaksRev (byteHash H d0) toBytes (L.take k) := by
+          ⟨0, leafHash (byteHash H d0) (L.getD st.1 [])⟩))^[k] (0, [])) =
+      (k, mmrPeaksRev (byteHash H d0) toBytes (L.take k)) := by
     intro d0 L k
     induction k with
-    | zero => intro _; simp [mmrPeaksRev]
+    | zero => intro _; rfl
     | succ k ih =>
       intro hk
-      rw [Function.iterate_succ_apply']
-      have hfst : ((fun st : ℕ × List (MMRPeak D) =>
-          (st.1 + 1, mmrMerge (byteHash H d0) toBytes st.2
-            ⟨0, leafHash (byteHash H d0) (L.getD st.1 [])⟩))^[k] (0, [])).1 = k := by
-        clear ih hk
-        induction k with
-        | zero => rfl
-        | succ m ihm => rw [Function.iterate_succ_apply']; dsimp only; omega
-      dsimp only
-      rw [hfst, ih (by omega), List.take_succ_eq_append_getElem (by omega : k < L.length),
+      rw [Function.iterate_succ_apply', ih (by omega),
+        List.take_succ_eq_append_getElem (by omega : k < L.length),
         List.getD_eq_getElem L [] (by omega : k < L.length)]
       simp only [mmrPeaksRev, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  have hrev : ComputableInPolyTime (List.reverse (α := MMRPeak D))
-      (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD)) := by realize_ppt
   have hpeaksPair : ComputableInPolyTime
       (fun p : Param × List (List UInt8) => mmrPeaks (byteHash H p.1) toBytes p.2)
-      (encProd encParam (encList encUInt8List)) (encList (encMMRPeak D encD)) :=
-    (hrev.comp ((ComputableInPolyTime.snd encUnary (encList (encMMRPeak D encD))).comp
-      hiter)).of_enc_eq fun p => by
-      apply congrArg (encList (encMMRPeak D encD))
-      dsimp only [Function.comp_apply, id_eq]
-      rw [hrev_eq p.1 p.2 p.2.length le_rfl, List.take_length]
-      rfl
+      encP (encList (encMMRPeak D encD)) :=
+    ((by realize_ppt : ComputableInPolyTime (List.reverse (α := MMRPeak D)) _ _).comp
+      ((ComputableInPolyTime.snd encUnary (encList (encMMRPeak D encD))).comp hiter)).of_enc_eq
+      fun p => congrArg (encList (encMMRPeak D encD)) (by
+        dsimp only [Function.comp_apply, id_eq]
+        rw [hrev_eq p.1 p.2 p.2.length le_rfl, List.take_length]; rfl)
   exact hpeaksPair.comp (hd.prod hleaves)
 
 /-! ### Polynomial-time certificates for `mmrBagPeaks` and `extractMMRBagCollision` -/
 
 private def mmrBagFoldStep {D : Type} (H : List UInt8 → D) (toBytes : D → List UInt8)
     (acc : Option D) (p : MMRPeak D) : Option D :=
-  match acc with
-  | none => some (mmrBagTailHash H toBytes p.height p.digest)
-  | some d => some (mmrBagNodeHash H toBytes p.height p.digest d)
+  if acc.isNone then some (mmrBagTailHash H toBytes p.height p.digest)
+  else some (mmrBagNodeHash H toBytes p.height p.digest (acc.getD (H [])))
 
 private theorem mmrBagPeaks_eq_foldl {D : Type} (H : List UInt8 → D) (toBytes : D → List UInt8)
     (peaks : List (MMRPeak D)) :
     mmrBagPeaks H toBytes peaks =
       (peaks.reverse.foldl (mmrBagFoldStep H toBytes) none).getD (H []) := by
   have hcons : ∀ (rest : List (MMRPeak D)), rest ≠ [] →
-      rest.reverse.foldl (mmrBagFoldStep H toBytes) none =
-        some (mmrBagPeaks H toBytes rest) := by
+      rest.reverse.foldl (mmrBagFoldStep H toBytes) none = some (mmrBagPeaks H toBytes rest) := by
     intro rest
     induction rest with
-    | nil => intro h; exact absurd rfl h
+    | nil => exact fun h => absurd rfl h
     | cons a tl ih =>
       intro _
       cases tl with
@@ -732,9 +667,7 @@ private theorem mmrBagPeaks_eq_foldl {D : Type} (H : List UInt8 → D) (toBytes 
         rfl
   cases peaks with
   | nil => rfl
-  | cons a tl =>
-    rw [hcons (a :: tl) (List.cons_ne_nil a tl)]
-    rfl
+  | cons a tl => rw [hcons (a :: tl) (List.cons_ne_nil a tl)]; rfl
 
 private theorem computableInPolyTime_mmrBagPeaks_pair {Param D : Type}
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
@@ -747,45 +680,25 @@ private theorem computableInPolyTime_mmrBagPeaks_pair {Param D : Type}
       (fun p : Param × List (MMRPeak D) => mmrBagPeaks (byteHash H p.1) toBytes p.2)
       (encProd encParam (encList (encMMRPeak D encD))) encD := by
   obtain ⟨poly, hpoly⟩ := hDlen
+  let encI := encProd encParam (encList (encMMRPeak D encD))
+  let encStep := encProd (encProd encParam (encSilentOption encD)) (encMMRPeak D encD)
   have hstep : ComputableInPolyTime
       (fun q : (Param × Option D) × MMRPeak D =>
         mmrBagFoldStep (byteHash H q.1.1) toBytes q.1.2 q.2)
-      (encProd (encProd encParam (encSilentOption encD)) (encMMRPeak D encD))
-      (encSilentOption encD) := by
-    have hnil : ComputableInPolyTime (fun q : (Param × Option D) × MMRPeak D => byteHash H q.1.1 [])
-        (encProd (encProd encParam (encSilentOption encD)) (encMMRPeak D encD)) encD :=
-      computableInPolyTime_byteHash hH (by realize_ppt) (.const [])
-    have htail := computableInPolyTime_byteHash hH
-      (encIn := encProd (encProd encParam (encSilentOption encD)) (encMMRPeak D encD))
-      (d := fun q => q.1.1) (by realize_ppt)
-      (computableInPolyTime_mmrBagTailInput htoBytes
-        (encIn := encProd (encProd encParam (encSilentOption encD)) (encMMRPeak D encD))
+      encStep (encSilentOption encD) := by
+    have _ := computableInPolyTime_byteHash hH (encIn := encStep) (d := fun q => q.1.1)
+      (by realize_ppt) (.const [])
+    have _ := computableInPolyTime_byteHash hH (encIn := encStep) (d := fun q => q.1.1)
+      (by realize_ppt) (computableInPolyTime_mmrBagTailInput htoBytes (encIn := encStep)
         (h := fun q => q.2.height) (pk := fun q => q.2.digest) (by realize_ppt) (by realize_ppt))
-    have hget : ComputableInPolyTime
-        (fun q : (Param × Option D) × MMRPeak D => q.1.2.getD (byteHash H q.1.1 []))
-        (encProd (encProd encParam (encSilentOption encD)) (encMMRPeak D encD)) encD := by
-      have _ := hnil; realize_ppt
-    have hnode := computableInPolyTime_byteHash hH
-      (encIn := encProd (encProd encParam (encSilentOption encD)) (encMMRPeak D encD))
-      (d := fun q => q.1.1) (by realize_ppt)
-      (computableInPolyTime_mmrBagNodeInput htoBytes
-        (encIn := encProd (encProd encParam (encSilentOption encD)) (encMMRPeak D encD))
-        (h := fun q => q.2.height) (pk := fun q => q.2.digest) (by realize_ppt) (by realize_ppt)
-        hget)
-    have hbr : ComputableInPolyTime
-        (fun q : (Param × Option D) × MMRPeak D =>
-          if q.1.2.isNone then
-            some (mmrBagTailHash (byteHash H q.1.1) toBytes q.2.height q.2.digest)
-          else
-            some (mmrBagNodeHash (byteHash H q.1.1) toBytes q.2.height q.2.digest
-              (q.1.2.getD (byteHash H q.1.1 []))))
-        (encProd (encProd encParam (encSilentOption encD)) (encMMRPeak D encD))
-        (encSilentOption encD) := by
-      have _ := htail; have _ := hnode; realize_ppt [mmrBagTailHash, mmrBagNodeHash]
-    exact hbr.of_enc_eq fun q => by cases q.1.2 <;> rfl
+    have _ := computableInPolyTime_byteHash hH (encIn := encStep) (d := fun q => q.1.1)
+      (by realize_ppt) (computableInPolyTime_mmrBagNodeInput htoBytes (encIn := encStep)
+        (h := fun q => q.2.height) (pk := fun q => q.2.digest)
+        (acc := fun q => q.1.2.getD (byteHash H q.1.1 []))
+        (by realize_ppt) (by realize_ppt) (by realize_ppt))
+    realize_ppt [mmrBagFoldStep, mmrBagTailHash, mmrBagNodeHash]
   have hfold := ComputableInPolyTime.foldlWith_inv
-    (encIn := encProd encParam (encList (encMMRPeak D encD)))
-    (encA := encMMRPeak D encD) (encL := encList (encMMRPeak D encD))
+    (encIn := encI) (encA := encMMRPeak D encD) (encL := encList (encMMRPeak D encD))
     (encP := encParam) (encB := encSilentOption encD)
     (par := fun p => p.1) (list := fun p => p.2.reverse) (init := fun _ => none)
     (step := fun d acc pk => mmrBagFoldStep (byteHash H d) toBytes acc pk)
@@ -794,31 +707,23 @@ private theorem computableInPolyTime_mmrBagPeaks_pair {Param D : Type}
       | none => True
       | some d => (encD d).length ≤ poly.eval (encParam p.1).length)
     (fun _ => trivial)
-    (fun p acc _ _ _ => by cases acc <;> exact hpoly p.1 _)
+    (fun p acc _ _ _ => by unfold mmrBagFoldStep; split_ifs <;> exact hpoly p.1 _)
     (size := fun p => poly.eval (encParam p.1).length + 1)
     (by
       have hpolyB := PolyBounded.of_polynomiallyBounded_comp
         (Cslib.PolynomiallyBounded.polynomial_eval poly)
-        (by growth_poly : PolyBounded
-          (fun p : Param × List (MMRPeak D) =>
-            (encProd encParam (encList (encMMRPeak D encD)) p).length)
-          (fun p => (encParam p.1).length))
+        (by growth_poly : PolyBounded (fun p => (encI p).length) (fun p => (encParam p.1).length))
       growth_poly [hpolyB])
-    (fun p acc hinv => by
+    (fun _ acc hinv => by
       cases acc with
       | none => simp [encSilentOption_none]
-      | some d =>
-        simp only [encSilentOption_some, List.length_cons]
-        dsimp only at hinv
-        omega)
-  have hnil0 : ComputableInPolyTime (fun p : Param × List (MMRPeak D) => byteHash H p.1 [])
-      (encProd encParam (encList (encMMRPeak D encD))) encD :=
-    computableInPolyTime_byteHash hH (by realize_ppt) (.const [])
+      | some d => dsimp only at hinv; enc_len)
+  have _ := computableInPolyTime_byteHash hH (encIn := encI) (d := fun p => p.1)
+    (by realize_ppt) (.const [])
   have hres : ComputableInPolyTime
       (fun p : Param × List (MMRPeak D) =>
         (p.2.reverse.foldl (mmrBagFoldStep (byteHash H p.1) toBytes) none).getD (byteHash H p.1 []))
-      (encProd encParam (encList (encMMRPeak D encD))) encD := by
-    have _ := hfold; have _ := hnil0; realize_ppt
+      encI encD := by realize_ppt
   exact hres.of_enc_eq fun p => congrArg encD (mmrBagPeaks_eq_foldl (byteHash H p.1) toBytes p.2)
 
 private theorem computableInPolyTime_mmrBagInput_pair {Param D : Type}
@@ -831,28 +736,22 @@ private theorem computableInPolyTime_mmrBagInput_pair {Param D : Type}
     ComputableInPolyTime
       (fun p : Param × List (MMRPeak D) => mmrBagInput (byteHash H p.1) toBytes p.2)
       (encProd encParam (encList (encMMRPeak D encD))) encUInt8List := by
-  have hbag := computableInPolyTime_mmrBagPeaks_pair hH hDlen htoBytes
-  have hdef : ComputableInPolyTime
-      (fun p : Param × List (MMRPeak D) =>
-        ({ height := 0, digest := byteHash H p.1 [] } : MMRPeak D))
-      (encProd encParam (encList (encMMRPeak D encD))) (encMMRPeak D encD) :=
-    encMMRPeak_mk_polyTime D encD (.const 0)
-      (computableInPolyTime_byteHash hH (by realize_ppt) (.const []))
-  have hhd : ComputableInPolyTime
-      (fun p : Param × List (MMRPeak D) => p.2.headD ⟨0, byteHash H p.1 []⟩)
-      (encProd encParam (encList (encMMRPeak D encD))) (encMMRPeak D encD) :=
-    ComputableInPolyTime.listHeadDWithInput (by realize_ppt) hdef
-  have htailBag : ComputableInPolyTime
-      (fun p : Param × List (MMRPeak D) => mmrBagPeaks (byteHash H p.1) toBytes p.2.tail)
-      (encProd encParam (encList (encMMRPeak D encD))) encD :=
-    hbag.comp (encIn := encProd encParam (encList (encMMRPeak D encD)))
-      (g := fun p : Param × List (MMRPeak D) => (p.1, p.2.tail)) (by realize_ppt)
-  have hhdH := (encMMRPeak_height_polyTime D encD .id').comp hhd
-  have hhdD := (encMMRPeak_digest_polyTime D encD .id').comp hhd
-  have hnode := computableInPolyTime_mmrBagNodeInput htoBytes
-    (encIn := encProd encParam (encList (encMMRPeak D encD))) hhdH hhdD htailBag
-  have hsing := computableInPolyTime_mmrBagTailInput htoBytes
-    (encIn := encProd encParam (encList (encMMRPeak D encD))) hhdH hhdD
+  let encI := encProd encParam (encList (encMMRPeak D encD))
+  have hdef := encMMRPeak_mk_polyTime D encD (.const 0)
+    (computableInPolyTime_byteHash hH (encIn := encI) (d := fun p => p.1)
+      (by realize_ppt) (.const []))
+  have hhd := ComputableInPolyTime.listHeadDWithInput (encIn := encI)
+    (list := fun p : Param × List (MMRPeak D) => p.2) (by realize_ppt) hdef
+  have htailBag := (computableInPolyTime_mmrBagPeaks_pair hH hDlen htoBytes).comp
+    (encIn := encI) (g := fun p : Param × List (MMRPeak D) => (p.1, p.2.tail)) (by realize_ppt)
+  have hhdH : ComputableInPolyTime
+      (fun p : Param × List (MMRPeak D) => (p.2.headD ⟨0, byteHash H p.1 []⟩).height) encI
+      encUnary := (encMMRPeak_height_polyTime D encD .id').comp hhd
+  have hhdD : ComputableInPolyTime
+      (fun p : Param × List (MMRPeak D) => (p.2.headD ⟨0, byteHash H p.1 []⟩).digest) encI
+      encD := (encMMRPeak_digest_polyTime D encD .id').comp hhd
+  have _ := computableInPolyTime_mmrBagNodeInput htoBytes (encIn := encI) hhdH hhdD htailBag
+  have _ := computableInPolyTime_mmrBagTailInput htoBytes (encIn := encI) hhdH hhdD
   have hbr : ComputableInPolyTime
       (fun p : Param × List (MMRPeak D) =>
         if p.2.isEmpty then []
@@ -862,14 +761,8 @@ private theorem computableInPolyTime_mmrBagInput_pair {Param D : Type}
         else
           mmrBagNodeInput toBytes (p.2.headD ⟨0, byteHash H p.1 []⟩).height
             (p.2.headD ⟨0, byteHash H p.1 []⟩).digest
-            (mmrBagPeaks (byteHash H p.1) toBytes p.2.tail))
-      (encProd encParam (encList (encMMRPeak D encD))) encUInt8List := by
-    have _ := hsing; have _ := hnode; realize_ppt
-  exact hbr.of_enc_eq fun p => by
-    rcases p with ⟨d, l⟩
-    cases l with
-    | nil => rfl
-    | cons a tl => cases tl <;> rfl
+            (mmrBagPeaks (byteHash H p.1) toBytes p.2.tail)) encI encUInt8List := by realize_ppt
+  exact hbr.of_enc_eq fun ⟨_, l⟩ => by cases l with | nil => rfl | cons _ tl => cases tl <;> rfl
 
 private def bagColStep {D : Type} [DecidableEq D] (H : List UInt8 → D) (toBytes : D → List UInt8)
     (st : Option (List UInt8 × List UInt8) ⊕ (List (MMRPeak D) × List (MMRPeak D))) :
@@ -934,6 +827,7 @@ private theorem computableInPolyTime_bagColStep {Param D : Type} [DecidableEq D]
         (encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD)))))
       (encSum encByteCollisionOption
         (encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD)))) := by
+  let encL := encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD))
   have hbagIn := computableInPolyTime_mmrBagInput_pair hH hDlen htoBytes
   have hbranch : ComputableInPolyTime
       (fun q : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
@@ -943,25 +837,14 @@ private theorem computableInPolyTime_bagColStep {Param D : Type} [DecidableEq D]
           if byteHash H q.1 u = byteHash H q.1 v then Sum.inl (some (u, v)) else Sum.inl none
         else if 2 ≤ q.2.1.length ∧ 2 ≤ q.2.2.length then
           Sum.inr (q.2.1.tail, q.2.2.tail)
-        else Sum.inl none)
-      (encProd encParam (encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD))))
-      (encSum encByteCollisionOption
-        (encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD)))) := by
-    have hu := hbagIn.comp
-      (encIn := encProd encParam (encProd (encList (encMMRPeak D encD))
-        (encList (encMMRPeak D encD))))
-      (g := fun q : Param × (List (MMRPeak D) × List (MMRPeak D)) => (q.1, q.2.1)) (by realize_ppt)
-    have hv := hbagIn.comp
-      (encIn := encProd encParam (encProd (encList (encMMRPeak D encD))
-        (encList (encMMRPeak D encD))))
-      (g := fun q : Param × (List (MMRPeak D) × List (MMRPeak D)) => (q.1, q.2.2)) (by realize_ppt)
-    have hHu := computableInPolyTime_byteHash hH
-      (d := fun q : Param × (List (MMRPeak D) × List (MMRPeak D)) => q.1) (by realize_ppt) hu
-    have hHv := computableInPolyTime_byteHash hH
-      (d := fun q : Param × (List (MMRPeak D) × List (MMRPeak D)) => q.1) (by realize_ppt) hv
-    have _ := hu; have _ := hv; have _ := hHu; have _ := hHv
+        else Sum.inl none) (encProd encParam encL) (encSum encByteCollisionOption encL) := by
+    have hu := hbagIn.comp (encIn := encProd encParam encL)
+      (g := fun q : Param × _ => (q.1, q.2.1)) (by realize_ppt)
+    have hv := hbagIn.comp (encIn := encProd encParam encL)
+      (g := fun q : Param × _ => (q.1, q.2.2)) (by realize_ppt)
+    have _ := computableInPolyTime_byteHash hH (d := fun q : Param × _ => q.1) (by realize_ppt) hu
+    have _ := computableInPolyTime_byteHash hH (d := fun q : Param × _ => q.1) (by realize_ppt) hv
     realize_ppt
-  have _ := hbranch
   realize_ppt [bagColStep]
 
 /-- `extractMMRBagCollision` is computable in polynomial time whenever `H` and `toBytes` are
@@ -981,20 +864,17 @@ theorem computableInPolyTime_extractMMRBagCollision {γ Param D : Type} [Decidab
     ComputableInPolyTime
       (fun x => extractMMRBagCollision (byteHash H (d x)) toBytes (p₁ x) (p₂ x))
       encIn encByteCollisionOption := by
-  have hbagIn := computableInPolyTime_mmrBagInput_pair hH hDlen htoBytes
-  obtain ⟨qBag, hqBag⟩ := hbagIn.polyBounded_length.exists_polynomial
+  let encL := encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD))
+  let encP := encProd encParam encL
+  obtain ⟨qBag, hqBag⟩ :=
+    (computableInPolyTime_mmrBagInput_pair hH hDlen htoBytes).polyBounded_length.exists_polynomial
   let L := fun x : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
     (encList (encMMRPeak D encD) x.2.1).length + (encList (encMMRPeak D encD) x.2.2).length
   let U := fun x : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
     qBag.eval (2 * (encParam x.1).length + 1 + L x)
   have hiter := (ComputableInPolyTime.iterateWith_spec
-    (encIn := encProd encParam (encProd (encList (encMMRPeak D encD))
-      (encList (encMMRPeak D encD))))
-    (encPar := encParam)
-    (encState := encSum encByteCollisionOption
-      (encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD))))
-    (par := fun x => x.1) (count := fun x => x.2.1.length + 1)
-    (init := fun x => Sum.inr x.2)
+    (encIn := encP) (encPar := encParam) (encState := encSum encByteCollisionOption encL)
+    (par := fun x => x.1) (count := fun x => x.2.1.length + 1) (init := fun x => Sum.inr x.2)
     (step := fun d st => bagColStep (byteHash H d) toBytes st)
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (computableInPolyTime_bagColStep hH hDlen htoBytes)
@@ -1010,28 +890,18 @@ theorem computableInPolyTime_extractMMRBagCollision {γ Param D : Type} [Decidab
       | inl opt => exact hinv
       | inr ls =>
         rcases ls with ⟨l₁, l₂⟩
-        unfold bagColStep
-        simp only [Sum.elim_inr]
-        dsimp only at hinv ⊢
+        unfold bagColStep; simp only [Sum.elim_inr]; dsimp only at hinv ⊢
         split_ifs
-        · exact ⟨(hqBag (x.1, l₁)).trans (Polynomial.eval_mono qBag
-            (by simp only [length_encProd, L]; omega)),
-            (hqBag (x.1, l₂)).trans (Polynomial.eval_mono qBag
-            (by simp only [length_encProd, L]; omega))⟩
+        · exact ⟨(hqBag (x.1, l₁)).trans (Polynomial.eval_mono qBag (by dsimp only [L]; enc_len)),
+            (hqBag (x.1, l₂)).trans (Polynomial.eval_mono qBag (by dsimp only [L]; enc_len))⟩
         · trivial
         · exact ⟨(length_encList_sublist _ (List.tail_sublist l₁)).trans hinv.1,
             (length_encList_sublist _ (List.tail_sublist l₂)).trans hinv.2⟩
         · trivial)
     (size := fun x => 3 * U x + 3 * L x + 8)
     (by
-      have hL : PolyBounded
-          (fun x : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
-            (encProd encParam (encProd (encList (encMMRPeak D encD))
-              (encList (encMMRPeak D encD))) x).length) L := by dsimp only [L]; growth_poly
-      have hU : PolyBounded
-          (fun x : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
-            (encProd encParam (encProd (encList (encMMRPeak D encD))
-              (encList (encMMRPeak D encD))) x).length) U := by
+      have hL : PolyBounded (fun x => (encP x).length) L := by dsimp only [L]; growth_poly
+      have hU : PolyBounded (fun x => (encP x).length) U := by
         dsimp only [U]
         exact PolyBounded.of_polynomiallyBounded_comp
           (Cslib.PolynomiallyBounded.polynomial_eval qBag) (by growth_poly [hL])
@@ -1039,32 +909,16 @@ theorem computableInPolyTime_extractMMRBagCollision {γ Param D : Type} [Decidab
     (fun x _ st _ hinv => by
       cases st with
       | inl opt =>
-        cases opt with
-        | none => simp [encSum_inl, encByteCollisionOption, encSilentOption_none]
-        | some uv => exact (length_encSum_opt_le _ (U := U x) hinv).trans (by omega)
+        exact (length_encSum_opt_le _ (U := U x) (by cases opt <;> exact hinv)).trans (by omega)
       | inr ls =>
-        rcases ls with ⟨l₁, l₂⟩
-        dsimp only at hinv
-        simp only [encSum_inr, List.length_cons, length_encProd]
-        dsimp only [L]
-        omega)).1
-  have hproj : ComputableInPolyTime
+        rcases ls with ⟨l₁, l₂⟩; dsimp only at hinv; enc_len [encL, L])).1
+  have helim : ComputableInPolyTime
       (fun x : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
-        extractMMRBagCollision (byteHash H x.1) toBytes x.2.1 x.2.2)
-      (encProd encParam (encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD))))
-      encByteCollisionOption := by
-    have helim : ComputableInPolyTime
-        (fun x : Param × (List (MMRPeak D) × List (MMRPeak D)) =>
-          ((bagColStep (byteHash H x.1) toBytes)^[x.2.1.length + 1] (Sum.inr x.2)).elim
-            id (fun _ => none))
-        (encProd encParam (encProd (encList (encMMRPeak D encD)) (encList (encMMRPeak D encD))))
-        encByteCollisionOption := by
-      have _ := hiter
-      realize_ppt
-    exact helim.of_enc_eq fun x => by
-      rw [bagColStep_iter_eq (byteHash H x.1) toBytes (x.2.1.length + 1) x.2.1 x.2.2 le_rfl]
-      rfl
-  exact hproj.comp (hd.prod (hp₁.prod hp₂))
+        ((bagColStep (byteHash H x.1) toBytes)^[x.2.1.length + 1] (Sum.inr x.2)).elim
+          id (fun _ => none)) encP encByteCollisionOption := by realize_ppt
+  exact (helim.of_enc_eq fun x => by
+    rw [bagColStep_iter_eq (byteHash H x.1) toBytes (x.2.1.length + 1) x.2.1 x.2.2 le_rfl]).comp
+    (hd.prod (hp₁.prod hp₂))
 
 /-! ### Bottom-up perfect binary mountain roots and subtree paths -/
 
@@ -1336,23 +1190,16 @@ private theorem computableInPolyTime_mmrPairLevel {Param D : Type}
     ComputableInPolyTime
       (fun p : (Param × ℕ) × List D => mmrPairLevel (byteHash H p.1.1) toBytes p.1.2 p.2)
       (encProd (encProd encParam encUnary) (encList encD)) (encList encD) := by
-  have hlen : ComputableInPolyTime (fun p : (Param × ℕ) × List D => p.2.length / 2)
-      (encProd (encProd encParam encUnary) (encList encD)) encUnary := by realize_ppt
-  have hnil : ComputableInPolyTime (fun q : ((Param × ℕ) × List D) × ℕ => byteHash H q.1.1.1 [])
-      (encProd (encProd (encProd encParam encUnary) (encList encD)) encUnary) encD :=
-    computableInPolyTime_byteHash hH (by realize_ppt) (.const [])
-  have hl : ComputableInPolyTime
-      (fun q : ((Param × ℕ) × List D) × ℕ => q.1.2.getD (2 * q.2) (byteHash H q.1.1.1 []))
-      (encProd (encProd (encProd encParam encUnary) (encList encD)) encUnary) encD :=
-    ComputableInPolyTime.listGetD_dyn (by realize_ppt) (by realize_ppt) hnil
-  have hr : ComputableInPolyTime
-      (fun q : ((Param × ℕ) × List D) × ℕ => q.1.2.getD (2 * q.2 + 1) (byteHash H q.1.1.1 []))
-      (encProd (encProd (encProd encParam encUnary) (encList encD)) encUnary) encD :=
-    ComputableInPolyTime.listGetD_dyn (by realize_ppt) (by realize_ppt) hnil
-  have hbody := computableInPolyTime_mmrNodeHash hH htoBytes
-    (encIn := encProd (encProd (encProd encParam encUnary) (encList encD)) encUnary)
-    (d := fun q => q.1.1.1) (h := fun q => q.1.1.2) (by realize_ppt) (by realize_ppt) hl hr
-  exact ComputableInPolyTime.listTabulate hlen hbody
+  let encQ := encProd (encProd (encProd encParam encUnary) (encList encD)) encUnary
+  have hnil := computableInPolyTime_byteHash hH (encIn := encQ) (d := fun q => q.1.1.1)
+    (by realize_ppt) (.const [])
+  have hl := ComputableInPolyTime.listGetD_dyn (encIn := encQ) (list := fun q => q.1.2)
+    (index := fun q => 2 * q.2) (by realize_ppt) (by realize_ppt) hnil
+  have hr := ComputableInPolyTime.listGetD_dyn (encIn := encQ) (list := fun q => q.1.2)
+    (index := fun q => 2 * q.2 + 1) (by realize_ppt) (by realize_ppt) hnil
+  exact ComputableInPolyTime.listTabulate (by realize_ppt)
+    (computableInPolyTime_mmrNodeHash hH htoBytes (encIn := encQ)
+      (d := fun q => q.1.1.1) (h := fun q => q.1.1.2) (by realize_ppt) (by realize_ppt) hl hr)
 
 /-- Input bundle for bottom-up level-by-level MMR mountain root and path evaluation. -/
 structure MMRLevelIn (Param : Type) where
@@ -1384,22 +1231,15 @@ private theorem computableInPolyTime_mmrLevelStep {Param D : Type}
         mmrLevelStep (byteHash H q.1.1) toBytes q.1.2 q.2)
       (encProd (encProd encParam encUnary) (encMMRLevelState D encD))
       (encMMRLevelState D encD) := by
-  have hpair := computableInPolyTime_mmrPairLevel hH htoBytes
-  have hnext := hpair.comp
-    (encIn := encProd (encProd encParam encUnary) (encMMRLevelState D encD))
+  let encQ := encProd (encProd encParam encUnary) (encMMRLevelState D encD)
+  have _ := (computableInPolyTime_mmrPairLevel hH htoBytes).comp (encIn := encQ)
     (g := fun q : (Param × ℕ) × MMRLevelState D => ((q.1.1, q.2.curH + 1), q.2.hs))
     (by realize_ppt)
-  have hnil : ComputableInPolyTime
-      (fun q : (Param × ℕ) × MMRLevelState D => byteHash H q.1.1 [])
-      (encProd (encProd encParam encUnary) (encMMRLevelState D encD)) encD :=
-    computableInPolyTime_byteHash hH (by realize_ppt) (.const [])
-  have hsib : ComputableInPolyTime
-      (fun q : (Param × ℕ) × MMRLevelState D =>
-        q.2.hs.getD (if q.2.curIdx % 2 = 0 then q.2.curIdx + 1 else q.2.curIdx - 1)
-          (byteHash H q.1.1 []))
-      (encProd (encProd encParam encUnary) (encMMRLevelState D encD)) encD :=
-    ComputableInPolyTime.listGetD_dyn (by realize_ppt) (by realize_ppt) hnil
-  have _ := hnext; have _ := hsib
+  have hnil := computableInPolyTime_byteHash hH (encIn := encQ) (d := fun q => q.1.1)
+    (by realize_ppt) (.const [])
+  have _ := ComputableInPolyTime.listGetD_dyn (encIn := encQ) (list := fun q => q.2.hs)
+    (index := fun q => if q.2.curIdx % 2 = 0 then q.2.curIdx + 1 else q.2.curIdx - 1)
+    (by realize_ppt) (by realize_ppt) hnil
   realize_ppt [mmrLevelStep]
 
 private theorem computableInPolyTime_mmrLevelIter {Param D : Type}
@@ -1415,59 +1255,58 @@ private theorem computableInPolyTime_mmrLevelIter {Param D : Type}
           ⟨0, x.subIdx, x.xs.map (leafHash (byteHash H x.param)), []⟩)
       (encMMRLevelIn Param encParam) (encMMRLevelState D encD) := by
   obtain ⟨poly, hpoly⟩ := hDlen
-  have hleaf : ComputableInPolyTime
-      (fun p : Param × List UInt8 => leafHash (byteHash H p.1) p.2)
+  have _ : ComputableInPolyTime (fun p : Param × List UInt8 => leafHash (byteHash H p.1) p.2)
       (encProd encParam encUInt8List) encD :=
     computableInPolyTime_byteHash hH (.fst _ _) (computableInPolyTime_leafHashInput (.snd _ _))
   have hinitHs : ComputableInPolyTime
       (fun x : MMRLevelIn Param => x.xs.map (leafHash (byteHash H x.param)))
-      (encMMRLevelIn Param encParam) (encList encD) := by
-    have _ := hleaf; realize_ppt
-  have hinit := encMMRLevelState_mk_polyTime D encD
-    (encIn := encMMRLevelIn Param encParam)
-    (x0 := fun _ => 0) (x1 := fun x => x.subIdx)
-    (x2 := fun x => x.xs.map (leafHash (byteHash H x.param))) (x3 := fun _ => [])
-    (.const 0) (by realize_ppt) hinitHs (.const [])
+      (encMMRLevelIn Param encParam) (encList encD) := by realize_ppt
   refine (ComputableInPolyTime.iterateWith_spec
     (encIn := encMMRLevelIn Param encParam) (encPar := encProd encParam encUnary)
     (encState := encMMRLevelState D encD)
     (par := fun x => (x.param, x.targetH)) (count := fun x => x.peakH)
     (init := fun x => ⟨0, x.subIdx, x.xs.map (leafHash (byteHash H x.param)), []⟩)
     (step := fun p st => mmrLevelStep (byteHash H p.1) toBytes p.2 st)
-    (by realize_ppt) (by realize_ppt) hinit (computableInPolyTime_mmrLevelStep hH htoBytes)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (computableInPolyTime_mmrLevelStep hH htoBytes)
     (fun x i st =>
       st.curH = i ∧ st.curIdx ≤ x.subIdx ∧ st.hs.length ≤ x.xs.length ∧ st.path.length ≤ i ∧
       (∀ d ∈ st.hs, (encD d).length ≤ poly.eval (encParam x.param).length) ∧
       (∀ d ∈ st.path, (encD d).length ≤ poly.eval (encParam x.param).length))
     (fun x => ⟨rfl, le_rfl, by simp, Nat.zero_le _,
-      fun d hd => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hd; exact hpoly x.param _, by simp⟩)
-    (fun x i st hi hinv => by
-      obtain ⟨hH, hIdx, hHs, hPl, hD1, hD2⟩ := hinv
+      fun d hd => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hd
+        exact hpoly x.param _,
+      by simp⟩)
+    (fun x _ st _ ⟨hH, hIdx, hHs, hPl, hD1, hD2⟩ => by
       have hpairMem : ∀ d ∈ mmrPairLevel (byteHash H x.param) toBytes (st.curH + 1) st.hs,
-          (encD d).length ≤ poly.eval (encParam x.param).length := by
-        intro d hd
-        simp only [mmrPairLevel, List.mem_map] at hd
-        obtain ⟨_, _, rfl⟩ := hd
+          (encD d).length ≤ poly.eval (encParam x.param).length := fun d hd => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hd
         exact hpoly x.param _
       unfold mmrLevelStep
       dsimp only
       by_cases hlt : st.curH < x.targetH
       · rw [ite_eq_left hlt]
         dsimp only
-        exact ⟨by omega, hIdx, by rw [length_mmrPairLevel]; omega, by omega, hpairMem, hD2⟩
+        refine ⟨by omega, hIdx, ?_, by omega, hpairMem, hD2⟩
+        rw [length_mmrPairLevel]
+        omega
       · rw [ite_eq_right hlt]
         dsimp only
-        refine ⟨by omega, (Nat.div_le_self _ _).trans hIdx,
-          by rw [length_mmrPairLevel]; omega, by simp; omega, hpairMem, fun d hd => ?_⟩
-        simp only [List.mem_append, List.mem_singleton] at hd
-        rcases hd with hd' | rfl
-        · exact hD2 d hd'
-        · set sIdx := if st.curIdx % 2 = 0 then st.curIdx + 1 else st.curIdx - 1
-          by_cases hltS : sIdx < st.hs.length
-          · rw [List.getD_eq_getElem _ _ hltS]
-            exact hD1 _ (List.getElem_mem hltS)
-          · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hltS)]
-            exact hpoly x.param _)
+        refine ⟨by omega, (Nat.div_le_self _ _).trans hIdx, ?_, ?_, hpairMem, fun d hd => ?_⟩
+        · rw [length_mmrPairLevel]
+          omega
+        · simp
+          omega
+        · rcases List.mem_append.mp hd with hd' | hd'
+          · exact hD2 d hd'
+          · rw [List.mem_singleton.mp hd']
+            set sIdx := if st.curIdx % 2 = 0 then st.curIdx + 1 else st.curIdx - 1
+            by_cases hltS : sIdx < st.hs.length
+            · rw [List.getD_eq_getElem _ _ hltS]
+              exact hD1 _ (List.getElem_mem hltS)
+            · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hltS)]
+              exact hpoly x.param _)
     (size := fun x => 2 * x.peakH + 2 * x.subIdx + 4 +
       (2 * x.xs.length + x.peakH) * (2 * poly.eval (encParam x.param).length + 1))
     (by
@@ -1475,16 +1314,14 @@ private theorem computableInPolyTime_mmrLevelIter {Param D : Type}
         (Cslib.PolynomiallyBounded.polynomial_eval poly)
         (encMMRLevelIn_param_polyTime Param encParam .id').polyBounded_length
       growth_poly [hpolyB])
-    (fun x i st hi hinv => by
-      obtain ⟨hH, hIdx, hHs, hPl, hD1, hD2⟩ := hinv
+    (fun x _ st hi ⟨_, _, hHs, hPl, hD1, hD2⟩ => by
       have h1 := length_encList_le_mul encD hHs hD1
       have h2 := length_encList_le_mul encD (hPl.trans hi) hD2
       have hmul : (2 * x.xs.length + x.peakH) * (2 * poly.eval (encParam x.param).length + 1) =
           2 * (x.xs.length * (2 * poly.eval (encParam x.param).length + 1)) +
             x.peakH * (2 * poly.eval (encParam x.param).length + 1) := by
         rw [Nat.add_mul, Nat.mul_assoc]
-      simp only [encMMRLevelState_apply, length_encProd, encUnary_apply, List.length_replicate]
-      omega)).1
+      enc_len [encMMRLevelState_apply])).1
 
 /-- Bottom-up level-by-level evaluator for `mmrPerfectRoot` avoiding exponential recursion. -/
 def mmrPerfectRootFast {D : Type} (H : List UInt8 → D) (toBytes : D → List UInt8)

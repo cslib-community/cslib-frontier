@@ -13,8 +13,10 @@ import Mathlib.Data.List.GetD
 /-!
 # RFC 9942 SCITT Merkle Mountain Range (MMR) Receipts & Peak-Bagging Counterexample
 
-This module formalizes an append-only Merkle Mountain Range (MMR) verifiable data structure for
-SCITT / COSE Receipts (RFC 9942 framework and IETF SCITT MMR receipt profiles), together with:
+This module formalizes an original clean-core append-only Merkle Mountain Range (MMR) verifiable
+data structure and receipt model inspired by IETF SCITT / COSE Receipts (`RFC 9942`, exact wire
+format / CBOR-COSE section numbers: locator not verified), rather than a wire-format transcription
+of CBOR/COSE envelopes. It defines and proves:
 
 1. **Domain- and height-separated MMR hashing:**
    * Empty MMR: `H []`
@@ -99,6 +101,12 @@ SCITT / COSE Receipts (RFC 9942 framework and IETF SCITT MMR receipt profiles), 
   `Cslib.Crypto.Protocols.Transparency.extractMMRInclusionCollision_spec`,
   `Cslib.Crypto.Protocols.Transparency.extractMMRConsistencyCollision_spec`: deterministic
   collision-extraction soundness for peak bagging, inclusion receipts, and consistency receipts.
+
+## References
+
+* H. Birkholz, A. Delignat-Lavaud, C. Fournet, A. Deshpande, S. Lasker, *An Architecture for
+  Trustworthy and Transparent Digital Supply Chains* / *COSE Receipts* (IETF SCITT / RFC 9942,
+  locator not verified).
 -/
 
 public section
@@ -897,6 +905,40 @@ private theorem mmrFindPeakIndex_spec {D : Type} :
   let path := mmrPerfectSubtreePath H toBytes pk.height 0 (index - off) slice
   { peakIndex := pIdx, mountainPath := path, peaks }
 
+private theorem mmrPeak_leaf_ascent {D : Type} (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (leaves : List (List UInt8)) {pIdx index : ℕ}
+    (hp : pIdx < (mmrPeaks H toBytes leaves).length)
+    (hoff_le : mmrPeakOffset (mmrPeaks H toBytes leaves) pIdx ≤ index)
+    (hoff_gt : index < mmrPeakOffset (mmrPeaks H toBytes leaves) pIdx +
+      2 ^ (mmrPeaks H toBytes leaves)[pIdx].height)
+    (hi : index < leaves.length) :
+    mmrFoldAscent H toBytes 0 (index - mmrPeakOffset (mmrPeaks H toBytes leaves) pIdx)
+      (leafHash H leaves[index])
+      (mmrPerfectSubtreePath H toBytes (mmrPeaks H toBytes leaves)[pIdx].height 0
+        (index - mmrPeakOffset (mmrPeaks H toBytes leaves) pIdx)
+        ((leaves.drop (mmrPeakOffset (mmrPeaks H toBytes leaves) pIdx)).take
+          (2 ^ (mmrPeaks H toBytes leaves)[pIdx].height))) =
+      (mmrPeaks H toBytes leaves)[pIdx].digest := by
+  set peaks := mmrPeaks H toBytes leaves
+  set off := mmrPeakOffset peaks pIdx
+  change index < off + 2 ^ peaks[pIdx].height at hoff_gt
+  have hbound : off + 2 ^ peaks[pIdx].height ≤ leaves.length :=
+    mmrPeakSize_mmrPeaks H toBytes leaves ▸ mmrPeakOffset_add_pow_le peaks hp
+  set slice := (leaves.drop off).take (2 ^ peaks[pIdx].height)
+  have hslice_len : slice.length = 2 ^ peaks[pIdx].height := by
+    rw [List.length_take, List.length_drop, Nat.min_eq_left (by omega)]
+  have hleaf_eq : ((slice.drop ((index - off) * 2 ^ 0)).take (2 ^ 0)) = [leaves[index]] := by
+    simp only [Nat.pow_zero, Nat.mul_one]
+    rw [List.drop_eq_getElem_cons (by omega : index - off < slice.length)]
+    simp only [List.take_succ_cons, List.take_zero, slice, List.getElem_take, List.getElem_drop]
+    congr 2
+    omega
+  have hasc := mmrFoldAscent_mmrPerfectSubtreePath H toBytes peaks[pIdx].height 0 (index - off)
+    slice (Nat.zero_le _) (by simpa using (by omega : index - off < 2 ^ peaks[pIdx].height))
+    hslice_len
+  rwa [hleaf_eq, mmrPerfectRoot_zero_singleton,
+    ← mmrPeaks_digest_eq_perfectRoot H toBytes leaves hp] at hasc
+
 /-- **Completeness of SCITT MMR inclusion receipts**: for every log `leaves` and valid index
 `index < leaves.length`, `mmrInclusionReceipt` verifies against `mmrRoot H toBytes leaves`. -/
 theorem verifyMMRInclusion_mmrInclusionReceipt {D : Type} [DecidableEq D] [Inhabited D]
@@ -913,35 +955,18 @@ theorem verifyMMRInclusion_mmrInclusionReceipt {D : Type} [DecidableEq D] [Inhab
   change pIdx < peaks.length at hp_lt
   change mmrPeakOffset peaks pIdx ≤ index at hoff_le
   change index < mmrPeakOffset peaks pIdx + 2 ^ peaks[pIdx].height at hoff_gt
-  have hgetD : peaks.getD pIdx default = peaks[pIdx] := List.getD_eq_getElem peaks default hp_lt
-  have hslice_bound : mmrPeakOffset peaks pIdx + 2 ^ peaks[pIdx].height ≤ leaves.length :=
-    hsz ▸ mmrPeakOffset_add_pow_le peaks hp_lt
-  set slice := (leaves.drop (mmrPeakOffset peaks pIdx)).take (2 ^ peaks[pIdx].height)
-  have hslice_len : slice.length = 2 ^ peaks[pIdx].height := by
-    rw [List.length_take, List.length_drop, Nat.min_eq_left (by omega)]
-  have hleaf_eq : ((slice.drop ((index - mmrPeakOffset peaks pIdx) * 2 ^ 0)).take (2 ^ 0)) =
-      [leaves[index]] := by
-    simp only [Nat.pow_zero, Nat.mul_one]
-    have hidx_lt : index - mmrPeakOffset peaks pIdx < slice.length := by omega
-    rw [List.drop_eq_getElem_cons hidx_lt]
-    simp only [List.take_succ_cons, List.take_zero]
-    congr 1
-    simp only [slice, List.getElem_take, List.getElem_drop]
-    congr 1
-    omega
-  have hasc := mmrFoldAscent_mmrPerfectSubtreePath H toBytes peaks[pIdx].height 0
-    (index - mmrPeakOffset peaks pIdx) slice (Nat.zero_le _)
-    (by simpa using (by omega : index - mmrPeakOffset peaks pIdx < 2 ^ peaks[pIdx].height))
-    hslice_len
+  have hasc : mmrFoldAscent H toBytes 0 (index - mmrPeakOffset peaks pIdx)
+      (leafHash H leaves[index])
+      (mmrPerfectSubtreePath H toBytes peaks[pIdx].height 0 (index - mmrPeakOffset peaks pIdx)
+        ((leaves.drop (mmrPeakOffset peaks pIdx)).take (2 ^ peaks[pIdx].height))) =
+      peaks[pIdx].digest := mmrPeak_leaf_ascent H toBytes leaves hp_lt hoff_le hoff_gt hi
   have hdec : strictlyDecreasingHeights peaks = true := mmrPeaks_strictlyDecreasing H toBytes leaves
-  rw [hleaf_eq, mmrPerfectRoot_zero_singleton,
-    ← mmrPeaks_digest_eq_perfectRoot H toBytes leaves hp_lt] at hasc
   unfold verifyMMRInclusion mmrInclusionReceipt mmrRoot
   dsimp only
   simp only [show mmrPeaks H toBytes leaves = peaks from rfl,
     show mmrFindPeakIndex peaks index 0 = pIdx from rfl,
-    hdec, hsz, beq_self_eq_true, Bool.true_and, Bool.and_true,
-    hp_lt, ↓reduceDIte, hgetD, decide_eq_true (And.intro hoff_le hoff_gt),
+    hdec, hsz, beq_self_eq_true, Bool.true_and, Bool.and_true, hp_lt, ↓reduceDIte,
+    List.getD_eq_getElem peaks default hp_lt, decide_eq_true (And.intro hoff_le hoff_gt),
     length_mmrPerfectSubtreePath, Nat.sub_zero]
   exact beq_iff_eq.mpr hasc
 
@@ -1049,6 +1074,48 @@ private theorem dvd_mmrPeakOffset {D : Type} :
       path := mmrPerfectSubtreePath H toBytes newPk.height oldPk.height subIdx slice }
   { oldPeaks, newPeaks, ascentPaths }
 
+private theorem mmrPeak_subslice_ascent {D : Type} (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (leaves : List (List UInt8)) {tIdx oldOff h : ℕ}
+    (ht : tIdx < (mmrPeaks H toBytes leaves).length)
+    (hle_h : h ≤ (mmrPeaks H toBytes leaves)[tIdx].height)
+    (hoff_le : mmrPeakOffset (mmrPeaks H toBytes leaves) tIdx ≤ oldOff)
+    (hend : oldOff + 2 ^ h ≤ mmrPeakOffset (mmrPeaks H toBytes leaves) tIdx +
+      2 ^ (mmrPeaks H toBytes leaves)[tIdx].height)
+    (hmod0 : (oldOff - mmrPeakOffset (mmrPeaks H toBytes leaves) tIdx) % 2 ^ h = 0) :
+    mmrFoldAscent H toBytes h ((oldOff - mmrPeakOffset (mmrPeaks H toBytes leaves) tIdx) / 2 ^ h)
+      (mmrPerfectRoot H toBytes h ((leaves.drop oldOff).take (2 ^ h)))
+      (mmrPerfectSubtreePath H toBytes (mmrPeaks H toBytes leaves)[tIdx].height h
+        ((oldOff - mmrPeakOffset (mmrPeaks H toBytes leaves) tIdx) / 2 ^ h)
+        ((leaves.drop (mmrPeakOffset (mmrPeaks H toBytes leaves) tIdx)).take
+          (2 ^ (mmrPeaks H toBytes leaves)[tIdx].height))) =
+      (mmrPeaks H toBytes leaves)[tIdx].digest := by
+  set peaks := mmrPeaks H toBytes leaves
+  set newOff := mmrPeakOffset peaks tIdx
+  change h ≤ peaks[tIdx].height at hle_h
+  change oldOff + 2 ^ h ≤ newOff + 2 ^ peaks[tIdx].height at hend
+  set newSlice := (leaves.drop newOff).take (2 ^ peaks[tIdx].height)
+  set subIdx := (oldOff - newOff) / 2 ^ h
+  have hnew_end : newOff + 2 ^ peaks[tIdx].height ≤ leaves.length :=
+    mmrPeakSize_mmrPeaks H toBytes leaves ▸ mmrPeakOffset_add_pow_le peaks ht
+  have hns_len : newSlice.length = 2 ^ peaks[tIdx].height := by
+    rw [List.length_take, List.length_drop, Nat.min_eq_left (by omega)]
+  have hsub_lt : subIdx < 2 ^ (peaks[tIdx].height - h) := by
+    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, Nat.sub_add_cancel hle_h]
+    omega
+  have hsub_mul : subIdx * 2 ^ h = oldOff - newOff := by
+    have hdm := Nat.div_add_mod (oldOff - newOff) (2 ^ h)
+    rw [hmod0, Nat.add_zero, Nat.mul_comm] at hdm
+    exact hdm
+  have hsub_eq : (newSlice.drop (subIdx * 2 ^ h)).take (2 ^ h) =
+      (leaves.drop oldOff).take (2 ^ h) := by
+    rw [hsub_mul]
+    simp only [newSlice, List.drop_take, List.drop_drop, List.take_take]
+    rw [show newOff + (oldOff - newOff) = oldOff by omega,
+      Nat.min_eq_left (by omega : 2 ^ h ≤ 2 ^ peaks[tIdx].height - (oldOff - newOff))]
+  have hasc := mmrFoldAscent_mmrPerfectSubtreePath H toBytes peaks[tIdx].height h subIdx
+    newSlice hle_h hsub_lt hns_len
+  rwa [hsub_eq, ← mmrPeaks_digest_eq_perfectRoot H toBytes leaves ht] at hasc
+
 private theorem oldPeak_contained_in_newPeak {D : Type} {oldPeaks newPeaks : List (MMRPeak D)}
     (hdecOld : strictlyDecreasingHeights oldPeaks = true)
     (hdecNew : strictlyDecreasingHeights newPeaks = true)
@@ -1067,12 +1134,9 @@ private theorem oldPeak_contained_in_newPeak {D : Type} {oldPeaks newPeaks : Lis
   intro oldPk oldOff tIdx
   have hold_end : oldOff + 2 ^ oldPk.height ≤ mmrPeakSize oldPeaks :=
     mmrPeakOffset_add_pow_le oldPeaks hj
-  have hold_lt : oldOff < mmrPeakSize newPeaks := by
-    have := Nat.two_pow_pos oldPk.height
-    omega
-  have hfind := mmrFindPeakIndex_spec newPeaks oldOff 0 hold_lt
-  dsimp only [Nat.sub_zero] at hfind
-  obtain ⟨_, ht, hnewOff_le, hnewOff_gt⟩ := hfind
+  have hold_lt : oldOff < mmrPeakSize newPeaks := by have := Nat.two_pow_pos oldPk.height; omega
+  obtain ⟨_, ht, hnewOff_le, hnewOff_gt⟩ := by
+    simpa only [Nat.sub_zero] using mmrFindPeakIndex_spec newPeaks oldOff 0 hold_lt
   refine ⟨ht, ?_⟩
   set newPk := newPeaks[tIdx]
   set newOff := mmrPeakOffset newPeaks tIdx
@@ -1080,12 +1144,9 @@ private theorem oldPeak_contained_in_newPeak {D : Type} {oldPeaks newPeaks : Lis
   have hdvdNew : 2 ^ newPk.height ∣ newOff := dvd_mmrPeakOffset newPeaks tIdx ht hdecNew
   have hle_h : oldPk.height ≤ newPk.height := by
     by_contra hgt
-    have hlt_h : newPk.height < oldPk.height := by omega
-    have hdiv_new : 2 ^ newPk.height ∣ oldOff :=
-      (Nat.pow_dvd_pow 2 hlt_h.le).trans hdvdOld
-    have hdiv_diff : 2 ^ newPk.height ∣ oldOff - newOff := Nat.dvd_sub hdiv_new hdvdNew
+    have ⟨k, hk⟩ := Nat.dvd_sub ((Nat.pow_dvd_pow 2 (by omega : newPk.height ≤ oldPk.height)).trans
+      hdvdOld) hdvdNew
     have heqOff : oldOff = newOff := by
-      rcases hdiv_diff with ⟨k, hk⟩
       cases k with
       | zero => omega
       | succ k' =>
@@ -1096,42 +1157,32 @@ private theorem oldPeak_contained_in_newPeak {D : Type} {oldPeaks newPeaks : Lis
       have hsp : newPeaks = newPeaks.take tIdx ++ newPk :: newPeaks.drop (tIdx + 1) := by
         rw [← List.drop_eq_getElem_cons ht, List.take_append_drop]
       conv_lhs => rw [hsp, mmrPeakSize_append, mmrPeakSize_cons]
-      simp only [newOff, mmrPeakOffset]
-      omega
+      simp only [newOff, mmrPeakOffset]; omega
     have hrem_lt : mmrPeakSize (newPeaks.drop (tIdx + 1)) < 2 ^ newPk.height := by
       cases hdrop : newPeaks.drop (tIdx + 1) with
       | nil => exact Nat.two_pow_pos newPk.height
       | cons r rl =>
-        have hdrop_dec : strictlyDecreasingHeights (newPk :: r :: rl) = true := by
-          have hsub : newPeaks.drop tIdx = newPk :: r :: rl := by
-            rw [List.drop_eq_getElem_cons ht, hdrop]
-          rw [← hsub]
-          exact strictlyDecreasingHeights_drop newPeaks tIdx hdecNew
+        have hdrop_dec := strictlyDecreasingHeights_drop newPeaks tIdx hdecNew
+        rw [List.drop_eq_getElem_cons ht, hdrop] at hdrop_dec
         simp only [strictlyDecreasingHeights, Bool.and_eq_true, decide_eq_true_eq] at hdrop_dec
         have hlt_r := mmrPeakSize_lt_of_strictlyDecreasing (r :: rl) r.height hdrop_dec.2
           (strictlyDecreasingHeights_mem_le r rl hdrop_dec.2)
-        have hpow_le : 2 ^ (r.height + 1) ≤ 2 ^ newPk.height :=
-          Nat.pow_le_pow_right Nat.two_pos (by omega)
+        have hgt_r : r.height < newPk.height := hdrop_dec.1
+        have := Nat.pow_le_pow_right Nat.two_pos (show r.height + 1 ≤ newPk.height by omega)
         omega
     have hpow2 : 2 * 2 ^ newPk.height ≤ 2 ^ oldPk.height := by
-      rw [← Nat.pow_succ']
-      exact Nat.pow_le_pow_right Nat.two_pos (by omega)
+      rw [← Nat.pow_succ']; exact Nat.pow_le_pow_right Nat.two_pos (by omega)
     omega
-  have hdvd_new_old : 2 ^ oldPk.height ∣ newOff :=
-    (Nat.pow_dvd_pow 2 hle_h).trans hdvdNew
-  have hdvd_diff : 2 ^ oldPk.height ∣ oldOff - newOff := Nat.dvd_sub hdvdOld hdvd_new_old
-  have hmod0 : (oldOff - newOff) % 2 ^ oldPk.height = 0 := Nat.mod_eq_zero_of_dvd hdvd_diff
+  have hmod0 : (oldOff - newOff) % 2 ^ oldPk.height = 0 :=
+    Nat.mod_eq_zero_of_dvd (Nat.dvd_sub hdvdOld ((Nat.pow_dvd_pow 2 hle_h).trans hdvdNew))
   have hend : oldOff + 2 ^ oldPk.height ≤ newOff + 2 ^ newPk.height := by
     have hq_lt : (oldOff - newOff) / 2 ^ oldPk.height < 2 ^ (newPk.height - oldPk.height) := by
-      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, Nat.sub_add_cancel hle_h]
-      omega
-    have hmul_le : ((oldOff - newOff) / 2 ^ oldPk.height + 1) * 2 ^ oldPk.height ≤
-        2 ^ newPk.height := by
-      have h1 := Nat.mul_le_mul_right (2 ^ oldPk.height) (Nat.succ_le_of_lt hq_lt)
-      rwa [← Nat.pow_add, Nat.sub_add_cancel hle_h] at h1
+      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, Nat.sub_add_cancel hle_h]; omega
+    have hmul_le := Nat.mul_le_mul_right (2 ^ oldPk.height) (Nat.succ_le_of_lt hq_lt)
+    rw [← Nat.pow_add, Nat.sub_add_cancel hle_h, Nat.succ_eq_add_one, Nat.add_mul,
+      Nat.one_mul] at hmul_le
     have hdm := Nat.div_add_mod (oldOff - newOff) (2 ^ oldPk.height)
     rw [hmod0, Nat.add_zero, Nat.mul_comm] at hdm
-    rw [Nat.add_mul, Nat.one_mul, hdm] at hmul_le
     omega
   exact ⟨hle_h, hnewOff_le, hend, hmod0⟩
 
@@ -1157,67 +1208,44 @@ theorem verifyMMRConsistency_mmrConsistencyReceipt {D : Type} [DecidableEq D] [I
   simp only [show mmrPeaks H toBytes oldLeaves = oldPeaks from rfl,
     show mmrPeaks H toBytes newLeaves = newPeaks from rfl,
     decide_eq_true hpre.length_le, hdecOld, hdecNew, hszOld, hszNew, beq_self_eq_true,
-    List.length_map, List.length_range, Bool.true_and, List.all_eq_true,
-    List.mem_range]
+    List.length_map, List.length_range, Bool.true_and, List.all_eq_true, List.mem_range]
   intro j hj
   simp only [hj, ↓reduceDIte, List.getElem_map, List.getElem_range]
   set oldOff := mmrPeakOffset oldPeaks j
   set tIdx := mmrFindPeakIndex newPeaks oldOff 0
-  set newOff := mmrPeakOffset newPeaks tIdx
-  have hgetOld : oldPeaks.getD j default = oldPeaks[j] := List.getD_eq_getElem oldPeaks default hj
   obtain ⟨ht, hle_h, hoff_le, hend, hmod0⟩ :=
     oldPeak_contained_in_newPeak hdecOld hdecNew
       (by rw [hszOld, hszNew]; exact hpre.length_le) hj
   change tIdx < newPeaks.length at ht
   change oldPeaks[j].height ≤ newPeaks[tIdx].height at hle_h
-  change newOff ≤ oldOff at hoff_le
-  change oldOff + 2 ^ oldPeaks[j].height ≤ newOff + 2 ^ newPeaks[tIdx].height at hend
-  change (oldOff - newOff) % 2 ^ oldPeaks[j].height = 0 at hmod0
-  have hgetNew : newPeaks.getD tIdx default = newPeaks[tIdx] :=
-    List.getD_eq_getElem newPeaks default ht
-  have hnew_end : newOff + 2 ^ newPeaks[tIdx].height ≤ newLeaves.length :=
-    hszNew ▸ mmrPeakOffset_add_pow_le newPeaks ht
-  set slice := (newLeaves.drop newOff).take (2 ^ newPeaks[tIdx].height)
-  have hslice_len : slice.length = 2 ^ newPeaks[tIdx].height := by
-    rw [List.length_take, List.length_drop, Nat.min_eq_left (by omega)]
-  have hsub_lt : (oldOff - newOff) / 2 ^ oldPeaks[j].height <
-      2 ^ (newPeaks[tIdx].height - oldPeaks[j].height) := by
-    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, Nat.sub_add_cancel hle_h]
-    omega
-  have hsub_mul : (oldOff - newOff) / 2 ^ oldPeaks[j].height * 2 ^ oldPeaks[j].height =
-      oldOff - newOff := by
-    have hdm := Nat.div_add_mod (oldOff - newOff) (2 ^ oldPeaks[j].height)
-    rw [hmod0, Nat.add_zero, Nat.mul_comm] at hdm
-    exact hdm
-  have hsub_slice :
-      (slice.drop ((oldOff - newOff) / 2 ^ oldPeaks[j].height * 2 ^ oldPeaks[j].height)).take
-        (2 ^ oldPeaks[j].height) =
+  change mmrPeakOffset newPeaks tIdx ≤ oldOff at hoff_le
+  change oldOff + 2 ^ oldPeaks[j].height ≤
+    mmrPeakOffset newPeaks tIdx + 2 ^ newPeaks[tIdx].height at hend
+  change (oldOff - mmrPeakOffset newPeaks tIdx) % 2 ^ oldPeaks[j].height = 0 at hmod0
+  have hslice_eq : (newLeaves.drop oldOff).take (2 ^ oldPeaks[j].height) =
       (oldLeaves.drop oldOff).take (2 ^ oldPeaks[j].height) := by
-    rw [hsub_mul]
-    simp only [slice, List.drop_take, List.drop_drop, List.take_take]
-    rw [show newOff + (oldOff - newOff) = oldOff by omega,
-      Nat.min_eq_left
-        (by omega : 2 ^ oldPeaks[j].height ≤ 2 ^ newPeaks[tIdx].height - (oldOff - newOff))]
     obtain ⟨suffix, rfl⟩ := hpre
     have hold_end : oldOff + 2 ^ oldPeaks[j].height ≤ oldLeaves.length :=
       hszOld ▸ mmrPeakOffset_add_pow_le oldPeaks hj
     rw [List.drop_append_of_le_length (Nat.le_of_add_right_le hold_end),
       List.take_append_of_le_length (by rw [List.length_drop]; omega)]
-  have hasc := mmrFoldAscent_mmrPerfectSubtreePath H toBytes newPeaks[tIdx].height
-    oldPeaks[j].height ((oldOff - newOff) / 2 ^ oldPeaks[j].height) slice hle_h hsub_lt hslice_len
-  rw [hsub_slice, ← mmrPeaks_digest_eq_perfectRoot H toBytes oldLeaves hj,
-    ← mmrPeaks_digest_eq_perfectRoot H toBytes newLeaves ht] at hasc
-  have hasc' : mmrFoldAscent H toBytes oldPeaks[j].height
-      ((oldOff - newOff) / 2 ^ oldPeaks[j].height) oldPeaks[j].digest
+  have hasc : mmrFoldAscent H toBytes oldPeaks[j].height
+      ((oldOff - mmrPeakOffset newPeaks tIdx) / 2 ^ oldPeaks[j].height)
+      (mmrPerfectRoot H toBytes oldPeaks[j].height
+        ((newLeaves.drop oldOff).take (2 ^ oldPeaks[j].height)))
       (mmrPerfectSubtreePath H toBytes newPeaks[tIdx].height oldPeaks[j].height
-        ((oldOff - newOff) / 2 ^ oldPeaks[j].height) slice) = newPeaks[tIdx].digest := hasc
+        ((oldOff - mmrPeakOffset newPeaks tIdx) / 2 ^ oldPeaks[j].height)
+        ((newLeaves.drop (mmrPeakOffset newPeaks tIdx)).take (2 ^ newPeaks[tIdx].height))) =
+      newPeaks[tIdx].digest :=
+    mmrPeak_subslice_ascent H toBytes newLeaves ht hle_h hoff_le hend hmod0
+  rw [hslice_eq, ← mmrPeaks_digest_eq_perfectRoot H toBytes oldLeaves hj] at hasc
   unfold verifyMMRPeakAscent
   dsimp only
-  simp only [show mmrPeakOffset newPeaks tIdx = newOff from rfl,
-    hgetOld, ht, ↓reduceDIte, hgetNew,
+  simp only [List.getD_eq_getElem oldPeaks default hj, ht, ↓reduceDIte,
+    List.getD_eq_getElem newPeaks default ht,
     decide_eq_true (And.intro hle_h (And.intro hoff_le (And.intro hend hmod0))),
     length_mmrPerfectSubtreePath, beq_self_eq_true, Bool.true_and]
-  exact beq_iff_eq.mpr hasc'
+  exact beq_iff_eq.mpr hasc
 
 /-! ### Defensive counterexample: the unequal-height MMR peak-bagging trap -/
 
@@ -1306,11 +1334,10 @@ distinct peak lists `peaks₁ ≠ peaks₂` with equal safe bagged root `mmrBagP
         | _, _ => none
 
 /-- **Peak-bagging collision extraction soundness**: any two distinct peak lists `peaks₁ ≠ peaks₂`
-with equal safe `mmrBagPeaks` yield an explicit `H`-collision under injective `toBytes` and
+with equal safe `mmrBagPeaks` yield an explicit `H`-collision under
 `DigestPairInjective H toBytes`. -/
 theorem extractMMRBagCollision_spec {D : Type} [DecidableEq D] {H : List UInt8 → D}
-    {toBytes : D → List UInt8} (hinj : Function.Injective toBytes)
-    (hpair : DigestPairInjective H toBytes) :
+    {toBytes : D → List UInt8} (hpair : DigestPairInjective H toBytes) :
     ∀ {peaks₁ peaks₂ : List (MMRPeak D)},
       peaks₁ ≠ peaks₂ →
       mmrBagPeaks H toBytes peaks₁ = mmrBagPeaks H toBytes peaks₂ →
@@ -1329,7 +1356,8 @@ theorem extractMMRBagCollision_spec {D : Type} [DecidableEq D] {H : List UInt8 �
       | [], _ :: _ :: _ => exact absurd huv_eq (by simp [mmrBagInput, mmrBagNodeInput])
       | [_], [] => exact absurd huv_eq (by simp [mmrBagInput, mmrBagTailInput])
       | [p₁], [p₂] =>
-        obtain ⟨hh, hd⟩ := mmrBagTailInput_inj hinj huv_eq
+        obtain ⟨hh, hd⟩ :=
+          mmrBagTailInput_inj (injective_toBytes_of_digestPairInjective hpair) huv_eq
         exact absurd (congrArg (· :: []) (MMRPeak.ext hh hd)) hne
       | [_], _ :: _ :: _ =>
         have hbyte : (0x03 : UInt8) = 0x02 := List.head_eq_of_cons_eq huv_eq
@@ -1348,18 +1376,18 @@ theorem extractMMRBagCollision_spec {D : Type} [DecidableEq D] {H : List UInt8 �
                 (hash_mmrBagInput H toBytes (q₂ :: r₂)).symm⟩⟩) huv_eq
         have hp_eq : p₁ = p₂ := MMRPeak.ext hh hp
         have htail_ne : q₁ :: r₁ ≠ q₂ :: r₂ := fun ht => hne (by rw [hp_eq, ht])
-        exact extractMMRBagCollision_spec hinj hpair htail_ne ha
+        exact extractMMRBagCollision_spec hpair htail_ne ha
 
-/-- **Elimination of the unequal-height peak-bagging trap**: when `H` and `toBytes` are injective
-and `DigestPairInjective H toBytes` holds, `mmrBagPeaks` is injective on `List (MMRPeak D)`. -/
+/-- **Elimination of the unequal-height peak-bagging trap**: when `H` is injective and
+`DigestPairInjective H toBytes` holds, `mmrBagPeaks` is injective on `List (MMRPeak D)`. -/
 theorem mmrBagPeaks_injective_of_hash_injective {D : Type} {H : List UInt8 → D}
-    {toBytes : D → List UInt8} (hH : Function.Injective H) (hinj : Function.Injective toBytes)
+    {toBytes : D → List UInt8} (hH : Function.Injective H)
     (hpair : DigestPairInjective H toBytes) :
     Function.Injective (mmrBagPeaks H toBytes) := by
   classical
   intro p₁ p₂ heq
   by_contra hne
-  obtain ⟨u, v, _, huv, hHuv⟩ := extractMMRBagCollision_spec hinj hpair hne heq
+  obtain ⟨u, v, _, huv, hHuv⟩ := extractMMRBagCollision_spec hpair hne heq
   exact huv (hH hHuv)
 
 /-- Accumulator state for the bottom-up mountain ascent collision extractor
@@ -1558,8 +1586,7 @@ opening `leaves[index]` to `forgedLeaf ≠ leaves[index]` against `mmrRoot H toB
 `leaves[index]` to `forgedLeaf ≠ leaves[index]` against `mmrRoot leaves` explicitly yields an
 `H`-collision. -/
 theorem extractMMRInclusionCollision_spec {D : Type} [DecidableEq D] [Inhabited D]
-    {H : List UInt8 → D} {toBytes : D → List UInt8}
-    (hinj : Function.Injective toBytes) (hpair : DigestPairInjective H toBytes)
+    {H : List UInt8 → D} {toBytes : D → List UInt8} (hpair : DigestPairInjective H toBytes)
     {leaves : List (List UInt8)} {index : ℕ} (hi : index < leaves.length)
     {forgedLeaf : List UInt8} {receipt : MMRInclusionReceipt D}
     (hver : verifyMMRInclusion H toBytes index leaves.length forgedLeaf receipt
@@ -1578,18 +1605,16 @@ theorem extractMMRInclusionCollision_spec {D : Type} [DecidableEq D] [Inhabited 
   set honestPeaks := mmrPeaks H toBytes leaves
   by_cases hpk_ne : receipt.peaks ≠ honestPeaks
   · rw [ite_eq_left hpk_ne]
-    exact extractMMRBagCollision_spec hinj hpair hpk_ne hbag
+    exact extractMMRBagCollision_spec hpair hpk_ne hbag
   · rw [ite_eq_right hpk_ne]
     have hpk_eq : receipt.peaks = honestPeaks := not_not.mp hpk_ne
     have hp' : receipt.peakIndex < honestPeaks.length := hpk_eq ▸ hp
-    rw [ite_eq_left hp']
-    have hgetD : honestPeaks.getD receipt.peakIndex default = honestPeaks[receipt.peakIndex] :=
-      List.getD_eq_getElem honestPeaks default hp'
+    rw [ite_eq_left hp', List.getD_eq_getElem honestPeaks default hp']
     set pk := honestPeaks[receipt.peakIndex]
     set off := mmrPeakOffset honestPeaks receipt.peakIndex
     have hoff_le' : off ≤ index := by simpa only [hpk_eq] using hoff_le
     have hoff_gt' : index < off + 2 ^ pk.height := by simpa only [hpk_eq] using hoff_gt
-    rw [hgetD, ite_eq_left ⟨hoff_le', hoff_gt'⟩, List.getD_eq_getElem leaves [] hi]
+    rw [ite_eq_left ⟨hoff_le', hoff_gt'⟩, List.getD_eq_getElem leaves [] hi]
     have hu_ne : leafHashInput forgedLeaf ≠ leafHashInput leaves[index] :=
       leafHashInput_injective.ne hne
     by_cases hH : leafHash H forgedLeaf = leafHash H leaves[index]
@@ -1602,24 +1627,7 @@ theorem extractMMRInclusionCollision_spec {D : Type} [DecidableEq D] [Inhabited 
       have hplen' : receipt.mountainPath.length = pk.height := by simpa only [hpk_eq] using hplen
       have hasc' : mmrFoldAscent H toBytes 0 (index - off) (leafHash H forgedLeaf)
           receipt.mountainPath = pk.digest := by simpa only [hpk_eq] using hasc
-      have hslice_bound : off + 2 ^ pk.height ≤ leaves.length :=
-        mmrPeakSize_mmrPeaks H toBytes leaves ▸ mmrPeakOffset_add_pow_le honestPeaks hp'
-      set slice := (leaves.drop off).take (2 ^ pk.height)
-      have hslice_len : slice.length = 2 ^ pk.height := by
-        rw [List.length_take, List.length_drop, Nat.min_eq_left (by omega)]
-      have hleaf_eq : ((slice.drop ((index - off) * 2 ^ 0)).take (2 ^ 0)) = [leaves[index]] := by
-        simp only [Nat.pow_zero, Nat.mul_one]
-        have hidx_lt : index - off < slice.length := by omega
-        rw [List.drop_eq_getElem_cons hidx_lt]
-        simp only [List.take_succ_cons, List.take_zero]
-        congr 1
-        simp only [slice, List.getElem_take, List.getElem_drop]
-        congr 1
-        omega
-      have hhonest := mmrFoldAscent_mmrPerfectSubtreePath H toBytes pk.height 0 (index - off)
-        slice (Nat.zero_le _) (by simpa using (by omega : index - off < 2 ^ pk.height)) hslice_len
-      rw [hleaf_eq, mmrPerfectRoot_zero_singleton,
-        ← mmrPeaks_digest_eq_perfectRoot H toBytes leaves hp'] at hhonest
+      have hhonest := mmrPeak_leaf_ascent H toBytes leaves hp' hoff_le' hoff_gt' hi
       exact extractMMRAscentCollision_spec hpair receipt.mountainPath _ 0 (index - off)
         (leafHash H forgedLeaf) (leafHash H leaves[index])
         (by rw [hplen', length_mmrPerfectSubtreePath, Nat.sub_zero])
@@ -1768,31 +1776,10 @@ private theorem mmrConsistency_peak_collision {D : Type} [DecidableEq D] [Inhabi
     set newPk := p₂[asc.targetPeakIndex]
     set newOff := mmrPeakOffset p₂ asc.targetPeakIndex
     have hle_h' : oldPk.height ≤ newPk.height := hgetOld ▸ hle_h
-    have hoff_le' : newOff ≤ oldOff := hoff_le
     have hend' : oldOff + 2 ^ oldPk.height ≤ newOff + 2 ^ newPk.height := hgetOld ▸ hend
     have hmod0' : (oldOff - newOff) % 2 ^ oldPk.height = 0 := hgetOld ▸ hmod0
-    rw [ite_eq_left ⟨hle_h', hoff_le', hend'⟩]
-    set newSlice := (L₂.drop newOff).take (2 ^ newPk.height)
-    have hnew_end : newOff + 2 ^ newPk.height ≤ L₂.length :=
-      mmrPeakSize_mmrPeaks H toBytes L₂ ▸ mmrPeakOffset_add_pow_le p₂ hq
-    have hns_len : newSlice.length = 2 ^ newPk.height := by
-      rw [List.length_take, List.length_drop, Nat.min_eq_left (by omega)]
-    have hsub_lt : (oldOff - newOff) / 2 ^ oldPk.height < 2 ^ (newPk.height - oldPk.height) := by
-      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add, Nat.sub_add_cancel hle_h']
-      omega
-    have hsub_mul : (oldOff - newOff) / 2 ^ oldPk.height * 2 ^ oldPk.height = oldOff - newOff := by
-      have hdm := Nat.div_add_mod (oldOff - newOff) (2 ^ oldPk.height)
-      rw [hmod0', Nat.add_zero, Nat.mul_comm] at hdm
-      exact hdm
-    have hsub_eq : (newSlice.drop ((oldOff - newOff) / 2 ^ oldPk.height * 2 ^ oldPk.height)).take
-          (2 ^ oldPk.height) = s₂ := by
-      rw [hsub_mul]
-      simp only [newSlice, s₂, List.drop_take, List.drop_drop, List.take_take]
-      rw [show newOff + (oldOff - newOff) = oldOff by omega,
-        Nat.min_eq_left (by omega : 2 ^ oldPk.height ≤ 2 ^ newPk.height - (oldOff - newOff))]
-    have hhonest := mmrFoldAscent_mmrPerfectSubtreePath H toBytes newPk.height oldPk.height
-      ((oldOff - newOff) / 2 ^ oldPk.height) newSlice hle_h' hsub_lt hns_len
-    rw [hsub_eq, ← mmrPeaks_digest_eq_perfectRoot H toBytes L₂ hq] at hhonest
+    rw [ite_eq_left ⟨hle_h', hoff_le, hend'⟩]
+    have hhonest := mmrPeak_subslice_ascent H toBytes L₂ hq hle_h' hoff_le hend' hmod0'
     have hfold' : mmrFoldAscent H toBytes oldPk.height ((oldOff - newOff) / 2 ^ oldPk.height)
         oldPk.digest asc.path = newPk.digest := by
       simpa only [hgetOld] using hfold
@@ -1808,8 +1795,7 @@ private theorem mmrConsistency_peak_collision {D : Type} [DecidableEq D] [Inhabi
 /-- **Soundness of SCITT MMR consistency receipts**: any verified MMR consistency receipt between
 `L₁` and `L₂` when `L₁ ≠ L₂.take L₁.length` explicitly yields an `H`-collision. -/
 theorem extractMMRConsistencyCollision_spec {D : Type} [DecidableEq D] [Inhabited D]
-    {H : List UInt8 → D} {toBytes : D → List UInt8}
-    (hinj : Function.Injective toBytes) (hpair : DigestPairInjective H toBytes)
+    {H : List UInt8 → D} {toBytes : D → List UInt8} (hpair : DigestPairInjective H toBytes)
     {L₁ L₂ : List (List UInt8)} {receipt : MMRConsistencyReceipt D}
     (hver : verifyMMRConsistency H toBytes L₁.length L₂.length
       (mmrRoot H toBytes L₁) (mmrRoot H toBytes L₂) receipt = true)
@@ -1827,11 +1813,11 @@ theorem extractMMRConsistencyCollision_spec {D : Type} [DecidableEq D] [Inhabite
   set p₂ := mmrPeaks H toBytes L₂
   by_cases hp1_ne : receipt.oldPeaks ≠ p₁
   · rw [ite_eq_left hp1_ne]
-    exact extractMMRBagCollision_spec hinj hpair hp1_ne hbag₁
+    exact extractMMRBagCollision_spec hpair hp1_ne hbag₁
   · rw [ite_eq_right hp1_ne]
     by_cases hp2_ne : receipt.newPeaks ≠ p₂
     · rw [ite_eq_left hp2_ne]
-      exact extractMMRBagCollision_spec hinj hpair hp2_ne hbag₂
+      exact extractMMRBagCollision_spec hpair hp2_ne hbag₂
     · rw [ite_eq_right hp2_ne]
       have hp1 : receipt.oldPeaks = p₁ := not_not.mp hp1_ne
       have hp2 : receipt.newPeaks = p₂ := not_not.mp hp2_ne

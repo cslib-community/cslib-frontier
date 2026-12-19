@@ -7,30 +7,30 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Primitives.VRF
 public import CslibFrontier.Crypto.Protocols.DLEQVRF
 public import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
-public import CslibFrontier.Crypto.Protocols.TLog.Security
 public import CslibFrontier.Crypto.Protocols.Transparency.Common
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.TLog.Security
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
 # IETF Key Transparency (`draft-ietf-keytrans-protocol`): VRF-Indexed Sparse Prefix Tree & Epoch Log
 
-This module formalizes the core directory-commitment and lookup-binding architecture of IETF Key
-Transparency (`draft-ietf-keytrans-protocol`), combining:
+This module formalizes an original clean-core architectural model inspired by IETF Key Transparency
+(`draft-ietf-keytrans-protocol`, exact draft wire format / section numbers: locator not verified),
+rather than a wire-format transcription. It combines:
 
 1. **Sparse binary prefix tree (`SparsePrefixTree`, `ptRoot`, `ptLookup`, `ptInsert`, `ptProof`,
    `verifyPrefixProof`):** fixed-depth `depth`-bit binary trie committing to
@@ -62,11 +62,8 @@ Transparency (`draft-ietf-keytrans-protocol`), combining:
      giving a zero-loss strict-PPT reduction directly to `CollisionResistantForOn`.
 4. **Reusable `DLEQVRF` instantiation (`CslibFrontier.Crypto.Protocols.DLEQVRF` &
    `DLEQVRF.Security`):**
-   * Algebraic uniqueness of honest-key DLEQ pre-outputs (`dleqVRF_relation_unique`).
-   * Fixed-group single-statement and adaptive multi-proof ROM wrong-index bounds
-     (`ktDLEQVRF_wrongIndex_soundness_rom_le`, `ktDLEQVRF_adaptive_wrongIndex_soundness_rom_le`)
+   * Adaptive multi-proof ROM wrong-index bound (`ktDLEQVRF_adaptive_wrongIndex_soundness_rom_le`)
      bounding the probability that a forged proof redirects a label's `dleqKTIndex`, derived from
-     `DLEQVRF.dleqVRF_honestKey_wrongOutput_soundness_rom_le` and
      `DLEQVRF.dleqVRF_adaptive_honestKey_wrongOutput_soundness_rom_le`.
    * Word-level `PrimeOrderGroupFamily` completeness (`dleqVRF_kt_word_complete`), showing that
      `DLEQVRF.dleqVRFEval` composed with `ktBuildLookupReceipt` passes `DLEQVRF.dleqVRFVerify`,
@@ -115,15 +112,13 @@ Transparency (`draft-ietf-keytrans-protocol`), combining:
   `Cslib.Crypto.Protocols.Transparency.ktDirectoryBinding_of_vrfUniqueness_and_collisionResistant`,
   `Cslib.Crypto.Protocols.Transparency.ktDirectoryBinding_of_uniqueVRF_and_collisionResistant`:
   concrete and asymptotic strict-PPT directory-binding reductions from VRF uniqueness + CRHF.
-* `Cslib.Crypto.Protocols.Transparency.dleqVRF_relation_unique`,
-  `Cslib.Crypto.Protocols.Transparency.ktDLEQVRF_wrongIndex_soundness_rom_le`,
-  `Cslib.Crypto.Protocols.Transparency.ktDLEQVRF_adaptive_wrongIndex_soundness_rom_le`,
+* `Cslib.Crypto.Protocols.Transparency.ktDLEQVRF_adaptive_wrongIndex_soundness_rom_le`,
   `Cslib.Crypto.Protocols.Transparency.dleqVRF_kt_word_complete`: `DLEQVRF` integration theorems.
 
 ## References
 
-* IETF Key Transparency Protocol (`draft-ietf-keytrans-protocol`), VRF-indexed prefix tree and
-  epoch transparency log commitment model.
+* IETF Key Transparency Protocol (`draft-ietf-keytrans-protocol`, locator not verified),
+  VRF-indexed prefix tree and epoch transparency log commitment architecture.
 * [B. Laurie, E. Messeri, R. Stradling, *Certificate Transparency Version 2.0*,
   RFC 9162][RFC9162], Section 2.1.3.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
@@ -413,9 +408,8 @@ private enc_structure encPrefixColState (D : Type) (encD : D ↪ List Bool) :
 private def prefixColStep {D : Type} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (st : PrefixColState D) (elem : Bool × D × D) :
     PrefixColState D :=
-  match st.found with
-  | some col => { st with found := some col }
-  | none =>
+  if st.found.isSome then st
+  else
     let u₁ := if elem.1 then ptNodeInput toBytes elem.2.1 st.d₁
               else ptNodeInput toBytes st.d₁ elem.2.1
     let u₂ := if elem.1 then ptNodeInput toBytes elem.2.2 st.d₂
@@ -446,8 +440,8 @@ private theorem foldl_prefixColStep_found_some {D : Type} [DecidableEq D] (H : L
   induction xs generalizing st with
   | nil => exact h
   | cons x rest ih =>
-    simp only [List.foldl_cons, prefixColStep, h]
-    exact ih _ rfl
+    simp only [List.foldl_cons, prefixColStep, h, Option.isSome_some, ↓reduceIte]
+    exact ih _ h
 
 private theorem foldl_prefixColStep_spec {D : Type} [DecidableEq D] {H : List UInt8 → D}
     {toBytes : D → List UInt8} (hpair : DigestPairInjective H toBytes) :
@@ -470,7 +464,8 @@ private theorem foldl_prefixColStep_spec {D : Type} [DecidableEq D] {H : List UI
   | _ :: _, [], _, _, _, h1, _, _, _, _, _ => by simp at h1
   | _ :: _, _, [], _, _, _, h2, _, _, _, _ => by simp at h2
   | b :: bs, x₁ :: t₁, x₂ :: t₂, d₁, d₂, h1, h2, ⟨w₁, hw₁⟩, ⟨w₂, hw₂⟩, hne, heq => by
-    simp only [List.zip_cons_cons, List.foldl_cons, prefixColStep] at heq ⊢
+    simp only [List.zip_cons_cons, List.foldl_cons, prefixColStep, Option.isSome_none,
+      Bool.false_eq_true, ↓reduceIte] at heq ⊢
     set u₁ := if b then ptNodeInput toBytes x₁ d₁ else ptNodeInput toBytes d₁ x₁
     set u₂ := if b then ptNodeInput toBytes x₂ d₂ else ptNodeInput toBytes d₂ x₂
     have hu_ne : u₁ ≠ u₂ := by
@@ -564,59 +559,21 @@ private theorem computableInPolyTime_prefixColStep {Param D : Type} [DecidableEq
       (encPrefixColState D encD) := by
   let encStep := encProd (encProd encParam (encPrefixColState D encD))
     (encProd encBool (encProd encD encD))
-  have hpt : ∀ {l r : ((Param × PrefixColState D) × (Bool × D × D)) → D},
-      ComputableInPolyTime l encStep encD → ComputableInPolyTime r encStep encD →
-      ComputableInPolyTime (fun q => ptNodeInput toBytes (l q) (r q)) encStep encUInt8List :=
-    fun hl hr => ComputableInPolyTime.uint8List_cons' (.const 0x12)
-      (ComputableInPolyTime.uint8List_append' (htoBytes.comp hl) (htoBytes.comp hr))
   have hcond : ∀ {s d : ((Param × PrefixColState D) × (Bool × D × D)) → D},
       ComputableInPolyTime s encStep encD → ComputableInPolyTime d encStep encD →
       ComputableInPolyTime
         (fun q => if q.2.1 then ptNodeInput toBytes (s q) (d q)
                   else ptNodeInput toBytes (d q) (s q)) encStep encUInt8List := by
     intro s d hs hd
-    have _ := hpt hs hd
-    have _ := hpt hd hs
-    realize_ppt
+    have _ := htoBytes.comp hs; have _ := htoBytes.comp hd
+    realize_ppt [ptNodeInput]
   have hu1 := hcond (s := fun q => q.2.2.1) (d := fun q => q.1.2.d₁)
     (by realize_ppt) (by realize_ppt)
   have hu2 := hcond (s := fun q => q.2.2.2) (d := fun q => q.1.2.d₂)
     (by realize_ppt) (by realize_ppt)
-  have hn1 := computableInPolyTime_byteHash hH (d := fun q => q.1.1) (by realize_ppt) hu1
-  have hn2 := computableInPolyTime_byteHash hH (d := fun q => q.1.1) (by realize_ppt) hu2
-  have hcol : ComputableInPolyTime
-      (fun q : (Param × PrefixColState D) × (Bool × D × D) =>
-        let u₁ := if q.2.1 then ptNodeInput toBytes q.2.2.1 q.1.2.d₁
-                  else ptNodeInput toBytes q.1.2.d₁ q.2.2.1
-        let u₂ := if q.2.1 then ptNodeInput toBytes q.2.2.2 q.1.2.d₂
-                  else ptNodeInput toBytes q.1.2.d₂ q.2.2.2
-        let n₁ := byteHash H q.1.1 u₁
-        let n₂ := byteHash H q.1.1 u₂
-        if u₁ ≠ u₂ ∧ n₁ = n₂ then some (u₁, u₂) else none)
-      encStep encByteCollisionOption := by
-    have _ := hu1
-    have _ := hu2
-    have _ := hn1
-    have _ := hn2
-    realize_ppt
-  have hnext := encPrefixColState_mk_polyTime D encD hn1 hn2 hcol
-  have hbranch : ComputableInPolyTime
-      (fun q : (Param × PrefixColState D) × (Bool × D × D) =>
-        if q.1.2.found.isSome then q.1.2
-        else
-          let u₁ := if q.2.1 then ptNodeInput toBytes q.2.2.1 q.1.2.d₁
-                    else ptNodeInput toBytes q.1.2.d₁ q.2.2.1
-          let u₂ := if q.2.1 then ptNodeInput toBytes q.2.2.2 q.1.2.d₂
-                    else ptNodeInput toBytes q.1.2.d₂ q.2.2.2
-          let n₁ := byteHash H q.1.1 u₁
-          let n₂ := byteHash H q.1.1 u₂
-          ⟨n₁, n₂, if u₁ ≠ u₂ ∧ n₁ = n₂ then some (u₁, u₂) else none⟩)
-      encStep (encPrefixColState D encD) := by
-    have _ := hnext
-    realize_ppt
-  exact hbranch.of_enc_eq fun q => by
-    unfold prefixColStep
-    cases h : q.1.2.found <;> simp [h]
+  have _ := computableInPolyTime_byteHash hH (d := fun q => q.1.1) (by realize_ppt) hu1
+  have _ := computableInPolyTime_byteHash hH (d := fun q => q.1.1) (by realize_ppt) hu2
+  realize_ppt [prefixColStep]
 
 private theorem prefixColState_inv_step {Param D : Type} [DecidableEq D]
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
@@ -647,33 +604,32 @@ private theorem prefixColState_inv_step {Param D : Type} [DecidableEq D]
   dsimp only at hinv ⊢
   set B := max (poly.eval (encParam x.param).length)
     ((encList encD x.sibs₁).length + (encList encD x.sibs₂).length)
-  set U := 2 * qBytes.eval B + (encSilentOption encUInt8List x.res₁).length +
-    (encSilentOption encUInt8List x.res₂).length + 16
-  have hpairMem := (List.of_mem_zip hmem).2
-  have hs1 : (encD elem.2.1).length ≤ B :=
-    (SizedListEncoding.length_elem_le (encL := encList encD) x.sibs₁ elem.2.1
-      (List.of_mem_zip hpairMem).1).trans (le_trans (Nat.le_add_right _ _) (le_max_right _ _))
-  have hs2 : (encD elem.2.2).length ≤ B :=
-    (SizedListEncoding.length_elem_le (encL := encList encD) x.sibs₂ elem.2.2
-      (List.of_mem_zip hpairMem).2).trans (le_trans (Nat.le_add_left _ _) (le_max_right _ _))
+  obtain ⟨hzip1, hzip2⟩ := length_enc_fst_snd_of_mem_zip encD (List.of_mem_zip hmem).2
+  have hs1 : (encD elem.2.1).length ≤ B := hzip1.trans (le_max_right _ _)
+  have hs2 : (encD elem.2.2).length ≤ B := hzip2.trans (le_max_right _ _)
   unfold prefixColStep
-  cases hfd : st.found with
-  | some col => simpa [hfd] using hinv
-  | none =>
-    dsimp only
+  by_cases hsome : st.found.isSome = true
+  · rw [ite_eq_left hsome]
+    exact hinv
+  · rw [ite_eq_right hsome]
     refine ⟨(hpoly x.param _).trans (le_max_left _ _),
       (hpoly x.param _).trans (le_max_left _ _), ?_⟩
-    have h1 := (hqBytes elem.2.1).trans (Polynomial.eval_mono qBytes hs1)
-    have h2 := (hqBytes st.d₁).trans (Polynomial.eval_mono qBytes hinv.1)
-    have h3 := (hqBytes elem.2.2).trans (Polynomial.eval_mono qBytes hs2)
-    have h4 := (hqBytes st.d₂).trans (Polynomial.eval_mono qBytes hinv.2.1)
-    cases elem.1 <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> split_ifs
-    · simp only [ptNodeInput, encUInt8List_cons, encUInt8List_append, List.length_append,
+    have hnd : ∀ a b, (encD a).length ≤ B → (encD b).length ≤ B →
+        (encUInt8List (ptNodeInput toBytes a b)).length ≤ 2 * qBytes.eval B + 8 :=
+      fun a b ha hb => by
+      have := (hqBytes a).trans (Polynomial.eval_mono qBytes ha)
+      have := (hqBytes b).trans (Polynomial.eval_mono qBytes hb)
+      simp only [ptNodeInput, encUInt8List_cons, encUInt8List_append, List.length_append,
         length_encUInt8]
       omega
+    dsimp only
+    cases elem.1 <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> split_ifs
+    · have := hnd st.d₁ elem.2.1 hinv.1 hs1
+      have := hnd st.d₂ elem.2.2 hinv.2.1 hs2
+      omega
     · trivial
-    · simp only [ptNodeInput, encUInt8List_cons, encUInt8List_append, List.length_append,
-        length_encUInt8]
+    · have := hnd elem.2.1 st.d₁ hs1 hinv.1
+      have := hnd elem.2.2 st.d₂ hs2 hinv.2.1
       omega
     · trivial
 
@@ -707,14 +663,6 @@ private theorem computableInPolyTime_extractPrefixCollision_in {Param D : Type} 
   let U := fun x : PrefixColIn Param D =>
     2 * qBytes.eval (B x) + (encSilentOption encUInt8List x.res₁).length +
       (encSilentOption encUInt8List x.res₂).length + 16
-  have hpre1 := computableInPolyTime_ptLeafPreimage.comp
-    (encPrefixColIn_res₁_polyTime Param encParam D encD .id')
-  have hpre2 := computableInPolyTime_ptLeafPreimage.comp
-    (encPrefixColIn_res₂_polyTime Param encParam D encD .id')
-  have hd1 := computableInPolyTime_byteHash hH (d := fun x : PrefixColIn Param D => x.param)
-    (by realize_ppt) hpre1
-  have hd2 := computableInPolyTime_byteHash hH (d := fun x : PrefixColIn Param D => x.param)
-    (by realize_ppt) hpre2
   have hinit : ComputableInPolyTime
       (fun x : PrefixColIn Param D =>
         let u₁ := ptLeafPreimage x.res₁
@@ -723,10 +671,14 @@ private theorem computableInPolyTime_extractPrefixCollision_in {Param D : Type} 
         let d₂ := byteHash H x.param u₂
         ({ d₁, d₂, found := if u₁ ≠ u₂ ∧ d₁ = d₂ then some (u₁, u₂) else none } :
           PrefixColState D)) encI (encPrefixColState D encD) := by
-    have _ := hpre1
-    have _ := hpre2
-    have _ := hd1
-    have _ := hd2
+    have hp1 := computableInPolyTime_ptLeafPreimage.comp
+      (encPrefixColIn_res₁_polyTime Param encParam D encD .id')
+    have hp2 := computableInPolyTime_ptLeafPreimage.comp
+      (encPrefixColIn_res₂_polyTime Param encParam D encD .id')
+    have _ := computableInPolyTime_byteHash hH (d := fun x : PrefixColIn Param D => x.param)
+      (by realize_ppt) hp1
+    have _ := computableInPolyTime_byteHash hH (d := fun x : PrefixColIn Param D => x.param)
+      (by realize_ppt) hp2
     realize_ppt
   have hzip : ComputableInPolyTime
       (fun x : PrefixColIn Param D => x.idx.reverse.zip (x.sibs₁.zip x.sibs₂))
@@ -758,8 +710,7 @@ private theorem computableInPolyTime_extractPrefixCollision_in {Param D : Type} 
       split_ifs
       · have := length_encUInt8List_ptLeafPreimage_le x.res₁
         have := length_encUInt8List_ptLeafPreimage_le x.res₂
-        dsimp only [U]
-        omega
+        dsimp only [U]; omega
       · trivial)
     (fun x st elem hmem hinv => prefixColState_inv_step hpoly hqBytes x st elem hmem hinv)
     (size := fun x => 4 * B x + 3 * U x + 16)
@@ -772,25 +723,16 @@ private theorem computableInPolyTime_extractPrefixCollision_in {Param D : Type} 
         growth_poly [hpolyB,
           (encPrefixColIn_sibs₁_polyTime Param encParam D encD .id').polyBounded_length,
           (encPrefixColIn_sibs₂_polyTime Param encParam D encD .id').polyBounded_length]
-      have hqB := PolyBounded.of_polynomiallyBounded_comp
-        (Cslib.PolynomiallyBounded.polynomial_eval qBytes) hB
       have hU : PolyBounded (fun x => (encI x).length) U := by
         dsimp only [U]
-        growth_poly [hqB,
+        growth_poly [PolyBounded.of_polynomiallyBounded_comp
+            (Cslib.PolynomiallyBounded.polynomial_eval qBytes) hB,
           (encPrefixColIn_res₁_polyTime Param encParam D encD .id').polyBounded_length,
           (encPrefixColIn_res₂_polyTime Param encParam D encD .id').polyBounded_length]
       growth_poly [hB, hU])
-    (fun x st hinv => by
-      obtain ⟨hd1, hd2, hfd⟩ := hinv
-      have hfdLen : (encByteCollisionOption st.found).length ≤ 3 * U x + 4 := by
-        cases hopt : st.found with
-        | none => simp [encByteCollisionOption, encSilentOption_none]
-        | some uv =>
-          rw [hopt] at hfd
-          have ⟨h1, h2⟩ := hfd
-          enc_len
-      simp only [encPrefixColState_apply, length_encProd]
-      omega)
+    (fun x st ⟨hd1, hd2, hfd⟩ => by
+      have := length_encByteCollisionOption_le (U := U x) hfd
+      simp only [encPrefixColState_apply]; enc_len)
   exact (encPrefixColState_found_polyTime D encD .id').comp hfold
 
 /-- `extractPrefixCollision` is computable in polynomial time whenever `H` and `toBytes` are
@@ -923,8 +865,7 @@ def extractKTEquivocationCollision {D VRFProof : Type} [DecidableEq D] (H : List
 `value₁ ≠ value₂` at the same `(vrfIndex, epoch, numEpochs, logRoot)`, then
 `extractKTEquivocationCollision` explicitly constructs an `H`-collision. -/
 theorem extractKTEquivocationCollision_spec {D PK VRFProof : Type} [DecidableEq D]
-    {H : List UInt8 → D} {toBytes : D → List UInt8}
-    (hinj : Function.Injective toBytes) (hpair : DigestPairInjective H toBytes)
+    {H : List UInt8 → D} {toBytes : D → List UInt8} (hpair : DigestPairInjective H toBytes)
     {depth : ℕ} {vrfVerify : PK → List UInt8 → List Bool → VRFProof → Bool}
     {vrfPK : PK} {label : List UInt8} {epoch numEpochs : ℕ} {logRoot : D}
     {value₁ value₂ : Option (List UInt8)} {receipt₁ receipt₂ : KTLookupReceipt D VRFProof}
@@ -940,7 +881,8 @@ theorem extractKTEquivocationCollision_spec {D PK VRFProof : Type} [DecidableEq 
   unfold extractKTEquivocationCollision
   by_cases hroot : receipt₁.epochTreeRoot ≠ receipt₂.epochTreeRoot
   · rw [ite_eq_left hroot]
-    exact extractTwoInclusionCollision_spec hpair (hinj.ne hroot) h1.1.2 h2.1.2
+    exact extractTwoInclusionCollision_spec hpair
+      ((injective_toBytes_of_digestPairInjective hpair).ne hroot) h1.1.2 h2.1.2
   · rw [ite_eq_right hroot]
     have hroot_eq : receipt₁.epochTreeRoot = receipt₂.epochTreeRoot := not_not.mp hroot
     exact extractPrefixCollision_spec hpair hne h1.2 (hidx_eq ▸ hroot_eq ▸ h2.2)
@@ -1104,7 +1046,7 @@ def ktEquivocatorToCollisionFinder {Param D PK VRFProof : Type} [DecidableEq D]
     (adversary : KTDirectoryEquivocator Param D PK VRFProof) : CollisionFinderFor Param :=
   fun n d => do
     let out ← adversary n d
-    return unwrapByteCollision (extractKTEquivocationCollision (byteHash H d) toBytes
+    return unwrapCollisionPair (extractKTEquivocationCollision (byteHash H d) toBytes
       out.epoch out.numEpochs out.value₁ out.value₂ out.receipt₁ out.receipt₂)
 
 /-- **Concrete two-event Key Transparency directory-binding bound**: for every security parameter
@@ -1115,7 +1057,6 @@ theorem succProbability_ktDirectoryEquivocationGame_le {Param D PK VRFProof : Ty
     (valid : ℕ → Param → List Bool → Bool) (depth : ℕ)
     (vrfValidPK : Param → PK → Bool)
     (vrfVerify : Param → PK → List UInt8 → List Bool → VRFProof → Bool)
-    (hinj : Function.Injective toBytes)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (adversary : KTDirectoryEquivocator Param D PK VRFProof) (n : ℕ)
     (hvalid : ∀ d ∈ (setup n).support, ∀ xs : List UInt8, valid n d (encUInt8List xs) = true) :
@@ -1147,8 +1088,8 @@ theorem succProbability_ktDirectoryEquivocationGame_le {Param D PK VRFProof : Ty
     · simp
     · obtain ⟨hpk, hne, hk1, hk2⟩ := isKTDirectoryEquivocation_eq_true_iff.mp hwin
       by_cases hidx : out.receipt₁.vrfIndex = out.receipt₂.vrfIndex
-      · have hcol := isCollisionFor_unwrapByteCollision (H := H) (valid := valid) (n := n) (d := d)
-          (hvalid d hd_supp) (extractKTEquivocationCollision_spec hinj (hpair d) hidx hne hk1 hk2)
+      · have hcol := isCollisionFor_unwrapCollisionPair (H := H) (valid := valid) (n := n) (d := d)
+          (hvalid d hd_supp) (extractKTEquivocationCollision_spec (hpair d) hidx hne hk1 hk2)
         simp [hcol]
       · have hvrf_win : isVRFUniquenessBreak (vrfValidPK d) (vrfVerify d)
             { vrfPK := out.vrfPK, label := out.label,
@@ -1197,7 +1138,7 @@ theorem isPPTOn_ktEquivocatorToCollisionFinder {Param D PK VRFProof : Type} [Dec
       (fun p => adversary p.1 p.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => ktEquivocatorToCollisionFinder H toBytes adversary p.1 p.2) := by
-  refine hAdv.map_pair (computableInPolyTime_unwrapByteCollision.comp
+  refine hAdv.map_pair (computableInPolyTime_unwrapCollisionPair.comp
     (g := fun p : (ℕ × Param) × KTDirectoryEquivocationOutput D PK VRFProof =>
       extractKTEquivocationCollision (byteHash H p.1.2) toBytes
         p.2.epoch p.2.numEpochs p.2.value₁ p.2.value₂ p.2.receipt₁ p.2.receipt₂) ?_)
@@ -1252,7 +1193,6 @@ theorem ktDirectoryBinding_of_vrfUniqueness_and_collisionResistant
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
     (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
-    (hinj : Function.Injective toBytes)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, ∀ xs : List UInt8,
       valid n d (encUInt8List xs) = true) :
@@ -1264,10 +1204,9 @@ theorem ktDirectoryBinding_of_vrfUniqueness_and_collisionResistant
     (isPPTOn_ktEquivocatorToVRFUniquenessBreaker hAdv)
   have hneg2 := hCR.negligible (ktEquivocatorToCollisionFinder H toBytes adversary)
     (isPPTOn_ktEquivocatorToCollisionFinder hH hDlen htoBytes hAdv)
-  exact negligible_of_eventually_le (hneg1.add hneg2)
-    (hvalid.mono fun n hn =>
-      succProbability_ktDirectoryEquivocationGame_le setup H toBytes valid depth vrfValidPK
-        vrfVerify hinj hpair adversary n hn)
+  negligible eventually (hvalid.mono fun n hn =>
+    succProbability_ktDirectoryEquivocationGame_le setup H toBytes valid depth vrfValidPK
+      vrfVerify hpair adversary n hn)
 
 /-- **Asymptotic Key Transparency directory binding from perfect `VRF.UniqueOn` + CRHF**:
 when every parameter's VRF satisfies `Cslib.Crypto.VRF.UniqueOn`, `CollisionResistantForOn` alone
@@ -1286,7 +1225,6 @@ theorem ktDirectoryBinding_of_uniqueVRF_and_collisionResistant
       (encProd encParam encBits) encD)
     (hDlen : ∃ poly : Polynomial ℕ, ∀ d x, (encD (H d x)).length ≤ poly.eval (encParam d).length)
     (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
-    (hinj : Function.Injective toBytes)
     (hpair : ∀ d, DigestPairInjective (byteHash H d) toBytes)
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, ∀ xs : List UInt8,
       valid n d (encUInt8List xs) = true) :
@@ -1313,7 +1251,7 @@ theorem ktDirectoryBinding_of_uniqueVRF_and_collisionResistant
       simp [vrfUniquenessGame, Game.withSetup, Game.succProbability, hfalse, pmf_norm]
     simp [hzero]
   exact ktDirectoryBinding_of_vrfUniqueness_and_collisionResistant hVRF0 hCR hH hDlen htoBytes
-    hinj hpair hvalid
+    hpair hvalid
 
 /-! ### Reusable `DLEQVRF` integration for Key Transparency -/
 
@@ -1329,39 +1267,6 @@ pre-output `γWord` using bit-string hash `indexHash` (padding with `false` if s
 theorem length_dleqKTIndex (indexHash : List Bool → List Bool) (depth : ℕ) (γWord : List Bool) :
     (dleqKTIndex indexHash depth γWord).length = depth := by
   simp [dleqKTIndex]
-
-/-- **Algebraic uniqueness of honest-key DLEQ-VRF pre-outputs**: over any prime-order `ZMod q`-
-module `G` (`[Fact q.Prime]`, `g ≠ 0`), any two valid Chaum–Pedersen DLEQ witnesses for the same
-public key `pk = sk • g` and input `u` determine the exact same pre-output `γ₁ = γ₂ = sk • u`
-(and hence the exact same Key Transparency prefix-tree index). -/
-theorem dleqVRF_relation_unique {q : ℕ} {G : Type} [AddCommGroup G] [Module (ZMod q) G]
-    [Fact q.Prime] {g : G} (hg : g ≠ 0) (sk : ZMod q) (u γ₁ γ₂ : G)
-    (h₁ : ∃ α₁ : ZMod q, α₁ • g = sk • g ∧ α₁ • u = γ₁)
-    (h₂ : ∃ α₂ : ZMod q, α₂ • g = sk • g ∧ α₂ • u = γ₂) : γ₁ = γ₂ := by
-  obtain ⟨α₁, hpk₁, hγ₁⟩ := h₁
-  obtain ⟨α₂, hpk₂, hγ₂⟩ := h₂
-  have hα₁ : α₁ = sk := smul_left_injective (ZMod q) hg hpk₁
-  have hα₂ : α₂ = sk := smul_left_injective (ZMod q) hg hpk₂
-  rw [← hγ₁, ← hγ₂, hα₁, hα₂]
-
-/-- **Single-statement ROM wrong-index soundness for `DLEQVRF`-indexed Key Transparency**: under an
-honest DLEQ-VRF key `pk = sk • g` (`g ≠ 0`, prime `q`), any `Qro`-query ROM adversary convincing
-`fiatShamirNIZKVerify (chaumPedersen ι g)` on a pre-output `γ` whose derived Key Transparency
-prefix-tree index `dleqKTIndex indexHash depth (encG γ)` differs from
-`dleqKTIndex indexHash depth (encG (sk • u))` succeeds with probability at most `(Qro + 1) / |C|`.
--/
-theorem ktDLEQVRF_wrongIndex_soundness_rom_le {q : ℕ} {G C : Type} [AddCommGroup G]
-    [Module (ZMod q) G] [DecidableEq G] [Fact q.Prime] [Fintype C] [Nonempty C]
-    {ι : C ↪ ZMod q} {g : G} (hg : g ≠ 0) (encG : G → List Bool)
-    (indexHash : List Bool → List Bool) (depth : ℕ) (sk : ZMod q) (u γ : G)
-    (hidx : dleqKTIndex indexHash depth (encG γ) ≠ dleqKTIndex indexHash depth (encG (sk • u)))
-    (A : NIZKProver (G × G × G) (G × G) C (ZMod q)) {Qro : ℕ}
-    (hQro : ∀ s, OracleComp.IsQueryBounded (A.prove (u, sk • g, γ) s) Qro) :
-    (Game.succProbability
-      (fiatShamirNIZKPokGame (chaumPedersen ι g) A (u, sk • g, γ)) : ℝ) ≤
-      (Qro + 1) / Fintype.card C :=
-  dleqVRF_honestKey_wrongOutput_soundness_rom_le hg sk u γ
-    (fun hγ => hidx (by rw [hγ])) A hQro
 
 /-- **Adaptive multi-proof ROM wrong-index soundness for `DLEQVRF`-indexed Key Transparency**:
 after `Qp` VRF evaluations and `Qro` RO queries under an honest key `pk = sk • g`, any adaptive ROM
