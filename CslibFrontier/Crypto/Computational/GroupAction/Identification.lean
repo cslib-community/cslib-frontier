@@ -14,22 +14,9 @@ public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.BitString
 import CslibFrontier.Computability.Interactive.Security.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -113,15 +100,12 @@ and negligible soundness error `1 / 2 ^ k n`:
   `succProbability_csifishParallelEavesdropAttack_le`.
 * `Cslib.Crypto.HardHomogeneousSpace.succProbability_csifishHalfCheatProver`,
   `succProbability_csifishParallelCheatProver`, `succProbability_csifishReuseCommitGame`.
+* `Cslib.Crypto.GroupActionFamily.csifishVerifyList_of_mem_support_csifishRealTranscript`:
+  completeness of fair-coin parallel transcripts under `csifishVerifyList`.
 * `Cslib.Crypto.GroupActionFamily.isPPT_csifishRewind`,
   `Cslib.Crypto.GroupActionFamily.Vectorization.csifishDirectProb_secure`.
 * `Cslib.Crypto.GroupActionFamily.isPPT_csifishEavesdropToDirect`,
   `Cslib.Crypto.GroupActionFamily.Vectorization.csifishEavesdropProb_secure`.
-* `Cslib.Crypto.GroupActionFamily.isPPT_emptyCSIFiShImpersonator`,
-  `Cslib.Crypto.GroupActionFamily.succProbability_csifishDirectProbGame_empty`,
-  `Cslib.Crypto.GroupActionFamily.isPPT_emptyCSIFiShEavesdropper`,
-  `Cslib.Crypto.GroupActionFamily.succProbability_csifishEavesdropProbGame_empty`: PPT `< 1`
-  non-vacuity witnesses on `csifishDirectProbGame` and `csifishEavesdropProbGame`.
 * `Cslib.Crypto.isPPT_zmodCSIFiShImpersonator`,
   `Cslib.Crypto.succProbability_csifishDirectProbGame_zmod`,
   `Cslib.Crypto.isPPT_zmodCSIFiShEavesdropper`,
@@ -141,7 +125,7 @@ and negligible soundness error `1 / 2 ^ k n`:
   arXiv:1809.04803v3, Section 9 (Definition 4, p. 15).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
@@ -156,7 +140,7 @@ variable {G X : Type} [AddCommGroup G] [Fintype G] [Fintype X] (H : HardHomogene
 
 /-- The vectorization relation for group-action identification: `s` is a secret key for public key
 `e` iff `s ★ base = e`. -/
-def csifishRel (s : G) (e : X) : Prop :=
+@[expose] def csifishRel (s : G) (e : X) : Prop :=
   H.act s H.base = e
 
 /-- Decidability of `csifishRel` given decidable equality on `X`. -/
@@ -166,7 +150,7 @@ instance [DecidableEq X] (s : G) (e : X) : Decidable (H.csifishRel s e) :=
 /-- Binary-challenge Couveignes–Stolbunov / CSI-FiSh Sigma protocol over `H`: commit to
 `t = b ★ base` for uniform `b ← G`, answer challenge `c : Bool` with `if c then b - s else b`, and
 verify `z ★ (if c then e else base) = t`. -/
-noncomputable def csifishSigma [DecidableEq X] : SigmaProtocol G X X Bool G where
+@[expose] noncomputable def csifishSigma [DecidableEq X] : SigmaProtocol G X X Bool G where
   State := G
   commit _ _ := (PMF.uniformOfFintype G).map fun b => (H.act b H.base, b)
   respond s _ b c := if c then b - s else b
@@ -229,10 +213,8 @@ theorem csifishSigma_specialHVZK [DecidableEq X] :
     cases c
     · rfl
     · simp only [↓reduceIte]
-      conv_rhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.addRight s), PMF.map_comp]
-      congr 1
-      funext z
-      simp only [Function.comp_apply, Equiv.coe_addRight, ← hse, H.add_act, add_sub_cancel_right]
+      relabel_uniform (· + s) with z
+      simp only [Function.comp_apply, ← hse, H.add_act, add_sub_cancel_right]
 
 /-! ### Multi-key `N`-challenge CSI-FiSh generalization -/
 
@@ -248,17 +230,17 @@ structure MultiKeyWitness (N : ℕ) (G : Type) where
   shift : G
 
 /-- Prover relation for `N`-key CSI-FiSh: every public key `pk i` equals `sk i ★ base`. -/
-def csifishMultiRel (N : ℕ) (sk : Fin N → G) (pk : Fin N → X) : Prop :=
+@[expose] def csifishMultiRel (N : ℕ) (sk : Fin N → G) (pk : Fin N → X) : Prop :=
   ∀ i : Fin N, H.act (sk i) H.base = pk i
 
 /-- Pairwise displacement relation extracted by special soundness of `N`-key CSI-FiSh: distinct
 indices `src ≠ dst` and `shift ★ pk src = pk dst`. -/
-def csifishMultiExtractRel (N : ℕ) (w : MultiKeyWitness N G) (pk : Fin N → X) : Prop :=
+@[expose] def csifishMultiExtractRel (N : ℕ) (w : MultiKeyWitness N G) (pk : Fin N → X) : Prop :=
   w.src ≠ w.dst ∧ H.act w.shift (pk w.src) = pk w.dst
 
 /-- Multi-key `N`-challenge CSI-FiSh Sigma protocol: commit to `t = b ★ base`, answer challenge
 `c : Fin N` with `z = b - sk c`, and verify `z ★ pk c = t`. -/
-noncomputable def csifishMultiSigma [DecidableEq X] (N : ℕ) :
+@[expose] noncomputable def csifishMultiSigma [DecidableEq X] (N : ℕ) :
     SigmaProtocol (Fin N → G) (Fin N → X) X (Fin N) G where
   State := G
   commit _ _ := (PMF.uniformOfFintype G).map fun b => (H.act b H.base, b)
@@ -309,10 +291,8 @@ theorem csifishMultiSigma_specialHVZK [DecidableEq X] (N : ℕ) :
     exact H.csifishMultiSigma_accepts_iff.mpr rfl
   transcript_eq sk pk hrel c := by
     simp only [csifishMultiSimulate, SigmaProtocol.transcript, csifishMultiSigma, PMF.map_comp]
-    conv_rhs => rw [← PMF.uniformOfFintype_map_equiv (Equiv.addRight (sk c)), PMF.map_comp]
-    congr 1
-    funext z
-    simp only [Function.comp_apply, Equiv.coe_addRight, ← hrel c, H.add_act, add_sub_cancel_right]
+    relabel_uniform (· + sk c) with z
+    simp only [Function.comp_apply, ← hrel c, H.add_act, add_sub_cancel_right]
 
 /-- **Non-vacuity of the multi-key prover relation**: whenever `1 ≤ N` and `2 ≤ |G|`,
 `csifishMultiRel N` has both a satisfying pair and a non-satisfying pair. -/
@@ -338,7 +318,7 @@ theorem csifishMultiExtractRel_nonvacuous {N : ℕ} (hN : 2 ≤ N) :
 
 /-- `k`-fold parallel repetition of `csifishSigma`, directly instantiating
 `SigmaProtocol.parallelRepetition` ([BonehShoup2023], Exercise 19.6, printed p. 810). -/
-noncomputable def csifishParallelSigma [DecidableEq X] (k : ℕ) :
+@[expose] noncomputable def csifishParallelSigma [DecidableEq X] (k : ℕ) :
     SigmaProtocol G X (Fin k → X) (Fin k → Bool) (Fin k → G) :=
   H.csifishSigma.parallelRepetition k
 
@@ -368,7 +348,7 @@ theorem csifishParallelSigma_specialHVZK [DecidableEq X] (k : ℕ) :
 
 /-- Uniform key generator for fixed-space group-action identification: sample uniform `s ← G` and
 output `(s, s ★ base)`. -/
-noncomputable def csifishKeyGen : PMF (G × X) :=
+@[expose] noncomputable def csifishKeyGen : PMF (G × X) :=
   (PMF.uniformOfFintype G).map fun s => (s, H.act s H.base)
 
 /-- Every key pair generated by `csifishKeyGen` satisfies `csifishRel`. -/
@@ -498,8 +478,8 @@ theorem succProbability_csifishParallelCheatProver [DecidableEq X] (k : ℕ) {g�
     · simp [PMF.uniformOfFintype_apply]
     · intro c hc
       simp [hc]
-  simp only [Game.succProbability, hprob, one_div, Nat.cast_pow, Nat.cast_ofNat]
-  rw [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
+  ennreal_to_nnreal [Game.succProbability, hprob]
+  simp [one_div]
 
 /-- **Non-vacuity of parallel cheating bound**: for `g₀ ≠ 0` and `1 ≤ k`, the cheating prover
 succeeds with probability strictly less than `1`. -/
@@ -532,11 +512,6 @@ theorem succProbability_csifishReuseCommitGame [DecidableEq G] [DecidableEq X] :
       Bool.false_eq_true, ↓reduceIte, sub_sub_cancel, decide_true, pmf_norm, PMF.bind_const]
   simp [Game.succProbability, hlaw]
 
-/-- Real-valued success probability `(Game.succProbability H.csifishReuseCommitGame : ℝ) = 1`. -/
-theorem probability_csifishReuseCommitGame [DecidableEq G] [DecidableEq X] :
-    (Game.succProbability H.csifishReuseCommitGame : ℝ) = 1 := by
-  simp [H.succProbability_csifishReuseCommitGame]
-
 /-- **Relation non-vacuity**: whenever `2 ≤ |G|`, `csifishRel` has both a satisfying pair and a
 non-satisfying pair. -/
 theorem csifishRel_nonvacuous (hcard : 2 ≤ Fintype.card G) :
@@ -555,14 +530,6 @@ end HardHomogeneousSpace
 namespace GroupActionFamily
 
 variable (F : GroupActionFamily)
-
-/-- Framing a list via `encList enc` agrees with framing the mapped word list via `encList encBits`.
--/
-theorem encList_eq_encList_encBits_map {α : Type} (enc : α ↪ List Bool) (l : List α) :
-    encList enc l = encList encBits (l.map enc) := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => simp [encList_cons, ih]
 
 /-! #### Documented adversary inputs, outputs, and transcript structures -/
 
@@ -619,36 +586,6 @@ structure CSIFiShRound (d : F.Desc) where
   /-- Round response `z`. -/
   response : F.Group d
 
-/-- Word-level encoding of a single CSI-FiSh round. -/
-structure CSIFiShRoundWord where
-  /-- Encoded commitment word. -/
-  commitmentWord : List Bool
-  /-- Challenge bit. -/
-  challenge : Bool
-  /-- Encoded response word. -/
-  responseWord : List Bool
-
-/-- Encoding of `CSIFiShRoundWord` (`encCSIFiShRoundWord_apply`). -/
-enc_structure encCSIFiShRoundWord : CSIFiShRoundWord where
-  commitmentWord : encBits, challenge : encBool, responseWord : encBits
-
-/-- Intermediate input for one simulated CSI-FiSh round after sampling the challenge bit. -/
-structure CSIFiShSimChallenge where
-  /-- Security parameter, encoded in unary. -/
-  secParam : ℕ
-  /-- Public parameters selecting the hard homogeneous space. -/
-  params : F.Desc
-  /-- Public verification key `s ★ base`. -/
-  publicKey : F.Elem params
-  /-- Sampled challenge bit. -/
-  challenge : Bool
-
-/-- Encoding of `CSIFiShSimChallenge` (`encCSIFiShSimChallenge_apply`). -/
-enc_structure encCSIFiShSimChallenge (F : GroupActionFamily) : CSIFiShSimChallenge F where
-  secParam : encUnary, params : F.encDesc,
-  publicKey : (F.encElem params) using ((F.encElem params).injective),
-  challenge : encBool
-
 /-- A single `m`-round parallel CSI-FiSh conversation `(commitments, challenge, responses)`. -/
 structure CSIFiShTranscript (d : F.Desc) where
   /-- Parallel commitments `t_i`. -/
@@ -683,75 +620,12 @@ enc_structure encCSIFiShEavesdropInput (F : GroupActionFamily) : CSIFiShEavesdro
   transcripts : (encList (F.encCSIFiShTranscript params)) using
     ((encList (F.encCSIFiShTranscript params)).injective)
 
-/-- Intermediate state of the rewinding extractor after committing and saving the state word. -/
-structure CSIFiShRewindSeed where
-  /-- Security parameter, encoded in unary. -/
-  secParam : ℕ
-  /-- Public parameters selecting the hard homogeneous space. -/
-  params : F.Desc
-  /-- Saved prover state word. -/
-  state : List Bool
-
-/-- Encoding of `CSIFiShRewindSeed` (`encCSIFiShRewindSeed_apply`). -/
-enc_structure encCSIFiShRewindSeed (F : GroupActionFamily) : CSIFiShRewindSeed F where
-  secParam : encUnary, params : F.encDesc, state : encBits
-
-/-- Intermediate state of the rewinding extractor after sampling the commitment state and both
-challenges. -/
-structure CSIFiShRewindState where
-  /-- Security parameter, encoded in unary. -/
-  secParam : ℕ
-  /-- Public parameters selecting the hard homogeneous space. -/
-  params : F.Desc
-  /-- Saved prover state word. -/
-  state : List Bool
-  /-- First challenge bit string. -/
-  challenge₁ : List Bool
-  /-- Second challenge bit string. -/
-  challenge₂ : List Bool
-
-/-- Encoding of `CSIFiShRewindState` (`encCSIFiShRewindState_apply`). -/
-enc_structure encCSIFiShRewindState (F : GroupActionFamily) : CSIFiShRewindState F where
-  secParam : encUnary, params : F.encDesc, state : encBits,
-  challenge₁ : encBits, challenge₂ : encBits
-
-/-- Intermediate state of the rewinding extractor after receiving the first response list. -/
-structure CSIFiShRewindHalf extends F.CSIFiShRewindState where
-  /-- Encoded group-element responses to the first challenge. -/
-  responses₁ : List (List Bool)
-
-/-- Encoding of `CSIFiShRewindHalf` (`encCSIFiShRewindHalf_apply`). -/
-enc_structure encCSIFiShRewindHalf (F : GroupActionFamily) : CSIFiShRewindHalf F
-    flattened toCSIFiShRewindState : (F.encCSIFiShRewindState) where
-  secParam : encUnary, params : F.encDesc, state : encBits,
-  challenge₁ : encBits, challenge₂ : encBits, responses₁ : (encList encBits)
-
-/-- Input to the word-level parallel CSI-FiSh extractor `csifishListExtractWord`. -/
-structure CSIFiShExtractWordInput where
-  /-- Public parameters selecting the hard homogeneous space. -/
-  params : F.Desc
-  /-- Number of parallel rounds `m`, encoded in unary. -/
-  rounds : ℕ
-  /-- First challenge bit string. -/
-  challenge₁ : List Bool
-  /-- Second challenge bit string. -/
-  challenge₂ : List Bool
-  /-- Encoded responses to the first challenge. -/
-  responses₁ : List (List Bool)
-  /-- Encoded responses to the second challenge. -/
-  responses₂ : List (List Bool)
-
-/-- Encoding of `CSIFiShExtractWordInput` (`encCSIFiShExtractWordInput_apply`). -/
-enc_structure encCSIFiShExtractWordInput (F : GroupActionFamily) : CSIFiShExtractWordInput F where
-  params : F.encDesc, rounds : encUnary, challenge₁ : encBits, challenge₂ : encBits,
-  responses₁ : (encList encBits), responses₂ : (encList encBits)
-
 /-! #### List-encoded parallel verifier, extractor, and Sigma protocol -/
 
 /-- List-level `m`-round parallel CSI-FiSh verifier: checks that `t`, `c`, and `z` all have length
 `m` and that each coordinate `i < m` satisfies `z_i ★ (if c_i then pk else base) = t_i`. -/
-def csifishVerifyList (d : F.Desc) (pk : F.Elem d) (m : ℕ) (t : List (F.Elem d)) (c : List Bool)
-    (z : List (F.Group d)) : Bool :=
+@[expose] def csifishVerifyList (d : F.Desc) (pk : F.Elem d) (m : ℕ) (t : List (F.Elem d))
+    (c : List Bool) (z : List (F.Group d)) : Bool :=
   (t.length == m) && (c.length == m) && (z.length == m) &&
     (List.range m).all fun i =>
       decide (F.act d (z.getD i 0) (if c.getD i false then pk else F.base d) =
@@ -760,37 +634,37 @@ def csifishVerifyList (d : F.Desc) (pk : F.Elem d) (m : ℕ) (t : List (F.Elem d
 /-- List-level special-soundness extractor for `m`-round parallel CSI-FiSh: finds the first index
 `i < m` where `c` and `c'` differ (defaulting to `0` if none exists) and applies the binary
 extractor at coordinate `i`. -/
-def csifishListExtract (d : F.Desc) (m : ℕ) (c : List Bool) (z : List (F.Group d)) (c' : List Bool)
-    (z' : List (F.Group d)) : F.Group d :=
+@[expose] def csifishListExtract (d : F.Desc) (m : ℕ) (c : List Bool) (z : List (F.Group d))
+    (c' : List Bool) (z' : List (F.Group d)) : F.Group d :=
   let idx := ((List.range m).find? fun i => c.getD i false != c'.getD i false).getD 0
   if c.getD idx false then z'.getD idx 0 - z.getD idx 0 else z.getD idx 0 - z'.getD idx 0
 
 /-- Word-level implementation of `csifishListExtract` operating on lists of encoded group elements
 without requiring any group decoder. -/
-def csifishListExtractWord (input : F.CSIFiShExtractWordInput) : List Bool :=
-  let idx := ((List.range input.rounds).find? fun i =>
-    input.challenge₁.getD i false != input.challenge₂.getD i false).getD 0
-  let zi := input.responses₁.getD idx (F.zeroWord input.params)
-  let z'i := input.responses₂.getD idx (F.zeroWord input.params)
-  if input.challenge₁.getD idx false then
-    F.addWord (input.params, z'i, F.negWord (input.params, zi))
+private def csifishListExtractWord (d : F.Desc) (m : ℕ) (c c' : List Bool)
+    (z z' : List (List Bool)) : List Bool :=
+  let idx := ((List.range m).find? fun i => c.getD i false != c'.getD i false).getD 0
+  let zi := if idx < z.length then z.getD idx [] else F.zeroWord d
+  let z'i := if idx < z'.length then z'.getD idx [] else F.zeroWord d
+  if c.getD idx false then
+    F.addWord (d, z'i, F.negWord (d, zi))
   else
-    F.addWord (input.params, zi, F.negWord (input.params, z'i))
+    F.addWord (d, zi, F.negWord (d, z'i))
 
 /-- `csifishListExtractWord` computes the encoding of `csifishListExtract` on encoded response
 lists. -/
-theorem csifishListExtractWord_encode (d : F.Desc) (m : ℕ) (c : List Bool) (z : List (F.Group d))
-    (c' : List Bool) (z' : List (F.Group d)) :
-    F.csifishListExtractWord ⟨d, m, c, c', z.map (F.encGroup d), z'.map (F.encGroup d)⟩ =
+private theorem csifishListExtractWord_encode (d : F.Desc) (m : ℕ) (c : List Bool)
+    (z : List (F.Group d)) (c' : List Bool) (z' : List (F.Group d)) :
+    F.csifishListExtractWord d m c c' (z.map (F.encGroup d)) (z'.map (F.encGroup d)) =
       F.encGroup d (F.csifishListExtract d m c z c' z') := by
   have hget (l : List (F.Group d)) (i : ℕ) :
-      (l.map (F.encGroup d)).getD i (F.zeroWord d) = F.encGroup d (l.getD i 0) := by
-    rw [F.zeroWord_eq d]
-    by_cases hi : i < l.length
+      (if i < (l.map (F.encGroup d)).length then (l.map (F.encGroup d)).getD i []
+        else F.zeroWord d) = F.encGroup d (l.getD i 0) := by
+    rw [List.length_map, F.zeroWord_eq d]
+    split_ifs with hi
     · rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map,
         List.getD_eq_getElem _ _ hi]
-    · rw [List.getD_eq_default _ _ (by simpa using Nat.le_of_not_lt hi),
-        List.getD_eq_default _ _ (Nat.le_of_not_lt hi)]
+    · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hi)]
   unfold csifishListExtractWord csifishListExtract
   dsimp only
   rw [hget z, hget z']
@@ -874,7 +748,7 @@ structure CSIFiShImpersonator where
 
 variable {F} in
 /-- Both stages of a `CSIFiShImpersonator` are uniform strict PPT under their declared encodings. -/
-def CSIFiShImpersonator.IsPPT (A : F.CSIFiShImpersonator) : Prop :=
+@[expose] def CSIFiShImpersonator.IsPPT (A : F.CSIFiShImpersonator) : Prop :=
   IsPPTOn F.encCSIFiShCommitInput encBits
       (fun input => F.encCSIFiShCommitOutput input.params <$> A.commit input) ∧
     IsPPTOn F.encCSIFiShRespondInput encBits
@@ -902,148 +776,35 @@ noncomputable def CSIFiShImpersonator.rewind {F : GroupActionFamily} (k : ℕ �
   return F.csifishListExtract d (k n) c z c' z'
 
 open scoped GroupActionFamily in
-/-- Polynomial-time computability of the word-level parallel CSI-FiSh extractor
-`csifishListExtractWord`. -/
-@[fun_prop] theorem computableInPolyTime_csifishListExtractWord :
-    ComputableInPolyTime F.csifishListExtractWord F.encCSIFiShExtractWordInput encBits := by
-  let enc := F.encCSIFiShExtractWordInput
-  have hd : ComputableInPolyTime CSIFiShExtractWordInput.params enc F.encDesc := by fun_prop
-  have hm : ComputableInPolyTime CSIFiShExtractWordInput.rounds enc encUnary := by fun_prop
-  have hc1 : ComputableInPolyTime CSIFiShExtractWordInput.challenge₁ enc encBits := by fun_prop
-  have hc2 : ComputableInPolyTime CSIFiShExtractWordInput.challenge₂ enc encBits := by fun_prop
-  have hz1 : ComputableInPolyTime CSIFiShExtractWordInput.responses₁ enc (encList encBits) := by
-    fun_prop
-  have hz2 : ComputableInPolyTime CSIFiShExtractWordInput.responses₂ enc (encList encBits) := by
-    fun_prop
-  have htest : ComputableInPolyTime (fun p : F.CSIFiShExtractWordInput × ℕ =>
-      p.1.challenge₁.getD p.2 false != p.1.challenge₂.getD p.2 false)
-      (encProd enc encUnary) encBool := by
-    have h1 := ComputableInPolyTime.bitsGetDWithInput
-      (hc1.comp (ComputableInPolyTime.fst enc encUnary))
-      (ComputableInPolyTime.snd enc encUnary) false
-    have h2 := ComputableInPolyTime.bitsGetDWithInput
-      (hc2.comp (ComputableInPolyTime.fst enc encUnary))
-      (ComputableInPolyTime.snd enc encUnary) false
-    exact (ComputableInPolyTime.of_finite (fun q : Bool × Bool => q.1 != q.2)).comp (h1.prod h2)
-  have hidx : ComputableInPolyTime (fun input : F.CSIFiShExtractWordInput =>
-      ((List.range input.rounds).find? fun i =>
-        input.challenge₁.getD i false != input.challenge₂.getD i false).getD 0) enc encUnary :=
-    (ComputableInPolyTime.findWithInput (ComputableInPolyTime.range.comp hm)
-      htest).optionGetDWithInput (ComputableInPolyTime.const 0)
-  have hzi := ComputableInPolyTime.listGetD_dyn hz1 hidx (F.computableInPolyTime_zeroWord.comp hd)
-  have hz'i := ComputableInPolyTime.listGetD_dyn hz2 hidx (F.computableInPolyTime_zeroWord.comp hd)
-  have hbit := ComputableInPolyTime.bitsGetDWithInput hc1 hidx false
-  have htrue := computableInPolyTime_addWord_comp hd hz'i (computableInPolyTime_negWord_comp hd hzi)
-  have hfalse :=
-    computableInPolyTime_addWord_comp hd hzi (computableInPolyTime_negWord_comp hd hz'i)
-  exact (ComputableInPolyTime.ite hbit htrue hfalse).of_enc_eq fun _ => rfl
-
-open scoped GroupActionFamily in
-/-- Uniform strict-PPT certificate for the commitment-and-challenge stage of rewinding: commits
-via `A.commit` and samples two independent `k n`-bit challenges into `CSIFiShRewindState`. -/
-theorem isPPTOn_csifishRewindState {k : ℕ → ℕ}
-    (hk : ComputableInPolyTime k encUnary encUnary) {A : F.CSIFiShImpersonator} (hA : A.IsPPT) :
-    IsPPTOn F.encVecInput F.encCSIFiShRewindState fun input => do
-      let cs ← A.commit ⟨input.secParam, input.params, input.target⟩
-      let c ← BitString.sampleList (k input.secParam)
-      let c' ← BitString.sampleList (k input.secParam)
-      return ⟨input.secParam, input.params, cs.state, c, c'⟩ := by
-  have hseed : IsPPTOn F.encVecInput F.encCSIFiShRewindSeed fun input =>
-      (fun cs => (⟨input.secParam, input.params, cs.state⟩ : F.CSIFiShRewindSeed)) <$>
-        A.commit ⟨input.secParam, input.params, input.target⟩ := by
-    have hcom : IsPPTOn F.encVecInput (encProd (encList encBits) encBits) fun input =>
-        (fun cs => (cs.commitments.map (F.encElem input.params), cs.state)) <$>
-          A.commit ⟨input.secParam, input.params, input.target⟩ := by
-      refine hA.1.congr_enc (fun i => ⟨i.secParam, i.params, i.target⟩)
-        (fun i => by simp [encVecInput_apply, encCSIFiShCommitInput_apply]) fun i => ?_
-      simp only [ProbComp.eval_map, PMF.map_comp]
-      congr 1; funext cs
-      simp [encCSIFiShCommitOutput_apply, encList_eq_encList_encBits_map]
-    have hst : IsPPTOn F.encVecInput encBits fun input =>
-        CSIFiShCommitOutput.state <$> A.commit ⟨input.secParam, input.params, input.target⟩ := by
-      refine (hcom.map (ComputableInPolyTime.snd (encList encBits) encBits)).congr fun i => ?_
-      simp [ProbComp.eval_map]
-    have hmkSeed : ComputableInPolyTime (fun p : F.VecInput × List Bool =>
-        (⟨p.1.secParam, p.1.params, p.2⟩ : F.CSIFiShRewindSeed))
-        (encProd F.encVecInput encBits) F.encCSIFiShRewindSeed := by fun_prop
-    refine (hst.map_with (f := fun i st =>
-        (⟨i.secParam, i.params, st⟩ : F.CSIFiShRewindSeed)) hmkSeed).congr fun i => ?_
-    simp [ProbComp.eval_map]
-  have hpair : IsPPTOn F.encCSIFiShRewindSeed F.encCSIFiShRewindState fun seed =>
-      (fun bits => (⟨seed.secParam, seed.params, seed.state, bits.take (k seed.secParam),
-        bits.drop (k seed.secParam)⟩ : F.CSIFiShRewindState)) <$>
-        BitString.sampleList (k seed.secParam + k seed.secParam) := by
-    have hkSeed : ComputableInPolyTime (fun seed : F.CSIFiShRewindSeed => k seed.secParam)
-        F.encCSIFiShRewindSeed encUnary := hk.comp (by fun_prop)
-    have hlen : ComputableInPolyTime (fun seed : F.CSIFiShRewindSeed =>
-        k seed.secParam + k seed.secParam) F.encCSIFiShRewindSeed encUnary :=
-      ComputableInPolyTime.unary_add.comp (hkSeed.prod hkSeed)
-    have hmk : ComputableInPolyTime (fun q : F.CSIFiShRewindSeed × List Bool =>
-        (⟨q.1.secParam, q.1.params, q.1.state, q.2.take (k q.1.secParam),
-          q.2.drop (k q.1.secParam)⟩ : F.CSIFiShRewindState))
-        (encProd F.encCSIFiShRewindSeed encBits) F.encCSIFiShRewindState := by
-      have hk1 : ComputableInPolyTime (fun q : F.CSIFiShRewindSeed × List Bool =>
-          k q.1.secParam) (encProd F.encCSIFiShRewindSeed encBits) encUnary :=
-        hk.comp (by fun_prop)
-      have hbits : ComputableInPolyTime (fun q : F.CSIFiShRewindSeed × List Bool => q.2)
-          (encProd F.encCSIFiShRewindSeed encBits) encBits :=
-        ComputableInPolyTime.snd F.encCSIFiShRewindSeed encBits
-      have htake := ComputableInPolyTime.bitsTakeWithInput hbits hk1
-      have hdrop := ComputableInPolyTime.bitsDropWithInput hbits hk1
-      fun_prop
-    exact (isPPTOn_sampleList.preprocess hlen).map_with
-      (f := fun seed bits => (⟨seed.secParam, seed.params, seed.state,
-        bits.take (k seed.secParam), bits.drop (k seed.secParam)⟩ : F.CSIFiShRewindState)) hmk
-  refine (hseed.bind hpair).congr fun input => ?_
-  simp only [pmf_norm, BitString.eval_sampleList]
-  congr 1; funext cs
-  rw [PMF.map]
-  exact BitString.uniformList_bind_split (k input.secParam) (k input.secParam)
-    (fun c c' => PMF.pure (⟨input.secParam, input.params, cs.state, c, c'⟩ : F.CSIFiShRewindState))
-
-open scoped GroupActionFamily in
 /-- **Uniform strict-PPT certificate for the rewinding extractor**: `(A.rewind k).IsPPT` whenever
 `k` is computable in unary polynomial time and `A` is uniform strict PPT. -/
 theorem isPPT_csifishRewind {k : ℕ → ℕ} (hk : ComputableInPolyTime k encUnary encUnary)
     {A : F.CSIFiShImpersonator} (hA : A.IsPPT) : (A.rewind k).IsPPT := by
-  have hresp : IsPPTOn F.encCSIFiShRespondInput (encList encBits) fun input =>
-      (List.map (F.encGroup input.params)) <$> A.respond input := by
+  let comWord (input : F.CSIFiShCommitInput) : ProbComp (List (List Bool) × List Bool) :=
+    (fun cs => (cs.commitments.map (F.encElem input.params), cs.state)) <$> A.commit input
+  let respWord (input : F.CSIFiShRespondInput) : ProbComp (List (List Bool)) :=
+    (List.map (F.encGroup input.params)) <$> A.respond input
+  have hcom : IsPPTOn F.encCSIFiShCommitInput (encProd (encList encBits) encBits) comWord := by
+    refine hA.1.congr_enc id (fun _ => rfl) fun i => ?_
+    simp only [comWord, ProbComp.eval_map, PMF.map_comp]
+    congr 1; funext cs
+    simp [encCSIFiShCommitOutput_apply, encList_eq_encList_bits_map]
+  have hresp : IsPPTOn F.encCSIFiShRespondInput (encList encBits) respWord := by
     refine hA.2.congr_enc id (fun _ => rfl) fun i => ?_
-    simp only [ProbComp.eval_map, PMF.map_comp]
+    simp only [respWord, ProbComp.eval_map, PMF.map_comp]
     congr 1; funext z
-    simp [encList_eq_encList_encBits_map]
-  have hz1 : IsPPTOn F.encCSIFiShRewindState F.encCSIFiShRewindHalf fun st =>
-      (fun zWords => (⟨st, zWords⟩ : F.CSIFiShRewindHalf)) <$>
-        ((List.map (F.encGroup st.params)) <$>
-          A.respond ⟨st.secParam, st.params, st.state, st.challenge₁⟩) := by
-    have hpre : ComputableInPolyTime (fun st : F.CSIFiShRewindState =>
-        (⟨st.secParam, st.params, st.state, st.challenge₁⟩ : F.CSIFiShRespondInput))
-        F.encCSIFiShRewindState F.encCSIFiShRespondInput := by fun_prop
-    exact (hresp.preprocess hpre).map_with
-      (f := fun st zWords => (⟨st, zWords⟩ : F.CSIFiShRewindHalf)) (by fun_prop)
-  have hz2 : IsPPTOn F.encCSIFiShRewindHalf encBits fun h =>
-      (fun z'Words => F.csifishListExtractWord
-        ⟨h.params, k h.secParam, h.challenge₁, h.challenge₂, h.responses₁, z'Words⟩) <$>
-        ((List.map (F.encGroup h.params)) <$>
-          A.respond ⟨h.secParam, h.params, h.state, h.challenge₂⟩) := by
-    have hpre : ComputableInPolyTime (fun h : F.CSIFiShRewindHalf =>
-        (⟨h.secParam, h.params, h.state, h.challenge₂⟩ : F.CSIFiShRespondInput))
-        F.encCSIFiShRewindHalf F.encCSIFiShRespondInput := by fun_prop
-    have hmk : ComputableInPolyTime (fun p : F.CSIFiShRewindHalf × List (List Bool) =>
-        (⟨p.1.params, k p.1.secParam, p.1.challenge₁, p.1.challenge₂, p.1.responses₁, p.2⟩ :
-          F.CSIFiShExtractWordInput))
-        (encProd F.encCSIFiShRewindHalf (encList encBits)) F.encCSIFiShExtractWordInput := by
-      have hk' : ComputableInPolyTime (fun p : F.CSIFiShRewindHalf × List (List Bool) =>
-          k p.1.secParam) (encProd F.encCSIFiShRewindHalf (encList encBits)) encUnary :=
-        hk.comp (by fun_prop)
-      fun_prop
-    exact (hresp.preprocess hpre).map_with
-      (f := fun h z'Words => F.csifishListExtractWord
-        ⟨h.params, k h.secParam, h.challenge₁, h.challenge₂, h.responses₁, z'Words⟩)
-      (F.computableInPolyTime_csifishListExtractWord.comp hmk)
-  refine ((F.isPPTOn_csifishRewindState hk hA).bind (hz1.bind hz2)).congr fun i => ?_
-  simp only [CSIFiShImpersonator.rewind, pmf_norm, F.csifishListExtractWord_encode]
-  rfl
+    simp [encList_eq_encList_bits_map]
+  suffices hword : IsPPTOn F.encVecInput encBits (fun input => do
+      let cs ← comWord ⟨input.secParam, input.params, input.target⟩
+      let c ← BitString.sampleList (k input.secParam)
+      let c' ← BitString.sampleList (k input.secParam)
+      let z ← respWord ⟨input.secParam, input.params, cs.2, c⟩
+      let z' ← respWord ⟨input.secParam, input.params, cs.2, c'⟩
+      return F.csifishListExtractWord input.params (k input.secParam) c c' z z') by
+    refine hword.congr fun i => ?_
+    simp only [comWord, respWord, CSIFiShImpersonator.rewind, pmf_norm,
+      F.csifishListExtractWord_encode]
+  realize_ppt [csifishListExtractWord]
 
 /-- Ideal-key direct impersonation game for `k n`-round parallel CSI-FiSh over `F`: draw
 `d ← setup n` and run `SigmaProtocol.directAttack` on `csifishListSigma d (k n)` with uniform key
@@ -1056,7 +817,7 @@ noncomputable def csifishDirectIdealGame (setup : ℕ → PMF F.Desc) (k : ℕ �
 /-- Fair-coin direct impersonation game for `k n`-round parallel CSI-FiSh over `F`: draw
 `d ← setup n`, sample the secret key via the strict-PPT sampler `F.sampleGroup n d`, and run the
 impersonator against a uniform `k n`-bit challenge. -/
-noncomputable def csifishDirectProbGame (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
+@[expose] noncomputable def csifishDirectProbGame (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
     (A : F.CSIFiShImpersonator) (n : ℕ) : Game := do
   let d ← setup n
   let s ← ProbComp.eval (F.sampleGroup n d)
@@ -1091,40 +852,24 @@ theorem succProbability_csifishDirectIdealGame_le (setup : ℕ → PMF F.Desc) (
     (F.csifishListSigma d (k n)).directAttack (F.space d).csifishKeyGen
       (A.toImpersonator n d (k n))
   let vec (d : F.Desc) : Game := ProbComp.eval ((F.space d).vecExperiment (A.rewind k n d))
-  have hpoint (d : F.Desc) (_ : d ∈ (setup n).support) :
-      ((g d true).toReal : ℝ) ≤ 1 / 2 ^ k n + 1 * √(vec d true).toReal := by
-    have h := SigmaProtocol.succProbability_directAttack_le
-      ((F.csifishListSigma_specialSoundness d (k n)).specialSoundOn (F.space d).csifishKeyGen)
-      (A.toImpersonator n d (k n))
-    rw [F.oneWayGame_csifish_eq] at h
-    simpa only [g, vec, Game.coe_succProbability, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, one_mul] using h
-  have hsum {f : F.Desc → ℝ} (h0 : ∀ d, 0 ≤ f d) (h1 : ∀ d, f d ≤ 1) :
-      Summable fun d => ((setup n) d).toReal * f d :=
-    (Probability.PMF.summable_toReal (setup n)).of_nonneg_of_le
-      (fun d => mul_nonneg ENNReal.toReal_nonneg (h0 d))
-      (fun d => mul_le_of_le_one_right ENNReal.toReal_nonneg (h1 d))
-  have hle1 (G' : F.Desc → Game) (d : F.Desc) : (G' d true).toReal ≤ 1 := by
-    simpa only [Game.coe_succProbability, NNReal.coe_one] using
-      NNReal.coe_le_coe.mpr (Game.succProbability_le_one (G' d))
-  have hjensen :
-      ∑' d, ((setup n) d).toReal * √(vec d true).toReal ≤
-        √(∑' d, ((setup n) d).toReal * (vec d true).toReal) := by
-    have h := Probability.PMF.sq_tsum_le_tsum_sq (setup n)
-      (g := fun d => √(vec d true).toReal) (fun _ => Real.sqrt_nonneg _)
-      (fun d => Real.sqrt_le_one.mpr (hle1 vec d))
-    simp only [Real.sq_sqrt ENNReal.toReal_nonneg] at h
-    exact Real.le_sqrt_of_sq_le h
-  rw [Game.coe_succProbability, Game.coe_succProbability]
-  change (((setup n).bind g) true).toReal ≤ 1 / 2 ^ k n + √(((setup n).bind vec) true).toReal
-  rw [Probability.PMF.bind_apply_toReal_tsum, Probability.PMF.bind_apply_toReal_tsum]
-  calc ∑' d, ((setup n) d).toReal * (g d true).toReal
-      ≤ 1 / 2 ^ k n + 1 * ∑' d, ((setup n) d).toReal * √(vec d true).toReal :=
-        Probability.PMF.tsum_toReal_mul_le_affine_of_support (setup n)
-          (hsum (fun _ => ENNReal.toReal_nonneg) (hle1 g))
-          (hsum (fun _ => Real.sqrt_nonneg _) fun d => Real.sqrt_le_one.mpr (hle1 vec d)) hpoint
-    _ ≤ 1 / 2 ^ k n + √(∑' d, ((setup n) d).toReal * (vec d true).toReal) := by
-        rw [one_mul]; gcongr
+  have hsq : (Game.succProbability ((setup n).bind g) : ℝ) ^ 2 -
+      (1 / 2 ^ k n : ℝ) * Game.succProbability ((setup n).bind g) ≤
+      Game.succProbability ((setup n).bind vec) :=
+    Game.sq_sub_mul_le_bind (setup n) g vec fun d _ => by
+      have h := SigmaProtocol.sq_sub_le_oneWayGame_rewind
+        ((F.csifishListSigma_specialSoundness d (k n)).specialSoundOn (F.space d).csifishKeyGen)
+        (A.toImpersonator n d (k n))
+      rw [F.oneWayGame_csifish_eq] at h
+      simpa only [g, vec, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+        Nat.cast_ofNat, div_eq_inv_mul, one_div, mul_one] using h
+  change (Game.succProbability ((setup n).bind g) : ℝ) ≤
+    1 / 2 ^ k n + √(Game.succProbability ((setup n).bind vec))
+  by_cases hle : (Game.succProbability ((setup n).bind g) : ℝ) ≤ 1 / 2 ^ k n
+  · linarith [Real.sqrt_nonneg (Game.succProbability ((setup n).bind vec) : ℝ)]
+  · have hpos : (0 : ℝ) ≤ 1 / 2 ^ k n := by positivity
+    have hdiff : ((Game.succProbability ((setup n).bind g) : ℝ) - 1 / 2 ^ k n) ^ 2 ≤
+        Game.succProbability ((setup n).bind vec) := by nlinarith
+    linarith [Real.le_sqrt_of_sq_le hdiff]
 
 /-- Replacing fair-coin key generation in `csifishDirectProbGame` by uniform key generation in
 `csifishDirectIdealGame` changes `Game.advantage` by at most `F.sampleErr n`. -/
@@ -1174,7 +919,7 @@ structure CSIFiShEavesdropper where
 variable {F} in
 /-- Both stages of a `CSIFiShEavesdropper` are uniform strict PPT under their declared encodings.
 -/
-def CSIFiShEavesdropper.IsPPT (A : F.CSIFiShEavesdropper) : Prop :=
+@[expose] def CSIFiShEavesdropper.IsPPT (A : F.CSIFiShEavesdropper) : Prop :=
   IsPPTOn F.encCSIFiShEavesdropInput encBits
       (fun input => F.encCSIFiShCommitOutput input.params <$> A.commit input) ∧
     IsPPTOn F.encCSIFiShRespondInput encBits
@@ -1182,7 +927,7 @@ def CSIFiShEavesdropper.IsPPT (A : F.CSIFiShEavesdropper) : Prop :=
 
 /-- One fair-coin honest round of binary CSI-FiSh: sample `b ← sampleGroup n d`, `c ← Bool`, and
 output `⟨b ★ base, c, if c then b - s else b⟩`. -/
-noncomputable def csifishRealRound (n : ℕ) (d : F.Desc) (s : F.Group d) :
+@[expose] noncomputable def csifishRealRound (n : ℕ) (d : F.Desc) (s : F.Group d) :
     ProbComp (F.CSIFiShRound d) := do
   let b ← F.sampleGroup n d
   let c ← ProbComp.uniform Bool
@@ -1190,28 +935,56 @@ noncomputable def csifishRealRound (n : ℕ) (d : F.Desc) (s : F.Group d) :
 
 /-- One fair-coin simulated round of binary CSI-FiSh without the secret key: sample `c ← Bool`,
 `z ← sampleGroup n d`, and output `⟨z ★ (if c then pk else base), c, z⟩`. -/
-noncomputable def csifishSimRound (n : ℕ) (d : F.Desc) (pk : F.Elem d) :
+@[expose] noncomputable def csifishSimRound (n : ℕ) (d : F.Desc) (pk : F.Elem d) :
     ProbComp (F.CSIFiShRound d) := do
   let c ← ProbComp.uniform Bool
   let z ← F.sampleGroup n d
   return ⟨F.act d z (if c then pk else F.base d), c, z⟩
 
 /-- Assemble a list of single-round records into a `CSIFiShTranscript`. -/
-def csifishAssembleTranscript (d : F.Desc) (rounds : List (F.CSIFiShRound d)) :
+@[expose] def csifishAssembleTranscript (d : F.Desc) (rounds : List (F.CSIFiShRound d)) :
     F.CSIFiShTranscript d where
   commitments := rounds.map CSIFiShRound.commitment
   challenge := rounds.map CSIFiShRound.challenge
   responses := rounds.map CSIFiShRound.response
 
 /-- Fair-coin honest `m`-round parallel CSI-FiSh transcript. -/
-noncomputable def csifishRealTranscript (n : ℕ) (d : F.Desc) (s : F.Group d) (m : ℕ) :
+@[expose] noncomputable def csifishRealTranscript (n : ℕ) (d : F.Desc) (s : F.Group d) (m : ℕ) :
     ProbComp (F.CSIFiShTranscript d) :=
   F.csifishAssembleTranscript d <$> OracleComp.replicate m (F.csifishRealRound n d s)
 
 /-- Fair-coin simulated `m`-round parallel CSI-FiSh transcript (without the secret key). -/
-noncomputable def csifishSimulatedTranscript (n : ℕ) (d : F.Desc) (pk : F.Elem d) (m : ℕ) :
-    ProbComp (F.CSIFiShTranscript d) :=
+@[expose] noncomputable def csifishSimulatedTranscript (n : ℕ) (d : F.Desc) (pk : F.Elem d)
+    (m : ℕ) : ProbComp (F.CSIFiShTranscript d) :=
   F.csifishAssembleTranscript d <$> OracleComp.replicate m (F.csifishSimRound n d pk)
+
+/-- **Completeness of fair-coin parallel CSI-FiSh**: every transcript in the support of
+`csifishRealTranscript n d s m` passes `csifishVerifyList` under public key `s ★ base`. -/
+theorem csifishVerifyList_of_mem_support_csifishRealTranscript (n : ℕ) (d : F.Desc)
+    (s : F.Group d) (m : ℕ) {tr : F.CSIFiShTranscript d}
+    (htr : tr ∈ (ProbComp.eval (F.csifishRealTranscript n d s m)).support) :
+    F.csifishVerifyList d (F.act d s (F.base d)) m tr.commitments tr.challenge tr.responses =
+      true := by
+  have hround : ∀ r ∈ (ProbComp.eval (F.csifishRealRound n d s)).support,
+      F.act d r.response (if r.challenge then F.act d s (F.base d) else F.base d) =
+        r.commitment := by
+    intro r hr
+    supp_cases hr [csifishRealRound] with ⟨b, -, c, -, rfl⟩
+    cases c <;> simp [act]
+  rw [csifishRealTranscript, ProbComp.eval_map, ProbComp.eval_replicate_iid, PMF.map_comp] at htr
+  supp_cases htr with ⟨rs, hrs, rfl⟩
+  dsimp only [Function.comp_apply, csifishAssembleTranscript]
+  simp only [csifishVerifyList, Bool.and_eq_true, beq_iff_eq, List.length_map, List.length_ofFn,
+    and_self, true_and, List.all_eq_true, List.mem_range, decide_eq_true_eq]
+  intro i hi
+  have hmem : rs ⟨i, hi⟩ ∈ (ProbComp.eval (F.csifishRealRound n d s)).support :=
+    (Probability.PMF.mem_support_iid_iff _ _).mp hrs ⟨i, hi⟩
+  have hget {α : Type} (f : F.CSIFiShRound d → α) (x₀ : α) :
+      ((List.ofFn rs).map f).getD i x₀ = f (rs ⟨i, hi⟩) := by
+    rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_map, List.getElem_ofFn]
+  rw [hget (fun r => r.response) 0, hget (fun r => r.challenge) false,
+    hget (fun r => r.commitment) (F.base d)]
+  exact hround (rs ⟨i, hi⟩) hmem
 
 /-- One fair-coin honest round is within statistical distance `2 * F.sampleErr n` of one fair-coin
 simulated round on `pk = s ★ base`. -/
@@ -1277,54 +1050,6 @@ theorem closeTo_replicate_csifishRealTranscript_simulated (n : ℕ) (d : F.Desc)
   ring
 
 open scoped GroupActionFamily in
-/-- Uniform strict-PPT certificate for one simulated round `csifishSimRound`. -/
-theorem isPPTOn_csifishSimRound :
-    IsPPTOn F.encCSIFiShCommitInput encCSIFiShRoundWord fun input =>
-      (fun r => (⟨F.encElem input.params r.commitment, r.challenge,
-          F.encGroup input.params r.response⟩ : CSIFiShRoundWord)) <$>
-        F.csifishSimRound input.secParam input.params input.publicKey := by
-  let encAll := encProd F.encCSIFiShSimChallenge encBits
-  have hch : IsPPTOn F.encCSIFiShCommitInput F.encCSIFiShSimChallenge fun input =>
-      (fun c => (⟨input.secParam, input.params, input.publicKey, c⟩ : F.CSIFiShSimChallenge)) <$>
-        ProbComp.uniform Bool :=
-    (isPPTOn_uniform_bool F.encCSIFiShCommitInput).map_with
-      (f := fun input c => (⟨input.secParam, input.params, input.publicKey, c⟩ :
-        F.CSIFiShSimChallenge)) (by fun_prop)
-  have hz : IsPPTOn F.encCSIFiShSimChallenge encBits fun ch =>
-      F.encGroup ch.params <$> F.sampleGroup ch.secParam ch.params :=
-    isPPTOn_sampleGroup_comp (by fun_prop) (by fun_prop)
-  have hbuild : ComputableInPolyTime
-      (fun p : F.CSIFiShSimChallenge × List Bool =>
-        (⟨F.evalActWord (p.1.params, p.2,
-          if p.1.challenge then F.encElem p.1.params p.1.publicKey else F.baseWord p.1.params),
-          p.1.challenge, p.2⟩ : CSIFiShRoundWord)) encAll encCSIFiShRoundWord := by
-    have hd : ComputableInPolyTime (fun p : F.CSIFiShSimChallenge × List Bool =>
-        p.1.params) encAll F.encDesc := by fun_prop
-    have hc : ComputableInPolyTime (fun p : F.CSIFiShSimChallenge × List Bool =>
-        p.1.challenge) encAll encBool := by fun_prop
-    have hpk : ComputableInPolyTime (fun p : F.CSIFiShSimChallenge × List Bool =>
-        F.encElem p.1.params p.1.publicKey) encAll encBits := by fun_prop
-    have hzW : ComputableInPolyTime (fun p : F.CSIFiShSimChallenge × List Bool => p.2)
-        encAll encBits := ComputableInPolyTime.snd F.encCSIFiShSimChallenge encBits
-    have hbase := F.computableInPolyTime_baseWord.comp hd
-    have htarget := ComputableInPolyTime.ite hc hpk hbase
-    have ht := computableInPolyTime_evalActWord_comp hd hzW htarget
-    fun_prop
-  have hstep : IsPPTOn F.encCSIFiShSimChallenge encCSIFiShRoundWord fun ch =>
-      (fun zWord => (⟨F.evalActWord (ch.params, zWord,
-          if ch.challenge then F.encElem ch.params ch.publicKey else F.baseWord ch.params),
-        ch.challenge, zWord⟩ : CSIFiShRoundWord)) <$>
-        (F.encGroup ch.params <$> F.sampleGroup ch.secParam ch.params) :=
-    hz.map_with (f := fun ch zWord => (⟨F.evalActWord (ch.params, zWord,
-        if ch.challenge then F.encElem ch.params ch.publicKey else F.baseWord ch.params),
-      ch.challenge, zWord⟩ : CSIFiShRoundWord)) hbuild
-  refine (hch.bind hstep).congr fun input => ?_
-  simp only [csifishSimRound, pmf_norm, F.baseWord_eq]
-  congr 1; funext c
-  congr 1; funext z
-  cases c <;> simp [F.evalActWord_encode]
-
-open scoped GroupActionFamily in
 /-- Uniform strict-PPT certificate for an `m`-round simulated parallel transcript
 `csifishSimulatedTranscript`. -/
 theorem isPPTOn_csifishSimulatedTranscript {k : ℕ → ℕ}
@@ -1333,33 +1058,31 @@ theorem isPPTOn_csifishSimulatedTranscript {k : ℕ → ℕ}
       F.encCSIFiShTranscript input.params <$>
         F.csifishSimulatedTranscript input.secParam input.params input.publicKey
           (k input.secParam) := by
-  have hk' : ComputableInPolyTime (fun input : F.CSIFiShCommitInput => k input.secParam)
-      F.encCSIFiShCommitInput encUnary := hk.comp (by fun_prop)
-  have hrep := F.isPPTOn_csifishSimRound.replicate hk'
-  have hassemble : ComputableInPolyTime
-      (fun rs : List CSIFiShRoundWord =>
-        encProd (encList encBits) (encProd encBits (encList encBits))
-          (rs.map CSIFiShRoundWord.commitmentWord, rs.map CSIFiShRoundWord.challenge,
-            rs.map CSIFiShRoundWord.responseWord))
-      (encList encCSIFiShRoundWord) encBits := by
-    have hts : ComputableInPolyTime (List.map CSIFiShRoundWord.commitmentWord)
-        (encList encCSIFiShRoundWord) (encList encBits) :=
-      ComputableInPolyTime.map (by fun_prop)
-    have hcs : ComputableInPolyTime (List.map CSIFiShRoundWord.challenge)
-        (encList encCSIFiShRoundWord) encBits :=
-      ComputableInPolyTime.listToBits.comp (ComputableInPolyTime.map (by fun_prop))
-    have hzs : ComputableInPolyTime (List.map CSIFiShRoundWord.responseWord)
-        (encList encCSIFiShRoundWord) (encList encBits) :=
-      ComputableInPolyTime.map (by fun_prop)
-    have hpair := hts.prod (hcs.prod hzs)
-    exact (ComputableInPolyTime.of_eq (f := encProd (encList encBits)
-      (encProd encBits (encList encBits))) (encOut := encBits) fun _ => rfl).comp hpair
-  refine (hrep.map hassemble).congr fun input => ?_
-  simp only [csifishSimulatedTranscript, ProbComp.eval_map,
-    ProbComp.eval_replicate_iid, PMF.iid_map, PMF.map_comp]
-  congr 1; funext rs
-  simp [Function.comp_def, csifishAssembleTranscript, encCSIFiShTranscript_apply,
-    encList_eq_encList_encBits_map, List.map_map, List.map_ofFn]
+  let simRoundWord (input : F.CSIFiShCommitInput) : ProbComp (List Bool × Bool × List Bool) := do
+    let c ← ProbComp.uniform Bool
+    let zWord ← F.encGroup input.params <$> F.sampleGroup input.secParam input.params
+    let tWord := F.evalActWord (input.params, zWord,
+      if c then F.encElem input.params input.publicKey else F.baseWord input.params)
+    return (tWord, c, zWord)
+  suffices hword : IsPPTOn F.encCSIFiShCommitInput encBits (fun input =>
+      (fun rs => encProd (encList encBits) (encProd encBits (encList encBits))
+        (rs.map (·.1), rs.map (·.2.1), rs.map (·.2.2))) <$>
+      OracleComp.replicate (k input.secParam) (simRoundWord input)) by
+    refine hword.congr fun input => ?_
+    have hround : ProbComp.eval (simRoundWord input) =
+        (ProbComp.eval (F.csifishSimRound input.secParam input.params input.publicKey)).map
+          fun r => (F.encElem input.params r.commitment, r.challenge,
+            F.encGroup input.params r.response) := by
+      simp only [simRoundWord, csifishSimRound, pmf_norm, F.baseWord_eq]
+      congr 1; funext c; congr 1; funext z
+      cases c <;> simp [F.evalActWord_encode]
+    simp only [csifishSimulatedTranscript, ProbComp.eval_map, ProbComp.eval_replicate_iid, hround,
+      PMF.iid_map, PMF.map_comp]
+    congr 1; funext rs
+    simp [Function.comp_def, csifishAssembleTranscript, encCSIFiShTranscript_apply,
+      encList_eq_encList_bits_map, List.map_map, List.map_ofFn]
+  have _ := isPPTOn_uniform_bool F.encCSIFiShCommitInput
+  realize_ppt [simRoundWord]
 
 /-- Turn a CSI-FiSh eavesdropping adversary into a direct impersonator by simulating `Q n`
 independent `k n`-round transcripts on the public key before running `A.commit`. -/
@@ -1380,44 +1103,28 @@ theorem isPPT_csifishEavesdropToDirect {k Q : ℕ → ℕ}
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     {A : F.CSIFiShEavesdropper} (hA : A.IsPPT) : (A.toDirect k Q).IsPPT := by
   refine ⟨?_, hA.2⟩
-  let encPair := encProd F.encCSIFiShCommitInput (encList encBits)
-  have hQ' : ComputableInPolyTime (fun input : F.CSIFiShCommitInput => Q input.secParam)
-      F.encCSIFiShCommitInput encUnary := hQ.comp (by fun_prop)
-  have hviews : IsPPTOn F.encCSIFiShCommitInput (encList encBits) fun input =>
-      OracleComp.replicate (Q input.secParam)
-        (F.encCSIFiShTranscript input.params <$>
-          F.csifishSimulatedTranscript input.secParam input.params input.publicKey
-            (k input.secParam)) :=
-    (F.isPPTOn_csifishSimulatedTranscript hk).replicate hQ'
-  have hbuild : ComputableInPolyTime
-      (fun p : F.CSIFiShCommitInput × List (List Bool) =>
-        encProd encUnary (encProd F.encDesc (encProd encBits (encList encBits)))
-          (p.1.secParam, p.1.params, F.encElem p.1.params p.1.publicKey, p.2))
-      encPair encBits := by
-    have hsec : ComputableInPolyTime (fun p : F.CSIFiShCommitInput × List (List Bool) =>
-        p.1.secParam) encPair encUnary := by fun_prop
-    have hpar : ComputableInPolyTime (fun p : F.CSIFiShCommitInput × List (List Bool) =>
-        p.1.params) encPair F.encDesc := by fun_prop
-    have hpk : ComputableInPolyTime (fun p : F.CSIFiShCommitInput × List (List Bool) =>
-        F.encElem p.1.params p.1.publicKey) encPair encBits := by fun_prop
-    have h1 := hsec.prod (hpar.prod (hpk.prod (ComputableInPolyTime.snd _ _)))
-    exact (ComputableInPolyTime.of_eq
-      (f := encProd encUnary (encProd F.encDesc (encProd encBits (encList encBits))))
-      (encOut := encBits) fun _ => rfl).comp h1
+  let simTrWord (input : F.CSIFiShCommitInput) : ProbComp (List Bool) :=
+    F.encCSIFiShTranscript input.params <$>
+      F.csifishSimulatedTranscript input.secParam input.params input.publicKey (k input.secParam)
+  have hsim : IsPPTOn F.encCSIFiShCommitInput encBits simTrWord :=
+    F.isPPTOn_csifishSimulatedTranscript hk
   have hprep : IsPPTOn F.encCSIFiShCommitInput F.encCSIFiShEavesdropInput fun input =>
       (fun views => (⟨input.secParam, input.params, input.publicKey, views⟩ :
         F.CSIFiShEavesdropInput)) <$>
         OracleComp.replicate (Q input.secParam)
           (F.csifishSimulatedTranscript input.secParam input.params input.publicKey
             (k input.secParam)) := by
-    have hword := hviews.map_with (f := fun input vs =>
-      encProd encUnary (encProd F.encDesc (encProd encBits (encList encBits)))
-        (input.secParam, input.params, F.encElem input.params input.publicKey, vs)) hbuild
-    refine hword.congr_enc id (fun _ => rfl) fun input => ?_
-    simp only [ProbComp.eval_map, ProbComp.eval_replicate_iid, PMF.iid_map, PMF.map_comp]
-    congr 1; funext vs
-    simp [Function.comp_def, encCSIFiShEavesdropInput_apply, encList_eq_encList_encBits_map,
-      List.map_ofFn]
+    suffices hword : IsPPTOn F.encCSIFiShCommitInput encBits (fun input =>
+        (fun vs => encProd encUnary (encProd F.encDesc (encProd encBits (encList encBits)))
+          (input.secParam, input.params, F.encElem input.params input.publicKey, vs)) <$>
+        OracleComp.replicate (Q input.secParam) (simTrWord input)) by
+      refine hword.congr_enc id (fun _ => rfl) fun input => ?_
+      simp only [simTrWord, ProbComp.eval_map, ProbComp.eval_replicate_iid, PMF.iid_map,
+        PMF.map_comp]
+      congr 1; funext vs
+      simp [Function.comp_def, encCSIFiShEavesdropInput_apply, encList_eq_encList_bits_map,
+        List.map_ofFn]
+    realize_ppt
   refine (hprep.bind hA.1).congr fun input => ?_
   simp only [CSIFiShEavesdropper.toDirect, pmf_norm]
 
@@ -1425,7 +1132,7 @@ theorem isPPT_csifishEavesdropToDirect {k Q : ℕ → ℕ}
 sample `d ← setup n` and secret key `s ← sampleGroup n d`, provide `Q n` fair-coin honest
 `k n`-round conversations, and run the eavesdropping adversary against a fresh `k n`-bit
 challenge. -/
-noncomputable def csifishEavesdropProbGame (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
+@[expose] noncomputable def csifishEavesdropProbGame (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
     (A : F.CSIFiShEavesdropper) (n : ℕ) : Game := do
   let d ← setup n
   let s ← ProbComp.eval (F.sampleGroup n d)
@@ -1579,7 +1286,7 @@ end GroupActionFamily
 
 /-- Negation in `zmodTranslationFamily.Group q` obtained by reading a bit string `st` as a natural
 number modulo `q`. -/
-def zmodNegFromWord (q : zmodTranslationFamily.Desc) (st : List Bool) :
+private def zmodNegFromWord (q : zmodTranslationFamily.Desc) (st : List Bool) :
     zmodTranslationFamily.Group q :=
   -(ofBits st : ZMod (PNat.val q))
 
@@ -1603,10 +1310,7 @@ private theorem zmodNegWord_eq_negFromWord (q : zmodTranslationFamily.Desc) (st 
   have : NeZero q'.val := ⟨q'.ne_zero⟩
   change ((q'.val - ofBits st % q'.val) % q'.val).bits = (-(ofBits st : ZMod q'.val)).val.bits
   congr 1
-  have hlt : ofBits st % q'.val < q'.val := Nat.mod_lt _ q'.pos
-  have hmod : ((ofBits st % q'.val : ℕ) : ZMod q'.val) = (ofBits st : ZMod q'.val) := by
-    rw [← ZMod.val_natCast q'.val, ZMod.natCast_zmod_val]
-  rw [← ZMod.val_natCast q'.val, Nat.cast_sub hlt.le, ZMod.natCast_self, zero_sub, hmod]
+  rw [← ZMod.val_natCast q'.val, ZMod.natCast_sub_mod_eq_neg]
 
 /-- On `zmodTranslationFamily`, the identity `0` (and base element `base q = 0`) encodes as `[]`. -/
 private theorem zmodEncZero_eq_nil (q : zmodTranslationFamily.Desc) :
@@ -1623,30 +1327,22 @@ private theorem isPPT_zmodCSIFiShImpersonator_commit {k : ℕ → ℕ}
     IsPPTOn zmodTranslationFamily.encCSIFiShCommitInput encBits
       (fun input => zmodTranslationFamily.encCSIFiShCommitOutput input.params <$>
         (zmodCSIFiShImpersonator k).commit input) := by
-  have hzero : ComputableInPolyTime
-      (fun _ : zmodTranslationFamily.CSIFiShCommitInput => ([] : List Bool))
-      zmodTranslationFamily.encCSIFiShCommitInput encBits :=
-    ComputableInPolyTime.const []
-  have hk' : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShCommitInput =>
-      k input.secParam) zmodTranslationFamily.encCSIFiShCommitInput encUnary :=
-    hk.comp (by fun_prop)
-  have hrep := ComputableInPolyTime.replicate hk' hzero
-  have hpk : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShCommitInput =>
-      zmodTranslationFamily.encElem input.params input.publicKey)
-      zmodTranslationFamily.encCSIFiShCommitInput encBits := by fun_prop
-  have hword : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShCommitInput =>
+  suffices hword : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShCommitInput =>
       encProd (encList encBits) encBits
         (List.replicate (k input.secParam) [],
           zmodTranslationFamily.encElem input.params input.publicKey))
-      zmodTranslationFamily.encCSIFiShCommitInput encBits :=
-    (ComputableInPolyTime.of_eq (f := encProd (encList encBits) encBits)
-      (encOut := encBits) fun _ => rfl).comp (hrep.prod hpk)
-  refine hword.isPPTOn.congr fun input => ?_
-  simp only [zmodCSIFiShImpersonator, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
-    GroupActionFamily.encCSIFiShCommitOutput_apply,
-    GroupActionFamily.encCSIFiShCommitOutputFields, encProd_apply]
-  rw [GroupActionFamily.encList_eq_encList_encBits_map (zmodTranslationFamily.encElem input.params),
-    List.map_replicate, (zmodEncZero_eq_nil input.params).2]
+      zmodTranslationFamily.encCSIFiShCommitInput encBits by
+    refine hword.isPPTOn.congr fun input => ?_
+    simp only [zmodCSIFiShImpersonator, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
+      GroupActionFamily.encCSIFiShCommitOutput_apply,
+      GroupActionFamily.encCSIFiShCommitOutputFields, encProd_apply]
+    rw [encList_eq_encList_bits_map (zmodTranslationFamily.encElem input.params),
+      List.map_replicate, (zmodEncZero_eq_nil input.params).2]
+  have hrep : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShCommitInput =>
+      List.replicate (k input.secParam) ([] : List Bool))
+      zmodTranslationFamily.encCSIFiShCommitInput (encList encBits) :=
+    ComputableInPolyTime.replicate (hk.comp (by fun_prop)) (ComputableInPolyTime.const [])
+  realize_ppt
 
 open scoped GroupActionFamily in
 /-- Response phase of `zmodCSIFiShImpersonator k` is uniform strict PPT. -/
@@ -1654,34 +1350,19 @@ private theorem isPPT_zmodCSIFiShImpersonator_respond (k : ℕ → ℕ) :
     IsPPTOn zmodTranslationFamily.encCSIFiShRespondInput encBits
       (fun input => encList (zmodTranslationFamily.encGroup input.params) <$>
         (zmodCSIFiShImpersonator k).respond input) := by
-  have hch : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShRespondInput =>
-      input.challenge)
-      zmodTranslationFamily.encCSIFiShRespondInput (encList encBool) :=
-    (bits_encList_polyTime encBool).1.comp (by fun_prop)
-  have hneg : ComputableInPolyTime
-      (fun p : zmodTranslationFamily.CSIFiShRespondInput × Bool =>
-        zmodTranslationFamily.negWord (p.1.params, p.1.state))
-      (encProd zmodTranslationFamily.encCSIFiShRespondInput encBool) encBits :=
-    GroupActionFamily.computableInPolyTime_negWord_comp (by fun_prop) (by fun_prop)
-  have hbody := ComputableInPolyTime.ite
-    (ComputableInPolyTime.snd zmodTranslationFamily.encCSIFiShRespondInput encBool)
-    hneg (ComputableInPolyTime.const [])
-  have hmap := ComputableInPolyTime.mapWithInput (f := fun input b =>
-    if b then zmodTranslationFamily.negWord (input.params, input.state) else []) hch hbody
-  have hword : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShRespondInput =>
+  suffices hword : ComputableInPolyTime (fun input : zmodTranslationFamily.CSIFiShRespondInput =>
       encList encBits (input.challenge.map fun b =>
         if b then zmodTranslationFamily.negWord (input.params, input.state) else []))
-      zmodTranslationFamily.encCSIFiShRespondInput encBits :=
-    (ComputableInPolyTime.of_eq (f := encList encBits) (encOut := encBits) fun _ => rfl).comp hmap
-  refine hword.isPPTOn.congr fun input => ?_
-  simp only [zmodCSIFiShImpersonator, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
-  rw [GroupActionFamily.encList_eq_encList_encBits_map
-      (zmodTranslationFamily.encGroup input.params), List.map_map]
-  congr 2
-  refine List.map_congr_left fun b _ => ?_
-  cases b
-  · exact (zmodEncZero_eq_nil input.params).1.symm
-  · exact zmodNegWord_eq_negFromWord input.params input.state
+      zmodTranslationFamily.encCSIFiShRespondInput encBits by
+    refine hword.isPPTOn.congr fun input => ?_
+    simp only [zmodCSIFiShImpersonator, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+    rw [encList_eq_encList_bits_map (zmodTranslationFamily.encGroup input.params), List.map_map]
+    congr 2
+    refine List.map_congr_left fun b _ => ?_
+    cases b
+    · exact (zmodEncZero_eq_nil input.params).1.symm
+    · exact zmodNegWord_eq_negFromWord input.params input.state
+  realize_ppt
 
 /-- `zmodCSIFiShImpersonator k` is uniform strict PPT whenever `k` is computable in unary
 polynomial time. -/
@@ -1705,8 +1386,8 @@ private theorem zmodCSIFiShVerify_eq_true (q : zmodTranslationFamily.Desc)
       (zmodTranslationFamily.act q s (zmodTranslationFamily.base q))) = -s := by
     let q' : ℕ+ := q
     let s' : ZMod q'.val := s
-    change -(ofBits (encZMod q' (s' + 0)) : ZMod q'.val) = -s'
-    simp only [encZMod_apply, encNat_apply, add_zero, ofBits_bits, ZMod.natCast_zmod_val]
+    change -(ofBits (encNat (s' + 0).val) : ZMod q'.val) = -s'
+    simp only [encNat_apply, add_zero, ofBits_bits, ZMod.natCast_zmod_val]
   rw [hneg]
   simp only [GroupActionFamily.csifishVerifyList, Bool.and_eq_true, beq_iff_eq,
     List.length_replicate, List.length_ofFn, List.length_map, and_self, true_and, List.all_eq_true,

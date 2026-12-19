@@ -9,26 +9,19 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.PPT
-public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Negligible
-public import CslibFrontier.Crypto.Negligible.Dyadic
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
@@ -124,7 +117,7 @@ probability `< 1`.
   Curves*][CastryckHoubenVercauterenWesolowski2022], arXiv:2210.01160v1, Section 1 (pp. 1–2).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
@@ -227,7 +220,8 @@ noncomputable def equivOfPoint (x : X) : G ≃ X :=
 
 /-- Evaluation of `equivOfPoint x` is `H.act · x`. -/
 @[simp, scoped grind =]
-theorem equivOfPoint_apply (x : X) (g : G) : H.equivOfPoint x g = H.act g x := rfl
+theorem equivOfPoint_apply (x : X) (g : G) : H.equivOfPoint x g = H.act g x := by
+  unfold equivOfPoint; rfl
 
 include H in
 /-- The group `G` and set `X` have the same cardinality. -/
@@ -295,14 +289,14 @@ section FixedGADDH
 
 /-- Fixed-space real GA-DDH experiment ([Zhandry2025], Assumption 2.6, p. 18): sample uniform
 `a, b ← G` and run `D` on `(a ★ base, b ★ base, (a + b) ★ base)`. -/
-noncomputable def gaDDHRealExperiment (D : X → X → X → ProbComp Bool) : Experiment := do
+@[expose] noncomputable def gaDDHRealExperiment (D : X → X → X → ProbComp Bool) : Experiment := do
   let a ← $ᵗ G
   let b ← $ᵗ G
   D (H.act a H.base) (H.act b H.base) (H.act (a + b) H.base)
 
 /-- Fixed-space random GA-DDH experiment ([Zhandry2025], Assumption 2.6, p. 18): sample independent
 uniform `a, b, c ← G` and run `D` on `(a ★ base, b ★ base, c ★ base)`. -/
-noncomputable def gaDDHRandomExperiment (D : X → X → X → ProbComp Bool) : Experiment := do
+@[expose] noncomputable def gaDDHRandomExperiment (D : X → X → X → ProbComp Bool) : Experiment := do
   let a ← $ᵗ G
   let b ← $ᵗ G
   let c ← $ᵗ G
@@ -334,7 +328,7 @@ variable [DecidableEq X]
 /-- Fixed-space vectorization (GAIP) experiment ([Zhandry2025], Assumption 2.4, p. 18;
 [DAlconzo2022], Definition 3, p. 4): sample uniform `a ← G`, give `A` the element `a ★ base`, and
 accept when `A`'s output `a'` satisfies `a' ★ base = a ★ base` (equivalently `a' = a`). -/
-noncomputable def vecExperiment (A : X → ProbComp G) : Experiment := do
+@[expose] noncomputable def vecExperiment (A : X → ProbComp G) : Experiment := do
   let a ← $ᵗ G
   let a' ← A (H.act a H.base)
   return decide (H.act a' H.base = H.act a H.base)
@@ -349,7 +343,7 @@ theorem eval_vecExperiment [DecidableEq G] (A : X → ProbComp G) :
 /-- Fixed-space parallelization (GA-CDH) experiment ([Zhandry2025], Assumption 2.5, p. 18;
 [Smith2018], Definition 5, p. 15): sample uniform `a, b ← G`, give `A` the elements `a ★ base` and
 `b ★ base`, and accept when `A` outputs `(a + b) ★ base`. -/
-noncomputable def gaCDHExperiment (A : X → X → ProbComp X) : Experiment := do
+@[expose] noncomputable def gaCDHExperiment (A : X → X → ProbComp X) : Experiment := do
   let a ← $ᵗ G
   let b ← $ᵗ G
   let z ← A (H.act a H.base) (H.act b H.base)
@@ -357,13 +351,13 @@ noncomputable def gaCDHExperiment (A : X → X → ProbComp X) : Experiment := d
 
 /-- Fixed-space reduction from vectorization to parallelization ([Smith2018], Section 11, p. 18):
 given `(u, v)`, run the vectorization adversary `A` on `u` to obtain `a'` and output `a' ★ v`. -/
-def vecToGACDH (A : X → ProbComp G) (u v : X) : ProbComp X := do
+@[expose] def vecToGACDH (A : X → ProbComp G) (u v : X) : ProbComp X := do
   let a' ← A u
   return H.act a' v
 
 /-- Fixed-space reduction from parallelization to GA-DDH: given `(u, v, w)`, run `A u v` and check
 whether its output equals `w`. -/
-def gaCDHToGADDH (A : X → X → ProbComp X) (u v w : X) : ProbComp Bool := do
+@[expose] def gaCDHToGADDH (A : X → X → ProbComp X) (u v w : X) : ProbComp Bool := do
   let z ← A u v
   return decide (z = w)
 
@@ -402,8 +396,10 @@ theorem probability_gaDDHRandomExperiment_gaCDHToGADDH_le (A : X → X → ProbC
     exact PMF.uniformOfFintype_bind_pure_apply_true_le fun c hc c' hc' =>
       H.act_left_injective H.base ((of_decide_eq_true hc).symm.trans (of_decide_eq_true hc'))
   have hne : (Fintype.card G : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  simpa only [one_div, ENNReal.toReal_inv, ENNReal.toReal_natCast] using
-    ENNReal.toReal_mono (ENNReal.inv_ne_top.mpr hne) hle
+  have hfin : (Fintype.card G : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr hne
+  change (ProbComp.eval _ true).toReal ≤ 1 / Fintype.card G
+  ennreal_to_real at hle
+  simpa only [one_div] using hle
 
 /-- **Concrete GA-CDH-to-GA-DDH bound**: any parallelization adversary's success probability is at
 most the GA-DDH advantage of `gaCDHToGADDH A` plus `1 / |G|`. -/
@@ -546,8 +542,9 @@ variable {F}
 @[fun_prop] theorem computableInPolyTime_addWord_comp {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {g h : α → List Bool} (hd : ComputableInPolyTime d enc F.encDesc)
     (hg : ComputableInPolyTime g enc encBits) (hh : ComputableInPolyTime h enc encBits) :
-    ComputableInPolyTime (fun a => F.addWord (d a, g a, h a)) enc encBits :=
-  F.computableInPolyTime_addWord.comp (hd.prod (hg.prod hh))
+    ComputableInPolyTime (fun a => F.addWord (d a, g a, h a)) enc encBits := by
+  have _ := F.computableInPolyTime_addWord
+  realize_ppt
 
 /-- Word-level group negation is computable in polynomial time on computed inputs. -/
 @[fun_prop] theorem computableInPolyTime_negWord_comp {α : Type} {enc : α ↪ List Bool}
@@ -560,8 +557,9 @@ variable {F}
 @[fun_prop] theorem computableInPolyTime_evalActWord_comp {α : Type} {enc : α ↪ List Bool}
     {d : α → F.Desc} {g x : α → List Bool} (hd : ComputableInPolyTime d enc F.encDesc)
     (hg : ComputableInPolyTime g enc encBits) (hx : ComputableInPolyTime x enc encBits) :
-    ComputableInPolyTime (fun a => F.evalActWord (d a, g a, x a)) enc encBits :=
-  F.computableInPolyTime_evalActWord.comp (hd.prod (hg.prod hx))
+    ComputableInPolyTime (fun a => F.evalActWord (d a, g a, x a)) enc encBits := by
+  have _ := F.computableInPolyTime_evalActWord
+  realize_ppt
 
 /-- The encoded sum of computed group elements is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_encGroup_add {α : Type} {enc : α ↪ List Bool}
@@ -696,13 +694,13 @@ abbrev VecAdversary : Type :=
 variable {F} in
 /-- A vectorization adversary is uniform strict PPT when one machine reads `encVecInput` and writes
 the encoded output group element. -/
-def VecAdversary.IsPPT (A : F.VecAdversary) : Prop :=
+@[expose] def VecAdversary.IsPPT (A : F.VecAdversary) : Prop :=
   IsPPTOn F.encVecInput encBits fun x =>
     F.encGroup x.params <$> A x.secParam x.params x.target
 
 /-- The vectorization (GAIP) game ([Zhandry2025], Assumption 2.4, p. 18; [DAlconzo2022],
 Definition 3, p. 4): draw parameters `d ← setup n` and run `(F.space d).vecExperiment`. -/
-noncomputable def vecGame (setup : ℕ → PMF F.Desc) (A : F.VecAdversary) (n : ℕ) : Game :=
+@[expose] noncomputable def vecGame (setup : ℕ → PMF F.Desc) (A : F.VecAdversary) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => (F.space d).vecExperiment (A n d)
 
 /-- The Vectorization (Group Action Inverse Problem / GAIP) hardness assumption for `F` and
@@ -711,9 +709,11 @@ Definition 3, p. 4; [Smith2018], Section 9, Definition 4, p. 15): every uniform 
 adversary wins `vecGame` with negligible probability. This is a hypothesis, not a theorem.
 
 Compared with [Zhandry2025], Assumption 2.4, this classical formulation quantifies over uniform
-strict-PPT adversaries (`IsPPTOn`) rather than QPT adversaries, and draws parameters from an
-arbitrary setup law `setup : ℕ → PMF F.Desc` rather than a QPT procedure `Construct(1^λ)`. -/
-def Vectorization (setup : ℕ → PMF F.Desc) : Prop :=
+strict-PPT adversaries (`IsPPTOn`) returning typed group elements in `F.Group d` (certified via
+`F.encGroup d`, matching `PrimeOrderGroupFamily.CDH`'s typed-output convention rather than
+arbitrary raw words) rather than QPT adversaries, and draws parameters from an arbitrary setup law
+`setup : ℕ → PMF F.Desc` rather than a QPT procedure `Construct(1^λ)`. -/
+@[expose] def Vectorization (setup : ℕ → PMF F.Desc) : Prop :=
   ∀ A : F.VecAdversary, A.IsPPT →
     Negligible fun n => Game.succProbability (F.vecGame setup A n)
 
@@ -724,13 +724,14 @@ abbrev GACDHAdversary : Type :=
 variable {F} in
 /-- A parallelization adversary is uniform strict PPT when one machine reads `encGACDHInput` and
 writes the encoded output set element. -/
-def GACDHAdversary.IsPPT (A : F.GACDHAdversary) : Prop :=
+@[expose] def GACDHAdversary.IsPPT (A : F.GACDHAdversary) : Prop :=
   IsPPTOn F.encGACDHInput encBits fun x =>
     F.encElem x.params <$> A x.secParam x.params x.leftElem x.rightElem
 
 /-- The parallelization (GA-CDH) game ([Zhandry2025], Assumption 2.5, p. 18; [Smith2018],
 Definition 5, p. 15): draw parameters `d ← setup n` and run `(F.space d).gaCDHExperiment`. -/
-noncomputable def gaCDHGame (setup : ℕ → PMF F.Desc) (A : F.GACDHAdversary) (n : ℕ) : Game :=
+@[expose] noncomputable def gaCDHGame (setup : ℕ → PMF F.Desc) (A : F.GACDHAdversary) (n : ℕ) :
+    Game :=
   Game.withSetup (setup n) fun d => (F.space d).gaCDHExperiment (A n d)
 
 /-- The Group-Action Computational Diffie–Hellman (Parallelization / GA-CDH) hardness assumption
@@ -739,9 +740,11 @@ Definition 5, p. 15): every uniform strict-PPT adversary wins `gaCDHGame` with n
 probability. This is a hypothesis, not a theorem.
 
 Compared with [Zhandry2025], Assumption 2.5, this classical formulation quantifies over uniform
-strict-PPT adversaries (`IsPPTOn`) rather than QPT adversaries, and draws parameters from an
-arbitrary setup law `setup : ℕ → PMF F.Desc` rather than a QPT procedure `Construct(1^λ)`. -/
-def GACDH (setup : ℕ → PMF F.Desc) : Prop :=
+strict-PPT adversaries (`IsPPTOn`) returning typed set elements in `F.Elem d` (certified via
+`F.encElem d`, matching `PrimeOrderGroupFamily.CDH`'s typed-output convention rather than
+arbitrary raw words) rather than QPT adversaries, and draws parameters from an arbitrary setup law
+`setup : ℕ → PMF F.Desc` rather than a QPT procedure `Construct(1^λ)`. -/
+@[expose] def GACDH (setup : ℕ → PMF F.Desc) : Prop :=
   ∀ A : F.GACDHAdversary, A.IsPPT →
     Negligible fun n => Game.succProbability (F.gaCDHGame setup A n)
 
@@ -752,20 +755,20 @@ abbrev GADDHDistinguisher : Type :=
 variable {F} in
 /-- A GA-DDH distinguisher is uniform strict PPT when one machine reads `encGADDHInput` and writes
 its output bit. -/
-def GADDHDistinguisher.IsPPT (D : F.GADDHDistinguisher) : Prop :=
+@[expose] def GADDHDistinguisher.IsPPT (D : F.GADDHDistinguisher) : Prop :=
   IsPPTOn F.encGADDHInput encBool fun x =>
     D x.secParam x.params x.leftElem x.rightElem x.candidate
 
 /-- The real GA-DDH game ([Zhandry2025], Assumption 2.6, p. 18): draw `d ← setup n` and run
 `(F.space d).gaDDHRealExperiment`. -/
-noncomputable def gaDDHRealGame (setup : ℕ → PMF F.Desc) (D : F.GADDHDistinguisher) (n : ℕ) :
-    Game :=
+@[expose] noncomputable def gaDDHRealGame (setup : ℕ → PMF F.Desc) (D : F.GADDHDistinguisher)
+    (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => (F.space d).gaDDHRealExperiment (D n d)
 
 /-- The random GA-DDH game ([Zhandry2025], Assumption 2.6, p. 18): draw `d ← setup n` and run
 `(F.space d).gaDDHRandomExperiment`. -/
-noncomputable def gaDDHRandomGame (setup : ℕ → PMF F.Desc) (D : F.GADDHDistinguisher) (n : ℕ) :
-    Game :=
+@[expose] noncomputable def gaDDHRandomGame (setup : ℕ → PMF F.Desc) (D : F.GADDHDistinguisher)
+    (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => (F.space d).gaDDHRandomExperiment (D n d)
 
 /-- The Group-Action Decisional Diffie–Hellman (GA-DDH) hardness assumption for `F` and `setup`
@@ -778,7 +781,7 @@ strict-PPT adversaries (`IsPPTOn`) rather than QPT adversaries, and draws parame
 arbitrary setup law `setup : ℕ → PMF F.Desc`. Compared with
 [CastryckHoubenVercauterenWesolowski2022], Section 1, the adversary receives a single triple rather
 than unlimited samples. -/
-def GADDH (setup : ℕ → PMF F.Desc) : Prop :=
+@[expose] def GADDH (setup : ℕ → PMF F.Desc) : Prop :=
   Game.Indistinguishable (F.gaDDHRealGame setup) (F.gaDDHRandomGame setup)
     GADDHDistinguisher.IsPPT
 
@@ -818,7 +821,7 @@ theorem GACDH.vectorization {F : GroupActionFamily} {setup : ℕ → PMF F.Desc}
 
 /-- Turn a parallelization adversary into a GA-DDH distinguisher by running `A u v` and comparing
 the result with `w`. -/
-def gaCDHToGADDH (A : F.GACDHAdversary) : F.GADDHDistinguisher :=
+@[expose] def gaCDHToGADDH (A : F.GACDHAdversary) : F.GADDHDistinguisher :=
   fun n d => HardHomogeneousSpace.gaCDHToGADDH (A n d)
 
 /-- In the real GA-DDH game, `gaCDHToGADDH A` runs `gaCDHGame setup A`. -/
@@ -998,18 +1001,14 @@ def identityTestGADDH : F.GADDHDistinguisher :=
 
 /-- `identityTestGADDH` is uniform strict PPT. -/
 theorem isPPT_identityTestGADDH : F.identityTestGADDH.IsPPT := by
-  have h1 : ComputableInPolyTime
-      (fun x : F.GADDHInput => decide (F.encElem x.params x.leftElem =
-        F.encElem x.params (F.base x.params)))
-      F.encGADDHInput encBool :=
-    ComputableInPolyTime.decide_eq' (by fun_prop) (by fun_prop)
-  have h2 : ComputableInPolyTime
-      (fun x : F.GADDHInput => decide (F.encElem x.params x.candidate =
-        F.encElem x.params x.rightElem))
-      F.encGADDHInput encBool :=
-    ComputableInPolyTime.decide_eq' (by fun_prop) (by fun_prop)
-  refine (h1.bool_and' h2).isPPTOn.congr fun x => ?_
-  simp [identityTestGADDH, (F.encElem x.params).injective.eq_iff]
+  suffices h : ComputableInPolyTime
+      (fun x : F.GADDHInput =>
+        decide (F.encElem x.params x.leftElem = F.encElem x.params (F.base x.params)) &&
+          decide (F.encElem x.params x.candidate = F.encElem x.params x.rightElem))
+      F.encGADDHInput encBool by
+    refine h.isPPTOn.congr fun x => ?_
+    simp [identityTestGADDH, (F.encElem x.params).injective.eq_iff]
+  realize_ppt
 
 /-- In the real GA-DDH experiment on `d`, `identityTestGADDH` accepts with probability `1 / |G|`. -/
 theorem succProbability_gaDDHReal_identityTest (d : F.Desc) (n : ℕ) :
@@ -1093,7 +1092,7 @@ end GroupActionFamily
 /-! ### Concrete trivial family: additive translation on `ZMod q` -/
 
 /-- The trivial additive translation space on `ZMod q` (`q : ℕ+`): `act g x = g + x`, `base = 0`. -/
-def zmodTranslationSpace (q : ℕ+) : HardHomogeneousSpace (ZMod q.val) (ZMod q.val) where
+@[expose] def zmodTranslationSpace (q : ℕ+) : HardHomogeneousSpace (ZMod q.val) (ZMod q.val) where
   act g x := g + x
   base := 0
   zero_act x := zero_add x
@@ -1102,51 +1101,46 @@ def zmodTranslationSpace (q : ℕ+) : HardHomogeneousSpace (ZMod q.val) (ZMod q.
   free g x h := add_right_cancel (b := x) (by simpa only [zero_add] using h)
 
 /-- Canonical bit-string encoding of `ZMod q.val` via `encNat` on its canonical residue. -/
-def encZMod (q : ℕ+) : ZMod q.val ↪ List Bool :=
+private def zmodEncZMod (q : ℕ+) : ZMod q.val ↪ List Bool :=
   ⟨fun x => encNat x.val, encNat.injective.comp (ZMod.val_injective q.val)⟩
 
 /-- Encoding of positive integers `ℕ+` via `encNat`. -/
-def encPNat : ℕ+ ↪ List Bool :=
+private def zmodEncPNat : ℕ+ ↪ List Bool :=
   ⟨fun q => encNat q.val, encNat.injective.comp PNat.coe_injective⟩
 
-/-- Evaluating `encPNat` gives `encNat q.val`. -/
-@[simp] theorem encPNat_apply (q : ℕ+) : encPNat q = encNat q.val := rfl
-
-/-- Evaluating `encZMod` gives `encNat x.val`. -/
-@[simp] theorem encZMod_apply (q : ℕ+) (x : ZMod q.val) : encZMod q x = encNat x.val := rfl
-
 /-- Extracting `q.val` from `q : ℕ+` is polynomial-time. -/
-@[fun_prop] theorem computableInPolyTime_pnatVal :
-    ComputableInPolyTime (fun q : ℕ+ => q.val) encPNat encNat :=
+@[local fun_prop] private theorem computableInPolyTime_zmodPnatVal :
+    ComputableInPolyTime (fun q : ℕ+ => q.val) zmodEncPNat encNat :=
   ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
 
 /-- Modular addition on binary words modulo `q.val`. -/
-def zmodAddWord : ℕ+ × List Bool × List Bool → List Bool
+private def zmodAddWord : ℕ+ × List Bool × List Bool → List Bool
   | (q, g, h) => ((ofBits g + ofBits h) % q.val).bits
 
 /-- Modular negation on binary words modulo `q.val`. -/
-def zmodNegWord : ℕ+ × List Bool → List Bool
+private def zmodNegWord : ℕ+ × List Bool → List Bool
   | (q, g) => ((q.val - ofBits g % q.val) % q.val).bits
 
 /-- Near-uniform fair-coin sampler on `ZMod q.val` with statistical error at most `1 / 2 ^ n`. -/
-noncomputable def zmodSampleGroup (n : ℕ) (q : ℕ+) : ProbComp (ZMod q.val) :=
+private noncomputable def zmodSampleGroup (n : ℕ) (q : ℕ+) : ProbComp (ZMod q.val) :=
   (Nat.cast : ℕ → ZMod q.val) <$> ProbComp.sampleModNat (n + (encNat q.val).length) q.val
 
-/-- `zmodAddWord` computes modular addition on `encZMod`-encoded residues. -/
-theorem zmodAddWord_encode (q : ℕ+) (g h : ZMod q.val) :
-    zmodAddWord (q, encZMod q g, encZMod q h) = encZMod q (g + h) := by
-  simp only [zmodAddWord, encZMod_apply, encNat_apply, ofBits_bits, ZMod.val_add]
+/-- `zmodAddWord` computes modular addition on `zmodEncZMod`-encoded residues. -/
+private theorem zmodAddWord_encode (q : ℕ+) (g h : ZMod q.val) :
+    zmodAddWord (q, zmodEncZMod q g, zmodEncZMod q h) = zmodEncZMod q (g + h) := by
+  simp only [zmodAddWord, zmodEncZMod, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
+    ZMod.val_add]
 
-/-- `zmodNegWord` computes modular negation on `encZMod`-encoded residues. -/
-theorem zmodNegWord_encode (q : ℕ+) (g : ZMod q.val) :
-    zmodNegWord (q, encZMod q g) = encZMod q (-g) := by
-  simp only [zmodNegWord, encZMod_apply, encNat_apply, ofBits_bits, Nat.mod_eq_of_lt g.val_lt]
+/-- `zmodNegWord` computes modular negation on `zmodEncZMod`-encoded residues. -/
+private theorem zmodNegWord_encode (q : ℕ+) (g : ZMod q.val) :
+    zmodNegWord (q, zmodEncZMod q g) = zmodEncZMod q (-g) := by
+  have : NeZero q.val := ⟨q.ne_zero⟩
+  simp only [zmodNegWord, zmodEncZMod, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits]
   congr 1
-  rw [← ZMod.val_natCast q.val, Nat.cast_sub g.val_lt.le, ZMod.natCast_self,
-    ZMod.natCast_zmod_val, zero_sub]
+  rw [← ZMod.val_natCast q.val, ZMod.natCast_sub_mod_eq_neg, ZMod.natCast_zmod_val]
 
 /-- `zmodSampleGroup n q` is within statistical distance `1 / 2 ^ n` of uniform on `ZMod q.val`. -/
-theorem closeTo_zmodSampleGroup (n : ℕ) (q : ℕ+) :
+private theorem closeTo_zmodSampleGroup (n : ℕ) (q : ℕ+) :
     CloseTo (ProbComp.eval (zmodSampleGroup n q)) (PMF.uniformOfFintype (ZMod q.val))
       (1 / 2 ^ n : ℝ≥0) := by
   have hord_le : (q.val : ℝ) ≤ 2 ^ (encNat q.val).length := by
@@ -1165,62 +1159,58 @@ theorem closeTo_zmodSampleGroup (n : ℕ) (q : ℕ+) :
   rfl
 
 /-- `zmodSampleGroup` is uniform strict PPT on `(1ⁿ, q)`. -/
-theorem isPPTOn_zmodSampleGroup :
-    IsPPTOn (encProd encUnary encPNat) encBits fun p : ℕ × ℕ+ =>
-      encZMod p.2 <$> zmodSampleGroup p.1 p.2 := by
-  have hsample : IsPPTOn (encProd encUnary encPNat) encNat
+private theorem isPPTOn_zmodSampleGroup :
+    IsPPTOn (encProd encUnary zmodEncPNat) encBits fun p : ℕ × ℕ+ =>
+      zmodEncZMod p.2 <$> zmodSampleGroup p.1 p.2 := by
+  have hlen : ComputableInPolyTime (fun p : ℕ × ℕ+ => (encNat p.2.val).length)
+      (encProd encUnary zmodEncPNat) encUnary :=
+    (ComputableInPolyTime.encoding_length encNat).comp (by realize_ppt)
+  have hsample : IsPPTOn (encProd encUnary zmodEncPNat) encNat
       (fun p : ℕ × ℕ+ => ProbComp.sampleModNat (p.1 + (encNat p.2.val).length) p.2.val) :=
-    isPPTOn_sampleModNat
-      ((ComputableInPolyTime.fst _ _).unary_add'
-        ((ComputableInPolyTime.encoding_length encNat).comp
-          (computableInPolyTime_pnatVal.comp (ComputableInPolyTime.snd _ _))))
-      (computableInPolyTime_pnatVal.comp (ComputableInPolyTime.snd _ _))
-  have hmod : IsPPTOn (encProd encUnary encPNat) encBits
+    isPPTOn_sampleModNat (by realize_ppt) (by realize_ppt)
+  suffices hmod : IsPPTOn (encProd encUnary zmodEncPNat) encBits
       (fun p : ℕ × ℕ+ => (fun s => (s % p.2.val).bits) <$>
-        ProbComp.sampleModNat (p.1 + (encNat p.2.val).length) p.2.val) := by
-    refine hsample.map_with (f := fun (p : ℕ × ℕ+) (s : ℕ) => (s % p.2.val).bits) ?_
-    exact (ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop)).encoding_comp
-  refine hmod.congr fun p => ?_
-  simp only [zmodSampleGroup, ProbComp.eval_map, PMF.map_comp, Function.comp_def, encZMod_apply,
-    encNat_apply, ZMod.val_natCast]
+        ProbComp.sampleModNat (p.1 + (encNat p.2.val).length) p.2.val) by
+    refine hmod.congr fun p => ?_
+    simp only [zmodSampleGroup, zmodEncZMod, Function.Embedding.coeFn_mk, ProbComp.eval_map,
+      PMF.map_comp, Function.comp_def, encNat_apply, ZMod.val_natCast]
+  realize_ppt
 
 /-- The trivial additive translation `GroupActionFamily` on `ZMod q` (`q : ℕ+`), where
 `act g x = g + x` and `base = 0`. Every hard problem (`Vectorization`, `GACDH`, `GADDH`) is broken
 in polynomial time on this family, serving as a checked concrete negative witness. -/
-noncomputable def zmodTranslationFamily : GroupActionFamily where
+@[expose] noncomputable def zmodTranslationFamily : GroupActionFamily where
   Desc := ℕ+
-  encDesc := encPNat
+  encDesc := ⟨fun q => encNat q.val, encNat.injective.comp PNat.coe_injective⟩
   Group q := ZMod q.val
   Elem q := ZMod q.val
   space q := zmodTranslationSpace q
-  encGroup q := encZMod q
-  encElem q := encZMod q
+  encGroup q := ⟨fun x => encNat x.val, encNat.injective.comp (ZMod.val_injective q.val)⟩
+  encElem q := ⟨fun x => encNat x.val, encNat.injective.comp (ZMod.val_injective q.val)⟩
   zeroWord _ := (0 : ℕ).bits
   zeroWord_eq q := by simp [ZMod.val_zero]
   baseWord _ := (0 : ℕ).bits
   baseWord_eq q := by simp [zmodTranslationSpace, ZMod.val_zero]
-  addWord := zmodAddWord
-  addWord_encode := zmodAddWord_encode
-  negWord := zmodNegWord
-  negWord_encode := zmodNegWord_encode
-  evalActWord := zmodAddWord
-  evalActWord_encode := zmodAddWord_encode
-  computableInPolyTime_zeroWord := ComputableInPolyTime.const _
-  computableInPolyTime_baseWord := ComputableInPolyTime.const _
-  computableInPolyTime_addWord := by
-    unfold zmodAddWord
-    realize_ppt
-  computableInPolyTime_negWord := by
-    unfold zmodNegWord
-    realize_ppt
-  computableInPolyTime_evalActWord := by
-    unfold zmodAddWord
-    realize_ppt
-  sampleGroup := zmodSampleGroup
+  addWord
+    | (q, g, h) => ((ofBits g + ofBits h) % q.val).bits
+  addWord_encode := by exact zmodAddWord_encode
+  negWord
+    | (q, g) => ((q.val - ofBits g % q.val) % q.val).bits
+  negWord_encode := by exact zmodNegWord_encode
+  evalActWord
+    | (q, g, h) => ((ofBits g + ofBits h) % q.val).bits
+  evalActWord_encode := by exact zmodAddWord_encode
+  computableInPolyTime_zeroWord := by exact ComputableInPolyTime.const _
+  computableInPolyTime_baseWord := by exact ComputableInPolyTime.const _
+  computableInPolyTime_addWord := by realize_ppt
+  computableInPolyTime_negWord := by realize_ppt
+  computableInPolyTime_evalActWord := by realize_ppt
+  sampleGroup n q :=
+    (Nat.cast : ℕ → ZMod q.val) <$> ProbComp.sampleModNat (n + (encNat q.val).length) q.val
   sampleErr n := (1 / 2 ^ n : ℝ≥0)
   negligible_sampleErr := by simpa only [one_div] using negligible_inv_two_pow
-  closeTo_sampleGroup := closeTo_zmodSampleGroup
-  isPPTOn_sampleGroup := isPPTOn_zmodSampleGroup
+  closeTo_sampleGroup := by exact closeTo_zmodSampleGroup
+  isPPTOn_sampleGroup := by exact isPPTOn_zmodSampleGroup
 
 /-! ### Explicit PPT attacks on `zmodTranslationFamily` -/
 
@@ -1266,13 +1256,10 @@ theorem isPPT_zmodGACDHAttacker : zmodGACDHAttacker.IsPPT := by
         zmodTranslationFamily.encGroup x.params x.leftElem)
       zmodTranslationFamily.encGACDHInput encBits :=
     GroupActionFamily.encGACDHInput_leftElem_polyTime zmodTranslationFamily ComputableInPolyTime.id'
-  have hright : ComputableInPolyTime
-      (fun x : zmodTranslationFamily.GACDHInput =>
-        zmodTranslationFamily.encElem x.params x.rightElem)
-      zmodTranslationFamily.encGACDHInput encBits :=
-    GroupActionFamily.encGACDHInput_rightElem_polyTime zmodTranslationFamily
-      ComputableInPolyTime.id'
-  exact (GroupActionFamily.computableInPolyTime_encElem_act (by fun_prop) hleft hright).isPPTOn
+  change IsPPTOn zmodTranslationFamily.encGACDHInput encBits fun x =>
+    pure (zmodTranslationFamily.encElem x.params
+      (zmodTranslationFamily.act x.params x.leftElem x.rightElem))
+  realize_ppt
 
 /-- `zmodGACDHAttacker` wins `gaCDHGame` on `zmodTranslationFamily` with exact probability `1` for
 every setup law. -/
@@ -1303,7 +1290,7 @@ theorem not_gaCDH_zmodTranslationFamily (setup : ℕ → PMF zmodTranslationFami
   exact not_negligible_const one_ne_zero hneg
 
 /-- Explicit PPT GA-DDH distinguisher on `zmodTranslationFamily`: checks whether `w = u ★ v`. -/
-noncomputable def zmodGADDHAttacker : zmodTranslationFamily.GADDHDistinguisher :=
+@[expose] noncomputable def zmodGADDHAttacker : zmodTranslationFamily.GADDHDistinguisher :=
   fun _ q u v w => pure (decide (w = zmodTranslationFamily.act q u v))
 
 open scoped GroupActionFamily in
@@ -1314,26 +1301,15 @@ theorem isPPT_zmodGADDHAttacker : zmodGADDHAttacker.IsPPT := by
         zmodTranslationFamily.encGroup x.params x.leftElem)
       zmodTranslationFamily.encGADDHInput encBits :=
     GroupActionFamily.encGADDHInput_leftElem_polyTime zmodTranslationFamily ComputableInPolyTime.id'
-  have hright : ComputableInPolyTime
+  suffices h : ComputableInPolyTime
       (fun x : zmodTranslationFamily.GADDHInput =>
-        zmodTranslationFamily.encElem x.params x.rightElem)
-      zmodTranslationFamily.encGADDHInput encBits :=
-    GroupActionFamily.encGADDHInput_rightElem_polyTime zmodTranslationFamily
-      ComputableInPolyTime.id'
-  have hsum : ComputableInPolyTime
-      (fun x : zmodTranslationFamily.GADDHInput =>
-        zmodTranslationFamily.encElem x.params
-          (zmodTranslationFamily.act x.params x.leftElem x.rightElem))
-      zmodTranslationFamily.encGADDHInput encBits :=
-    GroupActionFamily.computableInPolyTime_encElem_act (by fun_prop) hleft hright
-  have hcand : ComputableInPolyTime
-      (fun x : zmodTranslationFamily.GADDHInput =>
-        zmodTranslationFamily.encElem x.params x.candidate)
-      zmodTranslationFamily.encGADDHInput encBits :=
-    GroupActionFamily.encGADDHInput_candidate_polyTime zmodTranslationFamily
-      ComputableInPolyTime.id'
-  refine (hcand.decide_eq' hsum).isPPTOn.congr fun x => ?_
-  simp [zmodGADDHAttacker, (zmodTranslationFamily.encElem x.params).injective.eq_iff]
+        decide (zmodTranslationFamily.encElem x.params x.candidate =
+          zmodTranslationFamily.encElem x.params
+            (zmodTranslationFamily.act x.params x.leftElem x.rightElem)))
+      zmodTranslationFamily.encGADDHInput encBool by
+    refine h.isPPTOn.congr fun x => ?_
+    simp [zmodGADDHAttacker, (zmodTranslationFamily.encElem x.params).injective.eq_iff]
+  realize_ppt
 
 /-- In the real GA-DDH game on `zmodTranslationFamily`, `zmodGADDHAttacker` always accepts. -/
 theorem gaDDHRealGame_zmodGADDHAttacker (setup : ℕ → PMF zmodTranslationFamily.Desc) (n : ℕ) :

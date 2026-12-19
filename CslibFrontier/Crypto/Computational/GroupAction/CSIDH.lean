@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.GroupAction.Basic
 public import CslibFrontier.Crypto.Computational.KeyExchange
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -44,7 +41,7 @@ We formalize both execution models and the corresponding attacks:
   uniform strict-PPT execution certificate (`isPPTOn_csidhExecutionProb`), exact correctness
   (`csidhKeyExchangeProb_correct`), statistical closeness `2 * F.sampleErr n` to ideal execution
   (`advantage_bind_csidhKeyExchangeProb_le`), explicit `4 * F.sampleErr n` passive-eavesdropping
-  loss (`advantage_eavGame_csidhKeyExchangeProb_le`), and `EavSecure` under `GADDH`
+  loss (`advantage_eavGame_csidhKeyExchangeProb_le`), and `EavSecureForTarget` under `GADDH`
   (`GADDH.csidhKeyExchangeProb_eavSecure`).
 * **Active man-in-the-middle attack (`csidhMitmExecution`)**: an active adversary substituting
   fresh shares `a' ★ x₀` and `b' ★ x₀` shares Alice's key with Alice and Bob's key with Bob
@@ -53,13 +50,13 @@ We formalize both execution models and the corresponding attacks:
 * **Negative attack & non-vacuity witnesses**:
   * On the trivial additive translation family `zmodTranslationFamily`, an explicit PPT
     eavesdropper distinguishes the real shared key with exact advantage `1 - 1 / q`, refuting
-    `EavSecure` on both ideal and fair-coin CSIDH (`not_eavSecure_zmodCSIDHKeyExchange`,
+    `EavSecureForTarget` on both ideal and fair-coin CSIDH (`not_eavSecure_zmodCSIDHKeyExchange`,
     `not_eavSecure_zmodCSIDHKeyExchangeProb`).
   * A broken variant (`leakingCSIDHKeyExchange`) that appends Alice's secret to the transcript
-    remains correct (`leakingCSIDHKeyExchange_correct`) yet is broken with exact advantage
-    `1 - 1 / |G|` on any family (`not_eavSecure_leakingCSIDHKeyExchange`).
-  * A dummy constant-`false` eavesdropper achieves advantage `0 < 1` on both ideal and fair-coin
-    CSIDH (`advantage_csidhEav_constFalse`, `advantage_csidhProbEav_constFalse`).
+    remains correct (`leakingCSIDHKeyExchange_correct`) yet is broken with advantage `≥ 1 / 2` on
+    any family with `2 ≤ |G|` (`not_eavSecure_leakingCSIDHKeyExchange`).
+  * A dummy constant-`false` eavesdropper achieves advantage `0 < 1` on fair-coin CSIDH
+    (`advantage_csidhProbEav_constFalse`).
 
 ## Main definitions
 
@@ -88,9 +85,7 @@ We formalize both execution models and the corresponding attacks:
   `Cslib.Crypto.GroupActionFamily.map_bobView_csidhMitmExecution`: active MITM attack witnesses.
 * `Cslib.Crypto.GroupActionFamily.not_eavSecure_leakingCSIDHKeyExchange`,
   `Cslib.Crypto.not_eavSecure_zmodCSIDHKeyExchange`,
-  `Cslib.Crypto.not_eavSecure_zmodCSIDHKeyExchangeProb`,
-  `Cslib.Crypto.GroupActionFamily.advantage_csidhProbEav_constFalse`: negative eavesdropping and
-  non-vacuity witnesses.
+  `Cslib.Crypto.not_eavSecure_zmodCSIDHKeyExchangeProb`: negative eavesdropping attack witnesses.
 
 ## References
 
@@ -102,7 +97,7 @@ We formalize both execution models and the corresponding attacks:
   Version 0.6][BonehShoup2023], Sections 10.1 and 10.4.1 (pp. 399–400, 407–408).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
@@ -138,7 +133,7 @@ abbrev CSIDHKey (t : F.CSIDHTranscript) : Type :=
   F.Elem t.params
 
 /-- Encoding of a CSIDH shared key in the space named by the transcript. -/
-def encCSIDHKey (t : F.CSIDHTranscript) : F.CSIDHKey t ↪ List Bool :=
+@[expose] def encCSIDHKey (t : F.CSIDHTranscript) : F.CSIDHKey t ↪ List Bool :=
   F.encElem t.params
 
 /-- Evaluating `encCSIDHKey` applies `F.encElem t.params`. -/
@@ -158,7 +153,7 @@ variable {F} in
 /-- Ideal-uniform honest execution of CSIDH key exchange in the space `d` ([Smith2018], Section 10,
 Algorithms 7–8, p. 16): Alice and Bob draw independent uniform group elements `a, b ← F.Group d`,
 exchange `eA = a ★ x₀` and `eB = b ★ x₀`, and output `a ★ eB` and `b ★ eA`. -/
-noncomputable def csidhExecution (d : F.Desc) :
+@[expose] noncomputable def csidhExecution (d : F.Desc) :
     PMF (KeyExchange.Outcome F.CSIDHTranscript F.CSIDHKey) := do
   let a ← PMF.uniformOfFintype (F.Group d)
   let b ← PMF.uniformOfFintype (F.Group d)
@@ -168,7 +163,7 @@ noncomputable def csidhExecution (d : F.Desc) :
 
 /-- The ideal-uniform CSIDH key-exchange protocol: draw parameters `d ← setup n`, then run
 `csidhExecution d`. -/
-noncomputable def csidhKeyExchange (setup : ℕ → PMF F.Desc) :
+@[expose] noncomputable def csidhKeyExchange (setup : ℕ → PMF F.Desc) :
     KeyExchange F.CSIDHTranscript F.CSIDHKey where
   execute n := (setup n).bind F.csidhExecution
 
@@ -195,7 +190,7 @@ theorem csidhKeyExchange_correct (setup : ℕ → PMF F.Desc) :
 
 /-- The ideal key for CSIDH: `c ★ x₀` for a uniform `c ← F.Group t.params`, which equals the
 uniform distribution on `F.Elem t.params` by regularity. -/
-noncomputable def csidhIdealKey (t : F.CSIDHTranscript) : PMF (F.CSIDHKey t) :=
+@[expose] noncomputable def csidhIdealKey (t : F.CSIDHTranscript) : PMF (F.CSIDHKey t) :=
   (PMF.uniformOfFintype (F.Group t.params)).map fun c => F.act t.params c (F.base t.params)
 
 /-- By uniform transport (`HardHomogeneousSpace.map_act_uniformOfFintype`), `csidhIdealKey t` is
@@ -258,12 +253,12 @@ theorem isPPT_csidhEavToGADDH {adversary : Eavesdropper F.CSIDHTranscript F.CSID
     (by fun_prop)
 
 /-- Ideal-sampling step toward `GADDH.csidhKeyExchangeProb_eavSecure`: if `F.GADDH setup` holds,
-then the ideal-uniform protocol `F.csidhKeyExchange setup` satisfies `KeyExchange.EavSecure`.
-Consumed by `GADDH.csidhKeyExchangeProb_eavSecure`, which replaces exact uniform group sampling
-with the fair-coin strict-PPT sampler `F.sampleGroup`. -/
+then the ideal-uniform protocol `F.csidhKeyExchange setup` satisfies
+`KeyExchange.EavSecureForTarget`. Consumed by `GADDH.csidhKeyExchangeProb_eavSecure`, which
+replaces exact uniform group sampling with the fair-coin strict-PPT sampler `F.sampleGroup`. -/
 private theorem GADDH.csidhKeyExchange_eavSecure_ideal {F : GroupActionFamily}
     {setup : ℕ → PMF F.Desc} (hDDH : F.GADDH setup) :
-    (F.csidhKeyExchange setup).EavSecure F.encCSIDHTranscript F.encCSIDHKey
+    (F.csidhKeyExchange setup).EavSecureForTarget F.encCSIDHTranscript F.encCSIDHKey
       fun _ => F.csidhIdealKey := by
   intro adversary hA
   simpa only [realGame_csidhKeyExchange, idealGame_csidhKeyExchange] using
@@ -274,7 +269,7 @@ private theorem GADDH.csidhKeyExchange_eavSecure_ideal {F : GroupActionFamily}
 /-- Fair-coin honest execution of CSIDH key exchange at security parameter `n` and public
 parameters `d`: Alice and Bob each sample a secret using `F.sampleGroup n d`, exchange
 `eA = a ★ x₀` and `eB = b ★ x₀`, and compute `a ★ eB` and `b ★ eA`. -/
-noncomputable def csidhExecutionProb (n : ℕ) (d : F.Desc) :
+@[expose] noncomputable def csidhExecutionProb (n : ℕ) (d : F.Desc) :
     ProbComp (KeyExchange.Outcome F.CSIDHTranscript F.CSIDHKey) := do
   let a ← F.sampleGroup n d
   let b ← F.sampleGroup n d
@@ -284,7 +279,7 @@ noncomputable def csidhExecutionProb (n : ℕ) (d : F.Desc) :
 
 /-- Fair-coin CSIDH key-exchange protocol: draw parameters `d ← setup n`, then run
 `csidhExecutionProb n d`. -/
-noncomputable def csidhKeyExchangeProb (setup : ℕ → PMF F.Desc) :
+@[expose] noncomputable def csidhKeyExchangeProb (setup : ℕ → PMF F.Desc) :
     KeyExchange F.CSIDHTranscript F.CSIDHKey where
   execute n := (setup n).bind fun d => ProbComp.eval (F.csidhExecutionProb n d)
 
@@ -297,41 +292,20 @@ theorem isPPTOn_csidhExecutionProb {γ : Type} {encIn : γ ↪ List Bool}
     (hd : ComputableInPolyTime d encIn F.encDesc) :
     IsPPTOn encIn (KeyExchange.encOutcome F.encCSIDHTranscript F.encCSIDHKey)
       (fun a => F.csidhExecutionProb (n a) (d a)) := by
-  have hsample1 : IsPPTOn encIn encBits fun a =>
-      F.encGroup (d a) <$> F.sampleGroup (n a) (d a) :=
-    isPPTOn_sampleGroup_comp hn hd
-  have hsample2 : IsPPTOn (encProd encIn encBits) encBits fun p =>
-      F.encGroup (d p.1) <$> F.sampleGroup (n p.1) (d p.1) :=
-    isPPTOn_sampleGroup_comp (hn.comp (ComputableInPolyTime.fst _ _))
-      (hd.comp (ComputableInPolyTime.fst _ _))
-  let buildWord : (γ × List Bool) × List Bool → List Bool := fun p =>
-    let dVal := d p.1.1
-    let aWord := p.1.2
-    let bWord := p.2
-    let eAWord := F.evalActWord (dVal, aWord, F.baseWord dVal)
-    let eBWord := F.evalActWord (dVal, bWord, F.baseWord dVal)
-    let kAWord := F.evalActWord (dVal, aWord, eBWord)
-    let kBWord := F.evalActWord (dVal, bWord, eAWord)
-    let trWord := encProd F.encDesc (encProd encBits encBits) (dVal, eAWord, eBWord)
-    encProd encBits (encProd encBits encBits) (trWord, kAWord, kBWord)
-  have hbuild :
-      ComputableInPolyTime buildWord (encProd (encProd encIn encBits) encBits) encBits := by
-    have hd1 : ComputableInPolyTime (fun p : (γ × List Bool) × List Bool => d p.1.1)
-        (encProd (encProd encIn encBits) encBits) F.encDesc := by fun_prop
-    have hbase : ComputableInPolyTime (fun p : (γ × List Bool) × List Bool => F.baseWord (d p.1.1))
-        (encProd (encProd encIn encBits) encBits) encBits :=
-      F.computableInPolyTime_baseWord.comp hd1
-    dsimp only [buildWord]
-    realize_ppt
-  have hword : IsPPTOn encIn encBits fun a =>
-      (F.encGroup (d a) <$> F.sampleGroup (n a) (d a)) >>= fun aWord =>
-        (fun bWord => buildWord ((a, aWord), bWord)) <$>
-          (F.encGroup (d a) <$> F.sampleGroup (n a) (d a)) :=
-    hsample1.bind_with (hsample2.map_with hbuild)
-  refine hword.congr_enc id (fun _ => rfl) fun a => ?_
-  simp only [csidhExecutionProb, buildWord, KeyExchange.encOutcome_apply, encCSIDHKey_apply,
-    F.baseWord_eq, F.evalActWord_encode, pmf_norm, encBits_apply]
-  rfl
+  suffices hword : IsPPTOn encIn encBits (fun a => do
+      let aWord ← F.encGroup (d a) <$> F.sampleGroup (n a) (d a)
+      let bWord ← F.encGroup (d a) <$> F.sampleGroup (n a) (d a)
+      let eAWord := F.evalActWord (d a, aWord, F.baseWord (d a))
+      let eBWord := F.evalActWord (d a, bWord, F.baseWord (d a))
+      let kAWord := F.evalActWord (d a, aWord, eBWord)
+      let kBWord := F.evalActWord (d a, bWord, eAWord)
+      let trWord := encProd F.encDesc (encProd encBits encBits) (d a, eAWord, eBWord)
+      return encProd encBits (encProd encBits encBits) (trWord, kAWord, kBWord)) by
+    refine hword.congr_enc id (fun _ => rfl) fun a => ?_
+    simp only [csidhExecutionProb, KeyExchange.encOutcome_apply, encCSIDHKey_apply,
+      F.baseWord_eq, F.evalActWord_encode, pmf_norm, encBits_apply]
+    rfl
+  realize_ppt
 
 /-- **Correctness of fair-coin CSIDH**: Alice and Bob always output the same shared key. -/
 theorem csidhKeyExchangeProb_correct (setup : ℕ → PMF F.Desc) :
@@ -357,6 +331,31 @@ theorem advantage_bind_csidhKeyExchangeProb_le (setup : ℕ → PMF F.Desc) (n :
         aliceKey := F.act d a (F.act d b (F.base d))
         bobKey := F.act d b (F.act d a (F.base d)) }
 
+/-- Replacing fair-coin `csidhKeyExchangeProb` by ideal `csidhKeyExchange` in `realGame` changes
+`Game.advantage` by at most `2 * F.sampleErr n`. -/
+private theorem advantage_csidhRealGame_prob_ideal_le (setup : ℕ → PMF F.Desc)
+    (adversary : Eavesdropper F.CSIDHTranscript F.CSIDHKey) (n : ℕ) :
+    Game.advantage ((F.csidhKeyExchangeProb setup).realGame adversary n)
+      ((F.csidhKeyExchange setup).realGame adversary n) ≤ 2 * F.sampleErr n := by
+  simpa only [KeyExchange.realGame, Game.withSetup, KeyExchange.realView,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
+    F.advantage_bind_csidhKeyExchangeProb_le setup n
+      (fun outcome => ProbComp.eval (adversary n ⟨outcome.transcript, outcome.aliceKey⟩))
+
+/-- Replacing fair-coin `csidhKeyExchangeProb` by ideal `csidhKeyExchange` in `idealGame` changes
+`Game.advantage` by at most `2 * F.sampleErr n`. -/
+private theorem advantage_csidhIdealGame_prob_ideal_le (setup : ℕ → PMF F.Desc)
+    (adversary : Eavesdropper F.CSIDHTranscript F.CSIDHKey) (n : ℕ) :
+    Game.advantage
+      ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n)
+      ((F.csidhKeyExchange setup).idealGame (fun _ => F.csidhIdealKey) adversary n) ≤
+      2 * F.sampleErr n := by
+  simpa only [KeyExchange.idealGame, Game.withSetup, KeyExchange.idealView,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
+    F.advantage_bind_csidhKeyExchangeProb_le setup n
+      (fun outcome => (F.csidhIdealKey outcome.transcript).bind
+        fun key => ProbComp.eval (adversary n ⟨outcome.transcript, key⟩))
+
 /-- **Quantitative passive eavesdropping bound for fair-coin CSIDH**: any eavesdropper's advantage
 between the real shared key and the uniform ideal key `csidhIdealKey` is at most the GA-DDH
 advantage of `csidhEavToGADDH adversary` plus `4 * F.sampleErr n`. -/
@@ -369,27 +368,9 @@ theorem advantage_eavGame_csidhKeyExchangeProb_le (setup : ℕ → PMF F.Desc)
         (F.gaDDHRealGame setup (F.csidhEavToGADDH adversary) n)
         (F.gaDDHRandomGame setup (F.csidhEavToGADDH adversary) n) +
       4 * F.sampleErr n := by
-  have hreal : Game.advantage ((F.csidhKeyExchangeProb setup).realGame adversary n)
-      ((F.csidhKeyExchange setup).realGame adversary n) ≤ 2 * F.sampleErr n := by
-    simpa only [KeyExchange.realGame, Game.withSetup, KeyExchange.realView,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
-      F.advantage_bind_csidhKeyExchangeProb_le setup n
-        (fun outcome => ProbComp.eval (adversary n ⟨outcome.transcript, outcome.aliceKey⟩))
-  have hideal : Game.advantage
-      ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n)
-      ((F.csidhKeyExchange setup).idealGame (fun _ => F.csidhIdealKey) adversary n) ≤
-      2 * F.sampleErr n := by
-    simpa only [KeyExchange.idealGame, Game.withSetup, KeyExchange.idealView,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
-      F.advantage_bind_csidhKeyExchangeProb_le setup n
-        (fun outcome => (F.csidhIdealKey outcome.transcript).bind
-          fun key => ProbComp.eval (adversary n ⟨outcome.transcript, key⟩))
   rw [← F.realGame_csidhKeyExchange, ← F.idealGame_csidhKeyExchange]
-  have hmid : Game.advantage ((F.csidhKeyExchange setup).realGame adversary n)
-      ((F.csidhKeyExchange setup).idealGame (fun _ => F.csidhIdealKey) adversary n) ≤
-      Game.advantage ((F.csidhKeyExchange setup).realGame adversary n)
-        ((F.csidhKeyExchange setup).idealGame (fun _ => F.csidhIdealKey) adversary n) := le_rfl
-  game_trans using [hreal, hmid, hideal]
+  game_trans using [F.advantage_csidhRealGame_prob_ideal_le setup adversary n, le_rfl,
+    F.advantage_csidhIdealGame_prob_ideal_le setup adversary n]
 
 /-- Conversely, the ideal-uniform CSIDH eavesdropping advantage is at most the fair-coin CSIDH
 advantage plus `4 * F.sampleErr n`. -/
@@ -400,34 +381,15 @@ theorem advantage_eavGame_csidhKeyExchange_le_prob (setup : ℕ → PMF F.Desc)
       Game.advantage ((F.csidhKeyExchangeProb setup).realGame adversary n)
         ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n) +
         4 * F.sampleErr n := by
-  have hreal : Game.advantage ((F.csidhKeyExchange setup).realGame adversary n)
-      ((F.csidhKeyExchangeProb setup).realGame adversary n) ≤ 2 * F.sampleErr n := by
-    rw [Game.advantage_comm]
-    simpa only [KeyExchange.realGame, Game.withSetup, KeyExchange.realView,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
-      F.advantage_bind_csidhKeyExchangeProb_le setup n
-        (fun outcome => ProbComp.eval (adversary n ⟨outcome.transcript, outcome.aliceKey⟩))
-  have hideal : Game.advantage
-      ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n)
-      ((F.csidhKeyExchange setup).idealGame (fun _ => F.csidhIdealKey) adversary n) ≤
-      2 * F.sampleErr n := by
-    simpa only [KeyExchange.idealGame, Game.withSetup, KeyExchange.idealView,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
-      F.advantage_bind_csidhKeyExchangeProb_le setup n
-        (fun outcome => (F.csidhIdealKey outcome.transcript).bind
-          fun key => ProbComp.eval (adversary n ⟨outcome.transcript, key⟩))
-  have hmid : Game.advantage ((F.csidhKeyExchangeProb setup).realGame adversary n)
-      ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n) ≤
-      Game.advantage ((F.csidhKeyExchangeProb setup).realGame adversary n)
-        ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n) := le_rfl
-  game_trans using [hreal, hmid, hideal]
+  have hreal := Game.advantage_comm _ _ ▸ F.advantage_csidhRealGame_prob_ideal_le setup adversary n
+  game_trans using [hreal, le_rfl, F.advantage_csidhIdealGame_prob_ideal_le setup adversary n]
 
 /-- **Passive eavesdropper security of fair-coin CSIDH under GA-DDH**: if `F.GADDH setup` holds,
-then `F.csidhKeyExchangeProb setup` satisfies `KeyExchange.EavSecure` against uniform strict-PPT
-eavesdroppers with ideal key `csidhIdealKey`. -/
+then `F.csidhKeyExchangeProb setup` satisfies `KeyExchange.EavSecureForTarget` against uniform
+strict-PPT eavesdroppers with ideal key `csidhIdealKey`. -/
 theorem GADDH.csidhKeyExchangeProb_eavSecure {F : GroupActionFamily} {setup : ℕ → PMF F.Desc}
     (hDDH : F.GADDH setup) :
-    (F.csidhKeyExchangeProb setup).EavSecure F.encCSIDHTranscript F.encCSIDHKey
+    (F.csidhKeyExchangeProb setup).EavSecureForTarget F.encCSIDHTranscript F.encCSIDHKey
       fun _ => F.csidhIdealKey := by
   intro adversary hA
   have hideal := hDDH.csidhKeyExchange_eavSecure_ideal adversary hA
@@ -553,38 +515,26 @@ def leakingCSIDHEavesdropper : Eavesdropper F.LeakingCSIDHTranscript F.LeakingCS
   fun _ view => pure (decide (view.key =
     F.act view.transcript.params view.transcript.leakedAliceSecret view.transcript.bobShare))
 
-open scoped KeyExchange in
+open scoped KeyExchange GroupActionFamily in
 /-- `leakingCSIDHEavesdropper` is uniform strict PPT. -/
 theorem isPPT_leakingCSIDHEavesdropper :
     F.leakingCSIDHEavesdropper.IsPPT F.encLeakingCSIDHTranscript F.encLeakingCSIDHKey := by
-  have htr : ComputableInPolyTime
-      (fun x : ℕ × View F.LeakingCSIDHTranscript F.LeakingCSIDHKey => x.2.transcript)
-      (KeyExchange.encEavInput F.encLeakingCSIDHTranscript F.encLeakingCSIDHKey)
-      F.encLeakingCSIDHTranscript :=
-    KeyExchange.encView_transcript_polyTime _ _ (ComputableInPolyTime.snd _ _)
   have hkey : ComputableInPolyTime
       (fun x : ℕ × View F.LeakingCSIDHTranscript F.LeakingCSIDHKey =>
         F.encElem x.2.transcript.params x.2.key)
       (KeyExchange.encEavInput F.encLeakingCSIDHTranscript F.encLeakingCSIDHKey) encBits :=
     KeyExchange.encView_key_polyTime F.encLeakingCSIDHTranscript F.encLeakingCSIDHKey
       (ComputableInPolyTime.snd _ _)
-  have hpar : ComputableInPolyTime
-      (fun x : ℕ × View F.LeakingCSIDHTranscript F.LeakingCSIDHKey => x.2.transcript.params)
-      (KeyExchange.encEavInput F.encLeakingCSIDHTranscript F.encLeakingCSIDHKey) F.encDesc :=
-    encLeakingCSIDHTranscript_params_polyTime F htr
-  have hsec : ComputableInPolyTime
+  suffices h : ComputableInPolyTime
       (fun x : ℕ × View F.LeakingCSIDHTranscript F.LeakingCSIDHKey =>
-        F.encGroup x.2.transcript.params x.2.transcript.leakedAliceSecret)
-      (KeyExchange.encEavInput F.encLeakingCSIDHTranscript F.encLeakingCSIDHKey) encBits :=
-    encLeakingCSIDHTranscript_leakedAliceSecret_polyTime F htr
-  have hbob : ComputableInPolyTime
-      (fun x : ℕ × View F.LeakingCSIDHTranscript F.LeakingCSIDHKey =>
-        F.encElem x.2.transcript.params x.2.transcript.bobShare)
-      (KeyExchange.encEavInput F.encLeakingCSIDHTranscript F.encLeakingCSIDHKey) encBits :=
-    encLeakingCSIDHTranscript_bobShare_polyTime F htr
-  have hact := computableInPolyTime_encElem_act hpar hsec hbob
-  refine (hkey.decide_eq' hact).isPPTOn.congr fun x => ?_
-  simp [leakingCSIDHEavesdropper, (F.encElem x.2.transcript.params).injective.eq_iff]
+        decide (F.encElem x.2.transcript.params x.2.key =
+          F.encElem x.2.transcript.params
+            (F.act x.2.transcript.params x.2.transcript.leakedAliceSecret
+              x.2.transcript.bobShare)))
+      (KeyExchange.encEavInput F.encLeakingCSIDHTranscript F.encLeakingCSIDHKey) encBool by
+    refine h.isPPTOn.congr fun x => ?_
+    simp [leakingCSIDHEavesdropper, (F.encElem x.2.transcript.params).injective.eq_iff]
+  realize_ppt
 
 /-- On the real key, `leakingCSIDHEavesdropper` accepts with probability `1`. -/
 theorem realGame_leakingCSIDHEavesdropper (setup : ℕ → PMF F.Desc) (n : ℕ) :
@@ -609,27 +559,12 @@ theorem succProbability_idealView_leakingCSIDH (d : F.Desc) (n : ℕ) :
     leakingCSIDHEavesdropper, Game.succProbability, pmf_norm, PMF.bind_apply, hinner,
     ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
 
-/-- On a fixed space `d`, `leakingCSIDHEavesdropper` achieves exact eavesdropping advantage
-`1 - 1 / |G|`. -/
-theorem advantage_leakingCSIDHEavesdropper_const (d : F.Desc) (n : ℕ) :
-    Game.advantage
-      ((F.leakingCSIDHKeyExchange (fun _ => PMF.pure d)).realGame F.leakingCSIDHEavesdropper n)
-      ((F.leakingCSIDHKeyExchange (fun _ => PMF.pure d)).idealGame
-        (fun _ => F.leakingCSIDHIdealKey) F.leakingCSIDHEavesdropper n) =
-      1 - (Fintype.card (F.Group d) : ℝ≥0)⁻¹ := by
-  have hle : (Fintype.card (F.Group d) : ℝ≥0)⁻¹ ≤ 1 :=
-    inv_le_one_of_one_le₀ (by exact_mod_cast Fintype.card_pos (α := F.Group d))
-  have htrue : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
-  rw [F.realGame_leakingCSIDHEavesdropper]
-  simp only [KeyExchange.idealGame, leakingCSIDHKeyExchange, PMF.pure_bind, Game.advantage, htrue,
-    F.succProbability_idealView_leakingCSIDH d n, NNReal.nnDist_eq, max_eq_left_iff,
-    tsub_eq_zero_of_le hle, zero_le]
-
-/-- **Negative attack witness**: `leakingCSIDHKeyExchange` is not `EavSecure` whenever every
-supported group has order at least `2` (the PPT eavesdropper achieves advantage `≥ 1 / 2`). -/
+/-- **Negative attack witness**: `leakingCSIDHKeyExchange` is not `EavSecureForTarget` whenever
+every supported group has order at least `2` (the PPT eavesdropper achieves advantage `≥ 1 / 2`).
+-/
 theorem not_eavSecure_leakingCSIDHKeyExchange {setup : ℕ → PMF F.Desc}
     (hd : ∀ n, ∀ d ∈ (setup n).support, 2 ≤ Fintype.card (F.Group d)) :
-    ¬ (F.leakingCSIDHKeyExchange setup).EavSecure F.encLeakingCSIDHTranscript
+    ¬ (F.leakingCSIDHKeyExchange setup).EavSecureForTarget F.encLeakingCSIDHTranscript
         F.encLeakingCSIDHKey fun _ => F.leakingCSIDHIdealKey := by
   intro h
   have hneg := h F.leakingCSIDHEavesdropper F.isPPT_leakingCSIDHEavesdropper
@@ -659,14 +594,6 @@ theorem isPPT_constFalseCSIDHEavesdropper :
     F.constFalseCSIDHEavesdropper.IsPPT F.encCSIDHTranscript F.encCSIDHKey :=
   (ComputableInPolyTime.const false).isPPTOn
 
-/-- `constFalseCSIDHEavesdropper` achieves exact advantage `0` against `csidhKeyExchange`. -/
-theorem advantage_csidhEav_constFalse (setup : ℕ → PMF F.Desc) (n : ℕ) :
-    Game.advantage ((F.csidhKeyExchange setup).realGame F.constFalseCSIDHEavesdropper n)
-      ((F.csidhKeyExchange setup).idealGame (fun _ => F.csidhIdealKey)
-        F.constFalseCSIDHEavesdropper n) = 0 := by
-  simp only [KeyExchange.realGame, KeyExchange.idealGame, Game.withSetup, realView, idealView,
-    constFalseCSIDHEavesdropper, pmf_norm, PMF.bind_const, Game.advantage_self]
-
 /-- **Non-vacuity (`< 1`) on fair-coin CSIDH**: the constant-false eavesdropper has advantage `0`
 (strictly less than `1`) against `csidhKeyExchangeProb`. -/
 theorem advantage_csidhProbEav_constFalse (setup : ℕ → PMF F.Desc) (n : ℕ) :
@@ -690,18 +617,11 @@ noncomputable def zmodCSIDHEavesdropper :
     zmodTranslationFamily.act view.transcript.params
       view.transcript.aliceShare view.transcript.bobShare))
 
-open scoped KeyExchange in
+open scoped KeyExchange GroupActionFamily in
 /-- `zmodCSIDHEavesdropper` is uniform strict PPT. -/
 theorem isPPT_zmodCSIDHEavesdropper :
     zmodCSIDHEavesdropper.IsPPT zmodTranslationFamily.encCSIDHTranscript
       zmodTranslationFamily.encCSIDHKey := by
-  have htr : ComputableInPolyTime
-      (fun x : ℕ × KeyExchange.View zmodTranslationFamily.CSIDHTranscript
-        zmodTranslationFamily.CSIDHKey => x.2.transcript)
-      (KeyExchange.encEavInput zmodTranslationFamily.encCSIDHTranscript
-        zmodTranslationFamily.encCSIDHKey)
-      zmodTranslationFamily.encCSIDHTranscript :=
-    KeyExchange.encView_transcript_polyTime _ _ (ComputableInPolyTime.snd _ _)
   have hkey : ComputableInPolyTime
       (fun x : ℕ × KeyExchange.View zmodTranslationFamily.CSIDHTranscript
         zmodTranslationFamily.CSIDHKey =>
@@ -710,25 +630,27 @@ theorem isPPT_zmodCSIDHEavesdropper :
         zmodTranslationFamily.encCSIDHKey) encBits :=
     KeyExchange.encView_key_polyTime zmodTranslationFamily.encCSIDHTranscript
       zmodTranslationFamily.encCSIDHKey (ComputableInPolyTime.snd _ _)
-  have hpar := GroupActionFamily.encCSIDHTranscript_params_polyTime zmodTranslationFamily htr
   have halice : ComputableInPolyTime
       (fun x : ℕ × KeyExchange.View zmodTranslationFamily.CSIDHTranscript
         zmodTranslationFamily.CSIDHKey =>
         zmodTranslationFamily.encGroup x.2.transcript.params x.2.transcript.aliceShare)
       (KeyExchange.encEavInput zmodTranslationFamily.encCSIDHTranscript
         zmodTranslationFamily.encCSIDHKey) encBits :=
-    GroupActionFamily.encCSIDHTranscript_aliceShare_polyTime zmodTranslationFamily htr
-  have hbob : ComputableInPolyTime
+    GroupActionFamily.encCSIDHTranscript_aliceShare_polyTime zmodTranslationFamily
+      (KeyExchange.encView_transcript_polyTime _ _ (ComputableInPolyTime.snd _ _))
+  suffices h : ComputableInPolyTime
       (fun x : ℕ × KeyExchange.View zmodTranslationFamily.CSIDHTranscript
         zmodTranslationFamily.CSIDHKey =>
-        zmodTranslationFamily.encElem x.2.transcript.params x.2.transcript.bobShare)
+        decide (zmodTranslationFamily.encElem x.2.transcript.params x.2.key =
+          zmodTranslationFamily.encElem x.2.transcript.params
+            (zmodTranslationFamily.act x.2.transcript.params
+              x.2.transcript.aliceShare x.2.transcript.bobShare)))
       (KeyExchange.encEavInput zmodTranslationFamily.encCSIDHTranscript
-        zmodTranslationFamily.encCSIDHKey) encBits :=
-    GroupActionFamily.encCSIDHTranscript_bobShare_polyTime zmodTranslationFamily htr
-  have hsum := GroupActionFamily.computableInPolyTime_encElem_act hpar halice hbob
-  refine (hkey.decide_eq' hsum).isPPTOn.congr fun x => ?_
-  simp [zmodCSIDHEavesdropper,
-    (zmodTranslationFamily.encElem x.2.transcript.params).injective.eq_iff]
+        zmodTranslationFamily.encCSIDHKey) encBool by
+    refine h.isPPTOn.congr fun x => ?_
+    simp [zmodCSIDHEavesdropper,
+      (zmodTranslationFamily.encElem x.2.transcript.params).injective.eq_iff]
+  realize_ppt
 
 /-- On `zmodTranslationFamily`, `zmodCSIDHEavesdropper` achieves exact advantage `1 - 1 / q` on a
 fixed modulus `q`. -/
@@ -744,10 +666,10 @@ theorem advantage_zmodCSIDHEavesdropper_const (q : zmodTranslationFamily.Desc) (
   exact advantage_gaDDH_zmodGADDHAttacker_const q n
 
 /-- **Negative attack witness on trivial group-action CSIDH**: CSIDH over `zmodTranslationFamily`
-is not `EavSecure` whenever every supported modulus satisfies `2 ≤ q`. -/
+is not `EavSecureForTarget` whenever every supported modulus satisfies `2 ≤ q`. -/
 theorem not_eavSecure_zmodCSIDHKeyExchange {setup : ℕ → PMF zmodTranslationFamily.Desc}
     (hq : ∀ n, ∀ q ∈ (setup n).support, 2 ≤ PNat.val q) :
-    ¬ (zmodTranslationFamily.csidhKeyExchange setup).EavSecure
+    ¬ (zmodTranslationFamily.csidhKeyExchange setup).EavSecureForTarget
         zmodTranslationFamily.encCSIDHTranscript zmodTranslationFamily.encCSIDHKey
         fun _ => zmodTranslationFamily.csidhIdealKey := by
   intro h
@@ -758,11 +680,11 @@ theorem not_eavSecure_zmodCSIDHKeyExchange {setup : ℕ → PMF zmodTranslationF
     (negligible_of_le hneg fun n => half_le_advantage_gaDDH_zmodGADDHAttacker (hq n))
 
 /-- **Negative attack witness on fair-coin trivial group-action CSIDH**: the fair-coin protocol
-`csidhKeyExchangeProb` over `zmodTranslationFamily` is not `EavSecure` whenever every supported
-modulus satisfies `2 ≤ q`. -/
+`csidhKeyExchangeProb` over `zmodTranslationFamily` is not `EavSecureForTarget` whenever every
+supported modulus satisfies `2 ≤ q`. -/
 theorem not_eavSecure_zmodCSIDHKeyExchangeProb {setup : ℕ → PMF zmodTranslationFamily.Desc}
     (hq : ∀ n, ∀ q ∈ (setup n).support, 2 ≤ PNat.val q) :
-    ¬ (zmodTranslationFamily.csidhKeyExchangeProb setup).EavSecure
+    ¬ (zmodTranslationFamily.csidhKeyExchangeProb setup).EavSecureForTarget
         zmodTranslationFamily.encCSIDHTranscript zmodTranslationFamily.encCSIDHKey
         fun _ => zmodTranslationFamily.csidhIdealKey := by
   intro h

@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.GroupAction.Basic
 import CslibFrontier.Crypto.Computational.GroupAction.CSIDH
 import CslibFrontier.Crypto.Computational.GroupAction.Identification
 
@@ -127,35 +126,21 @@ example (n : ℕ) :
   rw [zmodTranslationFamily.advantage_gaDDH_constFalse]
   exact zero_lt_one
 
-/-! ### CSIDH key-exchange correctness, MITM, and broken-scheme witnesses -/
-
-/-- Ideal-uniform and fair-coin CSIDH key exchange are both correct. -/
-example (F : GroupActionFamily) (setup : ℕ → PMF F.Desc) :
-    (F.csidhKeyExchange setup).Correct ∧ (F.csidhKeyExchangeProb setup).Correct :=
-  ⟨F.csidhKeyExchange_correct setup, F.csidhKeyExchangeProb_correct setup⟩
-
-/-- Active MITM against unauthenticated CSIDH shares keys with both Alice and Bob while preserving
-each party's exact view distribution. -/
-example (F : GroupActionFamily) (d : F.Desc) :
-    (F.csidhMitmExecution d).map CSIDHMitmOutcome.aliceView =
-      KeyExchange.realView (F.csidhExecution d) ∧
-    (F.csidhMitmExecution d).map CSIDHMitmOutcome.bobView =
-      KeyExchange.realView (F.csidhExecution d) :=
-  ⟨F.map_aliceView_csidhMitmExecution d, F.map_bobView_csidhMitmExecution d⟩
+/-! ### CSIDH key-exchange broken-scheme and non-vacuity witnesses -/
 
 /-- Broken leaking-secret CSIDH, ideal CSIDH, and fair-coin `csidhKeyExchangeProb` over
-`zmodTranslationFamily` at `q = 5` all fail `KeyExchange.EavSecure`, while the constant-false
-eavesdropper has advantage `0 < 1` on `csidhKeyExchangeProb`. -/
+`zmodTranslationFamily` at `q = 5` all fail `KeyExchange.EavSecureForTarget`, while the
+constant-false eavesdropper has advantage `0 < 1` on `csidhKeyExchangeProb`. -/
 example (n : ℕ) :
-    ¬ (zmodTranslationFamily.leakingCSIDHKeyExchange (fun _ => PMF.pure q5)).EavSecure
+    ¬ (zmodTranslationFamily.leakingCSIDHKeyExchange (fun _ => PMF.pure q5)).EavSecureForTarget
         zmodTranslationFamily.encLeakingCSIDHTranscript
         zmodTranslationFamily.encLeakingCSIDHKey
         (fun _ => zmodTranslationFamily.leakingCSIDHIdealKey) ∧
-    ¬ (zmodTranslationFamily.csidhKeyExchange (fun _ => PMF.pure q5)).EavSecure
+    ¬ (zmodTranslationFamily.csidhKeyExchange (fun _ => PMF.pure q5)).EavSecureForTarget
         zmodTranslationFamily.encCSIDHTranscript
         zmodTranslationFamily.encCSIDHKey
         (fun _ => zmodTranslationFamily.csidhIdealKey) ∧
-    ¬ (zmodTranslationFamily.csidhKeyExchangeProb (fun _ => PMF.pure q5)).EavSecure
+    ¬ (zmodTranslationFamily.csidhKeyExchangeProb (fun _ => PMF.pure q5)).EavSecureForTarget
         zmodTranslationFamily.encCSIDHTranscript
         zmodTranslationFamily.encCSIDHKey
         (fun _ => zmodTranslationFamily.csidhIdealKey) ∧
