@@ -40,8 +40,15 @@ expected-time and expander-concentration gaps and identify literal source defect
 Its Chapter 11 connectivity milestone records the exact total edge-query lower bound and its
 empty-graph conventions; it does not establish the other chapter endpoints.
 The native BP·NP = AM milestone identifies the bounded-error NP operator with AM for
-arbitrary instance encodings and derives NP advice. Registry admission awaits an independent source check; randomized reduction to 3SAT and the
-nondeterministic circuit endpoint remain open.
+arbitrary instance encodings and derives NP advice.
+[`setOf_bpReducible_ThreeSAT` and `AMk_two_eq_setOf_bpReducible_ThreeSAT`](../CslibFrontier/Computability/Complexity/Classes/ArthurMerlin/RandomizedReduction.lean)
+identify the languages admitting randomized reductions to 3SAT with both BP·NP and AM[2].
+For bit-string languages this correspondence, [`BPOp_NP_subset_NPPoly`](../CslibFrontier/Computability/Complexity/Classes/ArthurMerlin/Operators.lean)
+and [`Rudich.exists_nondetCircuit_of_mem_NPPoly`](../CslibFrontier/Computability/Circuit/Boolean/NaturalProof/Rudich.lean)
+give the forward inclusion in [Chapter 7, Exercise 5](arora-barak-2007-exercises.md) by composition.
+Every such language has polynomial-size nondeterministic circuits.
+The full circuit characterization of NP/poly remains open. Registry admission for BP·NP = AM
+awaits an independent source check.
 Its chapters 8–10 record distinguishes constant-round protocols, counting-oracle interfaces
 and quantitative crypto bounds. The native `dip-eq-np` entry covers deterministic interaction in the oracle-PPT IP model;
 `perfect-soundness-ip-subset-np` covers perfect soundness with any positive completeness.
@@ -171,8 +178,11 @@ Four optional clauses extend `register_result` while keeping existing entries un
   theorems without relaxing the single-module ownership invariant on primary `theorems`.
 - **`review := .recorded | .agentReviewed | .externalAgentReviewed | .humanReviewed`** (default
   `.recorded`) and **`reviewNote := "..."`**: explicit source-review provenance. Every tier above
-  `.recorded` requires a non-empty `reviewNote` naming who checked the statement and what source
-  version was read; agent reviews are never recorded as `.humanReviewed`. Every tier above
+  `.recorded` requires a non-empty `reviewNote` naming who checked the statement, the source
+  version (here or in `sources`), and a link to the evidence.
+  Use the weakest tier supported across all headline theorems and explain any differences in coverage in the
+  note. Changing `scope` never confers review credit. The exported `review_status` mirrors
+  `source_review` exactly. Agent reviews are never recorded as `.humanReviewed`. Every tier above
   `.recorded` also requires verified `theorem` and `locator` fields for every entry in `sources`
   (keep paywalled or unverified historical credit in `scope` or `reviewNote`, not `sources`, and
   move `pagination unverified` caveats out of `locator`).
@@ -264,7 +274,7 @@ There is no committed meaning-hash baseline file. By default, `--check-stale` (e
 `--fail-on-stale` is set) compares every audited entry (`review_status != "recorded"`) dynamically
 against its recorded audit commit—the newest explicit commit SHA in `reviewNote` that is an
 ancestor of `HEAD`, or otherwise the newest commit from `git blame` on the entry's
-`review`/`reviewNote` (or legacy check) lines in `registry_file`—and reports `recorded` entries as
+`review`/`reviewNote` lines in `registry_file`—and reports `recorded` entries as
 `unaudited`. Introduce a digit-only abbreviated SHA with `commit`, as in
 `re-audited at commit 9494601326`. Git must resolve the prefix uniquely to a commit.
 Pass `--since REF` to compare all headlines
@@ -292,8 +302,8 @@ current bibliography by the Python validator, rather than frozen when a Lean mod
   null corresponds to the explicit Lean `unverified` marker.
 - **`agent_reviewed`** / **`external_agent_reviewed`**: a non-author agent (within or outside the
   authoring fleet) checked the statement and opened definitions against the cited source and
-  recorded the review link (either via `review` / `reviewNote` or legacy `Source check:` prose in
-  `scope`). Agent review is never classified as `human_reviewed`.
+  recorded the tier and evidence using `review` and `reviewNote`. Agent review is never classified
+  as `human_reviewed`.
 - **`human_reviewed`**: a human reviewer verified the statement, opened definitions and locator
   against the pinned primary source, recorded in `reviewNote`.
 
