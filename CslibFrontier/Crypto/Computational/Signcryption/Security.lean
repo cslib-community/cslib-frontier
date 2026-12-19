@@ -22,13 +22,15 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
-import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Languages.Probabilistic.RandomOracle.SinglePoint
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.StatisticalDistance.UniformBijOn
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -579,23 +581,6 @@ private theorem simToReal_realToSim (v : Variant) {q : ℕ} [Fact q.Prime]
     have hr' : r ≠ 0 := hden.2
     rw [add_sub_cancel_left, mul_comm α r, ← mul_assoc, inv_mul_cancel₀ hr', one_mul]
 
-private theorem card_filter_le_of_surj {α β : Type*} [Fintype α] [Fintype β]
-    (P : α → Prop) [DecidablePred P] (f : β → α) (hsub : ∀ t, P t → ∃ p, f p = t) :
-    (Finset.univ.filter P).card ≤ Fintype.card β := by
-  classical
-  exact (Finset.card_le_card fun t ht =>
-    let ⟨p, hp⟩ := hsub t (Finset.mem_filter.mp ht).2
-    Finset.mem_image.mpr ⟨p, Finset.mem_univ _, hp⟩).trans
-    (Finset.card_image_le.trans (by simp))
-
-private theorem card_filter_le_add {α : Type*} [Fintype α] (P Q R : α → Prop)
-    [DecidablePred P] [DecidablePred Q] [DecidablePred R] (h : ∀ x, P x → Q x ∨ R x) :
-    (Finset.univ.filter P).card ≤ (Finset.univ.filter Q).card + (Finset.univ.filter R).card := by
-  classical
-  exact (Finset.card_le_card fun x hx => by
-    simp only [Finset.mem_filter, Finset.mem_union, Finset.mem_univ, true_and] at hx ⊢
-    exact h x hx).trans (Finset.card_union_le _ _)
-
 private instance instDecidablePredRealGood (v : Variant) (q : ℕ) :
     DecidablePred (RealGood v (q := q)) := fun t => by
   cases v <;> unfold RealGood <;> infer_instance
@@ -606,14 +591,17 @@ private theorem card_not_realGood_le (v : Variant) (q : ℕ) [Fact q.Prime] :
   have hle {P : ZMod q × ZMod q × ZMod q → Prop} [DecidablePred P]
       (f : ZMod q × ZMod q → ZMod q × ZMod q × ZMod q) (h : ∀ t, P t → ∃ p, f p = t) :
       (Finset.univ.filter P).card ≤ q ^ 2 :=
-    (card_filter_le_of_surj P f h).trans (by simp [sq])
+    (Finset.card_le_card_of_surjOn f fun t ht =>
+      let ⟨p, hp⟩ := h t (Finset.mem_filter.mp ht).2
+      ⟨p, Finset.mem_univ _, hp⟩).trans (by simp [sq])
   have h1 := hle (P := fun t => t.2.1 = 0) (fun p => (p.1, 0, p.2))
     fun t ht => ⟨(t.1, t.2.2), by ext <;> simp [ht]⟩
   cases v
   · have h2 := hle (P := fun t => t.2.2 + t.1 = 0) (fun p => (p.1, p.2, -p.1))
       fun t ht => ⟨(t.1, t.2.1), by ext <;> simp [eq_neg_of_add_eq_zero_left ht]⟩
-    have h12 := card_filter_le_add (fun t : ZMod q × ZMod q × ZMod q => ¬ RealGood .sdss1 t)
-      (fun t => t.2.1 = 0) (fun t => t.2.2 + t.1 = 0) fun t ht => by
+    have h12 := Finset.card_filter_le_add Finset.univ
+      (r := fun t : ZMod q × ZMod q × ZMod q => ¬ RealGood .sdss1 t)
+      (p := fun t => t.2.1 = 0) (q := fun t => t.2.2 + t.1 = 0) fun t _ ht => by
         unfold RealGood at ht
         tauto
     omega
@@ -624,11 +612,12 @@ private theorem card_not_realGood_le (v : Variant) (q : ℕ) [Fact q.Prime] :
       exact ⟨(t.2.1, t.2.2), by ext <;> simp [ht1]⟩
     have h3 := hle (P := fun t => t.2.2 = 0) (fun p => (p.1, p.2, 0))
       fun t ht => ⟨(t.1, t.2.1), by ext <;> simp [ht]⟩
-    have h23 := card_filter_le_add (fun t : ZMod q × ZMod q × ZMod q =>
-      1 + t.1 * t.2.2 = 0 ∨ t.2.2 = 0) (fun t => 1 + t.1 * t.2.2 = 0) (fun t => t.2.2 = 0)
-      fun _ h => h
-    have h123 := card_filter_le_add (fun t : ZMod q × ZMod q × ZMod q => ¬ RealGood .sdss2 t)
-      (fun t => t.2.1 = 0) (fun t => 1 + t.1 * t.2.2 = 0 ∨ t.2.2 = 0) fun t ht => by
+    have h23 := Finset.card_filter_le_add Finset.univ
+      (r := fun t : ZMod q × ZMod q × ZMod q => 1 + t.1 * t.2.2 = 0 ∨ t.2.2 = 0)
+      (p := fun t => 1 + t.1 * t.2.2 = 0) (q := fun t => t.2.2 = 0) fun _ _ h => h
+    have h123 := Finset.card_filter_le_add Finset.univ
+      (r := fun t : ZMod q × ZMod q × ZMod q => ¬ RealGood .sdss2 t)
+      (p := fun t => t.2.1 = 0) (q := fun t => 1 + t.1 * t.2.2 = 0 ∨ t.2.2 = 0) fun t _ ht => by
         unfold RealGood at ht
         tauto
     omega
@@ -636,23 +625,9 @@ private theorem card_not_realGood_le (v : Variant) (q : ℕ) [Fact q.Prime] :
 private theorem uniform_not_realGood_le (v : Variant) (q : ℕ) [Fact q.Prime] :
     (PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q)).toOuterMeasure {t | ¬ RealGood v t} ≤
       (3 : ℝ≥0∞) / q := by
-  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero
-  have hqTop : (q : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top q
-  rw [PMF.toOuterMeasure_apply, tsum_fintype]
-  have hsum : (∑ t : ZMod q × ZMod q × ZMod q,
-      {t | ¬ RealGood v t}.indicator (PMF.uniformOfFintype (ZMod q × ZMod q × ZMod q)) t) =
-      ((Finset.univ.filter fun t : ZMod q × ZMod q × ZMod q => ¬ RealGood v t).card : ℝ≥0∞) /
-        ((q : ℝ≥0∞) * (q : ℝ≥0∞) ^ 2) := by
-    simp only [Set.indicator, Set.mem_ofPred_eq, PMF.uniformOfFintype_apply, ← Finset.sum_filter,
-      Finset.sum_const, nsmul_eq_mul, Fintype.card_prod, ZMod.card, Nat.cast_mul, ← div_eq_mul_inv]
-    congr 1
-    ring
-  rw [hsum]
-  exact (ENNReal.div_le_div_right (b := ((3 * q ^ 2 : ℕ) : ℝ≥0∞))
-    (by exact_mod_cast card_not_realGood_le v q) _).trans_eq
-    (by
-      push_cast
-      exact ENNReal.mul_div_mul_right 3 q (pow_ne_zero 2 hq0) (ENNReal.pow_ne_top hqTop))
+  refine PMF.toOuterMeasure_uniformOfFintype_le_div (A := 3) (B := q) (Fact.out : q.Prime).pos ?_
+  simpa only [Fintype.card_prod, ZMod.card] using
+    (Nat.mul_le_mul_left q (card_not_realGood_le v q)).trans_eq (by ring)
 
 private def realTupleOfZMod (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
     (t : ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))
@@ -776,62 +751,6 @@ private noncomputable def seededDist (kKey hKey : SigncryptOp × List Bool)
     SigncryptOp × List Bool → PMF (List Bool) :=
   Function.update (Function.update dist hKey (PMF.pure rEnc)) kKey (PMF.pure pad)
 
-private theorem answer_update_pure_preserve (key : SigncryptOp × List Bool) (val : List Bool)
-    (dist : SigncryptOp × List Bool → PMF (List Bool)) (req : SigncryptOp × List Bool)
-    (s : ROCache) (hs : s key = none ∨ s key = some val) (a : List Bool) (s' : ROCache)
-    (hres : (a, s') ∈
-      (RandomOracle.answer (Function.update dist key (PMF.pure val)) req s).support) :
-    s' key = none ∨ s' key = some val := by
-  cases hcur : s req with
-  | some v =>
-    rw [RandomOracle.answer_of_some _ _ _ _ hcur, PMF.mem_support_pure_iff] at hres
-    exact (Prod.mk.inj hres).2 ▸ hs
-  | none =>
-    rw [RandomOracle.answer_of_none _ _ _ hcur, PMF.mem_support_map_iff] at hres
-    obtain ⟨v, hv, h⟩ := hres
-    rw [← (Prod.mk.inj h).2]
-    by_cases hq : req = key
-    · subst hq
-      simp only [Function.update_self, PMF.mem_support_pure_iff] at hv
-      exact Or.inr (by simp [hv])
-    · simpa [Function.update_of_ne (Ne.symm hq)] using hs
-
-private theorem answer_update_pure_step (key : SigncryptOp × List Bool) (val : List Bool)
-    (dist : SigncryptOp × List Bool → PMF (List Bool)) (req : SigncryptOp × List Bool)
-    (s : ROCache) (hs : s key = none ∨ s key = some val) :
-    (RandomOracle.answer (Function.update dist key (PMF.pure val)) req s).map
-        (fun x => (x.1, Function.update x.2 key (some val))) =
-      RandomOracle.answer dist req (Function.update s key (some val)) := by
-  by_cases hq : req = key
-  · subst hq
-    rw [RandomOracle.answer_of_some dist (Function.update s req (some val)) req val
-      (Function.update_self req (some val) s)]
-    cases hcur : s req with
-    | some v =>
-      have hv : v = val := by simpa [hcur] using hs
-      subst hv
-      simp [RandomOracle.answer_of_some _ _ _ _ hcur]
-    | none =>
-      rw [RandomOracle.answer_of_none _ _ _ hcur]
-      simp [Function.update_idem]
-  · rw [RandomOracle.answer_update_of_ne dist hq]
-    congr 1
-    simp [RandomOracle.answer, Function.update_of_ne hq]
-
-private theorem runWith_map_fst_update_eq (key : SigncryptOp × List Bool) (val : List Bool)
-    (dist : SigncryptOp × List Bool → PMF (List Bool)) {α : Type}
-    (prog : FunctionOracleComp SigncryptOp α) (c : ROCache) (hc : c key = none) :
-    (ProbOracleComp.runWith (RandomOracle.answer dist) prog
-        (Function.update c key (some val))).map Prod.fst =
-      (ProbOracleComp.runWith (RandomOracle.answer (Function.update dist key (PMF.pure val)))
-        prog c).map Prod.fst :=
-  (ProbOracleComp.runWith_map_fst_of_invariant
-    (RandomOracle.answer (Function.update dist key (PMF.pure val)))
-    (RandomOracle.answer dist)
-    (Function.update · key (some val)) (fun s => s key = none ∨ s key = some val)
-    (answer_update_pure_preserve key val dist) (answer_update_pure_step key val dist)
-    prog c (Or.inl hc)).symm
-
 private theorem runWith_seedCache_eq_seededDist (kKey hKey : SigncryptOp × List Bool)
     (hne : kKey ≠ hKey) (pad rEnc : List Bool)
     (dist : SigncryptOp × List Bool → PMF (List Bool)) {α : Type}
@@ -842,8 +761,9 @@ private theorem runWith_seedCache_eq_seededDist (kKey hKey : SigncryptOp × List
       (ProbOracleComp.runWith (RandomOracle.answer (seededDist kKey hKey pad rEnc dist))
         prog c).map Prod.fst := by
   rw [seedCache,
-    runWith_map_fst_update_eq hKey rEnc dist prog _ (by rwa [Function.update_of_ne hne.symm]),
-    runWith_map_fst_update_eq kKey pad _ prog c hcK, seededDist]
+    RandomOracle.runWith_answer_update_map_fst dist prog hKey rEnc _
+      (by rwa [Function.update_of_ne hne.symm]),
+    RandomOracle.runWith_answer_update_map_fst _ prog kKey pad c hcK, seededDist]
 
 private theorem identicalUntilBad_seededDist (F : PrimeOrderGroupFamily) (d : F.Desc)
     (K : F.Carrier d) (mBit pad rEnc : List Bool)
@@ -1072,14 +992,9 @@ private theorem realGuessHitBound_pt (F : PrimeOrderGroupFamily) (d : F.Desc)
       fun x => decide (@CacheHitK F d K x.2)
     seeded true ≤ unmasked true + hit true ∧ unmasked true ≤ seeded true + hit true := by
   have hub := identicalUntilBad_seededDist F d K mBit pad rEnc dist
-  have hhit : (ProbOracleComp.runWith (RandomOracle.answer dist) prog cache₁).toOuterMeasure
-      {x | CacheHitK F d K x.2} =
-      ((ProbOracleComp.runWith (RandomOracle.answer dist) prog cache₁).map
-        fun x => decide (@CacheHitK F d K x.2)) true := by
-    rw [PMF.map]
-    exact (PMF.bind_pure_decide_apply_true
-      (ProbOracleComp.runWith (RandomOracle.answer dist) prog cache₁)
-      (fun x => CacheHitK F d K x.2)).symm
+  have hhit := (PMF.map_decide_apply_true
+    (ProbOracleComp.runWith (RandomOracle.answer dist) prog cache₁)
+    (fun x => CacheHitK F d K x.2)).symm
   refine ⟨?_, ?_⟩
   · simpa only [PMF.bind_pure_comp, hub.bad_eq prog cache₁, hhit] using
       hub.bind_apply_le prog cache₁ (PMF.pure ∘ Prod.fst) true
@@ -1212,13 +1127,6 @@ private def simPks (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
   ⟨d, simPubKeyWord F v d (F.encode d (a • F.generator d)) sStar rStar,
     F.encode d (b • F.generator d)⟩
 
-private theorem bind_uniformOfFintype_prod {α β γ : Type*} [Fintype α] [Fintype β]
-    [Nonempty α] [Nonempty β] (f : α × β → PMF γ) :
-    (PMF.uniformOfFintype (α × β)).bind f =
-      (PMF.uniformOfFintype α).bind fun a => (PMF.uniformOfFintype β).bind fun b => f (a, b) := by
-  rw [← PMF.uniformOfFintype_prod]
-  simp only [pmf_norm]
-
 open Classical in
 private noncomputable def hitGameOfTuple (F : PrimeOrderGroupFamily) (msgLen : ℕ → ℕ)
     (A : WordSigncryptAdversary F) (n : ℕ) (d : F.Desc) (pks : SigncryptPublicKeys F)
@@ -1279,7 +1187,7 @@ private theorem unmaskedCacheHitD_le_simIdealHitD (F : PrimeOrderGroupFamily) (v
     (closeTo_realTuple_simTuple F v d β).bind_left fun tup =>
       hitGameOfTuple F msgLen A n d ⟨d, F.encode d tup.1, F.encode d tup.2.1⟩ tup.2.2.1
         tup.2.2.2.1 tup.2.2.2.2
-  simp only [PMF.bind_map, Function.comp_def, bind_uniformOfFintype_prod] at hstep
+  simp only [PMF.bind_map, Function.comp_def, ← PMF.uniformOfFintype_prod, pmf_norm] at hstep
   refine le_trans ?_ (by simpa only [simIdealCacheHitD, simTupleOfZMod,
     PMF.monad_bind_eq_bind] using closeTo_apply_true_le hstep)
   refine (PMF.bind_apply_mono_on_support (unmaskedChooseDist F msgLen A n d) true
@@ -1304,15 +1212,15 @@ private theorem card_bad_simPubKey_le (v : Variant) (q : ℕ) [NeZero q] :
     (Finset.univ.filter fun p : ZMod q × ZMod q => p.1 = 0 ∨ (v = .sdss2 ∧ p.2 = 0)).card ≤
       2 * q := by
   have h1 : (Finset.univ.filter fun p : ZMod q × ZMod q => p.1 = 0).card ≤ q :=
-    (card_filter_le_of_surj _ (fun y : ZMod q => (0, y)) fun p hp =>
-      ⟨p.2, Prod.ext hp.symm rfl⟩).trans (by simp)
+    (Finset.card_le_card_of_surjOn (fun y : ZMod q => (0, y)) fun p hp =>
+      ⟨p.2, Finset.mem_univ _, Prod.ext (Finset.mem_filter.mp hp).2.symm rfl⟩).trans (by simp)
   have h2 : (Finset.univ.filter fun p : ZMod q × ZMod q => p.2 = 0).card ≤ q :=
-    (card_filter_le_of_surj _ (fun x : ZMod q => (x, 0)) fun p hp =>
-      ⟨p.1, Prod.ext rfl hp.symm⟩).trans (by simp)
-  have h12 := card_filter_le_add
-    (fun p : ZMod q × ZMod q => p.1 = 0 ∨ (v = .sdss2 ∧ p.2 = 0))
-    (fun p => p.1 = 0) (fun p => p.2 = 0) fun _ h => by tauto
-  omega
+    (Finset.card_le_card_of_surjOn (fun x : ZMod q => (x, 0)) fun p hp =>
+      ⟨p.1, Finset.mem_univ _, Prod.ext rfl (Finset.mem_filter.mp hp).2.symm⟩).trans (by simp)
+  exact (Finset.card_filter_le_add Finset.univ
+    (r := fun p : ZMod q × ZMod q => p.1 = 0 ∨ (v = .sdss2 ∧ p.2 = 0))
+    (p := fun p => p.1 = 0) (q := fun p => p.2 = 0) fun _ _ h => by tauto).trans
+    ((Nat.add_le_add h1 h2).trans_eq (Nat.two_mul q).symm)
 
 open Classical in
 private theorem hitGameOfTuple_sim_closeTo_word (F : PrimeOrderGroupFamily) (v : Variant)
@@ -1362,7 +1270,7 @@ private theorem simIdealCacheHitD_le_simWordZModHitD (F : PrimeOrderGroupFamily)
   simp only [simIdealCacheHitD, simWordZModHitD, PMF.monad_bind_eq_bind]
   rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))]
   peel_binds a β
-  simpa only [bind_uniformOfFintype_prod] using
+  simpa only [← PMF.uniformOfFintype_prod, pmf_norm] using
     hitGameOfTuple_sim_closeTo_word F v msgLen A n d a β
 
 private structure SimQueryBounds (F : PrimeOrderGroupFamily) (msgLen : ℕ → ℕ)
