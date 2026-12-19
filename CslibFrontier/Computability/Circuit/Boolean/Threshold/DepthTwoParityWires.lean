@@ -12,6 +12,7 @@ public import
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
 public import CslibFrontier.Foundations.BooleanAnalysis.EdgeSlicing
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Parity
+import Mathlib.Order.CountableDenseLinearOrder
 
 /-!
 # Depth-two threshold circuits for parity need `≈ n² / log n` input wires
@@ -22,9 +23,10 @@ also read the inputs directly (skip wires). If the output flips with every input
 computes parity or its negation, then for every input `i` the `2 r_i` hyperplanes obtained from
 the `r_i` bottom gates reading `i` slice every edge of `{±1}^{n-1}`. This is the skip-wire
 elimination of [ZhouLi2026] (Lemma C.1, Appendix C, p. 19), going back to [PaturiSaks1994] (§4,
-Lemmas 1–2 and the remark on Problem 1, pp. 262–263). With the edge-slicing bound of
-[WangZhang2026] (Theorem 1.1, inequality (2), §1.1, p. 2) every input is read by
-`N / (2 (20 ⌊log₃ N⌋ + 8))` bottom gates, where `n = N + 1`, so there are
+Lemmas 1–2 and the remark on Problem 1, pp. 262–263). Lemma C.1 assumes at least three inputs;
+the statement here holds for every number `n ≥ 1` of inputs. With the edge-slicing bound of
+[WangZhang2026] (Theorem 1.1, inequality (2), §1.1, p. 2) every input is read by at least
+`N / (2 (20 ⌊log₃ N⌋ + 8))` bottom gates, where `n = N + 1`, so there are at least
 `(N + 1) N / (2 (20 ⌊log₃ N⌋ + 8))` input wires.
 
 The bound is transferred to the leveled circuits of `ImpagliazzoPaturiSaks.LeveledCircuit` and to
@@ -36,7 +38,8 @@ layered.
 ## Main definitions
 
 - `Cslib.Circuits.Boolean.WeightedThreshold.D2`: depth-two real-weight threshold circuits with
-  skip wires, with `D2.out`, `D2.readers` and `D2.inputWires`.
+  skip wires, with `D2.out`, `D2.readers` and `D2.inputWires` and their defining equations
+  `D2.out_eq`, `D2.readers_eq` and `D2.inputWires_eq`.
 
 ## Main results
 
@@ -80,39 +83,68 @@ namespace D2
 
 variable {n M : ℕ} (C : D2 n M)
 
-/-- Weighted sum of a bottom gate. -/
-noncomputable def act (g : Fin M) (x : Fin n → Bool) : ℝ := ∑ k, C.w g k * signVal (x k)
+/-- Value of the output gate on `x`: bottom gate `g` is true when
+`θ_g ≤ ∑_k w_{gk} · signVal (x k)`, and the output is true when
+`θ₀ ≤ ∑_k β_k · signVal (x k) + ∑_g γ_g · [gate g]`. -/
+noncomputable def out (x : Fin n → Bool) : Bool :=
+  decide (C.θ₀ ≤ ∑ k, C.β k * signVal (x k) +
+    ∑ g, C.γ g * (if C.θ g ≤ ∑ k, C.w g k * signVal (x k) then 1 else 0))
 
-/-- Value of a bottom gate. -/
-noncomputable def gate (g : Fin M) (x : Fin n → Bool) : Bool := decide (C.θ g ≤ C.act g x)
-
-/-- Weighted sum of the output gate. -/
-noncomputable def outSum (x : Fin n → Bool) : ℝ :=
-  ∑ k, C.β k * signVal (x k) + ∑ g, C.γ g * (if C.gate g x then 1 else 0)
-
-/-- Value of the output gate. -/
-noncomputable def out (x : Fin n → Bool) : Bool := decide (C.θ₀ ≤ C.outSum x)
+/-- The defining equation of `D2.out`. -/
+theorem out_eq (x : Fin n → Bool) :
+    C.out x = decide (C.θ₀ ≤ ∑ k, C.β k * signVal (x k) +
+      ∑ g, C.γ g * (if C.θ g ≤ ∑ k, C.w g k * signVal (x k) then 1 else 0)) := by
+  unfold out; rfl
 
 /-- The bottom gates reading input `i` (with nonzero weight). -/
 noncomputable def readers (i : Fin n) : Finset (Fin M) := univ.filter fun g => C.w g i ≠ 0
 
+/-- The defining equation of `D2.readers`. -/
+theorem readers_eq (i : Fin n) : C.readers i = univ.filter fun g => C.w g i ≠ 0 := by
+  unfold readers; rfl
+
 /-- The number of input wires into the bottom layer. -/
 noncomputable def inputWires : ℕ := ∑ i, #(C.readers i)
+
+/-- The defining equation of `D2.inputWires`. -/
+theorem inputWires_eq : C.inputWires = ∑ i, #(C.readers i) := by
+  unfold inputWires; rfl
+
+/-- Weighted sum of a bottom gate. -/
+private noncomputable def act (g : Fin M) (x : Fin n → Bool) : ℝ := ∑ k, C.w g k * signVal (x k)
+
+/-- Value of a bottom gate. -/
+private noncomputable def gate (g : Fin M) (x : Fin n → Bool) : Bool :=
+  decide (C.θ g ≤ C.act g x)
+
+/-- Weighted sum of the output gate. -/
+private noncomputable def outSum (x : Fin n → Bool) : ℝ :=
+  ∑ k, C.β k * signVal (x k) + ∑ g, C.γ g * (if C.gate g x then 1 else 0)
+
+private theorem out_eq_outSum (x : Fin n → Bool) : C.out x = decide (C.θ₀ ≤ C.outSum x) := by
+  rw [out_eq, outSum]
+  congr 3
+  refine sum_congr rfl fun g _ => ?_
+  by_cases h : C.θ g ≤ ∑ k, C.w g k * signVal (x k)
+  · have hg : C.gate g x = true := decide_eq_true h
+    rw [ite_eq_left h, hg, ite_eq_left rfl]
+  · have hg : C.gate g x = false := decide_eq_false h
+    rw [ite_eq_right h, hg]
+    rfl
 
 /-- The output cannot flip along two parallel edges `p q` and `r s` with `r` across from `p` while
 the change of the output sum is the same on both edges. -/
 private theorem false_of_outSum_sub_eq {p q r s : Fin n → Bool} (hr : C.out r = !C.out p)
     (hq : C.out q = !C.out p) (hs : C.out s = C.out p)
     (hD : C.outSum p - C.outSum q = C.outSum r - C.outSum s) : False := by
+  simp only [out_eq_outSum] at hr hq hs
   by_cases h : C.θ₀ ≤ C.outSum p
-  · have hp : C.out p = true := decide_eq_true h
-    rw [hp] at hr hq hs
+  · rw [decide_eq_true h] at hr hq hs
     have h1 : ¬C.θ₀ ≤ C.outSum r := of_decide_eq_false hr
     have h2 : ¬C.θ₀ ≤ C.outSum q := of_decide_eq_false hq
     have h3 : C.θ₀ ≤ C.outSum s := of_decide_eq_true hs
     linarith [not_le.1 h1, not_le.1 h2]
-  · have hp : C.out p = false := decide_eq_false h
-    rw [hp] at hr hq hs
+  · rw [decide_eq_false h] at hr hq hs
     have h1 : C.θ₀ ≤ C.outSum r := of_decide_eq_true hr
     have h2 : C.θ₀ ≤ C.outSum q := of_decide_eq_true hq
     have h3 : ¬C.θ₀ ≤ C.outSum s := of_decide_eq_false hs
@@ -120,24 +152,17 @@ private theorem false_of_outSum_sub_eq {p q r s : Fin n → Bool} (hr : C.out r 
 
 end D2
 
-/-- A strict threshold: shifting `θ` down keeps every comparison and makes them strict. -/
-private theorem exists_strict_threshold {α : Type*} [Finite α] [Nonempty α] (f : α → ℝ)
-    (θ : ℝ) : ∃ θ' : ℝ, ∀ x, (θ ≤ f x → θ' < f x) ∧ (f x < θ → f x < θ') := by
+/-- A strict threshold: a value strictly between the scores below `θ` and `θ` itself keeps every
+comparison and makes them strict. -/
+private theorem exists_strict_threshold {α : Type*} [Finite α] (f : α → ℝ) (θ : ℝ) :
+    ∃ θ' : ℝ, ∀ x, (θ ≤ f x → θ' < f x) ∧ (f x < θ → f x < θ') := by
   classical
   have := Fintype.ofFinite α
-  set h : α → ℝ := fun x => if f x < θ then θ - f x else 1
-  have hpos : ∀ x, 0 < h x := by
-    intro x
-    simp only [h]
-    split_ifs with hx
-    · linarith
-    · exact one_pos
-  set δ := univ.inf' univ_nonempty h
-  have hδ : 0 < δ := (lt_inf'_iff univ_nonempty).mpr fun x _ => hpos x
-  refine ⟨θ - δ / 2, fun x => ⟨fun hx => by linarith, fun hx => ?_⟩⟩
-  have h1 : δ ≤ h x := inf'_le _ (mem_univ x)
-  have h2 : h x = θ - f x := by simp [h, hx]
-  linarith
+  obtain ⟨θ', hlo, hhi⟩ := Order.exists_between_finsets
+    ((univ.filter fun x => f x < θ).image f) {θ} (by simp +contextual)
+  have hθ := hhi θ (mem_singleton_self θ)
+  exact ⟨θ', fun x => ⟨fun hx => hθ.trans_le hx,
+    fun hx => hlo _ (mem_image_of_mem f (by simp [hx]))⟩⟩
 
 /-- Flipping bit `j` before inserting bit `i` flips bit `i.succAbove j` afterwards. -/
 private theorem insertNth_update_not {N : ℕ} (i : Fin (N + 1)) (v : Bool) (y : Fin N → Bool)
@@ -207,9 +232,11 @@ private theorem outSum_sub_eq {i : Fin (N + 1)} {y : Fin N → Bool} {j : Fin N}
 
 /-- **Skip-wire elimination** ([ZhouLi2026], Lemma C.1, Appendix C, p. 19; [PaturiSaks1994],
 §4, Lemmas 1–2, pp. 262–263): if the output of a depth-two circuit on `N + 1` bits flips with
-every input bit, then for every input `i` the `2 r_i` affine forms
-`± w_{gi} + ∑_l w_{g, i.succAbove l} y_l - θ'_g`, two for each of the `r_i` bottom gates `g`
-reading `i` (with strict thresholds `θ'_g`), slice every edge of the cube `Fin N → Bool`. -/
+every input bit, then for every input `i` some `2 r_i` affine forms in `N` variables, where `r_i`
+is the number of bottom gates reading `i`, slice every edge of the cube `Fin N → Bool`. The proof's
+witnesses are the forms `± w_{gi} + ∑_l w_{g, i.succAbove l} y_l - θ'_g`, two for each bottom
+gate `g` reading `i`, with strict thresholds `θ'_g`. Lemma C.1 of [ZhouLi2026] assumes at least
+three inputs; this statement holds for every `N`. -/
 theorem exists_slices_of_flip (hC : ∀ x k, C.out (update x k (!x k)) = !C.out x)
     (i : Fin (N + 1)) :
     ∃ (b : Fin (2 * #(C.readers i)) → ℝ) (a : Fin (2 * #(C.readers i)) → Fin N → ℝ),
@@ -268,9 +295,9 @@ theorem exists_slices_of_flip (hC : ∀ x k, C.out (update x k (!x k)) = !C.out 
 
 /-- **Depth-two parity wire bound**: a depth-two real-weight threshold circuit with skip wires
 whose output flips with every one of its `N + 1` input bits has
-`(N + 1) · N ≤ 2 (20 ⌊log₃ N⌋ + 8) · W_in`, so `W_in = Ω(n² / log n)`. Each input is read by
-`N / (2 (20 ⌊log₃ N⌋ + 8))` bottom gates, by `exists_slices_of_flip` and the edge-slicing bound
-`slicing_bound` of [WangZhang2026]. -/
+`(N + 1) · N ≤ 2 (20 ⌊log₃ N⌋ + 8) · W_in`, so `W_in = Ω(n² / log n)`. Each input is read by at
+least `N / (2 (20 ⌊log₃ N⌋ + 8))` bottom gates, by `exists_slices_of_flip` and the edge-slicing
+bound `slicing_bound` of [WangZhang2026]. -/
 theorem inputWires_ge (hC : ∀ x k, C.out (update x k (!x k)) = !C.out x) :
     (N + 1) * N ≤ 2 * (20 * Nat.log 3 N + 8) * C.inputWires := by
   unfold inputWires
@@ -312,11 +339,10 @@ private theorem sum_ite_eq (w : Fin n → ℝ) (x : Fin n → Bool) :
 
 private theorem gate_ofLeveled (C : LeveledCircuit n ℝ) (j : Fin C.N) {g : Fin C.N}
     (hg : C.level g = 1) (x : Fin n → Bool) : (ofLeveled C j).gate g x = C.eval x g := by
-  rw [C.eval_gate x g]
-  have hv : ∀ i, C.v g i = 0 := fun i => C.v_eq_zero g i (by have := C.one_le_level i; omega)
-  have h0 : (∑ i, if C.eval x i then C.v g i else 0) = 0 := by simp [hv]
+  rw [C.eval_of_level_one x hg]
   unfold gateValue D2.gate D2.act
-  rw [h0, add_zero, sum_ite_eq]
+  rw [sum_ite_eq]
+  simp only [Bool.false_eq_true, ↓reduceIte, sum_const_zero, add_zero]
   simp only [ofLeveled, hg, ↓reduceIte]
   apply decide_eq_decide.2
   constructor <;> intro h <;> linarith
@@ -338,7 +364,8 @@ private theorem out_ofLeveled (C : LeveledCircuit n ℝ) (j : Fin C.N) (hj : C.l
       rw [gate_ofLeveled C j h1 x]
       simp only [ofLeveled]
       cases C.eval x g <;> simp
-  unfold gateValue D2.out D2.outSum
+  rw [D2.out_eq_outSum]
+  unfold gateValue D2.outSum
   rw [hS, sum_ite_eq]
   simp only [ofLeveled]
   apply decide_eq_decide.2
@@ -360,8 +387,8 @@ private theorem inputWires_ofLeveled_le (C : LeveledCircuit n ℝ) (j : Fin C.N)
 /-- **Depth-two parity wire bound, leveled form**: if gate `j` of level at most two of a leveled
 real threshold circuit computes parity on `N + 1` bits, the circuit has
 `(N + 1) · N ≤ 2 (20 ⌊log₃ N⌋ + 8) · wires`. A companion of `parity_wire_bound` (Corollary 2 of
-Impagliazzo, Paturi and Saks) in depth two, with exponent `2` up to a logarithm instead of
-`3/2`. -/
+Impagliazzo, Paturi and Saks) in depth two: asymptotically, the exponent is `2` up to a logarithm
+instead of `3/2`; for small `N` the two exact inequalities can order differently. -/
 theorem mul_le_wires_of_parity {N : ℕ} (C : LeveledCircuit (N + 1) ℝ) (j : Fin C.N)
     (hj : C.level j ≤ 2) (hpar : ∀ x, C.eval x j = parity (N + 1) x) :
     (N + 1) * N ≤ 2 * (20 * Nat.log 3 N + 8) * C.wires univ := by
@@ -382,7 +409,8 @@ open BitString ImpagliazzoPaturiSaks
 most two computing parity on `N + 1` bits has `(N + 1) · N ≤ 2 (20 ⌊log₃ N⌋ + 8) · wireCount`,
 so `Ω(n² / log n)` active wires. It combines the skip-wire elimination of [ZhouLi2026]
 (Lemma C.1) and [PaturiSaks1994] (§4) with the edge-slicing bound of [WangZhang2026]
-(Theorem 1.1, inequality (2)). It strengthens `le_of_computes_parity_of_depth_le_two`. -/
+(Theorem 1.1, inequality (2)). It improves `le_of_computes_parity_of_depth_le_two`
+asymptotically; for small `N` the two exact inequalities can order differently. -/
 theorem mul_le_wireCount_of_computes_parity_of_depth_le_two {N : ℕ}
     (c : Circuit signature (N + 1) 1) (hc : c.Computes interpretation (single (parity (N + 1))))
     (hd : c.depth ≤ 2) : (N + 1) * N ≤ 2 * (20 * Nat.log 3 N + 8) * c.wireCount := by

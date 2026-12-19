@@ -35,8 +35,11 @@ register_result "depth-two-threshold-parity-skip-wire-elimination" where
     computes parity or its negation), constructs for every input i a family of 2 · r_i affine \
     forms on Fin N → Bool that slices every edge of the cube (Cslib.BitString.EdgeSlicing.Slices), \
     where r_i is the number of bottom gates reading i with nonzero weight; the source states this \
-    as r_i ≥ S(N) / 2. Gates fire at ≥ threshold. PaturiSaks1994 works with integer weights and \
-    layered circuits; the real-weight version with skip wires is the one of ZhouLi2026."
+    as: input i is read by at least S(N) / 2 bottom gates. The forms in the proof are the \
+    witnesses ± w_gi + Σ_l w_g,succAbove(l) y_l − θ'_g, two per reader g. ZhouLi2026 Lemma C.1 \
+    assumes at least three inputs; the Lean statement holds for every N, so it extends the source \
+    to one and two inputs. Gates fire at ≥ threshold. PaturiSaks1994 works with integer weights \
+    and layered circuits; the real-weight version with skip wires is the one of ZhouLi2026."
 
 register_result "depth-two-threshold-parity-wire-count" where
   title := "Depth-two threshold circuits for parity need (N + 1)N / (2(20⌊log₃ N⌋ + 8)) wires"
@@ -67,7 +70,10 @@ register_result "depth-two-threshold-parity-wire-count" where
     parity (N + 1) has (N + 1) · N ≤ 2 · (20 · Nat.log 3 N + 8) · c.wireCount; the same bound \
     holds for the input wires of a WeightedThreshold.D2 circuit whose output flips with every \
     input bit (D2.inputWires_ge) and for a gate of level at most two of a leveled circuit \
-    (ImpagliazzoPaturiSaks.mul_le_wires_of_parity). This strengthens \
-    le_of_computes_parity_of_depth_le_two (n ≤ 6K² for n · K wires, about n^(3/2) wires); the \
+    (ImpagliazzoPaturiSaks.mul_le_wires_of_parity). Every input is read by at least \
+    N / (2 · (20 · Nat.log 3 N + 8)) bottom gates; WangZhang2026 supplies the factor \
+    20 · Nat.log 3 N + 8 for N ≥ 1, and for N = 0 the inequality is trivial. This improves \
+    le_of_computes_parity_of_depth_le_two (n ≤ 6K² for n · K wires, about n^(3/2) wires) \
+    asymptotically; for small n the two exact inequalities can order differently. The \
     existing construction exists_goldenRatio_parity_circuit at depth two uses O(n²) wires, so \
     the bound is tight up to the logarithmic factor."
