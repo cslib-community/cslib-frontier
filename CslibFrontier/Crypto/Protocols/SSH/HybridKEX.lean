@@ -61,7 +61,7 @@ In both methods:
   secrets are unconditionally rejected.
 * `Cslib.Crypto.Protocols.SSH.encodeExchangeHashInput_injective`: unconditional 8-field
   transcript injectivity of `encodeExchangeHashInput`.
-* `Cslib.Crypto.Protocols.SSH.KeyLabel.toByte_injective`, `deriveKeyInitial_input_injective`:
+* `Cslib.Crypto.Protocols.SSH.KeyLabel.toByte_injective`, `deriveKeyInitialInput_injective`:
   domain separation across SSH key labels `'A'`–`'F'`.
 * `Cslib.Crypto.Protocols.SSH.hybridKex_x25519_agreement`,
   `Cslib.Crypto.Protocols.SSH.hybridKex_mlkem_x25519_agreement`: honest client–server agreement

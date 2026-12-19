@@ -37,10 +37,10 @@ locator not verified against published IETF `sshm-strict-kex` text).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SSH.decodeSSHString_encodeSSHString`,
+* `Cslib.Crypto.Protocols.SSH.decodeSSHString_encodeSSHString_append`,
   `encodeSSHString_append_inj`, `encodeSSHStringBytes_append_inj`: round-trip and prefix-free
   injectivity of SSH `string` framing.
-* `Cslib.Crypto.Protocols.SSH.BinaryPacket.decode_encode`, `BinaryPacket.encode_injective`:
+* `Cslib.Crypto.Protocols.SSH.BinaryPacket.decode_encode`, `BinaryPacket.encode_append_inj`:
   round-trip and injectivity of RFC 4253 binary packet framing.
 * `Cslib.Crypto.Protocols.SSH.strictKex_rejects_ignored_preNewKeys`,
   `strictKex_preKexInit_requires_kexInit`, `strictKex_newKeys_resets_seq`,

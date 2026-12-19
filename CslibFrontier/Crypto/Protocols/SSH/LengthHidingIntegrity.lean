@@ -1424,7 +1424,8 @@ theorem succProbability_verifyIntCtxtGame_sshLengthHiding_le
   exact lhVerify_runWith_win_le hct hkMain (adversary n []) ⟨true, false, [], []⟩
     ⟨true, false, [], []⟩ hc0
 
-/-- **Asymptotic multi-verification-query `INTCTXT` of `sshLengthHidingCipher`**. -/
+/-- Reduction step lifting multi-verification-query `NonceCipher.INTCTXT` from `mainAEAD` to
+`sshLengthHidingCipher`, with zero cryptographic assumption on `hdrPRF`. -/
 theorem sshLengthHiding_intCtxt {lenBits : ℕ → ℕ}
     {hdrPRF : List Bool → List Bool → List Bool}
     {mainAEAD : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
