@@ -1375,14 +1375,15 @@ theorem prefix_martingale_half_sum_le {N : ℕ} {α : Type*} [Fintype α] [Nonem
       _ = (1 - p / 2) ^ (k + 1) * (Fintype.card (Fin N → α) : ℝ) := by rw [pow_succ']; ring
 
 /-- Tail-probability extraction from a `1 / 2`-base exponential moment bound: if
-`∑ x, (1 / 2) ^ f x ≤ base ^ N * |α|` with `d ≠ 0` and `2 * base ^ d ≤ r ^ d`, then
+`∑ x, (1 / 2) ^ f x ≤ base ^ N * |α|` and `2 * base ^ d ≤ r ^ d`, then
 `|{x | d * f x < N}| ≤ r ^ N * |α|`. -/
-theorem card_low_of_half_sum_le {α : Type*} [Fintype α] {N d : ℕ} (hd : d ≠ 0) (f : α → ℕ)
+theorem card_low_of_half_sum_le {α : Type*} [Fintype α] {N d : ℕ} (f : α → ℕ)
     {base r : ℝ} (hsum : ∑ x : α, (1 / 2 : ℝ) ^ f x ≤ base ^ N * (Fintype.card α : ℝ))
     (hbase : 0 ≤ base) (hr : 0 ≤ r) (hratio : 2 * base ^ d ≤ r ^ d) :
     open Classical in
     ((Finset.univ.filter fun x : α => d * f x < N).card : ℝ) ≤ r ^ N * (Fintype.card α : ℝ) := by
   classical
+  have hd : d ≠ 0 := by rintro rfl; norm_num at hratio
   let Low := Finset.univ.filter fun x : α => d * f x < N
   have hlow_bound : (Low.card : ℝ) * (1 / 2 : ℝ) ^ (N / d) ≤ base ^ N * (Fintype.card α : ℝ) := by
     calc (Low.card : ℝ) * (1 / 2 : ℝ) ^ (N / d)
@@ -1451,7 +1452,7 @@ theorem prob_lowCMC_onlineROMix_le {N : ℕ} {hN : 1 ≤ N} (P : OnlineROMixPebb
     set g := (Finset.univ.filter fun i : Fin N => IsGoodStep (P.run c) c i).card
     have h4 : 4 * g * N < N * N := by nlinarith [sq N]
     exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, Nat.lt_of_mul_lt_mul_right h4⟩
-  have hlow := card_low_of_half_sum_le (by decide : 4 ≠ 0)
+  have hlow := card_low_of_half_sum_le
     (fun c : Fin N → Fin N => (Finset.univ.filter fun i : Fin N => IsGoodStep (P.run c) c i).card)
     hmart (by norm_num) (by norm_num) (by norm_num : 2 * (3 / 4 : ℝ) ^ 4 ≤ (9 / 10 : ℝ) ^ 4)
   rw [div_le_iff₀ hcard_pos]

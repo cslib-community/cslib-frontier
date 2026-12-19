@@ -542,7 +542,7 @@ private theorem prob_lowGoodSteps_fixedPrefix_le {N w : ℕ} (hN : 1 ≤ N)
         linarith)
   have h1316 : (1 : ℝ) - (3 / 8 : ℝ) / 2 = 13 / 16 := by norm_num
   rw [h1316] at hmart
-  exact card_low_of_half_sum_le (by decide : 8 ≠ 0)
+  exact card_low_of_half_sum_le
     (fun y => (Finset.univ.filter (StepGood A hN idx (mkS y))).card)
     hmart (by norm_num) (by norm_num) (by norm_num)
 
