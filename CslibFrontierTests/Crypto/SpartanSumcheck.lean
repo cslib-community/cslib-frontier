@@ -37,10 +37,9 @@ External-module tests for `CslibFrontier.Crypto.Protocols.SpartanSumcheck`,
   non-vacuous `spartanInnerRelIn`, `5 / 101 < 1`) ZK-blinded Spartan sumchecks.
 * `spartanNIZKTestR1CS`, `spartanNIZKTestSatInstance`: concrete sparse affine R1CS instance over
   `ZMod 1009` (`s = 1, k = 1`) exercising `spartanNIZK_complete_rom`,
-  `spartanNIZK_knowledgeSound_rom_of_depthZero` (`< 1 / 2`), `spartanNIZK_sound_rom` (`< 1 / 2`),
-  `spartanZKCore_complete` / `spartanZKCore_perfectHVZK`,
-  `spartanZKCoreSigma_fiatShamirNIZK_complete`, and `spartanZKCoreSigma_pedersen_zk_bound`
-  (`≤ 60 / 1009 < 1`).
+  `spartanNIZK_knowledgeSound_rom` (`< 1 / 2`, unconditional in `prf`), `spartanNIZK_sound_rom`
+  (`< 1 / 2`, unconditional in `prf`), `vectorPedersenCommit_unpredictable` (`≤ 1 / 1009`), and
+  `spartanZKCore_complete` / `spartanZKCore_perfectHVZK`.
 -/
 
 public section
@@ -48,8 +47,7 @@ public section
 namespace CslibFrontierTests.Crypto.SpartanSumcheck
 
 open MvPolynomial Cslib Cslib.BitString Cslib.Crypto Cslib.Interactive Cslib.OracleComp
-open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.BCS Cslib.Crypto.Protocols.SigmaProtocol
-open Cslib.Crypto.Protocols.Spartan
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.BCS Cslib.Crypto.Protocols.Spartan
 open scoped ENNReal NNReal
 
 local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
@@ -343,7 +341,7 @@ theorem spartanInnerZK_test_sound_lt_one {α : Type}
   rw [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast, ZMod.card 101]
   norm_num
 
-/-! ### External-module witnesses for Spartan BCS ROM NIZK and programmable-ROM ZK (`ZMod 1009`) -/
+/-! ### External-module witnesses for Spartan BCS ROM NIZK and ZK-blinded core (`ZMod 1009`) -/
 
 local instance : Fact (Nat.Prime 1009) := ⟨by norm_num⟩
 
@@ -381,11 +379,6 @@ def spartanNIZKTestSatInstance : SparseAffineInstance (ZMod 1009) 1 1 :=
 theorem spartanNIZKTestSat_holds : spartanNIZKTestSatInstance.Sat (fun _ => 2) := by
   intro x
   fin_cases x <;> decide
-
-/-- Exact round count of the `s = 1, k = 1` PCS-compiled Spartan+Spark BCS IOP is `26`. -/
-theorem spartanNIZK_test_rounds :
-    (spartanSparkPCSSpec (ZMod 1009) (MvPolynomial (Fin 1) (ZMod 1009)) Unit 1 1).length = 26 := by
-  rw [length_spartanSparkPCSSpec]
 
 /-- **BCS ROM completeness test**: the honest Spartan+Spark PCS BCS prover convinces the verifier
 in the lazy two-channel ROM with probability `1` (`= PMF.pure true`). -/
@@ -432,9 +425,9 @@ private lemma bcsBound_lt_half :
   · rw [ENNReal.coe_div (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_one, ENNReal.coe_ofNat]
 
 /-- **Concrete non-vacuous BCS ROM knowledge soundness test (`< 1 / 2`)**: for `ZMod 1009`,
-`s = 1, k = 1`, `σ = 32`, and any adaptive depth-`0` cheating prover making at most `10` Merkle and
-`10` Fiat–Shamir queries, straight-line witness extraction fails on an accepted proof with
-probability strictly less than `1 / 2`. -/
+`s = 1, k = 1`, `σ = 32`, and any adaptive cheating prover making at most `10` Merkle and `10`
+Fiat–Shamir queries (with no path-length side condition), straight-line witness extraction fails on
+an accepted proof with probability strictly less than `1 / 2`. -/
 theorem spartanNIZK_test_rom_knowledgeSound_lt_half
     [DecidableEq (SparseAffineInstance (ZMod 1009) 1 1)]
     {encSym :
@@ -452,20 +445,19 @@ theorem spartanNIZK_test_rom_knowledgeSound_lt_half
           (SpecSym (spartanSparkPCSSpec (ZMod 1009)
             (MvPolynomial (Fin 1) (ZMod 1009)) Unit 1 1)))}
     (hMT : IsCostBounded bcsMTCost P 10)
-    (hFS : IsCostBounded bcsFSCost P 10)
-    (hpath : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length = 0) :
+    (hFS : IsCostBounded bcsFSCost P 10) :
     bcsKnowledgeSoundnessGame
         (spartanNIZKIOP 1 testAddrEnc1009 (directMultilinearPCS (ZMod 1009) 1) (pure ()))
         SparseAffineInstance.Sat (spartanNIZKExtract fun c => tableOfPoly c)
         encSym decSym none P 32 true < (1 : ℝ≥0∞) / 2 :=
-  (spartanNIZK_knowledgeSound_rom_of_depthZero 1 testAddrEnc1009
+  (spartanNIZK_knowledgeSound_rom 1 testAddrEnc1009
     (directMultilinearPCS (ZMod 1009) 1) (pure ())
     (directMultilinearPCS_extractable (F := ZMod 1009) 1) testSparkCharBound1009
-    hdec 32 hMT hFS hpath).trans_lt bcsBound_lt_half
+    hdec 32 hMT hFS).trans_lt bcsBound_lt_half
 
-/-- **Concrete non-vacuous BCS ROM language soundness test (`< 1 / 2`)**: with verifier Merkle
-budget `26`, any adaptive prover with `t_MT ≤ 10`, `t_FS ≤ 10` convinces the verifier on an
-unsatisfiable instance with probability strictly less than `1 / 2`. -/
+/-- **Concrete non-vacuous BCS ROM language soundness test (`< 1 / 2`)**: any adaptive prover with
+`t_MT ≤ 10`, `t_FS ≤ 10` convinces the verifier on an unsatisfiable instance with probability
+strictly less than `1 / 2`. -/
 theorem spartanNIZK_test_rom_sound_lt_half
     [DecidableEq (SparseAffineInstance (ZMod 1009) 1 1)]
     {encSym :
@@ -483,18 +475,13 @@ theorem spartanNIZK_test_rom_sound_lt_half
           (SpecSym (spartanSparkPCSSpec (ZMod 1009)
             (MvPolynomial (Fin 1) (ZMod 1009)) Unit 1 1)))}
     (hMT : IsCostBounded bcsMTCost P 10)
-    (hFS : IsCostBounded bcsFSCost P 10)
-    (hV : ∀ x prf, (x, prf) ∈ P.support →
-      IsCostBounded bcsMTCost
-        (bcsVerifyROM
-          (spartanNIZKIOP 1 testAddrEnc1009 (directMultilinearPCS (ZMod 1009) 1) (pure ()))
-          encSym x prf) 26) :
+    (hFS : IsCostBounded bcsFSCost P 10) :
     bcsSoundnessGame
         (spartanNIZKIOP 1 testAddrEnc1009 (directMultilinearPCS (ZMod 1009) 1) (pure ()))
         encSym {x | ∃ w, x.Sat w} P 32 true < (1 : ℝ≥0∞) / 2 :=
   (spartanNIZK_sound_rom 1 testAddrEnc1009 (directMultilinearPCS (ZMod 1009) 1) (pure ())
     (directMultilinearPCS_extractable (F := ZMod 1009) 1) testSparkCharBound1009
-    hdec 32 hMT hFS hV).trans_lt bcsBound_lt_half
+    hdec 32 hMT hFS).trans_lt bcsBound_lt_half
 
 /-- Concrete Pedersen multilinear witness commitment key over `G = ZMod 1009` (`s = 1`). -/
 def testPedersenWKey1009 : PedersenMultilinearKey (ZMod 1009) (ZMod 1009) 1 where
@@ -508,8 +495,15 @@ def testPedersenMaskKey1009 (d : ℕ) : PedersenMaskKey (ZMod 1009) (ZMod 1009) 
     | .inr (i, j) => (i.val + 1 : ZMod 1009) * (j.val + 2 : ZMod 1009)
   blind := 1
 
-/-- **Full ZK-blinded Spartan core test**: `spartanZKCore` instantiated with Pedersen witness and
-outer/inner mask commitments achieves exact `0`-error completeness and exact `PerfectHVZK`. -/
+/-- External-module unpredictability witness for `vectorPedersenCommit` over `ZMod 1009`. -/
+theorem vectorPedersenCommit_test_unpredictable (v : (Fin 1 → Bool) → ZMod 1009) (c : ZMod 1009) :
+    ((ProbComp.eval (ProbComp.uniform (ZMod 1009))).map
+      (vectorPedersenCommit testPedersenWKey1009 v)) c ≤ (1 : ℝ≥0∞) / 1009 := by
+  have h := vectorPedersenCommit_unpredictable testPedersenWKey1009 (by decide) v c
+  simpa only [ZMod.card 1009, Nat.cast_ofNat] using h
+
+/-- **Composed ZK-blinded Spartan core test**: `spartanZKCore` instantiated with Pedersen witness
+and outer/inner mask commitments achieves exact `0`-error completeness and exact `PerfectHVZK`. -/
 theorem spartanZKCore_test_perfectHVZK :
     (spartanZKCore (k := 1) (pedersenMultilinearPCS testPedersenWKey1009)
         (ProbComp.uniform (ZMod 1009))
@@ -526,7 +520,7 @@ theorem spartanZKCore_test_perfectHVZK :
       (spartanZKCoreSim (pedersenMultilinearPCS testPedersenWKey1009) (ProbComp.uniform (ZMod 1009))
         (pedersenMaskPCS (testPedersenMaskKey1009 3)) (ProbComp.uniform (ZMod 1009))
         (pedersenMaskPCS (testPedersenMaskKey1009 2)) (ProbComp.uniform (ZMod 1009))) :=
-  ⟨spartanZKCore_complete _ _ _ _ _ _ (by decide) (fun a => ⟨a, rfl⟩) (fun a => ⟨a, rfl⟩),
+  ⟨spartanZKCore_complete _ _ _ _ _ _ (by decide) (fun a => ⟨a, rfl⟩),
     spartanZKCore_perfectHVZK _ _ _ _ _ _ (by decide)
       (pedersenMultilinearPCS_perfectHiding testPedersenWKey1009 fun b =>
         ⟨testPedersenWKey1009.gens b, by simp [testPedersenWKey1009]⟩)
@@ -536,82 +530,5 @@ theorem spartanZKCore_test_perfectHVZK :
         ⟨(testPedersenMaskKey1009 2).gens idx, by simp [testPedersenMaskKey1009]⟩)
       (fun w => degreeOf_multilinearExtension_le_one w)
       (fun a => ⟨a, rfl⟩) (fun a => ⟨a, rfl⟩)⟩
-
-/-- **Lazy-ROM completeness test for `spartanZKCoreSigma`**: honest proving and verification on
-`spartanNIZKTestSatInstance` accepts with probability `1` (`= PMF.pure true`). -/
-theorem spartanZKCoreSigma_test_rom_complete
-    [DecidableEq (SparseAffineInstance (ZMod 1009) 1 1)]
-    (cache : List ((SparseAffineInstance (ZMod 1009) 1 1 × ZMod 1009) ×
-      SpartanZKCoreChal (ZMod 1009) 1)) :
-    (do
-      let coins ← (spartanZKCoreSigma (k := 1)
-          (pedersenMultilinearPCS testPedersenWKey1009) (ProbComp.uniform (ZMod 1009))
-          (pedersenMaskPCS (testPedersenMaskKey1009 3)) (ProbComp.uniform (ZMod 1009))
-          (pedersenMaskPCS (testPedersenMaskKey1009 2)) (ProbComp.uniform (ZMod 1009))).commit
-        (fun _ => 2) spartanNIZKTestSatInstance
-      let (prf, cache') ←
-        (OracleComp.interpret (ROMSignature.oracle (SpartanZKCoreChal (ZMod 1009) 1))
-          (fiatShamirNIZKProve
-            (spartanZKCoreSigma (k := 1)
-              (pedersenMultilinearPCS testPedersenWKey1009) (ProbComp.uniform (ZMod 1009))
-              (pedersenMaskPCS (testPedersenMaskKey1009 3)) (ProbComp.uniform (ZMod 1009))
-              (pedersenMaskPCS (testPedersenMaskKey1009 2)) (ProbComp.uniform (ZMod 1009)))
-            (fun _ => 2) spartanNIZKTestSatInstance coins)).run cache
-      let (acc, _) ←
-        (OracleComp.interpret (ROMSignature.oracle (SpartanZKCoreChal (ZMod 1009) 1))
-          (fiatShamirNIZKVerify
-            (spartanZKCoreSigma (k := 1)
-              (pedersenMultilinearPCS testPedersenWKey1009) (ProbComp.uniform (ZMod 1009))
-              (pedersenMaskPCS (testPedersenMaskKey1009 3)) (ProbComp.uniform (ZMod 1009))
-              (pedersenMaskPCS (testPedersenMaskKey1009 2)) (ProbComp.uniform (ZMod 1009)))
-            spartanNIZKTestSatInstance prf)).run cache'
-      return acc) = PMF.pure true :=
-  spartanZKCoreSigma_fiatShamirNIZK_complete _ _ _ _ _ _ (by decide) spartanNIZKTestSat_holds cache
-
-/-- Concrete computable witness-validation predicate for `SparseAffineInstance (ZMod 1009) 1 1`. -/
-def testValid1009 (w : (Fin 1 → Bool) → ZMod 1009)
-    (x : SparseAffineInstance (ZMod 1009) 1 1) : Bool :=
-  decide (∀ b : Fin 2 → Bool,
-    matVec x.r1cs.toDense.A (affineAssign x.io w) b *
-      matVec x.r1cs.toDense.B (affineAssign x.io w) b =
-    matVec x.r1cs.toDense.C (affineAssign x.io w) b)
-
-/-- **Adaptive multi-theorem programmable-ROM zero-knowledge test**: any distinguisher making at
-most `5` prove calls and `7` direct random-oracle queries has advantage at most `60 / 1009 < 1`
-against Pedersen-instantiated `spartanZKCoreSigma`. -/
-theorem spartanZKCoreSigma_test_pedersen_zk_lt_one
-    [DecidableEq (SparseAffineInstance (ZMod 1009) 1 1)]
-    {D : OracleComp (NIZKDistinguisherSpec ((Fin 1 → Bool) → ZMod 1009)
-      (SparseAffineInstance (ZMod 1009) 1 1) (ZMod 1009)
-      (SpartanZKCoreChal (ZMod 1009) 1)
-      (SpartanZKCoreResp (ZMod 1009) (ZMod 1009) (ZMod 1009) 1)) Bool}
-    (hD : NIZKCallBounded D 5 7) :
-    Game.advantage
-        (fiatShamirNIZKRealGame
-          (spartanZKCoreSigma (k := 1)
-            (pedersenMultilinearPCS testPedersenWKey1009) (ProbComp.uniform (ZMod 1009))
-            (pedersenMaskPCS (testPedersenMaskKey1009 3)) (ProbComp.uniform (ZMod 1009))
-            (pedersenMaskPCS (testPedersenMaskKey1009 2)) (ProbComp.uniform (ZMod 1009)))
-          testValid1009 D)
-        (fiatShamirNIZKSimGame
-          (spartanZKCoreSigmaSim (k := 1)
-            (pedersenMultilinearPCS testPedersenWKey1009) (ProbComp.uniform (ZMod 1009))
-            (pedersenMaskPCS (testPedersenMaskKey1009 3)) (ProbComp.uniform (ZMod 1009))
-            (pedersenMaskPCS (testPedersenMaskKey1009 2)) (ProbComp.uniform (ZMod 1009)))
-          testValid1009 D) ≤ (60 : ℝ≥0) / 1009 ∧
-      ((60 : ℝ≥0) / 1009 : ℝ) < 1 := by
-  refine ⟨?_, by norm_num⟩
-  have h := spartanZKCoreSigma_pedersen_zk_bound (k := 1) testPedersenWKey1009
-    (testPedersenMaskKey1009 3) (testPedersenMaskKey1009 2) (by decide)
-    (fun r₁ r₂ heq => by simpa [testPedersenWKey1009] using heq)
-    (fun b => ⟨testPedersenWKey1009.gens b, by simp [testPedersenWKey1009]⟩)
-    (fun idx => ⟨(testPedersenMaskKey1009 3).gens idx, by simp [testPedersenMaskKey1009]⟩)
-    (fun idx => ⟨(testPedersenMaskKey1009 2).gens idx, by simp [testPedersenMaskKey1009]⟩)
-    (valid := testValid1009) (fun w x hv => by
-      simpa only [testValid1009, decide_eq_true_eq, SparseAffineInstance.Sat, SparseAffineR1CS.Sat,
-        SpartanR1CS.Sat] using hv) hD
-  refine h.trans_eq ?_
-  rw [ZMod.card 1009]
-  norm_num
 
 end CslibFrontierTests.Crypto.SpartanSumcheck

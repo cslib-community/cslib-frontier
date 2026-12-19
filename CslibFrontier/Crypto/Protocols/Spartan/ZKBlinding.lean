@@ -1427,6 +1427,14 @@ theorem spartanOuterZKSumcheck_verifier
         (fun _ => 0) := by
   rfl
 
+/-- `spartanOuterZKSumcheck` does not depend on `Com.ValidPoly`. -/
+theorem spartanOuterZKSumcheck_with_validPoly
+    (Com : PolyCommitScheme (MvPolynomial (Fin (s + 1)) F) Rand (Fin (s + 1) → F) F Commit Proof)
+    (randSampler : ProbComp Rand) (P : MvPolynomial (Fin (s + 1)) F → Prop) :
+    spartanOuterZKSumcheck (k := k) { Com with ValidPoly := P } randSampler =
+      spartanOuterZKSumcheck (k := k) Com randSampler := by
+  rfl
+
 /-- Exact `0`-error completeness of `spartanOuterZKSumcheck` on satisfying sparse affine
 witnesses. -/
 theorem spartanOuterZKSumcheck_complete

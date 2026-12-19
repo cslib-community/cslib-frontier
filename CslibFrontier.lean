@@ -5132,6 +5132,7 @@ public import CslibFrontier.Foundations.Probability.SecondMoment
 public import CslibFrontier.Languages.Probabilistic.OracleComp
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace
 public import CslibFrontier.Foundations.Data.Code.BinaryCyclic
+public import CslibFrontier.Crypto.Protocols.BCS.SpecCompiler
 public import CslibFrontier.Foundations.Probability.Bonferroni
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.TransSetupMatch
