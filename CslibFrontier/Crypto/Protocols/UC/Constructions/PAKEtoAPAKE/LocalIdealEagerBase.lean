@@ -55,7 +55,8 @@ open Probability
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
-open Cslib.ForMathlib.List (upsertAssoc lookup_upsertAssoc)
+open Cslib.ForMathlib.List (upsertAssoc lookup_upsertAssoc map_fst_upsertAssoc_of_mem
+  nodup_map_fst_upsertAssoc)
 
 /-! ### 1. Eager ideal game state and handler -/
 
@@ -458,63 +459,6 @@ structure EagerIdealState : Type where
 
 /-! ### 2. List/order helpers and `sampleMissingFiles` commutation -/
 
-private theorem map_fst_upsertAssoc_of_mem {α β : Type*} [DecidableEq α]
-    (k : α) (v : β) (l : List (α × β)) (h : (l.lookup k).isSome = true) :
-    (upsertAssoc k v l).map Prod.fst = l.map Prod.fst := by
-  induction l with
-  | nil => simp at h
-  | cons hd tl ih =>
-    rcases hd with ⟨k', v'⟩
-    simp only [upsertAssoc, List.lookup_cons] at h ⊢
-    by_cases hkk : k' = k
-    · subst hkk
-      simp only [↓reduceIte, List.map_cons]
-    · simp only [hkk, ↓reduceIte, List.map_cons]
-      have hbeq : (k == k') = false := beq_false_of_ne (Ne.symm hkk)
-      rw [hbeq] at h
-      exact congrArg (k' :: ·) (ih h)
-
-private theorem map_fst_upsertAssoc_of_none {α β : Type*} [DecidableEq α]
-    (k : α) (v : β) (l : List (α × β)) (h : l.lookup k = none) :
-    (upsertAssoc k v l).map Prod.fst = l.map Prod.fst ++ [k] := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨k', v'⟩
-    simp only [upsertAssoc, List.lookup_cons] at h ⊢
-    by_cases hkk : k' = k
-    · subst hkk
-      simp at h
-    · have hbeq : (k == k') = false := beq_false_of_ne (Ne.symm hkk)
-      rw [hbeq] at h
-      simp only [hkk, ↓reduceIte, List.map_cons, List.cons_append]
-      exact congrArg (k' :: ·) (ih h)
-
-/-- Updating or inserting a session record preserves uniqueness of `f.sessions` keys. -/
-theorem nodup_sessions_setRecord {f : APAKEState (List Bool)}
-    (p : Fin 2) (sid : PAKESessionId) (rec : APAKESessionRecord (List Bool))
-    (hn : (f.sessions.map Prod.fst).Nodup) :
-    ((f.setRecord p sid rec).sessions.map Prod.fst).Nodup := by
-  dsimp only [APAKEState.setRecord]
-  cases hlk : f.sessions.lookup (PAKESessionKey.mk p sid) with
-  | some _ =>
-    rw [map_fst_upsertAssoc_of_mem _ _ _ (by simp [hlk])]
-    exact hn
-  | none =>
-    rw [map_fst_upsertAssoc_of_none _ _ _ hlk, List.nodup_append]
-    refine ⟨hn, List.nodup_singleton _, fun a ha b hb => ?_⟩
-    rw [List.mem_singleton] at hb
-    subst hb
-    intro hEq
-    subst hEq
-    rw [List.mem_map] at ha
-    rcases ha with ⟨⟨k', v'⟩, hmem, hk⟩
-    dsimp only at hk
-    have hsome : (f.sessions.lookup k').isSome = true :=
-      List.lookup_isSome_iff.mpr ⟨(k', v'), hmem, beq_self_eq_true k'⟩
-    rw [hk] at hsome
-    simp [hlk] at hsome
-
 /-- Express `(s.flushServerKeys views).pakeOrder` as a left fold over `views.map Prod.fst`. -/
 theorem foldl_flushServerKeys_pakeOrder_eq (s : PAKEtoAPAKESimState)
     (views : List (PAKESessionKey × APAKESessionView)) :
@@ -871,7 +815,7 @@ theorem idealLocalInv_setRecord_existing {κ : ℕ} {C : Finset (Fin 2)}
     (hrec : f.getRecord p sid = some rec) (huid : rec'.uid = rec.uid) :
     IdealLocalInv κ C (s, f.setRecord p sid rec') :=
   { hi with
-    sessionsNodup := nodup_sessions_setRecord p sid rec' hi.sessionsNodup
+    sessionsNodup := nodup_map_fst_upsertAssoc _ _ _ hi.sessionsNodup
     fServerValid := fun sid' r' hr' => by
       rw [APAKEState.getRecord_setRecord] at hr'
       by_cases h : (0 : Fin 2) = p ∧ sid' = sid
@@ -1186,7 +1130,8 @@ theorem buildEagerState_setRecord_eq
     have hkeys : ((f.setRecord p sid rec).sessionViews).map Prod.fst =
         f.sessionViews.map Prod.fst := by
       simp only [APAKEState.sessionViews, List.map_map, Function.comp_def, APAKEState.setRecord]
-      exact map_fst_upsertAssoc_of_mem _ _ _ hexists
+      obtain ⟨e, he, hk⟩ := List.lookup_isSome_iff.mp hexists
+      exact map_fst_upsertAssoc_of_mem _ _ _ (List.mem_map.mpr ⟨e, he, (beq_iff_eq.mp hk).symm⟩)
     rw [hkeys]
   dsimp only [buildEagerState]
   congr 1

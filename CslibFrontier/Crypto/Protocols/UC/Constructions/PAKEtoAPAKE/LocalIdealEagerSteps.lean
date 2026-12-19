@@ -49,27 +49,10 @@ open Probability
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
-open Cslib.ForMathlib.List (upsertAssoc lookup_upsertAssoc)
+open Cslib.ForMathlib.List (upsertAssoc lookup_upsertAssoc upsertAssoc_eq_append_of_notMem
+  nodup_map_fst_upsertAssoc)
 
 /-! ### 1. Shared private helpers and `fapake` backdoor subroutines -/
-
-private theorem notMem_map_fst_of_lookup_none {α β : Type*} [DecidableEq α]
-    {l : List (α × β)} {k : α} (h : l.lookup k = none) : k ∉ l.map Prod.fst := by
-  intro hm
-  rcases List.mem_map.mp hm with ⟨⟨_, _⟩, hmem, rfl⟩
-  simpa using List.lookup_eq_none_iff.mp h _ hmem
-
-private theorem upsertAssoc_eq_append_of_notMem {α β : Type} [DecidableEq α]
-    (k : α) (v : β) (l : List (α × β)) (hnm : k ∉ l.map Prod.fst) :
-    upsertAssoc k v l = l ++ [(k, v)] := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨k', v'⟩
-    have hne : k' ≠ k := fun h => hnm (by simp [h])
-    have hnm' : k ∉ tl.map Prod.fst := fun h => hnm (by simp [h])
-    simp only [upsertAssoc, hne, ↓reduceIte, List.cons_append]
-    exact congrArg ((k', v') :: ·) (ih hnm')
 
 private theorem sampleMissingFiles_setRecord_eq (saltLen outLen : ℕ → ℕ) (κ : ℕ)
     (s₁ : PAKEtoAPAKESimState) (f : APAKEState (List Bool)) (p : Fin 2)
@@ -671,16 +654,13 @@ theorem idealLocalStep_sim_storePwdFile (saltLen outLen keyLen kcLen : ℕ → �
       | some sf => exact absurd (hinv.simFileRegistered uid sf hsu) (by simp [hfu])
     let fr : APAKEFileRecord := { password := pw, compromised := f.serverCorrupt }
     let f' := f.setFile uid fr
-    have hnotmem : uid ∉ f.files.map Prod.fst := notMem_map_fst_of_lookup_none hfu
+    have hnotmem : uid ∉ f.files.map Prod.fst :=
+      mt List.mem_map.mp fun ⟨p, hp, h⟩ => by simpa [h] using List.lookup_eq_none_iff.mp hfu p hp
     have hfiles_eq : f'.files = f.files ++ [(uid, fr)] :=
       upsertAssoc_eq_append_of_notMem uid fr f.files hnotmem
     have hinv' : IdealLocalInv κ C (s, f') :=
       { hinv with
-        filesNodup := by
-          rw [hfiles_eq, List.map_append, List.nodup_append]
-          refine ⟨hinv.filesNodup, List.nodup_singleton uid, fun a ha b hb heq => ?_⟩
-          simp only [List.map_cons, List.map_nil, List.mem_singleton] at hb
-          exact hnotmem ((heq.trans hb) ▸ ha)
+        filesNodup := nodup_map_fst_upsertAssoc uid fr f.files hinv.filesNodup
         filesCompromised := fun u r hu => by
           simp only [f', APAKEState.getFile, APAKEState.setFile, lookup_upsertAssoc] at hu
           split_ifs at hu with h
@@ -782,10 +762,11 @@ theorem idealLocalStep_sim_serverSession (saltLen outLen keyLen kcLen : ℕ → 
             rw [hrec] at hr
             cases hr
         have hnotmem : PAKESessionKey.mk 0 sid ∉ f.sessions.map Prod.fst :=
-          notMem_map_fst_of_lookup_none hrec
+          mt List.mem_map.mp fun ⟨p, hp, h⟩ => by
+            simpa [h] using List.lookup_eq_none_iff.mp hrec p hp
         have hinv' : IdealLocalInv κ C (s, f') :=
           { hinv with
-            sessionsNodup := nodup_sessions_setRecord 0 sid rec0 hinv.sessionsNodup
+            sessionsNodup := nodup_map_fst_upsertAssoc _ _ _ hinv.sessionsNodup
             fServerValid := fun sid' r' hr' => by
               rw [APAKEState.getRecord_setRecord] at hr'
               split_ifs at hr' with hsid
@@ -856,10 +837,11 @@ theorem idealLocalStep_sim_clientSession (saltLen outLen keyLen kcLen : ℕ → 
           rw [hrec] at hr
           cases hr
       have hnotmem : PAKESessionKey.mk 1 sid ∉ f.sessions.map Prod.fst :=
-        notMem_map_fst_of_lookup_none hrec
+        mt List.mem_map.mp fun ⟨p, hp, h⟩ => by
+          simpa [h] using List.lookup_eq_none_iff.mp hrec p hp
       have hinv' : IdealLocalInv κ C (s, f') :=
         { hinv with
-          sessionsNodup := nodup_sessions_setRecord 1 sid rec1 hinv.sessionsNodup
+          sessionsNodup := nodup_map_fst_upsertAssoc _ _ _ hinv.sessionsNodup
           fServerValid := fun sid' r' hr' => by
             rw [APAKEState.getRecord_setRecord] at hr'
             simp only [show (0 : Fin 2) ≠ 1 by decide, false_and, ↓reduceIte] at hr'
