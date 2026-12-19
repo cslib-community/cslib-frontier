@@ -25,59 +25,10 @@ namespace Cslib.Crypto.Protocols.UC.Quantum
 
 open Cslib.Quantum Cslib.Probability Turing.MultiTapeTM DepWordInterface
 
-section RouteCorruptRun
-
-variable {n : ℕ} {O ιI In Out NetQ NetR : Type} {LI I : ιI → Type}
-  {LP : Fin n × In → Type} {LN : NetQ → Type}
-  (C : Finset (Fin n))
-  (P : QMachine O LI I (Sum.elim LP LN) (protocolSpec n In Out NetQ NetR))
-
-/-- Running `QMachine.routeCorrupt` on an honest party forwards the activation unchanged. -/
-@[qpt_simps]
-theorem QMachine.routeCorrupt_handle_inl_of_notMem_run {i : Fin n} (hi : i ∉ C) (x : In)
-    (s : (P.routeCorrupt C).State) :
-    StateT.run (α := Option Out) ((P.routeCorrupt C).handle (.inl (i, x))) s =
-      (P.handle (.inl (i, x))).run s :=
-  congrArg (fun m => StateT.run m s) (QMachine.routeCorrupt_handle_inl_of_notMem C P hi x)
-
-/-- Running `QMachine.routeCorrupt` on a corrupted party directly returns `none`. -/
-@[qpt_simps]
-theorem QMachine.routeCorrupt_handle_inl_of_mem_run {i : Fin n} (hi : i ∈ C) (x : In)
-    (s : (P.routeCorrupt C).State) :
-    StateT.run (α := Option Out) ((P.routeCorrupt C).handle (.inl (i, x))) s =
-      pure (none, s) :=
-  congrArg (fun m => StateT.run m s) (QMachine.routeCorrupt_handle_inl_of_mem C P hi x)
-
-/-- Running `QMachine.routeCorrupt` on an adversary's corrupted-party call maps the reply with
-`Sum.inl`. -/
-@[qpt_simps]
-theorem QMachine.routeCorrupt_handle_inr_inl_of_mem_run {i : Fin n} (hi : i ∈ C) (x : In)
-    (s : (P.routeCorrupt C).State) :
-    StateT.run (α := Option Out ⊕ NetR) ((P.routeCorrupt C).handle (.inr (.inl (i, x)))) s =
-      (fun r : Option Out × P.State =>
-          ((Sum.inl r.1 : Option Out ⊕ NetR), (r.2 : (P.routeCorrupt C).State))) <$>
-        (P.handle (.inl (i, x))).run s :=
-  (congrArg (fun m => StateT.run m s) (QMachine.routeCorrupt_handle_inr_inl_of_mem C P hi x)).trans
-    (StateT.run_map (m := ProbOracleComp _) Sum.inl (P.handle (.inl (i, x))) s)
-
-/-- Running `QMachine.routeCorrupt` on an adversary's honest-party call returns `.inl none`. -/
-@[qpt_simps]
-theorem QMachine.routeCorrupt_handle_inr_inl_of_notMem_run {i : Fin n} (hi : i ∉ C) (x : In)
-    (s : (P.routeCorrupt C).State) :
-    StateT.run (α := Option Out ⊕ NetR) ((P.routeCorrupt C).handle (.inr (.inl (i, x)))) s =
-      pure ((.inl none : Option Out ⊕ NetR), s) :=
-  congrArg (fun m => StateT.run m s) (QMachine.routeCorrupt_handle_inr_inl_of_notMem C P hi x)
-
-/-- Running `QMachine.routeCorrupt` on a native network call maps the reply with `Sum.inr`. -/
-@[qpt_simps]
-theorem QMachine.routeCorrupt_handle_inr_inr_run (q : NetQ) (s : (P.routeCorrupt C).State) :
-    StateT.run (α := Option Out ⊕ NetR) ((P.routeCorrupt C).handle (.inr (.inr q))) s =
-      (fun r : NetR × P.State =>
-          ((Sum.inr r.1 : Option Out ⊕ NetR), (r.2 : (P.routeCorrupt C).State))) <$>
-        (P.handle (.inr q)).run s :=
-  StateT.run_map (m := ProbOracleComp _) Sum.inr (P.handle (.inr q)) s
-
-end RouteCorruptRun
+attribute [qpt_simps]
+  QMachine.routeCorrupt_handle_inl_of_notMem_run QMachine.routeCorrupt_handle_inl_of_mem_run
+  QMachine.routeCorrupt_handle_inr_inl_of_mem_run
+  QMachine.routeCorrupt_handle_inr_inl_of_notMem_run QMachine.routeCorrupt_handle_inr_inr_run
 
 namespace DepRoute
 
@@ -213,20 +164,16 @@ private theorem routeWord_eq (cert : DepQPTCertificate M iI iRaw lI (lendSum lP 
       rfl
   · by_cases hi : i ∈ p.corrupted
     · simp only [hi, qpt_simps]
-      refine (congrArg _ (qLowerWith_map (iI.atParam p.secParam) (lI p.secParam) _ p.replyBound
-        _ _)).trans ?_
       simp only [Sum.elim_inr, Sum.elim_inl, lendSum, hi, permitted, decide_true,
         ↓reduceIte, routedReply, underlying, Functor.map_map, iRaw.decodeReply_reply]
-      exact Functor.map_map _ _ _
+      rfl
     · simp only [hi, not_false_eq_true, qpt_simps, qLowerWith_pure, permitted, decide_false,
         Bool.false_eq_true, ↓reduceIte]
       rfl
   · simp only [qpt_simps]
-    refine (congrArg _ (qLowerWith_map (iI.atParam p.secParam) (lI p.secParam) _ p.replyBound
-      _ _)).trans ?_
     simp only [Sum.elim_inr, lendSum, permitted, ↓reduceIte, routedReply, underlying,
       Functor.map_map, iRaw.decodeReply_reply]
-    exact Functor.map_map _ _ _
+    rfl
 
 private abbrev HandlerCall (n : ℕ) (Ch : Type) := PPTParam n × (Ch × List Bool) × List Bool
 
@@ -334,15 +281,9 @@ def _root_.Cslib.Crypto.Protocols.UC.Quantum.DepQPTCertificate.routeCorrupt
       change y ∈ OracleComp.support (routeWord iRouted cert p req _) at hy
       simp only [routeWord] at hy
       split at hy
-      · rw [OracleComp.mem_supportWith_map_iff] at hy
-        obtain ⟨r, hr, rfl⟩ := hy
-        have h2 := hg.2 p req
-        clear hg
-        generalize request iRouted iRaw (p, req) = r0 at hr h2
-        change r ∈ OracleComp.support (qWordHandleDep M iI iRaw lI (lendSum lP lN)
-          cert.own cert.codec p r0 ((cert.codec p.secParam p.corrupted).enc s)) at hr
-        change r.2.length ≤ ((cert.codec p.secParam p.corrupted).enc s).length + g p req.2
-        grind
+      · obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+        exact (cert.preserve p (request iRouted iRaw (p, req)) s r hr).trans
+          (Nat.add_le_add_left (hg.2 p req) _)
       · change y ∈ OracleComp.support (pure (refuse iRouted (p, req),
           (cert.codec p.secParam p.corrupted).enc
             ((cert.codec p.secParam p.corrupted).decode

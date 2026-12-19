@@ -196,8 +196,7 @@ private theorem handle_comp_call
     qLowerWith (iI.atParam p.secParam) (li p.secParam) pos' p.replyBound
       (((A p.secParam p.corrupted).comp (B p.secParam p.corrupted)).handle q |>.run (sA, sB))) s
   rw [QMachine.comp_handle_run, QMachine.host_runFrom_wireMap, ProbOracleComp.simulate_map,
-    simulate_wireMap_wireMap]
-  simp only [qpt_simps, Functor.map_map]
+    simulate_wireMap_wireMap, qLowerWith_map, qLowerWith_simulate_wireMap, Functor.map_map]
   rfl
 
 /-- The lowered composed activation is strict oracle PPT if the callee's supported replies

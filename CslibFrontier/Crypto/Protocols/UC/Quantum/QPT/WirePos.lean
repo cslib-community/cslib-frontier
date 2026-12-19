@@ -50,8 +50,8 @@ interleaving keeps every touched position polynomial in the positions of the par
 public meta section
 
 /-- Domain `simp` set for `UC/Quantum/QPT` lowering (`qLowerWith`, `lowerOp`, `lentPositions`) and
-quantum UC machine combinator `.run` step reductions (`liftRight`, `routeCorrupt`, `hybridWrap`).
-Kept disjoint from global `@[simp]` so callers invoke it explicitly with `simp only [qpt_simps]`. -/
+`QMachine.routeCorrupt` `.run` step reductions. Kept disjoint from global `@[simp]` so callers
+invoke it explicitly with `simp only [qpt_simps]`. -/
 register_simp_attr qpt_simps
 
 end
@@ -73,10 +73,10 @@ def WirePos.interleave (a : WirePos A) (b : WirePos B) : WirePos (A ⊕ B) where
     | .inr y => 2 * b y + 1
   inj' := by
     rintro (x | y) (x' | y') h <;> simp only at h
-    · exact congrArg Sum.inl (a.injective (by grind))
-    · grind
-    · grind
-    · exact congrArg Sum.inr (b.injective (by grind))
+    · exact congrArg Sum.inl (a.injective (by omega))
+    · omega
+    · omega
+    · exact congrArg Sum.inr (b.injective (by omega))
 
 /-- Left summand position under binary wire interleaving. -/
 @[simp] theorem WirePos.interleave_inl (a : WirePos A) (b : WirePos B) (x : A) :
@@ -131,8 +131,6 @@ def WirePos.comap (p : WirePos B) (e : A ↪ B) : WirePos A :=
 /-- Evaluation of a pulled-back wire placement. -/
 @[simp] theorem WirePos.comap_apply (p : WirePos B) (e : A ↪ B) (x : A) :
     WirePos.comap p e x = p (e x) := rfl
-
-attribute [scoped grind =] WirePos.comap_apply
 
 /-- Positions of a flat `k`-ary join: wire `w` of family `i` at `k * pos i w + i`. -/
 @[expose]

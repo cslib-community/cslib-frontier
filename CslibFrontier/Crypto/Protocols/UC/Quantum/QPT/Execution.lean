@@ -78,15 +78,13 @@ theorem QMachine.IsReplyBounded.routeCorrupt {ιI : Type} {LI : ℕ → ιI → 
         ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
   · by_cases hi : i ∈ p.corrupted
     · simp only [hi, qpt_simps] at hx
-      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp
-        ((congrArg (x ∈ OracleComp.support ·) (qLowerWith_map _ _ _ _ _ _)).mp hx)
+      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
       exact Nat.succ_le_succ ((hle p (.inl (i, inp)) pos s y hy).trans (Nat.le_add_right _ _))
     · simp only [hi, not_false_eq_true, qpt_simps, qLowerWith_pure] at hx
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
       exact Nat.succ_le_succ (Nat.le_add_left _ _)
   · simp only [qpt_simps] at hx
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp
-      ((congrArg (x ∈ OracleComp.support ·) (qLowerWith_map _ _ _ _ _ _)).mp hx)
+    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
     exact Nat.succ_le_succ ((hle p (.inr nq) pos s y hy).trans (Nat.le_add_right _ _))
 
 variable {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}

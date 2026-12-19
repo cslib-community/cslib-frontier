@@ -53,14 +53,15 @@ private theorem support_changePos {V α : Type} (pos pos' : WirePos V)
 
 private theorem support_device {W V : Type} (pos : WirePos W) (pos' : WirePos V)
     (f : W ↪ V) (op : QOp W) :
-    OracleComp.support (lowerOp (Ch := iI.Channel) (f.trans pos') op) ⊆
+    OracleComp.support (lowerOp (Ch := iI.Channel) pos' (op.map f)) ⊆
       OracleComp.support (lowerOp (Ch := iJ.Channel) pos op) := by
   let φ := Function.extend pos (f.trans pos') (fun _ => 0)
   have hp (v : W) : (f.trans pos') v = φ (pos v) := (pos.injective.extend_apply _ _ _).symm
   let d : (DeviceOperation ⊕ iJ.Channel) × List Bool →
       FunctionOracleComp (DeviceOperation ⊕ iI.Channel) (List Bool) := fun r =>
     Sum.elim (fun k => id <$> remapQuery (Ch := iI.Channel) φ (.inl k, r.2)) (fun _ => pure []) r.1
-  rw [← simulate_lowerOp_of_remap d φ id (fun _ _ => rfl) (fun _ => rfl) pos (f.trans pos') hp]
+  rw [lowerOp_map,
+      ← simulate_lowerOp_of_remap d φ id (fun _ _ => rfl) (fun _ => rfl) pos (f.trans pos') hp]
   exact ProbOracleComp.support_simulate_subset _ _
 
 private theorem runFrom_measure (p : PPTParam n)
@@ -99,15 +100,13 @@ private theorem runFrom_measure (p : PPTParam n)
     unfold normalizeImports Extraction.liftReply at hk
     rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query] at hk
     rcases qry with op | ⟨j, e⟩
-    · rw [QMachine.host_handle_inl] at ho
-      simp only [bind_map_left, qLowerWith_bind, qpt_simps] at ho
+    · rw [QMachine.host_handle_inl, bind_map_left, qLowerWith_bind, qLowerWith_query_inl] at ho
       obtain ⟨v, hv, hout⟩ := OracleComp.mem_supportWith_bind_iff.mp ho
       obtain ⟨hq, hs⟩ := ih v (OracleComp.IsCostBounded.liftBind_iff.mp hk |>.2 v) s out hout
       simp only [qLowerWith_bind, qpt_simps]
       exact ⟨OracleComp.mem_supportWith_bind_iff.mpr
         ⟨v, support_device pos pos' Function.Embedding.inl op hv, hq⟩, hs⟩
-    · rw [QMachine.host_handle_inr] at ho
-      simp only [qLowerWith_bind, qpt_simps] at ho
+    · rw [QMachine.host_handle_inr, qLowerWith_bind, qLowerWith_simulate_wireMap] at ho
       obtain ⟨v, hv, hout⟩ := OracleComp.mem_supportWith_bind_iff.mp ho
       have hfit := fits j ((resolve e).trans pos') s v hv
       obtain ⟨hle, hnext⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hk

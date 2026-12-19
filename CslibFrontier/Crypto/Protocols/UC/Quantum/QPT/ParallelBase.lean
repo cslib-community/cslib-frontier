@@ -115,9 +115,7 @@ theorem QMachine.IsDepQPTFamily.place {n : ℕ} {O O' : ℕ → Type} {ιE : ℕ
     intro κ L Λ lend
     ext x
     rcases x with o | l
-    · change WirePos.frame (WirePos.comap (cert.own κ) (e κ).symm.toEmbedding) L lend
-        (.inl (e κ o)) = _
-      grind [Equiv.toEmbedding_apply, Equiv.symm_apply_apply]
+    · simp [own', WirePos.frame, WirePos.comap]
     · rfl
   have hwh : ∀ p request state,
       qWordHandleDep (fun κ C => QMachine.place (M κ C) (e κ))

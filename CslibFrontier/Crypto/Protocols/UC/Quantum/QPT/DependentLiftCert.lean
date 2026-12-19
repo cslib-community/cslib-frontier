@@ -187,10 +187,7 @@ pass-through construction at every security parameter. -/
       change result ∈ OracleComp.support (liftedStep cert iL lendL p (.inr ch, w)
         ((cert.codec p.secParam p.corrupted).enc s)) at hresult
       rw [liftedStep_right] at hresult
-      have hr := ProbOracleComp.support_simulate_subset _ _ hresult
-      change result.2.length ≤
-        ((cert.codec p.secParam p.corrupted).enc s).length + cert.growth p w
-      grind
+      exact cert.preserve p (ch, w) s result (ProbOracleComp.support_simulate_subset _ _ hresult)
   elementary κ C q s := by
     rcases q with l | e
     · refine Eq.mpr (congrArg (OracleComp.QueriesSatisfy IsElementaryReq)

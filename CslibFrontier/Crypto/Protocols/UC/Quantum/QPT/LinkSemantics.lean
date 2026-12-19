@@ -421,8 +421,7 @@ theorem runWith_qLinkHandleWith_of_repliesFit (read : List Bool → List Bool)
       rw [run_interpret_of_deviceOnly _ g (fun _ _ _ => rfl) _ (queriesSatisfy_lowerOp ownZ op),
         simulate_lowerOp_of_remap g (2 * ·) read (fun _ _ => rfl) hread ownZ
           ((Function.Embedding.inl).trans (WirePos.interleave ownZ (own p.secParam)))
-          (fun _ => rfl)]
-      simp only [qpt_simps]
+          (fun _ => rfl), lowerOp_map]
     rw [hq, Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
     simp only [qLowerWith_bind, qpt_simps, OracleComp.run_interpret_bind, hdev,
       bind_map_left, ProbOracleComp.runWith_bind, PMF.map_bind]
