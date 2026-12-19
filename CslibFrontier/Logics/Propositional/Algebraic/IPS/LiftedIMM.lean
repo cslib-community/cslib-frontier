@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.WordPolynomial
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
+public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.FunctionalMethod
 import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuitOps
 import CslibFrontier.Foundations.Data.List.Counting
@@ -37,6 +38,15 @@ structural properties from Behera, Hansen, Limaye, and Srinivasan
    most `liftedRefutationWireBound b k r ≤ (2 ^ k) ^ (r * (2 * b + 8) + 12)` (exponent linear in
    `b` for fixed `r`).
 
+## Scope and attribution note
+
+This module formalizes the addressing-lifted `IMM` construction, its `2⁻¹`-specialization, and
+its linear-in-axioms constant-depth `SPCertificate` refutation upper bound following
+[BeheraHansenLimayeSrinivasan2026]; internal theorem and section locators were not verified against
+the primary ECCC TR26-002 text. The explicit wire-size bound `liftedRefutationWireBound` and
+polynomial exponent `r * (2 * b + 8) + 12` are library-specific bounds derived from the
+repository's canonical `SPCircuit` and `SPCertificate` interfaces.
+
 ## Main definitions
 
 * `Cslib.Logic.PL.IPS.LiftedVar`, `Cslib.Logic.PL.IPS.liftedVarCard`,
@@ -45,8 +55,8 @@ structural properties from Behera, Hansen, Limaye, and Srinivasan
   addressing-lifted `IMM` polynomial and its `{±1}`-valued refutation instance `2 * G - 1`.
 * `Cslib.Logic.PL.IPS.halfSpecMap`, `Cslib.Logic.PL.IPS.halfSpecCircuit`: `2⁻¹`-specialization
   maps from `LiftedVar b k r` to `IMM` variables.
-* `Cslib.Logic.PL.IPS.liftedStepFactor`, `Cslib.Logic.PL.IPS.liftedLevelWireBound`,
-  `Cslib.Logic.PL.IPS.liftedRefutationWireBound`: explicit wire-size upper bounds.
+* `Cslib.Logic.PL.IPS.liftedRefutationWireBound`: explicit wire-size upper bound for the
+  product-depth-`(r + 1)` linear `SPCertificate` refutation.
 
 ## Main results
 
@@ -134,8 +144,7 @@ private theorem liftedVarCard_mono {b k r₁ r₂ : ℕ} (h : r₁ ≤ r₂) :
   | refl => exact le_rfl
   | step _ ih => exact ih.trans (liftedVarCard_le_succ b k _)
 
-/-- One-step structural splitting equivalence at level `r + 1`. -/
-@[expose] def liftedVarStepEquiv (b k r : ℕ) :
+private def liftedVarStepEquiv (b k r : ℕ) :
     LiftedVar b k (r + 1) ≃ (Fin (b + 1) × LiftedVar b k r) ⊕ (Fin b × Fin k) where
   toFun
     | .child u v => Sum.inl (u, v)
@@ -147,7 +156,7 @@ private theorem liftedVarCard_mono {b k r₁ r₂ : ℕ} (h : r₁ ≤ r₂) :
   right_inv x := by rcases x with ⟨u, v⟩ | ⟨e, t⟩ <;> rfl
 
 /-- Canonical bijection `LiftedVar b k r ≃ Fin (liftedVarCard b k r)`. -/
-@[expose] def liftedVarEquiv (b k : ℕ) : ∀ r : ℕ, LiftedVar b k r ≃ Fin (liftedVarCard b k r)
+def liftedVarEquiv (b k : ℕ) : ∀ r : ℕ, LiftedVar b k r ≃ Fin (liftedVarCard b k r)
   | 0 =>
     { toFun := fun | .base i j => finProdFinEquiv (i, j)
       invFun := fun idx =>
@@ -166,23 +175,7 @@ private theorem liftedVarCard_mono {b k r₁ r₂ : ℕ} (h : r₁ ≤ r₂) :
           finProdFinEquiv)
         finProdFinEquiv).trans finSumFinEquiv
 
-/-- Binary bit-vector representation of `x : Fin (2 ^ k)` on `Fin k`. -/
-@[expose] def natToBits (k : ℕ) (x : Fin (2 ^ k)) : Fin k → Bool :=
-  fun t => Nat.testBit x.val t.val
-
-private theorem natToBits_injective (k : ℕ) : Function.Injective (natToBits k) := by
-  intro x y hxy
-  ext
-  refine Nat.eq_of_testBit_eq fun t => ?_
-  by_cases ht : t < k
-  · exact congrFun hxy ⟨t, ht⟩
-  · have hge : k ≤ t := Nat.le_of_not_lt ht
-    have hxt : x.val < 2 ^ t := x.isLt.trans_le (Nat.pow_le_pow_right two_pos hge)
-    have hyt : y.val < 2 ^ t := y.isLt.trans_le (Nat.pow_le_pow_right two_pos hge)
-    rw [Nat.testBit_lt_two_pow hxt, Nat.testBit_lt_two_pow hyt]
-
-/-- Path of `b + 2` vertices from `i` to `j` through `b` intermediate vertices `p : Fin b → α`. -/
-@[expose] def pathVertex {α : Type*} {b : ℕ} (i j : α) (p : Fin b → α) : Fin (b + 2) → α :=
+private def pathVertex {α : Type*} {b : ℕ} (i j : α) (p : Fin b → α) : Fin (b + 2) → α :=
   Fin.snoc (Fin.cons i p) j
 
 private theorem pathVertex_zero {α : Type*} {b : ℕ} (i j : α) (p : Fin b → α) :
@@ -213,11 +206,12 @@ section LiftedImmPoly
   | 0, i, j => X (.base i j)
   | r + 1, i, j =>
     ∑ p : Fin b → Fin (2 ^ k),
+      let path : Fin (b + 2) → Fin (2 ^ k) := Fin.snoc (Fin.cons i p) j
       (∏ e : Fin b,
-        MvPolynomial.rename (LiftedVar.addr e) (indicatorPoly (natToBits k (p e)))) *
+        MvPolynomial.rename (LiftedVar.addr e) (indicatorPoly ((equivFin k).symm (p e)))) *
       (∏ u : Fin (b + 1),
         MvPolynomial.rename (LiftedVar.child u)
-          (liftedImmPoly K b k r (pathVertex i j p u.castSucc) (pathVertex i j p u.succ)))
+          (liftedImmPoly K b k r (path u.castSucc) (path u.succ)))
 
 /-- The `{±1}`-valued addressing-lifted `IMM` refutation polynomial `2 * G_r(0, 0) - 1` indexed
 canonically on `Fin (liftedVarCard b k r)` [BeheraHansenLimayeSrinivasan2026]. -/
@@ -225,8 +219,7 @@ canonically on `Fin (liftedVarCard b k r)` [BeheraHansenLimayeSrinivasan2026]. -
     MvPolynomial (Fin (liftedVarCard b k r)) K :=
   2 * MvPolynomial.rename (liftedVarEquiv b k r) (liftedImmPoly K b k r 0 0) - 1
 
-/-- Block index `u * d + t` in `Fin ((b + 1) * d)` for `u : Fin (b + 1)` and `t : Fin d`. -/
-@[expose] def liftedBlockIdx {b d : ℕ} (u : Fin (b + 1)) (t : Fin d) : Fin ((b + 1) * d) :=
+private def liftedBlockIdx {b d : ℕ} (u : Fin (b + 1)) (t : Fin d) : Fin ((b + 1) * d) :=
   ⟨u.val * d + t.val, by
     have hu : u.val + 1 ≤ b + 1 := u.isLt
     calc u.val * d + t.val < u.val * d + d := Nat.add_lt_add_left t.isLt _
@@ -299,7 +292,7 @@ private theorem matrix_prod_ofFn_eq_sum_pathVertex {ι R : Type*} [Fintype ι] [
 
 /-- Variable-level `2⁻¹`-specialization sending every base variable to the corresponding `IMM`
 matrix entry and every addressing variable to `2⁻¹`. -/
-@[expose] noncomputable def halfSpecMap (K : Type*) [Field K] (b k : ℕ) :
+noncomputable def halfSpecMap (K : Type*) [Field K] (b k : ℕ) :
     ∀ {r : ℕ}, LiftedVar b k r → MvPolynomial (Fin ((b + 1) ^ r) × Fin (2 ^ k) × Fin (2 ^ k)) K
   | 0, .base i j => X (0, i, j)
   | r + 1, .child u v =>
@@ -311,7 +304,7 @@ matrix entry and every addressing variable to `2⁻¹`. -/
 
 /-- Circuit-level `2⁻¹`-specialization classifying each lifted variable as either an `IMM` input
 entry or an addressing bit substituted with `2⁻¹`. -/
-@[expose] def halfSpecCircuit (b k : ℕ) :
+def halfSpecCircuit (b k : ℕ) :
     ∀ {r : ℕ}, LiftedVar b k r →
       (Fin ((b + 1) ^ r) × Fin (2 ^ k) × Fin (2 ^ k)) ⊕ Unit
   | 0, .base i j => Sum.inl (0, i, j)
@@ -338,16 +331,16 @@ private theorem aeval_halfSpecMap_addrProd {K : Type*} [Field K] (h2 : (2 : K) �
     (b k r : ℕ) (p : Fin b → Fin (2 ^ k)) :
     (∏ e : Fin b, MvPolynomial.aeval (halfSpecMap K b k (r := r + 1))
       (MvPolynomial.rename (LiftedVar.addr e)
-        (indicatorPoly (natToBits k (p e)) : MvPolynomial (Fin k) K))) =
+        (indicatorPoly ((equivFin k).symm (p e)) : MvPolynomial (Fin k) K))) =
       MvPolynomial.C ((2 : K)⁻¹ ^ (b * k)) := by
   have h12 : (1 : K) - (2 : K)⁻¹ = (2 : K)⁻¹ := by
     have : (2 : K) * ((1 : K) - (2 : K)⁻¹) = 1 := by rw [mul_sub, mul_one, mul_inv_cancel₀ h2]; ring
     exact eq_inv_of_mul_eq_one_right (by simpa [mul_comm] using this)
   have hfac (e : Fin b) (t : Fin k) :
       MvPolynomial.aeval (halfSpecMap K b k (r := r + 1) ∘ LiftedVar.addr e)
-        (if natToBits k (p e) t then (X t : MvPolynomial (Fin k) K) else 1 - X t) =
+        (if (equivFin k).symm (p e) t then (X t : MvPolynomial (Fin k) K) else 1 - X t) =
         MvPolynomial.C (2 : K)⁻¹ := by
-    cases natToBits k (p e) t
+    cases (equivFin k).symm (p e) t
     · simp only [Bool.false_eq_true, ↓reduceIte, map_sub, map_one, aeval_X, Function.comp_apply,
         halfSpecMap]
       rw [← map_one MvPolynomial.C, ← map_sub, h12]
@@ -417,6 +410,7 @@ theorem aeval_halfSpecMap_liftedImmPoly {K : Type*} [Field K] (h2 : (2 : K) ≠ 
     simp_rw [hchild, Finset.prod_mul_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
       ← map_pow, ← pow_mul, ← mul_assoc, ← map_mul, ← pow_add]
     rw [mul_comm (((b + 1) ^ r - 1) * k) (b + 1), hexp]
+    rfl
 
 end LiftedImmPoly
 
@@ -560,10 +554,6 @@ private theorem lit_sq_sub_lit {V R : Type*} [CommRing R] (bit : Bool) (v : V) :
   cases bit
   · simp only [Bool.false_eq_true, ↓reduceIte, boolAxiom]; ring
   · simp only [↓reduceIte, boolAxiom]
-
-private noncomputable def substBoolZero {K : Type*} [CommSemiring K] {N : ℕ}
-    (P : MvPolynomial (Fin (N + N)) K) : MvPolynomial (Fin N) K :=
-  MvPolynomial.aeval (Fin.addCases (X : Fin N → MvPolynomial (Fin N) K) (fun _ => 0)) P
 
 private noncomputable def substBoolAll {K : Type*} [CommRing K] {N : ℕ}
     (P : MvPolynomial (Fin (N + N)) K) : MvPolynomial (Fin N) K :=
@@ -730,37 +720,19 @@ private def childEmbed2 (b k r : ℕ) (u : Fin (b + 1)) :
       Fin (liftedVarCard b k (r + 1) + liftedVarCard b k (r + 1)) :=
   Fin.addCases (Fin.castAdd _ ∘ childEmbed b k r u) (Fin.natAdd _ ∘ childEmbed b k r u)
 
-private theorem aeval_addCases_rename_childEmbed2 {K : Type*} [CommSemiring K] {b k r : ℕ}
-    (u : Fin (b + 1)) (g₁ : Fin (liftedVarCard b k r) → MvPolynomial (Fin (liftedVarCard b k r)) K)
-    (g₂ : Fin (liftedVarCard b k (r + 1)) → MvPolynomial (Fin (liftedVarCard b k (r + 1))) K)
-    (hg : ∀ i, g₂ (childEmbed b k r u i) = MvPolynomial.rename (childEmbed b k r u) (g₁ i))
-    (P : MvPolynomial (Fin (liftedVarCard b k r + liftedVarCard b k r)) K) :
-    MvPolynomial.aeval (Fin.addCases X g₂) (MvPolynomial.rename (childEmbed2 b k r u) P) =
-      MvPolynomial.rename (childEmbed b k r u) (MvPolynomial.aeval (Fin.addCases X g₁) P) := by
-  rw [aeval_rename]
-  have hcomm : MvPolynomial.aeval (Fin.addCases X g₂ ∘ childEmbed2 b k r u) =
-      (MvPolynomial.rename (childEmbed b k r u)).comp (MvPolynomial.aeval (Fin.addCases X g₁)) :=
-    MvPolynomial.algHom_ext fun x => Fin.addCases
-      (fun _ => by
-        simp only [AlgHom.comp_apply, aeval_X, Function.comp_apply, childEmbed2, Fin.addCases_left,
-          rename_X])
-      (fun i => by
-        simp only [AlgHom.comp_apply, aeval_X, Function.comp_apply, childEmbed2, Fin.addCases_right,
-          hg i]) x
-  exact congrArg (fun h => h P) hcomm
-
-private theorem substBoolZero_rename_childEmbed2 {K : Type*} [CommSemiring K] {b k r : ℕ}
-    (u : Fin (b + 1)) (P : MvPolynomial (Fin (liftedVarCard b k r + liftedVarCard b k r)) K) :
-    substBoolZero (MvPolynomial.rename (childEmbed2 b k r u) P) =
-      MvPolynomial.rename (childEmbed b k r u) (substBoolZero P) :=
-  aeval_addCases_rename_childEmbed2 u (fun _ => 0) (fun _ => 0) (fun _ => by simp) P
-
 private theorem substBoolAll_rename_childEmbed2 {K : Type*} [CommRing K] {b k r : ℕ}
     (u : Fin (b + 1)) (P : MvPolynomial (Fin (liftedVarCard b k r + liftedVarCard b k r)) K) :
     substBoolAll (MvPolynomial.rename (childEmbed2 b k r u) P) =
-      MvPolynomial.rename (childEmbed b k r u) (substBoolAll P) :=
-  aeval_addCases_rename_childEmbed2 u boolAxiom boolAxiom
-    (fun _ => by simp only [boolAxiom, map_sub, map_pow, rename_X]) P
+      MvPolynomial.rename (childEmbed b k r u) (substBoolAll P) := by
+  rw [substBoolAll, substBoolAll, aeval_rename, ← AlgHom.comp_apply]
+  congr 1
+  exact MvPolynomial.algHom_ext fun x => Fin.addCases
+    (fun _ => by
+      simp only [AlgHom.comp_apply, aeval_X, Function.comp_apply, childEmbed2, Fin.addCases_left,
+        rename_X])
+    (fun _ => by
+      simp only [AlgHom.comp_apply, aeval_X, Function.comp_apply, childEmbed2, Fin.addCases_right,
+        boolAxiom, map_sub, map_pow, rename_X]) x
 
 private theorem isLinearInSecondHalf_rename_childEmbed2 {K : Type*} [CommSemiring K] {b k r : ℕ}
     (u : Fin (b + 1)) {P : MvPolynomial (Fin (liftedVarCard b k r + liftedVarCard b k r)) K}
@@ -775,7 +747,7 @@ private def addrEmbed (b k r : ℕ) (e : Fin b) (t : Fin k) : Fin (liftedVarCard
 
 private def flatBits {b k : ℕ} (p : Fin b → Fin (2 ^ k)) (idx : Fin (b * k)) : Bool :=
   let pair := finProdFinEquiv.symm idx
-  natToBits k (p pair.1) pair.2
+  (equivFin k).symm (p pair.1) pair.2
 
 private def flatAddr (b k r : ℕ) (idx : Fin (b * k)) : Fin (liftedVarCard b k (r + 1)) :=
   let pair := finProdFinEquiv.symm idx
@@ -791,31 +763,29 @@ private theorem prod_flatLitPoly_eq (K : Type*) [CommRing K] (b k r : ℕ)
     (∏ idx : Fin (b * k), flatLitPoly K b k r p idx) =
       MvPolynomial.rename (liftedVarEquiv b k (r + 1))
         (∏ e : Fin b,
-          MvPolynomial.rename (LiftedVar.addr e) (indicatorPoly (natToBits k (p e)))) := by
+          MvPolynomial.rename (LiftedVar.addr e) (indicatorPoly ((equivFin k).symm (p e)))) := by
   rw [map_prod, ← finProdFinEquiv.prod_comp, Fintype.prod_prod_type]
   refine Finset.prod_congr rfl fun e _ => ?_
   rw [indicatorPoly, map_prod, map_prod]
   refine Finset.prod_congr rfl fun t _ => ?_
   dsimp only [flatLitPoly, flatBits, flatAddr, addrEmbed]
   simp only [Equiv.symm_apply_apply]
-  cases natToBits k (p e) t <;> simp
+  cases (equivFin k).symm (p e) t <;> simp
 
 private theorem exists_flatBits_ne {b k : ℕ} {p p' : Fin b → Fin (2 ^ k)} (hne : p ≠ p') :
     ∃ idx : Fin (b * k), flatBits p idx ≠ flatBits p' idx := by
   have hex : ∃ e : Fin b, p e ≠ p' e := by
     by_contra h; push Not at h; exact hne (funext h)
   obtain ⟨e, he⟩ := hex
-  have hex2 : ∃ t : Fin k, natToBits k (p e) t ≠ natToBits k (p' e) t := by
-    by_contra h; push Not at h; exact he (natToBits_injective k (funext h))
+  have hex2 : ∃ t : Fin k, (equivFin k).symm (p e) t ≠ (equivFin k).symm (p' e) t := by
+    by_contra h; push Not at h; exact he ((equivFin k).symm.injective (funext h))
   obtain ⟨t, ht⟩ := hex2
   exact ⟨finProdFinEquiv (e, t), by simpa only [flatBits, Equiv.symm_apply_apply] using ht⟩
 
-/-- Uniform multiplicative wire-size growth factor per recursion level. -/
-@[expose] def liftedStepFactor (b k : ℕ) : ℕ :=
+private def liftedStepFactor (b k : ℕ) : ℕ :=
   40 * (b * k + b + 3) ^ 2 * (2 ^ k) ^ (2 * b)
 
-/-- Wire-size upper bound for the recursive level-`s` circuits at total variable ceiling `N`. -/
-@[expose] def liftedLevelWireBound (b k N s : ℕ) : ℕ :=
+private def liftedLevelWireBound (b k N s : ℕ) : ℕ :=
   liftedStepFactor b k ^ s * (4 * (N + 1) ^ 2)
 
 private structure LevelCircuits (K : Type*) [CommRing K] (b k r W : ℕ) where
@@ -826,7 +796,6 @@ private structure LevelCircuits (K : Type*) [CommRing K] (b k r W : ℕ) where
   gWS : ∀ i j, (gCirc i j).wireSize ≤ W
   bCirc : Fin (2 ^ k) → Fin (2 ^ k) →
     SPCircuit K (liftedVarCard b k r + liftedVarCard b k r)
-  bZero : ∀ i j, substBoolZero (bCirc i j).polynomial = 0
   bAll : ∀ i j, substBoolAll (bCirc i j).polynomial =
     (gCirc i j).polynomial ^ 2 - (gCirc i j).polynomial
   bLin : ∀ i j, IsLinearInSecondHalf (bCirc i j).polynomial
@@ -841,7 +810,6 @@ private noncomputable def levelCircuitsBase (K : Type*) [CommRing K] (b k N : �
   gPD _ _ := by simp
   gWS i j := by rw [SPCircuit.wireSize_input]; nlinarith
   bCirc i j := SPCircuit.input (Fin.natAdd _ (liftedVarEquiv b k 0 (.base i j)))
-  bZero i j := by simp only [SPCircuit.polynomial_input, substBoolZero, aeval_X, Fin.addCases_right]
   bAll i j := by
     simp only [SPCircuit.polynomial_input, substBoolAll, aeval_X, Fin.addCases_right, boolAxiom]
   bLin i j := by rw [SPCircuit.polynomial_input]; exact isLinearInSecondHalf_X_natAdd _
@@ -982,19 +950,6 @@ private noncomputable def stepBBlocks {ι K : Type*} [CommRing K] {b k r W : ℕ
     spProdList (lead x ::
       ((litSets x).flatMap (fun ps => ps.2.toList.map (lit2 ps.1)) ++
        (gSets x).flatMap (fun ps => ps.2.toList.map (liftedG2 ih i j ps.1))))
-
-private theorem substBoolZero_stepBBlocks {ι K : Type*} [CommRing K] {b k r W : ℕ}
-    (ih : LevelCircuits K b k r W) (i j : Fin (2 ^ k)) {s : Finset ι} (coeff : ι → K)
-    (lead : ι → SPCircuit K (liftedVarCard b k (r + 1) + liftedVarCard b k (r + 1)))
-    (litSets : ι → List ((Fin b → Fin (2 ^ k)) × Finset (Fin (b * k))))
-    (gSets : ι → List ((Fin b → Fin (2 ^ k)) × Finset (Fin (b + 1))))
-    (hlead : ∀ x ∈ s, substBoolZero (lead x).polynomial = 0) :
-    substBoolZero (stepBBlocks ih i j s coeff lead litSets gSets).polynomial = 0 := by
-  rw [stepBBlocks, SPCircuit.polynomial_sumOn, substBoolZero, map_sum]
-  refine Finset.sum_eq_zero fun x hx => ?_
-  rw [map_mul, polynomial_spProdList, List.map_cons, List.prod_cons, map_mul]
-  change _ * (substBoolZero (lead x).polynomial * _) = 0
-  rw [hlead x hx, zero_mul, mul_zero]
 
 private theorem polynomial_stepBBlocks_rest {K : Type*} [CommRing K] {b k r W : ℕ}
     (ih : LevelCircuits K b k r W) (i j : Fin (2 ^ k))
@@ -1325,24 +1280,6 @@ private noncomputable def stepBCirc {K : Type*} [CommRing K] {b k r W : ℕ}
     SPCircuit K (liftedVarCard b k (r + 1) + liftedVarCard b k (r + 1)) :=
   SPCircuit.add ![1, 1, 1] ![stepB1 ih i j, stepB2 ih i j, stepB3 ih i j]
 
-private theorem substBoolZero_stepBCirc {K : Type*} [CommRing K] {b k r W : ℕ}
-    (ih : LevelCircuits K b k r W) (i j : Fin (2 ^ k)) :
-    substBoolZero (stepBCirc ih i j).polynomial = 0 := by
-  simp only [stepBCirc, SPCircuit.polynomial_add, Fin.sum_univ_three, Matrix.cons_val_zero,
-    Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, map_one, one_mul,
-    substBoolZero, map_add]
-  have h1 : substBoolZero (stepB1 ih i j).polynomial = 0 :=
-    substBoolZero_stepBBlocks ih i j _ _ _ _ fun pu _ => by
-      rw [polynomial_renameSPCircuit, substBoolZero_rename_childEmbed2, ih.bZero, map_zero]
-  have h2 : substBoolZero (stepB2 ih i j).polynomial = 0 :=
-    substBoolZero_stepBBlocks ih i j _ _ _ _ fun _ _ => by
-      simp only [SPCircuit.polynomial_input, substBoolZero, aeval_X]; exact Fin.addCases_right _
-  have h3 : substBoolZero (stepB3 ih i j).polynomial = 0 :=
-    substBoolZero_stepBBlocks ih i j _ _ _ _ fun _ _ => by
-      simp only [SPCircuit.polynomial_input, substBoolZero, aeval_X]; exact Fin.addCases_right _
-  dsimp only [substBoolZero] at h1 h2 h3
-  rw [h1, h2, h3, add_zero, add_zero]
-
 private theorem substBoolAll_stepBCirc {K : Type*} [CommRing K] {b k r W : ℕ}
     (ih : LevelCircuits K b k r W) (i j : Fin (2 ^ k)) :
     substBoolAll (stepBCirc ih i j).polynomial =
@@ -1449,36 +1386,43 @@ private noncomputable def levelCircuitsStep {K : Type*} [CommRing K] {b k r N W 
   gPD i j := productDepth_stepG_le ih i j
   gWS i j := wireSize_stepG_le hN hW ih i j
   bCirc i j := stepBCirc ih i j
-  bZero i j := substBoolZero_stepBCirc ih i j
   bAll i j := substBoolAll_stepBCirc ih i j
   bLin i j := isLinearInSecondHalf_stepBCirc ih i j
   bPD i j := productDepth_stepBCirc_le ih i j
   bWS i j := wireSize_stepBCirc_le hN hW ih i j
 
+private theorem liftedLevelWireBound_zero (b k N : ℕ) :
+    4 * (N + 1) ^ 2 = liftedLevelWireBound b k N 0 := by
+  simp [liftedLevelWireBound]
+
+private theorem liftedLevelWireBound_succ (b k N s : ℕ) :
+    liftedStepFactor b k * liftedLevelWireBound b k N s = liftedLevelWireBound b k N (s + 1) := by
+  simp only [liftedLevelWireBound, pow_succ', mul_assoc]
+
+private theorem four_mul_sq_le_liftedLevelWireBound (b k N s : ℕ) :
+    4 * (N + 1) ^ 2 ≤ liftedLevelWireBound b k N s :=
+  Nat.le_mul_of_pos_left _ (Nat.pow_pos (by unfold liftedStepFactor; positivity))
+
 private noncomputable def levelCircuits (K : Type*) [CommRing K] (b k r : ℕ) :
     ∀ s ≤ r, LevelCircuits K b k s (liftedLevelWireBound b k (liftedVarCard b k r) s)
-  | 0, hs => by
-    simpa only [liftedLevelWireBound, pow_zero, one_mul] using
+  | 0, hs =>
+    liftedLevelWireBound_zero b k (liftedVarCard b k r) ▸
       levelCircuitsBase K b k (liftedVarCard b k r) (liftedVarCard_mono hs)
-  | s + 1, hs => by
-    have hstep_eq : liftedStepFactor b k * liftedLevelWireBound b k (liftedVarCard b k r) s =
-        liftedLevelWireBound b k (liftedVarCard b k r) (s + 1) := by
-      simp only [liftedLevelWireBound, pow_succ', mul_assoc]
-    have hW : 4 * (liftedVarCard b k r + 1) ^ 2 ≤
-        liftedLevelWireBound b k (liftedVarCard b k r) s :=
-      Nat.le_mul_of_pos_left _ (Nat.pow_pos (by unfold liftedStepFactor; positivity))
-    exact hstep_eq ▸ levelCircuitsStep (liftedVarCard_mono hs) hW
-      (levelCircuits K b k r s (Nat.le_of_succ_le hs))
+  | s + 1, hs =>
+    liftedLevelWireBound_succ b k (liftedVarCard b k r) s ▸
+      levelCircuitsStep (liftedVarCard_mono hs)
+        (four_mul_sq_le_liftedLevelWireBound b k (liftedVarCard b k r) s)
+        (levelCircuits K b k r s (Nat.le_of_succ_le hs))
 
 /-- Explicit wire-size upper bound for the linear-in-axioms `SPCertificate` refutation of
 `liftedImmRefutationPoly K b k r :: boolAxioms ...` at product-depth `r + 1`. -/
-@[expose] def liftedRefutationWireBound (b k r : ℕ) : ℕ :=
+def liftedRefutationWireBound (b k r : ℕ) : ℕ :=
   let N := liftedVarCard b k r
   2 * liftedLevelWireBound b k N r + 10 * (N + 1) ^ 2
 
 /-- Polynomial-in-`2 ^ k` upper bound on `liftedRefutationWireBound b k r` whose exponent
 `r * (2 * b + 8) + 12` is linear in `b` [BeheraHansenLimayeSrinivasan2026]. -/
-theorem liftedRefutationWireBound_le_pow {b k r : ℕ} (hr : 1 ≤ r) (hk : 10 * (b + 1) ^ r ≤ k) :
+theorem liftedRefutationWireBound_le_pow {b k r : ℕ} (hk : 10 * (b + 1) ^ r ≤ k) :
     liftedRefutationWireBound b k r ≤ (2 ^ k) ^ (r * (2 * b + 8) + 12) := by
   let n := 2 ^ k
   have hd_pos : 1 ≤ (b + 1) ^ r := Nat.one_le_pow r (b + 1) (Nat.succ_pos b)
@@ -1487,8 +1431,6 @@ theorem liftedRefutationWireBound_le_pow {b k r : ℕ} (hr : 1 ≤ r) (hk : 10 *
   have hn2 : 256 ≤ n ^ 2 := by nlinarith
   have hk_lt_n : k < n := Nat.lt_two_pow_self
   have hd_le_n : (b + 1) ^ r ≤ n := (by omega : (b + 1) ^ r ≤ k).trans hk_lt_n.le
-  have hb_le_n : b ≤ n :=
-    ((Nat.le_succ b).trans (Nat.le_self_pow (by omega) (b + 1))).trans hd_le_n
   have hN_le : liftedVarCard b k r ≤ n ^ 4 := liftedVarCard_le_pow hk
   have hN1_sq : 4 * (liftedVarCard b k r + 1) ^ 2 ≤ n ^ 10 := by
     have hN1 : liftedVarCard b k r + 1 ≤ 2 * n ^ 4 := by
@@ -1499,22 +1441,26 @@ theorem liftedRefutationWireBound_le_pow {b k r : ℕ} (hr : 1 ≤ r) (hk : 10 *
       _ = 16 * n ^ 8 := by ring
       _ ≤ n ^ 2 * n ^ 8 := Nat.mul_le_mul_right _ (by omega)
       _ = n ^ 10 := by ring
-  have hstep : liftedStepFactor b k ≤ n ^ (2 * b + 8) := by
-    unfold liftedStepFactor
-    have hbk : b * k + b + 3 ≤ 2 * n ^ 2 := by
-      have h1 : b * k ≤ n ^ 2 := (Nat.mul_le_mul hb_le_n hk_lt_n.le).trans_eq (sq n).symm
-      nlinarith
-    have h40 : 40 * (b * k + b + 3) ^ 2 ≤ n ^ 8 :=
-      calc 40 * (b * k + b + 3) ^ 2
-          ≤ 40 * (2 * n ^ 2) ^ 2 := Nat.mul_le_mul_left 40 (Nat.pow_le_pow_left hbk 2)
-        _ = 160 * n ^ 4 := by ring
-        _ ≤ n ^ 2 * n ^ 4 := Nat.mul_le_mul_right _ (by omega)
-        _ = n ^ 6 := by ring
-        _ ≤ n ^ 8 := Nat.pow_le_pow_right (by omega) (by omega)
-    exact (Nat.mul_le_mul_right _ h40).trans_eq (by rw [← pow_add, add_comm])
+  have hpow : liftedStepFactor b k ^ r ≤ n ^ (r * (2 * b + 8)) := by
+    rcases Nat.eq_zero_or_pos r with rfl | hr
+    · simp
+    · have hb_le_n : b ≤ n :=
+        ((Nat.le_succ b).trans (Nat.le_self_pow (by omega) (b + 1))).trans hd_le_n
+      have hstep : liftedStepFactor b k ≤ n ^ (2 * b + 8) := by
+        unfold liftedStepFactor
+        have hbk : b * k + b + 3 ≤ 2 * n ^ 2 := by
+          have h1 : b * k ≤ n ^ 2 := (Nat.mul_le_mul hb_le_n hk_lt_n.le).trans_eq (sq n).symm
+          nlinarith
+        have h40 : 40 * (b * k + b + 3) ^ 2 ≤ n ^ 8 :=
+          calc 40 * (b * k + b + 3) ^ 2
+              ≤ 40 * (2 * n ^ 2) ^ 2 := Nat.mul_le_mul_left 40 (Nat.pow_le_pow_left hbk 2)
+            _ = 160 * n ^ 4 := by ring
+            _ ≤ n ^ 2 * n ^ 4 := Nat.mul_le_mul_right _ (by omega)
+            _ = n ^ 6 := by ring
+            _ ≤ n ^ 8 := Nat.pow_le_pow_right (by omega) (by omega)
+        exact (Nat.mul_le_mul_right _ h40).trans_eq (by rw [← pow_add, add_comm])
+      exact (Nat.pow_le_pow_left hstep r).trans_eq (by rw [← pow_mul, mul_comm])
   unfold liftedRefutationWireBound liftedLevelWireBound
-  have hpow : liftedStepFactor b k ^ r ≤ n ^ (r * (2 * b + 8)) :=
-    (Nat.pow_le_pow_left hstep r).trans_eq (by rw [← pow_mul, mul_comm])
   have hprod : liftedStepFactor b k ^ r * (4 * (liftedVarCard b k r + 1) ^ 2) ≤
       n ^ (r * (2 * b + 8) + 10) := by
     rw [pow_add]; exact Nat.mul_le_mul hpow hN1_sq
@@ -1559,29 +1505,6 @@ private theorem wireSize_topRefutation_le {K : Type*} [CommRing K] {N W : ℕ} (
   simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
   nlinarith
 
-private theorem isLinearInAxioms_topRefutation {K : Type*} [CommRing K] {N M : ℕ}
-    (f : MvPolynomial (Fin N) K) {B : MvPolynomial (Fin N ⊕ Fin (M + 1)) K}
-    (hB : IsLinearInAxioms B) :
-    IsLinearInAxioms (X (Sum.inr 0) * MvPolynomial.rename Sum.inl f - MvPolynomial.C 4 * B) := by
-  classical
-  intro d hd
-  rw [sub_eq_add_neg] at hd
-  rcases Finset.mem_union.1 (support_add hd) with h1 | h2
-  · obtain ⟨e, he, e', he', rfl⟩ := Finset.mem_add.1 (support_mul _ _ h1)
-    have heq : e = Finsupp.single (Sum.inr 0) 1 :=
-      Finset.mem_singleton.1 (support_monomial_subset he)
-    rw [support_rename_of_injective Sum.inl_injective, Finset.mem_image] at he'
-    obtain ⟨e'', -, rfl⟩ := he'
-    subst heq
-    simp only [FunLike.coe_add, Pi.add_apply, Finset.sum_add_distrib, Finsupp.single_apply,
-      Sum.inr.injEq, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    have h0 : (∑ j : Fin (M + 1), Finsupp.mapDomain Sum.inl e'' (Sum.inr j)) = 0 :=
-      Finset.sum_eq_zero fun j _ =>
-        Finsupp.mapDomain_of_notMem_range e'' (Sum.inr j) fun ⟨_, h⟩ => Sum.inl_ne_inr h
-    rw [h0, add_zero]
-  · rw [support_neg, ← smul_eq_C_mul] at h2
-    exact hB d (support_smul h2)
-
 /-- **Linear-in-axioms constant-depth `SPCertificate` refutation upper bound**
 [BeheraHansenLimayeSrinivasan2026]: over any commutative ring `K`, the addressing-lifted `IMM`
 system `liftedImmRefutationPoly K b k r :: boolAxioms (Fin (liftedVarCard b k r)) K` admits a
@@ -1606,16 +1529,15 @@ theorem refutableInLinearSP_liftedImmRefutationPoly (K : Type*) [CommRing K] (b 
   let B0 := renameSPCircuit Fin.castSucc (L.bCirc 0 0)
   let cert : SPCertificate (Fin N) K (f :: G_ax).length :=
     ⟨N + N + 1, wireMap, topRefutationCircuit G0 B0⟩
-  let B_poly : MvPolynomial (Fin N ⊕ Fin (f :: G_ax).length) K :=
-    MvPolynomial.rename (Fin.addCases Sum.inl (fun v => Sum.inr (boolIdx v).succ))
-      (L.bCirc 0 0).polynomial
+  let B_poly := MvPolynomial.rename
+    (Fin.addCases Sum.inl (fun v => Sum.inr (boolIdx v).succ)) (L.bCirc 0 0).polynomial
   have hpoly :
       cert.poly = X (Sum.inr 0) * MvPolynomial.rename Sum.inl f - MvPolynomial.C 4 * B_poly := by
-    dsimp only [cert, SPCertificate.poly, topRefutationCircuit, G0, B0]
-    simp only [SPCircuit.polynomial_add, SPCircuit.polynomial_mul, SPCircuit.polynomial_input,
-      SPCircuit.polynomial_const, Fin.sum_univ_two, Fin.prod_univ_two, Matrix.cons_val_zero,
-      Matrix.cons_val_one, Matrix.cons_val_fin_one, map_add, map_mul, map_one, map_neg, map_ofNat,
-      rename_X, one_mul, polynomial_renameSPCircuit, L.gPoly 0 0, rename_rename]
+    simp only [cert, SPCertificate.poly, topRefutationCircuit, G0, B0, SPCircuit.polynomial_add,
+      SPCircuit.polynomial_mul, SPCircuit.polynomial_input, SPCircuit.polynomial_const,
+      Fin.sum_univ_two, Fin.prod_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_fin_one, map_add, map_mul, map_one, map_neg, map_ofNat, rename_X, one_mul,
+      polynomial_renameSPCircuit, L.gPoly 0 0, rename_rename]
     rw [show wireMap (Fin.last (N + N)) = Sum.inr 0 by simp [wireMap],
       show wireMap ∘ (fun v : Fin N => (Fin.castAdd N v).castSucc) ∘ liftedVarEquiv b k r =
         Sum.inl ∘ liftedVarEquiv b k r from funext fun v => by simp [wireMap],
@@ -1624,16 +1546,12 @@ theorem refutableInLinearSP_liftedImmRefutationPoly (K : Type*) [CommRing K] (b 
     simp only [B_poly, f, liftedImmRefutationPoly, map_sub, map_mul, map_ofNat, map_one,
       rename_rename]
     ring
-  have hZ : substZero cert.poly = 0 := by
-    rw [hpoly, substZero, map_sub, map_mul, map_mul, aeval_X, Sum.elim_inr, Pi.zero_apply,
-      zero_mul, aeval_C, algebraMap_eq, aeval_rename,
-      show Sum.elim (X : Fin N → MvPolynomial (Fin N) K) 0 ∘
-        Fin.addCases Sum.inl (fun v => Sum.inr (boolIdx v).succ) = Fin.addCases X 0 from
-        funext fun x => Fin.addCases (fun _ => by simp only [Function.comp_apply, Fin.addCases_left,
-          Sum.elim_inl]) (fun _ => by simp only [Function.comp_apply, Fin.addCases_right,
-          Sum.elim_inr, Pi.zero_apply]) x]
-    change 0 - MvPolynomial.C 4 * substBoolZero (L.bCirc 0 0).polynomial = 0
-    rw [L.bZero 0 0, mul_zero, sub_zero]
+  have hlin : IsLinearInAxioms cert.poly := by
+    rw [hpoly, sub_eq_add_neg, ← neg_mul, ← map_neg, mul_comm (X (Sum.inr 0))]
+    exact ((isLinearInAxioms_X_inr 0).rename_inl_mul f).add
+      (IsLinearInAxioms.C_mul (-4)
+        (sum_support_rename_secondHalf Sum.inl Sum.inr Sum.inr_injective (fun _ _ => Sum.inl_ne_inr)
+          id (fun v => (boolIdx v).succ) (L.bLin 0 0)))
   have h1 : substAxioms (f :: G_ax) cert.poly = 1 := by
     rw [hpoly, substAxioms, map_sub, map_mul, map_mul, aeval_X, Sum.elim_inr, List.get_cons_zero,
       aeval_rename, Sum.elim_comp_inl, aeval_X_left_apply, aeval_C, algebraMap_eq, aeval_rename,
@@ -1645,18 +1563,12 @@ theorem refutableInLinearSP_liftedImmRefutationPoly (K : Type*) [CommRing K] (b 
             simp only [Function.comp_apply, Fin.addCases_right, Sum.elim_inr]
             exact hboolIdx v) x]
     change f * f - MvPolynomial.C 4 * substBoolAll (L.bCirc 0 0).polynomial = 1
-    rw [L.bAll 0 0, L.gPoly 0 0]
-    simp only [f, liftedImmRefutationPoly, map_ofNat]
+    simp only [L.bAll 0 0, L.gPoly 0 0, f, liftedImmRefutationPoly, map_ofNat]
     ring
-  have hN_pos : 1 ≤ N := by
-    dsimp only [N]
-    rw [liftedVarCard_eq]
-    exact Nat.le_add_right_of_le (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos _))
-      (Nat.pow_pos (Nat.pow_pos two_pos)))
-  refine ⟨cert, ⟨⟨hZ, h1⟩, hpoly ▸ isLinearInAxioms_topRefutation f
-      (sum_support_rename_secondHalf Sum.inl Sum.inr Sum.inr_injective (fun _ _ => Sum.inl_ne_inr)
-        id (fun v => (boolIdx v).succ) (L.bLin 0 0))⟩,
-    wireSize_topRefutation_le hN_pos
+  refine ⟨cert, ⟨⟨hlin.substZero_eq_zero, h1⟩, hlin⟩,
+    wireSize_topRefutation_le
+      ((Nat.mul_pos (Nat.pow_pos two_pos) (Nat.pow_pos two_pos)).trans_le
+        (liftedVarCard_mono (Nat.zero_le r)))
       ((wireSize_renameSPCircuit_le _ _).trans (Nat.add_le_add_right (L.gWS 0 0) _))
       ((wireSize_renameSPCircuit_le _ _).trans (Nat.add_le_add_right (L.bWS 0 0) _)),
     productDepth_topRefutation_le ((productDepth_renameSPCircuit_le _ _).trans (L.gPD 0 0))

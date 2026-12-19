@@ -954,11 +954,10 @@ example :
   obtain ⟨b₀, hb₀⟩ := exists_constantDepth_ips_hierarchy_separation 0 1
   obtain ⟨hup, hlo⟩ := hb₀ ℚ (b := b₀) le_rfl
   refine ⟨b₀, ?_, hup, by simpa only [pow_one] using hlo⟩
-  have hr : 1 ≤ hierarchyDepth 0 := by norm_num [hierarchyDepth]
   have hk : 10 * (b₀ + 1) ^ hierarchyDepth 0 ≤ hierarchyBitWidth 0 b₀ :=
     Nat.mul_le_mul (by omega : 10 ≤ 4 * (0 + 9) + 10)
       ((Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _))
-  exact liftedRefutationWireBound_le_pow hr hk
+  exact liftedRefutationWireBound_le_pow hk
 
 /-- **Positive-characteristic non-vacuity witness for
 `exists_constantDepth_ips_hierarchy_separation_charZeroOrGt`**: at `δ = 0, c = 1`, there exist
