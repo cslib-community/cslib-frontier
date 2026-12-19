@@ -146,16 +146,13 @@ end ZMod
 namespace ZMod
 
 /-- The centered representative of an integer modulo `q` has no greater magnitude than the
-chosen integer representative (including `q = 0`). -/
-theorem abs_valMinAbs_intCast_le {q : ℕ} (z : ℤ) :
+chosen integer representative. -/
+theorem abs_valMinAbs_intCast_le {q : ℕ} [NeZero q] (z : ℤ) :
     |((z : ZMod q).valMinAbs)| ≤ |z| := by
-  cases q with
-  | zero => exact le_rfl
-  | succ q' =>
-    rw [Int.abs_eq_natAbs, Int.abs_eq_natAbs]
-    norm_cast
-    exact natAbs_min_of_le_div_two (q' + 1) ((z : ZMod (q' + 1)).valMinAbs) z
-      (by rw [coe_valMinAbs]) (natAbs_valMinAbs_le (z : ZMod (q' + 1)))
+  rw [Int.abs_eq_natAbs, Int.abs_eq_natAbs]
+  norm_cast
+  exact natAbs_min_of_le_div_two q ((z : ZMod q).valMinAbs) z
+    (by rw [coe_valMinAbs]) (natAbs_valMinAbs_le (z : ZMod q))
 
 end ZMod
 
@@ -167,7 +164,10 @@ theorem abs_valMinAbs_sub_le {q : ℕ} (a b : ZMod q) :
   calc |(a - b).valMinAbs|
       = |(((a.valMinAbs - b.valMinAbs : ℤ) : ZMod q)).valMinAbs| := by
         rw [Int.cast_sub, ZMod.coe_valMinAbs, ZMod.coe_valMinAbs]
-    _ ≤ |a.valMinAbs - b.valMinAbs| := ZMod.abs_valMinAbs_intCast_le _
+    _ ≤ |a.valMinAbs - b.valMinAbs| := by
+        cases q with
+        | zero => exact le_rfl
+        | succ _ => exact ZMod.abs_valMinAbs_intCast_le _
     _ ≤ |a.valMinAbs| + |b.valMinAbs| := abs_sub _ _
 
 /-- Finite-sum triangle inequality for centered `ℓ_∞` representatives in `ZMod q`. -/
@@ -178,7 +178,10 @@ theorem abs_valMinAbs_sum_le {q : ℕ} {ι : Type*} (s : Finset ι) (f : ι → 
         rw [Int.cast_sum]
         congr 2
         exact Finset.sum_congr rfl fun i _ => (ZMod.coe_valMinAbs (f i)).symm
-    _ ≤ |∑ i ∈ s, (f i).valMinAbs| := ZMod.abs_valMinAbs_intCast_le _
+    _ ≤ |∑ i ∈ s, (f i).valMinAbs| := by
+        cases q with
+        | zero => exact le_rfl
+        | succ _ => exact ZMod.abs_valMinAbs_intCast_le _
     _ ≤ ∑ i ∈ s, |(f i).valMinAbs| := Finset.abs_sum_le_sum_abs _ _
 
 /-- `N * N` vanishes modulo `N ^ 2`. -/

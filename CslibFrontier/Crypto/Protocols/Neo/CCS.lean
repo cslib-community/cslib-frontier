@@ -103,7 +103,7 @@ This module formalizes:
 * [W. Nguyen and S. Setty, *Neo and SuperNeo: Post-quantum folding with pay-per-bit costs over
   small fields*][NguyenSetty2026], CRYPTO 2026 (IACR ePrint 2026/242), Sections 2.2–2.3, 4, 5, 7.1.
 * [S. Setty, J. Thaler, and R. Wahby, *Customizable constraint systems for succinct
-  arguments*][SettyThalerWahby2023], IACR ePrint 2023/552 (locator not verified).
+  arguments*][SettyThalerWahby2023CCS], IACR ePrint 2023/552 (locator not verified).
 -/
 
 @[expose] public section
