@@ -13,10 +13,10 @@ import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# RFC 9807 OPAQUE aPAKE, Security, Attack Witness, and UC `fapake` Bridge Tests
+# RFC 9807 OPAQUE aPAKE, Defensive Security, and UC `fapake` Bridge Tests
 
-Concrete non-vacuity witnesses and checked attack tests over the prime-order group `ZMod 7`
-(`g = 1`) covering every layer of `CslibFrontier.Crypto.Protocols.PAKE.OPAQUE`:
+Concrete non-vacuity witnesses over the prime-order group `ZMod 7` (`g = 1`) covering every layer
+of `CslibFrontier.Crypto.Protocols.PAKE.OPAQUE`:
 
 1. **Salted authenticated envelope (`Envelope.lean`):** exact round-trip recovery and tampering
    rejection on `serverPk`, `authTag`, `envelopeNonce`, `serverIdentity`, `clientIdentity`, and
@@ -24,18 +24,15 @@ Concrete non-vacuity witnesses and checked attack tests over the prime-order gro
 2. **RFC 9497 OPRF + OPAQUE-3DH registration and login (`Protocol.lean`):** concrete honest
    registration, end-to-end session-key and export-key agreement, wrong-password explicit abort,
    forged-`clientMac` rejection in `serverFinish`, and `offlineVerifyRecord` correctness.
-3. **Pre-compromise and post-compromise security (`Security.lean`):** concrete `KE1` password
-   hiding, multi-user `cross_user_compromise_isolation` on `ZMod 7`, and a non-trivial
-   post-compromise offline dictionary bound (`≤ 1 / 4`).
-4. **Checked attack witnesses (`Attacks.lean`):** non-salted pre-computation `0`-query recovery
-   (`= 1`) and distinguishing advantage (`= 1`), plus unauthenticated server-substitution MITM
-   impersonation (`= 1`) contrasted with authenticated RFC 9807 rejection (`none`, advantage gap
-   `= 1`).
-5. **UC `fapake` bridge (`UCBridge.lean`):** concrete `oprfH1 pw = 0` registration rejection,
+3. **Pre-compromise and idealized offline-oracle security (`Security.lean`):** concrete `KE1`
+   password hiding, multi-user `cross_user_compromise_isolation` on `ZMod 7`, and a non-trivial
+   idealized input-less offline-oracle dictionary bound (`≤ 1 / 4`).
+4. **UC `fapake` bridge (`UCBridge.lean`):** concrete `oprfH1 pw = 0` registration rejection,
    real-key honest registered agreement paired with `fapake`'s matching-key output shape,
-   wrong-password abort matching `fapake`, tampered-`KE2` abort (feeding the exact MITM message
-   from section 4), cross-user compromise isolation, and write-once single-online-attempt
-   terminalization (`opaqueUC_deliverKE2_writeOnce` and `opaqueUC_deliverKE3_writeOnce`).
+   wrong-password abort matching `fapake`, tampered-`KE2` abort on a corrupted `serverMac`,
+   cross-user compromise isolation, and write-once single-online-attempt terminalization
+   (`opaqueUC_deliverKE1_writeOnce`, `opaqueUC_deliverKE2_writeOnce`, and
+   `opaqueUC_deliverKE3_writeOnce`).
 -/
 
 set_option linter.privateModule false
@@ -64,7 +61,6 @@ private def unit3 : (ZMod 7)ˣ := ⟨3, 5, by decide, by decide⟩
 private def unit5 : (ZMod 7)ˣ := ⟨5, 3, by decide, by decide⟩
 private def unit2 : (ZMod 7)ˣ := ⟨2, 4, by decide, by decide⟩
 private def unit4 : (ZMod 7)ˣ := ⟨4, 2, by decide, by decide⟩
-private def unit6 : (ZMod 7)ˣ := ⟨6, 6, by decide, by decide⟩
 
 private def ep7 : EnvelopeParams 7 (ZMod 7) (ZMod 7) (ZMod 7) Tag7 (ZMod 7) where
   generator := 1
@@ -183,19 +179,23 @@ private example :
     recoverEnvelope ep7 (4 : ZMod 7) (3 : ZMod 7) out.envelope (some 1) (some 6) = none ∧
     recoverEnvelope ep7 (5 : ZMod 7) (3 : ZMod 7) out.envelope (some 1) (some 2) = none := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact recoverEnvelope_tampered_serverPk_eq_none ep7 4 3 5 (some 1) (some 2) 5
-      (by decide) (ep7_mac_creds_injective _ _)
-  · refine recoverEnvelope_tampered_authTag_eq_none ep7 4 3 (some 1) (some 2) 5
-      (tag' := ![0, 0, 0, 0, 0]) (fun h => ?_)
+  · exact recoverEnvelope_eq_none_of_creds_ne ep7 4 3 5 (some 1) (some 1) (some 2) (some 2) 5
+      (fun h => absurd (congrArg CleartextCredentials.serverPublicKey h) (by decide))
+      (ep7_mac_creds_injective _ _)
+  · rw [recoverEnvelope_eq_none_iff]
+    intro h
     have h0 : (0 : ZMod 7) = 4 + 5 := by
-      simpa [ep7, expectedEnvelopeTag, createEnvelope] using congrFun h 0
+      simpa [ep7, expectedEnvelopeTag] using congrFun h 0
     exact absurd h0 (by decide)
-  · exact recoverEnvelope_tampered_nonce_eq_none ep7 4 3 (some 1) (some 2) 5 6
-      (by decide) ep7_mac_injective
-  · exact recoverEnvelope_tampered_serverId_eq_none ep7 4 3 (some 1) (some 6) (some 2) 5
-      (by decide) (ep7_mac_creds_injective _ _)
-  · exact recoverEnvelope_tampered_clientId_eq_none ep7 4 3 (some 1) (some 2) (some 6) 5
-      (by decide) (ep7_mac_creds_injective _ _)
+  · exact recoverEnvelope_eq_none_of_macInput_ne ep7 4 4 3 3 (some 1) (some 1) (some 2) (some 2)
+      5 6 ep7_mac_injective
+      (fun h => absurd (congrArg EnvelopeMacInput.envelopeNonce h) (by decide))
+  · exact recoverEnvelope_eq_none_of_creds_ne ep7 4 3 3 (some 1) (some 6) (some 2) (some 2) 5
+      (fun h => absurd (congrArg CleartextCredentials.serverIdentity h) (by decide))
+      (ep7_mac_creds_injective _ _)
+  · exact recoverEnvelope_eq_none_of_creds_ne ep7 4 3 3 (some 1) (some 1) (some 2) (some 6) 5
+      (fun h => absurd (congrArg CleartextCredentials.clientIdentity h) (by decide))
+      (ep7_mac_creds_injective _ _)
   · exact recoverEnvelope_wrong_randomizedPwd_eq_none ep7 4 5 3 (some 1) (some 2) 5
       (by decide) ep7_mac_injective
 
@@ -310,8 +310,8 @@ private example :
   exact cross_user_compromise_isolation params7 (3 : ZMod 7) (some 1) (fun _ => some 2) (fun _ => 2)
     S hnotmem viewFn
 
-/-- Non-trivial post-compromise offline dictionary bound on a 4-password dictionary `D`: any
-1-query adaptive offline adversary hits `pw` with probability `≤ 1 / 4 < 1`. -/
+/-- Non-trivial idealized input-less offline-oracle dictionary bound on a 4-password dictionary `D`:
+any 1-query adaptive offline adversary hits `pw` with probability `≤ 1 / 4 < 1`. -/
 private example (A : ProbOracleComp (offlineSpec (ZMod 7)) PUnit) (hQ : A.IsQueryBounded 1) :
     let D : Finset (ZMod 7) := {1, 2, 3, 4}
     have hD : D.Nonempty := ⟨1, by simp [D]⟩
@@ -325,7 +325,7 @@ private example (A : ProbOracleComp (offlineSpec (ZMod 7)) PUnit) (hQ : A.IsQuer
   have hcard : (D.card : ℝ≥0∞) = 4 := by
     have hc : D.card = 4 := by decide
     simp [hc]
-  have hle := opaque_postCompromise_offline_dictionary_bound params7 (3 : ZMod 7) (3 : ZMod 7)
+  have hle := opaque_idealOfflineOracle_dictionary_bound params7 (3 : ZMod 7) (3 : ZMod 7)
     (some 1) (some 2) (4 : ZMod 7) D hD
     (fun pw hpw => by
       simp only [D, Finset.mem_insert, Finset.mem_singleton] at hpw
@@ -337,72 +337,7 @@ private example (A : ProbOracleComp (offlineSpec (ZMod 7)) PUnit) (hQ : A.IsQuer
     A hQ
   simpa [hcard] using hle
 
-/-! ### 4. Checked non-salted pre-computation (`= 1`) and unauthenticated MITM (`= 1`) breaks -/
-
-/-- Non-salted pre-computation break: `0` post-compromise oracle queries, exact recovery
-probability `1`, and exact distinguishing `Game.advantage = 1`. -/
-private example :
-    let D : Finset (ZMod 7) := {1, 2, 3, 4}
-    let dict : List (ZMod 7) := [1, 2, 3, 4]
-    have hD : D.Nonempty := ⟨1, by simp [D]⟩
-    let table := buildPrecompTable params7 (3 : ZMod 7) (3 : ZMod 7) (some 1) (some 2) 4 [1, 2]
-    let fullTable := buildPrecompTable params7 (3 : ZMod 7) (3 : ZMod 7) (some 1) (some 2) 4 dict
-    (precompRecoverOracle fullTable
-        (unsaltedEnvelope params7 3 3 (some 1) (some 2) 4 2)).IsQueryBounded 0 ∧
-      Game.succProbability
-        (unsaltedRecoveryGame params7 3 3 (some 1) (some 2) 4 D hD dict) = 1 ∧
-      Game.advantage
-        (unsaltedDistGame params7 3 3 (some 1) (some 2) 4 table 1 1)
-        (unsaltedDistGame params7 3 3 (some 1) (some 2) 4 table 1 2) = 1 := by
-  intro D dict hD table fullTable
-  refine ⟨precompRecoverOracle_isQueryBounded_zero fullTable _, ?_, ?_⟩
-  · refine unsalted_precomputation_recovery_eq_one params7 3 3 (some 1) (some 2) 4 D hD dict
-      (fun pw hpw => by
-        simp only [D, Finset.mem_insert, Finset.mem_singleton] at hpw
-        rcases hpw with rfl | rfl | rfl | rfl <;> decide)
-      (fun pw _ pw' _ htag => ?_)
-    have h0 : (3 : ZMod 7) * pw' + 4 = (3 : ZMod 7) * pw + 4 := by
-      simpa [unsaltedEnvelope, idealRegistrationOutput, params7, ep7,
-        OPAQUEParams.deriveRandomizedPwd] using congrFun htag 0
-    exact mul_left_cancel₀ (show (3 : ZMod 7) ≠ 0 by decide) (add_right_cancel h0)
-  · refine unsalted_precomputation_distinguishing_adv_eq_one params7 3 3 (some 1) (some 2) 4
-      (fun h => ?_)
-    have h0 : (3 : ZMod 7) = 3 * 2 := by
-      simpa [unsaltedEnvelope, idealRegistrationOutput, params7, ep7,
-        OPAQUEParams.deriveRandomizedPwd] using congrFun h 0
-    exact absurd h0 (by decide)
-
-/-- Active server-substitution MITM (`advSk = 5 ≠ 3 = serverPrivateKey`): unauthenticated OPAQUE
-accepts the attacker's session key with probability `1`, whereas authenticated RFC 9807 OPAQUE
-rejects the exact same tampered `KE2` with `none` (`Game.advantage = 1` separation). -/
-private example :
-    let regOut := idealRegistrationOutput params7 (params7.deriveOprfKey setup7.oprfSeed 1) 2
-      (setup7.serverPublicKey 1) (some 1) (some 2) 4
-    ∀ (ke1Res : KE1Result 7 (ZMod 7) (ZMod 7) (ZMod 7))
-      (ke2Res : KE2Result (ZMod 7) (ZMod 7) Mask7 (ZMod 7) Tag7),
-      generateKE1 params7 2 unit5 1 unit2 = some ke1Res →
-      generateKE2 params7 (some 1) setup7.serverPrivateKey regOut.record 1 setup7.oprfSeed
-        ke1Res.ke1 (some 2) 2 3 unit4 = some ke2Res →
-      let mitm := mitmSubstituteServerKE2 params7 (some 1) (some 2) regOut.record ke1Res.ke1
-        ke2Res.ke2.credentialResponse.evaluatedMessage unit5 unit6 5 6
-      Game.succProbability (unauthenticatedMITMGame params7 ke1Res.state (some 2) (some 1) mitm) =
-          1 ∧
-        generateKE3 params7 ke1Res.state (some 2) (some 1) mitm.tamperedKE2 = none ∧
-        Game.advantage
-          (unauthenticatedMITMGame params7 ke1Res.state (some 2) (some 1) mitm)
-          (authenticatedMITMGame params7 ke1Res.state (some 2) (some 1) mitm) = 1 := by
-  intro regOut ke1Res ke2Res h1 h2 mitm
-  refine ⟨?_, ?_, ?_⟩
-  · exact unauthenticated_opaque_mitm_impersonation_eq_one params7 setup7 2 1 (some 1) (some 2)
-      4 2 1 3 5 6 unit5 unit2 unit4 unit5 unit6 ke1Res ke2Res h1 h2
-  · exact authenticated_opaque_rejects_mitm params7 setup7 2 1 (some 1) (some 2)
-      4 2 1 3 5 6 unit5 unit2 unit4 unit5 unit6 (by decide) (ep7_mac_creds_injective _ _)
-      ke1Res ke2Res h1 h2
-  · exact authenticated_vs_unauthenticated_mitm_gap_eq_one params7 setup7 2 1 (some 1) (some 2)
-      4 2 1 3 5 6 unit5 unit2 unit4 unit5 unit6 (by decide) (ep7_mac_creds_injective _ _)
-      ke1Res ke2Res h1 h2
-
-/-! ### 5. Pull-based UC `opaqueUCProtocol` and `fapake` bridge witnesses -/
+/-! ### 4. Pull-based UC `opaqueUCProtocol` and `fapake` bridge witnesses -/
 
 private def pwCode7 : List Bool → ZMod 7
   | [] => 0
@@ -515,7 +450,7 @@ private example (sampleKey : ℕ → ProbComp (ZMod 7)) :
       decide)
     (fun _ _ _ _ _ _ _ h => h) (fun _ _ _ _ h heq => h (congrFun heq 0))
 
-/-- Delivering the MITM server-substituted `KE2` to an honest client in `opaqueUCProtocol` causes
+/-- Delivering a `KE2` with a corrupted `serverMac` to an honest client in `opaqueUCProtocol` causes
 `poll sid0` to return `some APAKEOutput.abort`. -/
 private example :
     let regOut := idealRegistrationOutput paramsUC7
@@ -526,23 +461,44 @@ private example :
       generateKE1 paramsUC7 pwGood unit5 1 unit2 = some ke1Res →
       generateKE2 paramsUC7 (some 1) setup7.serverPrivateKey regOut.record uidAlice setup7.oprfSeed
         ke1Res.ke1 (some 2) 2 3 unit4 = some ke2Res →
-      let mitm := mitmSubstituteServerKE2 paramsUC7 (some 1) (some 2) regOut.record ke1Res.ke1
-        ke2Res.ke2.credentialResponse.evaluatedMessage unit5 unit6 5 6
+      let tamperedKE2 : KE2 (ZMod 7) (ZMod 7) Mask7 Tag7 :=
+        { ke2Res.ke2 with
+          authResponse := { ke2Res.ke2.authResponse with serverMac := ![0, 1, 0, 0, 0] } }
       let s₀ : OPAQUEUCState 7 (ZMod 7) (ZMod 7) Mask7 (ZMod 7) Tag7 :=
         { secParam := 1, serverCorrupt := false, clientCorrupt := false }
       let s₁ := (opaqueUCOnInput cfgUC7 1 (.clientSession sid0 uidAlice pwGood) s₀).2
       (opaqueUCOnInput cfgUC7 1 (.poll sid0)
-        (opaqueUCOnNet cfgUC7 (.deliverKE2 sid0 (some mitm.tamperedKE2)) s₁).2).1 =
+        (opaqueUCOnNet cfgUC7 (.deliverKE2 sid0 (some tamperedKE2)) s₁).2).1 =
       some APAKEOutput.abort := by
-  intro regOut ke1Res ke2Res h1 h2 mitm s₀ s₁
-  have hfail := authenticated_opaque_rejects_mitm paramsUC7 setup7 pwGood uidAlice
-    (some 1) (some 2) 4 2 1 3 5 6 unit5 unit2 unit4 unit5 unit6
-    (by decide) (ep7_mac_creds_injective _ _) ke1Res ke2Res h1 h2
+  intro regOut ke1Res ke2Res h1 _ tamperedKE2 s₀ s₁
+  have hfail : generateKE3 paramsUC7 ke1Res.state (some 2) (some 1) tamperedKE2 = none := by
+    simp only [generateKE3]
+    split_ifs
+    · rfl
+    · cases RFC9497.finalize paramsUC7.oprfH2 ke1Res.state.password ke1Res.state.blind
+        tamperedKE2.credentialResponse.evaluatedMessage with
+      | none => rfl
+      | some oprfOut =>
+        simp only [Option.bind_eq_bind, Option.bind_some]
+        cases paramsUC7.decodeMasked _ with
+        | none => rfl
+        | some unmasked =>
+          simp only [Option.bind_some]
+          split_ifs
+          · rfl
+          · cases recoverEnvelope paramsUC7.envelope _ unmasked.1 unmasked.2 (some 1) (some 2) with
+            | none => rfl
+            | some rec =>
+              simp only [Option.bind_some, authClientFinalize]
+              refine ite_eq_right fun h => ?_
+              have h1' : (1 : ZMod 7) = 0 := by
+                simpa [tamperedKE2, paramsUC7] using congrFun h 1
+              exact absurd h1' (by decide)
   have hs₀S1 : s₀.getSession 1 sid0 = none := rfl
   exact opaqueUC_tampered_ke2_aborts cfgUC7 s₁ sid0
     { uid := uidAlice, password := some pwGood,
       clientState := some ke1Res.state, ke1 := some ke1Res.ke1 }
-    ke1Res.state mitm.tamperedKE2
+    ke1Res.state tamperedKE2
     (by simp [s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀S1, s₀])
     (by
       simp only [s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀S1, s₀, cfgUC7, h1,
@@ -580,6 +536,38 @@ private example (sampleKey : ℕ → ProbComp (ZMod 7))
   obtain ⟨_, _, _, hoff, hfoff, _⟩ := opaqueUC_compromise_isolation_matches_fapake cfgUC7 ghostPwOf
     sampleKey 1 ∅ hne prog hprog rfl hu hx fprog hfprog hfx pwGood sid0
   exact ⟨hoff, hfoff⟩
+
+/-- Write-once single-attempt processing for server `deliverKE1`: once a server session processes
+its first `deliverKE1` with a supplied `KE1`, every later `deliverKE1` across arbitrary routed runs
+returns the exact same reply and leaves the state unchanged. -/
+private example
+    (prog : OPAQUEUCProg (ZMod 7) (ZMod 7) Mask7 (ZMod 7) Tag7 PUnit)
+    (ke1₁ : KE1 (ZMod 7) (ZMod 7)) (ke1?₂ : Option (KE1 (ZMod 7) (ZMod 7)))
+    {s₂ : OPAQUEUCState 7 (ZMod 7) (ZMod 7) Mask7 (ZMod 7) Tag7} :
+    let s₀ : OPAQUEUCState 7 (ZMod 7) (ZMod 7) Mask7 (ZMod 7) Tag7 :=
+      { secParam := 1, serverCorrupt := false, clientCorrupt := false }
+    let s₁ := (opaqueUCOnInput cfgUC7 0 (.storePwdFile uidAlice pwGood) s₀).2
+    let s₁' := (opaqueUCOnInput cfgUC7 0 (.serverSession sid0 uidAlice) s₁).2
+    ((), s₂) ∈ (Machine.closeEval
+      ((corruptRouter ∅ (opaqueUCProtocol cfgUC7 1 ∅)).runFrom prog
+        (opaqueUCOnNet cfgUC7 (.deliverKE1 sid0 (some ke1₁)) s₁').2)).support →
+    opaqueUCOnNet cfgUC7 (.deliverKE1 sid0 ke1?₂) s₂ =
+      ((opaqueUCOnNet cfgUC7 (.deliverKE1 sid0 (some ke1₁)) s₁').1, s₂) := by
+  intro s₀ s₁ s₁' hx
+  have hreg : runRegistration cfgUC7 uidAlice pwGood =
+      some (idealRegistrationOutput paramsUC7 (paramsUC7.deriveOprfKey setup7.oprfSeed uidAlice)
+        pwGood (setup7.serverPublicKey 1) (some 1) (some 2) 4) :=
+    finalizeRegistration_eq_some paramsUC7 pwGood unit5 (setup7.serverPublicKey 1) uidAlice
+      setup7.oprfSeed (some 1) (some 2) 4 (by decide) (by decide) (by decide)
+  have hs₀F : s₀.getFile uidAlice = none := rfl
+  have hs₀S0 : s₀.getSession 0 sid0 = none := rfl
+  have hrec : s₁'.getSession 0 sid0 = some { uid := uidAlice, password := none } := by
+    simp [s₁', s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀F, hs₀S0, s₀, hreg]
+  have hfile : (s₁'.getFile uidAlice).isSome := by
+    simp [s₁', s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀F, hs₀S0, s₀, hreg]
+  obtain ⟨_, _, _, hreplay⟩ := opaqueUC_deliverKE1_writeOnce cfgUC7 1 ∅ prog sid0 hrec
+    (some ke1₁) ke1?₂ rfl hfile hx
+  exact hreplay
 
 /-- Write-once single-online-attempt terminalization on client `deliverKE2`: once a client session
 processes its first `deliverKE2`, every later `deliverKE2` across arbitrary routed runs is a

@@ -64,13 +64,10 @@ typed `EnvelopeParams` rather than concrete HKDF/HMAC instantiations and TLS-syn
 * `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_eq_none_iff`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_eq_some_iff`: exact abort and success
   characterizations of `recoverEnvelope`.
-* `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_tampered_authTag_eq_none`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_tampered_serverPk_eq_none`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_tampered_nonce_eq_none`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_tampered_serverId_eq_none`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_tampered_clientId_eq_none`,
+* `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_eq_none_of_creds_ne`,
+  `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_eq_none_of_macInput_ne`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.recoverEnvelope_wrong_randomizedPwd_eq_none`: exact
-  tampering and wrong-password abort theorems.
+  credential-, nonce-, and wrong-password-tampering abort theorems.
 
 ## References
 
@@ -324,29 +321,24 @@ theorem recoverEnvelope_eq_some_iff [DecidableEq Tag] (ep : EnvelopeParams q G N
 
 /-! ### Exact tampering abort characterizations (RFC 9807, Sections 4.1.3 and 10.6) -/
 
-/-- Any modification of `authTag` on an honestly created envelope causes `recoverEnvelope` to abort
-with `none`. -/
-theorem recoverEnvelope_tampered_authTag_eq_none [DecidableEq Tag]
-    (ep : EnvelopeParams q G Nonce Key Tag Id) (randomizedPwd : Key) (serverPk : G)
-    (serverId? clientId? : Option Id) (nonce : Nonce) {tag' : Tag}
-    (htag : tag' ≠
-      (createEnvelope ep randomizedPwd serverPk serverId? clientId? nonce).envelope.authTag) :
-    recoverEnvelope ep randomizedPwd serverPk ⟨nonce, tag'⟩ serverId? clientId? = none := by
-  rw [recoverEnvelope_eq_none_iff]
-  exact htag
-
-/-- Substituting `serverPk' ≠ serverPk` during recovery aborts with `none` whenever `ep.mac` is
-injective on its message input under `authKey`. -/
-theorem recoverEnvelope_tampered_serverPk_eq_none [DecidableEq Tag]
+/-- Modifying any field of `CleartextCredentials` (`serverPublicKey`, `serverIdentity`, or
+`clientIdentity`) during recovery aborts with `none` whenever `ep.mac` is injective on
+`CleartextCredentials` under `(authKey, nonce)`. -/
+theorem recoverEnvelope_eq_none_of_creds_ne [DecidableEq Tag]
     (ep : EnvelopeParams q G Nonce Key Tag Id) (randomizedPwd : Key) (serverPk serverPk' : G)
-    (serverId? clientId? : Option Id) (nonce : Nonce) (hpk : serverPk' ≠ serverPk)
+    (serverId? serverId'? clientId? clientId'? : Option Id) (nonce : Nonce)
+    (hcreds :
+      createCleartextCredentials ep.encodePk serverPk'
+          (ep.deriveClientSk randomizedPwd nonce • ep.generator) serverId'? clientId'? ≠
+        createCleartextCredentials ep.encodePk serverPk
+          (ep.deriveClientSk randomizedPwd nonce • ep.generator) serverId? clientId?)
     (hmac : Function.Injective (ep.mac (ep.deriveAuthKey randomizedPwd nonce) nonce)) :
     recoverEnvelope ep randomizedPwd serverPk'
         (createEnvelope ep randomizedPwd serverPk serverId? clientId? nonce).envelope
-        serverId? clientId? = none := by
+        serverId'? clientId'? = none := by
   rw [recoverEnvelope_eq_none_iff]
   intro heq
-  exact hpk (congrArg CleartextCredentials.serverPublicKey (hmac heq)).symm
+  exact hcreds (hmac heq).symm
 
 /-- Input triple `(authKey, envelopeNonce, credentials)` authenticated by the envelope MAC
 ([BourdrezKrawczykLewiWood2025], Sections 4.1.2–4.1.3 and 10.6). -/
@@ -359,58 +351,31 @@ theorem recoverEnvelope_tampered_serverPk_eq_none [DecidableEq Tag]
   credentials : CleartextCredentials G Id
   deriving DecidableEq, Repr
 
-/-- Modifying `envelopeNonce` to `nonce' ≠ nonce` aborts with `none` whenever `ep.mac` is jointly
-injective on `EnvelopeMacInput` (a key- and message-binding MAC; RFC 9807, Section 10.6). -/
-theorem recoverEnvelope_tampered_nonce_eq_none [DecidableEq Tag]
-    (ep : EnvelopeParams q G Nonce Key Tag Id) (randomizedPwd : Key) (serverPk : G)
-    (serverId? clientId? : Option Id) (nonce nonce' : Nonce) (hn : nonce' ≠ nonce)
+/-- Recovering an envelope created for `(randomizedPwd, serverPk, serverId?, clientId?, nonce)`
+under `(randomizedPwd', serverPk', serverId'?, clientId'?, nonce')` aborts with `none` whenever the
+corresponding `EnvelopeMacInput` triples differ and `ep.mac` is jointly key- and message-binding
+(RFC 9807, Section 10.6). -/
+theorem recoverEnvelope_eq_none_of_macInput_ne [DecidableEq Tag]
+    (ep : EnvelopeParams q G Nonce Key Tag Id) (randomizedPwd randomizedPwd' : Key)
+    (serverPk serverPk' : G) (serverId? serverId'? clientId? clientId'? : Option Id)
+    (nonce nonce' : Nonce)
     (hmac : Function.Injective fun inp : EnvelopeMacInput G Nonce Key Id =>
-      ep.mac inp.authKey inp.envelopeNonce inp.credentials) :
-    recoverEnvelope ep randomizedPwd serverPk
+      ep.mac inp.authKey inp.envelopeNonce inp.credentials)
+    (hne :
+      (⟨ep.deriveAuthKey randomizedPwd' nonce', nonce',
+          createCleartextCredentials ep.encodePk serverPk'
+            (ep.deriveClientSk randomizedPwd' nonce' • ep.generator) serverId'? clientId'?⟩ :
+        EnvelopeMacInput G Nonce Key Id) ≠
+      ⟨ep.deriveAuthKey randomizedPwd nonce, nonce,
+        createCleartextCredentials ep.encodePk serverPk
+          (ep.deriveClientSk randomizedPwd nonce • ep.generator) serverId? clientId?⟩) :
+    recoverEnvelope ep randomizedPwd' serverPk'
         ⟨nonce',
           (createEnvelope ep randomizedPwd serverPk serverId? clientId? nonce).envelope.authTag⟩
-        serverId? clientId? = none := by
+        serverId'? clientId'? = none := by
   rw [recoverEnvelope_eq_none_iff]
   intro heq
-  have hinj :
-      (⟨ep.deriveAuthKey randomizedPwd nonce, nonce,
-          createCleartextCredentials ep.encodePk serverPk
-            (ep.deriveClientSk randomizedPwd nonce • ep.generator) serverId? clientId?⟩ :
-        EnvelopeMacInput G Nonce Key Id) =
-      ⟨ep.deriveAuthKey randomizedPwd nonce', nonce',
-        createCleartextCredentials ep.encodePk serverPk
-          (ep.deriveClientSk randomizedPwd nonce' • ep.generator) serverId? clientId?⟩ :=
-    hmac heq
-  exact hn (congrArg EnvelopeMacInput.envelopeNonce hinj).symm
-
-/-- Modifying the resolved `serverIdentity` during recovery aborts with `none` whenever `ep.mac` is
-injective on `CleartextCredentials` under `authKey`. -/
-theorem recoverEnvelope_tampered_serverId_eq_none [DecidableEq Tag]
-    (ep : EnvelopeParams q G Nonce Key Tag Id) (randomizedPwd : Key) (serverPk : G)
-    (serverId? serverId'? clientId? : Option Id) (nonce : Nonce)
-    (hid : serverId'?.getD (ep.encodePk serverPk) ≠ serverId?.getD (ep.encodePk serverPk))
-    (hmac : Function.Injective (ep.mac (ep.deriveAuthKey randomizedPwd nonce) nonce)) :
-    recoverEnvelope ep randomizedPwd serverPk
-        (createEnvelope ep randomizedPwd serverPk serverId? clientId? nonce).envelope
-        serverId'? clientId? = none := by
-  rw [recoverEnvelope_eq_none_iff]
-  intro heq
-  exact hid (congrArg CleartextCredentials.serverIdentity (hmac heq)).symm
-
-/-- Modifying the resolved `clientIdentity` during recovery aborts with `none` whenever `ep.mac` is
-injective on `CleartextCredentials` under `authKey`. -/
-theorem recoverEnvelope_tampered_clientId_eq_none [DecidableEq Tag]
-    (ep : EnvelopeParams q G Nonce Key Tag Id) (randomizedPwd : Key) (serverPk : G)
-    (serverId? clientId? clientId'? : Option Id) (nonce : Nonce)
-    (hid : clientId'?.getD (ep.encodePk (ep.deriveClientSk randomizedPwd nonce • ep.generator)) ≠
-      clientId?.getD (ep.encodePk (ep.deriveClientSk randomizedPwd nonce • ep.generator)))
-    (hmac : Function.Injective (ep.mac (ep.deriveAuthKey randomizedPwd nonce) nonce)) :
-    recoverEnvelope ep randomizedPwd serverPk
-        (createEnvelope ep randomizedPwd serverPk serverId? clientId? nonce).envelope
-        serverId? clientId'? = none := by
-  rw [recoverEnvelope_eq_none_iff]
-  intro heq
-  exact hid (congrArg CleartextCredentials.clientIdentity (hmac heq)).symm
+  exact hne (@hmac ⟨_, _, _⟩ ⟨_, _, _⟩ heq).symm
 
 /-- Recovering an envelope with a different `randomizedPwd'` yielding a distinct `authKey` aborts
 with `none` under a jointly key- and message-binding (key-robust) MAC (RFC 9807, Section 10.6). -/
@@ -422,19 +387,10 @@ theorem recoverEnvelope_wrong_randomizedPwd_eq_none [DecidableEq Tag]
       ep.mac inp.authKey inp.envelopeNonce inp.credentials) :
     recoverEnvelope ep randomizedPwd' serverPk
         (createEnvelope ep randomizedPwd serverPk serverId? clientId? nonce).envelope
-        serverId? clientId? = none := by
-  rw [recoverEnvelope_eq_none_iff]
-  intro heq
-  have hinj :
-      (⟨ep.deriveAuthKey randomizedPwd nonce, nonce,
-          createCleartextCredentials ep.encodePk serverPk
-            (ep.deriveClientSk randomizedPwd nonce • ep.generator) serverId? clientId?⟩ :
-        EnvelopeMacInput G Nonce Key Id) =
-      ⟨ep.deriveAuthKey randomizedPwd' nonce, nonce,
-        createCleartextCredentials ep.encodePk serverPk
-          (ep.deriveClientSk randomizedPwd' nonce • ep.generator) serverId? clientId?⟩ :=
-    hmac heq
-  exact hkey (congrArg EnvelopeMacInput.authKey hinj).symm
+        serverId? clientId? = none :=
+  recoverEnvelope_eq_none_of_macInput_ne ep randomizedPwd randomizedPwd' serverPk serverPk
+    serverId? serverId? clientId? clientId? nonce nonce hmac
+    fun h => hkey (congrArg EnvelopeMacInput.authKey h)
 
 end Operations
 

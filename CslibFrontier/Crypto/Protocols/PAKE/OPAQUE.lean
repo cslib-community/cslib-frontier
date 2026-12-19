@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.Attacks
 public import CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.Envelope
 public import CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.Protocol
 public import CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.Security
@@ -29,16 +28,14 @@ the pull-based UC `fapake` bridge (`CslibFrontier.Crypto.Protocols.UC.Functional
   `RFC9497.finalize_blindEvaluate_eq_evaluate`.
 * `CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.Security`: pre-compromise password hiding of
   `RegistrationRequest` and `KE1` (directly via `RFC9497.blind_uniform_nonzero` and
-  `RFC9497.blind_distrib_eq_of_ne_zero`), `KE2` masked-response uniformity, cross-user compromise
-  isolation, and post-compromise adaptive `Q / |D|` offline dictionary-guessing bounds.
-* `CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.Attacks`: checked exact `= 1` attack witnesses
-  against non-salted pre-computation and unauthenticated server-key substitution MITM, contrasted
-  with unconditional rejection by authenticated RFC 9807 OPAQUE.
+  `RFC9497.blind_distrib_eq_of_ne_zero`), coordinate independence of independent per-user secrets
+  (RFC 9807, Section 10.11), and idealized input-less offline-oracle `Q / |D|` dictionary-guessing
+  bounds.
 * `CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.UCBridge`: pull-based UC protocol wrapper
   `opaqueUCProtocol` sharing `fapake`'s `(Fin 2, APAKEInput, APAKEOutput Key)` interface, using
   actual OPAQUE-3DH session keys with constant polynomial call budgets and honest-agreement,
-  mismatch-abort, pre-compromise, cross-user isolation, and write-once session terminalization
-  bridges to `fapake`.
+  mismatch-abort, pre-compromise, cross-user isolation, and write-once `deliverKE1`/`deliverKE2`/
+  `deliverKE3` session terminalization bridges to `fapake`.
 
 ## References
 

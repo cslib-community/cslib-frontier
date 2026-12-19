@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.APAKE
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Pull-Based UC Wrapper for RFC 9807 OPAQUE-3DH and `fapake` Interface Bridge
@@ -26,9 +25,10 @@ two-party interface `(Fin 2, APAKEInput, APAKEOutput Key)` of `fapake`
   transitions (`generateKE2`, `generateKE3`, `serverFinish`) and outputs the **actual**
   cryptographically derived OPAQUE-3DH `sessionKey` (or `APAKEOutput.abort` on verification
   failure).
-* Each party session latches its final outcome (`some (.key k)` or `some .abort`) write-once on
-  its single online verification message (`deliverKE2` for client `1`, `deliverKE3` for server `0`),
-  preventing any second online trial against the same session.
+* Each server session processes at most one `KE1` (`deliverKE1` latches `ke2`/`serverState` or
+  `abort` write-once), and each party session latches its final outcome (`some (.key k)` or
+  `some .abort`) write-once on its single online verification message (`deliverKE2` for client `1`,
+  `deliverKE3` for server `0`), preventing replay or second online trials against the same session.
 
 ## Scope
 
@@ -73,9 +73,11 @@ across all static corruption sets and polynomial-time reductions) is not proved 
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.opaqueUC_compromise_isolation_matches_fapake`: pre-compromise
   protection and cross-user compromise isolation bridged to `fapake`.
 * `Cslib.Crypto.Protocols.PAKE.OPAQUE.opaqueUC_session_outcome_writeOnce`,
+  `Cslib.Crypto.Protocols.PAKE.OPAQUE.opaqueUC_deliverKE1_writeOnce`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.opaqueUC_deliverKE2_writeOnce`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.opaqueUC_deliverKE3_writeOnce`: cryptographic write-once /
-  single-online-attempt session terminalization linked to `fapake`'s write-once completion.
+  single-online-attempt session terminalization (`deliverKE1`, `deliverKE2`, `deliverKE3`) linked
+  to `fapake`'s write-once completion.
 
 ## References
 
@@ -97,7 +99,8 @@ open Polynomial Probability
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
-open Cslib.ForMathlib.List (upsertAssoc lookup_upsertAssoc map_upsertAssoc)
+open Cslib.ForMathlib.List (upsertAssoc lookup_upsertAssoc map_upsertAssoc lookup_map_pair
+  map_pair_upsertAssoc)
 
 /-! ### UC protocol configuration, state, and ghost `APAKEState` projection -/
 
@@ -246,30 +249,6 @@ and never read by `opaqueUCOnInput` or `opaqueUCOnNet`). -/
     clientCorrupt := s.clientCorrupt
     files := s.files.map fun e => (e.1, e.2.toAPAKEFile (pwOf e.1))
     sessions := s.sessions.map fun e => (e.1, e.2.toAPAKESession) }
-
-private theorem lookup_map_pair {α β γ : Type*} [DecidableEq α] (f : α → β → γ)
-    (xs : List (α × β)) (k : α) :
-    (xs.map fun e => (e.1, f e.1 e.2)).lookup k = (xs.lookup k).map (f k) := by
-  induction xs with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨a, b⟩
-    simp only [List.map_cons, List.lookup_cons]
-    by_cases hk : k = a
-    · subst hk
-      simp
-    · simp [beq_false_of_ne hk, ih]
-
-private theorem map_pair_upsertAssoc {α β γ : Type*} [DecidableEq α] (f : α → β → γ) (k : α)
-    (v : β) (xs : List (α × β)) :
-    (upsertAssoc k v xs).map (fun e => (e.1, f e.1 e.2)) =
-      upsertAssoc k (f k v) (xs.map fun e => (e.1, f e.1 e.2)) := by
-  induction xs with
-  | nil => rfl
-  | cons hd tl ih =>
-    rcases hd with ⟨a, b⟩
-    simp only [upsertAssoc, List.map_cons]
-    split_ifs <;> simp [ih]
 
 /-- `setFile` lookup law. -/
 @[simp, scoped grind =] theorem OPAQUEUCState.getFile_setFile
@@ -557,7 +536,7 @@ cryptographically derived OPAQUE-3DH session keys. -/
   | .deliverKE1 sid ke1? =>
     match s.getSession 0 sid with
     | some srec =>
-      if srec.outcome.isSome then (.ke2Msg srec.ke2, s)
+      if srec.outcome.isSome || srec.ke2.isSome then (.ke2Msg srec.ke2, s)
       else
         match ke1?.orElse (fun () => (s.getSession 1 sid).bind OPAQUEUCSessionRecord.ke1),
             s.getFile srec.uid with
@@ -745,12 +724,13 @@ private theorem opaqueUC_setup_state [DecidableEq G]
     {ke1Res : KE1Result q G (List Bool) Nonce}
     (hreg : runRegistration cfg uid pw = some regOut)
     (hke1 : generateKE1 cfg.params pwClient (cfg.loginBlind sid) (cfg.clientNonce sid)
-      (cfg.clientEphSk sid) = some ke1Res) :
-    let s₀ : OPAQUEUCState q G Nonce Mask Key Tag :=
-      { secParam := κ, serverCorrupt := false, clientCorrupt := false }
-    let s₁ := (opaqueUCOnInput cfg 0 (.storePwdFile uid pw) s₀).2
-    let s₂ := (opaqueUCOnInput cfg 0 (.serverSession sid uid) s₁).2
-    let s₃ := (opaqueUCOnInput cfg 1 (.clientSession sid uid pwClient) s₂).2
+      (cfg.clientEphSk sid) = some ke1Res)
+    (s₃ : OPAQUEUCState q G Nonce Mask Key Tag)
+    (hs₃ : s₃ =
+      (opaqueUCOnInput cfg 1 (.clientSession sid uid pwClient)
+        (opaqueUCOnInput cfg 0 (.serverSession sid uid)
+          (opaqueUCOnInput cfg 0 (.storePwdFile uid pw)
+            { secParam := κ, serverCorrupt := false, clientCorrupt := false }).2).2).2) :
     s₃.getFile uid = some {
       record := regOut.record,
       oprfKey := cfg.params.deriveOprfKey cfg.setup.oprfSeed uid, compromised := false } ∧
@@ -759,23 +739,24 @@ private theorem opaqueUC_setup_state [DecidableEq G]
       uid := uid, password := some pwClient,
       clientState := some ke1Res.state, ke1 := some ke1Res.ke1 } ∧
     s₃.serverCorrupt = false ∧ s₃.clientCorrupt = false ∧ s₃.secParam = κ := by
-  intro s₀ s₁ s₂ s₃
+  subst hs₃
+  let s₀ : OPAQUEUCState q G Nonce Mask Key Tag :=
+    { secParam := κ, serverCorrupt := false, clientCorrupt := false }
   have hs₀File : s₀.getFile uid = none := rfl
   have hs₀S0 : s₀.getSession 0 sid = none := rfl
   have hs₀S1 : s₀.getSession 1 sid = none := rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp only [s₃, s₂, s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1,
+  · simp only [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1,
       OPAQUEUCState.setFile_serverCorrupt, OPAQUEUCState.setFile_clientCorrupt,
       OPAQUEUCState.setSession_clientCorrupt,
       OPAQUEUCState.getFile_setSession, OPAQUEUCState.getFile_setFile,
       OPAQUEUCState.getSession_setFile, OPAQUEUCState.getSession_setSession,
       s₀, hreg, show (1 : Fin 2) ≠ 0 by decide, false_and, ↓reduceIte, Bool.false_eq_true]
-  · simp [s₃, s₂, s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
-  · simp [s₃, s₂, s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg,
-      hke1]
-  · simp [s₃, s₂, s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
-  · simp [s₃, s₂, s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
-  · simp [s₃, s₂, s₁, opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
+  · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
+  · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg, hke1]
+  · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
+  · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
+  · simp [opaqueUCOnInput, OPAQUEUCState.isCorrupt, hs₀File, hs₀S0, hs₀S1, s₀, hreg]
 
 /-- **Honest registered key agreement for `opaqueUCProtocol` (real OPAQUE-3DH session key):**
 executing honest registration (`storePwdFile`), honest session setup (`serverSession`,
@@ -830,16 +811,8 @@ theorem opaqueUC_honest_key_agreement [Fact q.Prime] [DecidableEq G] [DecidableE
       (cfg.regBlind uid) (cfg.loginBlind sid) (cfg.clientEphSk sid) (cfg.serverEphSk sid)
       (cfg.regEnvNonce uid) (cfg.maskingNonce sid) (cfg.clientNonce sid) (cfg.serverNonce sid)
       hg hpw hkey
-  obtain ⟨hs₃File, hs₃S0, hs₃S1, hs₃Cor0, hs₃Cor1, hs₃Sec⟩ :
-      s₃.getFile uid = some {
-        record := regOut.record,
-        oprfKey := cfg.params.deriveOprfKey cfg.setup.oprfSeed uid, compromised := false } ∧
-      s₃.getSession 0 sid = some { uid := uid, password := none } ∧
-      s₃.getSession 1 sid = some {
-        uid := uid, password := some pw,
-        clientState := some ke1Res.state, ke1 := some ke1Res.ke1 } ∧
-      s₃.serverCorrupt = false ∧ s₃.clientCorrupt = false ∧ s₃.secParam = κ :=
-    opaqueUC_setup_state cfg κ uid sid pw pw hreg hke1
+  obtain ⟨hs₃File, hs₃S0, hs₃S1, hs₃Cor0, hs₃Cor1, hs₃Sec⟩ :=
+    opaqueUC_setup_state cfg κ uid sid pw pw hreg hke1 s₃ rfl
   have hsec : (s₃.toAPAKEState pwOf).secParam = κ := hs₃Sec
   have hfapake := fapake_honest_registered_key_agreement sampleKey (s₃.toAPAKEState pwOf) sid uid
     pw (compromised := false) 0 hs₃Cor0 hs₃Cor1
@@ -943,19 +916,8 @@ theorem opaqueUC_mismatch_aborts_matches_fapake [Fact q.Prime] [DecidableEq G] [
     cfg.serverId? (cfg.clientIdOf uid) (cfg.regEnvNonce uid) (cfg.maskingNonce sid)
     (cfg.clientNonce sid) (cfg.serverNonce sid) (cfg.loginBlind sid) (cfg.clientEphSk sid)
     (cfg.serverEphSk sid) hSkNe hKm2 hSMac ke1Res ke2Res hke1 hke2
-  obtain ⟨hs₃File, hs₃S0, hs₃S1, hs₃Cor0, hs₃Cor1, _⟩ :
-      s₃.getFile uid = some {
-        record := (idealRegistrationOutput cfg.params
-          (cfg.params.deriveOprfKey cfg.setup.oprfSeed uid) pw
-          (cfg.setup.serverPublicKey cfg.params.envelope.generator) cfg.serverId?
-          (cfg.clientIdOf uid) (cfg.regEnvNonce uid)).record,
-        oprfKey := cfg.params.deriveOprfKey cfg.setup.oprfSeed uid, compromised := false } ∧
-      s₃.getSession 0 sid = some { uid := uid, password := none } ∧
-      s₃.getSession 1 sid = some {
-        uid := uid, password := some pwClient,
-        clientState := some ke1Res.state, ke1 := some ke1Res.ke1 } ∧
-      s₃.serverCorrupt = false ∧ s₃.clientCorrupt = false ∧ s₃.secParam = κ :=
-    opaqueUC_setup_state cfg κ uid sid pw pwClient hreg hke1
+  obtain ⟨hs₃File, hs₃S0, hs₃S1, hs₃Cor0, hs₃Cor1, _⟩ :=
+    opaqueUC_setup_state cfg κ uid sid pw pwClient hreg hke1 s₃ rfl
   have habort :
       ((opaqueUCOnInput cfg 0 (.poll sid) s₆).1, (opaqueUCOnInput cfg 1 (.poll sid) s₆).1) =
         (some .abort, some .abort) := by
@@ -972,8 +934,9 @@ theorem opaqueUC_mismatch_aborts_matches_fapake [Fact q.Prime] [DecidableEq G] [
   exact ⟨habort, by rw [habort, hfapake]⟩
 
 /-- **Tampered `KE2` abort in `opaqueUCProtocol`:** delivering any tampered `KE2` on which
-`generateKE3` aborts (such as `mitmSubstituteServerKE2`'s server-substituted `KE2` or a corrupted
-`serverMac`) causes the client session to deliver `some APAKEOutput.abort` on `poll sid`. -/
+`generateKE3` aborts (such as a substituted server public key, a corrupted envelope authentication
+tag, or a corrupted `serverMac`) causes the client session to deliver `some APAKEOutput.abort` on
+`poll sid`. -/
 theorem opaqueUC_tampered_ke2_aborts [DecidableEq G] [DecidableEq Tag]
     (cfg : OPAQUEUCConfig q G Nonce Mask Key Tag Id)
     (s : OPAQUEUCState q G Nonce Mask Key Tag) (sid : PAKESessionId)
@@ -1000,7 +963,8 @@ private structure OPAQUEUCInvClosure (allowCompromise : APAKEUserId → Prop)
     s.serverCorrupt = true → P s → P (s.setFile u { f with compromised := true })
   updateSession : ∀ s p sid (r : OPAQUEUCSessionRecord q G Nonce Mask Key Tag),
     (s.getSession p sid = none ∨
-      ∃ r₀, s.getSession p sid = some r₀ ∧ (r₀.outcome = none ∨ r.outcome = r₀.outcome)) →
+      ∃ r₀, s.getSession p sid = some r₀ ∧ r₀.outcome = none ∧
+        (r₀.ke2 = none ∨ (r.ke2 = r₀.ke2 ∧ r.serverState = r₀.serverState))) →
     P s → P (s.setSession p sid r)
 
 private theorem opaqueUCOnInput_inv [DecidableEq G]
@@ -1071,16 +1035,16 @@ private theorem opaqueUCInv_deliver_step {St Msg Out : Type}
     | some _ => simp [hs]
     | none =>
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-      have hup (rec' : OPAQUEUCSessionRecord q G Nonce Mask Key Tag) :
-          P (s.setSession p sid rec') :=
-        hP.updateSession s p sid rec' (Or.inr ⟨rec, hrec, Or.inl hout⟩) hs
+      have hup (ke3' : Option (KE3 Tag)) (out' : Option (APAKEOutput Key)) :
+          P (s.setSession p sid { rec with ke3 := ke3', outcome := out' }) :=
+        hP.updateSession s p sid _ (Or.inr ⟨rec, hrec, hout, Or.inr ⟨rfl, rfl⟩⟩) hs
       cases hst : getSt rec with
-      | none => exact hup _
+      | none => exact hup _ _
       | some st =>
         cases hmsg : msg? with
-        | none => exact hup _
+        | none => exact hup _ _
         | some msg =>
-          cases hver : verify rec st msg <;> simp only [hver] <;> exact hup _
+          cases hver : verify rec st msg <;> simp only [hver] <;> exact hup _ _
 
 private theorem opaqueUCOnNet_inv [DecidableEq G] [DecidableEq Tag]
     (cfg : OPAQUEUCConfig q G Nonce Mask Key Tag Id)
@@ -1102,19 +1066,22 @@ private theorem opaqueUCOnNet_inv [DecidableEq G] [DecidableEq Tag]
       cases hout : srec.outcome with
       | some _ => simp [hs]
       | none =>
-        simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-        cases hke1 : ke1?.orElse
-            (fun () => (s.getSession 1 sid).bind OPAQUEUCSessionRecord.ke1) with
-        | none => exact hs
-        | some ke1 =>
-          cases hfile : s.getFile srec.uid with
+        cases hke2 : srec.ke2 with
+        | some _ => simp [hs]
+        | none =>
+          simp only [Option.isSome_none, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+          cases hke1 : ke1?.orElse
+              (fun () => (s.getSession 1 sid).bind OPAQUEUCSessionRecord.ke1) with
           | none => exact hs
-          | some file =>
-            cases hgen : generateKE2 cfg.params cfg.serverId? cfg.setup.serverPrivateKey file.record
-                srec.uid cfg.setup.oprfSeed ke1 (cfg.clientIdOf srec.uid) (cfg.maskingNonce sid)
-                (cfg.serverNonce sid) (cfg.serverEphSk sid) <;>
-              simp only [hgen] <;>
-              exact hP.updateSession s 0 sid _ (Or.inr ⟨srec, hrec, Or.inl hout⟩) hs
+          | some ke1 =>
+            cases hfile : s.getFile srec.uid with
+            | none => exact hs
+            | some file =>
+              cases hgen : generateKE2 cfg.params cfg.serverId? cfg.setup.serverPrivateKey
+                  file.record srec.uid cfg.setup.oprfSeed ke1 (cfg.clientIdOf srec.uid)
+                  (cfg.maskingNonce sid) (cfg.serverNonce sid) (cfg.serverEphSk sid) <;>
+                simp only [hgen] <;>
+                exact hP.updateSession s 0 sid _ (Or.inr ⟨srec, hrec, hout, Or.inl hke2⟩) hs
   | deliverKE2 sid ke2? =>
     exact opaqueUCInv_deliver_step hP s 1 sid hs OPAQUEUCSessionRecord.clientState
       (ke2?.orElse fun () => (s.getSession 0 sid).bind OPAQUEUCSessionRecord.ke2)
@@ -1143,7 +1110,7 @@ private theorem opaqueUCOnNet_inv [DecidableEq G] [DecidableEq Tag]
       | some _ => simp [hs]
       | none =>
         simp only [Option.isNone_none, ↓reduceIte]
-        exact hP.updateSession s p sid _ (Or.inr ⟨rec, hrec, Or.inl hout⟩) hs
+        exact hP.updateSession s p sid _ (Or.inr ⟨rec, hrec, hout, Or.inr ⟨rfl, rfl⟩⟩) hs
 
 private theorem opaqueUC_runFrom_inv [DecidableEq G] [DecidableEq Tag] {α : Type}
     (cfg : OPAQUEUCConfig q G Nonce Mask Key Tag Id) (κ : ℕ) (C : Finset (Fin 2))
@@ -1217,14 +1184,15 @@ private theorem opaqueUC_reject_of_uncompromised [DecidableEq G] [DecidableEq Ta
       hu (file.toAPAKEFile (pwOf uid)) (by simp [OPAQUEUCState.toAPAKEState_getFile, hf])
     simp [opaqueUCOnNet, hf, hcomp]
 
-/-- **Unrestricted network pre-compromise protection bridged to `fapake`:** on an honest server
+/-- **Unrestricted network pre-compromise protection for `opaqueUCProtocol`:** on an honest server
 (`s₀.serverCorrupt = false`) with `(s₀.toAPAKEState pwOf).IsUncompromised uid`, every unrestricted
-network program `prog` preserves `(s'.toAPAKEState pwOf).IsUncompromised uid`, rejects
-`stealRecord` and `offlineCheck`, and preserves the exact `fapake` pre-compromise guarantee
-(`fapake_unrestricted_backdoor_preserves_uncompromised`) for every `sampleKey`. -/
+network program `prog` preserves `s'.serverCorrupt = false` and
+`(s'.toAPAKEState pwOf).IsUncompromised uid` (so
+`fapake_unrestricted_backdoor_preserves_uncompromised` applies directly on `s'.toAPAKEState pwOf`)
+and rejects `stealRecord` and `offlineCheck`. -/
 theorem opaqueUC_unrestricted_net_preserves_uncompromised [DecidableEq G] [DecidableEq Tag]
-    {α β : Type} (cfg : OPAQUEUCConfig q G Nonce Mask Key Tag Id)
-    (pwOf : APAKEUserId → List Bool) (sampleKey : ℕ → ProbComp Key) (uid : APAKEUserId)
+    {α : Type} (cfg : OPAQUEUCConfig q G Nonce Mask Key Tag Id)
+    (pwOf : APAKEUserId → List Bool) (uid : APAKEUserId)
     (prog : ProbOracleComp
       (netSpec (OPAQUEUCNetQ G Nonce Mask Tag) (OPAQUEUCNetR G Nonce Mask Key Tag)) α)
     {s₀ : OPAQUEUCState q G Nonce Mask Key Tag}
@@ -1232,17 +1200,10 @@ theorem opaqueUC_unrestricted_net_preserves_uncompromised [DecidableEq G] [Decid
     {a : α} {s' : OPAQUEUCState q G Nonce Mask Key Tag}
     (hx : (a, s') ∈ (ProbOracleComp.runWith
       (fun qNet s => PMF.pure (opaqueUCOnNet cfg qNet s)) prog s₀).support)
-    (backProg : ProbOracleComp (netSpec (APAKEBackQ Key) APAKEBackR) β)
-    {b : β} {f' : APAKEState Key}
-    (hback : (b, f') ∈ (ProbOracleComp.runWith
-      (fun q s => (fapakeOnBackdoor sampleKey q s).eval) backProg
-      (s'.toAPAKEState pwOf)).support)
-    (pwGuess : List Bool) (sid : PAKESessionId) :
+    (pwGuess : List Bool) :
     s'.serverCorrupt = false ∧ (s'.toAPAKEState pwOf).IsUncompromised uid ∧
     opaqueUCOnNet cfg (.stealRecord uid) s' = (.stolenRecord none, s') ∧
-    opaqueUCOnNet cfg (.offlineCheck uid pwGuess) s' = (.checkResult false, s') ∧
-    fapakeOnBackdoor sampleKey (.offlineTestPwd uid pwGuess) f' = pure (.testResult false, f') ∧
-    fapakeOnBackdoor sampleKey (.impersonate sid uid) f' = pure (.testResult false, f') := by
+    opaqueUCOnNet cfg (.offlineCheck uid pwGuess) s' = (.checkResult false, s') := by
   have hinv : s'.serverCorrupt = false ∧ (s'.toAPAKEState pwOf).IsUncompromised uid := by
     induction prog using ProbOracleComp.induction generalizing s₀ with
     | pure r =>
@@ -1260,9 +1221,7 @@ theorem opaqueUC_unrestricted_net_preserves_uncompromised [DecidableEq G] [Decid
         (opaqueUC_uncompromised_closure pwOf uid) qNet s₀ ⟨hnc₀, hu₀⟩
       exact ih r hnc₁ hu₁ hcont
   obtain ⟨hsteal, hoff⟩ := opaqueUC_reject_of_uncompromised cfg pwOf hinv.1 hinv.2 pwGuess
-  obtain ⟨_, _, hfoff, hfimp⟩ := fapake_unrestricted_backdoor_preserves_uncompromised sampleKey
-    uid backProg hinv.1 hinv.2 hback pwGuess sid
-  exact ⟨hinv.1, hinv.2, hsteal, hoff, hfoff, hfimp⟩
+  exact ⟨hinv.1, hinv.2, hsteal, hoff⟩
 
 /-- **Cross-user compromise isolation bridged to `fapake`:** on an honest server
 (`s₀.serverCorrupt = false`), environment-driven breach `compromiseFile uid₁` for `uid₁ ≠ uid₂`
@@ -1328,12 +1287,10 @@ private theorem opaqueUC_outcome_latched_closure (p : Fin 2) (sid : PAKESessionI
   updateSession s p' sid' r hcond := fun ⟨rec, hrec, hout⟩ => by
     by_cases h : p = p' ∧ sid = sid'
     · rcases h with ⟨rfl, rfl⟩
-      rcases hcond with hnone | ⟨r₀, hr₀, hnone0 | heqOut⟩
+      rcases hcond with hnone | ⟨r₀, hr₀, hnone0, _⟩
       · exact absurd (hnone.symm.trans hrec) (by simp)
       · have heq : r₀ = rec := Option.some.inj (hr₀.symm.trans hrec)
         exact absurd (heq ▸ hnone0) (by simp [hout])
-      · have heq : r₀ = rec := Option.some.inj (hr₀.symm.trans hrec)
-        exact ⟨r, by simp, heqOut.trans (heq ▸ hout)⟩
     · exact ⟨rec, by simp only [OPAQUEUCState.getSession_setSession, h, ↓reduceIte, hrec], hout⟩
 
 /-- **Write-once session outcome persistence linked to `fapake`:** once `(p, sid)` has latched an
@@ -1408,6 +1365,97 @@ private theorem deliverSessionStep_latches {St Msg Out : Type}
           exact ⟨.key (keyOf out),
             { rec₀ with ke3 := ke3Of rec₀ (some out), outcome := some (.key (keyOf out)) },
             by simp [hver], rfl⟩
+
+omit [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup Mask] in
+private theorem opaqueUC_deliverKE1_latched_closure (sid : PAKESessionId)
+    (targetKe2 : Option (KE2 G Nonce Mask Tag)) :
+    OPAQUEUCInvClosure (fun _ => True)
+      (fun s : OPAQUEUCState q G Nonce Mask Key Tag =>
+        ∃ rec, s.getSession 0 sid = some rec ∧
+          (rec.outcome.isSome ∨ rec.ke2.isSome) ∧ rec.ke2 = targetKe2) where
+  storeFile _ _ _ _ h := h
+  compromiseFile _ _ _ _ h := h
+  stealFile _ _ _ _ h := h
+  updateSession s p' sid' r hcond := fun ⟨rec, hrec, hlat, hke2⟩ => by
+    by_cases h : (0 : Fin 2) = p' ∧ sid = sid'
+    · rcases h with ⟨rfl, rfl⟩
+      rcases hcond with hnone | ⟨r₀, hr₀, hout0, hke20⟩
+      · exact absurd (hnone.symm.trans hrec) (by simp)
+      · have heq : r₀ = rec := Option.some.inj (hr₀.symm.trans hrec)
+        subst heq
+        rcases hlat with houtSome | hke2Some
+        · simp [hout0] at houtSome
+        · rcases hke20 with hke2None | ⟨hrKe2, _⟩
+          · simp [hke2None] at hke2Some
+          · exact ⟨r, by simp, Or.inr (hrKe2 ▸ hke2Some), hrKe2.trans hke2⟩
+    · exact ⟨rec, by simp only [OPAQUEUCState.getSession_setSession, h, ↓reduceIte, hrec],
+        hlat, hke2⟩
+
+/-- **Single-attempt write-once processing for server `deliverKE1`:** once an active server
+session `(0, sid)` processes its first `deliverKE1` with an available `KE1` message and registered
+user file (latching either `ke2`/`serverState` on `generateKE2` success or `outcome = some .abort`
+on failure), that server session never evaluates `generateKE2` again across any subsequent routed
+execution of `opaqueUCProtocol`: every later `deliverKE1 sid ke1?₂` returns the exact same reply
+and leaves the state unchanged. -/
+theorem opaqueUC_deliverKE1_writeOnce [DecidableEq G] [DecidableEq Tag] {α : Type}
+    (cfg : OPAQUEUCConfig q G Nonce Mask Key Tag Id) (κ : ℕ) (C : Finset (Fin 2))
+    (prog : OPAQUEUCProg G Nonce Mask Key Tag α)
+    {s₀ : OPAQUEUCState q G Nonce Mask Key Tag} (sid : PAKESessionId)
+    {rec₀ : OPAQUEUCSessionRecord q G Nonce Mask Key Tag}
+    (hrec₀ : s₀.getSession 0 sid = some rec₀)
+    (ke1?₁ ke1?₂ : Option (KE1 G Nonce))
+    (hke1 : (ke1?₁.orElse fun () =>
+      (s₀.getSession 1 sid).bind OPAQUEUCSessionRecord.ke1).isSome)
+    (hfile : (s₀.getFile rec₀.uid).isSome)
+    {a : α} {s₂ : OPAQUEUCState q G Nonce Mask Key Tag}
+    (h₂ : (a, s₂) ∈ (Machine.closeEval
+      ((corruptRouter C (opaqueUCProtocol cfg κ C)).runFrom prog
+        (opaqueUCOnNet cfg (.deliverKE1 sid ke1?₁) s₀).2)).support) :
+    ∃ rec₂,
+      s₂.getSession 0 sid = some rec₂ ∧
+      (rec₂.outcome.isSome ∨ rec₂.ke2.isSome) ∧
+      opaqueUCOnNet cfg (.deliverKE1 sid ke1?₂) s₂ =
+        ((opaqueUCOnNet cfg (.deliverKE1 sid ke1?₁) s₀).1, s₂) := by
+  obtain ⟨ke1, hke1Eq⟩ := Option.isSome_iff_exists.mp hke1
+  obtain ⟨file, hfileEq⟩ := Option.isSome_iff_exists.mp hfile
+  have hlat₁ : ∃ targetKe2 rec₁,
+      (opaqueUCOnNet cfg (.deliverKE1 sid ke1?₁) s₀).1 = .ke2Msg targetKe2 ∧
+      (opaqueUCOnNet cfg (.deliverKE1 sid ke1?₁) s₀).2.getSession 0 sid = some rec₁ ∧
+      (rec₁.outcome.isSome ∨ rec₁.ke2.isSome) ∧ rec₁.ke2 = targetKe2 := by
+    dsimp only [opaqueUCOnNet]
+    rw [hrec₀]
+    dsimp only
+    cases hout : rec₀.outcome with
+    | some out =>
+      exact ⟨rec₀.ke2, rec₀, by simp, by simp [hrec₀], Or.inl (by simp [hout]), rfl⟩
+    | none =>
+      cases hke2 : rec₀.ke2 with
+      | some k2 =>
+        exact ⟨some k2, rec₀, by simp, by simp [hrec₀], Or.inr (by simp [hke2]), hke2⟩
+      | none =>
+        simp only [Option.isSome_none, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+          hke1Eq, hfileEq]
+        cases hgen : generateKE2 cfg.params cfg.serverId? cfg.setup.serverPrivateKey file.record
+            rec₀.uid cfg.setup.oprfSeed ke1 (cfg.clientIdOf rec₀.uid) (cfg.maskingNonce sid)
+            (cfg.serverNonce sid) (cfg.serverEphSk sid) with
+        | none =>
+          exact ⟨none, { rec₀ with outcome := some .abort }, rfl, by simp [hke2], Or.inl rfl, hke2⟩
+        | some res =>
+          exact ⟨some res.ke2, { rec₀ with serverState := some res.state, ke2 := some res.ke2 },
+            rfl, by simp [hout], Or.inr rfl, rfl⟩
+  obtain ⟨targetKe2, rec₁, hrep₁, hrec₁, hlatRec₁, hke2Rec₁⟩ := hlat₁
+  have hprogAll : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (fun _ => True)) prog :=
+    OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _
+  obtain ⟨rec₂, hrec₂, hlat₂, hke2₂⟩ := opaqueUC_runFrom_inv cfg κ C (fun _ => True)
+    (fun _ => True) (fun _ _ _ _ _ _ => trivial)
+    (opaqueUC_deliverKE1_latched_closure sid targetKe2) prog hprogAll
+    ⟨rec₁, hrec₁, hlatRec₁, hke2Rec₁⟩ h₂
+  refine ⟨rec₂, hrec₂, hlat₂, ?_⟩
+  rw [hrep₁]
+  rcases hlat₂ with h | h
+  · simp only [opaqueUCOnNet, hrec₂, h, Bool.true_or, ↓reduceIte, hke2₂]
+  · simp only [opaqueUCOnNet, hrec₂, h, Bool.or_true, ↓reduceIte]
+    rw [hke2₂]
 
 /-- **Single-online-attempt terminalization for client `deliverKE2`:** a single `deliverKE2`
 delivery to any active client session `(1, sid)` permanently latches a final outcome `some out`

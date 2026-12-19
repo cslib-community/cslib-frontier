@@ -17635,7 +17635,6 @@ public import CslibFrontier.Probability.Minimax.Assouad
 public import CslibFrontier.Computability.Catalytic.InPlaceArithmeticCoding
 public import CslibFrontier.Foundations.Data.Polynomial.BinaryDigits
 public import CslibFrontier.GameTheory.Bimatrix.FNP
-public import CslibFrontier.Crypto.Protocols.PAKE.OPAQUE.Attacks
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Tree
 public import CslibFrontier.Algorithms.Lean.EditDistance.Basic
