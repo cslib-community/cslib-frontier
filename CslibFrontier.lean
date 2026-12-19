@@ -132,6 +132,7 @@ public import CslibFrontier.DataStructure.SplayTree.SplayVisibility
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletionConsistency
 public import CslibFrontier.Computability.WordRAM.Native
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Program
+public import CslibFrontier.Crypto.Computational.Falcon.QROM.RenyiTrapdoorLoss
 public import CslibFrontier.Computability.Circuit.Boolean.SortingCheck
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 public import CslibFrontier.Computability.Probabilistic.Internal.Oracle.AuxClock
@@ -2813,6 +2814,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDr
 public import CslibFrontier.Computability.Complexity.Classes.Constructible.FunctionTime
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.LinearTest
 public import CslibFrontier.Foundations.Analysis.Complex.WeierstrassFactor
+public import CslibFrontier.Crypto.Computational.Falcon.QROM.HashAndSignQROM
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Queries
 public import CslibFrontier.Probability.PMF.UniformSplit
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Cai
@@ -17967,6 +17969,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.PUniform
 public import CslibFrontier.Crypto.Primitives.ChameleonHash.ProbComp
 public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.GaussianRounding
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
+public import CslibFrontier.Crypto.Computational.Falcon.QROM.GPVTrapdoor
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Request
 public import CslibFrontier.Probability.PMF.UniformEval
 public import CslibFrontier.Probability.HoeffdingStep
