@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.RandomOracle
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
+import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
+import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.View
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Tactic.GameHop.ROReprogram
-import CslibFrontier.Tactic.GameHop.UntilBad
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -358,24 +359,24 @@ private theorem closeTo_attempt_program {Ω M : Type} [DecidableEq M]
       (a.1, a.2.1, ((a.2.2.1,
         (lyubashevsky n m k q γ β).respond (S a.2.1) (a.1, T a.1 a.2.1) a.2.2.2 c),
         ((msg a.2.1, a.2.2.1), c) :: cache a.2.1))
-  suffices h : CloseTo (src.bind real) (src.bind programmed)
-      (Q / (q : ℝ≥0∞) ^ n +
-        ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2)) by
-    simpa only [pmf_norm, src, real, programmed, PMF.map] using h
-  until_bad {a | hit a}
-  · intro a _ hgood
+  have hc := CloseTo.bind_of_eq_on src real programmed {a | hit a} fun a _ hgood => by
     have hlookup : (cache a.2.1).lookup (msg a.2.1, a.2.2.1) = none := by
       cases hq : (cache a.2.1).lookup (msg a.2.1, a.2.2.1)
       · rfl
       · exact (hgood (by simp only [Set.mem_ofPred_eq, hit, hq, Option.isSome_some])).elim
-    simp only [real, programmed, interp_norm, pmf_norm]
+    dsimp only [real, programmed]
+    simp only [interp_norm, pmf_norm]
     change ((oracle (BitString k) (msg a.2.1, a.2.2.1) (cache a.2.1)).map _) = _
     rw [oracle, memoize_of_none _ _ _ hlookup]
     simp only [pmf_norm]
     rfl
-  · rw [← Cslib.Probability.PMF.map_apply_eq_toOuterMeasure src hit true]
-    simpa only [pmf_norm, src, hit] using
-      lyubashevsky_commit_lookup_le n m k q γ β Q hγ H S T msg cache hcache
+  have hb := lyubashevsky_commit_lookup_le n m k q γ β Q hγ H S T msg cache hcache
+  have hbound : src.toOuterMeasure {a | hit a} ≤
+      Q / (q : ℝ≥0∞) ^ n +
+        ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2) := by
+    rw [← Cslib.Probability.PMF.map_apply_eq_toOuterMeasure src hit true]
+    simpa only [pmf_norm, src, hit] using hb
+  simpa only [pmf_norm, src, real, programmed, PMF.map] using hc.mono hbound
 
 /-- Replacing all `K` memoized challenge reads by fresh programming changes the joint signature
 and full cache law by the finite sum of prior-cache collision bounds. Every attempt executes,
@@ -825,7 +826,12 @@ public theorem closeTo_lyubashevskySign_simulate {Ω M α : Type} [DecidableEq M
       exact (CloseTo.refl _).mono zero_le
     | none =>
       simp only [f, g, hsig, Option.map_none, lyubashevskySimCache_none]
-      ro_reprogram using outerMeasure_entry_le_lookup_isSome _ _
+      have hpost := (closeTo_run_interpret_memoize_cons
+        (fun _ : M × (Fin n → ZMod q) => PMF.uniformOfFintype (BitString k))
+        (msg a.2.1, a.2.2.1.1) a.2.2.2 (cont a.1 a.2.1 none) (cache a.2.1)).map
+        (fun out1 => (a.1, a.2.1, out1))
+      simp only [PMF.map_comp, Function.comp_def] at hpost
+      exact hpost.mono (outerMeasure_entry_le_lookup_isSome _ _)
   have hbound : (src.bind err) true ≤
       R / (q : ℝ≥0∞) ^ n +
         ENNReal.ofReal (Real.sqrt ((q : ℝ) ^ n / ((2 * γ + 1 : ℕ) : ℝ) ^ m) / 2) := by

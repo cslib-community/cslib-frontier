@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.Model
 
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
@@ -21,6 +20,7 @@ import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop.UntilBad
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
@@ -950,9 +950,8 @@ theorem merklePuzzles_eav_ror_le {N q : ℕ} [NeZero q] (hle : q ≤ N)
   rw [PMF.toOuterMeasure_bind_apply]
   refine CloseTo.bind_right_tsum _ fun kRand _ => ?_
   have hub := keyHitHandler_identicalUntilBad (mkH hTag hKey) (targetIdx hTag a b) kRand
-  rw [← runWith_keyHitHandler_map_fst, ← runWith_keyHitHandler_map_fst,
-    ← hub.bad_eq (eve (merkleTranscript hTag a b) kRand) ((), false)]
-  exact (hub.closeTo_run (eve (merkleTranscript hTag a b) kRand) ((), false)).map Prod.fst
+  rw [← runWith_keyHitHandler_map_fst, ← runWith_keyHitHandler_map_fst]
+  until_bad using hub
 
 /-! ### Concrete Non-Vacuity and Positive-Advantage Witnesses -/
 

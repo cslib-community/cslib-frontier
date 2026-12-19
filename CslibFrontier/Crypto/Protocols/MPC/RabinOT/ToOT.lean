@@ -12,13 +12,13 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT.Sequential
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT
 
-import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.GameHop.UntilBad
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Ring.BooleanRing
@@ -549,10 +549,9 @@ private theorem advantage_map_le_of_coupling {Ω β : Type} [Fintype Ω] [Nonemp
     relabel_uniform σ.symm with ω
     simp
   rw [hG, PMF.bind_map, PMF.bind_map]
-  have hclose := Cslib.Interactive.CloseTo.bind_of_eq_on (PMF.uniformOfFintype Ω)
-    (D ∘ F) (D ∘ G ∘ σ) bad fun ω _ hω => by simp only [Function.comp_apply, h ω hω]
-  have hle := Crypto.Game.closeTo_iff_coe_advantage_le.mp hclose
-  exact_mod_cast ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _) hle
+  until_bad bad
+  intro ω _ hω
+  simp only [Function.comp_apply, h ω hω]
 
 private theorem crepeauOmega_bad_le (k : ℕ) :
     ((PMF.uniformOfFintype (CrepeauOmega k)).toOuterMeasure

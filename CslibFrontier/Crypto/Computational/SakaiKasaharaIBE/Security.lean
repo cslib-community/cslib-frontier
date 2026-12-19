@@ -21,16 +21,16 @@ import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Memoize.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
-import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop.ROReprogram
+import CslibFrontier.Tactic.GameHop.UntilBad
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -1028,18 +1028,9 @@ private theorem preloadWStar_step (P : PairingGroupFamily) (idStar : List Bool)
   unfold idealROHandler preloadWStar
   by_cases h1 : req.1 <;> by_cases h2 : req.2 == idStar
   · simp [h1, h2, PMF.map, pmf_norm]
-  · have hcomm := congrArg (PMF.map fun p : (ℕ × ℕ) × RandomOracle.Cache (fun _ : List Bool => ℕ) =>
-        (skExtract P sk p.1.1, (p.1.2, (p.2, st.2))))
-      (RandomOracle.answer_comm (fun _ => unifVal q) req.2 idStar st.1)
-    simpa [h1, h2, pmf_norm] using hcomm
-  · have hcomm := congrArg (PMF.map fun p : (ℕ × ℕ) × RandomOracle.Cache (fun _ : List Bool => ℕ) =>
-        (encNat p.1.1, (p.1.2, (p.2, st.2))))
-      (RandomOracle.answer_comm (fun _ => unifVal q) req.2 idStar st.1)
-    simpa [h1, h2, pmf_norm] using hcomm
-  · have hcomm := congrArg (PMF.map fun p : (ℕ × ℕ) × RandomOracle.Cache (fun _ : List Bool => ℕ) =>
-        (encNat p.1.1, (p.1.2, (p.2, st.2))))
-      (RandomOracle.answer_comm (fun _ => unifVal q) req.2 idStar st.1)
-    simpa [h1, h2, pmf_norm] using hcomm
+  all_goals
+    simp only [h1, h2, ↓reduceIte, Bool.false_eq_true, pmf_norm]
+    ro_reprogram
 
 private def embedWStarState (idStar : List Bool) (wStar : ℕ) (st : RealROMState) : IdealROMState :=
   (Function.update (RandomOracle.ofList st.cache) idStar (some wStar), st.queriedTarget)
@@ -1726,8 +1717,8 @@ private theorem closeTo_skEagerDeltasInner_bdhiIdealInner (P : PairingGroupFamil
             bdhiSimBody P A bit n d idStar st₀ degVal α r (uβ : ZMod q).val wStar.val deltas := by
     unfold bdhiIdealInner; simp only [law, pmf_norm]; pmf_swap
   rw [hlhs, hrhs]
-  refine (Cslib.Interactive.CloseTo.bind_of_eq_on law _ _ bad fun ⟨α, deltas⟩ hmem hbad => ?_).mono
-    (badEvent_prob_le q degVal)
+  until_bad bad using badEvent_prob_le q degVal
+  rintro ⟨α, deltas⟩ hmem hbad
   have hlen : deltas.length = degVal := by
     simp only [law] at hmem
     supp_cases hmem with ⟨_, v, ⟨u, -, rfl⟩, -, rfl⟩

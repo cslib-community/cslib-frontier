@@ -7652,6 +7652,7 @@ public import CslibFrontier.Foundations.Quantum.POVM.Density
 public import CslibFrontier.Foundations.BooleanAnalysis.DNFWidth
 public import CslibFrontier.Computability.ExternalMemory.Scan
 public import CslibFrontier.Computability.DecisionTree.Composition
+public import CslibFrontier.Tactic.GameHop.Common
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Basic
 public import CslibFrontier.Computability.Probabilistic.CoinTape
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotClosed
