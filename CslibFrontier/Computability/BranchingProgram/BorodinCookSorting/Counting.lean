@@ -12,8 +12,8 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
-public import Mathlib.Data.List.Sort
 import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -186,24 +186,6 @@ private abbrev SolvedOn {n R : ℕ} {Out : Type*} (hnR : 4 * n ≤ R)
   ∀ b : V, b.val ∈ J →
     e.2 b = extract (prefixOut ++ P.emitFromState (extendBlock hnR base U V e) st q) b.val
 
-/-- Division-free Bernoulli lower bound: `a ^ k + k * δ * a ^ (k - 1) ≤ (a + δ) ^ k`. -/
-private theorem pow_add_mul_le_add_pow {a δ : ℝ} (ha : 0 ≤ a) (hδ : 0 ≤ δ) :
-    ∀ {k : ℕ}, 1 ≤ k → a ^ k + (k : ℝ) * δ * a ^ (k - 1) ≤ (a + δ) ^ k
-  | 1, _ => by simp
-  | k + 2, _ => by
-    have ih := pow_add_mul_le_add_pow ha hδ (k := k + 1) (by omega)
-    have hmul : (a + δ) * (a ^ (k + 1) + ((k + 1 : ℕ) : ℝ) * δ * a ^ k) ≤
-        (a + δ) * (a + δ) ^ (k + 1) := mul_le_mul_of_nonneg_left ih (by linarith)
-    have hnn : 0 ≤ ((k + 1 : ℕ) : ℝ) * δ ^ 2 * a ^ k := by positivity
-    rw [show (a + δ) ^ (k + 2) = (a + δ) * (a + δ) ^ (k + 1) from pow_succ' _ _]
-    change a ^ (k + 2) + ((k + 2 : ℕ) : ℝ) * δ * a ^ (k + 1) ≤ _
-    have hexp : (a + δ) * (a ^ (k + 1) + ((k + 1 : ℕ) : ℝ) * δ * a ^ k) =
-        a ^ (k + 2) + ((k + 2 : ℕ) : ℝ) * δ * a ^ (k + 1) +
-          ((k + 1 : ℕ) : ℝ) * δ ^ 2 * a ^ k := by
-      push_cast
-      ring
-    linarith
-
 /-- Restrict a bijection `π : U ≃ V` sending `i ↦ b` to `U.erase i ≃ V.erase b`. -/
 private def restrictEquiv {α : Type*} [DecidableEq α] {U V : Finset α} {i : α} (hi : i ∈ U)
     (b : V) (π : U ≃ V) (hπ : π ⟨i, hi⟩ = b) :
@@ -268,9 +250,8 @@ private theorem extendBlock_restrictExt {n R : ℕ} (hnR : 4 * n ≤ R) (base : 
 
 private theorem card_equiv_finset {n : ℕ} {U V : Finset (Fin n)} (hUV : #U = #V) :
     Fintype.card (↥U ≃ ↥V) = (#V).factorial := by
-  have hcard : Fintype.card ↥U = Fintype.card ↥V := by simp only [Fintype.card_coe, hUV]
-  rw [Fintype.card_congr (Equiv.equivCongr (Fintype.equivOfCardEq hcard) (Equiv.refl _)),
-    Fintype.card_perm, Fintype.card_coe]
+  rw [Fintype.card_equiv (Fintype.equivOfCardEq (by simp only [Fintype.card_coe, hUV])),
+    Fintype.card_coe, hUV]
 
 private theorem card_extSpace_eq {n : ℕ} {U V : Finset (Fin n)} (hUV : #U = #V) :
     Fintype.card (ExtSpace U V) = (#V).factorial * 4 ^ #V := by
@@ -349,17 +330,15 @@ private theorem extProb_partition_at {n : ℕ} {U V : Finset (Fin n)} {i : Fin n
   unfold extProb
   rw [← sum_div]
   congr 1
-  exact_mod_cast (by
-    rw [← card_sigma]
-    refine Finset.card_bij (fun e _ => ⟨(e.1 ⟨i, hi⟩, e.2 (e.1 ⟨i, hi⟩)), e⟩)
-      (fun e he =>
-        mem_sigma.2 ⟨mem_univ _, mem_filter.2 ⟨mem_univ _, ⟨rfl, rfl⟩, (mem_filter.1 he).2⟩⟩)
-      (fun _ _ _ _ h => congrArg Sigma.snd h) fun ⟨⟨b, val⟩, e⟩ hp => ?_
-    obtain ⟨_, ⟨hb, hval⟩, hgood⟩ := mem_filter.1 (mem_sigma.1 hp).2
-    exact ⟨e, mem_filter.2 ⟨mem_univ _, hgood⟩,
-      Sigma.ext (Prod.ext hb (by rw [hb, hval])) HEq.rfl⟩ :
-    #{e : ExtSpace U V | good e} =
-      ∑ p : V × Fin 4, #{e : ExtSpace U V | (e.1 ⟨i, hi⟩ = p.1 ∧ e.2 p.1 = p.2) ∧ good e})
+  norm_cast
+  rw [Finset.card_eq_sum_card_fiberwise
+    (f := fun e : ExtSpace U V => (e.1 ⟨i, hi⟩, e.2 (e.1 ⟨i, hi⟩)))
+    (t := univ) (fun _ _ => mem_univ _)]
+  refine Finset.sum_congr rfl fun ⟨b, val⟩ _ => congrArg Finset.card ?_
+  ext e
+  simp only [mem_filter, mem_univ, true_and, Prod.mk.injEq]
+  exact ⟨fun ⟨hg, hb, hval⟩ => ⟨⟨hb, hb ▸ hval⟩, hg⟩,
+    fun ⟨⟨hb, hval⟩, hg⟩ => ⟨hg, hb, hb.symm ▸ hval⟩⟩
 
 private theorem sum_fiber_bound_eq {n : ℕ} {V J : Finset (Fin n)} (hJV : J ⊆ V) (a : ℝ) :
     ∑ p : V × Fin 4,
@@ -380,7 +359,7 @@ private theorem sum_fiber_bound_eq {n : ℕ} {V J : Finset (Fin n)} (hJV : J ⊆
   simp_rw [hite, sum_ite, sum_const, hc1, hc2, nsmul_eq_mul]
   ring
 
-private theorem weighted_bernoulli_step {n q k v : ℕ} (hn : 1 ≤ n) (hk : 1 ≤ k) (hv : 1 ≤ v)
+private theorem weighted_bernoulli_step {n q k v : ℕ} (hn : 1 ≤ n) (hv : 1 ≤ v)
     (hn2v : n ≤ 2 * v) :
     ((k : ℝ) / (v : ℝ)) * ((1 + 8 * (q : ℝ) / n) / 4) ^ (k - 1) +
         ((v - k : ℕ) : ℝ) / (v : ℝ) * ((1 + 8 * (q : ℝ) / n) / 4) ^ k ≤
@@ -400,11 +379,11 @@ private theorem weighted_bernoulli_step {n q k v : ℕ} (hn : 1 ≤ n) (hk : 1 �
     push_cast
     ring]
   calc ((k : ℝ) / (v : ℝ)) * a ^ (k - 1) + ((v - k : ℕ) : ℝ) / (v : ℝ) * a ^ k
-      ≤ a ^ k + (k : ℝ) * δ * a ^ (k - 1) := by
-        rw [add_comm]
+      ≤ a ^ k + (k : ℝ) * a ^ (k - 1) * δ := by
+        rw [add_comm, mul_right_comm (k : ℝ)]
         exact add_le_add (mul_le_of_le_one_left (by positivity) h2)
           (mul_le_mul_of_nonneg_right h1 (by positivity))
-    _ ≤ (a + δ) ^ k := pow_add_mul_le_add_pow (by positivity) (by positivity) hk
+    _ ≤ (a + δ) ^ k := pow_add_mul_le_add_pow (by positivity) (by positivity) k
 
 private theorem extProb_fiber_solved_le {n R : ℕ} {Out : Type*} (hnR : 4 * n ≤ R)
     (P : MultiOutputBranchingProgram (Fin n) (Fin R) Out) (q : ℕ) (v : Fin P.size)
@@ -451,7 +430,7 @@ private theorem card_solved_step_unqueried {n R : ℕ} {Out : Type*} (hnR : 4 * 
     (hst : P.nodes.stepOf v = .branch i em next) (prefixOut : List Out)
     (extract : List Out → Fin n → Fin 4) (base : Fin n → Fin R)
     {U V J : Finset (Fin n)} (hUV : #U = #V) (hJV : J ⊆ V) (hi : i ∈ U)
-    (hn_pos : 1 ≤ n) (hJpos : 1 ≤ #J) (hVpos : 1 ≤ #V) (hsize : n ≤ 2 * (#U - (q + 1)))
+    (hn_pos : 1 ≤ n) (hVpos : 1 ≤ #V) (hsize : n ≤ 2 * (#U - (q + 1)))
     (ih : ∀ (st : Fin P.size × Bool) (prefixOut : List Out) (extract : List Out → Fin n → Fin 4)
       (base : Fin n → Fin R) (U V : Finset (Fin n)), #U = #V →
       ∀ (J : Finset (Fin n)), J ⊆ V → n ≤ 2 * (#U - q) →
@@ -483,7 +462,7 @@ private theorem card_solved_step_unqueried {n R : ℕ} {Out : Type*} (hnR : 4 * 
           ((#V - #J : ℕ) : ℝ) / (#V : ℝ) * ((1 + 8 * (q : ℝ) / n) / 4) ^ #J :=
         sum_fiber_bound_eq hJV _
     _ ≤ ((1 + 8 * ((q + 1 : ℕ) : ℝ) / n) / 4) ^ #J :=
-        weighted_bernoulli_step hn_pos hJpos hVpos (by rw [← hUV]; omega)
+        weighted_bernoulli_step hn_pos hVpos (by rw [← hUV]; omega)
 
 /-- **Phase-slicing `k`-output decision-tree counting lemma** (after [BorodinCook1982]): for any
 `q`-step execution of a `MultiOutputBranchingProgram` starting at state `st`, any prefix
@@ -526,7 +505,7 @@ private theorem card_solved_le_of_emitFromState {n R : ℕ} {Out : Type*} (hnR :
       | branch i em next =>
         by_cases hi : i ∈ U
         · exact card_solved_step_unqueried hnR P q v hst prefixOut extract base hUV hJV hi
-            hn_pos hJpos hVpos hsize ih
+            hn_pos hVpos hsize ih
         · have hemit (e : ExtSpace U V) :
               P.emitFromState (extendBlock hnR base U V e) (v, false) (q + 1) =
                 em (base i) ++
@@ -543,22 +522,23 @@ private theorem card_solved_le_of_emitFromState {n R : ℕ} {Out : Type*} (hnR :
                 gcongr
                 exact Nat.le_succ q) #J)
 
-/-- **Borodin–Cook phase-slicing `k`-output counting lemma on block-offset inputs**: for `8 ≤ n`
-and `4 * n ≤ R`, any `(n / 8)`-step execution of `P` starting at state `st` matches `extract` on
-every offset `j ∈ J` on at most a `(1 / 2) ^ #J` fraction of all `n! * 4 ^ n` inputs in
+/-- **Borodin–Cook phase-slicing `k`-output counting lemma on block-offset inputs**: for
+`4 * n ≤ R`, any `(n / 8)`-step execution of `P` starting at state `st` matches `extract` on every
+offset `j ∈ J` on at most a `(1 / 2) ^ #J` fraction of all `n! * 4 ^ n` inputs in
 `Equiv.Perm (Fin n) × (Fin n → Fin 4)`. -/
-theorem card_blockOffset_solved_le {n R : ℕ} {Out : Type*} (hn8 : 8 ≤ n) (hnR : 4 * n ≤ R)
+theorem card_blockOffset_solved_le {n R : ℕ} {Out : Type*} (hnR : 4 * n ≤ R)
     (P : MultiOutputBranchingProgram (Fin n) (Fin R) Out) (st : Fin P.size × Bool)
     (extract : List Out → Fin n → Fin 4) (J : Finset (Fin n)) :
     (#{e : Equiv.Perm (Fin n) × (Fin n → Fin 4) |
       ∀ j ∈ J, e.2 j = extract (P.emitFromState (blockOffsetInput hnR e) st (n / 8)) j} : ℝ) /
       (Fintype.card (Equiv.Perm (Fin n) × (Fin n → Fin 4)) : ℝ) ≤ (1 / 2 : ℝ) ^ #J := by
   let U : Finset (Fin n) := univ
+  let base : Fin n → Fin R := fun i => ⟨0, by have := i.isLt; omega⟩
   let eU : ↥U ≃ Fin n := Equiv.subtypeUnivEquiv mem_univ
   let eFull : (Equiv.Perm (Fin n) × (Fin n → Fin 4)) ≃ ExtSpace U U :=
     (Equiv.equivCongr eU.symm eU.symm).prodCongr (Equiv.arrowCongr eU.symm (Equiv.refl _))
   have hbase_eq (e : Equiv.Perm (Fin n) × (Fin n → Fin 4)) :
-      blockOffsetInput hnR e = extendBlock hnR (fun _ => ⟨0, by omega⟩) U U (eFull e) := by
+      blockOffsetInput hnR e = extendBlock hnR base U U (eFull e) := by
     funext i
     simp only [blockOffsetInput, extendBlock, U, mem_univ, ↓reduceDIte, eFull, eU]
     rfl
@@ -566,17 +546,17 @@ theorem card_blockOffset_solved_le {n R : ℕ} {Out : Type*} (hn8 : 8 ≤ n) (hn
       #{e : Equiv.Perm (Fin n) × (Fin n → Fin 4) |
         ∀ j ∈ J, e.2 j = extract (P.emitFromState (blockOffsetInput hnR e) st (n / 8)) j} =
       #{e' : ExtSpace U U |
-        SolvedOn hnR P (n / 8) st [] extract (fun _ => ⟨0, by omega⟩) U U J e'} := by
+        SolvedOn hnR P (n / 8) st [] extract base U U J e'} := by
     rw [← Fintype.card_subtype, ← Fintype.card_subtype]
     exact Fintype.card_congr <| Equiv.subtypeEquiv eFull fun e => by
       simp only [SolvedOn, List.nil_append, ← hbase_eq e]
       exact ⟨fun h b hb => h b.val hb, fun h j hj => h ⟨j, mem_univ j⟩ hj⟩
   rw [hcard_eq, Fintype.card_congr eFull]
-  refine (card_solved_le_of_emitFromState hnR P (n / 8) st [] extract (fun _ => ⟨0, by omega⟩) U U
+  refine (card_solved_le_of_emitFromState hnR P (n / 8) st [] extract base U U
     rfl J (subset_univ J) (by simp only [U, card_univ, Fintype.card_fin]; omega)).trans
     (pow_le_pow_left₀ (by positivity) ?_ #J)
   have hdiv : 8 * ((n / 8 : ℕ) : ℝ) / n ≤ 1 :=
-    (div_le_one (by exact_mod_cast (by omega : 0 < n))).2 (by exact_mod_cast Nat.mul_div_le n 8)
+    div_le_one_of_le₀ (by exact_mod_cast Nat.mul_div_le n 8) (Nat.cast_nonneg n)
   linarith
 
 end Cslib.BranchingPrograms

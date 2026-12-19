@@ -195,7 +195,7 @@ private theorem card_finWindow {n j₀ k : ℕ} (hjk : j₀ + k ≤ n) :
 length-`k` windows `finWindow n (startOf u) k` indexed by `(v : Fin P.size, u : Fin m)` when
 `P.size * m < 2 ^ k`. -/
 private theorem not_cover_finWindow_of_mul_lt_two_pow {n R k m : ℕ} {Out : Type*}
-    (hn8 : 8 ≤ n) (hnR : 4 * n ≤ R) (P : MultiOutputBranchingProgram (Fin n) (Fin R) Out)
+    (hnR : 4 * n ≤ R) (P : MultiOutputBranchingProgram (Fin n) (Fin R) Out)
     (startOf : Fin m → ℕ) (extOf : Fin m → List Out → Fin n → Fin 4)
     (hlt : P.size * m < 2 ^ k)
     (hcov : ∀ e : Equiv.Perm (Fin n) × (Fin n → Fin 4),
@@ -213,9 +213,7 @@ private theorem not_cover_finWindow_of_mul_lt_two_pow {n R k m : ℕ} {Out : Typ
         ((card_filter_le _ _).trans_eq (by rw [card_univ, Fintype.card_fin]))
     exact hnat.trans_lt hlt
   let Nall : ℕ := Fintype.card (Equiv.Perm (Fin n) × (Fin n → Fin 4))
-  have hNall_pos : (0 : ℝ) < Nall := by
-    simp only [Nall, Fintype.card_prod, Fintype.card_perm, Fintype.card_fun, Fintype.card_fin]
-    exact_mod_cast Nat.mul_pos (Nat.factorial_pos n) (by positivity)
+  have hNall_pos : (0 : ℝ) < Nall := Nat.cast_pos.2 Fintype.card_pos
   have hsum_card :
       (Nall : ℝ) ≤
         ∑ p ∈ idxSet,
@@ -239,7 +237,7 @@ private theorem not_cover_finWindow_of_mul_lt_two_pow {n R k m : ℕ} {Out : Typ
       _ = ∑ p ∈ idxSet, _ / (Nall : ℝ) := sum_div _ _ _
       _ ≤ ∑ _p ∈ idxSet, (1 / 2 : ℝ) ^ k := sum_le_sum fun p hp => by
           simpa only [card_finWindow (mem_filter.1 (mem_product.1 hp).2).2] using
-            card_blockOffset_solved_le hn8 hnR P (p.1, false) (extOf p.2)
+            card_blockOffset_solved_le hnR P (p.1, false) (extOf p.2)
               (finWindow n (startOf p.2) k)
       _ = (#idxSet : ℝ) * (1 / 2 : ℝ) ^ k := by rw [sum_const, nsmul_eq_mul]
   have hlt_one : (#idxSet : ℝ) * (1 / 2 : ℝ) ^ k < 1 := by
@@ -250,7 +248,7 @@ private theorem not_cover_finWindow_of_mul_lt_two_pow {n R k m : ℕ} {Out : Typ
 /-- Combine `n ≤ r * M` with `r = ⌈(T + 1) / (n / 8)⌉` to obtain `n ^ 2 ≤ 32 * T * M`,
 discharging the small-`n` (`n < 8`) and large-`M` (`n ≤ M`) regimes upfront. -/
 private theorem sq_le_of_not_small_phases {n T M : ℕ} (hT_ge : n ≤ T) (hM_pos : 2 ≤ M)
-    (hstep : 8 ≤ n → M < n →
+    (hstep :
       let q := n / 8
       let r := (T + 1) ⌈/⌉ q
       T + 1 ≤ r * q → n ≤ r * M) :
@@ -267,7 +265,7 @@ private theorem sq_le_of_not_small_phases {n T M : ℕ} (hT_ge : n ≤ T) (hM_po
     omega
   have hnq : n * q ≤ (T + q) * M :=
     calc n * q ≤ (r * M) * q :=
-          Nat.mul_le_mul_right q (hstep (by omega) (by omega) (Nat.le_ceilDiv_mul hq_pos))
+          Nat.mul_le_mul_right q (hstep (Nat.le_ceilDiv_mul hq_pos))
       _ = (r * q) * M := by ring
       _ ≤ (T + q) * M := Nat.mul_le_mul_right M hr_le
   calc n ^ 2 = n * n := sq n
@@ -317,14 +315,14 @@ theorem orderedSorting_timeSpace_lower_bound {n R T : ℕ} (hnR : 4 * n ≤ R)
   have hS_pos : 1 ≤ S := Nat.clog_pos one_lt_two (by omega)
   set k := 2 * S
   have hsq : n ^ 2 ≤ 32 * T * k :=
-    sq_le_of_not_small_phases hT_ge (by omega) fun hn8 _ hrq => by
+    sq_le_of_not_small_phases hT_ge (by omega) fun hrq => by
       set q := n / 8
       set r := (T + 1) ⌈/⌉ q
       have hnot_small : ¬ r * (k - 1) < n := by
         intro hrk
         let extOf (j₀ : Fin n) (out : List (Fin R)) (j : Fin n) : Fin 4 :=
           ⟨(out.getD (j.val - j₀.val) ⟨0, by omega⟩).val % 4, Nat.mod_lt _ (by decide)⟩
-        exact not_cover_finWindow_of_mul_lt_two_pow hn8 hnR P Fin.val extOf
+        exact not_cover_finWindow_of_mul_lt_two_pow hnR P Fin.val extOf
           (mul_lt_two_pow_two_clog hP_ge) fun e => by
           set x := blockOffsetInput hnR e
           have hlen_eval : (P.eval x).length = n := by
@@ -453,7 +451,7 @@ theorem bitStream_orderedSorting_timeSpace_lower_bound {n R b T : ℕ}
   set S := Nat.clog 2 P.size + Nat.clog 2 b + 2
   set k := 2 * S
   have hsq : n ^ 2 ≤ 32 * T * (k + 2) :=
-    sq_le_of_not_small_phases hT_ge (by omega) fun hn8 _ hrq => by
+    sq_le_of_not_small_phases hT_ge (by omega) fun hrq => by
       set q := n / 8
       set r := (T + 1) ⌈/⌉ q
       have hnot_small : ¬ r * ((k + 2) * b - 1) < n * b := by
@@ -468,7 +466,7 @@ theorem bitStream_orderedSorting_timeSpace_lower_bound {n R b T : ℕ}
             exact Nat.mul_lt_mul_of_lt_of_le (mul_lt_two_pow_two_clog hP_ge)
               (Nat.le_pow_clog one_lt_two b) (Nat.two_pow_pos _)
           exact hmul2.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-        exact not_cover_finWindow_of_mul_lt_two_pow hn8 hnR P startOf extOf hmul_lt fun e => by
+        exact not_cover_finWindow_of_mul_lt_two_pow hnR P startOf extOf hmul_lt fun e => by
           set x := blockOffsetInput hnR e
           have hlen_eval : (P.eval x).length = n * b := by rw [hsort x, length_encodeSortedList]
           obtain ⟨v, off, hp_gt, hoff_le, hget⟩ := exists_heavy_phase_slice P x q r
