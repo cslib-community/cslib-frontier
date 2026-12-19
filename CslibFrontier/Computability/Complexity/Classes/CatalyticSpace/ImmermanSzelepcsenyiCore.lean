@@ -76,7 +76,7 @@ private theorem kmpsNondetExt_step_of_not_solver {k : ℕ} {State Extra : Type} 
   rw [hst]
   dsimp only [Option.map_some]
   simp only [hnot, Bool.false_eq_true, ↓reduceIte]
-  cases hact : kmpsGenBaseStep M eS D_c ⟨st, inputSymAt w c.inPos, c.catTape c.catPos⟩ <;>
+  cases hact : kmpsGenBaseStep M eS D_c none ⟨st, inputSymAt w c.inPos, c.catTape c.catPos⟩ <;>
     simp [kmpsGenBaseMachine, liftStepAction, hact]
 
 /-- Lift any deterministic `KMPSGenReaches` trace of `kmpsGenBaseMachine` simultaneously into both
@@ -639,6 +639,70 @@ structure ISCtx {k : ℕ} {State : Type} [Fintype State]
         tour := tr2, query := q2, stream := { st36.stream with tBit := tBit' } }
     cfg = extCfg w st51 isInitExtra hin2 cat ∧ st51.Bounded B
 
+/-- Monotonicity of `Exit51` in the `(tBit, ans)` postcondition. -/
+theorem Exit51.mono {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L cTot : ℕ} {p : KMPSParams} {actOff : ℕ}
+    {ctx : ISCtx M eS w cat s' c B L cTot p actOff} {st36 : KMPSState}
+    {P Q : Bool → Bool → Prop} {cfg : CatalyticStepCfg (KMPSState × ISExtra) w}
+    (h : Exit51 ctx st36 P cfg) (hPQ : ∀ tb a, P tb a → Q tb a) :
+    Exit51 ctx st36 Q cfg :=
+  let ⟨in2, cat2, a, tb, tr2, q2, hin2, hc2, hP, hcfg, hB⟩ := h
+  ⟨in2, cat2, a, tb, tr2, q2, hin2, hc2, hPQ tb a hP, hcfg, hB⟩
+
+/-- Bundled alignment and register-bound invariant for a solver state at `mode = m`. -/
+structure ISAligned {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L cTot : ℕ} {p : KMPSParams} {actOff : ℕ}
+    (_ctx : ISCtx M eS w cat s' c B L cTot p actOff) (m : ℕ)
+    (st : KMPSState) (ex : ISExtra) : Prop where
+  /-- Active parameters match `p`. -/
+  hp : st.params = p
+  /-- Active catalytic offset matches `actOff`. -/
+  hoff : st.comp.actOff = actOff
+  /-- Current head mode equals `m`. -/
+  hm : st.head.mode = m
+  /-- Input head is aligned with target input position. -/
+  hi : st.head.inPos = st.head.tgtIn
+  /-- Catalytic head is aligned with target catalytic position. -/
+  hc : st.head.catPos = st.head.tgtCat
+  /-- Catalytic head stays within `cTot`. -/
+  hcp : st.head.catPos ≤ cTot
+  /-- Base `KMPSState` registers are bounded by `B`. -/
+  hB : st.Bounded B
+  /-- Extra `ISExtra` registers are bounded by `B`. -/
+  hEx : ex.Bounded B
+
+/-- Transport `ISAligned` across `KMPSState.atMode`. -/
+theorem ISAligned.atMode {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L cTot m : ℕ} {p : KMPSParams} {actOff : ℕ}
+    {ctx : ISCtx M eS w cat s' c B L cTot p actOff} {st : KMPSState} {ex : ISExtra}
+    (hal : ISAligned ctx m st ex) (m' in' cat' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour)
+    {ex' : ISExtra} (hcp' : cat' ≤ cTot) (hB' : (st.atMode m' in' cat' q' tr').Bounded B)
+    (hEx' : ex'.Bounded B) :
+    ISAligned ctx m' (st.atMode m' in' cat' q' tr') ex' :=
+  ⟨hal.hp, hal.hoff, rfl, rfl, rfl, hcp', hB', hEx'⟩
+
+/-- Transport `ISAligned` across a pure mode update. -/
+theorem ISAligned.withMode {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L cTot m : ℕ} {p : KMPSParams} {actOff : ℕ}
+    {ctx : ISCtx M eS w cat s' c B L cTot p actOff} {st : KMPSState} {ex : ISExtra}
+    (hal : ISAligned ctx m st ex) {m' : ℕ} (hm' : m' ≤ B) {ex' : ISExtra}
+    (hEx' : ex'.Bounded B) :
+    ISAligned ctx m' { st with head := { st.head with mode := m' } } ex' :=
+  ⟨hal.hp, hal.hoff, rfl, hal.hi, hal.hc, hal.hcp, hal.hB.with_head_mode hm', hEx'⟩
+
+/-- Transport `ISAligned` across a pure `ISExtra` update. -/
+theorem ISAligned.withEx {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L cTot m : ℕ} {p : KMPSParams} {actOff : ℕ}
+    {ctx : ISCtx M eS w cat s' c B L cTot p actOff} {st : KMPSState} {ex : ISExtra}
+    (hal : ISAligned ctx m st ex) {ex' : ISExtra} (hEx' : ex'.Bounded B) :
+    ISAligned ctx m st ex' :=
+  ⟨hal.hp, hal.hoff, hal.hm, hal.hi, hal.hc, hal.hcp, hal.hB, hEx'⟩
+
 /-- One solver macro-step equality for `isMach M eS` on an aligned solver configuration. -/
 theorem is_step_eq {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
@@ -759,17 +823,75 @@ theorem exit51_of_step {k : ℕ} {State : Type} [Fintype State]
   exact ⟨is_step_det ctx hsol hstep hB hEx hcat rfl rfl (.done hexit),
     _, hexit, .single false (is_step_eq false hsol (hstep false))⟩
 
+/-- Shared matrix-entry query driver (`mode 18 → 27`) parameterized by `(uVal, vVal) ≤ p.kThr`,
+underlying both `is_querySub` and `is_queryAccept`. -/
+private theorem is_queryEntry {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L m : ℕ} {p : KMPSParams} {actOff : ℕ}
+    (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
+    (uVal vVal : ℕ) (huVal : uVal ≤ p.kThr) (hvVal : vVal ≤ p.kThr)
+    (st : KMPSState) (ex ex18 : ISExtra) (hin : st.head.inPos < w.length + 2)
+    (hal : ISAligned ctx m st ex) (hEx18 : ex18.Bounded B)
+    (hsol : isKMPSExtSolverMode st = true)
+    (hstep : ∀ b, isSolveStep ⟨(st, ex), inputSymAt w ⟨st.head.inPos, hin⟩,
+        catalyticTape cat (st.head.catPos : ℤ)⟩ b =
+      .cont ({ st with
+        head := { st.head with mode := 18 },
+        query := { st.query with u := uVal, v := vVal } }, ex18) .stay false .stay) :
+    let cTot := kmpsGenCatFactor k (Fintype.card State) * (c + 1)
+    ∃ (in27 cat27 : ℕ) (q27 : KMPSQuery) (tr27 : KMPSTour) (hin27 : in27 < w.length + 2),
+      cat27 ≤ cTot ∧
+      q27.val = ptmTreeMatrix M eS w s' c (catSlice cat actOff c) p.kThr
+        ⟨uVal, Nat.lt_succ_of_le huVal⟩ ⟨vVal, Nat.lt_succ_of_le hvVal⟩ ∧
+      let st27 := st.atMode 27 in27 cat27 q27 tr27
+      NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot
+        (· = extCfg w st27 ex18 hin27 cat) (extCfg w st ex hin cat) ∧
+      NondetExists (isMach M eS) w (extCfg w st ex hin cat) (extCfg w st27 ex18 hin27 cat) ∧
+      st27.Bounded B := by
+  intro cTot
+  have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
+  have h64 := ctx.hp.sixtyfour_le_B
+  let st18 : KMPSState :=
+    { st with
+      head := { st.head with mode := 18 },
+      query := { st.query with u := uVal, v := vVal } }
+  rcases hal.hB.query_le with ⟨_, _, hq3, hq4, hq5, hq6⟩
+  have hB18 : st18.Bounded B :=
+    (hal.hB.with_head_mode (by omega)).with_query (huVal.trans hKB) (hvVal.trans hKB)
+      hq3 hq4 hq5 hq6
+  obtain ⟨in27, cat27, q27, tr27, hin27, hcat27, hval27, hrGen, hB27⟩ :=
+    reaches_queryEntry_gen (isKMPSGenLoopMachine_kmpsGenBaseMachine M eS
+      (kmpsGenCatFactor k (Fintype.card State))).toIsKMPSCoreMachine st18 cat ctx.hlenCat
+      (hal.hp.symm ▸ ctx.hp) rfl (by dsimp only [st18]; rw [hal.hp]; exact huVal)
+      (by dsimp only [st18]; rw [hal.hp]; exact hvVal)
+      (by simpa only [st18, hal.hp, hal.hoff] using ctx.hsmall)
+      (by simpa only [st18, hal.hoff] using ctx.hoffB)
+      (by simpa only [st18, hal.hoff] using ctx.hoffC) hB18 hin (hal.hi ▸ hin) hal.hcp
+      (hal.hc ▸ hal.hcp)
+  obtain ⟨hrTo, hrEx⟩ := kmpsNondetExt_ofGen (initEx := isInitExtra) (encEx := eISExtra)
+    (solveStep := isSolveStep) ex18
+    (fun st' hB' => (length_isState_le hB' hEx18).trans ctx.hL) hrGen
+  have hcast : ∀ (K : ℕ) (hK : st.params.kThr = K) (huK : uVal ≤ K) (hvK : vVal ≤ K),
+      ptmTreeMatrix M eS w s' c (catSlice cat st.comp.actOff c) st.params.kThr
+        ⟨uVal, by omega⟩ ⟨vVal, by omega⟩ =
+      ptmTreeMatrix M eS w s' c (catSlice cat actOff c) K
+        ⟨uVal, Nat.lt_succ_of_le huK⟩ ⟨vVal, Nat.lt_succ_of_le hvK⟩ := by
+    rintro _ hK huK hvK
+    cases hK
+    rw [hal.hoff]
+  refine ⟨in27, cat27, q27, tr27, hin27, hcat27,
+    hval27.trans (hcast p.kThr (congrArg KMPSParams.kThr hal.hp) huVal hvVal),
+    is_step_det ctx hsol hstep hal.hB hal.hEx hal.hcp rfl rfl hrTo,
+    (NondetExists.single false (is_step_eq false hsol (hstep false))).trans hrEx, hB27⟩
+
 /-- Shared matrix-entry query subroutine (`mode 18 → 27`) lifting `reaches_queryEntry_gen`
 simultaneously into `NondetReaches` and `NondetExists`. -/
 theorem is_querySub {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
-    {w cat : List Bool} {s' c B L : ℕ} {p : KMPSParams} {actOff : ℕ}
+    {w cat : List Bool} {s' c B L m : ℕ} {p : KMPSParams} {actOff : ℕ}
     (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
     (u v : Fin p.kThr) (st : KMPSState) (ex ex18 : ISExtra)
-    (hin : st.head.inPos < w.length + 2) (hp : st.params = p) (hoff : st.comp.actOff = actOff)
-    (hi : st.head.inPos = st.head.tgtIn) (hc : st.head.catPos = st.head.tgtCat)
-    (hcat : st.head.catPos ≤ kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hB : st.Bounded B) (hEx : ex.Bounded B) (hEx18 : ex18.Bounded B)
+    (hin : st.head.inPos < w.length + 2) (hal : ISAligned ctx m st ex) (hEx18 : ex18.Bounded B)
     (hsol : isKMPSExtSolverMode st = true)
     (hstep : ∀ b, isSolveStep ⟨(st, ex), inputSymAt w ⟨st.head.inPos, hin⟩,
         catalyticTape cat (st.head.catPos : ℤ)⟩ b =
@@ -784,50 +906,17 @@ theorem is_querySub {k : ℕ} {State : Type} [Fintype State]
       NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot
         (· = extCfg w st27 ex18 hin27 cat) (extCfg w st ex hin cat) ∧
       NondetExists (isMach M eS) w (extCfg w st ex hin cat) (extCfg w st27 ex18 hin27 cat) ∧
-      st27.Bounded B := by
-  intro cTot
-  have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
-  let st18 : KMPSState :=
-    { st with
-      head := { st.head with mode := 18 },
-      query := { st.query with u := u.val, v := v.val } }
-  rcases hB.query_le with ⟨_, _, hq3, hq4, hq5, hq6⟩
-  have hB18 : st18.Bounded B :=
-    (hB.with_head_mode (by omega)).with_query (u.isLt.le.trans hKB) (v.isLt.le.trans hKB)
-      hq3 hq4 hq5 hq6
-  obtain ⟨in27, cat27, q27, tr27, hin27, hcat27, hval27, hrGen, hB27⟩ :=
-    reaches_queryEntry_gen (isKMPSGenLoopMachine_kmpsGenBaseMachine M eS
-      (kmpsGenCatFactor k (Fintype.card State))).toIsKMPSCoreMachine st18 cat ctx.hlenCat
-      (hp.symm ▸ ctx.hp) rfl (by dsimp only [st18]; rw [hp]; exact u.isLt.le)
-      (by dsimp only [st18]; rw [hp]; exact v.isLt.le)
-      (by simpa only [st18, hp, hoff] using ctx.hsmall)
-      (by simpa only [st18, hoff] using ctx.hoffB)
-      (by simpa only [st18, hoff] using ctx.hoffC) hB18 hin (hi ▸ hin) hcat (hc ▸ hcat)
-  obtain ⟨hrTo, hrEx⟩ := kmpsNondetExt_ofGen (initEx := isInitExtra) (encEx := eISExtra)
-    (solveStep := isSolveStep) ex18
-    (fun st' hB' => (length_isState_le hB' hEx18).trans ctx.hL) hrGen
-  have hcast : ∀ (K₁ K₂ : ℕ) (hK : K₁ = K₂) (a b : Fin K₂),
-      ptmTreeMatrix M eS w s' c (catSlice cat st.comp.actOff c) K₁
-        ⟨a.val, by omega⟩ ⟨b.val, by omega⟩ =
-      ptmTreeSub M eS w s' c (catSlice cat actOff c) K₂ a b := by
-    rintro _ _ rfl a b; rw [hoff]; rfl
-  refine ⟨in27, cat27, q27, tr27, hin27, hcat27,
-    hval27.trans (hcast st.params.kThr p.kThr (congrArg KMPSParams.kThr hp) u v),
-    is_step_det ctx hsol hstep hB hEx hcat rfl rfl hrTo,
-    (NondetExists.single false (is_step_eq false hsol (hstep false))).trans hrEx, hB27⟩
+      st27.Bounded B :=
+  is_queryEntry ctx u.val v.val u.isLt.le v.isLt.le st ex ex18 hin hal hEx18 hsol hstep
 
 /-- Shared accept-vector query subroutine (`mode 18 → 27`) lifting `reaches_queryEntry_gen`
 simultaneously into `NondetReaches` and `NondetExists`. -/
 theorem is_queryAccept {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
-    {w cat : List Bool} {s' c B L : ℕ} {p : KMPSParams} {actOff : ℕ}
+    {w cat : List Bool} {s' c B L m : ℕ} {p : KMPSParams} {actOff : ℕ}
     (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
     (u : Fin p.kThr) (st : KMPSState) (ex ex18 : ISExtra)
-    (hin : st.head.inPos < w.length + 2) (hp : st.params = p) (hoff : st.comp.actOff = actOff)
-    (hi : st.head.inPos = st.head.tgtIn) (hc : st.head.catPos = st.head.tgtCat)
-    (hcat : st.head.catPos ≤ kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hB : st.Bounded B) (hEx : ex.Bounded B) (hEx18 : ex18.Bounded B)
+    (hin : st.head.inPos < w.length + 2) (hal : ISAligned ctx m st ex) (hEx18 : ex18.Bounded B)
     (hsol : isKMPSExtSolverMode st = true)
     (hstep : ∀ b, isSolveStep ⟨(st, ex), inputSymAt w ⟨st.head.inPos, hin⟩,
         catalyticTape cat (st.head.catPos : ℤ)⟩ b =
@@ -842,39 +931,25 @@ theorem is_queryAccept {k : ℕ} {State : Type} [Fintype State]
       NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot
         (· = extCfg w st27 ex18 hin27 cat) (extCfg w st ex hin cat) ∧
       NondetExists (isMach M eS) w (extCfg w st ex hin cat) (extCfg w st27 ex18 hin27 cat) ∧
-      st27.Bounded B := by
-  intro cTot
-  have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
-  let st18 : KMPSState :=
-    { st with
-      head := { st.head with mode := 18 },
-      query := { st.query with u := u.val, v := p.kThr } }
-  rcases hB.query_le with ⟨_, _, hq3, hq4, hq5, hq6⟩
-  have hB18 : st18.Bounded B :=
-    (hB.with_head_mode (by omega)).with_query (u.isLt.le.trans hKB) hKB hq3 hq4 hq5 hq6
-  obtain ⟨in27, cat27, q27, tr27, hin27, hcat27, hval27, hrGen, hB27⟩ :=
-    reaches_queryEntry_gen (isKMPSGenLoopMachine_kmpsGenBaseMachine M eS
-      (kmpsGenCatFactor k (Fintype.card State))).toIsKMPSCoreMachine st18 cat ctx.hlenCat
-      (hp.symm ▸ ctx.hp) rfl (by dsimp only [st18]; rw [hp]; exact u.isLt.le)
-      (by dsimp only [st18]; rw [hp])
-      (by simpa only [st18, hp, hoff] using ctx.hsmall)
-      (by simpa only [st18, hoff] using ctx.hoffB)
-      (by simpa only [st18, hoff] using ctx.hoffC) hB18 hin (hi ▸ hin) hcat (hc ▸ hcat)
-  obtain ⟨hrTo, hrEx⟩ := kmpsNondetExt_ofGen (initEx := isInitExtra) (encEx := eISExtra)
-    (solveStep := isSolveStep) ex18
-    (fun st' hB' => (length_isState_le hB' hEx18).trans ctx.hL) hrGen
-  have hcast : ∀ (K₁ K₂ : ℕ) (hK : K₁ = K₂) (a : Fin K₂),
-      ptmTreeMatrix M eS w s' c (catSlice cat st.comp.actOff c) K₁
-        ⟨a.val, by omega⟩ ⟨K₂, by omega⟩ =
-      ptmTreeAcceptVec M eS w s' c (catSlice cat actOff c) K₂ a := by
-    rintro _ _ rfl a; rw [hoff]; rfl
-  refine ⟨in27, cat27, q27, tr27, hin27, hcat27,
-    hval27.trans (hcast st.params.kThr p.kThr (congrArg KMPSParams.kThr hp) u),
-    is_step_det ctx hsol hstep hB hEx hcat rfl rfl hrTo,
-    (NondetExists.single false (is_step_eq false hsol (hstep false))).trans hrEx, hB27⟩
+      st27.Bounded B :=
+  is_queryEntry ctx u.val p.kThr u.isLt.le le_rfl st ex ex18 hin hal hEx18 hsol hstep
 
 /-! ### Subroutine A: Bit-by-bit vertex guesser (`mode 29`) -/
+
+/-- Preservation of the 9 outer registers of `ISExtra` across the `mode 28`/`29` walk loop. -/
+private def ISOuterEq (ex1 ex2 : ISExtra) : Prop :=
+  ex1.phase = ex2.phase ∧ ex1.t = ex2.t ∧ ex1.rCur = ex2.rCur ∧ ex1.rNext = ex2.rNext ∧
+  ex1.v = ex2.v ∧ ex1.u = ex2.u ∧ ex1.seen = ex2.seen ∧ ex1.rowSum = ex2.rowSum ∧
+  ex1.found = ex2.found
+
+private theorem ISOuterEq.eq_walk {ex1 ex2 : ISExtra} (ho : ISOuterEq ex1 ex2) :
+    ex1 = { ex2 with
+      wCur := ex1.wCur, wStep := ex1.wStep,
+      guessVal := ex1.guessVal, guessBit := ex1.guessBit, qryTag := ex1.qryTag } := by
+  cases ex1
+  cases ex2
+  rcases ho with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  rfl
 
 /-- Universal soundness and termination of `mode 29`: guessing `dPow` bits either aborts cleanly
 into `Exit51 (tBit = true ∧ ans = false)` or advances to `mode 28` with a verified outgoing edge
@@ -885,16 +960,12 @@ private theorem is_guessVertex_sound {k : ℕ} {State : Type} [Fintype State]
     (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
     (st36 : KMPSState) (cur : Fin p.kThr) (st : KMPSState) (ex : ISExtra)
     (hin : st.head.inPos < w.length + 2) (hsb : SameBase st36 st)
-    (hp : st.params = p) (hoff : st.comp.actOff = actOff)
-    (hm29 : st.head.mode = 29) (hi : st.head.inPos = st.head.tgtIn)
-    (hc : st.head.catPos = st.head.tgtCat)
-    (hcat : st.head.catPos ≤ kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hB : st.Bounded B) (hEx : ex.Bounded B) (hwCur : ex.wCur = cur.val)
+    (hal : ISAligned ctx 29 st ex) (hwCur : ex.wCur = cur.val)
     (hwStep : ex.wStep < p.kThr) (hgb0 : ex.guessBit = 0) (hgv0 : ex.guessVal = 0) :
     let cTot := kmpsGenCatFactor k (Fintype.card State) * (c + 1)
     let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
-    NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot
-      (fun cfg => Exit51 ctx st36 (fun tb a => tb = true ∧ a = false) cfg ∨
+    let Post (cfg : CatalyticStepCfg (KMPSState × ISExtra) w) : Prop :=
+      Exit51 ctx st36 (fun tb a => tb = true ∧ a = false) cfg ∨
         ∃ (nxt : Fin p.kThr) (in2 cat2 : ℕ) (q2 : KMPSQuery) (tr2 : KMPSTour)
           (hin2 : in2 < w.length + 2),
           cat2 ≤ cTot ∧ 0 < C cur nxt ∧
@@ -903,94 +974,80 @@ private theorem is_guessVertex_sound {k : ℕ} {State : Type} [Fintype State]
             { ex with
               wCur := nxt.val, wStep := ex.wStep + 1,
               guessVal := nxt.val, guessBit := p.dPow, qryTag := 0 }
-          cfg = extCfg w st' ex' hin2 cat ∧ st'.Bounded B ∧ ex'.Bounded B)
+          cfg = extCfg w st' ex' hin2 cat ∧ st'.Bounded B ∧ ex'.Bounded B
+    NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot Post
       (extCfg w st ex hin cat) := by
-  intro cTot C
-  have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
-  have h2KB : 2 * p.kThr ≤ B := ctx.hp.two_kThr_le_B
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
+  intro cTot C Post
+  have h2KB := ctx.hp.two_kThr_le_B
+  have hKB : p.kThr ≤ B := (Nat.le_mul_of_pos_left _ (by decide)).trans h2KB
+  have h64 := ctx.hp.sixtyfour_le_B
   have hdB : p.dPow ≤ B := (Nat.lt_two_pow_self (n := p.dPow)).le.trans (ctx.hdPow.trans h2KB)
+  have hsol : isKMPSExtSolverMode st = true := by simp [isKMPSExtSolverMode, hal.hi, hal.hc, hal.hm]
   have hloop : ∀ (rem gb gv : ℕ), gb + rem = p.dPow → gv < 2 ^ gb →
       let exG : ISExtra := { ex with guessVal := gv, guessBit := gb }
-      exG.Bounded B →
-      NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot
-        (fun cfg => Exit51 ctx st36 (fun tb a => tb = true ∧ a = false) cfg ∨
-          ∃ (nxt : Fin p.kThr) (in2 cat2 : ℕ) (q2 : KMPSQuery) (tr2 : KMPSTour)
-            (hin2 : in2 < w.length + 2),
-            cat2 ≤ cTot ∧ 0 < C cur nxt ∧
-            let st' := st.atMode 28 in2 cat2 q2 tr2
-            let ex' : ISExtra :=
-              { ex with
-                wCur := nxt.val, wStep := ex.wStep + 1,
-                guessVal := nxt.val, guessBit := p.dPow, qryTag := 0 }
-            cfg = extCfg w st' ex' hin2 cat ∧ st'.Bounded B ∧ ex'.Bounded B)
+      exG.Bounded B → NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot Post
         (extCfg w st exG hin cat) := by
     intro rem
     induction rem with
     | zero =>
       intro gb gv hgb hgv exG hExG
       have hgbEq : gb = p.dPow := by omega
-      have hsol : isKMPSExtSolverMode st = true := by simp [isKMPSExtSolverMode, hi, hc, hm29]
       by_cases hlt : gv < p.kThr
       · let nxt : Fin p.kThr := ⟨gv, hlt⟩
         let ex18 : ISExtra := { exG with qryTag := 0 }
+        have hEx18 : ex18.Bounded B := { hExG with qryTag := Nat.zero_le _ }
         obtain ⟨in27, cat27, q27, tr27, hin27, hcat27, hval27, hrQ, _, hB27⟩ :=
-          is_querySub ctx cur nxt st exG ex18 hin hp hoff hi hc hcat hB hExG
-            { hExG with qryTag := Nat.zero_le _ } hsol
-            (fun b => by simp [isSolveStep, isSolveStepA, hm29, hp, exG, hgbEq, hlt, hwCur, ex18,
-              nxt])
+          is_querySub ctx cur nxt st exG ex18 hin (hal.withEx hExG) hEx18 hsol (fun b => by
+            simp [isSolveStep, isSolveStepA, hal.hm, hal.hp, exG, hgbEq, hlt, hwCur, ex18, nxt])
+        refine hrQ.bind fun _ hEq => hEq ▸ ?_
         let st27 := st.atMode 27 in27 cat27 q27 tr27
         have hsol27 : isKMPSExtSolverMode st27 = true := by simp [isKMPSExtSolverMode, st27]
-        have hsb27 : SameBase st36 st27 := hsb
-        refine hrQ.bind fun _ hEq => ?_
-        rw [hEq]
         by_cases hpos : 0 < q27.val
-        · let st28 := st.atMode 28 in27 cat27 q27 tr27
-          let ex28 : ISExtra :=
-            { ex with
-              wCur := nxt.val, wStep := ex.wStep + 1,
-              guessVal := nxt.val, guessBit := p.dPow, qryTag := 0 }
-          refine is_step_det ctx (st := st27) (st' := st28) (ex := ex18) (ex' := ex28) hsol27
-            (fun b => by simp [isSolveStep, isSolveStepA, st27, st28, ex18, exG, ex28, hpos, hgbEq,
-              nxt, KMPSState.atMode])
-            hB27 { hExG with qryTag := Nat.zero_le _ } hcat27 rfl rfl (.done (Or.inr
-              ⟨nxt, in27, cat27, q27, tr27, hin27, hcat27, by dsimp only [C]; rwa [← hval27], rfl,
-                hB27.with_head_mode (by omega),
-                { hEx with
-                  wCur := hlt.le.trans hKB, wStep := by dsimp only [ex28]; omega,
-                  guessVal := hlt.le.trans hKB, guessBit := hdB, qryTag := Nat.zero_le _ }⟩))
-        · exact (exit51_of_step ctx (st36 := st36) (st := st27) (ex := ex18) false true hsb27 rfl
-            rfl hcat27 hB27 { hExG with qryTag := Nat.zero_le _ } hsol27 (P := fun tb a =>
-              tb = true ∧ a = false) ⟨rfl, rfl⟩
+        · exact is_step_det ctx (st := st27) (st' := st.atMode 28 in27 cat27 q27 tr27)
+            (ex := ex18) (ex' := { ex with
+              wCur := nxt.val, wStep := ex.wStep + 1, guessVal := nxt.val, guessBit := p.dPow,
+              qryTag := 0 }) hsol27
+            (fun b => by
+              simp [isSolveStep, isSolveStepA, st27, ex18, exG, hpos, hgbEq, nxt, KMPSState.atMode])
+            hB27 hEx18 hcat27 rfl rfl (.done (.inr ⟨nxt, in27, cat27, q27, tr27, hin27, hcat27,
+              by
+                dsimp only [C]
+                rwa [← hval27], rfl, hB27.with_head_mode (by omega),
+              { hal.hEx with
+                wCur := hlt.le.trans hKB,
+                wStep := (Nat.succ_le_of_lt hwStep).trans hKB,
+                guessVal := hlt.le.trans hKB, guessBit := hdB, qryTag := Nat.zero_le _ }⟩))
+        · exact (exit51_of_step ctx (st36 := st36) (st := st27) (ex := ex18) false true hsb rfl rfl
+            hcat27 hB27 hEx18 hsol27 (P := fun tb a => tb = true ∧ a = false) ⟨rfl, rfl⟩
             (fun b => by simp [isSolveStep, isSolveStepA, st27, ex18, hpos])).1.weaken
-            fun _ h => Or.inl h
-      · exact (exit51_of_step ctx (st36 := st36) (st := st) (ex := exG) false true hsb hi hc hcat
-          hB hExG hsol (P := fun tb a => tb = true ∧ a = false) ⟨rfl, rfl⟩
-          (fun b => by simp [isSolveStep, isSolveStepA, hm29, hp, exG, hgbEq, hlt])).1.weaken
-          fun _ h => Or.inl h
+            fun _ => .inl
+      · exact (exit51_of_step ctx (st36 := st36) (st := st) (ex := exG) false true hsb hal.hi
+          hal.hc hal.hcp hal.hB hExG hsol (P := fun tb a => tb = true ∧ a = false) ⟨rfl, rfl⟩
+          (fun b => by simp [isSolveStep, isSolveStepA, hal.hm, hal.hp, exG, hgbEq, hlt])).1.weaken
+          fun _ => .inl
     | succ rem ih =>
       intro gb gv hgb hgv exG hExG
-      have hsol : isKMPSExtSolverMode st = true := by simp [isKMPSExtSolverMode, hi, hc, hm29]
       have hpow : 2 ^ (gb + 1) ≤ B :=
         (Nat.pow_le_pow_right (by decide) (by omega : gb + 1 ≤ p.dPow)).trans
           (ctx.hdPow.trans h2KB)
       have hgvF : 2 * gv < 2 ^ (gb + 1) := by rw [pow_succ]; omega
       have hgvT : 2 * gv + 1 < 2 ^ (gb + 1) := by rw [pow_succ]; omega
-      refine is_step_branch ctx (st := st) (stF := st) (stT := st) (ex := exG)
+      exact is_step_branch ctx (st := st) (stF := st) (stT := st) (ex := exG)
         (exF := { ex with guessVal := 2 * gv, guessBit := gb + 1 })
         (exT := { ex with guessVal := 2 * gv + 1, guessBit := gb + 1 }) hsol
-        (by simp [isSolveStep, isSolveStepA, hm29, hp, exG, show gb < p.dPow by omega])
-        (by simp [isSolveStep, isSolveStepA, hm29, hp, exG, show gb < p.dPow by omega])
-        hB hExG hcat rfl rfl rfl rfl
+        (by simp [isSolveStep, isSolveStepA, hal.hm, hal.hp, exG, show gb < p.dPow by omega])
+        (by simp [isSolveStep, isSolveStepA, hal.hm, hal.hp, exG, show gb < p.dPow by omega])
+        hal.hB hExG hal.hcp rfl rfl rfl rfl
         (ih (gb + 1) (2 * gv) (by omega) hgvF
-          { hEx with guessVal := hgvF.le.trans hpow, guessBit := by dsimp only; omega })
+          { hal.hEx with guessVal := hgvF.le.trans hpow, guessBit := by dsimp only; omega })
         (ih (gb + 1) (2 * gv + 1) (by omega) hgvT
-          { hEx with guessVal := hgvT.le.trans hpow, guessBit := by dsimp only; omega })
+          { hal.hEx with guessVal := hgvT.le.trans hpow, guessBit := by dsimp only; omega })
   have hexEq : ex = { ex with guessVal := 0, guessBit := 0 } := by
-    rcases ex with ⟨_, _, _, _, _, _, _, _, _, gv, gb, _, _, _⟩
-    dsimp only at hgb0 hgv0; subst hgb0 hgv0; rfl
-  rw [hexEq]
-  exact hloop p.dPow 0 0 (Nat.zero_add _) (by decide) (hexEq ▸ hEx)
+    cases ex
+    cases hgb0
+    cases hgv0
+    rfl
+  exact hexEq ▸ hloop p.dPow 0 0 (Nat.zero_add _) (by decide) (hexEq ▸ hal.hEx)
 
 /-- Existential completeness of `mode 29`: given any `nxt : Fin K` with `0 < C cur nxt`, feeding
 the MSB-first `dPow`-bit binary expansion of `nxt.val` reaches `mode 28` with `wCur := nxt` and
@@ -1002,11 +1059,7 @@ private theorem is_guessVertex_complete {k : ℕ} {State : Type} [Fintype State]
     (cur nxt : Fin p.kThr)
     (hedge : 0 < ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr cur nxt)
     (st : KMPSState) (ex : ISExtra) (hin : st.head.inPos < w.length + 2)
-    (hp : st.params = p) (hoff : st.comp.actOff = actOff)
-    (hm29 : st.head.mode = 29) (hi : st.head.inPos = st.head.tgtIn)
-    (hc : st.head.catPos = st.head.tgtCat)
-    (hcat : st.head.catPos ≤ kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hB : st.Bounded B) (hEx : ex.Bounded B) (hwCur : ex.wCur = cur.val)
+    (hal : ISAligned ctx 29 st ex) (hwCur : ex.wCur = cur.val)
     (hwStep : ex.wStep < p.kThr) (hgb0 : ex.guessBit = 0) (hgv0 : ex.guessVal = 0) :
     let cTot := kmpsGenCatFactor k (Fintype.card State) * (c + 1)
     ∃ (in2 cat2 : ℕ) (q2 : KMPSQuery) (tr2 : KMPSTour) (hin2 : in2 < w.length + 2),
@@ -1019,11 +1072,12 @@ private theorem is_guessVertex_complete {k : ℕ} {State : Type} [Fintype State]
       NondetExists (isMach M eS) w (extCfg w st ex hin cat) (extCfg w st' ex' hin2 cat) ∧
       st'.Bounded B ∧ ex'.Bounded B := by
   intro cTot
-  have h2KB : 2 * p.kThr ≤ B := ctx.hp.two_kThr_le_B
-  have hKB : p.kThr ≤ B := (Nat.le_mul_of_pos_left _ (by decide)).trans h2KB
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
+  have h2KB := ctx.hp.two_kThr_le_B
+  have hKB : p.kThr ≤ B := by omega
+  have h64 := ctx.hp.sixtyfour_le_B
   have hdB : p.dPow ≤ B := (Nat.lt_two_pow_self (n := p.dPow)).le.trans (ctx.hdPow.trans h2KB)
-  have hsol : isKMPSExtSolverMode st = true := by simp [isKMPSExtSolverMode, hi, hc, hm29]
+  have hsol : isKMPSExtSolverMode st = true := by
+    simp [isKMPSExtSolverMode, hal.hi, hal.hc, hal.hm]
   have hbits : ∀ (gb : ℕ), gb ≤ p.dPow →
       NondetExists (isMach M eS) w (extCfg w st ex hin cat)
         (extCfg w st { ex with guessVal := nxt.val / 2 ^ (p.dPow - gb), guessBit := gb }
@@ -1039,46 +1093,35 @@ private theorem is_guessVertex_complete {k : ℕ} {State : Type} [Fintype State]
         cases ex
         dsimp only at hgv0 hgb0
         simp [hgv0, hgb0]
-      rw [hEq]
-      exact .refl _
+      exact hEq ▸ .refl _
     | succ gb ih =>
       intro hle
-      have hprev := ih (by omega)
       let bit : Bool := decide ((nxt.val / 2 ^ (p.dPow - (gb + 1))) % 2 = 1)
       have hstepDiv : 2 * (nxt.val / 2 ^ (p.dPow - gb)) + (if bit then 1 else 0) =
           nxt.val / 2 ^ (p.dPow - (gb + 1)) := by
-        have h1 : p.dPow - gb = (p.dPow - (gb + 1)) + 1 := by omega
-        rw [h1, pow_succ, ← Nat.div_div_eq_div_mul]
+        rw [show p.dPow - gb = (p.dPow - (gb + 1)) + 1 by omega, pow_succ,
+          ← Nat.div_div_eq_div_mul]
         dsimp only [bit]
         by_cases hodd : (nxt.val / 2 ^ (p.dPow - (gb + 1))) % 2 = 1 <;> simp [hodd] <;> omega
-      refine hprev.trans (.single bit (is_step_eq bit hsol ?_))
-      simp only [isSolveStep, isSolveStepA, hm29, hp, show gb < p.dPow by omega, ↓reduceIte,
+      refine (ih (by omega)).trans (.single bit (is_step_eq bit hsol ?_))
+      simp only [isSolveStep, isSolveStepA, hal.hm, hal.hp, show gb < p.dPow by omega, ↓reduceIte,
         hstepDiv]
       rfl
   have hEndBits := hbits p.dPow le_rfl
   simp only [Nat.sub_self, pow_zero, Nat.div_one] at hEndBits
   let exG : ISExtra := { ex with guessVal := nxt.val, guessBit := p.dPow }
   let ex18 : ISExtra := { exG with qryTag := 0 }
-  have hExG : exG.Bounded B := { hEx with guessVal := nxt.isLt.le.trans hKB, guessBit := hdB }
+  have hExG : exG.Bounded B := { hal.hEx with guessVal := nxt.isLt.le.trans hKB, guessBit := hdB }
   obtain ⟨in27, cat27, q27, tr27, hin27, hcat27, hval27, _, hrQ, hB27⟩ :=
-    is_querySub ctx cur nxt st exG ex18 hin hp hoff hi hc hcat hB hExG
-      { hExG with qryTag := Nat.zero_le _ } hsol
-      (fun b => by simp [isSolveStep, isSolveStepA, hm29, hp, exG, nxt.isLt, hwCur, ex18])
-  let st27 := st.atMode 27 in27 cat27 q27 tr27
-  let st28 := st.atMode 28 in27 cat27 q27 tr27
-  let ex28 : ISExtra :=
-    { ex with
-      wCur := nxt.val, wStep := ex.wStep + 1,
-      guessVal := nxt.val, guessBit := p.dPow, qryTag := 0 }
-  have hr28 : NondetExists (isMach M eS) w (extCfg w st27 ex18 hin27 cat)
-      (extCfg w st28 ex28 hin27 cat) :=
-    .single false (is_step_eq false (by simp [isKMPSExtSolverMode, st27])
-      (by simp [isSolveStep, isSolveStepA, st27, st28, ex18, exG, ex28, hval27 ▸ hedge,
-        KMPSState.atMode]))
-  exact ⟨in27, cat27, q27, tr27, hin27, hcat27, (hEndBits.trans hrQ).trans hr28,
+    is_querySub ctx cur nxt st exG ex18 hin (hal.withEx hExG) { hExG with qryTag := Nat.zero_le _ }
+      hsol (fun b => by
+        simp [isSolveStep, isSolveStepA, hal.hm, hal.hp, exG, nxt.isLt, hwCur, ex18])
+  exact ⟨in27, cat27, q27, tr27, hin27, hcat27,
+    (hEndBits.trans hrQ).trans (.single false (is_step_eq false (by simp [isKMPSExtSolverMode])
+      (by simp [isSolveStep, isSolveStepA, ex18, exG, hval27 ▸ hedge, KMPSState.atMode]))),
     hB27.with_head_mode (by omega),
-    { hEx with
-      wCur := nxt.isLt.le.trans hKB, wStep := by dsimp only [ex28]; omega,
+    { hal.hEx with
+      wCur := nxt.isLt.le.trans hKB, wStep := by dsimp only; omega,
       guessVal := nxt.isLt.le.trans hKB, guessBit := hdB, qryTag := Nat.zero_le _ }⟩
 
 /-! ### Subroutine B: Unified path verifier (`mode 28` from `wStep = 0` to `wStep = t`) -/
@@ -1092,16 +1135,12 @@ theorem is_path_sound {k : ℕ} {State : Type} [Fintype State]
     (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
     (st36 : KMPSState) (iStart : Fin p.kThr) (t : ℕ) (htK : t ≤ p.kThr)
     (st : KMPSState) (ex : ISExtra) (hin : st.head.inPos < w.length + 2)
-    (hsb : SameBase st36 st) (hp : st.params = p) (hoff : st.comp.actOff = actOff)
-    (hm28 : st.head.mode = 28) (hi : st.head.inPos = st.head.tgtIn)
-    (hc : st.head.catPos = st.head.tgtCat)
-    (hcat : st.head.catPos ≤ kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hB : st.Bounded B) (hEx : ex.Bounded B)
+    (hsb : SameBase st36 st) (hal : ISAligned ctx 28 st ex)
     (htEx : ex.t = t) (hwCur : ex.wCur = iStart.val) (hwStep : ex.wStep = 0) :
     let cTot := kmpsGenCatFactor k (Fintype.card State) * (c + 1)
     let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
-    NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot
-      (fun cfg => Exit51 ctx st36 (fun tb a => tb = true ∧ a = false) cfg ∨
+    let Post (cfg : CatalyticStepCfg (KMPSState × ISExtra) w) : Prop :=
+      Exit51 ctx st36 (fun tb a => tb = true ∧ a = false) cfg ∨
         ∃ (cur : Fin p.kThr) (in2 cat2 : ℕ) (q2 : KMPSQuery) (tr2 : KMPSTour)
           (gv2 gb2 qt2 : ℕ) (hin2 : in2 < w.length + 2),
           cat2 ≤ cTot ∧ cur ∈ reachFinset C iStart t ∧
@@ -1110,81 +1149,59 @@ theorem is_path_sound {k : ℕ} {State : Type} [Fintype State]
             { ex with
               wCur := cur.val, wStep := t,
               guessVal := gv2, guessBit := gb2, qryTag := qt2 }
-          cfg = extCfg w st' ex' hin2 cat ∧ st'.Bounded B ∧ ex'.Bounded B)
+          cfg = extCfg w st' ex' hin2 cat ∧ st'.Bounded B ∧ ex'.Bounded B
+    NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot Post
       (extCfg w st ex hin cat) := by
-  intro cTot C
-  have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
+  intro cTot C Post
+  have hKB : p.kThr ≤ B := (Nat.le_mul_of_pos_left _ (by decide)).trans ctx.hp.two_kThr_le_B
+  have h64 := ctx.hp.sixtyfour_le_B
   have hloop : ∀ (rem ws : ℕ), ws + rem = t →
       ∀ (cur : Fin p.kThr), cur ∈ reachFinset C iStart ws →
-      ∀ (stM : KMPSState) (exM : ISExtra) (hinM : stM.head.inPos < w.length + 2),
-        SameBase st36 stM → stM.params = p → stM.comp.actOff = actOff →
-        stM.head.mode = 28 → stM.head.inPos = stM.head.tgtIn → stM.head.catPos = stM.head.tgtCat →
-        stM.head.catPos ≤ cTot → stM.Bounded B → exM.Bounded B →
-        exM.phase = ex.phase → exM.t = t → exM.rCur = ex.rCur → exM.rNext = ex.rNext →
-        exM.v = ex.v → exM.u = ex.u → exM.seen = ex.seen → exM.rowSum = ex.rowSum →
-        exM.found = ex.found → exM.wCur = cur.val → exM.wStep = ws →
-        NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot
-          (fun cfg => Exit51 ctx st36 (fun tb a => tb = true ∧ a = false) cfg ∨
-            ∃ (cur' : Fin p.kThr) (in2 cat2 : ℕ) (q2 : KMPSQuery) (tr2 : KMPSTour)
-              (gv2 gb2 qt2 : ℕ) (hin2 : in2 < w.length + 2),
-              cat2 ≤ cTot ∧ cur' ∈ reachFinset C iStart t ∧
-              let st' := stM.atMode 28 in2 cat2 q2 tr2
-              let ex' : ISExtra :=
-                { ex with
-                  wCur := cur'.val, wStep := t,
-                  guessVal := gv2, guessBit := gb2, qryTag := qt2 }
-              cfg = extCfg w st' ex' hin2 cat ∧ st'.Bounded B ∧ ex'.Bounded B)
-          (extCfg w stM exM hinM cat) := by
+      ∀ (inM catM : ℕ) (qM : KMPSQuery) (trM : KMPSTour) (exM : ISExtra)
+        (hinM : inM < w.length + 2),
+        catM ≤ cTot → (st.atMode 28 inM catM qM trM).Bounded B → exM.Bounded B →
+        ISOuterEq exM ex → exM.wCur = cur.val → exM.wStep = ws →
+        NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot Post
+          (extCfg w (st.atMode 28 inM catM qM trM) exM hinM cat) := by
     intro rem
     induction rem with
     | zero =>
-      intro ws hws cur hcur stM exM hinM _ _ _ hmM hiM hcM hcatM hBM hExM
-        hph htM hrC hrN hv hu hse hrs hf hwc hwsM
-      have hwsEq : ws = t := by omega
-      have hstEq := stM.with_head_eq_self hmM hiM hcM
+      intro ws hws cur hcur inM catM qM trM exM hinM hcatM hBM hExM hoM hwc hwsM
+      obtain rfl : ws = t := by omega
       have hexEq : exM = { ex with
-          wCur := cur.val, wStep := t, guessVal := exM.guessVal,
+          wCur := cur.val, wStep := ws, guessVal := exM.guessVal,
           guessBit := exM.guessBit, qryTag := exM.qryTag } := by
-        cases exM; cases ex; dsimp only at hph htM hrC hrN hv hu hse hrs hf hwc hwsM htEx
-        subst hph htM hrC hrN hv hu hse hrs hf hwc hwsM hwsEq htEx; rfl
-      refine .done (Or.inr ⟨cur, stM.head.inPos, stM.head.catPos, stM.query, stM.tour,
-        exM.guessVal, exM.guessBit, exM.qryTag, hinM, hcatM, hwsEq ▸ hcur, ?_,
-        hstEq.symm ▸ hBM, hexEq ▸ hExM⟩)
-      rw [← hexEq]
-      exact (extCfg_congr_state hstEq exM hinM hinM cat).symm
+        simpa only [hwc, hwsM] using hoM.eq_walk
+      exact .done (.inr ⟨cur, inM, catM, qM, trM, exM.guessVal, exM.guessBit, exM.qryTag, hinM,
+        hcatM, hcur, hexEq ▸ rfl, hBM, hexEq ▸ hExM⟩)
     | succ rem ih =>
-      intro ws hws cur hcur stM exM hinM hsbM hpM hoffM hmM hiM hcM hcatM hBM hExM
-        hph htM hrC hrN hv hu hse hrs hf hwc hwsM
-      have hsol : isKMPSExtSolverMode stM = true := by simp [isKMPSExtSolverMode, hiM, hcM, hmM]
-      have hlt : ws < t := by omega
+      intro ws hws cur hcur inM catM qM trM exM hinM hcatM hBM hExM hoM hwc hwsM
+      let stM := st.atMode 28 inM catM qM trM
       let st29 := { stM with head := { stM.head with mode := 29 } }
-      let exF : ISExtra := { exM with wStep := ws + 1 }
       let exT : ISExtra := { exM with guessVal := 0, guessBit := 0 }
-      have hcurStay : cur ∈ reachFinset C iStart (ws + 1) :=
-        (mem_reachFinset_succ_iff C iStart ws cur).mpr ⟨cur, hcur, Or.inl rfl⟩
       refine is_step_branch ctx (st := stM) (stF := stM) (stT := st29) (ex := exM)
-        (exF := exF) (exT := exT) hsol
-        (by simp [isSolveStep, isSolveStepA, hmM, htM, hwsM, hlt, exF])
-        (by simp [isSolveStep, isSolveStepA, hmM, htM, hwsM, hlt, st29, exT])
-        hBM hExM hcatM rfl rfl rfl rfl ?_ ?_
-      · exact ih (ws + 1) (by omega) cur hcurStay stM exF hinM hsbM hpM hoffM hmM hiM hcM hcatM
-          hBM { hExM with wStep := by dsimp only [exF]; omega } hph htM hrC hrN hv hu hse hrs hf
-          hwc rfl
-      · refine (is_guessVertex_sound ctx st36 cur st29 exT hinM hsbM hpM hoffM rfl hiM hcM hcatM
-          (hBM.with_head_mode (by omega))
-          { hExM with guessVal := Nat.zero_le _, guessBit := Nat.zero_le _ } hwc
-          (by dsimp only [exT]; omega) rfl rfl).bind fun cfg hres => ?_
-        rcases hres with hAb | ⟨nxt, in2, cat2, q2, tr2, hin2, hcat2, hedge, hcfg, hB2, hEx2⟩
-        · exact .done (Or.inl hAb)
-        · rw [hcfg]
-          have hnxt : nxt ∈ reachFinset C iStart (ws + 1) :=
-            (mem_reachFinset_succ_iff C iStart ws nxt).mpr ⟨cur, hcur, Or.inr hedge⟩
-          exact ih (ws + 1) (by omega) nxt hnxt (st29.atMode 28 in2 cat2 q2 tr2) _ hin2 hsbM hpM
-            hoffM rfl rfl rfl hcat2 hB2 hEx2 hph htM hrC hrN hv hu hse hrs hf rfl
-            (by simp [exT, hwsM])
-  exact hloop t 0 (Nat.zero_add t) iStart (by simp) st ex hin hsb hp hoff hm28 hi hc hcat hB hEx
-    rfl htEx rfl rfl rfl rfl rfl rfl rfl hwCur hwStep
+        (exF := { exM with wStep := ws + 1 }) (exT := exT) (by simp [isKMPSExtSolverMode, stM])
+        (by simp [isSolveStep, isSolveStepA, stM, hoM.2.1, htEx, hwsM, show ws < t by omega])
+        (by simp [isSolveStep, isSolveStepA, stM, hoM.2.1, htEx, hwsM, show ws < t by omega,
+          st29, exT])
+        hBM hExM hcatM rfl rfl rfl rfl
+        (ih (ws + 1) (by omega) cur ((mem_reachFinset_succ_iff C iStart ws cur).mpr
+            ⟨cur, hcur, .inl rfl⟩) inM catM qM trM _ hinM hcatM hBM
+          { hExM with wStep := show ws + 1 ≤ B by omega } hoM hwc rfl)
+        ((is_guessVertex_sound ctx st36 cur st29 exT hinM hsb
+          ((hal.atMode 28 inM catM qM trM hcatM hBM hExM).withMode (by omega)
+            { hExM with guessVal := Nat.zero_le _, guessBit := Nat.zero_le _ })
+          hwc (by dsimp only [exT]; omega) rfl rfl).bind fun cfg hres => ?_)
+      rcases hres with hAb | ⟨nxt, in2, cat2, q2, tr2, hin2, hcat2, hedge, rfl, hB2, hEx2⟩
+      · exact .done (.inl hAb)
+      · exact ih (ws + 1) (by omega) nxt
+          ((mem_reachFinset_succ_iff C iStart ws nxt).mpr ⟨cur, hcur, .inr hedge⟩)
+          in2 cat2 q2 tr2 _ hin2 hcat2 hB2 hEx2 hoM rfl (by simp [exT, hwsM])
+  have hstEq := st.with_head_eq_self hal.hm hal.hi hal.hc
+  rw [← extCfg_congr_state hstEq ex hin hin cat]
+  exact hloop t 0 (Nat.zero_add t) iStart (by simp) st.head.inPos st.head.catPos st.query st.tour
+    ex hin hal.hcp (hstEq.symm ▸ hal.hB) hal.hEx
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ hwCur hwStep
 
 /-- Existential completeness of the `mode 28` path-guessing loop: given
 `target ∈ reachFinset C iStart t`, there is a bit sequence reaching aligned `mode 28` with
@@ -1196,29 +1213,10 @@ theorem is_path_complete {k : ℕ} {State : Type} [Fintype State]
     (iStart target : Fin p.kThr) (t : ℕ) (htK : t ≤ p.kThr)
     (htgt : target ∈ reachFinset (ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr) iStart t)
     (st : KMPSState) (ex : ISExtra) (hin : st.head.inPos < w.length + 2)
-    (hp : st.params = p) (hoff : st.comp.actOff = actOff)
-    (hm28 : st.head.mode = 28) (hi : st.head.inPos = st.head.tgtIn)
-    (hc : st.head.catPos = st.head.tgtCat)
-    (hcat : st.head.catPos ≤ kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hB : st.Bounded B) (hEx : ex.Bounded B)
+    (hal : ISAligned ctx 28 st ex)
     (htEx : ex.t = t) (hwCur : ex.wCur = iStart.val) (hwStep : ex.wStep = 0) :
     let cTot := kmpsGenCatFactor k (Fintype.card State) * (c + 1)
-    ∃ (in2 cat2 : ℕ) (q2 : KMPSQuery) (tr2 : KMPSTour) (gv2 gb2 qt2 : ℕ)
-      (hin2 : in2 < w.length + 2),
-      cat2 ≤ cTot ∧
-      let st' := st.atMode 28 in2 cat2 q2 tr2
-      let ex' : ISExtra :=
-        { ex with
-          wCur := target.val, wStep := t,
-          guessVal := gv2, guessBit := gb2, qryTag := qt2 }
-      NondetExists (isMach M eS) w (extCfg w st ex hin cat) (extCfg w st' ex' hin2 cat) ∧
-      st'.Bounded B ∧ ex'.Bounded B := by
-  intro cTot
-  let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
-  have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
-  obtain ⟨r, hr_le, hpos⟩ := (mem_reachFinset_iff C iStart t target).mp htgt
-  have hwalk : ∀ (m : ℕ) (hm : m ≤ t) (v : Fin p.kThr), 0 < (C ^ m) iStart v →
+    let Res (v : Fin p.kThr) (m : ℕ) : Prop :=
       ∃ (in2 cat2 : ℕ) (q2 : KMPSQuery) (tr2 : KMPSTour) (gv2 gb2 qt2 : ℕ)
         (hin2 : in2 < w.length + 2),
         cat2 ≤ cTot ∧
@@ -1228,74 +1226,55 @@ theorem is_path_complete {k : ℕ} {State : Type} [Fintype State]
             wCur := v.val, wStep := m,
             guessVal := gv2, guessBit := gb2, qryTag := qt2 }
         NondetExists (isMach M eS) w (extCfg w st ex hin cat) (extCfg w st' ex' hin2 cat) ∧
-        st'.Bounded B ∧ ex'.Bounded B := by
+        st'.Bounded B ∧ ex'.Bounded B
+    Res target t := by
+  intro cTot Res
+  let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
+  have hKB : p.kThr ≤ B := (Nat.le_mul_of_pos_left _ (by decide)).trans ctx.hp.two_kThr_le_B
+  have h64 := ctx.hp.sixtyfour_le_B
+  have hwalk : ∀ (m : ℕ), m ≤ t → ∀ (v : Fin p.kThr), v ∈ reachFinset C iStart m → Res v m := by
     intro m
     induction m with
     | zero =>
       intro _ v hv
-      have hveq : iStart = v := (matPow_pos_zero C iStart v).mp hv
-      subst hveq
-      have hstEq := st.with_head_eq_self hm28 hi hc
+      obtain rfl : v = iStart := by simpa [reachFinset_zero] using hv
+      have hstEq := st.with_head_eq_self hal.hm hal.hi hal.hc
       have hexEq : { ex with
-          wCur := iStart.val, wStep := 0, guessVal := ex.guessVal,
+          wCur := v.val, wStep := 0, guessVal := ex.guessVal,
           guessBit := ex.guessBit, qryTag := ex.qryTag } = ex := by
-        cases ex; dsimp only at hwCur hwStep; subst hwCur hwStep; rfl
+        cases ex
+        cases hwCur
+        cases hwStep
+        rfl
       refine ⟨st.head.inPos, st.head.catPos, st.query, st.tour, ex.guessVal, ex.guessBit,
-        ex.qryTag, hin, hcat, ?_, hstEq.symm ▸ hB, hexEq.symm ▸ hEx⟩
-      rw [hexEq, extCfg_congr_state hstEq ex hin hin cat]; exact .refl _
+        ex.qryTag, hin, hal.hcp, ?_, hstEq.symm ▸ hal.hB, hexEq.symm ▸ hal.hEx⟩
+      rw [hexEq, extCfg_congr_state hstEq ex hin hin cat]
+      exact .refl _
     | succ m ih =>
       intro hm v hv
-      obtain ⟨u, hu, hedge⟩ := (matPow_pos_succ C m iStart v).mp hv
+      obtain ⟨u, hu, hstep⟩ := (mem_reachFinset_succ_iff C iStart m v).mp hv
       obtain ⟨in1, cat1, q1, tr1, gv1, gb1, qt1, hin1, hcat1, hr1, hB1, hEx1⟩ :=
         ih (by omega) u hu
       let st1 := st.atMode 28 in1 cat1 q1 tr1
       let ex1 : ISExtra :=
-        { ex with
-          wCur := u.val, wStep := m,
-          guessVal := gv1, guessBit := gb1, qryTag := qt1 }
-      let st29 := { st1 with head := { st1.head with mode := 29 } }
-      let ex29 : ISExtra := { ex1 with guessVal := 0, guessBit := 0 }
-      have hrMove : NondetExists (isMach M eS) w (extCfg w st1 ex1 hin1 cat)
-          (extCfg w st29 ex29 hin1 cat) :=
-        .single true (is_step_eq true (by simp [isKMPSExtSolverMode, st1])
-          (by simp [isSolveStep, isSolveStepA, st1, ex1, htEx, show m < t by omega, st29, ex29]))
-      obtain ⟨in2, cat2, q2, tr2, hin2, hcat2, hrG, hB2, hEx2⟩ :=
-        is_guessVertex_complete ctx u v hedge st29 ex29 hin1 hp hoff rfl rfl rfl hcat1
-          (hB1.with_head_mode (by omega))
-          { hEx1 with guessVal := Nat.zero_le _, guessBit := Nat.zero_le _ }
-          rfl (by dsimp only [ex29, ex1]; omega) rfl rfl
-      exact ⟨in2, cat2, q2, tr2, v.val, p.dPow, 0, hin2, hcat2,
-        (hr1.trans hrMove).trans hrG, hB2, hEx2⟩
-  obtain ⟨in1, cat1, q1, tr1, gv1, gb1, qt1, hin1, hcat1, hr1, hB1, hEx1⟩ :=
-    hwalk r hr_le target hpos
-  have hpad : ∀ (pad : ℕ) (hpad : r + pad ≤ t),
-      let st1 := st.atMode 28 in1 cat1 q1 tr1
-      let ex1 : ISExtra :=
-        { ex with
-          wCur := target.val, wStep := r + pad,
-          guessVal := gv1, guessBit := gb1, qryTag := qt1 }
-      NondetExists (isMach M eS) w (extCfg w st ex hin cat) (extCfg w st1 ex1 hin1 cat) ∧
-      ex1.Bounded B := by
-    intro pad
-    induction pad with
-    | zero => intro _; exact ⟨hr1, hEx1⟩
-    | succ pad ih =>
-      intro hp'
-      obtain ⟨hrP, hExP⟩ := ih (by omega)
-      let st1 := st.atMode 28 in1 cat1 q1 tr1
-      let exP : ISExtra :=
-        { ex with
-          wCur := target.val, wStep := r + pad,
-          guessVal := gv1, guessBit := gb1, qryTag := qt1 }
-      have hstP : NondetExists (isMach M eS) w (extCfg w st1 exP hin1 cat)
-          (extCfg w st1 { exP with wStep := r + (pad + 1) } hin1 cat) :=
-        .single false (is_step_eq false (by simp [isKMPSExtSolverMode, st1])
-          (by simp [isSolveStep, isSolveStepA, st1, exP, htEx, show r + pad < t by omega,
-            Nat.add_assoc]))
-      exact ⟨hrP.trans hstP, { hExP with wStep := by dsimp only; omega }⟩
-  obtain ⟨hrF, hExF⟩ := hpad (t - r) (by omega)
-  rw [show r + (t - r) = t by omega] at hrF hExF
-  exact ⟨in1, cat1, q1, tr1, gv1, gb1, qt1, hin1, hcat1, hrF, hB1, hExF⟩
+        { ex with wCur := u.val, wStep := m, guessVal := gv1, guessBit := gb1, qryTag := qt1 }
+      rcases hstep with rfl | hedge
+      · exact ⟨in1, cat1, q1, tr1, gv1, gb1, qt1, hin1, hcat1,
+          hr1.trans (.single false (is_step_eq false (by simp [isKMPSExtSolverMode])
+            (by simp [isSolveStep, isSolveStepA, htEx, show m < t by omega]))),
+          hB1, { hEx1 with wStep := by dsimp only; omega }⟩
+      · let st29 := { st1 with head := { st1.head with mode := 29 } }
+        let ex29 : ISExtra := { ex1 with guessVal := 0, guessBit := 0 }
+        obtain ⟨in2, cat2, q2, tr2, hin2, hcat2, hrG, hB2, hEx2⟩ :=
+          is_guessVertex_complete ctx u v hedge st29 ex29 hin1
+            ((hal.atMode 28 in1 cat1 q1 tr1 hcat1 hB1 hEx1).withMode (by omega)
+              { hEx1 with guessVal := Nat.zero_le _, guessBit := Nat.zero_le _ })
+            rfl (by dsimp only [ex29, ex1]; omega) rfl rfl
+        exact ⟨in2, cat2, q2, tr2, v.val, p.dPow, 0, hin2, hcat2,
+          (hr1.trans (.single true (is_step_eq true (by simp [isKMPSExtSolverMode])
+            (by simp [isSolveStep, isSolveStepA, st1, ex1, htEx, show m < t by omega,
+              st29, ex29])))).trans hrG, hB2, hEx2⟩
+  exact hwalk t le_rfl target htgt
 
 /-! ### Subroutine C: Unified deterministic row-sum loop (`mode 31`) -/
 
@@ -1306,12 +1285,7 @@ theorem is_rowSum {k : ℕ} {State : Type} [Fintype State]
     {w cat : List Bool} {s' c B L : ℕ} {p : KMPSParams} {actOff : ℕ}
     (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
     (u : Fin p.kThr) (st : KMPSState) (ex : ISExtra) (hin : st.head.inPos < w.length + 2)
-    (hp : st.params = p) (hoff : st.comp.actOff = actOff)
-    (hm31 : st.head.mode = 31) (hi : st.head.inPos = st.head.tgtIn)
-    (hc : st.head.catPos = st.head.tgtCat)
-    (hcat : st.head.catPos ≤ kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hB : st.Bounded B) (hEx : ex.Bounded B)
-    (hu : ex.u = u.val) (hv0 : ex.v = 0) (hrs0 : ex.rowSum = 0) :
+    (hal : ISAligned ctx 31 st ex) (hu : ex.u = u.val) (hv0 : ex.v = 0) (hrs0 : ex.rowSum = 0) :
     let cTot := kmpsGenCatFactor k (Fintype.card State) * (c + 1)
     let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
     ∃ (in2 cat2 : ℕ) (q2 : KMPSQuery) (tr2 : KMPSTour) (hin2 : in2 < w.length + 2),
@@ -1325,7 +1299,7 @@ theorem is_rowSum {k : ℕ} {State : Type} [Fintype State]
       st'.Bounded B ∧ ex'.Bounded B := by
   intro cTot C
   have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
+  have h64 := ctx.hp.sixtyfour_le_B
   have hrowLe2 : ∑ v : Fin p.kThr, C u v ≤ 2 :=
     ptmTreeSub_rowSum_le_two M eS w s' c (catSlice cat actOff c) p.kThr u
   have hiter : ∀ (j : ℕ), j ≤ p.kThr →
@@ -1345,16 +1319,20 @@ theorem is_rowSum {k : ℕ} {State : Type} [Fintype State]
     induction j with
     | zero =>
       intro _
-      have hstEq := st.with_head_eq_self hm31 hi hc
+      have hstEq := st.with_head_eq_self hal.hm hal.hi hal.hc
       have hexEq : { ex with
           v := 0, rowSum := ∑ v : Fin p.kThr, if v.val < 0 then C u v else 0,
           qryTag := ex.qryTag } = ex := by
-        cases ex; dsimp only at hv0 hrs0; subst hv0 hrs0
+        cases ex
+        dsimp only at hv0 hrs0
+        subst hv0 hrs0
         simp only [Nat.not_lt_zero, ↓reduceIte, Finset.sum_const_zero]
-      refine ⟨st.head.inPos, st.head.catPos, st.query, st.tour, ex.qryTag, hin, hcat,
-        fun h => absurd h (Nat.not_lt_zero _), ?_, ?_, hstEq.symm ▸ hB, hexEq.symm ▸ hEx⟩
-      · rw [hexEq, extCfg_congr_state hstEq ex hin hin cat]; exact .done rfl
-      · rw [hexEq, extCfg_congr_state hstEq ex hin hin cat]; exact .refl _
+      refine ⟨st.head.inPos, st.head.catPos, st.query, st.tour, ex.qryTag, hin, hal.hcp,
+        fun h => absurd h (Nat.not_lt_zero _), ?_, ?_, hstEq.symm ▸ hal.hB, hexEq.symm ▸ hal.hEx⟩
+      · rw [hexEq, extCfg_congr_state hstEq ex hin hin cat]
+        exact .done rfl
+      · rw [hexEq, extCfg_congr_state hstEq ex hin hin cat]
+        exact .refl _
     | succ j ih =>
       intro hj
       obtain ⟨in1, cat1, q1, tr1, qt1, hin1, hcat1, _, hrTo1, hrEx1, hB1, hEx1⟩ := ih (by omega)
@@ -1367,15 +1345,17 @@ theorem is_rowSum {k : ℕ} {State : Type} [Fintype State]
       let ex18 : ISExtra := { ex1 with qryTag := 1 }
       have hEx18 : ex18.Bounded B := { hEx1 with qryTag := by dsimp only [ex18]; omega }
       obtain ⟨in27, cat27, q27, tr27, hin27, hcat27, hval27, hrQTo, hrQEx, hB27⟩ :=
-        is_querySub ctx u ⟨j, by omega⟩ st1 ex1 ex18 hin1 hp hoff rfl rfl hcat1
-          hB1 hEx1 hEx18 (by simp [isKMPSExtSolverMode, st1])
-          (fun b => by simp [isSolveStep, isSolveStepB, st1, ex1, ex18, hp,
+        is_querySub ctx u ⟨j, by omega⟩ st1 ex1 ex18 hin1
+          (hal.atMode 31 in1 cat1 q1 tr1 hcat1 hB1 hEx1) hEx18
+          (by simp [isKMPSExtSolverMode, st1])
+          (fun b => by simp [isSolveStep, isSolveStepB, st1, ex1, ex18, hal.hp,
             show j < p.kThr by omega, hu])
       let st27 := st1.atMode 27 in27 cat27 q27 tr27
       let st31' := st.atMode 31 in27 cat27 q27 tr27
       have hsum : (∑ v : Fin p.kThr, if v.val < j then C u v else 0) + q27.val =
           ∑ v : Fin p.kThr, if v.val < j + 1 then C u v else 0 := by
-        rw [hval27]; exact sum_fin_ite_lt_succ (fun v => C u v) (by omega)
+        rw [hval27]
+        exact sum_fin_ite_lt_succ (fun v => C u v) (by omega)
       let ex2 : ISExtra :=
         { ex with
           v := j + 1,
@@ -1414,10 +1394,7 @@ theorem is_escape_branch {k : ℕ} {State : Type} [Fintype State]
     {w cat : List Bool} {s' c B L : ℕ} {p : KMPSParams} {actOff : ℕ}
     (ctx : ISCtx M eS w cat s' c B L (kmpsGenCatFactor k (Fintype.card State) * (c + 1)) p actOff)
     (iStart : Fin p.kThr) (st36 : KMPSState) (hin36 : st36.head.inPos < w.length + 2)
-    (hp : st36.params = p) (hoff : st36.comp.actOff = actOff)
-    (hi : st36.head.inPos = st36.head.tgtIn) (hc : st36.head.catPos = st36.head.tgtCat)
-    (hcat : st36.head.catPos ≤ kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hB : st36.Bounded B) :
+    (hal36 : ISAligned ctx 36 st36 isInitExtra) :
     let cTot := kmpsGenCatFactor k (Fintype.card State) * (c + 1)
     let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
     let st28 := { st36 with head := { st36.head with mode := 28 } }
@@ -1431,81 +1408,65 @@ theorem is_escape_branch {k : ℕ} {State : Type} [Fintype State]
       ∃ c51, Exit51 ctx st36 (fun tb a => tb = false ∧ a = false) c51 ∧
         NondetExists (isMach M eS) w (extCfg w st28 ex0 hin36 cat) c51) := by
   intro cTot C st28 ex0
-  have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
-  have hB28 : st28.Bounded B := hB.with_head_mode (by omega)
-  have hEx0 : ex0.Bounded B :=
-    { isInitExtra_bounded B with t := hKB, wCur := iStart.isLt.le.trans hKB }
+  have hKB : p.kThr ≤ B := (Nat.le_mul_of_pos_left _ (by decide)).trans ctx.hp.two_kThr_le_B
+  have h64 := ctx.hp.sixtyfour_le_B
+  have hal28 : ISAligned ctx 28 st28 ex0 :=
+    hal36.withMode (by omega)
+      { isInitExtra_bounded B with t := hKB, wCur := iStart.isLt.le.trans hKB }
   have hsb36 : SameBase st36 st28 := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  constructor
-  · refine (is_path_sound ctx st36 iStart p.kThr le_rfl st28 ex0 hin36 hsb36 hp hoff rfl hi hc
-      hcat hB28 hEx0 rfl rfl rfl).bind fun cfg hres => ?_
-    rcases hres with hAb | ⟨u, in1, cat1, q1, tr1, gv1, gb1, qt1, hin1, hcat1, huR, hcfg, hB1, hEx1⟩
-    · exact .done (let ⟨in2, cat2, a, tb, tr2, q2, hin2, hc2, ⟨htb, ha⟩, h1, h2⟩ := hAb
-        ⟨in2, cat2, a, tb, tr2, q2, hin2, hc2, ⟨ha, fun h => by rw [htb] at h; cases h⟩, h1, h2⟩)
-    · rw [hcfg]
+  have hRowExit (u : Fin p.kThr) (in1 cat1 gv1 gb1 qt1 : ℕ) (q1 : KMPSQuery) (tr1 : KMPSTour)
+      (hin1 : in1 < w.length + 2) (hcat1 : cat1 ≤ cTot)
+      (hB1 : (st28.atMode 28 in1 cat1 q1 tr1).Bounded B)
+      (hEx1 : ({ ex0 with
+        wCur := u.val, wStep := p.kThr,
+        guessVal := gv1, guessBit := gb1, qryTag := qt1 } : ISExtra).Bounded B) :
       let st1 := st28.atMode 28 in1 cat1 q1 tr1
       let ex1 : ISExtra :=
-        { ex0 with
-          wCur := u.val, wStep := p.kThr,
-          guessVal := gv1, guessBit := gb1, qryTag := qt1 }
-      let st31 := { st1 with head := { st1.head with mode := 31 } }
-      let ex31 : ISExtra := { ex1 with u := u.val, v := 0, rowSum := 0 }
-      obtain ⟨in2, cat2, q2, tr2, hin2, hcat2, hrSum, _, hB2, hEx2⟩ :=
-        is_rowSum ctx u st31 ex31 hin1 hp hoff rfl rfl rfl hcat1 (hB1.with_head_mode (by omega))
-          { hEx1 with u := u.isLt.le.trans hKB, v := Nat.zero_le _, rowSum := Nat.zero_le _ }
-          rfl rfl rfl
-      refine is_step_det ctx (st := st1) (st' := st31) (ex := ex1) (ex' := ex31)
-        (by simp [isKMPSExtSolverMode, st1])
-        (fun b => by simp [isSolveStep, isSolveStepA, st1, st31, ex1, ex31, ex0]) hB1 hEx1 hcat1
-        rfl rfl (hrSum.bind fun _ hEq => ?_)
-      rw [hEq]
-      let st2 := st31.atMode 31 in2 cat2 q2 tr2
-      have hsb2 : SameBase st36 st2 := hsb36
-      let ex2 : ISExtra := { ex31 with v := p.kThr, rowSum := ∑ v : Fin p.kThr, C u v, qryTag := 1 }
-      by_cases hlt2 : ∑ v : Fin p.kThr, C u v < 2
-      · exact (exit51_of_step ctx (st36 := st36) (st := st2) (ex := ex2) false false hsb2 rfl rfl
-          hcat2 hB2 hEx2 (by simp [isKMPSExtSolverMode, st2])
-          (P := fun tb a => a = false ∧ (tb = false → ∃ u ∈ reachFinset C iStart p.kThr,
-            ∑ v : Fin p.kThr, C u v < 2)) ⟨rfl, fun _ => ⟨u, huR, hlt2⟩⟩
-          (fun b => by
-            simp [isSolveStep, isSolveStepB, st2, st31, st1, st28, ex2, ex31, ex1, ex0,
-              hp, hlt2])).1
-      · exact (exit51_of_step ctx (st36 := st36) (st := st2) (ex := ex2) false true hsb2 rfl rfl
-          hcat2 hB2 hEx2 (by simp [isKMPSExtSolverMode, st2])
-          (P := fun tb a => a = false ∧ (tb = false → ∃ u ∈ reachFinset C iStart p.kThr,
-            ∑ v : Fin p.kThr, C u v < 2)) ⟨rfl, fun h => by cases h⟩
-          (fun b => by
-            simp [isSolveStep, isSolveStepB, st2, st31, st1, st28, ex2, ex31, ex1, ex0,
-              hp, hlt2])).1
-  · rintro ⟨u, huR, hlt2⟩
-    obtain ⟨in1, cat1, q1, tr1, gv1, gb1, qt1, hin1, hcat1, hrP, hB1, hEx1⟩ :=
-      is_path_complete ctx iStart u p.kThr le_rfl huR st28 ex0 hin36 hp hoff rfl hi hc hcat
-        hB28 hEx0 rfl rfl rfl
-    let st1 := st28.atMode 28 in1 cat1 q1 tr1
-    let ex1 : ISExtra :=
-      { ex0 with
-        wCur := u.val, wStep := p.kThr,
-        guessVal := gv1, guessBit := gb1, qryTag := qt1 }
+        { ex0 with wCur := u.val, wStep := p.kThr, guessVal := gv1, guessBit := gb1, qryTag := qt1 }
+      let tb : Bool := !decide (∑ v : Fin p.kThr, C u v < 2)
+      NondetReaches (encProd eKMPSState eISExtra) (isMach M eS) w L cTot
+        (Exit51 ctx st36 fun tb' a => tb' = tb ∧ a = false) (extCfg w st1 ex1 hin1 cat) ∧
+      ∃ c51, Exit51 ctx st36 (fun tb' a => tb' = tb ∧ a = false) c51 ∧
+        NondetExists (isMach M eS) w (extCfg w st1 ex1 hin1 cat) c51 := by
+    intro st1 ex1 tb
     let st31 := { st1 with head := { st1.head with mode := 31 } }
     let ex31 : ISExtra := { ex1 with u := u.val, v := 0, rowSum := 0 }
-    have hrTo31 : NondetExists (isMach M eS) w (extCfg w st1 ex1 hin1 cat)
-        (extCfg w st31 ex31 hin1 cat) :=
-      .single false (is_step_eq false (by simp [isKMPSExtSolverMode, st1])
-        (by simp [isSolveStep, isSolveStepA, st1, st31, ex1, ex31, ex0]))
-    obtain ⟨in2, cat2, q2, tr2, hin2, hcat2, _, hrSum, hB2, hEx2⟩ :=
-      is_rowSum ctx u st31 ex31 hin1 hp hoff rfl rfl rfl hcat1 (hB1.with_head_mode (by omega))
-        { hEx1 with u := u.isLt.le.trans hKB, v := Nat.zero_le _, rowSum := Nat.zero_le _ }
+    have hstep1 : ∀ b, isSolveStep ⟨(st1, ex1), inputSymAt w ⟨in1, hin1⟩,
+        catalyticTape cat (cat1 : ℤ)⟩ b = .cont (st31, ex31) .stay false .stay := fun b => by
+      simp [isSolveStep, isSolveStepA, st1, st31, ex1, ex31, ex0]
+    have hsol1 : isKMPSExtSolverMode st1 = true := by simp [isKMPSExtSolverMode, st1]
+    obtain ⟨in2, cat2, q2, tr2, hin2, hcat2, hrSumTo, hrSumEx, hB2, hEx2⟩ :=
+      is_rowSum ctx u st31 ex31 hin1
+        ((hal28.atMode 28 in1 cat1 q1 tr1 hcat1 hB1 hEx1).withMode (by omega)
+          { hEx1 with u := u.isLt.le.trans hKB, v := Nat.zero_le _, rowSum := Nat.zero_le _ })
         rfl rfl rfl
     let st2 := st31.atMode 31 in2 cat2 q2 tr2
-    have hsb2 : SameBase st36 st2 := hsb36
     let ex2 : ISExtra := { ex31 with v := p.kThr, rowSum := ∑ v : Fin p.kThr, C u v, qryTag := 1 }
-    obtain ⟨c51, h51, hr51⟩ := (exit51_of_step ctx (st36 := st36) (st := st2) (ex := ex2) false
-      false hsb2 rfl rfl hcat2 hB2 hEx2 (by simp [isKMPSExtSolverMode, st2])
-      (P := fun tb a => tb = false ∧ a = false) ⟨rfl, rfl⟩
+    obtain ⟨h51To, c51, h51, hr51⟩ := exit51_of_step ctx (st36 := st36) (st := st2) (ex := ex2)
+      false tb hsb36 rfl rfl hcat2 hB2 hEx2 (by simp [isKMPSExtSolverMode, st2])
+      (P := fun tb' a => tb' = tb ∧ a = false) ⟨rfl, rfl⟩
       (fun b => by
-        simp [isSolveStep, isSolveStepB, st2, st31, st1, st28, ex2, ex31, ex1, ex0, hp, hlt2])).2
-    exact ⟨c51, h51, ((hrP.trans hrTo31).trans hrSum).trans hr51⟩
+        by_cases hlt2 : ∑ v : Fin p.kThr, C u v < 2 <;>
+          simp [isSolveStep, isSolveStepB, st2, st31, st1, st28, ex2, ex31, ex1, ex0,
+            hal36.hp, tb, hlt2])
+    exact ⟨is_step_det ctx hsol1 hstep1 hB1 hEx1 hcat1 rfl rfl
+        (hrSumTo.bind fun _ hEq => hEq ▸ h51To),
+      c51, h51,
+      ((NondetExists.single false (is_step_eq false hsol1 (hstep1 false))).trans hrSumEx).trans
+        hr51⟩
+  constructor
+  · refine (is_path_sound ctx st36 iStart p.kThr le_rfl st28 ex0 hin36 hsb36 hal28 rfl rfl rfl).bind
+      fun cfg hres => ?_
+    rcases hres with hAb | ⟨u, in1, cat1, q1, tr1, gv1, gb1, qt1, hin1, hcat1, huR, rfl, hB1, hEx1⟩
+    · exact .done (hAb.mono fun _ _ ⟨htb, ha⟩ => ⟨ha, fun h => by cases htb ▸ h⟩)
+    · exact (hRowExit u in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 hcat1 hB1 hEx1).1.weaken
+        fun _ h => h.mono fun _ _ ⟨htb, ha⟩ =>
+          ⟨ha, fun hf => ⟨u, huR, by simpa [htb] using hf⟩⟩
+  · rintro ⟨u, huR, hlt2⟩
+    obtain ⟨in1, cat1, q1, tr1, gv1, gb1, qt1, hin1, hcat1, hrP, hB1, hEx1⟩ :=
+      is_path_complete ctx iStart u p.kThr le_rfl huR st28 ex0 hin36 hal28 rfl rfl rfl
+    obtain ⟨c51, h51, hrExit⟩ := (hRowExit u in1 cat1 gv1 gb1 qt1 q1 tr1 hin1 hcat1 hB1 hEx1).2
+    exact ⟨c51, h51.mono fun _ _ ⟨htb, ha⟩ => ⟨by simpa [hlt2] using htb, ha⟩, hrP.trans hrExit⟩
 
 /-! ### Finset prefix-filter cardinality helpers for Immerman–Szelepcsényi -/
 

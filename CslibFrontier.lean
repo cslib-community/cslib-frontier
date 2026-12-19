@@ -14675,7 +14675,6 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.UnaryAttac
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
 public import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
 public import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Savitch
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Program
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointnessUpper.CoverBridge

@@ -18,13 +18,19 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Catalytic Borodin–Cook–Pippenger Theorem (`CPrSPACE(s, c) ⊆ CSPACE(O(s^2), O(c))`, KMPS Theorem 6)
+# Catalytic Borodin–Cook–Pippenger & Savitch (KMPS Theorems 3 & 6)
 
-Formalizes Theorem 6 of Koucký–Mertz–Pyne–Sami ([KouckyMertzPyneSami2025], arXiv:2504.08444v1,
-§1.3 & §3.1): for all `s, c : ℕ → ℕ` with `log n ≤ s(n) ≤ c(n) ≤ 2 ^ s(n)` (without any
-space-constructibility assumption on `s` or `c`),
+Formalizes Theorems 3 and 6 of Koucký–Mertz–Pyne–Sami ([KouckyMertzPyneSami2025],
+arXiv:2504.08444v1, §1.3 & §3.1): for all `s, c : ℕ → ℕ` with `log n ≤ s(n) ≤ c(n) ≤ 2 ^ s(n)`
+(without any space-constructibility assumption on `s` or `c`),
 
-`CPrSPACE(s, c) ⊆ CSPACE(O(s^2), O(c))`.
+`CPrSPACE(s, c) ⊆ CSPACE(O(s^2), O(c))` and `CNSPACE(s, c) ⊆ CSPACE(O(s^2), O(c))`.
+
+Note that `CPrSPACE` uses the ties-at-`1/2`-reject convention of `CPrL.lean` (matching
+`CompressOrCompute.lean`: acceptance probability `> 1/2` on `a ∈ A` and `≤ 1/2` on `a ∉ A`), which
+is at least as broad as the strict-tie convention of KMPS §2 Definition 2; hence
+`CPrSPACE_subset_CSPACE_sq` is at least as strong as the strict-tie statement and immediately yields
+`CNSPACE_subset_CSPACE_sq` via `CNSPACE_subset_CPrSPACE`.
 
 ## Proof architecture
 
@@ -49,23 +55,28 @@ space-constructibility assumption on `s` or `c`),
      `2 ^ (lPow - 1) < X ↔ X.testBit lPow || (X.testBit (lPow - 1) && ∃ r < lPow - 1, X.testBit r)`,
      exiting to `mode 51` with `tBit = true` and exact decision bit `decide (a ∈ A)` via
      `ptmTreeMatrix_cprspace_iff`.
-3. **Compilation into `CSPACE`**:
+3. **Compilation into `CSPACE` and Savitch corollary**:
    Combines `reaches_ext_genSLoop`, `stayCount_full_of_valid`, `acceptProb_stay_bounds`,
    `ptmTreeMatrix_cprspace_iff`, and `kmpsExtMachine_mem_CSPACE_sq` to prove
-   `CPrSPACE_subset_CSPACE_sq`.
+   `CPrSPACE_subset_CSPACE_sq`, and composes with `CNSPACE_subset_CPrSPACE` for
+   `CNSPACE_subset_CSPACE_sq`.
 
 ## Main results
 
 * `Cslib.Complexity.CPrSPACE_subset_CSPACE_sq`:
   **`CPrSPACE(s, c) ⊆ CSPACE(O(s^2), O(c))`** for all `log n ≤ s ≤ c ≤ 2 ^ s`.
+* `Cslib.Complexity.CNSPACE_subset_CSPACE_sq`:
+  **`CNSPACE(s, c) ⊆ CSPACE(O(s^2), O(c))`** for all `log n ≤ s ≤ c ≤ 2 ^ s`.
 
 ## References
 
 * [M. Koucký, I. Mertz, E. Pyne, S. Sami, *Collapsing Catalytic Classes*, arXiv:2504.08444v1,
-  §1.3 & §3.1, Theorem 6, 2025][KouckyMertzPyneSami2025]
+  §1.3 & §3.1, Theorems 3 & 6, 2025][KouckyMertzPyneSami2025]
 * [A. Borodin, S. Cook, N. Pippenger, *Parallel computation for well-endowed rings and
   space-bounded probabilistic machines*, Inf. Control 58(1–3):113–136,
   1983][BorodinCookPippenger1983]
+* [W. J. Savitch, *Relationships between nondeterministic and deterministic tape complexities*,
+  J. Comput. System Sci. 4(2):177–192, 1970][Savitch1970]
 -/
 
 public section
@@ -174,56 +185,35 @@ private theorem eq_sum_testBit {x L : ℕ} (hx : x < 2 ^ L) :
 private theorem mul_eq_sum_conv {a b L : ℕ} (ha : a < 2 ^ L) (hb : b < 2 ^ L) :
     a * b = ∑ r ∈ Finset.range (2 * L),
       (∑ i ∈ Finset.range (r + 1), (a.testBit i && b.testBit (r - i)).toNat) * 2 ^ r := by
-  conv_lhs => rw [eq_sum_testBit ha, eq_sum_testBit hb]
-  rw [Finset.sum_mul_sum]
-  have hzero_a {i : ℕ} (hi : L ≤ i) : a.testBit i = false :=
-    Nat.testBit_eq_false_of_lt (ha.trans_le (Nat.pow_le_pow_right (by decide) hi))
-  have hzero_b {j : ℕ} (hj : L ≤ j) : b.testBit j = false :=
-    Nat.testBit_eq_false_of_lt (hb.trans_le (Nat.pow_le_pow_right (by decide) hj))
-  have hinner (r : ℕ) :
-      (∑ i ∈ Finset.range (r + 1), (a.testBit i && b.testBit (r - i)).toNat) * 2 ^ r =
-      ∑ p ∈ (Finset.range L ×ˢ Finset.range L).filter (fun p => p.1 + p.2 = r),
-        ((a.testBit p.1).toNat * 2 ^ p.1) * ((b.testBit p.2).toNat * 2 ^ p.2) := by
-    rw [Finset.sum_mul]
-    have hterm (i j : ℕ) (hij : i + j = r) :
-        (a.testBit i && b.testBit j).toNat * 2 ^ r =
-          ((a.testBit i).toNat * 2 ^ i) * ((b.testBit j).toNat * 2 ^ j) := by
-      rw [← hij, pow_add]; cases a.testBit i <;> cases b.testBit j <;> simp
-    refine (Finset.sum_bij_ne_zero (fun i _ _ => (i, r - i))
-      (fun i hi hnz => by
-        simp only [Finset.mem_range] at hi
-        have hba : a.testBit i = true ∧ b.testBit (r - i) = true := by
-          cases ha' : a.testBit i <;> cases hb' : b.testBit (r - i) <;> simp [ha', hb'] at hnz ⊢
-        have hiL : i < L := by by_contra hle; rw [hzero_a (not_lt.mp hle)] at hba; cases hba.1
-        have hjL : r - i < L := by by_contra hle; rw [hzero_b (not_lt.mp hle)] at hba; cases hba.2
-        simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_range]
-        exact ⟨⟨hiL, hjL⟩, by omega⟩)
-      (fun _ _ _ _ _ _ h => congrArg Prod.fst h)
-      (fun p hp _ => by
-        simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_range] at hp
-        exact ⟨p.1, Finset.mem_range.mpr (by omega), fun h0 => by
-          have : (a.testBit p.1 && b.testBit p.2).toNat * 2 ^ r = 0 := by
-            simpa [show r - p.1 = p.2 by omega] using h0
-          rw [hterm p.1 p.2 hp.2] at this; exact absurd this (by assumption),
-          Prod.ext rfl (by omega)⟩)
-      (fun i hi _ => hterm i (r - i) (by simp only [Finset.mem_range] at hi; omega)))
-  simp_rw [hinner]
-  rw [← Finset.sum_product', ← Finset.sum_fiberwise_of_maps_to (g := fun p : ℕ × ℕ => p.1 + p.2)
-    (t := Finset.range (2 * L)) (fun p hp => by
-      simp only [Finset.mem_product, Finset.mem_range] at hp ⊢; omega)]
-
-private theorem matPow_rowSum_le {K : ℕ} {C : Matrix (Fin K) (Fin K) ℕ}
-    (hrow : ∀ u : Fin K, ∑ v : Fin K, C u v ≤ 2) :
-    ∀ m (u : Fin K), (C ^ m *ᵥ fun _ => 1) u ≤ 2 ^ m
-  | 0, u => by simp
-  | m + 1, u => by
-    rw [pow_succ', ← Matrix.mulVec_mulVec, pow_succ']
-    calc (C *ᵥ (C ^ m *ᵥ fun _ => 1)) u
-        = ∑ v : Fin K, C u v * (C ^ m *ᵥ fun _ => 1) v := by simp [Matrix.mulVec, dotProduct]
-      _ ≤ ∑ v : Fin K, C u v * 2 ^ m :=
-          Finset.sum_le_sum fun v _ => Nat.mul_le_mul_left _ (matPow_rowSum_le hrow m v)
-      _ = (∑ v : Fin K, C u v) * 2 ^ m := (Finset.sum_mul ..).symm
-      _ ≤ 2 * 2 ^ m := Nat.mul_le_mul_right _ (hrow u)
+  have hzero {x i : ℕ} (hx : x < 2 ^ L) (hi : L ≤ i) : x.testBit i = false :=
+    Nat.testBit_eq_false_of_lt (hx.trans_le (Nat.pow_le_pow_right (by decide) hi))
+  have hterm (i j : ℕ) : (a.testBit i && b.testBit j).toNat * 2 ^ (i + j) =
+      ((a.testBit i).toNat * 2 ^ i) * ((b.testBit j).toNat * 2 ^ j) := by
+    rw [pow_add]
+    cases a.testBit i <;> cases b.testBit j <;> simp
+  conv_lhs => rw [eq_sum_testBit ha, eq_sum_testBit hb, Finset.sum_mul_sum, ← Finset.sum_product']
+  rw [← Finset.sum_fiberwise_of_maps_to (g := fun p : ℕ × ℕ => p.1 + p.2)
+    (t := Finset.range (2 * L)) fun p hp => by
+      simp only [Finset.mem_product, Finset.mem_range] at hp ⊢; omega]
+  refine Finset.sum_congr rfl fun r _ => ?_
+  rw [Finset.sum_mul, show (Finset.range L ×ˢ Finset.range L).filter (fun p => p.1 + p.2 = r) =
+      ((Finset.range (r + 1)).filter fun i => i < L ∧ r - i < L).map
+        ⟨fun i => (i, r - i), fun _ _ h => congrArg Prod.fst h⟩ by
+    ext ⟨i, j⟩
+    simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_range, Finset.mem_map]
+    exact ⟨fun ⟨⟨hi, hj⟩, he⟩ => ⟨i, ⟨by omega, hi, by omega⟩,
+        Prod.ext rfl (by change r - i = j; omega)⟩,
+      fun ⟨a, ⟨_, hi, hj⟩, h⟩ => by
+        rcases Prod.mk.inj h with ⟨rfl, rfl⟩
+        exact ⟨⟨hi, hj⟩, by omega⟩⟩,
+    Finset.sum_map, Finset.sum_filter]
+  refine Finset.sum_congr rfl fun i hi => ?_
+  split_ifs with h
+  · exact (hterm i (r - i)).symm.trans (by rw [Nat.add_sub_of_le (Nat.lt_succ_iff.mp
+      (Finset.mem_range.mp hi))])
+  · by_cases hiL : i < L
+    · simp [hzero hb (show L ≤ r - i by omega)]
+    · simp [hzero ha (Nat.not_lt.mp hiL)]
 
 private theorem matPow_entry_le {K : ℕ} {C : Matrix (Fin K) (Fin K) ℕ}
     (hrow : ∀ u : Fin K, ∑ v : Fin K, C u v ≤ 2) (m : ℕ) (u v : Fin K) :
@@ -254,26 +244,15 @@ private theorem bitAt_bcpCol_eq {K : ℕ} {C : Matrix (Fin K) (Fin K) ℕ}
     (hrow : ∀ u : Fin K, ∑ v : Fin K, C u v ≤ 2) (d : ℕ) (i j : Fin K) (p : ℕ) :
     bitAt (bcpCol C d i j) p = ((C ^ (2 ^ (d + 1))) i j).testBit p := by
   let L := max (2 ^ d + 1) (p + 1)
-  have hL : 2 ^ d + 1 ≤ L := le_max_left _ _
-  have hpL : p < 2 * L := by have : p + 1 ≤ L := le_max_right _ _; omega
-  have hsq : C ^ (2 ^ (d + 1)) = C ^ (2 ^ d) * C ^ (2 ^ d) := by
-    rw [← pow_add, pow_succ, mul_two]
-  have hlt (u v : Fin K) : (C ^ (2 ^ d)) u v < 2 ^ L := by
-    have h1 := matPow_entry_le hrow (2 ^ d) u v
-    have h2 : 2 ^ (2 ^ d) < 2 ^ (2 ^ d + 1) := by
-      rw [pow_succ]; have := Nat.two_pow_pos (2 ^ d); omega
-    exact (h1.trans_lt h2).trans_le (Nat.pow_le_pow_right (by decide) hL)
-  refine bitAt_eq_testBit hpL ?_
-  rw [hsq, Matrix.mul_apply]
-  have hconv : ∀ k : Fin K, (C ^ (2 ^ d)) i k * (C ^ (2 ^ d)) k j =
-      ∑ r ∈ Finset.range (2 * L),
-        (∑ a ∈ Finset.range (r + 1),
-          (((C ^ (2 ^ d)) i k).testBit a && ((C ^ (2 ^ d)) k j).testBit (r - a)).toNat) * 2 ^ r :=
-    fun k => mul_eq_sum_conv (hlt i k) (hlt k j)
-  simp_rw [hconv]
+  have hlt (u v : Fin K) : (C ^ (2 ^ d)) u v < 2 ^ L :=
+    ((matPow_entry_le hrow (2 ^ d) u v).trans_lt (Nat.pow_lt_pow_right (by decide)
+      (Nat.lt_succ_self _))).trans_le (Nat.pow_le_pow_right (by decide) (le_max_left _ _))
+  refine bitAt_eq_testBit (N := 2 * L) (by have := le_max_right (2 ^ d + 1) (p + 1); omega) ?_
+  rw [show C ^ (2 ^ (d + 1)) = C ^ (2 ^ d) * C ^ (2 ^ d) by rw [← pow_add, pow_succ, mul_two],
+    Matrix.mul_apply]
+  simp_rw [fun k => mul_eq_sum_conv (hlt i k) (hlt k j)]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  rw [bcpCol, Finset.sum_mul]
+  exact Finset.sum_congr rfl fun r _ => by rw [bcpCol, Finset.sum_mul]
 
 /-- Outer bit-column sum at position `r` for `Y = (C ^ (2 ^ d) *ᵥ 1) iStart` (`outerPhase = false`)
 and `X = (C ^ (2 ^ d) *ᵥ e) iStart` (`outerPhase = true`). -/
@@ -352,46 +331,30 @@ private theorem two_pow_pred_lt_iff_testBit {X m : ℕ} (hm : 1 ≤ m) (hX : X �
     rw [Nat.testBit_eq_false_of_lt hlt]
     simp only [Bool.false_eq_true, false_or]
     have hlo_iff : (∃ r < m - 1, X.testBit r = true) ↔ X % 2 ^ (m - 1) ≠ 0 := by
-      constructor
-      · rintro ⟨r, hr, htr⟩ h0
-        have hbit : (X % 2 ^ (m - 1)).testBit r = X.testBit r := by
-          rw [Nat.testBit_mod_two_pow]
-          simp [hr]
-        rw [h0, Nat.zero_testBit] at hbit
-        rw [← hbit] at htr
-        cases htr
-      · intro hne
-        have hltMod : X % 2 ^ (m - 1) < 2 ^ (m - 1) := Nat.mod_lt X hpos
-        by_contra hall
+      refine ⟨fun ⟨r, hr, htr⟩ h0 => ?_, fun hne => ?_⟩
+      · have hbit := Nat.testBit_mod_two_pow X (m - 1) r
+        simp [h0, hr, htr] at hbit
+      · by_contra hall
         push Not at hall
-        have hzero : X % 2 ^ (m - 1) = 0 := by
-          rw [eq_sum_testBit hltMod]
-          refine Finset.sum_eq_zero fun r hr => ?_
-          have hrLt : r < m - 1 := Finset.mem_range.mp hr
-          have hbit : (X % 2 ^ (m - 1)).testBit r = X.testBit r := by
-            rw [Nat.testBit_mod_two_pow]
-            simp [hrLt]
-          rw [hbit, Bool.eq_false_iff.mpr (hall r hrLt)]
-          simp
-        exact hne hzero
+        exact hne (Nat.zero_of_testBit_eq_false fun r => by
+          rw [Nat.testBit_mod_two_pow]
+          by_cases hr : r < m - 1
+          · simp [hr, Bool.eq_false_iff.mpr (hall r hr)]
+          · simp [hr])
     rw [hlo_iff, Nat.testBit_eq_decide_div_mod_eq, decide_eq_true_eq]
     have hdivLt : X / 2 ^ (m - 1) < 2 := (Nat.div_lt_iff_lt_mul hpos).mpr (by omega)
     have hdm := Nat.div_add_mod X (2 ^ (m - 1))
-    constructor
-    · intro hgt
-      have hdiv1 : X / 2 ^ (m - 1) = 1 := by
-        have hpos1 : 1 ≤ X / 2 ^ (m - 1) := Nat.div_pos (by omega) hpos
-        omega
-      have hrem : X % 2 ^ (m - 1) ≠ 0 := by
-        intro h0
-        rw [hdiv1, h0, mul_one, add_zero] at hdm
-        omega
-      exact ⟨by simp [hdiv1], hrem⟩
-    · rintro ⟨hmod1, hrem⟩
-      have hdiv1 : X / 2 ^ (m - 1) = 1 := by
-        rw [Nat.mod_eq_of_lt hdivLt] at hmod1
-        exact hmod1
-      rw [hdiv1, mul_one] at hdm
+    rw [Nat.mod_eq_of_lt hdivLt]
+    have hmodLt := Nat.mod_lt X hpos
+    match hq : X / 2 ^ (m - 1) with
+    | 0 =>
+      simp [hq] at hdm ⊢
+      omega
+    | 1 =>
+      simp [hq] at hdm ⊢
+      omega
+    | _ + 2 =>
+      rw [hq] at hdivLt
       omega
 
 /-! ### Stack frames, extra clean state, and `O(s^2)` encoding length bounds -/
@@ -763,84 +726,30 @@ private theorem bcpColPart_succ_k {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) (d 
       bcpColPart C d i j r kIdx r + bcpBitProd C d i j r kIdx r := by
   simp only [bcpColPart, Finset.range_zero, Finset.sum_empty, add_zero, add_assoc,
     ← Finset.sum_range_succ]
-  have hsplit : ∀ k' : Fin K,
-      (if k'.val < kIdx.val + 1 then ∑ a' ∈ Finset.range (r + 1), bcpBitProd C d i j r k' a'
-       else 0) =
-      (if k'.val < kIdx.val then ∑ a' ∈ Finset.range (r + 1), bcpBitProd C d i j r k' a' else 0) +
-      (if k' = kIdx then ∑ a' ∈ Finset.range (r + 1), bcpBitProd C d i j r k' a' else 0) := by
-    intro k'
-    by_cases hlt : k'.val < kIdx.val
-    · have hne : k' ≠ kIdx := fun h => by subst h; omega
-      simp [hlt, show k'.val < kIdx.val + 1 by omega, hne]
-    · by_cases heq : k' = kIdx
-      · subst heq; simp
-      · have hge : ¬ k'.val < kIdx.val + 1 := by
-          have : k'.val ≠ kIdx.val := fun h => heq (Fin.ext h)
-          omega
-        simp [hlt, heq, hge]
-  simp only [hsplit, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  exact (sum_fin_ite_lt_succ
+    (fun k' => ∑ a' ∈ Finset.range (r + 1), bcpBitProd C d i j r k' a') kIdx.isLt).symm
 
 private theorem bcpColPart_last {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) (d : ℕ) (i j : Fin K)
     (r : ℕ) (kIdx : Fin K) (hlast : kIdx.val + 1 = K) :
     bcpColPart C d i j r kIdx r + bcpBitProd C d i j r kIdx r = bcpCol C d i j r := by
   simp only [bcpColPart, bcpCol, bcpBitProd, add_assoc, ← Finset.sum_range_succ]
-  have hsplit : ∀ k' : Fin K,
-      (∑ a' ∈ Finset.range (r + 1),
-        (((C ^ (2 ^ d)) i k').testBit a' && ((C ^ (2 ^ d)) k' j).testBit (r - a')).toNat) =
-      (if k'.val < kIdx.val then ∑ a' ∈ Finset.range (r + 1),
-        (((C ^ (2 ^ d)) i k').testBit a' && ((C ^ (2 ^ d)) k' j).testBit (r - a')).toNat else 0) +
-      (if k' = kIdx then ∑ a' ∈ Finset.range (r + 1),
-        (((C ^ (2 ^ d)) i k').testBit a' && ((C ^ (2 ^ d)) k' j).testBit (r - a')).toNat
-       else 0) := by
-    intro k'
-    by_cases hlt : k'.val < kIdx.val
-    · have hne : k' ≠ kIdx := fun h => by subst h; omega
-      simp [hlt, hne]
-    · have heq : k' = kIdx := Fin.ext (by omega)
-      subst heq; simp
-  conv_rhs => arg 2; ext k'; rw [hsplit k']
-  rw [Finset.sum_add_distrib, Finset.sum_ite_eq']; simp
+  rw [sum_fin_ite_lt_succ _ kIdx.isLt]
+  exact Finset.sum_congr rfl fun k' _ => by simp [hlast, k'.isLt]
 
 private theorem bcpColPart_le {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) (d : ℕ) (i j : Fin K)
     (r : ℕ) (kIdx : Fin K) {aIdx : ℕ} (ha : aIdx ≤ r) :
     bcpColPart C d i j r kIdx aIdx + bcpBitProd C d i j r kIdx aIdx ≤ bcpCol C d i j r := by
   simp only [bcpColPart, bcpCol, bcpBitProd, add_assoc, ← Finset.sum_range_succ]
-  have hsubA : ∑ a' ∈ Finset.range (aIdx + 1),
-      (((C ^ (2 ^ d)) i kIdx).testBit a' && ((C ^ (2 ^ d)) kIdx j).testBit (r - a')).toNat ≤
-      ∑ a' ∈ Finset.range (r + 1),
-      (((C ^ (2 ^ d)) i kIdx).testBit a' && ((C ^ (2 ^ d)) kIdx j).testBit (r - a')).toNat :=
+  have hsubA : ∑ a' ∈ Finset.range (aIdx + 1), bcpBitProd C d i j r kIdx a' ≤
+      ∑ a' ∈ Finset.range (r + 1), bcpBitProd C d i j r kIdx a' :=
     Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))
-  have hsum : (∑ k' : Fin K, if k'.val < kIdx.val then ∑ a' ∈ Finset.range (r + 1),
-        (((C ^ (2 ^ d)) i k').testBit a' && ((C ^ (2 ^ d)) k' j).testBit (r - a')).toNat else 0) +
-      ∑ a' ∈ Finset.range (r + 1),
-        (((C ^ (2 ^ d)) i kIdx).testBit a' && ((C ^ (2 ^ d)) kIdx j).testBit (r - a')).toNat ≤
-      ∑ k' : Fin K, ∑ a' ∈ Finset.range (r + 1),
-        (((C ^ (2 ^ d)) i k').testBit a' && ((C ^ (2 ^ d)) k' j).testBit (r - a')).toNat := by
-    have hite : ∀ k' : Fin K,
-        (if k'.val < kIdx.val then ∑ a' ∈ Finset.range (r + 1),
-          (((C ^ (2 ^ d)) i k').testBit a' && ((C ^ (2 ^ d)) k' j).testBit (r - a')).toNat else 0) +
-        (if k' = kIdx then ∑ a' ∈ Finset.range (r + 1),
-          (((C ^ (2 ^ d)) i k').testBit a' && ((C ^ (2 ^ d)) k' j).testBit (r - a')).toNat
-         else 0) ≤
-        ∑ a' ∈ Finset.range (r + 1),
-          (((C ^ (2 ^ d)) i k').testBit a' && ((C ^ (2 ^ d)) k' j).testBit (r - a')).toNat := by
-      intro k'
-      by_cases hlt : k'.val < kIdx.val
-      · have hne : k' ≠ kIdx := fun h => by subst h; omega
-        simp [hlt, hne]
-      · by_cases heq : k' = kIdx
-        · subst heq; simp
-        · simp [hlt, heq]
-    calc _ = ∑ k' : Fin K,
-          ((if k'.val < kIdx.val then ∑ a' ∈ Finset.range (r + 1),
-              (((C ^ (2 ^ d)) i k').testBit a' && ((C ^ (2 ^ d)) k' j).testBit (r - a')).toNat
-            else 0) +
-           (if k' = kIdx then ∑ a' ∈ Finset.range (r + 1),
-              (((C ^ (2 ^ d)) i k').testBit a' && ((C ^ (2 ^ d)) k' j).testBit (r - a')).toNat
-            else 0)) := by
-            rw [Finset.sum_add_distrib, Finset.sum_ite_eq']; simp
-      _ ≤ _ := Finset.sum_le_sum fun k' _ => hite k'
-  omega
+  calc _ ≤ (∑ k' : Fin K, if k'.val < kIdx.val then
+          ∑ a' ∈ Finset.range (r + 1), bcpBitProd C d i j r k' a' else 0) +
+        ∑ a' ∈ Finset.range (r + 1), bcpBitProd C d i j r kIdx a' := Nat.add_le_add_left hsubA _
+    _ = ∑ k' : Fin K, if k'.val < kIdx.val + 1 then
+          ∑ a' ∈ Finset.range (r + 1), bcpBitProd C d i j r k' a' else 0 :=
+        sum_fin_ite_lt_succ _ kIdx.isLt
+    _ ≤ _ := Finset.sum_le_sum fun k' _ => by split_ifs <;> [exact le_rfl; exact Nat.zero_le _]
 
 /-- Preservation of all seven outer-loop registers across a recursive `matPowBit` call. -/
 private structure BCPOuterEq (ex1 ex2 : BCPExtra) : Prop where
@@ -852,35 +761,99 @@ private structure BCPOuterEq (ex1 ex2 : BCPExtra) : Prop where
   seenLo : ex1.seenLo = ex2.seenLo
   bitHi : ex1.bitHi = ex2.bitHi
 
+private theorem BCPOuterEq.refl (ex : BCPExtra) : BCPOuterEq ex ex :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 private theorem BCPOuterEq.trans {a b c : BCPExtra} (h1 : BCPOuterEq a b) (h2 : BCPOuterEq b c) :
     BCPOuterEq a c :=
   ⟨h1.outerPhase.trans h2.outerPhase, h1.outR.trans h2.outR, h1.outCarry.trans h2.outCarry,
     h1.outColSum.trans h2.outColSum, h1.outJ.trans h2.outJ, h1.seenLo.trans h2.seenLo,
     h1.bitHi.trans h2.bitHi⟩
 
+/-- Bundled aligned-solver preconditions for `bcpSolveStep` at `mode = m`. -/
+private structure BCPAligned {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L Dmax cTot : ℕ} {p : KMPSParams} {actOff : ℕ}
+    (_ctx : BCPCtx M eS w cat s' c B L Dmax cTot p actOff) (m : ℕ)
+    (st : KMPSState) (ex : BCPExtra) : Prop where
+  hp : st.params = p
+  hoff : st.comp.actOff = actOff
+  hm : st.head.mode = m
+  hi : st.head.inPos = st.head.tgtIn
+  hc : st.head.catPos = st.head.tgtCat
+  hcp : st.head.catPos ≤ cTot
+  hB : st.Bounded B
+  hEx : ex.Bounded B Dmax
+
+/-- Bundled reachability from `(st, ex)` to aligned `mode = m`, preserving outer registers and
+satisfying `P ex'`. -/
+private def BCPToMode {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L Dmax cTot : ℕ} {p : KMPSParams} {actOff : ℕ}
+    (_ctx : BCPCtx M eS w cat s' c B L Dmax cTot p actOff) (m : ℕ)
+    (st : KMPSState) (ex : BCPExtra) (hin : st.head.inPos < w.length + 2)
+    (P : BCPExtra → Prop) : Prop :=
+  ∃ (in' cat' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (hin' : in' < w.length + 2)
+    (ex' : BCPExtra),
+    cat' ≤ cTot ∧ BCPOuterEq ex' ex ∧ P ex' ∧ ex'.Bounded B Dmax ∧
+    KMPSExtReaches eBCPExtra
+      (kmpsExtMachine M eS (kmpsGenCatFactor k (Fintype.card State)) bcpInitExtra bcpSolveStep)
+      w L cTot (extCfg w st ex hin cat)
+      (extCfg w (st.atMode m in' cat' q' tr') ex' hin' cat) ∧
+    (st.atMode m in' cat' q' tr').Bounded B
+
+private theorem BCPToMode.bind {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L Dmax cTot m₀ m₁ m₂ : ℕ} {p : KMPSParams} {actOff : ℕ}
+    {ctx : BCPCtx M eS w cat s' c B L Dmax cTot p actOff}
+    {st : KMPSState} {ex : BCPExtra} {hin : st.head.inPos < w.length + 2}
+    {P Q : BCPExtra → Prop} (hal : BCPAligned ctx m₀ st ex)
+    (h1 : BCPToMode ctx m₁ st ex hin P)
+    (h2 : ∀ (in1 cat1 : ℕ) (q1 : KMPSQuery) (tr1 : KMPSTour) (hin1 : in1 < w.length + 2)
+      (ex1 : BCPExtra), P ex1 → BCPOuterEq ex1 ex →
+      BCPAligned ctx m₁ (st.atMode m₁ in1 cat1 q1 tr1) ex1 →
+      BCPToMode ctx m₂ (st.atMode m₁ in1 cat1 q1 tr1) ex1 hin1 Q) :
+    BCPToMode ctx m₂ st ex hin Q := by
+  obtain ⟨in1, cat1, q1, tr1, hin1, ex1, hcat1, ho1, hP1, hEx1, hr1, hB1⟩ := h1
+  obtain ⟨in2, cat2, q2, tr2, hin2, ex2, hcat2, ho2, hQ2, hEx2, hr2, hB2⟩ :=
+    h2 in1 cat1 q1 tr1 hin1 ex1 hP1 ho1
+      ⟨hal.hp, hal.hoff, rfl, rfl, rfl, hcat1, hB1, hEx1⟩
+  exact ⟨in2, cat2, q2, tr2, hin2, ex2, hcat2, ho2.trans ho1, hQ2, hEx2,
+    hr1.trans (by simpa [KMPSState.atMode] using hr2), by simpa [KMPSState.atMode] using hB2⟩
+
+private theorem BCPToMode.stepThen {k : ℕ} {State : Type} [Fintype State]
+    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
+    {w cat : List Bool} {s' c B L Dmax cTot m₀ m₁ m₂ : ℕ} {p : KMPSParams} {actOff : ℕ}
+    {ctx : BCPCtx M eS w cat s' c B L Dmax cTot p actOff}
+    {st : KMPSState} {ex ex' : BCPExtra} {hin : st.head.inPos < w.length + 2}
+    {Q : BCPExtra → Prop} (hal : BCPAligned ctx m₀ st ex)
+    (hsol : isKMPSExtSolverMode st = true)
+    (hstep : bcpSolveStep ⟨(st, ex), inputSymAt w ⟨st.head.inPos, hin⟩,
+      catalyticTape cat (st.head.catPos : ℤ)⟩ =
+      .cont ({ st with head := { st.head with mode := m₁ } }, ex') .stay false .stay)
+    (ho : BCPOuterEq ex' ex)
+    (hrest : BCPToMode ctx m₂ { st with head := { st.head with mode := m₁ } } ex' hin Q) :
+    BCPToMode ctx m₂ st ex hin Q := by
+  obtain ⟨in2, cat2, q2, tr2, hin2, ex2, hcat2, ho2, hQ2, hEx2, hr2, hB2⟩ := hrest
+  exact ⟨in2, cat2, q2, tr2, hin2, ex2, hcat2, ho2.trans ho, hQ2, hEx2,
+    (bcp_step ctx _ ex' hsol hstep hal.hB hal.hEx hal.hcp).trans
+      (by simpa [KMPSState.atMode] using hr2),
+    by simpa [KMPSState.atMode] using hB2⟩
+
 /-- Recursive evaluator specification at squaring depth `d`: from aligned `mode 28`, reaches aligned
 `mode 29` with `exOut.ret = ((C ^ (2 ^ d)) i j).testBit bitP`, restoring `stack` and outer state. -/
 private def BCPEvalSpec {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
     {w cat : List Bool} {s' c B L Dmax cTot : ℕ} {p : KMPSParams} {actOff : ℕ}
-    (_ctx : BCPCtx M eS w cat s' c B L Dmax cTot p actOff) (d : ℕ) : Prop :=
+    (ctx : BCPCtx M eS w cat s' c B L Dmax cTot p actOff) (d : ℕ) : Prop :=
   ∀ (i j : Fin p.kThr) (bitP : ℕ) (st : KMPSState) (ex : BCPExtra)
     (hin : st.head.inPos < w.length + 2),
-    d + ex.stack.length ≤ Dmax → bitP ≤ p.lPow → st.params = p → st.comp.actOff = actOff →
-    st.head.mode = 28 → st.head.inPos = st.head.tgtIn → st.head.catPos = st.head.tgtCat →
-    st.head.catPos ≤ cTot → st.Bounded B → ex.Bounded B Dmax →
+    d + ex.stack.length ≤ Dmax → bitP ≤ p.lPow → BCPAligned ctx 28 st ex →
     ex.curD = d → ex.curI = i.val → ex.curJ = j.val → ex.curP = bitP →
-    ∃ (in' cat' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (hin' : in' < w.length + 2)
-      (exOut : BCPExtra),
-      cat' ≤ cTot ∧ BCPOuterEq exOut ex ∧ exOut.stack = ex.stack ∧
+    BCPToMode ctx 29 st ex hin fun exOut =>
+      exOut.stack = ex.stack ∧
       exOut.ret = ((ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr ^ (2 ^ d)) i j).testBit
-        bitP ∧
-      exOut.Bounded B Dmax ∧
-      KMPSExtReaches eBCPExtra
-        (kmpsExtMachine M eS (kmpsGenCatFactor k (Fintype.card State)) bcpInitExtra bcpSolveStep)
-        w L cTot (extCfg w st ex hin cat)
-        (extCfg w (st.atMode 29 in' cat' q' tr') exOut hin' cat) ∧
-      (st.atMode 29 in' cat' q' tr').Bounded B
+        bitP
 
 private theorem bcpEval_zero {k : ℕ} {State : Type} [Fintype State]
     {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
@@ -888,11 +861,12 @@ private theorem bcpEval_zero {k : ℕ} {State : Type} [Fintype State]
     (ctx : BCPCtx M eS w cat s' c B L Dmax cTot p actOff) :
     BCPEvalSpec ctx 0 := by
   let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
+  have h64 := ctx.hp.sixtyfour_le_B
   have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
   have hrow := ptmTreeSub_rowSum_le_two M eS w s' c (catSlice cat actOff c) p.kThr
-  intro i j bitP st ex hin _ _ hp hoff hm hi hc hcp hB hEx hcd hci hcj hcpE
-  have hsol28 : isKMPSExtSolverMode st = true := by simp [isKMPSExtSolverMode, hi, hc, hm]
+  intro i j bitP st ex hin _ _ hal hcd hci hcj hcpE
+  have hsol28 : isKMPSExtSolverMode st = true := by
+    simp [isKMPSExtSolverMode, hal.hi, hal.hc, hal.hm]
   have hC_le2 : C i j ≤ 2 :=
     (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)).trans (hrow i)
   by_cases hlt2 : bitP < 2
@@ -900,46 +874,47 @@ private theorem bcpEval_zero {k : ℕ} {State : Type} [Fintype State]
       { st with
         head := { st.head with mode := 18 }, query := { st.query with u := i.val, v := j.val } }
     let ex18 : BCPExtra := { ex with qryTag := 0 }
-    have hEx18 : ex18.Bounded B Dmax := { hEx with qryTag := Nat.zero_le _ }
-    obtain ⟨_, _, hq3, hq4, hq5, hq6⟩ := hB.query_le
-    have hB18 : st18.Bounded B :=
-      (hB.with_head_mode (by omega)).with_query (i.isLt.le.trans hKB) (j.isLt.le.trans hKB)
-        hq3 hq4 hq5 hq6
-    have hr1 := bcp_step ctx st18 ex18 (hin := hin) hsol28
-      (by simp [bcpSolveStep, hm, hcd, hlt2, hci, hcj, hcpE, st18, ex18]) hB hEx hcp
+    have hEx18 : ex18.Bounded B Dmax := { hal.hEx with qryTag := Nat.zero_le _ }
+    obtain ⟨_, _, hq3, hq4, hq5, hq6⟩ := hal.hB.query_le
     obtain ⟨in27, cat27, q27, tr27, hin27, hcat27, hval27, hrQ, hB27⟩ :=
       reaches_ext_querySub (D_c := kmpsGenCatFactor k (Fintype.card State))
         (initEx := bcpInitExtra) (encEx := eBCPExtra) (solveStep := bcpSolveStep)
-        st18 ex18 i j ctx.hlenCat ctx.hp hp hoff rfl rfl rfl ctx.hsmall ctx.hoffB ctx.hoffC
-        hB18 (fun _ hB' => ctx.enc_le hB' hEx18) hin (hi ▸ hin) hcp (hc ▸ hcp)
-    let st27 := st18.atMode 27 in27 cat27 q27 tr27
+        st18 ex18 i j ctx.hlenCat ctx.hp hal.hp hal.hoff rfl rfl rfl ctx.hsmall ctx.hoffB ctx.hoffC
+        ((hal.hB.with_head_mode (by omega)).with_query (i.isLt.le.trans hKB) (j.isLt.le.trans hKB)
+          hq3 hq4 hq5 hq6) (fun _ hB' => ctx.enc_le hB' hEx18) hin (hal.hi ▸ hin) hal.hcp
+        (hal.hc ▸ hal.hcp)
     let bBit := if bitP = 0 then decide (q27.val % 2 = 1) else decide (q27.val / 2 = 1)
-    let ex29 : BCPExtra := { ex18 with ret := bBit }
     have hbitEq : bBit = ((C ^ 1) i j).testBit bitP := by
-      rw [pow_one]; dsimp only [bBit]; rw [hval27]
+      rw [pow_one]
+      dsimp only [bBit]
+      rw [hval27]
       change (if bitP = 0 then decide (C i j % 2 = 1) else decide (C i j / 2 = 1)) =
         (C i j).testBit bitP
       interval_cases bitP <;> interval_cases h : C i j <;> decide
-    have hr2 := bcp_step ctx (st := st27) (st.atMode 29 in27 cat27 q27 tr27) (ex := ex18) ex29
-      (hin := hin27) (by simp [isKMPSExtSolverMode, st27])
-      (by simp [bcpSolveStep, st27, st18, ex18, ex29, hcpE, bBit, KMPSState.atMode])
-      hB27 hEx18 hcat27
-    exact ⟨in27, cat27, q27, tr27, hin27, ex29, hcat27, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
-      by simpa [ex29] using hbitEq, { hEx18 with }, (hr1.trans hrQ).trans hr2,
+    let st27 := st18.atMode 27 in27 cat27 q27 tr27
+    exact ⟨in27, cat27, q27, tr27, hin27, { ex18 with ret := bBit }, hcat27,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨rfl, hbitEq⟩, { hEx18 with },
+      ((bcp_step ctx st18 ex18 hsol28
+        (by simp [bcpSolveStep, hal.hm, hcd, hlt2, hci, hcj, hcpE, st18, ex18])
+        hal.hB hal.hEx hal.hcp).trans hrQ).trans
+        (bcp_step ctx (st := st27) (st.atMode 29 in27 cat27 q27 tr27)
+          (ex := ex18) { ex18 with ret := bBit } (by simp [isKMPSExtSolverMode, st27])
+          (by simp [bcpSolveStep, st27, st18, ex18, hcpE, bBit, KMPSState.atMode]) hB27 hEx18
+          hcat27),
       by simpa [KMPSState.atMode, st27, st18] using hB27.with_head_mode (by omega)⟩
-  · let ex29 : BCPExtra := { ex with ret := false }
-    have hfalse : false = ((C ^ 1) i j).testBit bitP := by
+  · have hfalse : false = ((C ^ 1) i j).testBit bitP := by
       rw [pow_one, Nat.testBit_eq_false_of_lt]
-      have h4 : 4 ≤ 2 ^ bitP := (show 4 ≤ 2 ^ 2 by decide).trans
+      have h4 : 4 ≤ 2 ^ bitP := (by decide : 4 ≤ 2 ^ 2).trans
         (Nat.pow_le_pow_right (by decide) (by omega))
       omega
-    have hr1 := bcp_step ctx (st.atMode 29 st.head.inPos st.head.catPos st.query st.tour) ex29
-      (hin := hin) hsol28
-      (by rw [st.with_head_same 29 hi hc]; simp [bcpSolveStep, hm, hcd, hlt2, hcpE, ex29])
-      hB hEx hcp
-    exact ⟨st.head.inPos, st.head.catPos, st.query, st.tour, hin, ex29, hcp,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, by simpa [ex29] using hfalse, { hEx with }, hr1,
-      by rw [st.with_head_same 29 hi hc]; exact hB.with_head_mode (by omega)⟩
+    exact ⟨st.head.inPos, st.head.catPos, st.query, st.tour, hin, { ex with ret := false }, hal.hcp,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨rfl, hfalse⟩, { hal.hEx with },
+      bcp_step ctx (st.atMode 29 st.head.inPos st.head.catPos st.query st.tour)
+        { ex with ret := false } hsol28
+        (by rw [st.with_head_same 29 hal.hi hal.hc]
+            simp [bcpSolveStep, hal.hm, hcd, hlt2, hcpE])
+        hal.hB hal.hEx hal.hcp,
+      by rw [st.with_head_same 29 hal.hi hal.hc]; exact hal.hB.with_head_mode (by omega)⟩
 
 /-- Evaluate one product-bit pair `(kIdx, aIdx)` inside frame `fr` (`stage = false`),
 short-circuiting when the first bit is `false` and otherwise querying the second bit with
@@ -953,70 +928,58 @@ private theorem bcpEval_pair {k : ℕ} {State : Type} [Fintype State]
     (hfr_lvl : fr.lvl = d) (hfr_j : fr.j = j.val) (hfr_r : fr.r = r)
     (hfr_k : fr.k = kIdx.val) (hfr_a : fr.a = aIdx) (hfr_st : fr.stage = false)
     (st : KMPSState) (ex : BCPExtra) (hin : st.head.inPos < w.length + 2)
-    (hdep : d + rest.length + 1 ≤ Dmax) (hp : st.params = p) (hoff : st.comp.actOff = actOff)
-    (hm : st.head.mode = 28) (hi : st.head.inPos = st.head.tgtIn)
-    (hc : st.head.catPos = st.head.tgtCat) (hcp : st.head.catPos ≤ cTot) (hB : st.Bounded B)
-    (hEx : ex.Bounded B Dmax) (hstk : ex.stack = fr :: rest)
+    (hdep : d + rest.length + 1 ≤ Dmax) (hal : BCPAligned ctx 28 st ex)
+    (hstk : ex.stack = fr :: rest)
     (hcd : ex.curD = d) (hci : ex.curI = i.val) (hcj : ex.curJ = kIdx.val) (hcpE : ex.curP = aIdx) :
     let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
-    ∃ (in' cat' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (hin' : in' < w.length + 2)
-      (ex' : BCPExtra) (stF retF : Bool),
-      cat' ≤ cTot ∧ BCPOuterEq ex' ex ∧ ex'.stack = { fr with stage := stF } :: rest ∧
-      ex'.ret = retF ∧ ¬ (!stF && retF) ∧
-      (if stF && retF then 1 else 0) = bcpBitProd C d i j r kIdx aIdx ∧
-      ex'.Bounded B Dmax ∧
-      KMPSExtReaches eBCPExtra
-        (kmpsExtMachine M eS (kmpsGenCatFactor k (Fintype.card State)) bcpInitExtra bcpSolveStep)
-        w L cTot (extCfg w st ex hin cat)
-        (extCfg w (st.atMode 29 in' cat' q' tr') ex' hin' cat) ∧
-      (st.atMode 29 in' cat' q' tr').Bounded B := by
+    BCPToMode ctx 29 st ex hin fun ex' =>
+      ∃ stF retF : Bool, ex'.stack = { fr with stage := stF } :: rest ∧ ex'.ret = retF ∧
+        ¬ (!stF && retF) ∧ (if stF && retF then 1 else 0) = bcpBitProd C d i j r kIdx aIdx := by
   let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
+  have h64 := ctx.hp.sixtyfour_le_B
   have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
-  obtain ⟨inA, catA, qA, trA, hinA, exA, hcatA, hoA, hstkA, hretA, hExA, hrA, hBA⟩ :=
-    ih i kIdx aIdx st ex hin (by rw [hstk]; simp; omega) (by omega) hp hoff hm hi hc hcp hB hEx
-      hcd hci hcj hcpE
-  let stA := st.atMode 29 inA catA qA trA
+  refine (ih i kIdx aIdx st ex hin (by rw [hstk]; simp; omega) (by omega) hal hcd hci hcj hcpE).bind
+    hal fun inA catA qA trA hinA exA ⟨hstkA, hretA⟩ _ halA => ?_
   cases hbitA : ((C ^ (2 ^ d)) i kIdx).testBit aIdx with
   | false =>
-    rw [hbitA] at hretA
     have hfrEq : { fr with stage := false } = fr := by
-      cases fr; dsimp only at hfr_st; subst hfr_st; rfl
-    exact ⟨inA, catA, qA, trA, hinA, exA, false, false, hcatA, hoA, by rw [hfrEq, hstkA, hstk],
-      hretA, by decide, by simp [bcpBitProd, C, hbitA], hExA, hrA, hBA⟩
+      cases fr
+      dsimp only at hfr_st
+      subst hfr_st
+      rfl
+    exact ⟨inA, catA, qA, trA, hinA, exA, halA.hcp, .refl _,
+      ⟨false, false, by rw [hfrEq, hstkA, hstk], hbitA ▸ hretA, by decide,
+        by simp [bcpBitProd, C, hbitA]⟩, halA.hEx,
+      by simpa [KMPSState.atMode] using
+        KMPSExtReaches.refl (Nat.cast_nonneg _) (Int.ofNat_le.mpr halA.hcp),
+      by simpa [KMPSState.atMode] using halA.hB⟩
   | true =>
-    rw [hbitA] at hretA
-    let stB0 := stA.atMode 28 inA catA qA trA
     let exB0 : BCPExtra :=
       { exA with
         stack := { fr with stage := true } :: rest,
         curD := d, curI := kIdx.val, curJ := j.val, curP := r - aIdx }
-    have hfrB : fr.Bounded B := hEx.mem fr (hstk ▸ List.mem_cons_self ..)
-    have hrestB : ∀ f ∈ rest, f.Bounded B := fun f hf =>
-      hEx.mem f (hstk ▸ List.mem_cons_of_mem fr hf)
+    have hfrB := hal.hEx.mem fr (hstk ▸ List.mem_cons_self ..)
     have hExB0 : exB0.Bounded B Dmax :=
-      hExA.pushFrame (fr := { fr with stage := true }) (by omega)
-        ⟨hfrB.lvl, hfrB.i, hfrB.j, hfrB.p, hfrB.r, hfrB.carry, hfrB.k, hfrB.a, hfrB.colSum⟩ hrestB
+      halA.hEx.pushFrame (fr := { fr with stage := true }) (by omega)
+        ⟨hfrB.lvl, hfrB.i, hfrB.j, hfrB.p, hfrB.r, hfrB.carry, hfrB.k, hfrB.a, hfrB.colSum⟩
+        (fun f hf => hal.hEx.mem f (hstk ▸ List.mem_cons_of_mem fr hf))
         (hfr_lvl ▸ hfrB.lvl) (kIdx.isLt.le.trans hKB) (j.isLt.le.trans hKB)
         ((Nat.sub_le r aIdx).trans (hrL.trans ctx.hlPow_le_B))
-    have hrToB := bcp_step ctx (st := stA) stB0 (ex := exA) exB0 (hin := hinA)
-      (by simp [isKMPSExtSolverMode, stA])
-      (by simp [bcpSolveStep, stA, stB0, exB0, hstkA, hstk, hretA, hfr_lvl, hfr_j, hfr_r, hfr_k,
-        hfr_a, hfr_st, KMPSState.atMode]) hBA hExA hcatA
-    obtain ⟨inB, catB, qB, trB, hinB, exB, hcatB, hoB, hstkB, hretB, hExB, hrB, hBB⟩ :=
-      ih kIdx j (r - aIdx) stB0 exB0 hinA (by simp [exB0]; omega) (by omega)
-        (by simpa [stB0, stA] using hp) (by simpa [stB0, stA] using hoff) rfl rfl rfl hcatA
-        (by simpa [stB0, stA, KMPSState.atMode] using hBA.with_head_mode (by omega)) hExB0 rfl rfl
-        rfl rfl
-    exact ⟨inB, catB, qB, trB, hinB, exB, true, ((C ^ (2 ^ d)) kIdx j).testBit (r - aIdx), hcatB,
-      (hoB.trans (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ : BCPOuterEq exB0 exA)).trans hoA,
-      by simpa [exB0] using hstkB, hretB, by simp,
-      by
-        dsimp only [bcpBitProd, C]; rw [hbitA]
-        cases ((ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr ^ 2 ^ d) kIdx j).testBit
-          (r - aIdx) <;> rfl,
-      hExB, (hrA.trans hrToB).trans (by simpa [stB0, stA, KMPSState.atMode] using hrB),
-      by simpa [stB0, stA, KMPSState.atMode] using hBB⟩
+    refine BCPToMode.stepThen halA (m₁ := 28) (ex' := exB0) (by simp [isKMPSExtSolverMode])
+      (by simp [bcpSolveStep, exB0, hstkA, hstk, hbitA ▸ hretA, hfr_lvl, hfr_j, hfr_r, hfr_k,
+        hfr_a, hfr_st, KMPSState.atMode]) ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ ?_
+    obtain ⟨inB, catB, qB, trB, hinB, exB, hcatB, hoB, ⟨hstkB, hretB⟩, hExB, hrB, hBB⟩ :=
+      ih kIdx j (r - aIdx) (st.atMode 28 inA catA qA trA) exB0 hinA (by simp [exB0]; omega)
+        (by omega)
+        ⟨hal.hp, hal.hoff, rfl, rfl, rfl, halA.hcp, halA.hB.with_head_mode (by omega), hExB0⟩
+        rfl rfl rfl rfl
+    exact ⟨inB, catB, qB, trB, hinB, exB, hcatB, hoB,
+      ⟨true, _, by simpa [exB0] using hstkB, hretB, by simp,
+        by
+          dsimp only [bcpBitProd, C]
+          rw [hbitA]
+          cases ((C ^ 2 ^ d) kIdx j).testBit (r - aIdx) <;> rfl⟩,
+      hExB, hrB, hBB⟩
 
 /-- Run the inner `a = aIdx..r` loop for fixed `(r, kIdx)`, stopping at aligned `mode 29` right
 after evaluating `(kIdx, r)`. -/
@@ -1032,93 +995,62 @@ private theorem bcpEval_aLoop {k : ℕ} {State : Type} [Fintype State]
     let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
     ∀ (remA aIdx : ℕ), aIdx + remA = r →
       ∀ (st : KMPSState) (ex : BCPExtra) (hin : st.head.inPos < w.length + 2),
-        st.params = p → st.comp.actOff = actOff → st.head.mode = 28 →
-        st.head.inPos = st.head.tgtIn → st.head.catPos = st.head.tgtCat →
-        st.head.catPos ≤ cTot → st.Bounded B → ex.Bounded B Dmax →
+        BCPAligned ctx 28 st ex →
         ex.stack = { frBase with
           a := aIdx, colSum := bcpColPart C d i j r kIdx aIdx, stage := false } :: rest →
         ex.curD = d → ex.curI = i.val → ex.curJ = kIdx.val → ex.curP = aIdx →
-        ∃ (in' cat' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (hin' : in' < w.length + 2)
-          (ex' : BCPExtra) (stF retF : Bool),
-          cat' ≤ cTot ∧ BCPOuterEq ex' ex ∧
-          ex'.stack = { frBase with
-            a := r, colSum := bcpColPart C d i j r kIdx r, stage := stF } :: rest ∧
-          ex'.ret = retF ∧ ¬ (!stF && retF) ∧
-          bcpColPart C d i j r kIdx r + (if stF && retF then 1 else 0) =
-            bcpColPart C d i j r kIdx r + bcpBitProd C d i j r kIdx r ∧
-          ex'.Bounded B Dmax ∧
-          KMPSExtReaches eBCPExtra
-            (kmpsExtMachine M eS (kmpsGenCatFactor k (Fintype.card State))
-              bcpInitExtra bcpSolveStep)
-            w L cTot (extCfg w st ex hin cat)
-            (extCfg w (st.atMode 29 in' cat' q' tr') ex' hin' cat) ∧
-          (st.atMode 29 in' cat' q' tr').Bounded B := by
+        BCPToMode ctx 29 st ex hin fun ex' =>
+          ∃ stF retF : Bool,
+            ex'.stack = { frBase with
+              a := r, colSum := bcpColPart C d i j r kIdx r, stage := stF } :: rest ∧
+            ex'.ret = retF ∧ ¬ (!stF && retF) ∧
+            bcpColPart C d i j r kIdx r + (if stF && retF then 1 else 0) =
+              bcpColPart C d i j r kIdx r + bcpBitProd C d i j r kIdx r := by
   intro C
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
+  have h64 := ctx.hp.sixtyfour_le_B
   have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
   have hcolB : bcpCol C d i j r ≤ B * (B + 1) :=
     (bcpCol_le C d i j r).trans (Nat.mul_le_mul hKB (by have := ctx.hlPow_le_B; omega))
   intro remA
   induction remA with
   | zero =>
-    intro aIdx haEq st ex hin hp hoff hm hi hc hcp hB hEx hstk hcd hci hcj hcpE
+    intro aIdx haEq st ex hin hal hstk hcd hci hcj hcpE
     obtain rfl : r = aIdx := by omega
-    obtain ⟨in', cat', q', tr', hin', ex', stF, retF, hcat', ho', hstk', hret', hnotB, hbit,
-      hEx', hr', hB'⟩ :=
+    obtain ⟨in', cat', q', tr', hin', ex', hcat', ho', ⟨stF, retF, h1, h2, h3, h4⟩, hEx', hr',
+      hB'⟩ :=
       bcpEval_pair ctx ih i j kIdx le_rfl hrL
         (fr := { frBase with a := r, colSum := bcpColPart C d i j r kIdx r, stage := false })
-        hfr_lvl hfr_j hfr_r hfr_k rfl rfl st ex hin hdep hp hoff hm hi hc hcp hB hEx hstk hcd hci
-        hcj hcpE
-    exact ⟨in', cat', q', tr', hin', ex', stF, retF, hcat', ho', hstk', hret', hnotB,
-      congrArg (bcpColPart C d i j r kIdx r + ·) hbit, hEx', hr', hB'⟩
+        hfr_lvl hfr_j hfr_r hfr_k rfl rfl st ex hin hdep hal hstk hcd hci hcj hcpE
+    exact ⟨in', cat', q', tr', hin', ex', hcat', ho',
+      ⟨stF, retF, h1, h2, h3, congrArg (bcpColPart C d i j r kIdx r + ·) h4⟩, hEx', hr', hB'⟩
   | succ remA ihA =>
-    intro aIdx haEq st ex hin hp hoff hm hi hc hcp hB hEx hstk hcd hci hcj hcpE
+    intro aIdx haEq st ex hin hal hstk hcd hci hcj hcpE
     have haLt : aIdx < r := by omega
-    obtain ⟨in1, cat1, q1, tr1, hin1, ex1, stF, retF, hcat1, ho1, hstk1, hret1, hnotB, hbit,
-      hEx1, hr1, hB1⟩ :=
-      bcpEval_pair ctx ih i j kIdx haLt.le hrL
-        (fr := { frBase with a := aIdx, colSum := bcpColPart C d i j r kIdx aIdx, stage := false })
-        hfr_lvl hfr_j hfr_r hfr_k rfl rfl st ex hin hdep hp hoff hm hi hc hcp hB hEx hstk hcd hci
-        hcj hcpE
-    let st1 := st.atMode 29 in1 cat1 q1 tr1
-    let frCur : BCPFrame :=
-      { frBase with a := aIdx, colSum := bcpColPart C d i j r kIdx aIdx, stage := false }
+    refine (bcpEval_pair ctx ih i j kIdx haLt.le hrL
+      (fr := { frBase with a := aIdx, colSum := bcpColPart C d i j r kIdx aIdx, stage := false })
+      hfr_lvl hfr_j hfr_r hfr_k rfl rfl st ex hin hdep hal hstk hcd hci hcj hcpE).bind hal
+      fun in1 cat1 q1 tr1 hin1 ex1 ⟨stF, retF, hstk1, hret1, hnotB, hbit⟩ _ hal1 => ?_
     let frN : BCPFrame :=
       { frBase with a := aIdx + 1, colSum := bcpColPart C d i j r kIdx (aIdx + 1), stage := false }
-    let stN := st1.atMode 28 in1 cat1 q1 tr1
     let exN : BCPExtra :=
       { ex1 with
         stack := frN :: rest, curD := d, curI := i.val, curJ := kIdx.val, curP := aIdx + 1 }
-    have hfrB : frCur.Bounded B := hEx.mem frCur (hstk ▸ List.mem_cons_self ..)
-    have hfrNB : frN.Bounded B :=
-      { hfrB with
-        a := (by omega : aIdx + 1 ≤ r).trans (hrL.trans ctx.hlPow_le_B),
-        colSum := by
-          dsimp only [frN]; rw [bcpColPart_succ_a]
-          exact (bcpColPart_le C d i j r kIdx haLt.le).trans hcolB }
+    have hfrB := hal.hEx.mem _ (hstk ▸ List.mem_cons_self ..)
     have hExN : exN.Bounded B Dmax :=
-      hEx1.pushFrame (by omega) hfrNB hrestB (hfr_lvl ▸ hfrB.lvl) (i.isLt.le.trans hKB)
-        (kIdx.isLt.le.trans hKB) ((by omega : aIdx + 1 ≤ r).trans (hrL.trans ctx.hlPow_le_B))
-    have hcsEq : bcpColPart C d i j r kIdx aIdx + (if stF && retF then 1 else 0) =
-        bcpColPart C d i j r kIdx (aIdx + 1) := by
-      rw [hbit, ← bcpColPart_succ_a]
-    have hrStep := bcp_step ctx (st := st1) stN (ex := ex1) exN (hin := hin1)
-      (by simp [isKMPSExtSolverMode, st1])
-      (by
-        simp [bcpSolveStep, st1, stN, exN, hstk1, hret1, hnotB, hfr_lvl, hfr_i, hfr_r, hfr_k,
-          haLt, frN, KMPSState.atMode]
-        simpa using hcsEq) hB1 hEx1 hcat1
-    obtain ⟨in', cat', q', tr', hin', ex', stF', retF', hcat', ho', hstk', hret', hnotB', hsum',
-      hEx', hr2, hB'⟩ :=
-      ihA (aIdx + 1) (by omega) stN exN hin1 (by simpa [stN, st1] using hp)
-        (by simpa [stN, st1] using hoff) rfl rfl rfl hcat1
-        (by simpa [stN, st1, KMPSState.atMode] using hB1.with_head_mode (by omega)) hExN rfl rfl
-        rfl rfl rfl
-    exact ⟨in', cat', q', tr', hin', ex', stF', retF', hcat',
-      (ho'.trans (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ : BCPOuterEq exN ex1)).trans ho1, hstk',
-      hret', hnotB', hsum', hEx',
-      (hr1.trans hrStep).trans (by simpa [stN, st1, KMPSState.atMode] using hr2),
-      by simpa [stN, st1, KMPSState.atMode] using hB'⟩
+      hal1.hEx.pushFrame (fr := frN) (by omega)
+        ⟨hfrB.lvl, hfrB.i, hfrB.j, hfrB.p, hfrB.r, hfrB.carry, hfrB.k,
+          (by omega : aIdx + 1 ≤ r).trans (hrL.trans ctx.hlPow_le_B),
+          (bcpColPart_succ_a C d i j r kIdx aIdx ▸
+            bcpColPart_le C d i j r kIdx haLt.le).trans hcolB⟩
+        hrestB (hfr_lvl ▸ hfrB.lvl) (i.isLt.le.trans hKB) (kIdx.isLt.le.trans hKB)
+        ((by omega : aIdx + 1 ≤ r).trans (hrL.trans ctx.hlPow_le_B))
+    refine BCPToMode.stepThen hal1 (m₁ := 28) (ex' := exN) (by simp [isKMPSExtSolverMode]) (by
+        simp [bcpSolveStep, exN, hstk1, hret1, hnotB, hfr_lvl, hfr_i, hfr_r, hfr_k, haLt, frN,
+          KMPSState.atMode]
+        simpa [bcpColPart_succ_a] using congrArg (bcpColPart C d i j r kIdx aIdx + ·) hbit)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (ihA (aIdx + 1) (by omega) _ exN hin1
+        ⟨hal.hp, hal.hoff, rfl, rfl, rfl, hal1.hcp, hal1.hB.with_head_mode (by omega), hExN⟩
+        rfl rfl rfl rfl rfl)
 
 /-- Run the `k = kIdx..K-1` loop for fixed bit column `r`, stopping at aligned `mode 29` right
 after evaluating `(K - 1, r)` with total column sum `bcpCol C d i j r`. -/
@@ -1134,90 +1066,62 @@ private theorem bcpEval_kLoop {k : ℕ} {State : Type} [Fintype State]
     let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
     ∀ (remK : ℕ) (kIdx : Fin p.kThr), kIdx.val + 1 + remK = p.kThr →
       ∀ (st : KMPSState) (ex : BCPExtra) (hin : st.head.inPos < w.length + 2),
-        st.params = p → st.comp.actOff = actOff → st.head.mode = 28 →
-        st.head.inPos = st.head.tgtIn → st.head.catPos = st.head.tgtCat →
-        st.head.catPos ≤ cTot → st.Bounded B → ex.Bounded B Dmax →
+        BCPAligned ctx 28 st ex →
         ex.stack = { frBase with
           k := kIdx.val, a := 0, colSum := bcpColPart C d i j r kIdx 0, stage := false } :: rest →
         ex.curD = d → ex.curI = i.val → ex.curJ = kIdx.val → ex.curP = 0 →
-        ∃ (in' cat' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (hin' : in' < w.length + 2)
-          (ex' : BCPExtra) (stF retF : Bool) (kLast : Fin p.kThr),
-          cat' ≤ cTot ∧ BCPOuterEq ex' ex ∧ kLast.val + 1 = p.kThr ∧
-          ex'.stack = { frBase with
-            k := kLast.val, a := r, colSum := bcpColPart C d i j r kLast r,
-            stage := stF } :: rest ∧
-          ex'.ret = retF ∧ ¬ (!stF && retF) ∧
-          bcpColPart C d i j r kLast r + (if stF && retF then 1 else 0) = bcpCol C d i j r ∧
-          ex'.Bounded B Dmax ∧
-          KMPSExtReaches eBCPExtra
-            (kmpsExtMachine M eS (kmpsGenCatFactor k (Fintype.card State))
-              bcpInitExtra bcpSolveStep)
-            w L cTot (extCfg w st ex hin cat)
-            (extCfg w (st.atMode 29 in' cat' q' tr') ex' hin' cat) ∧
-          (st.atMode 29 in' cat' q' tr').Bounded B := by
+        BCPToMode ctx 29 st ex hin fun ex' =>
+          ∃ (stF retF : Bool) (kLast : Fin p.kThr), kLast.val + 1 = p.kThr ∧
+            ex'.stack = { frBase with
+              k := kLast.val, a := r, colSum := bcpColPart C d i j r kLast r,
+              stage := stF } :: rest ∧
+            ex'.ret = retF ∧ ¬ (!stF && retF) ∧
+            bcpColPart C d i j r kLast r + (if stF && retF then 1 else 0) = bcpCol C d i j r := by
   intro C
-  have h64 : 64 ≤ B := ctx.hp.sixtyfour_le_B
+  have h64 := ctx.hp.sixtyfour_le_B
   have hKB : p.kThr ≤ B := by have := ctx.hp.two_kThr_le_B; omega
   have hcolB : bcpCol C d i j r ≤ B * (B + 1) :=
     (bcpCol_le C d i j r).trans (Nat.mul_le_mul hKB (by have := ctx.hlPow_le_B; omega))
   intro remK
   induction remK with
   | zero =>
-    intro kIdx hkEq st ex hin hp hoff hm hi hc hcp hB hEx hstk hcd hci hcj hcpE
+    intro kIdx hkEq st ex hin hal hstk hcd hci hcj hcpE
     have hlast : kIdx.val + 1 = p.kThr := by omega
-    obtain ⟨in', cat', q', tr', hin', ex', stF, retF, hcat', ho', hstk', hret', hnotB, hsum',
-      hEx', hr', hB'⟩ :=
+    obtain ⟨in', cat', q', tr', hin', ex', hcat', ho', ⟨stF, retF, h1, h2, h3, h4⟩, hEx', hr',
+      hB'⟩ :=
       bcpEval_aLoop ctx ih i j kIdx hrL (frBase := { frBase with k := kIdx.val })
-        hfr_lvl hfr_i hfr_j hfr_r rfl hdep hrestB r 0 (Nat.zero_add _) st ex hin hp hoff hm hi hc
-        hcp hB hEx hstk hcd hci hcj hcpE
-    exact ⟨in', cat', q', tr', hin', ex', stF, retF, kIdx, hcat', ho', hlast, hstk', hret', hnotB,
-      hsum'.trans (bcpColPart_last C d i j r kIdx hlast), hEx', hr', hB'⟩
+        hfr_lvl hfr_i hfr_j hfr_r rfl hdep hrestB r 0 (Nat.zero_add _) st ex hin hal hstk hcd hci
+        hcj hcpE
+    exact ⟨in', cat', q', tr', hin', ex', hcat', ho',
+      ⟨stF, retF, kIdx, hlast, h1, h2, h3, h4.trans (bcpColPart_last C d i j r kIdx hlast)⟩,
+      hEx', hr', hB'⟩
   | succ remK ihK =>
-    intro kIdx hkEq st ex hin hp hoff hm hi hc hcp hB hEx hstk hcd hci hcj hcpE
+    intro kIdx hkEq st ex hin hal hstk hcd hci hcj hcpE
     have hk1 : kIdx.val + 1 < p.kThr := by omega
     let kNext : Fin p.kThr := ⟨kIdx.val + 1, hk1⟩
-    obtain ⟨in1, cat1, q1, tr1, hin1, ex1, stF, retF, hcat1, ho1, hstk1, hret1, hnotB, hsum1,
-      hEx1, hr1, hB1⟩ :=
-      bcpEval_aLoop ctx ih i j kIdx hrL (frBase := { frBase with k := kIdx.val })
-        hfr_lvl hfr_i hfr_j hfr_r rfl hdep hrestB r 0 (Nat.zero_add _) st ex hin hp hoff hm hi hc
-        hcp hB hEx hstk hcd hci hcj hcpE
-    let st1 := st.atMode 29 in1 cat1 q1 tr1
-    let frCur : BCPFrame :=
-      { frBase with k := kIdx.val, a := 0, colSum := bcpColPart C d i j r kIdx 0, stage := false }
+    refine (bcpEval_aLoop ctx ih i j kIdx hrL (frBase := { frBase with k := kIdx.val })
+      hfr_lvl hfr_i hfr_j hfr_r rfl hdep hrestB r 0 (Nat.zero_add _) st ex hin hal hstk hcd hci
+      hcj hcpE).bind hal fun in1 cat1 q1 tr1 hin1 ex1 ⟨stF, retF, hstk1, hret1, hnotB, hsum1⟩ _
+        hal1 => ?_
     let frN : BCPFrame :=
       { frBase with k := kNext.val, a := 0, colSum := bcpColPart C d i j r kNext 0, stage := false }
-    let stN := st1.atMode 28 in1 cat1 q1 tr1
     let exN : BCPExtra :=
       { ex1 with stack := frN :: rest, curD := d, curI := i.val, curJ := kNext.val, curP := 0 }
-    have hfrB : frCur.Bounded B := hEx.mem frCur (hstk ▸ List.mem_cons_self ..)
-    have hfrNB : frN.Bounded B :=
-      { hfrB with
-        k := hk1.le.trans hKB, a := Nat.zero_le _,
-        colSum := by
-          dsimp only [frN, kNext]; rw [bcpColPart_succ_k C d i j r kIdx hk1]
-          exact (bcpColPart_le C d i j r kIdx le_rfl).trans hcolB }
+    have hfrB := hal.hEx.mem _ (hstk ▸ List.mem_cons_self ..)
     have hExN : exN.Bounded B Dmax :=
-      hEx1.pushFrame (by omega) hfrNB hrestB (hfr_lvl ▸ hfrB.lvl) (i.isLt.le.trans hKB)
-        (hk1.le.trans hKB) (Nat.zero_le _)
-    have hcsEq : bcpColPart C d i j r kIdx r + (if stF && retF then 1 else 0) =
-        bcpColPart C d i j r kNext 0 := hsum1.trans (bcpColPart_succ_k C d i j r kIdx hk1).symm
-    have hrStep := bcp_step ctx (st := st1) stN (ex := ex1) exN (hin := hin1)
-      (by simp [isKMPSExtSolverMode, st1])
-      (by
-        simp [bcpSolveStep, st1, stN, exN, hp, hstk1, hret1, hnotB, hfr_lvl, hfr_i, hfr_r, hk1,
-          frN, kNext, KMPSState.atMode]
-        simpa using hcsEq) hB1 hEx1 hcat1
-    obtain ⟨in', cat', q', tr', hin', ex', stF', retF', kLast, hcat', ho', hlast, hstk', hret',
-      hnotB', hsum', hEx', hr2, hB'⟩ :=
-      ihK kNext (by dsimp only [kNext]; omega) stN exN hin1 (by simpa [stN, st1] using hp)
-        (by simpa [stN, st1] using hoff) rfl rfl rfl hcat1
-        (by simpa [stN, st1, KMPSState.atMode] using hB1.with_head_mode (by omega)) hExN rfl rfl
-        rfl rfl rfl
-    exact ⟨in', cat', q', tr', hin', ex', stF', retF', kLast, hcat',
-      (ho'.trans (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ : BCPOuterEq exN ex1)).trans ho1, hlast,
-      hstk', hret', hnotB', hsum', hEx',
-      (hr1.trans hrStep).trans (by simpa [stN, st1, KMPSState.atMode] using hr2),
-      by simpa [stN, st1, KMPSState.atMode] using hB'⟩
+      hal1.hEx.pushFrame (fr := frN) (by omega)
+        ⟨hfrB.lvl, hfrB.i, hfrB.j, hfrB.p, hfrB.r, hfrB.carry, hk1.le.trans hKB, Nat.zero_le _, by
+          dsimp only [frN, kNext]
+          rw [bcpColPart_succ_k C d i j r kIdx hk1]
+          exact (bcpColPart_le C d i j r kIdx le_rfl).trans hcolB⟩
+        hrestB (hfr_lvl ▸ hfrB.lvl) (i.isLt.le.trans hKB) (hk1.le.trans hKB) (Nat.zero_le _)
+    refine BCPToMode.stepThen hal1 (m₁ := 28) (ex' := exN) (by simp [isKMPSExtSolverMode]) (by
+        simp [bcpSolveStep, exN, hal.hp, hstk1, hret1, hnotB, hfr_lvl, hfr_i, hfr_r, hk1, frN,
+          kNext, KMPSState.atMode]
+        simpa using hsum1.trans (bcpColPart_succ_k C d i j r kIdx hk1).symm)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (ihK kNext (by dsimp only [kNext]; omega) _ exN hin1
+        ⟨hal.hp, hal.hoff, rfl, rfl, rfl, hal1.hcp, hal1.hB.with_head_mode (by omega), hExN⟩
+        rfl rfl rfl rfl rfl)
 
 /-- Recursive carry-propagating evaluator correctness for all squaring depths `d`: evaluates
 `((C ^ (2 ^ d)) i j).testBit bitP` using stack depth `≤ d`. -/
@@ -1227,7 +1131,6 @@ private theorem reaches_bcpEval {k : ℕ} {State : Type} [Fintype State]
     (ctx : BCPCtx M eS w cat s' c B L Dmax cTot p actOff) (d : ℕ) :
     BCPEvalSpec ctx d := by
   let C := ptmTreeSub M eS w s' c (catSlice cat actOff c) p.kThr
-  let m := kmpsExtMachine M eS (kmpsGenCatFactor k (Fintype.card State)) bcpInitExtra bcpSolveStep
   have h64 := ctx.hp.sixtyfour_le_B
   have hKB : p.kThr ≤ B := le_trans (Nat.le_mul_of_pos_left _ (by decide)) ctx.hp.two_kThr_le_B
   have hKpos : 0 < p.kThr := lt_of_lt_of_le (by decide) ctx.hp.kThr_ge
@@ -1235,97 +1138,94 @@ private theorem reaches_bcpEval {k : ℕ} {State : Type} [Fintype State]
   induction d with
   | zero => exact bcpEval_zero ctx
   | succ d ih =>
-    intro i j bitP st ex hin hdep hbitP hp hoff hm hi hc hcp hB hEx hcd hci hcj hcpE
+    intro i j bitP st ex hin hdep hbitP hal hcd hci hcj hcpE
     have hcarB (r : ℕ) (hr : r ≤ p.lPow) : carryAt (bcpCol C d i j) r ≤ B * (B + 1) :=
       carryAt_le fun r' hr' => (bcpCol_le C d i j r').trans (Nat.mul_le_mul hKB
         (Nat.add_le_add_right ((by omega : r' ≤ p.lPow).trans ctx.hlPow_le_B) 1))
     let fr0 : BCPFrame :=
       { lvl := d, i := i.val, j := j.val, p := bitP, r := 0, carry := 0, k := 0, a := 0,
         colSum := 0, stage := false }
-    have hdB : d ≤ B := (Nat.le_succ d).trans (show d + 1 ≤ B from hcd ▸ hEx.curD)
+    have hdB : d ≤ B := (Nat.le_succ d).trans (show d + 1 ≤ B from hcd ▸ hal.hEx.curD)
     have hbitPB : bitP ≤ B := hbitP.trans ctx.hlPow_le_B
     let exPush : BCPExtra :=
       { ex with stack := fr0 :: ex.stack, curD := d, curI := i.val, curJ := 0, curP := 0 }
-    have hExPush : exPush.Bounded B Dmax := hEx.pushFrame (by omega)
-      ⟨hdB, i.isLt.le.trans hKB, j.isLt.le.trans hKB, hbitPB, Nat.zero_le _, Nat.zero_le _,
-        Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
-      hEx.mem hdB (i.isLt.le.trans hKB) (Nat.zero_le _) (Nat.zero_le _)
+    have hfrB (r : ℕ) (hr : r ≤ bitP) :
+        ({ fr0 with r := r, carry := carryAt (bcpCol C d i j) r } : BCPFrame).Bounded B :=
+      ⟨hdB, i.isLt.le.trans hKB, j.isLt.le.trans hKB, hbitPB, hr.trans hbitPB,
+        hcarB r (hr.trans hbitP), Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
     have hRLoop : ∀ (remR r : ℕ), r + remR = bitP →
         ∀ (stR : KMPSState) (exR : BCPExtra) (hinR : stR.head.inPos < w.length + 2),
-          stR.params = p → stR.comp.actOff = actOff → stR.head.mode = 28 →
-          stR.head.inPos = stR.head.tgtIn → stR.head.catPos = stR.head.tgtCat →
-          stR.head.catPos ≤ cTot → stR.Bounded B → exR.Bounded B Dmax →
+          BCPAligned ctx 28 stR exR →
           exR.stack = { fr0 with r := r, carry := carryAt (bcpCol C d i j) r } :: ex.stack →
           exR.curD = d → exR.curI = i.val → exR.curJ = 0 → exR.curP = 0 →
-          ∃ (in' cat' : ℕ) (q' : KMPSQuery) (tr' : KMPSTour) (hin' : in' < w.length + 2)
-            (exOut : BCPExtra),
-            cat' ≤ cTot ∧ BCPOuterEq exOut exR ∧ exOut.stack = ex.stack ∧
-            exOut.ret = bitAt (bcpCol C d i j) bitP ∧ exOut.Bounded B Dmax ∧
-            KMPSExtReaches eBCPExtra m w L cTot (extCfg w stR exR hinR cat)
-              (extCfg w (stR.atMode 29 in' cat' q' tr') exOut hin' cat) ∧
-            (stR.atMode 29 in' cat' q' tr').Bounded B := by
+          BCPToMode ctx 29 stR exR hinR fun exOut =>
+            exOut.stack = ex.stack ∧ exOut.ret = bitAt (bcpCol C d i j) bitP := by
       intro remR
-      induction remR using Nat.strongRecOn with
-      | _ remR ihR =>
-        intro r hrEq stR exR hinR hpR hoffR hmR hiR hcR hcpR hBR hExR hstkR hcdR hciR hcjR hcpER
-        obtain ⟨in1, cat1, q1, tr1, hin1, ex1, stF, retF, kLast, hcat1, ho1, hlast, hstk1, hret1,
-          hnotB, hsum1, hEx1, hr1, hB1⟩ :=
-          bcpEval_kLoop ctx ih i j ((by omega : r ≤ bitP).trans hbitP)
-            (frBase := { fr0 with r := r, carry := carryAt (bcpCol C d i j) r })
-            rfl rfl rfl rfl (by omega) hEx.mem (p.kThr - 1) ⟨0, hKpos⟩ (by dsimp only; omega)
-            stR exR hinR hpR hoffR hmR hiR hcR hcpR hBR hExR
-            (by simpa [bcpColPart] using hstkR) hcdR hciR hcjR hcpER
-        let st1 := stR.atMode 29 in1 cat1 q1 tr1
-        cases remR with
-        | zero =>
-          obtain rfl : r = bitP := by omega
-          let exOut : BCPExtra := { ex1 with stack := ex.stack, ret := bitAt (bcpCol C d i j) r }
-          exact ⟨in1, cat1, q1, tr1, hin1, exOut, hcat1,
-            (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ : BCPOuterEq exOut ex1).trans ho1, rfl, rfl,
-            { hEx1 with len := hEx.len, mem := hEx.mem }, hr1.trans
-              (bcp_step ctx (st := st1) st1 (ex := ex1) exOut (hin := hin1)
-                (by simp [isKMPSExtSolverMode, st1]) (by
-                  simp only [bcpSolveStep, st1, KMPSState.atMode, hpR, hstk1, hret1, hnotB, hlast,
-                    exOut, bitAt, fr0, C, List.isEmpty_cons, List.headD_cons, List.tail_cons,
-                    Bool.false_eq_true, lt_irrefl, ↓reduceIte, Nat.reduceEqDiff]
-                  congr 3
-                  rw [hsum1]) hB1 hEx1 hcat1), hB1⟩
-        | succ remR' =>
-          have hrLt : r < bitP := by omega
-          let frN : BCPFrame := { fr0 with r := r + 1, carry := carryAt (bcpCol C d i j) (r + 1) }
-          let stN := st1.atMode 28 in1 cat1 q1 tr1
-          let exN : BCPExtra :=
-            { ex1 with stack := frN :: ex.stack, curD := d, curI := i.val, curJ := 0, curP := 0 }
-          have hExN : exN.Bounded B Dmax := hEx1.pushFrame (by omega)
-            ⟨hdB, i.isLt.le.trans hKB, j.isLt.le.trans hKB, hbitPB,
-              (Nat.succ_le_of_lt hrLt).trans hbitPB, hcarB (r + 1) (by omega),
-              Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩
-            hEx.mem hdB (i.isLt.le.trans hKB) (Nat.zero_le _) (Nat.zero_le _)
-          have hrAdv := bcp_step ctx (st := st1) stN (ex := ex1) exN (hin := hin1)
-            (by simp [isKMPSExtSolverMode, st1]) (by
-              simp only [bcpSolveStep, st1, stN, KMPSState.atMode, hpR, hstk1, hret1, hnotB, hlast,
-                hrLt, exN, frN, carryAt, fr0, C, List.isEmpty_cons, List.headD_cons, List.tail_cons,
+      induction remR with
+      | zero =>
+        intro r hrEq stR exR hinR halR hstkR hcdR hciR hcjR hcpER
+        obtain rfl : r = bitP := by omega
+        refine (bcpEval_kLoop ctx ih i j hbitP
+          (frBase := { fr0 with r := r, carry := carryAt (bcpCol C d i j) r })
+          rfl rfl rfl rfl (by omega) hal.hEx.mem (p.kThr - 1) ⟨0, hKpos⟩ (by dsimp only; omega)
+          stR exR hinR halR (by simpa [bcpColPart] using hstkR) hcdR hciR hcjR hcpER).bind halR
+          fun in1 cat1 q1 tr1 hin1 ex1
+            ⟨stF, retF, kLast, hlast, hstk1, hret1, hnotB, hsum1⟩ _ hal1 => ?_
+        let exOut : BCPExtra := { ex1 with stack := ex.stack, ret := bitAt (bcpCol C d i j) r }
+        exact ⟨in1, cat1, q1, tr1, hin1, exOut, hal1.hcp, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+          ⟨rfl, rfl⟩, { hal1.hEx with len := hal.hEx.len, mem := hal.hEx.mem },
+          bcp_step ctx (st := stR.atMode 29 in1 cat1 q1 tr1) _ exOut
+            (by simp [isKMPSExtSolverMode]) (by
+              simp only [bcpSolveStep, KMPSState.atMode, halR.hp, hstk1, hret1, hnotB, hlast, exOut,
+                bitAt, fr0, C, List.isEmpty_cons, List.headD_cons, List.tail_cons,
                 Bool.false_eq_true, lt_irrefl, ↓reduceIte, Nat.reduceEqDiff]
-              congr 4
-              rw [hsum1]) hB1 hEx1 hcat1
-          obtain ⟨in', cat', q', tr', hin', exOut, hcat', ho', hstk', hret', hEx', hr2, hB'⟩ :=
-            ihR remR' (Nat.lt_succ_self _) (r + 1) (by omega) stN exN hin1
-              (by simpa [stN, st1] using hpR) (by simpa [stN, st1] using hoffR) rfl rfl rfl hcat1
-              (by simpa [stN, st1, KMPSState.atMode] using hB1.with_head_mode (by omega)) hExN
-              rfl rfl rfl rfl rfl
-          exact ⟨in', cat', q', tr', hin', exOut, hcat',
-            (ho'.trans (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ : BCPOuterEq exN ex1)).trans ho1, hstk',
-            hret', hEx', (hr1.trans hrAdv).trans (by simpa [stN, st1, KMPSState.atMode] using hr2),
-            by simpa [stN, st1, KMPSState.atMode] using hB'⟩
-    obtain ⟨in', cat', q', tr', hin', exOut, hcat', ho', hstk', hret', hEx', hrLoop, hB'⟩ :=
-      hRLoop bitP 0 (Nat.zero_add _) st exPush hin hp hoff hm hi hc hcp hB hExPush rfl rfl rfl rfl
-        rfl
-    exact ⟨in', cat', q', tr', hin', exOut, hcat',
-      ho'.trans (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ : BCPOuterEq exPush ex), hstk',
-      hret'.trans (bitAt_bcpCol_eq hrow d i j bitP), hEx',
-      (bcp_step ctx st exPush (hin := hin) (by simp [isKMPSExtSolverMode, hi, hc, hm])
-        (by simp [bcpSolveStep, hm, hcd, hci, hcj, hcpE, exPush, fr0]) hB hEx hcp).trans hrLoop,
-      hB'⟩
+              congr 3
+              rw [hsum1]) hal1.hB hal1.hEx hal1.hcp,
+          by simpa [KMPSState.atMode] using hal1.hB⟩
+      | succ remR ihR =>
+        intro r hrEq stR exR hinR halR hstkR hcdR hciR hcjR hcpER
+        have hrLt : r < bitP := by omega
+        refine (bcpEval_kLoop ctx ih i j (hrLt.le.trans hbitP)
+          (frBase := { fr0 with r := r, carry := carryAt (bcpCol C d i j) r })
+          rfl rfl rfl rfl (by omega) hal.hEx.mem (p.kThr - 1) ⟨0, hKpos⟩ (by dsimp only; omega)
+          stR exR hinR halR (by simpa [bcpColPart] using hstkR) hcdR hciR hcjR hcpER).bind halR
+          fun in1 cat1 q1 tr1 hin1 ex1
+            ⟨stF, retF, kLast, hlast, hstk1, hret1, hnotB, hsum1⟩ _ hal1 => ?_
+        let frN : BCPFrame := { fr0 with r := r + 1, carry := carryAt (bcpCol C d i j) (r + 1) }
+        let exN : BCPExtra :=
+          { ex1 with stack := frN :: ex.stack, curD := d, curI := i.val, curJ := 0, curP := 0 }
+        have hExN : exN.Bounded B Dmax := hal1.hEx.pushFrame (by omega)
+          (hfrB (r + 1) (by omega)) hal.hEx.mem hdB (i.isLt.le.trans hKB) (Nat.zero_le _)
+          (Nat.zero_le _)
+        refine BCPToMode.stepThen hal1 (m₁ := 28) (ex' := exN) (by simp [isKMPSExtSolverMode]) (by
+            simp only [bcpSolveStep, KMPSState.atMode, halR.hp, hstk1, hret1, hnotB, hlast, hrLt,
+              exN, frN, carryAt, fr0, C, List.isEmpty_cons, List.headD_cons, List.tail_cons,
+              Bool.false_eq_true, lt_irrefl, ↓reduceIte, Nat.reduceEqDiff]
+            congr 4
+            rw [hsum1])
+          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (ihR (r + 1) (by omega) _ exN hin1
+            ⟨halR.hp, halR.hoff, rfl, rfl, rfl, hal1.hcp, hal1.hB.with_head_mode (by omega), hExN⟩
+            rfl rfl rfl rfl rfl)
+    have hExPush : exPush.Bounded B Dmax :=
+      hal.hEx.pushFrame (by omega) (hfrB 0 (Nat.zero_le _)) hal.hEx.mem hdB
+        (i.isLt.le.trans hKB) (Nat.zero_le _) (Nat.zero_le _)
+    have hst28 : ({ st with head := { st.head with mode := 28 } } : KMPSState) = st := by
+      have hm := hal.hm
+      cases st with | mk hd _ _ _ _ _ _ _ _ =>
+      cases hd
+      dsimp only at hm ⊢
+      subst hm
+      rfl
+    obtain ⟨in', cat', q', tr', hin', exOut, hcat', ho', ⟨hstk', hret'⟩, hEx', hr', hB'⟩ :=
+      BCPToMode.stepThen hal (m₁ := 28) (ex' := exPush)
+        (by simp [isKMPSExtSolverMode, hal.hi, hal.hc, hal.hm])
+        (by rw [hst28]; simp [bcpSolveStep, hal.hm, hcd, hci, hcj, hcpE, exPush, fr0])
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        (hRLoop bitP 0 (Nat.zero_add _) { st with head := { st.head with mode := 28 } } exPush hin
+          ⟨hal.hp, hal.hoff, rfl, hal.hi, hal.hc, hal.hcp, hst28.symm ▸ hal.hB,
+            hExPush⟩ rfl rfl rfl rfl rfl)
+    exact ⟨in', cat', q', tr', hin', exOut, hcat', ho',
+      ⟨hstk', hret'.trans (bitAt_bcpCol_eq hrow d i j bitP)⟩, hEx', hr', hB'⟩
 
 /-! ### Outer carry-propagating loops (`mode 26`) and KMPS Theorem 6 -/
 
@@ -1383,33 +1283,28 @@ private theorem bcpOuterJ_launch {k : ℕ} {State : Type} [Fintype State]
   let ex28 : BCPExtra :=
     { exP with
       stack := [], curD := p.dPow, curI := iStart.val, curJ := j, curP := r, ret := false }
-  obtain ⟨in2, cat2, q2, tr2, hin2, ex2, hcat2, ho2, hstk2, hret2, hEx2, hrE, hB2⟩ :=
+  obtain ⟨in2, cat2, q2, tr2, hin2, ex2, hcat2, ho2, ⟨hstk2, hret2⟩, hEx2, hrE, hB2⟩ :=
     reaches_bcpEval ctx p.dPow iStart ⟨j, hj⟩ r st28 ex28 hinP (by simpa [ex28] using ctx.hDmax) hr
-      hp hoff rfl rfl rfl hcatP (hBP.with_head_mode (by omega))
-      { hExP with
-        len := Nat.zero_le _, mem := fun _ h => by simp [ex28] at h,
-        curD := hdB, curI := iStart.isLt.le.trans hKB, curJ := hj.le.trans hKB,
-        curP := hr.trans ctx.hlPow_le_B } rfl rfl rfl rfl
+      ⟨hp, hoff, rfl, rfl, rfl, hcatP, hBP.with_head_mode (by omega),
+        { hExP with
+          len := Nat.zero_le _, mem := fun _ h => by simp [ex28] at h,
+          curD := hdB, curI := iStart.isLt.le.trans hKB, curJ := hj.le.trans hKB,
+          curP := hr.trans ctx.hlPow_le_B }⟩ rfl rfl rfl rfl
   let st2 := st28.atMode 29 in2 cat2 q2 tr2
   let exN : BCPExtra := { ex2 with outColSum := ex2.outColSum + ex2.ret.toNat, outJ := j + 1 }
   have hcsN : exN.outColSum = ∑ u : Fin p.kThr, if u.val < j + 1 then
       bcpOuterTerm C e outerPhase p.dPow iStart u r else 0 := by
     dsimp only [exN]
     rw [ho2.outColSum, hCSP, hret2, ← sum_fin_ite_lt_succ _ hj]
-    cases outerPhase with
-    | false => simp [bcpOuterTerm, C]
-    | true => simp [bcpOuterTerm, heOdd rfl, C, e]
-  have hcsLe : (∑ u : Fin p.kThr, if u.val < j + 1 then
-      bcpOuterTerm C e outerPhase p.dPow iStart u r else 0) ≤ B := by
-    have htot : (∑ u : Fin p.kThr, bcpOuterTerm C e outerPhase p.dPow iStart u r) ≤ p.kThr := by
-      simpa [bcpOuterCol, bcpOuterTerm] using bcpOuterCol_le C e outerPhase p.dPow iStart r
-    refine (Finset.sum_le_sum fun u _ => ?_).trans (htot.trans hKB)
-    split_ifs
-    · exact le_rfl
-    · exact Nat.zero_le _
+    cases outerPhase <;> simp [bcpOuterTerm, heOdd, C, e]
+  have hcsLe : exN.outColSum ≤ B := hcsN.symm ▸
+    (Finset.sum_le_sum fun u _ => by split_ifs <;> [exact le_rfl; exact Nat.zero_le _]).trans
+      ((show (∑ u : Fin p.kThr, bcpOuterTerm C e outerPhase p.dPow iStart u r) ≤ p.kThr by
+        simpa [bcpOuterCol, bcpOuterTerm] using bcpOuterCol_le C e outerPhase p.dPow iStart r).trans
+        hKB)
   exact ⟨in2, cat2, q2, tr2, hin2, exN, hcat2, ho2.outerPhase.trans hphP, ho2.outR.trans hRP,
     ho2.outCarry, hcsN, rfl, ho2.seenLo, ho2.bitHi,
-    { hEx2 with outColSum := hcsN.symm ▸ hcsLe, outJ := (Nat.succ_le_of_lt hj).trans hKB },
+    { hEx2 with outColSum := hcsLe, outJ := (Nat.succ_le_of_lt hj).trans hKB },
     ((bcp_step ctx (st := st.atMode mP inP catP qP trP) st28 (ex := exP) ex28 (hin := hinP)
       hsolP hstepP hBP hExP hcatP).trans hrE).trans
       (bcp_step ctx (st := st2) (st.atMode 26 in2 cat2 q2 tr2) (ex := ex2) exN (hin := hin2)
@@ -1653,28 +1548,29 @@ private theorem reaches_bcpSolve {k : ℕ} {State : Type} [Fintype State]
     let e := ptmTreeAcceptVec M eS w s' c (catSlice cat actOff c) p.kThr
     let Y := ((C ^ p.lPow) *ᵥ fun _ => 1) iStart
     let X := ((C ^ p.lPow) *ᵥ e) iStart
-    ∃ (in51 cat51 : ℕ) (q51 : KMPSQuery) (tr51 : KMPSTour) (hin51 : in51 < w.length + 2),
-      cat51 ≤ cTot ∧
-      let tBit := decide (Y = 2 ^ p.lPow)
-      let ans := decide (Y = 2 ^ p.lPow) && decide (2 ^ (p.lPow - 1) < X)
-      let st51 : KMPSState :=
-        { st36.atMode 51 in51 cat51 q51 tr51 with
-          comp := { st36.comp with ans := ans },
-          stream := { st36.stream with tBit := tBit } }
-      KMPSExtReaches eBCPExtra
-        (kmpsExtMachine M eS (kmpsGenCatFactor k (Fintype.card State)) bcpInitExtra bcpSolveStep)
-        w L cTot (extCfg w st36 bcpInitExtra hin36 cat) (extCfg w st51 bcpInitExtra hin51 cat) ∧
-      st51.Bounded B := by
-  intro C e Y X
+    let Goal : Prop :=
+      ∃ (in51 cat51 : ℕ) (q51 : KMPSQuery) (tr51 : KMPSTour) (hin51 : in51 < w.length + 2),
+        cat51 ≤ cTot ∧
+        let tBit := decide (Y = 2 ^ p.lPow)
+        let ans := decide (Y = 2 ^ p.lPow) && decide (2 ^ (p.lPow - 1) < X)
+        let st51 : KMPSState :=
+          { st36.atMode 51 in51 cat51 q51 tr51 with
+            comp := { st36.comp with ans := ans },
+            stream := { st36.stream with tBit := tBit } }
+        KMPSExtReaches eBCPExtra
+          (kmpsExtMachine M eS (kmpsGenCatFactor k (Fintype.card State)) bcpInitExtra bcpSolveStep)
+          w L cTot (extCfg w st36 bcpInitExtra hin36 cat) (extCfg w st51 bcpInitExtra hin51 cat) ∧
+        st51.Bounded B
+    Goal := by
+  intro C e Y X Goal
   have h64 := ctx.hp.sixtyfour_le_B
   have hrow := ptmTreeSub_rowSum_le_two M eS w s' c (catSlice cat actOff c) p.kThr
   have he01 := ptmTreeAcceptVec_le_one M eS w s' c (catSlice cat actOff c) p.kThr
   have hlPos : 1 ≤ p.lPow := ctx.hlPow_eq ▸ Nat.two_pow_pos _
   have hYle : Y ≤ 2 ^ p.lPow := matPow_rowSum_le hrow p.lPow iStart
-  have hXle : X ≤ 2 ^ p.lPow := by
-    refine le_trans ?_ hYle
-    simp only [X, Y, Matrix.mulVec, dotProduct]
-    exact Finset.sum_le_sum fun u _ => Nat.mul_le_mul_left _ (he01 u)
+  have hXle : X ≤ 2 ^ p.lPow :=
+    (Finset.sum_le_sum (s := Finset.univ) fun u _ =>
+      Nat.mul_le_mul_left _ (he01 u) : X ≤ Y).trans hYle
   let st26 := { st36 with head := { st36.head with mode := 26 } }
   have hr36 := bcp_step ctx (st := st36) st26 (ex := bcpInitExtra) bcpInitExtra (hin := hin36)
     (by simp [isKMPSExtSolverMode, hi36, hc36, hm36])
@@ -1685,9 +1581,27 @@ private theorem reaches_bcpSolve {k : ℕ} {State : Type} [Fintype State]
   let st0 := st26.atMode 26 in0 cat0 q0 tr0
   have hbitY : bitAt (bcpOuterCol C e false p.dPow iStart) p.lPow = Y.testBit p.lPow := by
     simpa [Y, ctx.hlPow_eq] using bitAt_bcpOuterCol_eq hrow he01 false p.dPow iStart p.lPow
+  have hExit (inE catE : ℕ) (qE : KMPSQuery) (trE : KMPSTour) (hinE : inE < w.length + 2)
+      (exE : BCPExtra) (hcatE : catE ≤ cTot) (hBE : (st26.atMode 26 inE catE qE trE).Bounded B)
+      (hExE : exE.Bounded B Dmax)
+      (hrPre : KMPSExtReaches eBCPExtra
+        (kmpsExtMachine M eS (kmpsGenCatFactor k (Fintype.card State)) bcpInitExtra bcpSolveStep)
+        w L cTot (extCfg w st36 bcpInitExtra hin36 cat)
+        (extCfg w (st26.atMode 26 inE catE qE trE) exE hinE cat))
+      (hstep51 : bcpSolveStep ⟨(st26.atMode 26 inE catE qE trE, exE), inputSymAt w ⟨inE, hinE⟩,
+        catalyticTape cat (catE : ℤ)⟩ = .cont ({ st36.atMode 51 inE catE qE trE with
+          comp := { st36.comp with
+            ans := decide (Y = 2 ^ p.lPow) && decide (2 ^ (p.lPow - 1) < X) },
+          stream := { st36.stream with tBit := decide (Y = 2 ^ p.lPow) } }, bcpInitExtra)
+          .stay false .stay) : Goal :=
+    ⟨inE, catE, qE, trE, hinE, hcatE,
+      hrPre.trans (bcp_step ctx (st := st26.atMode 26 inE catE qE trE) _ (ex := exE) bcpInitExtra
+        (by simp [isKMPSExtSolverMode]) hstep51 hBE hExE hcatE),
+      by simpa [KMPSState.Bounded, st26, KMPSState.atMode] using
+        hBE.with_head_mode (m := 51) (by omega)⟩
   by_cases hfull : Y = 2 ^ p.lPow
-  · have hYtrue : bitAt (bcpOuterCol C e false p.dPow iStart) p.lPow = true :=
-      hbitY.trans ((eq_two_pow_iff_testBit hYle).mp hfull)
+  · have hbt : decide ((ex0.outCarry + ex0.outColSum) % 2 = 1) = true :=
+      hCar0 ▸ hCS0 ▸ hbitY.trans ((eq_two_pow_iff_testBit hYle).mp hfull)
     let exP1 : BCPExtra :=
       { ex0 with
         outerPhase := true, outR := 0, outCarry := 0, outColSum := 0, outJ := 0,
@@ -1698,60 +1612,30 @@ private theorem reaches_bcpSolve {k : ℕ} {State : Type} [Fintype State]
         outColSum := Nat.zero_le _, outJ := Nat.zero_le _ }
     have hrSw := bcp_step ctx (st := st0) st0 (ex := ex0) exP1 (hin := hin0)
       (by simp [isKMPSExtSolverMode, st0])
-      (by
-        have hbt : decide ((ex0.outCarry + ex0.outColSum) % 2 = 1) = true := by
-          rw [hCar0, hCS0]
-          exact hYtrue
-        simp [bcpSolveStep, st0, st26, hp, hJ0, hR0, hph0, hbt, exP1]) hB0 hEx0 hcat0
+      (by simp [bcpSolveStep, st0, st26, hp, hJ0, hR0, hph0, hbt, exP1]) hB0 hEx0 hcat0
     obtain ⟨in1, cat1, q1, tr1, hin1, ex1, hcat1, hph1, hR1, hCar1, hCS1, hJ1, hSL1, hBH1, hEx1,
       hrR1, hB1⟩ := reaches_bcpOuterR ctx iStart true st0 exP1 hin0 hp hoff his rfl rfl rfl
         hcat0 hB0 hExP1 rfl rfl rfl rfl rfl rfl
-    let st1 := st0.atMode 26 in1 cat1 q1 tr1
     have hbitX (r : ℕ) : bitAt (bcpOuterCol C e true p.dPow iStart) r = X.testBit r := by
       simpa [X, ctx.hlPow_eq] using bitAt_bcpOuterCol_eq hrow he01 true p.dPow iStart r
     have hansEq :
         (decide ((ex1.outCarry + ex1.outColSum) % 2 = 1) || (ex1.bitHi && ex1.seenLo)) =
           decide (2 ^ (p.lPow - 1) < X) := by
       apply Bool.eq_iff_iff.mpr
-      rw [decide_eq_true_eq, two_pow_pred_lt_iff_testBit hlPos hXle]
-      have hbTop : decide ((ex1.outCarry + ex1.outColSum) % 2 = 1) = X.testBit p.lPow := by
-        rw [hCar1, hCS1]
-        exact hbitX p.lPow
-      rw [hbTop, hBH1, hbitX (p.lPow - 1)]
-      have hbitX' := hbitX
-      dsimp only [C, e] at hbitX'
-      simp only [Bool.or_eq_true, Bool.and_eq_true, hSL1, hbitX']
-    let st51 : KMPSState :=
-      { st36.atMode 51 in1 cat1 q1 tr1 with
-        comp := { st36.comp with ans := decide (2 ^ (p.lPow - 1) < X) },
-        stream := { st36.stream with tBit := true } }
-    have hrEnd := bcp_step ctx (st := st1) st51 (ex := ex1) bcpInitExtra (hin := hin1)
-      (by simp [isKMPSExtSolverMode, st1])
-      (by simp [bcpSolveStep, st1, st0, st26, hp, hJ1, hR1, hph1, hansEq, st51, KMPSState.atMode])
-      hB1 hEx1 hcat1
-    refine ⟨in1, cat1, q1, tr1, hin1, hcat1, ?_, ?_⟩
-    · simpa only [decide_eq_true hfull, Bool.true_and, st51] using
-        (((hr36.trans hrR0).trans hrSw).trans hrR1).trans hrEnd
-    · simpa only [decide_eq_true hfull, Bool.true_and, st51] using
-        (show st51.Bounded B from hB1.with_head_mode (m := 51) (by omega))
-  · have hYfalse : bitAt (bcpOuterCol C e false p.dPow iStart) p.lPow = false :=
-      Bool.eq_false_iff.mpr fun ht => hfull ((eq_two_pow_iff_testBit hYle).mpr (hbitY ▸ ht))
-    let st51 : KMPSState :=
-      { st36.atMode 51 in0 cat0 q0 tr0 with
-        comp := { st36.comp with ans := false },
-        stream := { st36.stream with tBit := false } }
-    have hrEnd := bcp_step ctx (st := st0) st51 (ex := ex0) bcpInitExtra (hin := hin0)
-      (by simp [isKMPSExtSolverMode, st0])
-      (by
-        have hbf : decide ((ex0.outCarry + ex0.outColSum) % 2 = 1) = false := by
-          rw [hCar0, hCS0]
-          exact hYfalse
-        simp [bcpSolveStep, st0, st26, hp, hJ0, hR0, hph0, hbf, st51, KMPSState.atMode])
-      hB0 hEx0 hcat0
-    refine ⟨in0, cat0, q0, tr0, hin0, hcat0, ?_, ?_⟩
-    · simpa only [decide_eq_false hfull, Bool.false_and, st51] using (hr36.trans hrR0).trans hrEnd
-    · simpa only [decide_eq_false hfull, Bool.false_and, st51] using
-        (show st51.Bounded B from hB0.with_head_mode (m := 51) (by omega))
+      rw [decide_eq_true_eq, two_pow_pred_lt_iff_testBit hlPos hXle,
+        show decide ((ex1.outCarry + ex1.outColSum) % 2 = 1) = X.testBit p.lPow from
+          hCar1 ▸ hCS1 ▸ hbitX p.lPow, hBH1, hbitX (p.lPow - 1)]
+      simp only [Bool.or_eq_true, Bool.and_eq_true, hSL1, hbitX, C, e]
+    exact hExit in1 cat1 q1 tr1 hin1 ex1 hcat1 (by simpa [st0, KMPSState.atMode] using hB1) hEx1
+      (by simpa [st0, KMPSState.atMode] using (((hr36.trans hrR0).trans hrSw).trans hrR1))
+      (by simp [bcpSolveStep, st26, hp, hJ1, hR1, hph1, hansEq, decide_eq_true hfull,
+        KMPSState.atMode])
+  · have hbf : decide ((ex0.outCarry + ex0.outColSum) % 2 = 1) = false :=
+      hCar0 ▸ hCS0 ▸ Bool.eq_false_iff.mpr fun ht =>
+        hfull ((eq_two_pow_iff_testBit hYle).mpr (hbitY ▸ ht))
+    exact hExit in0 cat0 q0 tr0 hin0 ex0 hcat0 hB0 hEx0 (hr36.trans hrR0)
+      (by simp [bcpSolveStep, st26, hp, hJ0, hR0, hph0, hbf, decide_eq_false hfull,
+        KMPSState.atMode])
 
 end Cslib.Complexity.CatalyticStep
 
@@ -1775,7 +1659,6 @@ theorem CPrSPACE_subset_CSPACE_sq {α : Type} {enc : α ↪ List Bool} {s c : �
   let eS := Fintype.equivFin State
   let cardS := Fintype.card State
   let D_c := kmpsGenCatFactor k cardS
-  let mach := kmpsExtMachine M eS D_c bcpInitExtra bcpSolveStep
   obtain ⟨C_B, hB_enc⟩ := kmpsGen_encNat_regBound_le k cardS hlog haddr
   let DmaxFn (n : ℕ) : ℕ := 2 * (kmpsGenBConst k cardS * (s n + 1)) + 4
   let BFn (n : ℕ) : ℕ := D_c * (c n + 1) + kmpsGenRegBound k cardS n (s n) (c n)
@@ -1795,8 +1678,8 @@ theorem CPrSPACE_subset_CSPACE_sq {α : Type} {enc : α ↪ List Bool} {s c : �
     dsimp only [LFn, A_L]
     nlinarith
   obtain ⟨D, hD⟩ := kmpsExtMachine_mem_CSPACE_sq (enc := enc) (A := A) (s := s) (c := c) (L := LFn)
-    (D_c := D_c) (A_L := A_L) eBCPExtra mach haddr hLFn_le
-    (kmpsExtMachine_inSpace M eS D_c bcpInitExtra eBCPExtra bcpSolveStep_inSpace)
+    (D_c := D_c) (A_L := A_L) eBCPExtra (kmpsExtMachine M eS D_c bcpInitExtra bcpSolveStep)
+    haddr hLFn_le (kmpsExtMachine_inSpace M eS D_c bcpInitExtra eBCPExtra bcpSolveStep_inSpace)
     (fun a τ hlen => by
       let n := (enc a).length
       exact reaches_ext_genSLoop (M := M) (eS := eS) (initEx := bcpInitExtra)
@@ -1809,58 +1692,65 @@ theorem CPrSPACE_subset_CSPACE_sq {α : Type} {enc : α ↪ List Bool} {s c : �
           have hpComp := kmpsGenParams_compOk M eS ((hlog n).trans (hsc n)) (hs'.trans (hsc n))
             (kmpsGenRegBound_le_uniform hs') le_rfl
           have hlPowB : st36.params.lPow ≤ BFn n := by
-            have h1 : kmpsGenRegBound k cardS n s' (c n) ≤ BFn n :=
-              kmpsGenRegBound_le_uniform (k := k) (cardS := cardS) hs'
-            have h2 : (kmpsGenParams k cardS n s' (c n) 0).lPow ≤
-                kmpsGenRegBound k cardS n s' (c n) := by
-              unfold kmpsGenRegBound
-              dsimp only
-              omega
             rw [hp36]
-            exact h2.trans h1
+            exact (by unfold kmpsGenRegBound; dsimp only; omega :
+              (kmpsGenParams k cardS n s' (c n) 0).lPow ≤
+                kmpsGenRegBound k cardS n s' (c n)).trans (kmpsGenRegBound_le_uniform hs')
           have hctx : BCPCtx M eS (enc a) catMid s' (c n) (BFn n) (LFn n) (DmaxFn n)
               (D_c * (c n + 1)) st36.params st36.comp.actOff :=
-            { hlenCat := hlenM, hp := hp36.symm ▸ hpComp.toKMPSCoreParamsOk,
-              hsmall := hsmM, hoffB := hex36.trans (hp36.symm ▸ hpComp.extraBase_le_B),
+            { hlenCat := hlenM, hp := hp36.symm ▸ hpComp.toKMPSCoreParamsOk, hsmall := hsmM,
+              hoffB := hex36.trans (hp36.symm ▸ hpComp.extraBase_le_B),
               hoffC := hex36.trans (hp36.symm ▸ hpComp.extraBase_le_cTot),
               hDmax := hp36.symm ▸ kmpsGenParams_dPow_le (hlog n) hs' (haddr n),
               hlPow_eq := hp36 ▸ rfl, hlPow_le_B := hlPowB, hL := hL_bound n }
           obtain ⟨in51, cat51, q51, tr51, hin51, hcat51, hrSol, hB51⟩ :=
             reaches_bcpSolve hctx iStart st36 hin36 rfl rfl his36 hm36 hi36 hc36 hcp36 hB36
           let τAct := List.ofFn (catSlice catMid st36.comp.actOff (c n))
-          have hτEnc : encodeCatTape (c n) (catalyticTape τAct) =
-              catSlice catMid st36.comp.actOff (c n) :=
-            funext fun i => by simp [encodeCatTape, catalyticTape, τAct]
+          have hτEnc := encodeCatTape_catalyticTape_ofFn (catSlice catMid st36.comp.actOff (c n))
           have hKm : st36.params.kThr ≤ st36.params.lPow := hctx.hlPow_eq ▸ hp36.symm ▸
             kmpsGenParams_kThr_le_two_pow_dPow k cardS n s' (c n) _
-          refine ⟨in51, cat51, _, tr51, q51, _, st36.pow, st36.rip, hin51, hcat51, ?_, ?_,
-            hrSol, hB51⟩
-          · intro ht
-            dsimp only [n] at hτEnc ht ⊢
-            have hfull : ((ptmTreeSub M eS (enc a) s' (c (enc a).length)
-                (encodeCatTape (c (enc a).length) (catalyticTape τAct)) st36.params.kThr ^
-                  st36.params.lPow) *ᵥ fun _ => 1) iStart = 2 ^ st36.params.lPow :=
-              hτEnc.symm ▸ of_decide_eq_true ht
-            have hiff := ptmTreeMatrix_cprspace_iff M eS hdec a τAct
-              (by simp [τAct, n]) (by rwa [hτEnc]) hKm (by rwa [hτEnc])
-              (by rwa [hτEnc]) (by rwa [hτEnc]) hfull
+          refine ⟨in51, cat51, _, tr51, q51, _, st36.pow, st36.rip, hin51, hcat51, fun ht => ?_,
+            fun hsEq => ?_, hrSol, hB51⟩
+          · dsimp only [n] at hτEnc ht ⊢
+            have hiff := ptmTreeMatrix_cprspace_iff M eS hdec a τAct (by simp [τAct, n])
+              (by rwa [hτEnc]) hKm (by rwa [hτEnc]) (by rwa [hτEnc]) (by rwa [hτEnc])
+              (by
+                rw [hτEnc]
+                exact of_decide_eq_true ht)
             dsimp only at hiff
             rw [hτEnc] at hiff
             simp [of_decide_eq_true ht, hiff]
-          · intro hsEq
-            subst hsEq
+          · subst hsEq
             have hfull := stayCount_full_of_valid M eS hvalMid (hτEnc.symm ▸ hsmM)
               (hτEnc.symm ▸ htStart) (hτEnc.symm ▸ heqStart) (hτEnc.symm ▸ hcntStart)
               (m := st36.params.lPow)
-            rw [hτEnc] at hfull
-            exact decide_eq_true hfull))
+            exact decide_eq_true (hτEnc ▸ hfull)))
   exact ⟨D, D_c, hD⟩
 
--- Concrete non-vacuity check: KMPS Theorem 6 applies to `s(n) = n + 1`, `c(n) = 2 ^ n`.
+/-- **KMPS Theorem 3 (Catalytic Savitch Theorem)**
+([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §1.3 & §3.1, Theorem 3):
+for all `s, c : ℕ → ℕ` with `log n ≤ s(n) ≤ c(n)` (with `c(n) ≤ 2 ^ s(n)` supplied by `CNSPACE`
+and no space-constructibility assumption on `s` or `c`),
+`CNSPACE(s, c) ⊆ CSPACE(O(s^2), O(c))`, obtained directly by composing `CNSPACE_subset_CPrSPACE`
+with `CPrSPACE_subset_CSPACE_sq`. -/
+theorem CNSPACE_subset_CSPACE_sq {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
+    {A : Set α} (hA : A ∈ CNSPACE enc s c) :
+    ∃ D D_c : ℕ, A ∈ CSPACE enc (fun n => D * (s n + 1) ^ 2) (fun n => D_c * (c n + 1)) :=
+  CPrSPACE_subset_CSPACE_sq hlog hsc (CNSPACE_subset_CPrSPACE hA)
+
+-- Concrete non-vacuity checks: KMPS Theorems 3 & 6 apply to `s(n) = n + 1`, `c(n) = 2 ^ n`.
 private example {α : Type} {enc : α ↪ List Bool} {A : Set α}
     (hA : A ∈ CPrSPACE enc (fun n => n + 1) (fun n => 2 ^ n)) :
     ∃ D D_c : ℕ, A ∈ CSPACE enc (fun n => D * (n + 2) ^ 2) (fun n => D_c * (2 ^ n + 1)) :=
   CPrSPACE_subset_CSPACE_sq (s := fun n => n + 1) (c := fun n => 2 ^ n)
+    (fun n => (Nat.log2_le_self n).trans (Nat.le_succ n))
+    (fun _ => Nat.lt_two_pow_self) hA
+
+private example {α : Type} {enc : α ↪ List Bool} {A : Set α}
+    (hA : A ∈ CNSPACE enc (fun n => n + 1) (fun n => 2 ^ n)) :
+    ∃ D D_c : ℕ, A ∈ CSPACE enc (fun n => D * (n + 2) ^ 2) (fun n => D_c * (2 ^ n + 1)) :=
+  CNSPACE_subset_CSPACE_sq (s := fun n => n + 1) (c := fun n => 2 ^ n)
     (fun n => (Nat.log2_le_self n).trans (Nat.le_succ n))
     (fun _ => Nat.lt_two_pow_self) hA
 

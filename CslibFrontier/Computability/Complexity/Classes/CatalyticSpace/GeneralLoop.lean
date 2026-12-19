@@ -30,21 +30,28 @@ Theorems 3–7):
   `s' := s' + 1` and re-enters `mode 2`.
 - `reaches_genSLoop`: generic end-to-end induction from `mach.initCfg w τ` to halting, parameterized
   by an abstract cost-tracked reachability relation `R` (instantiated by `OracleKMPSReaches` in
-  `Theorem7.lean`, deterministic extra-state reachability in `Savitch.lean` / `BCP.lean` /
-  `PyneTradeoff.lean`, and nondeterministic catalytic reachability in `ImmermanSzelepcsenyi.lean`).
+  `Theorem7.lean`, deterministic extra-state reachability in `BCP.lean` / `PyneTradeoff.lean`,
+  and nondeterministic catalytic reachability in `ImmermanSzelepcsenyi.lean`).
+- `kmpsGenBaseStep`, `kmpsGenBaseMachine`: shared `IsKMPSGenLoopMachine` base shell
+  (`modes 0..24, 33..35, 40..56`, parameterized by `D_c` and `sInit`) with fixed points on aligned
+  solver modes (`25..32` and `36..39`), reused by `Theorem7Stream.lean` and `KMPSExt.lean`.
 
 ## Main definitions
 
 * `Cslib.Complexity.CatalyticStep.kmpsGenStepInit`,
   `Cslib.Complexity.CatalyticStep.kmpsGenStepLocate`,
-  `Cslib.Complexity.CatalyticStep.kmpsGenStepComp`
+  `Cslib.Complexity.CatalyticStep.kmpsGenStepComp`,
+  `Cslib.Complexity.CatalyticStep.kmpsGenBaseStep`,
+  `Cslib.Complexity.CatalyticStep.kmpsGenBaseMachine`
 * `Cslib.Complexity.CatalyticStep.IsKMPSGenLoopMachine`
 
 ## Main results
 
 * `Cslib.Complexity.CatalyticStep.kmpsGenStepInit_inSpace`,
   `Cslib.Complexity.CatalyticStep.kmpsGenStepLocate_inSpace`,
-  `Cslib.Complexity.CatalyticStep.kmpsGenStepComp_inSpace`
+  `Cslib.Complexity.CatalyticStep.kmpsGenStepComp_inSpace`,
+  `Cslib.Complexity.CatalyticStep.isKMPSGenLoopMachine_kmpsGenBaseMachine`,
+  `Cslib.Complexity.CatalyticStep.kmpsGenBaseStep_inSpace`
 * `Cslib.Complexity.CatalyticStep.reaches_genInit_measure`,
   `Cslib.Complexity.CatalyticStep.reaches_genInit_params`,
   `Cslib.Complexity.CatalyticStep.reaches_genLocateInit`,
@@ -1120,5 +1127,121 @@ theorem reaches_genSLoop {k : ℕ} {State : Type} [Fintype State]
     hiter s 0 (Nat.zero_le _) (Nat.sub_zero s) _ (by dsimp only; omega) rfl rfl rfl
       (Nat.zero_le _) rfl rfl rfl rfl rfl hB2_0
   exact ⟨0 + qTotal, inP, catP, by simpa using hqTot, hcatP, hTrans (hLift hreachMeas) hrIter⟩
+
+/-! ### Shared general-loop base shell (`modes 0..24, 33..35, 40..56`) -/
+
+/-- Base transition function for lifted general-loop solvers (`KMPSExt`, `Theorem7Stream`):
+implements `IsKMPSGenLoopMachine` on `modes 0..24, 33..35, 40..56` (parameterized by `D_c` and
+`sInit`) and makes aligned solver modes (`25..32` and `36..39`) fixed points so minimal
+`KMPSGenReaches` paths avoid them. -/
+@[expose] def kmpsGenBaseStep {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (D_c : ℕ) (sInit : Option (ℕ → ℕ) := none) (x : StepInput KMPSState) :
+    StepAction KMPSState :=
+  let st := x.state
+  if st.head.mode = 0 then kmpsGenStepInit M eS D_c sInit x
+  else if st.head.inPos < st.head.tgtIn then
+    .cont { st with head := { st.head with inPos := st.head.inPos + 1 } } .right false .stay
+  else if st.head.tgtIn < st.head.inPos then
+    .cont { st with head := { st.head with inPos := st.head.inPos - 1 } } .left false .stay
+  else if st.head.catPos < st.head.tgtCat then
+    .cont { st with head := { st.head with catPos := st.head.catPos + 1 } } .stay false .right
+  else if st.head.tgtCat < st.head.catPos then
+    .cont { st with head := { st.head with catPos := st.head.catPos - 1 } } .stay false .left
+  else if st.head.mode ≤ 4 then kmpsGenStepInit M eS D_c sInit x
+  else if st.head.mode ≤ 13 then kmpsStepTour M eS x
+  else if st.head.mode ≤ 17 then kmpsStepBits x
+  else if st.head.mode ≤ 24 then kmpsStepQuery M eS x
+  else if st.head.mode ≤ 32 then .cont st .stay false .stay
+  else if st.head.mode ≤ 35 then kmpsGenStepLocate x
+  else if st.head.mode ≤ 39 then .cont st .stay false .stay
+  else kmpsGenStepComp x
+
+/-- Base `CatalyticStepMachine KMPSState` corresponding to `kmpsGenBaseStep`. -/
+@[expose] def kmpsGenBaseMachine {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (D_c : ℕ) (sInit : Option (ℕ → ℕ) := none) : CatalyticStepMachine KMPSState where
+  init := kmpsInitState
+  step := kmpsGenBaseStep M eS D_c sInit
+
+/-- `kmpsGenBaseMachine` satisfies `IsKMPSGenLoopMachine`. -/
+theorem isKMPSGenLoopMachine_kmpsGenBaseMachine {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (D_c : ℕ) (sInit : Option (ℕ → ℕ) := none) :
+    IsKMPSGenLoopMachine M eS D_c (kmpsGenBaseMachine M eS D_c sInit) sInit where
+  align_in_right x hm0 hlt := by simp [kmpsGenBaseMachine, kmpsGenBaseStep, hm0, hlt]
+  align_in_left x hm0 hlt := by
+    simp [kmpsGenBaseMachine, kmpsGenBaseStep, hm0, hlt, not_lt.mpr hlt.le]
+  align_cat_right x hm0 hi hlt := by simp [kmpsGenBaseMachine, kmpsGenBaseStep, hm0, hi, hlt]
+  align_cat_left x hm0 hi hlt := by
+    simp [kmpsGenBaseMachine, kmpsGenBaseStep, hm0, hi, hlt, not_lt.mpr hlt.le]
+  tour_eq x h5 h13 hi hc := by
+    have h0 : ¬ x.state.head.mode = 0 := by omega
+    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
+    simp [kmpsGenBaseMachine, kmpsGenBaseStep, h0, hi, hc, h4, h13]
+  bits_eq x h14 h17 hi hc := by
+    have h0 : ¬ x.state.head.mode = 0 := by omega
+    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
+    have h13 : ¬ x.state.head.mode ≤ 13 := by omega
+    simp [kmpsGenBaseMachine, kmpsGenBaseStep, h0, hi, hc, h4, h13, h17]
+  query_eq x h18 h24 hi hc := by
+    have h0 : ¬ x.state.head.mode = 0 := by omega
+    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
+    have h13 : ¬ x.state.head.mode ≤ 13 := by omega
+    have h17 : ¬ x.state.head.mode ≤ 17 := by omega
+    simp [kmpsGenBaseMachine, kmpsGenBaseStep, h0, hi, hc, h4, h13, h17, h24]
+  comp_eq x h40 h54 hi hc := by
+    have h0 : ¬ x.state.head.mode = 0 := by omega
+    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
+    have h13 : ¬ x.state.head.mode ≤ 13 := by omega
+    have h17 : ¬ x.state.head.mode ≤ 17 := by omega
+    have h24 : ¬ x.state.head.mode ≤ 24 := by omega
+    have h32 : ¬ x.state.head.mode ≤ 32 := by omega
+    have h35 : ¬ x.state.head.mode ≤ 35 := by omega
+    have h39 : ¬ x.state.head.mode ≤ 39 := by omega
+    have hnot54 : ¬ (x.state.head.mode = 54 ∧ x.state.comp.compT = 0) := fun ⟨h1, h2⟩ => by
+      have := h54 h1
+      omega
+    simp [kmpsGenBaseMachine, kmpsGenBaseStep, kmpsGenStepComp, h0, hi, hc, h4, h13, h17, h24,
+      h32, h35, h39, hnot54]
+  init_eq := rfl
+  init_mode0_eq x h0 := by simp [kmpsGenBaseMachine, kmpsGenBaseStep, h0]
+  init_aligned_eq x h1 h4 hi hc := by
+    have h0 : ¬ x.state.head.mode = 0 := by omega
+    simp [kmpsGenBaseMachine, kmpsGenBaseStep, h0, hi, hc, h4]
+  locate_eq x h33 h35 hi hc := by
+    have h0 : ¬ x.state.head.mode = 0 := by omega
+    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
+    have h13 : ¬ x.state.head.mode ≤ 13 := by omega
+    have h17 : ¬ x.state.head.mode ≤ 17 := by omega
+    have h24 : ¬ x.state.head.mode ≤ 24 := by omega
+    have h32 : ¬ x.state.head.mode ≤ 32 := by omega
+    simp [kmpsGenBaseMachine, kmpsGenBaseStep, h0, hi, hc, h4, h13, h17, h24, h32, h35]
+  comp54_zero_eq x h54 _ hi hc := by
+    simp [kmpsGenBaseMachine, kmpsGenBaseStep, h54, hi, hc]
+
+/-- Linear-space transition certificate for `kmpsGenBaseStep`. -/
+theorem kmpsGenBaseStep_inSpace {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (D_c : ℕ) (sInit : Option (ℕ → ℕ))
+    (hsInit : ∀ f, sInit = some f →
+      ComputableInSpaceWithOutput f encNat encNat fun n => (encNat n).length) :
+    ComputableInSpaceWithOutput (kmpsGenBaseStep M eS D_c sInit) (encStepInput eKMPSState)
+      (encStepAction eKMPSState) fun x => (encStepInput eKMPSState x).length := by
+  have hst := computableInSpace_stepInput_state eKMPSState
+  have := kmpsGenStepInit_inSpace M eS D_c sInit hsInit
+  have := kmpsStepTour_inSpace M eS
+  have := kmpsStepBits_inSpace
+  have := kmpsStepQuery_inSpace M eS
+  have := kmpsGenStepLocate_inSpace
+  have := kmpsGenStepComp_inSpace
+  have hcont (id cd : StepDir) {f : StepInput KMPSState → KMPSState}
+      (hf : ComputableInSpaceWithOutput f (encStepInput eKMPSState) eKMPSState
+        fun x => (encStepInput eKMPSState x).length) :
+      ComputableInSpaceWithOutput (fun x => StepAction.cont (f x) id false cd)
+        (encStepInput eKMPSState) (encStepAction eKMPSState)
+        fun x => (encStepInput eKMPSState x).length :=
+    computableInSpace_stepAction_cont_const eKMPSState hf id false cd
+  space [kmpsGenBaseStep]
 
 end Cslib.Complexity.CatalyticStep

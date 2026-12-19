@@ -21,16 +21,15 @@ arXiv:2504.08444v1, §1.3 & §3.1, Theorems 3, 4, and 6):
    - `matPow_pos_zero`, `matPow_pos_succ`, `matPow_pos_add`: characterization of `0 < (C ^ r) u v`.
    - `exists_matPow_pos_lt_of_pos`: every walk in a `K`-vertex graph compresses to length `< K`.
 2. **Escape certification & accepting self-loops on `ptmTreeSub`**:
+   - `matPow_rowSum_le`: row sums of `C ^ m` are bounded by `2 ^ m` when `C` has row sums `≤ 2`.
    - `stayCount_eq_full_iff_no_escape_lt`, `stayCount_eq_full_iff_no_escape`: for any `K × K`
      matrix with row sums `≤ 2`, `((C ^ m) *ᵥ 1) iStart = 2 ^ m` holds iff every vertex reachable
      from `iStart` in `< K` steps has row sum `2`.
    - `ptmTreeSub_diag_of_accept`, `ptmTreeSub_accept_pos_iff_exists_reach`: every accepting vertex
      of `ptmTreeSub` has a weight-2 self-loop, so `0 < ((C ^ m) *ᵥ e) iStart` (for `K ≤ m`) holds
      iff some accepting vertex is reachable from `iStart` in `< K` steps.
-3. **Savitch recursive predicate (`savitchReach`)**:
-   - `savitchReach_eq_true_iff`: `savitchReach C lvl u v = true ↔ ∃ r ≤ 2 ^ lvl, 0 < (C ^ r) u v`.
-4. **Immerman–Szelepcsényi inductive reachability sets (`reachFinset`)**:
-   - `mem_reachFinset_iff`, `reachFinset_succ_mem_iff`, `reachFinset_card_le`, and exact
+3. **Immerman–Szelepcsényi inductive reachability sets (`reachFinset`)**:
+   - `mem_reachFinset_iff`, `mem_reachFinset_succ_iff`, `mem_reachFinset_of_ge_iff`, and exact
      characterization of full stay count and rejection in terms of `reachFinset C (K - 1) iStart`.
 
 ## References
@@ -169,6 +168,20 @@ private theorem exists_matPow_pos_lt_of_pos {K : ℕ} (C : Matrix (Fin K) (Fin K
 
 /-! ### Row-sum no-escape equivalence and accepting self-loops -/
 
+/-- If every row of `C` sums to at most `2`, then every row of `C ^ m` sums to at most `2 ^ m`. -/
+theorem matPow_rowSum_le {K : ℕ} {C : Matrix (Fin K) (Fin K) ℕ}
+    (hrow : ∀ u : Fin K, ∑ v : Fin K, C u v ≤ 2) :
+    ∀ m (u : Fin K), (C ^ m *ᵥ fun _ => 1) u ≤ 2 ^ m
+  | 0, u => by simp
+  | m + 1, u => by
+    rw [pow_succ', ← Matrix.mulVec_mulVec, pow_succ']
+    calc (C *ᵥ (C ^ m *ᵥ fun _ => 1)) u
+        = ∑ v : Fin K, C u v * (C ^ m *ᵥ fun _ => 1) v := by simp [Matrix.mulVec, dotProduct]
+      _ ≤ ∑ v : Fin K, C u v * 2 ^ m :=
+          Finset.sum_le_sum fun v _ => Nat.mul_le_mul_left _ (matPow_rowSum_le hrow m v)
+      _ = (∑ v : Fin K, C u v) * 2 ^ m := (Finset.sum_mul ..).symm
+      _ ≤ 2 * 2 ^ m := Nat.mul_le_mul_right _ (hrow u)
+
 /-- For any `K × K` matrix with row sums `≤ 2`, `((C ^ m) *ᵥ 1) iStart = 2 ^ m` holds iff every
 vertex reachable from `iStart` in strictly fewer than `m` steps has row sum `2`. -/
 private theorem stayCount_eq_full_iff_no_escape_lt {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ)
@@ -178,23 +191,6 @@ private theorem stayCount_eq_full_iff_no_escape_lt {K : ℕ} (C : Matrix (Fin K)
   induction m with
   | zero => simp
   | succ m ih =>
-    have hle : ∀ t, ((C ^ t) *ᵥ fun _ => 1) iStart ≤ 2 ^ t := by
-      intro t
-      induction t with
-      | zero => simp
-      | succ t iht =>
-        rw [pow_succ, ← Matrix.mulVec_mulVec]
-        have hmul : (C ^ t *ᵥ (C *ᵥ fun _ => 1)) iStart =
-            ∑ x : Fin K, (C ^ t) iStart x * (∑ v : Fin K, C x v) := by
-          simp [Matrix.mulVec, dotProduct]
-        rw [hmul]
-        calc ∑ x : Fin K, (C ^ t) iStart x * (∑ v : Fin K, C x v)
-            ≤ ∑ x : Fin K, (C ^ t) iStart x * 2 :=
-              Finset.sum_le_sum fun x _ => Nat.mul_le_mul_left _ (hrow x)
-          _ = ((C ^ t) *ᵥ fun _ => 1) iStart * 2 := by
-              simp [Matrix.mulVec, dotProduct, Finset.sum_mul]
-          _ ≤ 2 ^ t * 2 := Nat.mul_le_mul_right 2 iht
-          _ = 2 ^ (t + 1) := by rw [pow_succ]
     rw [pow_succ, ← Matrix.mulVec_mulVec]
     have hmul : (C ^ m *ᵥ (C *ᵥ fun _ => 1)) iStart =
         ∑ x : Fin K, (C ^ m) iStart x * (∑ v : Fin K, C x v) := by
@@ -210,7 +206,7 @@ private theorem stayCount_eq_full_iff_no_escape_lt {K : ℕ} (C : Matrix (Fin K)
           _ = ((C ^ m) *ᵥ fun _ => 1) iStart * 2 := by
               simp [Matrix.mulVec, dotProduct, Finset.sum_mul]
       have hm_eq : ((C ^ m) *ᵥ fun _ => 1) iStart = 2 ^ m := by
-        have h1 := hle m
+        have h1 := matPow_rowSum_le hrow m iStart
         rw [pow_succ] at hfull
         omega
       rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hr) with hlt | hrEq
@@ -337,84 +333,8 @@ theorem ptmTreeSub_accept_pos_iff_exists_reach {k : ℕ} {State : Type} [Fintype
     have hdiag : C u u = 2 := ptmTreeSub_diag_of_accept M eS w s' c τFn hsmall hacc
     exact ⟨u, Nat.mul_pos (matPow_pos_of_selfLoop C (by omega) (by omega) hpos) hacc⟩
 
-/-! ### Savitch recursive reachability characterization -/
-
-/-- Pure Savitch recursive reachability predicate: tests whether `v` is reachable from `u` in
-at most `2 ^ lvl` steps in the directed graph `{(x, y) | 0 < C x y}`. -/
-@[expose] def savitchReach {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) :
-    ℕ → Fin K → Fin K → Bool
-  | 0, u, v => decide (u = v ∨ 0 < C u v)
-  | lvl + 1, u, v => (List.finRange K).any fun mid =>
-      savitchReach C lvl u mid && savitchReach C lvl mid v
-
-@[simp, scoped grind =]
-theorem savitchReach_zero {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) (u v : Fin K) :
-    savitchReach C 0 u v = decide (u = v ∨ 0 < C u v) := rfl
-
-@[simp, scoped grind =]
-theorem savitchReach_succ {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) (lvl : ℕ) (u v : Fin K) :
-    savitchReach C (lvl + 1) u v =
-      (List.finRange K).any (fun mid => savitchReach C lvl u mid && savitchReach C lvl mid v) := rfl
-
-/-- **Exactness of `savitchReach`**: `savitchReach C lvl u v = true` iff `v` is reachable from `u`
-in at most `2 ^ lvl` steps in `C`. -/
-private theorem savitchReach_eq_true_iff {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) :
-    ∀ (lvl : ℕ) (u v : Fin K),
-      savitchReach C lvl u v = true ↔ ∃ r ≤ 2 ^ lvl, 0 < (C ^ r) u v
-  | 0, u, v => by
-    simp only [savitchReach_zero, decide_eq_true_eq, pow_zero]
-    constructor
-    · rintro (rfl | h)
-      · exact ⟨0, Nat.zero_le 1, by simp⟩
-      · exact ⟨1, le_rfl, by simpa using h⟩
-    · rintro ⟨r, hr, hp⟩
-      rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hr with rfl | rfl
-      · exact Or.inl ((matPow_pos_zero C u v).mp hp)
-      · exact Or.inr (by simpa using hp)
-  | lvl + 1, u, v => by
-    simp only [savitchReach_succ, List.any_eq_true, List.mem_finRange, true_and,
-      Bool.and_eq_true, savitchReach_eq_true_iff C lvl]
-    constructor
-    · rintro ⟨mid, ⟨r₁, hr₁, hp₁⟩, ⟨r₂, hr₂, hp₂⟩⟩
-      exact ⟨r₁ + r₂, by rw [pow_succ]; omega, (matPow_pos_add C r₁ r₂ u v).mpr ⟨mid, hp₁, hp₂⟩⟩
-    · rintro ⟨r, hr, hp⟩
-      have hpow : 2 ^ (lvl + 1) = 2 ^ lvl + 2 ^ lvl := by rw [pow_succ]; omega
-      let r₁ := min r (2 ^ lvl)
-      let r₂ := r - r₁
-      have hr₁ : r₁ ≤ 2 ^ lvl := min_le_right r (2 ^ lvl)
-      have hr₂ : r₂ ≤ 2 ^ lvl := by dsimp only [r₁, r₂]; omega
-      have hadd : r₁ + r₂ = r := by dsimp only [r₁, r₂]; omega
-      rw [← hadd] at hp
-      obtain ⟨mid, hp₁, hp₂⟩ := (matPow_pos_add C r₁ r₂ u v).mp hp
-      exact ⟨mid, ⟨r₁, hr₁, hp₁⟩, ⟨r₂, hr₂, hp₂⟩⟩
-
-/-- When `K ≤ 2 ^ lvl`, `savitchReach C lvl iStart u = true` is equivalent to reachability in
-`< K` steps. -/
-theorem savitchReach_iff_exists_lt {K : ℕ} (C : Matrix (Fin K) (Fin K) ℕ) {lvl : ℕ}
-    (hlvl : K ≤ 2 ^ lvl) (u v : Fin K) :
-    savitchReach C lvl u v = true ↔ ∃ r < K, 0 < (C ^ r) u v := by
-  rw [savitchReach_eq_true_iff]
-  constructor
-  · rintro ⟨r, _, hp⟩
-    exact exists_matPow_pos_lt_of_pos C hp
-  · rintro ⟨r, hr, hp⟩
-    exact ⟨r, by omega, hp⟩
-
-/-- If every `savitchReach`-reachable vertex of `ptmTreeSub` has row sum `2`, then the `m`-step
-stay count from `iStart` is full (`2 ^ m`) for every `m`. -/
-theorem stayCount_eq_full_of_savitch {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (w : List Bool) (s' c : ℕ) (σ : Fin c → Bool) {K lvl : ℕ} (hlvl : K ≤ 2 ^ lvl)
-    (iStart : Fin K) {m : ℕ} (hm : K ≤ m)
-    (hnoEsc : ∀ u : Fin K,
-      savitchReach (ptmTreeSub M eS w s' c σ K) lvl iStart u = true →
-        ∑ v : Fin K, ptmTreeSub M eS w s' c σ K u v = 2) :
-    (((ptmTreeSub M eS w s' c σ K) ^ m) *ᵥ fun _ => 1) iStart = 2 ^ m :=
-  (stayCount_eq_full_iff_no_escape _ (ptmTreeSub_rowSum_le_two M eS w s' c σ K) iStart hm).mpr
-    fun u hu => hnoEsc u ((savitchReach_iff_exists_lt _ hlvl iStart u).mpr hu)
-
 /-- Every vertex reachable from `iStart` in `ptmTreeSub` has row sum `2` at `s' = s`. -/
-theorem rowSum_eq_two_of_valid {k : ℕ} {State : Type} [Fintype State]
+private theorem rowSum_eq_two_of_valid {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w τ : List Bool} {s c T K : ℕ} (hval : CatalyticPTMValid M w τ s c T)
     (hsmall : ((ptmForest M eS w s c).treeFinset (encodeCatTape c (catalyticTape τ))).card < K)
@@ -452,31 +372,6 @@ theorem rowSum_eq_two_of_valid {k : ℕ} {State : Type} [Fintype State]
     Finset.sum_lt_sum (fun x _ => Nat.mul_le_mul_left _ (hrow_le x))
       ⟨u, Finset.mem_univ u, Nat.mul_lt_mul_of_pos_left hlt hu⟩
   omega
-
-/-- If some `savitchReach`-reachable vertex of `ptmTreeSub` has row sum `≠ 2`, then the candidate
-window `s'` cannot equal a valid space bound `s` for `M` on `(w, τAct)`. -/
-theorem ne_of_savitch_escape {k : ℕ} {State : Type} [Fintype State]
-    {M : MultiTapePTM (k + 1) Bool State} {eS : State ≃ Fin (Fintype.card State)}
-    {w τAct : List Bool} {s' s c T K lvl : ℕ} {σ : Fin c → Bool}
-    (hval : CatalyticPTMValid M w τAct s c T)
-    (hσ : encodeCatTape c (catalyticTape τAct) = σ)
-    (hsmall : ((ptmForest M eS w s' c).treeFinset σ).card < K)
-    (hlvl : K ≤ 2 ^ lvl) {iStart : Fin K} {tStart : ℕ}
-    (ht : tStart < 2 * ((ptmForest M eS w s' c).treeFinset σ).card)
-    (heq : (ptmForest M eS w s' c).tourNext^[tStart] ((none, σ), true) =
-      (encodeVertex eS (catalyticInitNTM M.toNTM w τAct)
-        (cleanInWindow_init M.toNTM w τAct s') (hval.1 []).2, true))
-    (hcnt : (ptmForest M eS w s' c).enterCount ((none, σ), true) tStart = iStart.val)
-    (hesc : ∃ u : Fin K, savitchReach (ptmTreeSub M eS w s' c σ K) lvl iStart u = true ∧
-      ∑ v : Fin K, ptmTreeSub M eS w s' c σ K u v ≠ 2) :
-    s' ≠ s := by
-  rintro rfl
-  obtain ⟨u, hr, hne2⟩ := hesc
-  obtain ⟨r, _, hpos⟩ := (savitchReach_iff_exists_lt _ hlvl iStart u).mp hr
-  have h2 := rowSum_eq_two_of_valid M eS hval (hσ ▸ hsmall) (hσ ▸ ht) (hσ ▸ heq) (hσ ▸ hcnt)
-    r u (hσ ▸ hpos)
-  rw [hσ] at h2
-  exact hne2 h2
 
 /-! ### Immerman–Szelepcsényi inductive reachability sets -/
 

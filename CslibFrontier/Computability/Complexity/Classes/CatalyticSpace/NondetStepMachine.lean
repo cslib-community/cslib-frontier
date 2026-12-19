@@ -141,12 +141,6 @@ private theorem catSafe_mapState {k : ℕ} {S₀ S₁ : Type*} {w : List Bool} {
     {f : Option S₀ → Option S₁} {cfg : Cfg (k + 1) Bool S₀ w} :
     CatSafe s cb (cfg.mapState f) ↔ CatSafe s cb cfg := Iff.rfl
 
-private theorem catRuns_mono_space {k : ℕ} {State : Type*} {tm : MultiTapeTM (k + 1) Bool State}
-    {w : List Bool} {s₁ s₂ cb t : ℕ} {c c' : Cfg (k + 1) Bool Unit w}
-    (h : CatRuns tm s₁ cb c c' t) (hs : s₁ ≤ s₂) : CatRuns tm s₂ cb c c' t :=
-  ⟨h.run_eq, fun r hr =>
-    ⟨fun i => (h.safe r hr).1 i |>.trans (by exact_mod_cast hs), (h.safe r hr).2⟩⟩
-
 private abbrev NondetLoopState (SInit SF ST : Type*) := SInit ⊕ (Unit ⊕ (SF ⊕ ST))
 
 private def qDisp {SInit SF ST : Type*} : NondetLoopState SInit SF ST := .inr (.inl ())
@@ -196,24 +190,16 @@ private theorem nondetCatLoop_not_stuck {K : ℕ} {SInit SF ST : Type*} {flagT :
     ∃ cfg', (nondetCatLoop flagT initTM roundF roundT).Step cfg cfg' := by
   rcases hq : cfg.state with _ | q
   · exact (h hq).elim
-  · rcases q with s | (⟨⟩ | (s | s))
-    · exact ⟨({ initTM.tr s cfg.inputSymbol cfg.workTapeSymbols with
-        state := mapStateOpt (Sum.inl : SInit → NondetLoopState SInit SF ST) (some qDisp)
-          (initTM.tr s cfg.inputSymbol cfg.workTapeSymbols).state }).apply cfg,
-        by simp [MultiTapeNTM.Step, hq, nondetCatLoop]⟩
+  · simp only [MultiTapeNTM.Step, hq, nondetCatLoop]
+    rcases q with s | (⟨⟩ | (s | s))
+    · exact ⟨_, _, rfl, rfl⟩
     · by_cases hf : (cfg.workTapeSymbols flagT.castSucc).isSome
-      · exact ⟨(stayAction (some (embF roundF.q₀))).apply cfg,
-          by simp [MultiTapeNTM.Step, hq, nondetCatLoop, hf]⟩
-      · exact ⟨(stayAction none).apply cfg,
-          by simp [MultiTapeNTM.Step, hq, nondetCatLoop, hf]⟩
-    · exact ⟨({ roundF.tr s cfg.inputSymbol cfg.workTapeSymbols with
-        state := mapStateOpt embF (some qDisp)
-          (roundF.tr s cfg.inputSymbol cfg.workTapeSymbols).state }).apply cfg,
-        by simp [MultiTapeNTM.Step, hq, nondetCatLoop]⟩
-    · exact ⟨({ roundT.tr s cfg.inputSymbol cfg.workTapeSymbols with
-        state := mapStateOpt embT (some qDisp)
-          (roundT.tr s cfg.inputSymbol cfg.workTapeSymbols).state }).apply cfg,
-        by simp [MultiTapeNTM.Step, hq, nondetCatLoop]⟩
+      · simp only [hf, ↓reduceIte]
+        exact ⟨_, _, .inl rfl, rfl⟩
+      · simp only [hf, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨_, _, rfl, rfl⟩
+    · exact ⟨_, _, rfl, rfl⟩
+    · exact ⟨_, _, rfl, rfl⟩
 
 /-- A deterministic sub-machine embedded into `ntm` forces every `RunPath` starting at its initial
 state to follow `tm.runFrom` verbatim up to its first halting step `u ≤ t0`, exiting at `qExit`. -/
@@ -289,46 +275,29 @@ private theorem runPath_det_phase {K : ℕ} {S State : Type*}
 
 /-- Every `runBits` configuration stays `IsBinaryCatalytic` when all prefixes stay in `[-1, cb]`. -/
 private theorem isBinaryCatalytic_runBits {σ : Type*} (M : CatalyticNondetStepMachine σ)
-    (w τ : List Bool) (cb : ℕ) (hlen : τ.length = cb) :
-    ∀ (bs : List Bool),
+    (w : List Bool) (cb : ℕ) :
+    ∀ (bs : List Bool) (c : CatalyticStepCfg σ w), IsBinaryCatalytic cb c.catTape c.catPos →
       (∀ k ≤ bs.length,
-        -1 ≤ (M.runBits w (M.initCfg w τ) (bs.take k)).catPos ∧
-        (M.runBits w (M.initCfg w τ) (bs.take k)).catPos ≤ cb) →
-      IsBinaryCatalytic cb
-        (M.runBits w (M.initCfg w τ) bs).catTape
-        (M.runBits w (M.initCfg w τ) bs).catPos := by
-  intro bs
-  induction bs using List.reverseRecOn with
-  | nil =>
-    intro _
-    simpa [CatalyticNondetStepMachine.initCfg, hlen] using isBinaryCatalytic_catalyticTape τ
-  | append_singleton bs b ih =>
-    intro hpos
-    have hprev := ih fun k hk => by
-      have := hpos k (by simp; omega)
-      rwa [List.take_append_of_le_length hk] at this
-    have hcur := hpos (bs.length + 1) (by simp)
-    rw [show (bs ++ [b]).take (bs.length + 1) = bs ++ [b] from
-      List.take_of_length_le (by simp)] at hcur
-    rw [CatalyticNondetStepMachine.runBits_append] at hcur ⊢
-    change IsBinaryCatalytic cb
-      (M.macroStepBit w b (M.runBits w (M.initCfg w τ) bs)).catTape
-      (M.macroStepBit w b (M.runBits w (M.initCfg w τ) bs)).catPos
-    change -1 ≤ (M.macroStepBit w b (M.runBits w (M.initCfg w τ) bs)).catPos ∧
-      (M.macroStepBit w b (M.runBits w (M.initCfg w τ) bs)).catPos ≤ cb at hcur
-    dsimp only [CatalyticNondetStepMachine.macroStepBit, CatalyticStepCfg.stepWith] at hcur ⊢
-    cases hst : (M.runBits w (M.initCfg w τ) bs).state with
-    | none => exact hprev
+        -1 ≤ (M.runBits w c (bs.take k)).catPos ∧ (M.runBits w c (bs.take k)).catPos ≤ cb) →
+      IsBinaryCatalytic cb (M.runBits w c bs).catTape (M.runBits w c bs).catPos
+  | [], _, hc, _ => hc
+  | b :: bs, c, hc, hpos => by
+    refine isBinaryCatalytic_runBits M w cb bs (M.macroStepBit w b c) ?_
+      (fun k hk => hpos (k + 1) (by simp; omega))
+    have h1 := hpos 1 (by simp)
+    dsimp only [CatalyticNondetStepMachine.runBits, List.take_succ_cons, List.take_zero,
+      CatalyticNondetStepMachine.macroStepBit, CatalyticStepCfg.stepWith] at h1 ⊢
+    cases hst : c.state with
+    | none => exact hc
     | some st =>
-      rw [hst] at hcur; dsimp only at hcur ⊢
-      cases hact : M.step ⟨st, inputSymAt w _, _⟩ b with
-      | halt ans => rw [hact] at hcur; exact ⟨hcur.1, hcur.2, hprev.2.2⟩
-      | cont s' idir flip cdir =>
-        rw [hact] at hcur
-        refine ⟨hcur.1, hcur.2, ?_⟩
-        cases flip
-        · exact hprev.2.2
-        · exact (isBinaryCatalytic_flipCell hprev).2.2
+      rw [hst] at h1
+      dsimp only at h1 ⊢
+      cases hact : M.step ⟨st, inputSymAt w c.inPos, c.catTape c.catPos⟩ b with
+      | halt _ => rw [hact] at h1; exact ⟨h1.1, h1.2, hc.2.2⟩
+      | cont _ _ flip _ =>
+        rw [hact] at h1
+        refine ⟨h1.1, h1.2, ?_⟩
+        cases flip <;> [exact hc.2.2; exact (isBinaryCatalytic_flipCell hc).2.2]
 
 /-- Shared one-round phase extractor for `nondetCatLoop` on branch `b : Bool`. -/
 private theorem nondetCatLoop_runRound {K : ℕ} {flagT : Fin K} {SInit SF ST : Type}
@@ -391,6 +360,72 @@ private theorem runPath_len_zero_cases {k : ℕ} {State : Type*}
       simp [hlen]))
   rw [this, hp] at hH; simp [Cfg.Halted, Cfg.withState] at hH
 
+/-- Single-step dispatch characterization of `nondetCatLoop` at `qDisp`. -/
+private theorem nondetCatLoop_step_qDisp {σ : Type} {encS : σ ↪ List Bool}
+    {K : ℕ} {inT flagT : Fin K} (hif : inT ≠ flagT)
+    {SInit SF ST : Type} (initTM : MultiTapeTM (K + 1) Bool SInit)
+    (roundF : MultiTapeTM (K + 1) Bool SF) (roundT : MultiTapeTM (K + 1) Bool ST)
+    {w : List Bool} (c : CatalyticStepCfg σ w)
+    (cfg' : Cfg (K + 1) Bool (NondetLoopState SInit SF ST) w) :
+    (nondetCatLoop flagT initTM roundF roundT).Step
+      ((nondetMkLoop encS inT flagT c).withState (some qDisp)) cfg' ↔
+    if c.state.isSome then
+      ∃ b : Bool, cfg' = (nondetMkLoop encS inT flagT c).withState
+        (some (if b then embT roundT.q₀ else embF roundF.q₀))
+    else cfg' = (nondetMkLoop encS inT flagT c).withState none := by
+  dsimp only [MultiTapeNTM.Step, nondetCatLoop, qDisp]
+  rw [nondetMkLoop_flag hif _ c]
+  cases c.state <;> simp [stayAction_apply, Cfg.withState, Bool.exists_bool]
+
+/-- Splice a deterministic prefix phase (`u ≤ B`) with a suffix continuation on `p.drop u`,
+lifting safety, halting-time bound, and halting postcondition to `p`. -/
+private theorem runPath_splice_det_phase {K : ℕ} {State : Type*}
+    {ntm : MultiTapeNTM (K + 1) Bool State} {w : List Bool} {s cb u B remLen : ℕ}
+    {cNext : Cfg (K + 1) Bool State w} {Q : Cfg (K + 1) Bool State w → Prop}
+    (p : ntm.RunPath w) (huB : u ≤ B)
+    (hsafe_pre : ∀ j : Fin (p.length + 1), j.val ≤ u → CatSafe s cb (p j))
+    (hnh_short : p.length < u → ¬p.last.Halted)
+    (hreach_u : ∀ hu : u ≤ p.length, p ⟨u, by omega⟩ = cNext)
+    (hcont : ∀ p2 : ntm.RunPath w, p2.head = cNext →
+      (∀ cfg ∈ p2, CatSafe s cb cfg) ∧ (remLen ≤ p2.length → p2.last.Halted) ∧
+      (p2.last.Halted → Q p2.last)) :
+    (∀ cfg ∈ p, CatSafe s cb cfg) ∧ (B + remLen ≤ p.length → p.last.Halted) ∧
+    (p.last.Halted → Q p.last) := by
+  by_cases hlt : p.length < u
+  · exact ⟨fun cfg ⟨j, hj⟩ => hj ▸ hsafe_pre j (by omega),
+      fun h => by omega, fun hH => (hnh_short hlt hH).elim⟩
+  · push Not at hlt
+    obtain ⟨hp2_h, hp2_l, hp2_len, hp2_mem⟩ := runPath_drop_spec p u hlt
+    have h2 := hcont (p.drop ⟨u, by omega⟩) (hp2_h.trans (hreach_u hlt))
+    refine ⟨fun cfg ⟨j, hj⟩ => ?_, fun hle => hp2_l ▸ h2.2.1 (by omega),
+      fun hH => hp2_l ▸ h2.2.2 (hp2_l.symm ▸ hH)⟩
+    by_cases hju : j.val ≤ u
+    · exact hj ▸ hsafe_pre j hju
+    · exact hj ▸ h2.1 _ (hp2_mem j (by omega))
+
+/-- Peel the first transition off a `RunPath` starting at a non-halted safe configuration. -/
+private theorem runPath_head_step {K : ℕ} {State : Type*}
+    {ntm : MultiTapeNTM (K + 1) Bool State} {w : List Bool} {s cb remLen : ℕ}
+    {q : State} {c : Cfg (K + 1) Bool Unit w} {Q : Cfg (K + 1) Bool State w → Prop}
+    (p : ntm.RunPath w) (hp : p.head = c.withState (some q)) (hsafe0 : CatSafe s cb p.head)
+    (hcont : ∀ cfg', ntm.Step p.head cfg' → ∀ p1 : ntm.RunPath w, p1.head = cfg' →
+      (∀ cfg ∈ p1, CatSafe s cb cfg) ∧ (remLen ≤ p1.length → p1.last.Halted) ∧
+      (p1.last.Halted → Q p1.last)) :
+    (∀ cfg ∈ p, CatSafe s cb cfg) ∧ (remLen + 1 ≤ p.length → p.last.Halted) ∧
+    (p.last.Halted → Q p.last) := by
+  cases hlen : p.length with
+  | zero =>
+    obtain ⟨h1, h2⟩ := runPath_len_zero_cases p hp hlen hsafe0
+    exact ⟨h1, fun h => by omega, fun hH => (h2 hH).elim⟩
+  | succ m =>
+    obtain ⟨hp1_h, hp1_l, hp1_len, hp1_mem⟩ := runPath_drop_spec p 1 (by omega)
+    have h1 := hcont (p ⟨1, by omega⟩) (p.step ⟨0, by omega⟩) (p.drop ⟨1, by omega⟩) hp1_h
+    refine ⟨fun cfg ⟨j, hj⟩ => ?_, fun hle => hp1_l ▸ h1.2.1 (by omega),
+      fun hH => hp1_l ▸ h1.2.2 (hp1_l.symm ▸ hH)⟩
+    rcases Nat.eq_zero_or_pos j.val with hj0 | hjpos
+    · exact hj ▸ (show j = 0 from Fin.ext hj0) ▸ hsafe0
+    · exact hj ▸ h1.1 _ (hp1_mem j hjpos)
+
 /-- Soundness and termination of every `nondetCatLoop` run path starting at the dispatch state. -/
 private theorem nondetCatLoop_dispatch_sound {σ : Type} {encS : σ ↪ List Bool}
     (M : CatalyticNondetStepMachine σ) {K : ℕ} {inT flagT : Fin K} (hif : inT ≠ flagT)
@@ -420,99 +455,58 @@ private theorem nondetCatLoop_dispatch_sound {σ : Type} {encS : σ ↪ List Boo
           (M.runBits w c bs).state = none ∧
           p.last = (nondetMkLoop encS inT flagT (M.runBits w c bs)).withState none) := by
   intro ntm rem
+  let Q (k : ℕ) (c : CatalyticStepCfg σ w) (x : Cfg (K + 1) Bool (NondetLoopState SInit SF ST) w) :
+      Prop :=
+    ∃ bs : List Bool, bs.length ≤ k ∧ (M.runBits w c bs).state = none ∧
+      x = (nondetMkLoop encS inT flagT (M.runBits w c bs)).withState none
+  have hnone_case (k : ℕ) (c : CatalyticStepCfg σ w) (hnone : c.state = none)
+      (hbin : IsBinaryCatalytic cb c.catTape c.catPos) (p : ntm.RunPath w)
+      (hp : p.head = (nondetMkLoop encS inT flagT c).withState (some qDisp)) :=
+    runPath_head_step (s := s) (remLen := k * (Bround + 1)) (Q := Q k c) p hp
+      (hp.symm ▸ catSafe_withState.mpr (catSafe_catCfg hbin)) fun cfg' hstep p1 hp1 => by
+        have hcfg' : cfg' = (nondetMkLoop encS inT flagT c).withState none := by
+          simpa [hnone] using
+            (nondetCatLoop_step_qDisp (encS := encS) hif initTM roundF roundT c cfg').mp
+              (hp ▸ hstep)
+        have hall (j : Fin (p1.length + 1)) :
+            p1 j = (nondetMkLoop encS inT flagT c).withState none := by
+          have h0 : p1 j = p1.head := by
+            simpa [RelSeries.last, RelSeries.take, RelSeries.head] using
+              MultiTapeNTM.RunPath.last_eq_of_halted (p1.take j) ⟨0, Nat.zero_lt_succ _⟩
+                (by simpa [RelSeries.take, RelSeries.head, Cfg.Halted, Cfg.withState] using
+                  congrArg Cfg.state (hp1.trans hcfg'))
+          exact h0.trans (hp1.trans hcfg')
+        exact ⟨fun _ ⟨j, hj⟩ => hj ▸ hall j ▸ catSafe_withState.mpr (catSafe_catCfg hbin),
+          fun _ => (show p1.last = _ from hall (Fin.last _)).symm ▸ rfl,
+          fun _ => ⟨[], Nat.zero_le _, hnone, hall (Fin.last _)⟩⟩
   induction rem with
   | zero =>
     intro c hinv hterm p hp
-    have hnone : c.state = none := hterm [] rfl
-    have hbin : IsBinaryCatalytic cb c.catTape c.catPos := (hinv [] le_rfl).1
-    have hsafe0 : CatSafe s cb (p 0) :=
-      (hp.symm ▸ (catSafe_withState.mpr (catSafe_catCfg hbin)) : CatSafe s cb p.head)
-    cases hlen : p.length with
-    | zero =>
-      obtain ⟨h1, h2⟩ := runPath_len_zero_cases p hp hlen hsafe0
-      exact ⟨h1, fun h => by omega, fun hH => (h2 hH).elim⟩
-    | succ m =>
-      have hp1 : p ⟨1, by omega⟩ = (nondetMkLoop encS inT flagT c).withState none := by
-        have hs : ntm.Step p.head (p ⟨1, by omega⟩) := p.step ⟨0, by omega⟩
-        rw [hp] at hs
-        dsimp only [MultiTapeNTM.Step, ntm, nondetCatLoop, qDisp] at hs
-        rw [nondetMkLoop_flag hif _ c, hnone] at hs
-        simpa [stayAction_apply, Cfg.withState] using hs
-      have hge1 : ∀ j : Fin (p.length + 1), 1 ≤ j.val →
-          p j = (nondetMkLoop encS inT flagT c).withState none := fun j hj => by
-        have hH1 : (p ⟨1, by omega⟩).Halted := hp1.symm ▸ rfl
-        have h := MultiTapeNTM.RunPath.last_eq_of_halted (p.take j)
-          ⟨1, by change 1 < j.val + 1; omega⟩ hH1
-        simpa [RelSeries.last, RelSeries.take, hp1] using h
-      have hlast : p.last = (nondetMkLoop encS inT flagT c).withState none :=
-        hge1 (Fin.last p.length) (by simp [Fin.last, hlen])
-      refine ⟨fun cfg ⟨j, hj⟩ => ?_, fun _ => hlast.symm ▸ rfl,
-        fun _ => ⟨[], le_rfl, hnone, hlast⟩⟩
-      rcases Nat.eq_zero_or_pos j.val with hj0 | hjpos
-      · exact hj ▸ (show j = 0 from Fin.ext hj0) ▸ hsafe0
-      · exact hj ▸ (hge1 j hjpos).symm ▸ catSafe_withState.mpr (catSafe_catCfg hbin)
+    exact hnone_case 0 c (hterm [] rfl) (hinv [] le_rfl).1 p hp
   | succ rem ih =>
     intro c hinv hterm p hp
-    have hbin : IsBinaryCatalytic cb c.catTape c.catPos := (hinv [] (Nat.zero_le _)).1
+    have hbin := (hinv [] (Nat.zero_le _)).1
     rcases hst : c.state with _ | st
-    · have h0 := ih c (fun bs hbs => hinv bs (by omega))
-        (fun bs _ => (M.runBits_of_none w hst bs).symm ▸ hst) p hp
-      have hmul : rem * (Bround + 1) + 1 ≤ (rem + 1) * (Bround + 1) + 1 := by nlinarith
-      refine ⟨h0.1, fun hle => h0.2.1 (hmul.trans hle), fun hH => ?_⟩
-      obtain ⟨bs, hbs, hst', hlast⟩ := h0.2.2 hH
-      exact ⟨bs, by omega, hst', hlast⟩
+    · exact hnone_case (rem + 1) c hst hbin p hp
     · obtain ⟨hout, hlenSt⟩ := (hinv [] (Nat.zero_le _)).2 st hst
-      have hsafe0 : CatSafe s cb (p 0) :=
-        (hp.symm ▸ (catSafe_withState.mpr (catSafe_catCfg hbin)) : CatSafe s cb p.head)
-      cases hplen : p.length with
-      | zero =>
-        obtain ⟨h1, h2⟩ := runPath_len_zero_cases p hp hplen hsafe0
-        exact ⟨h1, fun h => by omega, fun hH => (h2 hH).elim⟩
-      | succ m =>
-        have hs0 : ntm.Step p.head (p ⟨1, by omega⟩) := p.step ⟨0, by omega⟩
-        rw [hp] at hs0
-        dsimp only [MultiTapeNTM.Step, ntm, nondetCatLoop, qDisp] at hs0
-        rw [nondetMkLoop_flag hif _ c, hst] at hs0
-        simp only [Option.isSome_some, ↓reduceIte] at hs0
-        obtain ⟨act, hact, hp1⟩ := hs0
-        obtain ⟨b, hp1_b⟩ : ∃ b : Bool, p ⟨1, by omega⟩ = (nondetMkLoop encS inT flagT c).withState
-            (some (if b then embT roundT.q₀ else embF roundF.q₀)) := by
-          rcases hact with rfl | rfl
-          · exact ⟨false, by simpa [stayAction_apply, Cfg.withState] using hp1⟩
-          · exact ⟨true, by simpa [stayAction_apply, Cfg.withState] using hp1⟩
-        let c1 := M.macroStepBit w b c
-        obtain ⟨tR, htR, hCatRun⟩ := hRound b c st hst hout hlenSt hbin (hinv [b] (by simp)).1
-        obtain ⟨u, hu_le, hu_pos, hph, _⟩ := nondetCatLoop_runRound initTM roundF roundT b hCatRun
-        let p1 := p.drop ⟨1, by omega⟩
-        obtain ⟨hp1_h, hp1_l, hp1_len, hp1_mem⟩ := runPath_drop_spec p 1 (by omega)
-        have hp1m : p1.length = m := hp1_len.trans (by simp [hplen])
-        obtain ⟨hsafe_pre, hnh_short, hreach_u⟩ := hph p1 (hp1_h.trans hp1_b)
-        have hmul : (rem + 1) * (Bround + 1) + 1 = rem * (Bround + 1) + 1 + (Bround + 1) := by ring
-        by_cases hmu : p1.length < u
-        · refine ⟨fun cfg ⟨j, hj⟩ => ?_, fun hle => by omega,
-            fun hH => (hnh_short hmu (hp1_l.symm ▸ hH)).elim⟩
-          rcases Nat.eq_zero_or_pos j.val with hj0 | hjpos
-          · exact hj ▸ (show j = 0 from Fin.ext hj0) ▸ hsafe0
-          · obtain ⟨i1, hi1⟩ := hp1_mem j (by omega)
-            exact hj ▸ hi1 ▸ hsafe_pre i1
-              (Nat.le_of_lt_succ (lt_trans i1.isLt (Nat.succ_lt_succ hmu)))
-        · push Not at hmu
-          let p2 := p1.drop ⟨u, by omega⟩
-          obtain ⟨hp2_h, hp2_l, hp2_len, hp2_mem⟩ := runPath_drop_spec p1 u hmu
-          have hp2m : p2.length = m - u := hp2_len.trans (by rw [hp1m])
-          have hrec := ih c1 (fun bs hbs => hinv (b :: bs) (by simp only [List.length_cons]; omega))
-            (fun bs hbs => hterm (b :: bs) (by simp only [List.length_cons]; omega)) p2
-            (hp2_h.trans (hreach_u hmu))
-          refine ⟨fun cfg ⟨j, hj⟩ => ?_,
-            fun hle => hp1_l ▸ hp2_l ▸ hrec.2.1 (by omega), fun hH => ?_⟩
-          · rcases Nat.eq_zero_or_pos j.val with hj0 | hjpos
-            · exact hj ▸ (show j = 0 from Fin.ext hj0) ▸ hsafe0
-            · obtain ⟨i1, hi1⟩ := hp1_mem j (by omega)
-              by_cases hjle : i1.val ≤ u
-              · exact hj ▸ hi1 ▸ hsafe_pre i1 hjle
-              · exact hj ▸ hi1 ▸ hrec.1 _ (hp2_mem i1 (by omega))
-          · obtain ⟨bs, hbs, hst', hlast'⟩ := hrec.2.2 (hp2_l.symm ▸ hp1_l.symm ▸ hH)
-            exact ⟨b :: bs, Nat.succ_le_succ hbs, hst', (hp2_l.trans hp1_l).symm.trans hlast'⟩
+      rw [show (rem + 1) * (Bround + 1) + 1 = (Bround + (rem * (Bround + 1) + 1)) + 1 by ring]
+      refine runPath_head_step (remLen := Bround + (rem * (Bround + 1) + 1)) (Q := Q (rem + 1) c)
+        p hp (hp.symm ▸ catSafe_withState.mpr (catSafe_catCfg hbin)) fun cfg' hstep p1 hp1 => ?_
+      obtain ⟨b, hcfg'⟩ : ∃ b : Bool, cfg' = (nondetMkLoop encS inT flagT c).withState
+          (some (if b then embT roundT.q₀ else embF roundF.q₀)) := by
+        simpa only [hst, Option.isSome_some, ↓reduceIte] using
+          (nondetCatLoop_step_qDisp (encS := encS) hif initTM roundF roundT c cfg').mp (hp ▸ hstep)
+      obtain ⟨tR, htR, hCatRun⟩ := hRound b c st hst hout hlenSt hbin (hinv [b] (by simp)).1
+      obtain ⟨u, hu_le, _, hph, _⟩ := nondetCatLoop_runRound initTM roundF roundT b hCatRun
+      obtain ⟨hsafe_pre, hnh_short, hreach_u⟩ := hph p1 (hp1.trans hcfg')
+      have hsp := runPath_splice_det_phase (Q := Q rem (M.macroStepBit w b c))
+        p1 (hu_le.trans htR) hsafe_pre hnh_short hreach_u fun p2 hp2 =>
+          ih (M.macroStepBit w b c)
+            (fun bs hbs => hinv (b :: bs) (by simp only [List.length_cons]; omega))
+            (fun bs hbs => hterm (b :: bs) (by simp only [List.length_cons]; omega)) p2 hp2
+      refine ⟨hsp.1, hsp.2.1, fun hH => ?_⟩
+      obtain ⟨bs, hbs, hst', hl⟩ := hsp.2.2 hH
+      exact ⟨b :: bs, Nat.succ_le_succ hbs, hst', hl⟩
 
 /-- Completeness of `nondetCatLoop`: any abstract bit sequence reaching a halted configuration
 realizes a native `MultiTapeNTM.RunPath` from the dispatch state to the halted `nondetMkLoop`. -/
@@ -541,49 +535,28 @@ private theorem nondetCatLoop_dispatch_complete {σ : Type} {encS : σ ↪ List 
       ∃ p : ntm.RunPath w, p.head = (nondetMkLoop encS inT flagT c).withState (some qDisp) ∧
         p.last = (nondetMkLoop encS inT flagT (M.runBits w c bs)).withState none := by
   intro ntm bs
+  have hhalt {c : CatalyticStepCfg σ w} (hnone : c.state = none) :
+      ∃ p : ntm.RunPath w, p.head = (nondetMkLoop encS inT flagT c).withState (some qDisp) ∧
+        p.last = (nondetMkLoop encS inT flagT c).withState none :=
+    ⟨RelSeries.cons (RelSeries.singleton _ _) _
+      ((nondetCatLoop_step_qDisp (encS := encS) hif initTM roundF roundT c _).mpr
+        (by simp [hnone, Cfg.withState])), RelSeries.head_cons .., RelSeries.last_cons ..⟩
   induction bs with
-  | nil =>
-    intro c _ hnone
-    change c.state = none at hnone
-    have hst : ntm.Step ((nondetMkLoop encS inT flagT c).withState (some qDisp))
-        ((nondetMkLoop encS inT flagT c).withState none) := by
-      refine ⟨stayAction none, ?_,
-        (stayAction_apply none ((nondetMkLoop encS inT flagT c).withState (some qDisp))).symm⟩
-      dsimp only [ntm, nondetCatLoop, qDisp]
-      rw [nondetMkLoop_flag hif _ c, hnone]; rfl
-    exact ⟨RelSeries.cons (RelSeries.singleton _ ((nondetMkLoop encS inT flagT c).withState none))
-      ((nondetMkLoop encS inT flagT c).withState (some qDisp)) hst,
-      RelSeries.head_cons .., RelSeries.last_cons ..⟩
+  | nil => exact fun _ _ hnone => hhalt hnone
   | cons b bs ih =>
     intro c hinv hnone
     rcases hst : c.state with _ | st
-    · have hstep : ntm.Step ((nondetMkLoop encS inT flagT c).withState (some qDisp))
-          ((nondetMkLoop encS inT flagT c).withState none) := by
-        refine ⟨stayAction none, ?_,
-          (stayAction_apply none ((nondetMkLoop encS inT flagT c).withState (some qDisp))).symm⟩
-        dsimp only [ntm, nondetCatLoop, qDisp]
-        rw [nondetMkLoop_flag hif _ c, hst]; rfl
-      refine ⟨RelSeries.cons
-        (RelSeries.singleton _ ((nondetMkLoop encS inT flagT c).withState none))
-        ((nondetMkLoop encS inT flagT c).withState (some qDisp)) hstep,
-        RelSeries.head_cons .., ?_⟩
-      rw [M.runBits_of_none w hst (b :: bs)]; exact RelSeries.last_cons ..
+    · simpa [M.runBits_of_none w hst] using hhalt hst
     · obtain ⟨hbin0, hst0⟩ := hinv 0 (Nat.zero_le _)
-      obtain ⟨hout0, hlen0⟩ := hst0 st hst
-      let c1 := M.macroStepBit w b c
-      obtain ⟨tR, _, hCatRun⟩ := hRound b c st hst hout0 hlen0 hbin0 (hinv 1 (by simp)).1
+      obtain ⟨_, _, hCatRun⟩ :=
+        hRound b c st hst (hst0 st hst).1 (hst0 st hst).2 hbin0 (hinv 1 (by simp)).1
       obtain ⟨_, _, _, _, pR, hpR_h, hpR_l⟩ := nondetCatLoop_runRound initTM roundF roundT b hCatRun
-      have hstep : ntm.Step ((nondetMkLoop encS inT flagT c).withState (some qDisp)) pR.head := by
-        rw [hpR_h]
-        refine ⟨stayAction (some (if b then embT roundT.q₀ else embF roundF.q₀)), ?_,
-          (stayAction_apply (some (if b then embT roundT.q₀ else embF roundF.q₀))
-            ((nondetMkLoop encS inT flagT c).withState (some qDisp))).symm⟩
-        dsimp only [ntm, nondetCatLoop, qDisp]
-        rw [nondetMkLoop_flag hif _ c, hst]
-        cases b <;> simp
-      obtain ⟨p2, hp2_h, hp2_l⟩ := ih c1 (fun k hk => hinv (k + 1) (by simp; omega)) hnone
+      have hstep := (nondetCatLoop_step_qDisp (encS := encS) hif initTM roundF roundT c pR.head).mpr
+        (by simp only [hst, Option.isSome_some, ↓reduceIte]; exact ⟨b, hpR_h⟩)
+      obtain ⟨p2, hp2_h, hp2_l⟩ := ih (M.macroStepBit w b c)
+        (fun k hk => hinv (k + 1) (by simp; omega)) hnone
       exact ⟨(pR.cons ((nondetMkLoop encS inT flagT c).withState (some qDisp)) hstep).smash p2
-        (by rw [RelSeries.last_cons]; exact hpR_l.trans hp2_h.symm),
+          (by rw [RelSeries.last_cons]; exact hpR_l.trans hp2_h.symm),
         by simp [RelSeries.head_cons], by simpa using hp2_l⟩
 
 /-- **Compiling a `CatalyticNondetStepMachine` into `CNSPACE`**: if both transition branches
@@ -611,102 +584,62 @@ theorem CatalyticNondetStepMachine.mem_CNSPACE {α σ : Type} {enc : α ↪ List
           (M.runBits (enc a) (M.initCfg (enc a) τ) bs).state = none ∧
           (M.runBits (enc a) (M.initCfg (enc a) τ) bs).out = some true)) :
     ∃ D : ℕ, A ∈ CNSPACE enc (fun n => D * (L n + 1)) c := by
-  obtain ⟨D1, C0, C1, C2, K, inT, flagT, SInit, SF, ST, _, _, _, initTM, roundF, roundT,
+  obtain ⟨D1, _, C1, C2, K, inT, flagT, SInit, SF, ST, _, _, _, initTM, roundF, roundT,
     hif, hInit, hRound⟩ :=
     exists_catInit_and_dualRounds M.init (fun x => M.step x false) (fun x => M.step x true) hF hT
-  let D := max D1 D₀
   let ntm := nondetCatLoop flagT initTM roundF roundT
-  refine ⟨D, fun n => (haddr n).trans (Nat.pow_le_pow_right (by decide)
+  refine ⟨max D1 D₀, fun n => (haddr n).trans (Nat.pow_le_pow_right (by decide)
     (Nat.mul_le_mul_right _ (le_max_right D1 D₀))), K, _, inferInstance, ntm, fun a τ hlen => ?_⟩
   let w := enc a
   let Ln := L w.length
   let cb := c w.length
-  let s := D * (Ln + 1)
-  let Bround := C1 * 2 ^ (C2 * (Ln + 1)) - 1
-  have hsD1 : D1 * (Ln + 1) ≤ s := Nat.mul_le_mul_right _ (le_max_left D1 D₀)
+  have hsD1 : D1 * (Ln + 1) ≤ max D1 D₀ * (Ln + 1) := Nat.mul_le_mul_right _ (le_max_left D1 D₀)
   obtain ⟨T, hpre, hterm, hacc⟩ := hrun a τ hlen
-  have hbin_all : ∀ bs : List Bool, bs.length ≤ T →
-      IsBinaryCatalytic cb (M.runBits w (M.initCfg w τ) bs).catTape
-        (M.runBits w (M.initCfg w τ) bs).catPos := fun bs hbs =>
-    isBinaryCatalytic_runBits M w τ cb hlen bs fun k hk =>
-      (hpre (bs.take k) (by rw [List.length_take]; omega)).1
-  have hRoundS : ∀ (b : Bool) (cfg : CatalyticStepCfg σ w) (st : σ),
-      cfg.state = some st → cfg.out = none → (encS st).length ≤ Ln →
-      IsBinaryCatalytic cb cfg.catTape cfg.catPos →
-      IsBinaryCatalytic cb (M.macroStepBit w b cfg).catTape (M.macroStepBit w b cfg).catPos →
-      ∃ tR ≤ Bround, if b then
-        CatRuns roundT s cb (nondetMkLoop encS inT flagT cfg)
-          (nondetMkLoop encS inT flagT (M.macroStepBit w b cfg)) tR
-      else
-        CatRuns roundF s cb (nondetMkLoop encS inT flagT cfg)
-          (nondetMkLoop encS inT flagT (M.macroStepBit w b cfg)) tR := by
-    intro b cfg st hst hout hlenSt hbin hbin'
-    cases b with
-    | false =>
-      obtain ⟨tR, htR, hR⟩ := hRound false w Ln cb cfg st hst hout hlenSt hbin hbin'
-      exact ⟨tR, htR, catRuns_mono_space hR hsD1⟩
-    | true =>
-      obtain ⟨tR, htR, hR⟩ := hRound true w Ln cb cfg st hst hout hlenSt hbin hbin'
-      exact ⟨tR, htR, catRuns_mono_space hR hsD1⟩
+  have hbin_all (bs : List Bool) (hbs : bs.length ≤ T) :=
+    isBinaryCatalytic_runBits M w cb bs (M.initCfg w τ)
+      (by simpa [CatalyticNondetStepMachine.initCfg, hlen] using isBinaryCatalytic_catalyticTape τ)
+      fun k hk => (hpre (bs.take k) (by rw [List.length_take]; omega)).1
   obtain ⟨uInit, _, _, hInitPh, pInit, _, hpInit_h, hpInit_l⟩ :=
     runPath_det_phase (ntm := ntm) (tm := initTM) .inl (some qDisp) (fun _ _ _ _ => Iff.rfl)
-      (catRuns_mono_space (hInit w τ Ln cb hlen) hsD1)
+      (hInit w τ Ln cb hlen)
   have hinit_eq : (catCfg w (none : Option Unit) ⟨1, by omega⟩ (fun _ => [])
       (catalyticTape τ) 0 []).withState (some (.inl initTM.q₀)) = catalyticInitNTM ntm w τ := by
     refine Cfg.ext rfl rfl (funext fun i => ?_) (funext fun i => ?_) rfl <;>
       induction i using Fin.lastCases <;>
       simp [catCfg, Cfg.withState, catalyticInitNTM, ntm, nondetCatLoop]
-  have hinitLoop : catCfg w none ⟨1, by omega⟩ (stepMachineMkWs inT flagT
-      (encStepInput encS ⟨M.init, inputSymAt w ⟨1, by omega⟩, catalyticTape τ 0⟩) [true])
-      (catalyticTape τ) 0 [] = nondetMkLoop encS inT flagT (M.initCfg w τ) := rfl
-  have hsound : ∀ (p : ntm.RunPath w), p.head = catalyticInitNTM ntm w τ →
-      (∀ cfg ∈ p, CatSafe s cb cfg) ∧ (uInit + (T * (Bround + 1) + 1) ≤ p.length → p.last.Halted) ∧
-      (p.last.Halted → ∃ bs : List Bool, bs.length ≤ T ∧
+  have hsound (p : ntm.RunPath w) (hp : p.head = catalyticInitNTM ntm w τ) :=
+    let hph := hInitPh p (hp.trans hinit_eq.symm)
+    runPath_splice_det_phase (Q := fun x => ∃ bs : List Bool, bs.length ≤ T ∧
         (M.runBits w (M.initCfg w τ) bs).state = none ∧
-        p.last.workTapes (Fin.last K) = catalyticTape τ ∧
-        p.last.output = (M.runBits w (M.initCfg w τ) bs).out.toList) := by
-    intro p hp
-    have hph := hInitPh p (hp.trans hinit_eq.symm)
-    by_cases hlt : p.length < uInit
-    · exact ⟨fun cfg ⟨j, hj⟩ => hj ▸ hph.2.1 j (by omega),
-        fun h => by omega, fun hH => (hph.2.2.1 hlt hH).elim⟩
-    · push Not at hlt
-      obtain ⟨hp2_h, hp2_l, hp2_len, hp2_mem⟩ := runPath_drop_spec p uInit hlt
-      have hdisp := nondetCatLoop_dispatch_sound M hif initTM roundF roundT w s cb Ln Bround
-        hRoundS T (M.initCfg w τ) (fun bs hbs => ⟨hbin_all bs hbs, (hpre bs hbs).2.1⟩) hterm
-        (p.drop ⟨uInit, by omega⟩) (by rw [hp2_h, hph.2.2.2 hlt, hinitLoop])
-      refine ⟨fun cfg ⟨j, hj⟩ => ?_, fun hle => hp2_l ▸ hdisp.2.1 (by omega), fun hH => ?_⟩
-      · by_cases hju : j.val ≤ uInit
-        · exact hj ▸ hph.2.1 j hju
-        · exact hj ▸ hdisp.1 _ (hp2_mem j (by omega))
-      · obtain ⟨bs, hbs, hst', hlast'⟩ := hdisp.2.2 (hp2_l.symm ▸ hH)
-        refine ⟨bs, hbs, hst', ?_, ?_⟩
-        · rw [← hp2_l, hlast']
-          simpa [nondetMkLoop, catCfg, Cfg.withState] using (hpre bs hbs).2.2 hst'
-        · simp [← hp2_l, hlast', nondetMkLoop, catCfg, Cfg.withState]
-  refine ⟨fun p hp => (hsound p hp).1, fun p _ => nondetCatLoop_not_stuck p.last,
-    ⟨uInit + (T * (Bround + 1) + 1), fun p hp hlen' => (hsound p hp).2.1 hlen'⟩,
-    fun p hp hH => let ⟨_, _, _, hrest, _⟩ := (hsound p hp).2.2 hH; hrest, ?_⟩
+        x = (nondetMkLoop encS inT flagT (M.runBits w (M.initCfg w τ) bs)).withState none)
+      p le_rfl hph.2.1 hph.2.2.1 hph.2.2.2 fun p2 hp2 =>
+      nondetCatLoop_dispatch_sound M hif initTM roundF roundT w (D1 * (Ln + 1)) cb Ln
+        (C1 * 2 ^ (C2 * (Ln + 1)) - 1)
+        (fun | false => hRound false w Ln cb | true => hRound true w Ln cb)
+        T (M.initCfg w τ) (fun bs hbs => ⟨hbin_all bs hbs, (hpre bs hbs).2.1⟩) hterm p2 hp2
+  refine ⟨fun p hp cfg hc =>
+      ⟨fun i => ((hsound p hp).1 cfg hc).1 i |>.trans (by exact_mod_cast hsD1),
+        ((hsound p hp).1 cfg hc).2⟩,
+    fun p _ => nondetCatLoop_not_stuck p.last,
+    ⟨uInit + (T * ((C1 * 2 ^ (C2 * (Ln + 1)) - 1) + 1) + 1), fun p hp => (hsound p hp).2.1⟩,
+    fun p hp hH => let ⟨bs, hbs, hst', hlast'⟩ := (hsound p hp).2.2 hH
+      by simpa [hlast', nondetMkLoop, catCfg, Cfg.withState] using (hpre bs hbs).2.2 hst', ?_⟩
   rw [hacc]
-  constructor
-  · rintro ⟨bs, hbs, hst', hout'⟩
-    obtain ⟨p2, hp2_h, hp2_l⟩ := nondetCatLoop_dispatch_complete M hif initTM roundF roundT
-      w s cb Ln Bround hRoundS bs (M.initCfg w τ)
+  refine ⟨fun ⟨bs, hbs, hst', hout'⟩ => ?_, fun ⟨p, hp, hH, hout'⟩ => ?_⟩
+  · obtain ⟨p2, hp2_h, hp2_l⟩ := nondetCatLoop_dispatch_complete M hif initTM roundF roundT w
+      (D1 * (Ln + 1)) cb Ln (C1 * 2 ^ (C2 * (Ln + 1)) - 1)
+      (fun | false => hRound false w Ln cb | true => hRound true w Ln cb) bs (M.initCfg w τ)
       (fun k hk => ⟨hbin_all (bs.take k) (by rw [List.length_take]; omega),
         (hpre (bs.take k) (by rw [List.length_take]; omega)).2.1⟩) hst'
-    have hjoin : pInit.last = p2.head := by rw [hpInit_l, hinitLoop, hp2_h]
-    refine ⟨pInit.smash p2 hjoin, ?_, ?_, ?_⟩
-    · exact (RelSeries.head_smash ..).trans (hpInit_h.trans hinit_eq)
-    · simp [hp2_l, Cfg.Halted, Cfg.withState]
-    · simp only [RelSeries.last_smash, hp2_l, Cfg.withState, nondetMkLoop, catCfg]
-      exact congrArg Option.toList hout'
-  · rintro ⟨p, hp, hH, hout'⟩
-    obtain ⟨bs, hbs, hst', _, hlastOut⟩ := (hsound p hp).2.2 hH
-    refine ⟨bs, hbs, hst', ?_⟩
-    rw [hout'] at hlastOut
-    cases h : (M.runBits w (M.initCfg w τ) bs).out with
-    | none => simp [h] at hlastOut
-    | some b => simpa [h] using hlastOut.symm
+    exact ⟨pInit.smash p2 (hpInit_l.trans hp2_h.symm),
+      (RelSeries.head_smash ..).trans (hpInit_h.trans hinit_eq),
+      by simp [hp2_l, Cfg.Halted, Cfg.withState],
+      by simpa [RelSeries.last_smash, hp2_l, Cfg.withState, nondetMkLoop, catCfg]
+        using congrArg Option.toList hout'⟩
+  · obtain ⟨bs, hbs, hst', hlast'⟩ := (hsound p hp).2.2 hH
+    have hOut : (M.runBits w (M.initCfg w τ) bs).out.toList = [true] := by
+      simpa [hlast', nondetMkLoop, catCfg, Cfg.withState] using hout'
+    exact ⟨bs, hbs, hst', by cases h : (M.runBits w (M.initCfg w τ) bs).out <;> simp_all⟩
 
 /-! ### Bounded nondeterministic reachability combinators -/
 
@@ -856,5 +789,32 @@ theorem NondetExists.trans {σ : Type} {M : CatalyticNondetStepMachine σ} {w : 
     NondetExists M w c₁ c₃ := by
   obtain ⟨bs₁, rfl⟩ := h₁; obtain ⟨bs₂, rfl⟩ := h₂
   exact ⟨bs₁ ++ bs₂, M.runBits_append w c₁ bs₁ bs₂⟩
+
+/-- Truncating a witness bit sequence reaching `cEnd` to a universal halting bound `T` yields a
+prefix of length `≤ T` reaching the same `cEnd`. -/
+theorem NondetExists.exists_runBits_le {σ : Type} {M : CatalyticNondetStepMachine σ}
+    {w : List Bool} {c cEnd : CatalyticStepCfg σ w} {T : ℕ}
+    (hterm : ∀ bs : List Bool, bs.length = T → (M.runBits w c bs).state = none)
+    (hEx : NondetExists M w c cEnd) :
+    ∃ bs : List Bool, bs.length ≤ T ∧ M.runBits w c bs = cEnd := by
+  obtain ⟨bs, hbs⟩ := hEx
+  by_cases hle : bs.length ≤ T
+  · exact ⟨bs, hle, hbs⟩
+  · have htake : (bs.take T).length = T := by rw [List.length_take]; omega
+    have h := M.runBits_append w c (bs.take T) (bs.drop T)
+    rw [List.take_append_drop, hbs, M.runBits_of_none w (hterm _ htake)] at h
+    exact ⟨bs.take T, htake.le, h.symm⟩
+
+/-- Nondeterministic catalytic space is monotone in the clean space bound. -/
+theorem CNSPACE_mono_space {α : Type} {enc : α ↪ List Bool} {s₁ s₂ c : ℕ → ℕ}
+    (h : ∀ n, s₁ n ≤ s₂ n) :
+    CNSPACE enc s₁ c ⊆ CNSPACE enc s₂ c := by
+  rintro A ⟨haddr, k, State, hFin, ntm, hdec⟩
+  refine ⟨fun n => (haddr n).trans (Nat.pow_le_pow_right (by decide) (h n)),
+    k, State, hFin, ntm, fun a τ hlen => ?_⟩
+  obtain ⟨h1, h2, h3, h4, h5⟩ := hdec a τ hlen
+  exact ⟨fun p hp cfg hcfg =>
+    ⟨fun i => (h1 p hp cfg hcfg).1 i |>.trans (by exact_mod_cast h _), (h1 p hp cfg hcfg).2⟩,
+    h2, h3, h4, h5⟩
 
 end Cslib.Complexity

@@ -1897,27 +1897,37 @@ theorem exists_catInit_and_dualRounds {σ : Type} {encS : σ ↪ List Bool}
         rw [← Nat.add_mul, ← Nat.add_mul]
         exact Nat.mul_le_mul_right _ (by dsimp only [D]; omega)
       omega
+    have hbranch {S0 SW : Type} [Fintype S0] {k0 cNb : ℕ} {stepB : StepInput σ → StepAction σ}
+        {tmW : MultiTapeTM (kMax + 1 + 2) Bool SW} (hcNb : cNb ≤ cN)
+        (hlenB : ∀ x, (encStepAction encS (stepB x)).length ≤
+          cNb * ((encStepInput encS x).length + 1))
+        (htrB : ∀ x, TransformsTapes tmW
+          (fun _ ws => ws = Function.update (fun _ => []) inT0 (encStepInput encS x))
+          (fun _ ws ws' em =>
+            ws' = Function.update ws outT0 (encStepAction encS (stepB x)) ∧ em = [])
+          (((encStepInput encS x).length + 2) *
+            storageBound Bool S0 k0 (cNb * ((encStepInput encS x).length + 1)) +
+            (encStepAction encS (stepB x)).length + 6)
+          (cNb * ((encStepInput encS x).length + 1) + 2 * (encStepInput encS x).length +
+            2 * (encStepAction encS (stepB x)).length + 3 * kMax + 18))
+        (hC1 : 6 * storageBoundBase Bool S0 k0 + 50 * cNb + 80 ≤ C1)
+        (hC2 : 5 * cNb * storageBoundExp Bool k0 + 2 ≤ C2)
+        (hbinB : IsBinaryCatalytic cb (c.stepWith w stepB).catTape (c.stepWith w stepB).catPos) :
+        ∃ tR ≤ C1 * 2 ^ (C2 * (L + 1)) - 1,
+          CatRuns (mkRound tmW) (D * (L + 1)) cb (mkLoop c) (mkLoop (c.stepWith w stepB)) tR := by
+      have h5 : 5 * cNb * (L + 5) ≤ 5 * cN * (L + 5) :=
+        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 5 hcNb)
+      obtain ⟨_, tR, htR, hrun⟩ := stepMachine_single_round stepB tmW inT0 outT0 h01 hlenB htrB
+        w L cb (D * (L + 1)) (by omega) c hst hout hlen hbin hbinB
+      have hle : (6 * storageBoundBase Bool S0 k0 + 50 * cNb + 80) *
+          2 ^ ((5 * cNb * storageBoundExp Bool k0 + 2) * (L + 1)) ≤ C1 * 2 ^ (C2 * (L + 1)) :=
+        Nat.mul_le_mul hC1 (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ hC2))
+      exact ⟨tR, by omega, hrun⟩
     cases b with
     | false =>
-      have h5 : 5 * cNF * (L + 5) ≤ 5 * cN * (L + 5) :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 5 (le_max_left cNF cNT))
-      obtain ⟨_, tR, htR, hrun⟩ := stepMachine_single_round stepFalse tmWF' inT0 outT0 h01 hlenF
-        htrWF' w L cb (D * (L + 1)) (by omega) c hst hout hlen hbin hbin'
-      have hle : C1F * 2 ^ (C2F * (L + 1)) ≤ C1 * 2 ^ (C2 * (L + 1)) :=
-        Nat.mul_le_mul (le_max_left _ _)
-          (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (le_max_left _ _)))
-      dsimp only [C1F, C2F] at hle
-      exact ⟨tR, by omega, hrun⟩
+      exact hbranch (le_max_left cNF cNT) hlenF htrWF' (le_max_left _ _) (le_max_left _ _) hbin'
     | true =>
-      have h5 : 5 * cNT * (L + 5) ≤ 5 * cN * (L + 5) :=
-        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 5 (le_max_right cNF cNT))
-      obtain ⟨_, tR, htR, hrun⟩ := stepMachine_single_round stepTrue tmWT' inT0 outT0 h01 hlenT
-        htrWT' w L cb (D * (L + 1)) (by omega) c hst hout hlen hbin hbin'
-      have hle : C1T * 2 ^ (C2T * (L + 1)) ≤ C1 * 2 ^ (C2 * (L + 1)) :=
-        Nat.mul_le_mul (le_max_right _ _)
-          (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (le_max_right _ _)))
-      dsimp only [C1T, C2T] at hle
-      exact ⟨tR, by omega, hrun⟩
+      exact hbranch (le_max_right cNF cNT) hlenT htrWT' (le_max_right _ _) (le_max_right _ _) hbin'
 
 private theorem stepMachine_round_step {σ : Type} {encS : σ ↪ List Bool}
     (M : CatalyticStepMachine σ) {k0 k1 cN : ℕ} {State0 StateW : Type} [Fintype State0]
