@@ -32,17 +32,19 @@ This module bridges the exact rational LLL basis-reduction algorithm
      `∏ i, ‖b i‖ ≤ α ^ (n * (n - 1) / 4) * ∏ i, ‖b* i‖`, specializing for `δ = 3 / 4` on a
      full-rank lattice `L` in `EuclideanSpace ℝ (Fin n)` to
      `∏ i, ‖b i‖ ≤ 2 ^ (n * (n - 1) / 4) * covolume L` (`prod_norm_le_two_rpow_mul_covolume`).
-2. **Hermite root-determinant bound (Proposition (1.6) / (1.9)) & `HSVP`:**
+2. **Hermite root-determinant bound (customarily Proposition (1.6) / (1.9)) & `HSVP`:**
    * `norm_zero_le_rpow_mul_prod_gramSchmidt_rpow`:
      `‖b 0‖ ≤ α ^ ((n : ℝ) / 4) * (∏ i, ‖b* i‖) ^ ((n + 1 : ℝ)⁻¹)` for `b : Fin (n + 1) → E`
-     (for `δ = 3 / 4`, factor `2 ^ (n / 4)`).
+     and any `1 / 4 < δ` (for `δ = 3 / 4`, factor `2 ^ (n / 4)`).
    * `hsvp_isSolution_lll`, `hsvp_isSolution_lllWith`: on any nonsingular square integer matrix
      `B` of dimension `n + 1`, the first row of `lll B` solves `HSVP_{2 ^ (n / 4)}` (and `lllWith δ`
      solves `HSVP_{α ^ (n / 4)}`).
 3. **Shortest-vector approximation (`SVP`, Proposition (1.11)):**
    * `svp_isSolution_of_isReduced`: generalizes `SVP.isSolution_of_isReduced` to any `1/4 < δ ≤ 1`.
-   * `svp_isSolution_lll`, `svp_isSolution_lllWith`: directly on the output of `lll` and `lllWith`.
-4. **All successive minima (`SMP` and `SIVP`, Proposition (1.12)):**
+   * `svp_isSolution_lll`, `svp_isSolution_lllWith`: directly on the output of `lll` and `lllWith`
+     for arbitrary rectangular integer bases `B : Vector (Vector ℤ m) (n + 1)`.
+4. **All successive minima (`SMP` and `SIVP`, customarily Proposition (1.12); pending primary
+   source inspection in `manual/sources.md`):**
    * `norm_sq_le_pow_mul_of_linearIndependent`: for any `k` linearly independent lattice vectors
      `x : Fin k → E` and any `j : Fin n` with `j.val < k`, there is `t` with
      `‖b j‖ ^ 2 ≤ α ^ (n - 1) * ‖x t‖ ^ 2`.
@@ -70,8 +72,9 @@ This module bridges the exact rational LLL basis-reduction algorithm
 ## References
 
 * [A. K. Lenstra, H. W. Lenstra Jr. and L. Lovász, *Factoring polynomials with rational
-  coefficients*][LenstraLenstraLovasz1982] (Propositions (1.6), (1.11), and (1.12); bibliographic
-  metadata recorded in `references.bib`).
+  coefficients*][LenstraLenstraLovasz1982] (Propositions (1.6) and (1.11) inspected in
+  `manual/sources.md`; customary numbering (1.9) and Proposition (1.12) pending primary source
+  inspection in `manual/sources.md`).
 -/
 
 public section
@@ -290,8 +293,9 @@ theorem prod_norm_le_two_rpow_mul_covolume {b : Fin n → EuclideanSpace ℝ (Fi
   simpa [show (4 : ℝ) / (4 * (3 / 4) - 1) = 2 by norm_num] using
     prod_norm_le_rpow_mul_prod_gramSchmidt hb (by norm_num) (by norm_num)
 
-/-- [LenstraLenstraLovasz1982], Proposition (1.6) / (1.9) (Hermite bound, general `δ ∈ (1/4, 1]`):
-for `b : Fin (n + 1) → E`, `‖b 0‖ ≤ (4 / (4δ - 1)) ^ (n / 4) * (∏ i, ‖b* i‖) ^ (1 / (n + 1))`. -/
+/-- [LenstraLenstraLovasz1982], Proposition (1.6) (Hermite bound, customarily also (1.9); holds for
+any `1 / 4 < δ`): for `b : Fin (n + 1) → E`,
+`‖b 0‖ ≤ (4 / (4δ - 1)) ^ (n / 4) * (∏ i, ‖b* i‖) ^ (1 / (n + 1))`. -/
 theorem norm_zero_le_rpow_mul_prod_gramSchmidt_rpow {δ : ℝ} {b : Fin (n + 1) → E}
     (hb : IsReduced δ b) (hδ : 1 / 4 < δ) :
     ‖b 0‖ ≤ (4 / (4 * δ - 1)) ^ ((n : ℝ) / 4) *
@@ -397,7 +401,8 @@ theorem svp_isSolution_lll {m n : ℕ} (B : Vector (Vector ℤ m) (n + 1))
   exact h
 
 /-- The first vector of a full-rank `δ`-reduced basis `b` in `EuclideanSpace ℝ (Fin (n + 1))`
-solves Hermite `HSVP_{(4/(4δ-1))^{n/4}}` ([LenstraLenstraLovasz1982], Proposition (1.6) / (1.9)). -/
+(for any `1 / 4 < δ`) solves Hermite `HSVP_{(4/(4δ-1))^{n/4}}` ([LenstraLenstraLovasz1982],
+Proposition (1.6); customarily also (1.9)). -/
 theorem hsvp_isSolution_of_isReduced {n : ℕ} {δ : ℝ}
     {b : Fin (n + 1) → EuclideanSpace ℝ (Fin (n + 1))}
     (hb : IsReduced δ b) (hδ : 1 / 4 < δ) (hli : LinearIndependent ℝ b) :
@@ -421,7 +426,7 @@ theorem hsvp_isSolution_lllWith {n : ℕ} {δ : ℚ} (hδ : 1 / 4 < δ) (hδ1 : 
   exact hsvp_isSolution_of_isReduced hred (by simpa using Rat.cast_lt (K := ℝ).2 hδ) hli
 
 /-- `lll` (`δ = 3/4`) solves Hermite `HSVP_{2^{n/4}}` on any full-rank square integer basis `B` of
-dimension `n + 1` ([LenstraLenstraLovasz1982], (1.9)). -/
+dimension `n + 1` ([LenstraLenstraLovasz1982], Proposition (1.6); customarily also (1.9)). -/
 theorem hsvp_isSolution_lll {n : ℕ} (B : Vector (Vector ℤ (n + 1)) (n + 1))
     (hB : LinearIndependent ℝ (realRows B)) :
     HSVP.IsSolution ((2 : ℝ) ^ ((n : ℝ) / 4))
@@ -432,7 +437,7 @@ theorem hsvp_isSolution_lll {n : ℕ} (B : Vector (Vector ℤ (n + 1)) (n + 1))
 
 end SVPandHSVP
 
-/-! ### Proposition (1.12): Successive minima, `SMP`, and `SIVP` bounds -/
+/-! ### Successive minima, `SMP`, and `SIVP` bounds (customarily Proposition (1.12)) -/
 
 section Prop112
 
@@ -457,9 +462,10 @@ theorem norm_sq_le_pow_mul_gramSchmidt_of_le {n : ℕ} {δ : ℝ} {b : Fin n →
     _ = α ^ (i : ℕ) * ‖gramSchmidt ℝ b i‖ ^ 2 := by
       rw [← mul_assoc, ← pow_add, Nat.add_sub_of_le hji]
 
-/-- [LenstraLenstraLovasz1982], Proposition (1.12) (vector form, general `δ ∈ (1/4, 1]`): given
-`k` `ℝ`-linearly independent vectors `x : Fin k → E` in `span ℤ (range b)` and any `j : Fin n` with
-`j.val < k`, some `x t` satisfies `‖b j‖ ^ 2 ≤ (4 / (4δ - 1)) ^ (n - 1) * ‖x t‖ ^ 2`. -/
+/-- [LenstraLenstraLovasz1982] (customarily Proposition (1.12), pending primary source inspection
+in `manual/sources.md`; vector form, general `δ ∈ (1/4, 1]`): given `k` `ℝ`-linearly independent
+vectors `x : Fin k → E` in `span ℤ (range b)` and any `j : Fin n` with `j.val < k`, some `x t`
+satisfies `‖b j‖ ^ 2 ≤ (4 / (4δ - 1)) ^ (n - 1) * ‖x t‖ ^ 2`. -/
 theorem norm_sq_le_pow_mul_of_linearIndependent {n k : ℕ} {δ : ℝ} {b : Fin n → E}
     (hb : IsReduced δ b) (hδ : 1 / 4 < δ) (hδ1 : δ ≤ 1)
     {x : Fin k → E} (hx_li : LinearIndependent ℝ x)
@@ -524,9 +530,9 @@ theorem norm_sq_le_pow_mul_of_linearIndependent {n k : ℕ} {δ : ℝ} {b : Fin 
       norm_sq_le_pow_mul_gramSchmidt_of_le hb hδ hδ1 ht
     _ ≤ (4 / (4 * δ - 1)) ^ (n - 1) * ‖x t‖ ^ 2 := by gcongr
 
-/-- [LenstraLenstraLovasz1982], Proposition (1.12) (general `δ ∈ (1/4, 1]`): for a full-rank
-`δ`-reduced basis `b : Fin n → E`, every vector satisfies
-`‖b j‖ ≤ (√(4/(4δ-1))) ^ (n - 1) * λ_{j+1}(span ℤ (range b))`. -/
+/-- [LenstraLenstraLovasz1982] (customarily Proposition (1.12), pending primary source inspection
+in `manual/sources.md`; general `δ ∈ (1/4, 1]`): for a full-rank `δ`-reduced basis `b : Fin n → E`,
+every vector satisfies `‖b j‖ ≤ (√(4/(4δ-1))) ^ (n - 1) * λ_{j+1}(span ℤ (range b))`. -/
 theorem norm_le_rpow_mul_successiveMinimum [FiniteDimensional ℝ E] {n : ℕ} {δ : ℝ} {b : Fin n → E}
     (hb : IsReduced δ b) (hδ : 1 / 4 < δ) (hδ1 : δ ≤ 1) (hli : LinearIndependent ℝ b)
     [DiscreteTopology (Submodule.span ℤ (Set.range b))]
@@ -551,9 +557,9 @@ theorem norm_le_rpow_mul_successiveMinimum [FiniteDimensional ℝ E] {n : ℕ} {
     (pow_le_pow_iff_left₀ (norm_nonneg _) (mul_nonneg hCpos.le (norm_nonneg _)) two_ne_zero).1 ht
   exact hnorm.trans (mul_le_mul_of_nonneg_left (hx_norm t) hCpos.le)
 
-/-- [LenstraLenstraLovasz1982], Proposition (1.12) (`δ = 3/4`): every vector `b j` of a full-rank
-`3/4`-reduced basis `b : Fin n → E` satisfies
-`‖b j‖ ≤ (√2) ^ (n - 1) * λ_{j+1}(span ℤ (range b))`. -/
+/-- [LenstraLenstraLovasz1982] (customarily Proposition (1.12), pending primary source inspection
+in `manual/sources.md`; `δ = 3/4`): every vector `b j` of a full-rank `3/4`-reduced basis
+`b : Fin n → E` satisfies `‖b j‖ ≤ (√2) ^ (n - 1) * λ_{j+1}(span ℤ (range b))`. -/
 theorem norm_le_sqrt_two_pow_mul_successiveMinimum [FiniteDimensional ℝ E] {n : ℕ} {b : Fin n → E}
     (hb : IsReduced (3 / 4) b) (hli : LinearIndependent ℝ b)
     [DiscreteTopology (Submodule.span ℤ (Set.range b))]
@@ -611,7 +617,8 @@ theorem smp_isSolution_lllWith {n : ℕ} {δ : ℚ} (hδ : 1 / 4 < δ) (hδ1 : �
   simpa [hspan, Function.comp_apply, finCongr_apply] using hi
 
 /-- `lll` (`δ = 3/4`) solves `SMP_{(√2) ^ (n - 1)}` on any full-rank square integer basis `B`
-([LenstraLenstraLovasz1982], Proposition (1.12)). -/
+([LenstraLenstraLovasz1982], customarily Proposition (1.12), pending primary source inspection in
+`manual/sources.md`). -/
 theorem smp_isSolution_lll {n : ℕ} (B : Vector (Vector ℤ n) n)
     (hB : LinearIndependent ℝ (realRows B)) :
     SMP.IsSolution (Real.sqrt 2 ^ (n - 1))
@@ -637,7 +644,8 @@ theorem sivp_isSolution_lllWith {n : ℕ} {δ : ℚ} (hδ : 1 / 4 < δ) (hδ1 : 
   exact successiveMinimum_mono _ i.isLt (ZLattice.rank ℝ _).le
 
 /-- `lll` (`δ = 3/4`) solves `SIVP_{(√2) ^ (n - 1)}` on any full-rank square integer basis `B`
-([LenstraLenstraLovasz1982], Proposition (1.12)). -/
+([LenstraLenstraLovasz1982], customarily Proposition (1.12), pending primary source inspection in
+`manual/sources.md`). -/
 theorem sivp_isSolution_lll {n : ℕ} (B : Vector (Vector ℤ n) n)
     (hB : LinearIndependent ℝ (realRows B)) :
     SIVP.IsSolution (Real.sqrt 2 ^ (n - 1))

@@ -11,19 +11,26 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRD
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.SamplePre
+public import Mathlib.Analysis.CStarAlgebra.Matrix
 
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Foundations.Probability.Gaussian.OffCenterTail
+import CslibFrontier.Foundations.Probability.Gaussian.SmoothingFiltrationClosure
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
-# Micciancio–Peikert (`MP12`) Gram–Schmidt Bounds, Trapdoor Extension, and Preimage Sampling
+# Micciancio–Peikert (`MP12`) Gram–Schmidt Bounds, Trapdoor Extension, and Idealized Sampling Steps
 
-This module closes the exact Gram–Schmidt and preimage-sampling gaps left open in
-`CslibFrontier.Crypto.Computational.LWE.Trapdoor.{Gadget,Basic,SamplePre}` for the
-power-of-two Micciancio–Peikert lattice trapdoor construction ([MicciancioPeikert2012],
-Sections 4–6):
+This module establishes the Gram–Schmidt, spectral-norm, trapdoor-extension, and tag-switching
+bounds for the power-of-two Micciancio–Peikert lattice trapdoor construction
+([MicciancioPeikert2012]; numbering below follows the customary IACR ePrint 2011/501 Sections 4–6,
+whose full text was not inspected locally per `manual/sources.md`), and packages idealized
+noncomputable preimage-sampling steps closing the Gram–Schmidt norm gap left open in
+`CslibFrontier.Crypto.Computational.LWE.Trapdoor.{Gadget,Basic,SamplePre}`:
 
-1. **Exact Gram–Schmidt orthogonalization of `scalarBasis` and `gadgetBasis` (Proposition 4.2):**
+1. **Exact Gram–Schmidt orthogonalization of `scalarBasis` and `gadgetBasis` (customarily
+   Proposition 4.2):**
    Because `scalarBasis w` is lower-bidiagonal with `2` on the diagonal and `-1` on the first
    subdiagonal, orthogonalizing its columns in **reverse order** (`scalarBasisColsRev w k =
    col (Fin.rev k)`) renders the basis upper-triangular with diagonal `2`, yielding the exact
@@ -36,9 +43,11 @@ Sections 4–6):
    `≤ √5` (`norm_gramSchmidt_gadgetBasisCols_le_sqrt_five`) and achieves `‖b*₀‖ = √5 > 2` for
    `w ≥ 2` (`norm_gramSchmidt_scalarBasisCols_zero_of_two_le`), proving that reverse column order
    is mathematically necessary for the sharp constant `2`.
-2. **Trapdoor spectral norm `s₁(R)` and MP12 Lemma 5.3 Gram–Schmidt norm bounds:**
+2. **Trapdoor spectral norm `s₁(R)` and full-basis Gram–Schmidt norm bounds (customarily
+   Lemma 5.3):**
    Define `trapdoorSpectralNorm R` as the Euclidean `ℓ²` operator norm of `x ↦ R x`
-   (`intMatrixCLM R`), and prove the Frobenius / entrywise bound
+   (`intMatrixCLM R`), bridge it to Mathlib's `Matrix.Norms.L2Operator` norm
+   (`trapdoorSpectralNorm_eq_l2OpNorm`), and prove the Frobenius / entrywise bound
    `trapdoorSpectralNorm R ≤ √(|μ| * |κ|) * η_R` (`trapdoorSpectralNorm_le_of_entry_bound`).
    Define `mpFullBasis Abar R hH` by reversing the `n * w` gadget columns of `gpvMPFullBasis`
    (leaving the `mbar` correction columns `[I + R W; W]` last). Because `[R; I]` stretches
@@ -56,14 +65,18 @@ Sections 4–6):
      spectral-norm preservation `trapdoorSpectralNorm (extendTrapdoor R) = trapdoorSpectralNorm R`
      (`trapdoorSpectralNorm_extendTrapdoor`).
    * Shifting a tagged matrix by `ΔH * G` shifts its tag additively
-     (`tagSwitchMatrix_taggedMatrix`), and pairing with `FRD.frdMatrix_sub_isUnit` gives the
-     standard ABE/IBE tag-partitioning property (`isHTagTrapdoor_frdTaggedMatrix`,
+     (`tagSwitchMatrix_taggedMatrix`), and pairing with `frdMatrix_sub_isUnit` (in `FRD.lean`)
+     gives the standard ABE/IBE tag-partitioning property (`isHTagTrapdoor_frdTaggedMatrix`,
      `frdTaggedMatrix_self`).
-4. **Unified MP12 preimage sampling soundness & statistical closeness (no `gsNorm` premise):**
-   Combines `Regularity.closeTo_genTrap_fst_uniform`, `SamplePre`, and Lemma 5.3 so that the
-   smoothing condition on `s` is stated purely in terms of `(n, mbar, w, η_R, ε)` (with zero
-   unproved Gram–Schmidt norm hypothesis and pure `ℝ≥0` distance bounds). Packages a unified
-   `MP12Trapdoor` interface with a clean adapter into `DualRegev.GPVTrapdoor`.
+4. **Idealized noncomputable preimage-sampling steps (no unproved Gram–Schmidt premise):**
+   Combines `Regularity.closeTo_genTrap_fst_uniform`, `SamplePre.lean`'s noncomputable
+   `gpvSamplePreIdeal` / `gpvMPTrapdoorIdeal` (lookup-table quantization over `(2 * bound + 1)^m`,
+   not the MP12 Section 5.4 PPT perturbation sampler; PPT realization remains tracked in `#6861`,
+   `#1213`, and `#640`), and our Gram–Schmidt bounds so that the smoothing condition on `s` is
+   stated purely in terms of `(n, mbar, w, η_R, ε)` with pure `ℝ≥0` bounds and a public Gaussian
+   tail bound on `mp12TruncationTail`. Packages `MP12TrapdoorIdeal` with an adapter into
+   `DualRegev.GPVTrapdoor` (incurring the `√5` constant from `SamplePre.lean`'s forward-ordered
+   `gpvMPFullBasis`, whereas untrimmed `mpFullBasis` achieves the sharp constant `2`).
 
 ## Main definitions
 
@@ -73,41 +86,46 @@ Sections 4–6):
 * `Cslib.Crypto.LWE.Trapdoor.intMatrixCLM`, `Cslib.Crypto.LWE.Trapdoor.trapdoorSpectralNorm`:
   Euclidean operator `x ↦ R x` and largest singular value `s₁(R)`.
 * `Cslib.Crypto.LWE.Trapdoor.mpFullBasis`: full-rank `q`-ary kernel basis with reversed gadget
-  columns achieving the sharp Lemma 5.3 constant `2`.
+  columns achieving the sharp constant `2`.
 * `Cslib.Crypto.LWE.Trapdoor.extendMatrixCols`, `Cslib.Crypto.LWE.Trapdoor.extendTrapdoor`,
   `Cslib.Crypto.LWE.Trapdoor.tagSwitchMatrix`, `Cslib.Crypto.LWE.Trapdoor.frdTaggedMatrix`:
   trapdoor column extension and FRD tag switching.
 * `Cslib.Crypto.LWE.Trapdoor.mp12SampleDBound`, `Cslib.Crypto.LWE.Trapdoor.mp12QuantBound`,
-  `Cslib.Crypto.LWE.Trapdoor.mp12TruncationTail`, `Cslib.Crypto.LWE.Trapdoor.MP12Trapdoor`:
-  `ℝ≥0` statistical closeness bounds and unified MP12 trapdoor bundle with `DualRegev.GPVTrapdoor`
-  adapter (`MP12Trapdoor.toDualRegev`).
+  `Cslib.Crypto.LWE.Trapdoor.mp12GaussianTailBound`, `Cslib.Crypto.LWE.Trapdoor.mp12TruncationTail`,
+  `Cslib.Crypto.LWE.Trapdoor.MP12TrapdoorIdeal`: `ℝ≥0` statistical closeness / tail bounds and
+  idealized noncomputable trapdoor bundle with `DualRegev.GPVTrapdoor` adapter
+  (`MP12TrapdoorIdeal.toDualRegev`).
 
 ## Main results
 
 * `Cslib.Crypto.LWE.Trapdoor.gramSchmidt_scalarBasisColsRev`,
   `Cslib.Crypto.LWE.Trapdoor.norm_gramSchmidt_scalarBasisColsRev`,
   `Cslib.Crypto.LWE.Trapdoor.gramSchmidt_gadgetBasisColsRev`,
-  `Cslib.Crypto.LWE.Trapdoor.norm_gramSchmidt_gadgetBasisColsRev`: MP12 Proposition 4.2.
-* `Cslib.Crypto.LWE.Trapdoor.norm_gramSchmidt_mpFullBasis_le`,
+  `Cslib.Crypto.LWE.Trapdoor.norm_gramSchmidt_gadgetBasisColsRev`: exact gadget Gram–Schmidt
+  orthogonalization (customarily Proposition 4.2).
+* `Cslib.Crypto.LWE.Trapdoor.trapdoorSpectralNorm_eq_l2OpNorm`,
+  `Cslib.Crypto.LWE.Trapdoor.norm_gramSchmidt_mpFullBasis_le`,
   `Cslib.Crypto.LWE.Trapdoor.norm_gramSchmidt_mpFullBasis_le_of_entry_bound`,
   `Cslib.Crypto.LWE.Trapdoor.norm_gramSchmidt_gpvMPFullBasis_le`,
-  `Cslib.Crypto.LWE.Trapdoor.norm_gramSchmidt_gpvMPFullBasis_le_of_entry_bound`: MP12 Lemma 5.3.
+  `Cslib.Crypto.LWE.Trapdoor.norm_gramSchmidt_gpvMPFullBasis_le_of_entry_bound`: spectral-norm
+  bridge and full-basis Gram–Schmidt bounds (customarily Lemma 5.3).
 * `Cslib.Crypto.LWE.Trapdoor.isHTagTrapdoor_extendMatrixCols`,
   `Cslib.Crypto.LWE.Trapdoor.trapdoorSpectralNorm_extendTrapdoor`,
   `Cslib.Crypto.LWE.Trapdoor.isHTagTrapdoor_frdTaggedMatrix`,
   `Cslib.Crypto.LWE.Trapdoor.frdTaggedMatrix_self`: extension and FRD tag-switching lemmas.
-* `Cslib.Crypto.LWE.Trapdoor.mp12SamplePreIdeal_closeTo_cosetGaussian`,
+* `Cslib.Crypto.LWE.Trapdoor.mp12TruncationTail_le_of_smoothing`,
+  `Cslib.Crypto.LWE.Trapdoor.mp12SamplePreIdeal_closeTo_cosetGaussian`,
   `Cslib.Crypto.LWE.Trapdoor.mp12SamplePreIdeal_closeTo_cosetGaussian_of_entry_bound`,
   `Cslib.Crypto.LWE.Trapdoor.gpvMPTrapdoorIdeal_publicMatrix_closeTo_uniform`,
   `Cslib.Crypto.LWE.Trapdoor.gpvMPTrapdoorIdeal_samplePre_closeTo_cosetGaussian_of_smoothing`,
-  `Cslib.Crypto.LWE.Trapdoor.MP12Trapdoor.unified_soundness`: end-to-end sampling closeness and
-  unified `DualRegev.GPVTrapdoor` soundness.
+  `Cslib.Crypto.LWE.Trapdoor.MP12TrapdoorIdeal.unified_soundness`: idealized noncomputable
+  preimage-sampling closeness, tail bounds, and `DualRegev.GPVTrapdoor` soundness steps.
 
 ## References
 
 * [D. Micciancio and C. Peikert, *Trapdoors for Lattices: Simpler, Tighter, Faster,
-  Smaller*][MicciancioPeikert2012], Sections 4–6 (bibliographic metadata recorded in
-  `references.bib` and `manual/sources.md`).
+  Smaller*][MicciancioPeikert2012], customary IACR ePrint 2011/501 Sections 4–6 (bibliographic
+  metadata recorded in `references.bib` and `manual/sources.md`; full text not inspected locally).
 -/
 
 public section
@@ -170,7 +188,7 @@ private theorem gramSchmidt_of_upperTriangular {N : ℕ} {ι : Type*} [Fintype �
   gpvIntToEuclid (fun i => scalarBasis w i j)
 
 /-- Reverse-ordered columns of `scalarBasis w` (`k ↦ col (Fin.rev k)`), in which `scalarBasis w`
-is upper-triangular with diagonal `2` ([MicciancioPeikert2012], Proposition 4.2). -/
+is upper-triangular with diagonal `2` ([MicciancioPeikert2012], customarily Proposition 4.2). -/
 @[expose] noncomputable def scalarBasisColsRev (w : ℕ) (k : Fin w) : EuclideanSpace ℝ (Fin w) :=
   scalarBasisCols w (Fin.rev k)
 
@@ -181,21 +199,25 @@ is upper-triangular with diagonal `2` ([MicciancioPeikert2012], Proposition 4.2)
 
 /-- Reverse-ordered columns of `gadgetBasis w` (`k ↦ col (finProdFinEquiv.symm (Fin.rev k))`),
 in which `gadgetBasis w` is upper-triangular with diagonal `2`
-([MicciancioPeikert2012], Proposition 4.2). -/
+([MicciancioPeikert2012], customarily Proposition 4.2). -/
 @[expose] noncomputable def gadgetBasisColsRev (n w : ℕ) (k : Fin (n * w)) :
     EuclideanSpace ℝ (Fin n × Fin w) :=
   gadgetBasisCols n w (Fin.rev k)
 
+/-- Coordinate evaluation of `scalarBasisCols`. -/
 @[simp, scoped grind =] theorem scalarBasisCols_apply (w : ℕ) (j i : Fin w) :
     scalarBasisCols w j i = (scalarBasis w i j : ℝ) := rfl
 
+/-- Coordinate evaluation of `scalarBasisColsRev`. -/
 @[simp, scoped grind =] theorem scalarBasisColsRev_apply (w : ℕ) (k i : Fin w) :
     scalarBasisColsRev w k i = (scalarBasis w i (Fin.rev k) : ℝ) := rfl
 
+/-- Coordinate evaluation of `gadgetBasisCols`. -/
 @[simp, scoped grind =] theorem gadgetBasisCols_apply (n w : ℕ) (k : Fin (n * w))
     (p : Fin n × Fin w) :
     gadgetBasisCols n w k p = (gadgetBasis w p (finProdFinEquiv.symm k) : ℝ) := rfl
 
+/-- Coordinate evaluation of `gadgetBasisColsRev`. -/
 @[simp, scoped grind =] theorem gadgetBasisColsRev_apply (n w : ℕ) (k : Fin (n * w))
     (p : Fin n × Fin w) :
     gadgetBasisColsRev n w k p = (gadgetBasis w p (finProdFinEquiv.symm (Fin.rev k)) : ℝ) := rfl
@@ -232,8 +254,8 @@ private theorem scalarBasisColsRev_sub_diag (w : ℕ) (j : Fin w) :
       have hval2 : i.val ≠ r.val + 1 := fun h => hr (h ▸ i.isLt)
       simp [hi1, hval1, hval2]
 
-/-- [MicciancioPeikert2012], Proposition 4.2 (scalar gadget basis `S_w`): the Gram–Schmidt
-orthogonalization of the reverse-ordered columns of `scalarBasis w` is
+/-- [MicciancioPeikert2012] (customarily Proposition 4.2; scalar gadget basis `S_w`): the
+Gram–Schmidt orthogonalization of the reverse-ordered columns of `scalarBasis w` is
 `gramSchmidt ℝ (scalarBasisColsRev w) k = 2 • e_{Fin.rev k}`. -/
 theorem gramSchmidt_scalarBasisColsRev (w : ℕ) (k : Fin w) :
     gramSchmidt ℝ (scalarBasisColsRev w) k = (2 : ℝ) • EuclideanSpace.single (Fin.rev k) 1 := by
@@ -252,8 +274,8 @@ theorem gramSchmidt_scalarBasisColsRev (w : ℕ) (k : Fin w) :
     exact Submodule.neg_mem _ (Submodule.subset_span ⟨l, hlj, rfl⟩)
   · exact Submodule.zero_mem _
 
-/-- [MicciancioPeikert2012], Proposition 4.2 (scalar norm): every Gram–Schmidt vector of
-`scalarBasisColsRev w` has Euclidean norm exactly `2`. -/
+/-- [MicciancioPeikert2012] (customarily Proposition 4.2; scalar norm): every Gram–Schmidt vector
+of `scalarBasisColsRev w` has Euclidean norm exactly `2`. -/
 @[simp, scoped grind =] theorem norm_gramSchmidt_scalarBasisColsRev (w : ℕ) (k : Fin w) :
     ‖gramSchmidt ℝ (scalarBasisColsRev w) k‖ = 2 := by
   rw [gramSchmidt_scalarBasisColsRev, norm_smul, PiLp.norm_single, Real.norm_eq_abs,
@@ -286,8 +308,8 @@ private theorem gadgetBasisColsRev_sub_diag (n w : ℕ) (j : Fin (n * w)) :
       simp [hq1, hqp, hqp', show finProdFinEquiv.symm (Fin.rev j) = p from rfl]
     · simp [hq1, hqp, show finProdFinEquiv.symm (Fin.rev j) = p from rfl]
 
-/-- [MicciancioPeikert2012], Proposition 4.2 (block-diagonal gadget basis `S = I_n ⊗ S_w`):
-the Gram–Schmidt orthogonalization of `gadgetBasisColsRev n w` is
+/-- [MicciancioPeikert2012] (customarily Proposition 4.2; block-diagonal gadget basis
+`S = I_n ⊗ S_w`): the Gram–Schmidt orthogonalization of `gadgetBasisColsRev n w` is
 `2 • e_{finProdFinEquiv.symm (Fin.rev k)}`. -/
 theorem gramSchmidt_gadgetBasisColsRev (n w : ℕ) (k : Fin (n * w)) :
     gramSchmidt ℝ (gadgetBasisColsRev n w) k =
@@ -316,8 +338,8 @@ theorem gramSchmidt_gadgetBasisColsRev (n w : ℕ) (k : Fin (n * w)) :
     exact Submodule.neg_mem _ (Submodule.subset_span ⟨l, hlj, rfl⟩)
   · exact Submodule.zero_mem _
 
-/-- [MicciancioPeikert2012], Proposition 4.2 (block-diagonal norm): every Gram–Schmidt vector of
-`gadgetBasisColsRev n w` has Euclidean norm exactly `2`. -/
+/-- [MicciancioPeikert2012] (customarily Proposition 4.2; block-diagonal norm): every Gram–Schmidt
+vector of `gadgetBasisColsRev n w` has Euclidean norm exactly `2`. -/
 @[simp, scoped grind =] theorem norm_gramSchmidt_gadgetBasisColsRev (n w : ℕ) (k : Fin (n * w)) :
     ‖gramSchmidt ℝ (gadgetBasisColsRev n w) k‖ = 2 := by
   rw [gramSchmidt_gadgetBasisColsRev, norm_smul, PiLp.norm_single, Real.norm_eq_abs,
@@ -380,13 +402,17 @@ noncomputable def intMatrixCLM (R : Matrix μ κ ℤ) :
         ext j
         simp [Matrix.mulVec_smul] }
 
+/-- Coordinate evaluation of `intMatrixCLM R`. -/
 @[simp, scoped grind =] theorem intMatrixCLM_apply (R : Matrix μ κ ℤ) (x : EuclideanSpace ℝ κ)
     (j : μ) :
     intMatrixCLM R x j = (R.map (Int.cast : ℤ → ℝ) *ᵥ WithLp.ofLp x) j := by
   simp [intMatrixCLM]
 
 /-- Largest singular value (Euclidean `ℓ²` operator norm) `s₁(R) = sup_{‖x‖₂ ≤ 1} ‖R x‖₂` of an
-integer matrix `R : Matrix μ κ ℤ` ([MicciancioPeikert2012], Section 2.1). -/
+integer matrix `R : Matrix μ κ ℤ` ([MicciancioPeikert2012], customarily Section 2.1). Kept as a
+lightweight wrapper over `intMatrixCLM` so downstream lattice bounds do not require
+`[DecidableEq κ]`; see `trapdoorSpectralNorm_eq_l2OpNorm` for the bridge to Mathlib's
+`Matrix.Norms.L2Operator`. -/
 noncomputable def trapdoorSpectralNorm (R : Matrix μ κ ℤ) : ℝ :=
   ‖intMatrixCLM R‖
 
@@ -400,6 +426,20 @@ scoped grind_pattern trapdoorSpectralNorm_nonneg => trapdoorSpectralNorm R
 theorem norm_intMatrixCLM_le (R : Matrix μ κ ℤ) (x : EuclideanSpace ℝ κ) :
     ‖intMatrixCLM R x‖ ≤ trapdoorSpectralNorm R * ‖x‖ :=
   (intMatrixCLM R).le_opNorm x
+
+/-- Operator-norm upper-bound criterion for `trapdoorSpectralNorm`. -/
+theorem trapdoorSpectralNorm_le_of_bound (R : Matrix μ κ ℤ) {B : ℝ} (hB : 0 ≤ B)
+    (h : ∀ x : EuclideanSpace ℝ κ, ‖intMatrixCLM R x‖ ≤ B * ‖x‖) :
+    trapdoorSpectralNorm R ≤ B :=
+  ContinuousLinearMap.opNorm_le_bound _ hB h
+
+open scoped Matrix.Norms.L2Operator in
+/-- Bridge to Mathlib's `Matrix.Norms.L2Operator`: `trapdoorSpectralNorm R` coincides with the
+`L2Operator` norm of `R.map (Int.cast : ℤ → ℝ)`. -/
+theorem trapdoorSpectralNorm_eq_l2OpNorm [DecidableEq κ] (R : Matrix μ κ ℤ) :
+    trapdoorSpectralNorm R = ‖R.map (Int.cast : ℤ → ℝ)‖ := by
+  rw [trapdoorSpectralNorm, Matrix.l2_opNorm_def]
+  congr 1
 
 /-- The spectral norm of the zero matrix is `0`. -/
 @[simp, scoped grind =] theorem trapdoorSpectralNorm_zero :
@@ -491,7 +531,7 @@ private def mpColPerm (n mbar w : ℕ) : Equiv.Perm (Fin (mbar + n * w)) :=
 /-- Full-rank `q`-ary kernel basis `S_A = [R S_rev | I + R W; S_rev | W]` for
 `gpvMPToDualRegevMatrix (taggedMatrix w Abar R H)`, obtained by reversing the `n * w` gadget
 columns of `gpvMPFullBasis` so that the Gram–Schmidt orthogonalization of `S_rev` has exact norm
-`2` ([MicciancioPeikert2012], Proposition 4.2 and Lemma 5.3). -/
+`2` ([MicciancioPeikert2012], customarily Proposition 4.2 and Lemma 5.3). -/
 noncomputable def mpFullBasis {n mbar w : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
     (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
@@ -503,6 +543,29 @@ noncomputable def mpFullBasis {n mbar w : ℕ}
   span_eq := by
     rw [Set.range_comp, (mpColPerm n mbar w).range_eq_univ, Set.image_univ]
     exact (gpvMPFullBasis Abar R hH).span_eq
+
+/-- Basis-vector specification of `mpFullBasis Abar R hH`: identical to `gpvMPFullBasis_vecs`
+except that the first `n * w` gadget columns are indexed in reverse order (`Fin.revPerm`). -/
+theorem mpFullBasis_vecs {n mbar w : ℕ}
+    (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
+    (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
+    {H Hinv : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))} (hH : H * Hinv = 1)
+    (j : Fin (mbar + n * w)) :
+    (mpFullBasis Abar R hH).vecs j =
+      gpvIntToEuclid fun i =>
+        (Matrix.fromCols (extendedGadgetBasis w R)
+          (Matrix.fromRows (1 + R * gadgetDecompMatrix w (-(Hinv * Abar)))
+            (gadgetDecompMatrix w (-(Hinv * Abar)))))
+          (finSumFinEquiv.symm.trans (Equiv.sumCongr (Equiv.refl _) finProdFinEquiv.symm) i)
+          ((finCongr (add_comm mbar (n * w))).trans
+            (finSumFinEquiv.symm.trans
+              (Equiv.sumCongr (Fin.revPerm.trans finProdFinEquiv.symm) (Equiv.refl _))) j) := by
+  change (gpvMPFullBasis Abar R hH).vecs (mpColPerm n mbar w j) = _
+  rw [gpvMPFullBasis_vecs]
+  congr 1
+  funext i
+  congr 1
+  simp [mpColPerm]
 
 private noncomputable def liftLinearMap {n mbar w : ℕ}
     (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ) :
@@ -727,8 +790,8 @@ private theorem mpColPerm_snd {n mbar w : ℕ} (j : Fin mbar) :
       (Fin.natAdd (n * w) j).cast (add_comm (n * w) mbar) := by
   simp [mpColPerm]
 
-/-- First-block Gram–Schmidt bound for `mpFullBasis` ([MicciancioPeikert2012], Lemma 5.3):
-for every gadget-block index `i < n * w`,
+/-- First-block Gram–Schmidt bound for `mpFullBasis` ([MicciancioPeikert2012], customarily
+Lemma 5.3): for every gadget-block index `i < n * w`,
 `‖gramSchmidt ℝ (mpFullBasis Abar R hH).vecs i‖ ≤ 2 * √(1 + s₁(R)²)`. -/
 theorem norm_gramSchmidt_mpFullBasis_fst_le {n mbar w : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
@@ -745,8 +808,8 @@ theorem norm_gramSchmidt_mpFullBasis_fst_le {n mbar w : ℕ}
   rw [norm_gramSchmidt_gadgetBasisColsRev] at h
   linarith
 
-/-- Second-block Gram–Schmidt bound for `mpFullBasis` ([MicciancioPeikert2012], Lemma 5.3):
-for every correction-block index `n * w ≤ i`,
+/-- Second-block Gram–Schmidt bound for `mpFullBasis` ([MicciancioPeikert2012], customarily
+Lemma 5.3): for every correction-block index `n * w ≤ i`,
 `‖gramSchmidt ℝ (mpFullBasis Abar R hH).vecs i‖ ≤ 1`. -/
 theorem norm_gramSchmidt_mpFullBasis_snd_le {n mbar w : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
@@ -780,8 +843,9 @@ theorem norm_gramSchmidt_mpFullBasis_snd_le {n mbar w : ℕ}
   rw [mpColPerm_snd]
   exact gpvMPFullBasis_vec_inr Abar R hH j
 
-/-- **[MicciancioPeikert2012], Lemma 5.3 (exact spectral-norm form):** every Gram–Schmidt vector
-of `mpFullBasis Abar R hH` satisfies `‖b*ᵢ‖ ≤ 2 * √(1 + s₁(R)²)`. -/
+/-- **Full-basis Gram–Schmidt bound (spectral-norm form; [MicciancioPeikert2012], customarily
+Lemma 5.3):** every Gram–Schmidt vector of `mpFullBasis Abar R hH` satisfies
+`‖b*ᵢ‖ ≤ 2 * √(1 + s₁(R)²)`. -/
 theorem norm_gramSchmidt_mpFullBasis_le {n mbar w : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
     (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
@@ -796,9 +860,9 @@ theorem norm_gramSchmidt_mpFullBasis_le {n mbar w : ℕ}
       Real.one_le_sqrt.2 (by nlinarith [sq_nonneg (trapdoorSpectralNorm R)])
     linarith
 
-/-- **[MicciancioPeikert2012], Lemma 5.3 (entrywise bound corollary):** if `|R j p| ≤ η_R` for all
-entries of `R`, then every Gram–Schmidt vector of `mpFullBasis Abar R hH` satisfies
-`‖b*ᵢ‖ ≤ 2 * √(1 + mbar * n * w * η_R²)`. -/
+/-- **Full-basis Gram–Schmidt bound (entrywise corollary; [MicciancioPeikert2012], customarily
+Lemma 5.3):** if `|R j p| ≤ η_R` for all entries of `R`, then every Gram–Schmidt vector of
+`mpFullBasis Abar R hH` satisfies `‖b*ᵢ‖ ≤ 2 * √(1 + mbar * n * w * η_R²)`. -/
 theorem norm_gramSchmidt_mpFullBasis_le_of_entry_bound {n mbar w η_R : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
     (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
@@ -839,8 +903,9 @@ theorem norm_gramSchmidt_gpvMPFullBasis_snd_le {n mbar w : ℕ}
   rw [hi_eq]
   exact gpvMPFullBasis_vec_inr Abar R hH j
 
-/-- Lemma 5.3 Gram–Schmidt norm bound directly on `SamplePre.lean`'s forward-ordered
-`gpvMPFullBasis`: `‖b*ᵢ‖ ≤ √5 * √(1 + s₁(R)²)`. -/
+/-- Full-basis Gram–Schmidt norm bound directly on `SamplePre.lean`'s forward-ordered
+`gpvMPFullBasis` ([MicciancioPeikert2012], customarily Lemma 5.3 with forward-order factor `√5`):
+`‖b*ᵢ‖ ≤ √5 * √(1 + s₁(R)²)`. -/
 theorem norm_gramSchmidt_gpvMPFullBasis_le {n mbar w : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
     (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
@@ -1033,20 +1098,32 @@ theorem isHTagTrapdoor_frdTaggedMatrix (w : ℕ) {n : ℕ} [Fintype μ] {f : Pol
 
 end ExtensionAndTagSwitching
 
-/-! ### 5. Unified MP12 preimage sampling soundness, closeness, and `DualRegev` integration -/
+/-! ### 5. Idealized noncomputable preimage-sampling steps and `DualRegev` integration -/
 
 section PreimageSampling
 
-/-- Nonnegative `SampleD` statistical distance bound `1 - ((1 - ε) / (1 + ε)) ^ m` in `ℝ≥0`. -/
+/-- Idealized noncomputable `SampleD` statistical distance bound `1 - ((1 - ε) / (1 + ε)) ^ m` in
+`ℝ≥0` (intermediate step over `SamplePre.lean`'s noncomputable `gpvSamplePreIdeal`; PPT realization
+remains tracked in `#6861`, `#1213`, and `#640`). -/
 @[expose] noncomputable def mp12SampleDBound (m : ℕ) (ε : ℝ) : ℝ≥0 :=
   Real.toNNReal (1 - ((1 - ε) / (1 + ε)) ^ m)
 
-/-- Nonnegative quantization error bound `(2 * bound + 1) ^ m / N` in `ℝ≥0`. -/
+/-- Idealized finite-table quantization error bound `(2 * bound + 1) ^ m / N` in `ℝ≥0` (intermediate
+step over `SamplePre.lean`'s noncomputable lookup-table `gpvMPTrapdoorIdeal`, not the MP12 Section
+5.4 PPT perturbation sampler; PPT realization tracked in `#6861`, `#1213`, and `#640`). -/
 @[expose] noncomputable def mp12QuantBound (m bound N : ℕ) : ℝ≥0 :=
   ((2 * bound + 1 : ℕ) : ℝ≥0) ^ m / (N : ℝ≥0)
 
-/-- Nonnegative truncation tail probability of `gpvSamplePreIdeal` outside `[-bound, bound]^m`
-in `ℝ≥0`. -/
+/-- Idealized off-center Gaussian tail factor `((1 + ε) ^ m / (2 - (1 + ε) ^ m)) * (1 / 4) ^ m` in
+`ℝ≥0` for an `m`-dimensional lattice `s`-smooth at parameter `ε` with `(1 + ε) ^ m < 2`
+(intermediate step paired with `gpvSamplePreIdeal`; PPT realization tracked in `#6861`, `#1213`,
+and `#640`). -/
+@[expose] noncomputable def mp12GaussianTailBound (m : ℕ) (ε : ℝ) : ℝ≥0 :=
+  Real.toNNReal ((1 + ε) ^ m / (2 - (1 + ε) ^ m) * (1 / 4 : ℝ) ^ m)
+
+/-- Idealized noncomputable truncation tail probability of `gpvSamplePreIdeal` outside
+`[-bound, bound]^m` in `ℝ≥0` (intermediate step over `SamplePre.lean`'s `gpvSamplePreIdeal`; PPT
+realization tracked in `#6861`, `#1213`, and `#640`). -/
 noncomputable def mp12TruncationTail {n m w : ℕ} {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))}
     (T : GPVKernelBasis A) (s : ℝ) (hs : 0 < s) (t : Fin m → ℤ) (bound : ℕ) : ℝ≥0 :=
   ((gpvSamplePreIdeal T s hs t).toOuterMeasure {e | ∀ i, (e i).natAbs ≤ bound}ᶜ).toNNReal
@@ -1066,6 +1143,100 @@ theorem mp12SampleDBound_lt_one (m : ℕ) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε 
   have hpos : 0 < ((1 - ε) / (1 + ε)) ^ m := pow_pos (div_pos (by linarith) (by linarith)) m
   linarith
 
+/-- Explicit real value of `mp12GaussianTailBound m ε` whenever `0 ≤ ε` and `(1 + ε) ^ m < 2`. -/
+theorem coe_mp12GaussianTailBound {m : ℕ} {ε : ℝ} (hε0 : 0 ≤ ε) (hε2 : (1 + ε) ^ m < 2) :
+    (mp12GaussianTailBound m ε : ℝ) = (1 + ε) ^ m / (2 - (1 + ε) ^ m) * (1 / 4 : ℝ) ^ m :=
+  Real.coe_toNNReal _ (mul_nonneg (div_nonneg (pow_nonneg (by linarith) _) (by linarith))
+    (by positivity))
+
+/-- Pure `Game.succProbability` characterization of `mp12TruncationTail` (no `ENNReal` in the
+statement): the probability that a sample from the idealized noncomputable `gpvSamplePreIdeal` has
+some coordinate strictly exceeding `bound` (`#6861`, `#1213`, `#640`). -/
+theorem mp12TruncationTail_eq_succProbability {n m w : ℕ}
+    {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))}
+    (T : GPVKernelBasis A) (s : ℝ) (hs : 0 < s) (t : Fin m → ℤ) (bound : ℕ) :
+    mp12TruncationTail T s hs t bound =
+      Game.succProbability ((gpvSamplePreIdeal T s hs t).map
+        (fun e => decide (∃ i : Fin m, bound < (e i).natAbs))) := by
+  unfold mp12TruncationTail Game.succProbability
+  congr 1
+  rw [PMF.toOuterMeasure_apply, PMF.map_apply]
+  refine tsum_congr fun e => ?_
+  by_cases h : ∀ i : Fin m, (e i).natAbs ≤ bound
+  · have hneg : ¬ ∃ i : Fin m, bound < (e i).natAbs := by
+      push Not
+      exact h
+    simp [Set.indicator, h, hneg]
+  · have hex : ∃ i : Fin m, bound < (e i).natAbs := by
+      push Not at h
+      exact h
+    simp [Set.indicator, h, hex]
+
+/-- `mp12TruncationTail` is a probability and therefore at most `1`. -/
+theorem mp12TruncationTail_le_one {n m w : ℕ} {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))}
+    (T : GPVKernelBasis A) (s : ℝ) (hs : 0 < s) (t : Fin m → ℤ) (bound : ℕ) :
+    mp12TruncationTail T s hs t bound ≤ 1 := by
+  rw [mp12TruncationTail_eq_succProbability]
+  exact Game.succProbability_le_one _
+
+/-- Pushforward characterization of `gpvCosetGaussian`: the coset discrete Gaussian on
+`t + Λ_q^⊥(A)` is the image of `ZLattice.discreteGaussian (gpvKernelLattice A) s hs (-t)` under the
+integer-coordinate translation `v ↦ (i ↦ t i + ⌊v i⌋)`. -/
+theorem gpvCosetGaussian_eq_map_discreteGaussian {n m w : ℕ}
+    (A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (s : ℝ) (hs : 0 < s) (t : Fin m → ℤ) :
+    gpvCosetGaussian A s hs t =
+      (ZLattice.discreteGaussian (gpvKernelLattice A) s hs (-gpvIntToEuclid t)).map
+        (fun v : gpvKernelLattice A => fun i => t i + ⌊v.val i⌋) := by
+  let f : gpvKernelLattice A → (Fin m → ℤ) := fun v i => t i + ⌊v.val i⌋
+  have hf_spec (v : gpvKernelLattice A) :
+      castVector w (f v) ᵥ* A = castVector w t ᵥ* A ∧
+        gpvIntToEuclid (f v) = v.val - (-gpvIntToEuclid t) := by
+    obtain ⟨z, hz, hv⟩ := (mem_gpvKernelLattice_iff A v.val).1 v.property
+    have hfv : f v = fun i => t i + z i := by
+      funext i
+      simp only [f, ← hv, gpvIntToEuclid, Int.floor_intCast]
+    refine ⟨?_, ?_⟩
+    · have hcast : castVector w (f v) = castVector w t + castVector w z := by
+        funext i
+        simp [castVector, hfv]
+      rw [hcast, Matrix.add_vecMul, hz, add_zero]
+    · ext i
+      simp [hfv, ← hv, gpvIntToEuclid, add_comm]
+  have hf_inj : Function.Injective f := by
+    intro v₁ v₂ hEq
+    obtain ⟨z₁, _, hv₁⟩ := (mem_gpvKernelLattice_iff A v₁.val).1 v₁.property
+    obtain ⟨z₂, _, hv₂⟩ := (mem_gpvKernelLattice_iff A v₂.val).1 v₂.property
+    apply Subtype.ext
+    rw [← hv₁, ← hv₂]
+    congr 1
+    funext i
+    have hi := congrFun hEq i
+    simp only [f, ← hv₁, ← hv₂, gpvIntToEuclid, Int.floor_intCast] at hi
+    omega
+  set p := (ZLattice.discreteGaussian (gpvKernelLattice A) s hs (-gpvIntToEuclid t)).map f
+  have hle : ∀ e, p e ≤ gpvCosetGaussian A s hs t e := by
+    intro e
+    by_cases he : ∃ v, f v = e
+    · obtain ⟨v, rfl⟩ := he
+      rw [PMF.map_apply, tsum_eq_single v]
+      · simp only [↓reduceIte, gpvCosetGaussian_apply s hs t (f v) (hf_spec v).1,
+          (hf_spec v).2, ZLattice.discreteGaussian_apply, le_rfl]
+      · intro w hw
+        simp [hf_inj.ne hw.symm]
+    · rw [PMF.map_apply, tsum_eq_zero_iff.2 (fun v => by
+        simp [show e ≠ f v from fun h => he ⟨v, h.symm⟩])]
+      exact zero_le
+  have hsum : (∑' e, p e) + (∑' e, (gpvCosetGaussian A s hs t e - p e)) =
+      ∑' e, gpvCosetGaussian A s hs t e := by
+    rw [← tsum_add]
+    exact tsum_congr fun e => add_tsub_cancel_of_le (hle e)
+  rw [PMF.tsum_coe, PMF.tsum_coe] at hsum
+  have hsub0 : ∑' e, (gpvCosetGaussian A s hs t e - p e) = 0 :=
+    (ENNReal.add_right_inj ENNReal.one_ne_top).1 (by simpa using hsum)
+  ext e
+  have h0 : gpvCosetGaussian A s hs t e - p e = 0 := (tsum_eq_zero_iff.1 hsub0) e
+  exact le_antisymm (tsub_eq_zero_iff_le.1 h0) (hle e)
+
 private theorem smoothing_div_le_of_gs_bound {m : ℕ} {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] {vecs : Fin m → E} (hli : LinearIndependent ℝ vecs)
     {s M ε : ℝ} (hMpos : 0 < M) (hs : M * ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤ s)
@@ -1080,9 +1251,102 @@ private theorem smoothing_div_le_of_gs_bound {m : ℕ} {E : Type*} [NormedAddCom
     _ ≤ s / ‖gramSchmidt ℝ vecs i‖ :=
           div_le_div_of_nonneg_left (le_trans (mul_nonneg hMpos.le hη0) hs) hgi_pos (hgs i)
 
-/-- **MP12 untrimmed preimage syndrome correctness:** every vector `e` in the support of
+/-- Idealized noncomputable Gaussian tail bound for `mp12TruncationTail` (intermediate step over
+`SamplePre.lean`'s noncomputable `gpvSamplePreIdeal`; PPT realization tracked in `#6861`, `#1213`,
+and `#640`): whenever `T` satisfies the per-coordinate Gram–Schmidt smoothing condition at `ε`
+with `(1 + ε) ^ m < 2` and `s * √m ≤ bound`, the truncation tail probability is at most
+`mp12GaussianTailBound m ε + mp12SampleDBound m ε`. -/
+theorem mp12TruncationTail_le_of_smoothing {n m w : ℕ}
+    {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))}
+    (T : GPVKernelBasis A) (s : ℝ) (hs : 0 < s) (t : Fin m → ℤ) (bound : ℕ)
+    {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε < 1) (hε2 : (1 + ε) ^ m < 2)
+    (hη : ∀ i : Fin m,
+      ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤ s / ‖gramSchmidt ℝ T.vecs i‖)
+    (hbound : s * Real.sqrt m ≤ (bound : ℝ)) :
+    mp12TruncationTail T s hs t bound ≤ mp12GaussianTailBound m ε + mp12SampleDBound m ε := by
+  have : DiscreteTopology (gpvKernelLattice A) :=
+    T.span_eq ▸ ZLattice.discreteTopology_span_int T.linearIndependent
+  have : IsZLattice ℝ (gpvKernelLattice A) := ⟨by
+    rw [← T.span_eq, Submodule.span_span_of_tower ℤ ℝ]
+    exact Submodule.eq_top_of_finrank_eq
+      ((finrank_span_eq_card T.linearIndependent).trans (by simp))⟩
+  let S : Set (Fin m → ℤ) := {e | s * Real.sqrt m < ‖gpvIntToEuclid e‖}
+  have hsub : {e : Fin m → ℤ | ∀ i, (e i).natAbs ≤ bound}ᶜ ⊆ S := by
+    rintro e he
+    simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, not_forall, not_le] at he
+    obtain ⟨i, hi⟩ := he
+    have h1 : (bound : ℝ) < ‖gpvIntToEuclid e i‖ := by
+      have hnat : (bound : ℤ) < |e i| := Int.natCast_natAbs (e i) ▸ Int.ofNat_lt.2 hi
+      have hreal : (bound : ℝ) < |(e i : ℝ)| := by exact_mod_cast hnat
+      simpa [gpvIntToEuclid, Real.norm_eq_abs] using hreal
+    exact lt_of_le_of_lt hbound (lt_of_lt_of_le h1 (PiLp.norm_apply_le (gpvIntToEuclid e) i))
+  set D := LinearMap.BilinForm.dualSubmodule
+    (innerₗ (EuclideanSpace ℝ (Fin m))) (gpvKernelLattice A)
+  have hdual : ZLattice.gaussianMass D (1 / s) 0 - 1 ≤ (1 + ε) ^ m - 1 := by
+    have hsm : ZLattice.IsSmooth ε s (gpvKernelLattice A) :=
+      T.span_eq ▸ ZLattice.IsSmooth.of_basis_gramSchmidt hε0 hs T.linearIndependent
+        (fun i => (le_div_iff₀ (norm_pos_iff.2 (gramSchmidt_ne_zero i T.linearIndependent))).1
+          (hη i))
+    have hW := hsm.2 (ZLattice.spanDual (gpvKernelLattice A)) le_rfl
+    rw [ZLattice.spanDual_eq_dualSubmodule (gpvKernelLattice A)] at hW
+    have hrk : ZLattice.spanRank D ≤ m := by
+      simpa [ZLattice.spanRank, finrank_euclideanSpace_fin] using
+        Submodule.finrank_le (Submodule.span ℝ (D : Set (EuclideanSpace ℝ (Fin m))))
+    exact sub_le_sub_right (hW.trans (pow_le_pow_right₀ (by linarith) hrk)) 1
+  have hcoset : (gpvCosetGaussian A s hs t).toOuterMeasure S ≤
+      (mp12GaussianTailBound m ε : ℝ≥0) := by
+    rw [gpvCosetGaussian_eq_map_discreteGaussian A s hs t, PMF.toOuterMeasure_map_apply]
+    have hpre : (fun v : gpvKernelLattice A => fun i => t i + ⌊v.val i⌋) ⁻¹' S =
+        {v : gpvKernelLattice A |
+          s * Real.sqrt m < ‖(v : EuclideanSpace ℝ (Fin m)) - -gpvIntToEuclid t‖} := by
+      ext v
+      obtain ⟨z, _, hv⟩ := (mem_gpvKernelLattice_iff A v.val).1 v.property
+      have heq : gpvIntToEuclid (fun i => t i + ⌊v.val i⌋) = v.val - -gpvIntToEuclid t := by
+        ext i
+        simp [← hv, gpvIntToEuclid, Int.floor_intCast, add_comm]
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, S, heq]
+    rw [hpre]
+    have hlt := ZLattice.discreteGaussian_norm_sub_gt_sqrt_lt_of_dual_mass_le
+      (gpvKernelLattice A) s hs (-gpvIntToEuclid t) ((1 + ε) ^ m - 1) (by linarith) hdual
+    rw [finrank_euclideanSpace_fin, show (1 + ((1 + ε) ^ m - 1)) / (1 - ((1 + ε) ^ m - 1)) =
+      (1 + ε) ^ m / (2 - (1 + ε) ^ m) by ring] at hlt
+    exact hlt.le
+  have houter : (gpvSamplePreIdeal T s hs t).toOuterMeasure {e | ∀ i, (e i).natAbs ≤ bound}ᶜ ≤
+      (mp12GaussianTailBound m ε : ENNReal) + (mp12SampleDBound m ε : ENNReal) :=
+    ((gpvSamplePreIdeal T s hs t).toOuterMeasure.mono hsub).trans <|
+      (gpvSamplePreIdeal_closeTo_cosetGaussian T s hs ε hε0 hε1 hη t S).trans
+        (add_le_add hcoset le_rfl)
+  ennreal_to_nnreal [mp12TruncationTail] using houter
+
+/-- Idealized noncomputable Gaussian tail bound directly for `SamplePre.lean`'s forward-ordered
+`gpvMPFullBasis` (intermediate step tracked in `#6861`, `#1213`, and `#640`): under the entrywise
+Lemma 5.3 smoothing bound `√5 * √(1 + mbar * n * w * η_R²) * η_ε(ℤ) ≤ s` with `(1 + ε) ^ m < 2`
+and `s * √(mbar + n * w) ≤ bound`, the truncation tail is at most
+`mp12GaussianTailBound (mbar + n * w) ε + mp12SampleDBound (mbar + n * w) ε`. -/
+theorem mp12TruncationTail_gpvMPFullBasis_le_of_entry_bound {n mbar w η_R : ℕ}
+    (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
+    (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
+    {H Hinv : Matrix (Fin n) (Fin n) (ZMod (2 ^ w))} (hH : H * Hinv = 1)
+    (hR : ∀ j p, (R j p).natAbs ≤ η_R)
+    (s : ℝ) (hs : 0 < s) (t : Fin (mbar + n * w) → ℤ) (bound : ℕ)
+    {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε < 1) (hε2 : (1 + ε) ^ (mbar + n * w) < 2)
+    (hsmooth : Real.sqrt 5 * Real.sqrt (1 + (mbar : ℝ) * (n : ℝ) * (w : ℝ) * (η_R : ℝ) ^ 2) *
+      ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤ s)
+    (hbound : s * Real.sqrt (mbar + n * w : ℕ) ≤ (bound : ℝ)) :
+    mp12TruncationTail (gpvMPFullBasis Abar R hH) s hs t bound ≤
+      mp12GaussianTailBound (mbar + n * w) ε + mp12SampleDBound (mbar + n * w) ε := by
+  have hMpos : 0 < Real.sqrt 5 * Real.sqrt (1 + (mbar : ℝ) * (n : ℝ) * (w : ℝ) * (η_R : ℝ) ^ 2) :=
+    mul_pos (Real.sqrt_pos.2 (by norm_num)) (Real.sqrt_pos.2 (by positivity))
+  have hη := smoothing_div_le_of_gs_bound (gpvMPFullBasis Abar R hH).linearIndependent hMpos
+    hsmooth (norm_gramSchmidt_gpvMPFullBasis_le_of_entry_bound Abar R hH hR)
+  exact mp12TruncationTail_le_of_smoothing (gpvMPFullBasis Abar R hH) s hs t bound hε0 hε1 hε2
+    hη hbound
+
+/-- Idealized noncomputable untrimmed preimage syndrome correctness (intermediate step built on
+`SamplePre.lean`'s noncomputable `gpvSamplePreIdeal`; PPT realization tracked in `#6861`, `#1213`,
+and `#640`): every vector `e` in the support of
 `gpvSamplePreIdeal (mpFullBasis Abar R hH) s hs (gpvMPInvertSyndrome Hinv R u)` satisfies
-`eᵀ · A = u` (in `DualRegev` orientation). -/
+`eᵀ · A = u` in `DualRegev` orientation. -/
 theorem mp12SamplePreIdeal_syndrome_eq {n mbar w : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
     (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
@@ -1103,10 +1367,12 @@ theorem mp12SamplePreIdeal_syndrome_eq {n mbar w : ℕ}
   rw [hvec]
   exact taggedMatrix_mulVec_invertSyndrome w Abar R hH u
 
-/-- **MP12 untrimmed preimage sampling closeness (spectral-norm form, zero `gsNorm` premise):**
-using `mpFullBasis Abar R hH` (Lemma 5.3 constant `2`), whenever
+/-- Idealized noncomputable untrimmed preimage sampling closeness (spectral-norm form; intermediate
+step built on `SamplePre.lean`'s noncomputable `gpvSamplePreIdeal`, not the MP12 Section 5.4 PPT
+perturbation sampler; PPT realization tracked in `#6861`, `#1213`, and `#640`): using the
+reverse-gadget basis `mpFullBasis Abar R hH` (sharp constant `2`), whenever
 `2 * √(1 + s₁(R)²) * η_ε(ℤ) ≤ s`, `gpvSamplePreIdeal` is within `mp12SampleDBound (mbar + n * w) ε`
-of the exact coset discrete Gaussian `gpvCosetGaussian`. -/
+of `gpvCosetGaussian`. -/
 theorem mp12SamplePreIdeal_closeTo_cosetGaussian {n mbar w : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
     (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
@@ -1128,8 +1394,10 @@ theorem mp12SamplePreIdeal_closeTo_cosetGaussian {n mbar w : ℕ}
   have h := gpvSamplePreIdeal_closeTo_cosetGaussian T s hs ε hε0 hε1 hη t
   exact h
 
-/-- **MP12 untrimmed preimage sampling closeness (concrete entrywise form, zero `gsNorm` premise):**
-purely in terms of `(n, mbar, w, η_R, ε)` whenever `|R j p| ≤ η_R` and
+/-- Idealized noncomputable untrimmed preimage sampling closeness (concrete entrywise form;
+intermediate step built on `SamplePre.lean`'s noncomputable `gpvSamplePreIdeal`, not the MP12
+Section 5.4 PPT perturbation sampler; PPT realization tracked in `#6861`, `#1213`, and `#640`):
+stated purely in terms of `(n, mbar, w, η_R, ε)` whenever `|R j p| ≤ η_R` and
 `2 * √(1 + mbar * n * w * η_R²) * η_ε(ℤ) ≤ s`. -/
 theorem mp12SamplePreIdeal_closeTo_cosetGaussian_of_entry_bound {n mbar w η_R : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
@@ -1153,8 +1421,9 @@ theorem mp12SamplePreIdeal_closeTo_cosetGaussian_of_entry_bound {n mbar w η_R :
   have h := gpvSamplePreIdeal_closeTo_cosetGaussian T s hs ε hε0 hε1 hη t
   exact h
 
-/-- Pure `ℝ≥0` distinguishing-advantage bound for `mpFullBasis` preimage sampling against any
-boolean distinguisher `D`. -/
+/-- Idealized noncomputable distinguishing-advantage bound in `ℝ≥0` for `mpFullBasis` preimage
+sampling against any boolean distinguisher `D` (intermediate step over `gpvSamplePreIdeal`; PPT
+realization tracked in `#6861`, `#1213`, and `#640`). -/
 theorem mp12SamplePreIdeal_advantage_le {n mbar w η_R : ℕ}
     (Abar : Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))
     (R : Matrix (Fin mbar) (Fin n × Fin w) ℤ)
@@ -1187,9 +1456,10 @@ private def mpDualRegevMatrixEquiv (n mbar w : ℕ) :
     change M ((mpIndexEquiv n mbar w).symm (mpIndexEquiv n mbar w i)) j = M i j
     simp
 
-/-- **Regularity bridge to `DualRegev` orientation:** for every `1 ≤ η_R`, the public matrix of
-`gpvMPTrapdoorIdeal` is within `lhlBound n mbar w` of the uniform distribution on
-`Matrix (Fin (mbar + n * w)) (Fin n) (ZMod (2 ^ w))`. -/
+/-- Idealized noncomputable regularity bridge to `DualRegev` orientation (intermediate step for
+`SamplePre.lean`'s `gpvMPTrapdoorIdeal`; PPT realization tracked in `#6861`, `#1213`, and `#640`):
+for every `1 ≤ η_R`, the public matrix of `gpvMPTrapdoorIdeal` is within `lhlBound n mbar w` of
+uniform on `Matrix (Fin (mbar + n * w)) (Fin n) (ZMod (2 ^ w))`. -/
 theorem gpvMPTrapdoorIdeal_publicMatrix_closeTo_uniform (n mbar w η_R bound N : ℕ)
     (hN : 0 < N) (s : ℝ) (hs : 0 < s) (hη : 1 ≤ η_R) :
     CloseTo
@@ -1203,10 +1473,13 @@ theorem gpvMPTrapdoorIdeal_publicMatrix_closeTo_uniform (n mbar w η_R bound N :
     PMF.map_bind, PMF.pure_map, mpDualRegevMatrixEquiv, untaggedMatrix]
   rfl
 
-/-- **End-to-end `gpvMPTrapdoorIdeal` preimage closeness (zero `gsNorm` premise, pure `ℝ≥0`):**
-eliminates the unproved `hη` Gram–Schmidt norm hypothesis of
-`gpvMPTrapdoorIdeal_samplePre_closeTo_cosetGaussian` using our Lemma 5.3 bound
-`√5 * √(1 + mbar * n * w * η_R²)` on `gpvMPFullBasis`. -/
+/-- Idealized noncomputable preimage-sampling closeness for `gpvMPTrapdoorIdeal` (intermediate step
+built on `SamplePre.lean`'s lookup-table `gpvMPTrapdoorIdeal`, not the MP12 Section 5.4 PPT
+perturbation sampler; PPT realization tracked in `#6861`, `#1213`, and `#640`): eliminates the
+unproved Gram–Schmidt norm hypothesis of `gpvMPTrapdoorIdeal_samplePre_closeTo_cosetGaussian`
+purely in terms of `(n, mbar, w, η_R, bound, N, ε)`. Because `gpvMPTrapdoorIdeal` wraps
+`SamplePre.lean`'s forward-ordered `gpvMPFullBasis`, the smoothing hypothesis carries the
+forward-order constant `√5` (whereas untrimmed `mpFullBasis` achieves the sharp constant `2`). -/
 theorem gpvMPTrapdoorIdeal_samplePre_closeTo_cosetGaussian_of_smoothing
     (n mbar w η_R bound N : ℕ) (hN : 0 < N) (s : ℝ) (hs : 0 < s)
     (hbound : max 1 (n * w * η_R) ≤ bound)
@@ -1262,10 +1535,14 @@ theorem gpvMPTrapdoorIdeal_samplePre_closeTo_cosetGaussian_of_smoothing
   rw [hquant, htail, hsd, ← ENNReal.coe_add, ← ENNReal.coe_add] at h
   exact h
 
-/-- Unified Micciancio–Peikert trapdoor configuration bundling parameters `(n, mbar, w,
-trapdoorBound, bound, N, s)` for clean adaptation into `DualRegev.GPVTrapdoor` (usable directly by
-`GPVIBE`, `GPVSignature`, and ABE-style constructions). -/
-structure MP12Trapdoor (n mbar w : ℕ) where
+/-- Idealized noncomputable Micciancio–Peikert trapdoor parameter bundle for adapting
+`SamplePre.lean`'s noncomputable lookup-table sampler `gpvMPTrapdoorIdeal` into
+`DualRegev.GPVTrapdoor` (intermediate step, not the MP12 Section 5.4 PPT perturbation sampler;
+PPT realization tracked in `#6861`, `#1213`, and `#640`). Because `gpvMPTrapdoorIdeal` wraps
+`SamplePre.lean`'s forward-ordered `gpvMPFullBasis`, smoothing hypotheses on `MP12TrapdoorIdeal`
+use the `√5` Gram–Schmidt constant rather than the sharp reverse-order constant `2` achieved by
+`mpFullBasis`. -/
+structure MP12TrapdoorIdeal (n mbar w : ℕ) where
   /-- Centered-binomial trapdoor entry bound `η_R`. -/
   trapdoorBound : ℕ
   /-- Coordinatewise `ℓ_∞` truncation bound on sampled preimages. -/
@@ -1279,22 +1556,48 @@ structure MP12Trapdoor (n mbar w : ℕ) where
   /-- Positivity of sampling width. -/
   width_pos : 0 < width
 
-/-- Canonical adapter from `MP12Trapdoor` to `DualRegev.GPVTrapdoor`. -/
-noncomputable def MP12Trapdoor.toDualRegev {n mbar w : ℕ} (P : MP12Trapdoor n mbar w) :
+/-- Idealized noncomputable adapter from `MP12TrapdoorIdeal` to `DualRegev.GPVTrapdoor`, wrapping
+`SamplePre.lean`'s noncomputable lookup-table `gpvMPTrapdoorIdeal` (PPT realization tracked in
+`#6861`, `#1213`, and `#640`). -/
+noncomputable def MP12TrapdoorIdeal.toDualRegev {n mbar w : ℕ} (P : MP12TrapdoorIdeal n mbar w) :
     DualRegev.GPVTrapdoor n (mbar + n * w) w (GPVMPTrapdoorData n mbar w) :=
   gpvMPTrapdoorIdeal n mbar w P.trapdoorBound P.bound P.quantPrecision P.quantPrecision_pos P.width
     P.width_pos
 
-/-- **Unified MP12 trapdoor soundness theorem**: for any `P : MP12Trapdoor n mbar w` with
-`1 ≤ P.trapdoorBound`, `max 1 (n * w * P.trapdoorBound) ≤ P.bound`, and
-`√5 * √(1 + mbar * n * w * P.trapdoorBound²) * η_ε(ℤ) ≤ P.width`, `P.toDualRegev` simultaneously
-satisfies:
+/-- Unfolding equation for `MP12TrapdoorIdeal.toDualRegev`. -/
+@[simp, scoped grind =] theorem MP12TrapdoorIdeal.toDualRegev_eq {n mbar w : ℕ}
+    (P : MP12TrapdoorIdeal n mbar w) :
+    P.toDualRegev = gpvMPTrapdoorIdeal n mbar w P.trapdoorBound P.bound P.quantPrecision
+      P.quantPrecision_pos P.width P.width_pos := by
+  unfold toDualRegev
+  rfl
+
+/-- Public support characterization for `(ProbComp.eval P.toDualRegev.trapGen).support`, allowing
+external callers to discharge keypair-support hypotheses without `import all`. -/
+theorem MP12TrapdoorIdeal.mem_support_toDualRegev_trapGen_iff {n mbar w : ℕ}
+    (P : MP12TrapdoorIdeal n mbar w)
+    (A : Matrix (Fin (mbar + n * w)) (Fin n) (ZMod (2 ^ w)))
+    (dat : GPVMPTrapdoorData n mbar w) :
+    (A, dat) ∈ (ProbComp.eval P.toDualRegev.trapGen).support ↔
+      (∀ j p, (dat.R j p).natAbs ≤ P.trapdoorBound) ∧
+        A = gpvMPToDualRegevMatrix (untaggedMatrix w dat.Abar dat.R) :=
+  mem_support_gpvMPTrapdoorIdeal_trapGen_iff n mbar w P.trapdoorBound P.bound P.quantPrecision
+    P.quantPrecision_pos P.width P.width_pos A dat
+
+/-- Idealized noncomputable unified soundness step for `MP12TrapdoorIdeal` (intermediate step over
+`SamplePre.lean`'s noncomputable lookup-table `gpvMPTrapdoorIdeal`, not the MP12 Section 5.4 PPT
+perturbation sampler; PPT realization tracked in `#6861`, `#1213`, and `#640`): for any
+`P : MP12TrapdoorIdeal n mbar w` with `1 ≤ P.trapdoorBound`,
+`max 1 (n * w * P.trapdoorBound) ≤ P.bound`, and
+`√5 * √(1 + mbar * n * w * P.trapdoorBound²) * η_ε(ℤ) ≤ P.width` (with the forward-order `√5`
+factor inherited from `gpvMPFullBasis`, vs sharp `2` for untrimmed `mpFullBasis`), `P.toDualRegev`
+simultaneously satisfies:
 1. public-matrix regularity within `lhlBound n mbar w` of uniform;
 2. `DualRegev.GPVTrapdoor.SamplesShortPreimages P.bound`;
 3. preimage closeness to `gpvCosetGaussian` within the explicit `ℝ≥0` bound
    `mp12QuantBound + mp12TruncationTail + mp12SampleDBound`, with zero unproved Gram–Schmidt
    hypothesis. -/
-theorem MP12Trapdoor.unified_soundness {n mbar w : ℕ} (P : MP12Trapdoor n mbar w)
+theorem MP12TrapdoorIdeal.unified_soundness {n mbar w : ℕ} (P : MP12TrapdoorIdeal n mbar w)
     (hη : 1 ≤ P.trapdoorBound) (hbound : max 1 (n * w * P.trapdoorBound) ≤ P.bound)
     {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε < 1)
     (hsmooth : Real.sqrt 5 *
@@ -1328,8 +1631,9 @@ end PreimageSampling
 
 /-! ### 6. Checked concrete non-vacuity witnesses -/
 
-/-- Non-vacuity witness for Proposition 4.2: exact norm `2` for `scalarBasisColsRev 3` and
-strictly larger norm `√5` for forward-ordered `scalarBasisCols 2` at index `0`. -/
+/-- Non-vacuity witness for reverse-order gadget orthogonalization: exact norm `2` for
+`scalarBasisColsRev 3` and strictly larger norm `√5` for forward-ordered `scalarBasisCols 2` at
+index `0`. -/
 private example :
     (∀ k : Fin 3, ‖gramSchmidt ℝ (scalarBasisColsRev 3) k‖ = 2) ∧
       ‖gramSchmidt ℝ (scalarBasisCols 2) ⟨0, by decide⟩‖ = Real.sqrt 5 :=
@@ -1353,18 +1657,33 @@ private example (Abar : Matrix (Fin 1) (Fin 2) (ZMod (2 ^ 2)))
   exact ⟨isHTagTrapdoor_frdTaggedMatrix 2 Polynomial.irreducible_X Polynomial.natDegree_X
     Abar R hne, frdTaggedMatrix_self 2 f Abar R u₀⟩
 
-/-- Concrete non-vacuity witness for `MP12Trapdoor.unified_soundness` at `(n = 1, mbar = 8, w = 2,
-η_R = 1, bound = 2, N = 10^8, ε = 1/100)`: all MP12 hypotheses hold simultaneously and the
-leftover-hash, quantization, and `SampleD` statistical distance bounds are all strictly `< 1`. -/
+/-- Concrete non-vacuity witness for `MP12TrapdoorIdeal.unified_soundness` at `(n = 1, mbar = 8,
+w = 2, trapdoorBound = 1, ε = 1 / 100)`: exhibits `P : MP12TrapdoorIdeal 1 8 2` with
+`bound = max 2 ⌈s * √10⌉₊` and `quantPrecision = 10 * (2 * bound + 1) ^ 10` such that all
+hypotheses hold, `(gpvMPToDualRegevMatrix (untaggedMatrix 2 0 0), ⟨0, 0⟩)` lies in
+`P.toDualRegev.trapGen` support, `lhlBound 1 8 2 < 1`, AND the **full combined 3-term `CloseTo`
+error sum** `mp12QuantBound + mp12TruncationTail + mp12SampleDBound` is strictly `< 1` for every
+supported keypair and every syndrome `u`. -/
 private example :
-    ∃ P : MP12Trapdoor 1 8 2,
+    ∃ P : MP12TrapdoorIdeal 1 8 2,
       1 ≤ P.trapdoorBound ∧
       max 1 (1 * 2 * P.trapdoorBound) ≤ P.bound ∧
       lhlBound 1 8 2 < 1 ∧
-      mp12QuantBound (8 + 1 * 2) P.bound P.quantPrecision < 1 ∧
-      mp12SampleDBound (8 + 1 * 2) (1 / 100 : ℝ) < 1 ∧
       Real.sqrt 5 * Real.sqrt (1 + (8 : ℝ) * 1 * 2 * (P.trapdoorBound : ℝ) ^ 2) *
-        ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 100 : ℝ) ≤ P.width := by
+        ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 100 : ℝ) ≤ P.width ∧
+      (gpvMPToDualRegevMatrix (untaggedMatrix 2 (0 : Matrix (Fin 1) (Fin 8) (ZMod (2 ^ 2)))
+          (0 : Matrix (Fin 8) (Fin 1 × Fin 2) ℤ)), ⟨0, 0⟩) ∈
+        (ProbComp.eval P.toDualRegev.trapGen).support ∧
+      ∀ {A : Matrix (Fin (8 + 1 * 2)) (Fin 1) (ZMod (2 ^ 2))}
+        {Abar : Matrix (Fin 1) (Fin 8) (ZMod (2 ^ 2))}
+        {R : Matrix (Fin 8) (Fin 1 × Fin 2) ℤ},
+        (A, ⟨Abar, R⟩) ∈ (ProbComp.eval P.toDualRegev.trapGen).support →
+        ∀ u : Fin 1 → ZMod (2 ^ 2),
+          let t := gpvMPInvertSyndrome (1 : Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 2))) R u
+          let T := gpvMPFullBasis Abar R (mul_one _)
+          mp12QuantBound (8 + 1 * 2) P.bound P.quantPrecision +
+            mp12TruncationTail T P.width P.width_pos t P.bound +
+            mp12SampleDBound (8 + 1 * 2) (1 / 100 : ℝ) < 1 := by
   let s : ℝ := Real.sqrt 5 * Real.sqrt (1 + (8 : ℝ) * 1 * 2 * (1 : ℝ) ^ 2) *
     ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 100 : ℝ) + 1
   have hs_pos : 0 < s := by
@@ -1374,20 +1693,45 @@ private example :
       positivity
     dsimp only [s]
     linarith
-  let P : MP12Trapdoor 1 8 2 := ⟨1, 2, 10 ^ 8, by decide, s, hs_pos⟩
-  refine ⟨P, le_rfl, by simp [P], ?_, ?_, mp12SampleDBound_lt_one 10 (by norm_num) (by norm_num),
-    by simp [P, s]⟩
+  let bound : ℕ := max 2 ⌈s * Real.sqrt (8 + 1 * 2 : ℕ)⌉₊
+  let N : ℕ := 10 * (2 * bound + 1) ^ 10
+  have hN : 0 < N := by positivity
+  let P : MP12TrapdoorIdeal 1 8 2 := ⟨1, bound, N, hN, s, hs_pos⟩
+  have hbound_ge : s * Real.sqrt (8 + 1 * 2 : ℕ) ≤ (bound : ℝ) :=
+    (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 2 _)
+  refine ⟨P, le_rfl, le_max_left 2 _, ?_, by simp [P, s], ?_, ?_⟩
   · rw [← NNReal.coe_lt_coe]
     simp only [lhlBound, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_ofNat,
       NNReal.coe_one, Real.coe_sqrt, NNReal.coe_pow]
-    have hsqrt : Real.sqrt ((2 : ℝ) ^ (2 * 1) / (2 : ℝ) ^ 8) = 1 / 8 := by
-      rw [show (2 : ℝ) ^ (2 * 1) / (2 : ℝ) ^ 8 = (1 / 8) ^ 2 by norm_num,
-        Real.sqrt_sq (by norm_num)]
-    rw [hsqrt]
+    rw [show (2 : ℝ) ^ (2 * 1) / (2 : ℝ) ^ 8 = (1 / 8) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
     norm_num
-  · rw [← NNReal.coe_lt_coe]
-    simp only [mp12QuantBound, P, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast,
-      NNReal.coe_one]
-    norm_num
+  · exact (P.mem_support_toDualRegev_trapGen_iff _ _).2 ⟨fun _ _ => by simp [P], rfl⟩
+  · intro A Abar R hkeys u t T
+    have hR : ∀ j p, (R j p).natAbs ≤ 1 := ((P.mem_support_toDualRegev_trapGen_iff A ⟨Abar, R⟩).1
+      hkeys).1
+    have htail := mp12TruncationTail_gpvMPFullBasis_le_of_entry_bound Abar R (mul_one _) hR
+      s hs_pos t bound (ε := 1 / 100) (by norm_num) (by norm_num) (by norm_num)
+      (by simp [s]) hbound_ge
+    have hq : (mp12QuantBound 10 bound N : ℝ) = 1 / 10 := by
+      have hpos : (0 : ℝ) < ((2 * bound + 1 : ℕ) : ℝ) ^ 10 := by positivity
+      simp only [mp12QuantBound, N, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast,
+        Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+      push_cast
+      field_simp [hpos.ne']
+    have hg : (mp12GaussianTailBound 10 (1 / 100 : ℝ) : ℝ) < 1 / 100 := by
+      rw [coe_mp12GaussianTailBound (by norm_num) (by norm_num)]
+      norm_num
+    have hsd : (mp12SampleDBound 10 (1 / 100 : ℝ) : ℝ) < 1 / 5 := by
+      rw [coe_mp12SampleDBound (by norm_num) (by norm_num)]
+      norm_num
+    have htail_r : (mp12TruncationTail T P.width P.width_pos t P.bound : ℝ) ≤
+        (mp12GaussianTailBound 10 (1 / 100 : ℝ) : ℝ) + (mp12SampleDBound 10 (1 / 100 : ℝ) : ℝ) := by
+      exact_mod_cast htail
+    rw [← NNReal.coe_lt_coe]
+    push_cast
+    change (mp12QuantBound 10 bound N : ℝ) +
+        (mp12TruncationTail T P.width P.width_pos t P.bound : ℝ) +
+        (mp12SampleDBound 10 (1 / 100 : ℝ) : ℝ) < 1
+    linarith
 
 end Cslib.Crypto.LWE.Trapdoor

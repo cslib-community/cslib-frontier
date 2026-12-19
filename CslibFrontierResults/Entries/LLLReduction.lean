@@ -46,9 +46,11 @@ register_result "lll-lattice-reduction-approximations" where
     SVP.IsSolution, HSVP.IsSolution, SMP.IsSolution, and SIVP.IsSolution on the output of lll and \
     lllWith. Quantifiers and parameters: structural Gram–Schmidt and vector-family bounds hold \
     over arbitrary real inner product spaces with rank n (with n ≥ 1 where 0 : Fin n or 1/n \
-    appears); SVP, HSVP, SMP, and SIVP bridges quantify over full-rank square integer bases \
-    B : Vector (Vector ℤ n) n whose rows are ℝ-linearly independent (arbitrary-rank integer bases \
-    for SVP and individual/orthogonality-defect bounds are also proved on LLL-reduced families). \
+    appears); svp_isSolution_lll and svp_isSolution_lllWith quantify over arbitrary rectangular \
+    integer bases B : Vector (Vector ℤ m) (n + 1) whose rows are ℝ-linearly independent, \
+    hsvp_isSolution_lll and hsvp_isSolution_lllWith quantify over full-rank square \
+    (n + 1) × (n + 1) integer bases, and smp_isSolution_* and sivp_isSolution_* quantify over \
+    full-rank square n × n integer bases. \
     Assumptions: no cryptographic or complexity assumptions; only ℝ-linear independence of the \
     input integer basis rows and 1/4 < δ < 1. Deviations from paper: uses real EuclideanSpace and \
     Mathlib Gram–Schmidt / ZLattice.{minimum,successiveMinimum,covolume}; polynomial-time running \
