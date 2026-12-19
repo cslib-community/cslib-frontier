@@ -685,30 +685,16 @@ theorem fracWork_eq_zero_of_large_cost {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   set p := w ∘ descOrderEquiv w
   have hp : ∀ j, 0 ≤ p j := fun j => hw _
-  have hzero {x : ℝ} (hx : 0 < x)
-      (hP_le : let sx : M → ℝ := fun r => (Function.update c i x r)⁻¹
-        ∑ j, p j ≤ makespanLB p (sx ∘ descOrderEquiv sx) *
-          speedBefore (sx ∘ descOrderEquiv sx) ((descOrderEquiv sx).symm i)) :
-      fracWork w (Function.update c i x) i = 0 := by
-    set sx : M → ℝ := fun r => (Function.update c i x r)⁻¹
-    have hsx : ∀ r, 0 < sx r := fun r => inv_pos.mpr (update_mem_posCosts hc i hx r)
-    change fracLoadSorted p (sx ∘ descOrderEquiv sx) ((descOrderEquiv sx).symm i) = 0
-    simp only [fracLoadSorted, max_eq_left (sub_nonpos.mpr hP_le)]
-    exact min_eq_right (mul_nonneg (makespanLB_nonneg hp fun r => hsx (descOrderEquiv sx r))
-      (hsx _).le)
-  rcases eq_zero_or_exists_max_pos hp with hp0 | ⟨jStar, hjStar_pos, hP_eq⟩
-  · refine ⟨0, fun x hx => hzero hx ?_⟩
-    have hsx : ∀ r, 0 < (Function.update c i x r)⁻¹ :=
-      fun r => inv_pos.mpr (update_mem_posCosts hc i hx r)
-    rw [Finset.sum_eq_zero fun j _ => hp0 j]
-    exact mul_nonneg (makespanLB_nonneg hp fun r => hsx _)
-      (speedBefore_nonneg (fun r => (hsx _).le) _)
-  · obtain ⟨C, hC⟩ := exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore hp hjStar_pos hP_eq
-      hc i one_pos
-    refine ⟨C, fun x hx => ?_⟩
-    obtain ⟨hx_pos, _, hbound⟩ := hC x hx
-    exact hzero hx_pos (hbound _ (fun r => inv_pos.mpr (update_mem_posCosts hc i hx_pos r))
-      (by simp) fun r hr => by simp [Function.update_of_ne hr])
+  obtain ⟨C, hC⟩ := exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore hp hc i one_pos
+  refine ⟨C, fun x hx => ?_⟩
+  obtain ⟨hx_pos, _, hbound⟩ := hC x hx
+  set sx : M → ℝ := fun r => (Function.update c i x r)⁻¹
+  have hsx : ∀ r, 0 < sx r := fun r => inv_pos.mpr (update_mem_posCosts hc i hx_pos r)
+  have hP_le := hbound sx hsx (by simp [sx]) fun r hr => by simp [sx, Function.update_of_ne hr]
+  change fracLoadSorted p (sx ∘ descOrderEquiv sx) ((descOrderEquiv sx).symm i) = 0
+  simp only [fracLoadSorted, max_eq_left (sub_nonpos.mpr hP_le)]
+  exact min_eq_right (mul_nonneg (makespanLB_nonneg hp fun r => hsx (descOrderEquiv sx r))
+    (hsx _).le)
 
 /-- With at least two machines (`[Nontrivial M]`), `fracWork w` has an integrable tail on every
 `(a, ∞)`. -/

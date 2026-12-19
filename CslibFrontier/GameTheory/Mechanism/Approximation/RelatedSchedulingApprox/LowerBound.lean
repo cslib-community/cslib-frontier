@@ -551,9 +551,7 @@ theorem makespanLB_anti_of_le [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ 
   · exact Finset.sup'_le _ _ fun j _ => (hjob j).trans (Finset.le_sup' _ (Finset.mem_univ j))
   · exact le_rfl
 
-/-- Either all nonnegative sorted job weights vanish, or the largest-index positive job `jStar`
-carries the full total weight `∑ j, p j = jobPrefix p jStar`. -/
-theorem eq_zero_or_exists_max_pos {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) :
+private theorem eq_zero_or_exists_max_pos {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) :
     (∀ j, p j = 0) ∨ ∃ jStar : Fin n, 0 < p jStar ∧ ∑ j : Fin n, p j = jobPrefix p jStar := by
   let posJobs : Finset (Fin n) := Finset.univ.filter fun j => 0 < p j
   by_cases hne : posJobs.Nonempty
@@ -665,9 +663,7 @@ with at least two machines, there is a finite threshold `C` such that for any `x
 and `α * (c r)⁻¹ ≤ v r` (`r ≠ i`) places all job weight before machine `i`. -/
 theorem exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore
     {M : Type*} [Fintype M] [LinearOrder M] [Nontrivial M] {n : ℕ}
-    {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
-    {jStar : Fin n} (hjStar_pos : 0 < p jStar)
-    (hP_eq : ∑ j, p j = jobPrefix p jStar) {c : M → ℝ} (hc : c ∈ posCosts) (i : M)
+    {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) {c : M → ℝ} (hc : c ∈ posCosts) (i : M)
     {α : ℝ} (hα : 0 < α) :
     ∃ C : ℝ, ∀ x : ℝ, C < x → 0 < x ∧ (∀ r : M, α⁻¹ * c r < x) ∧
       ∀ v : M → ℝ, (∀ m, 0 < v m) → v i ≤ x⁻¹ →
@@ -675,13 +671,21 @@ theorem exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore
         haveI : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
         ∑ j, p j ≤ makespanLB p (v ∘ descOrderEquiv v) *
           speedBefore (v ∘ descOrderEquiv v) ((descOrderEquiv v).symm i) := by
-  obtain ⟨k₀, hk₀⟩ := exists_ne i
   set cMax := Finset.univ.sup' Finset.univ_nonempty c
+  have hxr_of {x : ℝ} (hx : α⁻¹ * cMax < x) (r : M) : α⁻¹ * c r < x :=
+    (mul_le_mul_of_nonneg_left (Finset.le_sup' c (Finset.mem_univ r))
+      (inv_pos.mpr hα).le).trans_lt hx
+  rcases eq_zero_or_exists_max_pos hp with hp0 | ⟨jStar, hjStar_pos, hP_eq⟩
+  · refine ⟨α⁻¹ * cMax, fun x hx =>
+      ⟨(mul_pos (inv_pos.mpr hα) (hc i)).trans (hxr_of hx i), hxr_of hx, fun v hv _ _ => ?_⟩⟩
+    have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
+    rw [Finset.sum_eq_zero fun j _ => hp0 j]
+    exact mul_nonneg (makespanLB_nonneg hp fun r => hv (descOrderEquiv v r))
+      (speedBefore_nonneg (fun r => (hv (descOrderEquiv v r)).le) _)
+  obtain ⟨k₀, hk₀⟩ := exists_ne i
   set T0 := (∑ j, p j) * (α⁻¹ * c k₀)
   refine ⟨max (α⁻¹ * cMax) (T0 / p jStar), fun x hx => ?_⟩
-  have hx_r (r : M) : α⁻¹ * c r < x :=
-    (mul_le_mul_of_nonneg_left (Finset.le_sup' c (Finset.mem_univ r))
-      (inv_pos.mpr hα).le).trans_lt ((le_max_left _ _).trans_lt hx)
+  have hx_r : ∀ r : M, α⁻¹ * c r < x := hxr_of ((le_max_left _ _).trans_lt hx)
   refine ⟨(mul_pos (inv_pos.mpr hα) (hc i)).trans (hx_r i), hx_r, fun v hv hvi hvr => ?_⟩
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   set ev := descOrderEquiv v

@@ -52,7 +52,7 @@ namespace Cslib.GameTheory.Mechanism.RelatedScheduling
 
 section AASVirtualSpeeds
 
-private theorem exists_aas_exp {sMax si : ℝ} (_hMax : 0 < sMax) (hsi : 0 < si) :
+private theorem exists_aas_exp (sMax : ℝ) {si : ℝ} (hsi : 0 < si) :
     ∃ k : ℕ, 1 ≤ k ∧ sMax / (5 / 2 : ℝ) ^ k ≤ si := by
   obtain ⟨k', hk'⟩ := exists_nat_gt (sMax / si)
   refine ⟨max 1 k', le_max_left 1 k', (div_le_iff₀ (by positivity)).mpr ?_⟩
@@ -66,7 +66,7 @@ private theorem exists_aas_exp {sMax si : ℝ} (_hMax : 0 < sMax) (hsi : 0 < si)
 `sMax ≤ 0` or `si ≤ 0`). -/
 noncomputable def aasExponent (sMax si : ℝ) : ℕ :=
   open Classical in
-  if h : 0 < sMax ∧ 0 < si then Nat.find (exists_aas_exp h.1 h.2) else 1
+  if h : 0 < sMax ∧ 0 < si then Nat.find (exists_aas_exp sMax h.2) else 1
 
 /-- For positive speeds `sMax, si > 0`, `aasExponent sMax si` is at least `1` and satisfies
 `sMax / (5 / 2) ^ (aasExponent sMax si) ≤ si`. -/
@@ -74,7 +74,7 @@ theorem aasExponent_spec {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) :
     1 ≤ aasExponent sMax si ∧ sMax / (5 / 2 : ℝ) ^ (aasExponent sMax si) ≤ si := by
   classical
   simp only [aasExponent, hMax, hsi, and_self, ↓reduceDIte]
-  exact Nat.find_spec (exists_aas_exp hMax hsi)
+  exact Nat.find_spec (exists_aas_exp sMax hsi)
 
 /-- Minimality of `aasExponent sMax si`: any `k ≥ 1` with `sMax / (5 / 2) ^ k ≤ si` satisfies
 `aasExponent sMax si ≤ k`. -/
@@ -82,7 +82,7 @@ theorem aasExponent_min {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) {k : �
     (hk1 : 1 ≤ k) (hk : sMax / (5 / 2 : ℝ) ^ k ≤ si) : aasExponent sMax si ≤ k := by
   classical
   simp only [aasExponent, hMax, hsi, and_self, ↓reduceDIte]
-  exact Nat.find_min' (exists_aas_exp hMax hsi) ⟨hk1, hk⟩
+  exact Nat.find_min' (exists_aas_exp sMax hsi) ⟨hk1, hk⟩
 
 private theorem aasExponent_eq_one_of_ge {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si)
     (hge : (2 / 5 : ℝ) * sMax ≤ si) : aasExponent sMax si = 1 :=
@@ -978,47 +978,43 @@ theorem aasWork_eq_zero_of_large_cost {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) {c
   have : NeZero (Fintype.card M) := ⟨Fintype.card_ne_zero⟩
   set p := w ∘ descOrderEquiv w
   have hp : ∀ j, 0 ≤ p j := fun j => hw _
-  rcases eq_zero_or_exists_max_pos hp with hp0 | ⟨jStar, hjStar_pos, hP_eq⟩
-  · refine ⟨0, fun x _ => ?_⟩
-    have hw0 (j : J) : w j = 0 := by simpa [p] using hp0 ((descOrderEquiv w).symm j)
-    simp [aasWork, work, hw0]
-  · obtain ⟨k₀, hk₀⟩ := exists_ne i
-    obtain ⟨C, hC⟩ := exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore hp hjStar_pos hP_eq
-      hc i (by norm_num : (0 : ℝ) < 2 / 5)
-    refine ⟨C, fun x hx => ?_⟩
-    obtain ⟨hx_pos, hx_r, hbound⟩ := hC x hx
-    set cx := Function.update c i x
-    set sx : M → ℝ := fun r => (cx r)⁻¹
-    have hsx (r : M) : 0 < sx r := inv_pos.mpr (update_mem_posCosts hc i hx_pos r)
-    set i₀ : M := descOrderEquiv sx ⟨0, Fintype.card_pos⟩
-    have hi_ne_i0 : i ≠ i₀ := fun heq => by
-      have hle : sx k₀ ≤ sx i := heq ▸ descOrderEquiv_zero_max sx k₀
-      simp only [sx, cx, Function.update_self, Function.update_of_ne hk₀] at hle
-      have h1 := hx_r k₀
-      norm_num at h1
-      linarith [inv_strictAnti₀ (hc k₀) (by linarith [hc k₀] : c k₀ < x)]
-    set ed := descOrderEquiv (aasVirtualSpeedFrom i₀ sx)
-    have hP_le := hbound (aasVirtualSpeedFrom i₀ sx) (aasVirtualSpeedFrom_pos hsx)
-      (by simpa only [sx, cx, Function.update_self] using aasVirtualSpeedFrom_le_of_ne hsx hi_ne_i0)
-      fun r hr => by
-        simpa only [sx, cx, Function.update_of_ne hr] using
-          two_fifths_mul_le_aasVirtualSpeedFrom hsx (descOrderEquiv_zero_max sx) r
-    have hle_P (k : ℕ) : prefixSumNat p (aasCutoff w i₀ sx k) ≤ ∑ j, p j :=
-      prefixSumNat_ge_n p le_rfl ▸ prefixSumNat_mono hp (aasEndIdx_le_n _ _ k)
-    have hpref_eq_P : prefixSumNat p (aasCutoff w i₀ sx (ed.symm i).val) = ∑ j, p j := by
-      by_cases hlt : aasCutoff w i₀ sx (ed.symm i).val < Fintype.card J
-      · have hP_le_before :
-            ∑ j, p j ≤
-              ∑ l : Fin (Fintype.card M) with l.val < (ed.symm i).val, aasCap w i₀ sx l := by
-          simpa only [aasCap, speedBefore, Finset.mul_sum, Fin.lt_def] using hP_le
-        exact le_antisymm (hle_P _)
-          (hP_le_before.trans (sum_cap_le_prefixSumNat_aasEndIdx _ (ed.symm i).isLt.le hlt))
-      · exact prefixSumNat_ge_n p (not_lt.mp hlt)
-    have hpref_next_eq_P : prefixSumNat p (aasCutoff w i₀ sx ((ed.symm i).val + 1)) = ∑ j, p j :=
-      le_antisymm (hle_P _)
-        (hpref_eq_P ▸ prefixSumNat_mono hp (aasEndIdx_mono _ _ (Nat.le_succ _)))
-    change work w (aasAllocFrom w i₀ sx) i = 0
-    rw [work_aasAllocFrom_eq hw hsx i, hpref_eq_P, hpref_next_eq_P, sub_self]
+  obtain ⟨k₀, hk₀⟩ := exists_ne i
+  obtain ⟨C, hC⟩ := exists_largeCost_sum_jobs_le_makespanLB_mul_speedBefore hp hc i
+    (by norm_num : (0 : ℝ) < 2 / 5)
+  refine ⟨C, fun x hx => ?_⟩
+  obtain ⟨hx_pos, hx_r, hbound⟩ := hC x hx
+  set cx := Function.update c i x
+  set sx : M → ℝ := fun r => (cx r)⁻¹
+  have hsx (r : M) : 0 < sx r := inv_pos.mpr (update_mem_posCosts hc i hx_pos r)
+  set i₀ : M := descOrderEquiv sx ⟨0, Fintype.card_pos⟩
+  have hi_ne_i0 : i ≠ i₀ := fun heq => by
+    have hle : sx k₀ ≤ sx i := heq ▸ descOrderEquiv_zero_max sx k₀
+    simp only [sx, cx, Function.update_self, Function.update_of_ne hk₀] at hle
+    have h1 := hx_r k₀
+    norm_num at h1
+    linarith [inv_strictAnti₀ (hc k₀) (by linarith [hc k₀] : c k₀ < x)]
+  set ed := descOrderEquiv (aasVirtualSpeedFrom i₀ sx)
+  have hP_le := hbound (aasVirtualSpeedFrom i₀ sx) (aasVirtualSpeedFrom_pos hsx)
+    (by simpa only [sx, cx, Function.update_self] using aasVirtualSpeedFrom_le_of_ne hsx hi_ne_i0)
+    fun r hr => by
+      simpa only [sx, cx, Function.update_of_ne hr] using
+        two_fifths_mul_le_aasVirtualSpeedFrom hsx (descOrderEquiv_zero_max sx) r
+  have hle_P (k : ℕ) : prefixSumNat p (aasCutoff w i₀ sx k) ≤ ∑ j, p j :=
+    prefixSumNat_ge_n p le_rfl ▸ prefixSumNat_mono hp (aasEndIdx_le_n _ _ k)
+  have hpref_eq_P : prefixSumNat p (aasCutoff w i₀ sx (ed.symm i).val) = ∑ j, p j := by
+    by_cases hlt : aasCutoff w i₀ sx (ed.symm i).val < Fintype.card J
+    · have hP_le_before :
+          ∑ j, p j ≤
+            ∑ l : Fin (Fintype.card M) with l.val < (ed.symm i).val, aasCap w i₀ sx l := by
+        simpa only [aasCap, speedBefore, Finset.mul_sum, Fin.lt_def] using hP_le
+      exact le_antisymm (hle_P _)
+        (hP_le_before.trans (sum_cap_le_prefixSumNat_aasEndIdx _ (ed.symm i).isLt.le hlt))
+    · exact prefixSumNat_ge_n p (not_lt.mp hlt)
+  have hpref_next_eq_P : prefixSumNat p (aasCutoff w i₀ sx ((ed.symm i).val + 1)) = ∑ j, p j :=
+    le_antisymm (hle_P _)
+      (hpref_eq_P ▸ prefixSumNat_mono hp (aasEndIdx_mono _ _ (Nat.le_succ _)))
+  change work w (aasAllocFrom w i₀ sx) i = 0
+  rw [work_aasAllocFrom_eq hw hsx i, hpref_eq_P, hpref_next_eq_P, sub_self]
 
 /-- With at least two machines (`[Nontrivial M]`), `aasWork w` has an integrable tail on every
 `(a, ∞)`. -/
