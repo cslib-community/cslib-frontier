@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Program
+public import CslibFrontier.Languages.Probabilistic.QueriesWith.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Tactic.Space

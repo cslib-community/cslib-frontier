@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.GeneralLoop
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatWalkOracles
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.OracleStepMachine
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatWalkMachine
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Oracle
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSQuery
 import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Linarith
 

@@ -8,7 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Theorem7Stream
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.CPrL
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
+public import CslibFrontier.Computability.Complexity.Classes.Promise.Space
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatWalkOracles
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.OracleStepMachine
+import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Theorem7Stream
 import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Linarith
 

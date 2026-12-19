@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSQuery
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSReach
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
