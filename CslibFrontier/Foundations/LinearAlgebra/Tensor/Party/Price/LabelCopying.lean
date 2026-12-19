@@ -151,7 +151,7 @@ private theorem price_appendLabel_pow_le {K X : Type*} [Field K] [Infinite K]
     [PseudoMetricSpace X] [DecidableEq X] (S : SpectralSpace K X)
     {I : Type} [Fintype I] [DecidableEq I]
     (t : PartyTensor K I) {y : ∀ i, t.Index i} (hy : t.entry y ≠ 0)
-    (z : I → X) {a b : I} (hab : a ≠ b) (c : I) {q m : ℕ} (hq : 0 < q)
+    (z : I → X) {a b : I} (hab : a ≠ b) (c : I) {q m : ℕ}
     (hA : t.Index a → Fin q) (hB : t.Index b → Fin q)
     (hmatch : ∀ x, t.entry x ≠ 0 → hA (x a) = hB (x b)) :
     (m : ℝ) * S.toPricedSpace.price z (appendLabel t c q fun x => hA (x a)) +
@@ -159,6 +159,7 @@ private theorem price_appendLabel_pow_le {K X : Type*} [Field K] [Infinite K]
     (m : ℝ) * S.toPricedSpace.price z t +
       S.delta {z a, z b, z c} * (Real.log 4 + (m : ℝ) * Real.log q) := by
   classical
+  have hq : 0 < q := (hA (y a)).pos
   let Q := q ^ m
   have hQ : 0 < Q := Nat.pow_pos hq
   let eQ : (Fin m → Fin q) ≃ Fin Q := (Fintype.equivFin (Fin m → Fin q)).trans
@@ -214,25 +215,34 @@ private theorem price_appendLabel_pow_le {K X : Type*} [Field K] [Infinite K]
   linarith
 
 /-- **Matched-label copying (`S.delta` form):** over any infinite field `K` and any
-`SpectralSpace K X`, if distinct legs `a ≠ b` carry a matched `Fin q`-valued label on the support
-of a nonzero tensor `t`, appending a copy onto leg `c` raises the price by at most
+`SpectralSpace K X`, if legs `a` and `b` carry a matched `Fin q`-valued label on the support of a
+nonzero tensor `t`, appending a copy onto leg `c` raises the price by at most
 `(S.delta {z a, z b, z c} - dist (z a) (z b)) * Real.log q`. -/
 theorem SpectralSpace.price_appendLabel_delta_le {K X : Type*} [Field K] [Infinite K]
     [PseudoMetricSpace X] [DecidableEq X] (S : SpectralSpace K X)
     {I : Type} [Fintype I] [DecidableEq I]
-    (t : PartyTensor K I) (hne : ∃ y, t.entry y ≠ 0) (z : I → X) {a b : I} (hab : a ≠ b)
-    (c : I) {q : ℕ} (hq : 0 < q) (hA : t.Index a → Fin q) (hB : t.Index b → Fin q)
+    (t : PartyTensor K I) (hne : ∃ y, t.entry y ≠ 0) (z : I → X) (a b c : I) {q : ℕ}
+    (hA : t.Index a → Fin q) (hB : t.Index b → Fin q)
     (hmatch : ∀ x, t.entry x ≠ 0 → hA (x a) = hB (x b)) :
     S.toPricedSpace.price z (appendLabel t c q fun x => hA (x a)) ≤
       S.toPricedSpace.price z t + (S.delta {z a, z b, z c} - dist (z a) (z b)) * Real.log q := by
   obtain ⟨y, hy⟩ := hne
+  have hq : 0 < q := (hA (y a)).pos
+  by_cases hab : a = b
+  · subst hab
+    obtain ⟨_, hyA⟩ := exists_appendLabel_entry_ne_zero t hy c q fun x => hA (x a)
+    have hyW : (wire K q a c).entry (fun _ _ => ⟨0, hq⟩) ≠ 0 := by simp [wire, push, unit]
+    have h := S.toPricedSpace.price_le_of_le z (appendLabel_le_mul_wire t a c q hA) hyA
+    rw [S.toPricedSpace.price_mul z hy hyW,
+      S.toPricedSpace_hasExactWirePrices.price_wire z a c hq] at h
+    simpa only [Finset.insert_idem, S.delta_pair, dist_self, sub_zero] using h
   by_contra! hlt
   set E := S.toPricedSpace.price z (appendLabel t c q fun x => hA (x a)) -
     S.toPricedSpace.price z t - (S.delta {z a, z b, z c} - dist (z a) (z b)) * Real.log q
   have hE : 0 < E := by dsimp [E]; linarith
   obtain ⟨m, hm⟩ := exists_nat_gt (S.delta {z a, z b, z c} * Real.log 4 / E)
   have hmC : S.delta {z a, z b, z c} * Real.log 4 < (m : ℝ) * E := (div_lt_iff₀ hE).mp hm
-  have hpow := price_appendLabel_pow_le S t hy z hab c hq hA hB hmatch (m := m)
+  have hpow := price_appendLabel_pow_le S t hy z hab c hA hB hmatch (m := m)
   dsimp only [E] at hmC
   linarith
 
@@ -243,22 +253,14 @@ appending a copy of that label onto leg `c` raises the price by at most
 theorem SpectralSpace.price_appendLabel_le {K X : Type*} [Field K] [Infinite K]
     [PseudoMetricSpace X] [DecidableEq X] (S : SpectralSpace K X)
     {I : Type} [Fintype I] [DecidableEq I]
-    (t : PartyTensor K I) (hne : ∃ y, t.entry y ≠ 0) (z : I → X) (a b c : I) {q : ℕ} (hq : 0 < q)
+    (t : PartyTensor K I) (hne : ∃ y, t.entry y ≠ 0) (z : I → X) (a b c : I) {q : ℕ}
     (hA : t.Index a → Fin q) (hB : t.Index b → Fin q)
     (hmatch : ∀ x, t.entry x ≠ 0 → hA (x a) = hB (x b)) :
     S.toPricedSpace.price z (appendLabel t c q fun x => hA (x a)) ≤
       S.toPricedSpace.price z t +
         ((dist (z a) (z c) + dist (z b) (z c) - dist (z a) (z b)) / 2) * Real.log q := by
-  by_cases hab : a = b
-  · subst hab
-    obtain ⟨y, hy⟩ := hne
-    obtain ⟨_, hyA⟩ := exists_appendLabel_entry_ne_zero t hy c q fun x => hA (x a)
-    have hyW : (wire K q a c).entry (fun _ _ => ⟨0, hq⟩) ≠ 0 := by simp [wire, push, unit]
-    have h := S.toPricedSpace.price_le_of_le z (appendLabel_le_mul_wire t a c q hA) hyA
-    rw [S.toPricedSpace.price_mul z hy hyW,
-      S.toPricedSpace_hasExactWirePrices.price_wire z a c hq] at h
-    simpa only [dist_self, sub_zero, add_self_div_two] using h
-  have hstep := S.price_appendLabel_delta_le t hne z hab c hq hA hB hmatch
+  have hq : 0 < q := let ⟨y, _⟩ := hne; (hA (y a)).pos
+  have hstep := S.price_appendLabel_delta_le t hne z a b c hA hB hmatch
   have hdelta : S.delta {z a, z b, z c} ≤
       (dist (z a) (z b) + dist (z b) (z c) + dist (z a) (z c)) / 2 := by
     have ht := S.two_mul_delta_le_perimeter ![z a, z b, z c]

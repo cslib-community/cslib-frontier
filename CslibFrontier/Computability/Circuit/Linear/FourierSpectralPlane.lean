@@ -383,12 +383,12 @@ price. -/
 theorem price_appendLabel_midpoint_le [Infinite K]
     {I : Type} [Fintype I] [DecidableEq I]
     (t : PartyTensor K I) (hne : ∃ y, t.entry y ≠ 0) (z : I → EuclideanSpace ℝ (Fin k))
-    (a b c : I) {q : ℕ} (hq : 0 < q) (hA : t.Index a → Fin q) (hB : t.Index b → Fin q)
+    (a b c : I) {q : ℕ} (hA : t.Index a → Fin q) (hB : t.Index b → Fin q)
     (hmatch : ∀ x, t.entry x ≠ 0 → hA (x a) = hB (x b))
     (hopp : z b = -z a) (horig : z c = 0) :
     S.toPricedSpace.price z (appendLabel t c q fun x => hA (x a)) ≤
       S.toPricedSpace.price z t := by
-  have h := S.price_appendLabel_le t hne z a b c hq hA hB hmatch
+  have h := S.price_appendLabel_le t hne z a b c hA hB hmatch
   have hd : dist (z a) (-z a) = 2 * ‖z a‖ := by
     rw [dist_eq_norm, sub_neg_eq_add, ← two_smul ℝ (z a), norm_smul]
     norm_num

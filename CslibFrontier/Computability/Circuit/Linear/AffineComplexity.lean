@@ -39,6 +39,7 @@ every circuit computing `x ↦ M *ᵥ x` has `linearComplexity M ≤ c.innerSize
 
 * `Cslib.Circuits.linearComplexity`: least `multiarySize` of a fan-in-two affine circuit computing
   a finite matrix.
+* `Cslib.Circuits.AcyclicStateSpace`: acyclic fan-in-two state-space realization of a matrix.
 
 ## Main results
 
@@ -70,7 +71,7 @@ every circuit computing `x ↦ M *ᵥ x` has `linearComplexity M ≤ c.innerSize
 * `Cslib.Circuits.rank_le_linearComplexity_of_two_nonzeros`,
   `Cslib.Circuits.card_le_linearComplexity_of_det_ne_zero`: unconditional rank lower bound when
   every row has at least two nonzero entries.
-* `Cslib.Circuits.AcyclicStateSpace`, `Cslib.Circuits.exists_acyclicStateSpace_of_linearComplexity`:
+* `Cslib.Circuits.exists_acyclicStateSpace_of_linearComplexity`:
   extraction of an acyclic fan-in-two state-space realization with `linearComplexity M` states.
 
 ## References

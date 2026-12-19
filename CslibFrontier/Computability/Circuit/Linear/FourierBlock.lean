@@ -133,14 +133,15 @@ theorem character_orthogonality {G K : Type*} [AddCommGroup G] [Fintype G] [Fiel
   · by_cases h : χ = ψ <;> simp [h, hequiv]
 
 /-- The forward Fourier matrix and normalized inverse Fourier matrix are right inverses. -/
-theorem fourierMatrix_mul_inverseFourierMatrix [DecidableEq (Character G K)] (h : Admissible G K) :
+theorem fourierMatrix_mul_inverseFourierMatrix [DecidableEq (Character G K)]
+    (hcard : (Fintype.card G : K) ≠ 0) :
     fourierMatrix G K * inverseFourierMatrix G K = 1 := by
   ext χ ψ
   rw [Matrix.mul_apply, Matrix.one_apply]
   simp only [fourierMatrix, inverseFourierMatrix, Matrix.of_apply,
     mul_left_comm (↑(χ _) : K), ← Finset.mul_sum, character_orthogonality]
   split_ifs with heq
-  · rw [inv_mul_cancel₀ h.1]
+  · rw [inv_mul_cancel₀ hcard]
   · rw [mul_zero]
 
 /-- The normalized inverse Fourier matrix and forward Fourier matrix are left inverses. -/
@@ -148,7 +149,7 @@ theorem inverseFourierMatrix_mul_fourierMatrix [DecidableEq G] (h : Admissible G
     inverseFourierMatrix G K * fourierMatrix G K = 1 := by
   classical
   exact (Matrix.mul_eq_one_comm_of_equiv (Fintype.equivOfCardEq (card_character G K h))).mp
-    (fourierMatrix_mul_inverseFourierMatrix G K h)
+    (fourierMatrix_mul_inverseFourierMatrix G K h.1)
 
 /-- An additive group isomorphism induces an equivalence of character groups. -/
 @[expose] def characterEquivOfAddEquiv {G H K : Type*} [AddCommGroup G] [AddCommGroup H] [Field K]
@@ -305,7 +306,7 @@ theorem dftMatrix_mul_inverseDftMatrix (hζ : IsPrimitiveRoot ζ n) :
     dftMatrix n ζ * inverseDftMatrix hζ = 1 := by
   classical
   rw [← reindex_fourierMatrix_zmod hζ, inverseDftMatrix, reindex_mul_reindex,
-    fourierMatrix_mul_inverseFourierMatrix (ZMod n) K (admissible_zmod hζ)]
+    fourierMatrix_mul_inverseFourierMatrix (ZMod n) K (admissible_zmod hζ).1]
   ext i j
   simp [Matrix.reindex_apply, Matrix.one_apply]
 
@@ -320,10 +321,13 @@ theorem inverseDftMatrix_mul_dftMatrix (hζ : IsPrimitiveRoot ζ n) :
 
 /-- A cyclic DFT diagonalizes every circulant matrix on `ZMod n` (indexed via `Fin n`) whenever
 `ω ^ n = 1`. -/
-theorem dftMatrix_mul_circulant {R : Type*} [CommRing R] {n : ℕ} [NeZero n] {ω : R}
+theorem dftMatrix_mul_circulant {R : Type*} [CommSemiring R] {n : ℕ} {ω : R}
     (hω : ω ^ n = 1) (v : Fin n → R) :
     dftMatrix n ω * Matrix.circulant v =
       Matrix.diagonal (dftMatrix n ω *ᵥ v) * dftMatrix n ω := by
+  rcases eq_or_ne n 0 with rfl | hn
+  · ext k; exact k.elim0
+  have : NeZero n := ⟨hn⟩
   ext k j
   rw [Matrix.mul_apply, Matrix.diagonal_mul]
   simp only [dftMatrix, Matrix.of_apply, Matrix.circulant_apply, Matrix.mulVec, dotProduct,
@@ -359,7 +363,7 @@ theorem circulant_eq_inverseDft_mul_diagonal_mul_dft (hζ : IsPrimitiveRoot ζ n
 by `j₁ + a * j₂` and columns by `x₁ * b + x₂` factors the transform into a block-diagonal
 `dftMatrix a (ω ^ b)`, a diagonal twiddle layer `ω ^ (j₁ * x₂)`, and a block-diagonal
 `dftMatrix b (ω ^ a)`. -/
-theorem dftMatrix_mul_factorization {R : Type*} [CommRing R] {a b : ℕ}
+theorem dftMatrix_mul_factorization {R : Type*} [Semiring R] {a b : ℕ}
     {ω : R} (hω : ω ^ (a * b) = 1) :
     let eOut : Fin a × Fin b ≃ Fin (a * b) :=
       (Equiv.prodComm (Fin a) (Fin b)).trans (finProdFinEquiv.trans (finCongr (Nat.mul_comm b a)))
@@ -570,7 +574,7 @@ theorem det_ne_zero (B : FourierBlock K n) : B.matrix.det ≠ 0 := by
   · exact reindexed_det_ne_zero _ _ B.points B.frequencies
       (inverseFourierMatrix_mul_fourierMatrix B.G K B.admissible)
   · exact reindexed_det_ne_zero _ _ B.frequencies B.points
-      (fourierMatrix_mul_inverseFourierMatrix B.G K B.admissible)
+      (fourierMatrix_mul_inverseFourierMatrix B.G K B.admissible.1)
 
 end FourierBlock
 

@@ -112,7 +112,7 @@ end SymmetryAndElementary
 section CooleyTukey
 
 /-- Cooley–Tukey complexity recursion for `dftMatrix (a * b) ω` when `ω ^ (a * b) = 1`. -/
-theorem linearComplexity_dftMatrix_mul_le {K : Type*} [CommRing K] {a b : ℕ}
+theorem linearComplexity_dftMatrix_mul_le {K : Type*} [Semiring K] {a b : ℕ}
     {ω : K} (hω : ω ^ (a * b) = 1) :
     linearComplexity (dftMatrix (a * b) ω) ≤
       a * linearComplexity (dftMatrix b (ω ^ a)) + b * linearComplexity (dftMatrix a (ω ^ b)) := by
@@ -144,7 +144,7 @@ theorem linearComplexity_dftMatrix_mul_le {K : Type*} [CommRing K] {a b : ℕ}
 /-- General radix-`b` FFT upper bound: if every `b`-th root of unity satisfies
 `linearComplexity (dftMatrix b ζ) ≤ c * b`, then
 `linearComplexity (dftMatrix (b ^ k) ω) ≤ c * k * b ^ k` whenever `ω ^ (b ^ k) = 1`. -/
-theorem linearComplexity_dftMatrix_pow_le {K : Type*} [CommRing K]
+theorem linearComplexity_dftMatrix_pow_le {K : Type*} [Semiring K]
     {b c : ℕ} (hbase : ∀ ζ : K, ζ ^ b = 1 → linearComplexity (dftMatrix b ζ) ≤ c * b) :
     ∀ (k : ℕ) {ω : K}, ω ^ (b ^ k) = 1 →
       linearComplexity (dftMatrix (b ^ k) ω) ≤ c * k * b ^ k
@@ -172,7 +172,7 @@ theorem linearComplexity_dftMatrix_pow_le {K : Type*} [CommRing K]
 
 /-- Radix-2 FFT upper bound: `linearComplexity (dftMatrix (2 ^ k) ω) ≤ k * 2 ^ k` whenever
 `ω ^ (2 ^ k) = 1`. -/
-theorem linearComplexity_dftMatrix_two_pow_le {K : Type*} [CommRing K]
+theorem linearComplexity_dftMatrix_two_pow_le {K : Type*} [Semiring K]
     (k : ℕ) {ω : K} (hω : ω ^ (2 ^ k) = 1) :
     linearComplexity (dftMatrix (2 ^ k) ω) ≤ k * 2 ^ k := by
   simpa using linearComplexity_dftMatrix_pow_le (b := 2) (c := 1)
@@ -180,14 +180,14 @@ theorem linearComplexity_dftMatrix_two_pow_le {K : Type*} [CommRing K]
 
 /-- Radix-3 FFT upper bound: `linearComplexity (dftMatrix (3 ^ k) ω) ≤ 2 * k * 3 ^ k` whenever
 `ω ^ (3 ^ k) = 1`. -/
-theorem linearComplexity_dftMatrix_three_pow_le {K : Type*} [CommRing K]
+theorem linearComplexity_dftMatrix_three_pow_le {K : Type*} [Semiring K]
     (k : ℕ) {ω : K} (hω : ω ^ (3 ^ k) = 1) :
     linearComplexity (dftMatrix (3 ^ k) ω) ≤ 2 * k * 3 ^ k :=
   linearComplexity_dftMatrix_pow_le (b := 3) (c := 2)
     (fun ζ _ => by simpa using linearComplexity_le_card_mul_pred (dftMatrix 3 ζ)) k hω
 
 /-- Real-valued radix-3 FFT upper bound matching the logarithmic scale `2 * 3^k * log₂(3^k)`. -/
-theorem linearComplexity_dftMatrix_three_pow_real_le {K : Type*} [CommRing K]
+theorem linearComplexity_dftMatrix_three_pow_real_le {K : Type*} [Semiring K]
     (k : ℕ) {ω : K} (hω : ω ^ (3 ^ k) = 1) :
     (linearComplexity (dftMatrix (3 ^ k) ω) : ℝ) ≤
       2 * ((3 ^ k : ℕ) : ℝ) * Real.logb 2 ((3 ^ k : ℕ) : ℝ) := by
@@ -227,7 +227,7 @@ private theorem real_logb_two_mul_nat {a b : ℕ} (ha : a ≠ 0) (hb : b ≠ 0) 
   rw [Nat.cast_mul, Real.logb_mul (Nat.cast_ne_zero.mpr ha) (Nat.cast_ne_zero.mpr hb)]
 
 /-- Lifting a prime-order DFT bound `≤ C * p * log₂ p` to all cyclic orders `n ≥ 1`. -/
-theorem linearComplexity_dftMatrix_le_of_prime_bound {K : Type*} [CommRing K] {C : ℝ} :
+theorem linearComplexity_dftMatrix_le_of_prime_bound {K : Type*} [CommSemiring K] {C : ℝ} :
     ∀ (n : ℕ), 1 ≤ n → ∀ {ζ : K}, IsPrimitiveRoot ζ n →
       (∀ p : ℕ, p.Prime → p ∣ n → ∀ ω : K, IsPrimitiveRoot ω p →
         (linearComplexity (dftMatrix p ω) : ℝ) ≤ C * (p : ℝ) * Real.logb 2 p) →
@@ -502,11 +502,11 @@ private theorem exists_generator_equiv_units_zmod {p : ℕ} (hp : p.Prime) :
     ((Fintype.bijective_iff_injective_and_card _).2 ⟨hpow_inj, by rw [Fintype.card_fin, hcardU]⟩),
     hord, fun _ => rfl⟩
 
-/-- Rader's reduction: for every prime `p` and primitive `p`-th root `ζ`, there is a vector
-`v : Fin (p - 1) → K` such that
+/-- Rader's reduction: for every prime `p` and `p`-th root of unity `ζ` (`ζ ^ p = 1`), there is a
+vector `v : Fin (p - 1) → K` such that
 `linearComplexity (dftMatrix p ζ) ≤ linearComplexity (Matrix.circulant v) + 3 * p`. -/
-theorem exists_circulant_rader_le {K : Type*} [Field K] {p : ℕ} (hp : p.Prime)
-    {ζ : K} (hζ : IsPrimitiveRoot ζ p) :
+theorem exists_circulant_rader_le {K : Type*} [Semiring K] {p : ℕ} (hp : p.Prime)
+    {ζ : K} (hζ : ζ ^ p = 1) :
     ∃ v : Fin (p - 1) → K,
       linearComplexity (dftMatrix p ζ) ≤ linearComplexity (Matrix.circulant v) + 3 * p := by
   classical
@@ -552,7 +552,7 @@ theorem exists_circulant_rader_le {K : Type*} [Field K] {p : ℕ} (hp : p.Prime)
         have hc_ne : eCol (Sum.inr l) ≠ 0 := htoFin_ne (eUinv l)
         simp only [hr_ne, hc_ne, ↓reduceIte, ne_eq, not_false_eq_true, and_false, zero_add,
           Matrix.fromBlocks_apply₂₂, Matrix.circulant_apply, v]
-        refine pow_eq_pow_of_modEq ((ZMod.natCast_eq_natCast_iff _ _ p).mp ?_) hζ.pow_eq_one
+        refine pow_eq_pow_of_modEq ((ZMod.natCast_eq_natCast_iff _ _ p).mp ?_) hζ
         have hcast (x : Fin p) : (x.val : ZMod p) = ZMod.finEquiv p x :=
           (ZMod.finEquiv_eq_natCast x).symm
         rw [Nat.cast_mul, hcast, hcast, hcast]
@@ -591,7 +591,7 @@ private theorem linearComplexity_dftMatrix_prime_of_radix {K : Type*} [Field K] 
     (linearComplexity (dftMatrix p ζ) : ℝ) ≤ (12 * c * b + 3 : ℕ) * (p : ℝ) * Real.logb 2 p := by
   let m := p - 1
   have : NeZero m := ⟨by omega⟩
-  obtain ⟨v, hrader⟩ := exists_circulant_rader_le hp hζ
+  obtain ⟨v, hrader⟩ := exists_circulant_rader_le hp hζ.pow_eq_one
   let k := Nat.clog b (2 * m)
   have hk_pos : 1 ≤ k := Nat.clog_pos (by omega) (by omega)
   have hleL : 2 * m ≤ b ^ k := Nat.le_pow_clog (by omega) _
