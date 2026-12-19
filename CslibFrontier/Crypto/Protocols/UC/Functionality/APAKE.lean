@@ -89,6 +89,8 @@ realization of `fapake` by `OQUAKE+` and `CPaceOQUAKE+` is not proved here** (`#
 
 * `fapake_isBounded`, `fapake_polyBounded`, `fapakeUniform_polyBounded`: call budgets
   (`PolyBounded 1` for `fapakeUniform`).
+* `fapakeOnInput_preserves_serverCorrupt`, `fapakeOnBackdoor_preserves_serverCorrupt`: static
+  `serverCorrupt` flag preservation across party inputs and backdoor queries.
 * `fapake_offlineTestPwd_requires_compromise`,
   `fapake_unrestricted_backdoor_preserves_uncompromised`, `fapake_compromise_isolation`: when
   `s₀.serverCorrupt = false`, all unrestricted backdoor programs (including `stealPwdFile`) and
@@ -717,6 +719,28 @@ private theorem fapakeOnBackdoor_inv {Key : Type} (sampleKey : ℕ → ProbComp 
       · exact hs
   | newKey sid p chosenKey? =>
     exact fapakeOnBackdoor_newKey_inv sampleKey hP sid p chosenKey? s hs hr
+
+private theorem serverCorrupt_eq_closure {Key : Type} (b : Bool) :
+    APAKEInvClosure (fun _ => True) (fun s : APAKEState Key => s.serverCorrupt = b) where
+  storeFile _ _ _ h := h
+  compromiseFile _ _ _ _ h := h
+  stealFile _ _ _ _ h := h
+  openSession _ _ _ _ _ h := h
+  closeSession _ _ _ _ _ h := h
+
+/-- `fapakeOnInput` preserves the static `serverCorrupt` flag. -/
+theorem fapakeOnInput_preserves_serverCorrupt {Key : Type}
+    (i : Fin 2) (x : APAKEInput) (s : APAKEState Key) :
+    (fapakeOnInput i x s).2.serverCorrupt = s.serverCorrupt :=
+  fapakeOnInput_inv (serverCorrupt_eq_closure s.serverCorrupt) i x (fun _ _ _ => trivial) s rfl
+
+/-- `fapakeOnBackdoor` preserves the static `serverCorrupt` flag. -/
+theorem fapakeOnBackdoor_preserves_serverCorrupt {Key : Type}
+    (sampleKey : ℕ → ProbComp Key) (bq : APAKEBackQ Key) (s : APAKEState Key)
+    {r : APAKEBackR} {s' : APAKEState Key}
+    (hr : (r, s') ∈ (fapakeOnBackdoor sampleKey bq s).eval.support) :
+    s'.serverCorrupt = s.serverCorrupt :=
+  fapakeOnBackdoor_inv sampleKey (serverCorrupt_eq_closure s.serverCorrupt) bq s rfl hr
 
 private theorem fapake_runFrom_inv {Key α : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
     (C : Finset (Fin 2)) (allowCompromise : APAKEUserId → Prop)

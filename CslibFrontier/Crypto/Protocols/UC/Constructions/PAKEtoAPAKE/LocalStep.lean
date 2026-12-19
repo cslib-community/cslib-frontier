@@ -23,7 +23,7 @@ with `dummyAdversary` and the ideal functionality `fapakeUniform` / `fapakeStati
 `idealLocalStep`).
 
 Eliminating the outer `corruptRouter`, `composeHetFamily`, `SSP.parFinDep`, and `execMachine`
-layers once here allows the downstream security proof (`Realize.lean`) to operate directly via
+layers once here allows downstream UC realization proofs (#18075) to operate directly via
 `ProbOracleComp.runWith_simulation_of_invariant` and `ProbOracleComp.IdenticalUntilBad`.
 
 ## Main definitions
@@ -42,12 +42,14 @@ layers once here allows the downstream security proof (`Realize.lean`) to operat
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.realLocalStep_preserves_inv`: `realLocalStep` preserves
-  `RealLocalInv κ C`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_pakeToApakeLocal_eq_runWith`: exact reduction
   of real local-RO execution to `ProbOracleComp.runWith realLocalStep`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_fapake_sim_eq_runWith`: exact reduction of
   ideal `(fapake/fapakeStatic, pakeToApakeSim)` execution to `ProbOracleComp.runWith`.
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.fapakeStaticUniform_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.pakeToApakeStaticProtocol_polyBounded`: constant
+  polynomial call-budget certificates for static-corruption `fapakeStaticUniform` and
+  `pakeToApakeStaticProtocol`.
 -/
 
 public section
@@ -271,77 +273,9 @@ private theorem realLocalInit_inv (κ : ℕ) (C : Finset (Fin 2)) :
     RealLocalInv κ C (realLocalInit κ C) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem fpakeOnInput_preserves_meta (i : Fin 2) (x : PAKEInput)
-    (p : PAKEState PAKEKeyBundle) :
-    (fpakeOnInput i x p).2.secParam = p.secParam ∧
-    (fpakeOnInput i x p).2.corrupt0 = p.corrupt0 ∧
-    (fpakeOnInput i x p).2.corrupt1 = p.corrupt1 := by
-  dsimp only [fpakeOnInput]
-  split_ifs
-  · exact ⟨rfl, rfl, rfl⟩
-  · cases x with
-    | newSession sid pw =>
-      dsimp only
-      cases p.getRecord i sid <;> exact ⟨rfl, rfl, rfl⟩
-    | poll sid =>
-      dsimp only
-      cases p.getRecord i sid <;> exact ⟨rfl, rfl, rfl⟩
-
-/-- `fpakeOnBackdoor` preserves `secParam`, `corrupt0`, and `corrupt1`. -/
-theorem fpakeOnBackdoor_preserves_meta {keyLen kcLen : ℕ → ℕ}
-    {bq : PAKEBackQ PAKEKeyBundle} {p p' : PAKEState PAKEKeyBundle} {br : PAKEBackR}
-    (h : (br, p') ∈ (fpakeOnBackdoor (sampleKeyBundle keyLen kcLen) bq p).eval.support) :
-    p'.secParam = p.secParam ∧ p'.corrupt0 = p.corrupt0 ∧ p'.corrupt1 = p.corrupt1 := by
-  cases bq with
-  | listSessions | readSession _ _ =>
-    dsimp only [fpakeOnBackdoor] at h
-    supp_cases h
-    exact ⟨rfl, rfl, rfl⟩
-  | testPwd sid party pwGuess =>
-    dsimp only [fpakeOnBackdoor] at h
-    cases hrec : p.getRecord party sid with
-    | none =>
-      rw [hrec] at h
-      supp_cases h
-      exact ⟨rfl, rfl, rfl⟩
-    | some rec =>
-      rw [hrec] at h
-      dsimp only at h
-      split_ifs at h <;>
-        (supp_cases h
-         exact ⟨rfl, rfl, rfl⟩)
-  | newKey sid party chosen? =>
-    dsimp only [fpakeOnBackdoor] at h
-    cases hrec : p.getRecord party sid with
-    | none =>
-      rw [hrec] at h
-      supp_cases h
-      exact ⟨rfl, rfl, rfl⟩
-    | some rec =>
-      rw [hrec] at h
-      dsimp only at h
-      split_ifs at h
-      · supp_cases h
-        exact ⟨rfl, rfl, rfl⟩
-      · cases hst : rec.status with
-        | compromised =>
-          rw [hst] at h
-          cases chosen? <;>
-            (supp_cases h
-             exact ⟨rfl, rfl, rfl⟩)
-        | interrupted =>
-          rw [hst] at h
-          supp_cases h
-          exact ⟨rfl, rfl, rfl⟩
-        | fresh =>
-          rw [hst] at h
-          cases hfp : p.freshPartnerKey party sid rec.password <;>
-            (rw [hfp] at h
-             supp_cases h
-             exact ⟨rfl, rfl, rfl⟩)
-
 /-- `realLocalStepParty` preserves `RealLocalInv κ C`. -/
-theorem realLocalStepParty_preserves_inv (allowEnvCompromise : Bool) (saltLen outLen : ℕ → ℕ)
+private theorem realLocalStepParty_preserves_inv (allowEnvCompromise : Bool)
+    (saltLen outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : APAKEInput) (st : RealLocalState)
     (hinv : RealLocalInv κ C st) (r : Option (APAKEOutput (List Bool))) (st' : RealLocalState)
     (hm : (r, st') ∈ (realLocalStepParty allowEnvCompromise saltLen outLen κ C i x st).support) :
@@ -407,7 +341,7 @@ theorem realLocalStepParty_preserves_inv (allowEnvCompromise : Bool) (saltLen ou
          exact ⟨h1, h2, h3, h4, h5, h6⟩)
 
 /-- `realLocalStepOuterNet` preserves `RealLocalInv κ C`. -/
-theorem realLocalStepOuterNet_preserves_inv (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem realLocalStepOuterNet_preserves_inv (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (nq : PAKEtoAPAKENetQ) (st : RealLocalState) (hinv : RealLocalInv κ C st)
     (r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (st' : RealLocalState)
     (hm : (r, st') ∈ (realLocalStepOuterNet outLen κ C nq st).support) :
@@ -501,7 +435,7 @@ theorem realLocalStepOuterNet_preserves_inv (outLen : ℕ → ℕ) (κ : ℕ) (C
           exact ⟨h1, h2, h3, h4, h5, h6⟩
 
 /-- `realLocalStepSub` preserves `RealLocalInv κ C`. -/
-theorem realLocalStepSub_preserves_inv (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
+private theorem realLocalStepSub_preserves_inv (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (j : Fin 2)
     (sq : RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j))
     (st : RealLocalState) (hinv : RealLocalInv κ C st)
@@ -528,7 +462,7 @@ theorem realLocalStepSub_preserves_inv (outLen keyLen kcLen : ℕ → ℕ) (κ :
       exact ⟨h1, h2, h3, h4, h5, h6⟩
 
 /-- `realLocalStep` preserves `RealLocalInv κ C`. -/
-theorem realLocalStep_preserves_inv (allowEnvCompromise : Bool)
+private theorem realLocalStep_preserves_inv (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
     (st : RealLocalState) (hinv : RealLocalInv κ C st)
@@ -548,11 +482,11 @@ theorem realLocalStep_preserves_inv (allowEnvCompromise : Bool)
 /-! ### 2. Packing `RealLocalState` into the composed local-RO machine -/
 
 /-- Dependent subroutine state family for `(fpakeBundle, froBits)`. -/
-abbrev realLocalSubState (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :=
+private abbrev realLocalSubState (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :=
   (j : Fin 2) → (corruptRouter C (pakeToApakeSubProtocols outLen keyLen kcLen j κ C)).State
 
 /-- Pack `(pake, ro)` into the dependent subroutine state family. -/
-@[expose] def realLocalSubPack (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private def realLocalSubPack (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (pake : PAKEState PAKEKeyBundle) (ro : List (PAKEtoAPAKEHashQuery × List Bool)) :
     realLocalSubState outLen keyLen kcLen κ C
   | 0 => pake
@@ -576,14 +510,14 @@ private theorem update_realLocalSubPack_one (outLen keyLen kcLen : ℕ → ℕ) 
   fin_cases j <;> rfl
 
 /-- Composed local-RO protocol machine routed through `corruptRouter C`. -/
-abbrev realLocalMachine (allowEnvCompromise : Bool)
+private abbrev realLocalMachine (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     Machine OracleSpec.empty PAKEtoAPAKELocalExecSpec :=
   corruptRouter C (composeHetFamily (pakeToApakeLocalHybrid allowEnvCompromise saltLen)
     (pakeToApakeSubProtocols outLen keyLen kcLen) κ C)
 
 /-- Embed flat `RealLocalState` into the composed `realLocalMachine` state. -/
-@[expose] def realLocalPack (allowEnvCompromise : Bool)
+private def realLocalPack (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (st : RealLocalState) :
     (realLocalMachine allowEnvCompromise saltLen outLen keyLen kcLen κ C).State :=
@@ -663,19 +597,9 @@ private theorem liftHetMultiParty_sample {m n : ℕ} {SubIn SubOut NQ NR : Fin m
     liftHetMultiParty (NQ := NQ) (NR := NR)
         (ProbOracleComp.sample (spec := hetMultiPartySpec m n SubIn SubOut) p) =
       ProbOracleComp.sample p := by
-  dsimp only [liftHetMultiParty]
-  induction p using OracleComp.induction with
-  | pure a => rfl
-  | query_bind d cont ih =>
-    have hq : ProbOracleComp.sample
-        (spec := SSP.depSessionSpec fun j => protocolSpec n (SubIn j) (SubOut j) (NQ j) (NR j))
-        (OracleComp.query d) = OracleComp.query (Sum.inl d) := OracleComp.substitute_query _ _
-    have hq' : ProbOracleComp.sample
-        (spec := hetMultiPartySpec m n SubIn SubOut)
-        (OracleComp.query d) = OracleComp.query (Sum.inl d) := OracleComp.substitute_query _ _
-    rw [ProbOracleComp.sample_freeMBind, ProbOracleComp.sample_freeMBind, hq, hq']
-    simp only [PFunctor.FreeM.bind_eq_bind]
-    exact congrArg (OracleComp.query (Sum.inl d) >>= ·) (funext ih)
+  change OracleComp.interpret _ (ProbOracleComp.sample p) = _
+  rw [ProbOracleComp.interpret_sample, ← OracleComp.substitute_eq_interpret]
+  rfl
 
 private theorem fpakeOnInput_poll_snd (i : Fin 2) (sid : PAKESessionId)
     (p : PAKEState PAKEKeyBundle) :
@@ -795,7 +719,7 @@ private theorem realLocalMachine_handle_poll_outer (allowEnvCompromise : Bool)
 
 /-- `storePwdFile` party-port handle agreement between `realLocalMachine` and `realLocalStepParty`.
 -/
-theorem realLocalMachine_handle_storePwdFile_eq (allowEnvCompromise : Bool)
+private theorem realLocalMachine_handle_storePwdFile_eq (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     {i : Fin 2} (hi : i ∉ C) (uid : APAKEUserId) (pw : List Bool) (st : RealLocalState) :
     Machine.closeEval (((realLocalMachine allowEnvCompromise saltLen outLen keyLen kcLen κ C).handle
@@ -860,7 +784,7 @@ theorem realLocalMachine_handle_storePwdFile_eq (allowEnvCompromise : Bool)
     rfl
 
 /-- Party-port handle agreement between `realLocalMachine` and `realLocalStepParty`. -/
-theorem realLocalMachine_handle_party_eq (allowEnvCompromise : Bool)
+private theorem realLocalMachine_handle_party_eq (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (x : APAKEInput) (st : RealLocalState) :
     Machine.closeEval (((realLocalMachine allowEnvCompromise saltLen outLen keyLen kcLen κ C).handle
@@ -965,7 +889,7 @@ theorem realLocalMachine_handle_party_eq (allowEnvCompromise : Bool)
 
 /-- `deliverSalt` outer-network handle agreement between `realLocalMachine` and
 `realLocalStepOuterNet`. -/
-theorem realLocalMachine_handle_deliverSalt_eq (allowEnvCompromise : Bool)
+private theorem realLocalMachine_handle_deliverSalt_eq (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sid : PAKESessionId) (salt : List Bool) (st : RealLocalState) :
     Machine.closeEval (((realLocalMachine allowEnvCompromise saltLen outLen keyLen kcLen κ C).handle
@@ -1123,7 +1047,7 @@ private theorem realLocalMachine_handle_confirm_dispatch {α : Type} (allowEnvCo
 
 /-- Confirmation-delivery outer-network handle agreement between `realLocalMachine` and
 `realLocalStepOuterNet` (`deliverServerConfirm` and `deliverClientConfirm`). -/
-theorem realLocalMachine_handle_deliverConfirm_eq (allowEnvCompromise : Bool)
+private theorem realLocalMachine_handle_deliverConfirm_eq (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (isClient : Bool) (sid : PAKESessionId) (tag : List Bool) (st : RealLocalState) :
     let nq := cond isClient (PAKEtoAPAKENetQ.deliverServerConfirm sid tag)
@@ -1168,7 +1092,7 @@ theorem realLocalMachine_handle_deliverConfirm_eq (allowEnvCompromise : Bool)
     · cases st.proto.getServer sid <;> rfl
 
 /-- Outer-network handle agreement between `realLocalMachine` and `realLocalStepOuterNet`. -/
-theorem realLocalMachine_handle_outerNet_eq (allowEnvCompromise : Bool)
+private theorem realLocalMachine_handle_outerNet_eq (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (nq : PAKEtoAPAKENetQ) (st : RealLocalState) :
     Machine.closeEval (((realLocalMachine allowEnvCompromise saltLen outLen keyLen kcLen κ C).handle
@@ -1260,13 +1184,14 @@ private theorem realLocalMachine_handle_sub_reduce (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (j : Fin 2) (sq : RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j))
     (st : RealLocalState) :
-    let R := hetSessionRouter C fun j => pakeToApakeSubProtocols outLen keyLen kcLen j κ C
+    let sub := realLocalSubPack outLen keyLen kcLen κ C st.pake st.ro
     Machine.closeEval (((realLocalMachine allowEnvCompromise saltLen outLen keyLen kcLen κ C).handle
         (.inr (.inr (.sub j sq)))).run
         (realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st)) =
-      (Machine.closeEval ((R.handle ⟨j, .inr sq⟩).run
-          (realLocalSubPack outLen keyLen kcLen κ C st.pake st.ro))).map fun (sr, sub') =>
-        (.inr (.inr ⟨j, sr⟩), (st.proto, sub')) := by
+      (Machine.closeEval (((corruptRouter C
+          (pakeToApakeSubProtocols outLen keyLen kcLen j κ C)).handle
+          (.inr sq)).run (sub j))).map fun (sr, sj') =>
+        (.inr (.inr ⟨j, sr⟩), (st.proto, Function.update sub j sj')) := by
   let R := hetSessionRouter C fun j => pakeToApakeSubProtocols outLen keyLen kcLen j κ C
   let W := pkgMultiHybridWrap
     (NQ := fun j => RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j))
@@ -1289,34 +1214,14 @@ private theorem realLocalMachine_handle_sub_reduce (allowEnvCompromise : Bool)
     rw [bind_map_left]
     rfl
   rw [hw]
-  erw [Machine.runFrom_map, Machine.runFrom_query, Machine.closeEval_map]
-  change PMF.map _ (PMF.map _ (PMF.map _ _)) = _
-  erw [PMF.map_comp, PMF.map_comp]
+  erw [Machine.runFrom_map, Machine.runFrom_query, Machine.closeEval_map, SSP.parFinDep_handle,
+    Machine.closeEval_map]
+  change PMF.map _ (PMF.map _ (PMF.map _ (PMF.map _ _))) = _
+  erw [PMF.map_comp, PMF.map_comp, PMF.map_comp]
   rfl
 
-private theorem hetRouter_sub_inl_of_notMem {outLen keyLen kcLen : ℕ → ℕ} {κ : ℕ}
-    {C : Finset (Fin 2)} (j : Fin 2) {i : Fin 2} (hi : i ∉ C) (x : pakeToApakeSubIn j)
-    (pake : PAKEState PAKEKeyBundle) (ro : List (PAKEtoAPAKEHashQuery × List Bool)) :
-    Machine.closeEval (((hetSessionRouter C fun j =>
-        pakeToApakeSubProtocols outLen keyLen kcLen j κ C).handle ⟨j, .inr (.inl (i, x))⟩).run
-        (realLocalSubPack outLen keyLen kcLen κ C pake ro)) =
-      PMF.pure (.inl none, realLocalSubPack outLen keyLen kcLen κ C pake ro) := by
-  erw [SSP.parFinDep_handle]
-  change Machine.closeEval ((fun y :
-        RoutedNetR (pakeToApakeSubOut j) (pakeToApakeSubBackR j) ×
-        (corruptRouter C (pakeToApakeSubProtocols outLen keyLen kcLen j κ C)).State =>
-      (y.1, Function.update (realLocalSubPack outLen keyLen kcLen κ C pake ro) j y.2)) <$>
-    ((corruptRouter C (pakeToApakeSubProtocols outLen keyLen kcLen j κ C)).handle
-      (.inr (.inl (i, x)))).run (realLocalSubPack outLen keyLen kcLen κ C pake ro j)) = _
-  erw [Machine.closeEval_map]
-  rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-  change PMF.map _ (Machine.closeEval (pure (Sum.inl none, _))) = _
-  rw [Machine.closeEval_pure]
-  erw [PMF.pure_map]
-  simp only [Function.update_eq_self]
-
 /-- `fpakeBundle` subroutine-port (`j = 0`) handle agreement. -/
-theorem realLocalMachine_handle_pakeSub_eq (allowEnvCompromise : Bool)
+private theorem realLocalMachine_handle_pakeSub_eq (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sq : RoutedNetQ 2 (pakeToApakeSubIn 0) (pakeToApakeSubBackQ 0))
     (st : RealLocalState) (hinv : RealLocalInv κ C st) :
@@ -1326,64 +1231,34 @@ theorem realLocalMachine_handle_pakeSub_eq (allowEnvCompromise : Bool)
       (realLocalStepSub outLen keyLen kcLen κ C 0 sq st).map fun (r, st') =>
         (r, realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st') := by
   obtain ⟨_, _, _, _, h5, h6⟩ := hinv
-  let R := hetSessionRouter C fun j => pakeToApakeSubProtocols outLen keyLen kcLen j κ C
-  let mkSub (pake : PAKEState PAKEKeyBundle) (ro : List (PAKEtoAPAKEHashQuery × List Bool)) :
-      R.State := realLocalSubPack outLen keyLen kcLen κ C pake ro
   rw [realLocalMachine_handle_sub_reduce]
+  dsimp only [realLocalStepSub, pakeToApakeSubProtocols, pakeToApakeSubFuncs, realLocalSubPack]
   rcases sq with ⟨i, px⟩ | bq
-  · dsimp only [realLocalStepSub]
-    by_cases hi : i ∈ C
-    · have hsub : Machine.closeEval ((R.handle ⟨0, .inr (.inl (i, px))⟩).run
-          (mkSub st.pake st.ro)) = PMF.pure (.inl none, mkSub st.pake st.ro) := by
-        erw [SSP.parFinDep_handle]
-        change Machine.closeEval ((fun y : RoutedNetR (PAKEOutput PAKEKeyBundle) PAKEBackR ×
-              PAKEState PAKEKeyBundle =>
-            (y.1, Function.update (mkSub st.pake st.ro) 0 y.2)) <$>
-          ((corruptRouter C ((fpakeBundle keyLen kcLen).toProtocol κ C)).handle
-            (.inr (.inl (i, px)))).run st.pake) = _
-        erw [Machine.closeEval_map]
-        rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-        erw [StateT.run_map, Machine.closeEval_map]
-        have hcor : st.pake.isCorrupt i = true := by
-          fin_cases i
-          · simpa [PAKEState.isCorrupt, h5] using hi
-          · simpa [PAKEState.isCorrupt, h6] using hi
-        change PMF.map _ (PMF.map _ (Machine.closeEval
-          (ProbOracleComp.sample (pure (fpakeOnInput i px st.pake))))) = _
-        rw [ProbOracleComp.sample_pure, Machine.closeEval_pure]
-        erw [PMF.pure_map, PMF.pure_map]
-        simp only [fpakeOnInput, hcor, ↓reduceIte, update_realLocalSubPack_zero, mkSub]
-        rfl
-      erw [hsub, PMF.pure_map, PMF.pure_map]
+  · by_cases hi : i ∈ C
+    · erw [closeEval_corruptRouter_inr_inl_mem C _ hi]
+      have hcor : st.pake.isCorrupt i = true := by
+        fin_cases i
+        · simpa [PAKEState.isCorrupt, h5] using hi
+        · simpa [PAKEState.isCorrupt, h6] using hi
+      simp only [fpakeBundle, fpake, IdealFunctionality.toProtocol, StateT.run, fpakeOnInput, hcor,
+        ↓reduceIte]
+      uc_norm
+      erw [update_realLocalSubPack_zero]
       rfl
-    · erw [hetRouter_sub_inl_of_notMem 0 hi px st.pake st.ro, PMF.pure_map, PMF.pure_map]
+    · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi]
+      uc_norm
+      erw [update_realLocalSubPack_zero]
       rfl
-  · dsimp only [realLocalStepSub]
-    have hsub : Machine.closeEval ((R.handle ⟨0, .inr (.inr bq)⟩).run (mkSub st.pake st.ro)) =
-        (fpakeOnBackdoor (sampleKeyBundle keyLen kcLen) bq st.pake).eval.map fun (br, pake') =>
-          (.inr br, mkSub pake' st.ro) := by
-      erw [SSP.parFinDep_handle]
-      change Machine.closeEval ((fun y : RoutedNetR (PAKEOutput PAKEKeyBundle) PAKEBackR ×
-            PAKEState PAKEKeyBundle =>
-          (y.1, Function.update (mkSub st.pake st.ro) 0 y.2)) <$>
-        ((corruptRouter C ((fpakeBundle keyLen kcLen).toProtocol κ C)).handle
-          (.inr (.inr bq))).run st.pake) = _
-      erw [Machine.closeEval_map]
-      rw [corruptRouter_handle_inr_inr]
-      erw [StateT.run_map, Machine.closeEval_map]
-      change PMF.map _ (PMF.map _ (Machine.closeEval (ProbOracleComp.sample
-        (fpakeOnBackdoor (sampleKeyBundle keyLen kcLen) bq st.pake)))) = _
-      rw [Machine.closeEval_sample]
-      erw [PMF.map_comp]
-      congr 1
-      funext ⟨br, pake'⟩
-      simp only [update_realLocalSubPack_zero, mkSub]
-      rfl
-    erw [hsub, PMF.map_comp, PMF.map_comp]
+  · erw [closeEval_corruptRouter_inr_inr]
+    simp only [fpakeBundle, fpake, IdealFunctionality.toProtocol, StateT.run]
+    uc_norm
+    congr 1
+    funext ⟨br, pake'⟩
+    erw [update_realLocalSubPack_zero]
     rfl
 
 /-- `froBits` subroutine-port (`j = 1`) handle agreement. -/
-theorem realLocalMachine_handle_roSub_eq (allowEnvCompromise : Bool)
+private theorem realLocalMachine_handle_roSub_eq (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sq : RoutedNetQ 2 (pakeToApakeSubIn 1) (pakeToApakeSubBackQ 1))
     (st : RealLocalState) :
@@ -1392,71 +1267,37 @@ theorem realLocalMachine_handle_roSub_eq (allowEnvCompromise : Bool)
         (realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st)) =
       (realLocalStepSub outLen keyLen kcLen κ C 1 sq st).map fun (r, st') =>
         (r, realLocalPack allowEnvCompromise saltLen outLen keyLen kcLen κ C st') := by
-  let R := hetSessionRouter C fun j => pakeToApakeSubProtocols outLen keyLen kcLen j κ C
-  let mkSub (pake : PAKEState PAKEKeyBundle) (ro : List (PAKEtoAPAKEHashQuery × List Bool)) :
-      R.State := realLocalSubPack outLen keyLen kcLen κ C pake ro
   rw [realLocalMachine_handle_sub_reduce]
+  dsimp only [realLocalStepSub, pakeToApakeSubProtocols, pakeToApakeSubFuncs, realLocalSubPack]
   rcases sq with ⟨i, hq⟩ | hq
-  · dsimp only [realLocalStepSub]
-    by_cases hi : i ∈ C
+  · by_cases hi : i ∈ C
     · simp only [hi, ↓reduceIte]
-      have hsub : Machine.closeEval ((R.handle ⟨1, .inr (.inl (i, hq))⟩).run
-          (mkSub st.pake st.ro)) =
-          (memoize (fun _ => BitString.uniformList (outLen κ)) hq st.ro).map fun (v, ro') =>
-            (.inl (some v), mkSub st.pake ro') := by
-        erw [SSP.parFinDep_handle]
-        change Machine.closeEval ((fun y : RoutedNetR (List Bool) (List Bool) ×
-              RandomOracleState PAKEtoAPAKEHashQuery (List Bool) =>
-            (y.1, Function.update (mkSub st.pake st.ro) 1 y.2)) <$>
-          ((corruptRouter C ((froBits outLen).toProtocol κ C)).handle
-            (.inr (.inl (i, hq)))).run { secParam := κ, cache := st.ro }) = _
-        erw [Machine.closeEval_map]
-        rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-        erw [StateT.run_map, Machine.closeEval_map]
-        change PMF.map _ (PMF.map _ (Machine.closeEval (ProbOracleComp.sample ((do
-            let v ← evalRandomOracle (fun k _ => BitString.uniformBits (outLen k)) hq
-            return some v).run { secParam := κ, cache := st.ro })))) = _
-        rw [Machine.closeEval_sample, StateT.run_bind, ProbComp.eval_bind,
-          eval_evalRandomOracle_froBits, PMF.bind_map]
-        dsimp only [mkSub]
-        erw [PMF.map_comp, PMF.map_bind]
-        change PMF.bind (memoize _ hq st.ro) _ = PMF.bind (memoize _ hq st.ro) _
-        congr 1
-        funext ⟨v, ro'⟩
-        dsimp only [Function.comp]
-        rw [StateT.run_pure, ProbComp.eval_pure, PMF.pure_map]
-        dsimp only [Function.comp]
-        rw [update_realLocalSubPack_one]
-        rfl
-      erw [hsub, PMF.map_comp, PMF.map_comp]
-      rfl
-    · simp only [hi, ↓reduceIte]
-      erw [hetRouter_sub_inl_of_notMem 1 hi hq st.pake st.ro, PMF.pure_map, PMF.pure_map]
-      rfl
-  · dsimp only [realLocalStepSub]
-    have hsub : Machine.closeEval ((R.handle ⟨1, .inr (.inr hq)⟩).run (mkSub st.pake st.ro)) =
-        (memoize (fun _ => BitString.uniformList (outLen κ)) hq st.ro).map fun (v, ro') =>
-          (.inr v, mkSub st.pake ro') := by
-      erw [SSP.parFinDep_handle]
-      change Machine.closeEval ((fun y : RoutedNetR (List Bool) (List Bool) ×
-            RandomOracleState PAKEtoAPAKEHashQuery (List Bool) =>
-          (y.1, Function.update (mkSub st.pake st.ro) 1 y.2)) <$>
-        ((corruptRouter C ((froBits outLen).toProtocol κ C)).handle
-          (.inr (.inr hq))).run { secParam := κ, cache := st.ro }) = _
-      erw [Machine.closeEval_map]
-      rw [corruptRouter_handle_inr_inr]
-      erw [StateT.run_map, Machine.closeEval_map]
-      change PMF.map _ (PMF.map _ (Machine.closeEval (ProbOracleComp.sample
-        ((evalRandomOracle (fun k _ => BitString.uniformBits (outLen k)) hq).run
-          { secParam := κ, cache := st.ro })))) = _
-      rw [Machine.closeEval_sample, eval_evalRandomOracle_froBits]
-      erw [PMF.map_comp, PMF.map_comp]
+      erw [closeEval_corruptRouter_inr_inl_mem C _ hi]
+      change PMF.map _ (PMF.map _ (Machine.closeEval (ProbOracleComp.sample ((do
+          let v ← evalRandomOracle (fun k _ => BitString.uniformBits (outLen k)) hq
+          return some v).run { secParam := κ, cache := st.ro })))) = _
+      rw [Machine.closeEval_sample, StateT.run_bind, ProbComp.eval_bind,
+        eval_evalRandomOracle_froBits, PMF.bind_map]
+      uc_norm
       congr 1
       funext ⟨v, ro'⟩
-      dsimp only [Function.comp, mkSub]
-      rw [update_realLocalSubPack_one]
+      dsimp only [Function.comp_def]
+      erw [update_realLocalSubPack_one]
       rfl
-    erw [hsub, PMF.map_comp, PMF.map_comp]
+    · simp only [hi, ↓reduceIte]
+      erw [closeEval_corruptRouter_inr_inl_notMem C _ hi]
+      uc_norm
+      erw [update_realLocalSubPack_one]
+      rfl
+  · erw [closeEval_corruptRouter_inr_inr]
+    change PMF.map _ (PMF.map _ (Machine.closeEval (ProbOracleComp.sample
+      ((evalRandomOracle (fun k _ => BitString.uniformBits (outLen k)) hq).run
+        { secParam := κ, cache := st.ro })))) = _
+    rw [Machine.closeEval_sample, eval_evalRandomOracle_froBits]
+    uc_norm
+    congr 1
+    funext ⟨v, ro'⟩
+    erw [update_realLocalSubPack_one]
     rfl
 
 /-- Exact reduction of real local-RO `(fpakeBundle, froBits)`-hybrid execution against
@@ -1624,7 +1465,8 @@ theorem pakeToApakeStaticProtocol_polyBounded (saltLen outLen keyLen kcLen : ℕ
       (pakeToApakeSubProtocols outLen keyLen kcLen j).PolyBounded (Polynomial.C 3)
     | 0 => fpakeBundle_polyBounded keyLen kcLen
     | 1 => fun κ C => (froBits_polyBounded outLen κ C).mono (by
-        simp only [Polynomial.eval_one, Polynomial.eval_C]; omega)
+        simp only [Polynomial.eval_one, Polynomial.eval_C]
+        omega)
   have h := composeHetFamily_polyBounded (pakeToApakeLocalHybrid_polyBounded false saltLen) hsub
   intro κ C
   refine (h κ C).mono ?_
@@ -1692,85 +1534,6 @@ keyLen).toProtocol κ C) (pakeToApakeSim saltLen outLen keyLen kcLen κ C)`. -/
       (((pakeToApakeSim saltLen outLen keyLen kcLen κ C).handle aq).run s) f).map
       fun ((r, s'), f') => (r, (s', f'))
 
-private theorem interpret_inl_eq_sample_local {ι : Type} {spec : ι → Type} {α : Type}
-    (p : ProbComp α) :
-    OracleComp.interpret (fun n => ProbOracleComp.sample (spec := spec) (ProbComp.unifFin n)) p =
-      ProbOracleComp.sample (spec := spec) p := by
-  induction p using OracleComp.induction with
-  | pure a => rfl
-  | query_bind n k ih =>
-    simp only [ProbOracleComp.sample, ProbComp.unifFin, OracleComp.substitute_bind,
-      OracleComp.substitute_query]
-    exact congrArg _ (funext ih)
-
-private theorem liftNet_sample_bind {n : ℕ} {In Out NetQ NetR α β : Type}
-    (p : ProbComp α) (k : α → ProbOracleComp (netSpec NetQ NetR) β) :
-    liftNet (n := n) (In := In) (Out := Out) (ProbOracleComp.sample p >>= k) =
-      ProbOracleComp.sample (spec := protocolSpec n In Out NetQ NetR) p >>=
-        fun a => liftNet (k a) := by
-  simp only [liftNet, Machine.liftRightProgram, OracleComp.interpret_bind,
-    ProbOracleComp.interpret_sample]
-  exact congrArg (· >>= _) (interpret_inl_eq_sample_local p)
-
-/-- Lowering `liftNet prog` through `corruptRouter C ((selectFapake ...).toProtocol κ C)` agrees
-with `ProbOracleComp.runWith (fapakeRoutedKernel ...)`. -/
-theorem closeEval_fapake_liftNet (allowEnvCompromise : Bool) (keyLen : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
-    (prog : ProbOracleComp APAKEIdealNetSpec α) (f : APAKEState (List Bool)) :
-    Machine.closeEval ((corruptRouter C
-        ((selectFapake allowEnvCompromise keyLen).toProtocol κ C)).runFrom (liftNet prog) f) =
-      ProbOracleComp.runWith (fapakeRoutedKernel allowEnvCompromise keyLen C) prog f := by
-  let F := corruptRouter C ((selectFapake allowEnvCompromise keyLen).toProtocol κ C)
-  let mkF (s : APAKEState (List Bool)) : F.State := s
-  change Machine.closeEval (F.runFrom (liftNet prog) (mkF f)) = _
-  induction prog using ProbOracleComp.induction generalizing f with
-  | pure a =>
-    change Machine.closeEval (F.runFrom (pure a) (mkF f)) = _
-    rw [Machine.runFrom_pure, Machine.closeEval_pure, ProbOracleComp.runWith_pure]
-    rfl
-  | sample_bind p k ih =>
-    rw [liftNet_sample_bind, Machine.runFrom_sample_bind, Machine.closeEval_bind,
-      Machine.closeEval_sample, ProbOracleComp.runWith_sample_bind]
-    congr 1
-    funext a
-    exact ih a f
-  | query_bind nq k ih =>
-    have hlift : liftNet (n := 2) (In := APAKEInput) (Out := APAKEOutput (List Bool))
-        (ProbOracleComp.query nq >>= k) =
-        ProbOracleComp.query (Sum.inr nq) >>= fun a => liftNet (k a) := by
-      simp only [liftNet, Machine.liftRightProgram, OracleComp.interpret_bind]
-      rfl
-    rw [hlift, Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-    have hstep : Machine.closeEval ((F.handle (.inr nq)).run (mkF f)) =
-        fapakeRoutedKernel allowEnvCompromise keyLen C nq f := by
-      rcases nq with ⟨i, x⟩ | bq
-      · dsimp only [fapakeRoutedKernel]
-        by_cases hi : i ∈ C
-        · simp only [hi, ↓reduceIte]
-          dsimp only [F, mkF]
-          rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-          erw [StateT.run_map, Machine.closeEval_map]
-          change PMF.map _ (Machine.closeEval (ProbOracleComp.sample (pure _))) = _
-          rw [Machine.closeEval_sample]
-          erw [ProbComp.eval_pure, PMF.pure_map]
-          rfl
-        · simp only [hi, ↓reduceIte]
-          dsimp only [F, mkF]
-          rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-          change Machine.closeEval (pure (Sum.inl none, f)) = _
-          rw [Machine.closeEval_pure]
-      · dsimp only [F, mkF, fapakeRoutedKernel]
-        rw [corruptRouter_handle_inr_inr]
-        erw [StateT.run_map, Machine.closeEval_map]
-        change PMF.map _ (Machine.closeEval (ProbOracleComp.sample _)) = _
-        erw [Machine.closeEval_sample]
-        rfl
-    rw [hstep]
-    congr 1
-    funext ⟨r, f'⟩
-    exact ih r f'
-
 /-- Exact reduction of ideal `(selectFapake allowEnvCompromise keyLen, pakeToApakeSim)` execution
 to `ProbOracleComp.runWith idealLocalStep`. -/
 theorem eval_exec_fapake_sim_eq_runWith (allowEnvCompromise : Bool)
@@ -1784,9 +1547,6 @@ theorem eval_exec_fapake_sim_eq_runWith (allowEnvCompromise : Bool)
     (ProbOracleComp.runWith
       (idealLocalStep allowEnvCompromise saltLen outLen keyLen kcLen κ C)
       (Z κ z) (idealLocalInit κ C)).map Prod.fst := by
-  let F := corruptRouter C ((selectFapake allowEnvCompromise keyLen).toProtocol κ C)
-  let LA := liftAdversary (n := 2) (In := APAKEInput) (Out := APAKEOutput (List Bool))
-    (pakeToApakeSim saltLen outLen keyLen kcLen κ C)
   let M := execMachine ((selectFapake allowEnvCompromise keyLen).toProtocol)
     (pakeToApakeSim saltLen outLen keyLen kcLen) κ C
   have hinit : M.init.eval = PMF.pure (idealLocalInit κ C) := by
@@ -1802,36 +1562,30 @@ theorem eval_exec_fapake_sim_eq_runWith (allowEnvCompromise : Bool)
     funext q ⟨s, f⟩
     rcases q with ⟨i, x⟩ | aq
     · dsimp only [idealLocalStep]
-      change Machine.closeEval (((LA.comp F).handle (.inl (i, x))).run (s, f)) = _
-      rw [Machine.closeEval_comp_handle LA F]
-      have hLA : (LA.handle (.inl (i, x))).run s =
-          (fun r => (r, s)) <$> ProbOracleComp.query
-            (spec := protocolSpec 2 APAKEInput (APAKEOutput (List Bool))
-              (RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
-              (RoutedNetR (APAKEOutput (List Bool)) APAKEBackR)) (.inl (i, x)) := by
-        dsimp only [LA, liftAdversary, Machine.liftRight, StateT.lift, StateT.run]
-        simp only [map_eq_pure_bind]
-      rw [hLA, Machine.runFrom_map, Machine.runFrom_query, Machine.closeEval_map]
       by_cases hi : i ∈ C
-      · simp only [hi, ↓reduceIte]
-        dsimp only [F]
-        rw [corruptRouter_handle_inl_of_mem C _ hi]
-        change PMF.map _ (PMF.map _ (Machine.closeEval (pure (none, f)))) = _
-        rw [Machine.closeEval_pure]; erw [PMF.pure_map, PMF.pure_map]
-        rfl
-      · simp only [hi, ↓reduceIte]
-        dsimp only [F]
-        rw [corruptRouter_handle_inl_of_notMem C _ hi]
-        change PMF.map _ (PMF.map _ (Machine.closeEval (ProbOracleComp.sample (pure _)))) = _
-        rw [Machine.closeEval_sample]; erw [ProbComp.eval_pure, PMF.pure_map, PMF.pure_map]
-        rfl
+      · erw [execMachine_handle_inl_of_mem _ _ _ _ hi]
+        simp only [hi, ↓reduceIte]
+        uc_norm
+      · erw [execMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_map]
+        simp only [hi, ↓reduceIte, selectFapake, IdealFunctionality.toProtocol, StateT.run]
+        uc_norm
     · dsimp only [idealLocalStep]
-      change Machine.closeEval (((LA.comp F).handle (.inr aq)).run (s, f)) = _
-      rw [Machine.closeEval_comp_handle LA F]
-      have hLA : (LA.handle (.inr aq)).run s =
-          liftNet (((pakeToApakeSim saltLen outLen keyLen kcLen κ C).handle aq).run s) := rfl
-      erw [hLA, closeEval_fapake_liftNet]
-      rfl
+      erw [execMachine_handle_inr, Machine.closeEval_map, closeEval_runFrom_liftNet]
+      congr 1
+      congr 1
+      funext nq f'
+      rcases nq with ⟨i, x⟩ | bq
+      · by_cases hi : i ∈ C
+        · erw [closeEval_corruptRouter_inr_inl_mem C _ hi]
+          simp only [fapakeRoutedKernel, hi, ↓reduceIte, selectFapake,
+            IdealFunctionality.toProtocol, StateT.run]
+          uc_norm
+        · erw [closeEval_corruptRouter_inr_inl_notMem C _ hi]
+          simp only [fapakeRoutedKernel, hi, ↓reduceIte]
+          rfl
+      · erw [closeEval_corruptRouter_inr_inr]
+        simp only [fapakeRoutedKernel, selectFapake, IdealFunctionality.toProtocol, StateT.run]
+        uc_norm
   rw [hstep]
   rfl
 

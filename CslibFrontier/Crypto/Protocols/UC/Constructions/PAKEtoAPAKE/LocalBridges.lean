@@ -26,18 +26,9 @@ their ideal functionalities (`fapakeUniform` vs. `fapakeStaticUniform`):
    and `allowEnvCompromise = false` (`fapakeStaticUniform`) have identical distributions on both
    the real and ideal sides.
 
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.corruptBothRep`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.CorruptBothInv`: state projection and invariant for the
-  both-corrupted (`C = {0, 1}`) zero-error coupling.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.IsIdealBackdoorQ`: predicate selecting ideal backdoor
-  queries on `RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))`.
-
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_pakeToApake_corruptBoth`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_pakeToApakeLocal_corruptBoth`,
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_pakeToApakeLocal_corruptBoth`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_pakeToApakeStatic_corruptBoth`: exact
   zero-error realization when both parties are corrupted (`C = {0, 1}`).
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_exec_pakeToApakeLocal_eq_static_of_corruptServer`,
@@ -60,19 +51,19 @@ open Cslib.Crypto.Protocols.UC.APAKE
 /-! ### 1. Both-corrupted (`C = {0, 1}`) exact realization -/
 
 /-- State projection for the both-corrupted (`C = {0, 1}`) exact coupling. -/
-@[expose] def corruptBothRep (κ : ℕ) (st : RealLocalState) :
+private def corruptBothRep (κ : ℕ) (st : RealLocalState) :
     PAKEtoAPAKESimState × APAKEState (List Bool) :=
   ({ secParam := κ, serverCorrupt := true, clientCorrupt := true, roCache := st.ro },
    { secParam := κ, serverCorrupt := true, clientCorrupt := true })
 
 /-- State invariant for the both-corrupted (`C = {0, 1}`) exact coupling. -/
-@[expose] def CorruptBothInv (κ : ℕ) (st : RealLocalState) : Prop :=
+private def CorruptBothInv (κ : ℕ) (st : RealLocalState) : Prop :=
   st.proto = { secParam := κ, serverCorrupt := true, clientCorrupt := true } ∧
   st.pake = { secParam := κ, corrupt0 := true, corrupt1 := true }
 
 /-- Under `C = {0, 1}` with empty file/session tables, `simEvalLocalRO` agrees exactly with
 `memoize` on `st.ro`. -/
-theorem simEvalLocalRO_corruptBoth (allowEnvCompromise : Bool)
+private theorem simEvalLocalRO_corruptBoth (allowEnvCompromise : Bool)
     (saltLen outLen keyLen : ℕ → ℕ) (κ : ℕ) (hq : PAKEtoAPAKEHashQuery) (st : RealLocalState) :
     ProbOracleComp.runWith (fapakeRoutedKernel allowEnvCompromise keyLen {0, 1})
       (simEvalLocalRO saltLen outLen hq (corruptBothRep κ st).1) (corruptBothRep κ st).2 =
@@ -95,7 +86,7 @@ theorem simEvalLocalRO_corruptBoth (allowEnvCompromise : Bool)
     rfl
 
 /-- Subroutine-port step agreement under `C = {0, 1}`. -/
-theorem realLocalStepSub_corruptBoth (allowEnvCompromise : Bool)
+private theorem realLocalStepSub_corruptBoth (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (j : Fin 2)
     (sq : RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j))
     (st : RealLocalState) (hinv : CorruptBothInv κ st) :
@@ -192,7 +183,7 @@ theorem realLocalStepSub_corruptBoth (allowEnvCompromise : Bool)
 /-- Exact zero-error local-RO realization when both parties are corrupted (`C = {0, 1}`), holding
 for both `allowEnvCompromise = true` (`pakeToApakeLocalProtocol` vs. `fapakeUniform`) and
 `allowEnvCompromise = false` (`pakeToApakeStaticProtocol` vs. `fapakeStaticUniform`). -/
-theorem eval_exec_pakeToApake_corruptBoth (allowEnvCompromise : Bool)
+private theorem eval_exec_pakeToApake_corruptBoth (allowEnvCompromise : Bool)
     (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (Z : Environment 2 APAKEInput (APAKEOutput (List Bool))
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
@@ -320,130 +311,8 @@ theorem eval_exec_pakeToApakeLocal_eq_static_of_corruptServer
     · rcases nq with _ | ⟨nq | ⟨j, sq⟩⟩ <;> rfl
   rw [hstep]
 
-/-- `fapakeOnInput` preserves the static `serverCorrupt` flag. -/
-theorem fapakeOnInput_preserves_serverCorrupt {K : Type}
-    (i : Fin 2) (x : APAKEInput) (f : APAKEState K) :
-    (fapakeOnInput i x f).2.serverCorrupt = f.serverCorrupt := by
-  dsimp only [fapakeOnInput]
-  by_cases hcor : f.isCorrupt i
-  · simp only [hcor, ↓reduceIte]
-  · simp only [hcor, Bool.false_eq_true, ↓reduceIte]
-    cases x with
-    | storePwdFile uid _ =>
-      dsimp only
-      cases f.getFile uid <;> rfl
-    | compromiseFile uid =>
-      dsimp only
-      by_cases hi0 : i = 0
-      · simp only [hi0, ↓reduceIte]
-        cases f.getFile uid <;> rfl
-      · simp only [hi0, ↓reduceIte]
-    | serverSession sid uid =>
-      dsimp only
-      by_cases hi0 : i = 0
-      · simp only [hi0, ↓reduceIte]
-        cases f.getFile uid <;> cases f.getRecord 0 sid <;> rfl
-      · simp only [hi0, ↓reduceIte]
-    | clientSession sid _ _ =>
-      dsimp only
-      by_cases hi1 : i = 1
-      · simp only [hi1, ↓reduceIte]
-        cases f.getRecord 1 sid <;> rfl
-      · simp only [hi1, ↓reduceIte]
-    | poll _ => rfl
-
-/-- `fapakeOnBackdoor` preserves the static `serverCorrupt` flag. -/
-theorem fapakeOnBackdoor_preserves_serverCorrupt {K : Type}
-    (sampleKey : ℕ → ProbComp K) (bq : APAKEBackQ K) (f : APAKEState K)
-    (br : APAKEBackR) (f' : APAKEState K)
-    (hbp : (br, f') ∈ (fapakeOnBackdoor sampleKey bq f).eval.support) :
-    f'.serverCorrupt = f.serverCorrupt := by
-  cases bq <;> dsimp only [fapakeOnBackdoor] at hbp
-  · supp_cases hbp
-    rfl
-  · supp_cases hbp
-    rfl
-  · supp_cases hbp
-    rfl
-  · supp_cases hbp
-    rfl
-  · split_ifs at hbp
-    · cases hfile : f.getFile _ <;>
-        (rw [hfile] at hbp
-         supp_cases hbp
-         rfl)
-    · supp_cases hbp
-      rfl
-  · supp_cases hbp
-    rfl
-  · cases hrec : f.getRecord _ _ with
-    | none =>
-      rw [hrec] at hbp
-      supp_cases hbp
-      rfl
-    | some rec =>
-      rw [hrec] at hbp
-      dsimp only at hbp
-      split_ifs at hbp
-      · cases hsp : f.sessionPassword _ rec <;>
-          (rw [hsp] at hbp
-           supp_cases hbp
-           rfl)
-      · supp_cases hbp
-        rfl
-  · cases hfile : f.getFile _ with
-    | none =>
-      rw [hfile] at hbp
-      supp_cases hbp
-      rfl
-    | some _ =>
-      cases hrec : f.getRecord 1 _ with
-      | none =>
-        rw [hfile, hrec] at hbp
-        supp_cases hbp
-        rfl
-      | some _ =>
-        rw [hfile, hrec] at hbp
-        dsimp only at hbp
-        split_ifs at hbp <;>
-          (supp_cases hbp
-           rfl)
-  · cases hrec : f.getRecord _ _ with
-    | none =>
-      rw [hrec] at hbp
-      supp_cases hbp
-      rfl
-    | some _ =>
-      rw [hrec] at hbp
-      dsimp only at hbp
-      split_ifs at hbp <;>
-        (supp_cases hbp
-         rfl)
-  · cases hrec : f.getRecord _ _ with
-    | none =>
-      rw [hrec] at hbp
-      supp_cases hbp
-      rfl
-    | some rec =>
-      rw [hrec] at hbp
-      dsimp only at hbp
-      split_ifs at hbp
-      · supp_cases hbp
-        rfl
-      · cases hst : rec.status with
-        | compromised | interrupted =>
-          rw [hst] at hbp
-          supp_cases hbp
-          rfl
-        | fresh =>
-          rw [hst] at hbp
-          cases hfo : f.freshPartnerOutcome _ _ rec <;>
-            (rw [hfo] at hbp
-             supp_cases hbp
-             rfl)
-
 /-- `fapakeRoutedKernel true` preserves `serverCorrupt = true` on `C = {0}`. -/
-theorem fapakeRoutedKernel_preserves_serverCorrupt (keyLen : ℕ → ℕ)
+private theorem fapakeRoutedKernel_preserves_serverCorrupt (keyLen : ℕ → ℕ)
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
     (f : APAKEState (List Bool)) (hf : f.serverCorrupt = true)
     (r : APAKEIdealNetSpec q) (f' : APAKEState (List Bool))
@@ -462,7 +331,7 @@ theorem fapakeRoutedKernel_preserves_serverCorrupt (keyLen : ℕ → ℕ)
     simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hm
     rcases hm with ⟨⟨br, f''⟩, hbp, _, rfl⟩
     exact (fapakeOnBackdoor_preserves_serverCorrupt (fun k => BitString.uniformBits (keyLen k))
-      bq f br f'' hbp).trans hf
+      bq f hbp).trans hf
 
 /-- On `C = {0}`, `fapakeUniform` and `fapakeStaticUniform` paired with `pakeToApakeSim` have
 identical distributions for every environment `Z`. -/
@@ -545,7 +414,7 @@ theorem eval_exec_fapake_eq_static_of_corruptServer
 /-! ### 3. `NoCompromiseLocalEnv` exact equivalence (`fapake` vs. `fapakeStatic`) -/
 
 /-- Congruence for `ProbOracleComp.runWith` when the program only issues queries satisfying `p`. -/
-theorem runWith_congr_of_queriesSatisfy {Q State α : Type} {spec : Q → Type}
+private theorem runWith_congr_of_queriesSatisfy {Q State α : Type} {spec : Q → Type}
     {p : Q → Prop} {o₁ o₂ : (q : Q) → StateT State PMF (spec q)}
     (heq : ∀ q s, p q → o₁ q s = o₂ q s)
     (prog : ProbOracleComp spec α) (hp : ProbOracleComp.QueriesSatisfy p prog) (s : State) :
@@ -587,7 +456,7 @@ theorem eval_exec_pakeToApakeLocal_eq_static_of_noCompromise
   · rcases nq with _ | ⟨nq | ⟨j, sq⟩⟩ <;> rfl
 
 /-- Predicate selecting ideal backdoor queries (excluding party-input queries). -/
-@[expose] def IsIdealBackdoorQ : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)) → Prop
+private def IsIdealBackdoorQ : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)) → Prop
   | .inl _ => False
   | .inr _ => True
 
@@ -597,7 +466,7 @@ private theorem queryIdealBackdoor_queries_backdoor (bq : APAKEBackQ (List Bool)
   OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun _ => .pure _
 
 /-- `simEnsureFile` only issues ideal backdoor queries. -/
-theorem simEnsureFile_queries_backdoor (saltLen outLen : ℕ → ℕ)
+private theorem simEnsureFile_queries_backdoor (saltLen outLen : ℕ → ℕ)
     (uid : APAKEUserId) (st : PAKEtoAPAKESimState) :
     ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
       (simEnsureFile saltLen outLen (fun q => ProbOracleComp.query q) uid st) := by
@@ -619,7 +488,7 @@ theorem simEnsureFile_queries_backdoor (saltLen outLen : ℕ → ℕ)
       | _ => exact .pure _
 
 /-- `simEnsureServer` only issues ideal backdoor queries. -/
-theorem simEnsureServer_queries_backdoor (saltLen outLen : ℕ → ℕ)
+private theorem simEnsureServer_queries_backdoor (saltLen outLen : ℕ → ℕ)
     (sid : PAKESessionId) (st : PAKEtoAPAKESimState) :
     ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
       (simEnsureServer saltLen outLen (fun q => ProbOracleComp.query q) sid st) := by
@@ -643,7 +512,7 @@ theorem simEnsureServer_queries_backdoor (saltLen outLen : ℕ → ℕ)
         | _ => exact .pure _
 
 /-- `simEvalLocalRO` only issues ideal backdoor queries. -/
-theorem simEvalLocalRO_queries_backdoor (saltLen outLen : ℕ → ℕ)
+private theorem simEvalLocalRO_queries_backdoor (saltLen outLen : ℕ → ℕ)
     (hq : PAKEtoAPAKEHashQuery) (st : PAKEtoAPAKESimState) :
     ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
       (simEvalLocalRO saltLen outLen hq st) := by
@@ -672,7 +541,7 @@ theorem simEvalLocalRO_queries_backdoor (saltLen outLen : ℕ → ℕ)
     · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
 
 /-- `simHandleOuterNet` only issues ideal backdoor queries. -/
-theorem simHandleOuterNet_queries_backdoor (saltLen outLen : ℕ → ℕ)
+private theorem simHandleOuterNet_queries_backdoor (saltLen outLen : ℕ → ℕ)
     (nq : PAKEtoAPAKENetQ) (s : PAKEtoAPAKESimState) :
     ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
       (simHandleOuterNet saltLen outLen (fun q => ProbOracleComp.query q) nq s) := by
@@ -749,7 +618,7 @@ theorem simHandleOuterNet_queries_backdoor (saltLen outLen : ℕ → ℕ)
       exact .pure _
 
 /-- `simHandlePakeBackdoor` only issues ideal backdoor queries. -/
-theorem simHandlePakeBackdoor_queries_backdoor (saltLen outLen keyLen kcLen : ℕ → ℕ)
+private theorem simHandlePakeBackdoor_queries_backdoor (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (bq : PAKEBackQ PAKEKeyBundle) (s : PAKEtoAPAKESimState) :
     ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
       (simHandlePakeBackdoor saltLen outLen keyLen kcLen
@@ -851,7 +720,7 @@ theorem simHandlePakeBackdoor_queries_backdoor (saltLen outLen keyLen kcLen : �
           exact .pure _
 
 /-- Every handle call of `pakeToApakeSim` only issues ideal backdoor queries. -/
-theorem pakeToApakeSim_queries_backdoor (saltLen outLen keyLen kcLen : ℕ → ℕ)
+private theorem pakeToApakeSim_queries_backdoor (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2))
     (aq : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ) (s : PAKEtoAPAKESimState) :
     ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ

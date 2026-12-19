@@ -16,8 +16,7 @@ import CslibFrontier.Tactic.SuppCases
 
 Defines the unified game state (`MidState`), handler (`midStep isReal`), and invariants
 (`MidStructInv`, `MidInv`) shared by `G₀ := midStep true` and `G₁ := midStep false`, and proves
-exact `0`-error equivalence between `realLocalStep false` and `G₀` (`eval_g0_eq_realFn`,
-`eval_realLocal_eq_g0`).
+exact `0`-error equivalence between `realLocalStep false` and `G₀` (`eval_realLocal_eq_g0`).
 
 ## Main definitions
 
@@ -25,7 +24,6 @@ exact `0`-error equivalence between `realLocalStep false` and `G₀` (`eval_g0_e
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.MidClientRec`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.MidState`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.midInit`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.midToRealFn`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.midEvalAdvRO`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.midStepParty`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.midStepOuterNet`,
@@ -37,8 +35,6 @@ exact `0`-error equivalence between `realLocalStep false` and `G₀` (`eval_g0_e
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_g0_eq_realFn`: `0`-error projection from `G₀` to
-  `realFnStep`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.eval_realLocal_eq_g0`: `0`-error equality between
   `realLocalStep false` and `G₀`.
 -/
@@ -135,7 +131,7 @@ structure MidState : Type where
   (s.files uid).map Prod.fst
 
 /-- Project `MidState` deterministically back to `RealFnState`. -/
-@[expose] def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
+private def midToRealFn (C : Finset (Fin 2)) (s : MidState) : RealFnState :=
   { files := fun u => (s.files u).map fun (_, sf) =>
       { salt := sf.salt, rw := sf.rw, compromised := decide ((0 : Fin 2) ∈ C) }
     servers := fun sid => (s.servers sid).map fun sv =>
@@ -575,7 +571,7 @@ structure MidState : Type where
   (∀ q, (s.advRO.lookup q).isSome → s.honestRO q = none)
 
 /-- `midInit` satisfies `MidStructInv C`. -/
-theorem midStructInv_init (C : Finset (Fin 2)) : MidStructInv C midInit := by
+private theorem midStructInv_init (C : Finset (Fin 2)) : MidStructInv C midInit := by
   refine ⟨fun _ _ h => ?_, fun _ _ h => ?_, fun _ _ => rfl⟩ <;> cases h
 
 /-- Good-state invariant preserved by `midStep false` (`G₁`) while `s.bad = false`. -/
@@ -619,7 +615,7 @@ private theorem midStructInv_addHonestRO {s : MidState}
 /-! ### 3. Link 1: `G₀` (`midStep true`) equals `realFnStep` (`0` error) -/
 
 /-- `midEvalAdvRO true` preserves `MidStructInv C` and projects to `RandomOracle.answer`. -/
-theorem midEvalAdvRO_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem midEvalAdvRO_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (hq : PAKEtoAPAKEHashQuery) (s : MidState) (hinv : MidStructInv C s) :
     (∀ v s', (v, s') ∈ (midEvalAdvRO true outLen κ C hq s).support → MidStructInv C s') ∧
     (midEvalAdvRO true outLen κ C hq s).map (fun (v, s') => (v, midToRealFn C s')) =
@@ -699,7 +695,7 @@ private theorem midToRealFn_roLookup_addHonestRO (s : MidState)
   · simp [Function.update_of_ne hqk, MidState.roLookup]
 
 /-- `storePwdFile` party-port projection from `midStepParty true` to `realFnStepParty`. -/
-theorem midStepParty_storePwdFile_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : ℕ)
+private theorem midStepParty_storePwdFile_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (i : Fin 2) (uid : APAKEUserId) (pw : List Bool)
     (s : MidState) (hinv : MidStructInv C s) :
     (∀ a s', (a, s') ∈ (midStepParty true saltLen outLen κ C i (.storePwdFile uid pw) s).support →
@@ -756,7 +752,7 @@ theorem midStepParty_storePwdFile_true_toRealFn (saltLen outLen : ℕ → ℕ) (
             exact midToRealFn_roLookup_addHonestRO s _ rw hlk q'
 
 /-- Party-port projection from `midStepParty true` to `realFnStepParty`. -/
-theorem midStepParty_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem midStepParty_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (x : APAKEInput) (s : MidState) (hinv : MidStructInv C s) :
     (∀ a s', (a, s') ∈ (midStepParty true saltLen outLen κ C i x s).support →
       MidStructInv C s') ∧
@@ -861,7 +857,7 @@ theorem midStepParty_true_toRealFn (saltLen outLen : ℕ → ℕ) (κ : ℕ) (C 
         cases s.clients sid <;> rfl
 
 /-- `deliverSalt` outer-network projection from `midStepOuterNet true` to `realFnStepOuterNet`. -/
-theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ)
+private theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sid : PAKESessionId) (salt : List Bool)
     (s : MidState) (hinv : MidStructInv C s) :
     (∀ a s', (a, s') ∈ (midStepOuterNet true outLen κ C (.deliverSalt sid salt) s).support →
@@ -970,7 +966,7 @@ theorem midStepOuterNet_deliverSalt_true_toRealFn (outLen : ℕ → ℕ) (κ : �
 
 /-- Confirmation-delivery outer-network projection from `midStepOuterNet true` to
 `realFnStepOuterNet` (`deliverServerConfirm` and `deliverClientConfirm`). -/
-theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ)
+private theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (isClient : Bool) (sid : PAKESessionId) (tag : List Bool)
     (s : MidState) (hinv : MidStructInv C s) :
     let nq := cond isClient (PAKEtoAPAKENetQ.deliverServerConfirm sid tag)
@@ -1077,7 +1073,7 @@ theorem midStepOuterNet_deliverConfirm_true_toRealFn (outLen : ℕ → ℕ) (κ 
           exact midToRealFn_pure_step hinv _
 
 /-- Outer-network projection from `midStepOuterNet true` to `realFnStepOuterNet`. -/
-theorem midStepOuterNet_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem midStepOuterNet_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (nq : PAKEtoAPAKENetQ) (s : MidState) (hinv : MidStructInv C s) :
     (∀ a s', (a, s') ∈ (midStepOuterNet true outLen κ C nq s).support → MidStructInv C s') ∧
     (midStepOuterNet true outLen κ C nq s).map (fun (a, s') => (a, midToRealFn C s')) =
@@ -1132,7 +1128,7 @@ theorem midStepOuterNet_true_toRealFn (outLen : ℕ → ℕ) (κ : ℕ) (C : Fin
     exact midStepOuterNet_deliverConfirm_true_toRealFn outLen κ C false sid tagC s hinv
 
 /-- `fpake.testPwd` backdoor projection from `midStepSub true` to `realFnStepSub`. -/
-theorem midStepSub_testPwd_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
+private theorem midStepSub_testPwd_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2) (rwGuess : List Bool)
     (s : MidState) (hinv : MidStructInv C s) :
     (∀ a s', (a, s') ∈ (midStepSub true outLen keyLen kcLen κ C 0
@@ -1358,7 +1354,7 @@ private theorem midStepSub_newKey_status_toRealFn (keyLen kcLen : ℕ → ℕ) (
   exact midStepSub_newKey_branch_toRealFn keyLen kcLen κ C p sid pw st s mkMid _ hupd
 
 /-- Server-side (`p = 0`) `fpake.newKey` projection from `midStepSub true` to `realFnStepSub`. -/
-theorem midStepSub_newKey_server_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
+private theorem midStepSub_newKey_server_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sid : PAKESessionId) (chosen? : Option PAKEKeyBundle)
     (s : MidState) (hinv : MidStructInv C s) :
     (∀ a s', (a, s') ∈ (midStepSub true outLen keyLen kcLen κ C 0
@@ -1449,7 +1445,7 @@ theorem midStepSub_newKey_server_true_toRealFn (outLen keyLen kcLen : ℕ → �
         cases hfk : RealFnState.freshPartnerKey C _ 0 sid sv.rw <;> simpa only [hfk] using hst
 
 /-- Client-side (`p = 1`) `fpake.newKey` projection from `midStepSub true` to `realFnStepSub`. -/
-theorem midStepSub_newKey_client_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
+private theorem midStepSub_newKey_client_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (sid : PAKESessionId) (chosen? : Option PAKEKeyBundle)
     (s : MidState) (hinv : MidStructInv C s) :
     (∀ a s', (a, s') ∈ (midStepSub true outLen keyLen kcLen κ C 0
@@ -1581,7 +1577,7 @@ private theorem midToRealFn_pake_toView {C : Finset (Fin 2)} {s : MidState}
       cases hs : cl.salt <;> cases hrw : cl.rw <;> simp [hs, hrw] at hiff ⊢
 
 /-- Subroutine-port projection from `midStepSub true` to `realFnStepSub`. -/
-theorem midStepSub_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem midStepSub_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (j : Fin 2) (sq : RoutedNetQ 2 (pakeToApakeSubIn j) (pakeToApakeSubBackQ j))
     (s : MidState) (hinv : MidStructInv C s) :
     (∀ a s', (a, s') ∈ (midStepSub true outLen keyLen kcLen κ C j sq s).support →
@@ -1661,7 +1657,7 @@ theorem midStepSub_true_toRealFn (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ) 
     · simpa only [midStepSub, realFnStepSub] using hro_wrap hq (fun v => .inr (.inr ⟨1, .inr v⟩))
 
 /-- Exact `0`-error projection from `G₀` (`midStep true`) to `realFnStep`. -/
-theorem eval_g0_eq_realFn (saltLen outLen keyLen kcLen : ℕ → ℕ)
+private theorem eval_g0_eq_realFn (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (C : Finset (Fin 2))
     (Z : Environment 2 APAKEInput (APAKEOutput (List Bool))
       (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)

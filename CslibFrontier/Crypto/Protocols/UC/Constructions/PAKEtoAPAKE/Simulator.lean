@@ -14,8 +14,8 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 # Local Programmable-RO Simulator for `PAKE-to-aPAKE`
 
 This module defines the dummy-adversary simulator `pakeToApakeSim` used to prove positive UC
-realizations of `fapakeStatic` and `fapake` (`APAKE.lean`) by the salted-hash `PAKE-to-aPAKE`
-compiler (`Protocol.lean`):
+realizations of static-corruption `fapake` variants (`APAKE.lean`; downstream realization proofs
+tracked in #18075) by the salted-hash `PAKE-to-aPAKE` compiler (`Protocol.lean`):
 
 * **`pakeToApakeSim` (Local programmable-RO `(fpake, fro)`-hybrid simulator):** Simulates the
   network, `fpakeBundle`, and `froBits` interfaces of `pakeToApakeLocalProtocol` (and
@@ -444,7 +444,7 @@ private theorem simEnsureServer_isQueryBounded {ι : Type} {Spec : ι → Type}
                 return (.ack true, sMarked)
 
 /-- `simHandleOuterNet` issues at most `5` oracle/sample calls when `lift` costs `1`. -/
-theorem simHandleOuterNet_isQueryBounded {ι : Type} {Spec : ι → Type}
+private theorem simHandleOuterNet_isQueryBounded {ι : Type} {Spec : ι → Type}
     (saltLen outLen : ℕ → ℕ)
     (lift : (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) →
       ProbOracleComp Spec (APAKEIdealNetSpec q))
@@ -658,7 +658,7 @@ at most `1` call. -/
 
 /-- `simHandlePakeBackdoor` issues at most `7` oracle/sample calls when `lift` and
 `extractGuess` each cost `1`. -/
-theorem simHandlePakeBackdoor_isQueryBounded {ι : Type} {Spec : ι → Type}
+private theorem simHandlePakeBackdoor_isQueryBounded {ι : Type} {Spec : ι → Type}
     (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (lift : (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) →
       ProbOracleComp Spec (APAKEIdealNetSpec q))
