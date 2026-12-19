@@ -262,12 +262,12 @@ theorem integral_sq_div_compDensity_le (hP : ∀ w, 0 ≤ P w) (hP' : ∀ w, 0 �
         1 + 4 * (pairsUp ι).card * ∑ T ∈ pairsUp ι, ∏ i, (if i ∈ T then A i else B i) := by
   rcases isEmpty_or_nonempty ι with hι | ⟨⟨i₀⟩⟩
   · -- no components: the densities are the constants `1` and `∑ w, P' w ≥ 1`
-    have hp (y : ∀ i, X i) : compDensity P f y = 1 := by simp [compDensity, h1]
+    have hp (y : ∀ i, X i) : compDensity P f y = 1 := by simpa [compDensity] using h1
     have hq (y : ∀ i, X i) : compDensity P' f y = ∑ w, P' w := by simp [compDensity]
     have hq1 : 1 ≤ ∑ w, P' w := by simpa [hq] using hlow isEmptyElim
     simp only [hp, hq, Measure.pi_of_empty ρ, pairsUp, univ_eq_empty, powerset_empty]
     refine ⟨integrable_const _, ?_⟩
-    simpa using inv_le_one_of_one_le₀ hq1
+    simpa [Finset.filter_singleton] using inv_le_one_of_one_le₀ hq1
   have h1' : ∑ w, P' w = 1 := by
     simpa [sum_marginal_eq_one hm h1 i₀] using hm' i₀ fun _ => 1
   set S := pairsUp ι
@@ -368,9 +368,11 @@ private theorem chiGauss_le (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1) (hw :
     (∀ v, Integrable (chiGauss q ℓ w v) ∧ ∫ x, chiGauss q ℓ w v x ≤ Real.exp (A ^ 2 / w) - 1) ∧
       Integrable (fun x => ∑ v, q v * chiGauss q ℓ w v x) ∧
         ∫ x, ∑ v, q v * chiGauss q ℓ w v x ≤ Real.exp (A ^ 2 / w) - 1 := by
-  have hT (v : V) := integral_sq_sub_div_gaussProd (ℓ v) (mixMean q ℓ) hw
+  have hT (v : V) : Integrable (chiGauss q ℓ w v) ∧ ∫ x, chiGauss q ℓ w v x =
+      Real.exp ((∑ k, (ℓ v k - mixMean q ℓ k) ^ 2) / w) - 1 :=
+    integral_sq_sub_div_gaussProd (ℓ v) (mixMean q ℓ) hw
   have hTle (v : V) : ∫ x, chiGauss q ℓ w v x ≤ Real.exp (A ^ 2 / w) - 1 := by
-    rw [chiGauss, (hT v).2]
+    rw [(hT v).2]
     gcongr
     exact hA v
   refine ⟨fun v => ⟨(hT v).1, hTle v⟩, integrable_finsetSum _ fun v _ => (hT v).1.const_mul _, ?_⟩
@@ -412,17 +414,22 @@ private theorem gauss_term_A (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1) (hw 
     -- `(a - f̄)² ≤ 2 (a - φ)² + 2 (φ - f̄)²`, and Jensen for `(φ - f̄)²`
     have h1 : (gaussProd (ℓ u) w x - mixDensity q ℓ w x) ^ 2 ≤
         2 * (gaussProd (ℓ u) w x - φ x) ^ 2 + 2 * ∑ v, q v * (φ x - gaussProd (ℓ v) w x) ^ 2 := by
+      rw [mixDensity]
       nlinarith [sq_sub_wmean_le hq0 hq (fun v => gaussProd (ℓ v) w x) (φ x),
-        sq_nonneg (gaussProd (ℓ u) w x - φ x - (φ x - mixDensity q ℓ w x))]
+        sq_nonneg (gaussProd (ℓ u) w x - φ x - (φ x - ∑ v, q v * gaussProd (ℓ v) w x))]
     refine (div_le_div_of_nonneg_right h1 (gaussProd_nonneg _ _ x)).trans_eq ?_
     rw [add_div, mul_div_assoc, mul_div_assoc, sum_div]
     congr 2
     exact sum_congr rfl fun v _ => by rw [chiGauss, mul_div_assoc, ← neg_sub, neg_sq]
-  have hb := (((hT u).1.const_mul 2).add (hS.const_mul 2)).const_mul E
+  have hb : Integrable fun x => E * (2 * chiGauss q ℓ w u x + 2 * ∑ v, q v * chiGauss q ℓ w v x) :=
+    (((hT u).1.const_mul 2).add (hS.const_mul 2)).const_mul E
   have hI : Integrable fun x => (gaussProd (ℓ u) w x - mixDensity q ℓ w x) ^ 2 /
       (Real.exp (-varLeakW q ℓ / (2 * w)) * φ x) :=
-    hb.mono' (by fun_prop) (ae_of_all _ fun x => by
-      rw [Real.norm_of_nonneg (div_nonneg (sq_nonneg _) (by positivity))]; exact hpt x)
+    hb.mono' ((((measurable_gaussProd _ _).sub (measurable_mixDensity _ _ _)).pow_const 2).div
+      ((measurable_gaussProd _ _).const_mul _)).aestronglyMeasurable (ae_of_all _ fun x => by
+      rw [Real.norm_of_nonneg (div_nonneg (sq_nonneg _)
+        (mul_pos (Real.exp_pos _) (gaussProd_pos _ hw x)).le)]
+      exact hpt x)
   refine ⟨hI, (integral_mono hI hb hpt).trans ?_⟩
   rw [integral_const_mul, integral_add ((hT u).1.const_mul 2) (hS.const_mul 2), integral_const_mul,
     integral_const_mul]
@@ -443,20 +450,23 @@ private theorem gauss_term_B (hq0 : ∀ u, 0 ≤ q u) (hq : ∑ u, q u = 1) (hw 
         (Real.exp (-varLeakW q ℓ / (2 * w)) * gaussProd (mixMean q ℓ) w x) ≤
         Real.exp (A ^ 2 / (2 * w)) * Real.exp (A ^ 2 / w) := by
   obtain ⟨-, hS, hSle⟩ := chiGauss_le hq0 hq hw hA
-  obtain ⟨hI, hle⟩ := integral_sq_div_le_of_le (integrable_mixDensity q ℓ w)
-    (integrable_gaussProd (mixMean q ℓ) w) (integral_mixDensity hq ℓ hw) (integral_gaussProd _ hw)
-    (gaussProd_pos _ hw) hS fun x => ?_
-  · simp only [div_gauss_floor]
-    refine ⟨hI.const_mul _, ?_⟩
-    rw [integral_const_mul]
-    exact mul_le_mul (exp_varLeakW_le hq0 hq hA) (by linarith)
-      (integral_nonneg fun x => div_nonneg (sq_nonneg _) (gaussProd_nonneg _ _ x))
-      (Real.exp_pos _).le
-  · have h1 := sq_sub_wmean_le hq0 hq (fun v => gaussProd (ℓ v) w x) (gaussProd (mixMean q ℓ) w x)
-    rw [mixDensity, ← neg_sub, neg_sq]
+  have hpt (x : Fin d → ℝ) : (mixDensity q ℓ w x - gaussProd (mixMean q ℓ) w x) ^ 2 /
+      gaussProd (mixMean q ℓ) w x ≤ ∑ v, q v * chiGauss q ℓ w v x := by
+    have h1 := sq_sub_wmean_le hq0 hq (fun v => gaussProd (ℓ v) w x) (gaussProd (mixMean q ℓ) w x)
+    rw [show (mixDensity q ℓ w x - gaussProd (mixMean q ℓ) w x) ^ 2 =
+      (gaussProd (mixMean q ℓ) w x - ∑ v, q v * gaussProd (ℓ v) w x) ^ 2 by rw [mixDensity]; ring]
     refine (div_le_div_of_nonneg_right h1 (gaussProd_nonneg _ _ x)).trans_eq ?_
     rw [sum_div]
     exact sum_congr rfl fun v _ => by rw [chiGauss, mul_div_assoc, ← neg_sub, neg_sq]
+  obtain ⟨hI, hle⟩ := integral_sq_div_le_of_le (integrable_mixDensity q ℓ w)
+    (integrable_gaussProd (mixMean q ℓ) w) (integral_mixDensity hq ℓ hw) (integral_gaussProd _ hw)
+    (gaussProd_pos _ hw) hS hpt
+  simp only [div_gauss_floor]
+  refine ⟨hI.const_mul _, ?_⟩
+  rw [integral_const_mul]
+  exact mul_le_mul (exp_varLeakW_le hq0 hq hA) (by linarith)
+    (integral_nonneg fun x => div_nonneg (sq_nonneg _) (gaussProd_nonneg _ _ x))
+    (Real.exp_pos _).le
 
 end Gaussian
 
@@ -606,8 +616,9 @@ theorem pi_gaussianMixture_comp_eq_map {n N : ℕ} {U : Fin (n + 1) → Type*}
   set q : Fin N → (Fin (n + 1) → Fin d → ℝ) → ℝ := fun j =>
     compDensity (fun v => μ.real {v}) (X := fun _ => Fin d → ℝ)
       (fun i u => gaussProd (ℓ j i u) w) with hq
-  have hqm (j : Fin N) : Measurable (q j) := by
-    simp only [q, compDensity]; fun_prop
+  have hqm (j : Fin N) : Measurable (q j) :=
+    Finset.measurable_sum _ fun v _ => (Finset.measurable_prod _ fun i _ =>
+      (measurable_gaussProd _ _).comp (measurable_pi_apply i)).const_mul _
   have hqi (j : Fin N) : Integrable (q j) (Measure.pi fun _ => volume) :=
     integrable_compDensity (X := fun _ => Fin d → ℝ) fun i u => integrable_gaussProd _ _
   have : ∀ j, SigmaFinite (((Measure.pi fun _ : Fin (n + 1) =>
@@ -748,8 +759,9 @@ theorem pairwiseClose_pi_gaussianMixture_components {S : Type*} {n : ℕ} {U : F
   have hlow (s : S) (j : Fin N) (y) : 0 < q s j y :=
     lt_of_lt_of_le (prod_pos fun i _ => mul_pos (Real.exp_pos _) (gaussProd_pos _ hw _))
       (le_compDensity_gaussProd (fun _ => measureReal_nonneg) (hμ s) (h1 s) (ℓ j) w y)
-  have hqm (s : S) (j : Fin N) : Measurable (q s j) := by
-    simp only [q, compDensity]; fun_prop
+  have hqm (s : S) (j : Fin N) : Measurable (q s j) :=
+    Finset.measurable_sum _ fun x _ => (Finset.measurable_prod _ fun i _ =>
+      (measurable_gaussProd _ _).comp (measurable_pi_apply i)).const_mul _
   simp only [hvw, pi_gaussianMixture_comp_eq_map _ ℓ hw]
   refine Cslib.Privacy.PairwiseClose.map (fun s s' B _ => ?_) (by fun_prop)
   simpa only [Fintype.card_fin] using Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le
