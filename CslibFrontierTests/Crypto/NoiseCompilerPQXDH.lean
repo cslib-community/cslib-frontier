@@ -7,35 +7,33 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.Handshake.NoiseCompiler.Efficiency
-import CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency
+import CslibFrontier.Crypto.Protocols.Handshake.NoiseCompiler.Compiler
+import CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Spec
 
 /-!
 # Parametric Noise Pattern Compiler and Signal PQXDH Kernel-Checked Tests
 
 Kernel-checked (`decide` / `decide +kernel` / `rfl`, zero `native_decide`) test suite covering:
 
-1. **Noise Pattern Compiler (`XX`, `IK`, `NK`, `IKpsk2`, `IKNoEE`)**:
-   * Pattern validity (`validHandshake`), exact `mixSchedule` token schedules, and
-     `securityProfile` classification separating `XX`, `IK`, `NK`, `IKpsk2`, and `IKNoEE`.
-   * Executable `runPattern` transcripts and initiator/responder agreement on
-     `noiseCompilerZMod7Scheme`, plus `NoiseXXScheme` equivalence
-     (`runPattern_noiseXX_eq_noiseXXScheme`).
-   * Defensive counterexample witnesses: `NK` initiator-key independence (`peerStatic = none`),
-     `IKNoEE` Forward-Secrecy attack achieving exact advantage `3 / 4`, and omitted-`MixHash`
-     transcript-binding collision.
-2. **Signal PQXDH (`Spec`, `Security`, `Efficiency`)**:
-   * Canonical framing lengths (`pqxdhCurve25519Prefix`, `pqxdhDefaultSalt`, `pqxdhAD`, 160-byte
-     3-DH and 192-byte 4-DH `pqxdhKeyMaterial`).
+1. **Noise Pattern Compiler (`XX`, `IK`, `NK`, `IKpsk2`)**:
+   * Executable `runPattern` initiator/responder agreement across `XX`, `IK`, `NK`, and `IKpsk2`
+     on a concrete `ZMod 7` test scheme.
+   * Concrete executable parity between `NoiseCompilerScheme.ofNoiseXXScheme` + `runPattern` and
+     `NoiseXXScheme.honestExec`.
+   * Concrete `NK` initiator-key independence (`peerStatic = none`) and concrete interactive
+     `writeMessage`/`readMessage` omitted-`MixHash` transcript-binding separation on `Noise_XX`.
+2. **Signal PQXDH (`Spec`)**:
+   * Canonical framing lengths (`pqxdhCurve25519Prefix`, `pqxdhDefaultSalt`, `pqxdhDefaultInfo`,
+     `pqxdhAD`, 160-byte 3-DH and 192-byte 4-DH `pqxdhKeyMaterial`).
    * Exact 32-byte `HKDF-SHA-256` Signal PQXDH shared-secret test vectors (`pqxdhDeriveSK`) for
      both 3-DH and 4-DH modes verified directly in the Lean kernel (`decide +kernel`), plus
-     empty-salt equivalence and 1-bit tamper sensitivity on both classical (`DH3`) and post-quantum
-     (`SS_PQ`) inputs.
-   * Boundary consumption of the best-of-both-worlds hybrid reduction
-     (`pqxdh_hybrid_keyInd_adv_le`), EUF-CMA prekey-bundle authentication
-     (`pqxdh_active_bundleAuth_adv_le`), and both missing-check defensive counterexamples
-     (`pqxdh_omitted_sigCheck_mitm_counterexample`,
-     `pqxdh_omitted_ad_misbinding_counterexample`).
+     AD identity separation and 1-bit tamper sensitivity on both classical (`OPK_B`) and
+     post-quantum (`SS_PQ`) inputs.
+
+Concrete odd-prime (`G = ZMod 7`) non-vacuity instantiations of the security reductions and
+strict-PPT certificates live directly in
+`CslibFrontier.Crypto.Protocols.Handshake.NoiseCompiler.Efficiency` and
+`CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Efficiency`.
 -/
 
 -- This test module exports no public declarations.
@@ -47,55 +45,42 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.Handshake
 open Cslib.Crypto.Protocols.Handshake.NoiseCompiler
 open Cslib.Crypto.Protocols.Handshake.NoiseCompiler.NoiseCompilerScheme
 open Cslib.Crypto.Protocols.Handshake.PQXDH
-open Cslib.Crypto.Protocols.Handshake.PQXDH.PQXDHScheme
-open scoped NNReal
 
-/-! ### 1. Noise Pattern Compiler: schedules, profiles, and concrete transcripts -/
+/-! ### 1. Noise Pattern Compiler: concrete executable transcripts and parity checks -/
 
-theorem noise_patterns_valid :
-    noisePatternXX.validHandshake = true ∧
-    noisePatternIK.validHandshake = true ∧
-    noisePatternNK.validHandshake = true ∧
-    noisePatternIKpsk2.validHandshake = true ∧
-    noisePatternIKNoEE.validHandshake = true := by
-  decide
+private def testNoiseXXScheme :
+    NoiseXXScheme (ZMod 7) 7 Bool Bool (ZMod 7 × Bool) Bool where
+  g := 1
+  initChainingKey := false
+  initHash := false
+  mixHashOp h bs := xor h (decide (bs.headD 0 = 1))
+  hkdf2 ck dh := (xor ck (decide (dh = 1)), ck)
+  splitOp ck := (ck, !ck)
+  aeadStatic :=
+    { encrypt := fun k pt ad n =>
+        (pt + (if k then 1 else 0) + (if ad then 2 else 0) + (if n = 1 then 4 else 0), ad)
+      decrypt := fun k ct ad n =>
+        if ct.2 = ad then
+          some (ct.1 - (if k then 1 else 0) - (if ad then 2 else 0) - (if n = 1 then 4 else 0))
+        else none }
+  aeadEmpty :=
+    { encrypt := fun k _ ad n => xor k (xor (decide (n = 1)) ad)
+      decrypt := fun k ct ad n =>
+        if ct = xor k (xor (decide (n = 1)) ad) then some () else none }
+  encodeGroup x := [⟨x.val, lt_trans x.val_lt (by decide)⟩]
+  encodeCTStatic c := [⟨c.1.val, lt_trans c.1.val_lt (by decide)⟩, if c.2 then 1 else 0]
+  encodeCTEmpty c := [if c then 1 else 0]
 
-theorem noise_patterns_mixSchedules :
-    noisePatternXX.mixSchedule = [.dhEE, .dhES, .dhSE] ∧
-    noisePatternIK.mixSchedule = [.dhES, .dhSS, .dhEE, .dhSE] ∧
-    noisePatternNK.mixSchedule = [.dhES, .dhEE] ∧
-    noisePatternIKpsk2.mixSchedule =
-      [.ephemInit, .dhES, .dhSS, .ephemResp, .dhEE, .dhSE, .psk] ∧
-    noisePatternIKNoEE.mixSchedule = [.dhES, .dhSS, .dhSE] := by
-  decide
+private def testNoiseScheme :
+    NoiseCompilerScheme (ZMod 7) 7 Bool Bool Bool (ZMod 7 × Bool) Bool :=
+  { NoiseCompilerScheme.ofNoiseXXScheme testNoiseXXScheme with
+    hkdf3 := fun ck psk => (xor ck psk, psk, ck)
+    encodeDigest := fun d => [if d then 1 else 0] }
 
-theorem noise_patterns_securityProfiles :
-    noisePatternXX.securityProfile =
-      { forwardSecrecy := true, initAuth := true, respAuth := true,
-        initKCIResistant := true, respKCIResistant := true,
-        initStaticEncrypted := true, respStaticEncrypted := true, pskPostQuantum := false } ∧
-    noisePatternIK.securityProfile =
-      { forwardSecrecy := true, initAuth := true, respAuth := true,
-        initKCIResistant := true, respKCIResistant := true,
-        initStaticEncrypted := true, respStaticEncrypted := false, pskPostQuantum := false } ∧
-    noisePatternNK.securityProfile =
-      { forwardSecrecy := true, initAuth := false, respAuth := true,
-        initKCIResistant := true, respKCIResistant := false,
-        initStaticEncrypted := false, respStaticEncrypted := false, pskPostQuantum := false } ∧
-    noisePatternIKpsk2.securityProfile =
-      { forwardSecrecy := true, initAuth := true, respAuth := true,
-        initKCIResistant := true, respKCIResistant := true,
-        initStaticEncrypted := true, respStaticEncrypted := false, pskPostQuantum := true } ∧
-    noisePatternIKNoEE.securityProfile =
-      { forwardSecrecy := false, initAuth := true, respAuth := true,
-        initKCIResistant := true, respKCIResistant := true,
-        initStaticEncrypted := true, respStaticEncrypted := false, pskPostQuantum := false } :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
-
-theorem noise_zmod7_runPattern_agreement :
+theorem noise_runPattern_agreement_concrete :
     let keys : HandshakeKeyBundle 7 Bool := ⟨2, 3, 4, 5, true⟩
     let check (p : HandshakePattern) : Bool :=
-      let out := noiseCompilerZMod7Scheme.runPattern p keys
+      let out := testNoiseScheme.runPattern p keys
       match out.initSession, out.respSession with
       | some sI, some sR =>
         decide (sI.transportKeys = sR.transportKeys ∧ sI.handshakeHash = sR.handshakeHash)
@@ -106,31 +91,67 @@ theorem noise_zmod7_runPattern_agreement :
     check noisePatternIKpsk2 = true := by
   decide
 
-theorem noise_zmod7_nk_unauth_concrete :
-    let out1 := noiseCompilerZMod7Scheme.runPattern noisePatternNK ⟨1, 3, 4, 5, false⟩
-    let out2 := noiseCompilerZMod7Scheme.runPattern noisePatternNK ⟨6, 3, 4, 5, false⟩
+theorem noise_xx_compiler_parity_concrete :
+    let comp := (NoiseCompilerScheme.ofNoiseXXScheme testNoiseXXScheme).runPattern noisePatternXX
+      ⟨2, 3, 4, 5, ()⟩
+    let orig := testNoiseXXScheme.honestExec 2 3 4 5
+    (match comp.initSession, comp.respSession, orig.initSession, orig.respSession with
+    | some cI, some cR, some oI, some oR =>
+      decide (cI.peerStatic = some oI.peerStatic ∧
+        cR.peerStatic = some oR.peerStatic ∧
+        cI.handshakeHash = oI.handshakeHash ∧
+        cI.transportKeys = oI.transportKeys)
+    | _, _, _, _ => false) = true := by
+  decide
+
+theorem noise_nk_unauth_concrete :
+    let out1 := testNoiseScheme.runPattern noisePatternNK ⟨1, 3, 4, 5, false⟩
+    let out2 := testNoiseScheme.runPattern noisePatternNK ⟨6, 3, 4, 5, false⟩
     out1 = out2 ∧ (out1.respSession.map CompiledSession.peerStatic = some none) :=
   ⟨rfl, rfl⟩
 
-theorem noise_zmod7_ikNoEE_advantage_concrete :
-    Experiment.advantage
-      (noiseCompilerZMod7Scheme.noiseFSExperiment noisePatternIKNoEE
-        noiseCompilerZMod7Scheme.ikNoEEFSAttack false)
-      (noiseCompilerZMod7Scheme.noiseFSExperiment noisePatternIKNoEE
-        noiseCompilerZMod7Scheme.ikNoEEFSAttack true) = 3 / 4 := by
-  have h := noiseCompilerZMod7Scheme.noiseIKNoEE_breaks_forwardSecrecy_counterexample
-  rw [h]
-  simp only [Fintype.card_prod, Fintype.card_bool, Nat.reduceMul, Nat.cast_ofNat]
-  apply NNReal.eq
-  rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
-  norm_num
-
-theorem noise_zmod7_omitted_mixHash_collision :
-    let inp1 : HandshakeDHInputs (ZMod 7) Bool := ⟨1, 2, 3, 4, 5, 6, 1, 2, false⟩
-    let inp2 : HandshakeDHInputs (ZMod 7) Bool := ⟨1, 2, 6, 4, 5, 6, 1, 2, false⟩
-    (noiseCompilerZMod7Scheme.evalPatternNoMixHash noisePatternXX inp1).2 =
-      (noiseCompilerZMod7Scheme.evalPatternNoMixHash noisePatternXX inp2).2 :=
-  rfl
+theorem noise_omitted_mixHash_interactive_concrete :
+    let SNoMix : NoiseCompilerScheme (ZMod 7) 7 Bool Bool Bool (ZMod 7 × Bool) Bool :=
+      { testNoiseScheme with mixHashOp := fun h _ => h }
+    let f1 : MessagePattern := ⟨.initiator, [.e]⟩
+    let f2 : MessagePattern := ⟨.responder, [.e, .ee, .s, .es]⟩
+    let f3 : MessagePattern := ⟨.initiator, [.s, .se]⟩
+    let ksI₀ : PartyKeyState (ZMod 7) 7 := ⟨3, 1, none, none⟩
+    let ksR₀ : PartyKeyState (ZMod 7) 7 := ⟨0, 0, none, none⟩
+    let m₁' : CompiledMessage (ZMod 7) (ZMod 7 × Bool) Bool := ⟨[.ephemeral 2], none⟩
+    let noMixAccepts : Bool :=
+      match SNoMix.writeMessage false false f1 ksI₀ SNoMix.initState,
+            SNoMix.readMessage false false f1 ksR₀ SNoMix.initState m₁' with
+      | some (m₁, stI₁), some (ksR₁, stR₁) =>
+        match SNoMix.writeMessage false false f2 ksR₁ stR₁ with
+        | some (m₂, stR₂) =>
+          match SNoMix.readMessage false false f2 ksI₀ stI₁ m₂ with
+          | some (ksI₂, stI₂) =>
+            match SNoMix.writeMessage false false f3 ksI₂ stI₂ with
+            | some (m₃, stI₃) =>
+              match SNoMix.readMessage false false f3 ksR₁ stR₂ m₃ with
+              | some (_, stR₃) =>
+                let m1Ne : Bool := match m₁.wireTokens with
+                  | [.ephemeral pk] => decide (pk ≠ (2 : ZMod 7))
+                  | _ => false
+                m1Ne &&
+                  decide (stI₃.core.handshakeHash = stR₃.core.handshakeHash ∧
+                    SNoMix.split stI₃ = SNoMix.split stR₃)
+              | none => false
+            | none => false
+          | none => false
+        | none => false
+      | _, _ => false
+    let realRejects : Bool :=
+      match testNoiseScheme.writeMessage false false f1 ksI₀ testNoiseScheme.initState,
+            testNoiseScheme.readMessage false false f1 ksR₀ testNoiseScheme.initState m₁' with
+      | some (_, stI₁), some (ksR₁, stR₁) =>
+        match testNoiseScheme.writeMessage false false f2 ksR₁ stR₁ with
+        | some (m₂, _) => (testNoiseScheme.readMessage false false f2 ksI₀ stI₁ m₂).isNone
+        | none => false
+      | _, _ => false
+    noMixAccepts = true ∧ realRejects = true := by
+  decide
 
 /-! ### 2. Signal PQXDH: framing, RFC 7748 / RFC 5869 HKDF-SHA-256 kernel vectors -/
 
@@ -205,42 +226,5 @@ theorem pqxdh_deriveSK_tamper_sensitivity :
     pqxdhDeriveSK vecDH1 vecDH2 vecDH3 none vecSSPQFlipped pqxdhDefaultInfo ≠
       expectedPQXDHSK3DH := by
   decide +kernel
-
-/-! ### 3. Non-vacuity and counterexample boundary checks -/
-
-theorem pqxdh_zmod7_mitm_advantage_half :
-    Experiment.advantage
-      (pqxdhZMod7Scheme.pqxdhUnverifiedKeyIndExperiment
-        (pqxdhZMod7Scheme.pqxdhUnverifiedMITMAdversary 2) false)
-      (pqxdhZMod7Scheme.pqxdhUnverifiedKeyIndExperiment
-        (pqxdhZMod7Scheme.pqxdhUnverifiedMITMAdversary 2) true) = 1 / 2 := by
-  have hKEM : pqxdhZMod7Scheme.pqKem.Correct := by
-    intro ⟨pk, sk⟩ hK ⟨ct, k⟩ hE
-    simp only [pqxdhZMod7Scheme, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hK
-    obtain ⟨rfl, rfl⟩ := hK
-    simp only [pqxdhZMod7Scheme, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.support_bind, PMF.support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hE
-    obtain ⟨b, -, rfl, rfl⟩ := hE
-    simp [pqxdhZMod7Scheme]
-  have h := pqxdhZMod7Scheme.pqxdh_omitted_sigCheck_mitm_counterexample hKEM 2
-  rw [h]
-  simp only [Fintype.card_bool, Nat.cast_ofNat]
-  apply NNReal.eq
-  rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
-  norm_num
-
-theorem pqxdh_zmod7_ad_misbinding_concrete :
-    pqxdhZMod7Scheme.pqxdhDecryptConstAD true
-      (pqxdhZMod7Scheme.aead.encrypt true false (0, 0) 0) (0, 0) = some false ∧
-    pqxdhZMod7Scheme.aead.decrypt true
-      (pqxdhZMod7Scheme.aead.encrypt true false (pqxdhZMod7Scheme.encodeAD 1 4) 0)
-      (pqxdhZMod7Scheme.encodeAD 5 4) 0 = none := by
-  simp only [pqxdhZMod7Scheme, pqxdhDecryptConstAD, ↓reduceIte, Bool.xor_false, Bool.xor_true,
-    Bool.not_true, Prod.mk.injEq, and_true, true_and]
-  split_ifs with h
-  · exact absurd h (by decide)
-  · rfl
 
 end CslibFrontierTests.Crypto.NoiseCompilerPQXDH

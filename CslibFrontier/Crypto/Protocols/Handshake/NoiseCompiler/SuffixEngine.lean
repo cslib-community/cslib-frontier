@@ -14,9 +14,10 @@ public import CslibFrontier.Crypto.Computational.KeyDerivation
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Generic Suffix-Propagation and DH-Anchor Soundness Engine for the Noise Pattern Compiler
@@ -62,49 +63,12 @@ also holds `a`. -/
 theorem list_getElem_ne_of_count_eq_one {α : Type} [BEq α] [LawfulBEq α]
     {l : List α} {a : α} {k i : ℕ} (hk : k < l.length) (hi : i < l.length)
     (hAt : l[k] = a) (hcnt : l.count a = 1) (hne : i ≠ k) : l[i] ≠ a := by
-  have hge : ∀ (l : List α) (k i : ℕ) (hk : k < l.length) (hi : i < l.length),
-      i ≠ k → l[k] = a → l[i] = a → 2 ≤ l.count a := by
-    intro l
-    induction l with
-    | nil => intro _ _ hk; simp at hk
-    | cons x xs ih =>
-      intro k i hk hi hne' hkEq hiEq
-      cases k with
-      | zero =>
-        cases i with
-        | zero => exact absurd rfl hne'
-        | succ i' =>
-          simp only [List.getElem_cons_zero] at hkEq
-          simp only [List.getElem_cons_succ] at hiEq
-          have hmem : a ∈ xs := hiEq ▸ List.getElem_mem (by simp at hi; omega)
-          have hpos : 1 ≤ xs.count a := List.count_pos_iff.mpr hmem
-          simp only [List.count_cons, hkEq, beq_self_eq_true, ↓reduceIte]
-          omega
-      | succ k' =>
-        cases i with
-        | zero =>
-          simp only [List.getElem_cons_zero] at hiEq
-          simp only [List.getElem_cons_succ] at hkEq
-          have hmem : a ∈ xs := hkEq ▸ List.getElem_mem (by simp at hk; omega)
-          have hpos : 1 ≤ xs.count a := List.count_pos_iff.mpr hmem
-          simp only [List.count_cons, hiEq, beq_self_eq_true, ↓reduceIte]
-          omega
-        | succ i' =>
-          have hrec := ih k' i' (by simp at hk; omega) (by simp at hi; omega) (by omega)
-            (by simpa using hkEq) (by simpa using hiEq)
-          simp only [List.count_cons]
-          split_ifs <;> omega
+  rw [List.count_eq_countP] at hcnt
+  obtain ⟨u, _, hu⟩ := List.existsUnique_fin_of_countP_eq_one hcnt
   intro hiEq
-  have := hge l k i hk hi hne hAt hiEq
-  omega
-
-/-- Extract an index `k < l.length` with `l[k] = a` from `l.count a = 1`. -/
-theorem exists_index_of_count_eq_one {α : Type} [BEq α] [LawfulBEq α]
-    {l : List α} {a : α} (hcnt : l.count a = 1) :
-    ∃ k, ∃ hk : k < l.length, l[k] = a := by
-  have hmem : a ∈ l := List.count_pos_iff.mp (by omega)
-  obtain ⟨k, hk, hAt⟩ := List.getElem_of_mem hmem
-  exact ⟨k, hk, hAt⟩
+  have hkEq : (⟨k, hk⟩ : Fin l.length) = u := hu ⟨k, hk⟩ (by simpa using hAt)
+  have hiEq' : (⟨i, hi⟩ : Fin l.length) = u := hu ⟨i, hi⟩ (by simpa using hiEq)
+  exact hne (congrArg Fin.val (hiEq'.trans hkEq.symm))
 
 namespace NoiseCompilerScheme
 
@@ -136,16 +100,13 @@ theorem length_eq_of_mem_supp_sampleOverrides (m : ℕ) {ov : List (K × D × K)
     ov.length = m := by
   induction m generalizing ov with
   | zero =>
-    simp only [sampleOverrides, ProbComp.eval_pure, PMF.mem_support_iff, PMF.pure_apply] at hov
-    by_contra hne
-    have : ov ≠ [] := fun h => hne (by simp [h])
-    simp [this] at hov
+    simp only [sampleOverrides] at hov
+    supp_cases hov
+    rfl
   | succ m ih =>
-    simp only [sampleOverrides, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype, true_and,
-      PMF.mem_support_pure_iff] at hov
-    rcases hov with ⟨pre, hpre, _, _, _, rfl⟩
-    simp [ih hpre]
+    simp only [sampleOverrides] at hov
+    supp_cases hov
+    simp [ih ‹_›]
 
 omit [Fintype K] [Nonempty K] [DecidableEq K] [Fintype D] [Nonempty D] [DecidableEq D]
   [Fintype G] [DecidableEq G] [Fintype PSK] [DecidableEq PSK] in
@@ -269,8 +230,8 @@ private theorem eval_suffixStage_eq_realStep (p : HandshakePattern) (k r : ℕ)
       (ProbComp.eval base).bind fun ⟨inp, ctx⟩ =>
         (ProbComp.eval (sampleOverrides (K := K) (D := D) r)).bind fun pre =>
           (PMF.uniformOfFintype D).bind fun th =>
-            (PMF.uniformOfFintype K).bind fun ek =>
-              (PMF.uniformOfFintype K).bind fun ck =>
+            (PMF.uniformOfFintype K).bind fun ck =>
+              (PMF.uniformOfFintype K).bind fun ek =>
                 let evJ := p.mixSchedule[k + r + 1]
                 let (tr, stF, _) := S.evalPatternWith p inp k k
                   (pre ++ [(S.initChainingKey, th, ek), S.realMixTriple inp evJ ck])
@@ -278,13 +239,10 @@ private theorem eval_suffixStage_eq_realStep (p : HandshakePattern) (k r : ℕ)
                   ((if ideal then $ᵗ (K × K) else pure (S.split stF)) >>=
                     A ctx tr stF.core.handshakeHash) := by
   simp only [suffixStage, ProbComp.eval_bind, ProbComp.eval_uniform]
-  congr 1; funext inpctx; rcases inpctx with ⟨inp, ctx⟩
+  refine congrArg _ (funext fun ⟨inp, ctx⟩ => ?_)
   refine PMF.bind_congr_on_support _ _ _ fun pre hpre => ?_
   have hlen := length_eq_of_mem_supp_sampleOverrides (K := K) (D := D) r hpre
-  rw [PMF.bind_comm (PMF.uniformOfFintype K) (PMF.uniformOfFintype D)]
-  congr 1; funext th
-  rw [PMF.bind_comm (PMF.uniformOfFintype K) (PMF.uniformOfFintype K)]
-  congr 1; funext ek; congr 1; funext ck
+  pmf_swap with th ck ek
   have hstep := S.evalPatternWith_step_eq p inp k k pre ck S.initChainingKey th ek (by omega)
   dsimp only at hstep
   have hevIdx : p.mixSchedule[k + pre.length + 1] = p.mixSchedule[k + r + 1] := by simp only [hlen]
@@ -316,56 +274,15 @@ private theorem eval_suffixStage_succ_eq (p : HandshakePattern) (k r : ℕ)
   refine congrArg _ (funext fun ⟨inp, ctx⟩ => ?_)
   refine PMF.bind_congr_on_support _ _ _ fun pre hpre => ?_
   have hlen := length_eq_of_mem_supp_sampleOverrides (K := K) (D := D) r hpre
-  have hdrop : ∀ ck₀ : K,
-      ((PMF.uniformOfFintype D).bind fun th =>
-        (PMF.uniformOfFintype K).bind fun ek =>
-          (PMF.uniformOfFintype K).bind fun ck' =>
-            (PMF.uniformOfFintype D).bind fun th' =>
-              (PMF.uniformOfFintype K).bind fun ek' =>
-                (if ideal = true then do
-                    let keys ← $ᵗ (K × K)
-                    A ctx (S.evalPatternWith p inp k k
-                        (pre ++ [(ck₀, th, ek)] ++ [(ck', th', ek')])).1
-                      (S.evalPatternWith p inp k k
-                        (pre ++ [(ck₀, th, ek)] ++ [(ck', th', ek')])).2.1.core.handshakeHash keys
-                  else do
-                    let keys ← pure (S.split (S.evalPatternWith p inp k k
-                        (pre ++ [(ck₀, th, ek)] ++ [(ck', th', ek')])).2.1)
-                    A ctx (S.evalPatternWith p inp k k
-                        (pre ++ [(ck₀, th, ek)] ++ [(ck', th', ek')])).1
-                      (S.evalPatternWith p inp k k
-                        (pre ++ [(ck₀, th, ek)] ++ [(ck', th', ek')])).2.1.core.handshakeHash
-                      keys).eval) =
-      ((PMF.uniformOfFintype D).bind fun th =>
-        (PMF.uniformOfFintype K).bind fun ek =>
-          (PMF.uniformOfFintype K).bind fun ck' =>
-            (PMF.uniformOfFintype D).bind fun th' =>
-              (PMF.uniformOfFintype K).bind fun ek' =>
-                ProbComp.eval
-                  ((if ideal then $ᵗ (K × K) else pure (S.split
-                      (S.evalPatternWith p inp k k
-                        (pre ++ [(S.initChainingKey, th, ek), (ck', th', ek')])).2.1)) >>=
-                    A ctx (S.evalPatternWith p inp k k
-                        (pre ++ [(S.initChainingKey, th, ek), (ck', th', ek')])).1
-                      (S.evalPatternWith p inp k k
-                        (pre ++ [(S.initChainingKey, th, ek),
-                          (ck', th', ek')])).2.1.core.handshakeHash)) := by
-    intro ck₀
-    refine congrArg _ (funext fun th => congrArg _ (funext fun ek =>
-      congrArg _ (funext fun ck' => congrArg _ (funext fun th' =>
-        congrArg _ (funext fun ek' => ?_)))))
-    have hind := S.evalPatternWith_prevCK_indep p inp k k pre ck₀ S.initChainingKey th ek
-      (ck', th', ek') (by omega)
-    dsimp only at hind
-    cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, List.append_assoc, List.cons_append,
-      List.nil_append, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, hind.1, hind.2]
-  simp_rw [hdrop]
-  rw [PMF.bind_const]
+  refine (congrArg _ (funext fun ck₀ => ?_)).trans (PMF.bind_const _ _)
   refine congrArg _ (funext fun th => congrArg _ (funext fun ek =>
     congrArg _ (funext fun ck' => congrArg _ (funext fun th' =>
       congrArg _ (funext fun ek' => ?_)))))
-  cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure,
-    pmf_norm]
+  have hind := S.evalPatternWith_prevCK_indep p inp k k pre ck₀ S.initChainingKey th ek
+    (ck', th', ek') (by omega)
+  dsimp only at hind
+  cases ideal <;> simp only [↓reduceIte, Bool.false_eq_true, List.append_assoc, List.cons_append,
+    List.nil_append, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, hind.1, hind.2]
 
 omit [Fintype G] [DecidableEq G] [DecidableEq K] [DecidableEq D]
   [Fintype PSK] [DecidableEq PSK] in
@@ -377,8 +294,8 @@ private theorem eval_suffixStepPRF3_real (p : HandshakePattern) (k r : ℕ)
       (ProbComp.eval base).bind fun ⟨inp, ctx⟩ =>
         (ProbComp.eval (sampleOverrides (K := K) (D := D) r)).bind fun pre =>
           (PMF.uniformOfFintype D).bind fun th =>
-            (PMF.uniformOfFintype K).bind fun ek =>
-              (PMF.uniformOfFintype K).bind fun ck =>
+            (PMF.uniformOfFintype K).bind fun ck =>
+              (PMF.uniformOfFintype K).bind fun ek =>
                 let (tr, stF, _) := S.evalPatternWith p inp k k
                   (pre ++ [(S.initChainingKey, th, ek), S.realMixTriple inp .psk ck])
                 ProbComp.eval
@@ -388,7 +305,7 @@ private theorem eval_suffixStepPRF3_real (p : HandshakePattern) (k r : ℕ)
     ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     ProbOracleComp.run_query, ProbComp.eval_pure, pmf_norm]
   symm
-  pmf_hoist (occ := 2) (PMF.uniformOfFintype K)
+  pmf_hoist (PMF.uniformOfFintype K)
 
 omit [Fintype G] [DecidableEq G] [DecidableEq K] [DecidableEq D]
   [Fintype PSK] [DecidableEq PSK] in
@@ -400,8 +317,8 @@ private theorem eval_suffixStepPRF2_real (p : HandshakePattern) (k r : ℕ) (ev 
       (ProbComp.eval base).bind fun ⟨inp, ctx⟩ =>
         (ProbComp.eval (sampleOverrides (K := K) (D := D) r)).bind fun pre =>
           (PMF.uniformOfFintype D).bind fun th =>
-            (PMF.uniformOfFintype K).bind fun ek =>
-              (PMF.uniformOfFintype K).bind fun ck =>
+            (PMF.uniformOfFintype K).bind fun ck =>
+              (PMF.uniformOfFintype K).bind fun ek =>
                 let (tr, stF, _) := S.evalPatternWith p inp k k
                   (pre ++ [(S.initChainingKey, th, ek), S.realMixTriple inp ev ck])
                 ProbComp.eval
@@ -414,7 +331,7 @@ private theorem eval_suffixStepPRF2_real (p : HandshakePattern) (k r : ℕ) (ev 
       ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
       ProbOracleComp.run_query, ProbComp.eval_pure, pmf_norm]
     symm
-    pmf_hoist (occ := 2) (PMF.uniformOfFintype K)
+    pmf_hoist (PMF.uniformOfFintype K)
 
 omit [DecidableEq K] [DecidableEq D] [Fintype PSK] [DecidableEq PSK] in
 private theorem eval_suffixStepPRF2_ideal (p : HandshakePattern) (k r : ℕ)
@@ -463,8 +380,7 @@ private theorem eval_suffixStepPRF2_ideal (p : HandshakePattern) (k r : ℕ)
     simpa [List.append_assoc] using S.evalPatternWith_lastTh_indep p inp k k
       (pre ++ [(S.initChainingKey, th, ek)]) ck' ek' S.initHash th' hlt' hne'
   symm
-  rw [PMF.bind_comm (PMF.uniformOfFintype D) (PMF.uniformOfFintype K)]
-  refine congrArg _ (funext fun ek' => ?_)
+  pmf_swap with ek'
   simp_rw [← hthIndep _ ek']
   exact PMF.bind_const _ _
 
@@ -623,24 +539,24 @@ variable {G K D PSK CTStatic CTEmpty Ctx : Type} {q : ℕ}
   (S : NoiseCompilerScheme G q K D PSK CTStatic CTEmpty)
 
 /-- Base sampler for a DH-anchor reduction: draws both anchor scalars via `sampleExp`, samples
-auxiliary context `ctx ← sampleCtx (a • g)`, and injects a dummy `0` at the overridden anchor
-DH slot. -/
+auxiliary context `ctx ← sampleCtx (a • g) (b • g)`, and injects a dummy `0` at the overridden
+anchor DH slot. -/
 @[expose] noncomputable def dhAnchorBase (sampleExp : ProbComp (ZMod q))
-    (sampleCtx : G → ProbComp Ctx)
+    (sampleCtx : G → G → ProbComp Ctx)
     (mkInputs : G → G → G → Ctx → HandshakeDHInputs G PSK) :
     ProbComp (HandshakeDHInputs G PSK × Ctx) := do
   let a ← sampleExp
   let b ← sampleExp
-  let ctx ← sampleCtx (a • S.g)
+  let ctx ← sampleCtx (a • S.g) (b • S.g)
   return (mkInputs (a • S.g) (b • S.g) 0 ctx, ctx)
 
 /-- Generic DDH distinguisher embedding `(X, Y, Z)` into a pattern's unique DH anchor event. -/
 @[expose] noncomputable def dhAnchorToDDH (p : HandshakePattern)
-    (sampleCtx : G → ProbComp Ctx)
+    (sampleCtx : G → G → ProbComp Ctx)
     (mkInputs : G → G → G → Ctx → HandshakeDHInputs G PSK)
     (A : Ctx → List (CompiledMessage G CTStatic CTEmpty) → D → K × K → Experiment)
     (ideal : Bool) (X Y Z : G) : Experiment := do
-  let ctx ← sampleCtx X
+  let ctx ← sampleCtx X Y
   let (tr, stF) := S.evalPattern p (mkInputs X Y Z ctx)
   let keys ← if ideal then $ᵗ (K × K) else pure (S.split stF)
   A ctx tr stF.core.handshakeHash keys
@@ -648,13 +564,13 @@ DH slot. -/
 /-- Generic Dual-PRF reduction on `fun z ck => S.hkdf2 ck z` (keyed by uniform `z ∈ G`) at a
 pattern's unique DH anchor index `k`. Draws anchor exponents from `sampleExp`. -/
 @[expose] noncomputable def dhAnchorToDualPRF (sampleExp : ProbComp (ZMod q))
-    (p : HandshakePattern) (k : ℕ) (sampleCtx : G → ProbComp Ctx)
+    (p : HandshakePattern) (k : ℕ) (sampleCtx : G → G → ProbComp Ctx)
     (mkInputs : G → G → G → Ctx → HandshakeDHInputs G PSK)
     (A : Ctx → List (CompiledMessage G CTStatic CTEmpty) → D → K × K → Experiment)
     (ideal : Bool) : ProbOracleComp (fun _ : K => K × K) Bool := do
   let a ← ProbOracleComp.sample sampleExp
   let b ← ProbOracleComp.sample sampleExp
-  let ctx ← ProbOracleComp.sample (sampleCtx (a • S.g))
+  let ctx ← ProbOracleComp.sample (sampleCtx (a • S.g) (b • S.g))
   let inp₀ := mkInputs (a • S.g) (b • S.g) 0 ctx
   let (_, _, capCK) := S.evalPatternWith p inp₀ k k []
   let (ck', ek') ← ProbOracleComp.query capCK
@@ -734,7 +650,7 @@ theorem dhAnchor_to_suffixZero_adv_le
     (p : HandshakePattern) {evAnchor : MixEvent} {k : ℕ}
     (hk : k < p.mixSchedule.length) (hAt : p.mixSchedule[k] = evAnchor)
     (hUniq : p.mixSchedule.count evAnchor = 1)
-    (sampleCtx : G → ProbComp Ctx)
+    (sampleCtx : G → G → ProbComp Ctx)
     (mkInputs : G → G → G → Ctx → HandshakeDHInputs G PSK)
     (hEmb : S.DHAnchorEmbedding evAnchor mkInputs)
     (A : Ctx → List (CompiledMessage G CTStatic CTEmpty) → D → K × K → Experiment)
@@ -823,8 +739,7 @@ theorem dhAnchor_to_suffixZero_adv_le
     simp only [pmf_norm, Function.comp_def]
     refine congrArg _ (funext fun ck' => ?_)
     symm
-    rw [PMF.bind_comm (PMF.uniformOfFintype D) (PMF.uniformOfFintype K)]
-    refine congrArg _ (funext fun ek' => ?_)
+    pmf_swap with ek'
     have hth : ∀ th' : D,
         S.evalPatternWith p (mkInputs (a • S.g) (b • S.g) 0 ctx) k k [(ck', th', ek')] =
         S.evalPatternWith p (mkInputs (a • S.g) (b • S.g) 0 ctx) k k [(ck', S.initHash, ek')] :=
@@ -856,7 +771,7 @@ theorem noiseCompiler_dhAnchor_adv_le
     (p : HandshakePattern) {evAnchor : MixEvent} {k : ℕ}
     (hk : k < p.mixSchedule.length) (hAt : p.mixSchedule[k] = evAnchor)
     (hUniq : p.mixSchedule.count evAnchor = 1)
-    (sampleCtx : G → ProbComp Ctx)
+    (sampleCtx : G → G → ProbComp Ctx)
     (mkInputs : G → G → G → Ctx → HandshakeDHInputs G PSK)
     (hEmb : S.DHAnchorEmbedding evAnchor mkInputs)
     (A : Ctx → List (CompiledMessage G CTStatic CTEmpty) → D → K × K → Experiment) :

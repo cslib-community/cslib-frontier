@@ -29,10 +29,11 @@ counterexamples.
   passive Forward Secrecy game with post-handshake compromise of `(s_i, s_r, psk)`.
 * `NoisePSKView`, `NoisePSKAdversary`, `noisePSKExperiment`, `noisePSKInteractiveExperiment`:
   post-quantum PSK confidentiality game exposing all four DH private scalars `(s_i, s_r, e_i, e_r)`.
-* `NoiseKCIKeyAdversary`, `noiseRespKCIKeyExperiment`, `noiseInitKCIKeyExperiment`: active
-  known-ephemeral KCI-resistant transport-key secrecy games (`se` and `es`).
+* `NoiseKCIKeyAdversary`, `noiseRespKCIKeyExperiment`, `noiseInitKCIKeyExperiment`: chosen-ephemeral
+  honest-transcript KCI-resistant transport-key secrecy games (`se` and `es`).
 * `NoiseInitStaticIndAdversary`, `noiseIKInitStaticIndExperiment`: passive initiator static-key
-  confidentiality game for `IK` and `IKpsk2` flight 1.
+  confidentiality game for the `[.e, .es, .s]` flight-1 prefix of `IK` and `IKpsk2` (linked to
+  `evalPattern` via `evalPattern_ik_flight1_staticCipher`).
 
 ## Main results
 
@@ -42,16 +43,18 @@ counterexamples.
 * `noiseCompiler_psk_confidentiality_adv_le`, `noiseIKpsk2_psk_confidentiality_adv_le`:
   post-quantum PSK confidentiality with zero DH assumptions, instantiated for WireGuard `IKpsk2`.
 * `noiseCompiler_respKCI_keySecrecy_adv_le`, `noiseCompiler_initKCI_keySecrecy_adv_le`:
-  active known-ephemeral responder-KCI (`se`, for `XX`, `IK`, `IKpsk2`) and initiator-KCI (`es`,
-  for `XX`, `IK`, `NK`, `IKpsk2`) transport-key secrecy.
-* `noiseIK_initStaticInd_adv_le`: passive initiator static-key confidentiality for `IK`/`IKpsk2`
-  flight 1 via DDH on `(e_i, s_r)`, Dual-PRF on `es`, and one-time static-key AEAD secrecy.
+  chosen-ephemeral honest-transcript responder-KCI (`se`, for `XX`, `IK`, `IKpsk2`) and
+  initiator-KCI (`es`, for `XX`, `IK`, `NK`, `IKpsk2`) transport-key secrecy.
+* `evalPattern_ik_flight1_staticCipher`, `noiseIK_initStaticInd_adv_le`: passive initiator
+  static-key confidentiality for the flight-1 `(E_i, ct_s)` prefix of `IK`/`IKpsk2` via DDH on
+  `(e_i, s_r)`, Dual-PRF on `es`, and one-time static-key AEAD secrecy.
 * Defensive counterexamples:
   - `noiseNK_unauthenticated_initiator_counterexample`: `NK` leaves initiator unauthenticated.
   - `noiseIKNoEE_breaks_forwardSecrecy_counterexample`: omitting `ee` from `IK` breaks FS with
     exact distinguishing advantage `1 - |K × K|⁻¹`.
-  - `noise_omitted_mixHash_transcript_binding_counterexample`: omitting `MixHash` breaks
-    transcript binding with collision probability `1`.
+  - `noise_omitted_mixHash_transcript_binding_counterexample`: omitting `MixHash` lets a MITM swap
+    flight 1 of interactive `Noise_XX` (`writeMessage`/`readMessage`) and still complete both
+    parties with matching hashes and transport keys, whereas real `MixHash` rejects flight 2.
 
 ## Model scope and references
 
@@ -158,7 +161,7 @@ theorem eval_noiseFSInteractiveExperiment_eq (hS : S.aeadStatic.Correct)
 /-- Compromised static/PSK context sampler for FS reductions, drawing `(s_i, s_r)` via
 `sampleExp` and `psk` uniformly. -/
 @[expose] noncomputable def fsCtxSampler (sampleExp : ProbComp (ZMod q)) :
-    G → ProbComp (ZMod q × ZMod q × PSK) := fun _ => do
+    G → G → ProbComp (ZMod q × ZMod q × PSK) := fun _ _ => do
   let sI ← sampleExp
   let sR ← sampleExp
   let psk ← $ᵗ PSK
@@ -607,15 +610,18 @@ theorem noiseIKpsk2_psk_confidentiality_adv_le [Finite G]
 
 end PSKConfidentiality
 
-/-! ### 3. Active known-ephemeral KCI-resistant transport-key secrecy (`se` and `es`) -/
+/-! ### 3. Chosen-ephemeral honest-transcript KCI-resistant transport-key secrecy (`se` and `es`) -/
 
-/-- Active known-ephemeral KCI transport-key distinguisher: receives the honest peer's static
-public key `S_peer`, its own compromised static private key `s_comp`, and `psk` upfront in
-`phase1`, adaptively picks an ephemeral scalar `e_a : ZMod q` and state `st₁`, and then receives
-`(st₁, transcript, handshakeHash, challengeKeys)` in `phase2`. -/
+/-- Chosen-ephemeral honest-transcript KCI transport-key distinguisher: receives the honest peer's
+static public key `S_peer`, the honest peer's ephemeral public key `E_peer` (so in Initiator-KCI,
+`A` observes flight-1 `E_i` before choosing responder ephemeral `e_a`), its own compromised static
+private key `s_comp`, and `psk` in `phase1`, adaptively picks an ephemeral scalar `e_a : ZMod q`
+and state `st₁`, and then receives `(st₁, transcript, handshakeHash, challengeKeys)` in `phase2`.
+Full active message-forging KCI impersonation for `Noise_XX` is formalized separately in
+`NoiseXXScheme.noiseXXKCIExperiment`. -/
 structure NoiseKCIKeyAdversary (G : Type) (q : ℕ) (K D PSK CTStatic CTEmpty St₁ : Type) where
-  /-- Given `(S_peer, s_comp, psk)`, choose ephemeral scalar `e_a` and state `st₁`. -/
-  phase1 : G → ZMod q → PSK → ProbComp (ZMod q × St₁)
+  /-- Given `(S_peer, E_peer, s_comp, psk)`, choose ephemeral scalar `e_a` and state `st₁`. -/
+  phase1 : G → G → ZMod q → PSK → ProbComp (ZMod q × St₁)
   /-- Given `(st₁, transcript, handshakeHash, challengeKeys)`, output a distinguishing bit. -/
   phase2 : St₁ → List (CompiledMessage G CTStatic CTEmpty) → D → K × K → Experiment
 
@@ -629,39 +635,43 @@ variable {G K D PSK CTStatic CTEmpty St₁ : Type} {q : ℕ}
   [Fintype PSK] [Nonempty PSK] [DecidableEq PSK]
   (S : NoiseCompilerScheme G q K D PSK CTStatic CTEmpty)
 
-/-- Active known-ephemeral Responder-KCI transport-key secrecy experiment: responder static key
-`s_r` and `psk` are compromised upfront; `A` adaptively chooses initiator ephemeral `e_a`. -/
+/-- Chosen-ephemeral honest-transcript Responder-KCI transport-key secrecy experiment: responder
+static key `s_r` and `psk` are compromised upfront; `A` sees `(S_i, E_r, s_r, psk)` and adaptively
+chooses initiator ephemeral `e_a`. -/
 @[expose] noncomputable def noiseRespKCIKeyExperiment (p : HandshakePattern)
     (A : NoiseKCIKeyAdversary G q K D PSK CTStatic CTEmpty St₁) (ideal : Bool) : Experiment := do
   let sI ← $ᵗ ZMod q
   let sR ← $ᵗ ZMod q
   let eR ← $ᵗ ZMod q
   let psk ← $ᵗ PSK
-  let (eA, st₁) ← A.phase1 (sI • S.g) sR psk
+  let (eA, st₁) ← A.phase1 (sI • S.g) (eR • S.g) sR psk
   let (tr, stF) := S.evalPattern p (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eA, eR, psk⟩)
   let keys ← if ideal then $ᵗ (K × K) else pure (S.split stF)
   A.phase2 st₁ tr stF.core.handshakeHash keys
 
-/-- Active known-ephemeral Initiator-KCI transport-key secrecy experiment: initiator static key
-`s_i` and `psk` are compromised upfront; `A` adaptively chooses responder ephemeral `e_a`. -/
+/-- Chosen-ephemeral honest-transcript Initiator-KCI transport-key secrecy experiment: initiator
+static key `s_i` and `psk` are compromised upfront; `A` sees `(S_r, E_i, s_i, psk)` (including the
+initiator's flight-1 ephemeral `E_i = eI • S.g`) and adaptively chooses responder ephemeral `e_a`.
+-/
 @[expose] noncomputable def noiseInitKCIKeyExperiment (p : HandshakePattern)
     (A : NoiseKCIKeyAdversary G q K D PSK CTStatic CTEmpty St₁) (ideal : Bool) : Experiment := do
   let sR ← $ᵗ ZMod q
   let sI ← $ᵗ ZMod q
   let eI ← $ᵗ ZMod q
   let psk ← $ᵗ PSK
-  let (eA, st₁) ← A.phase1 (sR • S.g) sI psk
+  let (eA, st₁) ← A.phase1 (sR • S.g) (eI • S.g) sI psk
   let (tr, stF) := S.evalPattern p (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eA, psk⟩)
   let keys ← if ideal then $ᵗ (K × K) else pure (S.split stF)
   A.phase2 st₁ tr stF.core.handshakeHash keys
 
-/-- Context sampler for Responder-KCI (`se` anchor) and Initiator-KCI (`es` anchor) reductions. -/
+/-- Context sampler for Responder-KCI (`se` anchor) and Initiator-KCI (`es` anchor) reductions,
+forwarding both DDH challenge shares `(X, Y)` to `phase1`. -/
 @[expose] noncomputable def kciCtxSampler (sampleExp : ProbComp (ZMod q))
-    (phase1 : G → ZMod q → PSK → ProbComp (ZMod q × St₁)) (X : G) :
+    (phase1 : G → G → ZMod q → PSK → ProbComp (ZMod q × St₁)) (X Y : G) :
     ProbComp (ZMod q × PSK × ZMod q × St₁) := do
   let sComp ← sampleExp
   let psk ← $ᵗ PSK
-  let (eA, st₁) ← phase1 X sComp psk
+  let (eA, st₁) ← phase1 X Y sComp psk
   return (sComp, psk, eA, st₁)
 
 /-- DH input embedding for Responder-KCI (`se` anchor): `(X, Y, Z) = (S_i, E_r, se)`. -/
@@ -731,7 +741,7 @@ private theorem kci_keySecrecy_core
         (PMF.uniformOfFintype (ZMod q)).bind fun sComp =>
           (PMF.uniformOfFintype (ZMod q)).bind fun ePeer =>
             (PMF.uniformOfFintype PSK).bind fun psk =>
-              (ProbComp.eval (A.phase1 (sPeer • S.g) sComp psk)).bind fun ⟨eA, st₁⟩ =>
+              (ProbComp.eval (A.phase1 (sPeer • S.g) (ePeer • S.g) sComp psk)).bind fun ⟨eA, st₁⟩ =>
                 let (tr, stF) := S.evalPattern p
                   (mkInputs (sPeer • S.g) (ePeer • S.g) ((sPeer * ePeer) • S.g)
                     (sComp, psk, eA, st₁))
@@ -751,12 +761,13 @@ private theorem kci_keySecrecy_core
           (PMF.uniformOfFintype (ZMod q)).bind fun sPeer =>
             (PMF.uniformOfFintype (ZMod q)).bind fun ePeer =>
               (PMF.uniformOfFintype PSK).bind fun psk =>
-                (ProbComp.eval (A.phase1 (sPeer • S.g) sComp psk)).bind fun ⟨eA, st₁⟩ =>
-                  let (tr, stF) := S.evalPattern p
-                    (mkInputs (sPeer • S.g) (ePeer • S.g) ((sPeer * ePeer) • S.g)
-                      (sComp, psk, eA, st₁))
-                  ProbComp.eval ((if ideal then $ᵗ (K × K) else pure (S.split stF)) >>=
-                    A.phase2 st₁ tr stF.core.handshakeHash) := by
+                (ProbComp.eval (A.phase1 (sPeer • S.g) (ePeer • S.g) sComp psk)).bind
+                  fun ⟨eA, st₁⟩ =>
+                    let (tr, stF) := S.evalPattern p
+                      (mkInputs (sPeer • S.g) (ePeer • S.g) ((sPeer * ePeer) • S.g)
+                        (sComp, psk, eA, st₁))
+                    ProbComp.eval ((if ideal then $ᵗ (K × K) else pure (S.split stF)) >>=
+                      A.phase2 st₁ tr stF.core.handshakeHash) := by
       simp only [ddhRealExperiment, dhAnchorToDDH, kciCtxSampler, kciPhase2Adapter,
         ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
       pmf_hoist (ProbComp.eval sampleExp)
@@ -782,9 +793,10 @@ private theorem kci_keySecrecy_core
     using [hHop false, hMain, Game.advantage_comm _ _ ▸ hHop true]
 
 omit [DecidableEq D] in
-/-- **Headline Theorem (`noiseCompiler_respKCI_keySecrecy_adv_le`) — Responder-KCI-Resistant
-Transport-Key Secrecy (`se` anchor)**: for any pattern `p` with unique `.dhSE` at index `k`, even
-when `s_r` and `psk` are compromised upfront and `A` adaptively chooses `e_a`, transport-key
+/-- **Headline Theorem (`noiseCompiler_respKCI_keySecrecy_adv_le`) — Chosen-Ephemeral
+Responder-KCI-Resistant Transport-Key Secrecy (`se` anchor)**: for any pattern `p` with unique
+`.dhSE` at index `k`, even when `s_r` and `psk` are compromised upfront and `A` sees `(S_i, E_r)`
+before adaptively choosing `e_a` (in the honest-transcript model), transport-key
 indistinguishability reduces to DDH on `(s_i, e_r)`, Dual-PRF on `se`, the post-`se` PRF chain,
 `Split` KDF, plus `6 * δ`. -/
 theorem noiseCompiler_respKCI_keySecrecy_adv_le
@@ -812,11 +824,12 @@ theorem noiseCompiler_respKCI_keySecrecy_adv_le
         ProbComp.eval_pure, pmf_norm]
 
 omit [DecidableEq D] in
-/-- **Headline Theorem (`noiseCompiler_initKCI_keySecrecy_adv_le`) — Initiator-KCI-Resistant
-Transport-Key Secrecy (`es` anchor)**: for any pattern `p` with unique `.dhES` at index `k`, even
-when `s_i` and `psk` are compromised upfront and `A` adaptively chooses responder ephemeral `e_a`,
-transport-key indistinguishability reduces to DDH on `(s_r, e_i)`, Dual-PRF on `es`, the post-`es`
-PRF chain, `Split` KDF, plus `6 * δ`. -/
+/-- **Headline Theorem (`noiseCompiler_initKCI_keySecrecy_adv_le`) — Chosen-Ephemeral
+Initiator-KCI-Resistant Transport-Key Secrecy (`es` anchor)**: for any pattern `p` with unique
+`.dhES` at index `k`, even when `s_i` and `psk` are compromised upfront and `A` observes flight-1
+ephemeral `E_i` alongside `S_r` before adaptively choosing responder ephemeral `e_a` (in the
+honest-transcript model), transport-key indistinguishability reduces to DDH on `(s_r, e_i)`,
+Dual-PRF on `es`, the post-`es` PRF chain, `Split` KDF, plus `6 * δ`. -/
 theorem noiseCompiler_initKCI_keySecrecy_adv_le
     (hg : Function.Bijective fun c : ZMod q => c • S.g)
     (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
@@ -895,12 +908,13 @@ theorem noiseNK_compiler_initKCI_adv_le
 
 end KCIKeySecrecy
 
-/-! ### 4. Passive initiator static-key confidentiality (`IK` / `IKpsk2` flight 1) -/
+/-! ### 4. Passive initiator static-key confidentiality (`IK`/`IKpsk2` flight-1 prefix) -/
 
 /-- Passive initiator identity-hiding adversary: given responder static public key `S_r`, chooses
 two candidate initiator static public keys `(S₀, S₁)` and state `st`, then observes the initiator's
-ephemeral share `E_i` and encrypted static-key ciphertext `ct_s` and guesses which identity was
-encrypted. -/
+flight-1 ephemeral share `E_i` and encrypted static-key ciphertext `ct_s` (the `[.e, .es, .s]`
+prefix of `IK`/`IKpsk2`, excluding the trailing `ss`-encrypted empty payload) and guesses which
+identity was encrypted. -/
 structure NoiseInitStaticIndAdversary (G CTStatic St : Type) where
   /-- Given `S_r`, output candidate initiator static public keys `(S₀, S₁)` and state `st`. -/
   choose : G → ProbComp (G × G × St)
@@ -922,8 +936,25 @@ before the `es` token: `MixHash(S_r)`, `MixHash(E_i)`, and (when `isPSK = true`)
   let st₁ := S.mixHash st₀ (S.encodeGroup eIPub)
   if isPSK then S.mixKey st₁ eIPub else st₁
 
-/-- Passive initiator static-key confidentiality experiment for `IK` (`isPSK = false`) and
-`IKpsk2` (`isPSK = true`) flight 1. -/
+omit [NeZero q] [Fintype G] [DecidableEq G] [Fintype K] [Nonempty K] [DecidableEq K] in
+/-- **Compiler linkage for `IK` / `IKpsk2` flight-1 static-key encryption**: for both
+`noisePatternIK` (`isPSK = false`) and `noisePatternIKpsk2` (`isPSK = true`), the wire tokens
+emitted in flight 1 of `S.evalPattern` (and hence `S.runPattern` via `runPattern_eq_evalPattern`)
+are `[.ephemeral (eI • g), .staticCipher ctS]`, where `ctS` is the exact ciphertext encrypted in
+`noiseIKInitStaticIndExperiment`. -/
+theorem evalPattern_ik_flight1_staticCipher (isPSK : Bool) (keys : HandshakeKeyBundle q PSK) :
+    let p := if isPSK then noisePatternIKpsk2 else noisePatternIK
+    let pre := S.ikPreESState isPSK (keys.sR • S.g) (keys.eI • S.g)
+    let (_, kES) := S.hkdf2 pre.core.chainingKey ((keys.eI * keys.sR) • S.g)
+    let ctS := S.aeadStatic.encrypt kES (keys.sI • S.g) pre.core.handshakeHash 0
+    ∃ pl rest,
+      (S.evalPattern p (HandshakeDHInputs.ofScalars S.g keys)).1 =
+        ⟨[.ephemeral (keys.eI • S.g), .staticCipher ctS], pl⟩ :: rest := by
+  cases isPSK <;> exact ⟨_, _, rfl⟩
+
+/-- Passive initiator static-key confidentiality experiment for the flight-1 `[.e, .es, .s]` wire
+prefix `(E_i, ct_s)` of `IK` (`isPSK = false`) and `IKpsk2` (`isPSK = true`), omitting the
+trailing `ss`-encrypted empty payload. -/
 @[expose] noncomputable def noiseIKInitStaticIndExperiment (isPSK : Bool)
     (A : NoiseInitStaticIndAdversary G CTStatic St) (b : Bool) : Experiment := do
   let sR ← $ᵗ ZMod q
@@ -987,10 +1018,12 @@ confidentiality, drawing `(s_r, e_i)` from `sampleExp`. -/
 
 omit [DecidableEq G] in
 /-- **Headline Theorem (`noiseIK_initStaticInd_adv_le`) — Passive Initiator Static-Key
-Confidentiality for `IK` and `IKpsk2` Flight 1**: distinguishing candidate initiator static keys
-`(S₀, S₁)` from the flight-1 ephemeral and static ciphertext reduces to DDH on `(e_i, s_r)`,
-Dual-PRF security of `hkdf2` keyed by `es`, one-time nonce-0 IND-CPA security of `aeadStatic`,
-plus `4 * δ` exponent-sampling transfer. -/
+Confidentiality for the `IK` / `IKpsk2` Flight-1 `(E_i, ct_s)` Prefix**: distinguishing candidate
+initiator static keys `(S₀, S₁)` from the flight-1 ephemeral and static ciphertext `(E_i, ct_s)`
+(linked to `evalPattern` via `evalPattern_ik_flight1_staticCipher`; excludes the trailing
+`ss`-encrypted empty payload) reduces to DDH on `(e_i, s_r)`, Dual-PRF security of `hkdf2` keyed
+by `es`, one-time nonce-0 IND-CPA security of `aeadStatic`, plus `4 * δ` exponent-sampling
+transfer. -/
 theorem noiseIK_initStaticInd_adv_le
     (hg : Function.Bijective fun c : ZMod q => c • S.g)
     (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
@@ -1184,31 +1217,12 @@ theorem noiseIKNoEE_breaks_forwardSecrecy_counterexample
             simp only [applyMixEvent, HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput,
               smul_smul, mul_comm])
       exact congrArg (fun r => (r.1, r.2.1)) hc
-    have hTrEq : (S.evalPattern noisePatternIKNoEE
-        (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩)).1 =
-        [⟨[.ephemeral (eI • S.g),
-          (S.encryptAndHashStatic
-            (S.mixKey (S.mixHash (S.mixHash S.initState (S.encodeGroup (sR • S.g)))
-              (S.encodeGroup (eI • S.g))) ((eI * sR) • S.g)) (sI • S.g)).1],
-          (S.encryptAndHashPayload
-            (S.mixKey (S.encryptAndHashStatic
-              (S.mixKey (S.mixHash (S.mixHash S.initState (S.encodeGroup (sR • S.g)))
-                (S.encodeGroup (eI • S.g))) ((eI * sR) • S.g)) (sI • S.g)).2
-              ((sI * sR) • S.g))).1⟩,
-         ⟨[.ephemeral (eR • S.g)],
-          (S.encryptAndHashPayload
-            (S.mixKey
-              (S.mixHash
-                (S.encryptAndHashPayload
-                  (S.mixKey (S.encryptAndHashStatic
-                    (S.mixKey (S.mixHash (S.mixHash S.initState (S.encodeGroup (sR • S.g)))
-                      (S.encodeGroup (eI • S.g))) ((eI * sR) • S.g)) (sI • S.g)).2
-                    ((sI * sR) • S.g))).2
-                (S.encodeGroup (eR • S.g)))
-              ((sI * eR) • S.g))).1⟩] := by
-      simp [evalPattern, evalPatternWith, evalPatternBy, noisePatternIKNoEE, initPreMessagesState,
-        mixPreToken, evalMessagesBy, evalMessageBy, evalTokenBy, evalMixStepBy, overrideHandler,
-        applyMixEvent, HandshakeDHInputs.ofScalars, HandshakeDHInputs.mixGroupInput]
+    have hTrEq : ∃ ctS p1 p2,
+        (S.evalPattern noisePatternIKNoEE
+          (HandshakeDHInputs.ofScalars S.g ⟨sI, sR, eI, eR, psk⟩)).1 =
+          [⟨[.ephemeral (eI • S.g), ctS], p1⟩, ⟨[.ephemeral (eR • S.g)], p2⟩] :=
+      ⟨_, _, _, rfl⟩
+    obtain ⟨ctS, p1, p2, hTrEq⟩ := hTrEq
     dsimp only
     rw [hTrEq]
     simp only [ikNoEEFSAttack, congrArg Prod.snd hSame]
@@ -1245,73 +1259,136 @@ theorem noiseIKNoEE_breaks_forwardSecrecy_counterexample
     rw [hReal, hIdeal]
     exact inv_le_one_of_one_le₀ (by exact_mod_cast Fintype.card_pos (α := K × K))), hReal, hIdeal]
 
-/-- Faulty token evaluator that omits `MixHash` (leaving `handshakeHash` untouched across wire
-ephemeral and ciphertext writes while preserving all `MixKey`/`MixKeyAndHash` transitions). -/
-@[expose] def evalTokenNoMixHash (isPSK : Bool) (sender : HandshakeRole)
-    (inp : HandshakeDHInputs G PSK)
-    (acc : CompilerSymmetricState K D × List (WireToken G CTStatic)) :
-    NoiseToken → CompilerSymmetricState K D × List (WireToken G CTStatic)
-  | .e =>
-    let ePub := match sender with | .initiator => inp.eIPub | .responder => inp.eRPub
-    let sym₁ := if isPSK then S.mixKey acc.1 ePub else acc.1
-    (sym₁, .ephemeral ePub :: acc.2)
-  | .s =>
-    let sPub := match sender with | .initiator => inp.sIPub | .responder => inp.sRPub
-    match acc.1.cipherKey with
-    | none => (acc.1, .staticPlain sPub :: acc.2)
-    | some k =>
-      let ct := S.aeadStatic.encrypt k sPub acc.1.core.handshakeHash acc.1.nonce
-      ({ acc.1 with nonce := acc.1.nonce + 1 }, .staticCipher ct :: acc.2)
-  | .ee => (S.mixKey acc.1 inp.dhEE, acc.2)
-  | .es => (S.mixKey acc.1 inp.dhES, acc.2)
-  | .se => (S.mixKey acc.1 inp.dhSE, acc.2)
-  | .ss => (S.mixKey acc.1 inp.dhSS, acc.2)
-  | .psk => (S.mixKeyAndHash acc.1 inp.psk, acc.2)
-
-/-- Message-list evaluator omitting `MixHash` on all tokens and payloads. -/
-@[expose] def evalMessagesNoMixHash (isPSK : Bool) (inp : HandshakeDHInputs G PSK) :
-    List MessagePattern → CompilerSymmetricState K D →
-    List (CompiledMessage G CTStatic CTEmpty) × CompilerSymmetricState K D
-  | [], st => ([], st)
-  | m :: ms, st =>
-    let (st₁, wRev) := m.tokens.foldl (S.evalTokenNoMixHash isPSK m.sender inp) (st, [])
-    let (pl, st₂) :=
-      match st₁.cipherKey with
-      | none => (none, st₁)
-      | some k =>
-        (some (S.aeadEmpty.encrypt k () st₁.core.handshakeHash st₁.nonce),
-          { st₁ with nonce := st₁.nonce + 1 })
-    let (rest, stF) := evalMessagesNoMixHash isPSK inp ms st₂
-    (⟨wRev.reverse, pl⟩ :: rest, stF)
-
-/-- Faulty pattern evaluator omitting `MixHash` on all pre-messages, tokens, and payloads. -/
-@[expose] def evalPatternNoMixHash (p : HandshakePattern) (inp : HandshakeDHInputs G PSK) :
-    List (CompiledMessage G CTStatic CTEmpty) × CompilerSymmetricState K D :=
-  S.evalMessagesNoMixHash p.isPSK inp p.messages S.initState
-
-omit [AddCommGroup G] [Module (ZMod q) G] in
 /-- **Defensive Counterexample 3 (`noise_omitted_mixHash_transcript_binding_counterexample`)**:
-when `MixHash` is omitted (`evalPatternNoMixHash`), modifying a transmitted public key / wire
-ephemeral header (`e₁ ≠ e₂` on the wire while keeping DH secrets fixed) in `Noise_XX` produces
-*distinct wire transcripts* (`tr₁ ≠ tr₂`) yet *identical* final handshake hashes and *identical*
-split transport keys, breaking transcript binding with collision probability `1`. -/
+interactive `writeMessage`/`readMessage` transcript-binding separation on real `Noise_XX` with
+genuinely realizable scalar keys `(sI, sR, e₁, e₂, eR, psk)` satisfying `e₁ • g ≠ e₂ • g` and
+`eR • (e₁ • g) = eR • (e₂ • g)` and `sR • (e₁ • g) = sR • (e₂ • g)` (for example `eR = sR = 0` in
+any group, or Curve25519 low-order cofactor-8 torsion `e₂ = e₁ + T`):
+1. When `MixHash` is omitted (`SNoMix := { S with mixHashOp := fun h _ => h }`), an active MITM
+   swapping flight 1 from `m₁ = ⟨[.ephemeral (e₁ • g)], none⟩` to
+   `m₁' = ⟨[.ephemeral (e₂ • g)], none⟩ ≠ m₁` completes all three `Noise_XX` flights via real
+   `writeMessage`/`readMessage` on both parties with **identical** final `handshakeHash` and
+   **identical** split transport keys despite Alice and Bob processing distinct transcripts.
+2. With real `MixHash` (`S`), an AD-authenticating `aeadStatic`, and first-flight hash separation
+   `hHashSep`, Alice's `readMessage` deterministically **rejects (`= none`)** flight 2. -/
 theorem noise_omitted_mixHash_transcript_binding_counterexample
-    {e₁ e₂ : G} (hne : e₁ ≠ e₂) (sIPub sRPub eRPub dhEE dhES dhSE dhSS : G) (psk : PSK) :
-    let inp₁ : HandshakeDHInputs G PSK :=
-      ⟨sIPub, sRPub, e₁, eRPub, dhEE, dhES, dhSE, dhSS, psk⟩
-    let inp₂ : HandshakeDHInputs G PSK :=
-      ⟨sIPub, sRPub, e₂, eRPub, dhEE, dhES, dhSE, dhSS, psk⟩
-    let r₁ := S.evalPatternNoMixHash noisePatternXX inp₁
-    let r₂ := S.evalPatternNoMixHash noisePatternXX inp₂
-    r₁.1 ≠ r₂.1 ∧
-    r₁.2.core.handshakeHash = r₂.2.core.handshakeHash ∧
-    S.split r₁.2 = S.split r₂.2 := by
-  refine ⟨?_, rfl, rfl⟩
-  intro hEq
-  simp only [evalPatternNoMixHash, evalMessagesNoMixHash, noisePatternXX, evalTokenNoMixHash,
-    List.foldl_cons, List.foldl_nil, List.reverse_cons, List.reverse_nil, List.nil_append,
-    List.cons.injEq, CompiledMessage.mk.injEq, WireToken.ephemeral.injEq] at hEq
-  exact hne hEq.1.1.1
+    (hS : S.aeadStatic.Correct) (hE : S.aeadEmpty.Correct)
+    (hADStatic : ∀ k pt ad₁ ad₂ n, ad₁ ≠ ad₂ →
+      S.aeadStatic.decrypt k (S.aeadStatic.encrypt k pt ad₁ n) ad₂ n = none)
+    (sI sR e₁ e₂ eR : ZMod q) (psk : PSK)
+    (hNe : e₁ • S.g ≠ e₂ • S.g)
+    (hCollE : eR • (e₁ • S.g) = eR • (e₂ • S.g))
+    (hCollS : sR • (e₁ • S.g) = sR • (e₂ • S.g))
+    (hHashSep :
+      let h1 (e : G) :=
+        (S.encryptAndHashPayload (S.mixHash S.initState (S.encodeGroup e))).2.core.handshakeHash
+      S.mixHashOp (h1 (e₁ • S.g)) (S.encodeGroup (eR • S.g)) ≠
+        S.mixHashOp (h1 (e₂ • S.g)) (S.encodeGroup (eR • S.g))) :
+    let SNoMix : NoiseCompilerScheme G q K D PSK CTStatic CTEmpty :=
+      { S with mixHashOp := fun h _ => h }
+    let f1 : MessagePattern := ⟨.initiator, [.e]⟩
+    let f2 : MessagePattern := ⟨.responder, [.e, .ee, .s, .es]⟩
+    let f3 : MessagePattern := ⟨.initiator, [.s, .se]⟩
+    let ksI₀ : PartyKeyState G q := ⟨sI, e₁, none, none⟩
+    let ksR₀ : PartyKeyState G q := ⟨sR, eR, none, none⟩
+    let m₁' : CompiledMessage G CTStatic CTEmpty := ⟨[.ephemeral (e₂ • S.g)], none⟩
+    (∃ m₁ m₂ m₃ stI₁ ksR₁ stR₁ stR₂ ksI₂ stI₂ stI₃ ksR₃ stR₃,
+      m₁ ≠ m₁' ∧
+      SNoMix.writeMessage false psk f1 ksI₀ SNoMix.initState = some (m₁, stI₁) ∧
+      SNoMix.readMessage false psk f1 ksR₀ SNoMix.initState m₁' = some (ksR₁, stR₁) ∧
+      SNoMix.writeMessage false psk f2 ksR₁ stR₁ = some (m₂, stR₂) ∧
+      SNoMix.readMessage false psk f2 ksI₀ stI₁ m₂ = some (ksI₂, stI₂) ∧
+      SNoMix.writeMessage false psk f3 ksI₂ stI₂ = some (m₃, stI₃) ∧
+      SNoMix.readMessage false psk f3 ksR₁ stR₂ m₃ = some (ksR₃, stR₃) ∧
+      stI₃.core.handshakeHash = stR₃.core.handshakeHash ∧
+      SNoMix.split stI₃ = SNoMix.split stR₃) ∧
+    (∃ m₁ m₂ stI₁ ksR₁ stR₁ stR₂,
+      m₁ ≠ m₁' ∧
+      S.writeMessage false psk f1 ksI₀ S.initState = some (m₁, stI₁) ∧
+      S.readMessage false psk f1 ksR₀ S.initState m₁' = some (ksR₁, stR₁) ∧
+      S.writeMessage false psk f2 ksR₁ stR₁ = some (m₂, stR₂) ∧
+      S.readMessage false psk f2 ksI₀ stI₁ m₂ = none) := by
+  have hcomm (a b : ZMod q) : a • (b • S.g) = b • (a • S.g) := by
+    rw [smul_smul, smul_smul, mul_comm]
+  have hM1Ne : (⟨[.ephemeral (e₁ • S.g)], none⟩ : CompiledMessage G CTStatic CTEmpty) ≠
+      ⟨[.ephemeral (e₂ • S.g)], none⟩ := by
+    intro heq
+    exact hNe (WireToken.ephemeral.inj (List.cons.inj (CompiledMessage.mk.inj heq).1).1)
+  dsimp only [NonceCipher.Correct] at hS hE
+  refine ⟨?_, ?_⟩
+  · set SNoMix : NoiseCompilerScheme G q K D PSK CTStatic CTEmpty :=
+      { S with mixHashOp := fun h _ => h }
+    set ck₁ := (S.hkdf2 S.initChainingKey (eR • (e₂ • S.g))).1
+    set k₁ := (S.hkdf2 S.initChainingKey (eR • (e₂ • S.g))).2
+    set ck₂ := (S.hkdf2 ck₁ (sR • (e₂ • S.g))).1
+    set k₂ := (S.hkdf2 ck₁ (sR • (e₂ • S.g))).2
+    set ck₃ := (S.hkdf2 ck₂ (sI • (eR • S.g))).1
+    set k₃ := (S.hkdf2 ck₂ (sI • (eR • S.g))).2
+    set m₂ : CompiledMessage G CTStatic CTEmpty :=
+      ⟨[.ephemeral (eR • S.g), .staticCipher (S.aeadStatic.encrypt k₁ (sR • S.g) S.initHash 0)],
+        some (S.aeadEmpty.encrypt k₂ () S.initHash 0)⟩
+    set m₃ : CompiledMessage G CTStatic CTEmpty :=
+      ⟨[.staticCipher (S.aeadStatic.encrypt k₂ (sI • S.g) S.initHash 1)],
+        some (S.aeadEmpty.encrypt k₃ () S.initHash 0)⟩
+    have hw1 : SNoMix.writeMessage false psk ⟨.initiator, [.e]⟩ ⟨sI, e₁, none, none⟩
+        SNoMix.initState = some (⟨[.ephemeral (e₁ • S.g)], none⟩, SNoMix.initState) := by
+      simp [SNoMix, writeMessage, writeTokens, writeToken, encryptAndHashPayload, mixHash,
+        initState]
+    have hr1 : SNoMix.readMessage false psk ⟨.initiator, [.e]⟩ ⟨sR, eR, none, none⟩
+        SNoMix.initState ⟨[.ephemeral (e₂ • S.g)], none⟩ =
+        some (⟨sR, eR, none, some (e₂ • S.g)⟩, SNoMix.initState) := by
+      simp [SNoMix, readMessage, readTokens, readToken, decryptAndHashPayload, mixHash, initState]
+    have hw2 : SNoMix.writeMessage false psk ⟨.responder, [.e, .ee, .s, .es]⟩
+        ⟨sR, eR, none, some (e₂ • S.g)⟩ SNoMix.initState =
+        some (m₂, ⟨⟨ck₂, S.initHash⟩, some k₂, 1⟩) := by
+      simp [SNoMix, m₂, ck₁, k₁, ck₂, k₂, writeMessage, writeTokens, writeToken,
+        encryptAndHashStatic, encryptAndHashPayload, mixHash, mixKey, initState]
+    have hr2 : SNoMix.readMessage false psk ⟨.responder, [.e, .ee, .s, .es]⟩
+        ⟨sI, e₁, none, none⟩ SNoMix.initState m₂ =
+        some (⟨sI, e₁, some (sR • S.g), some (eR • S.g)⟩, ⟨⟨ck₂, S.initHash⟩, some k₂, 1⟩) := by
+      simp [SNoMix, m₂, ck₁, k₁, ck₂, k₂, readMessage, readTokens, readToken,
+        decryptAndHashStatic, decryptAndHashPayload, mixHash, mixKey, initState,
+        hcomm e₁ eR, hCollE, hS, hcomm e₁ sR, hCollS, hE]
+    have hw3 : SNoMix.writeMessage false psk ⟨.initiator, [.s, .se]⟩
+        ⟨sI, e₁, some (sR • S.g), some (eR • S.g)⟩ ⟨⟨ck₂, S.initHash⟩, some k₂, 1⟩ =
+        some (m₃, ⟨⟨ck₃, S.initHash⟩, some k₃, 1⟩) := by
+      simp [SNoMix, m₃, ck₃, k₃, writeMessage, writeTokens, writeToken,
+        encryptAndHashStatic, encryptAndHashPayload, mixHash, mixKey]
+    have hr3 : SNoMix.readMessage false psk ⟨.initiator, [.s, .se]⟩
+        ⟨sR, eR, none, some (e₂ • S.g)⟩ ⟨⟨ck₂, S.initHash⟩, some k₂, 1⟩ m₃ =
+        some (⟨sR, eR, some (sI • S.g), some (e₂ • S.g)⟩, ⟨⟨ck₃, S.initHash⟩, some k₃, 1⟩) := by
+      simp [SNoMix, m₃, ck₃, k₃, readMessage, readTokens, readToken,
+        decryptAndHashStatic, decryptAndHashPayload, mixHash, mixKey, hcomm eR sI, hS, hE]
+    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, hM1Ne, hw1, hr1, hw2, hr2, hw3, hr3, rfl, rfl⟩
+  · set stI₁ := (S.encryptAndHashPayload (S.mixHash S.initState (S.encodeGroup (e₁ • S.g)))).2
+    set stR₁ := (S.encryptAndHashPayload (S.mixHash S.initState (S.encodeGroup (e₂ • S.g)))).2
+    have hw1 : S.writeMessage false psk ⟨.initiator, [.e]⟩ ⟨sI, e₁, none, none⟩ S.initState =
+        some (⟨[.ephemeral (e₁ • S.g)], none⟩, stI₁) := by
+      simp [stI₁, writeMessage, writeTokens, writeToken, encryptAndHashPayload, mixHash, initState]
+    have hr1 : S.readMessage false psk ⟨.initiator, [.e]⟩ ⟨sR, eR, none, none⟩ S.initState
+        ⟨[.ephemeral (e₂ • S.g)], none⟩ = some (⟨sR, eR, none, some (e₂ • S.g)⟩, stR₁) := by
+      simp [stR₁, readMessage, readTokens, readToken, decryptAndHashPayload,
+        encryptAndHashPayload, mixHash, initState]
+    set stR2e := S.mixKey (S.mixHash stR₁ (S.encodeGroup (eR • S.g))) (eR • (e₂ • S.g))
+    set stR2s := (S.encryptAndHashStatic stR2e (sR • S.g)).2
+    set stR2es := S.mixKey stR2s (sR • (e₂ • S.g))
+    set m₂ : CompiledMessage G CTStatic CTEmpty :=
+      ⟨[.ephemeral (eR • S.g), (S.encryptAndHashStatic stR2e (sR • S.g)).1],
+        (S.encryptAndHashPayload stR2es).1⟩
+    have hw2 : S.writeMessage false psk ⟨.responder, [.e, .ee, .s, .es]⟩
+        ⟨sR, eR, none, some (e₂ • S.g)⟩ stR₁ =
+        some (m₂, (S.encryptAndHashPayload stR2es).2) := by
+      simp [m₂, stR2e, stR2s, stR2es, writeMessage, writeTokens, writeToken]
+    have hr2 : S.readMessage false psk ⟨.responder, [.e, .ee, .s, .es]⟩
+        ⟨sI, e₁, none, none⟩ stI₁ m₂ = none := by
+      have hckI : stI₁.core.chainingKey = S.initChainingKey := by simp [stI₁, initState]
+      have hckR : stR₁.core.chainingKey = S.initChainingKey := by simp [stR₁, initState]
+      have hAD : S.mixHashOp stR₁.core.handshakeHash (S.encodeGroup (eR • S.g)) ≠
+          S.mixHashOp stI₁.core.handshakeHash (S.encodeGroup (eR • S.g)) := hHashSep.symm
+      simp [m₂, stR2e, readMessage, readTokens, readToken, encryptAndHashStatic,
+        decryptAndHashStatic, mixHash, mixKey, hckI, hckR, hcomm e₁ eR, hCollE,
+        hADStatic _ _ _ _ _ hAD]
+    exact ⟨_, _, _, _, _, _, hM1Ne, hw1, hr1, hw2, hr2⟩
 
 end DefensiveCounterexamples
 

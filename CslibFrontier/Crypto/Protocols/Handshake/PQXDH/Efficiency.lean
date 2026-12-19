@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
+public import CslibFrontier.Crypto.Protocols.Handshake.HandshakeEfficiency
 public import CslibFrontier.Crypto.Protocols.Handshake.PQXDH.Security
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
@@ -49,19 +50,10 @@ public section
 
 namespace Cslib.Crypto.Protocols.Handshake.PQXDH
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.Handshake Cslib.Probability Turing.MultiTapeTM
 open PQXDHScheme
 
-/-! ### 1. Structure encodings and word-oracle query helper -/
-
-private theorem isOraclePPTOn_queryWord_const {Op Q R : Type} [DecidableEq Op] [Finite Op]
-    (c : OracleCodec Op Q fun _ => R) {opEncoding : Op ↪ List Bool}
-    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    (hEncQ : ComputableInPolyTime c.encodeQuery encQ (encProd opEncoding encBits))
-    {decR : List Bool → R} (hDecR : ComputableInPolyTime decR encBits encR) (maxReply : ℕ) :
-    IsOraclePPTOn encQ encR (c.queryWord (fun _ => maxReply) (fun _ => decR)) :=
-  IsOraclePPTOn.queryWord c (opEncoding := opEncoding) hEncQ
-    (ComputableInPolyTime.const maxReply) (by realize_ppt)
+/-! ### 1. Structure encodings -/
 
 section Encodings
 
@@ -95,11 +87,6 @@ enc_structure encPQXDHKEMChallenge (encPKPQ : PK_PQ ↪ List Bool)
     (encCTPQ : CT_PQ ↪ List Bool) (encKPQ : K_PQ ↪ List Bool) :
     KEM.Challenge PK_PQ CT_PQ K_PQ where
   pk : encPKPQ, ct : encCTPQ, key : encKPQ
-
-/-- Polynomial-time encoding of a DDH group-element triple `(X, Y, Z)`: right-nested `encProd`
-framing `X`, then framing `Y`, followed by unframed trailing `Z`. -/
-abbrev encPQXDHDDHTriple (encG : G ↪ List Bool) : (G × G × G) ↪ List Bool :=
-  encProd encG (encProd encG encG)
 
 end Encodings
 
@@ -241,7 +228,7 @@ private theorem computable_optionMapMulSmulBase :
 theorem isPPTOn_pqxdhClassicalToDDH (useOPK : Bool)
     (A : PQXDHClassicalAdversary G q PK_PQ SK_PQ CT_PQ K)
     (hA : IsPPTOn ctx.encClassicalView encBool A) :
-    IsPPTOn (encPQXDHDDHTriple ctx.encG) encBool
+    IsPPTOn (encDDHTriple ctx.encG) encBool
       (fun (X, Y, Z) => S.pqxdhClassicalToDDH sampleExp useOPK A X Y Z) := by
   have := ctx.hSampleExp
   have := isPPTOn_sampleOptScalar ctx useOPK
@@ -273,7 +260,7 @@ theorem isOraclePPTOn_pqxdhClassicalToDualPRF (useOPK : Bool)
   have := computable_pqxdhSmulBase ctx
   have := ctx.hSmul2
   have := computable_optionMapSmulX ctx
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.pqxdhClassicalToDualPRF sampleExp useOPK A)) = (fun _ => do
       let ekA ← ProbOracleComp.sample sampleExp
@@ -327,7 +314,7 @@ theorem isOraclePPTOn_pqxdhPQToDualPRF (useOPK : Bool)
   have := ctx.hMulExp
   have := computable_pqxdhSmulBase ctx
   have := computable_optionMapMulSmulBase ctx
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.pqxdhPQToDualPRF sampleExp useOPK A)) = (fun _ => do
       let (pkPQ, _) ← ProbOracleComp.sample S.pqKem.keyGen
@@ -391,7 +378,7 @@ theorem isOraclePPTOn_pqxdhBundleAuthToEUFCMA [DecidableEq G]
   have := ctx.hKEMKeyGen
   have := ctx.hEncodeSPK
   have := ctx.hEncodePQPK
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecSig maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecSig maxReply
   have heq : (fun pkSig : PK_Sig => c.toWord (fun _ => maxReply) (fun _ => decSig)
         (S.pqxdhBundleAuthToEUFCMA sampleExp A pkSig)) = (fun pkSig => do
       let spkB ← ProbOracleComp.sample sampleExp
@@ -471,7 +458,7 @@ private theorem closeTo_pqxdhZMod7SampleExp (w : ℕ) :
 /-- Concrete odd-prime `PQXDHScheme` over `G = ZMod 7`, `q = 7`, with a correct Boolean KEM,
 a correct domain-separated signature scheme, and an AD-authenticating AEAD, witnessing joint
 satisfiability of every hypothesis in `PQXDH.Security` and `PQXDHEncCtx`. -/
-@[expose] noncomputable def pqxdhZMod7Scheme :
+private noncomputable def pqxdhZMod7Scheme :
     PQXDHScheme (ZMod 7) 7 Bool Bool Bool Bool Unit Unit (Bool × ZMod 7) Bool Bool Bool
       (ZMod 7 × ZMod 7) (Bool × (ZMod 7 × ZMod 7)) where
   g := 1
@@ -505,6 +492,13 @@ private theorem pqxdhZMod7_kem_correct : pqxdhZMod7Scheme.pqKem.Correct := by
     PMF.support_bind, PMF.support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
     Prod.mk.injEq] at hE
   obtain ⟨b, -, rfl, rfl⟩ := hE
+  simp [pqxdhZMod7Scheme]
+
+private theorem pqxdhZMod7_sig_correct : pqxdhZMod7Scheme.sig.Correct := by
+  intro ⟨pk, sk⟩ _ m σ hS
+  simp only [pqxdhZMod7Scheme, ProbComp.eval_pure, PMF.support_pure,
+    Set.mem_singleton_iff] at hS
+  subst hS
   simp [pqxdhZMod7Scheme]
 
 private theorem pqxdhZMod7_aead_correct : pqxdhZMod7Scheme.aead.Correct := by
@@ -576,7 +570,7 @@ for both 3-DH and 4-DH), EUF-CMA active prekey-bundle authentication
 (`pqxdh_omitted_sigCheck_mitm_counterexample` and `pqxdh_omitted_ad_misbinding_counterexample`) on
 `G = ZMod 7`, `q = 7`. -/
 private example (w : ℕ) :
-    IsPPTOn (encPQXDHDDHTriple (pqxdhZMod7Ctx w).encG) encBool
+    IsPPTOn (encDDHTriple (pqxdhZMod7Ctx w).encG) encBool
       (fun (X, Y, Z) => pqxdhZMod7Scheme.pqxdhClassicalToDDH (pqxdhZMod7SampleExp w) true
         (pqxdhZMod7Scheme.pqxdhLiftToClassical (fun _ => pure false)) X Y Z) ∧
     IsPPTOn (pqxdhZMod7Ctx w).encKEMChallenge encBool
@@ -592,23 +586,50 @@ private example (w : ℕ) :
       (fun _ => pqxdhZMod7Scheme.pqxdhUnverifiedMITMPhase1 1) ∧
     (∃ bound : ℝ≥0,
       Experiment.advantage
+        (pqxdhZMod7Scheme.pqxdhHybridKeyIndExperiment false (fun _ => pure false) false)
+        (pqxdhZMod7Scheme.pqxdhHybridKeyIndExperiment false (fun _ => pure false) true) ≤ bound) ∧
+    (∃ bound : ℝ≥0,
+      Experiment.advantage
         (pqxdhZMod7Scheme.pqxdhHybridKeyIndExperiment true (fun _ => pure false) false)
         (pqxdhZMod7Scheme.pqxdhHybridKeyIndExperiment true (fun _ => pure false) true) ≤ bound) ∧
+    (∃ bound : ℝ≥0,
+      Experiment.succProbability
+        (pqxdhZMod7Scheme.pqxdhBundleAuthExperiment
+          (fun _ spk s1 pqpk s2 => pure (spk, s1, pqpk, s2))) ≤ bound) ∧
     Experiment.advantage
       (pqxdhZMod7Scheme.pqxdhUnverifiedKeyIndExperiment
         (pqxdhZMod7Scheme.pqxdhUnverifiedMITMAdversary 1) false)
       (pqxdhZMod7Scheme.pqxdhUnverifiedKeyIndExperiment
         (pqxdhZMod7Scheme.pqxdhUnverifiedMITMAdversary 1) true) =
       1 - (Fintype.card Bool : ℝ≥0)⁻¹ ∧
-    (pqxdhZMod7Scheme.pqxdhDecryptConstAD false
-        (pqxdhZMod7Scheme.aead.encrypt false true (0, 0) 0) (0, 0) = some true ∧
-      pqxdhZMod7Scheme.aead.decrypt false
-        (pqxdhZMod7Scheme.aead.encrypt false true (pqxdhZMod7Scheme.encodeAD 1 3) 0)
-        (pqxdhZMod7Scheme.encodeAD 2 3) 0 = none) := by
+    (let bundle : PQXDHPrekeyBundle (ZMod 7) Bool Unit Bool :=
+       ⟨(4 : ZMod 7) • 1, (), (0 : ZMod 7) • 1, false, none, false, true⟩
+     let SConst : PQXDHScheme (ZMod 7) 7 Bool Bool Bool Bool Unit Unit (Bool × ZMod 7) Bool Bool
+         Bool (ZMod 7 × ZMod 7) (Bool × (ZMod 7 × ZMod 7)) :=
+       { pqxdhZMod7Scheme with encodeAD := fun _ _ => ((0 : ZMod 7), (0 : ZMod 7)) }
+     (∀ out ∈ (ProbComp.eval (SConst.pqxdhInitiator 1 3 bundle true)).support,
+       ∃ msg sk, out = some (msg, sk, (0, 0)) ∧
+         SConst.pqxdhResponder 4 0 none false { msg with ikAPub := (2 : ZMod 7) • 1 } =
+           some ⟨sk, (0, 0), true⟩) ∧
+     (∀ out ∈ (ProbComp.eval (pqxdhZMod7Scheme.pqxdhInitiator 1 3 bundle true)).support,
+       ∃ msg sk ad, out = some (msg, sk, ad) ∧
+         pqxdhZMod7Scheme.pqxdhResponder 4 0 none false { msg with ikAPub := (2 : ZMod 7) • 1 } =
+           none)) := by
   have hbi : Function.Bijective fun c : ZMod 7 => c • (1 : ZMod 7) :=
     ⟨fun _ _ h => by simpa using h, fun y => ⟨y, by simp⟩⟩
   have hTrivH : IsPPTOn (pqxdhZMod7Ctx w).encHybridView encBool
       (fun _ => pure false) := by realize_ppt
+  have hDomSep : ∀ x y, pqxdhZMod7Scheme.encodeSPKMsg x ≠ pqxdhZMod7Scheme.encodePQPKMsg y :=
+    fun _ _ h => Bool.noConfusion (Prod.mk.inj h).1
+  have hSPKInj : Function.Injective pqxdhZMod7Scheme.encodeSPKMsg :=
+    fun _ _ h => (Prod.mk.inj h).2
+  have hPQInj : Function.Injective pqxdhZMod7Scheme.encodePQPKMsg := by
+    intro a b h
+    cases a <;> cases b
+    · rfl
+    · exact absurd (Prod.mk.inj h).2 (by decide)
+    · exact absurd (Prod.mk.inj h).2 (by decide)
+    · rfl
   refine ⟨
     isPPTOn_pqxdhClassicalToDDH (pqxdhZMod7Ctx w) true _
       (isPPTOn_pqxdhLiftToClassical (pqxdhZMod7Ctx w) _ hTrivH),
@@ -620,10 +641,18 @@ private example (w : ℕ) :
       decBoolPQ (by realize_ppt [decBoolPQ]) 1,
     isPPTOn_pqxdhUnverifiedMITMPhase1 (pqxdhZMod7Ctx w) 1,
     ⟨_, pqxdhZMod7Scheme.pqxdh_hybrid_keyInd_adv_le hbi
+      (pqxdhZMod7SampleExp w) (closeTo_pqxdhZMod7SampleExp w) false _⟩,
+    ⟨_, pqxdhZMod7Scheme.pqxdh_hybrid_keyInd_adv_le hbi
       (pqxdhZMod7SampleExp w) (closeTo_pqxdhZMod7SampleExp w) true _⟩,
+    ⟨_, pqxdhZMod7Scheme.pqxdh_active_bundleAuth_adv_le hDomSep hSPKInj hPQInj
+      (pqxdhZMod7SampleExp w) (closeTo_pqxdhZMod7SampleExp w) _⟩,
     pqxdhZMod7Scheme.pqxdh_omitted_sigCheck_mitm_counterexample pqxdhZMod7_kem_correct 1,
     pqxdhZMod7Scheme.pqxdh_omitted_ad_misbinding_counterexample
-      pqxdhZMod7_aead_correct pqxdhZMod7_aead_adCheck
-      (fun _ _ _ h => (Prod.mk.inj h).1) false true (0, 0) (by decide : (1 : ZMod 7) ≠ 2)⟩
+      pqxdhZMod7_kem_correct pqxdhZMod7_sig_correct pqxdhZMod7_aead_correct
+      pqxdhZMod7_aead_adCheck (fun _ _ _ h => (Prod.mk.inj h).1)
+      1 2 3 4 0 none true (0, 0) (by decide) (by decide)
+      (pkPQ := false) (skPQ := false) (by simp [pqxdhZMod7Scheme])
+      (pkSig := ()) (skSig := ()) (by simp [pqxdhZMod7Scheme])
+      (by simp [pqxdhZMod7Scheme]) (by simp [pqxdhZMod7Scheme])⟩
 
 end Cslib.Crypto.Protocols.Handshake.PQXDH

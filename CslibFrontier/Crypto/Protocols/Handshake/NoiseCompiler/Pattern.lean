@@ -38,13 +38,8 @@ not verified).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.HandshakePattern.mem_mixSchedule_dhEE_iff`,
-  `HandshakePattern.mem_mixSchedule_dhES_iff`, `HandshakePattern.mem_mixSchedule_dhSE_iff`,
-  `HandshakePattern.mem_mixSchedule_psk_iff`: exact equivalences between token presence and
-  key-mixing schedule membership.
-* `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.exists_splitAtFirst_of_mem`, `splitAtFirst_spec`:
-  splitting a mixing schedule at the first occurrence of any present `MixEvent` into
-  `prefix ++ [ev] ++ suffix` with `ev ∉ prefix`.
+* `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.HandshakePattern.hasToken_eq_true_iff`:
+  equivalence between `hasToken` and membership in `allTokens`.
 * `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.validHandshake_canonical`: kernel-checked
   validity of `XX`, `IK`, `NK`, `IKpsk2`, and `IKNoEE`.
 * `Cslib.Crypto.Protocols.Handshake.NoiseCompiler.securityProfile_XX`, `securityProfile_IK`,
@@ -98,25 +93,6 @@ inductive HandshakeRole where
   /-- The party responding to message 1. -/
   | responder
   deriving DecidableEq, Repr
-
-namespace HandshakeRole
-
-/-- Swap initiator and responder roles. -/
-@[expose] def flip : HandshakeRole → HandshakeRole
-  | .initiator => .responder
-  | .responder => .initiator
-
-/-- Flipping `initiator` yields `responder`. -/
-@[simp, scoped grind =] theorem flip_initiator : HandshakeRole.initiator.flip = .responder := rfl
-
-/-- Flipping `responder` yields `initiator`. -/
-@[simp, scoped grind =] theorem flip_responder : HandshakeRole.responder.flip = .initiator := rfl
-
-/-- `flip` is an involution. -/
-@[simp, scoped grind =] theorem flip_flip (r : HandshakeRole) : r.flip.flip = r := by
-  cases r <;> rfl
-
-end HandshakeRole
 
 /-- One message pattern in a Noise handshake: its sender role and ordered token list. -/
 structure MessagePattern where
@@ -259,43 +235,6 @@ namespace HandshakePattern
     p.hasToken t = true ↔ t ∈ p.allTokens := by
   simp only [hasToken, List.contains_eq_mem, decide_eq_true_eq]
 
-/-- Shared helper characterizing membership of any non-ephemeral `MixEvent` in `mixSchedule`. -/
-private theorem mem_mixSchedule_of_token {p : HandshakePattern} {t₀ : NoiseToken} {ev : MixEvent}
-    (hspec : ∀ isPSK sender t, NoiseToken.toMixEvent isPSK sender t = some ev ↔ t = t₀) :
-    ev ∈ p.mixSchedule ↔ p.hasToken t₀ = true := by
-  simp only [mixSchedule, hasToken_eq_true_iff, allTokens, List.mem_flatMap, List.mem_filterMap,
-    hspec, exists_eq_right]
-
-/-- `.dhEE ∈ p.mixSchedule` iff `p.hasToken .ee = true`. -/
-@[simp, scoped grind =] theorem mem_mixSchedule_dhEE_iff (p : HandshakePattern) :
-    MixEvent.dhEE ∈ p.mixSchedule ↔ p.hasToken .ee = true :=
-  mem_mixSchedule_of_token fun isPSK sender t => by
-    cases isPSK <;> cases sender <;> cases t <;> decide
-
-/-- `.dhES ∈ p.mixSchedule` iff `p.hasToken .es = true`. -/
-@[simp, scoped grind =] theorem mem_mixSchedule_dhES_iff (p : HandshakePattern) :
-    MixEvent.dhES ∈ p.mixSchedule ↔ p.hasToken .es = true :=
-  mem_mixSchedule_of_token fun isPSK sender t => by
-    cases isPSK <;> cases sender <;> cases t <;> decide
-
-/-- `.dhSE ∈ p.mixSchedule` iff `p.hasToken .se = true`. -/
-@[simp, scoped grind =] theorem mem_mixSchedule_dhSE_iff (p : HandshakePattern) :
-    MixEvent.dhSE ∈ p.mixSchedule ↔ p.hasToken .se = true :=
-  mem_mixSchedule_of_token fun isPSK sender t => by
-    cases isPSK <;> cases sender <;> cases t <;> decide
-
-/-- `.dhSS ∈ p.mixSchedule` iff `p.hasToken .ss = true`. -/
-@[simp, scoped grind =] theorem mem_mixSchedule_dhSS_iff (p : HandshakePattern) :
-    MixEvent.dhSS ∈ p.mixSchedule ↔ p.hasToken .ss = true :=
-  mem_mixSchedule_of_token fun isPSK sender t => by
-    cases isPSK <;> cases sender <;> cases t <;> decide
-
-/-- `.psk ∈ p.mixSchedule` iff `p.hasToken .psk = true`. -/
-@[simp, scoped grind =] theorem mem_mixSchedule_psk_iff (p : HandshakePattern) :
-    MixEvent.psk ∈ p.mixSchedule ↔ p.hasToken .psk = true :=
-  mem_mixSchedule_of_token fun isPSK sender t => by
-    cases isPSK <;> cases sender <;> cases t <;> decide
-
 /-- Initial key availability after processing pre-messages. -/
 @[expose] def initAvailability (p : HandshakePattern) : KeyAvailability where
   initHasE := p.initPreMessages.contains .e
@@ -375,72 +314,6 @@ events, and all DH tokens satisfy key-availability prerequisites. -/
     pskPostQuantum := p.hasToken .psk }
 
 end HandshakePattern
-
-/-! ### Schedule splitting helper -/
-
-/-- Split `xs` at the first occurrence of `target`, returning `some (prefix, suffix)` such that
-`xs = prefix ++ [target] ++ suffix` and `target ∉ prefix`, or `none` if `target ∉ xs`. -/
-@[expose] def splitAtFirst {α : Type} [DecidableEq α] (target : α) :
-    List α → Option (List α × List α)
-  | [] => none
-  | x :: xs =>
-    if x = target then
-      some ([], xs)
-    else
-      (splitAtFirst target xs).map fun (pre, suf) => (x :: pre, suf)
-
-/-- Splitting an empty list always returns `none`. -/
-@[simp, scoped grind =] theorem splitAtFirst_nil {α : Type} [DecidableEq α] (target : α) :
-    splitAtFirst target [] = none := rfl
-
-/-- If `splitAtFirst target xs = some (pre, suf)`, then `xs = pre ++ target :: suf` and
-`target ∉ pre`. -/
-theorem splitAtFirst_spec {α : Type} [DecidableEq α] {target : α} {xs pre suf : List α}
-    (h : splitAtFirst target xs = some (pre, suf)) :
-    xs = pre ++ target :: suf ∧ target ∉ pre := by
-  induction xs generalizing pre suf with
-  | nil => cases h
-  | cons x xs ih =>
-    simp only [splitAtFirst] at h
-    split_ifs at h with hx
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-      exact ⟨by simp [hx], by simp⟩
-    · simp only [Option.map_eq_some_iff] at h
-      obtain ⟨⟨pre', suf'⟩, hrec, hpair⟩ := h
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
-      obtain ⟨hcat, hnotmem⟩ := ih hrec
-      refine ⟨by simp [hcat], ?_⟩
-      simp only [List.mem_cons, not_or]
-      exact ⟨Ne.symm hx, hnotmem⟩
-
-/-- Whenever `target ∈ xs`, `splitAtFirst target xs` returns `some (pre, suf)` satisfying the
-exact decomposition `xs = pre ++ target :: suf` and `target ∉ pre`. -/
-theorem exists_splitAtFirst_of_mem {α : Type} [DecidableEq α] {target : α} {xs : List α}
-    (hmem : target ∈ xs) :
-    ∃ pre suf, splitAtFirst target xs = some (pre, suf) ∧
-      xs = pre ++ target :: suf ∧ target ∉ pre := by
-  induction xs with
-  | nil => cases hmem
-  | cons x xs ih =>
-    by_cases hx : x = target
-    · refine ⟨[], xs, ?_, by simp [hx], by simp⟩
-      simp only [splitAtFirst, hx, ↓reduceIte]
-    · have hmem' : target ∈ xs := by
-        simp only [List.mem_cons] at hmem
-        exact hmem.resolve_left (Ne.symm hx)
-      obtain ⟨pre, suf, hsp, hcat, hnotmem⟩ := ih hmem'
-      refine ⟨x :: pre, suf, ?_, by simp [hcat], ?_⟩
-      · simp only [splitAtFirst, ite_eq_right hx, hsp, Option.map_some]
-      · simp only [List.mem_cons, not_or]
-        exact ⟨Ne.symm hx, hnotmem⟩
-
-/-- If `xs.Nodup` and `splitAtFirst target xs = some (pre, suf)`, then `target ∉ suf` as well. -/
-theorem not_mem_suf_of_splitAtFirst {α : Type} [DecidableEq α] {target : α} {xs pre suf : List α}
-    (hnodup : xs.Nodup) (h : splitAtFirst target xs = some (pre, suf)) :
-    target ∉ suf := by
-  obtain ⟨hcat, _⟩ := splitAtFirst_spec h
-  rw [hcat, List.nodup_append] at hnodup
-  exact (List.nodup_cons.mp hnodup.2.1).1
 
 /-! ### Canonical Noise Handshake Patterns (`XX`, `IK`, `NK`, `IKpsk2`, and ablated `IKNoEE`) -/
 

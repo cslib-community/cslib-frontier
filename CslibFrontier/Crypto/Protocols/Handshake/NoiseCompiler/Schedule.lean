@@ -573,8 +573,8 @@ theorem evalPatternWith_prevCK_indep (p : HandshakePattern) (inp : HandshakeDHIn
 
 /-- Changing `captureIdx` never affects the transcript or final symmetric state of
 `evalPatternBy`. -/
-theorem evalPatternBy_captureIdx_indep (p : HandshakePattern) (inp : HandshakeDHInputs G PSK)
-    (c₁ c₂ : ℕ) (h : MixHandler K D) :
+private theorem evalPatternBy_captureIdx_indep (p : HandshakePattern)
+    (inp : HandshakeDHInputs G PSK) (c₁ c₂ : ℕ) (h : MixHandler K D) :
     let (tr₁, st₁, _) := S.evalPatternBy p inp c₁ h
     let (tr₂, st₂, _) := S.evalPatternBy p inp c₂ h
     tr₁ = tr₂ ∧ st₁ = st₂ := by
@@ -867,7 +867,7 @@ private theorem foldl_evalTokenBy_prefixCap (isPSK : Bool) (sender : HandshakeRo
 /-- **Prefix independence of `capturedCK` (`evalPatternBy_capturedCK_congr`)**: if two inputs
 agree on public keys and two handlers agree on every `MixEvent` strictly before index `k`, then
 both capture the exact same chaining key at `captureIdx = k`. -/
-theorem evalPatternBy_capturedCK_congr (p : HandshakePattern)
+private theorem evalPatternBy_capturedCK_congr (p : HandshakePattern)
     {inp₁ inp₂ : HandshakeDHInputs G PSK} (k : ℕ) (h₁ h₂ : MixHandler K D)
     (hsI : inp₁.sIPub = inp₂.sIPub) (hsR : inp₁.sRPub = inp₂.sRPub)
     (heI : inp₁.eIPub = inp₂.eIPub) (heR : inp₁.eRPub = inp₂.eRPub)
@@ -990,21 +990,14 @@ private theorem evalTokenBy_anchor_at_k (isPSK : Bool) (sender : HandshakeRole)
   | e =>
     cases hp : isPSK
     · simp [NoiseToken.toMixEvent, hp] at ht
-    · cases sender
-      · simp only [NoiseToken.toMixEvent, hp, ↓reduceIte, Option.some.injEq] at ht
+    · cases sender <;> (
+        simp only [NoiseToken.toMixEvent, hp, ↓reduceIte, Option.some.injEq] at ht
         subst ht
         simp only [evalTokenBy, ↓reduceIte, evalMixStepBy, hmeq]
         refine ⟨rfl, ?_⟩
-        have hck : (S.mixHash acc.sym (S.encodeGroup inp.eIPub)).core.chainingKey =
-            acc.sym.core.chainingKey := rfl
-        rw [← hck, heq]
-      · simp only [NoiseToken.toMixEvent, hp, ↓reduceIte, Option.some.injEq] at ht
-        subst ht
-        simp only [evalTokenBy, ↓reduceIte, evalMixStepBy, hmeq]
-        refine ⟨rfl, ?_⟩
-        have hck : (S.mixHash acc.sym (S.encodeGroup inp.eRPub)).core.chainingKey =
-            acc.sym.core.chainingKey := rfl
-        rw [← hck, heq]
+        have hck : ∀ bs, (S.mixHash acc.sym bs).core.chainingKey = acc.sym.core.chainingKey :=
+          fun _ => rfl
+        rw [← hck, heq])
   | s => simp [NoiseToken.toMixEvent] at ht
   | ee | es | se | ss | psk =>
     simp only [NoiseToken.toMixEvent, Option.some.injEq] at ht
@@ -1358,22 +1351,14 @@ private theorem tokens_sync_step (hS : S.aeadStatic.Correct) (isPSK : Bool)
       rcases hpair₁ : setReceiverKS sender ksI ksR ksRecv₁ with ⟨ksI₁, ksR₁⟩
       rw [hpair₁] at hsync₁
       obtain ⟨w₂, st₂, ksRecv₂, hw₂, hr₂, hsync₂, hev₂⟩ := ih av₁ ksI₁ ksR₁ st₁ hsync₁ hav
-      have hSameS : senderKS sender ksI₁ ksR₁ = senderKS sender ksI ksR := by
+      have ⟨hSameS, hSameR, hSet2⟩ :
+          senderKS sender ksI₁ ksR₁ = senderKS sender ksI ksR ∧
+          receiverKS sender ksI₁ ksR₁ = ksRecv₁ ∧
+          setReceiverKS sender ksI₁ ksR₁ ksRecv₂ = setReceiverKS sender ksI ksR ksRecv₂ := by
         cases sender <;> (
-          simp only [setReceiverKS, senderKS, Prod.mk.injEq] at hpair₁ ⊢
+          simp only [setReceiverKS, senderKS, receiverKS, Prod.mk.injEq] at hpair₁ ⊢
           rcases hpair₁ with ⟨rfl, rfl⟩
-          rfl)
-      have hSameR : receiverKS sender ksI₁ ksR₁ = ksRecv₁ := by
-        cases sender <;> (
-          simp only [setReceiverKS, receiverKS, Prod.mk.injEq] at hpair₁ ⊢
-          rcases hpair₁ with ⟨rfl, rfl⟩
-          rfl)
-      have hSet2 : setReceiverKS sender ksI₁ ksR₁ ksRecv₂ =
-          setReceiverKS sender ksI ksR ksRecv₂ := by
-        cases sender <;> (
-          simp only [setReceiverKS, Prod.mk.injEq] at hpair₁
-          rcases hpair₁ with ⟨rfl, rfl⟩
-          rfl)
+          simp)
       rw [hSameS] at hw₂
       rw [hSameR] at hr₂
       rw [hSet2] at hsync₂
@@ -1447,8 +1432,9 @@ private theorem runMessages_eq_evalMessages (hS : S.aeadStatic.Correct) (hE : S.
           Option.map_some, List.isEmpty_nil, ↓reduceIte, hpl, hplDec, hrec, acc])
 
 /-- **Interactive-to-pure compiler equivalence (`runPattern_eq_evalPattern`)**: for every valid
-completes on both sides with the exact transcript, final chaining key, final handshake hash, and
-split transport keys computed by `evalPattern`. -/
+`HandshakePattern` `p` under AEAD correctness, `runPattern` completes on both sides with the exact
+transcript, final chaining key, final handshake hash, and split transport keys computed by
+`evalPattern`. -/
 theorem runPattern_eq_evalPattern (hS : S.aeadStatic.Correct) (hE : S.aeadEmpty.Correct)
     {p : HandshakePattern} (hp : p.validHandshake = true) (keys : HandshakeKeyBundle q PSK) :
     let (tr, stF) := S.evalPattern p (HandshakeDHInputs.ofScalars S.g keys)
