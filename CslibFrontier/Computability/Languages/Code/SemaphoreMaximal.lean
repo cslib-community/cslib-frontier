@@ -11,13 +11,18 @@ public import CslibFrontier.Computability.Languages.Code.KraftMaximal
 public import CslibFrontier.Computability.Languages.Code.Semaphore
 
 /-!
-# Maximal p-infix codes are the right semaphore codes
+# Maximal p-infix codes are the nonempty right semaphore codes
 
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, Theorem 10.3, pp. 583–584] collect
 results relating maximality in different classes of codes. This module proves three of them,
 parts (g), (h) and (i), for p-infix codes and right semaphore codes (`Cslib.Language.IsPInfix`,
 `Cslib.Language.IsRightSemaphore`). The statements for s-infix codes and left semaphore codes are
 dual and are not formalized here.
+
+The source works over alphabets with at least two letters and with languages of nonempty words.
+The Lean statements allow any alphabet; only (i) needs `[Nonempty α]`. For (h) we prove the
+maximal-prefix-code conclusion. The source also states there that such a code is maximal among
+right semaphore codes, which is not stated separately here.
 
 ## Main definitions
 
