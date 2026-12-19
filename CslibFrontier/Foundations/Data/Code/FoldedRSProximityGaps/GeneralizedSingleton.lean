@@ -403,13 +403,13 @@ private theorem frs_canonical_list_card_bound_over_field
   have hGhat_agr : ∀ g ∈ canonicalList P u t, ∀ α ∈ corrAgreeSet P u g, ∀ j : Fin P.s,
       (Ghat g).eval (ιF (P.γ ^ (j : ℕ) * (α : F))) = ιR (symWord P Φ u α j) := by
     intro g _ α hα j
-    simp only [Ghat, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
+    simp only [Ghat, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
       symWord, map_sum, map_mul]
     refine Finset.sum_congr rfl fun b _ => ?_
     congr 1
     have hgb := congrFun ((Finset.mem_filter.mp hα).right b) j
     simp only [frsEval] at hgb
-    rw [← map_mul ιF, poly_eval_map_hom, hgb]
+    rw [← map_mul ιF, Polynomial.eval_map_apply, hgb]
     rfl
   let LK : Matrix (Fin P.k) (Fin P.k) K := (gwSymbolicMatrix P a e).map ιR
   have hLK_entry : ∀ i u_idx : Fin P.k, LK i u_idx =

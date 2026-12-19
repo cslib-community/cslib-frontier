@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Data.Nat.Prime.Defs
 
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Eval.Degree
@@ -82,7 +83,7 @@ private lemma card_subset_pow_eq_le {F : Type*} [Field F]
   have hsub : S ⊆ S.filter (fun x => poly.eval x = 0) := fun x hx =>
     Finset.mem_filter.mpr ⟨hx, by simp [poly, hS x hx]⟩
   exact ((Finset.card_le_card hsub).trans
-    (card_roots_in_finset_le_natDegree S poly hne)).trans (le_of_eq hdeg)
+    (Polynomial.card_filter_eval_eq_zero_le hne S)).trans (le_of_eq hdeg)
 
 /-- Cardinality of the subfield `{c : F | c ≠ 0 ∧ c ^ q = c}` and exact norm fiber sizes `q + 1`. -/
 private lemma frob_norm_fiber_card {F : Type*} [Field F] [Fintype F] [DecidableEq F]
@@ -122,7 +123,7 @@ private lemma frob_norm_fiber_card {F : Type*} [Field F] [Fintype F] [DecidableE
         simp [g, hx.right]
     have h0_not : (0 : F) ∉ Fsub := by simp [Fsub]
     have hcard_le := (Finset.card_le_card hsub).trans
-      (card_roots_in_finset_le_natDegree Finset.univ g hg_ne)
+      (Polynomial.card_filter_eval_eq_zero_le hg_ne Finset.univ)
     rw [Finset.card_insert_of_notMem h0_not, hg_deg] at hcard_le
     omega
   -- Every `y ≠ 0` has `y^(q+1) ∈ Fsub`
@@ -344,7 +345,7 @@ theorem rs_frobenius_norm_low_corr_agr {F : Type*} [Field F] [Fintype F] [Decida
     have hsub : S ⊆ Finset.univ.filter (fun x : F => (Polynomial.X ^ ℓ * gℓ - g0).eval x = 0) :=
       fun x hx => Finset.mem_filter.mpr ⟨Finset.mem_univ x, hrel x hx⟩
     exact ((Finset.card_le_card hsub).trans
-      (card_roots_in_finset_le_natDegree Finset.univ _ hpoly0)).trans hdeg
+      (Polynomial.card_filter_eval_eq_zero_le hpoly0 Finset.univ)).trans hdeg
   · push Not at hpoly0
     have heq_poly : Polynomial.X ^ ℓ * gℓ = g0 := sub_eq_zero.mp hpoly0
     have hgℓ_deg0 : gℓ.natDegree = 0 := by
@@ -400,7 +401,7 @@ theorem rs_frobenius_norm_every_z_close_reedSolomon {F : Type*} [Field F] [Finty
         exact_mod_cast hsub_deg
       have hall : Finset.univ.filter (fun x : F => (f₁ - f₂).eval x = 0) = Finset.univ := by
         ext x; simp [Polynomial.eval_sub, congr_fun heq x]
-      have hle := card_roots_in_finset_le_natDegree Finset.univ (f₁ - f₂) hsub_ne
+      have hle := Polynomial.card_filter_eval_eq_zero_le hsub_ne Finset.univ
       rw [hall, Finset.card_univ, hcard] at hle
       have hq2 : 2 ≤ p ^ a := by
         calc 2 ≤ p := (Fact.out : p.Prime).two_le
@@ -521,7 +522,7 @@ theorem frs_curve_false_witness_lower_bound {F : Type*} [Field F] [Fintype F] [D
           omega
         rw [← hpts_card]
         exact ((Finset.card_le_card hpts_roots).trans
-          (card_roots_in_finset_le_natDegree Finset.univ gℓ hgℓ0)).trans hdeg_lt
+          (Polynomial.card_filter_eval_eq_zero_le hgℓ0 Finset.univ)).trans hdeg_lt
       have hPs_pos : 0 < P.s := P.hs
       have hinter_le : (S ∩ S0).card ≤ (P.k - 1) / P.s :=
         (Nat.le_div_iff_mul_le hPs_pos).mpr (by rwa [mul_comm])

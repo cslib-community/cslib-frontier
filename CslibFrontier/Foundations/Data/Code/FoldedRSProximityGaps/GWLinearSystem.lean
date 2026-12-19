@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
 
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Lagrange
@@ -222,7 +223,7 @@ theorem gw_symbolic_good_indices {F : Type*} [Field F] {ℓ r : ℕ}
   have hLdiag : ∀ i : Fin P.k,
       gwSymbolicMatrix P a e i i = Bpoly.eval (MvPolynomial.C (P.γ ^ (i : ℕ))) := by
     intro i
-    simp only [gwSymbolicMatrix, le_refl, ↓reduceIte, Bpoly, poly_eval_finset_sum,
+    simp only [gwSymbolicMatrix, le_refl, ↓reduceIte, Bpoly, Polynomial.eval_finsetSum,
       Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X]
     apply Finset.sum_congr rfl
     intro j _
@@ -251,7 +252,7 @@ theorem gw_symbolic_good_indices {F : Type*} [Field F] {ℓ r : ℕ}
         obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hx
         exact (Finset.mem_filter.mp hi).right
       rw [← hpts_card, hpts_filt]
-      exact (card_roots_in_finset_le_natDegree ptsB Bpoly hB_ne).trans hB_deg
+      exact (Polynomial.card_filter_eval_eq_zero_le hB_ne ptsB).trans hB_deg
     · exact (Finset.card_le_card (Finset.subset_univ _)).trans (by simp)
   refine ⟨Igood, d, hIgood_card, hd_le_dmax, fun i hi => ?_⟩
   rw [hLdiag i]
@@ -467,7 +468,7 @@ theorem gw_linear_system_of_agree {F K : Type*} [Field F] [Field K] {ℓ p Δ r 
       have hA0_ev : A0.eval (φ (MvPolynomial.C (P.γ ^ (τ : ℕ) * (α : F)))) =
           ∑ m ∈ Finset.range (D0 - e),
             φ (a 0 (e + m) * MvPolynomial.C ((P.γ ^ (τ : ℕ) * (α : F)) ^ m)) := by
-        simp only [A0, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
+        simp only [A0, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
           Polynomial.eval_pow, Polynomial.eval_X, map_mul, map_pow]
       have hAj_ev : ∀ j : Fin r,
           (Aj j * f.comp (Polynomial.C (φ (MvPolynomial.C (P.γ ^ (j : ℕ)))) * Polynomial.X)).eval
@@ -485,9 +486,9 @@ theorem gw_linear_system_of_agree {F K : Type*} [Field F] [Field K] {ℓ p Δ r 
           rw [← map_mul φ, ← map_mul MvPolynomial.C, ← mul_assoc, ← pow_add,
             add_comm (j : ℕ) (τ : ℕ)]
         rw [harg2, hagr α hαS ⟨(τ : ℕ) + (j : ℕ), by omega⟩]
-        simp only [Aj, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
+        simp only [Aj, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
           Polynomial.eval_pow, Polynomial.eval_X, map_sum, map_mul, map_pow]
-      simp only [Ppoly, Polynomial.eval_add, poly_eval_finset_sum, hA0_ev]
+      simp only [Ppoly, Polynomial.eval_add, Polynomial.eval_finsetSum, hA0_ev]
       simp_rw [hAj_ev]
       exact h1
     have hcard_le : pts.card ≤ Ppoly.natDegree := by
@@ -496,7 +497,7 @@ theorem gw_linear_system_of_agree {F K : Type*} [Field F] [Field K] {ℓ p Δ r 
         simp only [Finset.mem_filter, iff_self_and]
         exact hpts_roots x
       rw [hfilt]
-      exact card_roots_in_finset_le_natDegree pts Ppoly hne
+      exact Polynomial.card_filter_eval_eq_zero_le hne pts
     have hdeg_lt : Ppoly.natDegree < D0 := by
       rw [Polynomial.mem_degreeLT, Polynomial.degree_eq_natDegree hne] at hPpoly_deg
       exact_mod_cast hPpoly_deg
@@ -645,7 +646,7 @@ theorem gw_lagrange_extract {F : Type*} [Field F] [DecidableEq F]
   have hg_eval_β : ∀ (b : Fin (p + 1)) (c : Fin P.k),
       (g b).eval (β c) = u b (ι c).fst.val (ι c).snd := by
     intro b c
-    simp only [g, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C]
+    simp only [g, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C]
     rw [Finset.sum_eq_single c]
     · rw [Lagrange.eval_basis_self (fun _ _ _ _ hxy => hβ_inj hxy) (Finset.mem_univ c), mul_one]
     · intro c' _ hne
@@ -689,8 +690,8 @@ theorem gw_lagrange_extract {F : Type*} [Field F] [DecidableEq F]
       obtain ⟨c, _, rfl⟩ := Finset.mem_image.mp hx
       simp only [Dpoly, Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_C]
       have hG_ev : Gpoly.eval (MvPolynomial.C (β c)) = symWord P Φ u (ι c).fst.val (ι c).snd := by
-        simp only [Gpoly, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
-          poly_eval_map_hom (MvPolynomial.C (σ := Fin ℓ)), hg_eval_β]
+        simp only [Gpoly, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
+          Polynomial.eval_map_apply, hg_eval_β]
         rfl
       have hN_ev : Npoly.eval (MvPolynomial.C (β c)) =
           Q * symWord P Φ u (ι c).fst.val (ι c).snd :=
@@ -700,7 +701,7 @@ theorem gw_lagrange_extract {F : Type*} [Field F] [DecidableEq F]
       ext x
       simp only [Finset.mem_filter, iff_self_and]
       exact hptsR_roots x
-    have hle := card_roots_in_finset_le_natDegree ptsR Dpoly hDne
+    have hle := Polynomial.card_filter_eval_eq_zero_le hDne ptsR
     rw [← hfilt, hptsR_card] at hle
     omega
   have hg_in_L : g ∈ canonicalList P u t := by
@@ -723,8 +724,8 @@ theorem gw_lagrange_extract {F : Type*} [Field F] [DecidableEq F]
             ((g b).eval (P.γ ^ (j : ℕ) * (α : F)) - u b α j) • Φ.φ b = 0 := by
           have hG_exp : Gpoly.eval (MvPolynomial.C (P.γ ^ (j : ℕ) * (α : F))) =
               ∑ b : Fin (p + 1), Φ.φ b * MvPolynomial.C ((g b).eval (P.γ ^ (j : ℕ) * (α : F))) := by
-            simp only [Gpoly, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
-              poly_eval_map_hom (MvPolynomial.C (σ := Fin ℓ))]
+            simp only [Gpoly, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
+              Polynomial.eval_map_apply]
           rw [hG_exp, symWord] at hG_eq
           have hsub := sub_eq_zero.mpr hG_eq
           rw [← Finset.sum_sub_distrib] at hsub
