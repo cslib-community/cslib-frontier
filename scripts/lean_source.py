@@ -24,6 +24,12 @@ NORMAL_SPECIAL = re.compile(r"--|/-|['\"]|(?<![\w'!?.])r#*\"")
 COMMENT_SPECIAL = re.compile(r"/-|-/")
 STRING_SPECIAL = re.compile(r'[\\"]')
 COMMENT_RE = re.compile(r"/-|--")
+# Interpolation is parser syntax. Recognize the project's term, trace and error
+# forms, leaving ordinary literals alone even if their contents look like terms.
+INTERPOLATION_PREFIX = re.compile(
+    r"(?<![\w'!?.])(?:[smf]!|dbg_trace|trace\[[^\[\]]+\]|"
+    r"throwError(?:At\s+(?:\([^()]*\)|\S+))?)\s*\Z"
+)
 INTERPOLATED_SPECIAL = re.compile(r'[\\"{]')
 TERM_SPECIAL = re.compile(NORMAL_SPECIAL.pattern + r"|[{}]")
 
@@ -42,6 +48,7 @@ def masks(text: str, *, interpolate: bool = False) -> tuple[str, str]:
 
     depth, quoted, i = 0, False, 0
     interpolated = False
+    prefix_start = 0
     holes: list[int] = []  # Unclosed braces per nested interpolation.
     while i < size:
         if depth:
@@ -62,12 +69,9 @@ def masks(text: str, *, interpolate: bool = False) -> tuple[str, str]:
                 blank(syntax, j, j + 2)  # Keeps the newline of a string gap.
                 i = j + 2
             elif text[j] == "{":
-                if text.startswith("{{", j):
-                    blank(syntax, j, j + 2)
-                    i = j + 2
-                else:
-                    holes.append(1)
-                    quoted, i = False, j + 1
+                # Lean escapes a literal brace with \{. In {{…}}, the term starts with {.
+                holes.append(1)
+                quoted, i = False, j + 1
             else:
                 syntax[j], quoted, i = " ", text[j] != '"', j + 1
         else:
@@ -103,7 +107,11 @@ def masks(text: str, *, interpolate: bool = False) -> tuple[str, str]:
                 blank(syntax, j, end + len(close))
                 i = end + len(close)
             else:
-                interpolated = interpolate and j > 0 and text[j - 1] == "!"
+                if interpolate:
+                    # Comments and whitespace can separate the prefix from its quote.
+                    # Only inspect the span since the previous quote, once.
+                    interpolated = INTERPOLATION_PREFIX.search("".join(code[prefix_start:j])) is not None
+                    prefix_start = j + 1
                 syntax[j], quoted, i = " ", True, j + 1
     if depth or quoted or holes:
         raise ValueError("Unterminated comment or string")
