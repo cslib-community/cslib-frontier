@@ -698,5 +698,483 @@ class ImprovementShareTests(unittest.TestCase):
         self.assertTrue(tr.has_stalled_change_request(analysis, events, T0 + timedelta(hours=60)))
 
 
+class BumpNextHealthTests(unittest.TestCase):
+    ISSUE_ROUTE = tr.BUMP_NEXT_ISSUE_SEARCH_FMT.format(repo=REPO)
+    RUNS_ROUTE = tr.BUMP_NEXT_RUNS_FMT.format(repo=REPO)
+
+    def test_open_issue_with_digest_marker_and_failed_ci(self):
+        extra = {
+            self.ISSUE_ROUTE: {"items": [{
+                "number": 12401,
+                "title": "ci: bump/next needs attention",
+                "html_url": "https://x/issues/12401",
+                "created_at": stamp(-48),
+                "user": {"login": "github-actions[bot]"},
+                "author_association": "CONTRIBUTOR",
+                "body": "Initial pin error\n\n<!-- bump-next: pin -->",
+                "comments": 2,
+            }]},
+            f"repos/{REPO}/issues/12401/comments?per_page=100": [
+                {"user": {"login": "github-actions[bot]"}, "author_association": "CONTRIBUTOR",
+                 "body": "Lean CI failed...\n\n<!-- bump-next: ci:58:deadbeef -->"},
+                {"user": {"login": "dev"}, "author_association": "MEMBER",
+                 "body": "Taking the repair now."},
+            ],
+            self.RUNS_ROUTE: {"workflow_runs": [
+                {"id": 100, "event": "workflow_dispatch", "status": "completed",
+                 "conclusion": "success", "head_sha": sha(10), "created_at": stamp(1),
+                 "html_url": "https://x/runs/100"},
+                {"id": 200, "event": "workflow_dispatch", "status": "completed",
+                 "conclusion": "failure", "head_sha": sha(20), "created_at": stamp(20),
+                 "html_url": "https://x/runs/200"},
+            ]},
+        }
+        gh = fake_github(routes([pr(1)], {1: []}, extra=extra))
+        report = tr.build_report(gh, NOW, sleep=lambda s: None)
+        bn = report["bump_next"]
+        self.assertIsNotNone(bn)
+        self.assertEqual(bn["issue"]["number"], 12401)
+        self.assertEqual(bn["issue"]["age"], "3d")
+        self.assertEqual(bn["issue"]["marker"], "ci:58:deadbeef")
+        self.assertEqual(bn["ci"]["status"], "failure")
+        self.assertEqual(bn["ci"]["head"], sha(20))
+        self.assertEqual(bn["failing_modules"], 58)
+        rendered = tr.render(report)
+        self.assertIn("## bump/next health", rendered)
+        self.assertIn("[#12401](https://x/issues/12401) open for 3d (marker: `ci:58:deadbeef`)",
+                      rendered)
+        self.assertIn(f"`failure` at `{gr.short(sha(20))}`", rendered)
+        self.assertIn("**Failing modules:** 58", rendered)
+
+    def test_falls_back_to_ci_job_log_when_issue_lacks_module_count(self):
+        extra = {
+            self.ISSUE_ROUTE: {"items": [{
+                "number": 12401,
+                "title": "ci: bump/next needs attention",
+                "html_url": "https://x/issues/12401",
+                "created_at": stamp(0),
+                "user": {"login": "github-actions[bot]"},
+                "author_association": "CONTRIBUTOR",
+                "body": "Lean CI failed\n\n<!-- bump-next: ci -->",
+                "comments": 0,
+            }]},
+            self.RUNS_ROUTE: {"workflow_runs": [{
+                "id": 300, "event": "workflow_dispatch", "status": "completed",
+                "conclusion": "failure", "head_sha": sha(30), "created_at": stamp(22),
+                "html_url": "https://x/runs/300",
+            }]},
+            f"repos/{REPO}/actions/runs/300/jobs?per_page=100": {"jobs": [
+                {"id": 999, "name": "lean-checks", "conclusion": "failure"},
+            ]},
+        }
+        sample_log = (
+            "✖ [1/2] Building CslibFrontier.Foo (1s)\n"
+            "error: CslibFrontier/Foo.lean:1:1: bad\n"
+            "✖ [2/2] Building CslibFrontier.Bar (1s)\n"
+            "error: CslibFrontier/Bar.lean:2:1: worse\n"
+        )
+        gh = fake_github(routes([], {}, extra=extra))
+        bn = tr.bump_next_health(gh, NOW, fetch_log=lambda repo, jid: (sample_log, False))
+        self.assertEqual(bn["failing_modules"], 2)
+        self.assertEqual(bn["ci"]["status"], "failure")
+
+    def test_healthy_branch_and_degraded_api_errors(self):
+        healthy_extra = {
+            self.ISSUE_ROUTE: {"items": []},
+            self.RUNS_ROUTE: {"workflow_runs": [{
+                "id": 400, "event": "workflow_dispatch", "status": "completed",
+                "conclusion": "success", "head_sha": sha(40), "created_at": stamp(22),
+                "html_url": "https://x/runs/400",
+            }]},
+        }
+        gh = fake_github(routes([], {}, extra=healthy_extra))
+        bn = tr.bump_next_health(gh, NOW)
+        self.assertIsNone(bn["issue"])
+        self.assertEqual(bn["ci"]["status"], "success")
+        self.assertIsNone(bn["failing_modules"])
+        self.assertEqual(bn["errors"], [])
+
+        # Non-404 API errors are captured as notes without failing build_report.
+        err_extra = {
+            self.ISSUE_ROUTE: gr.GitHubError("HTTP 502", 502),
+            self.RUNS_ROUTE: gr.GitHubError("HTTP 503", 503),
+        }
+        report = tr.build_report(fake_github(routes([], {}, extra=err_extra)), NOW)
+        self.assertEqual(len(report["bump_next"]["errors"]), 2)
+        rendered = tr.render(report)
+        self.assertIn("**Tracking issue:** none open", rendered)
+        self.assertIn("**Note:**", rendered)
+
+        # Filtered --pr scans omit repo-wide bump/next health.
+        filtered = tr.build_report(fake_github(routes([pr(1)], {1: []}, extra=healthy_extra)),
+                                   NOW, numbers=[1])
+        self.assertIsNone(filtered["bump_next"])
+        self.assertNotIn("## bump/next health", tr.render(filtered))
+
+    def test_ignores_untrusted_issue_and_comments_and_suppresses_stale_count_on_green_ci(self):
+        extra = {
+            self.ISSUE_ROUTE: {"items": [
+                {
+                    "number": 55555,
+                    "title": "ci: bump/next needs attention",
+                    "html_url": "https://x/issues/55555",
+                    "created_at": stamp(0),
+                    "user": {"login": "external-spoof"},
+                    "author_association": "NONE",
+                    "body": "Spoof\n\n<!-- bump-next: ci:999:00000000 -->",
+                    "comments": 0,
+                },
+                {
+                    "number": 12401,
+                    "title": "ci: bump/next needs attention",
+                    "html_url": "https://x/issues/12401",
+                    "created_at": stamp(-48),
+                    "user": {"login": "github-actions[bot]"},
+                    "author_association": "CONTRIBUTOR",
+                    "body": "Initial\n\n<!-- bump-next: pin -->",
+                    "comments": 2,
+                },
+            ]},
+            f"repos/{REPO}/issues/12401/comments?per_page=100": [
+                {"user": {"login": "github-actions[bot]"}, "author_association": "CONTRIBUTOR",
+                 "body": "Quoted `<!-- bump-next: ci:1:11111111 -->`\n\n"
+                         "<!-- bump-next: ci:58:deadbeef -->"},
+                {"user": {"login": "outsider"}, "author_association": "NONE",
+                 "body": "Spoof\n\n<!-- bump-next: ci:999:ffffffff -->"},
+            ],
+            self.RUNS_ROUTE: {"workflow_runs": [{
+                "id": 500, "event": "workflow_dispatch", "status": "completed",
+                "conclusion": "success", "head_sha": sha(50), "created_at": stamp(23),
+                "html_url": "https://x/runs/500",
+            }]},
+        }
+        gh = fake_github(routes([], {}, extra=extra))
+        report = tr.build_report(gh, NOW)
+        bn = report["bump_next"]
+        self.assertEqual(bn["issue"]["number"], 12401)
+        self.assertEqual(bn["issue"]["marker"], "ci:58:deadbeef")
+        self.assertEqual(bn["ci"]["status"], "success")
+        # Stale failing count from the still-open issue is suppressed once CI is green.
+        self.assertIsNone(bn["failing_modules"])
+        rendered = tr.render(report)
+        self.assertIn("`success`", rendered)
+        self.assertNotIn("Failing modules:", rendered)
+
+    def test_render_escapes_unsafe_marker_characters(self):
+        report = {
+            "repo": REPO, "generated_at": stamp(24), "scanned": 0, "drafts_scanned": 0,
+            "bump_next": {
+                "issue": {"number": 12401, "url": "https://x/12401", "age": "1d",
+                          "marker": "bad`marker|with\nnewline"},
+                "ci": None, "failing_modules": None, "errors": [],
+            },
+            "needs_review": [], "review_deferred": [], "ready": [], "needs_check": [],
+            "blocked": [], "restack": [], "expired_holds": [], "stale_claims": [],
+            "released": [], "depends": [],
+        }
+        rendered = tr.render(report)
+        self.assertIn("(marker: `bad'marker\\|with newline`)", rendered)
+
+    def test_step_and_zero_markers_never_report_zero_failing_modules(self):
+        for marker in ("ci:step:abcdef12", "ci:0:abcdef12"):
+            with self.subTest(marker=marker):
+                extra = {
+                    self.ISSUE_ROUTE: {"items": [{
+                        "number": 12401,
+                        "title": "ci: bump/next needs attention",
+                        "html_url": "https://x/issues/12401",
+                        "created_at": stamp(0),
+                        "user": {"login": "github-actions[bot]"},
+                        "author_association": "CONTRIBUTOR",
+                        "body": f"Step failed\n\n<!-- bump-next: {marker} -->",
+                        "comments": 0,
+                    }]},
+                    self.RUNS_ROUTE: {"workflow_runs": [{
+                        "id": 600, "event": "workflow_dispatch", "status": "completed",
+                        "conclusion": "failure", "head_sha": sha(60), "created_at": stamp(22),
+                        "html_url": "https://x/runs/600",
+                    }]},
+                    f"repos/{REPO}/actions/runs/600/jobs?per_page=100": {"jobs": [
+                        {"id": 601, "name": "lean-checks", "conclusion": "failure"},
+                    ]},
+                }
+                # 1. When job log has no module failures, failing_modules stays None (never 0).
+                gh = fake_github(routes([], {}, extra=extra))
+                bn = tr.bump_next_health(gh, NOW, fetch_log=lambda repo, jid: ("step failed\n", False))
+                self.assertEqual(bn["issue"]["marker"], marker)
+                self.assertIsNone(bn["issue"]["failing_modules"])
+                self.assertIsNone(bn["failing_modules"])
+                report = {
+                    "repo": REPO, "generated_at": stamp(24), "scanned": 0, "drafts_scanned": 0,
+                    "bump_next": bn,
+                    "needs_review": [], "review_deferred": [], "ready": [], "needs_check": [],
+                    "blocked": [], "restack": [], "expired_holds": [], "stale_claims": [],
+                    "released": [], "depends": [],
+                }
+                self.assertNotIn("Failing modules:", tr.render(report))
+
+                # 2. When job log DOES contain module failures, fallback populates the real count.
+                sample_log = "✖ [1/1] Building CslibFrontier.Foo (1s)\nerror: bad\n"
+                gh2 = fake_github(routes([], {}, extra=extra))
+                bn2 = tr.bump_next_health(gh2, NOW, fetch_log=lambda repo, jid: (sample_log, False))
+                self.assertEqual(bn2["failing_modules"], 1)
+
+
+class SourceCheckQueueTests(unittest.TestCase):
+    def _hold(self, reason: str, owner: str = "rev-1") -> gr.Hold:
+        post = gr.Post(T0, "SamuelSchlesinger", "", "https://x/c/1", "comment", seq=1, writer=True)
+        return gr.Hold(owner=owner, until=NOW + timedelta(hours=2), reason=reason, post=post,
+                       line=0)
+
+    def test_is_primary_source_hold_positive_and_negative_phrases(self):
+        positives = [
+            ("rev-1", '"awaiting separate non-author primary-source check for the '
+                      'CslibFrontierResults entry"'),
+            ("rev-2", '"awaiting separate non-author primary-source delta check of '
+                      'disjoint-set-two-param-inverse-ackermann-lower-bound against Tarjan1977 '
+                      '(policy/review.md)"'),
+            ("rev-3", '"awaiting separate non-author delta primary-source check for '
+                      'chaum-pedersen-sigma-protocol"'),
+            ("rev-4", '"awaiting confirmation or outside-authoring-fleet source check of '
+                      'changed extensive-sequence-form-lp-minimax scope"'),
+            ("reviewer-17853-source", '"outside-authoring-fleet verification of Roth '
+                                      'Proposition 8.7 for the BCH inventory entry"'),
+            ("pr-rev-s1", "pending-independent-primary-source-check-of-eprint-2025-300-"
+                          "corollary-5-4-for-register-result"),
+            ("rev-5", '"partial source check posted in issuecomment-1; awaiting remaining '
+                      'non-author primary-source check of JCSS pp. 426-427"'),
+            ("rev-6", '"new CslibFrontierResults/Entries/X.lean entry x awaits a separate '
+                      'non-author primary-source check per policy/review.md before enqueue"'),
+            ("rev-7", "awaiting source check for foo-bar"),
+            ("rev-8", "primary-source check of Theorem 3.2 in [Foo2020]"),
+        ]
+        for owner, reason in positives:
+            with self.subTest(expected=True, owner=owner, reason=reason):
+                self.assertTrue(tr.is_primary_source_hold(self._hold(reason, owner)))
+
+        negatives = [
+            ("ci-wait:rev-1", "awaiting primary-source check"),
+            ("ci-wait", "awaiting separate non-author primary-source check"),
+            ("rev-1", '"source check posted in issuecomment-1; awaiting author update to '
+                      'CslibFrontierResults/Entries/Laplace.lean review status and note"'),
+            ("coord-1", '"source check confirms a remaining finite-bound gap in the '
+                        'Theorem 4.3 headline"'),
+            ("source:rev-2", '"awaiting corrected REE inventory scope and Gold '
+                             'source-check reference"'),
+            ("rev-3", "awaiting exact-head source-checks, lean-checks, ci-checks, and "
+                      "compiled lean-advisory-notices.md audit"),
+            ("rev-4", '"awaiting maintainer workflow approval to start hosted CI, plus '
+                      'completion of source-checks/lean-checks/ci-checks"'),
+            ("rev-5", '"awaiting explicit human maintainer sign-off for net-positive '
+                      'scripts/reduction_witnesses_baseline.json"'),
+            ("rev-6", '"awaiting removal of frozen reference chapter edits"'),
+            ("rev-7", "waiting on Depends-on: #13230"),
+            ("rev-8", "awaiting author fix; then separate non-author primary-source check"),
+            ("rev-9", "primary-source check failed: locator mismatch"),
+            ("rev-10", "outside-authoring-fleet verification failed on Theorem 2"),
+            ("rev-11", ""),
+        ]
+        for owner, reason in negatives:
+            with self.subTest(expected=False, owner=owner, reason=reason):
+                self.assertFalse(tr.is_primary_source_hold(self._hold(reason, owner)))
+
+    def test_source_check_queue_classification_ordering_and_backwards_compat(self):
+        future = "2026-11-22T00:00Z"
+        past = "2026-11-20T13:00Z"
+        src_hold = (f'HOLD owner=rev-src until={future} reason="awaiting separate non-author '
+                    'primary-source check of foo-entry against Bar2020"')
+        fleet_hold = (f'HOLD owner=rev-fleet until={future} reason="outside-authoring-fleet '
+                      'verification of Roth Prop 8.7"')
+        authors = {
+            101: "alice", 102: "bob", 103: "carol", 104: "dave", 105: "eve", 106: "frank",
+            107: "grace", 108: "heidi", 109: "ivan", 110: "judy", 111: "kate", 112: "leo",
+            113: "mia",
+        }
+        pulls = []
+        for num, login in authors.items():
+            item = pr(num, draft=(num == 111))
+            item["user"] = {"login": login}
+            if num == 102:
+                item["body"] = "Depends-on: #101"
+            pulls.append(item)
+
+        timelines = {
+            # Approved at head, ONLY primary-source hold.
+            101: [approve(101), comment(src_hold, 2)],
+            # Approved at head, primary-source hold + open Depends-on.
+            102: [approve(102), comment(fleet_hold, 2)],
+            # Head moved since approval + active primary-source hold.
+            103: [approve(103, head=OLD), comment(src_hold, 2)],
+            # Approved at head, primary-source hold + another non-source hold.
+            104: [approve(104), comment(src_hold, 2),
+                  comment(f"HOLD owner=maint until={future} reason=maintainer sign-off", 3)],
+            # Completed source check awaiting author update -> excluded.
+            105: [approve(105), comment(
+                f'HOLD owner=rev-105 until={future} reason="source check posted in '
+                'issuecomment-1; awaiting author update to Entries/Laplace.lean"', 2)],
+            # Maintainer workflow approval & CI -> excluded.
+            106: [approve(106), comment(
+                f'HOLD owner=rev-106 until={future} reason="awaiting maintainer workflow '
+                'approval and source-checks/lean-checks"', 2)],
+            # Expired primary-source hold -> excluded.
+            107: [approve(107), comment(
+                f'HOLD owner=rev-107 until={past} reason="awaiting separate non-author '
+                'primary-source check"', 0.5)],
+            # Released primary-source hold -> excluded (ready instead).
+            108: [approve(108), comment(src_hold, 2),
+                  comment("HOLD-RELEASED by=rev-src reason=source check recorded", 3)],
+            # Already in merge queue -> excluded.
+            109: [approve(109), comment(src_hold, 2),
+                  {"event": "added_to_merge_queue", "created_at": stamp(3)}],
+            # Uncleared REQUEST_CHANGES at current head -> excluded.
+            110: [comment(src_hold, 1),
+                  comment(f"**REQUEST_CHANGES** at {sha(110)} by rev-110", 2)],
+            # Draft PR -> excluded.
+            111: [comment(src_hold, 2)],
+            # Hold posted by non-writer -> excluded.
+            112: [approve(112), comment(src_hold, 2, login="outsider")],
+            # Multiple active primary-source holds -> deduplicated, uses latest.
+            113: [approve(113), comment(src_hold, 2),
+                  comment(f'HOLD owner=rev-src2 until={future} reason="awaiting separate '
+                          'non-author primary-source check of updated Theorem 4.2"', 3)],
+        }
+        gh = fake_github(routes(
+            pulls, timelines,
+            checks={107: runs(), 108: runs(), 112: runs()},
+            mergeable={107: {"mergeable": True}, 108: {"mergeable": True},
+                       112: {"mergeable": True}},
+            extra=permission("outsider", "read"),
+        ))
+        report = tr.build_report(gh, NOW, sleep=lambda s: None)
+        queue = report["source_check_needed"]
+        # Ordered: only-blocker first (101, 113), then approved+other blockers (102, 104),
+        # then not-approved-at-head (103).
+        self.assertEqual([e["number"] for e in queue], [101, 113, 102, 104, 103])
+        by_num = {e["number"]: e for e in queue}
+
+        self.assertEqual(by_num[101]["author"], "alice")
+        self.assertEqual(by_num[101]["head"], sha(101))
+        self.assertTrue(by_num[101]["approved_at_head"])
+        self.assertEqual(by_num[101]["hold_owner"], "rev-src")
+        self.assertEqual(by_num[101]["hold_until"], future)
+        self.assertEqual(by_num[101]["hold_url"], "https://x/c/2")
+        self.assertIn("foo-entry against Bar2020", by_num[101]["reason"])
+        self.assertEqual(by_num[101]["other_blockers"], [])
+
+        # Latest active primary-source hold wins on deduplicated PR #113.
+        self.assertEqual(by_num[113]["hold_owner"], "rev-src2")
+        self.assertIn("updated Theorem 4.2", by_num[113]["reason"])
+        self.assertEqual(by_num[113]["other_blockers"], [])
+
+        # PR #102 retains open Depends-on in other_blockers; PR #104 retains non-source hold.
+        self.assertTrue(by_num[102]["approved_at_head"])
+        self.assertIn("#101 is still open", by_num[102]["other_blockers"][0])
+        self.assertTrue(by_num[104]["approved_at_head"])
+        self.assertEqual(by_num[104]["other_blockers"],
+                         [f"HOLD by `maint` until {future}: maintainer sign-off"])
+
+        # PR #103 is marked not approved at head.
+        self.assertFalse(by_num[103]["approved_at_head"])
+        self.assertEqual(by_num[103]["other_blockers"], ["head moved since approval"])
+
+        # Outside-fleet filtering by author works directly.
+        self.assertEqual([e["number"] for e in queue if e["author"] != "alice"],
+                         [113, 102, 104, 103])
+
+        # Backwards compatibility: approved held PRs remain in `blocked`, released PR is `ready`.
+        blocked_nums = {e["number"] for e in report["blocked"]}
+        self.assertTrue({101, 102, 104, 105, 106, 113}.issubset(blocked_nums))
+        self.assertEqual([e["number"] for e in report["ready"]], [108])
+
+        rendered = tr.render(report)
+        self.assertIn("## Primary-source checks needed (5)", rendered)
+        self.assertIn("| PR | Author | Head | Hold owner | Until | Status | Reason |", rendered)
+        self.assertIn("`alice`", rendered)
+        self.assertIn("only blocker", rendered)
+        self.assertIn(f"[{future}](https://x/c/2)", rendered)
+        self.assertIn("foo-entry against Bar2020", rendered)
+
+    def test_source_check_stacked_retargeted_and_self_approval_blockers(self):
+        future = "2026-11-22T00:00Z"
+        src_hold = (f'HOLD owner=rev-src until={future} reason="awaiting separate non-author '
+                    'primary-source check for entry"')
+        pulls = [
+            pr(200, ref="feat/base"),
+            pr(201, base="feat/base"),
+            pr(202),
+            pr(203),
+        ]
+        pulls[3]["user"] = {"login": "self-author"}
+        timelines = {
+            200: [],
+            201: [approve(201), comment(src_hold, 2)],
+            202: [approve(202), {"event": "base_ref_changed", "created_at": stamp(2)},
+                  comment(src_hold, 3)],
+            203: [comment(f"**APPROVE** at `{sha(203)}` by `self-author`", 1),
+                  comment(src_hold, 2)],
+        }
+        report = tr.build_report(fake_github(routes(pulls, timelines)), NOW, sleep=lambda s: None)
+        by_num = {e["number"]: e for e in report["source_check_needed"]}
+        self.assertEqual(sorted(by_num), [201, 202, 203])
+        self.assertFalse(by_num[201]["approved_at_head"])
+        self.assertEqual(by_num[201]["other_blockers"], ["stacked on open #200"])
+        self.assertFalse(by_num[202]["approved_at_head"])
+        self.assertIn("retargeted to `main`", by_num[202]["other_blockers"][0])
+        self.assertFalse(by_num[203]["approved_at_head"])
+        self.assertIn("names the PR author", by_num[203]["other_blockers"][0])
+
+    def test_source_checks_cli_flag_markdown_json_and_rest_savings(self):
+        future = "2026-11-22T00:00Z"
+        src_hold = (f'HOLD owner=rev-src until={future} reason="awaiting separate non-author '
+                    'primary-source check for entry-1"')
+        p1 = pr(301)
+        p1["user"] = {"login": "alice"}
+        p2 = pr(302)
+        p2["user"] = {"login": "bob"}
+        p3 = pr(303, draft=True)
+        run_routes = routes(
+            [p1, p2, p3],
+            {301: [approve(301), comment(src_hold, 2)], 302: [approve(302)], 303: []},
+        )
+        # Markdown mode: focused queue only, skipping bump/next, check-runs, mergeable, and drafts.
+        gh_md = fake_github(run_routes)
+        out_md = io.StringIO()
+        with mock.patch.object(tr.gr, "GitHub", return_value=gh_md), \
+                mock.patch.object(tr.gr, "utcnow", return_value=NOW), \
+                contextlib.redirect_stdout(out_md):
+            self.assertEqual(tr.main(["--source-checks"]), 0)
+        text = out_md.getvalue()
+        self.assertIn("# Primary-source check queue", text)
+        self.assertIn("## Primary-source checks needed (1)", text)
+        self.assertIn("`alice`", text)
+        self.assertNotIn("## Needs review", text)
+        self.assertNotIn("## bump/next health", text)
+        endpoints = [ep for _, ep, _ in gh_md._run.calls]
+        self.assertFalse(any("check-runs" in ep for ep in endpoints))
+        self.assertFalse(any("search/issues" in ep for ep in endpoints))
+        self.assertFalse(any("/issues/303/timeline" in ep for ep in endpoints))
+
+        # JSON mode: focused payload with matching `source_check_needed` key.
+        gh_json = fake_github(run_routes)
+        out_json = io.StringIO()
+        with mock.patch.object(tr.gr, "GitHub", return_value=gh_json), \
+                mock.patch.object(tr.gr, "utcnow", return_value=NOW), \
+                contextlib.redirect_stdout(out_json):
+            self.assertEqual(tr.main(["--source-checks", "--json"]), 0)
+        payload = json.loads(out_json.getvalue())
+        self.assertEqual(sorted(payload.keys()),
+                         ["api_calls", "generated_at", "repo", "scanned", "source_check_needed"])
+        self.assertEqual([(e["number"], e["author"]) for e in payload["source_check_needed"]],
+                         [(301, "alice")])
+
+        # Incompatible with --share.
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as ctx:
+                tr.main(["--source-checks", "--share"])
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("--source-checks", err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

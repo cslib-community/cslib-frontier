@@ -110,7 +110,9 @@ reviews for review records: whole lines, outside fenced code blocks, with times 
 `YYYY-MM-DDTHH:MMZ`. It refuses while a `HOLD owner=<id> until=<time> reason=<text>` line is in
 force (`until` has not passed and its owner has posted no later `HOLD-RELEASED by=<id>
 reason=<text>` line; `by=maintainer` or `by=SamuelSchlesinger`, posted from the maintainer's own
-GitHub account, releases an `owner=maintainer` hold); while another reviewer's
+GitHub account, releases an `owner=maintainer` hold; shared CI-wait holds with `owner=ci-wait` or
+`owner=ci-wait:<id>` are capped at 25 minutes after posting and may be released by any write-access
+account's `HOLD-RELEASED` with a non-empty reason when it does not match another open hold's owner); while another reviewer's
 `CLAIM review head=<approved-head> by=<id> until=<time>` is
 unexpired (never more than 45 minutes after it was posted) and that reviewer has posted no
 verdict at the head or `CLAIM-RELEASED head=<approved-head> by=<id> reason=<text>` since; and when a `**REQUEST_CHANGES** at <approved-head>` verdict is not
@@ -148,14 +150,19 @@ verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --bas
 them. When a restack keeps
 an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
 
-A dependency upgrade lands under a queue freeze, through the queue with `--jump`; while it waits,
+A dependency upgrade PR into `main` (from a same-repo branch such as `bump/next`) stays on the
+ordinary PR runner while restoring `bump/next`'s published cache (as does its merge-queue build),
+and lands under a queue freeze started before the final catch-up merge, through the queue with
+`--jump`; while it waits,
 `python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
 reports the commit, head and tree it checked, changing nothing on GitHub
 ([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
-Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin. Maintainers,
-and agents working under their accounts, repair it by pushing to the branch; anyone else sends a
-pull request into it that a maintainer merges. What needs a person is in the open issue
-"ci: bump/next needs attention" ([policy](../../policy/build-and-files.md#the-bumpnext-branch)).
+Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin, draining
+`bump/next` into `main` on a weekly cadence (and promptly after each Lean toolchain release).
+Maintainers, and agents working under their accounts, repair it by pushing to the branch; anyone
+else sends a pull request into it that a maintainer merges. What needs a person is in the open
+issue "ci: bump/next needs attention" ([policy](../../policy/build-and-files.md#the-bumpnext-branch)),
+and `python3 scripts/tender_report.py` surfaces `bump/next` health at the top of every full report.
 
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the
 first new-pin `main` commit. Supply the individual PR numbers and the SHAs their reviews cover:
@@ -174,9 +181,9 @@ moved and closed PRs. A non-author rechecks discussion and remaining holds befor
 `queue_pr.py`. Omit `--wait` for one probe. Exit 0 means the mapping was readable and the held
 heads were reported, 1 means it was unavailable and 2 means the check could not complete.
 
-Merge `main` into an approved PR only when it conflicts, needs a change on `main` to pass CI, or a lower stacked PR has landed; the merge queue already tests each PR on top of the current `main`. GitHub declines any push to the branch of a PR still in the merge queue, even when its entry is unmergeable, so whoever restacks a queued PR first removes it with **Remove from queue** on the PR page or the `dequeuePullRequest` command in [Restacks](../../AGENTS.md#restacks). Dequeueing merges nothing; a non-author queues the new head again under the rules below. After such a restack, `python3 scripts/check_restack.py <approved head> <new head>`, run from a checkout of current `origin/main` after `git fetch origin`, replays the approved change onto the new head's `main` and compares the result with the new head. For a PR approved while stacked on another branch, add `--approved-base <lower head at approval>`, even when the approved head had also merged a newer `main` than that head: the script then replays from the merge of the two, so `main`'s changes are not counted as the PR's own. When the replay and the new head match and CI passes, the approval carries over: post the result line, and the non-author who queues the new head reruns the command it names. Otherwise review the paths and diffs it prints. When the only conflicts are in the `mk_all` aggregates, `references.bib` or `manual/sources.md`, `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` checks that the head is the approved change, merges with the drivers, writes the aggregates as `lake exe mk_all` would and runs this check, without running the PR's code, then prints the final check result and the `queue_pr.py` command for after CI. Report the unprefixed final result line. Output marked `approval pre-check` only verifies the existing head. It refuses any other conflict, pushes only with `--push` (and only if the check passes and the branch has not moved), and never queues or comments. When a hand restack shifts `#L` declaration anchors in maintained `manual/` pages, `python3 scripts/check_operator_manual.py --fix-anchors` repoints unambiguous `[Ns.name](File.lean#Ln)` headers before re-checking. See [Restacks](../../AGENTS.md#restacks).
+Merge `main` into an approved PR only when it conflicts, needs a change on `main` to pass CI, or a lower stacked PR has landed; the merge queue already tests each PR on top of the current `main`. GitHub declines any push to the branch of a PR still in the merge queue, even when its entry is unmergeable, so whoever restacks a queued PR first removes it with **Remove from queue** on the PR page or the `dequeuePullRequest` command in [Restacks](../../AGENTS.md#restacks). Dequeueing merges nothing; a non-author queues the new head again under the rules below. After such a restack, `python3 scripts/check_restack.py <approved head> <new head>`, run from a checkout of current `origin/main` after `git fetch origin`, replays the approved change onto the new head's `main` and compares the result with the new head. For a PR approved while stacked on another branch, add `--approved-base <lower head at approval>`, even when the approved head had also merged a newer `main` than that head: the script then replays from the merge of the two, so `main`'s changes are not counted as the PR's own. When the replay and the new head match and CI passes, the approval carries over: post the result line, and the non-author who queues the new head reruns the command it names. Otherwise review the paths and diffs it prints. When the only conflicts are in the `mk_all` aggregates, `references.bib`, `manual/sources.md`, `manual/programs-crypto-and-probability/assumptions.md` or `scripts/reduction_witnesses_baseline.json`, `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` checks that the head is the approved change, merges with the drivers, writes the aggregates as `lake exe mk_all` would and runs this check, without running the PR's code, then prints the final check result and the `queue_pr.py` command for after CI. Report the unprefixed final result line. Output marked `approval pre-check` only verifies the existing head. It refuses any other conflict, pushes only with `--push` (and only if the check passes and the branch has not moved), and never queues or comments. When a hand restack shifts `#L` declaration anchors in maintained `manual/` pages, `python3 scripts/check_operator_manual.py --fix-anchors` repoints unambiguous `[Ns.name](File.lean#Ln)` headers before re-checking. See [Restacks](../../AGENTS.md#restacks).
 
-A restack that only merges entries of `references.bib` or `manual/sources.md` needs no fresh review once `check_restack.py` reports it identical.
+A restack that only merges entries of `references.bib`, `manual/sources.md`, `manual/programs-crypto-and-probability/assumptions.md` or `scripts/reduction_witnesses_baseline.json` needs no fresh review once `check_restack.py` reports it identical.
 
 ## Record evidence at the level of the claim
 
@@ -202,7 +209,13 @@ elaboration on unchanged restored sources, so it belongs to validation rather th
 | A change is ready to integrate | Final revision's validation and independent agent review, no open hold |
 | A development step took a given time | Defined endpoints, timestamps and measurement convention |
 
-Use issues to coordinate larger work. When a fix is as easy as filing an issue, open only the repair PR and record the fix, evidence and review there. Keep speculative findings and polling in the coordinator’s private worklist. Distinguish completed milestones from the broader objective. A coordinator with authority monitors a queued PR until it lands or receives a concrete disposition: queued work is not integrated work.
+Use issues to coordinate larger work and track remaining scope. When a fix is as easy as filing an
+issue, open only the repair PR and record the fix, evidence and review there. At landing, close the
+finished issue with a link to the merged PR and link the tracker for any remaining objective,
+following the [dispositions in the workflow policy](../../policy/workflow.md#completion-and-scope)
+for duplicates and dropped work. Keep speculative findings, polling and internal coordination out of
+public records (in the coordinator's private worklist). A coordinator with authority monitors a
+queued PR until it lands or receives a concrete disposition: queued work is not integrated work.
 
 ## Find ready, stalled and finished work
 
@@ -219,8 +232,10 @@ access.
 python3 scripts/tender_report.py
 ```
 
-**Needs review** lists unqueued, non-draft PRs without a verdict or live claim at their exact
-current head. It shows the full SHA and lists authors without write access first. **Review
+**bump/next health** (on full scans) summarizes whether the "ci: bump/next needs attention"
+tracking issue is open, its age, the latest `lean_action_ci.yml` status on `bump/next`, and the
+failing module count so tenders spot upgrade breakage immediately. **Needs review** lists
+unqueued, non-draft PRs without a verdict or live claim at their exact current head. It shows the full SHA and lists authors without write access first. **Review
 deferred** shows active holds, possible free-text holds from accounts with write access, and stacks
 whose root is a draft, has an unanswered change request for at least 48 hours, or could not be
 checked. A filtered `--pr` scan can check a non-draft stack
@@ -229,7 +244,12 @@ root when its number is also included. Recheck the live head and discussion and 
 
 The report also lists PRs approved at their exact current head (an approving review of that commit
 or a verdict line naming it) whose required checks passed, that GitHub reports mergeable, that are
-based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued. It
+based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued.
+**Primary-source checks needed** surfaces open, non-draft, unqueued PRs carrying an active `HOLD`
+for a separate non-author or outside-fleet primary-source check—showing PR, author login, head
+SHA, hold owner/expiry, status (`only blocker` vs. other blockers), and reason—so outside fleets
+can filter `author != <login>` without digging through generic holds; `python3 scripts/tender_report.py --source-checks`
+prints only that queue (or its JSON with `--json`) and skips unrelated checks to save REST calls. It
 separates those that need a person to read the thread: free-text hold wording or a request for
 human review, any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a

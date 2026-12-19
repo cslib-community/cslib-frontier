@@ -12,6 +12,7 @@ import CslibFrontier.MachineLearning.InductiveInference.Effective
 import CslibFrontier.MachineLearning.InductiveInference.FormalLanguages
 import CslibFrontier.MachineLearning.InductiveInference.Informant
 import CslibFrontier.MachineLearning.InductiveInference.Patterns
+import Mathlib.Order.Interval.Finset.Nat
 
 /-! Boundary and concrete checks for inductive inference: telltales, locking sequences, informant
 non-vacuity and diagonalization, effective identification with repeated indices vs initial segments,
@@ -54,7 +55,7 @@ example : ¬IdentifiableFromInformant (univ : Set (Set ℕ)) := by
   let D : Set ℕ := {n | n ∉ φ (e n)}
   let i : Informant ℕ := ⟨fun n ↦ (n, decide (n ∈ D))⟩
   have hi : i.IsFor D := ⟨fun x ↦ ⟨x, rfl⟩, fun n ↦ by simp [i, ωSequence.get_fun]⟩
-  obtain ⟨n, hn⟩ := (hφ D (mem_univ D) i hi).exists
+  obtain ⟨n, hn⟩ := ((hφ D (mem_univ D)).2 i hi).exists
   obtain ⟨k, hk⟩ := he (i.take n)
   have hmem : k ∈ D ↔ k ∉ φ (e k) := Iff.rfl
   rw [hk, hn] at hmem

@@ -22,13 +22,27 @@ meta import CslibFrontier.Crypto.Computational.MLDSA.SecretRowServices
 
 Concrete bit-level checks for pure-mode formatting vs private nonce overlap, expansion-hit
 filtering, terminal write replay, SHAKE128/SHAKE256 wire order, commitment-address collision with
-mask seeds, query-cancellation invariance, independent SHAKE variants, and `MessagesFit` boundary.
+mask seeds, query-cancellation invariance, independent SHAKE variants, `MessagesFit` boundary,
+and cross-`module` unfolding of the ideal signing-mask box and public signing simulator.
 -/
 
 set_option linter.privateModule false
 set_option linter.hashCommand false
 
 open Cslib Cslib.Crypto Cslib.Crypto.MLDSA.FIPS204 Cslib.Quantum Cslib.Probability
+
+-- The ideal signing-mask box and the public simulator's finishing step unfold across the
+-- `module` boundary down to their coefficient intervals and verifier checks, for every public key.
+example (P : MLDSA.Params) (x : Fin P.ℓ → Fin P.n → ZMod P.q) :
+    x ∈ MLDSA.signingMaskSet P ↔
+      ∀ i j, ∃ z : ℤ, (1 - (P.γ₁ : ℤ) ≤ z ∧ z ≤ P.γ₁) ∧ (z : ZMod P.q) = x i j := by
+  simp [MLDSA.signingMaskSet, MLDSA.intervalVectors, Fintype.mem_piFinset]
+
+example (P : MLDSA.Params) (d ω : ℕ) (pk : MLDSA.PublicKey P) (c : Fin P.n → ZMod P.q)
+    (z : Fin P.ℓ → Fin P.n → ZMod P.q)
+    (h : ¬ MLDSA.LowBitsShort P (MLDSA.verifierCommitment P pk z c)) :
+    MLDSA.finishSimulatedAttempt P d ω pk c z = none := by
+  simp [MLDSA.finishSimulatedAttempt, h]
 
 -- FIPS 204 commitment address widths and little-endian byte/bit boundary.
 example : [Level.mlDSA44, .mlDSA65, .mlDSA87].map Level.commitmentInputBits =
@@ -199,6 +213,20 @@ example :
       Xofs.shake.queryTable 2 1 0 = 0 ∧
       Xofs.prefixLookup 1 (Xofs.queryAddress 2 false [true] (by decide)) = (fun _ => true) ∧
       Xofs.prefixLookup 1 (0 : BitString 4) = 0 := by
+  decide
+
+-- Computable `DecidableEq` and `Fintype.card` on `Xofs.RawWord 3` across strict `module` opacity:
+-- `rawWord` agrees with explicit structure fields, distinguishes differing lengths and bitstrings,
+-- and `Fintype.card (Xofs.RawWord 3) = 1 + 2 + 4 + 8 = 15`.
+example :
+    let w := Xofs.rawWord (a := 3) [true, false] (by decide)
+    w = { len := ⟨2, by decide⟩, bits := fun i => decide (i.val = 0) } ∧
+      w.len.val = 2 ∧
+      List.ofFn w.bits = [true, false] ∧
+      w ≠ Xofs.rawWord (a := 3) [false, true] (by decide) ∧
+      w ≠ Xofs.rawWord (a := 3) [true, false, false] (by decide) ∧
+      Xofs.rawWord (a := 3) [] (by decide) ≠ Xofs.rawWord (a := 3) [false] (by decide) ∧
+      Fintype.card (Xofs.RawWord 3) = 15 := by
   decide
 
 private def zeroStream : ExtendableOutput where

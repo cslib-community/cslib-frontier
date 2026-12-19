@@ -50,8 +50,8 @@ modules under `#3167` and `#5356` consume `PoolItemsRefines` and `SmallEpochLayo
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PoolItemsRefines.empty`,
-  `congr`, `comp_involution`, `apply_swap`, `slot_key_val`, `slot_val_lt`, `lookup_eq_some`,
-  `lookup_eq_none`, `update_at`, `append_new`, `pop_last`, `card_eq`.
+  `congr`, `comp_perm`, `comp_involution`, `apply_swap`, `slot_key_val`, `slot_val_lt`,
+  `lookup_eq_some`, `lookup_eq_none`, `update_at`, `append_new`, `pop_last`, `card_eq`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SmallEpochLayout.congr_of_outside`,
   `SmallEpochLayout.inFrontier.mem_owned_lt`, `SmallEpochLayout.StateInv.nSide_le_nCap`,
   `SmallEpochLayout.StateInv.mono_slack`, `SmallEpochLayout.StateInv.nSide_eq_card`.
@@ -133,6 +133,36 @@ theorem congr {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
       fun ⟨p, hp, h1, h2, h3⟩ =>
         ⟨p, hp, (how p hp).symm.trans h1, (hpr p hp) ▸ h2, (hpr p hp) ▸ h3⟩⟩
 
+/-- Transport `PoolItemsRefines` along an injective self-map `σ` on `[0, nSide)`. -/
+theorem comp_perm {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
+    {ow ow' : ℕ → ℕ} {pr pr' : ℕ → ℕ × ℕ} {s_abs : Fin U → Option (Fin V)}
+    (h : PoolItemsRefines U V bBits hBkt nSide ow pr s_abs)
+    (σ : ℕ → ℕ) (hlt : ∀ p < nSide, σ p < nSide)
+    (hinj : ∀ p₁ < nSide, ∀ p₂ < nSide, σ p₁ = σ p₂ → p₁ = p₂)
+    (how : ∀ p < nSide, ow' p = ow (σ p))
+    (hpr : ∀ p < nSide, pr' p = pr (σ p)) :
+    PoolItemsRefines U V bBits hBkt nSide ow' pr' s_abs where
+  slot_valid p hp := how p hp ▸ hpr p hp ▸ h.slot_valid (σ p) (hlt p hp)
+  slot_inj p₁ hp₁ p₂ hp₂ he1 he2 :=
+    hinj p₁ hp₁ p₂ hp₂ (h.slot_inj (σ p₁) (hlt p₁ hp₁) (σ p₂) (hlt p₂ hp₂)
+      ((how p₁ hp₁).symm.trans (he1.trans (how p₂ hp₂)))
+      (congrArg Prod.fst (hpr p₁ hp₁) ▸ congrArg Prod.fst (hpr p₂ hp₂) ▸ he2))
+  models u v := (h.models u v).trans
+    ⟨fun ⟨q, hq, h1, h2, h3⟩ => by
+      have hsurj : (Finset.range nSide).image σ = Finset.range nSide :=
+        Finset.eq_of_subset_of_card_le
+          (Finset.image_subset_iff.mpr fun p hp => Finset.mem_range.mpr
+            (hlt p (Finset.mem_range.mp hp)))
+          (by rw [Finset.card_image_of_injOn fun p₁ h₁ p₂ h₂ heq =>
+            hinj p₁ (Finset.mem_range.mp (Finset.mem_coe.mp h₁))
+              p₂ (Finset.mem_range.mp (Finset.mem_coe.mp h₂)) heq])
+      obtain ⟨p, hp, hpeq⟩ := Finset.mem_image.mp (hsurj ▸ Finset.mem_range.mpr hq)
+      have hp' := Finset.mem_range.mp hp
+      exact ⟨p, hp', by rwa [how p hp', hpeq], by rwa [hpr p hp', hpeq],
+        by rwa [hpr p hp', hpeq]⟩,
+    fun ⟨p, hp, h1, h2, h3⟩ =>
+      ⟨σ p, hlt p hp, (how p hp) ▸ h1, (hpr p hp) ▸ h2, (hpr p hp) ▸ h3⟩⟩
+
 /-- Reindexing `ownerFn` and `pairFn` by an involution `σ` on `[0, nSide)` preserves
 `PoolItemsRefines`. -/
 theorem comp_involution {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
@@ -141,21 +171,10 @@ theorem comp_involution {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
     (σ : ℕ → ℕ) (hinv : ∀ p < nSide, σ (σ p) = p) (hlt : ∀ p < nSide, σ p < nSide)
     (how : ∀ p < nSide, ow' p = ow (σ p))
     (hpr : ∀ p < nSide, pr' p = pr (σ p)) :
-    PoolItemsRefines U V bBits hBkt nSide ow' pr' s_abs where
-  slot_valid p hp := how p hp ▸ hpr p hp ▸ h.slot_valid (σ p) (hlt p hp)
-  slot_inj p₁ hp₁ p₂ hp₂ he1 he2 := by
-    have hin := h.slot_inj (σ p₁) (hlt p₁ hp₁) (σ p₂) (hlt p₂ hp₂)
-      ((how p₁ hp₁).symm.trans (he1.trans (how p₂ hp₂)))
-      (congrArg Prod.fst (hpr p₁ hp₁) ▸ congrArg Prod.fst (hpr p₂ hp₂) ▸ he2)
-    calc p₁ = σ (σ p₁) := (hinv p₁ hp₁).symm
-      _ = σ (σ p₂) := congrArg σ hin
-      _ = p₂ := hinv p₂ hp₂
-  models u v := (h.models u v).trans
-    ⟨fun ⟨p, hp, h1, h2, h3⟩ =>
-      ⟨σ p, hlt p hp, by rwa [how _ (hlt p hp), hinv p hp],
-        by rwa [hpr _ (hlt p hp), hinv p hp], by rwa [hpr _ (hlt p hp), hinv p hp]⟩,
-    fun ⟨p, hp, h1, h2, h3⟩ =>
-      ⟨σ p, hlt p hp, (how p hp) ▸ h1, (hpr p hp) ▸ h2, (hpr p hp) ▸ h3⟩⟩
+    PoolItemsRefines U V bBits hBkt nSide ow' pr' s_abs :=
+  h.comp_perm σ hlt
+    (fun p₁ hp₁ p₂ hp₂ heq => (hinv p₁ hp₁).symm.trans ((congrArg σ heq).trans (hinv p₂ hp₂)))
+    how hpr
 
 /-- Simultaneous `PhysSwap` on `ownerFn` and `pairFn` at `p₁, p₂ < nSide` preserves
 `PoolItemsRefines`. -/
@@ -957,21 +976,6 @@ theorem realizesBounded_smallEpochInsert :
     simp only [hfr_sc] at *
     first | exact hv.hio | exact hfr.2 | omega
 
-private theorem appendCap_lt_nCap {L : SmallEpochLayout} {U V slack : ℕ} {mem : ℕ → ℕ}
-    {s_abs : Fin U → Option (Fin V)} (hinv : L.StateInv U V slack mem s_abs)
-    (hcap : L.io.AppendCap mem (mem (L.metaBase + 1))) :
-    mem (L.metaBase + 1) < L.io.pgL.nCap := by
-  have hio := hinv.2.1
-  unfold SlotIoLayout.AppendCap at hcap
-  unfold SlotIoLayout.StateInvWithSlack at hio
-  split_ifs at hcap hio
-  · exact hcap
-  · have hvl := hio.2.2.2.1
-    have hle : (extractPageUnperm L.io.pgL mem).st.virtLen L.io.side ≤
-        (extractPageUnperm L.io.pgL mem).st.totalItems := by
-      cases L.io.side <;> simp only [PagePairState.totalItems] <;> omega
-    exact lt_of_le_of_lt (hvl ▸ hle) hcap
-
 /-- `Memory.FramedTriple` specification for `smallEpochInsertProg` (`cost ≤ 20 * nSide + 1403`,
 modifies at most `L.ownedSet`), preserving exact `extractPageUnperm`, `cleanPhase`, and
 hit-branch `slack = 0`. -/
@@ -1032,7 +1036,7 @@ theorem smallEpochInsertProg_framedTriple {L : SmallEpochLayout} {U V : ℕ} {s 
         (hpart' hnz).2⟩⟩
   | none =>
     simp only [hs_u] at hres
-    have hn_lt := appendCap_lt_nCap hinv (hcap hs_u)
+    have hn_lt := hinv.2.1.lt_nCap_of_appendCap (hcap hs_u)
     have hfr_m := hfr.1
     have hn_fit1 : Fits L.io.pgL.w _ := (Nat.succ_le_of_lt hn_lt).trans_lt hv.hnCap
     obtain ⟨_, t₁, _, _, hap_eq, _, ⟨_, hwft1, hft1, hio₁, harr₁, hpart₁⟩, hm0_1, _⟩ :=
@@ -1050,10 +1054,9 @@ theorem smallEpochInsertProg_framedTriple {L : SmallEpochLayout} {U V : ℕ} {s 
         else 24) = slack' := by simp [slack', hs_u]
     obtain ⟨hwf_f, hinv_f, hpart_f⟩ := write_nSide_stateInv hwft1 hv (hft1 ▸ hfr_m)
       (hm0_1.trans hinv.1) hn_lt (hsl_a ▸ hio₁) href'
-    exact ⟨rfl, hwf_f, hft1, hinv_f, fun hnz => ⟨(hpart_f hnz).1.trans (hpart₁ hnz).1,
-      (congrArg (fun p => p.st.virtLen L.io.partner.side) (hpart_f hnz).1).trans (hpart₁ hnz).2.1,
-      fun idx hidx => ((hpart_f hnz).2 idx ((hpart₁ hnz).2.1.symm ▸ hidx)).trans
-        ((hpart₁ hnz).2.2.2 idx hidx)⟩⟩
+    exact ⟨rfl, hwf_f, hft1, hinv_f, fun hnz =>
+      let hp := L.io.partner_trans_add_one ⟨rfl, fun _ _ => rfl⟩ (hpart₁ hnz).2 (hpart_f hnz)
+      ⟨(hpart_f hnz).1.trans (hpart₁ hnz).1, hp.1, hp.2.2⟩⟩
 
 /-! ## Section 7: `smallEpochDeleteProg` and `smallEpochPopAnyProg` -/
 

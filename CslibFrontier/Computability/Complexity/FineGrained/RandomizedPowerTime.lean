@@ -31,6 +31,7 @@ encoded-length factors as the deterministic bound.
 
 ## Main results
 
+* `Cslib.Complexity.SolvesWithErrorInPowerExpTime.mono_measure`: enlarge the instance parameter.
 * `Cslib.Complexity.solvesWithErrorInPowerExpTime_deterministic_iff`: at zero error, the
   bound for a language agrees with deterministic decidability.
 * `Cslib.Complexity.SolvesWithErrorInPowerExpTime.of_promiseReduction`: transfer the power
@@ -47,6 +48,8 @@ encoded-length factors as the deterministic bound.
   amplify exact-output computations using the same schedule and a plurality verifier.
 * `Cslib.Complexity.ComputesWithErrorInPowerExpTime.combine_polyTime`:
   apply a polynomial-time function to two exact outputs with the same error and power bounds.
+* `Cslib.Complexity.SolvesWithErrorInPowerExpTime.of_polyTime_linear_reduction`:
+  transfer along a polynomial-time many-one reduction with linear parameter blowup.
 -/
 
 public section
@@ -79,13 +82,25 @@ theorem SolvesWithErrorInPowerExpTime.mono_error {Q : PromiseProblem α} {E₁ E
   obtain ⟨C, e, h⟩ := h
   exact ⟨C, e, h.mono_error hE⟩
 
+/-- At a nonnegative power, enlarging the instance parameter only relaxes the time bound. -/
+theorem SolvesWithErrorInPowerExpTime.mono_measure {Q : PromiseProblem α} {E : ErrorModel}
+    {ν : α → ℕ} (h : SolvesWithErrorInPowerExpTime Q enc E μ p)
+    (hμ : ∀ a, μ a ≤ ν a) (hp : 0 ≤ p) :
+    SolvesWithErrorInPowerExpTime Q enc E ν p := by
+  obtain ⟨C, e, h⟩ := h
+  refine ⟨C, e, h.mono 1 (fun a => ?_) (fun _ => by positivity)⟩
+  have hbase : (μ a + 1 : ℝ) ≤ (ν a + 1 : ℝ) := by exact_mod_cast Nat.add_le_add_right (hμ a) 1
+  exact (two_rpow_mul_pow_le_two_rpow_mul_pow
+    (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow (by positivity) hbase hp)
+      (Nat.cast_nonneg C)) le_rfl).trans (by simp)
+
 private theorem exists_seededClockOfWidth {β : Type} {encOut : β ↪ List Bool}
     {q : ℝ} (hpq : p ≤ q) {ℓ : α → ℕ} {V : α × List Bool → β}
     (hℓ : ComputableInPowerExpTime ℓ enc encUnary μ q)
     (hV : ComputableInPowerExpTime V (encProd enc encBits) encOut (μ ∘ Prod.fst) p) :
     ∃ (C d c : ℕ) (tℓ : α → ℕ) (tV : α × List Bool → ℕ),
-      ComputableInO ℓ enc encUnary tℓ tℓ ∧
-      ComputableInO V (encProd enc encBits) encOut tV tV ∧
+      ComputableInOWithOutput ℓ enc encUnary tℓ tℓ ∧
+      ComputableInOWithOutput V (encProd enc encBits) encOut tV tV ∧
       ∀ a w, w.length = ℓ a →
         ((enc a).length + tℓ a + tV (a, w) : ℝ) ≤
           c * ((2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ q) * ((enc a).length + 1 : ℝ) ^ d) + c := by
@@ -154,8 +169,8 @@ private theorem exists_seededClock {β : Type} {encOut : β ↪ List Bool}
     ∃ (q : ℝ) (C d c : ℕ) (ℓ tℓ : α → ℕ) (tV : α × List Bool → ℕ),
       p < q ∧ 0 < q ∧ q < 1 ∧
       (∀ a, (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ ℓ a) ∧
-      ComputableInO ℓ enc encUnary tℓ tℓ ∧
-      ComputableInO V (encProd enc encBits) encOut tV tV ∧
+      ComputableInOWithOutput ℓ enc encUnary tℓ tℓ ∧
+      ComputableInOWithOutput V (encProd enc encBits) encOut tV tV ∧
       ∀ a w, w.length = ℓ a →
         ((enc a).length + tℓ a + tV (a, w) : ℝ) ≤
           c * ((2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ q) * ((enc a).length + 1) ^ d) + c := by
@@ -207,11 +222,11 @@ budget applies to the original input or to a longer encoding containing it. -/
 private theorem exists_amplificationBudget {C e c : ℕ} {target ℓ Tℓ Sℓ : α → ℕ}
     {Tv : α × List Bool → ℕ}
     (htarget : ComputableInPolyTime target enc encUnary)
-    (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
+    (hℓ : ComputableInOWithOutput ℓ enc encUnary Tℓ Sℓ)
     (htime : ∀ a w, w.length = ℓ a → ((enc a).length + Tℓ a + Tv (a, w) : ℝ) ≤
       c * (2 ^ (C * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e) + c) :
     ∃ (Tr Sr R : α → ℕ) (E : ℕ),
-      ComputableInO (amplificationRounds target) enc encUnary Tr Sr ∧
+      ComputableInOWithOutput (amplificationRounds target) enc encUnary Tr Sr ∧
       (∀ a w, w.length = ℓ a → Tv (a, w) ≤ R a) ∧
       ∀ {γ : Type} (a : γ → α) (l : γ → ℕ), (∀ x, (enc (a x)).length ≤ l x) →
         let budget (x : γ) := ⌈(2 : ℝ) ^ (C * (μ (a x) + 1 : ℝ) ^ p) * (l x + 1 : ℝ) ^ E⌉₊
@@ -360,7 +375,7 @@ theorem ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier {β : Type} [De
         hbounds id (fun a => (enc a).length) (fun _ => le_rfl)
       simp only [id_eq, Function.comp_id] at hTr hrounds hT hseed
       growth_poly)
-  have hfst := ComputableInO.fst enc encBits
+  have hfst := ComputableInOWithOutput.fst enc encBits
   obtain ⟨hv, herror⟩ := computableInPowerExpTime_amplifySeededPlurality
     (r := rounds) (C := C) (E := E) (μ := μ) (q := p)
     (f a₀) hV (htrials.comp hfst) (hℓ.comp hfst) hR (by
@@ -592,5 +607,21 @@ theorem SolvesWithErrorInPowerExpTime.of_polyTime_promiseReduction
   rw [← max_eq_right (mul_nonneg hb hp)]
   exact hB.of_promiseReduction ⟨0, e, by simpa only [Nat.cast_zero, zero_mul] using he⟩
     hyes hno hsize hp
+
+/-- Along a polynomial-time many-one reduction with linear parameter bound
+`μB (r a) ≤ K * μ a + K`, a target solver at power `p ≥ 0` gives a source solver at the same
+power `p` and error profile `E`. -/
+theorem SolvesWithErrorInPowerExpTime.of_polyTime_linear_reduction
+    {β : Type} {encB : β ↪ List Bool} {A : Set α} {B : Set β} {E : ErrorModel}
+    {μB : β → ℕ} {r : α → β} (hr : ComputableInPolyTime r enc encB)
+    (hmem : ∀ a, a ∈ A ↔ r a ∈ B) {K : ℕ}
+    (hsize : ∀ a, μB (r a) ≤ K * μ a + K) (hp : 0 ≤ p)
+    (hB : SolvesWithErrorInPowerExpTime (ofSet B) encB E μB p) :
+    SolvesWithErrorInPowerExpTime (ofSet A) enc E μ p := by
+  simpa only [one_mul] using hB.of_polyTime_promiseReduction (A := ofSet A) hr
+    (fun a ha => (hmem a).mp ha) (fun a ha => mt (hmem a).mpr ha) (K := K) (b := 1) (fun a => by
+      rw [Real.rpow_one]
+      exact_mod_cast (show μB (r a) + 1 ≤ (K + 1) * (μ a + 1) by nlinarith [hsize a]))
+    zero_le_one hp
 
 end Cslib.Complexity

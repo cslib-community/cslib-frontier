@@ -12,8 +12,6 @@ public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.Basic
 public import Mathlib.Algebra.Polynomial.FieldDivision
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
-import Mathlib.Algebra.EuclideanDomain.Basic
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
 
 /-!
 # Kate–Zaverucha–Goldberg (KZG) Polynomial Commitments
@@ -34,10 +32,11 @@ with `Cslib.Crypto.Protocols.PolyCommitScheme`:
    opening homomorphism (`kzgOpenSingle_add_proof`, `kzgOpenSingle_smul_proof`), and
    `kzgScheme.EvalComplete` / `kzgScheme.OpenValueCorrect`.
 3. **Algebraic evaluation-binding extraction (`kzgExtractTrapdoor`,
-   `extractTrapdoor_of_equivocation`, `kzgScheme_evaluationBindingExtract`):** given commitment
-   `C`, point `z`, and two accepting openings `(y₁, π₁)`, `(y₂, π₂)` with `y₁ ≠ y₂` under
+   `extractTrapdoor_of_equivocation`, `succProbability_kzgScheme_evalBindingGame_le`):** given
+   commitment `C`, point `z`, and two accepting openings `(y₁, π₁)`, `(y₂, π₂)` with `y₁ ≠ y₂` under
    `KZGSRS.setup P desc d τ`, bilinear non-degeneracy forces `τ ≠ z` and explicitly extracts
-   `(y₂ - y₁)⁻¹ • (π₁ - π₂) = (τ - z)⁻¹ • g₀` (a `1`-SDH / shifted inverse trapdoor witness).
+   `(y₂ - y₁)⁻¹ • (π₁ - π₂) = (τ - z)⁻¹ • g₀` (a `1`-SDH / shifted inverse trapdoor witness),
+   yielding a concrete single-instance `PolyCommitScheme.evalBindingGame` advantage bound.
 4. **Batch / multi-point opening (`kzgMultiQuotient`, `kzgOpenMulti`, `kzgVerifyMulti`):** uses
    Mathlib's vanishing polynomial `Lagrange.nodal S id` and Lagrange interpolant
    `Lagrange.interpolate S id y`, proving exact batch completeness (`kzgVerifyMulti_openMulti`),
@@ -48,7 +47,7 @@ with `Cslib.Crypto.Protocols.PolyCommitScheme`:
 
 This module formalizes only the standalone algebraic KZG construction
 ([KateZaveruchaGoldberg2010]): exact completeness, homomorphism, algebraic single-point `1`-SDH
-equivocation extraction (`PolyCommitScheme.EvaluationBindingExtract`), and the multi-point
+equivocation extraction (`succProbability_kzgScheme_evalBindingGame_le`), and the multi-point
 verification relation. It makes no computational `t`-SDH / `t`-polyDH hardness reduction claims,
 PPT efficiency claims on bit-string encodings, zero-knowledge / hiding claims, or trapdoor-free
 batch-equivocation extraction claims.
@@ -377,22 +376,39 @@ theorem kzgScheme_evalComplete (τ : ZMod (P.G₀.order desc)) :
     (kzgScheme (KZGSRS.setup P desc d τ) :
       PolyCommitScheme _ _ _ _ _ _).EvalComplete := by
   intro f _ z hf
-  exact kzgVerifySingle_openSingle τ hf z
+  exact ⟨rfl, kzgVerifySingle_openSingle τ hf z⟩
 
 theorem kzgScheme_openValueCorrect (srs : KZGSRS P desc d) :
     (kzgScheme srs).OpenValueCorrect := by
   intro _ _ _ _
   rfl
 
-theorem kzgScheme_evaluationBindingExtract (τ : ZMod (P.G₀.order desc)) :
-    (kzgScheme (KZGSRS.setup P desc d τ) :
-      PolyCommitScheme _ _ _ _ _ _).EvaluationBindingExtract
-      (fun (w : ZMod (P.G₀.order desc) × P.G₀.Carrier desc) =>
-        τ ≠ w.fst ∧ w.snd = (τ - w.fst)⁻¹ • P.G₀.generator desc)
-      (fun _ z y₁ π₁ y₂ π₂ => (z, kzgExtractTrapdoor y₁ π₁ y₂ π₂)) := by
-  intro comm z y₁ π₁ y₂ π₂ hne hv₁ hv₂
-  obtain ⟨hτ, hw, _⟩ := extractTrapdoor_of_equivocation τ comm z y₁ π₁ y₂ π₂ hne hv₁ hv₂
-  exact ⟨hτ, hw⟩
+/-- Concrete single-instance KZG evaluation-binding advantage bound: for any trapdoor distribution
+`τDist` over `ZMod (P.G₀.order desc)` and any adversary given only the public SRS
+`KZGSRS.setup P desc d τ`, the probability of outputting an evaluation equivocation for `kzgScheme`
+is at most the probability that `kzgExtractTrapdoor` recovers a shifted `1`-SDH witness
+`(z, (τ - z)⁻¹ • g₀)` with `τ ≠ z`. This is an algebraic concrete game inequality (not an
+asymptotic computational security theorem; see `CslibFrontier.Crypto.Computational.KZG.Security`
+and `CslibFrontier.Crypto.Protocols.KZG.Concrete` for certified uniform strict-PPT reductions). -/
+theorem succProbability_kzgScheme_evalBindingGame_le
+    (τDist : PMF (ZMod (P.G₀.order desc)))
+    (adversary : KZGSRS P desc d →
+      ProbComp (PolyCommitScheme.EvalEquivocation
+        (ZMod (P.G₀.order desc)) (ZMod (P.G₀.order desc))
+        (P.G₀.Carrier desc) (P.G₀.Carrier desc))) :
+    (PolyCommitScheme.evalBindingGame τDist (KZGSRS.setup P desc d)
+        (fun srs => kzgScheme srs) adversary).succProbability ≤
+      (PolyCommitScheme.witnessGame τDist (KZGSRS.setup P desc d)
+        (fun τ (w : ZMod (P.G₀.order desc) × P.G₀.Carrier desc) =>
+          decide (τ ≠ w.fst ∧ w.snd = (τ - w.fst)⁻¹ • P.G₀.generator desc))
+        (fun srs =>
+          (fun eqv => (eqv.point, kzgExtractTrapdoor eqv.value₁ eqv.proof₁
+            eqv.value₂ eqv.proof₂)) <$> adversary srs)).succProbability := by
+  refine PolyCommitScheme.succProbability_evalBindingGame_le τDist (KZGSRS.setup P desc d)
+    (fun srs => kzgScheme srs) _ _ (fun τ _ eqv heqv => ?_) adversary
+  obtain ⟨hτ, hw, _⟩ := extractTrapdoor_of_equivocation τ eqv.commitment eqv.point
+    eqv.value₁ eqv.proof₁ eqv.value₂ eqv.proof₂ heqv.1 heqv.2.1 heqv.2.2
+  exact decide_eq_true ⟨hτ, hw⟩
 
 end SinglePoint
 
@@ -425,13 +441,72 @@ private theorem nodal_dvd_sub_interpolate {F : Type*} [Field F] [DecidableEq F]
   rw [eval_sub, _root_.Lagrange.eval_interpolate_at_node _ Function.injective_id.injOn hz,
     id_eq, sub_self]
 
-private theorem kzgMultiQuotient_mul_nodal {F : Type*} [Field F] [DecidableEq F]
+/-- The multi-point KZG quotient satisfies `kzgMultiQuotient f S * nodal S = f - I_S`. -/
+theorem kzgMultiQuotient_mul_nodal {F : Type*} [Field F] [DecidableEq F]
     (f : Polynomial F) (S : Finset F) :
     kzgMultiQuotient f S * _root_.Lagrange.nodal S id =
       f - _root_.Lagrange.interpolate S id (fun z => f.eval z) := by
   rw [kzgMultiQuotient, mul_comm]
   exact EuclideanDomain.mul_div_cancel' _root_.Lagrange.nodal_ne_zero
     (nodal_dvd_sub_interpolate f S)
+
+/-- Multi-point KZG quotient on the empty set is the polynomial itself. -/
+theorem kzgMultiQuotient_empty {F : Type*} [Field F] [DecidableEq F] (f : Polynomial F) :
+    kzgMultiQuotient f (∅ : Finset F) = f := by
+  simpa [_root_.Lagrange.nodal, _root_.Lagrange.interpolate] using kzgMultiQuotient_mul_nodal f ∅
+
+/-- Dividing out one fresh point `z ∉ S` via `kzgQuotient` before taking the multi-point quotient
+on `S` equals `kzgMultiQuotient f (insert z S)`. -/
+theorem kzgMultiQuotient_kzgQuotient {F : Type*} [Field F] [DecidableEq F]
+    (f : Polynomial F) {z : F} {S : Finset F} (hz : z ∉ S) :
+    kzgMultiQuotient (kzgQuotient f z) S = kzgMultiQuotient f (insert z S) := by
+  let Q₁ := kzgQuotient f z
+  let Q₂ := kzgMultiQuotient Q₁ S
+  let R := C (f.eval z) + _root_.Lagrange.interpolate S id (fun w => Q₁.eval w) * (X - C z)
+  have hnodal : _root_.Lagrange.nodal (insert z S) id =
+      _root_.Lagrange.nodal S id * (X - C z) := by
+    simp [_root_.Lagrange.nodal, hz, mul_comm]
+  have hmul : Q₂ * _root_.Lagrange.nodal (insert z S) id = f - R := by
+    rw [hnodal, ← mul_assoc, kzgMultiQuotient_mul_nodal, sub_mul, kzgQuotient_mul_X_sub_C]
+    dsimp [R]
+    ring
+  have hdeg : R.degree < (insert z S).card := by
+    rw [Finset.card_insert_of_notMem hz, Nat.cast_add, Nat.cast_one]
+    have hC : (C (f.eval z)).degree < (S.card : WithBot ℕ) + 1 :=
+      degree_C_le.trans_lt (by exact_mod_cast Nat.succ_pos S.card)
+    have hI : (_root_.Lagrange.interpolate S id (fun w => Q₁.eval w) * (X - C z)).degree <
+        (S.card : WithBot ℕ) + 1 := by
+      refine (degree_mul_le _ _).trans_lt ?_
+      rw [degree_X_sub_C]
+      exact WithBot.add_lt_add_right (by simp)
+        (_root_.Lagrange.degree_interpolate_lt (fun w => Q₁.eval w) Function.injective_id.injOn)
+    exact (degree_add_le _ _).trans_lt (max_lt hC hI)
+  have heval : ∀ w ∈ insert z S, R.eval w = f.eval w := by
+    intro w hw
+    rcases Finset.mem_insert.mp hw with rfl | hwS
+    · simp [R]
+    · have hq := congrArg (Polynomial.eval w) (kzgQuotient_mul_X_sub_C f z)
+      simp only [eval_mul, eval_sub, eval_X, eval_C] at hq
+      have hi := _root_.Lagrange.eval_interpolate_at_node (fun t => Q₁.eval t)
+        Function.injective_id.injOn hwS
+      simp only [R, eval_add, eval_C, eval_mul, eval_sub, eval_X, id_eq] at hi ⊢
+      rw [hi, hq]
+      ring
+  have hR : R = _root_.Lagrange.interpolate (insert z S) id (fun w => f.eval w) := by
+    rw [_root_.Lagrange.eq_interpolate (s := insert z S) (v := id)
+      Function.injective_id.injOn hdeg]
+    exact _root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun w hw => heval w hw
+  refine mul_right_cancel₀ (_root_.Lagrange.nodal_ne_zero (s := insert z S) (v := id)) ?_
+  rw [hmul, hR, kzgMultiQuotient_mul_nodal]
+
+private theorem eq_interpolate_of_natDegree_lt_card {F : Type*} [Field F] [DecidableEq F]
+    {f : Polynomial F} {S : Finset F} (h : f.natDegree < S.card) :
+    f = _root_.Lagrange.interpolate S id (fun z => f.eval z) := by
+  refine _root_.Lagrange.eq_interpolate Function.injective_id.injOn ?_
+  by_cases hf0 : f = 0
+  · simp [hf0]
+  · rw [Polynomial.degree_eq_natDegree hf0]
+    exact_mod_cast h
 
 private theorem kzgMultiQuotient_natDegree_le {F : Type*} [Field F] [DecidableEq F]
     {f : Polynomial F} {S : Finset F} {d : ℕ} (hf : f.natDegree ≤ d) :
@@ -446,13 +521,7 @@ private theorem kzgMultiQuotient_natDegree_le {F : Type*} [Field F] [DecidableEq
       have hsub : (f - _root_.Lagrange.interpolate S id (fun z => f.eval z)).natDegree ≤ d :=
         (natDegree_sub_le f _).trans (max_le hf (natDegree_interpolate_le S _ hS))
       omega
-  · have hlt : f.degree < S.card := by
-      by_cases hf0 : f = 0
-      · simp [hf0]
-      · rw [Polynomial.degree_eq_natDegree hf0]
-        exact_mod_cast lt_of_le_of_lt hf (Nat.lt_of_not_ge hS)
-    have heq : f = _root_.Lagrange.interpolate S id (fun z => f.eval z) :=
-      _root_.Lagrange.eq_interpolate Function.injective_id.injOn hlt
+  · have heq := eq_interpolate_of_natDegree_lt_card (lt_of_le_of_lt hf (Nat.lt_of_not_ge hS))
     simp [kzgMultiQuotient, ← heq]
 
 /-- Batch multi-point KZG opening proof `kzgCommit srs (kzgMultiQuotient f S)` for subset `S`. -/
@@ -481,27 +550,30 @@ theorem kzgVerifyMulti_eq_true_iff (srs : KZGSRS P desc d) (comm : P.G₀.Carrie
         P.pair desc π (kzgCommitG1 srs (_root_.Lagrange.nodal S id)) := by
   simp [kzgVerifyMulti]
 
-/-- Exact completeness for batch multi-point KZG openings (`f.natDegree ≤ d`, `S.card ≤ d`) under
+/-- Exact completeness for batch multi-point KZG openings (`f.natDegree ≤ d`) under
 `KZGSRS.setup`. -/
 theorem kzgVerifyMulti_openMulti (τ : ZMod (P.G₀.order desc))
     {f : Polynomial (ZMod (P.G₀.order desc))} {S : Finset (ZMod (P.G₀.order desc))}
-    (hf : f.natDegree ≤ d) (hS : S.card ≤ d) :
+    (hf : f.natDegree ≤ d) :
     let srs := KZGSRS.setup P desc d τ
     kzgVerifyMulti srs (kzgCommit srs f) S (fun z => f.eval z) (kzgOpenMulti srs f S) = true := by
   rw [kzgVerifyMulti_eq_true_iff]
   simp only [kzgOpenMulti]
-  have hIdeg := natDegree_interpolate_le S (fun z => f.eval z) hS
-  have hZdeg : (_root_.Lagrange.nodal S id).natDegree ≤ d := by
-    rw [_root_.Lagrange.natDegree_nodal]
-    exact hS
-  have hQdeg := kzgMultiQuotient_natDegree_le (S := S) hf
-  rw [kzgCommit_setup hf, kzgCommit_setup hIdeg, kzgCommit_setup hQdeg, kzgCommitG1_setup hZdeg]
-  rw [← sub_smul, pair_smul_generator_one, P.pair_smul_generator_smul_generator]
-  have heval : (kzgMultiQuotient f S).eval τ * (_root_.Lagrange.nodal S id).eval τ =
-      f.eval τ - (_root_.Lagrange.interpolate S id (fun z => f.eval z)).eval τ := by
-    have hmul := congrArg (fun p => Polynomial.eval τ p) (kzgMultiQuotient_mul_nodal f S)
-    simpa only [eval_mul, eval_sub] using hmul
-  rw [heval]
+  by_cases hS : S.card ≤ d
+  · have hIdeg := natDegree_interpolate_le S (fun z => f.eval z) hS
+    have hZdeg : (_root_.Lagrange.nodal S id).natDegree ≤ d := by
+      rw [_root_.Lagrange.natDegree_nodal]
+      exact hS
+    have hQdeg := kzgMultiQuotient_natDegree_le (S := S) hf
+    rw [kzgCommit_setup hf, kzgCommit_setup hIdeg, kzgCommit_setup hQdeg, kzgCommitG1_setup hZdeg]
+    rw [← sub_smul, pair_smul_generator_one, P.pair_smul_generator_smul_generator]
+    have heval : (kzgMultiQuotient f S).eval τ * (_root_.Lagrange.nodal S id).eval τ =
+        f.eval τ - (_root_.Lagrange.interpolate S id (fun z => f.eval z)).eval τ := by
+      have hmul := congrArg (fun p => Polynomial.eval τ p) (kzgMultiQuotient_mul_nodal f S)
+      simpa only [eval_mul, eval_sub] using hmul
+    rw [heval]
+  · have heq := eq_interpolate_of_natDegree_lt_card (lt_of_le_of_lt hf (Nat.lt_of_not_ge hS))
+    simp [kzgMultiQuotient, ← heq, kzgCommit_zero]
 
 /-- On a singleton set `{z}` under `KZGSRS.setup` (`1 ≤ d`), `kzgVerifyMulti` agrees identically
 with `kzgVerifySingle`. -/

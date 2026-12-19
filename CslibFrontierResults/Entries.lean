@@ -17,6 +17,12 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordinates
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCommonState
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPreparedState
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
@@ -24,7 +30,6 @@ import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebraPerfect
 import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystem
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSelfImprovement
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSoundness
-import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementSDP
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SymmetricSoundness
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.TensorSelfImprovement
 import CslibFrontier.Computability.PCP.TwoProverGame.Synchronous
@@ -208,6 +213,7 @@ import CslibFrontier.Computability.Complexity.Fagin.Ordered.Problems
 import CslibFrontier.Computability.Complexity.FineGrained.CliqueGrouping
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
+import CslibFrontier.Computability.Complexity.FineGrained.DensityBranchCounting
 import CslibFrontier.Computability.Complexity.FineGrained.OrthogonalVectors
 import CslibFrontier.Computability.Complexity.FineGrained.PPZ
 import CslibFrontier.Computability.Complexity.FineGrained.Schoening
@@ -717,8 +723,10 @@ register_result "pcp" where
   title := "The PCP theorem"
   topic := "interactive proofs"
   sources := [
-    { paper := Dinur2007, theorem := unverified, locator := unverified },
-    { paper := AroraBarak09, theorem := unverified, locator := unverified }
+    { paper := Dinur2007, theorem := "Theorem 1.1 (NP inclusion)",
+      locator := "February 13, 2007 manuscript, Section 1, pp. 1–2" },
+    { paper := AroraBarak07, theorem := "Definition 18.1 and Theorem 18.2 (equality)",
+      locator := "January 8, 2007 web draft, standalone Chapter 18, Section 18.1, p. 18.3" }
   ]
   theorems := [
     Cslib.Complexity.NP_eq_PCP_log
@@ -726,7 +734,8 @@ register_result "pcp" where
   scope := "NP = PCP(log n, 1) for every injective instance encoding. The verifier's coin \
     count, nonadaptive proof addresses and verdict are each computable in polynomial time; it \
     uses O(log n + 1) random bits and O(1) queries, with perfect completeness and soundness at \
-    most one half. NP is the library's deterministic-verifier class. Construction constants \
+    most one half. Positions beyond the finite proof read as false. The identity encoding \
+    gives the language version. NP uses deterministic verifiers. Construction constants \
     are large."
 
 register_result "goldreich-pcp-effective-length" where
@@ -2392,7 +2401,9 @@ register_result "subexponential-sat" where
   title := "OpenAI: the Exponential Time Hypothesis is false"
   topic := "fine-grained complexity"
   sources := [
-    { paper := OpenAI2026ETH, theorem := unverified, locator := unverified }
+    { paper := OpenAI2026ETH, theorem := "Theorem 1.1",
+      locator := "main_full_version.tex lines 30–39, 45–53, and 70–85, openai/math at \
+        7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a" }
   ]
   theorems := [
     Cslib.Complexity.CountingNativeEndpoint.decidableInSubexpTime_KSAT,
@@ -2401,25 +2412,48 @@ register_result "subexponential-sat" where
     Cslib.Complexity.CountingNativeEndpoint.not_SETH
   ]
   scope := "For every fixed clause width k, k-SAT under the explicit binary encoding encCNF is \
-    decidable by native machines in time 2^(δn)·poly(L) for every δ > 0, where n counts the \
-    occurring variables and L is the encoded length; every fixed-width SAT exponent is zero; \
-    the library's ETH and SETH are false. Interpolation-scale bound only, not the manuscript's \
-    sharper headline runtime."
+    decidable by native multitape machines in time 2^(δn)·poly(L) for every δ > 0, where n counts \
+    the occurring variables and L is the encoded length; every fixed-width SAT exponent is zero; \
+    the library's ETH and SETH are false. Derived directly from the Theorem 1.1 counter \
+    Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity via \
+    CountingNativeEndpoint.exists_declaredCounter at sharpCountingExponent n = \
+    n log(log(n + 16)) / √log(n + 16) and polynomial space."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet 6-point primary-source check by rev-ext-16745-4647a5 \
+    at e948b3dd20265d5d41a5230ec6693e02b4648761 against OpenAI2026ETH (openai/math at \
+    7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a, main_full_version.tex lines 30–39, 45–53, 54–85): \
+    https://github.com/cslib-community/cslib-frontier/pull/16745#issuecomment-7678376797; \
+    Automated independent agent source check, not human review."
 
 register_result "subexponential-sat-count" where
   title := "OpenAI: exact subexponential model counting for bounded-width CNF"
   topic := "SAT algorithms"
   sources := [
-    { paper := OpenAI2026ETH, theorem := unverified, locator := unverified }
+    { paper := OpenAI2026ETH, theorem := "Theorem 1.1",
+      locator := "main_full_version.tex lines 73–85, and quantitative-reduction.tex lines \
+        363–369, openai/math at 7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a" }
   ]
   theorems := [
     Cslib.Complexity.CountingNativeEndpoint.exists_modelCounter
   ]
-  scope := "For each width k, one deterministic native machine computes the exact model count \
-    of every CNF over ℕ whose clauses have at most k literals, in time \
-    O(⌈2^(A·s(n))⌉·(L + 1)^e) and space O((L + 1)^b) for constants A, e, b, where n is the \
-    number of variables, L the length of encCNF φ and s(n) = n(log log(n + 16))²/√log(n + 16) \
-    the interpolation scale. Not the manuscript's sharper headline runtime."
+  corollaries := [
+    Cslib.Complexity.DensityBranchCounting.exists_modelCounter
+  ]
+  scope := "For each width k, one deterministic native multitape machine computes the exact model \
+    count of every CNF over ℕ whose clauses have at most k literals, in time \
+    O(⌈2^(A·s(n))⌉·(L + 1)^e) and space O((L + 1)^b) for constants A, e, b, where n = φ.numVars \
+    is the number of occurring variables, L the length of encCNF φ, and \
+    s(n) = n log(log(n + 16)) / √log(n + 16) is the Theorem 1.1 arbitrary-density exponent \
+    (sharpCountingExponent). DensityBranchCounting.exists_modelCounter combines this counter with \
+    clause-network contraction on one plain-CNF machine, simultaneously achieving \
+    2^(A'·n / √⌊log₂(n + 2)⌋)·(L + 1)^e whenever m ≤ D n for each fixed density D."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet 6-point primary-source check by rev-ext-16745-4647a5 \
+    at e948b3dd20265d5d41a5230ec6693e02b4648761 against OpenAI2026ETH (openai/math at \
+    7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a, main_full_version.tex lines 73–85 and \
+    quantitative-reduction.tex lines 65–98, 350–369): \
+    https://github.com/cslib-community/cslib-frontier/pull/16745#issuecomment-7678376797; \
+    Automated independent agent source check, not human review."
 
 register_result "partial-mcsp-rp-hard" where
   title := "Hirahara: Partial MCSP is NP-hard under randomized reductions"
@@ -3010,9 +3044,9 @@ register_result "adaboost-training-error" where
     Cslib.MachineLearning.Boosting.empiricalMiscount_adaBoost_le_exp,
     Cslib.MachineLearning.Boosting.IsWeakLearner.empiricalMiscount_adaBoost_eq_zero
   ]
-  scope := "AdaBoost on a finite labelled sample with a deterministic weak learner mapping \
-    weights on the sample to a Boolean hypothesis. If every round has weighted error < 1, the \
-    training error after T rounds is at most the product of 2 √(ε_t (1 - ε_t)), hence at most \
+  scope := "AdaBoost on a finite nonempty labelled sample with a deterministic weak learner \
+    mapping weights on the sample to a Boolean hypothesis. If every round has weighted error < 1, \
+    the training error after T rounds is at most the product of 2 √(ε_t (1 - ε_t)), hence at most \
     exp(-2 Σ_t (1/2 - ε_t)²); if every \
     ε_t ≤ 1/2 - γ with γ ≥ 0, it is at most exp(-2 γ² T), and a weak learner of edge γ gives \
     a consistent output once log m < 2 γ² T. A round with ε_t = 0 stops AdaBoost with its \
@@ -3050,7 +3084,7 @@ register_result "rlm-stability" where
     Cslib.MachineLearning.IsRLM.integral_trueRisk_le_add_sqrt
   ]
   scope := "Regularizer r‖w‖² on a convex subset K of a real inner product space, losses convex \
-    and ρ-Lipschitz on K, m i.i.d. examples from an arbitrary probability measure. The rule \
+    and ρ-Lipschitz on K, m > 0 i.i.d. examples from an arbitrary probability measure. The rule \
     minimizes over K and the comparator ranges over K. The replace-one stability rate proved is \
     ρ² / (r m), half the source's; the oracle inequalities are stated with the source's \
     constants. Integrability of the losses of the rule's output is a hypothesis."
@@ -3069,7 +3103,7 @@ register_result "rlm-smooth-stability" where
     Cslib.MachineLearning.IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv
   ]
   scope := "Regularizer r‖w‖² on a convex subset K of a real inner product space, losses convex \
-    on K, nonnegative, and differentiable on the whole space with β-Lipschitz derivative, m \
+    on K, nonnegative, and differentiable on the whole space with β-Lipschitz derivative, m > 0 \
     i.i.d. examples from an arbitrary probability measure. Corollaries 13.7 and 13.10 are proved \
     with the factor 5β / (r m) in place of the source's 48β / (r m); Corollary 13.11 keeps the \
     source's parameters, for which the factor 48 does not suffice. Integrability of the losses \
@@ -4079,7 +4113,6 @@ register_result "kolaitis-vardi-zero-one-law" where
     { paper := KolaitisVardi1992, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Logic.FO.infinitary_zero_one_law_of_finset,
     Cslib.Logic.FO.graph.isPebbleBackAndForth_of_satisfies_extensionAxiom_lt,
     Cslib.Logic.FO.graph.binomialRandom_infinitary_zero_one_law,
     Cslib.Logic.FO.graph.tendsto_binomialRandom_real_infinitary_one_iff_radoGraph,
@@ -4096,19 +4129,29 @@ register_result "kolaitis-vardi-zero-one-law" where
     Cslib.Logic.FO.Relational.tendsto_infinitaryProb_bernoulliStructure_one_iff_uniformStructure,
     Cslib.Logic.FO.Relational.not_exists_infinitaryFormula_even_card
   ]
+  corollaries := [
+    Cslib.Logic.FO.infinitary_zero_one_law_of_finset
+  ]
   scope := "Closed formulas of the k-variable infinitary logic L^k_∞ω (at any disjunction index \
     universe w and any quantifier depth) over Mathlib's language of graphs under G(Fin n, p) \
     (0 < p < 1) and G(n, 1/2), and over finite relational vocabularies with no nullary symbols \
-    under uniformStructure n and bernoulliStructure p n (0 < p R < 1). Because moving one of k \
+    under uniformStructure n and bernoulliStructure p n (0 < p R < 1). The listed corollary \
+    infinitary_zero_one_law_of_finset is a transfer step, not the 0-1 law: for any measures it \
+    assumes a finite set of almost-sure sentences whose nonempty finite models are all k-pebble \
+    back-and-forth equivalent to one structure. Because moving one of k \
     pebbles leaves at most k - 1 fixed pebbles, the finitely many extension axioms of arity \
     strictly below k make PartialIsoOn a k-pebble back-and-forth invariant. In G(Fin n, p), the \
     limit is 1 iff the sentence holds in SimpleGraph.radoGraph (independent of p), yielding \
     almost-sure connectivity as a corollary of L^3_∞ω definability. KolaitisVardi1992 is cited \
     for the uniform L^k_∞ω 0-1 law; the constant-probability G(Fin n, p) and per-symbol \
     bernoulliStructure extensions combine their pebble-game argument with the repository's \
-    constant-probability extension bounds. Fixed-point 0-1 laws (not needed separately once \
-    FO(LFP) embeds into L^ω_∞ω, which is not yet formalized), probabilities depending on n, and \
-    unlabelled structures are not covered."
+    constant-probability extension bounds. The theorems listed here do not include the 0-1 laws \
+    for FO(LFP), FO(PFP), FO(TC) and FO(DTC). Those are proved in ZeroOneLaw.FixedPoint, for \
+    closed sentences under G(n, 1/2) and under uniformStructure n for the same vocabularies. \
+    They rest on embeddings into L^ω_∞ω for relational languages, which preserve truth on all \
+    structures for FO(PFP), FO(TC) and FO(DTC), and on finite structures for FO(LFP) \
+    (LFP.realize_toInfinitarySentence). Probabilities depending on n and unlabelled structures \
+    are not covered."
 
 register_result "buchi-elgot-trakhtenbrot" where
   title := "Büchi–Elgot–Trakhtenbrot: MSO-definable languages are the regular languages"
@@ -4340,7 +4383,8 @@ register_result "cai-furer-immerman-graphs" where
     the infinite (k + 1)-pebble bijective game on cfiEven k and cfiOdd k, so they agree on all \
     C^(k+1) and FO^(k+1) sentences and have identical d-WL histograms in every round for all \
     d ≤ k. Using K_(2k+4) avoids degree-3 expanders at the cost of graphs of size exponential \
-    in k rather than O(k); the linear-size expander lower bound is not formalized."
+    in k rather than O(k). The lower bound with k linear in the number of vertices, over \
+    bounded-degree expander base graphs, is in cai-furer-immerman-linear-width."
 
 register_result "infinitary-fo-pebble-games" where
   title := "Pebble-game characterizations and expressiveness of L^k_∞ω and C^k_∞ω"
@@ -4629,8 +4673,9 @@ register_result "cai-furer-immerman-isomorphism" where
     without vertex colors. Twisting f along an edge of K_m yields an isomorphic graph, and for \
     3 ≤ m two graphs cfiGraph m f and cfiGraph m g are isomorphic iff ∑ v, f v = ∑ v, g v; in \
     particular cfiEven k and cfiOdd k over K_(2k+4) are non-isomorphic. Indistinguishability \
-    in C^(k+1) and k-WL is in cai-furer-immerman-graphs; expander base graphs of size O(k) are \
-    not formalized."
+    in C^(k+1) and k-WL is in cai-furer-immerman-graphs. Only complete base graphs are covered \
+    here; the family over bounded-degree expander base graphs is in \
+    cai-furer-immerman-linear-width."
 
 register_result "native-sublinear-time-collapse" where
   title := "Sublinear native algorithms have constant runtime"
@@ -4753,7 +4798,8 @@ register_result "formula-magnification" where
     Cslib.Circuits.Boolean.not_NP_subset_FormulaPolyOn_of_approxMCSP_hard
   ]
   scope := "Conditional. De Morgan formulas measured by leaf size; approximate (1, 1 - 1/k)-MCSP \
-    with s₁ <= s₂, integer k >= 1 and a non-strict agreement bound in the no-set. The \
+    with s₁ <= s₂ and a no-set requiring k >= 1 together with a non-strict agreement bound \
+    (so the no-set is empty when k = 0). The \
     hypothesis is that for every c some 2^n-bit slice has no separating formula of leaf size \
     (2^n + 1) c (n + 1)^c (polynomially bounded s₂ and k), or the query-length analogue for \
     general parameters. The conclusion is that NP for the succinct MCSP encoding is not \
@@ -4888,16 +4934,21 @@ register_result "murray-williams" where
       locator := "Section 1, p. 5; Section 4.1, p. 13" }
   ]
   theorems := [
-    Cslib.Complexity.EXP_eq_NEXP_of_MCSP_npHard_of_EXP_subset_PPoly,
+    Cslib.Complexity.EXP_eq_NEXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly,
     Cslib.Complexity.not_EXP_subset_NP_inter_PPolyOn_of_MCSP_npHard,
     Cslib.Complexity.EXP_ne_NP_inter_PPolyOn_of_MCSP_npHard,
     Cslib.Complexity.EXP_ne_ZPP_of_MCSP_npHard
   ]
-  scope := "Conditional. The hypothesis is NP-hardness of the total truth-table MCSP (binary \
-    threshold, all gates counted) under polynomial-time many-one reductions; Theorem 4.1 \
-    assumes only reductions from sparse NP languages, so the formalization is its full-NP-hard \
-    specialization. Classes are over bit strings with native multi-tape machines; \
-    EXP ≠ NP ∩ P/poly uses the library's nondeterministic time hierarchy."
+  scope := "Theorem 4.1 assumes every sparse NP language many-one reduces to MCSP in \
+    polynomial time and EXP ⊆ P/poly, and concludes EXP = NEXP. SPARSE counts words up to \
+    each length, equivalently to a polynomial bound at each length. Theorem 1.6 assumes \
+    NP-hardness of MCSP. Lean counts constant gates in addition to the paper's AND, OR and \
+    NOT gates. Input bit zero varies fastest instead of last in lexicographic order. No \
+    translation between MCSP formats is proved. Reductions output valid instances with a \
+    delimited truth table and a binary threshold, least significant bit first (empty for \
+    zero). The paper infers the table boundary from the total length and requires a leading \
+    one in the threshold. The classes use multi-tape machines. The proof of EXP ≠ NP ∩ P/poly \
+    uses the library's nondeterministic time hierarchy."
 
 register_result "anti-checker" where
   title := "Small anti-checkers for functions without small circuits"
@@ -5013,8 +5064,8 @@ register_result "chaitin-incompleteness" where
     an additive constant worse than every partial recursive decoder. Formal systems are r.e. \
     predicates on Primcodable sentences with a computable reading of n <= C(x), and soundness \
     is a hypothesis. The quantitative bound is C(encode e) + c for a code e semi-deciding the \
-    collection. Prefix-free complexity, Chaitin's Omega and logic-level theories are not \
-    formalized."
+    collection. That some true statement is missing is proved for infinite types. Prefix-free \
+    complexity, Chaitin's Omega and logic-level theories are not formalized."
 
 register_result "goldreich-kolmogorov-universal" where
   title := "Kolmogorov complexity with respect to a universal machine"
@@ -5876,7 +5927,9 @@ register_result "randomized-marking-paging" where
     |s₀| ≤ k over any [DecidableEq α] page type. Local adaptations relative to \
     arXiv:cs/0205038v1 Section 3: allows arbitrary page types α, initializes from any |s₀| ≤ k \
     via non-evicting warmup while |cache| < k, and bounds clean requests by 2 * OPT directly \
-    against arbitrary (not necessarily lazy) valid offline schedules."
+    against arbitrary demand-paging offline schedules, which may evict several pages on a \
+    miss. Offline schedules that prefetch, charged per page loaded, reduce to these by \
+    Paging.exists_validSchedule_scheduleCost_le."
 
 
 register_result "quantum-weighted-adversaries" where
@@ -5918,16 +5971,8 @@ register_result "quantum-general-adversaries" where
       locator := "Section 1.1 (arXiv:quant-ph/0611054v2)" }
   ]
   theorems := [
-    Cslib.Quantum.one_sub_mul_opNorm_le_spectral_value,
-    Cslib.Quantum.one_sub_mul_spectralAdversaryRel_le_value,
-    Cslib.Quantum.one_sub_mul_spectralAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_spectral,
     Cslib.Quantum.one_sub_mul_spectralAdversary_le,
-    Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value,
-    Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value,
-    Cslib.Quantum.one_sub_mul_opNorm_le_general_value,
-    Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value,
-    Cslib.Quantum.one_sub_mul_generalAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean,
     Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean,
     Cslib.Quantum.one_sub_mul_opNorm_le_general,
@@ -5935,10 +5980,20 @@ register_result "quantum-general-adversaries" where
     Cslib.Quantum.spectralSensitivity_le_spectralAdversary,
     Cslib.Quantum.WeightScheme.le_spectralAdversaryRel,
     Cslib.Quantum.WeightScheme.le_spectralAdversary,
-    Cslib.Quantum.spectralAdversaryRel_le_generalAdversaryRel,
-    Cslib.Quantum.spectralAdversary_le_generalAdversary,
     Cslib.Quantum.spectralAdversaryRel_le_div_of_hammingDist_ge,
     Cslib.Quantum.spectralAdversary_le_div_of_hammingDist_ge
+  ]
+  corollaries := [
+    Cslib.Quantum.one_sub_mul_opNorm_le_spectral_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversary_le_value,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_value,
+    Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_value,
+    Cslib.Quantum.spectralAdversaryRel_le_generalAdversaryRel,
+    Cslib.Quantum.spectralAdversary_le_generalAdversary
   ]
   scope := "T-query quantum value-query algorithms (runValue) over an arbitrary finite index type \
     ι, arbitrary finite input alphabet α, finite value register V, finite workspace W, and \
@@ -6547,9 +6602,8 @@ register_result "sigma-language-reduction-efficient-transfer" where
     need not be inherited; they are not listed."
 
 register_result "sigma-unique-responses-strong-special-soundness" where
-  title := "Schnorr's and Chaum–Pedersen's Sigma protocols have unique responses, the generic \
-    linear protocol has them exactly when its homogeneous system has only the zero solution, \
-    and unique responses with special soundness give strong special soundness"
+  title := "Unique responses for Schnorr and Chaum–Pedersen with an injective generator map, \
+    the linear system criterion for nonempty challenges, and strong special soundness"
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Exercises 19.14(a)–(c) and 19.15(a)",
@@ -6574,12 +6628,15 @@ register_result "sigma-unique-responses-strong-special-soundness" where
     book's setting these hold without further condition. linearSystem_uniqueResponsesAt_iff \
     (19.14(c)): for a nonempty challenge set, the generic linear protocol (Figure 19.8 on \
     formulas (19.13)) has unique responses at a system exactly when its homogenized system has \
-    only the zero solution. Without that condition it does not have them: over Z_2, a single \
-    equation whose coefficient is the identity accepts both responses 0 and 1. The exercise \
+    only the zero solution. With no challenges, unique responses hold vacuously even for \
+    the zero map. With a challenge, the zero homogeneous equation in one variable over Z_2 \
+    admits both responses 0 and 1 for the identity commitment. The exercise \
     asks for the 'if' direction, and prints the unique solution as α_j = 1; the trivial \
     solution, in which every exponent α_j is 0, is what the theorem states. \
     schnorr_strongSpecialSoundness, in the same module, combines 19.14(a) and 19.15(a) for prime \
-    q and g ≠ 0. Exercises 19.14(d), 19.15(b) and 19.16 are not formalized."
+    q and g ≠ 0. The separate gq_uniqueResponses_of_coprime proves the fixed-group \
+    implication for 19.14(d). No RSA family or efficiency bound is claimed here. Exercises \
+    19.15(b) and 19.16 are outside this entry."
 
 register_result "chaum-pedersen-sigma-protocol" where
   title := "The Chaum–Pedersen Sigma protocol for Diffie–Hellman triples is complete and \
@@ -7021,11 +7078,11 @@ register_result "ofb-mode-cpa" where
     blocks; here any number is admitted, which implies the statement for every ℓ. The PRF \
     reductions ofbToPrfDistinguisher are certified oracle PPT. Concrete bounds: \
     advantage_ofbWordCPAGame_le, in the same module, bounds the advantage by the PRF advantages \
-    of the two fixed-bit reductions plus 2 (Q L) (Q L + L) / 2^n for Q requests of at most L \
-    bits; the exercise states no bound. advantage_ofbCpaGame_le, in OFBMode.lean, gives the \
-    typed bound of two PRF advantages plus 2 K (K + ℓ) / 2^n for block-mode adversaries asking \
-    at most K blocks in total and at most ℓ per query, over a finite key set; it charges no \
-    running time."
+    of the two fixed-bit reductions plus 2 (Q B) (Q B + B) / 2^n for Q requests whose left \
+    messages have at most B blocks; the exercise states no bound. advantage_ofbCpaGame_le, in \
+    OFBMode.lean, gives the typed bound of two PRF advantages plus 2 K (K + ℓ) / 2^n for \
+    block-mode adversaries asking at most K blocks in total and at most ℓ per query, over a \
+    finite key set; it charges no running time."
 
 register_result "iv-stream-cipher-malleability" where
   title := "XORing a mask at least as long as the message into the body of a random-IV stream \
@@ -7801,7 +7858,8 @@ register_result "dh-anonymous-key-exchange-iff-cdh" where
     hA = x·g and hB = y·g, and output x·hB and y·hA. Correctness and honest-party efficiency \
     are proved on the same protocol in KeyExchange.lean (dhKeyExchangeProb_correct and \
     isPPTOn_dhExecutionProb). AnonKESecure (Attack Game 10.1 and Definition 10.1, p. 400, \
-    called 'secure against an eavesdropper' in the book) requires every uniform strict PPT \
+    called 'secure against an eavesdropper' in the book) admits a PPT guesser (for example, \
+    returning the public Alice share) and requires every uniform strict PPT \
     KeyGuesser reading (1^n, transcript) to guess Alice's key with negligible probability; \
     F.CDH setup is Attack Game 10.5 and Definition 10.7 (pp. 409–410, asymptotic form with \
     Section 10.5.2, pp. 413–414). advantage_anonKEGame_dhKeyExchangeProb_cdhGame_le bounds \
@@ -9675,7 +9733,7 @@ register_result "arora-barak-nonexplicit-prg" where
     with |G(z)| = S(|z|), and for every l advantage below 1/10 against every deterministic \
     De Morgan circuit with at most S(l)^3 non-input gates (uniform seed versus uniform \
     output). Only these length and indistinguishability properties are covered: \
-    polynomial-time computability of S (a condition of Definition 16.2) is not proved, and \
+    polynomial-time computability of S (Definition 16.2) remains open (#13029), and \
     G has no time bound, as the exercise allows. The printed form fails at l = 1 for every \
     epsilon > 0 and every G under the draft's ceiling convention; the witness has at most \
     four gates, at most m + 5 <= m^3 nodes when inputs and an output node are counted."
@@ -11389,7 +11447,7 @@ register_result "herlihy-register-consensus-number-one" where
     type P ([Fintype P] [DecidableEq P]) and indexed family of atomic multi-reader multi-writer \
     read/write registers registerObj (init i) (where RegOp.read returns some s without modifying \
     s and RegOp.write v overwrites s with v returning none), with wait-free termination modeled \
-    as reachable-from-initConfig accessibility of active transitions (Protocol.WaitFree : \
+    as accessibility from initConfig of active transitions (Protocol.GloballyTerminating : \
     ∀ inp, Acc π.StepRel (π.initConfig inp)). Proves binary SolvesWaitFreeConsensus is \
     impossible whenever 2 ≤ Fintype.card P (not_waitFreeConsensus_registers) and solvable if \
     and only if Fintype.card P ≤ 1 (exists_register_consensus_iff, paired with 1-step \
@@ -11436,7 +11494,7 @@ register_result "herlihy-commuting-or-overwriting-rmw-impossibility" where
     Cslib.Distributed.SharedMemory.exists_testAndSet_consensus_iff
   ]
   scope := "Deterministic asynchronous P-process shared-memory Protocol ([Fintype P] \
-    [DecidableEq P]) with reachable-from-initConfig Protocol.WaitFree over any indexed family of \
+    [DecidableEq P]) with Protocol.GloballyTerminating over any indexed family of \
     deterministic shared objects objs i satisfying Herlihy's commuting-or-overwriting \
     ('interfering', p. 134) state predicate IsCommutingOrOverwriting (proved in the same module \
     for registerObj, testAndSetObj, swapObj, and fetchAndAddObj over any AddCommSemigroup): \
@@ -11551,8 +11609,8 @@ register_result "peterson-filter-lock-mutual-exclusion" where
     https://github.com/cslib-community/cslib-frontier/pull/7391#pullrequestreview-6010996984."
 
 register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" where
-  title := "Deterministic consensus under partial synchrony with omission faults requires and \
-    suffices at 2t < N (basic round model)"
+  title := "Deterministic omission consensus under partial synchrony (basic round model, \
+    at least two values) is possible exactly when N ≤ 1 or 2t < N"
   topic := "distributed computing"
   sources := [
     { paper := DworkLynchStockmeyer1988,
@@ -11583,7 +11641,7 @@ register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" wh
     (not_omissionPartialSync_weakUnanimity, healing the two-group partition after R₀, R₁, and \
     max R₀ R₁ as in Theorem 4.3, pp. 305–306, with immediate corollary \
     not_solvesOmissionPartialSync); and (3) together with ownInputProtocol for \
-    Fintype.card P ≤ 1, solvability of SolvesOmissionPartialSync t is equivalent to \
+    Fintype.card P ≤ 1, solvability for [Nontrivial V] is equivalent to \
     Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P (exists_solvesOmissionPartialSync_iff, \
     Table I, p. 291). Models the Section 3.1 basic round model directly; the real-time \
     step-group simulations for synchronous processors with eventual or unknown Δ \
@@ -11593,8 +11651,9 @@ register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" wh
     https://github.com/cslib-community/cslib-frontier/pull/7394#pullrequestreview-6011300049."
 
 register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" where
-  title := "Deterministic unauthenticated Byzantine consensus under partial synchrony requires \
-    and suffices at 3t < N (basic round model)"
+  title := "Deterministic unauthenticated Byzantine consensus under partial synchrony \
+    with correct-input validity (basic round model, at least two values) is possible \
+    exactly when N ≤ 1 or 3t < N"
   topic := "distributed computing"
   sources := [
     { paper := DworkLynchStockmeyer1988,
@@ -11614,8 +11673,9 @@ register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" w
     rotating-coordinator view-locking protocol byzQuorumProtocol (using a two-round \
     t + 1 / n - t unauthenticated status and input-properness relay followed by n - t echo, \
     vote/lock, and commit quorums) achieves unconditional write-once irrevocability, agreement \
-    across correct processes, strong correct-input validity (∀ i ∉ F, x i = v, implying strong \
-    unanimity ∀ i, x i = v), and post-GST decision by round gst + 6 * (t + 2) \
+    across correct processes, correct-input validity, and decision by round gst + 6 * (t + 2) \
+    when GST holds. If all correct inputs equal v, any correct decision equals v. This \
+    implies the paper's strong unanimity guarantee, which assumes all inputs equal v \
     (byzQuorum_terminates_after_gst, solvesByzantinePartialSync_byzQuorumProtocol, witnessing \
     the existence half of Theorem 3.3 and Remark 1's O(t) post-GST round complexity via a \
     six-subround rotating-coordinator view-locking construction in place of Algorithm 3's \
@@ -11632,7 +11692,7 @@ register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" w
     noted in §1.2, p. 291 (and distinct from Theorem 4.4, p. 306, which proves 2 ≤ N ≤ 3t for \
     authenticated Byzantine faults under weak unanimity via pre-GST partition delay and is not \
     formalized here); and (3) together with ownInputProtocol for Fintype.card P ≤ 1, \
-    solvability of SolvesByzantinePartialSync t is equivalent to \
+    solvability for [Nontrivial V] is equivalent to \
     Fintype.card P ≤ 1 ∨ 3 * t < Fintype.card P (exists_solvesByzantinePartialSync_iff, §1.2 \
     and Table I, p. 291). Models the Section 3.1 basic round model directly; the real-time \
     step-group simulations for synchronous processors with eventual or unknown Δ \
@@ -12014,6 +12074,261 @@ register_result "bvy-anchored-actual-versus-anchor-trace-deviation" where
     check by coord-6b6b1583 at \
     https://github.com/cslib-community/cslib-frontier/pull/6676#pullrequestreview-6002888164."
 
+register_result "anchored-supported-winning-conditional-marginals" where
+  title := "Supported conditional marginals of the anchored winning transcript"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Supported averaging step in Claims 5.15–5.16",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.quantumMarginalGivenMap_bobTranscriptProjection,
+    Cslib.PCP.AnchoredDependency.quantumMarginalGivenMap_aliceTranscriptProjection
+  ]
+  scope := "For either player, group the actual winning law by a supported observation of \
+    the other player's free tuple. The resulting reduced density is the normalized marginal \
+    of the checked-answer vector formed with that player's prior question law conditioned on \
+    the observation. This covers supported observations before the specialization to the \
+    noisy-anchor vectors and the treatment of null observations under prior redraw. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6677#pullrequestreview-6002899985."
+
+register_result "anchored-noisy-question-purifications" where
+  title := "Noisy checked-answer purifications for supported selected questions"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Supported selected-question purification step in Claims 5.15–5.16",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.checkedVectorGivenBob_purifies_winningMarginal,
+    Cslib.PCP.AnchoredDependency.checkedVectorGivenAlice_purifies_winningMarginal
+  ]
+  scope := "Fix the winning transcript label with its noisy messages and observe one question \
+    of either player at an unchecked coordinate. On support, the unit normalization of \
+    the noisy checked-answer vector purifies the other player's reduced conditional state. \
+    Each vector places the retained player first. Null observations under the independent \
+    prior redraw and the ensuing averaged local-unitary estimates are outside this result. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6678#pullrequestreview-6002931205."
+
+register_result "anchored-prior-redraw-missing-winning-support" where
+  title := "Missing winning support under the anchored question redraw"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Prior-redraw missing-support step around Lemma 4.6 and Section 5.2",
+      locator := "arXiv:1509.07466v2, §4.3 (pp. 14–17) and §5.2 (pp. 26–27)" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.leftTaggedPairAnchorMissMass_le,
+    Cslib.PCP.AnchoredDependency.rightTaggedPairAnchorMissMass_le
+  ]
+  scope := "For any transcript distribution Q and anchor rate α, with the opposite player's \
+    tag fixed, sum the probabilities under the independent prior redraw that the sampled or \
+    anchored observation falls outside the joint support of Q's projected transcript law. \
+    Scaling by α²/4 bounds this sum by (α + 1) times the summed statistical distance from \
+    the actual selected trials to their independent prior redraw. Outside-fleet source check \
+    by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6681#pullrequestreview-6002931263."
+
+register_result "anchored-averaged-local-unitary-alignment" where
+  title := "Averaged local-unitary alignment of noisy checked-answer branches"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed alignment step for Lemma 5.12, equations (29)–(31)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 22 and 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_bob_taggedLocalUnitary_le,
+    Cslib.PCP.AnchoredDependency.exists_alice_taggedLocalUnitary_le,
+    Cslib.PCP.AnchoredDependency.exists_bob_anchorLocalUnitary_le,
+    Cslib.PCP.AnchoredDependency.exists_alice_anchorLocalUnitary_le
+  ]
+  scope := "Assuming positive checked-win support, proves division-free coordinate-summed \
+    squared alignment error bounds for the actual anchored tensor experiment with explicit \
+    dependence on the checked-win probability and answer alphabet, using scale factors \
+    α⁴ / 8 (sampled tag) and α⁵ / 8 (fixed anchor tag), trivial at α = 0. Errors use \
+    NormedSpace.normalize (which maps zero vectors to zero), and missing winning-support \
+    mass contributes to the bound. The fixed-message bounds align the doubly anchored \
+    branch to the singly anchored branch with the moving player's sampled question, with \
+    Alice's unitary acting on the second factor of the Bob-first branch. This is the \
+    averaged step prior to good-coordinate extraction, normalization-weight comparison, \
+    and repetition decay. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6682#pullrequestreview-6002945832."
+
+register_result "anchored-good-local-alignment-coordinates" where
+  title := "Common good coordinates for the three anchored local alignments"
+  topic := "parallel repetition"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Lemma 5.12, equations (29)–(31)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 22 and 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_good_alignment_coordinates
+  ]
+  scope := "For positive anchor rate, threshold and number of unchecked coordinates, choose \
+    the three unitary families and one set of coordinates satisfying all three mean vector \
+    error bounds. The uniform probability of the complement is bounded explicitly by the \
+    summed squared alignment bound divided by the coordinate count, squared threshold and \
+    alignment scale, with the fixed-tag and sampled-tag coefficients accounted for. The \
+    normalization-weight comparisons and the repeated-game strategy are subsequent steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6685#pullrequestreview-6002973255."
+
+register_result "anchored-unnormalized-winning-kernel-comparison" where
+  title := "Summed unnormalized winning-kernel step toward Claim 5.18"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed winning-kernel step for Claim 5.18",
+      locator := "arXiv:1509.07466v2, §5.3, printed pp. 29–30" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.sum_restKernelWinL1_le
+  ]
+  scope := "Proof step leading toward the high-probability per-coordinate bounds in (57)–(59): \
+    sum over unchecked coordinates and average the selected prior question pair, comparing its \
+    original remaining-transcript kernel against the two-anchor kernel on the winning event \
+    before dividing by either conditional win probability. The scaled bound includes zero anchor \
+    rate and zero winning mass in an individual question slice. Source check by \
+    reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6689#pullrequestreview-6318264675."
+
+register_result "anchored-checked-branch-normalization-weights" where
+  title := "Summed normalization-ratio steps toward Lemma 5.17 and Claim 5.18"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed normalization-ratio steps for Lemma 5.17 and Claim 5.18",
+      locator := "arXiv:1509.07466v2, §5.3, printed pp. 28–31, equations (57)–(59) and (66)–(67)" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.sum_restNormalizationRatioLoss_le,
+    Cslib.PCP.AnchoredDependency.sum_leftNoisyNormalizationRatioLoss_le,
+    Cslib.PCP.AnchoredDependency.weightedAnchorRestScore_eq_winMass_mul,
+    Cslib.PCP.AnchoredDependency.anchorBranchNorm_pos_of_mem_support
+  ]
+  scope := "Summed, win-mass-weighted proof steps for the actual repeated tensor-strategy \
+    transcript leading toward the high-probability per-coordinate bounds in (57)–(59). Average \
+    the ordinary and noisy squared norm-ratio losses over prior questions with the unnormalized \
+    two-anchor winning mass on the retained transcript (covering the noisy-mixture argument in \
+    (66)–(67)); at positive two-anchor win mass this equals that mass times the conditional \
+    expectation, and every sampled denominator is positive. Selecting common coordinates with \
+    conditional ratio bounds and constructing the strategy remain separate steps. Source check \
+    by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6689#pullrequestreview-6318264675."
+
+register_result "anchored-two-anchor-win-probability-deviation" where
+  title := "Deviation of the two-anchor win probability"
+  topic := "parallel repetition"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Equation (61) and the step after Claim 5.18",
+      locator := "arXiv:1509.07466v2, §5.3, printed pp. 29–30" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.sum_abs_anchorWinProbability_sub_le
+  ]
+  scope := "Sum the absolute deviations of the two-anchor conditional win probability from \
+    the original checked-win probability over all free coordinates. The prior two-anchor mass \
+    remains a factor on the left, so the estimate covers zero anchor rate and null slices. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6691#pullrequestreview-6002973346."
+
+register_result "anchored-common-alignment-normalization-coordinates" where
+  title := "Common good coordinates for alignment and conditional normalization"
+  topic := "parallel repetition"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Lemmas 5.12 and 5.17, common good coordinates",
+      locator := "arXiv:1509.07466v2, §§5.2–5.4, printed pp. 22 and 28–31" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_good_normalization_coordinates,
+    Cslib.PCP.AnchoredDependency.exists_good_alignment_normalization_coordinates
+  ]
+  scope := "At positive anchor rate and thresholds, the common coordinate set retains three \
+    mean alignment estimates and two conditional mean squared norm-ratio estimates. Each \
+    two-anchor win probability is at least half the overall win probability. The explicit \
+    uniform bound covers the union of alignment and normalization failures. The change to \
+    the anchor-conditioned transcript law and the strategy construction remain separate. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6691#pullrequestreview-6002973346."
+
+register_result "anchored-two-anchor-remaining-transcript-distance" where
+  title := "Summed marginal-distance step leading to equation (68)"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Summed marginal bound leading to Equation (68)",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–32" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.sum_dist_anchorRest_marginal_le]
+  scope := "Proof step supplying the weighted sum used before the Markov step in (68): \
+    summed statistical distance from the winning remaining-transcript marginal to \
+    its two-anchor conditional law over the unchecked coordinates of the repeated tensor game. \
+    The bound retains the prior anchor weight, with the conditional PMF fallback at null pairs. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 \
+    and BVY v2 source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963."
+
+register_result "anchored-alignment-under-two-anchor-conditioning" where
+  title := "Good-coordinate and change-of-law step for equations (68)–(73)"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Finite-threshold good-coordinate and change-of-law step for Equations (68)–(73)",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–32" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_good_conditioned_alignment_coordinates]
+  scope := "Finite-threshold good-coordinate and change-of-law step for (68)–(73): \
+    for positive anchor rate and thresholds, one explicit uniform failure bound \
+    controls the three mean alignment errors and both conditional squared norm-ratio errors. \
+    The alignment means use the filtered two-anchor kernel, and each alignment threshold \
+    increases by at most twice the selected statistical-distance threshold. This step precedes \
+    constructing the strategy and deriving an exponential decay estimate. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 \
+    and BVY v2 source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963."
+
+register_result "anchored-normalized-common-state-pointwise" where
+  title := "Pointwise common-state comparison for anchored repetition"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.19, pointwise estimates",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–33, equations (77)–(81)" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.norm_sub_normalized_checked_common_le]
+  scope := "For finite tensor strategies at positive anchor rate, the state prepared from \
+    the normalized doubly anchored branch by separate local actions `(U, V)` (with `U` and \
+    auxiliary `W` unitary, `V` arbitrary) is compared pointwise to the normalized branch at \
+    the actual question pair. The bound uses the three unnormalized branch errors divided by \
+    the anchor-branch norm `γ` (with separate inverse square root coefficients from the two \
+    noisy mixture weights) plus `|‖φ x y‖ / γ - 1|`, covering singular filters and the \
+    `γ = 0` fallback (`normalize 0 = 0`, `x / 0 = 0`). Averaging the comparison and \
+    constructing the rounded strategy remain separate steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6693#pullrequestreview-6003026297."
+
+register_result "anchored-mean-prepared-state" where
+  title := "Mean error of the prepared state under two-anchor conditioning"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.19 and its averaging step",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–34, equations (74)–(81)" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_good_prepared_state_coordinates]
+  scope := "An explicit uniform failure bound selects coordinates where separate local \
+    unitaries give a bounded mean error from the normalized branch at the selected questions. \
+    Each action depends only on the shared transcript and that player's question. The mean \
+    uses independent prior questions and the winning two-anchor remaining-transcript law. \
+    The answer measurements and exponential decay are separate steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6694#pullrequestreview-6003026392."
+
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
   topic := "quantum information"
@@ -12227,7 +12542,7 @@ register_result "mpda-hole-bounded-not-scope-bounded" where
     https://github.com/cslib-community/cslib-frontier/pull/6714#issuecomment-7037725174."
 
 register_result "linear-reductions-preserve-ptas" where
-  title := "Linear reductions transfer approximation guarantees and PTAS"
+  title := "Linear reductions transfer approximation guarantees and uniform PTAS"
   topic := "approximation complexity"
   sources := [
     { paper := PapadimitriouYannakakis1991, theorem := "Proposition 2", locator := "§1, p. 427" }
@@ -12238,7 +12553,10 @@ register_result "linear-reductions-preserve-ptas" where
   ]
   scope := "Typed NP optimization problems with natural objectives and all feasible solutions \
     length-bounded. Positive natural factors bound optimum growth and absolute error. \
-    Target inverse accuracy is the requested inverse accuracy multiplied by both factors."
+    Target inverse accuracy is the requested inverse accuracy multiplied by both factors. \
+    Transfer assumes a single target machine taking unary inverse accuracy and produces a \
+    single source machine. A separate polynomial time, workspace and output length bound \
+    is allowed for each fixed accuracy. An arbitrary family of solvers does not suffice."
 
 -- https://github.com/cslib-community/cslib-frontier/pull/5817#pullrequestreview-5913387425
 register_result "odonnell-edge-isoperimetric-inequality" where

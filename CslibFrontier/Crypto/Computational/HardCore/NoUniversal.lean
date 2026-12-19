@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.HardCore
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Last
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Pointwise
@@ -128,27 +129,22 @@ theorem OneWay.appendPredicate {f : List Bool → List Bool} {b : List Bool → 
       ((hf.inversion_negligible _ (isPPT_guessBitInverter ha)).const_mul 2)
       (succProbability_inversionGame_appendPredicate_le f b adversary)
 
-/-- Reading the last bit, with default `false`, is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_getLastD :
-    ComputableInPolyTime (List.getLastD · false) encBits encBool := by
-  simp only [List.getLastD_eq_getLast?, List.getLast?_eq_head?_reverse, ← List.headD_eq_head?_getD]
-  exact (ComputableInPolyTime.headD false).comp ComputableInPolyTime.bitsReverse
-
 /-- The predictor that outputs the last bit of the image and ignores the length parameter. -/
 def lastBitPredictor : Distinguisher :=
   fun _ image => pure (image.getLastD false)
 
 /-- The last-bit predictor always predicts `b` from `appendPredicate f b`. -/
 theorem predictionAdvantage_lastBitPredictor (f : List Bool → List Bool) (b : List Bool → Bool)
-    (n : ℕ) : predictionAdvantage (appendPredicate f b) b lastBitPredictor n = 1 / 2 := by
+    (n : ℕ) :
+    Game.guessingAdvantage
+      (ProbComp.eval (predictionGame (appendPredicate f b) b lastBitPredictor n)) = 1 / 2 := by
   have hgame : ProbComp.eval (predictionGame (appendPredicate f b) b lastBitPredictor n) =
       PMF.pure true := by
     simp only [predictionGame, predictionExperiment, lastBitPredictor, appendPredicate,
       List.getLastD_concat, bind_pure_comp, map_pure, BEq.rfl, ProbComp.eval_map]
     exact PMF.map_const _ _
   apply NNReal.coe_injective
-  rw [predictionAdvantage, Game.coe_guessingAdvantage, Game.succProbability, hgame]
+  rw [Game.coe_guessingAdvantage, Game.succProbability, hgame]
   norm_num
 
 /-- `b` is not a hard-core of `f'(x) = (f(x), b(x))`: the last bit of the image is `b x`. The
@@ -156,7 +152,7 @@ witness predictor ignores the length parameter, so `b` is also not a hard-core o
 of [Goldreich, Definition 7.6][Goldreich2007DraftR4], whose predictor receives only `f'(x)`. -/
 theorem not_hardCore_appendPredicate (f : List Bool → List Bool) (b : List Bool → Bool) :
     ¬ HardCore (appendPredicate f b) b := fun h => by
-  have hneg := h.unpredictable lastBitPredictor computableInPolyTime_getLastD.isPPT
+  have hneg := h.unpredictable lastBitPredictor (ComputableInPolyTime.bitsGetLastD false).isPPT
   rw [funext (predictionAdvantage_lastBitPredictor f b)] at hneg
   exact not_negligible_const (by norm_num) hneg
 
@@ -164,7 +160,7 @@ theorem not_hardCore_appendPredicate (f : List Bool → List Bool) (b : List Boo
 source's terms.** If a one-way function exists, then for every polynomial-time predicate `b` some
 one-way function `g` (`OneWay`, Definition 7.1) has `b x` as the last bit of `g x`. The last bit
 is computed from `g x` alone by a deterministic polynomial-time algorithm
-(`Cslib.Crypto.computableInPolyTime_getLastD`), which therefore guesses `b x` from `g x` with
+(`Turing.MultiTapeTM.ComputableInPolyTime.bitsGetLastD`), which guesses `b x` from `g x` with
 probability one. So `b` is not a hard-core of `g` in the sense of Definition 7.6, where the
 predictor receives only `g x` and must have success below `1/2 + 1/p(n)`. The library's
 `HardCore` also gives the predictor `n`; `Cslib.Crypto.OneWay.not_exists_universal_hardCore`

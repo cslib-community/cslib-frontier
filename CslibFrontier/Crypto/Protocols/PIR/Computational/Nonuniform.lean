@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Nonuniform
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -69,6 +70,7 @@ public section
 namespace Cslib.Crypto.Protocols.PIR.Computational
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped Encryption
 
 namespace SingleServerCPIRFamily
 
@@ -97,20 +99,13 @@ index-leaking families. -/
         | some _, some a₁ => ProbComp.eval (P.serverQuery n a₁)
         | _, _ => PMF.pure [])
 
-/-- A sequence computable in polynomial time from `1ⁿ` has polynomially bounded encodings. -/
-private theorem polynomiallyBounded_length_of_polyTime {α : Type} {enc : α ↪ List Bool}
-    {f : ℕ → α} (h : ComputableInPolyTime f encUnary enc) :
-    PolynomiallyBounded (fun n => (enc (f n)).length) :=
-  PolyBounded.polynomiallyBounded (by simpa [encUnary_apply] using h.polyBounded_length :
-    PolyBounded (fun n : ℕ => n) _)
-
 /-- Nonuniform privacy implies uniform privacy along polynomial-time index sequences: such
 sequences have polynomially bounded encodings, and a uniform distinguisher ignores empty advice. -/
 theorem IsNonuniformPrivate.isCompPrivate {P : SingleServerCPIRFamily ι β}
     {encIdx : ∀ n, ι n ↪ List Bool} (h : P.IsNonuniformPrivate encIdx) :
     P.IsCompPrivate encIdx := fun i₀ i₁ h₀ h₁ =>
-  (h i₀ i₁ (polynomiallyBounded_length_of_polyTime h₀)
-    (polynomiallyBounded_length_of_polyTime h₁)).computationallyIndistinguishable
+  (h i₀ i₁ h₀.polynomiallyBounded_length_unary
+    h₁.polynomiallyBounded_length_unary).computationallyIndistinguishable
 
 /-! ### Nonuniform IND-CPA implies nonuniform privacy -/
 
@@ -146,8 +141,9 @@ private def queryTestToAdvisedWordAdversary
     Encryption.AdvisedAdversaryOf (List Bool) where
   choose := fun ⟨⟨_, advice⟩, pk⟩ =>
     let pair := undelimit advice
-    pure (((undelimit pair.tail, dropDelimited pair.tail),
-      pair.headD false :: encProd encBits encBits (pk, dropDelimited advice)))
+    pure ({
+      msg₀ := undelimit pair.tail, msg₁ := dropDelimited pair.tail,
+      state := pair.headD false :: encProd encBits encBits (pk, dropDelimited advice) })
   guess n st ct :=
     if st.headD false then
       test ((n, dropDelimited st.tail), encProd encBits encBits (undelimit st.tail, ct))
@@ -160,7 +156,7 @@ private theorem isPPT_queryTestToAdvisedWordAdversary
     (queryTestToAdvisedWordAdversary test).IsPPT encBits := by
   unfold encAdvisedInput encAdvisedInputWith at htest
   refine ⟨?_, ?_⟩
-  · unfold Encryption.encChoiceOut encAdvisedInput encAdvisedInputWith
+  · unfold encAdvisedInput encAdvisedInputWith
     realize_ppt [queryTestToAdvisedWordAdversary]
   · unfold Encryption.encGuessInput
     realize_ppt [queryTestToAdvisedWordAdversary]

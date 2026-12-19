@@ -10,14 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+import CslibFrontier.Crypto.Game.Notation
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Pointwise
@@ -69,14 +67,20 @@ This module formalizes Exercise 5.12 of
 
 * `Cslib.Crypto.SymmetricCipher.repeatCiphertextGame`: adaptive repeated-ciphertext attack game
   ([BonehShoup2023], Exercise 5.12, printed p. 211).
-* `Cslib.Crypto.SymmetricCipher.repeatToCPAAdversary`: elementary CPA wrapper around a
-  repeated-ciphertext adversary ([BonehShoup2023], Exercise 5.12, printed p. 211).
+* `Cslib.Crypto.SymmetricCipher.repeatWrapperStep`,
+  `Cslib.Crypto.SymmetricCipher.repeatToCPAAdversary`: stateful CPA oracle step and elementary CPA
+  wrapper around a repeated-ciphertext adversary ([BonehShoup2023], Exercise 5.12, printed p. 211).
+* `Cslib.Crypto.SymmetricCipher.pairWithUniform`: pairs each logged ciphertext independently with a
+  uniform `n`-bit string, characterizing Experiment `false` of `repeatToCPAAdversary`.
 
 ## Main results
 
 * `Cslib.Crypto.SymmetricCipher.isOraclePPT_repeatToCPAAdversary`,
   `Cslib.Crypto.SymmetricCipher.isQueryBounded_repeatToCPAAdversary`: strict uniform oracle-PPT
   and query-count preservation certificates for `repeatToCPAAdversary`.
+* `Cslib.Crypto.SymmetricCipher.eval_cpaGame_repeatToCPAAdversary_true`,
+  `Cslib.Crypto.SymmetricCipher.eval_cpaGame_repeatToCPAAdversary_false_eq`: exact CPA-game
+  evaluation characterizations of `repeatToCPAAdversary` in Experiments `true` and `false`.
 * `Cslib.Crypto.SymmetricCipher.succProbability_repeatCiphertextGame_le_two_mul_advantage`,
   `Cslib.Crypto.SymmetricCipher.INDCPA.negligible_repeatCiphertextGame`: quantitative reduction
   `RepeatAdv[A, E] ≤ 2 · CPAadv[B, E]` and asymptotic repeated-ciphertext security from `INDCPA`
@@ -111,7 +115,7 @@ with `[]` without logging), and output `true` iff two logged ciphertexts are equ
 on an `n`-bit query `m`, sample a uniform `n`-bit string `r ← BitString.sampleList n`, query the
 left-or-right CPA oracle on `(m, r)`, truncate the reply to `bound` bits, and prepend `(c, r)` to
 `seen`; answer malformed queries (`request.2.length ≠ n`) with `[]` without modifying `seen`. -/
-private noncomputable def repeatWrapperStep (n bound : ℕ) (request : Unit × List Bool) :
+@[expose] noncomputable def repeatWrapperStep (n bound : ℕ) (request : Unit × List Bool) :
     StateT (List (List Bool × List Bool)) (FunctionOracleComp Unit) (List Bool) :=
   fun seen =>
     if request.2.length == n then do
@@ -126,7 +130,7 @@ private noncomputable def repeatWrapperStep (n bound : ℕ) (request : Unit × L
 Exercise 5.12, printed p. 211): run `A n []` against `repeatWrapperStep n (ctBound n)` starting from
 `[]`, and output `true` iff two recorded `(ciphertext, randomMsg)` pairs share the same truncated
 ciphertext while having distinct right-hand random messages. -/
-noncomputable def repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
+@[expose] noncomputable def repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
     (A : ℕ → List Bool → FunctionOracleComp Unit α) : OracleDistinguisher :=
   fun n _ => do
     let out ← (OracleComp.interpret
@@ -198,7 +202,7 @@ satisfies `c ∈ support(E.encrypt n k r)` when `ctBound n` bounds ciphertext le
 messages; decryption completeness therefore forces `p.1 = q.1 → p.2 = q.2`, so
 `repeatToCPAAdversary ctBound A` outputs `false` with probability `1`
 ([BonehShoup2023], Exercise 5.12, printed p. 211). -/
-private theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : SymmetricCipher)
+theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : SymmetricCipher)
     (ctBound : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit α) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) true n) = PMF.pure false := by
@@ -241,7 +245,7 @@ private theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : Symmetri
       (hpq1 ▸ E.decrypt_encrypt n k hk q.2 hqLen q.1 hqEnc)
 
 /-- Pair each logged ciphertext in `cs` independently with a uniform `n`-bit string. -/
-private noncomputable def pairWithUniform (n : ℕ) :
+@[expose] noncomputable def pairWithUniform (n : ℕ) :
     List (List Bool) → PMF (List (List Bool × List Bool))
   | [] => PMF.pure []
   | c :: cs => do
@@ -272,7 +276,7 @@ private theorem half_le_uniformList_bne {n : ℕ} (hn : 1 ≤ n) (target : List 
     simpa only [bne] using PMF.map_not_true (BitString.uniformList n) (· == target)
   have hle : BitString.uniformList n target ≤ (1 : ℝ≥0∞) / 2 := by
     refine (BitString.uniformList_apply_le n target).trans (ENNReal.div_le_div_left ?_ 1)
-    simpa only [pow_one] using pow_le_pow_right' one_le_two hn
+    simpa only [pow_one] using pow_le_pow_right one_le_two hn
   rw [hnot, PMF.map_apply_eq_of_unique _ (f := (· == target)) (beq_self_eq_true target)
     fun _ _ hr => eq_of_beq hr]
   calc (1 : ℝ≥0∞) / 2 = 1 - 1 / 2 := by norm_num
@@ -311,7 +315,7 @@ private theorem half_le_map_hasDistinctCollision_pairWithUniform {n : ℕ} (hn :
 the CPA oracle encrypts only the left message `m` and ignores the freshly sampled `r`, so the
 wrapper's output distribution is the ciphertext log of `repeatCiphertextGame` paired independently
 with uniform `n`-bit strings via `pairWithUniform n`. -/
-private theorem eval_cpaGame_repeatToCPAAdversary_false_eq {α : Type} (E : SymmetricCipher)
+theorem eval_cpaGame_repeatToCPAAdversary_false_eq {α : Type} (E : SymmetricCipher)
     (ctBound : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit α) (n : ℕ)
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) false n) =
@@ -376,9 +380,8 @@ theorem succProbability_repeatCiphertextGame_le_two_mul_advantage {α : Type}
     (A : ℕ → List Bool → FunctionOracleComp Unit α) {n : ℕ}
     (hn : 1 ≤ n) (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     Game.succProbability (E.repeatCiphertextGame A n) ≤
-      2 * Game.advantage
-        (ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) false n))
-        (ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) true n)) := by
+      2 * Adv[E.cpaGame (repeatToCPAAdversary ctBound A) false n,
+              E.cpaGame (repeatToCPAAdversary ctBound A) true n] := by
   rw [eval_cpaGame_repeatToCPAAdversary_true E ctBound A n hctBound, Game.advantage_pure_false]
   have hle : E.repeatCiphertextGame A n true ≤
       2 * (ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) false n)) true := by

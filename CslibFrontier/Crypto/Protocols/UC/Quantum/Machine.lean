@@ -569,6 +569,36 @@ theorem run_of_init_map (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empt
 
 end QMachine
 
+namespace QMachine
+
+open Cslib.Quantum
+
+variable {O O' WZ Ref ι α β : Type} [Wires O] [Wires O'] [Wires WZ] [Fintype Ref]
+  [DecidableEq Ref] {LE E : ι → Type}
+  (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty LE E)
+
+/-- Running a program that maps its output gives the image of its output distribution. -/
+theorem run_map (f : α → β) (Z : ProbOracleComp (QPorts WZ LE E) α)
+    (ρ : DeviceState (Wires.card WZ) Ref Unit) :
+    M.run (f <$> Z) ρ = (M.run Z ρ).map f := by
+  rw [run_eq_bind, run_eq_bind, PMF.map_bind]
+  refine congrArg M.init.eval.bind (funext fun s => ?_)
+  simp only [Machine.runFrom_map, Functor.map_map, ProbOracleComp.runWith_map, PMF.map_comp]
+  rfl
+
+/-- Boolean observations determine the full output law at the same initial state. -/
+theorem run_eq_of_bool (N : QMachine O' (fun _ : Empty => Empty) OracleSpec.empty LE E)
+    (ρ : DeviceState (Wires.card WZ) Ref Unit)
+    (h : ∀ B : ProbOracleComp (QPorts WZ LE E) Bool, M.run B ρ = N.run B ρ)
+    (Z : ProbOracleComp (QPorts WZ LE E) α) : M.run Z ρ = N.run Z ρ := by
+  classical
+  ext b
+  have hb := h ((fun z => decide (z = b)) <$> Z)
+  rw [run_map, run_map] at hb
+  simpa [PMF.map_apply] using congrArg (fun p : PMF Bool => p true) hb
+
+end QMachine
+
 /-! ### Moving the wires of the closed register
 
 A state of a register `V` is a state of any register `V'` in bijection with it, the wire at
@@ -627,7 +657,7 @@ variable {σ : Type}
 
 /-- A map of device states acting on densities by `Φ` commutes with a unitary, if `Φ` intertwines
 the two conjugations. -/
-private theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [DecidableEq R]
+theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [DecidableEq R]
     [Fintype R'] [DecidableEq R']
     (V : unitaryGroup (Fin m → Bool) ℂ) (V' : unitaryGroup (Fin m' → Bool) ℂ)
     (Φ : Matrix ((Fin m → Bool) × R) ((Fin m → Bool) × R) ℂ →
@@ -643,7 +673,7 @@ private theorem evolve_map_of_density {m m' : ℕ} {R R' : Type} [Fintype R] [De
 
 /-- A map of device states acting on densities by a trace-preserving, real-homogeneous `Φ` that
 carries each readout branch of `read` to the branch of `read'` commutes with the readout. -/
-private theorem measure_map_of_density {m m' : ℕ} {R R' O : Type} [Fintype R] [DecidableEq R]
+theorem measure_map_of_density {m m' : ℕ} {R R' O : Type} [Fintype R] [DecidableEq R]
     [Fintype R'] [DecidableEq R'] [DecidableEq O]
     (read : (Fin m → Bool) → O) (read' : (Fin m' → Bool) → O)
     (Φ : Matrix ((Fin m → Bool) × R) ((Fin m → Bool) × R) ℂ →
@@ -690,7 +720,7 @@ private theorem bitsEquiv_apply {c c' : ℕ} (p : Fin c ≃ Fin c') {Ref : Type}
 /-- A state of the register `V` as a state of the register `V'`, along `f : V ≃ V'`: the wire at
 position `Wires.equiv v` moves to position `Wires.equiv (f v)`. The reference and the service state
 are unchanged. -/
-private noncomputable def relabelState {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') {Ref : Type}
+noncomputable def relabelState {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') {Ref : Type}
     [Fintype Ref] (s : DeviceState (Wires.card V) Ref σ) : DeviceState (Wires.card V') Ref σ where
   density := s.density.submatrix (bitsEquiv (posEquiv f) Ref) (bitsEquiv (posEquiv f) Ref)
   isDensityMatrix :=
@@ -704,6 +734,23 @@ private theorem relabelState_density {V V' : Type} [Wires V] [Wires V'] (f : V �
     (relabelState f s).density =
       s.density.submatrix (bitsEquiv (posEquiv f) Ref) (bitsEquiv (posEquiv f) Ref) :=
   rfl
+
+/-- Moving wires along an equivalence preserves the all-zero state. -/
+theorem relabelState_basis_zero {V V' : Type} [Wires V] [Wires V'] (f : V ≃ V') :
+    relabelState f (basis fun _ => false) = basis fun _ => false := by
+  apply DeviceState.ext
+  · ext ⟨a, u⟩ ⟨b, v⟩
+    simp only [relabelState_density, Matrix.submatrix_apply, bitsEquiv_apply, basis,
+      pureState_apply, ket_apply, Prod.mk.injEq, and_true]
+    have h (x : Fin (Wires.card V') → Bool) :
+        x ∘ posEquiv f = (fun _ => false) ↔ x = (fun _ => false) :=
+      ⟨fun h => funext fun i => by
+        obtain ⟨j, rfl⟩ := (posEquiv f).surjective i
+        exact congrFun h j, fun h => by rw [h]; rfl⟩
+    congr 1
+    · exact if_congr (h a) rfl rfl
+    · exact congrArg star (if_congr (h b) rfl rfl)
+  · rfl
 
 /-- Placing a gate along positions moved by `p` is placing it before the move. -/
 private theorem place_trans_equiv {k c c' : ℕ} (w : Fin k ↪ Fin c) (p : Fin c ≃ Fin c')
@@ -762,7 +809,7 @@ private theorem closedHandler_relabelState (f : V ≃ V') (op : QOp V)
 
 /-- **Moving the wires of the closed register**: running a program on the register `V` and then
 moving the wires along `f : V ≃ V'` is running the renamed program on the moved state. -/
-private theorem runWith_closedHandler_wireMap {α : Type} (f : V ≃ V')
+theorem runWith_closedHandler_wireMap {α : Type} (f : V ≃ V')
     (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
     (s : DeviceState (Wires.card V) Ref Unit) :
     (ProbOracleComp.runWith (closedHandler V) p s).map (fun x => (x.1, relabelState f x.2)) =
@@ -787,7 +834,7 @@ theorem simulate_wireMap_refl {ι W β : Type} {L Q : ι → Type}
 
 /-- **Moving fresh wires**: moving the wires of `WZ ⊕ O` along a bijection that fixes `WZ` keeps
 `ρ` on `WZ` and the fresh wires in `|0⟩`. -/
-private theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
+theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
     (F : WZ ⊕ O ≃ WZ ⊕ O') (hF : ∀ w, F (.inl w) = .inl w)
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     relabelState F (zeroExtend ρ (Wires.card O)) = zeroExtend ρ (Wires.card O') := by
@@ -865,7 +912,7 @@ variable {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 
 /-- **The closed device does not see a bijection of its wires**: running a program renamed along
 `f : V ≃ V'` from the moved state has the output law of running the program. -/
-private theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α : Type}
+theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α : Type}
     (f : V ≃ V') (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
     (s : DeviceState (Wires.card V) Ref Unit) :
     (ProbOracleComp.runWith (closedHandler V')
@@ -993,24 +1040,10 @@ as a call against a classical machine does (`QMachine.isQueryBounded_host_runFro
 section Budgets
 
 /-- Renaming wires makes one call per call. -/
-private theorem isQueryBounded_wireMap_call {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
+theorem isQueryBounded_wireMap_call {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
     (q : QOp V ⊕ (Σ g : ι, L g ↪ V)) :
     OracleComp.IsQueryBounded (wireMap (L := L) (Q := Q) f q) 1 := by
   rcases q with op | ⟨g, e⟩ <;> exact OracleComp.IsCostBounded.query _
-
-/-- A substitution whose handlers make at most one call each keeps a program's call budget, private
-samples included (`OracleComp.IsQueryBounded`, the count of `Machine.IsBounded`): a private sample
-stays one call. -/
-theorem isQueryBounded_simulate_withSamples {ι ι' β : Type} {spec : ι → Type}
-    {spec' : ι' → Type} {h : (q : ι) → ProbOracleComp spec' (spec q)}
-    (hh : ∀ q, OracleComp.IsQueryBounded (h q) 1) {p : ProbOracleComp spec β} {m : ℕ}
-    (hp : OracleComp.IsQueryBounded p m) :
-    OracleComp.IsQueryBounded (ProbOracleComp.simulate h p) m := by
-  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) hp
-  rcases q with k | q
-  · exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query (spec := unifSpec) k)
-  · exact hh q
 
 /-- A classical program, its calls made by `liftC`, makes as many calls as the program, private
 samples included. -/
@@ -1059,7 +1092,8 @@ theorem IsBounded.host {M : QMachine O LI I LE E} {t : ℕ} (hM : M.IsBounded t)
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
   · rw [host_handle_inr]
-    exact (isQueryBounded_simulate_withSamples (isQueryBounded_wireMap_call _) (hM.2 q s)).mono
+    exact (ProbOracleComp.isQueryBounded_simulate_withSamples
+      (isQueryBounded_wireMap_call _) (hM.2 q s)).mono
       (Nat.le_succ t)
 
 /-- A program with at most `m` calls, run against a hosted machine with budget `t`, makes at most
@@ -1087,7 +1121,8 @@ theorem IsBounded.below {P : QMachine OP LI I LJ J} {t : ℕ} (hP : P.IsBounded 
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
   · rw [below_handle_inr]
-    exact (isQueryBounded_simulate_withSamples (isQueryBounded_wireMap_call _) (hP.2 j s)).mono
+    exact (ProbOracleComp.isQueryBounded_simulate_withSamples
+      (isQueryBounded_wireMap_call _) (hP.2 j s)).mono
       (Nat.le_succ t)
 
 /-- **The budget of a composition**, as `Machine.IsBounded.comp`: a machine with at most `u` calls

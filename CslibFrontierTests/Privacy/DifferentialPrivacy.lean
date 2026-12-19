@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
 import CslibFrontier.Privacy.DifferentialPrivacy.AboveThreshold
 import CslibFrontier.Privacy.DifferentialPrivacy.AdvancedComposition
+import CslibFrontier.Privacy.DifferentialPrivacy.BayesianPrivacy
 import CslibFrontier.Privacy.DifferentialPrivacy.Composition
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
+import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -26,6 +28,11 @@ import Mathlib.Analysis.Complex.ExponentialBounds
   and discrete Laplace mechanisms make it private.
 * The two-sided geometric distribution with ratio `1/2`: the mass of `0` is `1/3`, and the
   two-sided tail at `1` is `2/3 = 1 - 1/3`, consistent with the mass of `0`.
+* Global sensitivity examples ([Vadhan2016, §1.5, p. 8]): pointwise maximum (`Sensitivity.sup'`),
+  distance to a nonempty set (`sensitivity_sInf_hammingDist`), and `[0, 1]`-valued empirical average
+  (`sensitivity_average_unit`), each with tightness witnesses.
+* Continuous Laplace mechanism on `ℝ` ([Vadhan2016, Definition 1.2 & Theorem 1.3, p. 8]):
+  `PairwiseClose` guessing bound, and failure when `σ = 0`, `B < GS_q`, `B < 0`, or `β = 0`.
 -/
 
 namespace CslibFrontierTests.Privacy.DifferentialPrivacy
@@ -89,6 +96,74 @@ example :
   rw [sum_eval_randomizedResponseSurvey_mul_card, hcard]
   norm_num
 
+/-- Deterministic boundary endpoints `p = 0` and `p = 1` are not `(ε, 0)`-private for any `ε`. -/
+example (ε : ℝ) :
+    ¬ DifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw 0) ε 0 ∧
+    ¬ DifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw 1) ε 0 := by
+  constructor <;> intro h
+  · have hle := DifferentiallyPrivate.iff_apply_le.mp h (x := true) (y := false) trivial false
+    simp only [randomizedResponseLaw_apply, Bool.false_eq_true, ↓reduceIte,
+      Set.Icc.coe_zero, sub_zero, ENNReal.ofReal_one, ENNReal.ofReal_zero, mul_zero,
+      nonpos_iff_eq_zero, one_ne_zero] at hle
+  · have hle := DifferentiallyPrivate.iff_apply_le.mp h (x := true) (y := false) trivial true
+    simp only [randomizedResponseLaw_apply, Bool.true_eq_false, ↓reduceIte,
+      Set.Icc.coe_one, sub_self, ENNReal.ofReal_one, ENNReal.ofReal_zero, mul_zero,
+      nonpos_iff_eq_zero, one_ne_zero] at hle
+
+/-- Fair-coin randomized response (`p = 1 / 2`) is `(ε, 0)`-private exactly when `0 ≤ ε`. -/
+example (ε : ℝ) :
+    DifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨1 / 2, by norm_num, by norm_num⟩) ε 0 ↔ 0 ≤ ε := by
+  rw [differentiallyPrivate_randomizedResponseLaw_iff (by norm_num) (by norm_num)]
+  norm_num
+
+/-- Symmetry below `1 / 2`: `p = 1 / 4` has the same pure privacy parameter `ln 3` as `p = 3 / 4`,
+and its debiased estimator is still unbiased despite negative bias `2p - 1 = -1 / 2`. -/
+example {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) :
+    DifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨1 / 4, by norm_num, by norm_num⟩) (Real.log 3) 0 ∧
+    ∑ answers, (randomizedResponseSurveyLaw ⟨1 / 4, by norm_num, by norm_num⟩ x answers).toReal *
+        randomizedResponseEstimator ⟨1 / 4, by norm_num, by norm_num⟩ answers =
+      (Finset.univ.filter fun i => x i = true).card / n := by
+  refine ⟨?_, sum_randomizedResponseSurveyLaw_mul_estimator (by norm_num) hn x⟩
+  rw [differentiallyPrivate_randomizedResponseLaw_iff (by norm_num) (by norm_num)]
+  have h : |Real.log ((1 / 4 : ℝ) / (1 - 1 / 4))| = Real.log 3 := by
+    rw [show (1 / 4 : ℝ) / (1 - 1 / 4) = (3 : ℝ)⁻¹ by norm_num, Real.log_inv, abs_neg,
+      abs_of_nonneg (Real.log_nonneg (by norm_num))]
+  exact h.le
+
+/-- Logistic parameterization `p = exp ε / (1 + exp ε)` gives exact `(ε, 0)`-DP for `0 ≤ ε`. -/
+example {ε : ℝ} (hε : 0 ≤ ε) :
+    DifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨Real.exp ε / (1 + Real.exp ε),
+        by positivity, (div_le_one (by positivity)).mpr (by linarith)⟩) ε 0 := by
+  have h1 : 0 < Real.exp ε / (1 + Real.exp ε) := by positivity
+  have h2 : Real.exp ε / (1 + Real.exp ε) < 1 := (div_lt_one (by positivity)).mpr (by linarith)
+  rw [differentiallyPrivate_randomizedResponseLaw_iff h1 h2]
+  have hdiv : (Real.exp ε / (1 + Real.exp ε)) / (1 - Real.exp ε / (1 + Real.exp ε)) =
+      Real.exp ε := by
+    have hden : (1 : ℝ) + Real.exp ε ≠ 0 := by positivity
+    rw [show (1 : ℝ) - Real.exp ε / (1 + Real.exp ε) = 1 / (1 + Real.exp ε) by
+      field_simp; ring, div_div_div_cancel_right₀ hden, div_one]
+  rw [hdiv, Real.log_exp, abs_of_nonneg hε]
+
+/-- Vadhan §1.5 linear-bias client: `p = (1 + 1 / 4) / 2` gives `(1, 0)`-DP and
+`√(ln (2 / β) / (2 n)) / (1 / 4)` accuracy under `HammingAdjacent`. -/
+example {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) {β : ℝ} (hβ : 0 < β) (hβ2 : β ≤ 2) :
+    DifferentiallyPrivate HammingAdjacent
+      (randomizedResponseSurveyLaw ⟨(1 + (1 / 4 : ℝ)) / 2, by norm_num, by norm_num⟩ (n := n))
+      1 0 ∧
+    (randomizedResponseSurveyLaw ⟨(1 + (1 / 4 : ℝ)) / 2, by norm_num, by norm_num⟩ x).toOuterMeasure
+        {answers | Real.sqrt (Real.log (2 / β) / (2 * n)) / (1 / 4) ≤
+          |randomizedResponseEstimator ⟨(1 + (1 / 4 : ℝ)) / 2, by norm_num, by norm_num⟩ answers -
+            (Finset.univ.filter fun i => x i = true).card / n|} ≤
+      ENNReal.ofReal β :=
+  ⟨by simpa only [show (4 : ℝ) * (1 / 4) = 1 by norm_num] using
+      differentiallyPrivate_randomizedResponseSurveyLaw_half_add_linear (ε := 1 / 4)
+        (by norm_num) (by norm_num) n,
+    randomizedResponseSurveyLaw_half_add_toOuterMeasure_estimator_ge_sqrt (ε := 1 / 4)
+      (by norm_num) (by norm_num) hn x hβ hβ2⟩
+
 /-! ### Hamming adjacency -/
 
 example : HammingAdjacent ![0, 1, 2] ![0, 5, 2] := by
@@ -148,6 +223,177 @@ example :
     (twoSidedGeometric (1 / 2) (by norm_num) (by norm_num)).toOuterMeasure (Set.Ici 0) =
       ENNReal.ofReal (2 / 3) := by
   rw [show (0 : ℤ) = ((0 : ℕ) : ℤ) from rfl, twoSidedGeometric_toOuterMeasure_Ici]; norm_num
+
+/-! ### Sensitivity examples (Vadhan 2016, §1.5, p. 8) -/
+
+/-- Pointwise maximum of count queries with sensitivities `1` and `2` has sensitivity `2`, and
+this bound is tight on `n = 2`. -/
+example :
+    let q := fun x : Fin 2 → Bool =>
+      ({(0 : Fin 2), 1} : Finset (Fin 2)).sup' ⟨0, by simp⟩
+        (fun i => if i = 0 then (countTrue x : ℝ) else 2 * (countTrue x : ℝ))
+    Sensitivity HammingAdjacent q 2 ∧
+      HammingAdjacent ![true, false] ![true, true] ∧
+      |q ![true, false] - q ![true, true]| = 2 := by
+  refine ⟨?_, by rw [hammingAdjacent_iff_hammingDist_le_one]; decide, ?_⟩
+  · refine (Sensitivity.sup' ⟨0, by simp⟩
+        (Δ := fun i : Fin 2 => if i = 0 then (1 : ℝ) else 2) fun i _ => ?_).mono
+        (by simp [Finset.sup'_insert, Finset.sup'_singleton])
+    fin_cases i
+    · simpa using sensitivity_countTrue (n := 2)
+    · intro x y hxy
+      have h := sensitivity_countTrue (n := 2) hxy
+      dsimp only
+      simp only [show (⟨1, by decide⟩ : Fin 2) ≠ 0 by decide, ite_false]
+      rw [← mul_sub, abs_mul, abs_of_nonneg (by norm_num)]
+      linarith
+  · have h1 : countTrue ![true, false] = 1 := by decide
+    have h2 : countTrue ![true, true] = 2 := by decide
+    simp [Finset.sup'_insert, Finset.sup'_singleton, h1, h2]
+    norm_num
+
+/-- Distance to the nonempty Hamming code `H = {![true, true], ![false, false]}` has sensitivity
+at most `1` under `HammingAdjacent`, realized by adjacent `![true, false]` (distance `1`) and
+`![false, false]` (distance `0`). -/
+example :
+    let H : Set (Fin 2 → Bool) := {![true, true], ![false, false]}
+    let q := fun x : Fin 2 → Bool => ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ)
+    Sensitivity HammingAdjacent q 1 ∧
+      HammingAdjacent (![true, false] : Fin 2 → Bool) ![false, false] ∧
+      |q ![true, false] - q ![false, false]| = 1 := by
+  refine ⟨sensitivity_sInf_hammingDist ⟨![true, true], by simp⟩, ?_, ?_⟩
+  · intro i hi j hj
+    fin_cases i <;> fin_cases j <;> simp_all
+  · have hs1 : sInf ((fun z => hammingDist (![true, false] : Fin 2 → Bool) z) ''
+        ({![true, true], ![false, false]} : Set (Fin 2 → Bool))) = 1 := by
+      have hd11 : hammingDist (![true, false] : Fin 2 → Bool) ![true, true] = 1 := by
+        simp [hammingDist, Fin.univ_succ, Finset.filter_insert, Finset.filter_singleton]
+      have hd10 : hammingDist (![true, false] : Fin 2 → Bool) ![false, false] = 1 := by
+        simp [hammingDist, Fin.univ_succ, Finset.filter_insert, Finset.filter_singleton]
+      refine le_antisymm (Nat.sInf_le ⟨![true, true], by simp, hd11⟩)
+        (le_csInf ⟨1, ⟨![true, true], by simp, hd11⟩⟩ ?_)
+      rintro k ⟨z, hz, rfl⟩
+      simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hz
+      rcases hz with rfl | rfl
+      · exact hd11.ge
+      · exact hd10.ge
+    have hs0 : sInf ((fun z => hammingDist (![false, false] : Fin 2 → Bool) z) ''
+        ({![true, true], ![false, false]} : Set (Fin 2 → Bool))) = 0 :=
+      Nat.eq_zero_of_le_zero (Nat.sInf_le ⟨![false, false], by simp, hammingDist_self _⟩)
+    dsimp only
+    rw [hs1, hs0]
+    norm_num
+
+/-- Empirical average of a `[0, 1]`-valued row predicate over `Fin 3 → Bool` has sensitivity at
+most `1 / 3` under `HammingAdjacent`, realized when flipping one row. -/
+example :
+    let q := fun x : Fin 3 → Bool =>
+      (Fintype.card (Fin 3) : ℝ)⁻¹ * ∑ i, (if x i then (1 : ℝ) else 0)
+    Sensitivity HammingAdjacent q (1 / Fintype.card (Fin 3)) ∧
+      HammingAdjacent ![false, false, false] ![true, false, false] ∧
+      |q ![false, false, false] - q ![true, false, false]| = 1 / 3 := by
+  refine ⟨sensitivity_average_unit (f := fun b : Bool => if b then (1 : ℝ) else 0)
+      (fun b => by cases b <;> norm_num) (fun b => by cases b <;> norm_num),
+    by rw [hammingAdjacent_iff_hammingDist_le_one]; decide, ?_⟩
+  simp only [Fintype.card_fin, Nat.cast_ofNat, Fin.sum_univ_three, Fin.isValue,
+    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two, Matrix.tail_cons,
+    Bool.false_eq_true, ite_false, ite_true]
+  norm_num
+
+/-! ### Continuous Laplace mechanism on ℝ (Vadhan 2016, Def 1.2 & Thm 1.3) -/
+
+/-- Guessing bound via `PairwiseClose`: two secrets `{0, 1}` with query difference `1` released
+with `Lap(1 / ε)` are `(ε, 0)`-pairwise close and bound uniform secret guessing by
+`q * exp ε / 2`. -/
+example {ε : ℝ} (hε : 0 < ε) {g : ℝ → Finset (Fin 2)}
+    (hg : ∀ s, MeasurableSet {o | s ∈ g o}) {q : ℕ} (hq : ∀ o, (g o).card ≤ q) :
+    ∑ s : Fin 2, (Fintype.card (Fin 2) : ℝ≥0∞)⁻¹ *
+        laplaceMeasure (s : ℝ) (1 / ε) {o | s ∈ g o} ≤
+      q * ENNReal.ofReal (Real.exp ε) / Fintype.card (Fin 2) + 0 := by
+  have hsens : Sensitivity (fun _ _ : Fin 2 => True) (fun s : Fin 2 => (s : ℝ)) 1 := by
+    intro x y _
+    fin_cases x <;> fin_cases y <;> norm_num
+  exact (pairwiseClose_laplaceMeasure hsens hε).sum_inv_card_mul_measure_mem_le hg hq
+
+/-- Zero scale `σ = 0` (refuting `ε = 0` via `1 / 0 = 0`, and `0 < σ` in
+`laplaceMeasure_apply_le`) fails `(ε, 0)`-privacy for a sensitivity-`1` query. -/
+example (ε : ℝ) :
+    ¬ ∀ ⦃x y : Bool⦄, (fun _ _ => True) x y → ∀ S : Set ℝ,
+      laplaceMeasure (if x then (1 : ℝ) else 0) 0 S ≤
+        ENNReal.ofReal (Real.exp ε) * laplaceMeasure (if y then (1 : ℝ) else 0) 0 S := by
+  intro h
+  have h1 := h (x := true) (y := false) trivial {1}
+  simp only [ite_true, Bool.false_eq_true, ite_false, laplaceMeasure_of_nonpos _ le_rfl] at h1
+  rw [MeasureTheory.Measure.dirac_apply' _ (measurableSet_singleton 1),
+    MeasureTheory.Measure.dirac_apply' _ (measurableSet_singleton 1)] at h1
+  simp at h1
+
+/-- Under-scaled noise (`B = 1 / 4 < 1` at `ε = 1`) fails `1`-DP on a sensitivity-`1` query. -/
+example :
+    ¬ ∀ ⦃x y : Bool⦄, (fun _ _ => True) x y → ∀ S : Set ℝ,
+      laplaceMeasure (if x then (1 : ℝ) else 0) (1 / 4) S ≤
+        ENNReal.ofReal (Real.exp 1) * laplaceMeasure (if y then (1 : ℝ) else 0) (1 / 4) S := by
+  intro h
+  set S : Set ℝ := {z | |z - 1| ≤ 1 / 4}
+  have hfail := h (x := true) (y := false) trivial S
+  simp only [ite_true, Bool.false_eq_true, ite_false] at hfail
+  have hcompl : (laplaceMeasure 1 (1 / 4)) S = 1 - ENNReal.ofReal (Real.exp (-1)) := by
+    have hcomp : Sᶜ = {z : ℝ | 1 / 4 < |z - 1|} := by
+      ext z
+      simp [S]
+    have hmeas : MeasurableSet S := measurableSet_le (by fun_prop) measurable_const
+    have hadd := MeasureTheory.measure_add_measure_compl (μ := laplaceMeasure 1 (1 / 4)) hmeas
+    rw [MeasureTheory.measure_univ, hcomp] at hadd
+    have htail : laplaceMeasure 1 (1 / 4) {z | 1 / 4 < |z - 1|} =
+        ENNReal.ofReal (Real.exp (-1)) := by
+      simpa [show -(1 / 4 : ℝ) / (1 / 4) = -1 by norm_num] using
+        laplaceMeasure_abs_sub_gt 1 (σ := 1 / 4) (by norm_num) (by norm_num : (0 : ℝ) ≤ 1 / 4)
+    rw [htail] at hadd
+    exact ENNReal.eq_sub_of_add_eq ENNReal.ofReal_ne_top hadd
+  have hsub : S ⊆ {z : ℝ | 1 / 2 < |z - 0|} := fun z hz => by
+    simp only [S, Set.mem_ofPred_eq, sub_zero] at hz ⊢
+    have h1 : 3 / 4 ≤ z := by linarith [(abs_le.mp hz).1]
+    have h2 : 1 / 2 < z := by linarith
+    exact lt_of_lt_of_le h2 (le_abs_self z)
+  have h0 : laplaceMeasure 0 (1 / 4) S ≤ ENNReal.ofReal (Real.exp (-2)) := by
+    refine (MeasureTheory.measure_mono hsub).trans_eq ?_
+    simpa [show -(2⁻¹ * (4 : ℝ)) = -2 by norm_num] using
+      laplaceMeasure_abs_sub_gt 0 (σ := 1 / 4) (by norm_num) (by norm_num : (0 : ℝ) ≤ 1 / 2)
+  have hineq : 1 - ENNReal.ofReal (Real.exp (-1)) ≤
+      ENNReal.ofReal (Real.exp 1) * ENNReal.ofReal (Real.exp (-2)) :=
+    hcompl ▸ hfail.trans (mul_le_mul_right h0 _)
+  rw [← ENNReal.ofReal_mul (Real.exp_pos 1).le, ← Real.exp_add,
+    show (1 : ℝ) + (-2 : ℝ) = -1 by norm_num,
+    ← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (Real.exp_pos (-1)).le] at hineq
+  have hineqR := (ENNReal.ofReal_le_ofReal_iff (Real.exp_pos (-1)).le).mp hineq
+  have hexp : 2 < Real.exp 1 := by linarith [Real.add_one_lt_exp (one_ne_zero)]
+  have : 1 ≤ 2 * Real.exp (-1) := by linarith
+  have : Real.exp 1 ≤ 2 := by
+    calc Real.exp 1 = Real.exp 1 * 1 := (mul_one _).symm
+      _ ≤ Real.exp 1 * (2 * Real.exp (-1)) := mul_le_mul_of_nonneg_left this (Real.exp_pos 1).le
+      _ = 2 * (Real.exp 1 * Real.exp (-1)) := by ring
+      _ = 2 := by rw [← Real.exp_add]; norm_num
+  linarith
+
+/-- Negative sensitivity bound `B = -1` violates `laplaceMeasure_accuracy` at `ε = 1`, `β = 1 / 2`,
+refuting any attempt to drop `0 ≤ B`. -/
+example :
+    ¬ laplaceMeasure 0 ((-1 : ℝ) / 1) {z | (-1 : ℝ) / 1 * Real.log (1 / (1 / 2)) < |z - 0|} ≤
+      ENNReal.ofReal (1 / 2) := by
+  rw [show (-1 : ℝ) / 1 = -1 by norm_num, laplaceMeasure_of_nonpos _ (by norm_num)]
+  have hmem : (0 : ℝ) ∈ {z : ℝ | -1 * Real.log (1 / (1 / 2)) < |z - 0|} := by
+    simp only [Set.mem_ofPred_eq, sub_self, abs_zero, one_div, inv_inv, neg_mul, one_mul,
+      Left.neg_neg_iff]
+    exact Real.log_pos (by norm_num)
+  rw [MeasureTheory.Measure.dirac_apply' _ (by measurability), Set.indicator_of_mem hmem]
+  norm_num
+
+/-- Zero failure budget `β = 0` violates the accuracy inequality because `Real.log (1 / 0) = 0`. -/
+example :
+    ¬ laplaceMeasure 0 1 {z | 1 * Real.log (1 / 0) < |z - 0|} ≤ ENNReal.ofReal 0 := by
+  rw [show {z : ℝ | 1 * Real.log (1 / 0) < |z - 0|} = {z | 0 < |z - 0|} by
+    simp [Real.log_zero], laplaceMeasure_abs_sub_gt 0 one_pos le_rfl]
+  norm_num
 
 end CslibFrontierTests.Privacy.DifferentialPrivacy
 
@@ -638,3 +884,98 @@ example :
     norm_num
 
 end CslibFrontierTests.Privacy.AdvancedComposition
+
+/-!
+# Bayesian privacy: forward and converse witnesses
+
+* Forward check: applying `DifferentiallyPrivate.closeTo_conditionalSnd_prior` to
+  `randomizedResponse` (`ε = ln 3`) yields statistical distance at most `1 - 1 / 9 = 8 / 9 < 1`.
+* Converse check: on `randomizedResponse` at the boundary `ε = 1 / 4`,
+  `apply_le_of_closeTo_conditionalSnd` recovers the tight multiplicative factor `3`.
+-/
+
+namespace CslibFrontierTests.Privacy.BayesianPrivacy
+
+open Cslib Cslib.Privacy
+open scoped ENNReal
+
+/-- On `randomizedResponse` (`ε = ln 3`), Proposition 1.6 gives a nontrivial bound `8 / 9 < 1`
+between the posterior and the uniform prior after observing `true`. -/
+example :
+    Probability.CloseTo
+      (Probability.PMF.conditionalSnd
+        ((Probability.PMF.uniformOfFintype Bool).bind fun b =>
+          (ProbComp.eval (randomizedResponse b)).map (·, b)) true)
+      (Probability.PMF.uniformOfFintype Bool)
+      (ENNReal.ofReal (8 / 9)) := by
+  have hy : true ∈ (((Probability.PMF.uniformOfFintype Bool).bind fun b =>
+      (ProbComp.eval (randomizedResponse b)).map (·, b)).map Prod.fst).support := by
+    rw [PMF.mem_support_iff]
+    simp [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_apply,
+      Probability.PMF.uniformOfFintype_apply, eval_randomizedResponse_apply]
+  have h := differentiallyPrivate_randomizedResponse.closeTo_conditionalSnd_prior
+    (fun _ _ _ => trivial) (Probability.PMF.uniformOfFintype Bool) (x₀ := false)
+    (fun _ _ => trivial) hy
+  refine h.mono (ENNReal.ofReal_le_ofReal ?_)
+  rw [show -(2 * Real.log 3) = Real.log ((3 : ℝ) ^ (-2 : ℤ)) by rw [Real.log_zpow]; push_cast; ring,
+    Real.exp_log (by positivity)]
+  norm_num
+
+/-- On `randomizedResponse` at the boundary `ε = 1 / 4`, Proposition 1.7 recovers the exact
+likelihood ratio `(1 + 1 / 2) / (1 - 1 / 2) = 3` between `true` and `false` at output `true`. -/
+example :
+    ProbComp.eval (randomizedResponse true) true ≤
+      3 * ProbComp.eval (randomizedResponse false) true := by
+  let M : Bool → PMF Bool := fun b => ProbComp.eval (randomizedResponse b)
+  let jR := (twoPointPrior false true).bind fun p => (M p.1).map (·, p.1)
+  let jI := (twoPointPrior false true).bind fun p => (M p.2).map (·, p.1)
+  have hclose : Probability.CloseTo
+      (Probability.PMF.conditionalSnd jR true)
+      (Probability.PMF.conditionalSnd jI true)
+      (ENNReal.ofReal (1 / 4)) := by
+    have hR (b : Bool) :
+        Probability.PMF.conditionalSnd jR true b = if b then 3 / 4 else 4⁻¹ := by
+      have hm : true ∈ (jR.map Prod.fst).support := by
+        simp [jR, M, twoPointPrior, PMF.map_bind, PMF.map_comp, Function.comp_def,
+          Probability.PMF.uniformOfFintype_apply, eval_randomizedResponse_apply]
+      have hne : (2⁻¹ * (3 / 4) : ℝ≥0∞) ≠ ⊤ :=
+        ENNReal.mul_ne_top (by simp) (ENNReal.div_ne_top (by simp) (by simp))
+      have hne' : (2⁻¹ * 4⁻¹ : ℝ≥0∞) ≠ ⊤ := ENNReal.mul_ne_top (by simp) (by simp)
+      rw [Probability.PMF.conditionalSnd_apply _ true hm]
+      suffices (2⁻¹ * (if b then 3 / 4 else 4⁻¹) / (2⁻¹ * (3 / 4) + 2⁻¹ * 4⁻¹) : ℝ≥0∞) =
+          if b then 3 / 4 else 4⁻¹ by
+        cases b <;> simpa [jR, M, twoPointPrior, PMF.map_bind, PMF.map_comp, Function.comp_def,
+          PMF.bind_apply, PMF.map_apply, Probability.PMF.uniformOfFintype_apply,
+          eval_randomizedResponse_apply] using this
+      rw [← ENNReal.toReal_eq_toReal_iff'
+        (ENNReal.div_ne_top (by cases b with | false => exact hne' | true => exact hne) (by simp))
+        (by cases b <;> finiteness),
+        ENNReal.toReal_div, ENNReal.toReal_add hne hne']
+      cases b <;> norm_num
+    have hI (b : Bool) : Probability.PMF.conditionalSnd jI true b = 2⁻¹ := by
+      have hm : true ∈ (jI.map Prod.fst).support := by
+        simp [jI, M, twoPointPrior, PMF.map_bind, PMF.map_comp, Function.comp_def,
+          eval_randomizedResponse_apply]
+      have hhalf : (2⁻¹ * 4⁻¹ / 4⁻¹ : ℝ≥0∞) = 2⁻¹ :=
+        ENNReal.mul_div_cancel_right (by simp) (by simp)
+      rw [Probability.PMF.conditionalSnd_apply _ true hm]
+      cases b <;> simpa [jI, M, twoPointPrior, PMF.map_bind, PMF.map_comp, Function.comp_def,
+        PMF.bind_apply, PMF.map_apply, Probability.PMF.uniformOfFintype_apply,
+        eval_randomizedResponse_apply] using hhalf
+    rw [Probability.closeTo_iff_tsum_tsub_le, tsum_fintype, Fintype.sum_bool, hR, hR, hI, hI]
+    simp only [↓reduceIte, Bool.false_eq_true]
+    have hle₁ : (2⁻¹ : ℝ≥0∞) ≤ 3 / 4 := by
+      rw [← ENNReal.toReal_le_toReal (by finiteness) (by finiteness)]
+      norm_num
+    have hle₂ : (4⁻¹ : ℝ≥0∞) ≤ 2⁻¹ := ENNReal.inv_le_inv.mpr (by norm_num)
+    rw [tsub_eq_zero_of_le hle₂, add_zero,
+      ← ENNReal.toReal_le_toReal (by finiteness) (by finiteness),
+      ENNReal.toReal_sub_of_le hle₁ (by finiteness)]
+    norm_num
+  have hy₀ : true ∈ (M false).support := by
+    simp [M, eval_randomizedResponse_apply]
+  have h := (apply_le_of_closeTo_conditionalSnd (by norm_num) (by norm_num) hy₀ hclose).2
+  norm_num at h
+  exact h
+
+end CslibFrontierTests.Privacy.BayesianPrivacy

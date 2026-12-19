@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Tactic.GameHop
@@ -29,6 +30,9 @@ decryption-query budget `Qd` ([BonehShoup2023], Section 9.2.3, Theorem 9.1, prin
 
 ## Main results
 
+* `Cslib.Crypto.SymmetricCipher.advantage_ccaGame_le_sum`,
+  `Cslib.Crypto.SymmetricCipher.advantage_ccaOneTimeGame_le_sum`: sum-over-indices quantitative
+  `AE ⇒ CCA` and `1AE ⇒ 1CCA` bounds without `dyadicSize` overhead.
 * `Cslib.Crypto.SymmetricCipher.advantage_ccaGame_ccaRejectGame_le_sum`,
   `Cslib.Crypto.SymmetricCipher.sum_succProbability_ccaToCIAtIndexAdversary_le`: the
   decryption-rejection difference-lemma hop and its dyadic averaging bound.
@@ -43,8 +47,9 @@ decryption-query budget `Qd` ([BonehShoup2023], Section 9.2.3, Theorem 9.1, prin
   `Cslib.Crypto.SymmetricCipher.guessingAdvantage_guessBit_ccaGame_le_two_mul`,
   `Cslib.Crypto.SymmetricCipher.advantage_ccaOneTimeGame_le`,
   `Cslib.Crypto.SymmetricCipher.advantage_ccaOneTimeGame_le_two_mul`,
-  `Cslib.Crypto.SymmetricCipher.guessingAdvantage_guessBit_ccaOneTimeGame_le`: quantitative bounds
-  (9.3') and (9.4') for multi-query and one-time CCA security.
+  `Cslib.Crypto.SymmetricCipher.guessingAdvantage_guessBit_ccaOneTimeGame_le`,
+  `Cslib.Crypto.SymmetricCipher.guessingAdvantage_guessBit_ccaOneTimeGame_le_two_mul`: quantitative
+  bounds (9.3') and (9.4') for multi-query and one-time CCA security.
 * `Cslib.Crypto.SymmetricCipher.AuthenticatedEncryption.indcca`,
   `Cslib.Crypto.SymmetricCipher.OneTimeAuthenticatedEncryption.oneTimeINDCCA`: asymptotic
   `AE ⇒ CCA` and `1AE ⇒ 1CCA` security ([BonehShoup2023], Theorem 9.1).
@@ -61,8 +66,9 @@ decryption-query budget `Qd` ([BonehShoup2023], Section 9.2.3, Theorem 9.1, prin
 * **Dyadic index factor**: because `ccaToCIAdversary` draws its index uniformly via
   `sampleDyadicIndex (Qd n - 1)` from fair coins, the CI term carries `dyadicSize (Qd n - 1)`
   (`2` when `Qd n ≤ 1`, and at most `2 * Qd n` when `Qd n ≥ 1`).
-  `guessingAdvantage_guessBit_ccaGame_le_two_mul` splits on `Qd n = 0` to recover the `2 * Qd n`
-  bound uniformly across all `Qd n : ℕ`.
+  `guessingAdvantage_guessBit_ccaGame_le_two_mul` and
+  `guessingAdvantage_guessBit_ccaOneTimeGame_le_two_mul` split on `Qd n = 0` to recover the
+  `2 * Qd n` bound uniformly across all `Qd n : ℕ`.
 
 ## References
 
@@ -276,8 +282,7 @@ private theorem advantage_ccaGameOn_ccaRejectGameOn_le_sum
     (ctBound Qd : ℕ → ℕ) (adversary : CCAAdversary) (bit : Bool) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGameOn allow adversary bit n))
-        (ProbComp.eval (E.ccaRejectGameOn allow adversary bit n)) : ℝ) ≤
+    (Adv[E.ccaGameOn allow adversary bit n, E.ccaRejectGameOn allow adversary bit n] : ℝ) ≤
       ∑ j ∈ Finset.range (Qd n),
         (Game.succProbability
           (ProbComp.eval (E.ciGameOn allow (ccaToCIAtIndexAdversary ctBound j bit adversary) n)) :
@@ -366,11 +371,10 @@ private theorem advantage_ccaGameOn_le_sum
       ProbComp.eval (cpa bit) = ProbComp.eval (E.ccaRejectGameOn allow adversary bit n))
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGameOn allow adversary false n))
-        (ProbComp.eval (E.ccaGameOn allow adversary true n)) : ℝ) ≤
+    (Adv[E.ccaGameOn allow adversary false n, E.ccaGameOn allow adversary true n] : ℝ) ≤
       (∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
         (E.ciGameOn allow (ccaToCIAtIndexAdversary ctBound j false adversary) n)) : ℝ)) +
-      (Game.advantage (ProbComp.eval (cpa false)) (ProbComp.eval (cpa true)) : ℝ) +
+      (Adv[cpa false, cpa true] : ℝ) +
       ∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
         (E.ciGameOn allow (ccaToCIAtIndexAdversary ctBound j true adversary) n)) : ℝ) := by
   have hfalse :=
@@ -392,13 +396,12 @@ private theorem advantage_ccaGameOn_le
       ProbComp.eval (cpa bit) = ProbComp.eval (E.ccaRejectGameOn allow adversary bit n))
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGameOn allow adversary false n))
-        (ProbComp.eval (E.ccaGameOn allow adversary true n)) : ℝ) ≤
+    (Adv[E.ccaGameOn allow adversary false n, E.ccaGameOn allow adversary true n] : ℝ) ≤
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGameOn allow (ccaToCIAdversary ctBound Qd false adversary) n)) :
           ℝ) +
-      (Game.advantage (ProbComp.eval (cpa false)) (ProbComp.eval (cpa true)) : ℝ) +
+      (Adv[cpa false, cpa true] : ℝ) +
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGameOn allow (ccaToCIAdversary ctBound Qd true adversary) n)) :
@@ -432,9 +435,8 @@ private theorem advantage_ccaGameOn_le_two_mul
       ProbComp.eval (cpa bit) = ProbComp.eval (E.ccaRejectGameOn allow adversary bit n))
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGameOn allow adversary false n))
-        (ProbComp.eval (E.ccaGameOn allow adversary true n)) : ℝ) ≤
-      (Game.advantage (ProbComp.eval (cpa false)) (ProbComp.eval (cpa true)) : ℝ) +
+    (Adv[E.ccaGameOn allow adversary false n, E.ccaGameOn allow adversary true n] : ℝ) ≤
+      (Adv[cpa false, cpa true] : ℝ) +
       2 * (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGameOn allow (ccaToCIHiddenBitAdversary ctBound Qd adversary) n)) :
@@ -541,8 +543,7 @@ theorem advantage_ccaGame_ccaRejectGame_le_sum (E : SymmetricCipher) (ctBound Qd
     (adversary : CCAAdversary) (bit : Bool) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGame adversary bit n))
-        (ProbComp.eval (E.ccaRejectGame adversary bit n)) : ℝ) ≤
+    (Adv[E.ccaGame adversary bit n, E.ccaRejectGame adversary bit n] : ℝ) ≤
       ∑ j ∈ Finset.range (Qd n),
         (Game.succProbability
           (ProbComp.eval (E.ciGame (ccaToCIAtIndexAdversary ctBound j bit adversary) n)) : ℝ) := by
@@ -576,6 +577,25 @@ theorem sum_succProbability_ccaToCIAtIndexAdversary_le (E : SymmetricCipher) (ct
   rw [ciGame_eq_on]
   exact E.sum_succProbability_ciGameOn_ccaToCIAtIndexAdversary_le _ ctBound Qd bit adversary n
 
+/-- Two-world `AE ⇒ CCA` bound in sum form without `dyadicSize` overhead, summing directly over
+decryption-query indices `j < Qd n` ([BonehShoup2023], Section 9.2.3, Theorem 9.1, printed
+pp. 363–365). -/
+theorem advantage_ccaGame_le_sum (E : SymmetricCipher) (ctBound Qd : ℕ → ℕ)
+    (adversary : CCAAdversary) (n : ℕ)
+    (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
+    (hctBound : E.CiphertextLengthLE n (ctBound n)) :
+    (Adv[E.ccaGame adversary false n, E.ccaGame adversary true n] : ℝ) ≤
+      (∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
+        (E.ciGame (ccaToCIAtIndexAdversary ctBound j false adversary) n)) : ℝ)) +
+      (Adv[E.cpaGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
+      ∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
+        (E.ciGame (ccaToCIAtIndexAdversary ctBound j true adversary) n)) : ℝ) := by
+  rw [ccaGame_eq_on, ciGame_eq_on]
+  exact E.advantage_ccaGameOn_le_sum (fun _ => true) ctBound Qd adversary n
+    (fun b => E.cpaGame (ccaToCPAAdversary ctBound adversary) b n)
+    (E.eval_cpaGame_ccaToCPAAdversary_on ctBound adversary n hctBound) hq hctBound
+
 /-- **Quantitative AE $\Rightarrow$ CCA bound with one CI adversary per bit** ([BonehShoup2023],
 Section 9.2.3, Theorem 9.1, printed pp. 363–365): for any `CCAAdversary` making at most `Qd n`
 decryption queries at security parameter `n`, the adaptive CCA distinguishing advantage is bounded
@@ -586,14 +606,12 @@ theorem advantage_ccaGame_le (E : SymmetricCipher) (ctBound Qd : ℕ → ℕ)
     (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
-        (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
+    (Adv[E.ccaGame adversary false n, E.ccaGame adversary true n] : ℝ) ≤
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGame (ccaToCIAdversary ctBound Qd false adversary) n)) : ℝ) +
-      (Game.advantage
-        (ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
+      (Adv[E.cpaGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGame (ccaToCIAdversary ctBound Qd true adversary) n)) : ℝ) := by
@@ -623,11 +641,9 @@ theorem advantage_ccaGame_le_two_mul (E : SymmetricCipher) (ctBound Qd : ℕ →
     (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
-        (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
-      (Game.advantage
-        (ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
+    (Adv[E.ccaGame adversary false n, E.ccaGame adversary true n] : ℝ) ≤
+      (Adv[E.cpaGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
       2 * (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGame (ccaToCIHiddenBitAdversary ctBound Qd adversary) n)) : ℝ) := by
@@ -703,6 +719,25 @@ theorem eval_ciOneTimeGame_ccaToCIAdversary (E : SymmetricCipher) (ctBound Qd : 
   rw [ciOneTimeGame_eq_on]
   exact E.eval_ciGameOn_ccaToCIAdversary List.isEmpty ctBound Qd bit adversary n
 
+/-- Two-world `1AE ⇒ 1CCA` bound in sum form without `dyadicSize` overhead, summing directly over
+decryption-query indices `j < Qd n` ([BonehShoup2023], Section 9.2.3, Theorem 9.1, printed
+pp. 363–365). -/
+theorem advantage_ccaOneTimeGame_le_sum (E : SymmetricCipher) (ctBound Qd : ℕ → ℕ)
+    (adversary : CCAAdversary) (n : ℕ)
+    (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
+    (hctBound : E.CiphertextLengthLE n (ctBound n)) :
+    (Adv[E.ccaOneTimeGame adversary false n, E.ccaOneTimeGame adversary true n] : ℝ) ≤
+      (∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
+        (E.ciOneTimeGame (ccaToCIAtIndexAdversary ctBound j false adversary) n)) : ℝ)) +
+      (Adv[E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
+      ∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
+        (E.ciOneTimeGame (ccaToCIAtIndexAdversary ctBound j true adversary) n)) : ℝ) := by
+  rw [ccaOneTimeGame_eq_on, ciOneTimeGame_eq_on]
+  exact E.advantage_ccaGameOn_le_sum List.isEmpty ctBound Qd adversary n
+    (fun b => E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) b n)
+    (E.eval_cpaOneTimeGame_ccaToCPAAdversary_on ctBound adversary n hctBound) hq hctBound
+
 /-- **Quantitative 1AE $\Rightarrow$ 1CCA bound** ([BonehShoup2023], Section 9.2.3, Theorem 9.1,
 printed pp. 363–365): for any `CCAAdversary` making at most `Qd n` decryption queries at security
 parameter `n`, the one-time CCA distinguishing advantage in `ccaOneTimeGame` is bounded by the
@@ -713,14 +748,12 @@ theorem advantage_ccaOneTimeGame_le (E : SymmetricCipher) (ctBound Qd : ℕ → 
     (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaOneTimeGame adversary false n))
-        (ProbComp.eval (E.ccaOneTimeGame adversary true n)) : ℝ) ≤
+    (Adv[E.ccaOneTimeGame adversary false n, E.ccaOneTimeGame adversary true n] : ℝ) ≤
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciOneTimeGame (ccaToCIAdversary ctBound Qd false adversary) n)) : ℝ) +
-      (Game.advantage
-        (ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
+      (Adv[E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciOneTimeGame (ccaToCIAdversary ctBound Qd true adversary) n)) :
@@ -752,11 +785,9 @@ theorem advantage_ccaOneTimeGame_le_two_mul (E : SymmetricCipher) (ctBound Qd : 
     (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaOneTimeGame adversary false n))
-        (ProbComp.eval (E.ccaOneTimeGame adversary true n)) : ℝ) ≤
-      (Game.advantage
-        (ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
+    (Adv[E.ccaOneTimeGame adversary false n, E.ccaOneTimeGame adversary true n] : ℝ) ≤
+      (Adv[E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
       2 * (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciOneTimeGame (ccaToCIHiddenBitAdversary ctBound Qd adversary) n)) :
@@ -786,6 +817,34 @@ theorem guessingAdvantage_guessBit_ccaOneTimeGame_le (E : SymmetricCipher) (ctBo
           ℝ) :=
   guessingAdvantage_guessBit_le_of_advantage_le
     ((advantage_ccaOneTimeGame_le_two_mul E ctBound Qd adversary n hq hctBound).trans_eq (by ring))
+
+/-- One-time bit-guessing variant of [BonehShoup2023], Section 9.2.3, Theorem 9.1,
+equation (9.4), printed p. 364. For positive query budgets, dyadic sampling gives the factor
+`2 * Qd n` in place of the book's `Qd n`, as in `guessingAdvantage_guessBit_ccaGame_le_two_mul`.
+For `Qd n = 0`, the empty sums in `advantage_ccaOneTimeGame_le_sum` give zero integrity loss. -/
+theorem guessingAdvantage_guessBit_ccaOneTimeGame_le_two_mul (E : SymmetricCipher)
+    (ctBound Qd : ℕ → ℕ) (adversary : CCAAdversary) (n : ℕ)
+    (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
+    (hctBound : E.CiphertextLengthLE n (ctBound n)) :
+    (Game.guessingAdvantage
+        (ProbComp.eval (Experiment.guessBit fun b => E.ccaOneTimeGame adversary b n)) : ℝ) ≤
+      (Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit fun b =>
+        E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) b n)) : ℝ) +
+      2 * (Qd n : ℝ) *
+        (Game.succProbability
+          (ProbComp.eval (E.ciOneTimeGame (ccaToCIHiddenBitAdversary ctBound Qd adversary) n)) :
+          ℝ) := by
+  rcases Nat.eq_zero_or_pos (Qd n) with h0 | hpos
+  · have h := E.advantage_ccaOneTimeGame_le_sum ctBound Qd adversary n hq hctBound
+    rw [h0, Finset.range_zero, Finset.sum_empty, Finset.sum_empty, zero_add, add_zero] at h
+    rw [h0, Nat.cast_zero, mul_zero, zero_mul]
+    exact guessingAdvantage_guessBit_le_of_advantage_le (by simpa only [mul_zero, add_zero] using h)
+  · have hci := NNReal.coe_nonneg (Game.succProbability
+      (ProbComp.eval (E.ciOneTimeGame (ccaToCIHiddenBitAdversary ctBound Qd adversary) n)))
+    have hd : (dyadicSize (Qd n - 1) : ℝ) ≤ 2 * (Qd n : ℝ) := by
+      exact_mod_cast (dyadicSize_le (Qd n - 1)).trans_eq (by lia)
+    have h94 := guessingAdvantage_guessBit_ccaOneTimeGame_le E ctBound Qd adversary n hq hctBound
+    nlinarith
 
 /-! ### Asymptotic AE $\Rightarrow$ CCA and 1AE $\Rightarrow$ 1CCA Security -/
 

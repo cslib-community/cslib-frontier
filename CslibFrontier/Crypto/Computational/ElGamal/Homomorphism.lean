@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
@@ -154,17 +155,6 @@ theorem elGamalAddCiphertext_encodeElGamalEncrypt (d : F.Desc) (u m₁ m₂ : F.
   simp only [encodeElGamalEncrypt_encode, elGamalAddCiphertext_encode, ← Prod.fst_add,
     ← Prod.snd_add, elGamalEncrypt_add, Nat.cast_add]
 
-/-- Every canonical exponent `r < F.order d` lies in the support of `F.sampleExp n d`, because
-`F.order d < 2 ^ |encNat (F.order d)| ≤ 2 ^ (n + |encNat (F.order d)|)` and `r % F.order d = r`. -/
-private theorem mem_support_sampleExp_of_lt (n : ℕ) (d : F.Desc) {r : ℕ} (hr : r < F.order d) :
-    r ∈ (ProbComp.eval (F.sampleExp n d)).support := by
-  have hord : F.order d < 2 ^ (encNat (F.order d)).length := by
-    simpa only [encNat_apply, ← Nat.size_eq_bits_len] using Nat.lt_size_self (F.order d)
-  simp only [sampleExp, ProbComp.sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff]
-  exact ⟨r, (ProbComp.mem_support_sampleBinaryNat_iff _ r).mpr
-    ((hr.trans hord).trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_add_left _ _))),
-    Nat.mod_eq_of_lt hr⟩
-
 /-- **Homomorphic support closure on `elGamalEncryptProb`** ([BonehShoup2023], Exercise 11.5(c),
 p. 459): for any honest key pair `(pk, sk)` in the support of `elGamalKeyGenProb d n` and any
 ciphertexts `ct₁`, `ct₂` in the supports of `elGamalEncryptProb` for `encode m₁` and `encode m₂`,
@@ -219,7 +209,9 @@ noncomputable def ddhWordToElGamalAdversary (d : ℕ → F.Desc)
     Encryption.WordAdversary where
   choose n pk := do
     let c ← F.sampleExp n (d n)
-    return ((F.encode (d n) 0, F.smul (d n, c, F.encode (d n) (F.generator (d n)))), pk)
+    return
+      { msg₀ := F.encode (d n) 0,
+        msg₁ := F.smul (d n, c, F.encode (d n) (F.generator (d n))), state := pk }
   guess n pk ct :=
     W n (d n, dropDelimited pk, undelimit ct, dropDelimited ct)
 
@@ -248,7 +240,7 @@ private theorem ddhRealGame_eq_elGamalGroupCPAGameOn_false
   simp only [ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment, elGamalGroupCPAGameOn,
     elGamalMsgCPAGameOn, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, Bool.false_eq_true, ↓reduceIte]
+    PMF.pure_bind, Bool.false_eq_true, ↓reduceIte]
   refine congrArg (PMF.bind _) (funext fun α => ?_)
   simp only [F.smul_encode, hvalid, ↓reduceIte, F.add_encode, add_zero,
     dropDelimited_encProd_encBits, undelimit_encProd_encBits, PMF.bind_const]
@@ -270,7 +262,7 @@ private theorem advantage_elGamalGroupCPAGameOn_true_ddhRandomGame_le
   simp only [elGamalGroupCPAGameOn, elGamalMsgCPAGameOn, ddhRandomGame,
     Game.withSetup_pure, eval_ddhRandomExperiment, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ↓reduceIte]
+    PMF.pure_bind, ↓reduceIte]
   peel_binds α
   simp only [F.smul_encode, hvalid, ↓reduceIte, F.add_encode,
     dropDelimited_encProd_encBits, undelimit_encProd_encBits]

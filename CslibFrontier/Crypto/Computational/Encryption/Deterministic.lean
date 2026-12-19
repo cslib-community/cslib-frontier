@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Encoding
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Deterministic public-key encryption is not semantically secure
@@ -187,7 +186,7 @@ variable {Msg : Type}
 under `pk`, and output `c != c₀`. -/
 def detAdversary (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)) (m₀ m₁ : ℕ → Msg) :
     AdversaryOf Msg where
-  choose n pk := pure ((m₀ n, m₁ n), pk)
+  choose n pk := pure { msg₀ := m₀ n, msg₁ := m₁ n, state := pk }
   guess n pk c := do
     let c₀ ← encrypt n pk (m₀ n)
     return c != c₀

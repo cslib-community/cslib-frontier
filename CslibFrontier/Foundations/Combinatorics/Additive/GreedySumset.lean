@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijtCapSetAndNaslundSawin
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.Field.ZMod
@@ -75,7 +76,8 @@ namespace Cslib.GreedySumset
 
 variable {p : ℕ} [Fact p.Prime] {ι : Type*} [Fintype ι]
 
-private theorem zero_count [DecidableEq ι] (v : ι → ZMod p) (hv : v ≠ 0) (k : ℕ) :
+/-- Exactly one in every `p ^ k` matrices kills a given nonzero vector. -/
+public theorem zero_count [DecidableEq ι] (v : ι → ZMod p) (hv : v ≠ 0) (k : ℕ) :
     #{M : Matrix (Fin k) ι (ZMod p) | M *ᵥ v = 0} * p ^ k =
       Fintype.card (Matrix (Fin k) ι (ZMod p)) := by
   have hr : #{M : Fin k → ι → ZMod p | ∀ i, M i ⬝ᵥ v = 0} = #{r | r ⬝ᵥ v = 0} ^ k := by
@@ -87,7 +89,9 @@ private theorem zero_count [DecidableEq ι] (v : ι → ZMod p) (hv : v ≠ 0) (
 
 variable {k : ℕ}
 
-private theorem avoid {α R : Type*} [Fintype α] [Fintype R] [Nonempty R]
+/-- If at most half of the choices are bad for each index, a single choice
+avoids the bad sets for at least half of the indices. -/
+public theorem avoid {α R : Type*} [Fintype α] [Fintype R] [Nonempty R]
     (bad : α → Finset R) (hbad : ∀ i, 2 * #(bad i) ≤ Fintype.card R) :
     ∃ (M : R) (S : Finset α), Fintype.card α ≤ 2 * #S ∧ ∀ i ∈ S, M ∉ bad i := by
   classical
@@ -149,10 +153,14 @@ private theorem hit_count (k : ℕ) (v w : ι → ZMod p) :
     exact zero_count _ (sub_ne_zero.mpr (by assumption)) _
 
 open scoped Classical in
-private theorem joint_count (k l : ℕ) (v w : (ι → ZMod p) × (κ → ZMod q)) (h : v ≠ w) :
-    #(hit k v.1 w.1 ×ˢ hit l v.2 w.2) * (p ^ k * q ^ l) ≤
-      Fintype.card (Maps p k ι × Maps q l κ) *
+/-- Bound simultaneous collisions of two independent linear maps. An equal coordinate
+costs its entire output space. At most one of the two coordinates can be equal. -/
+public theorem joint_count (k l : ℕ) (v w : (ι → ZMod p) × (κ → ZMod q)) (h : v ≠ w) :
+    #({M ∈ (univ : Finset (Matrix (Fin k) ι (ZMod p))) | M *ᵥ (v.1 - w.1) = 0} ×ˢ
+      {M ∈ (univ : Finset (Matrix (Fin l) κ (ZMod q))) | M *ᵥ (v.2 - w.2) = 0}) * (p ^ k * q ^ l) ≤
+      Fintype.card (Matrix (Fin k) ι (ZMod p) × Matrix (Fin l) κ (ZMod q)) *
         (1 + (if v.1 = w.1 then p ^ k else 0) + if v.2 = w.2 then q ^ l else 0) := by
+  change #(hit k v.1 w.1 ×ˢ hit l v.2 w.2) * (p ^ k * q ^ l) ≤ _
   rw [card_product, mul_mul_mul_comm, hit_count, hit_count, Fintype.card_prod,
     mul_mul_mul_comm]
   apply Nat.mul_le_mul_left
@@ -393,7 +401,8 @@ private theorem mixed_bound {J : Type*} [Fintype J] [Finite ι] [Finite κ]
 
 -- Tensor powers remove a polynomial loss. Taking t = (v+1)sd makes a
 -- strict gap grow at least as fast as (2^s)^d relative to v^t.
-private theorem remove_loss {u v C d : ℕ}
+/-- A polynomial factor in the length of a tensor power disappears in the base inequality. -/
+public theorem remove_loss {u v C d : ℕ}
     (h : ∀ t : ℕ, u ^ t ≤ (C * (t + 1)) ^ d * v ^ t) : u ≤ v := by
   by_cases hd : d = 0
   · simpa [hd] using h 1
@@ -1013,22 +1022,64 @@ private theorem power_bound [Finite ι] (x y z : Fin m → ι → ZMod p)
   · rintro ⟨rfl, rfl⟩
     exact funext fun a => congrFun (hd (u.val a.1)) a.2
 
+private theorem word_frequency {α : Type*} {t : ℕ} (x : Fin t → α) (a : α)
+    (σ : Equiv.Perm (Fin t)) [DecidableEq α] :
+    Fintype.card {i // (x ∘ σ) i = a} = Fintype.card {i // x i = a} :=
+  Fintype.card_congr (Equiv.subtypeEquiv (q := fun i => x i = a) σ fun _ => Iff.rfl)
+
+/-- A bounded histogram is a complete invariant for the action of coordinate permutations. -/
+public theorem word_profile (α : Type*) (t : ℕ) :
+    ∃ c : (Fin t → α) → α → Fin (t + 1), ∀ x y, c y = c x ↔
+      ∃ σ : Equiv.Perm (Fin t), x ∘ σ = y := by
+  classical
+  let count (x : Fin t → α) (a : α) : Fin (t + 1) :=
+    ⟨Fintype.card {i // x i = a}, Nat.lt_succ_of_le (by
+      simpa using Fintype.card_subtype_le (fun i => x i = a))⟩
+  refine ⟨count, fun x y => ⟨fun he => ?_, ?_⟩⟩
+  · let e (a : α) : {i // y i = a} ≃ {i // x i = a} :=
+      Fintype.equivOfCardEq (congrArg Fin.val (congrFun he a))
+    exact ⟨Equiv.ofFiberEquiv e, funext (Equiv.ofFiberEquiv_map e)⟩
+  · rintro ⟨σ, rfl⟩
+    exact funext fun a => Fin.ext (word_frequency x a σ)
+
+/-- Choose a whole permutation orbit by pigeonholing the letter counts. -/
+public theorem word_orbit {α : Type*} [Fintype α] {t : ℕ} (E : Finset (Fin t → α))
+    (hne : E.Nonempty) (hE : ∀ x ∈ E, ∀ σ : Equiv.Perm (Fin t), x ∘ σ ∈ E) :
+    ∃ J ⊆ E, J.Nonempty ∧ #E ≤ (t + 1) ^ Fintype.card α * #J ∧
+      (∀ x ∈ J, ∀ σ : Equiv.Perm (Fin t), x ∘ σ ∈ J) ∧
+      ∀ x ∈ J, ∀ y ∈ J, ∃ σ : Equiv.Perm (Fin t), x ∘ σ = y := by
+  classical
+  obtain ⟨count, eq⟩ := word_profile α t
+  let U b := E.filter fun x => count x = b
+  obtain ⟨b, hb, hmax⟩ := (E.image count).exists_max_image (fun b => #(U b)) (hne.image _)
+  refine ⟨U b, filter_subset _ _, ?_, ?_, ?_, ?_⟩
+  · obtain ⟨x, hx, rfl⟩ := mem_image.mp hb
+    exact ⟨x, mem_filter.mpr ⟨hx, rfl⟩⟩
+  · have h := E.card_le_mul_card_image (f := count) #(U b) hmax
+    rw [mul_comm] at h
+    simpa only [Fintype.card_fun, Fintype.card_fin] using
+      h.trans (Nat.mul_le_mul_right _ (E.image count).card_le_univ)
+  · intro x hx σ
+    obtain ⟨he, hb⟩ := mem_filter.mp hx
+    refine mem_filter.mpr ⟨hE _ he σ, Eq.trans ?_ hb⟩
+    exact (eq _ _).mpr ⟨σ, rfl⟩
+  · intro x hx y hy
+    exact (eq x y).mp ((mem_filter.mp hy).2.trans (mem_filter.mp hx).2.symm)
+
 private theorem hist_bound (m t : ℕ) :
     ∃ S : Finset (Fin t → Fin m), (∀ u ∈ S, ∀ v ∈ S, hist u = hist v) ∧
       m ^ t ≤ (t + 1) ^ m * #S := by
-  let f (u : Fin t → Fin m) (i : Fin m) : Fin (t + 1) :=
-    ⟨hist u i, Nat.lt_succ_of_le ((card_filter_le _ _).trans (by simp))⟩
-  let F (b) := (univ : Finset (Fin t → Fin m)).filter fun u => f u = b
-  obtain ⟨b, _, hb⟩ := exists_max_image univ (fun b => #(F b)) univ_nonempty
-  refine ⟨F b, ?_, ?_⟩
-  · intro u hu v hv
-    funext i
-    exact congrArg Fin.val (congrFun ((mem_filter.mp hu).2.trans (mem_filter.mp hv).2.symm) i)
-  have h := (univ : Finset (Fin t → Fin m)).card_le_mul_card_image
-    (f := f) #(F b) (fun c _ => hb c (mem_univ _))
-  rw [mul_comm] at h
-  simpa only [card_univ, Fintype.card_fun, Fintype.card_fin] using
-    h.trans (Nat.mul_le_mul_right _ (card_le_univ _))
+  rcases isEmpty_or_nonempty (Fin t → Fin m) with h | h
+  · have h₀ : Fintype.card (Fin t → Fin m) = 0 := Fintype.card_eq_zero
+    simp only [Fintype.card_fun, Fintype.card_fin] at h₀
+    exact ⟨∅, by simp, by simp [h₀]⟩
+  obtain ⟨S, _, _, hs, _, ht⟩ := word_orbit (univ : Finset (Fin t → Fin m))
+    univ_nonempty (fun _ _ _ => mem_univ _)
+  refine ⟨S, ?_, by simpa [Fintype.card_fun] using hs⟩
+  intro u hu v hv
+  obtain ⟨σ, rfl⟩ := ht u hu v hv
+  funext i
+  simpa only [hist, Fintype.card_subtype] using (word_frequency u i σ).symm
 
 omit [Fintype ι] in
 /-- In each zero-sum triple at least one occurrence has no solution using an earlier

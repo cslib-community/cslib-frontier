@@ -13,10 +13,11 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.PartitionedSecuri
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.Core
 
 import CslibFrontier.Computability.Interactive.Security.Repeat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
+import CslibFrontier.Crypto.Computational.RLWE.Automorphism.Native
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
-import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -164,35 +165,9 @@ end ReInsPIReFamily
 
 /-! ### Native Residue Arithmetic & Modular Fair-Coin Strict-PPT Query Sampler -/
 
-private def galoisResidues (d q k : ℕ) (s : List ℕ) : List ℕ :=
-  (List.range d).map fun i => ((List.range d).map fun j =>
-    if (j * k) % d = i then
-      if (j * k / d) % 2 = 0 then s.getD j 0 % q else (q - s.getD j 0 % q) % q
-    else 0).sum % q
-
-private theorem galoisResidues_polyResidues {d q k : ℕ} [NeZero q] (_hd : d ≠ 0) (hk : Odd k)
-    (p : Negacyclic (ZMod q) d) :
-    galoisResidues d q k (polyResidues p.coeffs) =
-      polyResidues (galoisAutomorph k hk p).coeffs := by
-  apply List.ext_getElem (by simp [galoisResidues, polyResidues]) fun i _ _ => ?_
-  simp only [galoisResidues, polyResidues, List.getElem_map, List.getElem_range, List.getElem_ofFn,
-    coeffs_galoisAutomorph_eq_sum]
-  have hsum (f : ℕ → ℕ) : ((List.range d).map f).sum = ∑ j : Fin d, f j.val := by
-    rw [← List.sum_ofFn]; congr 1; exact List.ext_getElem (by simp) fun _ _ _ => by simp
-  rw [← ZMod.val_natCast, hsum, Nat.cast_sum]; congr 1; refine Finset.sum_congr rfl fun j _ => ?_
-  have hget : (List.ofFn fun l : Fin d => (p.coeffs l).val).getD j.val 0 = (p.coeffs j).val := by
-    simp [List.getD_eq_getElem?_getD, j.isLt]
-  have hlt := ZMod.val_lt (p.coeffs j)
-  split_ifs with _ heven
-  · rw [hget, Nat.mod_eq_of_lt hlt, ZMod.natCast_zmod_val, (Nat.even_iff.mpr heven).neg_one_pow,
-      one_mul]
-  · rw [hget, Nat.mod_eq_of_lt hlt, ZMod.natCast_mod, Nat.cast_sub hlt.le, ZMod.natCast_self,
-      ZMod.natCast_zmod_val, zero_sub, (Nat.odd_iff.mpr (by omega)).neg_one_pow, neg_one_mul]
-  · simp
-
 private def buildKskResidues (d q b_dec ℓ k : ℕ) (s : List ℕ) (kskA e : List (List ℕ)) :
     List (List (List ℕ)) :=
-  let gs := galoisResidues d q k s
+  let gs := galoisAutomorphResidues d q k s
   (List.range ℓ).map fun j =>
     let aj := kskA.getD j []; let c := 2 ^ (j * b_dec) % q
     [aj, addResidues q (addResidues q (negacyclicMulResidues d q aj s)
@@ -211,7 +186,7 @@ private def buildQueriesWord (q Q : ℕ) (s : List ℕ) (aRows : List (List ℕ)
       eL.getD r 0 + msgCoeffs.getD r 0) % q
   encProd (encList (encList encNat)) (encList encNat) (aRows, bL)
 
-private theorem buildKskResidues_eq {d q b_dec ℓ k : ℕ} [NeZero q] (hd : d ≠ 0) (hk : Odd k)
+private theorem buildKskResidues_eq {d q b_dec ℓ k : ℕ} [NeZero q] (_hd : d ≠ 0) (hk : Odd k)
     (s : Negacyclic (ZMod q) d) (kskA e : Fin ℓ → Negacyclic (ZMod q) d) :
     buildKskResidues d q b_dec ℓ k (polyResidues s.coeffs)
         (List.ofFn fun j => polyResidues (kskA j).coeffs)
@@ -221,7 +196,7 @@ private theorem buildKskResidues_eq {d q b_dec ℓ k : ℕ} [NeZero q] (hd : d �
           ⟨kskA j, kskA j * s + (2 ^ (j.val * b_dec) : ZMod q) • galoisAutomorph k hk s + e j⟩
         List.ofFn fun c : Fin 2 =>
           polyResidues (if c.val = 0 then ct.mask.coeffs else ct.body.coeffs) := by
-  have hgs := galoisResidues_polyResidues hd hk s
+  have hgs := galoisAutomorphResidues_polyResidues k hk s
   apply List.ext_getElem (by simp [buildKskResidues]) fun j hj _ => ?_
   have hjℓ : j < ℓ := by simpa [buildKskResidues] using hj
   set jf : Fin ℓ := ⟨j, hjℓ⟩
@@ -284,15 +259,6 @@ private theorem buildQueriesWord_eq {d Q q : ℕ} [NeZero q]
     List.ext_getElem (by simp [polyResidues]) fun _ _ _ => by simp [polyResidues]
   rw [hzip, List.sum_ofFn, ZMod.natCast_mod, Nat.cast_sum, dotProduct]
   exact Finset.sum_congr rfl fun _ _ => by simp
-
-@[fun_prop]
-private theorem computableInPolyTime_galoisResidues {α : Type} {enc : α ↪ List Bool}
-    {d q k : α → ℕ} {s : α → List ℕ}
-    (hd : ComputableInPolyTime d enc encUnary) (hq : ComputableInPolyTime q enc encNat)
-    (hk : ComputableInPolyTime k enc encUnary) (hs : ComputableInPolyTime s enc (encList encNat)) :
-    ComputableInPolyTime (fun x => galoisResidues (d x) (q x) (k x) (s x))
-      enc (encList encNat) := by
-  realize_ppt [galoisResidues]
 
 @[fun_prop]
 private theorem computableInPolyTime_buildKskResidues {α : Type} {enc : α ↪ List Bool}
@@ -449,16 +415,6 @@ private theorem isPPTOn_reinspireServerQuerySamp (F : ReInsPIReFamily) (Q : ℕ)
     simp only [sampler, reinspireQuerySamp, ProbComp.eval_map, ProbComp.eval_bind,
       ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
 
-private theorem closeTo_sampleModNat_prec (q prec : ℕ) [NeZero q] :
-    CloseTo (PMF.uniformOfFintype (ZMod q))
-      ((ProbComp.eval (ProbComp.sampleModNat (q.size + prec) q)).map (Nat.cast : ℕ → ZMod q))
-      ((1 : ℝ≥0∞) / 2 ^ prec) := by
-  refine (closeTo_uniform_sampleModNat (q.size + prec) q).mono ?_
-  have hqle : (q : ℝ≥0∞) ≤ 2 ^ q.size := by exact_mod_cast (Nat.lt_size_self q).le
-  calc (q : ℝ≥0∞) / 2 ^ (q.size + prec) ≤ 2 ^ q.size / 2 ^ (q.size + prec) := by gcongr
-    _ = 1 * 2 ^ q.size / (2 ^ prec * 2 ^ q.size) := by rw [one_mul, pow_add, mul_comm]
-    _ = 1 / 2 ^ prec := ENNReal.mul_div_mul_right _ _ (by positivity) (by finiteness)
-
 private theorem closeTo_uniform_polyMod (d q prec : ℕ) [NeZero q] :
     CloseTo (PMF.uniformOfFintype (Negacyclic (ZMod q) d))
       ((PMF.pi fun _ : Fin d =>
@@ -469,7 +425,7 @@ private theorem closeTo_uniform_polyMod (d q prec : ℕ) [NeZero q] :
       PMF.uniformOfFintype (Negacyclic (ZMod q) d) :=
     PMF.uniformOfFintype_map_equiv (Negacyclic.coeffsEquiv (R := ZMod q) (n := d)).symm
   simpa only [PMF.iid_eq_pi, PMF.pi_uniformOfFintype, hu] using
-    ((closeTo_sampleModNat_prec q prec).iid d).map Negacyclic.ofCoeffs
+    ((closeTo_uniform_sampleModNat_residue q prec).iid d).map Negacyclic.ofCoeffs
 
 private noncomputable def sampleCbdZMod (q η : ℕ) : ProbComp (ZMod q) :=
   (Int.cast : ℤ → ZMod q) <$> ProbComp.sampleCenteredBinomial η
@@ -643,7 +599,7 @@ private theorem closeTo_sampleQueriesWord (F : ReInsPIReFamily) [∀ κ, NeZero 
       buildQueriesWord_eq s a e (msg κ)))
   rw [hL, hR]
   exact CloseTo.bind_left (by simpa only [PMF.iid_eq_pi, PMF.pi_uniformOfFintype] using
-    ((closeTo_sampleModNat_prec (F.q κ) κ).iid (F.d κ)).iid Q) _
+    ((closeTo_uniform_sampleModNat_residue (F.q κ) κ).iid (F.d κ)).iid Q) _
 
 private theorem closeTo_reinspireServerQuerySamp_clientView (F : ReInsPIReFamily)
     [∀ κ, NeZero (F.q κ)] (Q : ℕ) (msg : (κ : ℕ) → Fin Q → ZMod (F.q κ)) (κ : ℕ) :

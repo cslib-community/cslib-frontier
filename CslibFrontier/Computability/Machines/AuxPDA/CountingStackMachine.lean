@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.AuxPDA.Counting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import Cslib.Computability.Machines.Turing.MultiTape.ConfigBound
 import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Native
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PushdownPassCompiler
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -42,6 +42,8 @@ guarantee zero underflow) at the end of every pass.
 
 * `Turing.BitStackSym`: 3-symbol binary-frame stack alphabet (`Option Bool`: `none` = delimiter,
   `some b` = bit `b`).
+* `Turing.StepEnv`: local step environment (`readBit`, `topStack`, `choice`) passed to
+  `CountingStackMachine.next`.
 * `Turing.CountingStackMachine`: abstract stack-augmented counting query machine.
 * `Turing.CountingStackMachine.HaltsIn`, `Turing.CountingStackMachine.countAccept`,
   `Turing.CountingStackMachine.Reachable`: abstract all-branches halting, exact accepting branch
@@ -50,7 +52,8 @@ guarantee zero underflow) at the end of every pass.
 ## Main results
 
 * `Turing.CountingStackMachine.exists_countingAuxPDA_logSpace`: end-to-end compilation from
-  `ComputableInSpace` callbacks + `O(log n)` state length + `PolyBounded` abstract clock into a
+  `ComputableInSpaceWithOutput` callbacks + `O(log n)` state length + `PolyBounded` abstract clock
+  into a
   native `CountingAuxPDA` witnessing `CountsInTimeAndSpace` in `O(log n)` work space and `poly(n)`
   all-branches time.
 -/
@@ -125,18 +128,40 @@ theorem stackOpCode_injective : Function.Injective stackOpCode := by
 abbrev encTopStack : Option BitStackSym ↪ List Bool :=
   encSilentOption (encSilentOption encBool)
 
-/-- Canonical encoding of `(readBit, topStack, choice)` passed to `CountingStackMachine.next`:
+/-- Local step environment passed to `CountingStackMachine.next`: queried input bit, top stack
+symbol, and binary nondeterministic choice bit. -/
+@[ext] structure StepEnv where
+  /-- Queried input bit, or `none` past the end of input. -/
+  readBit : Option Bool
+  /-- Top stack symbol, or `none` when the stack is empty. -/
+  topStack : Option BitStackSym
+  /-- Binary nondeterministic choice bit. -/
+  choice : Bool
+
+-- Concrete clients reduce `StepEnv` equality in checked executable examples.
+@[expose] section
+deriving instance DecidableEq for StepEnv
+end
+
+instance : Finite StepEnv :=
+  Finite.of_injective (fun e : StepEnv => (e.readBit, e.topStack, e.choice))
+    fun ⟨_, _, _⟩ ⟨_, _, _⟩ h => by cases h; rfl
+
+/-- Canonical encoding of `StepEnv` passed to `CountingStackMachine.next`:
 delimited `readBit` (`encSilentOption encBool`), followed by delimited `topStack` (`encTopStack`),
 followed by the 1-bit `choice` (`encBool`). -/
-abbrev encStepEnv : Option Bool × Option BitStackSym × Bool ↪ List Bool :=
-  encProd (encSilentOption encBool) (encProd encTopStack encBool)
+enc_structure encStepEnv : StepEnv where
+  readBit : (encSilentOption encBool),
+  topStack : encTopStack,
+  choice : encBool
 
 /-! ### Abstract stack-augmented counting query machine -/
 
 /-- Abstract stack-augmented counting query machine over `BitStackSym`.
-At each live step, the machine inspects `s`, `input[query s]?`, `stk.head?`, and (when
-`branches s = true`) a binary choice `b : Bool`, transitions to `s' := next (s, read, top, b)`,
-and applies `applySafeStackOp (stackOp s')` to the pushdown stack. -/
+At each live step, the machine inspects `s` together with the step environment
+`⟨input[query s]?, stk.head?, b⟩ : StepEnv` (where `b` is a binary choice when `branches s = true`
+and `false` otherwise), transitions to `s' := next (s, env)`, and applies
+`applySafeStackOp (stackOp s')` to the pushdown stack. -/
 structure CountingStackMachine (σ : Type*) where
   /-- Initial state (may be overridden per input via `start`). -/
   init : σ
@@ -150,8 +175,8 @@ structure CountingStackMachine (σ : Type*) where
   branches : σ → Bool
   /-- Stack operation applied upon entering state `s'`. -/
   stackOp : σ → AuxPDA.StackOp BitStackSym
-  /-- Next abstract state given `(s, readBit, topStack, choice)`. -/
-  next : σ × Option Bool × Option BitStackSym × Bool → σ
+  /-- Next abstract state given the current state and step environment. -/
+  next : σ × StepEnv → σ
 
 namespace CountingStackMachine
 
@@ -159,7 +184,7 @@ variable {σ : Type*} (M : CountingStackMachine σ) (input : List Bool)
 
 /-- One step from `(s, stk)` with choice `b` (for live states). -/
 @[expose] def stepState (s : σ) (stk : List BitStackSym) (b : Bool) : σ :=
-  M.next (s, input[M.query s]?, stk.head?, b)
+  M.next (s, ⟨input[M.query s]?, stk.head?, b⟩)
 
 /-- Inductive all-branches halting predicate within `t` abstract steps. -/
 inductive HaltsIn : ℕ → σ → List BitStackSym → Prop
@@ -1319,7 +1344,7 @@ private def toQueryMachine {σ : Type*} (M : CountingStackMachine σ)
     (top : Option BitStackSym) (b : Bool) : QueryMachine σ where
   init := M.init
   query := M.query
-  next p := M.next (p.1, p.2, top, b)
+  next p := M.next (p.1, ⟨p.2, top, b⟩)
   emit _ := []
   halted := M.halted
   finish s := [M.accept s]
@@ -1339,15 +1364,15 @@ private theorem reachable_step_of_live {σ : Type*} {M : CountingStackMachine σ
 public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type}
     {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : CountingStackMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
-    (hbranches : ComputableInSpace M.branches encS encBool fun s => (encS s).length)
-    (hstackOp : ComputableInSpace M.stackOp encS encStackOp fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next (encProd encS encStepEnv) encS
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
+    (hbranches : ComputableInSpaceWithOutput M.branches encS encBool fun s => (encS s).length)
+    (hstackOp : ComputableInSpaceWithOutput M.stackOp encS encStackOp fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next (encProd encS encStepEnv) encS
       fun p => (encProd encS encStepEnv p).length)
     (start : α → σ)
-    (hstart : ComputableInSpace start enc encS fun a => Nat.log2 (enc a).length + 1)
+    (hstart : ComputableInSpaceWithOutput start enc encS fun a => Nat.log2 (enc a).length + 1)
     (hsize : ∃ c, ∀ a s stk, M.Reachable (enc a) (start a) s stk →
       (encS s).length ≤ c * (Nat.log2 (enc a).length + 1))
     (time : α → ℕ)
@@ -1365,7 +1390,7 @@ public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type
   let spec : QueryMachine.PassMachineSpec (Option BitStackSym × Bool) enc encS start S := {
     qm₀ := toQueryMachine M none false
     qm := fun p => toQueryMachine M p.1 p.2
-    nextState := fun a s p => M.next (s, (enc a)[M.query s]?, p.1, p.2)
+    nextState := fun a s p => M.next (s, ⟨(enc a)[M.query s]?, p.1, p.2⟩)
     flagWord := fun s => StackNative.stackFlagWord (M.halted s) (M.branches s) (M.stackOp s)
     acc := M.accept
     flagBound := 3
@@ -1380,9 +1405,9 @@ public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type
     hpassEnd := fun p =>
       QueryMachine.Simulation.passEnd_inSpace (M' := toQueryMachine M p.1 p.2)
         (by space [toQueryMachine]) hhalted
-    hflag := ComputableInSpace.budget_finite (encC := encBits)
+    hflag := ComputableInSpaceWithOutput.budget_finite (encC := encBits)
       (fun ⟨h, b, op⟩ => StackNative.stackFlagWord h b op)
-      (show ComputableInSpace
+      (show ComputableInSpaceWithOutput
         (fun p : PassState σ => (M.halted p.state, M.branches p.state, M.stackOp p.state))
         (encPass encS) (encProd encBool (encProd encBool encStackOp))
         fun p => (encPass encS p).length by space)

@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
@@ -27,9 +26,11 @@ Provides concrete `Game.IndistinguishableWithin` and `Game.SuccWithin` bounds, f
 counterexamples on top of `CslibFrontier.Crypto.Primitives.ChameleonHash`.
 
 Every word-level key and randomness game here samples ideally via exact mathematical
-`PMF.uniformOfFintype` / `dlValidKeyDist` rather than bounded fair-coin `ProbComp` samplers.
-Bounded fair-coin key/randomness generation and the downstream chameleon-signature consumer remain
-open in #10770. Among the two collision games, `dlChameleonValidCollisionGameIdeal` draws
+`PMF.uniformOfFintype` / `dlValidKeyDist` rather than bounded fair-coin `ProbComp` samplers; the
+fair-coin key/randomness bridge lives in `CslibFrontier.Crypto.Primitives.ChameleonHash.ProbComp`
+and the downstream chameleon-signature consumer lives in
+`CslibFrontier.Crypto.Primitives.ChameleonSignature`. Among the two collision games,
+`dlChameleonValidCollisionGameIdeal` draws
 strictly nonzero trapdoor keys from `dlValidKeyDist` (matching `dlWordTrapdoorRealGameIdeal` so
 every key satisfies `ValidKey`), whereas `dlChameleonCollisionGameIdeal` draws arbitrary exponents
 `α : ZMod (F.order d)` (including `α = 0`, where `pk = 0` fails `ValidKey` and
@@ -59,10 +60,8 @@ advantage `1`) as an intermediate `loss = 1` step.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlExtractCollisionWord`,
   `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonToDLAdversary`: computable word-level extraction
   and reduction from `dlChameleonHash` collision finding to `discreteLogGame`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.WithinChameleonCollisionControl`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonToDLSteps`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonToDLControlProfile`: finite-control concrete
-  resource predicate and mapped reduction profile.
+* `Cslib.Crypto.PrimeOrderGroupFamily.WithinChameleonCollisionControl`: finite-control concrete
+  resource predicate for word-level chameleon-hash collision finders.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlWordTrapdoorCollider`,
   `Cslib.Crypto.PrimeOrderGroupFamily.dlInvalidKeyDistinguisher`: computable collision and
   invalid-key counterexamples.
@@ -78,11 +77,8 @@ advantage `1`) as an intermediate `loss = 1` step.
   `Cslib.Crypto.PrimeOrderGroupFamily.exists_withinControlProfile_dlChameleonToDLAdversary`:
   uniform strict-PPT and finite-control overhead preservation for `dlChameleonToDLAdversary`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonCollisionGame_ideal_controlWithin`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonValidCollisionGame_ideal_controlWithin`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonCollisionGame_ideal_negligible_of_discreteLog`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonValidCollisionResistant_ideal_of_discreteLog`:
-  concrete finite-control collision-to-DLOG transfers (`loss = 1` and `loss = 2`) and ideal-sampling
-  asymptotic steps from `DiscreteLog`.
+  `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonValidCollisionGame_ideal_controlWithin`:
+  concrete finite-control collision-to-DLOG transfers (`loss = 1` and `loss = 2`).
 * `Cslib.Crypto.ChameleonHash.succProbability_collisionGame_trapdoorCollider_eq_one`,
   `PrimeOrderGroupFamily.succProbability_dlWordKeyCollisionGame_trapdoorCollider_eq_one`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_dlWordTrapdoorCollider`,
@@ -297,7 +293,7 @@ theorem dlWordTrapdoorRealGame_ideal_eq (setup : ℕ → PMF F.Desc)
 /-- **Concrete zero-error ideal-sampling word-level trapdoor indistinguishability**: across any
 group setup `setup` under exact `PMF.uniformOfFintype` / `dlValidKeyDist` sampling,
 `dlWordTrapdoorRealGameIdeal` and `dlWordTrapdoorIdealGameIdeal` have distinguishing advantage
-`0` for any `Resource` and `Within` (fair-coin sampling remains open in #10770). -/
+`0` for any `Resource` and `Within` (see `ChameleonHash.ProbComp` for the fair-coin counterpart). -/
 theorem dlWordTrapdoorIndistinguishableWithin_zero_ideal (setup : ℕ → PMF F.Desc)
     {Resource : Type*}
     (Within : ℕ → Resource →
@@ -411,8 +407,8 @@ fails `ValidKey`; used as the `loss = 1` intermediate game toward
   F.dlWordKeyCollisionGame d (α • F.generator d) adversary n
 
 /-- Ideal-sampling setup-parameterized word-level collision game for `dlChameleonHash` drawing valid
-nonzero trapdoor keys `(pk, _) ← F.dlValidKeyDist d` (matching `dlWordTrapdoorRealGameIdeal`;
-fair-coin key generation remains open in #10770). -/
+nonzero trapdoor keys `(pk, _) ← F.dlValidKeyDist d` (matching `dlWordTrapdoorRealGameIdeal`; see
+`dlChameleonValidCollisionGameProb` in `ChameleonHash.ProbComp` for fair-coin key generation). -/
 @[expose] noncomputable def dlChameleonValidCollisionGameIdeal (setup : ℕ → PMF F.Desc)
     (adversary : ℕ → List Bool → ProbComp WordDLCollision) (n : ℕ) : Game := do
   let d ← setup n
@@ -505,33 +501,6 @@ private example :
   exact exists_withinControlProfile_of_isPPTOn hppt
 
 open Probability.ControlTime in
-/-- Step schedule achieved by `dlChameleonToDLAdversary` with reduction constants `(c, d)` and
-target collision adversary profile `t`. -/
-@[expose] def dlChameleonToDLSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime (fun m => 3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4) (gluePoly c d)
-
-open Probability.ControlTime in
-/-- Finite-control profile mapped by `dlChameleonToDLAdversary` with reduction overheads
-`(kGlue, sGlue, c, d)`. -/
-@[expose] def dlChameleonToDLControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := dlChameleonToDLSteps c d B.profile
-
-open Probability.ControlTime in
-/-- Polynomial closure of `dlChameleonToDLSteps`. -/
-theorem polynomiallyBounded_dlChameleonToDLSteps {c d : ℕ} {t : ℕ → ℕ}
-    (ht : PolynomiallyBounded t) :
-    PolynomiallyBounded (dlChameleonToDLSteps c d t) := by
-  have hg := polynomiallyBounded_gluePoly c d
-  have hs1 : PolynomiallyBounded
-      (fun m => 3 * gluePoly c d m + stepEnvelope t (gluePoly c d m) + 4) :=
-    (((PolynomiallyBounded.const 3).mul hg).add
-      ((polynomiallyBounded_stepEnvelope ht).comp hg)).add (.const 4)
-  exact polynomiallyBounded_seqTime hs1 hg
-
-open Probability.ControlTime in
 /-- Explicit finite-control bound for `F.dlChameleonToDLAdversary`: fixed reduction overheads
 `(kGlue, sGlue, c, d)` independent of the adversary and `n` lift any
 `WithinChameleonCollisionControl` adversary to `WithinDiscreteLogControl`. -/
@@ -540,7 +509,7 @@ theorem exists_withinControlProfile_dlChameleonToDLAdversary :
       ∀ (n : ℕ) (B : ControlProfile)
         (adv : ℕ → List Bool → ProbComp WordDLCollision),
         F.WithinChameleonCollisionControl n B adv →
-        F.WithinDiscreteLogControl n (dlChameleonToDLControlProfile kGlue sGlue c d B)
+        F.WithinDiscreteLogControl n (keepPrepPostControlProfile kGlue sGlue c d B)
           (F.dlChameleonToDLAdversary adv) := by
   have hprep : ComputableInPolyTime
       (fun p : ℕ × F.Desc × List Bool => (p.1, encProd F.encDesc encBits p.2))
@@ -550,41 +519,12 @@ theorem exists_withinControlProfile_dlChameleonToDLAdversary :
       (fun ((_, d, encPk), out) => F.dlExtractCollisionWord d encPk out)
       (encProd F.encDiscreteLogInput encWordDLCollision) encBits := by
     fun_prop
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, hp⟩ := exists_prepare_controlTime hprep
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, hk⟩ :=
-    exists_keep_controlTime (ComputableInPolyTime.of_eq (f := id)
-      (encIn := F.encDiscreteLogInput) fun _ => rfl)
-  obtain ⟨t₃, s₃, c₃, d₃, hc₃, hd₃, hpure⟩ := exists_pure_controlTime hextract
-  let c := c₁ + c₂ + c₃
-  let d := d₁ + d₂ + d₃
-  refine ⟨t₃ + t₂ + t₁ + 4, s₁ + s₂ + s₃ + compOverheadStates + compOverheadStates,
-    c, d, by omega, by omega, fun n B adv hA => ?_⟩
-  have hfirst : ComputesInControlTimeOn F.encDiscreteLogInput
-      (encProd F.encDiscreteLogInput encWordDLCollision) (t₂ + (B.tapes + t₁ + 2))
-      (s₂ + (s₁ + B.states + compOverheadStates))
-      (fun x => 3 * gluePoly c d (F.encDiscreteLogInput x).length +
-        stepEnvelope B.profile (gluePoly c d (F.encDiscreteLogInput x).length) + 4)
-      (fun x => (fun out => (x, out)) <$> adv x.1 (encProd F.encDesc encBits x.2)) := by
-    refine (hk (hp hA)).mono le_rfl le_rfl fun x => ?_
-    have h₁ := gluePoly_mono (show c₁ ≤ c by omega) (show d₁ ≤ d by omega)
-      (le_refl (F.encDiscreteLogInput x).length)
-    have h₂ := gluePoly_mono (show c₂ ≤ c by omega) (show d₂ ≤ d by omega)
-      (le_refl (F.encDiscreteLogInput x).length)
-    have hs := stepEnvelope_mono B.profile h₁
-    omega
-  have hsecond : ComputesInControlTimeOn (encProd F.encDiscreteLogInput encWordDLCollision) encBits
-      t₃ s₃ (fun p => gluePoly c d (encProd F.encDiscreteLogInput encWordDLCollision p).length)
-      (fun ((_, d, encPk), out) => pure (F.dlExtractCollisionWord d encPk out)) :=
-    hpure.mono le_rfl le_rfl fun p =>
-      gluePoly_mono (show c₃ ≤ c by omega) (show d₃ ≤ d by omega) le_rfl
-  have hcomb := hfirst.bind_seqTime
-    (t₁ := fun m => 3 * gluePoly c d m + stepEnvelope B.profile (gluePoly c d m) + 4)
-    (gluePoly_mono_right c d) hsecond
-  refine (hcomb.mono ?_ ?_ fun _ => le_rfl).congr fun x => ?_
-  · dsimp only [dlChameleonToDLControlProfile]; omega
-  · dsimp only [dlChameleonToDLControlProfile]; omega
-  simp only [dlChameleonToDLAdversary, ProbComp.eval_bind,
-    ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ :=
+    exists_withinControlProfile_keepPrepPost
+      (ComputableInPolyTime.id' (encIn := F.encDiscreteLogInput)) hprep hextract
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B adv hA => ?_⟩
+  refine (hpp n B (fun p => adv p.1 p.2) hA).congr fun x => ?_
+  simp only [dlChameleonToDLAdversary, ProbComp.eval_bind, ProbComp.eval_pure]
 
 open Probability.ControlTime in
 /-- **Concrete finite-control `SuccWithin` transfer (`loss = 1`)** for the uniform-exponent
@@ -596,32 +536,12 @@ theorem dlChameleonCollisionGame_ideal_controlWithin {setup : ℕ → PMF F.Desc
     (hdlog : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
       Game.SuccWithin (F.dlChameleonCollisionGameIdeal setup) F.WithinChameleonCollisionControl
-        fun n B => ε n (dlChameleonToDLControlProfile kGlue sGlue c dGlue B) := by
+        fun n B => ε n (keepPrepPostControlProfile kGlue sGlue c dGlue B) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ :=
     F.exists_withinControlProfile_dlChameleonToDLAdversary
   refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun n B adv hA => ?_⟩
   exact (F.succProbability_dlChameleonCollisionGame_ideal_le_discreteLogGame setup adv n).trans
     (hdlog n _ (F.dlChameleonToDLAdversary adv) (hmap n B adv hA))
-
-/-- Intermediate ideal-sampling step (not the cited Krawczyk–Rabin collision-resistance endpoint):
-`dlChameleonCollisionGameIdeal` samples uniform exponents `α ← PMF.uniformOfFintype (ZMod
-(F.order d))` via exact `PMF` (including degenerate `α = 0`, where `pk = 0` fails `ValidKey` and
-`advantage_trapdoor_dlInvalidKeyDistinguisher_eq_one` breaks trapdoor indistinguishability with
-advantage `1`). Under `DiscreteLog`, every uniform strict PPT adversary succeeds only negligibly.
-See `dlChameleonValidCollisionResistant_ideal_of_discreteLog` for the valid-key game matching
-`dlWordTrapdoorRealGameIdeal`; fair-coin key generation remains open (#10770). -/
-theorem dlChameleonCollisionGame_ideal_negligible_of_discreteLog {setup : ℕ → PMF F.Desc}
-    (hdlog : F.DiscreteLog setup) :
-    ∀ adversary : ℕ → List Bool → ProbComp WordDLCollision,
-      IsPPTOn (encProd encUnary encBits) encWordDLCollision
-        (fun input => adversary input.1 input.2) →
-      Negligible fun n =>
-        Game.succProbability (F.dlChameleonCollisionGameIdeal setup adversary n) :=
-  fun adv hA =>
-    negligible_of_eventually_le (hdlog (F.dlChameleonToDLAdversary adv)
-      (F.isPPTOn_dlChameleonToDLAdversary hA))
-      (Filter.Eventually.of_forall
-        (F.succProbability_dlChameleonCollisionGame_ideal_le_discreteLogGame setup adv))
 
 /-- Fixed-group comparison between nonzero `dlValidKeyDist` and uniform `ZMod (F.order d)`: for
 every group `d`, conditioning away `sk = 0` incurs at most factor `2` (since `F.order d ≥ 2`). -/
@@ -708,7 +628,7 @@ theorem dlChameleonValidCollisionGame_ideal_controlWithin {setup : ℕ → PMF F
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
       Game.SuccWithin (F.dlChameleonValidCollisionGameIdeal setup)
         F.WithinChameleonCollisionControl
-        fun n B => 2 * ε n (dlChameleonToDLControlProfile kGlue sGlue c dGlue B) := by
+        fun n B => 2 * ε n (keepPrepPostControlProfile kGlue sGlue c dGlue B) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ :=
     F.exists_withinControlProfile_dlChameleonToDLAdversary
   refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun n B adv hA => ?_⟩
@@ -717,24 +637,6 @@ theorem dlChameleonValidCollisionGame_ideal_controlWithin {setup : ℕ → PMF F
       setup adv n) ?_
   exact mul_le_mul_of_nonneg_left (hdlog n _ (F.dlChameleonToDLAdversary adv) (hmap n B adv hA))
     (by simp)
-
-/-- Ideal-sampling step toward Krawczyk–Rabin valid-key collision resistance (not the cited
-endpoint with fair-coin key generation): `dlChameleonValidCollisionGameIdeal` samples strictly
-nonzero trapdoor keys from `F.dlValidKeyDist` via exact mathematical `PMF.uniformOfFintype`
-(matching `dlWordTrapdoorRealGameIdeal`, so every sampled key satisfies `ValidKey`) rather than
-bounded fair-coin `ProbComp` samplers. Fair-coin key generation and the downstream chameleon-
-signature consumer remain open (#10770). -/
-theorem dlChameleonValidCollisionResistant_ideal_of_discreteLog {setup : ℕ → PMF F.Desc}
-    (hdlog : F.DiscreteLog setup) :
-    ∀ adversary : ℕ → List Bool → ProbComp WordDLCollision,
-      IsPPTOn (encProd encUnary encBits) encWordDLCollision
-        (fun input => adversary input.1 input.2) →
-      Negligible fun n =>
-        Game.succProbability (F.dlChameleonValidCollisionGameIdeal setup adversary n) :=
-  fun adv hA => by
-    have hd := hdlog (F.dlChameleonToDLAdversary adv) (F.isPPTOn_dlChameleonToDLAdversary hA)
-    negligible using
-      F.succProbability_dlChameleonValidCollisionGame_ideal_le_two_mul_discreteLogGame setup adv
 
 /-! ### Trapdoor collision break and `ValidKey` boundary separations -/
 

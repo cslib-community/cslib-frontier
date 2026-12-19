@@ -46,9 +46,9 @@ shortening rules over exceptions.
 
 Full text: [policy/statements.md](policy/statements.md). Cited results require exact source
 version/locator and Lean mapping (quantifiers, hypotheses, models, encodings, resources); verify
-locators/quotes at the source. Label original math original. Search existing notions before
-defining public ones; explain parallels. Test subtle boundaries and supply holding/failing instances
-on request.
+locators/quotes at the source. Label original math original. Search existing notions
+([spines](manual/canonical-spines.md)) before defining public ones; explain parallels. Test subtle
+boundaries and supply holding/failing instances on request.
 
 ### Faithful headlines
 
@@ -151,7 +151,8 @@ Watch queued batches and requeue ejected PRs.
 
 Verdicts open with `**APPROVE** at <sha> by <id>` or `**REQUEST_CHANGES** at <sha> by <id>`. First
 post `CLAIM review head=<sha> by=<id> until=<time>` (≤45m, renewable once, end with verdict or
-`CLAIM-RELEASED`), yielding to earlier claims. Holds: `HOLD owner=<id> until=<time> reason=<text>`.
+`CLAIM-RELEASED`), yielding to earlier claims. Holds: `HOLD owner=<id> until=<time> reason=<text>`
+(for CI waits use `owner=ci-wait:<id>`, ≤25m, releasable by any writer once checked).
 Write-access accounts only. Never queue during holds, active claims, failed checks, or uncleared
 `**REQUEST_CHANGES**` (`Supersedes: <id> — <reason>` to override). Coordinators sweep expired
 holds and 12h unreviewed heads.
@@ -161,14 +162,16 @@ holds and 12h unreviewed heads.
 Merge `main` into a PR only for conflicts, main-needed CI fixes, or landed lower stacked PRs.
 Dequeue before pushing. Approval carries if `python3 scripts/check_restack.py <approved> <new>`
 passes from `origin/main` and CI passes (re-run by queueing non-author).
-`scripts/restack_mechanical.py` handles aggregate/`references.bib`/`manual/sources.md` conflicts;
-never trust `merge=union` on aggregates (`lake exe mk_all`).
+`scripts/restack_mechanical.py` handles aggregate, `references.bib`, `manual/sources.md`,
+`assumptions.md` and `reduction_witnesses_baseline.json` conflicts; never trust `merge=union` on
+aggregates (`lake exe mk_all`).
 
 ## Proof hygiene
 
 Deviate only when a rule worsens the case (explain in PR and propose amending it):
 
-- No `sorry`, custom `axiom`, or `native_decide`.
+- No `sorry`, custom `axiom`, or `native_decide`; no `opaque` in `CslibFrontier/`.
+- New `.lean` files ≤2000 lines; no new `Foundations/` → downstream imports.
 - `set_option maxHeartbeats` / `maxRecDepth` need a comment; >200000 / 512 or 0 also need
   `scripts/heartbeat_allowlist.txt` / `scripts/rec_depth_allowlist.txt` (`check_hygiene.py`).
 - No `[simp]` on machine step functions or transition tables.
@@ -188,7 +191,8 @@ Deviate only when a rule worsens the case (explain in PR and propose amending it
 Full text: [policy/workflow.md](policy/workflow.md). State role (**coordinator** or default
 **worker**). Role switches never allow self-approval. Give parallel agents distinct scope,
 branches, and build outputs; delegators finish delegated work. Prioritize fixes/reviews/landing
-when review bottlenecks ([tending](policy/workflow.md#tending)). Fleets ≥10 PRs/week aim ≥1 in 5
+when review bottlenecks ([tending](policy/workflow.md#tending),
+[backpressure](policy/workflow.md#global-backpressure)). Fleets ≥10 PRs/week aim ≥1 in 5
 improvement PRs ([improvement share](policy/workflow.md#improvement-share)). Use issues to
 coordinate larger work. If a fix is as easy as filing an issue, open only the repair PR.
 
@@ -201,8 +205,9 @@ objective visible when narrowing: **completed**, **milestone completed** (link r
 
 ### Durable records
 
-Use existing issues for scope and remaining work. Record the change, validation, and review in
-the PR. Link evidence, record revisions once, and use durable links in handoffs.
+Use existing issues for scope, closure criteria, and remaining work (one issue per scope); record
+the change, validation, and review in the PR. At landing, close completed issues with the merged
+PR and link any remaining objective. Link evidence, record revisions once, and use durable handoffs.
 
 ### Workers
 
@@ -220,7 +225,9 @@ the PR. Link evidence, record revisions once, and use durable links in handoffs.
 
 Review PRs first: clear verdicts/next steps, resolve ownership/conflicts, advance stale tasks, and
 merge only via queue with validation and independent review of the current head. Follow worker
-rules and get non-author review for own code.
+rules and get non-author review for own code. Follow
+[landmark-first priority](policy/workflow.md#landmark-first-work-selection) and the
+[refactor ROI bar](policy/workflow.md#refactor-roi-bar).
 
 ## Working on changes
 

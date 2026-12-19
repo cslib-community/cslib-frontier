@@ -727,7 +727,7 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
       rw [Compiler.read_network] at hi hj
       simpa [v_in, Compiler.site_of_reach hi, Compiler.site_of_reach hj] using h
     obtain ⟨col₀, hbal₀, hcut₀⟩ :=
-      hcut3 G Compiler.loopless (Compiler.connected c) (Compiler.maxDegreeLE le_rfl hfan) A_in
+      hcut3 G (Compiler.connected c) (Compiler.maxDegreeLE le_rfl hfan) A_in
     let p₀ (i : Fin n) : Fin 3 := col₀ (v_in i)
     have hcompat₀ : ∀ i v, Compiler.site c i = some v → p₀ i = col₀ v :=
       fun i v hs => by simp [p₀, v_in, hs]
@@ -760,7 +760,9 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
         _ = δ * (n : ℝ) := by dsimp only [ξ, L_coef]; field_simp; ring
     set α : ℝ := 2 / 3 * threeWayCapCoefficient * (L_coef - 1 - ε)
     have hB_real : (B : ℝ) ≤ (α + 7 * δ) * (n : ℝ) + (4 * (C₀ : ℝ) + 1) := by
-      have hcyc : (G.cycleRank : ℝ) ≤ (L_coef - 1 - ε) * (n : ℝ) + (3 * δ * (n : ℝ) + 1) := by
+      have hcyc :
+          (G.cycleRank : ℝ) ≤ (L_coef - 1 - ε) * (n : ℝ) +
+            (3 * δ * (n : ℝ) + 1) := by
         dsimp only [G, m]
         cast_linarith [Compiler.cycleRank_add_ncard_read_le I Acc hfan (Compiler.connected c),
           hs_le, hm_low]

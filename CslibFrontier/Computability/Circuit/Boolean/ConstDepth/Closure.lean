@@ -180,10 +180,11 @@ theorem NC.of_prefix {i : ℕ} {L M : Language Bool} (hM : M ∈ NC i) (p : ℕ 
     (hp : PolynomiallyBounded fun n => (p n).length)
     (h : ∀ x, x ∈ L ↔ p x.length ++ x ∈ M) :
     L ∈ NC i := by
-  obtain ⟨c, s, hs, hC⟩ := hM
+  obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hM
   have hlen_poly : PolynomiallyBounded fun n => (p n).length + n := by fun_prop
   obtain ⟨e, he⟩ := hlen_poly.exists_clog_le_mul_log
-  refine ⟨c * (e + 1) ^ i + 1, fun n => s ((p n).length + n) + 2, by fun_prop, fun n => ?_⟩
+  refine PolylogDepth.mem_iff.2
+    ⟨c * (e + 1) ^ i + 1, fun n => s ((p n).length + n) + 2, by fun_prop, fun n => ?_⟩
   let a : Fin (p n).length → Bool := fun j => (p n)[j]
   obtain ⟨C, hCc, hCd, hCs⟩ := hC ((p n).length + n)
   let D : Circuit signature n 1 := C.comp (substituteCircuit (prependInputs a))
@@ -247,7 +248,8 @@ theorem PPoly_subset_of_P_subset_of_advice {𝒞 : Set (Language Bool)}
   let M : Language Bool := {z | g z = true}
   have hM : M ∈ 𝒞 := hP ⟨g, hg, fun _ => Iff.rfl⟩
   refine hadv hM α hα fun x => ?_
-  rw [hLA x, hAf (α x.length, x)]
+  have hLAx : x ∈ L ↔ (α x.length, x) ∈ A := hLA x
+  rw [hLAx, hAf (α x.length, x)]
   change f (α x.length, x) = true ↔
     f (undelimit (delimit (α x.length) ++ x), dropDelimited (delimit (α x.length) ++ x)) = true
   rw [undelimit_delimit_append, dropDelimited_delimit_append]

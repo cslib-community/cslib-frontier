@@ -25,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k : ℕ} {Q : Type}
 
@@ -50,8 +50,8 @@ abbrev RawResult (k : ℕ) (Q : Type) :=
 /-- Interpret explicit returned data at a positive block width. -/
 @[expose] def RawResult.toView (width : ℕ) : RawResult k Q → View k Q width :=
   fun (control, residues, track, cells) =>
-    (⟨control, fun h => (residues h : ZMod width), track⟩,
-      fun h d r => cellOfCode ((cells h).getD (d * width + r.val) 0))
+    ⟨⟨control, fun h => (residues h : ZMod width), track⟩,
+      fun h d r => cellOfCode ((cells h).getD (d * width + r.val) 0)⟩
 
 @[simp] theorem workResidue_cast (width position : ℕ) [NeZero width] :
     (workResidue width position : ZMod width) = (position : ZMod width) := by
@@ -69,7 +69,7 @@ boundaries and every explicitly stored work-window cell. -/
 theorem toView_rawResult (s : Config k Q) (width : ℕ) [NeZero width]
     (hwidth : s.width = width) :
     (rawResult s).toView width = result width s := by
-  refine Prod.ext (BlockControl.ext rfl (funext fun h => ?_) rfl) rfl
+  refine View.ext (BlockControl.ext rfl (funext fun h => ?_) rfl) rfl
   cases h <;> simp [RawResult.toView, rawResult, result, hwidth]
 
 /-- The guarded work residue never exceeds the runtime block width. -/
@@ -96,10 +96,10 @@ variable [Finite Q]
     (encProd (encFinite OutputSummary) (encPi (encList encNat))))
 
 /-- Uniform native extraction of the state-returning local replay result. -/
-theorem rawResult_inSpace : ComputableInSpace (rawResult (k := k) (Q := Q)) encConfig
+theorem rawResult_inSpace : ComputableInSpaceWithOutput (rawResult (k := k) (Q := Q)) encConfig
     encRawResult (fun s => (encConfig s).length) := by
   classical
-  have hres (h : Option (Fin k)) : ComputableInSpace
+  have hres (h : Option (Fin k)) : ComputableInSpaceWithOutput
       (fun s : Config k Q => (rawResult s).2.1 h) encConfig encNat
       (fun s => (encConfig s).length) := by
     cases h with

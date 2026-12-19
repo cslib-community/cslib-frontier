@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.NormNum
@@ -31,8 +30,8 @@ approximation from `Approximation.lean` with:
 
 1. **Elementary asymptotic helpers** (`eventually_mul_rpow_le`, `eventually_rpow_exp_neg_le`) and
    asymptotic parameter instantiation (`exists_paramsLayerBudget`) showing that every condition in
-   `ParamsLayerBudget` holds uniformly for all sufficiently large `n` and all circuits of size at
-   most `n ^ ((k + 1) / 4 - η)`.
+   `ParamsLayerBudget` holds uniformly for all sufficiently large `n` and all circuits of AND/OR
+   gate count at most `n ^ ((k + 1) / 4 - η)`.
 2. **Vertex-subsample weight concentration** (`weight_concentrates`, using
    `BernoulliSubset.bernProb_card_dev_ge`):
    under `U_d ~ Bernoulli(Q)` with `Q = n ^ (-d * βStep)` (`d * βStep < 1`), the normalized
@@ -40,10 +39,10 @@ approximation from `Approximation.lean` with:
 3. **Final `SignedPairDNF` indistinguishability and main lower bounds**:
    * `rossman_avg_distinguish_le`: average-case indistinguishability on `G(n, n ^ (-2 / (k - 1)))`
      versus `G(n, n ^ (-2 / (k - 1))) ∪ K_k` for any depth-`d` `Unbounded.signature` circuit of
-     size `≤ n ^ ((k + 1) / 4 - η)`.
-   * `clique_size_lower_bound`: unconditional worst-case size lower bound
-     `(n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) < (C.size : ℝ)` for `k ≥ 3`, `d : ℕ`, `η > 0`, and
-     sufficiently large `n`.
+     AND/OR gate count `C.program.cost Unbounded.andOrCost ≤ n ^ ((k + 1) / 4 - η)`.
+   * `clique_size_lower_bound`: unconditional worst-case AND/OR gate-count lower bound
+     `(n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) < (C.program.cost Unbounded.andOrCost : ℝ)` for `k ≥ 3`,
+     `d : ℕ`, `η > 0`, and sufficiently large `n`.
    * `cliqueTwoCircuit` / `clique_two_depth_one_size_one`: concrete 1-gate, AND/OR-depth-1 circuit
      computing `clique n 2`, establishing sharpness of the `k ≥ 3` threshold.
 
@@ -52,11 +51,13 @@ approximation from `Approximation.lean` with:
 Formalization after [Rossman2008]:
 
 * **Circuit model & size**: canonical unbounded fan-in Boolean DAGs
-  `Circuit Unbounded.signature (edgeCount n) 1` (`Cslib.Circuits.Boolean.Unbounded`), with
-  `C.size` counting all internal gates (AND, OR, NOT).
-* **Depth measure**: `C.depthWith Unbounded.andOrCost` counts AND/OR layers, while Rossman's
-  depth counts every gate. The weighted depth is at most the source's depth by
-  `Circuit.depthWith_le_depth` and `Unbounded.andOrCost_le_one`.
+  `Circuit Unbounded.signature (edgeCount n) 1` (`Cslib.Circuits.Boolean.Unbounded`), with size
+  measured by `C.program.cost Unbounded.andOrCost` (counting AND and OR gates with `.not` gates
+  free; at most total gate count `C.size`, so the lower bound is strictly stronger than an
+  all-gate size bound and unaffected by input-negation layers).
+* **Depth measure**: `C.depthWith Unbounded.andOrCost` counts AND/OR layers (matching the
+  free-`.not` size metric), while Rossman's depth counts every gate. The weighted depth is at most
+  the source's depth by `Circuit.depthWith_le_depth` and `Unbounded.andOrCost_le_one`.
 * **Graph encoding & distributions**: `n`-vertex simple graphs encoded as `BitString (edgeCount n)`
   via `toBitString` / `toBitString_edgeEquiv`; `G(n, n ^ (-2 / (k - 1)))` via `bernProb univ` /
   `bernExpect univ` (`BernoulliSubset`) at `p = n ^ (-cliqueAlpha k)`, and planted `k`-clique via
@@ -1713,7 +1714,7 @@ private theorem rossman_unplanted_pt_le {n : ℕ}
   refine htri.trans ?_
   by_cases hgood : st_d.allGood = true
   · set F := st_d.wireApprox (C.outputs 0)
-    have hwf := (hval.2.2.2 hgood).2.2 (C.outputs 0) (hlev.symm ▸ hout_dep)
+    have hwf := hval.wellFormed hgood (C.outputs 0) (hlev.symm ▸ hout_dep)
     have hcov : ∀ G_in ⊆ cliqueEdges U_d,
         C.eval Unbounded.interpretation (toBitString (G_ext ∪ G_in)) 0 ≠ pol →
         BadUnplanted C.program G_ext G_in st_d ∨ F.body.dom.eval G_in := by
@@ -1744,7 +1745,7 @@ private theorem rossman_unplanted_pt_le {n : ℕ}
 private theorem rossman_unplanted_diff_le {n d : ℕ} {ε : ℝ}
     (C : Circuit Unbounded.signature (edgeCount n) 1) {P : ApproxParams}
     (hPd : P.d = d) (hε : 0 < ε)
-    (hB : ParamsLayerBudget n C.size P (ε / (8 * ((d + 1 : ℕ) : ℝ))))
+    (hB : ParamsLayerBudget n (C.program.cost Unbounded.andOrCost) P (ε / (8 * ((d + 1 : ℕ) : ℝ))))
     (hγ_eps : P.γ ≤ ε / 16)
     (hout_dep : C.program.wireDepthsWith Unbounded.andOrCost (C.outputs 0) ≤ d) :
     let step := stepApproxState C.program P
@@ -1756,19 +1757,20 @@ private theorem rossman_unplanted_diff_le {n d : ℕ} {ε : ℝ}
         ε / 4 := by
   classical
   intro step a₀ pol
-  have hbase := baseApproxState_valid_agree_small C.program hB.toParamsStepOK
+  have hbase_val := baseApproxState_valid C.program hB.toParamsStepOK
   rw [rossman_unplanted_eq C P d]
   refine (layerExpect_abs_sub_le step d hB.hp0 hB.hp1 hB.hq0 hB.hq1 univ ∅ a₀ _ _).trans ?_
   have hle := layerExpect_le_of_stateValid C.program hB.toParamsStepOK d univ ∅ a₀ _ _
-    (hbase ∅ ∅).1 (by simp [a₀, hPd]) (fun U_d G_ext st_d hv hl =>
+    hbase_val (by simp [a₀, hPd]) (fun U_d G_ext st_d hv hl =>
       rossman_unplanted_pt_le C hB.toParamsStepOK hγ_eps hε (hPd ▸ hout_dep) hv
         (by simpa [a₀, hPd] using hl))
   rw [layerExpect_add, layerExpect_const] at hle
-  have hms := multiStep_unplanted_le C.program hB d (hbase ∅ ∅).1 (by simp [hPd])
+  have hms := multiStep_unplanted_le C.program hB d hbase_val (by simp [hPd])
   have hbase0 : bernProb (cliqueEdges (univ : Finset (Fin n))) P.p
       (fun G_in => BadUnplanted C.program ∅ G_in a₀) = 0 :=
     (bernProb_congr fun G_in _ => iff_false_intro fun h =>
-      h.elim (by simp [a₀]) (fun ha => ha (hbase G_in ∅).2.1)).trans (bernProb_false _ _)
+      h.elim (by simp [a₀]) (fun ha => ha (baseApproxState_allAgree C.program G_in ∅))).trans
+      (bernProb_false _ _)
   rw [hbase0, zero_add] at hms
   have hd_le := mul_layerBudget_div_le (d := d) hε (show (1 : ℝ) ≤ 3 by norm_num)
   linarith
@@ -1834,7 +1836,7 @@ private theorem rossman_final_F_cov {n k : ℕ}
       exact h1.1 (Or.inr (Or.inr hc))
     have hcondA : cond A (A ∩ cliqueEdges X) := by
       refine ⟨hne, ?_⟩
-      rcases (hsm_all (C.outputs 0) hout_dep).1 with hsmF | hlit
+      rcases hsm_all.childSmallOrLit (C.outputs 0) hout_dep with hsmF | hlit
       · exact Or.inl (hsmF.1 A hA hAG)
       · exact Or.inr (hlit A hA).1
     have hle := single_le_sum (f := fun A =>
@@ -1851,7 +1853,7 @@ private theorem rossman_final_F_planted_le {n k d : ℕ} {ε : ℝ}
     (C : Circuit Unbounded.signature (edgeCount n) 1) {P : ApproxParams}
     (hn1 : 1 ≤ n) (hk : 3 ≤ k) (hPk : P.k = k) (hPd : P.d = d)
     (hPp : P.p = (n : ℝ) ^ (-cliqueAlpha k))
-    (hB : ParamsLayerBudget n C.size P (ε / (8 * ((d + 1 : ℕ) : ℝ))))
+    (hB : ParamsLayerBudget n (C.program.cost Unbounded.andOrCost) P (ε / (8 * ((d + 1 : ℕ) : ℝ))))
     (hγ_eps : P.γ ≤ ε / 16)
     (hfin_plant : (2 : ℝ) ^ widthAt P.s d * (2 * (k : ℝ)) ^ k *
       (n : ℝ) ^ ((((d + 1 : ℕ) : ℝ) * P.βStep) * (k : ℝ) - 1) * P.γ ≤ ε / 16)
@@ -1865,9 +1867,9 @@ private theorem rossman_final_F_planted_le {n k d : ℕ} {ε : ℝ}
       then (1 : ℝ) else 0) ≤ (ε / 8) * (U_d.card.choose k : ℝ) := by
   classical
   intro F
-  have hwf := (hval.2.2.2 hgood).2.2 (C.outputs 0) (hlev.symm ▸ hout_dep)
-  have hkUd : k ≤ U_d.card := hPk ▸ (hval.2.2.2 hgood).2.1
-  have hUd_sz : sizeThresh n P.βStep d ≤ (U_d.card : ℝ) := hlev ▸ (hval.2.2.2 hgood).1
+  have hwf := hval.wellFormed hgood (C.outputs 0) (hlev.symm ▸ hout_dep)
+  have hkUd : k ≤ U_d.card := hPk ▸ hval.k_le_card hgood
+  have hUd_sz : sizeThresh n P.βStep d ≤ (U_d.card : ℝ) := hlev ▸ hval.size_ge hgood
   have hUd_ge : (1 / 2 : ℝ) * (n : ℝ) ^ (1 - ((d + 1 : ℕ) : ℝ) * P.βStep) ≤ (U_d.card : ℝ) :=
     (half_rpow_le_sizeThresh hn1 hB.hβ0 le_rfl (hPd ▸ hB.hsize_beta)).trans hUd_sz
   let cond : Finset (Edge n) → Finset (Edge n) → Prop := fun A B =>
@@ -1924,7 +1926,7 @@ private theorem rossman_planted_pt_le {n k d : ℕ} {ε : ℝ}
     (C : Circuit Unbounded.signature (edgeCount n) 1) {P : ApproxParams}
     (hn1 : 1 ≤ n) (hk : 3 ≤ k) (hε : 0 < ε) (hPk : P.k = k) (hPd : P.d = d)
     (hPp : P.p = (n : ℝ) ^ (-cliqueAlpha k))
-    (hB : ParamsLayerBudget n C.size P (ε / (8 * ((d + 1 : ℕ) : ℝ))))
+    (hB : ParamsLayerBudget n (C.program.cost Unbounded.andOrCost) P (ε / (8 * ((d + 1 : ℕ) : ℝ))))
     (hγ_eps : P.γ ≤ ε / 16)
     (hfin_plant : (2 : ℝ) ^ widthAt P.s d * (2 * (k : ℝ)) ^ k *
       (n : ℝ) ^ ((((d + 1 : ℕ) : ℝ) * P.βStep) * (k : ℝ) - 1) * P.γ ≤ ε / 16)
@@ -2005,7 +2007,7 @@ private theorem rossman_planted_diff_le {n k d : ℕ} {ε : ℝ}
     (hn1 : 1 ≤ n) (hk : 3 ≤ k) (hkn : k ≤ n) (hε : 0 < ε)
     (hPk : P.k = k) (hPd : P.d = d) (hPp : P.p = (n : ℝ) ^ (-cliqueAlpha k))
     (hden_pos : 0 < (P.q ^ k) ^ d * (n.choose k : ℝ))
-    (hB : ParamsLayerBudget n C.size P (ε / (8 * ((d + 1 : ℕ) : ℝ))))
+    (hB : ParamsLayerBudget n (C.program.cost Unbounded.andOrCost) P (ε / (8 * ((d + 1 : ℕ) : ℝ))))
     (hγ_eps : P.γ ≤ ε / 16)
     (hfin_plant : (2 : ℝ) ^ widthAt P.s d * (2 * (k : ℝ)) ^ k *
       (n : ℝ) ^ ((((d + 1 : ℕ) : ℝ) * P.βStep) * (k : ℝ) - 1) * P.γ ≤ ε / 16)
@@ -2021,13 +2023,13 @@ private theorem rossman_planted_diff_le {n k d : ℕ} {ε : ℝ}
   classical
   intro step a₀ pol
   set δ_layer : ℝ := ε / (8 * ((d + 1 : ℕ) : ℝ))
-  have hbase := baseApproxState_valid_agree_small C.program hB.toParamsStepOK
+  have hbase_val := baseApproxState_valid C.program hB.toParamsStepOK
   rw [rossman_planted_eq C P hkn hden_pos, ← mul_sub, abs_mul, abs_of_pos (inv_pos.mpr hden_pos)]
   refine (mul_le_mul_of_nonneg_left
     (layerExpect_abs_sub_le step d hB.hp0 hB.hp1 hB.hq0 hB.hq1 univ ∅ a₀ _ _)
     (inv_pos.mpr hden_pos).le).trans ?_
   have hle := layerExpect_le_of_stateValid C.program hB.toParamsStepOK d univ ∅ a₀ _ _
-    (hbase ∅ ∅).1 (by simp [a₀, hPd]) (fun U_d G_ext st_d hv hl =>
+    hbase_val (by simp [a₀, hPd]) (fun U_d G_ext st_d hv hl =>
       rossman_planted_pt_le C hn1 hk hε hPk hPd hPp hB hγ_eps hfin_plant hout_dep hv
         (by simpa [a₀] using hl))
   rw [layerExpect_add, layerExpect_mul_const, layerExpect_vertexOnly] at hle
@@ -2035,7 +2037,7 @@ private theorem rossman_planted_diff_le {n k d : ℕ} {ε : ℝ}
       (fun U_d => (U_d.card.choose k : ℝ)) = (P.q ^ k) ^ d * (n.choose k : ℝ) := by
     rw [bernExpect_choose, card_univ, Fintype.card_fin, ← pow_mul, ← pow_mul, mul_comm d k]
   rw [hch_exp] at hle
-  have hms := multiStep_planted_le C.program hB d (hbase ∅ ∅).1 (by simp [hPd])
+  have hms := multiStep_planted_le C.program hB d hbase_val (by simp [hPd])
   rw [hPk] at hms
   have hbase0 : bernExpect (cliqueEdges (univ : Finset (Fin n))) P.p (fun G_in =>
       ∑ X ∈ (univ : Finset (Fin n)).powersetCard k,
@@ -2045,8 +2047,9 @@ private theorem rossman_planted_diff_le {n k d : ℕ} {ε : ℝ}
       rw [ite_eq_right_iff]
       rintro (h | h | h)
       · simp [a₀] at h
-      · exact absurd (hbase G_in (cliqueEdges X)).2.1 h
-      · exact absurd (hPk ▸ (hbase G_in (cliqueEdges X)).2.2) h, bernExpect_const]
+      · exact absurd (baseApproxState_allAgree C.program G_in (cliqueEdges X)) h
+      · exact absurd (baseApproxState_allSmall C.program k G_in (cliqueEdges X)) h,
+      bernExpect_const]
   rw [hbase0, mul_zero, zero_add, card_univ, Fintype.card_fin, hPd] at hms
   have hcomb : (d : ℝ) * ((5 / 12 * δ_layer) * ((P.q ^ k) ^ d * (n.choose k : ℝ)) +
       (δ_layer / 12) * ((P.q ^ k) ^ d * (n.choose k : ℝ))) ≤
@@ -2108,8 +2111,9 @@ private theorem rossman_mid_diff_le {n k d : ℕ} {ε : ℝ}
 /-- A fixed-density marginal bound for the clique lower bound, after
 [Rossman2008, Theorem 1.1, p. 722]. For fixed clique size `k ≥ 3`, depth `d`, exponent slack
 `η > 0`, and accuracy `ε > 0`, at every sufficiently large `n`, an `Unbounded.signature` circuit
-of AND/OR depth at most `d` and size at most `n ^ ((k + 1) / 4 - η)` has acceptance probabilities
-within `ε` under `G(n, n ^ (-2 / (k - 1)))` and its uniformly planted `k`-clique distribution.
+of AND/OR depth at most `d` and AND/OR gate count (`C.program.cost Unbounded.andOrCost`, with
+`.not` gates free) at most `n ^ ((k + 1) / 4 - η)` has acceptance probabilities within `ε` under
+`G(n, n ^ (-2 / (k - 1)))` and its uniformly planted `k`-clique distribution.
 The source varies the edge-density exponent and bounds disagreement under a common draw of the
 graph and planted vertices. -/
 theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
@@ -2117,7 +2121,7 @@ theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
     ∀ᶠ n in Filter.atTop,
       ∀ C : Circuit Unbounded.signature (edgeCount n) 1,
         C.depthWith Unbounded.andOrCost ≤ d →
-        (C.size : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) →
+        (C.program.cost Unbounded.andOrCost : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) →
         |bernProb (univ : Finset (Edge n)) ((n : ℝ) ^ (-cliqueAlpha k))
             (fun G => C.eval Unbounded.interpretation (toBitString G) 0 = true) -
           bernExpect (univ : Finset (Edge n)) ((n : ℝ) ^ (-cliqueAlpha k))
@@ -2138,7 +2142,8 @@ theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
   have hkn : k ≤ n := by omega
   have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn1
   set P := mkApproxParams k d s m βStep ε_γ ε_sh δ n
-  obtain ⟨hB, hγ_eps, hfin_plant⟩ := hParams n (by omega) C.size hCs
+  obtain ⟨hB, hγ_eps, hfin_plant⟩ :=
+    hParams n (by omega) (C.program.cost Unbounded.andOrCost) hCs
   have hout_dep : C.program.wireDepthsWith Unbounded.andOrCost (C.outputs 0) ≤ d := by
     rw [Circuit.depthWith_le_iff] at hCd
     exact hCd 0
@@ -2163,16 +2168,17 @@ theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
 
 /-- Strengthening of [Rossman2008, Theorem 1.2, p. 722] for fixed `k ≥ 3`. For each depth bound `d`
 and `η > 0`, at every sufficiently large `n`, an `Unbounded.signature` circuit computing
-`Cslib.Circuits.clique n k` at AND/OR depth at most `d` has size above
-`n ^ ((k + 1) / 4 - η)`. Taking `η < 1 / 4` gives the source's `ω(n ^ (k / 4))` lower bound at
-bounded depth. Size counts every gate, as in the source. The `k = 2` case has the one-gate
-counterexample `clique_two_depth_one_size_one` in this model. -/
+`Cslib.Circuits.clique n k` at AND/OR depth at most `d` has AND/OR gate count
+(`C.program.cost Unbounded.andOrCost`, with `.not` gates free) above `n ^ ((k + 1) / 4 - η)`.
+Taking `η < 1 / 4` gives the source's `ω(n ^ (k / 4))` lower bound at bounded depth, strictly
+strengthening the all-gate size bound since `C.program.cost Unbounded.andOrCost ≤ C.size`.
+The `k = 2` case has the one-gate counterexample `clique_two_depth_one_size_one` in this model. -/
 theorem clique_size_lower_bound {k d : ℕ} {η : ℝ} (hk : 3 ≤ k) (hη : 0 < η) :
     ∀ᶠ n in Filter.atTop,
       ∀ C : Circuit Unbounded.signature (edgeCount n) 1,
         C.Computes Unbounded.interpretation (single (clique n k)) →
         C.depthWith Unbounded.andOrCost ≤ d →
-        (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) < (C.size : ℝ) := by
+        (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) < (C.program.cost Unbounded.andOrCost : ℝ) := by
   have havg := rossman_avg_distinguish_le (k := k) (d := d) (η := η) (ε := 1 / 2) hk hη
     (by norm_num)
   rw [Filter.eventually_atTop] at havg ⊢
@@ -2300,14 +2306,18 @@ example :
   obtain ⟨hB, _, _⟩ := hP n (le_trans (le_max_left _ _) hn) 1 hg
   norm_num at hB
   let P := mkApproxParams 3 1 s m βStep ε_γ ε_sh δ n
-  have hval := (baseApproxState_valid_agree_small (cliqueTwoCircuit n).program
-    hB.toParamsStepOK ∅ ∅).1
+  have hval := baseApproxState_valid (cliqueTwoCircuit n).program hB.toParamsStepOK
   have hm : (baseApproxState (cliqueTwoCircuit n).program).level + 1 ≤ P.d := by
     simp [P, mkApproxParams]
+  have hcost : (cliqueTwoCircuit n).program.cost Unbounded.andOrCost = 1 := by
+    simp [cliqueTwoCircuit, Program.cost_gate, Program.cost_empty]
+  have hB' : ParamsLayerBudget n ((cliqueTwoCircuit n).program.cost Unbounded.andOrCost) P
+      (1 / 16) :=
+    hcost.symm ▸ hB
   refine ⟨P, rfl, rfl, hB, ?_, ?_⟩
   · simpa only [Nat.cast_one, one_mul] using
-      multiStep_unplanted_le (cliqueTwoCircuit n).program hB 1 hval hm
+      multiStep_unplanted_le (cliqueTwoCircuit n).program hB' 1 hval hm
   · simpa only [Nat.cast_one, one_mul, pow_one, card_univ, Fintype.card_fin] using
-      multiStep_planted_le (cliqueTwoCircuit n).program hB 1 hval hm
+      multiStep_planted_le (cliqueTwoCircuit n).program hB' 1 hval hm
 
 end Cslib.Circuits.Boolean.RossmanClique

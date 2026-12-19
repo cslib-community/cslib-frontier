@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.Rademacher.Contraction
-public import CslibFrontier.MachineLearning.Rademacher.Generalization
+import CslibFrontier.MachineLearning.Rademacher.Generalization
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 
@@ -53,9 +54,11 @@ the real conditional supremum `⨆` in `rademacherAverage`.
 ## Main results
 
 * `Cslib.MachineLearning.marginLoss_mem_Icc`, `Cslib.MachineLearning.boole_le_marginLoss`,
-  `Cslib.MachineLearning.marginLoss_le_boole`, `Cslib.MachineLearning.lipschitzWith_marginLoss`,
-  `Cslib.MachineLearning.lipschitzWith_marginLoss_nnreal`: `[0, 1]` range, indicator sandwich, and
-  `1 / ρ`-Lipschitz continuity of `marginLoss ρ`.
+  `Cslib.MachineLearning.marginLoss_le_boole`, `Cslib.MachineLearning.marginLoss_mono_of_pos`,
+  `Cslib.MachineLearning.empiricalMarginLoss_mono_of_pos`,
+  `Cslib.MachineLearning.lipschitzWith_marginLoss`,
+  `Cslib.MachineLearning.lipschitzWith_marginLoss_nnreal`: `[0, 1]` range, indicator sandwich,
+  monotonicity in `ρ > 0`, and `1 / ρ`-Lipschitz continuity of `marginLoss ρ`.
 * `Cslib.MachineLearning.empiricalRademacherComplexity_marginLossClass_le`,
   `Cslib.MachineLearning.rademacherComplexity_marginLossClass_le`: contraction of the `ρ`-margin
   loss class by `1 / ρ`.
@@ -113,6 +116,16 @@ theorem marginLoss_of_ge {ρ u : ℝ} (hρ : 0 < ρ) (hu : ρ ≤ u) : marginLos
   have hdiv : 1 ≤ u / ρ := (one_le_div hρ).2 hu
   rw [marginLoss_def, max_eq_left (by linarith), min_eq_right zero_le_one]
 
+/-- The `ρ`-margin loss `Φ_ρ(u)` is monotone in `ρ > 0`: a larger margin threshold `ρ₂ ≥ ρ₁ > 0`
+penalizes every point at least as heavily. -/
+theorem marginLoss_mono_of_pos {ρ₁ ρ₂ : ℝ} (hρ₁ : 0 < ρ₁) (hρ : ρ₁ ≤ ρ₂) (u : ℝ) :
+    marginLoss ρ₁ u ≤ marginLoss ρ₂ u := by
+  have hρ₂ : 0 < ρ₂ := lt_of_lt_of_le hρ₁ hρ
+  rcases le_or_gt u 0 with hu | hu
+  · rw [marginLoss_of_nonpos hρ₁ hu, marginLoss_of_nonpos hρ₂ hu]
+  · simp only [marginLoss_def]
+    gcongr
+
 /-- On `[0, ρ]` (`ρ > 0`), the `ρ`-margin loss is the linear ramp `1 - u / ρ`. -/
 theorem marginLoss_of_mem_Icc {ρ u : ℝ} (hρ : 0 < ρ) (hu : u ∈ Set.Icc 0 ρ) :
     marginLoss ρ u = 1 - u / ρ := by
@@ -136,23 +149,23 @@ theorem marginLoss_le_boole {ρ : ℝ} (hρ : 0 < ρ) (u : ℝ) :
   · exact marginLoss_le_one ρ u
   · rw [marginLoss_of_ge hρ (le_of_not_ge hu)]
 
-/-- For `ρ ≥ 0`, `marginLoss ρ` is `(1 / ρ)`-Lipschitz
+/-- For `ρ > 0`, `marginLoss ρ` is `(1 / ρ)`-Lipschitz
 [MohriRostamizadehTalwalkar2018, Section 5.4]. -/
-theorem lipschitzWith_marginLoss {ρ : ℝ} (hρ : 0 ≤ ρ) :
+theorem lipschitzWith_marginLoss {ρ : ℝ} (hρ : 0 < ρ) :
     LipschitzWith (1 / ρ).toNNReal (marginLoss ρ) := by
   refine ((LipschitzWith.of_dist_le_mul fun x y => ?_).const_max 0).const_min 1
-  rw [Real.dist_eq, Real.dist_eq, Real.coe_toNNReal _ (one_div_nonneg.2 hρ),
-    sub_sub_sub_cancel_left, ← sub_div, abs_div, abs_of_nonneg hρ, abs_sub_comm,
+  rw [Real.dist_eq, Real.dist_eq, Real.coe_toNNReal _ (one_div_nonneg.2 hρ.le),
+    sub_sub_sub_cancel_left, ← sub_div, abs_div, abs_of_pos hρ, abs_sub_comm,
     one_div_mul_eq_div]
 
-/-- `NNReal`-parameterized form of `lipschitzWith_marginLoss`:
+/-- `NNReal`-parameterized form of `lipschitzWith_marginLoss`: for `ρ > 0`,
 `LipschitzWith (1 / ρ) (marginLoss ρ)`. -/
-theorem lipschitzWith_marginLoss_nnreal (ρ : ℝ≥0) :
+theorem lipschitzWith_marginLoss_nnreal {ρ : ℝ≥0} (hρ : 0 < ρ) :
     LipschitzWith (1 / ρ) (marginLoss ρ) := by
-  have h := lipschitzWith_marginLoss ρ.coe_nonneg
+  have h := lipschitzWith_marginLoss (NNReal.coe_pos.2 hρ)
   rwa [one_div, ← NNReal.coe_inv, Real.toNNReal_coe, ← one_div] at h
 
-private theorem lipschitzWith_marginLoss_signVal_mul {ρ : ℝ} (hρ : 0 ≤ ρ) (y : Bool) :
+private theorem lipschitzWith_marginLoss_signVal_mul {ρ : ℝ} (hρ : 0 < ρ) (y : Bool) :
     LipschitzWith (1 / ρ).toNNReal (fun u : ℝ => marginLoss ρ (signVal y * u)) := by
   have hsign : LipschitzWith 1 (fun u : ℝ => signVal y * u) := by
     refine LipschitzWith.of_dist_le_mul fun u v => ?_
@@ -197,6 +210,13 @@ theorem empiricalMarginLoss_le_count_div {ρ : ℝ} (hρ : 0 < ρ) (h : α → �
   exact div_le_div_of_nonneg_right
     (Finset.sum_le_sum fun i _ => marginLoss_le_boole hρ (signVal (S i).2 * h (S i).1))
     (Nat.cast_nonneg m)
+
+/-- The empirical `ρ`-margin loss `R̂_{S, ρ}(h)` is monotone in `ρ > 0`. -/
+theorem empiricalMarginLoss_mono_of_pos {ρ₁ ρ₂ : ℝ} (hρ₁ : 0 < ρ₁) (hρ : ρ₁ ≤ ρ₂)
+    (h : α → ℝ) {m : ℕ} (S : Fin m → α × Bool) :
+    empiricalMarginLoss ρ₁ h S ≤ empiricalMarginLoss ρ₂ h S := by
+  rw [empiricalMarginLoss_def, empiricalMarginLoss_def]
+  exact Finset.expect_le_expect fun i _ => marginLoss_mono_of_pos hρ₁ hρ _
 
 /-- The **population `ρ`-margin loss** `E_{(x, y) ∼ D}[Φ_ρ(signVal y * h x)]` of `h : α → ℝ` under
 `D : PMF (α × Bool)` on a finite domain `α`. -/
@@ -245,28 +265,28 @@ theorem mem_Icc_of_mem_marginLossClass {ρ : ℝ} {H : Set (α → ℝ)} {f : α
   exact marginLoss_mem_Icc ρ _
 
 /-- **Contraction of `marginLossClass` (empirical)** [MohriRostamizadehTalwalkar2018, proof of
-Theorem 5.8]: for `ρ ≥ 0` and a uniformly bounded class `H : Set (α → ℝ)`, the empirical Rademacher
+Theorem 5.8]: for `ρ > 0` and a uniformly bounded class `H : Set (α → ℝ)`, the empirical Rademacher
 complexity of `marginLossClass ρ H` on `S` is at most `(1 / ρ)` times that of `H` on the unlabeled
 points `fun i => (S i).1`. -/
-theorem empiricalRademacherComplexity_marginLossClass_le {ρ : ℝ} (hρ : 0 ≤ ρ)
+theorem empiricalRademacherComplexity_marginLossClass_le {ρ : ℝ} (hρ : 0 < ρ)
     {H : Set (α → ℝ)} {B : ℝ} (hH : ∀ h ∈ H, ∀ x, |h x| ≤ B) {m : ℕ} (S : Fin m → α × Bool) :
     empiricalRademacherComplexity (marginLossClass ρ H) S ≤
       (1 / ρ) * empiricalRademacherComplexity H (fun i => (S i).1) := by
   have h := empiricalRademacherComplexity_image_comp_le_of_map hH Prod.fst
     (fun p : α × Bool => lipschitzWith_marginLoss_signVal_mul hρ p.2) S
-  rwa [Real.coe_toNNReal _ (one_div_nonneg.2 hρ)] at h
+  rwa [Real.coe_toNNReal _ (one_div_nonneg.2 hρ.le)] at h
 
 /-- **Contraction of `marginLossClass` (population)** [MohriRostamizadehTalwalkar2018, proof of
-Theorem 5.8]: for `ρ ≥ 0` and a uniformly bounded class `H : Set (α → ℝ)` on a finite domain `α`,
+Theorem 5.8]: for `ρ > 0` and a uniformly bounded class `H : Set (α → ℝ)` on a finite domain `α`,
 the Rademacher complexity of `marginLossClass ρ H` under `D` is at most `(1 / ρ)` times that of `H`
 under `D.map Prod.fst`. -/
 theorem rademacherComplexity_marginLossClass_le [Fintype α] (D : PMF (α × Bool)) {ρ : ℝ}
-    (hρ : 0 ≤ ρ) {H : Set (α → ℝ)} {B : ℝ} (hH : ∀ h ∈ H, ∀ x, |h x| ≤ B) (m : ℕ) :
+    (hρ : 0 < ρ) {H : Set (α → ℝ)} {B : ℝ} (hH : ∀ h ∈ H, ∀ x, |h x| ≤ B) (m : ℕ) :
     rademacherComplexity D (marginLossClass ρ H) m ≤
       (1 / ρ) * rademacherComplexity (D.map Prod.fst) H m := by
   have h := rademacherComplexity_image_comp_le_of_map D hH Prod.fst
     (fun p : α × Bool => lipschitzWith_marginLoss_signVal_mul hρ p.2) m
-  rwa [Real.coe_toNNReal _ (one_div_nonneg.2 hρ)] at h
+  rwa [Real.coe_toNNReal _ (one_div_nonneg.2 hρ.le)] at h
 
 /-! ### Margin generalization bounds -/
 
@@ -283,7 +303,7 @@ theorem rademacherComplexity_marginRisk_bound [Fintype α] (D : PMF (α × Bool)
       {S | ∃ h ∈ H, empiricalMarginLoss ρ h S +
         2 / ρ * rademacherComplexity (D.map Prod.fst) H m +
           √(Real.log (1 / δ) / (2 * m)) < marginRisk D ρ h}).toReal ≤ δ := by
-  have hmul := two_mul_le_two_div_mul (rademacherComplexity_marginLossClass_le D hρ.le hH m)
+  have hmul := two_mul_le_two_div_mul (rademacherComplexity_marginLossClass_le D hρ hH m)
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_generalization_bound D hm zero_lt_one (F := marginLossClass ρ H)
       (fun _ hf => mem_Icc_of_mem_marginLossClass hf) hδ)
@@ -304,7 +324,7 @@ theorem empiricalRademacherComplexity_marginRisk_bound [Fintype α] (D : PMF (α
     (empiricalRademacherComplexity_generalization_bound D hm zero_lt_one (F := marginLossClass ρ H)
       (fun _ hf => mem_Icc_of_mem_marginLossClass hf) hδ)
   rintro S ⟨h, hh, hlt⟩
-  have hmul := two_mul_le_two_div_mul (empiricalRademacherComplexity_marginLossClass_le hρ.le hH S)
+  have hmul := two_mul_le_two_div_mul (empiricalRademacherComplexity_marginLossClass_le hρ hH S)
   refine ⟨fun p => marginLoss ρ (signVal p.2 * h p.1), mem_marginLossClass.2 ⟨h, hh, rfl⟩, ?_⟩
   rw [← empiricalMarginLoss_def, ← marginRisk_def, sub_zero, one_mul]
   linarith
@@ -349,14 +369,14 @@ theorem empiricalRademacherComplexity_margin_bound [Finite α] (D : PMF (α × B
   exact ⟨h, hh, hlt.trans_le (marginError_le_marginRisk D hρ h)⟩
 
 /-- **Finite-class margin bound** through Massart's lemma [MohriRostamizadehTalwalkar2018,
-Theorems 3.7 and 5.8]: for a finite class `H : Finset (α → ℝ)` with values in `[-B, B]` (`B ≥ 0`),
+Theorems 3.7 and 5.8]: for a finite class `H : Finset (α → ℝ)` with values in `[-B, B]`,
 margin `ρ > 0`, and `m > 0` independent draws from `D`, with probability at least `1 - δ` every
 `h ∈ H` satisfies
 `Pr_D[signVal y * h x ≤ 0] ≤ R̂_{S, ρ}(h) + (2 B / ρ) √(2 log |H| / m) + √(log (1 / δ) / (2 m))`.
 When `H = ∅`, the existential bad event is empty (probability `0 ≤ δ`) independently of the
 numerical threshold. -/
 theorem margin_bound_of_finset [Finite α] (D : PMF (α × Bool)) {m : ℕ} (hm : 0 < m)
-    {H : Finset (α → ℝ)} {B : ℝ} (hB : 0 ≤ B) (hH : ∀ h ∈ H, ∀ x, |h x| ≤ B)
+    {H : Finset (α → ℝ)} {B : ℝ} (hH : ∀ h ∈ H, ∀ x, |h x| ≤ B)
     {ρ : ℝ} (hρ : 0 < ρ) {δ : ℝ} (hδ : 0 < δ) :
     ((Probability.PMF.pi fun _ : Fin m => D).toOuterMeasure
       {S | ∃ h ∈ H, empiricalMarginLoss ρ h S +
@@ -367,7 +387,7 @@ theorem margin_bound_of_finset [Finite α] (D : PMF (α × Bool)) {m : ℕ} (hm 
   · simp [hδ.le]
   have hR : rademacherComplexity (D.map Prod.fst) (H : Set (α → ℝ)) m ≤
       B * √(2 * Real.log H.card / m) :=
-    rademacherComplexity_le_of_finset (D.map Prod.fst) hHne hB hH hm
+    rademacherComplexity_le_of_finset (D.map Prod.fst) hHne hH hm
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_margin_bound D hm (H := (H : Set (α → ℝ))) hH hρ hδ)
   rintro S ⟨h, hh, hlt⟩

@@ -12,16 +12,7 @@ import CslibFrontier.Computability.GenericRAM.Native.SubsetPairFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -68,13 +59,12 @@ open ComputableInPolyTime
 /-! ### Decoding -/
 
 /-- A block has at most as many index wires as incidences: `C(N, d) ≤ 2 ^ N`. -/
-theorem blockWires_le (b : Block) : blockWires b ≤ b.1.length :=
+theorem blockWires_le (b : Block) : blockWires b ≤ b.incidences.length :=
   Nat.clog_le_of_le_pow (Nat.choose_le_two_pow _ _)
 
 /-- The number of index wires of a block is polynomial-time, in unary. -/
-theorem blockWires_polyTime : ComputableInPolyTime blockWires encBlock encUnary :=
-  binary_clog_two.comp (binary_choose'
-    ((length_list (encProd encNat encNat)).comp (fst _ _)) (snd _ _))
+theorem blockWires_polyTime : ComputableInPolyTime blockWires encBlock encUnary := by
+  polytime [blockWires]
 
 /-- One step of reading the indices is polynomial-time. -/
 theorem indexStep_polyTime :
@@ -87,8 +77,8 @@ theorem indexStep_polyTime :
 /-- A step of reading the indices adds at most `2 N + 1` bits for a block of `N` incidences. -/
 theorem length_indexStep_le (st : List Bool × List ℕ) (b : Block) :
     (encProd encBits (encList encNat) (indexStep st b)).length ≤
-      (encProd encBits (encList encNat) st).length + 2 * b.1.length + 1 := by
-  have hval : (encNat (lsbValue (st.1.take (blockWires b)))).length ≤ b.1.length := by
+      (encProd encBits (encList encNat) st).length + 2 * b.incidences.length + 1 := by
+  have hval : (encNat (lsbValue (st.1.take (blockWires b)))).length ≤ b.incidences.length := by
     change (lsbValue _).bits.length ≤ _
     rw [Nat.size_eq_bits_len]
     refine (Nat.size_le.mpr ((lsbValue_lt _).trans_le
@@ -109,17 +99,18 @@ theorem blockIndices_polyTime :
   have hgrowth (q : List Block × List Bool) (st : List Bool × List ℕ) (b : Block)
       (hb : b ∈ q.1) :
       (encS (indexStep st b)).length ≤ (encS st).length + (2 * (encQ q).length + 1) := by
-    have h1 : (encS (indexStep st b)).length ≤ (encS st).length + 2 * b.1.length + 1 :=
+    have h1 : (encS (indexStep st b)).length ≤ (encS st).length + 2 * b.incidences.length + 1 :=
       length_indexStep_le st b
-    have h2 : b.1.length ≤ (encQ q).length := by
+    have h2 : b.incidences.length ≤ (encQ q).length := by
       have h4 := length_le_encList_of_mem encBlock hb
-      have h5 := sum_length_le_length_encList (encProd encNat encNat) b.1
-      have h6 : b.1.length ≤ (b.1.map fun a => (encProd encNat encNat a).length).sum := by
+      have h5 := sum_length_le_length_encList (encProd encNat encNat) b.incidences
+      have h6 : b.incidences.length ≤
+          (b.incidences.map fun a => (encProd encNat encNat a).length).sum := by
         refine (List.length_map (f := fun a => (encProd encNat encNat a).length)
-          (as := b.1)).symm.le.trans (List.length_le_sum_of_one_le _ fun x hx => ?_)
+          (as := b.incidences)).symm.le.trans (List.length_le_sum_of_one_le _ fun x hx => ?_)
         obtain ⟨a, -, rfl⟩ := List.mem_map.mp hx
         enc_len
-      have h3 : b.1.length ≤ (encBlock b).length := by enc_len [encBlock, encIncidences]
+      have _ := (h6.trans h5).trans (encBlock_incidences_length_le b)
       enc_len [encQ]
     omega
   have hfold := foldlWithInput_of_bounded_growth (encA := encBlock) (encL := encList encBlock)
@@ -134,11 +125,9 @@ theorem blockIndices_polyTime :
 theorem selectBlock_polyTime :
     ComputableInPolyTime (fun q : Block × ℕ => selectBlock q.1 q.2)
       (encProd encBlock encNat) encIncidences := by
-  have _ : ComputableInPolyTime (fun q : Block × ℕ => unrankCombination q.1.1.length q.1.2 q.2)
-      (encProd encBlock encNat) (encList encBool) :=
-    bitsToList.comp (SubsetPairFold.unrankCombination_polyTime.comp
-      (encIn := encProd encBlock encNat) (g := fun q : Block × ℕ => ((q.1.1.length, q.1.2), q.2))
-      (by polytime))
+  have _ := bitsToList.comp (SubsetPairFold.unrankCombination_polyTime.comp
+    (g := fun q : Block × ℕ => ((q.1.incidences.length, q.1.selected), q.2))
+    (by polytime : ComputableInPolyTime _ (encProd encBlock encNat) _))
   polytime [selectBlock, encIncidences]
 
 /-- **The selected incidences are polynomial-time**, from the blocks and the indices. -/
@@ -269,24 +258,25 @@ abbrev encRowState : RowCtx × List ℕ ↪ List Bool := encProd encRowCtx (encL
 
 /-- **One term of the sum of a row is polynomial-time.** -/
 theorem rowBody_polyTime :
-    ComputableInPolyTime rowBody (encProd (encProd encUnary encBits) encRowState)
-      encRowState := by
+    ComputableInPolyTime rowBody (BooleanFold.encCallbackInput encRowState) encRowState := by
+  open scoped BooleanFold in
   have _ := chosenBy_polyTime
   have _ := truncFl_polyTime
   have _ : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × (RowCtx × List ℕ) =>
-        rowTerm q.2.1.P q.2.1.ℓ q.2.1.tests (chosenBy q.2.1.sel q.1.2))
-      (encProd (encProd encUnary encBits) encRowState) (encList encNat) :=
-    rowTerm_polyTime.comp (encIn := encProd (encProd encUnary encBits) encRowState)
-      (g := fun q => ((q.2.1.P, q.2.1.ℓ, q.2.1.tests), chosenBy q.2.1.sel q.1.2)) (by polytime)
+      (fun q : BooleanFold.CallbackInput (RowCtx × List ℕ) =>
+        rowTerm q.acc.1.P q.acc.1.ℓ q.acc.1.tests (chosenBy q.acc.1.sel q.word))
+      (BooleanFold.encCallbackInput encRowState) (encList encNat) :=
+    rowTerm_polyTime.comp (encIn := BooleanFold.encCallbackInput encRowState)
+      (g := fun q => ((q.acc.1.P, q.acc.1.ℓ, q.acc.1.tests), chosenBy q.acc.1.sel q.word))
+      (by polytime)
   exact (by polytime : ComputableInPolyTime
-    (fun q : (ℕ × List Bool) × (RowCtx × List ℕ) =>
-      (q.2.1, if (q.2.1.sel.length - q.1.2.count true) % 2 = 0 then
-        add q.2.1.P (truncFl q.2.1.ℓ) q.2.2
-          (rowTerm q.2.1.P q.2.1.ℓ q.2.1.tests (chosenBy q.2.1.sel q.1.2))
-      else sub q.2.1.P (truncFl q.2.1.ℓ) q.2.2
-        (rowTerm q.2.1.P q.2.1.ℓ q.2.1.tests (chosenBy q.2.1.sel q.1.2))))
-    (encProd (encProd encUnary encBits) encRowState) encRowState).of_enc_eq
+    (fun q : BooleanFold.CallbackInput (RowCtx × List ℕ) =>
+      (q.acc.1, if (q.acc.1.sel.length - q.word.count true) % 2 = 0 then
+        add q.acc.1.P (truncFl q.acc.1.ℓ) q.acc.2
+          (rowTerm q.acc.1.P q.acc.1.ℓ q.acc.1.tests (chosenBy q.acc.1.sel q.word))
+      else sub q.acc.1.P (truncFl q.acc.1.ℓ) q.acc.2
+        (rowTerm q.acc.1.P q.acc.1.ℓ q.acc.1.tests (chosenBy q.acc.1.sel q.word))))
+    (BooleanFold.encCallbackInput encRowState) encRowState).of_enc_eq
     fun ⟨⟨_, _⟩, ⟨_, _, _, _⟩, _⟩ => by simp only [rowBody]
 
 /-- **The entries of columns are polynomial-time.** -/
@@ -299,7 +289,7 @@ theorem colEntry_polyTime :
       q.1.vars.countP fun v =>
         decide (v ∉ (selected q.1.blocks (blockIndices q.1.blocks q.2)).map Prod.snd))
       (encProd encColDesc encBits) encUnary := by polytime
-  exact (cons' (computableInPolyTime_mod_two_pow (binary_two_pow.comp hu)
+  exact (cons' (binary_mod_two_pow (binary_two_pow.comp hu)
     (encColDesc_P_polyTime (fst _ _))) (const [])).of_enc_eq fun ⟨⟨_, _, _⟩, _⟩ => rfl
 
 end PolyTime

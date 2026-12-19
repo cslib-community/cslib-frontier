@@ -204,8 +204,12 @@ noncomputable def bernStepProto (L : ℕ) : Protocol 1 Unit Bool Unit Unit :=
   coinStepProto (ProbComp.sampleZeroCoin L)
 
 /-- Ideal stateless `1`-party reference protocol returning `false` on every party query. -/
-def falseStepProto : Protocol 1 Unit Bool Unit Unit :=
-  coinStepProto (pure false)
+@[expose] def falseStepProto : Protocol 1 Unit Bool Unit Unit := fun _ _ =>
+  { State := Unit
+    init := pure ()
+    handle := fun q _ => match q with
+      | .inl _ => (fun b => (some b, ())) <$> ProbOracleComp.sample (pure false)
+      | .inr _ => pure ((), ()) }
 
 /-- **Subroutine upper bound (`≤ qZ * (1 / 2 ^ L)`)**: `bernStepProto L` and `falseStepProto` are
 `ucWithinCalls`-indistinguishable against the dummy adversary with error `qZ * (1 / 2 ^ L)` (hence
@@ -362,7 +366,8 @@ theorem advantage_compose_bernStep_eq (k L : ℕ)
   have hideal :
       ucGame (UC.compose (orRepeatHybrid k) falseStepProto) S ⟨∅, askOnceEnv, []⟩ κ =
         PMF.pure false := by
-    rw [ucGame, falseStepProto, eval_exec_compose_orRepeat_coinStep (pure false) κ S,
+    rw [ucGame, show falseStepProto = coinStepProto (pure false) from rfl,
+      eval_exec_compose_orRepeat_coinStep (pure false) κ S,
       ProbComp.eval_pure, evalCoinFold_pure_false]
   have hfalse :
       (ucDummyGame (UC.compose (orRepeatHybrid k) (bernStepProto L)) ⟨∅, askOnceEnv, []⟩ κ)
@@ -515,13 +520,17 @@ private theorem eval_exec_compose_orRepeat_countStep {k : ℕ} (step : ℕ → B
       rfl)
     (List.finRange k) false 0
 
-private theorem foldl_falseCount_fst {k : ℕ} (l : List (Fin k)) (c : ℕ) :
+/-- Fold a `Bool × ℕ` accumulator over `l` where every step returns `false` and increments the
+counter: the accumulator remains `false`. -/
+theorem foldl_falseCount_fst {k : ℕ} (l : List (Fin k)) (c : ℕ) :
     (l.foldl (fun (p : Bool × ℕ) _ => (p.1 || false, p.2 + 1)) (false, c)).1 = false := by
   induction l generalizing c with
   | nil => rfl
   | cons _ js ih => simpa only [List.foldl_cons, Bool.false_or] using ih (c + 1)
 
-private theorem foldl_threshold_fst {k : ℕ} (l : List (Fin k)) (acc : Bool) (c : ℕ) :
+/-- Fold a threshold-counter step over `l`: the output flag is `acc` or whether `l` is nonempty
+and the final counter reaches `k`. -/
+theorem foldl_threshold_fst {k : ℕ} (l : List (Fin k)) (acc : Bool) (c : ℕ) :
     (l.foldl (fun (p : Bool × ℕ) _ => (p.1 || decide (k ≤ p.2 + 1), p.2 + 1)) (acc, c)).1 =
       (acc || (!l.isEmpty && decide (k ≤ c + l.length))) := by
   induction l generalizing acc c with

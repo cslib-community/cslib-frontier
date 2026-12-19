@@ -23,14 +23,18 @@ module imports:
   * a concrete `IHAT-OMUF` forger winning with probability `1` on an accepting scheme, paired with
     boundary rejections for duplicate nullifiers, empty Anchor Sets, and `maxShows = 0`;
   * a concrete `IHAT-ChalBind` MitM adversary winning with probability `1` on a challenge-malleable
-    scheme sharing the same `Types` interface, plus a boundary check verifying that replaying a
-    redemption under a permuted Anchor Set (`[2, 1]` vs. `[1, 2]`) does not win `chalBindAccept`;
+    scheme sharing the same `Types` interface, a boundary check verifying that replaying a
+    redemption under a permuted Anchor Set (`[2, 1]` vs. `[1, 2]`) does not win `chalBindAccept`,
+    and a regression witness verifying that `chalBindOracle`'s `.clientRedeem` rejects duplicate
+    (`[1, 1]`) and empty (`[]`) Anchor Sets without logging or breaking `ChallengeBinding` even on
+    a set-canonicalizing scheme ignoring duplicate entries in `params.anchors`;
   * a concrete `IHAT-UNLINK` distinguisher achieving advantage `1` on an issuer-leaking scheme,
     plus admissibility-guard witnesses showing split-view Anchor Set probes (`pk ∉ anchors`) and
     out-of-range `showIndex ≥ maxShows` probes are rejected with zero advantage even on that leaky
     scheme;
-  * an idealized `RedeemDistIndep` scheme instantiating
-    `advantage_unlinkExperiment_eq_zero_of_redeemDistIndep`.
+  * a degenerate `RedeemDistIndep` scheme with one constant request and nullifier, instantiating
+    `advantage_unlinkExperiment_eq_zero_of_redeemDistIndep`, and a proof that the correct multishow
+    `toyScheme` does not satisfy `RedeemDistIndep`.
 * **ACT**:
   * a concrete `toyActScheme` satisfying modular multi-round `ACT.Scheme.Correct` (`IssueCorrect` +
     `SpendCorrect` + `RefundCorrect`) plus a two-round `ReachableToken` balance witness;
@@ -245,6 +249,113 @@ private theorem chalBindAccept_rejects_permuted_anchors :
         req := (1, 0, 0, 1, 0) } = false := by
   decide
 
+/-- Set-canonicalizing variant of `toyScheme` whose `redeemReq` and `verifyRedeem` ignore duplicate
+entries in `params.anchors` (checking only non-emptiness and membership, not `Nodup`). -/
+private def setCanonScheme : Scheme toyTypes :=
+  { toyScheme with
+    redeemReq := fun tok params showIndex =>
+      if !params.anchors.isEmpty ∧ tok.1 ∈ params.anchors ∧
+          tok.2 = params.ctxIss ∧ showIndex < params.maxShows
+      then pure (some (tok.1, params.ctxIss, params.ctxRed, params.chal, showIndex))
+      else pure none
+    verifyRedeem := fun params rreq =>
+      let (pk, cIss, cRed, ch, idx) := rreq
+      if !params.anchors.isEmpty ∧ pk ∈ params.anchors ∧
+          cIss = params.ctxIss ∧ cRed = params.ctxRed ∧ ch = params.chal ∧ idx < params.maxShows
+      then some (pk, cIss, cRed, idx)
+      else none }
+
+/-- Non-vacuity check: `setCanonScheme` itself accepts duplicate anchors `[1, 1]` in both
+`redeemReq` and `verifyRedeem`. -/
+private theorem setCanonScheme_accepts_dup_anchors :
+    setCanonScheme.redeemReq (1, 0) ⟨[1, 1], 0, 0, 1, 1⟩ 0 = pure (some (1, 0, 0, 1, 0)) ∧
+      setCanonScheme.verifyRedeem ⟨[1, 1], 0, 0, 1, 1⟩ (1, 0, 0, 1, 0) = some (1, 0, 0, 0) := by
+  simp [setCanonScheme]
+
+/-- Regression witness: `chalBindOracle`'s `.clientRedeem` rejects duplicate anchors `[1, 1]`
+and empty anchors `[]` by returning `none` with state unchanged (not adding to `honestNullifiers`
+or `logged`), even on the set-canonicalizing `setCanonScheme`. -/
+private theorem chalBindOracle_rejects_dup_and_empty_anchors :
+    let st : ChalBindState toyTypes := ⟨[⟨1, 0, (1, 0)⟩], [], []⟩
+    ProbComp.eval ((chalBindOracle setCanonScheme (fun _ : Fin 1 => ⟨1, 1⟩)
+        (.clientRedeem 0 [1, 1] 0 1 0 1)).run st) = PMF.pure (none, st) ∧
+      ProbComp.eval ((chalBindOracle setCanonScheme (fun _ : Fin 1 => ⟨1, 1⟩)
+        (.clientRedeem 0 [] 0 1 0 1)).run st) = PMF.pure (none, st) := by
+  simp [chalBindOracle, validAnchorSet]
+
+/-- Replay adversary attempting to trigger `.clientRedeem` with duplicate anchors `[pk0, pk0]`
+and then win `chalBindAccept` under deduplicated `[pk0]`. -/
+private def dupAnchorChalBindAdversary : ChalBindAdversary toyTypes 1 :=
+  fun pks =>
+    show ProbOracleComp (chalBindReply toyTypes (N := 1)) _ from do
+      let _ ← ProbOracleComp.query (spec := chalBindReply toyTypes (N := 1))
+        (ChalBindQuery.clientIssue ⟨0, by omega⟩ 0)
+      let pk0 := pks ⟨0, by omega⟩
+      let rreq? ← ProbOracleComp.query (spec := chalBindReply toyTypes (N := 1))
+        (ChalBindQuery.clientRedeem 0 [pk0, pk0] 0 1 0 1)
+      let rreq := rreq?.getD (pk0, 0, 0, 1, 0)
+      return
+        { params := ⟨[pk0], 0, 0, 1, 1⟩
+          req := rreq }
+
+/-- Regression witness: `dupAnchorChalBindAdversary` cannot falsely break `setCanonScheme` in
+`chalBindExperiment`, because `.clientRedeem` rejects `[pk0, pk0]` before logging. -/
+private theorem succProbability_dupAnchorChalBindAdversary_zero :
+    Experiment.succProbability
+      (chalBindExperiment setCanonScheme 1 dupAnchorChalBindAdversary) = 0 := by
+  have heval :
+      ProbComp.eval (chalBindExperiment setCanonScheme 1 dupAnchorChalBindAdversary) =
+        PMF.pure false := by
+    simp [chalBindExperiment, OracleComp.replicateFin_succ, OracleComp.replicateFin_zero,
+      setCanonScheme, toyScheme, dupAnchorChalBindAdversary, chalBindOracle, chalBindAccept,
+      allHonestAnchors, validAnchorSet]
+  simp [Experiment.succProbability, Game.succProbability, heval]
+
+/-- `dupAnchorChalBindAdversary` does not break `ChallengeBinding` on `setCanonScheme`. -/
+private theorem challengeBinding_setCanonScheme_dupAnchorAdversary :
+    ChallengeBinding (T := fun _ => toyTypes) (fun _ => setCanonScheme) (fun _ => 1)
+      (Adversary := Unit) (fun _ _ => dupAnchorChalBindAdversary) (fun _ => True) := by
+  refine ⟨⟨(), trivial⟩, fun _ _ => negligible_zero.congr fun _ => ?_⟩
+  simpa [Game.advantage_pure_false, Experiment.succProbability] using
+    succProbability_dupAnchorChalBindAdversary_zero.symm
+
+/-- `OneMoreUnforgeable` holds against all adversaries for a scheme that rejects every request. -/
+private theorem oneMoreUnforgeable_rejectingScheme :
+    OneMoreUnforgeable (T := fun _ => toyTypes)
+      (fun _ => { toyScheme with verifyRedeem := fun _ _ => none }) (fun _ => 1)
+      (Adversary := ∀ _ : ℕ, OmufAdversary toyTypes 1) id (fun _ => True) := by
+  refine ⟨⟨fun _ => toyOmufForger, trivial⟩, fun A _ => negligible_zero.congr fun n => ?_⟩
+  simpa [Game.advantage_pure_false, Experiment.succProbability] using
+    (succProbability_omufExperiment_eq_zero_of_no_verify
+      { toyScheme with verifyRedeem := fun _ _ => none } (fun _ _ => rfl) 1 (A n)).symm
+
+/-- One index with no contexts leaves no OMUF adversary, and `OneMoreUnforgeable` then fails. -/
+private theorem not_oneMoreUnforgeable_of_isEmpty_context {T : ℕ → Types}
+    [∀ n, DecidableEq (T n).PK] [∀ n, DecidableEq (T n).Context]
+    [∀ n, DecidableEq (T n).Nullifier] (F : ∀ n, Scheme (T n)) (N : ℕ → ℕ)
+    {Adversary : Type} (toAdv : Adversary → ∀ n, OmufAdversary (T n) (N n))
+    (Admissible : Adversary → Prop) (n : ℕ) [IsEmpty (T n).Context] :
+    ¬ OneMoreUnforgeable F N toAdv Admissible := by
+  rintro ⟨⟨A, _⟩, _⟩
+  obtain ⟨kp, _⟩ := (ProbComp.eval (F n).keyGen).support_nonempty
+  obtain ⟨⟨out, _⟩, _⟩ := (ProbComp.eval (((toAdv A n fun _ => kp.pk).runState
+    (omufOracle (F n) fun _ => kp)).run ⟨[]⟩)).support_nonempty
+  exact isEmptyElim out.ctxIss
+
+/-- One index with no challenges leaves no `IHAT-ChalBind` adversary, and `ChallengeBinding` then
+fails. -/
+private theorem not_challengeBinding_of_isEmpty_challenge {T : ℕ → Types}
+    [∀ n, DecidableEq (T n).PK] [∀ n, DecidableEq (T n).Context]
+    [∀ n, DecidableEq (T n).Challenge] [∀ n, DecidableEq (T n).Nullifier]
+    (F : ∀ n, Scheme (T n)) (N : ℕ → ℕ) {Adversary : Type}
+    (toAdv : Adversary → ∀ n, ChalBindAdversary (T n) (N n)) (Admissible : Adversary → Prop)
+    (n : ℕ) [IsEmpty (T n).Challenge] : ¬ ChallengeBinding F N toAdv Admissible := by
+  rintro ⟨⟨A, _⟩, _⟩
+  obtain ⟨kp, _⟩ := (ProbComp.eval (F n).keyGen).support_nonempty
+  obtain ⟨⟨out, _⟩, _⟩ := (ProbComp.eval (((toAdv A n fun _ => kp.pk).runState
+    (chalBindOracle (F n) fun _ => kp)).run ⟨[], [], []⟩)).support_nonempty
+  exact isEmptyElim out.params.chal
+
 /-! ### 4. `IHAT-UNLINK`: issuer-leaking attack, admissibility guards, and idealized perfection -/
 
 /-- Distinguisher against `toyScheme`: issues tokens under Anchors `1` and `2`, challenges on
@@ -324,7 +435,7 @@ private theorem advantage_splitViewAndRangeProbe_zero :
       preservesChallengePattern]
   simp [Experiment.advantage, h0, h1]
 
-/-- Carrier types for the idealized perfectly unlinkable scheme. -/
+/-- Carrier types for the degenerate constant-request scheme. -/
 private abbrev idealUnlinkTypes : Types where
   PK := ℕ
   SK := ℕ
@@ -337,7 +448,8 @@ private abbrev idealUnlinkTypes : Types where
   IssueResponse := Unit
   RedeemRequest := Unit
 
-/-- Idealized perfectly unlinkable scheme whose `redeemReq` depends only on public inputs. -/
+/-- Degenerate scheme with one constant request and nullifier, so a verifier rejecting repeated
+nullifiers would accept only one redemption. -/
 private def idealUnlinkScheme : Scheme idealUnlinkTypes where
   keyGen := pure ⟨0, 0⟩
   issueReq _ := pure ((), ())
@@ -351,6 +463,16 @@ private theorem advantage_idealUnlinkScheme_zero (A : UnlinkAdversary idealUnlin
       (unlinkExperiment idealUnlinkScheme A true) = 0 :=
   advantage_unlinkExperiment_eq_zero_of_redeemDistIndep idealUnlinkScheme
     (fun _ _ _ _ _ _ _ => rfl) A
+
+/-- The correct, nullifier-deterministic `toyScheme` gives show indices `0` and `1` of one token
+different nullifiers, so it does not satisfy `RedeemDistIndep`. -/
+private theorem not_redeemDistIndep_toyScheme : ¬ RedeemDistIndep toyScheme := fun hind => by
+  have h := hind.nullifier_eq toyScheme_nullifierDeterministic
+    (tok₀ := (1, 0)) (tok₁ := (1, 0)) (params := ⟨[1], 0, 0, 0, 2⟩) (i₀ := 0) (i₁ := 1)
+    (rreq₀ := (1, 0, 0, 0, 0)) (rreq₁ := (1, 0, 0, 0, 1)) (nf₀ := (1, 0, 0, 0))
+    (nf₁ := (1, 0, 0, 1)) (by decide) (by decide) (by simp [toyScheme, validAnchorSet])
+    (by simp [toyScheme, validAnchorSet]) (by decide) (by decide)
+  simp at h
 
 end IHATTests
 
@@ -383,6 +505,7 @@ private abbrev toyActTypes : Types where
 `Token := (bal, nf)`, `PendingSpend := remBal`, `SpendRequest := (nf, debit, chal, oldBal)`. -/
 private def toyActScheme : Scheme toyActTypes where
   maxCredit := 12
+  maxCredit_pos := by decide
   keyGen := pure ⟨1, 1, 1⟩
   issueReq c₀ _ctxIss :=
     if 0 < c₀ ∧ c₀ ≤ 12 then pure (some (c₀, c₀)) else pure none
@@ -618,9 +741,26 @@ private theorem not_challengeBinding_malleableActScheme :
         (Adversary := ∀ _ : ℕ, ChalBindAdversary toyActTypes) id (fun _ => True) := by
   intro hsec
   refine not_negligible_const one_ne_zero
-    ((hsec (fun _ => toyActChalBindAdversary) trivial).congr fun _ => ?_)
+    ((hsec.2 (fun _ => toyActChalBindAdversary) trivial).congr fun _ => ?_)
   simpa [Game.advantage_pure_false, Experiment.succProbability] using
     succProbability_toyActChalBindAdversary
+
+/-- One index with no challenges leaves no `ACT-ChalBind` adversary, and `ChallengeBinding` then
+fails. -/
+private theorem not_actChallengeBinding_of_isEmpty_challenge {T : ℕ → Types}
+    [∀ n, DecidableEq (T n).Context] [∀ n, DecidableEq (T n).Challenge]
+    [∀ n, DecidableEq (T n).Nullifier] (F : ∀ n, Scheme (T n)) (mode : VerifiabilityMode)
+    {Adversary : Type} (toAdv : Adversary → ∀ n, ChalBindAdversary (T n))
+    (Admissible : Adversary → Prop) (n : ℕ) [IsEmpty (T n).Challenge] :
+    ¬ ChallengeBinding F mode toAdv Admissible := by
+  rintro ⟨⟨A, _⟩, _⟩
+  obtain ⟨kt, _⟩ := (ProbComp.eval (F n).keyGen).support_nonempty
+  -- Any oracle extracts an output; this one answers every query with `none`.
+  obtain ⟨⟨out, _⟩, _⟩ := (ProbComp.eval (((toAdv A n kt.pk none).runState (σ := Unit)
+    fun q => match q with
+      | .issue .. | .spend .. | .refund .. | .clientIssue .. | .clientSpend ..
+      | .clientFinalize .. => pure none).run ())).support_nonempty
+  exact isEmptyElim out.chal
 
 /-! ### 8. `ACT-UNLINK`: balance-leaking attack, overdraft/overflow guards, and stalling -/
 

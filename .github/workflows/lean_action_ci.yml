@@ -120,6 +120,18 @@ jobs:
         run: python3 -B scripts/check_operator_manual.py
       - name: "Source hygiene"
         run: python3 -B scripts/check_hygiene.py --check-simp
+      # Cap newly added Lean files under CslibFrontier/ and CslibFrontierTests/ at 2,000 lines
+      # (renames of pre-existing files are excluded). Sources only: no Lean.
+      - name: "New-file line-count limit"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_hygiene.py --added-only --base "$BASE" --max-lines 2000 --lines-only
       # Cross-index references.bib (canonical) with manual/sources.md: reject malformed entries,
       # unsorted or duplicate keys, duplicate DOIs/arXiv/IACR IDs, broken key references, and new
       # manual/sources.md literature entries without a matching references.bib entry (#9550).
@@ -150,6 +162,24 @@ jobs:
       - name: "Encoding readability report"
         if: github.event_name != 'pull_request'
         run: python3 -B scripts/check_encoding_readability.py --report
+      # New exported named declarations under CslibFrontier/ must live in Cslib.* (including
+      # Cslib.ForMathlib.* for Mathlib candidates) or Turing.* (#14813; policy/build-and-files.md,
+      # File rules). Pull requests compare against the union of outside-root declarations in the
+      # changed set's base versions so renames and module splits pass without a baseline file;
+      # merge groups and pushes only report. Sources only: no Lean.
+      - name: "Root namespace ratchet (changed modules)"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_root_namespaces.py --base "$BASE"
+      - name: "Root namespace report"
+        if: github.event_name != 'pull_request'
+        run: python3 -B scripts/check_root_namespaces.py --report
       # New named assumptions must verify their source locators before landing rather than adding
       # `"locator not verified"` debt to `scripts/hardness_assumptions_baseline.json` or
       # `manual/programs-crypto-and-probability/assumptions.md`. Sources only: no Lean.
@@ -163,13 +193,51 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"
+      # Block net-new uncertified `gap` entries (and downgrades to `gap`) in
+      # `scripts/reduction_witnesses_baseline.json` so the gap set only shrinks. Sources only:
+      # no Lean.
+      - name: "Reduction witness gap ratchet"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_reduction_witnesses.py --check-gap-ratchet --base "$BASE"
+      # Prevent new reverse-layering imports from `CslibFrontier/Foundations/` into downstream
+      # domain subtrees while preserving pre-existing edges at the comparison base. Sources only:
+      # no Lean.
+      - name: "Foundations layering ratchet"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_foundations_layering.py --base "$BASE"
       # The API documentation (docbuild/) and the guide (guide/) are separate Lake projects that
       # share the library's toolchain and `.lake/packages`, so their lockfiles must follow the root
       # pins. Checking here makes a root cslib or Mathlib bump without matching lockfile updates
       # fail before Lean setup; the Guide workflow also compiles examples for library/pin changes.
       # This reads only checked-in files: no Lean, network or `.lake`.
       - name: "Documentation pins"
+        if: >-
+          !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') &&
+          !(github.event_name == 'pull_request' && github.base_ref == 'bump/next')
         run: python3 -B scripts/check_docs.py --config-only
+      # On `bump/next` (manual dispatch or repair PRs), allow docbuild/guide lean-toolchain to lag
+      # the root toolchain with a warning while upstream `doc-gen4`/`verso` release-day tags are
+      # pending (`docs-tag-pending`), so `lean-checks` and `publish-bump-cache` run immediately.
+      # `main`, `merge_group`, and all PRs into `main` always run the strict step above.
+      - name: "Documentation pins (bump/next)"
+        if: >-
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') ||
+          (github.event_name == 'pull_request' && github.base_ref == 'bump/next')
+        run: python3 -B scripts/check_docs.py --config-only --allow-toolchain-lag
       # The pins decide what code runs at build time, so a pull request that changes one must
       # keep them at "upstream cslib `main` at a SHA": the canonical URL, a commit on upstream
       # `main`, every other package as cslib's own lockfile has it, and cslib's toolchain
@@ -214,8 +282,7 @@ jobs:
   # this run; the script reads the timeout from the rules of `main`. Set DISABLE_COLD_CACHE_GATE to
   # `1` or `true` to skip the job. A pull request into `bump/next` is on pins for which `main`
   # saves no snapshot, so it is not held; a non-draft stacked pull request into any other branch
-  # waits like one into `main`, because it follows `main`'s pins and can use the snapshot once it
-  # is saved. Draft pull requests skip both this gate and `lean-checks` unless labeled `run-ci`
+  # also waits in case it can use a new snapshot. Drafts skip both jobs unless labeled `run-ci`
   # (adding the label after a push takes effect on the next push or close/reopen, not a re-run).
   cold-cache-gate:
     needs: select-checks
@@ -509,10 +576,12 @@ jobs:
         timeout-minutes: 10
         # A run on `bump/next`, or a pull request into it, asks the bump bucket first: its
         # ancestors on the new pins were built there (scripts/cache/README.md, "The bump/next
-        # bucket"). Every other run asks the configured origins alone. A pull request into
-        # `main` asks for the first-parent chain of its base before its other ancestors (#13693).
+        # bucket"). Main and same-repo stacked PRs check the base ancestry first (#13693).
+        # This also enables the miss output consumed by publication recovery below.
         env:
-          COMPLEXITYLIB_CACHE_BASE_FIRST: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
+          COMPLEXITYLIB_CACHE_BASE_FIRST: >-
+            ${{ github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
+                (github.base_ref == 'main' || github.event.pull_request.head.repo.full_name == github.repository) }}
           COMPLEXITYLIB_CACHE_EXTRA_URLS: ${{ vars.BUMP_CACHE_BUCKET != '' && (github.ref == 'refs/heads/bump/next' || github.event_name == 'pull_request' && github.base_ref == 'bump/next') && format('https://storage.googleapis.com/{0}', vars.BUMP_CACHE_BUCKET) || '' }}
         run: |
           status=0
@@ -525,12 +594,12 @@ jobs:
           echo "::error title=Unconfirmed cache process shutdown::The remote-cache download may still be running; rerun the job."
           exit 125
       # Only a cold hosted PR whose ordinary mirrors missed or failed (excluding exit 125 above)
-      # needs this last resort. Keep GH_TOKEN out of the network cache reader. A normal miss leaves
-      # the build unchanged.
+      # needs this last resort. Keep GH_TOKEN out of the network cache reader.
       - name: Recover a cold PR from the main publication
         id: pr-publication
         if: >-
-          github.event_name == 'pull_request' && github.base_ref == 'main' &&
+          github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
+          (github.base_ref == 'main' || github.event.pull_request.head.repo.full_name == github.repository) &&
           runner.environment == 'github-hosted' &&
           (steps.remote-cache.outputs.miss == 'true' ||
            (steps.remote-cache.outcome == 'failure' &&
@@ -544,20 +613,87 @@ jobs:
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
           DISABLE_PR_BUILD_HANDOFF: ${{ vars.DISABLE_PR_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore --pr-publication
-      # Stop a same-repo hosted PR before a multi-hour cold build when no cache source completed
-      # restoration (pr-handoff, Actions snapshot, remote mirrors, and main publication all missed,
-      # failed, or were disabled) on pins that already have a cached `.lake/packages` entry. Note
-      # that partial `lake cache get` downloads from a failed remote restore live in Lake's default
-      # cache under `~/.elan` and intentionally do not satisfy this check. Pin-bump PRs
-      # (packages-cache miss), `bump/next` PRs, fork PRs (which do not receive repository
-      # variables), pushes, and merge groups are excluded. Set ALLOW_COLD_PR_BUILD=true (or 1) to
-      # override.
+      # A pin-bump pull request targeting `main`, its merge-queue build, and the first build of
+      # `main` on new pins have no snapshot or handoff on those pins, and none of their ancestors
+      # has outputs on those pins at the main origins. CI on `bump/next` built nearly the same
+      # sources on the same pins and published them to the bump bucket, so this step asks that
+      # bucket for the newest commits of `bump/next` whose toolchain and lockfile are exactly this
+      # checkout's, and downloads the outputs `.lake` lacks. Lake reuses one only for a module
+      # whose input hash matches; everything else is compiled below. On `main` pushes it runs only
+      # when no build snapshot matched these pins and no handoff was installed; on same-repo
+      # `pull_request` targeting `main` and `merge_group` it runs only when `.lake/packages`,
+      # build snapshots, and handoffs all missed AND `scripts/cache/restore.py --require-pin-change`
+      # confirms `lean-toolchain` or `lake-manifest.json` changed relative to the base commit
+      # (failing closed when the base or `git diff` is unavailable), so non-bump PRs and merge
+      # groups never touch the bump bucket. Fork PRs are excluded explicitly by `head.repo.full_name`
+      # (and receive no repository variables). A miss, a closed bucket (403), a malformed mapping or
+      # a timeout whose processes were confirmed stopped costs time and nothing else: the script
+      # exits 0 for all of them. It exits 125 only when it could not confirm that its downloader
+      # stopped; as for the ancestor handoff above, the step records its exit status and the next
+      # step fails the job on 125, so that no build starts beside a cache writer that may still be
+      # running. Any other failure of this optional step, such as its own timeout, still lets the
+      # job continue.
+      # Set the repository variable DISABLE_BUMP_CACHE_ON_MAIN to `1` or `true` to skip this
+      # lookup without a commit (on `main`, merge groups, and bump PRs into `main`). That stops
+      # later builds from asking the bump bucket and nothing more: outputs that an earlier
+      # successful build of `main` reused from it are by then in `main`'s `.lake/build` snapshot
+      # and in what that build published to the main GCS and MIT origins, and later builds can
+      # still load them from there. Removing those takes the recovery procedure in
+      # tools/cache-origin/SECURITY.md.
+      - name: Restore build outputs published by bump/next
+        id: bump-cache
+        if: >-
+          ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.main-handoff.outputs.restored != 'true') ||
+           (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            steps.packages-cache.outputs.cache-hit != 'true' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.lake-cache-fallback.outputs.cache-matched-key == '' &&
+            steps.pr-handoff.outputs.restored != 'true') ||
+           (github.event_name == 'merge_group' &&
+            steps.packages-cache.outputs.cache-hit != 'true' &&
+            steps.lake-volume.outputs.hit != 'true' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.lake-cache-fallback.outputs.cache-matched-key == '' &&
+            steps.ancestor-handoff.outputs.restored != 'true')) &&
+          vars.BUMP_CACHE_BUCKET != '' &&
+          vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true' && vars.DISABLE_BUMP_CACHE_ON_MAIN != '1' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        timeout-minutes: 13
+        env:
+          BUMP_CACHE_BUCKET: ${{ vars.BUMP_CACHE_BUCKET }}
+          COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT: "540"
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          args=(--missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next)
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            BASE=
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              BASE=$(git cat-file -p HEAD 2>/dev/null | sed -n 's/^parent //p' | head -n 1 || true)
+            fi
+            BASE=${BASE:-$RECORDED_BASE}
+            args+=(--require-pin-change="$BASE")
+          fi
+          status=0
+          python3 -B scripts/cache/restore.py "${args[@]}" || status=$?
+          echo "exit-status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Stop after an unconfirmed bump-cache shutdown
+        if: steps.bump-cache.outputs.exit-status == '125'
+        run: |
+          echo "::error title=Unconfirmed cache process shutdown::The bump-cache download may still be running; rerun the job."
+          exit 125
+      # Preserve the main-targeting bump path on package misses. Upper layers can still
+      # carry pre-bump pins and miss *both* caches (#17412, #17413).
       - name: Fail fast on total PR cache miss
         if: >-
-          github.event_name == 'pull_request' && github.base_ref == 'main' &&
+          github.event_name == 'pull_request' && github.base_ref != 'bump/next' &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           runner.environment == 'github-hosted' &&
-          steps.packages-cache.outputs.cache-hit == 'true' &&
+          (github.base_ref != 'main' || steps.packages-cache.outputs.cache-hit == 'true') &&
           steps.pr-handoff.outputs.restored != 'true' &&
           (steps.remote-cache.outputs.miss == 'true' || steps.remote-cache.outcome == 'failure') &&
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
@@ -566,52 +702,11 @@ jobs:
           if [ -d .lake/build/lib/lean/CslibFrontier ] || { [ -n "${LAKE_CACHE_DIR:-}" ] && [ -d "$LAKE_CACHE_DIR" ]; }; then
             exit 0
           fi
-          echo "::error title=PR build cache unavailable::No complete root build cache or main publication cache was restored (sources missed, failed, or were disabled); stopping before a multi-hour cold build. Re-run once a cache source recovers, or set ALLOW_COLD_PR_BUILD=true."
+          base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1 || true)
+          echo "Base $GITHUB_BASE_REF ($base), checkout pins:"
+          sha256sum lean-toolchain lake-manifest.json || true
+          echo "::error title=PR build cache unavailable::No Frontier outputs or compatible main publication restored. Check the lower branch's pins before retrying a stack. Retry after recovery or set ALLOW_COLD_PR_BUILD=true for an intentional cold build."
           exit 1
-      # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
-      # is a new revision, so none of its ancestors has outputs on those pins anywhere. CI on
-      # `bump/next` built nearly the same sources on the same pins and published them to the bump
-      # bucket, so this step asks that bucket for the newest commits of `bump/next` whose
-      # toolchain and lockfile are exactly this checkout's, and downloads the outputs `.lake`
-      # lacks. Lake reuses one only for a module whose input hash matches; everything else is
-      # compiled below. It runs only when no build snapshot matched these pins and no handoff was
-      # installed, so at most the first builds after a bump read the bucket. A miss, a closed
-      # bucket (403), a malformed mapping or a timeout whose processes were confirmed stopped
-      # costs time and nothing else: the script exits 0 for all of them. It exits 125 only when
-      # it could not confirm that its downloader stopped; as for the ancestor handoff above,
-      # the step records its exit status and the next step fails the job on 125, so that no
-      # build starts beside a cache writer that may still be running. Any other failure of this
-      # optional step, such as its own timeout, still lets the job continue.
-      # Set the repository variable DISABLE_BUMP_CACHE_ON_MAIN to `1` or `true` to skip this
-      # lookup without a commit. That stops later builds from asking the bump bucket and
-      # nothing more: outputs that an earlier successful build of `main` reused from it are by
-      # then in `main`'s `.lake/build` snapshot and in what that build published to the main GCS
-      # and MIT origins, and later builds can still load them from there. Removing those takes
-      # the recovery procedure in tools/cache-origin/SECURITY.md.
-      - name: Restore build outputs published by bump/next
-        id: bump-cache
-        if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          vars.BUMP_CACHE_BUCKET != '' &&
-          vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true' && vars.DISABLE_BUMP_CACHE_ON_MAIN != '1' &&
-          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
-          steps.lake-cache.outputs.cache-matched-key == '' &&
-          steps.main-handoff.outputs.restored != 'true'
-        continue-on-error: true
-        timeout-minutes: 13
-        env:
-          BUMP_CACHE_BUCKET: ${{ vars.BUMP_CACHE_BUCKET }}
-          COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT: "540"
-        run: |
-          status=0
-          python3 -B scripts/cache/restore.py --missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next || status=$?
-          echo "exit-status=$status" >> "$GITHUB_OUTPUT"
-          exit "$status"
-      - name: Stop after an unconfirmed bump-cache shutdown
-        if: steps.bump-cache.outputs.exit-status == '125'
-        run: |
-          echo "::error title=Unconfirmed cache process shutdown::The bump-cache download may still be running; rerun the job."
-          exit 125
       # Build the library, the `CslibFrontierTests` library test driver, and the Lean helper
       # executables in one Lake DAG so ready test modules backfill idle cores while long-pole
       # library stragglers finish. Pull requests, pushes and manual runs build every target, so
@@ -1226,7 +1321,8 @@ jobs:
 
   # Fast pull-request advisory job: surfaces source and PR-description notices in under a minute
   # (with a completed job summary, annotations and logs) instead of waiting for `source-checks`'s
-  # Python test suite or the end of `lean-checks`. Non-blocking and excluded from `ci-checks`.
+  # Python test suite or the end of `lean-checks`. Excluded from `ci-checks`; only the `PR title`
+  # step can fail it.
   pr-notices:
     if: github.event_name == 'pull_request'
     name: PR advisory notices
@@ -1234,6 +1330,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Advisory only: tactic blocks on lines a pull request adds or changes that repeat a block
@@ -1300,3 +1397,24 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
+      # Not advisory: a title outside the `AGENTS.md` format fails this job, which `ci-checks` does
+      # not need. Reads the current title through the API, since a re-run reuses the original event
+      # payload. `pr-title.yml` runs the same check when a title is edited (#13766).
+      - name: "PR title"
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -e
+          if ! TITLE=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title); then
+            echo "::warning::Could not fetch the current PR title; checking the title from the event."
+            TITLE=$EVENT_TITLE
+          fi
+          if ! grep -Eq '^(feat|fix|doc|style|refactor|test|chore|perf|ci)(\([^)]+\))?: [^ ].*[^.]$' <<<"$TITLE"; then
+            echo "PR title must look like 'feat(Scope): description' with no trailing period."
+            echo "Got: $TITLE"
+            echo "After fixing the title, re-run this job once the workflow run completes, or push a commit."
+            exit 1
+          fi

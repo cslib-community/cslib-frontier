@@ -12,7 +12,7 @@ For reductions whose budgets must preserve many unlike units, import [Game/Attac
 
 For native uniform quantum oracle-circuit families, [Game/Quantum.lean](../../CslibFrontier/Crypto/Game/Quantum.lean) specializes the same concrete-to-asymptotic API. `WithinOracleCircuits L n budget family` bounds qubits, elementary gates, coherent queries and the exact `encOracleCircuitDescription` length separately for every classical input length at most `L n`. `Indistinguishable.of_uniformOracleCircuits` derives asymptotic security from a concrete game bound and negligibility along every componentwise polynomial resource schedule; `of_succ_uniformOracleCircuits` handles one-sided success. Native generation supplies the schedules, provided `L` is polynomially bounded. The [checked resource client](../../CslibFrontierTests/QuantumOracleGames.lean) distinguishes equal legacy resources with unequal encodings and gives a conditional transfer with error `(queries² + gates * qubits + descriptionBits) / 2ⁿ`. These are finite-artifact and online-execution budgets: static generator code and offline generator time/workspace are not silently added to adversary runtime. A protocol must still prove the concrete premise and that its game uses only the declared input lengths. These bridges add no quantum-advice quantifier or random-oracle distribution and assert no scheme security theorem.
 
-To quantify native quantum tests directly over word ensembles, import [Computational/Quantum.lean](../../CslibFrontier/Crypto/Computational/Quantum.lean). `NativeQuantum.test family n x` supplies `(1ⁿ, x)` as the classical input, starts every quantum-input qubit at zero, runs against the all-zero XOR oracle, and uses the first terminally measured output bit as the decision; an empty output rejects. `NativeQuantum.distinguishingGame X family n` first draws `x ← X n`, and `NativeQuantum.ComputationallyIndistinguishable X Y` requires negligible advantage for every native `UniformOracleCircuitFamily`. `SupportsLength` and `IndistinguishableWithin` expose the common challenge-length and separate qubit, gate, query and exact-description bounds needed by `ComputationallyIndistinguishable.of_within`. The [checked ensemble client](../../CslibFrontierTests/Crypto/NativeQuantumIndistinguishability.lean) builds one growing family that reads the first challenge bit, proves an exact advantage of one on two point ensembles, and exercises the concrete bridge. This is a zero-advice, no-useful-oracle submodel: it does not supply QROM sampling, quantum advice, gate approximation or an equivalence with every QPPT convention.
+To quantify native quantum tests directly over word ensembles, import [Computational/Quantum.lean](../../CslibFrontier/Crypto/Computational/Quantum.lean). `NativeQuantum.test family n x` supplies `(1ⁿ, x)` as the classical input, starts every quantum-input qubit at zero, runs against the all-zero XOR oracle, and uses the first terminally measured output bit as the decision; an empty output rejects. `NativeQuantum.distinguishingGame X family n` first draws `x ← X n`, and `NativeQuantum.ComputationallyIndistinguishable X Y` requires negligible advantage for every native `UniformOracleCircuitFamily`. `SupportsLength` and `IndistinguishableWithin` bundle the common challenge-length contract for both ensembles with the separate qubit, gate, query and exact-description bounds (`Game.WithinOracleCircuits`) consumed by `ComputationallyIndistinguishable.of_within`. The [checked ensemble client](../../CslibFrontierTests/Crypto/NativeQuantumIndistinguishability.lean) builds one growing family that reads the first challenge bit, proves an exact advantage of one on two point ensembles, checks that exceeding the declared length cap refutes `IndistinguishableWithin`, and exercises the concrete bridge. This is a zero-advice, no-useful-oracle submodel: it does not supply QROM sampling, quantum advice, gate approximation or an equivalence with every QPPT convention.
 
 For a challenge that first draws a fair bit and then samples the corresponding word ensemble, import [Computational/Quantum/Mixture.lean](../../CslibFrontier/Crypto/Computational/Quantum/Mixture.lean). Write the mixture with the existing `(PMF.uniformOfFintype Bool).bind`; `SupportsLength.bind` propagates a common length cap. `IndistinguishableWithin.bind_uniformBool` averages the two branch bounds as `(ε false n budget + ε true n budget) / 2`, with the same native circuit and the same qubit, gate, query and exact-description budget. `ComputationallyIndistinguishable.bind_uniformBool` gives the asymptotic closure. The [ordinary client](../../CslibFrontierTests/Crypto/NativeQuantumMixture.lean) checks an attained half-advantage, cancellation, zero/one-bit length caps and both fixed-parity HQC assumption interfaces. The mixture is part of challenge sampling; these results do not compile an HQC reduction, charge sampling as a circuit operation, or prove IND-CPA security. Deterministic uniform generators can use the separate `GeneratorCertificate` API; native reduction generators, random coins, executed-generation costs and sampling error remain explicit obligations of [#5281](https://github.com/cslib-community/cslib-frontier/issues/5281).
 
@@ -3643,6 +3643,43 @@ p. 294). The collision for `H₁ ‖ H₂` at the end of §8.4.1 is not stated. 
 [`CslibFrontierTests/Crypto/MerkleDamgardMulticollision.lean`](../../CslibFrontierTests/Crypto/MerkleDamgardMulticollision.lean)
 show that 45 calls give an 8-collision with probability at least `3/4` for every compression
 function with one-bit chaining values and eight-bit blocks.
+
+For warrant-based Schnorr proxy signatures in the random-oracle model (following warrant-based
+delegation of Mambo–Usuda–Okamoto 1996, the Kim–Park–Won 1997 construction, and the malicious-proxy
+security framing of Boldyreva–Palacio–Warinschi ACM CCS 2003 / J. Cryptology 2012, instantiated
+for a single honest proxy `(pkO, pkP)` over Schnorr signatures and general/multiple-forking ROM
+analyses of Schnorr 1991, Pointcheval–Stern 2000, and Bellare–Neven 2006), import
+[`ProxySignature/Scheme.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/Scheme.lean),
+[`ProxySignature/ForkPass.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/ForkPass.lean),
+and [`ProxySignature/Security.lean`](../../CslibFrontier/Crypto/Computational/ProxySignature/Security.lean),
+building over a `DecodablePrimeOrderGroupFamily` on top of the algebraic protocol in
+[`ProxySignature.lean`](../../CslibFrontier/Crypto/Protocols/ProxySignature.lean). `Scheme.lean`
+provides encoded word structures `WordDelegation`, `WordProxySig`, and `ProxyWarrantKeys`
+(`encodeDelegation`, `decodeWordDelegation`, `decodeWordProxySig`,
+`decodeProxyWarrantKeys`), domain-separated hash points `proxyHwPoint` and `proxyHmPoint`,
+polynomial-time verifiers (`proxyVerifyDelegationWord`, `proxyVerifyWord`), original-signer
+two-fork extractor `proxyExtractOriginalSk`, native ROM algorithms (`proxyDelegateROM`,
+`proxySignROM`, `proxyVerifyROM`, with completeness `eval_proxyVerifyROM_honest_eq_one`), and
+malicious-proxy warrant EUF-CMA (`ProxyWarrantEUFCMA` via `wordProxyWarrantEufCmaGame` and
+`proxyWarrantNativeROMScheme`, where the proxy signer receives `(pkO, pkP, skP)` and queries the
+delegation and shared random oracles for a fresh warrant forgery). It also defines the dishonest
+original-signer protection game `wordProxyProtectionGame` and proves that KPW97 fails proxy
+protection (`not_proxyProtected_kpw97` via `originalSignerCancellationForger` and
+`succProbability_originalSignerCancellation_eq_one`, winning with probability `1`). `ForkPass.lean`
+certifies the strict-PPT single-pass forking harness `proxyForkPass` (`isPPTOn_proxyForkPass`,
+`eval_proxyForkPass`) and bridges the native game to `typedProxyWarrantEufCmaGame`
+(`typedProxyProgram`). `Security.lean` constructs the uniform strict-PPT two-order forking
+discrete-logarithm extractor `proxyForkingAdversary` (`isPPTOn_proxyForkingAdversary`) — branching
+between a 2-pass `Hw`-fork extractor for `skO` and a 4-pass nested `Hm`-then-`Hw` fork — and
+proves `succProbability_wordProxyWarrantEufCmaGame_le` and
+`PrimeOrderGroupFamily.DiscreteLog.warrantEufCma_proxyNativeROMScheme` (`F.ProxyWarrantEUFCMA` from
+`F.DiscreteLog fun n => PMF.pure (description n)`, `PolynomiallyBounded` description lengths,
+polynomial-time `width`, `2 ^ width n ≤ F.order (description n)`, and negligible
+`1 / 2 ^ width n`; general random setups, strong unforgeability, and dishonest-original protection
+under modified key derivation are out of scope). Concrete `d23` checks, a strict oracle-PPT
+forger client, unconditional Bertrand-prime parameter instantiation over `decodablePrimeFields`,
+and the probability-`1` KPW97 cancellation attack are exercised in
+[`CslibFrontierTests/Crypto/ProxySignatureSecurity.lean`](../../CslibFrontierTests/Crypto/ProxySignatureSecurity.lean).
 
 ## Commitments and ideal distributions
 

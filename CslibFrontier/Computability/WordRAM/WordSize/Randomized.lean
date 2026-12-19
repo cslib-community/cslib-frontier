@@ -22,13 +22,16 @@ This original module lifts randomized fixed-memory structured Word-RAM programs 
 running at any runtime target word width `2 ≤ w₂` obeying `w₁ ≤ C * w₂`, covering both word
 growth (`w₁ ≤ w₂`) and word shrinkage (`w₂ < w₁`) uniformly in `w₂` while preserving tight packed
 memory `packedWords S w₁ w₂ = (S * w₁ + w₂ - 1) / w₂` (zero slack words) and zero sampling bias.
-Flat-program lifting `compileCodeRand_program` and adaptive-adversary resizable `RCode` lifting
-`compileRCodeRand` live in `CslibFrontier.Computability.WordRAM.WordSize.RandomizedResizable`.
+Flat-program lifting `compileCodeRand_program` lives in
+`CslibFrontier.Computability.WordRAM.WordSize.Randomized.FlatLift`, and randomized
+multi-address-space simulation lives in
+`CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Randomized`.
 
 Choosing limb-capacity parameter `oversampleCap C a = 2 * C + a + 1` gives scratch width
 `7 * (3 * oversampleCap C a) + 14 = 42 * C + 21 * a + 35`, accommodating
 `oversampleCode (3 * C) a` (`39 * C + 18 * a + 23` registers) and both `copyToScratch` and
-`copyFromScratch` windows directly inside `compileCodeWithRand` and `compileRCodeWithRand`.
+`copyFromScratch` windows directly inside `compileCodeWithRand` (and address-space
+`compileMultiWithRand`).
 
 * **Growing fast path (`w₁ ≤ w₂`):** `compileCodeRand_execRandBounded_two_pow` (whose dyadic
   hypothesis is guarded by `w₂ < w₁ →`) forwards each `rand` directly to a single native `rand`
@@ -41,13 +44,13 @@ Choosing limb-capacity parameter `oversampleCap C a = 2 * C + a + 1` gives scrat
   (strictly below `R / M ^ a` when `1 ≤ R`, `0 < M`, and `M ≤ 2 ^ w₂`), and finite worst-case
   zero-retry execution for arbitrary `a` (including `a = 0`) whenever every executed source draw
   has dyadic cardinality `b + 1 = 2 ^ t`.
-* **Fixed-memory `loopUntil` handling:** `compileCodeRand_execRCodeDist`,
-  `compileCodeRand_firstTry_halted_le`, and `compileCodeRand_execRandBounded_two_pow` lift full
-  `ExecRandBounded` derivations including `Code.loopUntil`. `compileCodeRand_execCodeDistBounded`
-  targets `ExecCodeDistBounded` at tight frontier `base + packedWords S w₁ w₂` and guards
-  `IsLoopUntilFree c` by `w₂ < w₁ →` (supporting full `Code` in the growing regime `w₁ ≤ w₂`;
-  shrinking-regime `loopUntil` lifting is tracked on `#13297`). `compileCodeRand_execCodeDist`
-  delegates to it for compatibility.
+* **Fixed-memory `loopUntil` and retry-loop handling:** `compileCodeRand_execCodeDistBounded` and
+  `compileCodeRand_execCodeDist` (and flat `compileCodeRand_program` in `Randomized.FlatLift`)
+  lift full `ExecCodeDistBounded` derivations (including `Code.loopUntil` and unbounded
+  `loop_geometric` retry loops) across both growing (`w₁ ≤ w₂`) and shrinking
+  (`w₂ < w₁ ≤ C * w₂`) regimes. `compileCodeRand_firstTry_halted_le` and
+  `compileCodeRand_execRandBounded_two_pow` lift full finite-depth `ExecRandBounded` derivations
+  including `Code.loopUntil`.
 
 ## Main definitions
 
@@ -58,7 +61,6 @@ Choosing limb-capacity parameter `oversampleCap C a = 2 * C + a + 1` gives scrat
   `Cslib.WordRAM.WordSize.randBidirOverhead`: width-uniform step bounds and dispatch overhead.
 * `Cslib.WordRAM.WordSize.decodeMultiData`, `Cslib.WordRAM.WordSize.bidirHaltedFiber`: logical
   state decoder and disjoint fixed-memory halting fibers.
-* `Cslib.WordRAM.WordSize.IsLoopUntilFree`: structural predicate excluding `Code.loopUntil`.
 * `Cslib.WordRAM.WordSize.MultiLoopSynced`: synchronization invariant matching source `cond.Holds`
   to the compiled multi-limb condition registers at loop headers.
 * `Cslib.WordRAM.WordSize.multiRandCode`: scratch-embedded multi-limb oversampling gadget.
@@ -70,12 +72,12 @@ Choosing limb-capacity parameter `oversampleCap C a = 2 * C + a + 1` gives scrat
 ## Main results
 
 * `Cslib.WordRAM.WordSize.multiRandCode_execRandBounded_two_pow`,
-  `Cslib.WordRAM.WordSize.multiRandCode_execCodeDist`,
-  `Cslib.WordRAM.WordSize.multiRandCode_execRCodeDist`: dyadic worst-case, fixed-memory
-  distributional, and frontier-preserving resizable specifications of `multiRandCode`.
+  `Cslib.WordRAM.WordSize.multiRandCode_execCodeDistBounded`,
+  `Cslib.WordRAM.WordSize.multiRandCode_execCodeDist`: dyadic worst-case and fixed-memory
+  distributional specifications of `multiRandCode`.
 * `Cslib.WordRAM.WordSize.compileCodeRand_execRandBounded_two_pow`: zero-retry worst-case lifting
   (unrestricted draws for `w₁ ≤ w₂`; dyadic draws for `w₂ < w₁`).
-* `Cslib.WordRAM.WordSize.compileCodeRand_execRCodeDist`,
+* `Cslib.WordRAM.WordSize.compileCodeRand_execCodeDistBounded`,
   `Cslib.WordRAM.WordSize.compileCodeRand_execCodeDist`: zero-bias expected-time lifting for
   fixed-memory `Code` (valid for every `a : ℕ`).
 * `Cslib.WordRAM.WordSize.compileCodeRand_firstTry_halted_le`,
@@ -98,7 +100,6 @@ namespace Cslib.WordRAM.WordSize
 open Cslib.WordRAM
 open Cslib.WordRAM.Multiword (radix value Bounded value_congr one_lt_radix)
 open Cslib.WordRAM.Multiword.Exact (divModRegs)
-open Cslib.WordRAM.Resizable
 open scoped ENNReal
 
 

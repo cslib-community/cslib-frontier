@@ -11,10 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BranchingVector
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 public import CslibFrontier.Logics.Propositional.CNF.Tautology
-import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Foundations.Data.List.Blocks
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Card
 
 /-!
 # Explicit SAT branching rules: covering vs. partitioning and sub-`2 ^ n` search trees
@@ -31,8 +28,8 @@ We package formula-level branching rules with their declared disposition (`CNF.B
   satisfying assignments (`CNF.partitionsModels_varSplitBranches`).
 * **Naive clause literal cover** (`CNF.clauseCoverBranches c φ` for `c ∈ φ`): branching vector
   `[1, …, 1]`, covers satisfying assignments (`CNF.coversModels_clauseCoverBranches`), and fails to
-  partition them whenever `c` has two literals on distinct variables
-  (`CNF.not_partitionsModels_clauseCoverBranches_two`).
+  partition them in general, as witnessed on the single-clause formula `φ = [[l₁, l₂]]` whenever
+  `l₁.1 ≠ l₂.1` (`CNF.not_partitionsModels_clauseCoverBranches_two`).
 * **Disjoint prefix `k`-clause branching** (`CNF.clausePrefixBranches c φ` for `c ∈ φ`, fixing
   `[l₁]`, `[¬l₁, l₂]`, …, `[¬l₁, …, ¬l_{b-1}, l_b]`): partitions satisfying assignments
   (`CNF.partitionsModels_clausePrefixBranches`).
@@ -740,8 +737,9 @@ private theorem leaf_modelCountOn_eq {k : ℕ} {u : ClauseBranchState V}
     rw [modelCountOn, Finset.filter_true_of_mem fun σ _ => heval_true _, Finset.card_univ,
       Fintype.card_fun, Fintype.card_bool, Fintype.card_coe]
 
-/-- **Exact model-count conservation across `clausePrefixTree k`.** On any width-`≤ k` formula `φ`
-whose variables lie in `declared`, `φ.modelCountOn declared` equals the sum of leaf counts
+/-- **Exact model-count conservation across `clausePrefixTree k`.** For `φ` with each raw
+clause list of length `≤ k` (counting duplicates) and all variables in `declared`,
+`φ.modelCountOn declared` equals the sum of leaf counts
 `if [] ∈ l.formula then 0 else 2 ^ l.unassigned.card` over the leaves of `clausePrefixTree k`. -/
 theorem modelCountOn_eq_sum_clausePrefixTree_leaves {k : ℕ} {φ : CNF V} {declared : Finset V}
     (hwid : ∀ c ∈ φ, c.length ≤ k) (hvars : φ.vars.toFinset ⊆ declared) :
@@ -787,9 +785,9 @@ theorem modelCountOn_eq_sum_clausePrefixTree_leaves {k : ℕ} {φ : CNF V} {decl
   obtain ⟨hwid_l, hvars_l⟩ := reachable_valid hreach hwid hvars
   exact leaf_modelCountOn_eq hleaf hwid_l hvars_l
 
-/-- **Satisfiability equivalence across `clausePrefixTree k`.** A width-`≤ k` formula `φ` with
-variables in `declared` is satisfiable if and only if some leaf of `clausePrefixTree k` contains no
-empty clause. -/
+/-- **Satisfiability equivalence across `clausePrefixTree k`.** For a formula `φ` with
+each raw clause list of length `≤ k` (counting duplicates) and all variables in `declared`,
+satisfiability is equivalent to some leaf of `clausePrefixTree k` containing no empty clause. -/
 theorem satisfiable_iff_exists_clausePrefixTree_leaf {k : ℕ} {φ : CNF V} {declared : Finset V}
     (hwid : ∀ c ∈ φ, c.length ≤ k) (hvars : φ.vars.toFinset ⊆ declared) :
     φ.Satisfiable ↔

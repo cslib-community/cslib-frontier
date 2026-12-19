@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.LogCFL.BalancedEnco
 public import CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Space
@@ -26,7 +25,8 @@ Defines the structured state space (`ScanConfig`, `OuterState`, `ScanAcc`, `DfsS
 `ScanPhase`, `ScanState`), initial-state producer (`scanStart`), and `CountingStackMachine`
 transition system (`scanMachine`) executing Reinhardt–Allender's layer-by-layer double-counting
 min-isolation algorithm over the `balancedCircuitFin` contraction circuit of a logarithmic-space,
-polynomial-time `AuxPDA`, together with native `ComputableInSpace` certificates for every local
+polynomial-time `AuxPDA`, together with native `ComputableInSpaceWithOutput` certificates for every
+local
 machine callback.
 
 Semantic correctness, the `O(log n)` reachable-state bound, the uniform polynomial clock, and the
@@ -45,7 +45,7 @@ open Cslib.Circuits.Boolean Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 open Cslib.Code.JustesenFamily Cslib.Complexity.LogCFL.BalancedEncoding
 open Cslib.Reachability.Hoza
 open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.AuxPDA.SurfaceRadix
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### Machine phase, structured state, and binary encodings -/
 
@@ -108,10 +108,6 @@ instance instFiniteScanPhase : Finite ScanPhase := by
   refine Finite.of_injective
     (fun ph : ScanPhase => (⟨phaseCode ph, by cases ph <;> decide⟩ : Fin 17))
     fun a b h => phaseCode_injective (congrArg Fin.val h)
-
-/-- Step environment passed to `CountingStackMachine.next`: queried input bit, top stack symbol,
-and nondeterministic choice bit. -/
-abbrev StepEnv : Type := Option Bool × Option BitStackSym × Bool
 
 /-- Binary encoding of `ScanPhase` via its canonical natural code. -/
 abbrev encScanPhase : ScanPhase ↪ List Bool :=
@@ -331,12 +327,14 @@ variable {k : ℕ} {StackSym State : Type} [Fintype StackSym] [Fintype State]
 @[expose] noncomputable def scanNextPhase (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) (ph : ScanPhase) :
     ScanState × StepEnv → ScanState
-  | (st, inpOpt, top, br) =>
+  | (st, env) =>
     let cfg := st.cfg
     let o := st.outer
     let sc := st.scan
     let d := st.dfs
-    let inpBit := inpOpt.getD false
+    let inpBit := env.readBit.getD false
+    let top := env.topStack
+    let br := env.choice
     let M' := M.withEmptyStackHalt
     let s := cSpace * (Nat.log2 cfg.inputLen + 1)
     match ph with
@@ -545,7 +543,7 @@ variable {k : ℕ} {StackSym State : Type} [Fintype StackSym] [Fintype State]
 
 end MachineDef
 
-/-! ### Native `ComputableInSpace` certificates -/
+/-! ### Native `ComputableInSpaceWithOutput` certificates -/
 
 section InSpace
 
@@ -558,23 +556,25 @@ attribute [local fun_prop] bOffOutput_inSpace gateLayer_inSpace gateKindTag_inSp
 @[local fun_prop]
 private theorem evalGateWeight_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {cfg : α → ScanConfig} {seed g : α → ℕ}
-    (hcfg : ComputableInSpace cfg encIn encScanConfig Bs)
-    (hseed : ComputableInSpace seed encIn encNat Bs)
-    (hg : ComputableInSpace g encIn encNat Bs) :
-    ComputableInSpace (fun x => evalGateWeight (cfg x) (seed x) (g x)) encIn encNat Bs := by
+    (hcfg : ComputableInSpaceWithOutput cfg encIn encScanConfig Bs)
+    (hseed : ComputableInSpaceWithOutput seed encIn encNat Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => evalGateWeight (cfg x) (seed x) (g x)) encIn encNat Bs :=
+      by
   have _ := natSize
   have hseedReq := SeedRank.encRequest_mk_budget (encProd encFieldContext encNat)
-    (by space : ComputableInSpace (fun x => ((cfg x).field, g x)) encIn
+    (by space : ComputableInSpaceWithOutput (fun x => ((cfg x).field, g x)) encIn
       (encProd encFieldContext encNat) Bs)
     hseed
-    (by space : ComputableInSpace (fun x => min (cfg x).seedLen (Nat.size (cfg x).budgetPow))
+    (by space :
+      ComputableInSpaceWithOutput (fun x => min (cfg x).seedLen (Nat.size (cfg x).budgetPow))
       encIn encNat Bs)
   have hreq := WeightGenerator.encGateRequest_mk_budget (encProd encFieldContext encNat)
     hseedReq
-    (by space : ComputableInSpace (fun x =>
+    (by space : ComputableInSpaceWithOutput (fun x =>
       min (gateLayer (cfg x).surfCount (cfg x).rounds (g x) / 2) (Nat.size (cfg x).budgetPow))
       encIn encNat Bs)
-    (by space : ComputableInSpace (fun x =>
+    (by space : ComputableInSpaceWithOutput (fun x =>
       decide (gateLayer (cfg x).surfCount (cfg x).rounds (g x) % 2 = 1)) encIn encBool Bs)
   have hlimLe : (fun x => Nat.size (cfg x).budgetPow) ≼ Bs :=
     (BigOLe.of_le fun x =>
@@ -636,17 +636,17 @@ private theorem scanStart_expBound {α : Type} {k : ℕ} {StackSym State : Type}
   nlinarith
 
 private theorem scanStart_len_inSpace {α : Type} (enc : α ↪ List Bool) :
-    ComputableInSpace (fun a => (enc a).length) enc encNat
+    ComputableInSpaceWithOutput (fun a => (enc a).length) enc encNat
       (fun a => Nat.log2 (enc a).length + 1) := by
   have h0 := (computableInLogSpace_bitsLength.inSpace_of_length_log length_bitsLength_log).mono_le
     (fun w => Nat.le_succ _)
   exact h0.of_encIn_eq enc fun _ => rfl
 
 private theorem scanStart_rounds_inSpace {α : Type} (enc : α ↪ List Bool) (At Dt : ℕ) :
-    ComputableInSpace (fun a => roundsForSize (4 * (At * ((enc a).length + 1) ^ Dt) + 3))
+    ComputableInSpaceWithOutput (fun a => roundsForSize (4 * (At * ((enc a).length + 1) ^ Dt) + 3))
       enc encNat (fun a => Nat.log2 (enc a).length + 1) := by
   have _ := scanStart_len_inSpace enc
-  have _ := log2_add_one_inSpace (by space : ComputableInSpace
+  have _ := log2_add_one_inSpace (by space : ComputableInSpaceWithOutput
     (fun a => 4 * (At * ((enc a).length + 1) ^ Dt) + 3) enc encNat
     (fun a => Nat.log2 (enc a).length + 1))
   space [roundsForSize]
@@ -654,7 +654,7 @@ private theorem scanStart_rounds_inSpace {α : Type} (enc : α ↪ List Bool) (A
 private theorem scanStart_gateCount_inSpace {α : Type} {k : ℕ} {StackSym State : Type}
     [Fintype StackSym] [Fintype State]
     (enc : α ↪ List Bool) (cSpace At Dt : ℕ) :
-    ComputableInSpace (fun a =>
+    ComputableInSpaceWithOutput (fun a =>
       balancedGateCount
         (surfBound k (Fintype.card (Option State)) (Fintype.card StackSym)
           (enc a).length (cSpace * (Nat.log2 (enc a).length + 1)))
@@ -668,7 +668,8 @@ private theorem scanStart_gateCount_inSpace {α : Type} {k : ℕ} {StackSym Stat
 private theorem scanStartConfig_inSpace {α : Type} {k : ℕ} {StackSym State : Type}
     [Fintype StackSym] [Fintype State]
     (enc : α ↪ List Bool) (M : AuxPDA k Bool StackSym State) (cSpace At Dt : ℕ) :
-    ComputableInSpace (fun a => scanStartConfig M cSpace At Dt (enc a).length) enc encScanConfig
+    ComputableInSpaceWithOutput
+      (fun a => scanStartConfig M cSpace At Dt (enc a).length) enc encScanConfig
       (fun a => Nat.log2 (enc a).length + 1) := by
   have hn := scanStart_len_inSpace enc
   have _ := surfBound_inSpace k (Fintype.card (Option State)) (Fintype.card StackSym) cSpace hn
@@ -687,7 +688,7 @@ private theorem scanStartConfig_inSpace {α : Type} {k : ℕ} {StackSym State : 
 theorem scanStart_inSpace {α : Type} {k : ℕ} {StackSym State : Type}
     [Fintype StackSym] [Fintype State]
     (enc : α ↪ List Bool) (M : AuxPDA k Bool StackSym State) (cSpace At Dt : ℕ) :
-    ComputableInSpace (scanStart enc M cSpace At Dt) enc encScanState
+    ComputableInSpaceWithOutput (scanStart enc M cSpace At Dt) enc encScanState
       (fun a => Nat.log2 (enc a).length + 1) := by
   have _ := scanStartConfig_inSpace enc M cSpace At Dt
   space [scanStart]
@@ -697,25 +698,29 @@ section Callbacks
 variable {k : ℕ} {StackSym State : Type} [Fintype StackSym] [Fintype State]
 
 theorem scanQuery_inSpace (cSpace : ℕ) :
-    ComputableInSpace (scanQuery (k := k) (StackSym := StackSym) (State := State) cSpace)
+    ComputableInSpaceWithOutput (scanQuery (k := k) (StackSym := StackSym) (State := State) cSpace)
       encScanState encNat fun st => (encScanState st).length := by
   space [scanQuery]
 
 theorem scanHalted_inSpace :
-    ComputableInSpace scanHalted encScanState encBool fun st => (encScanState st).length := by
+    ComputableInSpaceWithOutput scanHalted encScanState encBool fun st =>
+      (encScanState st).length := by
   space [scanHalted]
 
 theorem scanAccept_inSpace :
-    ComputableInSpace scanAccept encScanState encBool fun st => (encScanState st).length := by
+    ComputableInSpaceWithOutput scanAccept encScanState encBool fun st =>
+      (encScanState st).length := by
   space [scanAccept]
 
 theorem scanBranches_inSpace :
-    ComputableInSpace scanBranches encScanState encBool fun st => (encScanState st).length := by
+    ComputableInSpaceWithOutput scanBranches encScanState encBool fun st =>
+      (encScanState st).length := by
   space [scanBranches]
 
 theorem scanStackOp_inSpace :
-    ComputableInSpace scanStackOp encScanState encStackOp fun st => (encScanState st).length := by
-  have hp : ComputableInSpace (fun st : ScanState => (st.phase, st.dfs.pushBit))
+    ComputableInSpaceWithOutput scanStackOp encScanState encStackOp fun st =>
+      (encScanState st).length := by
+  have hp : ComputableInSpaceWithOutput (fun st : ScanState => (st.phase, st.dfs.pushBit))
       encScanState (encProd encScanPhase encBool) fun st => (encScanState st).length := by space
   exact (budget_finite (encC := encStackOp) (fun p : ScanPhase × Bool =>
     if p.1 = .dfsPushDelim then .push none
@@ -730,51 +735,29 @@ private abbrev nextBs (p : ScanState × StepEnv) : ℕ := (encNextIn p).length
 
 @[local fun_prop]
 private theorem budget_boolBEq {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {f g : α → Bool} (hf : ComputableInSpace f encIn encBool Bs)
-    (hg : ComputableInSpace g encIn encBool Bs) :
-    ComputableInSpace (fun x => f x == g x) encIn encBool Bs :=
+    {f g : α → Bool} (hf : ComputableInSpaceWithOutput f encIn encBool Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x => f x == g x) encIn encBool Bs :=
   (budget_decideEq hf hg).of_enc_eq fun _ => by simp only [Bool.beq_eq_decide_eq]
 
-private theorem next_inpBit :
-    ComputableInSpace (fun p : ScanState × StepEnv => p.2.1.getD false)
-      encNextIn encBool nextBs :=
-  budget_finite (encC := encBool) (fun e : StepEnv => e.1.getD false) (by space)
-
-private theorem next_br :
-    ComputableInSpace (fun p : ScanState × StepEnv => p.2.2.2)
-      encNextIn encBool nextBs :=
-  budget_finite (encC := encBool) (fun e : StepEnv => e.2.2) (by space)
-
-private theorem next_topIsNone :
-    ComputableInSpace (fun p : ScanState × StepEnv => p.2.2.1.isNone)
-      encNextIn encBool nextBs :=
-  budget_finite (encC := encBool) (fun e : StepEnv => e.2.1.isNone) (by space)
-
-private theorem next_topIsDelim :
-    ComputableInSpace (fun p : ScanState × StepEnv => decide (p.2.2.1 = some none))
-      encNextIn encBool nextBs :=
-  budget_finite (encC := encBool) (fun e : StepEnv => decide (e.2.1 = some none)) (by space)
-
 private theorem next_topIsBit :
-    ComputableInSpace (fun p : ScanState × StepEnv =>
-      match p.2.2.1 with | some (some _) => true | _ => false) encNextIn encBool nextBs :=
+    ComputableInSpaceWithOutput (fun p : ScanState × StepEnv =>
+      match p.2.topStack with | some (some _) => true | _ => false) encNextIn encBool nextBs :=
   budget_finite (encC := encBool) (fun e : StepEnv =>
-    match e.2.1 with | some (some _) => true | _ => false) (by space)
+    match e.topStack with | some (some _) => true | _ => false) (by space)
 
 private theorem next_topBitNat :
-    ComputableInSpace (fun p : ScanState × StepEnv =>
-      match p.2.2.1 with | some (some b) => b.toNat | _ => 0) encNextIn encNat nextBs :=
+    ComputableInSpaceWithOutput (fun p : ScanState × StepEnv =>
+      match p.2.topStack with | some (some b) => b.toNat | _ => 0) encNextIn encNat nextBs :=
   budget_finite (encC := encNat) (fun e : StepEnv =>
-    match e.2.1 with | some (some b) => b.toNat | _ => 0) (by space)
+    match e.topStack with | some (some b) => b.toNat | _ => 0) (by space)
 
 private theorem nextPhase_dfsStep_inSpace (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .dfsStep)
+    ComputableInSpaceWithOutput (scanNextPhase M cSpace targetAccept .dfsStep)
       encNextIn encScanState nextBs := by
-  have _ := next_topIsNone
-  have _ := next_topIsDelim
   have _ := next_topBitNat
-  refine (show ComputableInSpace (fun p : ScanState × StepEnv =>
+  refine (show ComputableInSpaceWithOutput (fun p : ScanState × StepEnv =>
       let st := p.1
       let cfg := st.cfg
       let o := st.outer
@@ -782,16 +765,17 @@ private theorem nextPhase_dfsStep_inSpace (M : AuxPDA k Bool StackSym State)
       let d := st.dfs
       let tag := gateKindTag cfg.surfCount cfg.rounds d.dfsCur
       if tag = 0 then
-        if p.2.2.1.isNone then
+        if p.2.topStack.isNone then
           { st with
             phase := .orCheck1
             scan := { sc with seenCount := sc.seenCount + 1, seenSum := sc.seenSum + d.dfsW } }
-        else if decide (p.2.2.1 = some none) then
+        else if decide (p.2.topStack = some none) then
           { st with phase := .dfsPopDone, dfs := { d with dfsCur := 0 } }
         else
           { st with
             phase := .dfsPopBit
-            dfs := { d with popAcc := match p.2.2.1 with | some (some b) => b.toNat | _ => 0 } }
+            dfs := { d with
+              popAcc := match p.2.topStack with | some (some b) => b.toNat | _ => 0 } }
       else if tag = 1 then
         let c1 := gateChild1 cfg.surfCount cfg.rounds cfg.startSurf d.dfsCur
         let w := evalGateWeight cfg o.seed d.dfsCur
@@ -806,56 +790,55 @@ private theorem nextPhase_dfsStep_inSpace (M : AuxPDA k Bool StackSym State)
       else if tag = 3 then
         { st with phase := .dfsGuessOr, dfs := { d with guessRem := cfg.gateBits, guessVal := 0 } }
       else { st with phase := .haltReject }) encNextIn encScanState nextBs by space).of_enc_eq
-    fun ⟨_, _, top, _⟩ => by
+    fun ⟨_, env⟩ => by
       congr 1
       dsimp only [scanNextPhase]
-      rcases top with _ | _ | b <;> simp
+      rcases env.topStack with _ | _ | b <;> simp
 
 private theorem nextPhase_dfsPopBit_inSpace (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .dfsPopBit)
+    ComputableInSpaceWithOutput (scanNextPhase M cSpace targetAccept .dfsPopBit)
       encNextIn encScanState nextBs := by
   have _ := next_topIsBit
-  have _ := next_topIsDelim
   have _ := next_topBitNat
-  refine (show ComputableInSpace (fun p : ScanState × StepEnv =>
+  refine (show ComputableInSpaceWithOutput (fun p : ScanState × StepEnv =>
       let st := p.1
       let d := st.dfs
-      if (match p.2.2.1 with | some (some _) => true | _ => false) then
+      if (match p.2.topStack with | some (some _) => true | _ => false) then
         { st with
           phase := .dfsPopBit
           dfs := { d with popAcc := 2 * d.popAcc +
-            match p.2.2.1 with | some (some b) => b.toNat | _ => 0 } }
-      else if decide (p.2.2.1 = some none) then
+            match p.2.topStack with | some (some b) => b.toNat | _ => 0 } }
+      else if decide (p.2.topStack = some none) then
         { st with phase := .dfsPopDone, dfs := { d with dfsCur := d.popAcc } }
       else { st with phase := .haltReject }) encNextIn encScanState nextBs by space).of_enc_eq
-    fun ⟨_, _, top, _⟩ => by
+    fun ⟨_, env⟩ => by
       congr 1
       dsimp only [scanNextPhase]
-      rcases top with _ | _ | b <;> simp
+      rcases env.topStack with _ | _ | b <;> simp
 
 private theorem nextPhase_orCheck2_inSpace (M : AuxPDA k Bool StackSym State)
     (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanNextPhase M cSpace targetAccept .orCheck2)
+    ComputableInSpaceWithOutput (scanNextPhase M cSpace targetAccept .orCheck2)
       encNextIn encScanState nextBs := by
-  have _ := next_inpBit
-  change ComputableInSpace (fun p => scanNextPhase M cSpace targetAccept .orCheck2 p) _ _ _
+  change ComputableInSpaceWithOutput
+    (fun p => scanNextPhase M cSpace targetAccept .orCheck2 p) _ _ _
   simp only [scanNextPhase, ScanOrResult.update, Bool.beq_eq_decide_eq,
     apply_ite ScanOrResult.found, apply_ite ScanOrResult.minW, apply_ite ScanOrResult.tie]
   space
 
 theorem scanNext_inSpace (M : AuxPDA k Bool StackSym State) (cSpace : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanMachine M cSpace targetAccept).next
+    ComputableInSpaceWithOutput (scanMachine M cSpace targetAccept).next
       (encProd encScanState encStepEnv) encScanState
       fun p => (encProd encScanState encStepEnv p).length := by
-  have hphCode : ComputableInSpace (fun p : ScanState × StepEnv => phaseCode p.1.phase)
+  have hphCode : ComputableInSpaceWithOutput (fun p : ScanState × StepEnv => phaseCode p.1.phase)
       encNextIn encNat nextBs :=
     (encScanState_phase_budget (fst encScanState encStepEnv)).of_enc_eq fun _ => rfl
   have _ := natSize
-  have _ := next_inpBit
-  have _ := next_br
-  have _ := budget_finite (encC := encNat) Bool.toNat next_br
-  have hdisp := ComputableInSpace.dispatch phaseList .haltReject
+  have _ := budget_finite (encC := encNat) Bool.toNat
+    (by space : ComputableInSpaceWithOutput (fun p : ScanState × StepEnv => p.2.choice)
+      encNextIn encBool nextBs)
+  have hdisp := ComputableInSpaceWithOutput.dispatch phaseList .haltReject
     (fun ph p => scanNextPhase M cSpace targetAccept ph p) (fun ph _ => by
       cases ph with
       | dfsStep => exact nextPhase_dfsStep_inSpace M cSpace targetAccept

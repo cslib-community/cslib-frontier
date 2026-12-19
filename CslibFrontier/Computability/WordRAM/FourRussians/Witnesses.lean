@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
 public import Mathlib.Data.Nat.BitIndices
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
+import Mathlib.Tactic.FinCases
 
 /-!
 # Concrete Four-Russians BitOp Witnesses and Non-Vacuity Separations
@@ -32,6 +33,10 @@ inversion.
 
 ## Main results
 
+* `Cslib.WordRAM.FourRussians.popcountBitOp_le`,
+  `Cslib.WordRAM.FourRussians.popcount_mod_add`,
+  `Cslib.WordRAM.FourRussians.popcount_split`: range bound and radix-split identities for
+  `popcountBitOp`.
 * `Cslib.WordRAM.FourRussians.popcountBitOp_lookupTableCompatible`,
   `Cslib.WordRAM.FourRussians.popcountBitOp_nonAdaptiveFriendly`: positive compatibility and
   1-round parallel reducibility certificates for `popcountBitOp`.
@@ -70,7 +75,8 @@ private theorem popcount_mod_le (k x : ℕ) : (x % 2 ^ k).bitIndices.length ≤ 
         Finset.sum_le_sum fun j _ => by cases x.testBit j <;> decide
     _ = k := by simp
 
-private theorem popcountBitOp_le (k : ℕ) (x : Fin (2 ^ k)) : popcountBitOp k x ≤ k := by
+/-- The `k`-bit popcount of any `x : Fin (2 ^ k)` is at most `k`. -/
+theorem popcountBitOp_le (k : ℕ) (x : Fin (2 ^ k)) : popcountBitOp k x ≤ k := by
   rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
   exact popcount_mod_le k x.val
 
@@ -89,7 +95,8 @@ private theorem popcount_mod_succ (k x : ℕ) :
     rw [Nat.testBit_shiftRight, Nat.add_comm 1 j]
   rw [h0, htail, Nat.add_comm]
 
-private theorem popcount_mod_add (a b x : ℕ) :
+/-- Additive split of `(x % 2 ^ (a + b)).bitIndices.length` across `a` and `b` bits. -/
+theorem popcount_mod_add (a b x : ℕ) :
     (x % 2 ^ (a + b)).bitIndices.length =
       (x % 2 ^ a).bitIndices.length + ((x / 2 ^ a) % 2 ^ b).bitIndices.length := by
   rw [popcount_mod_eq_sum, popcount_mod_eq_sum, popcount_mod_eq_sum, Finset.sum_range_add]
@@ -332,7 +339,8 @@ private theorem pcSplitCode_exec {r L w : ℕ} {x : Fin (2 ^ L)}
   exact WP.of_execWithin hy ⟨by omega, fun j => (hyChunks j j.isLt).1,
     fun j => (hyChunks j j.isLt).2⟩
 
-private theorem popcount_split (k x : ℕ) :
+/-- Additive split of `x.bitIndices.length` into its low `k` bits and remaining high bits. -/
+theorem popcount_split (k x : ℕ) :
     (x % 2 ^ k).bitIndices.length + (x / 2 ^ k).bitIndices.length = x.bitIndices.length := by
   have hx : x < 2 ^ x := Nat.lt_two_pow_self
   have hkx : x < 2 ^ (k + x) := hx.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_left x k))

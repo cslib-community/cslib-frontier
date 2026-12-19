@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Concrete-security (`Game.IndistinguishableWithin`) global-setup UC transfers
@@ -22,7 +24,7 @@ without requiring `Polynomial` bounds) and explicit distinguishing error surface
 All theorems are original library infrastructure in the **statistical, call-bounded port model**
 (#6043, #11047):
 * Participants have unbounded local computation; computational polynomial-time execution and runtime
-  UC bounds remain open in #6043 and #11047.
+  UC bounds remain open in #11047.
 * Corruptions are static (`C : Finset (Fin n)`), protocols have a fixed party count `n` and fixed
   single-session structure sharing one global setup `G : GlobalSetup GSpec`, and communication is
   pull-only.
@@ -52,6 +54,10 @@ All theorems are original library infrastructure in the **statistical, call-boun
   `Cslib.Crypto.Protocols.UC.gEmulatesWithin_of_game`,
   `Cslib.Crypto.Protocols.UC.gEmulates_of_game`: bridges with `GEmulatesDummyWithin`,
   `GEmulatesWithin`, `GEmulatesDummy`, and `GEmulates`.
+* `Cslib.Crypto.Protocols.UC.globalExec_isQueryBounded_of_run`: tight factor-`1` `GlobalExec`
+  call-budget lift for any global setup whose `run` preserves `OracleComp.IsQueryBounded`.
+* `Cslib.Crypto.Protocols.UC.gAdvantage_within_one_eq_zero_of_handle_fst`: `1`-query minimality
+  helper for two pure-init global protocols whose initial party and network marginals agree.
 * `Cslib.Crypto.Protocols.UC.not_gIndistinguishableWithin_coinSetup`: concrete `1 / 2`
   global-setup non-programmability separation against `coinSetup`.
 -/
@@ -98,6 +104,20 @@ queries and private random samples** (contrast `ProbOracleComp.IsQueryBounded`).
     (π : GlobalProtocol n In Out NetQ NetR GSpec) :
     GlobalTest n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) GSpec → ℕ → Game :=
   gGame G π (gDummyAdversary n _ _ GSpec)
+
+-- Convert the game bound before specializing the setup, so the kernel need not reduce
+-- a concrete interactive execution to compare its advantage with the game adapter.
+private theorem gAdvantage_le_of_game {G : GlobalSetup GSpec}
+    {π : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec}
+    {φ : GlobalProtocol n In Out NetQ₂ NetR₂ GSpec}
+    {A : GlobalExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR GSpec}
+    {S : GlobalExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR GSpec}
+    {ε : ℕ → ℕ → ℝ≥0}
+    (h : Game.IndistinguishableWithin (gGame G π A) (gGame G φ S) gWithinCalls ε)
+    {κ q : ℕ} {C : Finset (Fin n)} {Z : GlobalEnvironment n In Out AdvQ AdvR GSpec}
+    {z : List Bool} (hZ : OracleComp.IsQueryBounded (Z κ z) q) :
+    gAdvantage G π φ A S C Z κ z ≤ ε κ q :=
+  h κ q ⟨C, Z, z⟩ hZ
 
 /-- Explicit black-box simulator call overhead `qA * (qD + 2) + (qD + 1)` matching
 `gCompSim_polyBounded`. -/
@@ -225,7 +245,7 @@ theorem gEmulatesDummyWithin_of_game {G : GlobalSetup GSpec}
     (hS : S_D.PolyBounded pD)
     (hInd : Game.IndistinguishableWithin (gDummyGame G π) (gGame G φ S_D) gWithinCalls ε) :
     GEmulatesDummyWithin G π φ pD (fun pZ κ => ε κ (pZ.eval κ)) :=
-  ⟨S_D, hS, fun C Z pZ hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩
+  ⟨S_D, hS, fun _ _ _ hZ κ z => gAdvantage_le_of_game hInd (hZ κ z)⟩
 
 /-- Lifting a concrete `Game.IndistinguishableWithin` dummy-adversary witness with polynomial
 simulator budget and negligible error along polynomial schedules to asymptotic `GEmulatesDummy`. -/
@@ -240,7 +260,7 @@ theorem gEmulatesDummy_of_game {G : GlobalSetup GSpec}
     (hε : ∀ pZ : Polynomial ℕ, Negligible (fun κ => ε κ (pZ.eval κ))) :
     GEmulatesDummy G π φ :=
   ⟨S_D, pD, hS, fun pZ => ⟨fun κ => ε κ (pZ.eval κ), hε pZ,
-    fun C Z hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩⟩
+    fun _ _ hZ κ z => gAdvantage_le_of_game hInd (hZ κ z)⟩⟩
 
 /-- Every polynomial `GEmulatesWithin` witness yields concrete `Game.IndistinguishableWithin`
 simulation for every concrete adversary `A` of budget `qA : ℕ → ℕ`. -/
@@ -285,7 +305,7 @@ theorem gEmulatesWithin_of_game {G : GlobalSetup GSpec}
   intro AdvQ AdvR A pA hA
   obtain ⟨S, hS, hInd⟩ := h AdvQ AdvR A (fun κ => pA.eval κ) hA
   refine ⟨S, g.comp (Polynomial.X + pA), fun κ C => ?_, fun κ => ?_,
-    fun C Z pZ hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩
+    fun _ _ _ hZ κ z => gAdvantage_le_of_game hInd (hZ κ z)⟩
   · simpa only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X] using hS κ C
   · simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl]
 
@@ -308,20 +328,9 @@ theorem gEmulates_of_game {G : GlobalSetup GSpec}
   obtain ⟨pS, hpS⟩ := hpoly pA
   exact ⟨S, pS, fun κ C => (hS κ C).mono (hpS κ),
     fun pZ => ⟨fun κ => ε (fun κ' => pA.eval κ') κ (pZ.eval κ), hε pA pZ,
-      fun C Z hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩⟩
+      fun _ _ hZ κ z => gAdvantage_le_of_game hInd (hZ κ z)⟩⟩
 
 /-! ### Concrete `1 / 2` global-vs-local non-programmability separation -/
-
-private def coinDistinguisherTest {AdvQ AdvR : Type} :
-    GlobalTest 1 Unit Bool AdvQ AdvR (netSpec Unit Bool) :=
-  ⟨∅, coinDistinguisherEnv, []⟩
-
-private theorem coinDistinguisherTest_withinCalls {AdvQ AdvR : Type} (κ : ℕ) :
-    gWithinCalls κ 2 (coinDistinguisherTest :
-      GlobalTest 1 Unit Bool AdvQ AdvR (netSpec Unit Bool)) :=
-  ((OracleComp.IsCostBounded.query _).bind fun _ =>
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (OracleComp.IsCostBounded.query _)).mono (by omega)
 
 /-- **Concrete global-setup non-programmability lower bound (`1 / 2`):** against shared `coinSetup`,
 no simulator `S` (even computationally and call-unbounded) can make
@@ -336,13 +345,95 @@ theorem not_gIndistinguishableWithin_coinSetup
       (gDummyGame coinSetup coinReaderProto)
       (gGame coinSetup indepCoinFunc.toGlobalProtocol S) gWithinCalls ε := by
   intro hInd
-  have hle := hInd κ 2 coinDistinguisherTest (coinDistinguisherTest_withinCalls κ)
-  have hEq : Game.advantage
-      (gDummyGame coinSetup coinReaderProto coinDistinguisherTest κ)
-      (gGame coinSetup indepCoinFunc.toGlobalProtocol S coinDistinguisherTest κ) =
-      gAdvantage coinSetup coinReaderProto indepCoinFunc.toGlobalProtocol
-        (gDummyAdversary 1 _ _ _) S ∅ coinDistinguisherEnv κ [] := rfl
-  rw [hEq, gAdvantage_coinSetup_eq_half] at hle
-  exact not_lt_of_ge hle hε
+  exact hε.not_ge <| (gAdvantage_coinSetup_eq_half S κ []).symm.trans_le
+    (gAdvantage_le_of_game hInd (by
+      simpa only [Polynomial.eval_ofNat] using
+        (coinDistinguisherEnv_polyBounded (AdvQ := RoutedNetQ 1 Unit Unit)
+          (AdvR := RoutedNetR Bool Unit) κ [])))
+
+/-- Tight factor-`1` call-budget lift for `GlobalExec` against any global setup `G` whose
+`(G κ).run` preserves `OracleComp.IsQueryBounded`. -/
+theorem globalExec_isQueryBounded_of_run (G : GlobalSetup GSpec)
+    (π : GlobalProtocol n In Out NetQ NetR GSpec)
+    (A : GlobalExecAdversary n In Out NetQ NetR AdvQ AdvR GSpec)
+    (C : Finset (Fin n)) (Z : GlobalEnvironment n In Out AdvQ AdvR GSpec)
+    {κ qπ qA qZ : ℕ} {z : List Bool}
+    (hG : ∀ (p : ProbOracleComp GSpec Bool) {m : ℕ},
+      OracleComp.IsQueryBounded p m → OracleComp.IsQueryBounded ((G κ).run p) m)
+    (hπ : (π κ C).IsBounded qπ) (hA : (A κ C).IsBounded qA)
+    (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
+    OracleComp.IsQueryBounded (GlobalExec G π A C Z κ z)
+      (ucAbsorbBound (ucAbsorbBound qZ qA) qπ) := by
+  rw [gExec_eq_gExec_dummy, gExec_dummyAdversary]
+  refine hG _ ((Machine.isQueryBounded_link
+    (isBounded_shareRight ((isBounded_routeCorrupt C hπ).mono (Nat.le_succ qπ)))
+    (gAbsorbAdversary_isBounded_at C hA hZ)).mono (le_of_eq ?_))
+  dsimp only [ucAbsorbBound]
+
+/-- `1`-query minimality for global setups: if `G`, `π₁`, and `π₂` have pure initial states and
+their initial single-activation party and network answer marginals agree, then every
+`1`-external-query environment (`ProbOracleComp.IsQueryBounded · 1`, allowing arbitrary private
+coins) has `0` distinguishing advantage against `gDummyAdversary`. -/
+theorem gAdvantage_within_one_eq_zero_of_handle_fst
+    (G : GlobalSetup GSpec) (π₁ π₂ : GlobalProtocol n In Out NetQ NetR GSpec)
+    (C : Finset (Fin n)) (κ : ℕ)
+    (s₁₀ : (π₁ κ C).State) (s₂₀ : (π₂ κ C).State) (sG₀ : (G κ).State)
+    (hi₁ : (π₁ κ C).init = pure s₁₀) (hi₂ : (π₂ κ C).init = pure s₂₀)
+    (hiG : (G κ).init = pure sG₀)
+    (hparty : ∀ i x,
+      (Machine.closeEval ((G κ).runFrom (((π₁ κ C).handle (.inl (i, x))).run s₁₀) sG₀)).map
+          (Prod.fst ∘ Prod.fst) =
+        (Machine.closeEval ((G κ).runFrom (((π₂ κ C).handle (.inl (i, x))).run s₂₀) sG₀)).map
+          (Prod.fst ∘ Prod.fst))
+    (hnet : ∀ u,
+      (Machine.closeEval ((G κ).runFrom (((π₁ κ C).handle (.inr u)).run s₁₀) sG₀)).map
+          (Prod.fst ∘ Prod.fst) =
+        (Machine.closeEval ((G κ).runFrom (((π₂ κ C).handle (.inr u)).run s₂₀) sG₀)).map
+          (Prod.fst ∘ Prod.fst))
+    (Z : GlobalEnvironment n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) GSpec)
+    (z : List Bool) (hZ : ProbOracleComp.IsQueryBounded (Z κ z) 1) :
+    gAdvantage G π₁ π₂ (gDummyAdversary n _ _ _) (gDummyAdversary n _ _ _) C Z κ z = 0 := by
+  let M₁ := (shareRight (routeCorrupt C (π₁ κ C))).comp (G κ)
+  let M₂ := (shareRight (routeCorrupt C (π₂ κ C))).comp (G κ)
+  have hinit₁ : M₁.init = pure (s₁₀, sG₀) := by
+    simp only [M₁, Machine.comp, shareRight, routeCorrupt, hi₁, hiG, pure_bind]
+  have hinit₂ : M₂.init = pure (s₂₀, sG₀) := by
+    simp only [M₂, Machine.comp, shareRight, routeCorrupt, hi₂, hiG, pure_bind]
+  have h1 : ∀ q,
+      (Machine.closeEval ((M₁.handle q).run (s₁₀, sG₀))).map Prod.fst =
+        (Machine.closeEval ((M₂.handle q).run (s₂₀, sG₀))).map Prod.fst := fun q => by
+    erw [Machine.closeEval_comp_handle, Machine.closeEval_comp_handle, PMF.map_comp, PMF.map_comp]
+    rcases q with ⟨⟨i, x⟩ | ⟨⟨i, x⟩ | u⟩⟩ | g
+    · by_cases hi : i ∈ C
+      · simp only [shareRight, routeCorrupt, hi, ↓reduceIte]
+        erw [StateT.run_pure, StateT.run_pure, Machine.runFrom_pure, Machine.runFrom_pure,
+          Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
+        rfl
+      · simp only [shareRight, routeCorrupt, hi, ↓reduceIte]
+        exact hparty i x
+    · by_cases hi : i ∈ C
+      · simp only [shareRight, routeCorrupt, routeNet, hi, ↓reduceIte]
+        erw [StateT.run_map, StateT.run_map, Machine.runFrom_map, Machine.runFrom_map,
+          Machine.closeEval_map, Machine.closeEval_map]
+        have h' := congrArg (PMF.map (Sum.inl : Option Out → Option Out ⊕ NetR)) (hparty i x)
+        simp only [PMF.map_comp] at h' ⊢
+        erw [h']
+        rfl
+      · simp only [shareRight, routeCorrupt, routeNet, hi, ↓reduceIte]
+        erw [StateT.run_pure, StateT.run_pure, Machine.runFrom_pure, Machine.runFrom_pure,
+          Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
+        rfl
+    · simp only [shareRight, routeCorrupt, routeNet]
+      erw [StateT.run_map, StateT.run_map, Machine.runFrom_map, Machine.runFrom_map,
+        Machine.closeEval_map, Machine.closeEval_map]
+      have h' := congrArg (PMF.map (Sum.inr : NetR → Option Out ⊕ NetR)) (hnet u)
+      simp only [PMF.map_comp] at h' ⊢
+      erw [h']
+      rfl
+    · uc_norm [shareRight, StateT.lift, StateT.run]
+  have heq := Machine.eval_run_eq_of_probQueryBounded_one M₁ M₂ (s₁₀, sG₀) (s₂₀, sG₀)
+    hinit₁ hinit₂ h1 hZ
+  erw [gAdvantage, gExec_dummyAdversary, gExec_dummyAdversary, ← Machine.run_comp,
+    ← Machine.run_comp, heq, Game.advantage_self]
 
 end Cslib.Crypto.Protocols.UC

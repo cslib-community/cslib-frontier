@@ -1142,19 +1142,6 @@ theorem syncUserOpenPure_bits (C : Finset (Fin 2)) (c : ℕ) (sender s : Fin 2)
     | none => rfl
     | some _ => by_cases e : s = sender <;> simp [ComAndSimState.setBank, e]
 
-theorem hcom2_stepBackdoor_bits (b : HCom2State) (q : HCom2Backdoor) (s : Fin 2) :
-    ((b.stepBackdoor q).2.bank s).bits = (b.bank s).bits := by
-  dsimp only [HCom2State.stepBackdoor]
-  by_cases e : s = q.sender
-  · subst e
-    simp only [Function.update_self]
-    cases q.cmd with
-    | queryCommit _ | queryOpen _ | abort => rfl
-    | deliverCommit _ | deliverOpen _ =>
-      dsimp only [HComState.stepBackdoor]
-      split_ifs <;> rfl
-  · simp [e]
-
 theorem hcom2_stepInput_openLin_bits (b : HCom2State) (i s : Fin 2) (ids : List ℕ) :
     ((b.stepInput i (.openLin ids)).2.bank s).bits = (b.bank s).bits := by
   dsimp only [HCom2State.stepInput, HComState.stepSender]
@@ -1289,48 +1276,6 @@ only in that honest `queryAnd` reads `sS.simVerifier` directly. -/
             if (s.2.hcom.bank sender).aborted then some .aborted else none
         pure (r, s)
     | q => (execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle q
-
-theorem allCommitted_congr {b₁ b₂ : ℕ → Option Bool} {ids : List ℕ}
-    (h : ∀ id ∈ ids, (b₁ id).isSome = (b₂ id).isSome) :
-    ids.all (fun id => (b₁ id).isSome) = ids.all (fun id => (b₂ id).isSome) := by
-  induction ids with
-  | nil => rfl
-  | cons a t ih =>
-    simp only [List.all_cons, h a (List.mem_cons_self ..),
-      ih (fun x hx => h x (List.mem_cons_of_mem a hx))]
-
-theorem xorBits_congr {b₁ b₂ : ℕ → Option Bool} {ids : List ℕ}
-    (h : ∀ id ∈ ids, b₁ id = b₂ id) : xorBits b₁ ids = xorBits b₂ ids := by
-  induction ids with
-  | nil => rfl
-  | cons a t ih =>
-    have ha : b₁ a = b₂ a := h a (List.mem_cons_self ..)
-    have ht : xorBits b₁ t = xorBits b₂ t := ih (fun x hx => h x (List.mem_cons_of_mem a hx))
-    have h1 : xorBits b₁ (a :: t) = ((b₁ a).getD false ^^ xorBits b₁ t) := by
-      simpa [xorBits] using xorBits_append b₁ [a] t
-    have h2 : xorBits b₂ (a :: t) = ((b₂ a).getD false ^^ xorBits b₂ t) := by
-      simpa [xorBits] using xorBits_append b₂ [a] t
-    rw [h1, h2, ha, ht]
-
-theorem xorBits_update_of_allCommitted {b : ℕ → Option Bool} {ids : List ℕ} {id₀ : ℕ}
-    {v : Bool} (hall : ids.all (fun id => (b id).isSome) = true) (hnone : (b id₀).isNone = true) :
-    xorBits (Function.update b id₀ (some v)) ids = xorBits b ids := by
-  refine xorBits_congr fun id hid => Function.update_of_ne ?_ _ _
-  intro heq
-  subst heq
-  have hs := (List.all_eq_true.mp hall) id hid
-  cases h : b id <;> simp [h] at hs hnone
-
-theorem allCommitted_update_of_allCommitted {b : ℕ → Option Bool} {ids : List ℕ} {id₀ : ℕ}
-    {v : Bool} (hall : ids.all (fun id => (b id).isSome) = true) :
-    ids.all (fun id => (Function.update b id₀ (some v) id).isSome) = true := by
-  rw [List.all_eq_true] at hall ⊢
-  intro id hid
-  by_cases heq : id = id₀
-  · subst heq
-    simp
-  · rw [Function.update_of_ne heq]
-    exact hall id hid
 
 theorem decode_aux_slot {c κ id : ℕ} (hκ : 0 < κ) (hlo : c ≤ id)
     (hhi : id < c + 2 * κ * c) :
@@ -1562,29 +1507,6 @@ theorem evalVerifyAux_accepted_iff (bank : HComState) (c κ idD idA idB : ℕ)
       rw [hd2]
       simp only [↓reduceIte]
       rw [ho2]
-
-theorem bitsAndHolds_update_of_isNone {bits : ℕ → Option Bool} {id idA idB idD : ℕ}
-    {v : Bool} (hh : bitsAndHolds bits idA idB idD = true) (hnone : (bits id).isNone = true) :
-    bitsAndHolds (Function.update bits id (some v)) idA idB idD = true := by
-  dsimp only [bitsAndHolds] at hh ⊢
-  cases ha : bits idA <;> rw [ha] at hh; · cases hh
-  cases hb : bits idB <;> rw [hb] at hh; · cases hh
-  cases hd : bits idD <;> rw [hd] at hh; · cases hh
-  have hne : ∀ j x, bits j = some x → j ≠ id := fun j x hj e => by
-    rw [← e, hj] at hnone
-    cases hnone
-  update_simp [hne _ _ ha, hne _ _ hb, hne _ _ hd]
-  rw [ha, hb, hd]
-  exact hh
-
-theorem exists_bits_of_bitsAndHolds {bits : ℕ → Option Bool} {idA idB idD : ℕ}
-    (h : bitsAndHolds bits idA idB idD = true) :
-    ∃ a b, bits idA = some a ∧ bits idB = some b ∧ bits idD = some (a && b) := by
-  dsimp only [bitsAndHolds] at h
-  cases ha : bits idA <;> rw [ha] at h; · cases h
-  cases hb : bits idB <;> rw [hb] at h; · cases h
-  cases hd : bits idD <;> rw [hd] at h; · cases h
-  exact ⟨_, _, rfl, rfl, by rw [of_decide_eq_true h]⟩
 
 theorem closeEval_ideal_inr_of_pure (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 HComAndInput ComAndFullNetQ) (sS sS' : ComAndSimState)
@@ -2009,14 +1931,6 @@ theorem midMachine_init_eval (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
   simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, comAndSim, fHComAnd,
     IdealFunctionality.toProtocol, corruptRouter, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.pure_bind]
-
-private theorem runFrom_liftParty_bind_of_pure {n : ℕ} {In Out NetQ NetR α β : Type}
-    (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    {p : ProbOracleComp (partySpec n In Out) α}
-    (k : α → ProbOracleComp (partySpec n In Out) β) {s s' : R.State} {a : α}
-    (hp : R.runFrom (liftParty p) s = pure (a, s')) :
-    R.runFrom (liftParty (p >>= k)) s = R.runFrom (liftParty (k a)) s' := by
-  rw [liftParty_bind, Machine.runFrom_bind, hp, pure_bind]
 
 private theorem runFrom_fHCom2_party (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     {i : Fin 2} (hi : i ∉ C) (x : HComInput) (s : HCom2State) :
