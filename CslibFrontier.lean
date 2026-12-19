@@ -2015,6 +2015,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.PortGrap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 public import CslibFrontier.Computability.Complexity.Classes.PH.Meyer
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleHistory
+public import CslibFrontier.Computability.Complexity.Classes.Time.BoundedCount
 public import CslibFrontier.Foundations.Data.BitString.List.LowBits
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingRounding
 public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzieTapp.NormalForm
@@ -6795,6 +6796,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignatur
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Stationary
 public import CslibFrontier.Algorithms.WordRAM.DFS.Programs
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.FourierMotzkin
+public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.PromiseLazyDiagonal
 public import CslibFrontier.Computability.Circuit.Complexity.Composition
 public import CslibFrontier.Computability.Complexity.Classes.Advice.Hierarchy
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Incidence.Degree
@@ -12505,6 +12507,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BondyChvatalEd
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.BFSCorrect
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.LowerBound
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyAtomCutoff
+public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.PromiseProbabilisticTime
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Asymptotics
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalSimulation
 public import CslibFrontier.Computability.Complexity.Classes.P.WordRAM
