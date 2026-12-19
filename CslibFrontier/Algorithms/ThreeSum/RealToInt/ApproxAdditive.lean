@@ -819,4 +819,35 @@ theorem exists_popular_unpopular_decomp (Δ : ℝ) (A : Finset ℝ) (K : ℕ) :
   exact ⟨P, hPsub, hpop, (Nat.mul_le_mul_left K hene).trans hle,
     fun hne => lt_of_le_of_lt (Nat.mul_le_mul_left K hene) (hlt hne)⟩
 
+/-! ### Non-vacuity and boundary witnesses -/
+
+private example : IsSpaced 1 ({0, 2, 4} : Finset ℝ) := by
+  intro a ha
+  have hsub : {b ∈ ({0, 2, 4} : Finset ℝ) | |a - b| ≤ 1} ⊆ {a} := by
+    intro b hb
+    obtain ⟨hbA, hdist⟩ := Finset.mem_filter.mp hb
+    simp only [Finset.mem_insert, Finset.mem_singleton] at ha hbA ⊢
+    rcases ha with rfl | rfl | rfl <;> rcases hbA with rfl | rfl | rfl <;>
+      first | rfl | (exfalso; norm_num at hdist)
+  exact (Finset.card_le_card hsub).trans (by simp only [Finset.card_singleton, le_refl])
+
+private example : ¬IsSpaced 1 ({0, 1} : Finset ℝ) := by
+  intro h
+  have h01 := h.eq_of_abs_sub_le (a := 0) (b := 1) (Finset.mem_insert_self 0 _)
+    (Finset.mem_insert_of_mem (Finset.mem_singleton_self 1)) (by norm_num)
+  norm_num at h01
+
+private example :
+    ∃ P ⊆ ({0, 1, 2} : Finset ℝ),
+      (∀ a ∈ P, 9 ≤ 4 * 2 * approxRepTriple 0 P a) ∧
+      2 * approxEnergy 0 ({0, 1, 2} : Finset ℝ) (({0, 1, 2} : Finset ℝ) \ P) < 27 := by
+  obtain ⟨P, hPA, hpop, -, hlt⟩ := exists_popular_unpopular_decomp 0 ({0, 1, 2} : Finset ℝ) 2
+  have hcard : ({0, 1, 2} : Finset ℝ).card = 3 := by
+    rw [Finset.card_insert_of_notMem (by norm_num),
+      Finset.card_insert_of_notMem (by norm_num), Finset.card_singleton]
+  have hne : ({0, 1, 2} : Finset ℝ).Nonempty := ⟨0, Finset.mem_insert_self 0 _⟩
+  refine ⟨P, hPA, fun a ha => ?_, ?_⟩
+  · have h := hpop a ha; rw [hcard] at h; simpa only [Nat.reducePow] using h
+  · have h := hlt hne; rw [hcard] at h; simpa only [Nat.reducePow] using h
+
 end Cslib.Algorithms.ThreeSum.RealToInt

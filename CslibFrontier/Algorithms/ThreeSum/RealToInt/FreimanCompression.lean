@@ -1744,4 +1744,83 @@ theorem exists_popularIntHash {Δ : ℝ} (hΔ : 0 ≤ Δ) {C t K : ℕ}
         (Nat.mul_le_mul_right 14 (Nat.succ_le_succ hd_le)) 3))
   exact Nat.add_le_add_right (Nat.mul_le_mul (Nat.mul_le_mul_left 10 hd_le) hpow) 2
 
+/-! ### Non-vacuity and boundary witnesses -/
+
+private example :
+    let A : Finset ℝ := {0, 1}
+    let cov : SubsetSumCover 1 A :=
+      { rank := 1
+        basis := ![1]
+        coeff := fun a _ => decide (a = 1)
+        covers := fun a ha => by
+          rcases Finset.mem_insert.mp ha with rfl | ha
+          · simp only [Fin.sum_univ_one, Matrix.cons_val_zero]; norm_num
+          · rw [Finset.mem_singleton.mp ha]
+            simp only [Fin.sum_univ_one, Matrix.cons_val_zero]; norm_num }
+    (cov.refine (by norm_num) (by decide : 1 ≤ 4)).rank = 7 := by
+  intro A cov
+  rw [cov.rank_refine (by norm_num) (by decide : 1 ≤ 4)]
+  have hlog : Nat.log 2 4 = 2 := (Nat.log_eq_iff (by decide)).mpr (by decide)
+  dsimp only [cov]
+  rw [hlog]
+
+private example :
+    let A : Finset ℝ := {0, 1, 2, 3}
+    ∃ cov : SubsetSumCover 0 A, ∀ a ∈ A, cov.eval a = a := by
+  intro A
+  have hcard : A.card = 4 := by
+    dsimp only [A]
+    rw [Finset.card_insert_of_notMem (by norm_num), Finset.card_insert_of_notMem (by norm_num),
+      Finset.card_insert_of_notMem (by norm_num), Finset.card_singleton]
+  have hsub : A + A ⊆ ({0, 1, 2, 3, 4, 5, 6} : Finset ℝ) := by
+    intro x hx
+    obtain ⟨a, ha, b, hb, rfl⟩ := Finset.mem_add.mp hx
+    simp only [A, Finset.mem_insert, Finset.mem_singleton] at ha hb ⊢
+    rcases ha with rfl | rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl | rfl <;> norm_num
+  have h7 : ({0, 1, 2, 3, 4, 5, 6} : Finset ℝ).card ≤ 7 := by
+    refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+    refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+    refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+    refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+    refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+    exact (Finset.card_insert_le _ _).trans (by simp only [Finset.card_singleton, le_refl])
+  have hdoub : (A + A).card ≤ 2 * A.card := by
+    have := (Finset.card_le_card hsub).trans h7
+    omega
+  obtain ⟨cov, -⟩ := poor_mans_freiman_exact (K := 2) (by decide) hdoub
+  refine ⟨cov, fun a ha => ?_⟩
+  have h0 : |a - cov.eval a| ≤ 0 := cov.covers a ha
+  have heq : a - cov.eval a = 0 := abs_eq_zero.mp (le_antisymm h0 (abs_nonneg _))
+  linarith
+
+private example :
+    let A : Finset ℝ := {0}
+    ∃ h : PopularIntHash 0 1 A,
+      (∃ σ : A → Fin 3,
+        (h.base 0 + ((σ ⟨0, Finset.mem_singleton_self 0⟩).val : ℤ)) +
+        (h.base 0 + ((σ ⟨0, Finset.mem_singleton_self 0⟩).val : ℤ)) +
+        (h.base 0 + ((σ ⟨0, Finset.mem_singleton_self 0⟩).val : ℤ)) = 0) := by
+  intro A
+  have hpop : ∀ a ∈ A, A.card ^ 2 ≤ 1 * approxRepTriple (((1 : ℕ) : ℝ) * (0 : ℝ)) A a := by
+    intro a ha
+    rw [Finset.mem_singleton.mp ha]
+    have hmem : ((0 : ℝ), ((0 : ℝ), (0 : ℝ))) ∈
+        {t ∈ A ×ˢ (A ×ˢ A) | |(t.1 + t.2.1 - t.2.2) - (0 : ℝ)| ≤ ((1 : ℕ) : ℝ) * (0 : ℝ)} := by
+      refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨Finset.mem_singleton_self 0,
+        Finset.mem_product.mpr ⟨Finset.mem_singleton_self 0, Finset.mem_singleton_self 0⟩⟩, ?_⟩
+      norm_num
+    have hpos : 1 ≤ approxRepTriple (((1 : ℕ) : ℝ) * (0 : ℝ)) A 0 := Finset.card_pos.mpr ⟨_, hmem⟩
+    have h1 : A.card = 1 := Finset.card_singleton 0
+    rw [h1]; omega
+  obtain ⟨h, -⟩ := exists_popularIntHash (Δ := 0) le_rfl (C := 1) (t := 1) (K := 1)
+    le_rfl le_rfl le_rfl (isSpaced_zero A) hpop
+  have h0A : (0 : ℝ) ∈ A := Finset.mem_singleton_self 0
+  exact ⟨h, h.exists_zero_shift h0A h0A h0A (by norm_num)⟩
+
+private example :
+    (∃ cov : SubsetSumCover 0 (∅ : Finset ℝ), cov.rank = 0) ∧
+    (∃ cov : SubsetSumCover 1 (∅ : Finset ℝ), cov.rank = 0) :=
+  ⟨⟨⟨0, Fin.elim0, fun _ => Fin.elim0, fun _ h => absurd h (Finset.notMem_empty _)⟩, rfl⟩,
+   ⟨⟨0, Fin.elim0, fun _ => Fin.elim0, fun _ h => absurd h (Finset.notMem_empty _)⟩, rfl⟩⟩
+
 end Cslib.Algorithms.ThreeSum.RealToInt

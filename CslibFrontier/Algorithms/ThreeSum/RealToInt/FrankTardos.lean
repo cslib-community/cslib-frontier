@@ -1474,4 +1474,66 @@ theorem threeSum_eq_zero_iff_frankTardosBounded {n : ℕ} (α : Fin n → ℝ) (
   simp only [Int.cast_neg, mul_neg, Finset.sum_neg_distrib, Left.nonneg_neg_iff] at hle
   rw [← hsum_α, ← hsum_v, le_antisymm_iff, le_antisymm_iff, hle, hge]
 
+/-! ### Non-vacuity and boundary witnesses -/
+
+private example :
+    let α : Fin 2 → ℚ := ![1 / 3, 2 / 5]
+    commonDenom α = 15 ∧ scaledNum α 0 = 5 ∧ scaledNum α 1 = 6 := by
+  simp only [commonDenom, scaledNum, Fin.prod_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]
+  norm_num
+
+private example : (dirichletRat (Fin.elim0 : Fin 0 → ℚ) 3).1 = 1 := by
+  obtain ⟨h1, h2, -⟩ := dirichletRat_spec (Fin.elim0 : Fin 0 → ℚ) (by decide : 1 ≤ 3)
+  simp only [Nat.zero_pow (by decide : 0 < 2), pow_zero, mul_one] at h2
+  omega
+
+private example : HasSolution (frankTardos (![(1 : ℝ), 2, -3, 10])) := by
+  rw [← hasDistinctThreeSum_iff_hasSolution_frankTardos]
+  exact ⟨0, 1, 2, by decide, by decide, by decide, by norm_num⟩
+
+private example : ¬HasSolution (frankTardos (![(1 : ℝ), 2, 4, 8])) := by
+  rw [← hasDistinctThreeSum_iff_hasSolution_frankTardos]
+  rintro ⟨i, j, k, -, -, -, hsum⟩
+  have hpos : ∀ t : Fin 4, (0 : ℝ) < (![(1 : ℝ), 2, 4, 8]) t := fun t => by
+    match t with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩ => norm_num
+  linarith [hpos i, hpos j, hpos k]
+
+private example :
+    let α : Fin 2 → ℝ := ![2, -4]
+    frankTardosBounded 3 α 0 + frankTardosBounded 3 α 0 + frankTardosBounded 3 α 1 = 0 := by
+  intro α
+  exact (threeSum_eq_zero_iff_frankTardosBounded α 0 0 1).mp (by norm_num [α])
+
+private example :
+    let α : Fin 3 → ℝ := ![1, 2, -3]
+    let res := frankTardosThreshold 3 10 α (1 / 2)
+    |res.fst 0 + res.fst 1 + res.fst 2| ≤ 0 * res.snd ∧
+      ¬(|res.fst 0 + res.fst 1| ≤ 5 * res.snd) := by
+  intro α res
+  obtain ⟨-, -, -, -, hthresh⟩ :=
+    frankTardosThreshold_spec 3 10 (by decide) α (by norm_num : (0 : ℝ) ≤ 1 / 2)
+  have hsum : ∀ x : Fin 3 → ℤ,
+      ∑ i : Fin 3, α i * (x i : ℝ) =
+        1 * (x 0 : ℝ) + 2 * (x 1 : ℝ) + (-3) * (x 2 : ℝ) := fun x => by
+    simp only [Fin.sum_univ_three, α, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+  have hsumV : ∀ x : Fin 3 → ℤ,
+      ∑ i : Fin 3, res.fst i * x i = res.fst 0 * x 0 + res.fst 1 * x 1 + res.fst 2 * x 2 :=
+    fun x => by
+      simp only [Fin.sum_univ_three]
+  constructor
+  · have h := hthresh ![1, 1, 1]
+      (fun i => by fin_cases i <;> norm_num) 0 (by decide) (by decide)
+    rw [hsum, hsumV] at h
+    simpa only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, mul_one] using
+      h.mp (by norm_num)
+  · have h := hthresh ![1, 1, 0]
+      (fun i => by fin_cases i <;> norm_num) 5 (by decide) (by decide)
+    rw [hsum, hsumV] at h
+    intro hle
+    have hreal : |(1 : ℝ) * (1 : ℤ) + 2 * (1 : ℤ) + (-3) * (0 : ℤ)| ≤ (5 : ℤ) * (1 / 2 : ℝ) :=
+      h.mpr (by
+        simpa only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, mul_one, mul_zero,
+          add_zero] using hle)
+    norm_num at hreal
+
 end Cslib.Algorithms.ThreeSum.RealToInt
