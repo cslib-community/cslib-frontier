@@ -549,6 +549,7 @@ import CslibFrontierResults.Entries.BCHBound
 import CslibFrontierResults.Entries.DependenceHierarchyCollapse
 import CslibFrontierResults.Entries.MinimalDFANerodeClasses
 import CslibFrontierResults.Entries.PalindromicFactors
+import CslibFrontierResults.Entries.RFC9106Argon2
 import CslibFrontierResults.Entries.BarendregtBetaConfluence
 import CslibFrontierResults.Entries.UtilityGame
 import CslibFrontierResults.Entries.PartitionRank
