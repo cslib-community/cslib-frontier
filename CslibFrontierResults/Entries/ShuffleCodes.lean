@@ -67,6 +67,10 @@ register_result "shuffle-codes-of-index-n" where
     (decreasing in `n`, `iₙ ⊆ pₙ ∩ sₙ`, `oₙ ⊆ pₙ ∩ sₙ`, `oₙ₊₁ ⊆ iₙ`, `iₙ₊₁ ⊆ oₙ`), that \
     shuffle codes of index `n ≥ 2` are outfix codes, hence Theorem 6.2(b) over finite \
     alphabets via Theorem 6.2(a), that shuffle codes of index `n ≥ 3` are `o₂`-codes, \
-    Theorem 6.2(c), (d) over finite alphabets via the Bar-Hillel pumping lemma, and that \
+    Theorem 6.2(c), (d) via the Bar-Hillel pumping lemma, and that \
     hypercodes are the languages that are `iₙ`-codes for all `n`. Properness of the \
-    inclusions (the separating languages of the source) is not formalized."
+    inclusions (the separating languages of the source) is not formalized. Deviation: the \
+    context-free finiteness theorems drop the source's standing finite-alphabet assumption, \
+    which is not needed because a Mathlib `ContextFreeGrammar` has finitely many rules and \
+    hence generates words over a finite set of terminals; the regular ones keep it, where it \
+    is necessary."
