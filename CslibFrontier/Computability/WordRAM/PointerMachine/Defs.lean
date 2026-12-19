@@ -74,25 +74,38 @@ abbrev layout (r : ℕ) : Cslib.PointerMachine.Layout :=
 @[expose] def register {r : ℕ} (i : Fin r) : Fin (layout r).dataRegs :=
   ⟨i.val + 4, by simp [Nat.add_assoc]⟩
 
+/-- The underlying index of a source register is shifted by the four scalar scratch slots. -/
+@[simp, scoped grind =] theorem register_val {r : ℕ} (i : Fin r) :
+    (register i).val = i.val + 4 := rfl
+
+/-- Small scratch indices below four do not wrap modulo `(layout r).dataRegs`. -/
+theorem scratch_val {r j : ℕ} (hj : j < 4) :
+    (OfNat.ofNat j : Fin (layout r).dataRegs).val = j :=
+  Nat.mod_eq_of_lt (lt_of_lt_of_le hj (by simp [Nat.add_assoc]))
+
+scoped grind_pattern scratch_val => (OfNat.ofNat j : Fin (layout r).dataRegs).val
+
+/-- Pointwise data-register lookup after updating one pointer-machine data register. -/
+@[scoped grind =] theorem setData_data_apply {M : Cslib.PointerMachine.Model}
+    {L : Cslib.PointerMachine.Layout} (s : Cslib.PointerMachine.State M L)
+    (d j : Fin L.dataRegs) (v : M.Value) :
+    (s.setData d v).data j = if j = d then v else s.data j := by
+  simp [Cslib.PointerMachine.State.setData, Function.update_apply]
+
 /-- Source registers never alias any dictionary scalar scratch register. -/
 theorem register_ge_four {r : ℕ} (i : Fin r) : 4 ≤ (register i).val := by
-  simp [register]
+  simp
 
 /-- Source register names do not alias the four scalar scratch registers. -/
 theorem register_ne_scratch {r : ℕ} (i : Fin r) (j : ℕ) (hj : j < 4) :
     register i ≠ Fin.ofNat (layout r).dataRegs j := by
   intro h
-  have ge := register_ge_four i
-  have eq := congrArg Fin.val h
-  change (register i).val = j % (r + 2 + 2) at eq
-  rw [Nat.mod_eq_of_lt (by omega)] at eq
-  omega
+  have := (congrArg Fin.val h).le.trans (Nat.mod_le j (layout r).dataRegs)
+  grind
 
 /-- The register placement preserves distinct source registers. -/
 theorem register_injective {r : ℕ} : Function.Injective (@register r) := by
   intro i j h
-  apply Fin.ext
-  have := congrArg Fin.val h
-  simpa only [register, Nat.add_right_cancel_iff] using this
+  grind
 
 end Cslib.WordRAM.PointerMachine
