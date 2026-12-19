@@ -111,7 +111,7 @@ width-`k` DNFs with variable-nodup terms, `1 ≤ k`, `1 ≤ m`, `a * (m + k - 1)
 `(32 * k + 1) * ℓ ≤ #ρ₀.free` (explicit formalization constant), at most a `2 * M ^ a / (2 ^ m) ^ a`
 fraction of `ρ₀.extensions ℓ` fail to be `(a * (m + k - 1), m)`-multi-shallow. -/
 theorem card_filter_not_multiShallow_le {m a ℓ : ℕ} (Fs : Fin M → DNF (Fin n))
-    (ρ₀ : PartialAssignment (Fin n)) (hk : 1 ≤ k) (hm : 1 ≤ m)
+    (ρ₀ : PartialAssignment (Fin n)) (_hk : 1 ≤ k) (_hm : 1 ≤ m)
     (hlen : ∀ i c, c ∈ Fs i → c.length ≤ k) (hnd : ∀ i c, c ∈ Fs i → (c.map Prod.fst).Nodup)
     (haℓ : a * (m + k - 1) ≤ ℓ) (hfree : (32 * k + 1) * ℓ ≤ #ρ₀.free) :
     (2 ^ m) ^ a * #((ρ₀.extensions ℓ).filter fun ρ =>
@@ -119,7 +119,7 @@ theorem card_filter_not_multiShallow_le {m a ℓ : ℕ} (Fs : Fin M → DNF (Fin
       2 * M ^ a * #(ρ₀.extensions ℓ) := by
   open MultiSwitchingHastadTal.Internal in
   refine (Nat.mul_le_mul_left _ (card_le_card fun ρ hρ => ?_)).trans
-    (card_filter_exists_not_shallow_multiTree_le Fs ρ₀ hk hm hlen hnd haℓ hfree)
+    (card_filter_exists_not_shallow_multiTree_le Fs ρ₀ hlen hnd haℓ hfree)
   obtain ⟨hρext, hnotMS⟩ := mem_filter.1 hρ
   exact mem_filter.2 ⟨hρext, not_forall.1 fun hgood => hnotMS ⟨multiTree Fs m a ρ,
     depth_multiTree_le Fs hlen a ρ, fun x =>

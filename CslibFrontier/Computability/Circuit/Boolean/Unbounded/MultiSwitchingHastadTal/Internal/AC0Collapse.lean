@@ -178,7 +178,7 @@ private theorem multiSwitch_leaf_step {n g m a ℓ' j : ℕ} {p : Program signat
       change DecisionTree.complexity _ < m at hDsh ⊢
       rwa [hfun, complexity_comp_of_injective (by cases bs idx <;> decide)] at hDsh
   exact (Nat.mul_le_mul_left _ (card_le_card hsub)).trans
-    ((card_filter_exists_not_shallow_multiTree_le Fs σ hk (by omega) hlen hnd haℓ hfree).trans
+    ((card_filter_exists_not_shallow_multiTree_le Fs σ hlen hnd haℓ hfree).trans
       (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left hGcard a))))
 
 open scoped Classical in
@@ -196,8 +196,8 @@ private theorem multiSwitch_stage_step {n g b ℓprev ℓcur Dprev j : ℕ}
   set m := 2 * b
   set acur := (Dprev + r + b) / b
   set Δ := acur * (m + (m - 1) - 1)
-  obtain ⟨⟨T, hTd, hText, hTfill, hTsh⟩⟩ := hGρ
-  have htree := card_filter_bad_of_tree_leaves hTd hText hTfill
+  obtain ⟨⟨T, hTd, -, hTfill, hTsh⟩⟩ := hGρ
+  have htree := card_filter_bad_of_tree_leaves hTd hTfill
     (ℓ := ℓcur) (C_den := (2 ^ m) ^ acur) (C_num := 2 * M ^ acur)
     (BadGlobal := fun ρ' => ¬ GoodDepthTree (Dprev + Δ) m p (j + 2) ρ')
     (BadLeaf := fun _ τ => ¬ GoodDepthTree Δ m p (j + 2) τ)
@@ -238,10 +238,10 @@ private theorem multiSwitch_stage_step {n g b ℓprev ℓcur Dprev j : ℕ}
       have hUcard : #U ≤ Dprev := (card_le_card hUF).trans hFcard
       exact multiSwitch_leaf_step (k := m - 1) (m := m) (a := acur) (ℓ' := ℓcur - #U)
         (j := j + 1) (p := p) (σ := T.eval (ρ.fill x₀)) (by omega) hcard (by omega)
-        (mul_sub_le_free_of_leaf_extends (c := 32) (d := 2) (u := #U) hρ (hText x₀)
+        (mul_sub_le_free_of_leaf_extends (c := 32) (d := 2) (u := #U)
           (hFcard.trans ((Nat.le_add_right Dprev Δ).trans
             (hDcur_le_ℓ.trans (Nat.le_mul_of_pos_left ℓcur (by omega)))))
-          (by omega) (by omega) hℓstep)
+          (by omega) (by omega) (hℓstep.trans_eq (PartialAssignment.mem_withFree.1 hρ).symm))
         (fun i hop hdi => (Nat.sub_add_cancel (by omega : 1 ≤ m)).symm ▸ hTsh x₀ i hop hdi)
         (by omega))
   exact mul_le_of_mul_le_mul_of_mul_le (by positivity) htree
@@ -250,7 +250,6 @@ private theorem multiSwitch_stage_step {n g b ℓprev ℓcur Dprev j : ℕ}
 open scoped Classical in
 private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
     {p : Program signature n g} (hcard : #{i | (p.lines i).op ≠ .not} ≤ M)
-    (he : 1 ≤ e)
     (hn : 68 * (340 * max 1 (Nat.clog 2 M)) ^ e * (r + 2 * max 1 (Nat.clog 2 M)) ≤ n)
     (j : ℕ) (hj1 : 1 ≤ j) (hje : j ≤ e) :
     let b := max 1 (Nat.clog 2 M)
@@ -262,6 +261,7 @@ private theorem two_pow_mul_card_filter_not_goodDepthTree_le {n g e : ℕ}
   set b := max 1 (Nat.clog 2 M)
   set m := 2 * b
   have hb : 1 ≤ b := le_max_left 1 _
+  have he : 1 ≤ e := hj1.trans hje
   have hM2b : M ≤ 2 ^ b :=
     (Nat.le_pow_clog (by norm_num : 1 < 2) M).trans
       (Nat.pow_le_pow_right (by omega) (le_max_right 1 _))
@@ -379,8 +379,8 @@ private theorem topGate_leaf_stitch_step {m ℓprev ℓ Dprev e : ℕ}
       #(ρ.extensions ℓ) := by
   set s := 2 * Dprev + r + m
   set stop := Dprev + r + m
-  obtain ⟨⟨T, hTd, hText, hTfill, hTsh⟩⟩ := hGρ
-  have htree := card_filter_bad_of_tree_leaves hTd hText hTfill
+  obtain ⟨⟨T, hTd, -, hTfill, hTsh⟩⟩ := hGρ
+  have htree := card_filter_bad_of_tree_leaves hTd hTfill
     (ℓ := ℓ) (C_den := 2 ^ stop) (C_num := 1)
     (BadGlobal := fun ρ' => ¬ Shallow s ρ' fun x => C.eval interpretation x 0)
     (BadLeaf := fun _ τ => ¬ Shallow stop τ fun x => C.eval interpretation x 0)
@@ -408,10 +408,10 @@ private theorem topGate_leaf_stitch_step {m ℓprev ℓ Dprev e : ℕ}
       have hUcard : #U ≤ Dprev := (card_le_card hUF).trans hFcard
       rw [one_mul]
       exact two_pow_mul_card_filter_not_shallow_wire (s := stop) (j := e) hm (by omega) (by omega)
-        (mul_sub_le_free_of_leaf_extends (c := 16) (d := 1) (u := #U) hρ (hText x₀)
+        (mul_sub_le_free_of_leaf_extends (c := 16) (d := 1) (u := #U)
           (hFcard.trans ((show Dprev ≤ s by omega).trans
             (hsℓ.trans (Nat.le_mul_of_pos_left ℓ (by omega)))))
-          (by omega) (by omega) hℓstep)
+          (by omega) (by omega) (hℓstep.trans_eq (PartialAssignment.mem_withFree.1 hρ).symm))
         (hTsh x₀) (C.outputs 0) hcout)
   exact mul_le_of_mul_le_mul_of_mul_le (A := 2 ^ stop) (by positivity)
     (by simpa only [mul_one] using htree)
@@ -483,7 +483,7 @@ theorem card_filter_not_shallow_ac0_le (C : Cslib.Circuits.Circuit signature n 1
       exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by omega))
     refine ⟨Q, s, hQpos, by omega, hsℓ, Nat.div_le_self n Q, hQt, ?_⟩
     have hprev_stage := two_pow_mul_card_filter_not_goodDepthTree_le (p := C.program) hcard
-      (by omega : 1 ≤ e) hn e (by omega) le_rfl
+      hn e (by omega) le_rfl
     set ℓprev := n / (34 * (34 * m) ^ (e - 1))
     have hℓstep : (17 * m) * ℓ ≤ ℓprev :=
       (show ℓ = ℓprev / (17 * m) by simp only [ℓ, ℓprev, Q, ← Nat.div_div_eq_div_mul]) ▸

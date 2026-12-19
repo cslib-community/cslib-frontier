@@ -177,15 +177,30 @@ private theorem card_image_tree_eval_le {D : ℕ}
     ((card_image_eval_le_leafCount T (univ.image ρ.fill)).trans
       ((leafCount_le_two_pow_depth T).trans (Nat.pow_le_pow_right (by omega) hTd)))
 
-/-- Free-coordinate margin at a leaf `σ` extending `ρ ∈ withFree ℓprev` with at most `d * m * ℓ`
-extra fixed coordinates. -/
-theorem mul_sub_le_free_of_leaf_extends {c d m ℓ ℓprev u : ℕ}
-    {ρ σ : PartialAssignment (Fin n)} (hρ : ρ ∈ PartialAssignment.withFree (Fin n) ℓprev)
-    (hσ : σ.Extends ρ) (hFcard : #(ρ.free \ σ.free) ≤ d * m * ℓ) (hm : 1 ≤ m) (hc : 1 ≤ c)
-    (hstep : (c + d) * m * ℓ ≤ ℓprev) :
+private theorem eval_extends_of_fill_eq {T : DecisionTree (Fin n) (PartialAssignment (Fin n))}
+    {ρ : PartialAssignment (Fin n)}
+    (hTfill : ∀ x : BitString n, (T.eval (ρ.fill x)).fill x = ρ.fill x) (x : BitString n) :
+    (T.eval (ρ.fill x)).Extends ρ := by
+  intro i b hi
+  have hρeq : ρ.fill (Function.update x i (!b)) = ρ.fill x :=
+    PartialAssignment.fill_update_of_ne_none (by simp [hi]) x (!b)
+  have h1 := congrFun (hTfill (Function.update x i (!b))) i
+  rw [hρeq, PartialAssignment.fill_of_eq_some hi] at h1
+  cases hσ : T.eval (ρ.fill x) i with
+  | none =>
+    rw [PartialAssignment.fill_of_eq_none hσ, Function.update_self] at h1
+    cases b <;> simp at h1
+  | some c =>
+    rw [PartialAssignment.fill_of_eq_some hσ] at h1
+    exact congrArg some h1
+
+/-- Free-coordinate margin at `σ` relative to `ρ` when `#(ρ.free \ σ.free) ≤ d * m * ℓ` and
+`(c + d) * m * ℓ ≤ #ρ.free`. -/
+theorem mul_sub_le_free_of_leaf_extends {c d m ℓ u : ℕ}
+    {ρ σ : PartialAssignment (Fin n)} (hFcard : #(ρ.free \ σ.free) ≤ d * m * ℓ)
+    (hm : 1 ≤ m) (hc : 1 ≤ c) (hstep : (c + d) * m * ℓ ≤ #ρ.free) :
     (c * (m - 1) + 1) * (ℓ - u) ≤ #σ.free := by
-  have := card_sdiff_add_card_eq_card hσ.free_subset
-  have := PartialAssignment.mem_withFree.1 hρ
+  have := card_le_card_sdiff_add_card (s := ρ.free) (t := σ.free)
   have h1 : c * (m - 1) + c = c * m := by
     rw [← Nat.mul_add_one, Nat.sub_add_cancel hm]
   have h2 := Nat.mul_le_mul (show c * (m - 1) + 1 ≤ c * m by omega) (Nat.sub_le ℓ u)
@@ -199,7 +214,6 @@ has fraction at most `2 ^ D * C_num / C_den` on `ρ.extensions ℓ`. -/
 theorem card_filter_bad_of_tree_leaves
     {T : DecisionTree (Fin n) (PartialAssignment (Fin n))} {D : ℕ} (hTd : T.depth ≤ D)
     {ρ : PartialAssignment (Fin n)} {ℓ C_den C_num : ℕ}
-    (hText : ∀ x, (T.eval (ρ.fill x)).Extends ρ)
     (hTfill : ∀ x, (T.eval (ρ.fill x)).fill x = ρ.fill x)
     {BadGlobal : PartialAssignment (Fin n) → Prop} [DecidablePred BadGlobal]
     {BadLeaf : PartialAssignment (Fin n) → PartialAssignment (Fin n) → Prop}
@@ -225,7 +239,8 @@ theorem card_filter_bad_of_tree_leaves
         (Nat.mul_le_mul_left _ ((card_le_card hsub).trans card_biUnion_le)).trans_eq (mul_sum _ _ _)
     _ ≤ ∑ _σ ∈ L, (C_num * #(ρ.extensions ℓ)) := sum_le_sum fun σ hσL => by
         obtain ⟨x₀, -, rfl⟩ := mem_image.1 hσL
-        exact card_filter_compatible_comp_le (Bad := BadLeaf (T.eval (ρ.fill x₀))) (hText x₀)
+        exact card_filter_compatible_comp_le (Bad := BadLeaf (T.eval (ρ.fill x₀)))
+          (eval_extends_of_fill_eq hTfill x₀)
           fun U hUF hUle => hleaf x₀ U hUF hUle ((card_sdiff_free_le_depth hTfill x₀).trans hTd)
     _ ≤ 2 ^ D * C_num * #(ρ.extensions ℓ) := by
         rw [sum_const, smul_eq_mul, ← mul_assoc]

@@ -571,23 +571,33 @@ private theorem mem_image_ofFn_finset {α : Type*} [DecidableEq α] {S : Finset 
   exact mem_image.2 ⟨fun i => c[i], Fintype.mem_piFinset.2 fun i => hmem _ (List.getElem_mem _),
     List.ofFn_getElem⟩
 
+private theorem shallow_of_length_zero {F : DNF (Fin n)} (hlen : ∀ c ∈ F, c.length ≤ 0)
+    {m : ℕ} (hm : 0 < m) (σ : PartialAssignment (Fin n)) :
+    Shallow m σ fun z => F.eval z :=
+  DNF.complexity_lt_of_forall_pathLength_lt fun y => by
+    have hq : F.queried σ = [] :=
+      List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero (length_queried_le hlen σ))
+    rwa [DNF.pathLength_of_queried_eq_nil hq]
+
 open scoped Classical in
 /-- Canonical-tree whole-term `8k`-alphabet multi-switching counting bound: among extensions in
 `ρ₀.extensions ℓ` under `(32 * k + 1) * ℓ ≤ #ρ₀.free`, at most a `2 * M ^ a / (2 ^ m) ^ a`
 fraction leave some input `x` with some `Fs i` not `m`-shallow at the leaf of `multiTree`. -/
 theorem card_filter_exists_not_shallow_multiTree_le {m a ℓ : ℕ} (Fs : Fin M → DNF (Fin n))
-    (ρ₀ : PartialAssignment (Fin n)) (hk : 1 ≤ k) (hm : 1 ≤ m)
+    (ρ₀ : PartialAssignment (Fin n))
     (hlen : ∀ i c, c ∈ Fs i → c.length ≤ k) (hnd : ∀ i c, c ∈ Fs i → (c.map Prod.fst).Nodup)
     (haℓ : a * (m + k - 1) ≤ ℓ) (hfree : (32 * k + 1) * ℓ ≤ #ρ₀.free) :
     (2 ^ m) ^ a * #((ρ₀.extensions ℓ).filter fun ρ =>
       ∃ x : BitString n, ¬ ∀ i : Fin M,
         Shallow m ((multiTree Fs m a ρ).eval (ρ.fill x)) (fun z => (Fs i).eval z)) ≤
       2 * M ^ a * #(ρ₀.extensions ℓ) := by
-  rcases Nat.eq_zero_or_pos a with rfl | ha
-  · simpa only [pow_zero, one_mul, mul_one] using
-      (card_filter_le _ _).trans (Nat.le_mul_of_pos_left _ (by omega))
   rcases Nat.eq_zero_or_pos M with rfl | hM
   · simp
+  rcases Nat.eq_zero_or_pos (a * m) with ham | ham
+  · rw [show (2 ^ m) ^ a = 1 by rw [← pow_mul, mul_comm, ham, pow_zero], one_mul]
+    exact (card_filter_le _ _).trans (Nat.le_mul_of_pos_left _ (by positivity))
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simp [shallow_of_length_zero (hlen _) (Nat.pos_of_mul_pos_left ham)]
   set Bad := (ρ₀.extensions ℓ).filter fun ρ => ∃ x : BitString n, ¬ ∀ i : Fin M,
     Shallow m ((multiTree Fs m a ρ).eval (ρ.fill x)) (fun z => (Fs i).eval z)
   set L := a * (k - 1)
@@ -602,7 +612,7 @@ theorem card_filter_exists_not_shallow_multiTree_le {m a ℓ : ℕ} (Fs : Fin M 
     obtain ⟨hρext, x, hx⟩ := mem_filter.1 hρ
     obtain ⟨hext₀, hρfree⟩ := PartialAssignment.mem_extensions.1 hρext
     obtain ⟨θ, idxs, code, hextθ, hilen, hcge, hcle, hθfree, hpos, hdec⟩ :=
-      exists_multiEncoding_of_not_forall_shallow Fs hm hlen hnd a ρ x hx
+      exists_multiEncoding_of_not_forall_shallow Fs (Nat.pos_of_mul_pos_left ham) hlen hnd a ρ x hx
     have hθmem : θ ∈ ρ₀.extensions (ℓ - (a * m + (code.length - a * m))) :=
       PartialAssignment.mem_extensions.2 ⟨hextθ.trans hext₀, by omega⟩
     exact mem_biUnion.2 ⟨code.length - a * m, mem_range.2 (by omega),
@@ -633,10 +643,9 @@ theorem card_filter_exists_not_shallow_multiTree_le {m a ℓ : ℕ} (Fs : Fin M 
         refine (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
           ((card_le_card hBad_sub).trans card_biUnion_le))).trans_eq ?_
         rw [mul_sum, mul_sum]
-        refine sum_congr rfl fun j hj => ?_
-        have := mem_range.1 hj
-        rw [← mul_assoc, ← mul_assoc, ← pow_add, ← pow_add,
-          show L + a * m = L - j + (a * m + j) by omega]
+        refine sum_congr rfl fun j hj => by
+          rw [← mul_assoc, ← mul_assoc, ← pow_add, ← pow_add, add_left_comm,
+            Nat.sub_add_cancel (Nat.lt_succ_iff.1 (mem_range.1 hj)), add_comm]
     _ ≤ ∑ j ∈ range (L + 1), 2 ^ (L - j) * (M ^ a * #(ρ₀.extensions ℓ)) :=
         sum_le_sum fun j hj => Nat.mul_le_mul_left _ (hPiece_bound j hj)
     _ ≤ 2 ^ L * (2 * M ^ a * #(ρ₀.extensions ℓ)) := by
