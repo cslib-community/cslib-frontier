@@ -91,6 +91,31 @@ theorem squareLP_bounded :
       simpa only [StandardLP.feasibleSet, squareLP, mem_ofPred_eq, Matrix.one_mulVec] using hx.2⟩
   exact ⟨hreal ▸ isCompact_Icc, hprimal, squareLP.bddAbove_dict_feasibleSet hprimal⟩
 
+/-- Concrete check of `SoundPivotRule.runWith_lower_bound_of_pivotChain` and
+`Dictionary.PivotChain.feasible_left` on `squareLP`: any feasible pivot chain to an optimal
+dictionary needs at least `1` pivot (since `squareLP.dict` is not optimal), so any sound pivoting
+rule needs fuel `≥ 1` and runs out of fuel at `fuel = 0`. -/
+theorem squareLP_runWith_lower_bound_one
+    (step : Dictionary (Fin (squareLP.dim + squareLP.ineqs)) ℚ → Step _)
+    (hstep : SoundPivotRule step) :
+    (∀ D', squareLP.dict.runWith step 0 = .optimal D' → (1 : ℝ) ≤ (0 : ℕ)) ∧
+    ∃ D_out, squareLP.dict.runWith step 0 = .outOfFuel D_out := by
+  have hchain : ∀ (k : ℕ) (D' : Dictionary (Fin (squareLP.dim + squareLP.ineqs)) ℚ),
+      squareLP.dict.PivotChain D' k → (∀ j ∉ D'.basis, D'.objCoeff j ≤ 0) → (1 : ℝ) ≤ k := by
+    intro k D' hch hopt
+    have hk : k ≠ 0 := by
+      rintro rfl
+      obtain ⟨E, h0, hlast, -⟩ := hch
+      have hEq : squareLP.dict = D' := h0.symm.trans (by simpa [Fin.last_zero] using hlast)
+      have hnb : Fin.castAdd 2 (0 : Fin 2) ∉ squareLP.dict.basis := by decide
+      have hpos : (0 : ℚ) < squareLP.dict.objCoeff (Fin.castAdd 2 0) := by decide
+      exact not_le.mpr hpos (hEq ▸ hopt (Fin.castAdd 2 0) (hEq ▸ hnb))
+    have _ := hch.feasible_left hk
+    exact_mod_cast Nat.pos_of_ne_zero hk
+  have hres := hstep.runWith_lower_bound_of_pivotChain squareLP.dict_feasible
+    (squareLP.bddAbove_dict_value squareLP_bounded.2.1) hchain 0
+  exact ⟨hres.1, hres.2 (by norm_num)⟩
+
 /-- Failing witness: `unboundedStripLP` (`max x₀` s.t. `0 ≤ x₀ ≤ 1`, `0 ≤ x₁`) has a bounded
 objective (`≤ 1`) yet unbounded rational primal, dictionary, and real feasible regions. -/
 theorem unboundedStripLP_obj_bounded_region_unbounded :

@@ -59,9 +59,9 @@ establishing a **universal superpolynomial pivot lower bound for every simplex p
      pivots (running out of fuel on every polynomial fuel budget), with explicit specializations to
      Bland's rule (`bland_superpolynomial_lower_bound`) and Dantzig's rule
      (`dantzig_superpolynomial_lower_bound`);
-   * for every fixed `0 < α < 1`, every feasible pivot chain between two feasible dictionaries whose
-     objective values differ by at least `n ^ (-α)` of the LP's objective range has superpolynomial
-     length.
+   * for every fixed `0 < α < 1`, every feasible pivot chain between two dictionaries `D₀, D₁` with
+     `D₀` equivalent to `(lp n).dict` whose objective values differ by at least `n ^ (-α)` of the
+     LP's objective range has superpolynomial length.
 
 ## Main definitions
 
@@ -77,8 +77,12 @@ establishing a **universal superpolynomial pivot lower bound for every simplex p
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.Simplex.Dictionary.PivotChain.feasible_right`: feasibility propagates
-  along every feasible pivot chain.
+* `Cslib.Algorithms.Lean.Simplex.Dictionary.PivotChain.feasible_left`,
+  `Cslib.Algorithms.Lean.Simplex.Dictionary.PivotChain.feasible_right`: feasibility of endpoints
+  along feasible pivot chains.
+* `Cslib.Algorithms.Lean.Simplex.SoundPivotRule.runWith_lower_bound_of_pivotChain`: lifts any
+  optimal pivot-chain length lower bound on a bounded feasible dictionary to a fuel lower bound and
+  out-of-fuel guarantee for every sound pivoting rule.
 * `Cslib.Algorithms.Lean.Simplex.card_basis_eq_of_equivalent_slack`: basis-size invariance.
 * `Cslib.Algorithms.Lean.Simplex.PolytopeLP.exists_of_regular`: exact rational affine reduction
   from any regular `RationalHPolytope` and vertex to `PolytopeLP`.
@@ -163,6 +167,14 @@ theorem Dictionary.PivotChain.equivalent {D D' : Dictionary ι K} {k : ℕ}
     | zero => exact .refl _
     | succ j ih => exact ih.trans (hE j).equivalent
   exact aux (Fin.last k)
+
+/-- The starting dictionary of any nonempty feasible pivot chain is feasible. -/
+theorem Dictionary.PivotChain.feasible_left {D D' : Dictionary ι K} {k : ℕ}
+    (hk : k ≠ 0) (h : D.PivotChain D' k) : D.Feasible := by
+  obtain ⟨E, rfl, -, hE⟩ := h
+  cases k with
+  | zero => exact absurd rfl hk
+  | succ m => exact (hE 0).1
 
 /-- Every dictionary reached by a feasible pivot chain from a feasible dictionary is feasible. -/
 theorem Dictionary.PivotChain.feasible_right {D D' : Dictionary ι K} {k : ℕ}
@@ -303,6 +315,27 @@ theorem SoundPivotRule.runWith_ne_unbounded
         obtain ⟨-, -, he, hf⟩ := hstep.pivot E _ _ hE hp
         exact ⟨he, hf⟩) hD h
   exact D'.not_bddAbove_value hfeas hs hc hcol (D.image_value_feasibleSet_eq heq ▸ hbdd)
+
+/-- If every feasible pivot chain from a feasible dictionary `D` (with bounded objective) to an
+optimal dictionary has length at least `bound`, then every sound pivoting rule `step` takes at
+least `bound` fuel to reach `.optimal` and runs out of fuel whenever `fuel < bound`. -/
+theorem SoundPivotRule.runWith_lower_bound_of_pivotChain
+    {step : Dictionary ι K → Step ι} (hstep : SoundPivotRule step)
+    {D : Dictionary ι K} (hD : D.Feasible) (hbdd : BddAbove (D.value '' D.feasibleSet))
+    {bound : ℝ}
+    (hchain : ∀ (k : ℕ) (D' : Dictionary ι K), D.PivotChain D' k →
+      (∀ j ∉ D'.basis, D'.objCoeff j ≤ 0) → bound ≤ k)
+    (fuel : ℕ) :
+    (∀ D', D.runWith step fuel = .optimal D' → bound ≤ fuel) ∧
+    ((fuel : ℝ) < bound → ∃ D_out, D.runWith step fuel = .outOfFuel D_out) := by
+  have hoptLB D' (hrun : D.runWith step fuel = .optimal D') : bound ≤ fuel := by
+    obtain ⟨k, hk, hch, -, -, hopt⟩ := hstep.exists_pivotChain_of_runWith_eq_optimal hD hrun
+    exact (hchain k D' hch hopt).trans (Nat.cast_le.mpr hk)
+  refine ⟨hoptLB, fun hlt => ?_⟩
+  cases hres : D.runWith step fuel with
+  | optimal D' => exact absurd (hoptLB D' hres) (not_le.mpr hlt)
+  | unbounded D' s => exact absurd hres (hstep.runWith_ne_unbounded hD hbdd)
+  | outOfFuel D_out => exact ⟨D_out, rfl⟩
 
 end LinearOrderIdx
 
@@ -548,6 +581,12 @@ end StandardLP
 
 noncomputable section PolytopeReduction
 
+private def finEquivOfNcard {α : Type*} {s : Set α} [Finite s] {n : ℕ}
+    (h : s.ncard = n) : Fin n ≃ s :=
+  letI : Fintype s := Fintype.ofFinite s
+  (Fintype.equivFinOfCardEq
+    (by rwa [Set.ncard_eq_toFinset_card', Set.toFinset_card] at h)).symm
+
 private theorem exists_active_linearEquiv (poly : RationalHPolytope) (reg : poly.sys.IsRegular)
     (v : poly.V) :
     ∃ (actRow : Fin poly.dimension ≃ poly.sys.active v.val)
@@ -555,14 +594,9 @@ private theorem exists_active_linearEquiv (poly : RationalHPolytope) (reg : poly
       ∀ x j, eL x j = poly.sys.normal (actRow j).val x := by
   classical
   have hdim : poly.dimension = finrank ℝ poly.Space := reg.dim_body poly.nonempty
-  have hcard : (poly.sys.active v.val).ncard = poly.dimension := by
-    rw [hdim]
-    exact (reg.vertex_card v.property.1).mp v.property
-  let : Fintype (poly.sys.active v.val) := Fintype.ofFinite _
-  have hft : Fintype.card (poly.sys.active v.val) = poly.dimension := by
-    rwa [Set.ncard_eq_toFinset_card', Set.toFinset_card] at hcard
-  let actRow : Fin poly.dimension ≃ poly.sys.active v.val :=
-    (Fintype.equivFinOfCardEq hft).symm
+  have hcard : (poly.sys.active v.val).ncard = poly.dimension :=
+    hdim ▸ (reg.vertex_card v.property.1).mp v.property
+  let actRow : Fin poly.dimension ≃ poly.sys.active v.val := finEquivOfNcard hcard
   let L : poly.Space →ₗ[ℝ] (Fin poly.dimension → ℝ) :=
     LinearMap.pi fun j => poly.sys.normal (actRow j).val
   have hsurj : Function.Surjective L := by
@@ -976,27 +1010,9 @@ theorem exists_rat_objective (obj : poly.Objective) {δ : ℝ} (hδ : 0 < δ) :
     _ ≤ (poly.dimension + 1 : ℝ) * (eps * R) := by gcongr; linarith
     _ = δ := by dsimp [eps]; field_simp
 
-private def usedEquivOfActive {Row : Type*} {used active : Set Row} (hsub : active ⊆ used)
-    {d m : ℕ} (actRow : Fin d ≃ active) (remRow : Fin m ≃ ↑(used \ active)) :
-    Fin (d + m) ≃ used :=
-  open Classical in
-  (finSumFinEquiv.symm.trans (Equiv.sumCongr actRow remRow)).trans
-    { toFun := Sum.elim (fun a => ⟨a.val, hsub a.property⟩) (fun r => ⟨r.val, r.property.1⟩)
-      invFun := fun r => if hr : r.val ∈ active then Sum.inl ⟨r.val, hr⟩
-        else Sum.inr ⟨r.val, r.property, hr⟩
-      left_inv := fun s => by
-        rcases s with ⟨r, hr⟩ | ⟨r, hru, hrna⟩
-        · dsimp only [Sum.elim]
-          rw [dite_eq_left hr]
-        · dsimp only [Sum.elim]
-          rw [dite_eq_right hrna]
-      right_inv := fun ⟨r, hru⟩ => by
-        by_cases hr : r ∈ active
-        · simp [dite_eq_left hr]
-        · simp [dite_eq_right hr] }
-
 private theorem exists_of_slacks {poly : RationalHPolytope} {reg : poly.sys.IsRegular}
-    {v₀ : poly.V} {ineqs : ℕ} (hdimAdd : poly.dimension + ineqs = poly.facetCount)
+    {v₀ : poly.V} {ineqs : ℕ} (hsub : poly.sys.active v₀.val ⊆ poly.sys.used)
+    (hdimAdd : poly.dimension + ineqs = poly.facetCount)
     (actRow : Fin poly.dimension ≃ poly.sys.active v₀.val)
     (remRow : Fin ineqs ≃ ↑(poly.sys.used \ poly.sys.active v₀.val))
     (eL : poly.Space ≃ₗ[ℝ] (Fin poly.dimension → ℝ))
@@ -1009,38 +1025,38 @@ private theorem exists_of_slacks {poly : RationalHPolytope} {reg : poly.sys.IsRe
     (hRatCoord : ∀ v : poly.V, ∃ x : Fin poly.dimension → ℚ,
       v₀.val + eL.symm ((Rat.cast : ℚ → ℝ) ∘ x) = v.val) :
     Nonempty (PolytopeLP poly reg v₀) := by
-  have hsub : poly.sys.active v₀.val ⊆ poly.sys.used := fun r hr => ⟨v₀.val, v₀.property.1, hr⟩
+  classical
   have hbPos : ∀ i : Fin ineqs, 0 < b i := fun i => by
     have h0 := hRemSlack 0 i
     simp only [map_zero, add_zero, Matrix.mulVec_zero, Pi.zero_apply, sub_zero] at h0
     exact Rat.cast_pos.mp (h0 ▸ sub_pos.mpr
       (lt_of_le_of_ne (v₀.property.1 (remRow i).val) (Ne.symm (remRow i).property.2)))
   have hmem : ∀ y : Fin poly.dimension → ℝ, v₀.val + eL.symm y ∈ poly.body ↔
-      0 ≤ y ∧ A.map (Rat.cast : ℚ → ℝ) *ᵥ y ≤ (Rat.cast : ℚ → ℝ) ∘ b := fun y => by
-    refine ⟨fun hy => ⟨fun j => by change 0 ≤ y j; linarith [hy (actRow j).val, hActSlack y j],
-      fun i => by change _ ≤ (b i : ℝ); linarith [hy (remRow i).val, hRemSlack y i]⟩, ?_⟩
-    rintro ⟨hy0, hyA⟩
-    refine InequalitySystem.deletion poly.sys.used Subset.rfl poly.nonempty fun r hr => ?_
-    by_cases hact : r ∈ poly.sys.active v₀.val
-    · have hs := hActSlack y (actRow.symm ⟨r, hact⟩)
-      rw [congrArg Subtype.val (actRow.apply_symm_apply ⟨r, hact⟩)] at hs
-      linarith [show 0 ≤ y (actRow.symm ⟨r, hact⟩) from hy0 _]
-    · have hs := hRemSlack y (remRow.symm ⟨r, hr, hact⟩)
-      rw [congrArg Subtype.val (remRow.apply_symm_apply ⟨r, hr, hact⟩)] at hs
-      linarith [show (A.map (Rat.cast : ℚ → ℝ) *ᵥ y) (remRow.symm ⟨r, hr, hact⟩) ≤ (b _ : ℝ) from
-        hyA _]
-  let rowOfVar := usedEquivOfActive hsub actRow remRow
+      0 ≤ y ∧ A.map (Rat.cast : ℚ → ℝ) *ᵥ y ≤ (Rat.cast : ℚ → ℝ) ∘ b := fun y =>
+    ⟨fun hy => ⟨fun j => hActSlack y j ▸ sub_nonneg.mpr (hy (actRow j).val),
+      fun i => sub_nonneg.mp (hRemSlack y i ▸ sub_nonneg.mpr (hy (remRow i).val))⟩,
+     fun ⟨hy0, hyA⟩ =>
+      InequalitySystem.deletion poly.sys.used Subset.rfl poly.nonempty fun r hr => by
+      by_cases hact : r ∈ poly.sys.active v₀.val
+      · let j := actRow.symm ⟨r, hact⟩
+        simpa [j, sub_nonneg] using (hy0 j : 0 ≤ y j).trans_eq (hActSlack y j).symm
+      · let i := remRow.symm ⟨r, hr, hact⟩
+        simpa [i, sub_nonneg] using (sub_nonneg.mpr (hyA i)).trans_eq (hRemSlack y i).symm⟩
+  let rowOfVar :=
+    (finSumFinEquiv.symm.trans (Equiv.sumCongr actRow remRow)).trans
+      ((Equiv.Set.union disjoint_sdiff_self_right).symm.trans
+        (Equiv.subtypeEquivRight (Set.ext_iff.mp (Set.union_sdiff_cancel hsub))))
   refine ⟨{
     ineqs := ineqs, dim_add_ineqs := hdimAdd, A := A, b := b, b_pos := hbPos, eL := eL,
     rowOfVar := rowOfVar, mem_body_iff := hmem,
     active_castAdd_iff := fun y j => by
       rw [show (rowOfVar (Fin.castAdd ineqs j)).val = (actRow j).val by
-        simp [rowOfVar, usedEquivOfActive], InequalitySystem.active, Set.mem_ofPred_eq]
-      exact ⟨fun h => by linarith [hActSlack y j], fun h => by linarith [hActSlack y j]⟩,
+        simp [rowOfVar, Equiv.Set.union, Equiv.Set.union'], InequalitySystem.active,
+        Set.mem_ofPred_eq, ← sub_eq_zero, hActSlack],
     active_natAdd_iff := fun y i => by
       rw [show (rowOfVar (Fin.natAdd poly.dimension i)).val = (remRow i).val by
-        simp [rowOfVar, usedEquivOfActive], InequalitySystem.active, Set.mem_ofPred_eq]
-      exact ⟨fun h => by linarith [hRemSlack y i], fun h => by linarith [hRemSlack y i]⟩,
+        simp [rowOfVar, Equiv.Set.union, Equiv.Set.union'], InequalitySystem.active,
+        Set.mem_ofPred_eq, ← sub_eq_zero, hRemSlack, sub_eq_zero, eq_comm],
     exists_rat_coord := fun v => by
       obtain ⟨x, hvEq⟩ := hRatCoord v
       obtain ⟨h0, hA⟩ := (hmem _).mp (hvEq.symm ▸ v.property.1)
@@ -1060,13 +1076,8 @@ theorem exists_of_regular (poly : RationalHPolytope) (reg : poly.sys.IsRegular)
     hfac ▸ hactCard ▸ Set.ncard_le_ncard hsub (Set.toFinite _)
   let ineqs := poly.facetCount - poly.dimension
   obtain ⟨actRow, eL, heL⟩ := exists_active_linearEquiv poly reg v₀
-  let remSet : Set poly.Row := poly.sys.used \ poly.sys.active v₀.val
-  let : Fintype remSet := Fintype.ofFinite _
-  let remRow : Fin ineqs ≃ remSet := (Fintype.equivFinOfCardEq (by
-    have h1 : remSet.ncard = poly.sys.used.ncard - (poly.sys.active v₀.val).ncard :=
-      Set.ncard_sdiff hsub (Set.toFinite _)
-    rw [Set.ncard_eq_toFinset_card', Set.toFinset_card] at h1
-    omega)).symm
+  let remRow : Fin ineqs ≃ ↑(poly.sys.used \ poly.sys.active v₀.val) :=
+    finEquivOfNcard (by rw [Set.ncard_sdiff hsub (Set.toFinite _), ← hfac, hactCard])
   let : Fintype poly.Coord := @Fintype.ofFinite _ (Module.Finite.finite_basis poly.basis)
   let coordEquiv : Fin poly.dimension ≃ poly.Coord :=
     (Fintype.equivFinOfCardEq (by rw [hdim, Module.finrank_eq_card_basis poly.basis])).symm
@@ -1076,43 +1087,37 @@ theorem exists_of_regular (poly : RationalHPolytope) (reg : poly.sys.IsRegular)
   have hqN' : ∀ row k, (qNormal row k : ℝ) = poly.sys.normal row (bFin k) := fun row k => by
     simpa [bFin, Basis.reindex_apply] using (hqN row k).symm
   obtain ⟨M, hMmul, hdetQ⟩ := exists_activeRatMatrix bFin qNormal hqN' actRow eL heL
-  have hreprSymm : ∀ y : Fin poly.dimension → ℝ,
-      bFin.equivFun (eL.symm y) = M⁻¹.map (Rat.cast : ℚ → ℝ) *ᵥ y := fun y => by
-    have := congrArg (M⁻¹.map (Rat.cast : ℚ → ℝ) *ᵥ ·) (hMmul (eL.symm y))
-    rwa [Matrix.mulVec_mulVec, rat_nonsing_inv_mul_cast hdetQ, Matrix.one_mulVec,
-      eL.apply_symm_apply] at this
+  have hreprSymm (y : Fin poly.dimension → ℝ) :
+      bFin.equivFun (eL.symm y) = M⁻¹.map (Rat.cast : ℚ → ℝ) *ᵥ y := by
+    simpa [Matrix.mulVec_mulVec, rat_nonsing_inv_mul_cast hdetQ] using
+      congrArg (M⁻¹.map (Rat.cast : ℚ → ℝ) *ᵥ ·) (hMmul (eL.symm y))
   obtain ⟨q₀, hq₀⟩ :=
     exists_rat_basisCoord_of_vertex poly reg bFin qNormal hqN' qRhs (fun r => (hqR r).symm) v₀
   let N : Matrix (Fin ineqs) (Fin poly.dimension) ℚ :=
     Matrix.of fun i k => qNormal (remRow i).val k
-  have hNmul : ∀ x : poly.Space, ∀ i : Fin ineqs,
-      (N.map (Rat.cast : ℚ → ℝ) *ᵥ bFin.equivFun x) i = poly.sys.normal (remRow i).val x :=
-    ratMatrix_mulVec_equivFun bFin qNormal hqN' (fun i => (remRow i).val)
+  have hNmul x i := ratMatrix_mulVec_equivFun bFin qNormal hqN' (fun i => (remRow i).val) x i
   let A : Matrix (Fin ineqs) (Fin poly.dimension) ℚ := -(N * M⁻¹)
   let b : Fin ineqs → ℚ := N *ᵥ q₀ - fun i => qRhs (remRow i).val
-  refine exists_of_slacks (Nat.add_sub_of_le hleDim) actRow remRow eL A b ?_ ?_ ?_
+  refine exists_of_slacks hsub (Nat.add_sub_of_le hleDim) actRow remRow eL A b ?_ ?_ ?_
   · intro y j
     rw [map_add, (actRow j).property, ← heL (eL.symm y) j, eL.apply_symm_apply, add_sub_cancel_left]
   · intro y i
     have hbCast : (b i : ℝ) =
         poly.sys.normal (remRow i).val v₀.val - poly.sys.rhs (remRow i).val := by
-      rw [← hNmul v₀.val i, hqR]
-      simp [b, Matrix.mulVec, dotProduct, hq₀]
-    have hAmap : A.map (Rat.cast : ℚ → ℝ) =
-        -(N.map (Rat.cast : ℚ → ℝ) * M⁻¹.map (Rat.cast : ℚ → ℝ)) := by
-      ext r s
-      simp [A, Matrix.mul_apply]
-    rw [map_add, hbCast, hAmap, Matrix.neg_mulVec, Pi.neg_apply, ← Matrix.mulVec_mulVec,
-      ← hreprSymm y, hNmul]
+      simpa [b, N, Matrix.mulVec, dotProduct, hq₀, hqR] using
+        congrArg (· - poly.sys.rhs (remRow i).val) (hNmul v₀.val i)
+    rw [map_add, hbCast, show A.map (Rat.cast : ℚ → ℝ) =
+        -(N.map (Rat.cast : ℚ → ℝ) * M⁻¹.map (Rat.cast : ℚ → ℝ)) by
+        simpa [A, Matrix.map_neg] using Matrix.map_mul (L := N) (M := M⁻¹) (f := Rat.castHom ℝ),
+      Matrix.neg_mulVec, Pi.neg_apply, ← Matrix.mulVec_mulVec, ← hreprSymm y, hNmul]
     ring
   · intro v
     obtain ⟨qv, hqv⟩ :=
       exists_rat_basisCoord_of_vertex poly reg bFin qNormal hqN' qRhs (fun r => (hqR r).symm) v
     refine ⟨M *ᵥ (qv - q₀), ?_⟩
-    rw [show ((Rat.cast : ℚ → ℝ) ∘ (M *ᵥ (qv - q₀))) = eL (v.val - v₀.val) by
-      rw [← hMmul (v.val - v₀.val)]
-      ext j
-      simp [Matrix.mulVec, dotProduct, hqv, hq₀], eL.symm_apply_apply, add_sub_cancel]
+    rw [show ((Rat.cast : ℚ → ℝ) ∘ (M *ᵥ (qv - q₀))) = eL (v.val - v₀.val) from
+      funext fun j => by simp [← hMmul (v.val - v₀.val), Matrix.mulVec, dotProduct, hqv, hq₀],
+      eL.symm_apply_apply, add_sub_cancel]
 
 /-- Two-sided objective-range bound when a rational objective `c` approximates `obj.lin` within
 `δ` across `poly.body`. -/
@@ -1239,79 +1244,52 @@ theorem gap_of_dict_pair {poly : RationalHPolytope} {reg : poly.sys.IsRegular}
         obj.lin (P.toSpace ((Rat.cast : ℚ → ℝ) ∘ P.primalOf D₀))) by linarith).trans
       (neg_le_abs _)
 
-private theorem optimal_pivotChain_lower_bound {poly : RationalHPolytope} {reg : poly.sys.IsRegular}
-    {obj : poly.Objective} (P : PolytopeLP poly reg obj.low) {c : Fin poly.dimension → ℚ}
-    {n : ℕ} {exponent : ℝ} (hn4 : 4 ≤ n)
-    (hc : ∀ y, P.toSpace y ∈ poly.body →
-      |∑ j, (c j : ℝ) * y j - (obj.lin (P.toSpace y) - obj.lin obj.low.val)| ≤
-        (obj.lin obj.high.val - obj.lin obj.low.val) / (4 * (n + 1 : ℝ)))
-    (hsep : ∀ first last : poly.V, (n : ℝ) ^ (-(1 / 2 : ℝ)) ≤ obj.gap first last →
-      (n : ℝ) ^ exponent ≤ poly.dist 1 first last)
-    {k : ℕ} {D' : Dictionary (Fin ((P.toStandardLP c).dim + (P.toStandardLP c).ineqs)) ℚ}
-    (hchain : (P.toStandardLP c).dict.PivotChain D' k)
-    (hopt : ∀ j ∉ D'.basis, D'.objCoeff j ≤ 0) :
-    (n : ℝ) ^ exponent ≤ k := by
-  have hδle := div_le_div_of_nonneg_left (sub_pos.mpr obj.positive).le
-    (by norm_num : (0 : ℝ) < 4) (by linarith : (4 : ℝ) ≤ 4 * (n + 1 : ℝ))
-  have hpow : (n : ℝ) ^ (-(1 / 2 : ℝ)) ≤ 1 / 2 := by
-    rw [Real.rpow_neg (by positivity), ← Real.sqrt_eq_rpow, one_div]
-    exact inv_anti₀ (by positivity)
-      (Real.le_sqrt_of_sq_le (by linarith [show (4 : ℝ) ≤ n by exact_mod_cast hn4]))
-  have hhalf := P.gap_of_optimal_dict hδle hc hchain.equivalent
-    (hchain.feasible_right (P.toStandardLP c).dict_feasible) hopt
-  have hdistUB := P.dist_le_of_pivotChain (.refl _) (P.toStandardLP c).dict_feasible hchain
-  rw [P.vertexOf_dict, RationalHPolytope.dist, SimpleGraph.dist_comm] at hdistUB
-  exact (hsep _ obj.low (hpow.trans hhalf)).trans (Nat.cast_le.mpr hdistUB)
-
 private theorem gap_pivotChain_lower_bound {poly : RationalHPolytope} {reg : poly.sys.IsRegular}
     {obj : poly.Objective} (P : PolytopeLP poly reg obj.low) {c : Fin poly.dimension → ℚ}
     {n : ℕ} {alpha exponent : ℝ} (hnPos : 0 < n)
+    (hδ4 : (obj.lin obj.high.val - obj.lin obj.low.val) / (4 * (n : ℝ)) ≤
+      (obj.lin obj.high.val - obj.lin obj.low.val) / 4)
     (hba4 : (4 : ℝ) ≤ (n : ℝ) ^ ((alpha + 1) / 2 - alpha))
     (h1a4 : (4 : ℝ) ≤ (n : ℝ) ^ (1 - alpha))
     (hc : ∀ y, P.toSpace y ∈ poly.body →
       |∑ j, (c j : ℝ) * y j - (obj.lin (P.toSpace y) - obj.lin obj.low.val)| ≤
-        (obj.lin obj.high.val - obj.lin obj.low.val) / (4 * (n + 1 : ℝ)))
+        (obj.lin obj.high.val - obj.lin obj.low.val) / (4 * (n : ℝ)))
     (hsep : ∀ first last : poly.V, (n : ℝ) ^ (-((alpha + 1) / 2)) ≤ obj.gap first last →
       (n : ℝ) ^ exponent ≤ poly.dist 1 first last)
     {k : ℕ} {D₀ D₁ : Dictionary (Fin ((P.toStandardLP c).dim + (P.toStandardLP c).ineqs)) ℚ}
-    (heq₀ : (P.toStandardLP c).dict.Equivalent D₀) (hfeas₀ : D₀.Feasible)
-    (hchain : D₀.PivotChain D₁ k)
+    (heq₀ : (P.toStandardLP c).dict.Equivalent D₀) (hchain : D₀.PivotChain D₁ k)
     (hObjGap : (n : ℝ) ^ (-alpha) * (P.toStandardLP c).objRange ≤
       |(((D₁.objConst - D₀.objConst : ℚ) : ℝ))|) :
     (n : ℝ) ^ exponent ≤ k := by
-  have hnPosR : (0 : ℝ) < n := by positivity
-  have hRpos : 0 < obj.lin obj.high.val - obj.lin obj.low.val := sub_pos.mpr obj.positive
-  have hfeas₁ := hchain.feasible_right hfeas₀
   let R := obj.lin obj.high.val - obj.lin obj.low.val
-  have hrgHalf : R / 2 ≤ (P.toStandardLP c).objRange := by
-    have := div_le_div_of_nonneg_left hRpos.le (by norm_num : (0 : ℝ) < 4)
-      (by linarith : (4 : ℝ) ≤ 4 * (n + 1 : ℝ))
-    linarith [(P.objRange_bounds_of_approx hc).1]
-  have h2δ : 2 * (R / (4 * (n + 1 : ℝ))) ≤ (n : ℝ) ^ (-alpha) * R / 4 := by
-    have h1 : 1 / (n + 1 : ℝ) ≤ (n : ℝ) ^ (-alpha) / 4 :=
-      (one_div_le_one_div_of_le hnPosR (by linarith)).trans <|
-        (div_le_div_iff₀ hnPosR (by norm_num)).mpr <| by
-          simpa [show (1 - alpha : ℝ) = -alpha + 1 by ring, Real.rpow_add hnPosR] using h1a4
-    have h2eq : 2 * (R / (4 * (n + 1 : ℝ))) = R / 2 * (1 / (n + 1 : ℝ)) := by
-      field_simp
-      ring
-    linarith [mul_le_mul_of_nonneg_left h1 (by positivity : 0 ≤ R / 2), h2eq,
-      show 0 ≤ (n : ℝ) ^ (-alpha) * R by positivity]
-  have hbetaLe : (n : ℝ) ^ (-((alpha + 1) / 2)) ≤ (n : ℝ) ^ (-alpha) / 4 :=
-    (le_div_iff₀ (by norm_num)).mpr <|
-      (mul_le_mul_of_nonneg_left hba4 (by positivity)).trans_eq <| by
-        rw [← Real.rpow_add hnPosR, show -((alpha + 1) / 2) + ((alpha + 1) / 2 - alpha) = -alpha
-          by ring]
+  have hnPosR : (0 : ℝ) < n := by positivity
+  have hRpos : 0 < R := sub_pos.mpr obj.positive
+  have hgapR : (n : ℝ) ^ (-alpha) * (R / 2) ≤ |(((D₁.objConst - D₀.objConst : ℚ) : ℝ))| :=
+    (mul_le_mul_of_nonneg_left
+      (by linarith [(P.objRange_bounds_of_approx hc).1]) (by positivity)).trans hObjGap
+  have hfeas₀ : D₀.Feasible := hchain.feasible_left fun hk => by
+    subst hk
+    obtain ⟨E, rfl, rfl, -⟩ := hchain
+    simp only [Fin.last_zero, sub_self, Rat.cast_zero, abs_zero] at hgapR
+    linarith [show 0 < (n : ℝ) ^ (-alpha) * (R / 2) by positivity]
+  have hfeas₁ := hchain.feasible_right hfeas₀
+  have h2δ : 2 * (R / (4 * (n : ℝ))) ≤ (n : ℝ) ^ (-alpha) * R / 4 := by
+    rw [← mul_div_assoc, div_le_div_iff₀ (by positivity) (by norm_num)]
+    nlinarith [show (4 : ℝ) ≤ (n : ℝ) ^ (-alpha) * n by
+      rwa [← Real.rpow_add_one hnPosR.ne', neg_add_eq_sub]]
+  have hbetaLe : (n : ℝ) ^ (-((alpha + 1) / 2)) ≤ (n : ℝ) ^ (-alpha) / 4 := by
+    rw [le_div_iff₀ (by norm_num),
+      show -alpha = -((alpha + 1) / 2) + ((alpha + 1) / 2 - alpha) by ring, Real.rpow_add hnPosR]
+    exact mul_le_mul_of_nonneg_left hba4 (by positivity)
   have hPolyGap : (n : ℝ) ^ (-((alpha + 1) / 2)) ≤
       obj.gap (P.vertexOf D₁ (heq₀.trans hchain.equivalent) hfeas₁)
         (P.vertexOf D₀ heq₀ hfeas₀) := by
     rw [RationalHPolytope.Objective.gap, le_div_iff₀ hRpos]
     linarith [P.gap_of_dict_pair hc heq₀ hfeas₀ (heq₀.trans hchain.equivalent) hfeas₁,
-      (mul_le_mul_of_nonneg_left hrgHalf (by positivity)).trans hObjGap,
       mul_le_mul_of_nonneg_right hbetaLe hRpos.le]
-  have hdistUB := P.dist_le_of_pivotChain heq₀ hfeas₀ hchain
-  rw [RationalHPolytope.dist, SimpleGraph.dist_comm] at hdistUB
-  exact (hsep _ _ hPolyGap).trans (Nat.cast_le.mpr hdistUB)
+  exact (hsep _ _ hPolyGap).trans (Nat.cast_le.mpr
+    (by simpa [RationalHPolytope.dist, SimpleGraph.dist_comm] using
+      P.dist_le_of_pivotChain heq₀ hfeas₀ hchain))
 
 end PolytopeLP
 
@@ -1338,7 +1316,7 @@ There is a single family `lp : ℕ → StandardLP` of bounded standard-form rati
    * if `(lp n).dict.runWith step fuel = .optimal D'`, then `n ^ e ≤ fuel`;
    * if `fuel < n ^ e`, then `(lp n).dict.runWith step fuel` runs out of fuel (`.outOfFuel _`).
 5. **Universal `n ^ (-α)` objective-gap lower bound:** for every `0 < α < 1` and every `e : ℝ`,
-   eventually every feasible pivot chain between any two feasible dictionaries `D₀, D₁` equivalent
+   eventually every feasible pivot chain between any two dictionaries `D₀, D₁` with `D₀` equivalent
    to `(lp n).dict` whose objective values differ by at least `n ^ (-α) * (lp n).objRange` has
    length at least `n ^ e`. -/
 theorem universal_simplex_pivot_lower_bound :
@@ -1360,7 +1338,7 @@ theorem universal_simplex_pivot_lower_bound :
             ∃ D_out, (lp n).dict.runWith step fuel = .outOfFuel D_out)) ∧
       (∀ alpha : ℝ, 0 < alpha → alpha < 1 → ∀ exponent : ℝ, ∀ᶠ n : ℕ in atTop,
         ∀ (k : ℕ) (D₀ D₁ : Dictionary (Fin ((lp n).dim + (lp n).ineqs)) ℚ),
-          (lp n).dict.Equivalent D₀ → D₀.Feasible → D₀.PivotChain D₁ k →
+          (lp n).dict.Equivalent D₀ → D₀.PivotChain D₁ k →
           (n : ℝ) ^ (-alpha) * (lp n).objRange ≤ |(((D₁.objConst - D₀.objConst : ℚ) : ℝ))| →
           (n : ℝ) ^ exponent ≤ k) := by
   classical
@@ -1371,60 +1349,56 @@ theorem universal_simplex_pivot_lower_bound :
       (c : Fin (F n).poly.dimension → ℚ), l = P.toStandardLP c ∧
       ∀ y, P.toSpace y ∈ (F n).poly.body →
         |∑ j, (c j : ℝ) * y j - ((F n).obj.lin (P.toSpace y) - (F n).obj.lin (F n).obj.low.val)|
-          ≤ ((F n).obj.lin (F n).obj.high.val - (F n).obj.lin (F n).obj.low.val) /
-              (4 * (n + 1 : ℝ))
-  have hEx : ∀ n, ∃ l : StandardLP, (F n).poly.sys.IsRegular → Approx n l := fun n => by
-    by_cases hreg : (F n).poly.sys.IsRegular
-    · obtain ⟨P⟩ := PolytopeLP.exists_of_regular (F n).poly hreg (F n).obj.low
+          ≤ ((F n).obj.lin (F n).obj.high.val - (F n).obj.lin (F n).obj.low.val) / (4 * (n : ℝ))
+  have hEx n : ∃ l : StandardLP, 1 ≤ n → (F n).poly.sys.IsRegular → Approx n l := by
+    by_cases h : 1 ≤ n ∧ (F n).poly.sys.IsRegular
+    · obtain ⟨P⟩ := PolytopeLP.exists_of_regular (F n).poly h.2 (F n).obj.low
       obtain ⟨c, hc⟩ := P.exists_rat_objective (F n).obj
-        (div_pos (sub_pos.mpr (F n).obj.positive) (by positivity : (0 : ℝ) < 4 * (n + 1 : ℝ)))
-      exact ⟨P.toStandardLP c, fun _ => ⟨hreg, P, c, rfl, hc⟩⟩
-    · exact ⟨⟨0, 0, 0, 0, 0, le_rfl⟩, fun h => absurd h hreg⟩
+        (div_pos (sub_pos.mpr (F n).obj.positive)
+          (mul_pos (by norm_num : (0 : ℝ) < 4) (Nat.cast_pos.mpr h.1)))
+      exact ⟨P.toStandardLP c, fun _ _ => ⟨h.2, P, c, rfl, hc⟩⟩
+    · exact ⟨⟨0, 0, 0, 0, 0, le_rfl⟩, fun h1 h2 => absurd ⟨h1, h2⟩ h⟩
   choose lp hlpSpec using hEx
-  have hSpec : ∀ᶠ n in atTop, Approx n (lp n) ∧ (F n).poly.facetCount = n :=
-    hF.mono fun n ⟨hreg, _, hfac⟩ => ⟨hlpSpec n hreg, hfac⟩
-  have hprops : ∀ᶠ n in atTop, (lp n).dim + (lp n).ineqs = n ∧ (∀ i, 0 < (lp n).b i) ∧
-      IsCompact (lp n).realFeasibleSet ∧ BddAbove (lp n).feasibleSet ∧
-      BddAbove (lp n).dict.feasibleSet ∧
-      BddAbove ((lp n).dict.value '' (lp n).dict.feasibleSet) ∧ 0 < (lp n).objRange := by
-    filter_upwards [hSpec] with n ⟨⟨_, P, c, hlp, hc⟩, hfac⟩
-    rw [hlp]
-    have := div_le_div_of_nonneg_left (sub_pos.mpr (F n).obj.positive).le
-      (by norm_num : (0 : ℝ) < 4) (by linarith : (4 : ℝ) ≤ 4 * (n + 1 : ℝ))
-    exact ⟨P.dim_add_ineqs.trans hfac, P.b_pos, P.isCompact_realFeasibleSet c,
-      P.bddAbove_feasibleSet c, P.bddAbove_dict_feasibleSet c, P.bddAbove_dict_value c,
-      by linarith [(P.objRange_bounds_of_approx hc).1, sub_pos.mpr (F n).obj.positive]⟩
-  have hchainLB : ∀ exponent : ℝ, ∀ᶠ n : ℕ in atTop,
-      ∀ (k : ℕ) (D' : Dictionary (Fin ((lp n).dim + (lp n).ineqs)) ℚ),
-        (lp n).dict.PivotChain D' k →
-        (∀ j ∉ D'.basis, D'.objCoeff j ≤ 0) → (n : ℝ) ^ exponent ≤ k := fun exponent => by
+  have hSpec : ∀ᶠ n in atTop, Approx n (lp n) ∧ (F n).poly.facetCount = n ∧ 1 ≤ n :=
+    (hF.and (eventually_ge_atTop 1)).mono fun n ⟨⟨hreg, _, hfac⟩, hn1⟩ =>
+      ⟨hlpSpec n hn1 hreg, hfac, hn1⟩
+  have hδ4 n (hn : 1 ≤ n) :=
+    div_le_div_of_nonneg_left (sub_pos.mpr (F n).obj.positive).le (by norm_num : (0 : ℝ) < 4)
+      (by linarith [show (1 : ℝ) ≤ n by exact_mod_cast hn] : (4 : ℝ) ≤ 4 * (n : ℝ))
+  have hchainLB (exponent : ℝ) : ∀ᶠ n in atTop, ∀ (k : ℕ) (D' : Dictionary _ ℚ),
+      (lp n).dict.PivotChain D' k → (∀ j ∉ D'.basis, D'.objCoeff j ≤ 0) →
+      (n : ℝ) ^ exponent ≤ k := by
     filter_upwards [hSpec, hgap (1 / 2 : ℝ) (by norm_num) (by norm_num) exponent,
-      eventually_ge_atTop 4] with n ⟨⟨_, P, c, hlp, hc⟩, _⟩ hsep hn4
+      eventually_ge_atTop 4] with n ⟨⟨_, P, c, hlp, hc⟩, _, hn1⟩ hsep hn4
     rw [hlp]
-    exact fun k D' hch ho => P.optimal_pivotChain_lower_bound hn4 hc hsep hch ho
-  refine ⟨lp, hprops,
+    intro k D' hch hopt
+    have hpow : (n : ℝ) ^ (-(1 / 2 : ℝ)) ≤ 1 / 2 := by
+      rw [Real.rpow_neg (by positivity), ← Real.sqrt_eq_rpow, one_div]
+      exact inv_anti₀ (by positivity)
+        (Real.le_sqrt_of_sq_le (by linarith [show (4 : ℝ) ≤ n by exact_mod_cast hn4]))
+    exact (hsep _ (F n).obj.low (hpow.trans (P.gap_of_optimal_dict (hδ4 n hn1) hc hch.equivalent
+      (hch.feasible_right (P.toStandardLP c).dict_feasible) hopt))).trans (Nat.cast_le.mpr
+      (by simpa [P.vertexOf_dict, RationalHPolytope.dist, SimpleGraph.dist_comm] using
+        P.dist_le_of_pivotChain (.refl _) (P.toStandardLP c).dict_feasible hch))
+  refine ⟨lp, by
+      filter_upwards [hSpec] with n ⟨⟨_, P, c, hlp, hc⟩, hfac, hn1⟩
+      rw [hlp]
+      exact ⟨P.dim_add_ineqs.trans hfac, P.b_pos, P.isCompact_realFeasibleSet c,
+        P.bddAbove_feasibleSet c, P.bddAbove_dict_feasibleSet c, P.bddAbove_dict_value c, by
+          linarith [(P.objRange_bounds_of_approx hc).1, hδ4 n hn1, sub_pos.mpr (F n).obj.positive]⟩,
     fun eps he =>
       ((hdim eps he).and hSpec).mono fun n ⟨hd, ⟨_, _, _, hlp, _⟩, _⟩ => by simpa [hlp] using hd,
     hchainLB, fun exponent => by
-      filter_upwards [hprops, hchainLB exponent] with n ⟨_, _, _, _, _, hbdd, _⟩ hch step hstep fuel
-      have hoptLB D' (hrun : (lp n).dict.runWith step fuel = .optimal D') :
-          (n : ℝ) ^ exponent ≤ fuel := by
-        obtain ⟨k, hk, hchain, _, _, hopt⟩ :=
-          hstep.exists_pivotChain_of_runWith_eq_optimal (lp n).dict_feasible hrun
-        exact (hch k D' hchain hopt).trans (Nat.cast_le.mpr hk)
-      refine ⟨hoptLB, fun hlt => ?_⟩
-      cases hres : (lp n).dict.runWith step fuel with
-      | optimal D' => exact absurd (hoptLB D' hres) (not_le.mpr hlt)
-      | unbounded D' s => exact absurd hres (hstep.runWith_ne_unbounded (lp n).dict_feasible hbdd)
-      | outOfFuel D_out => exact ⟨D_out, rfl⟩,
+      filter_upwards [hSpec, hchainLB exponent] with n ⟨⟨_, P, c, hlp, _⟩, _, _⟩ hch step hstep fuel
+      exact hstep.runWith_lower_bound_of_pivotChain (lp n).dict_feasible
+        (hlp.symm ▸ P.bddAbove_dict_value c) hch fuel,
     fun alpha ha ha1 exponent => by
       filter_upwards [hSpec, hgap ((alpha + 1) / 2) (by linarith) (by linarith) exponent,
         Hirsch.eventually_power (show 0 < (alpha + 1) / 2 - alpha by linarith) 4,
-        Hirsch.eventually_power (show 0 < 1 - alpha by linarith) 4,
-        eventually_ge_atTop 1] with n ⟨⟨_, P, c, hlp, hc⟩, _⟩ hsep hba4 h1a4 hnPos
+        Hirsch.eventually_power (show 0 < 1 - alpha by linarith) 4]
+        with n ⟨⟨_, P, c, hlp, hc⟩, _, hn1⟩ hsep hba4 h1a4
       rw [hlp]
-      exact fun k D₀ D₁ heq₀ hf₀ hch hg =>
-        P.gap_pivotChain_lower_bound hnPos hba4 h1a4 hc hsep heq₀ hf₀ hch hg⟩
+      exact fun _ _ _ => P.gap_pivotChain_lower_bound hn1 (hδ4 n hn1) hba4 h1a4 hc hsep⟩
 
 /-- Explicit specialization of `universal_simplex_pivot_lower_bound` to **Bland's rule**
 (`Dictionary.run`): there is a single family of bounded rational LPs of size `d + m = n` with
