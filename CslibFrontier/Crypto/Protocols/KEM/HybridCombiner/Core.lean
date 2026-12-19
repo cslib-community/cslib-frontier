@@ -11,51 +11,61 @@ public import CslibFrontier.Crypto.Computational.Encryption.KEMDEM
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Hybrid KEM combiners: byte framing, typed IND-CCA, binding, and attacks
 
-This module provides the typed core of hybrid KEM combiners (QSF / `draft-irtf-cfrg-hybrid-kems`
-and X-Wing / `draft-connolly-cfrg-xwing-kem`, Section 5.1) for `Cslib.Crypto.KEM` and downstream
-hybrid protocol integrations (tracking issue `#18078`):
+This module provides the typed core of hybrid KEM combiners (QSF / `draft-irtf-cfrg-hybrid-kems`,
+locator not verified; and X-Wing / `draft-connolly-cfrg-xwing-kem`, Section 5.1, locator not
+verified) for `Cslib.Crypto.KEM` and downstream hybrid protocol integrations (tracking issue
+`#18078`, with follow-ups tracked in `#18317`):
 
 * **Domain records and byte framing**: `HybridPublicKey`, `HybridSecretKey`, `HybridCiphertext`,
   `QSFInput`, `XWingInput`, `BindKCTClaim`, `MalBindKClaim`, `KeyRecoveryChallenge`; the exact
   6-byte X-Wing label `xWingLabel = [0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c]` (`\.//^\`); fixed-width
   X-Wing byte encoding `encodeXWingBytes` (134 bytes for standard 32-byte fields); and prefix-free
   4-byte `i2osp`-framed variable-length QSF byte encoding `encodeQSFBytes`, each proved injective.
-* **Typed KEM security games**: single-challenge IND-CCA (`ccaDecapsOracle`, `ccaExperiment`,
-  `ccaAdvantage`, with explicit challenge-ciphertext rejection and zero-query specialization
-  `eval_ccaExperiment_sample` to `KEM.cpaExperiment`), CCA key-recovery
-  (`ccaKeyRecoveryExperiment`, `ccaKeyRecoveryAdvantage`), and ciphertext-key binding
-  (`bindKCTExperiment`, `malBindKExperiment`, `bindKCTAdvantage`, `malBindKAdvantage`).
+* **Typed KEM security games**: post-challenge-only single-challenge IND-CCA (`ccaDecapsOracle`,
+  `ccaExperiment`, with no pre-challenge decapsulation phase, explicit challenge-ciphertext
+  rejection, and zero-query specialization `eval_ccaExperiment_sample` to `KEM.cpaExperiment`),
+  CCA key-recovery (`ccaKeyRecoveryExperiment`), and ciphertext-key binding (`bindKCTExperiment`,
+  `malBindKExperiment`, where `malBindKExperiment` formalizes `MAL-BIND-K-CT` with `ct₁ ≠ ct₂`
+  only, not `MAL-BIND-K-PK`; full pre-challenge CCA2 and `MAL-BIND-K-PK` are tracked in `#18317`).
+  All advantages and success probabilities are stated directly with `Experiment.advantage` and
+  `Experiment.succProbability`.
 * **Typed QSF / X-Wing / `MLKEMTransform` combiners**: `qsfHybridKEM`, `xWingHybridKEM`,
   `mlkemTransformKEM`, exact correctness (`qsfHybridKEM_correct`, `xWingHybridKEM_correct`,
   `qsfHybridKEM_kemdem_correct`, `mlkemTransformKEM_correct`, `xWingMLKEM_correct`), and
-  deterministic, byte-level, and probabilistic `MAL-BIND-K` / `BIND-K-CT` collision reductions.
+  deterministic, byte-level, and probabilistic `MAL-BIND-K-CT` / `BIND-K-CT` collision reductions.
 * **Checked negative attack witnesses**: dropping ciphertexts (`naiveHybridKEM`) against any
-  malleable classical component (`addMalleableTag`) yields exact CCA key-recovery advantage `= 1`
-  (`brokenCombiner_cca_attack_advantage_one`) and exact real-or-random IND-CCA advantage
-  `1 - |K|⁻¹` (`brokenCombiner_indcca_advantage_eq`, `≥ 1 / 2` for `2 ≤ |K|`).
+  malleable classical component (`addMalleableTag`) yields exact CCA key-recovery success
+  probability `= 1` (`brokenCombiner_cca_attack_advantage_one`) and exact real-or-random
+  post-challenge IND-CCA advantage `1 - |K|⁻¹` (`brokenCombiner_indcca_advantage_eq`, `≥ 1 / 2`
+  for `2 ≤ |K|`).
 
 See `CslibFrontier.Crypto.Protocols.KEM.HybridCombiner` for the word-level `WordKEM` combiners,
-certified `MAL-BIND-K` from `CollisionResistant`, and best-of-both-worlds uniform strict oracle-PPT
-IND-CCA security theorems.
+certified `MAL-BIND-K-CT` from `CollisionResistant`, and best-of-both-worlds uniform strict
+oracle-PPT post-challenge IND-CCA security theorems.
 
 ## References
 
 * [R. Cramer, V. Shoup, *Design and Analysis of Practical Public-Key Encryption Schemes Secure
-  against Adaptive Chosen Ciphertext Attack*][CramerShoup2003], Section 7.1.2.
+  against Adaptive Chosen Ciphertext Attack*][CramerShoup2003], Section 7.1.2 (locator not
+  verified).
 * [D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki–Okamoto
-  Transformation*][HofheinzHoevelmannsKiltz2017], Section 2.2.
-* [NIST, *Module-Lattice-Based Key-Encapsulation Mechanism Standard*][NISTFIPS203], Section 6.
-* C. Cremers, A. Dax, N. Medinger, *Keeping Up with the KEMs* (USENIX Security 2024);
-  M. Barbosa, D. Connolly, J. D. Duarte, A. Kaiser, P. Schwabe, K. Varner, B. Westerbaan,
-  `draft-connolly-cfrg-xwing-kem` (Section 5.1); D. Connolly, S. Fluhrer, M. Ounsworth,
-  `draft-irtf-cfrg-hybrid-kems` (QSF combiner).
+  Transformation*][HofheinzHoevelmannsKiltz2017], Section 2.2 (locator not verified).
+* [NIST, *Module-Lattice-Based Key-Encapsulation Mechanism Standard*][NISTFIPS203], Section 6
+  (locator not verified).
+* C. Cremers, A. Dax, N. Medinger, *Keeping Up with the KEMs* (USENIX Security 2024, locator not
+  verified); M. Barbosa, D. Connolly, J. D. Duarte, A. Kaiser, P. Schwabe, K. Varner,
+  B. Westerbaan, `draft-connolly-cfrg-xwing-kem` (Section 5.1, locator not verified);
+  D. Connolly, S. Fluhrer, M. Ounsworth, `draft-irtf-cfrg-hybrid-kems` (QSF combiner, locator not
+  verified). Independent primary-source verification is tracked in `#18317`.
 -/
 
 @[expose] public section
@@ -180,14 +190,6 @@ def encodeXWingBytes (inp : XWingInput (List Byte) (List Byte) (List Byte) (List
       inp.ssPQ.length + inp.ssTrad.length + inp.ctTrad.length + inp.pkTrad.length + 6 := by
   simp only [encodeXWingBytes, List.length_append, length_xWingLabel]
 
-/-- Standard X-Wing-768 combiner inputs (four 32-byte fields + 6-byte label) have length `134`. -/
-theorem length_encodeXWingBytes_standard
-    (inp : XWingInput (List Byte) (List Byte) (List Byte) (List Byte))
-    (h1 : inp.ssPQ.length = 32) (h2 : inp.ssTrad.length = 32)
-    (h3 : inp.ctTrad.length = 32) (h4 : inp.pkTrad.length = 32) :
-    (encodeXWingBytes inp).length = 134 := by
-  simp only [length_encodeXWingBytes, h1, h2, h3, h4]
-
 /-- `encodeXWingBytes` is injective on inputs with fixed component byte lengths. -/
 theorem encodeXWingBytes_injective
     {inp₁ inp₂ : XWingInput (List Byte) (List Byte) (List Byte) (List Byte)}
@@ -209,16 +211,6 @@ theorem encodeXWingBytes_injective
       obtain ⟨hss1, hss2⟩ := List.append_inj h12 h1
       subst hss1 hss2 hct hpk
       rfl
-
-private theorem i2osp4_append_injective {xs ys fx fy rest₁ rest₂ : List Byte}
-    (hx : (i2osp 4 xs.length).map (· ++ xs) = some fx)
-    (hy : (i2osp 4 ys.length).map (· ++ ys) = some fy)
-    (heq : fx ++ rest₁ = fy ++ rest₂) : xs = ys ∧ rest₁ = rest₂ := by
-  obtain ⟨lx, hlx, rfl⟩ := Option.map_eq_some_iff.mp hx
-  obtain ⟨ly, hly, rfl⟩ := Option.map_eq_some_iff.mp hy
-  rw [List.append_assoc, List.append_assoc] at heq
-  obtain ⟨hl, htail⟩ := List.append_inj heq ((i2osp_length hlx).trans (i2osp_length hly).symm)
-  exact List.append_inj htail (i2osp_injective hlx (hl ▸ hly))
 
 /-- Variable-length prefix-free QSF byte framing (`draft-irtf-cfrg-hybrid-kems`) using 4-byte
 `i2osp` length prefixes on the six leading fields followed by the domain-separation label. -/
@@ -244,33 +236,24 @@ theorem encodeQSFBytes_injective
     cases inp₂ with
     | mk s2 t2 c2 d2 p2 q2 l2 =>
       simp only [encodeQSFBytes, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
-      obtain ⟨a1, ⟨la1, hla1, rfl⟩, a2, ⟨la2, hla2, rfl⟩, a3, ⟨la3, hla3, rfl⟩,
-        a4, ⟨la4, hla4, rfl⟩, a5, ⟨la5, hla5, rfl⟩, a6, ⟨la6, hla6, rfl⟩, hEq1⟩ := h₁
-      obtain ⟨b1, ⟨lb1, hlb1, rfl⟩, b2, ⟨lb2, hlb2, rfl⟩, b3, ⟨lb3, hlb3, rfl⟩,
-        b4, ⟨lb4, hlb4, rfl⟩, b5, ⟨lb5, hlb5, rfl⟩, b6, ⟨lb6, hlb6, rfl⟩, hEq2⟩ := h₂
-      have hcat : (la1 ++ s1) ++ ((la2 ++ t1) ++ ((la3 ++ c1) ++
-          ((la4 ++ d1) ++ ((la5 ++ p1) ++ ((la6 ++ q1) ++ l1))))) =
-          (lb1 ++ s2) ++ ((lb2 ++ t2) ++ ((lb3 ++ c2) ++
-          ((lb4 ++ d2) ++ ((lb5 ++ p2) ++ ((lb6 ++ q2) ++ l2))))) := by
-        simpa only [List.append_assoc] using hEq1.trans hEq2.symm
-      obtain ⟨rfl, hcat1⟩ := i2osp4_append_injective
-        (Option.map_eq_some_iff.mpr ⟨la1, hla1, rfl⟩)
-        (Option.map_eq_some_iff.mpr ⟨lb1, hlb1, rfl⟩) hcat
-      obtain ⟨rfl, hcat2⟩ := i2osp4_append_injective
-        (Option.map_eq_some_iff.mpr ⟨la2, hla2, rfl⟩)
-        (Option.map_eq_some_iff.mpr ⟨lb2, hlb2, rfl⟩) hcat1
-      obtain ⟨rfl, hcat3⟩ := i2osp4_append_injective
-        (Option.map_eq_some_iff.mpr ⟨la3, hla3, rfl⟩)
-        (Option.map_eq_some_iff.mpr ⟨lb3, hlb3, rfl⟩) hcat2
-      obtain ⟨rfl, hcat4⟩ := i2osp4_append_injective
-        (Option.map_eq_some_iff.mpr ⟨la4, hla4, rfl⟩)
-        (Option.map_eq_some_iff.mpr ⟨lb4, hlb4, rfl⟩) hcat3
-      obtain ⟨rfl, hcat5⟩ := i2osp4_append_injective
-        (Option.map_eq_some_iff.mpr ⟨la5, hla5, rfl⟩)
-        (Option.map_eq_some_iff.mpr ⟨lb5, hlb5, rfl⟩) hcat4
-      obtain ⟨rfl, rfl⟩ := i2osp4_append_injective
-        (Option.map_eq_some_iff.mpr ⟨la6, hla6, rfl⟩)
-        (Option.map_eq_some_iff.mpr ⟨lb6, hlb6, rfl⟩) hcat5
+      obtain ⟨_, ⟨la1, hla1, rfl⟩, _, ⟨la2, hla2, rfl⟩, _, ⟨la3, hla3, rfl⟩,
+        _, ⟨la4, hla4, rfl⟩, _, ⟨la5, hla5, rfl⟩, _, ⟨la6, hla6, rfl⟩, hEq1⟩ := h₁
+      obtain ⟨_, ⟨lb1, hlb1, rfl⟩, _, ⟨lb2, hlb2, rfl⟩, _, ⟨lb3, hlb3, rfl⟩,
+        _, ⟨lb4, hlb4, rfl⟩, _, ⟨lb5, hlb5, rfl⟩, _, ⟨lb6, hlb6, rfl⟩, hEq2⟩ := h₂
+      have hcat := hEq1.trans hEq2.symm
+      simp only [List.append_assoc] at hcat
+      obtain ⟨hl1, ht1⟩ := i2osp_append_inj hla1 hlb1 hcat
+      obtain ⟨rfl, hcat1⟩ := List.append_inj ht1 hl1
+      obtain ⟨hl2, ht2⟩ := i2osp_append_inj hla2 hlb2 hcat1
+      obtain ⟨rfl, hcat2⟩ := List.append_inj ht2 hl2
+      obtain ⟨hl3, ht3⟩ := i2osp_append_inj hla3 hlb3 hcat2
+      obtain ⟨rfl, hcat3⟩ := List.append_inj ht3 hl3
+      obtain ⟨hl4, ht4⟩ := i2osp_append_inj hla4 hlb4 hcat3
+      obtain ⟨rfl, hcat4⟩ := List.append_inj ht4 hl4
+      obtain ⟨hl5, ht5⟩ := i2osp_append_inj hla5 hlb5 hcat4
+      obtain ⟨rfl, hcat5⟩ := List.append_inj ht5 hl5
+      obtain ⟨hl6, ht6⟩ := i2osp_append_inj hla6 hlb6 hcat5
+      obtain ⟨rfl, rfl⟩ := List.append_inj ht6 hl6
       rfl
 
 /-! ### Section 2: Typed `KEM` IND-CCA, Key-Recovery, and Binding (`BIND-K-CT` / `MAL-BIND-K`) -/
@@ -300,21 +283,17 @@ def ccaDecapsOracle [DecidableEq CT] (E : KEM PK SK CT K) (sk : SK) (ctStar : CT
     ccaDecapsOracle E sk ctStar c = pure (E.decaps sk c) := by
   simp only [ccaDecapsOracle, ite_eq_right hne]
 
-/-- Canonical post-challenge single-challenge IND-CCA experiment for a typed `KEM PK SK CT K`
-([CramerShoup2003], Section 7.1.2; no pre-challenge decapsulation phase, matching `CCAAdversary`):
-`b = false` supplies the encapsulated key, `b = true` supplies an independent draw from `sampleKey`,
-and decapsulation queries equal to `ctStar` are rejected with `none`. -/
+/-- Canonical post-challenge-only single-challenge IND-CCA experiment for a typed `KEM PK SK CT K`
+([CramerShoup2003], Section 7.1.2, locator not verified; post-challenge decapsulation queries only,
+matching `CCAAdversary` — full pre-challenge CCA2 is tracked in `#18317`): `b = false` supplies the
+encapsulated key, `b = true` supplies an independent draw from `sampleKey`, and decapsulation
+queries equal to `ctStar` are rejected with `none`. -/
 def ccaExperiment [DecidableEq CT] (E : KEM PK SK CT K) (sampleKey : ProbComp K)
     (A : CCAAdversary PK CT K) (b : Bool) : Experiment := do
   let keys ← E.keyGen
   let encapsulated ← E.encaps keys.1
   let key ← if b then sampleKey else pure encapsulated.2
   (A ⟨keys.1, encapsulated.1, key⟩).run (ccaDecapsOracle E keys.2 encapsulated.1)
-
-/-- The `ℝ≥0`-valued IND-CCA distinguishing advantage of `A` against `E`. -/
-noncomputable abbrev ccaAdvantage [DecidableEq CT] (E : KEM PK SK CT K) (sampleKey : ProbComp K)
-    (A : CCAAdversary PK CT K) : ℝ≥0 :=
-  Experiment.advantage (ccaExperiment E sampleKey A false) (ccaExperiment E sampleKey A true)
 
 /-- A zero-query IND-CCA adversary recovers the canonical `KEM.cpaExperiment`. -/
 theorem eval_ccaExperiment_sample [DecidableEq CT] (E : KEM PK SK CT K) (sampleKey : ProbComp K)
@@ -335,11 +314,6 @@ def ccaKeyRecoveryExperiment [DecidableEq CT] [DecidableEq K] (E : KEM PK SK CT 
   let guess ← (A ⟨keys.1, encapsulated.1⟩).run (ccaDecapsOracle E keys.2 encapsulated.1)
   return decide (guess = encapsulated.2)
 
-/-- The `ℝ≥0`-valued CCA key-recovery advantage (success probability) of `A` against `E`. -/
-noncomputable abbrev ccaKeyRecoveryAdvantage [DecidableEq CT] [DecidableEq K] (E : KEM PK SK CT K)
-    (A : CCAKeyRecoveryAdversary PK CT K) : ℝ≥0 :=
-  Experiment.succProbability (ccaKeyRecoveryExperiment E A)
-
 /-- Test whether `claim` breaks honest-key `BIND-K-CT` under secret key `sk`. -/
 def isBindKCTCollision [DecidableEq CT] [DecidableEq K] (E : KEM PK SK CT K) (sk : SK)
     (claim : BindKCTClaim CT) : Bool :=
@@ -357,7 +331,8 @@ def isBindKCTCollision [DecidableEq CT] [DecidableEq K] (E : KEM PK SK CT K) (sk
   simp only [isBindKCTCollision, Bool.and_eq_true, decide_eq_true_eq]
   cases E.decaps sk claim.ct₁ <;> cases E.decaps sk claim.ct₂ <;> grind
 
-/-- Test whether `claim` breaks malicious-key `MAL-BIND-K`. -/
+/-- Test whether `claim` breaks malicious-key ciphertext-key binding (`MAL-BIND-K-CT`, requiring
+`ct₁ ≠ ct₂` only, not `MAL-BIND-K-PK`). -/
 def isMalBindKCollision [DecidableEq CT] [DecidableEq K] (E : KEM PK SK CT K)
     (claim : MalBindKClaim SK CT) : Bool :=
   decide (claim.ct₁ ≠ claim.ct₂) &&
@@ -381,21 +356,12 @@ def bindKCTExperiment [DecidableEq CT] [DecidableEq K] (E : KEM PK SK CT K)
   let claim ← A keys.1
   return isBindKCTCollision E keys.2 claim
 
-/-- Malicious-key `MAL-BIND-K` experiment for `E`. -/
+/-- Malicious-key ciphertext-key binding (`MAL-BIND-K-CT`, requiring `ct₁ ≠ ct₂` only, not
+`MAL-BIND-K-PK`) experiment for `E`. -/
 def malBindKExperiment [DecidableEq CT] [DecidableEq K] (E : KEM PK SK CT K)
     (A : ProbComp (MalBindKClaim SK CT)) : Experiment := do
   let claim ← A
   return isMalBindKCollision E claim
-
-/-- The `ℝ≥0`-valued `BIND-K-CT` advantage (success probability) of `A` against `E`. -/
-noncomputable abbrev bindKCTAdvantage [DecidableEq CT] [DecidableEq K] (E : KEM PK SK CT K)
-    (A : PK → ProbComp (BindKCTClaim CT)) : ℝ≥0 :=
-  Experiment.succProbability (bindKCTExperiment E A)
-
-/-- The `ℝ≥0`-valued `MAL-BIND-K` advantage (success probability) of `A` against `E`. -/
-noncomputable abbrev malBindKAdvantage [DecidableEq CT] [DecidableEq K] (E : KEM PK SK CT K)
-    (A : ProbComp (MalBindKClaim SK CT)) : ℝ≥0 :=
-  Experiment.succProbability (malBindKExperiment E A)
 
 end TypedGames
 
@@ -558,14 +524,16 @@ theorem qsfBytes_malBindK_implies_hash_collision {SK₁ SK₂ K : Type} [Decidab
   have hinp := encodeQSFBytes_injective hb1 (hEq ▸ hb2)
   exact hne (HybridCiphertext.ext (congrArg QSFInput.ctPQ hinp) (congrArg QSFInput.ctTrad hinp))
 
-/-- **Unconditional `MAL-BIND-K` for QSF with an injective combiner**: `malBindKAdvantage = 0`. -/
+/-- **Unconditional `MAL-BIND-K-CT` for QSF with an injective combiner**:
+`Experiment.succProbability (malBindKExperiment …) = 0`. -/
 theorem qsfHybridKEM_malBindK_eq_zero_of_injective
     [DecidableEq CT₁] [DecidableEq CT₂] [DecidableEq K]
     (kemPQ : KEM PK₁ SK₁ CT₁ K₁) (kemTrad : KEM PK₂ SK₂ CT₂ K₂)
     (combine : QSFInput K₁ K₂ CT₁ CT₂ PK₁ PK₂ L → K) (label : L)
     (hinj : Function.Injective combine)
     (A : ProbComp (MalBindKClaim (HybridSecretKey SK₁ SK₂ PK₁ PK₂) (HybridCiphertext CT₁ CT₂))) :
-    malBindKAdvantage (qsfHybridKEM kemPQ kemTrad combine label) A = 0 := by
+    Experiment.succProbability
+      (malBindKExperiment (qsfHybridKEM kemPQ kemTrad combine label) A) = 0 := by
   have hfalse (claim) : isMalBindKCollision (qsfHybridKEM kemPQ kemTrad combine label) claim =
       false := by
     by_contra hne
@@ -575,7 +543,7 @@ theorem qsfHybridKEM_malBindK_eq_zero_of_injective
   have hprog : ProbComp.eval (malBindKExperiment (qsfHybridKEM kemPQ kemTrad combine label) A) =
       PMF.pure false := by
     simp only [malBindKExperiment, hfalse, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
-  simp only [malBindKAdvantage, Experiment.succProbability, hprog, Game.succProbability,
+  simp only [Experiment.succProbability, hprog, Game.succProbability,
     PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero]
 
 /-- **X-Wing `BIND-K-CT` reduces to combiner collisions OR `kemPQ` `BIND-K-CT`**. -/
@@ -599,8 +567,9 @@ theorem xWingHybridKEM_bindKCT_implies_collision_or_pqBindKCT
     · exact Or.inl ⟨_, _, fun hEq => hssPQ (congrArg XWingInput.ssPQ hEq), hcol⟩
   · exact Or.inl ⟨_, _, fun hEq => hctT (congrArg XWingInput.ctTrad hEq), hcol⟩
 
-/-- **Byte-level X-Wing `BIND-K-CT` reduction**: for fixed-width byte components combined with
-`H ∘ encodeXWingBytes`, every `BIND-K-CT` break yields either a byte collision in `H` or a
+/-- **Byte-level X-Wing `BIND-K-CT` reduction**: for byte components combined with
+`H ∘ encodeXWingBytes`, every `BIND-K-CT` break whose decapsulated component keys and classical
+ciphertexts on `claim` have matching byte lengths yields either a byte collision in `H` or a
 `BIND-K-CT` break on `kemPQ`. -/
 theorem xWingBytes_bindKCT_implies_collision_or_pqBindKCT {PK₁ SK₁ CT₁ SK₂ K : Type}
     [DecidableEq CT₁] [DecidableEq K]
@@ -608,8 +577,10 @@ theorem xWingBytes_bindKCT_implies_collision_or_pqBindKCT {PK₁ SK₁ CT₁ SK�
     (kemTrad : KEM (List Byte) SK₂ (List Byte) (List Byte))
     (H : List Byte → K) {sk : HybridSecretKey SK₁ SK₂ PK₁ (List Byte)}
     {claim : BindKCTClaim (HybridCiphertext CT₁ (List Byte))}
-    (hLenP : ∀ c k, kemPQ.decaps sk.skPQ c = some k → k.length = 32)
-    (hLenT : ∀ c k, kemTrad.decaps sk.skTrad c = some k → k.length = 32)
+    (hLenP : ∀ s₁ s₂, kemPQ.decaps sk.skPQ claim.ct₁.pq = some s₁ →
+      kemPQ.decaps sk.skPQ claim.ct₂.pq = some s₂ → s₁.length = s₂.length)
+    (hLenT : ∀ t₁ t₂, kemTrad.decaps sk.skTrad claim.ct₁.trad = some t₁ →
+      kemTrad.decaps sk.skTrad claim.ct₂.trad = some t₂ → t₁.length = t₂.length)
     (hctT : claim.ct₁.trad.length = claim.ct₂.trad.length)
     (hwin : isBindKCTCollision (xWingHybridKEM kemPQ kemTrad (H ∘ encodeXWingBytes)) sk claim =
       true) :
@@ -623,14 +594,13 @@ theorem xWingBytes_bindKCT_implies_collision_or_pqBindKCT {PK₁ SK₁ CT₁ SK�
       ⟨fun hEq => hne (HybridCiphertext.ext hEq hctEq.1), s1, hp1, hctEq.2 ▸ hp2⟩)
   · refine Or.inl ⟨encodeXWingBytes ⟨s1, t1, claim.ct₁.trad, sk.pkTrad⟩,
       encodeXWingBytes ⟨s2, t2, claim.ct₂.trad, sk.pkTrad⟩, fun hEq => ?_, hc1.trans hc2.symm⟩
-    have hinp := encodeXWingBytes_injective
-      ((hLenP _ s1 hp1).trans (hLenP _ s2 hp2).symm)
-      ((hLenT _ t1 ht1).trans (hLenT _ t2 ht2).symm) hctT
+    have hinp := encodeXWingBytes_injective (hLenP s1 s2 hp1 hp2) (hLenT t1 t2 ht1 ht2) hctT
       (rfl : sk.pkTrad.length = sk.pkTrad.length) hEq
     exact hctEq ⟨congrArg XWingInput.ctTrad hinp, congrArg XWingInput.ssPQ hinp⟩
 
 /-- **Unconditional `BIND-K-CT` for X-Wing** when `combine` is injective and `kemPQ.decaps` is
-ciphertext-injective on every supported secret key: `bindKCTAdvantage = 0`. -/
+ciphertext-injective on every supported secret key:
+`Experiment.succProbability (bindKCTExperiment …) = 0`. -/
 theorem xWingHybridKEM_bindKCT_eq_zero_of_injective
     [DecidableEq CT₁] [DecidableEq CT₂] [DecidableEq K]
     (kemPQ : KEM PK₁ SK₁ CT₁ K₁) (kemTrad : KEM PK₂ SK₂ CT₂ K₂)
@@ -638,7 +608,8 @@ theorem xWingHybridKEM_bindKCT_eq_zero_of_injective
     (hPQBind : ∀ keys ∈ (ProbComp.eval kemPQ.keyGen).support,
       ∀ c₁ c₂ k, kemPQ.decaps keys.2 c₁ = some k → kemPQ.decaps keys.2 c₂ = some k → c₁ = c₂)
     (A : HybridPublicKey PK₁ PK₂ → ProbComp (BindKCTClaim (HybridCiphertext CT₁ CT₂))) :
-    bindKCTAdvantage (xWingHybridKEM kemPQ kemTrad combine) A = 0 := by
+    Experiment.succProbability
+      (bindKCTExperiment (xWingHybridKEM kemPQ kemTrad combine) A) = 0 := by
   classical
   have hzero (keys)
       (hkeys : keys ∈ (ProbComp.eval (xWingHybridKEM kemPQ kemTrad combine).keyGen).support)
@@ -653,11 +624,9 @@ theorem xWingHybridKEM_bindKCT_eq_zero_of_injective
   have hprog : ProbComp.eval (bindKCTExperiment (xWingHybridKEM kemPQ kemTrad combine) A) =
       PMF.pure false := by
     simp only [bindKCTExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [← PMF.bind_const (ProbComp.eval (xWingHybridKEM kemPQ kemTrad combine).keyGen)
-      (PMF.pure false)]
-    exact PMF.bind_congr_on_support _ _ _ fun keys hkeys => by
+    exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => by
       simp only [hzero keys hkeys, PMF.bind_const]
-  simp only [bindKCTAdvantage, Experiment.succProbability, hprog, Game.succProbability,
+  simp only [Experiment.succProbability, hprog, Game.succProbability,
     PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero]
 
 end TypedCombiners
@@ -701,120 +670,107 @@ def brokenCombinerIndCCAAttack {PK₁ CT₁ PK₂ CT₂ K : Type} [DecidableEq K
     let reply ← ProbOracleComp.query ⟨chal.ct.pq, ⟨chal.ct.trad.core, !chal.ct.trad.tag⟩⟩
     return match reply with | some kReal => decide (kReal = chal.key) | none => false
 
-/-- A two-stage `Bool` distribution outputs `true` with probability `c` when every supported
-second stage does. -/
-protected theorem pmf_bind_apply_true_of_const {α : Type} (μ : PMF α) (f : α → PMF Bool)
-    (c : ENNReal) (hf : ∀ a ∈ μ.support, f a true = c) : (μ.bind f) true = c :=
-  le_antisymm (PMF.bind_apply_le_on_support μ fun a ha => (hf a ha).le)
-    (PMF.le_bind_apply_on_support μ fun a ha => (hf a ha).ge)
-
-/-- A two-stage distribution equals `PMF.pure b` when every supported second stage equals
-`PMF.pure b`. -/
-protected theorem pmf_bind_eq_pure_of_const {α β : Type} (μ : PMF α) (f : α → PMF β) (b : β)
-    (hf : ∀ a ∈ μ.support, f a = PMF.pure b) : μ.bind f = PMF.pure b := by
-  rw [← PMF.bind_const μ (PMF.pure b)]
-  exact PMF.bind_congr_on_support μ f (fun _ => PMF.pure b) hf
-
-/-- For `2 ≤ c` in `ℝ≥0`, `1 / 2 ≤ 1 - c⁻¹`. -/
-protected theorem half_le_one_sub_inv {c : ℝ≥0} (hc : 2 ≤ c) : (1 / 2 : ℝ≥0) ≤ 1 - c⁻¹ := by
-  rw [← NNReal.coe_le_coe]
-  have hcR : (2 : ℝ) ≤ (c : ℝ) := by exact_mod_cast hc
-  have hinv : (c : ℝ)⁻¹ ≤ 1 / 2 := by
-    rw [one_div]
-    exact inv_anti₀ (by norm_num) hcR
-  have hle : c⁻¹ ≤ 1 := by
-    rw [← NNReal.coe_le_coe]
-    simp only [NNReal.coe_inv, NNReal.coe_one]
-    linarith
-  rw [NNReal.coe_sub hle]
-  simp only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, NNReal.coe_inv]
-  linarith
-
-/-- **Checked negative attack witness (`OW-CCA` advantage = 1)**: for every correct `kemPQ`,
-every correct `kemTrad`, and every ciphertext-dropping combiner `combine`, the 1-query attacker
-`brokenCombinerKeyRecoveryAttack` achieves exact CCA key-recovery advantage `= 1`. -/
+/-- **Checked negative attack witness (`OW-CCA` success probability = 1)**: for every correct
+`kemPQ`, every correct `kemTrad`, and every ciphertext-dropping combiner `combine`, the 1-query
+attacker `brokenCombinerKeyRecoveryAttack` achieves exact CCA key-recovery success probability
+`= 1`. -/
 theorem brokenCombiner_cca_attack_advantage_one
     {PK₁ SK₁ CT₁ K₁ PK₂ SK₂ CT₂ K₂ K : Type}
     [DecidableEq CT₁] [DecidableEq CT₂] [DecidableEq K] [Inhabited K]
     (kemPQ : KEM PK₁ SK₁ CT₁ K₁) (kemTrad : KEM PK₂ SK₂ CT₂ K₂) (combine : K₁ → K₂ → K)
     (hPQ : kemPQ.Correct) (hTrad : kemTrad.Correct) :
-    ccaKeyRecoveryAdvantage (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine)
-      brokenCombinerKeyRecoveryAttack = 1 := by
+    Experiment.succProbability (ccaKeyRecoveryExperiment
+      (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine)
+      brokenCombinerKeyRecoveryAttack) = 1 := by
   have hEval : ProbComp.eval (ccaKeyRecoveryExperiment
       (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine)
       brokenCombinerKeyRecoveryAttack) = PMF.pure true := by
     simp only [ccaKeyRecoveryExperiment, naiveHybridKEM, qsfHybridKEM, addMalleableTag,
       brokenCombinerKeyRecoveryAttack, ProbOracleComp.run_bind, ProbOracleComp.run_query,
       ProbOracleComp.run_pure, pmf_norm]
-    refine HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun kpq hkpq =>
-      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun ktrad hktrad =>
-      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun epq hepq =>
-      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun etrad hetrad => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kpq hkpq =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun ktrad hktrad =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun epq hepq =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun etrad hetrad => ?_
     have hne : (⟨epq.1, ⟨etrad.1, true⟩⟩ : HybridCiphertext CT₁ (MalleableTagCT CT₂)) ≠
         ⟨epq.1, ⟨etrad.1, false⟩⟩ :=
       fun h => Bool.noConfusion (congrArg (fun c => c.trad.tag) h)
     simp only [Bool.not_false, ccaDecapsOracle_of_ne _ _ hne, ProbComp.eval_pure, PMF.pure_bind,
       hPQ kpq hkpq epq hepq, hTrad ktrad hktrad etrad hetrad, Option.getD_some, decide_true]
-  simp only [ccaKeyRecoveryAdvantage, Experiment.succProbability, hEval, Game.succProbability,
+  simp only [Experiment.succProbability, hEval, Game.succProbability,
     PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
 /-- **Checked real-or-random IND-CCA attack witness**: `brokenCombinerIndCCAAttack` achieves exact
-IND-CCA advantage `1 - (Fintype.card K)⁻¹` over `$ᵗ K`. -/
+post-challenge IND-CCA advantage `1 - (Fintype.card K)⁻¹` over `$ᵗ K`. -/
 theorem brokenCombiner_indcca_advantage_eq
     {PK₁ SK₁ CT₁ K₁ PK₂ SK₂ CT₂ K₂ K : Type}
     [DecidableEq CT₁] [DecidableEq CT₂] [DecidableEq K] [Fintype K] [Nonempty K]
     (kemPQ : KEM PK₁ SK₁ CT₁ K₁) (kemTrad : KEM PK₂ SK₂ CT₂ K₂) (combine : K₁ → K₂ → K)
     (hPQ : kemPQ.Correct) (hTrad : kemTrad.Correct) :
-    ccaAdvantage (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine) ($ᵗ K)
-      brokenCombinerIndCCAAttack = 1 - (Fintype.card K : ℝ≥0)⁻¹ := by
+    Experiment.advantage
+      (ccaExperiment (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine) ($ᵗ K)
+        brokenCombinerIndCCAAttack false)
+      (ccaExperiment (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine) ($ᵗ K)
+        brokenCombinerIndCCAAttack true) = 1 - (Fintype.card K : ℝ≥0)⁻¹ := by
   have hReal : ProbComp.eval (ccaExperiment
       (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine) ($ᵗ K)
       brokenCombinerIndCCAAttack false) = PMF.pure true := by
     simp only [ccaExperiment, naiveHybridKEM, qsfHybridKEM, addMalleableTag,
       brokenCombinerIndCCAAttack, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
       ProbOracleComp.run_query, ProbOracleComp.run_pure, pmf_norm]
-    refine HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun kpq hkpq =>
-      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun ktrad hktrad =>
-      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun epq hepq =>
-      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun etrad hetrad => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kpq hkpq =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun ktrad hktrad =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun epq hepq =>
+      Probability.PMF.bind_eq_pure_of_forall_mem_support fun etrad hetrad => ?_
     have hne : (⟨epq.1, ⟨etrad.1, true⟩⟩ : HybridCiphertext CT₁ (MalleableTagCT CT₂)) ≠
         ⟨epq.1, ⟨etrad.1, false⟩⟩ :=
       fun h => Bool.noConfusion (congrArg (fun c => c.trad.tag) h)
     simp only [Bool.not_false, ccaDecapsOracle_of_ne _ _ hne, ProbComp.eval_pure, PMF.pure_bind,
       hPQ kpq hkpq epq hepq, hTrad ktrad hktrad etrad hetrad, decide_true]
-  have hRandTrue : ProbComp.eval (ccaExperiment
+  let μ : PMF K := ProbComp.eval (do
+    let kpq ← kemPQ.keyGen
+    let ktrad ← kemTrad.keyGen
+    let epq ← kemPQ.encaps kpq.1
+    let etrad ← kemTrad.encaps ktrad.1
+    return combine epq.2 etrad.2)
+  have hRand : ProbComp.eval (ccaExperiment
       (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine) ($ᵗ K)
-      brokenCombinerIndCCAAttack true) true = (Fintype.card K : ENNReal)⁻¹ := by
-    simp only [ccaExperiment, naiveHybridKEM, qsfHybridKEM, addMalleableTag,
+      brokenCombinerIndCCAAttack true) =
+      μ.bind fun v => (PMF.uniformOfFintype K).bind fun s =>
+        (PMF.pure v).map fun s' => decide (s' = s) := by
+    simp only [μ, ccaExperiment, naiveHybridKEM, qsfHybridKEM, addMalleableTag,
       brokenCombinerIndCCAAttack, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_query,
       ProbOracleComp.run_pure, ProbComp.eval_uniform, pmf_norm]
-    refine HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun kpq hkpq =>
-      HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun ktrad hktrad =>
-      HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun epq hepq =>
-      HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun etrad hetrad => ?_
+    refine PMF.bind_congr_on_support _ _ _ fun kpq hkpq =>
+      PMF.bind_congr_on_support _ _ _ fun ktrad hktrad =>
+      PMF.bind_congr_on_support _ _ _ fun epq hepq =>
+      PMF.bind_congr_on_support _ _ _ fun etrad hetrad => ?_
     have hne : (⟨epq.1, ⟨etrad.1, true⟩⟩ : HybridCiphertext CT₁ (MalleableTagCT CT₂)) ≠
         ⟨epq.1, ⟨etrad.1, false⟩⟩ :=
       fun h => Bool.noConfusion (congrArg (fun c => c.trad.tag) h)
     simp only [Bool.not_false, ccaDecapsOracle_of_ne _ _ hne, ProbComp.eval_pure, PMF.pure_bind,
       hPQ kpq hkpq epq hepq, hTrad ktrad hktrad etrad hetrad]
-    rw [PMF.bind_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, PMF.pure_apply, decide_eq_true_eq, eq_comm (a := true),
-      mul_ite, mul_one, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  rw [ccaAdvantage, Experiment.advantage, hReal, Game.advantage_pure_true_left,
-    Game.failProbability_eq, Game.succProbability, hRandTrue]
-  simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  rw [Experiment.advantage, hReal, hRand, Game.advantage_pure_true_left, Game.failProbability_eq,
+    Game.succProbability_bind_uniformOfFintype_decide_eq]
 
-/-- For `2 ≤ Fintype.card K`, `brokenCombinerIndCCAAttack` achieves IND-CCA advantage `≥ 1 / 2`. -/
+/-- For `2 ≤ Fintype.card K`, `brokenCombinerIndCCAAttack` achieves post-challenge IND-CCA
+advantage `≥ 1 / 2`. -/
 theorem brokenCombiner_indcca_advantage_ge_half
     {PK₁ SK₁ CT₁ K₁ PK₂ SK₂ CT₂ K₂ K : Type}
     [DecidableEq CT₁] [DecidableEq CT₂] [DecidableEq K] [Fintype K] [Nonempty K]
     (hcard : 2 ≤ Fintype.card K)
     (kemPQ : KEM PK₁ SK₁ CT₁ K₁) (kemTrad : KEM PK₂ SK₂ CT₂ K₂) (combine : K₁ → K₂ → K)
     (hPQ : kemPQ.Correct) (hTrad : kemTrad.Correct) :
-    (1 / 2 : ℝ≥0) ≤ ccaAdvantage (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine) ($ᵗ K)
-      brokenCombinerIndCCAAttack := by
+    (1 / 2 : ℝ≥0) ≤ Experiment.advantage
+      (ccaExperiment (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine) ($ᵗ K)
+        brokenCombinerIndCCAAttack false)
+      (ccaExperiment (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine) ($ᵗ K)
+        brokenCombinerIndCCAAttack true) := by
   rw [brokenCombiner_indcca_advantage_eq kemPQ kemTrad combine hPQ hTrad]
-  exact HybridCombiner.half_le_one_sub_inv (by exact_mod_cast hcard)
+  have h2 : (2 : ℝ≥0) ≤ Fintype.card K := by exact_mod_cast hcard
+  exact le_tsub_of_add_le_left
+    ((add_le_add_left (by simpa only [one_div] using inv_anti₀ (by norm_num) h2) (1 / 2)).trans_eq
+      (by norm_num : (1 / 2 : ℝ≥0) + 1 / 2 = 1))
 
 /-! ### Section 5: Typed Non-Vacuity and Boundary Witnesses -/
 
@@ -825,8 +781,7 @@ private example :
     xWingLabel.length = 6 ∧
     (encodeXWingBytes ⟨List.replicate 32 0x01, List.replicate 32 0x02,
       List.replicate 32 0x03, List.replicate 32 0x04⟩).length = 134 :=
-  ⟨rfl, length_xWingLabel, length_encodeXWingBytes_standard _ List.length_replicate
-    List.length_replicate List.length_replicate List.length_replicate⟩
+  ⟨rfl, length_xWingLabel, by simp only [length_encodeXWingBytes, List.length_replicate]⟩
 
 private noncomputable def unitBitKEM : KEM Unit Unit Bool Bool where
   keyGen := pure ((), ())
@@ -852,7 +807,8 @@ private example :
 private example
     (A : ProbComp (MalBindKClaim (HybridSecretKey Unit Unit Unit Unit)
       (HybridCiphertext (MalleableTagCT Bool) Bool))) :
-    malBindKAdvantage (qsfHybridKEM (addMalleableTag unitBitKEM) unitBitKEM id ()) A = 0 :=
+    Experiment.succProbability
+      (malBindKExperiment (qsfHybridKEM (addMalleableTag unitBitKEM) unitBitKEM id ()) A) = 0 :=
   qsfHybridKEM_malBindK_eq_zero_of_injective (addMalleableTag unitBitKEM) unitBitKEM id ()
     Function.injective_id A
 
@@ -868,12 +824,14 @@ private example :
   simp only [hprog, PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one]
 
 private example :
-    ccaKeyRecoveryAdvantage
+    Experiment.succProbability (ccaKeyRecoveryExperiment
       (naiveHybridKEM unitBitKEM (addMalleableTag unitBitKEM) (fun a b => a ^^ b))
-      brokenCombinerKeyRecoveryAttack = 1 ∧
-    ccaAdvantage
-      (naiveHybridKEM unitBitKEM (addMalleableTag unitBitKEM) (fun a b => a ^^ b))
-      ($ᵗ Bool) brokenCombinerIndCCAAttack = 1 / 2 := by
+      brokenCombinerKeyRecoveryAttack) = 1 ∧
+    Experiment.advantage
+      (ccaExperiment (naiveHybridKEM unitBitKEM (addMalleableTag unitBitKEM) (fun a b => a ^^ b))
+        ($ᵗ Bool) brokenCombinerIndCCAAttack false)
+      (ccaExperiment (naiveHybridKEM unitBitKEM (addMalleableTag unitBitKEM) (fun a b => a ^^ b))
+        ($ᵗ Bool) brokenCombinerIndCCAAttack true) = 1 / 2 := by
   refine ⟨brokenCombiner_cca_attack_advantage_one unitBitKEM unitBitKEM _
     unitBitKEM_correct unitBitKEM_correct, ?_⟩
   rw [brokenCombiner_indcca_advantage_eq unitBitKEM unitBitKEM _
@@ -924,7 +882,9 @@ private example :
       by simp only [qsfHybridKEM, constByte32KEM, ct1, List.length_replicate, ↓reduceIte],
       by simp only [qsfHybridKEM, constByte32KEM, ct2, List.length_replicate, ↓reduceIte]⟩)
   have hXW := xWingBytes_bindKCT_implies_collision_or_pqBindKCT constByte32KEM constByte32KEM
-    (fun _ : List Byte => (0 : Byte)) (sk := sk) (claim := ⟨ct1, ct2⟩) hLen hLen rfl
+    (fun _ : List Byte => (0 : Byte)) (sk := sk) (claim := ⟨ct1, ct2⟩)
+    (fun _ _ h1 h2 => (hLen _ _ h1).trans (hLen _ _ h2).symm)
+    (fun _ _ h1 h2 => (hLen _ _ h1).trans (hLen _ _ h2).symm) rfl
     (isBindKCTCollision_eq_true_iff.mpr ⟨hctNe, 0,
       by simp only [xWingHybridKEM, qsfHybridKEM, constByte32KEM, ct1, List.length_replicate,
         ↓reduceIte, Function.comp_apply],
