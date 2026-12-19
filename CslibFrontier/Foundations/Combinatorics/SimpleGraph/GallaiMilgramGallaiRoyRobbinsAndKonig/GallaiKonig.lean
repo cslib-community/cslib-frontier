@@ -14,13 +14,13 @@ public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Combinatorics.SimpleGraph.LineGraph
 public import Mathlib.Combinatorics.SimpleGraph.VertexCover
-public import Mathlib.Data.Finset.Fold
-public import Mathlib.Data.Finset.Powerset
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Data.Finset.Fold
 import Mathlib.Data.Finset.Max
+import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Finset.Range
 
 /-!
@@ -314,21 +314,6 @@ theorem gallai_maxMatch_add_minEdgeCoverCard {V : Type u} [Fintype V] [Decidable
     omega
   omega
 
-private theorem bipartite_color_classes {V : Type u} [Finite V] {G : SimpleGraph V}
-    (col : G.Coloring (Fin 2)) :
-    ∃ L R : Finset V, Disjoint L R ∧
-      ∀ u v : V, G.Adj u v → (u ∈ L ∧ v ∈ R) ∨ (u ∈ R ∧ v ∈ L) := by
-  have : Fintype V := Fintype.ofFinite V
-  classical
-  refine ⟨Finset.univ.filter (col · = 0), Finset.univ.filter (col · = 1),
-    Finset.disjoint_left.mpr fun v hL hR => ?_, fun u v huv => ?_⟩
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hL hR
-    exact absurd (hL.symm.trans hR) (by decide)
-  · have hne : col u ≠ col v := col.valid huv
-    have h2 : ∀ x : Fin 2, x = 0 ∨ x = 1 := by decide
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    rcases h2 (col u) with hu | hu <;> rcases h2 (col v) with hv | hv <;> simp_all
-
 private theorem matching_le_vertexCoverNum {V : Type u} [Finite V]
     {G : SimpleGraph V} {M : G.Subgraph} (hM : M.IsMatching) :
     (M.edgeSet.ncard : ℕ∞) ≤ G.vertexCoverNum := by
@@ -351,96 +336,62 @@ private theorem matching_le_vertexCoverNum {V : Type u} [Finite V]
     _ ≤ ENat.card S := ENat.card_le_card_of_injective hf_inj
     _ = G.vertexCoverNum := (ENat.card_coe_set_eq S).trans hScard
 
-private theorem bipartite_hall_surplus_matchings {V : Type u} [Fintype V] [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] {L R S₀ : Finset V} (hS₀L : S₀ ⊆ L)
-    (hN_sub : ∀ S ⊆ L, (S.biUnion fun v => G.neighborFinset v) ⊆ R)
-    (hmin : ∀ S ⊆ L, (L \ S₀).card + (S₀.biUnion fun v => G.neighborFinset v).card ≤
-      (L \ S).card + (S.biUnion fun v => G.neighborFinset v).card) :
-    let N := fun S : Finset V => S.biUnion fun v => G.neighborFinset v
-    (∃ m₁, G.IsMatchingInto (L \ S₀) (R \ N S₀) m₁) ∧ ∃ m₂, G.IsMatchingInto (N S₀) S₀ m₂ := by
-  intro N
-  refine ⟨(G.exists_isMatchingInto_or_exists_card_lt (L \ S₀) (R \ N S₀)).resolve_right ?_,
-    (G.exists_isMatchingInto_or_exists_card_lt (N S₀) S₀).resolve_right ?_⟩
-  · rintro ⟨A, hAsub, hAlt⟩
-    have hNS' : N (S₀ ∪ A) ⊆ N S₀ ∪ (N A ∩ (R \ N S₀)) := fun w hw => by
-      rcases Finset.mem_biUnion.mp hw with ⟨u, hu, huw⟩
-      rcases Finset.mem_union.mp hu with huS | huA
-      · exact Finset.mem_union_left _ (Finset.mem_biUnion.mpr ⟨u, huS, huw⟩)
-      · by_cases hw0 : w ∈ N S₀
-        · exact Finset.mem_union_left _ hw0
-        · exact Finset.mem_union_right _ (Finset.mem_inter.mpr
-            ⟨Finset.mem_biUnion.mpr ⟨u, huA, huw⟩, Finset.mem_sdiff.mpr
-              ⟨hN_sub A (hAsub.trans Finset.sdiff_subset)
-                (Finset.mem_biUnion.mpr ⟨u, huA, huw⟩), hw0⟩⟩)
-    have hopt := hmin (S₀ ∪ A) (Finset.union_subset hS₀L (hAsub.trans Finset.sdiff_subset))
-    change (L \ S₀).card + (N S₀).card ≤ (L \ (S₀ ∪ A)).card + (N (S₀ ∪ A)).card at hopt
-    change (N A ∩ (R \ N S₀)).card < A.card at hAlt
-    have hL : (L \ (S₀ ∪ A)).card + A.card = (L \ S₀).card := by finset_card [L, S₀, A]
-    have hN : (N (S₀ ∪ A)).card ≤ (N S₀).card + (N A ∩ (R \ N S₀)).card := by
-      finset_card [N (S₀ ∪ A), N S₀, N A, R]
-    omega
-  · rintro ⟨B, hBsub, hBlt⟩
-    let U := N B ∩ S₀
-    let S' := S₀ \ U
-    have hNS' : N S' ⊆ N S₀ \ B := fun w hw => by
-      rcases Finset.mem_biUnion.mp hw with ⟨u, hu, huw⟩
-      rcases Finset.mem_sdiff.mp hu with ⟨huS, huU⟩
-      refine Finset.mem_sdiff.mpr ⟨Finset.mem_biUnion.mpr ⟨u, huS, huw⟩, fun hwB => huU ?_⟩
-      exact Finset.mem_inter.mpr ⟨Finset.mem_biUnion.mpr ⟨w, hwB,
-        (SimpleGraph.mem_neighborFinset G w u).mpr
-          ((SimpleGraph.mem_neighborFinset G u w).mp huw).symm⟩, huS⟩
-    have hopt := hmin S' (Finset.sdiff_subset.trans hS₀L)
-    change (L \ S₀).card + (N S₀).card ≤ (L \ S').card + (N S').card at hopt
-    change U.card < B.card at hBlt
-    have hL : (L \ S').card ≤ (L \ S₀).card + U.card := by finset_card [L, S₀, U]
-    have hN : (N S').card + B.card ≤ (N S₀).card := by finset_card [N S', N S₀, B]
-    omega
-
 private theorem bipartite_vertexCoverNum_le_matching {V : Type u} [Finite V]
     {G : SimpleGraph V} (col : G.Coloring (Fin 2))
     {M : G.Subgraph} (hM : IsMaximumMatching M) :
     G.vertexCoverNum ≤ (M.edgeSet.ncard : ℕ∞) := by
   have : Fintype V := Fintype.ofFinite V
   classical
-  obtain ⟨L, R, hLR, hadjLR⟩ := bipartite_color_classes col
-  let N (S : Finset V) : Finset V := S.biUnion fun v => G.neighborFinset v
-  have hN_sub (S : Finset V) (hSL : S ⊆ L) : N S ⊆ R := fun w hw => by
-    rcases Finset.mem_biUnion.mp hw with ⟨u, huS, huw⟩
-    exact (hadjLR u w ((SimpleGraph.mem_neighborFinset G u w).mp huw)).elim And.right
-      fun h => absurd (hSL huS) (Finset.disjoint_right.mp hLR h.left)
-  obtain ⟨S₀, hS₀_mem, hS₀_min⟩ := Finset.exists_min_image L.powerset
-    (fun S => (L \ S).card + (N S).card) ⟨∅, Finset.empty_mem_powerset L⟩
-  have hS₀L : S₀ ⊆ L := Finset.mem_powerset.mp hS₀_mem
-  obtain ⟨⟨m₁, hm₁⟩, ⟨m₂, hm₂⟩⟩ := bipartite_hall_surplus_matchings hS₀L hN_sub
-    (fun S hSL => hS₀_min S (Finset.mem_powerset.mpr hSL))
-  obtain ⟨m, hm⟩ := hm₁.union hm₂ ((hLR.symm.mono_left Finset.sdiff_subset).mono_right hS₀L)
-  let C : Finset V := (L \ S₀) ∪ N S₀
-  have hdisjC : Disjoint C ((R \ N S₀) ∪ S₀) := Finset.disjoint_left.mpr fun v hv1 hv2 => by
-    rcases Finset.mem_union.mp hv1 with hvL | hvN <;> rcases Finset.mem_union.mp hv2 with hvR | hvS
-    · exact Finset.disjoint_left.mp hLR
-        (Finset.mem_sdiff.mp hvL).left (Finset.mem_sdiff.mp hvR).left
-    · exact (Finset.mem_sdiff.mp hvL).right hvS
-    · exact (Finset.mem_sdiff.mp hvR).right hvN
-    · exact Finset.disjoint_left.mp hLR (hS₀L hvS) (hN_sub S₀ hS₀L hvN)
-  obtain ⟨H', hH', hH'card⟩ := exists_subgraph_matching_of_isMatchingInto hm hdisjC
-  have hC_vc : G.IsVertexCover (C : Set V) := fun u v huv =>
-    (hadjLR u v huv).elim
-      (fun ⟨huL, _⟩ => if huS : u ∈ S₀ then
-          Or.inr (Finset.mem_union_right _
-            (Finset.mem_biUnion.mpr ⟨u, huS, (SimpleGraph.mem_neighborFinset G u v).mpr huv⟩))
-        else Or.inl (Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨huL, huS⟩)))
-      (fun ⟨_, hvL⟩ => if hvS : v ∈ S₀ then
-          Or.inl (Finset.mem_union_right _
-            (Finset.mem_biUnion.mpr ⟨v, hvS, (SimpleGraph.mem_neighborFinset G v u).mpr huv.symm⟩))
-        else Or.inr (Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hvL, hvS⟩)))
-  have hCle : C.card ≤ M.edgeSet.ncard :=
-    hH'card ▸ (SimpleGraph.Subgraph.isMaximumMatching_iff_ncard.mp hM).right H' hH'
-  calc G.vertexCoverNum ≤ (C : Set V).encard := hC_vc.vertexCoverNum_le
-    _ = (C.card : ℕ∞) := Set.encard_coe_eq_coe_finsetCard C
-    _ ≤ (M.edgeSet.ncard : ℕ∞) := Nat.cast_le.mpr hCle
+  obtain ⟨C, H, hCH, hfree⟩ := G.exists_isCrown_forall_isCrown_eq_empty
+  set R : Set V := (↑C ∪ ↑H : Set V)ᶜ
+  set G' := G.induce R
+  let L' : Finset R := Finset.univ.filter fun v => col v.val = 0
+  have hL'_ind : G'.IsIndepSet (L' : Set R) := fun u hu v hv _ huv =>
+    col.valid huv ((Finset.mem_filter.mp hu).right.trans (Finset.mem_filter.mp hv).right.symm)
+  have hL'_vc : G'.IsVertexCover (L' : Set R) := fun u v huv => by
+    have hne : (col u.val).val ≠ (col v.val).val := fun h => col.valid huv (Fin.ext h)
+    have huLt := (col u.val).isLt
+    have hvLt := (col v.val).isLt
+    simp only [L', Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, Fin.ext_iff,
+      Fin.val_zero]
+    omega
+  obtain ⟨m', hm'⟩ : ∃ m', G'.IsMatchingInto L' L'ᶜ m' :=
+    (G'.exists_isMatchingInto_or_exists_card_lt L' L'ᶜ).resolve_right fun ⟨S, hSL', hSlt⟩ => by
+      have hN : (S.biUnion fun v => G'.neighborFinset v) ⊆ L'ᶜ := fun w hw => by
+        rcases Finset.mem_biUnion.mp hw with ⟨u, huS, huw⟩
+        have hadj : G'.Adj u w := (G'.mem_neighborFinset u w).mp huw
+        exact Finset.mem_compl.mpr fun hwL => hL'_ind (hSL' huS) hwL hadj.ne hadj
+      rw [Finset.inter_eq_left.mpr hN] at hSlt
+      obtain ⟨C', H', -, hC'ne, hC'H'⟩ := G'.exists_isCrown_of_card_lt (hL'_ind.mono hSL') hSlt
+      exact hC'ne.ne_empty (hfree C' H' hC'H')
+  obtain ⟨mH, hmH⟩ := hCH.exists_isMatchingInto
+  obtain ⟨m₁, hm₁⟩ := hm'.map_subtype
+  have hnotCH : ∀ {X : Finset R} {v : V}, v ∈ X.map (Function.Embedding.subtype _) →
+      v ∉ C ∧ v ∉ H := fun hv => by
+    obtain ⟨x, -, rfl⟩ := Finset.mem_map.mp hv
+    simpa [R, not_or] using x.property
+  obtain ⟨m, hm⟩ := hmH.union hm₁ (Finset.disjoint_left.mpr fun _ hvC hv => (hnotCH hv).left hvC)
+  have hHL' : Disjoint H (L'.map (Function.Embedding.subtype _)) :=
+    Finset.disjoint_left.mpr fun _ hvH hv => (hnotCH hv).right hvH
+  have hdisj : Disjoint (H ∪ L'.map (Function.Embedding.subtype _))
+      (C ∪ L'ᶜ.map (Function.Embedding.subtype _)) := by
+    rw [Finset.disjoint_union_left, Finset.disjoint_union_right, Finset.disjoint_union_right]
+    exact ⟨⟨hCH.disjoint, Finset.disjoint_left.mpr fun _ hvH hv => (hnotCH hv).right hvH⟩,
+      Finset.disjoint_left.mpr fun _ hv hvC => (hnotCH hv).left hvC,
+      (Finset.disjoint_map _).mpr disjoint_compl_right⟩
+  obtain ⟨M', hM', hM'card⟩ := exists_subgraph_matching_of_isMatchingInto hm hdisj
+  calc G.vertexCoverNum = G'.vertexCoverNum + H.card := hCH.vertexCoverNum_eq
+    _ ≤ (L' : Set R).encard + H.card := add_le_add hL'_vc.vertexCoverNum_le le_rfl
+    _ = ((H ∪ L'.map (Function.Embedding.subtype _)).card : ℕ∞) := by
+        rw [Set.encard_coe_eq_coe_finsetCard, Finset.card_union_of_disjoint hHL',
+          Finset.card_map, add_comm, Nat.cast_add]
+    _ = (M'.edgeSet.ncard : ℕ∞) := by rw [hM'card]
+    _ ≤ (M.edgeSet.ncard : ℕ∞) := Nat.cast_le.mpr
+        ((SimpleGraph.Subgraph.isMaximumMatching_iff_ncard.mp hM).right M' hM')
 
 /-- **Kőnig–Egerváry bipartite duality (1931):** on every finite bipartite simple graph `G`,
-every maximum matching `M` satisfies `ν(G) = τ(G)` (derived via Hall's dichotomy
+every maximum matching `M` satisfies `ν(G) = τ(G)` (derived via crown reduction
+`SimpleGraph.IsCrown.vertexCoverNum_eq` and Hall's dichotomy
 `SimpleGraph.exists_isMatchingInto_or_exists_card_lt`), and when isolate-free `α(G) = ρ(G)`. -/
 theorem konig_egervary_bipartite_duality {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (hbip : G.IsBipartite)

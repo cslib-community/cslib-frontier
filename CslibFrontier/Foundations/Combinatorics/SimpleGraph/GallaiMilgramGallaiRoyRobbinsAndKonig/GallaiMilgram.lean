@@ -8,15 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Finset.Fold
-public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Finset.Option
-public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.List.Chain
 
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Data.Finset.Fold
+import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Finset.Max
+import Mathlib.Data.Finset.Powerset
 
 /-!
 # Gallai–Milgram Directed Path-Cover Theorem, Dilworth, and Rédei
@@ -83,7 +83,7 @@ instance instDecidableIsDigraphIndepSet {V : Type u} [DecidableEq V]
   infer_instance
 
 /-- Digraph independence number `α(D)`: maximum cardinality of an independent vertex set. -/
-def digraphIndepNum {V : Type u} [Fintype V] [DecidableEq V]
+@[nospecialize, noinline] def digraphIndepNum {V : Type u} [Fintype V] [DecidableEq V]
     (D : V → V → Prop) [DecidableRel D] : ℕ :=
   ((Finset.univ : Finset V).powerset.filter (IsDigraphIndepSet D)).sup Finset.card
 
@@ -104,7 +104,7 @@ def allDirPaths {V : Type u} [Fintype V] [DecidableEq V]
   extendDirPaths D (Fintype.card V)
 
 /-- Minimum cardinality of a vertex-disjoint directed path cover of `D`. -/
-def minDirPathCover {V : Type u} [Fintype V] [DecidableEq V]
+@[nospecialize, noinline] def minDirPathCover {V : Type u} [Fintype V] [DecidableEq V]
     (D : V → V → Prop) [DecidableRel D] : ℕ :=
   ((allDirPaths D).powerset.filter (IsVertexDisjointDirPathCover D)).fold min
     (Fintype.card V) Finset.card
@@ -565,11 +565,8 @@ private theorem gallai_milgram_strong_induct :
             rcases mem_pathCoverInitFinset_iff.mp hxQ₀ with ⟨p, hp, hh⟩
             exact mem_pathCoverInitFinset_iff.mpr ⟨p, Finset.mem_of_mem_erase hp, hh⟩
           | cons w r =>
-            have hcardV' : Fintype.card {x : V // x ≠ u} < n := by
-              have hu1 : Fintype.card {x : V // x = u} = 1 := Fintype.card_unique
-              rw [Fintype.card_subtype_compl (fun x : V => x = u), hu1, ← hcardV]
-              have hpos : 0 < Fintype.card V := Fintype.card_pos_iff.mpr ⟨u⟩
-              omega
+            have hcardV' : Fintype.card {x : V // x ≠ u} < n :=
+              hcardV ▸ Fintype.card_subtype_lt (p := (· ≠ u)) (not_not.mpr rfl)
             exact gallai_milgram_step_tail hP (hpu_eq ▸ hpu_mem) hv_init huv_ne hDuv
               (fun hP₀ => ihV _ hcardV' rfl _ hP₀)
               (fun hlt hP₁ => ihP _ (hcardP ▸ hlt) rfl hP₁)

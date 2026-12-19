@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramGallaiRoyRobbinsAndKonig.GallaiMilgram
+public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
+public import Mathlib.Data.List.Chain
 
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramGallaiRoyRobbinsAndKonig.GallaiMilgram
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Finset.Powerset
 
@@ -46,7 +48,7 @@ universe u
   (∀ u v : V, G.Adj u v ↔ D u v ∨ D v u) ∧ ∀ u v : V, ¬ (D u v ∧ D v u)
 
 /-- Maximum number of vertices in any simple directed path of `D` (`0` on an empty vertex set). -/
-def maxDirPathVertices {V : Type u} [Fintype V] [DecidableEq V]
+@[nospecialize, noinline] def maxDirPathVertices {V : Type u} [Fintype V] [DecidableEq V]
     (D : V → V → Prop) [DecidableRel D] : ℕ :=
   (allDirPaths D).sup List.length
 
@@ -127,52 +129,50 @@ directed cycles) certifies `G.Colorable (maxDirPathVertices D)`. -/
 theorem gallai_roy_colorable_maxDirPathVertices {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) (D : V → V → Prop) [DecidableRel D] (hor : IsGraphOrientation G D) :
     G.Colorable (maxDirPathVertices D) := by
-  by_cases hemp : IsEmpty V
-  · exact ⟨SimpleGraph.Coloring.mk isEmptyElim fun {v} => isEmptyElim v⟩
-  · classical
-    obtain ⟨A, hA_sub, hA_acyc, hA_max⟩ := exists_max_acyclic_sub D
-    let D' (x y : V) : Prop := (x, y) ∈ A
-    let L (v : V) : ℕ := ((allDirPaths D').filter fun p => p.head? = some v).sup List.length
-    have hsing (v : V) : [v] ∈ (allDirPaths D').filter fun p => p.head? = some v :=
-      Finset.mem_filter.mpr ⟨(mem_allDirPaths_iff D' [v]).mpr
-        ⟨List.cons_ne_nil _ _, List.nodup_singleton v, List.isChain_singleton v⟩, rfl⟩
-    have hL_pos (v : V) : 1 ≤ L v := Finset.le_sup (f := List.length) (hsing v)
-    have hL_le (v : V) : L v ≤ maxDirPathVertices D := Finset.sup_le fun p hp => by
-      rcases (mem_allDirPaths_iff D' p).mp (Finset.mem_filter.mp hp).left with ⟨_, hnod, hch⟩
-      exact (maxDirPathVertices_spec D).left p hnod (hch.imp hA_sub)
-    have hL_step : ∀ {a b : V}, D' a b → L b < L a := fun {a b} hab => by
-      obtain ⟨p, hp, hlen⟩ := Finset.exists_mem_eq_sup _ ⟨[b], hsing b⟩ List.length
-      rcases (mem_allDirPaths_iff D' p).mp (Finset.mem_filter.mp hp).left with ⟨h_ne, h_nod, h_ch⟩
-      rcases p with _ | ⟨b', r⟩
-      · exact absurd rfl h_ne
-      · have hb' : b' = b := Option.some.inj (by simpa using (Finset.mem_filter.mp hp).right)
-        subst b'
-        have ha_not : a ∉ b :: r := fun hap => (List.mem_cons.mp hap).elim
-          (fun h => hA_acyc b (.single (h ▸ hab)))
-          (fun har => hA_acyc a (.head hab ((List.pairwise_cons.mp
-            (List.isChain_iff_pairwise.mp (h_ch.imp fun _ _ => .single))).left a har)))
-        have hle : (a :: b :: r).length ≤ L a := Finset.le_sup (f := List.length)
-          (Finset.mem_filter.mpr ⟨(mem_allDirPaths_iff D' _).mpr ⟨List.cons_ne_nil _ _,
-            List.nodup_cons.mpr ⟨ha_not, h_nod⟩, List.isChain_cons_cons.mpr ⟨hab, h_ch⟩⟩, rfl⟩)
-        change L b = _ at hlen
-        simp only [List.length_cons] at hle hlen
-        omega
-    have hL_trans : ∀ {a b : V}, Relation.TransGen D' a b → L b < L a := fun h => by
-      induction h with
-      | single hab => exact hL_step hab
-      | tail _ hbc ih => exact lt_trans (hL_step hbc) ih
-    have hL_ne (u v : V) (hDuv : D u v) : L u ≠ L v :=
-      (hA_max u v hDuv (G.ne_of_adj ((hor.left u v).mpr (Or.inl hDuv)))).elim
-        (fun h => (hL_step h).ne') (fun h => (hL_trans h).ne)
-    refine ⟨SimpleGraph.Coloring.mk
-      (fun v => ⟨L v - 1, Nat.sub_one_lt_of_le (hL_pos v) (hL_le v)⟩) fun {u v} huv heq => ?_⟩
-    have hLuLv : L u = L v := by
-      have hval : L u - 1 = L v - 1 := congrArg Fin.val heq
-      have := hL_pos u
-      have := hL_pos v
+  classical
+  obtain ⟨A, hA_sub, hA_acyc, hA_max⟩ := exists_max_acyclic_sub D
+  let D' (x y : V) : Prop := (x, y) ∈ A
+  let L (v : V) : ℕ := ((allDirPaths D').filter fun p => p.head? = some v).sup List.length
+  have hsing (v : V) : [v] ∈ (allDirPaths D').filter fun p => p.head? = some v :=
+    Finset.mem_filter.mpr ⟨(mem_allDirPaths_iff D' [v]).mpr
+      ⟨List.cons_ne_nil _ _, List.nodup_singleton v, List.isChain_singleton v⟩, rfl⟩
+  have hL_pos (v : V) : 1 ≤ L v := Finset.le_sup (f := List.length) (hsing v)
+  have hL_le (v : V) : L v ≤ maxDirPathVertices D := Finset.sup_le fun p hp => by
+    rcases (mem_allDirPaths_iff D' p).mp (Finset.mem_filter.mp hp).left with ⟨_, hnod, hch⟩
+    exact (maxDirPathVertices_spec D).left p hnod (hch.imp hA_sub)
+  have hL_step : ∀ {a b : V}, D' a b → L b < L a := fun {a b} hab => by
+    obtain ⟨p, hp, hlen⟩ := Finset.exists_mem_eq_sup _ ⟨[b], hsing b⟩ List.length
+    rcases (mem_allDirPaths_iff D' p).mp (Finset.mem_filter.mp hp).left with ⟨h_ne, h_nod, h_ch⟩
+    rcases p with _ | ⟨b', r⟩
+    · exact absurd rfl h_ne
+    · have hb' : b' = b := Option.some.inj (by simpa using (Finset.mem_filter.mp hp).right)
+      subst b'
+      have ha_not : a ∉ b :: r := fun hap => (List.mem_cons.mp hap).elim
+        (fun h => hA_acyc b (.single (h ▸ hab)))
+        (fun har => hA_acyc a (.head hab ((List.pairwise_cons.mp
+          (List.isChain_iff_pairwise.mp (h_ch.imp fun _ _ => .single))).left a har)))
+      have hle : (a :: b :: r).length ≤ L a := Finset.le_sup (f := List.length)
+        (Finset.mem_filter.mpr ⟨(mem_allDirPaths_iff D' _).mpr ⟨List.cons_ne_nil _ _,
+          List.nodup_cons.mpr ⟨ha_not, h_nod⟩, List.isChain_cons_cons.mpr ⟨hab, h_ch⟩⟩, rfl⟩)
+      change L b = _ at hlen
+      simp only [List.length_cons] at hle hlen
       omega
-    exact ((hor.left u v).mp huv).elim (fun h => hL_ne u v h hLuLv)
-      (fun h => hL_ne v u h hLuLv.symm)
+  have hL_trans : ∀ {a b : V}, Relation.TransGen D' a b → L b < L a := fun h => by
+    induction h with
+    | single hab => exact hL_step hab
+    | tail _ hbc ih => exact lt_trans (hL_step hbc) ih
+  have hL_ne (u v : V) (hDuv : D u v) : L u ≠ L v :=
+    (hA_max u v hDuv (G.ne_of_adj ((hor.left u v).mpr (Or.inl hDuv)))).elim
+      (fun h => (hL_step h).ne') (fun h => (hL_trans h).ne)
+  refine ⟨SimpleGraph.Coloring.mk
+    (fun v => ⟨L v - 1, Nat.sub_one_lt_of_le (hL_pos v) (hL_le v)⟩) fun {u v} huv heq => ?_⟩
+  have hLuLv : L u = L v := by
+    have hval : L u - 1 = L v - 1 := congrArg Fin.val heq
+    have := hL_pos u
+    have := hL_pos v
+    omega
+  exact ((hor.left u v).mp huv).elim (fun h => hL_ne u v h hLuLv)
+    (fun h => hL_ne v u h hLuLv.symm)
 
 /-- **Gallai–Roy–Hasse–Vitaver min-max equivalence (1962–1968):** `G` is `k`-colorable iff it
 admits an orientation whose longest simple directed path has at most `k` vertices. -/
