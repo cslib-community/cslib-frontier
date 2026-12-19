@@ -98,6 +98,17 @@ theorem aes_gf256_mul_boundary_reduction :
       AES.mul 0x57 0x83 = 0xc1 := by
   decide +kernel
 
+/-- Canright tower-field zero/all-ones and modular-wraparound edge cases in `inv4`, `inv8`, `mul4`,
+and `mvm`. -/
+theorem aes_canright_towerField_edges_and_wraparound :
+    Canright.inv4 0 = 0 ∧
+      Canright.inv8 0 = 0 ∧
+      Canright.mul4 0 0xf = 0 ∧
+      Canright.mvm 0x00 Canright.A2X = 0 ∧
+      Canright.mvm 0x100 Canright.A2X = 0 ∧
+      Canright.mvm 0x1ff Canright.A2X = Canright.mvm 0xff Canright.A2X := by
+  decide +kernel
+
 /-! ## Concrete 4-bit block permutation fixture for mode and CBC-MAC checks -/
 
 /-- Fixed 4-bit mixing constant `1010₂`. -/
@@ -180,16 +191,26 @@ theorem modes_empty_zero_allOnes_roundTrip :
   decide
 
 /-- Unauthenticated CTR/OFB single-bit malleability: flipping bit `0` of ciphertext block `1`
-flips bit `0` of decrypted plaintext block `1` while leaving every other bit and block intact. -/
+flips bit `0` of decrypted plaintext block `1` while leaving every other bit and block intact under
+both CTR and OFB. -/
 theorem ctr_ofb_singleBit_malleability :
     let iv : BitString 4 := blk1
-    let cs := ctrEncryptBlocks rotXorPerm4 modCounter4 iv [blk1, blk2, blk3]
-    let stream : ℕ → BitString 4 := fun j => if j = 0 then iv else cs.getD (j - 1) 0
-    let tampered := flipCipherBlockBit stream 1 0
-    maskBlockDecrypt (ctrBlockMask rotXorPerm4 modCounter4) iv tampered 1 0 = !(blk1 0) ∧
-      maskBlockDecrypt (ctrBlockMask rotXorPerm4 modCounter4) iv tampered 1 1 = blk1 1 ∧
-      maskBlockDecrypt (ctrBlockMask rotXorPerm4 modCounter4) iv tampered 2 = blk2 ∧
-      maskBlockDecrypt (ctrBlockMask rotXorPerm4 modCounter4) iv tampered 3 = blk3 := by
+    let cCtr := ctrEncryptBlocks rotXorPerm4 modCounter4 iv [blk1, blk2, blk3]
+    let cOfb := ofbEncryptBlocks rotXorPerm4 iv [blk1, blk2, blk3]
+    let sCtr : ℕ → BitString 4 := fun j => if j = 0 then iv else cCtr.getD (j - 1) 0
+    let sOfb : ℕ → BitString 4 := fun j => if j = 0 then iv else cOfb.getD (j - 1) 0
+    let tCtr := flipCipherBlockBit sCtr 1 0
+    let tOfb := flipCipherBlockBit sOfb 1 0
+    maskBlockDecrypt (ctrBlockMask rotXorPerm4 modCounter4) iv tCtr 1 0 = !(blk1 0) ∧
+      (∀ k : Fin 4, k ≠ 0 →
+        maskBlockDecrypt (ctrBlockMask rotXorPerm4 modCounter4) iv tCtr 1 k = blk1 k) ∧
+      maskBlockDecrypt (ctrBlockMask rotXorPerm4 modCounter4) iv tCtr 2 = blk2 ∧
+      maskBlockDecrypt (ctrBlockMask rotXorPerm4 modCounter4) iv tCtr 3 = blk3 ∧
+      maskBlockDecrypt (ofbBlockMask rotXorPerm4) iv tOfb 1 0 = !(blk1 0) ∧
+      (∀ k : Fin 4, k ≠ 0 →
+        maskBlockDecrypt (ofbBlockMask rotXorPerm4) iv tOfb 1 k = blk1 k) ∧
+      maskBlockDecrypt (ofbBlockMask rotXorPerm4) iv tOfb 2 = blk2 ∧
+      maskBlockDecrypt (ofbBlockMask rotXorPerm4) iv tOfb 3 = blk3 := by
   decide
 
 /-- CBC single-bit ciphertext tamper: flipping bit `0` of ciphertext block `1` corrupts block `1`,
@@ -201,8 +222,21 @@ theorem cbc_singleBit_tamper_propagation :
     let tampered := flipCipherBlockBit stream 1 0
     cbcBlockDecrypt rotXorPerm4.symm tampered 1 ≠ blk1 ∧
       cbcBlockDecrypt rotXorPerm4.symm tampered 2 0 = !(blk2 0) ∧
-      cbcBlockDecrypt rotXorPerm4.symm tampered 2 1 = blk2 1 ∧
+      (∀ k : Fin 4, k ≠ 0 → cbcBlockDecrypt rotXorPerm4.symm tampered 2 k = blk2 k) ∧
       cbcBlockDecrypt rotXorPerm4.symm tampered 3 = blk3 := by
+  decide
+
+/-- CBC IV single-bit malleability: flipping bit `0` of the IV flips only bit `0` of decrypted
+plaintext block `0` while leaving every other bit and subsequent plaintext blocks untouched. -/
+theorem cbc_iv_singleBit_malleability :
+    let iv : BitString 4 := blk1
+    let iv' : BitString 4 := fun i => if i = 0 then !(iv 0) else iv i
+    let cs := cbcEncryptBlocks rotXorPerm4 iv [blk1, blk2, blk3]
+    let dec := cbcDecryptBlocks rotXorPerm4.symm iv' cs
+    (dec.getD 0 0) 0 = !(blk1 0) ∧
+      (∀ k : Fin 4, k ≠ 0 → (dec.getD 0 0) k = blk1 k) ∧
+      dec.getD 1 0 = blk2 ∧
+      dec.getD 2 0 = blk3 := by
   decide
 
 /-- CFB single-bit ciphertext tamper: flipping bit `0` of ciphertext block `1` flips only bit `0`
@@ -213,7 +247,7 @@ theorem cfb_singleBit_tamper_propagation :
     let stream : ℕ → BitString 4 := fun j => if j = 0 then iv else cs.getD (j - 1) 0
     let tampered := flipCipherBlockBit stream 1 0
     cfbBlockDecrypt rotXorPerm4 tampered 1 0 = !(blk1 0) ∧
-      cfbBlockDecrypt rotXorPerm4 tampered 1 1 = blk1 1 ∧
+      (∀ k : Fin 4, k ≠ 0 → cfbBlockDecrypt rotXorPerm4 tampered 1 k = blk1 k) ∧
       cfbBlockDecrypt rotXorPerm4 tampered 2 ≠ blk2 ∧
       cfbBlockDecrypt rotXorPerm4 tampered 3 = blk3 := by
   decide
@@ -271,12 +305,11 @@ theorem unscaledNonceCTR_counterOverlap_collision :
   decide
 
 /-- Scaled nonce-CTR counter wraparound: at `n = 4, s = 2` (2-bit nonce, 2-bit block counter),
-offsets `0..3` are distinct, while offset `4 = 2 ^ (n - s)` silently wraps to offset `0` and
-reuses the initial counter block. -/
+offsets `0..3` are pairwise distinct, while offset `4 = 2 ^ (n - s)` silently wraps to offset `0`
+and reuses the initial counter block. -/
 theorem scaledNonceCTR_blockOffset_wraparound :
     let nonce : List Bool := [true, false]
-    nonceCTRCounter 4 2 nonce 0 ≠ nonceCTRCounter 4 2 nonce 1 ∧
-      nonceCTRCounter 4 2 nonce 2 ≠ nonceCTRCounter 4 2 nonce 3 ∧
+    ([0, 1, 2, 3].map (nonceCTRCounter 4 2 nonce)).Nodup ∧
       nonceCTRCounter 4 2 nonce 4 = nonceCTRCounter 4 2 nonce 0 := by
   decide
 
@@ -354,30 +387,6 @@ theorem lengthPrependedCbcMac_empty_and_singleBit_tamper :
         lengthPrependedCbcMac rotXorPerm4 lenEnc4 mZ ∧
       lengthPrependedCbcMac rotXorPerm4 lenEnc4 mZ ≠
         lengthPrependedCbcMac rotXorPerm4 lenEnc4 m1 := by
-  decide
-
-/-- Canright tower-field zero/all-ones and modular-wraparound edge cases in `inv4`, `inv8`, `mul4`,
-and `mvm`. -/
-theorem aes_canright_towerField_edges_and_wraparound :
-    Canright.inv4 0 = 0 ∧
-      Canright.inv8 0 = 0 ∧
-      Canright.mul4 0 0xf = 0 ∧
-      Canright.mvm 0x00 Canright.A2X = 0 ∧
-      Canright.mvm 0x100 Canright.A2X = 0 ∧
-      Canright.mvm 0x1ff Canright.A2X = Canright.mvm 0xff Canright.A2X := by
-  decide +kernel
-
-/-- CBC IV single-bit malleability: flipping bit `0` of the IV flips only bit `0` of decrypted
-plaintext block `0` while leaving subsequent plaintext blocks completely untouched. -/
-theorem cbc_iv_singleBit_malleability :
-    let iv : BitString 4 := blk1
-    let iv' : BitString 4 := fun i => if i = 0 then !(iv 0) else iv i
-    let cs := cbcEncryptBlocks rotXorPerm4 iv [blk1, blk2, blk3]
-    let dec := cbcDecryptBlocks rotXorPerm4.symm iv' cs
-    (dec.getD 0 0) 0 = !(blk1 0) ∧
-      (dec.getD 0 0) 1 = blk1 1 ∧
-      dec.getD 1 0 = blk2 ∧
-      dec.getD 2 0 = blk3 := by
   decide
 
 /-- Raw `cbcMacBlocks` on the empty block list echoes the IV verbatim without invoking the block

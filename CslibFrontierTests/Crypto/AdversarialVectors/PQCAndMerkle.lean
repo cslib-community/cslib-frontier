@@ -152,7 +152,19 @@ theorem mlkem_standard_ciphertext_wire_lengths :
       ciphertextByteLength mlkem1024 (Or.inr (Or.inr rfl)) = 1568 :=
   ⟨rfl, rfl, rfl⟩
 
-/-! ## FIPS 204 ML-DSA-44 `HintBitUnpack` and `sigDecode` adversarial parsing -/
+/-- ML-KEM width-10 ciphertext polynomial decoding maps all-`0x00` bytes to coefficient `0`,
+all-`0xff` bytes to coefficient `1023`, and flipping bit 0 of byte 0 alters decoded coefficient `0`.
+-/
+theorem mlkem_width10_zero_allOnes_and_singleBit_tamper :
+    let bZero : EncodedBytes width10 := fun _ => 0x00
+    let bFlip : EncodedBytes width10 := fun r => if r.val = 0 then 0x01 else 0x00
+    let bOnes : EncodedBytes width10 := fun _ => 0xff
+    rawCoefficient width10 bZero 0 = 0 ∧
+      rawCoefficient width10 bFlip 0 = 1 ∧
+      rawCoefficient width10 bOnes 0 = 1023 := by
+  decide +kernel
+
+/-! ## FIPS 204 ML-DSA `HintBitUnpack` and `sigDecode` adversarial parsing -/
 
 /-- ML-DSA-44 `unpackHint` (exact wire length `80 + 4 = 84` bytes) rejects empty, 1-byte truncated
 (`83` bytes), and 1-byte oversized (`85` bytes) inputs. -/
@@ -213,6 +225,26 @@ theorem mldsa44_sigDecode_length_rejected :
   · simp [sigDecode, digestBytes, hintLimit, Level.params, MLDSA.Params.mldsa44, hbs]
   · simp [sigDecode, digestBytes, hintLimit, Level.params, MLDSA.Params.mldsa44, hbs]
 
+/-- ML-DSA-65 (`ω = 55, k = 6`, exact length `61`) and ML-DSA-87 (`ω = 75, k = 8`, exact length
+`83`) `unpackHint` reject truncated, oversized, over-limit, and nonzero-padding hint arrays while
+accepting empty all-zero hints. -/
+theorem mldsa65_mldsa87_unpackHint_boundaries :
+    let over65 : List Byte := List.replicate 55 0 ++ [0, 0, 0, 0, 0, 56]
+    let pad65 : List Byte := [0x01] ++ List.replicate 54 0 ++ List.replicate 6 0
+    let over87 : List Byte := List.replicate 75 0 ++ [0, 0, 0, 0, 0, 0, 0, 76]
+    let pad87 : List Byte := [0x01] ++ List.replicate 74 0 ++ List.replicate 8 0
+    (unpackHint .mlDSA65 (List.replicate 61 0)).isSome = true ∧
+      unpackHint .mlDSA65 (List.replicate 60 0) = none ∧
+      unpackHint .mlDSA65 (List.replicate 62 0) = none ∧
+      unpackHint .mlDSA65 over65 = none ∧
+      unpackHint .mlDSA65 pad65 = none ∧
+      (unpackHint .mlDSA87 (List.replicate 83 0)).isSome = true ∧
+      unpackHint .mlDSA87 (List.replicate 82 0) = none ∧
+      unpackHint .mlDSA87 (List.replicate 84 0) = none ∧
+      unpackHint .mlDSA87 over87 = none ∧
+      unpackHint .mlDSA87 pad87 = none := by
+  decide
+
 /-! ## FIPS 205 SLH-DSA address well-formedness, compression overflow, and WOTS+ digits -/
 
 /-- `Address.WellFormed` rejects nonzero padding/fixed words across all six constrained FIPS 205
@@ -271,6 +303,17 @@ theorem slhdsa_wots_base2b_truncation_and_checksum_tamper :
       checksum zeroMsg = 480 ∧
       checksum oneBitMsg = 479 ∧
       checksum maxMsg = 0 := by
+  decide +kernel
+
+/-- Flipping the LSB of any canonical SLH-DSA address word (`layer`, `tree`, `keyPair`, `chain`,
+or `hash`) changes the 256-bit `Address.toBits` encoding. -/
+theorem slhdsa_address_singleBit_word_tamper :
+    let base := Address.wotsHash 0 0 0 0 0
+    (Address.wotsHash 1 0 0 0 0).toBits ≠ base.toBits ∧
+      (Address.wotsHash 0 1 0 0 0).toBits ≠ base.toBits ∧
+      (Address.wotsHash 0 0 1 0 0).toBits ≠ base.toBits ∧
+      (Address.wotsHash 0 0 0 1 0).toBits ≠ base.toBits ∧
+      (Address.wotsHash 0 0 0 0 1).toBits ≠ base.toBits := by
   decide +kernel
 
 /-! ## Falcon v1.2 compression boundaries and independent candidate rejection -/
@@ -391,48 +434,5 @@ theorem merkle_singleBit_tamper_and_collisionExtraction :
       colPair.1 ≠ colPair.2 ∧
       toyColHash [] colPair.1 = toyColHash [] colPair.2 := by
   decide
-
-/-- ML-DSA-65 (`ω = 55, k = 6`, exact length `61`) and ML-DSA-87 (`ω = 75, k = 8`, exact length
-`83`) `unpackHint` reject truncated, oversized, over-limit, and nonzero-padding hint arrays while
-accepting empty all-zero hints. -/
-theorem mldsa65_mldsa87_unpackHint_boundaries :
-    let over65 : List Byte := List.replicate 55 0 ++ [0, 0, 0, 0, 0, 56]
-    let pad65 : List Byte := [0x01] ++ List.replicate 54 0 ++ List.replicate 6 0
-    let over87 : List Byte := List.replicate 75 0 ++ [0, 0, 0, 0, 0, 0, 0, 76]
-    let pad87 : List Byte := [0x01] ++ List.replicate 74 0 ++ List.replicate 8 0
-    (unpackHint .mlDSA65 (List.replicate 61 0)).isSome = true ∧
-      unpackHint .mlDSA65 (List.replicate 60 0) = none ∧
-      unpackHint .mlDSA65 (List.replicate 62 0) = none ∧
-      unpackHint .mlDSA65 over65 = none ∧
-      unpackHint .mlDSA65 pad65 = none ∧
-      (unpackHint .mlDSA87 (List.replicate 83 0)).isSome = true ∧
-      unpackHint .mlDSA87 (List.replicate 82 0) = none ∧
-      unpackHint .mlDSA87 (List.replicate 84 0) = none ∧
-      unpackHint .mlDSA87 over87 = none ∧
-      unpackHint .mlDSA87 pad87 = none := by
-  decide
-
-/-- ML-KEM width-10 ciphertext polynomial decoding maps all-`0x00` bytes to coefficient `0`,
-all-`0xff` bytes to coefficient `1023`, and flipping bit 0 of byte 0 alters decoded coefficient `0`.
--/
-theorem mlkem_width10_zero_allOnes_and_singleBit_tamper :
-    let bZero : EncodedBytes width10 := fun _ => 0x00
-    let bFlip : EncodedBytes width10 := fun r => if r.val = 0 then 0x01 else 0x00
-    let bOnes : EncodedBytes width10 := fun _ => 0xff
-    rawCoefficient width10 bZero 0 = 0 ∧
-      rawCoefficient width10 bFlip 0 = 1 ∧
-      rawCoefficient width10 bOnes 0 = 1023 := by
-  decide +kernel
-
-/-- Flipping the LSB of any canonical SLH-DSA address word (`layer`, `tree`, `keyPair`, `chain`,
-or `hash`) changes the 256-bit `Address.toBits` encoding. -/
-theorem slhdsa_address_singleBit_word_tamper :
-    let base := Address.wotsHash 0 0 0 0 0
-    (Address.wotsHash 1 0 0 0 0).toBits ≠ base.toBits ∧
-      (Address.wotsHash 0 1 0 0 0).toBits ≠ base.toBits ∧
-      (Address.wotsHash 0 0 1 0 0).toBits ≠ base.toBits ∧
-      (Address.wotsHash 0 0 0 1 0).toBits ≠ base.toBits ∧
-      (Address.wotsHash 0 0 0 0 1).toBits ≠ base.toBits := by
-  decide +kernel
 
 end CslibFrontierTests.Crypto.AdversarialVectors.PQCAndMerkle

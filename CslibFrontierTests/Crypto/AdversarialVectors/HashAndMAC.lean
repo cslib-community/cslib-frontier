@@ -125,6 +125,15 @@ theorem sha256_lengthField_u64_wraparound :
   simp only [os2ip_natToFixedBytesBE]
   decide
 
+/-- Exact 64-bit length suffixes at the SHA-256 55-byte (`440`-bit) vs. 56-byte (`448`-bit)
+single-to-two-block transition. -/
+theorem sha256_lengthSuffix_55_vs_56_bytes :
+    (natToFixedBytesBE 8 (8 * 55)).toList = [0, 0, 0, 0, 0, 0, 0x01, 0xb8] ∧
+      (natToFixedBytesBE 8 (8 * 56)).toList = [0, 0, 0, 0, 0, 0, 0x01, 0xc0] := by
+  refine ⟨?_, ?_⟩
+  · exact Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
+  · exact Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
+
 /-! ## HMAC equivalent-key pitfall & MGF1 prefix-consistency checks -/
 
 /-- Wycheproof HMAC equivalent-key edge case: trailing zero bytes up to the 64-byte SHA-256 block
@@ -256,6 +265,27 @@ theorem keccak_xof_prefix_consistency (msg : List (Fin 256)) :
     take_shake128 msg (by decide),
     take_shake256 msg (by decide)⟩
 
+/-- Keccak-p[1600] `rho` rotation and `pi` lane-permutation diffusion on non-origin lane `(1, 0)`:
+`rotationOffset 1 0 = 1` rotates bit `0` to bit `1`, and `pi` relocates lane `(1, 0)` to `(0, 2)`.
+-/
+theorem keccak_rho_pi_nonOrigin_diffusion :
+    let st : Keccak.State := Vector.ofFn fun lane => if lane.val = 1 then (1 : Keccak.Lane) else 0
+    getLane (rho st) 1 0 = 2 ∧
+      getLane (pi (rho st)) 0 2 = 2 ∧
+      getLane (pi (rho st)) 1 0 = 0 := by
+  decide +kernel
+
+/-- Rate/capacity lane-index boundary for SHAKE128 (`21` rate lanes, `4` capacity lanes) and
+SHAKE256 (`17` rate lanes, `8` capacity lanes). -/
+theorem keccak_shake_rate_capacity_lane_boundaries :
+    shake128Layout.rateLanes = 21 ∧
+      shake128Layout.capacityLanes = 4 ∧
+      shake256Layout.rateLanes = 17 ∧
+      shake256Layout.capacityLanes = 8 ∧
+      sha3512Layout.rateLanes = 9 ∧
+      sha3512Layout.capacityLanes = 16 := by
+  decide
+
 /-! ## Sponge capacity-collision extension attack -/
 
 /-- Toy 4-bit sponge permutation (`2`-bit rate, `2`-bit capacity) with an intentional capacity
@@ -344,36 +374,6 @@ theorem lengthStrengthenedMD_singleBit_tamper :
     let k' : List Bool := [false, false, true, false]
     lengthStrengthenedMD toyCompress4 k [false] ≠ lengthStrengthenedMD toyCompress4 k [true] ∧
       lengthStrengthenedMD toyCompress4 k [true] ≠ lengthStrengthenedMD toyCompress4 k' [true] := by
-  decide
-
-/-- Exact 64-bit length suffixes at the SHA-256 55-byte (`440`-bit) vs. 56-byte (`448`-bit)
-single-to-two-block transition. -/
-theorem sha256_lengthSuffix_55_vs_56_bytes :
-    (natToFixedBytesBE 8 (8 * 55)).toList = [0, 0, 0, 0, 0, 0, 0x01, 0xb8] ∧
-      (natToFixedBytesBE 8 (8 * 56)).toList = [0, 0, 0, 0, 0, 0, 0x01, 0xc0] := by
-  refine ⟨?_, ?_⟩
-  · exact Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
-  · exact Option.some.inj ((i2osp_eq_natToFixedBytesBE (by decide)).symm.trans (by decide))
-
-/-- Keccak-p[1600] `rho` rotation and `pi` lane-permutation diffusion on non-origin lane `(1, 0)`:
-`rotationOffset 1 0 = 1` rotates bit `0` to bit `1`, and `pi` relocates lane `(1, 0)` to `(0, 1)`.
--/
-theorem keccak_rho_pi_nonOrigin_diffusion :
-    let st : Keccak.State := Vector.ofFn fun lane => if lane.val = 1 then (1 : Keccak.Lane) else 0
-    getLane (rho st) 1 0 = 2 ∧
-      getLane (pi (rho st)) 0 2 = 2 ∧
-      getLane (pi (rho st)) 1 0 = 0 := by
-  decide +kernel
-
-/-- Rate/capacity lane-index boundary for SHAKE128 (`21` rate lanes, `4` capacity lanes) and
-SHAKE256 (`17` rate lanes, `8` capacity lanes). -/
-theorem keccak_shake_rate_capacity_lane_boundaries :
-    shake128Layout.rateLanes = 21 ∧
-      shake128Layout.capacityLanes = 4 ∧
-      shake256Layout.rateLanes = 17 ∧
-      shake256Layout.capacityLanes = 8 ∧
-      sha3512Layout.rateLanes = 9 ∧
-      sha3512Layout.capacityLanes = 16 := by
   decide
 
 /-- All-ones bit-string inputs at the `n = 8` Merkle–Damgård block boundary (`3` vs. `4` true bits)
