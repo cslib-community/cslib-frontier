@@ -8,40 +8,37 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.Core
-public import CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.SingleSidedO2H
-public import CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.TightO2H
+public import CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.RewoundO2H
+public import CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.AmplifiedO2H
 
 /-!
-# Extract-Amplify-Measure (`EAM-O2H`) QROM Engine
+# Algebraic Rewound and Amplitude-Amplified O2H Bounds (Extract-Amplify-Measure)
 
-Umbrella module exporting the Extract-Amplify-Measure (`EAM`) One-Way to Hiding (`O2H`) engine
-built directly over `Cslib.Crypto.QROM.QuantumOracleAlg`, `Cslib.Crypto.QROM.O2HCore`, and
-`Cslib.Crypto.QROM.GamePlaying`, inspired by Ge, Yang, and Yu ([GeYangYu2026], IACR ePrint
-2026/2370; metadata and abstract verified from `https://eprint.iacr.org/2026/2370`, raw PDF not
-inspected locally and no internal theorem numbers or page locators attributed here):
+Umbrella module re-exporting original algebraic rewound and amplitude-amplified One-Way to Hiding
+(O2H) inequalities over `Cslib.Crypto.QROM.QuantumOracleAlg` and `Cslib.Crypto.QROM.GamePlaying`,
+motivated by the abstract of Ge, Yang, and Yu ([GeYangYu2026], IACR ePrint 2026/2370; metadata
+and abstract verified from `https://eprint.iacr.org/2026/2370`, raw PDF not inspected locally due
+to anti-bot gating; no named theorem statements of `[GeYangYu2026]` are attributed here):
 
 * `CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.Core`: finite-dimensional unitary
-  rewinding (`unitaryEquiv`, `runFromEquiv`, `rewindAfter`), exact subset telescoping
-  (`runAt_sub_runPunctured_eq_sum`, `runAt_sub_runAt_eq_sum`), single-sided MRM extraction weights
-  (`mrmBranchExtractProb`, `mrmComplBranchExtractProb`, `mrmTotalExtractProb`), general
-  Hilbert-space Brassard–Høyer–Mosca–Tapp amplitude amplification (`ampIterate`,
-  `measureProb_ampIterate_pow`, `eamAmpProb`, `eamAmpProb_lower_bound`), and coherent EAM extractor
-  states (`o2hCoherentState`, `mrmCoherentState`, `eamO2HProb`, `eamMRMProb`).
-* `CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.SingleSidedO2H`: pure single-sided
-  `O(q · ε)` MRM-O2H (zero `√ε` loss, no `O_S`), single-sided `O(√q · ε)` `SSEAM-O2H` (zero `√ε`
-  loss, no simultaneous `(G, H)` queries), and `Cslib.Crypto.Game.advantage` bridges.
-* `CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.TightO2H`: parametric and tight `O(ε)`
-  `DSEAM-O2H` bounds (`advantage_dseam_o2h_tight`, `advantage_dseam_o2h_symmetric_tight`)
-  eliminating both square-root loss and `q`-dependent query loss over
-  `CslibFrontier.Crypto.Quantum.QROM.GamePlaying`.
+  rewinding (`isometryEquiv`, `runFromEquiv`, `rewindAfter`), exact subset telescoping
+  (`runAt_sub_runPunctured_eq_sum`, `runAt_sub_runAt_eq_sum`), rewound extraction weights
+  (`mrmTotalExtractProb`), coherent extractor states (`o2hCoherentState`, `mrmCoherentState`), and
+  abstract `R`-round amplified probabilities (`amplifiedExtractProb`, `amplifiedMRMProb`) built
+  over `CslibFrontier.Foundations.Quantum.AmplitudeAmplification`.
+* `CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.RewoundO2H`: unamplified two-oracle
+  rewound `O(q · ε)` MRM-O2H (`rewound_mrm_o2h_*`, `advantage_rewound_mrm_o2h`) and punctured
+  rewound `O(√q · ε)` O2H (`rewound_punctured_o2h_*`, `advantage_rewound_punctured_o2h`).
+* `CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure.AmplifiedO2H`: abstract
+  amplitude-amplified constant-factor `O(ε)` O2H bounds (`amplified_punctured_o2h_*`,
+  `amplified_symmetric_o2h_*`, `advantage_amplified_punctured_o2h`,
+  `advantage_amplified_symmetric_o2h`) with explicit `R`-round coherent reflection budgets
+  (`ampO2HRounds`).
 
-## References
-
-* [J. Ge, K. Yang, Y. Yu, *Extract-Amplify-Measure: Single-Sided and Tight O2H with Applications
-  to CCA Security in the Quantum Random Oracle Model*][GeYangYu2026], IACR ePrint 2026/2370
-  (metadata and abstract verified; raw PDF not inspected locally).
-* [G. Brassard, P. Høyer, M. Mosca, A. Tapp, *Quantum Amplitude Amplification and
-  Estimation*][BrassardHoyerMoscaTapp2002], Contemporary Mathematics 305:53–74, 2002.
-* [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
-  Oracles*][AHU2019], CRYPTO 2019 (`ePrint 2018/904`, locator not verified).
+**Model scope:** All bounds in this directory involve both `G`-side and `H`-side extractors on the
+right-hand side. The amplified bounds in `AmplifiedO2H` express extraction via abstract
+Hilbert-space reflections (`ampIterate` = `stateReflection ∘ goodReflection (· ∈ S)`) using a
+coherent `S`-membership reflection `O_S` (corresponding to `O(R · q)` calls to `G`/`H` and `O(R)`
+coherent calls to `O_S`, without a `QuantumOracleAlg` compilation or query-bounded reduction
+interface yet).
 -/
