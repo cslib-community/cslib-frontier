@@ -48,9 +48,9 @@ and `fixedDDHOTHybridDistinguisher`.
 * `Cslib.Crypto.Protocols.MPC.eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed`:
   pointwise PMF equality between `F.roundEnvToDDHDistinguisher (ddhOTProbRoundEnvProg …)` and
   `roundEnvToFixedDDHDistinguisher (fixedDDHOTRoundEnvProg …)`.
-* `Cslib.Crypto.Protocols.MPC.succProbability_ddhOTProbHybridDistinguisher_eq_fixed`: exact
-  dyadic-index scaling identity between `ddhOTProbHybridDistinguisher` and
-  `fixedDDHOTHybridDistinguisher`.
+* `Cslib.Crypto.Protocols.MPC.eval_ddhOTProbHybridDistinguisher_true_eq_fixed`: exact
+  dyadic-index scaling identity on acceptance probability at `true` between
+  `ddhOTProbHybridDistinguisher` and `fixedDDHOTHybridDistinguisher`.
 -/
 
 public section
@@ -801,12 +801,12 @@ theorem eval_roundEnvToDDHDistinguisher_ddhOTProbRoundEnvProg_eq_fixed
   | inl b => rfl
   | inr c => by_cases h : c.coalition = {1} <;> simp [h]
 
-/-- Exact dyadic-index scaling identity equating the acceptance probability of the certified
-single-distinguisher hybrid reduction `ddhOTProbHybridDistinguisher` with that of
+/-- Exact dyadic-index scaling identity equating the acceptance probability at `true` of the
+certified single-distinguisher hybrid reduction `ddhOTProbHybridDistinguisher` with that of
 `fixedDDHOTHybridDistinguisher` on the lifted distinguisher `liftDDHOTComposedDistinguisher` and
 exponent law `(Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d`, at every DDH triple
 `(u, v, w)` (covering both `ddhRealGame` and `ddhRandomGame`, including `oracleRounds = 0`). -/
-theorem succProbability_ddhOTProbHybridDistinguisher_eq_fixed
+theorem eval_ddhOTProbHybridDistinguisher_true_eq_fixed
     (F : PrimeOrderGroupFamily) {m : ℕ} {sc₁ : (d : F.Desc) → Schedule m (otSpec (F.Carrier d))}
     {In Coins₁ Out : F.Desc → Fin m → Type}
     (P : (d : F.Desc) → Protocol m (otSpec (F.Carrier d)) (sc₁ d) (In d) (Coins₁ d) (Out d))
@@ -819,13 +819,14 @@ theorem succProbability_ddhOTProbHybridDistinguisher_eq_fixed
       ((i : Fin m) → Out d i) → ProbComp Bool)
     (n : ℕ) (d : F.Desc) (u v w : F.Carrier d) :
     (dyadicSize (sc₁ d).oracleRounds : ℝ) *
-        (Game.succProbability (ProbComp.eval
-          (ddhOTProbHybridDistinguisher F (sc₁ d).oracleRounds P I x D n d u v w)) : ℝ) =
+        (ProbComp.eval
+          (ddhOTProbHybridDistinguisher F (sc₁ d).oracleRounds P I x D n d u v w) true).toReal =
       ((sc₁ d).oracleRounds : ℝ) *
-        (Game.succProbability (ProbComp.eval
+        (ProbComp.eval
           (fixedDDHOTHybridDistinguisher (F.generator d) (F.order d) (P d) I (x n d)
             (liftDDHOTComposedDistinguisher F n d (sc₁ d) I (D n d))
-            ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w)) : ℝ) := by
+            ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) u v w) true).toReal := by
+  simp only [← Game.coe_succProbability]
   let R := (sc₁ d).oracleRounds
   have hLHS :
       (dyadicSize R : ℝ) *
