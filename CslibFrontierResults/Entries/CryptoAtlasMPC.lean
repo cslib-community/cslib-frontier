@@ -60,9 +60,11 @@ register_result "mpc-semi-honest-composition-and-ot14-completeness" where
     perfectSemiHonestPrivateProper_gmwOT14Randomized
   ]
   scope := "Proves `k`-ary subprotocol composition for `m`-party perfectly semi-honest private \
-    protocols, reduces randomized functionalities to deterministic ones via shared coin tossing, \
-    and obtains information-theoretic reductions of arbitrary `m`-party Boolean circuits to ideal \
-    1-out-of-4 OT."
+    protocols over exact `PMF` equality with unrestricted `ProbComp` simulators (no PPT \
+    simulator certification), reduces randomized functionalities to deterministic ones via \
+    shared coin tossing, and reduces arbitrary `m`-party Boolean circuits to ideal 1-out-of-4 \
+    OT for proper static coalitions `I ≠ Finset.univ` (`PerfectSemiHonestPrivateProper`, \
+    narrower than Goldreich Def. 7.5.1 / Thm. 7.5.12)."
   review := .recorded
 
 register_result "bgw-semi-honest-arithmetic-gates-and-degree-reduction" where
@@ -83,7 +85,8 @@ register_result "bgw-semi-honest-arithmetic-gates-and-degree-reduction" where
   ]
   scope := "Formalizes BGW multiplication and Gennaro–Rabin–Rabin one-step degree reduction over \
     finite fields when `2 * t < |Party|`, proving exact secret reconstruction for both the \
-    two-step and GRR protocols and perfect semi-honest privacy for the BGW sum protocol."
+    two-step and GRR protocols and perfect `t`-privacy (`|I| ≤ t`) for the BGW addition-gate \
+    sum protocol only."
   review := .recorded
 
 register_result "spdz-authenticated-shares-and-batch-maccheck" where
@@ -148,9 +151,9 @@ register_result "beaver-squaring-triples-spdz-lifting-and-randbits" where
     BeaverSquaring.eval_randBitOfSquare_uniform
   ]
   scope := "Formalizes Beaver squaring pairs `(r, r²)` over `ZMod p`: one-opening online squaring \
-    correctness and perfect semi-honest privacy in the ideal-preprocessing hybrid model, SPDZ \
-    authenticated squaring and sacrifice soundness, and uniform random-bit generation from random \
-    squares."
+    correctness and perfect semi-honest privacy for proper coalitions (`I ≠ Finset.univ`) in the \
+    ideal-preprocessing hybrid model, SPDZ authenticated squaring and sacrifice soundness, and \
+    uniform random-bit generation from random nonzero squares (`r ≠ 0`)."
   review := .recorded
 
 register_result "replicated-3pc-active-opening-and-batch-mul-verify" where
@@ -228,7 +231,7 @@ register_result "fkn-private-simultaneous-messages-and-barrington-nc1" where
   review := .recorded
 
 register_result "iknp-oblivious-transfer-extension-semi-honest" where
-  title := "IKNP oblivious-transfer extension correctness and semi-honest security"
+  title := "Fixed-instance IKNP oblivious-transfer extension correctness and semi-honest step"
   topic := "cryptography"
   sources := [
     { paper := IshaiKilianNissimPetrank2003, theorem := unverified,
@@ -240,10 +243,12 @@ register_result "iknp-oblivious-transfer-extension-semi-honest" where
     semiHonestAdvantage_iknp_sender,
     semiHonestAdvantage_iknp_receiver
   ]
-  scope := "Formalizes the IKNP OT-extension protocol over any finite additive commutative group \
-    `L` in the ideal role-reversed `batchOTSpec` hybrid model: exact output correctness, \
-    zero-advantage semi-honest receiver privacy against the sender, and concrete semi-honest \
-    sender privacy bounded by correlation robustness of `H`."
+  scope := "Per-instance fixed-input step for the IKNP OT-extension protocol over any finite \
+    additive commutative group `L` in the ideal role-reversed `batchOTSpec` hybrid model (`H`, \
+    inputs, and distinguisher fixed; no security parameter or runtime tracking; asymptotic PPT \
+    lives in `MPC.IKNP.Family`): exact output correctness, zero-advantage semi-honest receiver \
+    privacy against the sender, and exact equality (`=`) relating semi-honest sender-privacy \
+    advantage to correlation-robustness advantage of `H`."
   review := .recorded
 
 end
@@ -260,15 +265,17 @@ register_result "bellare-micali-ot-concrete-finite-control-bounds" where
   theorems := [
     bmOTSemiHonestSender_indistinguishableWithin_of_ddh,
     bmOTSemiHonestSenderSecure_of_ddhControlWithin,
+    bmOTMaliciousBothMessages_succWithin_of_wordCDH,
     bmOTMaliciousBothMessages_succWithin_of_cdh,
+    bmOTMaliciousBothMessagesSecure_of_wordCDHControlWithin,
     bmOTMaliciousBothMessagesSecure_of_cdhControlWithin,
     not_bmOTMaliciousBothMessages_succWithin_const,
     not_bmOTSemiHonestSender_indistinguishableWithin_const
   ]
   scope := "Proves explicit finite-control concrete reductions and asymptotic recoveries for \
     Bellare–Micali 1-out-of-2 OT: semi-honest sender privacy from DDH (with `5 / 2 ^ n` fair-coin \
-    slack), malicious-receiver simultaneous-recovery security from CDH/WordCDH, and matching \
-    zero-key/zero-CRS tightness refutations."
+    slack), malicious-receiver simultaneous-recovery security from CDH/WordCDH (with `6 / 2 ^ n` \
+    fair-coin slack), and matching zero-key/zero-CRS tightness refutations."
   review := .recorded
 
 end
@@ -289,10 +296,11 @@ register_result "chou-orlandi-ot-rom-sender-privacy-from-cdh" where
     CDH.coSenderPrivacy,
     DDH.coSenderPrivacy
   ]
-  scope := "Proves simulation-based random-oracle sender privacy of word-level 1-out-of-2 \
-    Chou–Orlandi OT against uniform oracle-PPT malicious receivers and strict-PPT message \
-    samplers under `CDH` (and hence `DDH`), certifying both the universal lazy-programming \
-    simulator and the Square-DH reduction."
+  scope := "Proves single-instance static non-UC ROM sender privacy (`COSenderPrivacy`, where \
+    receiver `R` outputs a single `Bool` with no auxiliary input `z` and no joint `(m₀, m₁)` \
+    post-distinguisher, and `coSenderEncOracle` hashes `k_i` alone rather than `(A, B, k_i)`) \
+    for word-level 1-out-of-2 Chou–Orlandi OT under `CDH` and under `DDH` (additionally assuming \
+    negligible `1 / m n` with `m n ≤ F.order d`), certifying both `coSim` and `coToSqDH`."
   review := .recorded
 
 end
@@ -335,13 +343,15 @@ register_result "freexor-garbling-correctness-and-ccr-privacy" where
     FreeXOR.card_garbledRow,
     FreeXOR.Garbled.run_garbleWith,
     FreeXOR.View.run_simulateWith,
+    FreeXOR.isQueryBounded_reduction,
     FreeXOR.isTweakUnique_reduction,
     FreeXOR.advantage_realGame_simGame
   ]
   scope := "Formalizes Free-XOR garbling over any key group with `k + k = 0`: garbled tables \
     contain rows only for non-free gates, honest evaluation reproduces circuit output, and \
-    distinguishing advantage between real and simulated views reduces via a tweak-unique \
-    query-bounded reduction to circular correlation robustness."
+    `advantage_realGame_simGame` is a fixed-instance concrete reduction step (fixed `C, x, H, D`, \
+    no hardness assumption, no runtime tracking; asymptotic `prv.sim` lives in `FreeXOR.PrvSim`) \
+    via a tweak-unique query-bounded CCR reduction."
   review := .recorded
 
 register_result "arithmetic-garbling-bit-composition-over-zmod-pk" where
@@ -353,7 +363,6 @@ register_result "arithmetic-garbling-bit-composition-over-zmod-pk" where
   theorems := [
     Arithmetic.bitComp_bitDecomp,
     Arithmetic.linCompEval_linCompTable,
-    Arithmetic.sum_activeShares,
     Arithmetic.eval_activeShares
   ]
   scope := "Proves exact inversion of fixed-position radix-`p` bit decomposition over `ℤ/p^k`, \
@@ -430,8 +439,9 @@ register_result "vole-it-mac-homomorphism-binding-and-linear-sigma" where
   ]
   scope := "Formalizes VOLE correlations and IT-MACs over commutative rings and fields: additive \
     homomorphism, uniform witness commitment masking, unconditional `1 / |F|` opening binding, \
-    QuickSilver multiplication check equivalence, and exact completeness, special soundness, and \
-    special HVZK of the VOLE-in-the-head linear Sigma protocol."
+    QuickSilver multiplication check equivalence, and `voleInTheHeadSigma` (which is \
+    `SigmaProtocol.linear` in VOLE notation and does not establish VOLE-in-the-head security of \
+    Baum et al., with special soundness requiring prime `q` and no PPT certificates)."
   review := .recorded
 
 register_result "quicksilver-higher-degree-vole-checks-and-act-batching" where
@@ -439,7 +449,7 @@ register_result "quicksilver-higher-degree-vole-checks-and-act-batching" where
   topic := "cryptography"
   sources := [
     { paper := YangSarkarWengWang2021, theorem := unverified, locator := unverified },
-    { paper := BaumBMRS2023, theorem := unverified, locator := unverified },
+    { paper := BaumBMRS2023Eprint, theorem := unverified, locator := unverified },
     { paper := VOLEACT2026, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -448,12 +458,15 @@ register_result "quicksilver-higher-degree-vole-checks-and-act-batching" where
     qsMaskedCheckReceiverView_eq_simulate,
     toOuterMeasure_qsCheck_le,
     toOuterMeasure_qsHomogScalarBatch_le,
+    toOuterMeasure_qsHomogLinearBatch_le,
     toOuterMeasure_actV1_domainSeparated_qs_of_zkBinding_le
   ]
   scope := "Formalizes degree-`d` QuickSilver VOLE polynomial constraint checks for arbitrary `d \
-    ≥ 1`: completeness, exact full-view simulation for honest and role-local adaptive receivers \
-    using `d - 1` VOLE masks, scalar-power and linear batching soundness bounds, and ACT V1 \
-    domain-separated challenge-dependent random linear combination soundness."
+    ≥ 1`: completeness, single-execution ideal-world full-view simulation equalities for honest \
+    and role-local adaptive receivers (uncertified simulator efficiency) using `d - 1` VOLE \
+    masks, scalar-power and linear batching soundness bounds, and a conditional single-shot \
+    interactive Round-2+3 ACT V1 soundness step assuming ZK-binding `hzk` (`ε_zk`, not \
+    Fiat–Shamir multi-round soundness)."
   review := .recorded
 
 end
@@ -477,7 +490,8 @@ register_result "fnp-psi-word-level-client-privacy-from-paillier" where
   ]
   scope := "Certifies strict-PPT word-level Paillier encryption of root-polynomial coefficients \
     for Freedman–Nissim–Pinkas PSI and proves a tight zero-approximation-error dyadic-slot hybrid \
-    reduction yielding client-message privacy under Paillier IND-CPA and DCR."
+    reduction yielding client-message privacy only (under the client set-size bound `hsize`, not \
+    server privacy or full protocol correctness) under Paillier IND-CPA and DCR."
   review := .recorded
 
 register_result "circuit-psi-semi-honest-opprf-eq-hybrid" where
@@ -529,8 +543,10 @@ register_result "okvs-opprf-table-layer-ideal-oprf-hybrid" where
   ]
   scope := "Formalizes the static programmed-query multi-column OKVS table layer of an OPPRF over \
     any seeded fallible linear OKVS in the ideal-OPRF hybrid model (aborting on encoder failure), \
-    proving evaluation correctness, simulated sender privacy on queried points, and statistical \
-    closeness to uniform on unqueried points."
+    proving evaluation correctness, simulated sender privacy via `noncomputable` \
+    `idealOPRFReceiverSim` (receiving `|Q|` and `keys '' Q`), and statistical closeness to \
+    uniform of the encoded table when no programmed keys are queried (`Q = ∅`; unprogrammed-key \
+    output uniformity is out of scope)."
   review := .recorded
 
 register_result "client-preprocessing-single-server-pir-framework" where
@@ -542,7 +558,6 @@ register_result "client-preprocessing-single-server-pir-framework" where
   ]
   theorems := [
     Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.isCorrect_iff,
-    Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.IsPerfectlyPrivateWith.isPerfectlyPrivate,
     Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.IsPerfectlyPrivateWith.privacyAdvantage_eq_zero,
     Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.isPerfectlyPrivateWith_of_invariant
   ]
