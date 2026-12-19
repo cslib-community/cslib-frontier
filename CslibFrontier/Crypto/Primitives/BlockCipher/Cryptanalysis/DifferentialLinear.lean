@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.SBox
+public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import Mathlib.Data.FinEnum
-import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.BitString.BitVec
+import CslibFrontier.Foundations.Data.BitString.WordOps
+import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
-import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 import Mathlib.Tactic.Ring
 
 /-!
@@ -31,14 +32,14 @@ verified) cryptanalysis for block-cipher S-boxes:
    for every function `S : G → H` between finite elementary abelian `2`-groups with `2 ≤ |G|`,
    every nonzero input difference yields even DDT entries summing to `|G|`, forcing
    `differentialUniformity S ≥ 2`. We define `IsAPN`, prove Gold's cube theorem (`isAPN_cube`) over
-   every finite field of characteristic `2`, and exhibit a concrete checked `BitVec 3` APN witness
-   (`isBitVecAPN_cubeBitVec3`).
+   every finite field of characteristic `2`, and include inline checked `BitVec 3` APN and non-APN
+   boundary witnesses.
 3. **Linear Approximation Table (`lat`) and Parseval energy identities**: unshifted
    Walsh–Hadamard transform `lat S a b = ∑ x, (-1)^(⟨a, x⟩ + ⟨b, S x⟩)`, exact connection to
    Matsui's linear approximation agreement count (`lat_eq_two_mul_agree_sub`), unconditional
    input-mask Parseval identity (`lat_parseval_input`), output-mask Parseval identity for
-   injective and bijective S-boxes (`lat_parseval_output_of_injective`, `lat_parseval_output`),
-   and DDT–LAT autocorrelation duality (`sum_lat_sq_mul_sign_eq_ddt`).
+   injective S-boxes (`lat_parseval_output_of_injective`), and DDT–LAT autocorrelation duality
+   (`sum_lat_sq_mul_sign_eq_ddt`).
 4. **Nyberg's theorem and concrete AES S-box differential uniformity**: we prove
    `differentialUniformity (fun x : K => x⁻¹) ≤ 4` for every finite field `K` of characteristic `2`
    (`nyberg_inv_differentialUniformity_le_four`), construct the ring-level byte bridge
@@ -58,9 +59,7 @@ verified) cryptanalysis for block-cipher S-boxes:
   (`differentialUniformity S = 2`).
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.bitVecDDT`,
   `Cslib.Crypto.BlockCipher.Cryptanalysis.bitVecDifferentialUniformity`,
-  `Cslib.Crypto.BlockCipher.Cryptanalysis.IsBitVecAPN`,
-  `Cslib.Crypto.BlockCipher.Cryptanalysis.cubeBitVec3`: `BitVec` XOR specializations and concrete
-  3-bit APN witness.
+  `Cslib.Crypto.BlockCipher.Cryptanalysis.IsBitVecAPN`: `BitVec` XOR specializations.
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.lat`: unshifted Walsh–Hadamard Linear Approximation
   Table on `Fin n → ZMod 2`.
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.byteToGF256`: algebraic map from bytes `< 256` to
@@ -73,11 +72,10 @@ verified) cryptanalysis for block-cipher S-boxes:
 
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.two_le_differentialUniformity_of_two_torsion`:
   general APN lower bound `2 ≤ differentialUniformity S`.
-* `Cslib.Crypto.BlockCipher.Cryptanalysis.isAPN_cube`,
-  `Cslib.Crypto.BlockCipher.Cryptanalysis.isBitVecAPN_cubeBitVec3`: Gold cube APN theorem and
-  concrete checked `BitVec 3` APN witness.
+* `Cslib.Crypto.BlockCipher.Cryptanalysis.isAPN_cube`: Gold cube APN theorem over arbitrary
+  characteristic-`2` finite fields.
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.lat_parseval_input`,
-  `Cslib.Crypto.BlockCipher.Cryptanalysis.lat_parseval_output`,
+  `Cslib.Crypto.BlockCipher.Cryptanalysis.lat_parseval_output_of_injective`,
   `Cslib.Crypto.BlockCipher.Cryptanalysis.sum_lat_sq_mul_sign_eq_ddt`: LAT Parseval energy
   identities and DDT–LAT autocorrelation duality.
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.nyberg_inv_differentialUniformity_le_four`: Nyberg's
@@ -101,6 +99,9 @@ public section
 namespace Cslib.Crypto.BlockCipher.Cryptanalysis
 
 open Finset Polynomial
+open Cslib.BooleanAnalysis.DicksonBent
+  (zmod2Sign zmod2Sign_zero zmod2Sign_add sum_zmod2Sign_dotProduct
+    boolWalshSum boolWalshSum_eq_sum_sign sum_boolWalshSum_sq)
 open scoped BigOperators
 
 /-! ### Difference Distribution Table and Differential Uniformity -/
@@ -273,46 +274,6 @@ end DDT
 
 section APN
 
-/-- A finite set carrying a fixed-point-free involution has even cardinality. -/
-private theorem even_card_of_fpf_involution {α : Type*} (T : Finset α)
-    (f : α → α) (hmem : ∀ x ∈ T, f x ∈ T) (hinv : ∀ x ∈ T, f (f x) = x)
-    (hne : ∀ x ∈ T, f x ≠ x) : Even T.card := by
-  classical
-  induction hn : T.card using Nat.strong_induction_on generalizing T with
-  | ind n ih =>
-    rcases T.eq_empty_or_nonempty with rfl | ⟨a, ha⟩
-    · rw [← hn, Finset.card_empty]
-      exact ⟨0, rfl⟩
-    · have hfa : f a ∈ T := hmem a ha
-      have hne_a : f a ≠ a := hne a ha
-      let T' : Finset α := (T.erase a).erase (f a)
-      have hT'_sub : T' ⊆ T := (Finset.erase_subset _ _).trans (Finset.erase_subset _ _)
-      have hT'_mem : ∀ x ∈ T', f x ∈ T' := by
-        intro x hx
-        have hx1 : x ≠ f a := (Finset.mem_erase.mp hx).1
-        have hx2 : x ≠ a := (Finset.mem_erase.mp (Finset.mem_erase.mp hx).2).1
-        have hxT : x ∈ T := hT'_sub hx
-        refine Finset.mem_erase.mpr ⟨?_, Finset.mem_erase.mpr ⟨?_, hmem x hxT⟩⟩
-        · intro hfx
-          apply hx2
-          calc
-            x = f (f x) := (hinv x hxT).symm
-            _ = f (f a) := congrArg f hfx
-            _ = a := hinv a ha
-        · intro hfx
-          apply hx1
-          calc
-            x = f (f x) := (hinv x hxT).symm
-            _ = f a := congrArg f hfx
-      have hfa_er : f a ∈ T.erase a := Finset.mem_erase.mpr ⟨hne_a, hfa⟩
-      have hcard_eq : T.card = T'.card + 2 := by
-        finset_card
-      have hlt : T'.card < n := by omega
-      have hev := ih T'.card hlt T' hT'_mem (fun x hx => hinv x (hT'_sub hx))
-        (fun x hx => hne x (hT'_sub hx)) rfl
-      rw [← hn, hcard_eq]
-      exact hev.add ⟨1, rfl⟩
-
 /-- Every DDT entry at a nonzero input difference between elementary abelian `2`-groups is even,
 because `x ↦ x + Δx` is a fixed-point-free involution on the solution set. -/
 theorem even_ddt_of_two_torsion {G H : Type*}
@@ -322,7 +283,7 @@ theorem even_ddt_of_two_torsion {G H : Type*}
     (S : G → H) {Δx : G} (hΔx : Δx ≠ 0) (Δy : H) :
     Even (ddt S Δx Δy) := by
   have hnegH : ∀ y : H, -y = y := fun y => neg_eq_of_add_eq_zero_right (hH2 y)
-  refine even_card_of_fpf_involution _ (fun x => x + Δx) ?_ ?_ ?_
+  refine Finset.even_card_of_involution (fun x => x + Δx) ?_ ?_ ?_
   · intro x hx
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
     rw [add_assoc, hG2 Δx, add_zero]
@@ -419,17 +380,8 @@ private example : IsAPN (fun x : BinaryField 3 => x ^ 3) := isAPN_cube
 
 /-! ### `BitVec` XOR Specializations -/
 
-private theorem equivBitVec_add {n : ℕ} (x y : BitString n) :
-    BitString.equivBitVec (x + y) = BitString.equivBitVec x ^^^ BitString.equivBitVec y :=
-  BitVec.eq_of_getElem_eq fun i hi => by
-    simp only [BitString.getElem_equivBitVec, BitVec.getElem_xor, Pi.add_apply]
-    cases x ⟨i, hi⟩ <;> cases y ⟨i, hi⟩ <;> rfl
-
-private theorem equivBitVec_symm_xor {n : ℕ} (u v : BitVec n) :
-    BitString.equivBitVec.symm (u ^^^ v) =
-      BitString.equivBitVec.symm u + BitString.equivBitVec.symm v := by
-  apply BitString.equivBitVec.injective
-  simp only [equivBitVec_add, Equiv.apply_symm_apply]
+private theorem bitString_sub_eq_add {n : ℕ} (x y : BitString n) : x - y = x + y := by
+  rw [sub_eq_add_neg, neg_eq_of_add_eq_zero_right (BitString.add_self y)]
 
 /-- Difference Distribution Table entry for a `BitVec` S-box under bitwise XOR `^^^`. -/
 @[expose] def bitVecDDT {n m : ℕ} (S : BitVec n → BitVec m)
@@ -458,14 +410,8 @@ private theorem bitVecDDT_eq_ddt {n m : ℕ} (S : BitVec n → BitVec m)
   refine Finset.card_bij (fun x _ => BitString.equivBitVec.symm x) ?_ ?_ ?_
   · intro x hx
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-    rw [← equivBitVec_symm_xor, Equiv.apply_symm_apply, Equiv.apply_symm_apply]
-    have hsub :
-        BitString.equivBitVec.symm (S (x ^^^ Δx)) - BitString.equivBitVec.symm (S x) =
-          BitString.equivBitVec.symm (S (x ^^^ Δx)) + BitString.equivBitVec.symm (S x) := by
-      have hneg : ∀ z : BitString m, -z = z :=
-        fun z => neg_eq_of_add_eq_zero_right (BitString.add_self z)
-      rw [sub_eq_add_neg, hneg]
-    rw [hsub, ← equivBitVec_symm_xor, hx]
+    rw [← BitString.equivBitVec_symm_xor, Equiv.apply_symm_apply, Equiv.apply_symm_apply,
+      bitString_sub_eq_add, ← BitString.equivBitVec_symm_xor, hx]
   · intro x₁ _ x₂ _ h
     exact BitString.equivBitVec.symm.injective h
   · intro x hx
@@ -473,17 +419,8 @@ private theorem bitVecDDT_eq_ddt {n m : ℕ} (S : BitVec n → BitVec m)
     refine ⟨BitString.equivBitVec x, ?_, Equiv.symm_apply_apply _ x⟩
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     apply BitString.equivBitVec.symm.injective
-    rw [equivBitVec_symm_xor]
-    have hsub :
-        BitString.equivBitVec.symm (S (BitString.equivBitVec x ^^^ Δx)) -
-          BitString.equivBitVec.symm (S (BitString.equivBitVec x)) =
-          BitString.equivBitVec.symm (S (BitString.equivBitVec x ^^^ Δx)) +
-            BitString.equivBitVec.symm (S (BitString.equivBitVec x)) := by
-      have hneg : ∀ z : BitString m, -z = z :=
-        fun z => neg_eq_of_add_eq_zero_right (BitString.add_self z)
-      rw [sub_eq_add_neg, hneg]
-    rw [← hsub]
-    simpa only [equivBitVec_add, Equiv.apply_symm_apply] using hx
+    rw [BitString.equivBitVec_symm_xor, ← bitString_sub_eq_add]
+    simpa only [BitString.equivBitVec_add, Equiv.apply_symm_apply] using hx
 
 private theorem bitVecDifferentialUniformity_eq {n m : ℕ} (S : BitVec n → BitVec m) :
     bitVecDifferentialUniformity S =
@@ -539,7 +476,7 @@ theorem two_le_bitVecDifferentialUniformity {n m : ℕ} (hn : 1 ≤ n)
 
 /-- Concrete 3-bit APN S-box on `BitVec 3`: the cubic map `x ↦ x ^ 3` in
 `GF(2³) = 𝔽₂[X] / (X³ + X + 1)`. -/
-@[expose] def cubeBitVec3 (x : BitVec 3) : BitVec 3 :=
+private def cubeBitVec3 (x : BitVec 3) : BitVec 3 :=
   match x.toNat with
   | 0 => 0#3
   | 1 => 1#3
@@ -551,9 +488,9 @@ theorem two_le_bitVecDifferentialUniformity {n m : ℕ} (hn : 1 ≤ n)
   | _ => 2#3
 
 /-- Concrete checked APN witness on `BitVec 3`: `cubeBitVec3` has differential uniformity `2`. -/
-theorem isBitVecAPN_cubeBitVec3 : IsBitVecAPN cubeBitVec3 := by
+private example : IsBitVecAPN cubeBitVec3 := by
   rw [isBitVecAPN_iff]
-  unfold bitVecDifferentialUniformity bitVecDDT
+  unfold bitVecDifferentialUniformity bitVecDDT cubeBitVec3
   decide +kernel
 
 /-- Negative non-APN witness: the identity map on `BitVec 3` has differential uniformity `8`. -/
@@ -572,91 +509,13 @@ end APN
 
 section LAT
 
-/-- Sign character `χ : ZMod 2 → ℤ` mapping `0 ↦ 1` and `1 ↦ -1`. -/
-@[expose] def zmodTwoSign (c : ZMod 2) : ℤ :=
-  if c = 0 then 1 else -1
-
-/-- `zmodTwoSign 0 = 1`. -/
-@[simp, scoped grind =]
-theorem zmodTwoSign_zero : zmodTwoSign 0 = 1 := rfl
-
-/-- `zmodTwoSign 1 = -1`. -/
-@[simp, scoped grind =]
-theorem zmodTwoSign_one : zmodTwoSign 1 = -1 := rfl
-
-/-- `zmodTwoSign` is a multiplicative character on `(ZMod 2, +)`. -/
-@[simp, scoped grind =]
-theorem zmodTwoSign_add (a b : ZMod 2) :
-    zmodTwoSign (a + b) = zmodTwoSign a * zmodTwoSign b := by
-  revert a b
-  decide
-
-/-- Standard `𝔽₂` inner product on `Fin n → ZMod 2`. -/
-@[expose] def innerZMod2 {n : ℕ} (a x : Fin n → ZMod 2) : ZMod 2 :=
-  ∑ i : Fin n, a i * x i
-
-/-- `innerZMod2` with `0` on the right is `0`. -/
-@[simp, scoped grind =]
-theorem innerZMod2_zero_right {n : ℕ} (a : Fin n → ZMod 2) : innerZMod2 a 0 = 0 := by
-  simp only [innerZMod2, Pi.zero_apply, mul_zero, Finset.sum_const_zero]
-
-/-- `innerZMod2` is additive in the first argument. -/
-@[scoped grind =]
-theorem innerZMod2_add_left {n : ℕ} (a₁ a₂ x : Fin n → ZMod 2) :
-    innerZMod2 (a₁ + a₂) x = innerZMod2 a₁ x + innerZMod2 a₂ x := by
-  simp only [innerZMod2, Pi.add_apply, add_mul, Finset.sum_add_distrib]
-
-/-- `innerZMod2` is additive in the second argument. -/
-@[scoped grind =]
-theorem innerZMod2_add_right {n : ℕ} (a x₁ x₂ : Fin n → ZMod 2) :
-    innerZMod2 a (x₁ + x₂) = innerZMod2 a x₁ + innerZMod2 a x₂ := by
-  simp only [innerZMod2, Pi.add_apply, mul_add, Finset.sum_add_distrib]
-
-/-- Character orthogonality on `Fin n → ZMod 2`: summing `(-1)^⟨a, v⟩` over all masks `a` yields
-`2 ^ n` if `v = 0` and `0` otherwise. -/
-theorem sum_zmodTwoSign_innerZMod2 {n : ℕ} (v : Fin n → ZMod 2) :
-    ∑ a : Fin n → ZMod 2, zmodTwoSign (innerZMod2 a v) =
-      if v = 0 then (2 ^ n : ℤ) else 0 := by
-  by_cases hv : v = 0
-  · subst hv
-    rw [ite_eq_left rfl]
-    simp only [innerZMod2_zero_right, zmodTwoSign_zero, Finset.sum_const, Finset.card_univ,
-      Fintype.card_pi, ZMod.card, Finset.prod_const, Fintype.card_fin, nsmul_eq_mul, mul_one,
-      Nat.cast_pow, Nat.cast_ofNat]
-  · rw [ite_eq_right hv]
-    have hex : ∃ i : Fin n, v i ≠ 0 := by
-      by_contra h
-      push Not at h
-      exact hv (funext h)
-    obtain ⟨i, hi⟩ := hex
-    have hvi : v i = 1 := by
-      have hlt := ZMod.val_lt (v i)
-      rcases (by omega : (v i).val = 0 ∨ (v i).val = 1) with h0 | h1
-      · exact (hi ((ZMod.val_eq_zero (v i)).mp h0)).elim
-      · exact (ZMod.natCast_zmod_val (v i)).symm.trans (by rw [h1, Nat.cast_one])
-    let e : Fin n → ZMod 2 := Pi.single i 1
-    have hei : innerZMod2 e v = 1 := by
-      simp only [innerZMod2, e, Pi.single_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq',
-        Finset.mem_univ, ↓reduceIte, hvi]
-    have hshift :
-        ∑ a : Fin n → ZMod 2, zmodTwoSign (innerZMod2 a v) =
-          ∑ a : Fin n → ZMod 2, zmodTwoSign (innerZMod2 (a + e) v) :=
-      (Equiv.sum_comp (Equiv.addRight e) fun a => zmodTwoSign (innerZMod2 a v)).symm
-    have hneg :
-        ∑ a : Fin n → ZMod 2, zmodTwoSign (innerZMod2 (a + e) v) =
-          -(∑ a : Fin n → ZMod 2, zmodTwoSign (innerZMod2 a v)) := by
-      rw [← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      rw [innerZMod2_add_left, hei, zmodTwoSign_add, zmodTwoSign_one, mul_neg_one]
-    linarith
-
 /-- The **Linear Approximation Table (LAT)** (unshifted Walsh–Hadamard transform) entry
 `lat S a b = ∑ x, (-1)^(⟨a, x⟩ + ⟨b, S x⟩)` for an S-box
 `S : (Fin n → ZMod 2) → (Fin m → ZMod 2)`, input mask `a`, and output mask `b`
 ([Matsui1993], locator not verified). -/
 @[expose] def lat {n m : ℕ} (S : (Fin n → ZMod 2) → (Fin m → ZMod 2))
     (a : Fin n → ZMod 2) (b : Fin m → ZMod 2) : ℤ :=
-  ∑ x : Fin n → ZMod 2, zmodTwoSign (innerZMod2 a x + innerZMod2 b (S x))
+  ∑ x : Fin n → ZMod 2, zmod2Sign (dotProduct a x + dotProduct b (S x))
 
 /-- Exact bridge between the unshifted Walsh–Hadamard entry `lat S a b` and Matsui's linear
 approximation agreement count `|{x | ⟨a, x⟩ = ⟨b, S x⟩}|`. -/
@@ -665,22 +524,16 @@ theorem lat_eq_two_mul_agree_sub {n m : ℕ}
     (a : Fin n → ZMod 2) (b : Fin m → ZMod 2) :
     lat S a b =
       2 * ((Finset.univ.filter fun x : Fin n → ZMod 2 =>
-        innerZMod2 a x = innerZMod2 b (S x)).card : ℤ) - (2 ^ n : ℤ) := by
+        dotProduct a x = dotProduct b (S x)).card : ℤ) - (2 ^ n : ℤ) := by
   unfold lat
   have hterm : ∀ x : Fin n → ZMod 2,
-      zmodTwoSign (innerZMod2 a x + innerZMod2 b (S x)) =
-        (if innerZMod2 a x = innerZMod2 b (S x) then (2 : ℤ) else 0) - 1 := by
+      zmod2Sign (dotProduct a x + dotProduct b (S x)) =
+        (if dotProduct a x = dotProduct b (S x) then (2 : ℤ) else 0) - 1 := by
     intro x
-    have h0 : innerZMod2 a x + innerZMod2 b (S x) = 0 ↔ innerZMod2 a x = innerZMod2 b (S x) := by
-      constructor
-      · intro h
-        have := eq_neg_of_add_eq_zero_left h
-        rwa [CharTwo.neg_eq] at this
-      · intro h
-        rw [h]
-        exact CharTwo.add_self_eq_zero _
-    unfold zmodTwoSign
-    by_cases heq : innerZMod2 a x = innerZMod2 b (S x)
+    have h0 : dotProduct a x + dotProduct b (S x) = 0 ↔ dotProduct a x = dotProduct b (S x) :=
+      CharTwo.add_eq_zero
+    unfold zmod2Sign
+    by_cases heq : dotProduct a x = dotProduct b (S x)
     · rw [ite_eq_left (h0.mpr heq), ite_eq_left heq]
       norm_num
     · rw [ite_eq_right (mt h0.mp heq), ite_eq_right heq]
@@ -694,18 +547,11 @@ theorem lat_eq_two_mul_agree_sub {n m : ℕ}
 
 private theorem zmodTwo_add_eq_zero_iff {k : ℕ} (u v : Fin k → ZMod 2) :
     u + v = 0 ↔ u = v := by
-  constructor
-  · intro h
-    have hneg : -v = v := funext fun i => CharTwo.neg_eq (v i)
-    have := eq_neg_of_add_eq_zero_left h
-    rwa [hneg] at this
-  · intro h
-    rw [h]
-    exact funext fun i => CharTwo.add_self_eq_zero (v i)
+  simp only [funext_iff, Pi.add_apply, Pi.zero_apply, CharTwo.add_eq_zero]
 
 private theorem zmodTwo_sub_eq_add {k : ℕ} (u v : Fin k → ZMod 2) : u - v = u + v := by
-  have hneg : -v = v := funext fun i => CharTwo.neg_eq (v i)
-  rw [sub_eq_add_neg, hneg]
+  funext i
+  exact CharTwo.sub_eq_add (u i) (v i)
 
 /-- **Input-mask Parseval energy identity**: for EVERY S-box
 `S : (Fin n → ZMod 2) → (Fin m → ZMod 2)` and EVERY output mask `b`, the squared LAT entries
@@ -713,43 +559,12 @@ sum over all input masks `a` to `(2 ^ n) ^ 2 = 2 ^ (2 * n)`. -/
 theorem lat_parseval_input {n m : ℕ}
     (S : (Fin n → ZMod 2) → (Fin m → ZMod 2)) (b : Fin m → ZMod 2) :
     ∑ a : Fin n → ZMod 2, (lat S a b) ^ 2 = (2 ^ n : ℤ) ^ 2 := by
-  have hsq : ∀ a : Fin n → ZMod 2,
-      (lat S a b) ^ 2 =
-        ∑ x : Fin n → ZMod 2, ∑ x' : Fin n → ZMod 2,
-          zmodTwoSign (innerZMod2 a (x + x')) * zmodTwoSign (innerZMod2 b (S x + S x')) := by
-    intro a
-    rw [sq, lat, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun x' _ => ?_
-    rw [← zmodTwoSign_add, ← zmodTwoSign_add, innerZMod2_add_right, innerZMod2_add_right]
-    congr 1
-    ring
-  simp_rw [hsq]
-  rw [Finset.sum_comm]
-  have hstep : ∀ x : Fin n → ZMod 2,
-      ∑ a : Fin n → ZMod 2, ∑ x' : Fin n → ZMod 2,
-        zmodTwoSign (innerZMod2 a (x + x')) * zmodTwoSign (innerZMod2 b (S x + S x')) =
-        (2 ^ n : ℤ) := by
-    intro x
-    rw [Finset.sum_comm]
-    have hinner : ∀ x' : Fin n → ZMod 2,
-        ∑ a : Fin n → ZMod 2,
-          zmodTwoSign (innerZMod2 a (x + x')) * zmodTwoSign (innerZMod2 b (S x + S x')) =
-          if x' = x then (2 ^ n : ℤ) else 0 := by
-      intro x'
-      rw [← Finset.sum_mul, sum_zmodTwoSign_innerZMod2]
-      by_cases hxx' : x' = x
-      · rw [ite_eq_left ((zmodTwo_add_eq_zero_iff x x').mpr hxx'.symm), ite_eq_left hxx', hxx',
-          (zmodTwo_add_eq_zero_iff (S x) (S x)).mpr rfl, innerZMod2_zero_right, zmodTwoSign_zero,
-          mul_one]
-      · rw [ite_eq_right (mt (fun h => ((zmodTwo_add_eq_zero_iff x x').mp h).symm) hxx'),
-          ite_eq_right hxx', zero_mul]
-    simp_rw [hinner]
-    simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  simp_rw [hstep]
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_pi, ZMod.card, Finset.prod_const,
-    Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, sq]
+  have hlat (a : Fin n → ZMod 2) :
+      lat S a b = boolWalshSum (fun x => dotProduct b (S x)) a := by
+    rw [lat, boolWalshSum_eq_sum_sign]
+    exact Finset.sum_congr rfl fun x _ => by rw [add_comm, dotProduct_comm a]
+  simp_rw [hlat]
+  rw [sum_boolWalshSum_sq, two_mul, pow_add, sq]
 
 /-- General output-mask energy identity for any S-box `S`, exposing the collision sum over pairs
 `(x, x')` with `S x = S x'`. -/
@@ -757,17 +572,17 @@ theorem lat_sum_sq_output_eq_collision_sum {n m : ℕ}
     (S : (Fin n → ZMod 2) → (Fin m → ZMod 2)) (a : Fin n → ZMod 2) :
     ∑ b : Fin m → ZMod 2, (lat S a b) ^ 2 =
       (2 ^ m : ℤ) * ∑ x : Fin n → ZMod 2, ∑ x' : Fin n → ZMod 2,
-        if S x = S x' then zmodTwoSign (innerZMod2 a (x + x')) else 0 := by
+        if S x = S x' then zmod2Sign (dotProduct a (x + x')) else 0 := by
   have hsq : ∀ b : Fin m → ZMod 2,
       (lat S a b) ^ 2 =
         ∑ x : Fin n → ZMod 2, ∑ x' : Fin n → ZMod 2,
-          zmodTwoSign (innerZMod2 b (S x + S x')) * zmodTwoSign (innerZMod2 a (x + x')) := by
+          zmod2Sign (dotProduct b (S x + S x')) * zmod2Sign (dotProduct a (x + x')) := by
     intro b
     rw [sq, lat, Finset.sum_mul]
     refine Finset.sum_congr rfl fun x _ => ?_
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl fun x' _ => ?_
-    rw [← zmodTwoSign_add, ← zmodTwoSign_add, innerZMod2_add_right, innerZMod2_add_right]
+    rw [← zmod2Sign_add, ← zmod2Sign_add, dotProduct_add, dotProduct_add]
     congr 1
     ring
   simp_rw [hsq]
@@ -775,7 +590,7 @@ theorem lat_sum_sq_output_eq_collision_sum {n m : ℕ}
   refine Finset.sum_congr rfl fun x _ => ?_
   rw [Finset.sum_comm, Finset.mul_sum]
   refine Finset.sum_congr rfl fun x' _ => ?_
-  rw [← Finset.sum_mul, sum_zmodTwoSign_innerZMod2]
+  rw [← Finset.sum_mul, sum_zmod2Sign_dotProduct]
   by_cases hxx' : S x = S x'
   · rw [ite_eq_left ((zmodTwo_add_eq_zero_iff (S x) (S x')).mpr hxx'), ite_eq_left hxx']
   · rw [ite_eq_right (mt (zmodTwo_add_eq_zero_iff (S x) (S x')).mp hxx'), ite_eq_right hxx',
@@ -791,15 +606,15 @@ theorem lat_parseval_output_of_injective {n m : ℕ}
   congr 1
   have hinner : ∀ x : Fin n → ZMod 2,
       ∑ x' : Fin n → ZMod 2,
-        (if S x = S x' then zmodTwoSign (innerZMod2 a (x + x')) else 0) = 1 := by
+        (if S x = S x' then zmod2Sign (dotProduct a (x + x')) else 0) = 1 := by
     intro x
     have hcond : ∀ x' : Fin n → ZMod 2,
-        (if S x = S x' then zmodTwoSign (innerZMod2 a (x + x')) else 0) =
+        (if S x = S x' then zmod2Sign (dotProduct a (x + x')) else 0) =
           if x' = x then 1 else 0 := by
       intro x'
       by_cases hx : x' = x
       · rw [hx, ite_eq_left rfl, ite_eq_left rfl, (zmodTwo_add_eq_zero_iff x x).mpr rfl,
-          innerZMod2_zero_right, zmodTwoSign_zero]
+          dotProduct_zero, zmod2Sign_zero]
       · have hne : S x ≠ S x' := fun h => hx (hS h).symm
         rw [ite_eq_right hne, ite_eq_right hx]
     simp_rw [hcond]
@@ -808,51 +623,42 @@ theorem lat_parseval_output_of_injective {n m : ℕ}
   simp only [Finset.sum_const, Finset.card_univ, Fintype.card_pi, ZMod.card, Finset.prod_const,
     Fintype.card_fin, nsmul_eq_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat]
 
-/-- **Output-mask Parseval energy identity for square permutation S-boxes**: for every bijective
-`S : (Fin n → ZMod 2) → (Fin n → ZMod 2)` and every input mask `a`,
-`∑ b, (lat S a b) ^ 2 = (2 ^ n) ^ 2` (`= 2 ^ (2 * n)`). -/
-theorem lat_parseval_output {n : ℕ}
-    {S : (Fin n → ZMod 2) → (Fin n → ZMod 2)} (hS : Function.Bijective S)
-    (a : Fin n → ZMod 2) :
-    ∑ b : Fin n → ZMod 2, (lat S a b) ^ 2 = (2 ^ n : ℤ) ^ 2 := by
-  rw [lat_parseval_output_of_injective hS.injective a, sq]
-
 /-- **DDT–LAT autocorrelation duality**: the two-dimensional Walsh–Hadamard transform of the
 squared LAT equals `2 ^ (n + m)` times the DDT. -/
 theorem sum_lat_sq_mul_sign_eq_ddt {n m : ℕ}
     (S : (Fin n → ZMod 2) → (Fin m → ZMod 2))
     (Δx : Fin n → ZMod 2) (Δy : Fin m → ZMod 2) :
     ∑ a : Fin n → ZMod 2, ∑ b : Fin m → ZMod 2,
-      (lat S a b) ^ 2 * zmodTwoSign (innerZMod2 a Δx + innerZMod2 b Δy) =
+      (lat S a b) ^ 2 * zmod2Sign (dotProduct a Δx + dotProduct b Δy) =
       (2 ^ (n + m) : ℤ) * (ddt S Δx Δy : ℤ) := by
   have hexpand : ∀ a b,
-      (lat S a b) ^ 2 * zmodTwoSign (innerZMod2 a Δx + innerZMod2 b Δy) =
-        ∑ x, ∑ x', zmodTwoSign (innerZMod2 a (x + x' + Δx)) *
-          zmodTwoSign (innerZMod2 b (S x + S x' + Δy)) := by
+      (lat S a b) ^ 2 * zmod2Sign (dotProduct a Δx + dotProduct b Δy) =
+        ∑ x, ∑ x', zmod2Sign (dotProduct a (x + x' + Δx)) *
+          zmod2Sign (dotProduct b (S x + S x' + Δy)) := by
     intro a b
     rw [sq, lat, Finset.sum_mul, Finset.sum_mul]
     refine Finset.sum_congr rfl fun x _ => ?_
     rw [Finset.mul_sum, Finset.sum_mul]
     refine Finset.sum_congr rfl fun x' _ => ?_
-    rw [← zmodTwoSign_add, ← zmodTwoSign_add, ← zmodTwoSign_add,
-      innerZMod2_add_right, innerZMod2_add_right, innerZMod2_add_right, innerZMod2_add_right]
+    rw [← zmod2Sign_add, ← zmod2Sign_add, ← zmod2Sign_add,
+      dotProduct_add, dotProduct_add, dotProduct_add, dotProduct_add]
     congr 1
     ring
   simp_rw [hexpand]
   calc
-    (∑ a, ∑ b, ∑ x, ∑ x', zmodTwoSign (innerZMod2 a (x + x' + Δx)) *
-        zmodTwoSign (innerZMod2 b (S x + S x' + Δy)))
-        = ∑ a, ∑ x, ∑ x', ∑ b, zmodTwoSign (innerZMod2 a (x + x' + Δx)) *
-            zmodTwoSign (innerZMod2 b (S x + S x' + Δy)) :=
+    (∑ a, ∑ b, ∑ x, ∑ x', zmod2Sign (dotProduct a (x + x' + Δx)) *
+        zmod2Sign (dotProduct b (S x + S x' + Δy)))
+        = ∑ a, ∑ x, ∑ x', ∑ b, zmod2Sign (dotProduct a (x + x' + Δx)) *
+            zmod2Sign (dotProduct b (S x + S x' + Δy)) :=
           Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
             (Finset.sum_congr rfl fun _ _ => Finset.sum_comm)
-    _ = ∑ x, ∑ x', ∑ a, ∑ b, zmodTwoSign (innerZMod2 a (x + x' + Δx)) *
-          zmodTwoSign (innerZMod2 b (S x + S x' + Δy)) :=
+    _ = ∑ x, ∑ x', ∑ a, ∑ b, zmod2Sign (dotProduct a (x + x' + Δx)) *
+          zmod2Sign (dotProduct b (S x + S x' + Δy)) :=
           Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_comm)
     _ = ∑ x, ∑ x', (if x + x' + Δx = 0 then (2 ^ n : ℤ) else 0) *
           (if S x + S x' + Δy = 0 then (2 ^ m : ℤ) else 0) := by
           refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun x' _ => ?_
-          simp_rw [← Finset.mul_sum, ← Finset.sum_mul, sum_zmodTwoSign_innerZMod2]
+          simp_rw [← Finset.mul_sum, ← Finset.sum_mul, sum_zmod2Sign_dotProduct]
     _ = ∑ x, if S (x + Δx) - S x = Δy then (2 ^ (n + m) : ℤ) else 0 := by
           refine Finset.sum_congr rfl fun x _ => ?_
           have hterm : ∀ x',
@@ -879,12 +685,12 @@ theorem sum_lat_sq_mul_sign_eq_ddt {n m : ℕ}
           rfl
 
 /-- Concrete boundary witness: the non-injective constant-zero map on `Fin 2 → ZMod 2` has
-output-mask energy `64 ≠ (2 ^ 2) ^ 2 = 16`, demonstrating why `lat_parseval_output` requires
-injectivity. -/
+output-mask energy `64 ≠ (2 ^ 2) ^ 2 = 16`, demonstrating why `lat_parseval_output_of_injective`
+requires injectivity. -/
 private example :
     ∑ b : Fin 2 → ZMod 2,
       (lat (fun _ : Fin 2 → ZMod 2 => (0 : Fin 2 → ZMod 2)) 0 b) ^ 2 = 64 := by
-  unfold lat innerZMod2 zmodTwoSign
+  unfold lat dotProduct zmod2Sign
   decide +kernel
 
 end LAT
@@ -948,20 +754,20 @@ theorem nyberg_inv_differentialUniformity_le_four {K : Type*}
     have hpoly : Δy * x ^ 2 + Δy * Δx * x = Δy * (x * (x + Δx)) := by ring
     rw [hpoly, ← hmul]
     exact CharTwo.add_self_eq_zero Δx
-  have hreg_le : T_reg.card ≤ 2 := by
-    calc
-      T_reg.card ≤ p.roots.toFinset.card := Finset.card_le_card hreg_sub
-      _ ≤ p.roots.card := Multiset.toFinset_card_le _
-      _ ≤ p.natDegree := Polynomial.card_roots' p
-      _ ≤ 2 := hp_deg
+  have hreg_le : T_reg.card ≤ 2 :=
+    ((Finset.card_le_card hreg_sub).trans (Multiset.toFinset_card_le _)).trans
+      ((Polynomial.card_roots' p).trans hp_deg)
   change T.card ≤ 4
   omega
 
-private theorem polyOfCode_xor (a b : ℕ) :
-    polyOfCode (a ^^^ b) = polyOfCode a + polyOfCode b := by
-  ext i
-  rw [coeff_add, coeff_polyOfCode, coeff_polyOfCode, coeff_polyOfCode, Nat.testBit_xor]
-  cases a.testBit i <;> cases b.testBit i <;> decide
+private theorem xor_mod_256 (a b : ℕ) : (a ^^^ b) % 256 = (a % 256) ^^^ (b % 256) := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [show (256 : ℕ) = 2 ^ 8 from rfl]
+  simp only [Nat.testBit_mod_two_pow, Nat.testBit_xor]
+  by_cases hi : i < 8
+  · simp only [hi, decide_true, Bool.true_and]
+  · simp only [hi, decide_false, Bool.false_and, Bool.xor_self]
 
 /-- Algebraic interpretation of a byte `b : ℕ` (via its low 8 bits) as an element of the AES
 field `Cslib.BinaryField 8 = 𝔽₂[X] / (X⁸ + X⁴ + X³ + X + 1)`. -/
@@ -987,15 +793,7 @@ theorem byteToGF256_one : byteToGF256 1 = 1 := by
 @[simp, scoped grind =]
 theorem byteToGF256_xor (a b : ℕ) :
     byteToGF256 (a ^^^ b) = byteToGF256 a + byteToGF256 b := by
-  have hmod : (a ^^^ b) % 256 = (a % 256) ^^^ (b % 256) := by
-    apply Nat.eq_of_testBit_eq
-    intro i
-    rw [show (256 : ℕ) = 2 ^ 8 from rfl]
-    simp only [Nat.testBit_mod_two_pow, Nat.testBit_xor]
-    by_cases hi : i < 8
-    · simp only [hi, decide_true, Bool.true_and]
-    · simp only [hi, decide_false, Bool.false_and, Bool.xor_self]
-  simp only [byteToGF256, hmod, polyOfCode_xor, map_add]
+  simp only [byteToGF256, xor_mod_256, polyOfCode_xor, map_add]
 
 private theorem byteToGF256_equivFin (x : BitString 8) :
     byteToGF256 (BitString.equivFin 8 x).val =
@@ -1131,6 +929,13 @@ private theorem aes_mulAux_lt (n : ℕ) : ∀ {a : ℕ}, a < 256 → ∀ b : ℕ
 theorem aes_mul_lt (a b : ℕ) : AES.mul a b < 256 :=
   aes_mulAux_lt 8 (Nat.mod_lt a (by decide)) b
 
+private theorem aes_sqChain_lt : ∀ (n s acc : ℕ), acc < 256 → AES.sqChain n s acc < 256
+  | 0, _, _, hacc => hacc
+  | n + 1, s, acc, _ => aes_sqChain_lt n (AES.mul s s) (AES.mul acc (AES.mul s s)) (aes_mul_lt _ _)
+
+private theorem aes_inv_lt (a : ℕ) : AES.inv a < 256 :=
+  aes_sqChain_lt 7 a 1 (by decide)
+
 private theorem aes_affine_lt (b : ℕ) : AES.affine b < 256 := by
   unfold AES.affine AES.rotr
   have hlt : ∀ x : ℕ, x % 256 < 2 ^ 8 := fun x => Nat.mod_lt x (by decide)
@@ -1183,16 +988,8 @@ private theorem rotr_xor (a b k : ℕ) :
 
 private theorem aesAffineLinear_xor (a b : ℕ) :
     aesAffineLinear (a ^^^ b) = aesAffineLinear a ^^^ aesAffineLinear b := by
-  have hmod : (a ^^^ b) % 256 = (a % 256) ^^^ (b % 256) := by
-    apply Nat.eq_of_testBit_eq
-    intro i
-    rw [show (256 : ℕ) = 2 ^ 8 from rfl]
-    simp only [Nat.testBit_mod_two_pow, Nat.testBit_xor]
-    by_cases hi : i < 8
-    · simp only [hi, decide_true, Bool.true_and]
-    · simp only [hi, decide_false, Bool.false_and, Bool.xor_self]
   unfold aesAffineLinear
-  rw [hmod, rotr_xor, rotr_xor, rotr_xor, rotr_xor]
+  rw [xor_mod_256, rotr_xor, rotr_xor, rotr_xor, rotr_xor]
   apply Nat.eq_of_testBit_eq
   intro i
   simp only [Nat.testBit_xor]
@@ -1249,15 +1046,10 @@ private theorem aesSBox_eq_affine_comp_inv (x : BitString 8) :
       aesAffineLinearEquiv
         ((BinaryField.equivBits (w := 8) (by decide))
           (((BinaryField.equivBits (w := 8) (by decide)).symm x)⁻¹)) + aesConst63 := by
-  have hinv_lt : AES.inv (BitString.equivFin 8 x).val < 256 := by
-    have hall : (List.range 256).all (fun n => AES.inv n < 256) = true := by decide +kernel
-    have := List.all_eq_true.mp hall (BitString.equivFin 8 x).val
-      (List.mem_range.mpr (BitString.equivFin 8 x).isLt)
-    simpa only [decide_eq_true_eq] using this
   have hinv_eq :
       (BinaryField.equivBits (w := 8) (by decide))
           (((BinaryField.equivBits (w := 8) (by decide)).symm x)⁻¹) =
-        (BitString.equivFin 8).symm ⟨AES.inv (BitString.equivFin 8 x).val, hinv_lt⟩ := by
+        (BitString.equivFin 8).symm ⟨AES.inv (BitString.equivFin 8 x).val, aes_inv_lt _⟩ := by
     apply (BinaryField.equivBits (w := 8) (by decide)).symm.injective
     rw [AddEquiv.symm_apply_apply, ← byteToGF256_equivFin, ← byteToGF256_equivFin,
       Equiv.apply_symm_apply, ← byteToGF256_inv]
@@ -1286,12 +1078,10 @@ theorem differentialUniformity_aesSBox : differentialUniformity aesSBox = 4 := b
     exact nyberg_inv_differentialUniformity_le_four
   · let Δx : BitString 8 := (BitString.equivFin 8).symm ⟨0x01, by decide⟩
     let Δy : BitString 8 := (BitString.equivFin 8).symm ⟨0x1F, by decide⟩
-    have hΔx : Δx ≠ 0 := by
-      intro h0
-      have := congrArg (fun z => (BitString.equivFin 8 z).val) h0
-      rw [Equiv.apply_symm_apply, ← BitString.toNat_equivBitVec_eq_equivFin,
-        BitString.equivBitVec_zero] at this
-      exact (by decide : (1 : ℕ) ≠ 0) this
+    have hΔx : Δx ≠ 0 := fun h0 => (by decide : (1 : ℕ) ≠ 0) <| by
+      have h0' : (BitString.equivFin 8 0).val = 0 := BitString.val_equivFin_false 8
+      simpa only [Δx, Equiv.apply_symm_apply, h0'] using
+        congrArg (fun z => (BitString.equivFin 8 z).val) h0
     let S4 : Finset (Fin (2 ^ 8)) :=
       {⟨0x00, by decide⟩, ⟨0x01, by decide⟩, ⟨0xBC, by decide⟩, ⟨0xBD, by decide⟩}
     have hS4_card : S4.card = 4 := by decide
@@ -1301,14 +1091,10 @@ theorem differentialUniformity_aesSBox : differentialUniformity aesSBox = 4 := b
         Finset.univ.filter fun x : BitString 8 => aesSBox (x + Δx) - aesSBox x = Δy := by
       intro x hx
       obtain ⟨m, hm, rfl⟩ := Finset.mem_image.mp hx
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      have hneg : ∀ z : BitString 8, -z = z :=
-        fun z => neg_eq_of_add_eq_zero_right (BitString.add_self z)
-      rw [sub_eq_add_neg, hneg]
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, bitString_sub_eq_add]
       apply (BitString.equivFin 8).injective
       apply Fin.ext
-      rw [BitString.val_equivFin_add]
-      simp only [aesSBox, Δx, Δy, Equiv.apply_symm_apply, BitString.val_equivFin_add]
+      simp only [aesSBox, Δx, Δy, BitString.val_equivFin_add, Equiv.apply_symm_apply]
       exact hS4_check m hm
     have h4 : 4 ≤ ddt aesSBox Δx Δy := by
       unfold ddt

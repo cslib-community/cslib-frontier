@@ -9,7 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.BlockCipher.Cryptanalysis.DifferentialLinear
+public import Mathlib.Data.ENat.Lattice
+public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+import CslibFrontier.Foundations.Data.Code.Linear
+import CslibFrontier.Foundations.Data.Hamming
 
 /-!
 # Daemen–Rijmen Wide-Trail Strategy, Branch Number, and AES MixColumns
@@ -18,22 +22,19 @@ This module formalizes the combinatorial and algebraic core of the Daemen–Rijm
 strategy ([DaemenRijmen2001], [DaemenRijmen2002], locator not verified) for Substitution–Permutation
 Network (SPN) block ciphers such as AES ([NIST2023FIPS197], locator not verified):
 
-1. **Bundle weight (`bundleWeight`), branch number (`branchNumber`), Singleton bound, and MDS
-   diffusion (`IsMDS`)**: for a diffusion map `M : (Fin k → α) → (Fin k → α)`, we prove the
-   Singleton upper bound `branchNumber M ≤ k + 1` (`branchNumber_le_add_one`), characterize MDS
-   maps `IsMDS M ↔ branchNumber M = k + 1` (`isMDS_iff_branchNumber`), and for `k × k` matrices
-   `M` over any field `F` prove equivalence with:
-   * every `k × k` submatrix of the systematic matrix `[I; M]` having trivial kernel
-     (`isMDS_mulVec_iff_systematic_submatrix_trivial_kernel`) and nonzero determinant
-     (`isMDS_mulVec_iff_systematic_submatrix_det_ne_zero`), and
-   * every square submatrix of `M` (equivalently every monotone `r × r` submatrix) having nonzero
-     determinant (`isMDS_mulVec_iff_forall_submatrix_det_ne_zero`,
-     `isMDS_mulVec_iff_forall_orderEmb_submatrix_det_ne_zero`).
+1. **Branch number (`branchNumber`), Singleton bound, and MDS diffusion (`IsMDS`)**: using
+   Mathlib's `hammingNorm` for bundle weight and `ℕ∞` for the infimum (`⊤` in degenerate cases
+   `k = 0` or `Subsingleton α`), we prove the Singleton upper bound `branchNumber M ≤ k + 1`
+   (`branchNumber_le_add_one`), characterize MDS maps `IsMDS M ↔ branchNumber M = k + 1`
+   (`isMDS_iff_branchNumber`), and for `k × k` matrices `M` over any field `F` prove equivalence
+   with every square submatrix of `M` (equivalently every monotone `r × r` submatrix) having
+   nonzero determinant (`isMDS_mulVec_iff_forall_submatrix_det_ne_zero`,
+   `isMDS_mulVec_iff_forall_orderEmb_submatrix_det_ne_zero`).
 2. **SPN state matrix (`State`, `State4x4`), `shiftRows`, `mixColumns`, and 2- and 4-round
    trails**:
    we prove the column-spread inequalities for distinct-column `shiftRows`
-   (`bundleWeight_stateCol_le_activeColCount_shiftRows`,
-   `bundleWeight_stateCol_shiftRows_le_activeColCount`), the 2-round active S-box lower bound
+   (`hammingNorm_stateCol_le_activeColCount_shiftRows`,
+   `hammingNorm_stateCol_shiftRows_le_activeColCount`), the 2-round active S-box lower bound
    (`twoRoundTrail_activeSBoxes_ge_branchNumber`), the general `k × k` 4-round bound
    `branchNumber M ^ 2 ≤ t.activeSBoxes` (`wideTrail_fourRound_activeSBoxes_ge_sq`), and the
    headline AES-style `4 × 4` MDS 4-round theorem **`25 ≤ t.activeSBoxes`**
@@ -43,21 +44,20 @@ Network (SPN) block ciphers such as AES ([NIST2023FIPS197], locator not verified
    `aesMixColumnsByte`), we prove `aesMixColumnsMatrix ^ 4 = 1`, verify all `1 × 1`, `2 × 2`,
    `3 × 3`, and `4 × 4` minors are nonzero, and establish **`branchNumber aesMixColumns = 5`**
    (`branchNumber_aesMixColumns`, `isMDS_aesMixColumns`, `branchNumber_aesMixColumnsByte`),
-   yielding `≥ 25` active S-boxes on every nonzero 4-round AES trail
+   yielding `≥ 25` active S-boxes on every nonzero 4-round AES forward differential trail
    (`wideTrail_aes_fourRound_activeSBoxes_ge_25`,
    `wideTrail_aesByte_fourRound_activeSBoxes_ge_25`).
-4. **Negative and non-vacuity witnesses**: we prove that the identity diffusion layer `M = id`
-   (`branchNumber = 2`) permits a nonzero 4-round trail activating **only `4` S-boxes**
-   (`exists_id_fourRoundTrail_activeSBoxes_eq_four`), and include inline checked witnesses for a
-   concrete nonzero 4-round `aesMixColumnsByte` trail activating `33 ≥ 25` S-boxes.
+4. **Negative and non-vacuity witnesses**: inline checked witnesses verify that the identity
+   diffusion layer `M = id` (`branchNumber = 2`) permits a nonzero 4-round trail activating only
+   `4` S-boxes and that `aesMixColumnsByte` admits a concrete nonzero 4-round trail activating
+   `33 ≥ 25` S-boxes.
 
 ## Main definitions
 
-* `Cslib.Crypto.BlockCipher.Cryptanalysis.bundleWeight`: Hamming weight of a `k`-bundle vector.
-* `Cslib.Crypto.BlockCipher.Cryptanalysis.branchNumber`: differential/linear branch number `β(M)`.
+* `Cslib.Crypto.BlockCipher.Cryptanalysis.branchNumber`: differential/linear branch number
+  `β(M) : ℕ∞`.
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.IsMDS`: MDS diffusion predicate
   (`branchNumber M = k + 1`).
-* `Cslib.Crypto.BlockCipher.Cryptanalysis.systematicMatrix`: systematic `[I; M]` block matrix.
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.State`,
   `Cslib.Crypto.BlockCipher.Cryptanalysis.State4x4`,
   `Cslib.Crypto.BlockCipher.Cryptanalysis.shiftRows`,
@@ -73,9 +73,9 @@ Network (SPN) block ciphers such as AES ([NIST2023FIPS197], locator not verified
 ## Main results
 
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.branchNumber_le_add_one`: Singleton bound `β(M) ≤ k + 1`.
-* `Cslib.Crypto.BlockCipher.Cryptanalysis.isMDS_mulVec_iff_systematic_submatrix_trivial_kernel`,
-  `Cslib.Crypto.BlockCipher.Cryptanalysis.isMDS_mulVec_iff_forall_submatrix_det_ne_zero`: MDS
-  matrix characterizations.
+* `Cslib.Crypto.BlockCipher.Cryptanalysis.isMDS_mulVec_iff_forall_submatrix_det_ne_zero`,
+  `Cslib.Crypto.BlockCipher.Cryptanalysis.isMDS_mulVec_iff_forall_orderEmb_submatrix_det_ne_zero`:
+  MDS matrix minor characterizations.
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.twoRoundTrail_activeSBoxes_ge_branchNumber`: 2-round
   active S-box lower bound.
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.wideTrail_fourRound_activeSBoxes_ge_sq`,
@@ -83,9 +83,7 @@ Network (SPN) block ciphers such as AES ([NIST2023FIPS197], locator not verified
   4-round wide-trail bounds (`≥ β(M)²` and `≥ 25` for `4 × 4` MDS).
 * `Cslib.Crypto.BlockCipher.Cryptanalysis.branchNumber_aesMixColumns`,
   `Cslib.Crypto.BlockCipher.Cryptanalysis.wideTrail_aes_fourRound_activeSBoxes_ge_25`: AES
-  MixColumns achieves `β = 5` and enforces `≥ 25` active S-boxes in 4 rounds.
-* `Cslib.Crypto.BlockCipher.Cryptanalysis.exists_id_fourRoundTrail_activeSBoxes_eq_four`: negative
-  witness showing `M = id` (`β = 2`) admits a nonzero 4-round trail with only `4` active S-boxes.
+  MixColumns achieves `β = 5` and enforces `≥ 25` active S-boxes in 4 forward differential rounds.
 
 ## References
 
@@ -104,116 +102,37 @@ namespace Cslib.Crypto.BlockCipher.Cryptanalysis
 open Finset Matrix
 open scoped BigOperators
 
-/-! ### Bundle Weight, Branch Number, Singleton Bound, and MDS Characterization -/
+/-! ### Branch Number, Singleton Bound, and MDS Characterization -/
 
 section BranchNumber
 
 variable {k : ℕ} {α : Type*} [Zero α] [DecidableEq α]
 
-/-- The **bundle (Hamming) weight** of a `k`-bundle vector `x : Fin k → α`: the number of nonzero
-coordinates `i : Fin k`. -/
-@[expose] def bundleWeight (x : Fin k → α) : ℕ :=
-  (Finset.univ.filter fun i : Fin k => x i ≠ 0).card
+private theorem hammingNorm_single (i : Fin k) {a : α} (ha : a ≠ 0) :
+    hammingNorm (Pi.single i a : Fin k → α) = 1 := by
+  simpa only [Pi.single, ← hammingDist_zero_left] using
+    hammingDist_update_of_ne (x := (0 : Fin k → α)) (i := i) ha.symm
 
-/-- The zero vector has bundle weight `0`. -/
-@[simp, scoped grind =]
-theorem bundleWeight_zero : bundleWeight (0 : Fin k → α) = 0 := by
-  simp only [bundleWeight, Pi.zero_apply, ne_eq, not_true_eq_false, Finset.filter_false,
-    Finset.card_empty]
-
-/-- A vector has bundle weight `0` iff it is the zero vector. -/
-@[simp, scoped grind =]
-theorem bundleWeight_eq_zero_iff (x : Fin k → α) : bundleWeight x = 0 ↔ x = 0 := by
-  unfold bundleWeight
-  rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-  constructor
-  · intro h
-    funext i
-    have hi := h (Finset.mem_univ i)
-    push Not at hi
-    exact hi
-  · intro h i _
-    rw [h]
-    simp only [Pi.zero_apply, ne_eq, not_true_eq_false, not_false_eq_true]
-
-/-- A vector has positive bundle weight iff it is nonzero. -/
-theorem bundleWeight_pos_iff (x : Fin k → α) : 0 < bundleWeight x ↔ x ≠ 0 := by
-  rw [Nat.pos_iff_ne_zero, ne_eq, bundleWeight_eq_zero_iff]
-
-/-- Bundle weight is at most the number of coordinates `k`. -/
-theorem bundleWeight_le (x : Fin k → α) : bundleWeight x ≤ k :=
-  (Finset.card_filter_le _ _).trans_eq (by simp only [Finset.card_univ, Fintype.card_fin])
-
-scoped grind_pattern bundleWeight_le => bundleWeight x
-
-/-- A single-coordinate nonzero vector `Pi.single i a` has bundle weight `1`. -/
-theorem bundleWeight_single (i : Fin k) {a : α} (ha : a ≠ 0) :
-    bundleWeight (Pi.single i a) = 1 := by
-  unfold bundleWeight
-  have hfilt : (Finset.univ.filter fun j : Fin k => (Pi.single i a : Fin k → α) j ≠ 0) = {i} := by
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, Pi.single_apply]
-    by_cases hji : j = i
-    · rw [hji, ite_eq_left rfl]
-      exact ⟨fun _ => rfl, fun _ => ha⟩
-    · rw [ite_eq_right hji]
-      exact ⟨fun h => (h rfl).elim, fun h => (hji h).elim⟩
-  rw [hfilt, Finset.card_singleton]
-
-/-- Applying any zero-preserving bijection coordinatewise preserves bundle weight. -/
-theorem bundleWeight_map_of_zero_iff {β : Type*} [Zero β] [DecidableEq β]
-    (f : α → β) (hf : ∀ a, f a = 0 ↔ a = 0) (x : Fin k → α) :
-    bundleWeight (fun i => f (x i)) = bundleWeight x := by
-  unfold bundleWeight
-  congr 1
-  ext i
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, ne_eq, hf]
-
-/-- Two vectors with identical zero/nonzero support have identical bundle weight. -/
-theorem bundleWeight_eq_of_zero_iff {β : Type*} [Zero β] [DecidableEq β]
-    {x : Fin k → α} {y : Fin k → β} (h : ∀ i, y i = 0 ↔ x i = 0) :
-    bundleWeight y = bundleWeight x := by
-  unfold bundleWeight
-  congr 1
-  ext i
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, ne_eq, h]
-
-/-- The **branch number** `β(M) = min_{x ≠ 0} (wt(x) + wt(M x))` of a bundle trail-propagation
-map `M : (Fin k → α) → (Fin k → α)` (the column diffusion matrix `M_col` for differential trails,
-or its inverse transpose `(M_col⁻¹)ᵀ` for linear trails). The underlying set is guaranteed nonempty
-whenever `1 ≤ k` and `Nontrivial α`, and all characterizations require those hypotheses. -/
-@[expose] noncomputable def branchNumber (M : (Fin k → α) → (Fin k → α)) : ℕ :=
-  sInf { n : ℕ | ∃ x : Fin k → α, x ≠ 0 ∧ bundleWeight x + bundleWeight (M x) = n }
+/-- The **branch number** `β(M) = ⨅ x ≠ 0, (wt(x) + wt(M x))` (in `ℕ∞`) of a bundle
+trail-propagation map `M : (Fin k → α) → (Fin k → α)` (the column diffusion matrix `M_col` for
+differential trails, or its inverse transpose `(M_col⁻¹)ᵀ` for linear trails). Evaluates to `⊤`
+when `k = 0` or `Subsingleton α`. -/
+@[expose] noncomputable def branchNumber (M : (Fin k → α) → (Fin k → α)) : ℕ∞ :=
+  ⨅ x : Fin k → α, ⨅ _ : x ≠ 0, ((hammingNorm x + hammingNorm (M x) : ℕ) : ℕ∞)
 
 /-- Every nonzero input vector `x` satisfies
-`branchNumber M ≤ bundleWeight x + bundleWeight (M x)`. -/
+`branchNumber M ≤ hammingNorm x + hammingNorm (M x)`. -/
 theorem branchNumber_le (M : (Fin k → α) → (Fin k → α)) {x : Fin k → α} (hx : x ≠ 0) :
-    branchNumber M ≤ bundleWeight x + bundleWeight (M x) :=
-  Nat.sInf_le ⟨x, hx, rfl⟩
+    branchNumber M ≤ (hammingNorm x + hammingNorm (M x) : ℕ) :=
+  iInf₂_le x hx
 
-scoped grind_pattern branchNumber_le => branchNumber M, bundleWeight x
+scoped grind_pattern branchNumber_le => branchNumber M, hammingNorm x
 
-/-- Lower-bound characterization of `branchNumber M` when `k ≥ 1` and `α` is nontrivial. -/
-theorem le_branchNumber_iff [Nontrivial α] (hk : 1 ≤ k)
-    (M : (Fin k → α) → (Fin k → α)) {b : ℕ} :
-    b ≤ branchNumber M ↔ ∀ x : Fin k → α, x ≠ 0 → b ≤ bundleWeight x + bundleWeight (M x) := by
-  have hne : ({ n : ℕ | ∃ x : Fin k → α, x ≠ 0 ∧ bundleWeight x + bundleWeight (M x) = n }).Nonempty
-      := by
-    obtain ⟨a, ha⟩ := exists_ne (0 : α)
-    let x : Fin k → α := Pi.single ⟨0, hk⟩ a
-    have hx : x ≠ 0 := by
-      intro h0
-      have := congrFun h0 ⟨0, hk⟩
-      simp only [x, Pi.single_eq_same, Pi.zero_apply] at this
-      exact ha this
-    exact ⟨_, x, hx, rfl⟩
-  unfold branchNumber
-  rw [le_csInf_iff (OrderBot.bddBelow _) hne]
-  constructor
-  · intro h x hx
-    exact h _ ⟨x, hx, rfl⟩
-  · rintro h _ ⟨x, hx, rfl⟩
-    exact h x hx
+/-- Lower-bound characterization of `branchNumber M`. -/
+theorem le_branchNumber_iff (M : (Fin k → α) → (Fin k → α)) {b : ℕ∞} :
+    b ≤ branchNumber M ↔
+      ∀ x : Fin k → α, x ≠ 0 → b ≤ (hammingNorm x + hammingNorm (M x) : ℕ) := by
+  simp only [branchNumber, le_iInf_iff]
 
 /-- **Singleton bound for diffusion branch number**: for `k ≥ 1` and nontrivial `α`,
 `branchNumber M ≤ k + 1` (attained by evaluating at a weight-`1` basis vector `e₀`)
@@ -223,26 +142,23 @@ theorem branchNumber_le_add_one [Nontrivial α] (hk : 1 ≤ k)
     branchNumber M ≤ k + 1 := by
   obtain ⟨a, ha⟩ := exists_ne (0 : α)
   let e0 : Fin k → α := Pi.single ⟨0, hk⟩ a
-  have he0 : e0 ≠ 0 := by
-    intro h0
-    have := congrFun h0 ⟨0, hk⟩
-    simp only [e0, Pi.single_eq_same, Pi.zero_apply] at this
-    exact ha this
+  have he0 : e0 ≠ 0 := fun h0 =>
+    ha (by simpa only [e0, Pi.single_eq_same, Pi.zero_apply] using congrFun h0 ⟨0, hk⟩)
   have hle := branchNumber_le M he0
-  have hw0 : bundleWeight e0 = 1 := bundleWeight_single ⟨0, hk⟩ ha
-  have hwM : bundleWeight (M e0) ≤ k := bundleWeight_le (M e0)
-  omega
+  have hw0 : hammingNorm e0 = 1 := hammingNorm_single ⟨0, hk⟩ ha
+  have hwM : hammingNorm (M e0) ≤ k := by
+    simpa only [Fintype.card_fin] using hammingNorm_le_card_fintype (x := M e0)
+  exact hle.trans (by exact_mod_cast (by omega : hammingNorm e0 + hammingNorm (M e0) ≤ k + 1))
 
 /-- Any map with trivial zero-fiber (`M x = 0 → x = 0`) has branch number at least `2`. -/
-theorem two_le_branchNumber_of_zero_fiber [Nontrivial α] (hk : 1 ≤ k)
+theorem two_le_branchNumber_of_zero_fiber
     (M : (Fin k → α) → (Fin k → α)) (hker : ∀ x, M x = 0 → x = 0) :
     2 ≤ branchNumber M := by
-  rw [le_branchNumber_iff hk]
+  rw [le_branchNumber_iff]
   intro x hx
-  have h1 : 1 ≤ bundleWeight x := (bundleWeight_pos_iff x).mpr hx
-  have hMx : M x ≠ 0 := fun h => hx (hker x h)
-  have h2 : 1 ≤ bundleWeight (M x) := (bundleWeight_pos_iff (M x)).mpr hMx
-  omega
+  have h1 : 1 ≤ hammingNorm x := hammingNorm_pos_iff.mpr hx
+  have h2 : 1 ≤ hammingNorm (M x) := hammingNorm_pos_iff.mpr fun h => hx (hker x h)
+  exact_mod_cast (by omega : 2 ≤ hammingNorm x + hammingNorm (M x))
 
 /-- The identity diffusion map has branch number `2` for every `k ≥ 1` and nontrivial `α`. -/
 @[simp, scoped grind =]
@@ -251,56 +167,40 @@ theorem branchNumber_id [Nontrivial α] (hk : 1 ≤ k) :
   apply le_antisymm
   · obtain ⟨a, ha⟩ := exists_ne (0 : α)
     let e0 : Fin k → α := Pi.single ⟨0, hk⟩ a
-    have he0 : e0 ≠ 0 := by
-      intro h0
-      have := congrFun h0 ⟨0, hk⟩
-      simp only [e0, Pi.single_eq_same, Pi.zero_apply] at this
-      exact ha this
+    have he0 : e0 ≠ 0 := fun h0 =>
+      ha (by simpa only [e0, Pi.single_eq_same, Pi.zero_apply] using congrFun h0 ⟨0, hk⟩)
     have hle := branchNumber_le (id : (Fin k → α) → (Fin k → α)) he0
-    have hw : bundleWeight e0 = 1 := bundleWeight_single ⟨0, hk⟩ ha
-    simp only [id_eq, hw] at hle
-    exact hle
-  · exact two_le_branchNumber_of_zero_fiber hk id fun _ h => h
+    have hw : hammingNorm e0 = 1 := hammingNorm_single ⟨0, hk⟩ ha
+    simpa only [id_eq, hw, Nat.reduceAdd, Nat.cast_ofNat] using hle
+  · exact two_le_branchNumber_of_zero_fiber id fun _ h => h
 
 /-- Transporting `branchNumber` along any zero-preserving equivalence `e : α ≃ β`. -/
 theorem branchNumber_congr_equiv {β : Type*} [Zero β] [DecidableEq β]
     (e : α ≃ β) (he0 : e 0 = 0) (M : (Fin k → α) → (Fin k → α)) :
     branchNumber (fun y : Fin k → β => fun i => e (M (fun j => e.symm (y j)) i)) =
       branchNumber M := by
-  have he_iff : ∀ a : α, e a = 0 ↔ a = 0 := fun a => by
-    constructor
-    · intro h
-      exact e.injective (h.trans he0.symm)
-    · intro h
-      rw [h, he0]
-  have he_symm_iff : ∀ b : β, e.symm b = 0 ↔ b = 0 := fun b => by
-    rw [← he_iff (e.symm b), e.apply_symm_apply]
-  unfold branchNumber
-  congr 1
-  ext n
-  simp only [Set.mem_ofPred_eq]
-  constructor
-  · rintro ⟨y, hy, rfl⟩
-    let x : Fin k → α := fun j => e.symm (y j)
-    have hx : x ≠ 0 := by
-      intro h0
-      apply hy
-      funext j
-      exact (he_symm_iff (y j)).mp (congrFun h0 j)
-    refine ⟨x, hx, ?_⟩
-    rw [bundleWeight_map_of_zero_iff e he_iff (M x),
-      bundleWeight_map_of_zero_iff e.symm he_symm_iff y]
-  · rintro ⟨x, hx, rfl⟩
+  have he_symm0 : e.symm 0 = 0 := e.injective (by rw [e.apply_symm_apply, he0])
+  apply le_antisymm
+  · rw [le_branchNumber_iff]
+    intro x hx
     let y : Fin k → β := fun j => e (x j)
-    have hy : y ≠ 0 := by
-      intro h0
-      apply hx
-      funext j
-      exact (he_iff (x j)).mp (congrFun h0 j)
-    refine ⟨y, hy, ?_⟩
+    have hy : y ≠ 0 := fun h0 => hx (funext fun j =>
+      e.injective ((congrFun h0 j).trans he0.symm))
+    have hle := branchNumber_le (fun y : Fin k → β => fun i => e (M (fun j => e.symm (y j)) i)) hy
     have hxy : (fun j => e.symm (y j)) = x := funext fun j => e.symm_apply_apply (x j)
-    rw [hxy, bundleWeight_map_of_zero_iff e he_iff (M x),
-      bundleWeight_map_of_zero_iff e he_iff x]
+    rw [hxy, hammingNorm_comp (fun _ => e) (fun _ => e.injective) (fun _ => he0),
+      hammingNorm_comp (fun _ => e) (fun _ => e.injective) (fun _ => he0)] at hle
+    exact hle
+  · rw [le_branchNumber_iff]
+    intro y hy
+    let x : Fin k → α := fun j => e.symm (y j)
+    have hx : x ≠ 0 := fun h0 => hy (funext fun j =>
+      e.symm.injective ((congrFun h0 j).trans he_symm0.symm))
+    have hle := branchNumber_le M hx
+    have hxy : hammingNorm x = hammingNorm y :=
+      hammingNorm_comp (fun _ => e.symm) (fun _ => e.symm.injective) (fun _ => he_symm0)
+    rw [hammingNorm_comp (fun _ => e) (fun _ => e.injective) (fun _ => he0), ← hxy]
+    exact hle
 
 /-- A diffusion map `M : (Fin k → α) → (Fin k → α)` is **Maximum Distance Separable (MDS)** if
 its branch number attains the Singleton bound `k + 1`. -/
@@ -317,8 +217,10 @@ theorem zero_of_isMDS_apply_eq_zero {M : (Fin k → α) → (Fin k → α)}
   by_contra hne
   have hle := branchNumber_le M hne
   rw [isMDS_iff_branchNumber] at hM
-  rw [hM, hx, bundleWeight_zero, add_zero] at hle
-  have hwk := bundleWeight_le x
+  rw [hM, hx, hammingNorm_zero, add_zero] at hle
+  have hwk : hammingNorm x ≤ k := by
+    simpa only [Fintype.card_fin] using hammingNorm_le_card_fintype (x := x)
+  have : k + 1 ≤ hammingNorm x := by exact_mod_cast hle
   omega
 
 end BranchNumber
@@ -329,124 +231,15 @@ section MDSMatrix
 
 variable {F : Type*} [Field F] [DecidableEq F] {k : ℕ}
 
-/-- The `(Fin k ⊕ Fin k) × (Fin k)` systematic generator matrix `[I; M]` sending `x` to
-`Sum.elim x (M *ᵥ x)`. -/
-@[expose] def systematicMatrix (M : Matrix (Fin k) (Fin k) F) :
-    Matrix (Fin k ⊕ Fin k) (Fin k) F :=
-  Matrix.of fun i j =>
-    Sum.elim (fun r => (1 : Matrix (Fin k) (Fin k) F) r j) (fun r => M r j) i
-
-omit [DecidableEq F] in
-/-- Applying `systematicMatrix M` to `x` produces `Sum.elim x (M *ᵥ x)`. -/
-@[simp, scoped grind =]
-theorem systematicMatrix_mulVec (M : Matrix (Fin k) (Fin k) F) (x : Fin k → F) :
-    (systematicMatrix M).mulVec x = Sum.elim x (M.mulVec x) := by
-  ext i
-  cases i with
-  | inl r =>
-    simp only [Matrix.mulVec, dotProduct, systematicMatrix, Matrix.of_apply, Sum.elim_inl,
-      Matrix.one_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  | inr r =>
-    simp only [Matrix.mulVec, dotProduct, systematicMatrix, Matrix.of_apply, Sum.elim_inr]
-
-/-- Equivalence between `IsMDS M.mulVec` and every `k × k` row-submatrix of the systematic matrix
-`[I; M]` having trivial kernel ([Singleton1964], [DaemenRijmen2002], locator not verified). -/
-theorem isMDS_mulVec_iff_systematic_submatrix_trivial_kernel (hk : 1 ≤ k)
-    (M : Matrix (Fin k) (Fin k) F) :
-    IsMDS M.mulVec ↔
-      ∀ (S : Fin k ↪ Fin k ⊕ Fin k) (x : Fin k → F),
-        ((systematicMatrix M).submatrix S id).mulVec x = 0 → x = 0 := by
-  have hzero_card : ∀ x : Fin k → F,
-      (Finset.univ.filter fun p : Fin k ⊕ Fin k => Sum.elim x (M.mulVec x) p = 0).card +
-        (bundleWeight x + bundleWeight (M.mulVec x)) = 2 * k := by
-    intro x
-    have hnz : (Finset.univ.filter fun p : Fin k ⊕ Fin k => ¬ Sum.elim x (M.mulVec x) p = 0).card =
-        bundleWeight x + bundleWeight (M.mulVec x) := by
-      unfold bundleWeight
-      rw [← Finset.card_disjSum]
-      congr 1
-      ext p
-      cases p <;> simp only [Finset.mem_filter, Finset.mem_univ, true_and, Sum.elim_inl,
-        Sum.elim_inr, Finset.inl_mem_disjSum, Finset.inr_mem_disjSum, ne_eq]
-    have hpart := Finset.card_filter_add_card_filter_not
-      (s := (Finset.univ : Finset (Fin k ⊕ Fin k)))
-      (p := fun p => Sum.elim x (M.mulVec x) p = 0)
-    simp only [Finset.card_univ, Fintype.card_sum, Fintype.card_fin] at hpart
-    omega
-  rw [isMDS_iff_branchNumber]
-  constructor
-  · intro hMDS S x hx
-    by_contra hne
-    have hsub : Finset.univ.map S ⊆
-        Finset.univ.filter fun p : Fin k ⊕ Fin k => Sum.elim x (M.mulVec x) p = 0 := by
-      intro p hp
-      obtain ⟨i, _, rfl⟩ := Finset.mem_map.mp hp
-      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-      have hi : ((systematicMatrix M).mulVec x) (S i) = 0 := congrFun hx i
-      rwa [systematicMatrix_mulVec] at hi
-    have hle := Finset.card_le_card hsub
-    simp only [Finset.card_map, Finset.card_univ, Fintype.card_fin] at hle
-    have hzc := hzero_card x
-    have hbn := branchNumber_le M.mulVec hne
-    rw [hMDS] at hbn
-    omega
-  · intro hker
-    apply le_antisymm (branchNumber_le_add_one hk M.mulVec)
-    rw [le_branchNumber_iff hk]
-    intro x hx
-    by_contra hlt
-    push Not at hlt
-    have hzc := hzero_card x
-    have hZ_ge : k ≤
-        (Finset.univ.filter fun p : Fin k ⊕ Fin k => Sum.elim x (M.mulVec x) p = 0).card := by
-      omega
-    obtain ⟨T, hTZ, hTcard⟩ := Finset.exists_subset_card_eq hZ_ge
-    let eT : Fin k ≃ T := (Fintype.equivFinOfCardEq (by simp only [Fintype.card_coe, hTcard])).symm
-    let S : Fin k ↪ Fin k ⊕ Fin k := eT.toEmbedding.trans (Function.Embedding.subtype _)
-    have hSx : ((systematicMatrix M).submatrix S id).mulVec x = 0 := by
-      ext i
-      change ((systematicMatrix M).mulVec x) (S i) = 0
-      rw [systematicMatrix_mulVec]
-      exact (Finset.mem_filter.mp (hTZ (eT i).property)).2
-    exact hx (hker S x hSx)
-
-/-- Equivalence between `IsMDS M.mulVec` and every `k × k` row-submatrix of `[I; M]` having
-nonzero determinant. -/
-theorem isMDS_mulVec_iff_systematic_submatrix_det_ne_zero (hk : 1 ≤ k)
-    (M : Matrix (Fin k) (Fin k) F) :
-    IsMDS M.mulVec ↔
-      ∀ (S : Fin k ↪ Fin k ⊕ Fin k), ((systematicMatrix M).submatrix S id).det ≠ 0 := by
-  rw [isMDS_mulVec_iff_systematic_submatrix_trivial_kernel hk]
-  refine forall_congr' fun S => ?_
-  rw [ne_eq, ← Matrix.exists_mulVec_eq_zero_iff]
-  push Not
-  exact ⟨fun h x hx hmul => hx (h x hmul), fun h x hmul => by_contra fun hx => h x hx hmul⟩
-
 omit [DecidableEq F] in
 private theorem det_submatrix_ne_zero_of_equiv {r : ℕ} (A : Matrix (Fin r) (Fin r) F)
     (σ τ : Fin r ≃ Fin r) (hA : A.det ≠ 0) :
     (A.submatrix σ τ).det ≠ 0 := by
-  rw [ne_eq, ← Matrix.exists_mulVec_eq_zero_iff] at hA ⊢
-  intro ⟨v, hv, hmul⟩
-  apply hA
-  refine ⟨v ∘ τ.symm, ?_, ?_⟩
-  · intro h0
-    apply hv
-    funext j
-    have := congrFun h0 (τ j)
-    simpa only [Function.comp_apply, Equiv.symm_apply_apply, Pi.zero_apply] using this
-  · ext i
-    have h := congrFun hmul (σ.symm i)
-    simp only [Matrix.mulVec, dotProduct, Matrix.submatrix_apply, Equiv.apply_symm_apply,
-      Pi.zero_apply] at h ⊢
-    calc
-      ∑ j : Fin r, A i j * v (τ.symm j)
-          = ∑ j : Fin r, A i (τ j) * v (τ.symm (τ j)) :=
-            (Equiv.sum_comp τ fun j => A i j * v (τ.symm j)).symm
-      _ = ∑ j : Fin r, A i (τ j) * v j := by
-            refine Finset.sum_congr rfl fun j _ => ?_
-            rw [Equiv.symm_apply_apply]
-      _ = 0 := h
+  have hsign (π : Equiv.Perm (Fin r)) : ((Equiv.Perm.sign π : ℤ) : F) ≠ 0 := by
+    rcases Int.units_eq_one_or (Equiv.Perm.sign π) with h | h <;> simp [h]
+  change ((A.submatrix σ id).submatrix id τ).det ≠ 0
+  rw [Matrix.det_permute', Matrix.det_permute]
+  exact mul_ne_zero (hsign τ) (mul_ne_zero (hsign σ) hA)
 
 /-- **MacWilliams–Sloane / Daemen–Rijmen minor characterization of MDS matrices**: a `k × k`
 matrix `M` over a field `F` (`k ≥ 1`) is MDS iff every square submatrix of `M` is nonsingular
@@ -459,87 +252,59 @@ theorem isMDS_mulVec_iff_forall_submatrix_det_ne_zero (hk : 1 ≤ k)
   · intro hMDS r I J
     rw [ne_eq, ← Matrix.exists_mulVec_eq_zero_iff]
     rintro ⟨v, hv, hmul⟩
-    let x : Fin k → F := Function.extend J v 0
-    have hx_J : ∀ j₀, x (J j₀) = v j₀ := fun j₀ => J.injective.extend_apply v 0 j₀
-    have hx_out : ∀ j ∉ Finset.univ.map J, x j = 0 := fun j hj =>
-      Function.extend_apply' v (0 : Fin k → F) j fun ⟨j₀, h⟩ =>
-        hj (Finset.mem_map.mpr ⟨j₀, Finset.mem_univ _, h⟩)
-    have hx_ne : x ≠ 0 := fun h0 =>
-      hv (funext fun j₀ => by simpa only [hx_J, Pi.zero_apply] using congrFun h0 (J j₀))
-    have hwx : bundleWeight x ≤ r := by
-      have hsub : (Finset.univ.filter fun j => x j ≠ 0) ⊆ Finset.univ.map J := fun j hj =>
-        by_contra fun hnot => (Finset.mem_filter.mp hj).2 (hx_out j hnot)
-      exact (Finset.card_le_card hsub).trans_eq (by
-        simp only [Finset.card_map, Finset.card_univ, Fintype.card_fin])
-    have hMx_I : ∀ i₀, M.mulVec x (I i₀) = 0 := fun i₀ => by
-      have hsum : M.mulVec x (I i₀) = ∑ j ∈ Finset.univ.map J, M (I i₀) j * x j := by
-        unfold Matrix.mulVec dotProduct
-        exact (Finset.sum_subset (Finset.subset_univ _) fun j _ hj => by
-          rw [hx_out j hj, mul_zero]).symm
-      rw [hsum, Finset.sum_map]
-      have hcongr : ∑ j₀ : Fin r, M (I i₀) (J j₀) * x (J j₀) =
-          ((M.submatrix I J).mulVec v) i₀ :=
-        Finset.sum_congr rfl fun j₀ _ => by
-          rw [hx_J j₀]
-          rfl
-      rw [hcongr, hmul]
-      rfl
-    have hwMx : bundleWeight (M.mulVec x) ≤ k - r := by
-      have hdisj : Disjoint (Finset.univ.filter fun i => M.mulVec x i ≠ 0) (Finset.univ.map I) :=
-        Finset.disjoint_left.mpr fun i hi hI => by
-          obtain ⟨i₀, _, rfl⟩ := Finset.mem_map.mp hI
-          exact (Finset.mem_filter.mp hi).2 (hMx_I i₀)
-      have hu := Finset.card_union_of_disjoint hdisj
-      have hle_k : ((Finset.univ.filter fun i => M.mulVec x i ≠ 0) ∪ Finset.univ.map I).card ≤ k :=
-        (Finset.card_le_univ _).trans_eq (Fintype.card_fin k)
-      have hcardI : (Finset.univ.map I).card = r := by
-        simp only [Finset.card_map, Finset.card_univ, Fintype.card_fin]
-      change (Finset.univ.filter fun i => M.mulVec x i ≠ 0).card ≤ k - r
-      omega
-    have hr_le : r ≤ k := by
-      simpa only [Fintype.card_fin] using Fintype.card_le_of_injective I I.injective
-    have hbn := branchNumber_le M.mulVec hx_ne
-    rw [hMDS] at hbn
+    let x : Fin k → F := Code.extend J v
+    have hx_ne : x ≠ 0 := fun h0 => hv (funext fun j₀ => by
+      simpa only [x, Code.extend_emb, Pi.zero_apply] using congrFun h0 (J j₀))
+    have hwx : hammingNorm x ≤ r := by
+      simpa only [x, Code.hammingNorm_extend, Fintype.card_fin] using
+        hammingNorm_le_card_fintype (x := v)
+    have hMx_I (i₀ : Fin r) : M.mulVec x (I i₀) = 0 := by
+      have hsum := Finset.sum_subset (Finset.subset_univ (Finset.univ.map J)) fun j _ hj =>
+        mul_eq_zero_of_right (M (I i₀) j) (Code.extend_of_notMem J v fun j₀ h =>
+          hj (Finset.mem_map.mpr ⟨j₀, Finset.mem_univ _, h⟩))
+      rw [Matrix.mulVec, dotProduct, ← hsum, Finset.sum_map]
+      simpa only [x, Matrix.mulVec, dotProduct, Matrix.submatrix_apply, Code.extend_emb,
+        Pi.zero_apply] using congrFun hmul i₀
+    have hcard := card_filter_eq_add_hammingDist (M.mulVec x) 0
+    have hle : r ≤ (Finset.univ.filter fun i => M.mulVec x i = 0).card := by
+      rw [← Fintype.card_fin r, ← Finset.card_univ]
+      exact Finset.card_le_card_of_injOn I
+        (fun i₀ _ => Finset.mem_coe.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hMx_I i₀⟩))
+        I.injective.injOn
+    simp only [Fintype.card_fin, hammingDist_zero_right, Pi.zero_apply] at hcard
+    have hbn : k + 1 ≤ hammingNorm x + hammingNorm (M.mulVec x) := by
+      exact_mod_cast hMDS ▸ branchNumber_le M.mulVec hx_ne
     omega
   · intro hdet
     apply le_antisymm (branchNumber_le_add_one hk M.mulVec)
-    rw [le_branchNumber_iff hk]
+    rw [le_branchNumber_iff]
     intro x hx
     by_contra hlt
-    push Not at hlt
+    have hlt' : hammingNorm x + hammingNorm (M.mulVec x) < k + 1 := by exact_mod_cast not_le.mp hlt
     let suppX : Finset (Fin k) := Finset.univ.filter fun j => x j ≠ 0
-    let zeroY : Finset (Fin k) := Finset.univ.filter fun i => M.mulVec x i = 0
-    have hr_pos : 0 < suppX.card := (bundleWeight_pos_iff x).mpr hx
-    have hpartY := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin k)))
-      (p := fun i => M.mulVec x i = 0)
-    simp only [Finset.card_univ, Fintype.card_fin] at hpartY
-    have hr_le_zeroY : suppX.card ≤ zeroY.card := by
-      have h1 : bundleWeight x = suppX.card := rfl
-      have h2 : bundleWeight (M.mulVec x) =
-          (Finset.univ.filter fun i => ¬ M.mulVec x i = 0).card := rfl
-      have h3 : zeroY.card = (Finset.univ.filter fun i => M.mulVec x i = 0).card := rfl
+    have hcardY := card_filter_eq_add_hammingDist (M.mulVec x) 0
+    simp only [Fintype.card_fin, hammingDist_zero_right, Pi.zero_apply] at hcardY
+    have hr_le : suppX.card ≤ (Finset.univ.filter fun i => M.mulVec x i = 0).card := by
+      change hammingNorm x ≤ _
       omega
-    obtain ⟨Iset, hIsub, hIcard⟩ := Finset.exists_subset_card_eq hr_le_zeroY
-    let eJ : Fin suppX.card ≃ suppX := (Fintype.equivFinOfCardEq (Fintype.card_coe suppX)).symm
-    let eI : Fin suppX.card ≃ Iset :=
-      (Fintype.equivFinOfCardEq ((Fintype.card_coe Iset).trans hIcard)).symm
-    let J : Fin suppX.card ↪ Fin k := eJ.toEmbedding.trans (Function.Embedding.subtype _)
-    let I : Fin suppX.card ↪ Fin k := eI.toEmbedding.trans (Function.Embedding.subtype _)
+    obtain ⟨Iset, hIsub, hIcard⟩ := Finset.exists_subset_card_eq hr_le
+    let J : Fin suppX.card ↪ Fin k := (suppX.orderEmbOfFin rfl).toEmbedding
+    let I : Fin suppX.card ↪ Fin k := (Iset.orderEmbOfFin hIcard).toEmbedding
+    have hmap : Finset.univ.map J = suppX := Finset.eq_of_subset_of_card_le
+      (Finset.map_subset_iff_subset_preimage.mpr fun j₀ _ =>
+        Finset.mem_preimage.mpr (Finset.orderEmbOfFin_mem suppX rfl j₀))
+      (by simp only [Finset.card_map, Finset.card_univ, Fintype.card_fin, le_rfl])
     have hv_ne : (fun j₀ => x (J j₀)) ≠ 0 := fun h0 =>
-      (Finset.mem_filter.mp (eJ ⟨0, hr_pos⟩).property).2 (congrFun h0 ⟨0, hr_pos⟩)
+      (Finset.mem_filter.mp (Finset.orderEmbOfFin_mem suppX rfl
+        ⟨0, hammingNorm_pos_iff.mpr hx⟩)).2 (congrFun h0 _)
     have hmul : (M.submatrix I J).mulVec (fun j₀ => x (J j₀)) = 0 := by
       ext i₀
-      have hi_zero : M.mulVec x (I i₀) = 0 := (Finset.mem_filter.mp (hIsub (eI i₀).property)).2
-      simp only [Pi.zero_apply]
-      rw [← hi_zero]
-      unfold Matrix.mulVec dotProduct
-      have hsum : ∑ j : Fin k, M (I i₀) j * x j = ∑ j ∈ suppX, M (I i₀) j * x j :=
-        (Finset.sum_subset (Finset.subset_univ _) fun j _ hj => by
-          have hx0 : x j = 0 := by_contra fun hne =>
-            hj (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hne⟩)
-          rw [hx0, mul_zero]).symm
-      rw [hsum, ← Finset.sum_coe_sort suppX]
-      exact Equiv.sum_comp eJ fun j : suppX => M (I i₀) j.val * x j.val
+      have hi0 : M.mulVec x (I i₀) = 0 :=
+        (Finset.mem_filter.mp (hIsub (Finset.orderEmbOfFin_mem Iset hIcard i₀))).2
+      rw [Pi.zero_apply, ← hi0, Matrix.mulVec, dotProduct, Matrix.mulVec, dotProduct]
+      simpa only [Matrix.submatrix_apply, ← hmap, Finset.sum_map] using
+        Finset.sum_subset (Finset.subset_univ suppX) fun j _ hj => mul_eq_zero_of_right _
+          (of_not_not fun h => hj (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩))
     exact hdet suppX.card I J (Matrix.exists_mulVec_eq_zero_iff.mp ⟨_, hv_ne, hmul⟩)
 
 /-- **Monotone-minor characterization of MDS matrices**: it suffices to check determinants of
@@ -609,7 +374,7 @@ theorem stateCol_apply {k : ℕ} {α : Type*} (s : State k α) (c r : Fin k) :
 
 /-- Total number of active (nonzero) cells in a `k × k` state matrix. -/
 @[expose] def stateWeight {k : ℕ} {α : Type*} [Zero α] [DecidableEq α] (s : State k α) : ℕ :=
-  ∑ c : Fin k, bundleWeight (stateCol s c)
+  ∑ c : Fin k, hammingNorm (stateCol s c)
 
 /-- Number of active (nonzero) columns in a `k × k` state matrix. -/
 @[expose] def activeColCount {k : ℕ} {α : Type*} [Zero α] [DecidableEq α] (s : State k α) : ℕ :=
@@ -618,7 +383,7 @@ theorem stateCol_apply {k : ℕ} {α : Type*} (s : State k α) (c r : Fin k) :
 /-- `stateWeight` equals the number of nonzero cells `(r, c)`. -/
 theorem stateWeight_eq_card_filter {k : ℕ} {α : Type*} [Zero α] [DecidableEq α] (s : State k α) :
     stateWeight s = (Finset.univ.filter fun p : Fin k × Fin k => s p.1 p.2 ≠ 0).card := by
-  unfold stateWeight bundleWeight
+  unfold stateWeight hammingNorm
   let colEmb (c : Fin k) : Fin k ↪ Fin k × Fin k :=
     ⟨fun r => (r, c), fun _ _ h => (Prod.mk.inj h).1⟩
   have hpair :
@@ -721,15 +486,15 @@ theorem stateWeight_shiftRows {k : ℕ} {α : Type*} [Zero α] [DecidableEq α] 
       exact hq'
 
 /-- **Forward column-spread inequality of `shiftRows`**: every active byte in column `c` of `s`
-lands in a distinct column of `shiftRows s`, so `bundleWeight (stateCol s c) ≤ activeColCount
+lands in a distinct column of `shiftRows s`, so `hammingNorm (stateCol s c) ≤ activeColCount
 (shiftRows s)`. -/
-theorem bundleWeight_stateCol_le_activeColCount_shiftRows {k : ℕ} {α : Type*}
+theorem hammingNorm_stateCol_le_activeColCount_shiftRows {k : ℕ} {α : Type*}
     [Zero α] [DecidableEq α] (s : State k α) (c : Fin k) :
-    bundleWeight (stateCol s c) ≤ activeColCount (shiftRows s) := by
+    hammingNorm (stateCol s c) ≤ activeColCount (shiftRows s) := by
   cases k with
   | zero => exact Fin.elim0 c
   | succ k =>
-    unfold bundleWeight activeColCount
+    unfold hammingNorm activeColCount
     refine Finset.card_le_card_of_injOn (fun r : Fin (k + 1) => c - r) ?_ ?_
     · intro r hr
       have hr' : s r c ≠ 0 := (Finset.mem_filter.mp (Finset.mem_coe.mp hr)).2
@@ -742,15 +507,15 @@ theorem bundleWeight_stateCol_le_activeColCount_shiftRows {k : ℕ} {α : Type*}
       exact sub_right_inj.mp h
 
 /-- **Reverse column-spread inequality of `shiftRows`**: every active byte in column `c` of
-`shiftRows s` comes from a distinct column of `s`, so `bundleWeight (stateCol (shiftRows s) c) ≤
+`shiftRows s` comes from a distinct column of `s`, so `hammingNorm (stateCol (shiftRows s) c) ≤
 activeColCount s`. -/
-theorem bundleWeight_stateCol_shiftRows_le_activeColCount {k : ℕ} {α : Type*}
+theorem hammingNorm_stateCol_shiftRows_le_activeColCount {k : ℕ} {α : Type*}
     [Zero α] [DecidableEq α] (s : State k α) (c : Fin k) :
-    bundleWeight (stateCol (shiftRows s) c) ≤ activeColCount s := by
+    hammingNorm (stateCol (shiftRows s) c) ≤ activeColCount s := by
   cases k with
   | zero => exact Fin.elim0 c
   | succ k =>
-    unfold bundleWeight activeColCount
+    unfold hammingNorm activeColCount
     refine Finset.card_le_card_of_injOn (fun r : Fin (k + 1) => c + r) ?_ ?_
     · intro r hr
       have hr' : s r (c + r) ≠ 0 := (Finset.mem_filter.mp (Finset.mem_coe.mp hr)).2
@@ -796,27 +561,30 @@ theorem eq_zero_of_mixColumns_eq_zero {k : ℕ} {α : Type*} [Zero α]
   exact congrFun (hker (stateCol s c) hcol) r
 
 /-- **Columnwise branch-number sum inequality**: summing over all columns of a `k × k` state
-gives `activeColCount s * branchNumber M ≤ stateWeight s + stateWeight (mixColumns M s)`. -/
+gives `(activeColCount s : ℕ∞) * branchNumber M ≤ stateWeight s + stateWeight (mixColumns M s)`. -/
 theorem activeColCount_mul_branchNumber_le_stateWeight_add {k : ℕ} {α : Type*}
     [Zero α] [DecidableEq α] (M : (Fin k → α) → (Fin k → α)) (s : State k α) :
-    activeColCount s * branchNumber M ≤ stateWeight s + stateWeight (mixColumns M s) := by
+    (activeColCount s : ℕ∞) * branchNumber M ≤
+      ((stateWeight s + stateWeight (mixColumns M s) : ℕ) : ℕ∞) := by
   unfold stateWeight activeColCount
-  rw [← Finset.sum_add_distrib]
+  rw [← Finset.sum_add_distrib, Nat.cast_sum]
   have hsub :
-      (Finset.univ.filter fun c : Fin k => stateCol s c ≠ 0).card * branchNumber M =
+      ((Finset.univ.filter fun c : Fin k => stateCol s c ≠ 0).card : ℕ∞) * branchNumber M =
         ∑ _c ∈ Finset.univ.filter fun c : Fin k => stateCol s c ≠ 0, branchNumber M := by
-    rw [Finset.sum_const, smul_eq_mul]
+    rw [Finset.sum_const, nsmul_eq_mul]
   rw [hsub]
   calc
     (∑ _c ∈ Finset.univ.filter fun c : Fin k => stateCol s c ≠ 0, branchNumber M)
         ≤ ∑ c ∈ Finset.univ.filter fun c : Fin k => stateCol s c ≠ 0,
-            (bundleWeight (stateCol s c) + bundleWeight (stateCol (mixColumns M s) c)) := by
+            ((hammingNorm (stateCol s c) +
+              hammingNorm (stateCol (mixColumns M s) c) : ℕ) : ℕ∞) := by
           refine Finset.sum_le_sum fun c hc => ?_
           rw [stateCol_mixColumns]
           exact branchNumber_le M (Finset.mem_filter.mp hc).2
     _ ≤ ∑ c : Fin k,
-          (bundleWeight (stateCol s c) + bundleWeight (stateCol (mixColumns M s) c)) :=
-        Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+          ((hammingNorm (stateCol s c) +
+            hammingNorm (stateCol (mixColumns M s) c) : ℕ) : ℕ∞) :=
+        Finset.sum_le_univ_sum_of_nonneg fun _ => zero_le
 
 /-- Two `k × k` states have the **same active-byte pattern** (the differential/linear constraint
 enforced by applying bijective S-boxes bytewise in `SubBytes`). -/
@@ -829,17 +597,18 @@ theorem SameActivePattern.refl {k : ℕ} {α : Type*} [Zero α] (a : State k α)
   fun _ _ => Iff.rfl
 
 /-- `SameActivePattern` preserves column bundle weights. -/
-theorem SameActivePattern.bundleWeight_stateCol {k : ℕ} {α : Type*} [Zero α] [DecidableEq α]
+theorem SameActivePattern.hammingNorm_stateCol {k : ℕ} {α : Type*} [Zero α] [DecidableEq α]
     {a b : State k α} (h : SameActivePattern a b) (c : Fin k) :
-    bundleWeight (stateCol b c) = bundleWeight (stateCol a c) :=
-  bundleWeight_eq_of_zero_iff fun r => h r c
+    hammingNorm (stateCol b c) = hammingNorm (stateCol a c) := by
+  rw [hammingNorm, hammingNorm]
+  exact congrArg Finset.card (Finset.filter_congr fun r _ => not_congr (h r c))
 
 /-- `SameActivePattern` preserves total state weight. -/
 theorem SameActivePattern.stateWeight {k : ℕ} {α : Type*} [Zero α] [DecidableEq α]
     {a b : State k α} (h : SameActivePattern a b) :
     stateWeight b = stateWeight a := by
   unfold _root_.Cslib.Crypto.BlockCipher.Cryptanalysis.stateWeight
-  refine Finset.sum_congr rfl fun c _ => h.bundleWeight_stateCol c
+  refine Finset.sum_congr rfl fun c _ => h.hammingNorm_stateCol c
 
 /-- `SameActivePattern` preserves the number of active columns. -/
 theorem SameActivePattern.activeColCount {k : ℕ} {α : Type*} [Zero α] [DecidableEq α]
@@ -890,7 +659,7 @@ structure TwoRoundTrail {k : ℕ} {α : Type*} [Zero α]
 `activeColCount (shiftRows t.outSB1) * branchNumber M` S-boxes. -/
 theorem twoRoundTrail_activeColCount_mul_le {k : ℕ} {α : Type*} [Zero α] [DecidableEq α]
     {M : (Fin k → α) → (Fin k → α)} (t : TwoRoundTrail M) :
-    activeColCount (shiftRows t.outSB1) * branchNumber M ≤ t.activeSBoxes := by
+    (activeColCount (shiftRows t.outSB1) : ℕ∞) * branchNumber M ≤ t.activeSBoxes := by
   unfold TwoRoundTrail.activeSBoxes
   rw [← t.sb1_active.stateWeight, ← stateWeight_shiftRows t.outSB1, t.round1_linear]
   exact activeColCount_mul_branchNumber_le_stateWeight_add M (shiftRows t.outSB1)
@@ -903,12 +672,12 @@ theorem twoRoundTrail_activeSBoxes_ge_branchNumber {k : ℕ} {α : Type*} [Zero 
     branchNumber M ≤ t.activeSBoxes := by
   have hout1 : t.outSB1 ≠ 0 := t.sb1_active.ne_zero hnonzero
   have hsr1 : shiftRows t.outSB1 ≠ 0 := mt (shiftRows_eq_zero_iff _).mp hout1
-  have hcol : 1 ≤ activeColCount (shiftRows t.outSB1) :=
-    (activeColCount_pos_iff _).mpr hsr1
+  have hcol : (1 : ℕ∞) ≤ activeColCount (shiftRows t.outSB1) := by
+    exact_mod_cast (activeColCount_pos_iff _).mpr hsr1
   calc
     branchNumber M = 1 * branchNumber M := (one_mul _).symm
-    _ ≤ activeColCount (shiftRows t.outSB1) * branchNumber M :=
-      Nat.mul_le_mul_right _ hcol
+    _ ≤ (activeColCount (shiftRows t.outSB1) : ℕ∞) * branchNumber M :=
+      mul_le_mul_left hcol _
     _ ≤ t.activeSBoxes := twoRoundTrail_activeColCount_mul_le t
 
 /-- A **4-round differential or linear trail** through a `k × k` SPN cipher with `SubBytes`,
@@ -983,54 +752,50 @@ theorem wideTrail_fourRound_activeSBoxes_ge_sq {k : ℕ} {α : Type*} [Zero α] 
     (hM0 : M 0 = 0) (hker : ∀ x, M x = 0 → x = 0)
     (t : FourRoundTrail M) (hnonzero : t.inSB1 ≠ 0) :
     (branchNumber M) ^ 2 ≤ t.activeSBoxes := by
-  have hout1 : t.outSB1 ≠ 0 := t.sb1_active.ne_zero hnonzero
-  have hx1_ne : shiftRows t.outSB1 ≠ 0 := mt (shiftRows_eq_zero_iff _).mp hout1
-  have ha2_ne : t.inSB2 ≠ 0 := by
-    intro h0
-    rw [t.round1_linear] at h0
-    exact hx1_ne (eq_zero_of_mixColumns_eq_zero hker h0)
-  have hout2 : t.outSB2 ≠ 0 := t.sb2_active.ne_zero ha2_ne
-  have hx2_ne : shiftRows t.outSB2 ≠ 0 := mt (shiftRows_eq_zero_iff _).mp hout2
-  have hcol2_pos : 0 < activeColCount (shiftRows t.outSB2) :=
-    (activeColCount_pos_iff _).mpr hx2_ne
-  obtain ⟨c, hc⟩ := Finset.card_pos.mp hcol2_pos
-  have hc_ne : stateCol (shiftRows t.outSB2) c ≠ 0 := (Finset.mem_filter.mp hc).2
+  have hx1_ne : shiftRows t.outSB1 ≠ 0 :=
+    mt (shiftRows_eq_zero_iff _).mp (t.sb1_active.ne_zero hnonzero)
+  have ha2_ne : t.inSB2 ≠ 0 := fun h0 =>
+    hx1_ne (eq_zero_of_mixColumns_eq_zero hker (t.round1_linear ▸ h0))
+  have hx2_ne : shiftRows t.outSB2 ≠ 0 :=
+    mt (shiftRows_eq_zero_iff _).mp (t.sb2_active.ne_zero ha2_ne)
+  obtain ⟨c, hc⟩ := Finset.card_pos.mp ((activeColCount_pos_iff _).mpr hx2_ne)
   have hbranch_c : branchNumber M ≤
-      bundleWeight (stateCol (shiftRows t.outSB2) c) + bundleWeight (stateCol t.inSB3 c) := by
+      ((hammingNorm (stateCol (shiftRows t.outSB2) c) + hammingNorm (stateCol t.inSB3 c) : ℕ) :
+        ℕ∞) := by
     rw [t.round2_linear, stateCol_mixColumns]
-    exact branchNumber_le M hc_ne
-  have hleft : bundleWeight (stateCol (shiftRows t.outSB2) c) ≤
-      activeColCount (shiftRows t.outSB1) := by
-    calc
-      bundleWeight (stateCol (shiftRows t.outSB2) c) ≤ activeColCount t.outSB2 :=
-        bundleWeight_stateCol_shiftRows_le_activeColCount t.outSB2 c
+    exact branchNumber_le M (Finset.mem_filter.mp hc).2
+  have hleft : hammingNorm (stateCol (shiftRows t.outSB2) c) ≤
+      activeColCount (shiftRows t.outSB1) :=
+    calc hammingNorm (stateCol (shiftRows t.outSB2) c)
+        ≤ activeColCount t.outSB2 := hammingNorm_stateCol_shiftRows_le_activeColCount t.outSB2 c
       _ = activeColCount t.inSB2 := t.sb2_active.activeColCount
       _ = activeColCount (mixColumns M (shiftRows t.outSB1)) := by rw [t.round1_linear]
       _ ≤ activeColCount (shiftRows t.outSB1) := activeColCount_mixColumns_le hM0 _
-  have hright : bundleWeight (stateCol t.inSB3 c) ≤
-      activeColCount (shiftRows t.outSB3) := by
-    calc
-      bundleWeight (stateCol t.inSB3 c) = bundleWeight (stateCol t.outSB3 c) :=
-        (t.sb3_active.bundleWeight_stateCol c).symm
-      _ ≤ activeColCount (shiftRows t.outSB3) :=
-        bundleWeight_stateCol_le_activeColCount_shiftRows t.outSB3 c
+  have hright : hammingNorm (stateCol t.inSB3 c) ≤
+      activeColCount (shiftRows t.outSB3) :=
+    (t.sb3_active.hammingNorm_stateCol c).symm.trans_le
+      (hammingNorm_stateCol_le_activeColCount_shiftRows t.outSB3 c)
   have hcols_sum : branchNumber M ≤
-      activeColCount (shiftRows t.outSB1) + activeColCount (shiftRows t.outSB3) := by
-    omega
-  have h12 : activeColCount (shiftRows t.outSB1) * branchNumber M ≤
-      stateWeight t.inSB1 + stateWeight t.inSB2 :=
-    twoRoundTrail_activeColCount_mul_le t.firstTwoRounds
-  have h34 : activeColCount (shiftRows t.outSB3) * branchNumber M ≤
-      stateWeight t.inSB3 + stateWeight t.inSB4 :=
-    twoRoundTrail_activeColCount_mul_le t.lastTwoRounds
-  have hmul : (branchNumber M) ^ 2 ≤
-      (activeColCount (shiftRows t.outSB1) + activeColCount (shiftRows t.outSB3)) *
-        branchNumber M := by
-    rw [sq]
-    exact Nat.mul_le_mul_right _ hcols_sum
-  rw [Nat.add_mul] at hmul
-  unfold FourRoundTrail.activeSBoxes
-  omega
+      (activeColCount (shiftRows t.outSB1) : ℕ∞) + activeColCount (shiftRows t.outSB3) := by
+    rw [← Nat.cast_add]
+    exact hbranch_c.trans (Nat.cast_le.mpr (Nat.add_le_add hleft hright))
+  have h12 : (activeColCount (shiftRows t.outSB1) : ℕ∞) * branchNumber M ≤
+      (stateWeight t.inSB1 : ℕ∞) + stateWeight t.inSB2 := by
+    simpa only [FourRoundTrail.firstTwoRounds, TwoRoundTrail.activeSBoxes, Nat.cast_add] using
+      twoRoundTrail_activeColCount_mul_le t.firstTwoRounds
+  have h34 : (activeColCount (shiftRows t.outSB3) : ℕ∞) * branchNumber M ≤
+      (stateWeight t.inSB3 : ℕ∞) + stateWeight t.inSB4 := by
+    simpa only [FourRoundTrail.lastTwoRounds, TwoRoundTrail.activeSBoxes, Nat.cast_add] using
+      twoRoundTrail_activeColCount_mul_le t.lastTwoRounds
+  calc (branchNumber M) ^ 2 = branchNumber M * branchNumber M := sq _
+    _ ≤ ((activeColCount (shiftRows t.outSB1) : ℕ∞) + activeColCount (shiftRows t.outSB3)) *
+          branchNumber M := mul_le_mul_left hcols_sum _
+    _ = (activeColCount (shiftRows t.outSB1) : ℕ∞) * branchNumber M +
+          (activeColCount (shiftRows t.outSB3) : ℕ∞) * branchNumber M := add_mul _ _ _
+    _ ≤ ((stateWeight t.inSB1 : ℕ∞) + stateWeight t.inSB2) +
+          ((stateWeight t.inSB3 : ℕ∞) + stateWeight t.inSB4) := add_le_add h12 h34
+    _ = (t.activeSBoxes : ℕ∞) := by
+      simp only [FourRoundTrail.activeSBoxes, Nat.cast_add, add_assoc]
 
 /-- **Daemen–Rijmen Wide-Trail 4-Round Theorem (`≥ 25` active S-boxes)**: every nonzero 4-round
 trail through a `4 × 4` AES-style SPN with MDS `MixColumns` (`branchNumber M = 5`, `M 0 = 0`)
@@ -1045,14 +810,13 @@ theorem wideTrail_fourRound_activeSBoxes_ge_25 {α : Type*} [Zero α] [Decidable
   have hsq := wideTrail_fourRound_activeSBoxes_ge_sq hM0 hker t hnonzero
   rw [isMDS_iff_branchNumber] at hMDS
   rw [hMDS] at hsq
-  exact hsq
+  exact_mod_cast hsq
 
 /-- **Negative witness for non-MDS diffusion (`M = id`, `β = 2`)**: without MDS column diffusion,
 a `4 × 4` SPN with `M = id` admits a nonzero 4-round trail activating **only `4` S-boxes**
 (`4 < 25`), showing that the MDS hypothesis is essential and that `(branchNumber M) ^ 2` is tight
 at `β = 2`. -/
-theorem exists_id_fourRoundTrail_activeSBoxes_eq_four {α : Type*} [Zero α] [DecidableEq α]
-    [Nontrivial α] :
+private example {α : Type*} [Zero α] [DecidableEq α] [Nontrivial α] :
     ∃ t : FourRoundTrail (id : (Fin 4 → α) → (Fin 4 → α)),
       t.inSB1 ≠ 0 ∧ t.activeSBoxes = 4 := by
   obtain ⟨a, ha⟩ := exists_ne (0 : α)
@@ -1389,7 +1153,7 @@ private example :
     have := congrFun (congrFun h0 0) 0
     exact (by decide : (⟨1, by decide⟩ : Fin (2 ^ 8)) ≠ 0) this
   · unfold aesByteConcreteFourRoundTrail FourRoundTrail.activeSBoxes
-      stateWeight bundleWeight stateCol mixColumns shiftRows aesMixColumnsByte
+      stateWeight hammingNorm stateCol mixColumns shiftRows aesMixColumnsByte
       aesMixColsByteMatrix aesMixColsCoeffs
     decide +kernel
 
