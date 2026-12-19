@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.Init
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance.WitnessOrder
 
 /-!
@@ -39,6 +40,17 @@ namespace VeriPB
 
 open PBConstr
 
+attribute [pb_simps]
+  termVar_mk termPos_mk lhs_nil lhs_cons lhs_append coeffSum_nil coeffSum_cons
+  linVal_nil linVal_cons holds_normalize holds_fromLinear_iff lookup_cons lookup_cons_self
+
+attribute [scoped grind =]
+  termVar_mk termPos_mk lhs_nil lhs_cons lhs_append coeffSum_nil coeffSum_cons
+  linVal_nil linVal_cons holds_normalize lookup_cons lookup_cons_self
+
+scoped grind_pattern PBConstr.termVal_le => PBConstr.termVal σ t
+scoped grind_pattern PBConstr.lhs_le_coeffSum => PBConstr.lhs σ ts
+
 /-! ### Objectives -/
 
 /-- An objective `∑ᵥ wᵥ xᵥ + k` to minimize (§3.2 of the VeriPB/CakePB documentation, 22 June
@@ -59,6 +71,7 @@ namespace Objective
 /-- The constraint `f ≥ b`. -/
 @[expose] def atLeast (f : Objective) (b : ℤ) : PBConstr := fromLinear f.lin (b - f.const)
 
+@[pb_simps, scoped grind =]
 theorem holds_atLeast (σ : ℕ → Bool) (f : Objective) (b : ℤ) :
     (f.atLeast b).Holds σ ↔ b ≤ f.eval σ := by
   rw [atLeast, holds_fromLinear_iff, eval]
@@ -68,6 +81,7 @@ theorem holds_atLeast (σ : ℕ → Bool) (f : Objective) (b : ℤ) :
 @[expose] def improving (f : Objective) (u : ℤ) : PBConstr :=
   fromLinear (f.lin.map fun e => (e.1, -e.2)) (f.const - u + 1)
 
+@[pb_simps, scoped grind =]
 theorem holds_improving (σ : ℕ → Bool) (f : Objective) (u : ℤ) :
     (f.improving u).Holds σ ↔ f.eval σ < u := by
   rw [improving, holds_fromLinear_iff, linVal_map_neg, eval]
@@ -97,37 +111,27 @@ it contributes. -/
 @[expose] def substLin (ω : Witness) (L : List (ℕ × ℤ)) : List (ℕ × ℤ) × ℤ :=
   (L.flatMap fun e => (substEntry ω e).1, (L.map fun e => (substEntry ω e).2).sum)
 
-private theorem linVal_append (σ : ℕ → Bool) (L L' : List (ℕ × ℤ)) :
-    linVal σ (L ++ L') = linVal σ L + linVal σ L' := by
-  simp [linVal]
-
+@[pb_simps, scoped grind =]
 theorem linVal_apply (σ : ℕ → Bool) (ω : Witness) (L : List (ℕ × ℤ)) :
     linVal (apply σ ω) L = linVal σ (substLin ω L).1 + (substLin ω L).2 := by
   induction L with
   | nil => simp [substLin]
   | cons e L ih =>
-    simp only [substLin] at ih ⊢
-    rw [List.flatMap_cons, linVal_append, List.map_cons, List.sum_cons, linVal_cons, ih]
-    suffices e.2 * ((apply σ ω e.1).toNat : ℤ) =
-        linVal σ (substEntry ω e).1 + (substEntry ω e).2 by omega
     obtain ⟨v, a⟩ := e
-    rw [apply]
-    unfold substEntry
-    cases ω.find v with
-    | none => simp [linVal_cons, linVal_nil]
-    | some w =>
-      cases w with
-      | zero => simp [linVal_nil]
-      | one => simp [linVal_nil]
-      | lit l =>
-        obtain ⟨u, b⟩ := l
-        cases b
-        · simp only [Literal.eval_mk, beq_false, linVal_cons, linVal_nil, Int.add_zero]
-          cases σ u
-          · simp
-          · simp
-            omega
-        · simp [Literal.eval_mk, linVal_cons, linVal_nil]
+    have hstep : a * ((apply σ ω v).toNat : ℤ) =
+        linVal σ (substEntry ω (v, a)).1 + (substEntry ω (v, a)).2 := by
+      unfold apply substEntry
+      cases ω.find v with
+      | none => simp
+      | some w => cases w with
+        | zero | one => simp
+        | lit l =>
+          obtain ⟨u, b⟩ := l
+          cases b <;> cases h : σ u <;> simp [h]
+          omega
+    simp only [substLin, List.flatMap_cons, List.map_cons, List.sum_cons, linVal_cons] at ih ⊢
+    simp only [linVal, List.map_append, List.sum_append] at *
+    omega
 
 end Witness
 
@@ -465,16 +469,16 @@ private theorem linVal_filter_ne_zero (σ : ℕ → Bool) (L : List (ℕ × ℤ)
     linVal σ (L.filter (·.2 != 0)) = linVal σ L := by
   induction L with
   | nil => rfl
-  | cons e L ih =>
-    by_cases h : e.2 = 0 <;> simp [h, ih]
+  | cons e L ih => by_cases h : e.2 = 0 <;> simp [h, ih]
 
 private theorem linVal_foldr_insertCoeff (σ : ℕ → Bool) (L : List (ℕ × ℤ)) :
     linVal σ (L.foldr (fun e L => insertCoeff e.1 e.2 L) []) = linVal σ L := by
   induction L with
   | nil => rfl
-  | cons e L ih => rw [List.foldr_cons, linVal_insertCoeff, ih, linVal_cons]
+  | cons e L ih => simp [linVal_insertCoeff, ih]
 
-@[simp] theorem Objective.eval_add (f g : Objective) (σ : ℕ → Bool) :
+@[simp, pb_simps, scoped grind =]
+theorem Objective.eval_add (f g : Objective) (σ : ℕ → Bool) :
     (f.add g).eval σ = f.eval σ + g.eval σ := by
   simp only [Objective.add, Objective.eval, linVal_filter_ne_zero, linVal_foldr_insertCoeff]
   simp only [linVal, List.map_append, List.sum_append]
@@ -521,30 +525,17 @@ theorem solves_range {σ : ℕ → Bool} {m : ℕ} {cs : List PBConstr}
     solves ((List.range m).map fun v => (v, σ v)) cs = true := by
   have hmem : ∀ v b, (v, b) ∈ (List.range m).map (fun v => (v, σ v)) ↔ v < m ∧ b = σ v := by
     intro v b
-    simp only [List.mem_map, List.mem_range, Prod.mk.injEq]
-    constructor
-    · rintro ⟨v', h, rfl, rfl⟩
-      exact ⟨h, rfl⟩
-    · rintro ⟨h, rfl⟩
-      exact ⟨v, h, rfl, rfl⟩
-  have hcon : ∀ l, ((List.range m).map fun v => (v, σ v)).contains l =
-      decide (l ∈ (List.range m).map fun v => (v, σ v)) := fun l =>
-    Bool.eq_iff_iff.2 (by simp only [List.contains_iff_mem, decide_eq_true_eq])
-  simp only [solves, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq,
-    hcon]
-  refine ⟨fun l hl => ?_, fun c hc' => ?_⟩
-  · obtain ⟨v, b⟩ := l
+    grind
+  simp only [solves, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+  refine ⟨fun ⟨v, b⟩ hl => ?_, fun c hc' => ?_⟩
+  · rw [Bool.eq_false_iff, ne_eq, List.contains_iff_mem]
     have := (hmem v b).1 hl
-    simp only [Std.Sat.Literal.negate, hmem, decide_eq_false_iff_not, not_and]
-    intro _ h
-    cases b <;> simp_all
-  · have hf : (c.terms.filter fun t => decide (t.2 ∈ (List.range m).map fun v => (v, σ v))) =
-        c.terms.filter fun t => Literal.eval σ t.2 := by
-      refine List.filter_congr fun t ht => ?_
-      obtain ⟨a, v, b⟩ := t
-      have hvm : v < m := hv c hc' v (List.mem_map_of_mem (f := termVar) ht)
-      simp only [hmem, hvm, true_and, Literal.eval_mk]
-      cases b <;> cases σ v <;> simp
+    cases b <;> simp_all [Std.Sat.Literal.negate]
+  · have hf : (c.terms.filter fun t => ((List.range m).map fun v => (v, σ v)).contains t.2) =
+        c.terms.filter fun t => Literal.eval σ t.2 :=
+      List.filter_congr fun ⟨a, v, b⟩ ht => Bool.eq_iff_iff.2 <| by
+        have hvm : v < m := hv c hc' v (List.mem_map_of_mem (f := termVar) ht)
+        cases b <;> cases h : σ v <;> simp [hmem, hvm, h]
     rw [hf, ← lhs_eq_coeffSum_filter]
     exact hc c hc'
 
@@ -609,9 +600,10 @@ its claim. Each `solx` without shrunk variables counts `1`. -/
 order and the duplicates (`epreserved`, §5.11.4, and the preserved sets of `EQUIENUMERABLE`). -/
 @[expose] def sameVars (P Q : List ℕ) : Bool := P.all Q.contains && Q.all P.contains
 
+@[pb_simps, scoped grind =]
 theorem sameVars_iff {P Q : List ℕ} : sameVars P Q = true ↔ ∀ x, x ∈ P ↔ x ∈ Q := by
   simp only [sameVars, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem]
-  exact ⟨fun h x => ⟨h.1 x, h.2 x⟩, fun h => ⟨fun x => (h x).1, fun x => (h x).2⟩⟩
+  grind
 
 /-- The redundance check, with a witness that leaves the preserved variables alone. -/
 @[expose] def redCheckP (pres : Option (List ℕ)) (obj : Option Objective) (ord : Option LoadedOrder)
@@ -1091,10 +1083,11 @@ any: run the steps from the formula, numbered from `1`, and check the conclusion
 
 /-! ### Equations of the checker -/
 
+@[simp, pb_simps, scoped grind =]
 theorem runTop_nil (F : List PBConstr) (obj : Option Objective) (s : State) :
-    runTop F obj s [] = some s := by
-  simp only [runTop]
+    runTop F obj s [] = some s := rfl
 
+@[pb_simps, scoped grind =]
 theorem runTop_cons (F : List PBConstr) (obj : Option Objective) (s : State) (t : TopStep)
     (ts : List TopStep) :
     runTop F obj s (t :: ts) = (stepTop F obj s t).bind fun s' => runTop F obj s' ts := by
@@ -1102,18 +1095,18 @@ theorem runTop_cons (F : List PBConstr) (obj : Option Objective) (s : State) (t 
   cases stepTop F obj s t <;> rfl
 
 /-- Running a concatenation of steps runs the first part, then the second from its result. -/
+@[pb_simps, scoped grind =]
 theorem runTop_append (F : List PBConstr) (obj : Option Objective) (s : State)
     (ts ts' : List TopStep) :
     runTop F obj s (ts ++ ts') = (runTop F obj s ts).bind fun s' => runTop F obj s' ts' := by
   induction ts generalizing s with
-  | nil => simp [runTop_nil]
+  | nil => simp
   | cons t ts ih =>
     rw [List.cons_append, runTop_cons, runTop_cons]
-    rcases stepTop F obj s t with _ | s₁
-    · rfl
-    · exact ih s₁
+    cases stepTop F obj s t <;> simp [ih]
 
 /-- An implicational step that deletes nothing changes only the database and the next number. -/
+@[pb_simps, scoped grind =]
 theorem stepTop_step_of_ne_del (F : List PBConstr) (obj : Option Objective) (s : State)
     {st : Step} (h : ∀ ids, st ≠ .del ids) :
     stepTop F obj s (.step st) =
@@ -1123,6 +1116,7 @@ theorem stepTop_step_of_ne_del (F : List PBConstr) (obj : Option Objective) (s :
   cases runStep s.db s.next st <;> simp
 
 /-- The untyped deletion `del id ids` (§5.7.2). -/
+@[pb_simps]
 theorem stepTop_step_del (F : List PBConstr) (obj : Option Objective) (s : State) (ids : List ℕ) :
     stepTop F obj s (.step (.del ids)) =
       match runStep s.db s.next (.del ids) with
@@ -1132,20 +1126,19 @@ theorem stepTop_step_del (F : List PBConstr) (obj : Option Objective) (s : State
           db := db', next := n',
           core := s.core.filter (fun e => !ids.contains e.1),
           chk := s.chk && !s.core.any (fun e => ids.contains e.1) }
-      | none => none := by
-  simp only [stepTop, Step.delIds]
-  rfl
+      | none => none := rfl
 
 /-- The deletion `deld ids` of derived constraints (§5.7.1). -/
+@[pb_simps]
 theorem stepTop_deld (F : List PBConstr) (obj : Option Objective) (s : State) (ids : List ℕ) :
     stepTop F obj s (.deld ids) =
       if decide ids.Nodup && ids.all (fun i => (lookup s.db i).isSome) &&
           !s.core.any (fun e => ids.contains e.1) then
         some { s with db := s.db.filter fun e => !ids.contains e.1 }
-      else none := by
-  simp only [stepTop]
+      else none := rfl
 
 /-- The unchecked deletion `delc ids` of core constraints (§5.7.1). -/
+@[pb_simps]
 theorem stepTop_delc (F : List PBConstr) (obj : Option Objective) (s : State) (ids : List ℕ) :
     stepTop F obj s (.delc ids) =
       if decide ids.Nodup && ids.all (fun i => s.core.any (·.1 == i)) &&
@@ -1153,17 +1146,16 @@ theorem stepTop_delc (F : List PBConstr) (obj : Option Objective) (s : State) (i
         some { s with
           db := s.db.filter (fun e => !ids.contains e.1),
           core := s.core.filter (fun e => !ids.contains e.1), chk := false }
-      else none := by
-  simp only [stepTop]
+      else none := rfl
 
 /-- The move `core id ids` of constraints to the core set (§5.1). -/
+@[pb_simps]
 theorem stepTop_core (F : List PBConstr) (obj : Option Objective) (s : State) (ids : List ℕ) :
     stepTop F obj s (.core ids) =
       if !ids.isEmpty && ids.all fun i => (lookup s.db i).isSome then
         some { s with
           core := s.db.filter (fun e => ids.contains e.1 && !s.core.contains e) ++ s.core }
-      else none := by
-  simp only [stepTop]
+      else none := rfl
 
 end VeriPB
 
