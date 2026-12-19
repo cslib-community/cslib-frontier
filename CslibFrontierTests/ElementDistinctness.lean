@@ -18,6 +18,8 @@ import Mathlib.Tactic.NormNum
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.NoPortsVolume
+import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.UniversalVerifier
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.NetworkBatchedLookup
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 
 /-!
@@ -190,4 +192,40 @@ example (K : Type) [Field K] (hno : ¬Cslib.PartyTensor.HasPorts K) (A : ℝ) :
         (single (elementDistinctness m (2 * Nat.clog 2 m))) :=
   eventually_gt_mul_of_log_power (ε := 1 / 4) (by norm_num) (by norm_num)
     (eventually_complexity_of_not_hasPorts K hno (by norm_num)) A
+
+/-- The polynomial-size universal signed verifier evaluates `universalCount` over both `ℤ` and
+`ZMod 2`, returning `0` on the empty input word (which is not a framed machine description). -/
+example :
+    ∃ (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + ℓ ^ 100) 2) (A : ℕ),
+      (∀ᶠ ℓ : ℕ in Filter.atTop, ℓ + ℓ ^ 100 + (ver ℓ).size + 1 ≤ ℓ ^ A) ∧
+      signedPathCount ℤ (ver 0) Fin.elim0 = 0 ∧
+      signedPathCount (ZMod 2) (ver 0) Fin.elim0 = 0 := by
+  obtain ⟨ver, A, hpoly, hval⟩ := exists_universalSignedVerifier
+  refine ⟨ver, A, hpoly, ?_, ?_⟩
+  · rw [hval ℤ 0 Fin.elim0]; decide
+  · rw [hval (ZMod 2) 0 Fin.elim0]
+    have h0 : Turing.MultiTapeTM.Universal.Signed.universalCount
+        (List.ofFn (Fin.elim0 : Fin 0 → Bool)) = 0 := by decide
+    rw [h0]
+    rfl
+
+/-- Non-vacuous wiring of `elementDistinctness_circuit_lower_bound_of_taggedHard` over `ZMod 2`. -/
+example (hhard : TaggedPermutationHard (ZMod 2)) :
+    ∃ ε c : ℝ, 0 < ε ∧ 0 < c ∧
+      ∀ A : ℝ, ∀ᶠ m : ℕ in Filter.atTop, A * (m * (2 * Nat.clog 2 m) : ℕ) <
+        complexity (fullInterpretation (k := 2))
+          (single (elementDistinctness m (2 * Nat.clog 2 m))) := by
+  obtain ⟨ε, c, hε, hc, _, _, hlin⟩ :=
+    elementDistinctness_circuit_lower_bound_of_taggedHard (ZMod 2) hhard
+  exact ⟨ε, c, hε, hc, hlin⟩
+
+/-- Non-vacuous wiring of `nine_quarters_le_omega_of_sorting_and_arityReduction` over `ZMod 2`. -/
+example (hsort : OpenBitNetwork.HasSortingGraph (ZMod 2) (3 / 2 : ℝ))
+    (hred : Cslib.Circuits.Arithmetic.MatrixMultiplication.omega (ZMod 2) < 9 / 4 →
+      OpenBitNetwork.HasArityReduction (ZMod 2))
+    (hhard : TaggedPermutationHard (ZMod 2)) :
+    9 / 4 ≤ Cslib.Circuits.Arithmetic.MatrixMultiplication.omega (ZMod 2) :=
+  OpenBitNetwork.nine_quarters_le_omega_of_sorting_and_arityReduction (ZMod 2)
+    (by norm_num) (by norm_num) hsort hred hhard
+
 end Section_ElementDistinctnessVolumeToSize
