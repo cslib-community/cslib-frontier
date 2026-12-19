@@ -23,15 +23,18 @@ if `PromiseBPTIME encBits f₁ ⊆ PromiseBPTIME encBits f₂`, then
 binary-computable padding function `G : ℕ → ℕ` with `n < G n`, whenever `f₁` is monotone and
 `n ≤ f₁ n`, `n ≤ f₂ n`. Specializing to `G n = (n + 1) ^ k` yields degree-preserving polynomial
 padding with zero degree loss: a collapse from `(n + 1) ^ b` to `(n + 1) ^ a` propagates to a
-collapse from `(n + 1) ^ (b * k)` to `(n + 1) ^ (a * k)` [He, Corollary 5][He2025],
-[Fortnow and Santhanam, §3.3, Lemma 5][FortnowSanthanam2006].
+collapse from `(n + 1) ^ (b * k)` to `(n + 1) ^ (a * k)`, supplying the integer-degree padding
+step used for the `PromiseBPTIME` hierarchy [He, ECCC TR25-004, January 2025 Corollary 5 /
+Revision 1 Corollary 6][He2025], [Fortnow and Santhanam, §3.3, Lemma 5][FortnowSanthanam2006].
 
 The prefix padding, guarded unpadding transducer, and padding writer are shared with deterministic
 and language probabilistic translation in
 `CslibFrontier.Computability.Complexity.Classes.Padding.Translation`; this module supplies the
 promise-problem probabilistic preimage composition (`preimage_mem_PromiseBPTIME`), general
 translation (`PromiseBPTIME_comp_subset_of_subset`), and integer-degree padding
-(`PromiseBPTIME_pow_mul_subset_of_subset`).
+(`PromiseBPTIME_pow_mul_subset_of_subset`). Both `PromiseBPTIME` and `preimage_mem_PromiseBPTIME`
+use the native total-halting model (`MultiTapePTM.SolvesPromiseWithBoundedErrorInTime`, halting on
+all inputs including those outside the promise).
 
 ## Main results
 
@@ -127,23 +130,20 @@ theorem PromiseBPTIME_comp_subset_of_subset {G f₁ f₂ : ℕ → ℕ} (hf₁ :
     (h : PromiseBPTIME encBits f₁ ⊆ PromiseBPTIME encBits f₂) :
     PromiseBPTIME encBits (f₁ ∘ G) ⊆ PromiseBPTIME encBits (f₂ ∘ G) := by
   intro Q hQ
-  have hQ'_mem : Q.preimage (Translation.guardedUnpad G) ∈ PromiseBPTIME encBits f₁ :=
-    preimage_mem_PromiseBPTIME hQ (Translation.computableInO_guardedUnpad hG)
-      (Translation.length_add_comp_guardedUnpad_le hf₁ hf₁n)
-  have hpre : Q = (Q.preimage (Translation.guardedUnpad G)).preimage
-      (fun x => Translation.pad (G x.length) x) := by
+  have hpre : (Q.preimage (Translation.guardedUnpad G)).preimage
+      (fun x => Translation.pad (G x.length) x) = Q := by
     ext x <;>
       simp only [PromiseProblem.preimage, Set.mem_preimage, Translation.guardedUnpad_pad hlt]
-  rw [hpre]
-  exact preimage_mem_PromiseBPTIME (C := 2) (h hQ'_mem) (Translation.computableInO_pad hG hlt)
-    fun x => by
-    have h1 := hf₂n (G x.length)
-    simp only [Function.comp_apply, encBits_apply, Translation.length_pad (hlt x.length)]
-    omega
+  rw [← hpre]
+  exact preimage_mem_PromiseBPTIME
+    (h (preimage_mem_PromiseBPTIME hQ (Translation.computableInO_guardedUnpad hG)
+      (Translation.length_add_comp_guardedUnpad_le hf₁ hf₁n)))
+    (Translation.computableInO_pad hG hlt) (Translation.pad_add_comp_le hf₂n hlt)
 
 /-- **Degree-preserving polynomial padding for `PromiseBPTIME`**: a collapse between positive
 polynomial time degrees propagates after multiplying both exponents by the same positive integer
-`k`, by padding inputs of length `n` to length `(n + 1) ^ k` [He, Corollary 5][He2025]. -/
+`k`, by padding inputs of length `n` to length `(n + 1) ^ k` [He, ECCC TR25-004, January 2025
+Corollary 5 / Revision 1 Corollary 6][He2025]. -/
 theorem PromiseBPTIME_pow_mul_subset_of_subset {a b k : ℕ} (ha : 1 ≤ a) (hab : a ≤ b)
     (hk : 1 ≤ k)
     (h : PromiseBPTIME encBits (fun n => (n + 1) ^ b) ⊆
@@ -165,14 +165,14 @@ theorem PromiseBPTIME_pow_mul_subset_of_subset {a b k : ℕ} (ha : 1 ≤ a) (hab
   · rw [Function.comp_apply, Nat.mul_comm a k, pow_mul]
     exact Nat.add_one_pow_le_two_pow_mul_add a _
 
-private example (h : PromiseBPTIME encBits (fun n => (n + 1) ^ 2) ⊆
-      PromiseBPTIME encBits fun n => (n + 1) ^ 1) :
+private example :
     PromiseBPTIME encBits ((fun n => (n + 1) ^ 2) ∘ fun n => 2 * n + 1) ⊆
-      PromiseBPTIME encBits ((fun n => (n + 1) ^ 1) ∘ fun n => 2 * n + 1) ∧
+      PromiseBPTIME encBits ((fun n => (n + 1) ^ 2) ∘ fun n => 2 * n + 1) ∧
     PromiseBPTIME encBits (fun n => (n + 1) ^ (2 * 3)) ⊆
-      PromiseBPTIME encBits fun n => (n + 1) ^ (1 * 3) :=
+      PromiseBPTIME encBits fun n => (n + 1) ^ (2 * 3) :=
   ⟨PromiseBPTIME_comp_subset_of_subset (fun _ _ hmn => Nat.pow_le_pow_left (by omega) 2)
-      (fun n => by nlinarith) (fun n => by simp) (by fun_prop) (fun n => by omega) h,
-    PromiseBPTIME_pow_mul_subset_of_subset le_rfl (by omega) (by omega) h⟩
+      (fun n => by nlinarith) (fun n => by nlinarith) (by fun_prop) (fun n => by omega)
+      Set.Subset.rfl,
+    PromiseBPTIME_pow_mul_subset_of_subset (by omega) le_rfl (by omega) Set.Subset.rfl⟩
 
 end Cslib.Complexity

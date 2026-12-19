@@ -60,17 +60,10 @@ theorem BPTIME_comp_subset_of_subset {G f₁ f₂ : ℕ → ℕ} (hf₁ : Monoto
     (h : BPTIME encBits f₁ ⊆ BPTIME encBits f₂) :
     BPTIME encBits (f₁ ∘ G) ⊆ BPTIME encBits (f₂ ∘ G) := by
   intro A hA
-  have hB_mem : Translation.guardedUnpad G ⁻¹' A ∈ BPTIME encBits f₁ :=
-    preimage_mem_BPTIME hA (Translation.computableInO_guardedUnpad hG)
-      (Translation.length_add_comp_guardedUnpad_le hf₁ hf₁n)
-  have hpre : A = (fun x => Translation.pad (G x.length) x) ⁻¹'
-      (Translation.guardedUnpad G ⁻¹' A) := by
-    ext x
-    simp only [Set.mem_preimage, Translation.guardedUnpad_pad hlt]
-  rw [hpre]
-  exact preimage_mem_BPTIME (C := 2) (h hB_mem) (Translation.computableInO_pad hG hlt) fun x => by
-    have h1 := hf₂n (G x.length)
-    simp only [Function.comp_apply, encBits_apply, Translation.length_pad (hlt x.length)]
-    omega
+  rw [← Translation.preimage_pad_guardedUnpad hlt A]
+  exact preimage_mem_BPTIME
+    (h (preimage_mem_BPTIME hA (Translation.computableInO_guardedUnpad hG)
+      (Translation.length_add_comp_guardedUnpad_le hf₁ hf₁n)))
+    (Translation.computableInO_pad hG hlt) (Translation.pad_add_comp_le hf₂n hlt)
 
 end Cslib.Complexity

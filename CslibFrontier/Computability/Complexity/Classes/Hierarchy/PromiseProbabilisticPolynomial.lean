@@ -16,14 +16,36 @@ import Mathlib.Tactic.Linarith
 /-!
 # The `PromiseBPTIME` hierarchy at every integer polynomial degree
 
-For integers `1 ≤ a < b`, bounded-error probabilistic promise time `PromiseBPTIME (n ^ a)` is
-strictly contained in `PromiseBPTIME (n ^ b)` on bit strings
+For natural-number degrees `1 ≤ a < b`, bounded-error probabilistic promise time
+`PromiseBPTIME (n ^ a)` is strictly contained in `PromiseBPTIME (n ^ b)` on bit strings
 (`Cslib.Complexity.PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow`), and therefore every fixed
-polynomial degree is strictly contained in `PromiseBPP`
-(`Cslib.Complexity.PromiseBPTIME_pow_ssubset_PromiseBPP`). The result uses the native fair-coin
-multitape probabilistic Turing machine semantics of `PromiseBPTIME`: every computation path halts
-within `c₁ * n ^ a + c₂` steps, and promised instances are answered with error probability at most
-`1 / 3`.
+positive integer polynomial degree is strictly contained in `PromiseBPP`
+(`Cslib.Complexity.PromiseBPTIME_pow_ssubset_PromiseBPP`).
+
+## Scope and model boundary
+
+* **Integer-degree scope:** The separations proved here hold for natural-number polynomial degrees
+  `1 ≤ a < b` (not arbitrary real exponents or general time-constructible gaps
+  `f (n + 1) = o(g n)`).
+* **Pinned source versions:** In S. He's ECCC TR25-004 [He2025], the polynomial-degree hierarchy
+  and strict containment in `PromiseBPP` appear as **Corollaries 5 and 4** (p. 5) of the
+  January 2025 initial posting (`https://eccc.weizmann.ac.il/report/2025/004/download/`) and as
+  **Corollaries 6 and 5** (p. 5) of **Revision 1**
+  (`https://eccc.weizmann.ac.il/report/2025/004/revision/1/download/`).
+* **Native total-halting model vs. source model:** Lean's `PromiseBPTIME`
+  (`Turing.MultiTapePTM.SolvesPromiseWithBoundedErrorInTime`) requires every probabilistic branch
+  of the fair-coin multitape machine to halt within `c₁ * T n + c₂` steps on **all** inputs
+  (including instances outside the promise), while requiring error probability at most `1 / 3`
+  only on promised yes- and no-instances. By contrast, ECCC TR25-004 Revision 1, Definition 1
+  (p. 3) leaves machine behavior (including halting and runtime) outside the promise unrestricted.
+  Consequently, our upper bound (`∈ PromiseBPTIME`) is at least as strong as the source model,
+  while the lower bound (`∉ PromiseBPTIME`) excludes total-halting solvers in this native model
+  and does not by itself rule out a Revision 1 solver that fails to halt or exceeds the time bound
+  outside the promise without an additional degree-preserving clock-truncation translation.
+* **Language hierarchy not claimed:** The advice-free hierarchy for **languages**,
+  `BPTIME (n ^ a) ⊊ BPTIME (n ^ b)`, remains open and is not claimed here.
+
+## Proof outline
 
 The proof amplifies a hypothetical collapse
 `PromiseBPTIME ((n + 1) ^ b) ⊆ PromiseBPTIME ((n + 1) ^ a)` via degree-preserving polynomial
@@ -33,12 +55,9 @@ degree loss to `PromiseBPTIME ((n + 1) ^ (b * k)) ⊆ PromiseBPTIME ((n + 1) ^ (
 collapses to `a * k`, and by induction every degree `a * j` with `j ≥ a` collapses to `D = a * a`.
 At `j = 6 * a + 14`, we have `6 * D + 14 ≤ a * (6 * a + 14)`, contradicting the coarse delayed
 diagonalization hierarchy
-(`Cslib.Complexity.PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow_of_le`).
-
-This formalizes [He, Corollary 5][He2025], combining delayed diagonalization [Žák][Zak1983] with
-standard translational padding [Fortnow and Santhanam, §3.3, Lemma 5][FortnowSanthanam2006]. The
-advice-free hierarchy for **languages**, `BPTIME (n ^ a) ⊊ BPTIME (n ^ b)`, remains open and is
-not claimed here.
+(`Cslib.Complexity.PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow_of_le`), combining
+delayed diagonalization [Žák][Zak1983] with translational padding
+[Fortnow and Santhanam, §3.3, Lemma 5][FortnowSanthanam2006].
 
 ## Main results
 
@@ -89,16 +108,20 @@ theorem PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow {a b : ℕ} (ha : 
   exact (PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow_of_le (d := a * a)
     (e := a * (6 * a + 14)) (by nlinarith)).2 (htail (6 * a + 14) (by omega))
 
-/-- **Strict bounded-error probabilistic promise time hierarchy at every integer degree**
-[He, Corollary 5][He2025]. For integers `1 ≤ a < b`, some bit-string promise problem is solvable
-with bounded error in time `O(n ^ b)` but not `O(n ^ a)`. -/
+/-- **Strict bounded-error probabilistic promise time hierarchy at every integer degree**: for
+natural numbers `1 ≤ a < b`, some bit-string promise problem is solvable in native total-halting
+`PromiseBPTIME (n ^ b)` but not `PromiseBPTIME (n ^ a)`. Integer-degree specialization of ECCC
+TR25-004 [He2025], January 2025 Corollary 5 (p. 5) / Revision 1 Corollary 6 (p. 5), in the native
+total-halting model (`SolvesPromiseWithBoundedErrorInTime`). -/
 theorem PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow {a b : ℕ} (ha : 1 ≤ a) (hab : a < b) :
     PromiseBPTIME encBits (fun n => n ^ a) ⊂ PromiseBPTIME encBits fun n => n ^ b := by
   simpa only [PromiseBPTIME_succ_pow_eq] using
     PromiseBPTIME_succ_pow_ssubset_PromiseBPTIME_succ_pow ha hab
 
-/-- **Every fixed polynomial degree is strictly contained in `PromiseBPP`**: for every `a ≥ 1`,
-`PromiseBPTIME (n ^ a) ⊊ PromiseBPP` on bit strings. -/
+/-- **Every fixed positive integer polynomial degree is strictly contained in `PromiseBPP`**: for
+every `a ≥ 1`, `PromiseBPTIME (n ^ a) ⊊ PromiseBPP` on bit strings. Integer-degree specialization
+of ECCC TR25-004 [He2025], January 2025 Corollary 4 (p. 5) / Revision 1 Corollary 5 (p. 5), in
+the native total-halting model (`SolvesPromiseWithBoundedErrorInTime`). -/
 theorem PromiseBPTIME_pow_ssubset_PromiseBPP {a : ℕ} (ha : 1 ≤ a) :
     PromiseBPTIME encBits (fun n => n ^ a) ⊂ PromiseBPP encBits :=
   (PromiseBPTIME_pow_ssubset_PromiseBPTIME_pow ha (Nat.lt_succ_self a)).trans_subset
