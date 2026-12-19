@@ -7,23 +7,29 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.Matroid.Graphic
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Finite
 public import Mathlib.Order.Partition.Finpartition
 
-import CslibFrontier.Algorithms.Lean.Matroid.Union
-import CslibFrontier.Foundations.Combinatorics.Matroid.Graphic
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Combinatorics.SimpleGraph.Connectivity.Finite
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Nash-Williams Spanning-Tree Packing and Exact Graph Arboricity Theorems
+# Finite-Graph Partitions, Induced Edges, and Computable Graph Arboricity
 
-Finite simple-graph min–max duality theorems derived from Edmonds–Fulkerson matroid base packing
-and matroid partitioning on `SimpleGraph.cycleMatroid` ([NashWilliams1961]; [Tutte1961];
-[Edmonds1965Lehman]; [NashWilliams1964]).
+Pure-`Foundations` finite simple-graph definitions and combinatorial identities supporting the
+Nash-Williams–Tutte spanning-tree packing and Nash-Williams exact graph arboricity theorems
+([NashWilliams1961]; [Tutte1961]; [Edmonds1965Lehman]; [NashWilliams1964]):
+
+* Cross-partition edges (`partitionCrossEdges`), induced edge finsets (`inducedEdgeFinset`), and
+  computable Nash-Williams ceiling arboricity (`graphArboricity`).
+* Rank and component-count bridges between `Finpartition`, `SimpleGraph.ConnectedComponent`, and
+  `SimpleGraph.cycleMatroid`.
+* Double-counting `2k`-edge-cut lower bounds, `K_n` partition-cross-edge thresholds, and exact
+  closed-form arboricity evaluations for `K_n`, `K_{m,n}`, and planar-density graphs.
 
 ## Main definitions
 
@@ -33,18 +39,14 @@ and matroid partitioning on `SimpleGraph.cycleMatroid` ([NashWilliams1961]; [Tut
 
 ## Main results
 
-* `Cslib.Combinatorics.MatroidDuality.nash_williams_spanning_tree_packing_iff`,
-  `Cslib.Combinatorics.MatroidDuality.tutte_nash_williams_of_two_mul_edgeCut_le`,
-  `Cslib.Combinatorics.MatroidDuality.spanning_tree_packing_completeGraph_iff`:
-  simple-graph Nash-Williams–Tutte tree-packing `iff`, `2k`-edge-connected corollary, and `K_n`
-  threshold `k ≤ n / 2`.
-* `Cslib.Combinatorics.MatroidDuality.nash_williams_arboricity_iff`,
-  `Cslib.Combinatorics.MatroidDuality.graphArboricity_le_iff`,
+* `Cslib.Combinatorics.MatroidDuality.partitionCrossEdges_ge_of_two_mul_edgeCut_le`,
+  `Cslib.Combinatorics.MatroidDuality.partitionCrossEdges_completeGraph_iff`: crossing-edge bounds
+  for `2k`-edge-connected graphs and `K_n`.
+* `Cslib.Combinatorics.MatroidDuality.graphArboricity_le_iff_inducedEdgeFinset`,
   `Cslib.Combinatorics.MatroidDuality.graphArboricity_completeGraph`,
   `Cslib.Combinatorics.MatroidDuality.graphArboricity_completeBipartiteGraph`,
-  `Cslib.Combinatorics.MatroidDuality.graphArboricity_le_three_of_planar_density`:
-  Nash-Williams exact arboricity `iff` and closed-form evaluations for `K_n`, `K_{m,n}`, and
-  planar-density graphs.
+  `Cslib.Combinatorics.MatroidDuality.graphArboricity_le_three_of_planar_density`: exact arboricity
+  ceiling characterization and closed forms for `K_n`, `K_{m,n}`, and planar-density graphs.
 
 ## References
 
@@ -67,7 +69,6 @@ public section
 namespace Cslib.Combinatorics.MatroidDuality
 
 open scoped BigOperators
-open Cslib.Algorithms.Lean.Matroid (exists_disjoint_isBase_iff exists_partition_indep_const_iff)
 
 universe u
 
@@ -89,7 +90,10 @@ private theorem card_connectedComponent_le_card (H : SimpleGraph V) [DecidableRe
     Fintype.card H.ConnectedComponent ≤ Fintype.card V :=
   Fintype.card_le_of_surjective H.connectedComponentMk Quot.exists_rep
 
-private theorem card_parts_ofSetoid_reachable (H : SimpleGraph V) [DecidableRel H.Adj] :
+/-- The number of parts in the connected-component `Finpartition` of `H` equals
+`Fintype.card H.ConnectedComponent`. -/
+theorem card_parts_ofSetoid_reachable (H : SimpleGraph V) [DecidableRel H.Adj]
+    [DecidableRel H.reachableSetoid.r] :
     (Finpartition.ofSetoid H.reachableSetoid).parts.card = Fintype.card H.ConnectedComponent := by
   let P := Finpartition.ofSetoid H.reachableSetoid
   have hpart_eq (u w : V) : P.part u = P.part w ↔ H.Reachable u w :=
@@ -108,7 +112,9 @@ private theorem card_parts_ofSetoid_reachable (H : SimpleGraph V) [DecidableRel 
       let ⟨v, hvC⟩ := P.nonempty_of_mem_parts hC
       ⟨H.connectedComponentMk v, Finset.mem_univ _, P.part_eq_of_mem hC hvC⟩)).symm
 
-private theorem cycleMatroid_eRk_finset (G : SimpleGraph V) {F : Finset (Sym2 V)}
+/-- Cycle-matroid rank of an edge finset `F ⊆ G.edgeSet` in terms of the connected components of
+`SimpleGraph.fromEdgeSet F`. -/
+theorem cycleMatroid_eRk_finset (G : SimpleGraph V) {F : Finset (Sym2 V)}
     (hF : (F : Set (Sym2 V)) ⊆ G.edgeSet) :
     G.cycleMatroid.eRk (F : Set (Sym2 V)) =
       ((Fintype.card V -
@@ -117,7 +123,9 @@ private theorem cycleMatroid_eRk_finset (G : SimpleGraph V) {F : Finset (Sym2 V)
   rw [G.cycleMatroid_eRk, inf_of_le_left (SimpleGraph.fromEdgeSet_le_of_subset hF),
     Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
 
-private theorem exists_part_ofSetoid_of_adj (H : SimpleGraph V) [DecidableRel H.Adj] {u w : V}
+/-- Adjacent vertices `u, w` in `H` lie in a common connected-component part of
+`Finpartition.ofSetoid H.reachableSetoid`. -/
+theorem exists_part_ofSetoid_of_adj (H : SimpleGraph V) [DecidableRel H.reachableSetoid.r] {u w : V}
     (hadj : H.Adj u w) :
     ∃ C ∈ (Finpartition.ofSetoid H.reachableSetoid).parts,
       u ∈ C ∧ w ∈ C ∧ ∀ v ∈ s(u, w), v ∈ C := by
@@ -128,7 +136,9 @@ private theorem exists_part_ofSetoid_of_adj (H : SimpleGraph V) [DecidableRel H.
   refine ⟨P.part u, P.part_mem.mpr (Finset.mem_univ u), hu, hw, fun v hv => ?_⟩
   rcases Sym2.mem_iff.mp hv with rfl | rfl <;> assumption
 
-private theorem sum_card_parts_sub_one (P : Finpartition (Finset.univ : Finset V)) :
+/-- Summing `C.card - 1` across the parts of a partition of `Finset.univ` equals
+`Fintype.card V - P.parts.card`. -/
+theorem sum_card_parts_sub_one (P : Finpartition (Finset.univ : Finset V)) :
     ∑ C ∈ P.parts, (C.card - 1) = Fintype.card V - P.parts.card := by
   have hV : ∑ C ∈ P.parts, C.card = Fintype.card V := by
     simpa only [Finset.card_univ] using P.sum_card_parts
@@ -137,7 +147,7 @@ private theorem sum_card_parts_sub_one (P : Finpartition (Finset.univ : Finset V
 
 end GraphHelpers
 
-/-! ### Spanning-tree packing and `2k`-edge-connectivity -/
+/-! ### Cross-partition edges, cycle-matroid bases, and `2k`-edge-cut / `K_n` bounds -/
 
 /-- Edges of `G.edgeFinset` crossing between distinct blocks of a vertex partition
 `P : Finpartition (Finset.univ : Finset V)` (not contained in any single block `C ∈ P.parts`). -/
@@ -146,14 +156,17 @@ end GraphHelpers
     (P : Finpartition (Finset.univ : Finset V)) : Finset (Sym2 V) :=
   G.edgeFinset.filter fun e => ¬ ∃ C ∈ P.parts, ∀ v ∈ e, v ∈ C
 
-private theorem mem_partitionCrossEdges {V : Type u} [Fintype V] [DecidableEq V]
+/-- Membership characterization for `partitionCrossEdges`. -/
+theorem mem_partitionCrossEdges {V : Type u} [Fintype V] [DecidableEq V]
     {G : SimpleGraph V} [DecidableRel G.Adj]
     {P : Finpartition (Finset.univ : Finset V)} {e : Sym2 V} :
     e ∈ partitionCrossEdges G P ↔ e ∈ G.edgeFinset ∧ ¬ ∃ C ∈ P.parts, ∀ v ∈ e, v ∈ C :=
   Finset.mem_filter
 
-private theorem notMem_edgeSet_of_mem_partitionCrossEdges_ofSetoid {V : Type u} [Fintype V]
-    [DecidableEq V] (G H : SimpleGraph V) [DecidableRel G.Adj] [DecidableRel H.Adj] {e : Sym2 V}
+/-- Edges crossing the connected-component partition of `H` cannot belong to `H.edgeSet`. -/
+theorem notMem_edgeSet_of_mem_partitionCrossEdges_ofSetoid {V : Type u} [Fintype V]
+    [DecidableEq V] (G H : SimpleGraph V) [DecidableRel G.Adj]
+    [DecidableRel H.reachableSetoid.r] {e : Sym2 V}
     (he : e ∈ partitionCrossEdges G (Finpartition.ofSetoid H.reachableSetoid)) :
     e ∉ H.edgeSet := by
   induction e using Sym2.ind with
@@ -162,7 +175,9 @@ private theorem notMem_edgeSet_of_mem_partitionCrossEdges_ofSetoid {V : Type u} 
     obtain ⟨C, hCP, _, _, hall⟩ := exists_part_ofSetoid_of_adj H heH
     exact (mem_partitionCrossEdges.mp he).2 ⟨C, hCP, hall⟩
 
-private theorem exists_disjoint_spanningTree_iff_isBase {V : Type u} [Finite V]
+/-- For a connected finite graph `G`, `k` pairwise edge-disjoint spanning trees correspond
+bijectively to `k` pairwise disjoint bases of `G.cycleMatroid`. -/
+theorem exists_disjoint_spanningTree_iff_isBase {V : Type u} [Finite V]
     {G : SimpleGraph V} (hGconn : G.Connected) (k : ℕ) :
     (∃ T : Fin k → SimpleGraph V,
         (∀ i : Fin k, T i ≤ G ∧ (T i).IsTree) ∧
@@ -184,7 +199,8 @@ private theorem exists_disjoint_spanningTree_iff_isBase {V : Type u} [Finite V]
       Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB j).1]
     exact hDisjB hij
 
-private theorem card_parts_le_card_connectedComponent_intra {V : Type u} [Fintype V] [DecidableEq V]
+/-- Keeping only edges inside parts of `P` produces at least `P.parts.card` connected components. -/
+theorem card_parts_le_card_connectedComponent_intra {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (P : Finpartition (Finset.univ : Finset V)) :
     P.parts.card ≤
       Fintype.card (SimpleGraph.fromEdgeSet
@@ -211,7 +227,8 @@ private theorem card_parts_le_card_connectedComponent_intra {V : Type u} [Fintyp
       (P.nonempty_of_mem_parts C₂.property).choose_spec)
   simpa only [Fintype.card_coe] using Fintype.card_le_of_injective toComp hto_inj
 
-private theorem mul_sub_one_split {V : Type u} [Fintype V] [DecidableEq V] [Nonempty V]
+/-- Arithmetic splitting of `k * (|V| - 1)` around the number of connected components of `H`. -/
+theorem mul_sub_one_split {V : Type u} [Fintype V] [DecidableEq V] [Nonempty V]
     (H : SimpleGraph V) [DecidableRel H.Adj] (k : ℕ) :
     k * (Fintype.card V - 1) =
       k * (Fintype.card V - Fintype.card H.ConnectedComponent) +
@@ -222,7 +239,9 @@ private theorem mul_sub_one_split {V : Type u} [Fintype V] [DecidableEq V] [None
   congr 1
   omega
 
-private theorem connected_of_partitionCrossEdges_ge {V : Type u} [Fintype V] [DecidableEq V]
+/-- If every vertex partition of a nonempty finite graph `G` has at least
+`(k' + 1) * (P.parts.card - 1)` crossing edges, then `G` is connected. -/
+theorem connected_of_partitionCrossEdges_ge {V : Type u} [Fintype V] [DecidableEq V]
     [Nonempty V] {G : SimpleGraph V} [DecidableRel G.Adj] {k' : ℕ}
     (hpart : ∀ P : Finpartition (Finset.univ : Finset V),
       (k' + 1) * (P.parts.card - 1) ≤ (partitionCrossEdges G P).card) : G.Connected := by
@@ -240,89 +259,14 @@ private theorem connected_of_partitionCrossEdges_ge {V : Type u} [Fintype V] [De
     Nat.mul_pos (Nat.succ_pos k') (by omega)
   omega
 
-/-- **Simple-graph case of the Nash-Williams–Tutte Edge-Disjoint Spanning-Tree Packing Theorem**
-([NashWilliams1961]; [Tutte1961]; [Edmonds1965Lehman]); the source theorem allows multigraphs,
-whose statement is open (#12271): a finite nonempty simple graph `G` contains `k` pairwise
-edge-disjoint spanning trees if and only if every vertex partition
-`P : Finpartition (Finset.univ : Finset V)` has at least `k * (P.parts.card - 1)` crossing edges
-in `G`. -/
-theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [DecidableEq V]
-    [Nonempty V] (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ) :
-    (∃ T : Fin k → SimpleGraph V,
-        (∀ i : Fin k, T i ≤ G ∧ (T i).IsTree) ∧
-        Pairwise fun i j => Disjoint (T i).edgeSet (T j).edgeSet) ↔
-      ∀ P : Finpartition (Finset.univ : Finset V),
-        k * (P.parts.card - 1) ≤ (partitionCrossEdges G P).card := by
-  cases k with
-  | zero =>
-    simp only [Nat.zero_mul, Nat.zero_le, implies_true, iff_true]
-    exact ⟨Fin.elim0, fun i => Fin.elim0 i, fun i => Fin.elim0 i⟩
-  | succ k' =>
-    by_cases hGconn : G.Connected
-    · have heRank : G.cycleMatroid.eRank = ((Fintype.card V - 1 : ℕ) : ℕ∞) := by
-        rw [Matroid.eRank_def, G.cycleMatroid_ground, G.cycleMatroid_eRk,
-          SimpleGraph.fromEdgeSet_edgeSet, inf_idem, Nat.card_eq_fintype_card,
-          SimpleGraph.card_connectedComponent_eq_one_iff.mpr hGconn]
-      rw [exists_disjoint_spanningTree_iff_isBase hGconn,
-        exists_disjoint_isBase_iff G.cycleMatroid (Set.toFinite _), G.cycleMatroid_ground, heRank]
-      constructor
-      · intro hmat P
-        let T := G.edgeFinset.filter fun e => ∃ C ∈ P.parts, ∀ v ∈ e, v ∈ C
-        let H := SimpleGraph.fromEdgeSet (T : Set (Sym2 V))
-        have hT_sub : (T : Set (Sym2 V)) ⊆ G.edgeSet := fun _ he =>
-          SimpleGraph.mem_edgeFinset.mp (Finset.mem_filter.mp he).1
-        have hsdiff_eq : G.edgeSet \ (T : Set (Sym2 V)) =
-            (partitionCrossEdges G P : Set (Sym2 V)) := by
-          ext e
-          simp only [Set.mem_sdiff, Finset.mem_coe, T, mem_partitionCrossEdges, Finset.mem_filter,
-            SimpleGraph.mem_edgeFinset]
-          exact ⟨fun ⟨hG, h⟩ => ⟨hG, fun hC => h ⟨hG, hC⟩⟩, fun ⟨hG, hC⟩ => ⟨hG, fun h => hC h.2⟩⟩
-        have hm := hmat (T : Set (Sym2 V)) hT_sub
-        rw [hsdiff_eq, Set.encard_coe_eq_coe_finsetCard, cycleMatroid_eRk_finset G hT_sub] at hm
-        have hm_nat : (k' + 1) * (Fintype.card V - 1) ≤ (partitionCrossEdges G P).card +
-            (k' + 1) * (Fintype.card V - Fintype.card H.ConnectedComponent) := by
-          exact_mod_cast hm
-        have hmul : (k' + 1) * (P.parts.card - 1) ≤
-            (k' + 1) * (Fintype.card H.ConnectedComponent - 1) :=
-          Nat.mul_le_mul_left (k' + 1)
-            (Nat.sub_le_sub_right (card_parts_le_card_connectedComponent_intra G P) 1)
-        have hlin := mul_sub_one_split H (k' + 1)
-        omega
-      · intro hpart T hTG
-        let Tf : Finset (Sym2 V) := (Set.toFinite T).toFinset
-        have hTf : (Tf : Set (Sym2 V)) = T := (Set.toFinite T).coe_toFinset
-        let H := SimpleGraph.fromEdgeSet (Tf : Set (Sym2 V))
-        have hcross_le : (partitionCrossEdges G (Finpartition.ofSetoid H.reachableSetoid)).card ≤
-            (G.edgeFinset \ Tf).card :=
-          Finset.card_le_card fun _ he => Finset.mem_sdiff.mpr
-            ⟨(mem_partitionCrossEdges.mp he).1, fun heT =>
-              notMem_edgeSet_of_mem_partitionCrossEdges_ofSetoid G H he
-                (by rwa [Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset
-                  (hTf.symm ▸ hTG)])⟩
-        have hp_le := hpart (Finpartition.ofSetoid H.reachableSetoid)
-        rw [card_parts_ofSetoid_reachable H] at hp_le
-        have hlin := mul_sub_one_split H (k' + 1)
-        rw [← hTf, ← G.coe_edgeFinset, ← Finset.coe_sdiff, Set.encard_coe_eq_coe_finsetCard,
-          cycleMatroid_eRk_finset G (hTf.symm ▸ hTG)]
-        exact_mod_cast (show (k' + 1) * (Fintype.card V - 1) ≤ (G.edgeFinset \ Tf).card +
-            (k' + 1) * (Fintype.card V - Fintype.card H.ConnectedComponent) by omega)
-    · exact ⟨fun ⟨T, hT, _⟩ => absurd ((hT 0).2.connected.mono (hT 0).1) hGconn,
-        fun hpart => absurd (connected_of_partitionCrossEdges_ge hpart) hGconn⟩
-
-/-- **Simple-graph case of the Tutte–Nash-Williams `2k`-Edge-Connected Theorem**
-([NashWilliams1961]; [Tutte1961]; the multigraph statement is open in #12271): if every proper
-nonempty vertex subset `S ⊂ V` has at least `2 * k` boundary edges
-`{e ∈ G.edgeFinset | ∃ u ∈ S, ∃ w ∈ Sᶜ, e = s(u, w)}`, then `G` contains `k` pairwise
-edge-disjoint spanning trees. -/
-theorem tutte_nash_williams_of_two_mul_edgeCut_le {V : Type u} [Fintype V] [DecidableEq V]
-    [Nonempty V] (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ)
+/-- Double-counting bound: if every proper nonempty cut of `G` has at least `2 * k` edges, then
+every vertex partition `P` has at least `k * (P.parts.card - 1)` crossing edges. -/
+theorem partitionCrossEdges_ge_of_two_mul_edgeCut_le {V : Type u} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ)
     (hcut : ∀ S : Finset V, S.Nonempty → S ≠ Finset.univ →
-      2 * k ≤ (G.edgeFinset.filter fun e => ∃ u ∈ S, ∃ w ∈ Sᶜ, e = s(u, w)).card) :
-    ∃ T : Fin k → SimpleGraph V,
-      (∀ i : Fin k, T i ≤ G ∧ (T i).IsTree) ∧
-      Pairwise fun i j => Disjoint (T i).edgeSet (T j).edgeSet := by
-  rw [nash_williams_spanning_tree_packing_iff]
-  intro P
+      2 * k ≤ (G.edgeFinset.filter fun e => ∃ u ∈ S, ∃ w ∈ Sᶜ, e = s(u, w)).card)
+    (P : Finpartition (Finset.univ : Finset V)) :
+    k * (P.parts.card - 1) ≤ (partitionCrossEdges G P).card := by
   by_cases hP_le1 : P.parts.card ≤ 1
   · rw [show P.parts.card - 1 = 0 by omega, Nat.mul_zero]
     exact Nat.zero_le _
@@ -360,14 +304,15 @@ theorem tutte_nash_williams_of_two_mul_edgeCut_le {V : Type u} [Fintype V] [Deci
         (Nat.mul_le_mul_right _ (Nat.sub_le _ 1))
     omega
 
-/-! ### Induced edges, `K_n` packing threshold, and Nash-Williams exact arboricity -/
+/-! ### Induced edges, `K_n` partition threshold, and computable graph arboricity -/
 
 /-- Edges of `G.edgeFinset` with both endpoints in `S : Finset V`. -/
 @[expose] def inducedEdgeFinset {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (S : Finset V) : Finset (Sym2 V) :=
   G.edgeFinset ∩ S.sym2
 
-private theorem mem_inducedEdgeFinset {V : Type u} [Fintype V] [DecidableEq V]
+/-- Membership characterization for `inducedEdgeFinset`. -/
+theorem mem_inducedEdgeFinset {V : Type u} [Fintype V] [DecidableEq V]
     {G : SimpleGraph V} [DecidableRel G.Adj] {S : Finset V} {e : Sym2 V} :
     e ∈ inducedEdgeFinset G S ↔ e ∈ G.edgeFinset ∧ ∀ v ∈ e, v ∈ S := by
   rw [inducedEdgeFinset, Finset.mem_inter, Finset.mem_sym2_iff]
@@ -439,17 +384,12 @@ private theorem sum_card_mul_pred_le {n : ℕ} (P : Finpartition (Finset.univ : 
   rw [hsplit, hsum_sub, Nat.add_one_mul]
   omega
 
-/-- Exact spanning-tree packing threshold of `K_n` (`2 ≤ n`): `K_n` has `k` pairwise edge-disjoint
-spanning trees if and only if `k ≤ n / 2`. -/
-theorem spanning_tree_packing_completeGraph_iff {n : ℕ} (hn : 2 ≤ n) (k : ℕ) :
-    (∃ T : Fin k → SimpleGraph (Fin n),
-        (∀ i : Fin k, (T i).IsTree) ∧
-        Pairwise fun i j => Disjoint (T i).edgeSet (T j).edgeSet) ↔
+/-- The Nash-Williams partition-crossing condition holds for `K_n` (`2 ≤ n`) at parameter `k` if
+and only if `k ≤ n / 2`. -/
+theorem partitionCrossEdges_completeGraph_iff {n : ℕ} (hn : 2 ≤ n) (k : ℕ) :
+    (∀ P : Finpartition (Finset.univ : Finset (Fin n)),
+      k * (P.parts.card - 1) ≤ (partitionCrossEdges (⊤ : SimpleGraph (Fin n)) P).card) ↔
       k ≤ n / 2 := by
-  let _ : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
-  have hnw := nash_williams_spanning_tree_packing_iff (⊤ : SimpleGraph (Fin n)) k
-  simp only [le_top, true_and] at hnw
-  rw [hnw]
   constructor
   · intro hpart
     have hbot := two_mul_card_partitionCrossEdges_top (n := n) ⊥
@@ -482,7 +422,9 @@ theorem spanning_tree_packing_completeGraph_iff {n : ℕ} (hn : 2 ≤ n) (k : �
           (Nat.mul_le_mul_left (p - 1) (by omega))
       omega
 
-private theorem exists_forest_partition_iff_cycleMatroid {V : Type u} [Fintype V] [DecidableEq V]
+/-- Edge-disjoint decompositions of `G` into `k` forests correspond bijectively to partitions of
+`G.edgeFinset` into `k` independent sets of `G.cycleMatroid`. -/
+theorem exists_forest_partition_iff_cycleMatroid {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ) :
     (∃ F : Fin k → SimpleGraph V,
         (∀ i : Fin k, F i ≤ G ∧ (F i).IsAcyclic) ∧
@@ -516,7 +458,9 @@ private theorem exists_forest_partition_iff_cycleMatroid {V : Type u} [Fintype V
         Finset.mem_coe, ← SimpleGraph.mem_edgeFinset, ← hUnionI, Finset.mem_biUnion,
         Finset.mem_univ, true_and]
 
-private theorem card_connectedComponent_inducedEdgeFinset_ge {V : Type u} [Fintype V]
+/-- The graph formed by edges of `G` induced on a nonempty subset `S` has at least
+`(|V| - |S|) + 1` connected components. -/
+theorem card_connectedComponent_inducedEdgeFinset_ge {V : Type u} [Fintype V]
     [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj] {S : Finset V} (hSne : S.Nonempty) :
     (Fintype.card V - S.card) + 1 ≤
       Fintype.card (SimpleGraph.fromEdgeSet
@@ -545,62 +489,6 @@ private theorem card_connectedComponent_inducedEdgeFinset_ge {V : Type u} [Finty
     _ = ((insert s₀ Sᶜ).image H.connectedComponentMk).card := (Finset.card_image_of_injOn hinj).symm
     _ ≤ Fintype.card H.ConnectedComponent := Finset.card_le_univ _
 
-/-- **Nash-Williams Exact Graph Arboricity Theorem** ([NashWilliams1964]): the edges of a finite
-simple graph `G` can be partitioned into `k` acyclic subgraphs (forests) if and only if
-`(inducedEdgeFinset G S).card ≤ k * (S.card - 1)` for every `S : Finset V` with `2 ≤ S.card`. -/
-theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
-    (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ) :
-    (∃ F : Fin k → SimpleGraph V,
-        (∀ i : Fin k, F i ≤ G ∧ (F i).IsAcyclic) ∧
-        (Pairwise fun i j => Disjoint (F i).edgeSet (F j).edgeSet) ∧
-        (⋃ i : Fin k, (F i).edgeSet) = G.edgeSet) ↔
-      ∀ S : Finset V, 2 ≤ S.card → (inducedEdgeFinset G S).card ≤ k * (S.card - 1) := by
-  rw [exists_forest_partition_iff_cycleMatroid,
-    exists_partition_indep_const_iff G.cycleMatroid k G.edgeFinset]
-  constructor
-  · intro hmat S hS2
-    have hT_set : (inducedEdgeFinset G S : Set (Sym2 V)) ⊆ G.edgeSet :=
-      G.coe_edgeFinset ▸ Finset.coe_subset.mpr Finset.inter_subset_left
-    have hc_ge :=
-      card_connectedComponent_inducedEdgeFinset_ge G (Finset.card_pos.mp (by omega : 0 < S.card))
-    have hS_le_V : S.card ≤ Fintype.card V := Finset.card_le_univ S
-    have hm := hmat (inducedEdgeFinset G S) Finset.inter_subset_left
-    rw [cycleMatroid_eRk_finset G hT_set] at hm
-    have hm_nat : (inducedEdgeFinset G S).card ≤ k * (Fintype.card V -
-        Fintype.card (SimpleGraph.fromEdgeSet
-          (inducedEdgeFinset G S : Set (Sym2 V))).ConnectedComponent) := by
-      exact_mod_cast hm
-    exact hm_nat.trans (Nat.mul_le_mul_left k (by omega))
-  · intro hall T hTG
-    let H := SimpleGraph.fromEdgeSet (T : Set (Sym2 V))
-    let P := Finpartition.ofSetoid H.reachableSetoid
-    let P₂ := P.parts.filter fun C => 2 ≤ C.card
-    have hT_sub : T ⊆ P₂.biUnion (inducedEdgeFinset G) := by
-      intro e
-      induction e using Sym2.ind with
-      | _ u w =>
-        intro heT
-        have heG : s(u, w) ∈ G.edgeFinset := hTG heT
-        have hne : u ≠ w := (SimpleGraph.mem_edgeFinset.mp heG).ne
-        obtain ⟨C, hCP, huC, hwC, hallC⟩ := exists_part_ofSetoid_of_adj H
-          ((SimpleGraph.fromEdgeSet_adj _).mpr ⟨heT, hne⟩)
-        exact Finset.mem_biUnion.mpr
-          ⟨C, Finset.mem_filter.mpr ⟨hCP, Finset.one_lt_card.mpr ⟨u, huC, w, hwC, hne⟩⟩,
-            mem_inducedEdgeFinset.mpr ⟨heG, hallC⟩⟩
-    have hrk_sum : Fintype.card V - Fintype.card H.ConnectedComponent = ∑ C ∈ P₂, (C.card - 1) := by
-      rw [← card_parts_ofSetoid_reachable H, ← sum_card_parts_sub_one P]
-      exact (Finset.sum_subset (Finset.filter_subset _ P.parts) fun C hCP hnot => by
-        have : ¬ 2 ≤ C.card := fun h2 => hnot (Finset.mem_filter.mpr ⟨hCP, h2⟩)
-        omega).symm
-    rw [cycleMatroid_eRk_finset G fun _ he => SimpleGraph.mem_edgeFinset.mp (hTG he)]
-    exact_mod_cast
-      calc T.card ≤ ∑ C ∈ P₂, (inducedEdgeFinset G C).card :=
-            (Finset.card_le_card hT_sub).trans Finset.card_biUnion_le
-        _ ≤ ∑ C ∈ P₂, k * (C.card - 1) :=
-            Finset.sum_le_sum fun C hC => hall C (Finset.mem_filter.mp hC).2
-        _ = k * ∑ C ∈ P₂, (C.card - 1) := (Finset.mul_sum _ _ _).symm
-        _ = k * (Fintype.card V - Fintype.card H.ConnectedComponent) := by rw [hrk_sum]
-
 /-- Exact **arboricity** of a finite simple graph `G`: the minimum `k : ℕ` for which `G.edgeSet`
 can be partitioned into `k` forests, given explicitly by Nash-Williams's computable ceiling
 supremum `sup_{S ⊆ V, #S ≥ 2} ⌈#E(G[S]) / (#S - 1)⌉`. -/
@@ -615,15 +503,13 @@ private theorem ceilDiv_le_iff {m d k : ℕ} (hd : 1 ≤ d) :
   rw [Nat.div_le_iff_le_mul_add_pred hd]
   omega
 
-/-- `G` decomposes into `k` forests if and only if `graphArboricity G ≤ k`. -/
-theorem graphArboricity_le_iff {V : Type u} [Fintype V] [DecidableEq V]
+/-- `graphArboricity G ≤ k` iff every vertex subset `S` with `2 ≤ S.card` induces at most
+`k * (S.card - 1)` edges in `G`. -/
+theorem graphArboricity_le_iff_inducedEdgeFinset {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ) :
     graphArboricity G ≤ k ↔
-      ∃ F : Fin k → SimpleGraph V,
-        (∀ i : Fin k, F i ≤ G ∧ (F i).IsAcyclic) ∧
-        (Pairwise fun i j => Disjoint (F i).edgeSet (F j).edgeSet) ∧
-        (⋃ i : Fin k, (F i).edgeSet) = G.edgeSet := by
-  rw [nash_williams_arboricity_iff, graphArboricity, Finset.sup_le_iff]
+      ∀ S : Finset V, 2 ≤ S.card → (inducedEdgeFinset G S).card ≤ k * (S.card - 1) := by
+  rw [graphArboricity, Finset.sup_le_iff]
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
   refine forall_congr' fun S => imp_congr_right fun hS2 => ?_
   rw [show (inducedEdgeFinset G S).card + S.card - 2 =
@@ -635,7 +521,7 @@ theorem graphArboricity_le_iff {V : Type u} [Fintype V] [DecidableEq V]
 theorem graphArboricity_completeGraph (n : ℕ) (hn : 2 ≤ n) :
     graphArboricity (⊤ : SimpleGraph (Fin n)) = (n + 1) / 2 := by
   refine le_antisymm ?_ ?_
-  · rw [graphArboricity_le_iff, nash_williams_arboricity_iff]
+  · rw [graphArboricity_le_iff_inducedEdgeFinset]
     intro S hS2
     have hS_le : S.card ≤ n := by simpa only [Fintype.card_fin] using Finset.card_le_univ S
     have hmul : 2 * (inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) S).card ≤
@@ -643,8 +529,7 @@ theorem graphArboricity_completeGraph (n : ℕ) (hn : 2 ≤ n) :
       (two_mul_card_inducedEdgeFinset_top S).trans_le
         ((Nat.mul_le_mul_right _ (by omega : S.card ≤ 2 * ((n + 1) / 2))).trans_eq (by ring))
     omega
-  · have hle := ((nash_williams_arboricity_iff (⊤ : SimpleGraph (Fin n)) _).mp
-        ((graphArboricity_le_iff (⊤ : SimpleGraph (Fin n)) _).mp le_rfl))
+  · have hle := (graphArboricity_le_iff_inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) _).mp le_rfl
       Finset.univ ((Finset.card_univ.trans (Fintype.card_fin n)).symm ▸ hn)
     have h2e := two_mul_card_inducedEdgeFinset_top (Finset.univ : Finset (Fin n))
     rw [Finset.card_univ, Fintype.card_fin] at hle h2e
@@ -682,7 +567,7 @@ theorem graphArboricity_completeBipartiteGraph (m n : ℕ)
       (m * n + m + n - 2) / (m + n - 1) := by
   let kOpt := (m * n + m + n - 2) / (m + n - 1)
   refine le_antisymm ?_ ?_
-  · rw [graphArboricity_le_iff, nash_williams_arboricity_iff]
+  · rw [graphArboricity_le_iff_inducedEdgeFinset]
     intro S hS2
     rw [card_inducedEdgeFinset_completeBipartiteGraph S, ← Finset.card_toLeft_add_card_toRight]
     set a := S.toLeft.card
@@ -704,11 +589,10 @@ theorem graphArboricity_completeBipartiteGraph (m n : ℕ)
           (by simpa only [show m * n + (m + n - 1) - 1 = m * n + m + n - 2 by omega] using le_rfl)
       exact Nat.le_of_mul_le_mul_right
         (hdom.trans ((Nat.mul_le_mul_right _ hmn_le).trans_eq (by ring))) (by omega)
-  · have hle := ((nash_williams_arboricity_iff (completeBipartiteGraph (Fin m) (Fin n)) _).mp
-        ((graphArboricity_le_iff (completeBipartiteGraph (Fin m) (Fin n)) _).mp le_rfl))
-      Finset.univ (by
-        rw [Finset.card_univ, Fintype.card_sum, Fintype.card_fin, Fintype.card_fin]
-        omega)
+  · have hle := (graphArboricity_le_iff_inducedEdgeFinset
+        (completeBipartiteGraph (Fin m) (Fin n)) _).mp le_rfl Finset.univ (by
+      rw [Finset.card_univ, Fintype.card_sum, Fintype.card_fin, Fintype.card_fin]
+      omega)
     rw [card_inducedEdgeFinset_completeBipartiteGraph,
       show (Finset.univ : Finset (Fin m ⊕ Fin n)).toLeft = Finset.univ from
         Finset.ext fun _ => by simp,
@@ -726,7 +610,7 @@ theorem graphArboricity_le_three_of_planar_density {V : Type u} [Fintype V] [Dec
     (G : SimpleGraph V) [DecidableRel G.Adj]
     (hplanar : ∀ S : Finset V, 3 ≤ S.card → (inducedEdgeFinset G S).card ≤ 3 * S.card - 6) :
     graphArboricity G ≤ 3 := by
-  rw [graphArboricity_le_iff, nash_williams_arboricity_iff]
+  rw [graphArboricity_le_iff_inducedEdgeFinset]
   intro S hS2
   by_cases hS3 : 3 ≤ S.card
   · have := hplanar S hS3
