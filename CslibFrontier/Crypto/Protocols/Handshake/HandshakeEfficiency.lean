@@ -34,7 +34,7 @@ hypotheses.
 * `Cslib.Crypto.Protocols.Handshake.TLS13EncCtx`: fixed-parameter encoding and PPT primitive
   context for TLS 1.3 reductions.
 * `Cslib.Crypto.Protocols.Handshake.NoiseXXEncCtx`: fixed-parameter encoding and PPT primitive
-  context for `Noise_XX` reductions.
+  context for Noise XX reductions.
 
 ## Main results
 
