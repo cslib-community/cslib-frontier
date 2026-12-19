@@ -66,11 +66,13 @@ from pathlib import Path
 
 # Keep existing scanner imports working for downstream tooling.
 if __package__:
+    from .github_actions import escape_github
     from .lean_source import (
         CHAR_LITERAL, COMMAND, COMMENT_SPECIAL, MODIFIERS, NORMAL_SPECIAL, STRING_SPECIAL,
         command_starts, masks,
     )
 else:
+    from github_actions import escape_github
     from lean_source import (
         CHAR_LITERAL, COMMAND, COMMENT_SPECIAL, MODIFIERS, NORMAL_SPECIAL, STRING_SPECIAL,
         command_starts, masks,
@@ -1302,12 +1304,6 @@ def _comparison_example_sources(
                 else (ROOT / path).read_text(encoding="utf-8")
             )
     return old, new
-
-
-def escape_github(text: str, prop: bool = False) -> str:
-    """Escape a GitHub workflow command's message, or a property value when `prop`."""
-    text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    return text.replace(":", "%3A").replace(",", "%2C") if prop else text
 
 
 def report_changes(

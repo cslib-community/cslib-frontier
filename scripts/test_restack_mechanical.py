@@ -40,7 +40,7 @@ ATTRIBUTES = ("CslibFrontier.lean merge=leanagg\nreferences.bib merge=bibkeys\n"
 LIB = "namespace Foo\ndef x := 1\nend Foo\n\nnamespace Bar\ndef y := 2\nend Bar\n"
 # What the run uses from the fixture's `main`: the check, the resolvers and the modules that they
 # import.
-SCRIPTS = ("check_restack.py", "restack_mechanical.py", "merge_driver.py",
+SCRIPTS = ("check_restack.py", "restack_mechanical.py", "merge_driver.py", "github_actions.py",
            "assumptions_format.py", "reduction_witnesses_format.py",
            "resolve_bib_conflict.py", "resolve_aggregate_conflict.py", "aggregate_order.py",
            "resolve_sources_conflict.py", "sources_format.py",

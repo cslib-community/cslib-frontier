@@ -71,6 +71,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from github_actions import escape_github as escape
 from lean_source import CODEC_COMMANDS, CODEC_HEAD, codec_names, masks, split_scope_name, strip_in_prefixes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -989,10 +990,6 @@ def markdown(report: Report, rev: str) -> str:
     lines += ["", "Fix the description, or ignore a name that is not meant to be a declaration. "
               "See `scripts/check_pr_names.py`."]
     return "\n".join(lines) + "\n"
-
-
-def escape(text: str) -> str:
-    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def load_body(args: argparse.Namespace, root: Path) -> str:
