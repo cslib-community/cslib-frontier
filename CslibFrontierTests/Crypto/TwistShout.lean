@@ -7,21 +7,28 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.TwistShout.Shout
+public import CslibFrontier.Crypto.Protocols.TwistShout.Soundness
 public import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum
 
 /-!
-# Concrete Witnesses for Twist and Shout (`OneHot` and `Shout`)
+# Concrete Witnesses for Twist and Shout (`OneHot`, `Shout`, `Twist`, `Soundness`)
 
-External-module tests for `CslibFrontier.Crypto.Protocols.TwistShout.OneHot` and
-`CslibFrontier.Crypto.Protocols.TwistShout.Shout` (compiled without `import all`):
+External-module tests for `CslibFrontier.Crypto.Protocols.TwistShout.{OneHot,Shout,Twist,Soundness}`
+(compiled without `import all`):
 
 * **2D Shout lookup witness over `ZMod 37`** (`d = 2, c = 1, t = 2`): 4-entry table decomposed
   into two `2^1`-entry chunks with 4 lookup queries, witnessing valid lookup completeness
   (`shoutExample_valid`, `shoutExample_complete`), straight-line RBR knowledge soundness
   (`shoutExample_knowledgeSound_le`), and nontrivial `29 / 37 < 1` soundness against an invalid
   lookup instance (`shoutBad_invalid`, `shoutBad_sound_le`).
+* **2D Twist read/write RAM witness over `ZMod 67`** (`d = 2, c = 1, t = 2`): 4-cell RAM with
+  read-after-write and overwrite cycles (`twistExample_valid`, `twistExample_complete`,
+  `twistExample_knowledgeSound_le` with nontrivial `44 / 67 < 1` bound), plus a strict
+  read-before-write causality counterexample (`twistBad_invalid`, `twistBad_sound_le`).
+* **Committed-witness PCS compilation (`shoutCommitted_complete`, `twistCommitted_complete`,
+  `twistCommitted_sound_le`)**: concrete transparent multilinear PCS instantiating both
+  `shoutCommittedIOP` and `twistCommittedIOP`.
 * **Sharp small-characteristic counterexamples**: witnesses over `ZMod 2` (`(1, 1, 1, 0)`) and
   `ZMod 3` (`(1, 1, 1, 1)`) showing that Booleanity plus Hamming-weight-1 fails to imply
   `IsOneHot` as soon as `2 ^ c > ringChar F`, while the characteristic-free pairwise-orthogonality
@@ -33,11 +40,13 @@ public section
 
 namespace CslibFrontierTests.Crypto.TwistShout
 
-open Cslib Cslib.Interactive Cslib.Crypto.Protocols.TwistShout
+open MvPolynomial Cslib Cslib.BitString Cslib.Interactive Cslib.Crypto.Protocols
+open Cslib.Crypto.Protocols.TwistShout
 
 local instance : Fact (Nat.Prime 2) := ⟨by decide⟩
 local instance : Fact (Nat.Prime 3) := ⟨by decide⟩
 local instance : Fact (Nat.Prime 37) := ⟨by decide⟩
+local instance : Fact (Nat.Prime 67) := ⟨by decide⟩
 
 /-! ### Concrete 2D Shout Lookup Instance over `ZMod 37` (`d = 2, c = 1, t = 2`) -/
 
@@ -166,5 +175,182 @@ theorem zmod2_boundary_oneHot_iff (v : ChunkIdx 1 → ZMod 2) :
   right
   rw [ZMod.ringChar_zmod_n]
   simp [ChunkIdx]
+
+/-! ### Concrete 2D Twist Read/Write RAM Witness over `ZMod 67` (`d = 2, c = 1, t = 2`) -/
+
+/-- Concrete 4-cell RAM initial memory `[10, 20, 30, 40]` over `ZMod 67`. -/
+def twistExampleInit : AddrIdx 2 1 → ZMod 67 :=
+  fun k => match k 0 0, k 1 0 with
+    | false, false => 10
+    | false, true  => 20
+    | true,  false => 30
+    | true,  true  => 40
+
+/-- Valid 4-cycle read/write witness testing read-after-write and overwrite semantics:
+cycle 0 reads cell 1 (`20`), writes cell 1 := `55`;
+cycle 1 reads cell 1 (`55`), writes cell 3 := `12`;
+cycle 2 reads cell 3 (`12`), writes cell 1 := `7`;
+cycle 3 reads cell 1 (`7`), writes cell 0 := `42`. -/
+def twistExampleWitness : TwistWitness 2 1 2 where
+  readAddr j := match j 0, j 1 with
+    | false, false => ![fun _ => false, fun _ => true]
+    | false, true  => ![fun _ => false, fun _ => true]
+    | true,  false => ![fun _ => true,  fun _ => true]
+    | true,  true  => ![fun _ => false, fun _ => true]
+  writeAddr j := match j 0, j 1 with
+    | false, false => ![fun _ => false, fun _ => true]
+    | false, true  => ![fun _ => true,  fun _ => true]
+    | true,  false => ![fun _ => false, fun _ => true]
+    | true,  true  => ![fun _ => false, fun _ => false]
+
+/-- Valid Twist read/write memory-checking instance over `ZMod 67`. -/
+def twistExampleInst : TwistInstance (ZMod 67) 2 1 2 where
+  initVal := twistExampleInit
+  rv j := match j 0, j 1 with
+    | false, false => 20
+    | false, true  => 55
+    | true,  false => 12
+    | true,  true  => 7
+  wv j := match j 0, j 1 with
+    | false, false => 55
+    | false, true  => 12
+    | true,  false => 7
+    | true,  true  => 42
+
+/-- Invalid Twist instance violating strict read-before-write causality: every initial RAM cell is
+`10`, every write writes `55`, yet cycle `0` claims to read `55` before cycle `0`'s write. -/
+def twistBadInst : TwistInstance (ZMod 67) 2 1 2 where
+  initVal _ := 10
+  rv _ := 55
+  wv _ := 55
+
+private lemma zmod67_char_ge : ringChar (ZMod 67) = 0 ∨ 2 ^ 1 ≤ ringChar (ZMod 67) := by
+  right
+  rw [ZMod.ringChar_zmod_n]
+  norm_num
+
+theorem twistExample_valid : twistExampleInst.Valid twistExampleWitness := by
+  have h : ∀ j : CycleIdx 2,
+      twistExampleInst.rv j =
+        memStateBefore twistExampleInst twistExampleWitness.writeAddr
+          (twistExampleWitness.readAddr j) j := by
+    decide
+  exact h
+
+theorem twistBad_invalid : ¬ ∃ w, twistBadInst.Valid w := by
+  rintro ⟨w, hval⟩
+  have h0 := hval ![false, false]
+  have hzero : cycleToNat (![false, false] : CycleIdx 2) = 0 := by decide
+  rw [memStateBefore, hzero, memStateAtStep] at h0
+  exact (by decide : (55 : ZMod 67) ≠ 10) h0
+
+theorem twistExample_complete :
+    (twistPIOP (ZMod 67) 2 1 2).Complete World.plain TwistInstance.Valid Accept 0 :=
+  twistPIOP_complete
+
+theorem twistExample_knowledgeSound_le
+    (P : ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty) (twistSpec (ZMod 67) 2 1 2) Unit)) :
+    ((World.plain.eval ((twistVerifier (ZMod 67) 2 1 2).execute twistExampleInst P)).toOuterMeasure
+      {r | r.output = some () ∧
+        ¬ twistExampleInst.Valid
+          (twistExtractor (ZMod 67) 2 1 2 twistExampleInst r.transcript ())}).toReal ≤
+      (44 : ℝ) / 67 := by
+  have h := twistPIOP_knowledgeSound_le (F := ZMod 67) (d := 2) (c := 1) (t := 2)
+    zmod67_char_ge twistExampleInst P
+  refine h.trans_eq ?_
+  rw [ZMod.card 67]
+  norm_num
+
+theorem twistBad_sound_le {α : Type}
+    (P : ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty) (twistSpec (ZMod 67) 2 1 2) α)) :
+    ((World.plain.eval ((twistVerifier (ZMod 67) 2 1 2).execute twistBadInst P)).toOuterMeasure
+      {r | r.output = some ()}).toReal ≤ (44 : ℝ) / 67 := by
+  have h := twistPIOP_sound_le (F := ZMod 67) (d := 2) (c := 1) (t := 2)
+    zmod67_char_ge twistBad_invalid P
+  refine h.trans_eq ?_
+  rw [ZMod.card 67]
+  norm_num
+
+/-! ### Committed-Witness PCS Compilation Witnesses -/
+
+/-- Transparent multilinear PCS over `MvPolynomial (Fin s) F` for committed Twist & Shout tests. -/
+noncomputable def twistShoutDirectPCS (F : Type) [CommRing F] (s : ℕ) :
+    PolyCommitScheme (MvPolynomial (Fin s) F) Unit (Fin s → F) F (MvPolynomial (Fin s) F) Unit
+    where
+  eval p z := MvPolynomial.eval z p
+  ValidPoly p := ∀ i : Fin s, p.degreeOf i ≤ 1
+  commit p _ := p
+  openEval p _ z := { value := MvPolynomial.eval z p, proof := () }
+  verifyEval c z y _ :=
+    letI := Classical.propDecidable ((∀ i : Fin s, c.degreeOf i ≤ 1) ∧ MvPolynomial.eval z c = y)
+    decide ((∀ i : Fin s, c.degreeOf i ≤ 1) ∧ MvPolynomial.eval z c = y)
+
+private lemma twistShoutDirectPCS_evalComplete (F : Type) [CommRing F] (s : ℕ) :
+    (twistShoutDirectPCS F s).EvalComplete := by
+  intro p _ z hp
+  refine ⟨rfl, ?_⟩
+  simp only [twistShoutDirectPCS, decide_eq_true_eq]
+  exact ⟨hp, trivial⟩
+
+private lemma twistShoutDirectPCS_evaluationBinding (F : Type) [CommRing F] (s : ℕ) :
+    (twistShoutDirectPCS F s).EvaluationBinding := by
+  intro c z y₁ π₁ y₂ π₂ hv₁ hv₂
+  simp only [twistShoutDirectPCS, decide_eq_true_eq] at hv₁ hv₂
+  exact hv₁.2.symm.trans hv₂.2
+
+theorem shoutCommitted_complete :
+    (shoutCommittedIOP (twistShoutDirectPCS (ZMod 37) (1 + 2))
+      (honestChunkTable shoutExampleAddr) (fun _ => ())).Complete
+      World.plain (fun inst _ => ShoutBodyRel (honestChunkTable shoutExampleAddr) inst)
+      Accept 0 :=
+  shoutCommittedIOP_complete (twistShoutDirectPCS (ZMod 37) (1 + 2)) (fun _ _ => rfl)
+    (twistShoutDirectPCS_evalComplete _ _) (fun _ _ _ _ => rfl)
+    (honestChunkTable shoutExampleAddr) (fun _ => ())
+    (fun _ => degreeOf_multilinearExtension_le_one _)
+
+theorem twistCommitted_complete :
+    (twistCommittedIOP (twistShoutDirectPCS (ZMod 67) (1 + 2))
+      (twistShoutDirectPCS (ZMod 67) 2)
+      (honestTwistTable twistExampleInst twistExampleWitness) (fun _ => ()) ()).Complete
+      World.plain
+      (fun inst _ => TwistBodyRel (honestTwistTable twistExampleInst twistExampleWitness) inst)
+      Accept 0 :=
+  twistCommittedIOP_complete (twistShoutDirectPCS (ZMod 67) (1 + 2))
+    (twistShoutDirectPCS (ZMod 67) 2) (fun _ _ => rfl) (fun _ _ => rfl)
+    (twistShoutDirectPCS_evalComplete _ _) (fun _ _ _ _ => rfl)
+    (twistShoutDirectPCS_evalComplete _ _) (fun _ _ _ _ => rfl)
+    (honestTwistTable twistExampleInst twistExampleWitness) (fun _ => ()) ()
+    (fun _ => degreeOf_multilinearExtension_le_one _) (degreeOf_multilinearExtension_le_one _)
+
+theorem twistCommitted_sound_le {α : Type}
+    (P : ProbOracleComp OracleSpec.empty
+      (ProverStrategy (ProbOracleComp OracleSpec.empty)
+        (twistCommittedSpec (ZMod 67) Unit Unit 2 1 2) α)) :
+    ((World.plain.eval ((twistCommittedVerifier (twistShoutDirectPCS (ZMod 67) (1 + 2))
+        (twistShoutDirectPCS (ZMod 67) 2)
+        (fun i => (twistShoutDirectPCS (ZMod 67) (1 + 2)).commit
+          (multilinearExtension (flatPairTable
+            ((honestTwistTable twistExampleInst twistExampleWitness).addrChunks i))) ())
+        ((twistShoutDirectPCS (ZMod 67) 2).commit
+          (multilinearExtension (honestTwistTable twistExampleInst twistExampleWitness).inc)
+          ())).execute twistBadInst P)).toOuterMeasure {r | r.output = some ()}).toReal ≤
+      (44 : ℝ) / 67 := by
+  have hbad :
+      ¬ TwistBodyRel (honestTwistTable twistExampleInst twistExampleWitness) twistBadInst := by
+    intro ⟨h1, h2, h3⟩
+    exact twistBad_invalid ⟨_, twist_valid_of_invariants h1 h2 h3⟩
+  have h := twistCommittedIOP_sound_le (F := ZMod 67) (d := 2) (c := 1) (t := 2)
+    zmod67_char_ge (twistShoutDirectPCS (ZMod 67) (1 + 2)) (twistShoutDirectPCS (ZMod 67) 2)
+    (fun _ _ => rfl) (fun _ _ => rfl)
+    (twistShoutDirectPCS_evalComplete _ _) (twistShoutDirectPCS_evaluationBinding _ _)
+    (twistShoutDirectPCS_evalComplete _ _) (twistShoutDirectPCS_evaluationBinding _ _)
+    (honestTwistTable twistExampleInst twistExampleWitness) (fun _ => ()) ()
+    (fun _ => degreeOf_multilinearExtension_le_one _) (degreeOf_multilinearExtension_le_one _)
+    hbad P
+  refine h.trans_eq ?_
+  rw [ZMod.card 67]
+  norm_num
 
 end CslibFrontierTests.Crypto.TwistShout
