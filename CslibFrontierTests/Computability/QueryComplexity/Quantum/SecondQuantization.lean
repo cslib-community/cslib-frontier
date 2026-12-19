@@ -26,6 +26,8 @@ Lemma 9.1 (`expected_succ_prob_eq_norm_sq`), Corollary 9.1
 (`norm_compl_qecProj_postQuery_le`).
 -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.SecondQuantization
 
 open Matrix Finset Cslib Cslib.Quantum Cslib.Quantum.CompressedOracle
