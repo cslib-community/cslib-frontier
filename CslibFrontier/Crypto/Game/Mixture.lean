@@ -22,6 +22,8 @@ stages differ as well, and a pointwise lower-bound transfer for bound games.
 
 * `Cslib.Crypto.Game.coe_advantage_bind_le_tsum`: the advantage between two games with a common
   first stage is at most the expected advantage of the second stages.
+* `Cslib.Crypto.Game.advantage_bind_uniformOfFintype_le_avg`: uniform-draw specialization of
+  `coe_advantage_bind_le_tsum` in `ℝ≥0`.
 * `Cslib.Crypto.Game.coe_advantage_bind_bind_le`: replacing both stages costs at most the advantage
   of replacing the first stage plus the expected advantage of replacing the second.
 * `Cslib.Crypto.Game.le_succProbability_bind_of_support`,
@@ -29,6 +31,8 @@ stages differ as well, and a pointwise lower-bound transfer for bound games.
   supported second-stage game transfer to the bound game.
 * `Cslib.Crypto.Game.negligible_advantage_bind`: averaging over a fixed finite distribution
   preserves negligible distinguishing advantage across supported branches.
+* `Cslib.Crypto.Game.half_le_toOuterMeasure_advantage`: Markov averaging — joint advantage `≥ δ`
+  implies conditional advantage `≥ δ / 2` on an event of probability at least `δ / 2`.
 -/
 
 public section
@@ -73,6 +77,23 @@ theorem coe_advantage_bind_le_tsum {α : Type*} (d : PMF α) (game1 game2 : α �
     (key game2 game1).trans_eq (congrArg _ (tsum_congr fun a => by rw [advantage_comm]))
   have h := ENNReal.ofReal_le_ofReal (advantage_le_of_apply_le hB (key game1 game2) h21)
   rwa [ENNReal.ofReal_coe_nnreal, ENNReal.ofReal_toReal hB] at h
+
+/-- Averaging bound for `advantage` over a uniform finite draw: the distinguishing advantage
+between `(PMF.uniformOfFintype α).bind f` and `(PMF.uniformOfFintype α).bind g` is at most the
+average of the pointwise advantages `advantage (f a) (g a)` (specializing
+`coe_advantage_bind_le_tsum`). -/
+theorem advantage_bind_uniformOfFintype_le_avg {α : Type*} [Fintype α] [Nonempty α]
+    (f g : α → Game) :
+    advantage ((Probability.PMF.uniformOfFintype α).bind f)
+        ((Probability.PMF.uniformOfFintype α).bind g) ≤
+      (∑ a : α, advantage (f a) (g a)) / Fintype.card α := by
+  rw [← ENNReal.coe_le_coe]
+  refine (coe_advantage_bind_le_tsum (Probability.PMF.uniformOfFintype α) f g).trans_eq ?_
+  rw [tsum_fintype, ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), div_eq_mul_inv,
+    mul_comm]
+  push_cast
+  rw [Finset.mul_sum]
+  exact Finset.sum_congr rfl fun a _ => by rw [Probability.PMF.uniformOfFintype_apply]
 
 /-- **One step of a hybrid argument for two-stage games.** Replacing the first stage `p` by `q` and
 the second stage `game1` by `game2` costs at most the advantage of replacing the first stage in
@@ -121,5 +142,53 @@ theorem negligible_advantage_bind {α : Type*} [Finite α] (d : PMF α) (g₁ g�
   rw [Finset.sum_apply]
   exact Finset.single_le_sum (f := fun x => advantage (g₁ x κ) (g₂ x κ))
     (fun _ _ => bot_le) (Finset.mem_filter.mpr ⟨Finset.mem_univ a, ha⟩)
+
+/-- **Averaging bound for two-stage games.** If two games sharing a first stage `d` have
+distinguishing advantage at least `δ`, then with `d`-probability at least `δ / 2`, the conditional
+advantage of the second stages is at least `δ / 2`. -/
+theorem half_le_toOuterMeasure_advantage {α : Type*} (d : PMF α) (game1 game2 : α → Game)
+    {δ : ℝ} (h : δ ≤ (advantage (d.bind game1) (d.bind game2) : ℝ)) :
+    δ / 2 ≤ (d.toOuterMeasure {a | δ / 2 ≤ (advantage (game1 a) (game2 a) : ℝ)}).toReal := by
+  let S : Set α := {a | δ / 2 ≤ (advantage (game1 a) (game2 a) : ℝ)}
+  rcases le_total δ 0 with hδ | hδ
+  · linarith [ENNReal.toReal_nonneg (a := d.toOuterMeasure S)]
+  let r : ℝ≥0∞ := ENNReal.ofReal (δ / 2)
+  have hpt (a : α) : d a * (advantage (game1 a) (game2 a) : ℝ≥0∞) ≤
+      d a * r + S.indicator d a := by
+    by_cases ha : a ∈ S
+    · rw [Set.indicator_of_mem ha]
+      calc d a * (advantage (game1 a) (game2 a) : ℝ≥0∞)
+          ≤ d a * 1 := by
+            gcongr
+            exact ENNReal.coe_le_one_iff.mpr (advantage_le_one _ _)
+        _ = d a := mul_one _
+        _ ≤ d a * r + d a := le_add_self
+    · rw [Set.indicator_of_notMem ha, add_zero]
+      have hlt : (advantage (game1 a) (game2 a) : ℝ) < δ / 2 := not_le.mp ha
+      gcongr
+      rw [← ENNReal.ofReal_coe_nnreal]
+      exact ENNReal.ofReal_le_ofReal hlt.le
+  have hsum : ENNReal.ofReal δ ≤ r + d.toOuterMeasure S := by
+    calc ENNReal.ofReal δ
+        ≤ (advantage (d.bind game1) (d.bind game2) : ℝ≥0∞) := by
+          rw [← ENNReal.ofReal_coe_nnreal]
+          exact ENNReal.ofReal_le_ofReal h
+      _ ≤ ∑' a, d a * (advantage (game1 a) (game2 a) : ℝ≥0∞) :=
+          coe_advantage_bind_le_tsum d game1 game2
+      _ ≤ ∑' a, (d a * r + S.indicator d a) := tsum_le_tsum hpt
+      _ = (∑' a, d a) * r + ∑' a, S.indicator d a := by
+          rw [tsum_add, ENNReal.tsum_mul_right]
+      _ = r + d.toOuterMeasure S := by
+          rw [d.tsum_coe, one_mul, PMF.toOuterMeasure_apply]
+  have hrr : ENNReal.ofReal δ = r + r := by
+    rw [← ENNReal.ofReal_add (by linarith) (by linarith), add_halves]
+  have hr_le : r ≤ d.toOuterMeasure S :=
+    (ENNReal.add_le_add_iff_left ENNReal.ofReal_ne_top).mp (hrr ▸ hsum)
+  have hS_ne_top : d.toOuterMeasure S ≠ ⊤ := by
+    refine ne_top_of_le_ne_top ENNReal.one_ne_top ?_
+    rw [PMF.toOuterMeasure_apply, ← d.tsum_coe]
+    exact tsum_le_tsum (fun a => Set.indicator_le_self S d a)
+  simpa only [r, ENNReal.toReal_ofReal (by linarith : 0 ≤ δ / 2)] using
+    ENNReal.toReal_mono hS_ne_top hr_le
 
 end Cslib.Crypto.Game

@@ -42,12 +42,12 @@ namespace Cslib.PartyTensor
 
 open Finset Covering
 
-variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} {I : Type} [Fintype I] [DecidableEq I]
 
 /-- **Paper: Proposition A.5 (prop:gauge).** Every upper functional `P` dominates a spectral point
 that respects every triple which `P` respects. `P` respects `(x, y, c)` if
 `P (t * x) ≤ c * P (t * y)` for all `t`. -/
-theorem UpperFunctional.exists_spectralPoint_le (P : UpperFunctional K I) :
+theorem UpperFunctional.exists_spectralPoint_le [CommSemiring K] (P : UpperFunctional K I) :
     ∃ F : SpectralPoint K I, (∀ t, F t ≤ P t) ∧
       ∀ (x y : PartyTensor K I) (c : ℝ), 0 ≤ c → (∀ t, P (t * x) ≤ c * P (t * y)) →
         ∀ t, F (t * x) ≤ c * F (t * y) := by
@@ -62,11 +62,14 @@ theorem UpperFunctional.exists_spectralPoint_le (P : UpperFunctional K I) :
   have h1 := hk _ _ c hc (UpperFunctional.respects_lift h) (toAntisymmetrization (· ≤ ·) t)
   rwa [← toAntisymmetrization_mul, ← toAntisymmetrization_mul] at h1
 
+variable [Field K]
+
 /-- Copies of a tensor `s` with `1 ≤ s` cover every tensor, in the monoid of classes. -/
 private theorem exists_coveredBy_copies [Nonempty I] (t : PartyTensor K I) {s : PartyTensor K I}
     (hs : 1 ≤ s) : ∃ r : ℕ, (tensorCovering K I).CoveredBy (toAntisymmetrization (· ≤ ·) t)
       (fun _ : Fin r => toAntisymmetrization (· ≤ ·) s) :=
-  ⟨_, tensorCovering_coveredBy.2 ((coveredBy_one_of_le_unit (le_unit_card t)).mono fun _ => hs)⟩
+  ⟨_, tensorCovering_coveredBy.2
+    ((coveredBy_one_iff_le_unit.mpr (le_unit_card t)).mono fun _ => hs)⟩
 
 /-- **Paper: Theorem A.6 (thm:duality).** Let `C ≠ 0` and `A β` be tensors on `I`, not all zero,
 such that every spectral point satisfies `F C ≤ max_β F (A β)`. Then for every `ε > 0` and all

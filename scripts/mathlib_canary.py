@@ -6,8 +6,9 @@ Usage: scripts/mathlib_canary.py [--dry-run] [--repo OWNER/NAME] [--run-url URL]
 
 Runs in a temporary detached worktree so the invoking checkout is untouched, never commits or
 pushes, strips every GitHub token from Lake's environment, restores Mathlib's build cache, builds
-`@cslib-frontier` (Lake builds all independent targets by default without `--fail-fast` so one run
-reports every failing module), and maintains a single tracking issue titled `ISSUE_TITLE`.
+`@cslib-frontier` and `CslibFrontierResults` (Lake builds all independent targets by default without
+`--fail-fast` so one run reports every failing module), and maintains a single tracking issue titled
+`ISSUE_TITLE`.
 
 Exit status: 0 when the canary finished and updated (or would update) the tracking issue; 1 on an
 internal script error.
@@ -40,6 +41,7 @@ MARKER = re.compile(r"^<!-- mathlib-canary: ([A-Za-z0-9:._ -]+) -->$", re.M)
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 TOOLCHAIN_RE = re.compile(r"^[\w./-]+:[\w.+-]+$")
 MAX_REPORTED_MODULES = 20
+MAX_SUMMARY_MODULES = 500
 DEFAULT_BUILD_TIMEOUT = 15000  # 250 minutes; leaves margin inside workflow timeout-minutes: 300.
 
 
@@ -93,7 +95,7 @@ class CanaryOutcome:
             lines.append(f"Workflow run: {run_url}")
         if self.status == "success":
             lines.append("")
-            lines.append("`lake build @cslib-frontier` succeeded with 0 failing modules.")
+            lines.append("`lake build @cslib-frontier CslibFrontierResults` succeeded with 0 failing modules.")
         elif self.status == "setup_failure":
             lines.append("")
             lines.append("Canary setup failed before the build could complete:")
@@ -199,7 +201,7 @@ def fetch_mathlib_tip(cwd: Path) -> tuple[str, str]:
 
 def run_build(tree: Path, *, env: dict, timeout: int = DEFAULT_BUILD_TIMEOUT,
               max_bytes: int = bump_next.MAX_LOG_BYTES) -> tuple[int, str, bool, bool]:
-    """Run `lake build --no-ansi @cslib-frontier` with bounded log capture and timeout.
+    """Run `lake build --no-ansi @cslib-frontier CslibFrontierResults` with bounded log capture.
 
     Lake builds all independent targets by default (without `--fail-fast`), reporting every
     failing module in a single pass. Uses `terminate_on_truncate=False` so verbose builds keep
@@ -208,7 +210,7 @@ def run_build(tree: Path, *, env: dict, timeout: int = DEFAULT_BUILD_TIMEOUT,
     Returns `(returncode, redacted_log, truncated, timed_out)`.
     """
     proc = subprocess.Popen(
-        ["lake", "build", "--no-ansi", "@cslib-frontier"],
+        ["lake", "build", "--no-ansi", "@cslib-frontier", "CslibFrontierResults"],
         cwd=tree, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         start_new_session=True,
     )
@@ -367,12 +369,26 @@ def execute_canary(repo: str, tree: Path, *, root: Path = ROOT,
     )
 
 
-def write_summary(outcome: CanaryOutcome, run_url: str = "") -> None:
+def write_summary(outcome: CanaryOutcome, run_url: str = "",
+                  limit: int = MAX_SUMMARY_MODULES) -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary_path:
         return
     with Path(summary_path).open("a", encoding="utf-8") as handle:
-        handle.write(f"## {ISSUE_TITLE}\n\n{outcome.format_markdown(run_url=run_url)}\n")
+        handle.write(f"## {ISSUE_TITLE}\n\n{outcome.format_markdown(run_url=run_url, limit=limit)}\n")
+
+
+def print_failures(outcome: CanaryOutcome, *, limit: int = MAX_SUMMARY_MODULES) -> None:
+    """Print redacted failing modules to stdout so job logs expose the full breakdown."""
+    if not outcome.failures:
+        return
+    print(f"Failing modules ({outcome.count}):")
+    for mod, err in outcome.failures[:limit]:
+        safe_mod = bump_next.sanitize_error_excerpt(mod, limit=120)
+        safe_err = bump_next.sanitize_error_excerpt(err) if err else ""
+        print(f"  - {safe_mod}: {safe_err}" if safe_err else f"  - {safe_mod}")
+    if outcome.count > limit:
+        print(f"  - ... and {outcome.count - limit} more failing modules.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -394,6 +410,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         outcome = execute_canary(args.repo, tree, root=ROOT, build_timeout=args.build_timeout)
         write_summary(outcome, run_url=args.run_url)
+        print_failures(outcome)
         action = report(args.repo, outcome, run_url=args.run_url, cwd=ROOT, dry_run=args.dry_run)
         print(f"mathlib_canary: {outcome.status} ({outcome.count} failing modules, "
               f"marker={outcome.marker}); {action}")

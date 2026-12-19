@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.Examples
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTime
 import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 import CslibFrontier.Computability.Complexity.Classes.Padding.NondeterministicExponential
@@ -16,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontier.Foundations.Data.Nat.LogStar
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Time Hierarchy, Padding, Infinitely-Often, and Quantitative Reduction Witnesses
@@ -112,7 +114,7 @@ theorem empty_mem_SUBEXP : (∅ : Set (List Bool)) ∈ SUBEXP encBits := by
   rw [mem_SUBEXP_iff]
   intro ε _
   obtain ⟨c, hc⟩ := computableInTimeAndSpace_of_const (encIn := encBits) (encOut := encBool) false
-  refine ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
+  refine mem_DTIME_iff_exists_space.mpr ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
     ⟨Function.const (List Bool) false, ?_, fun _ => by simp⟩⟩
   simpa only [Nat.zero_mul, Nat.zero_add] using hc
 
@@ -188,7 +190,7 @@ private theorem copyDegrees (L : Set (List Bool)) :
     TimedReductionDegrees encBits encBits L L 1 1 := by
   refine timedReductionDegrees_of_polylog (p := 0) (q := 0) (A := 1) (D := 1)
     (by norm_num) (by norm_num) (fun _ => Iff.rfl)
-    (ComputableInO.id' (encMid := encBits)) ?_
+    (ComputableInOWithOutput.id' (encMid := encBits)) ?_
   intro input
   simp [Real.rpow_one]
 
@@ -197,3 +199,50 @@ example (L : Set (List Bool)) (hard : L ∉ DTIME encBits (realPowerClock 2)) :
   transfer_time_exclusion (by norm_num) (by norm_num) (by norm_num) (copyDegrees L) hard
 
 end CslibFrontierTests.QuantitativeReduction
+
+namespace CslibFrontierTests.ContinuousTimeMax
+
+open Cslib.Complexity Cslib.Complexity.ContinuousTime Turing.MultiTapeTM
+
+private def sampleMax : MaxInstance where
+  entries := [100, 300, 200]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 1
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
+
+private def sampleBoundedMax : BoundedMaxInstance 5 where
+  entries := [2, 5, 1]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 1
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
+  le_bound i := by fin_cases i <;> decide
+
+private def sampleMaxZero : MaxInstance where
+  entries := [500, 100, 200]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 0
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
+
+private def sampleBoundedMaxZero : BoundedMaxInstance 5 where
+  entries := [5, 2, 1]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 0
+  strict_max j hj := by fin_cases j <;> first | exact absurd rfl hj | decide
+  le_bound i := by fin_cases i <;> decide
+
+example : maxIndexFun sampleMax = 1 := rfl
+example : boundedMaxIndexFun 5 sampleBoundedMax = 1 := rfl
+example : maxIndicatorParams sampleMax ⟨0, by decide⟩ = 2 := rfl
+example : maxIndicatorParams sampleMax ⟨1, by decide⟩ = 3 := rfl
+example : sampleMax ∉ maxZeroLang := by simp [maxZeroLang, sampleMax]
+example : maxRefInstance ∉ maxZeroLang := by simp [maxZeroLang, maxRefInstance]
+example : sampleMaxZero ∈ maxZeroLang := rfl
+example : sampleBoundedMax ∉ boundedMaxZeroLang 5 := by
+  simp [boundedMaxZeroLang, sampleBoundedMax]
+example : sampleBoundedMaxZero ∈ boundedMaxZeroLang 5 := rfl
+
+end CslibFrontierTests.ContinuousTimeMax
