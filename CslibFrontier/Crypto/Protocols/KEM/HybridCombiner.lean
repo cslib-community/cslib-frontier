@@ -46,8 +46,10 @@ theorems below.
   (`hybridToLeftKEMCCA`, `hybridToLeftPRF`, `swapHybridAdversary`), single-leg theorems
   (`hybridWordKEM_indCCA_of_left`, `hybridWordKEM_indCCA_of_right`), and best-of-both-worlds
   headlines for QSF (`qsfWordKEM_bestOfBothWorlds_indCCA`) and X-Wing
-  (`xWingWordKEM_bestOfBothWorlds_indCCA`, requiring PQ honest-encapsulation ciphertext-key binding
-  on the classical-secure leg).
+  (`xWingWordKEM_bestOfBothWorlds_indCCA`, requiring unconditional / support-wide PQ
+  honest-encapsulation ciphertext-key binding on the classical-secure leg — strictly stronger than
+  computational `C2PRI`, which for compressing KEMs with `|CT| > |K|` requires an additional
+  computational collision-finding hop).
 * **Asymptotic uniform strict-PPT IND-CCA refutation**: `brokenCombinerWordAttack`
   (`isOraclePPT_brokenCombinerWordAttack`) refutes IND-CCA of ciphertext-dropping combiners with a
   malleable classical component (`not_wordINDCCA_naiveCombiner`).
@@ -504,7 +506,9 @@ theorem combinerDistinct_xWing_pq {kemPQ kemTrad : WordKEM} (hWF2 : kemTrad.Well
   exact hne (List.append_inj h1 ((hWF2.ctSpace_length n ct₂ hsp2).trans hct2Star.symm)).1
 
 /-- Swapped `xWingWordContext` satisfies `CombinerDistinct` on the classical leg whenever `kemPQ`
-has honest-encapsulation ciphertext-key binding (`BIND-K-CT` / `C2PRI`). -/
+satisfies unconditional (support-wide / perfect) honest-encapsulation ciphertext-key binding — a
+hypothesis strictly stronger than computational `C2PRI` (for compressing KEMs with `|CT| > |K|`,
+full computational `C2PRI` requires an additional computational collision-finding hop). -/
 theorem combinerDistinct_xWing_trad_of_pqBind {kemPQ kemTrad : WordKEM} (hWF1 : kemPQ.WellFormed)
     (hPQBind : ∀ n keys, keys ∈ (ProbComp.eval (kemPQ.keyGen n)).support →
       ∀ enc ∈ (ProbComp.eval (kemPQ.encaps n keys.1)).support,
@@ -1551,7 +1555,9 @@ theorem qsfWordKEM_bestOfBothWorlds_indCCA
 `xWingWordKEM kemPQ kemTrad kdf` is uniform strict oracle-PPT IND-CCA secure whenever **either**
 `kemPQ` (ML-KEM) is IND-CCA + correct with `kdfLeft kdf` a PRF (even if `kemTrad` is broken),
 **or** `kemTrad` (X25519) is IND-CCA + correct with `kdfRight kdf` a PRF and `kemPQ` satisfies
-honest-encapsulation ciphertext-key binding (`BIND-K-CT` / `C2PRI`). -/
+unconditional (support-wide / perfect) honest-encapsulation ciphertext-key binding — strictly
+stronger than computational `C2PRI` (for compressing KEMs with `|CT| > |K|`, full computational
+`C2PRI` requires an additional computational collision-finding hop). -/
 theorem xWingWordKEM_bestOfBothWorlds_indCCA
     {kemPQ kemTrad : WordKEM} {kdf : KDFInput → List Bool} {outLen : ℕ → ℕ}
     (hEff1 : kemPQ.Efficient) (hEff2 : kemTrad.Efficient)
@@ -1622,22 +1628,6 @@ def brokenCombinerWordAttack : OracleDistinguisher :=
 theorem isOraclePPT_brokenCombinerWordAttack : IsOraclePPT encBool brokenCombinerWordAttack := by
   ppt [brokenCombinerWordAttack]
 
-private theorem pmf_bind_apply_true_of_const' {α : Type} (μ : PMF α) (f : α → PMF Bool)
-    (c : ENNReal) (hf : ∀ a ∈ μ.support, f a true = c) : (μ.bind f) true = c := by
-  rw [PMF.bind_apply]
-  calc ∑' a, μ a * f a true
-      = ∑' a, μ a * c := tsum_congr fun a => by
-          by_cases ha : a ∈ μ.support
-          · rw [hf a ha]
-          · have h0 : μ a = 0 := by simpa only [PMF.mem_support_iff, not_not] using ha
-            simp only [h0, zero_mul]
-    _ = c := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
-
-private theorem pmf_bind_eq_pure_of_const' {α β : Type} (μ : PMF α) (f : α → PMF β) (b : β)
-    (hf : ∀ a ∈ μ.support, f a = PMF.pure b) : μ.bind f = PMF.pure b := by
-  rw [← PMF.bind_const μ (PMF.pure b)]
-  exact PMF.bind_congr_on_support μ f (fun _ => PMF.pure b) hf
-
 private theorem naiveWord_malleable_attack_step {kemPQ kemTrad : WordKEM}
     {kdf : KDFInput → List Bool} (hCorr1 : kemPQ.Correct) (hCorr2 : kemTrad.Correct)
     (hWF1 : kemPQ.WellFormed) (hWF2 : kemTrad.WellFormed)
@@ -1703,24 +1693,24 @@ theorem advantage_brokenCombinerWordAttack_eq
   have hReal : ProbComp.eval (H.ccaRealGame brokenCombinerWordAttack n) = PMF.pure true := by
     rw [eval_kemCCARealGame_eq_run, hKG]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-    refine pmf_bind_eq_pure_of_const' _ _ _ fun k1 hk1 =>
-      pmf_bind_eq_pure_of_const' _ _ _ fun k2 hk2 => ?_
+    refine HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun k1 hk1 =>
+      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun k2 hk2 => ?_
     rw [hEnc]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-    refine pmf_bind_eq_pure_of_const' _ _ _ fun e1 he1 =>
-      pmf_bind_eq_pure_of_const' _ _ _ fun e2 he2 => ?_
+    refine HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun e1 he1 =>
+      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun e2 he2 => ?_
     rw [naiveWord_malleable_attack_step hCorr1 hCorr2 hWF1 hWF2 hkdfLen n hk1 hk2 he1 he2]
     simp only [beq_self_eq_true, ProbComp.eval_pure]
   have hIdealTrue : ProbComp.eval (H.ccaIdealGame id brokenCombinerWordAttack n) true =
       ((2 : ENNReal) ^ n)⁻¹ := by
     rw [eval_kemCCAIdealGame_eq_run, hKG]
     simp only [id_eq, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-    refine pmf_bind_apply_true_of_const' _ _ _ fun k1 hk1 =>
-      pmf_bind_apply_true_of_const' _ _ _ fun k2 hk2 => ?_
+    refine HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun k1 hk1 =>
+      HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun k2 hk2 => ?_
     rw [hEnc]
     simp only [pmf_norm, BitString.eval_sampleList, BitString.uniformList]
-    refine pmf_bind_apply_true_of_const' _ _ _ fun e1 he1 =>
-      pmf_bind_apply_true_of_const' _ _ _ fun e2 he2 => ?_
+    refine HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun e1 he1 =>
+      HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun e2 he2 => ?_
     have hss1 := (hWF1.encaps_length n k1.1 e1 (hWF1.pk_length n k1 hk1) he1).1
     have hss2 := (hWF2.encaps_length n k2.1 e2 (hWF2.pk_length n k2 hk2) he2).1
     have hkLen : (kdf ⟨e1.1, e2.1, []⟩).length = n := by
@@ -1762,20 +1752,9 @@ theorem not_wordINDCCA_naiveCombiner
       (ProbComp.eval ((hybridWordKEM kemPQ (addMalleableTagWord kemTrad) kdf
         (fun _ => [])).ccaIdealGame id brokenCombinerWordAttack n)) := by
     intro n hn
-    rw [advantage_brokenCombinerWordAttack_eq hCorr1 hCorr2 hWF1 hWF2 hkdfLen n,
-      ← NNReal.coe_le_coe]
-    have hpow : (2 : ℝ) ≤ (2 : ℝ) ^ n := by
-      simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hn
-    have hinv : ((2 : ℝ) ^ n)⁻¹ ≤ 1 / 2 := by
-      rw [one_div]
-      exact inv_anti₀ (by norm_num) hpow
-    have hle : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 := by
-      rw [← NNReal.coe_le_coe]
-      simp only [NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, NNReal.coe_one]
-      linarith
-    rw [NNReal.coe_sub hle]
-    simp only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, NNReal.coe_inv, NNReal.coe_pow]
-    linarith
+    rw [advantage_brokenCombinerWordAttack_eq hCorr1 hCorr2 hWF1 hWF2 hkdfLen n]
+    refine HybridCombiner.half_le_one_sub_inv ?_
+    simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0) ≤ 2) hn
   exact not_negligible_const (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
     (negligible_of_eventually_le hNeg (Filter.eventually_atTop.mpr ⟨1, hAdv⟩))
 
@@ -1797,28 +1776,43 @@ private noncomputable def bitWordKEM : WordKEM where
 
 private example :
     bitWordKEM.Efficient ∧ bitWordKEM.WellFormed ∧ bitWordKEM.Correct ∧
-      ∀ n, (bitWordKEM.toKEM n).Correct := by
+      (∀ n, (bitWordKEM.toKEM n).Correct) ∧
+      CombinerDistinct bitWordKEM bitWordKEM (xWingWordContext ∘ swapContextInput) ∧
+      ¬ Game.Indistinguishable
+        (fun D n => ProbComp.eval ((hybridWordKEM bitWordKEM (addMalleableTagWord bitWordKEM)
+          (fun x => x.ss₁) (fun _ => [])).ccaRealGame D n))
+        (fun D n => ProbComp.eval ((hybridWordKEM bitWordKEM (addMalleableTagWord bitWordKEM)
+          (fun x => x.ss₁) (fun _ => [])).ccaIdealGame id D n))
+        (IsOraclePPT encBool) := by
   have hCorr : bitWordKEM.Correct := by
     intro n _ _ kc hkc
     supp_cases hkc [bitWordKEM] with ⟨k, hk, rfl⟩
     have hlen := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hk)
     simp only [bitWordKEM, hlen, beq_self_eq_true, ↓reduceIte, and_self]
+  have hWF : bitWordKEM.WellFormed := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro n keys hkeys
+      supp_cases hkeys [bitWordKEM] with ⟨pk, hpk, rfl⟩
+      exact BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hpk)
+    · intro n _ kc _ hkc
+      supp_cases hkc [bitWordKEM] with ⟨k, hk, rfl⟩
+      have hlen := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hk)
+      exact ⟨hlen, hlen⟩
+    · intro n ct hct
+      simpa only [bitWordKEM, id_eq, beq_iff_eq] using hct
+    · intro n _ ct k hd
+      simp only [bitWordKEM] at hd
+      split_ifs at hd with hlen
+      exact (Option.some.inj hd).symm ▸ (beq_iff_eq.mp hlen)
   refine ⟨⟨by polytime [bitWordKEM], by polytime [bitWordKEM], by polytime [bitWordKEM],
-    by ppt [bitWordKEM], by ppt [bitWordKEM], by polytime [bitWordKEM]⟩, ⟨?_, ?_, ?_, ?_⟩,
-    hCorr, fun n => hCorr.toKEM n⟩
-  · intro n keys hkeys
-    supp_cases hkeys [bitWordKEM] with ⟨pk, hpk, rfl⟩
-    exact BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hpk)
-  · intro n _ kc _ hkc
-    supp_cases hkc [bitWordKEM] with ⟨k, hk, rfl⟩
-    have hlen := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hk)
-    exact ⟨hlen, hlen⟩
-  · intro n ct hct
-    simpa only [bitWordKEM, id_eq, beq_iff_eq] using hct
-  · intro n _ ct k hd
-    simp only [bitWordKEM] at hd
-    split_ifs at hd with hlen
-    exact (Option.some.inj hd).symm ▸ (beq_iff_eq.mp hlen)
+    by ppt [bitWordKEM], by ppt [bitWordKEM], by polytime [bitWordKEM]⟩, hWF, hCorr,
+    fun n => hCorr.toKEM n, combinerDistinct_xWing_trad_of_pqBind hWF ?_,
+    not_wordINDCCA_naiveCombiner hCorr hCorr hWF hWF (fun _ _ _ => rfl)⟩
+  intro n _ _ enc henc ct _ hne hdec
+  supp_cases henc [bitWordKEM] with ⟨k, _, rfl⟩
+  simp only [bitWordKEM] at hdec
+  split_ifs at hdec
+  exact hne (Option.some.inj hdec)
 
 end WordNonVacuity
 

@@ -300,9 +300,10 @@ def ccaDecapsOracle [DecidableEq CT] (E : KEM PK SK CT K) (sk : SK) (ctStar : CT
     ccaDecapsOracle E sk ctStar c = pure (E.decaps sk c) := by
   simp only [ccaDecapsOracle, ite_eq_right hne]
 
-/-- Canonical single-challenge IND-CCA experiment for a typed `KEM PK SK CT K` ([CramerShoup2003],
-Section 7.1.2): `b = false` supplies the encapsulated key, `b = true` supplies an independent draw
-from `sampleKey`, and decapsulation queries equal to `ctStar` are rejected with `none`. -/
+/-- Canonical post-challenge single-challenge IND-CCA experiment for a typed `KEM PK SK CT K`
+([CramerShoup2003], Section 7.1.2; no pre-challenge decapsulation phase, matching `CCAAdversary`):
+`b = false` supplies the encapsulated key, `b = true` supplies an independent draw from `sampleKey`,
+and decapsulation queries equal to `ctStar` are rejected with `none`. -/
 def ccaExperiment [DecidableEq CT] (E : KEM PK SK CT K) (sampleKey : ProbComp K)
     (A : CCAAdversary PK CT K) (b : Bool) : Experiment := do
   let keys ← E.keyGen
@@ -528,24 +529,30 @@ theorem qsfHybridKEM_malBindK_implies_combiner_collision
   exact hne (HybridCiphertext.ext (congrArg QSFInput.ctPQ heq) (congrArg QSFInput.ctTrad heq))
 
 /-- **Variable-length byte QSF `MAL-BIND-K` collision reduction**: composing `H` with
-`encodeQSFBytes` turns every `MAL-BIND-K` break into a byte collision for `H`. -/
+`encodeQSFBytes` turns every `MAL-BIND-K` break whose two decapsulated inputs fit within the
+4-byte `i2osp` length framing into a byte collision for `H`. -/
 theorem qsfBytes_malBindK_implies_hash_collision {SK₁ SK₂ K : Type} [DecidableEq K]
     (kemPQ : KEM (List Byte) SK₁ (List Byte) (List Byte))
     (kemTrad : KEM (List Byte) SK₂ (List Byte) (List Byte))
     (H : List Byte → K) (label : List Byte)
     {claim : MalBindKClaim (HybridSecretKey SK₁ SK₂ (List Byte) (List Byte))
       (HybridCiphertext (List Byte) (List Byte))}
-    (hFit : ∀ inp, (encodeQSFBytes inp).isSome)
+    (hFit₁ : ∀ s t, kemPQ.decaps claim.sk₁.skPQ claim.ct₁.pq = some s →
+      kemTrad.decaps claim.sk₁.skTrad claim.ct₁.trad = some t →
+      (encodeQSFBytes ⟨s, t, claim.ct₁.pq, claim.ct₁.trad, claim.sk₁.pkPQ, claim.sk₁.pkTrad,
+        label⟩).isSome)
+    (hFit₂ : ∀ s t, kemPQ.decaps claim.sk₂.skPQ claim.ct₂.pq = some s →
+      kemTrad.decaps claim.sk₂.skTrad claim.ct₂.trad = some t →
+      (encodeQSFBytes ⟨s, t, claim.ct₂.pq, claim.ct₂.trad, claim.sk₂.pkPQ, claim.sk₂.pkTrad,
+        label⟩).isSome)
     (hwin : isMalBindKCollision (qsfHybridKEM kemPQ kemTrad
       (fun inp => H ((encodeQSFBytes inp).getD [])) label) claim = true) :
     ∃ b₁ b₂ : List Byte, b₁ ≠ b₂ ∧ H b₁ = H b₂ := by
   obtain ⟨hne, k, hd1, hd2⟩ := isMalBindKCollision_eq_true_iff.mp hwin
-  obtain ⟨s1, t1, _, _, hc1⟩ := qsfHybridKEM_decaps_eq_some_iff.mp hd1
-  obtain ⟨s2, t2, _, _, hc2⟩ := qsfHybridKEM_decaps_eq_some_iff.mp hd2
-  obtain ⟨b1, hb1⟩ := Option.isSome_iff_exists.mp
-    (hFit ⟨s1, t1, claim.ct₁.pq, claim.ct₁.trad, claim.sk₁.pkPQ, claim.sk₁.pkTrad, label⟩)
-  obtain ⟨b2, hb2⟩ := Option.isSome_iff_exists.mp
-    (hFit ⟨s2, t2, claim.ct₂.pq, claim.ct₂.trad, claim.sk₂.pkPQ, claim.sk₂.pkTrad, label⟩)
+  obtain ⟨s1, t1, hp1, ht1, hc1⟩ := qsfHybridKEM_decaps_eq_some_iff.mp hd1
+  obtain ⟨s2, t2, hp2, ht2, hc2⟩ := qsfHybridKEM_decaps_eq_some_iff.mp hd2
+  obtain ⟨b1, hb1⟩ := Option.isSome_iff_exists.mp (hFit₁ s1 t1 hp1 ht1)
+  obtain ⟨b2, hb2⟩ := Option.isSome_iff_exists.mp (hFit₂ s2 t2 hp2 ht2)
   refine ⟨b1, b2, fun hEq => ?_,
     by simpa only [hb1, hb2, Option.getD_some] using hc1.trans hc2.symm⟩
   have hinp := encodeQSFBytes_injective hb1 (hEq ▸ hb2)
@@ -694,23 +701,22 @@ def brokenCombinerIndCCAAttack {PK₁ CT₁ PK₂ CT₂ K : Type} [DecidableEq K
     let reply ← ProbOracleComp.query ⟨chal.ct.pq, ⟨chal.ct.trad.core, !chal.ct.trad.tag⟩⟩
     return match reply with | some kReal => decide (kReal = chal.key) | none => false
 
-private theorem pmf_bind_apply_true_of_const {α : Type} (μ : PMF α) (f : α → PMF Bool)
-    (c : ENNReal) (hf : ∀ a ∈ μ.support, f a true = c) : (μ.bind f) true = c := by
-  rw [PMF.bind_apply]
-  calc ∑' a, μ a * f a true
-      = ∑' a, μ a * c := tsum_congr fun a => by
-          by_cases ha : a ∈ μ.support
-          · rw [hf a ha]
-          · have h0 : μ a = 0 := by simpa only [PMF.mem_support_iff, not_not] using ha
-            simp only [h0, zero_mul]
-    _ = c := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+/-- A two-stage `Bool` distribution outputs `true` with probability `c` when every supported
+second stage does. -/
+protected theorem pmf_bind_apply_true_of_const {α : Type} (μ : PMF α) (f : α → PMF Bool)
+    (c : ENNReal) (hf : ∀ a ∈ μ.support, f a true = c) : (μ.bind f) true = c :=
+  le_antisymm (PMF.bind_apply_le_on_support μ fun a ha => (hf a ha).le)
+    (PMF.le_bind_apply_on_support μ fun a ha => (hf a ha).ge)
 
-private theorem pmf_bind_eq_pure_of_const {α β : Type} (μ : PMF α) (f : α → PMF β) (b : β)
+/-- A two-stage distribution equals `PMF.pure b` when every supported second stage equals
+`PMF.pure b`. -/
+protected theorem pmf_bind_eq_pure_of_const {α β : Type} (μ : PMF α) (f : α → PMF β) (b : β)
     (hf : ∀ a ∈ μ.support, f a = PMF.pure b) : μ.bind f = PMF.pure b := by
   rw [← PMF.bind_const μ (PMF.pure b)]
   exact PMF.bind_congr_on_support μ f (fun _ => PMF.pure b) hf
 
-private theorem half_le_one_sub_inv {c : ℝ≥0} (hc : 2 ≤ c) : (1 / 2 : ℝ≥0) ≤ 1 - c⁻¹ := by
+/-- For `2 ≤ c` in `ℝ≥0`, `1 / 2 ≤ 1 - c⁻¹`. -/
+protected theorem half_le_one_sub_inv {c : ℝ≥0} (hc : 2 ≤ c) : (1 / 2 : ℝ≥0) ≤ 1 - c⁻¹ := by
   rw [← NNReal.coe_le_coe]
   have hcR : (2 : ℝ) ≤ (c : ℝ) := by exact_mod_cast hc
   have hinv : (c : ℝ)⁻¹ ≤ 1 / 2 := by
@@ -740,10 +746,10 @@ theorem brokenCombiner_cca_attack_advantage_one
     simp only [ccaKeyRecoveryExperiment, naiveHybridKEM, qsfHybridKEM, addMalleableTag,
       brokenCombinerKeyRecoveryAttack, ProbOracleComp.run_bind, ProbOracleComp.run_query,
       ProbOracleComp.run_pure, pmf_norm]
-    refine pmf_bind_eq_pure_of_const _ _ _ fun kpq hkpq =>
-      pmf_bind_eq_pure_of_const _ _ _ fun ktrad hktrad =>
-      pmf_bind_eq_pure_of_const _ _ _ fun epq hepq =>
-      pmf_bind_eq_pure_of_const _ _ _ fun etrad hetrad => ?_
+    refine HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun kpq hkpq =>
+      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun ktrad hktrad =>
+      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun epq hepq =>
+      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun etrad hetrad => ?_
     have hne : (⟨epq.1, ⟨etrad.1, true⟩⟩ : HybridCiphertext CT₁ (MalleableTagCT CT₂)) ≠
         ⟨epq.1, ⟨etrad.1, false⟩⟩ :=
       fun h => Bool.noConfusion (congrArg (fun c => c.trad.tag) h)
@@ -767,10 +773,10 @@ theorem brokenCombiner_indcca_advantage_eq
     simp only [ccaExperiment, naiveHybridKEM, qsfHybridKEM, addMalleableTag,
       brokenCombinerIndCCAAttack, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
       ProbOracleComp.run_query, ProbOracleComp.run_pure, pmf_norm]
-    refine pmf_bind_eq_pure_of_const _ _ _ fun kpq hkpq =>
-      pmf_bind_eq_pure_of_const _ _ _ fun ktrad hktrad =>
-      pmf_bind_eq_pure_of_const _ _ _ fun epq hepq =>
-      pmf_bind_eq_pure_of_const _ _ _ fun etrad hetrad => ?_
+    refine HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun kpq hkpq =>
+      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun ktrad hktrad =>
+      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun epq hepq =>
+      HybridCombiner.pmf_bind_eq_pure_of_const _ _ _ fun etrad hetrad => ?_
     have hne : (⟨epq.1, ⟨etrad.1, true⟩⟩ : HybridCiphertext CT₁ (MalleableTagCT CT₂)) ≠
         ⟨epq.1, ⟨etrad.1, false⟩⟩ :=
       fun h => Bool.noConfusion (congrArg (fun c => c.trad.tag) h)
@@ -782,10 +788,10 @@ theorem brokenCombiner_indcca_advantage_eq
     simp only [ccaExperiment, naiveHybridKEM, qsfHybridKEM, addMalleableTag,
       brokenCombinerIndCCAAttack, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_query,
       ProbOracleComp.run_pure, ProbComp.eval_uniform, pmf_norm]
-    refine pmf_bind_apply_true_of_const _ _ _ fun kpq hkpq =>
-      pmf_bind_apply_true_of_const _ _ _ fun ktrad hktrad =>
-      pmf_bind_apply_true_of_const _ _ _ fun epq hepq =>
-      pmf_bind_apply_true_of_const _ _ _ fun etrad hetrad => ?_
+    refine HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun kpq hkpq =>
+      HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun ktrad hktrad =>
+      HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun epq hepq =>
+      HybridCombiner.pmf_bind_apply_true_of_const _ _ _ fun etrad hetrad => ?_
     have hne : (⟨epq.1, ⟨etrad.1, true⟩⟩ : HybridCiphertext CT₁ (MalleableTagCT CT₂)) ≠
         ⟨epq.1, ⟨etrad.1, false⟩⟩ :=
       fun h => Bool.noConfusion (congrArg (fun c => c.trad.tag) h)
@@ -808,7 +814,7 @@ theorem brokenCombiner_indcca_advantage_ge_half
     (1 / 2 : ℝ≥0) ≤ ccaAdvantage (naiveHybridKEM kemPQ (addMalleableTag kemTrad) combine) ($ᵗ K)
       brokenCombinerIndCCAAttack := by
   rw [brokenCombiner_indcca_advantage_eq kemPQ kemTrad combine hPQ hTrad]
-  exact half_le_one_sub_inv (by exact_mod_cast hcard)
+  exact HybridCombiner.half_le_one_sub_inv (by exact_mod_cast hcard)
 
 /-! ### Section 5: Typed Non-Vacuity and Boundary Witnesses -/
 
@@ -875,6 +881,56 @@ private example :
   apply NNReal.eq
   rw [NNReal.coe_sub (by norm_num)]
   norm_num
+
+private def constByte32KEM : KEM (List Byte) Unit (List Byte) (List Byte) where
+  keyGen := pure (List.replicate 32 0x00, ())
+  encaps _ := pure (List.replicate 32 0x01, List.replicate 32 0x02)
+  decaps _ ct := if ct.length = 32 then some (List.replicate 32 0x01) else none
+
+private example :
+    (∃ b₁ b₂ : List Byte, b₁ ≠ b₂ ∧ (fun _ : List Byte => (0 : Byte)) b₁ = 0) ∧
+    ((∃ b₁ b₂ : List Byte, b₁ ≠ b₂ ∧ (fun _ : List Byte => (0 : Byte)) b₁ = 0) ∨
+      isBindKCTCollision constByte32KEM ()
+        ⟨List.replicate 32 0x01, List.replicate 32 0x02⟩ = true) := by
+  let sk : HybridSecretKey Unit Unit (List Byte) (List Byte) :=
+    ⟨(), (), List.replicate 32 0x00, List.replicate 32 0x00⟩
+  let ct1 : HybridCiphertext (List Byte) (List Byte) :=
+    ⟨List.replicate 32 0x01, List.replicate 32 0x01⟩
+  let ct2 : HybridCiphertext (List Byte) (List Byte) :=
+    ⟨List.replicate 32 0x02, List.replicate 32 0x01⟩
+  have hctNe : ct1 ≠ ct2 := fun h => by
+    have hhd := congrArg (fun c => c.pq.head?) h
+    simp only [ct1, ct2, List.head?_replicate, OfNat.ofNat_ne_zero, ↓reduceIte,
+      Option.some.injEq] at hhd
+    exact absurd hhd (by decide)
+  have hLen (c k : List Byte) (h : constByte32KEM.decaps () c = some k) : k.length = 32 := by
+    simp only [constByte32KEM] at h
+    split_ifs at h
+    exact (Option.some.inj h).symm ▸ List.length_replicate
+  obtain ⟨b32, hb32⟩ :=
+    Option.isSome_iff_exists.mp (i2osp_isSome_iff.mpr (by decide : 32 < 256 ^ 4))
+  have hFit : ∀ ct : HybridCiphertext (List Byte) (List Byte),
+      ct.pq.length = 32 → ct.trad.length = 32 →
+      ∀ s t, constByte32KEM.decaps () ct.pq = some s → constByte32KEM.decaps () ct.trad = some t →
+      (encodeQSFBytes ⟨s, t, ct.pq, ct.trad, sk.pkPQ, sk.pkTrad, xWingLabel⟩).isSome := by
+    intro ct hp ht s t hs ht'
+    simp only [encodeQSFBytes, hLen _ _ hs, hLen _ _ ht', hp, ht, sk, List.length_replicate,
+      hb32, Option.map_some, Option.bind_some, Option.isSome_some]
+  have hQSF := qsfBytes_malBindK_implies_hash_collision constByte32KEM constByte32KEM
+    (fun _ : List Byte => (0 : Byte)) xWingLabel (claim := ⟨sk, ct1, sk, ct2⟩)
+    (hFit ct1 List.length_replicate List.length_replicate)
+    (hFit ct2 List.length_replicate List.length_replicate)
+    (isMalBindKCollision_eq_true_iff.mpr ⟨hctNe, 0,
+      by simp only [qsfHybridKEM, constByte32KEM, ct1, List.length_replicate, ↓reduceIte],
+      by simp only [qsfHybridKEM, constByte32KEM, ct2, List.length_replicate, ↓reduceIte]⟩)
+  have hXW := xWingBytes_bindKCT_implies_collision_or_pqBindKCT constByte32KEM constByte32KEM
+    (fun _ : List Byte => (0 : Byte)) (sk := sk) (claim := ⟨ct1, ct2⟩) hLen hLen rfl
+    (isBindKCTCollision_eq_true_iff.mpr ⟨hctNe, 0,
+      by simp only [xWingHybridKEM, qsfHybridKEM, constByte32KEM, ct1, List.length_replicate,
+        ↓reduceIte, Function.comp_apply],
+      by simp only [xWingHybridKEM, qsfHybridKEM, constByte32KEM, ct2, List.length_replicate,
+        ↓reduceIte, Function.comp_apply]⟩)
+  exact ⟨hQSF, hXW⟩
 
 end TypedNonVacuity
 
