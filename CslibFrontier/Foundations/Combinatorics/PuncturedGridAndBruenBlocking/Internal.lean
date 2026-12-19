@@ -8,19 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
+public import CslibFrontier.Foundations.Combinatorics.PuncturedGridAndBruenBlocking.GridMinProd
 public import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 
+import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
-import CslibFrontier.Tactic.NatDegree
-import CslibFrontier.Tactic.SumRing
 import Mathlib.RingTheory.MvPolynomial.MonomialOrder.DegLex
 
 /-!
 # Shared Internal Helpers for Punctured Grids and Bruen Blocking
 
-Internal Hasse-vanishing, shift-based last-variable division, and field-level Schauz–Lasoń
+Internal Hasse-vanishing, shift-based last-variable division, and `gridMinProd` monotonicity
 helpers shared across the `PuncturedGridAndBruenBlocking` submodules. Sibling modules import this
 module privately so clients of `PuncturedGridAndBruenBlocking` do not see these internal
 declarations.
@@ -173,8 +173,8 @@ shift coefficients via `shift x'`, and the last coordinate shifts the outer vari
 theorem lastVariableEquiv_shift_snoc {m : ℕ} {R : Type*} [CommSemiring R]
     (x' : Fin m → R) (y : R) (Q : MvPolynomial (Fin (m + 1)) R) :
     MvPolynomial.lastVariableEquiv R m (MvPolynomial.shift (Fin.snoc x' y) Q) =
-      Polynomial.aeval (Polynomial.X + Polynomial.C (MvPolynomial.C y))
-        ((MvPolynomial.lastVariableEquiv R m Q).map (MvPolynomial.shift x').toRingHom) := by
+      ((MvPolynomial.lastVariableEquiv R m Q).map (MvPolynomial.shift x').toRingHom).comp
+        (Polynomial.X + Polynomial.C (MvPolynomial.C y)) := by
   have h : (MvPolynomial.lastVariableEquiv R m).toRingHom.comp
         (MvPolynomial.shift (Fin.snoc x' y)).toRingHom =
       ((Polynomial.aeval
@@ -187,54 +187,15 @@ theorem lastVariableEquiv_shift_snoc {m : ℕ} {R : Type*} [CommSemiring R]
       simp [MvPolynomial.shift]
     · intro i
       refine Fin.lastCases ?_ (fun j => ?_) i <;> simp [MvPolynomial.shift_X]
+  rw [Polynomial.comp_eq_aeval]
   exact RingHom.congr_fun h Q
 
-/-- Monomial coefficient lookup through `lastVariableEquiv`. -/
-theorem coeff_coeff_lastVariableEquiv {m : ℕ} {R : Type*} [CommSemiring R]
-    (Q : MvPolynomial (Fin (m + 1)) R) (k : ℕ) (α' : Fin m →₀ ℕ) :
-    ((MvPolynomial.lastVariableEquiv R m Q).coeff k).coeff α' =
-      Q.coeff (Finsupp.equivFunOnFinite.symm (Fin.snoc α' k)) := by
-  classical
-  induction Q using MvPolynomial.induction_on' with
-  | monomial β r =>
-    let β' : Fin m →₀ ℕ := Finsupp.equivFunOnFinite.symm (Fin.init β)
-    have hmon : MvPolynomial.lastVariableEquiv R m (MvPolynomial.monomial β r) =
-        Polynomial.C (MvPolynomial.monomial β' r) * Polynomial.X ^ β (Fin.last m) := by
-      rw [MvPolynomial.monomial_eq, Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-        Fin.prod_univ_castSucc, ← mul_assoc, map_mul, map_mul, map_prod, map_pow,
-        MvPolynomial.lastVariableEquiv_C, MvPolynomial.lastVariableEquiv_X_last]
-      congr 1
-      rw [MvPolynomial.monomial_eq, Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-        map_mul, map_prod]
-      congr 1
-      exact Finset.prod_congr rfl fun j _ => by simp [β', Fin.init]
-    have hiff : Finsupp.equivFunOnFinite.symm (Fin.snoc α' k) = β ↔
-        k = β (Fin.last m) ∧ α' = β' := by
-      constructor
-      · rintro rfl
-        refine ⟨by simp, ?_⟩
-        ext j
-        simp [β']
-      · rintro ⟨hk, rfl⟩
-        ext i
-        exact Fin.lastCases (by simp [hk]) (fun j => by simp [β', Fin.init]) i
-    rw [hmon, Polynomial.coeff_C_mul_X_pow, MvPolynomial.coeff_monomial]
-    split_ifs with hk h2 h2
-    · rw [MvPolynomial.coeff_monomial, ite_eq_left (hiff.mp h2).2]
-    · rw [MvPolynomial.coeff_monomial, ite_eq_right fun h => h2 (hiff.mpr ⟨hk, h⟩)]
-    · exact absurd (hiff.mp h2).1 hk
-    · rfl
-  | add p q hp hq =>
-    rw [map_add, Polynomial.coeff_add, AddMonoidAlgebra.coeff_add, add_apply,
-      AddMonoidAlgebra.coeff_add, add_apply, hp, hq]
-
-private theorem vanishesToOrder_lagrangeLast {m t : ℕ} {K : Type*} [Field K] [DecidableEq K]
+private theorem vanishesToOrder_interpolateLast {m t : ℕ} {K : Type*} [Field K] [DecidableEq K]
     (P : MvPolynomial (Fin (m + 1)) K) {Z : Finset K} (S' : Fin m → Finset K)
     (hvan : ∀ x' ∈ Fintype.piFinset S', ∀ b ∈ Z, VanishesToOrder P (Fin.snoc x' b) t)
     {x' : Fin m → K} (hx' : x' ∈ Fintype.piFinset S') (y : K) :
-    VanishesToOrder ((MvPolynomial.lastVariableEquiv K m).symm
-      (∑ b ∈ Z, Polynomial.C (MvPolynomial.specializeLast b P) *
-        (Lagrange.basis Z id b).map MvPolynomial.C)) (Fin.snoc x' y) t := by
+    VanishesToOrder (MvPolynomial.interpolateLast Z id (fun b => MvPolynomial.specializeLast b P))
+      (Fin.snoc x' y) t := by
   intro α hα
   rw [← coeff_shift_eq_eval_mvHasseDeriv]
   let α' : Fin m →₀ ℕ := Finsupp.equivFunOnFinite.symm (Fin.init α)
@@ -247,9 +208,9 @@ private theorem vanishesToOrder_lagrangeLast {m t : ℕ} {K : Type*} [Field K] [
         Fin.sum_univ_castSucc]
       rfl
     omega
-  rw [hα_eq, ← coeff_coeff_lastVariableEquiv, lastVariableEquiv_shift_snoc,
-    AlgEquiv.apply_symm_apply, Polynomial.map_sum, map_sum, Polynomial.finsetSum_coeff,
-    MvPolynomial.coeff_sum]
+  rw [hα_eq, ← Cslib.ForMathlib.MvPolynomial.coeff_coeff_lastVariableEquiv,
+    lastVariableEquiv_shift_snoc, Cslib.ForMathlib.MvPolynomial.lastVariableEquiv_interpolateLast,
+    Polynomial.map_sum, Polynomial.sum_comp, Polynomial.finsetSum_coeff, MvPolynomial.coeff_sum]
   refine Finset.sum_eq_zero fun b hb => ?_
   have hmap_C : ((Lagrange.basis Z id b).map (MvPolynomial.C : K →+* MvPolynomial (Fin m) K)).map
       (MvPolynomial.shift x').toRingHom = (Lagrange.basis Z id b).map MvPolynomial.C := by
@@ -257,33 +218,25 @@ private theorem vanishesToOrder_lagrangeLast {m t : ℕ} {K : Type*} [Field K] [
     congr 1
     ext r
     simp [MvPolynomial.shift]
-  have haeval_C : Polynomial.aeval
-      (Polynomial.X + Polynomial.C (MvPolynomial.C y) : Polynomial (MvPolynomial (Fin m) K))
-      ((Lagrange.basis Z id b).map (MvPolynomial.C : K →+* MvPolynomial (Fin m) K)) =
-      (Polynomial.aeval (Polynomial.X + Polynomial.C y) (Lagrange.basis Z id b)).map
-        MvPolynomial.C := by
-    induction Lagrange.basis Z id b using Polynomial.induction_on' with
-    | add p q hp hq => simp [map_add, hp, hq]
-    | monomial n c =>
-      simp [Polynomial.map_monomial, Polynomial.aeval_monomial, Polynomial.algebraMap_eq]
-  rw [Polynomial.map_mul, Polynomial.map_C, hmap_C, map_mul, Polynomial.aeval_C,
-    Polynomial.algebraMap_eq, haeval_C, Polynomial.coeff_C_mul, Polynomial.coeff_map,
-    mul_comm, MvPolynomial.coeff_C_mul]
+  have hcomp_C :
+      ((Lagrange.basis Z id b).map (MvPolynomial.C : K →+* MvPolynomial (Fin m) K)).comp
+          (Polynomial.X + Polynomial.C (MvPolynomial.C y)) =
+        ((Lagrange.basis Z id b).comp (Polynomial.X + Polynomial.C y)).map MvPolynomial.C := by
+    rw [Polynomial.map_comp]
+    simp
+  rw [Polynomial.map_mul, Polynomial.map_C, hmap_C, Polynomial.mul_comp, Polynomial.C_comp,
+    hcomp_C, Polynomial.coeff_C_mul, Polynomial.coeff_map, mul_comm, MvPolynomial.coeff_C_mul]
   have hspec0 : (MvPolynomial.shift x' (MvPolynomial.specializeLast b P)).coeff α' = 0 := by
     have hspec_eq : MvPolynomial.shift x' (MvPolynomial.specializeLast b P) =
         (MvPolynomial.lastVariableEquiv K m (MvPolynomial.shift (Fin.snoc x' b) P)).coeff 0 := by
-      rw [Polynomial.coeff_zero_eq_eval_zero]
-      have hhom : (MvPolynomial.shift x').toRingHom.comp (MvPolynomial.specializeLast b) =
-          (Polynomial.evalRingHom 0).comp ((MvPolynomial.lastVariableEquiv K m).toRingHom.comp
-            (MvPolynomial.shift (Fin.snoc x' b)).toRingHom) := by
-        apply MvPolynomial.ringHom_ext
-        · intro r
-          simp [MvPolynomial.shift, MvPolynomial.specializeLast_apply]
-        · intro i
-          refine Fin.lastCases ?_ (fun j => ?_) i <;>
-            simp [MvPolynomial.shift_X, MvPolynomial.specializeLast_apply]
-      exact RingHom.congr_fun hhom P
-    rw [hspec_eq, coeff_coeff_lastVariableEquiv, coeff_shift_eq_eval_mvHasseDeriv]
+      rw [lastVariableEquiv_shift_snoc, Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_comp,
+        Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_C, zero_add,
+        MvPolynomial.specializeLast_apply]
+      change (MvPolynomial.shift x').toRingHom _ = _
+      rw [← Polynomial.eval_map_apply]
+      simp [MvPolynomial.shift]
+    rw [hspec_eq, Cslib.ForMathlib.MvPolynomial.coeff_coeff_lastVariableEquiv,
+      coeff_shift_eq_eval_mvHasseDeriv]
     apply hvan x' hx' b hb
     rw [Finsupp.sum_fintype _ _ (fun _ => rfl), Fin.sum_univ_castSucc]
     have hsum' : α'.sum (fun _ c => c) = ∑ j : Fin m, α' j :=
@@ -335,43 +288,6 @@ private theorem totalDegree_add_card_le_of_prodLastSub_mul_add {m : ℕ} {K : Ty
   rw [hα_eq, map_add, Finsupp.degree_single, MvPolynomial.degree_degLexDegree, add_comm] at hle
   exact hle
 
-private theorem eq_lagrangeLast_of_specializeLast_eq {m : ℕ} {K : Type*} [Field K] [DecidableEq K]
-    {P Rem : MvPolynomial (Fin (m + 1)) K} {Z : Finset K} (hZ : Z.Nonempty)
-    (hRem_lt : Rem.degreeOf (Fin.last m) < Z.card)
-    (hspec : ∀ b ∈ Z, MvPolynomial.specializeLast b Rem = MvPolynomial.specializeLast b P) :
-    Rem = (MvPolynomial.lastVariableEquiv K m).symm
-      (∑ b ∈ Z, Polynomial.C (MvPolynomial.specializeLast b P) *
-        (Lagrange.basis Z id b).map MvPolynomial.C) := by
-  let e := MvPolynomial.lastVariableEquiv K m
-  let lagPoly : Polynomial (MvPolynomial (Fin m) K) :=
-    ∑ b ∈ Z, Polynomial.C (MvPolynomial.specializeLast b P) *
-      (Lagrange.basis Z id b).map MvPolynomial.C
-  apply e.injective
-  conv_rhs => rw [AlgEquiv.apply_symm_apply]
-  have hbasis (b : K) (hb : b ∈ Z) := Lagrange.natDegree_basis (Set.injOn_id _) hb
-  have hlag_deg : lagPoly.natDegree < Z.card := by
-    have hpos : 0 < Z.card := Finset.card_pos.mpr hZ
-    have hle : lagPoly.natDegree ≤ Z.card - 1 := by nat_degree [lagPoly]
-    omega
-  refine Polynomial.eq_of_natDegree_lt_card_of_eval_eq (ι := Z) (e Rem) lagPoly
-    (f := fun b => MvPolynomial.C b.val)
-    (fun a b hab => Subtype.ext (MvPolynomial.C_injective (Fin m) K hab))
-    (fun ⟨b, hb⟩ => ?_) (by
-      rw [Fintype.card_coe]
-      exact max_lt ((MvPolynomial.natDegree_lastVariableEquiv Rem).symm ▸ hRem_lt) hlag_deg)
-  change (e Rem).eval (MvPolynomial.C b) = lagPoly.eval (MvPolynomial.C b)
-  rw [← MvPolynomial.specializeLast_apply, hspec b hb, Polynomial.eval_finsetSum,
-    Finset.sum_eq_single_of_mem b hb]
-  · have hself : Polynomial.eval b (Lagrange.basis Z id b) = 1 :=
-      Lagrange.eval_basis_self (Set.injOn_id _) hb
-    rw [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_map,
-      Polynomial.eval₂_at_apply, hself, map_one, mul_one]
-  · intro b' _ hne
-    have hne0 : Polynomial.eval b (Lagrange.basis Z id b') = 0 :=
-      Lagrange.eval_basis_of_ne (v := id) hne hb
-    rw [Polynomial.eval_mul, Polynomial.eval_map, Polynomial.eval₂_at_apply,
-      hne0, map_zero, mul_zero]
-
 /-- Monic last-variable division by `prodLastSub Z`: decomposes `P = prodLastSub Z * Q + Rem`
 with `Rem` vanishing to order `t` on every slice `(x', y)` (`x' ∈ piFinset S'`) whenever `P`
 vanishes to order `t` on `piFinset S' × Z`, and `Q.totalDegree + Z.card ≤ P.totalDegree` for
@@ -417,7 +333,12 @@ theorem exists_divByMonic_prodLastSub_vanishes {m t : ℕ} {K : Type*} [Field K]
   refine ⟨Q, Rem, hdiv, fun x' hx' y => ?_,
     totalDegree_add_card_le_of_prodLastSub_mul_add hdiv hRem_deg hRem_lt⟩
   by_cases hZ : Z.Nonempty
-  · have hRem_eq := eq_lagrangeLast_of_specializeLast_eq (P := P) hZ (hRem_lt hZ) fun b hb => by
+  · have hRem_eq :
+        Rem = MvPolynomial.interpolateLast Z id (fun b => MvPolynomial.specializeLast b P) := by
+      refine MvPolynomial.eq_of_specializeLast_eq (Set.injOn_id _) (hRem_lt hZ)
+        (lt_of_le_of_lt (MvPolynomial.degreeOf_last_interpolateLast_le (Set.injOn_id _) _)
+          (Nat.sub_lt (Finset.card_pos.mpr hZ) Nat.one_pos)) fun b hb => ?_
+      rw [MvPolynomial.specializeLast_interpolateLast (Set.injOn_id _) _ hb]
       have hspec := congrArg (MvPolynomial.specializeLast b) hdiv
       have hg0 : MvPolynomial.specializeLast b (prodLastSub (m := m) Z) = 0 := by
         rw [MvPolynomial.specializeLast_apply, show e (prodLastSub Z) = gp from rfl, hgp_eq,
@@ -426,64 +347,18 @@ theorem exists_divByMonic_prodLastSub_vanishes {m t : ℕ} {K : Type*} [Field K]
       rw [map_add, map_mul, hg0, zero_mul, zero_add] at hspec
       exact hspec.symm
     rw [hRem_eq]
-    exact vanishesToOrder_lagrangeLast P S' hvan hx' y
+    exact vanishesToOrder_interpolateLast P S' hvan hx' y
   · rw [hRem_deg (Finset.not_nonempty_iff_eq_empty.mp hZ)]
     intro α _
     simp
 
-/-! ### 3. Field-level support-maximal Schauz–Lasoń grid coefficient formula -/
+/-! ### 3. Monotonicity of `gridMinProd` -/
 
-/-- Field-level support-maximal Schauz–Lasoń grid coefficient formula via univariate Lagrange
-interpolation on each coordinate (Schauz 2008, Theorem 3.2; Lasoń 2010, Theorem 3). -/
-theorem schauz_lason_grid_coeff {K : Type*} [Field K] [DecidableEq K]
-    {n : ℕ} (f : MvPolynomial (Fin n) K) (t : Fin n →₀ ℕ) (S : Fin n → Finset K)
-    (hmax : ∀ m ∈ f.support, (∀ i : Fin n, t i ≤ m i) → m = t)
-    (hcard : ∀ i : Fin n, (S i).card = t i + 1) :
-    f.coeff t =
-      ∑ a ∈ Fintype.piFinset S,
-        MvPolynomial.eval a f / ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b) := by
-  have h1d : ∀ (i : Fin n) (d : ℕ), d ≤ t i →
-      (∑ x ∈ S i, x ^ d / ∏ b ∈ (S i).erase x, (x - b)) = if d = t i then 1 else 0 := by
-    intro i d hd
-    have hdeg : (Polynomial.X ^ d : Polynomial K).degree < (S i).card := by
-      rw [Polynomial.degree_X_pow, hcard i]
-      exact_mod_cast Nat.lt_succ_of_le hd
-    have h := Lagrange.coeff_eq_sum (s := S i) (v := id) Function.injective_id.injOn hdeg
-    rw [hcard i, Nat.add_sub_cancel, Polynomial.coeff_X_pow] at h
-    simpa only [id_eq, Polynomial.eval_pow, Polynomial.eval_X, eq_comm] using h.symm
-  have hmon : ∀ m : Fin n →₀ ℕ,
-      (∑ a ∈ Fintype.piFinset S,
-        (∏ i : Fin n, a i ^ m i) / ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b)) =
-      ∏ i : Fin n, ∑ x ∈ S i, x ^ m i / ∏ b ∈ (S i).erase x, (x - b) := fun m => by
-    rw [Finset.prod_univ_sum]
-    exact Finset.sum_congr rfl fun a _ => (Finset.prod_div_distrib _ _).symm
-  have hrhs :
-      (∑ a ∈ Fintype.piFinset S,
-        MvPolynomial.eval a f / ∏ i : Fin n, ∏ b ∈ (S i).erase (a i), (a i - b)) =
-      ∑ m ∈ f.support, f.coeff m *
-        ∏ i : Fin n, ∑ x ∈ S i, x ^ m i / ∏ b ∈ (S i).erase x, (x - b) := by
-    simp_rw [← hmon]
-    sum_ring [MvPolynomial.eval_eq']
-  rw [hrhs]
-  have hterm : ∀ m ∈ f.support,
-      f.coeff m * (∏ i : Fin n, ∑ x ∈ S i, x ^ m i / ∏ b ∈ (S i).erase x, (x - b)) =
-        if m = t then f.coeff m else 0 := by
-    intro m hm
-    by_cases hmt : m = t
-    · subst hmt
-      rw [ite_eq_left rfl,
-        Finset.prod_eq_one fun i _ => by rw [h1d i (m i) le_rfl, ite_eq_left rfl], mul_one]
-    · rw [ite_eq_right hmt]
-      have hnot : ¬ ∀ i : Fin n, t i ≤ m i := fun hle => hmt (hmax m hm hle)
-      push Not at hnot
-      obtain ⟨i, hi⟩ := hnot
-      have hzero : (∏ j : Fin n, ∑ x ∈ S j, x ^ m j / ∏ b ∈ (S j).erase x, (x - b)) = 0 := by
-        refine Finset.prod_eq_zero (Finset.mem_univ i) ?_
-        rw [h1d i (m i) (Nat.le_of_lt hi), ite_eq_right (Nat.ne_of_lt hi)]
-      rw [hzero, mul_zero]
-  rw [Finset.sum_congr rfl hterm, Finset.sum_ite_eq']
-  split_ifs with ht
-  · rfl
-  · exact MvPolynomial.notMem_support_iff.mp ht
+/-- `gridMinProd sizes` is antitone in the degree budget when every axis is nonempty. -/
+theorem gridMinProd_antitone_of_pos {n : ℕ} {sizes : Fin n → ℕ}
+    (hpos : ∀ i, 1 ≤ sizes i) {d₁ d₂ : ℕ} (h : d₁ ≤ d₂) :
+    gridMinProd sizes d₂ ≤ gridMinProd sizes d₁ := by
+  obtain ⟨c, hbd, hsum, hprod⟩ := (gridMinProd_le_prod_and_attained sizes hpos d₁).2
+  exact hprod ▸ (gridMinProd_le_prod_and_attained sizes hpos d₂).1 c hbd (hsum.trans h)
 
 end Cslib.CombinatorialNullstellensatz.Internal

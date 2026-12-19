@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 
+import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph
 import CslibFrontier.Foundations.Combinatorics.PuncturedGridAndBruenBlocking.Internal
 import Mathlib.Tactic.FieldSimp
 
@@ -106,7 +107,8 @@ theorem coeff_mul_prod_diff_eq_sum_grid {R : Type*} [CommRing R] [IsDomain R] [D
     intro m hm hle
     refine hmax m (MvPolynomial.mem_support_iff.mpr fun h0 => ?_) hle
     exact MvPolynomial.mem_support_iff.mp hm (by rw [MvPolynomial.coeff_map, h0, map_zero])
-  have hlag := schauz_lason_grid_coeff (MvPolynomial.map φ f) (Finsupp.equivFunOnFinite.symm t) S'
+  have hlag := Cslib.Combinatorics.CombinatorialNullstellensatz.schauz_lason_grid_coeff
+    (MvPolynomial.map φ f) (Finsupp.equivFunOnFinite.symm t) S'
     (fun m hm hle => hmax' m hm fun i => hle i)
     (fun i => by
       rw [Finset.card_image_of_injective _ hφ, hcard i]

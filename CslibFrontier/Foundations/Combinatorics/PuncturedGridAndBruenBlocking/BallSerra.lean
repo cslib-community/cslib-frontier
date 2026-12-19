@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import CslibFrontier.Init
 
+import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph
 import CslibFrontier.Foundations.Combinatorics.PuncturedGridAndBruenBlocking.Internal
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 
@@ -84,7 +85,8 @@ private theorem ballSerra_field_base {K : Type*} [Field K]
     have hdeg_m : m.sum (fun _ k => k) ≤ P.totalDegree := MvPolynomial.le_totalDegree hm
     dsimp only [d] at hsum_le
     omega
-  have hlag := schauz_lason_grid_coeff P (Finsupp.equivFunOnFinite.symm d) S
+  have hlag := Cslib.Combinatorics.CombinatorialNullstellensatz.schauz_lason_grid_coeff
+    P (Finsupp.equivFunOnFinite.symm d) S
     (fun m hm hle => absurd (fun i => hle i) (hno_ge m hm)) hcard
   have hcoeff0 : P.coeff (Finsupp.equivFunOnFinite.symm d) = 0 := by
     by_contra hne

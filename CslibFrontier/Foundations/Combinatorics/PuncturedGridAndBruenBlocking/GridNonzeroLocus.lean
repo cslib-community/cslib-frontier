@@ -38,12 +38,6 @@ open Cslib.Combinatorics.Kakeya Finset MvPolynomial
 open Cslib.CombinatorialNullstellensatz.Internal
 open scoped BigOperators
 
-private theorem gridMinProd_antitone_of_pos {n : ℕ} {sizes : Fin n → ℕ}
-    (hpos : ∀ i, 1 ≤ sizes i) {d₁ d₂ : ℕ} (h : d₁ ≤ d₂) :
-    gridMinProd sizes d₂ ≤ gridMinProd sizes d₁ := by
-  obtain ⟨c, hbd, hsum, hprod⟩ := (gridMinProd_le_prod_and_attained sizes hpos d₁).2
-  exact hprod ▸ (gridMinProd_le_prod_and_attained sizes hpos d₂).1 c hbd (hsum.trans h)
-
 private theorem vanishesToOrder_add {σ R : Type*} [CommSemiring R]
     {P Q : MvPolynomial σ R} {a : σ → R} {m : ℕ}
     (hP : VanishesToOrder P a m) (hQ : VanishesToOrder Q a m) :
@@ -72,7 +66,7 @@ private theorem shift_lastShiftCoeff {m : ℕ} {R : Type*} [CommSemiring R]
       (MvPolynomial.lastVariableEquiv R m (MvPolynomial.shift (Fin.snoc 0 b) Q)).map
         (MvPolynomial.shift x').toRingHom := by
     rw [← hcomp, lastVariableEquiv_shift_snoc]
-    simp [Polynomial.aeval_X_left]
+    simp
   rw [h0, Polynomial.coeff_map]
   rfl
 
@@ -107,8 +101,8 @@ private theorem vanishesToOrder_snoc_iff_lastShiftCoeff {m : ℕ} {R : Type*} [C
       ∀ k < t, VanishesToOrder (lastShiftCoeff b k Q) x' (t - k) := by
   constructor
   · intro hQ k hk α' hα'
-    rw [← coeff_shift_eq_eval_mvHasseDeriv, shift_lastShiftCoeff, coeff_coeff_lastVariableEquiv,
-      coeff_shift_eq_eval_mvHasseDeriv]
+    rw [← coeff_shift_eq_eval_mvHasseDeriv, shift_lastShiftCoeff,
+      Cslib.ForMathlib.MvPolynomial.coeff_coeff_lastVariableEquiv, coeff_shift_eq_eval_mvHasseDeriv]
     exact hQ _ (by
       rw [sum_snoc_equiv]
       omega)
@@ -120,7 +114,8 @@ private theorem vanishesToOrder_snoc_iff_lastShiftCoeff {m : ℕ} {R : Type*} [C
     have hsum : α.sum (fun _ c => c) = α'.sum (fun _ c => c) + α (Fin.last m) := by
       conv_lhs => rw [hα_eq]
       exact sum_snoc_equiv α' (α (Fin.last m))
-    rw [← coeff_shift_eq_eval_mvHasseDeriv, hα_eq, ← coeff_coeff_lastVariableEquiv,
+    rw [← coeff_shift_eq_eval_mvHasseDeriv, hα_eq,
+      ← Cslib.ForMathlib.MvPolynomial.coeff_coeff_lastVariableEquiv,
       ← shift_lastShiftCoeff, coeff_shift_eq_eval_mvHasseDeriv]
     exact h (α (Fin.last m)) (by omega) α' (by omega)
 
@@ -131,7 +126,7 @@ private theorem totalDegree_lastShiftCoeff_le {m : ℕ} {R : Type*} [CommSemirin
   intro α' hα'
   have hne : (MvPolynomial.shift (Fin.snoc 0 b) Q).coeff
       (Finsupp.equivFunOnFinite.symm (Fin.snoc α' k)) ≠ 0 := by
-    rw [← coeff_coeff_lastVariableEquiv]
+    rw [← Cslib.ForMathlib.MvPolynomial.coeff_coeff_lastVariableEquiv]
     exact MvPolynomial.mem_support_iff.mp hα'
   have hle := (MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.mpr hne)).trans
     (MvPolynomial.totalDegree_shift_le (Fin.snoc 0 b) Q)

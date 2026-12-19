@@ -205,12 +205,9 @@ theorem alonFuredi_multiplicity_hyperplane_cover {K : Type*} [Field K] [Decidabl
   have hlb := gridMinProd_le_card_not_vanishesToOrder S P ⟨u, huS, hP_u⟩
   have hS_pos : ∀ i : Fin n, 1 ≤ (S i).card := fun i =>
     Finset.one_le_card.mpr ⟨u i, Fintype.mem_piFinset.mp huS i⟩
-  obtain ⟨c, hcbd, hcsum, hcprod⟩ :=
-    (gridMinProd_le_prod_and_attained (fun i => (S i).card) hS_pos (P.totalDegree - (t' - 1))).2
   have hanti : gridMinProd (fun i => (S i).card) (m - (t - 1)) ≤
       gridMinProd (fun i => (S i).card) (P.totalDegree - (t' - 1)) :=
-    hcprod ▸ (gridMinProd_le_prod_and_attained (fun i => (S i).card) hS_pos (m - (t - 1))).1
-      c hcbd (hcsum.trans (by omega))
+    gridMinProd_antitone_of_pos hS_pos (by omega)
   have hsub : (Fintype.piFinset S).filter (fun a => ¬ VanishesToOrder P a t') ⊆
       Fintype.piFinset S ∩ U := fun a ha => by
     rw [Finset.mem_filter] at ha
