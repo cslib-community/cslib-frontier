@@ -56,7 +56,7 @@ modes of legacy polynomial-MAC AEAD constructions:
   `Cslib.Crypto.Protocols.AEAD.Committing.polyMacCipher`,
   `Cslib.Crypto.Protocols.AEAD.Committing.polyMacCollisionBlock`: polynomial-MAC AEAD over a field
   and its closed-form `CMT-1` colliding ciphertext block.
-* `Cslib.Crypto.Protocols.AEAD.Committing.ghash128Cipher`,
+* `Cslib.Crypto.Protocols.AEAD.Committing.ghash128Params`,
   `Cslib.Crypto.Protocols.AEAD.Committing.polyMacWordCipher`,
   `Cslib.Crypto.Protocols.AEAD.Committing.polyMacWordCMT1Adversary`: concrete `BinaryField 128`
   (`ghash128`) and word-level polynomial-MAC AEAD instantiations and PPT `CMT-1` adversary.
