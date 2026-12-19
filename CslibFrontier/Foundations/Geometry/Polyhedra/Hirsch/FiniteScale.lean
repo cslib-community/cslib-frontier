@@ -37,7 +37,7 @@ Ported from the top section of `OAI.Geometry.Hirsch.Main` of [OpenAI2026Hirsch] 
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 

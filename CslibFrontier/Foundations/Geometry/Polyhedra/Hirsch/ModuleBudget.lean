@@ -27,7 +27,7 @@ Ported from `OAI.Geometry.Hirsch.ModuleBudget` of [OpenAI2026Hirsch] (source rev
 * [OpenAI2026Hirsch]
 -/
 
-@[expose] public section
+public section
 
 noncomputable section
 
