@@ -211,12 +211,6 @@ private lemma liftFinsupp_natAdd (α : Fin m →₀ ℕ) (j : Fin m) :
     liftFinsupp (k := k) α (Fin.natAdd k j) = α j :=
   Finsupp.mapDomain_apply_of_injective (Fin.natAdd_injective m k) α j
 
-private lemma liftFinsupp_le_iff (α β : Fin m →₀ ℕ) :
-    liftFinsupp (k := k) α ≤ liftFinsupp (k := k) β ↔ α ≤ β :=
-  ⟨fun h j => by simpa only [liftFinsupp_natAdd] using h (Fin.natAdd k j), fun h t =>
-    Fin.addCases (fun _ => by simp only [liftFinsupp_castAdd, le_rfl])
-      (fun j => by simpa only [liftFinsupp_natAdd] using h j) t⟩
-
 private lemma liftFinsupp_lex_lt_iff (α β : Fin m →₀ ℕ) :
     liftFinsupp (k := k) α ≺[MonomialOrder.lex] liftFinsupp (k := k) β ↔
       α ≺[MonomialOrder.lex] β := by
@@ -364,8 +358,10 @@ theorem lex_elimination_groebnerBasis {k m : ℕ} {K : Type u} [Field K]
     have hg0 : ∀ i : Fin k, MonomialOrder.lex.degree g (Fin.castAdd m i) = 0 := fun i =>
       Nat.le_zero.mp (by simpa only [liftFinsupp_castAdd] using hle (Fin.castAdd m i))
     have hp_eq : emb (pullElimPoly (k := k) g) = g := rename_pullElimPoly hg0
-    refine ⟨pullElimPoly (k := k) g, (hmem_iff _).mpr (hp_eq.symm ▸ hgG), ?_⟩
-    rwa [← liftFinsupp_le_iff (k := k), ← (degree_rename_natAdd _).left, hp_eq]
+    refine ⟨pullElimPoly (k := k) g, (hmem_iff _).mpr (hp_eq.symm ▸ hgG),
+      (Finsupp.mapDomain_le_mapDomain_iff_le (Fin.natAdd_injective m k) _ _).mp ?_⟩
+    rw [← hp_eq, (degree_rename_natAdd _).left] at hle
+    exact hle
   refine ⟨G_elim, hmem_iff, fun g hgG => ⟨?_, fun h0 =>
       ⟨pullElimPoly (k := k) g, (hmem_iff _).mpr ((rename_pullElimPoly h0).symm ▸ hgG),
         rename_pullElimPoly h0⟩⟩, hgb_elim, ?_⟩
@@ -379,6 +375,7 @@ theorem lex_elimination_groebnerBasis {k m : ℕ} {K : Type u} [Field K]
         (liftFinsupp (k := k) α)
         (MvPolynomial.mem_support_iff.mpr (coeff_rename_natAdd_lift p α ▸
           MvPolynomial.mem_support_iff.mp hα))
-        ((degree_rename_natAdd q).left ▸ (liftFinsupp_le_iff _ _).mpr hle)
+        ((degree_rename_natAdd q).left ▸
+          (Finsupp.mapDomain_le_mapDomain_iff_le (Fin.natAdd_injective m k) _ _).mpr hle)
 
 end Cslib.RingTheory.BuchbergerGroebner

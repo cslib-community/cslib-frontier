@@ -318,20 +318,6 @@ whenever multivariate division of `f` by `G` produces remainder `0`). -/
 section BuchbergerHelpers
 variable {n : ℕ} {K : Type u} [Field K]
 
-private lemma exists_finset_sum_mul_of_mem_span {G : Finset (MvPolynomial (Fin n) K)}
-    {f : MvPolynomial (Fin n) K} (hf : f ∈ Ideal.span (G : Set (MvPolynomial (Fin n) K))) :
-    ∃ h : MvPolynomial (Fin n) K → MvPolynomial (Fin n) K, f = ∑ g ∈ G, h g * g := by
-  let : DecidableEq (MvPolynomial (Fin n) K) := Classical.decEq _
-  refine Submodule.span_induction (fun g hg => ⟨fun x => if x = g then 1 else 0, ?_⟩)
-    ⟨fun _ => 0, by simp only [zero_mul, Finset.sum_const_zero]⟩
-    (fun _ _ _ _ ⟨h1, hh1⟩ ⟨h2, hh2⟩ =>
-      ⟨fun g => h1 g + h2 g, by simp only [hh1, hh2, add_mul, Finset.sum_add_distrib]⟩)
-    (fun c _ _ ⟨h, hh⟩ =>
-      ⟨fun g => c * h g, by simp only [smul_eq_mul, hh, Finset.mul_sum, mul_assoc]⟩) hf
-  rw [Finset.sum_eq_single g (fun _ _ hx => by simp only [hx, ↓reduceIte, zero_mul])
-    (fun h => False.elim (h hg))]
-  simp only [↓reduceIte, one_mul]
-
 private lemma sPolynomial_mem_span (ord : MonomialOrder (Fin n))
     {G : Finset (MvPolynomial (Fin n) K)} {g₁ g₂ : MvPolynomial (Fin n) K}
     (hg₁ : g₁ ∈ G) (hg₂ : g₂ ∈ G) :
@@ -482,8 +468,8 @@ theorem buchberger_sPoly_criterion_iff {n : ℕ} {K : Type u} [Field K]
       ∃ h : MvPolynomial (Fin n) K → MvPolynomial (Fin n) K,
         f = ∑ g ∈ G, h g * g ∧ ∀ g ∈ G, ord.toSyn (ord.degree (h g * g)) ≤ δ
     have hex_rep : ∃ δ : ord.syn, RepLe δ := by
-      obtain ⟨h, hf_eq⟩ := exists_finset_sum_mul_of_mem_span hfI
-      exact ⟨G.sup fun g => ord.toSyn (ord.degree (h g * g)), h, hf_eq,
+      obtain ⟨h, _, hf_eq⟩ := Submodule.mem_span_finset.mp hfI
+      exact ⟨G.sup fun g => ord.toSyn (ord.degree (h g * g)), h, hf_eq.symm,
         fun g hg => Finset.le_sup (f := fun g => ord.toSyn (ord.degree (h g * g))) hg⟩
     let δ : ord.syn := wellFounded_lt.min {δ | RepLe δ} hex_rep
     obtain ⟨h, hf_eq, hbound⟩ : RepLe δ := wellFounded_lt.min_mem {δ | RepLe δ} hex_rep
