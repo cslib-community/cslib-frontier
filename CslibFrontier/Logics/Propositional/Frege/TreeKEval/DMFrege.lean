@@ -368,13 +368,15 @@ theorem IsNormal.neg {f : DMFormula V} (h : f.IsNormal) : f.neg.IsNormal := by
   | or fs ih =>
     cases h with
     | or hlen hno hch =>
-      exact neg_or fs ▸ .and (by simp [hlen]) (neg_mem_map_ne neg_and hno)
-        fun _ hg => let ⟨x, hx, hEq⟩ := List.mem_map.mp hg; hEq ▸ ih x hx (hch x hx)
+      exact neg_or fs ▸ .and (by simp [hlen]) (neg_mem_map_ne neg_and hno) fun _ hg =>
+        let ⟨x, hx, hEq⟩ := List.mem_map.mp hg
+        hEq ▸ ih x hx (hch x hx)
   | and fs ih =>
     cases h with
     | and hlen hno hch =>
-      exact neg_and fs ▸ .or (by simp [hlen]) (neg_mem_map_ne neg_or hno)
-        fun _ hg => let ⟨x, hx, hEq⟩ := List.mem_map.mp hg; hEq ▸ ih x hx (hch x hx)
+      exact neg_and fs ▸ .or (by simp [hlen]) (neg_mem_map_ne neg_or hno) fun _ hg =>
+        let ⟨x, hx, hEq⟩ := List.mem_map.mp hg
+        hEq ▸ ih x hx (hch x hx)
 
 private theorem IsNormal.disjuncts_spec {f : DMFormula V} (hf : f.IsNormal) :
     ∀ g ∈ disjuncts f, (∀ hs, g ≠ .or hs) ∧ g.IsNormal := by

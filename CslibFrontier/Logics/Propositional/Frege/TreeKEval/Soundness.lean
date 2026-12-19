@@ -97,18 +97,6 @@ private theorem card_filter_insertPair_le (f : DMFormula V) (S : Finset (DMFormu
     omega
   · omega
 
-private theorem sum_toFinset_le_map_sum {α : Type*} [DecidableEq α] (sz : α → ℕ) (M : List α) :
-    ∑ a ∈ M.toFinset, sz a ≤ (M.map sz).sum := by
-  induction M with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.toFinset_cons, List.map_cons, List.sum_cons]
-    by_cases ha : a ∈ l.toFinset
-    · rw [Finset.insert_eq_of_mem ha]
-      exact ih.trans (Nat.le_add_left _ _)
-    · rw [Finset.sum_insert ha]
-      exact Nat.add_le_add_left ih _
-
 private theorem card_filter_biUnion_toFinset_le {α : Type*} [DecidableEq α]
     (cl : α → Finset (DMFormula V)) (sz : α → ℕ) {L : List α}
     (hcl : ∀ a ∈ L, ((cl a).filter DMFormula.IsNonemptyOr).card ≤ sz a) :
@@ -118,9 +106,11 @@ private theorem card_filter_biUnion_toFinset_le {α : Type*} [DecidableEq α]
     simp only [Finset.mem_filter, Finset.mem_biUnion] at hx ⊢
     obtain ⟨⟨a, ha, hxa⟩, hxo⟩ := hx
     exact ⟨a, ha, hxa, hxo⟩
+  have hsum : ∑ a ∈ L.toFinset, sz a ≤ (L.map sz).sum := by
+    rw [← List.toFinset_dedup, List.sum_toFinset _ (List.nodup_dedup L)]
+    exact ((List.dedup_sublist L).map sz).sum_le_sum fun _ _ => Nat.zero_le _
   exact (Finset.card_le_card hsub).trans <| Finset.card_biUnion_le.trans <|
-    (Finset.sum_le_sum fun a ha => hcl a (List.mem_toFinset.mp ha)).trans
-      (sum_toFinset_le_map_sum sz L)
+    (Finset.sum_le_sum fun a ha => hcl a (List.mem_toFinset.mp ha)).trans hsum
 
 private def dmChildren : DMFormula V → List (DMFormula V)
   | .lit _ _ => []
@@ -169,24 +159,19 @@ private theorem child_mem_dmClosureSet {f g : DMFormula V} {fs : List (DMFormula
 
 private theorem depth_le_of_mem_dmClosureSet {f x : DMFormula V} (hx : x ∈ dmClosureSet f) :
     x.depth ≤ f.depth := by
+  have hand {g : DMFormula V} {fs : List (DMFormula V)} (hg : g ∈ fs) :
+      g.depth < (DMFormula.and fs).depth := by
+    have h := DMFormula.depth_lt_of_mem_or (List.mem_map_of_mem (f := DMFormula.neg) hg)
+    rw [← DMFormula.neg_and, DMFormula.depth_neg, DMFormula.depth_neg] at h
+    exact h
   induction f using DMFormula.ind with
   | lit _ _ =>
     simp only [dmClosureSet, mem_insertPair, Finset.notMem_empty, or_false] at hx
     grind
-  | or fs ih =>
+  | or fs ih | and fs ih =>
     rw [dmClosureSet_eq] at hx
     simp only [dmChildren, mem_insertPair, Finset.mem_biUnion, List.mem_toFinset] at hx
     grind
-  | and fs ih =>
-    rw [dmClosureSet_eq] at hx
-    simp only [dmChildren, mem_insertPair, Finset.mem_biUnion, List.mem_toFinset] at hx
-    rcases hx with rfl | rfl | ⟨g, hg, hxg⟩
-    · exact le_rfl
-    · rw [DMFormula.depth_neg]
-    · have hgt := DMFormula.depth_lt_of_mem_or (List.mem_map_of_mem (f := DMFormula.neg) hg)
-      rw [← DMFormula.neg_and] at hgt
-      have := ih g hg hxg
-      grind
 
 private theorem card_filter_isNonemptyOr_dmClosureSet_le (f : DMFormula V) :
     ((dmClosureSet f).filter DMFormula.IsNonemptyOr).card ≤ f.subSize := by

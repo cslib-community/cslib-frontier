@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Frege.TreeKEval.DMFrege
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -113,23 +114,6 @@ private def BoundedSeq.append {d W : ℕ} (P Q : BoundedSeq Γ d W) : BoundedSeq
 private def DMDerives (Γ : List (DMFormula V)) (d W n : ℕ) (f : DMFormula V) : Prop :=
   ∃ P : BoundedSeq Γ d W, f ∈ P.lines ∧ P.lines.length ≤ n
 
-private theorem le_sum_of_mem {a : ℕ} {l : List ℕ} (h : a ∈ l) : a ≤ l.sum := by
-  induction l with
-  | nil => cases h
-  | cons _ _ ih =>
-    simp only [List.sum_cons]
-    grind
-
-private theorem dmProofSize_le_mul {L : List (DMFormula V)} {W : ℕ}
-    (hW : ∀ f ∈ L, f.subSize ≤ W) : DMFrege.proofSize L ≤ L.length * W := by
-  induction L with
-  | nil => simp [DMFrege.proofSize_nil]
-  | cons f fs ih =>
-    have hf := hW f List.mem_cons_self
-    have hfs := ih fun g hg => hW g (List.mem_cons_of_mem _ hg)
-    simp only [DMFrege.proofSize_cons, List.length_cons, Nat.add_mul, one_mul]
-    omega
-
 private theorem DMDerives.mono {d W n n' : ℕ} {f : DMFormula V}
     (h : DMDerives Γ d W n f) (hn : n ≤ n') : DMDerives Γ d W n' f :=
   let ⟨P, hm, hl⟩ := h
@@ -211,7 +195,7 @@ private theorem dm_elim_neg_disjunct {u z : DMFormula V} {fs : List (DMFormula V
   | or us =>
     simp only [DMFormula.disjuncts] at hz
     have hzs : z.subSize ≤ (us.map DMFormula.subSize).sum :=
-      le_sum_of_mem (List.mem_map_of_mem hz)
+      List.le_sum_of_mem (List.mem_map_of_mem hz)
     let P1 := P.pushOr (P.proof.excludedMiddle z) (by grind) (by grind)
     let P2 := P1.pushOr (P1.proof.weaken (gs := us ++ [z.neg]) List.mem_cons_self (by grind))
       (by grind) (by grind)
@@ -239,14 +223,6 @@ private theorem dm_elim_neg_list {x y : DMFormula V} {fs ws : List (DMFormula V)
       (fun hzx => dm_elim_neg_disjunct P₁ (hsub₁ _ hmx) hzx hxd hfs hxW hxfsW)
       (fun hzy => dm_elim_neg_disjunct P₁ (hsub₁ _ hmy) hzy hyd hfs hyW hyfsW)
     exact ⟨P₂, by grind, by grind, by grind⟩
-
-private theorem length_le_sum_subSize (ws : List (DMFormula V)) :
-    ws.length ≤ (ws.map DMFormula.subSize).sum := by
-  induction ws with
-  | nil => exact le_rfl
-  | cons u _ ih =>
-    have := DMFormula.subSize_pos u
-    grind
 
 private theorem DMDerives.intro_neg_mkOr {x y : DMFormula V} {fs : List (DMFormula V)}
     {d W n₁ n₂ : ℕ} (hxn : x.IsNormal) (hyn : y.IsNormal)
@@ -282,8 +258,11 @@ private theorem DMDerives.intro_neg_mkOr {x y : DMFormula V} {fs : List (DMFormu
         (List.mem_append_left _ hmx) (List.mem_append_right _ hmy) hxd hyd hfs hxW hyW
         (by omega) (by omega) fun z hz => by
           simpa [DMFormula.flattenOr] using (hfl ▸ hz : z ∈ DMFormula.flattenOr [x, y])
-      have hlen_zs : zs.length ≤ x.subSize + y.subSize :=
-        (length_le_sum_subSize zs).trans <| by
+      have hlen_zs : zs.length ≤ x.subSize + y.subSize := calc
+        zs.length = zs.length * 1 := (Nat.mul_one _).symm
+        _ ≤ (zs.map DMFormula.subSize).sum :=
+          List.length_mul_le_sum_map fun u _ => DMFormula.subSize_pos u
+        _ ≤ x.subSize + y.subSize := by
           rw [show zs = DMFormula.flattenOr [x, y] from hfl.symm]
           simp only [DMFormula.flattenOr, List.append_nil, List.map_append, List.sum_append]
           exact Nat.add_le_add (DMFormula.sum_subSize_disjuncts_le x)
@@ -455,7 +434,7 @@ private theorem dm_of_isAxiom {φ : Formula V} {d : ℕ}
     (hstep2 b0 false) (hstep2 b0 true)
   obtain ⟨Q, hm, hl⟩ := DMDerives.cut_bool hφd hσ0.2 (by grind) (by grind) (by grind)
     (hstep1 false) (hstep1 true)
-  refine ⟨Q.toDepthSeq, hm, (dmProofSize_le_mul Q.width_le).trans ?_⟩
+  refine ⟨Q.toDepthSeq, hm, (List.sum_map_le_length_mul Q.width_le).trans ?_⟩
   nlinarith
 
 private theorem dm_unmerge_unit {pre post : List (DMFormula V)} {x : DMFormula V} {d : ℕ}
@@ -509,8 +488,6 @@ private theorem dm_elim_mkOr_unit {x y : DMFormula V} {d : ℕ} (P : DepthSeq Γ
         (by simpa only [List.nil_append, List.append_nil] using hm2) (by grind) hyd (by grind)
       exact ⟨P3, by grind, by grind, by simpa using hm3⟩
 
-private theorem sq_add_eq (a b : ℕ) : (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2 := by ring
-
 /-- **Depth-preserving, quadratic-size `Frege → DMFrege` simulation:** every alternation-depth-`≤ d`
 Hilbert `Frege` proof `L` from `Γ` translates into a `DMFrege` proof `L'` from
 `Γ.map (fun γ => .or [Formula.toDM γ])` containing `.or [Formula.toDM φ]` for every `φ ∈ L`,
@@ -537,14 +514,14 @@ theorem IsProof.toDMFrege {V : Type*} {Γ L : List (Formula V)} {d : ℕ}
     refine ⟨P.pushOr (P.proof.hyp (List.mem_map_of_mem hγ)) (by grind [Formula.altDepth]),
       by grind, ?_⟩
     simp only [DepthSeq.lines_pushOr, proofSize_cons, DMFrege.proofSize_cons, DMFormula.subSize_or,
-      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, sq_add_eq]
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, add_sq]
     nlinarith
   | @ax L₀ φ _ hax ih =>
     obtain ⟨P, hmem', hsz'⟩ := ih (by grind)
     obtain ⟨Pax, hmax, hsax⟩ := dm_of_isAxiom (Γ := Γ.map fun γ => .or [Formula.toDM γ])
       hax (hdepth φ List.mem_cons_self)
     refine ⟨Pax.append P, by grind, ?_⟩
-    simp only [DepthSeq.lines_append, proofSize_cons, DMFrege.proofSize_append, sq_add_eq]
+    simp only [DepthSeq.lines_append, proofSize_cons, DMFrege.proofSize_append, add_sq]
     omega
   | @mp L₀ A B _ hA hAB ih =>
     have hAd : Formula.altDepth A ≤ d := hdepth A (List.mem_cons_of_mem _ hA)
@@ -555,12 +532,12 @@ theorem IsProof.toDMFrege {V : Type*} {Γ L : List (Formula V)} {d : ℕ}
     have hAs := Formula.subSize_toDM_le A
     have hBs := Formula.subSize_toDM_le B
     have hBpos : 1 ≤ B.size := (DMFormula.subSize_pos _).trans hBs
-    have hAle : A.size ≤ proofSize L₀ := le_sum_of_mem (List.mem_map_of_mem hA)
+    have hAle : A.size ≤ proofSize L₀ := List.le_sum_of_mem (List.mem_map_of_mem hA)
     refine ⟨P₁.pushOr (P₁.proof.cut (a := Formula.toDM A) (fs := []) (gs := [Formula.toDM B])
         (hsub₁ _ (hmem' A hA)) m1) (by grind [Formula.altDepth]), by grind, ?_⟩
     simp only [DepthSeq.lines_pushOr, proofSize_cons, DMFrege.proofSize_cons, List.nil_append,
       DMFormula.subSize_or, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-      DMFormula.subSize_neg, add_zero, sq_add_eq] at hs₁ ⊢
+      DMFormula.subSize_neg, add_zero, add_sq] at hs₁ ⊢
     nlinarith
 
 private theorem dmFrege_replaceHyps {V : Type*} {Γ Δ M : List (DMFormula V)} {d B : ℕ}
@@ -669,7 +646,7 @@ theorem IsProof.toDMFrege_of_cnf {V : Type*} [DecidableEq V] {Γ : CNF V}
     exact dm_ofClause_to_toDM hc (hw c hc) (hdepM _ hδM)
   have hLpos : 1 ≤ proofSize L := by
     simpa [proofSize, Formula.size_bot] using
-      le_sum_of_mem (List.mem_map_of_mem (f := Proposition.size) hbot)
+      List.le_sum_of_mem (List.mem_map_of_mem (f := Proposition.size) hbot)
   let Q' := Q.pushOr (Q.proof.orMerge (fs₁ := []) (fs₂ := []) (fs₃ := []) (hsubQ _ (hmemM ⊥ hbot)))
     (by grind)
   refine ⟨Q'.lines, Q'.proof, List.mem_cons_self, Q'.depth_le, ?_⟩
