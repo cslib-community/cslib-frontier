@@ -35,6 +35,7 @@ External-`module` tests exercising positive, negative, and boundary behavior of
   `μ ≤ L`, and `T = 0` boundaries.
 -/
 
+-- External test file uses file-local `private` helpers for concrete test witnesses.
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Algorithms.Optimization.FirstOrder
@@ -276,21 +277,28 @@ example (f grad : ℝ → ℝ)
     zero_ne_one (hsc 0 1) hsm
   norm_num at hle
 
-/-- Co-coercivity, `L = 0` Lipschitz-gradient converse (`norm_grad_sub_le`), PL inequality, and
-comparator-unrestricted `nesterovSCAGD_exp_rate` concrete checks. -/
+/-- Co-coercivity, `L = 0` Lipschitz-gradient converse (`norm_grad_sub_le` on the non-constant
+affine function `x ↦ 3 * x + 1`), PL inequality, and comparator-unrestricted
+`nesterovSCAGD_exp_rate` concrete checks. -/
 example :
     1 / 4 * ‖quad2Grad quad2Start - quad2Grad 0‖ ^ 2 ≤
         ⟪quad2Grad quad2Start - quad2Grad 0, quad2Start - 0⟫ ∧
       quad2 quad2Start - quad2 0 ≤ 1 / (2 * 1) * ‖quad2Grad quad2Start‖ ^ 2 ∧
-      ‖(0 : ℝ) - 0‖ ≤ (0 : ℝ) * ‖(1 : ℝ) - 0‖ ∧
+      ‖(3 : ℝ) - 3‖ ≤ (0 : ℝ) * ‖(1 : ℝ) - 0‖ ∧
       quad2 (nesterovSCAGD quad2Grad 1 4 0 1) - quad2 quad2Start ≤
         Real.exp (-Real.sqrt (1 / 4 : ℝ) * 1) *
           (quad2 0 - quad2 quad2Start + 1 / 2 * ‖(0 : Vec2) - quad2Start‖ ^ 2) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact quad2_smooth.cocoercive_inner_le (by norm_num) quad2_convex quad2Start 0
   · exact pl_ineq_of_strongConvex (by norm_num) (quad2_strongConvex quad2Start 0)
-  · exact IsLSmoothOn.norm_grad_sub_le (L := 0) (f := fun _ : ℝ => (0 : ℝ)) (grad := fun _ => 0)
-      (fun _ _ _ _ => by simp) (fun _ _ => by simp) 1 0
+  · exact IsLSmoothOn.norm_grad_sub_le (L := 0) (f := fun x : ℝ => 3 * x + 1)
+      (grad := fun _ => (3 : ℝ))
+      (fun x _ y _ => by
+        simp only [RCLike.inner_apply, conj_trivial]
+        linarith)
+      (fun a b => by
+        simp only [RCLike.inner_apply, conj_trivial]
+        linarith) 1 0
   · simpa only [Nat.cast_one] using
       nesterovSCAGD_exp_rate (μ := 1) (L := 4) (by norm_num) (by norm_num)
         quad2_smooth quad2_strongConvex 0 quad2Start 1

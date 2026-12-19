@@ -18,12 +18,14 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Nesterov's accelerated gradient descent
+# Linear-coupling and Lyapunov accelerated gradient descent
 
-Formalizes Nesterov's accelerated gradient descent (AGD) on a real inner product space `E` for both
-smooth convex objectives (`O(L ‖x₀ - x*‖² / (T + 1)²)`) and `μ`-strongly convex `L`-smooth
-objectives (linear rate `(1 - √(μ / L)) ^ T`, with momentum `β = (√κ - 1) / (√κ + 1)`)
-([Nesterov1983]; [Nesterov2004, §2.2.1, Theorems 2.2.2 and 2.2.3], locator not verified).
+Provides an original supporting formalization of accelerated gradient descent (AGD) on a real inner
+product space `E` via linear coupling and Lyapunov potentials, covering both smooth convex
+objectives (`O(L ‖x₀ - u‖² / (T + 1)²)`) and `μ`-strongly convex `L`-smooth objectives (linear
+rate `(1 - √(μ / L)) ^ T`, with momentum `β = (√κ - 1) / (√κ + 1)`). Motivated by Nesterov's
+accelerated gradient framework ([Nesterov1983]; [Nesterov2004]) as background literature context,
+without claiming edition-verified theorem or constant matching.
 
 ## Structure
 
@@ -35,8 +37,7 @@ objectives (linear rate `(1 - √(μ / L)) ^ T`, with momentum `β = (√κ - 1)
   monotonically decreases the Lyapunov potential
   `Φ_k = A_k * (f x_k - f u) + (L / 2) * ‖z_k - u‖ ^ 2` (`agdPotential_step_le`), yielding
   `f x_T - f u ≤ L * ‖x₀ - u‖ ^ 2 / (2 * A_T)` for every comparator `u : E` (`agdState_sub_le`).
-* **Exact Nesterov (1983) / (2004, §2.2.1, locator not verified) sequence (`nesterovLambda`,
-  `nesterovAGD`)**:
+* **Quadratic-recurrence scalar sequence (`nesterovLambda`, `nesterovAGD`)**:
   With `λ_0 = 0`, `λ_{k+1} = (1 + √(1 + 4 λ_k²)) / 2` and `a_k = λ_{k+1}`, we have
   `A_k = λ_k² ≥ (k + 1)² / 4` (`k ≥ 1`), giving the exact 2-sequence momentum recurrence
   `y_{k+1} = x_{k+1} + ((λ_{k+1} - 1) / λ_{k+2}) • (x_{k+1} - x_k)` (`nesterovAGD_momentum_eq`) and
@@ -46,8 +47,7 @@ objectives (linear rate `(1 - √(μ / L)) ^ T`, with momentum `β = (√κ - 1)
   With rational weights `a_k = (k + 2) / 2`, `A_k = k * (k + 3) / 4`, giving
   `f (nesterovPolyAGD grad L x₀ T) - f u ≤ 2 * L * ‖x₀ - u‖ ^ 2 / (T * (T + 3))`
   (`nesterovPolyAGD_convergence_le`).
-* **Strongly convex Constant Step Scheme III (`nesterovSCAGD`, [Nesterov2004, Theorem 2.2.3],
-  locator not verified)**:
+* **Strongly convex constant-momentum scheme (`nesterovSCAGD`)**:
   For `μ`-strongly convex `L`-smooth `f` (`0 < μ ≤ L`, condition number `κ = L / μ`), the constant
   momentum scheme with `β = (√κ - 1) / (√κ + 1)` (`nesterovSCAGD_momentum_eq`) contracts
   `Ψ_k = (f x_k - f u) + (μ / 2) * ‖z_k - u‖ ^ 2` by `1 - √(μ / L) = 1 - 1 / √κ` per step
@@ -69,14 +69,14 @@ objectives (linear rate `(1 - √(μ / L)) ^ T`, with momentum `β = (√κ - 1)
 * `Cslib.Algorithms.Optimization.FirstOrder.nesterovLambda`,
   `Cslib.Algorithms.Optimization.FirstOrder.nesterovAGD`,
   `Cslib.Algorithms.Optimization.FirstOrder.nesterovPolyWeight`,
-  `Cslib.Algorithms.Optimization.FirstOrder.nesterovPolyAGD`: Nesterov 1983 and polynomial-weight
-  accelerated gradient sequences.
+  `Cslib.Algorithms.Optimization.FirstOrder.nesterovPolyAGD`: quadratic-recurrence and
+  polynomial-weight accelerated gradient sequences.
 * `Cslib.Algorithms.Optimization.FirstOrder.scAGDCoupling`,
   `Cslib.Algorithms.Optimization.FirstOrder.scAGDStep`,
   `Cslib.Algorithms.Optimization.FirstOrder.scAGDState`,
   `Cslib.Algorithms.Optimization.FirstOrder.nesterovSCAGD`,
-  `Cslib.Algorithms.Optimization.FirstOrder.scAGDPotential`: Nesterov Constant Step Scheme III for
-  strongly convex smooth objectives.
+  `Cslib.Algorithms.Optimization.FirstOrder.scAGDPotential`: constant-momentum accelerated
+  gradient scheme for strongly convex smooth objectives.
 
 ## Main results
 
@@ -85,8 +85,7 @@ objectives (linear rate `(1 - √(μ / L)) ^ T`, with momentum `β = (√κ - 1)
   `L ‖x₀ - u‖² / (2 A_T)` convergence.
 * `Cslib.Algorithms.Optimization.FirstOrder.nesterovAGD_momentum_eq`,
   `Cslib.Algorithms.Optimization.FirstOrder.nesterovAGD_convergence_le`: exact 2-sequence momentum
-  equivalence and `O(L ‖x₀ - u‖² / (T + 1)²)` rate ([Nesterov1983]; [Nesterov2004, Theorem 2.2.2],
-  locator not verified).
+  equivalence and `O(L ‖x₀ - u‖² / (T + 1)²)` rate.
 * `Cslib.Algorithms.Optimization.FirstOrder.nesterovPolyAGD_convergence_le`: rational-weight
   `2 L ‖x₀ - u‖² / (T (T + 3))` rate.
 * `Cslib.Algorithms.Optimization.FirstOrder.nesterovSCAGD_momentum_eq`,
@@ -94,17 +93,16 @@ objectives (linear rate `(1 - √(μ / L)) ^ T`, with momentum `β = (√κ - 1)
   `Cslib.Algorithms.Optimization.FirstOrder.nesterovSCAGD_exp_rate`,
   `Cslib.Algorithms.Optimization.FirstOrder.nesterovSCAGD_linear_rate_of_grad_eq_zero`,
   `Cslib.Algorithms.Optimization.FirstOrder.nesterovSCAGD_two_step_kappa_rate`: strongly convex
-  accelerated linear convergence ([Nesterov2004, Theorem 2.2.3], locator not verified).
+  accelerated linear convergence.
 
 ## References
 
-Exact section, theorem, and equation locators in this module have not been verified against the
-primary PDFs (locator not verified).
+Cited as background literature context only (this module is an original supporting formalization
+rather than an edition-verified transcription of specific paper or textbook statements):
 
 * [Y. Nesterov, *A Method for Solving a Convex Programming Problem with Convergence Rate
-  `O(1/k²)`*][Nesterov1983] (locator not verified)
-* [Y. Nesterov, *Introductory Lectures on Convex Optimization*][Nesterov2004], §2.2.1 (locator not
-  verified)
+  `O(1/k²)`*][Nesterov1983]
+* [Y. Nesterov, *Introductory Lectures on Convex Optimization*][Nesterov2004]
 -/
 
 public section
@@ -305,10 +303,9 @@ theorem agdState_sub_le {L : ℝ} {f : E → ℝ} {grad : E → E} {a : ℕ → 
   rw [le_div_iff₀ (by positivity)]
   nlinarith
 
-/-! ### Exact Nesterov (1983) / (2004, §2.2.1, locator not verified) `λ_k` sequence -/
+/-! ### Quadratic-recurrence `λ_k` sequence -/
 
-/-- Nesterov's scalar sequence `λ_0 = 0`, `λ_{k+1} = (1 + √(1 + 4 λ_k²)) / 2`
-([Nesterov1983]; [Nesterov2004, §2.2.1], locator not verified). -/
+/-- Quadratic-recurrence scalar sequence `λ_0 = 0`, `λ_{k+1} = (1 + √(1 + 4 λ_k²)) / 2`. -/
 @[expose] noncomputable def nesterovLambda : ℕ → ℝ
   | 0 => 0
   | k + 1 => (1 + Real.sqrt (1 + 4 * nesterovLambda k ^ 2)) / 2
@@ -327,8 +324,7 @@ theorem nesterovLambda_one : nesterovLambda 1 = 1 := by
   simp only [nesterovLambda_succ, nesterovLambda_zero]
   norm_num
 
-/-- Fundamental quadratic identity `λ_{k+1} ^ 2 - λ_k ^ 2 = λ_{k+1}` ([Nesterov1983], locator not
-verified). -/
+/-- Fundamental quadratic identity `λ_{k+1} ^ 2 - λ_k ^ 2 = λ_{k+1}`. -/
 theorem nesterovLambda_succ_sq (k : ℕ) :
     nesterovLambda (k + 1) ^ 2 - nesterovLambda k ^ 2 = nesterovLambda (k + 1) := by
   have hnn : 0 ≤ 1 + 4 * nesterovLambda k ^ 2 := by positivity
@@ -379,8 +375,8 @@ theorem agdWeightSum_nesterovLambda (k : ℕ) :
     rw [agdWeightSum_succ, ih]
     linarith [nesterovLambda_succ_sq m]
 
-/-- **Nesterov's Accelerated Gradient Descent** ([Nesterov1983]; [Nesterov2004, §2.2.1], locator
-not verified): the primary iterate sequence `x_k` generated with `a_j = λ_{j+1}`. -/
+/-- **Accelerated Gradient Descent**: the primary iterate sequence `x_k` generated with
+`a_j = λ_{j+1}`. -/
 @[expose] noncomputable def nesterovAGD (grad : E → E) (L : ℝ) (x₀ : E) (k : ℕ) : E :=
   (agdState grad L (fun j => nesterovLambda (j + 1)) x₀ k).x
 
@@ -399,8 +395,7 @@ theorem nesterovAGDQuery_zero (grad : E → E) (L : ℝ) (x₀ : E) :
     nesterovAGDQuery grad L x₀ 0 = x₀ := by
   simp [nesterovAGDQuery, agdCoupling]
 
-/-- **Exact 2-sequence momentum equivalence** ([Nesterov1983]; [Nesterov2004, §2.2.1], locator not
-verified): `x_{k+1} = y_k - (1 / L) • grad y_k` and
+/-- **Exact 2-sequence momentum equivalence**: `x_{k+1} = y_k - (1 / L) • grad y_k` and
 `y_{k+1} = x_{k+1} + ((λ_{k+1} - 1) / λ_{k+2}) • (x_{k+1} - x_k)`. -/
 theorem nesterovAGD_momentum_eq (grad : E → E) (L : ℝ) (x₀ : E) (k : ℕ) :
     nesterovAGD grad L x₀ (k + 1) =
@@ -454,9 +449,8 @@ theorem nesterovAGD_momentum_eq (grad : E → E) (L : ℝ) (x₀ : E) (k : ℕ) 
     x' + (((l1 - 1) / l2) • x' - ((l1 - 1) / l2) • s.x)
   abel
 
-/-- **Nesterov's `O(L ‖x₀ - u‖² / (T + 1)²)` Accelerated Gradient Convergence**
-([Nesterov1983]; [Nesterov2004, Theorem 2.2.2], locator not verified):
-for any convex `L`-smooth function (`0 < L`), starting point `x₀`, comparator `u`, and `T ≥ 1`,
+/-- **`O(L ‖x₀ - u‖² / (T + 1)²)` Accelerated Gradient Convergence**: for any convex `L`-smooth
+function (`0 < L`), starting point `x₀`, comparator `u`, and `T ≥ 1`,
 `f (nesterovAGD grad L x₀ T) - f u ≤ 2 * L * ‖x₀ - u‖ ^ 2 / (T + 1) ^ 2`. -/
 theorem nesterovAGD_convergence_le {L : ℝ} {f : E → ℝ} {grad : E → E}
     (hL : 0 < L) (hf : IsLSmoothOn Set.univ L f grad)
@@ -526,15 +520,15 @@ theorem nesterovPolyAGD_convergence_le {L : ℝ} {f : E → ℝ} {grad : E → E
   field_simp
   ring
 
-/-! ### Strongly convex Constant Step Scheme III ([Nesterov2004], locator not verified) -/
+/-! ### Strongly convex constant-momentum accelerated gradient scheme -/
 
 /-- Extrapolated query point `y = (1 / (1 + α)) • s.x + (α / (1 + α)) • s.z` for strongly convex
-Nesterov AGD with parameter `α = √(μ / L)`. -/
+accelerated gradient descent with parameter `α = √(μ / L)`. -/
 @[expose] noncomputable def scAGDCoupling (α : ℝ) (s : AGDState E) : E :=
   (1 / (1 + α)) • s.x + (α / (1 + α)) • s.z
 
-/-- One step of Nesterov's Constant Step Scheme III for `μ`-strongly convex `L`-smooth functions
-([Nesterov2004, §2.2.1, Theorem 2.2.3], locator not verified). -/
+/-- One step of the strongly convex constant-momentum accelerated gradient scheme for `μ`-strongly
+convex `L`-smooth functions. -/
 @[expose] noncomputable def scAGDStep (grad : E → E) (μ L : ℝ) (s : AGDState E) : AGDState E :=
   let α := Real.sqrt (μ / L)
   let y := scAGDCoupling α s
@@ -555,7 +549,8 @@ theorem scAGDStep_z (grad : E → E) (μ L : ℝ) (s : AGDState E) :
         Real.sqrt (μ / L) • scAGDCoupling (Real.sqrt (μ / L)) s -
         (Real.sqrt (μ / L) / μ) • grad (scAGDCoupling (Real.sqrt (μ / L)) s) := rfl
 
-/-- Sequence of `AGDState` iterates for Nesterov's strongly convex Constant Step Scheme III. -/
+/-- Sequence of `AGDState` iterates for the strongly convex constant-momentum accelerated gradient
+scheme. -/
 @[expose] noncomputable def scAGDState (grad : E → E) (μ L : ℝ) (x₀ : E) : ℕ → AGDState E
   | 0 => ⟨x₀, x₀⟩
   | k + 1 => scAGDStep grad μ L (scAGDState grad μ L x₀ k)
@@ -575,11 +570,13 @@ theorem scAGDState_zero_z (grad : E → E) (μ L : ℝ) (x₀ : E) :
 theorem scAGDState_succ (grad : E → E) (μ L : ℝ) (x₀ : E) (k : ℕ) :
     scAGDState grad μ L x₀ (k + 1) = scAGDStep grad μ L (scAGDState grad μ L x₀ k) := rfl
 
-/-- Primary iterate sequence `x_k` of Nesterov's strongly convex Constant Step Scheme III. -/
+/-- Primary iterate sequence `x_k` of the strongly convex constant-momentum accelerated gradient
+scheme. -/
 @[expose] noncomputable def nesterovSCAGD (grad : E → E) (μ L : ℝ) (x₀ : E) (k : ℕ) : E :=
   (scAGDState grad μ L x₀ k).x
 
-/-- Query point sequence `y_k` of Nesterov's strongly convex Constant Step Scheme III. -/
+/-- Query point sequence `y_k` of the strongly convex constant-momentum accelerated gradient
+scheme. -/
 @[expose] noncomputable def nesterovSCAGDQuery (grad : E → E) (μ L : ℝ) (x₀ : E) (k : ℕ) : E :=
   scAGDCoupling (Real.sqrt (μ / L)) (scAGDState grad μ L x₀ k)
 
@@ -588,8 +585,9 @@ theorem scAGDState_succ (grad : E → E) (μ L : ℝ) (x₀ : E) (k : ℕ) :
 theorem nesterovSCAGD_zero (grad : E → E) (μ L : ℝ) (x₀ : E) :
     nesterovSCAGD grad μ L x₀ 0 = x₀ := rfl
 
-/-- Initial query point `y_0 = x₀` when `0 < μ` and `0 < L`. -/
-theorem nesterovSCAGDQuery_zero (grad : E → E) {μ L : ℝ} (hμ : 0 < μ) (hL : 0 < L) (x₀ : E) :
+/-- Initial query point `y_0 = x₀`. -/
+@[simp, scoped grind =]
+theorem nesterovSCAGDQuery_zero (grad : E → E) (μ L : ℝ) (x₀ : E) :
     nesterovSCAGDQuery grad μ L x₀ 0 = x₀ := by
   simp only [nesterovSCAGDQuery, scAGDCoupling, scAGDState, ← add_smul]
   have hpos : 0 < 1 + Real.sqrt (μ / L) := by positivity
@@ -597,8 +595,7 @@ theorem nesterovSCAGDQuery_zero (grad : E → E) {μ L : ℝ} (hμ : 0 < μ) (hL
     field_simp
   rw [h1, one_smul]
 
-/-- **Exact 2-sequence momentum equivalence for Constant Step Scheme III**
-([Nesterov2004, §2.2.1, (2.2.11)], locator not verified):
+/-- **Exact 2-sequence momentum equivalence for the strongly convex constant-momentum scheme**:
 `x_{k+1} = y_k - (1 / L) • grad y_k` and
 `y_{k+1} = x_{k+1} + ((√(L / μ) - 1) / (√(L / μ) + 1)) • (x_{k+1} - x_k)`. -/
 theorem nesterovSCAGD_momentum_eq (grad : E → E) {μ L : ℝ} (hμ : 0 < μ) (hL : 0 < L)
@@ -656,7 +653,7 @@ theorem nesterovSCAGD_momentum_eq (grad : E → E) {μ L : ℝ} (hμ : 0 < μ) (
   simpa only [hc1, hc2, one_smul, s, nesterovSCAGD] using hmul
 
 /-- Lyapunov potential `Ψ(x, z) = (f x - f u) + (μ / 2) * ‖z - u‖ ^ 2` for strongly convex
-Nesterov AGD ([Nesterov2004, §2.2.1], locator not verified). -/
+accelerated gradient descent. -/
 @[expose] noncomputable def scAGDPotential (f : E → ℝ) (μ : ℝ) (u : E) (s : AGDState E) : ℝ :=
   (f s.x - f u) + μ / 2 * ‖s.z - u‖ ^ 2
 
@@ -677,8 +674,7 @@ private theorem scAGDCoupling_linear_identity {α : ℝ} (h1α : 1 + α ≠ 0) (
   rw [hsplit, smul_add, smul_add, smul_add, smul_smul, mul_comm α (1 - α), ← smul_smul, hy]
   module
 
-/-- **Single-step Lyapunov contraction for strongly convex Nesterov AGD**
-([Nesterov2004, §2.2.1, Theorem 2.2.3], locator not verified):
+/-- **Single-step Lyapunov contraction for strongly convex accelerated gradient descent**:
 for `0 < μ ≤ L`, `L`-smooth and `μ`-strongly convex `f`,
 `Ψ(scAGDStep grad μ L s) ≤ (1 - √(μ / L)) * Ψ(s)`. -/
 theorem scAGDPotential_step_le {μ L : ℝ} {f : E → ℝ} {grad : E → E}
@@ -746,9 +742,8 @@ theorem scAGDPotential_step_le {μ L : ℝ} {f : E → ℝ} {grad : E → E}
   simp only [scAGDPotential, scAGDStep] at hz_exp ⊢
   linarith
 
-/-- **Strongly Convex Nesterov AGD Linear Convergence** ([Nesterov2004, Theorem 2.2.3], locator not
-verified): for `0 < μ ≤ L`, `L`-smooth and `μ`-strongly convex `f`, starting point `x₀`, comparator
-`u`, and any `T : ℕ`,
+/-- **Strongly Convex Accelerated Gradient Linear Convergence**: for `0 < μ ≤ L`, `L`-smooth and
+`μ`-strongly convex `f`, starting point `x₀`, comparator `u`, and any `T : ℕ`,
 `f (nesterovSCAGD grad μ L x₀ T) - f u ≤ (1 - √(μ / L)) ^ T * (f x₀ - f u + μ / 2 * ‖x₀ - u‖ ^ 2)`.
 -/
 theorem nesterovSCAGD_linear_rate {μ L : ℝ} {f : E → ℝ} {grad : E → E}
@@ -864,10 +859,10 @@ private theorem one_sub_sqrt_div_sq_le_kappa_ratio {μ L : ℝ} (hμ : 0 < μ) (
   rw [hlhs, div_le_div_iff₀ (sq_pos_of_pos hs0) hs1pos]
   nlinarith [sub_nonneg.mpr hs1]
 
-/-- **Two-step `((√κ - 1) / (√κ + 1)) ^ T` contraction bound** for Nesterov's Constant Step Scheme
-III: since each step contracts by `1 - 1 / √κ` (`nesterovSCAGD_linear_rate`) and
-`(1 - 1 / √κ) ^ 2 ≤ (√κ - 1) / (√κ + 1)`, every `2 * T` steps contract by at least
-`((√κ - 1) / (√κ + 1)) ^ T` for every comparator `u`. -/
+/-- **Two-step `((√κ - 1) / (√κ + 1)) ^ T` contraction bound** for the strongly convex
+constant-momentum accelerated gradient scheme: since each step contracts by `1 - 1 / √κ`
+(`nesterovSCAGD_linear_rate`) and `(1 - 1 / √κ) ^ 2 ≤ (√κ - 1) / (√κ + 1)`, every `2 * T` steps
+contract by at least `((√κ - 1) / (√κ + 1)) ^ T` for every comparator `u`. -/
 theorem nesterovSCAGD_two_step_kappa_rate {μ L : ℝ} {f : E → ℝ} {grad : E → E}
     (hμ : 0 < μ) (hμL : μ ≤ L)
     (hf : IsLSmoothOn Set.univ L f grad)
