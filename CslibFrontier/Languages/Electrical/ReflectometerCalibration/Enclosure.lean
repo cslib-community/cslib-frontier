@@ -363,13 +363,13 @@ definitions `c` and the readings `m` of the standards, with radius `oslRadius` f
   ⟨(oslSolve c m).correct w, oslRadius c r ((oslSolve c m).correct w)⟩
 
 /-- The check of `oslDisk_contains`: the solve is nonsingular, the correction of `w` has a
-nonzero denominator, the definitions `cᵢ` and the readings `mᵢ` are pairwise distinct, the
-tolerances are nonnegative, and `oslNodeBound < 1`. The tolerance disks `‖xᵢ - cᵢ‖ ≤ rᵢ` may
-overlap: `oslNodeBound < 1` already keeps the true standards apart (`oslDisk_contains`). -/
+nonzero denominator, the definitions `cᵢ` are pairwise distinct, the tolerances are nonnegative,
+and `oslNodeBound < 1`. The tolerance disks `‖xᵢ - cᵢ‖ ≤ rᵢ` may overlap: `oslNodeBound < 1`
+already keeps the true standards apart (`oslDisk_contains`). -/
 @[expose] def oslDiskCheck (c m : Fin 3 → ℚi) (w : ℚi) (r : Fin 3 → ℚ) : Bool :=
   decide (oslDenom c m ≠ 0) &&
     decide ((oslSolve c m).R + (oslSolve c m).S * (w - (oslSolve c m).D) ≠ 0) &&
-    decide (∀ i j : Fin 3, i ≠ j → c i ≠ c j) && decide (∀ i j : Fin 3, i ≠ j → m i ≠ m j) &&
+    decide (∀ i j : Fin 3, i ≠ j → c i ≠ c j) &&
     decide (∀ i, 0 ≤ r i) &&
     decide (oslNodeBound c r ((oslSolve c m).correct w) < 1)
 
@@ -387,7 +387,7 @@ theorem oslDisk_contains {c m : Fin 3 → ℚi} {w : ℚi} {r : Fin 3 → ℚ}
     (hz : 1 - e.S * z ≠ 0) (hm : ∀ i, e.measure (x i) = toComplex (m i))
     (hw : e.measure z = toComplex w) : (oslDisk c m w r).Contains z := by
   simp only [oslDiskCheck, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨hd, hPw⟩, hc⟩, -⟩, -⟩, h1⟩ := h
+  obtain ⟨⟨⟨⟨hd, hPw⟩, hc⟩, -⟩, h1⟩ := h
   have hmx : (fun i => e.measure (x i)) = fun i => toComplex (m i) := funext hm
   have hcC (i j : Fin 3) (hij : i ≠ j) : toComplex (c i) ≠ toComplex (c j) := fun he =>
     hc i j hij (toComplex.toRingHom.injective he)
