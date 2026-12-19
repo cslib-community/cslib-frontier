@@ -47,7 +47,8 @@ finitely many cycles covers every cycle.
 
 ## Main results
 
-* `Cslib.Digital.Netlist.passes_of_checks`: the soundness of the check.
+* `Cslib.Digital.Netlist.passes_of_last`, `Cslib.Digital.Netlist.passes_of_finalOK`: the soundness
+  of the check.
 -/
 
 @[expose] public section
