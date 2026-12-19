@@ -10819,6 +10819,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.SeedBounds
 public import CslibFrontier.Computability.Complexity.Classes.ParityP.SumCheckCollapse
+public import CslibFrontier.DataStructure.Dictionary.DoubleHashing.DoubleTabulation
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Realization
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.VariableChange
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Concrete
@@ -13635,6 +13636,7 @@ public import CslibFrontier.DataStructure.SplayTree.WilberSecond
 public import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 public import CslibFrontier.Computability.Complexity.Classes.NP.WitnessTree
 public import CslibFrontier.GameTheory.Congestion.CapacityAugmentation
+public import CslibFrontier.DataStructure.Dictionary.DoubleHashing.Basic
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerEncoding
 public import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.CFToER
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Universes
@@ -16142,6 +16144,7 @@ public import CslibFrontier.Crypto.Computational.MAC.RandomNonce
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Path
 public import CslibFrontier.Computability.Languages.GraphGrammars.Examples
 public import CslibFrontier.Foundations.Geometry.CAT0.Completion
+public import CslibFrontier.DataStructure.Dictionary.DoubleHashing.BFSWitness
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkExteriorPlacement
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Packed.Concrete
 public import CslibFrontier.Computability.WordRAM.Multiword.Sub
@@ -18026,6 +18029,7 @@ public import CslibFrontier.GameTheory.Market.Production
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Concrete
 public import CslibFrontier.Computability.BranchingProgram.LabelledArithmetic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationEdges
+public import CslibFrontier.DataStructure.Dictionary.DoubleHashing.KWiseBound
 public import CslibFrontier.Languages.Electrical.SeriesBranchBounds
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing
 public import CslibFrontier.Crypto.Computational.OneWay
