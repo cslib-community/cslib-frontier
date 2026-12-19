@@ -22,12 +22,12 @@ class of solid codes is a proper subclass of the class of comma-free codes, henc
 subclass of the infix codes and of the languages of primitive words. This module proves:
 
 * solid codes are comma-free (`IsSolid.isCommaFree`), and the inclusion is proper
-  (`isCommaFree_not_isSolid_example`);
+  over every alphabet with two distinct letters (`isCommaFree_not_isSolid_of_ne`);
 * comma-free languages are infix codes (`IsCommaFree.isInfixFree`) whose words are primitive
   (`IsCommaFree.isPrimitive`).
 
-Comma-freeness of a finite language is decidable through the offset characterization
-`isCommaFree_iff_offset`, which the properness example uses.
+For a finite language, comma-freeness reduces to finitely many offsets through the
+characterization `isCommaFree_iff_offset`, which the properness example uses.
 
 ## Main definitions
 
@@ -35,8 +35,8 @@ Comma-freeness of a finite language is decidable through the offset characteriza
 
 ## Main results
 
-* `Cslib.Language.IsSolid.isCommaFree`, `Cslib.Language.isCommaFree_not_isSolid_example`: solid
-  codes form a proper subclass of comma-free codes.
+* `Cslib.Language.IsSolid.isCommaFree`, `Cslib.Language.isCommaFree_not_isSolid_of_ne`: solid
+  codes form a proper subclass of comma-free codes over any alphabet with two distinct letters.
 * `Cslib.Language.IsCommaFree.isInfixFree`, `Cslib.Language.IsCommaFree.isPrimitive`: comma-free
   languages are infix codes of primitive words.
 * `Cslib.Language.isCommaFree_iff_offset`: a decidable offset characterization.
@@ -147,14 +147,15 @@ theorem IsCommaFree.isPrimitive (hK : IsCommaFree K) {w : List α} (hw : w ∈ K
   simp only [List.append_assoc]
 
 /-- Jürgensen–Konstantinidis, Theorem 11.7: the inclusion of solid codes in comma-free codes is
-proper: `{001, 011}` is comma-free but not solid, as the suffix `01` of `001` is a prefix of
-`011`. -/
-theorem isCommaFree_not_isSolid_example :
-    IsCommaFree ({[false, false, true], [false, true, true]} : Set (List Bool)) ∧
-      ¬ IsSolid ({[false, false, true], [false, true, true]} : Set (List Bool)) := by
-  refine ⟨isCommaFree_iff_offset.mpr ?_, fun h => ?_⟩
+proper over every alphabet with two distinct letters `a ≠ b`: `{aab, abb}` is comma-free but not
+solid, as the suffix `ab` of `aab` is a prefix of `abb`. -/
+theorem isCommaFree_not_isSolid_of_ne {a b : α} (hab : a ≠ b) :
+    IsCommaFree ({[a, a, b], [a, b, b]} : Set (List α)) ∧
+      ¬ IsSolid ({[a, a, b], [a, b, b]} : Set (List α)) := by
+  refine ⟨isCommaFree_iff_offset.mpr ⟨by simp, ?_⟩, fun h => ?_⟩
   · simp only [Set.mem_insert_iff, Set.mem_singleton_iff, forall_eq_or_imp, forall_eq]
-    and_intros <;> decide
-  · exact h.2.2 [false] [false, true] [true] (by simp) (by simp) (by simp) (by simp) (by simp)
+    and_intros <;> intro i hi h0 <;>
+      obtain rfl | rfl : i = 1 ∨ i = 2 := (by simp at hi; omega) <;> simp [hab, hab.symm]
+  · exact h.2.2 [a] [a, b] [b] (by simp) (by simp) (by simp) (by simp) (by simp)
 
 end Cslib.Language
