@@ -16,7 +16,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -784,13 +783,12 @@ theorem romUnextractedTokenWordGame_succProbability_le_negligible_add_of_soundne
     negligible_extractedTokenWordGame S hS H hH hHCR F hFPPT
   have hqCost := isCostBounded_romTokenAdversaryToTypedBounded d sdLen comLen rowLen chalLen
     pkBound hm hleaf hfs
-  let numPoly := fun n =>
-    (Q_leaf n + m n * (2 ^ d - 1)) * (Q_leaf n + m n * (2 ^ d - 1) + 2 ^ d * (Q_FS n + m n))
-  let comSlack : ℕ → ℝ≥0 := fun n => (numPoly n : ℝ≥0) / (2 : ℝ≥0) ^ comLen n
   refine ⟨fun n =>
-      Game.succProbability (extractedTokenWordGame S H F n).eval + comSlack n,
-    by negligible [comSlack, numPoly], fun n => ?_⟩
+      Game.succProbability (extractedTokenWordGame S H F n).eval +
+        voleithComSlack d comLen Q_leaf Q_FS m n,
+    hExtNeg.add_fun (negligible_voleithComSlack d hcomNeg hmPoly hQleafPoly hQFSPoly), fun n => ?_⟩
   refine succProbability_le_add_of_ennreal (PMF.apply_ne_top _ _) ?_
+  dsimp only [voleithComSlack]
   rw [← voleithKSBound_eq_slack_add d (comLen n) (Q_leaf n) (Q_FS n) (m n) (ε_rel n)]
   dsimp only [romUnextractedTokenWordGame]
   rw [ProbComp.eval_bind, eval_extractedTokenWordGame_eq S H F n]

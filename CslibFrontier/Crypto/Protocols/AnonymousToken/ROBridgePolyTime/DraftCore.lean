@@ -8,14 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftROBridge
-public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime.Core
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Conservation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -310,28 +311,41 @@ noncomputable def draftAgreeBranchWord (d : ℕ) (replyBound : ℕ → ℕ)
     | some ag => { st.2 with pending := st.2.pending ++ [⟨ctx, ag.amount⟩] }
   pure (resp, (st.1, sh'))
 
+/-- Shared query-truncate-decode-update step used by both `draftIssueExtractWord` and
+`draftSpendExtractWord`. -/
+noncomputable def draftExtractQueryWord {β : Type} {encβ : β ↪ List Bool}
+    (D : Decoder encβ) (d : ℕ) (rBound : ℕ) (qWord noneReply : List Bool)
+    (roSt' : WordVOLETraceState d)
+    (sh : ROMDraftShadowState (List Bool) (List Bool) (List Bool))
+    (mkCons : β → List ℕ)
+    (mkAcc : β → ROMConservationQuery (List Bool) (List Bool) (List Bool)) :
+    FunctionOracleComp Unit
+      (List Bool ×
+        (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) := do
+  let resp ← List.take rBound <$>
+    ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), qWord)
+  match (Decoder.option D).decode resp with
+  | none => pure (noneReply, (roSt', sh))
+  | some v =>
+      pure (resp, (roSt', { sh with consumed := mkCons v, accepted := sh.accepted ++ [mkAcc v] }))
+
 /-- Post-verification witness extraction and oracle forwarding for `draftIssueBranchWord`. -/
 noncomputable def draftIssueExtractWord (d : ℕ) (sdLen comLen rowLen : ℕ → ℕ)
     (expand decWit : ℕ → List Bool → List Bool) (replyBound : ℕ → ℕ)
     (n : ℕ) (req : WordROMDraftIssueRequest) (agreed : AgreedTicket (List Bool))
-    (tr₁ : WordLeafTrace d) (roSt' : WordVOLETraceState d)
-    (sh : ROMDraftShadowState (List Bool) (List Bool) (List Bool)) :
+    (tr₁ : WordLeafTrace d)
+    (sh : ROMDraftShadowState (List Bool) (List Bool) (List Bool))
+    (roSt' : WordVOLETraceState d) :
     FunctionOracleComp Unit
       (List Bool ×
         (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) :=
   let witBits := extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n tr₁ req.proof
   match wordROMConservationWitnessDecoder.decode witBits with
-  | .issue w => do
-      let resp ← List.take (replyBound n) <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), encDraftQuery (.issue ⟨req.ticket, req.commitment, w.nullifier, w.opening⟩))
-      match (Decoder.option Decoder.bits).decode resp with
-      | none => pure (encSilentOption encBits none, (roSt', sh))
-      | some _ =>
-          pure (resp, (roSt', { sh with
-            consumed := req.ticket :: sh.consumed
-            accepted := sh.accepted ++
-              [.issue ⟨agreed.ctx, agreed.amount, req.commitment⟩] }))
+  | .issue w =>
+      draftExtractQueryWord Decoder.bits d (replyBound n)
+        (encDraftQuery (.issue ⟨req.ticket, req.commitment, w.nullifier, w.opening⟩))
+        (encSilentOption encBits none) roSt' sh (fun _ => req.ticket :: sh.consumed)
+        (fun _ => .issue ⟨agreed.ctx, agreed.amount, req.commitment⟩)
   | .spend _ => pure (encSilentOption encBits none, (roSt', sh))
 
 /-- `.issue` branch of `extractedDraftAdversaryWordOfROM`: checks `sh.pending`, `sh.consumed`, and
@@ -358,7 +372,7 @@ noncomputable def draftIssueBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : 
             req.proof roSt)
         if vRes.1 = true then
           draftIssueExtractWord d sdLen comLen rowLen expand decWit replyBound n req agreed
-            roSt.1 vRes.2 sh
+            roSt.1 sh vRes.2
         else
           pure (encSilentOption encBits none, (vRes.2, sh))
       else
@@ -368,27 +382,22 @@ noncomputable def draftIssueBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : 
 noncomputable def draftSpendExtractWord (d : ℕ) (sdLen comLen rowLen : ℕ → ℕ)
     (expand decWit : ℕ → List Bool → List Bool) (replyBound : ℕ → ℕ)
     (n : ℕ) (req : WordROMDraftSpendRequest)
-    (tr₁ : WordLeafTrace d) (roSt' : WordVOLETraceState d)
-    (sh : ROMDraftShadowState (List Bool) (List Bool) (List Bool)) :
+    (tr₁ : WordLeafTrace d)
+    (sh : ROMDraftShadowState (List Bool) (List Bool) (List Bool))
+    (roSt' : WordVOLETraceState d) :
     FunctionOracleComp Unit
       (List Bool ×
         (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) :=
   let witBits := extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit n tr₁ req.proof
   match wordROMConservationWitnessDecoder.decode witBits with
   | .issue _ => pure (encSilentOption encSpendReply none, (roSt', sh))
-  | .spend w => do
-      let resp ← List.take (replyBound n) <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), encDraftQuery (.spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment,
-            w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
-            w.newNullifier, w.newCredit, w.newOpening⟩))
-      match (Decoder.option spendReplyDecoder).decode resp with
-      | none => pure (encSilentOption encSpendReply none, (roSt', sh))
-      | some rep =>
-          pure (resp, (roSt', { sh with
-            accepted := sh.accepted ++
-              [.spend ⟨req.ctx, req.nullifier, req.debit, rep.refund,
-                req.changeCommitment⟩] }))
+  | .spend w =>
+      draftExtractQueryWord spendReplyDecoder d (replyBound n)
+        (encDraftQuery (.spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment,
+          w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
+          w.newNullifier, w.newCredit, w.newOpening⟩))
+        (encSilentOption encSpendReply none) roSt' sh (fun _ => sh.consumed)
+        (fun rep => .spend ⟨req.ctx, req.nullifier, req.debit, rep.refund, req.changeCommitment⟩)
 
 /-- `.spend` branch of `extractedDraftAdversaryWordOfROM`: checks `req.debit < bound n` and
 nullifier freshness against `sh.accepted`, runs `draftVerifyStep`, extracts the witness
@@ -410,7 +419,7 @@ noncomputable def draftSpendBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : 
         n ck (wordDraftStmt pk (.spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩))
         req.proof roSt)
     if vRes.1 = true then
-      draftSpendExtractWord d sdLen comLen rowLen expand decWit replyBound n req roSt.1 vRes.2 sh
+      draftSpendExtractWord d sdLen comLen rowLen expand decWit replyBound n req roSt.1 sh vRes.2
     else
       pure (encSilentOption encSpendReply none, (vRes.2, sh))
   else
@@ -438,7 +447,8 @@ noncomputable def draftSignBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : �
         bound replyBound caller.1 keys.1 keys.2 req st
 
 /-- Word-level stateful oracle handler for `extractedDraftAdversaryWordOfROM`, simulating
-`H_leaf` and `H_FS` locally and handling `.sign` via `draftSignBranchWord`. -/
+`H_leaf` and `H_FS` locally via `romVOLEHandlerWordWith` and handling `.sign` via
+`draftSignBranchWord`. -/
 noncomputable def romDraftVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (expand decWit : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
     (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
@@ -449,21 +459,10 @@ noncomputable def romDraftVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen chalLen
     FunctionOracleComp Unit
       (List Bool ×
         (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) :=
-  let (roSt, sh) := st
-  let (leafTr, fsTr) := roSt
-  match req.1 with
-  | .sign =>
-      draftSignBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
-        bound replyBound caller req.2 (roSt, sh)
-  | .leaf => do
-      let outSt ← ProbOracleComp.sample
-        (memoizeLeafWord d sdLen comLen caller.1 ((wordLeafQueryDecoder d).decode req.2) leafTr)
-      pure (encProd encBits encBits outSt.1, ((outSt.2, fsTr), sh))
-  | .fs => do
-      let outSt ← ProbOracleComp.sample
-        (memoizeFSWord d comLen rowLen chalLen normDraftStmt caller.1
-          (wordFSQueryDecoder.decode req.2) fsTr)
-      pure (outSt.1, ((leafTr, outSt.2), sh))
+  romVOLEHandlerWordWith d sdLen comLen rowLen chalLen normDraftStmt
+    (draftSignBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
+      bound replyBound)
+    caller req st
 
 /-- Word-level straight-line extracted `IssuerBridge.WordDraftAdversary` compiled from a
 `WordROMDraftConservationAdversary` using reply-length cap `replyBound`. -/
@@ -494,18 +493,56 @@ theorem normDraftStmt_idem (w : List Bool) :
   dsimp only [normDraftStmt]
   rw [wordROMDraftStmtDecoder.decode_enc]
 
+/-- Length of an encoded `.agreeIssue` draft ROM query word. -/
+theorem length_encWordROMDraftQuery_agreeIssue (ctx hint : List Bool) :
+    (encWordROMDraftQuery (.agreeIssue ctx hint)).length =
+      (encProd encBits encBits (ctx, hint)).length + 1 := rfl
+
+/-- Length of an encoded `.issue` draft ROM query word. -/
+theorem length_encWordROMDraftQuery_issue (req : WordROMDraftIssueRequest) :
+    (encWordROMDraftQuery (.issue req)).length = (encWordROMDraftIssueRequest req).length + 2 := rfl
+
+/-- Length of an encoded `.spend` draft ROM query word. -/
+theorem length_encWordROMDraftQuery_spend (req : WordROMDraftSpendRequest) :
+    (encWordROMDraftQuery (.spend req)).length = (encWordROMDraftSpendRequest req).length + 2 := rfl
+
+private theorem length_encWordROMDraftStmt_issue (pk : List Bool)
+    (st : ROMIssueStatement (List Bool) (List Bool)) :
+    (wordDraftStmt pk (.issue st)).length =
+      2 * pk.length + 1 + ((encROMIssueStatement st).length + 1) := by
+  simp only [wordDraftStmt, encWordROMDraftStmt_apply, length_encProd, encBits_apply,
+    encWordROMDraftQueryStmt, romDraftQueryStmtEquiv, Function.Embedding.trans_apply,
+    Equiv.coe_toEmbedding, Equiv.coe_fn_mk, encSum_inl, List.length_cons]
+
+private theorem length_encWordROMDraftStmt_spend (pk : List Bool)
+    (st : ROMDraftSpendStatement (List Bool) (List Bool) (List Bool)) :
+    (wordDraftStmt pk (.spend st)).length =
+      2 * pk.length + 1 + ((encROMDraftSpendStatement st).length + 1) := by
+  simp only [wordDraftStmt, encWordROMDraftStmt_apply, length_encProd, encBits_apply,
+    encWordROMDraftQueryStmt, romDraftQueryStmtEquiv, Function.Embedding.trans_apply,
+    Equiv.coe_toEmbedding, Equiv.coe_fn_mk, encSum_inr, List.length_cons]
+
+private theorem length_encWordROMConservationQuery_issue
+    (st : ROMIssueStatement (List Bool) (List Bool)) :
+    (encWordROMConservationQuery (.issue st)).length = (encROMIssueStatement st).length + 1 := rfl
+
+private theorem length_encWordROMConservationQuery_spend
+    (st : ROMSpendStatement (List Bool) (List Bool) (List Bool)) :
+    (encWordROMConservationQuery (.spend st)).length = (encROMSpendStatement st).length + 1 := rfl
+
 /-- Sharp query-budget transfer from `WordROMDraftConservationAdversary` to
 `romDraftAdversaryToTypedBounded` across proof-carrying, leaf, and Fiat–Shamir channels. -/
 theorem isCostBounded_romDraftAdversaryToTypedBounded
     (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
     {A : WordROMDraftConservationAdversary} {m_proof Q_leaf Q_FS : ℕ → ℕ}
-    (hm : ∀ n pk ck, OracleComp.IsCostBounded
+    (n : ℕ) (ck : List Bool)
+    (hm : ∀ pk, pk.length ≤ pkBound n → OracleComp.IsCostBounded
       (Sum.elim (fun _ => 0) romDraftWordVerifyCost) (A n (encWordPair (pk, ck))) (m_proof n))
-    (hleaf : ∀ n pk ck, OracleComp.IsCostBounded
+    (hleaf : ∀ pk, pk.length ≤ pkBound n → OracleComp.IsCostBounded
       (Sum.elim (fun _ => 0) (romWordOpCost .leaf)) (A n (encWordPair (pk, ck))) (Q_leaf n))
-    (hfs : ∀ n pk ck, OracleComp.IsCostBounded
+    (hfs : ∀ pk, pk.length ≤ pkBound n → OracleComp.IsCostBounded
       (Sum.elim (fun _ => 0) (romWordOpCost .fs)) (A n (encWordPair (pk, ck))) (Q_FS n))
-    (n : ℕ) (ck pk : List Bool) :
+    (pk : List Bool) :
     OracleComp.IsCostBounded
         (Sum.elim (fun _ => 0) (Sum.elim romDraftVerifyCost (fun _ => 0)))
         (romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
@@ -531,9 +568,9 @@ theorem isCostBounded_romDraftAdversaryToTypedBounded
           (romDraftAdversaryToTyped d sdLen comLen rowLen chalLen A n ck pk) b := by
       dsimp only [romDraftAdversaryToTyped]
       exact ProbOracleComp.isCostBounded_simulate hstep hA
-    refine ⟨hsim _ _ (fun q => ?_) (hm n pk ck),
-        hsim _ _ (fun q => ?_) (hleaf n pk ck),
-        hsim _ _ (fun q => ?_) (hfs n pk ck)⟩
+    refine ⟨hsim _ _ (fun q => ?_) (hm pk hlen),
+        hsim _ _ (fun q => ?_) (hleaf pk hlen),
+        hsim _ _ (fun q => ?_) (hfs pk hlen)⟩
     · rcases q with ⟨op, arg⟩
       cases op with
       | sign =>
@@ -567,6 +604,53 @@ theorem isCostBounded_romDraftAdversaryToTypedBounded
     exact ⟨OracleComp.IsCostBounded.pure _ _,
       OracleComp.IsCostBounded.pure _ _,
       OracleComp.IsCostBounded.pure _ _⟩
+
+/-- Query-budget transfer for `romDraftAdversaryToTypedBounded` when a uniform total query bound
+`Q n` holds on supported inputs `pk.length ≤ pkBound n`: automatically clamps `m_proof n` and
+`Q_FS n` by `Q n` and derives the `Q n` leaf-query bound. -/
+theorem isCostBounded_romDraftAdversaryToTypedBounded_of_queryBounded
+    (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
+    {A : WordROMDraftConservationAdversary} {Q m_proof Q_FS : ℕ → ℕ}
+    (n : ℕ) (ck : List Bool)
+    (hAQ : ∀ pk, pk.length ≤ pkBound n → (A n (encWordPair (pk, ck))).IsQueryBounded (Q n))
+    (hm : ∀ pk, pk.length ≤ pkBound n → OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) romDraftWordVerifyCost) (A n (encWordPair (pk, ck))) (m_proof n))
+    (hfs : ∀ pk, pk.length ≤ pkBound n → OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (romWordOpCost .fs)) (A n (encWordPair (pk, ck))) (Q_FS n))
+    (pk : List Bool) :
+    OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (Sum.elim romDraftVerifyCost (fun _ => 0)))
+        (romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
+        (min (m_proof n) (Q n)) ∧
+      OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) Protocols.VOLE.voleithLeafCost))
+        (romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
+        (Q n) ∧
+      OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) Protocols.VOLE.voleithFSCost))
+        (romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
+        (min (Q_FS n) (Q n)) := by
+  have hOfQB : ∀ (c : ROMWordOp × List Bool → ℕ), (∀ q, c q ≤ 1) →
+      ∀ pk', pk'.length ≤ pkBound n →
+        OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c) (A n (encWordPair (pk', ck))) (Q n) :=
+    fun c hc pk' hpkL => by
+      simpa using ((hAQ pk' hpkL).mul_of_le (c := 1) (cost' := Sum.elim (fun _ => 0) c)
+        fun q => by cases q <;> simp [hc])
+  refine isCostBounded_romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound n ck
+    (m_proof := fun i => min (m_proof i) (Q i)) (Q_leaf := Q) (Q_FS := fun i => min (Q_FS i) (Q i))
+    (fun pk' hpkL => (le_total (m_proof n) (Q n)).elim
+      (fun h => by simpa [min_eq_left h] using hm pk' hpkL)
+      (fun h => by
+        simpa [min_eq_right h] using hOfQB romDraftWordVerifyCost (fun ⟨op, arg⟩ => by
+          cases op <;> simp [romDraftWordVerifyCost]
+          cases wordROMDraftQueryDecoder.decode arg <;> simp) pk' hpkL))
+    (hOfQB (romWordOpCost .leaf) (fun ⟨op, _⟩ => by cases op <;> simp [romWordOpCost]))
+    (fun pk' hpkL => (le_total (Q_FS n) (Q n)).elim
+      (fun h => by simpa [min_eq_left h] using hfs pk' hpkL)
+      (fun h => by
+        simpa [min_eq_right h] using
+          hOfQB (romWordOpCost .fs) (fun ⟨op, _⟩ => by cases op <;> simp [romWordOpCost]) pk' hpkL))
+    pk
 
 /-! ### 2. Polynomial-time and oracle-PPT proofs for `extractedDraftAdversaryWordOfROM` -/
 
@@ -621,6 +705,14 @@ private theorem computableInPolyTime_romConsQuery_spend {α : Type} {encIn : α 
     ComputableInPolyTime.of_eq fun s => by cases s <;> rfl
   exact hsymm.comp ((ComputableInPolyTime.sumInr _ _).comp hq)
 
+private theorem computableInPolyTime_draftQueryEquiv_symm :
+    ComputableInPolyTime draftQueryEquiv.symm
+      (encSum (encProd encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest))
+      encDraftQuery :=
+  ComputableInPolyTime.of_eq fun s => by rcases s with _ | _ | _ <;> rfl
+
+attribute [local fun_prop] computableInPolyTime_draftQueryEquiv_symm
+
 private theorem computableInPolyTime_draftQuery_agreeIssue {α : Type} {encIn : α ↪ List Bool}
     {ctx hint : α → List Bool}
     (hctx : ComputableInPolyTime ctx encIn encBits)
@@ -629,11 +721,9 @@ private theorem computableInPolyTime_draftQuery_agreeIssue {α : Type} {encIn : 
       (fun a => (DraftQuery.agreeIssue (ctx a) (hint a) :
         DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)))
       encIn encDraftQuery := by
-  have hsymm : ComputableInPolyTime draftQueryEquiv.symm
-      (encSum (encProd encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest))
-      encDraftQuery :=
-    ComputableInPolyTime.of_eq fun s => by rcases s with _ | _ | _ <;> rfl
-  exact hsymm.comp ((ComputableInPolyTime.sumInl _ _).comp (hctx.prod hhint))
+  change ComputableInPolyTime (fun a => draftQueryEquiv.symm (Sum.inl (ctx a, hint a)))
+    encIn encDraftQuery
+  realize_ppt
 
 private theorem computableInPolyTime_draftQuery_issue {α : Type} {encIn : α ↪ List Bool}
     {req : α → DraftIssueRequest (List Bool) (List Bool) (List Bool)}
@@ -642,12 +732,9 @@ private theorem computableInPolyTime_draftQuery_issue {α : Type} {encIn : α �
       (fun a => (DraftQuery.issue (req a) :
         DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)))
       encIn encDraftQuery := by
-  have hsymm : ComputableInPolyTime draftQueryEquiv.symm
-      (encSum (encProd encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest))
-      encDraftQuery :=
-    ComputableInPolyTime.of_eq fun s => by rcases s with _ | _ | _ <;> rfl
-  exact hsymm.comp ((ComputableInPolyTime.sumInr _ _).comp
-    ((ComputableInPolyTime.sumInl _ _).comp hreq))
+  change ComputableInPolyTime (fun a => draftQueryEquiv.symm (Sum.inr (Sum.inl (req a))))
+    encIn encDraftQuery
+  realize_ppt
 
 private theorem computableInPolyTime_draftQuery_spend {α : Type} {encIn : α ↪ List Bool}
     {req : α → DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
@@ -656,12 +743,9 @@ private theorem computableInPolyTime_draftQuery_spend {α : Type} {encIn : α �
       (fun a => (DraftQuery.spend (req a) :
         DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)))
       encIn encDraftQuery := by
-  have hsymm : ComputableInPolyTime draftQueryEquiv.symm
-      (encSum (encProd encBits encBits) (encSum encDraftIssueRequest encDraftSpendRequest))
-      encDraftQuery :=
-    ComputableInPolyTime.of_eq fun s => by rcases s with _ | _ | _ <;> rfl
-  exact hsymm.comp ((ComputableInPolyTime.sumInr _ _).comp
-    ((ComputableInPolyTime.sumInr _ _).comp hreq))
+  change ComputableInPolyTime (fun a => draftQueryEquiv.symm (Sum.inr (Sum.inr (req a))))
+    encIn encDraftQuery
+  realize_ppt
 
 private theorem computableInPolyTime_romHasSpentNullifier :
     ComputableInPolyTime
@@ -822,25 +906,13 @@ private theorem isOraclePPTOn_draftIssueBranchWord (d : ℕ) (sdLen comLen rowLe
     hchalLen expand hexpand chalToIdx hchalToIdx checkRel hcheckRel
   have _ := computableInPolyTime_extractWitnessBitsFromTrace d hsdLen hcomLen hrowLen
     hexpand hdecWit
-  have hlkp : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × WordROMDraftIssueRequest ×
           (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool)) =>
         p.2.2.2.pending[p.2.1.ticket]?)
       encA (encSilentOption encAgreedTicket) :=
-    (ComputableInPolyTime.listGetD_binary none (encIn := encA)
-      (l := fun p : (ℕ × List Bool) × WordROMDraftIssueRequest ×
-          (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool)) =>
-        p.2.2.2.pending.map some)
-      (i := fun p => p.2.1.ticket)
-      (.mapWith ((ComputableInPolyTime.optionSome encAgreedTicket).comp
-        (.snd encBool encAgreedTicket)) (.const true) (by fun_prop))
-      (by fun_prop)).of_enc_eq fun p => by
-        simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
-        cases p.2.2.2.pending[p.2.1.ticket]? <;> rfl
+    ComputableInPolyTime.listGetElem?_binary_with (by fun_prop) (by fun_prop)
   let encB := encProd encA encAgreedTicket
-  let R := (((ℕ × List Bool) × WordROMDraftIssueRequest ×
-      (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) ×
-    AgreedTicket (List Bool)) × Bool × WordVOLETraceState d
   have _ : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × WordROMDraftIssueRequest ×
             (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) ×
@@ -865,7 +937,7 @@ private theorem isOraclePPTOn_draftIssueBranchWord (d : ℕ) (sdLen comLen rowLe
         (encProd (encWordLeafTrace d) (encProd (encWordVOLETraceState d)
           encWordROMDraftShadowState))))) encOut
       (fun r => draftIssueExtractWord d sdLen comLen rowLen expand decWit replyBound
-        r.1 r.2.1 r.2.2.1 r.2.2.2.1 r.2.2.2.2.1 r.2.2.2.2.2) :=
+        r.1 r.2.1 r.2.2.1 r.2.2.2.1 r.2.2.2.2.2 r.2.2.2.2.1) :=
     isOraclePPTOn_romDraftWitnessCases
       (encIn := encProd encUnary (encProd encWordROMDraftIssueRequest (encProd encAgreedTicket
         (encProd (encWordLeafTrace d) (encProd (encWordVOLETraceState d)
@@ -877,20 +949,14 @@ private theorem isOraclePPTOn_draftIssueBranchWord (d : ℕ) (sdLen comLen rowLe
         wordROMConservationWitnessDecoder.decode
           (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit
             r.1 r.2.2.2.1 r.2.1.proof))
-      (fIssue := fun r w => do
-        let resp ← List.take (replyBound r.1) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), encDraftQuery (.issue ⟨r.2.1.ticket, r.2.1.commitment,
-              w.nullifier, w.opening⟩))
-        match (Decoder.option Decoder.bits).decode resp with
-        | none => pure (encSilentOption encBits none, (r.2.2.2.2.1, r.2.2.2.2.2))
-        | some _ =>
-            pure (resp, (r.2.2.2.2.1, { r.2.2.2.2.2 with
-              consumed := r.2.1.ticket :: r.2.2.2.2.2.consumed
-              accepted := r.2.2.2.2.2.accepted ++
-                [.issue ⟨r.2.2.1.ctx, r.2.2.1.amount, r.2.1.commitment⟩] })))
+      (fIssue := fun r w =>
+        draftExtractQueryWord Decoder.bits d (replyBound r.1)
+          (encDraftQuery (.issue ⟨r.2.1.ticket, r.2.1.commitment, w.nullifier, w.opening⟩))
+          (encSilentOption encBits none) r.2.2.2.2.1 r.2.2.2.2.2
+          (fun _ => r.2.1.ticket :: r.2.2.2.2.2.consumed)
+          (fun _ => .issue ⟨r.2.2.1.ctx, r.2.2.1.amount, r.2.1.commitment⟩))
       (fSpend := fun r _ => pure (encSilentOption encBits none, (r.2.2.2.2.1, r.2.2.2.2.2)))
-      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt [draftExtractQueryWord]) (by realize_ppt)
   realize_ppt [draftIssueBranchWord]
 
 private theorem isOraclePPTOn_draftSpendBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
@@ -931,9 +997,6 @@ private theorem isOraclePPTOn_draftSpendBranchWord (d : ℕ) (sdLen comLen rowLe
   have _ := computableInPolyTime_extractWitnessBitsFromTrace d hsdLen hcomLen hrowLen
     hexpand hdecWit
   have _ := (Decoder.option spendReplyDecoder).computableInPolyTime
-  let R := ((ℕ × List Bool) × WordROMDraftSpendRequest ×
-      (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) ×
-    Bool × WordVOLETraceState d
   have _ : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × WordROMDraftSpendRequest ×
           (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool)) =>
@@ -947,7 +1010,7 @@ private theorem isOraclePPTOn_draftSpendBranchWord (d : ℕ) (sdLen comLen rowLe
         (encProd (encWordLeafTrace d) (encProd (encWordVOLETraceState d)
           encWordROMDraftShadowState)))) encOut
       (fun r => draftSpendExtractWord d sdLen comLen rowLen expand decWit replyBound
-        r.1 r.2.1 r.2.2.1 r.2.2.2.1 r.2.2.2.2) :=
+        r.1 r.2.1 r.2.2.1 r.2.2.2.2 r.2.2.2.1) :=
     isOraclePPTOn_romDraftWitnessCases
       (encIn := encProd encUnary (encProd encWordROMDraftSpendRequest
         (encProd (encWordLeafTrace d) (encProd (encWordVOLETraceState d)
@@ -959,20 +1022,16 @@ private theorem isOraclePPTOn_draftSpendBranchWord (d : ℕ) (sdLen comLen rowLe
           (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit
             r.1 r.2.2.1 r.2.1.proof))
       (fIssue := fun r _ => pure (encSilentOption encSpendReply none, (r.2.2.2.1, r.2.2.2.2)))
-      (fSpend := fun r w => do
-        let resp ← List.take (replyBound r.1) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), encDraftQuery (.spend ⟨r.2.1.ctx, r.2.1.nullifier, r.2.1.debit,
-              r.2.1.changeCommitment, w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
-              w.newNullifier, w.newCredit, w.newOpening⟩))
-        match (Decoder.option spendReplyDecoder).decode resp with
-        | none => pure (encSilentOption encSpendReply none, (r.2.2.2.1, r.2.2.2.2))
-        | some rep =>
-            pure (resp, (r.2.2.2.1, { r.2.2.2.2 with
-              accepted := r.2.2.2.2.accepted ++
-                [.spend ⟨r.2.1.ctx, r.2.1.nullifier, r.2.1.debit, rep.refund,
-                  r.2.1.changeCommitment⟩] })))
-      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (fSpend := fun r w =>
+        draftExtractQueryWord spendReplyDecoder d (replyBound r.1)
+          (encDraftQuery (.spend ⟨r.2.1.ctx, r.2.1.nullifier, r.2.1.debit,
+            r.2.1.changeCommitment, w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
+            w.newNullifier, w.newCredit, w.newOpening⟩))
+          (encSilentOption encSpendReply none) r.2.2.2.1 r.2.2.2.2
+          (fun _ => r.2.2.2.2.consumed)
+          (fun rep => .spend ⟨r.2.1.ctx, r.2.1.nullifier, r.2.1.debit, rep.refund,
+            r.2.1.changeCommitment⟩))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt [draftExtractQueryWord])
   realize_ppt [draftSpendBranchWord]
 
 private theorem isOraclePPTOn_draftSignBranchWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
@@ -1024,100 +1083,36 @@ private theorem isOraclePPTOn_draftSignBranchWord (d : ℕ) (sdLen comLen rowLen
   have hspend := isOraclePPTOn_draftSpendBranchWord d sdLen comLen rowLen chalLen hsdLen hcomLen
     hrowLen hchalLen expand decWit hexpand hdecWit chalToIdx hchalToIdx checkRel hcheckRel bound
     hbound replyBound hreplyBound
+  have hprep : ∀ {X : Type} (encX : X ↪ List Bool),
+      ComputableInPolyTime
+        (fun p : ((ℕ × List Bool) × List Bool ×
+              (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) ×
+            X => (p.1.1, p.2, p.1.2.2))
+        (encProd encIn encX) (encProd encParamInput (encProd encX encSt)) :=
+    fun _ => by realize_ppt
   have hAg : IsOraclePPTOn (Operation := Unit)
       (encProd encIn (encProd encBits encBits)) encOut
       (fun p => draftAgreeBranchWord d replyBound p.1.1.1 p.2.1 p.2.2 p.1.2.2) :=
-    hagree.preprocess (by realize_ppt : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool ×
-            (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) ×
-          (List Bool × List Bool) => (p.1.1, p.2, p.1.2.2))
-      (encProd encIn (encProd encBits encBits))
-      (encProd encParamInput (encProd (encProd encBits encBits) encSt)))
+    hagree.preprocess (hprep (encProd encBits encBits))
   have hIs : IsOraclePPTOn (Operation := Unit)
       (encProd encIn encWordROMDraftIssueRequest) encOut
       (fun p =>
         let keys := wordPairDecoder.decode p.1.1.2
         draftIssueBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
           bound replyBound p.1.1.1 keys.1 keys.2 p.2 p.1.2.2) :=
-    hissue.preprocess (by realize_ppt : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool ×
-            (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) ×
-          WordROMDraftIssueRequest => (p.1.1, p.2, p.1.2.2))
-      (encProd encIn encWordROMDraftIssueRequest)
-      (encProd encParamInput (encProd encWordROMDraftIssueRequest encSt)))
+    hissue.preprocess (hprep encWordROMDraftIssueRequest)
   have hSp : IsOraclePPTOn (Operation := Unit)
       (encProd encIn encWordROMDraftSpendRequest) encOut
       (fun p =>
         let keys := wordPairDecoder.decode p.1.1.2
         draftSpendBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
           bound replyBound p.1.1.1 keys.1 keys.2 p.2 p.1.2.2) :=
-    hspend.preprocess (by realize_ppt : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool ×
-            (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))) ×
-          WordROMDraftSpendRequest => (p.1.1, p.2, p.1.2.2))
-      (encProd encIn encWordROMDraftSpendRequest)
-      (encProd encParamInput (encProd encWordROMDraftSpendRequest encSt)))
+    hspend.preprocess (hprep encWordROMDraftSpendRequest)
   exact (IsOraclePPTOn.sumElim hsum hAg (IsOraclePPTOn.sumElimSnd hIs hSp)).of_eq fun p => by
     dsimp only [draftSignBranchWord]
     cases wordROMDraftQueryDecoder.decode p.2.1 <;> rfl
 
-private theorem isOraclePPTOn_romDraftVOLEHandlerWord
-    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
-    (hsdLen : ComputableInPolyTime sdLen encUnary encUnary)
-    (hcomLen : ComputableInPolyTime comLen encUnary encUnary)
-    (hrowLen : ComputableInPolyTime rowLen encUnary encUnary)
-    (hchalLen : ComputableInPolyTime chalLen encUnary encUnary)
-    (expand decWit : ℕ → List Bool → List Bool)
-    (hexpand : ComputableInPolyTime (fun p : ℕ × List Bool => expand p.1 p.2)
-      encParamInput encBits)
-    (hdecWit : ComputableInPolyTime (fun p : ℕ × List Bool => decWit p.1 p.2)
-      encParamInput encBits)
-    (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
-    (hchalToIdx : ComputableInPolyTime (fun p : ℕ × List Bool => chalToIdx p.1 p.2)
-      encParamInput (encFinEnum (Fin (2 ^ d))))
-    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool)
-    (hcheckRel : ComputableInPolyTime
-      (fun ⟨⟨n, ck⟩, stmt, cols, uVec, preMsg, chal⟩ =>
-        checkRel n ck stmt cols uVec preMsg chal)
-      (encProd encParamInput (encProd encBits (encProd (encWordCols d)
-        encVOLECheckTail))) encBool)
-    (bound : ℕ → ℕ) (hbound : ComputableInPolyTime bound encUnary encNat)
-    (replyBound : ℕ → ℕ) (hreplyBound : ComputableInPolyTime replyBound encUnary encUnary) :
-    IsOraclePPTOn (Operation := Unit)
-      (Probability.encHandlerCall encParamInput encROMWordOp
-        (encProd (encWordVOLETraceState d) encWordROMDraftShadowState))
-      (encProd encBits (encProd (encWordVOLETraceState d) encWordROMDraftShadowState))
-      (fun x => romDraftVOLEHandlerWord d sdLen comLen rowLen chalLen expand decWit chalToIdx
-        checkRel bound replyBound x.1 x.2.1 x.2.2) := by
-  have _ := isOraclePPTOn_draftSignBranchWord d sdLen comLen rowLen chalLen hsdLen hcomLen hrowLen
-    hchalLen expand decWit hexpand hdecWit chalToIdx hchalToIdx checkRel hcheckRel bound hbound
-    replyBound hreplyBound
-  have _ := isPPTOn_memoizeLeafWord d hsdLen hcomLen
-  have _ := isPPTOn_memoizeFSWord d hcomLen hrowLen hchalLen computableInPolyTime_normDraftStmt
-  refine (IsOraclePPTOn.finite_cases (tagEncoding := encROMWordOp)
-    (tag := fun x : (ℕ × List Bool) × (ROMWordOp × List Bool) ×
-        (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool)) =>
-      x.2.1.1)
-    (by realize_ppt)
-    (branch := fun choice x => match choice with
-      | .sign => draftSignBranchWord d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
-          bound replyBound x.1 x.2.1.2 x.2.2
-      | .leaf => do
-          let outSt ← ProbOracleComp.sample
-            (memoizeLeafWord d sdLen comLen x.1.1 ((wordLeafQueryDecoder d).decode x.2.1.2)
-              x.2.2.1.1)
-          pure (encProd encBits encBits outSt.1, ((outSt.2, x.2.2.1.2), x.2.2.2))
-      | .fs => do
-          let outSt ← ProbOracleComp.sample
-            (memoizeFSWord d comLen rowLen chalLen normDraftStmt x.1.1
-              (wordFSQueryDecoder.decode x.2.1.2) x.2.2.1.2)
-          pure (outSt.1, ((x.2.2.1.1, outSt.2), x.2.2.2)))
-    fun choice => by cases choice <;> dsimp only <;> realize_ppt).congr fun x _ _ _ => by
-      rcases x with ⟨c, ⟨op, arg⟩, st⟩
-      cases op <;> rfl
-
-/-- Polynomial constants controlling per-step state growth in
+/-- Polynomial constants controlling `.sign`-branch state growth in
 `isOraclePPT_extractedDraftAdversaryWordOfROM`. -/
 private structure DraftROPolyConsts where
   qC : ℕ
@@ -1138,12 +1133,8 @@ private structure DraftROPolyConsts where
   comD : ℕ
   chC : ℕ
   chD : ℕ
-  lfC : ℕ
-  lfD : ℕ
   fsC : ℕ
   fsD : ℕ
-  fsqC : ℕ
-  fsqD : ℕ
 
 private def DraftROPolyConsts.Q (B : DraftROPolyConsts) (a : ℕ × List Bool) : ℕ :=
   B.qC * (a.1 + a.2.length + 2) ^ B.qD
@@ -1178,74 +1169,174 @@ private def DraftROPolyConsts.comMax (B : DraftROPolyConsts) (a : ℕ × List Bo
 private def DraftROPolyConsts.chMax (B : DraftROPolyConsts) (a : ℕ × List Bool) : ℕ :=
   B.chC * ((encParamInput a).length + 1) ^ B.chD
 
-private def DraftROPolyConsts.lfMax (B : DraftROPolyConsts) (a : ℕ × List Bool) : ℕ :=
-  B.lfC * (B.Q a + 1) ^ B.lfD
-
-private def DraftROPolyConsts.fsqMax (B : DraftROPolyConsts) (a : ℕ × List Bool) : ℕ :=
-  B.fsqC * (B.Q a + 1) ^ B.fsqD
-
-private def DraftROPolyConsts.fsInMax (B : DraftROPolyConsts) (a : ℕ × List Bool) : ℕ :=
-  2 * (encParamInput a).length + 16 * (B.stmtMax a + B.qDecMax a + B.fsqMax a) + 64
-
 private def DraftROPolyConsts.fsOutMax (B : DraftROPolyConsts) (a : ℕ × List Bool) : ℕ :=
-  B.fsC * (B.fsInMax a + 1) ^ B.fsD
+  B.fsC * (2 * (encParamInput a).length + 16 * (B.stmtMax a + B.qDecMax a) + 65) ^ B.fsD
 
 private def DraftROPolyConsts.verMax (B : DraftROPolyConsts) (d : ℕ) (a : ℕ × List Bool) : ℕ :=
   2 ^ d * (2 * (2 * (2 * B.qDecMax a + 2 * B.qDecMax a + 4 * 2 ^ d + 12) +
     2 * (2 * B.sdMax a + 2 * B.comMax a + 2) + 2) + 1) * 2 +
   (2 * (2 * B.fsOutMax a + 2 * B.chMax a + 2) + 1) * 2
 
-private def DraftROPolyConsts.leafStepMax (B : DraftROPolyConsts) (a : ℕ × List Bool) : ℕ :=
-  2 * (2 * (2 * B.lfMax a + 2 * (2 * B.sdMax a + 2 * B.comMax a + 2) + 2) + 1)
-
-private def DraftROPolyConsts.fsStepMax (B : DraftROPolyConsts) (a : ℕ × List Bool) : ℕ :=
-  2 * (2 * B.fsOutMax a + 2 * B.chMax a + 2) + 1
-
 private def DraftROPolyConsts.shStepMax (B : DraftROPolyConsts) (a : ℕ × List Bool) : ℕ :=
   8 * (B.ticketMax a + B.qDecMax a + B.spMax a + 16)
 
-private def DraftROPolyConsts.maxOut (B : DraftROPolyConsts) (d : ℕ) (a : ℕ × List Bool) : ℕ :=
-  2 * (B.verMax d a + B.leafStepMax a + B.fsStepMax a) + 2 * B.shStepMax a + 16
+private def DraftROPolyConsts.signMaxOut (B : DraftROPolyConsts) (d : ℕ)
+    (a : ℕ × List Bool) : ℕ :=
+  2 * B.verMax d a + 2 * B.shStepMax a + 16
 
-private theorem draftRO_verifyGrowth_le (B : DraftROPolyConsts) (d : ℕ)
-    {sdLen comLen rowLen chalLen : ℕ → ℕ}
-    (hsd : ∀ n, sdLen n ≤ B.sdC * (n + 1) ^ B.sdD)
-    (hcom : ∀ n, comLen n ≤ B.comC * (n + 1) ^ B.comD)
-    (hch : ∀ n, chalLen n ≤ B.chC * (n + 1) ^ B.chD)
-    (hfs : ∀ p : ℕ × WordFSQuery,
-      (encWordFSQuery (canonicalizeFSQuery d (comLen p.1) (rowLen p.1) normDraftStmt p.2)).length
-        ≤ B.fsC * ((encProd encUnary encWordFSQuery p).length + 1) ^ B.fsD)
-    (a : ℕ × List Bool) {stmt : List Bool} {prf : WordVOLEITHProof}
-    (hstmt : stmt.length ≤ B.stmtMax a)
-    (hprf : (encWordVOLEITHProof prf).length ≤ B.qDecMax a) :
-    voleithVerifyWordGrowth d sdLen comLen rowLen chalLen normDraftStmt a.1 stmt prf ≤
-      B.verMax d a := by
-  have haLen : a.1 ≤ (encParamInput a).length := by
-    dsimp only [encParamInput]
-    enc_len [encUnary_apply]
-  have hsdA : sdLen a.1 ≤ B.sdMax a := (hsd a.1).trans (by
-    dsimp only [DraftROPolyConsts.sdMax]
-    gcongr)
-  have hcomA : comLen a.1 ≤ B.comMax a := (hcom a.1).trans (by
-    dsimp only [DraftROPolyConsts.comMax]
-    gcongr)
-  have hchA : chalLen a.1 ≤ B.chMax a := (hch a.1).trans (by
-    dsimp only [DraftROPolyConsts.chMax]
-    gcongr)
+private theorem DraftROPolyConsts.polyBounded_signMaxOut (B : DraftROPolyConsts) (d : ℕ) :
+    PolyBounded (fun a : ℕ × List Bool => (encParamInput a).length)
+      (fun a => B.signMaxOut d a) := by
+  dsimp only [DraftROPolyConsts.signMaxOut, DraftROPolyConsts.verMax,
+    DraftROPolyConsts.shStepMax, DraftROPolyConsts.fsOutMax, DraftROPolyConsts.chMax,
+    DraftROPolyConsts.comMax, DraftROPolyConsts.sdMax, DraftROPolyConsts.stmtMax,
+    DraftROPolyConsts.ticketMax, DraftROPolyConsts.spMax, DraftROPolyConsts.agMax,
+    DraftROPolyConsts.rbMax, DraftROPolyConsts.qDecMax, DraftROPolyConsts.pDecMax,
+    DraftROPolyConsts.Q]
+  growth_poly
+
+private theorem draftRO_replyDec_le {β : Type} {encβ : β ↪ List Bool} (D : Decoder encβ)
+    {C Ddeg rBound rMax : ℕ}
+    (hdecB : ∀ w : List Bool, (encSilentOption encβ ((Decoder.option D).decode w)).length ≤
+      C * ((encBits w).length + 1) ^ Ddeg)
+    (hrb : rBound ≤ rMax) {raw : List Bool} {val : β}
+    (hdec : (Decoder.option D).decode (raw.take rBound) = some val) :
+    (encSilentOption encβ (some val)).length ≤ C * (rMax + 1) ^ Ddeg := by
+  rw [← hdec]
+  refine (hdecB _).trans ?_
+  gcongr C * ?_ ^ Ddeg
+  have htake := List.length_take_le rBound raw
+  enc_len [encBits_apply]
+
+/-- Bundled polynomial length certificates for VOLEitH parameters and FS canonicalization. -/
+private structure DraftROCerts (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ) where
+  B : DraftROPolyConsts
+  hsd : ∀ n, (encUnary (sdLen n)).length ≤ B.sdC * ((encUnary n).length + 1) ^ B.sdD
+  hcom : ∀ n, (encUnary (comLen n)).length ≤ B.comC * ((encUnary n).length + 1) ^ B.comD
+  hch : ∀ n, (encUnary (chalLen n)).length ≤ B.chC * ((encUnary n).length + 1) ^ B.chD
+  hfs : ∀ p : ℕ × WordFSQuery,
+    (encWordFSQuery (canonicalizeFSQuery d (comLen p.1) (rowLen p.1) normDraftStmt p.2)).length
+      ≤ B.fsC * ((encProd encUnary encWordFSQuery p).length + 1) ^ B.fsD
+
+/-- Shared verify-extract-query support and state-growth step used by both `.issue` and `.spend`
+branches of `isOraclePPT_extractedDraftAdversaryWordOfROM`. -/
+private theorem draftRO_verifyExtract_support {W β : Type} {encβ : β ↪ List Bool} (D : Decoder encβ)
+    {d : ℕ} {sdLen comLen rowLen chalLen : ℕ → ℕ}
+    {expand decWit : ℕ → List Bool → List Bool} {chalToIdx : ℕ → List Bool → Fin (2 ^ d)}
+    {checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
+      List Bool → List Bool → List Bool → Bool}
+    (C : DraftROCerts d sdLen comLen rowLen chalLen)
+    {a : ℕ × List Bool} {roSt : WordVOLETraceState d}
+    {sh : ROMDraftShadowState (List Bool) (List Bool) (List Bool)}
+    (hroInv : WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt a.1 roSt)
+    (hpendMem : ∀ t ∈ sh.pending, (encAgreedTicket t).length ≤ C.B.ticketMax a)
+    {qStmt : ROMDraftQueryStmt (List Bool) (List Bool) (List Bool)}
+    {prf : WordVOLEITHProof} {noneReply : List Bool}
+    {onOk : WordVOLETraceState d →
+      FunctionOracleComp Unit
+        (List Bool ×
+          (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool)))}
+    {res : List Bool ×
+      (WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool))}
+    (hres : res ∈ OracleComp.support (do
+      let vRes ← ProbOracleComp.sample
+        (draftVerifyStep d sdLen comLen rowLen chalLen expand chalToIdx checkRel
+          a.1 (wordPairDecoder.decode a.2).2 (wordDraftStmt (wordPairDecoder.decode a.2).1 qStmt)
+          prf roSt)
+      if vRes.1 = true then onOk vRes.2 else pure (noneReply, (vRes.2, sh))))
+    (rBound : ℕ) (extract : ROMConservationWitness (List Bool) (List Bool) (List Bool) → Option W)
+    (mkCons : β → List ℕ)
+    (mkAcc : β → ROMConservationQuery (List Bool) (List Bool) (List Bool))
+    (hMatch : ∀ ro',
+      match extract (wordROMConservationWitnessDecoder.decode
+          (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit a.1 roSt.1 prf)) with
+      | none => onOk ro' = pure (noneReply, (ro', sh))
+      | some _ => ∃ qBits,
+          onOk ro' = draftExtractQueryWord D d rBound qBits noneReply ro' sh mkCons mkAcc)
+    (hstmt : (wordDraftStmt (wordPairDecoder.decode a.2).1 qStmt).length ≤ C.B.stmtMax a)
+    (hprf : (encWordVOLEITHProof prf).length ≤ C.B.qDecMax a)
+    (hDelta : ∀ (raw : List Bool) (v : β), (Decoder.option D).decode (raw.take rBound) = some v →
+      2 * (encList encNat (mkCons v)).length +
+          2 * (encWordROMConservationQuery (mkAcc v)).length + 2 ≤
+        2 * (encList encNat sh.consumed).length + C.B.shStepMax a) :
+    (WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt a.1 res.2.1 ∧
+      ∀ t ∈ res.2.2.pending, (encAgreedTicket t).length ≤ C.B.ticketMax a) ∧
+    (encWordVOLEWithState d encWordROMDraftShadowState res.2).length ≤
+      (encWordVOLEWithState d encWordROMDraftShadowState (roSt, sh)).length +
+        C.B.signMaxOut d a := by
+  supp_cases hres [OracleComp.support, ProbOracleComp.support_sample, draftVerifyStep]
+    with ⟨vRes, hvMem, hcont⟩
+  obtain ⟨hroInv', hroLen'⟩ := voleithVerifyWord_support_growth d sdLen comLen rowLen chalLen
+    expand chalToIdx normDraftStmt normDraftStmt_idem checkRel a.1 (wordPairDecoder.decode a.2).2
+    (wordDraftStmt (wordPairDecoder.decode a.2).1 qStmt) prf roSt hroInv hvMem
+  have hparam : ∀ (f : ℕ → ℕ) (c Ddeg : ℕ),
+      (∀ n, (encUnary (f n)).length ≤ c * ((encUnary n).length + 1) ^ Ddeg) →
+      f a.1 ≤ c * ((encParamInput a).length + 1) ^ Ddeg := fun f c Ddeg hf =>
+    (by simpa [encUnary_apply] using hf a.1 : f a.1 ≤ _).trans (by
+      gcongr
+      dsimp only [encParamInput]
+      enc_len [encUnary_apply])
   have hfsA : (encWordFSQuery (canonicalizeFSQuery d (comLen a.1) (rowLen a.1) normDraftStmt
-      ⟨stmt, prf.iv, prf.coms, prf.dCorr, prf.preMsg⟩)).length ≤ B.fsOutMax a := by
-    refine (hfs (a.1, ⟨stmt, prf.iv, prf.coms, prf.dCorr, prf.preMsg⟩)).trans ?_
-    dsimp only [DraftROPolyConsts.fsOutMax]
-    gcongr B.fsC * ?_ ^ B.fsD
-    dsimp only [DraftROPolyConsts.fsInMax]
-    enc_len [encWordFSQuery_apply, encWordVOLEITHProof_apply, encUnary_apply] at hprf ⊢
-  have hopen : (encList encBits prf.openKeys).length ≤ B.qDecMax a := by
-    enc_len [encWordVOLEITHProof_apply] at hprf ⊢
-  have hiv : prf.iv.length ≤ B.qDecMax a := by
-    enc_len [encWordVOLEITHProof_apply] at hprf ⊢
-  dsimp only [voleithVerifyWordGrowth, DraftROPolyConsts.verMax]
-  gcongr
+      ⟨wordDraftStmt (wordPairDecoder.decode a.2).1 qStmt, prf.iv, prf.coms, prf.dCorr,
+        prf.preMsg⟩)).length ≤ C.B.fsOutMax a :=
+    (C.hfs (a.1, ⟨_, prf.iv, prf.coms, prf.dCorr, prf.preMsg⟩)).trans (by
+      dsimp only [DraftROPolyConsts.fsOutMax, encParamInput]
+      gcongr C.B.fsC * ?_ ^ C.B.fsD
+      enc_len [encWordFSQuery_apply, encWordVOLEITHProof_apply, encUnary_apply] at hprf ⊢)
+  have hvg : voleithVerifyWordGrowth d sdLen comLen rowLen chalLen normDraftStmt a.1
+      (wordDraftStmt (wordPairDecoder.decode a.2).1 qStmt) prf ≤ C.B.verMax d a := by
+    have hsdA := hparam sdLen C.B.sdC C.B.sdD C.hsd
+    have hcomA := hparam comLen C.B.comC C.B.comD C.hcom
+    have hchA := hparam chalLen C.B.chC C.B.chD C.hch
+    have hopen : (encList encBits prf.openKeys).length ≤ C.B.qDecMax a := by
+      enc_len [encWordVOLEITHProof_apply] at hprf ⊢
+    have hiv : prf.iv.length ≤ C.B.qDecMax a := by
+      enc_len [encWordVOLEITHProof_apply] at hprf ⊢
+    dsimp only [voleithVerifyWordGrowth, DraftROPolyConsts.verMax, DraftROPolyConsts.sdMax,
+      DraftROPolyConsts.comMax, DraftROPolyConsts.chMax]
+    gcongr
+  have hroBound : (encWordVOLETraceState d vRes.2).length ≤
+      (encWordVOLETraceState d roSt).length + C.B.verMax d a :=
+    hroLen'.trans (Nat.add_le_add_left hvg _)
+  have hkeep : (WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt a.1 vRes.2 ∧
+        ∀ t ∈ sh.pending, (encAgreedTicket t).length ≤ C.B.ticketMax a) ∧
+      (encWordVOLEWithState d encWordROMDraftShadowState (vRes.2, sh)).length ≤
+        (encWordVOLEWithState d encWordROMDraftShadowState (roSt, sh)).length +
+          C.B.signMaxOut d a := by
+    refine ⟨⟨hroInv', hpendMem⟩, ?_⟩
+    dsimp only [encWordVOLEWithState, DraftROPolyConsts.signMaxOut]
+    enc_len at hroBound ⊢
+  rcases hcont with ⟨_, hcont⟩ | ⟨_, rfl⟩
+  · have hm := hMatch vRes.2
+    cases he : extract _ with
+    | none =>
+      rw [he] at hm
+      rw [hm] at hcont
+      supp_cases hcont [OracleComp.support]
+      exact hkeep
+    | some w =>
+      rw [he] at hm
+      obtain ⟨qBits, hqEq⟩ := hm
+      rw [hqEq] at hcont
+      dsimp only [draftExtractQueryWord] at hcont
+      supp_cases hcont [OracleComp.support] with ⟨_, ⟨raw, _, rfl⟩, hfin⟩
+      cases hdec : (Decoder.option D).decode (raw.take rBound) with
+      | none =>
+        rw [hdec] at hfin
+        supp_cases hfin [OracleComp.support]
+        exact hkeep
+      | some v =>
+        rw [hdec] at hfin
+        supp_cases hfin [OracleComp.support]
+        have hD := hDelta raw v hdec
+        have happ := length_encList_append_singleton encWordROMConservationQuery sh.accepted
+          (mkAcc v)
+        refine ⟨⟨hroInv', hpendMem⟩, ?_⟩
+        dsimp only [encWordVOLEWithState, DraftROPolyConsts.signMaxOut]
+        enc_len [encWordROMDraftShadowState_apply] at hroBound ⊢
+  · exact hkeep
 
+open DraftROPolyConsts in
 /-- Straight-line extraction of any efficient `WordROMDraftConservationAdversary` preserves
 `IsOraclePPT` into `IssuerBridge.WordDraftAdversary`. -/
 theorem isOraclePPT_extractedDraftAdversaryWordOfROM
@@ -1275,7 +1366,6 @@ theorem isOraclePPT_extractedDraftAdversaryWordOfROM
     IsOraclePPT encBits
       (extractedDraftAdversaryWordOfROM d sdLen comLen rowLen chalLen expand decWit chalToIdx
         checkRel bound replyBound A) := by
-  let encSt := encProd (encWordVOLETraceState d) encWordROMDraftShadowState
   obtain ⟨qC, qD, hqb⟩ := hA.query_bounds
   obtain ⟨pc, pd, hkeysBound⟩ := wordPairDecoder.computableInPolyTime.polyBounded_length.exists_le
   obtain ⟨dc, dd, hdecBound⟩ :=
@@ -1288,309 +1378,93 @@ theorem isOraclePPT_extractedDraftAdversaryWordOfROM
   obtain ⟨sdC, sdD, hsdBound⟩ := hsdLen.polyBounded_length.exists_le
   obtain ⟨comC, comD, hcomBound⟩ := hcomLen.polyBounded_length.exists_le
   obtain ⟨chC, chD, hchBound⟩ := hchalLen.polyBounded_length.exists_le
-  obtain ⟨lfC, lfD, hlfBound⟩ :=
-    (wordLeafQueryDecoder d).computableInPolyTime.polyBounded_length.exists_le
-  obtain ⟨fsqC, fsqD, hfsqBound⟩ :=
-    wordFSQueryDecoder.computableInPolyTime.polyBounded_length.exists_le
-  have hcanonFS : ComputableInPolyTime
-      (fun p : ℕ × WordFSQuery =>
-        canonicalizeFSQuery d (comLen p.1) (rowLen p.1) normDraftStmt p.2)
-      (encProd encUnary encWordFSQuery) encWordFSQuery :=
-    computableInPolyTime_canonicalizeFSQuery (d := d) (by realize_ppt) (by realize_ppt)
-      computableInPolyTime_normDraftStmt (by realize_ppt)
-  obtain ⟨fsC, fsD, hfsBound⟩ := hcanonFS.polyBounded_length.exists_le
-  let B : DraftROPolyConsts :=
-    ⟨qC, qD, pc, pd, dc, dd, rC, rD, agC, agD, spC, spD, sdC, sdD, comC, comD, chC, chD,
-      lfC, lfD, fsC, fsD, fsqC, fsqD⟩
-  have hsdN : ∀ n, sdLen n ≤ B.sdC * (n + 1) ^ B.sdD := fun n => by
-    simpa [encUnary_apply] using hsdBound n
-  have hcomN : ∀ n, comLen n ≤ B.comC * (n + 1) ^ B.comD := fun n => by
-    simpa [encUnary_apply] using hcomBound n
-  have hchN : ∀ n, chalLen n ≤ B.chC * (n + 1) ^ B.chD := fun n => by
-    simpa [encUnary_apply] using hchBound n
-  have hrbN : ∀ n, replyBound n ≤ B.rC * (n + 1) ^ B.rD := fun n => by
-    simpa [encUnary_apply] using hrbBound n
-  have hHandler := isOraclePPTOn_romDraftVOLEHandlerWord d sdLen comLen rowLen chalLen hsdLen
-    hcomLen hrowLen hchalLen expand decWit hexpand hdecWit chalToIdx hchalToIdx checkRel hcheckRel
-    bound hbound replyBound hreplyBound
-  let inv : (ℕ × List Bool) → ℕ →
-      WordVOLETraceState d × ROMDraftShadowState (List Bool) (List Bool) (List Bool) → Prop :=
-    fun a _ st =>
-      WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt a.1 st.1 ∧
-        ∀ t ∈ st.2.pending, (encAgreedTicket t).length ≤ B.ticketMax a
-  let initSt : WordVOLETraceState d ×
-      ROMDraftShadowState (List Bool) (List Bool) (List Bool) :=
-    (([], []), ⟨[], [], []⟩)
-  have hrun := hA.on.run_interpret_preprocess_open_of_budget (input := encParamInput)
-    (operationEncoding := encROMWordOp) (stateEncoding := encSt)
-    (handler := romDraftVOLEHandlerWord d sdLen comLen rowLen chalLen expand decWit chalToIdx
-      checkRel bound replyBound)
-    (prepare := id) (initial := fun _ => initSt)
-    (budget := fun a => B.Q a) (growth := fun a => B.maxOut d a) ComputableInPolyTime.id' hHandler
-    (ComputableInPolyTime.const initSt)
-    (by
-      dsimp only [DraftROPolyConsts.Q, encParamInput]
-      fun_prop)
-    (fun a => (hqb a.1 a.2).1) (fun a => (hqb a.1 a.2).2) inv
-    (fun _ => ⟨by simp [initSt, WordTraceLenInv], fun _ h => by cases h⟩)
-    (by
-      dsimp only [DraftROPolyConsts.maxOut, DraftROPolyConsts.verMax,
-        DraftROPolyConsts.leafStepMax, DraftROPolyConsts.fsStepMax, DraftROPolyConsts.shStepMax,
-        DraftROPolyConsts.fsOutMax, DraftROPolyConsts.fsInMax, DraftROPolyConsts.fsqMax,
-        DraftROPolyConsts.lfMax, DraftROPolyConsts.chMax, DraftROPolyConsts.comMax,
-        DraftROPolyConsts.sdMax, DraftROPolyConsts.stmtMax, DraftROPolyConsts.ticketMax,
-        DraftROPolyConsts.spMax, DraftROPolyConsts.agMax, DraftROPolyConsts.rbMax,
-        DraftROPolyConsts.qDecMax, DraftROPolyConsts.pDecMax, DraftROPolyConsts.Q]
-      growth_poly)
-    ?_
-  · rw [IsOraclePPT]
-    realize_ppt [extractedDraftAdversaryWordOfROM]
-  · intro a k req st _ hreqLen ⟨hroInv, hpendMem⟩ res hres
-    rcases st with ⟨roSt, sh⟩
-    dsimp only at hroInv hpendMem ⊢
-    have haLen : a.1 ≤ (encParamInput a).length := by
-      dsimp only [encParamInput]
-      enc_len [encUnary_apply]
-    have hrbA : replyBound a.1 ≤ B.rbMax a := (hrbN a.1).trans (by
-      dsimp only [DraftROPolyConsts.rbMax]
-      gcongr)
-    have hpkLen : (wordPairDecoder.decode a.2).1.length ≤ B.pDecMax a := by
-      refine le_trans ?_ ((hkeysBound a.2).trans ?_)
-      · dsimp only [encWordPair]
-        enc_len
-      · dsimp only [DraftROPolyConsts.pDecMax, encParamInput]
-        gcongr B.pc * ?_ ^ B.pd
-        enc_len [encBits_apply]
-    rcases req with ⟨op, arg⟩
-    dsimp only at hreqLen
-    cases op with
-    | sign =>
-      have hqdec : (encWordROMDraftQuery (wordROMDraftQueryDecoder.decode arg)).length ≤
-          B.qDecMax a :=
-        (hdecBound arg).trans (by
-          dsimp only [DraftROPolyConsts.qDecMax]
-          gcongr B.dc * ?_ ^ B.dd
-          enc_len [encBits_apply])
-      have hVerifyKeep : ∀ (stmt : List Bool) (prf : WordVOLEITHProof)
-          (vRes : Bool × WordVOLETraceState d),
-          stmt.length ≤ B.stmtMax a → (encWordVOLEITHProof prf).length ≤ B.qDecMax a →
-          vRes ∈ (voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normDraftStmt
-            checkRel a.1 (wordPairDecoder.decode a.2).2 stmt prf roSt).eval.support →
-          WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt a.1 vRes.2 ∧
-            (encWordVOLETraceState d vRes.2).length ≤
-              (encWordVOLETraceState d roSt).length + B.verMax d a ∧
-            (inv a (k + 1) (vRes.2, sh) ∧
-              (encSt (vRes.2, sh)).length ≤ (encSt (roSt, sh)).length + B.maxOut d a) := by
-        intro stmt prf vRes hstmtLen hprfLen hvMem
-        obtain ⟨hroInv', hroLen'⟩ := voleithVerifyWord_support_growth d sdLen comLen rowLen
-          chalLen expand chalToIdx normDraftStmt normDraftStmt_idem checkRel a.1
-          (wordPairDecoder.decode a.2).2 stmt prf roSt hroInv hvMem
-        have hvg := draftRO_verifyGrowth_le B d hsdN hcomN hchN hfsBound a hstmtLen hprfLen
-        refine ⟨hroInv', hroLen'.trans (Nat.add_le_add_left hvg _), ⟨hroInv', hpendMem⟩, ?_⟩
-        dsimp only [encSt, DraftROPolyConsts.maxOut]
-        rw [length_encProd (enc₁ := encWordVOLETraceState d),
-          length_encProd (enc₁ := encWordVOLETraceState d)]
-        dsimp only
-        omega
-      cases hq : wordROMDraftQueryDecoder.decode arg with
-      | agreeIssue ctx hint =>
-        simp only [hq, encWordROMDraftQuery, wordROMDraftQueryEquiv,
-          Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk,
-          encSum_inl, List.length_cons] at hqdec
-        supp_cases hres [romDraftVOLEHandlerWord, draftSignBranchWord, hq, draftAgreeBranchWord,
-          OracleComp.support] with ⟨resp, hresp, rfl⟩
-        rcases hresp with ⟨raw, _, rfl⟩
-        cases hdec : (Decoder.option issueAgreementDecoder).decode (raw.take (replyBound a.1)) with
-        | none =>
-          exact ⟨⟨hroInv, hpendMem⟩, Nat.le_add_right _ _⟩
-        | some ag =>
-          have hagLen : (encSilentOption encIssueAgreement (some ag)).length ≤ B.agMax a := by
-            rw [← hdec]
-            refine (hagBound (raw.take (replyBound a.1))).trans ?_
-            dsimp only [DraftROPolyConsts.agMax]
-            gcongr B.agC * ?_ ^ B.agD
-            have htake : (raw.take (replyBound a.1)).length ≤ replyBound a.1 :=
-              List.length_take_le _ _
-            enc_len [encBits_apply]
-          have htick : (encAgreedTicket ⟨ctx, ag.amount⟩).length ≤ B.ticketMax a := by
-            dsimp only [DraftROPolyConsts.ticketMax]
-            enc_len [encAgreedTicket_apply, encIssueAgreement_apply] at hqdec hagLen ⊢
-          have happ := length_encList_append_singleton encAgreedTicket sh.pending ⟨ctx, ag.amount⟩
-          refine ⟨⟨hroInv, fun t ht => (List.mem_append.1 ht).elim (hpendMem t)
-            fun h => List.mem_singleton.1 h ▸ htick⟩, ?_⟩
-          dsimp only [encSt, DraftROPolyConsts.maxOut, DraftROPolyConsts.shStepMax]
-          enc_len [encWordROMDraftShadowState_apply]
-      | issue ireq =>
-        simp only [hq, encWordROMDraftQuery, wordROMDraftQueryEquiv,
-          Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk,
-          encSum_inr, encSum_inl, List.length_cons] at hqdec
-        dsimp only [romDraftVOLEHandlerWord, draftSignBranchWord] at hres
-        rw [hq] at hres
-        dsimp only [draftIssueBranchWord] at hres
-        cases hpen : sh.pending[ireq.ticket]? with
-        | none =>
-          rw [hpen] at hres
-          supp_cases hres [OracleComp.support]
-          exact ⟨⟨hroInv, hpendMem⟩, Nat.le_add_right _ _⟩
-        | some agreed =>
-          rw [hpen] at hres
-          have htickA : (encAgreedTicket agreed).length ≤ B.ticketMax a :=
-            hpendMem agreed (List.mem_of_getElem? hpen)
-          dsimp only at hres
-          split_ifs at hres with hcond
-          · supp_cases hres [OracleComp.support, ProbOracleComp.support_sample, draftVerifyStep]
-              with ⟨vRes, hvMem, hcont⟩
-            have hstmtLen : (wordDraftStmt (wordPairDecoder.decode a.2).1
-                (.issue ⟨agreed.ctx, agreed.amount, ireq.commitment⟩)).length ≤ B.stmtMax a := by
-              dsimp only [wordDraftStmt, DraftROPolyConsts.stmtMax]
-              enc_len [encWordROMDraftStmt_apply, encWordROMDraftQueryStmt,
-                romDraftQueryStmtEquiv, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-                Equiv.coe_fn_mk, encSum_inl, encROMIssueStatement_apply, encAgreedTicket_apply,
-                encWordROMDraftIssueRequest_apply] at htickA hqdec ⊢
-            have hprfLen : (encWordVOLEITHProof ireq.proof).length ≤ B.qDecMax a := by
-              enc_len [encWordROMDraftIssueRequest_apply] at hqdec ⊢
-            obtain ⟨hroInv', hroLen', hkeep⟩ := hVerifyKeep _ ireq.proof vRes hstmtLen hprfLen hvMem
-            rcases hcont with ⟨_, hcont⟩ | ⟨_, rfl⟩
-            · dsimp only [draftIssueExtractWord] at hcont
-              cases hw : wordROMConservationWitnessDecoder.decode
-                  (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit
-                    a.1 roSt.1 ireq.proof) with
-              | spend _ =>
-                rw [hw] at hcont
-                supp_cases hcont [OracleComp.support]
-                exact hkeep
-              | issue _ =>
-                rw [hw] at hcont
-                supp_cases hcont [OracleComp.support] with ⟨resp, hresp, hfin⟩
-                rcases hresp with ⟨raw, _, rfl⟩
-                cases hdec : (Decoder.option Decoder.bits).decode (raw.take (replyBound a.1)) with
-                | none =>
-                  rw [hdec] at hfin
-                  supp_cases hfin [OracleComp.support]
-                  exact hkeep
-                | some _ =>
-                  rw [hdec] at hfin
-                  supp_cases hfin [OracleComp.support]
-                  have happ := length_encList_append_singleton encWordROMConservationQuery
-                    sh.accepted (.issue ⟨agreed.ctx, agreed.amount, ireq.commitment⟩)
-                  refine ⟨⟨hroInv', hpendMem⟩, ?_⟩
-                  dsimp only [encSt, DraftROPolyConsts.maxOut, DraftROPolyConsts.shStepMax]
-                  enc_len [encWordROMDraftShadowState_apply, encWordROMConservationQuery,
-                    romConservationQueryEquiv, Function.Embedding.trans_apply,
-                    Equiv.coe_toEmbedding, Equiv.coe_fn_mk, encSum_inl,
-                    encROMIssueStatement_apply, encAgreedTicket_apply,
-                    encWordROMDraftIssueRequest_apply] at htickA hqdec happ hroLen' ⊢
-            · exact hkeep
-          · supp_cases hres [OracleComp.support]
-            exact ⟨⟨hroInv, hpendMem⟩, Nat.le_add_right _ _⟩
-      | spend sreq =>
-        simp only [hq, encWordROMDraftQuery, wordROMDraftQueryEquiv,
-          Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk,
-          encSum_inr, List.length_cons] at hqdec
-        dsimp only [romDraftVOLEHandlerWord, draftSignBranchWord] at hres
-        rw [hq] at hres
-        dsimp only [draftSpendBranchWord] at hres
-        split_ifs at hres with hcond
-        · supp_cases hres [OracleComp.support, ProbOracleComp.support_sample, draftVerifyStep]
-            with ⟨vRes, hvMem, hcont⟩
-          have hstmtLen : (wordDraftStmt (wordPairDecoder.decode a.2).1
-              (.spend ⟨sreq.ctx, sreq.nullifier, sreq.debit, sreq.changeCommitment⟩)).length ≤
-              B.stmtMax a := by
-            dsimp only [wordDraftStmt, DraftROPolyConsts.stmtMax]
-            enc_len [encWordROMDraftStmt_apply, encWordROMDraftQueryStmt,
-              romDraftQueryStmtEquiv, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-              Equiv.coe_fn_mk, encSum_inr, encROMDraftSpendStatement_apply,
-              encWordROMDraftSpendRequest_apply] at hqdec ⊢
-          have hprfLen : (encWordVOLEITHProof sreq.proof).length ≤ B.qDecMax a := by
-            enc_len [encWordROMDraftSpendRequest_apply] at hqdec ⊢
-          obtain ⟨hroInv', hroLen', hkeep⟩ := hVerifyKeep _ sreq.proof vRes hstmtLen hprfLen hvMem
-          rcases hcont with ⟨_, hcont⟩ | ⟨_, rfl⟩
-          · dsimp only [draftSpendExtractWord] at hcont
-            cases hw : wordROMConservationWitnessDecoder.decode
-                (extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit
-                  a.1 roSt.1 sreq.proof) with
-            | issue _ =>
-              rw [hw] at hcont
-              supp_cases hcont [OracleComp.support]
-              exact hkeep
-            | spend _ =>
-              rw [hw] at hcont
-              supp_cases hcont [OracleComp.support] with ⟨resp, hresp, hfin⟩
-              rcases hresp with ⟨raw, _, rfl⟩
-              cases hdec : (Decoder.option spendReplyDecoder).decode
-                  (raw.take (replyBound a.1)) with
-              | none =>
-                rw [hdec] at hfin
-                supp_cases hfin [OracleComp.support]
-                exact hkeep
-              | some rep =>
-                rw [hdec] at hfin
-                supp_cases hfin [OracleComp.support]
-                have hspLen : (encSilentOption encSpendReply (some rep)).length ≤ B.spMax a := by
-                  rw [← hdec]
-                  refine (hspBound (raw.take (replyBound a.1))).trans ?_
-                  dsimp only [DraftROPolyConsts.spMax]
-                  gcongr B.spC * ?_ ^ B.spD
-                  have htake : (raw.take (replyBound a.1)).length ≤ replyBound a.1 :=
-                    List.length_take_le _ _
-                  enc_len [encBits_apply]
-                have happ := length_encList_append_singleton encWordROMConservationQuery
-                  sh.accepted (.spend ⟨sreq.ctx, sreq.nullifier, sreq.debit, rep.refund,
-                    sreq.changeCommitment⟩)
-                refine ⟨⟨hroInv', hpendMem⟩, ?_⟩
-                dsimp only [encSt, DraftROPolyConsts.maxOut, DraftROPolyConsts.shStepMax]
-                enc_len [encWordROMDraftShadowState_apply, encWordROMConservationQuery,
-                  romConservationQueryEquiv, Function.Embedding.trans_apply,
-                  Equiv.coe_toEmbedding, Equiv.coe_fn_mk, encSum_inr,
-                  encROMSpendStatement_apply, encSpendReply_apply,
-                  encWordROMDraftSpendRequest_apply] at hqdec hspLen happ hroLen' ⊢
-          · exact hkeep
-        · supp_cases hres [OracleComp.support]
-          exact ⟨⟨hroInv, hpendMem⟩, Nat.le_add_right _ _⟩
-    | leaf =>
-      supp_cases hres [romDraftVOLEHandlerWord, OracleComp.support, ProbOracleComp.support_sample]
-        with ⟨outSt, houtSt, rfl⟩
-      obtain ⟨hLeafInv', _, _, hLeafLen⟩ := memoizeLeafWord_support d sdLen comLen a.1
-        ((wordLeafQueryDecoder d).decode arg) roSt.1 hroInv.1 houtSt
-      have hlfA : (encWordLeafQuery d ((wordLeafQueryDecoder d).decode arg)).length ≤
-          B.lfMax a := (hlfBound arg).trans (by
-        dsimp only [DraftROPolyConsts.lfMax]
-        gcongr B.lfC * ?_ ^ B.lfD
-        enc_len [encBits_apply])
-      have hsdA : sdLen a.1 ≤ B.sdMax a := (hsdN a.1).trans (by
-        dsimp only [DraftROPolyConsts.sdMax]
-        gcongr)
-      have hcomA : comLen a.1 ≤ B.comMax a := (hcomN a.1).trans (by
-        dsimp only [DraftROPolyConsts.comMax]
-        gcongr)
-      refine ⟨⟨⟨hLeafInv', hroInv.2⟩, hpendMem⟩, ?_⟩
-      dsimp only [encSt, encWordVOLETraceState, DraftROPolyConsts.maxOut,
-        DraftROPolyConsts.leafStepMax]
-      enc_len [length_encProd]
-    | fs =>
-      supp_cases hres [romDraftVOLEHandlerWord, OracleComp.support, ProbOracleComp.support_sample]
-        with ⟨outSt, houtSt, rfl⟩
-      obtain ⟨hFSInv', _, hFSLen⟩ := memoizeFSWord_support d comLen rowLen chalLen normDraftStmt
-        normDraftStmt_idem a.1 (wordFSQueryDecoder.decode arg) roSt.2 hroInv.2 houtSt
-      have hfsqA : (encWordFSQuery (wordFSQueryDecoder.decode arg)).length ≤ B.fsqMax a :=
-        (hfsqBound arg).trans (by
-          dsimp only [DraftROPolyConsts.fsqMax]
-          gcongr B.fsqC * ?_ ^ B.fsqD
-          enc_len [encBits_apply])
-      have hfsA : (encWordFSQuery (canonicalizeFSQuery d (comLen a.1) (rowLen a.1) normDraftStmt
-          (wordFSQueryDecoder.decode arg))).length ≤ B.fsOutMax a := by
-        refine (hfsBound (a.1, wordFSQueryDecoder.decode arg)).trans ?_
-        dsimp only [DraftROPolyConsts.fsOutMax]
-        gcongr B.fsC * ?_ ^ B.fsD
-        dsimp only [DraftROPolyConsts.fsInMax]
-        enc_len [encUnary_apply]
-      have hchA : chalLen a.1 ≤ B.chMax a := (hchN a.1).trans (by
-        dsimp only [DraftROPolyConsts.chMax]
-        gcongr)
-      refine ⟨⟨⟨hroInv.1, hFSInv'⟩, hpendMem⟩, ?_⟩
-      dsimp only [encSt, encWordVOLETraceState, DraftROPolyConsts.maxOut,
-        DraftROPolyConsts.fsStepMax]
-      enc_len [length_encProd]
+  obtain ⟨fsC, fsD, hfsBound⟩ := (computableInPolyTime_canonicalizeFSQuery (d := d)
+    (encIn := encProd encUnary encWordFSQuery) (comLen := fun p => comLen p.1)
+    (rowLen := fun p => rowLen p.1) (q := Prod.snd) (by realize_ppt) (by realize_ppt)
+    computableInPolyTime_normDraftStmt (by realize_ppt)).polyBounded_length.exists_le
+  let certs : DraftROCerts _ _ _ _ _ :=
+    ⟨⟨qC, qD, pc, pd, dc, dd, rC, rD, agC, agD, spC, spD, sdC, sdD, comC, comD, chC, chD, fsC, fsD⟩,
+      hsdBound, hcomBound, hchBound, hfsBound⟩
+  refine isOraclePPT_run_romVOLEHandlerWordWith_of_budget (encσ := encWordROMDraftShadowState)
+    d sdLen comLen rowLen chalLen hsdLen hcomLen hrowLen hchalLen computableInPolyTime_normDraftStmt
+    normDraftStmt_idem ⟨[], [], []⟩
+    (isOraclePPTOn_draftSignBranchWord d sdLen comLen rowLen chalLen hsdLen hcomLen hrowLen hchalLen
+      expand decWit hexpand hdecWit chalToIdx hchalToIdx checkRel hcheckRel bound hbound replyBound
+      hreplyBound)
+    hA (fun a => certs.B.Q a) (by dsimp only [Q, encParamInput]; fun_prop)
+    (fun a => (hqb a.1 a.2).1) (fun a => (hqb a.1 a.2).2)
+    (fun a _ sh => ∀ t ∈ sh.pending, (encAgreedTicket t).length ≤ certs.B.ticketMax a)
+    (fun _ _ h => by cases h) (fun _ _ _ h => h) (fun a => certs.B.signMaxOut d a)
+    (certs.B.polyBounded_signMaxOut d) fun a _ arg roSt sh _ hargLen hroInv hpendMem out roSt'
+      sh' hres => ?_
+  have hkeep0 := And.intro (And.intro hroInv hpendMem)
+    (Nat.le_add_right (encWordVOLEWithState d encWordROMDraftShadowState (roSt, sh)).length
+      (certs.B.signMaxOut d a))
+  have hpure {r} (h : (out, roSt', sh') ∈ OracleComp.support
+      (pure (r, roSt, sh) : FunctionOracleComp Unit _)) :=
+    (by simpa only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff,
+      Prod.mk.injEq] using h : out = r ∧ roSt' = roSt ∧ sh' = sh).2
+  have hpow {c k m n : ℕ} (h : m ≤ n) := Nat.mul_le_mul_left c (Nat.pow_le_pow_left h k)
+  have hrbA : replyBound a.1 ≤ certs.B.rbMax a :=
+    (by simpa only [encUnary_apply, List.length_replicate] using hrbBound a.1 : _ ≤ _).trans
+      (hpow (by enc_len [encParamInput, encUnary_apply]))
+  have hpkLen : (wordPairDecoder.decode a.2).1.length ≤ certs.B.pDecMax a :=
+    (by enc_len [encWordPair] : _ ≤ (encWordPair (wordPairDecoder.decode a.2)).length).trans
+      ((hkeysBound a.2).trans (hpow (by enc_len [encParamInput, encBits_apply])))
+  have hqdec : (encWordROMDraftQuery (wordROMDraftQueryDecoder.decode arg)).length ≤
+      certs.B.qDecMax a := (hdecBound arg).trans (hpow (by enc_len [encBits_apply]))
+  dsimp only [draftSignBranchWord] at hres
+  cases hq : wordROMDraftQueryDecoder.decode arg with
+  | agreeIssue ctx hint =>
+    rw [hq, length_encWordROMDraftQuery_agreeIssue] at hqdec
+    supp_cases hres [hq, draftAgreeBranchWord, OracleComp.support]
+      with ⟨_, ⟨raw, _, rfl⟩, rfl, rfl, rfl⟩
+    cases hdec : (Decoder.option issueAgreementDecoder).decode (raw.take (replyBound a.1)) with
+    | none => exact hkeep0
+    | some ag =>
+      have hagLen : _ ≤ certs.B.agMax a := draftRO_replyDec_le _ hagBound hrbA hdec
+      have htick : (encAgreedTicket ⟨ctx, ag.amount⟩).length ≤ certs.B.ticketMax a := by
+        enc_len [ticketMax, encAgreedTicket_apply, encIssueAgreement_apply] at hqdec hagLen ⊢
+      have happ := length_encList_append_singleton encAgreedTicket sh.pending ⟨ctx, ag.amount⟩
+      refine ⟨⟨hroInv, fun t ht => (List.mem_append.1 ht).elim (hpendMem t)
+        fun h => List.mem_singleton.1 h ▸ htick⟩, ?_⟩
+      enc_len [encWordVOLEWithState, signMaxOut, shStepMax, encWordROMDraftShadowState_apply]
+  | issue ireq =>
+    rw [hq, length_encWordROMDraftQuery_issue] at hqdec
+    simp only [hq, draftIssueBranchWord] at hres
+    rcases hpen : sh.pending[ireq.ticket]? with _ | agreed <;> simp only [hpen] at hres
+    · exact (hpure hres).1.symm ▸ (hpure hres).2.symm ▸ hkeep0
+    · have htickA := hpendMem agreed (List.mem_of_getElem? hpen)
+      split_ifs at hres with hcond
+      · refine draftRO_verifyExtract_support Decoder.bits (decWit := decWit) certs hroInv hpendMem
+          hres (replyBound a.1) (fun | .issue w => some w | .spend _ => none)
+          (fun _ => ireq.ticket :: sh.consumed) (fun _ => .issue ⟨agreed.ctx, agreed.amount,
+            ireq.commitment⟩) (fun _ => ?_) ?_ ?_ fun _ _ _ => ?_
+        · dsimp only [draftIssueExtractWord]
+          cases wordROMConservationWitnessDecoder.decode _ <;> first | rfl | exact ⟨_, rfl⟩
+        · enc_len [length_encWordROMDraftStmt_issue, stmtMax, encROMIssueStatement_apply,
+            encAgreedTicket_apply, encWordROMDraftIssueRequest_apply] at htickA hqdec ⊢
+        · enc_len [encWordROMDraftIssueRequest_apply] at hqdec ⊢
+        · enc_len [length_encWordROMConservationQuery_issue, shStepMax, encROMIssueStatement_apply,
+            encAgreedTicket_apply, encWordROMDraftIssueRequest_apply] at htickA hqdec ⊢
+      · exact (hpure hres).1.symm ▸ (hpure hres).2.symm ▸ hkeep0
+  | spend sreq =>
+    rw [hq, length_encWordROMDraftQuery_spend] at hqdec
+    simp only [hq, draftSpendBranchWord] at hres
+    split_ifs at hres with hcond
+    · refine draftRO_verifyExtract_support spendReplyDecoder (decWit := decWit) certs hroInv
+        hpendMem hres (replyBound a.1) (fun | .issue _ => none | .spend w => some w)
+        (fun _ => sh.consumed) (fun rep => .spend ⟨sreq.ctx, sreq.nullifier, sreq.debit, rep.refund,
+          sreq.changeCommitment⟩) (fun _ => ?_) ?_ ?_ fun raw rep hdec => ?_
+      · dsimp only [draftSpendExtractWord]
+        cases wordROMConservationWitnessDecoder.decode _ <;> first | rfl | exact ⟨_, rfl⟩
+      · enc_len [length_encWordROMDraftStmt_spend, stmtMax, encROMDraftSpendStatement_apply,
+          encWordROMDraftSpendRequest_apply] at hqdec ⊢
+      · enc_len [encWordROMDraftSpendRequest_apply] at hqdec ⊢
+      · have hspLen : _ ≤ certs.B.spMax a := draftRO_replyDec_le _ hspBound hrbA hdec
+        enc_len [length_encWordROMConservationQuery_spend, shStepMax, encROMSpendStatement_apply,
+          encSpendReply_apply, encWordROMDraftSpendRequest_apply] at hqdec hspLen ⊢
+    · exact (hpure hres).1.symm ▸ (hpure hres).2.symm ▸ hkeep0
 
 end
 
