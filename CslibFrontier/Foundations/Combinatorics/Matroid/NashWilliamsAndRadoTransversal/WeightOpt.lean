@@ -7,45 +7,30 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import Mathlib.Combinatorics.Matroid.Rank.ENat
+public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.Defs
 public import Mathlib.Combinatorics.Matroid.Sum
 
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Matroid.Circuit
-import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
 # Pure-`ℤ` Matroid Weight Optimality, Lifting, and Transversal Weak Duality
 
-Foundational definitions and pure-`Foundations` lemmas supporting Frank's pure-`ℤ` weighted
-matroid intersection theorems and Rado's transversal duality theorems ([Frank1981]; [Edmonds1970];
-[Rado1942]; [Ore1955]; [Schrijver2003]):
+Pure-`Foundations` helper lemmas supporting Frank's pure-`ℤ` weighted matroid intersection theorems
+and Rado's transversal duality theorems ([Frank1981]; [Edmonds1970]; [Rado1942]; [Ore1955];
+[Schrijver2003]):
 
-* `ℤ`-weight optimality predicates (`IsWeightOpt`, `IsCardWeightOpt`) and `maxIndepWeight`.
 * Brualdi symmetric independent-set exchange, local swap optimality, and cardinality-augmentation
   criteria.
 * Finite common-ground-set (`Matroid.comap Subtype.val`) and free-extension (`Matroid.freeOn`)
   lifting for weight splittings.
-* Alternating-walk symmetric-difference bookkeeping and weak duality inequalities for Rado
-  partial transversals.
-
-## Main definitions
-
-* `Cslib.Combinatorics.MatroidDuality.IsWeightOpt`,
-  `Cslib.Combinatorics.MatroidDuality.IsCardWeightOpt`,
-  `Cslib.Combinatorics.MatroidDuality.maxIndepWeight`: `ℤ`-weight optimality predicates and
-  maximum independent-set weight.
+* Partial-transversal extraction and weak duality inequalities for Rado transversals.
 
 ## Main results
 
-* `Cslib.Combinatorics.MatroidDuality.maxIndepWeight_le_iff`,
-  `Cslib.Combinatorics.MatroidDuality.sum_le_maxIndepWeight`,
-  `Cslib.Combinatorics.MatroidDuality.maxIndepWeight_eq_of_isWeightOpt`: basic properties of
-  `maxIndepWeight`.
 * `Cslib.Combinatorics.MatroidDuality.isCardWeightOpt_swap_le`,
   `Cslib.Combinatorics.MatroidDuality.isCardWeightOpt_succ_of_swap_and_source`,
   `Cslib.Combinatorics.MatroidDuality.isCardWeightOpt_push_subtype`,
@@ -73,55 +58,11 @@ public section
 
 namespace Cslib.Combinatorics.MatroidDuality
 
-open scoped BigOperators symmDiff
+open scoped BigOperators
 
 universe u v
 
-/-! ### Weight optimality predicates and `maxIndepWeight` -/
-
-/-- `I` maximizes `∑ e ∈ J, w e` over all finite `M`-independent subsets `J : Finset E`. -/
-@[expose] def IsWeightOpt {E : Type u} (M : Matroid E) (w : E → ℤ) (I : Finset E) : Prop :=
-  M.Indep (I : Set E) ∧ ∀ J : Finset E, M.Indep (J : Set E) → ∑ e ∈ J, w e ≤ ∑ e ∈ I, w e
-
-/-- `I` maximizes `∑ e ∈ J, w e` over all `k`-element `M`-independent subsets `J : Finset E`. -/
-@[expose] def IsCardWeightOpt {E : Type u} (M : Matroid E) (w : E → ℤ) (k : ℕ)
-    (I : Finset E) : Prop :=
-  M.Indep (I : Set E) ∧ I.card = k ∧
-    ∀ J : Finset E, M.Indep (J : Set E) → J.card = k → ∑ e ∈ J, w e ≤ ∑ e ∈ I, w e
-
-/-- Maximum `w`-weight `max_{J ∈ ℐ(M)} ∑_{e ∈ J} w e` of a finite matroid `M` (attained by at
-least `∅`, so `≥ 0`). -/
-noncomputable def maxIndepWeight {E : Type u} (M : Matroid E) [M.Finite] (w : E → ℤ) : ℤ :=
-  letI : DecidablePred fun J : Finset E => M.Indep (J : Set E) := Classical.decPred _
-  (M.ground_finite.toFinset.powerset.filter fun J : Finset E => M.Indep (J : Set E)).sup'
-    ⟨∅, Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.empty_subset _),
-      (Finset.coe_empty (α := E)).symm ▸ M.empty_indep⟩⟩
-    fun J => ∑ e ∈ J, w e
-
-/-- `maxIndepWeight M w` is at most `c` iff every `M`-independent `Finset` has `w`-weight at most
-`c`. -/
-theorem maxIndepWeight_le_iff {E : Type u} {M : Matroid E} [M.Finite] {w : E → ℤ} {c : ℤ} :
-    maxIndepWeight M w ≤ c ↔ ∀ J : Finset E, M.Indep (J : Set E) → ∑ e ∈ J, w e ≤ c := by
-  let _ : DecidablePred fun J : Finset E => M.Indep (J : Set E) := Classical.decPred _
-  dsimp only [maxIndepWeight]
-  refine Finset.sup'_le_iff _ _ |>.trans ⟨fun h J hJ => ?_, fun h J hJ => ?_⟩
-  · exact h J (Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr fun e he =>
-      M.ground_finite.mem_toFinset.mpr (hJ.subset_ground he), hJ⟩)
-  · exact h J (Finset.mem_filter.mp hJ).2
-
-/-- Every `M`-independent `Finset` has `w`-weight at most `maxIndepWeight M w`. -/
-theorem sum_le_maxIndepWeight {E : Type u} {M : Matroid E} [M.Finite] (w : E → ℤ)
-    {J : Finset E} (hJ : M.Indep (J : Set E)) :
-    ∑ e ∈ J, w e ≤ maxIndepWeight M w :=
-  (maxIndepWeight_le_iff.mp le_rfl) J hJ
-
-/-- If `I` is `w`-optimal in `M`, then `maxIndepWeight M w` equals `∑ e ∈ I, w e`. -/
-theorem maxIndepWeight_eq_of_isWeightOpt {E : Type u} {M : Matroid E} [M.Finite] {w : E → ℤ}
-    {I : Finset E} (hOpt : IsWeightOpt M w I) :
-    maxIndepWeight M w = ∑ e ∈ I, w e :=
-  le_antisymm (maxIndepWeight_le_iff.mpr hOpt.2) (sum_le_maxIndepWeight w hOpt.1)
-
-/-! ### Brualdi exchange, local swap optimality, and lexicographic minimization -/
+/-! ### Brualdi exchange and local swap optimality -/
 
 /-- Shifting all element weights by a constant `c` preserves fixed-cardinality optimality. -/
 theorem isCardWeightOpt_add_const {E : Type u} {M : Matroid E} {w : E → ℤ} {k : ℕ}
@@ -214,97 +155,25 @@ private theorem isCardWeightOpt_of_forall_swap (M : Matroid E) (w : E → ℤ) {
         rfl)
     linarith [hswap x hxI y hyI hsw1, sum_insert_erase_eq hyJ hxJ w]
 
-/-- If `I` satisfies local swap optimality and all `M`-independent augmentations of `I` have
-nonpositive `u`-weight, then any independent augmentation `insert yStar J` matching `I`'s size
-and `u`-weight with `u yStar = 0` is `(I.card + 1)`-cardinality `u`-optimal in `M`. -/
+/-- If `I` satisfies local swap optimality and every single-element `M`-independent augmentation of
+`I` has nonpositive `u`-weight, then any `(I.card + 1)`-element `M`-independent set `I'` with
+`∑ e ∈ I, u e ≤ ∑ e ∈ I', u e` is `(I.card + 1)`-cardinality `u`-optimal in `M`. -/
 theorem isCardWeightOpt_succ_of_swap_and_source (M : Matroid E) (u : E → ℤ)
-    {I J : Finset E} {yStar : E} (hI : M.Indep (I : Set E))
+    {I I' : Finset E} (hI : M.Indep (I : Set E))
     (hswap : ∀ x ∈ I, ∀ y ∉ I,
       M.Indep ((insert y (I.erase x) : Finset E) : Set E) → u y ≤ u x)
     (hsrc : ∀ y ∉ I, M.Indep ((insert y I : Finset E) : Set E) → u y ≤ 0)
-    (hJ_card : J.card = I.card) (hJ_sum : ∑ e ∈ J, u e = ∑ e ∈ I, u e)
-    (hyJ : yStar ∉ J) (hy_ind : M.Indep ((insert yStar J : Finset E) : Set E))
-    (hy_wt : u yStar = 0) :
-    IsCardWeightOpt M u (I.card + 1) (insert yStar J) := by
+    (hI'_ind : M.Indep (I' : Set E)) (hI'_card : I'.card = I.card + 1)
+    (hI'_sum : ∑ e ∈ I, u e ≤ ∑ e ∈ I', u e) :
+    IsCardWeightOpt M u (I.card + 1) I' := by
   have hI_opt := isCardWeightOpt_of_forall_swap M u hI hswap
-  refine ⟨hy_ind, by rw [Finset.card_insert_of_notMem hyJ, hJ_card], fun K hK hK_card => ?_⟩
+  refine ⟨hI'_ind, hI'_card, fun K hK hK_card => ?_⟩
   obtain ⟨z, hzK, hzI, hz_ind⟩ := hI.augment_finset hK (by omega)
   have hKe_le := hI_opt.2.2 (K.erase z)
     (hK.subset (Finset.coe_subset.mpr (Finset.erase_subset z K))) (by finset_card)
-  linarith [hsrc z hzI (by rwa [Finset.coe_insert]), Finset.add_sum_erase K u hzK,
-    Finset.sum_insert (f := u) hyJ]
-
-/-- Symmetric-difference decomposition of an odd-length nodup walk `p` whose vertices alternate
-between `Iᶜ` (even indices) and `I` (odd indices). -/
-theorem symmDiff_of_alt_walk {I : Finset E} {p : List E} {t : ℕ}
-    (hlen : p.length = 2 * t + 1) (hnodup : p.Nodup)
-    (hpar : ∀ r (hr : r < p.length), (p[r]'hr ∈ I ↔ r % 2 = 1)) :
-    let y₀ : E := p[0]'(by omega)
-    let x : Fin t → E := fun i => p[2 * i.val + 1]'(by omega)
-    let y : Fin t → E := fun i => p[2 * i.val + 2]'(by omega)
-    let J : Finset E := (I \ Finset.univ.image x) ∪ Finset.univ.image y
-    I ∆ p.toFinset = insert y₀ J ∧ y₀ ∉ J ∧ y₀ ∉ Finset.univ.image x ∧
-      (∀ i, x i ∈ I) ∧ (∀ i, y i ∉ I) ∧ Function.Injective x ∧ Function.Injective y ∧
-      (∀ i, y i ∉ insert y₀ I) ∧ J.card = I.card ∧
-      ∀ w : E → ℤ, (∀ i, w (x i) = w (y i)) → ∑ e ∈ J, w e = ∑ e ∈ I, w e := by
-  intro y₀ x y J
-  have hxI (i : Fin t) : x i ∈ I := (hpar _ _).mpr (by omega)
-  have hnotI {r : ℕ} (hr : r < p.length) (he : r % 2 = 0) : p[r]'hr ∉ I :=
-    fun h => absurd ((hpar r hr).mp h) (by omega)
-  have hy_notI (i : Fin t) : y i ∉ I := hnotI (by omega) (by omega)
-  have hy₀_notI : y₀ ∉ I := hnotI (by omega) rfl
-  have hx_inj : Function.Injective x := fun _ _ h =>
-    Fin.ext (Nat.mul_left_cancel two_pos (Nat.add_right_cancel (hnodup.getElem_inj_iff.mp h)))
-  have hy_inj : Function.Injective y := fun _ _ h =>
-    Fin.ext (Nat.mul_left_cancel two_pos (Nat.add_right_cancel (hnodup.getElem_inj_iff.mp h)))
-  have hy_not (i : Fin t) : y i ∉ insert y₀ I := fun h => (Finset.mem_insert.mp h).elim
-    (fun heq => Nat.succ_ne_zero _ (hnodup.getElem_inj_iff.mp heq)) (hy_notI i)
-  have hx_sub_I : Finset.univ.image x ⊆ I := Finset.image_subset_iff.mpr fun i _ => hxI i
-  have hdisj_J : Disjoint (I \ Finset.univ.image x) (Finset.univ.image y) :=
-    Finset.disjoint_left.mpr fun _ hz1 hz2 => Exists.elim (Finset.mem_image.mp hz2)
-      fun i ⟨_, hi⟩ => hy_notI i (hi ▸ (Finset.mem_sdiff.mp hz1).1)
-  have hy₀_not_J : y₀ ∉ J := fun hm => (Finset.mem_union.mp hm).elim
-    (fun h => hy₀_notI (Finset.mem_sdiff.mp h).1)
-    fun h => Exists.elim (Finset.mem_image.mp h) fun i ⟨_, hi⟩ =>
-      hy_not i (hi ▸ Finset.mem_insert_self _ _)
-  have hmem_p (a : E) : a ∈ p ↔ a = y₀ ∨ (∃ i, x i = a) ∨ ∃ i, y i = a := by
-    refine ⟨fun hap => ?_, by rintro (rfl | ⟨i, rfl⟩ | ⟨i, rfl⟩) <;> exact List.getElem_mem _⟩
-    obtain ⟨r, hr, rfl⟩ := List.mem_iff_getElem.mp hap
-    rcases Nat.even_or_odd' r with ⟨_ | s, rfl | rfl⟩
-    · exact .inl rfl
-    · exact .inr (.inl ⟨⟨0, by omega⟩, rfl⟩)
-    · exact .inr (.inr ⟨⟨s, by omega⟩, rfl⟩)
-    · exact .inr (.inl ⟨⟨s + 1, by omega⟩, rfl⟩)
-  have hsymm : I ∆ p.toFinset = insert y₀ J := by
-    ext a
-    simp only [J, Finset.mem_symmDiff, List.mem_toFinset, hmem_p, Finset.mem_insert,
-      Finset.mem_union, Finset.mem_sdiff, Finset.mem_image, Finset.mem_univ, true_and]
-    by_cases haI : a ∈ I
-    · simp [haI, show a ≠ y₀ from fun h => hy₀_notI (h ▸ haI),
-        show ¬∃ i, y i = a from fun ⟨i, hi⟩ => hy_notI i (hi ▸ haI)]
-    · simp [haI, show ¬∃ i, x i = a from fun ⟨i, hi⟩ => haI (hi ▸ hxI i)]
-  have hJ_card : J.card = I.card := by
-    finset_card [Finset.card_image_of_injective _ hx_inj, Finset.card_image_of_injective _ hy_inj]
-  refine ⟨hsymm, hy₀_not_J, fun h => hy₀_notI (hx_sub_I h), hxI, hy_notI, hx_inj, hy_inj, hy_not,
-    hJ_card, fun w htight => ?_⟩
-  rw [Finset.sum_union hdisj_J, ← Finset.sum_sdiff hx_sub_I,
-    Finset.sum_image fun _ _ _ _ h => hy_inj h, Finset.sum_image fun _ _ _ _ h => hx_inj h]
-  congr 1
-  exact Finset.sum_congr rfl fun i _ => (htight i).symm
+  linarith [hsrc z hzI (by rwa [Finset.coe_insert]), Finset.add_sum_erase K u hzK]
 
 end BrualdiExchange
-
-/-- Every nonempty family with a lower-bounded `ℤ`-valued primary cost `f` and `ℕ`-valued secondary
-tie-breaker `g` attains a lexicographic minimum. -/
-theorem exists_min_bdd_pair {α : Type*} (P : α → Prop) (f : α → ℤ) (g : α → ℕ)
-    (lb : ℤ) (hne : ∃ a, P a) (hlb : ∀ a, P a → lb ≤ f a) :
-    ∃ a, P a ∧ (∀ b, P b → f a ≤ f b) ∧ (∀ b, P b → f b = f a → g a ≤ g b) := by
-  let key (x : α) : ℕ ×ₗ ℕ := toLex ((f x - lb).toNat, g x)
-  obtain ⟨a, ha, hmin⟩ := (InvImage.wf key wellFounded_lt).has_min {x | P x} hne
-  refine ⟨a, ha, fun b hb => by_contra fun h => ?_, fun b hb heq => by_contra fun h => ?_⟩
-  · have h1 := hlb b hb
-    exact hmin b hb (Prod.Lex.toLex_lt_toLex.mpr (.inl (by omega)))
-  · exact hmin b hb (Prod.Lex.toLex_lt_toLex.mpr (.inr ⟨by rw [heq], by omega⟩))
 
 /-! ### Finite common-ground-set and free-extension lifting -/
 
@@ -345,11 +214,11 @@ theorem exists_ext_split {E : Type u}
   · by_cases he₁ : e ∈ M₁.E <;> simp only [heS, ↓reduceDIte, he₁, ↓reduceIte] <;> ring
 
 /-- Pushes fixed-cardinality weight optimality from `M.comap Subtype.val` on `S` to `M` when
-elements of `M.E \ S` receive a sufficiently negative constant weight. -/
+elements of `M.E \ S` receive weight at most `-2 * ∑ s : S, |u s|`. -/
 theorem isCardWeightOpt_push_subtype {E : Type u}
     (M : Matroid E) {S : Finset E} {I : Finset S} {u : S → ℤ} {w' : E → ℤ} {k : ℕ}
     (hw_in : ∀ s : S, w' s.val = u s)
-    (hw_out : ∀ e ∈ M.E, e ∉ S → w' e = -2 * ∑ s : S, |u s|)
+    (hw_out : ∀ e ∈ M.E, e ∉ S → w' e ≤ -2 * ∑ s : S, |u s|)
     (hOpt : IsCardWeightOpt (M.comap Subtype.val) u k I) :
     IsCardWeightOpt M w' k (I.map (Function.Embedding.subtype (· ∈ S))) := by
   classical
@@ -362,9 +231,12 @@ theorem isCardWeightOpt_push_subtype {E : Type u}
   · have habs (T : Finset S) : |∑ s ∈ T, u s| ≤ ∑ s : S, |u s| :=
       (Finset.abs_sum_le_sum_abs _ _).trans
         (Finset.sum_le_univ_sum_of_nonneg fun _ => abs_nonneg _)
-    rw [sum_split_subtype hw_in, Finset.sum_congr rfl fun e he =>
-        hw_out e (hJ.subset_ground (Finset.mem_filter.mp he).1) (Finset.mem_filter.mp he).2,
-      Finset.sum_const, nsmul_eq_mul, hsum_I]
+    have hout_le : ∑ e ∈ J.filter (· ∉ S), w' e ≤
+        ((J.filter (· ∉ S)).card : ℤ) * (-2 * ∑ s : S, |u s|) := by
+      simpa only [Finset.sum_const, nsmul_eq_mul] using
+        Finset.sum_le_sum fun e he =>
+          hw_out e (hJ.subset_ground (Finset.mem_filter.mp he).1) (Finset.mem_filter.mp he).2
+    rw [sum_split_subtype hw_in, hsum_I]
     nlinarith [Finset.sum_nonneg (s := (Finset.univ : Finset S)) fun s _ => abs_nonneg (u s),
       show (1 : ℤ) ≤ (J.filter (· ∉ S)).card from Int.ofNat_le.mpr (Finset.card_pos.mpr hne),
       (abs_le.mp (habs (J.subtype (· ∈ S)))).2, (abs_le.mp (habs I)).1]
@@ -375,31 +247,32 @@ theorem isCardWeightOpt_push_subtype {E : Type u}
     exact hOpt.2.2 (J.subtype (· ∈ S)) ((comap_subtype_indep_iff M _).mpr (hJ_map.symm ▸ hJ))
       (by rw [← Finset.card_map emb, hJ_map, hJc])
 
-/-- Independence in `M.sum (Matroid.freeOn Set.univ)` on `E ⊕ Fin m` depends only on the left
+/-- Independence in `M.sum (Matroid.freeOn Set.univ)` on `E ⊕ α` depends only on the left
 projection `S.toLeft`. -/
-theorem sum_freeOn_indep_iff {E : Type u} (M : Matroid E) (m : ℕ)
-    (S : Finset (E ⊕ Fin m)) :
-    (M.sum (Matroid.freeOn Set.univ)).Indep (S : Set (E ⊕ Fin m)) ↔
+theorem sum_freeOn_indep_iff {E : Type u} {α : Type*} (M : Matroid E)
+    (S : Finset (E ⊕ α)) :
+    (M.sum (Matroid.freeOn Set.univ)).Indep (S : Set (E ⊕ α)) ↔
       M.Indep (S.toLeft : Set E) := by
   rw [Matroid.sum_indep_iff, Matroid.freeOn_indep_iff, and_iff_left (Set.subset_univ _)]
   congr! 1
   ext e
   simp only [Set.mem_preimage, Finset.mem_coe, Finset.mem_toLeft]
 
-/-- Extracts unconstrained `IsWeightOpt M` from `(S.card + 1)`-cardinality optimality on the free
-extension `(M.comap Subtype.val).sum (Matroid.freeOn Set.univ)` when dummy weights are constant. -/
-theorem isWeightOpt_of_sum_freeOn {E : Type u}
-    (M : Matroid E) {S : Finset E} {T : Finset (S ⊕ Fin (S.card + 2))}
-    {u : S ⊕ Fin (S.card + 2) → ℤ} {s : ℤ} {w' : E → ℤ}
+/-- Extracts unconstrained `IsWeightOpt M` from `k`-cardinality optimality (`S.card ≤ k ≤ |α|`) on
+the free extension `(M.comap Subtype.val).sum (Matroid.freeOn Set.univ)` when dummy weights are
+constant and elements outside `S` have nonpositive weight. -/
+theorem isWeightOpt_of_sum_freeOn {E : Type u} {α : Type*} [Fintype α]
+    (M : Matroid E) {S : Finset E} {k : ℕ} (hk_ge : S.card ≤ k) (hk_le : k ≤ Fintype.card α)
+    {T : Finset (S ⊕ α)} {u : S ⊕ α → ℤ} {s : ℤ} {w' : E → ℤ}
     (hw'_in : ∀ x : S, w' x.val = u (.inl x) - s)
-    (hw'_out : ∀ e ∈ M.E, e ∉ S → w' e = 0)
-    (hOpt : IsCardWeightOpt ((M.comap Subtype.val).sum (Matroid.freeOn Set.univ)) u (S.card + 1) T)
-    (hu_const : ∀ d : Fin (S.card + 2), u (.inr d) = s) :
+    (hw'_out : ∀ e ∈ M.E, e ∉ S → w' e ≤ 0)
+    (hOpt : IsCardWeightOpt ((M.comap Subtype.val).sum (Matroid.freeOn Set.univ)) u k T)
+    (hu_const : ∀ d : α, u (.inr d) = s) :
     IsWeightOpt M w' (T.toLeft.map (Function.Embedding.subtype (· ∈ S))) := by
   classical
-  have hT_card : T.toLeft.card + T.toRight.card = S.card + 1 :=
+  have hT_card : T.toLeft.card + T.toRight.card = k :=
     Finset.card_toLeft_add_card_toRight.trans hOpt.2.1
-  refine ⟨(comap_subtype_indep_iff M T.toLeft).mp ((sum_freeOn_indep_iff _ _ T).mp hOpt.1),
+  refine ⟨(comap_subtype_indep_iff M T.toLeft).mp ((sum_freeOn_indep_iff _ T).mp hOpt.1),
     fun J hJ => ?_⟩
   let JS : Finset S := J.subtype (· ∈ S)
   have hJS_ind : (M.comap Subtype.val).Indep (JS : Set S) :=
@@ -407,21 +280,21 @@ theorem isWeightOpt_of_sum_freeOn {E : Type u}
       hJ.subset (Finset.coe_subset.mpr (Finset.filter_subset _ J)))
   have hJS_le : JS.card ≤ S.card := (Finset.card_le_univ JS).trans_eq (Fintype.card_coe S)
   obtain ⟨DJ, _, hDJ_card⟩ := Finset.exists_subset_card_eq
-    (s := (Finset.univ : Finset (Fin (S.card + 2)))) (n := S.card + 1 - JS.card)
+    (s := (Finset.univ : Finset α)) (n := k - JS.card)
     (by
-      rw [Finset.card_univ, Fintype.card_fin]
+      rw [Finset.card_univ]
       omega)
   have hSJ_le := hOpt.2.2 (JS.disjSum DJ)
-    ((sum_freeOn_indep_iff _ _ _).mpr (by rwa [Finset.toLeft_disjSum]))
+    ((sum_freeOn_indep_iff _ _).mpr (by rwa [Finset.toLeft_disjSum]))
     ((Finset.card_disjSum _ _).trans (hDJ_card ▸ by omega))
   rw [Finset.sum_disjSum, Finset.sum_sum_eq_sum_toLeft_add_sum_toRight,
     Finset.sum_congr rfl fun d _ => hu_const d, Finset.sum_congr rfl fun d _ => hu_const d,
     Finset.sum_const, Finset.sum_const, hDJ_card, nsmul_eq_mul, nsmul_eq_mul] at hSJ_le
-  rw [sum_split_subtype hw'_in, Finset.sum_eq_zero fun e he =>
-      hw'_out e (hJ.subset_ground (Finset.mem_filter.mp he).1) (Finset.mem_filter.mp he).2,
-    add_zero, Finset.sum_subtype_map_embedding fun x _ => hw'_in x]
+  have hout_le : ∑ e ∈ J.filter (· ∉ S), w' e ≤ 0 := Finset.sum_nonpos fun e he =>
+    hw'_out e (hJ.subset_ground (Finset.mem_filter.mp he).1) (Finset.mem_filter.mp he).2
+  rw [sum_split_subtype hw'_in, Finset.sum_subtype_map_embedding fun x _ => hw'_in x]
   simp only [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
-  linarith [congrArg (· * s) (show ((S.card + 1 - JS.card : ℕ) : ℤ) + JS.card =
+  linarith [congrArg (· * s) (show ((k - JS.card : ℕ) : ℤ) + JS.card =
     T.toRight.card + T.toLeft.card by omega)]
 
 /-! ### Transversal extraction and weak duality bounds -/

@@ -7,12 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.WeightOpt
-public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.GraphPartitions
+public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.Defs
 
 import CslibFrontier.Algorithms.Lean.Matroid.Intersection
 import CslibFrontier.Algorithms.Lean.Matroid.Union
 import CslibFrontier.Foundations.Combinatorics.Matroid.Graphic
+import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.GraphPartitions
+import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.WeightOpt
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.Matroid.Sum
 import Mathlib.Data.Fin.Tuple.Sort
@@ -28,18 +29,11 @@ Strictly zero-`Real` (`assert_not_exists Real`), zero-LP matroid and finite-grap
 theorems over `ℕ`, `ℕ∞`, and `ℤ`, stated directly on Mathlib's `Matroid` (with arbitrary ground set
 `M.E`; elements outside `M.E` lie in no independent set and behave as loops) and `SimpleGraph`.
 
-Pure-`Foundations` definitions, weight-optimality and lifting lemmas, and finite-graph partition
-and arboricity calculations live in two re-exported submodules:
-
-* `NashWilliamsAndRadoTransversal.WeightOpt`: `IsWeightOpt`, `IsCardWeightOpt`, `maxIndepWeight`,
-  Brualdi swap-optimality and finite-ground-set / free-extension lifting lemmas, and weak duality
-  for Rado partial transversals.
-* `NashWilliamsAndRadoTransversal.GraphPartitions`: `partitionCrossEdges`, `inducedEdgeFinset`,
-  `graphArboricity`, cycle-matroid rank/component bridges, `2k`-edge-cut double counting, and
-  closed-form arboricity evaluations for `K_n`, `K_{m,n}`, and planar-density graphs.
-
-This module combines those foundations with matroid intersection and union to establish the strong
-min–max and weight-splitting theorems.
+Core public definitions (`IsWeightOpt`, `IsCardWeightOpt`, `maxIndepWeight`, `partitionCrossEdges`,
+`inducedEdgeFinset`, `graphArboricity`) are re-exported from
+`NashWilliamsAndRadoTransversal.Defs`; pure-`Foundations` support lemmas live in the privately
+imported submodules `NashWilliamsAndRadoTransversal.WeightOpt` and
+`NashWilliamsAndRadoTransversal.GraphPartitions`.
 
 ## Main results
 
@@ -59,8 +53,12 @@ min–max and weight-splitting theorems.
   Nash-Williams–Tutte tree-packing `iff`, `2k`-edge-connected corollary, and `K_n` threshold
   `k ≤ n / 2` ([NashWilliams1961]; [Tutte1961]; [Edmonds1965Lehman]).
 * `Cslib.Combinatorics.MatroidDuality.nash_williams_arboricity_iff`,
-  `Cslib.Combinatorics.MatroidDuality.graphArboricity_le_iff`: Nash-Williams exact graph
-  arboricity `iff` ([NashWilliams1964]).
+  `Cslib.Combinatorics.MatroidDuality.graphArboricity_le_iff`,
+  `Cslib.Combinatorics.MatroidDuality.graphArboricity_completeGraph`,
+  `Cslib.Combinatorics.MatroidDuality.graphArboricity_completeBipartiteGraph`,
+  `Cslib.Combinatorics.MatroidDuality.graphArboricity_le_three_of_planar_density`: Nash-Williams
+  exact graph arboricity `iff` and closed-form evaluations for complete, complete bipartite, and
+  planar-density graphs ([NashWilliams1964]).
 
 ## References
 
@@ -96,17 +94,27 @@ public section
 namespace Cslib.Combinatorics.MatroidDuality
 
 open scoped BigOperators symmDiff
-open Cslib.Algorithms.Lean.Matroid (IsCommonIndep indep_exchange_chain IsExchSource IsExchSink
-  IsExchArc IsExchWalk IsExchAugWalk exists_separator_of_not_exists_exchAugWalk
-  unitPartitionMatroid unitPartitionMatroid_indep_iff unitPartitionMatroid_eRk
-  exists_commonIndep_card_eq_eRk_add_eRk exists_disjoint_isBase_iff
-  exists_partition_indep_const_iff)
+open Cslib.Algorithms.Lean.Matroid (IsCommonIndep card_exchange indep_exchange_chain IsExchSource
+  IsExchSink IsExchArc IsExchWalk IsExchAugWalk isExchWalk_parity isExchArc_swap
+  symmDiff_of_alt_walk exists_separator_of_not_exists_exchAugWalk unitPartitionMatroid
+  unitPartitionMatroid_indep_iff unitPartitionMatroid_eRk exists_commonIndep_card_eq_eRk_add_eRk
+  exists_disjoint_isBase_iff exists_partition_indep_const_iff)
 
 universe u v
 
 /-! ### Krogdahl sorted exchange and weighted exchange walks -/
 
 section WalkCosts
+
+private theorem exists_min_bdd_pair {α : Type*} (P : α → Prop) (f : α → ℤ) (g : α → ℕ)
+    (lb : ℤ) (hne : ∃ a, P a) (hlb : ∀ a, P a → lb ≤ f a) :
+    ∃ a, P a ∧ (∀ b, P b → f a ≤ f b) ∧ (∀ b, P b → f b = f a → g a ≤ g b) := by
+  let key (x : α) : ℕ ×ₗ ℕ := toLex ((f x - lb).toNat, g x)
+  obtain ⟨a, ha, hmin⟩ := (InvImage.wf key wellFounded_lt).has_min {x | P x} hne
+  refine ⟨a, ha, fun b hb => by_contra fun h => ?_, fun b hb heq => by_contra fun h => ?_⟩
+  · have h1 := hlb b hb
+    exact hmin b hb (Prod.Lex.toLex_lt_toLex.mpr (.inl (by omega)))
+  · exact hmin b hb (Prod.Lex.toLex_lt_toLex.mpr (.inr ⟨by rw [heq], by omega⟩))
 
 private theorem krogdahl_weighted_sorted_exchange {E : Type u} [DecidableEq E]
     (M : Matroid E) (u : E → ℤ) {I : Finset E}
@@ -248,37 +256,7 @@ private structure IsMinAugWalk (M₁ M₂ : Matroid E) (I : Finset E) (w₁ w₂
 
 section WalkProps
 
-variable {M₁ M₂ : Matroid E} {I : Finset E}
-
-private theorem isExchArc_swap {u v : E} :
-    IsExchArc M₂ M₁ Finset.univ I v u ↔ IsExchArc M₁ M₂ Finset.univ I u v := by
-  unfold IsExchArc
-  constructor <;> rintro (⟨h₁, h₂, h₃⟩ | ⟨h₁, h₂, h₃⟩)
-  exacts [.inr ⟨h₂, h₁, h₃⟩, .inl ⟨h₂, h₁, h₃⟩, .inr ⟨h₂, h₁, h₃⟩, .inl ⟨h₂, h₁, h₃⟩]
-
-private theorem isExchAugWalk_reverse {p : List E}
-    (hp : IsExchAugWalk M₁ M₂ Finset.univ I p) :
-    IsExchAugWalk M₂ M₁ Finset.univ I p.reverse := by
-  obtain ⟨hne, hX1, hX2, _, hch⟩ := hp
-  refine ⟨List.reverse_ne_nil_iff.mpr hne, by simpa [IsExchSource, IsExchSink] using hX2,
-    by simpa [IsExchSource, IsExchSink] using hX1, fun _ _ => Finset.mem_univ _,
-    List.isChain_reverse.mpr (hch.imp fun _ _ h => isExchArc_swap.mpr h)⟩
-
-private theorem isExchWalk_parity {p : List E}
-    (hch : List.IsChain (IsExchArc M₁ M₂ Finset.univ I) p) (hne : p ≠ []) (h0 : p.head hne ∉ I) :
-    ∀ r (hr : r < p.length), (p[r]'hr ∈ I ↔ r % 2 = 1)
-  | 0, _ => by simpa [List.head_eq_getElem] using h0
-  | r + 1, hr => by
-    have hprev := isExchWalk_parity hch hne h0 r (by omega)
-    rcases List.IsChain.getElem hch r hr with ⟨h1, h2, _⟩ | ⟨h1, h2, _⟩
-    · simp only [(Finset.mem_sdiff.mp h2).2, false_iff]
-      have := hprev.mp h1
-      omega
-    · simp only [h2, true_iff]
-      have : r % 2 ≠ 1 := fun h => (Finset.mem_sdiff.mp h1).2 (hprev.mpr h)
-      omega
-
-variable {w₁ w₂ : E → ℤ}
+variable {M₁ M₂ : Matroid E} {I : Finset E} {w₁ w₂ : E → ℤ}
 
 private theorem SrcWalk.snoc {u v : E} {q : List E}
     (hq : SrcWalk M₁ M₂ I u q) (harc : IsExchArc M₁ M₂ Finset.univ I u v) :
@@ -377,11 +355,11 @@ private theorem IsMinAugWalk.not_shorter_le {p q : List E}
 
 private theorem IsMinAugWalk.reverse {p : List E} (hMin : IsMinAugWalk M₁ M₂ I w₁ w₂ p) :
     IsMinAugWalk M₂ M₁ I w₂ w₁ p.reverse := by
-  refine ⟨isExchAugWalk_reverse hMin.aug, fun q hq => ?_, fun q hq hceq => ?_⟩
+  refine ⟨hMin.aug.reverse, fun q hq => ?_, fun q hq hceq => ?_⟩
   · rw [augCost_reverse hMin.aug, ← augCost_reverse hq]
-    exact hMin.min_cost q.reverse (isExchAugWalk_reverse hq)
+    exact hMin.min_cost q.reverse hq.reverse
   · rw [augCost_reverse hMin.aug, ← augCost_reverse hq] at hceq
-    simpa only [List.length_reverse] using hMin.min_len q.reverse (isExchAugWalk_reverse hq) hceq
+    simpa only [List.length_reverse] using hMin.min_len q.reverse hq.reverse hceq
 
 private theorem IsMinAugWalk.nodup {k : ℕ} {p : List E}
     (hOpt₁ : IsCardWeightOpt M₁ w₁ k I) (hOpt₂ : IsCardWeightOpt M₂ w₂ k I)
@@ -475,12 +453,13 @@ private theorem frank_augment_half {delta : E → ℤ} {p : List E}
   have hodd : (p.length - 1) % 2 ≠ 1 := fun h =>
     (Finset.mem_sdiff.mp hX2.1).2 (List.getLast_eq_getElem hne ▸ (hpar _ _).mpr h)
   have hlen : p.length = 2 * ((p.length - 1) / 2) + 1 := by omega
-  obtain ⟨hsymm, hy₀_not_J, hy₀_not_x, hxI, hy_notI, hx_inj, hy_inj, hy_not, hJ_card, hJ_sum⟩ :=
+  obtain ⟨hsymm, hy₀_notI, hxI, hx_inj, hy_not, hy_inj⟩ :=
     symmDiff_of_alt_walk hlen (hMin.nodup hOpt₁ hOpt₂) hpar
   let t : ℕ := (p.length - 1) / 2
   let y₀ : E := p[0]'hlen_pos
   let x (i : Fin t) : E := p[2 * i.val + 1]'(by omega)
   let y (i : Fin t) : E := p[2 * i.val + 2]'(by omega)
+  have hy_notI (i : Fin t) : y i ∉ I := fun h => hy_not i (Finset.mem_insert_of_mem h)
   have htight (i : Fin t) : w₁' (x i) = w₁' (y i) := by
     have hstep := srcCost_take_succ I w₁ w₂ (p := p) (r := 2 * i.val + 1) (by omega)
     simp only [exchArcCost, show p[2 * i.val + 1]'(by omega) ∈ I from hxI i, ↓reduceIte] at hstep
@@ -503,19 +482,27 @@ private theorem frank_augment_half {delta : E → ℤ} {p : List E}
     (fun i => (List.IsChain.getElem hch (2 * i.val + 1) (by omega)).elim
       (fun h => h.2.2) (fun h => absurd (hxI i) (Finset.mem_sdiff.mp h.1).2))
     htight hno_chord
-  rw [Finset.insert_sdiff_of_notMem I hy₀_not_x, Finset.insert_union] at hI'_ind
   have hw₁'_y0 : w₁' y₀ = 0 := by
     have hd0 := hpref_delta 0 hlen_pos
-    cases p with
-    | nil => exact absurd rfl hne
-    | cons _ _ =>
-      simp only [List.getElem_cons_zero, List.take_succ_cons, List.take_zero, srcCost,
-        walkArcCost, add_zero] at hd0
-      simp only [w₁', y₀, List.getElem_cons_zero]
-      linarith
-  rw [hsymm, ← hOpt₁.2.1]
+    rw [List.take_one, List.head?_eq_some_head hne, Option.toList_some, srcCost, walkArcCost,
+      add_zero, List.head_eq_getElem hne] at hd0
+    linarith
+  have hsum_I' : ∑ e ∈ I ∆ p.toFinset, w₁' e = ∑ e ∈ I, w₁' e := by
+    have hdisj : Disjoint (insert y₀ I \ Finset.univ.image x) (Finset.univ.image y) :=
+      Finset.disjoint_left.mpr fun _ hz1 hz2 => by
+        obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hz2
+        exact hy_not i (Finset.mem_sdiff.mp hz1).1
+    have hxy : ∑ i : Fin t, w₁' (y i) = ∑ e ∈ Finset.univ.image x, w₁' e := by
+      rw [Finset.sum_image fun _ _ _ _ h => hx_inj h]
+      exact Finset.sum_congr rfl fun i _ => (htight i).symm
+    rw [hsymm, Finset.sum_union hdisj, Finset.sum_image fun _ _ _ _ h => hy_inj h, hxy,
+      Finset.sum_sdiff (Finset.image_subset_iff.mpr fun i _ => Finset.mem_insert_of_mem (hxI i)),
+      Finset.sum_insert hy₀_notI, hw₁'_y0, zero_add]
+  rw [← hOpt₁.2.1]
   exact isCardWeightOpt_succ_of_swap_and_source M₁ w₁' hOpt₁.1 hw₁'_swap hw₁'_X₁
-    hJ_card (hJ_sum w₁' htight) hy₀_not_J hI'_ind hw₁'_y0
+    (hsymm.symm ▸ hI'_ind)
+    (by rw [hsymm, card_exchange hxI hx_inj hy_not hy_inj, Finset.card_insert_of_notMem hy₀_notI])
+    hsum_I'.ge
 
 private theorem exists_minAugWalk (hex : ∃ p : List E, IsExchAugWalk M₁ M₂ Finset.univ I p) :
     ∃ pStar : List E, IsMinAugWalk M₁ M₂ I w₁ w₂ pStar := by
@@ -735,8 +722,8 @@ theorem frank_card_weighted_matroid_intersection {E : Type u}
   obtain ⟨w₁, w₂, hsum, hw₁_in, hw₁_out, hw₂_in, hw₂_out⟩ :=
     exists_ext_split hfin w u₁ u₂ hu_sum (-2 * ∑ s : S, |u₁ s|) (-2 * ∑ s : S, |u₂ s|)
   exact ⟨I.map emb, w₁, w₂, hsum,
-    isCardWeightOpt_push_subtype M₁ hw₁_in hw₁_out hOpt₁,
-    isCardWeightOpt_push_subtype M₂ hw₂_in hw₂_out hOpt₂⟩
+    isCardWeightOpt_push_subtype M₁ hw₁_in (fun e he₁ heS => (hw₁_out e he₁ heS).le) hOpt₁,
+    isCardWeightOpt_push_subtype M₂ hw₂_in (fun e he₂ heS => (hw₂_out e he₂ heS).le) hOpt₂⟩
 
 /-- **Frank's Unconstrained Pure-`ℤ` Weighted Two-Matroid Intersection Weight-Splitting Theorem**
 ([Frank1981]; [Edmonds1970]; [Schrijver2003]): for any two matroids `M₁, M₂ : Matroid E` with
@@ -756,7 +743,7 @@ theorem frank_weighted_matroid_intersection {E : Type u}
   let I₀ : Finset (S ⊕ Fin (S.card + 2)) :=
     (∅ : Finset S).disjSum ((Finset.univ : Finset (Fin (S.card + 2))).erase (Fin.last (S.card + 1)))
   have hI₀_ind (N : Matroid S) : (N.sum free).Indep (I₀ : Set (S ⊕ Fin (S.card + 2))) :=
-    (sum_freeOn_indep_iff N _ I₀).mpr (by
+    (sum_freeOn_indep_iff N I₀).mpr (by
       simpa only [I₀, Finset.toLeft_disjSum, Finset.coe_empty] using N.empty_indep)
   obtain ⟨T, u₁, u₂, hu_sum, hOpt₁, hOpt₂⟩ :=
     frank_card_weighted_matroid_intersection_finite ((M₁.comap Subtype.val).sum free)
@@ -778,7 +765,7 @@ theorem frank_weighted_matroid_intersection {E : Type u}
         v (.inr d') ≤ v (.inr d) :=
       isCardWeightOpt_swap_le hO (Finset.mem_toRight.mp hd)
         (mt Finset.mem_toRight.mpr (Finset.mem_compl.mp hd'))
-        ((sum_freeOn_indep_iff _ _ _).mpr (hT'_left.symm ▸ (sum_freeOn_indep_iff _ _ T).mp hO.1))
+        ((sum_freeOn_indep_iff _ _).mpr (hT'_left.symm ▸ (sum_freeOn_indep_iff _ T).mp hO.1))
     linarith [hsw hOpt₁, hsw hOpt₂, show u₁ (.inr d) + u₂ (.inr d) = 0 from hu_sum (.inr d),
       show u₁ (.inr d') + u₂ (.inr d') = 0 from hu_sum (.inr d')]
   let c : ℤ := u₁ (.inr d₀)
@@ -790,9 +777,14 @@ theorem frank_weighted_matroid_intersection {E : Type u}
   obtain ⟨w₁, w₂, hsum, hw₁_in, hw₁_out, hw₂_in, hw₂_out⟩ :=
     exists_ext_split hfin w (fun x => u₁ (.inl x) - c) (fun x => u₂ (.inl x) - (-c))
       (fun x => by linarith [show u₁ (.inl x) + u₂ (.inl x) = w x.val from hu_sum (.inl x)]) 0 0
+  have hk_le : S.card + 1 ≤ Fintype.card (Fin (S.card + 2)) := by
+    rw [Fintype.card_fin]
+    omega
   exact ⟨T.toLeft.map (Function.Embedding.subtype (· ∈ S)), w₁, w₂, hsum,
-    isWeightOpt_of_sum_freeOn M₁ hw₁_in hw₁_out hOpt₁ hu₁_inr,
-    isWeightOpt_of_sum_freeOn M₂ hw₂_in hw₂_out hOpt₂ hu₂_inr⟩
+    isWeightOpt_of_sum_freeOn M₁ (Nat.le_succ S.card) hk_le hw₁_in
+      (fun e he₁ heS => (hw₁_out e he₁ heS).le) hOpt₁ hu₁_inr,
+    isWeightOpt_of_sum_freeOn M₂ (Nat.le_succ S.card) hk_le hw₂_in
+      (fun e he₂ heS => (hw₂_out e he₂ heS).le) hOpt₂ hu₂_inr⟩
 
 /-- **Strong integer min–max duality for weighted two-matroid intersection** ([Frank1981];
 [Edmonds1970]; [Schrijver2003]):
@@ -997,9 +989,17 @@ theorem rado_weighted_transversal_duality {E : Type u} {ι : Type v} [Fintype ι
 
 /-! ### Nash-Williams spanning-tree packing and exact graph arboricity -/
 
-private instance instDecidableRelReachableSetoid {V : Type u} [Fintype V] [DecidableEq V]
-    (H : SimpleGraph V) [DecidableRel H.Adj] : DecidableRel H.reachableSetoid.r :=
-  inferInstanceAs (DecidableRel H.Reachable)
+private theorem mul_sub_one_split {V : Type u} [Fintype V] [DecidableEq V] [Nonempty V]
+    (H : SimpleGraph V) [DecidableRel H.Adj] (k : ℕ) :
+    k * (Fintype.card V - 1) =
+      k * (Fintype.card V - Fintype.card H.ConnectedComponent) +
+        k * (Fintype.card H.ConnectedComponent - 1) := by
+  have hc_le_V : Fintype.card H.ConnectedComponent ≤ Fintype.card V :=
+    Fintype.card_le_of_surjective H.connectedComponentMk Quot.exists_rep
+  have hc_pos : 1 ≤ Fintype.card H.ConnectedComponent := Fintype.card_pos
+  rw [← Nat.mul_add]
+  congr 1
+  omega
 
 /-- **Simple-graph case of the Nash-Williams–Tutte Edge-Disjoint Spanning-Tree Packing Theorem**
 ([NashWilliams1961]; [Tutte1961]; [Edmonds1965Lehman]); the source theorem allows multigraphs,
@@ -1028,16 +1028,15 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
         exists_disjoint_isBase_iff G.cycleMatroid (Set.toFinite _), G.cycleMatroid_ground, heRank]
       constructor
       · intro hmat P
-        let T := G.edgeFinset.filter fun e => ∃ C ∈ P.parts, ∀ v ∈ e, v ∈ C
+        let T := G.edgeFinset \ partitionCrossEdges G P
         let H := SimpleGraph.fromEdgeSet (T : Set (Sym2 V))
-        have hT_sub : (T : Set (Sym2 V)) ⊆ G.edgeSet := fun _ he =>
-          SimpleGraph.mem_edgeFinset.mp (Finset.mem_filter.mp he).1
+        have hT_sub : (T : Set (Sym2 V)) ⊆ G.edgeSet :=
+          G.coe_edgeFinset ▸ Finset.coe_subset.mpr Finset.sdiff_subset
         have hsdiff_eq : G.edgeSet \ (T : Set (Sym2 V)) =
             (partitionCrossEdges G P : Set (Sym2 V)) := by
-          ext e
-          simp only [Set.mem_sdiff, Finset.mem_coe, T, mem_partitionCrossEdges, Finset.mem_filter,
-            SimpleGraph.mem_edgeFinset]
-          exact ⟨fun ⟨hG, h⟩ => ⟨hG, fun hC => h ⟨hG, hC⟩⟩, fun ⟨hG, hC⟩ => ⟨hG, fun h => hC h.2⟩⟩
+          rw [← G.coe_edgeFinset, ← Finset.coe_sdiff]
+          exact Finset.coe_inj.mpr
+            (Finset.sdiff_sdiff_eq_self (Finset.filter_subset _ G.edgeFinset))
         have hm := hmat (T : Set (Sym2 V)) hT_sub
         rw [hsdiff_eq, Set.encard_coe_eq_coe_finsetCard, cycleMatroid_eRk_finset G hT_sub] at hm
         have hm_nat : (k' + 1) * (Fintype.card V - 1) ≤ (partitionCrossEdges G P).card +
@@ -1053,22 +1052,24 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
         let Tf : Finset (Sym2 V) := (Set.toFinite T).toFinset
         have hTf : (Tf : Set (Sym2 V)) = T := (Set.toFinite T).coe_toFinset
         let H := SimpleGraph.fromEdgeSet (Tf : Set (Sym2 V))
-        have hcross_le : (partitionCrossEdges G (Finpartition.ofSetoid H.reachableSetoid)).card ≤
+        have hcross_le : (partitionCrossEdges G (componentFinpartition H)).card ≤
             (G.edgeFinset \ Tf).card :=
           Finset.card_le_card fun _ he => Finset.mem_sdiff.mpr
             ⟨(mem_partitionCrossEdges.mp he).1, fun heT =>
-              notMem_edgeSet_of_mem_partitionCrossEdges_ofSetoid G H he
+              notMem_edgeSet_of_mem_partitionCrossEdges_componentFinpartition G H he
                 (by rwa [Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset
                   (hTf.symm ▸ hTG)])⟩
-        have hp_le := hpart (Finpartition.ofSetoid H.reachableSetoid)
-        rw [card_parts_ofSetoid_reachable H] at hp_le
+        have hp_le := hpart (componentFinpartition H)
+        rw [card_parts_componentFinpartition H] at hp_le
         have hlin := mul_sub_one_split H (k' + 1)
         rw [← hTf, ← G.coe_edgeFinset, ← Finset.coe_sdiff, Set.encard_coe_eq_coe_finsetCard,
           cycleMatroid_eRk_finset G (hTf.symm ▸ hTG)]
         exact_mod_cast (show (k' + 1) * (Fintype.card V - 1) ≤ (G.edgeFinset \ Tf).card +
             (k' + 1) * (Fintype.card V - Fintype.card H.ConnectedComponent) by omega)
     · exact ⟨fun ⟨T, hT, _⟩ => absurd ((hT 0).2.connected.mono (hT 0).1) hGconn,
-        fun hpart => absurd (connected_of_partitionCrossEdges_ge hpart) hGconn⟩
+        fun hpart => absurd (connected_of_nonempty_partitionCrossEdges fun P hP2 =>
+          Finset.card_pos.mp
+            (lt_of_lt_of_le (Nat.mul_pos (Nat.succ_pos k') (by omega)) (hpart P))) hGconn⟩
 
 /-- **Simple-graph case of the Tutte–Nash-Williams `2k`-Edge-Connected Theorem**
 ([NashWilliams1961]; [Tutte1961]; the multigraph statement is open in #12271): if every proper
@@ -1125,7 +1126,7 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
     exact hm_nat.trans (Nat.mul_le_mul_left k (by omega))
   · intro hall T hTG
     let H := SimpleGraph.fromEdgeSet (T : Set (Sym2 V))
-    let P := Finpartition.ofSetoid H.reachableSetoid
+    let P := componentFinpartition H
     let P₂ := P.parts.filter fun C => 2 ≤ C.card
     have hT_sub : T ⊆ P₂.biUnion (inducedEdgeFinset G) := by
       intro e
@@ -1134,13 +1135,14 @@ theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
         intro heT
         have heG : s(u, w) ∈ G.edgeFinset := hTG heT
         have hne : u ≠ w := (SimpleGraph.mem_edgeFinset.mp heG).ne
-        obtain ⟨C, hCP, huC, hwC, hallC⟩ := exists_part_ofSetoid_of_adj H
+        obtain ⟨C, hCP, hallC⟩ := exists_part_componentFinpartition_of_adj H
           ((SimpleGraph.fromEdgeSet_adj _).mpr ⟨heT, hne⟩)
         exact Finset.mem_biUnion.mpr
-          ⟨C, Finset.mem_filter.mpr ⟨hCP, Finset.one_lt_card.mpr ⟨u, huC, w, hwC, hne⟩⟩,
+          ⟨C, Finset.mem_filter.mpr ⟨hCP, Finset.one_lt_card.mpr
+            ⟨u, hallC u (Sym2.mem_mk_left u w), w, hallC w (Sym2.mem_mk_right u w), hne⟩⟩,
             mem_inducedEdgeFinset.mpr ⟨heG, hallC⟩⟩
     have hrk_sum : Fintype.card V - Fintype.card H.ConnectedComponent = ∑ C ∈ P₂, (C.card - 1) := by
-      rw [← card_parts_ofSetoid_reachable H, ← sum_card_parts_sub_one P]
+      rw [← card_parts_componentFinpartition H, ← Finset.card_univ, ← sum_card_parts_sub_one P]
       exact (Finset.sum_subset (Finset.filter_subset _ P.parts) fun C hCP hnot => by
         have : ¬ 2 ≤ C.card := fun h2 => hnot (Finset.mem_filter.mpr ⟨hCP, h2⟩)
         omega).symm
@@ -1162,5 +1164,112 @@ theorem graphArboricity_le_iff {V : Type u} [Fintype V] [DecidableEq V]
         (Pairwise fun i j => Disjoint (F i).edgeSet (F j).edgeSet) ∧
         (⋃ i : Fin k, (F i).edgeSet) = G.edgeSet :=
   (graphArboricity_le_iff_inducedEdgeFinset G k).trans (nash_williams_arboricity_iff G k).symm
+
+/-- Exact arboricity of complete graphs: `K_n` has arboricity `⌈n / 2⌉ = (n + 1) / 2` for
+`2 ≤ n`. -/
+theorem graphArboricity_completeGraph (n : ℕ) (hn : 2 ≤ n) :
+    graphArboricity (⊤ : SimpleGraph (Fin n)) = (n + 1) / 2 := by
+  refine le_antisymm ?_ ?_
+  · rw [graphArboricity_le_iff_inducedEdgeFinset]
+    intro S hS2
+    have hS_le : S.card ≤ n := by simpa only [Fintype.card_fin] using Finset.card_le_univ S
+    have hmul : 2 * (inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) S).card ≤
+        2 * (((n + 1) / 2) * (S.card - 1)) :=
+      (two_mul_card_inducedEdgeFinset_top S).trans_le
+        ((Nat.mul_le_mul_right _ (by omega : S.card ≤ 2 * ((n + 1) / 2))).trans_eq (by ring))
+    omega
+  · have hle := (graphArboricity_le_iff_inducedEdgeFinset (⊤ : SimpleGraph (Fin n)) _).mp le_rfl
+      Finset.univ ((Finset.card_univ.trans (Fintype.card_fin n)).symm ▸ hn)
+    have h2e := two_mul_card_inducedEdgeFinset_top (Finset.univ : Finset (Fin n))
+    rw [Finset.card_univ, Fintype.card_fin] at hle h2e
+    have h2k : n ≤ 2 * graphArboricity (⊤ : SimpleGraph (Fin n)) :=
+      Nat.le_of_mul_le_mul_right
+        (h2e.symm.trans_le ((Nat.mul_le_mul_left 2 hle).trans_eq (by ring))) (by omega)
+    omega
+
+private theorem card_inducedEdgeFinset_completeBipartiteGraph {m n : ℕ}
+    [DecidableRel (completeBipartiteGraph (Fin m) (Fin n)).Adj] (S : Finset (Fin m ⊕ Fin n)) :
+    (inducedEdgeFinset (completeBipartiteGraph (Fin m) (Fin n)) S).card =
+      S.toLeft.card * S.toRight.card := by
+  let f : Fin m × Fin n → Sym2 (Fin m ⊕ Fin n) := fun p => s(Sum.inl p.1, Sum.inr p.2)
+  have hf_inj : Function.Injective f := fun _ _ h => by
+    rcases Sym2.eq_iff.mp h with ⟨h1, h2⟩ | ⟨h1, _⟩
+    · exact Prod.ext (Sum.inl.inj h1) (Sum.inr.inj h2)
+    · cases h1
+  have himg : (S.toLeft ×ˢ S.toRight).image f =
+      inducedEdgeFinset (completeBipartiteGraph (Fin m) (Fin n)) S := by
+    ext e
+    induction e using Sym2.ind with
+    | _ u w =>
+      simp only [f, Finset.mem_image, Finset.mem_product, Finset.mem_toLeft, Finset.mem_toRight,
+        mem_inducedEdgeFinset, SimpleGraph.mem_edgeFinset, Sym2.mem_iff, forall_eq_or_imp,
+        forall_eq, Prod.exists, Sym2.eq_iff]
+      rcases u with i | j <;> rcases w with i' | j' <;> simp [and_comm]
+  rw [← himg, Finset.card_image_of_injective _ hf_inj, Finset.card_product]
+
+/-- Exact arboricity of complete bipartite graphs: `completeBipartiteGraph (Fin m) (Fin n)` has
+arboricity `⌈m n / (m + n - 1)⌉ = (m * n + m + n - 2) / (m + n - 1)` for `1 ≤ m, 1 ≤ n`. -/
+theorem graphArboricity_completeBipartiteGraph (m n : ℕ)
+    [DecidableRel (completeBipartiteGraph (Fin m) (Fin n)).Adj]
+    (hm : 1 ≤ m) (hn : 1 ≤ n) :
+    graphArboricity (completeBipartiteGraph (Fin m) (Fin n)) =
+      (m * n + m + n - 2) / (m + n - 1) := by
+  let kOpt := (m * n + m + n - 2) / (m + n - 1)
+  refine le_antisymm ?_ ?_
+  · rw [graphArboricity_le_iff_inducedEdgeFinset]
+    intro S hS2
+    rw [card_inducedEdgeFinset_completeBipartiteGraph S, ← Finset.card_toLeft_add_card_toRight]
+    set a := S.toLeft.card
+    set b := S.toRight.card
+    have ha_le : a ≤ m := by simpa only [Fintype.card_fin] using Finset.card_le_univ S.toLeft
+    have hb_le : b ≤ n := by simpa only [Fintype.card_fin] using Finset.card_le_univ S.toRight
+    by_cases hab0 : a = 0 ∨ b = 0
+    · rcases hab0 with h | h <;> simp [h]
+    · have hdom : a * b * (m + n - 1) ≤ m * n * (a + b - 1) := by
+        zify [show 1 ≤ m + n by omega, show 1 ≤ a + b by omega]
+        nlinarith [mul_nonneg (show (0 : ℤ) ≤ a by omega)
+            (mul_nonneg (show (0 : ℤ) ≤ n - b by omega) (show (0 : ℤ) ≤ a - 1 by omega)),
+          mul_nonneg (show (0 : ℤ) ≤ b by omega)
+            (mul_nonneg (show (0 : ℤ) ≤ m - a by omega) (show (0 : ℤ) ≤ b - 1 by omega)),
+          mul_nonneg (mul_nonneg (show (0 : ℤ) ≤ m - a by omega) (show (0 : ℤ) ≤ n - b by omega))
+            (show (0 : ℤ) ≤ a + b - 1 by omega)]
+      have hmn_le : m * n ≤ kOpt * (m + n - 1) :=
+        (ceilDiv_le_iff (by omega)).mp
+          (by simpa only [show m * n + (m + n - 1) - 1 = m * n + m + n - 2 by omega] using le_rfl)
+      exact Nat.le_of_mul_le_mul_right
+        (hdom.trans ((Nat.mul_le_mul_right _ hmn_le).trans_eq (by ring))) (by omega)
+  · have hle := (graphArboricity_le_iff_inducedEdgeFinset
+        (completeBipartiteGraph (Fin m) (Fin n)) _).mp le_rfl Finset.univ (by
+      rw [Finset.card_univ, Fintype.card_sum, Fintype.card_fin, Fintype.card_fin]
+      omega)
+    rw [card_inducedEdgeFinset_completeBipartiteGraph,
+      show (Finset.univ : Finset (Fin m ⊕ Fin n)).toLeft = Finset.univ from
+        Finset.ext fun _ => by simp,
+      show (Finset.univ : Finset (Fin m ⊕ Fin n)).toRight = Finset.univ from
+        Finset.ext fun _ => by simp,
+      Finset.card_univ, Finset.card_univ, Finset.card_univ, Fintype.card_sum,
+      Fintype.card_fin, Fintype.card_fin] at hle
+    rw [show m * n + m + n - 2 = m * n + (m + n - 1) - 1 by omega]
+    exact (ceilDiv_le_iff (by omega)).mpr hle
+
+/-- Planar-density arboricity bound: any finite simple graph `G` satisfying
+`(inducedEdgeFinset G S).card ≤ 3 * S.card - 6` for every `S : Finset V` with `3 ≤ S.card` has
+`graphArboricity G ≤ 3`. -/
+theorem graphArboricity_le_three_of_planar_density {V : Type u} [Fintype V] [DecidableEq V]
+    (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hplanar : ∀ S : Finset V, 3 ≤ S.card → (inducedEdgeFinset G S).card ≤ 3 * S.card - 6) :
+    graphArboricity G ≤ 3 := by
+  rw [graphArboricity_le_iff_inducedEdgeFinset]
+  intro S hS2
+  by_cases hS3 : 3 ≤ S.card
+  · have := hplanar S hS3
+    omega
+  · have hle : (inducedEdgeFinset G S).card ≤ (inducedEdgeFinset (⊤ : SimpleGraph V) S).card :=
+      Finset.card_le_card
+        (Finset.inter_subset_inter_right (SimpleGraph.edgeFinset_mono (le_top : G ≤ ⊤)))
+    have h2e := two_mul_card_inducedEdgeFinset_top S
+    have hS2' : S.card = 2 := by omega
+    rw [hS2'] at h2e
+    omega
 
 end Cslib.Combinatorics.MatroidDuality

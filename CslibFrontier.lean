@@ -3519,6 +3519,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ParityP.Lowness
 public import CslibFrontier.Foundations.Data.BitString.Neg
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
 public import CslibFrontier.Logics.FirstOrder.Reduction.Nontrivial
+public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.Defs
 public import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
 public import CslibFrontier.Computability.Interactive.GKR.Boolean
 public import CslibFrontier.Crypto.Computational.TreeSignature.ForgerEfficiency
