@@ -209,8 +209,7 @@ end CooleyTukey
 
 section PrimeFactorLifting
 
-/-- Product-group Fourier complexity bound via Kronecker factorization. -/
-theorem linearComplexity_fourierMatrix_prod_le {G H K : Type*}
+private theorem linearComplexity_fourierMatrix_prod_le {G H K : Type*}
     [AddCommGroup G] [Fintype G] [AddCommGroup H] [Fintype H] [Field K]
     (hH : Admissible H K) :
     linearComplexity (fourierMatrix (G × H) K) ≤
