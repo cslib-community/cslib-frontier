@@ -10,15 +10,17 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Extremal.Turan
 
+import Mathlib.Data.Finset.Fin
 import Mathlib.Tactic.Ring
 
 /-!
 # Moon–Moser Maximal Clique and Independent Set Bounds
 
 Strictly zero-`Real`, zero-`Complex` formalization of J. W. Moon and L. Moser's (1965) sharp
-`3^(n/3)` upper bound on the number of inclusion-maximal cliques (and maximal independent sets) in
-an `n`-vertex simple graph, all-`n` attainment via canonical complete multipartite graphs, exact
-uniqueness `iff` for `n = 3 * k`, and non-uniqueness at `n = 4`.
+all-`n` `moonMoserBound n` upper bound on the number of inclusion-maximal cliques (and maximal
+independent sets) in an `n`-vertex simple graph (equal to `3 ^ (n / 3)` when `3 ∣ n`, attaining
+`4` at `n = 4`), all-`n` attainment via canonical complete multipartite graphs, exact uniqueness
+`iff` for `n = 3 * k`, and non-uniqueness at `n = 4`.
 
 ## Main definitions
 
@@ -526,20 +528,11 @@ private theorem card_maximalCliquesFinset_of_part {n : ℕ} (p : Fin n → ℕ)
 
 private theorem card_fin_filter_Ico {n : ℕ} (a d : ℕ) (h : a + d ≤ n) :
     (Finset.univ.filter fun u : Fin n => a ≤ u.val ∧ u.val < a + d).card = d := by
-  have hbij : (Finset.univ.filter fun u : Fin n => a ≤ u.val ∧ u.val < a + d).card =
-      (Finset.univ : Finset (Fin d)).card :=
-    Finset.card_bij
-      (fun u hu => ⟨u.val - a, by have := (Finset.mem_filter.mp hu).2; omega⟩)
-      (fun _ _ => Finset.mem_univ _)
-      (fun u₁ hu₁ u₂ hu₂ heq => by
-        have h1 := (Finset.mem_filter.mp hu₁).2
-        have h2 := (Finset.mem_filter.mp hu₂).2
-        have hval : u₁.val - a = u₂.val - a := congrArg (Fin.val (n := d)) heq
-        exact Fin.ext (by omega))
-      (fun j _ => ⟨⟨a + j.val, by omega⟩,
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, by dsimp only; omega⟩,
-        Fin.ext (by dsimp only; omega)⟩)
-  rw [hbij, Finset.card_univ, Fintype.card_fin]
+  have hfilt : (Finset.univ.filter fun u : Fin n => a ≤ u.val ∧ u.val < a + d) =
+      (Finset.Ico a (a + d)).attachFin fun m hm => lt_of_lt_of_le (Finset.mem_Ico.mp hm).2 h := by
+    ext u
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_attachFin, Finset.mem_Ico]
+  rw [hfilt, Finset.card_attachFin, Nat.card_Ico, Nat.add_sub_cancel_left]
 
 private theorem card_moonMoserPart_fiber_div3 (n c : ℕ) (hnot : ¬ (n % 3 = 1 ∧ 4 ≤ n))
     (hc : c < n / 3) :

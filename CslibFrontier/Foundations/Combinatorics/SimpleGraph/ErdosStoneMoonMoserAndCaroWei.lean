@@ -25,9 +25,9 @@ formalizations of five cornerstone results of extremal graph theory:
   exact equality `iff` characterizations.
 * `DegreeMajorization`: P. Erdős's (1970) vertexwise degree-majorization lemma with degree-equality
   rigidity against complete `r`-partite graphs.
-* `MoonMoser`: J. W. Moon and L. Moser's (1965) sharp `3^(n/3)` maximal-clique and
-  maximal-independent-set bounds, all-`n` attainment, `n = 3 * k` uniqueness `iff`, and `n = 4`
-  non-uniqueness.
+* `MoonMoser`: J. W. Moon and L. Moser's (1965) sharp all-`n` `moonMoserBound n` maximal-clique and
+  maximal-independent-set bounds (equal to `3 ^ (n / 3)` when `3 ∣ n`, attaining `4` at `n = 4`),
+  all-`n` attainment, `n = 3 * k` uniqueness `iff`, and `n = 4` non-uniqueness.
 * `ErdosStoneSimonovits`: P. Erdős and A. H. Stone's (1946) quantitative pure-`ℚ` blowup theorem
   with explicit computable threshold `erdosStoneThreshold r t ε` and P. Erdős and M. Simonovits's
   (1966) chromatic Turán density pincer.

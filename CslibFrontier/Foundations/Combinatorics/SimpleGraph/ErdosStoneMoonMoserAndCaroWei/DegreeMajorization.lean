@@ -53,15 +53,12 @@ private theorem degree_split_induce {V : Type u} [Fintype V] [DecidableEq V]
     simp only [Finset.mem_union, Finset.mem_inter, Finset.mem_sdiff, Finset.mem_univ, true_and]
     tauto
   have hcard : (H.neighborFinset a.val ∩ A).card = (H.induce (A : Set V)).degree a := by
-    rw [SimpleGraph.degree]
-    refine Finset.card_bij (fun w hw => ⟨w, (Finset.mem_inter.mp hw).2⟩)
-      (fun w hw => ((H.induce (A : Set V)).mem_neighborFinset a ⟨w, (Finset.mem_inter.mp hw).2⟩).mpr
-        ((H.mem_neighborFinset a.val w).mp (Finset.mem_inter.mp hw).1))
-      (fun _ _ _ _ h => congrArg Subtype.val h)
-      (fun b hb => ⟨b.val, Finset.mem_inter.mpr
-        ⟨(H.mem_neighborFinset a.val b.val).mpr
-          (((H.induce (A : Set V)).mem_neighborFinset a b).mp hb),
-          b.property⟩, rfl⟩)
+    have hmap := congrArg Finset.card (H.map_neighborFinset_induce (s := (A : Set V)) a)
+    have hto : ∀ {_ : Fintype ↑(A : Set V)}, (A : Set V).toFinset = A :=
+      Finset.ext fun _ => Set.mem_toFinset
+    rw [Finset.card_map, hto, SimpleGraph.card_neighborFinset_eq_degree] at hmap
+    exact hmap.symm.trans (congrArg (@SimpleGraph.degree _ (H.induce (A : Set V)) a)
+      (Subsingleton.elim _ _))
   conv_lhs => rw [SimpleGraph.degree, hunion, Finset.card_union_of_disjoint hdisj, hcard]
 
 private theorem cliqueFree_induce_neighborFinset {V : Type u} [Fintype V]

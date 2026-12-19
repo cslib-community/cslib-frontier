@@ -317,12 +317,16 @@ theorem wengerC6Graph_bipartite_and_exact_girth_eight (F : Type u) [Field F] :
   have hC8 : SimpleGraph.cycleGraph 8 ⊑ wengerC6Graph F := by
     refine ⟨⟨⟨wengerC8Verts F, ?_⟩, ?_⟩⟩
     · intro i j hadj
-      fin_cases i <;> fin_cases j <;> simp only [SimpleGraph.cycleGraph_adj] at hadj <;>
-        first
-        | (exfalso; revert hadj; decide)
-        | (dsimp only [wengerC6Graph, wengerC8Verts]; constructor <;> ring)
+      have hstep : i = j + 1 ∨ j = i + 1 := by
+        simpa only [SimpleGraph.cycleGraph_adj, sub_eq_iff_eq_add, add_comm] using hadj
+      rcases hstep with rfl | rfl
+      · fin_cases j <;> (dsimp only [wengerC6Graph, wengerC8Verts]; constructor <;> ring)
+      · fin_cases i <;> (dsimp only [wengerC6Graph, wengerC8Verts]; constructor <;> ring)
     · intro i j hij
-      fin_cases i <;> fin_cases j <;> simp [wengerC8Verts] at hij ⊢
+      change wengerC8Verts F i = wengerC8Verts F j at hij
+      fin_cases i <;> fin_cases j <;>
+        simp only [wengerC8Verts, Prod.mk.injEq, reduceCtorEq, false_and, true_and, and_true,
+          and_false, one_ne_zero, zero_ne_one, neg_eq_zero, zero_eq_neg] at hij ⊢
   have hegirth : (wengerC6Graph F).egirth = 8 := by
     apply le_antisymm
     · obtain ⟨_, _, hp, hlen⟩ :=
