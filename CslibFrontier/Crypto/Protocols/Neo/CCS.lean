@@ -1302,4 +1302,82 @@ theorem ceRel_linearCombo {q s nR_in nR_wit d t ℓ : ℕ} {C K : Type*} [AddCom
 
 end NormBoundedRelations
 
+/-! ### Section 5: Concrete Small-Field Non-Vacuity Witnesses -/
+
+section ConcreteWitnesses
+
+/-- `CCSStructure.ofR1CS` preserves satisfiability on a concrete `ZMod 7` R1CS witness. -/
+private example :
+    let toyR1CS : Spartan.SpartanR1CS (ZMod 7) 1 :=
+      { A := fun x y =>
+          if x 0 = false ∧ y 0 = false then 1 else if x 0 = true ∧ y 0 = true then 1 else 0
+        B := fun x y =>
+          if x 0 = false ∧ y 0 = true then 1 else if x 0 = true ∧ y 0 = false then 1 else 0
+        C := fun _ y => if y 0 = true then 1 else 0 }
+    let toyZ : (Fin 1 → Bool) → ZMod 7 := fun b => if b 0 then 2 else 1
+    (CCSStructure.ofR1CS toyR1CS).Sat (toyZ ∘ (cubeEquivFin 1).symm) := by
+  intro toyR1CS toyZ
+  refine (CCSStructure.sat_ofR1CS_iff toyR1CS toyZ).mpr fun x => ?_
+  have hx : x = (fun _ => x 0) := funext fun i => by fin_cases i; rfl
+  rw [hx]
+  cases x 0 <;> decide
+
+/-- Concrete Plonkish CCS over `ZMod 7` (`z₀² = z₁`) separates satisfying and unsatisfying
+witnesses. -/
+private example :
+    let toyCCS : CCSStructure (ZMod 7) 1 2 2 :=
+      { M := fun j _ i =>
+          match j with
+          | ⟨0, _⟩ => if i.val = 0 then 1 else 0
+          | ⟨1, _⟩ => if i.val = 1 then 1 else 0
+        f := MvPolynomial.X 0 * MvPolynomial.X 0 - MvPolynomial.X 1 }
+    toyCCS.Sat ![2, 4] ∧ ¬ toyCCS.Sat ![2, 3] := by
+  intro toyCCS
+  refine ⟨fun x => ?_, fun h => ?_⟩
+  · simp only [toyCCS, ccsMatVec, map_sub, map_mul, MvPolynomial.eval_X]
+    decide
+  · have h1 := h (fun _ => true)
+    simp only [toyCCS, ccsMatVec, map_sub, map_mul, MvPolynomial.eval_X] at h1
+    revert h1; decide
+
+/-- Lemma 5 on the trinomial cyclotomic `Φ₃(X) = X^2 + X + 1` over `ZMod 7`. -/
+private example :
+    ∃ (hΦ : (Polynomial.X ^ 2 + Polynomial.X + 1 : (ZMod 7)[X]).Monic)
+      (hd : 0 < (Polynomial.X ^ 2 + Polynomial.X + 1 : (ZMod 7)[X]).natDegree),
+      IsUnit (constTermMatrix hΦ hd).det := by
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  let Φ : (ZMod 7)[X] := Polynomial.X ^ 2 + Polynomial.X + 1
+  have hsplit : Φ = Polynomial.X ^ 2 + (Polynomial.X + 1) := by ring
+  have hdeg1 : (Polynomial.X + (1 : (ZMod 7)[X])).degree < 2 :=
+    (Polynomial.degree_add_le _ _).trans_lt (max_lt
+      (by rw [Polynomial.degree_X]; decide) (by rw [Polynomial.degree_one]; decide))
+  have hΦ : Φ.Monic := by
+    rw [hsplit]
+    exact Polynomial.monic_X_pow_add hdeg1
+  have hd : 0 < Φ.natDegree := by
+    have hlt : (Polynomial.X + (1 : (ZMod 7)[X])).natDegree <
+        ((Polynomial.X : (ZMod 7)[X]) ^ 2).natDegree := by
+      have h1 : (Polynomial.X + (1 : (ZMod 7)[X])).natDegree ≤ 1 := by
+        simp
+      rw [Polynomial.natDegree_X_pow]
+      omega
+    rw [hsplit, Polynomial.natDegree_add_eq_left_of_natDegree_lt hlt, Polynomial.natDegree_X_pow]
+    omega
+  refine ⟨hΦ, hd, isUnit_det_constTermMatrix hΦ hd ?_⟩
+  have h0 : Φ.coeff 0 = 1 := by simp [Φ]
+  rw [h0]
+  exact isUnit_one
+
+/-- Computable `negacyclicTrans` and `packNegacyclic` inner-product identities over `ZMod 23`. -/
+private example :
+    let v₁ : Fin (2 * 2) → ZMod 23 := ![1, 2, 3, 4]
+    let v₂ : Fin (2 * 2) → ZMod 23 := ![5, 6, 7, 8]
+    negacyclicMul (negacyclicTrans (![3, 5] : Fin 2 → ZMod 23)) ![4, 7] ⟨0, by omega⟩ =
+      (![3, 5] : Fin 2 → ZMod 23) ⬝ᵥ ![4, 7] ∧
+    negacyclicCt (by omega : 0 < 2) (transNegacyclic v₁ ⬝ᵥ packNegacyclic v₂) = v₁ ⬝ᵥ v₂ :=
+  ⟨negacyclicMul_trans_zero (by omega) ![3, 5] ![4, 7],
+   negacyclicCt_trans_dot_pack (by omega) _ _⟩
+
+end ConcreteWitnesses
+
 end Cslib.Crypto.Protocols.Neo
