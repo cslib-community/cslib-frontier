@@ -234,9 +234,6 @@ private abbrev encDPFTailState :
     ((List Bool × Bool) × (List Bool × Bool) × List Bool) ↪ List Bool :=
   encProd (encProd encBits encBool) (encProd (encProd encBits encBool) encBits)
 
-private theorem length_encBool (u : Bool) : (encBool u).length = 1 := by
-  cases u <;> rfl
-
 private theorem dpfGenTailWord_polyTime {generator : List Bool → List Bool}
     (hgen : ComputableInPolyTime generator encBits encBits) :
     ComputableInPolyTime
@@ -261,7 +258,7 @@ private theorem dpfGenTailWord_polyTime {generator : List Bool → List Bool}
         |>.polyBounded_length)
     (fun x st i _ => by
       simp only [encDPFTailState, dpfGenTailStep, length_encProd, encBits_apply,
-        List.length_append, length_encBool]
+        List.length_append, encBool_apply, List.length_singleton]
       grind [length_dpfStepWordOut_le, length_dpfCWWordFromOut_le])
   realize_ppt [dpfGenTailWord]
 
@@ -287,7 +284,8 @@ private theorem dpfAdvancePrefixWord_polyTime {generator : List Bool → List Bo
       (by realize_ppt : ComputableInPolyTime (fun x => 2 * x.1.1 + 2) encIn encUnary)
         |>.polyBounded_length)
     (fun x st i _ => by
-      simp only [dpfPrefixStep, length_encProd, encBits_apply, length_encBool]
+      simp only [dpfPrefixStep, length_encProd, encBits_apply, encBool_apply,
+        List.length_singleton]
       grind [length_dpfStepWordOut_le])
 
 /-- Uniform strict-PPT certificate for `treeDPFSampledWordChallenge`. -/
