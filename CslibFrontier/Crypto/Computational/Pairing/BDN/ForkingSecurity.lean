@@ -208,7 +208,7 @@ private def bdnPassGateCond (P : PairingGroupFamily) (d : P.G₀.Desc)
     (signed : List (List Bool)) (aborted : Bool) (msg : List Bool) (msgEntry : BDNTab₀Entry) :
     Bool :=
   decide (j < nqFinal) && decide (j < budget + 1) && decide (pksCanon.length ≤ budget) &&
-    hasNoDupBits pksCanon && pksCanon.contains u₁Word &&
+    decide pksCanon.Nodup && pksCanon.contains u₁Word &&
     !signed.contains msg && !aborted &&
     (msgEntry.hashWord == P.G₀.smul (d, msgEntry.exp, v₀Word)) &&
     decide (msgEntry.exp % P.G₀.order d ≠ 0)
@@ -1133,8 +1133,8 @@ private theorem interpret_pure_bdnPass_post_eq (P : BiDecodablePairingGroupFamil
           (j < qs.length ∧ j < Q ∧ typedPks.Nodup ∧ u₁ ∈ typedPks ∧
             forged.msg ∉ stT.signed ∧ stT.aborted = false ∧ eT.hash = eT.exp • v₀ ∧
             eT.exp ≠ 0) := by
-        have hnd : hasNoDupBits pksCanon = true ↔ typedPks.Nodup := by
-          rw [hasNoDupBits_eq_true_iff, List.nodup_map_iff (P.G₁.encode_injective d)]
+        have hnd : decide pksCanon.Nodup = true ↔ typedPks.Nodup := by
+          rw [decide_eq_true_eq, List.nodup_map_iff (P.G₁.encode_injective d)]
         have hmem : pksCanon.contains (P.G₁.encode d u₁) = true ↔ u₁ ∈ typedPks := by
           rw [List.contains_iff_mem, List.mem_map]
           exact ⟨fun ⟨u, hu, heq⟩ => P.G₁.encode_injective d heq ▸ hu, fun h => ⟨u₁, h, rfl⟩⟩

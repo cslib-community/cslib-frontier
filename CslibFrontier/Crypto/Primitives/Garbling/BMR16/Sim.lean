@@ -117,45 +117,13 @@ noncomputable def simWord (ms ks : ℕ → List ℕ)
   let out := evalShapeState hash k (ms k) (ks k) inp.shape tables A
   return ⟨tables, A, decodeWord (ms k) (ks k) out.1 out.2 inp.output⟩
 
-private theorem mem_support_replicate_spec {α : Type} {p : ProbComp α} :
-    ∀ {n : ℕ} {xs : List α},
-      xs ∈ (ProbComp.eval (OracleComp.replicate n p)).support →
-        xs.length = n ∧ ∀ x ∈ xs, x ∈ (ProbComp.eval p).support
-  | 0, xs, h => by
-      simp only [OracleComp.replicate, List.replicate_zero, List.mapM_nil, ProbComp.eval_pure,
-        PMF.mem_support_pure_iff] at h
-      subst h
-      simp
-  | n + 1, xs, h => by
-      simp only [OracleComp.replicate, List.replicate_succ, List.mapM_cons] at h
-      supp_cases h
-      rename_i y hy ys hys
-      obtain ⟨hlen, hmem⟩ := mem_support_replicate_spec hys
-      refine ⟨by simp [hlen], fun x hx => ?_⟩
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact hy
-      · exact hmem x hx
-
-private theorem mem_support_mapM_length {α β : Type} {f : α → ProbComp β} :
-    ∀ {l : List α} {xs : List β},
-      xs ∈ (ProbComp.eval (l.mapM f)).support → xs.length = l.length
-  | [], xs, h => by
-      simp only [List.mapM_nil, ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
-      subst h
-      rfl
-  | _ :: _, xs, h => by
-      simp only [List.mapM_cons] at h
-      supp_cases h
-      rename_i _ _ ys hys
-      simp [mem_support_mapM_length hys]
-
 private theorem mem_support_sampleLabelWord {k m len : ℕ} (hm : 0 < m) {w : List ℕ}
     (hw : w ∈ (ProbComp.eval (sampleLabelWord k m len)).support) :
     w.length = len + 1 ∧ ∀ x ∈ w, x < m := by
   dsimp only [sampleLabelWord] at hw
   supp_cases hw
   rename_i key hkey col hcol
-  obtain ⟨hkeyLen, hkeySupp⟩ := mem_support_replicate_spec hkey
+  obtain ⟨hkeyLen, hkeySupp⟩ := (ProbComp.mem_support_replicate_iff ..).mp hkey
   refine ⟨by simp [hkeyLen], fun x hx => ?_⟩
   simp only [List.mem_append, List.mem_singleton] at hx
   rcases hx with hx | rfl
@@ -293,7 +261,7 @@ private theorem isPPTOn_sampleSimTables {α : Type} {input : α ↪ List Bool}
         split_ifs at hnext with hk2
         · supp_cases hnext
           rename_i tbl htbl
-          obtain ⟨htblLenEq, htblSupp⟩ := mem_support_replicate_spec htbl
+          obtain ⟨htblLenEq, htblSupp⟩ := (ProbComp.mem_support_replicate_iff ..).mp htbl
           have htblEnc : (encList (encList encUnary) tbl).length ≤ tblMax a :=
             length_encList_le_mul (encList encUnary)
               (htblLenEq ▸ (Nat.sub_le _ _).trans (sortModAt_le_length_encList (ms a) _))
@@ -406,7 +374,8 @@ private theorem closeTo_sampleTypedLabel (k : ℕ) (ms ks : List ℕ) (i : Fin m
       ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
     refine PMF.bind_congr_on_support _ _ _ fun key hkey =>
       PMF.bind_congr_on_support _ _ _ fun col _ => congrArg PMF.pure ?_
-    have hlen : key.length = sortKeyLenAt ks i.val := (mem_support_replicate_spec hkey).1
+    have hlen : key.length = sortKeyLenAt ks i.val :=
+      ((ProbComp.mem_support_replicate_iff ..).mp hkey).1
     ext r
     · simp only [wordToLabel, List.getD_eq_getElem?_getD,
         List.getElem?_append_left (by rw [hlen]; exact r.isLt)]
@@ -583,7 +552,8 @@ private theorem closeTo_sampleOffsets_prefix (k : ℕ) (ms ks : List ℕ) :
           Function.comp_def]
         refine PMF.bind_congr_on_support _ _ _ fun pref hpref =>
           PMF.bind_congr_on_support _ _ _ fun last _ => congrArg PMF.pure ?_
-        have hlen : pref.length = n := by simpa using mem_support_mapM_length hpref
+        have hlen : pref.length = n := by
+          simpa using ((ProbComp.mem_support_mapM_iff ..).mp hpref).length_eq.symm
         funext i
         refine Fin.lastCases ?_ (fun j => ?_) i
         · funext r
@@ -646,7 +616,8 @@ theorem closeTo_garbleWord_garble (hash : List Bool → List Bool → List Bool)
     rw [← eval_map_envLabelsToWord_sampleTypedInputLabels k ms ks T.inSorts]
     simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
     refine PMF.bind_congr_on_support _ _ _ fun E _ => congrArg PMF.pure ?_
-    have hlen : δs.length = ms.length := by simpa using mem_support_mapM_length hδs
+    have hlen : δs.length = ms.length := by
+      simpa using ((ProbComp.mem_support_mapM_iff ..).mp hδs).length_eq.symm
     have hrow : ∀ i (hi : i < ms.length),
         (δs.getD i []).length = sortKeyLenAt ks i ∧ ∀ x ∈ δs.getD i [], x < sortModAt ms i := by
       have aux : ∀ (l : List ℕ) (xs : List (List ℕ)),
@@ -664,7 +635,7 @@ theorem closeTo_garbleWord_garble (hash : List Bool → List Bool → List Bool)
             rename_i y hy ys hys
             cases r with
             | zero =>
-                obtain ⟨hyLen, hySupp⟩ := mem_support_replicate_spec hy
+                obtain ⟨hyLen, hySupp⟩ := (ProbComp.mem_support_replicate_iff ..).mp hy
                 refine ⟨hyLen, fun x hxy => ?_⟩
                 have hx' := hySupp x hxy
                 rw [ProbComp.eval_sampleModNat, PMF.mem_support_map_iff] at hx'

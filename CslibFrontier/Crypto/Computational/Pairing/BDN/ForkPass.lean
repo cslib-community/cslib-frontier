@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
@@ -753,19 +754,6 @@ theorem cleanG₁_eq_encode (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc
   OracleComp.iterate inp.pksCanon.length (bdnAggStep P inp)
     ⟨inp.pksCanon, P.G₁.encode inp.groupParameters 0, inp.initWtCache⟩
 
-/-- Decidable duplicate-free check on lists of bit-strings. -/
-@[expose] def hasNoDupBits : List (List Bool) → Bool
-  | [] => true
-  | x :: xs => !xs.contains x && hasNoDupBits xs
-
-/-- `hasNoDupBits l = true` iff `l.Nodup`. -/
-theorem hasNoDupBits_eq_true_iff : ∀ l : List (List Bool), hasNoDupBits l = true ↔ l.Nodup
-  | [] => by simp [hasNoDupBits]
-  | x :: xs => by
-      simp only [hasNoDupBits, Bool.and_eq_true, Bool.not_eq_true',
-        Bool.eq_false_iff, ne_eq, List.contains_iff_mem, hasNoDupBits_eq_true_iff xs,
-        List.nodup_cons]
-
 /-- Validate the replay output, execute the verifier's final `H₀`/`H₁` lookups, and package the
 aggregate-key loop plan when all Coron and forking preconditions hold. -/
 @[expose] def bdnForkPrepareAgg (P : BiDecodablePairingGroupFamily) (c e keyC keyD : ℕ)
@@ -790,7 +778,7 @@ aggregate-key loop plan when all Coron and forking preconditions hold. -/
   | none => none
   | some j =>
       if decide (j < nqFinal) && decide (j < Q) && decide (pksCanon.length ≤ budget) &&
-          hasNoDupBits pksCanon && pksCanon.contains caller.leftOneWord &&
+          decide pksCanon.Nodup && pksCanon.contains caller.leftOneWord &&
           !st₂.signed.contains forged.msg && !st₂.aborted &&
           (msgEntry.hashWord == P.G₀.smul (d, msgEntry.exp, caller.rightZeroWord)) &&
           decide (msgEntry.exp % q ≠ 0) then
@@ -927,72 +915,7 @@ theorem decWordPlainForgery_pks_length_le (w : List Bool) :
     (decWordPlainForgery.decode w).pks.length ≤ w.length :=
   (length_decode_list_le (undelimit w)).trans (length_undelimit_le w)
 
-private theorem computableInPolyTime_hasNoDupBits :
-    ComputableInPolyTime hasNoDupBits (encList encBits) encBool := by
-  have hfn : hasNoDupBits = fun l : List (List Bool) =>
-      (l.foldl (fun (acc : Bool × List (List Bool)) x =>
-        (acc.1 && !acc.2.contains x, x :: acc.2)) (true, [])).1 := by
-    funext l
-    suffices ∀ (b : Bool) (seen : List (List Bool)),
-        (l.foldl (fun (acc : Bool × List (List Bool)) x =>
-          (acc.1 && !acc.2.contains x, x :: acc.2)) (b, seen)).1 =
-        (b && l.all (fun x => !seen.contains x) && hasNoDupBits l) by
-      have h := this true []
-      have hall : (l.all fun _ => true) = true := by induction l <;> simp [*]
-      simp only [List.contains_nil, Bool.not_false, Bool.true_and, hall] at h
-      exact h.symm
-    induction l with
-    | nil => intro b seen; simp [hasNoDupBits]
-    | cons x xs ih =>
-        intro b seen
-        simp only [List.foldl_cons, ih, List.all_cons, hasNoDupBits]
-        have hcons : xs.all (fun y => !(x :: seen).contains y) =
-            (!xs.contains x && xs.all (fun y => !seen.contains y)) := by
-          apply Bool.eq_iff_iff.mpr
-          simp only [List.all_eq_true, Bool.and_eq_true, Bool.not_eq_true',
-            Bool.eq_false_iff, ne_eq, List.contains_iff_mem, List.mem_cons, not_or]
-          constructor
-          · intro h
-            exact ⟨fun hx => (h x hx).1 rfl, fun y hy => (h y hy).2⟩
-          · rintro ⟨hx, hs⟩ y hy
-            exact ⟨fun h => hx (h ▸ hy), hs y hy⟩
-        rw [hcons]
-        cases b <;> cases seen.contains x <;> cases xs.contains x <;>
-          cases xs.all (fun y => !seen.contains y) <;> cases hasNoDupBits xs <;> rfl
-  rw [hfn]
-  have hfold : ComputableInPolyTime
-      (fun l : List (List Bool) =>
-        l.foldl (fun (acc : Bool × List (List Bool)) x =>
-          (acc.1 && !acc.2.contains x, x :: acc.2)) (true, []))
-      (encList encBits) (encProd encBool (encList encBits)) := by
-    refine (ComputableInPolyTime.foldlWith_spec
-      (encA := encBits)
-      (encP := encUnit)
-      (par := fun _ : List (List Bool) => ())
-      (list := id)
-      (init := fun _ => (true, []))
-      (step := fun (_ : Unit) (acc : Bool × List (List Bool)) x =>
-        (acc.1 && !acc.2.contains x, x :: acc.2))
-      (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt)
-      (fun _ pre acc => (encList encBits acc.2).length ≤ (encList encBits pre).length)
-      (fun _ => le_rfl)
-      (fun _ pre acc x _ hinv => by
-        simp only [encList_append, List.length_append, encList_cons, encList_nil] at hinv ⊢
-        omega)
-      (size := fun inp => 2 * (encList encBits inp).length + 16)
-      (by simpa only [encUnary_apply, List.length_replicate] using
-        (show ComputableInPolyTime
-          (fun inp : List (List Bool) => 2 * (encList encBits inp).length + 16)
-          (encList encBits) encUnary by realize_ppt).polyBounded_length)
-      (fun inp pre acc hpre hinv => by
-        have hpreLen : (encList encBits pre).length ≤ (encList encBits inp).length :=
-          length_encList_sublist encBits hpre.sublist
-        have hbool : (encBool acc.1).length = 1 := by cases acc.1 <;> rfl
-        enc_len)).1
-  exact (ComputableInPolyTime.fst encBool (encList encBits)).comp hfold
-
-attribute [local fun_prop] computableInPolyTime_hasNoDupBits computableInPolyTime_powMod
+attribute [local fun_prop] computableInPolyTime_powMod
 
 private structure WtLookupInput (P : PairingGroupFamily) where
   secParam : ℕ
@@ -1550,15 +1473,7 @@ private theorem drop_encNat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   list_op_min_polyTime (fun xs n => xs.drop n) hl hj (fun _ _ => by realize_ppt) fun xs n h => by
     rw [List.drop_of_length_le h, List.drop_length]
 
-@[local fun_prop]
-private theorem getD_encNat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {l : γ → List ℕ} {j : γ → ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encNat))
-    (hj : ComputableInPolyTime j encIn encNat) :
-    ComputableInPolyTime (fun x => (l x).getD (j x) 0) encIn encNat :=
-  list_op_min_polyTime (fun xs n => xs.getD n 0) hl hj (fun _ _ => by realize_ppt) fun xs n h => by
-    rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_none le_rfl, List.getElem?_eq_none h]
+attribute [local fun_prop] ComputableInPolyTime.listGetD_binary
 
 private theorem isPPTOn_bdnForkTwoPassesWord (P : BiDecodablePairingGroupFamily)
     {k : ℕ} {Control : Type} [Finite Control]
