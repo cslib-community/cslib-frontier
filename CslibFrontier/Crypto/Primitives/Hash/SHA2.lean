@@ -153,7 +153,9 @@ def sha512InitNat : List ℕ :=
     0x510e527fade682d1, 0x9b05688c2b3e6c1f,
     0x1f83d9abfb41bd6b, 0x5be0cd19137e2179]
 
-/-- Expand a reversed 16-word SHA-256 block into the 64-word message schedule. -/
+/-- Expand a reversed 16-word SHA-256 block into the 64-word message schedule.
+Precondition: every word in `rev` is a 32-bit natural (`< 2 ^ 32`), so the unmasked logical right
+shifts `w15 >>> 3` and `w2 >>> 10` match 32-bit `BitVec` right shifts. -/
 def sha256ScheduleRev : ℕ → List ℕ → List ℕ
   | 0, rev => rev.reverse
   | n + 1, rev =>
@@ -170,7 +172,9 @@ def sha256ScheduleRev : ℕ → List ℕ → List ℕ
           w9 :: w10 :: w11 :: w12 :: w13 :: w14 :: w15 :: w16 :: rest)
     | _ => rev.reverse
 
-/-- Expand a reversed 16-word SHA-512 block into the 80-word message schedule. -/
+/-- Expand a reversed 16-word SHA-512 block into the 80-word message schedule.
+Precondition: every word in `rev` is a 64-bit natural (`< 2 ^ 64`), so the unmasked logical right
+shifts `w15 >>> 7` and `w2 >>> 6` match 64-bit `BitVec` right shifts. -/
 def sha512ScheduleRev : ℕ → List ℕ → List ℕ
   | 0, rev => rev.reverse
   | n + 1, rev =>
@@ -187,7 +191,8 @@ def sha512ScheduleRev : ℕ → List ℕ → List ℕ
           w9 :: w10 :: w11 :: w12 :: w13 :: w14 :: w15 :: w16 :: rest)
     | _ => rev.reverse
 
-/-- Run the SHA-256 compression rounds on eight 32-bit working variables. -/
+/-- Run the SHA-256 compression rounds on eight 32-bit working variables.
+Precondition: all working variables, constants, and schedule words are `< 2 ^ 32`. -/
 def sha256Rounds : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ → List ℕ → List ℕ
   | a, b, c, d, e, f, g, h, k :: ks, w :: ws =>
     let s1 := (((e >>> 6) ||| (e <<< 26)) &&& 0xffffffff) ^^^
@@ -203,7 +208,8 @@ def sha256Rounds : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ �
     sha256Rounds ((t1 + t2) &&& 0xffffffff) a b c ((d + t1) &&& 0xffffffff) e f g ks ws
   | a, b, c, d, e, f, g, h, _, _ => [a, b, c, d, e, f, g, h]
 
-/-- Run the SHA-512 compression rounds on eight 64-bit working variables. -/
+/-- Run the SHA-512 compression rounds on eight 64-bit working variables.
+Precondition: all working variables, constants, and schedule words are `< 2 ^ 64`. -/
 def sha512Rounds : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ → List ℕ → List ℕ
   | a, b, c, d, e, f, g, h, k :: ks, w :: ws =>
     let s1 := (((e >>> 14) ||| (e <<< 50)) &&& 0xffffffffffffffff) ^^^

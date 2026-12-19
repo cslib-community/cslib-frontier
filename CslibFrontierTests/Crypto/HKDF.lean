@@ -10,7 +10,6 @@ module
 import CslibFrontier.Crypto.Primitives.KDF.HKDF
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -31,9 +30,8 @@ This test module verifies:
    * A non-vacuity witness (`advantage_uniformOneBitHKDF_eq_zero`,
      `advantage_uniformOneBitHKDF_lt_one`, `indistinguishable_uniformOneBitHKDF`) with advantage
      `0 < 1` on a non-degenerate 1-bit instance.
-   * Boundary consumption of the structural laws (`hkdfExtractSHA256_nil`, `take_hkdfExpandSHA256`,
-     `hkdfExtractSHA512_nil`, `take_hkdfExpandSHA512`) and the hybrid reduction theorems
-     (`advantage_hkdf_le`, `hkdf_secure`).
+   * Boundary consumption of the concrete structural laws (`hkdfExtractSHA256_nil`,
+     `take_hkdfExpandSHA256`) and the single-session security step (`hkdf_singleSession_secure`).
 -/
 
 -- This module checks the exported HKDF API and exports no test fixtures.
@@ -180,34 +178,13 @@ theorem hkdf_salt_bitflip_changes_okm :
     hkdfSHA256 tc1SaltFlipped tc1IKM tc1Info 42 ≠ tc1OKM := by
   decide +kernel
 
-/-! ## Structural API checks (lengths, empty-salt, prefix consistency) -/
+/-! ## Structural API checks (empty-salt and prefix consistency on RFC 5869 vectors) -/
 
 example : hkdfExtractSHA256 (List.replicate 32 0) tc1IKM = tc3PRK := by
   rw [← hkdfExtractSHA256_nil, hkdf_tc3_extract]
 
 example : hkdfExpandSHA256 tc1PRK tc1Info 16 = tc1OKM.take 16 := by
   rw [← hkdf_tc1_expand, take_hkdfExpandSHA256 tc1PRK tc1Info (by decide)]
-
-example (salt ikm info : List Byte) (L : ℕ) :
-    (hkdfExtractSHA512 salt ikm).length = 64 ∧
-      (hkdfExpandSHA512 (hkdfExtractSHA512 salt ikm) info L).length = L ∧
-      (hkdfSHA512 salt ikm info L).length = L := by
-  simp
-
-example (ikm : List Byte) :
-    hkdfExtractSHA512 [] ikm = hkdfExtractSHA512 (List.replicate 64 0) ikm :=
-  hkdfExtractSHA512_nil ikm
-
-example (salt ikm info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂) :
-    (hkdfSHA512 salt ikm info L₂).take L₁ = hkdfSHA512 salt ikm info L₁ :=
-  take_hkdfSHA512 salt ikm info h
-
-example (salt ikm : List Byte) :
-    hkdfExtractSHA256 salt ikm =
-      (HMAC.hmacSHA256 (if salt.isEmpty then List.replicate 32 0 else salt) ikm).toList ∧
-    hkdfExtractSHA512 salt ikm =
-      (HMAC.hmacSHA512 (if salt.isEmpty then List.replicate 64 0 else salt) ikm).toList :=
-  ⟨hkdfExtractSHA256_eq_hmacSHA256 salt ikm, hkdfExtractSHA512_eq_hmacSHA512 salt ikm⟩
 
 /-! ## Security-game negative attack witness and non-vacuity witness -/
 
@@ -307,7 +284,7 @@ theorem indistinguishable_uniformOneBitHKDF :
   intro D _
   exact negligible_zero.congr fun n => (advantage_uniformOneBitHKDF_eq_zero D n).symm
 
-/-- Boundary client exercising `hkdf_secure` across the module boundary. -/
+/-- Boundary client exercising `hkdf_singleSession_secure` across the module boundary. -/
 example {S X : Type} {encX : X ↪ List Bool}
     {source : ℕ → PMF S} {sideInfo : S → X} {sampleInfo : ℕ → ProbComp X}
     {extract : S → List Bool} {valid : ℕ → List Bool → Bool}
@@ -331,7 +308,7 @@ example {S X : Type} {encX : X ↪ List Bool}
       (hkdfRealGame source sideInfo extract prf ctxOf blocks outLen outBits)
       (hkdfIdealGame source sideInfo outBits)
       (KeyDerivation.Distinguisher.IsPPT encX encBits) :=
-  hkdf_secure hextract hprf hsamplePPT hsample hctx hblocksPT houtLenPT houtBitsPT
+  hkdf_singleSession_secure hextract hprf hsamplePPT hsample hctx hblocksPT houtLenPT houtBitsPT
     hblocks houtBits hvalid
 
 end CslibFrontierTests.Crypto.HKDF

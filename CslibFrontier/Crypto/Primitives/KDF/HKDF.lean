@@ -10,18 +10,18 @@ module
 public import CslibFrontier.Crypto.Computational.KeyDerivation
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Crypto.Primitives.Hash.HMAC
+public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# HKDF (RFC 5869) and Extract-then-Expand KDF security
+# HKDF (RFC 5869) byte specification and single-session Extract-then-Expand security step
 
 This module has two clearly separated parts:
 
@@ -32,31 +32,31 @@ This module has two clearly separated parts:
    `(HMAC.hmacSHA256 _ _).toList` and `(HMAC.hmacSHA512 _ _).toList`).
    * `HKDF-Extract(salt, IKM) = HMAC(effectiveSalt, IKM)`, where an empty salt defaults to
      `HashLen` zero bytes.
-   * `HKDF-Expand(PRK, info, L)` computes `N = ⌈L / HashLen⌉`, iterates
+   * `HKDF-Expand(PRK, info, L)` computes `N = L ⌈/⌉ HashLen`, iterates
      `T(0) = []`, `T(i) = HMAC(PRK, T(i - 1) || info || [i])` for `i = 1, ..., N`, and returns
      the first `L` bytes of `T(1) || ... || T(N)`. The standard domain predicate
      `ValidHKDFExpandLen hashLen L` records `L ≤ 255 * hashLen` (so `N ≤ 255` and each counter
      byte `1, ..., N` is distinct).
    All byte-level definitions are `@[expose]` so official RFC 5869 Appendix A test vectors reduce
-   directly in the Lean kernel (`decide +kernel`) on the single canonical definition.
+   directly in the Lean kernel (`decide +kernel`) on the single canonical definition. As a
+   deliberate model boundary, Part A is an executable transcription: it does not prove agreement
+   with an independent model of RFC 5869, is not formally bridged to Part B's bitstring model, and
+   does not claim that SHA-256 or SHA-512 is a cryptographic extractor or PRF.
 
-2. **Part B — Abstract word-level Extract-then-Expand KDF security reduction:**
-   Formalizes the two-step hybrid security reduction of [Krawczyk2010], Section 5 (Theorem 2), and
-   [RFC5869], Section 1 / Section 3, over bitstrings (`List Bool`) using the shared
-   `Cslib.Crypto.KeyDerivation` and `Cslib.Crypto.PseudorandomFunctionOn` game frameworks:
-   * **Model boundary:** Part A is an executable specification over concrete HMAC-SHA-256 /
-     HMAC-SHA-512; it does not claim that SHA-256 or SHA-512 is a cryptographic extractor or PRF.
-     Part B proves security of the abstract Extract-then-Expand counter-feedback construction
-     (`hkdfExpandBits`) conditionally from two registered standard assumptions:
-     1. `KeyDerivation.Secure` for the extraction step (`extract` outputting an `n`-bit key
-        indistinguishable from `BitString.uniformList n` given public side information `sideInfo`),
-        and
-     2. `PseudorandomFunctionOn valid outLen prf` for the variable-length counter-feedback PRF
-        used in `Expand`.
-   * **Hybrid proof:** Step 1 replaces `extract s` with a uniform `n`-bit `PRK`, reducing to
-     `KeyDerivation.Secure` via an explicit uniform strict-PPT distinguisher
-     `extractorReduction` (`isPPT_extractorReduction`). Step 2 replaces `prf prk` by the lazy
-     random function of `prfIdealGameOn` via an explicit uniform strict oracle-PPT distinguisher
+2. **Part B — Single-session, fixed-length Extract-then-Expand security step (intermediate step):**
+   Provides an intermediate single-session, fixed-length, non-adaptive hybrid reduction step toward
+   [Krawczyk2010], Section 5 (Theorem 2), and [RFC5869], Section 1, over abstract bitstrings
+   (`List Bool`) using `Cslib.Crypto.KeyDerivation` and `Cslib.Crypto.PseudorandomFunctionOn`.
+   This is an intermediate step, not the full multi-session adaptive cited theorem (which remains
+   open and unregistered; see `#5293`):
+   * `ctxOf (sideInfo s)` and `outBits n` are fixed functions of `sideInfo s` and `n` rather than
+     adversary-chosen `info`/`L` or multi-key queries under a single `PRK`.
+   * The reduction operates over the abstract bitstring construction `hkdfExpandBits`, not bridged
+     to Part A's byte-level HMAC-SHA-2 specification.
+   * Conditionally from two registered standard assumptions—`KeyDerivation.Secure` for extraction
+     and `PseudorandomFunctionOn valid outLen prf` for counter-feedback expansion—Step 1 replaces
+     `extract s` with a uniform `n`-bit `PRK` via `extractorReduction` (`isPPT_extractorReduction`),
+     and Step 2 replaces `prf prk` with the lazy random function of `prfIdealGameOn` via
      `expandPRFReduction` (`isOraclePPT_expandPRFReduction`). Because each feedback query
      `T(i - 1) || info || counterByteBits i` ends with a distinct 8-bit counter byte
      `i ∈ {1, ..., N}` (`N ≤ 255`), every query is a guaranteed cache miss in the ideal PRF game,
@@ -65,8 +65,7 @@ This module has two clearly separated parts:
 
 ## Main definitions
 
-* `Cslib.Crypto.HKDF.ValidHKDFExpandLen`, `hkdfBlockCount`: RFC 5869 §2.3 output-length domain
-  and block count `N = ⌈L / HashLen⌉`.
+* `Cslib.Crypto.HKDF.ValidHKDFExpandLen`: RFC 5869 §2.3 output-length domain `L ≤ 255 * HashLen`.
 * `Cslib.Crypto.HKDF.hkdfExtractWith`, `hkdfExpandWith`, `hkdfWith`: generic byte-level RFC 5869
   Extract, Expand, and combined HKDF.
 * `Cslib.Crypto.HKDF.hkdfExtractSHA256`, `hkdfExpandSHA256`, `hkdfSHA256`,
@@ -74,8 +73,8 @@ This module has two clearly separated parts:
   instantiations built directly on `Cslib.Crypto.HMAC`.
 * `Cslib.Crypto.HKDF.counterByteBits`, `ExpandLoopState`, `expandBitsStep`, `hkdfExpandBits`,
   `hkdfDerive`: word-level RFC 5869 counter-feedback Expand and Extract-then-Expand derivation.
-* `Cslib.Crypto.HKDF.hkdfRealGame`, `hkdfHybridGame`, `hkdfIdealGame`: real, hybrid, and ideal
-  key-derivation experiments for Extract-then-Expand.
+* `Cslib.Crypto.HKDF.hkdfRealGame`, `hkdfHybridGame`, `hkdfIdealGame`: single-session real,
+  hybrid, and ideal key-derivation experiments for Extract-then-Expand.
 * `Cslib.Crypto.HKDF.extractorReduction`, `expandPRFReduction`: explicit PPT and oracle-PPT
   reductions for the Extract and Expand game hops.
 
@@ -88,9 +87,11 @@ This module has two clearly separated parts:
   prefix consistency of HKDF-Expand.
 * `Cslib.Crypto.HKDF.isPPT_extractorReduction`, `isOraclePPT_expandPRFReduction`: uniform strict
   PPT and oracle-PPT efficiency certificates for both reductions.
-* `Cslib.Crypto.HKDF.advantage_hkdf_le`: concrete `ℝ≥0` hybrid `Game.advantage` bound.
-* `Cslib.Crypto.HKDF.hkdf_secure`: asymptotic Extract-then-Expand `KeyDerivation.Secure`
-  (`Game.Indistinguishable`) security theorem.
+* `Cslib.Crypto.HKDF.advantage_hkdf_singleSession_le`: single-session, fixed-length concrete `ℝ≥0`
+  hybrid `Game.advantage` step toward [Krawczyk2010], Section 5, Theorem 2.
+* `Cslib.Crypto.HKDF.hkdf_singleSession_secure`: single-session, fixed-length asymptotic
+  Extract-then-Expand `Game.Indistinguishable` security step toward [Krawczyk2010], Section 5,
+  Theorem 2.
 
 ## References
 
@@ -100,8 +101,6 @@ This module has two clearly separated parts:
   LNCS 6223, pp. 631--648][Krawczyk2010], Section 5.
 -/
 
-@[expose] public section
-
 namespace Cslib.Crypto.HKDF
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
@@ -109,7 +108,7 @@ open scoped NNReal
 
 /-! ## Part A: Canonical byte-level RFC 5869 specification -/
 
-section ByteLevel
+@[expose] public section ByteLevel
 
 /-- The RFC 5869 Section 2.3 output-length domain for `HKDF-Expand`: `L ≤ 255 * HashLen`, so the
 block count `N = ⌈L / HashLen⌉` fits in one unsigned nonzero counter byte `1..255`. -/
@@ -119,59 +118,6 @@ def ValidHKDFExpandLen (hashLen L : ℕ) : Prop :=
 instance (hashLen L : ℕ) : Decidable (ValidHKDFExpandLen hashLen L) := by
   unfold ValidHKDFExpandLen
   infer_instance
-
-/-- The RFC 5869 Section 2.3 block count `N = ⌈L / HashLen⌉`, returning `0` when `L = 0` or
-`hashLen = 0`. -/
-def hkdfBlockCount (hashLen L : ℕ) : ℕ :=
-  if hashLen = 0 then 0 else (L + hashLen - 1) / hashLen
-
-/-- Zero requested output bytes require zero Expand blocks. -/
-@[simp, scoped grind =] theorem hkdfBlockCount_zero (hashLen : ℕ) :
-    hkdfBlockCount hashLen 0 = 0 := by
-  unfold hkdfBlockCount
-  split_ifs with h
-  · rfl
-  · exact Nat.div_eq_of_lt (by omega)
-
-/-- For a positive hash length, `hkdfBlockCount hashLen L = (L + hashLen - 1) / hashLen`. -/
-@[scoped grind =] theorem hkdfBlockCount_eq {hashLen : ℕ} (hpos : 0 < hashLen) (L : ℕ) :
-    hkdfBlockCount hashLen L = (L + hashLen - 1) / hashLen :=
-  ite_eq_right (Nat.ne_of_gt hpos)
-
-/-- The `hkdfBlockCount hashLen L` blocks cover at least `L` bytes whenever `0 < hashLen`. -/
-theorem le_hkdfBlockCount_mul {hashLen : ℕ} (hpos : 0 < hashLen) (L : ℕ) :
-    L ≤ hkdfBlockCount hashLen L * hashLen := by
-  rw [hkdfBlockCount_eq hpos]
-  by_cases hL : L = 0
-  · simp [hL]
-  · have hmod := Nat.div_add_mod (L + hashLen - 1) hashLen
-    have hlt := Nat.mod_lt (L + hashLen - 1) hpos
-    rw [Nat.mul_comm] at hmod
-    omega
-
-scoped grind_pattern le_hkdfBlockCount_mul => hkdfBlockCount hashLen L
-
-/-- `hkdfBlockCount` is monotone in the requested output length `L`. -/
-theorem hkdfBlockCount_mono {hashLen L₁ L₂ : ℕ} (h : L₁ ≤ L₂) :
-    hkdfBlockCount hashLen L₁ ≤ hkdfBlockCount hashLen L₂ := by
-  unfold hkdfBlockCount
-  split_ifs with h0
-  · exact le_rfl
-  · exact Nat.div_le_div_right (by omega)
-
-/-- Within the RFC 5869 output-length domain `L ≤ 255 * hashLen`, at most `255` blocks are
-generated. -/
-theorem hkdfBlockCount_le_255 {hashLen L : ℕ} (hpos : 0 < hashLen)
-    (hvalid : ValidHKDFExpandLen hashLen L) :
-    hkdfBlockCount hashLen L ≤ 255 := by
-  rw [hkdfBlockCount_eq hpos]
-  have hle : L + hashLen - 1 < 256 * hashLen := by
-    unfold ValidHKDFExpandLen at hvalid
-    omega
-  have hlt : (L + hashLen - 1) / hashLen < 256 := (Nat.div_lt_iff_lt_mul hpos).2 hle
-  omega
-
-scoped grind_pattern hkdfBlockCount_le_255 => hkdfBlockCount hashLen L
 
 /-- RFC 5869 Section 2.2 `HKDF-Extract(salt, IKM)` parameterized by a byte-list MAC and its
 digest length `hashLen`. When `salt` is empty, it defaults to `hashLen` zero bytes. -/
@@ -185,16 +131,14 @@ def hkdfExtractWith (mac : List Byte → List Byte → List Byte) (hashLen : ℕ
     (mac : List Byte → List Byte → List Byte) (hashLen : ℕ) (ikm : List Byte) :
     hkdfExtractWith mac hashLen [] ikm = mac (List.replicate hashLen 0) ikm := rfl
 
-/-- Empty salt agrees with an explicit `hashLen`-byte all-zero salt (when `0 < hashLen`). -/
+/-- Empty salt agrees with an explicit `hashLen`-byte all-zero salt. -/
 theorem hkdfExtractWith_nil_eq_zeros (mac : List Byte → List Byte → List Byte)
-    {hashLen : ℕ} (hpos : 0 < hashLen) (ikm : List Byte) :
+    (hashLen : ℕ) (ikm : List Byte) :
     hkdfExtractWith mac hashLen [] ikm =
       hkdfExtractWith mac hashLen (List.replicate hashLen 0) ikm := by
-  have hne : (List.replicate hashLen (0 : Byte)).isEmpty = false := by
-    cases hashLen with
-    | zero => omega
-    | succ k => rfl
-  simp [hkdfExtractWith, hne]
+  cases hashLen with
+  | zero => rfl
+  | succ _ => rfl
 
 /-- `hkdfExtractWith` returns `hashLen` bytes whenever the underlying MAC does. -/
 @[scoped grind =] theorem length_hkdfExtractWith {mac : List Byte → List Byte → List Byte}
@@ -247,7 +191,7 @@ digest length `hashLen`. Within `ValidHKDFExpandLen hashLen L`, every counter `1
 nonzero byte without wrap-around. -/
 def hkdfExpandWith (mac : List Byte → List Byte → List Byte) (hashLen : ℕ)
     (prk info : List Byte) (L : ℕ) : List Byte :=
-  ((hkdfExpandStep mac prk info (hkdfBlockCount hashLen L)).2).take L
+  ((hkdfExpandStep mac prk info (L ⌈/⌉ hashLen)).2).take L
 
 /-- Requesting zero bytes from `hkdfExpandWith` produces the empty list. -/
 @[simp, scoped grind =] theorem hkdfExpandWith_zero
@@ -262,20 +206,22 @@ def hkdfExpandWith (mac : List Byte → List Byte → List Byte) (hashLen : ℕ)
     (prk info : List Byte) (L : ℕ) :
     (hkdfExpandWith mac hashLen prk info L).length = L := by
   simp only [hkdfExpandWith, List.length_take, length_hkdfExpandStep_snd hmac]
-  exact Nat.min_eq_left (le_hkdfBlockCount_mul hpos L)
+  exact Nat.min_eq_left (Nat.le_ceilDiv_mul hpos)
 
 /-- Prefix consistency of `hkdfExpandWith`: requesting `L₂` bytes and taking the first `L₁ ≤ L₂`
-bytes yields the exact same output as requesting `L₁` bytes directly. -/
+bytes yields the exact same output as requesting `L₁` bytes directly. The explicit `0 < hashLen`
+hypothesis guards against Lean's totalized `L ⌈/⌉ 0 = 0` convention. -/
 theorem take_hkdfExpandWith {mac : List Byte → List Byte → List Byte} {hashLen : ℕ}
     (hpos : 0 < hashLen) (hmac : ∀ k m, (mac k m).length = hashLen)
     (prk info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂) :
     (hkdfExpandWith mac hashLen prk info L₂).take L₁ =
       hkdfExpandWith mac hashLen prk info L₁ := by
-  have hblocks : hkdfBlockCount hashLen L₁ ≤ hkdfBlockCount hashLen L₂ := hkdfBlockCount_mono h
+  have hblocks : L₁ ⌈/⌉ hashLen ≤ L₂ ⌈/⌉ hashLen :=
+    (Nat.ceilDiv_le_iff hpos).2 (h.trans (Nat.le_ceilDiv_mul hpos))
   obtain ⟨rest, hrest⟩ := hkdfExpandStep_snd_prefix mac prk info hblocks
-  have hlen : L₁ ≤ (hkdfExpandStep mac prk info (hkdfBlockCount hashLen L₁)).2.length := by
+  have hlen : L₁ ≤ (hkdfExpandStep mac prk info (L₁ ⌈/⌉ hashLen)).2.length := by
     rw [length_hkdfExpandStep_snd hmac]
-    exact le_hkdfBlockCount_mul hpos L₁
+    exact Nat.le_ceilDiv_mul hpos
   simp only [hkdfExpandWith, List.take_take, Nat.min_eq_left h, hrest, List.take_append_of_le_length
     hlen]
 
@@ -368,12 +314,12 @@ theorem hkdfExtractSHA512_eq_hmacSHA512 (salt ikm : List Byte) :
 /-- Empty salt in `hkdfExtractSHA256` matches an explicit 32-byte all-zero salt. -/
 theorem hkdfExtractSHA256_nil (ikm : List Byte) :
     hkdfExtractSHA256 [] ikm = hkdfExtractSHA256 (List.replicate 32 0) ikm :=
-  hkdfExtractWith_nil_eq_zeros HMAC.hmacSHA256Bytes (by decide) ikm
+  hkdfExtractWith_nil_eq_zeros HMAC.hmacSHA256Bytes 32 ikm
 
 /-- Empty salt in `hkdfExtractSHA512` matches an explicit 64-byte all-zero salt. -/
 theorem hkdfExtractSHA512_nil (ikm : List Byte) :
     hkdfExtractSHA512 [] ikm = hkdfExtractSHA512 (List.replicate 64 0) ikm :=
-  hkdfExtractWith_nil_eq_zeros HMAC.hmacSHA512Bytes (by decide) ikm
+  hkdfExtractWith_nil_eq_zeros HMAC.hmacSHA512Bytes 64 ikm
 
 /-- Prefix consistency of `hkdfExpandSHA256`. -/
 theorem take_hkdfExpandSHA256 (prk info : List Byte) {L₁ L₂ : ℕ} (h : L₁ ≤ L₂) :
@@ -397,13 +343,13 @@ theorem take_hkdfSHA512 (salt ikm info : List Byte) {L₁ L₂ : ℕ} (h : L₁ 
 
 end ByteLevel
 
-/-! ## Part B: Word-level Extract-then-Expand KDF security reduction -/
+/-! ## Part B: Single-session, fixed-length Extract-then-Expand security step -/
 
-section Security
+public section Security
 
 /-- Eight-bit big-endian encoding of the low byte of a block counter `c` (RFC 5869, Section 2.3).
 For `c < 256`, this coincides with `byteBitsBE ⟨c, _⟩`. -/
-def counterByteBits (c : ℕ) : List Bool :=
+@[expose] def counterByteBits (c : ℕ) : List Bool :=
   [(c / 128) % 2 == 1, (c / 64) % 2 == 1, (c / 32) % 2 == 1, (c / 16) % 2 == 1,
     (c / 8) % 2 == 1, (c / 4) % 2 == 1, (c / 2) % 2 == 1, c % 2 == 1]
 
@@ -475,7 +421,7 @@ private enc_structure encExpandLoopState : ExpandLoopState where
 
 /-- One deterministic step of the word-level RFC 5869 Expand feedback chain:
 `T(ctr + 1) = (prf prk (T(ctr) || info || counterByteBits (ctr + 1))).take blockBits`. -/
-def expandBitsStep (prf : List Bool → List Bool → List Bool) (prk info : List Bool)
+@[expose] def expandBitsStep (prf : List Bool → List Bool → List Bool) (prk info : List Bool)
     (blockBits : ℕ) (st : ExpandLoopState) : ExpandLoopState :=
   let ctr' := st.ctr + 1
   let next := (prf prk (st.prev ++ info ++ counterByteBits ctr')).take blockBits
@@ -483,31 +429,31 @@ def expandBitsStep (prf : List Bool → List Bool → List Bool) (prk info : Lis
 
 /-- Word-level RFC 5869 Expand: run `blocks` counter-feedback iterations starting from `T(0) = []`
 and return the first `outBits` bits of `T(1) || ... || T(blocks)`. -/
-def hkdfExpandBits (prf : List Bool → List Bool → List Bool)
+@[expose] def hkdfExpandBits (prf : List Bool → List Bool → List Bool)
     (prk info : List Bool) (blocks blockBits outBits : ℕ) : List Bool :=
   ((expandBitsStep prf prk info blockBits)^[blocks] ⟨0, [], []⟩).acc.take outBits
 
 /-- Combined word-level Extract-then-Expand derivation: run `extract` on the secret `s`, then
 expand under context `ctxOf (sideInfo s)` for `blocks` blocks of `outLen` bits truncated to
 `outBits` bits. -/
-def hkdfDerive {S X : Type} (sideInfo : S → X) (extract : S → List Bool)
+@[expose] def hkdfDerive {S X : Type} (sideInfo : S → X) (extract : S → List Bool)
     (prf : List Bool → List Bool → List Bool) (ctxOf : X → List Bool)
     (blocks outLen outBits : ℕ) (s : S) : List Bool :=
   hkdfExpandBits prf (extract s) (ctxOf (sideInfo s)) blocks outLen outBits
 
-/-- Real Extract-then-Expand key-derivation game at security parameter `n`: sample `s ← source n`,
-derive `OKM = hkdfDerive ... s`, and run `D n (sideInfo s) OKM`. -/
-noncomputable def hkdfRealGame {S X : Type} (source : ℕ → PMF S) (sideInfo : S → X)
+/-- Real single-session Extract-then-Expand key-derivation game at security parameter `n`: sample
+`s ← source n`, derive `OKM = hkdfDerive ... s`, and run `D n (sideInfo s) OKM`. -/
+@[expose] noncomputable def hkdfRealGame {S X : Type} (source : ℕ → PMF S) (sideInfo : S → X)
     (extract : S → List Bool) (prf : List Bool → List Bool → List Bool)
     (ctxOf : X → List Bool) (blocks outLen outBits : ℕ → ℕ)
     (D : KeyDerivation.Distinguisher X (List Bool)) (n : ℕ) : Game :=
   KeyDerivation.realGame source sideInfo
     (fun s => hkdfDerive sideInfo extract prf ctxOf (blocks n) (outLen n) (outBits n) s) D n
 
-/-- Hybrid Extract-then-Expand game at security parameter `n`: replace `extract s` by an
-independent uniform `n`-bit pseudorandom key `prk ← BitString.uniformList n`, then run
+/-- Hybrid single-session Extract-then-Expand game at security parameter `n`: replace `extract s`
+by an independent uniform `n`-bit pseudorandom key `prk ← BitString.uniformList n`, then run
 `hkdfExpandBits prf prk (ctxOf (sideInfo s))`. -/
-noncomputable def hkdfHybridGame {S X : Type} (source : ℕ → PMF S) (sideInfo : S → X)
+@[expose] noncomputable def hkdfHybridGame {S X : Type} (source : ℕ → PMF S) (sideInfo : S → X)
     (prf : List Bool → List Bool → List Bool) (ctxOf : X → List Bool)
     (blocks outLen outBits : ℕ → ℕ)
     (D : KeyDerivation.Distinguisher X (List Bool)) (n : ℕ) : Game :=
@@ -516,9 +462,10 @@ noncomputable def hkdfHybridGame {S X : Type} (source : ℕ → PMF S) (sideInfo
       ProbComp.eval (D n (sideInfo s)
         (hkdfExpandBits prf prk (ctxOf (sideInfo s)) (blocks n) (outLen n) (outBits n)))
 
-/-- Ideal Extract-then-Expand key-derivation game at security parameter `n`: sample `s ← source n`
-and an independent uniform `outBits n`-bit key `okm ← BitString.uniformList (outBits n)`. -/
-noncomputable def hkdfIdealGame {S X : Type} (source : ℕ → PMF S) (sideInfo : S → X)
+/-- Ideal single-session Extract-then-Expand key-derivation game at security parameter `n`: sample
+`s ← source n` and an independent uniform `outBits n`-bit key
+`okm ← BitString.uniformList (outBits n)`. -/
+@[expose] noncomputable def hkdfIdealGame {S X : Type} (source : ℕ → PMF S) (sideInfo : S → X)
     (outBits : ℕ → ℕ) (D : KeyDerivation.Distinguisher X (List Bool)) (n : ℕ) : Game :=
   KeyDerivation.idealGame source sideInfo (fun m => BitString.uniformList (outBits m)) D n
 
@@ -534,7 +481,7 @@ def extractorReduction {X : Type} (prf : List Bool → List Bool → List Bool)
 /-- One oracle step of the RFC 5869 Expand counter-feedback chain against a function oracle on the
 unit word channel: query `prev || info || counterByteBits (ctr + 1)` and cap the reply to
 `blockBits` bits. -/
-def expandOracleStep (info : List Bool) (blockBits : ℕ) (st : ExpandLoopState) :
+private def expandOracleStep (info : List Bool) (blockBits : ℕ) (st : ExpandLoopState) :
     FunctionOracleComp Unit ExpandLoopState := do
   let ctr' := st.ctr + 1
   let next ← List.take blockBits <$>
@@ -544,7 +491,7 @@ def expandOracleStep (info : List Bool) (blockBits : ℕ) (st : ExpandLoopState)
 
 /-- Oracle prefix computing `blocks` iterations of `expandOracleStep` and truncating to `outBits`
 bits. -/
-def expandOraclePrefix (info : List Bool) (blocks blockBits outBits : ℕ) :
+private def expandOraclePrefix (info : List Bool) (blocks blockBits outBits : ℕ) :
     FunctionOracleComp Unit (List Bool) := do
   let final ← OracleComp.iterate blocks (expandOracleStep info blockBits) ⟨0, [], []⟩
   pure (final.acc.take outBits)
@@ -598,24 +545,8 @@ theorem computableInPolyTime_hkdfExpandBits {X : Type} {encX : X ↪ List Bool}
       (fun p : ExpandParams × ExpandLoopState =>
         expandBitsStep prf p.1.prk p.1.info p.1.blockBits p.2)
       (encProd encExpandParams encExpandLoopState) encExpandLoopState := by
-    have hq : ComputableInPolyTime
-        (fun p : ExpandParams × ExpandLoopState =>
-          (p.1.prk, p.2.prev ++ p.1.info ++ counterByteBits (p.2.ctr + 1)))
-        (encProd encExpandParams encExpandLoopState) (encProd encBits encBits) := by
-      polytime
-    have hnext : ComputableInPolyTime
-        (fun p : ExpandParams × ExpandLoopState =>
-          (prf p.1.prk (p.2.prev ++ p.1.info ++ counterByteBits (p.2.ctr + 1))).take
-            p.1.blockBits)
-        (encProd encExpandParams encExpandLoopState) encBits :=
-      ComputableInPolyTime.bitsTakeWithInput (hprf.comp hq) (by polytime)
     unfold expandBitsStep
-    polytime
-  have hpar : ComputableInPolyTime
-      (fun inp : ExtractorInput X =>
-        (⟨inp.prk, ctxOf inp.side, outLen inp.secParam⟩ : ExpandParams))
-      (encExtractorInput X encX) encExpandParams := by
-    polytime
+    realize_ppt
   have hgrowthPoly :
       PolyBounded (fun inp : ExtractorInput X => (encExtractorInput X encX inp).length)
         (fun inp : ExtractorInput X => 3 * outLen inp.secParam + 4) := by
@@ -628,11 +559,14 @@ theorem computableInPolyTime_hkdfExpandBits {X : Type} {encX : X ↪ List Bool}
           ⟨0, [], []⟩)
       (encExtractorInput X encX) encExpandLoopState := by
     refine ComputableInPolyTime.iterateWith_of_bounded_growth
-      (encPar := encExpandParams) (count := fun inp : ExtractorInput X => blocks inp.secParam)
+      (encPar := encExpandParams)
+      (par := fun inp : ExtractorInput X =>
+        (⟨inp.prk, ctxOf inp.side, outLen inp.secParam⟩ : ExpandParams))
+      (count := fun inp : ExtractorInput X => blocks inp.secParam)
       (init := fun _ : ExtractorInput X => (⟨0, [], []⟩ : ExpandLoopState))
       (step := fun (par : ExpandParams) (st : ExpandLoopState) =>
         expandBitsStep prf par.prk par.info par.blockBits st)
-      hpar (by polytime) (by polytime) hstep hgrowthPoly ?_
+      (by polytime) (by polytime) (by polytime) hstep hgrowthPoly ?_
     intro inp st
     have htake : ((prf inp.prk (st.prev ++ ctxOf inp.side ++
         counterByteBits (st.ctr + 1))).take (outLen inp.secParam)).length ≤
@@ -646,14 +580,13 @@ theorem computableInPolyTime_hkdfExpandBits {X : Type} {encX : X ↪ List Bool}
           (outBits inp.secParam))
       (encExtractorInput X encX) encBits := by
     unfold hkdfExpandBits
-    exact ComputableInPolyTime.bitsTakeWithInput (by polytime) (by polytime)
-  have hequiv : ComputableInPolyTime
-      (fun p : ℕ × X × List Bool =>
+    realize_ppt
+  exact hmain.comp
+    (ComputableInPolyTime.of_eq (encIn := encProd encUnary (encProd encX encBits))
+      (f := fun p : ℕ × X × List Bool =>
         let (secParam, side, prk) := p
         (⟨secParam, side, prk⟩ : ExtractorInput X))
-      (encProd encUnary (encProd encX encBits)) (encExtractorInput X encX) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  exact hmain.comp hequiv
+      fun _ => rfl)
 
 /-- **Efficiency of the Step-1 extractor reduction.** Whenever `prf`, `ctxOf`, and the length
 schedules are deterministic polynomial time and `D` is uniform strict PPT, `extractorReduction` is
@@ -670,25 +603,9 @@ theorem isPPT_extractorReduction {X : Type} {encX : X ↪ List Bool}
     (hD : D.IsPPT encX encBits) :
     (extractorReduction prf ctxOf blocks outLen outBits D).IsPPT encX encBits := by
   unfold KeyDerivation.Distinguisher.IsPPT at hD ⊢
+  unfold extractorReduction
   have hexp := computableInPolyTime_hkdfExpandBits hprf hctx hblocks houtLen houtBits
-  have hid := ComputableInPolyTime.id' (encIn := encProd encUnary (encProd encX encBits))
-  have hprep : ComputableInPolyTime
-      (fun p : ℕ × X × List Bool =>
-        let (secParam, side, prk) := p
-        (secParam, side,
-          hkdfExpandBits prf prk (ctxOf side) (blocks secParam) (outLen secParam)
-            (outBits secParam)))
-      (encProd encUnary (encProd encX encBits)) (encProd encUnary (encProd encX encBits)) :=
-    hid.fst'.prod (hid.snd'.fst'.prod hexp)
-  exact hD.preprocess hprep
-
-private structure OracleExpandCaller (X : Type) where
-  secParam : ℕ
-  side : X
-
-private enc_structure encOracleExpandCaller (X : Type) (encX : X ↪ List Bool) :
-    OracleExpandCaller X where
-  secParam : encUnary, side : encX
+  realize_ppt
 
 private theorem isOraclePPTOn_expandOraclePrefix {X : Type} {encX : X ↪ List Bool}
     {ctxOf : X → List Bool} {blocks outLen outBits : ℕ → ℕ}
@@ -696,48 +613,33 @@ private theorem isOraclePPTOn_expandOraclePrefix {X : Type} {encX : X ↪ List B
     (hblocks : ComputableInPolyTime blocks encUnary encUnary)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     (houtBits : ComputableInPolyTime outBits encUnary encUnary) :
-    IsOraclePPTOn (encOracleExpandCaller X encX) encBits
-      (fun c : OracleExpandCaller X =>
-        expandOraclePrefix (ctxOf c.side) (blocks c.secParam) (outLen c.secParam)
-          (outBits c.secParam)) := by
-  have hstep : IsOraclePPTOn (encProd (encOracleExpandCaller X encX) encExpandLoopState)
+    IsOraclePPTOn (encProd encUnary encX) encBits
+      (fun p : ℕ × X =>
+        expandOraclePrefix (ctxOf p.2) (blocks p.1) (outLen p.1) (outBits p.1)) := by
+  have hstep : IsOraclePPTOn (encProd (encProd encUnary encX) encExpandLoopState)
       encExpandLoopState
-      (fun p : OracleExpandCaller X × ExpandLoopState =>
-        expandOracleStep (ctxOf p.1.side) (outLen p.1.secParam) p.2) := by
-    have hqt : IsOraclePPTOn (encProd (encOracleExpandCaller X encX) encExpandLoopState) encBits
-        (fun p : OracleExpandCaller X × ExpandLoopState =>
-          List.take (outLen p.1.secParam) <$>
-            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-              ((), p.2.prev ++ ctxOf p.1.side ++ counterByteBits (p.2.ctr + 1))) :=
-      IsOraclePPTOn.query_take () (by polytime) (by polytime)
-    have hmap := hqt.map_with
-      (f := fun (p : OracleExpandCaller X × ExpandLoopState) (next : List Bool) =>
-        (⟨p.2.ctr + 1, next, p.2.acc ++ next⟩ : ExpandLoopState))
-      (by polytime)
-    simpa only [expandOracleStep, map_eq_bind_pure_comp, bind_pure_comp] using hmap
-  have hgrowthPoly : PolyBounded
-      (fun c : OracleExpandCaller X => (encOracleExpandCaller X encX c).length)
-      (fun c : OracleExpandCaller X => 3 * outLen c.secParam + 4) := by
-    have h1 : ComputableInPolyTime (fun c : OracleExpandCaller X => 3 * outLen c.secParam + 4)
-        (encOracleExpandCaller X encX) encUnary := by polytime
+      (fun p : (ℕ × X) × ExpandLoopState =>
+        expandOracleStep (ctxOf p.1.2) (outLen p.1.1) p.2) := by
+    unfold expandOracleStep
+    realize_ppt
+  have hgrowthPoly : PolyBounded (fun p : ℕ × X => (encProd encUnary encX p).length)
+      (fun p : ℕ × X => 3 * outLen p.1 + 4) := by
+    have h1 : ComputableInPolyTime (fun p : ℕ × X => 3 * outLen p.1 + 4)
+        (encProd encUnary encX) encUnary := by polytime
     simpa only [encUnary_apply, List.length_replicate] using h1.polyBounded_length
-  have hiter : IsOraclePPTOn (encOracleExpandCaller X encX) encExpandLoopState
-      (fun c : OracleExpandCaller X =>
-        OracleComp.iterate (blocks c.secParam)
-          (expandOracleStep (ctxOf c.side) (outLen c.secParam)) ⟨0, [], []⟩) := by
+  have hiter : IsOraclePPTOn (encProd encUnary encX) encExpandLoopState
+      (fun p : ℕ × X =>
+        OracleComp.iterate (blocks p.1)
+          (expandOracleStep (ctxOf p.2) (outLen p.1)) ⟨0, [], []⟩) := by
     refine IsOraclePPTOn.iterateWith_of_bounded_growth (by polytime) (by polytime) hstep
       hgrowthPoly ?_
-    intro c st next hnext
+    intro p st next hnext
     simp only [expandOracleStep, bind_pure_comp, OracleComp.mem_supportWith_map_iff] at hnext
     obtain ⟨reply, ⟨raw, -, rfl⟩, rfl⟩ := hnext
-    have htake : (raw.take (outLen c.secParam)).length ≤ outLen c.secParam :=
-      List.length_take_le _ _
+    have htake : (raw.take (outLen p.1)).length ≤ outLen p.1 := List.length_take_le _ _
     enc_len [encExpandLoopState_apply]
-  have hfinal := hiter.map_with
-    (f := fun (c : OracleExpandCaller X) (st : ExpandLoopState) =>
-      st.acc.take (outBits c.secParam))
-    (ComputableInPolyTime.bitsTakeWithInput (by polytime) (by polytime))
-  simpa only [expandOraclePrefix, bind_pure_comp] using hfinal
+  unfold expandOraclePrefix
+  realize_ppt
 
 /-- **Efficiency of the Step-2 Expand PRF reduction.** Whenever `sampleInfo` is uniform strict
 PPT, `ctxOf` and the length schedules are deterministic polynomial time, and `D` is uniform strict
@@ -752,40 +654,10 @@ theorem isOraclePPT_expandPRFReduction {X : Type} {encX : X ↪ List Bool}
     (houtBits : ComputableInPolyTime outBits encUnary encUnary)
     (hD : D.IsPPT encX encBits) :
     IsOraclePPT encBool (expandPRFReduction sampleInfo ctxOf blocks outLen outBits D) := by
-  have hsampleP : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits)
-      (encOracleExpandCaller X encX)
-      (fun p : ℕ × List Bool =>
-        ProbOracleComp.sample
-          ((fun x => (⟨p.1, x⟩ : OracleExpandCaller X)) <$> sampleInfo p.1)) := by
-    have h1 : IsPPTOn (encProd encUnary encBits) (encOracleExpandCaller X encX)
-        (fun p : ℕ × List Bool =>
-          (fun x => (⟨p.1, x⟩ : OracleExpandCaller X)) <$> sampleInfo p.1) :=
-      (hsample.preprocess (prepare := Prod.fst) (by polytime)).map_with
-        (f := fun (p : ℕ × List Bool) (x : X) => (⟨p.1, x⟩ : OracleExpandCaller X)) (by polytime)
-    exact h1.isOraclePPTOn
+  unfold KeyDerivation.Distinguisher.IsPPT at hD
   have hpref := isOraclePPTOn_expandOraclePrefix hctx hblocks houtLen houtBits
-  have hDOracle : IsOraclePPTOn (Operation := Unit)
-      (encProd (encOracleExpandCaller X encX) encBits) encBool
-      (fun p : OracleExpandCaller X × List Bool =>
-        ProbOracleComp.sample (D p.1.secParam p.1.side p.2)) := by
-    unfold KeyDerivation.Distinguisher.IsPPT at hD
-    exact (hD.preprocess
-      (prepare := fun p : OracleExpandCaller X × List Bool => (p.1.secParam, p.1.side, p.2))
-      (by polytime)).isOraclePPTOn
-  have hcomp : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBool
-      (fun p : ℕ × List Bool => do
-        let c ← ProbOracleComp.sample
-          ((fun x => (⟨p.1, x⟩ : OracleExpandCaller X)) <$> sampleInfo p.1)
-        let okm ← expandOraclePrefix (ctxOf c.side) (blocks c.secParam) (outLen c.secParam)
-          (outBits c.secParam)
-        ProbOracleComp.sample (D c.secParam c.side okm)) :=
-    hsampleP.bind (hpref.bind_with hDOracle)
-  have hcomp' : IsOraclePPTOn (encProd encUnary encBits) encBool
-      (fun p : ℕ × List Bool =>
-        expandPRFReduction sampleInfo ctxOf blocks outLen outBits D p.1 p.2) := by
-    refine IsOraclePPTOn.of_eq hcomp fun p => ?_
-    simp only [expandPRFReduction, ProbOracleComp.sample_map, bind_map_left]
-  exact hcomp'.isOraclePPT
+  unfold expandPRFReduction
+  realize_ppt
 
 /-! ### Exact game equalities and hybrid security theorem -/
 
@@ -797,7 +669,8 @@ theorem hkdfRealGame_eq_extractReal {S X : Type} (source : ℕ → PMF S) (sideI
     (D : KeyDerivation.Distinguisher X (List Bool)) (n : ℕ) :
     hkdfRealGame source sideInfo extract prf ctxOf blocks outLen outBits D n =
       KeyDerivation.realGame source sideInfo extract
-        (extractorReduction prf ctxOf blocks outLen outBits D) n := rfl
+        (extractorReduction prf ctxOf blocks outLen outBits D) n := by
+  rfl
 
 /-- Step 1 (ideal world): `hkdfHybridGame` equals `KeyDerivation.idealGame` for `extract` against
 `extractorReduction`. -/
@@ -807,7 +680,8 @@ theorem hkdfHybridGame_eq_extractIdeal {S X : Type} (source : ℕ → PMF S) (si
     (D : KeyDerivation.Distinguisher X (List Bool)) (n : ℕ) :
     hkdfHybridGame source sideInfo prf ctxOf blocks outLen outBits D n =
       KeyDerivation.idealGame source sideInfo (fun m => BitString.uniformList m)
-        (extractorReduction prf ctxOf blocks outLen outBits D) n := rfl
+        (extractorReduction prf ctxOf blocks outLen outBits D) n := by
+  rfl
 
 private theorem run_iterate_expandOracleStep {valid : List Bool → Bool}
     {prf : List Bool → List Bool → List Bool} {prk info : List Bool} {blockBits : ℕ}
@@ -880,43 +754,6 @@ theorem eval_prfRealGameOn_expandPRFReduction {S X : Type}
     (fun prev ctr hp _ hhi => hvalid (sideInfo s) hx prev ctr hp (by simpa using hhi))
   simp [expandOraclePrefix, hkdfExpandBits, hrun]
 
-private theorem lookup_eq_none_of_forall_ne {α β : Type} [BEq α] [LawfulBEq α]
-    (cache : List (α × β)) (q : α) (h : ∀ entry ∈ cache, entry.1 ≠ q) :
-    cache.lookup q = none := by
-  induction cache with
-  | nil => rfl
-  | cons entry rest ih =>
-    rw [List.lookup_cons]
-    have hne : entry.1 ≠ q := h entry (List.mem_cons_self ..)
-    have hbeq : (q == entry.1) = false := beq_false_of_ne hne.symm
-    simp [hbeq, ih fun e he => h e (List.mem_cons_of_mem _ he)]
-
-private theorem eval_runState_expandOracleStep_ideal
-    (valid : List Bool → Bool) (info : List Bool) (blockBits : ℕ)
-    (st : ExpandLoopState) (cache : List (List Bool × List Bool))
-    (hv : valid (st.prev ++ info ++ counterByteBits (st.ctr + 1)) = true)
-    (hmiss : cache.lookup (st.prev ++ info ++ counterByteBits (st.ctr + 1)) = none) :
-    ProbComp.eval ((ProbOracleComp.runState (expandOracleStep info blockBits st)
-      (fun req => cachedRandomFunctionOracle valid blockBits req.2)).run cache) =
-    (BitString.uniformList blockBits).map fun next =>
-      (⟨st.ctr + 1, next, st.acc ++ next⟩,
-        (st.prev ++ info ++ counterByteBits (st.ctr + 1), next) :: cache) := by
-  simp only [expandOracleStep, ProbOracleComp.runState_bind, ProbOracleComp.runState_map,
-    ProbOracleComp.runState_query, ProbOracleComp.runState_pure, StateT.run_bind,
-    StateT.run_map, StateT.run_pure, cachedRandomFunctionOracle, ProbComp.eval_bind,
-    ProbComp.eval_map, ProbComp.eval_pure]
-  change ((ProbComp.eval
-    (cachedSamplerOracle valid (BitString.sampleList blockBits)
-      (st.prev ++ info ++ counterByteBits (st.ctr + 1)) cache)).map
-      fun p => (List.take blockBits p.1, p.2)).bind _ = _
-  simp only [cachedSamplerOracle, ite_eq_left hv, Cslib.memoize, hmiss,
-    ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure, PMF.map,
-    PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  apply PMF.bind_congr_on_support
-  intro next hnext
-  have hlen : next.length = blockBits := BitString.length_of_mem_support_uniformList hnext
-  simp [List.take_of_length_le hlen.le]
-
 private theorem eval_runState_iterate_expandOracleStep_ideal
     (valid : List Bool → Bool) (info : List Bool) (blockBits : ℕ)
     (m : ℕ) (st : ExpandLoopState) (cache : List (List Bool × List Bool))
@@ -933,54 +770,37 @@ private theorem eval_runState_iterate_expandOracleStep_ideal
         (fun res => res.1.acc) =
     (BitString.uniformList (m * blockBits)).map (st.acc ++ ·) := by
   induction m generalizing st cache with
-  | zero =>
-    simp [ProbOracleComp.runState_pure]
+  | zero => simp [ProbOracleComp.runState_pure]
   | succ m ih =>
     let q := st.prev ++ info ++ counterByteBits (st.ctr + 1)
-    have hv0 : valid q = true := hvalid st.prev st.ctr hprev le_rfl (by omega)
-    have hmiss : cache.lookup q = none :=
-      lookup_eq_none_of_forall_ne cache q fun entry hentry =>
-        hcache entry hentry (st.ctr + 1) (Nat.lt_succ_self _) (by omega) (st.prev ++ info)
-    rw [OracleComp.iterate_succ_bind, ProbOracleComp.runState_bind]
-    change (ProbComp.eval (do
-        let r ← (ProbOracleComp.runState (expandOracleStep info blockBits st)
-          (fun req => cachedRandomFunctionOracle valid blockBits req.2)).run cache
-        (ProbOracleComp.runState (OracleComp.iterate m (expandOracleStep info blockBits) r.1)
-          (fun req => cachedRandomFunctionOracle valid blockBits req.2)).run r.2)).map
-        (fun res => res.1.acc) = _
-    rw [ProbComp.eval_bind,
-      eval_runState_expandOracleStep_ideal valid info blockBits st cache hv0 hmiss,
-      PMF.map_bind, PMF.bind_map]
-    dsimp only [Function.comp_def]
-    have hbind :
-        (BitString.uniformList blockBits).bind (fun next =>
-          (ProbComp.eval ((ProbOracleComp.runState
-            (OracleComp.iterate m (expandOracleStep info blockBits)
-              ⟨st.ctr + 1, next, st.acc ++ next⟩)
-            (fun req => cachedRandomFunctionOracle valid blockBits req.2)).run
-              ((q, next) :: cache))).map (fun res => res.1.acc)) =
-        (BitString.uniformList blockBits).bind (fun next =>
-          (BitString.uniformList (m * blockBits)).map ((st.acc ++ next) ++ ·)) := by
-      apply PMF.bind_congr_on_support
-      intro next hnext
-      have hlen : next.length = blockBits := BitString.length_of_mem_support_uniformList hnext
-      refine ih ⟨st.ctr + 1, next, st.acc ++ next⟩ ((q, next) :: cache)
-        (by dsimp only; omega) (Or.inr ⟨Nat.succ_pos _, hlen⟩)
-        (fun prev ctr hp hlo hhi => by
-          dsimp only at hlo hhi
-          exact hvalid prev ctr hp (by omega) (by omega))
-        ?_
-      intro entry hentry c hc1 hc2 u
-      dsimp only at hc1 hc2
-      rcases List.mem_cons.mp hentry with rfl | hmem
-      · exact append_counterByteBits_ne (by omega) (by omega) (by omega)
-      · exact hcache entry hmem c (by omega) (by omega) u
-    rw [hbind]
-    have hm1 : (m + 1) * blockBits = blockBits + m * blockBits := by
-      rw [Nat.add_mul, Nat.one_mul, Nat.add_comm]
-    rw [hm1, BitString.uniformList_add, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun next => ?_)
-    simp [PMF.map_comp, Function.comp_def, List.append_assoc]
+    have hv0 : valid (st.prev ++ info ++ counterByteBits (st.ctr + 1)) = true :=
+      hvalid st.prev st.ctr hprev le_rfl (by omega)
+    have hmiss : cache.lookup (st.prev ++ info ++ counterByteBits (st.ctr + 1)) = none :=
+      List.lookup_eq_none_iff.2 fun entry hentry =>
+        bne_iff_ne.2 (hcache entry hentry (st.ctr + 1) (Nat.lt_succ_self _) (by omega)
+          (st.prev ++ info)).symm
+    simp only [OracleComp.iterate_succ_bind, expandOracleStep, ProbOracleComp.runState_bind,
+      ProbOracleComp.runState_map, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+      StateT.run_bind, StateT.run_map, StateT.run_pure, cachedRandomFunctionOracle, pmf_norm]
+    simp only [StateT.run, cachedSamplerOracle, ite_eq_left hv0, Cslib.memoize, hmiss,
+      BitString.eval_sampleList, pmf_norm]
+    rw [show (m + 1) * blockBits = blockBits + m * blockBits by rw [Nat.add_mul, Nat.one_mul,
+      Nat.add_comm], BitString.uniformList_add, PMF.map_bind]
+    apply PMF.bind_congr_on_support
+    intro next hnext
+    have hlen : next.length = blockBits := BitString.length_of_mem_support_uniformList hnext
+    have hrec := ih ⟨st.ctr + 1, next, st.acc ++ next⟩ ((q, next) :: cache)
+      (by dsimp only; omega) (Or.inr ⟨Nat.succ_pos _, hlen⟩)
+      (fun prev ctr hp hlo hhi => by
+        dsimp only at hlo hhi
+        exact hvalid prev ctr hp (by omega) (by omega))
+      fun entry hentry c hc1 hc2 u => by
+        dsimp only at hc1 hc2
+        rcases List.mem_cons.mp hentry with rfl | hmem
+        · exact append_counterByteBits_ne (by omega) (by omega) (by omega)
+        · exact hcache entry hmem c (by omega) (by omega) u
+    simpa only [q, StateT.run, List.take_of_length_le hlen.le, pmf_norm, List.append_assoc]
+      using hrec
 
 /-- Step 2 (ideal PRF world): because the RFC 5869 counter bytes `1..blocks n` (`blocks n ≤ 255`)
 make all feedback queries pairwise distinct, `prfIdealGameOn` on `expandPRFReduction` equals
@@ -1000,49 +820,37 @@ theorem eval_prfIdealGameOn_expandPRFReduction {S X : Type}
       (prfIdealGameOn valid outLen
         (expandPRFReduction sampleInfo ctxOf blocks outLen outBits D) n) =
       hkdfIdealGame source sideInfo outBits D n := by
-  unfold prfIdealGameOn
-  rw [ProbComp.eval_map]
-  change (ProbComp.eval ((ProbOracleComp.runState
-    (expandPRFReduction sampleInfo ctxOf blocks outLen outBits D n [])
-    fun req => cachedRandomFunctionOracle (valid n) (outLen n) req.2).run [])).map Prod.fst = _
-  simp only [expandPRFReduction, expandOraclePrefix, ProbOracleComp.runState_bind,
-    ProbOracleComp.runState_sample, ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
-  have hlift (α : Type) (m : ProbComp α) (s : List (List Bool × List Bool)) :
+  have hlift {α : Type} (m : ProbComp α) (s : List (List Bool × List Bool)) :
       ProbComp.eval ((StateT.lift m).run s) = (ProbComp.eval m).map (·, s) := by
     simp [StateT.lift, StateT.run, PMF.map]
-  simp only [hlift, PMF.bind_map, Function.comp_def]
-  have hideal : hkdfIdealGame source sideInfo outBits D n =
-      (ProbComp.eval (sampleInfo n)).bind fun x =>
-        (BitString.uniformList (outBits n)).bind fun okm => ProbComp.eval (D n x okm) := by
-    simp only [hkdfIdealGame, KeyDerivation.idealGame, KeyDerivation.idealOutput, hsample,
-      PMF.bind_map, Function.comp_def]
-  rw [hideal]
+  have hmapId {α : Type} (p : PMF α) : p.map (fun x => x) = p := PMF.map_id p
+  rw [prfIdealGameOn, ← ProbOracleComp.runState]
+  simp only [expandPRFReduction, expandOraclePrefix, hkdfIdealGame,
+    KeyDerivation.idealGame, KeyDerivation.idealOutput, ProbOracleComp.runState_bind,
+    ProbOracleComp.runState_sample, ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure,
+    hlift, hsample, pmf_norm, hmapId]
   apply PMF.bind_congr_on_support
-  intro x hx
-  have hiter := eval_runState_iterate_expandOracleStep_ideal (valid n) (ctxOf x) (outLen n)
-    (blocks n) ⟨0, [], []⟩ [] (by simpa using hblocks) (Or.inl ⟨rfl, rfl⟩)
-    (fun prev ctr hp _ hhi => hvalid x hx prev ctr hp (by simpa using hhi))
+  intro s hs
+  have hx : sideInfo s ∈ (ProbComp.eval (sampleInfo n)).support := by
+    rw [hsample, PMF.mem_support_map_iff]
+    exact ⟨s, hs, rfl⟩
+  have hiter := eval_runState_iterate_expandOracleStep_ideal (valid n) (ctxOf (sideInfo s))
+    (outLen n) (blocks n) ⟨0, [], []⟩ [] (by simpa using hblocks) (Or.inl ⟨rfl, rfl⟩)
+    (fun prev ctr hp _ hhi => hvalid (sideInfo s) hx prev ctr hp (by simpa using hhi))
     (fun _ h => nomatch h)
-  calc
-    _ = ((ProbComp.eval ((ProbOracleComp.runState
-          (OracleComp.iterate (blocks n) (expandOracleStep (ctxOf x) (outLen n)) ⟨0, [], []⟩)
-          (fun req => cachedRandomFunctionOracle (valid n) (outLen n) req.2)).run [])).map
-            (fun r => r.1.acc)).bind
-          (fun acc => ProbComp.eval (D n x (acc.take (outBits n)))) := by
-      simp [PMF.map, PMF.bind_pure, Function.comp_def]
-    _ = ((BitString.uniformList (blocks n * outLen n)).map (List.take (outBits n))).bind
-          (fun okm => ProbComp.eval (D n x okm)) := by
-      rw [hiter]
-      simp [PMF.bind_map, Function.comp_def]
-    _ = (BitString.uniformList (outBits n)).bind (fun okm => ProbComp.eval (D n x okm)) := by
-      rw [BitString.uniformList_take houtBits]
+  have hcongr :=
+    congrArg (·.bind fun acc => ProbComp.eval (D n (sideInfo s) (acc.take (outBits n)))) hiter
+  rw [← BitString.uniformList_take houtBits]
+  simpa only [List.nil_append, PMF.bind_map, Function.comp_def] using hcongr
 
-/-- **Concrete `ℝ≥0` hybrid advantage bound** (Krawczyk 2010, Section 5): at each security
-parameter `n`, the distinguishing advantage of `D` against Extract-then-Expand HKDF is at most the
-sum of the Extract distinguishing advantage of `extractorReduction` and the PRF distinguishing
-advantage of `expandPRFReduction`. -/
-theorem advantage_hkdf_le {S X : Type}
+/-- Single-session, fixed-length, non-adaptive hybrid `ℝ≥0` advantage step toward
+[Krawczyk2010], Section 5, Theorem 2 (not the full multi-session adaptive cited theorem, which
+remains open and unregistered; see `#5293`): at each security parameter `n`, for fixed
+`ctxOf (sideInfo s)` and `outBits n` over abstract bitstrings (`hkdfExpandBits`), the
+distinguishing advantage of `D` between `hkdfRealGame` and `hkdfIdealGame` is at most the sum of
+the Extract distinguishing advantage of `extractorReduction` and the PRF distinguishing advantage
+of `expandPRFReduction`. -/
+theorem advantage_hkdf_singleSession_le {S X : Type}
     (source : ℕ → PMF S) (sideInfo : S → X) (sampleInfo : ℕ → ProbComp X)
     (extract : S → List Bool) (valid : ℕ → List Bool → Bool)
     (prf : List Bool → List Bool → List Bool) (ctxOf : X → List Bool)
@@ -1081,15 +889,19 @@ theorem advantage_hkdf_le {S X : Type}
       outLen outBits D n hsample hblocks houtBits hvalid]
   exact htri
 
-/-- **Asymptotic Extract-then-Expand KDF security** ([Krawczyk2010], Section 5, Theorem 2;
-[RFC5869], Section 1): if `extract` is a secure key extractor (`KeyDerivation.Secure` outputting
-pseudorandom `n`-bit keys given `sideInfo`), `prf` is a `PseudorandomFunctionOn valid outLen`
-covering the RFC 5869 counter-feedback queries, and the public side-information marginal
-`(source n).map sideInfo` and length schedules are efficiently computable with `blocks n ≤ 255`
-and `outBits n ≤ blocks n * outLen n`, then the Extract-then-Expand HKDF real and ideal games are
-computationally indistinguishable (`Game.Indistinguishable`) against all uniform strict-PPT
-key-derivation distinguishers. -/
-theorem hkdf_secure {S X : Type} {encX : X ↪ List Bool}
+/-- Single-session, fixed-length, non-adaptive Extract-then-Expand security step toward
+[Krawczyk2010], Section 5, Theorem 2, and [RFC5869], Section 1 (not the full multi-session
+adaptive cited theorem, which remains open and unregistered; see `#5293`): for fixed context
+`ctxOf (sideInfo s)` and fixed output schedule `outBits n` over abstract bitstrings
+(`hkdfExpandBits`, not formally bridged to Part A's byte-level HMAC-SHA-2 specification), if
+`extract` is a secure key extractor (`KeyDerivation.Secure` outputting pseudorandom `n`-bit keys
+given `sideInfo`), `prf` is a `PseudorandomFunctionOn valid outLen` covering the RFC 5869
+counter-feedback queries, and the public side-information marginal `(source n).map sideInfo` and
+length schedules are efficiently computable with `blocks n ≤ 255` and
+`outBits n ≤ blocks n * outLen n`, then `hkdfRealGame` and `hkdfIdealGame` are computationally
+indistinguishable (`Game.Indistinguishable`) against all uniform strict-PPT key-derivation
+distinguishers. -/
+theorem hkdf_singleSession_secure {S X : Type} {encX : X ↪ List Bool}
     {source : ℕ → PMF S} {sideInfo : S → X} {sampleInfo : ℕ → ProbComp X}
     {extract : S → List Bool} {valid : ℕ → List Bool → Bool}
     {prf : List Bool → List Bool → List Bool} {ctxOf : X → List Bool}
@@ -1117,9 +929,9 @@ theorem hkdf_secure {S X : Type} {encX : X ↪ List Bool}
     (isPPT_extractorReduction hprf.polyTime hctx hblocksPT houtLenPT houtBitsPT hD)
   have h2 := hprf.secure (expandPRFReduction sampleInfo ctxOf blocks outLen outBits D)
     (isOraclePPT_expandPRFReduction hsamplePPT hctx hblocksPT houtLenPT houtBitsPT hD)
-  exact negligible_of_le (h1.add h2) fun n =>
-    advantage_hkdf_le source sideInfo sampleInfo extract valid prf ctxOf blocks outLen outBits D n
-      (hsample n) (hblocks n) (houtBits n) hprf.length_eq (hvalid n)
+  have hle (n : ℕ) := advantage_hkdf_singleSession_le source sideInfo sampleInfo extract valid prf
+    ctxOf blocks outLen outBits D n (hsample n) (hblocks n) (houtBits n) hprf.length_eq (hvalid n)
+  negligible using hle
 
 end Security
 
