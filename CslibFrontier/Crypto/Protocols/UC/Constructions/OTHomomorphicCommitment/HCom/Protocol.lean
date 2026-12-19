@@ -79,12 +79,17 @@ open Polynomial Cslib.BitString Cslib.Probability
 open Cslib.Crypto.Protocols.UC.HCom
 
 /-- Fixed string width `cap κ + κ` used in each `fotFixedLen` session for `fHCom`. -/
-@[expose] def hComOTLen (cap : ℕ → ℕ) (κ : ℕ) : ℕ :=
+@[expose, scoped grind =] def hComOTLen (cap : ℕ → ℕ) (κ : ℕ) : ℕ :=
   cap κ + κ
 
 /-- Number of dynamic `fotFixedLen` sessions `4 * κ` used in `fHCom` setup. -/
-@[expose] def hComOTCount (κ : ℕ) : ℕ :=
+@[expose, scoped grind =] def hComOTCount (κ : ℕ) : ℕ :=
   4 * κ
+
+/-- User capacity `cap κ` is at most the OT string width `hComOTLen cap κ`. -/
+theorem cap_le_hComOTLen (cap : ℕ → ℕ) (κ : ℕ) : cap κ ≤ hComOTLen cap κ := by grind
+
+scoped grind_pattern cap_le_hComOTLen => hComOTLen cap κ
 
 namespace HCom
 
@@ -192,6 +197,11 @@ theorem isQueryBounded_replicate_uniformBits :
       ⟨k, 0, .send ⟨m0, listXor L [m0, r]⟩⟩
     return ()
 
+/-- Running `sendStringOTLoop` for `0` sessions is `pure ()`. -/
+@[simp, scoped grind =, hcom_simps]
+theorem sendStringOTLoop_zero (L : ℕ) (r : List Bool) (m0s : List (List Bool)) :
+    sendStringOTLoop L r m0s 0 = pure () := rfl
+
 /-- Submit choice bits `delta[0], …, delta[k - 1]` to dynamic `fotFixedLen` sessions as party `1`.
 -/
 @[expose] def chooseStringOTLoop (delta : List Bool) : ℕ → ProbOracleComp StringOTDynSpec Unit
@@ -201,6 +211,10 @@ theorem isQueryBounded_replicate_uniformBits :
     let _ ← ProbOracleComp.query (spec := StringOTDynSpec)
       ⟨k, 1, .choose (delta.getD k false)⟩
     return ()
+
+/-- Running `chooseStringOTLoop` for `0` sessions is `pure ()`. -/
+@[simp, scoped grind =, hcom_simps]
+theorem chooseStringOTLoop_zero (delta : List Bool) : chooseStringOTLoop delta 0 = pure () := rfl
 
 /-- Poll dynamic `fotFixedLen` sessions `0, …, k - 1` as party `1`, giving `.aborted` priority over
 `.pending`. -/
@@ -214,6 +228,10 @@ theorem isQueryBounded_replicate_uniformBits :
       | _, some .aborted => .aborted
       | .ready qs, some (.delivered q) => .ready (qs ++ [q])
       | _, _ => .pending
+
+/-- Polling `0` dynamic `fotFixedLen` sessions immediately returns `.ready []`. -/
+@[simp, scoped grind =, hcom_simps]
+theorem pollStringOTLoop_zero : pollStringOTLoop 0 = pure (.ready []) := rfl
 
 private theorem sendStringOTLoop_isQueryBounded (L : ℕ) (r : List Bool) (m0s : List (List Bool)) :
     ∀ k, OracleComp.IsQueryBounded (sendStringOTLoop L r m0s k) k
@@ -239,6 +257,20 @@ private theorem pollStringOTLoop_isQueryBounded :
   tags := List.ofFn fun t : Fin κ =>
     List.ofFn fun j : Fin (4 * κ) => checkVal c t.val (es.getD t.val []) (m0s.getD j.val [])
 
+/-- Indexed bit read of `(mkSetupResp c κ r m0s es).ys` for `t < κ`. -/
+@[scoped grind =, hcom_simps]
+theorem getD_mkSetupResp_ys {c κ t : ℕ} (ht : t < κ) (r : List Bool) (m0s es : List (List Bool)) :
+    (mkSetupResp c κ r m0s es).ys.getD t false = checkVal c t (es.getD t []) r := by
+  simp [mkSetupResp, List.getD_eq_getElem?_getD, ht]
+
+/-- Indexed tag-bit read of `(mkSetupResp c κ r m0s es).tags` for `t < κ` and `j < 4 * κ`. -/
+@[scoped grind =, hcom_simps]
+theorem getD_mkSetupResp_tags {c κ t j : ℕ} (ht : t < κ) (hj : j < 4 * κ)
+    (r : List Bool) (m0s es : List (List Bool)) :
+    ((mkSetupResp c κ r m0s es).tags.getD t []).getD j false =
+      checkVal c t (es.getD t []) (m0s.getD j []) := by
+  simp [mkSetupResp, List.getD_eq_getElem?_getD, ht, hj]
+
 /-- Verifier `1`'s setup consistency check on `resp`. -/
 @[expose] def checkSetupResp (c κ : ℕ) (delta : List Bool) (qs es : List (List Bool))
     (resp : SetupResp) : Bool :=
@@ -248,6 +280,8 @@ private theorem pollStringOTLoop_isQueryBounded :
         (checkVal c t.val (es.getD t.val []) (qs.getD j.val []) ^^
           (delta.getD j.val false && resp.ys.getD t.val false))
 
+/-- Entrywise characterization of `checkSetupResp c κ delta qs es resp = true`. -/
+@[hcom_simps]
 theorem checkSetupResp_eq_true_iff (c κ : ℕ) (delta : List Bool) (qs es : List (List Bool))
     (resp : SetupResp) :
     checkSetupResp c κ delta qs es resp = true ↔
@@ -266,24 +300,31 @@ theorem checkSetupResp_honest {c κ : ℕ} {delta r : List Bool} {m0s qs es : Li
     checkSetupResp c κ delta qs es (mkSetupResp c κ r m0s es) = true := by
   rw [checkSetupResp_eq_true_iff]
   intro t j
-  have htag : ((mkSetupResp c κ r m0s es).tags.getD t.val []).getD j.val false =
-      checkVal c t.val (es.getD t.val []) (m0s.getD j.val []) := by
-    simp [mkSetupResp, List.getD_eq_getElem?_getD, t.isLt, j.isLt]
-  have hy : (mkSetupResp c κ r m0s es).ys.getD t.val false =
-      checkVal c t.val (es.getD t.val []) r := by
-    simp [mkSetupResp, List.getD_eq_getElem?_getD, t.isLt]
   have hchk : checkVal c t.val (es.getD t.val []) (List.ofFn (ofList (c + κ) r)) =
       checkVal c t.val (es.getD t.val []) r := by
     have hmain : ofList c (List.ofFn (ofList (c + κ) r)) = ofList c r := funext fun i => by
       simp [ofList, show i.val < c + κ by omega]
     simp [checkVal, dotMain, hmain, ofList, show c + t.val < c + κ by omega]
-  rw [htag, hy, hq j, checkVal_select t.isLt, listXor_pair_self_left, hchk]
+  rw [getD_mkSetupResp_tags t.isLt j.isLt, getD_mkSetupResp_ys t.isLt, hq j,
+    checkVal_select t.isLt, listXor_pair_self_left, hchk]
   cases checkVal c t.val (es.getD t.val []) (m0s.getD j.val []) <;>
     cases delta.getD j.val false <;> cases checkVal c t.val (es.getD t.val []) r <;> rfl
 
 /-- Build committer `0`'s opening tag vector `T[j] = ⨁_{id ∈ ids} M_{j,0}[id]`. -/
 @[expose] def mkOpenTag (κ : ℕ) (m0s : List (List Bool)) (ids : List ℕ) : List Bool :=
   List.ofFn fun j : Fin (4 * κ) => xorList (m0s.getD j.val []) ids
+
+/-- Length of `mkOpenTag κ m0s ids` is `4 * κ`. -/
+@[simp, scoped grind =, hcom_simps]
+theorem length_mkOpenTag (κ : ℕ) (m0s : List (List Bool)) (ids : List ℕ) :
+    (mkOpenTag κ m0s ids).length = 4 * κ := by
+  simp [mkOpenTag]
+
+/-- Indexed bit read of `mkOpenTag κ m0s ids` for `j < 4 * κ`. -/
+@[scoped grind =, hcom_simps]
+theorem getD_mkOpenTag {κ j : ℕ} (hj : j < 4 * κ) (m0s : List (List Bool)) (ids : List ℕ) :
+    (mkOpenTag κ m0s ids).getD j false = xorList (m0s.getD j []) ids := by
+  simp [mkOpenTag, List.getD_eq_getElem?_getD, hj]
 
 /-- Verifier `1`'s opening check on `(ids, y, tag)`. -/
 @[expose] def checkOpenMsg (κ : ℕ) (delta : List Bool) (qs : List (List Bool))
@@ -293,6 +334,8 @@ theorem checkSetupResp_honest {c κ : ℕ} {delta r : List Bool} {m0s qs es : Li
       (xorList (qs.getD j.val []) ids ^^
         (delta.getD j.val false && (y ^^ xorBits recvD ids)))
 
+/-- Entrywise characterization of `checkOpenMsg κ delta qs recvD ids y tag = true`. -/
+@[hcom_simps]
 theorem checkOpenMsg_eq_true_iff (κ : ℕ) (delta : List Bool) (qs : List (List Bool))
     (recvD : ℕ → Option Bool) (ids : List ℕ) (y : Bool) (tag : List Bool) :
     checkOpenMsg κ delta qs recvD ids y tag = true ↔
@@ -329,15 +372,14 @@ theorem checkOpenMsg_honest {c κ : ℕ} {delta r : List Bool} {m0s qs : List (L
         cases xorBits bits rest <;> cases xorList r rest <;> rfl
   rw [checkOpenMsg_eq_true_iff]
   intro j
-  have htag : (mkOpenTag κ m0s ids).getD j.val false = xorList (m0s.getD j.val []) ids := by
-    simp [mkOpenTag, List.getD_eq_getElem?_getD, j.isLt]
   have hidsL : ∀ id ∈ ids, id < c + κ := fun id hid => Nat.lt_of_lt_of_le (hids id hid)
     (Nat.le_add_right c κ)
   have hxr : xorList (List.ofFn (ofList (c + κ) r)) ids = xorList r ids := by
     have hmain : ofList c (List.ofFn (ofList (c + κ) r)) = ofList c r := funext fun i => by
       simp [ofList, show i.val < c + κ by omega]
     rw [← linVec_dotProduct_ofList _ hids, hmain, linVec_dotProduct_ofList r hids]
-  rw [htag, hq j, xorList_select (L := c + κ) _ _ _ hidsL, listXor_pair_self_left, hxr, hxorD]
+  rw [getD_mkOpenTag j.isLt, hq j, xorList_select (L := c + κ) _ _ _ hidsL,
+    listXor_pair_self_left, hxr, hxorD]
   cases xorList (m0s.getD j.val []) ids <;> cases delta.getD j.val false <;>
     cases xorList r ids <;> cases xorBits bits ids <;> rfl
 
