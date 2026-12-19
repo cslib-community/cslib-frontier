@@ -644,8 +644,7 @@ private lemma ofWeierstrass_add_order2 (W : curve25519.toWeierstrass.toAffine.Po
       · field_simp [hu, hu1, h1u]
         ring
 
-/-- `ofWeierstrass` preserves point doubling on nonzero-`u` affine points. -/
-theorem ofWeierstrass_double {u v : Fp25519}
+private lemma ofWeierstrass_double {u v : Fp25519}
     (hns : curve25519.toWeierstrass.toAffine.Nonsingular u v) (hu : u ≠ 0) :
     ofWeierstrass (Affine.Point.some u v hns + Affine.Point.some u v hns) =
       edAdd (ofWeierstrass (Affine.Point.some u v hns))
@@ -755,9 +754,7 @@ theorem ofWeierstrass_double {u v : Fp25519}
       rw [heq]
       ring
 
-/-- `ofWeierstrass` preserves addition of nonzero-`u` affine points with distinct `u`-coordinates.
--/
-theorem ofWeierstrass_add_ne {u₁ v₁ u₂ v₂ : Fp25519}
+private lemma ofWeierstrass_add_ne {u₁ v₁ u₂ v₂ : Fp25519}
     (h₁ : curve25519.toWeierstrass.toAffine.Nonsingular u₁ v₁)
     (h₂ : curve25519.toWeierstrass.toAffine.Nonsingular u₂ v₂)
     (hu₁ : u₁ ≠ 0) (hu₂ : u₂ ≠ 0) (hne : u₁ ≠ u₂) :

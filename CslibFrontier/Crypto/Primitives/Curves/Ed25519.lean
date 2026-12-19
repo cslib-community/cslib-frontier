@@ -15,7 +15,6 @@ public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
