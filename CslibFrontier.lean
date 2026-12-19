@@ -9343,6 +9343,7 @@ public import CslibFrontier.GameTheory.Extensive.TreeIso
 public import CslibFrontier.Crypto.Protocols.CircuitPSI.Realization
 public import CslibFrontier.Logics.FirstOrder.Tuple
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACT
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.SizeTail
 public import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveZero
 public import CslibFrontier.Foundations.Data.List.StairRefinement
@@ -12073,6 +12074,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepet
 public import CslibFrontier.Computability.Circuit.Boolean.DepthFunctions
 public import CslibFrontier.Foundations.Data.Nat.ProgressionFreeAddress
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.Common
 public import CslibFrontier.Computability.Communication.Nondeterministic.LocalSeparation.Construction
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Initialize
 public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.TreeExtract
@@ -12637,6 +12639,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embeddi
 public import CslibFrontier.Logics.Propositional.Resolution.ResKLowerBound
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Concrete
 public import CslibFrontier.Computability.PCP.AffineConstraintComposition
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.BadCases
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.Permute
 public import CslibFrontier.Computability.Communication.Lifting.DiscrepancyOracle
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize
@@ -14368,6 +14371,7 @@ public import CslibFrontier.Crypto.Protocols.PKE.NaorYung.Word
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Live.Replacement
 public import CslibFrontier.GameTheory.Bimatrix.ZeroSum
 public import CslibFrontier.Foundations.Algebra.Homological.SnakeFiveNineLongExactSchanuelAndHilbertSyzygy.HilbertSyzygy
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.ExcessSize
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.SelfHeal
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.DualControl
@@ -15320,6 +15324,7 @@ public import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.WeightDimensions
 public import CslibFrontier.DataStructure.DisjointSet.UnionFind
 public import CslibFrontier.Foundations.Data.Code.NearestDecoding
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Protocol.Hybrid
 public import CslibFrontier.Foundations.Data.Nat.MasterTheorem
 public import CslibFrontier.Computability.Circuit.Arithmetic.BorderDeterminantal
@@ -19527,8 +19532,3 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Polar
 public import CslibFrontier.Foundations.Data.List.Filter
 public import CslibFrontier.Algorithms.ShortestPaths.Walk
 public import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.BadCases
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.Common
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.ExcessSize
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.SizeTail
-public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
