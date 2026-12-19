@@ -51,6 +51,10 @@ The source's bad Nash equilibrium of the clone protocol (coin-flipping clones, B
 literal three times) is not formalized here.
 
 The source is a preprint that has not been peer reviewed.
+
+## References
+
+* [HeckettCostaWaldchen2026]
 -/
 
 @[expose] public section
@@ -211,8 +215,13 @@ theorem cloneProtocol_clones_truthful_of_isStrongEquilibrium {k : ℕ} [NeZero k
   rw [cloneAnswerer, Fin.ofNat_eq_cast, Fin.cast_val_eq_self] at this
   exact this a
 
-/-- **The clone protocol answers users by a satisfying assignment**, the source's "correct at every
-strong Nash equilibrium" ([HeckettCostaWaldchen2026, Section 5]). Under the hypotheses of
+/-- **The clone protocol answers users by a satisfying assignment** ([HeckettCostaWaldchen2026,
+Section 5]).
+The source states correctness for its formula of Section 3, whose satisfying assignment is
+unique. For any formula with a unique satisfying assignment, this corollary gives correctness.
+The Section 3 formula itself is not formalized here.
+
+Under the hypotheses of
 `cloneProtocol_clones_truthful_of_isStrongEquilibrium`, at every strong equilibrium of the game of
 behavior strategies (hence at every strong Nash equilibrium) there is a satisfying assignment such
 that, on every deployment debate about a target `l` that clone `0`'s strategy reaches, the protocol
