@@ -7,7 +7,6 @@ Authors: Karn Seth, Davide Paglieri
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.Swap
 public import Mathlib.Analysis.SpecialFunctions.Complex.Arg
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
@@ -28,7 +27,16 @@ public section
 namespace Cslib.Quantum
 
 private theorem two_mul_I_mul_eq (θ : ℝ) :
-    2 * Complex.I * (θ : ℂ) = Complex.I * ((2 * θ : ℝ) : ℂ) := by push_cast; ring
+    2 * Complex.I * (θ : ℂ) = Complex.I * ((2 * θ : ℝ) : ℂ) := by
+  push_cast
+  ring
+
+private theorem star_exp_I_ofReal (θ : ℝ) :
+    star (Complex.exp (Complex.I * (θ : ℂ))) = Complex.exp (-(Complex.I * (θ : ℂ))) := by
+  rw [Complex.star_def, ← Complex.exp_conj]
+  congr 1
+  simp only [map_mul, Complex.conj_I, Complex.conj_ofReal]
+  ring
 
 /-! ### Elementary Trigonometric Phase-Gap Bounds -/
 
@@ -39,8 +47,10 @@ theorem sqrt_two_mul_le_arccos {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ2 : δ ≤ 2) :
     (Real.sqrt_le_iff.mpr ⟨by norm_num, by linarith only [hδ2]⟩).trans Real.two_le_pi
   have hcos : 1 - δ ≤ Real.cos (Real.sqrt (2 * δ)) := by
     have h := Real.one_sub_sq_div_two_le_cos (x := Real.sqrt (2 * δ))
-    rw [Real.sq_sqrt (by linarith only [hδ0])] at h; linarith only [h]
-  rw [← Real.arccos_cos (Real.sqrt_nonneg _) hxpi]; exact Real.arccos_le_arccos hcos
+    rw [Real.sq_sqrt (by linarith only [hδ0])] at h
+    linarith only [h]
+  rw [← Real.arccos_cos (Real.sqrt_nonneg _) hxpi]
+  exact Real.arccos_le_arccos hcos
 
 /-- Sharp upper bound `arccos (-1 + δ) ≤ π - √(2δ)` for `δ ∈ [0, 2]`. -/
 theorem arccos_neg_one_add_le {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ2 : δ ≤ 2) :
@@ -100,11 +110,13 @@ theorem abs_arg_exp_I_mul_eq_min {φ : ℝ} (h0 : 0 ≤ φ) (h2pi : φ ≤ 2 * R
     · have hexp : Complex.exp (((2 * Real.pi : ℝ) : ℂ) * Complex.I) = 1 := by
         simpa only [Complex.ofReal_mul, Complex.ofReal_ofNat] using Complex.exp_two_pi_mul_I
       rw [hexp, Complex.arg_one, abs_zero, sub_self, min_eq_right (by linarith [Real.pi_pos])]
-    · have hexp : Complex.exp ((φ : ℂ) * Complex.I) =
+    · have hshift : (φ : ℂ) * Complex.I =
+          (((φ - 2 * Real.pi : ℝ) : ℂ) * Complex.I) + 2 * Real.pi * Complex.I := by
+        push_cast
+        ring
+      have hexp : Complex.exp ((φ : ℂ) * Complex.I) =
           Complex.exp (((φ - 2 * Real.pi : ℝ) : ℂ) * Complex.I) := by
-        rw [show ((φ : ℂ) * Complex.I) =
-            (((φ - 2 * Real.pi : ℝ) : ℂ) * Complex.I) + 2 * Real.pi * Complex.I by push_cast; ring,
-          Complex.exp_periodic]
+        rw [hshift, Complex.exp_periodic]
       rw [hexp, Complex.exp_mul_I,
         Complex.arg_cos_add_sin_mul_I ⟨by linarith, by linarith [Real.pi_pos]⟩,
         abs_of_nonpos (by linarith), neg_sub, min_eq_right (by linarith)]
@@ -155,10 +167,13 @@ theorem norm_exp_I_mul_sub_one (θ : ℝ) :
     ‖Complex.exp (Complex.I * (θ : ℂ)) - 1‖ = 2 * |Real.sin (θ / 2)| := by
   rw [norm_exp_I_mul_sub_one_eq_sqrt]
   have hcos : Real.cos θ = 1 - 2 * Real.sin (θ / 2) ^ 2 := by
-    have h2 := Real.cos_two_mul' (θ / 2); rw [mul_div_cancel₀ _ two_ne_zero] at h2
+    have h2 := Real.cos_two_mul' (θ / 2)
+    rw [mul_div_cancel₀ _ two_ne_zero] at h2
     linear_combination h2 + Real.sin_sq_add_cos_sq (θ / 2)
-  rw [show 2 * (1 - Real.cos θ) = (2 * |Real.sin (θ / 2)|) ^ 2 by rw [hcos, mul_pow, sq_abs]; ring,
-    Real.sqrt_sq (mul_nonneg zero_le_two (abs_nonneg _))]
+  have hsq : 2 * (1 - Real.cos θ) = (2 * |Real.sin (θ / 2)|) ^ 2 := by
+    rw [hcos, mul_pow, sq_abs]
+    ring
+  rw [hsq, Real.sqrt_sq (mul_nonneg zero_le_two (abs_nonneg _))]
 
 /-- Negating a real phase preserves `‖exp (I * θ) - 1‖`. -/
 theorem norm_exp_neg_I_mul_sub_one (θ : ℝ) :
@@ -184,9 +199,12 @@ theorem norm_exp_I_mul_add_one (θ : ℝ) :
     ‖Complex.exp (Complex.I * (θ : ℂ)) + 1‖ = 2 * |Real.cos (θ / 2)| := by
   rw [norm_exp_I_mul_add_one_eq_sqrt]
   have hcos : Real.cos θ = 2 * Real.cos (θ / 2) ^ 2 - 1 := by
-    have h2 := Real.cos_two_mul (θ / 2); rwa [mul_div_cancel₀ _ two_ne_zero] at h2
-  rw [show 2 * (1 + Real.cos θ) = (2 * |Real.cos (θ / 2)|) ^ 2 by rw [hcos, mul_pow, sq_abs]; ring,
-    Real.sqrt_sq (mul_nonneg zero_le_two (abs_nonneg _))]
+    have h2 := Real.cos_two_mul (θ / 2)
+    rwa [mul_div_cancel₀ _ two_ne_zero] at h2
+  have hsq : 2 * (1 + Real.cos θ) = (2 * |Real.cos (θ / 2)|) ^ 2 := by
+    rw [hcos, mul_pow, sq_abs]
+    ring
+  rw [hsq, Real.sqrt_sq (mul_nonneg zero_le_two (abs_nonneg _))]
 
 /-- Negating a real phase preserves `‖exp (I * θ) + 1‖`. -/
 theorem norm_exp_neg_I_mul_add_one (θ : ℝ) :
@@ -220,7 +238,8 @@ theorem norm_exp_I_mul_arccos_add_one {μ : ℝ} (hlo : -1 ≤ μ) (hhi : μ ≤
 theorem sqrt_two_mul_le_norm_exp_I_mul_arccos_sub_one {μ δ : ℝ} (hδ : 0 ≤ δ) (hμ_lo : -1 ≤ μ)
     (hμ_hi : μ ≤ 1 - δ) :
     Real.sqrt (2 * δ) ≤ ‖Complex.exp (Complex.I * (Real.arccos μ : ℂ)) - 1‖ := by
-  rw [norm_exp_I_mul_arccos_sub_one hμ_lo (by linarith)]; exact Real.sqrt_le_sqrt (by linarith)
+  rw [norm_exp_I_mul_arccos_sub_one hμ_lo (by linarith)]
+  exact Real.sqrt_le_sqrt (by linarith)
 
 /-- One-sided single-step chordal gap for the conjugate eigenphase. -/
 theorem sqrt_two_mul_le_norm_exp_neg_I_mul_arccos_sub_one {μ δ : ℝ} (hδ : 0 ≤ δ) (hμ_lo : -1 ≤ μ)
@@ -233,7 +252,9 @@ theorem sqrt_two_mul_le_norm_exp_neg_I_mul_arccos_sub_one {μ δ : ℝ} (hδ : 0
 theorem two_mul_sqrt_mul_le_norm_exp_two_I_mul_arccos_sub_one {μ δ : ℝ} (hμ : |μ| ≤ 1 - δ) :
     2 * Real.sqrt (δ * (2 - δ)) ≤ ‖Complex.exp (2 * Complex.I * (Real.arccos μ : ℂ)) - 1‖ := by
   rw [norm_exp_two_I_mul_arccos_sub_one]
-  have hsq : μ ^ 2 ≤ (1 - δ) ^ 2 := by rw [← sq_abs]; exact pow_le_pow_left₀ (abs_nonneg μ) hμ 2
+  have hsq : μ ^ 2 ≤ (1 - δ) ^ 2 := by
+    rw [← sq_abs]
+    exact pow_le_pow_left₀ (abs_nonneg μ) hμ 2
   exact mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (by nlinarith)) zero_le_two
 
 /-- Simplified two-step chordal gap `2√δ ≤ ‖exp (2 * I * arccos μ) - 1‖` for `|μ| ≤ 1 - δ`. -/
@@ -339,19 +360,13 @@ theorem arccos_one_sub_le_pi_div_two_mul_sqrt {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1
   have h2sin : 2 * Real.sin (θ / 2) = Real.sqrt (2 * δ) := by
     have hnn := Real.sin_nonneg_of_nonneg_of_le_pi (div_nonneg hθ0 zero_le_two)
       (by linarith [Real.pi_pos])
-    rw [← Real.sqrt_sq (mul_nonneg zero_le_two hnn)]; congr 1; linear_combination 2 * hsin_sq
+    rw [← Real.sqrt_sq (mul_nonneg zero_le_two hnn)]
+    congr 1
+    linear_combination 2 * hsin_sq
   have hmul_pi : θ ≤ Real.sin (θ / 2) * Real.pi :=
     (div_le_iff₀ Real.pi_pos).mp
       (by rwa [show (2 / Real.pi) * (θ / 2) = θ / Real.pi by ring] at hsin)
-  rw [← h2sin]; linarith [hmul_pi]
-
-/-! ### Automation API -/
-
-attribute [simp, scoped grind =, szegedy_simps]
-  abs_arg_exp_neg_I_mul abs_arg_exp_I_mul_arccos
-  abs_arg_exp_two_I_mul_arccos abs_arg_exp_neg_two_I_mul_arccos
-  norm_exp_neg_I_mul_sub_one norm_exp_neg_I_mul_add_one
-
-attribute [scoped grind =, szegedy_simps] abs_arg_exp_neg_I_mul_arccos
+  rw [← h2sin]
+  linarith [hmul_pi]
 
 end Cslib.Quantum

@@ -13,20 +13,20 @@ public import CslibFrontier.Init
 # The simp set `szegedy_simps`
 
 Declares the domain simp set `szegedy_simps` in a dedicated `Init` module so that
-`CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.Basic` and its downstream submodules can
-populate and invoke `simp only [szegedy_simps]`.
+`CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.Swap` and
+`CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk` can populate and invoke
+`simp only [szegedy_simps]`.
 
 ## Main definitions
 
-* `szegedy_simps`: normalizes Szegedy walk operator-algebra products (`Aᴴ A`, `Bᴴ B`, `Aᴴ B`,
-  `S * S`, projector idempotence, reflection involutions, swap conjugations) and Hermitian
-  inner-product / Euclidean `toLp` reductions.
+* `szegedy_simps`: normalizes Szegedy walk isometry/swap products (`Aᴴ A`, `Bᴴ B`, `Aᴴ B`, `Bᴴ A`,
+  `Aᴴ S`, `Bᴴ S`, `S A`, `S S`) and Hermitian dot-product contractions on lifted vectors.
 -/
 
 public meta section
 
-/-- Domain simp set for Szegedy quantum walk operator algebra, swap conjugations, and
-Euclidean inner-product / dot-product normalization. -/
+/-- Domain simp set for Szegedy quantum walk isometry/swap products and lifted Hermitian
+dot-product contractions. -/
 register_simp_attr szegedy_simps
 
 end
