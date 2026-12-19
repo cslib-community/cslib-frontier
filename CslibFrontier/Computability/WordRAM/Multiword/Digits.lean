@@ -41,8 +41,11 @@ variable {r : ℕ}
 @[expose] def value (β : ℕ) (x : Data r) (ds : List (Fin r)) : ℕ :=
   Nat.ofDigits β (ds.map x.regs)
 
+/-- An empty digit list has value zero. -/
+@[simp, scoped grind =] theorem value_nil (β : ℕ) (x : Data r) : value β x [] = 0 := rfl
+
 /-- Prepending a register adjoins its digit as the low digit. -/
-theorem value_cons (β : ℕ) (x : Data r) (d : Fin r) (ds : List (Fin r)) :
+@[scoped grind =] theorem value_cons (β : ℕ) (x : Data r) (d : Fin r) (ds : List (Fin r)) :
     value β x (d :: ds) = x.regs d + β * value β x ds := rfl
 
 /-- The value of a digit list depends only on the registers it lists. -/
@@ -60,19 +63,42 @@ theorem value_eq_zero_of_forall {β : ℕ} {x : Data r} {ds : List (Fin r)}
 @[expose] def Bounded (β : ℕ) (x : Data r) (ds : List (Fin r)) : Prop :=
   ∀ i ∈ ds, x.regs i < β
 
+/-- An empty digit list is vacuously bounded. -/
+@[simp] theorem bounded_nil (β : ℕ) (x : Data r) : Bounded β x [] :=
+  fun _ h => nomatch h
+
+/-- A non-empty digit list is bounded iff its head digit and tail are bounded. -/
+@[simp, scoped grind =] theorem bounded_cons (β : ℕ) (x : Data r) (d : Fin r) (ds : List (Fin r)) :
+    Bounded β x (d :: ds) ↔ x.regs d < β ∧ Bounded β x ds := by
+  simp [Bounded]
+
+/-- Concatenating two digit lists is bounded iff both parts are bounded. -/
+@[simp, scoped grind =] theorem bounded_append (β : ℕ) (x : Data r) (as bs : List (Fin r)) :
+    Bounded β x (as ++ bs) ↔ Bounded β x as ∧ Bounded β x bs := by
+  simp only [Bounded, List.mem_append, or_imp, forall_and]
+
+/-- Extract the digit bound of any member of a bounded register list. -/
+theorem Bounded.lt_of_mem {β : ℕ} {x : Data r} {ds : List (Fin r)}
+    (h : Bounded β x ds) {i : Fin r} (hi : i ∈ ds) : x.regs i < β :=
+  h i hi
+
+scoped grind_pattern Bounded.lt_of_mem => Bounded β x ds, i ∈ ds
+
 /-- A bounded digit list reconstructs a value strictly below `β ^ ds.length`. -/
 theorem value_lt_pow {β : ℕ} {x : Data r} {ds : List (Fin r)}
     (hd : Bounded β x ds) : value β x ds < β ^ ds.length := by
   simpa only [value, List.length_map] using
     Nat.ofDigits_lt_base_pow_length_of_pos (ds.map x.regs) (List.forall_mem_map.mpr hd)
 
+scoped grind_pattern value_lt_pow => value β x ds, Bounded β x ds
+
 /-- Concatenating two little-endian digit lists shifts the high list by `β ^ as.length`. -/
-theorem value_append (β : ℕ) (x : Data r) (as bs : List (Fin r)) :
+@[scoped grind =] theorem value_append (β : ℕ) (x : Data r) (as bs : List (Fin r)) :
     value β x (as ++ bs) = value β x as + β ^ as.length * value β x bs := by
   simp only [value, List.map_append, Nat.ofDigits_append, List.length_map]
 
 /-- A singleton digit list has the value of its sole register. -/
-theorem value_singleton (β : ℕ) (x : Data r) (d : Fin r) :
+@[simp, scoped grind =] theorem value_singleton (β : ℕ) (x : Data r) (d : Fin r) :
     value β x [d] = x.regs d := by
   simp only [value, List.map_singleton, Nat.ofDigits_singleton]
 
@@ -80,7 +106,7 @@ theorem value_singleton (β : ℕ) (x : Data r) (d : Fin r) :
 theorem value_eq_zero_iff {β : ℕ} (hβ : 0 < β) {x : Data r} {ds : List (Fin r)} :
     value β x ds = 0 ↔ ∀ d ∈ ds, x.regs d = 0 := by
   induction ds with
-  | nil => simp [value]
+  | nil => simp
   | cons d ds ih =>
     rw [value_cons, Nat.add_eq_zero_iff, mul_eq_zero, ih]
     simp [hβ.ne']
