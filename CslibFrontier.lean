@@ -7307,6 +7307,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontier.Crypto.Primitives.PRF.MultiKey
 public import CslibFrontier.Foundations.Data.Set.Card
+public import CslibFrontier.Crypto.Computational.Falcon.QROM.FalconEUFCMA
 public import CslibFrontier.Foundations.Data.StackTape
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedVandermonde
 public import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
@@ -9156,6 +9157,7 @@ public import CslibFrontier.Crypto.Computational.ShamirIBS.Scheme
 public import CslibFrontier.Logics.Propositional.CNF.Occurrence
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDSubspace
 public import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW
+public import CslibFrontier.Crypto.Computational.Falcon.QROM
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Randomized
 public import CslibFrontier.Crypto.Primitives.SDitH.PRG
 public import CslibFrontier.GameTheory.Bimatrix.Basic

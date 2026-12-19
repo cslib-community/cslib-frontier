@@ -1746,6 +1746,15 @@ Not peer reviewed as cited here.
 Bibliographic metadata checked via the arXiv API on 2026-12-10 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
 Cited in [BorderFactorClosure.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Factorization/BorderFactorClosure.lean) as inspiration for the Furstenberg-diagonal route to the exact-to-border polynomial factorization bound (`approximatedWithin_of_dvd`, tracking `#14351`; primary-source registration remains open).
 
+<a id="bhaumikhuang2026"></a>
+## bhaumikhuang2026
+
+Ritam Bhaumik and Yu-Hsuan Huang.
+"Indistinguishability Lifting for Keyed Oracles, Compressed Ideal Cipher, and More Applications."
+IACR Cryptology ePrint Archive, Paper 2026/2324, 2026 (https://eprint.iacr.org/2026/2324, bibliography key `BhaumikHuang2026`).
+Bibliographic metadata only (from the bibliography of [jacksonmiller2026](#jacksonmiller2026)); the primary PDF was not inspected locally in this pass and no internal theorem or page locators are attributed here.
+Cited in [FalconEUFCMA.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/FalconEUFCMA.lean) and [QROM.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM.lean) as the attribution for the `64 Q² δ` keyed-oracle switching term in Theorem 1 of [jacksonmiller2026](#jacksonmiller2026).
+
 <a id="bhr12"></a>
 ## bhr12
 
@@ -6440,8 +6449,8 @@ Also cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/V
 Kelsey A. Jackson and Carl A. Miller.
 "Bounding the Security of the FALCON Signature Scheme in the Quantum Random Oracle Model."
 IACR Cryptology ePrint Archive, Paper 2026/3034 (https://eprint.iacr.org/2026/3034) and `arXiv:2611.33666v2` (https://arxiv.org/pdf/2611.33666.pdf, revised 2026-12-14, 29 pp., SHA-256 `f8d232af1725a20e04b1b0cc533f3352f532a01b888c90955ea98b315389fa9a`, bibliography key `JacksonMiller2026`).
-Checked firsthand on 2026-12-19 UTC against `arXiv:2611.33666v2` PDF and LaTeX source: Figure 2 (p. 4, `Sign_H` vs `Sign^+_H`), Section 2 (p. 6, Rényi divergence), Section 3 (Definitions 19–20 and Lemma 3, p. 11, quadratic QROM reprogramming barrier for subset search), Section 4.1 (Theorem 1, p. 12, Eq. (27); Lemma 4, p. 13, Klein sampler Rényi/SD bounds — noting that printed Eq. (29) writes exponent `1/(a+1)` instead of the exact Prest exponent `1/(a-1)`; Lemmas 5–6, pp. 13–14, `Sign` vs `Sign^+` acceptance variation and exact `Δ(P, X) = E[|k_r - k̄|]/(2 k̄)`; Lemma 7, p. 15, Measure-and-Reprogram; Lemmas 11–13, pp. 20–21, trapdoor-free simulation and key-conditioning / NTRU switch).
-Cited by [GPVTrapdoor.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/GPVTrapdoor.lean), [RenyiTrapdoorLoss.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/RenyiTrapdoorLoss.lean), and [HashAndSignQROM.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/HashAndSignQROM.lean).
+Checked firsthand on 2026-12-19 UTC against `arXiv:2611.33666v2` PDF and LaTeX source: Figure 2 (p. 4, `Sign_H` vs `Sign^+_H`), Section 2 (pp. 4–6, NTRU trapdoor and Rényi divergence), Definitions 14–16 (pp. 9–10, NTRU learning and single-target Hermite-form R-ISIS), Section 3 (Definitions 19–20 and Lemma 3, p. 11, quadratic QROM reprogramming barrier for subset search), Section 4.1 (Theorem 1, p. 12, Eq. (27); Lemma 4, p. 13, Klein sampler Rényi/SD bounds — noting that printed Eq. (29) writes exponent `1/(a+1)` instead of the exact Prest exponent `1/(a-1)`; Lemmas 5–6, pp. 13–14, `Sign` vs `Sign^+` acceptance variation and exact `Δ(P, X) = E[|k_r - k̄|]/(2 k̄)`; Lemma 7, p. 15, Measure-and-Reprogram; Lemmas 8–9, pp. 17–18, negacyclic `rotMatrix` invertibility and unimodular NTRU kernel lattice equivalence; Lemmas 11–13, pp. 20–21, trapdoor-free simulation and key-conditioning / NTRU switch), Section 4.2 (pp. 22–23, key recovery and sEUF-CMA), Section 4.3 (Lemma 14, p. 24, ISIS ↔ SIS reduction; Section 4.3.3, Tables 1–2 and Eqs. (79)–(85), pp. 25–27, NIST query bounds and concrete FALCON-512 / FALCON-1024 / SL1 / SL4-5 parameter thresholds — noting that printed Eq. (84) multiplies by `p_GS⁻¹ = 4` instead of dividing by it).
+Cited by [GPVTrapdoor.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/GPVTrapdoor.lean), [RenyiTrapdoorLoss.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/RenyiTrapdoorLoss.lean), [HashAndSignQROM.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/HashAndSignQROM.lean), [FalconEUFCMA.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM/FalconEUFCMA.lean), and [QROM.lean](../CslibFrontier/Crypto/Computational/Falcon/QROM.lean).
 
 <a id="jainklaucksantha2010"></a>
 ## jainklaucksantha2010
