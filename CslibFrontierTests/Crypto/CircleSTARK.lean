@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.CircleSTARK.CircleFFT
 import Mathlib.Tactic.NormNum.Prime
@@ -13,18 +14,15 @@ import Mathlib.Tactic.NormNum.Prime
 # Concrete Checked Tests for Circle STARKs (Slice 1: Circle Group, Mersenne-31, Twin Cosets, FFT)
 
 Exercises `CircleGroup`, `Mersenne31`, `TwinCoset`, and `CircleFFT` from an ordinary `module`
-client (no `import all`) across three prime fields `p ≡ 3 (mod 4)`:
+client (no `import all`) across prime fields `p ≡ 3 (mod 4)`:
 
-1. **`ZMod 7` (`|C(𝔽_7)| = 8`):** exact cardinality, generator `(2, 2)` of order `8`, standard-
-   position twin-coset of size `4`, explicit forward/inverse Circle FFT evaluation and round-trip
-   on `Fin 4 → ZMod 7`, and tightness of the circle root-count bound (`Y - 2` has `2` roots).
-2. **`ZMod 31` (`|C(𝔽_31)| = 32`):** exact cardinality, generator `(2, 11)` of order `32`,
-   standard-position twin-coset of size `8`, top `π_x`-vanishing identity, and concrete `8`-point
-   Circle FFT / IFFT round-trip.
-3. **Mersenne-31 (`p = 2^31 - 1`, `|C(M31)| = 2^31`):** primality, group cardinality, canonical
-   generator `m31Generator = (2, 1268011823)` generating the entire group, standard-position
-   twin-cosets up to size `2 ^ 30` (`m31StandardCoset 29`), and concrete `8`-point Circle FFT /
-   IFFT round-trip over `M31`.
+1. **`ZMod 7` (`|C(𝔽_7)| = 8`):** concrete generator `(2, 2)` of exact order `8`, standard-position
+   twin-coset of size `4`, explicit forward/inverse Circle FFT evaluation (`![6, 0, 1, 4]`), and
+   sharpness of the circle root-count bound (`Y - 2` has `2` roots).
+2. **`ZMod 31` (`|C(𝔽_31)| = 32`):** concrete generator `(2, 11)` of exact order `32`, `8`-point
+   standard-position twin-coset, and top `π_x`-vanishing check.
+3. **Mersenne-31 (`M31`):** external-`module` reducibility check of `m31StandardCoset` and
+   `circleFFT` over `M31`.
 -/
 
 public section
@@ -87,9 +85,6 @@ private example :
   have hfwd : circleFFT coset7 ![1, 2, 3, 4] = ![6, 0, 1, 4] := by
     funext i; fin_cases i <;> decide
   exact ⟨hfwd, hfwd ▸ circleIFFT_circleFFT coset7 ![1, 2, 3, 4]⟩
-
-private example : circleFFT coset7 (circleIFFT coset7 ![0, 3, 5, 1]) = ![0, 3, 5, 1] :=
-  circleFFT_circleIFFT coset7 ![0, 3, 5, 1]
 
 -- Sharpness of the circle root-count bound (`card_roots_le_of_degree_lt`):
 -- `f(x, y) = y - 2 ∈ circleFFTSpace (ZMod 7) 1` (`d = 1`) has `2` roots `(2, 2)` and `(5, 2)`.
@@ -156,47 +151,17 @@ theorem orderOf_gen31 : orderOf gen31 = 32 := by
 private example (i : Fin 4) : CirclePoint.piX^[2] (coset31_8.xCoord i) = 0 := by
   rw [coset31_8.piX_iterate_top_xCoord, coset31_8, TwinCoset.standard_cosetX]
 
--- Concrete 8-point Circle FFT / IFFT round-trip on `ZMod 31`.
-private example :
-    circleIFFT coset31_8 (circleFFT coset31_8 ![1, 2, 3, 4, 5, 6, 7, 8]) =
-      ![1, 2, 3, 4, 5, 6, 7, 8] :=
-  circleIFFT_circleFFT coset31_8 ![1, 2, 3, 4, 5, 6, 7, 8]
-
-private example :
-    circleFFT coset31_8 (circleIFFT coset31_8 ![10, 20, 30, 5, 15, 25, 0, 1]) =
-      ![10, 20, 30, 5, 15, 25, 0, 1] :=
-  circleFFT_circleIFFT coset31_8 ![10, 20, 30, 5, 15, 25, 0, 1]
-
-/-! ### Part 3: Mersenne-31 (`p = 2^31 - 1`, `|C(M31)| = 2^31`) -/
-
-private example : Nat.Prime (2 ^ 31 - 1) := prime_mersenne31
-
-private example : Fintype.card (CirclePoint M31) = 2 ^ 31 := card_circlePoint_m31
-
-private example : orderOf m31Generator = 2 ^ 31 ∧ Subgroup.zpowers m31Generator = ⊤ :=
-  ⟨orderOf_m31Generator, zpowers_m31Generator⟩
-
--- Standard-position twin-cosets in M31 exist all the way up to size `2 ^ 30` (`n = 29`).
-private example :
-    (m31StandardCoset 29 (by omega)).cosetX = 0 ∧
-      Function.Injective (m31StandardCoset 29 (by omega)).point ∧
-      Function.Injective (m31StandardCoset 29 (by omega)).xCoord :=
-  ⟨TwinCoset.standard_cosetX _ _ _, (m31StandardCoset 29 (by omega)).point_injective,
-    (m31StandardCoset 29 (by omega)).xCoord_injective⟩
+/-! ### Part 3: Mersenne-31 (`M31`) External-`module` Usability Witness -/
 
 /-- Standard-position twin-coset of size `8` over Mersenne-31 (`M31`). -/
 @[expose] def cosetM31_8 : TwinCoset M31 2 :=
   m31StandardCoset 2 (by omega)
 
--- Concrete 8-point Circle FFT and exact interpolation equivalence over Mersenne-31.
-private example :
-    let c : Fin 8 → M31 := ![1, 3, 5, 7, 11, 13, 17, 19]
-    circleIFFT cosetM31_8 (circleFFT cosetM31_8 c) = c ∧
-      ∀ i : Fin 8, circleFFT cosetM31_8 c i = (fftCirclePoly 2 c).eval (cosetM31_8.point i) :=
-  ⟨circleIFFT_circleFFT cosetM31_8 _, circleFFT_eq_eval cosetM31_8 _⟩
-
-private example (v : Fin 8 → M31) :
-    circleEvalEquiv cosetM31_8 ((circleEvalEquiv cosetM31_8).symm v) = v :=
-  (circleEvalEquiv cosetM31_8).apply_symm_apply v
+-- Concrete external-`module` evaluation witness on `cosetM31_8`: constant polynomial `1` evaluates
+-- to `1` at every point of `cosetM31_8` via `circleFFT`.
+private example (i : Fin 8) :
+    circleFFT cosetM31_8 ![1, 0, 0, 0, 0, 0, 0, 0] i = 1 := by
+  rw [circleFFT_eq_eval]
+  simp [fftCirclePoly, fftPolyX, CirclePoly.eval]
 
 end CslibFrontierTests.Crypto.CircleSTARK

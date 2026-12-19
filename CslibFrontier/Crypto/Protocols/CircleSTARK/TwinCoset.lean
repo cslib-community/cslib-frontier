@@ -98,9 +98,6 @@ structure TwinCoset (F : Type*) [Field F] (n : ℕ) where
 
 namespace TwinCoset
 
-private theorem two_pow_succ_eq (n : ℕ) : 2 ^ (n + 1) = 2 ^ n + 2 ^ n := by
-  rw [pow_succ, mul_two]
-
 variable {F : Type*} [Field F]
 
 section Basic
@@ -124,7 +121,7 @@ def point (i : Fin (2 ^ (n + 1))) : CirclePoint F :=
   else
     D.pointNeg ⟨i.val - 2 ^ n, by
       have hi := i.isLt
-      have h2 := two_pow_succ_eq n
+      have h2 : 2 ^ (n + 1) = 2 * 2 ^ n := Nat.pow_succ'
       omega⟩
 
 /-- The `x`-coordinate map `j ↦ (Q * g ^ j).x` on the half-domain `Fin (2 ^ n)`. -/
@@ -148,7 +145,7 @@ theorem point_pos_idx (j : Fin (2 ^ n)) :
 
 @[simp, scoped grind =]
 theorem point_neg_idx (j : Fin (2 ^ n)) :
-    D.point ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq n; omega⟩ =
+    D.point ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩ =
       D.pointNeg j := by
   have hnot : ¬ j.val + 2 ^ n < 2 ^ n := by omega
   simp only [point, hnot, ↓reduceDIte, Nat.add_sub_cancel]
@@ -172,7 +169,7 @@ theorem point_x (i : Fin (2 ^ (n + 1))) :
   split_ifs with h
   · simp [Nat.mod_eq_of_lt h]
   · have hi := i.isLt
-    have h2 := two_pow_succ_eq n
+    have h2 : 2 ^ (n + 1) = 2 * 2 ^ n := Nat.pow_succ'
     have hmod : i.val % 2 ^ n = i.val - 2 ^ n := by
       have heq : i.val = (i.val - 2 ^ n) + 2 ^ n := by omega
       conv_lhs => rw [heq]
@@ -231,8 +228,9 @@ theorem point_injective : Function.Injective D.point := by
   · exact Fin.ext (by simpa using congrArg Fin.val (D.pointPos_injective h))
   · exact absurd h (D.pointPos_ne_pointNeg _ _)
   · exact absurd h.symm (D.pointPos_ne_pointNeg _ _)
-  · have hpos : D.pointPos ⟨i.val - 2 ^ n, by have := i.isLt; have := two_pow_succ_eq n; omega⟩ =
-        D.pointPos ⟨j.val - 2 ^ n, by have := j.isLt; have := two_pow_succ_eq n; omega⟩ := by
+  · have h2 : 2 ^ (n + 1) = 2 * 2 ^ n := Nat.pow_succ'
+    have hpos : D.pointPos ⟨i.val - 2 ^ n, by have := i.isLt; omega⟩ =
+        D.pointPos ⟨j.val - 2 ^ n, by have := j.isLt; omega⟩ := by
       have := congrArg CirclePoint.J h
       simpa only [pointNeg, CirclePoint.J_J] using this
     have hsub : i.val - 2 ^ n = j.val - 2 ^ n := by
@@ -286,12 +284,12 @@ def halve {n : ℕ} (D : TwinCoset F (n + 1)) : TwinCoset F n where
 
 /-- For `n + 1`, shifting an `x`-domain index by `2 ^ n` negates `xCoord`. -/
 theorem xCoord_add_half {n : ℕ} (D : TwinCoset F (n + 1)) (j : Fin (2 ^ n)) :
-    D.xCoord ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq n; omega⟩ =
+    D.xCoord ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩ =
       -(D.xCoord ⟨j.val, lt_of_lt_of_le j.isLt
         (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩) := by
   have hneg : D.gen ^ (2 ^ n) = CirclePoint.negOne :=
     CirclePoint.pow_two_pow_pred_eq_negOne D.h2 (Nat.succ_pos n) D.horder
-  have hpt : D.pointPos ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq n; omega⟩ =
+  have hpt : D.pointPos ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩ =
       CirclePoint.negOne * D.pointPos ⟨j.val, lt_of_lt_of_le j.isLt
         (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ := by
     simp only [pointPos, pow_add, hneg]
@@ -346,7 +344,7 @@ theorem halve_cosetX {n : ℕ} (D : TwinCoset F (n + 1)) : D.halve.cosetX = D.co
   simp only [cosetX, halve, ← pow_mul, ← pow_succ']
 
 /-- Disjointness invariant for `t`-fold iterated halving `D ↦ π^[t](D)`. -/
-theorem halveIter_hdisj :
+private theorem halveIter_hdisj :
     ∀ {t n : ℕ} (D : TwinCoset F n), t ≤ n →
       ∀ k : ℕ, (D.shift ^ (2 ^ t)) ^ 2 ≠ (D.gen ^ (2 ^ t)) ^ k
   | 0, _, D, _, k, hk => by
@@ -373,7 +371,7 @@ def halveIter {n : ℕ} (D : TwinCoset F n) (t : ℕ) (ht : t ≤ n) : TwinCoset
     rw [orderOf_pow' _ (Nat.two_pow_pos t).ne', D.horder]
     have hdvd : 2 ^ t ∣ 2 ^ n := Nat.pow_dvd_pow 2 ht
     rw [Nat.gcd_eq_right hdvd, Nat.pow_div ht (by omega : 0 < 2)]
-  hdisj := halveIter_hdisj D ht
+  hdisj := by exact halveIter_hdisj D ht
 
 @[simp, scoped grind =]
 theorem halveIter_zero_xCoord {n : ℕ} (D : TwinCoset F n) (j : Fin (2 ^ n)) :

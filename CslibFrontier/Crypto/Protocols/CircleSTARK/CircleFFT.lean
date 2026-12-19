@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.CircleSTARK.TwinCoset
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Algebra.Polynomial.Degree.Defs
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Ring
@@ -20,11 +21,10 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the circle coordinate ring `CirclePoly F ≃ F[x, y] / (x² + y² - 1)`,
 its integral-domain and circle root-counting properties, the Riemann–Roch and FFT spaces
-`circleRRSpace` / `circleFFTSpace`, the `π_x`-Chebyshev polynomial hierarchy `piXPoly`, the
-univariate and bivariate Circle FFT basis reconstructions `fftPolyX` / `fftCirclePoly`, and the
-computable forward/inverse butterfly transforms `circleFFTX` / `circleIFFTX` and `circleFFT` /
-`circleIFFT` establishing an exact linear interpolation bijection on every twin-coset domain
-([HabockLevitPapini2024], locator not verified).
+`circleRRSpace` / `circleFFTSpace`, the univariate and bivariate Circle FFT basis reconstructions
+`fftPolyX` / `fftCirclePoly`, and the computable forward/inverse butterfly transforms
+`circleFFTX` / `circleIFFTX` and `circleFFT` / `circleIFFT` establishing an exact linear
+interpolation bijection on every twin-coset domain ([HabockLevitPapini2024], locator not verified).
 
 ## Main definitions
 
@@ -35,7 +35,6 @@ computable forward/inverse butterfly transforms `circleFFTX` / `circleIFFTX` and
   `{f₀(x) + y · f₁(x) | deg f₀ < k ∧ deg f₁ < k}`.
 * `Cslib.Crypto.Protocols.CircleSTARK.circleRRSpace`: the `(2 * d + 1)`-dimensional Riemann–Roch
   space `{f₀(x) + y · f₁(x) | deg f₀ ≤ d ∧ deg f₁ < d}` of total degree `≤ d`.
-* `Cslib.Crypto.Protocols.CircleSTARK.piXPoly`: the `k`-fold composition of `2 X² - 1` (`T_{2^k}`).
 * `Cslib.Crypto.Protocols.CircleSTARK.fftPolyX`,
   `Cslib.Crypto.Protocols.CircleSTARK.fftCirclePoly`: recursive Circle FFT basis reconstructions
   (`1, y, x, xy, 2x² - 1, ...`).
@@ -80,9 +79,6 @@ computable forward/inverse butterfly transforms `circleFFTX` / `circleIFFTX` and
 namespace Cslib.Crypto.Protocols.CircleSTARK
 
 open Polynomial Finset
-
-private theorem two_pow_succ_eq_add (n : ℕ) : 2 ^ (n + 1) = 2 ^ n + 2 ^ n := by
-  rw [pow_succ, mul_two]
 
 /-! ### Section 1: Circle Coordinate Ring `CirclePoly F ≃ F[x, y] / (x² + y² - 1)` -/
 
@@ -636,24 +632,8 @@ theorem card_roots_le_natDegree_normPoly (h2 : (2 : F) ≠ 0) {f : CirclePoly F}
   calc S.card
       = ∑ a ∈ S.image CirclePoint.x, (S.filter fun P => P.x = a).card := hfib
     _ ≤ ∑ a ∈ S.image CirclePoint.x, (normPoly f).rootMultiplicity a := Finset.sum_le_sum hterm
-    _ = ∑ a ∈ S.image CirclePoint.x, Multiset.count a (normPoly f).roots := by
-        simp [Polynomial.count_roots]
-    _ ≤ (normPoly f).roots.card := by
-        rw [← Multiset.toFinset_sum_count_eq (normPoly f).roots]
-        have hsub : (S.image CirclePoint.x).filter (fun a => a ∈ (normPoly f).roots) ⊆
-            (normPoly f).roots.toFinset := fun a ha =>
-          Multiset.mem_toFinset.mpr (Finset.mem_filter.mp ha).2
-        calc ∑ a ∈ S.image CirclePoint.x, Multiset.count a (normPoly f).roots
-            = ∑ a ∈ (S.image CirclePoint.x).filter (fun a => a ∈ (normPoly f).roots),
-                Multiset.count a (normPoly f).roots := by
-              rw [Finset.sum_filter]
-              refine Finset.sum_congr rfl fun a _ => ?_
-              split_ifs with hm
-              · rfl
-              · exact Multiset.count_eq_zero_of_notMem hm
-          _ ≤ ∑ a ∈ (normPoly f).roots.toFinset, Multiset.count a (normPoly f).roots :=
-              Finset.sum_le_sum_of_subset hsub
-    _ ≤ (normPoly f).natDegree := Polynomial.card_roots' (normPoly f)
+    _ ≤ (normPoly f).natDegree :=
+        Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree (normPoly f) _
 
 /-- `natDegree` bound on `normPoly f` when `deg f₀ ≤ d` and `deg f₁ < d` (covering both
 `circleFFTSpace F d` and `circleRRSpace F d`). -/
@@ -739,66 +719,9 @@ theorem circleFFTSpace_le_circleRRSpace (k : ℕ) :
 
 end Spaces
 
-/-! ### Section 4: `π_x` Polynomial Hierarchy and Circle FFT Basis -/
+/-! ### Section 4: Circle FFT Basis Polynomials -/
 
 noncomputable section FFTPoly
-
-/-- The `k`-fold composition of `2 X² - 1` (`piXPoly 0 = X`, `piXPoly (k + 1) = (piXPoly k).comp
-(2 X² - 1)`), equal to the Chebyshev polynomial `T_{2^k}(X)`. -/
-def piXPoly (F : Type*) [CommRing F] : ℕ → F[X]
-  | 0 => Polynomial.X
-  | k + 1 => (piXPoly F k).comp (2 * Polynomial.X ^ 2 - 1)
-
-@[simp, scoped grind =]
-theorem eval_piXPoly {F : Type*} [CommRing F] (k : ℕ) (x : F) :
-    (piXPoly F k).eval x = CirclePoint.piX^[k] x := by
-  induction k generalizing x with
-  | zero => simp [piXPoly]
-  | succ k ih =>
-    rw [piXPoly, Polynomial.eval_comp, ih, Function.iterate_succ_apply]
-    simp [CirclePoint.piX]
-
-/-- Degree and leading coefficient of `2 X² - 1` over a field with `2 ≠ 0`. -/
-private theorem natDegree_two_X_sq_sub_one {F : Type*} [Field F] (h2 : (2 : F) ≠ 0) :
-    (2 * Polynomial.X ^ 2 - 1 : F[X]).natDegree = 2 ∧
-      (2 * Polynomial.X ^ 2 - 1 : F[X]).leadingCoeff = 2 := by
-  have h1 : (2 * Polynomial.X ^ 2 : F[X]).natDegree = 2 := by
-    rw [show (2 : F[X]) = Polynomial.C 2 from rfl, Polynomial.natDegree_C_mul h2,
-      Polynomial.natDegree_X_pow]
-  have h2deg : (1 : F[X]).natDegree < (2 * Polynomial.X ^ 2 : F[X]).natDegree := by
-    rw [Polynomial.natDegree_one, h1]; omega
-  refine ⟨?_, ?_⟩
-  · rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt h2deg, h1]
-  · rw [Polynomial.leadingCoeff_sub_of_degree_lt (Polynomial.degree_lt_degree h2deg),
-      show (2 : F[X]) = Polynomial.C 2 from rfl, Polynomial.leadingCoeff_mul,
-      Polynomial.leadingCoeff_C, Polynomial.leadingCoeff_X_pow, mul_one]
-
-/-- Exact `natDegree` and `leadingCoeff` of `piXPoly F k` when `(2 : F) ≠ 0`:
-`natDegree = 2 ^ k` and `leadingCoeff = 2 ^ (2 ^ k - 1)`. -/
-theorem natDegree_and_leadingCoeff_piXPoly {F : Type*} [Field F] (h2 : (2 : F) ≠ 0) (k : ℕ) :
-    (piXPoly F k).natDegree = 2 ^ k ∧ (piXPoly F k).leadingCoeff = 2 ^ (2 ^ k - 1) := by
-  induction k with
-  | zero => simp [piXPoly]
-  | succ k ih =>
-    obtain ⟨hqdeg, hqlc⟩ := natDegree_two_X_sq_sub_one h2
-    rw [piXPoly, Polynomial.natDegree_comp, ih.1, hqdeg, ← pow_succ]
-    refine ⟨rfl, ?_⟩
-    rw [Polynomial.leadingCoeff_comp (by rw [hqdeg]; omega), ih.2, ih.1, hqlc, ← pow_add]
-    congr 1
-    have h1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    rw [pow_succ, mul_two]
-    omega
-
-/-- Exact `natDegree` of `piXPoly F k` when `(2 : F) ≠ 0`: `(piXPoly F k).natDegree = 2 ^ k`. -/
-@[simp, scoped grind =]
-theorem natDegree_piXPoly {F : Type*} [Field F] (h2 : (2 : F) ≠ 0) (k : ℕ) :
-    (piXPoly F k).natDegree = 2 ^ k :=
-  (natDegree_and_leadingCoeff_piXPoly h2 k).1
-
-/-- Exact `leadingCoeff` of `piXPoly F k` when `(2 : F) ≠ 0`: `2 ^ (2 ^ k - 1)`. -/
-theorem leadingCoeff_piXPoly {F : Type*} [Field F] (h2 : (2 : F) ≠ 0) (k : ℕ) :
-    (piXPoly F k).leadingCoeff = 2 ^ (2 ^ k - 1) :=
-  (natDegree_and_leadingCoeff_piXPoly h2 k).2
 
 /-- Recursive univariate Circle FFT polynomial reconstruction from `2 ^ n` FFT coefficients:
 maps `c` to `fftPolyX n c ∈ F[X]` in the butterfly basis `{1, X} ⊗ {1, 2X² - 1} ⊗ …`. -/
@@ -806,12 +729,10 @@ def fftPolyX {F : Type*} [CommRing F] : (n : ℕ) → (Fin (2 ^ n) → F) → F[
   | 0, c => Polynomial.C (c ⟨0, by omega⟩)
   | n + 1, c =>
     (fftPolyX n fun j : Fin (2 ^ n) =>
-      c ⟨2 * j.val, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩).comp
-        (2 * Polynomial.X ^ 2 - 1) +
+      c ⟨2 * j.val, by rw [Nat.pow_succ']; omega⟩).comp (2 * Polynomial.X ^ 2 - 1) +
     Polynomial.X *
       (fftPolyX n fun j : Fin (2 ^ n) =>
-        c ⟨2 * j.val + 1, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩).comp
-          (2 * Polynomial.X ^ 2 - 1)
+        c ⟨2 * j.val + 1, by rw [Nat.pow_succ']; omega⟩).comp (2 * Polynomial.X ^ 2 - 1)
 
 /-- Degree bound for `fftPolyX`: `(fftPolyX n c).degree < 2 ^ n`. -/
 theorem degree_fftPolyX_lt {F : Type*} [Field F] (n : ℕ) (c : Fin (2 ^ n) → F) :
@@ -821,10 +742,8 @@ theorem degree_fftPolyX_lt {F : Type*} [Field F] (n : ℕ) (c : Fin (2 ^ n) → 
     simp only [fftPolyX, pow_zero]
     exact Polynomial.degree_C_le.trans_lt (by decide)
   | succ n ih =>
-    set p0 := fftPolyX n fun j : Fin (2 ^ n) =>
-      c ⟨2 * j.val, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩
-    set p1 := fftPolyX n fun j : Fin (2 ^ n) =>
-      c ⟨2 * j.val + 1, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩
+    set p0 := fftPolyX n fun j : Fin (2 ^ n) => c ⟨2 * j.val, by rw [Nat.pow_succ']; omega⟩
+    set p1 := fftPolyX n fun j : Fin (2 ^ n) => c ⟨2 * j.val + 1, by rw [Nat.pow_succ']; omega⟩
     have hcomp_lt : ∀ p : F[X], p.degree < (2 ^ n : ℕ) →
         (p.comp (2 * Polynomial.X ^ 2 - 1)).degree < ((2 * 2 ^ n - 1 : ℕ) : WithBot ℕ) := by
       intro p hp
@@ -886,10 +805,8 @@ theorem fftPolyX_smul {F : Type*} [CommRing F] (n : ℕ) (a : F) (c : Fin (2 ^ n
 `2 ^ (n + 1)` coefficients (`even` indices populate `evenY`, `odd` indices populate `oddY`,
 yielding the exact basis `1, y, x, xy, 2x² - 1, …`). -/
 def fftCirclePoly {F : Type*} [CommRing F] (n : ℕ) (c : Fin (2 ^ (n + 1)) → F) : CirclePoly F :=
-  ⟨fftPolyX n fun j : Fin (2 ^ n) =>
-      c ⟨2 * j.val, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩,
-   fftPolyX n fun j : Fin (2 ^ n) =>
-      c ⟨2 * j.val + 1, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩⟩
+  ⟨fftPolyX n fun j : Fin (2 ^ n) => c ⟨2 * j.val, by rw [Nat.pow_succ']; omega⟩,
+   fftPolyX n fun j : Fin (2 ^ n) => c ⟨2 * j.val + 1, by rw [Nat.pow_succ']; omega⟩⟩
 
 /-- `fftCirclePoly n c` always lies in `circleFFTSpace F (2 ^ n)`. -/
 theorem fftCirclePoly_mem_circleFFTSpace {F : Type*} [Field F] (n : ℕ)
@@ -926,9 +843,9 @@ def circleFFTX : {n : ℕ} → TwinCoset F n → (Fin (2 ^ n) → F) → (Fin (2
   | 0, _, c => fun _ => c ⟨0, by omega⟩
   | n + 1, D, c =>
     let v0 := circleFFTX D.halve fun j : Fin (2 ^ n) =>
-      c ⟨2 * j.val, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩
+      c ⟨2 * j.val, by rw [Nat.pow_succ']; omega⟩
     let v1 := circleFFTX D.halve fun j : Fin (2 ^ n) =>
-      c ⟨2 * j.val + 1, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩
+      c ⟨2 * j.val + 1, by rw [Nat.pow_succ']; omega⟩
     fun i =>
       let j : Fin (2 ^ n) := ⟨i.val % 2 ^ n, Nat.mod_lt i.val (Nat.two_pow_pos n)⟩
       v0 j + D.xCoord i * v1 j
@@ -940,17 +857,19 @@ def circleIFFTX : {n : ℕ} → TwinCoset F n → (Fin (2 ^ n) → F) → (Fin (
   | n + 1, D, v =>
     let v0 : Fin (2 ^ n) → F := fun j =>
       (v ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ +
-        v ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩) / 2
+        v ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩) / 2
     let v1 : Fin (2 ^ n) → F := fun j =>
       (v ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ -
-        v ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩) /
+        v ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩) /
         (2 * D.xCoord ⟨j.val, lt_of_lt_of_le j.isLt
           (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩)
     let c0 := circleIFFTX D.halve v0
     let c1 := circleIFFTX D.halve v1
     fun k =>
-      let j : Fin (2 ^ n) :=
-        ⟨k.val / 2, by have := k.isLt; have := two_pow_succ_eq_add n; omega⟩
+      let j : Fin (2 ^ n) := ⟨k.val / 2, by
+        have hk := k.isLt
+        have h2 : 2 ^ (n + 1) = 2 * 2 ^ n := Nat.pow_succ'
+        omega⟩
       if k.val % 2 = 0 then c0 j else c1 j
 
 /-- **`circleFFTX` computes exact polynomial evaluation of `fftPolyX n c` on `D.xCoord`.** -/
@@ -974,67 +893,42 @@ private theorem butterfly_left_inv {n : ℕ} (h2 : (2 : F) ≠ 0)
     (ht_pos : ∀ j : Fin (2 ^ n),
       t ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ = tHalf j)
     (ht_neg : ∀ j : Fin (2 ^ n),
-      t ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩ = -tHalf j)
+      t ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩ = -tHalf j)
     (ht_ne : ∀ j : Fin (2 ^ n), tHalf j ≠ 0)
     (c : Fin (2 ^ (n + 1)) → F) :
     let fwd : Fin (2 ^ (n + 1)) → F := fun i =>
       let j : Fin (2 ^ n) := ⟨i.val % 2 ^ n, Nat.mod_lt i.val (Nat.two_pow_pos n)⟩
-      fwd₀ (fun r => c ⟨2 * r.val, by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩) j +
-        t i * fwd₀ (fun r => c ⟨2 * r.val + 1,
-          by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩) j
+      fwd₀ (fun r => c ⟨2 * r.val, by rw [Nat.pow_succ']; omega⟩) j +
+        t i * fwd₀ (fun r => c ⟨2 * r.val + 1, by rw [Nat.pow_succ']; omega⟩) j
     let v0 : Fin (2 ^ n) → F := fun j =>
       (fwd ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ +
-        fwd ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩) / 2
+        fwd ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩) / 2
     let v1 : Fin (2 ^ n) → F := fun j =>
       (fwd ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ -
-        fwd ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩) /
-        (2 * tHalf j)
+        fwd ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩) / (2 * tHalf j)
     (fun k : Fin (2 ^ (n + 1)) =>
-      let j : Fin (2 ^ n) := ⟨k.val / 2, by have := k.isLt; have := two_pow_succ_eq_add n; omega⟩
+      let j : Fin (2 ^ n) := ⟨k.val / 2, by
+        have hk := k.isLt
+        have : 2 ^ (n + 1) = 2 * 2 ^ n := Nat.pow_succ'
+        omega⟩
       if k.val % 2 = 0 then inv₀ v0 j else inv₀ v1 j) = c := by
-  dsimp only
-  have hv0 : (fun j : Fin (2 ^ n) =>
-      (fwd₀ (fun r => c ⟨2 * r.val, by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩)
-          ⟨j.val % 2 ^ n, Nat.mod_lt j.val (Nat.two_pow_pos n)⟩ +
-        t ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ *
-          fwd₀ (fun r => c ⟨2 * r.val + 1,
-            by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩)
-            ⟨j.val % 2 ^ n, Nat.mod_lt j.val (Nat.two_pow_pos n)⟩ +
-        (fwd₀ (fun r => c ⟨2 * r.val, by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩)
-            ⟨(j.val + 2 ^ n) % 2 ^ n, Nat.mod_lt _ (Nat.two_pow_pos n)⟩ +
-          t ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩ *
-            fwd₀ (fun r => c ⟨2 * r.val + 1,
-              by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩)
-              ⟨(j.val + 2 ^ n) % 2 ^ n, Nat.mod_lt _ (Nat.two_pow_pos n)⟩)) / 2) =
-      fwd₀ (fun r => c ⟨2 * r.val, by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩) := by
+  intro fwd v0 v1
+  have hv0 : v0 = fwd₀ (fun r => c ⟨2 * r.val, by rw [Nat.pow_succ']; omega⟩) := by
     funext j
-    simp only [Nat.mod_eq_of_lt j.isLt, Nat.add_mod_right, ht_pos j, ht_neg j, Fin.eta]
-    field_simp; ring
-  have hv1 : (fun j : Fin (2 ^ n) =>
-      (fwd₀ (fun r => c ⟨2 * r.val, by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩)
-          ⟨j.val % 2 ^ n, Nat.mod_lt j.val (Nat.two_pow_pos n)⟩ +
-        t ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ *
-          fwd₀ (fun r => c ⟨2 * r.val + 1,
-            by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩)
-            ⟨j.val % 2 ^ n, Nat.mod_lt j.val (Nat.two_pow_pos n)⟩ -
-        (fwd₀ (fun r => c ⟨2 * r.val, by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩)
-            ⟨(j.val + 2 ^ n) % 2 ^ n, Nat.mod_lt _ (Nat.two_pow_pos n)⟩ +
-          t ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩ *
-            fwd₀ (fun r => c ⟨2 * r.val + 1,
-              by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩)
-              ⟨(j.val + 2 ^ n) % 2 ^ n, Nat.mod_lt _ (Nat.two_pow_pos n)⟩)) /
-        (2 * tHalf j)) =
-      fwd₀ (fun r => c ⟨2 * r.val + 1,
-        by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩) := by
+    simp only [v0, fwd, Nat.mod_eq_of_lt j.isLt, Nat.add_mod_right, ht_pos j, ht_neg j, Fin.eta]
+    field_simp
+    ring
+  have hv1 : v1 = fwd₀ (fun r => c ⟨2 * r.val + 1, by rw [Nat.pow_succ']; omega⟩) := by
     funext j
     have ht := ht_ne j
-    simp only [Nat.mod_eq_of_lt j.isLt, Nat.add_mod_right, ht_pos j, ht_neg j, Fin.eta]
-    field_simp; ring
+    simp only [v1, fwd, Nat.mod_eq_of_lt j.isLt, Nat.add_mod_right, ht_pos j, ht_neg j, Fin.eta]
+    field_simp
+    ring
   funext k
   rw [hv0, hv1, hinv₀, hinv₀]
   split_ifs with hev
-  · congr 1; exact Fin.ext (by dsimp; omega)
-  · congr 1; exact Fin.ext (by dsimp; omega)
+  · exact congrArg c (Fin.ext (by dsimp only; omega))
+  · exact congrArg c (Fin.ext (by dsimp only; omega))
 
 private theorem butterfly_right_inv {n : ℕ} (h2 : (2 : F) ≠ 0)
     (fwd₀ inv₀ : (Fin (2 ^ n) → F) → (Fin (2 ^ n) → F))
@@ -1043,32 +937,33 @@ private theorem butterfly_right_inv {n : ℕ} (h2 : (2 : F) ≠ 0)
     (ht_pos : ∀ j : Fin (2 ^ n),
       t ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ = tHalf j)
     (ht_neg : ∀ j : Fin (2 ^ n),
-      t ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩ = -tHalf j)
+      t ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩ = -tHalf j)
     (ht_ne : ∀ j : Fin (2 ^ n), tHalf j ≠ 0)
     (v : Fin (2 ^ (n + 1)) → F) :
     let v0 : Fin (2 ^ n) → F := fun j =>
       (v ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ +
-        v ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩) / 2
+        v ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩) / 2
     let v1 : Fin (2 ^ n) → F := fun j =>
       (v ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ -
-        v ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩) /
-        (2 * tHalf j)
+        v ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩) / (2 * tHalf j)
     let inv : Fin (2 ^ (n + 1)) → F := fun k =>
-      let j : Fin (2 ^ n) := ⟨k.val / 2, by have := k.isLt; have := two_pow_succ_eq_add n; omega⟩
+      let j : Fin (2 ^ n) := ⟨k.val / 2, by
+        have hk := k.isLt
+        have : 2 ^ (n + 1) = 2 * 2 ^ n := Nat.pow_succ'
+        omega⟩
       if k.val % 2 = 0 then inv₀ v0 j else inv₀ v1 j
     (fun i : Fin (2 ^ (n + 1)) =>
       let j : Fin (2 ^ n) := ⟨i.val % 2 ^ n, Nat.mod_lt i.val (Nat.two_pow_pos n)⟩
-      fwd₀ (fun r => inv ⟨2 * r.val, by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩) j +
-        t i * fwd₀ (fun r => inv ⟨2 * r.val + 1,
-          by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩) j) = v := by
+      fwd₀ (fun r => inv ⟨2 * r.val, by rw [Nat.pow_succ']; omega⟩) j +
+        t i * fwd₀ (fun r => inv ⟨2 * r.val + 1, by rw [Nat.pow_succ']; omega⟩) j) = v := by
   intro v0 v1 inv
   have hsplit0 : (fun r : Fin (2 ^ n) =>
-      inv ⟨2 * r.val, by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩) = inv₀ v0 := by
+      inv ⟨2 * r.val, by rw [Nat.pow_succ']; omega⟩) = inv₀ v0 := by
     funext r
     simp only [inv, Nat.mul_mod_right, ↓reduceIte,
       Nat.mul_div_cancel_left r.val (by omega : 0 < 2), Fin.eta]
   have hsplit1 : (fun r : Fin (2 ^ n) =>
-      inv ⟨2 * r.val + 1, by have := r.isLt; have := two_pow_succ_eq_add n; omega⟩) = inv₀ v1 := by
+      inv ⟨2 * r.val + 1, by rw [Nat.pow_succ']; omega⟩) = inv₀ v1 := by
     funext r
     have hmod : (2 * r.val + 1) % 2 ≠ 0 := by omega
     have hdiv : (2 * r.val + 1) / 2 = r.val := by omega
@@ -1087,22 +982,24 @@ private theorem butterfly_right_inv {n : ℕ} (h2 : (2 : F) ≠ 0)
     have hti : t i = tHalf j := hi_eq ▸ ht_pos j
     rw [hmod, hti]
     simp only [v0, v1, hi_eq]
-    field_simp; ring
+    field_simp
+    ring
   · have hilt := i.isLt
-    have h2pow := two_pow_succ_eq_add n
+    have h2pow : 2 ^ (n + 1) = 2 * 2 ^ n := Nat.pow_succ'
     set j : Fin (2 ^ n) := ⟨i.val - 2 ^ n, by omega⟩
     have hmod : (⟨i.val % 2 ^ n, Nat.mod_lt i.val (Nat.two_pow_pos n)⟩ : Fin (2 ^ n)) = j := by
       apply Fin.ext
       dsimp only
       have heq : i.val = j.val + 2 ^ n := by dsimp [j]; omega
       rw [heq, Nat.add_mod_right, Nat.mod_eq_of_lt j.isLt]
-    have hi_eq : (⟨j.val + 2 ^ n, by have := j.isLt; omega⟩ : Fin (2 ^ (n + 1))) = i :=
+    have hi_eq : (⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩ : Fin (2 ^ (n + 1))) = i :=
       Fin.ext (by dsimp [j]; omega)
     have ht := ht_ne j
     have hti : t i = -tHalf j := hi_eq ▸ ht_neg j
     rw [hmod, hti]
     simp only [v0, v1, hi_eq]
-    field_simp; ring
+    field_simp
+    ring
 
 /-- **Left inverse of `circleFFTX`:** `circleIFFTX D (circleFFTX D c) = c`. -/
 @[simp, scoped grind =]
@@ -1143,10 +1040,8 @@ evaluates `fftCirclePoly n c` on `D.point` via the top `y`-butterfly followed by
 calls ([HabockLevitPapini2024], locator not verified). -/
 def circleFFT {n : ℕ} (D : TwinCoset F n) (c : Fin (2 ^ (n + 1)) → F) :
     Fin (2 ^ (n + 1)) → F :=
-  let v0 := circleFFTX D fun j : Fin (2 ^ n) =>
-    c ⟨2 * j.val, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩
-  let v1 := circleFFTX D fun j : Fin (2 ^ n) =>
-    c ⟨2 * j.val + 1, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩
+  let v0 := circleFFTX D fun j : Fin (2 ^ n) => c ⟨2 * j.val, by rw [Nat.pow_succ']; omega⟩
+  let v1 := circleFFTX D fun j : Fin (2 ^ n) => c ⟨2 * j.val + 1, by rw [Nat.pow_succ']; omega⟩
   fun i =>
     let j : Fin (2 ^ n) := ⟨i.val % 2 ^ n, Nat.mod_lt i.val (Nat.two_pow_pos n)⟩
     v0 j + (D.point i).y * v1 j
@@ -1157,14 +1052,17 @@ def circleIFFT {n : ℕ} (D : TwinCoset F n) (v : Fin (2 ^ (n + 1)) → F) :
     Fin (2 ^ (n + 1)) → F :=
   let v0 : Fin (2 ^ n) → F := fun j =>
     (v ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ +
-      v ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩) / 2
+      v ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩) / 2
   let v1 : Fin (2 ^ n) → F := fun j =>
     (v ⟨j.val, lt_of_lt_of_le j.isLt (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩ -
-      v ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩) / (2 * D.yCoord j)
+      v ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩) / (2 * D.yCoord j)
   let c0 := circleIFFTX D v0
   let c1 := circleIFFTX D v1
   fun k =>
-    let j : Fin (2 ^ n) := ⟨k.val / 2, by have := k.isLt; have := two_pow_succ_eq_add n; omega⟩
+    let j : Fin (2 ^ n) := ⟨k.val / 2, by
+      have hk := k.isLt
+      have h2 : 2 ^ (n + 1) = 2 * 2 ^ n := Nat.pow_succ'
+      omega⟩
     if k.val % 2 = 0 then c0 j else c1 j
 
 /-- **`circleFFT` computes exact evaluation of `fftCirclePoly n c` on `D.point`.** -/
@@ -1215,13 +1113,12 @@ is identically zero. -/
 theorem eq_zero_of_eval_eq_zero_on_twinCoset {n : ℕ} (D : TwinCoset F n) {f : CirclePoly F}
     (hf : f ∈ circleFFTSpace F (2 ^ n)) (hzero : ∀ i : Fin (2 ^ (n + 1)), f.eval (D.point i) = 0) :
     f = 0 := by
-  classical
   have h2 := D.h2
   have hxy : ∀ j : Fin (2 ^ n), f.evenY.eval (D.xCoord j) = 0 ∧ f.oddY.eval (D.xCoord j) = 0 := by
     intro j
     have hp := hzero ⟨j.val, lt_of_lt_of_le j.isLt
       (Nat.pow_le_pow_right (by omega) (Nat.le_succ n))⟩
-    have hn := hzero ⟨j.val + 2 ^ n, by have := j.isLt; have := two_pow_succ_eq_add n; omega⟩
+    have hn := hzero ⟨j.val + 2 ^ n, by rw [Nat.pow_succ']; omega⟩
     rw [D.point_pos_idx] at hp
     rw [D.point_neg_idx] at hn
     simp only [CirclePoly.eval, D.pointPos_x, D.pointPos_y, D.pointNeg_x, D.pointNeg_y,
@@ -1236,14 +1133,9 @@ theorem eq_zero_of_eval_eq_zero_on_twinCoset {n : ℕ} (D : TwinCoset F n) {f : 
   have hkill : ∀ p : F[X], p.degree < (2 ^ n : ℕ) →
       (∀ j : Fin (2 ^ n), p.eval (D.xCoord j) = 0) → p = 0 := fun p hp hpe => by
     by_contra hp0
-    have hroots : (Finset.univ.image D.xCoord).card ≤ p.natDegree := by
-      have hsub : Finset.univ.image D.xCoord ⊆ p.roots.toFinset := fun x hx => by
-        obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hx
-        exact Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hp0).mpr (hpe j))
-      exact (Finset.card_le_card hsub).trans
-        ((Multiset.toFinset_card_le _).trans (Polynomial.card_roots' p))
-    rw [Finset.card_image_of_injective _ D.xCoord_injective, Finset.card_univ,
-      Fintype.card_fin] at hroots
+    have hroots := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hp0
+      (s := (Finset.univ : Finset (Fin (2 ^ n)))) D.xCoord_injective.injOn fun j _ => hpe j
+    simp only [Finset.card_univ, Fintype.card_fin] at hroots
     have hlt := (Polynomial.natDegree_lt_iff_degree_lt hp0).mpr hp
     omega
   apply CirclePoly.ext
