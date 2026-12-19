@@ -21,7 +21,7 @@ Declares the domain simp set `szegedy_simps` in a dedicated `Init` module so tha
 
 * `szegedy_simps`: normalizes Szegedy walk isometry/swap products (`Aᴴ A`, `Bᴴ B`, `Aᴴ B`, `Bᴴ A`,
   `Aᴴ S`, `Bᴴ S`, `S A`, `S S`), lifted Hermitian dot-product contractions, and lifted
-  `WithLp.toLp 2` / `Matrix.toEuclideanLin` inner-product contractions.
+  `WithLp.toLp 2` inner-product contractions.
 -/
 
 public meta section

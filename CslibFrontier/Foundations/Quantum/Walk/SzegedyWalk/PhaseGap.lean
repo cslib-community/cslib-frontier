@@ -227,8 +227,8 @@ theorem norm_exp_I_mul_arccos_add_one {μ : ℝ} (hlo : -1 ≤ μ) (hhi : μ ≤
     ‖Complex.exp (Complex.I * (Real.arccos μ : ℂ)) + 1‖ = Real.sqrt (2 * (1 + μ)) := by
   rw [norm_exp_I_mul_add_one_eq_sqrt, Real.cos_arccos hlo hhi]
 
-attribute [simp, scoped grind =] abs_arg_exp_I_mul_arccos abs_arg_exp_neg_I_mul_arccos
 attribute [scoped grind =]
+  abs_arg_exp_I_mul_arccos abs_arg_exp_neg_I_mul_arccos
   abs_arg_exp_two_I_mul_arccos abs_arg_exp_neg_two_I_mul_arccos
   norm_exp_neg_I_mul_sub_one norm_exp_neg_I_mul_add_one
 

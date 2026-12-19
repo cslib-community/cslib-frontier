@@ -102,7 +102,7 @@ theorem discriminant_nonneg (P : MarkovChain V) (x y : V) : 0 ≤ discriminant P
 
 /-- `discriminant P` is a symmetric real matrix. -/
 theorem discriminant_transpose (P : MarkovChain V) : (discriminant P)ᵀ = discriminant P :=
-  Matrix.ext fun _ _ => by simp [discriminant_apply, mul_comm]
+  Matrix.ext fun _ _ => by simp only [Matrix.transpose_apply, discriminant_apply, mul_comm]
 
 /-- `discriminant P` is Hermitian. -/
 theorem discriminant_isHermitian (P : MarkovChain V) : (discriminant P).IsHermitian := by
@@ -141,8 +141,7 @@ theorem szegedyIsometryA_apply [DecidableEq V] (P : MarkovChain V) (p : V × V) 
       if p.1 = z then ((Real.sqrt (P p.1 p.2).toReal : ℝ) : ℂ) else 0 := rfl
 
 attribute [simp]
-  transitionMatrix_apply discriminant_apply discriminant_transpose discriminantC_apply
-  szegedyIsometryA_apply
+  transitionMatrix_apply discriminant_apply discriminantC_apply szegedyIsometryA_apply
 
 end MatrixEntries
 
@@ -324,15 +323,6 @@ attribute [szegedy_simps]
   dotProduct_star_isometryA_mulVec dotProduct_star_isometryB_mulVec
   dotProduct_star_isometryA_isometryB dotProduct_star_isometryB_isometryA
 
-private theorem dotProduct_star_linComb_isometry (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
-    (hD : (discriminantC P).mulVec w = (μ : ℂ) • w) (a₁ b₁ a₂ b₂ : ℂ) :
-    star (a₁ • (szegedyIsometryA P).mulVec w + b₁ • (szegedyIsometryB P).mulVec w) ⬝ᵥ
-        (a₂ • (szegedyIsometryA P).mulVec w + b₂ • (szegedyIsometryB P).mulVec w) =
-      (star a₁ * a₂ + star b₁ * b₂ + (star a₁ * b₂ + star b₁ * a₂) * (μ : ℂ)) * (star w ⬝ᵥ w) := by
-  simp only [star_add, star_smul, add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul,
-    smul_eq_mul, szegedy_simps, hD]
-  ring
-
 /-- `szegedyProjA P` is Hermitian. -/
 theorem szegedyProjA_isHermitian (P : MarkovChain V) : (szegedyProjA P).IsHermitian :=
   Matrix.isHermitian_mul_conjTranspose_self (szegedyIsometryA P)
@@ -343,13 +333,15 @@ theorem szegedyProjB_isHermitian (P : MarkovChain V) : (szegedyProjB P).IsHermit
 
 /-- `szegedyProjA P` is idempotent: `Π_A * Π_A = Π_A`. -/
 theorem szegedyProjA_mul_self (P : MarkovChain V) :
-    szegedyProjA P * szegedyProjA P = szegedyProjA P :=
-  by simp [szegedyProjA, Matrix.mul_assoc, ← Matrix.mul_assoc (szegedyIsometryA P)ᴴ]
+    szegedyProjA P * szegedyProjA P = szegedyProjA P := by
+  rw [szegedyProjA, Matrix.mul_assoc, ← Matrix.mul_assoc (szegedyIsometryA P)ᴴ,
+    isometryA_conjTranspose_mul_isometryA, Matrix.one_mul]
 
 /-- `szegedyProjB P` is idempotent: `Π_B * Π_B = Π_B`. -/
 theorem szegedyProjB_mul_self (P : MarkovChain V) :
-    szegedyProjB P * szegedyProjB P = szegedyProjB P :=
-  by simp [szegedyProjB, Matrix.mul_assoc, ← Matrix.mul_assoc (szegedyIsometryB P)ᴴ]
+    szegedyProjB P * szegedyProjB P = szegedyProjB P := by
+  rw [szegedyProjB, Matrix.mul_assoc, ← Matrix.mul_assoc (szegedyIsometryB P)ᴴ,
+    isometryB_conjTranspose_mul_isometryB, Matrix.one_mul]
 
 /-- Conjugating `Π_A` by `S` gives `Π_B`. -/
 theorem szegedySwap_mul_projA_mul_swap (P : MarkovChain V) :
@@ -366,23 +358,23 @@ theorem szegedySwap_mul_projB_mul_swap (P : MarkovChain V) :
 
 /-- `Π_A * A = A`. -/
 theorem szegedyProjA_mul_isometryA (P : MarkovChain V) :
-    szegedyProjA P * szegedyIsometryA P = szegedyIsometryA P :=
-  by simp [szegedyProjA, Matrix.mul_assoc]
+    szegedyProjA P * szegedyIsometryA P = szegedyIsometryA P := by
+  rw [szegedyProjA, Matrix.mul_assoc, isometryA_conjTranspose_mul_isometryA, Matrix.mul_one]
 
 /-- `Π_B * B = B`. -/
 theorem szegedyProjB_mul_isometryB (P : MarkovChain V) :
-    szegedyProjB P * szegedyIsometryB P = szegedyIsometryB P :=
-  by simp [szegedyProjB, Matrix.mul_assoc]
+    szegedyProjB P * szegedyIsometryB P = szegedyIsometryB P := by
+  rw [szegedyProjB, Matrix.mul_assoc, isometryB_conjTranspose_mul_isometryB, Matrix.mul_one]
 
 /-- `Π_A * B = A * D`. -/
 theorem szegedyProjA_mul_isometryB (P : MarkovChain V) :
-    szegedyProjA P * szegedyIsometryB P = szegedyIsometryA P * discriminantC P :=
-  by simp [szegedyProjA, Matrix.mul_assoc]
+    szegedyProjA P * szegedyIsometryB P = szegedyIsometryA P * discriminantC P := by
+  rw [szegedyProjA, Matrix.mul_assoc, isometryA_conjTranspose_mul_isometryB]
 
 /-- `Π_B * A = B * D`. -/
 theorem szegedyProjB_mul_isometryA (P : MarkovChain V) :
-    szegedyProjB P * szegedyIsometryA P = szegedyIsometryB P * discriminantC P :=
-  by simp [szegedyProjB, Matrix.mul_assoc]
+    szegedyProjB P * szegedyIsometryA P = szegedyIsometryB P * discriminantC P := by
+  rw [szegedyProjB, Matrix.mul_assoc, isometryB_conjTranspose_mul_isometryA]
 
 /-- Jordan compression identity: `Π_A * Π_B * Π_A = A * D² * Aᴴ`. -/
 theorem szegedyProjA_mul_projB_mul_projA (P : MarkovChain V) :
@@ -403,12 +395,14 @@ private theorem reflection_mul_of_proj_mul {m n : Type*} [Fintype m] [DecidableE
   rw [Matrix.sub_mul, Matrix.smul_mul, hPM, Matrix.one_mul, two_smul, add_sub_cancel_right]
 
 /-- `szegedyRefA P` is Hermitian. -/
-theorem szegedyRefA_isHermitian (P : MarkovChain V) : (szegedyRefA P).IsHermitian :=
-  by simp [szegedyRefA, Matrix.IsHermitian, (szegedyProjA_isHermitian P).eq]
+theorem szegedyRefA_isHermitian (P : MarkovChain V) : (szegedyRefA P).IsHermitian := by
+  rw [Matrix.IsHermitian, szegedyRefA, Matrix.conjTranspose_sub, Matrix.conjTranspose_smul,
+    Matrix.conjTranspose_one, (szegedyProjA_isHermitian P).eq, star_ofNat]
 
 /-- `szegedyRefB P` is Hermitian. -/
-theorem szegedyRefB_isHermitian (P : MarkovChain V) : (szegedyRefB P).IsHermitian :=
-  by simp [szegedyRefB, Matrix.IsHermitian, (szegedyProjB_isHermitian P).eq]
+theorem szegedyRefB_isHermitian (P : MarkovChain V) : (szegedyRefB P).IsHermitian := by
+  rw [Matrix.IsHermitian, szegedyRefB, Matrix.conjTranspose_sub, Matrix.conjTranspose_smul,
+    Matrix.conjTranspose_one, (szegedyProjB_isHermitian P).eq, star_ofNat]
 
 /-- `szegedyRefA P` is an involution: `R_A * R_A = 1`. -/
 theorem szegedyRefA_mul_self (P : MarkovChain V) : szegedyRefA P * szegedyRefA P = 1 :=
@@ -431,7 +425,8 @@ theorem szegedyRefB_mem_unitaryGroup (P : MarkovChain V) :
 /-- Conjugating `R_A` by `S` yields `R_B`. -/
 theorem szegedySwap_mul_refA_mul_swap (P : MarkovChain V) :
     szegedySwap V * szegedyRefA P * szegedySwap V = szegedyRefB P := by
-  simp [szegedyRefA, szegedyRefB, Matrix.mul_sub, Matrix.sub_mul, szegedySwap_mul_projA_mul_swap]
+  rw [szegedyRefA, szegedyRefB, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul,
+    szegedySwap_mul_projA_mul_swap, Matrix.mul_one, szegedySwap_mul_self]
 
 /-- `R_A * A = A`. -/
 theorem szegedyRefA_mul_isometryA (P : MarkovChain V) :
@@ -446,27 +441,26 @@ theorem szegedyRefB_mul_isometryB (P : MarkovChain V) :
 /-- `R_A * B = 2 A D - B`. -/
 theorem szegedyRefA_mul_isometryB (P : MarkovChain V) :
     szegedyRefA P * szegedyIsometryB P =
-      (2 : ℂ) • (szegedyIsometryA P * discriminantC P) - szegedyIsometryB P :=
-  by simp [szegedyRefA, Matrix.sub_mul, szegedyProjA_mul_isometryB]
+      (2 : ℂ) • (szegedyIsometryA P * discriminantC P) - szegedyIsometryB P := by
+  rw [szegedyRefA, Matrix.sub_mul, Matrix.smul_mul, szegedyProjA_mul_isometryB, Matrix.one_mul]
 
 /-- `R_B * A = 2 B D - A`. -/
 theorem szegedyRefB_mul_isometryA (P : MarkovChain V) :
     szegedyRefB P * szegedyIsometryA P =
-      (2 : ℂ) • (szegedyIsometryB P * discriminantC P) - szegedyIsometryA P :=
-  by simp [szegedyRefB, Matrix.sub_mul, szegedyProjB_mul_isometryA]
+      (2 : ℂ) • (szegedyIsometryB P * discriminantC P) - szegedyIsometryA P := by
+  rw [szegedyRefB, Matrix.sub_mul, Matrix.smul_mul, szegedyProjB_mul_isometryA, Matrix.one_mul]
 
 /-- Single-step action on `A`: `U * A = B`. -/
 theorem szegedyStep_mul_isometryA (P : MarkovChain V) :
-    szegedyStep P * szegedyIsometryA P = szegedyIsometryB P :=
-  by simp [szegedyStep, Matrix.mul_assoc, szegedyRefA_mul_isometryA]
+    szegedyStep P * szegedyIsometryA P = szegedyIsometryB P := by
+  rw [szegedyStep, Matrix.mul_assoc, szegedyRefA_mul_isometryA, szegedySwap_mul_isometryA]
 
 /-- Single-step action on `B`: `U * B = 2 B D - A`. -/
 theorem szegedyStep_mul_isometryB (P : MarkovChain V) :
     szegedyStep P * szegedyIsometryB P =
       (2 : ℂ) • (szegedyIsometryB P * discriminantC P) - szegedyIsometryA P := by
   rw [szegedyStep, Matrix.mul_assoc, szegedyRefA_mul_isometryB, Matrix.mul_sub, Matrix.mul_smul,
-    ← Matrix.mul_assoc]
-  simp
+    ← Matrix.mul_assoc, szegedySwap_mul_isometryA, szegedySwap_mul_isometryB]
 
 /-- Two-step Szegedy walk equals the square of the single-step operator: `W = U * U`. -/
 theorem szegedyWalk_eq_step_mul_step (P : MarkovChain V) :
@@ -506,25 +500,23 @@ variable {V : Type*} [Fintype V]
 theorem discriminant_eigenvalue_abs_le_one {P : MarkovChain V} {μ : ℝ} {v : V → ℝ}
     (hv : v ≠ 0) (h : (discriminant P).mulVec v = μ • v) : |μ| ≤ 1 := by
   classical
-  have hS : 0 < ∑ x : V, v x ^ 2 := by
-    obtain ⟨x₀, hx₀⟩ := Function.ne_iff.mp hv
-    exact Finset.sum_pos' (fun _ _ => sq_nonneg _) ⟨x₀, Finset.mem_univ x₀, sq_pos_of_ne_zero hx₀⟩
+  set vC : V → ℂ := Complex.ofReal ∘ v
+  have hDC : (discriminantC P).mulVec vC = (μ : ℂ) • vC := discriminantC_mulVec_ofReal_comp P h
+  have hvC : 0 < ‖WithLp.toLp 2 vC‖ ^ 2 := sq_pos_of_pos <| norm_pos_iff.mpr fun h0 =>
+    hv (funext fun x => Complex.ofReal_eq_zero.mp (congrFun (congrArg WithLp.ofLp h0) x))
   have hbound (s : ℝ) (hs : s ^ 2 = 1) : 0 ≤ 1 + s * μ := by
-    set ψ := (1 : ℂ) • (szegedyIsometryA P).mulVec (Complex.ofReal ∘ v) +
-      (s : ℂ) • (szegedyIsometryB P).mulVec (Complex.ofReal ∘ v)
-    have hnn : 0 ≤ (star ψ ⬝ᵥ ψ).re := by
-      simpa only [dotProduct, Complex.re_sum, Pi.star_apply, Complex.star_def, Complex.mul_re,
-        Complex.conj_re, Complex.conj_im, neg_mul, sub_neg_eq_add] using Finset.sum_nonneg
-        fun p _ => add_nonneg (mul_self_nonneg (ψ p).re) (mul_self_nonneg (ψ p).im)
-    have heq : star ψ ⬝ᵥ ψ = ((2 * (1 + s * μ) * ∑ x : V, v x ^ 2 : ℝ) : ℂ) := by
-      rw [dotProduct_star_linComb_isometry P (discriminantC_mulVec_ofReal_comp P h),
-        show star (Complex.ofReal ∘ v) ⬝ᵥ (Complex.ofReal ∘ v) = ((∑ x : V, v x ^ 2 : ℝ) : ℂ) by
-          simp only [dotProduct, Pi.star_apply, Function.comp_apply, Complex.star_def,
-            Complex.conj_ofReal, ← sq, Complex.ofReal_sum, Complex.ofReal_pow]]
-      simp only [star_one, Complex.star_def, Complex.conj_ofReal]
-      push_cast
-      linear_combination (∑ x : V, (v x : ℂ) ^ 2) * (by exact_mod_cast hs : (s : ℂ) ^ 2 = 1)
-    rw [heq, Complex.ofReal_re] at hnn
+    have hsC : (s : ℂ) ^ 2 = 1 := by exact_mod_cast hs
+    have hnn : 0 ≤ ‖WithLp.toLp 2 (szegedyIsometryA P *ᵥ vC +
+        (s : ℂ) • (szegedyIsometryB P *ᵥ vC))‖ ^ 2 := sq_nonneg _
+    have hcalc : ((‖WithLp.toLp 2 (szegedyIsometryA P *ᵥ vC +
+        (s : ℂ) • (szegedyIsometryB P *ᵥ vC))‖ ^ 2 : ℝ) : ℂ) =
+        ((2 * (1 + s * μ) * ‖WithLp.toLp 2 vC‖ ^ 2 : ℝ) : ℂ) := by
+      simp only [Complex.ofReal_mul, Complex.ofReal_add, Complex.ofReal_one, Complex.ofReal_ofNat,
+        Complex.ofReal_pow, ← Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq,
+        star_add, star_smul, add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul,
+        smul_eq_mul, szegedy_simps, hDC, Complex.star_def, Complex.conj_ofReal]
+      linear_combination (star vC ⬝ᵥ vC) * hsC
+    rw [Complex.ofReal_inj.mp hcalc] at hnn
     nlinarith
   exact abs_le.mpr ⟨by linarith [hbound 1 (by norm_num)], by linarith [hbound (-1) (by norm_num)]⟩
 
@@ -655,22 +647,19 @@ private theorem szegedyWalk_mulVec_of_step_eigen (P : MarkovChain V) {α : ℂ} 
     (szegedyWalk P).mulVec ψ = (α * α) • ψ := by
   rw [szegedyWalk_eq_step_mul_step, ← Matrix.mulVec_mulVec, h, Matrix.mulVec_smul, h, smul_smul]
 
-attribute [simp, szegedy_simps]
+attribute [szegedy_simps]
   inner_szegedyIsometryA_mulVec inner_szegedyIsometryB_mulVec
   inner_szegedyIsometryA_szegedyIsometryB inner_szegedyIsometryB_szegedyIsometryA
-attribute [simp] norm_szegedyIsometryA_mulVec norm_szegedyIsometryB_mulVec
 
 private theorem inner_B_sub_smul_A (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
     (hD : (discriminantC P).mulVec w = (μ : ℂ) • w) (α β : ℂ) :
     inner ℂ (WithLp.toLp 2 ((szegedyIsometryB P).mulVec w - α • (szegedyIsometryA P).mulVec w))
       (WithLp.toLp 2 ((szegedyIsometryB P).mulVec w - β • (szegedyIsometryA P).mulVec w)) =
     (1 - (β + star α) * (μ : ℂ) + star α * β) * ((‖WithLp.toLp 2 w‖ ^ 2 : ℝ) : ℂ) := by
-  have hsub (c : ℂ) : (szegedyIsometryB P).mulVec w - c • (szegedyIsometryA P).mulVec w =
-      (-c) • (szegedyIsometryA P).mulVec w + (1 : ℂ) • (szegedyIsometryB P).mulVec w := by
-    rw [one_smul, neg_smul, sub_eq_neg_add]
-  rw [hsub α, hsub β, inner_toLp_eq_star_dotProduct, dotProduct_star_linComb_isometry P hD,
-    Complex.ofReal_pow, ← Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq
-      (WithLp.toLp 2 w), WithLp.ofLp_toLp, star_neg, star_one]
+  simp only [inner_toLp_eq_star_dotProduct, Complex.ofReal_pow,
+    ← Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq, szegedy_simps,
+    star_sub, star_smul, sub_dotProduct, dotProduct_sub, smul_dotProduct, dotProduct_smul,
+    smul_eq_mul, hD]
   ring
 
 private theorem isometryB_eq_smul_isometryA_of_eigen_sign (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
@@ -1007,14 +996,14 @@ theorem szegedyForward_of_real_eigenpair (P : MarkovChain V) {μ : ℝ} {v : V �
 /-- On `ker Aᴴ`, the reflection `szegedyRefA P` acts as negation. -/
 theorem szegedyRefA_mulVec_of_kerA (P : MarkovChain V) {ψ : V × V → ℂ}
     (hA : (szegedyIsometryA P)ᴴ.mulVec ψ = 0) : (szegedyRefA P).mulVec ψ = -ψ := by
-  simp [szegedyRefA, szegedyProjA, Matrix.sub_mulVec, Matrix.smul_mulVec,
-    ← Matrix.mulVec_mulVec, hA]
+  simp only [szegedyRefA, szegedyProjA, Matrix.sub_mulVec, Matrix.smul_mulVec,
+    ← Matrix.mulVec_mulVec, hA, Matrix.mulVec_zero, smul_zero, Matrix.one_mulVec, zero_sub]
 
 /-- On `ker Bᴴ`, the reflection `szegedyRefB P` acts as negation. -/
 theorem szegedyRefB_mulVec_of_kerB (P : MarkovChain V) {ψ : V × V → ℂ}
     (hB : (szegedyIsometryB P)ᴴ.mulVec ψ = 0) : (szegedyRefB P).mulVec ψ = -ψ := by
-  simp [szegedyRefB, szegedyProjB, Matrix.sub_mulVec, Matrix.smul_mulVec,
-    ← Matrix.mulVec_mulVec, hB]
+  simp only [szegedyRefB, szegedyProjB, Matrix.sub_mulVec, Matrix.smul_mulVec,
+    ← Matrix.mulVec_mulVec, hB, Matrix.mulVec_zero, smul_zero, Matrix.one_mulVec, zero_sub]
 
 /-- On `ker Aᴴ`, the single-step walk `szegedyStep P` acts as `-S`. -/
 theorem szegedyStep_mulVec_of_kerA (P : MarkovChain V) {ψ : V × V → ℂ}
@@ -1217,16 +1206,16 @@ theorem szegedyInertPos_mem_inert (P : MarkovChain V) {ψ : V × V → ℂ}
     (hA : (szegedyIsometryA P)ᴴ.mulVec ψ = 0) (hB : (szegedyIsometryB P)ᴴ.mulVec ψ = 0) :
     (szegedyIsometryA P)ᴴ.mulVec (szegedyInertPos V ψ) = 0 ∧
       (szegedyIsometryB P)ᴴ.mulVec (szegedyInertPos V ψ) = 0 := by
-  simp [szegedyInertPos, Matrix.mulVec_smul, Matrix.mulVec_sub, Matrix.mulVec_mulVec,
-    szegedy_simps, hA, hB]
+  simp only [szegedyInertPos, Matrix.mulVec_smul, Matrix.mulVec_sub, Matrix.mulVec_mulVec,
+    szegedy_simps, hA, hB, sub_self, smul_zero, and_self]
 
 /-- `szegedyInertNeg V ψ` stays in `ker Aᴴ ∩ ker Bᴴ`. -/
 theorem szegedyInertNeg_mem_inert (P : MarkovChain V) {ψ : V × V → ℂ}
     (hA : (szegedyIsometryA P)ᴴ.mulVec ψ = 0) (hB : (szegedyIsometryB P)ᴴ.mulVec ψ = 0) :
     (szegedyIsometryA P)ᴴ.mulVec (szegedyInertNeg V ψ) = 0 ∧
       (szegedyIsometryB P)ᴴ.mulVec (szegedyInertNeg V ψ) = 0 := by
-  simp [szegedyInertNeg, Matrix.mulVec_smul, Matrix.mulVec_add, Matrix.mulVec_mulVec,
-    szegedy_simps, hA, hB]
+  simp only [szegedyInertNeg, Matrix.mulVec_smul, Matrix.mulVec_add, Matrix.mulVec_mulVec,
+    szegedy_simps, hA, hB, add_zero, smul_zero, and_self]
 
 /-- On `ker Aᴴ ∩ ker Bᴴ`, `szegedyInertPos V ψ` is a `(+1)`-eigenvector of `szegedyStep P`. -/
 theorem szegedyStep_mulVec_inertPos (P : MarkovChain V) {ψ : V × V → ℂ}
@@ -1260,7 +1249,6 @@ theorem szegedyWalk_mulVec_inertNeg (P : MarkovChain V) {ψ : V × V → ℂ}
 
 /-! ### Orthogonal invariant-block decomposition -/
 
-@[local simp]
 private theorem toEuclideanLin_eq_toLp {m n : Type*} [Fintype n] [DecidableEq n]
     (M : Matrix m n ℂ) (x : EuclideanSpace ℂ n) :
     Matrix.toEuclideanLin M x = WithLp.toLp 2 (M.mulVec x.ofLp) :=
@@ -1333,21 +1321,18 @@ theorem szegedyEigenbasis_ne_zero (P : MarkovChain V) (j : V) : szegedyEigenbasi
   (szegedyEigenbasis P).orthonormal.ne_zero j
 
 /-- `szegedyIsometryA P` preserves inner products (`Aᴴ A = I`). -/
-@[szegedy_simps]
 theorem inner_toEuclideanLin_szegedyIsometryA (P : MarkovChain V) (u v : EuclideanSpace ℂ V) :
     inner ℂ (Matrix.toEuclideanLin (szegedyIsometryA P) u)
       (Matrix.toEuclideanLin (szegedyIsometryA P) v) = inner ℂ u v := by
   simp only [toEuclideanLin_eq_toLp, szegedy_simps, WithLp.toLp_ofLp]
 
 /-- `szegedyIsometryB P` preserves inner products (`Bᴴ B = I`). -/
-@[szegedy_simps]
 theorem inner_toEuclideanLin_szegedyIsometryB (P : MarkovChain V) (u v : EuclideanSpace ℂ V) :
     inner ℂ (Matrix.toEuclideanLin (szegedyIsometryB P) u)
       (Matrix.toEuclideanLin (szegedyIsometryB P) v) = inner ℂ u v := by
   simp only [toEuclideanLin_eq_toLp, szegedy_simps, WithLp.toLp_ofLp]
 
 /-- Cross inner product `⟪A u, B v⟫ = ⟪u, D v⟫`. -/
-@[szegedy_simps]
 theorem inner_toEuclideanLin_szegedyIsometryA_B (P : MarkovChain V) (u v : EuclideanSpace ℂ V) :
     inner ℂ (Matrix.toEuclideanLin (szegedyIsometryA P) u)
       (Matrix.toEuclideanLin (szegedyIsometryB P) v) =
@@ -1355,7 +1340,6 @@ theorem inner_toEuclideanLin_szegedyIsometryA_B (P : MarkovChain V) (u v : Eucli
   simp only [toEuclideanLin_eq_toLp, szegedy_simps, WithLp.toLp_ofLp]
 
 /-- Cross inner product `⟪B u, A v⟫ = ⟪u, D v⟫`. -/
-@[szegedy_simps]
 theorem inner_toEuclideanLin_szegedyIsometryB_A (P : MarkovChain V) (u v : EuclideanSpace ℂ V) :
     inner ℂ (Matrix.toEuclideanLin (szegedyIsometryB P) u)
       (Matrix.toEuclideanLin (szegedyIsometryA P) v) =
@@ -1397,7 +1381,9 @@ theorem invBlock_isOrtho (P : MarkovChain V) {j k : V} (hjk : j ≠ k) :
     invBlock P j ⟂ invBlock P k := Submodule.isOrtho_iff_inner_eq.mpr fun x hx y hy => by
   rcases (mem_invBlock_iff P j x).mp hx with ⟨α₁, β₁, rfl⟩
   rcases (mem_invBlock_iff P k y).mp hy with ⟨α₂, β₂, rfl⟩
-  simp only [inner_add_left, inner_add_right, inner_smul_left, inner_smul_right, szegedy_simps,
+  simp only [inner_add_left, inner_add_right, inner_smul_left, inner_smul_right,
+    inner_toEuclideanLin_szegedyIsometryA, inner_toEuclideanLin_szegedyIsometryB,
+    inner_toEuclideanLin_szegedyIsometryA_B, inner_toEuclideanLin_szegedyIsometryB_A,
     szegedyEigenbasis_toEuclideanLin, (szegedyEigenbasis P).orthonormal.inner_eq_zero hjk,
     mul_zero, add_zero]
 
@@ -1946,8 +1932,8 @@ theorem szegedyStep_eigenspace_one_decomp_unique (P : MarkovChain V)
     (hkerA : (szegedyIsometryA P)ᴴ *ᵥ ψ_perp = 0) (hkerA' : (szegedyIsometryA P)ᴴ *ᵥ ψ_perp' = 0) :
     ψ_perp = ψ_perp' ∧ v_pos = v_pos' := by
   have hv : v_pos = v_pos' := by
-    simpa [Matrix.mulVec_add, Matrix.mulVec_mulVec, hkerA, hkerA'] using
-      congrArg (szegedyIsometryA P)ᴴ.mulVec heq
+    simpa only [Matrix.mulVec_add, Matrix.mulVec_mulVec, szegedy_simps, Matrix.one_mulVec,
+      hkerA, hkerA', zero_add] using congrArg (szegedyIsometryA P)ᴴ.mulVec heq
   subst hv
   exact ⟨add_right_cancel heq, rfl⟩
 
@@ -1987,15 +1973,11 @@ theorem star_isometryA_dotProduct_jordanOrtho (P : MarkovChain V) {v : V → ℂ
 theorem star_jordanOrtho_dotProduct_self (P : MarkovChain V) {v : V → ℂ} {θ : ℝ}
     (hsin : Real.sin θ ≠ 0) (hv : discriminantC P *ᵥ v = (Real.cos θ : ℂ) • v) :
     star (jordanOrtho P v θ) ⬝ᵥ jordanOrtho P v θ = star v ⬝ᵥ v := by
-  have hj : jordanOrtho P v θ =
-      (-((Real.sin θ : ℂ)⁻¹ * (Real.cos θ : ℂ))) • (szegedyIsometryA P *ᵥ v) +
-        ((Real.sin θ : ℂ)⁻¹) • (szegedyIsometryB P *ᵥ v) := by
-    rw [jordanOrtho, smul_sub, smul_smul, sub_eq_neg_add, neg_smul]
-  rw [hj, dotProduct_star_linComb_isometry P hv]
-  simp only [star_neg, star_mul', star_inv₀, Complex.star_def, Complex.conj_ofReal]
+  have hinv := inv_mul_cancel₀ (Complex.ofReal_ne_zero.2 hsin)
+  simp only [jordanOrtho, star_smul, smul_dotProduct, dotProduct_smul, star_sub, sub_dotProduct,
+    dotProduct_sub, szegedy_simps, hv, smul_eq_mul, Complex.star_def, map_inv₀, Complex.conj_ofReal]
   linear_combination (Real.sin θ : ℂ)⁻¹ ^ 2 * (star v ⬝ᵥ v) * -(sin_sq_add_cos_sq_C θ) +
-    ((Real.sin θ : ℂ)⁻¹ * (Real.sin θ : ℂ) + 1) * (star v ⬝ᵥ v) *
-      inv_mul_cancel₀ (Complex.ofReal_ne_zero.2 hsin)
+    ((Real.sin θ : ℂ)⁻¹ * (Real.sin θ : ℂ) + 1) * (star v ⬝ᵥ v) * hinv
 
 /-- For a unit eigenvector `v` of `discriminantC P` with eigenvalue `cos θ` (`sin θ ≠ 0`),
 `(A *ᵥ v, jordanOrtho P v θ)` is orthonormal. -/
@@ -2018,7 +2000,8 @@ private theorem szegedyStep_mulVec_jordanOrtho (P : MarkovChain V) {v : V → �
     szegedyStep P *ᵥ jordanOrtho P v θ =
       -(Real.sin θ : ℂ) • (szegedyIsometryA P *ᵥ v) + (Real.cos θ : ℂ) • jordanOrtho P v θ := by
   have hkerA : (szegedyIsometryA P)ᴴ *ᵥ jordanOrtho P v θ = 0 := by
-    simp [jordanOrtho, Matrix.mulVec_smul, Matrix.mulVec_sub, Matrix.mulVec_mulVec, hv]
+    simp only [jordanOrtho, Matrix.mulVec_smul, Matrix.mulVec_sub, Matrix.mulVec_mulVec,
+      szegedy_simps, Matrix.one_mulVec, hv, sub_self, smul_zero]
   rw [szegedyStep_mulVec_of_kerA P hkerA, jordanOrtho, Matrix.mulVec_smul, Matrix.mulVec_sub,
     Matrix.mulVec_smul, Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, szegedySwap_mul_isometryB,
     szegedySwap_mul_isometryA, szegedyIsometryB_mulVec_eq_jordan P v hsin]
@@ -2036,7 +2019,7 @@ theorem szegedyStep_pow_mulVec_jordanPlane (P : MarkovChain V) {v : V → ℂ} {
       (Real.cos (α + (T : ℝ) * θ) : ℂ) • (szegedyIsometryA P *ᵥ v) +
         (Real.sin (α + (T : ℝ) * θ) : ℂ) • jordanOrtho P v θ := by
   induction T with
-  | zero => simp
+  | zero => simp only [pow_zero, Matrix.one_mulVec, Nat.cast_zero, zero_mul, add_zero]
   | succ k ih =>
     rw [pow_succ', ← Matrix.mulVec_mulVec, ih, Matrix.mulVec_add, Matrix.mulVec_smul,
       Matrix.mulVec_smul, szegedyStep_mulVec_liftA, szegedyIsometryB_mulVec_eq_jordan P v hsin,
@@ -2071,7 +2054,8 @@ theorem szegedyWalk_mulVec_jordanPlane (P : MarkovChain V) {v : V → ℂ} {θ :
         ((Real.cos α : ℂ) • (szegedyIsometryA P *ᵥ v) + (Real.sin α : ℂ) • jordanOrtho P v θ) =
       (Real.cos (α + 2 * θ) : ℂ) • (szegedyIsometryA P *ᵥ v) +
         (Real.sin (α + 2 * θ) : ℂ) • jordanOrtho P v θ := by
-  simpa using szegedyWalk_pow_mulVec_jordanPlane P hsin hv 1 α
+  simpa only [pow_one, Nat.cast_one, mul_one] using
+    szegedyWalk_pow_mulVec_jordanPlane P hsin hv 1 α
 
 /-- `T`-step rotation of `szegedyWalk P ^ T` starting from `szegedyIsometryA P *ᵥ v`. -/
 theorem szegedyWalk_pow_mulVec_isometryA (P : MarkovChain V) {v : V → ℂ} {θ : ℝ}
@@ -2079,7 +2063,8 @@ theorem szegedyWalk_pow_mulVec_isometryA (P : MarkovChain V) {v : V → ℂ} {θ
     (szegedyWalk P ^ T) *ᵥ (szegedyIsometryA P *ᵥ v) =
       (Real.cos (2 * (T : ℝ) * θ) : ℂ) • (szegedyIsometryA P *ᵥ v) +
         (Real.sin (2 * (T : ℝ) * θ) : ℂ) • jordanOrtho P v θ := by
-  simpa using szegedyWalk_pow_mulVec_jordanPlane P hsin hv T 0
+  simpa only [Real.cos_zero, Complex.ofReal_one, one_smul, Real.sin_zero, Complex.ofReal_zero,
+    zero_smul, add_zero, zero_add] using szegedyWalk_pow_mulVec_jordanPlane P hsin hv T 0
 
 omit [DecidableEq V] in
 private theorem real_eigen_to_cos_discriminantC (P : MarkovChain V) {μ : ℝ} {v : V → ℝ}
@@ -2163,19 +2148,22 @@ theorem szegedyProjectorPair_acceptOp_eq (P : MarkovChain V) :
 theorem szegedyProjectorPair_P0_isometryA (P : MarkovChain V) (v : V → ℂ) :
     (szegedyProjectorPair P).P0 (WithLp.toLp 2 ((szegedyIsometryA P).mulVec v)) =
       WithLp.toLp 2 ((szegedyIsometryA P).mulVec v) := by
-  simp [Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec]
+  rw [szegedyProjectorPair_P0, Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec,
+    szegedyProjA_mul_isometryA]
 
 /-- `(szegedyProjectorPair P).P1` fixes every lifted vector `B v`. -/
 theorem szegedyProjectorPair_P1_isometryB (P : MarkovChain V) (v : V → ℂ) :
     (szegedyProjectorPair P).P1 (WithLp.toLp 2 ((szegedyIsometryB P).mulVec v)) =
       WithLp.toLp 2 ((szegedyIsometryB P).mulVec v) := by
-  simp [Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec]
+  rw [szegedyProjectorPair_P1, Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec,
+    szegedyProjB_mul_isometryB]
 
 /-- Action of `(szegedyProjectorPair P).P1` on `A v`: `Π_B (A v) = B (D_ℂ v)`. -/
 theorem szegedyProjectorPair_P1_isometryA (P : MarkovChain V) (v : V → ℂ) :
     (szegedyProjectorPair P).P1 (WithLp.toLp 2 ((szegedyIsometryA P).mulVec v)) =
       WithLp.toLp 2 ((szegedyIsometryB P).mulVec ((discriminantC P).mulVec v)) := by
-  simp [Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec]
+  rw [szegedyProjectorPair_P1, Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec,
+    szegedyProjB_mul_isometryA, Matrix.mulVec_mulVec]
 
 /-- Complex eigenvector `D_ℂ v = μ • v` lifts via `A` to a `μ²`-eigenvector of `acceptOp`. -/
 theorem szegedyProjectorPair_acceptOp_mulVecC (P : MarkovChain V) {μ : ℝ} {v : V → ℂ}
@@ -2240,7 +2228,8 @@ theorem szegedyProjectorPair_norm_sq_altChain_eigenvec (P : MarkovChain V) {μ :
 /-- The canonical lifted eigenbasis vectors `szegedyEigenBasisVec P` are orthonormal. -/
 theorem orthonormal_szegedyEigenBasisVec (P : MarkovChain V) :
     Orthonormal ℂ (szegedyEigenBasisVec P) := orthonormal_iff_ite.mpr fun i j => by
-  simpa [szegedyEigenBasisVec] using orthonormal_iff_ite.mp (szegedyEigenbasis P).orthonormal i j
+  simpa only [szegedyEigenBasisVec, szegedy_simps, WithLp.toLp_ofLp] using
+    orthonormal_iff_ite.mp (szegedyEigenbasis P).orthonormal i j
 
 private theorem szegedyEigenBasisVec_sum_repr (P : MarkovChain V) {ξ : EuclideanSpace ℂ (V × V)}
     (hξP0 : (szegedyProjectorPair P).P0 ξ = ξ) :
@@ -3182,7 +3171,6 @@ private noncomputable def quadSepChain (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
 
 private def quadSepAltVec : Bool → ℝ := fun b => if b then 1 else -1
 
-@[local simp]
 private theorem quadSepChain_toReal (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (b b' : Bool) :
     ((quadSepChain p hp0 hp1) b b').toReal = if b = b' then 1 - p else p := by
   simpa only [quadSepChain, PMF.ofFintype_apply] using
@@ -3199,7 +3187,6 @@ private theorem isReversible_quadSepChain (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤
 private theorem uniformBool_ne_zero (b : Bool) : uniformBool b ≠ 0 := by
   simp [uniformBool, PMF.uniformOfFintype_apply]
 
-@[local simp]
 private theorem uniformBool_toReal (b : Bool) : (uniformBool b).toReal = 1 / 2 := by
   norm_num [uniformBool, PMF.uniformOfFintype_apply]
 
