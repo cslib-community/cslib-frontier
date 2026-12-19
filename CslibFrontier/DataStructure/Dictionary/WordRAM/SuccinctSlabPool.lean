@@ -298,12 +298,12 @@ theorem realizesBounded_gmPushSlab :
   realize
   all_goals
     rcases d with ⟨⟨gp, base⟩, b⟩
-    obtain ⟨⟨N, off, hw, hN, rfl, hfit⟩, hslab, hb, hp_lt, hb_pos⟩ := h
-    have henv' : GmEnv w (mkGmParams w N off) base := ⟨N, off, hw, hN, rfl, hfit⟩
+    obtain ⟨⟨N, off, hword, hsize, rfl, hfit⟩, hslab, hb, hp_lt, hb_pos⟩ := h
+    have henv' : GmEnv w (mkGmParams w N off) base := ⟨N, off, hword, hsize, rfl, hfit⟩
     obtain ⟨hq, h0, htop, hownB, hownS, hbel, habv, hdir, hq_le, hp_le⟩ :=
       gmPushSlab_bounds hb_pos hb hslab hp_lt
     simp only [succinct_param_simps] at *
-    gmSide
+    gmSide hword hsize
 
 theorem validProg_gmPushSlab {w N off base b : ℕ} {s : Memory.State}
     (hw : 0 < w) (hN : N < 2 ^ w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
