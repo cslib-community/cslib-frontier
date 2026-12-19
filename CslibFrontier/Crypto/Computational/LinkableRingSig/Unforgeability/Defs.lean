@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Scheme
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Shared Word-ROM Games and Ideal Signing Definitions for Word-Level LSAG
@@ -135,7 +133,7 @@ signer public key satisfies `forbid` return `([], st)` without oracle queries or
 
 /-- When `forbid` is identically `false`, `lsagRestrictedWordROHandler` equals
 `lsagWordROHandler`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem lsagRestrictedWordROHandler_false (n : ℕ) (d : F.Desc) (m : ℕ) (hWord : List Bool)
     (keyPairs : List (List Bool × List Bool)) :
     F.lsagRestrictedWordROHandler n d m hWord keyPairs (fun _ => false) =
@@ -312,7 +310,7 @@ whose signer public key satisfies `forbid` return `([], st)`. -/
 
 /-- When `forbid` is identically `false`, `lsagRestrictedIdealROHandler` equals
 `lsagIdealROHandler`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem lsagRestrictedIdealROHandler_false (d : F.Desc) (m : ℕ) (hWord : List Bool)
     (pkList : List (List Bool)) (beta : ZMod (F.order d)) :
     F.lsagRestrictedIdealROHandler d m hWord pkList beta (fun _ => false) =
@@ -323,24 +321,17 @@ theorem lsagRestrictedIdealROHandler_false (d : F.Desc) (m : ℕ) (hWord : List 
 /-! ### Automation API for LSAG tables, acceptance, and linkability predicates -/
 
 /-- `lsagIdealEntries` produces one entry per ring member. -/
-@[simp, scoped grind =]
+@[simp]
 theorem length_lsagIdealEntries (d : F.Desc) (hWord keyImage : List Bool)
     (ring : List (List Bool)) (msg : List Bool) (sWords cWords : List (List Bool)) :
     (F.lsagIdealEntries d hWord keyImage ring msg sWords cWords).length = ring.length := by
   simp [lsagIdealEntries]
 
 /-- `lsagEufCmaAccept` rejects whenever verification fails. -/
-@[simp, scoped grind =]
+@[simp]
 theorem lsagEufCmaAccept_false (pkList : List (List Bool)) (fg : WordLSAGForge)
     (st : LSAGOracleState) :
     lsagEufCmaAccept pkList fg st false = false :=
-  rfl
-
-/-- Recursive characterization of `lsagAllUnlinked` on a non-empty signature list. -/
-@[simp, scoped grind =]
-theorem lsagAllUnlinked_cons (sig : WordLSAGSig) (rest : List WordLSAGSig) :
-    lsagAllUnlinked (sig :: rest) =
-      (rest.all (fun other => !lsagLinkWord sig other) && lsagAllUnlinked rest) :=
   rfl
 
 /-- Every step of `lsagHashStep` grows the table length by at most `1`. -/
@@ -364,7 +355,7 @@ theorem lsagAllUnlinked_nodup {sigs : List WordLSAGSig}
   induction sigs with
   | nil => simp
   | cons s rest ih =>
-    simp only [lsagAllUnlinked_cons, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at h
+    simp only [lsagAllUnlinked, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at h
     refine List.nodup_cons.mpr ⟨?_, ih h.2⟩
     intro hmem
     rcases List.mem_map.mp hmem with ⟨other, ho, hki⟩

@@ -10,15 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.Defs
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSign
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkExtractor
-public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkReplay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
+import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkExtract
+import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkReplay
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -28,17 +25,21 @@ import CslibFrontier.Tactic.PMFSwap
 
 This module formalizes an **unregistered intermediate step** toward Liu, Wei, and Wong (*Linkable
 Spontaneous Anonymous Group Signature for Ad Hoc Groups*, ACISP 2004, tracked in `#5293`, `#640`),
-re-exporting the word-level ROM definitions, ideal-signing simulation, native two-pass forking
-extractor, and replay correspondence from:
+re-exporting the word-level ROM definitions, ideal-signing simulation, and native two-pass forking
+extractor from:
 
 * `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.Defs`: shared ROM handlers,
   ideal signing, and EUF-CMA / witnessed `t`-linkability security games.
-* `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSign`: ideal signing
-  indistinguishability (`closeTo_lsagGenericGame_ideal`) and game-equivalence adapters.
-* `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkExtractor`: deterministic
-  fork-replay state, strict-PPT extractor (`lsagGenericDLAdversary`), standalone PPT ideal sampler
+* `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.IdealSignCache`,
+  `IdealSignSim`, and `IdealSign`: functional RO caches, single-signature collision bounds,
+  adaptive ideal-signing closeness (`closeTo_lsagGenericGame_ideal`), and game-equivalence
+  adapters.
+* `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkMachine`,
+  `ForkVerify`, and `ForkExtractor`: deterministic fork-replay machine, verification/walk/target
+  pipeline, strict-PPT extractor (`lsagGenericDLAdversary`), standalone PPT ideal sampler
   (`lsagSampleIdealSign`), and public-input length bounds.
-* `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkReplay`: typed forking
+* `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkWalk`, `ForkProg`,
+  `ForkExtract`, and `ForkReplay` (proof-side): verification-walk invariants, typed forking
   program (`lsagTypedForkProg`), `runWithAnswers` correspondence, two-equation discrete-logarithm
   extraction, and simulation-bank equivalence.
 
