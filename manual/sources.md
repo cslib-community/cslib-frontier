@@ -6224,6 +6224,15 @@ The locator was not re-read on 2026-11-24, when the ePrint server refused automa
 [SLHDSA/MessageCalls.lean](../CslibFrontier/Crypto/Primitives/SLHDSA/MessageCalls.lean) cites the paper only as the source of the security properties that the SPHINCS+ proof requires of `PRF_msg` and `H_msg`.
 The module implements the FIPS 205 executable calls and states or proves none of those properties.
 
+<a id="hurwitz1889"></a>
+## hurwitz1889
+
+Adolf Hurwitz.
+"Ueber die Nullstellen der Bessel'schen Function."
+*Mathematische Annalen* 33, 246–266, 1889 (bibliography key `Hurwitz1889`). https://gdz.sub.uni-goettingen.de/id/PPN235181684_0033 . Inspected in the GDZ PDF (`PPN235181684_0033/LOG_0024.pdf`, 22 pages, SHA-256 `aceed0e46a793209643ea44abab625ab5939fdcafe323fc39b1977d2a4f8a043`): eq. (1) series for `J_n(z)` and overview of real zeros for `n >= -1` together with Schläfli's monotonicity remark and Heine/Hankel existence of infinitely many zeros (printed p. 246, PDF p. 2); eqs. (2)–(3) defining `f_n(z)` and `J_n(z) = (z/2)^n f_n(-z^2/4)` (printed p. 247, PDF p. 3); and §5 ("Die Nullstellen der Bessel'schen Reihe für reelle Indices") proving that all complex roots of `f_n(z) = 0` are real for `n > -2` (printed pp. 256–257, PDF pp. 12–13).
+Cited by [BesselZeros.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BesselZeros.lean) as historical background.
+Zero-localization and first-zero theorems work on `(0, ∞)` (and `[0, j'_{ν, 1}]` for `strictMonoOn_besselJReal_firstBesselDerivZero`) for `ν ≥ 0` (with `firstBesselZero_lt_succ` for `-1 < ν`, and `hasDerivAt_soninEnergy`, `antitoneOn_soninEnergy_Ioi_abs`, `firstBesselZero_le_of_zero`, and `firstBesselDerivZero_le_of_zero` for all `ν : ℝ`), prove no exclusion of non-real complex zeros or infinitude of zeros (Hurwitz §5, pp. 256–257, reality of all complex roots of `f_n(z) = 0` for `n > -2`, is unformalized background), and note that Hurwitz 1889 does not explicitly state `J_ν` / `J_{ν+1}` / `J'_ν` first-zero interlacing nor the explicit rational enclosures; positivity, first-zero existence, first-zero interlacing, and rational bounds are proved directly from Bessel's ODE, Sturm comparison, Rolle's theorem, and alternating-series brackets.
+
 <a id="iknp03"></a>
 ## iknp03
 
@@ -11675,6 +11684,15 @@ Robert I. Soare.
 Perspectives in Mathematical Logic, Springer, 1987. https://doi.org/10.1007/978-3-662-02460-7 . Bibliographic metadata checked on 2026-11-08; the book was not inspected, and no open copy was used.
 It is cited as a standard reference for oracle computations, the use principle and finite extension constructions.
 No chapter or theorem locator is claimed.
+
+<a id="sonin1880"></a>
+## sonin1880
+
+Nikolaj Sonin.
+"Recherches sur les fonctions cylindriques et le développement des fonctions continues en séries."
+*Mathematische Annalen* 16, 1–80, 1880 (bibliography key `Sonin1880`). https://gdz.sub.uni-goettingen.de/id/PPN235181684_0016 . Inspected in the GDZ PDF (`PPN235181684_0016/LOG_0008.pdf`, 81 pages, SHA-256 `d7c58882e6f61860bb8dbc051519e16fd53c7153c8a6942b8326b778582ea79d`): opening section overview (printed pp. 1–2, PDF pp. 2–3); §I No. 1 eqs. (2)–(3) (`S_{n+1} + 2 dS_n/dx - S_{n-1} = 0` and `S_1 = -dS_0/dx`, printed p. 2, PDF p. 3) and §II No. 9 eq. (40) (`n S_n(x) = (x/2)[S_{n-1}(x) + S_{n+1}(x)]`, printed p. 11, PDF p. 12) postulated as defining recurrence relations for an arbitrary sequence `S_n` of cylinder functions, stated for Bessel's `J^n` at §I No. 3 eqs. (15) and (17) (printed p. 4), at §II No. 9 for integer `n` (printed p. 11, PDF p. 12), and at §II No. 27 for arbitrary `n` (printed p. 27, PDF p. 28); §II No. 26 (printed pp. 26–27) giving Poisson's integral representation `J^n(x) = x^n / (√π · 2^n Γ(n + 1/2)) ∫_{-1}^1 cos(xt) (1 - t^2)^{n - 1/2} dt` (printed p. 27, PDF p. 28); and §V eq. (85) stating Bessel's differential equation `d^2 y/dx^2 + (1/x) dy/dx + (1 - n^2/x^2) y = 0` (printed p. 66, PDF p. 67).
+The defining recurrences, Bessel's differential equation, and Poisson's integral representation are proved for Mathlib's `J_ν` (`besselJReal`) in [BesselIntegrals.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BesselIntegrals.lean), and the results are used in [BesselZeros.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BesselZeros.lean).
+The latter module notes that Sonin 1880 does not contain Sonin's later 1893 energy-monotonicity criterion, so `antitoneOn_soninEnergy` is proved directly from Bessel's differential equation.
 
 <a id="sosturan1955"></a>
 ## sosturan1955
