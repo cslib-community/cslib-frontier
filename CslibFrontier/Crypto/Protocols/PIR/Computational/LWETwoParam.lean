@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Protocols.PIR.Computational.LWENonuniform
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -200,31 +199,13 @@ arbitrary (including non-square) `N`: whenever `3 * (n + 1) * w < (ceilSqrt N - 
 worst-case wire bound `2 * ceilSqrt N * (n + 1) * w` is strictly less than `N * B`. -/
 theorem lweBlockTwoParamComm_lt_dbBits {N n w B : ℕ}
     (h : 3 * (n + 1) * w < (ceilSqrt N - 1) * B) :
-    2 * ceilSqrt N * (n + 1) * w < N * B := by
-  have hs_pos : 0 < ceilSqrt N - 1 := by
-    by_contra h0
-    have hz : ceilSqrt N - 1 = 0 := by omega
-    rw [hz, zero_mul] at h
-    omega
-  have hN_pos : 0 < N := by
-    by_contra h0
-    have hz : N = 0 := by omega
-    simp [hz] at hs_pos
-  have hsq : (ceilSqrt N - 1) ^ 2 < N := sq_ceilSqrt_sub_one_lt hN_pos
-  set s := ceilSqrt N - 1
-  have hcs : ceilSqrt N = s + 1 := by omega
-  rw [hcs]
-  have h2 : 2 * (s ^ 2 + s) ≤ 3 * (s ^ 2 + 1) := by rcases s with _ | s <;> nlinarith
-  have hmul : s * (2 * (s + 1) * (n + 1) * w) ≤ (s ^ 2 + 1) * (3 * (n + 1) * w) := by
+    2 * ceilSqrt N * (n + 1) * w < N * B :=
+  lt_mul_of_ceilSqrt_sub_one_mul h fun s hcs => by
+    rw [hcs]
+    have h2 : 2 * (s ^ 2 + s) ≤ 3 * (s ^ 2 + 1) := by rcases s with _ | s <;> nlinarith
     calc s * (2 * (s + 1) * (n + 1) * w) = 2 * (s ^ 2 + s) * ((n + 1) * w) := by ring
       _ ≤ 3 * (s ^ 2 + 1) * ((n + 1) * w) := Nat.mul_le_mul_right _ h2
       _ = (s ^ 2 + 1) * (3 * (n + 1) * w) := by ring
-  have hlt : (s ^ 2 + 1) * (3 * (n + 1) * w) < (s ^ 2 + 1) * (s * B) :=
-    Nat.mul_lt_mul_of_pos_left h (Nat.succ_pos _)
-  have hle : (s ^ 2 + 1) * (s * B) ≤ s * (N * B) := by
-    calc (s ^ 2 + 1) * (s * B) = s * ((s ^ 2 + 1) * B) := by ring
-      _ ≤ s * (N * B) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hsq)
-  exact Nat.lt_of_mul_lt_mul_left (lt_of_le_of_lt hmul (lt_of_lt_of_le hlt hle))
 
 /-! ### Privacy -/
 
@@ -239,34 +220,13 @@ theorem isChosenIndexPrivate_lweBlockTwoParam {n w η : ℕ → ℕ → ℕ} (B 
     (hw : ∀ N : ℕ → ℕ, ComputableInPolyTime N encUnary encUnary →
       ComputableInPolyTime (fun κ => w κ (N κ)) encUnary encUnary) :
     (lweBlockTwoParam n w η B).IsChosenIndexPrivate := fun N hN => by
-  let Q : SingleServerCPIR (List Bool) Unit :=
-    { query := fun κ word => do
-        let keys ← LWE.keyGenSerialized (n κ (N κ)) (ceilSqrt (N κ)) (w κ (N κ)) (η κ (N κ))
-        return (keys.2, addScaleToCol0 (n κ (N κ)) (ceilSqrt (N κ)) (w κ (N κ)) B
-          (ofBits word % ceilSqrt (N κ)) keys.1)
-      answer := fun _ _ _ => []
-      reconstruct := fun _ _ _ _ => () }
-  have hQq : ∀ κ word, ProbComp.eval (Q.serverQuery κ word) =
-      (LWE.realEnsemble (fun k => n k (N k)) (fun k => ceilSqrt (N k)) (fun k => w k (N k))
-        (fun k => LWE.noiseLaw (w k (N k)) (η k (N k))) κ).map
-        (addScaleToCol0 (n κ (N κ)) (ceilSqrt (N κ)) (w κ (N κ)) B
-          (ofBits word % ceilSqrt (N κ))) := fun κ word => by
-    rw [← LWE.eval_keyGenSerialized_publicWord (fun k => n k (N k)) (fun k => ceilSqrt (N k))
-      (fun k => w k (N k)) (fun k => η k (N k)) κ]
-    simp only [Q, SingleServerCPIR.serverQuery_eq, pmf_norm, Function.comp_def]
-    rfl
   have hs := computableInPolyTime_ceilSqrt hN
-  have hcol : ComputableInPolyTime (fun p : ℕ × List Bool => ofBits p.2 % ceilSqrt (N p.1))
-      (encProd encUnary encBits) encNat := by
-    realize_ppt
-  have hQ : Q.IsChosenIndexPrivate encBits :=
-    decisionLWE_chosenIndexPrivate (P := Q) (B := fun _ => B)
-      (colOf := fun κ word => ofBits word % ceilSqrt (N κ))
-      (hLWE N hN) (hn N hN) hs (hw N hN) (ComputableInPolyTime.const B) hcol hQq
-  exact SingleServerCPIRFamily.isChosenIndexPrivate_of_serverQuery hQ fun κ i => by
-    simpa only [encFinNat_apply, ofBits_encNat] using
-      (eval_serverQuery_lweBlockTwoParam n w η B N κ i).trans (by
-        simpa only [encFinNat_apply, ofBits_encNat] using (hQq κ (encFinNat (N κ) i)).symm)
+  exact SingleServerCPIRFamily.decisionLWE_chosenIndexPrivate
+    (B := fun _ => B) (colOf := fun κ word => ofBits word % ceilSqrt (N κ))
+    (hLWE N hN) (hn N hN) hs (hw N hN) (ComputableInPolyTime.const B) (by realize_ppt)
+    fun κ i => by
+      simpa only [encFinNat_apply, ofBits_encNat] using
+        eval_serverQuery_lweBlockTwoParam n w η B N κ i
 
 /-- Two-parameter nonuniform query privacy of `lweBlockTwoParam` directly from
 `NonuniformDecisionLWE`, across every `PolynomiallyBounded` size schedule `N` (computable or not),

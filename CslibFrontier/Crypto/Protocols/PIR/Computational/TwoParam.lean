@@ -57,7 +57,7 @@ applies to each schedule.
   `SingleServerCPIRTwoParam.IsNonuniformPrivate.isCompPrivate`: the family implications, across
   polynomial-time schedules.
 * `le_sq_ceilSqrt`, `ceilSqrt_le`, `ceilSqrt_le_sqrt_add_one`, `sq_ceilSqrt_sub_one_lt`,
-  `polynomiallyBounded_ceilSqrt`, `computableInPolyTime_ceilSqrt`,
+  `lt_mul_of_ceilSqrt_sub_one_mul`, `polynomiallyBounded_ceilSqrt`, `computableInPolyTime_ceilSqrt`,
   `computableInPolyTime_ceilSqrtOneHot`, `polynomiallyBounded_encSilentOption_ceilSqrtOneHot`,
   `padFlatToMatrixDb_padFlatToMatrixIdx`: shared ceiling square root bounds, complexity helpers,
   and padded matrix round-trip equations.
@@ -298,6 +298,25 @@ theorem sq_ceilSqrt_sub_one_lt {N : ℕ} (hN : 0 < N) : (ceilSqrt N - 1) ^ 2 < N
   simp only [ceilSqrt, h0, ↓reduceIte, Nat.add_sub_cancel, sq]
   have hsq := Nat.sqrt_le (N - 1)
   omega
+
+/-- Sublinearity bridge for `ceilSqrt`-padded `B`-bit block-matrix schemes: whenever
+`t < (ceilSqrt N - 1) * B` and, writing `ceilSqrt N = s + 1`, we have
+`s * wire ≤ (s ^ 2 + 1) * t`, it follows that `wire < N * B`. -/
+theorem lt_mul_of_ceilSqrt_sub_one_mul {N B t wire : ℕ}
+    (h : t < (ceilSqrt N - 1) * B)
+    (hwire : ∀ s, ceilSqrt N = s + 1 → s * wire ≤ (s ^ 2 + 1) * t) :
+    wire < N * B := by
+  have hs_pos : 0 < ceilSqrt N - 1 := Nat.pos_of_mul_pos_right ((Nat.zero_le _).trans_lt h)
+  have hsq : (ceilSqrt N - 1) ^ 2 + 1 ≤ N :=
+    sq_ceilSqrt_sub_one_lt (lt_of_lt_of_le (by omega) (ceilSqrt_le N))
+  set s := ceilSqrt N - 1
+  have h1 : s * wire ≤ (s ^ 2 + 1) * t := hwire s (by omega)
+  have h2 : (s ^ 2 + 1) * t < (s ^ 2 + 1) * (s * B) :=
+    Nat.mul_lt_mul_of_pos_left h (Nat.succ_pos _)
+  have h3 : (s ^ 2 + 1) * (s * B) ≤ s * (N * B) := by
+    rw [← Nat.mul_assoc, Nat.mul_comm (s ^ 2 + 1) s, Nat.mul_assoc]
+    exact Nat.mul_le_mul_left s (Nat.mul_le_mul_right B hsq)
+  exact Nat.lt_of_mul_lt_mul_left (lt_of_le_of_lt h1 (lt_of_lt_of_le h2 h3))
 
 /-- Taking `ceilSqrt` pointwise preserves `PolynomiallyBounded` size schedules. -/
 theorem polynomiallyBounded_ceilSqrt {N : ℕ → ℕ} (hN : PolynomiallyBounded N) :

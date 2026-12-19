@@ -88,11 +88,8 @@ open scoped NNReal
 `8 * K + 6 ≤ ceilSqrt N`, the worst-case wire bound is strictly less than `N`. -/
 theorem gmMatrixWireBound_ceilSqrt_lt {N K : ℕ} (h : 8 * K + 6 ≤ ceilSqrt N) :
     gmMatrixWireBound (ceilSqrt N) (ceilSqrt N) K < N := by
-  have hpos : 0 < N := by
-    by_contra h0
-    have hN0 : N = 0 := by omega
-    simp [hN0] at h
-  have hN : (ceilSqrt N - 1) ^ 2 < N := sq_ceilSqrt_sub_one_lt hpos
+  have hN : (ceilSqrt N - 1) ^ 2 < N :=
+    sq_ceilSqrt_sub_one_lt (lt_of_lt_of_le (by omega) (ceilSqrt_le N))
   set s := ceilSqrt N - 1
   have hs : ceilSqrt N = s + 1 := by omega
   rw [hs] at h ⊢

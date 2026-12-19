@@ -142,28 +142,12 @@ arbitrary (including non-square) `N`: whenever `21 * K + 3 < (ceilSqrt N - 1) * 
 wire bound is strictly less than `N * B`. -/
 theorem paillierBlockTwoParamComm_lt_dbBits {N B K : ℕ}
     (h : 21 * K + 3 < (ceilSqrt N - 1) * B) :
-    (4 * K + 1) + (ceilSqrt N + ceilSqrt N) * (8 * K + 1) < N * B := by
-  have hs_pos : 0 < ceilSqrt N - 1 := by
-    by_contra h0
-    have hz : ceilSqrt N - 1 = 0 := by omega
-    rw [hz, zero_mul] at h
-    omega
-  have hN_pos : 0 < N := by
-    by_contra h0
-    have hz : N = 0 := by omega
-    simp [hz] at hs_pos
-  have hsq : (ceilSqrt N - 1) ^ 2 < N := sq_ceilSqrt_sub_one_lt hN_pos
-  set s := ceilSqrt N - 1
-  have hcs : ceilSqrt N = s + 1 := by omega
-  rw [hcs]
-  have h5 : 20 * s < 5 * s ^ 2 + 21 := by rcases s with _ | _ | s <;> nlinarith
-  have h3 : 3 * s < 2 * s ^ 2 + 4 := by rcases s with _ | _ | s <;> nlinarith
-  have hstep1 : s * ((4 * K + 1) + ((s + 1) + (s + 1)) * (8 * K + 1)) <
-      (s ^ 2 + 1) * (21 * K + 4) := by nlinarith
-  have hstep2 : (s ^ 2 + 1) * (21 * K + 4) ≤ (s ^ 2 + 1) * (s * B) :=
-    Nat.mul_le_mul_left _ h
-  have hstep3 : (s ^ 2 + 1) * (s * B) ≤ s * (N * B) := by nlinarith
-  exact Nat.lt_of_mul_lt_mul_left (lt_of_lt_of_le hstep1 (hstep2.trans hstep3))
+    (4 * K + 1) + (ceilSqrt N + ceilSqrt N) * (8 * K + 1) < N * B :=
+  lt_mul_of_ceilSqrt_sub_one_mul h fun s hcs => by
+    rw [hcs]
+    have hK : 20 * s ≤ 5 * s ^ 2 + 21 := by rcases s with _ | _ | s <;> nlinarith
+    have h1 : 3 * s ≤ s ^ 2 + 3 := by rcases s with _ | _ | s <;> nlinarith
+    nlinarith
 
 /-! ### Privacy -/
 
