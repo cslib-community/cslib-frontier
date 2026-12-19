@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Protocols.Quantum.OneTimePad
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStatic
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveToStaticSeparation
-import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize
@@ -289,26 +288,6 @@ end
 
 section
 open Cslib.Crypto.Protocols.UC
-
-register_result "uc-statistical-call-bounded-subroutine-composition" where
-  title := "Single-subroutine replacement and statistical call-bounded static UC composition"
-  topic := "cryptography"
-  sources := [
-    { paper := Canetti2020, theorem := unverified,
-      locator := "Section 2.3 (call-bounded port-model analogue, not Theorem 3)" }
-  ]
-  theorems := [
-    advantage_compose,
-    EmulatesDummyWithin.compose,
-    EmulatesWithin.compose,
-    Emulates.compose,
-    Realizes.compose,
-    Realizes.compose_trans
-  ]
-  scope := "Proves single-subroutine composition and transitivity in this library's \
-    static-corruption, call-bounded pull-port UC model (where participants have bounded oracle \
-    call counts and unbounded local computation, rather than Canetti's PPT ITM model)."
-  review := .recorded
 
 register_result "uc-single-session-adaptive-snapshot-composition" where
   title := "Single-session adaptive UC composition in the snapshot corruption model"
