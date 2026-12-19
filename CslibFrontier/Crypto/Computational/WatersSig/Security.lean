@@ -259,7 +259,7 @@ theorem succProbability_eufCmaGame_waters_le (P : DecodablePairingGroupFamily)
     Game.coe_succProbability_le_add_of_advantage_le <| by
       exact_mod_cast eufCmaGame_waters_le_realIdeal P hSym description hDesc adversary machine
         cCoins degCoins Q n hcoins hrunCoins
-  have hreal := realIdeal_le_simIdeal P hSym description machine cCoins degCoins Q n hcoins hOrd
+  have hreal := realIdeal_le_simIdeal P hSym description machine cCoins degCoins Q n hcoins hOrd.le
   have hadv2 : (Game.succProbability
         (watersSimNoLogGame P description machine cCoins degCoins Q n) : ℝ) ≤
       (Game.succProbability

@@ -140,8 +140,6 @@ private theorem watersFMod_lt {p m k x' : ℕ} (hp : 0 < p) (xs : List ℕ) (msg
     watersFMod m k x' xs p msg < p :=
   Nat.mod_lt _ hp
 
-local grind_pattern watersFMod_lt => watersFMod m k x' xs p msg
-
 private theorem watersFMod_cast_eq {p m k x' : ℕ} (hp : 0 < p)
     (xs : List ℕ) (msg : List Bool) :
     (watersFMod m k x' xs p msg : ZMod p) = (watersF m k x' xs msg : ZMod p) := by
@@ -152,10 +150,11 @@ private theorem watersFMod_cast_eq {p m k x' : ℕ} (hp : 0 < p)
   push_cast
   ring
 
-private theorem watersFMod_eq_zero_iff {p n K m k x' : ℕ} (hp : K * m ≤ p) (hm : 0 < m)
+private theorem watersFMod_eq_zero_iff {p n K m k x' : ℕ} (hp : K * m ≤ p)
     (hk : k < K) (hnK : n < K) (hx' : x' < m) (xs : List ℕ) (hlen : xs.length = n)
     (hxs : ∀ x ∈ xs, x < m) (msg : List Bool) :
     watersFMod m k x' xs p msg = 0 ↔ watersF m k x' xs msg = 0 := by
+  have hm : 0 < m := Nat.lt_of_le_of_lt (Nat.zero_le _) hx'
   have hpPos : 0 < p :=
     Nat.lt_of_lt_of_le (Nat.mul_pos (Nat.lt_of_le_of_lt (Nat.zero_le _) hk) hm) hp
   have : NeZero p := ⟨hpPos.ne'⟩
@@ -165,7 +164,8 @@ private theorem watersFMod_eq_zero_iff {p n K m k x' : ℕ} (hp : K * m ≤ p) (
   · intro h
     simp [h]
   · intro hz
-    exact Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp hz) (by grind)
+    exact Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp hz)
+      (watersFMod_lt hpPos xs msg)
 
 private theorem watersJMod_val_cast_eq {p : ℕ} [NeZero p]
     (y' : ZMod p) (ys : List (ZMod p)) (msg : List Bool) :
@@ -194,7 +194,7 @@ private theorem watersJMod_val_cast_eq {p : ℕ} [NeZero p]
     coins (encProd encUnary encBits (n, pkWord))
 
 /-- Real Waters signature word on `(α, β, u', us, msg)` with randomness exponent `r`. -/
-@[expose] def watersRealSigWord (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+def watersRealSigWord (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (α β : ZMod (P.G₀.order d)) (u' : P.G₀.Carrier d) (us : List (P.G₀.Carrier d))
     (msg : List Bool) (r : ZMod (P.G₀.order d)) : List Bool :=
   let g := P.G₀.generator d
@@ -215,13 +215,6 @@ theorem length_watersPK_le_of_bound {n e : ℕ} {g1 g2 u' : List Bool} {us : Lis
       simpa only [encBits_apply] using hus u hu
   dsimp only [watersPKLenBound]
   enc_len [encWatersPK_apply]
-
-private theorem list_smul_encode_gen (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    (αs : List ℕ) :
-    (αs.map fun αi => P.G₀.smul (d, αi, P.G₀.encode d (P.G₀.generator d))) =
-      (αs.map fun αi : ℕ => (αi : ZMod (P.G₀.order d)) • P.G₀.generator d).map (P.G₀.encode d) := by
-  rw [List.map_map]
-  exact List.map_congr_left fun αi _ => P.G₀.smul_encode d αi (P.G₀.generator d)
 
 /-- Public key produced by `watersKeyPairOfExps` matches `watersPKOf` on the cast exponents. -/
 theorem watersKeyPairOfExps_pk_eq (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
@@ -530,14 +523,11 @@ private def ysL (E : WatersEmbed P d n K m) : List (ZMod (P.G₀.order d)) :=
     WatersSimCaller P.toPairingGroupFamily :=
   ⟨n, d, P.G₀.encode d (E.α • P.G₀.generator d), E.pkWord, coins, E.params, bank⟩
 
-@[local grind =] private theorem length_xsL (E : WatersEmbed P d n K m) : E.xsL.length = n := by
+private theorem length_xsL (E : WatersEmbed P d n K m) : E.xsL.length = n := by
   simp [xsL]
 
-@[local grind =] private theorem length_ysL (E : WatersEmbed P d n K m) : E.ysL.length = n := by
-  simp [ysL]
-
 /-- Length of `E.us`. -/
-@[scoped grind =] theorem length_us (E : WatersEmbed P d n K m) : E.us.length = n := by
+theorem length_us (E : WatersEmbed P d n K m) : E.us.length = n := by
   simp [us]
 
 private theorem ysL_map_val (E : WatersEmbed P d n K m) : E.ysL.map ZMod.val = E.ysValL :=
@@ -546,8 +536,6 @@ private theorem ysL_map_val (E : WatersEmbed P d n K m) : E.ysL.map ZMod.val = E
 private theorem mem_xsL_lt (E : WatersEmbed P d n K m) {x : ℕ} (hx : x ∈ E.xsL) : x < m := by
   obtain ⟨i, _, rfl⟩ := List.mem_ofFn.mp hx
   exact (E.xs i).isLt
-
-local grind_pattern mem_xsL_lt => x ∈ E.xsL
 
 private theorem us_eq_zip (E : WatersEmbed P d n K m) :
     E.us = (E.ysL.zip E.xsL).map
@@ -608,7 +596,8 @@ private theorem watersHashElem_eq (E : WatersEmbed P d n K m) (msg : List Bool) 
       (watersJ E.y' E.ysL msg +
         E.β * (watersF m E.k.val E.x'.val E.xsL msg : ZMod (P.G₀.order d))) • P.G₀.generator d := by
   rw [E.us_eq_zip]
-  exact watersHashElem_watersSim_zip P d E.k.val m E.x'.val E.β E.y' E.ysL E.xsL msg (by grind)
+  exact watersHashElem_watersSim_zip P d E.k.val m E.x'.val E.β E.y' E.ysL E.xsL msg
+    (by simp [xsL, ysL])
 
 /-- The word-level simulator public key on `E.params` equals `E.pkWord`. -/
 theorem watersSimPKWord_eq (E : WatersEmbed P d n K m) :
@@ -644,7 +633,7 @@ theorem watersSimPKWord_eq (E : WatersEmbed P d n K m) :
 /-- On non-aborting messages (`watersF ≠ 0`), shifting the signing exponent by `α * F(msg)⁻¹`
 matches `watersSimReplyWord` to `watersRealSigWord`. -/
 theorem watersSimReplyWord_eq_realSig (E : WatersEmbed P d n K m)
-    (hOrd : K * m < P.G₀.order d) (hm : 0 < m) (hnK : n < K)
+    (hOrd : K * m ≤ P.G₀.order d) (hnK : n < K)
     (coins : List Bool) (bank : List ℕ) (msg : List Bool)
     (hf : watersF m E.k.val E.x'.val E.xsL msg ≠ 0) (ρ : ZMod (P.G₀.order d)) :
     watersSimReplyWord P (E.caller coins bank) msg
@@ -656,9 +645,9 @@ theorem watersSimReplyWord_eq_realSig (E : WatersEmbed P d n K m)
   have : NeZero p := ⟨hpPos.ne'⟩
   let fMod := watersFMod m E.k.val E.x'.val E.xsL p msg
   have hfMod : fMod ≠ 0 :=
-    mt (watersFMod_eq_zero_iff hOrd.le hm E.k.isLt hnK E.x'.isLt E.xsL (by grind)
-      (fun _ hx => by grind) msg).mp hf
-  have hflt : fMod < p := by grind
+    mt (watersFMod_eq_zero_iff hOrd E.k.isLt hnK E.x'.isLt E.xsL E.length_xsL
+      (fun _ => E.mem_xsL_lt) msg).mp hf
+  have hflt : fMod < p := watersFMod_lt hpPos E.xsL msg
   have hcop : Nat.Coprime fMod p := ((P.G₀.prime_order d).coprime_iff_not_dvd.mpr
     (Nat.not_dvd_of_pos_of_lt (Nat.pos_of_ne_zero hfMod) hflt)).symm
   have hfCast : (fMod : ZMod p) = (watersF m E.k.val E.x'.val E.xsL msg : ZMod p) :=

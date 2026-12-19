@@ -57,7 +57,7 @@ public section
 namespace Cslib.Crypto.Waters
 
 open Probability Turing Turing.MultiTapeTM Turing.MultiTapePTM
-open scoped ENNReal NNReal Cslib.Crypto.Waters.WatersEmbed
+open scoped ENNReal NNReal
 
 /-! ### Query invariants and core games -/
 
@@ -81,14 +81,6 @@ private theorem pmf_bind_le_mul_bind_four {A B C Ω : Type}
       μ.bind fun w => μA.bind fun a => μB.bind fun b => μC.bind fun cc => f a b cc w from by
     pmf_swap]
   exact Probability.PMF.bind_apply_le_mul_bind_apply_on_support μ h
-
-private theorem closeTo_iid_sampleExp (F : PrimeOrderGroupFamily) (n m : ℕ) (d : F.Desc) :
-    CloseTo (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) m)
-      ((PMF.iid (ProbComp.eval (F.sampleExp n d)) m).map fun v i => (v i : ZMod (F.order d)))
-      ((m : ℝ≥0) / 2 ^ n : ℝ≥0) := by
-  rw [← PMF.piFin_const, ← PMF.iid_map, ← PMF.piFin_const]
-  refine (CloseTo.piFin fun _ => F.closeTo_uniform_sampleExp n d).mono (le_of_eq ?_)
-  rw [← ENNReal.coe_natCast m, ← ENNReal.coe_mul, mul_one_div]
 
 private theorem runWith_realOnline_props {α : Type} (n : ℕ)
     (ansLaw : List Bool → PMF (List Bool)) (prog : FunctionOracleComp Unit α)
@@ -378,7 +370,7 @@ private noncomputable def WatersEmbed.simOracleNoLog {P : DecodablePairingGroupF
 
 private theorem WatersEmbed.identicalUntilBad_sim_real {P : DecodablePairingGroupFamily}
     {d : P.G₀.Desc} {n K m : ℕ} (E : WatersEmbed P d n K m)
-    (hOrd : K * m < P.G₀.order d) (hm : 0 < m) (hnK : n < K) (coins : List Bool) :
+    (hOrd : K * m ≤ P.G₀.order d) (hnK : n < K) (coins : List Bool) :
     OracleComp.IdenticalUntilBad (E.simOracle coins)
       (watersRealOracle P d n E.α E.β E.uPrime E.us)
       (fun q => ∃ M ∈ q, watersF m E.k.val E.x'.val E.xsL M = 0) := by
@@ -416,14 +408,14 @@ private theorem WatersEmbed.identicalUntilBad_sim_real {P : DecodablePairingGrou
         ((PMF.uniformOfFintype_bind_equiv (Equiv.addRight (shift req.2)) fun ρ =>
           PMF.pure (watersSimReplyWord P (E.caller coins []) req.2 ρ.val, req.2 :: q)).symm.trans
           (congrArg (PMF.bind _) (funext fun r => congrArg PMF.pure <| Prod.ext
-            (E.watersSimReplyWord_eq_realSig hOrd hm hnK coins [] req.2 hf r) rfl)))
+            (E.watersSimReplyWord_eq_realSig hOrd hnK coins [] req.2 hf r) rfl)))
   · simp only [WatersEmbed.simOracle, watersRealOracle, hlen, Bool.false_eq_true, ↓reduceIte]
 
 private theorem WatersEmbed.goodRealRun_le_simNoLog {P : DecodablePairingGroupFamily}
     (description : ℕ → P.G₀.Desc) {kPT : ℕ} {Control : Type}
     (machine : MultiTapePTM kPT Bool Control Unit) {n K m : ℕ}
     (E : WatersEmbed P (description n) n K m)
-    (hOrd : K * m < P.G₀.order (description n)) (hm : 0 < m) (hnK : n < K) (coins : List Bool) :
+    (hOrd : K * m ≤ P.G₀.order (description n)) (hnK : n < K) (coins : List Bool) :
     let prog := (Decoder.bits.pair Decoder.bits).decode <$> watersRunCoins machine n E.pkWord coins
     (ProbOracleComp.runWith (watersRealOracle P (description n) n E.α E.β E.uPrime E.us) prog
       []).bind
@@ -462,7 +454,7 @@ private theorem WatersEmbed.goodRealRun_le_simNoLog {P : DecodablePairingGroupFa
         ⟨(msg, sig), []⟩ = true := by
       simp [watersGoodWin, watersWinPred, hlen, hver, hf0]
     have hEq := ProbOracleComp.IdenticalUntilBad.run_apply
-      ((E.identicalUntilBad_sim_real hOrd hm hnK coins).sumHandler_lift_left ProbComp.unifOracle)
+      ((E.identicalUntilBad_sim_real hOrd hnK coins).sumHandler_lift_left ProbComp.unifOracle)
       prog [] (msg, sig) queried fun ⟨M, hM, hF⟩ => hfnz M hM hF
     rw [hcond, hcond2, hEq]
   · rw [Bool.eq_false_iff.mpr hcond, PMF.pure_apply]
@@ -551,7 +543,7 @@ private theorem WatersEmbed.realIdealShift_le_cdhTail {P : DecodablePairingGroup
     (E : WatersEmbed P (description n) n (Probability.dyadicSize n)
       (Probability.dyadicSize (2 * Q)))
     (hcoinsLen : watersCoinsLen cCoins degCoins n E.pkWord ≤ Q)
-    (hOrd : Probability.dyadicSize n * Probability.dyadicSize (2 * Q) <
+    (hOrd : Probability.dyadicSize n * Probability.dyadicSize (2 * Q) ≤
       P.G₀.order (description n)) :
     let d := description n
     let p := P.G₀.order d
@@ -580,8 +572,7 @@ private theorem WatersEmbed.realIdealShift_le_cdhTail {P : DecodablePairingGroup
   dsimp only [watersRealIdealRun]
   rw [PMF.bind_bind]
   refine PMF.bind_apply_mono_on_support _ _ fun coins hcs =>
-    (E.goodRealRun_le_simNoLog description machine hOrd (Probability.dyadicSize_pos _)
-      (Probability.lt_dyadicSize _) coins).trans
+    (E.goodRealRun_le_simNoLog description machine hOrd (Probability.lt_dyadicSize _) coins).trans
     (E.simNoLog_le_cdhFinish hSym description machine coins
       ((BitString.mem_support_uniformList_iff.mp hcs).le.trans hcoinsLen))
 
@@ -655,7 +646,7 @@ private theorem realIdealInner_le_goodSum (P : DecodablePairingGroupFamily)
   · simp [hwin]
 
 /-- **Hop 2:** `watersRealIdealGame` success probability is bounded by `2 * K * m` times that of
-`watersSimNoLogGame` whenever `K * m < P.G₀.order (description n)`. -/
+`watersSimNoLogGame` whenever `K * m ≤ P.G₀.order (description n)`. -/
 theorem realIdeal_le_simIdeal (P : DecodablePairingGroupFamily)
     (hSym : P.G₁ = P.G₀.self) (description : ℕ → P.G₀.Desc)
     {kPT : ℕ} {Control : Type} (machine : MultiTapePTM kPT Bool Control Unit)
@@ -664,7 +655,7 @@ theorem realIdeal_le_simIdeal (P : DecodablePairingGroupFamily)
       watersCoinsLen cCoins degCoins n (encWatersPK ⟨n, P.G₀.encode (description n) g₁,
         P.G₀.encode (description n) g₂, P.G₀.encode (description n) u',
         us.map (P.G₀.encode (description n))⟩) ≤ Q)
-    (hOrd : Probability.dyadicSize n * Probability.dyadicSize (2 * Q) <
+    (hOrd : Probability.dyadicSize n * Probability.dyadicSize (2 * Q) ≤
       P.G₀.order (description n)) :
     let K := Probability.dyadicSize n
     let m := Probability.dyadicSize (2 * Q)
@@ -698,7 +689,7 @@ theorem realIdeal_le_simIdeal (P : DecodablePairingGroupFamily)
     refine PMF.bind_apply_mono_on_support _ _ fun ys _ => ?_
     let E : WatersEmbed P d n K m := ⟨α, β, k, x', xs, y', ys⟩
     exact E.realIdealShift_le_cdhTail hSym description machine
-      (hcoins _ _ _ _ (by grind)) hOrd
+      (hcoins _ _ _ _ E.length_us) hOrd
   rw [Game.coe_succProbability, Game.coe_succProbability]
   ennreal_to_real at henn
   simpa only [mul_assoc] using henn
@@ -744,11 +735,11 @@ theorem simIdealInner_le_cdhWord (P : DecodablePairingGroupFamily)
             watersCDHWordTailGame P machine cCoins degCoins n d α β
               ⟨k.val, m, x'.val, xsL, y', List.ofFn ys⟩ (List.ofFn bank)) =
       (((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod p)).bind fun y' =>
-        ((PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) n).map fun v i => (v i : ZMod p)).bind
+        (PMF.iid ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod p)) n).bind
           fun ys =>
-            ((PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) Q).map fun v i => (v i : ZMod p)).map
+            (PMF.iid ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod p)) Q).map
               fun bank => (y', ys, bank)).bind tail := by
-    simp only [pmf_norm]
+    simp only [PMF.iid_map, pmf_norm]
     peel_binds y' ys bank
     have hv {a} (ha : a ∈ (ProbComp.eval (P.G₀.sampleExp n d)).support) : (a : ZMod p).val = a :=
       ZMod.val_natCast_of_lt (P.G₀.lt_order_of_mem_support_sampleExp ha)
@@ -758,12 +749,13 @@ theorem simIdealInner_le_cdhWord (P : DecodablePairingGroupFamily)
       funext fun i => hv ((PMF.mem_support_iid_iff _ _).mp bank_mem i)
     simp only [tail, hv y'_mem, hys, hbank]
   have hclose := (P.G₀.closeTo_uniform_sampleExp n d).bind fun y' _ =>
-    (closeTo_iid_sampleExp P.G₀ n n d).bind fun ys _ =>
-      (closeTo_iid_sampleExp P.G₀ n Q d).map fun bank => (y', ys, bank)
-  have herr : ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + (((n : ℝ≥0) / 2 ^ n : ℝ≥0) +
-      ((Q : ℝ≥0) / 2 ^ n : ℝ≥0)) = (((1 + n + Q : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_add, ← ENNReal.coe_add, ENNReal.coe_inj]
-    simp only [add_div, add_assoc]
+    ((P.G₀.closeTo_uniform_sampleExp n d).iid n).bind fun ys _ =>
+      ((P.G₀.closeTo_uniform_sampleExp n d).iid Q).map fun bank => (y', ys, bank)
+  have herr : ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ((n : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) +
+      (Q : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) = (((1 + n + Q : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.coe_natCast n, ← ENNReal.coe_natCast Q, ← ENNReal.coe_mul, ← ENNReal.coe_mul,
+      ← ENNReal.coe_add, ← ENNReal.coe_add, ENNReal.coe_inj]
+    simp only [mul_one_div, add_div, add_assoc]
   have hlhs : ((PMF.uniformOfFintype (ZMod p)).bind fun y' =>
       (PMF.iid (PMF.uniformOfFintype (ZMod p)) n).bind fun ys =>
         (PMF.iid (PMF.uniformOfFintype (ZMod p)) Q).map fun bank => (y', ys, bank)).bind tail =
