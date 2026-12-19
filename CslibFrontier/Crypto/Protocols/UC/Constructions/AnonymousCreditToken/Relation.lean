@@ -122,6 +122,7 @@ theorem actNIZKRel_eq_true_iff (cfg : VOLEACTRelConfig) (κ : ℕ) (stmtWord wit
       and_self, decide_true, Bool.true_and, hval]
 
 /-- Exact characterization of `actNIZKRel` on an encoded issuance statement and witness. -/
+@[scoped grind =]
 theorem actNIZKRel_issue_iff (cfg : VOLEACTRelConfig) (κ : ℕ) (ck ctx c nf r : List Bool)
     (amt : ℕ) :
     actNIZKRel cfg κ (encActNIZKStmt (ck, .issue ⟨ctx, c, amt⟩))
@@ -133,6 +134,7 @@ theorem actNIZKRel_issue_iff (cfg : VOLEACTRelConfig) (κ : ℕ) (ck ctx c nf r 
 
 /-- Exact characterization of `actNIZKRel` on an encoded spend statement and witness
 (`(V1)`–`(V4)`). -/
+@[scoped grind =]
 theorem actNIZKRel_spend_iff (cfg : VOLEACTRelConfig) (κ : ℕ)
     (ck pk ctx nf cPrime : List Bool) (debit : ℕ)
     (w : SpendWit (List Bool) (List Bool) (List Bool)) :
@@ -201,3 +203,14 @@ theorem actNIZKRel_to_conservation (cfg : VOLEACTRelConfig) (κ : ℕ)
               href⟩
 
 end Cslib.Crypto.Protocols.UC.VOLEACT
+
+end
+
+public meta section
+
+/-- Domain simp set for VOLE-ACT protocol handler stepping and state-view equations
+(`voleACTOnInput`, `voleACTOnNet`, `VOLEACTState` lookups, and `Completeness`/`Concrete`
+normalization) without polluting global `@[simp]` or `@[grind]` sets. -/
+register_simp_attr voleact_simps
+
+end

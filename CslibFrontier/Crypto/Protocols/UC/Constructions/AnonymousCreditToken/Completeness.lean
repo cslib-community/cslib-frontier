@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # End-to-End Honest Completeness for `voleACTProtocol`
@@ -44,6 +45,7 @@ namespace Cslib.Crypto.Protocols.UC.VOLEACT
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.AnonymousToken Cslib.Crypto.AnonymousToken.Unlinkability
+open scoped VOLEACTNote
 
 /-! ### Length admissibility and canonical 22-step honest environment -/
 
@@ -86,6 +88,13 @@ structure VOLEACTConfig.AdmitsHonestRun (cfg : VOLEACTConfig) (κ : ℕ) (ctx : 
         (encSpendReqWire ⟨ctx, nf, debit, c', []⟩).length ≤ cfg.anonReqBound κ ∧
         ∀ σ' ∈ (ProbComp.eval (cfg.sig.sign sk (Conservation.wordTag c' ref))).support,
           (encSpendRepWire (some (ref, σ'))).length ≤ cfg.anonRepBound κ
+
+scoped grind_pattern VOLEACTConfig.AdmitsHonestRun.amt_pos =>
+  VOLEACTConfig.AdmitsHonestRun cfg κ ctx amt debit ref
+scoped grind_pattern VOLEACTConfig.AdmitsHonestRun.amt_lt =>
+  VOLEACTConfig.AdmitsHonestRun cfg κ ctx amt debit ref
+scoped grind_pattern VOLEACTConfig.AdmitsHonestRun.debit_le =>
+  VOLEACTConfig.AdmitsHonestRun cfg κ ctx amt debit ref
 
 /-- Execution oracle specification for `voleACTProtocol cfg n` with the dummy adversary. -/
 private abbrev VOLEACTExecSpec (n : ℕ) :=
@@ -155,10 +164,9 @@ private theorem acceptsProof_nil_of_verifyTable_nil {n : ℕ} (proofBound : ℕ 
     decide_true]
   rfl
 
-private theorem acceptsProof_nil_if_true {n : ℕ} (proofBound : ℕ → ℕ)
-    (s : NIZKState n) (htbl : s.verifyTable = []) (stmt : List Bool) {α : Type} (a b : α) :
-    (if s.acceptsProof proofBound stmt [] = true then a else b) = a := by
-  simp only [acceptsProof_nil_of_verifyTable_nil proofBound s htbl stmt, ↓reduceIte]
+private theorem pmf_bind_eq_const {α β : Type*} {μ : PMF α} {f : α → PMF β} {ν : PMF β}
+    (h : ∀ a ∈ μ.support, f a = ν) : μ.bind f = ν :=
+  (Probability.PMF.bind_congr_on_support _ _ _ h).trans (PMF.bind_const _ _)
 
 private noncomputable def voleACTExecOracle (cfg : VOLEACTConfig) (n κ : ℕ)
     (q : (Fin (n + 1) × ACTInput) ⊕ RoutedNetQ (n + 1) ACTInput (ACTFullNetQ n))
@@ -292,6 +300,20 @@ private def HonestSetup.spendNIZK (h : HonestSetup) (nf r nf' r' : List Bool) : 
       [{ owner := 0, phase := .settled true }, { owner := 0, phase := .settled true }]
     accepted := [([], stmtSp), ([], stmtIss)] }
 
+private def HonestSetup.preRefundState (h : HonestSetup) (nf r σ nf' r' : List Bool) :
+    VOLEACTState h.n :=
+  let c' := actCom h.cfg.toVOLEACTRelConfig h.κ h.ck nf' h.ctx (h.amt - h.debit) r'
+  let reqW := encSpendReqWire ⟨h.ctx, nf, h.debit, c', []⟩
+  { h.postIssueState nf r σ with
+    anon :=
+      { secParam := h.κ
+        entries := [{ client := h.client, req := reqW, reqDelivered := true }] }
+    clientSpends :=
+      [{ client := h.client,
+         phase := .awaitReply 0 0 h.ctx h.debit nf' (h.amt - h.debit) r' c' }]
+    issuerSpends := [.pending ⟨0, h.ctx, nf, h.debit, c'⟩]
+    seenAnonHandles := [0] }
+
 private theorem runWith_honestIssue_mid {α : Type} (h : HonestSetup) (nf r : List Bool)
     (hstmt : (encActNIZKStmt (h.ck,
       .issue ⟨h.ctx, actCom h.cfg.toVOLEACTRelConfig h.κ h.ck nf h.ctx h.amt r, h.amt⟩)).length ≤
@@ -343,8 +365,7 @@ private theorem runWith_honestIssue_mid {α : Type} (h : HonestSetup) (nf r : Li
   uc_norm [voleACTOnNet, StateT.run, List.getElem?_cons_zero, runWith_fnizk_query_bind,
     fnizkOnInput, beq_self_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, List.set_cons_zero]
   rw [runWith_bind_queryParty (κ := h.κ) rfl]
-  uc_norm [voleACTOnInput, StateT.run, ↓reduceIte, VOLEACTState.nextPendingIssue, List.zipIdx_cons,
-    List.zipIdx_nil, List.findSome?_cons, ProbOracleComp.runWith_pure]
+  uc_norm [voleact_simps, ProbOracleComp.runWith_pure]
   rw [runWith_bind_queryParty (κ := h.κ) rfl]
   uc_norm [voleACTOnInput, StateT.run, ↓reduceIte, List.getElem?_cons_zero,
     ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_pure, List.set_cons_zero,
@@ -392,20 +413,20 @@ private theorem runWith_honestIssuePhase (h : HonestSetup) :
   uc_norm [voleACTOnInput, StateT.run, hsec, hck0, hci, h.hclient, h.hadm.ctx_le, h.hadm.amt_pos,
     h.hadm.amt_lt, and_self, decide_true, Bool.and_self, ↓reduceIte,
     ProbOracleComp.runWith_sample_bind] at hp
-  rw [PMF.mem_support_bind_iff] at hp; obtain ⟨nf, hnf, hp⟩ := hp
-  rw [PMF.mem_support_bind_iff] at hp; obtain ⟨r, hr, hp⟩ := hp
+  supp_cases hp with ⟨nf, hnf, r, hr, ⟨a, st1⟩, ha, hp⟩
   have hbd := h.hadm.issue_bounds h.ck h.hck nf hnf r hr
   have hrel : actNIZKRel h.cfg.toVOLEACTRelConfig h.κ
       (encActNIZKStmt (h.ck,
         .issue ⟨h.ctx, actCom h.cfg.toVOLEACTRelConfig h.κ h.ck nf h.ctx h.amt r, h.amt⟩))
-      (encProofWitness (.issue ⟨nf, r⟩)) = true :=
-    (actNIZKRel_issue_iff h.cfg.toVOLEACTRelConfig h.κ h.ck h.ctx _ nf r h.amt).mpr
-      ⟨h.hadm.amt_pos, h.hadm.amt_lt, rfl⟩
+      (encProofWitness (.issue ⟨nf, r⟩)) = true := by
+    have := h.hadm
+    grind
   uc_norm [runWith_fnizk_query_bind, fnizkOnInput, hsec, hck0, hbd.1, hbd.2, hrel, decide_true,
-    Bool.and_self, ↓reduceIte, List.length_nil, List.nil_append, ProbOracleComp.runWith_pure] at hp
+    Bool.and_self, ↓reduceIte, List.length_nil, List.nil_append, ProbOracleComp.runWith_pure] at ha
+  supp_cases ha
   rw [runWith_honestIssue_mid h nf r hbd.1] at hp
   simp only [beq_self_eq_true, Bool.true_and] at hp
-  rw [PMF.mem_support_bind_iff] at hp; obtain ⟨σ, hσ, hp⟩ := hp
+  supp_cases hp with ⟨σ, hσ, hp⟩
   have hver := h.cfg.sig.verify_sign h.κ h.pk h.sk h.hkeys _ σ hσ
   rw [runWith_honestIssuePhase_postDecide h nf r σ hver, PMF.mem_support_pure_iff,
     Prod.mk.injEq] at hp
@@ -423,7 +444,6 @@ private theorem runWith_honestSpend_mid {α : Type} (h : HonestSetup) (nf r σ n
     (k : Option (ACTOutput h.n) → ProbOracleComp (VOLEACTExecSpec h.n) α) :
     let c' := actCom h.cfg.toVOLEACTRelConfig h.κ h.ck nf' h.ctx (h.amt - h.debit) r'
     let stmtW := encActNIZKStmt (h.ck, .spend ⟨h.pk, h.ctx, nf, h.debit, c'⟩)
-    let reqW := encSpendReqWire ⟨h.ctx, nf, h.debit, c', []⟩
     let stP₂ : VOLEACTState h.n :=
       { h.postIssueState nf r σ with
         secParam := h.κ
@@ -437,16 +457,6 @@ private theorem runWith_honestSpend_mid {α : Type} (h : HonestSetup) (nf r σ n
         secParam := h.κ
         proveEntries :=
           (h.issueNIZK nf r).proveEntries ++ [{ owner := h.client, phase := .pending stmtW }] }
-    let stP₈ : VOLEACTState h.n :=
-      { h.postIssueState nf r σ with
-        anon :=
-          { secParam := h.κ
-            entries := [{ client := h.client, req := reqW, reqDelivered := true }] }
-        clientSpends :=
-          [{ client := h.client,
-             phase := .awaitReply 0 0 h.ctx h.debit nf' (h.amt - h.debit) r' c' }]
-        issuerSpends := [.pending ⟨0, h.ctx, nf, h.debit, c'⟩]
-        seenAnonHandles := [0] }
     ProbOracleComp.runWith (voleACTExecOracle h.cfg h.n h.κ) (do
         let _ ← queryAdv (.inr (.inr (.inr (.deliverProof 1 []))))
         let _ ← queryAdv (.inr (.inl (.clientSendSpend 0)))
@@ -457,30 +467,33 @@ private theorem runWith_honestSpend_mid {α : Type} (h : HonestSetup) (nf r σ n
         let pSp ← queryParty (0 : Fin (h.n + 1)) .pollPendingSpend
         k pSp) (stP₂, stN₂) =
       ProbOracleComp.runWith (voleACTExecOracle h.cfg h.n h.κ)
-        (k (some (.pendingSpend 0 h.ctx h.debit))) (stP₈, h.spendNIZK nf r nf' r') := by
-  intro c' stmtW reqW stP₂ stN₂ stP₈
+        (k (some (.pendingSpend 0 h.ctx h.debit)))
+        (h.preRefundState nf r σ nf' r', h.spendNIZK nf r nf' r') := by
+  intro c' stmtW stP₂ stN₂
   have hpe : stN₂.proveEntries[1]? = some { owner := h.client, phase := .pending stmtW } := rfl
+  have hacc := acceptsProof_nil_of_verifyTable_nil h.cfg.proofBound stN₂ rfl stmtW
   rw [runWith_bind_fnizk]
-  simp only [fnizkOnBackdoor, hpe]
-  rw [acceptsProof_nil_if_true h.cfg.proofBound stN₂ rfl stmtW]
-  dsimp only [stN₂, HonestSetup.issueNIZK]
-  simp only [List.singleton_append, List.set_cons_succ, List.set_cons_zero]
+  simp only [fnizkOnBackdoor, hpe, hacc, ↓reduceIte]
+  simp only [stN₂, HonestSetup.issueNIZK, List.singleton_append, List.set_cons_succ,
+    List.set_cons_zero]
+  have hreq' : actAnonReqDom h.cfg h.κ (encSpendReqWire ⟨h.ctx, nf, h.debit, c', []⟩) = true := by
+    grind
   rw [runWith_bind_net (κ := h.κ) rfl]
   uc_norm [voleACTOnNet, StateT.run, stP₂, HonestSetup.postIssueState, HonestSetup.st₀,
     List.getElem?_cons_zero, runWith_fnizk_query_bind, fnizkOnInput, List.getElem?_cons_succ,
-    beq_self_eq_true, ↓reduceIte, fanonOnInput, h.hclient, actAnonReqDom, c', hreq, decide_true,
+    beq_self_eq_true, ↓reduceIte, fanonOnInput, h.hclient, c', hreq',
     List.length_nil, List.nil_append, ProbOracleComp.runWith_pure, List.set_cons_zero]
   rw [runWith_bind_net (κ := h.κ) rfl]
-  uc_norm [voleACTOnNet, StateT.run, routedPure_inr, fanonOnBackdoor, List.getElem?_cons_zero,
+  uc_norm [voleact_simps, routedPure_inr, fanonOnBackdoor, List.getElem?_cons_zero,
     Bool.not_false, ↓reduceIte, List.set_cons_zero, ProbOracleComp.runWith_pure]
   rw [runWith_bind_net (κ := h.κ) rfl]
   uc_norm [voleACTOnNet, StateT.run, Finset.notMem_empty, not_false_eq_true, ↓reduceIte,
     fanonOnInput, AnonState.nextDeliveredReq, List.zipIdx_cons, List.zipIdx_nil, List.find?_cons,
     Option.isSome_none, Bool.not_false, Bool.and_self, Option.map_some, List.contains_nil,
     Bool.false_eq_true, spendReqWireDecoder.decode_enc, h.hadm.ctx_le, hdeb, and_self, decide_true,
-    VOLEACTState.findSpentRecord, List.find?_nil, runWith_fnizk_query_bind, fnizkOnInput, c',
-    stmtW, hstmt, List.length_singleton, List.length_nil, Nat.zero_le, List.nil_append,
-    List.singleton_append, ProbOracleComp.runWith_pure]
+    voleact_simps, runWith_fnizk_query_bind, fnizkOnInput, c', stmtW, hstmt, List.length_singleton,
+    List.length_nil, Nat.zero_le, List.nil_append, List.singleton_append,
+    ProbOracleComp.runWith_pure]
   rw [runWith_bind_fnizk]
   simp only [fnizkOnBackdoor, List.getElem?_cons_succ, List.getElem?_cons_zero, NIZKState.verdict,
     List.any_cons, beq_self_eq_true, Bool.and_self, Bool.true_or, ↓reduceIte,
@@ -488,12 +501,11 @@ private theorem runWith_honestSpend_mid {α : Type} (h : HonestSetup) (nf r σ n
   rw [runWith_bind_net (κ := h.κ) rfl]
   uc_norm [voleACTOnNet, StateT.run, List.getElem?_cons_zero, runWith_fnizk_query_bind,
     fnizkOnInput, List.getElem?_cons_succ, beq_self_eq_true, Bool.false_or, Bool.false_eq_true,
-    ↓reduceIte, VOLEACTState.findSpentRecord, List.find?_nil, VOLEACTState.hasPendingNullifier,
-    List.any_cons, List.any_nil, List.set_cons_zero, ProbOracleComp.runWith_pure]
+    ↓reduceIte, voleact_simps, VOLEACTState.hasPendingNullifier, List.any_cons, List.any_nil,
+    List.set_cons_zero, ProbOracleComp.runWith_pure]
   rw [runWith_bind_queryParty (κ := h.κ) rfl]
-  uc_norm [voleACTOnInput, StateT.run, ↓reduceIte, VOLEACTState.nextPendingSpend, List.zipIdx_cons,
-    List.zipIdx_nil, List.findSome?_cons, ProbOracleComp.runWith_pure, stP₈, HonestSetup.spendNIZK,
-    HonestSetup.postIssueState, HonestSetup.st₀, c', reqW]
+  uc_norm [voleact_simps, ProbOracleComp.runWith_pure, HonestSetup.preRefundState,
+    HonestSetup.spendNIZK, HonestSetup.postIssueState, HonestSetup.st₀, c']
 
 private theorem runWith_honestSpendPhase_postRefund (h : HonestSetup)
     (stBase : VOLEACTState h.n) (hsec : stBase.secParam = h.κ) (hpk : stBase.issuerPK = some h.pk)
@@ -518,18 +530,15 @@ private theorem runWith_honestSpendPhase_postRefund (h : HonestSetup)
         return outSp == some (.spendResult (some ⟨1, h.ref⟩))) (stRef, stN)).map Prod.fst =
       PMF.pure true := by
   intro stRef
-  have hfind : findVOLEACTNoteIdx (stBase.wallets h.client) 0 h.ctx = some (note₀, 0) := by
-    simp only [findVOLEACTNoteIdx, hwal, List.zipIdx_cons, List.zipIdx_nil, List.find?_cons,
-      hid, hctx, beq_self_eq_true, Bool.and_self]
   rw [runWith_bind_net (stP := stRef) (κ := h.κ) hsec]
-  uc_norm [voleACTOnNet, StateT.run, stRef, routedPure_inr, fanonOnBackdoor,
-    List.getElem?_cons_zero, Option.isSome_some, Bool.not_false, Bool.and_self, ↓reduceIte,
-    List.set_cons_zero, ProbOracleComp.runWith_pure]
+  uc_norm [voleact_simps, stRef, routedPure_inr, fanonOnBackdoor, List.getElem?_cons_zero,
+    Option.isSome_some, Bool.not_false, Bool.and_self, ↓reduceIte, List.set_cons_zero,
+    ProbOracleComp.runWith_pure]
   rw [runWith_bind_net (stP := _) (κ := h.κ) (by exact hsec)]
   uc_norm [voleACTOnNet, StateT.run, List.getElem?_cons_zero, fanonOnInput, h.hclient, ↓reduceIte,
     beq_self_eq_true, Bool.and_self, Option.map_some, spendRepWireDecoder.decode_enc,
-    settleClientSpend, hpk, hfind, hsec, h.hadm.ref_lt, decide_true, hver', List.set_cons_zero,
-    ProbOracleComp.runWith_pure]
+    settleClientSpend, hpk, hwal, voleact_simps, hid, hctx, hsec, h.hadm.ref_lt, decide_true,
+    hver', List.set_cons_zero, ProbOracleComp.runWith_pure]
   rw [runWith_bind_queryParty (κ := h.κ) rfl]
   uc_norm [voleACTOnInput, StateT.run, h.hclient, ↓reduceIte, List.getElem?_cons_zero,
     beq_self_eq_true, ProbOracleComp.runWith_pure]
@@ -538,54 +547,37 @@ private theorem runWith_honestSpendPhase_postMid (h : HonestSetup) (nf r σ nf' 
     (hrepBd : ∀ σ' ∈ (ProbComp.eval (h.cfg.sig.sign h.sk (Conservation.wordTag
       (actCom h.cfg.toVOLEACTRelConfig h.κ h.ck nf' h.ctx (h.amt - h.debit) r') h.ref))).support,
       (encSpendRepWire (some (h.ref, σ'))).length ≤ h.cfg.anonRepBound h.κ) :
-    let c' := actCom h.cfg.toVOLEACTRelConfig h.κ h.ck nf' h.ctx (h.amt - h.debit) r'
-    let reqW := encSpendReqWire ⟨h.ctx, nf, h.debit, c', []⟩
-    let stP₈ : VOLEACTState h.n :=
-      { h.postIssueState nf r σ with
-        anon :=
-          { secParam := h.κ
-            entries := [{ client := h.client, req := reqW, reqDelivered := true }] }
-        clientSpends :=
-          [{ client := h.client,
-             phase := .awaitReply 0 0 h.ctx h.debit nf' (h.amt - h.debit) r' c' }]
-        issuerSpends := [.pending ⟨0, h.ctx, nf, h.debit, c'⟩]
-        seenAnonHandles := [0] }
     (ProbOracleComp.runWith (voleACTExecOracle h.cfg h.n h.κ) (do
         let _ ← queryParty (0 : Fin (h.n + 1)) (.spendRefund 0 (some h.ref))
         let _ ← queryAdv (.inr (.inl (.anon (.inr (.deliverReply 0)))))
         let _ ← queryAdv (.inr (.inl (.clientFinishSpend 0)))
         let outSp ← queryParty h.client (.pollSpend 0)
         return outSp == some (.spendResult (some ⟨1, h.ref⟩)))
-      (stP₈, h.spendNIZK nf r nf' r')).map Prod.fst = PMF.pure true := by
-  intro c' reqW stP₈
+      (h.preRefundState nf r σ nf' r', h.spendNIZK nf r nf' r')).map Prod.fst = PMF.pure true := by
+  let c' := actCom h.cfg.toVOLEACTRelConfig h.κ h.ck nf' h.ctx (h.amt - h.debit) r'
+  let reqW := encSpendReqWire ⟨h.ctx, nf, h.debit, c', []⟩
   rw [runWith_bind_queryParty (κ := h.κ) rfl]
-  uc_norm [voleACTOnInput, StateT.run, stP₈, HonestSetup.postIssueState, HonestSetup.st₀,
-    ↓reduceIte, List.getElem?_cons_zero, VOLEACTState.findSpentRecord, List.find?_nil,
-    h.hadm.ref_lt, decide_true, ProbOracleComp.runWith_sample_bind]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun σ' hσ' => ?_).trans
-    (PMF.bind_const _ _)
-  have hrepDom := hrepBd σ' hσ'
+  uc_norm [voleACTOnInput, StateT.run, HonestSetup.preRefundState, HonestSetup.postIssueState,
+    HonestSetup.st₀, ↓reduceIte, List.getElem?_cons_zero, voleact_simps, h.hadm.ref_lt,
+    decide_true, ProbOracleComp.runWith_sample_bind]
+  refine pmf_bind_eq_const fun σ' hσ' => ?_
+  have hrepDom : actAnonRepDom h.cfg h.κ (encSpendRepWire (some (h.ref, σ'))) = true := by
+    have := hrepBd σ' hσ'
+    grind
   have hver' := h.cfg.sig.verify_sign h.κ h.pk h.sk h.hkeys _ σ' hσ'
-  uc_norm [fanonCanSendReply, actAnonRepDom, hrepDom, decide_true, List.getElem?_cons_zero,
+  uc_norm [fanonCanSendReply, hrepDom, List.getElem?_cons_zero,
     Option.isSome_none, Bool.not_false, Bool.and_self, ↓reduceIte, fanonOnInput, List.set_cons_zero,
-    resolveSpentEntries, IssuerSpendPhase.openData?, ProbOracleComp.runWith_pure]
+    voleact_simps, resolveSpentEntries_nil, ProbOracleComp.runWith_pure]
   let c := actCom h.cfg.toVOLEACTRelConfig h.κ h.ck nf h.ctx h.amt r
   let note₀ : VOLEACTNote :=
     { id := 0, nf, ctx := h.ctx, credit := h.amt, refund := 0, opening := r, com := c, sig := σ }
   let stPost : VOLEACTState h.n :=
-    { h.postIssueState nf r σ with
-      anon :=
-        { secParam := h.κ
-          entries := [{ client := h.client, req := reqW, reqDelivered := true }] }
-      clientSpends :=
-        [{ client := h.client,
-           phase := .awaitReply 0 0 h.ctx h.debit nf' (h.amt - h.debit) r' c' }]
+    { h.preRefundState nf r σ nf' r' with
       issuerSpends := [.decided (some h.ref)]
-      seenAnonHandles := [0]
       spentLedger :=
         [{ ctx := h.ctx, nf, debit := h.debit, changeCom := c', refund := h.ref, sig := σ' }] }
   exact runWith_honestSpendPhase_postRefund h stPost rfl rfl note₀
-    (by simpa only [stPost, HonestSetup.postIssueState] using
+    (by simpa only [stPost, HonestSetup.preRefundState, HonestSetup.postIssueState] using
       Function.update_self h.client [note₀] (fun _ => []))
     rfl rfl reqW nf' r' c' σ' hver' (h.spendNIZK nf r nf' r')
 
@@ -608,31 +600,24 @@ private theorem runWith_honestSpendPhase (h : HonestSetup) (nf r σ : List Bool)
   have hcs : (h.postIssueState nf r σ).clientSpends = [] := rfl
   have hnsec : (h.issueNIZK nf r).secParam = h.κ := rfl
   have hnpe : (h.issueNIZK nf r).proveEntries.length = 1 := rfl
+  have hadm := h.hadm
   have hcan : note₀.canSpend (h.cfg.maxCredit h.κ) h.debit = true := by
-    rw [VOLEACTNote.canSpend, decide_eq_true_eq, VOLEACTNote.balance]
     dsimp only [note₀]
-    have := h.hadm.amt_pos; have := h.hadm.amt_lt; have := h.hadm.debit_le; omega
-  have hdeb : h.debit < h.cfg.maxCredit h.κ := by
-    have := h.hadm.amt_lt; have := h.hadm.debit_le; omega
+    grind
+  have hdeb : h.debit < h.cfg.maxCredit h.κ := by grind
   have hver0 := h.cfg.sig.verify_sign h.κ h.pk h.sk h.hkeys _ σ hσ
   dsimp only [honestSpendPhase]
   rw [runWith_bind_queryParty (κ := h.κ) rfl]
   uc_norm [voleACTOnInput, StateT.run, hsec, hck0, hpk, hwal, hcs, h.hclient, h.hadm.ctx_le,
-    decide_true, ↓reduceIte, findVOLEACTNoteIdx, List.zipIdx_cons, List.zipIdx_nil,
-    List.find?_cons, beq_self_eq_true, Bool.and_self, hcan, VOLEACTNote.balance, note₀,
+    decide_true, ↓reduceIte, voleact_simps, hcan, VOLEACTNote.balance, note₀,
     Nat.add_zero, List.length_nil, ProbOracleComp.runWith_sample_bind]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun nf' hnf' =>
-    (Probability.PMF.bind_congr_on_support _ _ _ fun r' hr' => ?_).trans
-      (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
+  refine pmf_bind_eq_const fun nf' hnf' => pmf_bind_eq_const fun r' hr' => ?_
   have hbd := h.hadm.spend_bounds h.ck h.hck h.pk h.sk h.hkeys nf hnf r hr σ hσ nf' hnf' r' hr'
   have hrel : actNIZKRel h.cfg.toVOLEACTRelConfig h.κ
       (encActNIZKStmt (h.ck, .spend ⟨h.pk, h.ctx, nf, h.debit,
         actCom h.cfg.toVOLEACTRelConfig h.κ h.ck nf' h.ctx (h.amt - h.debit) r'⟩))
       (encProofWitness (.spend ⟨h.amt, r, 0, σ, nf', h.amt - h.debit, r'⟩)) = true := by
-    rw [actNIZKRel_spend_iff]
-    have := h.hadm.amt_pos; have := h.hadm.amt_lt; have := h.hadm.debit_le
-    dsimp only
-    exact ⟨hver0, rfl, by omega, by omega, h.hadm.amt_lt, by omega, by omega, hdeb⟩
+    grind
   uc_norm [runWith_fnizk_query_bind, fnizkOnInput, hsec, hck0, hnsec, hnpe, hbd.1, hbd.2.1, hrel,
     decide_true, Bool.and_self, ↓reduceIte, List.nil_append, ProbOracleComp.runWith_pure]
   rw [runWith_honestSpend_mid h nf r σ nf' r' hdeb hbd.1 hbd.2.2.1]
@@ -658,17 +643,14 @@ theorem eval_exec_voleACT_honestIssueSpend (cfg : VOLEACTConfig) (n κ : ℕ)
       voleACTInit, fnizk, IdealFunctionality.toProtocol, Finset.notMem_empty, ↓reduceIte, PMF.map]
   rw [hinit]
   uc_norm
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun ck hck => ?_).trans (PMF.bind_const _ _)
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_).trans
-    (PMF.bind_const _ _)
+  refine pmf_bind_eq_const fun ck hck => pmf_bind_eq_const fun ⟨pk, sk⟩ hkeys => ?_
   let h : HonestSetup :=
     { cfg, n, κ, client, hclient, ctx, amt, debit, ref, hadm, ck, pk, sk, hck, hkeys }
   change (ProbOracleComp.runWith (voleACTExecOracle cfg n κ)
     (honestIssueSpendEnv n client ctx amt debit ref κ z) (h.st₀, { secParam := κ })).map Prod.fst =
       PMF.pure true
   uc_norm [honestIssueSpendEnv, ProbOracleComp.runWith_bind]
-  refine (Probability.PMF.bind_congr_on_support _ _ _ fun ⟨okI, stP₁, stN₁⟩ hp => ?_).trans
-    (PMF.bind_const _ _)
+  refine pmf_bind_eq_const fun ⟨okI, stP₁, stN₁⟩ hp => ?_
   obtain ⟨rfl, nf, hnf, r, hr, σ, hσ, hst⟩ := runWith_honestIssuePhase h okI (stP₁, stN₁) hp
   rcases Prod.mk.inj hst with ⟨rfl, rfl⟩
   uc_norm [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, Bool.true_and]

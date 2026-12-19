@@ -244,9 +244,21 @@ structure VOLEACTConfig extends VOLEACTRelConfig where
 @[expose] def actAnonReqDom (cfg : VOLEACTConfig) (κ : ℕ) (w : List Bool) : Bool :=
   decide (w.length ≤ cfg.anonReqBound κ)
 
+/-- `actAnonReqDom` accepts `w` iff its length is at most `cfg.anonReqBound κ`. -/
+@[scoped grind =]
+theorem actAnonReqDom_eq_true (cfg : VOLEACTConfig) (κ : ℕ) (w : List Bool) :
+    actAnonReqDom cfg κ w = true ↔ w.length ≤ cfg.anonReqBound κ := by
+  simp only [actAnonReqDom, decide_eq_true_eq]
+
 /-- Reply domain predicate for `fanon`: payload bit-length at most `cfg.anonRepBound κ`. -/
 @[expose] def actAnonRepDom (cfg : VOLEACTConfig) (κ : ℕ) (w : List Bool) : Bool :=
   decide (w.length ≤ cfg.anonRepBound κ)
+
+/-- `actAnonRepDom` accepts `w` iff its length is at most `cfg.anonRepBound κ`. -/
+@[scoped grind =]
+theorem actAnonRepDom_eq_true (cfg : VOLEACTConfig) (κ : ℕ) (w : List Bool) :
+    actAnonRepDom cfg κ w = true ↔ w.length ≤ cfg.anonRepBound κ := by
+  simp only [actAnonRepDom, decide_eq_true_eq]
 
 /-- Named issuance request wire payload transmitted from client `i ≠ 0` to issuer `0`. -/
 structure IssueReqWire (n : ℕ) : Type where
@@ -322,15 +334,36 @@ structure VOLEACTNote : Type where
 @[expose] def VOLEACTNote.balance (note : VOLEACTNote) : ℕ :=
   note.credit + note.refund
 
+/-- Defining linear equation for `VOLEACTNote.balance`, exposed to `grind` without `simp`
+unfolding. -/
+@[scoped grind =]
+theorem VOLEACTNote.balance_eq (note : VOLEACTNote) :
+    note.balance = note.credit + note.refund := rfl
+
 /-- Separate `(V4)` spend admissibility check on a wallet note, matching `ACTNote.canSpend`. -/
 @[expose] def VOLEACTNote.canSpend (bound debit : ℕ) (note : VOLEACTNote) : Bool :=
   decide (debit < bound ∧ note.credit < bound ∧ note.refund < bound ∧
     debit ≤ note.balance ∧ note.balance - debit < bound)
 
+/-- `VOLEACTNote.canSpend` holds iff `note` and `debit` satisfy all `(V4)` bounds. -/
+@[scoped grind =]
+theorem VOLEACTNote.canSpend_eq_true (bound debit : ℕ) (note : VOLEACTNote) :
+    note.canSpend bound debit = true ↔
+      debit < bound ∧ note.credit < bound ∧ note.refund < bound ∧
+        debit ≤ note.balance ∧ note.balance - debit < bound := by
+  simp only [VOLEACTNote.canSpend, decide_eq_true_eq]
+
 /-- Look up a live wallet note matching `(noteId, ctx)` together with its index. -/
 @[expose] def findVOLEACTNoteIdx (notes : List VOLEACTNote) (noteId : ℕ) (ctx : List Bool) :
     Option (VOLEACTNote × ℕ) :=
   notes.zipIdx.find? fun ⟨note, _⟩ => note.id == noteId && note.ctx == ctx
+
+/-- Looking up `(noteId, ctx)` in a matching singleton wallet `[note]` returns `some (note, 0)`. -/
+@[voleact_simps]
+theorem findVOLEACTNoteIdx_singleton (note : VOLEACTNote) {noteId : ℕ} {ctx : List Bool}
+    (hid : note.id = noteId) (hctx : note.ctx = ctx) :
+    findVOLEACTNoteIdx [note] noteId ctx = some (note, 0) := by
+  simp [findVOLEACTNoteIdx, hid, hctx]
 
 /-- Issuer's certified spend ledger entry for `(ctx, nf)`: caches the accepted `(debit, changeCom)`
 and signed reply `(refund, sig)` so exact replays receive the cached reply while conflicting
@@ -439,6 +472,26 @@ inductive IssuerSpendPhase : Type
   | .verifying _ data | .queued data | .pending data => some data
   | .decided _ => none
 
+/-- `openData?` extracts `data` from a `.verifying` spend phase. -/
+@[scoped grind =]
+theorem IssuerSpendPhase.openData?_verifying (hVer : ℕ) (data : IssuerSpendData) :
+    (IssuerSpendPhase.verifying hVer data).openData? = some data := rfl
+
+/-- `openData?` extracts `data` from a `.queued` spend phase. -/
+@[scoped grind =]
+theorem IssuerSpendPhase.openData?_queued (data : IssuerSpendData) :
+    (IssuerSpendPhase.queued data).openData? = some data := rfl
+
+/-- `openData?` extracts `data` from a `.pending` spend phase. -/
+@[scoped grind =]
+theorem IssuerSpendPhase.openData?_pending (data : IssuerSpendData) :
+    (IssuerSpendPhase.pending data).openData? = some data := rfl
+
+/-- `openData?` returns `none` on a `.decided` spend phase. -/
+@[scoped grind =]
+theorem IssuerSpendPhase.openData?_decided (refund? : Option ℕ) :
+    (IssuerSpendPhase.decided refund?).openData? = none := rfl
+
 /-- Combined protocol state of `voleACTHybrid cfg n`. -/
 structure VOLEACTState (n : ℕ) : Type where
   /-- Security parameter captured at initialization. -/
@@ -473,6 +526,13 @@ structure VOLEACTState (n : ℕ) : Type where
 @[expose] def VOLEACTState.findSpentRecord {n : ℕ} (ctx nf : List Bool) (s : VOLEACTState n) :
     Option SpentRecord :=
   s.spentLedger.find? fun r => r.ctx == ctx && r.nf == nf
+
+/-- Looking up `(ctx, nf)` in an empty `spentLedger` returns `none`. -/
+@[voleact_simps]
+theorem VOLEACTState.findSpentRecord_of_nil {n : ℕ} (ctx nf : List Bool) (s : VOLEACTState n)
+    (h : s.spentLedger = []) :
+    s.findSpentRecord ctx nf = none := by
+  simp [VOLEACTState.findSpentRecord, h]
 
 /-- List of `(ctx, nf)` nullifier pairs recorded in `s.spentLedger`. -/
 @[expose] def VOLEACTState.spentNullifiers {n : ℕ} (s : VOLEACTState n) :
@@ -514,6 +574,20 @@ structure VOLEACTState (n : ℕ) : Type where
     let tail := resolveSpentEntries cfg record step.1 rest
     (tail.1, step.2 :: tail.2)
 
+/-- `resolveSpentEntries` on an empty spend list leaves `anon` unchanged. -/
+@[simp]
+theorem resolveSpentEntries_nil (cfg : VOLEACTConfig) {n : ℕ} (record : SpentRecord)
+    (anon : AnonState n) :
+    resolveSpentEntries cfg record anon [] = (anon, []) := rfl
+
+/-- `resolveSpentEntries` leaves a leading `.decided` entry unchanged. -/
+@[voleact_simps]
+theorem resolveSpentEntries_cons_decided (cfg : VOLEACTConfig) {n : ℕ} (record : SpentRecord)
+    (anon : AnonState n) (r : Option ℕ) (rest : List IssuerSpendPhase) :
+    resolveSpentEntries cfg record anon (.decided r :: rest) =
+      ((resolveSpentEntries cfg record anon rest).1,
+        .decided r :: (resolveSpentEntries cfg record anon rest).2) := rfl
+
 /-- Promote the first `.queued` spend entry carrying `(ctx, nf)` to `.pending`, leaving all other
 entries unchanged. -/
 @[expose] def promoteQueuedNullifier (ctx nf : List Bool) :
@@ -525,6 +599,11 @@ entries unchanged. -/
       if d.ctx == ctx && d.nf == nf then .pending d :: rest
       else ph :: promoteQueuedNullifier ctx nf rest
     | _ => ph :: promoteQueuedNullifier ctx nf rest
+
+/-- `promoteQueuedNullifier` on an empty list returns `[]`. -/
+@[simp]
+theorem promoteQueuedNullifier_nil (ctx nf : List Bool) :
+    promoteQueuedNullifier ctx nf [] = [] := rfl
 
 /-- Check whether `fanonOnInput ... 0 (.sendReply hAnon repWord) a` will accept `repWord` on handle
 `hAnon` (reply fits in `actAnonRepDom`, handle exists, request is delivered, and unanswered). -/
@@ -580,12 +659,34 @@ abbrev ACTFullNetR (n : ℕ) : Type :=
     | .pending => some (.pendingIssue idx e.client e.ctx e.amt)
     | _ => none
 
+/-- An empty `issuerIssues` list has no pending issuance request. -/
+@[voleact_simps]
+theorem VOLEACTState.nextPendingIssue_of_nil {n : ℕ} (s : VOLEACTState n)
+    (h : s.issuerIssues = []) :
+    s.nextPendingIssue = none := by
+  simp [VOLEACTState.nextPendingIssue, h]
+
+/-- A singleton `.pending` entry in `issuerIssues` is returned as `.pendingIssue 0 ...`. -/
+@[voleact_simps]
+theorem VOLEACTState.nextPendingIssue_of_singleton_pending {n : ℕ} (s : VOLEACTState n)
+    {e : IssuerIssueEntry n} (hlist : s.issuerIssues = [e]) (hph : e.phase = .pending) :
+    s.nextPendingIssue = some (.pendingIssue 0 e.client e.ctx e.amt) := by
+  simp [VOLEACTState.nextPendingIssue, hlist, hph]
+
 /-- Next undecided anonymous spend request visible to issuer `0` (client-ID-free). -/
 @[expose] def VOLEACTState.nextPendingSpend {n : ℕ} (s : VOLEACTState n) : Option (ACTOutput n) :=
   s.issuerSpends.zipIdx.findSome? fun ⟨ph, sid⟩ =>
     match ph with
     | .pending d => some (.pendingSpend sid d.ctx d.debit)
     | _ => none
+
+/-- A singleton `.pending d` entry in `issuerSpends` is returned as `.pendingSpend 0 d.ctx d.debit`.
+-/
+@[voleact_simps]
+theorem VOLEACTState.nextPendingSpend_of_singleton_pending {n : ℕ} (s : VOLEACTState n)
+    {d : IssuerSpendData} (hlist : s.issuerSpends = [.pending d]) :
+    s.nextPendingSpend = some (.pendingSpend 0 d.ctx d.debit) := by
+  simp [VOLEACTState.nextPendingSpend, hlist]
 
 /-! ### Protocol initialization and handlers -/
 
@@ -728,6 +829,16 @@ issuer `0 ∉ C` samples `(pk, sk) ← cfg.sig.keyGen κ`. -/
           if client == i then some (.spendResult res?) else none
         | _ => none, s)
     | _ => pure (none, s)
+
+/-- Issuer `0` polling pending issuance requests returns `(s.nextPendingIssue, s)` purely. -/
+@[voleact_simps]
+theorem voleACTOnInput_pollPendingIssue (cfg : VOLEACTConfig) {n : ℕ} (s : VOLEACTState n) :
+    (voleACTOnInput cfg 0 .pollPendingIssue).run s = pure (s.nextPendingIssue, s) := rfl
+
+/-- Issuer `0` polling pending spend requests returns `(s.nextPendingSpend, s)` purely. -/
+@[voleact_simps]
+theorem voleACTOnInput_pollPendingSpend (cfg : VOLEACTConfig) {n : ℕ} (s : VOLEACTState n) :
+    (voleACTOnInput cfg 0 .pollPendingSpend).run s = pure (s.nextPendingSpend, s) := rfl
 
 /-- Helper finalizing a client issuance entry `reqId` upon receiving reply `sig?`. -/
 @[expose] def settleClientIssue (cfg : VOLEACTConfig) {n : ℕ} (s : VOLEACTState n) (reqId : ℕ)
@@ -973,6 +1084,16 @@ subroutine call and zero private coin draws. -/
         | _ => { s with anon := res.2 }
       | _ => s)
 
+/-- Network activation on `.anon qAnon` steps the embedded `fanon` state purely via
+`routedPure`. -/
+@[voleact_simps]
+theorem voleACTOnNet_anon (cfg : VOLEACTConfig) {n : ℕ}
+    (qAnon : RoutedNetQ (n + 1) AnonInput AnonBackQ) (s : VOLEACTState n) :
+    (voleACTOnNet cfg (.anon qAnon)).run s =
+      let res := routedPure s.corrupt (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg))
+        fanonOnBackdoor qAnon s.anon
+      pure (.anonReply res.1, { s with anon := res.2 }) := rfl
+
 /-- The VOLE-ACT hybrid protocol over embedded `fanon` and replaceable `fnizk`. -/
 @[expose] def voleACTHybrid (cfg : VOLEACTConfig) (n : ℕ) :
     HybridProtocol (n + 1) ACTInput (ACTOutput n) (ACTNetQ n) (ACTNetR n) NIZKInput NIZKOutput :=
@@ -1006,10 +1127,12 @@ private theorem isQB_query_pure {Query β : Type} {spec : Query → Type}
       (ProbOracleComp.query (spec := spec) q >>= fun a => pure (f a)) 1 :=
   (OracleComp.IsCostBounded.query (Sum.inr q)).bind_pure
 
-private theorem voleACTOnInput_issuer_isQB (cfg : VOLEACTConfig) {n tSign tNf tOpen : ℕ}
+private theorem voleACTOnInput_isQB (cfg : VOLEACTConfig) {n κ tOpen tSign tNf : ℕ}
+    (hopen : (cfg.com.openSample κ).IsQueryBounded tOpen)
     (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded tSign)
-    (x : ACTInput) (s : VOLEACTState n) :
-    OracleComp.IsQueryBounded ((voleACTOnInput cfg 0 x).run s) (tNf + tOpen + tSign + 1) := by
+    (hnull : (cfg.nullifierSample κ).IsQueryBounded tNf)
+    (i : Fin (n + 1)) (x : ACTInput) (s : VOLEACTState n) (hsec : s.secParam = κ) :
+    OracleComp.IsQueryBounded ((voleACTOnInput cfg i x).run s) (tNf + tOpen + tSign + 1) := by
   have hsign1 : ∀ sk msg (g : List Bool → Option (ACTOutput n) × VOLEACTState n),
       OracleComp.IsQueryBounded
         ((ProbOracleComp.sample (cfg.sig.sign sk msg) >>= fun σ => pure (g σ)) :
@@ -1018,165 +1141,29 @@ private theorem voleACTOnInput_issuer_isQB (cfg : VOLEACTConfig) {n tSign tNf tO
         (tNf + tOpen + tSign + 1) :=
     fun sk msg g =>
       (isQB_sample_bind (hsign sk msg) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  cases x with
-  | issueDecide idx accept =>
-    dsimp only [voleACTOnInput, StateT.run]
-    simp only [↓reduceIte]
-    cases s.issuerIssues[idx]? with
-    | none => exact .pure _ _
-    | some e =>
-      rcases e with ⟨_, _, _, _, _, iph⟩
-      cases iph <;> dsimp only
-      · exact .pure _ _
-      · by_cases hacc : accept <;> simp only [hacc, ↓reduceIte]
-        · cases s.issuerSK with
-          | none => exact .pure _ _
-          | some _ => exact hsign1 _ _ _
-        · exact .pure _ _
-      · exact .pure _ _
-  | spendRefund sid refund? =>
-    dsimp only [voleACTOnInput, StateT.run]
-    simp only [↓reduceIte]
-    cases s.issuerSpends[sid]? with
-    | none => exact .pure _ _
-    | some ph =>
-      cases ph with
-      | pending d =>
-        dsimp only
-        cases s.findSpentRecord d.ctx d.nf with
-        | some _ => exact .pure _ _
-        | none =>
-          cases refund? <;> dsimp only
-          · exact .pure _ _
-          · split_ifs
-            · cases s.issuerSK with
-              | none => exact .pure _ _
-              | some _ => exact hsign1 _ _ _
-            · exact .pure _ _
-      | _ => exact .pure _ _
-  | _ => dsimp only [voleACTOnInput, StateT.run]; simp only [↓reduceIte]; exact .pure _ _
-
-private theorem voleACTOnInput_client_isQB (cfg : VOLEACTConfig) {n κ tOpen tSign tNf : ℕ}
-    (hopen : (cfg.com.openSample κ).IsQueryBounded tOpen)
-    (hnull : (cfg.nullifierSample κ).IsQueryBounded tNf)
-    {i : Fin (n + 1)} (hi : i ≠ 0) (x : ACTInput) (s : VOLEACTState n) (hsec : s.secParam = κ) :
-    OracleComp.IsQueryBounded ((voleACTOnInput cfg i x).run s) (tNf + tOpen + tSign + 1) := by
   have hclient : ∀ (f : List Bool → List Bool → ProbOracleComp
       (partySpec (n + 1) NIZKInput NIZKOutput) (Option (ACTOutput n) × VOLEACTState n)),
       (∀ nf r, OracleComp.IsQueryBounded (f nf r) 1) →
       OracleComp.IsQueryBounded
         (ProbOracleComp.sample (cfg.nullifierSample s.secParam) >>= fun nf =>
           ProbOracleComp.sample (cfg.com.openSample s.secParam) >>= f nf)
-        (tNf + tOpen + tSign + 1) := by
-    intro f hf
+        (tNf + tOpen + tSign + 1) := fun f hf => by
     rw [hsec]
     exact (isQB_sample_bind hnull fun nf =>
       isQB_sample_bind hopen fun r => hf nf r).mono (by omega)
-  cases x with
-  | issueReq ctx amt =>
-    dsimp only [voleACTOnInput, StateT.run]; simp only [hi, ↓reduceIte]
-    split_ifs
-    · exact hclient _ fun _ _ => isQB_query_pure _ _
-    · exact .pure _ _
-  | spendReq noteId ctx debit =>
-    dsimp only [voleACTOnInput, StateT.run]; simp only [hi, ↓reduceIte]
-    split_ifs
-    · cases s.issuerPK with
-      | none => exact .pure _ _
-      | some _ =>
-        cases findVOLEACTNoteIdx (s.wallets i) noteId ctx with
-        | none => exact .pure _ _
-        | some _ =>
-          dsimp only; split_ifs
-          · exact hclient _ fun _ _ => isQB_query_pure _ _
-          · exact .pure _ _
-    · exact .pure _ _
-  | _ => dsimp only [voleACTOnInput, StateT.run]; simp only [hi, ↓reduceIte]; exact .pure _ _
-
-private theorem voleACTOnInput_isQB (cfg : VOLEACTConfig) {n κ tOpen tSign tNf : ℕ}
-    (hopen : (cfg.com.openSample κ).IsQueryBounded tOpen)
-    (hsign : ∀ sk msg, (cfg.sig.sign sk msg).IsQueryBounded tSign)
-    (hnull : (cfg.nullifierSample κ).IsQueryBounded tNf)
-    (i : Fin (n + 1)) (x : ACTInput) (s : VOLEACTState n) (hsec : s.secParam = κ) :
-    OracleComp.IsQueryBounded ((voleACTOnInput cfg i x).run s) (tNf + tOpen + tSign + 1) := by
-  by_cases hi : i = 0
-  · subst hi; exact voleACTOnInput_issuer_isQB cfg hsign x s
-  · exact voleACTOnInput_client_isQB cfg hopen hnull hi x s hsec
-
-private theorem voleACTOnNet_issuerPollSpend_isQB (cfg : VOLEACTConfig) {n : ℕ}
-    (s : VOLEACTState n) :
-    OracleComp.IsQueryBounded ((voleACTOnNet cfg .issuerPollSpend).run s) 1 := by
-  dsimp only [voleACTOnNet, StateT.run]
-  by_cases h0 : (0 : Fin (n + 1)) ∉ s.corrupt <;> simp only [h0, ↓reduceIte]
-  · cases s.issuerPK with
-    | none => exact .pure _ 1
-    | some _ =>
-      cases (fanonOnInput (actAnonReqDom cfg) (actAnonRepDom cfg) 0 .pollReq s.anon).1 with
-      | none => exact .pure _ 1
-      | some r =>
-        cases r with
-        | req hAnon payload =>
-          dsimp only
-          by_cases hseen : s.seenAnonHandles.contains hAnon = true <;>
-            simp only [hseen, ↓reduceIte]
-          · exact .pure _ 1
-          · by_cases hdom : decide (encSpendReqWire (spendReqWireDecoder.decode payload) =
-                payload ∧
-                (spendReqWireDecoder.decode payload).ctx.length ≤ cfg.ctxBound s.secParam ∧
-                (spendReqWireDecoder.decode payload).debit < cfg.maxCredit s.secParam) = true <;>
-              simp only [hdom, ↓reduceIte]
-            · cases VOLEACTState.findSpentRecord (spendReqWireDecoder.decode payload).ctx
-                  (spendReqWireDecoder.decode payload).nf s <;>
-                first | exact isQB_query_pure _ _ | exact .pure _ 1
-            · exact .pure _ 1
-        | _ => exact .pure _ 1
-  · exact .pure _ 1
+  dsimp only [voleACTOnInput, StateT.run]
+  by_cases hi : i = 0 <;> simp only [hi, ↓reduceIte] <;> cases x
+  all_goals repeat' (first
+    | exact .pure _ _
+    | exact hsign1 _ _ _
+    | exact hclient _ fun _ _ => isQB_query_pure _ _
+    | split)
 
 private theorem voleACTOnNet_isQB (cfg : VOLEACTConfig) {n : ℕ} (q : ACTNetQ n)
     (s : VOLEACTState n) : OracleComp.IsQueryBounded ((voleACTOnNet cfg q).run s) 1 := by
-  cases q with
-  | clientSendIssue reqId =>
-    dsimp only [voleACTOnNet, StateT.run]
-    cases s.clientIssues[reqId]? with
-    | none => exact .pure _ 1
-    | some e =>
-      rcases e with ⟨_, ph⟩
-      cases ph <;> dsimp only <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-  | deliverIssueReq reqId =>
-    dsimp only [voleACTOnNet, StateT.run]
-    by_cases h0 : (0 : Fin (n + 1)) ∉ s.corrupt <;> simp only [h0, ↓reduceIte]
-    · cases s.clientIssues[reqId]? with
-      | none => exact .pure _ 1
-      | some e =>
-        rcases e with ⟨_, ph⟩
-        cases ph <;> dsimp only <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-    · exact .pure _ 1
-  | corruptIssueReq _ _ _ _ _ =>
-    dsimp only [voleACTOnNet, StateT.run]
-    split_ifs <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-  | issuerFinishVerifyIssue idx =>
-    dsimp only [voleACTOnNet, StateT.run]
-    cases s.issuerIssues[idx]? with
-    | none => exact .pure _ 1
-    | some e =>
-      rcases e with ⟨_, _, _, _, _, iph⟩
-      cases iph <;> dsimp only <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-  | clientSendSpend sid =>
-    dsimp only [voleACTOnNet, StateT.run]
-    cases s.clientSpends[sid]? with
-    | none => exact .pure _ 1
-    | some e =>
-      rcases e with ⟨_, ph⟩
-      cases ph <;> dsimp only <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-  | issuerPollSpend => exact voleACTOnNet_issuerPollSpend_isQB cfg s
-  | issuerFinishVerifySpend sid =>
-    dsimp only [voleACTOnNet, StateT.run]
-    cases s.issuerSpends[sid]? with
-    | none => exact .pure _ 1
-    | some ph => cases ph <;> dsimp only <;> first | exact isQB_query_pure _ _ | exact .pure _ 1
-  | getParams | setCorruptPK _ | readIssueReply _ | deliverIssueReply _ _ _ | anon _
-      | clientFinishSpend _ =>
-    dsimp only [voleACTOnNet, StateT.run]; exact .pure _ 1
+  dsimp only [voleACTOnNet, StateT.run]
+  cases q
+  all_goals repeat' (first | exact .pure _ 1 | exact isQB_query_pure _ _ | split)
 
 /-- Pointwise-at-`(κ, C)` call budget for `voleACTHybrid cfg n κ C`: init makes at most
 `tCk + tKg` private coin samples, and every activation makes at most `tNf + tOpen + tSign + 1`
@@ -1241,8 +1228,9 @@ theorem voleACTHybrid_polyBounded (cfg : VOLEACTConfig) (n : ℕ)
     (voleACTHybrid cfg n).PolyBounded
       (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 1) := fun κ C =>
   (voleACTHybrid_isBounded_at cfg n κ (pCom.eval κ) (pSigKey.eval κ) (pOpen.eval κ) cSign
-    (pNf.eval κ) C (hcomKey κ) (hsigKey κ) (hopen κ) hsign (hnull κ)).mono
-    (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_one]; omega)
+    (pNf.eval κ) C (hcomKey κ) (hsigKey κ) (hopen κ) hsign (hnull κ)).mono (by
+      simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_one]
+      omega)
 
 /-- `voleACTProtocol cfg n` has polynomial total call budget
 `pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2`, assuming a constant coin bound `cSign` on
@@ -1257,7 +1245,8 @@ theorem voleACTProtocol_polyBounded (cfg : VOLEACTConfig) (n : ℕ)
     (voleACTProtocol cfg n).PolyBounded
       (pCom + pOpen + pSigKey + Polynomial.C cSign + pNf + 2) := fun κ C =>
   (voleACTProtocol_isBounded_at cfg n κ (pCom.eval κ) (pSigKey.eval κ) (pOpen.eval κ) cSign
-    (pNf.eval κ) C (hcomKey κ) (hsigKey κ) (hopen κ) hsign (hnull κ)).mono
-    (by simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_ofNat]; omega)
+    (pNf.eval κ) C (hcomKey κ) (hsigKey κ) (hopen κ) hsign (hnull κ)).mono (by
+      simp only [Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_ofNat]
+      omega)
 
 end Cslib.Crypto.Protocols.UC.VOLEACT
