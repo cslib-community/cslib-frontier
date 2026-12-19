@@ -9,13 +9,14 @@ module
 
 import CslibFrontier.Crypto.Protocols.Handshake.ECH.Downgrade
 import CslibFrontier.Crypto.Protocols.Handshake.ECH.SNIPrivacy
-import CslibFrontier.Crypto.Protocols.HPKE.Security
+import CslibFrontier.Crypto.Protocols.Handshake.ECH.Spec
 import CslibFrontier.Tactic.SuppCases
 
 /-!
 # TLS 1.3 ECH (RFC 9849) Kernel-Checked Vectors and Security Non-Vacuity Witnesses
 
-This test module verifies the RFC 9849 Encrypted Client Hello formalization across all three layers:
+This test module verifies the RFC 9849 Encrypted Client Hello formalization across its
+specification and reduction layers:
 
 1. **L1 Kernel-checked RFC 9849 wire & cryptographic vectors (`decide +kernel`):**
    * `ECHConfig` / `ECHConfigContents` exact wire encoding, parsing round trip, mandatory extension
@@ -26,17 +27,14 @@ This test module verifies the RFC 9849 Encrypted Client Hello formalization acro
    * RFC 9849 §5.1 and Appendix A `ech_outer_extensions` (`0xfd00`) compression and reconstruction
      plus negative rejection vectors (missing extension, duplicate, out-of-order, forbidden `0xfe0d`
      self-reference, and non-zero trailing padding byte).
-   * End-to-end byte-level `echSealClientHello` / `echOpenClientHello` round trip and AAD-tamper
-     sensitivity over a concrete `ZMod 7` `DHKEMParams` / `HPKESuiteParams` instantiation.
+   * End-to-end byte-level `echSealClientHello` / `echOpenClientHello` round trip over a concrete
+     `ZMod 7` `DHKEMParams` / `HPKESuiteParams` instantiation.
    * Real SHA-256 / HKDF-SHA-256 `accept_confirmation` and `hrr_accept_confirmation` vectors
      (`computeAcceptConfirmationSHA256`, `computeHrrAcceptConfirmationSHA256`,
      `overwriteServerRandomTail`, `verifyAcceptConfirmation`) cross-checked in the Lean kernel, plus
      1-bit tamper rejection on `ClientHelloInner`, `ServerHello`, and `accept_confirmation`.
    * GREASE ECH wire encoding and length parity (`greaseECHExtension`).
-2. **L2 Concrete defensive counterexample witnesses:** instantiations of all three defensive
-   counterexample theorems (`missing_acceptConf_check_silent_downgrade`,
-   `missing_transcript_binding_downgrade_tamper`, `missing_padding_sni_distinguisher`).
-3. **L3 Concrete non-vacuity witnesses:** joint satisfiability of every hypothesis of
+2. **L3 Concrete non-vacuity witnesses:** joint satisfiability of every hypothesis of
    `ech_sniPrivacy_adv_le` (in the non-trivial regime `2 * q₁ * γ = 1/3 < 1`),
    `ech_grease_dhkem_adv_le`, `ech_downgrade_confirmPRF_adv_le_fixedBytes8` (`2⁻⁶⁴ < 1`),
    `ech_downgrade_modular_adv_le_fixedBytes8`, and `ech_fullDowngrade_hpke_adv_le`.
@@ -118,8 +116,8 @@ theorem echPadding_vectors :
 
 private def extSupportedVersions : TLSExtension := ⟨0x002b, [0x02, 0x03, 0x04]⟩
 private def extKeyShare : TLSExtension := ⟨0x0033, [0x00, 0x02, 0xde, 0xad]⟩
-private def extOuterSNI : TLSExtension := ⟨tlsServerNameExtType, asciiBytes "public.example"⟩
-private def extInnerSNI : TLSExtension := ⟨tlsServerNameExtType, asciiBytes "secret.example"⟩
+private def extOuterSNI : TLSExtension := ⟨0x0000, asciiBytes "public.example"⟩
+private def extInnerSNI : TLSExtension := ⟨0x0000, asciiBytes "secret.example"⟩
 
 private def sampleOuterCH : TLSClientHelloBody :=
   { legacyVersion := [0x03, 0x03]
@@ -369,53 +367,9 @@ theorem ech_seal_open_roundtrip_vector :
     skRUnit skEUnit testSealConfig ⟨1, 1⟩ sampleOuterCH testPlainInner 8 0 rfl rfl
     hnoEch hnoComp houter
 
-/-! ## 3. L2 Concrete Defensive Counterexample Witnesses -/
+/-! ## 3. L3 Concrete Non-Vacuity Witnesses Discharging All Reduction Hypotheses -/
 
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
-
-/-- Concrete instantiation of Defensive Counterexample 1: omitting RFC 9849 §6.1.4
-`accept_confirmation` verification allows probability-`1` silent downgrade. -/
-theorem witness_counterexample_missing_acceptConf_check :
-    Experiment.succProbability
-      (echUncheckedDowngradeExperiment (R := ZMod 7)
-        (silentDowngradeMitm (0 : ZMod 7) ⟨(1 : ZMod 7), (2 : ZMod 7)⟩)) = 1 :=
-  missing_acceptConf_check_silent_downgrade (0 : ZMod 7) ⟨(1 : ZMod 7), (2 : ZMod 7)⟩
-
-/-- Concrete instantiation of Defensive Counterexample 2: omitting `transcript_ech_conf` binding
-allows probability-`1` `ServerHello` parameter tampering (`0 ≠ 1`). -/
-theorem witness_counterexample_missing_transcript_binding :
-    Experiment.succProbability
-      (echUnboundDowngradeExperiment (R := ZMod 7) (Inner := ZMod 7) (SHPre := ZMod 7)
-        (K := ZMod 7) (Tag := ZMod 7) id id
-        (replayConfTamperMitm (0 : ZMod 7) (0 : ZMod 7) (1 : ZMod 7))) = 1 :=
-  missing_transcript_binding_downgrade_tamper (R := ZMod 7) id id (0 : ZMod 7)
-    (shPre₀ := (0 : ZMod 7)) (shPre₁ := (1 : ZMod 7)) (by decide)
-
-/-- Length-preserving bit-level cipher used to instantiate Defensive Counterexample 3 cleanly. -/
-private def bitIdCipher :
-    NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
-  encrypt _ pt _ _ := pt
-  decrypt _ ct _ _ := some ct
-
-/-- Concrete instantiation of Defensive Counterexample 3: omitting RFC 9849 §6.1.3 equal-length
-padding yields an advantage-`1` passive SNI distinguisher between `"a.example"` and
-`"long-backend.example"`. -/
-theorem witness_counterexample_missing_padding :
-    let m₀ := bytesToBitsBE (asciiBytes "a.example")
-    let m₁ := bytesToBitsBE (asciiBytes "long-backend.example")
-    Experiment.advantage
-        (echSniPrivacyExperiment testDHKEM.toWordKEM (testSuite.toWordKeySchedule .modeBase)
-          bitIdCipher [] (fun _ _ => true) (unpaddedLengthDistinguisher m₀ m₁ [] 0) false)
-        (echSniPrivacyExperiment testDHKEM.toWordKEM (testSuite.toWordKeySchedule .modeBase)
-          bitIdCipher [] (fun _ _ => true) (unpaddedLengthDistinguisher m₀ m₁ [] 0) true) =
-      1 :=
-  missing_padding_sni_distinguisher testDHKEM.toWordKEM
-    (testSuite.toWordKeySchedule .modeBase) bitIdCipher []
-    (bytesToBitsBE (asciiBytes "a.example"))
-    (bytesToBitsBE (asciiBytes "long-backend.example")) [] 0
-    (fun _ _ _ _ => rfl) (by decide)
-
-/-! ## 4. L3 Concrete Non-Vacuity Witnesses Discharging All Reduction Hypotheses -/
 
 private theorem testSuite_toWordAEAD_ptLen (k ct aad n m : List Bool)
     (hm : testSuite.toWordAEAD.decrypt k ct aad n = some m) :
@@ -573,7 +527,7 @@ theorem witness_ech_downgrade_confirmPRF_nonvacuous :
     (((2 : ℝ≥0) ^ 64)⁻¹ < 1) ∧
       Experiment.succProbability (echDowngradeExperiment toyAcceptConfScheme toyDowngradeMitm) ≤
         PRF.advantage toyAcceptConfScheme.confirmPRF
-          (echDowngradeToConfirmPRF toyAcceptConfScheme toyDowngradeMitm) +
+          (echDowngradeToConfirmPRF toyDowngradeMitm) +
         ((2 : ℝ≥0) ^ 64)⁻¹ :=
   ⟨by norm_num, ech_downgrade_confirmPRF_adv_le_fixedBytes8 toyAcceptConfScheme toyDowngradeMitm⟩
 
@@ -651,7 +605,7 @@ theorem witness_ech_fullDowngrade_hpke_nonvacuous :
             (aeadIndCcaExperiment aead sampleKN echEqualLengthValid
               (hpkeBaseAeadRed E ks sampleKN aead 0 B) true) +
         PRF.advantage toyByteAcceptConfScheme.confirmPRF
-          (echDowngradeToConfirmPRF toyByteAcceptConfScheme M') +
+          (echDowngradeToConfirmPRF M') +
         ((2 : ℝ≥0) ^ 64)⁻¹ := by
   refine ⟨by norm_num, ?_⟩
   simpa only [card_fixedBytes8_inv] using

@@ -55,7 +55,6 @@ over `List Cslib.Crypto.Byte`, stacking directly on `Cslib.Crypto.Protocols.HPKE
 
 * `Cslib.Crypto.Protocols.Handshake.ECH.echVersion`,
   `Cslib.Crypto.Protocols.Handshake.ECH.echOuterExtensionsType`,
-  `Cslib.Crypto.Protocols.Handshake.ECH.echRequiredAlert`,
   `Cslib.Crypto.Protocols.Handshake.ECH.echInfoPrefix`,
   `Cslib.Crypto.Protocols.Handshake.ECH.echAcceptConfLabel`,
   `Cslib.Crypto.Protocols.Handshake.ECH.echHrrAcceptConfLabel`: RFC 9849 constants and labels.
@@ -123,7 +122,7 @@ over `List Cslib.Crypto.Byte`, stacking directly on `Cslib.Crypto.Protocols.HPKE
 
 * E. Rescorla, K. Oku, N. Sullivan, and C. A. Wood, *TLS Encrypted Client Hello*, IETF RFC 9849,
   March 2026, Sections 4, 4.2, 5, 5.1, 5.2, 6.1, 6.1.1, 6.1.3, 6.1.4, 6.2.1, 7.1, 7.2, 7.2.1,
-  10.10.4, 10.12.4, 11.1, 11.2, and Appendix A.
+  10.10.4, 10.12.4, 11.1, and Appendix A.
 * E. Rescorla, *The Transport Layer Security (TLS) Protocol Version 1.3*, IETF RFC 8446, August
   2018, Sections 4.1.2, 4.2, 4.4.1, and 7.1 (locator not verified).
 * R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
@@ -149,12 +148,6 @@ open Cslib.Crypto.Protocols.OPRF.RFC9497
 
 /-- RFC 9849 Sections 5.1 and 11.1 `ech_outer_extensions` extension type (`0xfd00`). -/
 @[expose] def echOuterExtensionsType : ℕ := 0xfd00
-
-/-- RFC 9849 Section 11.2 `ech_required` TLS alert code (`121`). -/
-@[expose] def echRequiredAlert : Byte := 121
-
-/-- TLS `server_name` extension type (`0x0000`, RFC 6066 / RFC 8446). -/
-@[expose] def tlsServerNameExtType : ℕ := 0x0000
 
 /-- RFC 9849 Sections 6.1 and 7.1 HPKE `info` domain-separation prefix `"tls ech" || 0x00`. -/
 @[expose] def echInfoPrefix : List Byte :=
@@ -495,15 +488,6 @@ structure ECHConfig where
   /-- Version-specific configuration contents. -/
   contents : ECHConfigContents
   deriving DecidableEq, Repr
-
-/-- Whether `cfg` matches RFC 9849's version `0xfe0d`, advertises `suite`, and contains no
-unsupported mandatory extensions (`supportedExts` lists recognized mandatory extension types). -/
-@[expose] def ECHConfig.isCompatible (cfg : ECHConfig) (supportedExts : List ℕ)
-    (kemId : ℕ) (suite : HpkeSymmetricCipherSuite) : Bool :=
-  decide (cfg.version = echVersion) &&
-    decide (cfg.contents.keyConfig.kemId = kemId) &&
-    cfg.contents.keyConfig.cipherSuites.contains suite &&
-    cfg.contents.extensions.all fun e => !e.isMandatory || supportedExts.contains e.extType
 
 /-- Serialize `ECHConfig` as `I2OSP(version, 2) || len2(encodeECHConfigContents contents)`
 (RFC 9849 Section 4). -/

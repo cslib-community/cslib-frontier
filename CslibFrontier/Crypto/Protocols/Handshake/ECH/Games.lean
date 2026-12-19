@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
-public import CslibFrontier.Crypto.Protocols.Handshake.ECH.Spec
 public import CslibFrontier.Crypto.Protocols.Handshake.TLS13Core
+public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # TLS Encrypted Client Hello (ECH, RFC 9849): Security Games and Defensive Counterexamples
