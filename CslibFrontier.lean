@@ -2131,6 +2131,7 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotMarkers
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.Formula
 public import CslibFrontier.Algorithms.Lean.CDCL.Watched
 public import CslibFrontier.Foundations.Geometry.CAT0.GridLawDisplacement
+public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Computability.Interactive.Basic
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.ShirshovTokens
 public import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
@@ -5016,6 +5017,7 @@ public import CslibFrontier.Languages.Digital.NetlistText
 public import CslibFrontier.Computability.DecisionTree.Parity
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModulusGrowth
+public import CslibFrontier.Crypto.Game.ConcreteToAsymptotic
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability.Protocol
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchPorts
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.Clocked
@@ -17397,6 +17399,7 @@ public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.
 public import CslibFrontier.Computability.Complexity.Classes.Space.SubLogLog
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.QuerySeparations
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Lonely
+public import CslibFrontier.Crypto.Models.AIROM
 public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.SBox
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.GapCDHPPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.HonestServerCommon
