@@ -3598,6 +3598,7 @@ public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Optimality
 public import CslibFrontier.Probability.PMF.MedianOfMeans
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.PagedSlabPool.Ops
+public import CslibFrontier.Probability.MaskingChain
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Substitution
 public import CslibFrontier.Foundations.Algebra.HurwitzRadonCompositionAndPfisterForms
 public import CslibFrontier.Computability.CostedIR.WordRAM.Arena
