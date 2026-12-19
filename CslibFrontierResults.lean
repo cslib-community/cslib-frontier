@@ -139,6 +139,7 @@ import CslibFrontierResults.Entries.HasseBound
 import CslibFrontierResults.Entries.TopologicalDepthLB
 import CslibFrontierResults.Entries.MarkovChainHardCore
 import CslibFrontierResults.Entries.SardinasPatterson
+import CslibFrontierResults.Entries.RegularDensity
 import CslibFrontierResults.Entries.ResKLowerBounds
 import CslibFrontierResults.Entries.ParityPCircuitLowerBound
 import CslibFrontierResults.Entries.PairingSignaturesBFKWBGLS

@@ -5076,6 +5076,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Reachab
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.IntersectionTail
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.KMPSReach
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.MartonTransportationKW
+public import CslibFrontier.Computability.Languages.Density
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Ops
 public import CslibFrontier.Algorithms.Lean.TSP.HamiltonianCount
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalFeasibilityWitness
