@@ -355,6 +355,7 @@ import CslibFrontierResults.Entries.LinearDecisionTreeThreeSum
 import CslibFrontierResults.Entries.NCLBandwidth
 import CslibFrontierResults.Entries.MarcusSpielmanSrivastava
 import CslibFrontierResults.Entries.PACLowerBounds
+import CslibFrontierResults.Entries.AccumulatorVectorCommitment
 import CslibFrontierResults.Entries.OracleParallelPSPACE
 import CslibFrontierResults.Entries.LocalConnection
 import CslibFrontierResults.Entries.LovaszTheta
