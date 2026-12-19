@@ -17699,6 +17699,7 @@ public import CslibFrontier.Crypto.Protocols.AEAD.Chunked.C2SP
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CliqueThreshold
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.LWE
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Protocol
+public import CslibFrontier.Languages.Layout.GdsFlatten
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Lipton
 public import CslibFrontier.Crypto.Computational.Quantum
 public import CslibFrontier.Computability.QueryComplexity.Sparsity
