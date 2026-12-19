@@ -886,6 +886,14 @@ Toshinori Araki, Assi Barak, Jun Furukawa, Tamar Lichter, Yehuda Lindell, Ariel 
 *2017 IEEE Symposium on Security and Privacy (SP)*, 843–862, IEEE, 2017 (bibliography key `ArakiBarakFurukawaLichterLindellNofOharaWatzmanWeinstein2017`). https://doi.org/10.1109/SP.2017.15 . Bibliographic metadata checked via Crossref on 2026-12-09 UTC; the proceedings PDF is paywalled and was not inspected firsthand on disk, so no internal section, figure, or theorem locators are asserted.
 Cited as background motivation in [BatchVerify.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/BatchVerify.lean) and [Malicious.lean](../CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/Malicious.lean) for active-security 3-party replicated-secret-sharing multiplication and verification primitives.
 
+<a id="arnonchiesafenziyogev2025"></a>
+## arnonchiesafenziyogev2025
+
+Gal Arnon, Alessandro Chiesa, Giacomo Fenzi and Eylon Yogev.
+"WHIR: Reed–Solomon Proximity Testing with Super-Fast Verification."
+*Advances in Cryptology -- EUROCRYPT 2025*, LNCS 15604, 214–243, Springer Nature Switzerland, 2025, and Cryptology ePrint Archive Paper 2024/1586 (revised 2024-11-21; bibliography key `ArnonChiesaFenziYogev2025`). https://doi.org/10.1007/978-3-031-91134-7_8 and https://eprint.iacr.org/2024/1586 . Bibliographic metadata and abstract checked against the IACR ePrint 2024/1586 landing page and EUROCRYPT 2025 proceedings record on 2026-12-19 UTC; the ePrint PDF returned HTTP 403 and the Springer proceedings PDF is paywalled, so no internal section or theorem locators are verified (locator not verified).
+Cited in [ConstrainedRS.lean](../CslibFrontier/Crypto/Protocols/WHIR/ConstrainedRS.lean), [OutOfDomain.lean](../CslibFrontier/Crypto/Protocols/WHIR/OutOfDomain.lean), and [RoundSoundness.lean](../CslibFrontier/Crypto/Protocols/WHIR/RoundSoundness.lean) for Constrained Reed–Solomon codes, out-of-domain sampling, shift queries, constraint batching, and mutual correlated-agreement sumcheck-folding soundness.
+
 <a id="aronszajn1950"></a>
 ## aronszajn1950
 
@@ -1505,6 +1513,14 @@ Josh Benaloh.
 *Proceedings of the 2006 USENIX/ACCURATE Electronic Voting Technology Workshop (EVT 2006)*, USENIX Association, 2006 (bibliography key `Benaloh2006`). https://www.usenix.org/conference/evt-06/simple-verifiable-elections . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
 Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for end-to-end ballot auditing and cast-or-audit receipt verification models.
 
+<a id="benalohdemare1993"></a>
+## benalohdemare1993
+
+Josh Benaloh and Michael de Mare.
+"One-Way Accumulators: A Decentralized Alternative to Digital Signatures."
+*Advances in Cryptology -- EUROCRYPT '93*, Lecture Notes in Computer Science, pp. 274--285, Springer, 1994 (bibliography key `BenalohDeMare1993`). https://doi.org/10.1007/3-540-48285-7_24 . Bibliographic metadata verified via CrossRef on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Accumulator/Basic.lean) as the foundational one-way cryptographic accumulator notion.
+
 <a id="benes64"></a>
 ## benes64
 
@@ -2088,6 +2104,14 @@ Dan Boneh, Benedikt Bünz and Ben Fisch.
 Cryptology ePrint Archive, Paper 2018/712, 2018 (bibliography key `BonehBunzFisch2018`). https://eprint.iacr.org/2018/712 . Bibliographic metadata and overview were checked via search summary on 2026-12-04; the full PDF was not read locally, so no internal theorem, definition, or page locators are claimed.
 Cited in [assumptions.md](programs-crypto-and-probability/assumptions.md) and the Pietrzak VDF modules alongside [pietrzak2019](#pietrzak2019) as background context for low-order assumptions and Fiat--Shamir VDF security (the survey works over the signed quadratic-residue subgroup `QR_N^+ = QR_N / {±1}`, whereas `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` is the index-2 larger full signed-unit quotient).
 
+<a id="bonehbunzfisch2019"></a>
+## bonehbunzfisch2019
+
+Dan Boneh, Benedikt Bünz and Ben Fisch.
+"Batching Techniques for Accumulators with Applications to IOPs and Stateless Blockchains."
+*Advances in Cryptology -- CRYPTO 2019*, Lecture Notes in Computer Science, pp. 561--586, Springer, 2019 (bibliography key `BonehBunzFisch2019`). https://doi.org/10.1007/978-3-030-26948-7_20 ; full version Cryptology ePrint Archive, Report 2018/1188, https://eprint.iacr.org/2018/1188 . Bibliographic metadata verified via CrossRef and IACR ePrint on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Accumulator/Basic.lean) and [VectorCommitment.lean](../CslibFrontier/Crypto/Primitives/Accumulator/VectorCommitment.lean) for dynamic/universal accumulators and subvector commitments.
+
 <a id="bonehfranklin2003"></a>
 ## bonehfranklin2003
 
@@ -2448,7 +2472,7 @@ Gilles Brassard, Peter Høyer, Michele Mosca, and Alain Tapp.
 *Quantum Computation and Information*, Contemporary Mathematics 305, pp. 53–74, American Mathematical Society, 2002 (bibliography key `BrassardHoyerMoscaTapp2002`). https://doi.org/10.1090/conm/305/05215 ; preprint https://arxiv.org/abs/quant-ph/0005055 . Inspected the `arXiv:quant-ph/0005055v1` PDF (https://arxiv.org/pdf/quant-ph/0005055v1 , 32 pages, manuscript dated 2 May 2000, arXiv stamp 15 May 2000; 295,305 bytes; SHA-256 `badedce80b0fe53e6cd93f915ce79c9680e375bb6565f83d2f572bc4114b0278`) firsthand on 2026-12-18 UTC; only the `arXiv:quant-ph/0005055v1` preprint PDF was read directly (the published AMS volume details and DOI were checked against publisher records), so all theorem, equation, and page locators refer to `arXiv:quant-ph/0005055v1`.
 Checked §2 (pp. 5–7): good/bad subspace decomposition and `a = ⟨Ψ₁|Ψ₁⟩` (p. 5), iterate `Q = Q(A, χ) = -A S_0 A⁻¹ S_χ` (eq. (1), p. 5), Lemma 1 (pp. 5–6), eigenvectors `|Ψ_±⟩` and eigenvalues `e^{±i 2 θ_a}` with `sin²(θ_a) = a` and `0 ≤ θ_a ≤ π/2` (eqs. (3)–(6), p. 6), `j`-step rotation (eqs. (7)–(8), p. 7), and Theorem 2 (quadratic speedup with `m = ⌊π / (4 θ_a)⌋` achieving probability `≥ max(1 - a, a)`, p. 7).
 Checked §4 (pp. 15–20): Lemma 7 (`sin²` perturbation bound, p. 15), controlled-power operator `Λ_M(U)` (eq. (14), p. 15), Definition 8 (`|S_M(ω)⟩`, p. 16), Definition 9 (`d(ω₀, ω₁) = min_{z ∈ ℤ} |z + ω₁ - ω₀|`, p. 16), Lemma 10 (squared overlap, p. 16), Theorem 11 (phase estimation bounds `1 / (2 M Δ)²`, `1 - 1 / (2(k - 1))`, and `8 / π²`, pp. 17–18), algorithm `Est_Amp(A, χ, M)` and Figure 1 (pp. 18–19), and Theorem 12 (amplitude estimation error and exactness at `a = 0` and at `a = 1` for even `M`, pp. 19–20).
-Formalized in [AmplitudeEstimation.lean](../CslibFrontier/Algorithms/Quantum/AmplitudeEstimation.lean) inside `Cslib.Quantum` as unitary matrices acting on finite-dimensional `EuclideanSpace ℂ` using `Cslib.Quantum.qft` and `Cslib.distMul`, without claiming gate-level circuits or the query-count clause of Theorem 12 in a separate query machine; Theorem 11 (`k = 1`) and Theorem 12 are proved for all `M ≥ 1` (weakening the `M > 2` hypothesis in Theorem 11).
+Formalized in [AmplitudeAmplification.lean](../CslibFrontier/Foundations/Quantum/AmplitudeAmplification.lean) (vector-space invariant-plane rotation, §2 Lemma 1 and eq. (8), and randomized-round amplification bounds) and [AmplitudeEstimation.lean](../CslibFrontier/Algorithms/Quantum/AmplitudeEstimation.lean) inside `Cslib.Quantum` as unitary matrices acting on finite-dimensional `EuclideanSpace ℂ` using `Cslib.Quantum.qft` and `Cslib.distMul`, without claiming gate-level circuits or the query-count clause of Theorem 12 in a separate query machine; Theorem 11 (`k = 1`) and Theorem 12 are proved for all `M ≥ 1` (weakening the `M > 2` hypothesis in Theorem 11).
 
 <a id="bravermancohengarg2020"></a>
 ## bravermancohengarg2020
@@ -2805,6 +2829,14 @@ A. R. Calderbank and Peter W. Shor.
 *Physical Review A* 54(2), 1098–1105, 1996 (bibliography key `CalderbankShor1996`). https://doi.org/10.1103/PhysRevA.54.1098 . Bibliographic metadata taken from `references.bib`; the full published PDF was not inspected locally in this pass and no theorem locators are attributed here.
 Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) for the Calderbank–Shor–Steane (CSS) quantum code construction.
 
+<a id="camenischlysyanskaya2002"></a>
+## camenischlysyanskaya2002
+
+Jan Camenisch and Anna Lysyanskaya.
+"Dynamic Accumulators and Application to Efficient Revocation of Anonymous Credentials."
+*Advances in Cryptology -- CRYPTO 2002*, Lecture Notes in Computer Science, pp. 61--76, Springer, 2002 (bibliography key `CamenischLysyanskaya2002`). https://doi.org/10.1007/3-540-45708-9_5 . Bibliographic metadata verified via CrossRef on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Accumulator/Basic.lean) for dynamic accumulators and public witness updates on addition and deletion.
+
 <a id="camenischlysyanskaya2005"></a>
 ## camenischlysyanskaya2005
 
@@ -2926,6 +2958,14 @@ Wouter Castryck, Marc Houben, Frederik Vercauteren and Benjamin Wesolowski.
 Preprint arXiv:2210.01160v1, 3 October 2022, https://arxiv.org/pdf/2210.01160.pdf (18 pp., SHA-256 `9b3a72665918925c1bba98f0db0d02a859ce8e50a02485a660c47ec7e25bea72`, bibliography key `CastryckHoubenVercauterenWesolowski2022`).
 Checked firsthand against arXiv:2210.01160v1 on 2026-12-18 UTC: Section 1 (pp. 1–2, classical group-action DDH problem distinguishing `([a]E, [b]E, [a][b]E)` from `([a]E, [b]E, [c]E)` and assigned-character attack on even-order class group actions).
 Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
+
+<a id="catalanofiore2013"></a>
+## catalanofiore2013
+
+Dario Catalano and Dario Fiore.
+"Vector Commitments and Their Applications."
+*Public-Key Cryptography -- PKC 2013*, Lecture Notes in Computer Science, pp. 55--72, Springer, 2013 (bibliography key `CatalanoFiore2013`). https://doi.org/10.1007/978-3-642-36362-7_5 ; full version Cryptology ePrint Archive, Report 2011/495, https://eprint.iacr.org/2011/495 . Bibliographic metadata verified via CrossRef and IACR ePrint on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [VectorCommitment.lean](../CslibFrontier/Crypto/Primitives/Accumulator/VectorCommitment.lean) for vector commitments, position binding, and incremental updates.
 
 <a id="cavalarkumarrossman2022"></a>
 ## cavalarkumarrossman2022
@@ -3193,6 +3233,15 @@ Bernard Chazelle.
 *Journal of the ACM* 47(6), 1012–1027, 2000 (bibliography key `Chazelle2000`). https://doi.org/10.1145/355541.355554 ; cited from https://www.cs.princeton.edu/~chazelle/pubs/sheap.pdf (NECI Research Tech Report 99-097, July 1999, 16 pp., labeled *Journal of the ACM*, 47(6), 2000, pp. 1012–1027, SHA-256 `469ee469a956b193e35f83015bf85d00507ec4fac839aae4902bcc6cb564fc29`), inspected on 2026-11-26 UTC for Section 1, preprint p. 2, Theorem 1.1 (`0 < ε ≤ 1 / 2`, `O(1)` amortized per operation except `O(log(1 / ε))` for `insert`, at most `ε n` corrupted items at any given time), Sections 3–4, preprint pp. 4–12 (`next`/`child` binary-tree queue encoding, `fix_minlist`, `sift(v)` with parity/gap branching, and `dismantle`), Section 5.1, preprint pp. 12–13 (`r = 2 + 2 ⌈log(1 / ε)⌉`, Lemmas 5.1–5.2 bounding corrupted items by `n / 2 ^ (r - 3)`), and Section 5.2, preprint pp. 14–15 (amortized running time).
 Cited by [SoftHeap.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap.lean), [Params.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap/Params.lean), and [Standard.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap/Standard.lean) for a single-heap Word-RAM soft-heap step toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624) (`insert`, `extractMin`, and `collectCorrupted`, without `meld` or arbitrary-handle `delete`) parameterized by arbitrary rank threshold `r : ℕ` and `rankThresholdForEps ε` (`0 < ε : ℚ`).
 The dismantling-free binary-tree representation, `defill` (`targetSize r k = 2 ^ ((k - r + 1) / 2)`), `12 / 2 ^ r` `sizeCap` recurrence (`shInv_corrupted_le`), `rankThresholdForEps ε` for arbitrary `0 < ε : ℚ` (extending Theorem 1.1's `0 < ε ≤ 1 / 2`), and `+(r : ℚ)` baseline credit in `itemPhi` are that module's self-contained Word-RAM adaptation rather than locators claimed from `Chazelle2000`.
+
+<a id="chenchencuipiresstockwell2025"></a>
+## chenchencuipiresstockwell2025
+
+Mark Chen, Xi Chen, Hao Cui, William Pires and Jonah Stockwell.
+"Boolean Function Monotonicity Testing Requires (Almost) $n^{1/2}$ Queries."
+Preprint arXiv:2511.04558v2, https://arxiv.org/abs/2511.04558 (bibliography key `ChenChenCuiPiresStockwell2025`).
+Inspected firsthand from the arXiv:2511.04558v2 LaTeX source (`Standard_Model.tex`) on 2026-12-19 UTC: Section 1 Theorem 1 (adaptive two-sided `Ω(n ^ (1 / 2 - c))` lower bound), Section 3.1 Definition 7 and Lemma 8 (multiplexer trees, unique activation paths, and monotonicity of `Γ_M`), Section 3.2–3.3 Lemmas 9–10 (`D_yes` monotonicity and `D_no` constant distance from monotone with constant probability), Section 3.4–3.5 Facts 11–12, Definitions 13–14, Lemma 15, and Fact 16 (stronger-oracle outcomes, product consistency, dangerous sets, safe outcomes, and likelihood ratio), and Section 4 Theorem 17, Definition 18, Lemmas 19–20, Claims 21–22, Fact 23, Corollaries 24–25, Lemma 26 (Smoothing Lemma), Lemma 27, and Claim 28 (fixed-`ℓ` adaptive `Ω̃(n ^ (1 / 2 - 1 / (4ℓ + 2)))` lower bound).
+Cited by [Distribution.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/NearSqrtLowerBound/Distribution.lean) and [Distance.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/NearSqrtLowerBound/Distance.lean).
 
 <a id="chendeng06"></a>
 ## chendeng06
@@ -3621,6 +3670,15 @@ Claude Crépeau.
 "Equivalence Between Two Flavours of Oblivious Transfers."
 *Advances in Cryptology — CRYPTO '87*, LNCS 293, pp. 350–354, Springer, 1988 (bibliography key `Crepeau1988`). https://doi.org/10.1007/3-540-48184-2_30 . Title, author, container, pages, year, publisher, and DOI were verified via Crossref on 2026-12-08 UTC (Crossref returns `volume: None`; LNCS volume `293` is from standard proceedings metadata); the SpringerLink PDF is paywalled and was not inspected locally, so internal theorem locators are not attributed here and no `CslibFrontierResults/` entry is registered.
 Cited as motivation for the standalone concrete semi-honest reductions between `rabinOTFunctionality` and 1-out-of-2 bit OT in [RabinOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT.lean), [RabinOT/FromOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT/FromOT.lean), and [RabinOT/ToOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT/ToOT.lean).
+
+<a id="critesstewart2026"></a>
+## critesstewart2026
+
+Elizabeth Crites and Alistair Stewart.
+"On Reed–Solomon Proximity Gaps Conjectures."
+*Advances in Cryptology — CRYPTO 2026*, LNCS 16803, pp. 128–156, Springer, 2026; Cryptology ePrint Archive, Paper 2025/2046 (bibliography key `CritesStewart2026`). https://doi.org/10.1007/978-3-032-35398-6_5 , https://eprint.iacr.org/2025/2046 . The official ePrint landing page and abstract (revised 2025-12-19) were verified directly on 2026-12-19, and the CRYPTO 2026 LNCS bibliographic metadata together with the `(X - β)` division reduction from correlated agreement for `RS(S, k)` to list decodability of `RS(S, k + 1)` and error-probability-1 counterexample behavior were cross-checked via public citing arXiv literature (including `arXiv:2607.10572` and `arXiv:2612.20746`).
+The full ePrint PDF is behind an anti-bot challenge and was not inspected locally, so internal theorem, section, and page locators are not attributed here.
+Formalized in [CritesStewart.lean](../CslibFrontier/Foundations/Data/Code/ProximityGap/Capacity/CritesStewart.lean) (out-of-domain `(X - β)` quotient reduction `critesStewart_correlatedAgreement_implies_listDecodable`, `critesStewart_mca_implies_listDecodable`, `critesStewart_listCounterexample_to_lineBadSet`, DEEP-FRI list-decodability refutation `critesStewart_refutes_deepfri_listDecodability`, arbitrarily-large-field superpolynomial CA/MCA refutation `critesStewart_bkr_superpolynomial_ca_mca_lower_bound` and `critesStewart_arbitrarilyLargeField_refutes_poly_ca_mca`, all-characteristic error-probability-1 affine line `critesStewart_errorProbOne_affineLine`, and pure MCA-vs-CA separation `critesStewart_mca_strictly_stronger_than_ca`) and bridged to `ZK.FoldingScheme` and smooth FRI round-by-round curve-gap contracts in [ProximityGapObstruction.lean](../CslibFrontier/Crypto/Protocols/FRI/ProximityGapObstruction.lean).
 
 <a id="crootlevpach2017"></a>
 ## crootlevpach2017
@@ -5135,6 +5193,14 @@ Ira M. Gessel.
 "Lagrange inversion."
 *Journal of Combinatorial Theory, Series A* 144, 212–249, November 2016 (bibliography key `Gessel2016`). https://doi.org/10.1016/j.jcta.2016.06.018 . Bibliographic metadata verified via Crossref on 2026-12-10; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
 Cited in [ImplicitRootSeries.lean](../CslibFrontier/Foundations/RingTheory/PowerSeries/ImplicitRootSeries.lean) as background for characteristic-zero Lagrange inversion and implicit fixed-point power series (`hasFormalSum_fixedPoint_charZero` and `hasFormalSum_implicit_root_charZero`).
+
+<a id="geyangyu2026"></a>
+## geyangyu2026
+
+Jiangxia Ge, Kang Yang, and Yu Yu.
+"Extract-Amplify-Measure: Single-Sided and Tight O2H with Applications to CCA Security in the Quantum Random Oracle Model."
+*Cryptology ePrint Archive*, Paper 2026/2370, 2026 (bibliography key `GeYangYu2026`). https://eprint.iacr.org/2026/2370 . Bibliographic metadata and abstract verified from the public IACR ePrint landing page on 2026-12-19; the raw PDF was not inspected locally due to anti-bot gating, so no named theorem endpoints, section numbers, or page locators from the paper are attributed here.
+Cited as abstract-level motivation by [ExtractAmplifyMeasure.lean](../CslibFrontier/Crypto/Quantum/QROM/ExtractAmplifyMeasure.lean) and its submodules (`Core.lean`, `RewoundO2H.lean`, `AmplifiedO2H.lean`), which formalize original algebraic rewound and amplitude-amplified O2H bounds over `Cslib.Crypto.QROM.QuantumOracleAlg` and `Cslib.Crypto.QROM.GamePlaying`.
 
 <a id="gglrs00"></a>
 ## gglrs00
@@ -7715,6 +7781,14 @@ Proceedings 38th Annual Symposium on Foundations of Computer Science (FOCS 1997)
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited as motivation in [Computational/Basic.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/Basic.lean) and [Computational/Family.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/Family.lean).
 
+<a id="kuszmaul2019"></a>
+## kuszmaul2019
+
+John Kuszmaul.
+"Verkle Trees."
+MIT PRIMES, 2019 (bibliography key `Kuszmaul2019`). https://math.mit.edu/research/highschool/primes/materials/2018/Kuszmaul.pdf . Bibliographic metadata and title/abstract verified from the MIT PRIMES PDF on 2026-12-18; the body proofs were not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [VectorCommitment.lean](../CslibFrontier/Crypto/Primitives/Accumulator/VectorCommitment.lean) for Verkle trees built over vector commitments.
+
 <a id="kutin2005"></a>
 ## kutin2005
 
@@ -8084,6 +8158,14 @@ Cited by [LiebRobinson.lean](../CslibFrontier/Foundations/Quantum/LiebRobinson.l
 Tianxiao Li, Jingxun Liang, Huacheng Yu, and Renfei Zhou.
 *Tight Cell-Probe Lower Bounds for Dynamic Succinct Dictionaries*.
 FOCS 2023, 1842–1862. https://doi.org/10.1109/FOCS57990.2023.00112 . Section, theorem, lemma, claim, equation, and page locators follow https://arxiv.org/abs/2306.02253v3 (where printed page `p` is PDF page `p + 1`).
+
+<a id="lilixue2007"></a>
+## lilixue2007
+
+Jiangtao Li, Ninghui Li and Rui Xue.
+"Universal Accumulators with Efficient Nonmembership Proofs."
+*Applied Cryptography and Network Security (ACNS 2007)*, Lecture Notes in Computer Science, pp. 253--269, Springer, 2007 (bibliography key `LiLiXue2007`). https://doi.org/10.1007/978-3-540-72738-5_17 . Bibliographic metadata verified via CrossRef on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Accumulator/Basic.lean) for universal accumulators and dynamic non-membership witness updates.
 
 <a id="limayesrinivasantavenas2021"></a>
 ## limayesrinivasantavenas2021
@@ -10729,7 +10811,7 @@ Ran Raz.
 "Exponential Lower Bounds for Non-Commutative Circuits."
 Preprint arXiv:2612.06725v2 (`cs.CC`), submitted 4 Dec 2026, revised 10 Dec 2026 (bibliography key `Raz2026NonCommutative`). https://doi.org/10.48550/arXiv.2612.06725 ; https://arxiv.org/pdf/2612.06725 (21 pp., SHA-256 `3abad88839476466f62fee4b1975b7d5d2ba11ccf88261fae2dce89b752c2929`).
 Checked firsthand against arXiv:2612.06725v2 (PDF and LaTeX source) on 2026-12-19 UTC: §3 Lemmas 3.1–3.4 (pp. 5–7, homogenization and central-polynomial balanced-interval decomposition), §4 Theorems 1–2 (p. 10, citing [OpenAI2026EuclideanSpectrum] Theorem 1.1 and [OpenAI2026ValiantHierarchy] Theorem 3.1), §5.1 eqs. (6)–(7) (p. 12, repeated-word polynomial `f`, unit-circle placement `y`, and exact antipodal wire price `2k log₂ n`), §5.2–§5.3 Lemmas 5.1–5.2 (pp. 13–16, centroid lower bound `‖A‖ ≥ √3 d / (2π) ≥ d / 4`, auxiliary hubs `u = A / (3 ‖A‖)` and `v = -u`, wire-length bound `8 d / 9`, and summand price bound `(8 d / 9) log₂ n + (2 / 3) log₂ R`), §5.4 Theorem 3 (pp. 16–17, `n^Ω(d)` and `n^(d/7)` lower bound for `f`), §5.5 Theorem 4 (pp. 17–18, `2^Ω(n)` lower bound for non-commutative permanent and determinant), and Abstract/§1 (pp. 1–2, free non-commutative ring `R = F⟨Z⟩` corollary).
-Cited by [CirclePricing.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Noncommutative/CirclePricing.lean) as steps toward #18364 (`circleSite`, `norm_intervalCentroidSum`, `quarter_mul_le_norm_intervalCentroidSum`, `sum_dist_circleSite_aux_le`, `price_noncommWordTensor_doubled`, `priceBits_noncommWordTensor_doubled`, strict-length factored `price_le_of_balancedInterval_rank`, and the original path/cover steps `delta_circleSite_le_two_pi`, `log_lower_bound_of_balancedCover`, `rank_lower_bound_of_balancedCover_of_delta_le`, `rank_lower_bound_of_balancedCover`).
+Cited by [CirclePricing.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Noncommutative/CirclePricing.lean) as steps toward #18364 (`circleSite`, `norm_intervalCentroidSum`, `quarter_mul_le_norm_intervalCentroidSum`, `sum_dist_circleSite_aux_le`, `price_noncommWordTensor_doubled`, `priceBits_noncommWordTensor_doubled`, strict-length factored `price_le_of_balancedInterval_rank`, and the original path/cover steps `delta_circleSite_le_two_pi`, `log_lower_bound_of_balancedCover`, `rank_lower_bound_of_balancedCover_of_delta_le`, `rank_lower_bound_of_balancedCover`) and [RazLowerBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Noncommutative/RazLowerBound.lean) as conditional steps toward #18364 pending 2D Euclidean pricing in #8623 (`mulCost_lower_bound_doubled_of_spectralSpace`, `mulCost_lower_bound_doubled_of_isPrice`, `rpow_div_seven_le_mulCost_doubled_of_isPrice`, `exists_const_rpow_le_size_doubled_of_isPrice`, `size_lower_bound_noncommPermanent_of_isPrice`, `size_lower_bound_cayleyDeterminant_of_isPrice`, `two_rpow_div_seven_le_size_noncommPermanent_of_isPrice`, `two_rpow_div_seven_le_size_cayleyDeterminant_of_isPrice`, `exists_const_two_rpow_le_size_noncommPermanent_of_isPrice`, `exists_const_two_rpow_le_size_cayleyDeterminant_of_isPrice`, `exists_const_rpow_le_size_doubled_freeAlgebra_of_isPrice`, `exists_const_two_rpow_le_size_noncommPermanent_freeAlgebra_of_isPrice`, `exists_const_two_rpow_le_size_cayleyDeterminant_freeAlgebra_of_isPrice`, and unconditional free-ring constant elimination `exists_scalar_circuit_of_freeAlgebra_eval`).
 
 <a id="razborov1990"></a>
 ## razborov1990
