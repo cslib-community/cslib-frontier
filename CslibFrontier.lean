@@ -14642,6 +14642,7 @@ public import CslibFrontier.Computability.Circuit.NNF.DeterministicPartition
 public import CslibFrontier.Crypto.Protocols.Handshake.ECH.Spec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
 public import CslibFrontier.Probability.Spread.Basic
+public import CslibFrontier.Languages.Electrical.PeriodicLoadDroop
 public import CslibFrontier.Computability.Circuit.Boolean.MachineSimulation
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.SinglePrime
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy
