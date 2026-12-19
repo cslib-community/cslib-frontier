@@ -153,7 +153,8 @@ register_result "beaver-squaring-triples-spdz-lifting-and-randbits" where
   scope := "Formalizes Beaver squaring pairs `(r, r²)` over `ZMod p`: one-opening online squaring \
     correctness and perfect semi-honest privacy for proper coalitions (`I ≠ Finset.univ`) in the \
     ideal-preprocessing hybrid model, SPDZ authenticated squaring and sacrifice soundness, and \
-    uniform random-bit generation from random nonzero squares (`r ≠ 0`)."
+    uniform random-bit generation from random nonzero squares (`r ≠ 0`) over odd prime fields \
+    `ZMod q` (omitting the `r = 0` abort/restart step)."
   review := .recorded
 
 register_result "replicated-3pc-active-opening-and-batch-mul-verify" where
@@ -490,8 +491,9 @@ register_result "fnp-psi-word-level-client-privacy-from-paillier" where
   ]
   scope := "Certifies strict-PPT word-level Paillier encryption of root-polynomial coefficients \
     for Freedman–Nissim–Pinkas PSI and proves a tight zero-approximation-error dyadic-slot hybrid \
-    reduction yielding client-message privacy only (under the client set-size bound `hsize`, not \
-    server privacy or full protocol correctness) under Paillier IND-CPA and DCR."
+    reduction yielding client-message privacy only (for a unary poly-time client set-size \
+    schedule `nX`, not server privacy or full protocol correctness) under Paillier IND-CPA and \
+    DCR (with `DCR.fnpWordClientPrivate` inheriting the prime-size hypothesis `hsize` on `gen`)."
   review := .recorded
 
 register_result "circuit-psi-semi-honest-opprf-eq-hybrid" where
