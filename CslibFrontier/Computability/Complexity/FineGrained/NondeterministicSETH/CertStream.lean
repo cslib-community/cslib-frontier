@@ -38,7 +38,6 @@ public section
 namespace Cslib.Complexity.NondeterministicSETH
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
-open scoped Cslib.Complexity.NondeterministicSETH
 
 /-! ### Injective tagged query-log encoding -/
 
@@ -98,7 +97,7 @@ theorem encodeLog_ne_prefix (qbuf suf : List Bool) (hsuf : suf.length ≤ 1 ∨ 
 
 /-- Total decoder of an arbitrary bitstring `w` into framed entries such that
 `encList encBits (decodeFrames w) = w ++ [false, false]`. -/
-@[expose] def decodeFrames : List Bool → List (List Bool)
+def decodeFrames : List Bool → List (List Bool)
   | [] => [[], []]
   | [true] => [[false]]
   | false :: rest => [] :: decodeFrames rest
@@ -116,9 +115,7 @@ private theorem decodeFrames_ne_nil (w : List Bool) : decodeFrames w ≠ [] := b
     simp only [decodeFrames]
     cases decodeFrames rest <;> simp
 
-/-- Re-encoding `decodeFrames w` reproduces `w ++ [false, false]`. -/
-@[simp]
-theorem encList_decodeFrames (w : List Bool) :
+private theorem encList_decodeFrames (w : List Bool) :
     encList encBits (decodeFrames w) = w ++ [false, false] := by
   match w with
   | [] => rfl
@@ -134,7 +131,6 @@ theorem encList_decodeFrames (w : List Bool) :
       simp [decodeFrames, h, encList_cons, delimit_cons, ih]
 
 /-- `decodeFrames` recovers any `encList encBits ls` up to two trailing empty padding entries. -/
-@[simp, scoped grind =]
 theorem decodeFrames_encList (ls : List (List Bool)) :
     decodeFrames (encList encBits ls) = ls ++ [[], []] :=
   (encList encBits).injective (by
@@ -254,11 +250,11 @@ private theorem runClosedCoins_ofDeterministic_eq_unary_false_imp {k : ℕ} {Sta
   simp at hget
 
 /-- Extract `(query, answer)` from a non-empty certificate entry `ans :: delimit q ++ aux`. -/
-@[expose] def certQueryAns (entry : List Bool) : List Bool × Bool :=
+def certQueryAns (entry : List Bool) : List Bool × Bool :=
   (undelimit entry.tail, entry.headD false)
 
 /-- Tagged query-answer emission of one certificate entry (`[]` for empty padding entries). -/
-@[expose] def certEmit (entry : List Bool) : List Bool :=
+def certEmit (entry : List Bool) : List Bool :=
   if entry.isEmpty then [] else delimit (certQueryAns entry).1 ++ [true, (certQueryAns entry).2]
 
 private def mkCertEntry (q : List Bool) (ans : Bool) (aux : List Bool) : List Bool :=
@@ -314,7 +310,7 @@ variable {kLy kVy kLn kVn : ℕ} {SLy SVy SLn SVn : Type}
 
 /-- Check one certificate entry (`[]` padding entries pass vacuously; non-empty entries
 `ans :: delimit q ++ delimit cert ++ delimit ticksL ++ ticksV` verify `tmL` and `tmV`). -/
-@[expose] noncomputable def verifyOneCert (entry : List Bool) : Bool :=
+noncomputable def verifyOneCert (entry : List Bool) : Bool :=
   if entry.isEmpty then true
   else
     let q := undelimit entry.tail
@@ -336,7 +332,6 @@ aggregate certificate-validity bit. -/
   (certs.flatMap certEmit) ++ [certs.all (verifyOneCert tmLy tmVy tmLn tmVn)]
 
 /-- Trailing `[[], []]` padding entries do not change `streamCheckCerts`. -/
-@[simp]
 theorem streamCheckCerts_append_nil_nil (certs : List (List Bool)) :
     streamCheckCerts tmLy tmVy tmLn tmVn (certs ++ [[], []]) =
       streamCheckCerts tmLy tmVy tmLn tmVn certs := by
@@ -575,8 +570,8 @@ theorem exists_trace_certs {β : Type} {encB : β ↪ List Bool} {B : Set β} {T
       (2 * (packCert m y cert).length + 6 : ℝ) ≤ (C_agg : ℝ) * T_B y + (2 * C_q : ℝ) := by
     have hlen : 2 * (packCert m y cert).length + 6 =
         4 * cert.length + 4 * m.tL y + 2 * m.tV (y, cert) + 10 := by
-      simp only [packCert, List.length_append, length_delimit, List.length_replicate]
-      omega
+      dsimp only [packCert]
+      enc_len
     have hcost := m.hCost y cert hcl
     rcases hmode with ⟨h0, _, _⟩ | ⟨hCq, hTB⟩
     · rw [show m.cAgg = 0 by omega] at hcost

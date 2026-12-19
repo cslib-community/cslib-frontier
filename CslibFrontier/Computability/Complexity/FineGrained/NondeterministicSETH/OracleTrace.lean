@@ -22,7 +22,7 @@ Defines the public saved-coin query log (`Cslib.Complexity.oracleQueryLogFrom`,
 fine-grained Turing reduction structures (`Cslib.Complexity.FineGrainedOracleReduction`,
 `Cslib.Complexity.ZeroErrorFineGrainedOracleReduction`) with non-vacuity witnesses, and the
 internal final-configuration evaluator `Cslib.Complexity.NondeterministicSETH.oracleFinalCfg`
-with its `simp`/`scoped grind` API.
+with its `simp` API.
 
 ## Main definitions
 
@@ -77,6 +77,22 @@ needed for zero-error (Las Vegas) oracle reductions. On all-`false` coins
     (coins input : List Bool) : List (List Bool × Bool) :=
   oracleQueryLogFrom machine g coins (machine.initialConfig input)
 
+/-- Base equation for `oracleQueryLogFrom` on empty coins. -/
+@[simp, local grind =]
+theorem oracleQueryLogFrom_nil {k : ℕ} {State : Type} {input : List Bool}
+    (machine : MultiTapePTM k Bool State Unit) (g : List Bool → Bool)
+    (cfg : Config k Bool State Unit input) :
+    oracleQueryLogFrom machine g [] cfg = [] := rfl
+
+/-- Halted-configuration equation for `oracleQueryLogFrom` on a non-empty coin list. -/
+@[simp, local grind =]
+theorem oracleQueryLogFrom_cons_none {k : ℕ} {State : Type} {input : List Bool}
+    (machine : MultiTapePTM k Bool State Unit) (g : List Bool → Bool)
+    {bit : Bool} {coins : List Bool}
+    {cfg : Config k Bool State Unit input} (hs : cfg.tapes.state = none) :
+    oracleQueryLogFrom machine g (bit :: coins) cfg = [] := by
+  simp [oracleQueryLogFrom, hs]
+
 namespace NondeterministicSETH
 
 /-- Final configuration reached by executing a `Unit`-oracle `MultiTapePTM` on a saved coin list
@@ -102,28 +118,16 @@ variable {k : ℕ} {State : Type} {input : List Bool}
   (machine : MultiTapePTM k Bool State Unit) (g : List Bool → Bool)
 
 /-- Base equation for `oracleFinalCfg` on empty coins. -/
-@[simp, scoped grind =]
+@[simp, local grind =]
 theorem oracleFinalCfg_nil (cfg : Config k Bool State Unit input) :
     oracleFinalCfg machine g [] cfg = cfg := rfl
 
 /-- Halted-configuration equation for `oracleFinalCfg` on a non-empty coin list. -/
-@[simp, scoped grind =]
+@[simp, local grind =]
 theorem oracleFinalCfg_cons_none {bit : Bool} {coins : List Bool}
     {cfg : Config k Bool State Unit input} (hs : cfg.tapes.state = none) :
     oracleFinalCfg machine g (bit :: coins) cfg = cfg := by
   simp [oracleFinalCfg, hs]
-
-/-- Base equation for `oracleQueryLogFrom` on empty coins. -/
-@[simp, scoped grind =]
-theorem oracleQueryLogFrom_nil (cfg : Config k Bool State Unit input) :
-    oracleQueryLogFrom machine g [] cfg = [] := rfl
-
-/-- Halted-configuration equation for `oracleQueryLogFrom` on a non-empty coin list. -/
-@[simp, scoped grind =]
-theorem oracleQueryLogFrom_cons_none {bit : Bool} {coins : List Bool}
-    {cfg : Config k Bool State Unit input} (hs : cfg.tapes.state = none) :
-    oracleQueryLogFrom machine g (bit :: coins) cfg = [] := by
-  simp [oracleQueryLogFrom, hs]
 
 /-- Every `(q, ans)` recorded in `oracleQueryLogFrom` satisfies `ans = g q`. -/
 theorem oracleQueryLogFrom_mem_snd (coins : List Bool) (cfg : Config k Bool State Unit input)
@@ -184,9 +188,6 @@ theorem length_oracleQueryLogFrom_le (coins : List Bool) (cfg : Config k Bool St
           cfg.answerSymbols bit with ⟨action, sym, move⟩ | ⟨⟨⟩, next⟩
       · exact (ih _).trans (Nat.le_succ _)
       · simpa only [List.length_cons] using Nat.succ_le_succ (ih _)
-
-scoped grind_pattern length_oracleQueryLogFrom_le =>
-  (oracleQueryLogFrom machine g coins cfg).length
 
 /-- Aggregate length of all queries recorded in `oracleQueryLogFrom`, plus the remaining query
 buffer length, is bounded by initial query buffer length plus step count. -/
@@ -496,10 +497,10 @@ private theorem oracleRun_detMachine {k : ℕ} {State : Type} {input : List Bool
     oracleQueryLogFrom (detMachine m) g coins cfg =
       oracleQueryLogFrom m g (List.replicate coins.length false) cfg := by
   induction coins generalizing cfg with
-  | nil => grind
+  | nil => exact ⟨rfl, rfl⟩
   | cons _ coins ih =>
     rcases hs : cfg.tapes.state with _ | st
-    · grind
+    · simp [List.replicate_succ, hs]
     · simp only [oracleFinalCfg, oracleQueryLogFrom, List.length_cons, List.replicate_succ, hs,
         detMachine]
       rcases ht : m.tr st cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols
@@ -507,107 +508,235 @@ private theorem oracleRun_detMachine {k : ℕ} {State : Type} {input : List Bool
       · exact ih (cfg.step action sym move)
       · exact ⟨(ih _).1, congrArg _ (ih _).2⟩
 
+section ToZeroError
+
+variable {α β : Type} {A : Set α} {encA : α ↪ List Bool} {μA : α → ℕ}
+  {B : Set β} {encB : β ↪ List Bool} {T_B : β → ℝ} {δ : ℝ}
+  (R : FineGrainedOracleReduction A encA μA B encB T_B δ)
+
+open Classical in
+private theorem toZeroError_halted (a : α) :
+    let g : List Bool → Bool := fun w => decide (w ∈ encB '' B)
+    (oracleFinalCfg R.machine g (List.replicate (R.stepBound a) false)
+      (R.machine.initialConfig (encA a))).tapes.state = none ∧
+    (oracleFinalCfg R.machine g (List.replicate (R.stepBound a) false)
+      (R.machine.initialConfig (encA a))).tapes.output = [MultiTapeTM.indicator A a] :=
+  let hrep := replayConfig_oracleReplies_eq_oracleFinalCfg_replicate_false
+    R.machine (fun w => decide (w ∈ encB '' B)) (R.stepBound a) (encA a)
+  ⟨hrep.1.symm.trans (R.halts_and_decides a).1, hrep.2.symm.trans (R.halts_and_decides a).2⟩
+
+open Classical in
+private theorem toZeroError_sound (a : α) (coins : List Bool) :
+    let final := OracleComp.interpret (m := Id)
+      (fun q : Unit × List Bool => [decide (q.2 ∈ encB '' B)])
+      ((detMachine R.machine).runConfigFromCoins (fun op w => OracleComp.query (op, w)) coins
+        ((detMachine R.machine).initialConfig (encA a)))
+    final.tapes.state = none → final.tapes.output = [MultiTapeTM.indicator A a] := by
+  let g : List Bool → Bool := fun w => decide (w ∈ encB '' B)
+  have hinit : (detMachine R.machine).initialConfig (encA a) =
+      R.machine.initialConfig (encA a) := rfl
+  dsimp only
+  rw [← oracleFinalCfg_eq_interpret_runConfigFromCoins (g := g),
+    (oracleRun_detMachine R.machine g coins _).1, hinit]
+  intro hhalt
+  rw [(oracleRun_replicate_of_halted R.machine g coins.length (R.stepBound a)
+    (R.machine.initialConfig (encA a)) (toZeroError_halted R a).1).2 hhalt,
+    (toZeroError_halted R a).2]
+
+open Classical in
+private theorem toZeroError_queries_valid (a : α) (coins : List Bool) (q : List Bool)
+    (hq : q ∈ (oracleQueryLog (detMachine R.machine)
+      (fun w => decide (w ∈ encB '' B)) coins (encA a)).map Prod.fst) :
+    ∃ y : β, encB y = q := by
+  let g : List Bool → Bool := fun w => decide (w ∈ encB '' B)
+  have hinit : (detMachine R.machine).initialConfig (encA a) =
+      R.machine.initialConfig (encA a) := rfl
+  rw [oracleQueryLog, (oracleRun_detMachine R.machine g coins _).2, hinit] at hq
+  obtain ⟨pair, hp_mem, rfl⟩ := List.mem_map.mp hq
+  have hmem_log : pair ∈ oracleQueryLog R.machine g (List.replicate (R.stepBound a) false)
+      (encA a) :=
+    (oracleRun_replicate_of_halted R.machine g coins.length (R.stepBound a)
+      (R.machine.initialConfig (encA a)) (toZeroError_halted R a).1).1.subset hp_mem
+  rw [oracleQueryLog_replicate_false] at hmem_log
+  obtain ⟨i, hi_mem, hi_eq⟩ := List.mem_filterMap.mp hmem_log
+  dsimp only at hi_eq
+  split_ifs at hi_eq with hq_isSome
+  rw [← congrArg Prod.fst (Option.some.inj hi_eq)]
+  exact R.queries_valid a i (List.mem_range.mp hi_mem) hq_isSome
+
+open Classical in
+private theorem toZeroError_exists_good_coins (a : α) :
+    ∃ coins : List Bool, coins.length ≤ R.stepBound a ∧
+      (OracleComp.interpret (m := Id) (fun q : Unit × List Bool => [decide (q.2 ∈ encB '' B)])
+        ((detMachine R.machine).runConfigFromCoins (fun op w => OracleComp.query (op, w)) coins
+          ((detMachine R.machine).initialConfig (encA a)))).tapes.state = none ∧
+      (((oracleQueryLog (detMachine R.machine) (fun w => decide (w ∈ encB '' B)) coins
+          (encA a)).map fun qa => Function.extend encB T_B (fun _ => (0 : ℝ)) qa.1).sum : ℝ) ≤
+        R.c * (2 ^ (δ * μA a) * ((encA a).length + 1) ^ R.e) + R.c := by
+  let g : List Bool → Bool := fun w => decide (w ∈ encB '' B)
+  have hinit : (detMachine R.machine).initialConfig (encA a) =
+      R.machine.initialConfig (encA a) := rfl
+  refine ⟨List.replicate (R.stepBound a) false, by simp, ?_, ?_⟩
+  · rw [← oracleFinalCfg_eq_interpret_runConfigFromCoins (g := g),
+      (oracleRun_detMachine R.machine g _ _).1, hinit, List.length_replicate]
+    exact (toZeroError_halted R a).1
+  · rw [oracleQueryLog, (oracleRun_detMachine R.machine g _ _).2, hinit,
+      List.length_replicate, ← oracleQueryLog, sum_oracleQueryLog_replicate_false]
+    exact R.aggregate_cost_le a
+
 /-- Embed any deterministic fine-grained oracle reduction into `ZeroErrorFineGrainedOracleReduction`
 by fixing every coin bit of its machine to `false`. -/
-noncomputable def NondeterministicSETH.toZeroError {α β : Type} {A : Set α} {encA : α ↪ List Bool}
-    {μA : α → ℕ} {B : Set β} {encB : β ↪ List Bool} {T_B : β → ℝ} {δ : ℝ}
-    (R : FineGrainedOracleReduction A encA μA B encB T_B δ) :
-    ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ := by
-  classical
-  let g : List Bool → Bool := fun w => decide (w ∈ encB '' B)
-  have hinit (a : α) :
-      (detMachine R.machine).initialConfig (encA a) = R.machine.initialConfig (encA a) := rfl
-  have hhalt_det (a : α) :
-      (oracleFinalCfg R.machine g (List.replicate (R.stepBound a) false)
-        (R.machine.initialConfig (encA a))).tapes.state = none ∧
-      (oracleFinalCfg R.machine g (List.replicate (R.stepBound a) false)
-        (R.machine.initialConfig (encA a))).tapes.output = [MultiTapeTM.indicator A a] :=
-    let hrep := replayConfig_oracleReplies_eq_oracleFinalCfg_replicate_false
-      R.machine g (R.stepBound a) (encA a)
-    ⟨hrep.1.symm.trans (R.halts_and_decides a).1, hrep.2.symm.trans (R.halts_and_decides a).2⟩
-  refine ⟨R.k, R.State, R.finite_state, detMachine R.machine, R.stepBound, R.c, R.e,
-    R.stepBound_le, fun a coins => ?_, fun a coins q hq => ?_, fun a => ?_⟩
-  · dsimp only
-    rw [← oracleFinalCfg_eq_interpret_runConfigFromCoins (g := g),
-      (oracleRun_detMachine R.machine g coins _).1, hinit]
-    intro hhalt
-    rw [(oracleRun_replicate_of_halted R.machine g coins.length (R.stepBound a)
-      (R.machine.initialConfig (encA a)) (hhalt_det a).1).2 hhalt, (hhalt_det a).2]
-  · rw [oracleQueryLog, (oracleRun_detMachine R.machine g coins _).2, hinit] at hq
-    obtain ⟨pair, hp_mem, rfl⟩ := List.mem_map.mp hq
-    have hmem_log : pair ∈ oracleQueryLog R.machine g (List.replicate (R.stepBound a) false)
-        (encA a) :=
-      (oracleRun_replicate_of_halted R.machine g coins.length (R.stepBound a)
-        (R.machine.initialConfig (encA a)) (hhalt_det a).1).1.subset hp_mem
-    rw [oracleQueryLog_replicate_false] at hmem_log
-    obtain ⟨i, hi_mem, hi_eq⟩ := List.mem_filterMap.mp hmem_log
-    dsimp only at hi_eq
-    split_ifs at hi_eq with hq_isSome
-    rw [← congrArg Prod.fst (Option.some.inj hi_eq)]
-    exact R.queries_valid a i (List.mem_range.mp hi_mem) hq_isSome
-  · refine ⟨List.replicate (R.stepBound a) false, by simp, ?_, ?_⟩
-    · rw [← oracleFinalCfg_eq_interpret_runConfigFromCoins (g := g),
-        (oracleRun_detMachine R.machine g _ _).1, hinit, List.length_replicate]
-      exact (hhalt_det a).1
-    · rw [oracleQueryLog, (oracleRun_detMachine R.machine g _ _).2, hinit,
-        List.length_replicate, ← oracleQueryLog, sum_oracleQueryLog_replicate_false]
-      exact R.aggregate_cost_le a
+noncomputable def NondeterministicSETH.toZeroError :
+    ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ where
+  k := R.k
+  State := R.State
+  finite_state := R.finite_state
+  machine := detMachine R.machine
+  stepBound := R.stepBound
+  c := R.c
+  e := R.e
+  stepBound_le := R.stepBound_le
+  zero_error_sound := toZeroError_sound R
+  queries_valid_all := toZeroError_queries_valid R
+  exists_good_coins := toZeroError_exists_good_coins R
+
+end ToZeroError
 
 /-! ### Non-vacuity witnesses for `FineGrainedOracleReduction` and
 `ZeroErrorFineGrainedOracleReduction` -/
 
 section NonVacuity
 
-private def oneQueryPTM : MultiTapePTM 0 Bool Bool Unit where
+private def oracleForwarderPTM : MultiTapePTM 0 Bool Bool Unit where
   initial := false
   tr
-    | false, _, _, _, _ => .query () true
+    | false, some b, _, _, _ =>
+      .step ⟨1, Fin.elim0, none, some false⟩ (fun () => some b) (fun () => 0)
+    | false, none, _, _, _ => .query () true
     | true, _, _, ans, _ =>
       .step ⟨0, Fin.elim0, some ((ans ()).getD false), none⟩ (fun () => none) (fun () => 0)
 
+private def oracleForwarderCfg (input : List Bool) (i : ℕ) (hi : i ≤ input.length) :
+    Config 0 Bool Bool Unit input where
+  tapes := { Cfg.init false input with inputPos := ⟨i + 1, by omega⟩ }
+  channels _ := { queryBuffer := input.take i }
+
+private theorem oracleForwarderCfg_zero (input : List Bool) :
+    oracleForwarderCfg input 0 (Nat.zero_le _) = oracleForwarderPTM.initialConfig input := by
+  refine Config.ext (Cfg.ext_zero_tapes rfl (Fin.ext ?_) rfl) (funext fun () => rfl)
+  simp [oracleForwarderCfg, MultiTapeMachine.initialConfig, Cfg.init]
+
+private theorem oracleForwarderPTM_exec (g : List Bool → Bool) (input coins : List Bool)
+    (i : ℕ) (hi : i ≤ input.length) :
+    let final := oracleFinalCfg oracleForwarderPTM g coins (oracleForwarderCfg input i hi)
+    (final.tapes.state = none ↔ input.length - i + 2 ≤ coins.length) ∧
+    (final.tapes.state = none → final.tapes.output = [g input]) ∧
+    oracleQueryLogFrom oracleForwarderPTM g coins (oracleForwarderCfg input i hi) =
+      if input.length - i + 1 ≤ coins.length then [(input, g input)] else [] := by
+  induction coins generalizing i with
+  | nil => simp [oracleFinalCfg, oracleQueryLogFrom, oracleForwarderCfg, Cfg.init]
+  | cons bit cs ih =>
+    by_cases hlt : i < input.length
+    · have hinp : (oracleForwarderCfg input i hi).tapes.inputSymbol = some input[i] :=
+        inputSymbolInner i (by
+          simp only [oracleForwarderCfg]
+          omega) hlt
+      have hstep_cfg :
+          (oracleForwarderCfg input i hi).step ⟨1, Fin.elim0, none, some false⟩
+            (fun () => some input[i]) (fun () => 0) = oracleForwarderCfg input (i + 1) hlt := by
+        refine Config.ext (Cfg.ext_zero_tapes rfl ?_ rfl)
+          (funext fun () => Channel.ext ?_ rfl (by simp [Config.step, oracleForwarderCfg]))
+        · simp only [Config.step, Action.apply, oracleForwarderCfg]
+          exact moveInputPos_pos_of_ne_right _ (Nat.succ_ne_succ_iff.mpr hlt.ne)
+        · simp [Config.step, oracleForwarderCfg]
+      obtain ⟨h1, h2, h3⟩ := ih (i + 1) hlt
+      have hst : (oracleForwarderCfg input i hi).tapes.state = some false := rfl
+      simp only [oracleFinalCfg, oracleQueryLogFrom, hst, hinp, oracleForwarderPTM,
+        List.length_cons]
+      rw [hstep_cfg]
+      refine ⟨h1.trans (by omega), h2, h3.trans ?_⟩
+      simp only [show input.length - (i + 1) + 1 ≤ cs.length ↔
+        input.length - i + 1 ≤ cs.length + 1 by omega]
+    · have hi_eq : i = input.length := by omega
+      subst hi_eq
+      have hinp : (oracleForwarderCfg input input.length hi).tapes.inputSymbol = none :=
+        inputSymbol_eq_none_of_boundary (Or.inr rfl)
+      have hbuf : ((oracleForwarderCfg input input.length hi).channels ()).queryBuffer = input := by
+        simp [oracleForwarderCfg]
+      have hst : (oracleForwarderCfg input input.length hi).tapes.state = some false := rfl
+      cases cs with
+      | nil =>
+        simp [oracleFinalCfg, oracleQueryLogFrom, hst, hinp, hbuf, oracleForwarderPTM,
+          Config.receive]
+      | cons bit2 cs2 =>
+        set cfg1 := (oracleForwarderCfg input input.length hi).receive () true [g input]
+        have hst1 : cfg1.tapes.state = some true := rfl
+        have hans1 : cfg1.answerSymbols () = some (g input) := by
+          simp [cfg1, Config.receive, Config.answerSymbols, Channel.answerSymbol]
+        set cfg2 := cfg1.step ⟨0, Fin.elim0, some (g input), none⟩ (fun () => none) (fun () => 0)
+        have hcfg2 : cfg2.tapes.state = none ∧ cfg2.tapes.output = [g input] := by
+          simp [cfg2, cfg1, Config.step, Config.receive, oracleForwarderCfg, Cfg.init, Action.apply]
+        cases cs2 <;>
+          simp [oracleFinalCfg, oracleQueryLogFrom, hst, hinp, hbuf, oracleForwarderPTM,
+            ← show cfg1 = (oracleForwarderCfg input input.length hi).receive () true [g input]
+              from rfl,
+            hst1, hans1,
+            ← show cfg2 = cfg1.step ⟨0, Fin.elim0, some (g input), none⟩ (fun () => none)
+              (fun () => 0) from rfl,
+            hcfg2.1, hcfg2.2]
+
 private example :
-    Nonempty (FineGrainedOracleReduction (Set.univ : Set ℕ) encUnary (fun _ => 0)
-      (Set.univ : Set ℕ) encUnary (fun _ => 1) 0) ∧
-    Nonempty (ZeroErrorFineGrainedOracleReduction (Set.univ : Set ℕ) encUnary (fun _ => 0)
-      (Set.univ : Set ℕ) encUnary (fun _ => 1) 0) := by
+    Nonempty (FineGrainedOracleReduction {n : ℕ | n % 2 = 0} encUnary (fun _ => 0)
+      {n : ℕ | n % 2 = 0} encUnary (fun n => ((encUnary n).length : ℝ)) 0) ∧
+    Nonempty (ZeroErrorFineGrainedOracleReduction {n : ℕ | n % 2 = 0} encUnary (fun _ => 0)
+      {n : ℕ | n % 2 = 0} encUnary (fun n => ((encUnary n).length : ℝ)) 0) := by
   classical
-  let g : List Bool → Bool := fun w => decide (w ∈ encUnary '' (Set.univ : Set ℕ))
-  have hg0 : g [] = true := by simp [g]
-  have hexec (n : ℕ) :
-      (oracleFinalCfg oneQueryPTM g (List.replicate 2 false)
-        (oneQueryPTM.initialConfig (encUnary n))).tapes.state = none ∧
-      (oracleFinalCfg oneQueryPTM g (List.replicate 2 false)
-        (oneQueryPTM.initialConfig (encUnary n))).tapes.output = [true] ∧
-      oracleQueryLog oneQueryPTM g (List.replicate 2 false) (encUnary n) = [([], true)] := by
-    simp [oracleQueryLog, oracleFinalCfg, oracleQueryLogFrom, MultiTapeMachine.initialConfig,
-      Cfg.init, oneQueryPTM, Config.receive, Config.step, Config.answerSymbols,
-      Channel.answerSymbol, Action.apply, hg0]
-  have hdet : FineGrainedOracleReduction (Set.univ : Set ℕ) encUnary (fun _ => 0)
-      (Set.univ : Set ℕ) encUnary (fun _ => 1) 0 := by
-    refine ⟨0, Bool, inferInstance, oneQueryPTM, fun _ => 2, 2, 0,
-      fun _ => by simp, fun n => ?_, fun n i hi hq => ?_, fun n => ?_⟩
+  let A : Set ℕ := {n | n % 2 = 0}
+  let g : List Bool → Bool := fun w => decide (w ∈ encUnary '' A)
+  have hg (n : ℕ) : g (encUnary n) = MultiTapeTM.indicator A n := by
+    by_cases hn : n ∈ A <;> simp [g, MultiTapeTM.indicator, hn, Set.mem_image]
+  have hlog' (n : ℕ) : oracleQueryLog oracleForwarderPTM g
+      (List.replicate ((encUnary n).length + 2) false) (encUnary n) =
+      [(encUnary n, g (encUnary n))] := by
+    rw [oracleQueryLog, ← oracleForwarderCfg_zero]
+    obtain ⟨_, _, h⟩ := oracleForwarderPTM_exec g (encUnary n)
+      (List.replicate ((encUnary n).length + 2) false) 0 (Nat.zero_le _)
+    simpa only [Nat.sub_zero, List.length_replicate,
+      show (encUnary n).length + 1 ≤ (encUnary n).length + 2 by omega, ↓reduceIte] using h
+  have hdet : FineGrainedOracleReduction A encUnary (fun _ => 0)
+      A encUnary (fun n => ((encUnary n).length : ℝ)) 0 := by
+    refine ⟨0, Bool, inferInstance, oracleForwarderPTM, fun n => (encUnary n).length + 2, 2, 1,
+      fun n => by
+        simp only [zero_mul, Real.rpow_zero, one_mul, pow_one, Nat.cast_add, Nat.cast_ofNat]
+        linarith [Nat.cast_nonneg (α := ℝ) (encUnary n).length],
+      fun n => ?_, fun n i hi hq => ?_, fun n => ?_⟩
     · have hrep := replayConfig_oracleReplies_eq_oracleFinalCfg_replicate_false
-        oneQueryPTM g 2 (encUnary n)
-      obtain ⟨h1, h2, _⟩ := hexec n
-      exact ⟨hrep.1.trans h1, hrep.2.trans (h2.trans (by simp [MultiTapeTM.indicator]))⟩
-    · have hmem : (oneQueryPTM.pendingRequest (oneQueryPTM.replayPrefix (encUnary n)
-          (oneQueryPTM.oracleReplies g 2 (encUnary n)) i),
-          (oneQueryPTM.oracleReplies g 2 (encUnary n)).getD i false) ∈
-          oracleQueryLog oneQueryPTM g (List.replicate 2 false) (encUnary n) := by
+        oracleForwarderPTM g ((encUnary n).length + 2) (encUnary n)
+      obtain ⟨h1, h2, _⟩ := oracleForwarderPTM_exec g (encUnary n)
+        (List.replicate ((encUnary n).length + 2) false) 0 (Nat.zero_le _)
+      rw [oracleForwarderCfg_zero] at h1 h2
+      have hhalt : (oracleFinalCfg oracleForwarderPTM g
+          (List.replicate ((encUnary n).length + 2) false)
+          (oracleForwarderPTM.initialConfig (encUnary n))).tapes.state = none :=
+        h1.mpr (by simp)
+      exact ⟨hrep.1.trans hhalt, hrep.2.trans ((h2 hhalt).trans (by rw [hg]))⟩
+    · have hmem : (oracleForwarderPTM.pendingRequest (oracleForwarderPTM.replayPrefix (encUnary n)
+            (oracleForwarderPTM.oracleReplies g ((encUnary n).length + 2) (encUnary n)) i),
+          (oracleForwarderPTM.oracleReplies g ((encUnary n).length + 2) (encUnary n)).getD i
+            false) ∈
+          oracleQueryLog oracleForwarderPTM g (List.replicate ((encUnary n).length + 2) false)
+            (encUnary n) := by
         rw [oracleQueryLog_replicate_false]
         exact List.mem_filterMap.mpr ⟨i, List.mem_range.mpr hi, by
           dsimp only [g] at hq ⊢
           simp only [hq, ↓reduceIte]⟩
-      obtain ⟨_, _, hlog⟩ := hexec n
-      rw [hlog, List.mem_singleton] at hmem
-      exact ⟨0, (congrArg Prod.fst hmem).symm⟩
+      rw [hlog' n, List.mem_singleton] at hmem
+      exact ⟨n, (congrArg Prod.fst hmem).symm⟩
     · dsimp only
-      obtain ⟨_, _, hlog⟩ := hexec n
-      rw [← sum_oracleQueryLog_replicate_false, hlog]
-      simp only [List.map_singleton, List.sum_singleton,
-        show ([] : List Bool) = encUnary 0 from rfl, encUnary.injective.extend_apply, zero_mul,
-        Real.rpow_zero, pow_zero, mul_one]
-      norm_num
+      rw [← sum_oracleQueryLog_replicate_false, hlog' n]
+      simp only [List.map_singleton, List.sum_singleton, encUnary.injective.extend_apply,
+        zero_mul, Real.rpow_zero, one_mul, pow_one, Nat.cast_ofNat]
+      linarith [Nat.cast_nonneg (α := ℝ) (encUnary n).length]
   exact ⟨⟨hdet⟩, ⟨NondeterministicSETH.toZeroError hdet⟩⟩
 
 end NonVacuity

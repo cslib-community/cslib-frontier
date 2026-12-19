@@ -11,12 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH.Defs
 public import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH.OracleTrace
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
-import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH.CertStream
 import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH.SimMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
@@ -45,7 +44,6 @@ namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 open NondeterministicSETH
-open scoped Cslib.Complexity.NondeterministicSETH
 
 /-! ### Linear-time trace verifier assembly, soundness, and exponential bounds -/
 
@@ -113,9 +111,11 @@ private theorem traceVerifier_sound {α β : Type} {encA : α ↪ List Bool} {en
     (fun q ans hmem ⟨y, hy⟩ => by
       obtain ⟨e, he_mem, he_eq⟩ := List.mem_filterMap.mp hmem
       split_ifs at he_eq with hemp
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj he_eq)
-      simpa only [← hy, certQueryAns] using verifyOneCert_sound my mn
-        (Bool.eq_false_iff.mpr hemp) (List.all_eq_true.mp hVw.1 e he_mem) hy.symm)
+      have hpair := Option.some.inj he_eq
+      rw [← hy]
+      exact (congrArg Prod.snd hpair).symm.trans (verifyOneCert_sound my mn
+        (Bool.eq_false_iff.mpr hemp) (List.all_eq_true.mp hVw.1 e he_mem)
+        ((congrArg Prod.fst hpair).trans hy.symm)))
   rw [oracleFinalCfg_eq_interpret_runConfigFromCoins] at hhalt hout
   rw [R.zero_error_sound a coins hhalt] at hout
   exact List.singleton_inj.mp hout
@@ -194,20 +194,18 @@ private theorem simulate_zeroError {α β : Type} {encA : α ↪ List Bool} {enc
   let body := delimit simCoins ++ delimit (encList encBits certs) ++
     delimit (final.channels ()).queryBuffer
   have hbody_le : body.length ≤ ℓ a := by
-    have hraw_le : (oracleQueryLogFrom R.machine g coins
-        (R.machine.initialConfig (encA a))).length ≤ R.stepBound a := by grind
     have h1 : body.length ≤ (2 * simCoins.length + 1) + (2 * (encList encBits certs).length + 1) +
         (2 * (final.channels ()).queryBuffer.length + 1) := by
-      simp only [body, List.length_append, length_delimit]
-      omega
+      dsimp only [body]
+      enc_len
     exact h1.trans ((witness_frame_len_bound hCagg hcerts_len_R hagg (R.stepBound_le a)
-      (by omega) hraw_le hq_sum (hexp_ge a) le_rfl).trans (hℓ_ge a))
+      (by omega) ((length_oracleQueryLogFrom_le ..).trans hcoins_le) hq_sum (hexp_ge a)
+      le_rfl).trans (hℓ_ge a))
   refine ⟨body ++ List.replicate (ℓ a - body.length) false, by
     simp only [List.length_append, List.length_replicate]
     omega, ?_⟩
-  have hdec : decodeFrames (encList encBits certs) = certs ++ [[], []] := by grind
   simp only [traceVerifier, body, List.append_assoc, undelimit_delimit_append,
-    dropDelimited_delimit_append, hdec, streamCheckCerts_append_nil_nil]
+    dropDelimited_delimit_append, decodeFrames_encList, streamCheckCerts_append_nil_nil]
   simp only [streamCheckCerts, hcerts_all, hcerts_emit, List.reverse_append,
     List.reverse_singleton, List.singleton_append, List.headD_cons, List.tail_cons,
     List.reverse_reverse, Bool.true_and, decide_eq_true_eq, hsim_out, encodeLog, qs, final,

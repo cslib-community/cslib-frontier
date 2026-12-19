@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH.CertStream
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExpectedTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
@@ -25,7 +26,6 @@ from `Turing.MultiTapePTM.computableInDegree_runClosedCoins`.
 namespace Cslib.Complexity.NondeterministicSETH
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
-open scoped Cslib.Complexity.NondeterministicSETH
 
 public section
 
@@ -53,7 +53,7 @@ instance instFiniteSimState {State : Type} [Finite State] : Finite (SimState Sta
 
 /-- Closed `(k + 1)`-work-tape `MultiTapePTM` simulating `machine` against a coin/answer bit
 stream and emitting the injective tagged query log `encodeLog`. -/
-@[expose] def simPTM {k : ℕ} {State : Type}
+def simPTM {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State Unit) (target : Bool) :
     MultiTapePTM (k + 1) Bool (SimState State) Empty where
   initial := .init
@@ -146,11 +146,11 @@ private abbrev simRunCfg (cfg : Config k Bool State Unit input) (ans : Option Bo
 variable {cfg : Config k Bool State Unit input} {st : Option (SimState State)}
   {aPos : ℤ} {out : List Bool}
 
-@[local simp] private theorem simCfg_state : (simCfg cfg st aPos out).tapes.state = st := rfl
-@[local simp] private theorem simCfg_inputSymbol :
+private theorem simCfg_state : (simCfg cfg st aPos out).tapes.state = st := rfl
+private theorem simCfg_inputSymbol :
     (simCfg cfg st aPos out).tapes.inputSymbol = cfg.tapes.inputSymbol := rfl
 @[local simp] private theorem simCfg_output : (simCfg cfg st aPos out).tapes.output = out := rfl
-@[local simp] private theorem simCfg_work_last :
+private theorem simCfg_work_last :
     (simCfg cfg st aPos out).tapes.workTapeSymbols (Fin.last k) = anchorTapeFn aPos := by
   simp [simCfg, Cfg.workTapeSymbols]
 private theorem simCfg_work_castSucc :
@@ -164,30 +164,6 @@ private theorem simCfg_work_castSucc :
     (b : Bool) (bs : List Bool) (c : Config k Bool State Empty input) :
     m.runClosedConfigFromCoins (b :: bs) c =
       m.runClosedConfigFromCoins bs ((m.withCoin b).step c) := rfl
-
-private theorem output_prefix_runClosed (m : MultiTapePTM k Bool State Empty)
-    (coins : List Bool) (c : Config k Bool State Empty input) :
-    c.tapes.output <+: (m.runClosedConfigFromCoins coins c).tapes.output := by
-  induction coins generalizing c with
-  | nil => exact List.prefix_rfl
-  | cons b cs ih =>
-    refine List.IsPrefix.trans ?_ (ih _)
-    cases hs : c.tapes.state with
-    | none => simp [MultiTapeMachine.step, hs]
-    | some s =>
-      simp only [MultiTapeMachine.step, MultiTapePTM.withCoin_tr, hs]
-      cases m.tr s c.tapes.inputSymbol c.tapes.workTapeSymbols c.answerSymbols b with
-      | step a _ _ => exact ⟨a.output.toList, rfl⟩
-      | query o _ => exact o.elim
-
-private theorem runClosed_halted (m : MultiTapePTM k Bool State Empty) (coins : List Bool)
-    (c : Config k Bool State Empty input) (h : c.tapes.state = none) :
-    m.runClosedConfigFromCoins coins c = c := by
-  induction coins with
-  | nil => rfl
-  | cons _ _ ih =>
-    simp only [runClosed_cons, MultiTapeMachine.step, h]
-    exact ih
 
 private theorem simCfg_step_idle (cfg : Config k Bool State Unit input)
     (st st' : Option (SimState State)) (aPos : ℤ) (out : List Bool) (d : SignType)
@@ -234,26 +210,26 @@ private theorem simCfg_step_idle0 (st st' : Option (SimState State)) (em : Optio
     simCfg cfg st' aPos (out ++ em.toList) := by
   simpa only [SignType.coe_zero, add_zero] using simCfg_step_idle cfg st st' aPos out 0 em
 
-@[local simp] private theorem simPTM_step_emitBit (bit b : Bool) (ms : Option State) (o : OutView)
+private theorem simPTM_step_emitBit (bit b : Bool) (ms : Option State) (o : OutView)
     (a : Option Bool) (sg : SignType) :
     ((simPTM machine target).withCoin bit).step
       (simCfg cfg (some (.emitBit b ms o a sg)) aPos out) =
     simCfg cfg (some (.run ms o a sg)) aPos (out ++ [b]) :=
   simCfg_step_idle0 _ _ (some b)
 
-@[local simp] private theorem simPTM_step_readAns (bit : Bool) (nx : State) (o : OutView)
+private theorem simPTM_step_readAns (bit : Bool) (nx : State) (o : OutView)
     (sg : SignType) :
     ((simPTM machine target).withCoin bit).step (simCfg cfg (some (.readAns nx o sg)) aPos out) =
     simCfg cfg (some (.emitAns bit nx o sg)) aPos (out ++ [true]) :=
   simCfg_step_idle0 _ _ (some true)
 
-@[local simp] private theorem simPTM_step_emitAns (bit a : Bool) (nx : State) (o : OutView)
+private theorem simPTM_step_emitAns (bit a : Bool) (nx : State) (o : OutView)
     (sg : SignType) :
     ((simPTM machine target).withCoin bit).step (simCfg cfg (some (.emitAns a nx o sg)) aPos out) =
     simCfg cfg (some (.rewindAns nx o a sg)) aPos (out ++ [a]) :=
   simCfg_step_idle0 _ _ (some a)
 
-@[local simp] private theorem simPTM_step_finish (bit : Bool) :
+private theorem simPTM_step_finish (bit : Bool) :
     ((simPTM machine target).withCoin bit).step (simCfg cfg (some .finish) aPos out) =
     simCfg cfg none aPos (out ++ [false]) :=
   simCfg_step_idle0 _ _ (some false)
@@ -471,10 +447,11 @@ private theorem runClosed_readAns_sound (next : State) (sg : SignType)
   · rw [runClosed_cons, simPTM_step_readAns, runClosed_cons, simPTM_step_emitAns] at heq
     let out3 := ((outPre ++ (cfg.channels ()).queryBuffer.flatMap fun b => [true, b]) ++ [false]) ++
       [true] ++ [a]
-    have hmono := output_prefix_runClosed (simPTM machine target) rest3
+    have hmono := (simPTM machine target).output_isPrefix_append [] rest3
       (simCfg cfg (some (.rewindAns next (OutView.ofList cfg.tapes.output) a sg))
         (cfg.channels ()).answerPos out3)
-    rw [heq, simCfg_output] at hmono
+    simp only [List.nil_append, runClosed_nil, simCfg_output] at hmono
+    rw [heq] at hmono
     obtain ⟨qs', rfl⟩ := peel_query_prefix ((List.prefix_append_right_inj outPre).mp (by
       simpa [out3, Cslib.Encoding.delimit, List.append_assoc] using hmono))
     by_cases hshort : rest3.length ≤ (cfg.channels ()).answerPos.natAbs
@@ -515,7 +492,8 @@ private theorem runClosed_run_sound {β : Type} (encB : β ↪ List Bool) (g : L
       · rw [runClosed_cons, simPTM_step_run_none bit ans sg outPre hs] at heq
         by_cases hok : OutView.ofList cfg.tapes.output = .one target
         · exact ⟨[], hs, OutView.ofList_eq_one_iff.mp hok⟩
-        · simp only [hok, ↓reduceIte, runClosed_halted _ _ _ simCfg_state] at heq
+        · simp only [hok, ↓reduceIte,
+            MultiTapePTM.tapes_runClosedConfigFromCoins_of_halted _ _ _ simCfg_state] at heq
           exact (kill (suf := []) (by simp) (by simpa using heq)).elim
       · rcases ht : machine.tr st cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
             cfg.answerSymbols bit with ⟨action, sym, move⟩ | ⟨⟨⟩, next⟩
