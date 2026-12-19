@@ -138,10 +138,12 @@ private theorem npHard_planarHamiltonian_restrict (undirected : Bool) (S : Set G
     rw [PromiseProblem.no_restrict]
     exact ⟨⟨fun yes => h ((correct φ).mp yes), reduce_admissible φ undirected⟩, output φ⟩
 
-/-- Both planar Hamiltonicity promises on the full listed-graph model are NP-hard. -/
-theorem planarHamiltonian_npHard_listedGraphs (undirected : Bool) :
-    PromiseProblem.NPHard encGraph (planarHamiltonian undirected) := by
-  apply (npHard_planarHamiltonian_restrict undirected Set.univ (fun _ => Set.mem_univ _)).mono
+/-- Intermediate NP-hardness result for the degree-three planar undirected promise on listed
+graphs. It permits repeated edges, self-loops, repeated vertex labels, and undeclared endpoints.
+The undirected simple-graph result is tracked in #14192. -/
+theorem planarUndirHamiltonian_npHard_listedGraphs :
+    PromiseProblem.NPHard encGraph (planarHamiltonian true) := by
+  apply (npHard_planarHamiltonian_restrict true Set.univ (fun _ => Set.mem_univ _)).mono
   · rw [PromiseProblem.yes_restrict]
     exact Set.inter_subset_left
   · rw [PromiseProblem.no_restrict]
