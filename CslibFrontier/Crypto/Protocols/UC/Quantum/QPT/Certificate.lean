@@ -174,6 +174,11 @@ structure DepQPTCertificate
   elementary : ∀ κ C q s,
     OracleComp.QueriesSatisfy IsElementaryReq (((M κ C).handle q).run s)
 
+scoped grind_pattern DepQPTCertificate.preserve =>
+  result ∈ OracleComp.support
+    (qWordHandleDep M iI iE lendI lendE self.own self.codec p request
+      ((self.codec p.secParam p.corrupted).enc s))
+
 /-- Every supported next state stays in the codec image and satisfies its growth bound. -/
 theorem DepQPTCertificate.preserve_qWordHandle
     {M : (κ : ℕ) → Finset (Fin n) → QMachine (O κ) (LI κ) (I κ) (LE κ) (E κ)}
