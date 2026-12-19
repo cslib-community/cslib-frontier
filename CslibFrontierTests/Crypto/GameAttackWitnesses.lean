@@ -50,6 +50,6 @@ catch real scheme and protocol breaks with explicit, admissible (`IsPPT` / `IsOr
    - `not_realizes_fapake_apakeLeakProto`: raw-verifier-leaking protocol fails `UC.Realizes` for
      `fapake` with advantage `≥ 3 / 4` against every simulator.
 8. **UC Computational Non-Realization** (`GameAttackWitnesses.UC`):
-   - `not_emulatesOn_bitLeakProto`: strict-PPT secret-bit-leaking word-interface protocol fails
+   - `not_emulatesOn_bitLeakProto`: secret-bit-leaking word-interface protocol fails
      `UC.Computational.EmulatesOn` with advantage `≥ 1 / 2` against every strict-PPT simulator.
 -/

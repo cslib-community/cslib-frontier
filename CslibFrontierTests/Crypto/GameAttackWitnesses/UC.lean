@@ -43,8 +43,8 @@ against **every** simulator:
      for every simulator `S` and every `κ`, proving
      `¬ Realizes (apakeLeakProto Key) (fapake sampleKey)`.
 8. **UC Computational Non-Realization (`UC.Computational.EmulatesOn`):**
-   - `bitLeakProto` is a strict-PPT word-interface protocol where honest party `0` leaks its secret
-     input bit `b : Bool` directly on the network port, contrasted with the silent strict-PPT ideal
+   - `bitLeakProto` is a word-interface protocol where honest party `0` leaks its secret
+     input bit `b : Bool` directly on the network port, contrasted with the silent ideal
      protocol `bitIdealProto`. Using `dummyAdversary` (`Adversary.isPPT_dummyAdversary`), an
      explicit strict-PPT environment `bitLeakEnv` (`bitLeakEnv.IsPPT`), and a uniform 1-bit
      strict-PPT auxiliary-input sampler `bitLeakSampler`, every simulator `S` incurs distinguishing
@@ -590,8 +590,10 @@ private theorem succProbability_exec_fpake_pakeLeakEnv_le {Key : Type}
       rw [execMachine_handle_inl_of_notMem (fpake sampleKey).toProtocol S κ ∅
         (Finset.notMem_empty 0) (.newSession leakSid (pwOfFin4 idx))
         (sS, { secParam := κ, corrupt0 := false, corrupt1 := false })]
-      simp [IdealFunctionality.toProtocol, fpake, fpakeOnInput, PAKEState.isCorrupt,
-        PAKEState.getRecord, pakeSingleState, StateT.run, ProbComp.eval_pure]
+      simp only [IdealFunctionality.toProtocol, fpake, fpakeOnInput, PAKEState.isCorrupt,
+        PAKEState.getRecord, List.lookup_nil, pakeSingleState, StateT.run,
+        ProbOracleComp.sample_pure, map_pure, Machine.closeProgram_pure, ProbComp.eval_pure,
+        ↓reduceIte, Bool.false_eq_true]
       rfl
     have hstep2 : (Machine.closeProgram
         (((execMachine (fpake sampleKey).toProtocol S κ ∅).handle (.inr (.inr ()))).run
@@ -903,8 +905,10 @@ private theorem succProbability_exec_fapake_apakeLeakEnv_le {Key : Type}
       rw [execMachine_handle_inl_of_notMem (fapake sampleKey).toProtocol S κ ∅
         (Finset.notMem_empty 0) (.storePwdFile leakUid (pwOfFin4 idx))
         (sS, { secParam := κ, serverCorrupt := false, clientCorrupt := false })]
-      simp [IdealFunctionality.toProtocol, fapake, fapakeOnInput, APAKEState.isCorrupt,
-        APAKEState.getFile, apakeFileState, StateT.run, ProbComp.eval_pure]
+      simp only [IdealFunctionality.toProtocol, fapake, fapakeOnInput, APAKEState.isCorrupt,
+        APAKEState.getFile, List.lookup_nil, apakeFileState, StateT.run,
+        ProbOracleComp.sample_pure, map_pure, Machine.closeProgram_pure, ProbComp.eval_pure,
+        ↓reduceIte, Bool.false_eq_true]
       rfl
     have hstep2 : (Machine.closeProgram
         (((execMachine (fapake sampleKey).toProtocol S κ ∅).handle (.inr (.inr ()))).run
@@ -1204,7 +1208,8 @@ theorem advantage_sampled_bitLeakProto_ge
           PMF.pure (none, ((sS, PUnit.unit) : (execMachine bitIdealProto S κ ∅).State)) := by
         rw [execMachine_handle_inl_of_notMem bitIdealProto S κ ∅ (Finset.notMem_empty 0)
           (z.headD false) (sS, PUnit.unit)]
-        simp [bitIdealProto, StateT.run, Machine.closeProgram_pure, ProbComp.eval_pure]
+        simp only [bitIdealProto, StateT.run, map_pure, Machine.closeProgram_pure,
+          ProbComp.eval_pure]
         rfl
       have hstep2 : (Machine.closeProgram
           (((execMachine bitIdealProto S κ ∅).handle (.inr (.inr ()))).run
