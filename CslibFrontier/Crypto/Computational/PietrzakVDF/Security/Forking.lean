@@ -57,7 +57,7 @@ public section
 namespace Cslib.Crypto.PietrzakVDF
 
 open Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal BigOperators
+open scoped NNReal
 
 /-! ### Answer-bank oracle state and combined adversary + verifier replay -/
 
@@ -102,8 +102,6 @@ private theorem computableInPolyTime_vdfForkStep :
     ComputableInPolyTime.getElem? (by polytime [encVdfStepIn])
       ((ComputableInPolyTime.length_list encVdfForkEntry).comp (by polytime [encVdfStepIn]))
   realize_ppt [vdfForkStep, encVdfStepIn]
-
-attribute [local fun_prop] computableInPolyTime_vdfForkStep
 
 private theorem length_le_encList_bits {w : List Bool} {ws : List (List Bool)}
     (hw : w ∈ ws) : w.length ≤ (encList encBits ws).length := by
@@ -453,20 +451,8 @@ private theorem liftWordQuery_wordFSVerifyPure (w k : ℕ) (claim : VdfClaim) (p
 
 /-! ### Typed random-oracle handler directly on `List VdfForkEntry` -/
 
-private def bitsOfList (w : ℕ) (l : List Bool) : BitString w := fun i => l.getD i.val false
-
-@[local simp]
-private theorem bitsOfList_ofFn {w : ℕ} (d : BitString w) : bitsOfList w (List.ofFn d) = d := by
-  funext i
-  simp [bitsOfList, List.getD_eq_getElem?_getD, i.isLt]
-
-private theorem ofFn_bitsOfList {w : ℕ} {l : List Bool} (hl : l.length = w) :
-    List.ofFn (bitsOfList w l) = l :=
-  List.ext_getElem (by simp [hl]) fun _ _ hi' => by
-    simp [bitsOfList, List.getD_eq_getElem?_getD, hi']
-
 private def vdfCacheOf (w : ℕ) (tab : List VdfForkEntry) : List (List Bool × BitString w) :=
-  tab.map fun e => (e.query, bitsOfList w e.answer)
+  tab.map fun e => (e.query, BitString.ofList w e.answer)
 
 private def vdfTypedStep (w : ℕ) (q : List Bool) :
     StateT (List VdfForkEntry) (OracleComp (fun _ : List Bool => BitString w)) (List Bool) :=
@@ -478,7 +464,7 @@ private def vdfTypedStep (w : ℕ) (q : List Bool) :
 
 private theorem lookup_vdfCacheOf (w : ℕ) (tab : List VdfForkEntry) (q : List Bool) :
     @List.lookup (List Bool) (BitString w) instBEqOfDecidableEq q (vdfCacheOf w tab) =
-      (tab.find? (fun e => e.query == q)).map fun e => bitsOfList w e.answer := by
+      (tab.find? (fun e => e.query == q)).map fun e => BitString.ofList w e.answer := by
   induction tab with
   | nil => rfl
   | cons hd tl ih =>
@@ -511,11 +497,12 @@ private theorem run_interpret_countingUniform_vdfTyped {α : Type} {w : ℕ}
     cases hfind : tab.find? (fun e => e.query == q) with
     | some e =>
       have hl : @List.lookup _ _ instBEqOfDecidableEq q (vdfCacheOf w tab) =
-          some (bitsOfList w e.answer) := by simp [lookup_vdfCacheOf, hfind]
+          some (BitString.ofList w e.answer) := by simp [lookup_vdfCacheOf, hfind]
       rw [show (vdfTypedStep w q).run tab = pure (e.answer, tab) by
           simp [StateT.run, vdfTypedStep, hfind],
         Protocols.ROMSignature.run_oracle_of_lookup_eq_some hl]
-      simp only [interp_norm, pmf_norm, ofFn_bitsOfList (htab e (List.mem_of_find?_eq_some hfind))]
+      simp only [interp_norm, pmf_norm,
+        BitString.ofFn_ofList (htab e (List.mem_of_find?_eq_some hfind))]
       exact ih e.answer tab cnt htab
     | none =>
       have hl : @List.lookup _ _ instBEqOfDecidableEq q (vdfCacheOf w tab) = none := by

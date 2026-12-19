@@ -39,7 +39,6 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM Protocols.PietrzakVDF
-open scoped ENNReal NNReal
 
 /-! ### Signed-unit low-order assumption (`SignedLowOrderHard`) -/
 
