@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 OpenAI, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 OpenAI, Aviv Bar Natan, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: OpenAI, Samuel Schlesinger
+Authors: OpenAI, Aviv Bar Natan, Samuel Schlesinger
 -/
 
 module
@@ -73,15 +73,6 @@ variable {K : Type*} [CommRing K] {I : Type} {X Y : I → Type}
 @[expose] def LocalMap.IsIntegral (O : Subring K) (L : LocalMap K X Y) : Prop :=
   ∀ p y x, L.matrix p y x ∈ O
 
-theorem LocalMap.IsIntegral.mono {O O' : Subring K} (hOO' : O ≤ O') {L : LocalMap K X Y}
-    (hL : L.IsIntegral O) : L.IsIntegral O' :=
-  fun p y x => hOO' (hL p y x)
-
-theorem LocalMap.IsIntegral.prod {O : Subring K} {ι : Type} [Fintype ι] {A B : ι → I → Type}
-    {f : ∀ i, LocalMap K (A i) (B i)} (hf : ∀ i, (f i).IsIntegral O) :
-    (LocalMap.prod f).IsIntegral O :=
-  fun p y x => prod_mem fun i _ => hf i p (y i) (x i)
-
 theorem LocalMap.IsIntegral.select {O : Subring K} [∀ p, DecidableEq (X p)]
     {w : ∀ p, Y p → K} (hw : ∀ p y, w p y ∈ O) (g : ∀ p, Y p → X p) :
     (LocalMap.select w g).IsIntegral O := by
@@ -126,14 +117,8 @@ theorem IntegralLe.trans {O : Subring K} {r s t : PartyTensor K I}
     (h1 : IntegralLe O r s) (h2 : IntegralLe O s t) : IntegralLe O r t := by
   obtain ⟨L1, hI1, hC1⟩ := h1
   obtain ⟨L2, hI2, hC2⟩ := h2
-  refine ⟨⟨fun p => L1.matrix p * L2.matrix p⟩,
-    fun p z x => sum_mem fun y _ => O.mul_mem (hI1 p z y) (hI2 p y x), funext fun z => ?_⟩
-  rw [← hC1, ← hC2]
-  simp only [LocalMap.eval, Matrix.mul_apply, mul_sum]
-  rw [Finset.sum_comm]
-  refine sum_congr rfl fun x _ => ?_
-  rw [Fintype.prod_sum, sum_mul]
-  simp only [prod_mul_distrib, mul_assoc]
+  exact ⟨L1.comp L2, fun p z x => sum_mem fun y _ => O.mul_mem (hI1 p z y) (hI2 p y x),
+    hC2.comp hC1⟩
 
 instance instIsPreorderIntegralLe (O : Subring K) :
     IsPreorder (PartyTensor K I) (IntegralLe O) where
@@ -148,11 +133,6 @@ theorem IntegralLe.le {O : Subring K} {s t : PartyTensor K I} (h : IntegralLe O 
 /-- Over the top subring, integral restriction coincides with ordinary restriction. -/
 theorem integralLe_top_iff {s t : PartyTensor K I} : IntegralLe (⊤ : Subring K) s t ↔ s ≤ t :=
   ⟨IntegralLe.le, fun ⟨L, hC⟩ => ⟨L, fun _ _ _ => trivial, hC⟩⟩
-
-theorem IntegralLe.mono_subring {O O' : Subring K} (hOO' : O ≤ O') {s t : PartyTensor K I}
-    (h : IntegralLe O s t) : IntegralLe O' s t := by
-  obtain ⟨L, hI, hC⟩ := h
-  exact ⟨L, hI.mono hOO', hC⟩
 
 /-- Pullback of entries along leg-wise maps with integral weights. -/
 theorem IntegralLe.of_map {O : Subring K} {s t : PartyTensor K I}
@@ -180,58 +160,22 @@ theorem IntegralLe.mul_le_mul {O : Subring K} {s s' t t' : PartyTensor K I}
     (hs : IntegralLe O s s') (ht : IntegralLe O t t') : IntegralLe O (s * t) (s' * t') := by
   obtain ⟨Ls, hIs, hCs⟩ := hs
   obtain ⟨Lt, hIt, hCt⟩ := ht
-  refine ⟨⟨fun p => Matrix.of fun y x => Ls.matrix p y.1 x.1 * Lt.matrix p y.2 x.2⟩,
-    fun p y x => O.mul_mem (hIs p y.1 x.1) (hIt p y.2 x.2), funext fun y => ?_⟩
-  change ∑ x : ∀ p, s'.Index p × t'.Index p,
-      (∏ p, Ls.matrix p (y p).1 (x p).1 * Lt.matrix p (y p).2 (x p).2) *
-        (s'.entry (fun p => (x p).1) * t'.entry (fun p => (x p).2)) =
-      s.entry (fun p => (y p).1) * t.entry (fun p => (y p).2)
-  rw [← hCs, ← hCt]
-  simp only [LocalMap.eval]
-  rw [sum_mul_sum, ← Fintype.sum_prod_type']
-  refine Fintype.sum_equiv (Equiv.arrowProdEquivProdArrow I s'.Index t'.Index) _ _ fun x => ?_
-  simp only [Equiv.arrowProdEquivProdArrow_apply, prod_mul_distrib]
-  exact mul_mul_mul_comm _ _ _ _
-
-theorem IntegralLe.prod_le_prod {O : Subring K} {κ : Type} [Fintype κ] [DecidableEq κ]
-    {a b : κ → PartyTensor K I} (h : ∀ k, IntegralLe O (a k) (b k)) :
-    IntegralLe O (prod a) (prod b) := by
-  choose L hI hC using h
-  refine ⟨LocalMap.prod L, LocalMap.IsIntegral.prod hI, funext fun y => ?_⟩
-  exact (LocalMap.eval_prod L (fun k => (b k).entry) y).trans
-    (prod_congr rfl fun k _ => congrFun (hC k) _)
+  exact ⟨Ls.parallel Lt, fun p y x => O.mul_mem (hIs p y.1 x.1) (hIt p y.2 x.2), funext fun y =>
+    (LocalMap.eval_parallel Ls Lt s'.entry t'.entry y).trans
+      (congrArg₂ (· * ·) (congrFun hCs _) (congrFun hCt _))⟩
 
 theorem IntegralLe.push_le_push {O : Subring K} [Fintype J] [DecidableEq J] (π : I → J)
     {s t : PartyTensor K I} (h : IntegralLe O s t) : IntegralLe O (push π s) (push π t) := by
   obtain ⟨L, hI, hC⟩ := h
-  refine ⟨⟨fun q => Matrix.of fun y x => ∏ i : {i // π i = q}, L.matrix i.val (y i) (x i)⟩,
-    fun _ y x => prod_mem fun i _ => hI i.val (y i) (x i), funext fun y => ?_⟩
-  let e : (∀ q, (push π t).Index q) ≃ (∀ i, t.Index i) :=
-    { toFun := fun x i => x (π i) ⟨i, rfl⟩
-      invFun := fun x _ i => x i.val
-      left_inv := fun x => funext fun q => funext fun ⟨i, hi⟩ => by subst hi; rfl
-      right_inv := fun _ => rfl }
-  rw [push_entry, ← hC]
-  change ∑ x : ∀ q, (push π t).Index q,
-      (∏ q, ∏ i : {i // π i = q}, L.matrix i.val (y q i) (x q i)) * t.entry (e x) =
-    ∑ x : ∀ i, t.Index i, (∏ i, L.matrix i (y (π i) ⟨i, rfl⟩) (x i)) * t.entry x
-  refine Fintype.sum_equiv e _ _ fun x => ?_
-  congr 1
-  rw [← Fintype.prod_fiberwise π]
-  refine prod_congr rfl fun q _ => prod_congr rfl fun ⟨i, hi⟩ _ => ?_
-  subst hi
-  rfl
+  exact ⟨L.push π, fun _ y x => prod_mem fun i _ => hI i.val (y i) (x i),
+    funext fun y => (LocalMap.eval_push π L t.entry y).trans (congrFun hC _)⟩
 
 theorem IntegralLe.mapEntries {E : Type*} [CommRing E] {R : Subring E} {O : Subring K}
     (φ : E →+* K) (hφ : ∀ x ∈ R, φ x ∈ O) {s t : PartyTensor E I} (h : IntegralLe R s t) :
     IntegralLe O (s.mapEntries φ) (t.mapEntries φ) := by
   obtain ⟨L, hI, hC⟩ := h
-  refine ⟨⟨fun p => (L.matrix p).map φ⟩, fun p y x => hφ _ (hI p y x), funext fun y => ?_⟩
-  change ∑ x, (∏ p, φ (L.matrix p (y p) (x p))) * φ (t.entry x) = φ (s.entry y)
-  rw [← hC]
-  dsimp only [LocalMap.eval]
-  rw [map_sum]
-  exact sum_congr rfl fun x _ => by rw [map_mul, map_prod]
+  exact ⟨L.map φ, fun p y x => hφ _ (hI p y x),
+    funext fun y => (LocalMap.eval_map φ L t.entry y).trans (congrArg φ (congrFun hC y))⟩
 
 /-- A tensor is an integral restriction of a block direct sum iff its array splits as a sum of
 integral restrictions of the two summands. -/
@@ -250,11 +194,11 @@ theorem integralLe_directSum_iff_exists_add {O : Subring K} {u s t : PartyTensor
   · rintro ⟨v, w, hvw, ⟨Ls, hIs, hCs⟩, ⟨Lt, hIt, hCt⟩⟩
     let Ls' : LocalMap K s.Index u.Index := ⟨Ls.matrix⟩
     let Lt' : LocalMap K t.Index u.Index := ⟨Lt.matrix⟩
-    refine ⟨⟨fun p => Matrix.fromCols (Ls'.matrix p) (Lt'.matrix p)⟩, fun p y x => ?_,
-      funext fun x => ?_⟩
-    · cases x with | inl a => exact hIs p y a | inr b => exact hIt p y b
-    · refine (LocalMap.eval_directSum s t
-        ⟨fun p => Matrix.fromCols (Ls'.matrix p) (Lt'.matrix p)⟩ x).trans ?_
+    refine ⟨Ls'.copair Lt', fun p y x => ?_, (LocalMap.eval_copair s t Ls' Lt').trans ?_⟩
+    · cases x with
+      | inl a => simpa [Ls'] using hIs p y a
+      | inr b => simpa [Lt'] using hIt p y b
+    · funext x
       change Ls.eval s.entry x + Lt.eval t.entry x = u.entry x
       rw [hCs, hCt, hvw]
       rfl
@@ -376,27 +320,9 @@ private theorem antisymmRel_integral_directSum_assoc (O : Subring K) (s t u : Pa
     rw [h x, show w x = w₁ x + w₂ x from h' x, add_assoc]
 
 private theorem antisymmRel_integral_mul_directSum (O : Subring K) (s t u : PartyTensor K I) :
-    AntisymmRel (IntegralLe O) (s * t.directSum u) ((s * t).directSum (s * u)) := by
-  refine antisymmRel_integral_of_equiv (fun _ => Equiv.prodSumDistrib _ _ _) fun x => ?_
-  have h : (fun i => Equiv.prodSumDistrib _ _ _ (x i)) =
-      fun i => (x i).2.map (Prod.mk (x i).1) (Prod.mk (x i).1) :=
-    funext fun i => by rcases x i with ⟨a, b | c⟩ <;> rfl
-  rw [mul_entry]
-  refine Eq.trans ?_ (congrArg ((s * t).directSum (s * u)).entry h.symm)
-  simp only [directSum, Sum.isLeft_map, Sum.isRight_map, mul_add]
-  congr 1
-  · split
-    · rename_i hl
-      exact congrArg (s * t).entry (funext fun i => (Sum.getLeft_eq_iff _).mpr
-        (congrArg (Sum.map (Prod.mk (x i).1) (Prod.mk (x i).1))
-          (Sum.inl_getLeft (x i).2 (hl i))).symm).symm
-    · exact mul_zero _
-  · split
-    · rename_i hr
-      exact congrArg (s * u).entry (funext fun i => (Sum.getRight_eq_iff _).mpr
-        (congrArg (Sum.map (Prod.mk (x i).1) (Prod.mk (x i).1))
-          (Sum.inr_getRight (x i).2 (hr i))).symm).symm
-    · exact mul_zero _
+    AntisymmRel (IntegralLe O) (s * t.directSum u) ((s * t).directSum (s * u)) :=
+  antisymmRel_integral_of_equiv (fun _ => Equiv.prodSumDistrib _ _ _)
+    (mul_directSum_entry_equiv s t u)
 
 variable [Nonempty I]
 
@@ -711,41 +637,6 @@ theorem forget_mono (O : Subring K) : Monotone (forget (K := K) (I := I) O) := b
   induction y using Antisymmetrization.ind
   exact toAntisymmetrization_le_toAntisymmetrization_iff.2 (mk_le_mk_iff.1 h).le
 
-/-- Change of scalars along a ring homomorphism carrying `R` into `O`. -/
-@[expose] def map {E : Type*} [CommRing E] {R : Subring E} {O : Subring K}
-    (φ : E →+* K) (hφ : ∀ x ∈ R, φ x ∈ O) : IntegralClass R I →+* IntegralClass O I where
-  toFun := Quotient.map (PartyTensor.mapEntries φ) fun _ _ h =>
-    ⟨h.1.mapEntries φ hφ, h.2.mapEntries φ hφ⟩
-  map_zero' := mk_eq_zero.2 fun _ => φ.map_zero
-  map_one' := mk_eq_mk_iff.2 (antisymmRel_integral_of_equiv (fun _ => Equiv.refl _) fun _ =>
-    φ.map_one)
-  map_add' x y := by
-    induction x using Antisymmetrization.ind with | _ a
-    induction y using Antisymmetrization.ind with | _ b
-    refine mk_eq_mk_iff.2 (antisymmRel_integral_of_equiv (fun _ => Equiv.refl _) fun z => ?_)
-    change φ ((if h : ∀ i, (z i).isLeft then a.entry fun i => (z i).getLeft (h i) else 0) +
-        if h : ∀ i, (z i).isRight then b.entry fun i => (z i).getRight (h i) else 0) =
-      (if h : ∀ i, (z i).isLeft then φ (a.entry fun i => (z i).getLeft (h i)) else 0) +
-        if h : ∀ i, (z i).isRight then φ (b.entry fun i => (z i).getRight (h i)) else 0
-    rw [map_add]
-    congr 1 <;> split_ifs <;> simp
-  map_mul' x y := by
-    induction x using Antisymmetrization.ind
-    induction y using Antisymmetrization.ind
-    exact mk_eq_mk_iff.2 (antisymmRel_integral_of_equiv (fun _ => Equiv.refl _) fun z =>
-      φ.map_mul _ _)
-
-@[simp, scoped grind =] theorem map_mk {E : Type*} [CommRing E] {R : Subring E} {O : Subring K}
-    (φ : E →+* K) (hφ : ∀ x ∈ R, φ x ∈ O) (t : PartyTensor E I) :
-    map φ hφ (mk R t) = mk O (t.mapEntries φ) := rfl
-
-theorem map_mono {E : Type*} [CommRing E] {R : Subring E} {O : Subring K}
-    (φ : E →+* K) (hφ : ∀ x ∈ R, φ x ∈ O) : Monotone (map (I := I) φ hφ) := by
-  intro x y h
-  induction x using Antisymmetrization.ind
-  induction y using Antisymmetrization.ind
-  exact mk_le_mk_iff.2 ((mk_le_mk_iff.1 h).mapEntries φ hφ)
-
 /-- Embed the ordinary restriction semiring over a base ring `E` into `IntegralClass O I`
 whenever the image of `E` lies in `O`. -/
 @[expose] def fromBase {E : Type*} [CommRing E] [Algebra E K] {O : Subring K}
@@ -797,20 +688,6 @@ section IntegralPadding
 variable {K : Type*} [CommRing K] {I U : Type} [Fintype I] [DecidableEq I]
   [Fintype U] [DecidableEq U]
 
-private theorem eval_sum_type {α β : I ⊕ U → Type} [∀ q, Fintype (β q)]
-    (L : LocalMap K β α) (f : (∀ q, β q) → K) (x : ∀ q, α q) :
-    L.eval f x = LocalMap.eval (X := fun i => β (.inl i)) (Y := fun i => α (.inl i))
-      ⟨fun i => L.matrix (.inl i)⟩
-      (fun y => LocalMap.eval (X := fun u => β (.inr u)) (Y := fun u => α (.inr u))
-        ⟨fun u => L.matrix (.inr u)⟩
-        (fun z => f ((Equiv.sumPiEquivProdPi β).symm (y, z))) fun u => x (.inr u))
-      fun i => x (.inl i) := by
-  simp only [LocalMap.eval, mul_sum]
-  rw [← Fintype.sum_prod_type']
-  refine Fintype.sum_equiv (Equiv.sumPiEquivProdPi β) _ _ fun y => ?_
-  rw [Prod.mk.eta, Equiv.symm_apply_apply, Fintype.prod_sum_type, mul_assoc]
-  rfl
-
 /-- Integral restrictions to `push Sum.inl s` close the new legs with `O`-valued covectors. -/
 theorem integralLe_push_inl_iff {O : Subring K} {s : PartyTensor K I}
     {A : PartyTensor K (I ⊕ U)} :
@@ -826,7 +703,7 @@ theorem integralLe_push_inl_iff {O : Subring K} {s : PartyTensor K I}
       ⟨fun i => (L.matrix (.inl i)).submatrix (old i) id⟩,
       fun i y x => hI (.inl i) (old i y) x, funext fun x => ?_⟩
     let y := (Equiv.sumPiEquivProdPi (push Sum.inl s).Index).symm (fun i => old i (x i), new)
-    exact (eval_sum_type L A.entry y).symm.trans (congrFun hC y)
+    exact (LocalMap.eval_sum_type L A.entry y).symm.trans (congrFun hC y)
   · rintro ⟨v, hv, L, hI, hC⟩
     refine ⟨⟨fun q => match q with
       | .inl i => (L.matrix i).submatrix (fun b => b ⟨i, rfl⟩) id
@@ -835,7 +712,7 @@ theorem integralLe_push_inl_iff {O : Subring K} {s : PartyTensor K I}
       cases q with
       | inl i => exact hI i (y ⟨i, rfl⟩) x
       | inr u => exact hv u x
-    · rw [eval_sum_type]
+    · rw [LocalMap.eval_sum_type]
       exact congrFun hC (fun i => x (.inl i) ⟨i, rfl⟩)
 
 omit [DecidableEq I] in
@@ -899,23 +776,9 @@ private theorem integralLe_close_push_inl_mul {O : Subring K} (a : PartyTensor K
     (x : PartyTensor K (I ⊕ U)) (v : ∀ u, (push Sum.inl a * x).Index (.inr u) → K)
     (hv : ∀ u y, v u y ∈ O) :
     ∃ w : ∀ u, x.Index (.inr u) → K, (∀ u y, w u y ∈ O) ∧
-      IntegralLe O ((push Sum.inl a * x).close v) (a * x.close w) := by
-  let _ (u : U) : Unique ((push Sum.inl a).Index (.inr u)) :=
-    @Pi.uniqueOfIsEmpty {i : I // Sum.inl i = Sum.inr u} ⟨fun j => Sum.inl_ne_inr j.property⟩ _
-  refine ⟨fun u y => v u (default, y), fun u y => hv u (default, y),
-    IntegralLe.of_entry_eq (fun i c => (c.1 ⟨i, rfl⟩, c.2)) fun y => ?_⟩
-  change ∑ z, _ = a.entry (fun i => (y i).1 ⟨i, rfl⟩) * ∑ z, _
-  rw [mul_sum]
-  symm
-  refine Fintype.sum_equiv (Equiv.piCongrRight fun _ => (Equiv.uniqueProd _ _).symm) _ _
-    fun z => ?_
-  let t : ∀ u, (push Sum.inl a * x).Index (.inr u) := fun u => (default, z u)
-  have hx : (fun q => ((Equiv.sumPiEquivProdPi (push Sum.inl a * x).Index).symm (y, t) q).2) =
-      (Equiv.sumPiEquivProdPi x.Index).symm (fun i => (y i).2, z) :=
-    funext fun q => by cases q <;> rfl
-  change _ = (∏ u, v u (t u)) * (a.entry (fun i => (y i).1 ⟨i, rfl⟩) *
-    x.entry (fun q => ((Equiv.sumPiEquivProdPi (push Sum.inl a * x).Index).symm (y, t) q).2))
-  rw [hx, mul_left_comm]
+      IntegralLe O ((push Sum.inl a * x).close v) (a * x.close w) :=
+  ⟨fun u b => v u (fun j => (Sum.inl_ne_inr j.property).elim, b), fun u b => hv u (_, b),
+    IntegralLe.of_entry_eq (fun i c => (c.1 ⟨i, rfl⟩, c.2)) (close_push_inl_mul_entry a x v)⟩
 
 private theorem antisymmRel_integral_push_push {O : Subring K} {J L : Type}
     [Fintype J] [DecidableEq J] [Fintype L] [DecidableEq L]
@@ -966,11 +829,16 @@ namespace IntegralClass
     pushInl O U (scalar O I c) = scalar O (I ⊕ U) c :=
   mk_eq_mk_iff.2 (antisymmRel_integral_push_scalar O Sum.inl c)
 
-theorem fromBase_pushInl {E : Type*} [CommRing E] [Algebra E K] [Nonempty I] {O : Subring K}
-    (hO : (algebraMap E K).range ≤ O) (x : Antisymmetrization (PartyTensor E I) (· ≤ ·)) :
-    fromBase hO (PartyTensor.pushInl U x) = pushInl O U (fromBase hO x) := by
+/-- Every integral tensor class on `I ⊕ U` is dominated by a finite sum of padded scalar
+classes. -/
+theorem exists_le_sum_pushInl [Nonempty I] (O : Subring K) (x : IntegralClass O (I ⊕ U)) :
+    ∃ (n : ℕ) (a : Fin n → IntegralClass O I), x ≤ ∑ k, pushInl O U (a k) := by
   induction x using Antisymmetrization.ind with | _ t
-  rfl
+  let e := Fintype.equivFin (∀ q, t.Index q)
+  refine ⟨Fintype.card (∀ q, t.Index q), fun k => scalar O I (t.entry (e.symm k)),
+    (mk_le_sum_scalars O t).trans ?_⟩
+  rw [← e.symm.sum_comp]
+  exact le_of_eq (sum_congr rfl fun k _ => (pushInl_scalar O _).symm)
 
 /-- `pushInl` is a padding on the ordered integral restriction semirings. -/
 theorem padding_pushInl [Nonempty I] (O : Subring K) :
@@ -1121,6 +989,25 @@ theorem apply_scalar_pos {O : Subring K} (F : IntegralSpectralPoint O I) {c : K}
   rw [h0, zero_mul] at h1
   exact one_ne_zero h1
 
+private theorem exists_lower_bound {O : Subring K} (F : IntegralSpectralPoint O I)
+    (x : IntegralClass O (I ⊕ U)) (hx : x ≠ 0) :
+    ∃ s : IntegralClass O I, IntegralClass.pushInl O U s ≤ x ∧ 0 < F.toRingHom s := by
+  induction x using Antisymmetrization.ind with | _ t
+  obtain ⟨a, ha⟩ := not_forall.1 (mt IntegralClass.mk_eq_zero.2 hx)
+  refine ⟨IntegralClass.scalar O I (t.entry a), ?_, F.apply_scalar_pos ha⟩
+  rw [IntegralClass.pushInl_scalar]
+  exact IntegralClass.scalar_entry_le O t a
+
+private theorem extends_iff {O : Subring K} (G : IntegralSpectralPoint O (I ⊕ U))
+    (F : IntegralSpectralPoint O I) :
+    (∀ s, G (push Sum.inl s) = F s) ↔
+      ∀ s, G.toRingHom (IntegralClass.pushInl O U s) = F.toRingHom s := by
+  constructor
+  · intro h s
+    induction s using Antisymmetrization.ind
+    exact h _
+  · exact fun h s => h (IntegralClass.mk O s)
+
 /-- **Integral price extension test** ([OpenAI2026MatrixExponentNineFourths, §12],
 `Valued.Extension`): over a field `K`, an integral spectral point `F` on `I` extends to an
 integral spectral point `G` on `I ⊕ U` satisfying `G (X i) ≤ p i` if and only if the bounds pass
@@ -1131,28 +1018,11 @@ theorem exists_extension_iff {O : Subring K} (F : IntegralSpectralPoint O I) {ι
       ∀ i, G (X i) ≤ p i) ↔
     ∀ (n : ℕ) (w : Fin n → ι) (s : PartyTensor K I),
       IntegralLe O (push Sum.inl s) (prod fun k => X (w k)) → F s ≤ ∏ k, p (w k) := by
-  let pad := IntegralClass.pushInl (K := K) (I := I) O U
-  have hlower (x : IntegralClass O (I ⊕ U)) (hx : x ≠ 0) :
-      ∃ s : IntegralClass O I, pad s ≤ x ∧ 0 < F.toRingHom s := by
-    induction x using Antisymmetrization.ind with | _ t
-    obtain ⟨a, ha⟩ := not_forall.1 (mt IntegralClass.mk_eq_zero.2 hx)
-    refine ⟨IntegralClass.scalar O I (t.entry a), ?_, F.apply_scalar_pos ha⟩
-    dsimp only [pad]
-    rw [IntegralClass.pushInl_scalar]
-    exact IntegralClass.scalar_entry_le O t a
-  have hupper (x : IntegralClass O (I ⊕ U)) :
-      ∃ (n : ℕ) (a : Fin n → IntegralClass O I), x ≤ ∑ k, pad (a k) := by
-    induction x using Antisymmetrization.ind with | _ t
-    let e := Fintype.equivFin (∀ q, t.Index q)
-    refine ⟨Fintype.card (∀ q, t.Index q), fun k => IntegralClass.scalar O I (t.entry (e.symm k)),
-      (IntegralClass.mk_le_sum_scalars O t).trans ?_⟩
-    rw [← e.symm.sum_comp]
-    exact le_of_eq (sum_congr rfl fun k _ => (IntegralClass.pushInl_scalar O _).symm)
   have hcore := (IntegralClass.padding_pushInl (K := K) (I := I) (U := U) O).extension_iff_of_bounds
-    IntegralClass.zero_le F.toRingHom F.monotone' hlower hupper
-    (fun i => IntegralClass.mk O (X i)) p
-  have htests : (∀ w : List ι, ∀ s, pad s ≤ (w.map fun i => IntegralClass.mk O (X i)).prod →
-        F.toRingHom s ≤ (w.map p).prod) ↔
+    IntegralClass.zero_le F.toRingHom F.monotone' (F.exists_lower_bound (U := U))
+    (IntegralClass.exists_le_sum_pushInl O) (fun i => IntegralClass.mk O (X i)) p
+  have htests : (∀ w : List ι, ∀ s, IntegralClass.pushInl O U s ≤
+        (w.map fun i => IntegralClass.mk O (X i)).prod → F.toRingHom s ≤ (w.map p).prod) ↔
       ∀ (n : ℕ) (w : Fin n → ι) (s : PartyTensor K I),
         IntegralLe O (push Sum.inl s) (prod fun k => X (w k)) → F s ≤ ∏ k, p (w k) := by
     constructor
@@ -1173,13 +1043,8 @@ theorem exists_extension_iff {O : Subring K} (F : IntegralSpectralPoint O I) {ι
       rw [List.map_ofFn, List.prod_ofFn]
       exact h n f s (IntegralClass.mk_le_mk_iff.1 hs)
   rw [← htests, ← hcore]
-  constructor
-  · rintro ⟨G, he, hb⟩
-    refine ⟨G.toRingHom, G.monotone', fun s => ?_, hb⟩
-    induction s using Antisymmetrization.ind
-    exact he _
-  · rintro ⟨g, hg, he, hb⟩
-    exact ⟨⟨g, hg⟩, fun s => he (IntegralClass.mk O s), hb⟩
+  exact ⟨fun ⟨G, he, hb⟩ => ⟨G.toRingHom, G.monotone', (extends_iff G F).1 he, hb⟩,
+    fun ⟨g, hg, he, hb⟩ => ⟨⟨g, hg⟩, (extends_iff ⟨g, hg⟩ F).2 he, hb⟩⟩
 
 /-- An integral restriction of a `0`-fold product dominates `s` only when `F s ≤ 1`. -/
 theorem apply_le_one_of_integralLe_prod_zero {O : Subring K} (F : IntegralSpectralPoint O I)
@@ -1196,14 +1061,11 @@ variable (U) in
 /-- Every integral spectral point over a field extends to new parties. -/
 theorem exists_extension {O : Subring K} (F : IntegralSpectralPoint O I) :
     ∃ G : IntegralSpectralPoint O (I ⊕ U), ∀ s, G (push Sum.inl s) = F s := by
-  obtain ⟨G, he, -⟩ := (F.exists_extension_iff (U := U) (fun i : Empty => i.elim)
-    (fun i => i.elim)).2 fun n w s hs => by
-      cases n with
-      | zero =>
-        rw [Fin.prod_univ_zero]
-        exact F.apply_le_one_of_integralLe_prod_zero hs
-      | succ _ => exact (w 0).elim
-  exact ⟨G, he⟩
+  obtain ⟨g, hg, he⟩ :=
+    (IntegralClass.padding_pushInl (K := K) (I := I) (U := U) O).exists_extension_of_bounds
+      IntegralClass.zero_le F.toRingHom F.monotone' (F.exists_lower_bound (U := U))
+      (IntegralClass.exists_le_sum_pushInl O)
+  exact ⟨⟨g, hg⟩, (extends_iff ⟨g, hg⟩ F).2 he⟩
 
 /-- The integral assisted cost of `A` relative to `F` over new parties `U`. -/
 @[expose] noncomputable def assisted {O : Subring K} (F : IntegralSpectralPoint O I)
@@ -1211,34 +1073,41 @@ theorem exists_extension {O : Subring K} (F : IntegralSpectralPoint O I) :
   sSup {r | ∃ (m : ℕ) (s : PartyTensor K I), 0 < m ∧
     IntegralLe O (push Sum.inl s) (A ^ m) ∧ r = F s ^ (m : ℝ)⁻¹}
 
+private theorem assisted_eq {O : Subring K} (F : IntegralSpectralPoint O I)
+    (A : PartyTensor K (I ⊕ U)) :
+    F.assisted A =
+      SemiringSpectrum.assisted (IntegralClass.pushInl O U) F.toRingHom (IntegralClass.mk O A) := by
+  unfold assisted SemiringSpectrum.assisted
+  congr 1
+  ext r
+  constructor
+  · rintro ⟨m, s, hm, hs, rfl⟩
+    refine ⟨m, IntegralClass.mk O s, hm, ?_, rfl⟩
+    rw [IntegralClass.pushInl_mk, ← IntegralClass.mk_pow]
+    exact IntegralClass.mk_le_mk_iff.2 hs
+  · rintro ⟨m, s, hm, hs, rfl⟩
+    induction s using Antisymmetrization.ind with | _ s
+    change IntegralClass.pushInl O U (IntegralClass.mk O s) ≤ IntegralClass.mk O A ^ m at hs
+    rw [IntegralClass.pushInl_mk, ← IntegralClass.mk_pow, IntegralClass.mk_le_mk_iff] at hs
+    exact ⟨m, s, hm, hs, rfl⟩
+
 /-- The integral assisted cost is the least value at `A` attained by an integral extension
 of `F`. -/
 theorem isLeast_assisted {O : Subring K} (F : IntegralSpectralPoint O I)
     (A : PartyTensor K (I ⊕ U)) :
     IsLeast {r | ∃ G : IntegralSpectralPoint O (I ⊕ U), (∀ s, G (push Sum.inl s) = F s) ∧
       G A = r} (F.assisted A) := by
-  let V : Set ℝ≥0 := {r | ∃ (m : ℕ) (s : PartyTensor K I), 0 < m ∧
-    IntegralLe O (push Sum.inl s) (A ^ m) ∧ r = F s ^ (m : ℝ)⁻¹}
-  have hv : 0 ∈ V := ⟨1, 0, one_pos, integralLe_of_entry_eq_zero O (fun _ => rfl) _, by simp⟩
-  have upper (G : IntegralSpectralPoint O (I ⊕ U)) (he : ∀ s, G (push Sum.inl s) = F s) :
-      G A ∈ upperBounds V := by
-    rintro _ ⟨m, s, hm, hs, rfl⟩
-    rw [NNReal.rpow_inv_le_iff (Nat.cast_pos.mpr hm), NNReal.rpow_natCast, ← G.map_pow, ← he]
-    exact G.monotone hs
-  have hbd : BddAbove V := by
-    obtain ⟨G, he⟩ := F.exists_extension U
-    exact ⟨G A, upper G he⟩
-  have lower (G : IntegralSpectralPoint O (I ⊕ U)) (he : ∀ s, G (push Sum.inl s) = F s) :
-      F.assisted A ≤ G A := csSup_le ⟨0, hv⟩ (upper G he)
-  obtain ⟨G, he, hA⟩ := (F.exists_extension_iff (fun _ : Unit => A) (fun _ => F.assisted A)).2
-    fun m _ s hs => by
-      simp only [prod_const, card_univ, Fintype.card_fin]
-      rcases Nat.eq_zero_or_pos m with rfl | hm
-      · rw [pow_zero]
-        exact F.apply_le_one_of_integralLe_prod_zero hs
-      · rw [← NNReal.rpow_natCast, ← NNReal.rpow_inv_le_iff (Nat.cast_pos.mpr hm)]
-        exact le_csSup hbd ⟨m, s, hm, hs, rfl⟩
-  exact ⟨⟨G, he, le_antisymm (hA ()) (lower G he)⟩, fun _ ⟨G', he', hr⟩ => hr ▸ lower G' he'⟩
+  have hset : {r | ∃ G : IntegralSpectralPoint O (I ⊕ U), (∀ s, G (push Sum.inl s) = F s) ∧
+      G A = r} = {r | ∃ g : IntegralClass O (I ⊕ U) →+* ℝ≥0,
+        Monotone g ∧ (∀ s, g (IntegralClass.pushInl O U s) = F.toRingHom s) ∧
+        g (IntegralClass.mk O A) = r} := by
+    ext r
+    exact ⟨fun ⟨G, he, hA⟩ => ⟨G.toRingHom, G.monotone', (extends_iff G F).1 he, hA⟩,
+      fun ⟨g, hg, he, hA⟩ => ⟨⟨g, hg⟩, (extends_iff ⟨g, hg⟩ F).2 he, hA⟩⟩
+  rw [hset, assisted_eq]
+  exact (IntegralClass.padding_pushInl (U := U) O).isLeast_assisted_of_bounds
+    IntegralClass.zero_le F.toRingHom F.monotone' (F.exists_lower_bound (U := U))
+    (IntegralClass.exists_le_sum_pushInl O) _
 
 /-- Integral price extension tested by assisted costs of finite products. -/
 theorem exists_extension_iff_assisted {O : Subring K} (F : IntegralSpectralPoint O I) {ι : Type*}
@@ -1246,16 +1115,23 @@ theorem exists_extension_iff_assisted {O : Subring K} (F : IntegralSpectralPoint
     (∃ G : IntegralSpectralPoint O (I ⊕ U), (∀ s, G (push Sum.inl s) = F s) ∧
       ∀ i, G (X i) ≤ p i) ↔
     ∀ (n : ℕ) (w : Fin n → ι), F.assisted (prod fun k => X (w k)) ≤ ∏ k, p (w k) := by
-  constructor
-  · rintro ⟨G, he, hb⟩ n w
-    refine ((F.isLeast_assisted _).2 ⟨G, he, rfl⟩).trans ?_
-    rw [G.map_prod]
-    exact Finset.prod_le_prod fun k _ => hb (w k)
-  · intro h
-    refine (F.exists_extension_iff X p).2 fun n w s hs => ?_
-    obtain ⟨G, he, hA⟩ := (F.isLeast_assisted (prod fun k => X (w k))).1
-    rw [← he]
-    exact (G.monotone hs).trans (hA.trans_le (h n w))
+  have hcore := (IntegralClass.padding_pushInl (U := U) O).assisted_extension_iff_of_bounds
+    IntegralClass.zero_le F.toRingHom F.monotone' (F.exists_lower_bound (U := U))
+    (IntegralClass.exists_le_sum_pushInl O) (fun i => IntegralClass.mk O (X i)) p
+  have htests : (∀ w : List ι, SemiringSpectrum.assisted (IntegralClass.pushInl O U) F.toRingHom
+        (w.map fun i => IntegralClass.mk O (X i)).prod ≤ (w.map p).prod) ↔
+      ∀ (n : ℕ) (w : Fin n → ι), F.assisted (prod fun k => X (w k)) ≤ ∏ k, p (w k) := by
+    constructor
+    · intro h n w
+      simpa only [assisted_eq, IntegralClass.mk_prod, List.map_ofFn, List.prod_ofFn,
+        Function.comp_apply] using h (List.ofFn w)
+    · intro h w
+      obtain ⟨n, f, rfl⟩ : ∃ (n : ℕ) (f : Fin n → ι), List.ofFn f = w := ⟨_, _, List.ofFn_get w⟩
+      simpa only [assisted_eq, IntegralClass.mk_prod, List.map_ofFn, List.prod_ofFn,
+        Function.comp_apply] using h n f
+  rw [← htests, ← hcore]
+  exact ⟨fun ⟨G, he, hb⟩ => ⟨G.toRingHom, G.monotone', (extends_iff G F).1 he, hb⟩,
+    fun ⟨g, hg, he, hb⟩ => ⟨⟨g, hg⟩, (extends_iff ⟨g, hg⟩ F).2 he, hb⟩⟩
 
 end IntegralSpectralPoint
 

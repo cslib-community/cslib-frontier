@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 OpenAI, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 OpenAI, Aviv Bar Natan, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: OpenAI, Samuel Schlesinger
+Authors: OpenAI, Aviv Bar Natan, Samuel Schlesinger
 -/
 
 module
@@ -187,12 +187,12 @@ theorem IsPolyFamily.weighted {A : K → IntegralClass O I} {d : ℕ} {κ : Type
 theorem IsPolyFamily.interpolate {A : K → IntegralClass O I} {d : ℕ} (hA : IsPolyFamily O A d)
     (g : IntegralClass O I →+* ℝ≥0) (hg : Monotone g) {V : Subring K}
     (hV : ∀ c ∈ V, g (scalar O I c) ≤ 1) {n : ℕ} (hn : d < n) (v : Fin n → K)
-    (hv : Function.Injective v) (hi : ∀ i, v i ∈ V) (hu : ∀ i j, (v i - v j)⁻¹ ∈ V)
+    (hv : Function.Injective v) (hi : ∀ i, v i ∈ V) (hu : ∀ i j, i ≠ j → (v i - v j)⁻¹ ∈ V)
     (z : K) (hz : z ∈ V) : g (A z) ≤ ∑ i, g (A (v i)) := by
   have hL (i : Fin n) : (Lagrange.basis univ v i).eval z ∈ V := by
     simp only [Lagrange.basis, Lagrange.basisDivisor, Polynomial.eval_prod, Polynomial.eval_mul,
       Polynomial.eval_C, Polynomial.eval_sub, Polynomial.eval_X]
-    exact V.prod_mem fun j _ => V.mul_mem (hu i j) (V.sub_mem hz (hi j))
+    exact V.prod_mem fun j hj => V.mul_mem (hu i j (ne_of_mem_erase hj).symm) (V.sub_mem hz (hi j))
   have he := hg (hA.weighted (by simpa using hn) v hv z)
   rw [map_sum] at he
   refine he.trans (sum_le_sum fun i _ => ?_)
@@ -204,13 +204,14 @@ differences extends to every parameter in `V`. -/
 theorem IsPolyFamily.bound_scalar {A : K → IntegralClass O I} {d : ℕ} (hA : IsPolyFamily O A d)
     (g : IntegralClass O I →+* ℝ≥0) (hg : Monotone g) {V : Subring K}
     (hV : ∀ c ∈ V, g (scalar O I c) ≤ 1) {J : Type*} [Infinite J] (v : J → K)
-    (hv : Function.Injective v) (hi : ∀ i, v i ∈ V) (hu : ∀ i j, (v i - v j)⁻¹ ∈ V)
+    (hv : Function.Injective v) (hi : ∀ i, v i ∈ V) (hu : ∀ i j, i ≠ j → (v i - v j)⁻¹ ∈ V)
     {r : ℝ≥0} (hr : ∀ j, g (A (v j)) ≤ r) (z : K) (hz : z ∈ V) : g (A z) ≤ r := by
   refine NNReal.coe_le_coe.1 <|
     le_of_forall_pow_le_poly_mul_pow (C := (d : ℝ) + 1) 1 fun n => ?_
   let w : Fin (n * d + 1) ↪ J := Fin.valEmbedding.trans (Infinite.natEmbedding J)
   have he := (hA.pow n).interpolate g hg hV (Nat.lt_succ_self (n * d)) (v ∘ w)
-    (hv.comp w.injective) (fun i => hi (w i)) (fun i j => hu (w i) (w j)) z hz
+    (hv.comp w.injective) (fun i => hi (w i)) (fun i j hij => hu (w i) (w j) (w.injective.ne hij))
+    z hz
   rw [map_pow] at he
   have hsum : g (A z) ^ n ≤ ((n * d + 1 : ℕ) : ℝ≥0) * r ^ n := by
     refine he.trans ?_
@@ -231,9 +232,31 @@ theorem IsPolyFamily.bound_scalar {A : K → IntegralClass O I} {d : ℕ} (hA : 
 /-- Special case of `IsPolyFamily.bound_scalar` for `V = O`. -/
 theorem IsPolyFamily.bound {A : K → IntegralClass O I} {d : ℕ} (hA : IsPolyFamily O A d)
     (g : IntegralClass O I →+* ℝ≥0) (hg : Monotone g) {J : Type*} [Infinite J] (v : J → K)
-    (hv : Function.Injective v) (hi : ∀ i, v i ∈ O) (hu : ∀ i j, (v i - v j)⁻¹ ∈ O)
+    (hv : Function.Injective v) (hi : ∀ i, v i ∈ O) (hu : ∀ i j, i ≠ j → (v i - v j)⁻¹ ∈ O)
     {r : ℝ≥0} (hr : ∀ j, g (A (v j)) ≤ r) (z : K) (hz : z ∈ O) : g (A z) ≤ r :=
   hA.bound_scalar g hg (fun c hc => by simpa using hg (scalar_le_one hc)) v hv hi hu hr z hz
+
+omit [Nonempty I] in
+/-- Varying a single matrix entry in a local-map contraction produces a polynomial tensor family. -/
+private theorem IsPolyFamily.of_localMap_update {J : Type} [Fintype J] [DecidableEq J]
+    (S : I → Type) [∀ i, Fintype (S i)] [∀ i, DecidableEq (S i)]
+    (Y Z : J → Type) [∀ q, DecidableEq (Y q)] [∀ q, Fintype (Z q)] [∀ q, DecidableEq (Z q)]
+    (w : (∀ i, S i) → (∀ q, Y q)) (f : (∀ q, Z q) → K)
+    (l : (Σ q : J, Y q × Z q) → K) (j : Σ q : J, Y q × Z q) :
+    ∃ d, IsPolyFamily O (fun c => mk O
+      { Index := S
+        entry := fun x => ∑ y : ∀ q, Z q,
+          (∏ q, Function.update l j c ⟨q, w x q, y q⟩) * f y }) d := by
+  let P (i : Σ q : J, Y q × Z q) : Polynomial K :=
+    if i = j then Polynomial.X else Polynomial.C (l i)
+  have hP (i) (c : K) : (P i).eval c = Function.update l j c i := by
+    by_cases hij : i = j <;> simp [P, hij]
+  let Q (x : ∀ i, S i) : Polynomial K :=
+    ∑ y : ∀ q, Z q, (∏ q, P ⟨q, w x q, y q⟩) * Polynomial.C (f y)
+  obtain ⟨d, hd⟩ := IsPolyFamily.of_evalFamily (O := O) S Q
+  refine ⟨d, ?_⟩
+  simpa only [evalFamily, Q, Polynomial.eval_finsetSum, Polynomial.eval_mul,
+    Polynomial.eval_prod, Polynomial.eval_C, hP] using hd
 
 end PolyFamily
 
@@ -267,7 +290,7 @@ theorem IsPolyFamily.bound_constants {A : K → IntegralClass O I} {d : ℕ}
   let φ := algebraMap E K
   refine hA.bound_scalar g hg hV φ φ.injective (fun t => hEV ⟨t, rfl⟩) ?_
     (fun t => hr _ ⟨t, rfl⟩) c hc
-  intro a b
+  intro a b _
   rw [← map_sub, ← map_inv₀]
   exact hEV ⟨(a - b)⁻¹, rfl⟩
 
@@ -326,16 +349,8 @@ theorem integral_mono (g : IntegralClass (constants E K) I →+* ℝ≥0) (hg : 
       { Index := s.Index
         entry := fun y => ∑ x : ∀ p, t.Index p, (∏ p, l ⟨p, y p, x p⟩) * t.entry x }
   have hX (l : κ → K) (j : κ) :
-      ∃ d, IsPolyFamily (constants E K) (fun c => X (Function.update l j c)) d := by
-    let P (i : κ) : Polynomial K := if i = j then Polynomial.X else Polynomial.C (l i)
-    have hP (i : κ) (c : K) : (P i).eval c = Function.update l j c i := by
-      by_cases hij : i = j <;> simp [P, hij]
-    let Q (y : ∀ p, s.Index p) : Polynomial K :=
-      ∑ x : ∀ p, t.Index p, (∏ p, P ⟨p, y p, x p⟩) * Polynomial.C (t.entry x)
-    obtain ⟨d, hd⟩ := IsPolyFamily.of_evalFamily (O := constants E K) s.Index Q
-    refine ⟨d, ?_⟩
-    simpa only [X, evalFamily, Q, Polynomial.eval_finsetSum, Polynomial.eval_mul,
-      Polynomial.eval_prod, Polynomial.eval_C, hP] using hd
+      ∃ d, IsPolyFamily (constants E K) (fun c => X (Function.update l j c)) d :=
+    IsPolyFamily.of_localMap_update s.Index s.Index t.Index id t.entry l j
   have hr (l : κ → K) (hl : ∀ i, l i ∈ constants E K) : g (X l) ≤ g (mk (constants E K) t) :=
     hg (mk_le_mk_iff.2 ⟨⟨fun p => Matrix.of fun y x => l ⟨p, y, x⟩⟩,
       fun p y x => hl ⟨p, y, x⟩, rfl⟩)
@@ -361,16 +376,12 @@ variable {E K : Type*} [Field E] [Field K] [Algebra E K]
   {I : Type} [Fintype I] [DecidableEq I] [Nonempty I]
 
 /-- Apply an `E`-linear functional entrywise to a `K`-valued party tensor. -/
-@[expose] def sampleRaw (l : K →ₗ[E] E) (t : PartyTensor K I) : PartyTensor E I where
+private def sampleRaw (l : K →ₗ[E] E) (t : PartyTensor K I) : PartyTensor E I where
   Index := t.Index
   entry x := l (t.entry x)
 
-omit [Fintype I] [DecidableEq I] [Nonempty I] in
-@[simp, scoped grind =] theorem sampleRaw_entry (l : K →ₗ[E] E) (t : PartyTensor K I)
-    (x : ∀ p, t.Index p) : (sampleRaw l t).entry x = l (t.entry x) := rfl
-
 omit [Nonempty I] in
-theorem IntegralLe.sampleRaw (l : K →ₗ[E] E) {s t : PartyTensor K I}
+private theorem IntegralLe.sampleRaw (l : K →ₗ[E] E) {s t : PartyTensor K I}
     (h : IntegralLe (constants E K) s t) : sampleRaw l s ≤ sampleRaw l t := by
   obtain ⟨L, hI, hC⟩ := h
   choose M hM using hI
@@ -387,7 +398,7 @@ theorem IntegralLe.sampleRaw (l : K →ₗ[E] E) {s t : PartyTensor K I}
 
 /-- Sampling a `K`-tensor class by an `E`-linear functional yields a monotone additive map to
 ordinary tensor classes over `E`. -/
-@[expose] def sample (l : K →ₗ[E] E) :
+def sample (l : K →ₗ[E] E) :
     IntegralClass (constants E K) I →+ Antisymmetrization (PartyTensor E I) (· ≤ ·) where
   toFun := Quotient.map (sampleRaw l) fun _ _ h => ⟨h.1.sampleRaw l, h.2.sampleRaw l⟩
   map_zero' := toAntisymmetrization_eq_zero.2 fun _ => l.map_zero
@@ -405,7 +416,9 @@ ordinary tensor classes over `E`. -/
 
 @[simp, scoped grind =] theorem sample_mk (l : K →ₗ[E] E) (t : PartyTensor K I) :
     sample l (IntegralClass.mk (constants E K) t) =
-      toAntisymmetrization (· ≤ ·) (sampleRaw l t) := rfl
+      toAntisymmetrization (· ≤ ·) ({ Index := t.Index, entry := fun x => l (t.entry x) } :
+        PartyTensor E I) := by
+  rfl
 
 theorem sample_mono (l : K →ₗ[E] E) : Monotone (sample (I := I) l) := by
   intro x y h
@@ -537,7 +550,7 @@ private theorem generic_line (F : AdditiveSpectralPoint E I)
   have hle : ∀ a : {a : E // ¬ r < (g (L a) : ℝ)}, g (L a.val) ≤ r' :=
     fun a => NNReal.coe_le_coe.1 (not_lt.1 a.property)
   have hc := hL.bound g hg Subtype.val Subtype.val_injective (fun _ => trivial)
-    (fun _ _ => trivial) hle c trivial
+    (fun _ _ _ => trivial) hle c trivial
   exact h.not_ge (NNReal.coe_le_coe.2 hc)
 
 /-- Filtered envelopes are additive on block direct sums over any infinite base field. -/
@@ -911,7 +924,7 @@ theorem IntegralSpectralPoint.assisted_le_iff (F : IntegralSpectralPoint O I)
     exact (hleast ⟨H, hHe, rfl⟩).trans (hHA ())
 
 theorem IntegralSpectralPoint.assisted_le_of_poly_loss (F : IntegralSpectralPoint O I)
-    (A : PartyTensor K (I ⊕ U)) {r C : ℝ} (hr : 0 ≤ r) (hC : 0 < C)
+    (A : PartyTensor K (I ⊕ U)) {r C : ℝ} (hr : 0 ≤ r) (hC : 0 ≤ C)
     (h : ∀ (n : ℕ), 1 ≤ n → ∀ s : PartyTensor K I,
       IntegralLe O (push Sum.inl s) (A ^ n) → (F s : ℝ) ≤ C * ((n : ℝ) + 1) * r ^ n) :
     (F.assisted A : ℝ) ≤ r := by
@@ -949,7 +962,7 @@ theorem IntegralSpectralPoint.assisted_le_of_poly_loss (F : IntegralSpectralPoin
       refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg (pow_nonneg hr n) m)
       calc
         C * ((n : ℝ) * (m : ℝ) + 1) ≤ C * (((n : ℝ) + 1) * ((m : ℝ) + 1)) :=
-          mul_le_mul_of_nonneg_left (by nlinarith) hC.le
+          mul_le_mul_of_nonneg_left (by nlinarith) hC
         _ = (C * ((n : ℝ) + 1)) * ((m : ℝ) + 1) := by ring
         _ ≤ max 1 (C * ((n : ℝ) + 1)) * ((m : ℝ) + 1) :=
           mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity)
@@ -964,17 +977,8 @@ theorem IntegralClass.IsPolyFamily.test_nodes {A : K → PartyTensor K (I ⊕ U)
       (F.assisted (A (v i)) : ℝ) ^ n := by
   let fR : IntegralClass O I →+* ℝ := NNReal.toRealHom.comp F.toRingHom
   have hfR : Monotone fR := NNReal.coe_mono.comp F.monotone'
-  have hupper (x : IntegralClass O (I ⊕ U)) :
-      ∃ (m : ℕ) (a : Fin m → IntegralClass O I),
-        x ≤ ∑ k, IntegralClass.pushInl O U (a k) := by
-    induction x using Antisymmetrization.ind with | _ t
-    let e := Fintype.equivFin (∀ q, t.Index q)
-    refine ⟨Fintype.card (∀ q, t.Index q), fun k => IntegralClass.scalar O I (t.entry (e.symm k)),
-      (IntegralClass.mk_le_sum_scalars O t).trans ?_⟩
-    rw [← e.symm.sum_comp]
-    exact le_of_eq (sum_congr rfl fun k _ => (IntegralClass.pushInl_scalar O _).symm)
-  obtain ⟨M, hM1, hMmono, hMmul, hMle⟩ :=
-    (IntegralClass.padding_pushInl (U := U) O).envelope IntegralClass.zero_le hupper fR hfR
+  obtain ⟨M, hM1, hMmono, hMmul, hMle⟩ := (IntegralClass.padding_pushInl (U := U) O).envelope
+    IntegralClass.zero_le (IntegralClass.exists_le_sum_pushInl O) fR hfR
   have hMp (a : IntegralClass O I) : fR a = M (IntegralClass.pushInl O U a) := by
     simpa only [mul_one, hM1] using (hMmul a 1).symm
   have hw := hMmono ((hA.pow n).weighted hd v hv z)
@@ -995,17 +999,18 @@ integral nodes with unit differences holds throughout the subring `O`. -/
 theorem IntegralClass.IsPolyFamily.assisted_bound {A : K → PartyTensor K (I ⊕ U)} {d : ℕ}
     (hA : IntegralClass.IsPolyFamily O (fun z => IntegralClass.mk O (A z)) d)
     (F : IntegralSpectralPoint O I) {J : Type*} [Infinite J] (v : J → K)
-    (hv : Function.Injective v) (hi : ∀ i, v i ∈ O) (hu : ∀ i j, (v i - v j)⁻¹ ∈ O)
+    (hv : Function.Injective v) (hi : ∀ i, v i ∈ O) (hu : ∀ i j, i ≠ j → (v i - v j)⁻¹ ∈ O)
     {r : ℝ≥0} (hr : ∀ j, F.assisted (A (v j)) ≤ r) (z : K) (hz : z ∈ O) :
     F.assisted (A z) ≤ r := by
   refine NNReal.coe_le_coe.1 <|
-    F.assisted_le_of_poly_loss (A z) r.coe_nonneg (show (0 : ℝ) < (d : ℝ) + 1 by positivity)
+    F.assisted_le_of_poly_loss (A z) r.coe_nonneg (by positivity : (0 : ℝ) ≤ (d : ℝ) + 1)
       fun n _ s hs => ?_
   let w : Fin (n * d + 1) ↪ J := Fin.valEmbedding.trans (Infinite.natEmbedding J)
   have hL (i : Fin (n * d + 1)) : (Lagrange.basis univ (v ∘ w) i).eval z ∈ O := by
     simp only [Lagrange.basis, Lagrange.basisDivisor, Polynomial.eval_prod, Polynomial.eval_mul,
       Polynomial.eval_C, Polynomial.eval_sub, Polynomial.eval_X]
-    exact O.prod_mem fun j _ => O.mul_mem (hu _ _) (O.sub_mem hz (hi _))
+    exact O.prod_mem fun j hj =>
+      O.mul_mem (hu _ _ (w.injective.ne (ne_of_mem_erase hj).symm)) (O.sub_mem hz (hi _))
   refine (hA.test_nodes F n z hs (v ∘ w) (hv.comp w.injective) (by simp)).trans ?_
   calc
     _ ≤ ∑ _i : Fin (n * d + 1), (r : ℝ) ^ n := by
@@ -1039,16 +1044,9 @@ theorem IntegralSpectralPoint.lift_test {E : Type*} [Field E] [Infinite E] [Alge
         entry := fun x => ∑ y : ∀ q, A.Index q,
           (∏ q, l ⟨q, w x q, y q⟩) * φ (A.entry y) }
   have hX (l : κ → K) (j : κ) :
-      ∃ d, IntegralClass.IsPolyFamily O (fun c => X (Function.update l j c)) d := by
-    let P (i : κ) : Polynomial K := if i = j then Polynomial.X else Polynomial.C (l i)
-    have hP (i : κ) (c : K) : (P i).eval c = Function.update l j c i := by
-      by_cases hij : i = j <;> simp [P, hij]
-    let Q (x : ∀ i, B.Index i) : Polynomial K :=
-      ∑ y : ∀ q, A.Index q, (∏ q, P ⟨q, w x q, y q⟩) * Polynomial.C (φ (A.entry y))
-    obtain ⟨d, hd⟩ := IntegralClass.IsPolyFamily.of_evalFamily (O := O) B.Index Q
-    refine ⟨d, ?_⟩
-    simpa only [X, evalFamily, Q, Polynomial.eval_finsetSum, Polynomial.eval_mul,
-      Polynomial.eval_prod, Polynomial.eval_C, hP] using hd
+      ∃ d, IntegralClass.IsPolyFamily O (fun c => X (Function.update l j c)) d :=
+    IntegralClass.IsPolyFamily.of_localMap_update B.Index (push Sum.inl B).Index A.Index w
+      (fun y => φ (A.entry y)) l j
   have hr (l : κ → K) (hl : ∀ i, l i ∈ constants E K) : G.toRingHom (X l) ≤ r := by
     choose u hu using hl
     let C : PartyTensor E I :=

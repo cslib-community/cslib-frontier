@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 OpenAI, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 OpenAI, Aviv Bar Natan, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: OpenAI, Samuel Schlesinger
+Authors: OpenAI, Aviv Bar Natan, Samuel Schlesinger
 -/
 
 module
@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.ValuedLift
 public import Mathlib.RingTheory.HahnSeries.Summable
 public import Mathlib.RingTheory.HahnSeries.Valuation
 import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Cardinality
 
 /-!
@@ -200,13 +201,8 @@ theorem IntegralClass.IsPolyFamily.bound_disk [Infinite E]
       _ ≤ max 1 (H * ((d : ℝ) + 1)) * ((n : ℝ) + 1) ^ 1 * (r : ℝ) ^ n := by
           rw [pow_one]
           refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg r.coe_nonneg n)
-          calc
-            ((n * d + 1 : ℕ) : ℝ) * H ≤ H * ((d : ℝ) + 1) * ((n : ℝ) + 1) := by
-              push_cast
-              have hpoly : (n : ℝ) * (d : ℝ) + 1 ≤ ((d : ℝ) + 1) * ((n : ℝ) + 1) := by nlinarith
-              nlinarith
-            _ ≤ max 1 (H * ((d : ℝ) + 1)) * ((n : ℝ) + 1) :=
-              mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity)
+          exact (show ((n * d + 1 : ℕ) : ℝ) * H ≤ H * ((d : ℝ) + 1) * ((n : ℝ) + 1) by
+            cast_nlinarith).trans (mul_le_mul_of_nonneg_right (le_max_right _ _) (by positivity))
 
 end HahnDisk
 
@@ -268,7 +264,7 @@ theorem IntegralSpectralPoint.lift_shared [Infinite F] (hv : constants F K ≤ O
   have hv_inj : Function.Injective v :=
     (algebraMap F K).injective.comp Subtype.val_injective
   have hv_mem (y : {y : F // y ∉ B}) : v y ∈ O := hv ⟨y.val, rfl⟩
-  have hv_diff (y₁ y₂ : {y : F // y ∉ B}) : (v y₁ - v y₂)⁻¹ ∈ O := by
+  have hv_diff (y₁ y₂ : {y : F // y ∉ B}) (_ : y₁ ≠ y₂) : (v y₁ - v y₂)⁻¹ ∈ O := by
     dsimp only [v]
     rw [← map_sub, ← map_inv₀]
     exact hv ⟨(y₁.val - y₂.val)⁻¹, rfl⟩
@@ -354,9 +350,8 @@ theorem sharedPrice_of_diskSync {F E : Type*} [Field F] [Infinite F] [Field E] [
 
 /-- Every field `F` embeds into the valuation ring `HahnValRing E` of an uncountable Hahn-series
 field. -/
--- mono-type: `MvPolynomial ℝ F` lives in `Type`.
-theorem exists_uncountable_hahnExtension (F : Type) [Field F] :
-    ∃ (E : Type) (_ : Field E) (_ : Uncountable E) (_ : Algebra F (HahnSeries ℚ E)),
+theorem exists_uncountable_hahnExtension.{u} (F : Type u) [Field F] :
+    ∃ (E : Type u) (_ : Field E) (_ : Uncountable E) (_ : Algebra F (HahnSeries ℚ E)),
       constants F (HahnSeries ℚ E) ≤ HahnValRing E := by
   let R := MvPolynomial ℝ F
   let E := FractionRing R
