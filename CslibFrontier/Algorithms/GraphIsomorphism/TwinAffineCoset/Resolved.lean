@@ -109,7 +109,7 @@ private theorem isWL1Twin_multipedeGraph_iff {m s : ℕ}
       rw [hcls, card_filter_vertexFiber A hrow b]
       rfl
     refine ⟨hcard, .foot i (x + 1), ?_,
-      (multipedeGraph_adj_foot_foot ..).2 ⟨rfl, zmod2_ne_add_one x⟩⟩
+      (multipedeGraph_adj_foot_foot ..).2 ⟨rfl, left_ne_add.2 one_ne_zero⟩⟩
     rw [hcls, Finset.mem_filter]
     exact ⟨Finset.mem_univ _, rfl⟩
 

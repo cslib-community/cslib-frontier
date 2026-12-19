@@ -15,6 +15,7 @@ public import Mathlib.Combinatorics.SimpleGraph.AdjMatrix
 public import Mathlib.LinearAlgebra.Matrix.ToLin
 import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset.Internal.MultipedeFiber
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
+import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Positivity
 
@@ -97,16 +98,16 @@ private theorem multipede_iso_eq_flipIso {m s : ℕ} (A : Matrix (Fin m) (Fin s)
     have hγi : γ i = y₀ := by
       dsimp only [γ]
       rw [hy₀]
-      rcases zmod2_eq_zero_or_one y₀ with rfl | rfl <;> simp
+      rcases ZMod.eq_zero_or_one y₀ with rfl | rfl <;> simp
     rw [hγi]
-    rcases zmod2_eq_zero_or_one x with rfl | rfl
+    rcases ZMod.eq_zero_or_one x with rfl | rfl
     · simpa using hy₀
     · obtain ⟨y₁, hy₁⟩ := hfoot i 1
       have hne : y₀ ≠ y₁ := fun heq =>
         zero_ne_one (by injection φ.injective (hy₀.trans (heq ▸ hy₁.symm)))
       have hy1 : y₁ = 1 + y₀ := by
-        rcases zmod2_eq_zero_or_one y₀ with rfl | rfl <;>
-          rcases zmod2_eq_zero_or_one y₁ with rfl | rfl <;>
+        rcases ZMod.eq_zero_or_one y₀ with rfl | rfl <;>
+          rcases ZMod.eq_zero_or_one y₁ with rfl | rfl <;>
           first | exact absurd rfl hne | rfl
       exact hy1 ▸ hy₁
   have hparity (j : Fin m) (α : {i : Fin s // A j i ≠ 0} → ZMod 2) (hα : ∑ u, α u = b₁ j) :
@@ -153,7 +154,7 @@ private theorem flipVec_eq_of_eq_flipIso {m s : ℕ} {A : Matrix (Fin m) (Fin s)
   have h1 : φ (.foot i 0) = .foot i (γ i) := by
     simpa [multipedeFlipIso_foot] using congrArg (fun f => f (.foot i 0)) hφ
   rw [h1]
-  rcases zmod2_eq_zero_or_one (γ i) with hgi | hgi <;> simp [hgi]
+  rcases ZMod.eq_zero_or_one (γ i) with hgi | hgi <;> simp [hgi]
 
 private theorem multipedeAutMulEquiv_left_inv {m s : ℕ} (A : Matrix (Fin m) (Fin s) (ZMod 2))
     (hs : 0 < s)

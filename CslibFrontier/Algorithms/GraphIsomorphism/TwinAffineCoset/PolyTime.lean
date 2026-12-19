@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset.Solver
 public import CslibFrontier.Computability.Complexity.Classes.P.WordRAM
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -55,19 +56,6 @@ private theorem computableInPolyTime_solveBits {γ : Type} {enc : γ ↪ List Bo
         unfold solveBitsStep
         split <;> simp
   exact hbase.comp hq
-
-private theorem length_encList_unary_le {c : List ℕ} {B : ℕ} (hB : ∀ x ∈ c, x ≤ B) :
-    (encList encUnary c).length ≤ c.length * (2 * B + 2) := by
-  induction c with
-  | nil => simp
-  | cons a cs ih =>
-    have ha : a ≤ B := hB a (List.mem_cons_self ..)
-    have hcs := ih (fun x hx => hB x (List.mem_cons_of_mem a hx))
-    simp only [encList_cons, List.length_append, length_delimit, encUnary_apply,
-      List.length_replicate, List.length_cons]
-    calc 2 * a + 1 + (encList encUnary cs).length
-        ≤ (2 * B + 2) + cs.length * (2 * B + 2) := Nat.add_le_add (by omega) hcs
-      _ = (cs.length + 1) * (2 * B + 2) := by ring
 
 private theorem jointWL1_iter_bounds (x : GraphIsomorphismInstance) (r : ℕ) :
     let n := x.first.distinctVertices.length
@@ -134,8 +122,8 @@ private theorem computableInPolyTime_jointWL1Final {γ : Type} {enc : γ ↪ Lis
     have hn_le : x.first.distinctVertices.length ≤ (encGraphIsomorphism x).length := by
       have hlen := x.first.length_distinctVertices_le
       enc_len [encGraphIsomorphism_apply]
-    have h1 := hlenG ▸ length_encList_unary_le hbG
-    have h2 := hlenH ▸ length_encList_unary_le hbH
+    have h1 := length_encList_unary_le hlenG.le hbG
+    have h2 := length_encList_unary_le hlenH.le hbH
     simp only [encWL1PairState_apply, encWL1PairStateFields, length_encProd]
     nlinarith
   exact hbase.comp hx

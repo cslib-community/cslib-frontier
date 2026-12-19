@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset.Resolved
 public import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset.Solver
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 
 /-!
@@ -31,8 +32,7 @@ open Cslib.Algorithms.GraphIsomorphism.TwinAffineCoset
 
 /-! ### Self-reducible `solveBits` specification -/
 
-/-- Dot product against a unit row `prefixUnitRow w idx false` extracts bit `idx`. -/
-theorem dot_prefixUnitRow {w idx : ℕ} (hidx : idx < w) (a : List Bool) :
+private theorem dot_prefixUnitRow {w idx : ℕ} (hidx : idx < w) (a : List Bool) :
     Cslib.BitString.listDot (prefixUnitRow w idx false).coeffs a = a.getD idx false := by
   rw [Cslib.BitString.listDot_eq_sum_getD]
   have hlen : (prefixUnitRow w idx false).coeffs.length = w := by simp [prefixUnitRow]
@@ -140,31 +140,6 @@ section WL1Transport
 variable {V W : Type*} [Fintype V] [Fintype W] {G : SimpleGraph V} {H : SimpleGraph W}
   [DecidableRel G.Adj] [DecidableRel H.Adj]
 
-/-- `IsWL1Twin` is invariant across vertices of the same stable `1`-WL color. -/
-theorem isWL1Twin_of_stableColoring_eq {u v : V}
-    (hcol : G.stableColoring (fun _ => ()) u = G.stableColoring (fun _ => ()) v) :
-    IsWL1Twin G u ↔ IsWL1Twin G v := by
-  classical
-  have hcls : wl1Class G u = wl1Class G v := by
-    ext y
-    simp [wl1Class, hcol]
-  have heq := isEquitable_iff_card_filter.1
-    (G.isEquitable_stableColoring (χ₀ := fun _ => ())) hcol (G.stableColoring (fun _ => ()) u)
-  have hex (x : V) : (∃ y ∈ wl1Class G u, G.Adj x y) ↔
-      0 < ((G.neighborFinset x).filter fun y =>
-        G.stableColoring (fun _ => ()) y = G.stableColoring (fun _ => ()) u).card := by
-    simp [Finset.card_pos, wl1Class, Finset.Nonempty, mem_neighborFinset, and_comm]
-  simp only [IsWL1Twin, ← hcls, hex u, hex v, heq]
-
-/-- `IsWL1Gadget` is invariant across vertices of the same stable `1`-WL color. -/
-theorem isWL1Gadget_of_stableColoring_eq {u v : V}
-    (hcol : G.stableColoring (fun _ => ()) u = G.stableColoring (fun _ => ()) v) :
-    IsWL1Gadget G u ↔ IsWL1Gadget G v := by
-  have hcls : wl1Class G u = wl1Class G v := by
-    ext y
-    simp [wl1Class, hcol]
-  simp only [IsWL1Gadget, hcls, isWL1Twin_of_stableColoring_eq hcol]
-
 /-- A graph isomorphism preserves stable `1`-WL color equivalence. -/
 theorem iso_stableColoring_eq_iff (e : G ≃g H) (u v : V) :
     H.stableColoring (fun _ => ()) (e u) = H.stableColoring (fun _ => ()) (e v) ↔
@@ -173,8 +148,7 @@ theorem iso_stableColoring_eq_iff (e : G ≃g H) (u v : V) :
     e.refinementColoring_apply (fun _ => rfl) (Fintype.card V) u,
     e.refinementColoring_apply (fun _ => rfl) (Fintype.card V) v]
 
-/-- A graph isomorphism maps `wl1Class G u` to `wl1Class H (e u)`. -/
-theorem wl1Class_map_iso (e : G ≃g H) (u : V) :
+private theorem wl1Class_map_iso (e : G ≃g H) (u : V) :
     wl1Class H (e u) = (wl1Class G u).map e.toEquiv.toEmbedding := by
   ext w
   obtain ⟨v, rfl⟩ := e.surjective w
@@ -216,19 +190,8 @@ theorem headD_mem_of_ne_nil {l : List ℕ} (h : l ≠ []) : l.headD 0 ∈ l := b
 /-- Two members of a length-`1` list are equal. -/
 theorem list_eq_of_mem_length_one {l : List ℕ} (h1 : l.length = 1) {a b : ℕ}
     (ha : a ∈ l) (hb : b ∈ l) : a = b := by
-  rcases l with _ | ⟨w, _ | _⟩
-  · cases h1
-  · rw [List.mem_singleton] at ha hb
-    exact ha.trans hb.symm
-  · simp at h1
-
-/-- A length-`2` list has the form `[a, b]`. -/
-theorem list_length_eq_two {l : List ℕ} (h2 : l.length = 2) : ∃ a b : ℕ, l = [a, b] := by
-  rcases l with _ | ⟨a, _ | ⟨b, _ | _⟩⟩
-  · cases h2
-  · cases h2
-  · exact ⟨a, b, rfl⟩
-  · simp at h2
+  obtain ⟨w, rfl⟩ := List.length_eq_one_iff.1 h1
+  exact (List.mem_singleton.1 ha).trans (List.mem_singleton.1 hb).symm
 
 /-- Two Booleans whose `toNat` sum is `1` are negations of each other. -/
 theorem bool_eq_not_of_toNat_add_eq_one {a b : Bool} (h : a.toNat + b.toNat = 1) : a = !b := by
@@ -274,20 +237,7 @@ theorem adjIndex_eq_true_of_pair_mem (K : Graph) {a b x y : ℕ}
   · rwa [adjIndex_comm]
   · exact absurd rfl hne
 
-/-- Counting a Boolean predicate on `List.range n` matches filtering `Finset.univ` on `Fin n`. -/
-theorem countP_range_eq_card_filter (n : ℕ) (p : ℕ → Bool) :
-    (List.range n).countP p = (Finset.univ.filter fun i : Fin n => p i.val = true).card := by
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (List.nodup_range.filter p)]
-  symm
-  refine Finset.card_bij (fun (i : Fin n) _ => i.val)
-    (fun i hi => by simp [List.mem_toFinset, List.mem_range, i.isLt, (Finset.mem_filter.1 hi).2])
-    (fun _ _ _ _ h => Fin.ext h)
-    (fun u hu => by
-      simp only [List.mem_toFinset, List.mem_filter, List.mem_range] at hu
-      exact ⟨⟨u, hu.1⟩, by simp [hu.2], rfl⟩)
-
-/-- Neighborhood intersection count with a distinct pair `{a, b}` equals the `adjIndex` sum. -/
-theorem card_pair_inter_neighborFinset (K : Graph)
+private theorem card_pair_inter_neighborFinset (K : Graph)
     {a b v : Fin K.distinctVertices.length} (hab : a ≠ b) :
     ({K.vertexEquiv a, K.vertexEquiv b} ∩
       K.induced.neighborFinset (K.vertexEquiv v)).card =
@@ -350,8 +300,7 @@ theorem jointWL1_colorsG_lt (x : GraphIsomorphismInstance) :
     simp only [List.getElem_map, List.getElem_range]
     simpa using List.idxOf_lt_length_of_mem (wl1Sig_mem_palette x _ i)
 
-/-- Joint `1`-WL color arrays are equivariant under any adjacency-preserving index bijection. -/
-theorem jointWL1_equivariant {x : GraphIsomorphismInstance}
+private theorem jointWL1_equivariant {x : GraphIsomorphismInstance}
     (σ : Equiv.Perm (Fin x.first.distinctVertices.length))
     (hσ : ∀ i j : Fin x.first.distinctVertices.length,
       x.second.adjIndex (σ i).val (σ j).val = x.first.adjIndex i.val j.val) :
@@ -372,7 +321,7 @@ theorem jointWL1_equivariant {x : GraphIsomorphismInstance}
       rw [ih i]
       congr 1
       refine List.map_congr_left fun k _ => ?_
-      rw [countP_range_eq_card_filter, countP_range_eq_card_filter]
+      rw [List.countP_range_eq_card_filter, List.countP_range_eq_card_filter]
       refine Finset.card_bij (fun (j : Fin n) _ => σ.symm j)
         (fun j hj => by
           simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj ⊢
@@ -418,7 +367,7 @@ private theorem countP_wl1_eq_count_neighbor_map (x : GraphIsomorphismInstance) 
   let n := G.distinctVertices.length
   let st := (jointWL1Step x)^[r] (jointWL1Init x)
   let χ := G.induced.refinementColoring (fun _ => ()) r
-  rw [countP_range_eq_card_filter, Multiset.count_map, Finset.card_def, Finset.filter_val]
+  rw [List.countP_range_eq_card_filter, Multiset.count_map, Finset.card_def, Finset.filter_val]
   change (Finset.univ.filter fun j : Fin n =>
       (G.adjIndex i.val j.val &&
         decide (st.colorsG.getD j.val 0 = st.colorsG.getD j₀.val 0)) = true).card =
@@ -509,7 +458,7 @@ private theorem jointWL1_colorsG_eq_iff (x : GraphIsomorphismInstance) :
       · push Not at hex
         have hz (i : Fin n) : ((List.range n).countP fun v =>
             G.adjIndex i.val v && decide (st.colorsG.getD v 0 = k)) = 0 := by
-          rw [countP_range_eq_card_filter, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+          rw [List.countP_range_eq_card_filter, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
           intro j _
           simp only [Bool.and_eq_true, decide_eq_true_eq, not_and]
           exact fun _ hjk => hex j hjk
@@ -710,7 +659,7 @@ theorem isTwinColor_iff (x : GraphIsomorphismInstance)
   simp only [Bool.and_eq_true, decide_eq_true_eq, hlen_eq]
   refine and_congr_right fun hcard2 => ?_
   rw [← hlen_eq] at hcard2
-  obtain ⟨u₀, u₁, hCG⟩ := list_length_eq_two hcard2
+  obtain ⟨u₀, u₁, hCG⟩ := List.length_eq_two.1 hcard2
   rw [hCG] at hmem ⊢
   obtain ⟨j₀, rfl, hj0⟩ := (hmem u₀).1 (by simp)
   obtain ⟨j₁, rfl, hj1⟩ := (hmem u₁).1 (by simp)

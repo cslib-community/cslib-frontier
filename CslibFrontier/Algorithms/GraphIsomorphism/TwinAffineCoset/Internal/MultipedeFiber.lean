@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset.Multipede
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.WeisfeilerLeman
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.Data.ZMod.TwoSum
 
 /-!
@@ -28,16 +29,6 @@ namespace Cslib.Algorithms.GraphIsomorphism.TwinAffineCoset.Internal
 open SimpleGraph Finset Cslib.Algorithms.GraphIsomorphism.TwinAffineCoset
 
 /-! ### `ZMod 2` and parity-assignment counting helpers -/
-
-/-- Every element of `ZMod 2` is `0` or `1`. -/
-theorem zmod2_eq_zero_or_one (x : ZMod 2) : x = 0 ∨ x = 1 :=
-  match x with
-  | ⟨0, _⟩ => Or.inl rfl
-  | ⟨1, _⟩ => Or.inr rfl
-
-/-- No element of `ZMod 2` equals itself plus `1`. -/
-theorem zmod2_ne_add_one (x : ZMod 2) : x ≠ x + 1 := by
-  rcases zmod2_eq_zero_or_one x with rfl | rfl <;> decide
 
 /-- Row-weight `≥ 2` guarantees nonempty row support. -/
 theorem nonempty_row_support {m s : ℕ} {A : Matrix (Fin m) (Fin s) (ZMod 2)}
@@ -168,28 +159,24 @@ inductive MultipedeFiber (m s : ℕ) : Type
   | tailLeaf
   deriving DecidableEq
 
-/-- Sum-type decomposition of `MultipedeFiber m s`. -/
-@[expose] def multipedeFiberEquivSum (m s : ℕ) :
-    (Fin s ⊕ Fin m ⊕ Fin s ⊕ Fin m ⊕ Bool) ≃ MultipedeFiber m s where
-  toFun
-    | .inl i => .foot i
-    | .inr (.inl j) => .parity j
-    | .inr (.inr (.inl i)) => .segHub i
-    | .inr (.inr (.inr (.inl j))) => .clsHub j
-    | .inr (.inr (.inr (.inr false))) => .tailMid
-    | .inr (.inr (.inr (.inr true))) => .tailLeaf
-  invFun
-    | .foot i => .inl i
-    | .parity j => .inr (.inl j)
-    | .segHub i => .inr (.inr (.inl i))
-    | .clsHub j => .inr (.inr (.inr (.inl j)))
-    | .tailMid => .inr (.inr (.inr (.inr false)))
-    | .tailLeaf => .inr (.inr (.inr (.inr true)))
-  left_inv y := by rcases y with _ | _ | _ | _ | (_ | _) <;> rfl
-  right_inv x := by cases x <;> rfl
-
 instance {m s : ℕ} : Fintype (MultipedeFiber m s) :=
-  Fintype.ofEquiv _ (multipedeFiberEquivSum m s)
+  Fintype.ofEquiv (Fin s ⊕ Fin m ⊕ Fin s ⊕ Fin m ⊕ Bool)
+    { toFun
+        | .inl i => .foot i
+        | .inr (.inl j) => .parity j
+        | .inr (.inr (.inl i)) => .segHub i
+        | .inr (.inr (.inr (.inl j))) => .clsHub j
+        | .inr (.inr (.inr (.inr false))) => .tailMid
+        | .inr (.inr (.inr (.inr true))) => .tailLeaf
+      invFun
+        | .foot i => .inl i
+        | .parity j => .inr (.inl j)
+        | .segHub i => .inr (.inr (.inl i))
+        | .clsHub j => .inr (.inr (.inr (.inl j)))
+        | .tailMid => .inr (.inr (.inr (.inr false)))
+        | .tailLeaf => .inr (.inr (.inr (.inr true)))
+      left_inv y := by rcases y with _ | _ | _ | _ | (_ | _) <;> rfl
+      right_inv x := by cases x <;> rfl }
 
 /-- Summation over `MultipedeFiber m s` split by constructor family. -/
 theorem sum_multipedeFiber {m s : ℕ} {R : Type*} [AddCommMonoid R] (g : MultipedeFiber m s → R) :
@@ -197,9 +184,9 @@ theorem sum_multipedeFiber {m s : ℕ} {R : Type*} [AddCommMonoid R] (g : Multip
       (∑ i : Fin s, g (.foot i)) + (∑ j : Fin m, g (.parity j)) +
       (∑ i : Fin s, g (.segHub i)) + (∑ j : Fin m, g (.clsHub j)) +
       (g .tailLeaf + g .tailMid) := by
-  rw [← Fintype.sum_equiv (multipedeFiberEquivSum m s) _ g (fun _ => rfl)]
-  simp only [Fintype.sum_sum_type, Fintype.sum_bool, multipedeFiberEquivSum, Equiv.coe_fn_mk,
-    add_assoc]
+  change (Finset.univ.map _).sum g = _
+  simp only [Finset.sum_map, Function.Embedding.coeFn_mk, Equiv.coe_fn_mk,
+    Fintype.sum_sum_type, Fintype.sum_bool, add_assoc]
 
 /-- Projection of a multipede vertex to its twist-independent fiber. -/
 @[expose] def vertexFiber {m s : ℕ} {A : Matrix (Fin m) (Fin s) (ZMod 2)}
@@ -283,7 +270,7 @@ private theorem card_filter_vertexFiber_and {m s : ℕ}
         Finset.mem_singleton]
       cases v with
       | foot i' x =>
-        rcases zmod2_eq_zero_or_one x with rfl | rfl <;>
+        rcases ZMod.eq_zero_or_one x with rfl | rfl <;>
           simp [vertexFiber, and_comm, eq_comm]
       | parity _ _ _ | segHub _ | clsHub _ | tailMid | tailLeaf => simp [vertexFiber]
     rw [hset, Finset.card_filter, Finset.sum_pair (fun h => zero_ne_one (by injection h))]
@@ -345,7 +332,7 @@ theorem card_neighborFinset_filter_vertexFiber {m s : ℕ} (A : Matrix (Fin m) (
     by_cases hi : i = i'
     · subst hi
       simp only [true_and, ↓reduceIte]
-      rcases zmod2_eq_zero_or_one x with rfl | rfl <;> decide
+      rcases ZMod.eq_zero_or_one x with rfl | rfl <;> decide
     · simp [hi]
   · rename_i i' j α hα
     simp only [vertexFiber, fiberNeighborCount, multipedeGraph_adj_parity_foot]
@@ -354,7 +341,7 @@ theorem card_neighborFinset_filter_vertexFiber {m s : ℕ} (A : Matrix (Fin m) (
       have hbit (x : ZMod 2) : (∃ hi' : A j i' ≠ 0, α ⟨i', hi'⟩ = x) ↔ α ⟨i', hi⟩ = x :=
         ⟨fun ⟨_, h⟩ => h, fun h => ⟨hi, h⟩⟩
       simp only [hbit]
-      rcases zmod2_eq_zero_or_one (α ⟨i', hi⟩) with hval | hval <;> simp [hval]
+      rcases ZMod.eq_zero_or_one (α ⟨i', hi⟩) with hval | hval <;> simp [hval]
     · simp [hi]
   · rename_i i' i
     by_cases hi : i = i' <;> simp [vertexFiber, fiberNeighborCount, hi]
