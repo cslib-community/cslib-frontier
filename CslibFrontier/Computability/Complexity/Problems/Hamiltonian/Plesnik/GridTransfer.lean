@@ -26,8 +26,11 @@ The directed CNF construction after [Plesnik1979] and its undirected vertex spli
 planar orthogonal drawings with both dimensions linear in the clause count. The quadratic
 number of vertices yields power-exponential lower bounds under SH for the listed graphs.
 
-The listed-graph promise hardness is an intermediate step toward the cited simple-digraph
-result. That result requires certifying distinct arcs in every directed compiler output.
+The listed-graph hardness proof is a step toward the simple-digraph theorem and its
+registry entry tracked in #14192. The listed-graph promise permits repeated arcs, self-loops,
+repeated vertex labels, and undeclared endpoints. The simple-digraph result requires restricting
+the promise and proving distinct arcs in every directed output, alongside the distinct vertex
+labels, declared endpoints, and looplessness already certified by the grid drawing.
 -/
 
 public section
@@ -117,9 +120,12 @@ listed-graph encoding. The Boolean chooses the undirected interpretation. -/
   no := {G | G ∉ (if undirected then HamCycle else DirHamCycle) ∧ AdmissibleGraph undirected G}
   disjoint := Set.disjoint_left.mpr fun _ yes no => no.1 yes.1
 
-/-- Intermediate hardness result for the planar degree promise on listed graphs.
-The promise admits repeated arcs. The simple-digraph result of [Plesnik1979] requires a
-separate certificate that the directed reduction always lands among simple digraphs. -/
+/-- Intermediate hardness result for the planar degree promise on listed graphs (#14192).
+The promise permits repeated arcs, self-loops, repeated vertex labels, and undeclared endpoints.
+The simple-digraph theorem of [Plesnik1979] and its registry entry are tracked in #14192.
+Restricting the promise to simple digraphs requires proving distinct arcs in every directed
+compiler output. `exists_reduce_grid` already certifies distinct vertex labels, declared
+endpoints, and looplessness. -/
 theorem planarHamiltonian_npHard_listedGraphs (undirected : Bool) :
     PromiseProblem.NPHard encGraph (planarHamiltonian undirected) := by
   let f (φ : CNF ℕ) := if undirected then (reduce φ).split else reduce φ
