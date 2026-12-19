@@ -622,6 +622,7 @@ public import CslibFrontier.Crypto.Game.SecondPreimage
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalPolynomialEvaluation
 public import CslibFrontier.Computability.PCP.TwoProverGame.XORGame
+public import CslibFrontier.Crypto.Primitives.Curves.Curve25519
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.ExpansionCrossover
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Spec
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure.Positive
@@ -12572,6 +12573,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.PointerWalk
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka
+public import CslibFrontier.Crypto.Primitives.Curves.Ristretto255
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.AllMinors
 public import CslibFrontier.Computability.LogSpaceDerandomization.SignedResidualBins
 public import CslibFrontier.Computability.Circuit.Boolean.Restriction
@@ -16473,6 +16475,7 @@ public import CslibFrontier.Logics.Propositional.LinearEquationalCalculus
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.EpochParams
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorListPolyTime
 public import CslibFrontier.DataStructure.Memory.Field
+public import CslibFrontier.Crypto.Primitives.Curves.Ed25519
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JohnsonScheme
 public import CslibFrontier.Foundations.Combinatorics.Design.PG2AndReiman
 public import CslibFrontier.Crypto.Negligible.Basic
