@@ -49,10 +49,6 @@ open BitPackedArray Bitstream LeafMinimap LeafMinimapReplace SchemeSampler Cslib
 attribute [local wram_arith] MinimapBaseSubEnv.bufEndBit MinimapScanEnv.actEndBit
   DisjointIntervals MinimapBaseSubEnv.actOff MinimapBaseSubEnv.bufOff
 
-private abbrev subOf (env : MinimapBaseSubEnv) {X fr subIdx : ℕ} (hv : env.Valid X fr)
-    (hsub : subIdx < env.chooseUn) : { S : Finset (Fin env.mm.uLeaf) // S.card = env.mm.nLeaf } :=
-  (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
-
 private abbrev SchemeRep (env : MinimapBaseSubEnv)
     (scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf) (mem : ℕ → ℕ) : Prop :=
   ∀ i : Fin env.mm.uLeaf, IsPermSlice env.mm.streamBase (env.schemeOff +
@@ -100,12 +96,6 @@ private theorem matchRoundStep_val_lt {X : ℕ} {env : MinimapBaseSubEnv} {fr r 
   (by nlinarith : 1 + r + env.mm.nLeaf * b ≤ env.mm.nLeaf * env.mm.nLeaf).trans_lt
     (hv.subEntry_lt_pow.trans_le (Nat.pow_le_pow_right two_pos hv.subEntryBits_le_w))
 
-private theorem bitAccessPre_end {env : MinimapBaseSubEnv} {X bitPos width : ℕ}
-    {s : Memory.State} (hv : env.Valid X s.frontier) (hw : width ≤ env.mm.w)
-    (hpos : bitPos < env.endBit) :
-    BitAccessPre env.mm.w ⟨env.mm.streamBase, bitPos, width, env.mm.w⟩ s :=
-  ⟨env.endBit, rfl, hv.w_pos, hw, hpos, hv.baseFrontier_le⟩
-
 private theorem realizes_matchRoundWrite :
     Realizes .exact matchRoundWriteProg WordEncoding.encode WordEncoding.encode
       MatchRoundWritePre (fun _ _ => 0) := by
@@ -123,8 +113,8 @@ private theorem realizes_matchRoundWrite :
     have hlt_pow := hv.two_nLeaf_lt_slotBits.trans_le (Nat.pow_le_pow_right two_pos hsb_w)
     try rw [clientState_writeBitsAtGenProg] at *
     first
-      | exact bitAccessPre_end hv hv.subEntryBits_le_w hst_bd
-      | exact bitAccessPre_end hv hsb_w hbuf_bd
+      | exact hv.bitAccessPre hv.subEntryBits_le_w hst_bd
+      | exact hv.bitAccessPre hsb_w hbuf_bd
       | (dsimp only [Fits, MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep,
           MinimapBaseSubEnv.bufOff] at *
          omega)
@@ -180,9 +170,9 @@ private theorem realizes_matchRoundStep :
       (first | rw [clientState_readBitsAtGenProg] at * | rw [clientState_scanCircleNextProg] at *)
     simp only [clientResult_readBitsAtGenProg, Nat.succ_eq_add_one] at *
     first
-      | exact bitAccessPre_end hv (Nat.le_of_succ_le hv.idBits_succ_le_w) hel_bd
-      | exact bitAccessPre_end hv hv.w_pos ha_bd
-      | exact bitAccessPre_end hv hv.idBits_succ_le_w hsc_bd
+      | exact hv.bitAccessPre (Nat.le_of_succ_le hv.idBits_succ_le_w) hel_bd
+      | exact hv.bitAccessPre hv.w_pos ha_bd
+      | exact hv.bitAccessPre hv.idBits_succ_le_w hsc_bd
       | exact ⟨X, rfl, hv.toScanValid, hrnd, by assumption⟩
       | exact ⟨X, rfl, hv, hsub, hr, ha_lt⟩
       | (dsimp only [Fits, MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep,
@@ -345,13 +335,6 @@ private theorem matchRoundWrite_ft_zero {X subIdx r : ℕ} {env : MinimapBaseSub
   exact ⟨rfl, hwf1, rfl, hrm ▸ hread1 (Nat.pow_pos two_pos),
     fun _ hb => absurd hb (by simp [hrm]), fun off wid db _ => hdisj1 off wid (by stride_omega)⟩
 
-private theorem readBitsAt_base_ft_val {env : MinimapBaseSubEnv} {X : ℕ} {s : Memory.State}
-    (hv : env.Valid X s.frontier) {bitPos width val : ℕ} (hpos : bitPos < env.endBit)
-    (heq : readBitsAt env.mm.streamBase bitPos width env.mm.w s.mem = val) :
-    Memory.FramedTriple env.mm.w s (readBitsAtGenProg ⟨env.mm.streamBase, bitPos, width, env.mm.w⟩)
-      2 ∅ fun r t => r = val ∧ t = s :=
-  (readBitsAt_base_ft hv hpos).mono le_rfl fun _ _ h => ⟨h.1.trans heq, h.2⟩
-
 private theorem matchRoundStepProg_ft {X subIdx roundIdx r : ℕ} {env : MinimapBaseSubEnv}
     {scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf}
     {s : Memory.State} (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s)
@@ -359,7 +342,7 @@ private theorem matchRoundStepProg_ft {X subIdx roundIdx r : ℕ} {env : Minimap
     (hr : r < env.mm.nLeaf) (helem : ElemTabRep env.scan.elem s.mem)
     (hsch : SchemeRep env scheme s.mem) {A : Finset (Fin env.mm.uLeaf)}
     {B : Finset (Fin env.mm.nLeaf)} (hA : ActARep env A s.mem) (hB : ActBRep env B s.mem) :
-    let a := (subOf env hv hsub).val.orderEmbOfFin (subOf env hv hsub).property ⟨r, hr⟩
+    let a := (hv.subsetOf hsub).val.orderEmbOfFin (hv.subsetOf hsub).property ⟨r, hr⟩
     Memory.FramedTriple env.mm.w s (matchRoundStepProg ((env, subIdx, roundIdx), r))
       (4 * (env.mm.uLeaf + env.mm.nLeaf) + 16) env.writeRegion (MatchStepPost env subIdx r a
         (DynamicMatching.roundMatchOpt (scheme ⟨roundIdx, hrnd⟩) A B a) s) := by
@@ -471,7 +454,7 @@ private theorem matchRoundLoop_step_sub {X subIdx roundIdx k : ℕ} {env : Minim
     {s t t' : Memory.State} (hv : env.Valid X s.frontier) (hsub : subIdx < env.chooseUn)
     (hrnd : roundIdx < env.mm.uLeaf) (hk : k < env.mm.nLeaf)
     (hinv : MatchRoundLoopInv env scheme s subIdx roundIdx (hv.chooseUn_eq ▸ hsub) hrnd k k t)
-    (hpost : let S := subOf env hv hsub
+    (hpost : let S := hv.subsetOf hsub
       let st := DynamicMatching.stateAt scheme S.val Finset.univ roundIdx
       let ak := S.val.orderEmbOfFin S.property ⟨k, hk⟩
       MatchStepPost env subIdx k ak
@@ -479,12 +462,12 @@ private theorem matchRoundLoop_step_sub {X subIdx roundIdx k : ℕ} {env : Minim
     (u : Fin env.mm.uLeaf) :
     readBitsAt env.mm.streamBase (env.mm.subTabOff + (subIdx * env.mm.uLeaf + u.val) *
           env.mm.subEntryBits) env.mm.subEntryBits env.mm.w t'.mem =
-      SubTabLoopCell scheme (subOf env hv hsub)
-        (DynamicMatching.stateAt scheme (subOf env hv hsub).val Finset.univ roundIdx)
+      SubTabLoopCell scheme (hv.subsetOf hsub)
+        (DynamicMatching.stateAt scheme (hv.subsetOf hsub).val Finset.univ roundIdx)
         (scheme ⟨roundIdx, hrnd⟩) (k + 1) u := by
   obtain ⟨_, _, _, _, hsub_t, _⟩ := hinv
   obtain ⟨_, _, _, _, hsub', hbp⟩ := hpost
-  set S := subOf env hv hsub
+  set S := hv.subsetOf hsub
   have huS := S.val.orderEmbOfFin_mem S.property ⟨k, hk⟩
   have hak_rank : ((S.val.orderIsoOfFin S.property).symm ⟨_, huS⟩).val = k :=
     congrArg Fin.val ((S.val.orderIsoOfFin S.property).symm_apply_apply ⟨k, hk⟩)
@@ -503,14 +486,14 @@ private theorem matchRoundLoop_step_sub {X subIdx roundIdx k : ℕ} {env : Minim
         (S.val.orderEmbOfFin S.property ⟨k, hk⟩) with
     | none =>
       rw [hbp _ _ hdb (by simp [hrm]), hsub_t _]
-      dsimp only [SubTabLoopCell, S, subOf] at huS hrm ⊢
+      dsimp only [SubTabLoopCell, S, MinimapBaseSubEnv.Valid.subsetOf] at huS hrm ⊢
       simp only [huS, ↓reduceDIte, hrm, Option.isNone_none, or_true, and_true]
     | some b =>
       have hmb := DynamicMatching.matching_apply scheme S.val S.property.le ⟨_, huS⟩
       rw [DynamicMatching.matchOpt_eq_matchOptOn,
         DynamicMatching.matchOptOn_eq_some_of_roundMatchOpt scheme S.val Finset.univ hrnd hrm]
         at hmb
-      dsimp only [SubTabLoopCell, S, subOf] at huS hrm hmb hak_rank ⊢
+      dsimp only [SubTabLoopCell, S, MinimapBaseSubEnv.Valid.subsetOf] at huS hrm hmb hak_rank ⊢
       simp only [huS, ↓reduceDIte, hrm, Option.isNone_some, Bool.false_eq_true,
         false_or, Nat.lt_succ_self k, not_true_eq_false, and_false, ↓reduceIte, hak_rank]
       exact (congrArg Fin.val (Option.some.inj hmb)).symm ▸ hsub' b hrm
@@ -520,9 +503,9 @@ private theorem matchRoundLoop_step_sub {X subIdx roundIdx k : ℕ} {env : Minim
     · have hne_rk : ((S.val.orderIsoOfFin S.property).symm ⟨u, huS'⟩).val ≠ k := fun heq => hu
         (congrArg Subtype.val ((S.val.orderIsoOfFin S.property).symm.injective
           (Fin.ext (heq.trans hak_rank.symm))))
-      dsimp only [SubTabLoopCell, S, subOf] at huS' hne_rk ⊢
+      dsimp only [SubTabLoopCell, S, MinimapBaseSubEnv.Valid.subsetOf] at huS' hne_rk ⊢
       simp only [huS', ↓reduceDIte, Nat.lt_succ_iff_lt_or_eq, hne_rk, or_false]
-    · dsimp only [SubTabLoopCell, S, subOf] at huS' ⊢
+    · dsimp only [SubTabLoopCell, S, MinimapBaseSubEnv.Valid.subsetOf] at huS' ⊢
       simp only [huS', ↓reduceDIte]
 
 private theorem matchRoundLoop_step {X subIdx roundIdx k r : ℕ} {env : MinimapBaseSubEnv}
@@ -530,9 +513,9 @@ private theorem matchRoundLoop_step {X subIdx roundIdx k r : ℕ} {env : Minimap
     (hv : env.Valid X s.frontier) (hsub : subIdx < env.chooseUn) (hrnd : roundIdx < env.mm.uLeaf)
     (hk : k < env.mm.nLeaf) (helem : ElemTabRep env.scan.elem s.mem)
     (hsch : SchemeRep env scheme s.mem)
-    (A_eq : ActARep env (DynamicMatching.stateAt scheme (subOf env hv hsub).val
+    (A_eq : ActARep env (DynamicMatching.stateAt scheme (hv.subsetOf hsub).val
       Finset.univ roundIdx).1 s.mem)
-    (B_eq : ActBRep env (DynamicMatching.stateAt scheme (subOf env hv hsub).val
+    (B_eq : ActBRep env (DynamicMatching.stateAt scheme (hv.subsetOf hsub).val
       Finset.univ roundIdx).2 s.mem)
     (hinv : MatchRoundLoopInv env scheme s subIdx roundIdx (hv.chooseUn_eq ▸ hsub) hrnd k r t) :
     MatchRoundStepPre env.mm.w ((env, subIdx, roundIdx), r) t ∧ Memory.FramedTriple env.mm.w t
@@ -546,7 +529,7 @@ private theorem matchRoundLoop_step {X subIdx roundIdx k r : ℕ} {env : Minimap
   obtain ⟨helem_t, hsch_t, hA_t, hB_t⟩ :=
     matchRound_preserve_ctx hv hsub helem hsch A_eq B_eq hdisjt
   have hst := matchRoundStepProg_ft hv_t hwft hsub hrnd hk helem_t hsch_t hA_t hB_t
-  set S := subOf env hv hsub
+  set S := hv.subsetOf hsub
   have hlt := (S.val.orderEmbOfFin S.property ⟨k, hk⟩).isLt
   have hdb := matchRoundLoop_subTab_disj_buf hv hsub (S.val.orderEmbOfFin S.property ⟨k, hk⟩)
   refine ⟨⟨X, rfl, hv_t, hsub, hrnd, hk⟩, hst.mono le_rfl fun _ t' hpost => ?_⟩
@@ -633,7 +616,7 @@ theorem matchRoundLoopProg_ft {X subIdx roundIdx : ℕ} {env : MinimapBaseSubEnv
       fun u => by
         rw [hsubt u]
         dsimp only [SubTabLoopCell]
-        set st := DynamicMatching.stateAt scheme (subOf env hv hsub).val Finset.univ roundIdx
+        set st := DynamicMatching.stateAt scheme (hv.subsetOf hsub).val Finset.univ roundIdx
         have hrf : (DynamicMatching.roundStep (scheme ⟨roundIdx, hrnd⟩) st).1 =
             st.1.filter fun a => (DynamicMatching.roundMatchOpt (scheme ⟨roundIdx, hrnd⟩)
               st.1 st.2 a).isNone := DynamicMatching.roundStep_fst _ st.1 st.2

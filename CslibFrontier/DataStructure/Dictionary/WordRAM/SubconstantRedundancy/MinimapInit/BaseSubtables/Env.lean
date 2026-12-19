@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.ScanAct
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SchemeSampler
 import CslibFrontier.Tactic.StrideOmega
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Shared `Minimap` Base-Subtables Environment, Validity, and Framed Access Helpers
@@ -27,15 +26,17 @@ Stage 4b (`BaseSubtables.MatchRound`, `BaseSubtables.CommitRound`), Stage 4c
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapBaseSubEnv`,
-  `encMinimapBaseSubEnv`, `MinimapBaseSubEnv.writeRegion`, `MinimapBaseSubEnv.Valid`:
-  `21`-word layout descriptor, encoding, writable footprint, and slice-disjointness validity.
+  `encMinimapBaseSubEnv`, `MinimapBaseSubEnv.writeRegion`, `MinimapBaseSubEnv.Valid`,
+  `MinimapBaseSubEnv.Valid.subsetOf`: `21`-word layout descriptor, encoding, writable footprint,
+  slice-disjointness validity, and indexed subset projection.
 
 ## Main results
 
 * `MinimapBaseSubEnv.Valid.subTab_entry_in_tables`, `MinimapBaseSubEnv.Valid.subTab_entry_lt`,
   `MinimapBaseSubEnv.Valid.elem_entry_lt`, `MinimapBaseSubEnv.scheme_entry_lt`,
   `MinimapBaseSubEnv.Valid.buf_entry_lt`, `MinimapBaseSubEnv.act_entry_lt`,
-  `MinimapBaseSubEnv.Valid.roundFacts`, `readBitsAt_base_ft`, `writeBitsAt_base_ft`,
+  `MinimapBaseSubEnv.Valid.bitAccessPre`, `MinimapBaseSubEnv.Valid.roundFacts`,
+  `readBitsAt_base_ft`, `readBitsAt_base_ft_val`, `writeBitsAt_base_ft`,
   `scanCircle_at_round`, `preserve_elem_of_disj`, `MinimapBaseSubEnv.preserve_scheme_of_disj`.
 
 ## References
@@ -230,12 +231,34 @@ theorem MinimapBaseSubEnv.Valid.slotBits_le_w {env : MinimapBaseSubEnv}
     {X fr : ℕ} (hv : env.Valid X fr) : env.rep.slotBits ≤ env.mm.w :=
   hv.three_slotBits_le_w.trans' (Nat.le_mul_of_pos_left _ (by decide))
 
+/-- The `nLeaf`-element subset of `Fin env.mm.uLeaf` indexed by `subIdx < env.chooseUn`. -/
+abbrev MinimapBaseSubEnv.Valid.subsetOf {env : MinimapBaseSubEnv} {X fr subIdx : ℕ}
+    (hv : env.Valid X fr) (hsub : subIdx < env.chooseUn) :
+    { S : Finset (Fin env.mm.uLeaf) // S.card = env.mm.nLeaf } :=
+  (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
+
+/-- `BitAccessPre` witness for a bitstream access at `bitPos < env.endBit` of width `≤ w`. -/
+theorem MinimapBaseSubEnv.Valid.bitAccessPre {env : MinimapBaseSubEnv} {X bitPos width : ℕ}
+    {s : Memory.State} (hv : env.Valid X s.frontier) (hw : width ≤ env.mm.w)
+    (hpos : bitPos < env.endBit) :
+    BitAccessPre env.mm.w ⟨env.mm.streamBase, bitPos, width, env.mm.w⟩ s :=
+  ⟨env.endBit, rfl, hv.w_pos, hw, hpos, hv.baseFrontier_le⟩
+
 /-- Framed triple for reading `width` bits at `bitPos < env.endBit`. -/
 theorem readBitsAt_base_ft {env : MinimapBaseSubEnv} {X : ℕ} {s : Memory.State}
     (hv : env.Valid X s.frontier) {bitPos width : ℕ} (hpos : bitPos < env.endBit) :
     Memory.FramedTriple env.mm.w s (readBitsAtGenProg ⟨env.mm.streamBase, bitPos, width, env.mm.w⟩)
       2 ∅ fun r t => r = readBitsAt env.mm.streamBase bitPos width env.mm.w s.mem ∧ t = s :=
   readBitsAtGenProg_framedTriple rfl hv.w_pos hpos hv.baseFrontier_le
+
+/-- Framed triple for reading `width` bits at `bitPos < env.endBit` with known value `val`. -/
+theorem readBitsAt_base_ft_val {env : MinimapBaseSubEnv} {X : ℕ} {s : Memory.State}
+    (hv : env.Valid X s.frontier) {bitPos width val : ℕ} (hpos : bitPos < env.endBit)
+    (heq : readBitsAt env.mm.streamBase bitPos width env.mm.w s.mem = val) :
+    Memory.FramedTriple env.mm.w s
+      (readBitsAtGenProg ⟨env.mm.streamBase, bitPos, width, env.mm.w⟩)
+      2 ∅ fun r t => r = val ∧ t = s :=
+  (readBitsAt_base_ft hv hpos).mono le_rfl fun _ _ h => ⟨h.1.trans heq, h.2⟩
 
 /-- Framed triple for writing `val` across `width` bits at `bitPos < env.writeEndBit`. -/
 theorem writeBitsAt_base_ft {env : MinimapBaseSubEnv} {X : ℕ} {s : Memory.State}

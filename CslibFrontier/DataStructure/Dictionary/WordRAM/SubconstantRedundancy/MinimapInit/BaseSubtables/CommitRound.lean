@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtables.Env
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
@@ -50,10 +51,6 @@ attribute [local wram_arith] MinimapBaseSubEnv.bufEndBit MinimapScanEnv.actEndBi
   MinimapElemEnv.elemEndBit DisjointIntervals MinimapBaseSubEnv.elemOff
   MinimapBaseSubEnv.actOff MinimapBaseSubEnv.bufOff
 
-private abbrev commitSubOf (env : MinimapBaseSubEnv) {X fr subIdx : ℕ} (hv : env.Valid X fr)
-    (hsub : subIdx < env.chooseUn) : { S : Finset (Fin env.mm.uLeaf) // S.card = env.mm.nLeaf } :=
-  (Cslib.BitString.subsetEquiv env.mm.uLeaf env.mm.nLeaf).symm ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩
-
 /-- Word-RAM step committing round match `buf[r]` out of the active ball/bin bitmasks `act`. -/
 def commitRoundStepProg : (MinimapBaseSubEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, subIdx), r) => do
@@ -71,12 +68,6 @@ def commitRoundStepProg : (MinimapBaseSubEnv × ℕ) × ℕ → Memory.Prog ℕ
 @[expose] def CommitRoundStepPre (w : ℕ) : (MinimapBaseSubEnv × ℕ) × ℕ → Memory.State → Prop
   | ((env, subIdx), r), s =>
     ∃ X, env.mm.w = w ∧ env.Valid X s.frontier ∧ subIdx < env.chooseUn ∧ r < env.mm.nLeaf
-
-private theorem commitBitAccessPre {env : MinimapBaseSubEnv} {X bitPos width : ℕ}
-    {s : Memory.State} (hv : env.Valid X s.frontier) (hw : width ≤ env.mm.w)
-    (hpos : bitPos < env.endBit) :
-    BitAccessPre env.mm.w ⟨env.mm.streamBase, bitPos, width, env.mm.w⟩ s :=
-  ⟨env.endBit, rfl, hv.w_pos, hw, hpos, hv.baseFrontier_le⟩
 
 private theorem realizes_commitRoundStep :
     Realizes .exact commitRoundStepProg WordEncoding.encode WordEncoding.encode
@@ -104,11 +95,11 @@ private theorem realizes_commitRoundStep :
     repeat rw [clientState_readBitsAtGenProg] at *
     simp only [clientResult_readBitsAtGenProg] at *
     first
-      | exact commitBitAccessPre hv (Nat.le_of_succ_le hv.idBits_succ_le_w) hel_bd
-      | exact commitBitAccessPre hv hsb_w hbuf_bd
-      | exact commitBitAccessPre hv hv.w_pos ha_bd
+      | exact hv.bitAccessPre (Nat.le_of_succ_le hv.idBits_succ_le_w) hel_bd
+      | exact hv.bitAccessPre hsb_w hbuf_bd
+      | exact hv.bitAccessPre hv.w_pos ha_bd
       | (rw [clientState_writeBitsAtGenProg] at *
-         exact commitBitAccessPre hv hv.w_pos (by
+         exact hv.bitAccessPre hv.w_pos (by
            dsimp only [MinimapBaseSubEnv.mm, MinimapBaseSubEnv.actOff] at *
            omega))
       | (dsimp only [Fits, MinimapBaseSubEnv.mm, MinimapBaseSubEnv.rep,
@@ -191,17 +182,14 @@ private theorem commitRoundStepProg_ft {X subIdx r : ℕ} {env : MinimapBaseSubE
     (rm : Option (Fin env.mm.nLeaf))
     (hbuf : readBitsAt env.mm.streamBase (env.bufOff + r * env.rep.slotBits)
       env.rep.slotBits env.mm.w s.mem = match rm with | none => 0 | some b => 1 + b.val) :
-    let a := (commitSubOf env hv hsub).val.orderEmbOfFin (commitSubOf env hv hsub).property ⟨r, hr⟩
+    let a := (hv.subsetOf hsub).val.orderEmbOfFin (hv.subsetOf hsub).property ⟨r, hr⟩
     Memory.FramedTriple env.mm.w s (commitRoundStepProg ((env, subIdx), r))
       12 env.writeRegion (CommitStepPost env r a rm s) := by
   intro a
-  have hr_val : ∀ {bitPos width val}, bitPos < env.endBit →
-      readBitsAt env.mm.streamBase bitPos width env.mm.w s.mem = val →
-      FramedTriple env.mm.w s (readBitsAtGenProg ⟨env.mm.streamBase, bitPos, width, env.mm.w⟩)
-        2 ∅ fun r t => r = val ∧ t = s :=
-    fun hpos heq => (readBitsAt_base_ft hv hpos).mono le_rfl fun _ _ h => ⟨h.1.trans heq, h.2⟩
-  have hr_el := hr_val (hv.elem_entry_lt hsub hr) (helem ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩ ⟨r, hr⟩)
-  have hr_buf := hr_val ((hv.buf_entry_lt hr).trans_le env.writeEndBit_le_endBit) hbuf
+  have hr_el := readBitsAt_base_ft_val hv (hv.elem_entry_lt hsub hr)
+    (helem ⟨subIdx, hv.chooseUn_eq ▸ hsub⟩ ⟨r, hr⟩)
+  have hr_buf := readBitsAt_base_ft_val hv
+    ((hv.buf_entry_lt hr).trans_le env.writeEndBit_le_endBit) hbuf
   cases rm with
   | none =>
     dsimp only at hr_buf
@@ -263,12 +251,6 @@ private abbrev CommitLoopInv (env : MinimapBaseSubEnv) (s : Memory.State)
     readBitsAt env.mm.streamBase off width env.mm.w t.mem =
       readBitsAt env.mm.streamBase off width env.mm.w s.mem)
 
-private theorem forall_fin_lt_succ {n k : ℕ} (hk : k < n) (P : Fin n → Prop) :
-    (∀ j : Fin n, j.val < k + 1 → P j) ↔ (∀ j : Fin n, j.val < k → P j) ∧ P ⟨k, hk⟩ :=
-  ⟨fun h => ⟨fun j hj => h j (Nat.lt_succ_of_lt hj), h ⟨k, hk⟩ (Nat.lt_succ_self k)⟩,
-   fun ⟨h1, h2⟩ j hj => (Nat.lt_succ_iff_lt_or_eq.mp hj).elim (h1 j) fun heq =>
-     (Fin.ext heq : j = ⟨k, hk⟩) ▸ h2⟩
-
 private theorem ite_zero_ite_one {P Q R : Prop} [Decidable P] [Decidable Q] [Decidable R]
     (h : (¬P ∧ Q) ↔ R) : (if P then 0 else if Q then 1 else 0) = if R then 1 else 0 := by
   split_ifs <;> grind
@@ -281,10 +263,10 @@ private theorem commitRoundLoop_step {X subIdx k : ℕ} {env : MinimapBaseSubEnv
     (hbuf : ∀ r : Fin env.mm.nLeaf, readBitsAt env.mm.streamBase (env.bufOff + r.val *
       env.rep.slotBits) env.rep.slotBits env.mm.w s.mem =
       match rm r with | none => 0 | some b => 1 + b.val)
-    (hinv : CommitLoopInv env s A B (commitSubOf env hv hsub) rm k k t) :
+    (hinv : CommitLoopInv env s A B (hv.subsetOf hsub) rm k k t) :
     CommitRoundStepPre env.mm.w ((env, subIdx), k) t ∧
     Memory.FramedTriple env.mm.w t (commitRoundStepProg ((env, subIdx), k)) 12 env.writeRegion
-      (CommitLoopInv env s A B (commitSubOf env hv hsub) rm (k + 1)) := by
+      (CommitLoopInv env s A B (hv.subsetOf hsub) rm (k + 1)) := by
   obtain ⟨_, hwft, hfrt, hAt, hBt, hdisjt⟩ := hinv
   have hv_t : env.Valid X t.frontier := hfrt.symm ▸ hv
   have helem_t := preserve_elem_of_disj hv helem fun o w _ _ =>
@@ -300,11 +282,11 @@ private theorem commitRoundLoop_step {X subIdx k : ℕ} {env : MinimapBaseSubEnv
       (hoff o w h).trans (hdisjt o w h)⟩⟩
   · rw [hAu u, hAt u]
     refine ite_zero_ite_one ?_
-    simp only [forall_fin_lt_succ hk]
+    simp only [Fin.forall_val_lt_succ hk]
     cases rm ⟨k, hk⟩ <;> grind
   · rw [hBb b, hBt b]
     refine ite_zero_ite_one ?_
-    simp only [forall_fin_lt_succ hk]
+    simp only [Fin.forall_val_lt_succ hk]
     grind
 
 /-- `Memory.FramedTriple` specification for `commitRoundLoopProg`, updating active-item bitmask
