@@ -40,7 +40,6 @@ composition avoid intermediate array/vector conversions.
 
 * `Cslib.Crypto.Protocols.Argon2.blake2b_length`: `blake2b` outputs `outLen` bytes when
   `outLen ≤ 64`.
-* `Cslib.Crypto.Protocols.Argon2.hPrime_le64_eq`: for `outLen ≤ 64`, `H'^T(A) = H^T(LE32(T) || A)`.
 * `Cslib.Crypto.Protocols.Argon2.hPrime_length`: `hPrime outLen input` always outputs exactly
   `outLen` bytes.
 

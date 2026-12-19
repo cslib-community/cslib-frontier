@@ -24,9 +24,9 @@ kernel via `decide +kernel` (pure kernel reduction, zero extra axioms):
    digest and exact 32-byte final tag `c814d9d1…672b6ce8`.
 4. **RFC 9106 Section 5.3 (`Argon2id`, `m=32, t=3, p=4, T=32`)**: exact 64-byte `H_0` pre-hashing
    digest and exact 32-byte final tag `0d640df5…6b01e659`.
-5. **Non-vacuity witnesses**: concrete `ParallelPebbling` of `completeDAG 4` realizing `CMC = 7 ≥ 6
-   = (2 + 1) * 2`, concrete `Argon2Params.Valid` checks, and `Argon2i` access-trace equality across
-   distinct secret inputs.
+5. **Non-vacuity and external `module` interface witnesses**: concrete `Argon2Params.Valid`
+   checks, `Argon2i` access-trace equality across distinct secret inputs, and external `module`
+   edge-membership checks on `argon2iMemoryDAG` without `import all`.
 -/
 
 set_option linter.privateModule false
@@ -166,42 +166,7 @@ theorem rfc9106_argon2id_h0 : initialHash paramsArgon2id rfcInput = h0Argon2id :
 theorem rfc9106_argon2id_tag : argon2 paramsArgon2id rfcInput = tagArgon2id := by
   decide +kernel
 
-/-! ### 6. Concrete Non-Vacuity Witnesses (`ParallelPebbling` and `Argon2i` Trace Invariance) -/
-
-/-- A concrete optimal parallel black pebbling of `completeDAG 4` reaching `{3}` with
-`CMC = 0 + 1 + 2 + 3 + 1 = 7`, witnessing non-vacuity of `cmc_ge_of_depthRobust_sharp` at
-`(e, d) = (2, 2)` (`(2 + 1) * 2 = 6 ≤ 7`) and `(1, 3)` (`(1 + 1) * 3 = 6 ≤ 7`). -/
-private def completeDAG4Pebbling : ParallelPebbling (completeDAG 4) {⟨3, by decide⟩} where
-  configs := [∅, {0}, {0, 1}, {0, 1, 2}, {3}]
-  nonempty := by decide
-  init_empty := rfl
-  valid_steps := by
-    intro i hi
-    match i with
-    | 0 | 1 | 2 | 3 =>
-      simp only [List.getElem_cons_zero, List.getElem_cons_succ, IsParallelStep, completeDAG]
-      decide
-    | _ + 4 =>
-      simp only [List.length_cons, List.length_nil] at hi
-      omega
-  targets_pebbled := by decide
-
-/-- Verify `completeDAG4Pebbling` has `CMC = 7` and satisfies the depth-robustness lower bound. -/
-private example :
-    completeDAG4Pebbling.cumulativeMemoryComplexity = 7 ∧
-    (2 + 1) * 2 ≤ completeDAG4Pebbling.cumulativeMemoryComplexity := by
-  refine ⟨by decide, ?_⟩
-  have hdr := completeDAG_isDepthRobust (n := 4) (e := 2) (by decide)
-  have hreach : ∀ v : Fin 4, ∃ t ∈ ({⟨3, by decide⟩} : Finset (Fin 4)),
-      (completeDAG 4).Reaches v t := by
-    intro v
-    refine ⟨⟨3, by decide⟩, Finset.mem_singleton_self _, ?_⟩
-    by_cases hv : v.val = 3
-    · have : v = ⟨3, by decide⟩ := Fin.ext hv
-      rw [this]; exact .refl
-    · exact Relation.ReflTransGen.single
-        (Finset.mem_filter.2 ⟨Finset.mem_univ _, Fin.lt_def.2 (show v.val < 3 by omega)⟩)
-  exact cmc_ge_of_depthRobust_sharp completeDAG4Pebbling hdr hreach
+/-! ### 6. Concrete Non-Vacuity & External `module` Edge-Interface Checks -/
 
 private def smallArgon2i : Argon2Params :=
   { lanes := 1, tagLen := 32, memKiB := 8, passes := 2, variant := .argon2i }
@@ -219,5 +184,30 @@ private example :
       (argon2AccessTrace smallArgon2i { password := [0xFF], salt := [0xAA] }).map
         accessCoords := by
   decide +kernel
+
+/-- External `module` client check (without `import all`): `argon2MemoryDAG_adj_block_iff` and
+`argon2MemoryDAG_adj_finalSink_iff` expose concrete incoming edges of `argon2iMemoryDAG` for
+`smallArgon2i` (`m = 8, t = 2, p = 1`), including the pass-1 overwrite edge, the data-independent
+reference edge at `(pass = 1, slice = 3, lane = 0, idx = 1)`, and the final-sink edge. -/
+private example :
+    have hval : smallArgon2i.Valid := by decide
+    let G := argon2iMemoryDAG smallArgon2i hval
+    let href := validRefSchedule_dataIndependent hval
+    let vLast := argon2BlockVertex hval (pass := 1) (slice := 3) (lane := 0) (idx := 1)
+      (by decide) (by decide) (by decide) (by decide)
+    let vOld := argon2BlockVertex hval (pass := 0) (slice := 3) (lane := 0) (idx := 1)
+      (by decide) (by decide) (by decide) (by decide)
+    let vRef := argon2RefVertex hval href (pass := 1) (slice := 3) (lane := 0) (idx := 1)
+      (by decide) (by decide) (by decide) (by decide) (by decide)
+    G.Adj vOld vLast ∧ G.Adj vRef vLast ∧ G.Adj vLast (argon2FinalSink smallArgon2i) := by
+  intro hval G href vLast vOld vRef
+  refine ⟨?_, ?_, ?_⟩
+  · exact (argon2MemoryDAG_adj_block_iff hval href (pass := 1) (slice := 3) (lane := 0) (idx := 1)
+      (by decide) (by decide) (by decide) (by decide) vOld).mpr
+      ⟨by decide, Or.inr (Or.inr ⟨by decide, rfl⟩)⟩
+  · exact (argon2MemoryDAG_adj_block_iff hval href (pass := 1) (slice := 3) (lane := 0) (idx := 1)
+      (by decide) (by decide) (by decide) (by decide) vRef).mpr
+      ⟨by decide, Or.inr (Or.inl rfl)⟩
+  · exact (argon2MemoryDAG_adj_finalSink_iff hval href vLast).mpr ⟨⟨0, by decide⟩, rfl⟩
 
 end CslibFrontierTests.Crypto.Argon2
