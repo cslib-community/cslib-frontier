@@ -165,9 +165,11 @@ theorem eval_mapM_range_eq_pi_map {d : ℕ} {α β : Type}
 theorem eval_mapM_range_hybrid_eq_pi_update {d j : ℕ} (hj : j < d) {α β : Type}
     (wSim wChal wReal : ℕ → ProbComp β)
     (tReal tSim : Fin d → ProbComp α) (tChal : ProbComp α) (enc : α → β)
-    (hSim : ∀ i : Fin d, ProbComp.eval (wSim i.val) = (ProbComp.eval (tSim i)).map enc)
+    (hSim : ∀ i : Fin d, i.val < j →
+      ProbComp.eval (wSim i.val) = (ProbComp.eval (tSim i)).map enc)
     (hChal : ProbComp.eval (wChal j) = (ProbComp.eval tChal).map enc)
-    (hReal : ∀ i : Fin d, ProbComp.eval (wReal i.val) = (ProbComp.eval (tReal i)).map enc) :
+    (hReal : ∀ i : Fin d, j < i.val →
+      ProbComp.eval (wReal i.val) = (ProbComp.eval (tReal i)).map enc) :
     ProbComp.eval ((List.range d).mapM fun i =>
         if i < j then wSim i else if i = j then wChal i else wReal i) =
       (ProbComp.eval (OracleComp.pi
@@ -176,13 +178,13 @@ theorem eval_mapM_range_hybrid_eq_pi_update {d j : ℕ} (hj : j < d) {α β : Ty
   refine eval_mapM_range_eq_pi_map _ _ enc fun i => ?_
   by_cases hlt : i.val < j
   · have hne : i ≠ ⟨j, hj⟩ := fun h => Nat.ne_of_lt hlt (congrArg Fin.val h)
-    simp [hlt, hne, Game.hybridFamily, hSim i]
+    simp [hlt, hne, Game.hybridFamily, hSim i hlt]
   · by_cases heq : i.val = j
     · have hi : i = ⟨j, hj⟩ := Fin.ext heq
       subst hi
       simp [hChal]
     · have hne : i ≠ ⟨j, hj⟩ := fun h => heq (congrArg Fin.val h)
       rw [Function.update_of_ne hne]
-      simp [hlt, heq, Game.hybridFamily, hReal i]
+      simp [hlt, heq, Game.hybridFamily, hReal i (by omega)]
 
 end Cslib.Crypto.Game

@@ -134,7 +134,7 @@ section BaseOTFam
 /-- Growing-batch Base-OT family parameterized over a bit-string-equivalent message family
 `Msg n ≃ BitString (msgLen n)` and word-encoded transcripts `(List Bool, List Bool)`, paired with
 word-level realizations of `simOTS` and `simOTR`. -/
-structure BaseOTFamily (Msg : ℕ → Type) [∀ n, Fintype (Msg n)] (msgLen : ℕ → ℕ)
+structure BaseOTFamily (Msg : ℕ → Type) (msgLen : ℕ → ℕ)
     (msgEquiv : ∀ n, Msg n ≃ BitString (msgLen n)) where
   /-- Batch size at parameter `n`. -/
   d : ℕ → ℕ
@@ -162,7 +162,7 @@ structure BaseOTFamily (Msg : ℕ → Type) [∀ n, Fintype (Msg n)] (msgLen : �
 
 /-- Extension of `BaseOTFamily` adding a word-level Base-OT execution program `wordExec` matching
 `(ot n).exec`, for reductions that directly execute the underlying Base-OT scheme. -/
-structure ExecBaseOTFamily (Msg : ℕ → Type) [∀ n, Fintype (Msg n)] (msgLen : ℕ → ℕ)
+structure ExecBaseOTFamily (Msg : ℕ → Type) (msgLen : ℕ → ℕ)
     (msgEquiv : ∀ n, Msg n ≃ BitString (msgLen n)) extends
     BaseOTFamily Msg msgLen msgEquiv where
   /-- Word-level Base-OT execution. -/
@@ -178,7 +178,7 @@ structure ExecBaseOTFamily (Msg : ℕ → Type) [∀ n, Fintype (Msg n)] (msgLen
 
 namespace BaseOTFamily
 
-variable {Msg : ℕ → Type} [∀ n, Fintype (Msg n)] {msgLen : ℕ → ℕ}
+variable {Msg : ℕ → Type} {msgLen : ℕ → ℕ}
   {msgEquiv : ∀ n, Msg n ≃ BitString (msgLen n)}
 
 /-- Uniform strict-PPT efficiency bundle for a `BaseOTFamily` (batch size, message bit-length, and
@@ -192,10 +192,6 @@ structure IsEfficient (F : BaseOTFamily Msg msgLen msgEquiv) : Prop where
   wordSimOTS : IsPPTOn encWordBaseOTSenderSimInput encBits fun p => F.wordSimOTS p.1 p.2
   /-- `wordSimOTR` is uniform strict-PPT. -/
   wordSimOTR : IsPPTOn encWordBaseOTRecvSimInput encBits fun p => F.wordSimOTR p.1 p.2.1 p.2.2
-
-/-- Nonemptiness of `Msg n`, derived from `msgEquiv n : Msg n ≃ BitString (msgLen n)`. -/
-theorem nonempty_msg (_ : BaseOTFamily Msg msgLen msgEquiv) (n : ℕ) : Nonempty (Msg n) :=
-  ⟨(msgEquiv n).symm 0⟩
 
 /-- Encode typed OT message pairs `m` into `List WordMsgPair`. -/
 @[expose] def encodePairs (F : BaseOTFamily Msg msgLen msgEquiv) (n : ℕ)
@@ -261,12 +257,13 @@ theorem wordCanonMsgs_eq (F : BaseOTFamily Msg msgLen msgEquiv) (n : ℕ) (ws : 
 
 /-- Sampling `F.d n` fair-coin words of length `msgLen n` equals the canonical word encoding of a
 uniform message vector `Fin (F.d n) → Msg n`. -/
-theorem eval_sampleMsgs_eq_uniform (F : BaseOTFamily Msg msgLen msgEquiv) (n : ℕ) :
-    letI : Nonempty (Msg n) := F.nonempty_msg n
+theorem eval_sampleMsgs_eq_uniform (F : BaseOTFamily Msg msgLen msgEquiv) (n : ℕ)
+    [Fintype (Msg n)] :
+    letI : Nonempty (Msg n) := ⟨(msgEquiv n).symm 0⟩
     ProbComp.eval ((List.range (F.d n)).mapM fun _ => BitString.sampleList (msgLen n)) =
       (ProbComp.eval (ProbComp.uniform (Fin (F.d n) → Msg n))).map
         fun f => List.ofFn fun i => List.ofFn (msgEquiv n (f i)) := by
-  let : Nonempty (Msg n) := F.nonempty_msg n
+  let : Nonempty (Msg n) := ⟨(msgEquiv n).symm 0⟩
   rw [Game.eval_mapM_range_eq_pi_map _ (fun _ : Fin (F.d n) => ProbComp.uniform (Msg n))
     (fun s => List.ofFn (msgEquiv n s)) fun _ => by
       rw [BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform]
@@ -275,15 +272,16 @@ theorem eval_sampleMsgs_eq_uniform (F : BaseOTFamily Msg msgLen msgEquiv) (n : �
 
 /-- Sampling `F.d n` fair-coin `WordMsgPair`s of length `msgLen n` equals `F.encodePairs n` of a
 uniform message-pair matrix `Fin (F.d n) → Bool → Msg n`. -/
-theorem eval_samplePairs_eq_uniform (F : BaseOTFamily Msg msgLen msgEquiv) (n : ℕ) :
-    letI : Nonempty (Msg n) := F.nonempty_msg n
+theorem eval_samplePairs_eq_uniform (F : BaseOTFamily Msg msgLen msgEquiv) (n : ℕ)
+    [Fintype (Msg n)] :
+    letI : Nonempty (Msg n) := ⟨(msgEquiv n).symm 0⟩
     ProbComp.eval ((List.range (F.d n)).mapM fun _ => do
         let s0 ← BitString.sampleList (msgLen n)
         let s1 ← BitString.sampleList (msgLen n)
         return WordMsgPair.mk s0 s1) =
       (ProbComp.eval (ProbComp.uniform (Fin (F.d n) → Bool → Msg n))).map
         (F.encodePairs n) := by
-  let : Nonempty (Msg n) := F.nonempty_msg n
+  let : Nonempty (Msg n) := ⟨(msgEquiv n).symm 0⟩
   rw [Game.eval_mapM_range_eq_pi_map _ (fun _ : Fin (F.d n) => ProbComp.uniform (Bool → Msg n))
     (fun p => WordMsgPair.mk (List.ofFn (msgEquiv n (p false)))
       (List.ofFn (msgEquiv n (p true)))) fun _ => by
@@ -338,7 +336,7 @@ end BaseOTFamily
 
 namespace ExecBaseOTFamily
 
-variable {Msg : ℕ → Type} [∀ n, Fintype (Msg n)] {msgLen : ℕ → ℕ}
+variable {Msg : ℕ → Type} {msgLen : ℕ → ℕ}
   {msgEquiv : ∀ n, Msg n ≃ BitString (msgLen n)}
 
 /-- Uniform strict-PPT efficiency bundle for an `ExecBaseOTFamily`, extending

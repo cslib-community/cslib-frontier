@@ -153,8 +153,8 @@ attribute [instance] BitRingFamily.ring BitRingFamily.fintype
 
 namespace BitRingFamily
 
-/-- `R.wordZero n` has length `R.bitLen n` (in particular `≤ R.bitLen n`). -/
-theorem wordZero_length (R : BitRingFamily) (n : ℕ) : (R.wordZero n).length ≤ R.bitLen n := by
+/-- `R.wordZero n` has length `R.bitLen n`. -/
+theorem wordZero_length (R : BitRingFamily) (n : ℕ) : (R.wordZero n).length = R.bitLen n := by
   rw [R.wordZero_eq, List.length_ofFn]
 
 /-- Canonical bit-list encoding of a ring element. -/
@@ -320,7 +320,7 @@ theorem poly_wordSum {R : BitRingFamily} (hR : R.IsEfficient) {α : Type} {encIn
       (hR.bitLen.comp hparam).polyBounded_length
   exact ComputableInPolyTime.foldlWith_inv hparam hxs (hR.wordZero.comp hparam) hR.wordAdd
     (fun a acc => acc.length ≤ R.bitLen (param a))
-    (fun a => R.wordZero_length (param a))
+    (fun a => (R.wordZero_length (param a)).le)
     (fun a _ _ _ _ => R.wordAdd_length (param a) _ _)
     hbitLen_poly (fun _ _ h => h)
 

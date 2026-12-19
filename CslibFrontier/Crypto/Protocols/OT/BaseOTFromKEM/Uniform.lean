@@ -804,9 +804,9 @@ private theorem eval_senderWordReduction_eq (F : ObliviousKEMFamily)
       have hget : ∀ i : Fin (γ n).length, (γ n).getD i.val false = typedChoices γ n i := fun i => by
         simp [typedChoices, List.getD_eq_getElem?_getD, i.isLt]
       rw [Game.eval_mapM_range_hybrid_eq_pi_update hj
-        (hSim := fun _ => eval_wordSenderSlotSim_eq F n)
+        (hSim := fun _ _ => eval_wordSenderSlotSim_eq F n)
         (hChal := by rw [hget ⟨j, hj⟩]; exact eval_wordSenderSlotChallenge_eq F n _ pk)
-        (hReal := fun i => by rw [hget i]; exact eval_wordSenderSlotReal_eq F n _)]
+        (hReal := fun i _ => by rw [hget i]; exact eval_wordSenderSlotReal_eq F n _)]
       rw [PMF.bind_map, map_chosen_eq_ofFn]
       rfl
     · simp [hj]
@@ -834,14 +834,14 @@ private theorem eval_recvWordReduction_eq (F : ObliviousKEMFamily)
         simp [typedChoices, List.getD_eq_getElem?_getD, i.isLt]
       dsimp only [wordRecvHybridSlot]
       rw [Game.eval_mapM_range_hybrid_eq_pi_update hj
-        (hSim := fun i => by
+        (hSim := fun i _ => by
           rw [hget i]
           simpa [ObliviousKEMFamily.typedMessages] using
             eval_wordRecvSlotSim_eq F n (typedChoices γ n i)
               (if typedChoices γ n i then ((m n).getD i.val ⟨[], []⟩).m1
                 else ((m n).getD i.val ⟨[], []⟩).m0))
         (hChal := by rw [hget ⟨j, hj⟩, eval_wordRecvSlotChallenge_eq])
-        (hReal := fun i => by
+        (hReal := fun i _ => by
           rw [hget i]
           exact eval_wordRecvSlotReal_eq F n ((m n).getD i.val ⟨[], []⟩) (typedChoices γ n i))]
       rw [PMF.bind_map, map_chosen_eq_ofFn]

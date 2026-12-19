@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Option.Bind
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop.HybridStep
