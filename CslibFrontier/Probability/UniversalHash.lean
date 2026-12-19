@@ -32,6 +32,9 @@ information-theoretic results; efficient sampling and evaluation require separat
 
 * `Cslib.Probability.IsTwoUniversal`: `1 / |Output|`-universal families.
 * `Cslib.Probability.seededHash`: reveal the independent hash seed and its digest together.
+* `Cslib.Probability.uniformMapSeededHash`, `Cslib.Probability.uniformMapSeededUniform`: joint laws
+  of deterministic leakage `f x`, an independent hash seed `s`, and either `hash s x` or a uniform
+  digest `u` for uniform `x`.
 
 ## Main results
 
@@ -49,6 +52,9 @@ information-theoretic results; efficient sampling and evaluation require separat
   `ε`-universal families.
 * `Cslib.Probability.IsTwoUniversal.leftover_hash`: its form for universal families.
 * `Cslib.Probability.IsTwoUniversal.leftover_hash_conditional`: extraction with side information.
+* `Cslib.Probability.IsTwoUniversal.leftover_hash_uniform_map`,
+  `Cslib.Probability.IsTwoUniversal.leftover_hash_of_card_image_le`: conditional leftover hash
+  lemma for deterministic leakage `f x` of a uniform input `x`.
 
 ## References
 
@@ -368,5 +374,90 @@ theorem IsTwoUniversal.leftover_hash_conditional [Nonempty Output]
   apply (le_div_iff₀ (by norm_num : (0 : ℝ) < 2)).mpr
   apply Real.le_sqrt_of_sq_le
   nlinarith [hhash.leftover_hash_conditional_sq side source]
+
+omit [Fintype Seed] [Finite Input] [Fintype Output] in
+/-- Joint distribution `(f x, s, hash s x)` for uniform `x ← Input` and independent seed
+`s ← seed`, revealing deterministic leakage `f x`, the seed, and the hash digest. -/
+noncomputable def uniformMapSeededHash [Fintype Input] [Nonempty Input]
+    {Side : Type*} (f : Input → Side) (seed : PMF Seed)
+    (hash : Seed → Input → Output) : PMF (Side × Seed × Output) :=
+  (PMF.uniformOfFintype Input).bind fun x => seed.map fun s => (f x, s, hash s x)
+
+omit [Fintype Seed] [Finite Input] in
+/-- Ideal joint distribution `(f x, s, u)` replacing the hash digest in `uniformMapSeededHash`
+with an independent uniform output `u ← Output`. -/
+noncomputable def uniformMapSeededUniform [Fintype Input] [Nonempty Input] [Nonempty Output]
+    {Side : Type*} (f : Input → Side) (seed : PMF Seed) : PMF (Side × Seed × Output) :=
+  (PMF.uniformOfFintype Input).bind fun x =>
+    seed.bind fun s => (PMF.uniformOfFintype Output).map fun u => (f x, s, u)
+
+omit [Fintype Seed] [Finite Input] [Fintype Output] in
+/-- The conditional joint law built from conditioning `(f x, x)` on `f x` coincides with
+`uniformMapSeededHash f seed hash`. -/
+private theorem conditional_seededHash_eq_uniformMapSeededHash [Fintype Input] [Nonempty Input]
+    {Side : Type*} (f : Input → Side) (seed : PMF Seed) (hash : Seed → Input → Output) :
+    let joint : PMF (Side × Input) := (PMF.uniformOfFintype Input).map fun x => (f x, x)
+    (joint.map Prod.fst).bind
+        (fun y => (seededHash seed (PMF.conditionalSnd joint y) hash).map (y, ·)) =
+      uniformMapSeededHash f seed hash := by
+  intro joint
+  have hstep :
+      (joint.map Prod.fst).bind
+          (fun y => (seededHash seed (PMF.conditionalSnd joint y) hash).map (y, ·)) =
+        ((joint.map Prod.fst).bind fun y => (PMF.conditionalSnd joint y).map (y, ·)).bind
+          (fun p => seed.map fun s => (p.1, s, hash s p.2)) := by
+    rw [PMF.bind_bind]
+    simp only [seededHash_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+  rw [hstep, PMF.bind_conditionalSnd joint]
+  simp only [joint, uniformMapSeededHash, PMF.bind_map, Function.comp_def]
+
+omit [Fintype Seed] [Finite Input] in
+/-- The ideal conditional joint law coincides with `uniformMapSeededUniform f seed`. -/
+private theorem conditional_uniform_eq_uniformMapSeededUniform [Fintype Input] [Nonempty Input]
+    [Nonempty Output] {Side : Type*} (f : Input → Side) (seed : PMF Seed) :
+    let joint : PMF (Side × Input) := (PMF.uniformOfFintype Input).map fun x => (f x, x)
+    (joint.map Prod.fst).bind
+        (fun y => (seed.bind fun s => (PMF.uniformOfFintype Output).map (s, ·)).map (y, ·)) =
+      uniformMapSeededUniform f seed := by
+  intro joint
+  simp only [joint, uniformMapSeededUniform, PMF.map_comp, PMF.bind_map, PMF.map_bind,
+    Function.comp_def]
+
+omit [Finite Input] in
+/-- **Conditional leftover hash lemma for deterministic leakage of a uniform source.**
+For any `f : Input → Side` and any two-universal hash family `hash : Seed → Input → Output` under
+`seed`, `(f x, s, hash s x)` for uniform `x ← Input` and independent `s ← seed` is within
+statistical distance `√(|Output| · |image f| / |Input|) / 2` of `(f x, s, u)` for independent
+uniform `u ← Output`. -/
+theorem IsTwoUniversal.leftover_hash_uniform_map [Fintype Input] [Nonempty Input]
+    [Nonempty Output] {Side : Type*} [Fintype Side] [DecidableEq Side]
+    {seed : PMF Seed} {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash)
+    (f : Input → Side) :
+    dist (uniformMapSeededHash f seed hash) (uniformMapSeededUniform f seed) ≤
+      Real.sqrt ((Fintype.card Output : ℝ) * (Finset.univ.image f).card / Fintype.card Input) /
+        2 := by
+  let joint : PMF (Side × Input) := (PMF.uniformOfFintype Input).map fun x => (f x, x)
+  have hlhl := hhash.leftover_hash_conditional (joint.map Prod.fst) (PMF.conditionalSnd joint)
+  rw [conditional_seededHash_eq_uniformMapSeededHash f seed hash,
+    conditional_uniform_eq_uniformMapSeededUniform f seed,
+    avg_collisionProbability_conditionalSnd_uniform_map f, ← mul_div_assoc] at hlhl
+  exact hlhl
+
+omit [Finite Input] in
+/-- **Conditional leftover hash lemma for functions of bounded image size.**
+If `f : Input → Side` has image cardinality at most `L` and `hash : Seed → Input → Output` is
+two-universal under `seed`, then `(f x, s, hash s x)` is within statistical distance
+`√(|Output| · L / |Input|) / 2` of `(f x, s, u)`. -/
+theorem IsTwoUniversal.leftover_hash_of_card_image_le [Fintype Input] [Nonempty Input]
+    [Nonempty Output] {Side : Type*} [Fintype Side] [DecidableEq Side]
+    {seed : PMF Seed} {hash : Seed → Input → Output} (hhash : IsTwoUniversal seed hash)
+    {f : Input → Side} {L : ℕ} (hcard : (Finset.univ.image f).card ≤ L) :
+    dist (uniformMapSeededHash f seed hash) (uniformMapSeededUniform f seed) ≤
+      Real.sqrt ((Fintype.card Output : ℝ) * L / Fintype.card Input) / 2 := by
+  refine (hhash.leftover_hash_uniform_map f).trans ?_
+  have hle : (Fintype.card Output : ℝ) * (Finset.univ.image f).card / Fintype.card Input ≤
+      (Fintype.card Output : ℝ) * L / Fintype.card Input := by
+    gcongr
+  exact div_le_div_of_nonneg_right (Real.sqrt_le_sqrt hle) (by norm_num)
 
 end Cslib.Probability

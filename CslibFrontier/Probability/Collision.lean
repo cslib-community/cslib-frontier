@@ -37,6 +37,9 @@ The distance-to-uniform estimate is the Cauchy–Schwarz step in the leftover ha
 * `Cslib.Probability.PMF.collisionProbability_pos`, `collisionProbability_le_one`,
   `toReal_le_sqrt_of_collisionProbability_le`: elementary bounds.
 * `Cslib.Probability.PMF.collisionProbability_sq_le_sum_pow_three`: Jensen, `‖p‖₂⁴ ≤ ‖p‖₃³`.
+* `Cslib.Probability.PMF.collisionProbability_conditionalSnd_uniform_map`,
+  `Cslib.Probability.PMF.avg_collisionProbability_conditionalSnd_uniform_map`: fiberwise and
+  average conditional collision probability of a uniform input given a deterministic image.
 * `Cslib.Probability.PMF.four_mul_dist_sq_le_card_mul_sum_sq`: Cauchy–Schwarz between
   statistical distance and `ℓ₂` distance.
 * `Cslib.Probability.PMF.dist_uniform_le`: distance to uniform from excess collisions.
@@ -188,6 +191,36 @@ theorem collisionProbability_conditionalSnd_uniform_map [Fintype α] [Nonempty �
   classical
   rw [conditionalSnd_uniform_map, collisionProbability_map_of_injective _ _ Subtype.val_injective,
     collisionProbability_uniform, Nat.card_eq_fintype_card]
+
+/-- Average conditional collision probability of a uniform input `a ← α` given its image `f a`
+equals `|image f| / |α|`. -/
+theorem avg_collisionProbability_conditionalSnd_uniform_map [Fintype α] [Nonempty α]
+    [Fintype β] [DecidableEq β] (f : α → β) :
+    let joint : PMF (β × α) := (PMF.uniformOfFintype α).map fun a => (f a, a)
+    ∑ b : β, ((joint.map Prod.fst) b).toReal * collisionProbability (conditionalSnd joint b) =
+      ((Finset.univ.image f).card : ℝ) / Fintype.card α := by
+  intro joint
+  have hfst : joint.map Prod.fst = (PMF.uniformOfFintype α).map f := by
+    simp only [joint, PMF.map_comp, Function.comp_def]
+  have hterm (b : β) :
+      ((joint.map Prod.fst) b).toReal * collisionProbability (conditionalSnd joint b) =
+        if b ∈ Finset.univ.image f then (Fintype.card α : ℝ)⁻¹ else 0 := by
+    rw [hfst, PMF.uniformOfFintype_map_apply, ENNReal.toReal_div, ENNReal.toReal_natCast,
+      ENNReal.toReal_natCast]
+    by_cases hb : b ∈ Finset.univ.image f
+    · rw [ite_eq_left hb]
+      obtain ⟨a₀, -, ha₀⟩ := Finset.mem_image.mp hb
+      have : Nonempty {a // f a = b} := ⟨⟨a₀, ha₀⟩⟩
+      have hpos : (Nat.card {a // f a = b} : ℝ) ≠ 0 := by
+        exact_mod_cast (Nat.card_pos (α := {a // f a = b})).ne'
+      rw [collisionProbability_conditionalSnd_uniform_map f b]
+      field_simp [hpos]
+    · rw [ite_eq_right hb]
+      have : IsEmpty {a // f a = b} := ⟨fun ⟨a, ha⟩ =>
+        hb (Finset.mem_image.mpr ⟨a, Finset.mem_univ a, ha⟩)⟩
+      simp [Nat.card_eq_fintype_card, Fintype.card_eq_zero]
+  simp_rw [hterm]
+  rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
 
 /-- **Cauchy–Schwarz between `ℓ₁` and `ℓ₂`.** On `n` points, `4 dist(p, q)² ≤ n ‖p - q‖₂²`. -/
 theorem four_mul_dist_sq_le_card_mul_sum_sq [Fintype α] (p q : PMF α) :
