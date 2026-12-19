@@ -10,14 +10,16 @@ module
 public import CslibFrontier.Computability.MCSP.SharpMagnification.ExpanderWalkPerm
 public import CslibFrontier.Computability.MCSP.SharpMagnification.ExplicitHighGirth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
+public import Mathlib.Analysis.Asymptotics.Defs
 import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogSharpHash
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.BitString.ListParity
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Foundations.Probability.ProductDensity
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Event
-import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Probability.StatisticalDistance.UniformMod
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
@@ -26,25 +28,27 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Explicit Polylogarithmic-Seed Sharp `B₂` Hash Family (CLY22 Construction 5 & Theorem 3.9)
+# Explicit Polylogarithmic-Seed Sharp `B₂` Hash Steps toward `#14011`
 
-This module closes the explicitness and polylogarithmic seed-length gap of Chen, Li, and Yang
-(CCC 2022, ECCC TR22-086, Construction 5 and Theorem 3.9), lifting the fixed-`n` non-explicit
-constructions of `ExpanderWalkHash.lean` and `PolylogSharpHash.lean` to a single **uniform,
-explicitly binary-seeded, polynomial-time computable** `B₂` almost-universal hash family with
+Intermediate explicit-hash steps toward `#14011` (after Chen, Li, and Yang, CCC 2022 /
+ECCC TR22-086, Construction 5 and Theorem 3.9; `#14011` stays open until the asymptotic
+magnification endpoints land). This module lifts the fixed-`n` non-explicit constructions of
+`ExpanderWalkHash.lean` and `PolylogSharpHash.lean` to a uniform, explicitly binary-seeded,
+polynomial-time computable `B₂` almost-universal hash family with
 `O(ℓ * log ^ 3 n) = o(log ^ 5 n)` seed length:
 
 1. **Binary-seeded `k`-wise coordinate sampler (`kwiseBitsCoord`, `kwiseBitsCoord_miss_prob_le`):**
    Decodes `2 * (ℓ + 1)` coefficients in `ZMod q` (`q = bertrandPrime n`) from contiguous
-   `(2 * L + ℓ + 4)`-bit chunks of a binary seed, evaluates the degree-`< 2 * (ℓ + 1)` polynomial
-   modulo `q` via `Polynomial.evalCoeffListMod`, and reduces modulo `n`.
+   `(2 * L + ℓ + 4)`-bit blocks of a binary seed via `Cslib.BitString.block`, evaluates the
+   degree-`< 2 * (ℓ + 1)` polynomial modulo `q` via `Polynomial.evalCoeffListMod`, and reduces
+   modulo `n`.
 2. **Explicit moderate-shrinkage hash (`clyModerateHashB2`, `clyModerateHashEval`):**
    Combines the deterministic polynomial-time high-girth graph `greedyHighGirthEdges`, the
    expander-walk Feistel permutation `feistelWalkPerm`, and `kwiseBitsCoord` into an
    `ExplicitHashB2 n (m + m) (clyModerateSeedLen n ℓ) (2 * n)` family with collision probability
    at most `2 * Real.exp (-ℓ / 20480)`.
 3. **Final sharp hash family (`clyFinalHashB2`, `clyFinalHashEval`,
-   `asymptotic_clyFinalHashB2_theorem39`):**
+   `clyFinalHashB2_asymptotic_step`):**
    Composes `clyModerateHashB2` with `explicitExpanderWalkHashB2` via `ExplicitHashB2.comp`:
    - Binary seed length `clyFinalSeedLen n ℓ ≤ 7000000 * ℓ * (Nat.log 2 n) ^ 3`, which is
      `o((Nat.log 2 n) ^ 5)` for any `ℓ n ≤ clyPolylogMaxOutputLength n` (`L ^ 2 / (1280 * LL)`).
@@ -73,17 +77,12 @@ open scoped BigOperators ENNReal NNReal Cslib.Probability.PMF
 
 section BinaryKWiseSampler
 
-/-- Decode `k` modular coefficients in `ZMod q` from a binary seed `s : BitString (k * chunk)` by
-reading `k` contiguous `chunk`-bit blocks via `BitString.equivFin`. -/
-@[expose] def decodeKwiseCoeffs (q k chunk : ℕ) (s : BitString (k * chunk)) : Fin k → ZMod q :=
-  fun i => ((BitString.equivFin chunk (bitStringBlocksEquiv chunk k
-    (Equiv.piCongrLeft' (fun _ => Bool) (finCongr (mul_comm k chunk)) s) i)).val : ZMod q)
-
 /-- Sample `b` coordinates in `Fin n` from a binary seed `s : BitString (k * chunk)` using a
-degree-`< k` polynomial over `ZMod q`. -/
+degree-`< k` polynomial over `ZMod q` whose coefficients are decoded from `chunk`-bit blocks. -/
 @[expose] def kwiseBitsCoord {n b k chunk : ℕ} (q : ℕ) (hn : 0 < n) (s : BitString (k * chunk))
     (j : Fin b) : Fin n :=
-  ⟨(polynomialHash (decodeKwiseCoeffs q k chunk s) (j.val : ZMod q)).val % n, Nat.mod_lt _ hn⟩
+  ⟨(polynomialHash (fun i : Fin k => ((BitString.equivFin chunk (block s i)).val : ZMod q))
+      (j.val : ZMod q)).val % n, Nat.mod_lt _ hn⟩
 
 /-- Executable list of `k` natural-number coefficients read from `chunk`-bit slices of `seed`. -/
 @[expose] def extractKwiseCoeffs (k chunk : ℕ) (seed : List Bool) : List ℕ :=
@@ -98,25 +97,13 @@ degree-`< k` polynomial over `ZMod q`. -/
 private theorem getElem_extractKwiseCoeffs_ofFn (k chunk : ℕ) (s : BitString (k * chunk))
     (i : Fin k) :
     (extractKwiseCoeffs k chunk (List.ofFn s)).getD i.val 0 =
-      (BitString.equivFin chunk (bitStringBlocksEquiv chunk k
-        (Equiv.piCongrLeft' (fun _ => Bool) (finCongr (mul_comm k chunk)) s) i)).val := by
+      (BitString.equivFin chunk (block s i)).val := by
   have hi : i.val < (extractKwiseCoeffs k chunk (List.ofFn s)).length := by
     simp [extractKwiseCoeffs]
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
   simp only [extractKwiseCoeffs, List.getElem_map, List.getElem_range]
-  have hslice : ((List.ofFn s).drop (i.val * chunk)).take chunk =
-      List.ofFn (bitStringBlocksEquiv chunk k
-        (Equiv.piCongrLeft' (fun _ => Bool) (finCongr (mul_comm k chunk)) s) i) := by
-    apply List.ext_getElem
-    · simp only [List.length_take, List.length_drop, List.length_ofFn]
-      have : i.val * chunk + chunk ≤ k * chunk := by nlinarith [i.isLt]
-      omega
-    · intro r hr₁ hr₂
-      simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, bitStringBlocksEquiv,
-        Equiv.coe_fn_mk, Equiv.piCongrLeft'_apply, finCongr_symm, finCongr_apply, Fin.cast_mk]
-      congr 1
-      exact Fin.ext (by dsimp; ring)
-  rw [hslice, lsbValue_ofFn]
+  change lsbValue (listBlock chunk (List.ofFn s) i.val) = _
+  rw [listBlock_ofFn, lsbValue_ofFn]
 
 /-- Pointwise agreement of `kwiseBitsCoordEval` with `kwiseBitsCoord`. -/
 theorem kwiseBitsCoordEval_eq {n b q k chunk : ℕ} (hn : 0 < n) [NeZero q]
@@ -124,7 +111,8 @@ theorem kwiseBitsCoordEval_eq {n b q k chunk : ℕ} (hn : 0 < n) [NeZero q]
     kwiseBitsCoordEval n q k chunk (List.ofFn s) j.val = (kwiseBitsCoord q hn s j).val := by
   have hpoly :
       (Polynomial.evalCoeffListMod q j.val (extractKwiseCoeffs k chunk (List.ofFn s)) : ZMod q) =
-        polynomialHash (decodeKwiseCoeffs q k chunk s) (j.val : ZMod q) := by
+        polynomialHash (fun i : Fin k => ((BitString.equivFin chunk (block s i)).val : ZMod q))
+          (j.val : ZMod q) := by
     rw [Polynomial.natCast_evalCoeffListMod, Polynomial.ofCoeffList_eq_sum,
       ← Polynomial.coe_evalRingHom, map_sum]
     simp only [Polynomial.coe_evalRingHom, Polynomial.eval_mul, Polynomial.eval_C,
@@ -132,65 +120,21 @@ theorem kwiseBitsCoordEval_eq {n b q k chunk : ℕ} (hn : 0 < n) [NeZero q]
       List.length_range]
     rw [← Fin.sum_univ_eq_sum_range]
     refine sum_congr rfl fun i _ => ?_
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp)]
-    simp only [List.getElem_map, List.getElem_range, Option.getD_some]
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp), Option.getD_some,
+      List.getElem_map]
     have hg := getElem_extractKwiseCoeffs_ofFn k chunk s i
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [extractKwiseCoeffs]),
       Option.getD_some] at hg
-    simp only [extractKwiseCoeffs, List.getElem_map, List.getElem_range] at hg
+    simp only [extractKwiseCoeffs] at hg
     rw [hg]
-    rfl
   have hlt : Polynomial.evalCoeffListMod q j.val (extractKwiseCoeffs k chunk (List.ofFn s)) < q :=
     Polynomial.evalCoeffListMod_lt_modulus j.val _
   have hval :
       Polynomial.evalCoeffListMod q j.val (extractKwiseCoeffs k chunk (List.ofFn s)) =
-        (polynomialHash (decodeKwiseCoeffs q k chunk s) (j.val : ZMod q)).val := by
+        (polynomialHash (fun i : Fin k => ((BitString.equivFin chunk (block s i)).val : ZMod q))
+          (j.val : ZMod q)).val := by
     rw [← hpoly, ZMod.val_natCast_of_lt hlt]
   simp only [kwiseBitsCoordEval, kwiseBitsCoord, Nat.max_eq_left hn, hval]
-
-/-- Statistical distance between `decodeKwiseCoeffs` on a uniform binary seed and a uniform
-coefficient tuple `Fin k → ZMod q` is at most `k * q / 2 ^ chunk`. -/
-private theorem dist_decodeKwiseCoeffs_le (q k chunk : ℕ) [NeZero q] :
-    dist ((PMF.uniformOfFintype (BitString (k * chunk))).map (decodeKwiseCoeffs q k chunk))
-      (PMF.uniformOfFintype (Fin k → ZMod q)) ≤ (k : ℝ) * q / (2 ^ chunk : ℝ) := by
-  classical
-  let e : BitString (k * chunk) ≃ (Fin k → Fin (2 ^ chunk)) :=
-    ((Equiv.piCongrLeft' (fun _ => Bool) (finCongr (mul_comm k chunk))).trans
-      (bitStringBlocksEquiv chunk k)).trans (Equiv.piCongrRight fun _ => BitString.equivFin chunk)
-  have hmap : (PMF.uniformOfFintype (BitString (k * chunk))).map e =
-      PMF.uniformOfFintype (Fin k → Fin (2 ^ chunk)) := by
-    ext f
-    have hiff (a : BitString (k * chunk)) : f = e a ↔ a = e.symm f := by
-      rw [eq_comm, e.eq_symm_apply.symm]
-    simp [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype, hiff, Fintype.card_congr e]
-  have hfac :
-      (PMF.uniformOfFintype (BitString (k * chunk))).map (decodeKwiseCoeffs q k chunk) =
-        (PMF.uniformOfFintype (Fin k → Fin (2 ^ chunk))).map
-          (fun ds i => ((ds i).val : ZMod q)) := by
-    rw [← hmap, PMF.map_comp]
-    rfl
-  have hpi1 : PMF.uniformOfFintype (Fin k → Fin (2 ^ chunk)) =
-      Probability.PMF.pi (fun _ : Fin k => PMF.uniformOfFintype (Fin (2 ^ chunk))) := by
-    ext f
-    simp [PMF.uniformOfFintype_apply, Probability.PMF.pi_apply, Fintype.card_pi,
-      Finset.prod_const, ENNReal.inv_pow]
-  have hpi2 : PMF.uniformOfFintype (Fin k → ZMod q) =
-      Probability.PMF.pi (fun _ : Fin k => PMF.uniformOfFintype (ZMod q)) := by
-    ext f
-    simp [PMF.uniformOfFintype_apply, Probability.PMF.pi_apply, Fintype.card_pi,
-      Finset.prod_const, ENNReal.inv_pow]
-  rw [hfac, hpi1, hpi2,
-    ← Probability.PMF.pi_map (f := fun (_ : Fin k) (x : Fin (2 ^ chunk)) => (x.val : ZMod q))]
-  refine (Probability.PMF.dist_pi_le_sum _ _).trans ?_
-  have h2chunk : NeZero (2 ^ chunk) := ⟨by positivity⟩
-  calc ∑ _ : Fin k,
-        dist ((PMF.uniformOfFintype (Fin (2 ^ chunk))).map fun x => (x.val : ZMod q))
-          (PMF.uniformOfFintype (ZMod q))
-      ≤ ∑ _ : Fin k, (q : ℝ) / (2 ^ chunk : ℝ) := by
-        refine sum_le_sum fun _ _ => ?_
-        simpa using Probability.PMF.dist_map_natCast_uniformOfFintype_le_div (2 ^ chunk) q
-    _ = (k : ℝ) * q / (2 ^ chunk : ℝ) := by
-        simp [Finset.sum_const, nsmul_eq_mul, mul_div_assoc]
 
 /-- **Binary-seeded `k`-wise coordinate sampling bound:** using `2 * m_ind` `chunk`-bit
 coefficients reduced modulo prime `q` (`b ≤ q`, `n ≤ q ≤ 2 * n`), `b` sampled coordinates miss a
@@ -207,27 +151,26 @@ theorem kwiseBitsCoord_miss_prob_le {n b q m_ind chunk r : ℕ} (hn : 0 < n) [Fa
   let E : Set (Fin (2 * m_ind) → ZMod q) :=
     {key | ∀ j : Fin b, z (kwiseSampleCoord hn key j) = false}
   let μ := (PMF.uniformOfFintype (BitString (2 * m_ind * chunk))).map
-    (decodeKwiseCoeffs q (2 * m_ind) chunk)
+    fun s (j : Fin (2 * m_ind)) => ((BitString.equivFin chunk (block s j)).val : ZMod q)
   let ν := PMF.uniformOfFintype (Fin (2 * m_ind) → ZMod q)
   have hμ : (μ.toOuterMeasure E).toReal =
       ((Finset.univ.filter fun s : BitString (2 * m_ind * chunk) =>
         ∀ j : Fin b, z (kwiseBitsCoord q hn s j) = false).card : ℝ) /
         (Fintype.card (BitString (2 * m_ind * chunk)) : ℝ) := by
     rw [PMF.toOuterMeasure_map_apply, Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-    exact congrArg (fun S : Finset (BitString (2 * m_ind * chunk)) =>
-      (S.card : ℝ) / (Fintype.card (BitString (2 * m_ind * chunk)) : ℝ))
-      (by
-        ext s
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_preimage]
-        change (∀ j : Fin b, z (kwiseBitsCoord q hn s j) = false) ↔
-          ∀ j : Fin b, z (kwiseBitsCoord q hn s j) = false
-        exact Iff.rfl)
+    congr 3
+    ext s
+    simp only [mem_filter, mem_univ, true_and, Set.mem_preimage, E, Set.mem_ofPred_eq]
+    rfl
   have hν : (ν.toOuterMeasure E).toReal ≤ 2 * ((1 : ℝ) / 2) ^ m_ind := by
     rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
     exact kwiseSample_miss_prob_le hn hbq hnq hq2n hr hbr
   have hdist := le_of_abs_le (Probability.PMF.abs_toOuterMeasure_toReal_sub_le_dist μ ν E)
-  have hd := dist_decodeKwiseCoeffs_le q (2 * m_ind) chunk
-  push_cast at hd
+  have hd : dist μ ν ≤ (2 * m_ind : ℝ) * q / (2 ^ chunk : ℝ) := by
+    change dist ((PMF.uniformOfFintype (BitString (2 * m_ind * chunk))).map
+      fun s (j : Fin (2 * m_ind)) => ((BitString.equivFin chunk (block s j)).val : ZMod q))
+      (PMF.uniformOfFintype (Fin (2 * m_ind) → ZMod q)) ≤ _
+    simpa [Nat.cast_mul] using dist_decodeModChunks_le q (2 * m_ind) chunk
   rw [← hμ]
   linarith
 
@@ -237,35 +180,6 @@ end BinaryKWiseSampler
 
 section ExplicitIncidenceHash
 
-open Classical in
-private theorem exists_incidenceDetCircuit {n k m : ℕ} (hn : 1 ≤ n)
-    {G : SimpleGraph (Fin m)} (edgeMap : Fin k → Sym2 (Fin m))
-    (hmemEdge : ∀ e, edgeMap e ∈ G.edgeSet) (label : Fin n → Fin k) :
-    ∃ c : Circuit (fullSignature 2 Bool) n m,
-      c.Computes fullInterpretation
-        (fun x v => parityOn (Finset.univ.filter fun i => v ∈ edgeMap (label i)) x) ∧
-      c.size ≤ 2 * n := by
-  let rows : Fin m → Finset (Fin n) := fun v => Finset.univ.filter fun i => v ∈ edgeMap (label i)
-  have hrow_sum : ∑ v : Fin m, (rows v).card = 2 * n := by
-    simp only [rows, Finset.card_filter]
-    rw [Finset.sum_comm]
-    have hpt (i : Fin n) : ∑ v : Fin m, (if v ∈ edgeMap (label i) then 1 else 0) = 2 := by
-      rw [← Finset.card_filter]
-      have hGe := hmemEdge (label i)
-      rcases heq : edgeMap (label i) with ⟨a, b⟩
-      rw [heq] at hGe
-      have hpair : (Finset.univ.filter fun v : Fin m => v ∈ s(a, b)) = {a, b} := by
-        ext v
-        simp only [mem_filter, mem_univ, true_and, Sym2.mem_iff, mem_insert, mem_singleton]
-      rw [hpair, card_pair (G.ne_of_adj hGe)]
-    simp [hpt, Nat.mul_comm]
-  have hrow_ne : ∃ v : Fin m, (rows v).Nonempty := by
-    let i₀ : Fin n := ⟨0, hn⟩
-    rcases heq : edgeMap (label i₀) with ⟨a, b⟩
-    exact ⟨a, i₀, mem_filter.mpr ⟨mem_univ _, by simp [heq]⟩⟩
-  exact exists_b2Circuit_multiParity_le_of_sum_le rows hrow_ne hrow_sum.le
-
-open Classical in
 /-- Multi-parity `B₂` incidence detector circuit for a single labelling `label : Fin n → Fin k`. -/
 private noncomputable def incidenceDetCircuit {n k m : ℕ} (hn : 1 ≤ n)
     {G : SimpleGraph (Fin m)} (edgeMap : Fin k → Sym2 (Fin m))
@@ -274,8 +188,10 @@ private noncomputable def incidenceDetCircuit {n k m : ℕ} (hn : 1 ≤ n)
       c.Computes fullInterpretation
         (fun x v => parityOn (Finset.univ.filter fun i => v ∈ edgeMap (label i)) x) ∧
       c.size ≤ 2 * n} :=
-  ⟨Classical.choose (exists_incidenceDetCircuit hn edgeMap hmemEdge label),
-    Classical.choose_spec (exists_incidenceDetCircuit hn edgeMap hmemEdge label)⟩
+  ⟨Classical.choose (exists_incidence_detCircuit_of_edgeMap (ι := Unit) hn hmemEdge
+      (fun _ => label) ()),
+    Classical.choose_spec (exists_incidence_detCircuit_of_edgeMap (ι := Unit) hn hmemEdge
+      (fun _ => label) ())⟩
 
 open Classical in
 private theorem explicitIncidenceHashB2_universal {n k m b s₁ s₂ r : ℕ}
@@ -291,9 +207,8 @@ private theorem explicitIncidenceHashB2_universal {n k m b s₁ s₂ r : ℕ}
         Fintype.card (BitString s₂) ≤ ε) :
     IsUniversalHash (PMF.uniformOfFintype (BitString (s₁ + s₂)))
       (fun (s : BitString (s₁ + s₂)) (x : BitString n) =>
-        let p := bitStringAddEquiv s₁ s₂ s
-        (b2CircuitAppendCoords (incidenceDetCircuit hn edgeMap hmemEdge (label p.1)).val
-          (sample p.2)).eval fullInterpretation x)
+        (b2CircuitAppendCoords (incidenceDetCircuit hn edgeMap hmemEdge (label (fstBits s))).val
+          (sample (sndBits s))).eval fullInterpretation x)
       (ε : ℝ≥0∞) :=
   IsUniversalHash.of_card_div_le fun x y hxy => by
     let C : BitString s₁ → Circuit (fullSignature 2 Bool) n m :=
@@ -309,18 +224,16 @@ private theorem explicitIncidenceHashB2_universal {n k m b s₁ s₂ r : ℕ}
       incidence_coll_iff edgeMap (hinjLabel u) (hC u).1 (fun _ _ => by simp) x y (sample w)
     have heqv :
         (#(Finset.univ.filter fun s : BitString (s₁ + s₂) =>
-          (b2CircuitAppendCoords (C (bitStringAddEquiv s₁ s₂ s).1)
-            (sample (bitStringAddEquiv s₁ s₂ s).2)).eval fullInterpretation x =
-          (b2CircuitAppendCoords (C (bitStringAddEquiv s₁ s₂ s).1)
-            (sample (bitStringAddEquiv s₁ s₂ s).2)).eval fullInterpretation y) : ℝ) /
-        (Fintype.card (BitString (s₁ + s₂)) : ℝ) =
+          (b2CircuitAppendCoords (C (fstBits s)) (sample (sndBits s))).eval fullInterpretation x =
+          (b2CircuitAppendCoords (C (fstBits s)) (sample (sndBits s))).eval fullInterpretation y) :
+          ℝ) / (Fintype.card (BitString (s₁ + s₂)) : ℝ) =
         (#(Finset.univ.filter fun p : BitString s₁ × BitString s₂ => D p.1 ∧ W p.2) : ℝ) /
         (Fintype.card (BitString s₁ × BitString s₂) : ℝ) := by
       congr 1
-      · exact congrArg Nat.cast (card_equiv (bitStringAddEquiv s₁ s₂) fun s => by
+      · exact congrArg Nat.cast (card_equiv (Fin.appendEquiv s₁ s₂).symm fun s => by
           simp only [mem_filter, mem_univ, true_and]
-          exact hcoll _ _)
-      · exact congrArg Nat.cast (Fintype.card_congr (bitStringAddEquiv s₁ s₂))
+          exact hcoll (fstBits s) (sndBits s))
+      · exact congrArg Nat.cast (Fintype.card_congr (Fin.appendEquiv s₁ s₂).symm)
     rw [heqv, ← nnratCast_dens, dens_filter_fst_and_snd D W]
     by_cases hr : #S ≤ r
     · refine (NNRat.cast_le.mpr (mul_le_of_le_one_right (by positivity) dens_le_one)).trans ?_
@@ -345,43 +258,30 @@ private noncomputable def explicitIncidenceHashB2 {n k m b s₁ s₂ r : ℕ}
         Fintype.card (BitString s₂) ≤ ε) :
     ExplicitHashB2 n (m + b) (s₁ + s₂) (2 * n) ε where
   circuit s :=
-    let p := bitStringAddEquiv s₁ s₂ s
-    b2CircuitAppendCoords (incidenceDetCircuit hn edgeMap hmemEdge (label p.1)).val (sample p.2)
+    b2CircuitAppendCoords (incidenceDetCircuit hn edgeMap hmemEdge (label (fstBits s))).val
+      (sample (sndBits s))
   size_le s :=
     (size_b2CircuitAppendCoords _ _).symm ▸
-      (incidenceDetCircuit hn edgeMap hmemEdge (label (bitStringAddEquiv s₁ s₂ s).1)).prop.2
+      (incidenceDetCircuit hn edgeMap hmemEdge (label (fstBits s))).prop.2
   universal :=
     explicitIncidenceHashB2_universal hn edgeMap hmemEdge label hinjLabel sample ε hsmall hlarge
 
 end ExplicitIncidenceHash
 
-/-! ### Section 3: Explicit CLY22 Theorem 3.9 parameters, seed bounds, and `PolyTime` evaluator -/
+/-! ### Section 3: Explicit sharp hash parameters, seed bounds, and `PolyTime` evaluator -/
 
 section CLYFinalHash
 
-/-- Transparent bijection `Fin (p ^ 2) ≃ ZMod p × ZMod p` via division and remainder by `p`. -/
-@[expose] def finSqEquiv (p : ℕ) [NeZero p] : Fin (p ^ 2) ≃ ZMod p × ZMod p where
-  toFun i := ((i.val / p : ZMod p), (i.val % p : ZMod p))
-  invFun uv := ⟨uv.1.val * p + uv.2.val, by
-    have h1 := ZMod.val_lt uv.1
-    have h2 := ZMod.val_lt uv.2
-    rw [sq]
-    nlinarith⟩
-  left_inv i := by
-    apply Fin.ext
-    have hp : 0 < p := NeZero.pos p
-    have hdiv : i.val / p < p := (Nat.div_lt_iff_lt_mul hp).mpr (by simpa [sq] using i.isLt)
-    have hmod : i.val % p < p := Nat.mod_lt _ hp
-    simp only [ZMod.val_natCast_of_lt hdiv, ZMod.val_natCast_of_lt hmod]
-    rw [Nat.mul_comm, Nat.div_add_mod]
-  right_inv uv := by
-    have hp : 0 < p := NeZero.pos p
-    have h2 : uv.2.val < p := ZMod.val_lt uv.2
-    have hdiv : (uv.1.val * p + uv.2.val) / p = uv.1.val := by
-      rw [Nat.mul_comm, Nat.mul_add_div hp, Nat.div_eq_of_lt h2, Nat.add_zero]
-    have hmod : (uv.1.val * p + uv.2.val) % p = uv.2.val := by
-      rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt h2]
-    ext <;> simp [hdiv, hmod]
+/-- Bijection `Fin (p ^ 2) ≃ ZMod p × ZMod p` via `finProdFinEquiv.symm` and `ZMod.finEquiv`. -/
+private def finSqEquiv (p : ℕ) [NeZero p] : Fin (p ^ 2) ≃ ZMod p × ZMod p :=
+  ((finCongr (sq p)).trans finProdFinEquiv.symm).trans
+    (Equiv.prodCongr (ZMod.finEquiv p).toEquiv (ZMod.finEquiv p).toEquiv)
+
+private theorem finSqEquiv_symm_val (p : ℕ) [NeZero p] (uv : ZMod p × ZMod p) :
+    ((finSqEquiv p).symm uv).val = uv.1.val * p + uv.2.val := by
+  change (finProdFinEquiv ((ZMod.finEquiv p).symm uv.1, (ZMod.finEquiv p).symm uv.2)).val = _
+  rw [finProdFinEquiv_apply_val, ZMod.val_finEquiv_symm, ZMod.val_finEquiv_symm]
+  ring
 
 /-- Maximum polylogarithmic output length `L ^ 2 / (1280 * LL)` of the explicit CLY22 Theorem 3.9
 hash family, where `L = Nat.log 2 n` and `LL = Nat.log 2 L`. -/
@@ -442,14 +342,12 @@ theorem clyFinalSeedLen_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ1 : 1 ≤ ℓ
     (hℓ_ub : ℓ ≤ clyPolylogMaxOutputLength n) :
     clyFinalSeedLen n ℓ ≤ 7000000 * ℓ * (Nat.log 2 n) ^ 3 := by
   let L := Nat.log 2 n
-  let LL := Nat.log 2 L
   have hL : 128 ≤ L := by nat_log
-  have hLL : 7 ≤ LL := by nat_log
   have hℓL2 : ℓ ≤ L ^ 2 := hℓ_ub.trans (Nat.div_le_self _ _)
   have hL3 : 1 ≤ L ^ 3 := Nat.one_le_pow 3 L (by omega)
   have hfeist : clyFeistelSeedLen n ℓ ≤ 6292336 * ℓ * L ^ 3 := by
     change 2 * (3 * (3 * (48 * ℓ * L ^ 2)) * L) +
-        4 * (2 * (8192 * (L + 3) * (48 * ℓ * L ^ 2) + ℓ + 1)) ≤ 6292336 * ℓ * L ^ 3
+        (2 * (8192 * (L + 3) * (48 * ℓ * L ^ 2) + ℓ + 1)) * 4 ≤ 6292336 * ℓ * L ^ 3
     have hL3_le : L + 3 ≤ 2 * L := by omega
     have h1 : (L + 3) * (48 * ℓ * L ^ 2) ≤ (2 * L) * (48 * ℓ * L ^ 2) :=
       Nat.mul_le_mul_right _ hL3_le
@@ -480,7 +378,7 @@ theorem clyFinalSeedLen_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ1 : 1 ≤ ℓ
 
 /-- Product bound `clyFinalSeedLen n ℓ * LL ≤ 5500 * L ^ 5`, showing `clyFinalSeedLen n ℓ = o(L^5)`.
 -/
-theorem clyFinalSeedLen_mul_logLog_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ1 : 1 ≤ ℓ)
+private theorem clyFinalSeedLen_mul_logLog_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ1 : 1 ≤ ℓ)
     (hℓ_ub : ℓ ≤ clyPolylogMaxOutputLength n) :
     clyFinalSeedLen n ℓ * Nat.log 2 (Nat.log 2 n) ≤ 5500 * (Nat.log 2 n) ^ 5 := by
   let L := Nat.log 2 n
@@ -572,12 +470,6 @@ private theorem pow_sixteen_mul_le_two_pow {L : ℕ} (hL : 128 ≤ L) :
 private theorem pow_four_mul_le_two_pow_half {L : ℕ} (hL : 128 ≤ L) :
     288 * L ^ 4 ≤ 2 ^ (L - (L / 2 + 2)) := by
   have h1 := pow_sixteen_mul_le_two_pow hL
-  have hsq : (288 * L ^ 4) ^ 2 ≤ (96 * (L ^ 4) ^ 2) ^ 2 := by
-    apply Nat.pow_le_pow_left
-    have hL4 : 3 ≤ L ^ 4 := by
-      have : 128 ≤ L ^ 4 := le_trans hL (Nat.le_self_pow (by decide) L)
-      omega
-    nlinarith
   have h2 : (288 * L ^ 4) ^ 2 * 2 ^ 6 ≤ (96 * (L ^ 4) ^ 2) ^ 2 := by
     have : 288 ^ 2 * 64 ≤ 96 ^ 2 * 128 ^ 8 := by decide
     have hL8 : 128 ^ 8 ≤ L ^ 8 := Nat.pow_le_pow_left hL 8
@@ -595,7 +487,7 @@ private theorem pow_four_mul_le_two_pow_half {L : ℕ} (hL : 128 ≤ L) :
 
 /-- Total-variation bound per walk step for `vertexFeistelPerm` under the CLY22 moderate-hash
 parameters (`≤ 1 / 16`). -/
-theorem cly_feistel_step_dist_le {n ℓ p : ℕ} (hn : 2 ^ 128 ≤ n)
+private theorem cly_feistel_step_dist_le {n ℓ p : ℕ} (hn : 2 ^ 128 ≤ n)
     (hℓ : ℓ ≤ clyPolylogMaxOutputLength n) (hnp2 : n < p ^ 2) (hp_ub : p ≤ 2 * Nat.sqrt n) :
     let L := Nat.log 2 n
     let r := clyModerateRadius n ℓ
@@ -610,15 +502,11 @@ theorem cly_feistel_step_dist_le {n ℓ p : ℕ} (hn : 2 ^ 128 ≤ n)
   have hrL4 : r ≤ L ^ 4 := by omega
   have hp_pos : (1 : ℝ) ≤ p := by exact_mod_cast (show 1 ≤ p by nlinarith)
   have htermA : (3 * ((3 * r : ℕ) : ℝ)) * p / (2 ^ L : ℝ) ≤ 1 / 32 := by
-    have hsqrt : Nat.sqrt n ≤ 2 ^ (L / 2 + 1) := by
-      by_contra h
-      push Not at h
-      have hsq : 2 ^ (2 * (L / 2 + 1)) < Nat.sqrt n * Nat.sqrt n := by
-        rw [Nat.pow_mul', sq]
-        exact Nat.mul_lt_mul'' h h
-      have hle : n < 2 ^ (2 * (L / 2 + 1)) :=
-        hnlt.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-      exact not_lt_of_ge (Nat.sqrt_le n) (hle.trans hsq)
+    have hsqrt : Nat.sqrt n ≤ 2 ^ (L / 2 + 1) := (Nat.sqrt_lt'.mpr <| by
+      have hpow : 2 ^ (L + 1) ≤ (2 ^ (L / 2 + 1)) ^ 2 := by
+        rw [sq, ← pow_add]
+        exact Nat.pow_le_pow_right (by decide) (by omega)
+      omega).le
     have hp2 : p ≤ 2 ^ (L / 2 + 2) := by
       have := hp_ub.trans (Nat.mul_le_mul_left 2 hsqrt)
       simpa [pow_succ'] using this
@@ -655,7 +543,7 @@ theorem cly_feistel_step_dist_le {n ℓ p : ℕ} (hn : 2 ^ 128 ≤ n)
 
 /-- Spectral walk-error tail bound for `clyFeistelWalkSteps`: the `t`-step decay term is at most
 `Real.exp (-ℓ / 20480)`. -/
-theorem cly_feistel_walk_error_le {n ℓ p : ℕ} (hp2_ub : p ^ 2 ≤ 4 * n) :
+private theorem cly_feistel_walk_error_le {n ℓ p : ℕ} (hp2_ub : p ^ 2 ≤ 4 * n) :
     (1 - (1 : ℝ) / 16384) ^ clyFeistelWalkSteps n ℓ *
         Real.sqrt ((p ^ 2 : ℝ) ^ clyModerateRadius n ℓ) ≤
       Real.exp (-(ℓ : ℝ) / 20480) := by
@@ -719,10 +607,6 @@ private theorem cly_kwise_error_le {n ℓ q : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ1 :
     have hcoeff : 2 * (ℓ + 1) ≤ 2 ^ L := by
       have h1 : 4 * L ^ 2 ≤ 2 ^ L := by
         have h16 := pow_sixteen_mul_le_two_pow hL
-        have hL2 : L ^ 2 ≤ (96 * (L ^ 4) ^ 2) ^ 2 := by
-          have : L ^ 2 ≤ L ^ 16 := Nat.pow_le_pow_right (by omega) (by decide)
-          have heq : (96 * (L ^ 4) ^ 2) ^ 2 = 9216 * L ^ 16 := by ring
-          omega
         have : 4 * L ^ 2 ≤ (96 * (L ^ 4) ^ 2) ^ 2 := by
           have : L ^ 2 ≤ L ^ 16 := Nat.pow_le_pow_right (by omega) (by decide)
           have heq : (96 * (L ^ 4) ^ 2) ^ 2 = 9216 * L ^ 16 := by ring
@@ -911,38 +795,41 @@ noncomputable def clyFinalHashB2 (n ℓ : ℕ) (hn : 2 ^ 128 ≤ n) (hℓ1 : 1 �
 
 /-! #### Uniform executable evaluators & `ComputableInPolyTime` certificates -/
 
-/-- Executable evaluator for `clyModerateHashB2`: computes `greedyHighGirthEdges`, maps each input
-index via `feistelWalkPermEval`, computes the `m` incidence parities, and appends the `m`
-`k`-wise sampled coordinates. -/
-@[expose] def clyModerateHashEval (n ℓ : ℕ) (seed x : List Bool) : List Bool :=
-  let L := Nat.log 2 n
-  let m := clyModerateWidth n
-  let d := clyModerateDegree n
-  let g := clyModerateGirth n
+/-- Feistel-permuted edge list computed in the first stage of `clyModerateHashEval`. -/
+@[expose] def clyModerateMappedEdges (n ℓ : ℕ) (seed : List Bool) : List (ℕ × ℕ) :=
   let p := Cslib.bertrandPrime (Nat.sqrt n)
-  let q := Cslib.bertrandPrime n
-  let rPoly := 3 * clyModerateRadius n ℓ
-  let t := clyFeistelWalkSteps n ℓ
-  let sF := clyFeistelSeedLen n ℓ
-  let seedF := seed.take sF
-  let seedK := seed.drop sF
-  let edges := greedyHighGirthEdges m d g (p ^ 2)
+  let edges := greedyHighGirthEdges (clyModerateWidth n) (clyModerateDegree n)
+    (clyModerateGirth n) (p ^ 2)
+  let seedF := seed.take (clyFeistelSeedLen n ℓ)
   let pMax := max p 1
-  let mMax := max m 1
-  let mappedEdges : List (ℕ × ℕ) := (List.range n).map fun i =>
-    let uv := feistelWalkPermEval p rPoly L t seedF (i / pMax, i % pMax)
+  (List.range n).map fun i =>
+    let uv := feistelWalkPermEval p (3 * clyModerateRadius n ℓ) (Nat.log 2 n)
+      (clyFeistelWalkSteps n ℓ) seedF (i / pMax, i % pMax)
     edges.getD (uv.1 * p + uv.2) (0, 0)
-  let out1 : List Bool := (List.range m).map fun v =>
+
+/-- Incidence-parity half of `clyModerateHashEval` given the precomputed mapped edge list. -/
+@[expose] def clyModerateOut1 (n : ℕ) (mappedEdges : List (ℕ × ℕ)) (x : List Bool) : List Bool :=
+  let m := clyModerateWidth n
+  let mMax := max m 1
+  (List.range m).map fun v =>
     (List.range n).foldl (fun acc i =>
       let e := mappedEdges.getD i (0, 0)
-      let inc := (e.1 % mMax == v) || (e.2 % mMax == v)
-      xor acc (inc && x.getD i false)) false
-  let coeffs := extractKwiseCoeffs (2 * (ℓ + 1)) (clyKwiseChunkWidth n ℓ) seedK
-  let out2 : List Bool := (List.range m).map fun j =>
-    x.getD ((Polynomial.evalCoeffListMod q j coeffs) % max n 1) false
-  out1 ++ out2
+      xor acc (((e.1 % mMax == v) || (e.2 % mMax == v)) && x.getD i false)) false
 
-/-- Executable evaluator for the full CLY22 Theorem 3.9 hash family `clyFinalHashB2`. -/
+/-- Coordinate-sampling (`k`-wise) half of `clyModerateHashEval`. -/
+@[expose] def clyModerateOut2 (n ℓ : ℕ) (seed x : List Bool) : List Bool :=
+  let coeffs := extractKwiseCoeffs (2 * (ℓ + 1)) (clyKwiseChunkWidth n ℓ)
+    (seed.drop (clyFeistelSeedLen n ℓ))
+  (List.range (clyModerateWidth n)).map fun j =>
+    x.getD ((Polynomial.evalCoeffListMod (Cslib.bertrandPrime n) j coeffs) % max n 1) false
+
+/-- Executable evaluator for `clyModerateHashB2`: computes `clyModerateMappedEdges`, forms the
+`m` incidence parities via `clyModerateOut1`, and appends the `m` `k`-wise sampled coordinates
+via `clyModerateOut2`. -/
+@[expose] def clyModerateHashEval (n ℓ : ℕ) (seed x : List Bool) : List Bool :=
+  clyModerateOut1 n (clyModerateMappedEdges n ℓ seed) x ++ clyModerateOut2 n ℓ seed x
+
+/-- Executable evaluator for the full explicit sharp `B₂` hash family `clyFinalHashB2`. -/
 @[expose] def clyFinalHashEval (n ℓ : ℕ) (seed x : List Bool) : List Bool :=
   let sMod := clyModerateSeedLen n ℓ
   let mid := clyModerateHashEval n ℓ (seed.take sMod) x
@@ -952,7 +839,7 @@ index via `feistelWalkPermEval`, computes the `m` incidence parities, and append
 @[simp, scoped grind =]
 theorem length_clyModerateHashEval (n ℓ : ℕ) (seed x : List Bool) :
     (clyModerateHashEval n ℓ seed x).length = clyModerateWidth n + clyModerateWidth n := by
-  simp [clyModerateHashEval]
+  simp [clyModerateHashEval, clyModerateOut1, clyModerateOut2]
 
 /-- Output length of `clyFinalHashEval` is `ℓ`. -/
 @[simp, scoped grind =]
@@ -960,134 +847,88 @@ theorem length_clyFinalHashEval (n ℓ : ℕ) (seed x : List Bool) :
     (clyFinalHashEval n ℓ seed x).length = ℓ := by
   simp [clyFinalHashEval, length_expwHashEval]
 
-/-- Folding `xor` over `List.range n` with predicate `P` agrees with `parityOn`. -/
-theorem foldl_xor_range_eq_parityOn {n : ℕ} (P : Fin n → Bool) (x : BitString n) :
-    (List.range n).foldl (fun acc i => xor acc (if h : i < n then P ⟨i, h⟩ && x ⟨i, h⟩ else false))
-      false = parityOn (Finset.univ.filter fun i : Fin n => P i = true) x := by
-  have haux (k : ℕ) (hk : k ≤ n) :
-      (List.range k).foldl
-        (fun acc i => xor acc (if h : i < n then P ⟨i, h⟩ && x ⟨i, h⟩ else false)) false =
-        decide (Odd (Finset.univ.filter fun i : Fin n =>
-          i.val < k ∧ P i = true ∧ x i = true).card) := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      have hk' : k < n := Nat.lt_of_succ_le hk
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-        ih (Nat.le_of_succ_le hk), dite_eq_left hk']
-      have hsplit :
-          (Finset.univ.filter fun i : Fin n => i.val < k + 1 ∧ P i = true ∧ x i = true) =
-            (Finset.univ.filter fun i : Fin n => i.val < k ∧ P i = true ∧ x i = true) ∪
-              (if P ⟨k, hk'⟩ = true ∧ x ⟨k, hk'⟩ = true then {⟨k, hk'⟩} else ∅) := by
-        ext i
-        simp only [mem_filter, mem_univ, true_and, mem_union]
-        by_cases h : i.val = k
-        · have hi : i = ⟨k, hk'⟩ := Fin.ext h
-          subst hi
-          split_ifs with hp <;> simp [hp]
-        · split_ifs with hp <;> simp [Fin.ext_iff, h] <;> omega
-      rw [hsplit]
-      by_cases hp : P ⟨k, hk'⟩ = true ∧ x ⟨k, hk'⟩ = true
-      · simp only [hp, and_self, ↓reduceIte]
-        have hdisj : Disjoint
-            (Finset.univ.filter fun i : Fin n => i.val < k ∧ P i = true ∧ x i = true)
-            {⟨k, hk'⟩} := by
-          rw [disjoint_singleton_right]
-          simp
-        rw [card_union_of_disjoint hdisj, card_singleton]
-        simp only [Bool.and_self, Bool.xor_true, Nat.odd_add_one,
-          ← Nat.not_even_iff_odd, decide_not, Bool.not_not]
-      · simp only [hp, ↓reduceIte, union_empty]
-        have hbf : (P ⟨k, hk'⟩ && x ⟨k, hk'⟩) = false := by
-          cases h1 : P ⟨k, hk'⟩ <;> cases h2 : x ⟨k, hk'⟩ <;> simp_all
-        rw [hbf, Bool.xor_false]
-  rw [haux n le_rfl]
-  simp only [parityOn, Nat.odd_iff]
-  exact congrArg (fun S : Finset (Fin n) => decide (S.card % 2 = 1)) (by ext i; simp)
+private theorem take_ofFn_fstBits {s₁ s₂ : ℕ} (s : BitString (s₁ + s₂)) :
+    (List.ofFn s).take s₁ = List.ofFn (fstBits s) := by
+  conv_lhs => rw [← append_fstBits_sndBits s, List.ofFn_fin_append]
+  simp
 
-private theorem take_ofFn_bitStringAddEquiv {s₁ s₂ : ℕ} (s : BitString (s₁ + s₂)) :
-    (List.ofFn s).take s₁ = List.ofFn (bitStringAddEquiv s₁ s₂ s).1 := by
-  apply List.ext_getElem (by simp)
-  intro i hi₁ hi₂
-  simp [List.getElem_take, bitStringAddEquiv]
-
-private theorem drop_ofFn_bitStringAddEquiv {s₁ s₂ : ℕ} (s : BitString (s₁ + s₂)) :
-    (List.ofFn s).drop s₁ = List.ofFn (bitStringAddEquiv s₁ s₂ s).2 := by
-  apply List.ext_getElem (by simp)
-  intro i hi₁ hi₂
-  simp [List.getElem_drop, bitStringAddEquiv]
+private theorem drop_ofFn_sndBits {s₁ s₂ : ℕ} (s : BitString (s₁ + s₂)) :
+    (List.ofFn s).drop s₁ = List.ofFn (sndBits s) := by
+  conv_lhs => rw [← append_fstBits_sndBits s, List.ofFn_fin_append]
+  simp
 
 /-- Pointwise agreement for the incidence-parity half of `clyModerateHashEval`. -/
-theorem clyModerateOut1_getElem_eq {n m d g p r L t : ℕ} (hm_pos : 0 < m)
-    [NeZero p] (hnp2 : n < p ^ 2)
-    (s1 : BitString (feistelWalkSeedLen (3 * r) L t)) (x : BitString n) (v : Fin m) :
-    let mappedEdges : List (ℕ × ℕ) := (List.range n).map fun i =>
-      let uv := feistelWalkPermEval p (3 * r) L t (List.ofFn s1) (i / max p 1, i % max p 1)
-      (greedyHighGirthEdges m d g (p ^ 2)).getD (uv.1 * p + uv.2) (0, 0)
-    (List.range n).foldl (fun acc i =>
-      let e := mappedEdges.getD i (0, 0)
-      xor acc (((e.1 % max m 1 == v.val) || (e.2 % max m 1 == v.val)) &&
-        (List.ofFn x).getD i false)) false =
+private theorem clyModerateOut1_getElem_eq {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ1 : 1 ≤ ℓ)
+    (s : BitString (clyModerateSeedLen n ℓ)) (x : BitString n) (v : Fin (clyModerateWidth n)) :
+    let hP := cly_moderate_params hn hℓ1
+    let p := Cslib.bertrandPrime (Nat.sqrt n)
+    have : NeZero p := ⟨hP.2.2.2.1.pos.ne'⟩
+    (clyModerateOut1 n (clyModerateMappedEdges n ℓ (List.ofFn s)) (List.ofFn x))[v.val]'(by
+      simp only [clyModerateOut1, List.length_map, List.length_range]
+      exact v.isLt) =
       parityOn (Finset.univ.filter fun i : Fin n =>
-        v ∈ greedyHighGirthEdgeMap m d g (p ^ 2) hm_pos
-          ((finSqEquiv p).symm (feistelWalkPerm p (3 * r) L t s1
-            (finSqEquiv p (Fin.castLE hnp2.le i))))) x := by
-  intro mappedEdges
-  have hp_pos : 0 < p := Nat.pos_of_ne_zero (NeZero.ne p)
-  let edgeMap := greedyHighGirthEdgeMap m d g (p ^ 2) hm_pos
-  let label : Fin n → Fin (p ^ 2) := fun i =>
-    (finSqEquiv p).symm (feistelWalkPerm p (3 * r) L t s1 (finSqEquiv p (Fin.castLE hnp2.le i)))
-  let P : Fin n → Bool := fun i => decide (v ∈ edgeMap (label i))
-  have hstep_eq (i : ℕ) (hi : i < n) :
-      let e := mappedEdges.getD i (0, 0)
-      (((e.1 % max m 1 == v.val) || (e.2 % max m 1 == v.val)) && (List.ofFn x).getD i false) =
-        (P ⟨i, hi⟩ && x ⟨i, hi⟩) := by
-    have hxget : (List.ofFn x).getD i false = x ⟨i, hi⟩ := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hi]),
-        Option.getD_some, List.getElem_ofFn]
-    have heget : mappedEdges.getD i (0, 0) =
-        (greedyHighGirthEdges m d g (p ^ 2)).getD (label ⟨i, hi⟩).val (0, 0) := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [mappedEdges, hi]),
-        Option.getD_some]
-      simp only [mappedEdges, List.getElem_map, List.getElem_range]
-      have hmaxp : max p 1 = p := Nat.max_eq_left hp_pos
-      rw [hmaxp]
-      have hcast := feistelWalkPermEval_cast_eq (p := p) (3 * r) L t s1 (i / p, i % p)
-      have hlt := feistelWalkPermEval_lt p (3 * r) L t (List.ofFn s1) (i / p, i % p)
-      rw [hmaxp] at hlt
-      congr 1
-      dsimp only [label, finSqEquiv, Equiv.coe_fn_symm_mk, Equiv.coe_fn_mk]
-      simp only [Fin.val_castLE]
-      have hpair :
-          feistelWalkPerm p (3 * r) L t s1 ((i / p : ZMod p), (i % p : ZMod p)) =
-            (((feistelWalkPermEval p (3 * r) L t (List.ofFn s1) (i / p, i % p)).1 : ZMod p),
-             ((feistelWalkPermEval p (3 * r) L t (List.ofFn s1) (i / p, i % p)).2 : ZMod p)) :=
-        hcast.symm
-      rw [hpair, ZMod.val_natCast_of_lt hlt.1, ZMod.val_natCast_of_lt hlt.2]
-    dsimp only
-    rw [hxget, heget, Nat.max_eq_left hm_pos]
+        v ∈ greedyHighGirthEdgeMap (clyModerateWidth n) (clyModerateDegree n) (clyModerateGirth n)
+          (p ^ 2) hP.1
+          ((finSqEquiv p).symm (feistelWalkPerm p (3 * clyModerateRadius n ℓ) (Nat.log 2 n)
+            (clyFeistelWalkSteps n ℓ) (fstBits s)
+            (finSqEquiv p (Fin.castLE hP.2.2.2.2.1.le i))))) x := by
+  intro hP p _
+  obtain ⟨hm_pos, _, _, hp_prime, hnp2, _, _, _, _, _, _, _, _, _⟩ := hP
+  have hmaxp : max p 1 = p := Nat.max_eq_left hp_prime.pos
+  have hmaxm : max (clyModerateWidth n) 1 = clyModerateWidth n := Nat.max_eq_left hm_pos
+  simp only [clyModerateOut1, List.getElem_map, List.getElem_range]
+  rw [Cslib.BitString.foldl_xor_range, Bool.add_eq_xor, Bool.false_xor, parityOn_eq_sum,
+    Finset.sum_filter]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  let s' : BitString (feistelWalkSeedLen (3 * clyModerateRadius n ℓ) (Nat.log 2 n)
+      (clyFeistelWalkSteps n ℓ) + clyKwiseSeedLen n ℓ) := s
+  let lbl : Fin (p ^ 2) := (finSqEquiv p).symm (feistelWalkPerm p (3 * clyModerateRadius n ℓ)
+    (Nat.log 2 n) (clyFeistelWalkSteps n ℓ) (fstBits s') (finSqEquiv p (Fin.castLE hnp2.le i)))
+  have hx : (List.ofFn x).getD i.val false = x i := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp), Option.getD_some,
+      List.getElem_ofFn]
+  have he : (clyModerateMappedEdges n ℓ (List.ofFn s)).getD i.val (0, 0) =
+      (greedyHighGirthEdges (clyModerateWidth n) (clyModerateDegree n) (clyModerateGirth n)
+        (p ^ 2)).getD lbl.val (0, 0) := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [clyModerateMappedEdges]),
+      Option.getD_some]
+    simp only [clyModerateMappedEdges, List.getElem_map, List.getElem_range]
+    change (greedyHighGirthEdges _ _ _ _).getD
+      ((feistelWalkPermEval p _ _ _ ((List.ofFn s).take (clyFeistelSeedLen n ℓ))
+          (i.val / max p 1, i.val % max p 1)).1 * p +
+        (feistelWalkPermEval p _ _ _ ((List.ofFn s).take (clyFeistelSeedLen n ℓ))
+          (i.val / max p 1, i.val % max p 1)).2) (0, 0) = _
+    have htake : (List.ofFn s).take (clyFeistelSeedLen n ℓ) = List.ofFn (fstBits s') :=
+      take_ofFn_fstBits s'
+    rw [hmaxp, htake]
+    have hcast := feistelWalkPermEval_cast_eq (p := p) (3 * clyModerateRadius n ℓ) (Nat.log 2 n)
+      (clyFeistelWalkSteps n ℓ) (fstBits s') (i.val / p, i.val % p)
+    have hlt := feistelWalkPermEval_lt p (3 * clyModerateRadius n ℓ) (Nat.log 2 n)
+      (clyFeistelWalkSteps n ℓ) (List.ofFn (fstBits s')) (i.val / p, i.val % p)
+    rw [hmaxp] at hlt
+    have hfin : finSqEquiv p (Fin.castLE hnp2.le i) =
+        ((i.val / p : ZMod p), (i.val % p : ZMod p)) := by
+      ext <;> simp [finSqEquiv, ZMod.finEquiv_eq_natCast, finProdFinEquiv]
     congr 1
-    apply Bool.eq_iff_iff.mpr
-    simp only [P, edgeMap, greedyHighGirthEdgeMap, Sym2.mem_iff, Bool.or_eq_true, beq_iff_eq,
-      decide_eq_true_eq, Fin.ext_iff]
-    tauto
-  have hgen (l : List ℕ) (hl : ∀ i ∈ l, i < n) : ∀ acc : Bool,
-      l.foldl (fun acc i =>
-        let e := mappedEdges.getD i (0, 0)
-        xor acc (((e.1 % max m 1 == v.val) || (e.2 % max m 1 == v.val)) &&
-          (List.ofFn x).getD i false)) acc =
-      l.foldl (fun acc i =>
-        xor acc (if h : i < n then P ⟨i, h⟩ && x ⟨i, h⟩ else false)) acc := by
-    induction l with
-    | nil => intro _; rfl
-    | cons i is ih =>
-      intro acc
-      have hi : i < n := hl i List.mem_cons_self
-      simp only [List.foldl_cons, dite_eq_left hi]
-      rw [hstep_eq i hi]
-      exact ih (fun j hj => hl j (List.mem_cons_of_mem _ hj)) _
-  rw [hgen (List.range n) (fun _ h => List.mem_range.mp h) false, foldl_xor_range_eq_parityOn]
-  exact congrArg (fun S => parityOn S x) (by ext i; simp [P, edgeMap, label])
+    dsimp only [lbl]
+    rw [hfin, ← hcast, finSqEquiv_symm_val]
+    dsimp only
+    rw [ZMod.val_natCast_of_lt hlt.1, ZMod.val_natCast_of_lt hlt.2]
+  rw [hx, he, hmaxm]
+  let e := (greedyHighGirthEdges (clyModerateWidth n) (clyModerateDegree n) (clyModerateGirth n)
+    (p ^ 2)).getD lbl.val (0, 0)
+  have hinc : ((e.1 % clyModerateWidth n == v.val || e.2 % clyModerateWidth n == v.val) = true) ↔
+      v ∈ greedyHighGirthEdgeMap (clyModerateWidth n) (clyModerateDegree n)
+        (clyModerateGirth n) (p ^ 2) hm_pos lbl := by
+    simp only [greedyHighGirthEdgeMap, Sym2.mem_iff, Fin.ext_iff, Bool.or_eq_true, beq_iff_eq]
+    exact ⟨Or.imp Eq.symm Eq.symm, Or.imp Eq.symm Eq.symm⟩
+  change ((e.1 % clyModerateWidth n == v.val || e.2 % clyModerateWidth n == v.val) && x i) =
+    if v ∈ greedyHighGirthEdgeMap (clyModerateWidth n) (clyModerateDegree n)
+        (clyModerateGirth n) (p ^ 2) hm_pos lbl then x i else false
+  by_cases hmem : v ∈ greedyHighGirthEdgeMap (clyModerateWidth n) (clyModerateDegree n)
+      (clyModerateGirth n) (p ^ 2) hm_pos lbl
+  · simp only [hinc.mpr hmem, Bool.true_and, hmem, ↓reduceIte]
+  · simp only [Bool.eq_false_iff.mpr (mt hinc.mp hmem), Bool.false_and, hmem, ↓reduceIte]
 
 /-- Pointwise agreement: `clyModerateHashEval` agrees with `(clyModerateHashB2 ...).circuit s`. -/
 theorem ofList_clyModerateHashEval_eq_eval {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ1 : 1 ≤ ℓ)
@@ -1095,69 +936,40 @@ theorem ofList_clyModerateHashEval_eq_eval {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (h
     (s : BitString (clyModerateSeedLen n ℓ)) (x : BitString n) :
     clyModerateHashEval n ℓ (List.ofFn s) (List.ofFn x) =
       List.ofFn (((clyModerateHashB2 n ℓ hn hℓ1 hℓ_ub).circuit s).eval fullInterpretation x) := by
-  let m := clyModerateWidth n
-  let d := clyModerateDegree n
-  let g := clyModerateGirth n
-  let p := Cslib.bertrandPrime (Nat.sqrt n)
-  let q := Cslib.bertrandPrime n
-  let r := clyModerateRadius n ℓ
-  let L := Nat.log 2 n
-  let t := clyFeistelWalkSteps n ℓ
-  let sF := clyFeistelSeedLen n ℓ
-  let sK := clyKwiseSeedLen n ℓ
-  let s' : BitString (sF + sK) := s
-  let s1 : BitString sF := (bitStringAddEquiv sF sK s').1
-  let s2 : BitString sK := (bitStringAddEquiv sF sK s').2
   obtain ⟨hm_pos, _, _, hp_prime, hnp2, _, _, hq_prime, _, _, _, _, _, _⟩ :=
     cly_moderate_params hn hℓ1
-  have hp_pos : 0 < p := hp_prime.pos
-  have hq_pos : 0 < q := hq_prime.pos
-  have : NeZero p := ⟨hp_pos.ne'⟩
-  have : NeZero q := ⟨hq_pos.ne'⟩
-  have htake : (List.ofFn s).take sF = List.ofFn s1 := take_ofFn_bitStringAddEquiv s'
-  have hdrop : (List.ofFn s).drop sF = List.ofFn s2 := drop_ofFn_bitStringAddEquiv s'
-  have heval :
-      ((clyModerateHashB2 n ℓ hn hℓ1 hℓ_ub).circuit s).eval fullInterpretation x =
-        Fin.append
-          (fun v : Fin m =>
-            parityOn (Finset.univ.filter fun i : Fin n =>
-              v ∈ greedyHighGirthEdgeMap m d g (p ^ 2) hm_pos
-                ((finSqEquiv p).symm (feistelWalkPerm p (3 * r) L t
-                  s1 (finSqEquiv p (Fin.castLE hnp2.le i))))) x)
-          (fun j : Fin m =>
-            x (kwiseBitsCoord (n := n) (b := m) (k := 2 * (ℓ + 1))
-              (chunk := clyKwiseChunkWidth n ℓ) q (by omega) s2 j)) := by
-    unfold clyModerateHashB2 explicitIncidenceHashB2
-    dsimp only
-    rw [eval_b2CircuitAppendCoords]
-    congr 1
-    exact (incidenceDetCircuit _ _ _ _).prop.1 x
-  rw [heval, List.ofFn_fin_append]
-  unfold clyModerateHashEval
+  have : NeZero (Cslib.bertrandPrime (Nat.sqrt n)) := ⟨hp_prime.pos.ne'⟩
+  have : NeZero (Cslib.bertrandPrime n) := ⟨hq_prime.pos.ne'⟩
+  rw [clyModerateHashEval]
+  unfold clyModerateHashB2 explicitIncidenceHashB2
   dsimp only
-  rw [htake, hdrop]
+  rw [eval_b2CircuitAppendCoords, (incidenceDetCircuit _ _ _ _).prop.1 x, List.ofFn_fin_append]
   congr 1
-  · apply List.ext_getElem (by simp [m])
-    intro v hv₁ hv₂
-    simp only [List.length_map, List.length_range] at hv₁
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-    exact clyModerateOut1_getElem_eq hm_pos hnp2 s1 x ⟨v, hv₁⟩
-  · apply List.ext_getElem (by simp [m])
-    intro j hj₁ hj₂
-    simp only [List.length_map, List.length_range] at hj₁
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-    have hcoord :
-        Polynomial.evalCoeffListMod q j
-            (extractKwiseCoeffs (2 * (ℓ + 1)) (clyKwiseChunkWidth n ℓ) (List.ofFn s2)) %
-          max n 1 =
-          (kwiseBitsCoord (n := n) (b := m) (k := 2 * (ℓ + 1))
-            (chunk := clyKwiseChunkWidth n ℓ) q (by omega) s2 ⟨j, hj₁⟩).val :=
-      kwiseBitsCoordEval_eq (n := n) (b := m) (q := q) (k := 2 * (ℓ + 1))
-        (chunk := clyKwiseChunkWidth n ℓ) (by omega) s2 ⟨j, hj₁⟩
-    change (List.ofFn x).getD
-        (Polynomial.evalCoeffListMod q j
-          (extractKwiseCoeffs (2 * (ℓ + 1)) (clyKwiseChunkWidth n ℓ) (List.ofFn s2)) %
-          max n 1) false = _
+  · apply List.ext_getElem (by simp [clyModerateOut1])
+    intro v hv₁ _
+    simp only [List.length_map, List.length_range, clyModerateOut1] at hv₁
+    rw [List.getElem_ofFn]
+    convert clyModerateOut1_getElem_eq hn hℓ1 s x ⟨v, hv₁⟩
+    rfl
+  · apply List.ext_getElem (by simp [clyModerateOut2])
+    intro j hj₁ _
+    simp only [List.length_map, List.length_range, clyModerateOut2] at hj₁
+    let s' : BitString (clyFeistelSeedLen n ℓ + clyKwiseSeedLen n ℓ) := s
+    simp only [clyModerateOut2, List.getElem_map, List.getElem_range, List.getElem_ofFn]
+    have hdrop : (List.ofFn s).drop (clyFeistelSeedLen n ℓ) = List.ofFn (sndBits s') :=
+      drop_ofFn_sndBits s'
+    have hcoord : kwiseBitsCoordEval n (Cslib.bertrandPrime n) (2 * (ℓ + 1))
+        (clyKwiseChunkWidth n ℓ) (List.ofFn (sndBits s')) j =
+        (kwiseBitsCoord (n := n) (b := clyModerateWidth n) (k := 2 * (ℓ + 1))
+          (chunk := clyKwiseChunkWidth n ℓ) (Cslib.bertrandPrime n) (by omega)
+          (sndBits s') ⟨j, hj₁⟩).val :=
+      kwiseBitsCoordEval_eq (by omega) (sndBits s') ⟨j, hj₁⟩
+    rw [hdrop]
+    change (List.ofFn x).getD (kwiseBitsCoordEval n (Cslib.bertrandPrime n) (2 * (ℓ + 1))
+      (clyKwiseChunkWidth n ℓ) (List.ofFn (sndBits s')) j) false =
+      x (kwiseBitsCoord (n := n) (b := clyModerateWidth n) (k := 2 * (ℓ + 1))
+        (chunk := clyKwiseChunkWidth n ℓ) (Cslib.bertrandPrime n) (by omega)
+        (sndBits s') ⟨j, hj₁⟩)
     rw [hcoord, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp),
       Option.getD_some, List.getElem_ofFn]
 
@@ -1169,31 +981,23 @@ theorem ofList_clyFinalHashEval_eq_eval {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ
       List.ofFn (((clyFinalHashB2 n ℓ hn hℓ1 hℓ_ub).circuit s).eval fullInterpretation x) := by
   let sM := clyModerateSeedLen n ℓ
   let sE := expwSeedLen (clyModerateWidth n + clyModerateWidth n) ℓ
-  have htake : (List.ofFn s).take sM = List.ofFn (bitStringAddEquiv sM sE s).1 :=
-    take_ofFn_bitStringAddEquiv s
-  have hdrop : (List.ofFn s).drop sM = List.ofFn (bitStringAddEquiv sM sE s).2 :=
-    drop_ofFn_bitStringAddEquiv s
+  have htake : (List.ofFn s).take sM = List.ofFn (fstBits (a := sM) (b := sE) s) :=
+    take_ofFn_fstBits s
+  have hdrop : (List.ofFn s).drop sM = List.ofFn (sndBits (a := sM) (b := sE) s) :=
+    drop_ofFn_sndBits s
   have hofList (l : List Bool) (hl : l.length = ℓ) : List.ofFn (ofList ℓ l) = l := by
     apply List.ext_getElem (by simp [hl])
     intro i hi₁ hi₂
     simp [ofList, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂]
   unfold clyFinalHashEval
   dsimp only
-  rw [htake, hdrop, ofList_clyModerateHashEval_eq_eval hn hℓ1 hℓ_ub]
-  rw [← hofList _ (length_expwHashEval _ _ _ _), ofList_expwHashEval_eq_eval hℓ1]
+  rw [htake, hdrop, ofList_clyModerateHashEval_eq_eval hn hℓ1 hℓ_ub,
+    ← hofList _ (length_expwHashEval _ _ _ _), ofList_expwHashEval_eq_eval hℓ1]
   simp only [clyFinalHashB2, ExplicitHashB2.weaken, ExplicitHashB2.comp, Circuit.eval_comp]
-  rfl
 
 section FinalHashPolyTime
 
 open ComputableInPolyTime
-
-/-- Unary integer square root is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_unary_sqrt :
-    ComputableInPolyTime Nat.sqrt encUnary encUnary := by
-  have h : ComputableInPolyTime Nat.sqrt encUnary encNat := binary_sqrt.comp (by polytime)
-  exact binary_to_unary_bounded h (by polytime) Nat.sqrt_le_self
 
 /-- `clyModerateWidth` is computable in polynomial time on unary input. -/
 @[fun_prop]
@@ -1263,208 +1067,120 @@ theorem computableInPolyTime_extractKwiseCoeffs :
       (fun q : (ℕ × ℕ) × List Bool => extractKwiseCoeffs q.1.1 q.1.2 q.2)
       (encProd (encProd encUnary encUnary) encBits) (encList encNat) := by
   let EIn := encProd (encProd encUnary encUnary) encBits
-  have hlsb : ComputableInPolyTime lsbValue encBits encNat := by
-    have : lsbValue = fun w => binaryValue w.reverse := funext lsbValue_eq_binaryValue_reverse
-    rw [this]
-    polytime
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × List Bool) × ℕ =>
         lsbValue ((p.1.2.drop (p.2 * p.1.1.2)).take p.1.1.2))
-      (encProd EIn encUnary) encNat :=
-    hlsb.comp (bitsTakeWithInput (bitsDropWithInput (by polytime) (by polytime)) (by polytime))
+      (encProd EIn encUnary) encNat := by polytime
   unfold extractKwiseCoeffs
   exact mapWith (encP := EIn) (encA := encUnary) (encB := encNat) hstep id'
     (range.comp (by polytime))
 
-/-- Computing the Feistel-permuted edge list in `clyModerateHashEval` is polynomial-time. -/
-theorem computableInPolyTime_clyModerateMappedEdges :
+/-- `clyModerateMappedEdges` is computable in polynomial time. -/
+private theorem computableInPolyTime_clyModerateMappedEdges :
     ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
-        let n := q.1.1
-        let ℓ := q.1.2
-        let L := Nat.log 2 n
-        let m := clyModerateWidth n
-        let d := clyModerateDegree n
-        let g := clyModerateGirth n
-        let p := Cslib.bertrandPrime (Nat.sqrt n)
-        let rPoly := 3 * clyModerateRadius n ℓ
-        let t := clyFeistelWalkSteps n ℓ
-        let seedF := q.2.1.take (clyFeistelSeedLen n ℓ)
-        let edges := greedyHighGirthEdges m d g (p ^ 2)
-        let pMax := max p 1
-        (List.range n).map fun i =>
-          let uv := feistelWalkPermEval p rPoly L t seedF (i / pMax, i % pMax)
-          edges.getD (uv.1 * p + uv.2) (0, 0))
-      encExplicitHashInput
-      (encList (encProd encUnary encUnary)) := by
-  let EIn := encProd (encProd encUnary encUnary) (encProd encBits encBits)
-  let EEdge := encProd encUnary encUnary
+      (fun q : (ℕ × ℕ) × List Bool => clyModerateMappedEdges q.1.1 q.1.2 q.2)
+      (encProd (encProd encUnary encUnary) encBits) (encList (encProd encUnary encUnary)) := by
+  let T := (ℕ × ℕ) × List Bool
+  let S := (((((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × List (ℕ × ℕ)) × ℕ)
+  let EIn := encProd (encProd encUnary encUnary) encBits
   let EPar := encProd
     (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)) encBits)
-    (encList EEdge)
-  let parFn1 : (ℕ × ℕ) × (List Bool × List Bool) →
-      (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) := fun q =>
-    (((Cslib.bertrandPrime (Nat.sqrt q.1.1), 3 * clyModerateRadius q.1.1 q.1.2),
+    (encList (encProd encUnary encUnary))
+  have hG := computableInPolyTime_greedyHighGirthEdges.comp (by polytime : ComputableInPolyTime
+    (fun q : T => ((clyModerateWidth q.1.1, clyModerateDegree q.1.1),
+      (clyModerateGirth q.1.1, Cslib.bertrandPrime (Nat.sqrt q.1.1) ^ 2))) EIn _)
+  have hpar := (by polytime : ComputableInPolyTime
+    (fun q : T => (((Cslib.bertrandPrime (Nat.sqrt q.1.1), 3 * clyModerateRadius q.1.1 q.1.2),
       (Nat.log 2 q.1.1, clyFeistelWalkSteps q.1.1 q.1.2)),
-     q.2.1.take (clyFeistelSeedLen q.1.1 q.1.2))
-  have hpar1 : ComputableInPolyTime parFn1 EIn
-      (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)) encBits) := by
-    polytime [parFn1]
-  have hG : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
-        greedyHighGirthEdges (clyModerateWidth q.1.1) (clyModerateDegree q.1.1)
-          (clyModerateGirth q.1.1) (Cslib.bertrandPrime (Nat.sqrt q.1.1) ^ 2))
-      EIn (encList EEdge) :=
-    computableInPolyTime_greedyHighGirthEdges.comp (by
-      polytime : ComputableInPolyTime
-        (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
-          ((clyModerateWidth q.1.1, clyModerateDegree q.1.1),
-           (clyModerateGirth q.1.1, Cslib.bertrandPrime (Nat.sqrt q.1.1) ^ 2)))
-        EIn (encProd (encProd encUnary encUnary) (encProd encUnary encUnary)))
-  have hpar : ComputableInPolyTime (fun q => (parFn1 q,
-      greedyHighGirthEdges (clyModerateWidth q.1.1) (clyModerateDegree q.1.1)
-        (clyModerateGirth q.1.1) (Cslib.bertrandPrime (Nat.sqrt q.1.1) ^ 2))) EIn EPar :=
-    hpar1.prod hG
+      q.2.take (clyFeistelSeedLen q.1.1 q.1.2))) EIn _).prod hG
+  let ES := encProd EPar encUnary
   have hstep : ComputableInPolyTime
-      (fun s : (((((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × List (ℕ × ℕ)) × ℕ) =>
-        let p := s.1.1.1.1.1
+      (fun s : S => let p := s.1.1.1.1.1
         let uv := feistelWalkPermEval p s.1.1.1.1.2 s.1.1.1.2.1 s.1.1.1.2.2 s.1.1.2
           (s.2 / max p 1, s.2 % max p 1)
-        s.1.2.getD (uv.1 * p + uv.2) (0, 0))
-      (encProd EPar encUnary) EEdge := by
-    let ES := encProd EPar encUnary
-    have hpMaxS : ComputableInPolyTime
-        (fun s : (((((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × List (ℕ × ℕ)) × ℕ) => max s.1.1.1.1.1 1)
-        ES encUnary := by polytime
+        s.1.2.getD (uv.1 * p + uv.2) (0, 0)) ES (encProd encUnary encUnary) := by
     have hxy : ComputableInPolyTime
-        (fun s : (((((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × List (ℕ × ℕ)) × ℕ) =>
-          (s.2 / max s.1.1.1.1.1 1, s.2 % max s.1.1.1.1.1 1))
-        ES (encProd encNat encNat) :=
+        (fun s : S => (s.2 / max s.1.1.1.1.1 1, s.2 % max s.1.1.1.1.1 1)) ES _ :=
       (unary_to_binary.comp (by polytime)).prod (unary_to_binary.comp (by polytime))
-    have huv := computableInPolyTime_feistelWalkPermEval.comp ((by polytime : ComputableInPolyTime
-      (fun s : (((((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × List (ℕ × ℕ)) × ℕ) => s.1.1) ES _).prod hxy)
-    have huU := binary_to_unary_bounded ((fst _ _).comp huv) hpMaxS fun s =>
+    have huv := computableInPolyTime_feistelWalkPermEval.comp
+      ((by polytime : ComputableInPolyTime (fun s : S => s.1.1) ES _).prod hxy)
+    have hpMax : ComputableInPolyTime (fun s : S => max s.1.1.1.1.1 1) ES encUnary := by polytime
+    have huU := binary_to_unary_bounded ((fst _ _).comp huv) hpMax fun _ =>
       (feistelWalkPermEval_lt _ _ _ _ _ _).1.le
-    have hvU := binary_to_unary_bounded ((snd _ _).comp huv) hpMaxS fun s =>
+    have hvU := binary_to_unary_bounded ((snd _ _).comp huv) hpMax fun _ =>
       (feistelWalkPermEval_lt _ _ _ _ _ _).2.le
     exact listGetDWithInput (by polytime) (by polytime) (0, 0)
-  exact mapWith (encP := EPar) (encA := encUnary) (encB := EEdge) hstep hpar
-    (range.comp (by polytime))
+  unfold clyModerateMappedEdges
+  exact mapWith (encP := EPar) (encA := encUnary) (encB := encProd encUnary encUnary) hstep hpar
+    (range.comp (by polytime : ComputableInPolyTime (fun q : T => q.1.1) EIn encUnary))
 
-/-- Computing the incidence-parity half of `clyModerateHashEval` is polynomial-time. -/
-theorem computableInPolyTime_clyModerateOut1 :
+/-- `clyModerateOut1` is computable in polynomial time. -/
+private theorem computableInPolyTime_clyModerateOut1 :
     ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List (ℕ × ℕ) =>
-        let m := clyModerateWidth q.1.1.1
-        let mMax := max m 1
-        (List.range m).map fun v =>
-          (List.range q.1.1.1).foldl (fun acc i =>
-            let e := q.2.getD i (0, 0)
-            let inc := (e.1 % mMax == v) || (e.2 % mMax == v)
-            xor acc (inc && q.1.2.2.getD i false)) false)
-      (encProd encExplicitHashInput (encList (encProd encUnary encUnary)))
-      encBits := by
-  let EBase := encProd (encProd encUnary encUnary) (encProd encBits encBits)
-  let EEdge := encProd encUnary encUnary
-  let EIn := encProd EBase (encList EEdge)
-  have hinner : ComputableInPolyTime
-      (fun s : (((ℕ × ℕ) × (List Bool × List Bool)) × List (ℕ × ℕ)) × ℕ =>
-        let mMax := max (clyModerateWidth s.1.1.1.1) 1
-        (List.range s.1.1.1.1).foldl (fun acc i =>
-          let e := s.1.2.getD i (0, 0)
-          let inc := (e.1 % mMax == s.2) || (e.2 % mMax == s.2)
-          xor acc (inc && s.1.1.2.2.getD i false)) false)
-      (encProd EIn encUnary) encBool := by
-    let ES := encProd EIn encUnary
-    have hstep : ComputableInPolyTime
-        (fun u : (((((ℕ × ℕ) × (List Bool × List Bool)) × List (ℕ × ℕ)) × ℕ) × Bool) × ℕ =>
-          let mMax := max (clyModerateWidth u.1.1.1.1.1.1) 1
-          let e := u.1.1.1.2.getD u.2 (0, 0)
-          let inc := (e.1 % mMax == u.1.1.2) || (e.2 % mMax == u.1.1.2)
-          xor u.1.2 (inc && u.1.1.1.1.2.2.getD u.2 false))
-        (encProd (encProd ES encBool) encUnary) encBool := by
-      let EU := encProd (encProd ES encBool) encUnary
-      have he : ComputableInPolyTime
-          (fun u : (((((ℕ × ℕ) × (List Bool × List Bool)) × List (ℕ × ℕ)) × ℕ) × Bool) × ℕ =>
-            u.1.1.1.2.getD u.2 (0, 0)) EU EEdge :=
-        listGetDWithInput (by polytime) (by polytime) (0, 0)
-      have hx : ComputableInPolyTime
-          (fun u : (((((ℕ × ℕ) × (List Bool × List Bool)) × List (ℕ × ℕ)) × ℕ) × Bool) × ℕ =>
-            u.1.1.1.1.2.2.getD u.2 false) EU encBool :=
-        bitsGetDWithInput (by polytime) (by polytime) false
-      polytime
-    refine foldlWith (encA := encUnary) (encB := encBool) (encL := encList encUnary) (encP := ES)
-      (step := fun s acc i =>
-        let mMax := max (clyModerateWidth s.1.1.1.1) 1
-        let e := s.1.2.getD i (0, 0)
-        xor acc (((e.1 % mMax == s.2) || (e.2 % mMax == s.2)) && s.1.1.2.2.getD i false))
-      id' (range.comp (by polytime)) (const false) hstep
-      (B := fun _ => 1) (.const 1) fun _ _ _ => by simp
-  have hrange : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List (ℕ × ℕ) =>
-        List.range (clyModerateWidth q.1.1.1)) EIn (encList encUnary) :=
-    range.comp (by polytime)
-  have hmap := mapWith (encP := EIn) (encA := encUnary) (encB := encBool) hinner id' hrange
-  exact (bits_encList_polyTime encBool).2.comp hmap
+      (fun q : (ℕ × List (ℕ × ℕ)) × List Bool => clyModerateOut1 q.1.1 q.1.2 q.2)
+      (encProd (encProd encUnary (encList (encProd encUnary encUnary))) encBits) encBits := by
+  let EIn := encProd (encProd encUnary (encList (encProd encUnary encUnary))) encBits
+  let ES := encProd EIn encUnary
+  let U := ((((ℕ × List (ℕ × ℕ)) × List Bool) × ℕ) × Bool) × ℕ
+  let EU := encProd (encProd ES encBool) encUnary
+  have hstep : ComputableInPolyTime
+      (fun u : U => let mMax := max (clyModerateWidth u.1.1.1.1.1) 1
+        let e := u.1.1.1.1.2.getD u.2 (0, 0)
+        xor u.1.2 (((e.1 % mMax == u.1.1.2) || (e.2 % mMax == u.1.1.2)) &&
+          u.1.1.1.2.getD u.2 false)) EU encBool := by
+    have he : ComputableInPolyTime (fun u : U => u.1.1.1.1.2.getD u.2 (0, 0))
+        EU (encProd encUnary encUnary) := listGetDWithInput (by polytime) (by polytime) (0, 0)
+    have hx : ComputableInPolyTime (fun u : U => u.1.1.1.2.getD u.2 false)
+        EU encBool := bitsGetDWithInput (by polytime) (by polytime) false
+    polytime
+  have hinner := foldlWith (encA := encUnary) (encB := encBool) (encL := encList encUnary)
+    (encP := ES)
+    (step := fun s acc i =>
+      let mMax := max (clyModerateWidth s.1.1.1) 1
+      let e := s.1.1.2.getD i (0, 0)
+      xor acc (((e.1 % mMax == s.2) || (e.2 % mMax == s.2)) && s.1.2.getD i false))
+    id' (range.comp (by polytime :
+      ComputableInPolyTime (fun s : ((ℕ × List (ℕ × ℕ)) × List Bool) × ℕ => s.1.1.1) ES encUnary))
+    (const false) hstep
+    (B := fun _ => 1) (.const 1) fun _ _ _ => by simp
+  unfold clyModerateOut1
+  exact (bits_encList_polyTime encBool).2.comp
+    (mapWith (encP := EIn) (encA := encUnary) (encB := encBool) hinner id'
+      (range.comp (by polytime :
+        ComputableInPolyTime (fun q : (ℕ × List (ℕ × ℕ)) × List Bool => clyModerateWidth q.1.1)
+          EIn encUnary)))
 
-/-- Computing the `k`-wise coordinate-sampling half of `clyModerateHashEval` is polynomial-time. -/
-theorem computableInPolyTime_clyModerateOut2 :
+/-- `clyModerateOut2` is computable in polynomial time. -/
+private theorem computableInPolyTime_clyModerateOut2 :
     ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
-        let n := q.1.1
-        let ℓ := q.1.2
-        let m := clyModerateWidth n
-        let qPrime := Cslib.bertrandPrime n
-        let seedK := q.2.1.drop (clyFeistelSeedLen n ℓ)
-        let coeffs := extractKwiseCoeffs (2 * (ℓ + 1)) (clyKwiseChunkWidth n ℓ) seedK
-        (List.range m).map fun j =>
-          q.2.2.getD ((Polynomial.evalCoeffListMod qPrime j coeffs) % max n 1) false)
+      (fun q : (ℕ × ℕ) × (List Bool × List Bool) => clyModerateOut2 q.1.1 q.1.2 q.2.1 q.2.2)
       encExplicitHashInput encBits := by
+  let Q := (ℕ × ℕ) × (List Bool × List Bool)
+  let S := ((((ℕ × ℕ) × List ℕ) × List Bool) × ℕ)
   let EIn := encProd (encProd encUnary encUnary) (encProd encBits encBits)
   let EPar := encProd (encProd (encProd encUnary encUnary) (encList encNat)) encBits
-  have hcoeff : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
-        extractKwiseCoeffs (2 * (q.1.2 + 1)) (clyKwiseChunkWidth q.1.1 q.1.2)
-          (q.2.1.drop (clyFeistelSeedLen q.1.1 q.1.2))) EIn (encList encNat) :=
-    computableInPolyTime_extractKwiseCoeffs.comp (by
-      polytime : ComputableInPolyTime
-        (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
-          ((2 * (q.1.2 + 1), clyKwiseChunkWidth q.1.1 q.1.2),
-           q.2.1.drop (clyFeistelSeedLen q.1.1 q.1.2)))
-        EIn (encProd (encProd encUnary encUnary) encBits))
-  have hpar : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
-        (((q.1.1, Cslib.bertrandPrime q.1.1),
-          extractKwiseCoeffs (2 * (q.1.2 + 1)) (clyKwiseChunkWidth q.1.1 q.1.2)
-            (q.2.1.drop (clyFeistelSeedLen q.1.1 q.1.2))),
-         q.2.2)) EIn EPar :=
-    (((by polytime : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) => (q.1.1, Cslib.bertrandPrime q.1.1))
-      EIn (encProd encUnary encUnary)).prod hcoeff).prod (by polytime))
-  have hstep : ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × List ℕ) × List Bool) × ℕ) =>
-        s.1.2.getD ((Polynomial.evalCoeffListMod s.1.1.1.2 s.2 s.1.1.2) % max s.1.1.1.1 1) false)
+  have hcoeff := computableInPolyTime_extractKwiseCoeffs.comp (by polytime : ComputableInPolyTime
+    (fun q : Q => ((2 * (q.1.2 + 1), clyKwiseChunkWidth q.1.1 q.1.2),
+      q.2.1.drop (clyFeistelSeedLen q.1.1 q.1.2))) EIn _)
+  have hpar := (((by polytime : ComputableInPolyTime
+    (fun q : Q => (q.1.1, Cslib.bertrandPrime q.1.1)) EIn _).prod hcoeff).prod
+    (by polytime : ComputableInPolyTime (fun q : Q => q.2.2) EIn encBits))
+  have hstep : ComputableInPolyTime (fun s : S =>
+      s.1.2.getD ((Polynomial.evalCoeffListMod s.1.1.1.2 s.2 s.1.1.2) % max s.1.1.1.1 1) false)
       (encProd EPar encUnary) encBool := by
     let ES := encProd EPar encUnary
-    have hnMaxU : ComputableInPolyTime
-        (fun s : ((((ℕ × ℕ) × List ℕ) × List Bool) × ℕ) => max s.1.1.1.1 1) ES encUnary := by
-      polytime
-    have hcoordB : ComputableInPolyTime
-        (fun s : ((((ℕ × ℕ) × List ℕ) × List Bool) × ℕ) =>
-          (Polynomial.evalCoeffListMod s.1.1.1.2 s.2 s.1.1.2) % max s.1.1.1.1 1) ES encNat :=
-      binary_mod'
-        (evalCoeffListMod (unary_to_binary.comp (by polytime)) (unary_to_binary.comp (by polytime))
-          (by polytime))
-        (unary_to_binary.comp hnMaxU)
-    have hcoordU := binary_to_unary_bounded hcoordB hnMaxU fun s =>
+    have hnMaxU : ComputableInPolyTime (fun s : S => max s.1.1.1.1 1) ES encUnary := by polytime
+    have hcoordB : ComputableInPolyTime (fun s : S =>
+        (Polynomial.evalCoeffListMod s.1.1.1.2 s.2 s.1.1.2) % max s.1.1.1.1 1) ES encNat :=
+      binary_mod' (evalCoeffListMod (unary_to_binary.comp (by polytime))
+        (unary_to_binary.comp (by polytime)) (by polytime)) (unary_to_binary.comp hnMaxU)
+    have hcoordU := binary_to_unary_bounded hcoordB hnMaxU fun _ =>
       (Nat.mod_lt _ (lt_of_lt_of_le Nat.zero_lt_one (le_max_right _ _))).le
     exact bitsGetDWithInput (by polytime) hcoordU false
-  have hrange : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) => List.range (clyModerateWidth q.1.1))
-      EIn (encList encUnary) :=
-    range.comp (by polytime)
-  have hmap := mapWith (encP := EPar) (encA := encUnary) (encB := encBool) hstep hpar hrange
-  exact (bits_encList_polyTime encBool).2.comp hmap
+  unfold clyModerateOut2
+  exact (bits_encList_polyTime encBool).2.comp
+    (mapWith (encP := EPar) (encA := encUnary) (encB := encBool) hstep hpar
+      (range.comp (by polytime)))
 
 /-- `clyModerateHashEval` is computable in uniform polynomial time on unary `(n, ℓ)` and bit-lists
 `(seed, x)`. -/
@@ -1473,8 +1189,15 @@ theorem computableInPolyTime_clyModerateHashEval :
     ComputableInPolyTime
       (fun q : (ℕ × ℕ) × (List Bool × List Bool) => clyModerateHashEval q.1.1 q.1.2 q.2.1 q.2.2)
       encExplicitHashInput encBits := by
+  let EIn := encProd (encProd encUnary encUnary) (encProd encBits encBits)
+  have hme := computableInPolyTime_clyModerateMappedEdges.comp
+    (by polytime : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × (List Bool × List Bool) => (q.1, q.2.1)) EIn _)
   have hout1 := computableInPolyTime_clyModerateOut1.comp
-    (id'.prod computableInPolyTime_clyModerateMappedEdges)
+    (((by polytime : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × (List Bool × List Bool) => q.1.1) EIn encUnary).prod hme).prod
+      (by polytime : ComputableInPolyTime
+        (fun q : (ℕ × ℕ) × (List Bool × List Bool) => q.2.2) EIn encBits))
   exact bitsAppend hout1 computableInPolyTime_clyModerateOut2
 
 /-- `clyFinalHashEval` is computable in uniform polynomial time on unary `(n, ℓ)` and bit-lists
@@ -1485,24 +1208,17 @@ theorem computableInPolyTime_clyFinalHashEval :
       (fun q : (ℕ × ℕ) × (List Bool × List Bool) => clyFinalHashEval q.1.1 q.1.2 q.2.1 q.2.2)
       encExplicitHashInput encBits := by
   let EIn := encProd (encProd encUnary encUnary) (encProd encBits encBits)
-  have hsMod : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) => clyModerateSeedLen q.1.1 q.1.2) EIn encUnary :=
-    by polytime
-  have hnl : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) => q.1) EIn (encProd encUnary encUnary) :=
-    by polytime
-  have hseed : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) => q.2.1) EIn encBits := by polytime
-  have hx : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) => q.2.2) EIn encBits := by polytime
-  have hml : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
-        (clyModerateWidth q.1.1 + clyModerateWidth q.1.1, q.1.2))
-      EIn (encProd encUnary encUnary) := by polytime
   have hmid := computableInPolyTime_clyModerateHashEval.comp
-    (hnl.prod ((bitsTakeWithInput hseed hsMod).prod hx))
+    (by polytime : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
+        (q.1, (q.2.1.take (clyModerateSeedLen q.1.1 q.1.2), q.2.2))) EIn EIn)
   have hfin := computableInPolyTime_expwHashEval.comp
-    (hml.prod ((bitsDropWithInput hseed hsMod).prod hmid))
+    ((by polytime : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
+        (clyModerateWidth q.1.1 + clyModerateWidth q.1.1, q.1.2)) EIn _).prod
+      ((by polytime : ComputableInPolyTime
+        (fun q : (ℕ × ℕ) × (List Bool × List Bool) =>
+          q.2.1.drop (clyModerateSeedLen q.1.1 q.1.2)) EIn encBits).prod hmid))
   convert hfin using 1
   funext q
   unfold clyFinalHashEval
@@ -1510,19 +1226,19 @@ theorem computableInPolyTime_clyFinalHashEval :
 
 end FinalHashPolyTime
 
-/-! #### Main Theorem: CLY22 Theorem 3.9 -/
+/-! #### Asymptotic explicit-hash step (after CLY22 Theorem 3.9) -/
 
-/-- **CLY22 Theorem 3.9 (explicit polylogarithmic-seed almost-universal `B₂` hash family):**
-for every output-length sequence `ℓ : ℕ → ℕ` eventually satisfying
-`1 ≤ ℓ n ≤ clyPolylogMaxOutputLength n` (`L ^ 2 / (1280 * LL)`), there is a uniform,
-polynomial-time computable (`ComputableInPolyTime`) binary-seeded almost-universal `B₂` hash
-family with:
+/-- **Intermediate explicit polylogarithmic-seed almost-universal `B₂` hash step toward `#14011`**
+(after CLY22 Construction 5 / Theorem 3.9; `#14011` stays open until the asymptotic magnification
+endpoints land): for every output-length sequence `ℓ : ℕ → ℕ` eventually satisfying
+`1 ≤ ℓ n ≤ clyPolylogMaxOutputLength n` (`L ^ 2 / (1280 * LL)`), `clyFinalHashEval` is uniform
+`ComputableInPolyTime` and realizes a binary-seeded almost-universal `B₂` hash family with:
 1. Seed length `clyFinalSeedLen n (ℓ n) ≤ 7000000 * ℓ n * (Nat.log 2 n) ^ 3`, hence
    `o((Nat.log 2 n) ^ 5)`.
 2. `B₂` circuit size at most `2 * n + 2 * (n / L ^ 2) * ℓ n + 1 ≤ 2 * n + n / (32 * LL) + 1`.
 3. Collision probability at most `3 * Real.exp (-(ℓ n : ℝ) / 20480)`.
 4. Exact pointwise agreement between `clyFinalHashEval` and the `B₂` circuits. -/
-theorem asymptotic_clyFinalHashB2_theorem39 {ℓ : ℕ → ℕ}
+theorem clyFinalHashB2_asymptotic_step {ℓ : ℕ → ℕ}
     (hℓ : ∀ᶠ n in Filter.atTop, 1 ≤ ℓ n ∧ ℓ n ≤ clyPolylogMaxOutputLength n) :
     ComputableInPolyTime
       (fun q : (ℕ × ℕ) × (List Bool × List Bool) => clyFinalHashEval q.1.1 q.1.2 q.2.1 q.2.2)

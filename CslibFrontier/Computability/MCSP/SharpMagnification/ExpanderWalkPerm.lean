@@ -14,12 +14,12 @@ public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Polynomial
 import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogPerm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.StatisticalDistance.UniformMod
 import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -59,6 +59,8 @@ literal `1 / 5` exponent in CLY22 Theorems 3.9, 4.1, and 4.5.
   `k`-tuple statistical distance bound for `vertexFeistelPerm`.
 * `Cslib.MCSP.SharpMagnification.feistelWalkPerm_eulerian_prob_le`: Eulerian miss bound for
   `feistelWalkPerm` with seed length `6 * rPoly * chunk + 8 * t`.
+* `Cslib.MCSP.SharpMagnification.dist_decodeModChunks_le`: shared modular chunk-decoding
+  statistical distance bound via `Cslib.BitString.blocksEquiv`.
 * `Cslib.MCSP.SharpMagnification.feistelWalkPermEval_cast_eq` and
   `Cslib.MCSP.SharpMagnification.computableInPolyTime_feistelWalkPermEval`: exact pointwise
   agreement and polynomial-time computability of `feistelWalkPermEval`.
@@ -154,9 +156,7 @@ private theorem walkAt_dropTwo (G : RotationMap S D) {t : ℕ} (s₀ : S)
     · rw [G.walkAt_succ_of_le _ (Nat.not_lt.mp h), ih,
         G.walkAt_succ_of_le (s₀, steps) (by omega : 2 * (t + 1) ≤ i + 2)]
 
-/-- `walkPerm G π t p` applies `π (G.walkAt p 1), π (G.walkAt p 3), …, π (G.walkAt p (2*t - 1))`
-from left to right. -/
-theorem walkPerm_apply_eq_foldl (G : RotationMap S D) (π : S → Equiv.Perm V) (t : ℕ)
+private theorem walkPerm_apply_eq_foldl (G : RotationMap S D) (π : S → Equiv.Perm V) (t : ℕ)
     (p : S × (Fin (2 * t) → D)) (x : V) :
     walkPerm G π t p x =
       (List.range t).foldl (fun acc j => π (G.walkAt p (2 * j + 1)) acc) x := by
@@ -186,8 +186,7 @@ theorem walkPerm_apply_eq_foldl (G : RotationMap S D) (π : S → Equiv.Perm V) 
         exact ihL _
     exact hfold (List.range t) (π s₁ x)
 
-/-- `embPerm` commutes with `walkPerm`. -/
-theorem embPerm_walkPerm {k : ℕ} (G : RotationMap S D) (π : S → Equiv.Perm V) (t : ℕ)
+private theorem embPerm_walkPerm {k : ℕ} (G : RotationMap S D) (π : S → Equiv.Perm V) (t : ℕ)
     (p : S × (Fin (2 * t) → D)) :
     embPerm (k := k) (walkPerm G π t p) = walkPerm G (fun s => embPerm (π s)) t p := by
   induction t with
@@ -196,8 +195,7 @@ theorem embPerm_walkPerm {k : ℕ} (G : RotationMap S D) (π : S → Equiv.Perm 
     rcases p with ⟨s₀, steps⟩
     simp only [walkPerm, embPerm_mul, ih]
 
-/-- Squared `L²` norm of `F : S → V → ℝ`, averaged over `S` and summed over `V`. -/
-@[expose] noncomputable def sqNorm [Fintype S] [Fintype V] (F : S → V → ℝ) : ℝ :=
+private noncomputable def sqNorm [Fintype S] [Fintype V] (F : S → V → ℝ) : ℝ :=
   ∑ x : V, 𝔼 s : S, (F s x) ^ 2
 
 private theorem sqNorm_nonneg [Fintype S] [Fintype V] (F : S → V → ℝ) : 0 ≤ sqNorm F :=
@@ -238,17 +236,14 @@ private theorem sqNorm_parS_le [Fintype S] [Nonempty S] [Fintype V] (F : S → V
     sqNorm (parS F) ≤ sqNorm F := by
   linarith [sqNorm_eq_par_add_perp F, sqNorm_nonneg (perpS F)]
 
-/-- Apply the random-walk operator `G.walk` in the `S` coordinate. -/
-@[expose] noncomputable def applyWalk [Fintype D] (G : RotationMap S D) (F : S → V → ℝ)
+private noncomputable def applyWalk [Fintype D] (G : RotationMap S D) (F : S → V → ℝ)
     (s : S) (x : V) : ℝ :=
   G.walk (fun s' => F s' x) s
 
-/-- Apply the permutation family `π` in the `V` coordinate. -/
-@[expose] def applyPerm (π : S → Equiv.Perm V) (F : S → V → ℝ) (s : S) (x : V) : ℝ :=
+private def applyPerm (π : S → Equiv.Perm V) (F : S → V → ℝ) (s : S) (x : V) : ℝ :=
   F s (π s x)
 
-/-- One symmetric expander-walk amplification step `W ∘ Π ∘ W`. -/
-@[expose] noncomputable def stepOp [Fintype D] (G : RotationMap S D) (π : S → Equiv.Perm V)
+private noncomputable def stepOp [Fintype D] (G : RotationMap S D) (π : S → Equiv.Perm V)
     (F : S → V → ℝ) : S → V → ℝ :=
   applyWalk G (applyPerm π (applyWalk G F))
 
@@ -258,37 +253,56 @@ private theorem sqNorm_applyPerm [Fintype S] [Fintype V] (π : S → Equiv.Perm 
   rw [← expect_sum_comm, ← expect_sum_comm]
   refine expect_congr rfl fun s _ => Equiv.sum_comp (π s) fun y => (F s y) ^ 2
 
+private theorem applyWalk_eq_par_add_perp [Fintype S] [Fintype D] [Nonempty D]
+    (G : RotationMap S D) (F : S → V → ℝ) (s : S) (x : V) :
+    applyWalk G F s x = parS F s x + applyWalk G (perpS F) s x := by
+  have hsplit : (fun s' => F s' x) = (fun _ => meanS F x) + (fun s' => perpS F s' x) := by
+    funext s'; simp [perpS]
+  simp only [applyWalk, parS, hsplit, map_add, G.walk_const, Pi.add_apply]
+
 private theorem sqNorm_applyWalk_le [Fintype S] [Nonempty S] [Fintype D] [Nonempty D] [Fintype V]
     (G : RotationMap S D) (F : S → V → ℝ) :
     sqNorm (applyWalk G F) ≤
       G.spectralExpansion ^ 2 * sqNorm F + (1 - G.spectralExpansion ^ 2) * sqNorm (parS F) := by
-  have hwalk_eq (s : S) (x : V) :
-      applyWalk G F s x = meanS F x + G.walk (fun s' => perpS F s' x) s := by
-    have hsplit : (fun s' => F s' x) = (fun _ => meanS F x) + (fun s' => perpS F s' x) := by
-      funext s'; simp [perpS]
-    simp only [applyWalk, hsplit, map_add, G.walk_const, Pi.add_apply]
-  have hperp0 (x : V) : 𝔼 s : S, G.walk (fun s' => perpS F s' x) s = 0 :=
+  have hperp0 (x : V) : 𝔼 s : S, applyWalk G (perpS F) s x = 0 :=
     G.expect_walk_eq_zero (expect_perpS F x)
   have hpyth : sqNorm (applyWalk G F) =
-      sqNorm (parS F) + ∑ x : V, 𝔼 s : S, (G.walk (fun s' => perpS F s' x) s) ^ 2 := by
+      sqNorm (parS F) + ∑ x : V, 𝔼 s : S, (applyWalk G (perpS F) s x) ^ 2 := by
     rw [sqNorm, sqNorm_parS, ← sum_add_distrib]
     refine sum_congr rfl fun x _ => ?_
     have hexp : 𝔼 s : S, (applyWalk G F s x) ^ 2 =
-        𝔼 s : S, ((meanS F x) ^ 2 + 2 * meanS F x * G.walk (fun s' => perpS F s' x) s +
-          (G.walk (fun s' => perpS F s' x) s) ^ 2) :=
-      expect_congr rfl fun s _ => by rw [hwalk_eq s x]; ring
+        𝔼 s : S, ((meanS F x) ^ 2 + 2 * meanS F x * applyWalk G (perpS F) s x +
+          (applyWalk G (perpS F) s x) ^ 2) :=
+      expect_congr rfl fun s _ => by rw [applyWalk_eq_par_add_perp]; simp only [parS]; ring
     rw [hexp, expect_add_distrib, expect_add_distrib, Fintype.expect_const, ← mul_expect, hperp0]
     ring
-  have hspec : ∑ x : V, 𝔼 s : S, (G.walk (fun s' => perpS F s' x) s) ^ 2 ≤
+  have hspec : ∑ x : V, 𝔼 s : S, (applyWalk G (perpS F) s x) ^ 2 ≤
       G.spectralExpansion ^ 2 * sqNorm (perpS F) := by
     rw [sqNorm, mul_sum]
     exact sum_le_sum fun x _ => G.expect_walk_sq_le_spectralExpansion_sq_mul (expect_perpS F x)
   nlinarith [sqNorm_eq_par_add_perp F]
 
-/-- Schur's test for the permutation averaging operator `g ↦ (x ↦ 𝔼 s, g (π s x))`:
-when both `π s x` and `(π s).symm x` are within statistical distance `δ` of uniform on `V`,
-every zero-sum function `g : V → ℝ` contracts in `ℓ²` by at most `2 * δ`. -/
-theorem sum_sq_meanPerm_le_of_dist_le [Fintype S] [Nonempty S] [Fintype V] [Nonempty V]
+private theorem map_uniformOfFintype_apply_toReal [Fintype S] [Nonempty S] [DecidableEq V]
+    (f : S → V) (y : V) :
+    (((PMF.uniformOfFintype S).map f) y).toReal =
+      ((Finset.univ.filter fun s : S => f s = y).card : ℝ) / Fintype.card S := by
+  classical
+  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+    Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
+  congr 3
+  ext s
+  simp
+
+private theorem sum_abs_sub_inv_le_two_mul_dist [Fintype V] [Nonempty V] (μ : PMF V) {δ : ℝ}
+    (hd : dist μ (PMF.uniformOfFintype V) ≤ δ) :
+    ∑ y : V, |(μ y).toReal - (Fintype.card V : ℝ)⁻¹| ≤ 2 * δ := by
+  rw [Probability.PMF.dist_eq] at hd
+  have heq : ∑ y : V, |(μ y).toReal - (Fintype.card V : ℝ)⁻¹| =
+      ∑ y : V, |(μ y).toReal - (PMF.uniformOfFintype V y).toReal| :=
+    sum_congr rfl fun y _ => by simp [PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
+  linarith
+
+private theorem sum_sq_meanPerm_le_of_dist_le [Fintype S] [Nonempty S] [Fintype V] [Nonempty V]
     (π : S → Equiv.Perm V) {δ : ℝ} (hδ : 0 ≤ δ)
     (hfwd : ∀ x : V,
       dist ((PMF.uniformOfFintype S).map fun s => π s x) (PMF.uniformOfFintype V) ≤ δ)
@@ -299,66 +313,30 @@ theorem sum_sq_meanPerm_le_of_dist_le [Fintype S] [Nonempty S] [Fintype V] [None
   classical
   let K (x y : V) : ℝ := (((PMF.uniformOfFintype S).map fun s => π s x) y).toReal
   let A (x y : V) : ℝ := K x y - (Fintype.card V : ℝ)⁻¹
-  have hK_eq (x y : V) :
-      K x y = ((Finset.univ.filter fun s : S => π s x = y).card : ℝ) / Fintype.card S := by
-    dsimp only [K]
-    rw [PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum fun s _ => by split_ifs <;> simp [PMF.uniformOfFintype_apply]]
-    rw [← sum_boole, sum_div]
-    refine sum_congr rfl fun s _ => ?_
-    by_cases h : π s x = y
-    · simp [h, PMF.uniformOfFintype_apply, div_eq_mul_inv]
-    · simp [h, Ne.symm h]
   have hK_symm (x y : V) :
       K x y = (((PMF.uniformOfFintype S).map fun s => (π s).symm y) x).toReal := by
-    rw [hK_eq, PMF.map_apply, tsum_fintype,
-      ENNReal.toReal_sum fun s _ => by split_ifs <;> simp [PMF.uniformOfFintype_apply]]
-    rw [← sum_boole, sum_div]
-    refine sum_congr rfl fun s _ => ?_
-    have hiff : π s x = y ↔ (π s).symm y = x := by
-      constructor
-      · intro h; rw [← h, Equiv.symm_apply_apply]
-      · intro h; rw [← h, Equiv.apply_symm_apply]
-    by_cases h : π s x = y
-    · simp [h, hiff.mp h, PMF.uniformOfFintype_apply, div_eq_mul_inv]
-    · have h' : (π s).symm y ≠ x := mt hiff.mpr h
-      simp [h, Ne.symm h']
-  have hrow (x : V) : ∑ y : V, |A x y| ≤ 2 * δ := by
-    have hd := hfwd x
-    rw [Probability.PMF.dist_eq] at hd
-    have heq : ∑ y : V, |A x y| =
-        ∑ y : V, |(((PMF.uniformOfFintype S).map fun s => π s x) y).toReal -
-          (PMF.uniformOfFintype V y).toReal| :=
-      sum_congr rfl fun y _ => by
-        simp [A, K, PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
-    linarith
+    simp only [K, map_uniformOfFintype_apply_toReal]
+    congr 3
+    ext s
+    simp only [mem_filter, mem_univ, true_and, Equiv.symm_apply_eq]
+    exact eq_comm
+  have hrow (x : V) : ∑ y : V, |A x y| ≤ 2 * δ :=
+    sum_abs_sub_inv_le_two_mul_dist _ (hfwd x)
   have hcol (y : V) : ∑ x : V, |A x y| ≤ 2 * δ := by
-    have hd := hinv y
-    rw [Probability.PMF.dist_eq] at hd
-    have heq : ∑ x : V, |A x y| =
-        ∑ x : V, |(((PMF.uniformOfFintype S).map fun s => (π s).symm y) x).toReal -
-          (PMF.uniformOfFintype V x).toReal| :=
-      sum_congr rfl fun x _ => by
-        simp [A, hK_symm x y, PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
-    linarith
+    simpa only [A, hK_symm] using sum_abs_sub_inv_le_two_mul_dist _ (hinv y)
   have hmean (x : V) : 𝔼 s : S, g (π s x) = ∑ y : V, A x y * g y := by
     have h1 : 𝔼 s : S, g (π s x) = ∑ y : V, K x y * g y := by
-      rw [Fintype.expect_eq_sum_div_card]
-      calc (∑ s : S, g (π s x)) / Fintype.card S
-          = (∑ y : V, ∑ s ∈ Finset.univ.filter (fun s : S => π s x = y), g (π s x)) /
-              Fintype.card S := by
-            congr 1
-            rw [← sum_fiberwise_of_maps_to (g := fun s : S => π s x) (t := Finset.univ)
-              (fun _ _ => mem_univ _)]
-        _ = ∑ y : V, K x y * g y := by
-            rw [sum_div]
-            refine sum_congr rfl fun y _ => ?_
-            have hconst : ∑ s ∈ Finset.univ.filter (fun s : S => π s x = y), g (π s x) =
-                ((Finset.univ.filter fun s : S => π s x = y).card : ℝ) * g y := by
-              rw [sum_congr rfl fun s hs => by rw [(mem_filter.mp hs).2], sum_const, nsmul_eq_mul]
-            rw [hconst, hK_eq x y, mul_div_right_comm]
+      rw [Fintype.expect_eq_sum_div_card,
+        ← sum_fiberwise_of_maps_to (g := fun s : S => π s x) (t := Finset.univ)
+          (fun _ _ => mem_univ _),
+        sum_div]
+      refine sum_congr rfl fun y _ => ?_
+      dsimp only [K]
+      rw [sum_congr rfl fun s hs => by rw [(mem_filter.mp hs).2], sum_const, nsmul_eq_mul,
+        map_uniformOfFintype_apply_toReal, mul_div_right_comm]
     rw [h1]
-    have h0 : ∑ y : V, (Fintype.card V : ℝ)⁻¹ * g y = 0 := by rw [← mul_sum, hg, mul_zero]
+    have h0 : ∑ y : V, (Fintype.card V : ℝ)⁻¹ * g y = 0 := by
+      rw [← mul_sum, hg, mul_zero]
     simp only [A, sub_mul, sum_sub_distrib, h0, sub_zero]
   have hpt (x : V) : (𝔼 s : S, g (π s x)) ^ 2 ≤ (2 * δ) * ∑ y : V, |A x y| * (g y) ^ 2 := by
     rw [hmean x]
@@ -367,27 +345,27 @@ theorem sum_sq_meanPerm_le_of_dist_le [Fintype S] [Nonempty S] [Fintype V] [None
     have h1 : (∑ y : V, A x y * g y) ^ 2 ≤ (∑ y : V, |A x y| * |g y|) ^ 2 := by
       have habs : |∑ y : V, A x y * g y| ≤ ∑ y : V, |A x y| * |g y| :=
         (abs_sum_le_sum_abs _ _).trans_eq (sum_congr rfl fun y _ => abs_mul _ _)
-      calc (∑ y : V, A x y * g y) ^ 2 = |∑ y : V, A x y * g y| ^ 2 := (sq_abs _).symm
-        _ ≤ (∑ y : V, |A x y| * |g y|) ^ 2 := pow_le_pow_left₀ (abs_nonneg _) habs 2
+      rw [← sq_abs]
+      exact pow_le_pow_left₀ (abs_nonneg _) habs 2
     have hprod : ∀ y : V, Real.sqrt |A x y| * (Real.sqrt |A x y| * |g y|) = |A x y| * |g y| :=
       fun y => by rw [← mul_assoc, Real.mul_self_sqrt (abs_nonneg _)]
     have hsq1 : ∀ y : V, (Real.sqrt |A x y|) ^ 2 = |A x y| := fun y => Real.sq_sqrt (abs_nonneg _)
     have hsq2 : ∀ y : V, (Real.sqrt |A x y| * |g y|) ^ 2 = |A x y| * (g y) ^ 2 := fun y => by
       rw [mul_pow, Real.sq_sqrt (abs_nonneg _), sq_abs]
     simp only [hprod, hsq1, hsq2] at hcs
-    refine h1.trans (hcs.trans ?_)
-    exact mul_le_mul_of_nonneg_right (hrow x)
-      (sum_nonneg fun y _ => mul_nonneg (abs_nonneg _) (sq_nonneg _))
+    exact h1.trans (hcs.trans (mul_le_mul_of_nonneg_right (hrow x)
+      (sum_nonneg fun y _ => mul_nonneg (abs_nonneg _) (sq_nonneg _))))
   calc ∑ x : V, (𝔼 s : S, g (π s x)) ^ 2
       ≤ ∑ x : V, (2 * δ) * ∑ y : V, |A x y| * (g y) ^ 2 := sum_le_sum fun x _ => hpt x
     _ = (2 * δ) * ∑ y : V, (∑ x : V, |A x y|) * (g y) ^ 2 := by
         rw [← mul_sum, sum_comm]
-        congr 1
-        refine sum_congr rfl fun y _ => (sum_mul _ _ _).symm
+        exact congrArg _ (sum_congr rfl fun y _ => (sum_mul _ _ _).symm)
     _ ≤ (2 * δ) * ∑ y : V, (2 * δ) * (g y) ^ 2 := by
         gcongr with y
         exact hcol y
-    _ = (2 * δ) ^ 2 * ∑ y : V, (g y) ^ 2 := by rw [← mul_sum]; ring
+    _ = (2 * δ) ^ 2 * ∑ y : V, (g y) ^ 2 := by
+        rw [← mul_sum]
+        ring
 
 /-- Cauchy–Schwarz triangle inequality for the sum of two functions in `ℓ²(V)`. -/
 private theorem sum_sq_add_le_sqrt_sq [Fintype V] (u w : V → ℝ) :
@@ -422,8 +400,7 @@ private theorem sum_stepOp_eq_zero [Fintype D] [Fintype V] (G : RotationMap S D)
   rw [Equiv.sum_comp (π s') fun y => applyWalk G F s' y]
   exact hwalk F hF s'
 
-/-- Spectral contraction of one step `stepOp G π` on the zero-sum subspace. -/
-theorem sqNorm_stepOp_le [Fintype S] [Nonempty S] [Fintype D] [Nonempty D]
+private theorem sqNorm_stepOp_le [Fintype S] [Nonempty S] [Fintype D] [Nonempty D]
     [Fintype V] [Nonempty V] (G : RotationMap S D) (π : S → Equiv.Perm V)
     {δ : ℝ} (hδ : 0 ≤ δ)
     (hfwd : ∀ x : V,
@@ -444,17 +421,14 @@ theorem sqNorm_stepOp_le [Fintype S] [Nonempty S] [Fintype D] [Nonempty D]
   have hb0 : 0 ≤ b := Real.sqrt_nonneg _
   have ha2 : a ^ 2 = sqNorm (parS F) := Real.sq_sqrt (sqNorm_nonneg _)
   have hb2 : b ^ 2 = sqNorm (perpS F) := Real.sq_sqrt (sqNorm_nonneg _)
-  have hpyth : sqNorm F = a ^ 2 + b ^ 2 := by rw [ha2, hb2]; exact sqNorm_eq_par_add_perp F
+  have hpyth : sqNorm F = a ^ 2 + b ^ 2 := by
+    rw [ha2, hb2]
+    exact sqNorm_eq_par_add_perp F
   let H : S → V → ℝ := applyWalk G (perpS F)
-  have hWF : applyWalk G F = fun s x => parS F s x + H s x := by
-    funext s x
-    have hsplit : (fun s' => F s' x) = (fun _ => meanS F x) + (fun s' => perpS F s' x) := by
-      funext s'; simp [perpS]
-    simp only [applyWalk, H, parS, hsplit, map_add, G.walk_const, Pi.add_apply]
   let U : S → V → ℝ := applyPerm π (parS F)
   let W : S → V → ℝ := applyPerm π H
-  have hX : applyPerm π (applyWalk G F) = fun s x => U s x + W s x := by
-    funext s x; simp [applyPerm, hWF, U, W]
+  have hX : applyPerm π (applyWalk G F) = fun s x => U s x + W s x :=
+    funext fun s => funext fun x => applyWalk_eq_par_add_perp G F s (π s x)
   have hsqH : sqNorm H ≤ lam ^ 2 * b ^ 2 := by
     rw [hb2, sqNorm, sqNorm, mul_sum]
     exact sum_le_sum fun x _ => G.expect_walk_sq_le_spectralExpansion_sq_mul (expect_perpS F x)
@@ -469,12 +443,12 @@ theorem sqNorm_stepOp_le [Fintype S] [Nonempty S] [Fintype D] [Nonempty D]
     simp [hF]
   have hparU : sqNorm (parS U) ≤ (2 * δ * a) ^ 2 := by
     rw [sqNorm_parS]
-    have hschur := sum_sq_meanPerm_le_of_dist_le π hδ hfwd hinv hmean_sum
-    have hUeq (x : V) : meanS U x = 𝔼 s : S, meanS F (π s x) := rfl
-    simp_rw [hUeq]
     calc ∑ x : V, (𝔼 s : S, meanS F (π s x)) ^ 2
-        ≤ (2 * δ) ^ 2 * ∑ x : V, (meanS F x) ^ 2 := hschur
-      _ = (2 * δ * a) ^ 2 := by rw [← sqNorm_parS, ← ha2]; ring
+        ≤ (2 * δ) ^ 2 * ∑ x : V, (meanS F x) ^ 2 :=
+          sum_sq_meanPerm_le_of_dist_le π hδ hfwd hinv hmean_sum
+      _ = (2 * δ * a) ^ 2 := by
+          rw [← sqNorm_parS, ← ha2]
+          ring
   have hparW : sqNorm (parS W) ≤ (lam * b) ^ 2 := by
     calc sqNorm (parS W) ≤ sqNorm W := sqNorm_parS_le W
       _ = sqNorm H := sqNorm_applyPerm π H
@@ -482,22 +456,15 @@ theorem sqNorm_stepOp_le [Fintype S] [Nonempty S] [Fintype D] [Nonempty D]
       _ = (lam * b) ^ 2 := by ring
   have hparX : sqNorm (parS (applyPerm π (applyWalk G F))) ≤ (2 * δ * a + lam * b) ^ 2 := by
     rw [sqNorm_parS]
-    have hadd : ∀ x : V, meanS (applyPerm π (applyWalk G F)) x = meanS U x + meanS W x :=
-      fun x => by simp [meanS, hX, expect_add_distrib]
-    simp_rw [hadd]
-    refine (sum_sq_add_le_sqrt_sq (meanS U) (meanS W)).trans ?_
-    have h1 : Real.sqrt (∑ x : V, (meanS U x) ^ 2) ≤ 2 * δ * a := by
-      rw [← sqNorm_parS]
-      exact (Real.sqrt_le_sqrt hparU).trans_eq (Real.sqrt_sq (by positivity))
-    have h2 : Real.sqrt (∑ x : V, (meanS W x) ^ 2) ≤ lam * b := by
-      rw [← sqNorm_parS]
-      exact (Real.sqrt_le_sqrt hparW).trans_eq (Real.sqrt_sq (by positivity))
-    exact pow_le_pow_left₀ (by positivity) (add_le_add h1 h2) 2
-  have hstep := sqNorm_applyWalk_le G (applyPerm π (applyWalk G F))
-  change sqNorm (stepOp G π F) ≤ _ at hstep
+    simp_rw [show ∀ x : V, meanS (applyPerm π (applyWalk G F)) x = meanS U x + meanS W x from
+      fun x => by simp [meanS, hX, expect_add_distrib]]
+    refine (sum_sq_add_le_sqrt_sq (meanS U) (meanS W)).trans (pow_le_pow_left₀ (by positivity)
+      (add_le_add
+        ((Real.sqrt_le_sqrt (sqNorm_parS U ▸ hparU)).trans_eq (Real.sqrt_sq (by positivity)))
+        ((Real.sqrt_le_sqrt (sqNorm_parS W ▸ hparW)).trans_eq (Real.sqrt_sq (by positivity)))) 2)
   have hcomb : sqNorm (stepOp G π F) ≤
       lam ^ 2 * (a ^ 2 + lam ^ 2 * b ^ 2) + (1 - lam ^ 2) * (2 * δ * a + lam * b) ^ 2 :=
-    hstep.trans (add_le_add
+    (sqNorm_applyWalk_le G (applyPerm π (applyWalk G F))).trans (add_le_add
       (mul_le_mul_of_nonneg_left hsqX (sq_nonneg lam))
       (mul_le_mul_of_nonneg_left hparX h1lam))
   have hab : 2 * a * b ≤ a ^ 2 + b ^ 2 := by nlinarith [sq_nonneg (a - b)]
@@ -509,8 +476,7 @@ theorem sqNorm_stepOp_le [Fintype S] [Nonempty S] [Fintype D] [Nonempty D]
       lam ^ 2 * (a ^ 2 + b ^ 2) + (1 - lam ^ 2) * (4 * δ ^ 2 * a ^ 2 + 4 * δ * lam * (a * b)) := by
     ring
   have hlast : 4 * δ ^ 2 * a ^ 2 + 4 * δ * lam * (a * b) ≤
-      (4 * δ ^ 2 + 2 * δ) * (a ^ 2 + b ^ 2) := by
-    nlinarith [sq_nonneg b, sq_nonneg δ]
+      (4 * δ ^ 2 + 2 * δ) * (a ^ 2 + b ^ 2) := by nlinarith [sq_nonneg b, sq_nonneg δ]
   nlinarith
 
 /-- Splitting `Fin (2 * (t + 1)) → D` into the first two step labels and the remaining `2 * t`
@@ -566,7 +532,7 @@ private theorem stepOp_iter_const [Fintype D] (G : RotationMap S D) (π : S → 
     rw [← univ_product_univ, expect_product, ← univ_product_univ, expect_product]
 
 /-- **Expander-walk permutation amplification:** let `G` be a regular expander on `S` with
-`G.spectralExpansion ≤ lam ≤ 1`, and let `π : S → Equiv.Perm V` be a permutation family whose
+`G.spectralExpansion ≤ lam`, and let `π : S → Equiv.Perm V` be a permutation family whose
 forward and inverse actions on `V` are each within statistical distance `δ ≥ 0` of uniform. If
 `4 * δ ^ 2 + 2 * δ ≤ 1` and `lam ^ 2 + (1 - lam ^ 2) * (4 * δ ^ 2 + 2 * δ) ≤ ρ ^ 2` (`0 ≤ ρ`),
 then for any event `E : Finset V`, starting point `x₀ : V`, and `t : ℕ`, the `2 * t`-step walk
@@ -665,16 +631,6 @@ end ExpanderWalkPermCore
 
 section FeistelInverseAndChunks
 
-/-- Pushforward of a uniform PMF along an equivalence is uniform. -/
-private theorem map_uniformOfFintype_equiv {α β : Type*} [Fintype α] [Nonempty α]
-    [Fintype β] [Nonempty β] (e : α ≃ β) :
-    (PMF.uniformOfFintype α).map e = PMF.uniformOfFintype β := by
-  classical
-  ext b
-  have hiff (a : α) : b = e a ↔ a = e.symm b := by
-    rw [eq_comm, e.eq_symm_apply.symm]
-  simp [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype, hiff, Fintype.card_congr e]
-
 /-- **3-round Feistel inverse symmetry:** over any additive group `G`, the inverse of
 `feistel3 f₁ f₂ f₃` equals `feistel3 (-f₃) (-f₂) (-f₁)` conjugated by `Equiv.prodComm`. -/
 theorem feistel3_symm_eq_conj {G : Type*} [AddGroup G] (f₁ f₂ f₃ : G → G) :
@@ -725,13 +681,39 @@ theorem feistel3_polyHash_symm_tuple_dist_le {F : Type} [Field F] [Fintype F]
           x.trans (feistel3Cipher round keys).symm.toEmbedding) =
         ((PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun keys =>
           x'.trans (feistel3Cipher round keys).toEmbedding).map swapEmb := by
-    conv_rhs => rw [← map_uniformOfFintype_equiv keyInv, PMF.map_comp, PMF.map_comp]
-    congr 1
-    funext keys
+    relabel_uniform keyInv with keys
     exact hrel keys
-  rw [hmap1, ← map_uniformOfFintype_equiv swapEmb]
+  rw [hmap1, ← PMF.uniformOfFintype_map_equiv swapEmb]
   exact (Probability.PMF.dist_map_le _ _ swapEmb).trans
     (feistel3_polyHash_tuple_dist_le r k h3k x')
+
+/-- Splitting a uniform `(m * chunk)`-bit string into `m` consecutive `chunk`-bit blocks via
+`Cslib.BitString.block` and reducing each block modulo `q` lies within statistical distance
+`m * q / 2 ^ chunk` of the uniform distribution on `Fin m → ZMod q`. -/
+theorem dist_decodeModChunks_le (q m chunk : ℕ) [NeZero q] :
+    dist ((PMF.uniformOfFintype (BitString (m * chunk))).map fun s (j : Fin m) =>
+        ((BitString.equivFin chunk (block s j)).val : ZMod q))
+      (PMF.uniformOfFintype (Fin m → ZMod q)) ≤
+      (m : ℝ) * q / (2 ^ chunk : ℝ) := by
+  classical
+  have h2chunk : NeZero (2 ^ chunk) := ⟨by positivity⟩
+  have hcomp :
+      (PMF.uniformOfFintype (BitString (m * chunk))).map (fun s (j : Fin m) =>
+          ((BitString.equivFin chunk (block s j)).val : ZMod q)) =
+        (PMF.uniformOfFintype (Fin m → Fin (2 ^ chunk))).map
+          (fun ds j => ((ds j).val : ZMod q)) := by
+    relabel_uniform (blocksEquiv.trans (Equiv.piCongrRight fun _ => BitString.equivFin chunk))
+  rw [hcomp, ← Probability.PMF.pi_uniformOfFintype, ← Probability.PMF.pi_uniformOfFintype,
+    ← Probability.PMF.pi_map (f := fun (_ : Fin m) (x : Fin (2 ^ chunk)) => (x.val : ZMod q))]
+  refine (Probability.PMF.dist_pi_le_sum _ _).trans ?_
+  calc ∑ _ : Fin m,
+        dist ((PMF.uniformOfFintype (Fin (2 ^ chunk))).map fun x => (x.val : ZMod q))
+          (PMF.uniformOfFintype (ZMod q))
+      ≤ ∑ _ : Fin m, (q : ℝ) / (2 ^ chunk : ℝ) :=
+        sum_le_sum fun _ _ => by
+          simpa using Probability.PMF.dist_map_natCast_uniformOfFintype_le_div (2 ^ chunk) q
+    _ = (m : ℝ) * q / (2 ^ chunk : ℝ) := by
+        simp [Finset.sum_const, nsmul_eq_mul, mul_div_assoc]
 
 /-- Decode `3 * rPoly` modular coefficients in `ZMod p` from a natural number `a`, taking
 contiguous `chunk`-bit slices `(a / 2 ^ ((rnd * rPoly + j) * chunk)) % 2 ^ chunk`. -/
@@ -739,51 +721,25 @@ contiguous `chunk`-bit slices `(a / 2 ^ ((rnd * rPoly + j) * chunk)) % 2 ^ chunk
     Fin 3 → Fin rPoly → ZMod p :=
   fun rnd j => (((a / 2 ^ ((rnd.val * rPoly + j.val) * chunk)) % 2 ^ chunk : ℕ) : ZMod p)
 
-/-- Equivalence splitting `Fin (2 ^ (m * chunk))` into `m` base-`2 ^ chunk` digits. -/
-private def chunkDigitsEquiv (m chunk : ℕ) :
-    Fin (2 ^ (m * chunk)) ≃ (Fin m → Fin (2 ^ chunk)) :=
-  ((BitString.equivFin (m * chunk)).symm.trans
-    ((Equiv.piCongrLeft' (fun _ => Bool) (finCongr (mul_comm m chunk))).trans
-      (bitStringBlocksEquiv chunk m))).trans
-    (Equiv.piCongrRight fun _ => BitString.equivFin chunk)
-
-private theorem chunkDigitsEquiv_apply_val (m chunk : ℕ) (k : Fin (2 ^ (m * chunk)))
-    (j : Fin m) :
-    (chunkDigitsEquiv m chunk k j).val = (k.val / 2 ^ (j.val * chunk)) % 2 ^ chunk := by
+private theorem val_equivFin_block (m chunk : ℕ) (s : BitString (m * chunk)) (j : Fin m) :
+    (BitString.equivFin chunk (block s j)).val =
+      ((BitString.equivFin (m * chunk) s).val / 2 ^ (j.val * chunk)) % 2 ^ chunk := by
   apply Nat.eq_of_testBit_eq
   intro i
   rw [Nat.testBit_mod_two_pow]
   by_cases hi : i < chunk
   · simp only [decide_eq_true hi, Bool.true_and, ← Nat.shiftRight_eq_div_pow,
       Nat.testBit_shiftRight]
-    change (BitString.equivFin chunk _ : ℕ).testBit (⟨i, hi⟩ : Fin chunk) = _
-    rw [BitString.testBit_equivFin]
-    have hbit :
-        ((Equiv.piCongrLeft' (fun _ => Bool) (finCongr (mul_comm m chunk)))
-          ((BitString.equivFin (m * chunk)).symm k))
-          ⟨chunk * j.val + i, by nlinarith [j.isLt]⟩ =
-        k.val.testBit (chunk * j.val + i) := by
-      simp only [Equiv.piCongrLeft'_apply, finCongr_symm, finCongr_apply, Fin.cast_mk,
-        BitString.equivFin_symm_apply]
-    change ((Equiv.piCongrLeft' (fun _ => Bool) (finCongr (mul_comm m chunk)))
-        ((BitString.equivFin (m * chunk)).symm k))
-        ⟨chunk * j.val + i, by nlinarith [j.isLt]⟩ = _
-    rw [hbit]
+    change (BitString.equivFin chunk (block s j) : ℕ).testBit (⟨i, hi⟩ : Fin chunk) = _
+    rw [BitString.testBit_equivFin, block_apply]
+    have hlt : j.val * chunk + i < m * chunk := by nlinarith [j.isLt]
+    have htest := BitString.testBit_equivFin (n := m * chunk) s ⟨j.val * chunk + i, hlt⟩
+    rw [htest]
     congr 1
-    ring
-  · have hlt : (chunkDigitsEquiv m chunk k j).val < 2 ^ chunk := (chunkDigitsEquiv m chunk k j).isLt
-    simp only [decide_eq_false hi, Bool.false_and]
-    exact Nat.testBit_lt_two_pow (hlt.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))
-
-/-- Uniform distribution on a finite function space is the independent product of uniform
-coordinate distributions. -/
-private theorem uniformOfFintype_pi_eq_pi {ι α : Type*} [Fintype ι] [DecidableEq ι]
-    [Fintype α] [Nonempty α] :
-    PMF.uniformOfFintype (ι → α) =
-      Probability.PMF.pi (fun _ : ι => PMF.uniformOfFintype α) := by
-  ext f
-  simp [PMF.uniformOfFintype_apply, Probability.PMF.pi_apply, Fintype.card_pi,
-    Finset.prod_const, ENNReal.inv_pow]
+    exact Fin.ext (by simp [finProdFinEquiv]; ring)
+  · simp only [decide_eq_false hi, Bool.false_and]
+    exact Nat.testBit_lt_two_pow ((BitString.equivFin chunk (block s j)).isLt.trans_le
+      (Nat.pow_le_pow_right (by decide) (by omega)))
 
 /-- Decoding `3 * rPoly` `chunk`-bit coefficients from the first coordinate of a uniform vertex
 `(a, b) ∈ ZMod (2 ^ (3 * rPoly * chunk)) × ZMod (2 ^ (3 * rPoly * chunk))` is within statistical
@@ -797,76 +753,27 @@ theorem dist_decodeFeistelKeys_le (p rPoly chunk : ℕ) [NeZero p] :
       (3 * rPoly : ℝ) * p / (2 ^ chunk : ℝ) := by
   classical
   intro w _
-  have hfst :
-      (PMF.uniformOfFintype (ZMod (2 ^ w) × ZMod (2 ^ w))).map Prod.fst =
-        PMF.uniformOfFintype (ZMod (2 ^ w)) := by
-    ext a
-    have hne0 : ((2 ^ w : ℕ) : ℝ≥0∞) ≠ 0 := by simp
-    have hnetop : ((2 ^ w : ℕ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype, Fintype.card_prod,
-      ZMod.card, Nat.cast_mul, Fintype.sum_prod_type]
-    rw [Finset.sum_comm]
-    simp only [Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, Finset.sum_const, Finset.card_univ,
-      ZMod.card, nsmul_eq_mul]
-    rw [ENNReal.mul_inv (Or.inl hne0) (Or.inl hnetop), ← mul_assoc,
-      ENNReal.mul_inv_cancel hne0 hnetop, one_mul]
   have h1 :
       ((PMF.uniformOfFintype (ZMod (2 ^ w) × ZMod (2 ^ w))).map fun v =>
           decodeFeistelKeys p rPoly chunk v.1.val) =
-        (PMF.uniformOfFintype (Fin (2 ^ (3 * rPoly * chunk)))).map fun k =>
-          decodeFeistelKeys p rPoly chunk k.val := by
+        ((PMF.uniformOfFintype (BitString ((3 * rPoly) * chunk))).map
+            fun s (idx : Fin (3 * rPoly)) =>
+              ((BitString.equivFin chunk (block s idx)).val : ZMod p)).map blocksEquiv := by
     have hcomp :
         (fun v : ZMod (2 ^ w) × ZMod (2 ^ w) => decodeFeistelKeys p rPoly chunk v.1.val) =
           (fun z : ZMod (2 ^ w) => decodeFeistelKeys p rPoly chunk z.val) ∘ Prod.fst := rfl
-    rw [hcomp, ← PMF.map_comp, hfst, ← map_uniformOfFintype_equiv (finToZModEquiv (2 ^ w)),
-      PMF.map_comp]
-    congr 1
-    funext k
-    simp [finToZModEquiv, ZMod.val_natCast_of_lt k.isLt]
-  rw [h1]
-  let eIdx : Fin (3 * rPoly) ≃ Fin 3 × Fin rPoly := finProdFinEquiv.symm
-  let eKey : (Fin (3 * rPoly) → ZMod p) ≃ (Fin 3 → Fin rPoly → ZMod p) :=
-    { toFun := fun f rnd j => f (finProdFinEquiv (rnd, j))
-      invFun := fun g idx => g (eIdx idx).1 (eIdx idx).2
-      left_inv := fun f => by
-        funext idx
-        change f (finProdFinEquiv (finProdFinEquiv.symm idx)) = f idx
-        rw [finProdFinEquiv.apply_symm_apply]
-      right_inv := fun g => by
-        funext rnd j
-        change g (finProdFinEquiv.symm (finProdFinEquiv (rnd, j))).1
-          (finProdFinEquiv.symm (finProdFinEquiv (rnd, j))).2 = g rnd j
-        rw [finProdFinEquiv.symm_apply_apply] }
-  have hdecomp :
-      (PMF.uniformOfFintype (Fin (2 ^ (3 * rPoly * chunk)))).map
-          (fun k => decodeFeistelKeys p rPoly chunk k.val) =
-        ((PMF.uniformOfFintype (Fin (3 * rPoly) → Fin (2 ^ chunk))).map
-          (fun ds idx => ((ds idx).val : ZMod p))).map eKey := by
-    rw [PMF.map_comp, ← map_uniformOfFintype_equiv (chunkDigitsEquiv (3 * rPoly) chunk),
-      PMF.map_comp]
-    congr 1
-    funext k rnd j
-    simp only [Function.comp_apply, eKey, Equiv.coe_fn_mk, decodeFeistelKeys,
-      chunkDigitsEquiv_apply_val]
+    rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_prod_map_fst]
+    relabel_uniform ← equivZModPow2 w with s
+    funext rnd j
+    simp only [blocksEquiv_apply, block_apply, decodeFeistelKeys, equivZModPow2, Equiv.coe_fn_mk,
+      ZMod.val_natCast_of_lt (BitString.equivFin w s).isLt, val_equivFin_block]
     have hval : (finProdFinEquiv (rnd, j)).val = rnd.val * rPoly + j.val := by
       simp [finProdFinEquiv]
       ring
     rw [hval]
-  rw [hdecomp, ← map_uniformOfFintype_equiv eKey]
-  refine (Probability.PMF.dist_map_le _ _ eKey).trans ?_
-  rw [uniformOfFintype_pi_eq_pi, uniformOfFintype_pi_eq_pi,
-    ← Probability.PMF.pi_map (f := fun (_ : Fin (3 * rPoly)) (x : Fin (2 ^ chunk)) =>
-      (x.val : ZMod p))]
-  refine (Probability.PMF.dist_pi_le_sum _ _).trans ?_
-  have h2chunk : NeZero (2 ^ chunk) := ⟨by positivity⟩
-  calc ∑ _ : Fin (3 * rPoly),
-        dist ((PMF.uniformOfFintype (Fin (2 ^ chunk))).map fun x => (x.val : ZMod p))
-          (PMF.uniformOfFintype (ZMod p))
-      ≤ ∑ _ : Fin (3 * rPoly), (p : ℝ) / (2 ^ chunk : ℝ) := by
-        refine sum_le_sum fun _ _ => ?_
-        simpa using Probability.PMF.dist_map_natCast_uniformOfFintype_le_div (2 ^ chunk) p
-    _ = (3 * rPoly : ℝ) * p / (2 ^ chunk : ℝ) := by
-        simp [Finset.sum_const, nsmul_eq_mul, mul_div_assoc]
+  rw [h1, ← PMF.uniformOfFintype_map_equiv (blocksEquiv (m := 3) (k := rPoly) (α := ZMod p))]
+  exact (Probability.PMF.dist_map_le _ _ _).trans (by
+    simpa [Nat.cast_mul] using dist_decodeModChunks_le p (3 * rPoly) chunk)
 
 end FeistelInverseAndChunks
 
@@ -882,7 +789,7 @@ expander-walk Feistel permutation amplification. -/
 /-- Binary seed length of `feistelWalkPerm` for `t` walk-amplified 3-round Feistel steps with
 degree-`< rPoly` round polynomials and `chunk`-bit coefficient slices. -/
 @[expose] def feistelWalkSeedLen (rPoly chunk t : ℕ) : ℕ :=
-  2 * feistelWalkVertexWidth rPoly chunk + 4 * (2 * t)
+  2 * feistelWalkVertexWidth rPoly chunk + (2 * t) * 4
 
 /-- Unfolding equation for `feistelWalkVertexWidth`. -/
 @[simp, scoped grind =]
@@ -892,7 +799,7 @@ theorem feistelWalkVertexWidth_eq (rPoly chunk : ℕ) :
 /-- Unfolding equation for `feistelWalkSeedLen`. -/
 @[simp, scoped grind =]
 theorem feistelWalkSeedLen_eq (rPoly chunk t : ℕ) :
-    feistelWalkSeedLen rPoly chunk t = 2 * feistelWalkVertexWidth rPoly chunk + 4 * (2 * t) := rfl
+    feistelWalkSeedLen rPoly chunk t = 2 * feistelWalkVertexWidth rPoly chunk + (2 * t) * 4 := rfl
 
 /-- Canonical seed equivalence for `feistelWalkPerm`, typing the domain directly as
 `BitString (feistelWalkSeedLen rPoly chunk t)`. -/
@@ -991,8 +898,7 @@ Feistel permutations at the odd vertices `1, 3, …, 2 * t - 1`. -/
   let w := (u + Polynomial.evalCoeffListMod p v c2) % m
   (v, w)
 
-/-- Both coordinates output by `feistel3NatStep` are strictly below `max p 1`. -/
-theorem feistel3NatStep_lt (p rPoly chunk a : ℕ) (xy : ℕ × ℕ) :
+private theorem feistel3NatStep_lt (p rPoly chunk a : ℕ) (xy : ℕ × ℕ) :
     (feistel3NatStep p rPoly chunk a xy).1 < max p 1 ∧
       (feistel3NatStep p rPoly chunk a xy).2 < max p 1 := by
   exact ⟨Nat.mod_lt _ (by omega), Nat.mod_lt _ (by omega)⟩
@@ -1119,35 +1025,25 @@ section FeistelWalkPolyTime
 
 open ComputableInPolyTime
 
-/-- `extractFeistelCoeffs` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_extractFeistelCoeffs :
+@[local fun_prop]
+private theorem computableInPolyTime_extractFeistelCoeffs :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × ℕ) × ℕ => extractFeistelCoeffs q.1.1.1 q.1.1.2 q.1.2 q.2)
       (encProd (encProd (encProd encUnary encUnary) encUnary) encNat)
       (encList encNat) := by
   let EIn := encProd (encProd (encProd encUnary encUnary) encUnary) encNat
-  have hrPoly : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => q.1.1.1) EIn encUnary := by
-    polytime
   have hstep : ComputableInPolyTime
       (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ =>
         (p.1.2 >>> ((p.1.1.2 * p.1.1.1.1 + p.2) * p.1.1.1.2)) % 2 ^ p.1.1.1.2)
-      (encProd EIn encUnary) encNat := by
-    let ES := encProd EIn encUnary
-    have ha : ComputableInPolyTime (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ => p.1.2) ES encNat := by
-      polytime
-    have hshiftU : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ => (p.1.1.2 * p.1.1.1.1 + p.2) * p.1.1.1.2)
-        ES encUnary := by polytime
-    have hchunk : ComputableInPolyTime (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ => p.1.1.1.2)
-        ES encUnary := by polytime
-    exact binary_mod_two_pow (binary_shiftRight' ha (unary_to_binary.comp hshiftU)) hchunk
+      (encProd EIn encUnary) encNat :=
+    binary_mod_two_pow (binary_shiftRight' (by polytime) (unary_to_binary.comp (by polytime)))
+      (by polytime)
   unfold extractFeistelCoeffs
-  exact mapWith (encP := EIn) (encA := encUnary) (encB := encNat) hstep id' (range.comp hrPoly)
+  exact mapWith (encP := EIn) (encA := encUnary) (encB := encNat) hstep id'
+    (range.comp (by polytime))
 
-/-- `feistel3NatStep` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_feistel3NatStep :
+@[local fun_prop]
+private theorem computableInPolyTime_feistel3NatStep :
     ComputableInPolyTime
       (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) =>
         feistel3NatStep q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2)
@@ -1156,18 +1052,10 @@ theorem computableInPolyTime_feistel3NatStep :
       (encProd encNat encNat) := by
   let EPar := encProd (encProd (encProd encUnary encUnary) encUnary) encNat
   let EIn := encProd EPar (encProd encNat encNat)
-  have hpU : ComputableInPolyTime (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) => q.1.1.1.1)
-      EIn encUnary := by polytime
   have hpB : ComputableInPolyTime (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) => q.1.1.1.1)
-      EIn encNat := unary_to_binary.comp hpU
+      EIn encNat := unary_to_binary.comp (by polytime)
   have hmB : ComputableInPolyTime (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) => max q.1.1.1.1 1)
       EIn encNat := binary_max' hpB (const 1)
-  have hrPoly : ComputableInPolyTime (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) => q.1.1.1.2)
-      EIn encUnary := by polytime
-  have hchunk : ComputableInPolyTime (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) => q.1.1.2)
-      EIn encUnary := by polytime
-  have ha : ComputableInPolyTime (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) => q.1.2)
-      EIn encNat := by polytime
   have hx : ComputableInPolyTime (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) => q.2.1)
       EIn encNat := by polytime
   have hy : ComputableInPolyTime (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) => q.2.2)
@@ -1175,31 +1063,12 @@ theorem computableInPolyTime_feistel3NatStep :
   have hcoeffs (rnd : ℕ) : ComputableInPolyTime
       (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) =>
         extractFeistelCoeffs q.1.1.1.2 q.1.1.2 rnd q.1.2) EIn (encList encNat) :=
-    computableInPolyTime_extractFeistelCoeffs.comp (((hrPoly.prod hchunk).prod (const rnd)).prod ha)
-  have hu : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) =>
-        (q.2.1 + Polynomial.evalCoeffListMod q.1.1.1.1 q.2.2
-          (extractFeistelCoeffs q.1.1.1.2 q.1.1.2 0 q.1.2)) % max q.1.1.1.1 1)
-      EIn encNat :=
-    binary_mod' (binary_add' hx (evalCoeffListMod hpB hy (hcoeffs 0))) hmB
-  have hv : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) =>
-        let u := (q.2.1 + Polynomial.evalCoeffListMod q.1.1.1.1 q.2.2
-          (extractFeistelCoeffs q.1.1.1.2 q.1.1.2 0 q.1.2)) % max q.1.1.1.1 1
-        (q.2.2 + Polynomial.evalCoeffListMod q.1.1.1.1 u
-          (extractFeistelCoeffs q.1.1.1.2 q.1.1.2 1 q.1.2)) % max q.1.1.1.1 1)
-      EIn encNat :=
-    binary_mod' (binary_add' hy (evalCoeffListMod hpB hu (hcoeffs 1))) hmB
-  have hw : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ) =>
-        let u := (q.2.1 + Polynomial.evalCoeffListMod q.1.1.1.1 q.2.2
-          (extractFeistelCoeffs q.1.1.1.2 q.1.1.2 0 q.1.2)) % max q.1.1.1.1 1
-        let v := (q.2.2 + Polynomial.evalCoeffListMod q.1.1.1.1 u
-          (extractFeistelCoeffs q.1.1.1.2 q.1.1.2 1 q.1.2)) % max q.1.1.1.1 1
-        (u + Polynomial.evalCoeffListMod q.1.1.1.1 v
-          (extractFeistelCoeffs q.1.1.1.2 q.1.1.2 2 q.1.2)) % max q.1.1.1.1 1)
-      EIn encNat :=
-    binary_mod' (binary_add' hu (evalCoeffListMod hpB hv (hcoeffs 2))) hmB
+    computableInPolyTime_extractFeistelCoeffs.comp
+      ((((by polytime : ComputableInPolyTime _ EIn encUnary).prod (by polytime)).prod
+        (const rnd)).prod (by polytime))
+  have hu := binary_mod' (binary_add' hx (evalCoeffListMod hpB hy (hcoeffs 0))) hmB
+  have hv := binary_mod' (binary_add' hy (evalCoeffListMod hpB hu (hcoeffs 1))) hmB
+  have hw := binary_mod' (binary_add' hu (evalCoeffListMod hpB hv (hcoeffs 2))) hmB
   unfold feistel3NatStep
   exact hv.prod hw
 
@@ -1214,22 +1083,14 @@ private theorem polyTime_feistelWalkStep :
   let EVert := encProd encNat encNat
   let EPar := encProd (encProd (encProd encUnary encUnary) encUnary) (encList EVert)
   let ES := encProd (encProd EPar EVert) encUnary
-  have hvertsS : ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => s.1.1.2)
-      ES (encList EVert) := by polytime
-  have hidxS : ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => 2 * s.2 + 1) ES encUnary := by
-    polytime
   have hfstV : ComputableInPolyTime
       (fun s : ((((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ =>
         (s.1.1.2.getD (2 * s.2 + 1) (0, 0)).1) ES encNat :=
-    (fst _ _).comp (listGetDWithInput hvertsS hidxS (0, 0))
-  have htrip : ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => s.1.1.1)
-      ES (encProd (encProd encUnary encUnary) encUnary) := by polytime
-  have hst : ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => s.1.2) ES EVert := by polytime
-  exact computableInPolyTime_feistel3NatStep.comp ((htrip.prod hfstV).prod hst)
+    (fst _ _).comp (listGetDWithInput (by polytime) (by polytime) (0, 0))
+  exact computableInPolyTime_feistel3NatStep.comp
+    (((by polytime : ComputableInPolyTime
+      (fun s : ((((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ => s.1.1.1) ES _).prod hfstV).prod
+      (by polytime))
 
 /-- `feistelWalkPermEval` is computable in uniform polynomial time on unary `(p, rPoly, chunk, t)`,
 bit-list `seed`, and binary input coordinates `(x, y)`. -/
@@ -1247,27 +1108,9 @@ theorem computableInPolyTime_feistelWalkPermEval :
     (encProd encNat encNat)
   let EVert := encProd encNat encNat
   let EPar := encProd (encProd (encProd encUnary encUnary) encUnary) (encList EVert)
-  have hpU : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) => q.1.1.1.1) EIn encUnary := by
-    polytime
-  have hrPoly : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) => q.1.1.1.2) EIn encUnary := by
-    polytime
-  have hchunk : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) => q.1.1.2.1) EIn encUnary := by
-    polytime
-  have ht : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) => q.1.1.2.2) EIn encUnary := by
-    polytime
-  have hseed : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) => q.1.2) EIn encBits := by polytime
   have hw : ComputableInPolyTime
       (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) =>
         feistelWalkVertexWidth q.1.1.1.2 q.1.1.2.1) EIn encUnary := by
-    polytime [feistelWalkVertexWidth]
-  have hoff : ComputableInPolyTime
-      (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) =>
-        2 * feistelWalkVertexWidth q.1.1.1.2 q.1.1.2.1) EIn encUnary := by
     polytime [feistelWalkVertexWidth]
   have hverts : ComputableInPolyTime
       (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) =>
@@ -1276,8 +1119,9 @@ theorem computableInPolyTime_feistelWalkPermEval :
           (decodePairNat (feistelWalkVertexWidth q.1.1.1.2 q.1.1.2.1) q.1.2)
           (2 * q.1.1.2.2))
       EIn (encList EVert) :=
-    computableInPolyTime_lazyShearWalkVertices hw hoff (by polytime)
-      hseed (polyTime_decodePairNat.comp (hw.prod hseed)) fun q => decodePairNat_lt _ _
+    computableInPolyTime_lazyShearWalkVertices hw (by polytime [feistelWalkVertexWidth])
+      (by polytime) (by polytime) (polyTime_decodePairNat.comp (hw.prod (by polytime)))
+      fun q => decodePairNat_lt _ _
   let parFn : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) →
       (((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) := fun q =>
     (((q.1.1.1.1, q.1.1.1.2), q.1.1.2.1),
@@ -1285,10 +1129,12 @@ theorem computableInPolyTime_feistelWalkPermEval :
         (2 * feistelWalkVertexWidth q.1.1.1.2 q.1.1.2.1) q.1.2
         (decodePairNat (feistelWalkVertexWidth q.1.1.1.2 q.1.1.2.1) q.1.2) (2 * q.1.1.2.2))
   have hpar : ComputableInPolyTime parFn EIn EPar :=
-    ((hpU.prod hrPoly).prod hchunk).prod hverts
+    (by polytime : ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) =>
+        ((q.1.1.1.1, q.1.1.1.2), q.1.1.2.1)) EIn _).prod hverts
   have hmB : ComputableInPolyTime
       (fun q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) => max q.1.1.1.1 1) EIn encNat :=
-    binary_max' (unary_to_binary.comp hpU) (const 1)
+    binary_max' (unary_to_binary.comp (by polytime)) (const 1)
   let initFn : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ) → ℕ × ℕ :=
     fun q => (q.2.1 % max q.1.1.1.1 1, q.2.2 % max q.1.1.1.1 1)
   have hinit : ComputableInPolyTime initFn EIn EVert :=
@@ -1298,15 +1144,15 @@ theorem computableInPolyTime_feistelWalkPermEval :
       (fun q => 3 * (max q.1.1.1.1 1 + 1) + 2) := by
     have hle (q : (((ℕ × ℕ) × (ℕ × ℕ)) × List Bool) × (ℕ × ℕ)) :
         3 * (max q.1.1.1.1 1 + 1) + 2 ≤ 6 * (EIn q).length + 8 := by
-      dsimp only [EIn]
-      enc_len
+      dsimp only [EIn]; enc_len
     growth_poly [hle]
   let stepFn : (((ℕ × ℕ) × ℕ) × List (ℕ × ℕ)) → ℕ × ℕ → ℕ → ℕ × ℕ :=
     fun par state j =>
       feistel3NatStep par.1.1.1 par.1.1.2 par.1.2 (par.2.getD (2 * j + 1) (0, 0)).1 state
   exact foldlWith (encA := encUnary) (encB := EVert) (encL := encList encUnary)
     (encP := EPar) (par := parFn) (list := fun q => List.range q.1.1.2.2) (init := initFn)
-    (step := stepFn) hpar (range.comp ht) hinit polyTime_feistelWalkStep hB fun q i hi => by
+    (step := stepFn) hpar (range.comp (by polytime)) hinit polyTime_feistelWalkStep hB
+    fun q i hi => by
       rw [List.length_range] at hi
       rw [List.take_range, Nat.min_eq_left hi]
       have hst :
@@ -1385,17 +1231,12 @@ theorem feistelWalkPerm_eulerian_prob_le {p m g r_bound rPoly chunk t : ℕ} [Fa
     have hq_eq : ((PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p)).toOuterMeasure
         (E : Set _)).toReal = (E.card : ℝ) / Fintype.card (Fin k ↪ ZMod p × ZMod p) := by
       rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]; simp
-    rw [← hq_eq, ← uniformPerm_map_embedding_eq_uniform x₀]
+    rw [← hq_eq]
     have hset : (E : Set (Fin k ↪ ZMod p × ZMod p)) =
         {y | IsEulerianEdgeSet edgeMap (Finset.univ.image fun i : Fin k => e.symm (y i))} := by
       ext y; simp [E]
     rw [hset]
-    refine (tuple_event_prob e S_x (IsEulerianEdgeSet edgeMap) id).trans_le ?_
-    refine le_trans (le_of_eq ?_) (perm_eulerian_prob_le hcyc hinj hmem hSx_ne hkr)
-    congr 2
-    · exact congrArg Nat.cast (card_equiv (Equiv.permCongr e.symm) fun π => by
-        simp only [mem_filter, mem_univ, true_and, id_eq]; rfl)
-    · simp [Fintype.card_perm, sq]
+    exact uniformTuple_eulerian_prob_le e hcyc hinj hmem hSx_ne hkr
   have hcardV : (Fintype.card (Fin k ↪ ZMod p × ZMod p) : ℝ) ≤ (p ^ 2 : ℝ) ^ r_bound := by
     have h1 : Fintype.card (Fin k ↪ ZMod p × ZMod p) ≤ (p ^ 2) ^ r_bound := by
       rw [Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_prod, ZMod.card, ← sq]
@@ -1419,17 +1260,10 @@ theorem feistelWalkPerm_eulerian_prob_le {p m g r_bound rPoly chunk t : ℕ} [Fa
         have hperm : walkPerm Gwalk πV t (eqv s) = embPerm (feistelWalkPerm p rPoly chunk t s) :=
           (embPerm_walkPerm Gwalk (vertexFeistelPerm p rPoly chunk) t (eqv s)).symm
         rw [hperm, embPerm_apply]
-        have him : Finset.univ.image (fun i : Fin k =>
-            e.symm ((x₀.trans (feistelWalkPerm p rPoly chunk t s).toEmbedding) i)) =
-            S_x.image fun j => e.symm (feistelWalkPerm p rPoly chunk t s (e j)) := by
-          ext a
-          simp only [mem_image, mem_univ, true_and]
-          refine ⟨fun ⟨i, hi⟩ => ⟨_, S_x.orderEmbOfFin_mem rfl i, hi⟩, ?_⟩
-          rintro ⟨j, hj, rfl⟩
-          obtain ⟨i, rfl⟩ := (show j ∈ Set.range (S_x.orderEmbOfFin rfl) by
-            rw [range_orderEmbOfFin]; exact hj)
-          exact ⟨i, rfl⟩
-        rw [him])
+        change IsEulerianEdgeSet edgeMap _ ↔
+          IsEulerianEdgeSet edgeMap (Finset.univ.image fun i : Fin k =>
+            e.symm (feistelWalkPerm p rPoly chunk t s (e (S_x.orderEmbOfFin rfl i))))
+        rw [orderEmbOfFin_image_eq S_x (fun j => e.symm (feistelWalkPerm p rPoly chunk t s (e j)))])
     · exact congrArg Nat.cast (Fintype.card_congr eqv)
   rw [hseed_eq]
   exact hamp.trans (add_le_add hcardE

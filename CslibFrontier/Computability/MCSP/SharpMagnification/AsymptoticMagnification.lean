@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.MCSP.SharpMagnification.ClassMagnifica
 public import Mathlib.Data.Nat.NthRoot.Defs
 import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -162,17 +163,10 @@ theorem clyDecodeTuple_delimit (n ℓ : ℕ) (v h pad : List Bool) :
     dropDelimited_delimit_append, encNat_apply, lsbValue_bits]
 
 /-- Length upper bound on `clyHeader n ℓ v` in terms of `n.size`, `ℓ.size`, and `v.length`. -/
-theorem length_clyHeader_le (n ℓ : ℕ) (v : List Bool) :
+private theorem length_clyHeader_le (n ℓ : ℕ) (v : List Bool) :
     (clyHeader n ℓ v).length ≤ 4 * n.size + 4 * ℓ.size + 2 * v.length + 5 := by
   unfold clyHeader
   enc_len [encNat_apply, Nat.size_eq_bits_len]
-
-/-- `lsbValue` is computable in polynomial time from `encBits` to `encNat`. -/
-@[fun_prop]
-theorem computableInPolyTime_lsbValue : ComputableInPolyTime lsbValue encBits encNat := by
-  have h : lsbValue = fun w => binaryValue w.reverse := funext lsbValue_eq_binaryValue_reverse
-  rw [h]
-  polytime
 
 /-- `clyDecodeTuple` is computable in polynomial time. -/
 theorem computableInPolyTime_clyDecodeTuple :
@@ -180,8 +174,36 @@ theorem computableInPolyTime_clyDecodeTuple :
       (encProd (encProd encNat encNat) (encProd encBits encBits)) := by
   polytime [clyDecodeTuple]
 
+/-- Taking `min (f x) (g x)` in unary when `f` is binary-encoded and `g` is unary-encoded is
+computable in polynomial time. -/
+private theorem computableInPolyTime_min_unary {α : Type} {enc : α ↪ List Bool}
+    {f g : α → ℕ} (hf : ComputableInPolyTime f enc encNat)
+    (hg : ComputableInPolyTime g enc encUnary) :
+    ComputableInPolyTime (fun x => min (f x) (g x)) enc encUnary := by
+  have hgB : ComputableInPolyTime g enc encNat := by polytime
+  have hminB : ComputableInPolyTime (fun x => min (f x) (g x)) enc encNat :=
+    ((ComputableInPolyTime.binary_le' hf hgB).ite' hf hgB).of_enc_eq fun _ => by
+      simp only [Nat.min_def, decide_eq_true_eq]
+  exact ComputableInPolyTime.binary_to_unary_bounded hminB hg fun _ => Nat.min_le_right _ _
+
+/-- Absorbs a constant factor `(m + 1) ^ e` into a linear bound in `m ^ (e + 1)`. -/
+private theorem mul_pow_succ_le_mul_pow_add (A e m : ℕ) :
+    A * (m + 1) ^ e ≤ (A * 2 ^ e + A) * m ^ (e + 1) + (A * 2 ^ e + A) := by
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp only [zero_add, one_pow, mul_one, zero_pow (Nat.succ_ne_zero _), mul_zero]
+    exact Nat.le_add_left _ _
+  · have h1 : (m + 1) ^ e ≤ 2 ^ e * m ^ e := by
+      simpa [mul_pow] using Nat.pow_le_pow_left (by omega : m + 1 ≤ 2 * m) e
+    have h2 : m ^ e ≤ m ^ (e + 1) := Nat.pow_le_pow_right hm (Nat.le_succ _)
+    calc A * (m + 1) ^ e ≤ A * (2 ^ e * m ^ (e + 1)) :=
+          Nat.mul_le_mul_left _ (h1.trans (Nat.mul_le_mul_left _ h2))
+      _ = (A * 2 ^ e) * m ^ (e + 1) := by ring
+      _ ≤ (A * 2 ^ e + A) * m ^ (e + 1) + (A * 2 ^ e + A) :=
+          (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)
+
 /-- `m` is bounded by `2 ^ (5 * (Nat.nthRoot 5 m + 1))`. -/
-theorem le_two_pow_five_mul_nthRoot_succ (m : ℕ) : m ≤ 2 ^ (5 * (Nat.nthRoot 5 m + 1)) := by
+private theorem le_two_pow_five_mul_nthRoot_succ (m : ℕ) :
+    m ≤ 2 ^ (5 * (Nat.nthRoot 5 m + 1)) := by
   have hm_lt : m < (Nat.nthRoot 5 m + 1) ^ 5 :=
     (Nat.nthRoot_lt_iff (by decide)).mp (Nat.lt_succ_self _)
   exact hm_lt.le.trans ((Nat.pow_le_pow_left Nat.lt_two_pow_self.le 5).trans
@@ -189,7 +211,7 @@ theorem le_two_pow_five_mul_nthRoot_succ (m : ℕ) : m ≤ 2 ^ (5 * (Nat.nthRoot
 
 /-- Framing length `2 * (|clyHeader| + ℓ n) + 1` is eventually bounded by
 `clyPaddedLen c n = (⌊log₂ n⌋ / (2 * c)) ^ 5`. -/
-theorem eventually_clyFrameLen_le_clyPaddedLen {c : ℕ} (hc : 1 ≤ c) {ℓ : ℕ → ℕ}
+private theorem eventually_clyFrameLen_le_clyPaddedLen {c : ℕ} (hc : 1 ≤ c) {ℓ : ℕ → ℕ}
     (hℓ : ∀ᶠ n in atTop, 1 ≤ ℓ n ∧ ℓ n ≤ clyPolylogMaxOutputLength n) :
     ∀ᶠ n in atTop,
       2 * (4 * n.size + 4 * (ℓ n).size + 2 * clyFinalSeedLen n (ℓ n) + 5 + ℓ n) + 1 ≤
@@ -209,7 +231,9 @@ theorem eventually_clyFrameLen_le_clyPaddedLen {c : ℕ} (hc : 1 ≤ c) {ℓ : �
     nlinarith
   have hL5_le : L ^ 5 ≤ (4 * c) ^ 5 * clyPaddedLen c n := by
     calc L ^ 5 ≤ (4 * c * (L / (2 * c))) ^ 5 := Nat.pow_le_pow_left hq 5
-      _ = (4 * c) ^ 5 * clyPaddedLen c n := by rw [mul_pow]; rfl
+      _ = (4 * c) ^ 5 * clyPaddedLen c n := by
+        rw [mul_pow]
+        rfl
   have hseed_nat : 64 * (4 * c) ^ 5 * clyFinalSeedLen n (ℓ n) ≤ L ^ 5 := by
     rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (by positivity)] at hs
     have hpos : (0 : ℝ) < 64 * (4 * c : ℝ) ^ 5 := by positivity
@@ -222,8 +246,7 @@ theorem eventually_clyFrameLen_le_clyPaddedLen {c : ℕ} (hc : 1 ≤ c) {ℓ : �
         (4 * c) ^ 5 * clyPaddedLen c n :=
       le_trans (le_of_eq (by ring)) (hseed_nat.trans hL5_le)
     exact Nat.le_of_mul_le_mul_left h1 (by positivity)
-  have hnsize : n.size ≤ L + 1 := by
-    rw [Nat.size_le]; exact Nat.lt_pow_succ_log_self (by decide) n
+  have hnsize : n.size ≤ L + 1 := Nat.size_le.mpr (Nat.lt_pow_succ_log_self (by decide) n)
   have hℓle : ℓ n ≤ L ^ 2 := hℓub.trans (Nat.div_le_self _ _)
   have hℓsize : (ℓ n).size ≤ L ^ 2 := (Nat.size_le_self _).trans hℓle
   have hq_lb : 512 * c ≤ L / (2 * c) :=
@@ -242,13 +265,15 @@ theorem eventually_clyFrameLen_le_clyPaddedLen {c : ℕ} (hc : 1 ≤ c) {ℓ : �
       _ ≤ 128 * ((4 * c) ^ 2 * (L / (2 * c)) ^ 2) := Nat.mul_le_mul_left _ h1
       _ = (128 * (4 * c) ^ 2) * (L / (2 * c)) ^ 2 := by ring
       _ ≤ (L / (2 * c)) ^ 3 * (L / (2 * c)) ^ 2 := Nat.mul_le_mul_right _ h2
-      _ = clyPaddedLen c n := by rw [← pow_add]; rfl
+      _ = clyPaddedLen c n := by
+        rw [← pow_add]
+        rfl
   have hL_le : L ≤ L ^ 2 := Nat.le_self_pow (by decide) L
   have h128 : 128 ≤ L ^ 2 := by nlinarith
   omega
 
 /-- Framing length is eventually bounded by `Nat.nthRoot r n` for any fixed `r ≥ 1`. -/
-theorem eventually_clyFrameLen_le_nthRoot {r : ℕ} (hr : 1 ≤ r) {ℓ : ℕ → ℕ}
+private theorem eventually_clyFrameLen_le_nthRoot {r : ℕ} (hr : 1 ≤ r) {ℓ : ℕ → ℕ}
     (hℓ : ∀ᶠ n in atTop, 1 ≤ ℓ n ∧ ℓ n ≤ clyPolylogMaxOutputLength n) :
     ∀ᶠ n in atTop,
       2 * (4 * n.size + 4 * (ℓ n).size + 2 * clyFinalSeedLen n (ℓ n) + 5 + ℓ n) + 1 ≤
@@ -267,7 +292,7 @@ theorem eventually_clyFrameLen_le_nthRoot {r : ℕ} (hr : 1 ≤ r) {ℓ : ℕ �
   exact (hframe.trans hpad).trans ((Nat.le_nthRoot_iff (by omega)).mpr hr_le)
 
 /-- Eventually, `C * (Nat.nthRoot (2 * d + 1) n + 1) ^ d ≤ Nat.sqrt n`. -/
-theorem eventually_mul_nthRoot_pow_le_sqrt (C d : ℕ) :
+private theorem eventually_mul_nthRoot_pow_le_sqrt (C d : ℕ) :
     ∀ᶠ n in atTop, C * (Nat.nthRoot (2 * d + 1) n + 1) ^ d ≤ Nat.sqrt n := by
   let r := 2 * d + 1
   filter_upwards [eventually_ge_atTop ((2 ^ d * C + 2) ^ (2 * r))] with n hn
@@ -299,7 +324,7 @@ theorem eventually_mul_nthRoot_pow_le_sqrt (C d : ℕ) :
   exact Nat.le_sqrt.mpr (by simpa [sq] using hsq)
 
 /-- Eventually, `n ≤ 2 ^ Nat.nthRoot r n` for any fixed `r ≥ 1`. -/
-theorem eventually_le_two_pow_nthRoot {r : ℕ} (hr : 1 ≤ r) :
+private theorem eventually_le_two_pow_nthRoot {r : ℕ} (hr : 1 ≤ r) :
     ∀ᶠ n in atTop, n ≤ 2 ^ Nat.nthRoot r n := by
   have hpow : ∀ᶠ L in atTop, (L + 1) ^ r < 2 ^ L :=
     PolynomiallyBounded.eventually_lt_two_pow (f := fun L => (L + 1) ^ r) (by fun_prop)
@@ -314,7 +339,7 @@ theorem eventually_le_two_pow_nthRoot {r : ℕ} (hr : 1 ≤ r) :
     (Nat.pow_le_pow_right (by decide) h2)
 
 /-- Eventually, `Nat.sqrt n + 3 ≤ n / (32 * Nat.log 2 (Nat.log 2 n))`. -/
-theorem eventually_sqrt_add_le_overhead :
+private theorem eventually_sqrt_add_le_overhead :
     ∀ᶠ n in atTop, Nat.sqrt n + 3 ≤ n / (32 * Nat.log 2 (Nat.log 2 n)) := by
   have hpow : ∀ᶠ L in atTop, (128 * L) ^ 2 < 2 ^ L :=
     PolynomiallyBounded.eventually_lt_two_pow (f := fun L => (128 * L) ^ 2) (by fun_prop)
@@ -341,7 +366,7 @@ theorem eventually_sqrt_add_le_overhead :
 
 /-- Combining hash circuit size `2 * n + 2 * clyModerateWidth n * ℓ + 1` with an oracle circuit
 of size `sizeD + 2 ≤ Nat.sqrt n + 2` stays within `2 * n + n / (16 * Nat.log 2 (Nat.log 2 n))`. -/
-theorem cly_total_circuit_size_le {n ℓ sizeD : ℕ} (hn : 2 ^ 128 ≤ n)
+private theorem cly_total_circuit_size_le {n ℓ sizeD : ℕ} (hn : 2 ^ 128 ≤ n)
     (hℓ_ub : ℓ ≤ clyPolylogMaxOutputLength n)
     (hsq_ov : Nat.sqrt n + 3 ≤ n / (32 * Nat.log 2 (Nat.log 2 n)))
     (hsizeD : sizeD ≤ Nat.sqrt n) :
@@ -363,7 +388,7 @@ theorem cly_total_circuit_size_le {n ℓ sizeD : ℕ} (hn : 2 ^ 128 ≤ n)
   omega
 
 /-- Any output length `ℓ ≤ clyPolylogMaxOutputLength n` satisfies `ℓ ≤ n` for `n ≥ 2 ^ 128`. -/
-theorem cly_outputLen_le_n {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
+private theorem cly_outputLen_le_n {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     (hℓ_ub : ℓ ≤ clyPolylogMaxOutputLength n) : ℓ ≤ n := by
   have hL : 128 ≤ Nat.log 2 n := by nat_log
   have h1 : ℓ ≤ (Nat.log 2 n) ^ 2 := hℓ_ub.trans (Nat.div_le_self _ _)
@@ -376,7 +401,8 @@ private theorem three_mul_exp_neg_mul_le {a b s : ℕ} (hs : 1 ≤ s)
     3 * Real.exp (-((20480 * a * s : ℕ) : ℝ) / 20480) ≤ ((2 ^ (b * s) : ℕ) : ℝ)⁻¹ := by
   have hpow : (3 : ℝ) * (2 ^ (b * s) : ℕ) ≤ ((Real.exp 1) ^ a) ^ s := by
     have h2bs : ((2 ^ (b * s) : ℕ) : ℝ) = ((2 ^ b : ℝ)) ^ s := by
-      push_cast; rw [pow_mul]
+      push_cast
+      rw [pow_mul]
     rw [h2bs]
     have h3 : (3 : ℝ) * ((2 ^ b : ℝ)) ^ s ≤ (3 * 2 ^ b : ℝ) ^ s := by
       rw [mul_pow]
@@ -384,21 +410,23 @@ private theorem three_mul_exp_neg_mul_le {a b s : ℕ} (hs : 1 ≤ s)
         (le_self_pow₀ (by norm_num) (by omega)) (by positivity)
     exact h3.trans (pow_le_pow_left₀ (by positivity) he s)
   have hexp : Real.exp (-((20480 * a * s : ℕ) : ℝ) / 20480) = (((Real.exp 1) ^ a) ^ s)⁻¹ := by
-    rw [show -((20480 * a * s : ℕ) : ℝ) / 20480 = -(((a * s : ℕ) : ℝ) * 1) by push_cast; ring,
-      Real.exp_neg, Real.exp_natCast_mul, ← pow_mul, mul_comm a s, pow_mul]
+    have harg : -((20480 * a * s : ℕ) : ℝ) / 20480 = -(((a * s : ℕ) : ℝ) * 1) := by
+      push_cast
+      ring
+    rw [harg, Real.exp_neg, Real.exp_natCast_mul, ← pow_mul, mul_comm a s, pow_mul]
   rw [hexp, mul_inv_le_iff₀ (by positivity)]
   have h2pos : (0 : ℝ) < ((2 ^ (b * s) : ℕ) : ℝ) := by positivity
   rw [inv_mul_eq_div, le_div_iff₀' h2pos, mul_comm]
   exact hpow
 
 /-- For `s ≥ 1`, `3 * exp(-61440 * s / 20480) = 3 * exp(-3 * s) ≤ 2 ^ (-2 * s)`. -/
-theorem three_mul_exp_neg_three_le {s : ℕ} (hs : 1 ≤ s) :
+private theorem three_mul_exp_neg_three_le {s : ℕ} (hs : 1 ≤ s) :
     3 * Real.exp (-((61440 * s : ℕ) : ℝ) / 20480) ≤ ((2 ^ (2 * s) : ℕ) : ℝ)⁻¹ := by
   have h1 := Real.exp_one_gt_d9
   exact three_mul_exp_neg_mul_le (a := 3) (b := 2) hs (by nlinarith [sq_nonneg (Real.exp 1 - 2.71)])
 
 /-- For `s ≥ 1`, `3 * exp(-81920 * s / 20480) = 3 * exp(-4 * s) ≤ 2 ^ (-3 * s)`. -/
-theorem three_mul_exp_neg_four_le {s : ℕ} (hs : 1 ≤ s) :
+private theorem three_mul_exp_neg_four_le {s : ℕ} (hs : 1 ≤ s) :
     3 * Real.exp (-((81920 * s : ℕ) : ℝ) / 20480) ≤ ((2 ^ (3 * s) : ℕ) : ℝ)⁻¹ := by
   have h1 := Real.exp_one_gt_d9
   have h2 : (7 : ℝ) ≤ (Real.exp 1) ^ 2 := by nlinarith
@@ -407,7 +435,7 @@ theorem three_mul_exp_neg_four_le {s : ℕ} (hs : 1 ≤ s) :
 
 /-- Computing `2 ^ (a * (Nat.nthRoot 5 w.length + 1))` in unary from a bit word `w` takes
 `O(2 ^ (K * (Nat.nthRoot 5 w.length + 1)))` time and space for a constant `K` depending on `a`. -/
-theorem exists_computableInO_two_pow_nthRoot_five (a : ℕ) :
+private theorem exists_computableInO_two_pow_nthRoot_five (a : ℕ) :
     ∃ K : ℕ, ComputableInOWithOutput
       (fun w : List Bool => 2 ^ (a * (Nat.nthRoot 5 w.length + 1))) encBits encUnary
       (fun w => 2 ^ (K * (Nat.nthRoot 5 w.length + 1)))
@@ -442,7 +470,10 @@ theorem exists_computableInO_two_pow_nthRoot_five (a : ℕ) :
           _ ≤ 2 ^ ((a + 2) * r) := Nat.pow_le_pow_right (by decide) (by nlinarith)
       calc (a * r + 1) * 2 ^ (a * r)
           ≤ 2 ^ ((a + 2) * r) * 2 ^ (a * r) := Nat.mul_le_mul_right _ har
-        _ = 2 ^ ((2 * a + 2) * r) := by rw [← pow_add]; congr 1; ring
+        _ = 2 ^ ((2 * a + 2) * r) := by
+          rw [← pow_add]
+          congr 1
+          ring
     have hK1 : 2 ^ (5 * r) ≤ 2 ^ (K * r) :=
       Nat.pow_le_pow_right (by decide) (by dsimp only [K]; nlinarith)
     have hK2 : 2 ^ (5 * d * r) ≤ 2 ^ (K * r) :=
@@ -477,7 +508,7 @@ existence of `x` of length `n` hashing to `h` under `clyFinalHashEval n ℓ v` w
 
 /-- Polynomial-time verifier predicate for `clyHashedPreimageNP` given a polynomial-time verifier
 `VB` for the padded base language. -/
-@[expose] def clyHashedPreimageCheck (VB : List Bool × List Bool → Bool)
+private def clyHashedPreimageCheck (VB : List Bool × List Bool → Bool)
     (p : List Bool × List Bool) : Bool :=
   let z := p.1
   let cert := p.2
@@ -492,7 +523,7 @@ existence of `x` of length `n` hashing to `h` under `clyFinalHashEval n ℓ v` w
     VB (delimit x ++ List.replicate z.length true, certB)
 
 /-- `clyHashedPreimageCheck VB` is computable in polynomial time whenever `VB` is. -/
-theorem computableInPolyTime_clyHashedPreimageCheck {VB : List Bool × List Bool → Bool}
+private theorem computableInPolyTime_clyHashedPreimageCheck {VB : List Bool × List Bool → Bool}
     (hVB : ComputableInPolyTime VB (encProd encBits encBits) encBool) :
     ComputableInPolyTime (clyHashedPreimageCheck VB) (encProd encBits encBits) encBool := by
   let EIn := encProd encBits encBits
@@ -500,8 +531,7 @@ theorem computableInPolyTime_clyHashedPreimageCheck {VB : List Bool × List Bool
     polytime
   have hzLenU : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.length) EIn encUnary :=
     by polytime
-  have hzLenB : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.length) EIn encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hzLenU
+  have hzLenB := ComputableInPolyTime.unary_to_binary.comp hzLenU
   have hdec := computableInPolyTime_clyDecodeTuple.comp
     (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst encBits encBits))
   have hnB := (ComputableInPolyTime.fst encNat encNat).comp
@@ -514,20 +544,8 @@ theorem computableInPolyTime_clyHashedPreimageCheck {VB : List Bool × List Bool
     ((ComputableInPolyTime.snd _ _).comp hdec)
   have hnLe := ComputableInPolyTime.binary_le' hnB hzLenB
   have hℓLe := ComputableInPolyTime.binary_le' hℓB hzLenB
-  have hnU : ComputableInPolyTime
-      (fun p : List Bool × List Bool => min (clyDecodeTuple (undelimit p.1)).1.1 p.1.length)
-      EIn encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded
-      ((hnLe.ite' hnB hzLenB).of_enc_eq fun _ => by
-        simp only [Function.comp_apply, Nat.min_def, decide_eq_true_eq])
-      hzLenU fun _ => Nat.min_le_right _ _
-  have hℓU : ComputableInPolyTime
-      (fun p : List Bool × List Bool => min (clyDecodeTuple (undelimit p.1)).1.2 p.1.length)
-      EIn encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded
-      ((hℓLe.ite' hℓB hzLenB).of_enc_eq fun _ => by
-        simp only [Function.comp_apply, Nat.min_def, decide_eq_true_eq])
-      hzLenU fun _ => Nat.min_le_right _ _
+  have hnU := computableInPolyTime_min_unary hnB hzLenU
+  have hℓU := computableInPolyTime_min_unary hℓB hzLenU
   have hx : ComputableInPolyTime (fun p : List Bool × List Bool => undelimit p.2) EIn encBits :=
     by polytime
   have hcertB : ComputableInPolyTime
@@ -596,7 +614,7 @@ theorem clyHashedPreimageNP_mem_NP {B : Set (List Bool)} (hB : B ∈ NP encBits)
 /-- Exact slice agreement on framed words: whenever `delimit x ++ 1^{|z|} ∈ B ↔ x ∈ L` for all
 length-`n` words `x` and `n, ℓ ≤ |z|`, membership of `z = delimit w ++ padZ` in
 `clyHashedPreimageNP B` coincides with `hashedImage (L.slice n) H v y = true`. -/
-theorem mem_clyHashedPreimageNP_iff_hashedImage {B L : Set (List Bool)}
+private theorem mem_clyHashedPreimageNP_iff_hashedImage {B L : Set (List Bool)}
     {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ1 : 1 ≤ ℓ) (hℓ_ub : ℓ ≤ clyPolylogMaxOutputLength n)
     (v : BitString (clyFinalSeedLen n ℓ)) (y : BitString ℓ) (padW padZ : List Bool)
     (hB_iff : ∀ x : List Bool, x.length = n →
@@ -680,14 +698,15 @@ theorem exists_probB2_of_hashedSlice_complexity_le {L A : Set (List Bool)}
       mul_le_mul_of_nonneg_left herr (by positivity)
     have hsimp : ((2 ^ s : ℕ) : ℝ) * ((2 ^ (2 * s) : ℕ) : ℝ)⁻¹ = ((2 ^ s : ℕ) : ℝ)⁻¹ := by
       have h2 : ((2 ^ (2 * s) : ℕ) : ℝ) = ((2 ^ s : ℕ) : ℝ) * ((2 ^ s : ℕ) : ℝ) := by
-        push_cast; rw [two_mul, pow_add]
+        push_cast
+        rw [two_mul, pow_add]
       rw [h2, mul_inv, ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul]
     exact hmul.trans_eq hsimp
   exact hsum ▸ hEx
 
 /-- Shared slice extraction for pullbacks `g ⁻¹' clyHashedPreimageNP B_L` along
 `g w = delimit w ++ 1^{P |w|}` at an arbitrary length schedule `m : ℕ → ℕ`. -/
-theorem eventually_probB2_of_paddedPreimage_size_le {L B_L : Set (List Bool)}
+private theorem eventually_probB2_of_paddedPreimage_size_le {L B_L : Set (List Bool)}
     {T s m P S_A : ℕ → ℕ}
     (hB_L_iff : ∀ (x u : List Bool), T x.length ≤ u.length →
       (delimit x ++ u ∈ B_L ↔ x ∈ L))
@@ -738,8 +757,10 @@ theorem eventually_probB2_of_paddedPreimage_size_le {L B_L : Set (List Bool)}
           rw [hxlen]
           simp only [List.length_replicate, List.length_append]
           omega)
-      · simp only [List.length_append, List.length_replicate]; omega
-      · simp only [List.length_append, List.length_replicate]; omega
+      · simp only [List.length_append, List.length_replicate]
+        omega
+      · simp only [List.length_append, List.length_replicate]
+        omega
   exact exists_probB2_of_hashedSlice_complexity_le hn hs1 hℓ_ub hsp hFrameV hAgree
     (hSize (m n)) (cly_total_circuit_size_le hn hℓ_ub hsq_ov hSA)
 
@@ -812,7 +833,10 @@ theorem asymptotic_sparse_NP_magnification_subexp {s : ℕ → ℕ} {L : Set (Li
     have h2 : (n + 1) ^ k ≤ 2 ^ (2 * c * (k + 1) * (Nat.nthRoot 5 m + 1)) := by
       calc (n + 1) ^ k ≤ (2 ^ (2 * c * (Nat.nthRoot 5 m + 1))) ^ k :=
             Nat.pow_le_pow_left hn_lt k
-        _ = 2 ^ (2 * c * k * (Nat.nthRoot 5 m + 1)) := by rw [← pow_mul]; congr 1; ring
+        _ = 2 ^ (2 * c * k * (Nat.nthRoot 5 m + 1)) := by
+            rw [← pow_mul]
+            congr 1
+            ring
         _ ≤ 2 ^ (2 * c * (k + 1) * (Nat.nthRoot 5 m + 1)) :=
             Nat.pow_le_pow_right (by decide)
               (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.le_succ k)))
@@ -830,12 +854,17 @@ theorem asymptotic_sparse_NP_magnification_subexp {s : ℕ → ℕ} {L : Set (Li
     have h2 : 2 ^ (K₀ * r) ≤ 2 ^ ((K₀ + 5) * r) := Nat.pow_le_pow_right (by decide) (by nlinarith)
     have h3 : 1 ≤ 2 ^ ((K₀ + 5) * r) := Nat.one_le_two_pow
     have h4 : 4 * 2 ^ ((K₀ + 5) * r) ≤ 2 ^ ((K₀ + 7) * r) := by
-      calc 4 * 2 ^ ((K₀ + 5) * r) = 2 ^ ((K₀ + 5) * r + 2) := by rw [pow_add]; ring
+      calc 4 * 2 ^ ((K₀ + 5) * r) = 2 ^ ((K₀ + 5) * r + 2) := by
+            rw [pow_add]
+            ring
         _ ≤ 2 ^ ((K₀ + 7) * r) := Nat.pow_le_pow_right (by decide) (by nlinarith)
     omega
   calc (m + 2 ^ (K₀ * r) + 1) ^ d
       ≤ (2 ^ ((K₀ + 7) * r)) ^ d := Nat.pow_le_pow_left hbase d
-    _ = 2 ^ ((K₀ + 7) * d * r) := by rw [← pow_mul]; congr 1; ring
+    _ = 2 ^ ((K₀ + 7) * d * r) := by
+        rw [← pow_mul]
+        congr 1
+        ring
 
 /-- **CLY22 Theorem 1.2 (2) (`NP ⊈ SIZE[n^d]` for every fixed polynomial):**
 under the same sparse-`NP` probabilistic `B₂` hardness hypothesis, `NP` is not contained in
@@ -871,25 +900,12 @@ theorem asymptotic_sparse_NP_not_subset_SIZE_pow {s : ℕ → ℕ} {L : Set (Lis
     refine mem_NP_iff_exists_mem_NTIME.mpr ⟨dg * d' + 1, ?_⟩
     refine NTIME_mono_of_le_mul_add (C := 2 ^ d' * 2 ^ (dg * d') + 2 ^ d') (fun m => ?_) hd'
     have h1 : (m + 1) ^ dg + 1 ≤ 2 * (m + 1) ^ dg := by
-      have := Nat.one_le_pow dg (m + 1) (Nat.succ_pos m); omega
+      have := Nat.one_le_pow dg (m + 1) (Nat.succ_pos m)
+      omega
     have h2 : ((m + 1) ^ dg + 1) ^ d' ≤ 2 ^ d' * (m + 1) ^ (dg * d') := by
       calc _ ≤ (2 * (m + 1) ^ dg) ^ d' := Nat.pow_le_pow_left h1 d'
         _ = 2 ^ d' * (m + 1) ^ (dg * d') := by rw [mul_pow, ← pow_mul]
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · simp only [zero_add, one_pow, mul_one, zero_pow (Nat.succ_ne_zero _), mul_zero] at h2 ⊢
-      exact h2.trans (Nat.le_add_left _ _)
-    · have hm1 : m + 1 ≤ 2 * m := by omega
-      have h3 : (m + 1) ^ (dg * d') ≤ 2 ^ (dg * d') * m ^ (dg * d') := by
-        simpa [mul_pow] using Nat.pow_le_pow_left hm1 (dg * d')
-      have h4 : m ^ (dg * d') ≤ m ^ (dg * d' + 1) := Nat.pow_le_pow_right hm (Nat.le_succ _)
-      calc ((m + 1) ^ dg + 1) ^ d'
-          ≤ 2 ^ d' * (m + 1) ^ (dg * d') := h2
-        _ ≤ 2 ^ d' * (2 ^ (dg * d') * m ^ (dg * d' + 1)) :=
-            Nat.mul_le_mul_left _ (h3.trans (Nat.mul_le_mul_left _ h4))
-        _ = (2 ^ d' * 2 ^ (dg * d')) * m ^ (dg * d' + 1) := by ring
-        _ ≤ (2 ^ d' * 2 ^ (dg * d') + 2 ^ d') * m ^ (dg * d' + 1) +
-              (2 ^ d' * 2 ^ (dg * d') + 2 ^ d') :=
-            (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)
+    exact h2.trans (mul_pow_succ_le_mul_pow_add (2 ^ d') (dg * d') m)
   have hℓ : ∀ᶠ n in atTop, 1 ≤ 61440 * s n ∧ 61440 * s n ≤ clyPolylogMaxOutputLength n :=
     hs.mono fun _ ⟨h1, h2⟩ => ⟨by omega, h2⟩
   refine hHard (eventually_probB2_of_paddedPreimage_size_le (T := fun n => (n + 1) ^ k)
@@ -898,9 +914,14 @@ theorem asymptotic_sparse_NP_not_subset_SIZE_pow {s : ℕ → ℕ} {L : Set (Lis
     (Eventually.of_forall fun n => ?_) (eventually_mul_nthRoot_pow_le_sqrt C d) (hSub hA_NP))
   have hn_lt : n < (Nat.nthRoot r n + 1) ^ r :=
     (Nat.nthRoot_lt_iff (by omega)).mp (Nat.lt_succ_self _)
-  refine max_le (hn_lt.le.trans (Nat.pow_le_pow_right (Nat.succ_pos _) (by simp [E]; nlinarith))) ?_
-  exact (Nat.pow_le_pow_left hn_lt k).trans
-    (by rw [← pow_mul]; exact Nat.pow_le_pow_right (Nat.succ_pos _) (by simp [E]; nlinarith))
+  refine max_le (hn_lt.le.trans (Nat.pow_le_pow_right (Nat.succ_pos _) (by
+    dsimp only [E]
+    nlinarith))) ?_
+  refine (Nat.pow_le_pow_left hn_lt k).trans ?_
+  rw [← pow_mul]
+  exact Nat.pow_le_pow_right (Nat.succ_pos _) (by
+    dsimp only [E]
+    nlinarith)
 
 /-- **CLY22 Theorem 1.3 (low-end subexponential magnification to `NEXP ⊈ P/poly`):**
 if there exists an eventually `2 ^ s n`-sparse language `L ∈ NTIME encBits T` with
@@ -970,13 +991,10 @@ theorem exists_pair_iff_mem_obstructionFinset {pairs : ℕ → List (List Bool �
     (P : BitString n → Prop) :
     (∃ p ∈ pairs n, p.2 = true ∧ P (ofList n p.1)) ↔
       ∃ x ∈ obstructionFinset pairs n, obstructionTarget pairs n x = true ∧ P x := by
-  have hofList_eq : ∀ p ∈ pairs n, List.ofFn (ofList n p.1) = p.1 := fun p hp =>
-    List.ext_getElem (by simp [hlen p hp]) fun i _ hi₂ => by
-      simp [ofList, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂]
   have hfind : ∀ p ∈ pairs n,
       (pairs n).find? (fun q => q.1 == List.ofFn (ofList n p.1)) = some p := by
     intro p hp
-    rw [hofList_eq p hp, List.find?_eq_some_iff_append]
+    rw [ofFn_ofList (hlen p hp), List.find?_eq_some_iff_append]
     refine ⟨by simp, ?_⟩
     obtain ⟨l₁, l₂, hl⟩ := List.append_of_mem hp
     refine ⟨l₁, l₂, hl, fun q hq => ?_⟩
@@ -1028,28 +1046,16 @@ cutoff `N_ub`: unpacks `((n, ℓ), (v, h)) := clyDecodeTuple w`, checks `n ≤ N
   else false
 
 /-- Stage 1 helper for `clyObstructionDecider`: extracts `min n N` in unary in polynomial time. -/
-theorem computableInPolyTime_clyObstructionStage1 :
+private theorem computableInPolyTime_clyObstructionStage1 :
     ComputableInPolyTime
       (fun q : List Bool × ℕ => (q, min (clyDecodeTuple q.1).1.1 q.2))
-      (encProd encBits encUnary) (encProd (encProd encBits encUnary) encUnary) := by
-  let EPrep := encProd encBits encUnary
-  have hnB : ComputableInPolyTime
-      (fun q : List Bool × ℕ => (clyDecodeTuple q.1).1.1) EPrep encNat := by
-    polytime [clyDecodeTuple]
-  have hNB : ComputableInPolyTime (fun q : List Bool × ℕ => q.2) EPrep encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  have hle := ComputableInPolyTime.binary_le' hnB hNB
-  have hminB : ComputableInPolyTime
-      (fun q : List Bool × ℕ => min (clyDecodeTuple q.1).1.1 q.2) EPrep encNat :=
-    (hle.ite' hnB hNB).of_enc_eq fun _ => by simp only [Nat.min_def, decide_eq_true_eq]
-  have hminU := ComputableInPolyTime.binary_to_unary_bounded hminB
-    (by polytime : ComputableInPolyTime (fun q : List Bool × ℕ => q.2) EPrep encUnary)
-    fun _ => Nat.min_le_right _ _
-  exact ComputableInPolyTime.id'.prod hminU
+      (encProd encBits encUnary) (encProd (encProd encBits encUnary) encUnary) :=
+  ComputableInPolyTime.id'.prod (computableInPolyTime_min_unary
+    (by polytime [clyDecodeTuple]) (by polytime))
 
 /-- Stage 2 helper for `clyObstructionDecider`: given `((w, N), list)`, runs the guarded hash
 membership scan over `list` in polynomial time. -/
-@[expose] def clyObstructionStage2 (s : (List Bool × ℕ) × List (List Bool × Bool)) : Bool :=
+private def clyObstructionStage2 (s : (List Bool × ℕ) × List (List Bool × Bool)) : Bool :=
   let ((w, N), ps) := s
   let ((n, ℓ), (v, h)) := clyDecodeTuple w
   let nU := min n N
@@ -1059,7 +1065,7 @@ membership scan over `list` in polynomial time. -/
   else false
 
 /-- `clyObstructionStage2` is computable in polynomial time. -/
-theorem computableInPolyTime_clyObstructionStage2 :
+private theorem computableInPolyTime_clyObstructionStage2 :
     ComputableInPolyTime clyObstructionStage2
       (encProd (encProd encBits encUnary) encObstructionList) encBool := by
   let EStage2 := encProd (encProd encBits encUnary) encObstructionList
@@ -1072,55 +1078,29 @@ theorem computableInPolyTime_clyObstructionStage2 :
     ((ComputableInPolyTime.fst _ _).comp hdec)
   have hNU : ComputableInPolyTime
       (fun s : (List Bool × ℕ) × List (List Bool × Bool) => s.1.2) EStage2 encUnary := by polytime
-  have hNB : ComputableInPolyTime
-      (fun s : (List Bool × ℕ) × List (List Bool × Bool) => s.1.2) EStage2 encNat :=
-    ComputableInPolyTime.unary_to_binary.comp hNU
+  have hNB := ComputableInPolyTime.unary_to_binary.comp hNU
   have hnLe := ComputableInPolyTime.binary_le' hnB hNB
   have hℓLe := ComputableInPolyTime.binary_le' hℓB hNB
-  have hnU : ComputableInPolyTime
-      (fun s : (List Bool × ℕ) × List (List Bool × Bool) => min (clyDecodeTuple s.1.1).1.1 s.1.2)
-      EStage2 encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded
-      ((hnLe.ite' hnB hNB).of_enc_eq fun _ => by
-        simp only [Function.comp_apply, Nat.min_def, decide_eq_true_eq])
-      hNU fun _ => Nat.min_le_right _ _
-  have hℓU : ComputableInPolyTime
-      (fun s : (List Bool × ℕ) × List (List Bool × Bool) => min (clyDecodeTuple s.1.1).1.2 s.1.2)
-      EStage2 encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded
-      ((hℓLe.ite' hℓB hNB).of_enc_eq fun _ => by
-        simp only [Function.comp_apply, Nat.min_def, decide_eq_true_eq])
-      hNU fun _ => Nat.min_le_right _ _
-  have hv := (ComputableInPolyTime.fst encBits encBits).comp
-    ((ComputableInPolyTime.snd _ _).comp hdec)
-  have hh := (ComputableInPolyTime.snd encBits encBits).comp
-    ((ComputableInPolyTime.snd _ _).comp hdec)
-  have hpar : ComputableInPolyTime
-      (fun s : (List Bool × ℕ) × List (List Bool × Bool) =>
-        ((min (clyDecodeTuple s.1.1).1.1 s.1.2, min (clyDecodeTuple s.1.1).1.2 s.1.2),
-         ((clyDecodeTuple s.1.1).2.1, (clyDecodeTuple s.1.1).2.2))) EStage2 encExplicitHashInput :=
-    (hnU.prod hℓU).prod (hv.prod hh)
+  have hvh := (ComputableInPolyTime.snd _ _).comp hdec
+  have hpar := ((computableInPolyTime_min_unary hnB hNU).prod
+    (computableInPolyTime_min_unary hℓB hNU)).prod
+    (((ComputableInPolyTime.fst encBits encBits).comp hvh).prod
+      ((ComputableInPolyTime.snd encBits encBits).comp hvh))
   have htest : ComputableInPolyTime
       (fun u : ((ℕ × ℕ) × (List Bool × List Bool)) × (List Bool × Bool) =>
         u.2.2 && (clyFinalHashEval u.1.1.1 u.1.1.2 u.1.2.1 u.2.1 == u.1.2.2))
       (encProd encExplicitHashInput (encProd encBits encBool)) encBool := by
     let EU := encProd encExplicitHashInput (encProd encBits encBool)
-    have harg : ComputableInPolyTime
-        (fun u : ((ℕ × ℕ) × (List Bool × List Bool)) × (List Bool × Bool) =>
-          ((u.1.1.1, u.1.1.2), (u.1.2.1, u.2.1))) EU encExplicitHashInput := by polytime
-    have hheval := computableInPolyTime_clyFinalHashEval.comp harg
+    have hheval := computableInPolyTime_clyFinalHashEval.comp (by polytime : ComputableInPolyTime
+      (fun u : ((ℕ × ℕ) × (List Bool × List Bool)) × (List Bool × Bool) =>
+        ((u.1.1.1, u.1.1.2), (u.1.2.1, u.2.1))) EU encExplicitHashInput)
     have hb : ComputableInPolyTime
-        (fun u : ((ℕ × ℕ) × (List Bool × List Bool)) × (List Bool × Bool) => u.2.2)
-        EU encBool := by polytime
-    have hh2 : ComputableInPolyTime
-        (fun u : ((ℕ × ℕ) × (List Bool × List Bool)) × (List Bool × Bool) => u.1.2.2)
-        EU encBits := by polytime
-    exact hb.bool_and' (hheval.beq hh2)
-  have hlist : ComputableInPolyTime
-      (fun s : (List Bool × ℕ) × List (List Bool × Bool) => s.2)
-      EStage2 encObstructionList := by polytime
+        (fun u : ((ℕ × ℕ) × (List Bool × List Bool)) × (List Bool × Bool) => u.2.2) EU encBool :=
+      by polytime
+    exact hb.bool_and' (hheval.beq (by polytime))
   have hany := ComputableInPolyTime.anyWith (encP := encExplicitHashInput)
-    (encA := encProd encBits encBool) htest hpar hlist
+    (encA := encProd encBits encBool) htest hpar
+    (ComputableInPolyTime.snd (encProd encBits encUnary) encObstructionList)
   exact (hnLe.bool_and' hℓLe).ite' hany (ComputableInPolyTime.const false)
 
 /-- `clyObstructionDecider` lies in `DTIME` bounded by a polynomial in
@@ -1189,12 +1169,6 @@ theorem clyObstructionLang_mem_DTIME {pairs : ℕ → List (List Bool × Bool)}
       _ = (cO + 6) ^ d₂ * B ^ d₂ := mul_pow _ B d₂
       _ ≤ (cO + 6) ^ d₂ * B ^ D := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB1 (by omega))
   have hBD : B ≤ B ^ D := Nat.le_self_pow (by omega) B
-  change (m + T_N m) + ((EPrep (w, N_ub m)).length + 1) ^ d₁ +
-      ((encProd EPrep encUnary ((w, N_ub m), min (clyDecodeTuple w).1.1 (N_ub m))).length +
-        ((encProd EPrep encUnary ((w, N_ub m), min (clyDecodeTuple w).1.1 (N_ub m))).length +
-          T (min (clyDecodeTuple w).1.1 (N_ub m)))) +
-      ((EStage2 ((w, N_ub m), pairs (min (clyDecodeTuple w).1.1 (N_ub m)))).length + 1) ^ d₂ ≤
-    (3 ^ d₁ + (cO + 6) ^ d₂ + 12) * (B ^ D + 1)
   have hsum_bd : (m + T_N m) + ((EPrep (w, N_ub m)).length + 1) ^ d₁ +
       ((encProd EPrep encUnary ((w, N_ub m), min (clyDecodeTuple w).1.1 (N_ub m))).length +
         ((encProd EPrep encUnary ((w, N_ub m), min (clyDecodeTuple w).1.1 (N_ub m))).length +
@@ -1208,7 +1182,7 @@ theorem clyObstructionLang_mem_DTIME {pairs : ℕ → List (List Bool × Bool)}
 /-- Contradiction engine for explicit obstructions: if `clyObstructionDecider O.pairs N_ub` lies in
 `Boolean.SIZE S_A` where `S_A (m n) ≤ Nat.sqrt n`, `n ≤ N_ub (m n)`, and framing fits inside `m n`
 eventually, then `O` cannot obstruct size `2 * n + n / (16 * Nat.log 2 (Nat.log 2 n))`. -/
-theorem not_clyObstructionLang_mem_SIZE {s T m N_ub S_A : ℕ → ℕ}
+private theorem not_clyObstructionLang_mem_SIZE {s T m N_ub S_A : ℕ → ℕ}
     (O : ExplicitObstruction (fun n => 2 ^ s n) T
       (fun n => 2 * n + n / (16 * Nat.log 2 (Nat.log 2 n))))
     (hs : ∀ᶠ n in atTop, 1 ≤ s n ∧ 81920 * s n ≤ clyPolylogMaxOutputLength n)
@@ -1249,7 +1223,8 @@ theorem not_clyObstructionLang_mem_SIZE {s T m N_ub S_A : ℕ → ℕ}
           · exact Or.inl (Nat.mul_lt_mul_of_pos_left (Nat.sub_lt hpos Nat.zero_lt_one) hpos)
         rcases hlt with h1 | h0
         · exact h1.trans_le ((Nat.mul_le_mul hcard hcard).trans_eq (by rw [← pow_add, two_mul]))
-        · rw [h0, zero_mul]; positivity
+        · rw [h0, zero_mul]
+          positivity
       have hlt_r : (((obstructionFinset O.pairs n).card *
           ((obstructionFinset O.pairs n).card - 1) : ℕ) : ℝ) < ((2 ^ (2 * s n) : ℕ) : ℝ) := by
         exact_mod_cast hmul_nat
@@ -1297,12 +1272,9 @@ theorem not_clyObstructionLang_mem_SIZE {s T m N_ub S_A : ℕ → ℕ}
       refine (hashedObstructionTarget_eq_true_iff.trans ?_).trans hdec_iff.symm
       rw [← exists_pair_iff_mem_obstructionFinset (O.input_length n) (O.inputs_nodup n)]
       refine exists_congr fun p => and_congr_right fun hp => and_congr_right fun _ => ?_
-      have hofList_p : List.ofFn (ofList n p.1) = p.1 :=
-        List.ext_getElem (by simp [O.input_length n p hp]) fun i _ hi₂ => by
-          simp [ofList, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂]
       have heval := ofList_clyFinalHashEval_eq_eval hn (by omega : 1 ≤ ℓ) hℓ_ub vBits
         (ofList n p.1)
-      rw [hofList_p] at heval
+      rw [ofFn_ofList (O.input_length n p hp)] at heval
       change ((H.circuit v).eval fullInterpretation (ofList n p.1) = y) ↔
         clyFinalHashEval n ℓ (List.ofFn vBits) p.1 = List.ofFn y
       rw [heval]
@@ -1353,7 +1325,8 @@ theorem asymptotic_explicitObstruction_magnification_theorem45 {c : ℕ} (hc : 1
       exact Nat.pow_le_pow_right (by decide) (by nlinarith)
     have h4 : 4 * 2 ^ ((K₀ + 2 * c + 5) * r) ≤ 2 ^ ((K₀ + 2 * c + 7) * r) := by
       calc 4 * 2 ^ ((K₀ + 2 * c + 5) * r) = 2 ^ ((K₀ + 2 * c + 5) * r + 2) := by
-            rw [pow_add]; ring
+            rw [pow_add]
+            ring
         _ ≤ 2 ^ ((K₀ + 2 * c + 7) * r) := Nat.pow_le_pow_right (by decide) (by nlinarith)
     omega
   have hℓ : ∀ᶠ n in atTop, 1 ≤ 81920 * s n ∧ 81920 * s n ≤ clyPolylogMaxOutputLength n :=
@@ -1389,7 +1362,8 @@ theorem asymptotic_polyTime_explicitObstruction_magnification {s : ℕ → ℕ} 
     have h1 : (2 ^ (2 * c * r) + 1) ^ k ≤ 2 ^ (M * r) := by
       have hbase : 2 ^ (2 * c * r) + 1 ≤ 2 ^ (2 * c * r + 1) := by
         have := Nat.one_le_two_pow (n := 2 * c * r)
-        rw [pow_succ']; omega
+        rw [pow_succ']
+        omega
       calc (2 ^ (2 * c * r) + 1) ^ k ≤ (2 ^ (2 * c * r + 1)) ^ k := Nat.pow_le_pow_left hbase k
         _ = 2 ^ ((2 * c * r + 1) * k) := (pow_mul 2 _ k).symm
         _ ≤ 2 ^ (M * r) := Nat.pow_le_pow_right (by decide) (by
@@ -1400,10 +1374,16 @@ theorem asymptotic_polyTime_explicitObstruction_magnification {s : ℕ → ℕ} 
     have h3 : 1 ≤ 2 ^ (M * r) := Nat.one_le_two_pow
     have hsum : (2 ^ (2 * c * r) + 1) ^ k + 2 ^ (K * r) + 1 ≤ 2 ^ ((M + 2) * r) := by
       calc _ ≤ 4 * 2 ^ (M * r) := by omega
-        _ = 2 ^ (M * r + 2) := by rw [pow_add]; ring
+        _ = 2 ^ (M * r + 2) := by
+            rw [pow_add]
+            ring
         _ ≤ 2 ^ ((M + 2) * r) := Nat.pow_le_pow_right (by decide) (by nlinarith)
     calc _ ≤ (2 ^ ((M + 2) * r)) ^ D := Nat.pow_le_pow_left hsum D
-      _ = 2 ^ (K' * r) := by rw [← pow_mul]; congr 1; simp [K']; ring
+      _ = 2 ^ (K' * r) := by
+          rw [← pow_mul]
+          congr 1
+          dsimp only [K']
+          ring
   · intro C d hSub
     let r := 2 * d + 1
     let N_ub : ℕ → ℕ := fun m => (m + 1) ^ r
@@ -1423,7 +1403,8 @@ theorem asymptotic_polyTime_explicitObstruction_magnification {s : ℕ → ℕ} 
       have h3 : (m + 1) ^ r ≤ (m + 1) ^ E := Nat.pow_le_pow_right hm1 (by omega)
       have h4 : ((m + 1) ^ r + 1) ^ k ≤ 2 ^ k * (m + 1) ^ E := by
         have hle : (m + 1) ^ r + 1 ≤ 2 * (m + 1) ^ r := by
-          have := Nat.one_le_pow r (m + 1) hm1; omega
+          have := Nat.one_le_pow r (m + 1) hm1
+          omega
         calc ((m + 1) ^ r + 1) ^ k ≤ (2 * (m + 1) ^ r) ^ k := Nat.pow_le_pow_left hle k
           _ = 2 ^ k * (m + 1) ^ (r * k) := by rw [mul_pow, ← pow_mul]
           _ ≤ 2 ^ k * (m + 1) ^ E := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hm1 (by omega))
@@ -1431,27 +1412,12 @@ theorem asymptotic_polyTime_explicitObstruction_magnification {s : ℕ → ℕ} 
       have h2k : 1 ≤ 2 ^ k := Nat.one_le_two_pow
       have hsum : m + (m + 1) ^ dN + (m + 1) ^ r + ((m + 1) ^ r + 1) ^ k + 1 ≤
           5 * 2 ^ k * (m + 1) ^ E := by nlinarith
-      have hpow : (m + (m + 1) ^ dN + (m + 1) ^ r + ((m + 1) ^ r + 1) ^ k + 1) ^ D ≤
+      have hpow : (m + (m + 1) ^ dN + N_ub m + (N_ub m + 1) ^ k + 1) ^ D ≤
           (5 ^ D * (2 ^ k) ^ D) * (m + 1) ^ (E * D) := by
         calc _ ≤ (5 * 2 ^ k * (m + 1) ^ E) ^ D := Nat.pow_le_pow_left hsum D
           _ = (5 ^ D * (2 ^ k) ^ D) * ((m + 1) ^ E) ^ D := by rw [mul_pow, mul_pow]
           _ = (5 ^ D * (2 ^ k) ^ D) * (m + 1) ^ (E * D) := by rw [← pow_mul (m + 1)]
-      rcases Nat.eq_zero_or_pos m with rfl | hm
-      · simp only [N_ub, zero_add, one_pow, mul_one, zero_pow (Nat.succ_ne_zero _),
-          mul_zero] at hpow ⊢
-        exact hpow.trans (Nat.le_add_left _ _)
-      · have h2m : m + 1 ≤ 2 * m := by omega
-        have h6 : (m + 1) ^ (E * D) ≤ 2 ^ (E * D) * m ^ (E * D) := by
-          simpa [mul_pow] using Nat.pow_le_pow_left h2m (E * D)
-        have h7 : m ^ (E * D) ≤ m ^ (E * D + 1) := Nat.pow_le_pow_right hm (Nat.le_succ _)
-        calc (m + (m + 1) ^ dN + N_ub m + (N_ub m + 1) ^ k + 1) ^ D
-            ≤ (5 ^ D * (2 ^ k) ^ D) * (m + 1) ^ (E * D) := hpow
-          _ ≤ (5 ^ D * (2 ^ k) ^ D) * (2 ^ (E * D) * m ^ (E * D + 1)) :=
-              Nat.mul_le_mul_left _ (h6.trans (Nat.mul_le_mul_left _ h7))
-          _ = (5 ^ D * (2 ^ k) ^ D * 2 ^ (E * D)) * m ^ (E * D + 1) := by ring
-          _ ≤ (5 ^ D * (2 ^ k) ^ D * 2 ^ (E * D) + 5 ^ D * (2 ^ k) ^ D) * m ^ (E * D + 1) +
-                (5 ^ D * (2 ^ k) ^ D * 2 ^ (E * D) + 5 ^ D * (2 ^ k) ^ D) :=
-              (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)
+      exact hpow.trans (mul_pow_succ_le_mul_pow_add (5 ^ D * (2 ^ k) ^ D) (E * D) m)
     have hℓ : ∀ᶠ n in atTop, 1 ≤ 81920 * s n ∧ 81920 * s n ≤ clyPolylogMaxOutputLength n :=
       hs.mono fun _ ⟨h1, h2⟩ => ⟨by omega, h2⟩
     exact not_clyObstructionLang_mem_SIZE O hs
@@ -1503,7 +1469,9 @@ theorem asymptotic_quasipoly_explicitObstruction_not_EXP_subset_PPoly {s T : ℕ
         2 ^ (m ^ k + 2 * m + 4) := by
       have hexp : m ^ k + 2 * m + 4 = (m ^ k + 2 * m + 1) + 3 := by ring
       calc _ ≤ 8 * 2 ^ (m ^ k + 2 * m + 1) := by omega
-        _ = 2 ^ (m ^ k + 2 * m + 4) := by rw [hexp, pow_add]; ring
+        _ = 2 ^ (m ^ k + 2 * m + 4) := by
+            rw [hexp, pow_add]
+            ring
     calc _ ≤ (2 ^ (m ^ k + 2 * m + 4)) ^ D := Nat.pow_le_pow_left hsum D
       _ = 2 ^ ((m ^ k + 2 * m + 4) * D) := (pow_mul 2 _ D).symm
   obtain ⟨d, hSize⟩ := Boolean.mem_PPoly_iff_exists_mem_SIZE.mp
