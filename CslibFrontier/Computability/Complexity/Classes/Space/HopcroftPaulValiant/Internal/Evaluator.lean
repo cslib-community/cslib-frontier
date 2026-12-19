@@ -505,9 +505,7 @@ end SpaceCerts
 
 /-! ### Space constants, DAG values, and encoding-length bounds -/
 
-private def hpvBaseSpace (k N b q : ℕ) : ℕ :=
-  (q + 1) ^ 2 + hpvPebbleBudget (k * 3 + 1) (q + 1) * (b + Nat.log2 (q + 1) + 1) +
-    b + Nat.log2 N + 1
+private def hpvBaseSpace (k N b q : ℕ) : ℕ := hpvAllowance k 1 N b q
 private def hpvConstW (k s : ℕ) : ℕ := 7 * k + (s + 1).size + 8
 private noncomputable def hpvConstGate (k : ℕ) (Q : Type) : ℕ :=
   2048 * (k + 1) * (Nat.card (Option Q) + Nat.card OutputSummary + 1) +
@@ -520,7 +518,8 @@ noncomputable def hpvConstK (k s : ℕ) (Q : Type) : ℕ :=
 @[local grind =] private theorem hpvBaseSpace_def (k N b q : ℕ) :
     hpvBaseSpace k N b q =
       (q + 1) ^ 2 + hpvPebbleBudget (k * 3 + 1) (q + 1) * (b + Nat.log2 (q + 1) + 1) +
-        b + Nat.log2 N + 1 := rfl
+        b + Nat.log2 N + 1 := by
+  rw [hpvBaseSpace, hpvAllowance_eq, one_mul]
 @[local grind =] private theorem hpvConstW_def (k s : ℕ) :
     hpvConstW k s = 7 * k + (s + 1).size + 8 := rfl
 @[local grind =] private theorem hpvConstK_def (k s : ℕ) (Q : Type) :
@@ -631,7 +630,7 @@ private theorem hpv_state_raw_le {N b q σ phase steps : ℕ}
 private theorem hpv_enc_le_allowance {N b q c len : ℕ}
     (hlen : len ≤ c * hpvBaseSpace k N b q) (hc : c ≤ hpvConstK k s Q) :
     len ≤ hpvAllowance k (hpvConstK k s Q) N b q := by
-  rw [hpvAllowance_eq]
+  rw [hpvAllowance_eq, ← hpvBaseSpace_def]
   exact hlen.trans (Nat.mul_le_mul_right _ hc)
 private theorem hpv_raw_le_allowance {N b q len : ℕ}
     (hlen : len ≤ 32 * (3 * hpvConstW k s + 2 * (k + 1) + 65) * hpvBaseSpace k N b q) :
@@ -1026,11 +1025,11 @@ private theorem walk_step_call (ctx : HpvRunCtx M e) (j : ℕ)
   let i := Descending.diffIndex ws.1 ws'.1
   rcases hcall with ⟨hne, hgetf, hlenlt, hipos⟩
   obtain ⟨hws_enc, htbl_len, hst_len, hholds, hws_len, _⟩ := ctx.walk_step_bounds j
-  obtain ⟨hws'_enc, _, _, _, hws'_len, _⟩ := ctx.walk_step_bounds (j + 1)
+  obtain ⟨hws'_enc, _, _, _, _, _⟩ := ctx.walk_step_bounds (j + 1)
   have hstep_succ := ctx.walkStep_succ j ws tbl hcur
   rw [hcur] at hws_enc htbl_len hholds hws_len
-  rw [hstep_succ] at hws'_enc hws'_len
-  have hlt_dagN : i < ctx.q + 1 := hws_len ▸ diffIndex_lt_of_ne hne (hws_len.trans hws'_len.symm)
+  rw [hstep_succ] at hws'_enc
+  have hle_dagN : i ≤ ctx.q + 1 := hws_len ▸ diffIndex_le_length ws.1 ws'.1
   let s_req : HpvState := ⟨ctx.args, 3, ⟨ws, ws', (2 ^ (ctx.q + 2) - 1) - j⟩,
     ⟨hpvFullSrc M e ctx.b, tbl, List.replicate ((ctx.q + 1) ^ 2) false⟩⟩
   have h1step : Me.step ctx.w (.inl (ctx.mkWalkState j)) = .inl s_req := by

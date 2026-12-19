@@ -64,17 +64,6 @@ theorem diffIndex_le_length (u v : List Bool) : Descending.diffIndex u v ≤ u.l
   | none => exact le_rfl
   | some j => exact (List.mem_range.mp (List.mem_of_find?_eq_some hf)).le
 
-/-- Distinct equal-length bit lists differ at an index strictly below `u.length`. -/
-theorem diffIndex_lt_of_ne {u v : List Bool} (huv : u ≠ v) (hlen : u.length = v.length) :
-    Descending.diffIndex u v < u.length := by
-  unfold Descending.diffIndex
-  cases hf : (List.range u.length).find? fun i => u.getD i false != v.getD i false with
-  | some j => exact List.mem_range.mp (List.mem_of_find?_eq_some hf)
-  | none =>
-    exact absurd (List.ext_getElem hlen fun j hj _ => by
-      have hnone := List.find?_eq_none.mp hf j (List.mem_range.mpr hj)
-      simpa [List.getD_eq_getElem?_getD, hj, hlen ▸ hj] using hnone) huv
-
 /-- Singleton indicator list as `List.ofFn`. -/
 theorem indicatorSingleton_eq_ofFn {n t : ℕ} (ht : t < n) :
     Cslib.BitString.indicatorList {⟨t, ht⟩} = List.ofFn fun i : Fin n => decide (i.val = t) := by

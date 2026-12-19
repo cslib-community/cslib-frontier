@@ -17,7 +17,6 @@ public import
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
-public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Pebbling.HopcroftPaulValiant
 import
   CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Internal.DescendingEval

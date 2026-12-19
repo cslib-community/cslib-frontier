@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Foundations.Data.Nat.Log2
+import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Linarith
@@ -208,26 +209,22 @@ theorem div_log2_le_of_le {u v : ℕ} (huv : u ≤ v) :
         _ ≤ 2 * u.size * v :=
           (Nat.mul_le_mul_right _ (two_pow_size_sub_one_le hv)).trans_eq (by ring)
 
-private theorem sq_le_two_pow_succ : ∀ s : ℕ, s ^ 2 ≤ 2 ^ (s + 1)
-  | 0 | 1 | 2 | 3 => by decide
-  | s + 4 => by
-    rw [pow_succ' 2 (s + 4)]
-    exact (by nlinarith only [Nat.zero_le s] : (s + 4) ^ 2 ≤ 2 * (s + 3) ^ 2).trans
-      (Nat.mul_le_mul_left 2 (sq_le_two_pow_succ (s + 3)))
-
 /-- Logarithmic overhead `Nat.log2 m + 1` is linearly dominated by `m / (Nat.log2 m + 1) + 1`. -/
 theorem natLog2_add_one_le_div_log2 (m : ℕ) :
     Nat.log2 m + 1 ≤ 4 * (m / (Nat.log2 m + 1)) + 4 := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · simp
   · rw [natLog2_add_one_eq_size hm]
-    have hpos := Nat.size_pos.mpr hm
-    have hpow : 2 ^ (m.size + 1) = 4 * 2 ^ (m.size - 1) := by
-      rw [show m.size + 1 = 2 + (m.size - 1) by omega, pow_add]
-      rfl
-    exact le_mul_div_add_of_mul_le hpos <| (by ring : m.size * m.size = m.size ^ 2).le.trans
-      ((sq_le_two_pow_succ m.size).trans
-        (hpow ▸ Nat.mul_le_mul_left 4 (two_pow_size_sub_one_le hm)))
+    by_cases h4 : m.size ≤ 4
+    · omega
+    · refine le_mul_div_add_of_mul_le (Nat.size_pos.mpr hm) ?_
+      have hsq : m.size * m.size ≤ 2 ^ m.size := by
+        rw [← sq]
+        exact Nat.sq_le_two_pow (by omega)
+      have hpow : 2 ^ m.size = 2 ^ (m.size - 1) * 2 := by
+        rw [← pow_succ, Nat.sub_add_cancel (Nat.size_pos.mpr hm)]
+      have hm2 := two_pow_size_sub_one_le hm
+      omega
 
 /-- Affine scaling bound for `(c * x + d) / (Nat.log2 (c * x + d) + 1)`. -/
 theorem div_log2_affine_le (c d x : ℕ) :
