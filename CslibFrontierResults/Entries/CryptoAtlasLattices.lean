@@ -179,7 +179,7 @@ register_result "dual-regev-pke-ind-cpa-from-lwe" where
     regularity plus twice the DecisionLWE advantage."
 
 register_result "prime-lwe-normal-form-reductions" where
-  title := "Normal-form decision and search reductions for prime-modulus LWE"
+  title := "Normal-form decision reduction and concrete search bound for prime-modulus LWE"
   topic := "cryptography"
   sources := [
     { paper := Peikert2016,
@@ -192,33 +192,34 @@ register_result "prime-lwe-normal-form-reductions" where
   theorems := [
     Cslib.Crypto.PrimeLWE.advantage_errorSecret_le_four_mul_normalDecisionReduction,
     Cslib.Crypto.PrimeLWE.decisionNormalForm_of_primeDecisionLWE,
-    Cslib.Crypto.PrimeLWE.succProbability_searchGameErrorSecret_le_four_mul_normalSearchReduction,
-    Cslib.Crypto.PrimeLWE.searchNormalForm_of_primeSearchLWE
+    Cslib.Crypto.PrimeLWE.succProbability_searchGameErrorSecret_le_four_mul_normalSearchReduction
   ]
   review := .recorded
   scope := "Certified uniform strict-PPT leading-block Gauss–Jordan reductions showing that \
-    error-secret (normal-form) prime-modulus decision and search LWE with m samples reduce to \
-    uniform-secret prime-modulus LWE with n + m samples, losing at most a constant factor of 4 \
-    from the probability ≥ 1/4 that a uniform n × n matrix over ZMod q is invertible."
+    error-secret (normal-form) prime-modulus decision LWE with m samples reduces to uniform-\
+    secret PrimeDecisionLWE with n + m samples (and bounding concrete normal-form decision and \
+    search advantages by 4 times the uniform-secret game, from the probability ≥ 1/4 that a \
+    uniform n × n matrix over ZMod q is invertible)."
 
 register_result "prime-lwe-certified-search-to-decision" where
-  title := "Certified PPT average-case search-to-decision reduction for prime-modulus LWE"
+  title := "Concrete certified PPT average-case search-to-decision bound for prime-modulus LWE"
   topic := "cryptography"
   sources := [
     { paper := Regev2009,
-      theorem := "Lemma 4.2 (average-case step)",
+      theorem := "Lemma 4.2 (concrete average-case step)",
       locator := "May 2, 2009 author PDF, p. 31" }
   ]
   theorems := [
+    Cslib.Crypto.PrimeLWE.isPPT_reduceSearchToDecisionWord,
     Cslib.Crypto.PrimeLWE.searchToDecisionWord,
-    Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_primeSearchLWE
+    Cslib.Crypto.PrimeLWE.fortyThreeEightieths_le_searchGame_reduceSearchToDecisionWord
   ]
   review := .recorded
-  scope := "Average-case prime-modulus LWE search-to-decision step via the certified uniform \
-    strict-PPT word reduction reduceSearchToDecisionWord using coordinate shifts, secret \
-    rerandomization, approximate modular sampling, and empirical argmax selection (under the \
-    library-novel PrimeSearchLWE / PrimeDecisionLWE assumptions). Concrete bound \
-    searchToDecisionWord combines Hoeffding concentration with modular-sampling TV error."
+  scope := "Unconditional concrete average-case prime-modulus LWE search-to-decision reduction \
+    via the certified uniform strict-PPT word solver reduceSearchToDecisionWord using coordinate \
+    shifts, secret rerandomization, approximate modular sampling, and empirical argmax selection. \
+    Proves Hoeffding plus modular-sampling TV bound searchToDecisionWord and amplified ≥ 43/80 \
+    search success from any C⁻¹-advantage distinguisher (without assuming PrimeSearchLWE)."
 
 register_result "prime-lwe-worst-case-search-to-decision" where
   title := "Classical prime-modulus LWE good-secret amplification and worst-case search-to-decision"
@@ -233,10 +234,10 @@ register_result "prime-lwe-worst-case-search-to-decision" where
     Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_worstCaseSearch
   ]
   review := .recorded
-  scope := "Classical prime-modulus search-to-decision step deriving the library-novel \
-    PrimeDecisionLWE from worst-case-secret prime-modulus LWE search hardness (via Markov \
-    good-secret density, distinguisher amplification, and rerandomized certified strict-PPT word \
-    search solvers). Does not include Regev's quantum GapSVP/SIVP reduction."
+  scope := "Classical prime-modulus search-to-decision step deriving PrimeDecisionLWE from \
+    worst-case-secret prime-modulus LWE search hardness (via Markov good-secret density, \
+    distinguisher amplification, and rerandomized certified strict-PPT word search solvers). \
+    Does not include Regev's quantum GapSVP/SIVP reduction."
 
 register_result "lwe-distributional-modulus-dimension-switching" where
   title := "Exact distributional modulus-dimension switching for continuous and rounded LWE"
@@ -369,15 +370,13 @@ register_result "bfv-scale-invariant-rlwe-fhe" where
   theorems := [
     Cslib.Crypto.RLWE.BFV.decrypt_mul,
     Cslib.Crypto.RLWE.BFV.oneTime_advantage_le,
-    Cslib.Crypto.RLWE.BFV.oneTime_indistinguishable_of_moduleLWE,
-    Cslib.Crypto.RLWE.BFV.relin_oneTime_indistinguishable_of_circularSecure
+    Cslib.Crypto.RLWE.BFV.oneTime_indistinguishable_of_moduleLWE
   ]
   review := .recorded
   scope := "Formalizes BFV over Negacyclic (ZMod q) d: rounded integer tensor multiplication and \
-    unscaled relinearization correctness with closed-form ℓ_∞ noise bounds (decrypt_mul), \
-    single-ciphertext fixed-two-message symmetric confidentiality (not full IND-CPA) from \
-    Module-LWE (oneTime_indistinguishable_of_moduleLWE), and relinearization-key one-time \
-    indistinguishability under the library-novel BFV.CircularSecure assumption."
+    unscaled relinearization correctness with closed-form ℓ_∞ noise bounds (decrypt_mul), and \
+    concrete plus asymptotic single-ciphertext fixed-two-message symmetric confidentiality (not \
+    full IND-CPA) from Module-LWE (oneTime_indistinguishable_of_moduleLWE)."
 
 register_result "bgv-leveled-evaluation-and-confidentiality" where
   title := "BGV leveled homomorphic evaluation and fixed-message confidentiality"
@@ -397,15 +396,14 @@ register_result "bgv-leveled-evaluation-and-confidentiality" where
     Cslib.Crypto.RLWE.BGV.modSwitch_correct,
     Cslib.Crypto.RLWE.BGV.leveledEval_correct_of_chain,
     Cslib.Crypto.RLWE.BGV.fixedMessage_of_moduleLWE,
-    Cslib.Crypto.RLWE.BGV.evalKey_fixedMessage_advantage_le,
-    Cslib.Crypto.RLWE.BGV.evalKey_fixedMessage_of_circularSecure
+    Cslib.Crypto.RLWE.BGV.evalKey_fixedMessage_advantage_le
   ]
   review := .recorded
   scope := "Formalizes Ring-LWE BGV over Z_q[X]/(X^d + 1): residue-preserving modulus switching, \
     conditional L-level circuit evaluation correctness along a descending modulus chain, single-\
     ciphertext fixed-two-message symmetric confidentiality (not full IND-CPA) from Module-LWE \
-    (fixedMessage_of_moduleLWE), and evaluation-key confidentiality under the library-novel \
-    BGV.CircularSecure assumption."
+    (fixedMessage_of_moduleLWE), and the unconditional four-hop concrete hybrid bound \
+    evalKey_fixedMessage_advantage_le separating evaluation-key decoupling from rank-1 Module-LWE."
 
 register_result "ckks-approximate-rlwe-fhe-and-bootstrapping" where
   title := "CKKS approximate Ring-LWE FHE, homomorphic-sine modular reduction, and confidentiality"
@@ -477,8 +475,8 @@ register_result "threshold-fhe-one-round-smudging-simulation" where
     sharing and general monotone access structures (replicatedAccessScheme), covering single- and \
     shared-key Q-ciphertext transcripts with CloseTo bound ∑_k (d * B_e k) / (2 * B_sm + 1)."
 
-register_result "lwr-key-homomorphic-rom-and-ggm-prf" where
-  title := "LWR almost key-homomorphism, random-oracle PRF, and GGM PRF from Module-LWR"
+register_result "lwr-key-homomorphic-and-rom-prf" where
+  title := "LWR almost key-homomorphism and random-oracle PRF from Module-LWR"
   topic := "cryptography"
   sources := [
     { paper := BanerjeePeikertRosen2012,
@@ -486,22 +484,17 @@ register_result "lwr-key-homomorphic-rom-and-ggm-prf" where
       locator := "Sept. 29, 2011 version, p. 7 and Section 3, p. 11" },
     { paper := BonehLewiMontgomeryRaghunathan2013,
       theorem := unverified,
-      locator := unverified },
-    { paper := GGM1986,
-      theorem := unverified,
       locator := unverified }
   ]
   theorems := [
     Cslib.Crypto.lwr_almostKeyHomomorphic,
     Cslib.Crypto.lwrRomWordPRF_advantage_le,
-    Cslib.Crypto.lwrRomWordPRF_secure_of_decisionModuleLWRWith,
-    Cslib.Crypto.lwrGGM_pseudorandomFunction_of_fixedMatrixBinaryLWR
+    Cslib.Crypto.lwrRomWordPRF_secure_of_decisionModuleLWRWith
   ]
   review := .recorded
-  scope := "Proves LWR almost key-homomorphism (rounding discrepancy in {-1, 0, 1} mod p), \
-    concrete and asymptotic ROM PRF security of F_s(x) = ⌊(p/q) · ⟨H(x), s⟩⌉ under \
-    DecisionModuleLWRWith via a certified strict-PPT reduction, and standard-model GGM PRF \
-    security under the library-novel FixedMatrixBinaryLWR assumption. BLMR '13 internal locators \
+  scope := "Proves LWR almost key-homomorphism (rounding discrepancy in {-1, 0, 1} mod p) and \
+    concrete plus asymptotic ROM PRF security of F_s(x) = ⌊(p/q) · ⟨H(x), s⟩⌉ under \
+    DecisionModuleLWRWith via a certified strict-PPT reduction. BLMR '13 internal locators \
     unverified."
 
 register_result "bdlop-commitment-relaxed-binding-msis" where
