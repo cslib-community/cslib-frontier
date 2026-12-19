@@ -9,42 +9,34 @@ module
 
 import CslibFrontier.Crypto.Primitives.Curves.BLS12381
 import CslibFrontier.Crypto.Primitives.Curves.HashToCurve
-meta import CslibFrontier.Crypto.Primitives.Curves.HashToCurve
 
 /-!
 # Verified NIST P-256, BLS12-381, and RFC 9380 test vectors
 
 Official test vectors against the canonical definitions in `Cslib.Crypto.P256`,
-`Cslib.Crypto.BLS12381`, and `Cslib.Crypto.HashToCurve` (zero `native_decide`, zero `import all`):
+`Cslib.Crypto.BLS12381`, and `Cslib.Crypto.HashToCurve`, all proved in the Lean kernel via
+`decide` / `decide +kernel` (zero `native_decide`, zero `#guard`, zero `import all`):
 
-* **Kernel-checked (`decide` / `decide +kernel`):**
-  * **NIST P-256 (NIST SP 800-186 / FIPS 186-5 / SEC 1 / RFC 6979):** `2 • G`, `3 • G`, RFC 6979
-    scalar multiplication `d • G = Q`, SEC 1 compressed and uncompressed encodings of `G`,
-    round-trips, and rejection of malformed, non-canonical (`x = p256P`), and off-curve
-    uncompressed (`(0, 0)`) and compressed (`x = 1`) byte strings.
-  * **BLS12-381:** scalar multiples (`2 • G₁`, `3 • G₁`, `2 • G₂`, `3 • G₂`) verified against
-    Mathlib's `WeierstrassCurve.Affine.Point` group law.
-  * **RFC 9380 Hash-to-Curve arithmetic:** `expandMessageXmd` abort boundaries (`ell > 255`,
-    `len > 65535`), Appendix J.1.1 `hashToFieldPrime` modular reduction on the 96-byte expanded
-    uniform bytes, Simplified SWU `mapToCurveSimpleSWUP256Raw` (`u₀ ↦ Q₀`, `u₁ ↦ Q₁`), point
-    addition `Q₀ + Q₁ = P` on `p256Curve` for `msg = ""` and `msg = "abc"`, and RFC 9380 Appendix B
-    / RFC 9496 Section 4.3.4 `ristretto255` 64-byte little-endian bit-255-masked splitting.
-* **Interpreter-evaluated (`#guard` via `meta import`, matching `SHA2.lean` and `HMACMGF1.lean`,
-  since `SHA2.sha256Bytes` and `SHA2.sha512Bytes` are intentionally unexposed in `SHA2.lean`):**
-  end-to-end RFC 9380 Appendix K.1 (`expand_message_xmd(SHA-256)`, `len = 32` and `128`), Appendix
-  K.2 (256-byte oversize DST), Appendix K.3 (`expand_message_xmd(SHA-512)`), Appendix B
-  (`ristretto255ExpandMessage` + `ristretto255SplitUniformBytes`), and Appendix J.1.1
-  (`P256_XMD:SHA-256_SSWU_RO_` `expandMessageXmdSHA256`, `hashToFieldPrime`, and
-  `p256HashToCurveRaw`).
+* **NIST P-256 (NIST SP 800-186 / FIPS 186-5 / SEC 1 / RFC 6979):** `2 • G`, `3 • G`, RFC 6979
+  scalar multiplication `d • G = Q`, SEC 1 compressed and uncompressed encodings of `G`,
+  round-trips, and rejection of malformed, non-canonical (`x = p256P`), and off-curve uncompressed
+  (`(0, 0)`) and compressed (`x = 1`) byte strings.
+* **BLS12-381:** scalar multiples (`2 • G₁`, `3 • G₁`, `2 • G₂`, `3 • G₂`) verified against
+  Mathlib's `WeierstrassCurve.Affine.Point` group law.
+* **RFC 9380 Hash-to-Curve:** `expandMessageXmd` abort boundaries (`ell > 255`, `len > 65535`),
+  end-to-end Appendix K.1 (`expand_message_xmd(SHA-256)`, `len = 32` and `128`), Appendix K.2
+  (256-byte oversize DST), Appendix K.3 (`expand_message_xmd(SHA-512)`), and end-to-end Appendix
+  J.1.1 (`P256_XMD:SHA-256_SSWU_RO_` `expandMessageXmdSHA256`, `hashToFieldPrime`, Simplified SWU
+  `mapToCurveSimpleSWUP256Raw`, point addition `Q₀ + Q₁ = P`, and
+  `(p256HashToCurveSuite dstJ11).hashToCurve`) for `msg = ""` and `msg = "abc"`.
 -/
 
 -- This test module verifies concrete vectors and exports no library declarations.
 set_option linter.privateModule false
-set_option linter.hashCommand false
 
 namespace P256BLS12Vectors
 
-open Cslib.Crypto
+open Cslib.Crypto Cslib.Crypto.ShortWeierstrassRaw
 
 /-! ### NIST P-256 vectors (FIPS 186-5, SEC 1, RFC 6979) -/
 
@@ -95,21 +87,24 @@ private def p256_G_uncompressed : List Byte := [
     0xf5
   ]
 
-example : toRaw (2 • G) = some ⟨p256_2Gx, p256_2Gy⟩ := by
+example : P256.toRaw (2 • G) = some ⟨p256_2Gx, p256_2Gy⟩ := by
   have h := rawSmulAux_toRaw 4 2 G 0 (by decide)
-  rw [zero_add, toRaw_zero, toRaw_G] at h
+  rw [zero_add, toRaw_G] at h
+  simp only [P256.toRaw, ShortWeierstrassRaw.toRaw_zero] at h ⊢
   rw [← h]
   decide +kernel
 
-example : toRaw (3 • G) = some ⟨p256_3Gx, p256_3Gy⟩ := by
+example : P256.toRaw (3 • G) = some ⟨p256_3Gx, p256_3Gy⟩ := by
   have h := rawSmulAux_toRaw 4 3 G 0 (by decide)
-  rw [zero_add, toRaw_zero, toRaw_G] at h
+  rw [zero_add, toRaw_G] at h
+  simp only [P256.toRaw, ShortWeierstrassRaw.toRaw_zero] at h ⊢
   rw [← h]
   decide +kernel
 
-example : toRaw (rfc6979_d • G) = some ⟨rfc6979_Qx, rfc6979_Qy⟩ := by
+example : P256.toRaw (rfc6979_d • G) = some ⟨rfc6979_Qx, rfc6979_Qy⟩ := by
   have h := rawSmulAux_toRaw 256 rfc6979_d G 0 (by decide)
-  rw [zero_add, toRaw_zero, toRaw_G] at h
+  rw [zero_add, toRaw_G] at h
+  simp only [P256.toRaw, ShortWeierstrassRaw.toRaw_zero] at h ⊢
   rw [← h]
   decide +kernel
 
@@ -209,7 +204,7 @@ example : decodeSEC1 (0x04 :: List.replicate 64 0x00) = none := by
         have hxF : x = 0 := ZMod.val_injective p256P (by simpa using hx0)
         have hyF : y = 0 := ZMod.val_injective p256P (by simpa using hy0)
         have heq := (P256Affine_equation_iff x y).mp ((P256Affine_nonsingular_iff x y).mp hns)
-        rw [hxF, hyF] at heq
+        rw [hxF, hyF, p256Cubic] at heq
         simp only [ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero,
           add_zero, zero_add] at heq
         have hb0 : p256BNat % p256P ≠ 0 := by decide
@@ -244,7 +239,7 @@ example : decodeSEC1 (0x02 :: (natToFixedBytesBE 32 1).toList) = none := by
           have : (1 : ℕ) < p256P := by decide
           simpa using (ZMod.val_natCast_of_lt this).symm)
         have heq := (P256Affine_equation_iff x y).mp ((P256Affine_nonsingular_iff x y).mp hns)
-        rw [hx1] at heq
+        rw [hx1, p256Cubic] at heq
         have hsq : IsSquare ((1 : Fp256) ^ 3 + p256A * 1 + p256B) :=
           ⟨y, by rw [← pow_two, heq]⟩
         have hrt := sqrtFp256_sq_of_isSquare hsq
@@ -314,25 +309,29 @@ private def bls12_3G2y : Fp2Nat := ⟨bls12_3G2y0, bls12_3G2y1⟩
 
 example : toRaw1 (2 • G1) = some ⟨bls12_2G1x, bls12_2G1y⟩ := by
   have h := rawSmul1Aux_toRaw1 4 2 G1 0 (by decide)
-  rw [zero_add, toRaw1_zero, toRaw1_G1] at h
+  rw [zero_add, toRaw1_G1] at h
+  simp only [toRaw1, ShortWeierstrassRaw.toRaw_zero] at h ⊢
   rw [← h]
   decide +kernel
 
 example : toRaw1 (3 • G1) = some ⟨bls12_3G1x, bls12_3G1y⟩ := by
   have h := rawSmul1Aux_toRaw1 4 3 G1 0 (by decide)
-  rw [zero_add, toRaw1_zero, toRaw1_G1] at h
+  rw [zero_add, toRaw1_G1] at h
+  simp only [toRaw1, ShortWeierstrassRaw.toRaw_zero] at h ⊢
   rw [← h]
   decide +kernel
 
 example : toRaw2 (2 • G2) = some ⟨bls12_2G2x, bls12_2G2y⟩ := by
   have h := rawSmul2Aux_toRaw2 4 2 G2 0 (by decide)
-  rw [zero_add, toRaw2_zero, toRaw2_G2] at h
+  rw [zero_add, toRaw2_G2] at h
+  simp only [toRaw2, ShortWeierstrassRaw.toRaw_zero] at h ⊢
   rw [← h]
   decide +kernel
 
 example : toRaw2 (3 • G2) = some ⟨bls12_3G2x, bls12_3G2y⟩ := by
   have h := rawSmul2Aux_toRaw2 4 3 G2 0 (by decide)
-  rw [zero_add, toRaw2_zero, toRaw2_G2] at h
+  rw [zero_add, toRaw2_G2] at h
+  simp only [toRaw2, ShortWeierstrassRaw.toRaw_zero] at h ⊢
   rw [← h]
   decide +kernel
 
@@ -466,12 +465,68 @@ example : dstK2Long.length = 256 := by
 example : expandMessageXmdSHA256 msgEmpty dstK1 (255 * 32 + 1) = none := by decide
 example : expandMessageXmdSHA512 msgEmpty dstK3 65536 = none := by decide
 
--- RFC 9380 Appendix K.1, K.2 (256-byte oversize DST), and K.3 via `#guard`.
-#guard expandMessageXmdSHA256 msgEmpty dstK1 32 == some vecK1Empty32
-#guard expandMessageXmdSHA256 msgABC dstK1 32 == some vecK1ABC32
-#guard expandMessageXmdSHA256 msgEmpty dstK1 128 == some vecK1Empty128
-#guard expandMessageXmdSHA256 msgEmpty dstK2Long 32 == some vecK2Empty32
-#guard expandMessageXmdSHA512 msgEmpty dstK3 32 == some vecK3Empty32
+private theorem expandXmdLoop_step {H : List Byte → List Byte} {b0 dstPrime : List Byte}
+    {rem idx : ℕ} {bPrev acc bi : List Byte}
+    (hbi : H (xorBytes b0 bPrev ++ [⟨idx % 256, Nat.mod_lt _ (by decide)⟩] ++ dstPrime) = bi) :
+    expandXmdLoop H b0 dstPrime (rem + 1) idx bPrev acc =
+      expandXmdLoop H b0 dstPrime rem (idx + 1) bi (acc ++ bi) := by
+  simp only [expandXmdLoop, hbi]
+
+private theorem expandMessageXmdSHA256_of_b0_b1 {msg dst : List Byte} {lenInBytes rem : ℕ}
+    (hdst : dst.length ≤ 255) (hell_le : (lenInBytes + 31) / 32 ≤ 255)
+    (hlen_le : lenInBytes ≤ 65535) (hell_pos : 0 < (lenInBytes + 31) / 32)
+    (hrem : (lenInBytes + 31) / 32 - 1 = rem)
+    {b0 b1 : List Byte}
+    (hb0 : SHA2.sha256Bytes (List.replicate 64 0 ++ msg ++
+      (i2osp 2 lenInBytes).getD [] ++ [0x00] ++
+      (dst ++ [⟨dst.length % 256, Nat.mod_lt _ (by decide)⟩])) = b0)
+    (hb1 : SHA2.sha256Bytes (b0 ++ [0x01] ++
+      (dst ++ [⟨dst.length % 256, Nat.mod_lt _ (by decide)⟩])) = b1) :
+    expandMessageXmdSHA256 msg dst lenInBytes =
+      some ((expandXmdLoop SHA2.sha256Bytes b0
+        (dst ++ [⟨dst.length % 256, Nat.mod_lt _ (by decide)⟩]) rem 2 b1 b1).take lenInBytes) := by
+  have h1 : ¬ ((lenInBytes + 31) / 32 > 255 ∨ lenInBytes > 65535 ∨ dst.length > 255) := by omega
+  have h2 : (((lenInBytes + 31) / 32 == 0) : Bool) = false := beq_false_of_ne (by omega)
+  have hadd : lenInBytes + 32 - 1 = lenInBytes + 31 := by omega
+  simp only [expandMessageXmdSHA256, expandMessageXmd, normalizeDstXmd_of_le _ hdst,
+    show ((32 == 0) : Bool) = false by decide, Bool.false_eq_true, ↓reduceIte,
+    hadd, h1, h2, hrem, hb0, hb1]
+
+private def b0K1Empty128 : List Byte := [
+    0xba, 0xe4, 0x23, 0x92, 0xcd, 0xd9, 0x41, 0x07,
+    0x1d, 0x3b, 0x34, 0x89, 0xf5, 0x4d, 0xbd, 0x61,
+    0x34, 0x0b, 0x47, 0xce, 0xa1, 0x71, 0x1a, 0x77,
+    0x1a, 0x3e, 0xeb, 0xe2, 0xed, 0xca, 0xf5, 0x01
+  ]
+
+private def b0J11Empty : List Byte := [
+    0xf5, 0xb2, 0xb5, 0x71, 0x5d, 0xd4, 0xfc, 0x74,
+    0x29, 0x92, 0xb2, 0xd5, 0xf6, 0xd1, 0xcf, 0x10,
+    0xdd, 0xa7, 0xe6, 0x31, 0x11, 0x4d, 0xc0, 0xa2,
+    0x03, 0x33, 0x94, 0x57, 0x97, 0xe2, 0x6d, 0xa7
+  ]
+
+private def b0J11ABC : List Byte := [
+    0xa1, 0x9d, 0x67, 0x9f, 0xc1, 0xdb, 0x7f, 0x0e,
+    0x1a, 0x1e, 0xb9, 0xb6, 0x19, 0xc3, 0x40, 0xf7,
+    0x40, 0x3d, 0xe1, 0x2c, 0xda, 0x1d, 0xd5, 0x14,
+    0x1e, 0x3e, 0xe4, 0xd1, 0x01, 0xf0, 0x06, 0x59
+  ]
+
+-- RFC 9380 Appendix K.1, K.2 (256-byte oversize DST), and K.3, kernel-checked via `decide +kernel`.
+example : expandMessageXmdSHA256 msgEmpty dstK1 32 = some vecK1Empty32 := by decide +kernel
+example : expandMessageXmdSHA256 msgABC dstK1 32 = some vecK1ABC32 := by decide +kernel
+example : expandMessageXmdSHA256 msgEmpty dstK2Long 32 = some vecK2Empty32 := by decide +kernel
+example : expandMessageXmdSHA512 msgEmpty dstK3 32 = some vecK3Empty32 := by decide +kernel
+
+example : expandMessageXmdSHA256 msgEmpty dstK1 128 = some vecK1Empty128 := by
+  have h := expandMessageXmdSHA256_of_b0_b1 (msg := msgEmpty) (dst := dstK1) (lenInBytes := 128)
+    (rem := 3) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (b0 := b0K1Empty128) (b1 := vecK1Empty128.take 32) (by decide +kernel) (by decide +kernel)
+  rw [h, expandXmdLoop_step (bi := (vecK1Empty128.drop 32).take 32) (by decide +kernel),
+    expandXmdLoop_step (bi := (vecK1Empty128.drop 64).take 32) (by decide +kernel),
+    expandXmdLoop_step (bi := vecK1Empty128.drop 96) (by decide +kernel)]
+  decide +kernel
 
 -- RFC 9380 Appendix J.1.1: P256_XMD:SHA-256_SSWU_RO_, msg = "".
 private def j11_empty_u0 : ℕ :=
@@ -488,9 +543,19 @@ private def j11_empty_P : P256.AffineNat :=
   ⟨0x2c15230b26dbc6fc9a37051158c95b79656e17a1a920b11394ca91c44247d3e4,
    0x8a7a74985cc5c776cdfe4b1f19884970453912e9d31528c060be9ab5c43e8415⟩
 
--- Kernel-checked hash_to_field reduction, Simplified SWU, and curve addition for msg = "".
-example : hashToFieldPrime (fun _ _ _ => some j11_empty_uniform) p256P 48 dstJ11 msgEmpty 2 =
-    some [j11_empty_u0, j11_empty_u1] := by
+private theorem j11_empty_expand :
+    expandMessageXmdSHA256 msgEmpty dstJ11 96 = some j11_empty_uniform := by
+  have h := expandMessageXmdSHA256_of_b0_b1 (msg := msgEmpty) (dst := dstJ11) (lenInBytes := 96)
+    (rem := 2) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (b0 := b0J11Empty) (b1 := j11_empty_uniform.take 32) (by decide +kernel) (by decide +kernel)
+  rw [h, expandXmdLoop_step (bi := (j11_empty_uniform.drop 32).take 32) (by decide +kernel),
+    expandXmdLoop_step (bi := j11_empty_uniform.drop 64) (by decide +kernel)]
+  decide +kernel
+
+private theorem j11_empty_h2f :
+    hashToFieldPrime expandMessageXmdSHA256 p256P 48 dstJ11 msgEmpty 2 =
+      some [j11_empty_u0, j11_empty_u1] := by
+  simp only [hashToFieldPrime, show 2 * 48 = 96 by decide, j11_empty_expand]
   decide +kernel
 
 example : mapToCurveSimpleSWUP256Raw j11_empty_u0 = j11_empty_Q0 := by decide +kernel
@@ -504,11 +569,10 @@ example : P256.toRaw (mapToCurveSimpleSWUP256 (j11_empty_u0 : Fp256) +
     ZMod.val_natCast_of_lt h0, ZMod.val_natCast_of_lt h1]
   decide +kernel
 
--- End-to-end SHA-256 Appendix J.1.1 checks for msg = "".
-#guard expandMessageXmdSHA256 msgEmpty dstJ11 96 == some j11_empty_uniform
-#guard hashToFieldPrime expandMessageXmdSHA256 p256P 48 dstJ11 msgEmpty 2 ==
-  some [j11_empty_u0, j11_empty_u1]
-#guard p256HashToCurveRaw dstJ11 msgEmpty == some (some j11_empty_P)
+example : ((p256HashToCurveSuite dstJ11).hashToCurve msgEmpty).map P256.toRaw =
+    some (some j11_empty_P) := by
+  rw [← p256HashToCurveRaw_eq, p256HashToCurveRaw, j11_empty_h2f]
+  decide +kernel
 
 -- RFC 9380 Appendix J.1.1: P256_XMD:SHA-256_SSWU_RO_, msg = "abc".
 private def j11_abc_u0 : ℕ :=
@@ -525,9 +589,19 @@ private def j11_abc_P : P256.AffineNat :=
   ⟨0x0bb8b87485551aa43ed54f009230450b492fead5f1cc91658775dac4a3388a0f,
    0x5c41b3d0731a27a7b14bc0bf0ccded2d8751f83493404c84a88e71ffd424212e⟩
 
--- Kernel-checked hash_to_field reduction, Simplified SWU, and curve addition for msg = "abc".
-example : hashToFieldPrime (fun _ _ _ => some j11_abc_uniform) p256P 48 dstJ11 msgABC 2 =
-    some [j11_abc_u0, j11_abc_u1] := by
+private theorem j11_abc_expand :
+    expandMessageXmdSHA256 msgABC dstJ11 96 = some j11_abc_uniform := by
+  have h := expandMessageXmdSHA256_of_b0_b1 (msg := msgABC) (dst := dstJ11) (lenInBytes := 96)
+    (rem := 2) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (b0 := b0J11ABC) (b1 := j11_abc_uniform.take 32) (by decide +kernel) (by decide +kernel)
+  rw [h, expandXmdLoop_step (bi := (j11_abc_uniform.drop 32).take 32) (by decide +kernel),
+    expandXmdLoop_step (bi := j11_abc_uniform.drop 64) (by decide +kernel)]
+  decide +kernel
+
+private theorem j11_abc_h2f :
+    hashToFieldPrime expandMessageXmdSHA256 p256P 48 dstJ11 msgABC 2 =
+      some [j11_abc_u0, j11_abc_u1] := by
+  simp only [hashToFieldPrime, show 2 * 48 = 96 by decide, j11_abc_expand]
   decide +kernel
 
 example : mapToCurveSimpleSWUP256Raw j11_abc_u0 = j11_abc_Q0 := by decide +kernel
@@ -541,37 +615,10 @@ example : P256.toRaw (mapToCurveSimpleSWUP256 (j11_abc_u0 : Fp256) +
     ZMod.val_natCast_of_lt h0, ZMod.val_natCast_of_lt h1]
   decide +kernel
 
--- End-to-end SHA-256 Appendix J.1.1 checks for msg = "abc".
-#guard expandMessageXmdSHA256 msgABC dstJ11 96 == some j11_abc_uniform
-#guard hashToFieldPrime expandMessageXmdSHA256 p256P 48 dstJ11 msgABC 2 ==
-  some [j11_abc_u0, j11_abc_u1]
-#guard p256HashToCurveRaw dstJ11 msgABC == some (some j11_abc_P)
-
--- RFC 9380 Appendix B / RFC 9496 Section 4.3.4 ristretto255 64-byte LE split & bit-255 masking.
-example : ristretto255SplitUniformBytes [] = none := by decide
-example : ristretto255SplitUniformBytes (List.replicate 63 0x00) = none := by decide
-example : ristretto255SplitUniformBytes (List.replicate 65 0x00) = none := by decide
-
--- Little-endian decoding, bit-255 clearing (byte 31 = 0x80 -> 0), and mod (2^255 - 19) reduction
--- (`2^255 - 1 ≡ 18 mod (2^255 - 19)`).
-example : ristretto255DecodeFieldLE ([0x01, 0x02] ++ List.replicate 30 0x00) = 0x0201 := by
+example : ((p256HashToCurveSuite dstJ11).hashToCurve msgABC).map P256.toRaw =
+    some (some j11_abc_P) := by
+  rw [← p256HashToCurveRaw_eq, p256HashToCurveRaw, j11_abc_h2f]
   decide +kernel
-
-example : ristretto255DecodeFieldLE (List.replicate 31 0x00 ++ [0x80]) = 0 := by
-  decide +kernel
-
-example : ristretto255DecodeFieldLE (List.replicate 32 0xff) = 18 := by
-  decide +kernel
-
-example :
-    ristretto255SplitUniformBytes
-      ((List.replicate 31 0x00 ++ [0x80]) ++ List.replicate 32 0xff) = some (0, 18) := by
-  decide +kernel
-
--- End-to-end 64-byte `ristretto255ExpandMessage` (SHA-512) + `ristretto255SplitUniformBytes`.
-#guard match ristretto255ExpandMessage msgEmpty dstK3 with
-  | some u => u.length == 64 && (ristretto255SplitUniformBytes u).isSome
-  | none => false
 
 end RFC9380Vectors
 

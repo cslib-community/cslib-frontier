@@ -7,20 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
-public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
+public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassRaw
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Decidable
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.ZMod
-public import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
-import CslibFrontier.Tactic.RealizePPT
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -33,11 +25,12 @@ Section 6.1, with SEC 1 point serialization):
 * Prime base field `Fp256 := ZMod p256P` with `p256P = 2^256 - 2^224 + 2^192 + 2^96 - 1`, and
   prime basepoint order `p256N`. Both `p256P` and `p256N` are proved prime in the kernel using
   `Cslib.Pratt.prime_of_certifies` and `decide +kernel` (without `native_decide` or axioms).
-* Short Weierstrass model `p256Curve : WeierstrassCurve Fp256` (`y² = x³ - 3x + b`), proved
+* Short Weierstrass model `p256Curve : WeierstrassCurve Fp256` (`y² = p256Cubic x`), proved
   nonsingular (`p256Curve.IsElliptic`) via nonzero discriminant.
 * Standard generator `G : P256Point`, proved on-curve, nonzero, and satisfying `p256N • G = 0` via
-  executable short-Weierstrass arithmetic (`rawAdd`, `rawDouble`, `rawSmul`) proved equivalent to
-  Mathlib's `WeierstrassCurve.Affine.Point` group law.
+  shared executable short-Weierstrass arithmetic (`ShortWeierstrassRaw`, specialized to `rawAdd`,
+  `rawSmul`, `rawSmulAux`) proved equivalent to Mathlib's `WeierstrassCurve.Affine.Point` group
+  law.
 * Canonical SEC 1 compressed (`0x02`/`0x03 || x`), uncompressed (`0x04 || x || y`), and infinity
   (`[0x00]`) point encodings and decoder `decodeSEC1`, using `p256P ≡ 3 (mod 4)` square roots,
   with two-sided round-trip theorems and exact rejection of invalid, non-canonical, and off-curve
@@ -53,11 +46,12 @@ here.
 
 ## Main definitions
 
-* `Cslib.Crypto.P256.p256P`, `p256N`, `p256A`, `p256B`: NIST SP 800-186 domain parameters.
+* `Cslib.Crypto.P256.p256P`, `p256N`, `p256A`, `p256B`, `p256Cubic`: NIST SP 800-186 domain
+  parameters and curve cubic.
 * `Cslib.Crypto.P256.Fp256`, `p256Curve`, `P256Point`, `G`: base field, Weierstrass curve, point
   group, and basepoint.
-* `Cslib.Crypto.P256.AffineNat`, `toRaw`, `rawAdd`, `rawDouble`, `rawSmul`: executable
-  short-Weierstrass arithmetic in `ℕ`.
+* `Cslib.Crypto.P256.AffineNat`, `toRaw`, `rawAdd`, `rawSmul`, `rawSmulAux`: executable
+  short-Weierstrass arithmetic in `ℕ` backed by `Cslib.Crypto.ShortWeierstrassRaw`.
 * `Cslib.Crypto.P256.sqrtFp256`, `encodeUncompressed`, `encodeCompressed`, `decodeSEC1`:
   square-root helper and canonical SEC 1 point serialization.
 * `Cslib.Crypto.P256.P256Subgroup`, `p256GroupFamily`: prime-order cyclic subgroup and
@@ -67,8 +61,8 @@ here.
 
 * `Cslib.Crypto.P256.p256P_prime`, `p256N_prime`: kernel-checked Pratt primality theorems.
 * `Cslib.Crypto.P256.p256Curve_Δ_ne_zero`: `p256Curve` is an elliptic curve (`IsElliptic`).
-* `Cslib.Crypto.P256.rawAdd_toRaw`, `rawDouble_toRaw`, `rawSmul_toRaw`: exact agreement between
-  executable arithmetic and Mathlib's `WeierstrassCurve.Affine.Point` group law.
+* `Cslib.Crypto.P256.rawAdd_toRaw`, `rawSmul_toRaw`: exact agreement between executable
+  arithmetic and Mathlib's `WeierstrassCurve.Affine.Point` group law.
 * `Cslib.Crypto.P256.p256N_smul_G`, `card_P256Subgroup`: exact prime order `p256N` of `G`.
 * `Cslib.Crypto.P256.decodeSEC1_encodeUncompressed`, `decodeSEC1_encodeCompressed`,
   `decodeSEC1_eq_some_iff`: canonical SEC 1 round-trip and invalid-input rejection theorems.
@@ -89,7 +83,7 @@ public section
 
 namespace Cslib.Crypto.P256
 
-open Cslib.Crypto Turing.MultiTapeTM
+open Cslib.Crypto Cslib.Crypto.ShortWeierstrassRaw Turing.MultiTapeTM
 
 /-! ### Domain parameters and kernel-checked Pratt primality -/
 
@@ -248,6 +242,9 @@ abbrev Fp256 := ZMod p256P
 /-- The NIST P-256 curve coefficient `b` in `Fp256`. -/
 @[expose] def p256B : Fp256 := (p256BNat : Fp256)
 
+/-- The NIST P-256 short-Weierstrass cubic `g(x) = x³ + p256A * x + p256B`. -/
+@[expose] def p256Cubic (x : Fp256) : Fp256 := x ^ 3 + p256A * x + p256B
+
 /-- Casting `p256ANat` into `Fp256` equals `p256A = -3`. -/
 @[simp, scoped grind =] theorem natCast_p256ANat : (p256ANat : Fp256) = p256A := by
   have hle : 3 ≤ p256P := by decide
@@ -283,11 +280,11 @@ instance : p256Curve.IsElliptic := by
   rw [WeierstrassCurve.isElliptic_iff, isUnit_iff_ne_zero]
   exact p256Curve_Δ_ne_zero
 
-/-- Simplified affine curve equation `y² = x³ + a * x + b` for `P256Affine`. -/
+/-- Simplified affine curve equation `y² = p256Cubic x` for `P256Affine`. -/
 @[simp, scoped grind =] theorem P256Affine_equation_iff (x y : Fp256) :
-    P256Affine.Equation x y ↔ y ^ 2 = x ^ 3 + p256A * x + p256B := by
+    P256Affine.Equation x y ↔ y ^ 2 = p256Cubic x := by
   rw [WeierstrassCurve.Affine.equation_iff]
-  simp only [P256Affine, p256Curve, zero_mul, add_zero]
+  simp only [P256Affine, p256Curve, p256Cubic, zero_mul, add_zero]
 
 /-- On `P256Affine`, every curve solution is nonsingular. -/
 theorem P256Affine_nonsingular_iff (x y : Fp256) :
@@ -302,7 +299,7 @@ theorem P256Affine_nonsingular_iff (x y : Fp256) :
 
 /-- The NIST P-256 basepoint `(Gx, Gy)` lies on `p256Curve`. -/
 theorem G_equation : P256Affine.Equation Gx Gy := by
-  rw [P256Affine_equation_iff, Gx, Gy, ← natCast_p256ANat, p256B]
+  rw [P256Affine_equation_iff, p256Cubic, Gx, Gy, ← natCast_p256ANat, p256B]
   have hmod :
       p256GyNat ^ 2 % p256P =
         (p256GxNat ^ 3 + p256ANat * p256GxNat + p256BNat) % p256P := by
@@ -324,351 +321,63 @@ theorem G_ne_zero : G ≠ 0 := by
 /-! ### Executable short-Weierstrass arithmetic -/
 
 /-- Natural-number affine coordinates `(x, y)` for executable P-256 arithmetic. -/
-@[ext] structure AffineNat where
-  /-- Affine `x`-coordinate (canonical when `< p256P`). -/
-  x : ℕ
-  /-- Affine `y`-coordinate (canonical when `< p256P`). -/
-  y : ℕ
-  deriving Repr
-
-instance : DecidableEq AffineNat
-  | ⟨x₁, y₁⟩, ⟨x₂, y₂⟩ =>
-    if hx : x₁ = x₂ then
-      if hy : y₁ = y₂ then isTrue (by subst hx; subst hy; rfl)
-      else isFalse fun h => hy (congrArg AffineNat.y h)
-    else isFalse fun h => hx (congrArg AffineNat.x h)
-
-/-- Encoding and total polynomial-time decoder for `AffineNat`: framed binary `x` followed by
-unframed binary `y`. -/
-dec_structure encAffineNat decAffineNat : AffineNat where
-  x : Decoder.nat, y : Decoder.nat
+abbrev AffineNat : Type := RawAffine ℕ
 
 /-- Bit-string encoding of `Option AffineNat`: empty word for `none` (infinity), `true ::`
-followed by `encAffineNat` for `some P`. -/
-abbrev encRawPoint : Option AffineNat ↪ List Bool := encSilentOption encAffineNat
+followed by framed `x` and unframed `y` for `some P`. -/
+abbrev encRawPoint : Option AffineNat ↪ List Bool :=
+  ShortWeierstrassRaw.encRawPoint ℕ encNat
 
 /-- Total polynomial-time decoder inverting `encRawPoint`. -/
-abbrev decRawPoint : Decoder encRawPoint := Decoder.option decAffineNat
-
-private def RawBounded : Option AffineNat → Prop
-  | none => True
-  | some P => P.x < p256P ∧ P.y < p256P
+abbrev decRawPoint : Decoder encRawPoint :=
+  ShortWeierstrassRaw.decRawPoint Decoder.nat
 
 /-- Extract canonical natural-number coordinates (`< p256P`) from a `P256Point`. -/
-@[expose] def toRaw : P256Point → Option AffineNat
-  | 0 => none
-  | .some x y _ => some ⟨x.val, y.val⟩
-
-/-- `toRaw` sends the identity point to `none`. -/
-@[simp, scoped grind =] theorem toRaw_zero : toRaw 0 = none := rfl
-
-/-- `toRaw` sends a finite point `some x y h` to `some ⟨x.val, y.val⟩`. -/
-@[simp, scoped grind =] theorem toRaw_some (x y : Fp256) (h : P256Affine.Nonsingular x y) :
-    toRaw (.some x y h) = some ⟨x.val, y.val⟩ := rfl
+abbrev toRaw : P256Point → Option AffineNat :=
+  ShortWeierstrassRaw.toRaw (W := p256Curve) ZMod.val
 
 /-- `toRaw` on the basepoint `G` produces `(p256GxNat, p256GyNat)`. -/
 theorem toRaw_G : toRaw G = some ⟨p256GxNat, p256GyNat⟩ := by
   have hx : p256GxNat < p256P := by decide
   have hy : p256GyNat < p256P := by decide
-  simp [G, Gx, Gy, ZMod.val_natCast_of_lt hx, ZMod.val_natCast_of_lt hy]
+  simp [toRaw, G, Gx, Gy, ZMod.val_natCast_of_lt hx, ZMod.val_natCast_of_lt hy]
 
 /-- Distinct points on `p256Curve` have distinct raw coordinates. -/
-theorem toRaw_injective : Function.Injective toRaw := by
-  intro P Q h
-  cases P with
-  | zero =>
-    cases Q with
-    | zero => rfl
-    | some _ _ _ => simp [toRaw] at h
-  | some x₁ y₁ h₁ =>
-    cases Q with
-    | zero => simp [toRaw] at h
-    | some x₂ y₂ h₂ =>
-      simp only [toRaw_some, Option.some.injEq, AffineNat.mk.injEq] at h
-      have hx : x₁ = x₂ := ZMod.val_injective p256P h.1
-      have hy : y₁ = y₂ := ZMod.val_injective p256P h.2
-      subst hx; subst hy; rfl
-
-private theorem rawBounded_toRaw (P : P256Point) : RawBounded (toRaw P) := by
-  cases P with
-  | zero => trivial
-  | some x y _ => exact ⟨ZMod.val_lt x, ZMod.val_lt y⟩
-
-/-- Modular subtraction `(x % p + p - y % p) % p` in `ℕ` modulo `p256P`. -/
-@[expose] def modSub (x y : ℕ) : ℕ :=
-  (x % p256P + p256P - y % p256P) % p256P
-
-/-- Modular multiplicative inverse in `ℕ` modulo `p256P` via `Nat.powMod`. -/
-@[expose] def modInv (x : ℕ) : ℕ :=
-  Nat.powMod (x % p256P) (p256P - 2) p256P
-
-/-- `modSub x y` is always strictly below `p256P`. -/
-theorem modSub_lt (x y : ℕ) : modSub x y < p256P :=
-  Nat.mod_lt _ p256P_prime.pos
-
-scoped grind_pattern modSub_lt => modSub x y
-
-/-- `modSub x y` casts to `(x : Fp256) - (y : Fp256)`. -/
-@[simp, scoped grind =] theorem natCast_modSub (x y : ℕ) :
-    (modSub x y : Fp256) = (x : Fp256) - (y : Fp256) := by
-  have hle : y % p256P ≤ x % p256P + p256P :=
-    Nat.le_trans (Nat.le_of_lt (Nat.mod_lt y p256P_prime.pos)) (Nat.le_add_left _ _)
-  simp only [modSub, ZMod.natCast_mod, Nat.cast_sub hle, Nat.cast_add, ZMod.natCast_self, add_zero]
-
-/-- `modInv x` casts to `(x : Fp256)⁻¹` for every `x` with `(x : Fp256) ≠ 0`. -/
-theorem natCast_modInv {x : ℕ} (hx : (x : Fp256) ≠ 0) :
-    (modInv x : Fp256) = (x : Fp256)⁻¹ := by
-  simp only [modInv, Nat.powMod_def, ZMod.natCast_mod, Nat.cast_pow]
-  exact ZMod.pow_card_sub_two_eq_inv hx
-
-/-- Normalize raw point coordinates modulo `p256P`. -/
-@[expose] def rawNorm : Option AffineNat → Option AffineNat
-  | none => none
-  | some P => some ⟨P.x % p256P, P.y % p256P⟩
-
-private theorem rawBounded_rawNorm (P : Option AffineNat) : RawBounded (rawNorm P) := by
-  cases P with
-  | none => trivial
-  | some P => exact ⟨Nat.mod_lt _ p256P_prime.pos, Nat.mod_lt _ p256P_prime.pos⟩
-
-private theorem rawNorm_eq_self {P : Option AffineNat} (h : RawBounded P) : rawNorm P = P := by
-  cases P with
-  | none => rfl
-  | some P =>
-    simp only [rawNorm, Option.some.injEq]
-    exact AffineNat.ext (Nat.mod_eq_of_lt h.1) (Nat.mod_eq_of_lt h.2)
-
-/-- `rawNorm` is idempotent. -/
-@[simp, scoped grind =] theorem rawNorm_idempotent (P : Option AffineNat) :
-    rawNorm (rawNorm P) = rawNorm P :=
-  rawNorm_eq_self (rawBounded_rawNorm P)
-
-/-- Compute the affine sum `(x₃, y₃)` from `(x₁, y₁, x₂)` and slope `lam` modulo `p256P`. -/
-@[expose] def rawAddFromSlope (x1 y1 x2 lam : ℕ) : Option AffineNat :=
-  let x3 := modSub (modSub ((lam * lam) % p256P) x1) x2
-  let y3 := modSub ((lam * modSub x1 x3) % p256P) y1
-  some ⟨x3, y3⟩
-
-/-- Tangent slope `(3x₁² + a) / (2y₁)` modulo `p256P`. -/
-@[expose] def rawDoubleSlope (x1 y1 : ℕ) : ℕ :=
-  ((3 * x1 * x1 + p256ANat) % p256P * modInv ((2 * y1) % p256P)) % p256P
-
-/-- Secant slope `(y₁ - y₂) / (x₁ - x₂)` modulo `p256P`. -/
-@[expose] def rawSecantSlope (x1 y1 x2 y2 : ℕ) : ℕ :=
-  (modSub y1 y2 * modInv (modSub x1 x2)) % p256P
-
-/-- Executable short-Weierstrass addition of two finite affine points modulo `p256P`. -/
-@[expose] def rawAddAffine (P Q : AffineNat) : Option AffineNat :=
-  let x1 := P.x % p256P
-  let y1 := P.y % p256P
-  let x2 := Q.x % p256P
-  let y2 := Q.y % p256P
-  if x1 == x2 then
-    if (y1 + y2) % p256P == 0 then none
-    else rawAddFromSlope x1 y1 x2 (rawDoubleSlope x1 y1)
-  else
-    rawAddFromSlope x1 y1 x2 (rawSecantSlope x1 y1 x2 y2)
+theorem toRaw_injective : Function.Injective toRaw :=
+  ShortWeierstrassRaw.toRaw_injective (ZMod.val_injective p256P)
 
 /-- Executable short-Weierstrass addition on `Option AffineNat` modulo `p256P`. -/
-@[expose] def rawAdd (P Q : Option AffineNat) : Option AffineNat :=
-  match P, Q with
-  | none, Q => rawNorm Q
-  | P, none => rawNorm P
-  | some P, some Q => rawAddAffine P Q
-
-/-- Executable short-Weierstrass doubling on `Option AffineNat`. -/
-@[expose] def rawDouble (P : Option AffineNat) : Option AffineNat := rawAdd P P
-
-/-- Adding `none` on the left normalizes the right operand. -/
-@[simp, scoped grind =] theorem rawAdd_none_left (Q : Option AffineNat) :
-    rawAdd none Q = rawNorm Q := rfl
-
-/-- Adding `none` on the right normalizes the left operand. -/
-@[simp, scoped grind =] theorem rawAdd_none_right (P : Option AffineNat) :
-    rawAdd P none = rawNorm P := by
-  cases P <;> rfl
-
-/-- `rawDouble` unfolds to `rawAdd P P`. -/
-@[simp, scoped grind =] theorem rawDouble_eq (P : Option AffineNat) :
-    rawDouble P = rawAdd P P := rfl
-
-private theorem rawBounded_rawAdd (P Q : Option AffineNat) : RawBounded (rawAdd P Q) := by
-  cases P with
-  | none => exact rawBounded_rawNorm Q
-  | some P =>
-    cases Q with
-    | none => exact rawBounded_rawNorm (some P)
-    | some Q =>
-      dsimp only [rawAdd, rawAddAffine, rawAddFromSlope]
-      split_ifs
-      · trivial
-      · exact ⟨modSub_lt _ _, modSub_lt _ _⟩
-      · exact ⟨modSub_lt _ _, modSub_lt _ _⟩
-
-private theorem rawAddFromSlope_eq {x₁ y₁ x₂ y₂ : Fp256} {lam : ℕ}
-    (hlam : (lam : Fp256) = P256Affine.slope x₁ x₂ y₁ y₂) :
-    rawAddFromSlope x₁.val y₁.val x₂.val lam =
-      some ⟨(P256Affine.addX x₁ x₂ (P256Affine.slope x₁ x₂ y₁ y₂)).val,
-        (P256Affine.addY x₁ x₂ y₁ (P256Affine.slope x₁ x₂ y₁ y₂)).val⟩ := by
-  dsimp only [rawAddFromSlope]
-  set x3 := modSub (modSub ((lam * lam) % p256P) x₁.val) x₂.val
-  have hx3 : (x3 : Fp256) = P256Affine.addX x₁ x₂ (P256Affine.slope x₁ x₂ y₁ y₂) := by
-    simp only [x3, natCast_modSub, ZMod.natCast_mod, Nat.cast_mul, hlam,
-      ZMod.natCast_zmod_val, WeierstrassCurve.Affine.addX, P256Affine, p256Curve]
-    ring
-  have hy3 : (modSub ((lam * modSub x₁.val x3) % p256P) y₁.val : Fp256) =
-      P256Affine.addY x₁ x₂ y₁ (P256Affine.slope x₁ x₂ y₁ y₂) := by
-    simp only [natCast_modSub, ZMod.natCast_mod, Nat.cast_mul, hlam, hx3,
-      ZMod.natCast_zmod_val, WeierstrassCurve.Affine.addY, WeierstrassCurve.Affine.negY,
-      WeierstrassCurve.Affine.negAddY, P256Affine, p256Curve]
-    ring
-  rw [← hx3, ← hy3, ZMod.val_natCast_of_lt (modSub_lt _ _),
-    ZMod.val_natCast_of_lt (modSub_lt _ _)]
+abbrev rawAdd : Option AffineNat → Option AffineNat → Option AffineNat :=
+  ShortWeierstrassRaw.rawAdd (primeFieldOps p256P) p256ANat
 
 /-- `rawAdd` agrees with Mathlib's `WeierstrassCurve.Affine.Point` addition on `p256Curve`. -/
-theorem rawAdd_toRaw (P Q : P256Point) : rawAdd (toRaw P) (toRaw Q) = toRaw (P + Q) := by
-  cases P with
-  | zero =>
-    change rawAdd none (toRaw Q) = toRaw (0 + Q)
-    rw [rawAdd_none_left, zero_add]
-    exact rawNorm_eq_self (rawBounded_toRaw Q)
-  | some x₁ y₁ h₁ =>
-    cases Q with
-    | zero =>
-      change rawAdd (toRaw (.some x₁ y₁ h₁)) none = toRaw (.some x₁ y₁ h₁ + 0)
-      rw [rawAdd_none_right, add_zero]
-      exact rawNorm_eq_self (rawBounded_toRaw (.some x₁ y₁ h₁))
-    | some x₂ y₂ h₂ =>
-      have hnegY : P256Affine.negY x₂ y₂ = -y₂ := by
-        simp [WeierstrassCurve.Affine.negY, P256Affine, p256Curve]
-      have hsum_iff : (y₁.val + y₂.val) % p256P = 0 ↔ y₁ = -y₂ := by
-        rw [eq_neg_iff_add_eq_zero, ← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff]
-        simp [Nat.cast_add]
-      by_cases hxeq : x₁ = x₂
-      · have hxeq_val : x₁.val = x₂.val := congrArg ZMod.val hxeq
-        by_cases hyeq : y₁ = -y₂
-        · rw [WeierstrassCurve.Affine.Point.add_of_Y_eq hxeq (by rwa [hnegY]), toRaw_zero]
-          simp [rawAdd, rawAddAffine, Nat.mod_eq_of_lt (ZMod.val_lt _), hxeq_val, hsum_iff.mpr hyeq]
-        · have hyne : (y₁.val + y₂.val) % p256P ≠ 0 := fun h => hyeq (hsum_iff.mp h)
-          rw [WeierstrassCurve.Affine.Point.add_some fun h => hyeq (hnegY ▸ h.2)]
-          have hy12 : y₁ = y₂ :=
-            WeierstrassCurve.Affine.Y_eq_of_Y_ne h₁.1 h₂.1 hxeq (by rwa [hnegY])
-          have hden_ne : (((2 * y₁.val) % p256P : ℕ) : Fp256) ≠ 0 := by
-            rw [ZMod.natCast_mod]
-            intro h0
-            have h2y : y₁ + y₁ = 0 := by
-              have : (2 : Fp256) * y₁ = 0 := by simpa [Nat.cast_mul] using h0
-              linear_combination this
-            exact hyeq (hy12 ▸ eq_neg_of_add_eq_zero_left h2y)
-          have hlam : (rawDoubleSlope x₁.val y₁.val : Fp256) = P256Affine.slope x₁ x₂ y₁ y₂ := by
-            rw [rawDoubleSlope, ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_mod,
-              natCast_modInv hden_ne, ZMod.natCast_mod,
-              WeierstrassCurve.Affine.slope_of_Y_ne hxeq (by rwa [hnegY])]
-            simp only [WeierstrassCurve.Affine.negY, P256Affine, p256Curve, Nat.cast_add,
-              Nat.cast_mul, Nat.cast_ofNat, ZMod.natCast_zmod_val, natCast_p256ANat, zero_mul,
-              mul_zero, add_zero, sub_zero, sub_neg_eq_add, two_mul, div_eq_mul_inv]
-            ring
-          simp only [toRaw_some, rawAdd, rawAddAffine, Nat.mod_eq_of_lt (ZMod.val_lt _)]
-          rw [ite_eq_left (beq_iff_eq.mpr hxeq_val), ite_eq_right (by simp [hyne])]
-          exact rawAddFromSlope_eq hlam
-      · have hxne_val : x₁.val ≠ x₂.val := fun h => hxeq (ZMod.val_injective p256P h)
-        rw [WeierstrassCurve.Affine.Point.add_some fun h => hxeq h.1]
-        have hden_ne : (modSub x₁.val x₂.val : Fp256) ≠ 0 := by
-          rw [natCast_modSub, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, sub_ne_zero]
-          exact hxeq
-        have hlam :
-            (rawSecantSlope x₁.val y₁.val x₂.val y₂.val : Fp256) =
-              P256Affine.slope x₁ x₂ y₁ y₂ := by
-          simp only [rawSecantSlope, ZMod.natCast_mod, Nat.cast_mul, natCast_modInv hden_ne,
-            natCast_modSub, ZMod.natCast_zmod_val, WeierstrassCurve.Affine.slope_of_X_ne hxeq,
-            div_eq_mul_inv]
-        simp only [toRaw_some, rawAdd, rawAddAffine, Nat.mod_eq_of_lt (ZMod.val_lt _),
-          beq_iff_eq, hxne_val, ↓reduceIte]
-        exact rawAddFromSlope_eq hlam
-
-/-- `rawDouble` agrees with point doubling `P + P` on `p256Curve`. -/
-theorem rawDouble_toRaw (P : P256Point) : rawDouble (toRaw P) = toRaw (P + P) :=
-  rawAdd_toRaw P P
-
-/-- One MSB-first double-and-add step for executable P-256 scalar multiplication. -/
-@[expose] def rawSmulStep (base acc : Option AffineNat) (bit : Bool) : Option AffineNat :=
-  let dbl := rawAdd acc acc
-  if bit then rawAdd dbl base else dbl
+theorem rawAdd_toRaw (P Q : P256Point) : rawAdd (toRaw P) (toRaw Q) = toRaw (P + Q) :=
+  ShortWeierstrassRaw.rawAdd_toRaw (primeFieldSpec p256P) rfl rfl rfl natCast_p256ANat.symm P Q
 
 /-- Executable MSB-first scalar multiplication on `Option AffineNat`. -/
-@[expose] def rawSmul (k : ℕ) (P : Option AffineNat) : Option AffineNat :=
-  k.bits.reverse.foldl (rawSmulStep (rawNorm P)) none
-
-/-- Scalar multiplication by `0` returns `none` (the point at infinity). -/
-@[simp, scoped grind =] theorem rawSmul_zero (P : Option AffineNat) : rawSmul 0 P = none := rfl
-
-private theorem foldl_rawSmulStep (P : P256Point) (ws : List Bool) :
-    ws.foldl (rawSmulStep (rawNorm (toRaw P))) none =
-      toRaw (Cslib.BitString.binaryValue ws • P) := by
-  induction ws using List.reverseRecOn with
-  | nil => simp [Cslib.BitString.binaryValue]
-  | append_singleton ws b ih =>
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil, ih, rawSmulStep,
-      rawNorm_eq_self (rawBounded_toRaw P), rawAdd_toRaw,
-      Cslib.BitString.binaryValue_snoc]
-    cases b with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, add_zero]
-      rw [← two_nsmul, ← mul_nsmul']
-    | true =>
-      simp only [↓reduceIte, Bool.toNat_true, rawAdd_toRaw]
-      rw [add_nsmul, one_nsmul, mul_nsmul', two_nsmul]
+abbrev rawSmul : ℕ → Option AffineNat → Option AffineNat :=
+  ShortWeierstrassRaw.rawSmul rawAdd (rawNorm (primeFieldOps p256P)) none
 
 /-- `rawSmul k` agrees with `k • P` on `p256Curve`. -/
-theorem rawSmul_toRaw (k : ℕ) (P : P256Point) : rawSmul k (toRaw P) = toRaw (k • P) := by
-  rw [rawSmul, foldl_rawSmulStep, Cslib.BitString.binaryValue_reverse_bits]
+theorem rawSmul_toRaw (k : ℕ) (P : P256Point) : rawSmul k (toRaw P) = toRaw (k • P) :=
+  ShortWeierstrassRaw.rawSmul_toRaw rfl (rawNorm_toRaw (primeFieldSpec p256P)) rawAdd_toRaw k P
 
 /-- Fuel-bounded LSB-first scalar multiplication for fast kernel reduction (`decide +kernel`). -/
-@[expose] def rawSmulAux : ℕ → ℕ → Option AffineNat → Option AffineNat → Option AffineNat
-  | 0, _, _, acc => acc
-  | fuel + 1, k, cur, acc =>
-    if k == 0 then acc
-    else
-      let acc' := if k % 2 == 1 then rawAdd acc cur else acc
-      rawSmulAux fuel (k / 2) (rawAdd cur cur) acc'
+abbrev rawSmulAux : ℕ → ℕ → Option AffineNat → Option AffineNat → Option AffineNat :=
+  ShortWeierstrassRaw.rawSmulAux rawAdd
 
 /-- `rawSmulAux` agrees with `acc + k • cur` whenever `k < 2 ^ fuel`. -/
-theorem rawSmulAux_toRaw : ∀ (fuel k : ℕ) (cur acc : P256Point),
-    k < 2 ^ fuel → rawSmulAux fuel k (toRaw cur) (toRaw acc) = toRaw (acc + k • cur)
-  | 0, k, cur, acc, hk => by
-    have hk0 : k = 0 := by omega
-    subst hk0
-    simp [rawSmulAux]
-  | fuel + 1, k, cur, acc, hk => by
-    unfold rawSmulAux
-    by_cases hk0 : k = 0
-    · subst hk0
-      simp
-    · have hkdiv : k / 2 < 2 ^ fuel := by
-        rw [Nat.pow_succ] at hk
-        omega
-      have hdivmod : k = 2 * (k / 2) + k % 2 := (Nat.div_add_mod k 2).symm
-      simp only [beq_iff_eq, hk0, ↓reduceIte]
-      split_ifs with hodd
-      · rw [rawAdd_toRaw, rawAdd_toRaw,
-          rawSmulAux_toRaw fuel (k / 2) (cur + cur) (acc + cur) hkdiv]
-        congr 1
-        conv_rhs => rw [hdivmod, hodd]
-        rw [add_nsmul, one_nsmul, nsmul_add, mul_nsmul', two_nsmul]
-        abel
-      · have heven : k % 2 = 0 := by omega
-        rw [rawAdd_toRaw, rawSmulAux_toRaw fuel (k / 2) (cur + cur) acc hkdiv]
-        congr 1
-        conv_rhs => rw [hdivmod, heven]
-        rw [add_zero, nsmul_add, mul_nsmul', two_nsmul]
+theorem rawSmulAux_toRaw (fuel k : ℕ) (cur acc : P256Point) (hk : k < 2 ^ fuel) :
+    rawSmulAux fuel k (toRaw cur) (toRaw acc) = toRaw (acc + k • cur) :=
+  ShortWeierstrassRaw.rawSmulAux_toRaw rawAdd_toRaw fuel k cur acc hk
 
 /-- The NIST P-256 basepoint `G` has order dividing `p256N`: `p256N • G = 0`. -/
 theorem p256N_smul_G : p256N • G = 0 := by
   apply toRaw_injective
-  rw [toRaw_zero]
   have hlt : p256N < 2 ^ 256 := by decide
   have haux := rawSmulAux_toRaw 256 p256N G 0 hlt
-  rw [zero_add, toRaw_zero, toRaw_G] at haux
+  simp only [zero_add, toRaw, ShortWeierstrassRaw.toRaw_zero] at haux ⊢
+  rw [show ShortWeierstrassRaw.toRaw ZMod.val G = some ⟨p256GxNat, p256GyNat⟩ from toRaw_G] at haux
   rw [← haux]
   decide +kernel
 
@@ -756,7 +465,7 @@ off-curve coordinates, and malformed prefixes or lengths. -/
       let xNat := os2ip rest
       if xNat < p256P then
         let x : Fp256 := (xNat : Fp256)
-        let rhs : Fp256 := x ^ 3 + p256A * x + p256B
+        let rhs : Fp256 := p256Cubic x
         let y0 : Fp256 := sqrtFp256 rhs
         if hsq : y0 ^ 2 = rhs then
           let wantOdd : Bool := tag == 0x03
@@ -816,7 +525,7 @@ private theorem decodeSEC1_cons_of_ne (tag : Byte) (rest : List Byte)
         let xNat := os2ip rest
         if xNat < p256P then
           let x : Fp256 := (xNat : Fp256)
-          let rhs : Fp256 := x ^ 3 + p256A * x + p256B
+          let rhs : Fp256 := p256Cubic x
           let y0 : Fp256 := sqrtFp256 rhs
           if hsq : y0 ^ 2 = rhs then
             let wantOdd : Bool := tag == 0x03
@@ -849,11 +558,11 @@ private theorem decodeSEC1_cons_of_ne (tag : Byte) (rest : List Byte)
     have hxlt : x.val < 256 ^ 32 := lt_trans (ZMod.val_lt x) p256P_lt_two_pow_256
     have hxos : os2ip (natToFixedBytesBE 32 x.val).toList = x.val := by
       rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt hxlt]
-    have heq : y ^ 2 = x ^ 3 + p256A * x + p256B :=
+    have heq : y ^ 2 = p256Cubic x :=
       (P256Affine_equation_iff x y).mp ((P256Affine_nonsingular_iff x y).mp h)
-    have hsq : (sqrtFp256 (x ^ 3 + p256A * x + p256B)) ^ 2 = x ^ 3 + p256A * x + p256B :=
+    have hsq : (sqrtFp256 (p256Cubic x)) ^ 2 = p256Cubic x :=
       sqrtFp256_sq_of_isSquare ⟨y, by rw [← pow_two, heq]⟩
-    set y0 := sqrtFp256 (x ^ 3 + p256A * x + p256B)
+    set y0 := sqrtFp256 (p256Cubic x)
     have hy0_cases : y0 = y ∨ y0 = -y := sq_eq_sq_iff_eq_or_eq_neg.mp (hsq.trans heq.symm)
     have hlen : (natToFixedBytesBE 32 x.val).toList.length = 32 := FixedBytes.length_toList _
     set tag : Byte := if y.val % 2 == 0 then 0x02 else 0x03
@@ -966,12 +675,8 @@ theorem card_P256Subgroup : Nat.card P256Subgroup = p256N := by
   rw [Nat.card_zmultiples, addOrderOf_G]
 
 /-- Every element of `P256Subgroup` has order dividing `p256N`. -/
-theorem nsmul_p256N (x : P256Subgroup) : p256N • x = 0 := by
-  obtain ⟨k, hk⟩ := AddSubgroup.mem_zmultiples_iff.mp x.property
-  ext
-  rw [AddSubgroup.coe_nsmul, ← hk, ZeroMemClass.coe_zero, ← natCast_zsmul, smul_comm,
-    natCast_zsmul, p256N_smul_G]
-  exact smul_zero (M := ℤ) (A := P256Point) k
+theorem nsmul_p256N (x : P256Subgroup) : p256N • x = 0 :=
+  nsmul_zmultiples_eq_zero p256N_smul_G x
 
 instance : Module (ZMod p256N) P256Subgroup :=
   AddCommMonoid.zmodModule nsmul_p256N
@@ -993,168 +698,37 @@ theorem encodeSubgroup_injective (d : Unit) : Function.Injective (encodeSubgroup
   fun _ _ h => Subtype.ext (toRaw_injective (encRawPoint.injective h))
 
 /-- Word-level P-256 addition on `encRawPoint`-encoded words. -/
-@[expose] def wordAdd : Unit × List Bool × List Bool → List Bool
-  | (_, w₁, w₂) => encRawPoint (rawAdd (decRawPoint.decode w₁) (decRawPoint.decode w₂))
+abbrev wordAdd : Unit × List Bool × List Bool → List Bool :=
+  ShortWeierstrassRaw.wordAdd decRawPoint rawAdd
 
 /-- `wordAdd` agrees with group addition on encoded `P256Subgroup` elements. -/
 theorem wordAdd_encode (d : Unit) (x y : P256Subgroup) :
     wordAdd (d, encodeSubgroup d x, encodeSubgroup d y) = encodeSubgroup d (x + y) := by
-  simp only [wordAdd, encodeSubgroup, decRawPoint.decode_enc, AddSubgroup.coe_add, rawAdd_toRaw]
+  simp only [wordAdd, wordAdd_apply, encodeSubgroup, decRawPoint.decode_enc,
+    AddSubgroup.coe_add, rawAdd_toRaw]
 
 /-- Word-level P-256 scalar multiplication on `encRawPoint`-encoded words. -/
-@[expose] def wordSmul : Unit × ℕ × List Bool → List Bool
-  | (_, a, w) => encRawPoint (rawSmul a (decRawPoint.decode w))
+abbrev wordSmul : Unit × ℕ × List Bool → List Bool :=
+  ShortWeierstrassRaw.wordSmul decRawPoint rawAdd (rawNorm (primeFieldOps p256P)) none
 
 /-- `wordSmul` agrees with `ZMod p256N`-scalar multiplication on encoded `P256Subgroup`
 elements. -/
 theorem wordSmul_encode (d : Unit) (a : ℕ) (x : P256Subgroup) :
     wordSmul (d, a, encodeSubgroup d x) = encodeSubgroup d ((a : ZMod p256N) • x) := by
   rw [Nat.cast_smul_eq_nsmul]
-  simp only [wordSmul, encodeSubgroup, decRawPoint.decode_enc, AddSubgroup.coe_nsmul, rawSmul_toRaw]
-
-private theorem computableInPolyTime_modSub :
-    ComputableInPolyTime (fun p : ℕ × ℕ => modSub p.1 p.2) (encProd encNat encNat) encNat := by
-  realize_ppt [modSub]
-
-private theorem computableInPolyTime_modInv :
-    ComputableInPolyTime modInv encNat encNat := by
-  have hpow : ComputableInPolyTime (fun x : ℕ => (x % p256P) ^ (p256P - 2) % p256P)
-      encNat encNat :=
-    ComputableInPolyTime.binary_powMod (by realize_ppt) (.const (p256P - 2)) (.const p256P)
-      fun _ => p256P_prime.pos
-  exact hpow.of_enc_eq fun x => congrArg encNat (by simp [modInv, Nat.powMod_def])
-
-private theorem computableInPolyTime_rawNorm :
-    ComputableInPolyTime rawNorm encRawPoint encRawPoint := by
-  realize_ppt [rawNorm]
-
-private theorem computableInPolyTime_rawAddFromSlope :
-    ComputableInPolyTime
-      (fun p : AffineNat × AffineNat => rawAddFromSlope p.1.x p.1.y p.2.x p.2.y)
-      (encProd encAffineNat encAffineNat) encRawPoint := by
-  have _ := computableInPolyTime_modSub
-  realize_ppt [rawAddFromSlope]
-
-private theorem computableInPolyTime_rawDoubleSlope :
-    ComputableInPolyTime (fun P : AffineNat => rawDoubleSlope P.x P.y)
-      encAffineNat encNat := by
-  have _ := computableInPolyTime_modInv
-  realize_ppt [rawDoubleSlope]
-
-private theorem computableInPolyTime_rawSecantSlope :
-    ComputableInPolyTime
-      (fun p : AffineNat × AffineNat => rawSecantSlope p.1.x p.1.y p.2.x p.2.y)
-      (encProd encAffineNat encAffineNat) encNat := by
-  have _ := computableInPolyTime_modSub
-  have _ := computableInPolyTime_modInv
-  realize_ppt [rawSecantSlope]
-
-private theorem computableInPolyTime_rawAddAffine :
-    ComputableInPolyTime (fun p : AffineNat × AffineNat => rawAddAffine p.1 p.2)
-      (encProd encAffineNat encAffineNat) encRawPoint := by
-  have harg1 : ComputableInPolyTime
-      (fun p : AffineNat × AffineNat => AffineNat.mk (p.1.x % p256P) (p.1.y % p256P))
-      (encProd encAffineNat encAffineNat) encAffineNat := by realize_ppt
-  have harg2 : ComputableInPolyTime
-      (fun p : AffineNat × AffineNat => AffineNat.mk (p.2.x % p256P) (p.2.y % p256P))
-      (encProd encAffineNat encAffineNat) encAffineNat := by realize_ppt
-  have hdbl := computableInPolyTime_rawDoubleSlope.comp harg1
-  have hsec := computableInPolyTime_rawSecantSlope.comp (harg1.prod harg2)
-  have hdblPair : ComputableInPolyTime
-      (fun p : AffineNat × AffineNat =>
-        AffineNat.mk (p.2.x % p256P) (rawDoubleSlope (p.1.x % p256P) (p.1.y % p256P)))
-      (encProd encAffineNat encAffineNat) encAffineNat := by
-    have _ := hdbl
-    realize_ppt
-  have hsecPair : ComputableInPolyTime
-      (fun p : AffineNat × AffineNat =>
-        AffineNat.mk (p.2.x % p256P)
-          (rawSecantSlope (p.1.x % p256P) (p.1.y % p256P) (p.2.x % p256P) (p.2.y % p256P)))
-      (encProd encAffineNat encAffineNat) encAffineNat := by
-    have _ := hsec
-    realize_ppt
-  have hbranchDbl := computableInPolyTime_rawAddFromSlope.comp (harg1.prod hdblPair)
-  have hbranchSec := computableInPolyTime_rawAddFromSlope.comp (harg1.prod hsecPair)
-  have hcEqX : ComputableInPolyTime
-      (fun p : AffineNat × AffineNat => (p.1.x % p256P) == (p.2.x % p256P))
-      (encProd encAffineNat encAffineNat) encBool := by realize_ppt
-  have hcSumY : ComputableInPolyTime
-      (fun p : AffineNat × AffineNat => (p.1.y % p256P + p.2.y % p256P) % p256P == 0)
-      (encProd encAffineNat encAffineNat) encBool := by realize_ppt
-  exact (hcEqX.ite (hcSumY.ite (.const none) hbranchDbl) hbranchSec).of_enc_eq fun p => by
-    simp only [rawAddAffine, Function.comp_def]
-
-private theorem computableInPolyTime_rawAdd :
-    ComputableInPolyTime (fun p : Option AffineNat × Option AffineNat => rawAdd p.1 p.2)
-      (encProd encRawPoint encRawPoint) encRawPoint := by
-  have _ := computableInPolyTime_rawNorm
-  have _ := computableInPolyTime_rawAddAffine
-  realize_ppt [rawAdd]
+  simp only [wordSmul, wordSmul_apply, encodeSubgroup, decRawPoint.decode_enc,
+    AddSubgroup.coe_nsmul, rawSmul_toRaw]
 
 /-- `wordAdd` is computable in polynomial time. -/
 theorem computableInPolyTime_wordAdd :
-    ComputableInPolyTime wordAdd (encDescBitsPair encUnit) encBits := by
-  have hdec1 :
-      ComputableInPolyTime (fun p : Unit × List Bool × List Bool => decRawPoint.decode p.2.1)
-        (encDescBitsPair encUnit) encRawPoint :=
-    decRawPoint.computableInPolyTime.comp (by realize_ppt)
-  have hdec2 :
-      ComputableInPolyTime (fun p : Unit × List Bool × List Bool => decRawPoint.decode p.2.2)
-        (encDescBitsPair encUnit) encRawPoint :=
-    decRawPoint.computableInPolyTime.comp (by realize_ppt)
-  have hraw : ComputableInPolyTime
-      (fun p : Unit × List Bool × List Bool =>
-        rawAdd (decRawPoint.decode p.2.1) (decRawPoint.decode p.2.2))
-      (encDescBitsPair encUnit) encRawPoint :=
-    computableInPolyTime_rawAdd.comp (hdec1.prod hdec2)
-  exact hraw.of_enc_eq fun _ => rfl
-
-private theorem length_encRawPoint_of_rawBounded {P : Option AffineNat} (h : RawBounded P) :
-    (encRawPoint P).length ≤ (2 * (encNat p256P).length + 1) + (encNat p256P).length + 1 := by
-  apply length_encOption_le encAffineNat
-  intro A hA
-  subst hA
-  have hx : (encNat A.x).length ≤ (encNat p256P).length := length_encNat_mono (Nat.le_of_lt h.1)
-  have hy : (encNat A.y).length ≤ (encNat p256P).length := length_encNat_mono (Nat.le_of_lt h.2)
-  simp only [encAffineNat_apply, length_encProd]
-  omega
+    ComputableInPolyTime wordAdd (encDescBitsPair encUnit) encBits :=
+  ShortWeierstrassRaw.computableInPolyTime_wordAdd decRawPoint
+    (computableInPolyTime_rawAdd (primeFieldPPT p256P_prime.pos) p256ANat)
 
 /-- `wordSmul` is computable in polynomial time. -/
 theorem computableInPolyTime_wordSmul :
-    ComputableInPolyTime wordSmul (encProd encUnit (encProd encNat encBits)) encBits := by
-  have hadd := computableInPolyTime_rawAdd
-  have hstep : ComputableInPolyTime
-      (fun p : (Option AffineNat × Option AffineNat) × Bool => rawSmulStep p.1.1 p.1.2 p.2)
-      (encProd (encProd encRawPoint encRawPoint) encBool) encRawPoint := by
-    have _ := hadd
-    realize_ppt [rawSmulStep]
-  have hpar : ComputableInPolyTime
-      (fun p : Unit × ℕ × List Bool => rawNorm (decRawPoint.decode p.2.2))
-      (encProd encUnit (encProd encNat encBits)) encRawPoint :=
-    computableInPolyTime_rawNorm.comp (decRawPoint.computableInPolyTime.comp (by realize_ppt))
-  have hlist : ComputableInPolyTime
-      (fun p : Unit × ℕ × List Bool => p.2.1.bits.reverse)
-      (encProd encUnit (encProd encNat encBits)) encBits := by
-    realize_ppt
-  let C : ℕ := (2 * (encNat p256P).length + 1) + (encNat p256P).length + 1
-  have hfold : ComputableInPolyTime
-      (fun p : Unit × ℕ × List Bool =>
-        p.2.1.bits.reverse.foldl (rawSmulStep (rawNorm (decRawPoint.decode p.2.2))) none)
-      (encProd encUnit (encProd encNat encBits)) encRawPoint :=
-    ComputableInPolyTime.foldlWith_inv
-      (encP := encRawPoint) (encA := encBool) (encL := encBits) (encB := encRawPoint)
-      hpar hlist (.const none) hstep
-      (inv := fun _ acc => RawBounded acc)
-      (hbase := fun _ => trivial)
-      (hstep_inv := fun _ acc b _ _ => by
-        dsimp only [rawSmulStep]
-        split_ifs
-        · exact rawBounded_rawAdd _ _
-        · exact rawBounded_rawAdd _ _)
-      (size := fun _ => C)
-      (hsize := PolyBounded.const C)
-      (hbound := fun _ acc hacc => length_encRawPoint_of_rawBounded hacc)
-  exact hfold.of_enc_eq fun p => rfl
+    ComputableInPolyTime wordSmul (encProd encUnit (encProd encNat encBits)) encBits :=
+  computableInPolyTime_wordSmul_prime (p := p256P) p256ANat
 
 /-- NIST P-256 (`P256Subgroup`) packaged as a `Cslib.Crypto.PrimeOrderGroupFamily`. -/
 @[expose] def p256GroupFamily : Cslib.Crypto.PrimeOrderGroupFamily where

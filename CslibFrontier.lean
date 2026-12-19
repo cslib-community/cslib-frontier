@@ -8943,6 +8943,7 @@ public import CslibFrontier.Computability.Circuit.Rational.MatrixEval
 public import CslibFrontier.Foundations.Data.List.Blocks
 public import CslibFrontier.Computability.Circuit.Metric
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.RecursiveParser
+public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassRaw
 public import CslibFrontier.Computability.QueryComplexity.YaoExpected
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Programs
 public import CslibFrontier.Probability.PairwiseIndependentHash.Mixing
