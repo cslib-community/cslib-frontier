@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummar
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.FlipVerdict
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.FinCases
@@ -195,11 +196,6 @@ private theorem apply_append_workTapePos {S : Type} {y : List Bool} {d : SignTyp
         Matrix.cons_val_zero] using h0
     · simpa only [Turing.Action.apply_workTapePos, hwp, Fin.append_right, Fin.mk_one,
         Matrix.cons_val_one, Matrix.cons_val_zero] using h1
-
-private theorem runFrom_succ_step {m : ℕ} {S : Type*} {y : List Bool} (tm : MultiTapeTM m Bool S)
-    (c : Cfg m Bool S y) (t : ℕ) :
-    tm.runFrom c (t + 1) = tm.runFrom (tm.step c) t := by
-  rw [MultiTapeTM.runFrom, Function.iterate_succ_apply, ← MultiTapeTM.runFrom]
 
 private theorem lt_delimit_append_len (x w : List Bool) {p : ℕ} (hp : p ≤ 2 * x.length + 2) :
     p < (Cslib.Encoding.delimit x ++ w).length + 2 := by
@@ -393,7 +389,8 @@ private theorem streamReplay_rewind_partial (machine : MultiTapePTM k Bool State
   | succ r ih =>
     intro hr
     obtain ⟨d', rfl⟩ : ∃ d', d = d' + 1 := ⟨d - 1, by omega⟩
-    rw [runFrom_succ_step, step_streamSetup_rewind_pos, ih d' (by omega), Nat.succ_sub_succ]
+    rw [MultiTapeTM.runFrom_succ_eq_step, step_streamSetup_rewind_pos, ih d' (by omega),
+      Nat.succ_sub_succ]
 
 private theorem streamReplay_rewind_loop (machine : MultiTapePTM k Bool State) (x w : List Bool)
     (d : ℕ) :
@@ -548,7 +545,7 @@ private theorem streamReplay_sim_runFrom (machine : MultiTapePTM k Bool State) (
   | zero => exact fun j c => ⟨j, by simp [MultiTapeTM.runFrom, stepCoins]⟩
   | succ t ih =>
     intro j c
-    rw [runFrom_succ_step, List.ofFn_succ, stepCoins_cons]
+    rw [MultiTapeTM.runFrom_succ_eq_step, List.ofFn_succ, stepCoins_cons]
     cases hs : c.state with
     | none =>
       have hhalt : (streamSimCfg w c j).state = none := by simp [streamSimCfg, hs]
