@@ -330,19 +330,14 @@ namespace NBP
 
 private theorem filterMap_finRange_getElem? {α : Type*} (n : ℕ) (l : List α) (h : l.length ≤ n) :
     (List.finRange n).filterMap (fun i : Fin n => l[i.val]?) = l := by
-  induction n generalizing l with
-  | zero =>
-    cases l with
-    | nil => rfl
-    | cons => simp at h
-  | succ n ih =>
-    cases l with
-    | nil => simp
-    | cons a t =>
-      rw [List.finRange_succ, List.filterMap_cons]
-      simp only [Fin.val_zero, List.getElem?_cons_zero, List.filterMap_map]
-      congr 1
-      simpa [Function.comp_def] using ih t (Nat.le_of_succ_le_succ h)
+  change (List.finRange n).filterMap ((fun i => l[i]?) ∘ Fin.val) = l
+  rw [← List.filterMap_map,
+    show (List.finRange n).map Fin.val = List.range n from List.ext_getElem (by simp) (by simp),
+    show n = l.length + (n - l.length) from (Nat.add_sub_of_le h).symm,
+    List.range_add, List.filterMap_append, List.filterMap_range_getElem?,
+    List.filterMap_eq_nil_iff.mpr fun i hi =>
+      let ⟨_, _, he⟩ := List.mem_map.mp hi
+      he ▸ List.getElem?_eq_none_iff.mpr (Nat.le_add_right _ _), List.append_nil]
 
 /-- **Borodin–Razborov–Smolensky (1993) balanced rectangle cover theorem**: the accepting set of
 any syntactic read-`k`-times nondeterministic branching program `P` on `m ≥ 64 * k ^ 2 * 4 ^ k`

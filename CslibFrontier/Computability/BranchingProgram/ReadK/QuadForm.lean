@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.BranchingProgram.ReadK.RectangleCover
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticForm
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRank
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Positivity
@@ -67,9 +68,6 @@ private theorem quadForm_polar_sum {m : ℕ} (Q : Matrix (Fin m) (Fin m) (ZMod 2
   linear_combination (2 * (v ⬝ᵥ Q *ᵥ v) + u ⬝ᵥ Q *ᵥ u + w ⬝ᵥ Q *ᵥ w +
     v ⬝ᵥ (Q + Qᵀ) *ᵥ u + v ⬝ᵥ (Q + Qᵀ) *ᵥ w) * h2
 
-private theorem zmod2_eq_zero_or_one (z : ZMod 2) : z = 0 ∨ z = 1 := by
-  decide +revert
-
 /-- Any quadratic form `BitString.quadForm Q` over `𝔽₂` with nonzero polar matrix `Q + Qᵀ ≠ 0`
 accepts at least a quarter of all Boolean inputs: `2 ^ m ≤ 4 * #{x | quadForm Q x = true}`. -/
 theorem card_quadForm_true_ge {m : ℕ} (Q : Matrix (Fin m) (Fin m) (ZMod 2))
@@ -80,7 +78,7 @@ theorem card_quadForm_true_ge {m : ℕ} (Q : Matrix (Fin m) (Fin m) (ZMod 2))
     by_contra h
     push Not at h
     exact hQ (Matrix.ext h)
-  have hij_one : (Q + Qᵀ) i j = 1 := (zmod2_eq_zero_or_one _).resolve_left hij_nz
+  have hij_one : (Q + Qᵀ) i j = 1 := ZMod.eq_one_of_ne_zero hij_nz
   let T : Finset (Fin m → ZMod 2) := Finset.univ.filter fun v => v ⬝ᵥ Q *ᵥ v = 1
   have hcard_eq : #{x : Fin m → Bool | BitString.quadForm Q x = true} = #T :=
     card_equiv (toZModSpace (Fin m)).toEquiv fun x => by
@@ -101,7 +99,7 @@ theorem card_quadForm_true_ge {m : ℕ} (Q : Matrix (Fin m) (Fin m) (ZMod 2))
       by_contra hnone
       push Not at hnone
       have h0 (s) (hs : s ∈ shifts) : (v + s) ⬝ᵥ Q *ᵥ (v + s) = 0 :=
-        (zmod2_eq_zero_or_one _).resolve_right (by simpa [T] using hnone s hs)
+        ZMod.ne_one_iff_eq_zero.mp (by simpa [T] using hnone s hs)
       have h00 : v ⬝ᵥ Q *ᵥ v = 0 := by simpa using h0 0 (by simp [shifts])
       have h0ij : (v + ei + ej) ⬝ᵥ Q *ᵥ (v + ei + ej) = 0 := by
         simpa [add_assoc] using h0 (ei + ej) (by simp [shifts])
@@ -109,7 +107,7 @@ theorem card_quadForm_true_ge {m : ℕ} (Q : Matrix (Fin m) (Fin m) (ZMod 2))
       exact absurd hpolar (by decide)
     obtain ⟨s, hs, hvs⟩ := hhit
     have hadd_self : (v + s) + s = v := funext fun t => by
-      rcases zmod2_eq_zero_or_one (s t) with h | h <;>
+      rcases ZMod.eq_zero_or_one (s t) with h | h <;>
         simp [Pi.add_apply, add_assoc, h, show (1 : ZMod 2) + 1 = 0 by decide]
     exact mem_biUnion.mpr ⟨s, hs, mem_image.mpr ⟨v + s, hvs, hadd_self⟩⟩
   have hshifts_card : #shifts ≤ 4 :=
