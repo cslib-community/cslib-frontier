@@ -7,7 +7,8 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.BilinearSDP
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.Defs
+import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.BilinearSDP
 import CslibFrontier.Computability.PCP.TwoProverGame.EntangledRepetition
 import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
 import CslibFrontier.Tactic.SumRing
@@ -80,16 +81,6 @@ theorem quantumValue_xorProd {X₁ Y₁ X₂ Y₂ : Type*} [Finite X₁] [Finite
   rw [(isStrictXORGame_xorProd G₁ G₂).quantumValue_eq_half_add_half_bias,
     xorBias_xorProd h₁ h₂, h₁.xorBias_eq, h₂.xorBias_eq]
 
-private theorem questions_pow_apply {X Y : Type*} [Finite X] [Finite Y]
-    (G : TwoProverGame X Y Bool Bool) (k : ℕ) (u : Fin k → X) (v : Fin k → Y) :
-    (G.pow k).questions (u, v) = ∏ i : Fin k, G.questions (u i, v i) := by
-  let _ := Fintype.ofFinite X
-  let _ := Fintype.ofFinite Y
-  rw [TwoProverGame.pow]
-  exact (Cslib.Probability.PMF.map_equiv_apply _
-    (Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => X) (fun _ => Y)) (u, v)).trans
-    (Cslib.Probability.PMF.pi_apply _ _)
-
 private theorem decide_xorPow_accepts_true_false {X Y : Type*} [Finite X] [Finite Y]
     (G : TwoProverGame X Y Bool Bool) [∀ x y a b, Decidable (G.accepts x y a b)]
     (k : ℕ) [∀ x y a b, Decidable ((G.xorPow k).accepts x y a b)]
@@ -110,21 +101,17 @@ private theorem quantumValue_eq_one_of_forall_accepts {X Y A B : Type*}
   rw [← hw, ← G.quantumWinProb_ofDeterministic ha hb]
   exact G.quantumWinProb_le_quantumValue _
 
-private def finSnocEquiv (α : Type*) (k : ℕ) : (Fin k → α) × α ≃ (Fin (k + 1) → α) where
-  toFun p := Fin.snoc p.1 p.2
-  invFun f := (Fin.init f, f (Fin.last k))
-  left_inv := fun ⟨_, _⟩ => Prod.ext (funext fun i => by simp) (by simp)
-  right_inv := Fin.snoc_init_self
-
 private theorem xorWeightMatrix_xorPow_succ {X Y : Type*} [Finite X] [Finite Y]
     {G : TwoProverGame X Y Bool Bool} [∀ x y a b, Decidable (G.accepts x y a b)]
     (hG : G.IsStrictXORGame) (k : ℕ)
     [∀ x y a b, Decidable ((G.xorPow (k + 1)).accepts x y a b)]
     [∀ x y a b, Decidable ((G.xorPow k).accepts x y a b)] :
-    (G.xorPow (k + 1)).xorWeightMatrix.submatrix (finSnocEquiv X k) (finSnocEquiv Y k) =
-      (G.xorPow k).xorWeightMatrix ⊗ₖ G.xorWeightMatrix := by
-  ext ⟨xs, x⟩ ⟨ys, y⟩
-  simp only [Matrix.submatrix_apply, finSnocEquiv, Equiv.coe_fn_mk, xorWeightMatrix_apply,
+    (G.xorPow (k + 1)).xorWeightMatrix.submatrix
+        (Fin.snocEquiv fun _ : Fin (k + 1) => X)
+        (Fin.snocEquiv fun _ : Fin (k + 1) => Y) =
+      G.xorWeightMatrix ⊗ₖ (G.xorPow k).xorWeightMatrix := by
+  ext ⟨x, xs⟩ ⟨y, ys⟩
+  simp only [Matrix.submatrix_apply, Fin.snocEquiv_apply, xorWeightMatrix_apply,
     Matrix.kroneckerMap_apply, (isStrictXORGame_xorPow G (k + 1)).xorCoeff_eq_signVal,
     (isStrictXORGame_xorPow G k).xorCoeff_eq_signVal, hG.xorCoeff_eq_signVal, xorPow_questions]
   rw [questions_pow_apply, Fin.prod_univ_castSucc]
@@ -156,12 +143,12 @@ theorem xorBias_xorPow {X Y : Type*} [Finite X] [Finite Y]
     rw [pow_zero, (isStrictXORGame_xorPow G 0).xorBias_eq, hq]
     norm_num
   | succ k ih =>
-    rw [pow_succ, ← ih, ← bilinearOpt_xorWeightMatrix (isStrictXORGame_xorPow G (k + 1)).1,
+    rw [pow_succ', ← ih, ← bilinearOpt_xorWeightMatrix (isStrictXORGame_xorPow G (k + 1)).1,
       ← bilinearOpt_submatrix (G.xorPow (k + 1)).xorWeightMatrix
-        (finSnocEquiv X k) (finSnocEquiv Y k),
+        (Fin.snocEquiv fun _ : Fin (k + 1) => X) (Fin.snocEquiv fun _ : Fin (k + 1) => Y),
       xorWeightMatrix_xorPow_succ hG k, bilinearOpt_kronecker,
-      bilinearOpt_xorWeightMatrix (isStrictXORGame_xorPow G k).1,
-      bilinearOpt_xorWeightMatrix hG.1]
+      bilinearOpt_xorWeightMatrix hG.1,
+      bilinearOpt_xorWeightMatrix (isStrictXORGame_xorPow G k).1]
 
 /-- Winning-probability form of CSUU Theorem 1:
 `ω*(G^{⊕k}) = (1 + (2 · ω*(G) - 1)^k) / 2`. -/

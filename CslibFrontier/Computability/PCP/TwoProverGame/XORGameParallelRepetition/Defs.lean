@@ -28,6 +28,7 @@ weight-matrix identities
 ## Main results
 
 * `Cslib.PCP.TwoProverGame.IsStrictXORGame.trivialWinProb_eq_half`: strict XOR games have `τ = 1/2`.
+* `Cslib.PCP.TwoProverGame.questions_pow_apply`: pointwise product law for `(G.pow k).questions`.
 * `Cslib.PCP.TwoProverGame.xorWeightMatrix_xorProd`: Kronecker weight-matrix multiplicativity.
 
 ## References
@@ -180,6 +181,18 @@ theorem xorWeightMatrix_xorProd
   ring
 
 section XorPow
+
+/-- Pointwise question probability of the `k`-fold parallel repetition `G.pow k`: the product of
+the coordinate question probabilities. -/
+theorem questions_pow_apply {A B : Type*} [Finite X] [Finite Y]
+    (G : TwoProverGame X Y A B) (k : ℕ) (u : Fin k → X) (v : Fin k → Y) :
+    (G.pow k).questions (u, v) = ∏ i : Fin k, G.questions (u i, v i) := by
+  let _ := Fintype.ofFinite X
+  let _ := Fintype.ofFinite Y
+  rw [TwoProverGame.pow]
+  exact (Cslib.Probability.PMF.map_equiv_apply _
+    (Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => X) (fun _ => Y)) (u, v)).trans
+    (Cslib.Probability.PMF.pi_apply _ _)
 
 variable [Finite X] [Finite Y] (G : TwoProverGame X Y Bool Bool)
 

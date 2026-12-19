@@ -7,7 +7,8 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.ParallelRepetition
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.Defs
+import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.ParallelRepetition
 import CslibFrontier.Probability.PMF.Event
 
 /-!
@@ -112,12 +113,8 @@ theorem value_chsh_xorProd : (chsh.xorProd chsh).value = 3 / 4 := by
 
 private theorem chsh_pow_two_questions_toReal (x y : Fin 2 → Bool) :
     ((chsh.pow 2).questions (x, y)).toReal = 1 / 16 := by
-  have hq : (chsh.pow 2).questions (x, y) = ∏ i : Fin 2, chsh.questions (x i, y i) := by
-    rw [TwoProverGame.pow]
-    exact (Cslib.Probability.PMF.map_equiv_apply _
-      (Equiv.arrowProdEquivProdArrow (Fin 2) (fun _ => Bool) (fun _ => Bool)) (x, y)).trans
-      (Cslib.Probability.PMF.pi_apply _ _)
-  rw [hq, Fin.prod_univ_two, ENNReal.toReal_mul, chsh_questions_apply, chsh_questions_apply]
+  rw [questions_pow_apply, Fin.prod_univ_two, ENNReal.toReal_mul, chsh_questions_apply,
+    chsh_questions_apply]
   norm_num
 
 private theorem indicator_and_eq (P Q : Bool) :

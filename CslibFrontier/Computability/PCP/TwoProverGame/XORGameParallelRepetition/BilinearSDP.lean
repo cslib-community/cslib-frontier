@@ -376,37 +376,32 @@ theorem bilinearOpt_nonneg (W : Matrix X Y ℝ) : 0 ≤ bilinearOpt W := by
     linarith
   · rw [bilinearOpt_eq_zero_of_isEmpty (not_nonempty_iff.mp hXY)]
 
-private def traceOnePSD (ι : Type*) [Fintype ι] : Set ((ι × ι) → ℝ) :=
-  {Z | (Matrix.of fun i j => Z (i, j)).PosSemidef ∧ ∑ i : ι, Z (i, i) = 1}
+private def traceOnePSD (ι : Type*) [Fintype ι] : Set (Matrix ι ι ℝ) :=
+  {Z | Z.PosSemidef ∧ Z.trace = 1}
 
 private theorem isCompact_traceOnePSD (ι : Type*) [Fintype ι] :
     Convex ℝ (traceOnePSD ι) ∧ IsCompact (traceOnePSD ι) := by
   classical
-  have hB_conv : Convex ℝ (traceOnePSD ι) := by
-    rintro Z₁ ⟨h1_psd, h1_tr⟩ Z₂ ⟨h2_psd, h2_tr⟩ c d hc hd hcd
-    refine ⟨?_, ?_⟩
-    · have hmat : (Matrix.of fun i j => (c • Z₁ + d • Z₂) (i, j)) =
-          c • (Matrix.of fun i j => Z₁ (i, j)) + d • (Matrix.of fun i j => Z₂ (i, j)) := by
-        ext i j
-        simp
-      exact hmat ▸ (h1_psd.smul hc).add (h2_psd.smul hd)
-    · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.sum_add_distrib, ← Finset.mul_sum,
-        h1_tr, h2_tr]
-      linarith
+  have hB_conv : Convex ℝ (traceOnePSD ι) :=
+    fun Z₁ ⟨h1_psd, h1_tr⟩ Z₂ ⟨h2_psd, h2_tr⟩ c d hc hd hcd =>
+      ⟨(h1_psd.smul hc).add (h2_psd.smul hd), by
+        simp only [Matrix.trace_add, Matrix.trace_smul, smul_eq_mul, h1_tr, h2_tr]
+        linarith⟩
   have hB_closed : IsClosed (traceOnePSD ι) :=
-    (isClosed_setOfPred_posSemidef.preimage
-      (f := fun Z : (ι × ι) → ℝ => Matrix.of fun i j => Z (i, j)) (by fun_prop)).inter
-      (isClosed_eq (f := fun Z : (ι × ι) → ℝ => ∑ i : ι, Z (i, i)) (by fun_prop) continuous_const)
-  have hB_sub : traceOnePSD ι ⊆ Set.pi Set.univ fun _ => Set.Icc (-1 : ℝ) 1 := by
-    rintro Z ⟨hZ_psd, hZ_tr⟩ ⟨i, j⟩ _
-    have hdiag_le (k : ι) : Z (k, k) ≤ 1 :=
+    isClosed_setOfPred_posSemidef.inter
+      (isClosed_eq (f := fun Z : Matrix ι ι ℝ => ∑ i : ι, Z i i) (by fun_prop) continuous_const)
+  have hB_sub : traceOnePSD ι ⊆
+      Set.pi Set.univ fun _ => Set.pi Set.univ fun _ => Set.Icc (-1 : ℝ) 1 := by
+    rintro Z ⟨hZ_psd, hZ_tr⟩ i _ j _
+    have hdiag_le (k : ι) : Z k k ≤ 1 :=
       hZ_tr ▸ Finset.single_le_sum (fun k' _ => hZ_psd.diag_nonneg (i := k')) (Finset.mem_univ k)
     have hnorm := hZ_psd.norm_apply_le_sqrt_mul_sqrt i j
-    simp only [Matrix.of_apply, Real.norm_eq_abs, RCLike.re_to_real] at hnorm
+    simp only [Real.norm_eq_abs, RCLike.re_to_real] at hnorm
     refine abs_le.mp (hnorm.trans ?_)
     simpa using mul_le_mul (Real.sqrt_le_one.mpr (hdiag_le i))
       (Real.sqrt_le_one.mpr (hdiag_le j)) (Real.sqrt_nonneg _) zero_le_one
-  exact ⟨hB_conv, (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset hB_closed hB_sub⟩
+  exact ⟨hB_conv, (isCompact_univ_pi fun _ => isCompact_univ_pi fun _ =>
+    isCompact_Icc).of_isClosed_subset hB_closed hB_sub⟩
 
 private theorem clm_prod_pi_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
     (f : ((ι → ℝ) × ℝ) →L[ℝ] ℝ) (d : ι → ℝ) (r : ℝ) :
@@ -421,7 +416,7 @@ private theorem clm_prod_pi_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
 private theorem sdpDualFeasible_of_traceOne_sep (W : Matrix X Y ℝ)
     {c : (X ⊕ Y) → ℝ} {α s : ℝ} (hα : 0 < α)
     (hsep : ∀ Z ∈ traceOnePSD (X ⊕ Y),
-      (∑ i : X ⊕ Y, c i * Z (i, i)) + α * ∑ x : X, ∑ y : Y, W x y * Z (Sum.inl x, Sum.inr y) < s) :
+      (∑ i : X ⊕ Y, c i * Z i i) + α * ∑ x : X, ∑ y : Y, W x y * Z (Sum.inl x) (Sum.inr y) < s) :
     sdpDualFeasible W (fun x => 2 * ((s - c (Sum.inl x)) / α))
       (fun y => 2 * ((s - c (Sum.inr y)) / α)) := by
   let ι := X ⊕ Y
@@ -436,33 +431,26 @@ private theorem sdpDualFeasible_of_traceOne_sep (W : Matrix X Y ℝ)
       (sq_nonneg _)
     simp [show ∀ x, f x = 0 from fun x => hv0 (Sum.inl x),
       show ∀ y, g y = 0 from fun y => hv0 (Sum.inr y)]
-  · let Zv : (ι × ι) → ℝ := fun p => v p.1 * v p.2 / nv
-    have hZv_mem : Zv ∈ traceOnePSD ι := by
-      refine ⟨Matrix.posSemidef_iff_dotProduct_mulVec.mpr ⟨?_, fun w => ?_⟩,
-        by simp only [Zv, ← sq, ← Finset.sum_div, nv, div_self hnv_pos.ne']⟩
-      · ext i j
-        simp [Zv, mul_comm]
-      · have hsq : star w ⬝ᵥ (Matrix.of (fun i j => Zv (i, j)) *ᵥ w) =
-            (∑ i : ι, v i * w i) ^ 2 / nv := by
-          sum_ring [star_trivial, dotProduct, mulVec, Matrix.of_apply, Zv]
-        exact hsq ▸ div_nonneg (sq_nonneg _) hnv_pos.le
+  · let Zv : Matrix ι ι ℝ := nv⁻¹ • Matrix.vecMulVec v (star v)
+    have hZv_mem : Zv ∈ traceOnePSD ι :=
+      ⟨(Matrix.posSemidef_vecMulVec_self_star v).smul (inv_nonneg.mpr hnv_pos.le), by
+        simp only [Zv, Matrix.trace, Matrix.diag, Matrix.smul_apply, Matrix.vecMulVec_apply,
+          star_trivial, smul_eq_mul, ← sq, ← Finset.mul_sum, nv, inv_mul_cancel₀ hnv_pos.ne']⟩
+    have h2αm (i : ι) (r : ℝ) : α * (2 * m i * r) = 2 * (s - c i) * r := by
+      rw [← mul_assoc, mul_left_comm α, mul_div_cancel₀ _ hα.ne']
+    have hZv (r : ℝ) (i j : ι) : r * Zv i j * nv = r * (v i * v j) := by
+      simp only [Zv, Matrix.smul_apply, Matrix.vecMulVec_apply, star_trivial, smul_eq_mul]
+      rw [mul_assoc r, mul_right_comm nv⁻¹, inv_mul_cancel₀ hnv_pos.ne', one_mul]
+    have hcomb :
+        α * ((∑ x : X, 2 * m (Sum.inl x) * f x ^ 2) + (∑ y : Y, 2 * m (Sum.inr y) * g y ^ 2) -
+            2 * ∑ x : X, ∑ y : Y, W x y * f x * g y) =
+          2 * (s * nv - ((∑ i : ι, c i * Zv i i) +
+            α * ∑ x : X, ∑ y : Y, W x y * Zv (Sum.inl x) (Sum.inr y)) * nv) := by
+      rw [add_mul, mul_assoc α (∑ x : X, _)]
+      simp only [mul_add, mul_sub, Finset.mul_sum, Finset.sum_mul, hZv, h2αm]
+      sum_ring [ι, nv, Fintype.sum_sum_type, v, Sum.elim_inl, Sum.elim_inr]
     have hlt := mul_lt_mul_of_pos_right (hsep Zv hZv_mem) hnv_pos
-    have hmul_div (r : ℝ) : r / nv * nv = r := div_mul_cancel₀ r hnv_pos.ne'
-    have h1 : (∑ i : ι, c i * Zv (i, i)) * nv = ∑ i : ι, c i * v i ^ 2 := by
-      sum_ring [Zv, mul_div_assoc', hmul_div]
-    have h2 : (∑ x : X, ∑ y : Y, W x y * Zv (Sum.inl x, Sum.inr y)) * nv =
-        ∑ x : X, ∑ y : Y, W x y * f x * g y := by
-      sum_ring [Zv, v, Sum.elim_inl, Sum.elim_inr, mul_div_assoc', hmul_div]
-    have hm_eq : α * ∑ i : ι, m i * v i ^ 2 = s * nv - ∑ i : ι, c i * v i ^ 2 := by
-      have hαm (i : ι) : α * m i = s - c i := mul_div_cancel₀ _ hα.ne'
-      sum_ring [nv, ← mul_assoc, hαm]
-    rw [add_mul, h1, mul_assoc, h2] at hlt
-    have hlt' := lt_of_mul_lt_mul_left (by linarith : α * ∑ x : X, ∑ y : Y, W x y * f x * g y <
-      α * ∑ i : ι, m i * v i ^ 2) hα.le
-    have h2m : (∑ x : X, 2 * m (Sum.inl x) * f x ^ 2) + (∑ y : Y, 2 * m (Sum.inr y) * g y ^ 2) =
-        2 * ∑ i : ι, m i * v i ^ 2 := by
-      sum_ring [ι, Fintype.sum_sum_type, v, Sum.elim_inl, Sum.elim_inr]
-    linarith
+    exact nonneg_of_mul_nonneg_right (by linarith) hα
 
 /-- **SDP strong duality (strictly separating above `β*(W)`)** via Hahn–Banach separation on the
 compact convex trace-1 slice of the positive semidefinite cone: for every `t > bilinearOpt W`,
@@ -479,12 +467,12 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ}
       by simpa using ht_pos⟩
   let ι := X ⊕ Y
   obtain ⟨hB_conv, hB_compact⟩ := isCompact_traceOnePSD ι
-  let Φ : ((ι × ι) → ℝ) →L[ℝ] ((ι → ℝ) × ℝ) :=
-    { toFun := fun Z => (fun i => Z (i, i), ∑ x : X, ∑ y : Y, W x y * Z (Sum.inl x, Sum.inr y))
+  let Φ : Matrix ι ι ℝ →L[ℝ] ((ι → ℝ) × ℝ) :=
+    { toFun := fun Z => (fun i => Z i i, ∑ x : X, ∑ y : Y, W x y * Z (Sum.inl x) (Sum.inr y))
       map_add' := fun _ _ => Prod.ext (funext fun _ => by simp)
         (by simp [mul_add, Finset.sum_add_distrib])
       map_smul' := fun _ _ => Prod.ext (funext fun _ => by simp)
-        (by sum_ring [Prod.smul_snd, RingHom.id_apply, smul_eq_mul, Pi.smul_apply])
+        (by sum_ring [Prod.smul_snd, RingHom.id_apply, smul_eq_mul, Matrix.smul_apply])
       cont := by fun_prop }
   let n : ℝ := Fintype.card ι
   have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr Fintype.card_pos
@@ -497,7 +485,7 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ}
     have hmul : sdpPrimalObj W u v = n * (t * n⁻¹) := by
       rw [← hZ_obj]
       simp_rw [sdpPrimalObj, huv]
-      sum_ring [Matrix.smul_apply, Matrix.of_apply, smul_eq_mul]
+      sum_ring [Matrix.smul_apply, smul_eq_mul]
     rw [mul_comm t n⁻¹, ← mul_assoc, mul_inv_cancel₀ hn_pos.ne', one_mul] at hmul
     linarith
   obtain ⟨f, s, hfS, hfq⟩ := geometric_hahn_banach_closed_point
@@ -506,7 +494,7 @@ theorem exists_sdpDual_lt_of_gt (W : Matrix X Y ℝ) {t : ℝ}
   let α : ℝ := f (0, 1)
   have hf_eq (d : ι → ℝ) (r : ℝ) : f (d, r) = (∑ i : ι, c i * d i) + α * r :=
     clm_prod_pi_eq f d r
-  let Z₀ : (ι × ι) → ℝ := fun p => (n⁻¹ • (1 : Matrix ι ι ℝ)) p.1 p.2
+  let Z₀ : Matrix ι ι ℝ := n⁻¹ • 1
   have hZ₀_mem : Z₀ ∈ traceOnePSD ι :=
     ⟨Matrix.PosSemidef.one.smul (inv_nonneg.mpr hn_pos.le), by simp [Z₀, n]⟩
   have hf0 : (∑ i : ι, c i * n⁻¹) + α * 0 < s := by
