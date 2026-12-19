@@ -235,7 +235,7 @@ theorem card_isZeroAnchoredDeBruijnSeq (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
         (Finset.univ.filter fun e => D.head e = v).card := fun v =>
     (deBruijn_outDeg_eq k n hk hn v).trans (deBruijn_inDeg_eq k n hk hn v).symm
   have hpos : ∀ v : Fin (k ^ (n - 1)), ∃ e : Fin (k ^ n), D.tail e = v := fun v =>
-    ⟨deBruijnAppendArc k n hk hn v ⟨0, hk⟩, deBruijn_tail_appendArc k n hk hn v ⟨0, hk⟩⟩
+    ⟨deBruijnAppendArc k n hn v ⟨0, hk⟩, deBruijn_tail_appendArc k n hk hn v ⟨0, hk⟩⟩
   obtain ⟨e⟩ := deBruijn_anchored_equiv_eulerCircuit k n hk hn
   have h1 :
       ((Finset.univ : Finset (Fin (k ^ n) → Fin k)).filter
@@ -265,7 +265,7 @@ theorem card_isCyclicDeBruijnSeq (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) :
         k ^ n * ((k - 1).factorial ^ (k ^ (n - 1)) * k ^ (k ^ (n - 1) - n)) := by
     by_cases hk1 : k = 1
     · subst hk1; simp
-    · have hle : n ≤ k ^ (n - 1) := deBruijn_n_le_pow k n (by omega) hn
+    · have hle : n ≤ k ^ (n - 1) := deBruijn_n_le_pow k n (by omega)
       rw [(Nat.mul_factorial_pred (Nat.ne_of_gt hk)).symm, mul_pow]
       calc
         k ^ (k ^ (n - 1)) * (k - 1).factorial ^ (k ^ (n - 1))

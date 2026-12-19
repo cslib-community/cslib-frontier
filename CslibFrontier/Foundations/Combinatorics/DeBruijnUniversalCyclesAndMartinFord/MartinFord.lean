@@ -77,7 +77,7 @@ private def mfStep (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) :
   match st with
   | (v, used) =>
     let c := used v
-    let e : Fin (k ^ n) := deBruijnAppendArc k n hk hn v ⟨c % k, Nat.mod_lt _ hk⟩
+    let e : Fin (k ^ n) := deBruijnAppendArc k n hn v ⟨c % k, Nat.mod_lt _ hk⟩
     ((deBruijnDigraph k n hk hn).head e, fun u => if u = v then c + 1 else used u)
 
 private def mfInit (k n : ℕ) (hk : 1 ≤ k) : Fin (k ^ (n - 1)) × (Fin (k ^ (n - 1)) → ℕ) :=
@@ -90,7 +90,7 @@ private def mfUsed (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) (t : ℕ) : Fin (k 
   ((mfStep k n hk hn)^[t] (mfInit k n hk)).snd
 
 private def mfArc (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) (t : ℕ) : Fin (k ^ n) :=
-  deBruijnAppendArc k n hk hn (mfVert k n hk hn t)
+  deBruijnAppendArc k n hn (mfVert k n hk hn t)
     ⟨mfUsed k n hk hn t (mfVert k n hk hn t) % k, Nat.mod_lt _ hk⟩
 
 private theorem martinFordDeBruijn_eq_mfUsed (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
@@ -181,7 +181,7 @@ private theorem mfFlow_balance (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) (t : �
 private theorem mfArc_eq_appendArc_iff {k n : ℕ} {hk : 1 ≤ k} {hn : 1 ≤ n}
     {p : ℕ} (hp : mfUsed k n hk hn p (mfVert k n hk hn p) < k)
     {v : Fin (k ^ (n - 1))} {c : Fin k} :
-    mfArc k n hk hn p = deBruijnAppendArc k n hk hn v c ↔
+    mfArc k n hk hn p = deBruijnAppendArc k n hn v c ↔
       mfVert k n hk hn p = v ∧ mfUsed k n hk hn p v = c.val := by
   constructor
   · intro harc
@@ -200,7 +200,7 @@ private theorem mfUsed_full_of_mfArc_eq_max {k n : ℕ} {hk : 1 ≤ k} {hn : 1 �
     {p t : ℕ} (hpt : p < t) (hp : mfUsed k n hk hn p (mfVert k n hk hn p) < k)
     {v : Fin (k ^ (n - 1))} (hle : mfUsed k n hk hn t v ≤ k)
     (harc : mfArc k n hk hn p =
-      deBruijnAppendArc k n hk hn v ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩) :
+      deBruijnAppendArc k n hn v ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩) :
     mfUsed k n hk hn t v = k := by
   obtain ⟨htv, hu⟩ := (mfArc_eq_appendArc_iff hp).mp harc
   have hmono := mfUsed_mono k n hk hn (Nat.succ_le_of_lt hpt) v
@@ -262,8 +262,8 @@ private theorem mfInCount_lt_k_of_unused_max (k n : ℕ) (hk : 1 ≤ k) (hn : 1 
     ((Finset.range t).filter fun s =>
         mfVert k n hk hn (s + 1) =
           (deBruijnDigraph k n hk hn).head
-            (deBruijnAppendArc k n hk hn v ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩)).card < k := by
-  set eMax := deBruijnAppendArc k n hk hn v ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩
+            (deBruijnAppendArc k n hn v ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩)).card < k := by
+  set eMax := deBruijnAppendArc k n hn v ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩
   set w := (deBruijnDigraph k n hk hn).head eMax
   calc
     ((Finset.range t).filter fun s => mfVert k n hk hn (s + 1) = w).card
@@ -330,11 +330,11 @@ private theorem mfShiftMax_iter_eq_root (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n
     (v : Fin (k ^ (n - 1))) :
     (fun u : Fin (k ^ (n - 1)) =>
       (deBruijnDigraph k n hk hn).head
-        (deBruijnAppendArc k n hk hn u ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩))^[n - 1] v =
+        (deBruijnAppendArc k n hn u ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩))^[n - 1] v =
       mfVert k n hk hn 0 := by
   let f : Fin (k ^ (n - 1)) → Fin (k ^ (n - 1)) := fun u =>
     (deBruijnDigraph k n hk hn).head
-      (deBruijnAppendArc k n hk hn u ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩)
+      (deBruijnAppendArc k n hn u ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩)
   have hiter : ∀ (t : ℕ) (j : Fin (n - 1)), n - 1 - t ≤ j.val →
       ((finWordBaseEquiv k (n - 1) hk).symm (f^[t] v) j).val = k - 1 := by
     intro t
@@ -381,7 +381,7 @@ private theorem mfUsed_bound_all (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) :
         omega
       let f : Fin (k ^ (n - 1)) → Fin (k ^ (n - 1)) := fun u =>
         (deBruijnDigraph k n hk hn).head
-          (deBruijnAppendArc k n hk hn u ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩)
+          (deBruijnAppendArc k n hn u ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩)
       have hall_full : ∀ v, mfUsed k n hk hn (t + 1) v = k := fun v => by
         by_contra hne
         have hiter : ∀ m, mfUsed k n hk hn (t + 1) (f^[m] v) < k := fun m => by
@@ -400,7 +400,7 @@ private theorem mfUsed_bound_all (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) :
         exact lt_irrefl k hroot_lt
       have hsum := mfSum_used k n hk hn (t + 1)
       simp only [hall_full, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-        pow_sub_one_mul k n hn] at hsum
+        pow_sub_one_mul (Nat.ne_of_gt hn) k] at hsum
       omega
 
 private theorem mfVert_end_eq_root (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) :
@@ -414,7 +414,7 @@ private theorem mfVert_end_eq_root (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) :
     have hsum_lt := Finset.sum_lt_sum (fun v _ => hall_le v)
       ⟨u, Finset.mem_univ u, lt_of_le_of_ne (hall_le u) hne⟩
     simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
-      pow_sub_one_mul k n hn] at hsum_lt
+      pow_sub_one_mul (Nat.ne_of_gt hn) k] at hsum_lt
     omega
   by_contra hne
   have hbal := mfFlow_balance k n hk hn (k ^ n) (mfVert k n hk hn (k ^ n))
@@ -567,19 +567,13 @@ private theorem mfArc_initial_word (k n : ℕ) (hk2 : 2 ≤ k) (hn2 : 2 ≤ n)
 private theorem exists_first_diff {M : ℕ} {α : Type*} {f g : Fin M → α} (hne : f ≠ g) :
     ∃ t : Fin M, (∀ r < t, f r = g r) ∧ f t ≠ g t := by
   classical
-  let diff := (Finset.univ : Finset (Fin M)).filter fun i => f i ≠ g i
-  have hne' : diff.Nonempty := by
-    by_contra hemp
-    rw [Finset.not_nonempty_iff_eq_empty, Finset.filter_eq_empty_iff] at hemp
-    exact hne (funext fun i => not_not.mp (hemp (Finset.mem_univ i)))
-  refine ⟨diff.min' hne', fun r hr => ?_, (Finset.mem_filter.mp (Finset.min'_mem diff hne')).right⟩
-  by_contra hneq
-  exact not_le_of_gt hr (Finset.min'_le diff r (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hneq⟩))
+  have hex : ∃ i : Fin M, f i ≠ g i := Function.ne_iff.mp hne
+  exact ⟨Fin.find _ hex, fun _ hr => not_not.mp (Fin.find_min hex hr), Fin.find_spec hex⟩
 
 private def mfShiftPrepend (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
     (v : Fin (k ^ (n - 1))) : Fin (k ^ (n - 1)) :=
   (deBruijnDigraph k n hk hn).tail
-    (deBruijnPrependArc k n hk hn ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩ v)
+    (deBruijnPrependArc k n hn ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩ v)
 
 private theorem wordOf_mfShiftPrepend_iter (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
     (v : Fin (k ^ (n - 1))) :
@@ -601,11 +595,11 @@ private theorem wordOf_mfShiftPrepend_iter (k n : ℕ) (hk : 1 ≤ k) (hn : 1 �
         dite_eq_right (by dsimp only; omega)]
       exact congrArg _ (Fin.ext (by dsimp only; omega))
 
-private theorem mfPrependMax_eq_appendMax (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) (hn2 : 2 ≤ n)
+private theorem mfPrependMax_eq_appendMax (k n : ℕ) (hk : 1 ≤ k) (hn2 : 2 ≤ n)
     (v : Fin (k ^ (n - 1)))
     (hlast : ((finWordBaseEquiv k (n - 1) hk).symm v ⟨n - 2, by omega⟩).val = k - 1) :
-    deBruijnPrependArc k n hk hn ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩ v =
-      deBruijnAppendArc k n hk hn (mfShiftPrepend k n hk hn v)
+    deBruijnPrependArc k n (by omega) ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩ v =
+      deBruijnAppendArc k n (by omega) (mfShiftPrepend k n hk (by omega) v)
         ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩ := by
   apply (finWordBaseEquiv k n hk).symm.injective
   funext j
@@ -659,10 +653,10 @@ private theorem not_hasMaxRun_initial_succ (k n : ℕ) (hk2 : 2 ≤ k) (hn2 : 2 
   omega
 
 private theorem hasMaxRun_prev_of_prefix_run (k n m : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
-    (hm : m ≤ n) {Q pos : ℕ} (hQ : 1 ≤ Q) (hpos : pos + m ≤ n - 1)
+    {Q pos : ℕ} (hQ : 1 ≤ Q) (hpos : pos + m ≤ n - 1)
     (hrun : ∀ q : Fin m,
       ((finWordBaseEquiv k n hk).symm (mfArc k n hk hn Q) ⟨pos + q.val, by omega⟩).val = k - 1) :
-    HasMaxRun k n m hk hm (mfArc k n hk hn (Q - 1)) := by
+    HasMaxRun k n m hk (by omega) (mfArc k n hk hn (Q - 1)) := by
   refine ⟨⟨pos + 1, by omega⟩, fun q => ?_⟩
   have hhead : (deBruijnDigraph k n hk hn).head (mfArc k n hk hn (Q - 1)) =
       (deBruijnDigraph k n hk hn).tail (mfArc k n hk hn Q) := by
@@ -689,7 +683,7 @@ private theorem mfUsed_full_of_last_max {k n : ℕ} {hk : 1 ≤ k} {hn : 1 ≤ n
 
 private theorem mfPrepend_shiftPrepend_word (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
     (Q r : ℕ) (j : Fin n) :
-    ((finWordBaseEquiv k n hk).symm (deBruijnPrependArc k n hk hn
+    ((finWordBaseEquiv k n hk).symm (deBruijnPrependArc k n hn
       ⟨k - 1, Nat.sub_lt hk Nat.zero_lt_one⟩
       ((mfShiftPrepend k n hk hn)^[r] (mfVert k n hk hn Q))) j).val =
       if j.val < r + 1 then k - 1
@@ -731,7 +725,7 @@ private theorem mfCut_step (k n : ℕ) (hk2 : 2 ≤ k) (hn2 : 2 ≤ n)
       ((finWordBaseEquiv k n hk).symm (mfArc k n hk hn Q)
         ⟨pos + q.val, by have := q.is_lt; omega⟩).val = k - 1) :=
     fun pos hpos hrun => hQ_min (Q - 1) (by omega) (by omega)
-      (hasMaxRun_prev_of_prefix_run k n m hk hn hm (by omega) hpos hrun)
+      (hasMaxRun_prev_of_prefix_run k n m hk hn (by omega) hpos hrun)
   have hposQ_eq : posQ.val = s + 1 :=
     by_contra fun hne => hvQ_no posQ.val (by have := posQ.is_lt; omega) hposQ_run
   have hQ_tail : ∀ q (hq : q < m),
@@ -754,7 +748,7 @@ private theorem mfCut_step (k n : ℕ) (hk2 : 2 ≤ k) (hn2 : 2 ≤ n)
   let uVert : ℕ → Fin (k ^ (n - 1)) :=
     fun r => (mfShiftPrepend k n hk hn)^[r] (mfVert k n hk hn Q)
   have hstep_in : ∀ r ≤ m - 1 - i0.val, mfUsed k n hk hn (Q + 1) (uVert r) = k →
-      ∃ p < Q, mfArc k n hk hn p = deBruijnPrependArc k n hk hn ⟨k - 1, by omega⟩ (uVert r) := by
+      ∃ p < Q, mfArc k n hk hn p = deBruijnPrependArc k n hn ⟨k - 1, by omega⟩ (uVert r) := by
     intro r hr hfull
     have hu_ne0 : uVert r ≠ mfVert k n hk hn 0 := fun hEq => hi0_ne (by
       have h0 := congrFun (congrArg (finWordBaseEquiv k (n - 1) hk).symm hEq) ⟨i0.val + r, by omega⟩
@@ -786,7 +780,7 @@ private theorem mfCut_step (k n : ℕ) (hk2 : 2 ≤ k) (hn2 : 2 ≤ n)
         rw [mfShiftPrepend_word_mfArc, ite_eq_right (by dsimp only; omega)]
         simpa only [show s + 1 + (n - 2 - r - (s + 1)) = n - 2 - r by omega] using
           hQ_tail (n - 2 - r - (s + 1)) (by omega)
-      rw [mfPrependMax_eq_appendMax k n hk hn hn2 (uVert r) hlast,
+      rw [mfPrependMax_eq_appendMax k n hk hn2 (uVert r) hlast,
         show mfShiftPrepend k n hk hn (uVert r) = uVert (r + 1) from
           (Function.iterate_succ_apply' (mfShiftPrepend k n hk hn) r _).symm] at hpeq
       exact mfUsed_full_of_mfArc_eq_max (by omega) (hbound p (by omega))
@@ -870,7 +864,7 @@ private theorem cyclicWindow_eq_wordOf_appendArc {k n : ℕ} {hk : 1 ≤ k} {hn 
       cyclicWindow k n hk w idx ⟨q.val, by omega⟩ = (finWordBaseEquiv k (n - 1) hk).symm v q)
     (hlast : cyclicWindow k n hk w idx ⟨n - 1, by omega⟩ = c) :
     cyclicWindow k n hk w idx =
-      (finWordBaseEquiv k n hk).symm (deBruijnAppendArc k n hk hn v c) := by
+      (finWordBaseEquiv k n hk).symm (deBruijnAppendArc k n hn v c) := by
   funext l
   rw [deBruijn_word_appendArc]
   split_ifs with hl
@@ -948,9 +942,9 @@ private theorem martinFordDeBruijn_isZeroAnchored (k n : ℕ) (hk : 1 ≤ k) (hn
   by_cases hn1 : n = 1
   · subst hn1; exact Fin.ext (by simp [cyclicWindow, martinFordDeBruijn_val_n_one k hk])
   have hn_lt_kn : n < k ^ n := calc
-    n ≤ k ^ (n - 1) := deBruijn_n_le_pow k n (by omega) hn
+    n ≤ k ^ (n - 1) := deBruijn_n_le_pow k n (by omega)
     _ < k ^ (n - 1) * k := lt_mul_of_one_lt_right (Nat.pow_pos hk) (by omega)
-    _ = k ^ n := pow_sub_one_mul k n hn
+    _ = k ^ n := pow_sub_one_mul (Nat.ne_of_gt hn) k
   simp only [cyclicWindow, zero_add, Nat.mod_eq_of_lt (lt_trans j.is_lt hn_lt_kn)]
   exact martinFordDeBruijn_init_zero k n (by omega) (by omega)
     ⟨j.val, lt_trans j.is_lt hn_lt_kn⟩ j.is_lt

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Arborescence
 public import Mathlib.Data.Matrix.Mul
 
 import CslibFrontier.Foundations.Combinatorics.DeBruijnUniversalCyclesAndMartinFord.Internal
+import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
 
 /-!
@@ -73,7 +74,7 @@ private theorem deBruijn_adj_entry_of_two_le (k n : ℕ) (hk : 1 ≤ k) (hn2 : 2
   set D := deBruijnDigraph k n hk hn
   set V := (finWordBaseEquiv k (n - 1) hk).symm v
   split_ifs with hmatch
-  · let e₀ : Fin (k ^ n) := deBruijnAppendArc k n hk hn u (V ⟨n - 2, by omega⟩)
+  · let e₀ : Fin (k ^ n) := deBruijnAppendArc k n hn u (V ⟨n - 2, by omega⟩)
     have hfilt : (Finset.univ.filter fun e => D.tail e = u ∧ D.head e = v) = {e₀} := by
       ext e
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
@@ -147,7 +148,7 @@ private theorem deBruijn_adj_pow_entry (k n : ℕ) (hk : 1 ≤ k) (hn2 : 2 ≤ n
     rw [hsum]
     split_ifs with hmatch
     · let w₀ : Fin (k ^ (n - 1)) :=
-        (deBruijnDigraph k n hk (by omega)).tail (deBruijnPrependArc k n hk (by omega)
+        (deBruijnDigraph k n hk (by omega)).tail (deBruijnPrependArc k n (by omega)
           (U ⟨t, by omega⟩) v)
       have hw₀_word : ∀ i : Fin (n - 1),
           (finWordBaseEquiv k (n - 1) hk).symm w₀ i =
@@ -209,29 +210,6 @@ theorem deBruijnDigraph_arcMatrix_pow (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) 
 
 /-! ### Arborescence bridge and exact spanning in-arborescence count -/
 
-private theorem iterate_eq_of_exists_iterate_fix {n : ℕ} {p : Fin n → Fin n} {r : Fin n}
-    (hfix : p r = r) {v : Fin n} (hex : ∃ t, p^[t] v = r) : p^[n] v = r := by
-  have hfix_iter : ∀ m : ℕ, p^[m] r = r := fun m => by
-    induction m with
-    | zero => rfl
-    | succ m ih => rw [Function.iterate_succ_apply', ih, hfix]
-  let t₀ := Nat.find hex
-  have ht₀ : p^[t₀] v = r := Nat.find_spec hex
-  have hinj : Function.Injective (fun i : Fin (t₀ + 1) => p^[i.val] v) := by
-    intro i j hij
-    dsimp only at hij
-    by_contra hne
-    wlog hlt : i.val < j.val generalizing i j
-    · exact this hij.symm (Ne.symm hne) (by omega)
-    have hstep : p^[t₀ - (j.val - i.val)] v = r := by
-      rw [show t₀ - (j.val - i.val) = (t₀ - j.val) + i.val by omega, Function.iterate_add_apply,
-        hij, ← Function.iterate_add_apply, show (t₀ - j.val) + j.val = t₀ by omega, ht₀]
-    exact Nat.find_min hex (m := t₀ - (j.val - i.val)) (by omega) hstep
-  have hcard : t₀ + 1 ≤ n := by
-    simpa only [Fintype.card_fin] using Fintype.card_le_of_injective _ hinj
-  exact (congrArg (fun m => p^[m] v) (show n = (n - t₀) + t₀ by omega)).trans
-    (by rw [Function.iterate_add_apply, ht₀, hfix_iter])
-
 /-- Canonical equivalence bridging `DeBruijnInArborescence D r` to
 `Cslib.Multidigraph.IsInArborescence D.tail D.head r`. -/
 def deBruijnInArbEquivMultidigraph {n m : ℕ} (D : FinWordDigraph n m) (r : Fin n) :
@@ -247,8 +225,13 @@ def deBruijnInArbEquivMultidigraph {n m : ℕ} (D : FinWordDigraph n m) (r : Fin
     have hiff :=
       (Cslib.Multidigraph.isInArborescence_iff_exists_iterate (p := wordArbParent D r f.val)
         (fun v => by simp only [wordArbParent, v.property, ↓reduceDIte])).mp f.property
-    ⟨f.val, hiff.left, fun v =>
-      iterate_eq_of_exists_iterate_fix (by simp only [wordArbParent, ↓reduceDIte]) (hiff.right v)⟩
+    ⟨f.val, hiff.left, fun v => by
+      have habs : Cslib.FunctionalGraph.absorb (wordArbParent D r f.val) (· = r) =
+          wordArbParent D r f.val := funext fun x => by
+        by_cases hx : x = r <;> simp [Cslib.FunctionalGraph.absorb, wordArbParent, hx]
+      simpa only [habs, Fintype.card_fin] using
+        (Cslib.FunctionalGraph.absorb_iterate_card_eq_iff (wordArbParent D r f.val) (· = r) v).mpr
+          (hiff.right v)⟩
   left_inv _ := rfl
   right_inv _ := rfl
 
@@ -417,7 +400,7 @@ theorem deBruijnDigraph_inArbCount (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
   have hn2 : 2 ≤ n := by omega
   let D := deBruijnDigraph k n hk hn
   let N := k ^ (n - 1)
-  have hNn : n ≤ N := deBruijn_n_le_pow k n hk2 hn
+  have hNn : n ≤ N := deBruijn_n_le_pow k n hk2
   have hNne : (N : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   have hkne : (k : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   let A : Matrix (Fin N) (Fin N) ℚ :=

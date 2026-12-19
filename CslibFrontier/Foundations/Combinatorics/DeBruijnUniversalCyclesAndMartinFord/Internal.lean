@@ -17,7 +17,7 @@ import Mathlib.Tactic.Ring
 Shared internal Layer-A helpers for de Bruijn arc construction (`deBruijnAppendArc`,
 `deBruijnPrependArc`), big-endian word-coordinate projections (`wordOf_tail`, `wordOf_head`,
 `deBruijn_word_appendArc`, `deBruijn_word_prependArc`), degree equalities (`deBruijn_outDeg_eq`,
-`deBruijn_inDeg_eq`), and power arithmetic (`pow_sub_one_mul`, `deBruijn_n_le_pow`). Imported
+`deBruijn_inDeg_eq`), and power arithmetic (`deBruijn_n_le_pow`). Imported
 privately by `Arborescence`, `UniversalCycles`, and `MartinFord` and never re-exported by the
 public barrel.
 -/
@@ -29,25 +29,11 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.DeBruijnUniversalCycles.Internal
 
-/-- Power-shift identity `k ^ (n - 1) * k = k ^ n` for `1 ≤ n`. -/
-theorem pow_sub_one_mul (k n : ℕ) (hn : 1 ≤ n) : k ^ (n - 1) * k = k ^ n := by
-  conv_rhs => rw [← Nat.sub_add_cancel hn, pow_succ]
-
-/-- Elementary exponential lower bound `n ≤ k ^ (n - 1)` for `2 ≤ k` and `1 ≤ n`. -/
-theorem deBruijn_n_le_pow (k n : ℕ) (hk : 2 ≤ k) (hn : 1 ≤ n) : n ≤ k ^ (n - 1) := by
-  induction n with
-  | zero => omega
-  | succ m ih =>
-    cases m with
-    | zero => simp
-    | succ m' =>
-      have hm : m' + 1 ≤ k ^ m' := ih (Nat.succ_pos m')
-      simp only [Nat.add_sub_cancel]
-      calc
-        m' + 1 + 1 ≤ 2 * (m' + 1) := by omega
-        _ ≤ k * (m' + 1) := Nat.mul_le_mul_right _ hk
-        _ ≤ k * k ^ m' := Nat.mul_le_mul_left k hm
-        _ = k ^ (m' + 1) := (pow_succ' k m').symm
+/-- Elementary exponential lower bound `n ≤ k ^ (n - 1)` for `2 ≤ k`. -/
+theorem deBruijn_n_le_pow (k n : ℕ) (hk : 2 ≤ k) : n ≤ k ^ (n - 1) := by
+  cases n with
+  | zero => exact Nat.zero_le _
+  | succ m => exact Nat.le_trans Nat.lt_two_pow_self (Nat.pow_le_pow_left hk m)
 
 /-- Coordinate projection of `(deBruijnDigraph k n).tail e` under `finWordBaseEquiv.symm`. -/
 theorem wordOf_tail (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
@@ -67,17 +53,17 @@ theorem wordOf_head (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
   simp only [deBruijnDigraph, Equiv.symm_apply_apply]
 
 /-- Outgoing arc obtained by appending letter `c` to the length-`(n - 1)` vertex word `v`. -/
-@[expose] def deBruijnAppendArc (k n : ℕ) (_hk : 1 ≤ k) (hn : 1 ≤ n)
+@[expose] def deBruijnAppendArc (k n : ℕ) (hn : 1 ≤ n)
     (v : Fin (k ^ (n - 1))) (c : Fin k) : Fin (k ^ n) :=
   ⟨v.val * k + c.val, by
     calc
       v.val * k + c.val < v.val * k + k := Nat.add_lt_add_left c.is_lt _
       _ = (v.val + 1) * k := by ring
       _ ≤ k ^ (n - 1) * k := Nat.mul_le_mul_right k v.is_lt
-      _ = k ^ n := pow_sub_one_mul k n hn⟩
+      _ = k ^ n := pow_sub_one_mul (Nat.ne_of_gt hn) k⟩
 
 /-- Incoming arc obtained by prepending letter `c` to the length-`(n - 1)` vertex word `v`. -/
-@[expose] def deBruijnPrependArc (k n : ℕ) (_hk : 1 ≤ k) (hn : 1 ≤ n)
+@[expose] def deBruijnPrependArc (k n : ℕ) (hn : 1 ≤ n)
     (c : Fin k) (v : Fin (k ^ (n - 1))) : Fin (k ^ n) :=
   ⟨c.val * k ^ (n - 1) + v.val, by
     calc
@@ -85,12 +71,12 @@ theorem wordOf_head (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
         Nat.add_lt_add_left v.is_lt _
       _ = (c.val + 1) * k ^ (n - 1) := by ring
       _ ≤ k * k ^ (n - 1) := Nat.mul_le_mul_right _ c.is_lt
-      _ = k ^ n := by rw [mul_comm, pow_sub_one_mul k n hn]⟩
+      _ = k ^ n := mul_pow_sub_one (Nat.ne_of_gt hn) k⟩
 
-/-- Big-endian word coordinates of `deBruijnAppendArc k n hk hn v c`. -/
+/-- Big-endian word coordinates of `deBruijnAppendArc k n hn v c`. -/
 theorem deBruijn_word_appendArc (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
     (v : Fin (k ^ (n - 1))) (c : Fin k) (j : Fin n) :
-    (finWordBaseEquiv k n hk).symm (deBruijnAppendArc k n hk hn v c) j =
+    (finWordBaseEquiv k n hk).symm (deBruijnAppendArc k n hn v c) j =
       if hj : j.val < n - 1 then
         (finWordBaseEquiv k (n - 1) hk).symm v ⟨j.val, hj⟩
       else c := by
@@ -103,10 +89,10 @@ theorem deBruijn_word_appendArc (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
   · have h0 : n - 1 - j.val = 0 := by omega
     rw [h0, pow_zero, Nat.div_one, Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt c.is_lt]
 
-/-- Big-endian word coordinates of `deBruijnPrependArc k n hk hn c v`. -/
+/-- Big-endian word coordinates of `deBruijnPrependArc k n hn c v`. -/
 theorem deBruijn_word_prependArc (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
     (c : Fin k) (v : Fin (k ^ (n - 1))) (j : Fin n) :
-    (finWordBaseEquiv k n hk).symm (deBruijnPrependArc k n hk hn c v) j =
+    (finWordBaseEquiv k n hk).symm (deBruijnPrependArc k n hn c v) j =
       if hj : j.val = 0 then c
       else (finWordBaseEquiv k (n - 1) hk).symm v ⟨j.val - 1, by omega⟩ := by
   apply Fin.ext
@@ -116,28 +102,26 @@ theorem deBruijn_word_prependArc (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
       Nat.div_eq_of_lt v.is_lt, add_zero, Nat.mod_eq_of_lt c.is_lt]
   · have hsplit : k ^ (n - 1) = k ^ (n - 1 - j.val) * k ^ j.val := by
       rw [← pow_add, show n - 1 - j.val + j.val = n - 1 by omega]
-    have hmul_k : k ^ j.val = k ^ (j.val - 1) * k := by
-      conv_lhs => rw [show j.val = (j.val - 1) + 1 by omega, pow_succ]
     have hnum : c.val * k ^ (n - 1) + v.val = k ^ (n - 1 - j.val) * (c.val * k ^ j.val) + v.val :=
       congrArg (· + v.val) (by
         rw [hsplit]
         ring)
-    rw [hnum, Nat.mul_add_div (Nat.pow_pos hk), hmul_k, ← mul_assoc, Nat.mul_add_mod_self_right,
-      show n - 1 - j.val = n - 1 - 1 - (j.val - 1) by omega]
+    rw [hnum, Nat.mul_add_div (Nat.pow_pos hk), ← pow_sub_one_mul hj k, ← mul_assoc,
+      Nat.mul_add_mod_self_right, show n - 1 - j.val = n - 1 - 1 - (j.val - 1) by omega]
 
-/-- The tail of `deBruijnAppendArc k n hk hn v c` is `v`. -/
+/-- The tail of `deBruijnAppendArc k n hn v c` is `v`. -/
 theorem deBruijn_tail_appendArc (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
     (v : Fin (k ^ (n - 1))) (c : Fin k) :
-    (deBruijnDigraph k n hk hn).tail (deBruijnAppendArc k n hk hn v c) = v := by
+    (deBruijnDigraph k n hk hn).tail (deBruijnAppendArc k n hn v c) = v := by
   apply (finWordBaseEquiv k (n - 1) hk).symm.injective
   funext j
   rw [wordOf_tail, deBruijn_word_appendArc]
   simp only [j.is_lt, ↓reduceDIte]
 
-/-- The head of `deBruijnPrependArc k n hk hn c v` is `v`. -/
+/-- The head of `deBruijnPrependArc k n hn c v` is `v`. -/
 theorem deBruijn_head_prependArc (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
     (c : Fin k) (v : Fin (k ^ (n - 1))) :
-    (deBruijnDigraph k n hk hn).head (deBruijnPrependArc k n hk hn c v) = v := by
+    (deBruijnDigraph k n hk hn).head (deBruijnPrependArc k n hn c v) = v := by
   apply (finWordBaseEquiv k (n - 1) hk).symm.injective
   funext j
   rw [wordOf_head, deBruijn_word_prependArc]
@@ -145,7 +129,7 @@ theorem deBruijn_head_prependArc (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
 
 /-- Every arc `e` is reconstructed from its tail and last letter via `deBruijnAppendArc`. -/
 theorem deBruijn_appendArc_eq_of_tail (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) (e : Fin (k ^ n)) :
-    deBruijnAppendArc k n hk hn ((deBruijnDigraph k n hk hn).tail e)
+    deBruijnAppendArc k n hn ((deBruijnDigraph k n hk hn).tail e)
       ((finWordBaseEquiv k n hk).symm e ⟨n - 1, Nat.sub_lt hn Nat.zero_lt_one⟩) = e := by
   apply (finWordBaseEquiv k n hk).symm.injective
   funext j
@@ -156,7 +140,7 @@ theorem deBruijn_appendArc_eq_of_tail (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n) 
 
 private theorem deBruijn_prependArc_eq_of_head (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
     (e : Fin (k ^ n)) :
-    deBruijnPrependArc k n hk hn ((finWordBaseEquiv k n hk).symm e ⟨0, hn⟩)
+    deBruijnPrependArc k n hn ((finWordBaseEquiv k n hk).symm e ⟨0, hn⟩)
       ((deBruijnDigraph k n hk hn).head e) = e := by
   apply (finWordBaseEquiv k n hk).symm.injective
   funext j
@@ -174,7 +158,7 @@ theorem deBruijn_outDeg_eq (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
   have hset :
       ((Finset.univ : Finset (Fin (k ^ n))).filter
         fun e => (deBruijnDigraph k n hk hn).tail e = v) =
-      (Finset.univ : Finset (Fin k)).image (deBruijnAppendArc k n hk hn v) := by
+      (Finset.univ : Finset (Fin k)).image (deBruijnAppendArc k n hn v) := by
     ext e
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
     refine ⟨fun ht => ⟨_, ht ▸ deBruijn_appendArc_eq_of_tail k n hk hn e⟩, ?_⟩
@@ -195,7 +179,7 @@ theorem deBruijn_inDeg_eq (k n : ℕ) (hk : 1 ≤ k) (hn : 1 ≤ n)
   have hset :
       ((Finset.univ : Finset (Fin (k ^ n))).filter
         fun e => (deBruijnDigraph k n hk hn).head e = v) =
-      (Finset.univ : Finset (Fin k)).image (fun c => deBruijnPrependArc k n hk hn c v) := by
+      (Finset.univ : Finset (Fin k)).image (fun c => deBruijnPrependArc k n hn c v) := by
     ext e
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
     refine ⟨fun hh => ⟨_, hh ▸ deBruijn_prependArc_eq_of_head k n hk hn e⟩, ?_⟩
