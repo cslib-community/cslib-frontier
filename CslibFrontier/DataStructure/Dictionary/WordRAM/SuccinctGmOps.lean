@@ -409,22 +409,23 @@ attribute [local irreducible] ValidProg
 attribute [local valid_prog]
   validProg_pure validProg_bind validProg_ite validProg_readGmSlice validProg_writeGmSlice
 
+set_option hygiene false in
 /-- Closes routine side goals left by `realize` over pure `GlobalMeta` programs: `GmEnv`
 envelopes, `GlobalMeta` index bounds, small constants (`0`, `1` under `0 < w`; `2`, `3`, `4` under
-`0 < bucketBits N`), and `Fits` bounds for indices `≤ globalMetaLen N` or values `≤ N`. Pass proofs
-of `0 < w` and `N < 2 ^ w` as `gmSide hw hN`. -/
-scoped macro "gmSide " hw:term:arg hN:term:arg : tactic =>
+`0 < bucketBits N`), and `Fits` bounds for indices `≤ globalMetaLen N` or values `≤ N`. Expects
+`hw : 0 < w` and `hN : N < 2 ^ w` in context. -/
+scoped macro "gmSide" : tactic =>
   `(tactic| first
     | with_reducible assumption
-    | with_reducible exact fits_zero _
-    | with_reducible exact fits_one (Nat.ne_of_gt $hw)
-    | with_reducible exact fits_const_of_bucketBits_pos (c := 2) ‹_› $hN (by decide)
-    | with_reducible exact fits_const_of_bucketBits_pos (c := 3) ‹_› $hN (by decide)
-    | with_reducible exact fits_const_of_bucketBits_pos (c := 4) ‹_› $hN (by decide)
-    | with_reducible exact fits_of_le_globalMetaLen_gm ‹_› $hN (Nat.le_of_lt ‹_›)
-    | with_reducible exact fits_of_le_max_n_one_gm $hw $hN (le_trans ‹_› (Nat.le_max_left _ 1))
+    | with_reducible exact fits_zero w
+    | with_reducible exact fits_one hw.ne'
+    | with_reducible exact fits_const_of_bucketBits_pos (c := 2) ‹_› hN (by decide)
+    | with_reducible exact fits_const_of_bucketBits_pos (c := 3) ‹_› hN (by decide)
+    | with_reducible exact fits_const_of_bucketBits_pos (c := 4) ‹_› hN (by decide)
+    | with_reducible exact fits_of_le_globalMetaLen_gm ‹_› hN (Nat.le_of_lt ‹_›)
+    | with_reducible exact fits_of_le_max_n_one_gm hw hN (le_trans ‹_› (Nat.le_max_left _ 1))
     | (apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption)
-    | (refine fits_of_le_globalMetaLen_gm ‹_› $hN (Nat.le_of_lt ?_)
+    | (refine fits_of_le_globalMetaLen_gm ‹_› hN (Nat.le_of_lt ?_)
        apply_assumption -symm -exfalso (transparency := .reducible) <;> with_reducible assumption))
 
 /-! ## Section 4: `gmReadBucketCountProg` -/
@@ -488,7 +489,7 @@ theorem realizesBounded_gmReadBucketCount :
       have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hc
       have hq : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
       have hr : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
-  all_goals try gmSide hw hN
+  all_goals try gmSide
   · exact zero_lt_globalMetaLen N
   · rw [clientState_readGmSliceProg, clientResult_readGmSliceProg _ hq,
       clientResult_readGmSliceProg _ hr]
@@ -594,7 +595,7 @@ theorem realizesBounded_gmLastSlotOf :
       have hptr : gmTailPtrBase N + (b * tailCapPerBucket N +
           (gmSliceAt (base + off) N w s.mem (4 + 3 * b + 1) - 1)) < globalMetaLen N :=
         lastTailPtrIdx_lt_gm hb_pos hinv hb
-  all_goals try gmSide hw hN
+  all_goals try gmSide
   · exact zero_lt_globalMetaLen N
   · rw [clientResult_readGmSliceProg s (zero_lt_globalMetaLen N)]
     have hb_eq : b = 0 := by simpa [numBuckets, hc] using hb
@@ -861,7 +862,7 @@ theorem realizesBounded_gmResolveOvfStep :
     have hq_lt : 4 + 3 * b < globalMetaLen N := gmQIdx_lt hb_pos hb
     try rw [clientState_readGmSliceProg] at *
     try rw [clientResult_readGmSliceProg s hq_lt] at *
-  all_goals try gmSide hw hN
+  all_goals try gmSide
   · have hbc := bCount_le_n_max hinv b
     unfold bCount at hbc; simp only [hb_pos.ne', ↓reduceIte, hb, gmQIdx] at hbc
     exact fits_of_le_max_n_one_gm hw hN (by omega)
@@ -1074,7 +1075,7 @@ theorem realizesBounded_gmInitOvfSearch :
     try rw [clientState_readGmSliceProg] at *
     try rw [clientResult_readGmSliceProg s hq_lt] at *
     try rw [clientResult_readGmSliceProg s hr_lt] at *
-  all_goals try gmSide hw hN
+  all_goals try gmSide
   · have hbc := bCount_le_n_max hinv b
     unfold bCount at hbc; simp only [hb_pos.ne', ↓reduceIte, hb, gmQIdx] at hbc
     exact fits_of_le_max_n_one_gm hw hN (by omega)
