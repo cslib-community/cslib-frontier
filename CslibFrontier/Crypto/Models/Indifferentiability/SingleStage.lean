@@ -88,12 +88,8 @@ functionality `F`, and a stateful simulator `S^F`:
 * `Cslib.Crypto.toDistinguisher_costBounded`, `Cslib.Crypto.toDistinguisher_countH_costBounded`,
   `Cslib.Crypto.toDistinguisher_countP_costBounded`, `Cslib.Crypto.toDistinguisher_queriesSatisfy`,
   `Cslib.Crypto.composeSimulator_queryBounded`: explicit cost and query-budget transfer.
-* `Cslib.Crypto.advantage_singleStageRealGame_idealGame`,
-  `Cslib.Crypto.abs_sub_succProbability_singleStageRealGame`,
-  `Cslib.Crypto.succProbability_singleStageRealGame_le_add_indiffAdvantage`,
-  `Cslib.Crypto.singleStage_composition_succProbability_le`,
+* `Cslib.Crypto.singleStage_composition_succProbability_le`,
   `Cslib.Crypto.singleStage_composition_succProbability_le_nnreal`,
-  `Cslib.Crypto.advantage_singleStageRealGame_le`,
   `Cslib.Crypto.singleStage_composition_advantage_le`,
   `Cslib.Crypto.singleStage_composition_advantage_le_nnreal`: query-bounded Maurer–Renner–Holenstein
   single-stage composition theorems (one-sided and two-game).
@@ -976,42 +972,7 @@ theorem composeSimulator_queryBounded {HQuery HDigest PQuery PResp GQuery : Type
 
 /-! ### Classical Maurer–Renner–Holenstein (2004) single-stage composition theorems -/
 
-/-- Exact `ℝ≥0` advantage identity between a single-stage game in the real world `(C^P, P)` and
-in the ideal world `(F, S^F)` with simulator-composed adversary `A.composeSimulator S`. -/
-theorem advantage_singleStageRealGame_idealGame {HQuery HDigest PQuery PResp GQuery : Type}
-    {GSpec : OracleSpec GQuery} {Out : Type}
-    (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
-    (C : IndiffConstruction HQuery HDigest PQuery PResp)
-    (P : IndiffOracle PQuery PResp)
-    (F : IndiffOracle HQuery HDigest)
-    (S : IndiffSimulator HQuery HDigest PQuery PResp)
-    (A : SingleStageAdversary GSpec PQuery PResp Out) :
-    Game.advantage (singleStageRealGame G C P A)
-        (singleStageIdealGame G F (A.composeSimulator S)) =
-      Game.advantage (indiffRealGame C P (G.toDistinguisher A))
-        (indiffIdealGame F S (G.toDistinguisher A)) := by
-  rw [singleStageRealGame_eq_indiffRealGame,
-    singleStageIdealGame_composeSimulator_eq_indiffIdealGame]
-
-/-- Real-valued difference between single-stage real and ideal success probabilities equals the
-indifferentiability advantage of `G.toDistinguisher A`. -/
-theorem abs_sub_succProbability_singleStageRealGame {HQuery HDigest PQuery PResp GQuery : Type}
-    {GSpec : OracleSpec GQuery} {Out : Type}
-    (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
-    (C : IndiffConstruction HQuery HDigest PQuery PResp)
-    (P : IndiffOracle PQuery PResp)
-    (F : IndiffOracle HQuery HDigest)
-    (S : IndiffSimulator HQuery HDigest PQuery PResp)
-    (A : SingleStageAdversary GSpec PQuery PResp Out) :
-    |Pr[singleStageRealGame G C P A] - Pr[singleStageIdealGame G F (A.composeSimulator S)]| =
-      indiffAdvantage C P F S (G.toDistinguisher A) := by
-  rw [indiffAdvantage_eq, ← singleStageRealGame_eq_indiffRealGame,
-    ← singleStageIdealGame_composeSimulator_eq_indiffIdealGame]
-
-/-- Pointwise one-sided single-stage composition bound: the real-world success probability of `A`
-is at most the ideal-world success probability of `A.composeSimulator S` plus the
-indifferentiability advantage of `G.toDistinguisher A`. -/
-theorem succProbability_singleStageRealGame_le_add_indiffAdvantage
+private theorem succProbability_singleStageRealGame_le_add_indiffAdvantage
     {HQuery HDigest PQuery PResp GQuery : Type} {GSpec : OracleSpec GQuery} {Out : Type}
     (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
     (C : IndiffConstruction HQuery HDigest PQuery PResp)
@@ -1022,7 +983,11 @@ theorem succProbability_singleStageRealGame_le_add_indiffAdvantage
     Pr[singleStageRealGame G C P A] ≤
       Pr[singleStageIdealGame G F (A.composeSimulator S)] +
         indiffAdvantage C P F S (G.toDistinguisher A) := by
-  have habs := abs_sub_succProbability_singleStageRealGame G C P F S A
+  have habs :
+      |Pr[singleStageRealGame G C P A] - Pr[singleStageIdealGame G F (A.composeSimulator S)]| =
+        indiffAdvantage C P F S (G.toDistinguisher A) := by
+    rw [indiffAdvantage_eq, ← singleStageRealGame_eq_indiffRealGame,
+      ← singleStageIdealGame_composeSimulator_eq_indiffIdealGame]
   have hle := le_abs_self
     (Pr[singleStageRealGame G C P A] - Pr[singleStageIdealGame G F (A.composeSimulator S)])
   linarith
@@ -1089,39 +1054,6 @@ theorem singleStage_composition_succProbability_le_nnreal
       exact NNReal.coe_le_coe.mpr (hideal A' hA'))
     A hA
 
-/-- Pointwise two-game distinguishing triangle inequality in `ℝ≥0`: distinguishing `G₁^{C^P}` from
-`G₂^{C^P}` is at most distinguishing `G₁^F` from `G₂^F` via `A.composeSimulator S` plus the
-indifferentiability advantages of `G₁.toDistinguisher A` and `G₂.toDistinguisher A`. -/
-theorem advantage_singleStageRealGame_le
-    {HQuery HDigest PQuery PResp GQuery : Type} {GSpec : OracleSpec GQuery} {Out : Type}
-    (G₁ G₂ : SingleStageGame HQuery HDigest GQuery GSpec Out)
-    (C : IndiffConstruction HQuery HDigest PQuery PResp)
-    (P : IndiffOracle PQuery PResp)
-    (F : IndiffOracle HQuery HDigest)
-    (S : IndiffSimulator HQuery HDigest PQuery PResp)
-    (A : SingleStageAdversary GSpec PQuery PResp Out) :
-    Game.advantage (singleStageRealGame G₁ C P A) (singleStageRealGame G₂ C P A) ≤
-      Game.advantage (singleStageIdealGame G₁ F (A.composeSimulator S))
-        (singleStageIdealGame G₂ F (A.composeSimulator S)) +
-      Game.advantage (indiffRealGame C P (G₁.toDistinguisher A))
-        (indiffIdealGame F S (G₁.toDistinguisher A)) +
-      Game.advantage (indiffRealGame C P (G₂.toDistinguisher A))
-        (indiffIdealGame F S (G₂.toDistinguisher A)) := by
-  have htri :
-      Game.advantage (singleStageRealGame G₁ C P A) (singleStageRealGame G₂ C P A) ≤
-        Game.advantage (indiffRealGame C P (G₁.toDistinguisher A))
-          (indiffIdealGame F S (G₁.toDistinguisher A)) +
-        Game.advantage (singleStageIdealGame G₁ F (A.composeSimulator S))
-          (singleStageIdealGame G₂ F (A.composeSimulator S)) +
-        Game.advantage (indiffRealGame C P (G₂.toDistinguisher A))
-          (indiffIdealGame F S (G₂.toDistinguisher A)) := by
-    game_trans [singleStageIdealGame G₁ F (A.composeSimulator S),
-        singleStageIdealGame G₂ F (A.composeSimulator S)]
-      using [le_of_eq (advantage_singleStageRealGame_idealGame G₁ C P F S A),
-        le_rfl,
-        le_of_eq (advantage_singleStageRealGame_idealGame G₂ C P F S A)]
-  exact htri.trans_eq (by ring)
-
 /-- **Single-stage indifferentiability composition (two-game distinguishing preservation, `ℝ`)**
 (unregistered query-bounded step after [MaurerRennerHolenstein2004], `#5293`): if every
 `(qG, qP * qS)`-bounded ideal adversary distinguishes `G₁^F` from `G₂^F` with advantage at most
@@ -1151,8 +1083,33 @@ theorem singleStage_composition_advantage_le
     (A : SingleStageAdversary GSpec PQuery PResp Out) (hA : A.QueryBounded qG qP) :
     (Game.advantage (singleStageRealGame G₁ C P A) (singleStageRealGame G₂ C P A) : ℝ) ≤
       δ + ε₁ + ε₂ := by
-  have htri := NNReal.coe_le_coe.mpr (advantage_singleStageRealGame_le G₁ G₂ C P F S A)
-  simp only [NNReal.coe_add] at htri
+  have heq₁ :
+      Game.advantage (singleStageRealGame G₁ C P A)
+          (singleStageIdealGame G₁ F (A.composeSimulator S)) =
+        Game.advantage (indiffRealGame C P (G₁.toDistinguisher A))
+          (indiffIdealGame F S (G₁.toDistinguisher A)) := by
+    rw [singleStageRealGame_eq_indiffRealGame,
+      singleStageIdealGame_composeSimulator_eq_indiffIdealGame]
+  have heq₂ :
+      Game.advantage (singleStageRealGame G₂ C P A)
+          (singleStageIdealGame G₂ F (A.composeSimulator S)) =
+        Game.advantage (indiffRealGame C P (G₂.toDistinguisher A))
+          (indiffIdealGame F S (G₂.toDistinguisher A)) := by
+    rw [singleStageRealGame_eq_indiffRealGame,
+      singleStageIdealGame_composeSimulator_eq_indiffIdealGame]
+  have htri :
+      Game.advantage (singleStageRealGame G₁ C P A) (singleStageRealGame G₂ C P A) ≤
+        Game.advantage (indiffRealGame C P (G₁.toDistinguisher A))
+          (indiffIdealGame F S (G₁.toDistinguisher A)) +
+        Game.advantage (singleStageIdealGame G₁ F (A.composeSimulator S))
+          (singleStageIdealGame G₂ F (A.composeSimulator S)) +
+        Game.advantage (indiffRealGame C P (G₂.toDistinguisher A))
+          (indiffIdealGame F S (G₂.toDistinguisher A)) := by
+    game_trans [singleStageIdealGame G₁ F (A.composeSimulator S),
+        singleStageIdealGame G₂ F (A.composeSimulator S)]
+      using [le_of_eq heq₁, le_rfl, le_of_eq heq₂]
+  have htri' := NNReal.coe_le_coe.mpr htri
+  simp only [NNReal.coe_add] at htri'
   have hD₁ : (G₁.toDistinguisher A).CostBounded cost Q₁ :=
     (toDistinguisher_costBounded G₁ A cost cInit₁ cAns₁ cP cFin₁ qG qP hG₁ hP hA).mono hQ₁
   have hD₂ : (G₂.toDistinguisher A).CostBounded cost Q₂ :=
