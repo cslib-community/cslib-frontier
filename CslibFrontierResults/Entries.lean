@@ -9994,7 +9994,7 @@ register_result "owf-iterate-not-one-way" where
   theorems := [Cslib.Crypto.exists_oneWay_not_oneWay_iterate_ceil_rpow,
     Cslib.Crypto.exists_oneWay_not_oneWay_iterate]
   review := .agentReviewed
-  reviewNote := "Source check by codex-coord-20261111-1634. \
+  reviewNote := "Source check by independent_6278, relayed by codex-coord-20261111-1634. \
     https://github.com/cslib-community/cslib-frontier/pull/6278#pullrequestreview-5947794435 \
     Audit baseline commit d81d33cd8c0c."
   scope := "OneWay on List Bool: polynomial-time computable, with negligible inversion \
