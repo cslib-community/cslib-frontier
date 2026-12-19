@@ -4063,6 +4063,7 @@ public import CslibFrontier.Computability.QueryComplexity.DecisionTreeRevealment
 public import CslibFrontier.DataStructure.Memory.PackedRecord
 public import CslibFrontier.Logics.BooleanClone.Classification
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Monomial
 public import CslibFrontier.Computability.Complexity.Classes.Padding.Space
 public import CslibFrontier.Foundations.NumberTheory.FiniteField.GeneratorProducts
 public import CslibFrontier.Crypto.Protocols.MQOM.CorrelatedTree
