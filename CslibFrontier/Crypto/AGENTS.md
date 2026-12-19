@@ -9,7 +9,7 @@ Local rules for `CslibFrontier/Crypto/`. Read [AGENTS.md](../../AGENTS.md),
 
 **Single-Def Rule:** Every core primitive has ONE canonical game spine below. Spec/protocol
 modules MUST import and instantiate it (`OracleCodec`/`WordInterface`)—never define a parallel
-game, local primitive experiment, or custom `Advantage`.
+game, local experiment, or custom `Advantage`.
 
 - **Games & two-stage:** `Game.lean` (`Game.advantage`, `Game.Indistinguishable`),
   `Game/CloseTo.lean`, `Negligible.lean`, `Languages/Probabilistic/Notation.lean` (`Pr[e]`,
@@ -27,10 +27,10 @@ Paths under `CslibFrontier/Crypto/` unless prefixed `Languages/`.
 
 | Primitive | Canonical module | Canonical declarations |
 |---|---|---|
-| `NonceAEAD` | `Computational/Encryption/NonceBased.lean` | `NonceCipher`, `INDCPA`, `INDCPAAD`, `INTCTXT`, `CiphertextIntegrity`, `AEAD`, `AE`, `MRAE`, `CMT1`, `CMT4` |
+| `NonceAEAD` | `Computational/Encryption/NonceBased{,/Basic}.lean` | `NonceCipher`, `INDCPA`, `INDCPAAD`, `INTCTXT`, `CiphertextIntegrity`, `AEAD`, `AE`, `MRAE`, `CMT1`, `CMT4` |
 | `KEM` | `Computational/Encryption/{KEM,Hybrid,Hybrid/CCA}.lean` | `KEM`, `cpaExperiment`, `KEMINDCPA`, `kemCCARealGame`/`kemCCAIdealGame` |
 | `PKE` | `Computational/Encryption/{Scheme,Basic,PublicKeyCPA,CCA}.lean` | `PKE`, `cpaExperiment`, `INDCPAOn`/`WordINDCPA`, `WordINDCPAOracle`, `INDCCA2On`/`WordINDCCA2` |
-| `Signature` | `Computational/{Signature/Scheme,Signature,WordSignature}.lean` | `Signature.Scheme`, `SignatureScheme.EUFCMA`, `WordSignatureScheme.{EUFCMA,SUFCMA}` |
+| `Signature` | `Computational/{Signature,WordSignature,Signature/{Scheme,VerificationQueries}}.lean` | `Signature.Scheme`, `SignatureScheme.EUFCMA`, `WordSignatureScheme.{EUFCMA,SUFCMA}` |
 | `MAC` | `Computational/MAC.lean` | `MACScheme.{EUFCMA,SUFCMA}`, `NonceMACScheme.{SUFCMA,EUFCMA}` |
 | `PRF` | `Computational/PseudorandomFunction.lean` | `prfRealGame`, `prfIdealGame`, `PseudorandomFunctionOver`, `PseudorandomFunction` |
 | `PRP` | `Computational/PseudorandomPermutation.lean` | `BlockCipher`, `PRP`, `StrongPRP` |
@@ -38,19 +38,18 @@ Paths under `CslibFrontier/Crypto/` unless prefixed `Languages/`.
 | `CRHF` | `Computational/CollisionResistant.lean` | `CollisionResistantForOn`, `CollisionResistantOn`, `CollisionResistant`, `HashFamily` |
 | `KDF` | `Computational/KeyDerivation.lean` | `KeyDerivation.{realGame,idealGame,Secure}` |
 | `RO` | `Languages/Probabilistic/RandomOracle.lean`; `Protocols/UC/Functionality/RandomOracle.lean` | `RandomOracle.answer`, `memoize`; `UC.fro`, `UC.froDyadic` |
-| `G_RO` | `Protocols/UC/GlobalSetup.lean` | `UC.GlobalSetup`, `GlobalExec`, `GRealizes` (global-setup spine) |
+| `G_RO` | `Protocols/UC/{GlobalSetup,Constructions/UCGlobalSetup/GlobalRO}.lean` | `UC.gRO`, `UC.GlobalSetup`, `GlobalExec`, `GRealizes` |
 
 ## Spec-Author Quick Map
 
-1. **AEAD/SIV/chunked/nonce-ext:** `NonceCipher` (`NonceBased.lean`); prove `AE`/`MRAE`/`CMT1`/`CMT4` → `INDCPAAD`/`INTCTXT`/`AEAD`.
+1. **AEAD/SIV/chunked/nonce-ext:** `NonceCipher` (`NonceBased/Basic.lean` zero-TM; spine `NonceBased.lean`) → `AE`/`MRAE`/`CMT1`/`CMT4`/`AEAD`.
 2. **KEM/HPKE/PQ hybrid:** `KEM` + `KEMINDCPA`/`kemCCARealGame` + `KeyDerivation.Secure`.
 3. **Sig/MAC/hash:** `WordSignatureScheme` / `MACScheme` / `NonceMACScheme` / `CollisionResistantOn`.
-4. **ROM/UC:** `RandomOracle.answer` or `UC.fro` (local) / `UC.GlobalSetup` (global).
+4. **ROM/UC:** `RandomOracle.answer` or `UC.fro` (local) / `UC.gRO`, `UC.GlobalSetup` (global).
 
 ## Security & Hygiene
 
 - Explicit reductions/simulators with `IsPPTOn`/`IsOraclePPTOn` certificates; asymptotic first;
-  register assumptions in [assumptions.md](../../manual/programs-crypto-and-probability/assumptions.md);
-  run `check_hardness_assumptions.py` + `SecurityPremises.lean`.
-- Minimal `public import`s, no `import all`, cohesive modules; edit registries only (never frozen
-  `manual/programs-crypto-and-probability/` chapters).
+  register in [assumptions.md](../../manual/programs-crypto-and-probability/assumptions.md) and run
+  `check_hardness_assumptions.py` + `SecurityPremises.lean`.
+- Minimal `public import`s, no `import all`; edit registries only (never frozen manual chapters).

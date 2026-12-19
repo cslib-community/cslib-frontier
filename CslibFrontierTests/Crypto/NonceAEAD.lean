@@ -313,8 +313,14 @@ example :
   simp only [mraeRealGame, eval_mraeRealExperiment, aeadTwoChannelCodec.runWith_adapt,
     nonceReuseAdversary, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
+  have h1 : decide (({ msg := [false], ad := [], nonce := [] } :
+      EncQuery (List Bool) (List Bool) (List Bool)) ∉ []) = true := rfl
+  have h2 : decide (({ msg := [true], ad := [], nonce := [] } :
+      EncQuery (List Bool) (List Bool) (List Bool)) ∉
+        [{ msg := [false], ad := [], nonce := [] }]) = true := decide_eq_true (by simp)
   simp_rw [functionOracle_stateT_of_some _ _ hq₁, functionOracle_stateT_of_some _ _ hq₂]
-  simp [mraeRealOracle, echoCipher, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+  simp only [mraeRealOracle, echoCipher, Bool.true_and, h1, h2, ↓reduceIte,
+    ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Prod.map, id_eq]
   rfl
 
 end CslibFrontierTests.Crypto.NonceAEAD
