@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.List.Find
 import Mathlib.Data.Finset.Max
 
 /-!
 # Multi-Version Transactional Histories
 
-This module defines the finite multi-version transactional history model used to formalize Adya's
-generalized dependency-graph theory of isolation levels ([Adya1999]; [AdyaLiskovONeil2000]).
+This module defines the finite multi-version transactional history model used as an intermediate
+formalization step toward Adya's generalized dependency-graph theory of isolation levels
+([Adya1999], locator not verified; [AdyaLiskovONeil2000], locator not verified).
 
 A `TxnHistory T K V` pairs:
 * `events : List (TxnEvent T K V)`: a finite real-time trace of `read`, `write`, `commit`, and
@@ -30,7 +30,8 @@ that every read of `.written w` references a value written earlier by `w`, that 
 of a key agree, and that `verOrder` is a strict order on versions that is minimal at `.init` and
 total on committed writers of each key. Multiple writes by the same transaction to the same key
 are permitted so that intermediate reads (`G1b`) are genuinely representable; `FinalWriteVal`
-identifies a transaction's last write to a key.
+identifies a transaction's last write to a key, and `ReadYourOwnWrites` specifies intra-transaction
+read-your-own-writes consistency.
 
 ## Main definitions
 
@@ -43,7 +44,9 @@ identifies a transaction's last write to a key.
   `Cslib.Distributed.Transactions.TxnHistory.Aborted`,
   `Cslib.Distributed.Transactions.TxnHistory.WritesKey`,
   `Cslib.Distributed.Transactions.TxnHistory.ReadsVersion`,
-  `Cslib.Distributed.Transactions.TxnHistory.FinalWriteVal`: event-derived transactional
+  `Cslib.Distributed.Transactions.TxnHistory.FinalWriteVal`,
+  `Cslib.Distributed.Transactions.TxnHistory.ReadYourOwnWritesKey`,
+  `Cslib.Distributed.Transactions.TxnHistory.ReadYourOwnWrites`: event-derived transactional
   predicates.
 * `Cslib.Distributed.Transactions.TxnHistory.startPos`,
   `Cslib.Distributed.Transactions.TxnHistory.commitPos`,
@@ -58,6 +61,8 @@ identifies a transaction's last write to a key.
   both commits and aborts in a well-formed history.
 * `Cslib.Distributed.Transactions.TxnHistory.WellFormed.commitPos_eq_some_iff`: exact equivalence
   between `commitPos` and `.commit` event positions.
+* `Cslib.Distributed.Transactions.TxnHistory.WellFormed.commitPos_lt_of_verOrder_of_mono`:
+  monotonicity converse lifting commit-order → version-order to version-order → commit-order.
 * `Cslib.Distributed.Transactions.TxnHistory.startPos_le_commitPos`: every committed
   transaction starts no later than its commit position.
 * `Cslib.Distributed.Transactions.TxnHistory.realTimeOrder_irrefl`,
@@ -66,6 +71,8 @@ identifies a transaction's last write to a key.
 * `Cslib.Distributed.Transactions.TxnHistory.WritesKey.exists_finalWriteVal`,
   `Cslib.Distributed.Transactions.TxnHistory.FinalWriteVal.unique`: every writer of a key has a
   unique final written value.
+* `Cslib.Distributed.Transactions.TxnHistory.ReadYourOwnWrites.of_check`: decidable checker bridge
+  for intra-transaction read-your-own-writes consistency.
 
 ## References
 
@@ -159,6 +166,21 @@ variable {T K V : Type*}
 @[expose] def FinalWriteVal (H : TxnHistory T K V) (tx : T) (k : K) (v : V) : Prop :=
   ∃ i : ℕ, H.events[i]? = some (.write tx k v) ∧
     ∀ (j : ℕ) (v' : V), H.events[j]? = some (.write tx k v') → j ≤ i
+
+/-- **Per-key read-your-own-writes:** whenever a committed transaction `t` reads key `k` at
+position `r` after having written `k` at an earlier position `w < r`, the read observes
+`.written t` and the value written by `t`'s latest write to `k` prior to `r`. -/
+@[expose] def ReadYourOwnWritesKey (H : TxnHistory T K V) (k : K) : Prop :=
+  ∀ (t : T) (r w : ℕ) (ver : Version T) (v v_w : V),
+    H.Committed t → H.events[r]? = some (.read t k ver v) →
+    w < r → H.events[w]? = some (.write t k v_w) →
+    ver = .written t ∧
+      ∃ w', w ≤ w' ∧ w' < r ∧ H.events[w']? = some (.write t k v) ∧
+        ∀ (w'' : ℕ) (v'' : V), w' < w'' → w'' < r → H.events[w'']? ≠ some (.write t k v'')
+
+/-- **Read-your-own-writes:** every key `k` satisfies `ReadYourOwnWritesKey H k`. -/
+@[expose] def ReadYourOwnWrites (H : TxnHistory T K V) : Prop :=
+  ∀ k : K, H.ReadYourOwnWritesKey k
 
 /-- Any `FinalWriteVal` witness implies `WritesKey`. -/
 theorem FinalWriteVal.writesKey {H : TxnHistory T K V} {tx : T} {k : K} {v : V}
@@ -377,7 +399,8 @@ theorem commitRank_lt_of_realTimeOrder [DecidableEq T] {H : TxnHistory T K V} {t
 
 /-! ### Well-formed multi-version histories -/
 
-/-- Well-formedness of a multi-version transactional history ([Adya1999]):
+/-- Well-formedness of a multi-version transactional history (intermediate step toward [Adya1999],
+locator not verified):
 1. No transaction emits any event strictly after committing or aborting (which entails at most one
    commit/abort per transaction and disjointness of committed and aborted transactions).
 2. Every read of `.written w` references a value written earlier by `w` to the same key.
@@ -485,6 +508,21 @@ theorem verOrder_asymm {H : TxnHistory T K V} (hwf : H.WellFormed) {k : K} {u v 
     (huv : H.verOrder k u v) : ¬ H.verOrder k v u :=
   fun hvu => hwf.verOrder_irrefl k u (hwf.verOrder_trans k u v u huv hvu)
 
+/-- If commit order implies per-key version order on committed writers, then conversely per-key
+version order on committed writers implies strict commit order. -/
+theorem commitPos_lt_of_verOrder_of_mono [DecidableEq T] {H : TxnHistory T K V}
+    (hwf : H.WellFormed) {k : K} {t₁ t₂ : T} {c₁ c₂ : ℕ}
+    (hc₁ : H.commitPos t₁ = some c₁) (hc₂ : H.commitPos t₂ = some c₂)
+    (hmono : c₂ < c₁ → H.verOrder k (.written t₂) (.written t₁))
+    (hord : H.verOrder k (.written t₁) (.written t₂)) : c₁ < c₂ := by
+  rcases Nat.lt_trichotomy c₁ c₂ with hlt | heq | hgt
+  · exact hlt
+  · subst heq
+    have : t₁ = t₂ := commitPos_inj hc₁ hc₂
+    subst this
+    exact (hwf.verOrder_irrefl k (.written t₁) hord).elim
+  · exact (hwf.verOrder_asymm hord (hmono hgt)).elim
+
 end WellFormed
 
 /-! ### Decidable finite-trace well-formedness checker -/
@@ -558,6 +596,47 @@ theorem WellFormed.of_checkTraceWF_fin {n : ℕ} [DecidableEq K] [DecidableEq V]
     rcases Nat.lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with h | h
     · exact Or.inl (Nat.succ_lt_succ h)
     · exact Or.inr (Nat.succ_lt_succ h)
+
+/-- Decidable Boolean checker for intra-transaction `ReadYourOwnWrites` on a finite event list. -/
+@[expose] def checkReadYourOwnWrites [DecidableEq T] [DecidableEq K] [DecidableEq V]
+    (ev : List (TxnEvent T K V)) : Bool :=
+  (List.range ev.length).all fun r =>
+    match ev[r]? with
+    | some (.read t k ver v) =>
+      (List.range r).all fun w =>
+        match ev[w]? with
+        | some (.write tw kw _) =>
+          if tw == t && kw == k then
+            decide (ver = .written t) &&
+            (List.range r).any fun w' =>
+              decide (w ≤ w') && (ev[w']? == some (.write t k v)) &&
+              (List.range r).all fun w'' =>
+                if w' < w'' then
+                  match ev[w'']? with
+                  | some (.write tw'' kw'' _) => !(tw'' == t && kw'' == k)
+                  | _ => true
+                else true
+          else true
+        | _ => true
+    | _ => true
+
+/-- Any finite trace passing `checkReadYourOwnWrites` satisfies `ReadYourOwnWrites`. -/
+theorem ReadYourOwnWrites.of_check [DecidableEq T] [DecidableEq K] [DecidableEq V]
+    {H : TxnHistory T K V} (hchk : checkReadYourOwnWrites H.events = true) :
+    H.ReadYourOwnWrites := by
+  intro k t r w ver v v_w _ hr hwr hw
+  have hr' := List.all_eq_true.mp hchk r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
+  simp only [hr] at hr'
+  have hw' := List.all_eq_true.mp hr' w (List.mem_range.mpr hwr)
+  simp only [hw, beq_self_eq_true, Bool.and_self, ↓reduceIte, Bool.and_eq_true,
+    decide_eq_true_eq] at hw'
+  obtain ⟨w', hw'_mem, hw'_cond⟩ := List.any_eq_true.mp hw'.2
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hw'_cond
+  refine ⟨hw'.1, w', hw'_cond.1.1, List.mem_range.mp hw'_mem, hw'_cond.1.2,
+    fun w'' v'' hw'lt hw''lt hev => ?_⟩
+  have hm := List.all_eq_true.mp hw'_cond.2 w'' (List.mem_range.mpr hw''lt)
+  simp only [hw'lt, ↓reduceIte, hev, beq_self_eq_true, Bool.and_self, Bool.not_true,
+    Bool.false_eq_true] at hm
 
 end TxnHistory
 

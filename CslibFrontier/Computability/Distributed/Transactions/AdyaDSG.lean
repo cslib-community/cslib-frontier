@@ -15,36 +15,48 @@ import CslibFrontier.Foundations.Relation.Acyclic
 /-!
 # Adya Direct Serialization Graph (DSG) and Transactional Isolation Hierarchy
 
-This module formalizes Adya's generalized dependency-graph (DSG) framework for transactional
-isolation levels ([Adya1999]; [AdyaLiskovONeil2000]) together with Berenson et al.'s operational
-Snapshot Isolation specification ([BerensonEtAl1995]).
+This module provides an intermediate formalization step (pending primary-source verification)
+toward Adya's generalized dependency-graph (DSG) framework for transactional isolation levels
+([Adya1999], locator not verified; [AdyaLiskovONeil2000], locator not verified) together with
+Berenson et al.'s operational Snapshot Isolation specification ([BerensonEtAl1995], locator not
+verified).
 
 ## Scope and model conventions
 
-* The three Adya item-level dependency relations `WWEdge`, `WREdge`, and `RWEdge` relate distinct
-  committed transactions (`t₁ ≠ t₂`). Following the generalized anti-dependency formulation,
-  `RWEdge H t₁ t₂` holds whenever `t₁` reads a version `ver` of `k` and `t₂` writes `k` with
-  `H.verOrder k ver (.written t₂)`.
-* Predicate-level dependencies (phantom reads, `G2` with predicates) are outside this item-level
-  module; serializability is defined at the item level (`¬ HasG1a ∧ ¬ HasG1b ∧ ¬ HasG2Item`),
-  and strict serializability additionally requires acyclicity of `DSGEdge ∪ RealTimeOrder`.
-* Snapshot Isolation (`IsSnapshotIsolation`) is specified operationally via a snapshot-position
-  witness `SnapshotIsolationWitness H snapPos`: every committed transaction takes its snapshot at
-  one of its own event positions at or before all of its reads, observes the latest version
-  committed before its snapshot (or its own write), has version order agreeing with commit order,
-  and satisfies **First-Committer-Wins** (no overlapping `[snapPos, commitPos]` intervals for two
-  committed writers of the same key).
+* **Direct immediate-successor DSG edges:** The three Adya item-level dependency relations
+  `WWEdge`, `WREdge`, and `RWEdge` relate distinct committed transactions (`t₁ ≠ t₂`). Both
+  `WWEdge` and `RWEdge` use immediate version succession (`ImmediateNextVersion`) among committed
+  writers of key `k`, matching direct DSG dependencies rather than transitive version jumps.
+* **Item-level scope (`G2-item`, not full predicate-level `PL-3`):** Predicate-level dependencies
+  (phantom reads, predicate `G2`) are outside this item-level module. Accordingly, `IsSerializable`
+  formalizes item-level serializability (`¬ HasG1a ∧ ¬ HasUncommittedRead ∧ ¬ HasG1b ∧ ¬ HasG2Item`,
+  corresponding to Adya's item-only `PL-2.99` / `G1 + G2-item`-free level rather than full
+  predicate-level `PL-3`), and `IsStrictSerializable` additionally requires acyclicity of
+  `DSGEdge ∪ RealTimeOrder`.
+* **Incomplete histories (`HasUncommittedRead`):** Because `TxnHistory.WellFormed` permits
+  incomplete (in-flight) transactions that neither commit nor abort, `IsReadCommitted`,
+  `IsSerializable`, and `IsStrictSerializable` forbid both aborted reads (`HasG1a`) and reads from
+  any non-committed transaction (`HasUncommittedRead`).
+* **Operational Snapshot Isolation (`IsSnapshotIsolation`):** Specified via a snapshot-position
+  witness `SnapshotIsolationWitness H snapPos` requiring: each committed transaction takes its
+  snapshot at one of its own event positions at or before all of its reads, satisfies
+  intra-transaction `ReadYourOwnWrites`, observes for non-self reads the latest committed version
+  strictly before its snapshot (with its final write value), has version order agreeing with commit
+  order, and satisfies **First-Committer-Wins** (no overlapping `[snapPos, commitPos]` intervals
+  for distinct committed writers of the same key).
 
 ## Main definitions
 
+* `Cslib.Distributed.Transactions.ImmediateNextVersion`: immediate succession among committed
+  writers in `H.verOrder k`.
 * `Cslib.Distributed.Transactions.WWEdge`, `Cslib.Distributed.Transactions.WREdge`,
   `Cslib.Distributed.Transactions.RWEdge`, `Cslib.Distributed.Transactions.WW_WREdge`,
-  `Cslib.Distributed.Transactions.DSGEdge`, `Cslib.Distributed.Transactions.StrictDSGEdge`: Adya
+  `Cslib.Distributed.Transactions.DSGEdge`, `Cslib.Distributed.Transactions.StrictDSGEdge`: direct
   write-write, write-read, anti-dependency, combined DSG, and strict-DSG relations.
 * `Cslib.Distributed.Transactions.HasG0`, `Cslib.Distributed.Transactions.HasG1a`,
-  `Cslib.Distributed.Transactions.HasG1b`, `Cslib.Distributed.Transactions.HasG1c`,
-  `Cslib.Distributed.Transactions.HasGSingle`, `Cslib.Distributed.Transactions.HasG2Item`: Adya's
-  generalized isolation phenomena (`G0`, `G1a`, `G1b`, `G1c`, `G-single`, `G2-item`).
+  `Cslib.Distributed.Transactions.HasUncommittedRead`, `Cslib.Distributed.Transactions.HasG1b`,
+  `Cslib.Distributed.Transactions.HasG1c`, `Cslib.Distributed.Transactions.HasGSingle`,
+  `Cslib.Distributed.Transactions.HasG2Item`: item-level isolation phenomena.
 * `Cslib.Distributed.Transactions.IsReadUncommitted`,
   `Cslib.Distributed.Transactions.IsReadCommitted`,
   `Cslib.Distributed.Transactions.SnapshotIsolationWitness`,
@@ -54,13 +66,14 @@ Snapshot Isolation specification ([BerensonEtAl1995]).
 
 ## Main results
 
+* `Cslib.Distributed.Transactions.noDirtyOrIntermediateReads_of_read_from_committed`: shared
+  elimination of `HasG1a`, `HasUncommittedRead`, and `HasG1b` from committed-read visibility.
 * `Cslib.Distributed.Transactions.IsStrictSerializable.toSerializable`: Strict Serializability
-  implies Serializability.
-* `Cslib.Distributed.Transactions.IsSerializable.toReadCommitted`: Serializability implies Read
-  Committed.
-* `Cslib.Distributed.Transactions.IsSnapshotIsolation.toNoG1`,
-  `Cslib.Distributed.Transactions.IsSnapshotIsolation.toReadCommitted`: operational Snapshot
-  Isolation forbids `G1a`, `G1b`, and `G1c`, hence implies Read Committed.
+  implies item-level Serializability.
+* `Cslib.Distributed.Transactions.IsSerializable.toReadCommitted`: item-level Serializability
+  implies Read Committed.
+* `Cslib.Distributed.Transactions.IsSnapshotIsolation.toReadCommitted`: operational Snapshot
+  Isolation forbids `G1a`, uncommitted reads, `G1b`, and `G1c` (`IsReadCommitted`).
 * `Cslib.Distributed.Transactions.IsSnapshotIsolation.toNoGSingle`: operational Snapshot
   Isolation forbids every single-anti-dependency cycle (`G-single`).
 * `Cslib.Distributed.Transactions.IsReadCommitted.toReadUncommitted`: Read Committed implies Read
@@ -86,34 +99,47 @@ variable {T K V : Type*}
 
 /-! ### Adya Direct Serialization Graph (DSG) edges -/
 
-/-- **Write-Write dependency (`T₁ —ww→ T₂`)** ([Adya1999]): distinct committed
-transactions `t₁` and `t₂` both write some key `k` with `.written t₁ ≪ .written t₂`. -/
+/-- Version `.written t₂` is the immediate successor of version `u` among committed writers of key
+`k` in `H.verOrder k`: `u ≪_k .written t₂` and no committed writer `m` of `k` lies strictly
+between `u` and `.written t₂`. -/
+@[expose] def ImmediateNextVersion (H : TxnHistory T K V) (k : K) (u : Version T) (t₂ : T) :
+    Prop :=
+  H.verOrder k u (.written t₂) ∧
+    ∀ m, H.Committed m → H.WritesKey m k → H.verOrder k u (.written m) →
+      ¬ H.verOrder k (.written m) (.written t₂)
+
+/-- **Direct Write-Write dependency (`T₁ —ww→ T₂`)** (intermediate step toward [Adya1999],
+locator not verified): distinct committed transactions `t₁` and `t₂` both write key `k` with
+`.written t₂` immediately succeeding `.written t₁` among committed writers of `k`. -/
 @[expose] def WWEdge (H : TxnHistory T K V) (t₁ t₂ : T) : Prop :=
   H.Committed t₁ ∧ H.Committed t₂ ∧ t₁ ≠ t₂ ∧
-    ∃ k, H.WritesKey t₁ k ∧ H.WritesKey t₂ k ∧ H.verOrder k (.written t₁) (.written t₂)
+    ∃ k, H.WritesKey t₁ k ∧ H.WritesKey t₂ k ∧ ImmediateNextVersion H k (.written t₁) t₂
 
-/-- **Write-Read dependency (`T₁ —wr→ T₂`)** ([Adya1999]): distinct committed
-transactions `t₁` and `t₂` where `t₁` writes `k` and `t₂` reads `.written t₁` of `k`. -/
+/-- **Direct Write-Read dependency (`T₁ —wr→ T₂`)** (intermediate step toward [Adya1999],
+locator not verified): distinct committed transactions `t₁` and `t₂` where `t₁` writes `k` and
+`t₂` reads `.written t₁` of `k`. -/
 @[expose] def WREdge (H : TxnHistory T K V) (t₁ t₂ : T) : Prop :=
   H.Committed t₁ ∧ H.Committed t₂ ∧ t₁ ≠ t₂ ∧
     ∃ k, H.WritesKey t₁ k ∧ H.ReadsVersion t₂ k (.written t₁)
 
-/-- **Read-Write anti-dependency (`T₁ —rw→ T₂`)** ([Adya1999]): distinct committed
-transactions `t₁` and `t₂` where `t₁` reads version `ver` of `k`, `t₂` writes `k`, and
-`ver ≪ .written t₂`. -/
+/-- **Direct Read-Write anti-dependency (`T₁ —rw→ T₂`)** (intermediate step toward [Adya1999],
+locator not verified): distinct committed transactions `t₁` and `t₂` where `t₁` reads version
+`ver` of `k`, `t₂` writes `k`, and `.written t₂` immediately succeeds `ver` among committed writers
+of `k`. -/
 @[expose] def RWEdge (H : TxnHistory T K V) (t₁ t₂ : T) : Prop :=
   H.Committed t₁ ∧ H.Committed t₂ ∧ t₁ ≠ t₂ ∧
-    ∃ k ver, H.ReadsVersion t₁ k ver ∧ H.WritesKey t₂ k ∧ H.verOrder k ver (.written t₂)
+    ∃ k ver, H.ReadsVersion t₁ k ver ∧ H.WritesKey t₂ k ∧ ImmediateNextVersion H k ver t₂
 
 /-- Combined `ww ∪ wr` dependency edge (used for `G1c` and `G-single`). -/
 @[expose, nolint defsWithUnderscore] def WW_WREdge (H : TxnHistory T K V) (t₁ t₂ : T) : Prop :=
   WWEdge H t₁ t₂ ∨ WREdge H t₁ t₂
 
-/-- Direct Serialization Graph edge (`ww ∪ wr ∪ rw`) ([Adya1999]). -/
+/-- Direct Serialization Graph edge (`ww ∪ wr ∪ rw`) (intermediate step toward [Adya1999],
+locator not verified). -/
 @[expose] def DSGEdge (H : TxnHistory T K V) (t₁ t₂ : T) : Prop :=
   WWEdge H t₁ t₂ ∨ WREdge H t₁ t₂ ∨ RWEdge H t₁ t₂
 
-/-- Combined DSG and real-time precedence edge (`DSGEdge ∪ RealTimeOrder`) for Strict
+/-- Combined DSG and real-time precedence edge (`DSGEdge ∪ RealTimeOrder`) for item-level Strict
 Serializability. -/
 @[expose] def StrictDSGEdge [DecidableEq T] (H : TxnHistory T K V) (t₁ t₂ : T) : Prop :=
   DSGEdge H t₁ t₂ ∨ H.RealTimeOrder t₁ t₂
@@ -136,38 +162,51 @@ theorem DSGEdge.committed_and_ne {H : TxnHistory T K V} {t₁ t₂ : T} (h : DSG
 
 /-! ### Adya generalized phenomena -/
 
-/-- **Phenomenon `G0` (Write Cycles / Dirty Writes)** ([Adya1999]): a cycle of
-`WWEdge` dependencies. -/
+/-- **Phenomenon `G0` (Write Cycles / Dirty Writes)** (intermediate step toward [Adya1999],
+locator not verified): a directed cycle of `WWEdge` dependencies. -/
 @[expose] def HasG0 (H : TxnHistory T K V) : Prop :=
   ∃ t, TransGen (WWEdge H) t t
 
-/-- **Phenomenon `G1a` (Aborted Reads)** ([Adya1999]): a committed transaction reads
-a version written by an aborted transaction. -/
+/-- **Phenomenon `G1a` (Aborted Reads)** (intermediate step toward [Adya1999], locator not
+verified): a committed transaction reads a version written by an aborted transaction. -/
 @[expose] def HasG1a (H : TxnHistory T K V) : Prop :=
   ∃ t₁ t₂ k, H.Committed t₂ ∧ H.Aborted t₁ ∧ H.ReadsVersion t₂ k (.written t₁)
 
-/-- **Phenomenon `G1b` (Intermediate Reads)** ([Adya1999]): a committed transaction
-`t₂` reads a version of `k` written by another transaction `t₁ ≠ t₂` that is not `t₁`'s final
-modification of `k` (either the observed value differs from `t₁`'s final write value, or `t₁`
-performs a subsequent write to `k` after the read). -/
+/-- **Uncommitted Reads** (dirty-read guard for incomplete finite histories): a committed
+transaction reads a version written by a transaction that never commits (covering both aborted
+writers `HasG1a` and in-flight writers that neither commit nor abort). -/
+@[expose] def HasUncommittedRead (H : TxnHistory T K V) : Prop :=
+  ∃ t₁ t₂ k, H.Committed t₂ ∧ ¬ H.Committed t₁ ∧ H.ReadsVersion t₂ k (.written t₁)
+
+/-- In a well-formed history, every aborted read (`HasG1a`) is an uncommitted read. -/
+theorem HasG1a.toHasUncommittedRead {H : TxnHistory T K V} (hwf : H.WellFormed) (h : HasG1a H) :
+    HasUncommittedRead H :=
+  let ⟨t₁, t₂, k, hc₂, ha₁, hr⟩ := h
+  ⟨t₁, t₂, k, hc₂, fun hc₁ => hwf.not_committed_and_aborted hc₁ ha₁, hr⟩
+
+/-- **Phenomenon `G1b` (Intermediate Reads)** (intermediate step toward [Adya1999], locator not
+verified): a committed transaction `t₂` reads a version of `k` written by another transaction
+`t₁ ≠ t₂` that is not `t₁`'s final modification of `k` (either the observed value differs from
+`t₁`'s final write value, or `t₁` performs a subsequent write to `k` after the read). -/
 @[expose] def HasG1b (H : TxnHistory T K V) : Prop :=
   ∃ (t₁ t₂ : T) (k : K) (v : V) (r : ℕ),
     H.Committed t₂ ∧ t₁ ≠ t₂ ∧ H.events[r]? = some (.read t₂ k (.written t₁) v) ∧
       (¬ H.FinalWriteVal t₁ k v ∨
         ∃ (w : ℕ) (v' : V), r < w ∧ H.events[w]? = some (.write t₁ k v'))
 
-/-- **Phenomenon `G1c` (Circular Information Flow)** ([Adya1999]): a cycle of
-`WWEdge ∪ WREdge` dependencies. -/
+/-- **Phenomenon `G1c` (Circular Information Flow)** (intermediate step toward [Adya1999],
+locator not verified): a directed cycle of `WWEdge ∪ WREdge` dependencies. -/
 @[expose] def HasG1c (H : TxnHistory T K V) : Prop :=
   ∃ t, TransGen (WW_WREdge H) t t
 
-/-- **Phenomenon `G-single` (Single Anti-dependency Cycles)** ([Adya1999]): a DSG
-cycle containing exactly one `RWEdge` and one or more `WW`/`WR` edges. -/
+/-- **Phenomenon `G-single` (Single Anti-dependency Cycles)** (intermediate step toward
+[Adya1999], locator not verified): a DSG cycle containing exactly one `RWEdge` and one or more
+`WW`/`WR` edges. -/
 @[expose] def HasGSingle (H : TxnHistory T K V) : Prop :=
   ∃ t₁ t₂, RWEdge H t₁ t₂ ∧ TransGen (WW_WREdge H) t₂ t₁
 
-/-- **Phenomenon `G2-item` (Item Anti-dependency Cycles)** ([Adya1999]): a cycle in
-the item-level Direct Serialization Graph `DSGEdge`. -/
+/-- **Phenomenon `G2-item` (Item Anti-dependency Cycles)** (intermediate step toward [Adya1999],
+locator not verified): a directed cycle in the item-level Direct Serialization Graph `DSGEdge`. -/
 @[expose] def HasG2Item (H : TxnHistory T K V) : Prop :=
   ∃ t, TransGen (DSGEdge H) t t
 
@@ -205,20 +244,46 @@ theorem hasGSingle_imp_hasG2Item {H : TxnHistory T K V} (h : HasGSingle H) : Has
   ⟨t₁, TransGen.head (Or.inr (Or.inr hrw))
     (TransGen.mono (fun _ _ => WW_WREdge.toDSGEdge) t₂ t₁ hpath)⟩
 
+/-- Shared dirty-read and intermediate-read elimination: if every non-self read by a committed
+transaction observes a writer committed strictly before the read with its final written value, then
+`H` has no `G1a` (aborted reads), no `HasUncommittedRead`, and no `G1b` (intermediate reads). -/
+theorem noDirtyOrIntermediateReads_of_read_from_committed [DecidableEq T]
+    {H : TxnHistory T K V} (hwf : H.WellFormed)
+    (hread : ∀ (t : T) (r : ℕ) (k : K) (w : T) (v : V),
+      H.Committed t → H.events[r]? = some (.read t k (.written w) v) → w ≠ t →
+      ∃ c_w, H.commitPos w = some c_w ∧ c_w < r ∧ H.FinalWriteVal w k v) :
+    ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H := by
+  have hnoUnc : ¬ HasUncommittedRead H := by
+    rintro ⟨t₁, t₂, k, hcom₂, hnc₁, r, v, hr⟩
+    by_cases heq : t₁ = t₂
+    · exact hnc₁ (heq ▸ hcom₂)
+    · obtain ⟨c₁, hc₁, _, _⟩ := hread t₂ r k t₁ v hcom₂ hr heq
+      exact hnc₁ (TxnHistory.exists_commitPos_iff.mp ⟨c₁, hc₁⟩)
+  refine ⟨fun hg1a => hnoUnc (hg1a.toHasUncommittedRead hwf), hnoUnc, ?_⟩
+  rintro ⟨t₁, t₂, k, v, r, hcom₂, hne, hr, hnotFinal | ⟨w, v', hrw, hwEv⟩⟩
+  · obtain ⟨_, _, _, hfin⟩ := hread t₂ r k t₁ v hcom₂ hr hne
+    exact hnotFinal hfin
+  · obtain ⟨c₁, hc₁, hlt, _⟩ := hread t₂ r k t₁ v hcom₂ hr hne
+    have hwc : w ≤ c₁ := hwf.le_commitPos_of_getElem? hc₁ hwEv rfl
+    omega
+
 /-! ### Isolation levels -/
 
-/-- **Read Uncommitted (`PL-1`)** ([Adya1999]): forbids write cycles (`G0`). -/
+/-- **Read Uncommitted (`PL-1`)** (intermediate step toward [Adya1999], locator not verified):
+forbids write cycles (`G0`). -/
 @[expose] def IsReadUncommitted (H : TxnHistory T K V) : Prop :=
   ¬ HasG0 H
 
-/-- **Read Committed (`PL-2`)** ([Adya1999]): forbids aborted reads (`G1a`),
+/-- **Read Committed (`PL-2`)** (intermediate step toward [Adya1999], locator not verified):
+forbids aborted reads (`G1a`), uncommitted reads on incomplete histories (`HasUncommittedRead`),
 intermediate reads (`G1b`), and circular information flow (`G1c`). -/
 @[expose] def IsReadCommitted (H : TxnHistory T K V) : Prop :=
-  ¬ HasG1a H ∧ ¬ HasG1b H ∧ ¬ HasG1c H
+  ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ ¬ HasG1c H
 
-/-- Operational **Snapshot Isolation** witness ([BerensonEtAl1995]; [FeketeEtAl2005])
-certifying that `snapPos : T → ℕ` assigns each committed transaction a snapshot cut satisfying
-snapshot reads, commit-ordered versions, and First-Committer-Wins. -/
+/-- Operational **Snapshot Isolation** witness (intermediate step toward [BerensonEtAl1995] and
+[FeketeEtAl2005], locators not verified) certifying that `snapPos : T → ℕ` assigns each committed
+transaction a snapshot cut satisfying intra-transaction `ReadYourOwnWrites`, committed snapshot
+reads, commit-ordered versions, and First-Committer-Wins. -/
 structure SnapshotIsolationWitness [DecidableEq T] (H : TxnHistory T K V)
     (snapPos : T → ℕ) : Prop where
   /-- Each committed transaction's snapshot occurs at one of its own event positions (ensuring
@@ -228,6 +293,8 @@ structure SnapshotIsolationWitness [DecidableEq T] (H : TxnHistory T K V)
   snap_le_read :
     ∀ (t : T) (r : ℕ) (k : K) (ver : Version T) (v : V),
       H.Committed t → H.events[r]? = some (.read t k ver v) → snapPos t ≤ r
+  /-- Intra-transaction read-your-own-writes consistency. -/
+  read_own_write : H.ReadYourOwnWrites
   /-- Per-key version order agrees with commit order on committed writers. -/
   verOrder_of_commitPos_lt :
     ∀ k t₁ t₂ c₁ c₂,
@@ -254,20 +321,23 @@ structure SnapshotIsolationWitness [DecidableEq T] (H : TxnHistory T K V)
       H.commitPos t₁ = some c₁ → H.commitPos t₂ = some c₂ →
       c₁ < snapPos t₂ ∨ c₂ < snapPos t₁
 
-/-- **Snapshot Isolation (`SI`)** ([BerensonEtAl1995]): there exists a snapshot
-position assignment `snapPos` satisfying `SnapshotIsolationWitness H snapPos`. -/
+/-- **Snapshot Isolation (`SI`)** (intermediate step toward [BerensonEtAl1995], locator not
+verified): there exists a snapshot position assignment `snapPos` satisfying
+`SnapshotIsolationWitness H snapPos`. -/
 @[expose] def IsSnapshotIsolation [DecidableEq T] (H : TxnHistory T K V) : Prop :=
   ∃ snapPos : T → ℕ, SnapshotIsolationWitness H snapPos
 
-/-- **Item-level Serializability (`PL-3` / `G1 + G2-item`-free)** ([Adya1999]):
-forbids aborted reads (`G1a`), intermediate reads (`G1b`), and item-level DSG cycles (`G2-item`). -/
+/-- **Item-level Serializability (`PL-2.99` / item-only `G1 + G2-item`-free)** (intermediate step
+toward [Adya1999], locator not verified): forbids aborted reads (`G1a`), uncommitted reads,
+intermediate reads (`G1b`), and item-level DSG cycles (`G2-item`). Predicate-level phantom cycles
+(`G2` of full `PL-3`) are out of scope of this item-level history model. -/
 @[expose] def IsSerializable (H : TxnHistory T K V) : Prop :=
-  ¬ HasG1a H ∧ ¬ HasG1b H ∧ ¬ HasG2Item H
+  ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ ¬ HasG2Item H
 
-/-- **Strict Serializability** (item-level serializability respecting real-time order): forbids
-`G1a`, `G1b`, and any cycle in `DSGEdge ∪ RealTimeOrder`. -/
+/-- **Item-level Strict Serializability** (item-level serializability respecting real-time order):
+forbids `G1a`, uncommitted reads, `G1b`, and any cycle in `DSGEdge ∪ RealTimeOrder`. -/
 @[expose] def IsStrictSerializable [DecidableEq T] (H : TxnHistory T K V) : Prop :=
-  ¬ HasG1a H ∧ ¬ HasG1b H ∧ Acyclic (StrictDSGEdge H)
+  ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ Acyclic (StrictDSGEdge H)
 
 /-! ### Snapshot Isolation edge-ordering lemmas -/
 
@@ -296,25 +366,19 @@ theorem commitPos_lt_of_verOrder (hsi : SnapshotIsolationWitness H snapPos) (hwf
     {k : K} {t₁ t₂ : T} {c₁ c₂ : ℕ}
     (hw₁ : H.WritesKey t₁ k) (hw₂ : H.WritesKey t₂ k)
     (hc₁ : H.commitPos t₁ = some c₁) (hc₂ : H.commitPos t₂ = some c₂)
-    (hord : H.verOrder k (.written t₁) (.written t₂)) : c₁ < c₂ := by
-  rcases Nat.lt_trichotomy c₁ c₂ with hlt | heq | hgt
-  · exact hlt
-  · subst heq
-    have : t₁ = t₂ := TxnHistory.commitPos_inj hc₁ hc₂
-    subst this
-    exact (hwf.verOrder_irrefl k (.written t₁) hord).elim
-  · exact (hwf.verOrder_asymm hord
-      (hsi.verOrder_of_commitPos_lt k t₂ t₁ c₂ c₁ hw₂ hw₁ hc₂ hc₁ hgt)).elim
+    (hord : H.verOrder k (.written t₁) (.written t₂)) : c₁ < c₂ :=
+  hwf.commitPos_lt_of_verOrder_of_mono hc₁ hc₂
+    (hsi.verOrder_of_commitPos_lt k t₂ t₁ c₂ c₁ hw₂ hw₁ hc₂ hc₁) hord
 
 /-- Every `WWEdge` under Snapshot Isolation satisfies `commitPos t₁ < snapPos t₂ ≤ commitPos t₂`. -/
 theorem commitPos_lt_snapPos_of_ww (hsi : SnapshotIsolationWitness H snapPos) (hwf : H.WellFormed)
     {t₁ t₂ : T} (hww : WWEdge H t₁ t₂) :
     ∃ c₁ c₂, H.commitPos t₁ = some c₁ ∧ H.commitPos t₂ = some c₂ ∧
       c₁ < snapPos t₂ ∧ snapPos t₂ ≤ c₂ := by
-  rcases hww with ⟨hcom₁, hcom₂, hne, k, hw₁, hw₂, hord⟩
+  rcases hww with ⟨hcom₁, hcom₂, hne, k, hw₁, hw₂, himm⟩
   obtain ⟨c₁, hc₁⟩ := TxnHistory.exists_commitPos_iff.mpr hcom₁
   obtain ⟨c₂, hc₂⟩ := TxnHistory.exists_commitPos_iff.mpr hcom₂
-  have hlt : c₁ < c₂ := hsi.commitPos_lt_of_verOrder hwf hw₁ hw₂ hc₁ hc₂ hord
+  have hlt : c₁ < c₂ := hsi.commitPos_lt_of_verOrder hwf hw₁ hw₂ hc₁ hc₂ himm.1
   have hs₁ : snapPos t₁ ≤ c₁ := hsi.snap_le_commit hwf hc₁
   have hs₂ : snapPos t₂ ≤ c₂ := hsi.snap_le_commit hwf hc₂
   rcases hsi.firstCommitterWins k t₁ t₂ c₁ c₂ hne hw₁ hw₂ hc₁ hc₂ with h | h
@@ -350,19 +414,19 @@ theorem commitPos_lt_commitPos_of_ww_wr (hsi : SnapshotIsolationWitness H snapPo
 theorem snapPos_lt_commitPos_of_rw (hsi : SnapshotIsolationWitness H snapPos) (hwf : H.WellFormed)
     {t₁ t₂ : T} (hrw : RWEdge H t₁ t₂) :
     ∃ c₂, H.commitPos t₂ = some c₂ ∧ snapPos t₁ < c₂ := by
-  rcases hrw with ⟨hcom₁, hcom₂, hne, k, ver, ⟨r, v, hr⟩, hw₂, hord⟩
+  rcases hrw with ⟨hcom₁, hcom₂, hne, k, ver, ⟨r, v, hr⟩, hw₂, himm⟩
   obtain ⟨c₂, hc₂⟩ := TxnHistory.exists_commitPos_iff.mpr hcom₂
   refine ⟨c₂, hc₂, ?_⟩
   by_cases hself : ver = .written t₁
   · subst hself
     obtain ⟨c₁, hc₁⟩ := TxnHistory.exists_commitPos_iff.mpr hcom₁
     have hw₁ : H.WritesKey t₁ k := hwf.writesKey_of_read_written hr
-    have hlt := hsi.commitPos_lt_of_verOrder hwf hw₁ hw₂ hc₁ hc₂ hord
+    have hlt := hsi.commitPos_lt_of_verOrder hwf hw₁ hw₂ hc₁ hc₂ himm.1
     have hs₁ := hsi.snap_le_commit hwf hc₁
     omega
   · have hge : snapPos t₁ ≤ c₂ := by
       by_contra hlt
-      exact hsi.read_latest t₁ r k ver v t₂ c₂ hcom₁ hr hself hw₂ hc₂ (Nat.lt_of_not_ge hlt) hord
+      exact hsi.read_latest t₁ r k ver v t₂ c₂ hcom₁ hr hself hw₂ hc₂ (Nat.lt_of_not_ge hlt) himm.1
     exact Nat.lt_of_le_of_ne hge (hsi.snap_ne_commit_of_ne hcom₁ hc₂ hne)
 
 /-- Along any nonempty `WW_WREdge` path `t₁ —(ww|wr)+→ t₂`, `commitPos t₁ < snapPos t₂`. -/
@@ -383,54 +447,46 @@ end SnapshotIsolationWitness
 
 /-! ### Complete isolation hierarchy inclusion theorems -/
 
-/-- **Strict Serializability implies Serializability.** -/
+/-- **Item-level Strict Serializability implies item-level Serializability.** -/
 theorem IsStrictSerializable.toSerializable [DecidableEq T] {H : TxnHistory T K V}
     (h : IsStrictSerializable H) : IsSerializable H := by
-  refine ⟨h.1, h.2.1, not_hasG2Item_iff_acyclic.mpr ⟨fun t ht => ?_⟩⟩
-  exact h.2.2.irrefl t (TransGen.mono (fun _ _ => Or.inl) t t ht)
+  rcases h with ⟨h1a, hunc, h1b, hacyc⟩
+  refine ⟨h1a, hunc, h1b, not_hasG2Item_iff_acyclic.mpr ⟨fun t ht => ?_⟩⟩
+  exact hacyc.irrefl t (TransGen.mono (fun _ _ => Or.inl) t t ht)
 
-/-- **Serializability implies Read Committed** ([Adya1999]). -/
+/-- **Item-level Serializability implies Read Committed** (intermediate step toward [Adya1999],
+locator not verified). -/
 theorem IsSerializable.toReadCommitted {H : TxnHistory T K V} (h : IsSerializable H) :
     IsReadCommitted H :=
-  ⟨h.1, h.2.1, fun hg1c => h.2.2 (hasG1c_imp_hasG2Item hg1c)⟩
+  let ⟨h1a, hunc, h1b, h2item⟩ := h
+  ⟨h1a, hunc, h1b, fun hg1c => h2item (hasG1c_imp_hasG2Item hg1c)⟩
 
-/-- **Read Committed implies Read Uncommitted** ([Adya1999]). -/
+/-- **Read Committed implies Read Uncommitted** (intermediate step toward [Adya1999], locator not
+verified). -/
 theorem IsReadCommitted.toReadUncommitted {H : TxnHistory T K V} (h : IsReadCommitted H) :
     IsReadUncommitted H :=
-  fun hg0 => h.2.2 (hasG0_imp_hasG1c hg0)
+  let ⟨_, _, _, hg1c⟩ := h
+  fun hg0 => hg1c (hasG0_imp_hasG1c hg0)
 
-/-- **Operational Snapshot Isolation forbids `G1` (`G1a`, `G1b`, and `G1c`)**
-([Adya1999]; [BerensonEtAl1995]). -/
-theorem IsSnapshotIsolation.toNoG1 [DecidableEq T] {H : TxnHistory T K V}
-    (hsi : IsSnapshotIsolation H) (hwf : H.WellFormed) :
-    ¬ HasG1a H ∧ ¬ HasG1b H ∧ ¬ HasG1c H := by
-  rcases hsi with ⟨snapPos, hw⟩
-  refine ⟨?_, ?_, ?_⟩
-  · rintro ⟨t₁, t₂, k, hcom₂, hab₁, r, v, hr⟩
-    by_cases heq : t₁ = t₂
-    · subst heq
-      exact hwf.not_committed_and_aborted hcom₂ hab₁
-    · obtain ⟨c₁, hc₁, _, _⟩ := hw.read_from_committed t₂ r k t₁ v hcom₂ hr heq
-      exact hwf.not_committed_and_aborted (TxnHistory.exists_commitPos_iff.mp ⟨c₁, hc₁⟩) hab₁
-  · rintro ⟨t₁, t₂, k, v, r, hcom₂, hne, hr, hnotFinal | ⟨w, v', hrw, hwEv⟩⟩
-    · obtain ⟨_, _, _, hfin⟩ := hw.read_from_committed t₂ r k t₁ v hcom₂ hr hne
-      exact hnotFinal hfin
-    · obtain ⟨c₁, hc₁, hlt, _⟩ := hw.read_from_committed t₂ r k t₁ v hcom₂ hr hne
-      have hsr : snapPos t₂ ≤ r := hw.snap_le_read t₂ r k (.written t₁) v hcom₂ hr
-      have hwc : w ≤ c₁ := hwf.le_commitPos_of_getElem? hc₁ hwEv rfl
-      omega
-  · rw [not_hasG1c_iff_acyclic]
-    refine acyclic_of_rank (f := H.commitRank) fun t₁ t₂ he => ?_
-    obtain ⟨c₁, c₂, hc₁, hc₂, hlt⟩ := hw.commitPos_lt_commitPos_of_ww_wr hwf he
-    rw [TxnHistory.commitRank_of_commitPos hc₁, TxnHistory.commitRank_of_commitPos hc₂]
-    exact hlt
-
-/-- **Snapshot Isolation implies Read Committed** ([Adya1999]). -/
+/-- **Operational Snapshot Isolation implies Read Committed (`G1`-free and uncommitted-read-free)**
+(intermediate step toward [Adya1999] and [BerensonEtAl1995], locators not verified). -/
 theorem IsSnapshotIsolation.toReadCommitted [DecidableEq T] {H : TxnHistory T K V}
-    (hsi : IsSnapshotIsolation H) (hwf : H.WellFormed) : IsReadCommitted H :=
-  hsi.toNoG1 hwf
+    (hsi : IsSnapshotIsolation H) (hwf : H.WellFormed) : IsReadCommitted H := by
+  rcases hsi with ⟨snapPos, hw⟩
+  have ⟨hno1a, hnoUnc, hno1b⟩ := noDirtyOrIntermediateReads_of_read_from_committed hwf
+    fun t r k w v hcom hr hne => by
+      obtain ⟨c_w, hc_w, hlt, hfin⟩ := hw.read_from_committed t r k w v hcom hr hne
+      have hsr : snapPos t ≤ r := hw.snap_le_read t r k (.written w) v hcom hr
+      exact ⟨c_w, hc_w, Nat.lt_of_lt_of_le hlt hsr, hfin⟩
+  refine ⟨hno1a, hnoUnc, hno1b, ?_⟩
+  rw [not_hasG1c_iff_acyclic]
+  refine acyclic_of_rank (f := H.commitRank) fun t₁ t₂ he => ?_
+  obtain ⟨c₁, c₂, hc₁, hc₂, hlt⟩ := hw.commitPos_lt_commitPos_of_ww_wr hwf he
+  rw [TxnHistory.commitRank_of_commitPos hc₁, TxnHistory.commitRank_of_commitPos hc₂]
+  exact hlt
 
-/-- **Snapshot Isolation forbids `G-single`** (single anti-dependency cycles; [Adya1999]). -/
+/-- **Operational Snapshot Isolation forbids `G-single`** (single anti-dependency cycles;
+intermediate step toward [Adya1999] and [AdyaLiskovONeil2000], locators not verified). -/
 theorem IsSnapshotIsolation.toNoGSingle [DecidableEq T] {H : TxnHistory T K V}
     (hsi : IsSnapshotIsolation H) (hwf : H.WellFormed) : ¬ HasGSingle H := by
   rcases hsi with ⟨snapPos, hw⟩

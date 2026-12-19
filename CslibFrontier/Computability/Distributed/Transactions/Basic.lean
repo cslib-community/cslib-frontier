@@ -15,31 +15,35 @@ public import CslibFrontier.Computability.Distributed.Transactions.Protocols
 /-!
 # Distributed Transactions, Adya Isolation Hierarchy, SSI, and 2PC + S2PL
 
-This barrel module re-exports the transactional isolation and concurrency-control development under
-`Cslib.Distributed.Transactions`:
+This barrel module re-exports the intermediate transactional isolation and concurrency-control
+formalization under `Cslib.Distributed.Transactions` (pending primary-source verification for the
+cited database papers; locators not verified):
 
 * `Transactions.History`: multi-version transactional histories (`Version`, `TxnEvent`,
   `TxnHistory`), event predicates (`Committed`, `Aborted`, `WritesKey`, `ReadsVersion`,
-  `FinalWriteVal`), real-time positions (`startPos`, `commitPos`, `RealTimeOrder`, `commitRank`),
-  `TxnHistory.WellFormed`, and the decidable finite-trace checker `checkTraceWF`.
-* `Transactions.AdyaDSG`: Adya's Direct Serialization Graph edges (`WWEdge`, `WREdge`, `RWEdge`,
-  `WW_WREdge`, `DSGEdge`, `StrictDSGEdge`), generalized phenomena (`HasG0`, `HasG1a`, `HasG1b`,
-  `HasG1c`, `HasGSingle`, `HasG2Item`), isolation levels (`IsReadUncommitted`, `IsReadCommitted`,
-  `IsSnapshotIsolation`, `IsSerializable`, `IsStrictSerializable`), and hierarchy inclusions
+  `FinalWriteVal`, `ReadYourOwnWritesKey`, `ReadYourOwnWrites`), real-time positions (`startPos`,
+  `commitPos`, `RealTimeOrder`, `commitRank`), `TxnHistory.WellFormed`, and decidable finite-trace
+  checkers (`checkTraceWF`, `checkReadYourOwnWrites`).
+* `Transactions.AdyaDSG`: direct item-level DSG edges (`ImmediateNextVersion`, `WWEdge`, `WREdge`,
+  `RWEdge`, `WW_WREdge`, `DSGEdge`, `StrictDSGEdge`), item-level phenomena (`HasG0`, `HasG1a`,
+  `HasUncommittedRead`, `HasG1b`, `HasG1c`, `HasGSingle`, `HasG2Item`), isolation levels
+  (`IsReadUncommitted`, `IsReadCommitted`, `IsSnapshotIsolation`, `IsSerializable` (item-level
+  `PL-2.99` without predicate-level `G2`), `IsStrictSerializable`), and hierarchy inclusions
   (`IsStrictSerializable.toSerializable`, `IsSerializable.toReadCommitted`,
-  `IsSnapshotIsolation.toNoG1`, `IsSnapshotIsolation.toReadCommitted`,
-  `IsSnapshotIsolation.toNoGSingle`, `IsReadCommitted.toReadUncommitted`).
+  `IsSnapshotIsolation.toReadCommitted`, `IsSnapshotIsolation.toNoGSingle`,
+  `IsReadCommitted.toReadUncommitted`).
 * `Transactions.Anomalies`: finite well-formed separation counterexamples across the hierarchy —
-  Lost Update (`exists_readCommitted_not_snapshotIsolation`), Write-Skew
+  Lost Update (`exists_readCommitted_not_snapshotIsolation`), Write-Skew with disjoint write sets
   (`exists_snapshotIsolation_not_serializable_writeSkew`), Fekete's Read-Only Anomaly
-  (`exists_snapshotIsolation_readOnlyAnomaly`), and non-strict serializability
+  (`exists_snapshotIsolation_readOnlyAnomaly`), and non-strict item-level serializability
   (`exists_serializable_not_strictSerializable`).
-* `Transactions.Protocols`: Fekete / Cahill–Röhm–Fekete dangerous-structure theorem
-  (`si_cycle_has_consecutive_rw`), Serializable Snapshot Isolation correctness
-  (`ssi_implies_serializable`), Strict Two-Phase Locking (`IsS2PL`,
-  `s2pl_implies_strictSerializable`), and the distributed `2PC` + per-shard `S2PL` composition
-  (`LocalShardS2PL`, `DistributedTwoPCS2PL`, `distributed_2pc_s2pl_strictSerializable`) reusing
-  `Cslib.Distributed.AtomicCommit.TwoPhaseCommit`.
+* `Transactions.Protocols`: dangerous-structure theorem (`HasDangerousStructure`,
+  `si_cycle_has_consecutive_rw`, `SnapshotIsolationWitness.dangerousStructure_concurrent`),
+  Serializable Snapshot Isolation correctness (`ssi_implies_serializable`), Strong Strict /
+  Rigorous Two-Phase Locking (`IsS2PL`, `s2pl_implies_strictSerializable`), and the abstract
+  fail-stop distributed `2PC` + per-shard `S2PL` composition (`LocalShardS2PL`,
+  `DistributedTwoPCS2PL`, `distributed_2pc_s2pl_strictSerializable_failStop`, tracking #7289)
+  reusing `Cslib.Distributed.AtomicCommit.TwoPhaseCommit`.
 
 ## References
 

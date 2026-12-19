@@ -14,23 +14,24 @@ import CslibFrontier.Foundations.Relation.Acyclic
 # Strict Isolation Hierarchy Separations and Concrete Anomalies
 
 This module constructs explicit finite well-formed multi-version histories establishing strict
-separations across the transactional isolation hierarchy ([BerensonEtAl1995]; [Adya1999];
-[FeketeEtAl2005]):
+separations across the item-level transactional isolation hierarchy as an intermediate
+formalization step pending primary-source verification ([BerensonEtAl1995], locator not verified;
+[Adya1999], locator not verified; [FeketeEtAl2005], locator not verified):
 
 1. **Lost Update (`P4` / `G-single`):** `lostUpdateHistory` satisfies `IsReadCommitted` yet
-   exhibits a `G-single` cycle (`0 —ww→ 1 —rw→ 0`), refuting `IsSnapshotIsolation`
+   exhibits a direct `G-single` cycle (`0 —ww→ 1 —rw→ 0`), refuting `IsSnapshotIsolation`
    (`exists_readCommitted_not_snapshotIsolation`).
 2. **Write-Skew (`A5B` / `G2-item`):** `writeSkewHistory` is a 2-transaction, 2-key history with
-   disjoint write sets satisfying `IsSnapshotIsolation` while exhibiting the 2-cycle
-   `0 —rw→ 1 —rw→ 0`, refuting `IsSerializable`
+   explicitly disjoint write sets satisfying `IsSnapshotIsolation` while exhibiting the direct
+   2-cycle `0 —rw→ 1 —rw→ 0`, refuting item-level `IsSerializable`
    (`exists_snapshotIsolation_not_serializable_writeSkew`).
 3. **Fekete Read-Only Anomaly:** `readOnlyAnomalyHistory` is a 3-transaction, 2-key history under
    `IsSnapshotIsolation` whose transaction `2` is purely read-only (`∀ k, ¬ WritesKey 2 k`) yet
-   participates in the 3-cycle `0 —wr→ 2 —rw→ 1 —rw→ 0`, refuting `IsSerializable`
-   (`exists_snapshotIsolation_readOnlyAnomaly`).
-4. **Stale Read After Real-Time Commit:** `nonStrictSerializableHistory` satisfies `IsSerializable`
-   (acyclic `DSGEdge`) yet has a 2-cycle `0 —RT→ 1 —rw→ 0` in `StrictDSGEdge`, refuting
-   `IsStrictSerializable` (`exists_serializable_not_strictSerializable`).
+   participates in the direct 3-cycle `0 —wr→ 2 —rw→ 1 —rw→ 0`, refuting item-level
+   `IsSerializable` (`exists_snapshotIsolation_readOnlyAnomaly`).
+4. **Stale Read After Real-Time Commit:** `nonStrictSerializableHistory` satisfies item-level
+   `IsSerializable` (acyclic `DSGEdge`) yet has a 2-cycle `0 —RT→ 1 —rw→ 0` in `StrictDSGEdge`,
+   refuting `IsStrictSerializable` (`exists_serializable_not_strictSerializable`).
 
 ## Main definitions
 
@@ -39,18 +40,18 @@ separations across the transactional isolation hierarchy ([BerensonEtAl1995]; [A
 * `Cslib.Distributed.Transactions.readOnlyAnomalyHistory`: 3-transaction, 2-key Read-Only
   Anomaly witness.
 * `Cslib.Distributed.Transactions.nonStrictSerializableHistory`: 2-transaction, 1-key
-  Serializable but non-Strict-Serializable witness.
+  item-level Serializable but non-Strict-Serializable witness.
 
 ## Main results
 
 * `Cslib.Distributed.Transactions.exists_readCommitted_not_snapshotIsolation`: Read Committed
   does not imply Snapshot Isolation.
 * `Cslib.Distributed.Transactions.exists_snapshotIsolation_not_serializable_writeSkew`: Snapshot
-  Isolation does not imply Serializability (via Write-Skew with disjoint write sets).
+  Isolation does not imply item-level Serializability (via Write-Skew with disjoint write sets).
 * `Cslib.Distributed.Transactions.exists_snapshotIsolation_readOnlyAnomaly`: Snapshot Isolation
   admits a non-serializable cycle involving a read-only transaction.
-* `Cslib.Distributed.Transactions.exists_serializable_not_strictSerializable`: Serializability
-  does not imply Strict Serializability.
+* `Cslib.Distributed.Transactions.exists_serializable_not_strictSerializable`: item-level
+  Serializability does not imply Strict Serializability.
 
 ## References
 
@@ -77,6 +78,14 @@ private theorem not_hasG1a_of_all {T K V : Type*} {H : TxnHistory T K V}
   have hm := List.all_eq_true.mp h (.abort t₁) (List.mem_of_getElem? hi)
   simp at hm
 
+private theorem not_hasUncommittedRead_of_all {T K V : Type*} {H : TxnHistory T K V}
+    (h : H.events.all (fun e => match e with | .read _ _ (.written _) _ => false | _ => true) =
+      true) :
+    ¬ HasUncommittedRead H := by
+  rintro ⟨t₁, t₂, k, _, _, _, v, hr⟩
+  have hm := List.all_eq_true.mp h (.read t₂ k (.written t₁) v) (List.mem_of_getElem? hr)
+  simp at hm
+
 private theorem not_hasG1b_of_all {T K V : Type*} {H : TxnHistory T K V}
     (h : H.events.all (fun e => match e with | .read _ _ (.written _) _ => false | _ => true) =
       true) :
@@ -93,20 +102,49 @@ private theorem not_wr_of_all {T K V : Type*} {H : TxnHistory T K V}
   have hm := List.all_eq_true.mp h (.read t₂ k (.written t₁) v) (List.mem_of_getElem? hi)
   simp at hm
 
+private def checkDisjointWrites {T K V : Type*} [DecidableEq T] [DecidableEq K]
+    (ev : List (TxnEvent T K V)) : Bool :=
+  ev.all fun e₁ => ev.all fun e₂ =>
+    match e₁, e₂ with
+    | .write t₁ k₁ _, .write t₂ k₂ _ => if decide (k₁ = k₂) then decide (t₁ = t₂) else true
+    | _, _ => true
+
 private theorem disjoint_writes_of_all {T K V : Type*} [DecidableEq T] [DecidableEq K]
-    {H : TxnHistory T K V}
-    (h : H.events.all (fun e₁ => H.events.all fun e₂ =>
-      match e₁, e₂ with
-      | .write t₁ k₁ _, .write t₂ k₂ _ => if k₁ == k₂ then decide (t₁ = t₂) else true
-      | _, _ => true) = true)
+    {H : TxnHistory T K V} (h : checkDisjointWrites H.events = true)
     {t₁ t₂ : T} {k : K} (hne : t₁ ≠ t₂)
     (hw₁ : H.WritesKey t₁ k) (hw₂ : H.WritesKey t₂ k) : False := by
   rcases hw₁ with ⟨_, v₁, hi⟩
   rcases hw₂ with ⟨_, v₂, hj⟩
   have h1 := List.all_eq_true.mp h (.write t₁ k v₁) (List.mem_of_getElem? hi)
   have h2 := List.all_eq_true.mp h1 (.write t₂ k v₂) (List.mem_of_getElem? hj)
-  simp only [beq_self_eq_true, ↓reduceIte, decide_eq_true_eq] at h2
+  simp only [decide_true, ↓reduceIte, decide_eq_true_eq] at h2
   exact hne h2
+
+private theorem immediateNextVersion_fin_succ {n : ℕ} {K V : Type*}
+    {ev : List (TxnEvent (Fin n) K V)} {k : K} {u : Version (Fin n)} {t₂ : Fin n}
+    (h : finVerRank u + 1 = finVerRank (.written t₂)) :
+    ImmediateNextVersion (TxnHistory.mk ev finVerOrder) k u t₂ := by
+  refine ⟨?_, fun m _ _ h₁ h₂ => ?_⟩
+  · change finVerRank u < finVerRank (.written t₂)
+    omega
+  · change finVerRank u < finVerRank (.written m) at h₁
+    change finVerRank (.written m) < finVerRank (.written t₂) at h₂
+    omega
+
+private theorem immediateNextVersion_of_disjoint {n : ℕ} {K V : Type*}
+    {ev : List (TxnEvent (Fin n) K V)} {k : K} {u : Version (Fin n)} {t₂ : Fin n}
+    (hord : finVerRank u < finVerRank (.written t₂))
+    (hdisj : ∀ {m : Fin n}, m ≠ t₂ →
+      (TxnHistory.mk ev finVerOrder).WritesKey m k →
+      (TxnHistory.mk ev finVerOrder).WritesKey t₂ k → False)
+    (hw₂ : (TxnHistory.mk ev finVerOrder).WritesKey t₂ k) :
+    ImmediateNextVersion (TxnHistory.mk ev finVerOrder) k u t₂ := by
+  refine ⟨hord, fun m _ hwm _ hlt => ?_⟩
+  have hmeq : m = t₂ := by
+    by_contra hne
+    exact hdisj hne hwm hw₂
+  subst hmeq
+  exact Nat.lt_irrefl _ hlt
 
 /-- Shared decidable checker discharging `IsSnapshotIsolation` for a finite `Fin n`-indexed
 history with `finVerOrder` and pairwise disjoint write sets. -/
@@ -114,14 +152,12 @@ private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
     {ev : List (TxnEvent (Fin n) (Fin m) ℕ)} (snap : Fin n → ℕ)
     (howner : ∀ t : Fin n, (TxnHistory.mk ev finVerOrder).Committed t →
       ∃ e, ev[snap t]? = some e ∧ e.tx = t)
-    (hdisj : ev.all (fun e₁ => ev.all fun e₂ =>
-      match e₁, e₂ with
-      | .write t₁ k₁ _, .write t₂ k₂ _ => if decide (k₁ = k₂) then decide (t₁ = t₂) else true
-      | _, _ => true) = true)
+    (hdisj : checkDisjointWrites ev = true)
     (hle : (List.range ev.length).all (fun i =>
       match ev[i]? with
       | some (.read tx _ _ _) => decide (snap tx ≤ i)
       | _ => true) = true)
+    (hryow : checkReadYourOwnWrites ev = true)
     (hread : ∀ (t : Fin n) (r : ℕ) (k : Fin m) (w : Fin n) (v : ℕ),
       (TxnHistory.mk ev finVerOrder).Committed t →
       ev[r]? = some (.read t k (.written w) v) → w ≠ t →
@@ -143,15 +179,7 @@ private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
             | _ => true
       | _ => true) = true) :
     IsSnapshotIsolation (TxnHistory.mk ev finVerOrder) := by
-  have hdisj' : ∀ {t₁ t₂ : Fin n} {k : Fin m}, t₁ ≠ t₂ →
-      (TxnHistory.mk ev finVerOrder).WritesKey t₁ k →
-      (TxnHistory.mk ev finVerOrder).WritesKey t₂ k → False := by
-    intro t₁ t₂ k hne ⟨_, v₁, hi⟩ ⟨_, v₂, hj⟩
-    have h1 := List.all_eq_true.mp hdisj (.write t₁ k v₁) (List.mem_of_getElem? hi)
-    have h2 := List.all_eq_true.mp h1 (.write t₂ k v₂) (List.mem_of_getElem? hj)
-    simp only [decide_true, ↓reduceIte, decide_eq_true_eq] at h2
-    exact hne h2
-  refine ⟨snap, ⟨howner, ?_, ?_, hread, ?_, ?_⟩⟩
+  refine ⟨snap, ⟨howner, ?_, ReadYourOwnWrites.of_check hryow, ?_, hread, ?_, ?_⟩⟩
   · intro t r k ver v _ hr
     have hm := List.all_eq_true.mp hle r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
     simp only [hr, decide_eq_true_eq] at hm
@@ -162,7 +190,7 @@ private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
       rw [hc₁] at hc₂
       cases hc₂
       omega
-    exact (hdisj' hne hw₁ hw₂).elim
+    exact (disjoint_writes_of_all (H := TxnHistory.mk ev finVerOrder) hdisj hne hw₁ hw₂).elim
   · intro t r k ver v w c_w _ hr hself ⟨j, v', hj⟩ hc_w hlt
     have hm :=
       List.all_eq_true.mp hlatest r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
@@ -172,7 +200,7 @@ private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
     simp only [hj, ↓reduceIte, hc_w, hlt, decide_eq_true_eq] at hm'
     exact hm'
   · intro k t₁ t₂ _ _ hne hw₁ hw₂ _ _
-    exact (hdisj' hne hw₁ hw₂).elim
+    exact (disjoint_writes_of_all (H := TxnHistory.mk ev finVerOrder) hdisj hne hw₁ hw₂).elim
 
 /-! ### 1. Lost Update (`P4`): Read Committed but not Snapshot Isolation -/
 
@@ -194,25 +222,29 @@ theorem lostUpdateHistory_wellFormed : lostUpdateHistory.WellFormed :=
 
 /-- `lostUpdateHistory` satisfies Read Committed. -/
 theorem lostUpdateHistory_readCommitted : IsReadCommitted lostUpdateHistory := by
-  refine ⟨not_hasG1a_of_all (by decide), not_hasG1b_of_all (by decide), ?_⟩
+  refine ⟨not_hasG1a_of_all (by decide), not_hasUncommittedRead_of_all (by decide),
+    not_hasG1b_of_all (by decide), ?_⟩
   rw [not_hasG1c_iff_acyclic]
   refine acyclic_of_rank (f := Fin.val) fun t₁ t₂ he => ?_
-  rcases he with ⟨_, _, _, _, _, _, hord⟩ | hwr
-  · exact Nat.succ_lt_succ_iff.mp hord
+  rcases he with ⟨_, _, _, _, _, _, himm⟩ | hwr
+  · exact Nat.succ_lt_succ_iff.mp himm.1
   · exact (not_wr_of_all (by decide) hwr).elim
 
-/-- `lostUpdateHistory` exhibits a `G-single` cycle (`0 —ww→ 1 —rw→ 0`). -/
+/-- `lostUpdateHistory` exhibits a direct `G-single` cycle (`0 —ww→ 1 —rw→ 0`). -/
 theorem lostUpdateHistory_hasGSingle : HasGSingle lostUpdateHistory := by
   have hcom0 : lostUpdateHistory.Committed 0 := ⟨3, rfl⟩
   have hcom1 : lostUpdateHistory.Committed 1 := ⟨5, rfl⟩
   have hrw : RWEdge lostUpdateHistory 1 0 :=
-    ⟨hcom1, hcom0, by decide, 0, .init, ⟨1, 0, rfl⟩, ⟨2, 1, rfl⟩, Nat.zero_lt_succ 0⟩
+    ⟨hcom1, hcom0, by decide, 0, .init, ⟨1, 0, rfl⟩, ⟨2, 1, rfl⟩,
+      immediateNextVersion_fin_succ rfl⟩
   have hww : WWEdge lostUpdateHistory 0 1 :=
-    ⟨hcom0, hcom1, by decide, 0, ⟨2, 1, rfl⟩, ⟨4, 2, rfl⟩, Nat.succ_lt_succ (by decide)⟩
+    ⟨hcom0, hcom1, by decide, 0, ⟨2, 1, rfl⟩, ⟨4, 2, rfl⟩,
+      immediateNextVersion_fin_succ rfl⟩
   exact ⟨1, 0, hrw, TransGen.single (Or.inl hww)⟩
 
 /-- **Strict separation (`Read Committed ⊄ Snapshot Isolation`):** there exists a finite
-well-formed history satisfying `IsReadCommitted` that violates `IsSnapshotIsolation`. -/
+well-formed history satisfying `IsReadCommitted` that violates `IsSnapshotIsolation` (intermediate
+step toward [BerensonEtAl1995] and [Adya1999], locators not verified). -/
 theorem exists_readCommitted_not_snapshotIsolation :
     ∃ H : TxnHistory (Fin 2) (Fin 1) ℕ,
       H.WellFormed ∧ IsReadCommitted H ∧ ¬ IsSnapshotIsolation H :=
@@ -221,9 +253,10 @@ theorem exists_readCommitted_not_snapshotIsolation :
 
 /-! ### 2. Write-Skew (`A5B`): Snapshot Isolation but not Serializable -/
 
-/-- Write-Skew history ([BerensonEtAl1995]) on 2 transactions and 2 keys:
-`0` reads `x=1, y=1` and writes `x=0`; `1` reads `x=1, y=1` and writes `y=0`. Their write sets
-are disjoint, so Snapshot Isolation admits the execution, yet `0 —rw→ 1 —rw→ 0` forms a cycle. -/
+/-- Write-Skew history (intermediate step toward [BerensonEtAl1995], locator not verified) on 2
+transactions and 2 keys: `0` reads `x=1, y=1` and writes `x=0`; `1` reads `x=1, y=1` and writes
+`y=0`. Their write sets are disjoint, so Snapshot Isolation admits the execution, yet
+`0 —rw→ 1 —rw→ 0` forms a direct DSG cycle. -/
 @[expose] def writeSkewHistory : TxnHistory (Fin 2) (Fin 2) ℕ where
   events :=
     [ .read 0 0 .init 1,
@@ -249,7 +282,7 @@ theorem writeSkewHistory_disjoint_writes {t₁ t₂ : Fin 2} {k : Fin 2}
 /-- `writeSkewHistory` satisfies operational Snapshot Isolation. -/
 theorem writeSkewHistory_snapshotIsolation : IsSnapshotIsolation writeSkewHistory := by
   refine snapshotIsolation_of_disjoint_check (fun t : Fin 2 => t.val) ?_ (by decide) (by decide)
-    ?_ (by decide)
+    (by decide) ?_ (by decide)
   · intro t _
     match t with
     | ⟨0, _⟩ => exact ⟨.read 0 0 .init 1, rfl, rfl⟩
@@ -261,34 +294,41 @@ theorem writeSkewHistory_snapshotIsolation : IsSnapshotIsolation writeSkewHistor
     have hm := List.all_eq_true.mp hno (.read t k (.written w) v) (List.mem_of_getElem? hr)
     cases hm
 
-/-- `writeSkewHistory` exhibits the 2-cycle `0 —rw→ 1 —rw→ 0`. -/
+/-- `writeSkewHistory` exhibits the direct 2-cycle `0 —rw→ 1 —rw→ 0`. -/
 theorem writeSkewHistory_rw_cycle :
     RWEdge writeSkewHistory 0 1 ∧ RWEdge writeSkewHistory 1 0 := by
   have hcom0 : writeSkewHistory.Committed 0 := ⟨6, rfl⟩
   have hcom1 : writeSkewHistory.Committed 1 := ⟨7, rfl⟩
+  have himm01 : ImmediateNextVersion writeSkewHistory 1 .init 1 :=
+    immediateNextVersion_of_disjoint (Nat.zero_lt_succ 1)
+      (fun hne => writeSkewHistory_disjoint_writes hne) ⟨5, 0, rfl⟩
   exact
-    ⟨⟨hcom0, hcom1, by decide, 1, .init, ⟨2, 1, rfl⟩, ⟨5, 0, rfl⟩, Nat.zero_lt_succ 1⟩,
-     ⟨hcom1, hcom0, by decide, 0, .init, ⟨1, 1, rfl⟩, ⟨4, 0, rfl⟩, Nat.zero_lt_succ 0⟩⟩
+    ⟨⟨hcom0, hcom1, by decide, 1, .init, ⟨2, 1, rfl⟩, ⟨5, 0, rfl⟩, himm01⟩,
+     ⟨hcom1, hcom0, by decide, 0, .init, ⟨1, 1, rfl⟩, ⟨4, 0, rfl⟩,
+        immediateNextVersion_fin_succ rfl⟩⟩
 
-/-- **Strict separation (`Snapshot Isolation ⊄ Serializability` via Write-Skew):** there exists a
-finite well-formed 2-transaction, 2-key history with disjoint write sets satisfying
-`IsSnapshotIsolation` while exhibiting a 2-cycle `0 —rw→ 1 —rw→ 0`, refuting `IsSerializable`. -/
+/-- **Strict separation (`Snapshot Isolation ⊄ item-level Serializability` via Write-Skew)**
+(intermediate step toward [BerensonEtAl1995], locator not verified): there exists a finite
+well-formed 2-transaction, 2-key history with disjoint write sets satisfying `IsSnapshotIsolation`
+while exhibiting a direct 2-cycle `0 —rw→ 1 —rw→ 0`, refuting `IsSerializable`. -/
 theorem exists_snapshotIsolation_not_serializable_writeSkew :
     ∃ H : TxnHistory (Fin 2) (Fin 2) ℕ,
       H.WellFormed ∧ IsSnapshotIsolation H ∧
+      (∀ k, ¬ (H.WritesKey 0 k ∧ H.WritesKey 1 k)) ∧
       RWEdge H 0 1 ∧ RWEdge H 1 0 ∧ ¬ IsSerializable H := by
   obtain ⟨h01, h10⟩ := writeSkewHistory_rw_cycle
   refine ⟨writeSkewHistory, writeSkewHistory_wellFormed, writeSkewHistory_snapshotIsolation,
-    h01, h10, fun hser => hser.2.2 ⟨0, TransGen.head (Or.inr (Or.inr h01))
+    fun _ ⟨hw₀, hw₁⟩ => writeSkewHistory_disjoint_writes (by decide) hw₀ hw₁,
+    h01, h10, fun ⟨_, _, _, h2item⟩ => h2item ⟨0, TransGen.head (Or.inr (Or.inr h01))
       (TransGen.single (Or.inr (Or.inr h10)))⟩⟩
 
 /-! ### 3. Fekete Read-Only Anomaly under Snapshot Isolation -/
 
-/-- Fekete Read-Only Anomaly history ([FeketeEtAl2005]) on 3 transactions
-(`0 = T₁`, `1 = T₂`, `2 = T_ro`) and 2 keys (`0 = x`, `1 = y`): `T₁` updates `y` and commits;
-concurrent `T₂` reads initial `x, y` and later updates `x`; read-only `T_ro` starts between the
-two commits, reading initial `x` and `T₁`'s `y`, creating the cycle
-`0 —wr→ 2 —rw→ 1 —rw→ 0`. -/
+/-- Fekete Read-Only Anomaly history (intermediate step toward [FeketeEtAl2005], locator not
+verified) on 3 transactions (`0 = T₁`, `1 = T₂`, `2 = T_ro`) and 2 keys (`0 = x`, `1 = y`): `T₁`
+updates `y` and commits; concurrent `T₂` reads initial `x, y` and later updates `x`; read-only
+`T_ro` starts between the two commits, reading initial `x` and `T₁`'s `y`, creating the direct
+cycle `0 —wr→ 2 —rw→ 1 —rw→ 0`. -/
 @[expose] def readOnlyAnomalyHistory : TxnHistory (Fin 3) (Fin 2) ℕ where
   events :=
     [ .read 0 1 .init 0,
@@ -322,7 +362,8 @@ theorem readOnlyAnomalyHistory_snapshotIsolation : IsSnapshotIsolation readOnlyA
     | 0 => 0
     | 1 => 1
     | 2 => 5
-  refine snapshotIsolation_of_disjoint_check snap ?_ (by decide) (by decide) ?_ (by decide)
+  refine snapshotIsolation_of_disjoint_check snap ?_ (by decide) (by decide) (by decide) ?_
+    (by decide)
   · intro t _
     match t with
     | ⟨0, _⟩ => exact ⟨.read 0 1 .init 0, rfl, rfl⟩
@@ -346,9 +387,10 @@ theorem readOnlyAnomalyHistory_snapshotIsolation : IsSnapshotIsolation readOnlyA
     simp only [hj', decide_eq_true_eq] at hm'
     exact hm'
 
-/-- **Fekete Read-Only Anomaly under Snapshot Isolation** ([FeketeEtAl2005]): there exists a
-finite well-formed 3-transaction Snapshot Isolation history containing a committed read-only
-transaction `t_ro` that participates in a `G2-item` DSG cycle, refuting `IsSerializable`. -/
+/-- **Fekete Read-Only Anomaly under Snapshot Isolation** (intermediate step toward
+[FeketeEtAl2005], locator not verified): there exists a finite well-formed 3-transaction Snapshot
+Isolation history containing a committed read-only transaction `t_ro` that participates in a direct
+`G2-item` DSG cycle, refuting `IsSerializable`. -/
 theorem exists_snapshotIsolation_readOnlyAnomaly :
     ∃ (H : TxnHistory (Fin 3) (Fin 2) ℕ) (t_ro : Fin 3),
       H.WellFormed ∧ IsSnapshotIsolation H ∧
@@ -359,16 +401,20 @@ theorem exists_snapshotIsolation_readOnlyAnomaly :
   have hcom2 : readOnlyAnomalyHistory.Committed 2 := ⟨7, rfl⟩
   have hwr02 : WREdge readOnlyAnomalyHistory 0 2 :=
     ⟨hcom0, hcom2, by decide, 1, ⟨3, 20, rfl⟩, ⟨6, 20, rfl⟩⟩
+  have himm21 : ImmediateNextVersion readOnlyAnomalyHistory 0 .init 1 :=
+    immediateNextVersion_of_disjoint (Nat.zero_lt_succ 1)
+      (fun hne => disjoint_writes_of_all (H := readOnlyAnomalyHistory) (by decide) hne) ⟨8, 11, rfl⟩
   have hrw21 : RWEdge readOnlyAnomalyHistory 2 1 :=
-    ⟨hcom2, hcom1, by decide, 0, .init, ⟨5, 0, rfl⟩, ⟨8, 11, rfl⟩, Nat.zero_lt_succ 1⟩
+    ⟨hcom2, hcom1, by decide, 0, .init, ⟨5, 0, rfl⟩, ⟨8, 11, rfl⟩, himm21⟩
   have hrw10 : RWEdge readOnlyAnomalyHistory 1 0 :=
-    ⟨hcom1, hcom0, by decide, 1, .init, ⟨2, 0, rfl⟩, ⟨3, 20, rfl⟩, Nat.zero_lt_succ 0⟩
+    ⟨hcom1, hcom0, by decide, 1, .init, ⟨2, 0, rfl⟩, ⟨3, 20, rfl⟩,
+      immediateNextVersion_fin_succ rfl⟩
   have hcyc : TransGen (DSGEdge readOnlyAnomalyHistory) 2 2 :=
     TransGen.head (Or.inr (Or.inr hrw21))
       (TransGen.head (Or.inr (Or.inr hrw10)) (TransGen.single (Or.inr (Or.inl hwr02))))
   exact ⟨readOnlyAnomalyHistory, 2, readOnlyAnomalyHistory_wellFormed,
     readOnlyAnomalyHistory_snapshotIsolation, hcom2, readOnlyAnomalyHistory_readOnly,
-    hcyc, fun hser => hser.2.2 ⟨2, hcyc⟩⟩
+    hcyc, fun ⟨_, _, _, h2item⟩ => h2item ⟨2, hcyc⟩⟩
 
 /-! ### 4. Serializable but not Strict Serializable -/
 
@@ -387,10 +433,11 @@ while `DSGEdge ∪ RealTimeOrder` has the 2-cycle `0 —RT→ 1 —rw→ 0`. -/
 theorem nonStrictSerializableHistory_wellFormed : nonStrictSerializableHistory.WellFormed :=
   WellFormed.of_checkTraceWF_fin (by decide)
 
-/-- `nonStrictSerializableHistory` is Serializable (`DSGEdge` has only `1 → 0`). -/
+/-- `nonStrictSerializableHistory` is item-level Serializable (`DSGEdge` has only `1 → 0`). -/
 theorem nonStrictSerializableHistory_serializable :
     IsSerializable nonStrictSerializableHistory := by
-  refine ⟨not_hasG1a_of_all (by decide), not_hasG1b_of_all (by decide), ?_⟩
+  refine ⟨not_hasG1a_of_all (by decide), not_hasUncommittedRead_of_all (by decide),
+    not_hasG1b_of_all (by decide), ?_⟩
   rw [not_hasG2Item_iff_acyclic]
   refine acyclic_of_rank (f := fun t : Fin 2 => 1 - t.val) fun t₁ t₂ he => ?_
   rcases he with ⟨_, _, hne, k, hw₁, hw₂, _⟩ | hwr | ⟨_, _, _, k, ver, hr, hw, _⟩
@@ -412,8 +459,8 @@ theorem nonStrictSerializableHistory_serializable :
     subst h2
     decide
 
-/-- **Strict separation (`Serializability ⊄ Strict Serializability`):** there exists a finite
-well-formed history satisfying `IsSerializable` whose `DSGEdge ∪ RealTimeOrder` has a cycle,
+/-- **Strict separation (`item-level Serializability ⊄ Strict Serializability`):** there exists a
+finite well-formed history satisfying `IsSerializable` whose `DSGEdge ∪ RealTimeOrder` has a cycle,
 refuting `IsStrictSerializable`. -/
 theorem exists_serializable_not_strictSerializable :
     ∃ H : TxnHistory (Fin 2) (Fin 1) ℕ,
@@ -421,10 +468,11 @@ theorem exists_serializable_not_strictSerializable :
   have hrt : nonStrictSerializableHistory.RealTimeOrder 0 1 :=
     ⟨1, 2, by decide, by decide, by omega⟩
   have hrw : RWEdge nonStrictSerializableHistory 1 0 :=
-    ⟨⟨3, rfl⟩, ⟨1, rfl⟩, by decide, 0, .init, ⟨2, 0, rfl⟩, ⟨0, 1, rfl⟩, Nat.zero_lt_succ 0⟩
+    ⟨⟨3, rfl⟩, ⟨1, rfl⟩, by decide, 0, .init, ⟨2, 0, rfl⟩, ⟨0, 1, rfl⟩,
+      immediateNextVersion_fin_succ rfl⟩
   refine ⟨nonStrictSerializableHistory, nonStrictSerializableHistory_wellFormed,
-    nonStrictSerializableHistory_serializable, fun hss => ?_⟩
-  exact hss.2.2.irrefl 0
+    nonStrictSerializableHistory_serializable, fun ⟨_, _, _, hacyc⟩ => ?_⟩
+  exact hacyc.irrefl 0
     (TransGen.head (Or.inr hrt) (TransGen.single (Or.inl (Or.inr (Or.inr hrw)))))
 
 end Cslib.Distributed.Transactions

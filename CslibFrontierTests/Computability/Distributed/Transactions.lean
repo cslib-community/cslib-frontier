@@ -8,21 +8,28 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Distributed.Transactions.Basic
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
+import Mathlib.Data.Fintype.Fin
 
 /-! Concrete kernel-checked witnesses for `Cslib.Distributed.Transactions`:
-1. Executable `decide` checks of `checkTraceWF`, `startPos`, and `commitPos` on the four
-   separation counterexamples (`lostUpdateHistory`, `writeSkewHistory`, `readOnlyAnomalyHistory`,
-   `nonStrictSerializableHistory`), plus an instantiation of `si_cycle_has_consecutive_rw` on
+1. Executable `decide` checks of `checkTraceWF`, `checkReadYourOwnWrites`, `startPos`, and
+   `commitPos` on the four separation counterexamples (`lostUpdateHistory`, `writeSkewHistory`,
+   `readOnlyAnomalyHistory`, `nonStrictSerializableHistory`), plus instantiation of
+   `si_cycle_has_consecutive_rw` and `SnapshotIsolationWitness.dangerousStructure_concurrent` on
    Write-Skew.
-2. Non-vacuity witnesses for `HasG0` (dirty write cycle), `HasG1a` (aborted read), and `HasG1b`
-   (intermediate read) on well-formed histories.
-3. Concrete Serializable Snapshot Isolation (`SSI`) trace with an anti-dependency edge but no
-   dangerous structure, discharging `IsSerializable` via `ssi_implies_serializable`.
-4. Concrete 2-shard, 3-transaction distributed `2PC + per-shard S2PL` trace with `decide`-checked
-   `TwoPCReachable` executions (two all-`yes` committing transactions and one cohort-`no` aborting
-   transaction), exercising `DistributedTwoPCS2PL.uniformAgreement`,
-   `DistributedTwoPCS2PL.not_committed_of_vote_no`, `DistributedTwoPCS2PL.toIsS2PL`, and
-   `distributed_2pc_s2pl_strictSerializable`. -/
+2. Non-vacuity and boundary witnesses for `HasG0` (dirty write cycle), `HasG1a` (aborted read),
+   `HasUncommittedRead` on an incomplete history, `HasG1b` (intermediate read), and an
+   intra-transaction `ReadYourOwnWrites` violation refuting both `IsSnapshotIsolation` and
+   `IsS2PL`.
+3. Concrete Serializable Snapshot Isolation (`SSI`) traces — including a strictly serial
+   3-transaction chain with two consecutive direct `RWEdge`s that does not trigger
+   `HasDangerousStructure` — discharging item-level `IsSerializable` via
+   `ssi_implies_serializable`.
+4. Concrete 2-shard, 3-transaction fail-stop distributed `2PC + per-shard S2PL` trace with
+   `LTS.foldlM_eq_some_iff_mTr`-verified `TwoPCReachable` executions (two all-`yes` committing
+   transactions and one cohort-`no` aborting transaction), exercising
+   `DistributedTwoPCS2PL.uniformAgreement`, `DistributedTwoPCS2PL.not_committed_of_vote_no`,
+   `DistributedTwoPCS2PL.toIsS2PL`, and `distributed_2pc_s2pl_strictSerializable_failStop`. -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.Transactions
@@ -34,35 +41,50 @@ open Cslib.Distributed.Transactions.TxnHistory
 
 example :
     checkTraceWF lostUpdateHistory.events = true ∧
+    checkReadYourOwnWrites lostUpdateHistory.events = true ∧
     lostUpdateHistory.startPos 0 = some 0 ∧
     lostUpdateHistory.commitPos 0 = some 3 ∧
     lostUpdateHistory.commitPos 1 = some 5 ∧
     checkTraceWF writeSkewHistory.events = true ∧
+    checkReadYourOwnWrites writeSkewHistory.events = true ∧
     writeSkewHistory.commitPos 0 = some 6 ∧
     writeSkewHistory.commitPos 1 = some 7 ∧
     checkTraceWF readOnlyAnomalyHistory.events = true ∧
+    checkReadYourOwnWrites readOnlyAnomalyHistory.events = true ∧
     readOnlyAnomalyHistory.startPos 2 = some 5 ∧
     readOnlyAnomalyHistory.commitPos 0 = some 4 ∧
     readOnlyAnomalyHistory.commitPos 2 = some 7 ∧
     readOnlyAnomalyHistory.commitPos 1 = some 9 ∧
     checkTraceWF nonStrictSerializableHistory.events = true ∧
+    checkReadYourOwnWrites nonStrictSerializableHistory.events = true ∧
     nonStrictSerializableHistory.commitPos 0 = some 1 ∧
     nonStrictSerializableHistory.startPos 1 = some 2 := by
   decide
 
-example :
-    ∃ t₁ t₂ t₃ c₁ c₂ c₃,
-      RWEdge writeSkewHistory t₁ t₂ ∧ RWEdge writeSkewHistory t₂ t₃ ∧
-      writeSkewHistory.commitPos t₁ = some c₁ ∧
-      writeSkewHistory.commitPos t₂ = some c₂ ∧
-      writeSkewHistory.commitPos t₃ = some c₃ ∧
-      c₃ < c₂ ∧ c₃ ≤ c₁ := by
+example : HasDangerousStructure writeSkewHistory := by
   obtain ⟨h01, h10⟩ := writeSkewHistory_rw_cycle
   exact si_cycle_has_consecutive_rw writeSkewHistory_wellFormed
     writeSkewHistory_snapshotIsolation
     ⟨0, TransGen.head (Or.inr (Or.inr h01)) (TransGen.single (Or.inr (Or.inr h10)))⟩
 
-/-! ### 2. Non-vacuity witnesses for `HasG0`, `HasG1a`, and `HasG1b` -/
+example :
+    RWEdge writeSkewHistory 0 1 ∧ RWEdge writeSkewHistory 1 0 ∧
+    writeSkewHistory.commitPos 0 = some 6 ∧ writeSkewHistory.commitPos 1 = some 7 ∧
+    ∀ snapPos, SnapshotIsolationWitness writeSkewHistory snapPos →
+      ∃ t₁ t₂ t₃ c₁ c₂ c₃,
+        RWEdge writeSkewHistory t₁ t₂ ∧ RWEdge writeSkewHistory t₂ t₃ ∧
+        writeSkewHistory.commitPos t₁ = some c₁ ∧
+        writeSkewHistory.commitPos t₂ = some c₂ ∧
+        writeSkewHistory.commitPos t₃ = some c₃ ∧
+        c₃ < c₂ ∧ c₃ ≤ c₁ ∧
+        snapPos t₁ < c₂ ∧ snapPos t₂ < c₁ ∧ snapPos t₂ < c₃ ∧ snapPos t₃ < c₂ := by
+  obtain ⟨h01, h10⟩ := writeSkewHistory_rw_cycle
+  have hds : HasDangerousStructure writeSkewHistory :=
+    ⟨0, 1, 0, 6, 7, 6, h01, h10, by decide, by decide, by decide, by omega, by omega⟩
+  exact ⟨h01, h10, by decide, by decide,
+    fun _ hsw => hsw.dangerousStructure_concurrent writeSkewHistory_wellFormed hds⟩
+
+/-! ### 2. Non-vacuity and boundary witnesses (`G0`, `G1a`, uncommitted reads, `G1b`, RYOW) -/
 
 private def dirtyWriteVerOrder : Fin 2 → Version (Fin 2) → Version (Fin 2) → Prop
   | 0, u, v => finVerRank u < finVerRank v
@@ -123,10 +145,20 @@ example :
           | 0, 1 => exact Or.inr trivial
           | 1, 0 => exact Or.inl trivial
           | 0, 0 | 1, 1 => exact (hne rfl).elim }
+  have himm01 : ImmediateNextVersion dirtyWriteHistory 0 (.written 0) 1 := by
+    refine ⟨Nat.succ_lt_succ (by decide), fun m _ _ h₁ h₂ => ?_⟩
+    change 1 < m.val + 1 at h₁
+    change m.val + 1 < 2 at h₂
+    omega
+  have himm10 : ImmediateNextVersion dirtyWriteHistory 1 (.written 1) 0 := by
+    refine ⟨trivial, fun m _ _ h₁ h₂ => ?_⟩
+    match m with
+    | 0 => exact h₂
+    | 1 => exact h₁
   have hww01 : WWEdge dirtyWriteHistory 0 1 :=
-    ⟨⟨4, rfl⟩, ⟨5, rfl⟩, by decide, 0, ⟨0, 1, rfl⟩, ⟨1, 2, rfl⟩, Nat.succ_lt_succ (by decide)⟩
+    ⟨⟨4, rfl⟩, ⟨5, rfl⟩, by decide, 0, ⟨0, 1, rfl⟩, ⟨1, 2, rfl⟩, himm01⟩
   have hww10 : WWEdge dirtyWriteHistory 1 0 :=
-    ⟨⟨5, rfl⟩, ⟨4, rfl⟩, by decide, 1, ⟨2, 2, rfl⟩, ⟨3, 1, rfl⟩, trivial⟩
+    ⟨⟨5, rfl⟩, ⟨4, rfl⟩, by decide, 1, ⟨2, 2, rfl⟩, ⟨3, 1, rfl⟩, himm10⟩
   have hg0 : HasG0 dirtyWriteHistory := ⟨0, TransGen.head hww01 (TransGen.single hww10)⟩
   exact ⟨hwf, hg0, fun hru => hru hg0⟩
 
@@ -144,6 +176,40 @@ example :
   have hg1a : HasG1a abortedReadHistory := ⟨0, 1, 0, ⟨3, rfl⟩, ⟨2, rfl⟩, ⟨1, 1, rfl⟩⟩
   exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1a, fun hrc => hrc.1 hg1a⟩
 
+/-- Incomplete-history dirty read: transaction `0` writes and neither commits nor aborts while
+committed transaction `1` reads `0`'s write. Refutes `IsReadCommitted`, `IsSerializable`, and
+`IsStrictSerializable` via `HasUncommittedRead` even though `HasG1a` is false. -/
+private def incompleteDirtyReadHistory : TxnHistory (Fin 2) (Fin 1) ℕ where
+  events :=
+    [ .write 0 0 1,
+      .read 1 0 (.written 0) 1,
+      .commit 1 ]
+  verOrder := finVerOrder
+
+example :
+    incompleteDirtyReadHistory.WellFormed ∧
+      ¬ HasG1a incompleteDirtyReadHistory ∧
+      HasUncommittedRead incompleteDirtyReadHistory ∧
+      ¬ IsReadCommitted incompleteDirtyReadHistory ∧
+      ¬ IsSerializable incompleteDirtyReadHistory ∧
+      ¬ IsStrictSerializable incompleteDirtyReadHistory := by
+  have hnc0 : ¬ incompleteDirtyReadHistory.Committed 0 := by
+    intro h
+    obtain ⟨c, hc⟩ := exists_commitPos_iff.mpr h
+    have hnone : incompleteDirtyReadHistory.commitPos 0 = none := by decide
+    rw [hnone] at hc
+    cases hc
+  have hnoG1a : ¬ HasG1a incompleteDirtyReadHistory := by
+    rintro ⟨t₁, _, _, _, ⟨i, hi⟩, _⟩
+    have hno : incompleteDirtyReadHistory.events.all
+        (fun e => match e with | .abort _ => false | _ => true) = true := by decide
+    have hm := List.all_eq_true.mp hno (.abort t₁) (List.mem_of_getElem? hi)
+    simp at hm
+  have hunc : HasUncommittedRead incompleteDirtyReadHistory :=
+    ⟨0, 1, 0, ⟨2, rfl⟩, hnc0, ⟨1, 1, rfl⟩⟩
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hnoG1a, hunc,
+    fun hrc => hrc.2.1 hunc, fun hser => hser.2.1 hunc, fun hss => hss.2.1 hunc⟩
+
 private def intermediateReadHistory : TxnHistory (Fin 2) (Fin 1) ℕ where
   events :=
     [ .write 0 0 1,
@@ -158,9 +224,32 @@ example :
       ¬ IsReadCommitted intermediateReadHistory := by
   have hg1b : HasG1b intermediateReadHistory :=
     ⟨0, 1, 0, 1, 1, ⟨4, rfl⟩, by decide, rfl, Or.inr ⟨2, 2, by omega, rfl⟩⟩
-  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1b, fun hrc => hrc.2.1 hg1b⟩
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hg1b, fun ⟨_, _, hno1b, _⟩ => hno1b hg1b⟩
 
-/-! ### 3. Serializable Snapshot Isolation (`SSI`) trace -/
+/-- Intra-transaction read-your-own-writes violation: transaction `0` writes `1` to key `0` and
+subsequently reads `.init` (`0`) on the same key before committing. Rejected by both
+`IsSnapshotIsolation` and `IsS2PL`. -/
+private def staleSelfReadHistory : TxnHistory (Fin 1) (Fin 1) ℕ where
+  events :=
+    [ .write 0 0 1,
+      .read 0 0 .init 0,
+      .commit 0 ]
+  verOrder := finVerOrder
+
+example :
+    staleSelfReadHistory.WellFormed ∧
+      ¬ staleSelfReadHistory.ReadYourOwnWrites ∧
+      ¬ IsSnapshotIsolation staleSelfReadHistory ∧
+      ¬ IsS2PL staleSelfReadHistory := by
+  have hnoRYOW : ¬ staleSelfReadHistory.ReadYourOwnWrites := by
+    intro hryow
+    have h := (hryow 0 0 1 0 .init 0 1 ⟨2, rfl⟩ rfl (by omega) rfl).1
+    cases h
+  exact ⟨WellFormed.of_checkTraceWF_fin (by decide), hnoRYOW,
+    fun ⟨_, hsw⟩ => hnoRYOW hsw.read_own_write,
+    fun hs2pl => hnoRYOW hs2pl.read_own_write⟩
+
+/-! ### 3. Serializable Snapshot Isolation (`SSI`) traces -/
 
 private def ssiHistory : TxnHistory (Fin 2) (Fin 2) ℕ where
   events :=
@@ -186,7 +275,7 @@ private theorem ssiHistory_snapshotIsolation : IsSnapshotIsolation ssiHistory :=
   let snap : Fin 2 → ℕ
     | 0 => 1
     | 1 => 0
-  refine ⟨snap, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨snap, ⟨?_, ?_, ReadYourOwnWrites.of_check (by decide), ?_, ?_, ?_, ?_⟩⟩
   · intro t _
     match t with
     | 0 => exact ⟨.write 0 0 2, rfl, rfl⟩
@@ -236,11 +325,15 @@ example :
       RWEdge ssiHistory 1 0 ∧ ¬ HasDangerousStructure ssiHistory ∧
       IsSerializable ssiHistory := by
   have hwf : ssiHistory.WellFormed := WellFormed.of_checkTraceWF_fin (by decide)
+  have himm10 : ImmediateNextVersion ssiHistory 0 .init 0 := by
+    refine ⟨Nat.zero_lt_succ 0, fun m _ _ _ h₂ => ?_⟩
+    change m.val + 1 < 1 at h₂
+    omega
   have hrw10 : RWEdge ssiHistory 1 0 :=
-    ⟨⟨4, rfl⟩, ⟨2, rfl⟩, by decide, 0, .init, ⟨0, 1, rfl⟩, ⟨1, 2, rfl⟩, Nat.zero_lt_succ 0⟩
+    ⟨⟨4, rfl⟩, ⟨2, rfl⟩, by decide, 0, .init, ⟨0, 1, rfl⟩, ⟨1, 2, rfl⟩, himm10⟩
   have hnoDang : ¬ HasDangerousStructure ssiHistory := by
-    rintro ⟨t₁, t₂, _, ⟨_, _, hne₁₂, k₁, ver₁, ⟨_, v₁, hr₁⟩, _⟩,
-        ⟨_, _, _, k₂, ver₂, ⟨_, v₂, hr₂⟩, _⟩⟩
+    rintro ⟨t₁, t₂, _, _, _, _, ⟨_, _, hne₁₂, k₁, ver₁, ⟨_, v₁, hr₁⟩, _⟩,
+        ⟨_, _, _, k₂, ver₂, ⟨_, v₂, hr₂⟩, _⟩, _⟩
     have honly : ssiHistory.events.all
         (fun e => match e with | .read tx _ _ _ => decide (tx = 1) | _ => true) = true := by
       decide
@@ -252,39 +345,134 @@ example :
   exact ⟨hwf, ssiHistory_snapshotIsolation, hrw10, hnoDang,
     ssi_implies_serializable hwf ssiHistory_snapshotIsolation hnoDang⟩
 
+/-- Strictly serial 3-transaction trace (`0 ; 1 ; 2`) exhibiting two consecutive direct `RWEdge`s
+(`0 —rw→ 1 —rw→ 2`) with `commitPos 0 < commitPos 1 < commitPos 2`: excluded from
+`HasDangerousStructure` by the commit-order guard `c₃ < c₂`, so `ssi_implies_serializable`
+applies directly. -/
+private def serialRWChainHistory : TxnHistory (Fin 3) (Fin 2) ℕ where
+  events :=
+    [ .read 0 0 .init 0,
+      .commit 0,
+      .write 1 0 1,
+      .read 1 1 .init 0,
+      .commit 1,
+      .write 2 1 1,
+      .commit 2 ]
+  verOrder := finVerOrder
+
+private theorem serialRWChain_disjoint {t₁ t₂ : Fin 3} {k : Fin 2} (hne : t₁ ≠ t₂)
+    (hw₁ : serialRWChainHistory.WritesKey t₁ k) (hw₂ : serialRWChainHistory.WritesKey t₂ k) :
+    False := by
+  rcases hw₁ with ⟨_, v₁, hi⟩
+  rcases hw₂ with ⟨_, v₂, hj⟩
+  have hchk : serialRWChainHistory.events.all (fun e₁ => serialRWChainHistory.events.all fun e₂ =>
+      match e₁, e₂ with
+      | .write a k₁ _, .write b k₂ _ => if k₁ == k₂ then decide (a = b) else true
+      | _, _ => true) = true := by decide
+  have h1 := List.all_eq_true.mp hchk (.write t₁ k v₁) (List.mem_of_getElem? hi)
+  have h2 := List.all_eq_true.mp h1 (.write t₂ k v₂) (List.mem_of_getElem? hj)
+  simp only [beq_self_eq_true, ↓reduceIte, decide_eq_true_eq] at h2
+  exact hne h2
+
+private theorem serialRWChain_snapshotIsolation : IsSnapshotIsolation serialRWChainHistory := by
+  let snap : Fin 3 → ℕ
+    | 0 => 0
+    | 1 => 2
+    | 2 => 5
+  refine ⟨snap, ⟨?_, ?_, ReadYourOwnWrites.of_check (by decide), ?_, ?_, ?_, ?_⟩⟩
+  · intro t _
+    match t with
+    | 0 => exact ⟨.read 0 0 .init 0, rfl, rfl⟩
+    | 1 => exact ⟨.write 1 0 1, rfl, rfl⟩
+    | 2 => exact ⟨.write 2 1 1, rfl, rfl⟩
+  · intro t r k ver v _ hr
+    have hchk : (List.range serialRWChainHistory.events.length).all (fun i =>
+        match serialRWChainHistory.events[i]? with
+        | some (.read tx _ _ _) => decide (snap tx ≤ i)
+        | _ => true) = true := by decide
+    have hm := List.all_eq_true.mp hchk r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
+    simp only [hr, decide_eq_true_eq] at hm
+    exact hm
+  · intro k t₁ t₂ c₁ c₂ hw₁ hw₂ hc₁ hc₂ hlt
+    have hne : t₁ ≠ t₂ := fun h => by
+      subst h
+      rw [hc₁] at hc₂
+      cases hc₂
+      omega
+    exact (serialRWChain_disjoint hne hw₁ hw₂).elim
+  · intro t r k w v _ hr _
+    have hno : serialRWChainHistory.events.all
+        (fun e => match e with | .read _ _ (.written _) _ => false | _ => true) = true := by
+      decide
+    have hm := List.all_eq_true.mp hno (.read t k (.written w) v) (List.mem_of_getElem? hr)
+    simp at hm
+  · intro t r k ver v w c_w _ hr _ ⟨j, v', hj⟩ hc_w hlt
+    have hchk : (List.range serialRWChainHistory.events.length).all (fun ri =>
+        match serialRWChainHistory.events[ri]? with
+        | some (.read tx key _ _) =>
+          (List.range serialRWChainHistory.events.length).all fun wi =>
+            match serialRWChainHistory.events[wi]? with
+            | some (.write wr kw _) =>
+              if kw == key then
+                match serialRWChainHistory.commitPos wr with
+                | some cw => decide (¬ cw < snap tx)
+                | none => true
+              else true
+            | _ => true
+        | _ => true) = true := by decide
+    have hm := List.all_eq_true.mp hchk r (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hr).1)
+    simp only [hr] at hm
+    have hm' := List.all_eq_true.mp hm j (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hj).1)
+    simp only [hj, beq_self_eq_true, ↓reduceIte, hc_w, decide_eq_true_eq] at hm'
+    exact (hm' hlt).elim
+  · intro k t₁ t₂ _ _ hne hw₁ hw₂ _ _
+    exact (serialRWChain_disjoint hne hw₁ hw₂).elim
+
+example :
+    serialRWChainHistory.WellFormed ∧
+      IsSnapshotIsolation serialRWChainHistory ∧
+      RWEdge serialRWChainHistory 0 1 ∧
+      RWEdge serialRWChainHistory 1 2 ∧
+      ¬ HasDangerousStructure serialRWChainHistory ∧
+      IsSerializable serialRWChainHistory := by
+  have hwf : serialRWChainHistory.WellFormed := WellFormed.of_checkTraceWF_fin (by decide)
+  have himm01 : ImmediateNextVersion serialRWChainHistory 0 .init 1 := by
+    refine ⟨Nat.zero_lt_succ 1, fun m _ hwm _ hlt => ?_⟩
+    have hm : m = 1 := by
+      by_contra hne
+      exact serialRWChain_disjoint hne hwm ⟨2, 1, rfl⟩
+    subst hm
+    exact Nat.lt_irrefl _ hlt
+  have himm12 : ImmediateNextVersion serialRWChainHistory 1 .init 2 := by
+    refine ⟨Nat.zero_lt_succ 2, fun m _ hwm _ hlt => ?_⟩
+    have hm : m = 2 := by
+      by_contra hne
+      exact serialRWChain_disjoint hne hwm ⟨5, 1, rfl⟩
+    subst hm
+    exact Nat.lt_irrefl _ hlt
+  have hrw01 : RWEdge serialRWChainHistory 0 1 :=
+    ⟨⟨1, rfl⟩, ⟨4, rfl⟩, by decide, 0, .init, ⟨0, 0, rfl⟩, ⟨2, 1, rfl⟩, himm01⟩
+  have hrw12 : RWEdge serialRWChainHistory 1 2 :=
+    ⟨⟨4, rfl⟩, ⟨6, rfl⟩, by decide, 1, .init, ⟨3, 0, rfl⟩, ⟨5, 1, rfl⟩, himm12⟩
+  have hnoDang : ¬ HasDangerousStructure serialRWChainHistory := by
+    rintro ⟨_, t₂, t₃, _, c₂, c₃, _, ⟨_, _, _, k, ver, ⟨_, v₁, hr⟩, ⟨_, v₂, hw⟩, _⟩, _, hc₂, hc₃,
+      hlt₃₂, _⟩
+    have hchk : serialRWChainHistory.events.all (fun e₁ => serialRWChainHistory.events.all fun e₂ =>
+        match e₁, e₂ with
+        | .read a k₁ _ _, .write b k₂ _ => if k₁ == k₂ then decide (a.val < b.val) else true
+        | _, _ => true) = true := by decide
+    have h1 := List.all_eq_true.mp hchk (.read t₂ k ver v₁) (List.mem_of_getElem? hr)
+    have h2 := List.all_eq_true.mp h1 (.write t₃ k v₂) (List.mem_of_getElem? hw)
+    simp only [beq_self_eq_true, ↓reduceIte, decide_eq_true_eq] at h2
+    have hmono : ∀ a b : Fin 3, a.val < b.val →
+        serialRWChainHistory.commitRank a < serialRWChainHistory.commitRank b := by decide
+    have hlt₂₃ := hmono t₂ t₃ h2
+    rw [commitRank_of_commitPos hc₂, commitRank_of_commitPos hc₃] at hlt₂₃
+    omega
+  exact ⟨hwf, serialRWChain_snapshotIsolation, hrw01, hrw12, hnoDang,
+    ssi_implies_serializable hwf serialRWChain_snapshotIsolation hnoDang⟩
+
 /-! ### 4. Distributed `2PC` + per-shard `S2PL` trace on `Fin 2` shards -/
-
-private def execValid {State Label : Type*} (step? : State → Label → Option State) :
-    State → List Label → Bool
-  | _, [] => true
-  | s, a :: as =>
-    match step? s a with
-    | some s' => execValid step? s' as
-    | none => false
-
-private def execState {State Label : Type*} (step? : State → Label → Option State) :
-    State → List Label → State
-  | s, [] => s
-  | s, a :: as =>
-    match step? s a with
-    | some s' => execState step? s' as
-    | none => s
-
-private theorem canReach_execState_of_execValid {State Label : Type*}
-    {step? : State → Label → Option State} {s : State} {tr : List Label}
-    (hv : execValid step? s tr = true) :
-    ({ Tr := fun s a s' => step? s a = some s' } : LTS State Label).CanReach s
-      (execState step? s tr) := by
-  refine ⟨tr, ?_⟩
-  induction tr generalizing s with
-  | nil => exact .refl
-  | cons a as ih =>
-    simp only [execValid, execState] at hv ⊢
-    cases hstep : step? s a with
-    | none => simp [hstep] at hv
-    | some s' =>
-      simp only [hstep] at hv
-      exact .stepL hstep (ih hv)
 
 private def trCommit2 : List (TwoPCAction (Fin 2)) :=
   [ .sendRequests, .recvRequest 1, .recvVote 1 .yes, .coordCommit, .recvVerdict 1 .commit ]
@@ -299,9 +487,12 @@ private def votesOf : Fin 3 → Fin 2 → Vote
   | 2, 1 => .no
 
 private def stateOf : Fin 3 → TwoPCState (Fin 2)
-  | 0 => execState (twoPCStep? (0 : Fin 2) (votesOf 0)) (twoPCStart (Fin 2)) trCommit2
-  | 1 => execState (twoPCStep? (0 : Fin 2) (votesOf 1)) (twoPCStart (Fin 2)) trCommit2
-  | 2 => execState (twoPCStep? (0 : Fin 2) (votesOf 2)) (twoPCStart (Fin 2)) trAbort2
+  | 0 => (trCommit2.foldlM (twoPCStep? (0 : Fin 2) (votesOf 0)) (twoPCStart (Fin 2))).getD
+      (twoPCStart (Fin 2))
+  | 1 => (trCommit2.foldlM (twoPCStep? (0 : Fin 2) (votesOf 1)) (twoPCStart (Fin 2))).getD
+      (twoPCStart (Fin 2))
+  | 2 => (trAbort2.foldlM (twoPCStep? (0 : Fin 2) (votesOf 2)) (twoPCStart (Fin 2))).getD
+      (twoPCStart (Fin 2))
 
 private def twoPCS2PLHistory : TxnHistory (Fin 3) (Fin 2) ℕ where
   events :=
@@ -395,7 +586,7 @@ private theorem twoPCS2PL_read_from_committed (s : Fin 2) (t : Fin 3) (r : ℕ) 
 
 private theorem twoPCS2PL_localShard (s : Fin 2) :
     LocalShardS2PL twoPCS2PLHistory id stateOf s := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro k t₁ t₂ w₁ w₂ v₁ v₂ c₁ c₂ _ hne hw₁ hw₂ hc₁ hc₂
     have hchk : (List.range twoPCS2PLHistory.events.length).all (fun i =>
         (List.range twoPCS2PLHistory.events.length).all fun j =>
@@ -426,6 +617,8 @@ private theorem twoPCS2PL_localShard (s : Fin 2) :
     have h2 := List.all_eq_true.mp h1 w₂ (List.mem_range.mpr (List.getElem?_eq_some_iff.mp hw₂).1)
     simp only [hr₁, hw₂, beq_iff_eq, hne, ↓reduceIte, hc₁, hc₂, decide_eq_true_eq] at h2
     exact h2
+  · intro k _
+    exact ReadYourOwnWrites.of_check (H := twoPCS2PLHistory) (by decide) k
   · intro k t₁ t₂ w₂ v₂ c₁ _ _ hc₁ hw₂ hcom₂ hlt
     exact twoPCS2PL_handover k t₁ t₂ w₂ v₂ c₁ hc₁ hw₂ hcom₂ hlt
   · intro t r k w v hsk _ hr _
@@ -451,6 +644,8 @@ private theorem twoPCS2PL_localShard (s : Fin 2) :
 
 example :
     twoPCS2PLHistory.WellFormed ∧
+    (∀ t : Fin 3, UniformAgreement (stateOf t).decision) ∧
+    IsS2PL twoPCS2PLHistory ∧
     IsStrictSerializable twoPCS2PLHistory ∧
     ¬ twoPCS2PLHistory.Committed 2 := by
   have hwf : twoPCS2PLHistory.WellFormed := WellFormed.of_checkTraceWF_fin (by decide)
@@ -461,21 +656,15 @@ example :
       twoPCState := stateOf
       twoPC_reachable := fun t => by
         match t with
-        | 0 => exact canReach_execState_of_execValid (by decide)
-        | 1 => exact canReach_execState_of_execValid (by decide)
-        | 2 => exact canReach_execState_of_execValid (by decide)
-      coord_decided_of_shard_commit := fun t s hs => by
-        match t, s with
-        | 0, 0 | 0, 1 => exact ⟨.commit, by decide⟩
-        | 1, 0 | 1, 1 => exact ⟨.commit, by decide⟩
-        | 2, 0 =>
-          have hab : (stateOf 2).decision 0 = some .abort := by decide
-          rw [hab] at hs
-          cases hs
-        | 2, 1 =>
-          have hab : (stateOf 2).decision 1 = some .abort := by decide
-          rw [hab] at hs
-          cases hs
+        | 0 =>
+          exact ⟨trCommit2, (LTS.foldlM_eq_some_iff_mTr (twoPCStep? (0 : Fin 2) (votesOf 0))
+            (twoPCStart (Fin 2)) (stateOf 0) trCommit2).mp rfl⟩
+        | 1 =>
+          exact ⟨trCommit2, (LTS.foldlM_eq_some_iff_mTr (twoPCStep? (0 : Fin 2) (votesOf 1))
+            (twoPCStart (Fin 2)) (stateOf 1) trCommit2).mp rfl⟩
+        | 2 =>
+          exact ⟨trAbort2, (LTS.foldlM_eq_some_iff_mTr (twoPCStep? (0 : Fin 2) (votesOf 2))
+            (twoPCStart (Fin 2)) (stateOf 2) trAbort2).mp rfl⟩
       committed_iff_coord_commit := fun t => by
         match t with
         | 0 => exact ⟨fun _ => by decide, fun _ => ⟨2, rfl⟩⟩
@@ -490,7 +679,8 @@ example :
             rw [hab] at h
             cases h
       shard_s2pl := twoPCS2PL_localShard }
-  exact ⟨hwf, distributed_2pc_s2pl_strictSerializable hwf cfg,
+  exact ⟨hwf, fun t => cfg.uniformAgreement t, cfg.toIsS2PL,
+    distributed_2pc_s2pl_strictSerializable_failStop hwf cfg,
     cfg.not_committed_of_vote_no ⟨1, rfl⟩⟩
 
 end CslibFrontierTests.Distributed.Transactions

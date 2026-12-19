@@ -8,69 +8,84 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.Transactions.AdyaDSG
-public import CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit
+public import CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit.Defs
+import CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit.Correctness
 import CslibFrontier.Foundations.Relation.Acyclic
 import Mathlib.Data.Finset.Max
 
 /-!
-# Serializable Snapshot Isolation (SSI), Strict 2PL, and Distributed 2PC + S2PL
+# Serializable Snapshot Isolation (SSI), Strong Strict 2PL, and Fail-Stop 2PC + S2PL
 
-This module proves three concurrency-control theorems built on the Adya DSG hierarchy
-(`CslibFrontier.Computability.Distributed.Transactions.AdyaDSG`) and the existing fail-stop
-Two-Phase Commit (`2PC`) formalization
-(`CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit`):
+This module provides intermediate formalization steps (pending primary-source verification for the
+cited concurrency-control papers; locators not verified for [FeketeEtAl2005],
+[CahillRohmFekete2009], and the locking sections of [Gray1978]) built on the item-level Adya DSG
+hierarchy (`CslibFrontier.Computability.Distributed.Transactions.AdyaDSG`) and the fail-stop
+register-state Two-Phase Commit (`2PC`) step
+(`CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit`, tracking #7289):
 
-1. **Fekete / Cahill–Röhm–Fekete Dangerous-Structure Theorem (`si_cycle_has_consecutive_rw`) &
-   SSI Correctness (`ssi_implies_serializable`):**
-   In any well-formed `IsSnapshotIsolation` history `H`, every `WWEdge` or `WREdge` satisfies
-   `commitPos t₁ < snapPos t₂ ≤ commitPos t₂`, whereas every `RWEdge` satisfies
+1. **Dangerous-Structure Theorem (`si_cycle_has_consecutive_rw`) & SSI Correctness
+   (`ssi_implies_serializable`):**
+   In any well-formed `IsSnapshotIsolation` history `H`, every direct `WWEdge` or `WREdge`
+   satisfies `commitPos t₁ < snapPos t₂ ≤ commitPos t₂`, whereas every direct `RWEdge` satisfies
    `snapPos t₁ < commitPos t₂`. Taking the earliest-committing transaction `t₃` in any `DSGEdge`
-   cycle forces its two incoming cycle edges to form a **dangerous structure** — two consecutive
-   anti-dependency edges `t₁ —rw→ t₂ —rw→ t₃` with `t₁ ≠ t₂`, `t₂ ≠ t₃`, `commitPos t₃ < commitPos
-   t₂`, and `commitPos t₃ ≤ commitPos t₁` ([FeketeEtAl2005]; [CahillRohmFekete2009]). Consequently,
-   any Snapshot Isolation history free of dangerous structures (`¬ HasDangerousStructure H`) is
-   fully item-level Serializable (`ssi_implies_serializable`).
-2. **Strict Two-Phase Locking (`IsS2PL`, `s2pl_implies_strictSerializable`):**
-   Under shared read locks and exclusive write locks held until commit (disjoint write–write and
-   read–write lock intervals, lock-handover version order, and committed latest-version reads;
-   [Gray1978]), every `DSGEdge` strictly increases `commitPos` and respects `RealTimeOrder`,
-   establishing `IsStrictSerializable H`.
-3. **Distributed `2PC` + Per-Shard `S2PL` Bridge (`DistributedTwoPCS2PL`,
-   `distributed_2pc_s2pl_strictSerializable`):**
+   cycle forces its two incoming cycle edges to form a **dangerous structure**
+   (`HasDangerousStructure H`) — two consecutive direct anti-dependency edges
+   `t₁ —rw→ t₂ —rw→ t₃` with `commitPos t₃ < commitPos t₂` and `commitPos t₃ ≤ commitPos t₁`,
+   which under any `SnapshotIsolationWitness` are automatically concurrent
+   (`SnapshotIsolationWitness.dangerousStructure_concurrent`; intermediate step toward
+   [FeketeEtAl2005] and [CahillRohmFekete2009], locators not verified). Because
+   `HasDangerousStructure` includes the commit-order guard `c₃ < c₂ ∧ c₃ ≤ c₁`, strictly serial
+   traces with consecutive `rw` edges do not trigger it, and any Snapshot Isolation history
+   satisfying `¬ HasDangerousStructure H` is item-level Serializable (`ssi_implies_serializable`).
+2. **Strong Strict / Rigorous Two-Phase Locking (`IsS2PL`, `s2pl_implies_strictSerializable`):**
+   `IsS2PL` models **Strong Strict / Rigorous Two-Phase Locking** (`SS2PL` / Rigorous `2PL`), in
+   which *both* shared read locks and exclusive write locks are held until commit (stronger than
+   classical Strict `2PL`, which only holds exclusive write locks until commit and may release
+   shared read locks earlier), together with intra-transaction `ReadYourOwnWrites`, lock-handover
+   version order, and committed latest-version reads (intermediate step toward locking theory in
+   [Gray1978], locking sections locator not verified). Every `DSGEdge` strictly increases
+   `commitPos` and respects `RealTimeOrder`, establishing item-level `IsStrictSerializable H`.
+3. **Fail-Stop Distributed `2PC` + Per-Shard `S2PL` Interface Step (`DistributedTwoPCS2PL`,
+   `distributed_2pc_s2pl_strictSerializable_failStop`):**
    Over a finite type of shards `Shard` partitioning keys via `shardOf : K → Shard`, each
-   transaction executes an instance of `Cslib.Distributed.AtomicCommit.twoPCLts` (reusing
-   `twoPC_agreement_failStop` for `UniformAgreement` and `twoPC_abort_of_vote_no_failStop` for
-   `AbortValidity` without re-proving `2PC`). When each shard locally enforces `LocalShardS2PL`
-   holding locks through the `2PC` uncertain phase until the global commit point and gating local
-   read visibility on its own `2PC` `.commit` decision, `UniformAgreement` guarantees cross-shard
-   commit agreement and lifts the local shard protocols to global `IsS2PL` and hence
-   `IsStrictSerializable`.
+   transaction runs an instance of the fail-stop register-state `twoPCLts` from
+   `Cslib.Distributed.AtomicCommit` (directly reusing `twoPC_agreement_failStop`,
+   `twoPC_coord_committed_of_committed_failStop`, and `twoPC_abort_of_vote_no_failStop`, tracking
+   #7289 rather than crash-recovery log replay). Each shard enforces `LocalShardS2PL` against the
+   global interleaved trace `H` (a global-`commitPos` coupling assumption modelling locks held
+   through the `2PC` uncertain phase until the global commit point) and gates local read visibility
+   on its own `2PC` `.commit` decision; `twoPC_coord_committed_of_committed_failStop` derives
+   coordinator commitment from `TwoPCReachable`, lifting per-shard `LocalShardS2PL` to global
+   `IsS2PL` and hence `IsStrictSerializable`.
 
 ## Main definitions
 
-* `Cslib.Distributed.Transactions.HasDangerousStructure`: existence of two consecutive
-  anti-dependency edges `t₁ —rw→ t₂ —rw→ t₃`.
-* `Cslib.Distributed.Transactions.IsS2PL`: Strict Two-Phase Locking protocol predicate on a
-  multi-version history.
-* `Cslib.Distributed.Transactions.LocalShardS2PL`: per-shard local S2PL invariant holding locks
-  until the `2PC` decision and checking local shard `2PC` `.commit` decisions on reads.
-* `Cslib.Distributed.Transactions.DistributedTwoPCS2PL`: composed multi-shard `2PC + per-shard
-  S2PL` execution configuration parameterized by `Cslib.Distributed.AtomicCommit.TwoPCReachable`.
+* `Cslib.Distributed.Transactions.HasDangerousStructure`: existence of two consecutive direct
+  anti-dependency edges `t₁ —rw→ t₂ —rw→ t₃` with commit-order guard `c₃ < c₂ ∧ c₃ ≤ c₁`.
+* `Cslib.Distributed.Transactions.IsS2PL`: Strong Strict / Rigorous Two-Phase Locking protocol
+  predicate on a multi-version history.
+* `Cslib.Distributed.Transactions.LocalShardS2PL`: per-shard local Rigorous `2PL` invariant
+  coupled to the global `commitPos` of `H` and gating reads on the shard's `2PC` `.commit`
+  decision.
+* `Cslib.Distributed.Transactions.DistributedTwoPCS2PL`: abstract fail-stop multi-shard
+  `2PC + per-shard S2PL` interface configuration parameterized by
+  `Cslib.Distributed.AtomicCommit.TwoPCReachable`.
 
 ## Main results
 
+* `Cslib.Distributed.Transactions.SnapshotIsolationWitness.dangerousStructure_concurrent`: every
+  `HasDangerousStructure` under a `SnapshotIsolationWitness` consists of two concurrent `rw` pairs.
 * `Cslib.Distributed.Transactions.si_cycle_has_consecutive_rw`: every `DSGEdge` cycle in a
-  well-formed Snapshot Isolation history contains a consecutive `rw`-pair `t₁ —rw→ t₂ —rw→ t₃`
-  whose sink `t₃` commits strictly before `t₂` and no later than `t₁`.
+  well-formed Snapshot Isolation history satisfies `HasDangerousStructure`.
 * `Cslib.Distributed.Transactions.ssi_implies_serializable`: Snapshot Isolation with no dangerous
-  structure implies `IsSerializable`.
+  structure implies item-level `IsSerializable`.
 * `Cslib.Distributed.Transactions.s2pl_implies_strictSerializable`: every well-formed `IsS2PL`
   history satisfies `IsStrictSerializable`.
 * `Cslib.Distributed.Transactions.DistributedTwoPCS2PL.uniformAgreement`,
   `Cslib.Distributed.Transactions.DistributedTwoPCS2PL.not_committed_of_vote_no`: direct atomic
   commitment guarantees inherited from `Cslib.Distributed.AtomicCommit.TwoPhaseCommit`.
-* `Cslib.Distributed.Transactions.distributed_2pc_s2pl_strictSerializable`: composed multi-shard
-  `2PC + per-shard S2PL` histories satisfy `IsStrictSerializable`.
+* `Cslib.Distributed.Transactions.distributed_2pc_s2pl_strictSerializable_failStop`: fail-stop
+  multi-shard `2PC + per-shard S2PL` histories satisfy `IsStrictSerializable`.
 
 ## References
 
@@ -91,11 +106,36 @@ variable {T K V : Type*}
 
 /-! ### 1. Serializable Snapshot Isolation (SSI) and the Dangerous-Structure Theorem -/
 
-/-- A **dangerous structure** ([FeketeEtAl2005]; [CahillRohmFekete2009]): two
-consecutive anti-dependency (`rw`) edges `t₁ —rw→ t₂ —rw→ t₃` (with `t₁ ≠ t₂` and `t₂ ≠ t₃`;
-note `t₁ = t₃` is possible in a 2-cycle such as Write-Skew). -/
-@[expose] def HasDangerousStructure (H : TxnHistory T K V) : Prop :=
-  ∃ t₁ t₂ t₃, RWEdge H t₁ t₂ ∧ RWEdge H t₂ t₃
+/-- A **dangerous structure** (intermediate step toward [FeketeEtAl2005] and
+[CahillRohmFekete2009], locators not verified): two consecutive direct anti-dependency (`rw`) edges
+`t₁ —rw→ t₂ —rw→ t₃` whose third transaction `t₃` commits strictly before `t₂` and no later than
+`t₁` (`c₃ < c₂ ∧ c₃ ≤ c₁`; note `t₁ = t₃` is possible in a 2-cycle such as Write-Skew, while
+strictly serial chains `c₁ < c₂ < c₃` are excluded). -/
+@[expose] def HasDangerousStructure [DecidableEq T] (H : TxnHistory T K V) : Prop :=
+  ∃ t₁ t₂ t₃ c₁ c₂ c₃,
+    RWEdge H t₁ t₂ ∧ RWEdge H t₂ t₃ ∧
+    H.commitPos t₁ = some c₁ ∧ H.commitPos t₂ = some c₂ ∧ H.commitPos t₃ = some c₃ ∧
+    c₃ < c₂ ∧ c₃ ≤ c₁
+
+/-- Under any `SnapshotIsolationWitness`, every `HasDangerousStructure` exhibits two concurrent
+anti-dependency pairs: `snapPos t₁ < c₂`, `snapPos t₂ < c₁`, `snapPos t₂ < c₃`, and
+`snapPos t₃ < c₂`. -/
+theorem SnapshotIsolationWitness.dangerousStructure_concurrent [DecidableEq T]
+    {H : TxnHistory T K V} {snapPos : T → ℕ} (hsw : SnapshotIsolationWitness H snapPos)
+    (hwf : H.WellFormed) (hd : HasDangerousStructure H) :
+    ∃ t₁ t₂ t₃ c₁ c₂ c₃,
+      RWEdge H t₁ t₂ ∧ RWEdge H t₂ t₃ ∧
+      H.commitPos t₁ = some c₁ ∧ H.commitPos t₂ = some c₂ ∧ H.commitPos t₃ = some c₃ ∧
+      c₃ < c₂ ∧ c₃ ≤ c₁ ∧
+      snapPos t₁ < c₂ ∧ snapPos t₂ < c₁ ∧ snapPos t₂ < c₃ ∧ snapPos t₃ < c₂ := by
+  obtain ⟨t₁, t₂, t₃, c₁, c₂, c₃, h₁₂, h₂₃, hc₁, hc₂, hc₃, hlt₃₂, hle₃₁⟩ := hd
+  obtain ⟨c₂', hc₂', hsnap₁⟩ := hsw.snapPos_lt_commitPos_of_rw hwf h₁₂
+  obtain ⟨c₃', hc₃', hsnap₂⟩ := hsw.snapPos_lt_commitPos_of_rw hwf h₂₃
+  rw [hc₂, Option.some.injEq] at hc₂'
+  rw [hc₃, Option.some.injEq] at hc₃'
+  have hsnap₃ : snapPos t₃ ≤ c₃ := hsw.snap_le_commit hwf hc₃
+  exact ⟨t₁, t₂, t₃, c₁, c₂, c₃, h₁₂, h₂₃, hc₁, hc₂, hc₃, hlt₃₂, hle₃₁,
+    by omega, by omega, by omega, by omega⟩
 
 /-- In any nonempty closed chain `(c : Cycle α).Chain r`, every element `x ∈ c` has a predecessor
 `y ∈ c` with `r y x`. -/
@@ -133,16 +173,14 @@ private theorem exists_pred_of_cycle_chain {α : Type*} {r : α → α → Prop}
         rfl
       rwa [hl1, hl2] at hrel
 
-/-- **Fekete / Cahill–Röhm–Fekete Dangerous-Structure Theorem** ([FeketeEtAl2005];
-[CahillRohmFekete2009]): any `DSGEdge` cycle in a well-formed `IsSnapshotIsolation` history
-contains two consecutive anti-dependency edges `t₁ —rw→ t₂ —rw→ t₃` whose third transaction `t₃`
-commits strictly before `t₂` and no later than `t₁` (with `t₃` earliest-committing in the cycle). -/
+/-- **Dangerous-Structure Theorem** (intermediate step toward [FeketeEtAl2005] and
+[CahillRohmFekete2009], locators not verified): any `DSGEdge` cycle in a well-formed
+`IsSnapshotIsolation` history satisfies `HasDangerousStructure H` — two consecutive direct
+anti-dependency edges `t₁ —rw→ t₂ —rw→ t₃` whose third transaction `t₃` commits strictly before
+`t₂` and no later than `t₁`. -/
 theorem si_cycle_has_consecutive_rw [DecidableEq T] {H : TxnHistory T K V}
     (hwf : H.WellFormed) (hsi : IsSnapshotIsolation H) (hcyc : HasG2Item H) :
-    ∃ t₁ t₂ t₃ c₁ c₂ c₃,
-      RWEdge H t₁ t₂ ∧ RWEdge H t₂ t₃ ∧
-      H.commitPos t₁ = some c₁ ∧ H.commitPos t₂ = some c₂ ∧ H.commitPos t₃ = some c₃ ∧
-      c₃ < c₂ ∧ c₃ ≤ c₁ := by
+    HasDangerousStructure H := by
   rcases hsi with ⟨snapPos, hsw⟩
   rcases hcyc with ⟨t₀, ht₀⟩
   obtain ⟨c, ht₀c, hch⟩ := exists_cycle_chain_of_transGen ht₀
@@ -152,8 +190,9 @@ theorem si_cycle_has_consecutive_rw [DecidableEq T] {H : TxnHistory T K V}
   obtain ⟨t₂, ht₂, h₂₃⟩ := exists_pred_of_cycle_chain hch ht₃
   obtain ⟨t₁, ht₁, h₁₂⟩ := exists_pred_of_cycle_chain hch ht₂
   obtain ⟨c₁, hc₁⟩ := exists_commitPos_iff.mpr h₁₂.committed_and_ne.1
-  obtain ⟨c₂, hc₂⟩ := exists_commitPos_iff.mpr h₂₃.committed_and_ne.1
-  obtain ⟨c₃, hc₃⟩ := exists_commitPos_iff.mpr h₂₃.committed_and_ne.2.1
+  obtain ⟨hcom₂, hcom₃, hne₂₃⟩ := h₂₃.committed_and_ne
+  obtain ⟨c₂, hc₂⟩ := exists_commitPos_iff.mpr hcom₂
+  obtain ⟨c₃, hc₃⟩ := exists_commitPos_iff.mpr hcom₃
   have hle₂ : c₃ ≤ c₂ := by
     simpa [commitRank_of_commitPos hc₃, commitRank_of_commitPos hc₂] using
       hmin t₂ (List.mem_toFinset.mpr ht₂)
@@ -168,7 +207,7 @@ theorem si_cycle_has_consecutive_rw [DecidableEq T] {H : TxnHistory T K V}
       omega
     · exact hrw
   have hlt₃₂ : c₃ < c₂ := Nat.lt_of_le_of_ne hle₂ fun heq =>
-    hrw₂₃.2.2.1 (commitPos_inj hc₂ (heq ▸ hc₃))
+    hne₂₃ (commitPos_inj hc₂ (heq ▸ hc₃))
   obtain ⟨c₃', hc₃', hsnap₂⟩ := hsw.snapPos_lt_commitPos_of_rw hwf hrw₂₃
   rw [hc₃, Option.some.injEq] at hc₃'
   have hrw₁₂ : RWEdge H t₁ t₂ := by
@@ -179,24 +218,27 @@ theorem si_cycle_has_consecutive_rw [DecidableEq T] {H : TxnHistory T K V}
     · exact hrw
   exact ⟨t₁, t₂, t₃, c₁, c₂, c₃, hrw₁₂, hrw₂₃, hc₁, hc₂, hc₃, hlt₃₂, hle₁⟩
 
-/-- **Serializable Snapshot Isolation (SSI) Correctness** ([CahillRohmFekete2009];
-[FeketeEtAl2005]): any well-formed Snapshot Isolation history with no dangerous structure
-(`¬ HasDangerousStructure H`) is item-level Serializable. -/
+/-- **Serializable Snapshot Isolation (SSI) Correctness** (intermediate step toward
+[CahillRohmFekete2009] and [FeketeEtAl2005], locators not verified): any well-formed Snapshot
+Isolation history with no dangerous structure (`¬ HasDangerousStructure H`) is item-level
+Serializable. -/
 theorem ssi_implies_serializable [DecidableEq T] {H : TxnHistory T K V}
     (hwf : H.WellFormed) (hsi : IsSnapshotIsolation H)
     (hno : ¬ HasDangerousStructure H) : IsSerializable H := by
-  have ⟨hno1a, hno1b, _⟩ := hsi.toNoG1 hwf
-  refine ⟨hno1a, hno1b, fun hcyc => ?_⟩
-  obtain ⟨t₁, t₂, t₃, _, _, _, h₁₂, h₂₃, _⟩ := si_cycle_has_consecutive_rw hwf hsi hcyc
-  exact hno ⟨t₁, t₂, t₃, h₁₂, h₂₃⟩
+  have ⟨hno1a, hnoUnc, hno1b, _⟩ := hsi.toReadCommitted hwf
+  exact ⟨hno1a, hnoUnc, hno1b, fun hcyc => hno (si_cycle_has_consecutive_rw hwf hsi hcyc)⟩
 
-/-! ### 2. Strict Two-Phase Locking (`S2PL`) -/
+/-! ### 2. Strong Strict / Rigorous Two-Phase Locking (`IsS2PL`) -/
 
-/-- **Strict Two-Phase Locking (`S2PL`)** ([Gray1978]): transactions acquire shared locks
-before reads and exclusive locks before writes, holding all locks until commit:
+/-- **Strong Strict / Rigorous Two-Phase Locking (`SS2PL` / Rigorous `2PL`)** (intermediate step
+toward locking theory in [Gray1978], locking sections locator not verified): transactions acquire
+shared read locks before reads and exclusive write locks before writes and hold *both* read and
+write locks until commit (stronger than classical Strict `2PL`, which only holds exclusive write
+locks until commit):
 * distinct committed writers of key `k` have disjoint `[writePos, commitPos]` lock intervals,
 * distinct committed readers and writers of key `k` have disjoint `[readPos, commitPos]` and
   `[writePos, commitPos]` lock intervals,
+* committed transactions satisfy intra-transaction `ReadYourOwnWrites`,
 * per-key version order respects exclusive-lock handover (`c₁ < w₂ → .written t₁ ≪ .written t₂`),
 * every non-self read by a committed transaction sees a committed writer whose commit occurred
   strictly before the read with its final write value, and observes the latest committed version
@@ -216,6 +258,8 @@ structure IsS2PL [DecidableEq T] (H : TxnHistory T K V) : Prop where
       H.events[r₁]? = some (.read t₁ k ver v₁) → H.events[w₂]? = some (.write t₂ k v₂) →
       H.commitPos t₁ = some c₁ → H.commitPos t₂ = some c₂ →
       c₁ < w₂ ∨ c₂ < r₁
+  /-- Intra-transaction read-your-own-writes consistency. -/
+  read_own_write : H.ReadYourOwnWrites
   /-- Version order respects exclusive write-lock handover. -/
   verOrder_of_lock_handover :
     ∀ (k : K) (t₁ t₂ : T) (w₂ : ℕ) (v₂ : V) (c₁ : ℕ),
@@ -262,26 +306,20 @@ theorem commitPos_lt_of_verOrder (hs2pl : IsS2PL H) (hwf : H.WellFormed)
     {k : K} {t₁ t₂ : T} {c₁ c₂ : ℕ}
     (hw₁ : H.WritesKey t₁ k) (hw₂ : H.WritesKey t₂ k)
     (hc₁ : H.commitPos t₁ = some c₁) (hc₂ : H.commitPos t₂ = some c₂)
-    (hord : H.verOrder k (.written t₁) (.written t₂)) : c₁ < c₂ := by
-  rcases Nat.lt_trichotomy c₁ c₂ with hlt | heq | hgt
-  · exact hlt
-  · subst heq
-    have : t₁ = t₂ := commitPos_inj hc₁ hc₂
-    subst this
-    exact (hwf.verOrder_irrefl k (.written t₁) hord).elim
-  · exact (hwf.verOrder_asymm hord
-      (hs2pl.verOrder_of_commitPos_lt hwf hw₂ hw₁ hc₂ hc₁ hgt)).elim
+    (hord : H.verOrder k (.written t₁) (.written t₂)) : c₁ < c₂ :=
+  hwf.commitPos_lt_of_verOrder_of_mono hc₁ hc₂
+    (hs2pl.verOrder_of_commitPos_lt hwf hw₂ hw₁ hc₂ hc₁) hord
 
 /-- Under `IsS2PL`, every `DSGEdge H t₁ t₂` strictly increases `commitPos`. -/
 theorem commitPos_lt_of_dsgEdge (hs2pl : IsS2PL H) (hwf : H.WellFormed)
     {t₁ t₂ : T} (he : DSGEdge H t₁ t₂) :
     ∃ c₁ c₂, H.commitPos t₁ = some c₁ ∧ H.commitPos t₂ = some c₂ ∧ c₁ < c₂ := by
-  rcases he with ⟨hcom₁, hcom₂, _, k, hw₁, hw₂, hord⟩ |
+  rcases he with ⟨hcom₁, hcom₂, _, k, hw₁, hw₂, himm⟩ |
       ⟨_, hcom₂, hne, k, _, r, v, hr⟩ |
-      ⟨hcom₁, hcom₂, hne, k, ver, ⟨r₁, v₁, hr₁⟩, ⟨w₂, v₂, hw₂⟩, hord⟩
+      ⟨hcom₁, hcom₂, hne, k, ver, ⟨r₁, v₁, hr₁⟩, ⟨w₂, v₂, hw₂⟩, himm⟩
   · obtain ⟨c₁, hc₁⟩ := exists_commitPos_iff.mpr hcom₁
     obtain ⟨c₂, hc₂⟩ := exists_commitPos_iff.mpr hcom₂
-    exact ⟨c₁, c₂, hc₁, hc₂, hs2pl.commitPos_lt_of_verOrder hwf hw₁ hw₂ hc₁ hc₂ hord⟩
+    exact ⟨c₁, c₂, hc₁, hc₂, hs2pl.commitPos_lt_of_verOrder hwf hw₁ hw₂ hc₁ hc₂ himm.1⟩
   · obtain ⟨c₁, hc₁, hlt, _⟩ := hs2pl.read_from_committed t₂ r k t₁ v hcom₂ hr hne
     obtain ⟨c₂, hc₂⟩ := exists_commitPos_iff.mpr hcom₂
     have hle : r ≤ c₂ := hwf.le_commitPos_of_getElem? hc₂ hr rfl
@@ -292,44 +330,38 @@ theorem commitPos_lt_of_dsgEdge (hs2pl : IsS2PL H) (hwf : H.WellFormed)
     by_cases hself : ver = .written t₁
     · subst hself
       exact hs2pl.commitPos_lt_of_verOrder hwf (hwf.writesKey_of_read_written hr₁)
-        ⟨w₂, v₂, hw₂⟩ hc₁ hc₂ hord
+        ⟨w₂, v₂, hw₂⟩ hc₁ hc₂ himm.1
     · rcases hs2pl.rw_lock_disjoint k t₁ t₂ r₁ w₂ ver v₁ v₂ c₁ c₂ hne hr₁ hw₂ hc₁ hc₂ with h | h
       · have hle : w₂ ≤ c₂ := hwf.le_commitPos_of_getElem? hc₂ hw₂ rfl
         omega
-      · exact (hs2pl.read_latest t₁ r₁ k ver v₁ t₂ c₂ hcom₁ hr₁ hself ⟨w₂, v₂, hw₂⟩ hc₂ h hord).elim
+      · exact (hs2pl.read_latest t₁ r₁ k ver v₁ t₂ c₂ hcom₁ hr₁ hself ⟨w₂, v₂, hw₂⟩ hc₂ h
+          himm.1).elim
 
 end IsS2PL
 
-/-- **Strict Two-Phase Locking (`S2PL`) implies Strict Serializability** ([Gray1978]):
-in any well-formed `IsS2PL` history, `G1a` and `G1b` cannot occur and `commitRank` strictly
-increases along every edge of `DSGEdge ∪ RealTimeOrder`. -/
+/-- **Strong Strict / Rigorous `2PL` (`IsS2PL`) implies item-level Strict Serializability**
+(intermediate step toward locking theory in [Gray1978], locking sections locator not verified):
+in any well-formed `IsS2PL` history, `G1a`, uncommitted reads, and `G1b` cannot occur and
+`commitRank` strictly increases along every edge of `DSGEdge ∪ RealTimeOrder`. -/
 theorem s2pl_implies_strictSerializable [DecidableEq T] {H : TxnHistory T K V}
     (hwf : H.WellFormed) (hs2pl : IsS2PL H) : IsStrictSerializable H := by
-  refine ⟨?_, ?_, ?_⟩
-  · rintro ⟨t₁, t₂, k, hcom₂, hab₁, r, v, hr⟩
-    by_cases heq : t₁ = t₂
-    · subst heq
-      exact hwf.not_committed_and_aborted hcom₂ hab₁
-    · obtain ⟨c₁, hc₁, _, _⟩ := hs2pl.read_from_committed t₂ r k t₁ v hcom₂ hr heq
-      exact hwf.not_committed_and_aborted (exists_commitPos_iff.mp ⟨c₁, hc₁⟩) hab₁
-  · rintro ⟨t₁, t₂, k, v, r, hcom₂, hne, hr, hnotFinal | ⟨w, v', hrw, hwEv⟩⟩
-    · obtain ⟨_, _, _, hfin⟩ := hs2pl.read_from_committed t₂ r k t₁ v hcom₂ hr hne
-      exact hnotFinal hfin
-    · obtain ⟨c₁, hc₁, hlt, _⟩ := hs2pl.read_from_committed t₂ r k t₁ v hcom₂ hr hne
-      have hwc : w ≤ c₁ := hwf.le_commitPos_of_getElem? hc₁ hwEv rfl
-      omega
-  · refine acyclic_of_rank (f := H.commitRank) fun t₁ t₂ he => ?_
-    rcases he with hdsg | hrt
-    · obtain ⟨c₁, c₂, hc₁, hc₂, hlt⟩ := hs2pl.commitPos_lt_of_dsgEdge hwf hdsg
-      rw [commitRank_of_commitPos hc₁, commitRank_of_commitPos hc₂]
-      exact hlt
-    · exact commitRank_lt_of_realTimeOrder hrt
+  have ⟨hno1a, hnoUnc, hno1b⟩ :=
+    noDirtyOrIntermediateReads_of_read_from_committed hwf hs2pl.read_from_committed
+  refine ⟨hno1a, hnoUnc, hno1b, acyclic_of_rank (f := H.commitRank) fun t₁ t₂ he => ?_⟩
+  rcases he with hdsg | hrt
+  · obtain ⟨c₁, c₂, hc₁, hc₂, hlt⟩ := hs2pl.commitPos_lt_of_dsgEdge hwf hdsg
+    rw [commitRank_of_commitPos hc₁, commitRank_of_commitPos hc₂]
+    exact hlt
+  · exact commitRank_lt_of_realTimeOrder hrt
 
-/-! ### 3. Distributed `2PC` + Per-Shard `S2PL` Bridge -/
+/-! ### 3. Fail-Stop Distributed `2PC` + Per-Shard `S2PL` Interface Step -/
 
-/-- Local per-shard Strict Two-Phase Locking protocol invariant on shard `s : Shard`:
-* locks on keys owned by `s` (`shardOf k = s`) are held through the `2PC` uncertain phase until
-  the global commit point,
+/-- Local per-shard Strong Strict / Rigorous Two-Phase Locking invariant on shard `s : Shard`:
+* **Global-`commitPos` coupling assumption:** lock intervals on keys owned by `s` (`shardOf k = s`)
+  are stated against the single global `H.commitPos` of the interleaved trace `H` (modelling locks
+  held through the `2PC` uncertain phase until the global commit point, rather than independent
+  per-shard asynchronous commit clocks),
+* intra-transaction read-your-own-writes holds on keys owned by `s`,
 * version order on `s`'s keys respects exclusive-lock handover,
 * a committed transaction reading key `k` (`shardOf k = s`) from `.written w` (`w ≠ t`) observes
   only writes for which shard `s` locally reached `2PC` decision `.commit`
@@ -352,6 +384,8 @@ structure LocalShardS2PL {Shard : Type*} [DecidableEq T] (H : TxnHistory T K V)
       H.events[r₁]? = some (.read t₁ k ver v₁) → H.events[w₂]? = some (.write t₂ k v₂) →
       H.commitPos t₁ = some c₁ → H.commitPos t₂ = some c₂ →
       c₁ < w₂ ∨ c₂ < r₁
+  /-- Intra-transaction read-your-own-writes consistency on keys owned by shard `s`. -/
+  local_read_own_write : ∀ k : K, shardOf k = s → H.ReadYourOwnWritesKey k
   /-- Per-key version order on shard `s` respects write-lock handover. -/
   verOrder_of_lock_handover :
     ∀ (k : K) (t₁ t₂ : T) (w₂ : ℕ) (v₂ : V) (c₁ : ℕ),
@@ -376,11 +410,13 @@ structure LocalShardS2PL {Shard : Type*} [DecidableEq T] (H : TxnHistory T K V)
       H.WritesKey w k → H.commitPos w = some c_w → c_w < r →
       ¬ H.verOrder k ver (.written w)
 
-/-- Composed distributed `2PC` + per-shard `S2PL` system over a finite set of shards `Shard`:
-each transaction runs a fail-stop `twoPCLts` instance from `Cslib.Distributed.AtomicCommit`, the
-global history commits a transaction iff its `2PC` coordinator decided `.commit`, every shard
-committing `t` witnesses that `coord t` has reached a decision, and every shard enforces
-`LocalShardS2PL` holding locks through the `2PC` uncertain phase. -/
+/-- Abstract fail-stop distributed `2PC` + per-shard `S2PL` interface step (tracking #7289;
+not crash-recovery log replay) over a finite set of shards `Shard`: each transaction runs a
+fail-stop `twoPCLts` instance from `Cslib.Distributed.AtomicCommit`, the global history commits a
+transaction iff its `2PC` coordinator decided `.commit`, and every shard enforces `LocalShardS2PL`
+holding locks through the `2PC` uncertain phase. Coordinator commitment upon any shard's local
+`.commit` is derived directly from `twoPC_reachable` via
+`twoPC_coord_committed_of_committed_failStop`. -/
 structure DistributedTwoPCS2PL (Shard : Type*) [DecidableEq Shard] [Fintype Shard]
     [DecidableEq T] (H : TxnHistory T K V) where
   /-- Key-to-shard partition map. -/
@@ -393,12 +429,6 @@ structure DistributedTwoPCS2PL (Shard : Type*) [DecidableEq Shard] [Fintype Shar
   twoPCState : T → TwoPCState Shard
   /-- Each transaction's `2PC` state is reachable in `twoPCLts`. -/
   twoPC_reachable : ∀ t, TwoPCReachable (coord t) (votes t) (twoPCState t)
-  /-- Whenever a shard has locally decided `.commit` for `t`, `t`'s coordinator has reached a
-  decision (guaranteed in `2PC` because cohorts only receive `.verdict .commit` after coordinator
-  commit). -/
-  coord_decided_of_shard_commit :
-    ∀ t s, (twoPCState t).decision s = some .commit →
-      ∃ d, (twoPCState t).decision (coord t) = some d
   /-- Global transaction commitment in `H` coincides with coordinator `.commit` in `2PC`. -/
   committed_iff_coord_commit :
     ∀ t, H.Committed t ↔ (twoPCState t).decision (coord t) = some .commit
@@ -424,21 +454,23 @@ theorem not_committed_of_vote_no (cfg : DistributedTwoPCS2PL Shard H) {t : T}
   exact twoPC_abort_of_vote_no_failStop (cfg.twoPC_reachable t) hno (cfg.coord t)
     ((cfg.committed_iff_coord_commit t).mp hcom)
 
-/-- `UniformAgreement` across shards lifts per-shard `LocalShardS2PL` to global `IsS2PL H`. -/
+/-- Coordinator-commit propagation (`twoPC_coord_committed_of_committed_failStop`) across reachable
+fail-stop `2PC` states lifts per-shard `LocalShardS2PL` to global `IsS2PL H`. -/
 theorem toIsS2PL (cfg : DistributedTwoPCS2PL Shard H) : IsS2PL H where
   ww_lock_disjoint k t₁ t₂ w₁ w₂ v₁ v₂ c₁ c₂ :=
     (cfg.shard_s2pl (cfg.shardOf k)).ww_lock_disjoint k t₁ t₂ w₁ w₂ v₁ v₂ c₁ c₂ rfl
   rw_lock_disjoint k t₁ t₂ r₁ w₂ ver v₁ v₂ c₁ c₂ :=
     (cfg.shard_s2pl (cfg.shardOf k)).rw_lock_disjoint k t₁ t₂ r₁ w₂ ver v₁ v₂ c₁ c₂ rfl
+  read_own_write k :=
+    (cfg.shard_s2pl (cfg.shardOf k)).local_read_own_write k rfl
   verOrder_of_lock_handover k t₁ t₂ w₂ v₂ c₁ :=
     (cfg.shard_s2pl (cfg.shardOf k)).verOrder_of_lock_handover k t₁ t₂ w₂ v₂ c₁ rfl
   read_from_committed t r k w v hcom hr hne := by
     obtain ⟨hshard, hlt, hfin⟩ :=
       (cfg.shard_s2pl (cfg.shardOf k)).local_read_from_shard_committed t r k w v rfl hcom hr hne
-    obtain ⟨d, hd⟩ := cfg.coord_decided_of_shard_commit w (cfg.shardOf k) hshard
-    have hd_com : d = .commit :=
-      (cfg.uniformAgreement w (cfg.shardOf k) (cfg.coord w) .commit d hshard hd).symm
-    have hw_com : H.Committed w := (cfg.committed_iff_coord_commit w).mpr (hd_com ▸ hd)
+    have hcoord : (cfg.twoPCState w).decision (cfg.coord w) = some .commit :=
+      twoPC_coord_committed_of_committed_failStop (cfg.twoPC_reachable w) hshard
+    have hw_com : H.Committed w := (cfg.committed_iff_coord_commit w).mpr hcoord
     obtain ⟨c_w, hc_w⟩ := exists_commitPos_iff.mpr hw_com
     exact ⟨c_w, hc_w, hlt c_w hc_w, hfin⟩
   read_latest t r k ver v w c_w :=
@@ -446,12 +478,13 @@ theorem toIsS2PL (cfg : DistributedTwoPCS2PL Shard H) : IsS2PL H where
 
 end DistributedTwoPCS2PL
 
-/-- **Distributed `2PC` + Per-Shard `S2PL` Strict Serializability:** if keys are partitioned
-across shards running fail-stop `twoPCLts` (`Cslib.Distributed.AtomicCommit.TwoPhaseCommit`) and
-every shard enforces local `S2PL` holding locks through the `2PC` uncertain phase until the commit
-decision, then the composed global multi-shard history satisfies `IsStrictSerializable`. -/
-theorem distributed_2pc_s2pl_strictSerializable {Shard : Type*} [DecidableEq Shard] [Fintype Shard]
-    [DecidableEq T] {H : TxnHistory T K V}
+/-- **Fail-stop Distributed `2PC` + Per-Shard `S2PL` Strict Serializability** (abstract fail-stop
+interface step tracking #7289, not crash-recovery log replay): if keys are partitioned across
+shards running fail-stop `twoPCLts` (`Cslib.Distributed.AtomicCommit.TwoPhaseCommit`) and every
+shard enforces `LocalShardS2PL` coupled to the global commit point, then the composed multi-shard
+history satisfies item-level `IsStrictSerializable`. -/
+theorem distributed_2pc_s2pl_strictSerializable_failStop {Shard : Type*} [DecidableEq Shard]
+    [Fintype Shard] [DecidableEq T] {H : TxnHistory T K V}
     (hwf : H.WellFormed) (cfg : DistributedTwoPCS2PL Shard H) :
     IsStrictSerializable H :=
   s2pl_implies_strictSerializable hwf cfg.toIsS2PL
