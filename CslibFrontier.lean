@@ -2206,6 +2206,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SliceSum
 public import CslibFrontier.Computability.PolyTime.CSP.OneHotOrder
 public import CslibFrontier.Crypto.Computational.OneWay.Collision
 public import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Concrete
+public import CslibFrontier.Crypto.Primitives.KDF.KeySchedule
 public import CslibFrontier.Crypto.Primitives.Garbling.Privacy
 public import CslibFrontier.Computability.Distributed.MutualExclusion.FilterLock.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
