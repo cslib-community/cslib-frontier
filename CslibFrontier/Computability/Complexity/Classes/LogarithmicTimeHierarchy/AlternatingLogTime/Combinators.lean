@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHier
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
-import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Data.Fintype.Basic
 
 /-!
 # Run combinators and the `O(log n)` `FindMax` length-discovery prefix

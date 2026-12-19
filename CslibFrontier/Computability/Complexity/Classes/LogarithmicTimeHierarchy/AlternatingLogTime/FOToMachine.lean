@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy
 public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.Defs
 import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.Combinators
-import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
+import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -275,17 +274,6 @@ private theorem pred_testBit_eq {c j : ℕ} (hc : 0 < c) :
         | simp only [Nat.add_sub_cancel, Nat.testBit_succ, show c / 2 = (c + 1) / 2 by omega,
             Nat.not_lt_zero, Nat.succ_ne_zero, ↓reduceIte]
 
-private theorem sum_div_two_pow_le (k L : ℕ) :
-    ∑ r ∈ Finset.range L, k / 2 ^ (r + 1) ≤ k := by
-  induction L generalizing k with
-  | zero => simp only [Finset.range_zero, Finset.sum_empty, Nat.zero_le]
-  | succ L ih =>
-    rw [Finset.sum_range_succ']
-    have hshift (r : ℕ) : k / 2 ^ (r + 1 + 1) = (k / 2) / 2 ^ (r + 1) := by
-      rw [Nat.div_div_eq_div_mul, pow_succ']
-    simp only [zero_add, pow_one, hshift]
-    have := ih (k / 2); omega
-
 private theorem card_filter_dvd_sub_le {v k d : ℕ} (hd : 0 < d) (hk : k ≤ v) :
     ((Finset.range k).filter (fun t => d ∣ v - t)).card ≤ k / d + 1 := by
   have hcard : ((Finset.range k).filter (fun t => d ∣ v - t)).card ≤
@@ -295,7 +283,9 @@ private theorem card_filter_dvd_sub_le {v k d : ℕ} (hd : 0 < d) (hk : k ≤ v)
         simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_range] at ht
         refine Finset.mem_coe.mpr (Finset.mem_Ioc.mpr ⟨Nat.lt_of_mul_lt_mul_left (a := d) ?_,
           Nat.div_le_div_right (Nat.sub_le _ _)⟩)
-        rw [Nat.mul_div_cancel' ht.2]; have := Nat.mul_div_le (v - k) d; omega)
+        rw [Nat.mul_div_cancel' ht.2]
+        have := Nat.mul_div_le (v - k) d
+        omega)
       (fun t₁ ht₁ t₂ ht₂ heq => by
         dsimp only at heq
         simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_range] at ht₁ ht₂
@@ -304,11 +294,16 @@ private theorem card_filter_dvd_sub_le {v k d : ℕ} (hd : 0 < d) (hk : k ≤ v)
         omega)
   rw [Nat.card_Ioc] at hcard
   have hmul : d * (v / d) < d * ((v - k) / d + k / d + 2) := by
-    have h1 := Nat.div_add_mod (v - k) d; have h2 := Nat.div_add_mod k d
-    have h3 := Nat.div_add_mod v d; have hm1 := Nat.mod_lt (v - k) hd
-    have hm2 := Nat.mod_lt k hd; have hm3 := Nat.mod_lt v hd
-    rw [Nat.mul_add, Nat.mul_add, Nat.mul_two]; omega
-  exact hcard.trans (Nat.sub_le_of_le_add (by have := Nat.lt_of_mul_lt_mul_left hmul; omega))
+    have h1 := Nat.div_add_mod (v - k) d
+    have h2 := Nat.div_add_mod k d
+    have h3 := Nat.div_add_mod v d
+    have hm1 := Nat.mod_lt (v - k) hd
+    have hm2 := Nat.mod_lt k hd
+    have hm3 := Nat.mod_lt v hd
+    rw [Nat.mul_add, Nat.mul_add, Nat.mul_two]
+    omega
+  have hdiv : v / d < (v - k) / d + k / d + 2 := Nat.lt_of_mul_lt_mul_left hmul
+  exact hcard.trans (Nat.sub_le_of_le_add (by omega))
 
 /-- Amortized binary-decrement bound: decrementing `v < 2 ^ L` up to `k ≤ v` times incurs total
 trailing-zero scan length at most `k + L`. -/
@@ -331,7 +326,9 @@ private theorem sum_tz_le {v L k : ℕ} (hv : v < 2 ^ L) (hk : k ≤ v) :
         exact card_filter_dvd_sub_le (Nat.two_pow_pos _) hk
     _ ≤ k + L := by
         rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul, mul_one]
-        exact Nat.add_le_add_right (sum_div_two_pow_le k L) L
+        have hgeom := Nat.sum_range_le_of_pow_mul_le (b := 2) (c := k) (n := L) (d := 1)
+          (f := fun r => k / 2 ^ (r + 1)) (by decide) fun r _ => Nat.mul_div_le k _
+        omega
 
 /-! ### Compositional `RandomAccessAltMachine` compiler for `NNF` -/
 
@@ -412,6 +409,16 @@ private theorem CompiledNNF.embed_spec {K m : ℕ} {ψ : NNF m} {S : Type}
       using hh, ha⟩
   · rw [hem.2.2.2, acceptsWithin_iff_of_halted C.M w hT fun bs hbs => (hruns bs hbs).1, hacc]
 
+private theorem workTapes_update_ite {k : ℕ} (t : Fin k) (f : ℤ → Option Bool)
+    (base : Fin k → ℤ → Option Bool) (pos : Fin k → ℤ) (v : Option Bool) :
+    (fun j : Fin k => Function.update (if j = t then f else base j) (pos j)
+      (Function.update (fun i => (if i = t then f else base i) (pos i)) t v j)) =
+      fun j => if j = t then Function.update f (pos t) v else base j := funext fun j => by
+  by_cases hj : j = t
+  · subst hj
+    simp only [Function.update_self, ↓reduceIte]
+  · simp only [Function.update_of_ne hj, hj, ↓reduceIte, Function.update_eq_self]
+
 /-- Read bit `i` of term `t : NNFTerm m` from `atZero : Bool` and work tape symbols `ws`. -/
 private def readTermBit {K m : ℕ} (atZero : Bool) (ws : Fin (K + 2) → Option Bool) :
     NNFTerm m → Bool
@@ -420,9 +427,9 @@ private def readTermBit {K m : ℕ} (atZero : Bool) (ws : Fin (K + 2) → Option
   | .max => (ws ⟨0, by omega⟩).getD false
   | .var r => if h : r.val + 1 < K + 2 then (ws ⟨r.val + 1, h⟩).getD false else false
 
-private theorem readTermBit_of_validEnvCfg_on {K m L : ℕ} {State : Type}
-    {w : List Bool} (_hw : 2 ≤ w.length) {env : Fin m → Fin w.length}
-    {cfg : RandomAccessAltCfg (K + 2) State} (hvalid : ValidEnvCfg K m L w.length env cfg)
+private theorem readTermBit_of_validEnvCfg_on {K m L n : ℕ} {State : Type}
+    {env : Fin m → Fin n}
+    {cfg : RandomAccessAltCfg (K + 2) State} (hvalid : ValidEnvCfg K m L n env cfg)
     {i : ℕ} (hi : i < L) {ws : Fin (K + 2) → Option Bool}
     (hagree : ∀ j : Fin (K + 2), j.val ≤ m → ws j = cfg.workTapes j (i : ℤ)) (t : NNFTerm m) :
     readTermBit (decide (i = 0)) ws t = (t.eval env).testBit i := by
@@ -579,7 +586,8 @@ private theorem compileQuant_guess_step (isUniv : Bool) (C : CompiledNNF K (m + 
   set t0 : Fin (K + 2) := ⟨0, by omega⟩
   have hbit : (val + b.toNat * 2 ^ i).testBit i = b := by
     rw [Nat.testBit_eq_decide_div_mod_eq, Nat.add_mul_div_right _ _ (Nat.two_pow_pos i),
-      Nat.div_eq_of_lt hval_lt, zero_add]; cases b <;> decide
+      Nat.div_eq_of_lt hval_lt, zero_add]
+    cases b <;> decide
   have hmod : (val + b.toNat * 2 ^ i) % 2 ^ i = val % 2 ^ i := by
     rw [Nat.mul_comm, Nat.add_mul_mod_self_left]
   have hfold : foldCmp (val + b.toNat * 2 ^ i) (w.length - 1) (i + 1) =
@@ -591,14 +599,19 @@ private theorem compileQuant_guess_step (isUniv : Bool) (C : CompiledNNF K (m + 
       (if t0 = t0 ∨ t0 = tm then (i : ℤ) else cfg.workTapePos t0) =
       some ((w.length - 1).testBit i) := by
     simp only [ht0_ne_tm, ↓reduceIte, true_or, t0, hvalid.t0_at hi]
-  dsimp only [quantMachine, quantCfg]; rw [hwt0]; dsimp only
+  dsimp only [quantMachine, quantCfg]
+  rw [hwt0]
+  dsimp only
   refine RandomAccessAltCfg.ext rfl (Function.update_eq_self _ _)
     (by simp only [SignType.coe_zero, add_zero]) ?_
     (workPos_shift_pred (fun j => j = t0 ∨ j = tm) (i : ℤ) ((i + 1 : ℕ) : ℤ) cfg.workTapePos 1
       (by simp only [SignType.coe_one, Nat.cast_add, Nat.cast_one])) rfl
-  rw [workTapes_update_ite]; funext j; dsimp only
+  rw [workTapes_update_ite]
+  funext j
+  dsimp only
   by_cases hj : j = tm
-  · subst hj; simp only [or_true, ↓reduceIte]
+  · subst hj
+    simp only [or_true, ↓reduceIte]
     conv_lhs => rw [← hbit, tapeBits_eq_of_mod_eq hmod.symm, tapeBits_update_bit]
   · simp only [hj, ↓reduceIte]
 
@@ -879,8 +892,8 @@ private theorem compileCmp_spec {K m : ℕ} (pos : Bool) (mode : CmpMode) (t₁ 
     (fun _ _ => _root_.rfl) fun i hi b => by
       rw [M.next_of_live w b (Or.inl _root_.rfl)]
       simp only [M, scanCfg, t0, hvalid.t0_at hi,
-        readTermBit_of_validEnvCfg_on hw hvalid hi (fun _ _ => rfl) t₁,
-        readTermBit_of_validEnvCfg_on hw hvalid hi (fun _ _ => rfl) t₂, foldCmp_succ, u, v,
+        readTermBit_of_validEnvCfg_on hvalid hi (fun _ _ => rfl) t₁,
+        readTermBit_of_validEnvCfg_on hvalid hi (fun _ _ => rfl) t₂, foldCmp_succ, u, v,
         Nat.succ_ne_zero, decide_false, SignType.coe_zero, SignType.coe_one, add_zero,
         Function.update_eq_self, Nat.cast_add, Nat.cast_one, Nat.add_assoc]
   have hfin : DetExRun M w 1 (scanCfg L (cfg.steps + L))
@@ -945,7 +958,7 @@ private theorem compileLetter_spec {K m : ℕ} (pos b0 : Bool) (t : NNFTerm m) :
     (fun _ _ => _root_.rfl) fun i hi b => by
       rw [M.next_of_live w b (Or.inl _root_.rfl)]
       simp only [M, copyCfg, t0, hvalid.t0_at hi,
-        readTermBit_of_validEnvCfg_on hw hvalid hi (fun _ _ => rfl) t, u,
+        readTermBit_of_validEnvCfg_on hvalid hi (fun _ _ => rfl) t, u,
         Nat.succ_ne_zero, decide_false, SignType.coe_one, Function.update_eq_self, Nat.cast_add,
         Nat.cast_one, tapeBits_update_bit, Nat.add_assoc]
   let qCfg : RandomAccessAltCfg (K + 2) LetterState :=
@@ -1112,7 +1125,7 @@ private theorem bitRew_move {q q' : BitState} {pU pU' pS pS' : ℤ} {cT : ℤ �
     (Function.update_eq_self _ _) hpU hpS
 
 private theorem compileBit_prefix_run {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t₁ t₂ : NNFTerm m)
-    {w : List Bool} (hw : 2 ≤ w.length) {env : Fin m → Fin w.length}
+    {w : List Bool} {env : Fin m → Fin w.length}
     {cfg : RandomAccessAltCfg (K + 2) BitState}
     (hst : cfg.state = (bitMachine (K := K) pos t₁ t₂ ⟨0, by omega⟩ ⟨K + 1, by omega⟩).q₀)
     (hvalid : ValidEnvCfg K m (Nat.size (w.length - 1)) w.length env cfg) :
@@ -1144,14 +1157,14 @@ private theorem compileBit_prefix_run {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t
         simp only [Fin.ne_of_val_ne (by dsimp only [tS]; omega : j.val ≠ tS.val), ↓reduceIte]
       simp only [M, bitCopyCfg, hagree t0 (Nat.zero_le m), t0, hvalid.t0_at hi]
       refine RandomAccessAltCfg.ext (by simp only [Nat.succ_ne_zero, decide_false])
-        (readTermBit_of_validEnvCfg_on hw hvalid hi hagree t₁ ▸ tapeBits_update_bit)
+        (readTermBit_of_validEnvCfg_on hvalid hi hagree t₁ ▸ tapeBits_update_bit)
         (by simp only [SignType.coe_one, Nat.cast_add, Nat.cast_one])
         ?_ (funext fun _ => by simp only [SignType.coe_one, Nat.cast_add, Nat.cast_one]) rfl
       rw [workTapes_update_ite]
       funext j
       by_cases hj : j = tS
       · simpa only [hj, ↓reduceIte] using
-          readTermBit_of_validEnvCfg_on hw hvalid hi hagree t₂ ▸ tapeBits_update_bit
+          readTermBit_of_validEnvCfg_on hvalid hi hagree t₂ ▸ tapeBits_update_bit
       · simp only [hj, ↓reduceIte]
   have hto_rew : DetExRun M w 1 (bitCopyCfg cfg tS (t₁.eval env) (t₂.eval env) L (cfg.steps + L))
       (rc .rewind ((L : ℤ) - 1) ((L : ℤ) - 1) (tapeBits L (t₂.eval env)) (cfg.steps + L + 1)) :=
@@ -1266,17 +1279,20 @@ private theorem compileBit_spec {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t₁ t�
     CompiledNNFSpec (bitMachine (K := K) pos t₁ t₂ ⟨0, by omega⟩ ⟨K + 1, by omega⟩) 9 6 0
       (.lit pos (.bit t₁ t₂)) := by
   intro w hw env cfg L hst hvalid
-  let t0 : Fin (K + 2) := ⟨0, by omega⟩; let tS : Fin (K + 2) := ⟨K + 1, by omega⟩
+  let t0 : Fin (K + 2) := ⟨0, by omega⟩
+  let tS : Fin (K + 2) := ⟨K + 1, by omega⟩
   set M := bitMachine (K := K) pos t₁ t₂ t0 tS
-  set u := t₁.eval env; set v := t₂.eval env; let rc := bitRewCfg cfg tS L u
+  set u := t₁.eval env
+  set v := t₂.eval env
+  let rc := bitRewCfg cfg tS L u
   have hLpos : 1 ≤ L := Nat.size_pos.mpr (by omega)
   have hu_lt : u < 2 ^ L := t₁.eval_lt_two_pow_size hw env
   have hv_lt : v < 2 ^ L := t₂.eval_lt_two_pow_size hw env
-  have hpre := compileBit_prefix_run hm pos t₁ t₂ hw hst hvalid
+  have hpre := compileBit_prefix_run hm pos t₁ t₂ hst hvalid
   have hsum_le (k : ℕ) (hkv : k ≤ v) :
       ∑ t ∈ Finset.range k, (2 * tz (v - t) + 2) ≤ 4 * k + 2 * L := by
     rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_range, smul_eq_mul]
-    have := sum_tz_le hv_lt hkv; omega
+    linarith [sum_tz_le hv_lt hkv]
   by_cases hvL : v < L
   · let stEnd := cfg.steps + 2 * L + 2 + (∑ t ∈ Finset.range v, (2 * tz (v - t) + 2)) + L
     have hfinal : DetExRun M w 1 (rc .decScan (v : ℤ) (L : ℤ) (bitFlippedTape L 0 L) stEnd)
@@ -1291,12 +1307,13 @@ private theorem compileBit_spec {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t₁ t�
           compileBit_decLoop v hv_lt v hvL le_rfl (cfg.steps + 2 * L + 2)) _root_.rfl).trans
       (compileBit_scan_false v 0 L le_rfl (fun _ _ => Nat.zero_testBit _) _) _root_.rfl).trans
       hfinal _root_.rfl).finish_decide (u.testBit v == pos)
-      (by have := hsum_le v le_rfl; omega) (by cases (u.testBit v == pos) <;> rfl)
+      (by linarith [hsum_le v le_rfl]) (by cases (u.testBit v == pos) <;> rfl)
   · have hres_eq : (u.testBit v == pos) = !pos := by
       rw [Nat.testBit_lt_two_pow (hu_lt.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))]
       cases pos <;> decide
     set decSteps := ∑ t ∈ Finset.range (L - 1), (2 * tz (v - t) + 2)
-    set lastC := v - (L - 1); have hlastC_pos : 0 < lastC := by omega
+    set lastC := v - (L - 1)
+    have hlastC_pos : 0 < lastC := by omega
     have hlastC_lt : lastC < 2 ^ L := lt_of_le_of_lt (Nat.sub_le _ _) hv_lt
     have htz_last := tz_lt_of_lt_two_pow hlastC_pos hlastC_lt
     let stBack := cfg.steps + 2 * L + 2 + decSteps + tz lastC + 1
@@ -1312,12 +1329,13 @@ private theorem compileBit_spec {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t₁ t�
       DetRun.single false M w _root_.rfl fun b => M.next_stay w b (Or.inl _root_.rfl)
         (by simp only [M, backCfg, rc, bitRewCfg,
           tapeBits_none (by omega : ¬ (0 ≤ (L : ℤ) ∧ (L : ℤ) < L))])
+    have hsum := hsum_le (L - 1) (by omega)
     exact ((((hpre.trans
       (compileBit_decLoop v hv_lt (L - 1) (by omega) (by omega) _) _root_.rfl).trans
       (compileBit_scan_false (L - 1) lastC (tz lastC) htz_last.le
         (fun _ hi => tz_testBit_lt hlastC_pos hi) _) _root_.rfl).trans
       hflip _root_.rfl).trans hfinal _root_.rfl).finish_decide (u.testBit v == pos)
-      (by have := hsum_le (L - 1) (by omega); omega) (by rw [hres_eq]; cases !pos <;> rfl)
+      (by omega) (hres_eq.symm ▸ by cases !pos <;> rfl)
 
 private def compileBit {K m : ℕ} (hm : m ≤ K) (pos : Bool) (t₁ t₂ : NNFTerm m) :
     CompiledNNF K m (.lit pos (.bit t₁ t₂)) where

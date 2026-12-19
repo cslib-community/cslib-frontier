@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy
 public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.Defs
 import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.LogTimeFO
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
 import CslibFrontier.Logics.FirstOrder.Ordered.Division
-import CslibFrontier.Logics.FirstOrder.Ordered.Packing
 import CslibFrontier.Tactic.FirstOrder
 import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.FinCases

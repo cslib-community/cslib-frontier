@@ -22,11 +22,10 @@ import Mathlib.Tactic.Ring
 # `FO(≤, BIT)` packed-stream prefix counting and tape-tracking formulas
 
 Internal `FO(≤, BIT)` building blocks used by the `BoundedAltLogTime ⊆ LH` simulation:
-* fixed-arity sums (`sumFinEq`) and packed-stream prefix popcounts (`packedPrefixCount`,
-  `packedPrefixCountVal`) built from `Ordered.bitSum`;
-* tape head-position comparisons (`sameTapePos`, `tapePosEqNat`, `tapePosOf`);
+* packed-stream prefix popcounts (`packedPrefixCountVal`) built from `Ordered.bitSum`;
+* tape head-position decoding (`tapePosOf`) and comparison formulas;
 * 2-bit `Option Bool` channels (`optBoolAt`, `readOptBool`) and last-write tape reconstruction
-  (`lastWriteFormula`, `lastTapeWrite`, `cellAtNat`, `replayTape`);
+  (`lastTapeWrite`, `cellAtNat`, `replayTape`);
 * finite-length dispatch (`smallWordFormula`, `largeLengthSentence`) and the threshold growth
   bound (`exists_large_threshold`).
 -/
@@ -58,7 +57,7 @@ theorem realize_packedBit_iff (h : (language L).Term α)
       ⟨r, ⟨b.val, lt_trans b.isLt (h.realize v).isLt⟩, heq, b.isLt, hbit⟩⟩
 
 /-- Fixed-arity sum formula `z = ∑ r : Fin B, c r` over `Ordered.addEq`. -/
-noncomputable def sumFinEq (L : Language) :
+private noncomputable def sumFinEq (L : Language) :
     (B : ℕ) → {α : Type*} → (Fin B → (language L).Term α) → (language L).Term α →
       (language L).Formula α
   | 0, _, _, z => natEq L 0 z
@@ -67,7 +66,7 @@ noncomputable def sumFinEq (L : Language) :
         addEq L (.var (.inr ())) ((c (Fin.last B)).relabel Sum.inl) (z.relabel Sum.inl))
 
 /-- Realization of `sumFinEq`: exact natural-number sum over `Fin B`. -/
-theorem realize_sumFinEq (c : Fin B → (language L).Term α) (z : (language L).Term α)
+private theorem realize_sumFinEq (c : Fin B → (language L).Term α) (z : (language L).Term α)
     (v : α → Fin n) :
     (sumFinEq L B c z).Realize v ↔ (z.realize v).val = ∑ r : Fin B, ((c r).realize v).val := by
   induction B generalizing α with
@@ -81,7 +80,7 @@ theorem realize_sumFinEq (c : Fin B → (language L).Term α) (z : (language L).
 
 /-- Count set bits strictly below index `t` across `B` packed words `w : Fin B → Term α` of width
 `h`, using `Ordered.bitSum` on each per-word masked prefix. -/
-noncomputable def packedPrefixCount (L : Language) (B : ℕ) {α : Type*}
+private noncomputable def packedPrefixCount (L : Language) (B : ℕ) {α : Type*}
     (h : (language L).Term α) (w : Fin B → (language L).Term α)
     (t z : (language L).Term α) : (language L).Formula α :=
   Formula.iExs (Fin B ⊕ Fin B) (
@@ -104,7 +103,7 @@ noncomputable def packedPrefixCount (L : Language) (B : ℕ) {α : Type*}
   ∑ s ∈ Finset.range t, (readPackedBit h w s).toNat
 
 /-- Step recurrence for `packedPrefixCountVal`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem packedPrefixCountVal_succ {B : ℕ} (h : ℕ) (w : Fin B → ℕ) (t : ℕ) :
     packedPrefixCountVal h w (t + 1) = packedPrefixCountVal h w t + (readPackedBit h w t).toNat :=
   Finset.sum_range_succ _ t
@@ -193,8 +192,8 @@ private theorem packedPrefixCount_sum_eq {B hv tv : ℕ} (hhpos : 0 < hv) (ht : 
 
 /-- Realization of `packedPrefixCount` whenever `0 < h`, `2 ^ h < n`, `B * h < n`, and
 `t ≤ B * h`. -/
-theorem realize_packedPrefixCount (h : (language L).Term α) (w : Fin B → (language L).Term α)
-    (t z : (language L).Term α) (v : α → Fin n)
+private theorem realize_packedPrefixCount (h : (language L).Term α)
+    (w : Fin B → (language L).Term α) (t z : (language L).Term α) (v : α → Fin n)
     (hhpos : 0 < (h.realize v).val) (hpow : 2 ^ (h.realize v).val < n)
     (hspace : B * (h.realize v).val < n) (ht : (t.realize v).val ≤ B * (h.realize v).val) :
     (packedPrefixCount L B h w t z).Realize v ↔
@@ -253,7 +252,7 @@ theorem tapePosOf_succ {B : ℕ} (h : ℕ) (moveR moveL : Fin B → ℕ) (s : �
 
 /-- Two steps `s` and `t` have the same head position on a tape driven by packed `moveR` /
 `moveL` streams: `R(s) + L(t) = R(t) + L(s)`. -/
-noncomputable def sameTapePos (L : Language) (B : ℕ) {α : Type*}
+private noncomputable def sameTapePos (L : Language) (B : ℕ) {α : Type*}
     (h : (language L).Term α) (moveR moveL : Fin B → (language L).Term α)
     (s t : (language L).Term α) : (language L).Formula α :=
   Formula.iExs (Fin 5) (
@@ -269,7 +268,7 @@ noncomputable def sameTapePos (L : Language) (B : ℕ) {α : Type*}
     addEq L (.var (.inr 2)) (.var (.inr 1)) (.var (.inr 4)))
 
 /-- Realization of `sameTapePos`: `tapePosOf s = tapePosOf t`. -/
-theorem realize_sameTapePos (h : (language L).Term α)
+private theorem realize_sameTapePos (h : (language L).Term α)
     (moveR moveL : Fin B → (language L).Term α) (s t : (language L).Term α) (v : α → Fin n)
     (hhpos : 0 < (h.realize v).val) (hpow : 2 ^ (h.realize v).val < n)
     (h2space : 2 * (B * (h.realize v).val) < n)
@@ -297,7 +296,7 @@ theorem realize_sameTapePos (h : (language L).Term α)
         by dsimp only [u, p, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]; omega⟩⟩
 
 /-- Head position at step `t` equals the nonnegative integer `c`: `L(t) + c = R(t)`. -/
-noncomputable def tapePosEqNat (L : Language) (B : ℕ) {α : Type*}
+private noncomputable def tapePosEqNat (L : Language) (B : ℕ) {α : Type*}
     (h : (language L).Term α) (moveR moveL : Fin B → (language L).Term α)
     (t c : (language L).Term α) : (language L).Formula α :=
   Formula.iExs (Fin 2) (
@@ -308,7 +307,7 @@ noncomputable def tapePosEqNat (L : Language) (B : ℕ) {α : Type*}
     addEq L (.var (.inr 1)) (c.relabel Sum.inl) (.var (.inr 0)))
 
 /-- Realization of `tapePosEqNat`: `tapePosOf t = c`. -/
-theorem realize_tapePosEqNat (h : (language L).Term α)
+private theorem realize_tapePosEqNat (h : (language L).Term α)
     (moveR moveL : Fin B → (language L).Term α) (t c : (language L).Term α) (v : α → Fin n)
     (hhpos : 0 < (h.realize v).val) (hpow : 2 ^ (h.realize v).val < n)
     (hspace : B * (h.realize v).val < n) (ht : (t.realize v).val ≤ B * (h.realize v).val) :
@@ -353,7 +352,7 @@ theorem realize_optBoolAt (h : (language L).Term α)
 
 /-- Shared last-write formula combinator parameterized by a single target-position formula
 `posAt : Formula (α ⊕ Unit)`. -/
-noncomputable def lastWriteFormula (L : Language) (B : ℕ) {α : Type*}
+private noncomputable def lastWriteFormula (L : Language) (B : ℕ) {α : Type*}
     (h : (language L).Term α) (cellPres cellBit : Fin B → (language L).Term α)
     (t : (language L).Term α) (sym : Option Bool)
     (posAt : (language L).Formula (α ⊕ Unit)) : (language L).Formula α :=
@@ -396,12 +395,12 @@ noncomputable def cellAtNat (L : Language) (B : ℕ) {α : Type*}
   | t + 1 => Function.update (replayTape pos write t) (pos t) (write t)
 
 /-- Initial replayed tape at step `0` is everywhere blank. -/
-@[simp, scoped grind =]
+@[simp]
 theorem replayTape_zero (pos : ℕ → ℤ) (write : ℕ → Option Bool) :
     replayTape pos write 0 = fun _ => none := rfl
 
 /-- Step recurrence for `replayTape`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem replayTape_succ (pos : ℕ → ℤ) (write : ℕ → Option Bool) (t : ℕ) :
     replayTape pos write (t + 1) = Function.update (replayTape pos write t) (pos t) (write t) := rfl
 

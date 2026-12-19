@@ -124,7 +124,7 @@ structure RandomAccessAltCfg (k : ℕ) (State : Type) where
     | some b => b :: readIndexBits tape fuel (i + 1)
 
 /-- Zero-fuel index-tape read yields the empty bit list. -/
-@[simp, scoped grind =]
+@[simp]
 theorem readIndexBits_zero (tape : ℤ → Option Bool) (i : ℕ) :
     readIndexBits tape 0 i = [] := rfl
 
@@ -179,12 +179,12 @@ configurations remain fixed. -/
   | b :: bs, cfg => M.stepCoins input bs (M.next input b cfg)
 
 /-- Empty coin replay leaves the configuration unchanged. -/
-@[simp, scoped grind =]
+@[simp]
 theorem stepCoins_nil (M : RandomAccessAltMachine k State) (input : List Bool)
     (cfg : RandomAccessAltCfg k State) : M.stepCoins input [] cfg = cfg := rfl
 
 /-- Cons coin replay executes one step followed by the tail. -/
-@[simp, scoped grind =]
+@[simp]
 theorem stepCoins_cons (M : RandomAccessAltMachine k State) (input : List Bool) (b : Bool)
     (bs : List Bool) (cfg : RandomAccessAltCfg k State) :
     M.stepCoins input (b :: bs) cfg = M.stepCoins input bs (M.next input b cfg) := rfl
@@ -204,12 +204,12 @@ theorem stepCoins_cons (M : RandomAccessAltMachine k State) (input : List Bool) 
     M.altStep cfg.state (M.next input b cfg).state + M.altCount input bs (M.next input b cfg)
 
 /-- Empty coin path incurs zero alternations. -/
-@[simp, scoped grind =]
+@[simp]
 theorem altCount_nil (M : RandomAccessAltMachine k State) (input : List Bool)
     (cfg : RandomAccessAltCfg k State) : M.altCount input [] cfg = 0 := rfl
 
 /-- Cons coin path adds the first step's alternation to the tail's count. -/
-@[simp, scoped grind =]
+@[simp]
 theorem altCount_cons (M : RandomAccessAltMachine k State) (input : List Bool) (b : Bool)
     (bs : List Bool) (cfg : RandomAccessAltCfg k State) :
     M.altCount input (b :: bs) cfg =
@@ -228,7 +228,7 @@ theorem altCount_cons (M : RandomAccessAltMachine k State) (input : List Bool) (
     | .universal => ∀ b : Bool, M.AcceptsWithin input t (M.next input b cfg)
 
 /-- Zero-step acceptance holds iff the configuration is already in an accepting state. -/
-@[simp, scoped grind =]
+@[simp]
 theorem acceptsWithin_zero (M : RandomAccessAltMachine k State) (input : List Bool)
     (cfg : RandomAccessAltCfg k State) :
     M.AcceptsWithin input 0 cfg ↔ M.kind cfg.state = .accept := Iff.rfl
@@ -247,7 +247,6 @@ theorem acceptsWithin_zero (M : RandomAccessAltMachine k State) (input : List Bo
     (a ∈ A ↔ M.AcceptsWithin (enc a) (t a) M.initCfg)
 
 /-- A halted configuration is fixed by `RandomAccessAltMachine.next`. -/
-@[scoped grind =]
 theorem next_of_halted (M : RandomAccessAltMachine k State)
     (input : List Bool) (b : Bool) {cfg : RandomAccessAltCfg k State}
     (h : M.IsHalted cfg.state) : M.next input b cfg = cfg := by
@@ -316,7 +315,6 @@ theorem next_stay (M : RandomAccessAltMachine k State) (input : List Bool) (b : 
   simpa only [SignType.coe_zero, add_zero] using M.next_move input b hlive htr
 
 /-- A halted configuration is fixed by `RandomAccessAltMachine.stepCoins`. -/
-@[scoped grind =]
 theorem stepCoins_of_halted (M : RandomAccessAltMachine k State)
     (input : List Bool) (coins : List Bool) {cfg : RandomAccessAltCfg k State}
     (h : M.IsHalted cfg.state) : M.stepCoins input coins cfg = cfg := by
@@ -325,7 +323,7 @@ theorem stepCoins_of_halted (M : RandomAccessAltMachine k State)
   | cons b bs ih => rw [stepCoins_cons, next_of_halted M input b h, ih]
 
 /-- `RandomAccessAltMachine.stepCoins` composes along list concatenation. -/
-@[simp, scoped grind =]
+@[simp]
 theorem stepCoins_append (M : RandomAccessAltMachine k State)
     {input : List Bool} (l₁ l₂ : List Bool) (cfg : RandomAccessAltCfg k State) :
     M.stepCoins input (l₁ ++ l₂) cfg = M.stepCoins input l₂ (M.stepCoins input l₁ cfg) := by
@@ -334,7 +332,7 @@ theorem stepCoins_append (M : RandomAccessAltMachine k State)
   | cons b bs ih => exact ih _
 
 /-- `RandomAccessAltMachine.altCount` adds along list concatenation. -/
-@[simp, scoped grind =]
+@[simp]
 theorem altCount_append (M : RandomAccessAltMachine k State)
     {input : List Bool} (l₁ l₂ : List Bool) (cfg : RandomAccessAltCfg k State) :
     M.altCount input (l₁ ++ l₂) cfg =
@@ -348,8 +346,6 @@ theorem altStep_le_one (M : RandomAccessAltMachine k State) (q₁ q₂ : State) 
     M.altStep q₁ q₂ ≤ 1 := by
   unfold altStep; cases M.kind q₁ <;> cases M.kind q₂ <;> decide
 
-scoped grind_pattern altStep_le_one => M.altStep q₁ q₂
-
 /-- Staying within the same branching mode incurs zero alternations. -/
 theorem altStep_same_mode (M : RandomAccessAltMachine k State) {isUniv : Bool} {q₁ q₂ : State}
     (h₁ : M.kind q₁ = if isUniv then .universal else .existential)
@@ -358,7 +354,6 @@ theorem altStep_same_mode (M : RandomAccessAltMachine k State) {isUniv : Bool} {
   cases isUniv <;> simp only [altStep, h₁, h₂, Bool.false_eq_true, ↓reduceIte]
 
 /-- A halted configuration incurs zero further alternations. -/
-@[scoped grind =]
 theorem altCount_of_halted (M : RandomAccessAltMachine k State)
     (input : List Bool) (coins : List Bool) {cfg : RandomAccessAltCfg k State}
     (h : M.IsHalted cfg.state) : M.altCount input coins cfg = 0 := by
@@ -448,11 +443,9 @@ theorem next_steps_le (M : RandomAccessAltMachine k State)
     (M.next input b cfg).steps ≤ cfg.steps + 1 := by
   unfold next; cases M.kind cfg.state <;> simp only [le_rfl, Nat.le_succ]
 
-scoped grind_pattern next_steps_le => (M.next input b cfg).steps
-
 /-- One step preserves the index-tape support invariant (`indexPos ≤ steps` and blank above
 `steps`). -/
-theorem index_support_invariant (M : RandomAccessAltMachine k State)
+private theorem index_support_invariant (M : RandomAccessAltMachine k State)
     (input : List Bool) (b : Bool) (cfg : RandomAccessAltCfg k State)
     (hpos : cfg.indexPos ≤ cfg.steps)
     (hsupp : ∀ z : ℤ, (cfg.steps : ℤ) ≤ z → cfg.indexTape z = none) :
@@ -533,7 +526,7 @@ languages decided by a finite-state random-access alternating machine in `O(log 
 /-! ### Index-tape decoding properties -/
 
 /-- Every bit returned by `readIndexBits` at offset `j` equals `tape (i + j)`. -/
-theorem readIndexBits_getElem?_eq (tape : ℤ → Option Bool) (fuel i j : ℕ) {b : Bool}
+private theorem readIndexBits_getElem?_eq (tape : ℤ → Option Bool) (fuel i j : ℕ) {b : Bool}
     (hj : (readIndexBits tape fuel i)[j]? = some b) :
     tape (i + j : ℕ) = some b := by
   induction fuel generalizing i j with
@@ -598,24 +591,22 @@ theorem readIndexBits_spec_unique (tape : ℤ → Option Bool) (fuel : ℕ)
   if 0 ≤ z ∧ z < L then some (v.testBit z.toNat) else none
 
 /-- Zero-width `tapeBits` is blank everywhere. -/
-@[simp, scoped grind =]
+@[simp]
 theorem tapeBits_zero (v : ℕ) : tapeBits 0 v = fun _ => none :=
   funext fun _ => by simp only [tapeBits, ite_eq_right_iff]; omega
 
 /-- Reading `tapeBits L v` at `i < L` yields `v.testBit i`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem tapeBits_at {L v i : ℕ} (hi : i < L) :
     tapeBits L v (i : ℤ) = some (v.testBit i) := by
   simp only [tapeBits, Int.natCast_nonneg, Int.ofNat_lt.mpr hi, and_self, ↓reduceIte,
     Int.toNat_natCast]
 
 /-- Reading `tapeBits L v` outside `[0, L)` yields `none`. -/
-@[scoped grind =]
 theorem tapeBits_none {L v : ℕ} {z : ℤ} (hz : ¬ (0 ≤ z ∧ z < L)) :
     tapeBits L v z = none := ite_eq_right_iff.mpr fun h => absurd h hz
 
 /-- Reading `tapeBits L v` with fuel `hf : L ≤ fuel` yields its `L` little-endian bits. -/
-@[scoped grind =]
 theorem readIndexBits_tapeBits (L v fuel : ℕ) (hf : L ≤ fuel) :
     readIndexBits (tapeBits L v) fuel 0 = List.ofFn (fun i : Fin L => v.testBit i.val) := by
   have aux (m : ℕ) : ∀ i k : ℕ, k ≤ m →
@@ -634,7 +625,7 @@ theorem readIndexBits_tapeBits (L v fuel : ℕ) (hf : L ≤ fuel) :
   simpa only [Nat.zero_add] using aux fuel 0 L hf
 
 /-- `lsbValue` of `readIndexBits` over `tapeBits L v` recovers `v` when `v < 2 ^ L`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem lsbValue_readIndexBits_tapeBits {L v fuel : ℕ} (hf : L ≤ fuel) (hv : v < 2 ^ L) :
     lsbValue (readIndexBits (tapeBits L v) fuel 0) = v := by
   rw [readIndexBits_tapeBits L v fuel hf, ← lowBits_eq_ofFn, lsbValue_lowBits hv]
@@ -649,7 +640,7 @@ theorem tapeBits_eq_of_mod_eq {L u v : ℕ} (h : u % 2 ^ L = v % 2 ^ L) :
   · rfl
 
 /-- Writing bit `i` of `v` at cell `i` extends `tapeBits i v` to `tapeBits (i + 1) v`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem tapeBits_update_bit {i v : ℕ} :
     Function.update (tapeBits i v) (i : ℤ) (some (v.testBit i)) = tapeBits (i + 1) v :=
   funext fun z => by
@@ -659,7 +650,7 @@ theorem tapeBits_update_bit {i v : ℕ} :
       simp only [tapeBits, show (0 ≤ z ∧ z < (i : ℕ)) ↔ (0 ≤ z ∧ z < (i + 1 : ℕ)) by omega]
 
 /-- Erasing cell `i` shrinks `tapeBits (i + 1) v` back to `tapeBits i v`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem tapeBits_update_none {i v : ℕ} :
     Function.update (tapeBits (i + 1) v) (i : ℤ) none = tapeBits i v :=
   funext fun z => by
@@ -697,11 +688,11 @@ theorem tapeBits_update_pow_two (r : ℕ) :
   | k + 1 => updateCmp (foldCmp u v k) (u.testBit k) (v.testBit k)
 
 /-- Zero-bit `foldCmp` returns `Ordering.eq`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem foldCmp_zero (u v : ℕ) : foldCmp u v 0 = .eq := rfl
 
 /-- Step equation for `foldCmp`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem foldCmp_succ (u v k : ℕ) :
     foldCmp u v (k + 1) = updateCmp (foldCmp u v k) (u.testBit k) (v.testBit k) := rfl
 
@@ -720,17 +711,7 @@ theorem foldCmp_eq_compare (u v k : ℕ) :
         compareOfLessAndEq] <;>
       split_ifs <;> first | rfl | omega
 
-/-! ### Tape-family update helpers -/
-
-/-- Updating only work tape `t` inside a tape family `fun j => if j = t then f else base j`. -/
-theorem workTapes_update_ite {k : ℕ} (t : Fin k) (f : ℤ → Option Bool)
-    (base : Fin k → ℤ → Option Bool) (pos : Fin k → ℤ) (v : Option Bool) :
-    (fun j : Fin k => Function.update (if j = t then f else base j) (pos j)
-      (Function.update (fun i => (if i = t then f else base i) (pos i)) t v j)) =
-      fun j => if j = t then Function.update f (pos t) v else base j := funext fun j => by
-  by_cases hj : j = t
-  · subst hj; simp only [Function.update_self, ↓reduceIte]
-  · simp only [Function.update_of_ne hj, hj, ↓reduceIte, Function.update_eq_self]
+/-! ### Tape-head shift helper -/
 
 /-- Shifting head positions on all tapes satisfying predicate `P` by `d`, leaving others fixed. -/
 theorem workPos_shift_pred {k : ℕ} (P : Fin k → Prop) [DecidablePred P]
