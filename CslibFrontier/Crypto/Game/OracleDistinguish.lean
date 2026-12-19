@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.SumProjection
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.HiddenBit
-import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 
 /-!
 # Distinguishing games with adaptive stateful-oracle access
@@ -35,7 +36,12 @@ type:
   distinguisher-dependent reduction bounds.
 
 The `CloseTo` interface lemma `oracleDistAdvantage_le_of_closeTo` lifts
-`Game.advantage_bind_le_of_closeTo` directly to `oracleDistAdvantage`.
+`Game.advantage_bind_le_of_closeTo` directly to `oracleDistAdvantage`, and the sum-projection
+lemmas (`runOracleDistinguisher_memoizeSum_eq_projLeft`,
+`runOracleDistinguisher_memoizeSum_eq_projRight`, `oracleDistAdvantage_memoizeSum_eq_projLeft`,
+`oracleDistAdvantage_memoizeSum_eq_projRight`, `oracleAdvBound_memoizeSum_of_projLeft`,
+`oracleAdvBound_memoizeSum_of_projRight`) project two-oracle `RandomOracle.memoizeSum`
+distinguishers onto either single oracle via `RandomOracle.projLeft` / `RandomOracle.projRight`.
 
 ## Main definitions
 
@@ -44,6 +50,20 @@ The `CloseTo` interface lemma `oracleDistAdvantage_le_of_closeTo` lifts
   distributions under a stateful oracle.
 * `Cslib.Crypto.Game.OracleAdvBound`: concrete advantage bound for query-bounded adaptive
   distinguishers.
+
+## Main results
+
+* `Cslib.Crypto.Game.advantage_le_min_one_toNNReal`,
+  `Cslib.Crypto.Game.oracleDistAdvantage_le_of_closeTo`: statistical-closeness transfer (including
+  `ℝ≥0∞`-clamped `(min ε 1).toNNReal` conversion) to `Game.advantage` and `oracleDistAdvantage`.
+* `Cslib.Crypto.Game.runOracleDistinguisher_memoizeSum_eq_projLeft`,
+  `Cslib.Crypto.Game.runOracleDistinguisher_memoizeSum_eq_projRight`,
+  `Cslib.Crypto.Game.oracleDistAdvantage_memoizeSum_eq_projLeft`,
+  `Cslib.Crypto.Game.oracleDistAdvantage_memoizeSum_eq_projRight`,
+  `Cslib.Crypto.Game.oracleAdvBound_memoizeSum_of_projLeft`,
+  `Cslib.Crypto.Game.oracleAdvBound_memoizeSum_of_projRight`: projection of two-oracle
+  `RandomOracle.memoizeSum` distinguishing games, advantages, and `OracleAdvBound` onto either
+  single oracle.
 -/
 
 public section
@@ -72,6 +92,15 @@ against stateful handler `oracle` from state `st` and taking its Boolean output 
   Game.advantage (runOracleDistinguisher oracle idealDist D)
     (runOracleDistinguisher oracle realDist D)
 
+/-- Statistical closeness `CloseTo` between Boolean games with an `ℝ≥0∞` bound `ε` yields
+`Game.advantage g₁ g₂ ≤ (min ε 1).toNNReal`, safely clamping `ε = ⊤` to `1`. -/
+theorem advantage_le_min_one_toNNReal {g₁ g₂ : Game} {ε : ℝ≥0∞}
+    (h : CloseTo g₁ g₂ ε) : Game.advantage g₁ g₂ ≤ (min ε 1).toNNReal := by
+  refine ENNReal.coe_le_coe.mp ?_
+  rw [ENNReal.coe_toNNReal (lt_of_le_of_lt (min_le_right _ _) ENNReal.one_lt_top).ne]
+  exact le_min (Game.closeTo_iff_coe_advantage_le.mp h)
+    (ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one g₁ g₂))
+
 /-- Statistical closeness `CloseTo` between `(payload, state)` distributions bounds
 `oracleDistAdvantage` against every adaptive distinguisher `D`. -/
 theorem oracleDistAdvantage_le_of_closeTo (oracle : (q : ι) → StateT S PMF (spec q))
@@ -93,6 +122,106 @@ depends on `D`, the statement is a reduction lemma rather than a standalone secu
       oracleDistAdvantage oracle idealDist realDist D ≤ bound qD D
 
 end Stateful
+
+section TwoOracleProjection
+
+variable {ι₁ ι₂ R₁ R₂ X : Type} [BEq ι₁] [BEq ι₂]
+
+/-- Projecting a two-oracle `RandomOracle.memoizeSum` distinguishing game onto the left oracle by
+moving the right cache into the payload and running `RandomOracle.projLeft`. -/
+theorem runOracleDistinguisher_memoizeSum_eq_projLeft
+    (dist₁ : ι₁ → PMF R₁) (compute₂ : ι₂ → ProbComp R₂)
+    (dist : PMF (X × (List (ι₁ × R₁) × List (ι₂ × R₂))))
+    (D : X → ProbOracleComp ((fun _ : ι₁ => R₁) ⊕ₒ (fun _ : ι₂ => R₂)) Bool) :
+    runOracleDistinguisher
+        (RandomOracle.memoizeSum dist₁ (fun q => ProbComp.eval (compute₂ q))) dist D =
+      runOracleDistinguisher (Cslib.memoize dist₁)
+        (dist.map fun (x, tr₁, tr₂) => ((x, tr₂), tr₁))
+        (fun (x, tr₂) => RandomOracle.projLeft compute₂ (D x) tr₂) := by
+  simp only [runOracleDistinguisher, pmf_norm]
+  refine congrArg (PMF.bind dist) (funext fun (x, tr₁, tr₂) => ?_)
+  exact (RandomOracle.runWith_projLeft_eq_memoizeSum dist₁ compute₂ (D x) tr₁ tr₂).symm
+
+/-- Projecting a two-oracle `RandomOracle.memoizeSum` distinguishing game onto the right oracle by
+moving the left cache into the payload and running `RandomOracle.projRight`. -/
+theorem runOracleDistinguisher_memoizeSum_eq_projRight
+    (compute₁ : ι₁ → ProbComp R₁) (dist₂ : ι₂ → PMF R₂)
+    (dist : PMF (X × (List (ι₁ × R₁) × List (ι₂ × R₂))))
+    (D : X → ProbOracleComp ((fun _ : ι₁ => R₁) ⊕ₒ (fun _ : ι₂ => R₂)) Bool) :
+    runOracleDistinguisher
+        (RandomOracle.memoizeSum (fun q => ProbComp.eval (compute₁ q)) dist₂) dist D =
+      runOracleDistinguisher (Cslib.memoize dist₂)
+        (dist.map fun (x, tr₁, tr₂) => ((x, tr₁), tr₂))
+        (fun (x, tr₁) => RandomOracle.projRight compute₁ (D x) tr₁) := by
+  simp only [runOracleDistinguisher, pmf_norm]
+  refine congrArg (PMF.bind dist) (funext fun (x, tr₁, tr₂) => ?_)
+  exact (RandomOracle.runWith_projRight_eq_memoizeSum compute₁ dist₂ (D x) tr₁ tr₂).symm
+
+/-- Projecting a two-oracle `RandomOracle.memoizeSum` distinguishing advantage onto the left oracle
+via `RandomOracle.projLeft`. -/
+theorem oracleDistAdvantage_memoizeSum_eq_projLeft
+    (dist₁ : ι₁ → PMF R₁) (compute₂ : ι₂ → ProbComp R₂)
+    (idealDist realDist : PMF (X × (List (ι₁ × R₁) × List (ι₂ × R₂))))
+    (D : X → ProbOracleComp ((fun _ : ι₁ => R₁) ⊕ₒ (fun _ : ι₂ => R₂)) Bool) :
+    oracleDistAdvantage
+        (RandomOracle.memoizeSum dist₁ (fun q => ProbComp.eval (compute₂ q)))
+        idealDist realDist D =
+      oracleDistAdvantage (Cslib.memoize dist₁)
+        (idealDist.map fun (x, tr₁, tr₂) => ((x, tr₂), tr₁))
+        (realDist.map fun (x, tr₁, tr₂) => ((x, tr₂), tr₁))
+        (fun (x, tr₂) => RandomOracle.projLeft compute₂ (D x) tr₂) := by
+  simp only [oracleDistAdvantage, runOracleDistinguisher_memoizeSum_eq_projLeft]
+
+/-- Projecting a two-oracle `RandomOracle.memoizeSum` distinguishing advantage onto the right
+oracle via `RandomOracle.projRight`. -/
+theorem oracleDistAdvantage_memoizeSum_eq_projRight
+    (compute₁ : ι₁ → ProbComp R₁) (dist₂ : ι₂ → PMF R₂)
+    (idealDist realDist : PMF (X × (List (ι₁ × R₁) × List (ι₂ × R₂))))
+    (D : X → ProbOracleComp ((fun _ : ι₁ => R₁) ⊕ₒ (fun _ : ι₂ => R₂)) Bool) :
+    oracleDistAdvantage
+        (RandomOracle.memoizeSum (fun q => ProbComp.eval (compute₁ q)) dist₂)
+        idealDist realDist D =
+      oracleDistAdvantage (Cslib.memoize dist₂)
+        (idealDist.map fun (x, tr₁, tr₂) => ((x, tr₁), tr₂))
+        (realDist.map fun (x, tr₁, tr₂) => ((x, tr₁), tr₂))
+        (fun (x, tr₁) => RandomOracle.projRight compute₁ (D x) tr₁) := by
+  simp only [oracleDistAdvantage, runOracleDistinguisher_memoizeSum_eq_projRight]
+
+/-- Lifting a left-oracle `OracleAdvBound` to two-oracle `RandomOracle.memoizeSum` distinguishers
+via `RandomOracle.projLeft` and `RandomOracle.projLeft_isQueryBounded`. -/
+theorem oracleAdvBound_memoizeSum_of_projLeft
+    (dist₁ : ι₁ → PMF R₁) (compute₂ : ι₂ → ProbComp R₂)
+    {idealDist realDist : PMF (X × (List (ι₁ × R₁) × List (ι₂ × R₂)))}
+    {bound : ℕ → (X × List (ι₂ × R₂) → ProbOracleComp (fun _ : ι₁ => R₁) Bool) → ℝ≥0}
+    (h : OracleAdvBound (Cslib.memoize dist₁)
+      (idealDist.map fun (x, tr₁, tr₂) => ((x, tr₂), tr₁))
+      (realDist.map fun (x, tr₁, tr₂) => ((x, tr₂), tr₁)) bound) :
+    OracleAdvBound
+      (RandomOracle.memoizeSum dist₁ (fun q => ProbComp.eval (compute₂ q)))
+      idealDist realDist
+      (fun qD D => bound qD (fun (x, tr₂) => RandomOracle.projLeft compute₂ (D x) tr₂)) :=
+  fun qD D hD => by
+    rw [oracleDistAdvantage_memoizeSum_eq_projLeft]
+    exact h qD _ fun p => RandomOracle.projLeft_isQueryBounded compute₂ (hD p.1) p.2
+
+/-- Lifting a right-oracle `OracleAdvBound` to two-oracle `RandomOracle.memoizeSum` distinguishers
+via `RandomOracle.projRight` and `RandomOracle.projRight_isQueryBounded`. -/
+theorem oracleAdvBound_memoizeSum_of_projRight
+    (compute₁ : ι₁ → ProbComp R₁) (dist₂ : ι₂ → PMF R₂)
+    {idealDist realDist : PMF (X × (List (ι₁ × R₁) × List (ι₂ × R₂)))}
+    {bound : ℕ → (X × List (ι₁ × R₁) → ProbOracleComp (fun _ : ι₂ => R₂) Bool) → ℝ≥0}
+    (h : OracleAdvBound (Cslib.memoize dist₂)
+      (idealDist.map fun (x, tr₁, tr₂) => ((x, tr₁), tr₂))
+      (realDist.map fun (x, tr₁, tr₂) => ((x, tr₁), tr₂)) bound) :
+    OracleAdvBound
+      (RandomOracle.memoizeSum (fun q => ProbComp.eval (compute₁ q)) dist₂)
+      idealDist realDist
+      (fun qD D => bound qD (fun (x, tr₁) => RandomOracle.projRight compute₁ (D x) tr₁)) :=
+  fun qD D hD => by
+    rw [oracleDistAdvantage_memoizeSum_eq_projRight]
+    exact h qD _ fun p => RandomOracle.projRight_isQueryBounded compute₁ (hD p.1) p.2
+
+end TwoOracleProjection
 
 /-- Non-vacuity witness for `OracleAdvBound`: comparing a uniform payload bit against constant
 `true` under `memoize` has tight advantage `2⁻¹`, attained by the 0-query distinguisher returning

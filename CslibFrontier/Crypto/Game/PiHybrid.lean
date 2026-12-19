@@ -14,7 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Vector
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -30,6 +30,10 @@ their strict-PPT certification.
 
 ## Main results
 
+* `Cslib.Crypto.Game.eval_piSlotDistinguisher`,
+  `Cslib.Crypto.Game.eval_piSlotDistinguisher_real`,
+  `Cslib.Crypto.Game.eval_piSlotDistinguisher_ideal`: evaluation laws connecting
+  `piSlotDistinguisher` to `OracleComp.pi` of `Function.update` and `Game.hybridFamily`.
 * `Cslib.Crypto.Game.advantage_pi_le_sum`: concrete `m`-slot parallel hybrid inequality bounding
   `Game.advantage` between `OracleComp.pi real >>= D` and `OracleComp.pi ideal >>= D` by the sum
   of single-slot advantages against `piSlotDistinguisher`.
@@ -54,7 +58,7 @@ open scoped BigOperators ENNReal NNReal
 
 /-- Feeding a coordinate program `p'` into `piSlotDistinguisher` evaluates identically to updating
 slot `j` of `OracleComp.pi (Game.hybridFamily real ideal j.val)` to `p'` before running `D`. -/
-private theorem eval_piSlotDistinguisher {m : ℕ} {α : Fin m → Type}
+theorem eval_piSlotDistinguisher {m : ℕ} {α : Fin m → Type}
     (real ideal : (j : Fin m) → ProbComp (α j))
     (D : ((j : Fin m) → α j) → ProbComp Bool) (j : Fin m) (p' : ProbComp (α j)) :
     ProbComp.eval (p' >>= piSlotDistinguisher real ideal D j) =
@@ -62,6 +66,23 @@ private theorem eval_piSlotDistinguisher {m : ℕ} {α : Fin m → Type}
         (Function.update (Game.hybridFamily real ideal j.val) j p') >>= D) := by
   rw [ProbComp.eval_bind, ProbComp.eval_bind, ← ProbComp.eval_bind_pi_update_of]
   simp only [piSlotDistinguisher, pmf_norm]
+
+/-- Feeding the real coordinate `real j` into `piSlotDistinguisher` produces the `j`-th hybrid. -/
+theorem eval_piSlotDistinguisher_real {m : ℕ} {α : Fin m → Type}
+    (real ideal : (j : Fin m) → ProbComp (α j))
+    (D : ((j : Fin m) → α j) → ProbComp Bool) (j : Fin m) :
+    ProbComp.eval (real j >>= piSlotDistinguisher real ideal D j) =
+      ProbComp.eval (OracleComp.pi (Game.hybridFamily real ideal j.val) >>= D) := by
+  rw [eval_piSlotDistinguisher, Game.update_hybridFamily_real]
+
+/-- Feeding the ideal coordinate `ideal j` into `piSlotDistinguisher` produces the `(j + 1)`-th
+hybrid. -/
+theorem eval_piSlotDistinguisher_ideal {m : ℕ} {α : Fin m → Type}
+    (real ideal : (j : Fin m) → ProbComp (α j))
+    (D : ((j : Fin m) → α j) → ProbComp Bool) (j : Fin m) :
+    ProbComp.eval (ideal j >>= piSlotDistinguisher real ideal D j) =
+      ProbComp.eval (OracleComp.pi (Game.hybridFamily real ideal (j.val + 1)) >>= D) := by
+  rw [eval_piSlotDistinguisher, Game.update_hybridFamily_ideal]
 
 /-- **Parallel `OracleComp.pi` hybrid inequality:** the distinguishing advantage between
 `OracleComp.pi real >>= D` and `OracleComp.pi ideal >>= D` is at most the sum over `j : Fin m` of
@@ -75,18 +96,13 @@ theorem advantage_pi_le_sum {m : ℕ} {α : Fin m → Type}
         Game.advantage
           (ProbComp.eval (real j >>= piSlotDistinguisher real ideal D j))
           (ProbComp.eval (ideal j >>= piSlotDistinguisher real ideal D j)) := by
-  let games : ℕ → Game := fun k =>
-    ProbComp.eval (OracleComp.pi (Game.hybridFamily real ideal k) >>= D)
-  have h0 : games 0 = ProbComp.eval (OracleComp.pi real >>= D) := by
-    simp only [games, Game.hybridFamily_zero]
-  have hm : games m = ProbComp.eval (OracleComp.pi ideal >>= D) := by
-    simp only [games, Game.hybridFamily_self]
-  rw [← h0, ← hm]
-  refine (Game.advantage_hybrid_le_sum games m).trans_eq ?_
-  rw [← Fin.sum_univ_eq_sum_range]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [eval_piSlotDistinguisher, eval_piSlotDistinguisher,
-    Game.update_hybridFamily_real real ideal j, Game.update_hybridFamily_ideal real ideal j]
+  rw [show OracleComp.pi real = OracleComp.pi (Game.hybridFamily real ideal 0) by
+      rw [Game.hybridFamily_zero],
+    show OracleComp.pi ideal = OracleComp.pi (Game.hybridFamily real ideal m) by
+      rw [Game.hybridFamily_self]]
+  hybrid_step
+  intro j
+  rw [eval_piSlotDistinguisher_real, eval_piSlotDistinguisher_ideal]
 
 /-- Strict-PPT efficiency certificate for `piSlotDistinguisher` on fixed-length `Fin m → β`
 tuples under `encFinFn m encB`. -/

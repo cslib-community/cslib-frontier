@@ -150,7 +150,10 @@ verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --bas
 them. When a restack keeps
 an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
 
-A dependency upgrade lands under a queue freeze, through the queue with `--jump`; while it waits,
+A dependency upgrade PR into `main` (from a same-repo branch such as `bump/next`) stays on the
+ordinary PR runner while restoring `bump/next`'s published cache (as does its merge-queue build),
+and lands under a queue freeze started before the final catch-up merge, through the queue with
+`--jump`; while it waits,
 `python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
 reports the commit, head and tree it checked, changing nothing on GitHub
 ([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
@@ -186,12 +189,9 @@ A restack that only merges entries of `references.bib`, `manual/sources.md`, `ma
 
 During ordinary edits, use MCP diagnostics or targeted
 `scripts/build.sh <modules and representative clients> --wfail --iofail`. Use
-`scripts/check.sh --quick --no-full-fallback` at local validation checkpoints. Status 3 means
-the change needs focused checks plus hosted full validation; do not automatically retry with a
-local full check. On a checkout where importing the entire library is expensive,
-`scripts/check.sh --focused` defers the unchanged global axiom test (`CslibFrontierTests.Axioms`)
-if no library or test client imports it. It reports each omitted target and also returns 3 for
-unsupported changes. Run full `scripts/check.sh` only when explicitly requested or hosted coverage
+`scripts/check.sh --focused` at ordinary [local checkpoints](contributing.md#choose-a-local-check).
+It lists deferred targets and leaves the unchanged global axiom leaf to CI. Status 3 means
+the plan is unsupported. Use targeted checks plus hosted full validation. Run full `scripts/check.sh` only when explicitly requested or hosted coverage
 is unavailable, and do not duplicate successful CI covering the final revision. The local
 [restored-source audit](troubleshooting.md#diagnose-warnings-that-only-ci-reports) recovers
 warning/info logs and streams its count, worker mode, current source and elapsed time. It can repeat
@@ -226,8 +226,27 @@ posting account's permission once per run, which GitHub answers only for a calle
 access.
 
 ```bash
-python3 scripts/tender_report.py
+python3 scripts/tender_report.py --actions
 ```
+
+This read-only view batches GraphQL checks for up to 40 PRs per call. Use one row per non-draft
+head to assign work. The owner column names the author, reviewer, hold owner or responsible role.
+Check unresolved requests even when an author replied. A missing or incomplete check snapshot
+requires a live check. `--actions --json` retains the detailed sections, including expired holds.
+See the PR timeline for released holds.
+Omit `--actions` for the detailed report.
+
+Start source checks alongside ordinary review once the statement and locator stabilize. Group
+access to the same edition, while keeping each result's independent comparison and record.
+Recheck affected claims after changes and assign any inventory update to the author.
+Surface the meta-directory subtotal and requested scope on the draft so the maintainer can
+decide early. Scope authorization and independent review are separate decisions.
+
+After a group failure, compare the failing logs across the queue prefix. Identify the first
+entry introducing the failure and check for work already landed. For a repeatable failure,
+record a [hold](../../policy/review.md#verdicts-claims-and-holds) with the head, base and evidence
+before retrying the affected entry. Retry a transient failure after checking the live head and
+discussion. A later entry may merely inherit an earlier failure.
 
 **bump/next health** (on full scans) summarizes whether the "ci: bump/next needs attention"
 tracking issue is open, its age, the latest `lean_action_ci.yml` status on `bump/next`, and the
@@ -241,7 +260,12 @@ root when its number is also included. Recheck the live head and discussion and 
 
 The report also lists PRs approved at their exact current head (an approving review of that commit
 or a verdict line naming it) whose required checks passed, that GitHub reports mergeable, that are
-based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued. It
+based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued.
+**Primary-source checks needed** surfaces open, non-draft, unqueued PRs carrying an active `HOLD`
+for a separate non-author or outside-fleet primary-source check—showing PR, author login, head
+SHA, hold owner/expiry, status (`only blocker` vs. other blockers), and reason—so outside fleets
+can filter `author != <login>` without digging through generic holds; `python3 scripts/tender_report.py --source-checks`
+prints only that queue (or its JSON with `--json`) and skips unrelated checks to save REST calls. It
 separates those that need a person to read the thread: free-text hold wording or a request for
 human review, any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a
