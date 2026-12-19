@@ -21,9 +21,14 @@ collapses at `n = 4`.
 Following `InformationTheory.IsPrefixFree` and `Cslib.Language.IsSuffixFree`, the predicate
 `IsNPSCode` does not exclude the empty word `[]` (in particular, `{[]}` is an `n`-ps-code for every
 `n`). In the source, where languages are taken over nonempty words `A⁺`, anti-commutativity
-`(C_ac)` (`u ++ v = v ++ u → u = v`) characterizes `2`-codes via the two-word Defect Theorem; here
-we prove anti-commutativity `(C_ac)` directly without connecting it to `2`-codes (when `[]` is
-permitted, `{[]}` satisfies both `IsNPSCode 2` and `(C_ac)` while not being uniquely decodable).
+`(C_ac)` (`u ++ v = v ++ u → u = v`, defined on p. 549) characterizes `2`-codes via the two-word
+Defect Theorem, and p. 551 notes that every `2`-ps-code satisfies it; here we prove
+anti-commutativity `(C_ac)` directly without connecting it to `2`-codes (when `[]` is permitted,
+`{[]}` satisfies both `IsNPSCode 2` and `(C_ac)` while not being uniquely decodable).
+
+The strict inclusion `𝓛_{4-ps} ⊊ 𝓛_{3-ps}` is taken from the source's Fig. 7.2 (p. 561); the
+explicit witness `{00, 001, 11, 011}` used here is this formalization's own and does not appear on
+p. 551.
 
 ## Main definitions
 
@@ -49,7 +54,8 @@ permitted, `{[]}` satisfies both `IsNPSCode 2` and `(C_ac)` while not being uniq
   {0, 1}` is the union of a prefix-free language and a suffix-free language but is not a
   `2`-ps-code; `0⁺1⁺` witnesses a `2`-ps-code of nonempty words that is not the union of a
   prefix-free language and a suffix-free language, hence not a `3`-ps-code; and
-  `{00, 001, 11, 011}` witnesses a `3`-ps-code of nonempty words that is not a `4`-ps-code.
+  `{00, 001, 11, 011}`, this formalization's own witness for the strict inclusion of Fig. 7.2,
+  p. 561, is a `3`-ps-code of nonempty words that is not a `4`-ps-code.
 
 ## References
 
@@ -94,7 +100,7 @@ theorem isNPSCode_of_isSuffixFree {n : ℕ} {L : Set (List α)} (h : IsSuffixFre
   fun _ hF _ => Or.inr (h.anti hF)
 
 /-- **[JurgensenKonstantinidis1997, §6, p. 551]** For `n ≥ 4`, the `n`-ps-codes are exactly the
-prefix-free and suffix-free languages. -/
+languages that are prefix-free or suffix-free. -/
 theorem isNPSCode_iff_of_four_le {n : ℕ} (hn : 4 ≤ n) {L : Set (List α)} :
     IsNPSCode n L ↔ IsPrefixFree L ∨ IsSuffixFree L := by
   classical
@@ -159,8 +165,8 @@ theorem isNPSCode_two_iff {L : Set (List α)} :
     · exact hne (hxy.eq_of_length (le_antisymm hxy.length_le hxy'.length_le))
     · exact hne' rfl
 
-/-- **[JurgensenKonstantinidis1997, §6, p. 551, condition `(C_ac)`]** Every `2`-ps-code is
-anti-commutative: distinct words of it do not commute (`u ++ v = v ++ u → u = v`).
+/-- **[JurgensenKonstantinidis1997, §6, p. 551; condition `(C_ac)`, p. 549]** Every `2`-ps-code
+is anti-commutative: distinct words of it do not commute (`u ++ v = v ++ u → u = v`).
 
 Over nonempty words (`[] ∉ L`), condition `(C_ac)` characterizes `2`-codes in
 [JurgensenKonstantinidis1997, §6] via the two-word Defect Theorem (not connected here); when `[]`
@@ -304,9 +310,9 @@ private theorem psExample_suffix : ∀ x ∈ psExample, ∀ y ∈ psExample, x <
   simp only [psExample, Set.mem_insert_iff, Set.mem_singleton_iff]
   rintro x (rfl | rfl | rfl | rfl) y (rfl | rfl | rfl | rfl) <;> decide
 
-/-- **[JurgensenKonstantinidis1997, §6, p. 551]** There exists a binary `3`-ps-code of nonempty
-words (witnessed by `{00, 001, 11, 011}`) that is not a `4`-ps-code, so
-`𝓛_{4-ps} ⊊ 𝓛_{3-ps}`. -/
+/-- **[JurgensenKonstantinidis1997, Fig. 7.2, p. 561]** There exists a binary `3`-ps-code of
+nonempty words that is not a `4`-ps-code, so `𝓛_{4-ps} ⊊ 𝓛_{3-ps}`. The explicit witness
+`{00, 001, 11, 011}` is this formalization's own; it is not taken from the source. -/
 theorem exists_isNPSCode_three_not_four :
     ∃ L : Set (List Bool), IsNPSCode 3 L ∧ [] ∉ L ∧ ¬IsNPSCode 4 L := by
   classical

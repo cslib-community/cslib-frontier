@@ -18,8 +18,9 @@ register_result "n-ps-codes-collapse" where
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Condition (C_{n-ps}), condition (C_d), and the remarks on n-ps-codes",
-      locator := "Section 6, pp. 550–551" }
+      theorem := "Condition (C_{n-ps}), condition (C_d), the remarks on n-ps-codes, condition \
+        (C_ac), and Fig. 7.2 (strict inclusion of 4-ps-codes in 3-ps-codes)",
+      locator := "Section 6, pp. 550–551; (C_ac) defined on p. 549; Fig. 7.2 on p. 561" }
   ]
   theorems := [
     Cslib.Language.isNPSCode_iff_of_four_le,
@@ -45,11 +46,13 @@ register_result "n-ps-codes-collapse" where
     `𝓛_{n-ps} = 𝓛_p ∪ 𝓛_s` for `n ≥ 4`, that every `3`-ps-code is the disjoint union of a \
     prefix-free language and a suffix-free language, the characterization `(C_d)` of \
     `2`-ps-codes, and that every `2`-ps-code satisfies anti-commutativity `(C_ac)` \
-    (`u ++ v = v ++ u → u = v`; over nonempty words this characterizes `2`-codes in the source, \
+    (`u ++ v = v ++ u → u = v`, defined on p. 549; the implication from a `2`-ps-code is on \
+    p. 551; over nonempty words this characterizes `2`-codes in the source, \
     though the equivalence with `2`-codes is not connected here). Over `Bool` it proves the \
     source's separations: `{0, 010}` satisfies `(C_ac)` but is not a `2`-ps-code, the union of \
     the prefix-free language `{10, 010}` and the suffix-free language `{0, 1}` is not a \
     `2`-ps-code, `0⁺1⁺` witnesses a `2`-ps-code of nonempty words that is not a union of a \
-    prefix-free language and a suffix-free language (hence not a `3`-ps-code), and \
-    `{00, 001, 11, 011}` witnesses a `3`-ps-code of nonempty words that is not a `4`-ps-code. \
-    The g-3-ps-codes are not formalized."
+    prefix-free language and a suffix-free language (hence not a `3`-ps-code). The strict \
+    inclusion of `4`-ps-codes in `3`-ps-codes is from Fig. 7.2, p. 561; `{00, 001, 11, 011}` \
+    is the formalization's own explicit witness (not taken from the source) of a `3`-ps-code of \
+    nonempty words that is not a `4`-ps-code. The g-3-ps-codes are not formalized."
