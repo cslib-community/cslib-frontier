@@ -69,7 +69,7 @@ private def forRangeFoldStep {Env Acc : Type} (body : (Env × ℕ) × Acc → Me
   let acc' ← body ((env, idx), acc)
   pure (idx + 1, acc')
 
-@[local simp, local grind =]
+@[local grind =]
 private theorem clientResult_forRangeFoldStep {Env Acc : Type}
     (body : (Env × ℕ) × Acc → Memory.Prog Acc) (env : Env) (idx : ℕ) (acc : Acc)
     (s : Memory.State) :
@@ -77,7 +77,7 @@ private theorem clientResult_forRangeFoldStep {Env Acc : Type}
       (idx + 1, (Memory.spec 0).clientResult s (body ((env, idx), acc))) := by
   simp [forRangeFoldStep, client_simps]
 
-@[local simp, local grind =]
+@[local grind =]
 private theorem clientState_forRangeFoldStep {Env Acc : Type}
     (body : (Env × ℕ) × Acc → Memory.Prog Acc) (env : Env) (idx : ℕ) (acc : Acc)
     (s : Memory.State) :

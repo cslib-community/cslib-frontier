@@ -87,7 +87,7 @@ private def arrayFoldStep {Env Acc : Type}
   let acc' ← step ((env, acc), v)
   pure (cur + 1, acc')
 
-@[local simp, local grind =]
+@[local grind =]
 private theorem clientResult_arrayFoldStep {Env Acc : Type}
     (step : (Env × Acc) × ℕ → Memory.Prog Acc) (env : Env) (cur : ℕ) (acc : Acc)
     (s : Memory.State) :
@@ -96,21 +96,12 @@ private theorem clientResult_arrayFoldStep {Env Acc : Type}
   simp only [arrayFoldStep, client_simps]
   rfl
 
-@[local simp, local grind =]
+@[local grind =]
 private theorem clientState_arrayFoldStep {Env Acc : Type}
     (step : (Env × Acc) × ℕ → Memory.Prog Acc) (env : Env) (cur : ℕ) (acc : Acc)
     (s : Memory.State) :
     (Memory.spec 0).clientState s (arrayFoldStep step (env, (cur, acc))) =
       (Memory.spec 0).clientState s (step ((env, acc), s.mem cur)) := by
-  simp only [arrayFoldStep, client_simps]
-  rfl
-
-@[local simp, local grind =]
-private theorem memoryCost_arrayFoldStep {Env Acc : Type}
-    (step : (Env × Acc) × ℕ → Memory.Prog Acc) (env : Env) (cur : ℕ) (acc : Acc)
-    (s : Memory.State) :
-    memoryCost (arrayFoldStep step (env, (cur, acc))) s =
-      1 + memoryCost (step ((env, acc), s.mem cur)) s := by
   simp only [arrayFoldStep, client_simps]
   rfl
 
@@ -142,11 +133,10 @@ theorem memoryCost_arrayFoldProg_le {Env Acc : Type}
     memoryCost (arrayFoldProg step env base len init) s ≤ (c + 1) * len := by
   unfold arrayFoldProg
   rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-  exact memoryCost_iterate_le_of (arrayFoldStep step) (c + 1) env
-    (fun ⟨cur, acc⟩ t => by
-      have := hstep ((env, acc), t.mem cur) t
-      grind)
-    len (base, init) s
+  exact memoryCost_iterate_le_of (arrayFoldStep step) (c + 1) env (fun x t => by
+    dsimp only [arrayFoldStep]
+    simp only [memoryCost_bind', memoryCost_read, memoryCost_pure, Nat.add_zero]
+    exact Nat.add_comm 1 c ▸ Nat.add_le_add_left (hstep _ _) 1) len (base, init) s
 
 /-- Framed triple specification for `arrayFoldProg` with an arbitrary read-only step `step` of
 memory cost at most `c`. Total memory cost is at most `(c + 1) * len` with empty frame `∅`. -/

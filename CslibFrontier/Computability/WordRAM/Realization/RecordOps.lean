@@ -58,30 +58,15 @@ starting at `base`. -/
 namespace HoldsRecords
 
 /-- An empty list of records holds trivially at any base and stride. -/
-@[simp]
 theorem nil (stride base : ℕ) (mem : ℕ → ℕ) : HoldsRecords stride base [] mem :=
   fun _ hi => absurd hi (Nat.not_lt_zero _)
-
-/-- Read the `j`-th word of record `i` from a `HoldsRecords` slice. -/
-theorem read_eq {stride base : ℕ} {rows : List (Fin stride → ℕ)} {mem : ℕ → ℕ}
-    (h : HoldsRecords stride base rows mem) {i : ℕ} (hi : i < rows.length) (j : Fin stride) :
-    mem (base + stride * i + j.val) = rows[i] j :=
-  h i hi j
-
-scoped grind_pattern read_eq => HoldsRecords stride base rows mem, base + stride * i + j.val
-
-/-- Every cell offset `stride * i + j.val` inside a `len`-record slice lies below `stride * len`. -/
-theorem offset_lt {stride len i : ℕ} (hi : i < len) (j : Fin stride) :
-    stride * i + j.val < stride * len := by
-  stride_omega [j.isLt]
-
-scoped grind_pattern offset_lt => stride * i + j.val, stride * len
 
 /-- Congruence for `HoldsRecords` over `[base, base + stride * rows.length)`. -/
 theorem congr {stride base : ℕ} {rows : List (Fin stride → ℕ)} {m₁ m₂ : ℕ → ℕ}
     (heq : ∀ a, base ≤ a → a < base + stride * rows.length → m₂ a = m₁ a)
     (h : HoldsRecords stride base rows m₁) : HoldsRecords stride base rows m₂ :=
-  fun i hi j => (heq (base + stride * i + j.val) (by omega) (by grind)).trans (h i hi j)
+  fun i hi j =>
+    (heq (base + stride * i + j.val) (by omega) (by stride_omega [j.isLt])).trans (h i hi j)
 
 /-- A `HoldsRecords` predicate on an allocated block disjoint from `S` survives
 `Memory.Modifies S s s'`. -/
@@ -102,7 +87,6 @@ theorem singleton {stride base : ℕ} {r : Fin stride → ℕ} {mem : ℕ → �
   simpa using h j
 
 /-- Concatenating two consecutive `HoldsRecords` slices into one `rows₁ ++ rows₂` slice. -/
-@[simp, scoped grind =]
 theorem append_iff {stride base : ℕ} {rows₁ rows₂ : List (Fin stride → ℕ)} {mem : ℕ → ℕ} :
     HoldsRecords stride base (rows₁ ++ rows₂) mem ↔
       HoldsRecords stride base rows₁ mem ∧
@@ -118,14 +102,13 @@ theorem append_iff {stride base : ℕ} {rows₁ rows₂ : List (Fin stride → �
       rw [hidx, h (k + rows₁.length) (by grind) j, List.getElem_append_right' rows₁ hk]
   · rintro ⟨h₁, h₂⟩ i hi j
     by_cases hlt : i < rows₁.length
-    · rw [List.getElem_append_left hlt]
-      grind
+    · simpa only [List.getElem_append_left hlt] using h₁ i hlt j
     · have hge : rows₁.length ≤ i := Nat.le_of_not_lt hlt
       have hidx : base + stride * rows₁.length + stride * (i - rows₁.length) + j.val =
           base + stride * i + j.val := by
         rw [Nat.add_assoc base, ← Nat.mul_add, Nat.add_sub_cancel' hge]
       rw [← hidx, List.getElem_append_right hge]
-      grind
+      exact h₂ (i - rows₁.length) (by grind) j
 
 /-- Non-overlapping `Memory.copy` transfers `HoldsRecords stride src rows` directly to
 `HoldsRecords stride dst rows` under `Memory.FramedTriple`. -/
@@ -147,8 +130,8 @@ theorem copy {w stride src dst : ℕ} {rows : List (Fin stride → ℕ)} {s : Me
   subst hs'
   refine ⟨rfl, hwf', fun i hi j => ?_⟩
   dsimp only
-  rw [Nat.add_assoc, ArrayCopy.copyPrefix_read (by grind), ← Nat.add_assoc]
-  grind
+  rw [Nat.add_assoc, ArrayCopy.copyPrefix_read (by stride_omega [j.isLt]), ← Nat.add_assoc]
+  exact hrows i hi j
 
 end HoldsRecords
 
@@ -264,11 +247,8 @@ theorem concatRecordsProg_spec {w stride srcA srcB srcC : ℕ}
           (hmB.2 x (by wram_omega [hs₁_fr]) (by region_omega))
     have hrowsB₃ : HoldsRecords stride dstB rowsB s₃.mem :=
       hrowsB₂.congr fun x _ _ => hmC.2 x (by wram_omega [hs₂_end]) (by region_omega)
-    have hrowsC₃' :
-        HoldsRecords stride (outBase + stride * (rowsA ++ rowsB).length) rowsC s₃.mem := by
-      simpa only [List.length_append, Nat.mul_add, ← Nat.add_assoc] using hrowsC₃
-    open scoped HoldsRecords in
-    grind
+    exact HoldsRecords.append_iff.mpr ⟨HoldsRecords.append_iff.mpr ⟨hrowsA₃, hrowsB₃⟩, by
+      simpa only [List.length_append, Nat.mul_add, ← Nat.add_assoc] using hrowsC₃⟩
   exact hft.frame_empty_of_ge_frontier fun _ ha => ha.1
 
 @[local grind =]

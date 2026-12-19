@@ -78,7 +78,6 @@ public section
 abbrev SignedLtWord (u v : ℕ) : Prop :=
   (u % 2 = v % 2 ∧ ((u % 2 = 0 ∧ u < v) ∨ (u % 2 ≠ 0 ∧ v < u))) ∨ (u % 2 = 1 ∧ v % 2 = 0)
 
-@[scoped grind =]
 theorem clientState_signedNegProg {w : ℕ} (s : Memory.State) (u : ℕ) :
     (Memory.spec w).clientState s (signedNegProg u) = s := by
   unfold signedNegProg
@@ -89,13 +88,11 @@ theorem validHistory_signedNegProg (w : ℕ) (s : Memory.State) (u : ℕ) :
   unfold signedNegProg
   split_ifs <;> trivial
 
-@[simp, client_simps, scoped grind =]
-theorem memoryCost_signedNegProg (u : ℕ) (s : Memory.State) :
+@[simp, client_simps] theorem memoryCost_signedNegProg (u : ℕ) (s : Memory.State) :
     memoryCost (signedNegProg u) s = 0 := by
   unfold signedNegProg
   split_ifs <;> rfl
 
-@[simp, scoped grind =]
 theorem clientResult_signedNegProg (s : Memory.State) (z : ℤ) :
     (Memory.spec 0).clientResult s (signedNegProg (Cslib.WordRAM.Signed.encode z)) =
       Cslib.WordRAM.Signed.encode (-z) := by
@@ -109,7 +106,6 @@ theorem signedNegProg_realizes :
   realize
   all_goals first | omega | exact h.1 | exact h.2.of_le (by omega)
 
-@[scoped grind =]
 theorem clientState_signedAddProg {w : ℕ} (s : Memory.State) (d : ℕ × ℕ) :
     (Memory.spec w).clientState s (signedAddProg d) = s := by
   unfold signedAddProg
@@ -122,14 +118,12 @@ theorem validHistory_signedAddProg (w : ℕ) (s : Memory.State) (d : ℕ × ℕ)
   dsimp only
   split_ifs <;> trivial
 
-@[simp, client_simps, scoped grind =]
-theorem memoryCost_signedAddProg (d : ℕ × ℕ) (s : Memory.State) :
+@[simp, client_simps] theorem memoryCost_signedAddProg (d : ℕ × ℕ) (s : Memory.State) :
     memoryCost (signedAddProg d) s = 0 := by
   unfold signedAddProg
   dsimp only
   split_ifs <;> rfl
 
-@[simp, scoped grind =]
 theorem clientResult_signedAddProg (s : Memory.State) (a b : ℤ) :
     (Memory.spec 0).clientResult s
         (signedAddProg (Cslib.WordRAM.Signed.encode a, Cslib.WordRAM.Signed.encode b)) =
@@ -146,27 +140,25 @@ theorem signedAddProg_realizes :
   realize
   all_goals first | omega | exact h.1 | exact h.2.of_le (by omega)
 
-@[scoped grind =]
 theorem clientState_signedSubProg {w : ℕ} (s : Memory.State) (d : ℕ × ℕ) :
     (Memory.spec w).clientState s (signedSubProg d) = s := by
   unfold signedSubProg
-  rw [StateTransitionSpec.clientState_bind]
-  grind
+  rw [StateTransitionSpec.clientState_bind, clientState_signedNegProg, clientState_signedAddProg]
 
-@[simp, scoped grind =]
 theorem clientResult_signedSubProg (s : Memory.State) (a b : ℤ) :
     (Memory.spec 0).clientResult s
         (signedSubProg (Cslib.WordRAM.Signed.encode a, Cslib.WordRAM.Signed.encode b)) =
       Cslib.WordRAM.Signed.encode (a - b) := by
   unfold signedSubProg
-  rw [StateTransitionSpec.clientResult_bind, Int.sub_eq_add_neg]
-  grind
+  rw [StateTransitionSpec.clientResult_bind, clientState_signedNegProg,
+    clientResult_signedNegProg, clientResult_signedAddProg, ← Int.sub_eq_add_neg]
 
 theorem runClient_signedSubProg (w : ℕ) (s : Memory.State) (a b : ℤ) :
     (Memory.spec w).runClient s
         (signedSubProg (Cslib.WordRAM.Signed.encode a, Cslib.WordRAM.Signed.encode b)) =
       (Cslib.WordRAM.Signed.encode (a - b), s, []) := by
-  refine Prod.ext ((clientResult_width w _ s).trans (by grind)) (Prod.ext (by grind) ?_)
+  refine Prod.ext ((clientResult_width w _ s).trans (clientResult_signedSubProg s a b))
+    (Prod.ext (clientState_signedSubProg s _) ?_)
   change (Memory.spec w).clientHistory s _ = []
   have hneg : (Memory.spec w).clientHistory s
       (signedNegProg (Cslib.WordRAM.Signed.encode b)) = [] := by
@@ -186,8 +178,8 @@ theorem validHistory_signedSubProg (w : ℕ) (s : Memory.State) (d : ℕ × ℕ)
 @[simp, client_simps] theorem memoryCost_signedSubProg (d : ℕ × ℕ) (s : Memory.State) :
     memoryCost (signedSubProg d) s = 0 := by
   unfold signedSubProg
-  rw [memoryCost_bind']
-  grind
+  rw [memoryCost_bind', memoryCost_signedNegProg, clientState_signedNegProg,
+    memoryCost_signedAddProg]
 
 theorem signedSubProg_realizes :
     Realizes .exact signedSubProg (appendWords wordWords wordWords) wordWords
