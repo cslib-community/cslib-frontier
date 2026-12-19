@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt
 import CslibFrontier.Crypto.Computational.EvenMansour
 import CslibFrontier.Crypto.Computational.GGM.Security
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
-import CslibFrontier.Crypto.Computational.HardCore
 import CslibFrontier.Crypto.Computational.OneWay.Amplification
 import CslibFrontier.Crypto.Computational.OneWay.BPP
 import CslibFrontier.Crypto.Computational.OneWay.NP
@@ -561,33 +560,6 @@ register_result "yao-weak-to-strong-owf-amplification" where
     strong OneWay function (both against uniform strict-PPT inverters). Proved by output-length \
     normalization followed by parallel direct product on k(n) = 2 q(n+1)(n+1) blocks and a \
     certified uniform strict-PPT planted-slot repeated-trial inverter."
-
-register_result "hard-core-predicate-one-bit-prg" where
-  title := "Hard-core predicate indistinguishability and one-bit PRG expansion from OWPs"
-  topic := "cryptography"
-  sources := [
-    { paper := Goldreich1998Fragments,
-      theorem := "Theorem 3.4.1 (step)",
-      locator := "Version 2.03 (1998 draft), p. 91" },
-    { paper := Trevisan2009PRG,
-      theorem := "Theorem 2 (step)",
-      locator := "CS276 Lecture 13" },
-    { paper := AroraBarak09,
-      theorem := unverified,
-      locator := "Chapter 9" }
-  ]
-  theorems := [
-    Cslib.Crypto.hardCore_advantage_le,
-    Cslib.Crypto.HardCore.indistinguishable,
-    Cslib.Crypto.OneWayPermutation.pseudorandomGenerator_of_hardCore
-  ]
-  review := .recorded
-  scope := "HardCore is novel to this library (polytime computable and computationally \
-    unpredictable against uniform strict-PPT predictors receiving unary seed length), so this \
-    is a step rather than the cited textbook theorem. Proves the concrete average-prediction-\
-    bias distinguishing bound hardCore_advantage_le via certified strict-PPT predictors, \
-    indistinguishability of (f x, predicate x) from (f x, U₁), and conditional 1-bit PRG \
-    expansion OneWayPermutation.pseudorandomGenerator_of_hardCore for any OneWayPermutation f."
 
 register_result "owf-implies-p-ne-np" where
   title := "Existence of one-way functions separates P from NP"
