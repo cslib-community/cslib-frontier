@@ -37,8 +37,8 @@ timestamp recovery.
   forward-private update leakage and deterministic leakage refinement.
 * `Cslib.Crypto.Protocols.SSE.UpdateRecord`, `histUpdateRecords`, `TimeDBEntry`, `DelPair`,
   `timeDB`, `updatesOn`, `updateCountOn`, `delHist`, `BPLeakageI`, `BPLeakageII`, `BPLeakageIII`,
-  `bpILeakage`, `bpIILeakage`, `bpIIILeakage`: Type I, Type II, and Type III backward-privacy
-  leakage profiles ([BostMinaudOhrimenko2017]).
+  `StepLeakage`, `LeakageProfile.evalStream`, `bpILeakage`, `bpIILeakage`, `bpIIILeakage`: Type I,
+  Type II, and Type III backward-privacy leakage profiles ([BostMinaudOhrimenko2017]).
 
 ## Main results
 
@@ -51,10 +51,21 @@ timestamp recovery.
   `timeDB hist w` coincide with the plaintext inverted-index lookup `(empty.evalDatabase hist).docs
   w`.
 * `Cslib.Crypto.Protocols.SSE.bpI_refines_bpII`, `Cslib.Crypto.Protocols.SSE.bpII_refines_bpIII`,
-  `Cslib.Crypto.Protocols.SSE.bpI_refines_bpIII`, `not_bpII_refines_bpI`,
-  `not_bpIII_refines_bpII`: exact strict backward-privacy hierarchy `Type I < Type II < Type III`.
+  `Cslib.Crypto.Protocols.SSE.bpI_refines_bpIII`, `bpI_stream_eq_bpII_ne`, `not_bpII_refines_bpI`,
+  `bpII_stream_eq_bpIII_ne`, `not_bpIII_refines_bpII`: exact strict backward-privacy hierarchy
+  `Type I < Type II < Type III`, including full stateful leakage-stream separation.
 * `Cslib.Crypto.Protocols.SSE.updatesOn_mem_iff_of_wellFormedDeletions`: on histories with
   well-formed deletions, `updatesOn hist w` is recovered from `timeDB hist w` and `delHist hist w`.
+
+## Scope
+
+* `SSEAdversary` models single-entry inverted-index updates (`add` / `del`) and keyword searches
+  with deterministic adaptive query selection (`nextOp`) and `ProbComp Bool` distinguishers.
+* `bpILeakage`, `bpIILeakage`, and `bpIIILeakage` follow [BostMinaudOhrimenko2017]'s empty-setup
+  dynamic SSE convention (`db₀ = Database.empty`; `lSearch` depends on the update history `hist`
+  only, ignoring `db₀`), emit only the update kind `UpdateKind` on updates (`lUpdate _ _ kind _ _ :=
+  kind`, hiding both `w` and `ind`), and omit search-pattern leakage `sp(w)` (the list of prior
+  search timestamps on `w`) so the hierarchy isolates update-history backward-privacy leakage.
 
 ## References
 
@@ -974,26 +985,60 @@ structure BPLeakageIII (Id : Type) where
   delHist : List DelPair
   deriving DecidableEq, Repr
 
-/-- Type I backward-private (and forward-private) leakage profile. -/
+/-- Step-level leakage record emitted during a query execution. -/
+inductive StepLeakage (LUpdate LSearch : Type) where
+  /-- Leakage emitted on an update step. -/
+  | update (leak : LUpdate)
+  /-- Leakage emitted on a search step. -/
+  | search (leak : LSearch)
+  deriving DecidableEq, Repr
+
+/-- Helper computing the step-by-step leakage list produced by `L` from initial database `db₀`,
+accumulated operation history `hist`, and remaining operations `ops`. -/
+@[expose] def LeakageProfile.evalStreamAux {W Id LSetup LSearch LUpdate : Type}
+    (L : LeakageProfile W Id LSetup LSearch LUpdate) (db₀ : Database W Id) :
+    List (SSEOp W Id) → List (SSEOp W Id) → List (StepLeakage LUpdate LSearch)
+  | _, [] => []
+  | hist, .update kind w ind :: rest =>
+    .update (L.lUpdate db₀ hist kind w ind) ::
+      L.evalStreamAux db₀ (hist ++ [.update kind w ind]) rest
+  | hist, .search w :: rest =>
+    .search (L.lSearch db₀ hist w) ::
+      L.evalStreamAux db₀ (hist ++ [.search w]) rest
+
+/-- Full stateful leakage stream `(lSetup db₀, stepLeakages)` produced by `L` on initial database
+`db₀` and operation sequence `ops`. -/
+@[expose] def LeakageProfile.evalStream {W Id LSetup LSearch LUpdate : Type}
+    (L : LeakageProfile W Id LSetup LSearch LUpdate) (db₀ : Database W Id)
+    (ops : List (SSEOp W Id)) : LSetup × List (StepLeakage LUpdate LSearch) :=
+  (L.lSetup db₀, L.evalStreamAux db₀ [] ops)
+
+/-- Type I backward-private (and forward-private) leakage profile in [BostMinaudOhrimenko2017]'s
+empty-setup convention (`db₀ = Database.empty`; omits search-pattern `sp(w)`): updates leak only
+`UpdateKind`, and searches leak `(TimeDB(w), a_w)`. -/
 @[expose] def bpILeakage (W Id : Type) [DecidableEq W] [DecidableEq Id] :
-    LeakageProfile W Id ℕ (BPLeakageI Id) (ForwardUpdateLeakage Id) where
+    LeakageProfile W Id ℕ (BPLeakageI Id) UpdateKind where
   lSetup db := db.size
   lSearch _ hist w := ⟨timeDB hist w, updateCountOn hist w⟩
-  lUpdate _ _ kind _ ind := ⟨kind, ind⟩
+  lUpdate _ _ kind _ _ := kind
 
-/-- Type II backward-private (and forward-private) leakage profile. -/
+/-- Type II backward-private (and forward-private) leakage profile in [BostMinaudOhrimenko2017]'s
+empty-setup convention (`db₀ = Database.empty`; omits search-pattern `sp(w)`): updates leak only
+`UpdateKind`, and searches leak `(TimeDB(w), Updates(w))`. -/
 @[expose] def bpIILeakage (W Id : Type) [DecidableEq W] [DecidableEq Id] :
-    LeakageProfile W Id ℕ (BPLeakageII Id) (ForwardUpdateLeakage Id) where
+    LeakageProfile W Id ℕ (BPLeakageII Id) UpdateKind where
   lSetup db := db.size
   lSearch _ hist w := ⟨timeDB hist w, updatesOn hist w⟩
-  lUpdate _ _ kind _ ind := ⟨kind, ind⟩
+  lUpdate _ _ kind _ _ := kind
 
-/-- Type III backward-private (and forward-private) leakage profile. -/
+/-- Type III backward-private (and forward-private) leakage profile in [BostMinaudOhrimenko2017]'s
+empty-setup convention (`db₀ = Database.empty`; omits search-pattern `sp(w)`): updates leak only
+`UpdateKind`, and searches leak `(TimeDB(w), Updates(w), DelHist(w))`. -/
 @[expose] def bpIIILeakage (W Id : Type) [DecidableEq W] [DecidableEq Id] :
-    LeakageProfile W Id ℕ (BPLeakageIII Id) (ForwardUpdateLeakage Id) where
+    LeakageProfile W Id ℕ (BPLeakageIII Id) UpdateKind where
   lSetup db := db.size
   lSearch _ hist w := ⟨timeDB hist w, updatesOn hist w, delHist hist w⟩
-  lUpdate _ _ kind _ ind := ⟨kind, ind⟩
+  lUpdate _ _ kind _ _ := kind
 
 /-- `bpILeakage` is forward-private. -/
 theorem isForwardPrivate_bpI (W Id : Type) [DecidableEq W] [DecidableEq Id] :
@@ -1029,13 +1074,36 @@ theorem bpI_refines_bpIII (W Id : Type) [DecidableEq W] [DecidableEq Id] :
     LeakageRefines (bpILeakage W Id) (bpIIILeakage W Id) :=
   (bpI_refines_bpII W Id).trans (bpII_refines_bpIII W Id)
 
+/-- **Full stateful leakage-stream separation (`Type II` vs. `Type I`)**: the sequences
+`[.add w₀ ind₀, .add w₁ ind₀, .del w₀ ind₀, .search w₀]` and
+`[.add w₁ ind₀, .add w₀ ind₀, .del w₀ ind₀, .search w₀]` produce identical full stateful
+`bpILeakage` streams (`lSetup`, all `lUpdate`, and `lSearch`) yet distinct `bpIILeakage`
+streams (`[0, 2]` vs. `[1, 2]`). -/
+theorem bpI_stream_eq_bpII_ne {W Id : Type} [DecidableEq W] [DecidableEq Id]
+    {w₀ w₁ : W} (hw : w₀ ≠ w₁) (ind₀ : Id) :
+    (bpILeakage W Id).evalStream Database.empty
+        [.add w₀ ind₀, .add w₁ ind₀, .del w₀ ind₀, .search w₀] =
+      (bpILeakage W Id).evalStream Database.empty
+        [.add w₁ ind₀, .add w₀ ind₀, .del w₀ ind₀, .search w₀] ∧
+    (bpIILeakage W Id).evalStream Database.empty
+        [.add w₀ ind₀, .add w₁ ind₀, .del w₀ ind₀, .search w₀] ≠
+      (bpIILeakage W Id).evalStream Database.empty
+        [.add w₁ ind₀, .add w₀ ind₀, .del w₀ ind₀, .search w₀] := by
+  constructor
+  · simp [LeakageProfile.evalStream, LeakageProfile.evalStreamAux, bpILeakage, timeDB,
+      trackHistory, updateCountOn, updatesOn, histUpdateRecords, histUpdateRecordsAux,
+      HistoryTrack.step, hw.symm]
+  · simp [LeakageProfile.evalStream, LeakageProfile.evalStreamAux, bpIILeakage, updatesOn,
+      histUpdateRecords, histUpdateRecordsAux, hw.symm]
+
 /-- **Strictness (`Type II ≰ Type I`)**: whenever there are two distinct keywords and a document
-identifier, Type II update timestamps cannot be recovered from Type I leakage. -/
+identifier, Type II update timestamps cannot be recovered from Type I leakage (witnessed on
+histories with identical full `bpILeakage` update and search streams). -/
 theorem not_bpII_refines_bpI {W Id : Type} [DecidableEq W] [DecidableEq Id]
     {w₀ w₁ : W} (hw : w₀ ≠ w₁) (ind₀ : Id) :
     ¬ LeakageRefines (bpIILeakage W Id) (bpILeakage W Id) := by
   rintro ⟨_, ⟨f, hf⟩, _⟩
-  let h₁ : List (SSEOp W Id) := [.add w₀ ind₀, .del w₀ ind₀, .add w₁ ind₀]
+  let h₁ : List (SSEOp W Id) := [.add w₀ ind₀, .add w₁ ind₀, .del w₀ ind₀]
   let h₂ : List (SSEOp W Id) := [.add w₁ ind₀, .add w₀ ind₀, .del w₀ ind₀]
   have hbp1 : (bpILeakage W Id).lSearch Database.empty h₁ w₀ =
       (bpILeakage W Id).lSearch Database.empty h₂ w₀ := by
@@ -1049,8 +1117,31 @@ theorem not_bpII_refines_bpI {W Id : Type} [DecidableEq W] [DecidableEq Id]
     simp [bpIILeakage, updatesOn, histUpdateRecords, histUpdateRecordsAux, hw.symm, h₁, h₂]
   exact hne hbp2
 
+/-- **Full stateful leakage-stream separation (`Type III` vs. `Type II`)**: adding `ind₀, ind₁`
+under `w₀` and deleting them in opposite orders before searching `w₀` yields identical full
+stateful `bpIILeakage` streams (`lSetup`, all `lUpdate`, and `lSearch`) yet distinct
+`bpIIILeakage` streams (`[⟨0, 2⟩, ⟨1, 3⟩]` vs. `[⟨1, 2⟩, ⟨0, 3⟩]`). -/
+theorem bpII_stream_eq_bpIII_ne {W Id : Type} [DecidableEq W] [DecidableEq Id]
+    (w₀ : W) {ind₀ ind₁ : Id} (hind : ind₀ ≠ ind₁) :
+    (bpIILeakage W Id).evalStream Database.empty
+        [.add w₀ ind₀, .add w₀ ind₁, .del w₀ ind₀, .del w₀ ind₁, .search w₀] =
+      (bpIILeakage W Id).evalStream Database.empty
+        [.add w₀ ind₀, .add w₀ ind₁, .del w₀ ind₁, .del w₀ ind₀, .search w₀] ∧
+    (bpIIILeakage W Id).evalStream Database.empty
+        [.add w₀ ind₀, .add w₀ ind₁, .del w₀ ind₀, .del w₀ ind₁, .search w₀] ≠
+      (bpIIILeakage W Id).evalStream Database.empty
+        [.add w₀ ind₀, .add w₀ ind₁, .del w₀ ind₁, .del w₀ ind₀, .search w₀] := by
+  constructor
+  · simp [LeakageProfile.evalStream, LeakageProfile.evalStreamAux, bpIILeakage, timeDB,
+      trackHistory, updatesOn, histUpdateRecords, histUpdateRecordsAux, HistoryTrack.step,
+      hind, hind.symm]
+  · simp [LeakageProfile.evalStream, LeakageProfile.evalStreamAux, bpIIILeakage, delHist,
+      trackHistory, histUpdateRecords, histUpdateRecordsAux, HistoryTrack.step,
+      hind, hind.symm]
+
 /-- **Strictness (`Type III ≰ Type II`)**: whenever there are two distinct document identifiers,
-Type III deletion pairing cannot be recovered from Type II leakage. -/
+Type III deletion pairing cannot be recovered from Type II leakage (witnessed on histories with
+identical full `bpIILeakage` update and search streams). -/
 theorem not_bpIII_refines_bpII {W Id : Type} [DecidableEq W] [DecidableEq Id]
     (w₀ : W) {ind₀ ind₁ : Id} (hind : ind₀ ≠ ind₁) :
     ¬ LeakageRefines (bpIIILeakage W Id) (bpIILeakage W Id) := by

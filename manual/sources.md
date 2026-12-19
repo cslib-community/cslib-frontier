@@ -2290,7 +2290,7 @@ Raphaël Bost.
 "Σoφoς: Forward Secure Searchable Encryption."
 *Proceedings of the 2016 ACM SIGSAC Conference on Computer and Communications Security (CCS '16)*, 1143–1154, ACM, 2016 (bibliography key `Bost2016`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
-Cited in [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for forward privacy of dynamic searchable symmetric encryption and counter-based forward-private constructions.
+Cited in [Core.lean](../CslibFrontier/Crypto/Protocols/SSE/Core.lean), [CounterConstruction.lean](../CslibFrontier/Crypto/Protocols/SSE/CounterConstruction.lean), and [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for forward privacy of dynamic searchable symmetric encryption and counter-based forward-private constructions.
 
 <a id="bostminaudohrimenko2017"></a>
 ## bostminaudohrimenko2017
@@ -2299,7 +2299,7 @@ Raphaël Bost, Brice Minaud, and Olga Ohrimenko.
 "Forward and Backward Private Searchable Encryption from Constrained Cryptographic Primitives."
 *Proceedings of the 2017 ACM SIGSAC Conference on Computer and Communications Security (CCS '17)*, 1465–1482, ACM, 2017 (bibliography key `BostMinaudOhrimenko2017`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
-Cited in [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for the Type I, Type II, and Type III backward-privacy leakage hierarchy.
+Cited in [Core.lean](../CslibFrontier/Crypto/Protocols/SSE/Core.lean) and [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for the Type I, Type II, and Type III backward-privacy leakage hierarchy.
 
 <a id="bouillaguetetal25"></a>
 ## bouillaguetetal25
@@ -3576,7 +3576,7 @@ Reza Curtmola, Juan Garay, Seny Kamara, and Rafail Ostrovsky.
 "Searchable Symmetric Encryption: Improved Definitions and Efficient Constructions."
 *Proceedings of the 13th ACM Conference on Computer and Communications Security (CCS '06)*, 79–88, ACM, 2006 (bibliography key `CurtmolaGarayKamaraOstrovsky2006`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are asserted here.
-Cited in [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for adaptive simulation-based leakage-profile security of searchable symmetric encryption.
+Cited in [Core.lean](../CslibFrontier/Crypto/Protocols/SSE/Core.lean) and [ForwardBackwardPrivacy.lean](../CslibFrontier/Crypto/Protocols/SSE/ForwardBackwardPrivacy.lean) for adaptive simulation-based leakage-profile security of searchable symmetric encryption.
 
 <a id="cygan2015"></a>
 ## cygan2015

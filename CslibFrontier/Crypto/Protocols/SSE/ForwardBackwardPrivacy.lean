@@ -48,11 +48,18 @@ Top-level hub for dynamic forward- and backward-private Searchable Symmetric Enc
 * `Cslib.Crypto.Protocols.SSE.naiveDetSSE_fileInjection_real_advantage`,
   `Cslib.Crypto.Protocols.SSE.naiveDetSSE_fileInjection_sum_advantage`,
   `Cslib.Crypto.Protocols.SSE.naiveDetSSE_fileInjection_max_advantage`,
-  `Cslib.Crypto.Protocols.SSE.not_forwardPrivate_naiveDetSSE`: exact advantage-`1` real-world
-  file-injection separation, exact sum `= 1` / max `≥ 1/2` against every forward-private simulator,
-  and refutation of `ForwardPrivate` for `naiveDetSSE`.
-* `Cslib.Crypto.Protocols.SSE.counterIdealSSE_nonvacuity_witness`: concrete checked non-vacuity
-  witness for dynamic SSE forward privacy.
+  `Cslib.Crypto.Protocols.SSE.not_forwardPrivate_naiveDetSSE`,
+  `Cslib.Crypto.Protocols.SSE.not_lAdaptiveSecureWithError_naiveDetSSE`: exact advantage-`1`
+  real-world file-injection separation, exact sum `= 1` / max `≥ 1/2` against every forward-private
+  simulator, and refutations of `ForwardPrivate` and `LAdaptiveSecureWithError` for `naiveDetSSE`.
+* `Cslib.Crypto.Protocols.SSE.deletedDocAdversary`,
+  `Cslib.Crypto.Protocols.SSE.counterIdealSSE_deletedDoc_real_advantage`,
+  `Cslib.Crypto.Protocols.SSE.counterIdealSSE_bpIII_sum_advantage`,
+  `Cslib.Crypto.Protocols.SSE.not_lAdaptiveSecure_bpIII_counterIdealSSE`: game-level separation
+  showing forward-private `counterIdealSSE` is not even Type-III backward-private.
+* `Cslib.Crypto.Protocols.SSE.counterIdealSSE_nonvacuity_witness`,
+  `Cslib.Crypto.Protocols.SSE.counterPRFSSE_nonvacuity_witness`: concrete checked non-vacuity
+  witnesses for ideal and PRF-instantiated counter dynamic SSE.
 * `Cslib.Crypto.Protocols.ORAM.pathORAMAccessScheme_correct`,
   `Cslib.Crypto.Protocols.ORAM.pathORAMAccessScheme_advantage_eq_zero`,
   `Cslib.Crypto.Protocols.ORAM.pathORAMAccessScheme_accessPatternOblivious`,
@@ -334,6 +341,161 @@ theorem not_forwardPrivate_naiveDetSSE
       naiveDetSSE_fileInjection_sum_advantage (tok n) (hfp n) (S n) (hne n) (ind₀ n)
   exact not_negligible_const one_ne_zero hone
 
+/-- **Refutation of concrete `LAdaptiveSecureWithError` for `naiveDetSSE`**: for any forward-private
+leakage profile family `L` and error schedule `ε` falling strictly below `1 / 2` at some parameter,
+`naiveDetSSE` cannot satisfy `LAdaptiveSecureWithError`. -/
+theorem not_lAdaptiveSecureWithError_naiveDetSSE
+    {W Id Tag LSetup LSearch LUpdate : ℕ → Type}
+    [∀ n, DecidableEq (Id n)] [∀ n, DecidableEq (Tag n)]
+    (tok : ∀ n, W n ↪ Tag n)
+    (L : ∀ n, LeakageProfile (W n) (Id n) (LSetup n) (LSearch n) (LUpdate n))
+    (hfp : ∀ n, IsForwardPrivateLeakage (L n))
+    (w₀ w₁ : ∀ n, W n) (hne : ∀ n, w₀ n ≠ w₁ n) (ind₀ : ∀ n, Id n)
+    {Admissible : (∀ n, SSEAdversary (W n) (Id n) Unit
+      (NaiveDetUpdateMsg (Tag n) (Id n)) (NaiveDetSearchMsg (Tag n))) → Prop}
+    (hSame : Admissible fun n => fileInjectionSameAdv (w₀ n) (ind₀ n))
+    (hDiff : Admissible fun n => fileInjectionDiffAdv (w₀ n) (w₁ n) (ind₀ n))
+    {ε : ℕ → ℝ≥0} (hε : ∃ n, ε n < 1 / 2) :
+    ¬ LAdaptiveSecureWithError (fun n => naiveDetSSE (tok n)) L Admissible ε := by
+  rintro ⟨S, hS⟩
+  rcases hε with ⟨n, hn⟩
+  have hmax := naiveDetSSE_fileInjection_max_advantage (tok n) (hfp n) (S n) (hne n) (ind₀ n)
+  exact not_lt_of_ge (hmax.trans (max_le (hS _ hSame n) (hS _ hDiff n))) hn
+
+/-! ### Game-Level Separation: Forward-Private `counterIdealSSE` Is Not Backward-Private -/
+
+/-- Three-step backward-privacy attack adversary against counter-based SSE: inserts `indTarget`
+under `w₀`, immediately deletes `indTarget` under `w₀`, searches `w₀`, and unmasks the first update
+entry using the first revealed search token to test whether the deleted document was `indProbe`. -/
+@[expose] def deletedDocAdversary {W Id Tag Mask : Type}
+    [DecidableEq Id] [AddCommGroup Mask]
+    (codec : PayloadCodec Id Mask) (w₀ : W) (indTarget indProbe : Id) :
+    SSEAdversary W Id Unit (CounterEntry Tag Mask) (List (CounterToken Tag Mask)) where
+  initDB := Database.empty
+  numSteps := 3
+  nextOp _ views :=
+    if views.length = 0 then .add w₀ indTarget
+    else if views.length = 1 then .del w₀ indTarget
+    else .search w₀
+  distinguish tr :=
+    pure <| match tr.stepViews with
+      | [.update e₀, .update _, .search (tok₀ :: _)] =>
+        decide (codec.decode (e₀.ciphertext - tok₀.mask) = (.add, indProbe))
+      | _ => false
+
+/-- In `counterIdealSSE`, searching after inserting and deleting `ind₀` reveals `ind₀` with
+probability `1` (regardless of tag collisions). -/
+theorem sseRealGame_counterIdealSSE_deletedDoc_match {W Id Tag Mask : Type}
+    [DecidableEq W] [DecidableEq Id] [DecidableEq Tag] [Fintype Tag] [Nonempty Tag]
+    [AddCommGroup Mask] [Fintype Mask] (codec : PayloadCodec Id Mask) (w₀ : W) (ind₀ : Id) :
+    sseRealGame (counterIdealSSE (Tag := Tag) codec) (deletedDocAdversary codec w₀ ind₀ ind₀) =
+      PMF.pure true := by
+  simp [sseRealGame, sseRealTranscript, sseRealSteps, counterIdealSSE, deletedDocAdversary,
+    codec.decode_encode]
+
+/-- In `counterIdealSSE`, inserting and deleting `ind₁ ≠ ind₀` yields `PMF.pure false` when probing
+for `ind₀`. -/
+theorem sseRealGame_counterIdealSSE_deletedDoc_mismatch {W Id Tag Mask : Type}
+    [DecidableEq W] [DecidableEq Id] [DecidableEq Tag] [Fintype Tag] [Nonempty Tag]
+    [AddCommGroup Mask] [Fintype Mask] (codec : PayloadCodec Id Mask) (w₀ : W)
+    {ind₀ ind₁ : Id} (hne : ind₀ ≠ ind₁) :
+    sseRealGame (counterIdealSSE (Tag := Tag) codec) (deletedDocAdversary codec w₀ ind₁ ind₀) =
+      PMF.pure false := by
+  simp [sseRealGame, sseRealTranscript, sseRealSteps, counterIdealSSE, deletedDocAdversary,
+    codec.decode_encode, hne.symm]
+
+/-- **Checked backward-privacy real-world separation (`Game.advantage = 1`)**: `deletedDocAdversary`
+recovers deleted document identifiers in `counterIdealSSE` with exact advantage `1`. -/
+theorem counterIdealSSE_deletedDoc_real_advantage {W Id Tag Mask : Type}
+    [DecidableEq W] [DecidableEq Id] [DecidableEq Tag] [Fintype Tag] [Nonempty Tag]
+    [AddCommGroup Mask] [Fintype Mask] (codec : PayloadCodec Id Mask) (w₀ : W)
+    {ind₀ ind₁ : Id} (hne : ind₀ ≠ ind₁) :
+    Game.advantage
+        (sseRealGame (counterIdealSSE (Tag := Tag) codec)
+          (deletedDocAdversary codec w₀ ind₀ ind₀))
+        (sseRealGame (counterIdealSSE (Tag := Tag) codec)
+          (deletedDocAdversary codec w₀ ind₁ ind₀)) = 1 := by
+  rw [sseRealGame_counterIdealSSE_deletedDoc_match,
+    sseRealGame_counterIdealSSE_deletedDoc_mismatch codec w₀ hne]
+  simp [Game.succProbability]
+
+/-- Under Type-III backward-private leakage `bpIIILeakage`, inserting and deleting `ind₀` vs.
+`ind₁` under `w₀` followed by searching `w₀` produces the exact same `(lSetup, lUpdate, lSearch)`
+leakage stream, so every stateful simulator `S` yields identical ideal games. -/
+theorem sseIdealGame_bpIII_deletedDoc_eq {W Id Tag Mask : Type}
+    [DecidableEq W] [DecidableEq Id] [AddCommGroup Mask]
+    (codec : PayloadCodec Id Mask)
+    (S : SSESimulator ℕ (BPLeakageIII Id) UpdateKind Unit (CounterEntry Tag Mask)
+      (List (CounterToken Tag Mask)))
+    (w₀ : W) (ind₀ ind₁ : Id) :
+    sseIdealGame (bpIIILeakage W Id) S (deletedDocAdversary codec w₀ ind₀ ind₀) =
+      sseIdealGame (bpIIILeakage W Id) S (deletedDocAdversary codec w₀ ind₁ ind₀) := by
+  have hls : (bpIIILeakage W Id).lSearch Database.empty [.add w₀ ind₀, .del w₀ ind₀] w₀ =
+      (bpIIILeakage W Id).lSearch Database.empty [.add w₀ ind₁, .del w₀ ind₁] w₀ := by
+    simp [bpIIILeakage, timeDB, updatesOn, delHist, trackHistory, histUpdateRecords,
+      histUpdateRecordsAux, HistoryTrack.step]
+  simp only [sseIdealGame, sseIdealTranscript, sseIdealSteps, deletedDocAdversary,
+    List.length_nil, ↓reduceIte, List.nil_append, List.singleton_append, List.length_cons,
+    Nat.reduceEqDiff, hls]
+  rfl
+
+/-- **Exact Type-III simulation-advantage sum `= 1` for `counterIdealSSE`**: against EVERY
+Type-III backward-privacy simulator `S`, the real-vs-ideal advantages on `deletedDocAdversary`
+for `ind₀` and `ind₁ ≠ ind₀` sum to exactly `1`. -/
+theorem counterIdealSSE_bpIII_sum_advantage {W Id Tag Mask : Type}
+    [DecidableEq W] [DecidableEq Id] [DecidableEq Tag] [Fintype Tag] [Nonempty Tag]
+    [AddCommGroup Mask] [Fintype Mask] (codec : PayloadCodec Id Mask)
+    (S : SSESimulator ℕ (BPLeakageIII Id) UpdateKind Unit (CounterEntry Tag Mask)
+      (List (CounterToken Tag Mask)))
+    (w₀ : W) {ind₀ ind₁ : Id} (hne : ind₀ ≠ ind₁) :
+    Game.advantage
+        (sseRealGame (counterIdealSSE (Tag := Tag) codec)
+          (deletedDocAdversary codec w₀ ind₀ ind₀))
+        (sseIdealGame (bpIIILeakage W Id) S (deletedDocAdversary codec w₀ ind₀ ind₀)) +
+      Game.advantage
+        (sseRealGame (counterIdealSSE (Tag := Tag) codec)
+          (deletedDocAdversary codec w₀ ind₁ ind₀))
+        (sseIdealGame (bpIIILeakage W Id) S (deletedDocAdversary codec w₀ ind₁ ind₀)) = 1 := by
+  rw [sseRealGame_counterIdealSSE_deletedDoc_match,
+    sseRealGame_counterIdealSSE_deletedDoc_mismatch codec w₀ hne,
+    ← sseIdealGame_bpIII_deletedDoc_eq codec S w₀ ind₀ ind₁,
+    Game.advantage_pure_true_left, Game.advantage_pure_false_left, add_comm,
+    Game.succProbability_add_failProbability]
+
+/-- **Game-level refutation of Type-III backward privacy for `counterIdealSSE`**: although
+`counterIdealSSE` is forward-private (`counterIdealSSE_forwardPrivate`), it is not
+`bpIIILeakage`-adaptively secure (and hence by `LAdaptiveSecure.of_refines` not Type-II or Type-I
+backward-private either) whenever `Admissible` admits the two deleted-document adversaries. -/
+theorem not_lAdaptiveSecure_bpIII_counterIdealSSE {W Id Tag Mask : ℕ → Type}
+    [∀ n, DecidableEq (W n)] [∀ n, DecidableEq (Id n)] [∀ n, DecidableEq (Tag n)]
+    [∀ n, Fintype (Tag n)] [∀ n, Nonempty (Tag n)]
+    [∀ n, AddCommGroup (Mask n)] [∀ n, Fintype (Mask n)]
+    (codec : ∀ n, PayloadCodec (Id n) (Mask n))
+    (w₀ : ∀ n, W n) (ind₀ ind₁ : ∀ n, Id n) (hne : ∀ n, ind₀ n ≠ ind₁ n)
+    {Admissible : (∀ n, SSEAdversary (W n) (Id n) Unit
+      (CounterEntry (Tag n) (Mask n)) (List (CounterToken (Tag n) (Mask n)))) → Prop}
+    (hMatch : Admissible fun n => deletedDocAdversary (codec n) (w₀ n) (ind₀ n) (ind₀ n))
+    (hMis : Admissible fun n => deletedDocAdversary (codec n) (w₀ n) (ind₁ n) (ind₀ n)) :
+    ¬ LAdaptiveSecure (fun n => counterIdealSSE (Tag := Tag n) (codec n))
+        (fun n => bpIIILeakage (W n) (Id n)) Admissible := by
+  rintro ⟨S, hS⟩
+  have hneg : Negligible (fun n =>
+      Game.advantage
+          (sseRealGame (counterIdealSSE (Tag := Tag n) (codec n))
+            (deletedDocAdversary (codec n) (w₀ n) (ind₀ n) (ind₀ n)))
+          (sseIdealGame (bpIIILeakage (W n) (Id n)) (S n)
+            (deletedDocAdversary (codec n) (w₀ n) (ind₀ n) (ind₀ n))) +
+        Game.advantage
+          (sseRealGame (counterIdealSSE (Tag := Tag n) (codec n))
+            (deletedDocAdversary (codec n) (w₀ n) (ind₁ n) (ind₀ n)))
+          (sseIdealGame (bpIIILeakage (W n) (Id n)) (S n)
+            (deletedDocAdversary (codec n) (w₀ n) (ind₁ n) (ind₀ n)))) :=
+    (hS _ hMatch).add (hS _ hMis)
+  have hone : Negligible (fun _ : ℕ => (1 : ℝ≥0)) :=
+    hneg.congr fun n =>
+      counterIdealSSE_bpIII_sum_advantage (codec n) (S n) (w₀ n) (hne n)
+  exact not_negligible_const one_ne_zero hone
+
 /-- **Checked non-vacuity witness for dynamic SSE forward privacy**: the concrete `counterIdealSSE`
 instance over `W = Bool`, `Id = ZMod 2`, `Tag = Fin 16`, `Mask = ZMod 2 × ZMod 2` achieves
 probability-`1` correctness on single-update workloads and exact `Game.advantage = 0 < 1` against
@@ -353,6 +515,32 @@ theorem counterIdealSSE_nonvacuity_witness :
     fun A => by simp [counterIdealSSE_advantage_eq_zero],
     counterIdealSSE_correct_of_numUpdates_le_one (W := Bool) (Tag := Fin 16) (zmodPayloadCodec 2)
       (by simp)⟩
+
+/-- **Checked non-vacuity witness for `counterPRFSSE`**: instantiating the PRF key space with all
+functions `F := id : ((Bool × Fin 4) → Fin 16 × (ZMod 2 × ZMod 2)) → _` (exact PRF error `ε = 0`)
+yields both `Game.advantage < 1` via `counterPRFSSE_advantage_le_of_prf_queryBound` and correctness
+failure probability `< 1` via `counterPRFSSE_correctness_failure_le_of_prf_queryBound`. -/
+theorem counterPRFSSE_nonvacuity_witness :
+    let F : ((Bool × Fin 4) → Fin 16 × (ZMod 2 × ZMod 2)) →
+        (Bool × Fin 4) → Fin 16 × (ZMod 2 × ZMod 2) := id
+    (∀ A, A.numSteps ≤ 4 →
+      Game.advantage
+        (sseRealGame (counterPRFSSE (zmodPayloadCodec 2) 4 F) A)
+        (sseIdealGame (counterForwardLeakage Bool (ZMod 2))
+          (counterSSESimulator (Tag := Fin 16) (zmodPayloadCodec 2)) A) < 1) ∧
+    Pr[((counterPRFSSE (zmodPayloadCodec 2) 4 F).correctnessGame Database.empty
+        [.add false 0, .add true 1, .search false]).map Bool.not] < 1 := by
+  intro F
+  have hprf : ∀ B : PRF.Adversary (Bool × Fin 4) (Fin 16 × (ZMod 2 × ZMod 2)),
+      PRF.advantage F B ≤ 0 := fun B => by
+    simp [PRF.advantage, PRF.realExperiment, PRF.idealExperiment, F]
+  refine ⟨fun A hA => ?_, ?_⟩
+  · have hle := counterPRFSSE_advantage_le_of_prf_queryBound (zmodPayloadCodec 2) 4 F A hA
+      (fun B _ => hprf B)
+    exact lt_of_le_of_lt hle (by norm_num)
+  · have hle := counterPRFSSE_correctness_failure_le_of_prf_queryBound (zmodPayloadCodec 2) 4 F
+      [.add false 0, .add true 1, .search false] (by simp) (fun B _ => hprf B)
+    exact lt_of_le_of_lt hle (by norm_num [numUpdates])
 
 end Cslib.Crypto.Protocols.SSE
 
