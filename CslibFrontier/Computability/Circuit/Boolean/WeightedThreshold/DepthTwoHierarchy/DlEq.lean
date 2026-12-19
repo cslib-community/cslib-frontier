@@ -343,12 +343,6 @@ private def pairSlot (m' : ℕ) (j : Fin m') (b : Bool) : Fin (4 * m') :=
   ⟨4 * j.val + 2 * b.toNat + j.val % 2, by cases b <;> simp <;> omega⟩
 
 @[local grind =]
-private theorem pairSlot_div_four (m' : ℕ) (j : Fin m') (b : Bool) :
-    (pairSlot m' j b).val / 4 = j.val := by
-  dsimp only [pairSlot]
-  cases b <;> simp <;> omega
-
-@[local grind =]
 private theorem pairSlot_mod_two (m' : ℕ) (j : Fin m') (b : Bool) :
     (pairSlot m' j b).val % 2 = j.val % 2 := by
   dsimp only [pairSlot]
@@ -375,7 +369,9 @@ private def pairEmbed (m' : ℕ) (π u : BitString m') (i : Fin (4 * m')) : Bool
 private theorem pairEmbed_slot (m' : ℕ) (π u : BitString m') (j : Fin m') :
     pairEmbed m' π u (pairSlot m' j (π j)) = u j := by
   dsimp only [pairEmbed]
-  have hj : (⟨(pairSlot m' j (π j)).val / 4, by omega⟩ : Fin m') = j := Fin.ext (by grind)
+  have hj : (⟨(pairSlot m' j (π j)).val / 4, by omega⟩ : Fin m') = j := Fin.ext <| by
+    dsimp only [pairSlot]
+    cases π j <;> simp <;> omega
   simp only [hj, ite_true]
 
 private theorem pairEmbed_zero (m' : ℕ) (π : BitString m') : pairEmbed m' π 0 = 0 := by

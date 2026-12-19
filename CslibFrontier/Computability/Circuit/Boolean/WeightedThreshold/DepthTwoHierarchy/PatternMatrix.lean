@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Fors
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.GoldmannHastadRazborov
 public import CslibFrontier.Computability.Communication.PatternMatrix
 public import CslibFrontier.Computability.Communication.WeaklyUnbounded
-import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp

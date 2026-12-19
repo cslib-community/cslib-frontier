@@ -143,22 +143,8 @@ private theorem trace_gate_threshold {n g m j : ℕ} (p : Program Threshold.sign
   rw [Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
   exact_mod_cast Iff.rfl
 
-@[local grind =]
-private theorem thresholdCost_not : Threshold.thresholdCost .not = 0 := rfl
-
-@[local grind =]
-private theorem thresholdCost_threshold (m j : ℕ) :
-    Threshold.thresholdCost (.threshold m j) = 1 := rfl
-
-private theorem wireDepth_lines_le {n g : ℕ} (p : Program Threshold.signature n g)
-    (k : Fin g) (a : Fin (Threshold.signature.Arity (p.lines k).op)) :
-    p.wireDepthsWith Threshold.thresholdCost ((p.lines k).wires a) +
-      Threshold.thresholdCost (p.lines k).op ≤
-        p.wireDepthsWith Threshold.thresholdCost (.gate k) :=
-  p.wireDepthsWith_lines_add_le Threshold.thresholdCost k a
-
-local grind_pattern wireDepth_lines_le =>
-  p.wireDepthsWith Threshold.thresholdCost ((p.lines k).wires a)
+attribute [local grind =]
+  Threshold.thresholdCost_not Threshold.thresholdCost_threshold Program.wireDepthsWith_gateWire
 
 private theorem arity_le_cost_arity {n g : ℕ} (p : Program Threshold.signature n g) (k : Fin g) :
     ((p.lines k).op).arity ≤ p.cost Threshold.signature.Arity := by
@@ -182,11 +168,11 @@ private theorem exists_signedLiteral_of_wireDepth_zero {n g : ℕ}
       have := (p.lines k).cost_le_depthWith Threshold.thresholdCost
         (p.wireDepthsWith Threshold.thresholdCost)
       have := p.depthsWith_eq_depthWith_lines Threshold.thresholdCost k
-      change p.depthsWith Threshold.thresholdCost k = 0 at h0
       grind
     | not =>
-      have := wireDepth_lines_le p k (Fin.cast (by rw [hop]) 0)
-      obtain ⟨i, neg, heval⟩ := ih (Fin.cast (by rw [hop]) 0) (by grind)
+      obtain ⟨i, neg, heval⟩ := ih (Fin.cast (by rw [hop]) 0)
+        (by grind [p.wireDepthsWith_lines_add_le Threshold.thresholdCost k
+          (Fin.cast (by rw [hop]) 0)])
       exact ⟨i, !neg, fun x => by
         rw [trace_gate_not p k hop x, heval x]
         cases neg <;> simp⟩
@@ -208,13 +194,15 @@ private theorem exists_intLtf_of_wireDepth_le_one {n g : ℕ}
     intro hle
     cases hop : (p.lines k).op with
     | not =>
-      have := wireDepth_lines_le p k (Fin.cast (by rw [hop]) 0)
-      obtain ⟨wt, θ, hwt, heval⟩ := ih (Fin.cast (by rw [hop]) 0) (by grind)
+      obtain ⟨wt, θ, hwt, heval⟩ := ih (Fin.cast (by rw [hop]) 0)
+        (by grind [p.wireDepthsWith_lines_add_le Threshold.thresholdCost k
+          (Fin.cast (by rw [hop]) 0)])
       exact ⟨fun a => -wt a, 1 - θ, by simpa only [Int.natAbs_neg] using hwt,
         fun x => by simp [trace_gate_not p k hop x, heval x]⟩
     | threshold m j =>
       choose idx neg haeval using fun a =>
-        exists_signedLiteral_of_wireDepth_zero p ((p.lines k).wires a) (by grind)
+        exists_signedLiteral_of_wireDepth_zero p ((p.lines k).wires a)
+          (by grind [p.wireDepthsWith_lines_add_le Threshold.thresholdCost k a])
       let wt (i : Fin n) : ℤ := ∑ a with idx a = i, if neg a then (-1 : ℤ) else 1
       let θ : ℤ := (j : ℤ) - ∑ a : Fin ((p.lines k).op).arity, if neg a then (1 : ℤ) else 0
       refine ⟨wt, θ, ?_, fun x => ?_⟩
@@ -265,15 +253,17 @@ private theorem exists_majOfMajGate_of_wireDepth_le_two {n g : ℕ}
     intro hle
     cases hop : (p.lines k).op with
     | not =>
-      have := wireDepth_lines_le p k (Fin.cast (by rw [hop]) 0)
-      obtain ⟨C, htop, hbot, heval⟩ := ih (Fin.cast (by rw [hop]) 0) (by grind)
+      obtain ⟨C, htop, hbot, heval⟩ := ih (Fin.cast (by rw [hop]) 0)
+        (by grind [p.wireDepthsWith_lines_add_le Threshold.thresholdCost k
+          (Fin.cast (by rw [hop]) 0)])
       exact ⟨⟨C.gateCount, fun j => -C.topWeight j, 1 - C.topThreshold,
         C.bottomWeight, C.bottomThreshold⟩,
         by simpa only [MajOfMajGate.topWeightL1, Int.natAbs_neg] using htop, hbot,
         fun x => by simp [trace_gate_not p k hop x, heval x, MajOfMajGate.eval]⟩
     | threshold m j =>
       choose bw bθ hbw hbeval using fun a =>
-        exists_intLtf_of_wireDepth_le_one p ((p.lines k).wires a) (by grind)
+        exists_intLtf_of_wireDepth_le_one p ((p.lines k).wires a)
+          (by grind [p.wireDepthsWith_lines_add_le Threshold.thresholdCost k a])
       refine ⟨⟨((p.lines k).op).arity, fun _ => 1, (j : ℤ), bw, bθ⟩, ?_,
         Finset.sup_le fun a _ => hbw a, fun x => ?_⟩
       · simp only [MajOfMajGate.topWeightL1, Int.natAbs_one, sum_const, card_univ,
