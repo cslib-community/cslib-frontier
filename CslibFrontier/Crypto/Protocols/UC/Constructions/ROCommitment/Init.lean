@@ -19,15 +19,17 @@ simp attribute cannot be used in the module declaring it.
 ## Main definitions
 
 * `ro_commit_simps`: domain-focused simp set collecting normal-form equations for `ROCommitment`
-  step evaluations, word-port lengths, random-oracle table lookup helpers, and honest-committer
-  game states, without polluting global `@[grind]` or unrelated UC constructions.
+  certified word-port query/reply lengths (`Ports.lean`) and honest-committer game state predicates
+  (`badG`, `simRecToRO` in `HonestGames.lean` and `HonestIdealGame.lean`), without polluting global
+  `@[grind]` or unrelated UC constructions; unconditional `closeEval_*` step evaluations live in
+  `uc_norm`.
 -/
 
 public meta section
 
 /-- Domain-focused simp set for the random-oracle UC commitment subsystem (`ROCommitment`):
-collects normal-form equations for `findPreimageBit`, `roCommitProtocol` / `roCommitSim` closed
-step evaluations, certified word-port reply lengths, and honest-committer game state predicates. -/
+collects normal-form equations for certified word-port query/reply lengths and honest-committer
+game state predicates (`badG`, `simRecToRO`); unconditional step evaluations live in `uc_norm`. -/
 register_simp_attr ro_commit_simps
 
 end

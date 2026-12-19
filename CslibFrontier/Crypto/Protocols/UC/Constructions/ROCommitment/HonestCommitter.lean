@@ -205,14 +205,12 @@ private noncomputable abbrev g2Run {α : Type} (saltBits outBits : ℕ → ℕ) 
     fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)
 
 /-- A finished run samples a state of `G₁` from its state. -/
-@[local simp]
 private theorem g2Run_pure {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (a : α) (s : G2State) :
     g2Run saltBits outBits κ C (pure a) s = (g2Relate saltBits outBits κ s).map (a, ·) := by
   simp only [g2Run, ProbOracleComp.runWith_pure, PMF.pure_bind]
 
 /-- A run that starts with a query takes a step of `G₂` and continues from its outcome. -/
-@[local simp]
 private theorem g2Run_query_bind {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2))
     (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
@@ -222,7 +220,6 @@ private theorem g2Run_query_bind {α : Type} (saltBits outBits : ℕ → ℕ) (�
   simp only [g2Run, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
 
 /-- A run that starts with a private sample continues from the same state. -/
-@[local simp]
 private theorem g2Run_sample_bind {α β : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (u : ProbComp β) (k : β → ProbOracleComp ROExecSpec α) (s : G2State) :
     g2Run saltBits outBits κ C (ProbOracleComp.sample u >>= k) s =

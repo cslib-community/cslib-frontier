@@ -425,14 +425,12 @@ variable {σA α : Type} {κ : ℕ} {C : Finset (Fin 2)}
 
 /-- A simulator activation that returns without asking the functionality leaves the state of
 the functionality as it is. -/
-@[local simp]
 private theorem idealRun_pure (a : α) (sA : σA) (sF : CommitmentState) :
     idealRun κ C (pure (a, sA)) sF = PMF.pure (a, (sA, sF)) := by
   uc_norm [idealRun]
 
 /-- The simulator asks the functionality on its backdoor and goes on with the reply: the
 functionality takes the pure step `ValComState.stepBackdoor`. -/
-@[local simp]
 private theorem idealRun_backdoor (q : CommitmentBackdoor)
     (k : RoutedNetR CommitmentOutput (Option CommitmentOutput) →
       ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
@@ -448,7 +446,6 @@ private theorem idealRun_backdoor (q : CommitmentBackdoor)
   uc_norm [fcom, fcomVal, StateT.run]
 
 /-- The simulator draws a private sample and goes on with it: the functionality is not asked. -/
-@[local simp]
 private theorem idealRun_sample {β : Type} (d : ProbComp β)
     (k : β → ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
       (RoutedNetR CommitmentOutput (Option CommitmentOutput))) (α × σA))
@@ -459,7 +456,6 @@ private theorem idealRun_sample {β : Type} (d : ProbComp β)
 
 /-- The simulator asks the functionality on its backdoor only if `c` holds, and returns in
 either case. -/
-@[local simp]
 private theorem idealRun_ite_backdoor (c : Prop) [Decidable c] (q : CommitmentBackdoor)
     (x y : α × σA) (sF : CommitmentState) :
     idealRun κ C (if c then queryNet (.inr q) >>= fun _ => pure x else pure y) sF =
