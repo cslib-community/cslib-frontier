@@ -233,7 +233,7 @@ theorem saeConfirmCache_subsingleton {bKck : ℕ} (inA inB rawCA rawCB : List Bo
 /-- Reducing a binary natural number modulo a fixed modulus `q` and encoding in `encZ` is
 computable in polynomial time (binary division modulo `q`, then finite lookup on `Fin q`). -/
 @[local fun_prop]
-theorem computableInPolyTime_natCast_zmod {q : ℕ} [NeZero q] (encZ : ZMod q ↪ List Bool) :
+private theorem computableInPolyTime_natCast_zmod {q : ℕ} [NeZero q] (encZ : ZMod q ↪ List Bool) :
     ComputableInPolyTime (Nat.cast : ℕ → ZMod q) encNat encZ := by
   let encFinNat : Fin q ↪ List Bool :=
     ⟨fun i => encNat i.val, fun _ _ h => Fin.ext (encNat.injective h)⟩
@@ -284,7 +284,7 @@ theorem computableInPolyTime_saeConfirmTags {α : Type} {bConfirm : ℕ}
 /-- Replacing two independent `ProbComp.sampleModNat sampleWidth q` draws (cast to `ZMod q`) by
 two independent exact uniform draws on `ZMod q` changes Boolean game advantage by at most
 `2 * (q / 2 ^ sampleWidth)`. -/
-theorem advantage_sampleModNat_pair_zmod_le {q : ℕ} [NeZero q] (sampleWidth : ℕ)
+private theorem advantage_sampleModNat_pair_zmod_le {q : ℕ} [NeZero q] (sampleWidth : ℕ)
     (k : ZMod q → ZMod q → Game) :
     Game.advantage
       ((ProbComp.eval (ProbComp.sampleModNat sampleWidth q)).bind fun a =>
