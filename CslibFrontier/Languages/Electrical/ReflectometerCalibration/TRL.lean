@@ -52,9 +52,12 @@ the sign of `Γ`. `TRLData.solve` takes both choices as inputs.
 `nearerRoot f x₀ u` picks, of the two roots `±u`, the one whose image under `f` is nearer the
 nominal value `x₀`. `TRLData.calibrate` applies it twice: to the line, with the nominal
 propagation factor `λ₀` (from the line's defined length), and to the reflect, with its nominal
-value `Γ₀` (a nominal short or open, as in [Engen and Hoer 1979, §V, p. 991][EngenHoer1979]).
-Engen and Hoer choose the line root by comparing the magnitudes of the two roots
-(§V, pp. 991–992); the rule here uses the line's nominal length instead.
+value `Γ₀` (a nominal short or open, as in [Engen and Hoer 1979, §IV, p. 991, after
+(46)][EngenHoer1979]). Engen and Hoer's primary test (§V, (56), pp. 991–992) compares the
+magnitudes of the error-box roots `b` and `a / c`, and they also discuss the reciprocal
+propagation values (after (57)) and the known direction of the line's deviation from a quarter
+wavelength; the rule here instead compares nominal distances, of `λ` against `λ⁻¹` for the line
+and of `Γ` against `-Γ` for the reflect.
 
 * `TRLData.calibrate_data`, `TRLModel.correct_calibrate_data`: if the true line is nearer its
   nominal than its inverse is (`‖λ - λ₀‖ < ‖λ⁻¹ - λ₀‖`) and the true reflect is nearer its
@@ -101,15 +104,6 @@ open TwoPort
 variable {K : Type*} [Field K]
 
 /-! ## Transfer matrices of the standards -/
-
-/-- The `2 × 2` inverse in closed form, `det⁻¹ [[d, -b], [-c, a]]`, so that it computes. -/
-@[expose] def inv2 (A : Matrix (Fin 2) (Fin 2) K) : Matrix (Fin 2) (Fin 2) K :=
-  (A 0 0 * A 1 1 - A 0 1 * A 1 0)⁻¹ • !![A 1 1, -A 0 1; -A 1 0, A 0 0]
-
-/-- `inv2` is the matrix inverse. -/
-theorem inv2_eq (A : Matrix (Fin 2) (Fin 2) K) : inv2 A = A⁻¹ := by
-  rw [Matrix.inv_def, Matrix.adjugate_fin_two, Matrix.det_fin_two, Ring.inverse_eq_inv']
-  rfl
 
 /-- The transfer matrix of a matched line with propagation factor `λ`: `diag(λ⁻¹, λ)`. -/
 @[expose] def lineT (l : K) : Matrix (Fin 2) (Fin 2) K := !![l⁻¹, 0; 0, l]
@@ -200,8 +194,9 @@ corrects the same way. -/
   ⟨(m.X 0 0)⁻¹ • m.X, m.X 0 0 • m.Y, m.prop, m.refl⟩
 
 /-- The nondegeneracy of TRL: invertible error boxes with `X₁₁ X₂₂ ≠ 0` (for an error box in
-scattering form `A`, `X₁₁ = 1 / A₂₁` and `X₂₂ = -det A / A₂₁`), a line that is not a multiple
-of half a wavelength (`λ² ≠ 1`, as in [Engen and Hoer 1979, §I][EngenHoer1979]), a nonzero
+scattering form `A`, `X₁₁ = 1 / A₂₁` and `X₂₂ = -det A / A₂₁`), distinct propagation factors
+`λ ≠ λ⁻¹` (`λ² ≠ 1`; for a lossless line, a line that is not a multiple of half a wavelength, the
+exclusion of [Engen and Hoer 1979, §I][EngenHoer1979], who also allow dissipation), a nonzero
 reflect, and finite raw reflections. -/
 structure Regular (m : TRLModel K) : Prop where
   /-- The port-1 error box is invertible. -/
@@ -214,7 +209,8 @@ structure Regular (m : TRLModel K) : Prop where
   X11 : m.X 1 1 ≠ 0
   /-- The line transmits. -/
   prop_ne_zero : m.prop ≠ 0
-  /-- The line is not a multiple of half a wavelength. -/
+  /-- The propagation factors `λ` and `λ⁻¹` differ (for a lossless line: not a multiple of half a
+  wavelength). -/
   prop_sq : m.prop ^ 2 ≠ 1
   /-- The reflect reflects. -/
   refl_ne_zero : m.refl ≠ 0
@@ -688,7 +684,7 @@ theorem TRLModel.correct_calibrate_data [NeZero (2 : K)] {sqrt : K → K}
 
 /-- **The wrong line root fails the line bound**: if the line satisfies the bound, its inverse,
 the line of the swapped model that the wrong root returns (`TRLData.solve_data_swap`), does
-not. -/
+not. The statement that the rule then picks the right root is `TRLData.calibrate_data`. -/
 theorem not_line_bound_inv {l l₀ : K} (hl : ‖l - l₀‖ < ‖l⁻¹ - l₀‖) :
     ¬ ‖l⁻¹ - l₀‖ < ‖l⁻¹⁻¹ - l₀‖ := by
   rw [inv_inv]
