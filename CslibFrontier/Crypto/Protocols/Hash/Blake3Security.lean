@@ -1,0 +1,1021 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Protocols.Hash.Blake3ExtractPolyTime
+public import CslibFrontier.Crypto.Protocols.Hash.Blake3Tree
+public import CslibFrontier.Crypto.Protocols.Hash.HashThenPRFWord
+import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.RealizePPT
+
+/-!
+# Probabilistic Security Games and Reductions for BLAKE3 Tree Mode
+
+Probabilistic security games and uniform PPT reductions for the BLAKE3 binary tree hashing mode
+([C2SPBLAKE3], Sections 1.3, 2.4, 3.1, 4.1–4.4, and 5.1):
+
+1. **Game 1 — Tree-Mode CRHF (`collisionGameFor`):** wires `extractTreeCollision` into
+   `Cslib.Crypto.collisionGameFor` for both multi-mode `(key, mode, chunks)` and fixed-`(key, mode)`
+   queries over strict canonical `PartialDecoder` encodings, proving zero-loss bounds, strict-PPT
+   certificates, and `CollisionResistantForOn` transfers.
+2. **Game 2 — Keyed-Hash (`Mode.keyedHash`) PRF:** models keyed BLAKE3 in the split-compression /
+   domain-separated hash-then-PRF setting where `compressNonRoot` evaluates `treeRootOutput`
+   (calling `compressNonRoot` strictly on inputs with `flags &&& flagRoot = 0#32`) and a uniform
+   root key evaluates `compressRoot k (o.toRootInput 0)` (with `ROOT | KEYED_HASH` set, strictly
+   disjoint from every non-root call via `rootInput_flags_ne_nonRoot`, and matching `treeRoot`
+   identically on split compressions via `treeRoot_splitCompress_eq`). Proves
+   `prfAdvantage_blake3Keyed_le` (root-PRF + non-root subtree CRHF) with strict PPT / oracle-PPT
+   certificates.
+3. **Game 3 — Keyed-Hash MAC (`EUF-CMA`):** defines `blake3MacEufCmaGame`, reduces adaptive forgery
+   directly to `blake3KeyedPRFAdvantage + 1 / Fintype.card CV` via `blake3MacToPRFDistinguisher`,
+   and composes with Game 2 for end-to-end root-PRF + non-root CRHF + `1 / Fintype.card CV`.
+4. **Game 4 — Multi-Mode Keyed Domain-Separation PRF:** simultaneously serves `keyedHash`,
+   `deriveKeyContext`, and `deriveKeyMaterial` queries and proves `prfAdvantage_blake3MultiMode_le`,
+   bounding joint multi-mode PRF advantage by the SAME single-oracle `rootPRFAdvantage` plus
+   non-root subtree collision probability (zero cross-mode leakage via
+   `rootInput_flags_ne_of_mode_ne`).
+
+## References
+
+* [J. O'Connor, J.-P. Aumasson, S. Neves, Z. Wilcox-O'Hearn, *The BLAKE3 Hashing
+  Framework*][C2SPBLAKE3], Sections 1.3, 2.4, 3.1, 4.1–4.4, and 5.1.
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, v0.6][BonehShoup2023],
+  §§6.3, 7.3, 8.1.
+-/
+
+public section
+
+namespace Cslib.Crypto.Protocols.Hash.Blake3
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.Hash Cslib.Crypto.Protocols.Hash.Blake3Tree
+  Cslib.Probability Turing.MultiTapeTM
+open scoped ENNReal NNReal
+
+/-! ### Non-root domain separation and split-compression agreement -/
+
+private theorem mode_flag_and_root (m : Mode) : m.flag &&& flagRoot = 0#32 := by
+  cases m <;> decide
+
+private theorem rootFlag_set {CV Block : Type*} (o : Output CV Block) :
+    (o.toRootInput 0).flags &&& flagRoot = flagRoot := by
+  ext i
+  simp only [Output.toRootInput_flags, BitVec.getElem_and, BitVec.getElem_or]
+  cases o.flags[i] <;> cases flagRoot[i] <;> rfl
+
+private theorem chunkTraceTail_nonRoot {CV Block : Type*} (compress : CompressInput CV Block → CV)
+    (chunkIdx : ℕ) (mode : Mode) :
+    ∀ (cv : CV) (cur : BlockInput Block) (rest : List (BlockInput Block))
+      (acc : List (CompressInput CV Block)),
+      (∀ x ∈ acc, x.flags &&& flagRoot = 0#32) →
+      ∀ x ∈ chunkTraceTail compress chunkIdx chunkIdx mode (flagChunkEnd ||| mode.flag ||| 0#32)
+        cv cur rest acc, x.flags &&& flagRoot = 0#32
+  | _, _, [], acc, hacc, x, hx => by
+    simp only [chunkTraceTail, List.mem_cons] at hx
+    rcases hx with rfl | hmem
+    · dsimp only; cases mode <;> decide
+    · exact hacc x hmem
+  | _, _, next :: more, acc, hacc, x, hx => by
+    refine chunkTraceTail_nonRoot compress chunkIdx mode _ next more _ (fun y hy => ?_) x hx
+    rcases List.mem_cons.mp hy with rfl | hmem
+    · exact mode_flag_and_root mode
+    · exact hacc y hmem
+
+private theorem chunkTrace_nonRoot {CV Block : Type*} (compress : CompressInput CV Block → CV)
+    (key : CV) (chunkIdx : ℕ) (mode : Mode) (c : Chunk Block) :
+    ∀ x ∈ chunkTrace compress key chunkIdx mode false c, x.flags &&& flagRoot = 0#32 := by
+  cases hrest : c.rest with
+  | nil =>
+    intro x hx
+    simp only [chunkTrace, hrest, Bool.false_eq_true, ↓reduceIte, List.mem_singleton] at hx
+    subst hx
+    dsimp only; cases mode <;> decide
+  | cons next more =>
+    simp only [chunkTrace, hrest, Bool.false_eq_true, ↓reduceIte]
+    refine chunkTraceTail_nonRoot compress chunkIdx mode _ next more _ fun y hy => ?_
+    simp only [List.mem_singleton] at hy
+    subst hy
+    dsimp only; cases mode <;> decide
+
+private theorem extractChunkCollision_nonRoot {CV Block : Type*} [DecidableEq CV]
+    [DecidableEq Block] (compress : CompressInput CV Block → CV) (key₁ key₂ : CV)
+    (chunkIdx : ℕ) (mode : Mode) (c₁ c₂ : Chunk Block) :
+    let p := extractChunkCollision compress key₁ key₂ chunkIdx mode false c₁ c₂
+    p.1.flags &&& flagRoot = 0#32 ∧ p.2.flags &&& flagRoot = 0#32 := by
+  dsimp only [extractChunkCollision]
+  cases hfind : ((chunkTrace compress key₁ chunkIdx mode false c₁).zip
+      (chunkTrace compress key₂ chunkIdx mode false c₂)).find? (fun p => decide (p.1 ≠ p.2)) with
+  | some p =>
+    have hmem := List.mem_of_find?_eq_some hfind
+    exact ⟨chunkTrace_nonRoot compress key₁ chunkIdx mode c₁ p.1 (List.of_mem_zip hmem).1,
+      chunkTrace_nonRoot compress key₂ chunkIdx mode c₂ p.2 (List.of_mem_zip hmem).2⟩
+  | none =>
+    simp only [Bool.false_eq_true, ↓reduceIte, Output.toInput_flags]
+    have h₁ : (chunkOutput compress key₁ chunkIdx mode c₁).flags &&& flagRoot = 0#32 := by
+      simpa only [subtreeOutput_singleton] using
+        subtreeOutput_flags_and_root compress (fun _ _ => c₁.first.block) key₁ mode chunkIdx [c₁]
+          (List.cons_ne_nil _ _)
+    have h₂ : (chunkOutput compress key₂ chunkIdx mode c₂).flags &&& flagRoot = 0#32 := by
+      simpa only [subtreeOutput_singleton] using
+        subtreeOutput_flags_and_root compress (fun _ _ => c₂.first.block) key₂ mode chunkIdx [c₂]
+          (List.cons_ne_nil _ _)
+    exact ⟨h₁, h₂⟩
+
+private theorem extractSubtreeCollisionFuel_nonRoot {CV Block : Type*} [DecidableEq CV]
+    [DecidableEq Block] (compress : CompressInput CV Block → CV) (pairCV : CV → CV → Block)
+    (key₁ key₂ : CV) (mode : Mode) :
+    ∀ (fuel base : ℕ) (cs₁ : List (Chunk Block)) (hne₁ : cs₁ ≠ [])
+      (cs₂ : List (Chunk Block)) (hne₂ : cs₂ ≠ []) (hle : cs₁.length + cs₂.length ≤ fuel),
+      let p := extractSubtreeCollisionFuel compress pairCV key₁ key₂ mode fuel base false
+        cs₁ hne₁ cs₂ hne₂ hle
+      p.1.flags &&& flagRoot = 0#32 ∧ p.2.flags &&& flagRoot = 0#32
+  | 0, _, cs₁, hne₁, _, _, hle => absurd (List.length_pos_of_ne_nil hne₁) (by omega)
+  | fuel + 1, base, cs₁, hne₁, cs₂, hne₂, hle => by
+    match cs₁, hne₁, cs₂, hne₂ with
+    | [], h, _, _ | _, _, [], h => exact absurd rfl h
+    | [c₁], _, [c₂], _ => exact extractChunkCollision_nonRoot compress key₁ key₂ base mode c₁ c₂
+    | [c₁], _, c₂₁ :: c₂₂ :: r₂, _ =>
+      simp only [extractSubtreeCollisionFuel, Bool.false_eq_true, ↓reduceIte, Output.toInput_flags]
+      have h₁ : (chunkOutput compress key₁ base mode c₁).flags &&& flagRoot = 0#32 := by
+        simpa only [subtreeOutput_singleton] using
+          subtreeOutput_flags_and_root compress pairCV key₁ mode base [c₁] (List.cons_ne_nil _ _)
+      exact ⟨h₁, subtreeOutput_flags_and_root compress pairCV key₂ mode base _ _⟩
+    | c₁₁ :: c₁₂ :: r₁, _, [c₂], _ =>
+      simp only [extractSubtreeCollisionFuel, Bool.false_eq_true, ↓reduceIte, Output.toInput_flags]
+      have h₂ : (chunkOutput compress key₂ base mode c₂).flags &&& flagRoot = 0#32 := by
+        simpa only [subtreeOutput_singleton] using
+          subtreeOutput_flags_and_root compress pairCV key₂ mode base [c₂] (List.cons_ne_nil _ _)
+      exact ⟨subtreeOutput_flags_and_root compress pairCV key₁ mode base _ _, h₂⟩
+    | c₁₁ :: c₁₂ :: r₁, _, c₂₁ :: c₂₂ :: r₂, _ =>
+      simp only [extractSubtreeCollisionFuel, Bool.false_eq_true, ↓reduceIte]
+      split_ifs
+      · simp only [Output.toInput_flags]
+        exact ⟨subtreeOutput_flags_and_root compress pairCV key₁ mode base _ _,
+          subtreeOutput_flags_and_root compress pairCV key₂ mode base _ _⟩
+      · exact extractSubtreeCollisionFuel_nonRoot compress pairCV key₁ key₂ mode fuel base _ _ _ _ _
+      · exact extractSubtreeCollisionFuel_nonRoot compress pairCV key₁ key₂ mode fuel _ _ _ _ _ _
+
+private theorem treeRootOutput_counter {CV Block : Type*} (compress : CompressInput CV Block → CV)
+    (pairCV : CV → CV → Block) (key : CV) (mode : Mode) (chunks : List (Chunk Block))
+    (hne : chunks ≠ []) :
+    (treeRootOutput compress pairCV key mode chunks hne).counter = 0 := by
+  match chunks, hne with
+  | [], h => exact absurd rfl h
+  | [c], _ => simp only [treeRootOutput, subtreeOutput_singleton, chunkOutput_counter]
+  | c₁ :: c₂ :: r, _ =>
+    simp only [treeRootOutput, subtreeOutput, List.length_cons, subtreeOutputFuel, parentOutput]
+
+/-- **Root-Input Injectivity on Mode and Pre-Root `Output`**: matching `toRootInput 0` forces both
+the BLAKE3 mode and the entire pre-root `Output` node to coincide. -/
+theorem treeRootOutput_eq_of_toRootInput_eq {CV Block : Type*}
+    (compress : CompressInput CV Block → CV) (pairCV : CV → CV → Block) (key : CV)
+    {mode₁ mode₂ : Mode} {chunks₁ : List (Chunk Block)} {hne₁ : chunks₁ ≠ []}
+    {chunks₂ : List (Chunk Block)} {hne₂ : chunks₂ ≠ []}
+    (h : (treeRootOutput compress pairCV key mode₁ chunks₁ hne₁).toRootInput 0 =
+      (treeRootOutput compress pairCV key mode₂ chunks₂ hne₂).toRootInput 0) :
+    mode₁ = mode₂ ∧
+      treeRootOutput compress pairCV key mode₁ chunks₁ hne₁ =
+        treeRootOutput compress pairCV key mode₂ chunks₂ hne₂ := by
+  have hm : mode₁ = mode₂ := by
+    by_contra hne
+    exact rootInput_flags_ne_of_mode_ne compress pairCV key key hne chunks₁ hne₁ chunks₂ hne₂ 0 0
+      (congrArg CompressInput.flags h)
+  subst hm
+  refine ⟨rfl, ?_⟩
+  have hclear (f : BitVec 32) (hf : f &&& flagRoot = 0#32) :
+      (f ||| flagRoot) &&& ~~~flagRoot = f := by
+    ext i
+    have hi := congrArg (fun v => v[i]) hf
+    simp only [BitVec.getElem_and, BitVec.getElem_or, BitVec.getElem_not,
+      BitVec.getElem_zero] at hi ⊢
+    cases hf1 : f[i] <;> cases hf2 : flagRoot[i] <;> simp_all
+  have hf := congrArg (fun x => x.flags &&& ~~~flagRoot) h
+  simp only [treeRootOutput, Output.toRootInput_flags,
+    hclear _ (subtreeOutput_flags_and_root compress pairCV key mode₁ 0 chunks₁ hne₁),
+    hclear _ (subtreeOutput_flags_and_root compress pairCV key mode₁ 0 chunks₂ hne₂)] at hf
+  have hcv := congrArg CompressInput.cv h
+  have hblk := congrArg CompressInput.block h
+  have hlen := congrArg CompressInput.blockLen h
+  have hcnt := (treeRootOutput_counter compress pairCV key mode₁ chunks₁ hne₁).trans
+    (treeRootOutput_counter compress pairCV key mode₁ chunks₂ hne₂).symm
+  cases ho₁ : treeRootOutput compress pairCV key mode₁ chunks₁ hne₁
+  cases ho₂ : treeRootOutput compress pairCV key mode₁ chunks₂ hne₂
+  simp only [treeRootOutput] at ho₁ ho₂
+  simp only [treeRootOutput, ho₁, ho₂, Output.toRootInput] at hcv hblk hlen hf hcnt
+  simp only [hcv, hblk, hcnt, hlen, hf]
+
+private theorem chunkTraceTail_parts {CV Block : Type*} (compress : CompressInput CV Block → CV)
+    (mode : Mode) :
+    ∀ (rest : List (BlockInput Block)) (cv : CV) (cur : BlockInput Block)
+      (acc : List (CompressInput CV Block)),
+      ∃ tl,
+        chunkTraceTail compress 0 0 mode (flagChunkEnd ||| mode.flag ||| 0#32) cv cur rest acc =
+          (chunkTail compress 0 mode cv cur rest).toInput :: tl ∧
+        chunkTraceTail compress 0 0 mode (flagChunkEnd ||| mode.flag ||| flagRoot) cv cur rest acc =
+          (chunkTail compress 0 mode cv cur rest).toRootInput 0 :: tl
+  | [], cv, cur, acc =>
+    ⟨acc, by simp only [chunkTraceTail, chunkTail, Output.toInput, BitVec.or_zero],
+      by simp only [chunkTraceTail, chunkTail, Output.toRootInput]⟩
+  | next :: more, cv, cur, acc =>
+    chunkTraceTail_parts compress mode more _ next _
+
+private theorem chunkTrace_parts {CV Block : Type*} (compress : CompressInput CV Block → CV)
+    (key : CV) (mode : Mode) (c : Chunk Block) :
+    ∃ tl,
+      chunkTrace compress key 0 mode false c = (chunkOutput compress key 0 mode c).toInput :: tl ∧
+      chunkTrace compress key 0 mode true c =
+        (chunkOutput compress key 0 mode c).toRootInput 0 :: tl := by
+  cases hrest : c.rest with
+  | nil =>
+    refine ⟨[], ?_, ?_⟩ <;>
+      simp only [chunkTrace, chunkOutput, hrest, Bool.false_eq_true, ↓reduceIte, Output.toInput,
+        Output.toRootInput, BitVec.or_zero, BitVec.or_assoc]
+  | cons next more =>
+    simp only [chunkTrace, chunkOutput, hrest, Bool.false_eq_true, ↓reduceIte]
+    exact chunkTraceTail_parts compress mode more _ next _
+
+private theorem extractSubtreeCollision_false_eq_tree {CV Block : Type*} [DecidableEq CV]
+    [DecidableEq Block] (compress : CompressInput CV Block → CV) (pairCV : CV → CV → Block)
+    (key : CV) (mode : Mode) {cs₁ : List (Chunk Block)} (hne₁ : cs₁ ≠ [])
+    {cs₂ : List (Chunk Block)} (hne₂ : cs₂ ≠ [])
+    (hout : treeRootOutput compress pairCV key mode cs₁ hne₁ =
+      treeRootOutput compress pairCV key mode cs₂ hne₂)
+    (htne : (extractTreeCollision compress pairCV key mode cs₁ hne₁ key mode cs₂ hne₂).1 ≠
+      (extractTreeCollision compress pairCV key mode cs₁ hne₁ key mode cs₂ hne₂).2) :
+    extractSubtreeCollisionFuel compress pairCV key key mode (cs₁.length + cs₂.length) 0 false
+        cs₁ hne₁ cs₂ hne₂ le_rfl =
+      extractTreeCollision compress pairCV key mode cs₁ hne₁ key mode cs₂ hne₂ := by
+  simp only [extractTreeCollision, ↓reduceIte] at htne ⊢
+  match cs₁, hne₁, cs₂, hne₂ with
+  | [], h, _, _ | _, _, [], h => exact absurd rfl h
+  | [c₁], _, [c₂], _ =>
+    simp only [treeRootOutput, subtreeOutput_singleton] at hout
+    obtain ⟨tl₁, hf₁, ht₁⟩ := chunkTrace_parts compress key mode c₁
+    obtain ⟨tl₂, hf₂, ht₂⟩ := chunkTrace_parts compress key mode c₂
+    simp only [extractSubtreeCollisionFuel, extractChunkCollision, hf₁, hf₂, ht₁, ht₂,
+      List.zip_cons_cons, List.find?_cons, hout, ne_eq, not_true_eq_false, decide_false] at htne ⊢
+    cases hfind : (tl₁.zip tl₂).find? (fun p => decide (p.1 ≠ p.2)) with
+    | some p => rfl
+    | none => simp only [hfind, ↓reduceIte] at htne; exact absurd trivial htne
+  | [c₁], _, c₂₁ :: c₂₂ :: r₂, _ =>
+    have hfl := congrArg Output.flags hout
+    simp only [treeRootOutput, subtreeOutput, List.length_cons, subtreeOutputFuel,
+      parentOutput_flags] at hfl
+    have hneq := parentOutput_flags_ne_chunkOutput_flags compress pairCV key key mode mode key key 0
+      c₁ 0#32 (by decide)
+    simp only [parentOutput_flags, BitVec.or_zero] at hneq
+    exact absurd hfl.symm hneq
+  | c₁₁ :: c₁₂ :: r₁, _, [c₂], _ =>
+    have hfl := congrArg Output.flags hout
+    simp only [treeRootOutput, subtreeOutput, List.length_cons, subtreeOutputFuel,
+      parentOutput_flags] at hfl
+    have hneq := parentOutput_flags_ne_chunkOutput_flags compress pairCV key key mode mode key key 0
+      c₂ 0#32 (by decide)
+    simp only [parentOutput_flags, BitVec.or_zero] at hneq
+    exact absurd hfl hneq
+  | c₁₁ :: c₁₂ :: r₁, _, c₂₁ :: c₂₂ :: r₂, _ =>
+    simp only [treeRootOutput] at hout
+    simp only [List.length_cons, extractSubtreeCollisionFuel, Bool.false_eq_true, ↓reduceIte, hout,
+      ne_eq, not_true_eq_false]
+
+/-- **Non-Root Subtree Collision Extraction**: distinct `(mode, chunks)` inputs colliding on
+`(treeRootOutput compressNonRoot ...).toRootInput 0` must share the same mode and explicitly yield
+a `compressNonRoot` collision whose flags both have `flagRoot` clear (strictly disjoint from every
+root compression call by `rootInput_flags_ne_nonRoot`). -/
+theorem extractNonRootSubtreeCollision_spec {CV Block : Type*} [DecidableEq CV] [DecidableEq Block]
+    (compressNonRoot : CompressInput CV Block → CV) (pairCV : CV → CV → Block)
+    (hpair : Function.Injective (Function.uncurry pairCV)) (key : CV)
+    {mode₁ mode₂ : Mode} {chunks₁ : List (Chunk Block)} {hne₁ : chunks₁ ≠ []}
+    {chunks₂ : List (Chunk Block)} {hne₂ : chunks₂ ≠ []}
+    (hne : (mode₁, chunks₁) ≠ (mode₂, chunks₂))
+    (hcol : (treeRootOutput compressNonRoot pairCV key mode₁ chunks₁ hne₁).toRootInput 0 =
+      (treeRootOutput compressNonRoot pairCV key mode₂ chunks₂ hne₂).toRootInput 0) :
+    mode₁ = mode₂ ∧
+      let p := extractSubtreeCollisionFuel compressNonRoot pairCV key key mode₁
+        (chunks₁.length + chunks₂.length) 0 false chunks₁ hne₁ chunks₂ hne₂ le_rfl
+      p.1 ≠ p.2 ∧ compressNonRoot p.1 = compressNonRoot p.2 ∧
+        p.1.flags &&& flagRoot = 0#32 ∧ p.2.flags &&& flagRoot = 0#32 := by
+  obtain ⟨rfl, hout⟩ := treeRootOutput_eq_of_toRootInput_eq compressNonRoot pairCV key hcol
+  have hqne : (key, mode₁, chunks₁) ≠ (key, mode₁, chunks₂) :=
+    fun h => hne (Prod.ext rfl (Prod.mk.inj (Prod.mk.inj h).2).2)
+  have hrootCol : treeRoot compressNonRoot pairCV key mode₁ chunks₁ hne₁ =
+      treeRoot compressNonRoot pairCV key mode₁ chunks₂ hne₂ :=
+    congrArg (Output.rootChainingValue compressNonRoot) hout
+  obtain ⟨htne, htcol⟩ :=
+    extractTreeCollision_spec compressNonRoot pairCV hpair hqne hrootCol
+  have heq := extractSubtreeCollision_false_eq_tree compressNonRoot pairCV key mode₁ hne₁ hne₂
+    hout htne
+  obtain ⟨hf₁, hf₂⟩ := extractSubtreeCollisionFuel_nonRoot compressNonRoot pairCV key key mode₁
+    (chunks₁.length + chunks₂.length) 0 chunks₁ hne₁ chunks₂ hne₂ le_rfl
+  exact ⟨rfl, heq ▸ htne, heq ▸ htcol, hf₁, hf₂⟩
+
+private theorem chunkTail_congr_nonRoot {CV Block : Type*} {c₁ c₂ : CompressInput CV Block → CV}
+    (h : ∀ inp, inp.flags &&& flagRoot = 0#32 → c₁ inp = c₂ inp) (chunkIdx : ℕ) (mode : Mode) :
+    ∀ (cv : CV) (cur : BlockInput Block) (rest : List (BlockInput Block)),
+      chunkTail c₁ chunkIdx mode cv cur rest = chunkTail c₂ chunkIdx mode cv cur rest
+  | _, _, [] => rfl
+  | _, _, next :: more => by
+    dsimp only [chunkTail]
+    rw [h _ (by dsimp only; exact mode_flag_and_root mode)]
+    exact chunkTail_congr_nonRoot h chunkIdx mode _ next more
+
+private theorem chunkOutput_congr_nonRoot {CV Block : Type*} {c₁ c₂ : CompressInput CV Block → CV}
+    (h : ∀ inp, inp.flags &&& flagRoot = 0#32 → c₁ inp = c₂ inp) (key : CV) (chunkIdx : ℕ)
+    (mode : Mode) (chunk : Chunk Block) :
+    chunkOutput c₁ key chunkIdx mode chunk = chunkOutput c₂ key chunkIdx mode chunk := by
+  cases hrest : chunk.rest with
+  | nil => simp only [chunkOutput, hrest]
+  | cons next more =>
+    dsimp only [chunkOutput]
+    rw [hrest]
+    dsimp only
+    rw [h _ (by dsimp only; cases mode <;> decide)]
+    exact chunkTail_congr_nonRoot h chunkIdx mode _ next more
+
+private theorem subtreeOutputFuel_flags_and_root {CV Block : Type*}
+    (c : CompressInput CV Block → CV) (pairCV : CV → CV → Block) (key : CV) (mode : Mode) :
+    ∀ (fuel base : ℕ) (chunks : List (Chunk Block)) (hne : chunks ≠ [])
+      (hle : chunks.length ≤ fuel),
+      (subtreeOutputFuel c pairCV key mode fuel base chunks hne hle).flags &&& flagRoot = 0#32
+  | 0, _, cs, hne, hle => absurd (List.length_pos_of_ne_nil hne) (by omega)
+  | _ + 1, _, [], hne, _ => absurd rfl hne
+  | _ + 1, base, [ch], _, _ => by
+    simpa only [subtreeOutputFuel, subtreeOutput_singleton] using
+      subtreeOutput_flags_and_root c pairCV key mode base [ch] (List.cons_ne_nil _ _)
+  | _ + 1, _, _ :: _ :: _, _, _ => by
+    simp only [subtreeOutputFuel, parentOutput_flags]
+    cases mode <;> decide
+
+private theorem subtreeOutputFuel_congr_nonRoot {CV Block : Type*}
+    {c₁ c₂ : CompressInput CV Block → CV}
+    (h : ∀ inp, inp.flags &&& flagRoot = 0#32 → c₁ inp = c₂ inp)
+    (pairCV : CV → CV → Block) (key : CV) (mode : Mode) :
+    ∀ (fuel base : ℕ) (chunks : List (Chunk Block)) (hne : chunks ≠ [])
+      (hle : chunks.length ≤ fuel),
+      subtreeOutputFuel c₁ pairCV key mode fuel base chunks hne hle =
+        subtreeOutputFuel c₂ pairCV key mode fuel base chunks hne hle
+  | 0, _, cs, hne, hle => absurd (List.length_pos_of_ne_nil hne) (by omega)
+  | _ + 1, _, [], hne, _ => absurd rfl hne
+  | _ + 1, base, [c], _, _ => chunkOutput_congr_nonRoot h key base mode c
+  | fuel + 1, base, c₁' :: c₂' :: rest, _, hle => by
+    dsimp only [subtreeOutputFuel]
+    have hpos := largestPowerOfTwoLt_pos (n := (c₁' :: c₂' :: rest).length) (by simp)
+    have hlt := largestPowerOfTwoLt_lt (n := (c₁' :: c₂' :: rest).length) (by simp)
+    have hL := subtreeOutputFuel_congr_nonRoot h pairCV key mode fuel base
+      ((c₁' :: c₂' :: rest).take (largestPowerOfTwoLt (c₁' :: c₂' :: rest).length))
+      (List.ne_nil_of_length_pos (by rw [List.length_take]; omega))
+      (by rw [List.length_take]; omega)
+    have hR := subtreeOutputFuel_congr_nonRoot h pairCV key mode fuel
+      (base + largestPowerOfTwoLt (c₁' :: c₂' :: rest).length)
+      ((c₁' :: c₂' :: rest).drop (largestPowerOfTwoLt (c₁' :: c₂' :: rest).length))
+      (List.ne_nil_of_length_pos (by rw [List.length_drop]; omega))
+      (by rw [List.length_drop]; omega)
+    simp only [Output.chainingValue_eq]
+    rw [hL, hR,
+      h _ (by simp only [Output.toInput_flags]; exact subtreeOutputFuel_flags_and_root ..),
+      h _ (by simp only [Output.toInput_flags]; exact subtreeOutputFuel_flags_and_root ..)]
+
+/-- **Split-Compression / Diagonal Agreement**: any compression function `compress` agreeing with
+`compressNonRoot` on non-root flags (`flags &&& flagRoot = 0#32`) and with `compressRoot` on root
+flags (`flags &&& flagRoot = flagRoot`) evaluates `treeRoot` identically to applying `compressRoot`
+to `(treeRootOutput compressNonRoot ...).toRootInput 0`. -/
+theorem treeRoot_splitCompress_eq {CV Block : Type*}
+    {compress compressNonRoot compressRoot : CompressInput CV Block → CV}
+    (hNonRoot : ∀ inp, inp.flags &&& flagRoot = 0#32 → compress inp = compressNonRoot inp)
+    (hRoot : ∀ inp, inp.flags &&& flagRoot = flagRoot → compress inp = compressRoot inp)
+    (pairCV : CV → CV → Block) (key : CV) (mode : Mode) (chunks : List (Chunk Block))
+    (hne : chunks ≠ []) :
+    treeRoot compress pairCV key mode chunks hne =
+      compressRoot ((treeRootOutput compressNonRoot pairCV key mode chunks hne).toRootInput 0) := by
+  have hout : treeRootOutput compress pairCV key mode chunks hne =
+      treeRootOutput compressNonRoot pairCV key mode chunks hne :=
+    subtreeOutputFuel_congr_nonRoot hNonRoot pairCV key mode chunks.length 0 chunks hne le_rfl
+  rw [treeRoot, Output.rootChainingValue_eq, hout]
+  exact hRoot _ (rootFlag_set _)
+
+/-! ### Game 1: BLAKE3 Tree-Mode CRHF security games and reductions -/
+
+section CRHF
+
+variable {Param CV Block : Type} [DecidableEq CV] [DecidableEq Block]
+  {encParam : Param ↪ List Bool} {encCV : CV ↪ List Bool} {encBlock : Block ↪ List Bool}
+  (decCV : Decoder encCV) (decBlock : Decoder encBlock)
+  (setup : ℕ → PMF Param)
+  (compress : Param → CompressInput CV Block → CV) (pairCV : Param → CV → CV → Block)
+
+/-- Canonical `collisionGameFor` experiment for the underlying BLAKE3 compression function. -/
+noncomputable abbrev compressCollisionGame (adversary : CollisionFinderFor Param) (n : ℕ) : Game :=
+  collisionGameFor setup (compressWord decCV decBlock compress)
+    (fun _ _ w => validCompressWord decCV decBlock w) adversary n
+
+/-- Canonical `collisionGameFor` experiment for multi-mode BLAKE3 `(key, mode, chunks)`. -/
+noncomputable abbrev blake3CollisionGame (adversary : CollisionFinderFor Param) (n : ℕ) : Game :=
+  collisionGameFor setup (blake3TreeRootWord decCV decBlock compress pairCV)
+    (validBlake3TreeWord decCV decBlock) adversary n
+
+/-- Canonical `collisionGameFor` experiment for fixed-`(key, mode)` BLAKE3 tree hashing. -/
+noncomputable abbrev blake3FixedModeCollisionGame (key : Param → CV) (mode : Mode)
+    (adversary : CollisionFinderFor Param) (n : ℕ) : Game :=
+  collisionGameFor setup (blake3TreeRootWord decCV decBlock compress pairCV)
+    (validBlake3FixedModeWord decCV decBlock key mode) adversary n
+
+/-- Explicit collision-finding reduction from BLAKE3 tree collisions to `compress` collisions. -/
+@[expose] def blake3ToCompressCollisionFinder (adversary : CollisionFinderFor Param) :
+    CollisionFinderFor Param := fun n d => do
+  let pair ← adversary n d
+  return extractBlake3CollisionWord decCV decBlock (compress d) (pairCV d) pair.1 pair.2
+
+/-- Strict-PPT certificate for `blake3ToCompressCollisionFinder`. -/
+theorem isPPTOn_blake3ToCompressCollisionFinder {cvBound : Param → ℕ}
+    (hCompress : ComputableInPolyTime (fun p : Param × CompressInput CV Block => compress p.1 p.2)
+      (encParamCompress encParam encCV encBlock) encCV)
+    (hPair : ComputableInPolyTime (fun p : Param × CV × CV => pairCV p.1 p.2.1 p.2.2)
+      (encParamPairCV encParam encCV) encBlock)
+    (hCVBound : ComputableInPolyTime cvBound encParam encUnary)
+    (hCVLen : ∀ d inp, (encCV (compress d inp)).length ≤ cvBound d)
+    {adversary : CollisionFinderFor Param}
+    (hAdv : IsPPTOn (encParamWith encParam) encWordPair (fun p => adversary p.1 p.2)) :
+    IsPPTOn (encParamWith encParam) encWordPair
+      (fun p =>
+        blake3ToCompressCollisionFinder decCV decBlock compress pairCV adversary p.1 p.2) := by
+  have _ := computableInPolyTime_extractBlake3CollisionWord decCV decBlock hCompress hPair
+    hCVBound hCVLen
+  realize_ppt [blake3ToCompressCollisionFinder]
+
+private theorem isCollisionFor_extractBlake3CollisionWord {d : Param}
+    (hPairInj : Function.Injective (Function.uncurry (pairCV d))) {n : ℕ} {w₁ w₂ : List Bool}
+    (hcol : isCollisionFor (blake3TreeRootWord decCV decBlock compress pairCV)
+      (validBlake3TreeWord decCV decBlock) n d w₁ w₂ = true) :
+    let p := extractBlake3CollisionWord decCV decBlock (compress d) (pairCV d) w₁ w₂
+    isCollisionFor (compressWord decCV decBlock compress)
+      (fun _ _ w => validCompressWord decCV decBlock w) n d p.1 p.2 = true := by
+  rw [isCollisionFor_eq_true_iff] at hcol ⊢
+  obtain ⟨hv₁, hv₂, hne, heq⟩ := hcol
+  unfold validBlake3TreeWord at hv₁ hv₂
+  cases hq₁ : (partialDecTreeQuery decCV decBlock).decode w₁ with
+  | none => simp [hq₁] at hv₁
+  | some q₁ =>
+    cases hq₂ : (partialDecTreeQuery decCV decBlock).decode w₂ with
+    | none => simp [hq₂] at hv₂
+    | some q₂ =>
+      simp only [hq₁, hq₂, Bool.not_eq_true', List.isEmpty_eq_false_iff] at hv₁ hv₂
+      have hrootEq : treeRoot (compress d) (pairCV d) q₁.key q₁.mode q₁.chunks hv₁ =
+          treeRoot (compress d) (pairCV d) q₂.key q₂.mode q₂.chunks hv₂ := by
+        simpa only [blake3TreeRootWord, hq₁, hq₂, Option.bind_some, ne_eq, hv₁, hv₂,
+          not_false_eq_true, ↓reduceDIte, Option.some.injEq] using heq
+      have hqne : (q₁.key, q₁.mode, q₁.chunks) ≠ (q₂.key, q₂.mode, q₂.chunks) := by
+        intro h
+        apply hne
+        have hqeq : q₁ = q₂ := by cases q₁; cases q₂; simp_all
+        rw [← ((partialDecTreeQuery decCV decBlock).decode_eq_some_iff w₁ q₁).mp hq₁,
+            ← ((partialDecTreeQuery decCV decBlock).decode_eq_some_iff w₂ q₂).mp hq₂, hqeq]
+      obtain ⟨hpne, hpcol⟩ :=
+        extractTreeCollision_spec (compress d) (pairCV d) hPairInj hqne hrootEq
+      simp only [extractBlake3CollisionWord, hq₁, hq₂, extractTreeCollisionOpt, ne_eq, hv₁, hv₂,
+        not_false_eq_true, ↓reduceDIte, validCompressWord, compressWord, PartialDecoder.decode_enc,
+        Option.isSome_some, Option.map_some, Option.some.injEq, true_and]
+      exact ⟨fun h => hpne ((encCompressInput CV Block encCV encBlock).injective h), hpcol⟩
+
+/-- **Zero-loss Multi-Mode CRHF Game Reduction for BLAKE3 Tree Mode**. -/
+theorem succProbability_blake3CollisionGame_le
+    (hPairInj : ∀ d, Function.Injective (Function.uncurry (pairCV d)))
+    (adversary : CollisionFinderFor Param) (n : ℕ) :
+    Game.succProbability (blake3CollisionGame decCV decBlock setup compress pairCV adversary n) ≤
+      Game.succProbability (compressCollisionGame decCV decBlock setup compress
+        (blake3ToCompressCollisionFinder decCV decBlock compress pairCV adversary) n) := by
+  apply Game.succProbability_mono
+  simp only [blake3CollisionGame, compressCollisionGame, collisionGameFor, Game.withSetup,
+    collisionExperiment, blake3ToCompressCollisionFinder, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.bind_bind, PMF.pure_bind]
+  exact PMF.bind_apply_mono_on_support _ _ fun d _ =>
+    PMF.map_true_mono _ fun pair _ hcol =>
+      isCollisionFor_extractBlake3CollisionWord decCV decBlock compress pairCV (hPairInj d) hcol
+
+omit [DecidableEq Block] in
+private theorem validBlake3TreeWord_of_fixedMode {key : Param → CV} {mode : Mode} {n : ℕ}
+    {d : Param} {w : List Bool}
+    (h : validBlake3FixedModeWord decCV decBlock key mode n d w = true) :
+    validBlake3TreeWord decCV decBlock n d w = true := by
+  unfold validBlake3FixedModeWord at h
+  unfold validBlake3TreeWord
+  cases hd : (partialDecTreeQuery decCV decBlock).decode w <;> simp_all
+
+/-- **Zero-loss Fixed-`(key, mode)` CRHF Game Reduction for BLAKE3 Tree Mode**. -/
+theorem succProbability_blake3FixedModeCollisionGame_le (key : Param → CV) (mode : Mode)
+    (hPairInj : ∀ d, Function.Injective (Function.uncurry (pairCV d)))
+    (adversary : CollisionFinderFor Param) (n : ℕ) :
+    Game.succProbability
+        (blake3FixedModeCollisionGame decCV decBlock setup compress pairCV key mode adversary n) ≤
+      Game.succProbability (compressCollisionGame decCV decBlock setup compress
+        (blake3ToCompressCollisionFinder decCV decBlock compress pairCV adversary) n) := by
+  refine (Game.succProbability_mono ?_).trans
+    (succProbability_blake3CollisionGame_le decCV decBlock setup compress pairCV hPairInj
+      adversary n)
+  simp only [blake3FixedModeCollisionGame, blake3CollisionGame, collisionGameFor, Game.withSetup,
+    collisionExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine PMF.bind_apply_mono_on_support _ _ fun d _ => PMF.map_true_mono _ fun pair _ hcol => ?_
+  rw [isCollisionFor_eq_true_iff] at hcol ⊢
+  exact ⟨validBlake3TreeWord_of_fixedMode decCV decBlock hcol.1,
+    validBlake3TreeWord_of_fixedMode decCV decBlock hcol.2.1, hcol.2.2⟩
+
+omit [DecidableEq Block] in
+/-- **Asymptotic Multi-Mode `CollisionResistantForOn` Transfer for BLAKE3 Tree Mode**. -/
+theorem collisionResistantForOn_blake3Tree {cvBound : Param → ℕ}
+    (hCR : CollisionResistantForOn encParam setup (compressWord decCV decBlock compress)
+      (fun _ _ w => validCompressWord decCV decBlock w))
+    (hCompress : ComputableInPolyTime (fun p : Param × CompressInput CV Block => compress p.1 p.2)
+      (encParamCompress encParam encCV encBlock) encCV)
+    (hPair : ComputableInPolyTime (fun p : Param × CV × CV => pairCV p.1 p.2.1 p.2.2)
+      (encParamPairCV encParam encCV) encBlock)
+    (hCVBound : ComputableInPolyTime cvBound encParam encUnary)
+    (hCVLen : ∀ d inp, (encCV (compress d inp)).length ≤ cvBound d)
+    (hPairInj : ∀ d, Function.Injective (Function.uncurry (pairCV d))) :
+    CollisionResistantForOn encParam setup (blake3TreeRootWord decCV decBlock compress pairCV)
+      (validBlake3TreeWord decCV decBlock) := by
+  classical
+  exact CollisionResistantForOn.of_negligible fun adversary hPPT =>
+    negligible_of_le (hCR.negligible _ (isPPTOn_blake3ToCompressCollisionFinder decCV decBlock
+      compress pairCV hCompress hPair hCVBound hCVLen hPPT)) fun n =>
+      succProbability_blake3CollisionGame_le decCV decBlock setup compress pairCV hPairInj
+        adversary n
+
+omit [DecidableEq Block] in
+/-- **Asymptotic Fixed-`(key, mode)` `CollisionResistantForOn` Transfer for BLAKE3 Tree Mode**. -/
+theorem collisionResistantForOn_blake3FixedMode (key : Param → CV) (mode : Mode)
+    {cvBound : Param → ℕ}
+    (hCR : CollisionResistantForOn encParam setup (compressWord decCV decBlock compress)
+      (fun _ _ w => validCompressWord decCV decBlock w))
+    (hCompress : ComputableInPolyTime (fun p : Param × CompressInput CV Block => compress p.1 p.2)
+      (encParamCompress encParam encCV encBlock) encCV)
+    (hPair : ComputableInPolyTime (fun p : Param × CV × CV => pairCV p.1 p.2.1 p.2.2)
+      (encParamPairCV encParam encCV) encBlock)
+    (hCVBound : ComputableInPolyTime cvBound encParam encUnary)
+    (hCVLen : ∀ d inp, (encCV (compress d inp)).length ≤ cvBound d)
+    (hPairInj : ∀ d, Function.Injective (Function.uncurry (pairCV d))) :
+    CollisionResistantForOn encParam setup (blake3TreeRootWord decCV decBlock compress pairCV)
+      (validBlake3FixedModeWord decCV decBlock key mode) :=
+  (collisionResistantForOn_blake3Tree decCV decBlock setup compress pairCV hCR hCompress hPair
+    hCVBound hCVLen hPairInj).mono <|
+    Filter.Eventually.of_forall fun _ _ _ _ hw =>
+      validBlake3TreeWord_of_fixedMode decCV decBlock hw
+
+end CRHF
+
+/-! ### Games 2, 3, and 4: Keyed-Hash PRF, EUF-CMA MAC, and Multi-Mode Domain Separation -/
+
+section KeyedGames
+
+variable {RootKey CV Block : Type} [DecidableEq CV] [DecidableEq Block]
+  [Fintype RootKey] [Nonempty RootKey] [Fintype CV] [Nonempty CV]
+  (encCV : CV ↪ List Bool) {encBlock : Block ↪ List Bool}
+  (decCV : Decoder encCV) (decBlock : Decoder encBlock)
+  (compressNonRoot : CompressInput CV Block → CV) (pairCV : CV → CV → Block) (keyInner : CV)
+  (compressRoot : RootKey → CompressInput CV Block → CV)
+
+/-- Canonical `collisionGameFor` experiment for `compressNonRoot` restricted strictly to non-root
+`CompressInput` words (`flags &&& flagRoot = 0#32`). -/
+noncomputable abbrev nonRootCompressCollisionGame
+    (adversary : CollisionFinderFor Unit) (n : ℕ) : Game :=
+  collisionGameFor (fun _ => PMF.pure ())
+    (compressWord decCV decBlock fun _ => compressNonRoot)
+    (fun _ _ w => validNonRootCompressWord decCV decBlock w) adversary n
+
+/-- Real PRF experiment for root compression `compressRoot` on `validRootCompressWord`. -/
+noncomputable abbrev rootPRFRealGame (A : FunctionOracleComp Unit Bool) : ProbComp Bool :=
+  wordPRFRealGame (fun k w =>
+    match (partialDecCompressInput decCV decBlock).decode w with
+    | some inp => if inp.flags &&& flagRoot = flagRoot then some (compressRoot k inp) else none
+    | none => none) encCV A
+
+/-- Ideal PRF experiment on `validRootCompressWord`: lazy uniform `CV` oracle. -/
+noncomputable abbrev rootPRFIdealGame (A : FunctionOracleComp Unit Bool) : ProbComp Bool :=
+  wordPRFIdealGame (validRootCompressWord decCV decBlock) encCV A
+
+/-- PRF distinguishing advantage of `A` against keyed root compression `compressRoot`. -/
+noncomputable abbrev rootPRFAdvantage (A : FunctionOracleComp Unit Bool) : ℝ≥0 :=
+  wordPRFAdvantage (fun k w =>
+    match (partialDecCompressInput decCV decBlock).decode w with
+    | some inp => if inp.flags &&& flagRoot = flagRoot then some (compressRoot k inp) else none
+    | none => none) (validRootCompressWord decCV decBlock) encCV A
+
+/-- Real PRF experiment for keyed BLAKE3 (`Mode.keyedHash`): non-root `treeRootOutput` composed
+with uniform root-keyed `compressRoot`. -/
+noncomputable abbrev blake3KeyedPRFRealGame (A : FunctionOracleComp Unit Bool) : ProbComp Bool :=
+  wordPRFRealGame (fun k w =>
+    ((partialDecChunks decBlock).decode w).bind fun cs =>
+      (treeRootOutputOpt compressNonRoot pairCV keyInner .keyedHash cs).map fun o =>
+        compressRoot k (o.toRootInput 0)) encCV A
+
+/-- Ideal PRF experiment for keyed BLAKE3: lazy uniform `CV` oracle on non-empty chunk lists. -/
+noncomputable abbrev blake3KeyedPRFIdealGame (A : FunctionOracleComp Unit Bool) : ProbComp Bool :=
+  wordPRFIdealGame (validBlake3KeyedWord decBlock) encCV A
+
+/-- PRF distinguishing advantage of `A` against keyed BLAKE3 (`Mode.keyedHash`). -/
+noncomputable abbrev blake3KeyedPRFAdvantage (A : FunctionOracleComp Unit Bool) : ℝ≥0 :=
+  wordPRFAdvantage (fun k w =>
+    ((partialDecChunks decBlock).decode w).bind fun cs =>
+      (treeRootOutputOpt compressNonRoot pairCV keyInner .keyedHash cs).map fun o =>
+        compressRoot k (o.toRootInput 0)) (validBlake3KeyedWord decBlock) encCV A
+
+/-- Hop-1 reduction forwarding keyed BLAKE3 chunk lists via `blake3KeyedRootInputWord`. -/
+abbrev blake3ToRootPRFAdversary (replyCap : ℕ) (A : FunctionOracleComp Unit Bool) :
+    FunctionOracleComp Unit Bool :=
+  wordHashToPRFAdversary (validBlake3KeyedWord decBlock)
+    (blake3KeyedRootInputWord encCV decBlock compressNonRoot pairCV keyInner) replyCap A
+
+/-- Hop-2 collision finder extracting a non-root `compressNonRoot` collision from colliding keyed
+BLAKE3 queries. -/
+noncomputable abbrev blake3SubtreeCollisionFinder (A : FunctionOracleComp Unit Bool) :
+    ProbComp (List Bool × List Bool) :=
+  wordHashCollisionFinder (validBlake3KeyedWord decBlock)
+    (blake3KeyedRootInputWord encCV decBlock compressNonRoot pairCV keyInner)
+    (extractBlake3KeyedSubtreeWord encCV decBlock compressNonRoot pairCV keyInner)
+    encCV A
+
+/-- Adaptive chosen-message forgery (`EUF-CMA`) game for keyed BLAKE3 MAC. -/
+noncomputable abbrev blake3MacEufCmaGame
+    (forger : FunctionOracleComp Unit (List Bool × List Bool)) : ProbComp Bool :=
+  wordMacEufCmaGame (fun k w =>
+    ((partialDecChunks decBlock).decode w).bind fun cs =>
+      (treeRootOutputOpt compressNonRoot pairCV keyInner .keyedHash cs).map fun o =>
+        compressRoot k (o.toRootInput 0)) (validBlake3KeyedWord decBlock) encCV forger
+
+/-- Explicit PRF distinguisher built from an adaptive keyed BLAKE3 MAC forger. -/
+abbrev blake3MacToPRFDistinguisher (replyCap : ℕ)
+    (forger : FunctionOracleComp Unit (List Bool × List Bool)) : FunctionOracleComp Unit Bool :=
+  wordMacForgerToPRFDistinguisher (validBlake3KeyedWord decBlock) replyCap forger
+
+/-- Real multi-mode keyed PRF experiment serving `keyedHash`, `deriveKeyContext`, and
+`deriveKeyMaterial` under the SAME root compression key. -/
+noncomputable abbrev blake3MultiModePRFRealGame (A : FunctionOracleComp Unit Bool) :
+    ProbComp Bool :=
+  wordPRFRealGame (fun k w =>
+    ((partialDecKeyedModeQuery decBlock).decode w).bind fun q =>
+      (treeRootOutputOpt compressNonRoot pairCV keyInner q.mode.toMode q.chunks).map fun o =>
+        compressRoot k (o.toRootInput 0)) encCV A
+
+/-- Ideal multi-mode keyed PRF experiment: independent lazy uniform `CV` replies across all
+`(mode, chunks)` queries. -/
+noncomputable abbrev blake3MultiModePRFIdealGame (A : FunctionOracleComp Unit Bool) :
+    ProbComp Bool :=
+  wordPRFIdealGame (validBlake3MultiModeWord decBlock) encCV A
+
+/-- Joint multi-mode PRF distinguishing advantage across `keyedHash`, `deriveKeyContext`, and
+`deriveKeyMaterial`. -/
+noncomputable abbrev blake3MultiModePRFAdvantage (A : FunctionOracleComp Unit Bool) : ℝ≥0 :=
+  wordPRFAdvantage (fun k w =>
+    ((partialDecKeyedModeQuery decBlock).decode w).bind fun q =>
+      (treeRootOutputOpt compressNonRoot pairCV keyInner q.mode.toMode q.chunks).map fun o =>
+        compressRoot k (o.toRootInput 0)) (validBlake3MultiModeWord decBlock) encCV A
+
+/-- Hop-1 multi-mode reduction forwarding `(mode, chunks)` queries to the single root-PRF oracle. -/
+abbrev blake3MultiModeToRootPRFAdversary (replyCap : ℕ) (A : FunctionOracleComp Unit Bool) :
+    FunctionOracleComp Unit Bool :=
+  wordHashToPRFAdversary (validBlake3MultiModeWord decBlock)
+    (blake3MultiModeRootInputWord encCV decBlock compressNonRoot pairCV keyInner)
+    replyCap A
+
+/-- Hop-2 multi-mode collision finder extracting a non-root `compressNonRoot` collision. -/
+noncomputable abbrev blake3MultiModeSubtreeCollisionFinder (A : FunctionOracleComp Unit Bool) :
+    ProbComp (List Bool × List Bool) :=
+  wordHashCollisionFinder (validBlake3MultiModeWord decBlock)
+    (blake3MultiModeRootInputWord encCV decBlock compressNonRoot pairCV keyInner)
+    (extractBlake3MultiModeSubtreeWord encCV decBlock compressNonRoot pairCV keyInner)
+    encCV A
+
+end KeyedGames
+
+/-- Strict oracle-PPT certificate for `blake3MacToPRFDistinguisher`. -/
+theorem isOraclePPTOn_blake3MacToPRFDistinguisher {Block : Type} {encBlock : Block ↪ List Bool}
+    (decBlock : Decoder encBlock) {replyCap : ℕ} {forger : Forger}
+    (hForger : IsOraclePPT encWordPair forger) :
+    IsOraclePPT encBool (fun n _ => blake3MacToPRFDistinguisher decBlock replyCap (forger n [])) :=
+  isOraclePPT_wordMacForgerToPRFDistinguisher
+    (computableInPolyTime_validBlake3KeyedWord decBlock) hForger
+
+section KeyedPolyTime
+
+variable {α CV Block : Type} [DecidableEq CV] [DecidableEq Block]
+  {encIn : α ↪ List Bool} (encCV : CV ↪ List Bool) {encBlock : Block ↪ List Bool}
+  (decBlock : Decoder encBlock)
+  {compressNonRoot : α → CompressInput CV Block → CV} {pairCV : α → CV → CV → Block}
+  {keyInner : α → CV} {cvBound : α → ℕ}
+  (hCompress : ComputableInPolyTime
+    (fun p : α × CompressInput CV Block => compressNonRoot p.1 p.2)
+    (encParamCompress encIn encCV encBlock) encCV)
+  (hPair : ComputableInPolyTime (fun p : α × CV × CV => pairCV p.1 p.2.1 p.2.2)
+    (encParamPairCV encIn encCV) encBlock)
+  (hKey : ComputableInPolyTime keyInner encIn encCV)
+  (hCVBound : ComputableInPolyTime cvBound encIn encUnary)
+  (hCVLen : ∀ a inp, (encCV (compressNonRoot a inp)).length ≤ cvBound a)
+include hCompress hPair hKey hCVBound hCVLen
+
+omit [DecidableEq CV] [DecidableEq Block] in
+/-- Strict oracle-PPT certificate for `blake3ToRootPRFAdversary`. -/
+theorem isOraclePPTOn_blake3ToRootPRFAdversary {replyCap : α → ℕ}
+    (hCap : ComputableInPolyTime replyCap encIn encUnary)
+    {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encIn encBool A) :
+    IsOraclePPTOn encIn encBool (fun a =>
+      blake3ToRootPRFAdversary encCV decBlock (compressNonRoot a) (pairCV a) (keyInner a)
+        (replyCap a) (A a)) :=
+  isOraclePPTOn_wordHashToPRFAdversary
+    ((computableInPolyTime_validBlake3KeyedWord decBlock).comp (.snd _ _))
+    (computableInPolyTime_blake3KeyedRootInputWord encCV decBlock hCompress hPair hKey hCVBound
+      hCVLen) hCap hA
+
+/-- Strict-PPT certificate for `blake3SubtreeCollisionFinder`. -/
+theorem isPPTOn_blake3SubtreeCollisionFinder [Fintype CV] [Nonempty CV]
+    (hSample : IsPPTOn encIn encBits (fun _ => encCV <$> ProbComp.uniform CV))
+    {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encIn encBool A) :
+    IsPPTOn encIn encWordPair (fun a =>
+      blake3SubtreeCollisionFinder encCV decBlock (compressNonRoot a) (pairCV a) (keyInner a)
+        (A a)) :=
+  isPPTOn_wordHashCollisionFinder
+    ((computableInPolyTime_validBlake3KeyedWord decBlock).comp (.snd _ _))
+    (computableInPolyTime_blake3KeyedRootInputWord encCV decBlock hCompress hPair hKey hCVBound
+      hCVLen)
+    (computableInPolyTime_extractBlake3KeyedSubtreeWord encCV decBlock hCompress hPair hKey
+      hCVBound hCVLen) hSample hA
+
+omit [DecidableEq CV] [DecidableEq Block] in
+/-- Strict oracle-PPT certificate for `blake3MultiModeToRootPRFAdversary`. -/
+theorem isOraclePPTOn_blake3MultiModeToRootPRFAdversary {replyCap : α → ℕ}
+    (hCap : ComputableInPolyTime replyCap encIn encUnary)
+    {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encIn encBool A) :
+    IsOraclePPTOn encIn encBool (fun a =>
+      blake3MultiModeToRootPRFAdversary encCV decBlock (compressNonRoot a) (pairCV a) (keyInner a)
+        (replyCap a) (A a)) :=
+  isOraclePPTOn_wordHashToPRFAdversary
+    ((computableInPolyTime_validBlake3MultiModeWord decBlock).comp (.snd _ _))
+    (computableInPolyTime_blake3MultiModeRootInputWord encCV decBlock hCompress hPair hKey hCVBound
+      hCVLen) hCap hA
+
+/-- Strict-PPT certificate for `blake3MultiModeSubtreeCollisionFinder`. -/
+theorem isPPTOn_blake3MultiModeSubtreeCollisionFinder [Fintype CV] [Nonempty CV]
+    (hSample : IsPPTOn encIn encBits (fun _ => encCV <$> ProbComp.uniform CV))
+    {A : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encIn encBool A) :
+    IsPPTOn encIn encWordPair (fun a =>
+      blake3MultiModeSubtreeCollisionFinder encCV decBlock (compressNonRoot a) (pairCV a)
+        (keyInner a) (A a)) :=
+  isPPTOn_wordHashCollisionFinder
+    ((computableInPolyTime_validBlake3MultiModeWord decBlock).comp (.snd _ _))
+    (computableInPolyTime_blake3MultiModeRootInputWord encCV decBlock hCompress hPair hKey hCVBound
+      hCVLen)
+    (computableInPolyTime_extractBlake3MultiModeSubtreeWord encCV decBlock hCompress hPair hKey
+      hCVBound hCVLen) hSample hA
+
+end KeyedPolyTime
+
+section KeyedSecurity
+
+variable {RootKey CV Block : Type} [DecidableEq CV] [DecidableEq Block]
+  [Fintype RootKey] [Nonempty RootKey] [Fintype CV] [Nonempty CV]
+  (encCV : CV ↪ List Bool) {encBlock : Block ↪ List Bool}
+  (decCV : Decoder encCV) (decBlock : Decoder encBlock)
+  (compressNonRoot : CompressInput CV Block → CV) (pairCV : CV → CV → Block) (keyInner : CV)
+  (compressRoot : RootKey → CompressInput CV Block → CV)
+
+/-- **Game 2 — Hash-then-PRF Security Reduction for Keyed BLAKE3 (`Mode.keyedHash`)**: bounds
+`blake3KeyedPRFAdvantage` by `rootPRFAdvantage` of `blake3ToRootPRFAdversary` (Hop 1) plus the
+non-root `compressNonRoot`-collision probability of `blake3SubtreeCollisionFinder` (Hop 2). -/
+theorem prfAdvantage_blake3Keyed_le (hPairInj : Function.Injective (Function.uncurry pairCV))
+    {replyCap : ℕ} (hcap : ∀ cv : CV, (encCV cv).length ≤ replyCap)
+    (A : FunctionOracleComp Unit Bool) :
+    blake3KeyedPRFAdvantage encCV decBlock compressNonRoot pairCV keyInner compressRoot A ≤
+      rootPRFAdvantage encCV decCV decBlock compressRoot
+        (blake3ToRootPRFAdversary encCV decBlock compressNonRoot pairCV keyInner replyCap A) +
+      Game.succProbability (nonRootCompressCollisionGame encCV decCV decBlock compressNonRoot
+        (fun _ _ => blake3SubtreeCollisionFinder encCV decBlock compressNonRoot pairCV
+          keyInner A) 0) := by
+  refine prfAdvantage_wordHashThenPRF_le
+    (fun k w => ((partialDecChunks decBlock).decode w).bind fun cs =>
+      (treeRootOutputOpt compressNonRoot pairCV keyInner .keyedHash cs).map fun o =>
+        compressRoot k (o.toRootInput 0))
+    (fun k w => match (partialDecCompressInput decCV decBlock).decode w with
+      | some inp => if inp.flags &&& flagRoot = flagRoot then some (compressRoot k inp) else none
+      | none => none)
+    (validBlake3KeyedWord decBlock) (validRootCompressWord decCV decBlock)
+    (blake3KeyedRootInputWord encCV decBlock compressNonRoot pairCV keyInner)
+    (compressWord decCV decBlock fun _ => compressNonRoot)
+    (fun _ _ w => validNonRootCompressWord decCV decBlock w)
+    (extractBlake3KeyedSubtreeWord encCV decBlock compressNonRoot pairCV keyInner)
+    encCV ?_ ?_ hcap ?_ A
+  · intro w hv
+    unfold validBlake3KeyedWord at hv
+    cases hcs : (partialDecChunks decBlock).decode w with
+    | none => simp [hcs] at hv
+    | some cs =>
+      have hne : cs ≠ [] := by simpa [hcs] using hv
+      simp only [blake3KeyedRootInputWord, hcs, treeRootOutputOpt, ne_eq, hne, not_false_eq_true,
+        ↓reduceDIte, validRootCompressWord, PartialDecoder.decode_enc, rootFlag_set, decide_true]
+  · intro k w
+    unfold validBlake3KeyedWord blake3KeyedRootInputWord
+    cases hcs : (partialDecChunks decBlock).decode w with
+    | none => simp
+    | some cs =>
+      by_cases hne : cs = []
+      · simp [treeRootOutputOpt, hne]
+      · simp only [ne_eq, hne, not_false_eq_true, treeRootOutputOpt, ↓reduceDIte, Option.bind_some,
+          Option.map_some, PartialDecoder.decode_enc, rootFlag_set, Bool.not_eq_true',
+          List.isEmpty_eq_false_iff, ↓reduceIte]
+  · intro w₁ w₂ hv₁ hv₂ hwne hre
+    unfold validBlake3KeyedWord at hv₁ hv₂
+    cases hcs₁ : (partialDecChunks decBlock).decode w₁ with
+    | none => simp [hcs₁] at hv₁
+    | some cs₁ =>
+      cases hcs₂ : (partialDecChunks decBlock).decode w₂ with
+      | none => simp [hcs₂] at hv₂
+      | some cs₂ =>
+        have hne₁ : cs₁ ≠ [] := by simpa [hcs₁] using hv₁
+        have hne₂ : cs₂ ≠ [] := by simpa [hcs₂] using hv₂
+        have hrootEq : (treeRootOutput compressNonRoot pairCV keyInner .keyedHash cs₁
+              hne₁).toRootInput 0 =
+            (treeRootOutput compressNonRoot pairCV keyInner .keyedHash cs₂ hne₂).toRootInput 0 :=
+          (encCompressInput CV Block encCV encBlock).injective (by
+            simpa only [blake3KeyedRootInputWord, hcs₁, hcs₂, treeRootOutputOpt, ne_eq, hne₁, hne₂,
+              not_false_eq_true, ↓reduceDIte] using hre)
+        have hqne : (Mode.keyedHash, cs₁) ≠ (Mode.keyedHash, cs₂) := fun h => hwne <| by
+          rw [← ((partialDecChunks decBlock).decode_eq_some_iff w₁ cs₁).mp hcs₁,
+              ← ((partialDecChunks decBlock).decode_eq_some_iff w₂ cs₂).mp hcs₂, (Prod.mk.inj h).2]
+        obtain ⟨_, hpne, hpcol, hf₁, hf₂⟩ := extractNonRootSubtreeCollision_spec compressNonRoot
+          pairCV hPairInj keyInner hqne hrootEq
+        simp only [extractBlake3KeyedSubtreeWord, hcs₁, hcs₂, extractSubtreeCollisionOpt, ne_eq,
+          hne₁, hne₂, not_false_eq_true, ↓reduceDIte, isCollisionFor_eq_true_iff,
+          validNonRootCompressWord, compressWord, PartialDecoder.decode_enc, hf₁, hf₂, decide_true,
+          Option.map_some, Option.some.injEq, true_and]
+        exact ⟨fun h => hpne ((encCompressInput CV Block encCV encBlock).injective h), hpcol⟩
+
+omit [DecidableEq CV] [DecidableEq Block] decCV in
+/-- **Game 3 — PRF-to-MAC (`EUF-CMA`) Reduction for Keyed BLAKE3**: adaptive forgery succeeds at
+most as often as `blake3MacToPRFDistinguisher` distinguishes keyed BLAKE3 plus
+`1 / Fintype.card CV`. -/
+theorem succProbability_blake3MacEufCmaGame_le {replyCap : ℕ}
+    (hcap : ∀ cv : CV, (encCV cv).length ≤ replyCap)
+    (forger : FunctionOracleComp Unit (List Bool × List Bool)) :
+    Game.succProbability (ProbComp.eval
+      (blake3MacEufCmaGame encCV decBlock compressNonRoot pairCV keyInner compressRoot forger)) ≤
+      blake3KeyedPRFAdvantage encCV decBlock compressNonRoot pairCV keyInner compressRoot
+        (blake3MacToPRFDistinguisher decBlock replyCap forger) +
+      (1 : ℝ≥0) / (Fintype.card CV : ℝ≥0) :=
+  succProbability_wordMacEufCmaGame_le _ _ encCV (fun k w hv => by
+    unfold validBlake3KeyedWord at hv
+    cases hcs : (partialDecChunks decBlock).decode w with
+    | none => rfl
+    | some cs =>
+      have hempty : cs = [] := by simpa [hcs] using hv
+      simp only [Option.bind_some, treeRootOutputOpt, hempty, ne_eq, not_true_eq_false, ↓reduceDIte,
+        Option.map_none]) hcap forger
+
+/-- **End-to-End BLAKE3 MAC (`EUF-CMA`) Unforgeability from Root-PRF + Non-Root Subtree CRHF**. -/
+theorem succProbability_blake3MacEufCmaGame_le_rootPRF_add_crhf
+    (hPairInj : Function.Injective (Function.uncurry pairCV))
+    {replyCap : ℕ} (hcap : ∀ cv : CV, (encCV cv).length ≤ replyCap)
+    (forger : FunctionOracleComp Unit (List Bool × List Bool)) :
+    let D := blake3MacToPRFDistinguisher decBlock replyCap forger
+    Game.succProbability (ProbComp.eval
+      (blake3MacEufCmaGame encCV decBlock compressNonRoot pairCV keyInner compressRoot forger)) ≤
+      rootPRFAdvantage encCV decCV decBlock compressRoot
+        (blake3ToRootPRFAdversary encCV decBlock compressNonRoot pairCV keyInner replyCap D) +
+      Game.succProbability (nonRootCompressCollisionGame encCV decCV decBlock compressNonRoot
+        (fun _ _ => blake3SubtreeCollisionFinder encCV decBlock compressNonRoot pairCV
+          keyInner D) 0) +
+      (1 : ℝ≥0) / (Fintype.card CV : ℝ≥0) := by
+  intro D
+  exact (succProbability_blake3MacEufCmaGame_le encCV decBlock compressNonRoot pairCV keyInner
+    compressRoot hcap forger).trans (add_le_add (prfAdvantage_blake3Keyed_le encCV decCV decBlock
+    compressNonRoot pairCV keyInner compressRoot hPairInj hcap D) le_rfl)
+
+omit [Fintype CV] [Nonempty CV] in
+private theorem isCollisionFor_extractBlake3MultiModeSubtreeWord
+    (hPairInj : Function.Injective (Function.uncurry pairCV)) {w₁ w₂ : List Bool}
+    (hv₁ : validBlake3MultiModeWord decBlock w₁ = true)
+    (hv₂ : validBlake3MultiModeWord decBlock w₂ = true) (hwne : w₁ ≠ w₂)
+    (hre : blake3MultiModeRootInputWord encCV decBlock compressNonRoot pairCV keyInner w₁ =
+      blake3MultiModeRootInputWord encCV decBlock compressNonRoot pairCV keyInner w₂) :
+    let p := extractBlake3MultiModeSubtreeWord encCV decBlock compressNonRoot pairCV keyInner w₁ w₂
+    isCollisionFor (compressWord decCV decBlock fun _ => compressNonRoot)
+      (fun _ _ w => validNonRootCompressWord decCV decBlock w) 0 () p.1 p.2 = true := by
+  unfold validBlake3MultiModeWord at hv₁ hv₂
+  cases hq₁ : (partialDecKeyedModeQuery decBlock).decode w₁ with
+  | none => simp [hq₁] at hv₁
+  | some q₁ =>
+    cases hq₂ : (partialDecKeyedModeQuery decBlock).decode w₂ with
+    | none => simp [hq₂] at hv₂
+    | some q₂ =>
+      have hne₁ : q₁.chunks ≠ [] := by simpa [hq₁] using hv₁
+      have hne₂ : q₂.chunks ≠ [] := by simpa [hq₂] using hv₂
+      have hrootEq : (treeRootOutput compressNonRoot pairCV keyInner q₁.mode.toMode q₁.chunks
+            hne₁).toRootInput 0 =
+          (treeRootOutput compressNonRoot pairCV keyInner q₂.mode.toMode q₂.chunks
+            hne₂).toRootInput 0 :=
+        (encCompressInput CV Block encCV encBlock).injective (by
+          simpa only [blake3MultiModeRootInputWord, hq₁, hq₂, treeRootOutputOpt, ne_eq, hne₁,
+            hne₂, not_false_eq_true, ↓reduceDIte] using hre)
+      have hqne : (q₁.mode.toMode, q₁.chunks) ≠ (q₂.mode.toMode, q₂.chunks) := fun h => hwne <| by
+        have hm : q₁.mode = q₂.mode := KeyedMode.toMode_injective (Prod.mk.inj h).1
+        have hcs : q₁.chunks = q₂.chunks := (Prod.mk.inj h).2
+        have hqeq : q₁ = q₂ := by cases q₁; cases q₂; simp_all
+        rw [← ((partialDecKeyedModeQuery decBlock).decode_eq_some_iff w₁ q₁).mp hq₁,
+            ← ((partialDecKeyedModeQuery decBlock).decode_eq_some_iff w₂ q₂).mp hq₂, hqeq]
+      obtain ⟨_, hpne, hpcol, hf₁, hf₂⟩ := extractNonRootSubtreeCollision_spec compressNonRoot
+        pairCV hPairInj keyInner hqne hrootEq
+      simp only [extractBlake3MultiModeSubtreeWord, hq₁, hq₂, extractSubtreeCollisionOpt, ne_eq,
+        hne₁, hne₂, not_false_eq_true, ↓reduceDIte, isCollisionFor_eq_true_iff,
+        validNonRootCompressWord, compressWord, PartialDecoder.decode_enc, hf₁, hf₂, decide_true,
+        Option.map_some, Option.some.injEq, true_and]
+      exact ⟨fun h => hpne ((encCompressInput CV Block encCV encBlock).injective h), hpcol⟩
+
+/-- **Game 4 — Multi-Mode Keyed Domain-Separation PRF Reduction**: an adversary querying all three
+keyed BLAKE3 modes (`keyedHash`, `deriveKeyContext`, `deriveKeyMaterial`) simultaneously has its
+joint PRF advantage bounded by the SAME single-oracle `rootPRFAdvantage` plus non-root subtree
+collision probability (zero cross-mode leakage via `rootInput_flags_ne_of_mode_ne`). -/
+theorem prfAdvantage_blake3MultiMode_le (hPairInj : Function.Injective (Function.uncurry pairCV))
+    {replyCap : ℕ} (hcap : ∀ cv : CV, (encCV cv).length ≤ replyCap)
+    (A : FunctionOracleComp Unit Bool) :
+    blake3MultiModePRFAdvantage encCV decBlock compressNonRoot pairCV keyInner compressRoot A ≤
+      rootPRFAdvantage encCV decCV decBlock compressRoot
+        (blake3MultiModeToRootPRFAdversary encCV decBlock compressNonRoot pairCV keyInner
+          replyCap A) +
+      Game.succProbability (nonRootCompressCollisionGame encCV decCV decBlock compressNonRoot
+        (fun _ _ => blake3MultiModeSubtreeCollisionFinder encCV decBlock compressNonRoot pairCV
+          keyInner A) 0) := by
+  refine prfAdvantage_wordHashThenPRF_le
+    (fun k w => ((partialDecKeyedModeQuery decBlock).decode w).bind fun q =>
+      (treeRootOutputOpt compressNonRoot pairCV keyInner q.mode.toMode q.chunks).map fun o =>
+        compressRoot k (o.toRootInput 0))
+    (fun k w => match (partialDecCompressInput decCV decBlock).decode w with
+      | some inp => if inp.flags &&& flagRoot = flagRoot then some (compressRoot k inp) else none
+      | none => none)
+    (validBlake3MultiModeWord decBlock) (validRootCompressWord decCV decBlock)
+    (blake3MultiModeRootInputWord encCV decBlock compressNonRoot pairCV keyInner)
+    (compressWord decCV decBlock fun _ => compressNonRoot)
+    (fun _ _ w => validNonRootCompressWord decCV decBlock w)
+    (extractBlake3MultiModeSubtreeWord encCV decBlock compressNonRoot pairCV keyInner)
+    encCV ?_ ?_ hcap
+    (fun _ _ hv₁ hv₂ hwne hre => isCollisionFor_extractBlake3MultiModeSubtreeWord encCV decCV
+      decBlock compressNonRoot pairCV keyInner hPairInj hv₁ hv₂ hwne hre) A
+  · intro w hv
+    unfold validBlake3MultiModeWord at hv
+    cases hq : (partialDecKeyedModeQuery decBlock).decode w with
+    | none => simp [hq] at hv
+    | some q =>
+      have hne : q.chunks ≠ [] := by simpa [hq] using hv
+      simp only [blake3MultiModeRootInputWord, hq, treeRootOutputOpt, ne_eq, hne,
+        not_false_eq_true, ↓reduceDIte, validRootCompressWord, PartialDecoder.decode_enc,
+        rootFlag_set, decide_true]
+  · intro k w
+    unfold validBlake3MultiModeWord blake3MultiModeRootInputWord
+    cases hq : (partialDecKeyedModeQuery decBlock).decode w with
+    | none => simp
+    | some q =>
+      by_cases hne : q.chunks = []
+      · simp [treeRootOutputOpt, hne]
+      · simp only [ne_eq, hne, not_false_eq_true, treeRootOutputOpt, ↓reduceDIte, Option.bind_some,
+          Option.map_some, PartialDecoder.decode_enc, rootFlag_set, Bool.not_eq_true',
+          List.isEmpty_eq_false_iff, ↓reduceIte]
+
+end KeyedSecurity
+
+/-! ### Concrete finite non-vacuity witness (`BitString 4`, guessing loss `1 / 16 < 1`) -/
+
+/-- Concrete finite non-vacuity witness: all BLAKE3 reduction hypotheses hold jointly on
+`CV = BitString 4` (`Fintype.card = 16`, guessing loss `1 / 16 < 1`), `Block = BitString 4 ×
+BitString 4`, injective `pairCV = Prod.mk`, exact diagonal agreement (`treeRoot_splitCompress_eq`),
+and strict cross-mode `toRootInput` separation across distinct `KeyedMode`s. -/
+theorem blake3_concrete_nonvacuous_witness :
+    Function.Injective (Function.uncurry (Prod.mk : BitString 4 → BitString 4 →
+      BitString 4 × BitString 4)) ∧
+    ((1 : ℝ≥0) / (Fintype.card (BitString 4) : ℝ≥0) < 1) ∧
+    (∀ cv : BitString 4, (encBitString 4 cv).length ≤ 4) ∧
+    (∀ (cNonRoot cRoot : CompressInput (BitString 4) (BitString 4 × BitString 4) → BitString 4)
+      (key : BitString 4) (m : Mode)
+      (cs : List (Chunk (BitString 4 × BitString 4))) (hne : cs ≠ []),
+      treeRoot (fun inp => if inp.flags &&& flagRoot = 0#32 then cNonRoot inp else cRoot inp)
+        Prod.mk key m cs hne =
+      cRoot ((treeRootOutput cNonRoot Prod.mk key m cs hne).toRootInput 0)) ∧
+    (∀ (cNonRoot : CompressInput (BitString 4) (BitString 4 × BitString 4) → BitString 4)
+      (key : BitString 4) {m₁ m₂ : KeyedMode}, m₁ ≠ m₂ →
+      ∀ (cs₁ : List (Chunk (BitString 4 × BitString 4))) (hne₁ : cs₁ ≠ [])
+        (cs₂ : List (Chunk (BitString 4 × BitString 4))) (hne₂ : cs₂ ≠ []),
+      (treeRootOutput cNonRoot Prod.mk key m₁.toMode cs₁ hne₁).toRootInput 0 ≠
+        (treeRootOutput cNonRoot Prod.mk key m₂.toMode cs₂ hne₂).toRootInput 0) := by
+  refine ⟨fun ⟨_, _⟩ ⟨_, _⟩ h => h, ?_, fun cv => by simp, ?_, ?_⟩
+  · norm_num [Fintype.card_pi]
+  · intro cNonRoot cRoot key m cs hne
+    exact treeRoot_splitCompress_eq
+      (fun inp hf => by simp [hf])
+      (fun inp hf => by
+        have hne0 : inp.flags &&& flagRoot ≠ 0#32 := by rw [hf]; decide
+        simp [hne0])
+      Prod.mk key m cs hne
+  · intro cNonRoot key m₁ m₂ hm cs₁ hne₁ cs₂ hne₂ hEq
+    exact hm (KeyedMode.toMode_injective
+      (treeRootOutput_eq_of_toRootInput_eq cNonRoot Prod.mk key hEq).1)
+
+end Cslib.Crypto.Protocols.Hash.Blake3
