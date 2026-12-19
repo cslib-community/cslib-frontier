@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.PMF
 
 import CslibFrontier.Probability.PMF.Filter
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Ring
@@ -447,11 +448,6 @@ private theorem toOuterMeasure_retryStep_eq {α : Type*} (O : PMF α) (P : α �
     simp only [pow_zero, pow_succ', ← Finset.mul_sum]
     ring
 
-private theorem toOuterMeasure_toReal_le_one {α : Type*} (μ : PMF α) (s : Set α) :
-    (μ.toOuterMeasure s).toReal ≤ 1 :=
-  (ENNReal.toReal_le_toReal (Probability.PMF.toOuterMeasure_ne_top _ _) ENNReal.one_ne_top).mpr
-    (Probability.PMF.toOuterMeasure_le_one _ _)
-
 private theorem retryStep_pointwise_le {U W : Type*} (O : PMF (Option U × Option W))
     (P E : (Option U × Option W) → Bool) (ε_test : ℝ≥0∞) (htestTop : ε_test ≠ ⊤)
     (hErrSub : ∀ a, E a = true → P a = true) (hSuccSome : ∀ a, P a = true → a.2.isSome)
@@ -463,7 +459,7 @@ private theorem retryStep_pointwise_le {U W : Type*} (O : PMF (Option U × Optio
     (1 : ℝ) ≤ (1 - p) ^ N + ε_test.toReal * g +
       (((retryStep P 1 N).evalHist O [a₁]).toOuterMeasure (UniquenessEvent U W)).toReal := by
   intro p g
-  have hp1 : p ≤ 1 := toOuterMeasure_toReal_le_one O {a | P a = true}
+  have hp1 : p ≤ 1 := Probability.PMF.toOuterMeasure_toReal_le_one O {a | P a = true}
   have hg0 : 0 ≤ g := Finset.sum_nonneg fun k _ => pow_nonneg (by linarith) k
   have hpg : p * g = 1 - (1 - p) ^ N := mul_geom_sum_one_sub p N
   have hq2 := toOuterMeasure_retryStep_eq O P a₁ (fun a₂ => P a₂ = true ∧ a₂.2 ≠ a₁.2)
@@ -504,7 +500,7 @@ private theorem retryUniqueness_pointwise {U W : Type*} (O : PMF (Option U × Op
   let p : ℝ := (O.toOuterMeasure {a | P a = true}).toReal
   let g : ℝ := ∑ k ∈ Finset.range N, (1 - p) ^ k
   let c : ℝ := (1 - p) ^ N + ε_test.toReal * g
-  have hp1 : p ≤ 1 := toOuterMeasure_toReal_le_one O {a | P a = true}
+  have hp1 : p ≤ 1 := Probability.PMF.toOuterMeasure_toReal_le_one O {a | P a = true}
   have hg0 : 0 ≤ g := Finset.sum_nonneg fun k _ => pow_nonneg (by linarith) k
   have hc0 : 0 ≤ c := add_nonneg (pow_nonneg (by linarith) N) (mul_nonneg ENNReal.toReal_nonneg hg0)
   have hsum : O.toOuterMeasure {a | E a = true} ≤
