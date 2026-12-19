@@ -163,7 +163,7 @@ theorem abs_measureReal_sub_le_of_lintegral_sq_le {μ ν : Measure Ω} [IsProbab
     |μ.real A - ν.real A| ≤ √(exp D - 1) / 2 := by
   -- a measurable density below `f`, and a measurable set with the measures of `A`
   obtain ⟨f, hf, hff, hμf⟩ := exists_measurable_le_withDensity_eq ν f
-  replace hD := (lintegral_mono fun x => pow_le_pow_left' (hff x) 2).trans hD
+  replace hD := (lintegral_mono fun x => pow_le_pow_left (hff x) 2).trans hD
   rw [← hμf] at hμ
   obtain ⟨A, hA, hμA, hνA⟩ : ∃ B, MeasurableSet B ∧ μ.real B = μ.real A ∧ ν.real B = ν.real A :=
     ⟨_, (measurableSet_toMeasurable μ A).inter (measurableSet_toMeasurable ν A),

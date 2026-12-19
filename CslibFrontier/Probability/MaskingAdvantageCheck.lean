@@ -140,7 +140,7 @@ theorem sqrt_exp_mul_residualCost_le_of_advantageBoundOk {D r : ℕ} {R ε σsq 
 
 /-- **Kernel-checked advantage of masked traces.** In the setting of
 `abs_measureReal_pi_gaussianMixture_components_sub_le` with rational `R`, `ε` and `σsq`, if
-`advantageBoundOk D r R ε σsq N t` holds, every measurable test on the record of `N` traces has
+`advantageBoundOk D r R ε σsq N t` holds, every test (any set) on the record of `N` traces has
 advantage at most `t`. -/
 theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk {S ι : Type*}
     [Fintype ι] [DecidableEq ι] {U : ι → Type*} [∀ i, Fintype (U i)] [∀ i, MeasurableSpace (U i)]
@@ -153,7 +153,7 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk
     {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
     (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
     (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
-    {B : Set (Fin N → Fin d → ℝ)} (hB : MeasurableSet B) :
+    (B : Set (Fin N → Fin d → ℝ)) :
     |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
         (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
       t := by
@@ -161,7 +161,7 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le_of_advantageBoundOk
     simp only [advantageBoundOk, Bool.and_eq_true, decide_eq_true_eq] at hok
     exact_mod_cast hok.1.1.1.1.1.1.2
   exact (abs_measureReal_pi_gaussianMixture_components_sub_le μ ν hμ hσ hv hA hZ hτ hR hε s s'
-    hB).trans (sqrt_exp_mul_residualCost_le_of_advantageBoundOk hok)
+    B).trans (sqrt_exp_mul_residualCost_le_of_advantageBoundOk hok)
 
 /-! ### Synthetic checks -/
 

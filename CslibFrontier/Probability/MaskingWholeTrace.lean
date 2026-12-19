@@ -591,7 +591,7 @@ variable {S W : Type*} [Fintype W] [MeasurableSpace W] [MeasurableSingletonClass
 /-- **Advantage of `N` masked traces with a residual mean leakage.** In the setting of
 `pairwiseClose_pi_gaussianMixture_residual` (randomness of law `μ s` drawn afresh for each of `N`
 independent traces, centres within `R` of their mean, means of two secrets within `ε`, noise
-variance `v ≥ σsq > 0`), every measurable test on the record of `N` traces has advantage at most
+variance `v ≥ σsq > 0`), every test (any set) on the record of `N` traces has advantage at most
 `√(exp (N c) - 1) / 2` with `c = residualCost R ε σsq`: the record's χ² divergence is at most
 `exp (N c) - 1` (`Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le`), and
 total variation is at most half its square root
@@ -602,7 +602,7 @@ theorem abs_measureReal_pi_gaussianMixture_residual_sub_le (μ : S → Measure W
     (hR : ∀ s j w, ∑ k, (L s j w k - mixMean (fun x => (μ s).real {x}) (L s j) k) ^ 2 ≤ R ^ 2)
     (hε : ∀ s s' j, ∑ k, (mixMean (fun x => (μ s).real {x}) (L s j) k -
       mixMean (fun x => (μ s').real {x}) (L s' j) k) ^ 2 ≤ ε ^ 2)
-    (s s' : S) {B : Set (Fin N → Fin d → ℝ)} (hB : MeasurableSet B) :
+    (s s' : S) (B : Set (Fin N → Fin d → ℝ)) :
     |(Measure.pi fun j => gaussianMixture (μ s) (L s j) v).real B -
         (Measure.pi fun j => gaussianMixture (μ s') (L s' j) v).real B| ≤
       √(exp (N * residualCost R ε σsq) - 1) / 2 := by
@@ -634,7 +634,7 @@ noise of variance `v ≥ σsq > 0`, and the `N` traces are independent. Each com
 `z j i`, and its marginals under any two secrets are within total variation `τ i`
 (`∑ u, |ν s i u - ν s' i u| ≤ 2 τ i`; an *exact* component has `τ i = 0`). Then the trace stays
 within `R ≥ ∑ i, |A i|` of its mean (Minkowski), the means of two secrets are within
-`ε ≥ ∑ i, 2 |Z i| τ i` of each other, and every measurable test on the record has advantage at
+`ε ≥ ∑ i, 2 |Z i| τ i` of each other, and every test (any set) on the record has advantage at
 most `√(exp (N · residualCost R ε σsq) - 1) / 2`
 (`abs_measureReal_pi_gaussianMixture_residual_sub_le`). A component within `a` of a fixed centre
 has `A i = 2 a` and `Z i = a`; the mean under any one secret is also a valid centre, with
@@ -650,7 +650,7 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fin
     {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
     (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
     (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
-    {B : Set (Fin N → Fin d → ℝ)} (hB : MeasurableSet B) :
+    (B : Set (Fin N → Fin d → ℝ)) :
     |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
         (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
       √(exp (N * residualCost R ε σsq) - 1) / 2 := by
@@ -670,7 +670,7 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fin
     rw [Finset.sum_comm (β := ℝ) (γ := ∀ i, U i)]
     exact Finset.sum_congr rfl fun i _ => hμ s i fun u => ℓ j i u k
   refine abs_measureReal_pi_gaussianMixture_residual_sub_le μ (fun _ j x => ∑ i, ℓ j i (x i))
-    (hA0.trans hR) (hε0'.trans hε) hσ hv (fun s j x => ?_) (fun s s' j => ?_) s s' hB
+    (hA0.trans hR) (hε0'.trans hε) hσ hv (fun s j x => ?_) (fun s s' j => ?_) s s' B
   · simp only [hmean]
     refine le_trans ?_ (pow_le_pow_left₀ hA0 hR 2)
     simpa only [Finset.sum_apply, sum_sub_distrib] using sum_sq_sum_le univ
