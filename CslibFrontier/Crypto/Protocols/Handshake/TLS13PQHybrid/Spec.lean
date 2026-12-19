@@ -48,9 +48,7 @@ or HMAC-SHA-256; computational security reductions live in sibling modules `Hybr
 * `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridNamedGroup`: RFC 10024 PQ/T hybrid named
   groups with wire codepoints, concatenation order, and component lengths.
 * `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridClientKeyShare`,
-  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridServerKeyShare`,
-  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridSharedSecret`: typed byte share and secret
-  records.
+  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridServerKeyShare`: typed byte share records.
 * `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.encodeClientKeyShare`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.decodeClientKeyShare`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.encodeServerKeyShare`,
@@ -259,21 +257,6 @@ structure HybridServerKeyShare.Valid (g : HybridNamedGroup) (ks : HybridServerKe
   pqCT_length : ks.pqCT.length = g.pqCtLen
   /-- Traditional public share matches `g.tradShareLen`. -/
   tradShare_length : ks.tradShare.length = g.tradShareLen
-
-/-- Structured components of a hybrid PQ/T shared secret pair. -/
-structure HybridSharedSecret where
-  /-- Post-quantum KEM shared secret bytes. -/
-  ssPQ : List Byte
-  /-- Traditional ECDHE shared secret bytes. -/
-  ssTrad : List Byte
-  deriving DecidableEq, Repr
-
-/-- Exact byte-length validity predicate for a `HybridSharedSecret` under group `g`. -/
-structure HybridSharedSecret.Valid (g : HybridNamedGroup) (ss : HybridSharedSecret) : Prop where
-  /-- Post-quantum shared secret matches `g.pqSsLen`. -/
-  ssPQ_length : ss.ssPQ.length = g.pqSsLen
-  /-- Traditional shared secret matches `g.tradSsLen`. -/
-  ssTrad_length : ss.ssTrad.length = g.tradSsLen
 
 /-- Serialize a hybrid `ClientHello` key share in the exact RFC 10024 concatenation order for `g`:
 `pqPK ‖ tradShare` when `g.pqFirst = true` (`X25519MLKEM768`), and `tradShare ‖ pqPK` otherwise. -/
@@ -513,10 +496,6 @@ def tls13HybridKeyScheduleSHA256 (group : HybridNamedGroup)
   let cATS := tls13DeriveSecretSHA256 ms (asciiBytes "c ap traffic") thAp
   let sATS := tls13DeriveSecretSHA256 ms (asciiBytes "s ap traffic") thAp
   ⟨early, dEarly, hs, cHTS, sHTS, sFK, dHS, ms, cATS, sATS⟩
-
-/-- RFC 8446 §4.4.4 client `finished_key = HKDF-Expand-Label(cHTS, "finished", "", 32)`. -/
-def tls13ClientFinishedKeySHA256 (ks : TLS13KeySchedule (List Byte)) : List Byte :=
-  tls13ExpandLabelSHA256 ks.clientHandshakeTrafficSecret (asciiBytes "finished") [] 32
 
 /-- `handshakeSecret` in `tls13HybridKeyScheduleSHA256` always has length 32 bytes. -/
 @[simp, scoped grind =] theorem length_hybridKeySchedule_handshakeSecret

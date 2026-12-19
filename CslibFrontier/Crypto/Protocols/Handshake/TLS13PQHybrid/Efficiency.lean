@@ -55,16 +55,7 @@ namespace Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.Handshake Cslib.Probability Turing.MultiTapeTM
 
-/-! ### 1. Shared Word-Oracle Query Helper and Structure Encodings -/
-
-private theorem isOraclePPTOn_queryWord_const {Op Q R : Type} [DecidableEq Op] [Finite Op]
-    (c : OracleCodec Op Q fun _ => R) {opEncoding : Op ↪ List Bool}
-    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    (hEncQ : ComputableInPolyTime c.encodeQuery encQ (encProd opEncoding encBits))
-    {decR : List Bool → R} (hDecR : ComputableInPolyTime decR encBits encR) (maxReply : ℕ) :
-    IsOraclePPTOn encQ encR (c.queryWord (fun _ => maxReply) (fun _ => decR)) :=
-  IsOraclePPTOn.queryWord c (opEncoding := opEncoding) hEncQ
-    (ComputableInPolyTime.const maxReply) (by realize_ppt)
+/-! ### 1. Structure Encodings -/
 
 section Encodings
 
@@ -196,8 +187,6 @@ variable {Id R K D St₁ : Type} [Fintype R] [Nonempty R] [Fintype K] [Nonempty 
 
 /-- `PSKClientHello` encoding shorthand for `ctx`. -/
 abbrev SelfieEncCtx.encCH := encPSKClientHello ctx.encR
-/-- `PSKServerHello` encoding shorthand for `ctx`. -/
-abbrev SelfieEncCtx.encSH := encPSKServerHello ctx.encR
 /-- `PSKServerFlight` encoding shorthand for `ctx`. -/
 abbrev SelfieEncCtx.encFl := encPSKServerFlight ctx.encR ctx.encK
 /-- `SelfiePhase1Out` encoding shorthand for `ctx`. -/
@@ -207,7 +196,8 @@ abbrev SelfieEncCtx.encMS := encSelfieMACState ctx.encR ctx.encSt₁
 
 private theorem computable_selfieTranscriptHashTrue :
     ComputableInPolyTime (fun (cId, sId, ch, sh) => S.transcriptHash true cId sId ch sh)
-      (encProd ctx.encId (encProd ctx.encId (encProd ctx.encCH ctx.encSH))) ctx.encD := by
+      (encProd ctx.encId (encProd ctx.encId (encProd ctx.encCH (encPSKServerHello ctx.encR))))
+      ctx.encD := by
   have := ctx.hHash
   have := ctx.hEncodeBound
   unfold PSKHandshakeScheme.transcriptHash
@@ -657,7 +647,7 @@ theorem isOraclePPTOn_hybridToDualPRFLeft
   have := computable_hybridSmul ctx
   have := ctx.hHsHash
   have := ctx.hExpand
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have hStage := isPPTOn_hybridRunMatchedStageArgs ctx M hP1 hP2 cont hCont
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.hybridToDualPRFLeft sampleExp M cont)) = (fun _ => do
@@ -744,7 +734,7 @@ theorem isOraclePPTOn_hybridToDualPRFRight
   have := computable_hybridSmul ctx
   have := ctx.hHsHash
   have := ctx.hExpand
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have hStage := isPPTOn_hybridRunMatchedStageArgs ctx M hP1 hP2 cont hCont
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.hybridToDualPRFRight sampleExp M cont)) = (fun _ => do
@@ -795,7 +785,7 @@ theorem isOraclePPTOn_hybridToHsExpandPRF
   have := computable_hybridSmul ctx
   have := ctx.hHsHash
   have := ctx.hExpand
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have hStage := isPPTOn_hybridRunMatchedStageArgs ctx M hP1 hP2 cont hCont
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.hybridToHsExpandPRF sampleExp M cont)) = (fun _ => do
@@ -900,7 +890,7 @@ theorem isOraclePPTOn_hybridFSToApExpandPRF
   have := ctx.hFinHash
   have := ctx.hApHash
   have := ctx.hMac
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have := isPPTOn_hybridRunMatchedInput ctx A.toHybridMitm hP1 hP2
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.hybridFSToApExpandPRF sampleExp A)) = (fun _ => do
@@ -972,7 +962,7 @@ theorem isOraclePPTOn_hybridToSigForger
   have := ctx.hCVSignMsg
   have := ctx.hFinHash
   have := ctx.hMac
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecSig maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecSig maxReply
   have heq : (fun pk : PK =>
         c.toWord (fun _ => maxReply) (fun _ => decSig) (S.hybridToSigForger sampleExp M pk)) =
       (fun pk => do

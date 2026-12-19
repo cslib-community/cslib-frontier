@@ -163,16 +163,6 @@ two independent uniform `outLen n`-bit strings. -/
 
 /-! ### 2. Explicit Uniform Reductions and Direct PPT / Oracle-PPT Certificates -/
 
-/-- Total polynomial-time decoder for `Encryption.encKEMChallenge` used by the hybrid KEM
-reductions. -/
-@[expose] def decKEMChalWord : Decoder encKEMChallenge :=
-  Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)
-
-private theorem computableInPolyTime_decKEMChalWord :
-    ComputableInPolyTime decKEMChalWord.decode encBits
-      (encProd encBits (encProd encBits encBits)) :=
-  decKEMChalWord.computableInPolyTime
-
 /-- **PQ-leg KEM IND-CPA reduction (`hybridWordToPQKEM`)**: embeds a word-level PQ KEM challenge
 `(pqPK, ssPQ, pqCT)` and runs the traditional KEM, `extract`, and `expand` locally. -/
 @[expose] def hybridWordToPQKEM
@@ -182,7 +172,7 @@ private theorem computableInPolyTime_decKEMChalWord :
     (extract expand : List Bool → List Bool → List Bool)
     (A : Distinguisher) : Distinguisher :=
   fun n input => do
-    let (pqPK, ssPQ, pqCT) := decKEMChalWord.decode input
+    let (pqPK, ssPQ, pqCT) := decKEMChallenge.decode input
     let tradKeys ← tradKeyGen n
     let tradEnc ← tradEncaps n tradKeys.1
     let tr : HybridPublicTranscript := ⟨pqPK, tradKeys.1, pqCT, tradEnc.2⟩
@@ -210,7 +200,6 @@ theorem isPPT_hybridWordToPQKEM
       (encProd encBits encBits) encBits)
     (hA : IsPPT encBool A) :
     IsPPT encBool (hybridWordToPQKEM tradKeyGen tradEncaps transcriptHash extract expand A) := by
-  have := computableInPolyTime_decKEMChalWord
   unfold hybridWordToPQKEM
   realize_ppt
 
@@ -272,7 +261,7 @@ locally. -/
     (extract expand : List Bool → List Bool → List Bool)
     (A : Distinguisher) : Distinguisher :=
   fun n input => do
-    let (tradPK, ssTrad, tradCT) := decKEMChalWord.decode input
+    let (tradPK, ssTrad, tradCT) := decKEMChallenge.decode input
     let pqKeys ← pqKeyGen n
     let pqEnc ← pqEncaps n pqKeys.1
     let tr : HybridPublicTranscript := ⟨pqKeys.1, tradPK, pqEnc.2, tradCT⟩
@@ -300,7 +289,6 @@ theorem isPPT_hybridWordToTradKEM
       (encProd encBits encBits) encBits)
     (hA : IsPPT encBool A) :
     IsPPT encBool (hybridWordToTradKEM pqKeyGen pqEncaps transcriptHash extract expand A) := by
-  have := computableInPolyTime_decKEMChalWord
   unfold hybridWordToTradKEM
   realize_ppt
 
@@ -400,21 +388,21 @@ theorem isOraclePPT_hybridWordToExpandPRF
 
 /-! ### 3. Ideal Random-Function Helpers and Concrete Per-Parameter Bounds -/
 
+private theorem take_randomFunctionOracle {inW outW : ℕ}
+    (table : BitString inW → BitString outW) {q : List Bool} (hq : q.length = inW) :
+    (randomFunctionOracle inW table q).take outW = randomFunctionOracle inW table q := by
+  simp only [randomFunctionOracle, hq, ↓reduceIte,
+    List.take_of_length_le (by simp only [List.length_ofFn, le_rfl] :
+      (List.ofFn (_ : BitString outW)).length ≤ outW)]
+
 private theorem eval_uniform_table_one {inW outW : ℕ}
     (q : List Bool) (hq : q.length = inW) (cont : List Bool → ProbComp Bool) :
     (PMF.uniformOfFintype (BitString inW → BitString outW)).bind
       (fun table => ProbComp.eval (cont (randomFunctionOracle inW table q))) =
     (ProbComp.eval (BitString.sampleList outW)).bind fun v => ProbComp.eval (cont v) := by
-  have h := PRF.eval_idealExperiment_eq_runWith_memoize ((do
-    let v ← ProbOracleComp.query (BitString.ofList inW q)
-    ProbOracleComp.sample (cont (List.ofFn v))) :
-    ProbOracleComp (fun _ : BitString inW => BitString outW) Bool)
   simp only [randomFunctionOracle, hq, ↓reduceIte, BitString.eval_sampleList, BitString.uniformList,
     PMF.bind_map]
-  simpa only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_sample,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample,
-    memoize, List.lookup, pmf_norm, show (fun x : Bool => x) = id from rfl, PMF.map_id] using h
+  exact PRF.eval_ideal_one (BitString.ofList inW q) (fun v => cont (List.ofFn v))
 
 private theorem eval_uniform_table_two {inW outW : ℕ}
     (q₁ q₂ : List Bool) (hq₁ : q₁.length = inW) (hq₂ : q₂.length = inW) (hne : q₁ ≠ q₂)
@@ -424,21 +412,39 @@ private theorem eval_uniform_table_two {inW outW : ℕ}
         (cont (randomFunctionOracle inW table q₁) (randomFunctionOracle inW table q₂))) =
     (ProbComp.eval (BitString.sampleList outW)).bind fun v₁ =>
       (ProbComp.eval (BitString.sampleList outW)).bind fun v₂ => ProbComp.eval (cont v₁ v₂) := by
-  have hneBit : BitString.ofList inW q₂ ≠ BitString.ofList inW q₁ := fun heq =>
+  have hneBit : BitString.ofList inW q₁ ≠ BitString.ofList inW q₂ := fun heq =>
     hne (by simpa only [BitString.ofFn_ofList hq₁, BitString.ofFn_ofList hq₂] using
-      congrArg List.ofFn heq.symm)
-  have h := PRF.eval_idealExperiment_eq_runWith_memoize ((do
-    let v₁ ← ProbOracleComp.query (BitString.ofList inW q₁)
-    let v₂ ← ProbOracleComp.query (BitString.ofList inW q₂)
-    ProbOracleComp.sample (cont (List.ofFn v₁) (List.ofFn v₂))) :
-    ProbOracleComp (fun _ : BitString inW => BitString outW) Bool)
+      congrArg List.ofFn heq)
   simp only [randomFunctionOracle, hq₁, hq₂, ↓reduceIte, BitString.eval_sampleList,
     BitString.uniformList, PMF.bind_map]
-  simpa only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_sample,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample,
-    memoize, List.lookup, beq_eq_false_iff_ne.mpr hneBit, pmf_norm,
-    show (fun x : Bool => x) = id from rfl, PMF.map_id] using h
+  exact PRF.eval_ideal_two (BitString.ofList inW q₁) (BitString.ofList inW q₂) hneBit
+    (fun v₁ v₂ => cont (List.ofFn v₁) (List.ofFn v₂))
+
+private theorem bind_fourKEM_comm {α : Type}
+    (μ : PMF α) (pqKeyGen : ℕ → ProbComp (List Bool × List Bool))
+    (pqEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (tradKeyGen : ℕ → ProbComp (List Bool × List Bool))
+    (tradEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)) (n : ℕ)
+    (body : α → (List Bool × List Bool) → (List Bool × List Bool) →
+      (List Bool × List Bool) → (List Bool × List Bool) → PMF Bool) :
+    μ.bind (fun a =>
+      (ProbComp.eval (pqKeyGen n)).bind fun pqKeys =>
+        (ProbComp.eval (pqEncaps n pqKeys.1)).bind fun pqEnc =>
+          (ProbComp.eval (tradKeyGen n)).bind fun tradKeys =>
+            (ProbComp.eval (tradEncaps n tradKeys.1)).bind fun tradEnc =>
+              body a pqKeys pqEnc tradKeys tradEnc) =
+    (ProbComp.eval (pqKeyGen n)).bind fun pqKeys =>
+      (ProbComp.eval (pqEncaps n pqKeys.1)).bind fun pqEnc =>
+        (ProbComp.eval (tradKeyGen n)).bind fun tradKeys =>
+          (ProbComp.eval (tradEncaps n tradKeys.1)).bind fun tradEnc =>
+            μ.bind fun a => body a pqKeys pqEnc tradKeys tradEnc := by
+  pmf_hoist (ProbComp.eval (pqKeyGen n))
+  peel_binds pqKeys
+  pmf_hoist (ProbComp.eval (pqEncaps n pqKeys.1))
+  peel_binds pqEnc
+  pmf_hoist (ProbComp.eval (tradKeyGen n))
+  peel_binds tradKeys
+  pmf_hoist (ProbComp.eval (tradEncaps n tradKeys.1))
 
 private theorem eval_prfReal_expand_eq_ideal_dual
     {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
@@ -465,19 +471,10 @@ private theorem eval_prfReal_expand_eq_ideal_dual
   simp only [prfRealGame, hybridWordToExpandPRF, ProbComp.eval_bind, ProbOracleComp.run_bind,
     ProbOracleComp.run_sample, ProbOracleComp.run_map, ProbOracleComp.run_query,
     ProbComp.eval_pure, map_pure, pmf_norm]
-  pmf_hoist (ProbComp.eval (pqKeyGen n))
-  peel_binds pqKeys
-  pmf_hoist (ProbComp.eval (pqEncaps n pqKeys.1))
-  peel_binds pqEnc
-  pmf_hoist (ProbComp.eval (tradKeyGen n))
-  peel_binds tradKeys
-  pmf_hoist (ProbComp.eval (tradEncaps n tradKeys.1))
-  peel_binds tradEnc
-  peel_binds hs
-  have hhs : hs.length = n := by
-    rw [BitString.eval_sampleList, BitString.uniformList] at hs_mem
-    obtain ⟨b, _, hb⟩ := (PMF.mem_support_map_iff _ _ _).mp hs_mem
-    rw [← hb, List.length_ofFn]
+  rw [bind_fourKEM_comm]
+  peel_binds pqKeys pqEnc tradKeys tradEnc hs
+  have hhs : hs.length = n :=
+    BitString.length_of_mem_support_uniformList (BitString.eval_sampleList _ ▸ hs_mem)
   set tr : HybridPublicTranscript := ⟨pqKeys.1, tradKeys.1, pqEnc.2, tradEnc.2⟩
   set th := transcriptHash n (encHybridPublicTranscript tr)
   have hlenC : (false :: th).length = thLen n + 1 := by
@@ -508,32 +505,112 @@ private theorem eval_prfIdeal_expand_eq_idealGame
   simp only [prfIdealGame, hybridWordToExpandPRF, tls13HybridWordIdealGame, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     ProbOracleComp.run_map, ProbOracleComp.run_query, ProbComp.eval_pure, map_pure, pmf_norm]
-  pmf_hoist (ProbComp.eval (pqKeyGen n))
-  peel_binds pqKeys
-  pmf_hoist (ProbComp.eval (pqEncaps n pqKeys.1))
-  peel_binds pqEnc
-  pmf_hoist (ProbComp.eval (tradKeyGen n))
-  peel_binds tradKeys
-  pmf_hoist (ProbComp.eval (tradEncaps n tradKeys.1))
-  peel_binds tradEnc
+  rw [bind_fourKEM_comm]
+  peel_binds pqKeys pqEnc tradKeys tradEnc
   set tr : HybridPublicTranscript := ⟨pqKeys.1, tradKeys.1, pqEnc.2, tradEnc.2⟩
   set th := transcriptHash n (encHybridPublicTranscript tr)
   have hlenC : (false :: th).length = thLen n + 1 := by
     simp only [List.length_cons, th, hThLen n tr]
   have hlenS : (true :: th).length = thLen n + 1 := by
     simp only [List.length_cons, th, hThLen n tr]
-  have hne : (false :: th) ≠ (true :: th) := by simp
-  have hTake : ∀ table : BitString (thLen n + 1) → BitString (outLen n),
-      (randomFunctionOracle (thLen n + 1) table (false :: th)).take (outLen n) =
-        randomFunctionOracle (thLen n + 1) table (false :: th) ∧
-      (randomFunctionOracle (thLen n + 1) table (true :: th)).take (outLen n) =
-        randomFunctionOracle (thLen n + 1) table (true :: th) := fun table => by
-    simp only [randomFunctionOracle, hlenC, hlenS, ↓reduceIte,
-      List.take_of_length_le (by simp only [List.length_ofFn, le_rfl] :
-        (List.ofFn (_ : BitString (outLen n))).length ≤ outLen n), and_self]
-  simp_rw [fun t => (hTake t).1, fun t => (hTake t).2]
-  exact eval_uniform_table_two (false :: th) (true :: th) hlenC hlenS hne fun cTS sTS =>
+  simp_rw [fun t => take_randomFunctionOracle t hlenC, fun t => take_randomFunctionOracle t hlenS]
+  exact eval_uniform_table_two (false :: th) (true :: th) hlenC hlenS (by simp) fun cTS sTS =>
     A n (encHybridWordChallenge ⟨tr, cTS, sTS⟩)
+
+private theorem eval_dualPRF_singleQuery_real
+    {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {pqEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {tradKeyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {tradEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {transcriptHash : ℕ → List Bool → List Bool}
+    {extractF expand : List Bool → List Bool → List Bool}
+    (hExtLen : ∀ k q, q.length = k.length → (extractF k q).length = k.length)
+    (A : Distinguisher) (n : ℕ)
+    (qFn : (List Bool × List Bool) → (List Bool × List Bool) → List Bool)
+    (hqLen : ∀ pqKeys ∈ (ProbComp.eval (pqKeyGen n)).support,
+      ∀ pqEnc ∈ (ProbComp.eval (pqEncaps n pqKeys.1)).support,
+        ∀ tradKeys ∈ (ProbComp.eval (tradKeyGen n)).support,
+          ∀ tradEnc ∈ (ProbComp.eval (tradEncaps n tradKeys.1)).support,
+            (qFn pqEnc tradEnc).length = n) :
+    ProbComp.eval (prfRealGame id extractF ((fun m _ => do
+      let pqKeys ← ProbOracleComp.sample (pqKeyGen m)
+      let pqEnc ← ProbOracleComp.sample (pqEncaps m pqKeys.1)
+      let tradKeys ← ProbOracleComp.sample (tradKeyGen m)
+      let tradEnc ← ProbOracleComp.sample (tradEncaps m tradKeys.1)
+      let tr : HybridPublicTranscript := ⟨pqKeys.1, tradKeys.1, pqEnc.2, tradEnc.2⟩
+      let th := transcriptHash m (encHybridPublicTranscript tr)
+      let hs ← List.take m <$> ProbOracleComp.query ((), qFn pqEnc tradEnc)
+      let cTS := expand hs (false :: th)
+      let sTS := expand hs (true :: th)
+      ProbOracleComp.sample (A m (encHybridWordChallenge ⟨tr, cTS, sTS⟩))) : OracleDistinguisher)
+      n) =
+      (ProbComp.eval (pqKeyGen n)).bind fun pqKeys =>
+        (ProbComp.eval (pqEncaps n pqKeys.1)).bind fun pqEnc =>
+          (ProbComp.eval (tradKeyGen n)).bind fun tradKeys =>
+            (ProbComp.eval (tradEncaps n tradKeys.1)).bind fun tradEnc =>
+              (ProbComp.eval (BitString.sampleList n)).bind fun k =>
+                let tr : HybridPublicTranscript := ⟨pqKeys.1, tradKeys.1, pqEnc.2, tradEnc.2⟩
+                let th := transcriptHash n (encHybridPublicTranscript tr)
+                let hs := extractF k (qFn pqEnc tradEnc)
+                ProbComp.eval (A n (encHybridWordChallenge
+                  ⟨tr, expand hs (false :: th), expand hs (true :: th)⟩)) := by
+  simp only [prfRealGame, id_eq, ProbComp.eval_bind, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, ProbOracleComp.run_map, ProbOracleComp.run_query,
+    ProbComp.eval_pure, map_pure, pmf_norm]
+  rw [bind_fourKEM_comm]
+  peel_binds pqKeys pqEnc tradKeys tradEnc k
+  have hk : k.length = n :=
+    BitString.length_of_mem_support_uniformList (BitString.eval_sampleList _ ▸ k_mem)
+  have hq : (qFn pqEnc tradEnc).length = n :=
+    hqLen pqKeys pqKeys_mem pqEnc pqEnc_mem tradKeys tradKeys_mem tradEnc tradEnc_mem
+  have hout : (extractF k (qFn pqEnc tradEnc)).length = n := by
+    simpa only [hk] using hExtLen k (qFn pqEnc tradEnc) (by rw [hq, hk])
+  simp only [prfOracle, hq, ↓reduceIte, List.take_of_length_le hout.le]
+
+private theorem eval_dualPRF_singleQuery_ideal
+    {pqKeyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {pqEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {tradKeyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {tradEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {transcriptHash : ℕ → List Bool → List Bool}
+    {thLen outLen : ℕ → ℕ} {expand : List Bool → List Bool → List Bool}
+    (hThLen : ∀ n tr, (transcriptHash n (encHybridPublicTranscript tr)).length = thLen n)
+    (hExpLen : ∀ k q, q.length = thLen k.length + 1 → (expand k q).length = outLen k.length)
+    (A : Distinguisher) (n : ℕ)
+    (qFn : (List Bool × List Bool) → (List Bool × List Bool) → List Bool)
+    (hqLen : ∀ pqKeys ∈ (ProbComp.eval (pqKeyGen n)).support,
+      ∀ pqEnc ∈ (ProbComp.eval (pqEncaps n pqKeys.1)).support,
+        ∀ tradKeys ∈ (ProbComp.eval (tradKeyGen n)).support,
+          ∀ tradEnc ∈ (ProbComp.eval (tradEncaps n tradKeys.1)).support,
+            (qFn pqEnc tradEnc).length = n) :
+    ProbComp.eval (prfIdealGame id id ((fun m _ => do
+      let pqKeys ← ProbOracleComp.sample (pqKeyGen m)
+      let pqEnc ← ProbOracleComp.sample (pqEncaps m pqKeys.1)
+      let tradKeys ← ProbOracleComp.sample (tradKeyGen m)
+      let tradEnc ← ProbOracleComp.sample (tradEncaps m tradKeys.1)
+      let tr : HybridPublicTranscript := ⟨pqKeys.1, tradKeys.1, pqEnc.2, tradEnc.2⟩
+      let th := transcriptHash m (encHybridPublicTranscript tr)
+      let hs ← List.take m <$> ProbOracleComp.query ((), qFn pqEnc tradEnc)
+      let cTS := expand hs (false :: th)
+      let sTS := expand hs (true :: th)
+      ProbOracleComp.sample (A m (encHybridWordChallenge ⟨tr, cTS, sTS⟩))) : OracleDistinguisher)
+      n) =
+      ProbComp.eval (prfRealGame (fun m => thLen m + 1) expand
+        (hybridWordToExpandPRF pqKeyGen pqEncaps tradKeyGen tradEncaps
+          transcriptHash outLen A) n) := by
+  rw [eval_prfReal_expand_eq_ideal_dual hThLen hExpLen A n]
+  simp only [prfIdealGame, id_eq, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_map,
+    ProbOracleComp.run_query, ProbComp.eval_pure, map_pure, pmf_norm]
+  rw [bind_fourKEM_comm]
+  peel_binds pqKeys pqEnc tradKeys tradEnc
+  have hq : (qFn pqEnc tradEnc).length = n :=
+    hqLen pqKeys pqKeys_mem pqEnc pqEnc_mem tradKeys tradKeys_mem tradEnc tradEnc_mem
+  simp_rw [fun t => take_randomFunctionOracle t hq]
+  exact eval_uniform_table_one (qFn pqEnc tradEnc) hq fun hs =>
+    let tr : HybridPublicTranscript := ⟨pqKeys.1, tradKeys.1, pqEnc.2, tradEnc.2⟩
+    let th := transcriptHash n (encHybridPublicTranscript tr)
+    A n (encHybridWordChallenge ⟨tr, expand hs (false :: th), expand hs (true :: th)⟩)
 
 /-- **Concrete per-parameter PQ-leg advantage bound (`advantage_tls13HybridWord_le_pq`)**: bounds
 word-level hybrid key-indistinguishability advantage by PQ KEM IND-CPA + Left-Slot Dual-PRF
@@ -580,63 +657,27 @@ theorem advantage_tls13HybridWord_le_pq
       ProbComp.eval (kemRealGame pqKeyGen pqEncaps
         (hybridWordToPQKEM tradKeyGen tradEncaps transcriptHash extract expand A) n) := by
     simp only [tls13HybridWordRealGame, kemRealGame, kemRealGameWith, hybridWordToPQKEM,
-      decKEMChalWord, Decoder.decode_enc]
+      Decoder.decode_enc]
   have h1 : ProbComp.eval (kemIdealGame id pqKeyGen pqEncaps
         (hybridWordToPQKEM tradKeyGen tradEncaps transcriptHash extract expand A) n) =
       ProbComp.eval (prfRealGame id extract
         (hybridWordToDualPRFLeft pqKeyGen pqEncaps tradKeyGen tradEncaps
           transcriptHash expand A) n) := by
+    unfold hybridWordToDualPRFLeft
+    rw [eval_dualPRF_singleQuery_real hExtLen A n (fun _ tradEnc => tradEnc.1)
+      (fun _ _ _ _ tradKeys hTK tradEnc hTE => hTradLen n tradKeys hTK tradEnc hTE)]
     simp only [kemIdealGame, kemIdealGameWith, kemRealGameWith, hybridWordToPQKEM,
-      decKEMChalWord, Decoder.decode_enc, prfRealGame, hybridWordToDualPRFLeft, id_eq,
-      ProbComp.eval_bind, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, ProbComp.eval_pure, map_pure, pmf_norm]
-    pmf_hoist (ProbComp.eval (pqKeyGen n))
-    peel_binds pqKeys
-    pmf_hoist (ProbComp.eval (pqEncaps n pqKeys.1))
-    peel_binds pqEnc
-    pmf_hoist (ProbComp.eval (tradKeyGen n))
-    peel_binds tradKeys
-    pmf_hoist (ProbComp.eval (tradEncaps n tradKeys.1))
-    peel_binds tradEnc
-    peel_binds ssPQ
-    have hssPQ : ssPQ.length = n := by
-      rw [BitString.eval_sampleList, BitString.uniformList] at ssPQ_mem
-      obtain ⟨b, _, hb⟩ := (PMF.mem_support_map_iff _ _ _).mp ssPQ_mem
-      rw [← hb, List.length_ofFn]
-    have hssTrad : tradEnc.1.length = n := hTradLen n tradKeys tradKeys_mem tradEnc tradEnc_mem
-    have hout : (extract ssPQ tradEnc.1).length = n := by
-      simpa only [hssPQ] using hExtLen ssPQ tradEnc.1 (by rw [hssTrad, hssPQ])
-    simp only [prfOracle, hssTrad, ↓reduceIte, List.take_of_length_le hout.le]
+      Decoder.decode_enc, id_eq, ProbComp.eval_bind]
+    peel_binds pqKeys pqEnc
+    pmf_swap
   have h2 : ProbComp.eval (prfIdealGame id id
         (hybridWordToDualPRFLeft pqKeyGen pqEncaps tradKeyGen tradEncaps
           transcriptHash expand A) n) =
       ProbComp.eval (prfRealGame (fun m => thLen m + 1) expand
         (hybridWordToExpandPRF pqKeyGen pqEncaps tradKeyGen tradEncaps
-          transcriptHash outLen A) n) := by
-    rw [eval_prfReal_expand_eq_ideal_dual hThLen hExpLen A n]
-    simp only [prfIdealGame, hybridWordToDualPRFLeft, id_eq, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, ProbComp.eval_pure, map_pure, pmf_norm]
-    pmf_hoist (ProbComp.eval (pqKeyGen n))
-    peel_binds pqKeys
-    pmf_hoist (ProbComp.eval (pqEncaps n pqKeys.1))
-    peel_binds pqEnc
-    pmf_hoist (ProbComp.eval (tradKeyGen n))
-    peel_binds tradKeys
-    pmf_hoist (ProbComp.eval (tradEncaps n tradKeys.1))
-    peel_binds tradEnc
-    have hssTrad : tradEnc.1.length = n := hTradLen n tradKeys tradKeys_mem tradEnc tradEnc_mem
-    have hTake : ∀ table : BitString n → BitString n,
-        (randomFunctionOracle n table tradEnc.1).take n = randomFunctionOracle n table tradEnc.1 :=
-      fun table => by
-        simp only [randomFunctionOracle, hssTrad, ↓reduceIte,
-          List.take_of_length_le (by simp only [List.length_ofFn, le_rfl] :
-            (List.ofFn (_ : BitString n)).length ≤ n)]
-    simp_rw [hTake]
-    exact eval_uniform_table_one tradEnc.1 hssTrad fun hs =>
-      let tr : HybridPublicTranscript := ⟨pqKeys.1, tradKeys.1, pqEnc.2, tradEnc.2⟩
-      let th := transcriptHash n (encHybridPublicTranscript tr)
-      A n (encHybridWordChallenge ⟨tr, expand hs (false :: th), expand hs (true :: th)⟩)
+          transcriptHash outLen A) n) :=
+    eval_dualPRF_singleQuery_ideal hThLen hExpLen A n (fun _ tradEnc => tradEnc.1)
+      (fun _ _ _ _ tradKeys hTK tradEnc hTE => hTradLen n tradKeys hTK tradEnc hTE)
   rw [h0, ← eval_prfIdeal_expand_eq_idealGame hThLen A n]
   game_trans [
     ProbComp.eval (kemIdealGame id pqKeyGen pqEncaps
@@ -691,7 +732,7 @@ theorem advantage_tls13HybridWord_le_trad
       ProbComp.eval (kemRealGame tradKeyGen tradEncaps
         (hybridWordToTradKEM pqKeyGen pqEncaps transcriptHash extract expand A) n) := by
     simp only [tls13HybridWordRealGame, kemRealGame, kemRealGameWith, hybridWordToTradKEM,
-      decKEMChalWord, Decoder.decode_enc, ProbComp.eval_bind]
+      Decoder.decode_enc, ProbComp.eval_bind]
     pmf_hoist (ProbComp.eval (tradKeyGen n))
     peel_binds tradKeys
     pmf_hoist (ProbComp.eval (tradEncaps n tradKeys.1))
@@ -700,57 +741,20 @@ theorem advantage_tls13HybridWord_le_trad
       ProbComp.eval (prfRealGame id (Function.swap extract)
         (hybridWordToDualPRFRight pqKeyGen pqEncaps tradKeyGen tradEncaps
           transcriptHash expand A) n) := by
+    unfold hybridWordToDualPRFRight
+    rw [eval_dualPRF_singleQuery_real hExtRLen A n (fun pqEnc _ => pqEnc.1)
+      (fun pqKeys hPK pqEnc hPE _ _ _ _ => hPQLen n pqKeys hPK pqEnc hPE)]
     simp only [kemIdealGame, kemIdealGameWith, kemRealGameWith, hybridWordToTradKEM,
-      decKEMChalWord, Decoder.decode_enc, prfRealGame, hybridWordToDualPRFRight, id_eq,
-      ProbComp.eval_bind, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, ProbComp.eval_pure, map_pure, pmf_norm]
-    pmf_hoist (ProbComp.eval (pqKeyGen n))
-    peel_binds pqKeys
-    pmf_hoist (ProbComp.eval (pqEncaps n pqKeys.1))
-    peel_binds pqEnc
-    pmf_hoist (ProbComp.eval (tradKeyGen n))
-    peel_binds tradKeys
-    pmf_hoist (ProbComp.eval (tradEncaps n tradKeys.1))
-    peel_binds tradEnc
-    peel_binds ssTrad
-    have hssTrad : ssTrad.length = n := by
-      rw [BitString.eval_sampleList, BitString.uniformList] at ssTrad_mem
-      obtain ⟨b, _, hb⟩ := (PMF.mem_support_map_iff _ _ _).mp ssTrad_mem
-      rw [← hb, List.length_ofFn]
-    have hssPQ : pqEnc.1.length = n := hPQLen n pqKeys pqKeys_mem pqEnc pqEnc_mem
-    have hout : (Function.swap extract ssTrad pqEnc.1).length = n := by
-      simpa only [hssTrad] using hExtRLen ssTrad pqEnc.1 (by rw [hssPQ, hssTrad])
-    simp only [prfOracle, hssPQ, ↓reduceIte, List.take_of_length_le hout.le, Function.swap]
+      Decoder.decode_enc, id_eq, Function.swap, ProbComp.eval_bind]
+    pmf_swap
   have h2 : ProbComp.eval (prfIdealGame id id
         (hybridWordToDualPRFRight pqKeyGen pqEncaps tradKeyGen tradEncaps
           transcriptHash expand A) n) =
       ProbComp.eval (prfRealGame (fun m => thLen m + 1) expand
         (hybridWordToExpandPRF pqKeyGen pqEncaps tradKeyGen tradEncaps
-          transcriptHash outLen A) n) := by
-    rw [eval_prfReal_expand_eq_ideal_dual hThLen hExpLen A n]
-    simp only [prfIdealGame, hybridWordToDualPRFRight, id_eq, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, ProbComp.eval_pure, map_pure, pmf_norm]
-    pmf_hoist (ProbComp.eval (pqKeyGen n))
-    peel_binds pqKeys
-    pmf_hoist (ProbComp.eval (pqEncaps n pqKeys.1))
-    peel_binds pqEnc
-    pmf_hoist (ProbComp.eval (tradKeyGen n))
-    peel_binds tradKeys
-    pmf_hoist (ProbComp.eval (tradEncaps n tradKeys.1))
-    peel_binds tradEnc
-    have hssPQ : pqEnc.1.length = n := hPQLen n pqKeys pqKeys_mem pqEnc pqEnc_mem
-    have hTake : ∀ table : BitString n → BitString n,
-        (randomFunctionOracle n table pqEnc.1).take n = randomFunctionOracle n table pqEnc.1 :=
-      fun table => by
-        simp only [randomFunctionOracle, hssPQ, ↓reduceIte,
-          List.take_of_length_le (by simp only [List.length_ofFn, le_rfl] :
-            (List.ofFn (_ : BitString n)).length ≤ n)]
-    simp_rw [hTake]
-    exact eval_uniform_table_one pqEnc.1 hssPQ fun hs =>
-      let tr : HybridPublicTranscript := ⟨pqKeys.1, tradKeys.1, pqEnc.2, tradEnc.2⟩
-      let th := transcriptHash n (encHybridPublicTranscript tr)
-      A n (encHybridWordChallenge ⟨tr, expand hs (false :: th), expand hs (true :: th)⟩)
+          transcriptHash outLen A) n) :=
+    eval_dualPRF_singleQuery_ideal hThLen hExpLen A n (fun pqEnc _ => pqEnc.1)
+      (fun pqKeys hPK pqEnc hPE _ _ _ _ => hPQLen n pqKeys hPK pqEnc hPE)
   rw [h0, ← eval_prfIdeal_expand_eq_idealGame hThLen A n]
   game_trans [
     ProbComp.eval (kemIdealGame id tradKeyGen tradEncaps

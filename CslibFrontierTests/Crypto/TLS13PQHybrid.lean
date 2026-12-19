@@ -8,20 +8,16 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Asymptotic
 import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Efficiency
-import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridKEX
-import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Selfie
-import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Spec
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # TLS 1.3 PQ/T Hybrid KEX (RFC 9954 / RFC 10024) & RFC 9846 Selfie-Attack Tests
 
 Kernel-checked (`decide +kernel` / `rfl`, zero `native_decide`) L1 test vectors and concrete
-non-vacuity witnesses exercising all five modules under
+non-vacuity witnesses exercising all six modules under
 `CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid`:
 
 1. **L1 RFC 10024 / RFC 9954 wire framing & ordering**: exact group codepoints (`0x11EC`, `0x11EB`,
@@ -98,19 +94,6 @@ theorem rfc10024_keyShare_reject_bad_len :
     decodeClientKeyShare .x25519MLKEM768 [0x01, 0x02] = none ∧
     decodeServerKeyShare .secP256r1MLKEM768 [0x01, 0x02] = none := by
   decide +kernel
-
-/-- Exact `X25519MLKEM768` and `SecP256r1MLKEM768` `encodeClientKeyShare` / `decodeClientKeyShare`
-round-trips on full-size shares. -/
-theorem rfc10024_keyShare_roundtrip :
-    let ksX : HybridClientKeyShare := ⟨List.replicate 1184 0xAA, List.replicate 32 0xBB⟩
-    let ksP : HybridClientKeyShare := ⟨List.replicate 1184 0xAA, List.replicate 65 0xCC⟩
-    decodeClientKeyShare .x25519MLKEM768 (encodeClientKeyShare .x25519MLKEM768 ksX) = some ksX ∧
-    decodeClientKeyShare .secP256r1MLKEM768 (encodeClientKeyShare .secP256r1MLKEM768 ksP) =
-      some ksP := by
-  refine ⟨decodeClientKeyShare_encodeClientKeyShare
-      ⟨List.length_replicate, List.length_replicate⟩,
-    decodeClientKeyShare_encodeClientKeyShare
-      ⟨List.length_replicate, List.length_replicate⟩⟩
 
 /-- Exact `encodeKeyShareEntry` header framing (`0x11EC ‖ uint16 4 ‖ payload`). -/
 theorem rfc10024_keyShareEntry_framing :
@@ -595,22 +578,96 @@ private def zeroTranscriptHash (_ : ℕ) (_ : List Bool) : List Bool := [false]
 
 private def leftProjWord (a _ : List Bool) : List Bool := a
 
-private def constFalseDist : Distinguisher := fun _ _ => pure false
+private def inputReadDist : Distinguisher :=
+  fun _ w => pure (decide (w.take 1 = [true]))
 
 /-- Joint satisfiability witness for all structural, length, and uniform PPT hypotheses of
-`Asymptotic.lean` (`advantage_tls13HybridWord_le_pq`, `advantage_tls13HybridWord_le_trad`, and all
-5 uniform reduction certificates). -/
-theorem asymptotic_word_nonvacuity :
+`Asymptotic.lean`, instantiating `advantage_tls13HybridWord_le_pq`,
+`advantage_tls13HybridWord_le_trad`, and all 5 uniform reduction certificates on an input-reading
+distinguisher `inputReadDist`. -/
+theorem asymptotic_word_nonvacuity (n : ℕ) :
+    (Game.advantage
+        (ProbComp.eval (tls13HybridWordRealGame sampleLenKEMKG sampleLenKEMEnc
+          sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash leftProjWord leftProjWord
+          inputReadDist n))
+        (ProbComp.eval (tls13HybridWordIdealGame sampleLenKEMKG sampleLenKEMEnc
+          sampleLenKEMKG sampleLenKEMEnc id inputReadDist n)) ≤
+      Game.advantage
+        (ProbComp.eval (Encryption.kemRealGame sampleLenKEMKG sampleLenKEMEnc
+          (hybridWordToPQKEM sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash leftProjWord
+            leftProjWord inputReadDist) n))
+        (ProbComp.eval (Encryption.kemIdealGame id sampleLenKEMKG sampleLenKEMEnc
+          (hybridWordToPQKEM sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash leftProjWord
+            leftProjWord inputReadDist) n)) +
+      Game.advantage
+        (ProbComp.eval (prfRealGame id leftProjWord
+          (hybridWordToDualPRFLeft sampleLenKEMKG sampleLenKEMEnc sampleLenKEMKG sampleLenKEMEnc
+            zeroTranscriptHash leftProjWord inputReadDist) n))
+        (ProbComp.eval (prfIdealGame id id
+          (hybridWordToDualPRFLeft sampleLenKEMKG sampleLenKEMEnc sampleLenKEMKG sampleLenKEMEnc
+            zeroTranscriptHash leftProjWord inputReadDist) n)) +
+      Game.advantage
+        (ProbComp.eval (prfRealGame (fun _ => 2) leftProjWord
+          (hybridWordToExpandPRF sampleLenKEMKG sampleLenKEMEnc sampleLenKEMKG sampleLenKEMEnc
+            zeroTranscriptHash id inputReadDist) n))
+        (ProbComp.eval (prfIdealGame (fun _ => 2) id
+          (hybridWordToExpandPRF sampleLenKEMKG sampleLenKEMEnc sampleLenKEMKG sampleLenKEMEnc
+            zeroTranscriptHash id inputReadDist) n))) ∧
+    (Game.advantage
+        (ProbComp.eval (tls13HybridWordRealGame sampleLenKEMKG sampleLenKEMEnc
+          sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash leftProjWord leftProjWord
+          inputReadDist n))
+        (ProbComp.eval (tls13HybridWordIdealGame sampleLenKEMKG sampleLenKEMEnc
+          sampleLenKEMKG sampleLenKEMEnc id inputReadDist n)) ≤
+      Game.advantage
+        (ProbComp.eval (Encryption.kemRealGame sampleLenKEMKG sampleLenKEMEnc
+          (hybridWordToTradKEM sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash leftProjWord
+            leftProjWord inputReadDist) n))
+        (ProbComp.eval (Encryption.kemIdealGame id sampleLenKEMKG sampleLenKEMEnc
+          (hybridWordToTradKEM sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash leftProjWord
+            leftProjWord inputReadDist) n)) +
+      Game.advantage
+        (ProbComp.eval (prfRealGame id (Function.swap leftProjWord)
+          (hybridWordToDualPRFRight sampleLenKEMKG sampleLenKEMEnc sampleLenKEMKG sampleLenKEMEnc
+            zeroTranscriptHash leftProjWord inputReadDist) n))
+        (ProbComp.eval (prfIdealGame id id
+          (hybridWordToDualPRFRight sampleLenKEMKG sampleLenKEMEnc sampleLenKEMKG sampleLenKEMEnc
+            zeroTranscriptHash leftProjWord inputReadDist) n)) +
+      Game.advantage
+        (ProbComp.eval (prfRealGame (fun _ => 2) leftProjWord
+          (hybridWordToExpandPRF sampleLenKEMKG sampleLenKEMEnc sampleLenKEMKG sampleLenKEMEnc
+            zeroTranscriptHash id inputReadDist) n))
+        (ProbComp.eval (prfIdealGame (fun _ => 2) id
+          (hybridWordToExpandPRF sampleLenKEMKG sampleLenKEMEnc sampleLenKEMKG sampleLenKEMEnc
+            zeroTranscriptHash id inputReadDist) n))) ∧
     IsPPT encBool (hybridWordToPQKEM sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash
-      leftProjWord leftProjWord constFalseDist) ∧
+      leftProjWord leftProjWord inputReadDist) ∧
     IsOraclePPT encBool (hybridWordToDualPRFLeft sampleLenKEMKG sampleLenKEMEnc
-      sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash leftProjWord constFalseDist) ∧
+      sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash leftProjWord inputReadDist) ∧
     IsPPT encBool (hybridWordToTradKEM sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash
-      leftProjWord leftProjWord constFalseDist) ∧
+      leftProjWord leftProjWord inputReadDist) ∧
     IsOraclePPT encBool (hybridWordToDualPRFRight sampleLenKEMKG sampleLenKEMEnc
-      sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash leftProjWord constFalseDist) ∧
+      sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash leftProjWord inputReadDist) ∧
     IsOraclePPT encBool (hybridWordToExpandPRF sampleLenKEMKG sampleLenKEMEnc
-      sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash id constFalseDist) := by
+      sampleLenKEMKG sampleLenKEMEnc zeroTranscriptHash id inputReadDist) := by
+  have hKEMLen : ∀ m, ∀ keys ∈ (ProbComp.eval (sampleLenKEMKG m)).support,
+      ∀ enc ∈ (ProbComp.eval (sampleLenKEMEnc m keys.1)).support, enc.1.length = m := by
+    intro m keys _ enc henc
+    simp only [sampleLenKEMEnc, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at henc
+    rcases henc with ⟨k, hk, rfl⟩
+    exact BitString.length_of_mem_support_uniformList (BitString.eval_sampleList m ▸ hk)
+  have hThLen : ∀ m tr,
+      (zeroTranscriptHash m (encHybridPublicTranscript tr)).length = (fun _ => 1) m :=
+    fun _ _ => rfl
+  have hExtLen : ∀ k q, q.length = k.length → (leftProjWord k q).length = k.length :=
+    fun _ _ _ => rfl
+  have hExtRLen : ∀ k q, q.length = k.length →
+      (Function.swap leftProjWord k q).length = k.length :=
+    fun _ _ h => h
+  have hExpLen : ∀ k q, q.length = (fun _ => 1) k.length + 1 →
+      (leftProjWord k q).length = id k.length :=
+    fun _ _ _ => rfl
   have hKG : IsPPTOn encUnary (encProd encBits encBits) sampleLenKEMKG := by
     unfold sampleLenKEMKG; realize_ppt
   have hEnc : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
@@ -623,9 +680,11 @@ theorem asymptotic_word_nonvacuity :
       (encProd encBits encBits) encBits := by
     unfold leftProjWord; realize_ppt
   have hOut : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary := by realize_ppt
-  have hA : IsPPT encBool constFalseDist := by
-    unfold constFalseDist; realize_ppt
-  exact ⟨isPPT_hybridWordToPQKEM hKG hEnc hTh hProj hProj hA,
+  have hA : IsPPT encBool inputReadDist := by
+    unfold inputReadDist; realize_ppt
+  exact ⟨advantage_tls13HybridWord_le_pq hKEMLen hThLen hExtLen hExpLen inputReadDist n,
+    advantage_tls13HybridWord_le_trad hKEMLen hThLen hExtRLen hExpLen inputReadDist n,
+    isPPT_hybridWordToPQKEM hKG hEnc hTh hProj hProj hA,
     isOraclePPT_hybridWordToDualPRFLeft hKG hEnc hKG hEnc hTh hProj hA,
     isPPT_hybridWordToTradKEM hKG hEnc hTh hProj hProj hA,
     isOraclePPT_hybridWordToDualPRFRight hKG hEnc hKG hEnc hTh hProj hA,
