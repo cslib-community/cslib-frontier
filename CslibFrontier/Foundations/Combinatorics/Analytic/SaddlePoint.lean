@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Analytic.Basic
 public import Mathlib.Analysis.Analytic.OfScalars
 public import Mathlib.Analysis.Asymptotics.AsymptoticEquivalent
-public import Mathlib.Analysis.Calculus.ContDiff.Defs
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 
@@ -32,10 +31,10 @@ saddle-point asymptotic theorem, following `[FlajoletSedgewick2009, Section IV.3
 Chapter VIII (pp. 549–566)]`:
 
 * **Saddle-point upper bounds** (`[FlajoletSedgewick2009, Section IV.3 Proposition IV.1 Eq. (19),
-  p. 246; Section VIII.2 Corollary VIII.1 Eq. (10), p. 549]`):
-  `Cslib.Combinatorics.Analytic.saddlePoint_bound` and
+  p. 246]`): `Cslib.Combinatorics.Analytic.saddlePoint_bound` and
   `Cslib.Combinatorics.Analytic.saddlePoint_bound_sInf` prove `a n ≤ (f r).re / r ^ n` and the
-  infimum bound over `r ∈ (0, R)` for nonnegative-coefficient power series.
+  infimum bound over `r ∈ (0, R)` for nonnegative-coefficient power series (specializing at the
+  saddle point to the inequality of Section VIII.2 Corollary VIII.1 Eq. (10), p. 549).
 * **Hayman auxiliary functions and H-admissibility** (`[FlajoletSedgewick2009, Section VIII.5.1,
   Eq. (47)–(48) and Definition VIII.1, pp. 564–565]`): `Cslib.Combinatorics.Analytic.haymanA`,
   `Cslib.Combinatorics.Analytic.haymanB`, `Cslib.Combinatorics.Analytic.IsHaymanAdmissibleWith`,
@@ -238,8 +237,13 @@ noncomputable def haymanA (f : ℂ → ℂ) (r : ℝ) : ℝ :=
 noncomputable def haymanB (f : ℂ → ℂ) (r : ℝ) : ℝ :=
   r * deriv (haymanA f) r
 
-private lemma hasDerivAt_re_of_real_on {f : ℂ → ℂ} {s : Set ℝ} (hs : IsOpen s) {r : ℝ}
-    (hr : r ∈ s) (hd : DifferentiableAt ℂ f (r : ℂ)) (him : ∀ x ∈ s, (f (x : ℂ)).im = 0) :
+private lemma norm_eq_re_of_pos_im_zero {z : ℂ} (hre : 0 < z.re) (him : z.im = 0) :
+    ‖z‖ = z.re := by
+  conv_lhs => rw [show z = (z.re : ℂ) from Complex.ext rfl him]
+  rw [Complex.norm_real, Real.norm_of_nonneg hre.le]
+
+private lemma hasDerivAt_re_of_real_on {f : ℂ → ℂ} {r : ℝ}
+    (hd : DifferentiableAt ℂ f (r : ℂ)) (him : ∀ᶠ x : ℝ in 𝓝 r, (f (x : ℂ)).im = 0) :
     HasDerivAt (fun x : ℝ => (f (x : ℂ)).re) (deriv f (r : ℂ)).re r ∧
       (deriv f (r : ℂ)).im = 0 := by
   have hcomp : HasDerivAt (fun x : ℝ => f (x : ℂ)) (deriv f (r : ℂ)) r := by
@@ -249,18 +253,17 @@ private lemma hasDerivAt_re_of_real_on {f : ℂ → ℂ} {s : Set ℝ} (hs : IsO
   have him_deriv : HasDerivAt (fun x : ℝ => (f (x : ℂ)).im) (deriv f (r : ℂ)).im r :=
     Complex.imCLM.hasFDerivAt.comp_hasDerivAt r hcomp
   have hzero : HasDerivAt (fun x : ℝ => (f (x : ℂ)).im) 0 r :=
-    (hasDerivAt_const r (0 : ℝ)).congr_of_eventuallyEq
-      (Filter.eventually_of_mem (hs.mem_nhds hr) him)
+    (hasDerivAt_const r (0 : ℝ)).congr_of_eventuallyEq him
   exact ⟨hre, him_deriv.unique hzero⟩
 
 /-- Identification of `haymanA f r` with the complex logarithmic derivative `r * deriv f r / f r`
-when `f` is complex-differentiable at `r` and real-valued on an open interval containing `r`
+when `f` is complex-differentiable at `r` and real-valued in a neighborhood of `r`
 (`[FlajoletSedgewick2009, Section VIII.5.1, Eq. (48), p. 564]`). -/
-theorem haymanA_eq_complex {f : ℂ → ℂ} {s : Set ℝ} (hs : IsOpen s) {r : ℝ} (hr : r ∈ s)
-    (hd : DifferentiableAt ℂ f (r : ℂ)) (him : ∀ x ∈ s, (f (x : ℂ)).im = 0) :
+theorem haymanA_eq_complex {f : ℂ → ℂ} {r : ℝ}
+    (hd : DifferentiableAt ℂ f (r : ℂ)) (him : ∀ᶠ x : ℝ in 𝓝 r, (f (x : ℂ)).im = 0) :
     (haymanA f r : ℂ) = (r : ℂ) * deriv f (r : ℂ) / f (r : ℂ) := by
-  obtain ⟨hre, him_d⟩ := hasDerivAt_re_of_real_on hs hr hd him
-  have hf_eq : f (r : ℂ) = ((f (r : ℂ)).re : ℂ) := Complex.ext rfl (him r hr)
+  obtain ⟨hre, him_d⟩ := hasDerivAt_re_of_real_on hd him
+  have hf_eq : f (r : ℂ) = ((f (r : ℂ)).re : ℂ) := Complex.ext rfl him.self_of_nhds
   have hd_eq : deriv f (r : ℂ) = ((deriv f (r : ℂ)).re : ℂ) := Complex.ext rfl him_d
   rw [haymanA, hre.deriv, hf_eq, hd_eq]
   push_cast
@@ -268,24 +271,19 @@ theorem haymanA_eq_complex {f : ℂ → ℂ} {s : Set ℝ} (hs : IsOpen s) {r : 
 
 /-- Second-derivative formula `b(r) = a(r) + r ^ 2 * g''(r) / g(r) - a(r) ^ 2` where
 `g x = (f x).re` (`[FlajoletSedgewick2009, Section VIII.5.1, Eq. (48), p. 564]`). -/
-theorem haymanB_eq_second_deriv {f : ℂ → ℂ} {s : Set ℝ} (hs : IsOpen s) {r : ℝ} (hr : r ∈ s)
-    (h2 : ContDiffOn ℝ 2 (fun x : ℝ => (f (x : ℂ)).re) s) (hpos : 0 < (f (r : ℂ)).re) :
+theorem haymanB_eq_second_deriv {f : ℂ → ℂ} {r : ℝ}
+    (h1 : DifferentiableAt ℝ (fun x : ℝ => (f (x : ℂ)).re) r)
+    (h1' : DifferentiableAt ℝ (deriv fun x : ℝ => (f (x : ℂ)).re) r)
+    (hne : (f (r : ℂ)).re ≠ 0) :
     let g : ℝ → ℝ := fun x => (f (x : ℂ)).re
     haymanB f r = haymanA f r + r ^ 2 * deriv (deriv g) r / g r - (haymanA f r) ^ 2 := by
   intro g
-  have h1 : DifferentiableAt ℝ g r :=
-    (h2.contDiffAt (hs.mem_nhds hr)).differentiableAt (by norm_num)
-  have h1' : DifferentiableAt ℝ (deriv g) r := by
-    have hcd1 : ContDiffOn ℝ 1 (deriv g) s :=
-      ((contDiffOn_succ_iff_deriv_of_isOpen hs (n := 1)).mp h2).2.2
-    exact (hcd1.contDiffAt (hs.mem_nhds hr)).differentiableAt one_ne_zero
   have hnum : HasDerivAt (fun x : ℝ => x * deriv g x) (deriv g r + r * deriv (deriv g) r) r := by
     simpa only [one_mul] using (hasDerivAt_id' r).fun_mul h1'.hasDerivAt
   have hA : HasDerivAt (haymanA f)
       (((deriv g r + r * deriv (deriv g) r) * g r - (r * deriv g r) * deriv g r) / (g r) ^ 2) r :=
-    hnum.div h1.hasDerivAt hpos.ne'
+    hnum.div h1.hasDerivAt hne
   rw [haymanB, hA.deriv, haymanA]
-  have hne : g r ≠ 0 := hpos.ne'
   change r * (((deriv g r + r * deriv (deriv g) r) * g r - (r * deriv g r) * deriv g r) /
     (g r) ^ 2) = r * deriv g r / g r + r ^ 2 * deriv (deriv g) r / g r - (r * deriv g r / g r) ^ 2
   field_simp [hne]
@@ -334,12 +332,13 @@ section SaddlePointExistence
 /-- Continuity and strict monotonicity of `haymanA f` on `{r | R₁ < r ∧ ENNReal.ofReal r < ρ}`
 whenever `haymanB f > 0` there (`[FlajoletSedgewick2009, Section VIII.5.1, p. 564]`). -/
 theorem IsHaymanAdmissibleWith.strictMonoOn_haymanA {f : ℂ → ℂ} {ρ : ℝ≥0∞} {R₀ R₁ : ℝ}
-    {θ₀ : ℝ → ℝ} (hW : IsHaymanAdmissibleWith f ρ R₀ θ₀) (hR₀₁ : R₀ ≤ R₁) (hR₁_pos : 0 < R₁)
+    {θ₀ : ℝ → ℝ} (hW : IsHaymanAdmissibleWith f ρ R₀ θ₀) (hR₀₁ : R₀ ≤ R₁)
     (hb : ∀ r : ℝ, R₁ < r → ENNReal.ofReal r < ρ → 0 < haymanB f r) :
     ContinuousOn (haymanA f) {r : ℝ | R₁ < r ∧ ENNReal.ofReal r < ρ} ∧
       StrictMonoOn (haymanA f) {r : ℝ | R₁ < r ∧ ENNReal.ofReal r < ρ} := by
   let I : Set ℝ := {r : ℝ | R₁ < r ∧ ENNReal.ofReal r < ρ}
-  have hI_eq := IooRadius_eq (ρ := ρ) hR₁_pos.le
+  have hR₁_nonneg : 0 ≤ R₁ := hW.R₀_nonneg.trans hR₀₁
+  have hI_eq := IooRadius_eq (ρ := ρ) hR₁_nonneg
   have hI_open : IsOpen I := by
     rw [show I = _ from hI_eq]
     split_ifs <;> [exact isOpen_Ioi; exact isOpen_Ioo]
@@ -349,7 +348,7 @@ theorem IsHaymanAdmissibleWith.strictMonoOn_haymanA {f : ℂ → ℂ} {ρ : ℝ�
   have hsub : (fun x : ℝ => (x : ℂ)) '' I ⊆ eball (0 : ℂ) ρ := by
     rintro _ ⟨r, ⟨hr1, hrρ⟩, rfl⟩
     rw [mem_eball_zero_iff, ← ofReal_norm, Complex.norm_real,
-      Real.norm_of_nonneg (hR₁_pos.le.trans hr1.le)]
+      Real.norm_of_nonneg (hR₁_nonneg.trans hr1.le)]
     exact hrρ
   have hcd_C : ContDiffOn ℂ 2 f (eball 0 ρ) := hW.differentiableOn.contDiffOn isOpen_eball
   have hcd_R : ContDiffOn ℝ 2 (fun x : ℝ => (f (x : ℂ)).re) I :=
@@ -367,7 +366,7 @@ theorem IsHaymanAdmissibleWith.strictMonoOn_haymanA {f : ℂ → ℂ} {ρ : ℝ�
   refine ⟨hdiff.continuousOn, strictMonoOn_of_deriv_pos hI_conv hdiff.continuousOn fun r hr => ?_⟩
   have hrI : r ∈ I := interior_subset hr
   have hbr : 0 < haymanB f r := hb r hrI.1 hrI.2
-  have hr_pos : 0 < r := hR₁_pos.trans hrI.1
+  have hr_pos : 0 < r := hR₁_nonneg.trans_lt hrI.1
   rw [haymanB] at hbr
   nlinarith
 
@@ -397,7 +396,7 @@ theorem HaymanAdmissible.exists_saddlePoint_seq {f : ℂ → ℂ} {ρ : ℝ≥0�
     have hrρ : ENNReal.ofReal ((R₁ + R₀) / 2) < ρ :=
       (ENNReal.ofReal_le_ofReal (by linarith)).trans_lt hW.R₀_lt
     exact (hR₁ ((R₁ + R₀) / 2) (by linarith) hrρ).1.1.not_ge (by linarith)
-  obtain ⟨hcont, hstrict⟩ := hW.strictMonoOn_haymanA hR₀₁ hR₁_pos
+  obtain ⟨hcont, hstrict⟩ := hW.strictMonoOn_haymanA hR₀₁
     fun r hr1 hrρ => (hR₁ r hr1 hrρ).2
   obtain ⟨R₂, hR₁₂, hR₂ρ⟩ := exists_between_radius hR₁_pos.le hR₁ρ
   refine ⟨R₁, Nat.ceil (max 0 (haymanA f R₂)) + 1, hR₁_pos, hR₁ρ, ?_, ?_⟩
@@ -460,12 +459,9 @@ theorem IsHaymanAdmissibleWith.tendsto_cutoff_mul_sqrt_b {f : ℂ → ℂ} {ρ :
     have hnorm_model : ‖f (r : ℂ) * Complex.exp (((θ₀ r * haymanA f r : ℝ) : ℂ) * I -
         ((θ₀ r ^ 2 * haymanB f r / 2 : ℝ) : ℂ))‖ =
         (f (r : ℂ)).re * Real.exp (-(θ₀ r ^ 2 * haymanB f r / 2)) := by
-      have hf_norm : ‖f (r : ℂ)‖ = (f (r : ℂ)).re := by
-        conv_lhs => rw [show f (r : ℂ) = ((f (r : ℂ)).re : ℂ) from Complex.ext rfl hfr_im]
-        rw [Complex.norm_real, Real.norm_of_nonneg hfr_pos.le]
-      rw [norm_mul, hf_norm, sub_eq_add_neg, Complex.exp_add, norm_mul,
-        Complex.norm_exp_ofReal_mul_I, one_mul, ← Complex.ofReal_neg, ← Complex.ofReal_exp,
-        Complex.norm_real, Real.norm_of_nonneg (Real.exp_pos _).le]
+      rw [norm_mul, norm_eq_re_of_pos_im_zero hfr_pos hfr_im, sub_eq_add_neg, Complex.exp_add,
+        norm_mul, Complex.norm_exp_ofReal_mul_I, one_mul, ← Complex.ofReal_neg,
+        ← Complex.ofReal_exp, Complex.norm_real, Real.norm_of_nonneg (Real.exp_pos _).le]
     have htri := norm_sub_norm_le
       (f (r : ℂ) * Complex.exp (((θ₀ r * haymanA f r : ℝ) : ℂ) * I -
         ((θ₀ r ^ 2 * haymanB f r / 2 : ℝ) : ℂ)))
@@ -643,9 +639,7 @@ private lemma hayman_step_bound {f : ℂ → ℂ} {p : FormalMultilinearSeries �
         f (r : ℂ) * (Real.exp (-(b / 2) * t ^ 2) : ℂ)).intervalIntegrable (-θ) θ),
       intervalIntegral.integral_const_mul, intervalIntegral.integral_ofReal, Complex.ofReal_sub]
     ring
-  have hf_norm : ‖f (r : ℂ)‖ = (f (r : ℂ)).re := by
-    rw [← Complex.re_add_im (f (r : ℂ)), hfr_im, Complex.ofReal_zero, zero_mul, add_zero,
-      Complex.norm_real, Real.norm_of_nonneg hfr_pos.le, Complex.ofReal_re]
+  have hf_norm : ‖f (r : ℂ)‖ = (f (r : ℂ)).re := norm_eq_re_of_pos_im_zero hfr_pos hfr_im
   have hleft := norm_polar_tail_arc_le (f := f) (r := r) (n := n) (a := -Real.pi) (b := -θ)
     (by linarith) (by linarith) (fun t ht => hdec t ((by linarith [ht.2] : θ ≤ -t).trans
       (neg_le_abs t)) (abs_le.mpr ⟨ht.1.le, by linarith [ht.2]⟩)) (by positivity)

@@ -24,17 +24,16 @@ register_result "saddle-point-bound" where
   topic := "combinatorics"
   sources := [
     { paper := FlajoletSedgewick2009,
-      theorem := "Proposition IV.1 Eq. (19) and Corollary VIII.1 Eq. (10) (Saddle-point bounds)",
-      locator := "Section IV.3, Proposition IV.1 Eq. (19), printed p. 246; Section VIII.2, \
-        Corollary VIII.1 Eq. (10), printed p. 549" }
+      theorem := "Proposition IV.1 Eq. (19) (Nonnegative saddle-point bounds)",
+      locator := "Section IV.3, Proposition IV.1 Eq. (19), printed p. 246" }
   ]
   theorems := [
     Cslib.Combinatorics.Analytic.saddlePoint_bound,
     Cslib.Combinatorics.Analytic.saddlePoint_bound_sInf
   ]
   review := .recorded
-  reviewNote := "Locators verified against the CUP 2009 printed text (Section IV.3 p. 246 and \
-    Section VIII.2 p. 549); independent source review pending."
+  reviewNote := "Locator verified against the CUP 2009 printed text (Section IV.3 p. 246); \
+    independent source review pending."
   scope := "For any nonnegative real sequence `a : ℕ → ℝ` (`∀ k, 0 ≤ a k`) whose complex scalar \
     power series represents `f` on `Metric.eball 0 R` (`0 < R ≤ ∞`), `saddlePoint_bound` proves \
     `a n ≤ (f r).re / r ^ n` for every `0 < r` with `ENNReal.ofReal r < R`, and \
@@ -83,9 +82,11 @@ register_result "involution-saddle-point-asymptotics" where
   topic := "combinatorics"
   sources := [
     { paper := FlajoletSedgewick2009,
-      theorem := "Example II.13, Example VIII.5, and Proposition VIII.2 Eq. (38) (Involutions)",
-      locator := "Section II.4.1, Example II.13 (p. 122); Section VIII.4, Example VIII.5 & \
-        Proposition VIII.2 Eq. (38), printed pp. 558–560 (summary in Figure VIII.6, p. 559)" }
+      theorem := "Example II.13 Eq. (40), Figure VIII.6, Section VIII.5.1, and Proposition VIII.2 \
+        Eq. (38) leading term (Involutions)",
+      locator := "Section II.4.1, Example II.13 Eq. (40) (p. 122); Section VIII.4, Figure VIII.6 \
+        (p. 559) & Proposition VIII.2 Eq. (38) leading term (pp. 558–560); Section VIII.5.1 \
+        (p. 565)" }
   ]
   theorems := [
     Cslib.Combinatorics.Analytic.involution_div_factorial_isEquivalent
@@ -95,8 +96,8 @@ register_result "involution-saddle-point-asymptotics" where
     Cslib.Combinatorics.Analytic.involutionCount_isEquivalent
   ]
   review := .recorded
-  reviewNote := "Locators verified against the CUP 2009 printed text (Section II.4.1 p. 122 and \
-    Section VIII.4 pp. 558–560); independent source review pending."
+  reviewNote := "Locators verified against the CUP 2009 printed text (Section II.4.1 p. 122, \
+    Section VIII.4 pp. 558–560, and Section VIII.5.1 p. 565); independent source review pending."
   scope := "Defines `involutionCount n` as the cardinality of `{σ : Equiv.Perm (Fin n) // \
     σ * σ = 1}`, proves the combinatorial recurrence `I_{n+2} = I_{n+1} + (n + 1) I_n` and \
     derives the exact Taylor expansion `exp (z + z^2 / 2) = ∑ (I_n / n!) z^n` \
@@ -104,7 +105,8 @@ register_result "involution-saddle-point-asymptotics" where
     `HaymanAdmissible involutionEGF ⊤` (Section VIII.5.1, p. 565), and derives from \
     `hayman_isEquivalent` the leading-term asymptotic equivalence \
     `I_n / n! ~ (e^{-1/4} / (2 √(π n))) n^{-n/2} e^{n/2 + √n}` \
-    (`involution_div_factorial_isEquivalent`, Proposition VIII.2 Eq. (38), p. 560). Combining \
+    (`involution_div_factorial_isEquivalent`, Figure VIII.6 p. 559, Section VIII.5.1 p. 565, \
+    and Proposition VIII.2 Eq. (38) leading term p. 560). Combining \
     that with `inv_factorial_isEquivalent` (Proposition VIII.1 leading term, p. 557) yields \
     the classical Chowla–Herstein–Moore count asymptotic \
     `I_n ~ (e^{-1/4} / √2) n^{n/2} e^{-n/2 + √n}` (`involutionCount_isEquivalent`). The \

@@ -36,16 +36,17 @@ functions from `[FlajoletSedgewick2009, Chapter VIII]`:
   `Cslib.Combinatorics.Analytic.inv_factorial_isEquivalent` deduces
   `(1 / n! : ℝ) ~ e ^ n / (n ^ n * √(2 * π * n))` directly from `hayman_isEquivalent`.
 * **Involutions `exp (z + z ^ 2 / 2)`** (`[FlajoletSedgewick2009, Section II.4.1 Example II.13
-  (p. 122); Section VIII.4 Example VIII.5 & Proposition VIII.2 Eq. (38) (pp. 558–560);
-  Figure VIII.6 (p. 559); Section VIII.5.1 (p. 565)]`):
+  Eq. (40) (p. 122); Section VIII.4 Figure VIII.6 (p. 559), Example VIII.5 & Proposition VIII.2
+  Eq. (38) leading term (pp. 558–560); Section VIII.5.1 (p. 565)]`):
   `Cslib.Combinatorics.Analytic.involutionCount` counts involutions `{σ : Equiv.Perm (Fin n) //
   σ * σ = 1}`, `Cslib.Combinatorics.Analytic.hasFPowerSeriesOnBall_involutionEGF` proves its EGF
   is `exp (z + z ^ 2 / 2)`, `Cslib.Combinatorics.Analytic.haymanAdmissible_involutionEGF` proves
   `HaymanAdmissible involutionEGF ⊤`,
-  `Cslib.Combinatorics.Analytic.involution_div_factorial_isEquivalent` derives Proposition VIII.2
-  Eq. (38) (`I_n / n! ~ (e^{-1/4} / (2 √(π n))) n^{-n/2} e^{n/2 + √n}`), and
+  `Cslib.Combinatorics.Analytic.involution_div_factorial_isEquivalent` derives the leading-term
+  asymptotic of Proposition VIII.2 Eq. (38)
+  (`I_n / n! ~ (e^{-1/4} / (2 √(π n))) n^{-n/2} e^{n/2 + √n}`), and
   `Cslib.Combinatorics.Analytic.involutionCount_isEquivalent` combines it with
-  `inv_factorial_isEquivalent` (`Proposition VIII.1`, p. 557) to deduce the classical
+  `inv_factorial_isEquivalent` (`Proposition VIII.1` leading term, p. 557) to deduce the classical
   Chowla–Herstein–Moore count asymptotic `I_n ~ (e^{-1/4} / √2) n^{n/2} e^{-n/2 + √n}`.
 
 ## Main definitions
@@ -780,8 +781,9 @@ private lemma involution_saddle_log_tendsto :
         rw [abs_of_pos (show (0 : ℝ) < (1 / 4) * r⁻¹ by positivity)]
         linarith [show (0 : ℝ) < r⁻¹ by positivity]
 
-/-- **Asymptotic formula for involution EGF coefficients** (`[FlajoletSedgewick2009, Section VIII.4,
-Example VIII.5 & Proposition VIII.2 Eq. (38), pp. 558–560; Figure VIII.6, p. 559]`):
+/-- **Leading-term asymptotic formula for involution EGF coefficients** (`[FlajoletSedgewick2009,
+Section VIII.4, Figure VIII.6 (p. 559), Example VIII.5 & Proposition VIII.2 Eq. (38) leading term
+(pp. 558–560); Section VIII.5.1 (p. 565)]`):
 `I_n / n! ~ (e^{-1/4} / (2 √(π n))) * n^{-n/2} * e^{n/2 + √n}` as `n → ∞`. -/
 theorem involution_div_factorial_isEquivalent :
     (fun n : ℕ => (involutionCount n : ℝ) / (n.factorial : ℝ)) ~[atTop]
@@ -849,9 +851,9 @@ theorem involution_div_factorial_isEquivalent :
 
 /-- **Asymptotic for the number of involutions** (Chowla–Herstein–Moore):
 `I_n ~ (e^{-1/4} / √2) * n^{n/2} * e^{-n/2 + √n}` as `n → ∞`, obtained as a corollary combining
-`involution_div_factorial_isEquivalent` (`[FlajoletSedgewick2009, Section VIII.4 Proposition VIII.2
-Eq. (38), p. 560]`) with `inv_factorial_isEquivalent` (`[FlajoletSedgewick2009, Section VIII.3
-Proposition VIII.1 leading term, p. 557]`). -/
+`involution_div_factorial_isEquivalent` (`[FlajoletSedgewick2009, Section VIII.4 Figure VIII.6
+(p. 559) & Proposition VIII.2 Eq. (38) leading term (p. 560)]`) with `inv_factorial_isEquivalent`
+(`[FlajoletSedgewick2009, Section VIII.3 Proposition VIII.1 leading term, p. 557]`). -/
 theorem involutionCount_isEquivalent :
     (fun n : ℕ => (involutionCount n : ℝ)) ~[atTop]
       fun n : ℕ =>
