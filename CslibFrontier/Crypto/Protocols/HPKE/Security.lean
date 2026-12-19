@@ -8,55 +8,52 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.HPKE.AuthSecurity
-public import CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
 public import CslibFrontier.Crypto.Protocols.HPKE.Spec
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
-# RFC 9180 HPKE Security Suite: DHKEM Instantiation and Negative Attack Witnesses
+# RFC 9180 HPKE Security Suite: DHKEM Word-Level Instantiation and Non-Vacuity Witnesses
 
 This module re-exports `Spec`, `BaseSecurity` (`hpkeBase_indCca2_adv_le`), and `AuthSecurity`
 (`hpkeAuth_indCca2_adv_le`, `hpkeAuth_senderAuth_adv_le`), and connects the RFC 9180 byte-level
 protocol specification to the word-level security reductions:
 
-1. **RFC 9180 `DHKEMParams` and `HPKESuiteParams` word-level instantiation:** bridges byte-level
+1. **Strict byte/bit boundary (no trailing-bit malleability):** reuses `Cslib.Crypto.bytesToBitsBE`,
+   `Cslib.Crypto.byteBitsBE`, `Cslib.Crypto.byteOfBitsBE`, and `Cslib.BitString.binaryWord` /
+   `binaryValue`, adding a strict exact-byte decoder `bitsToBytesBE?` (rejecting non-byte-aligned
+   bit strings) and an injective ISO/IEC 7816-4 (`10*`) encoder `bitsToBytesISO` for arbitrary
+   bit-string `info` contexts.
+2. **RFC 9180 `DHKEMParams` and `HPKESuiteParams` word-level instantiation:** bridges byte-level
    `DHKEMParams` and `HPKESuiteParams` from `Spec.lean` to word-level `KEM`, `AuthKEM`,
-   key-schedule, and AEAD components via `bytesToBitsBE`/`bitsToBytesBE`, proving exact Base and
-   Auth correctness (`dhkemToWordKEM_correct`, `dhkemToWordAuthKEM_correct`), decapsulation and
-   key-schedule length bounds, and the prime-order encapsulation-guessing bound `γ = (q - 1)⁻¹`
+   key-schedule, and AEAD components, proving exact Base and Auth correctness
+   (`dhkemToWordKEM_correct`, `dhkemToWordAuthKEM_correct`), decapsulation and key-schedule length
+   bounds, and the prime-order encapsulation-guessing bound `γ = (q - 1)⁻¹`
    (`dhkemToWordKEM_encGuess_le`, `dhkemToWordAuthKEM_encGuess_le`).
-2. **Checked negative attack witnesses:**
-   - `hpke_nonceReuse_attack_advantage_one`: resetting `seq = 0` on a stream/CTR AEAD lets an
-     adversary recover the challenge plaintext and win with exact `Experiment.advantage = 1`.
-   - `hpke_missingModeBinding_collision` and `hpke_missingInfoBinding_collision`: omitting `mode`
-     or `info_hash` from `key_schedule_context` yields identical derived keys across distinct
-     modes or contexts, contrasted against RFC 9180's `keyScheduleContext_injective`.
-3. **Concrete finite non-vacuity witnesses (`private example`s):** `ZMod 7` instantiations
-   discharging every hypothesis of `hpkeBase_indCca2_adv_le` (in the non-trivial regime
-   `2 * q₁ * γ = 1/3 < 1`), `hpkeAuth_indCca2_adv_le`, `hpkeAuth_senderAuth_adv_le`, the negative
-   attack witnesses, and `isOraclePPTOn_hpkeBaseKemRed` on a concrete 1-query adversary.
+3. **Concrete finite non-vacuity witnesses (`private example`s):** `ZMod 7` instantiations with
+   distinct byte-aligned plaintexts discharging every hypothesis of `hpkeBase_indCca2_adv_le` and
+   `hpkeAuth_indCca2_adv_le` in the non-trivial regime `2 * q₁ * γ = 1/3 < 1`,
+   `hpkeAuth_senderAuth_adv_le`, and `isOraclePPTOn_hpkeBaseKemRed` on a concrete 1-query adversary.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.HPKE.byteToBitsBE`, `Cslib.Crypto.Protocols.HPKE.bitsToByteBE`,
-  `Cslib.Crypto.Protocols.HPKE.bytesToBitsBE`, `Cslib.Crypto.Protocols.HPKE.bitsToBytesBE`:
-  big-endian byte/bit-string conversions.
+* `Cslib.Crypto.Protocols.HPKE.bitsToBytesBE?`, `Cslib.Crypto.Protocols.HPKE.bitsToBytesISO`:
+  strict exact-byte decoder and injective ISO/IEC 7816-4 bit-to-byte encoder.
+* `Cslib.Crypto.Protocols.HPKE.encScalarZMod`, `Cslib.Crypto.Protocols.HPKE.decScalarZMod`:
+  fixed-width prime-order scalar codec over `(ZMod q)ˣ`.
 * `Cslib.Crypto.Protocols.HPKE.DHKEMParams.toWordKEM`,
   `Cslib.Crypto.Protocols.HPKE.DHKEMParams.toWordAuthKEM`,
   `Cslib.Crypto.Protocols.HPKE.HPKESuiteParams.toWordKeySchedule`,
   `Cslib.Crypto.Protocols.HPKE.HPKESuiteParams.toWordAEAD`: RFC 9180 byte-to-word bridges.
-* `Cslib.Crypto.Protocols.HPKE.xorStreamAead`, `Cslib.Crypto.Protocols.HPKE.hpkeNonceReuseExp`,
-  `Cslib.Crypto.Protocols.HPKE.keyScheduleNoMode`,
-  `Cslib.Crypto.Protocols.HPKE.keyScheduleNoInfo`: negative attack witness constructions.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.HPKE.bitsToBytesBE_bytesToBitsBE`,
-  `Cslib.Crypto.Protocols.HPKE.bytesToBitsBE_injective`,
-  `Cslib.Crypto.Protocols.HPKE.bytesToBitsBE_length`: exact byte/bit bijection properties.
+* `Cslib.Crypto.Protocols.HPKE.bitsToBytesBE?_bytesToBitsBE`,
+  `Cslib.Crypto.Protocols.HPKE.bytesToBitsBE_of_bitsToBytesBE?_eq_some`,
+  `Cslib.Crypto.Protocols.HPKE.bitsToBytesBE?_eq_none_of_not_dvd`,
+  `Cslib.Crypto.Protocols.HPKE.bitsToBytesISO_injective`: exact strict byte/bit boundary lemmas.
 * `Cslib.Crypto.Protocols.HPKE.dhkemToWordKEM_correct`,
   `Cslib.Crypto.Protocols.HPKE.dhkemToWordAuthKEM_correct`,
   `Cslib.Crypto.Protocols.HPKE.dhkemToWordKEM_decaps_length_le`,
@@ -64,15 +61,11 @@ protocol specification to the word-level security reductions:
   `Cslib.Crypto.Protocols.HPKE.dhkemToWordKEM_encGuess_le`,
   `Cslib.Crypto.Protocols.HPKE.dhkemToWordAuthKEM_encGuess_le`,
   `Cslib.Crypto.Protocols.HPKE.toWordKeySchedule_length_le`: RFC 9180 instantiation lemmas.
-* `Cslib.Crypto.Protocols.HPKE.hpke_nonceReuse_attack_advantage_one`,
-  `Cslib.Crypto.Protocols.HPKE.hpke_missingModeBinding_collision`,
-  `Cslib.Crypto.Protocols.HPKE.hpke_missingInfoBinding_collision`: checked negative attack
-  witnesses.
 
 ## References
 
 * R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022, Sections 4–6 and 9.1.
+  February 2022, Sections 4–6.
 * J. Alwen, B. Blanchet, E. Hauck, E. Kiltz, B. Lipp, and D. Riepel, *Analysing the HPKE
   Standard*, EUROCRYPT 2021, Sections 3–6.
 -/
@@ -81,126 +74,130 @@ public section
 
 namespace Cslib.Crypto.Protocols.HPKE
 
-open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.BitString Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.PAKE.PQPAKE
 open scoped NNReal
 
-/-! ### 1. RFC 9180 `DHKEMParams` and `HPKESuiteParams` word-level instantiation -/
+/-! ### 1. Strict byte/bit conversions and prime-order scalar codec -/
 
-/-- Big-endian 8-bit expansion of a single byte. -/
-@[expose] def byteToBitsBE (b : Byte) : List Bool :=
-  [(b.val / 128) % 2 == 1, (b.val / 64) % 2 == 1, (b.val / 32) % 2 == 1,
-   (b.val / 16) % 2 == 1, (b.val / 8) % 2 == 1, (b.val / 4) % 2 == 1,
-   (b.val / 2) % 2 == 1, b.val % 2 == 1]
-
-/-- Reassemble a byte from up to 8 big-endian bits. -/
-@[expose] def bitsToByteBE (bits : List Bool) : Byte :=
-  ⟨(bits.foldl (fun acc bit => 2 * acc + if bit then 1 else 0) 0) % 256,
-    Nat.mod_lt _ (by decide)⟩
-
-private theorem boolBit_eq_mod (k : ℕ) : (if (k % 2 == 1) = true then 1 else 0) = k % 2 := by
-  by_cases h : k % 2 = 1
-  · simp [h]
-  · have h0 : k % 2 = 0 := by omega
-    simp [h0]
-
-private theorem bitsToByteBE_byteToBitsBE (b : Byte) : bitsToByteBE (byteToBitsBE b) = b := by
-  apply Fin.ext
-  have hb : b.val < 256 := b.isLt
-  simp only [bitsToByteBE, byteToBitsBE, List.foldl_cons, List.foldl_nil, boolBit_eq_mod]
-  have h1 : b.val / 128 = b.val / 64 / 2 := by rw [Nat.div_div_eq_div_mul]
-  have h2 : b.val / 64 = b.val / 32 / 2 := by rw [Nat.div_div_eq_div_mul]
-  have h3 : b.val / 32 = b.val / 16 / 2 := by rw [Nat.div_div_eq_div_mul]
-  have h4 : b.val / 16 = b.val / 8 / 2 := by rw [Nat.div_div_eq_div_mul]
-  have h5 : b.val / 8 = b.val / 4 / 2 := by rw [Nat.div_div_eq_div_mul]
-  have h6 : b.val / 4 = b.val / 2 / 2 := by rw [Nat.div_div_eq_div_mul]
-  have hsum :
-      2 * (2 * (2 * (2 * (2 * (2 * (2 * (2 * 0 + b.val / 128 % 2) + b.val / 64 % 2) +
-        b.val / 32 % 2) + b.val / 16 % 2) + b.val / 8 % 2) + b.val / 4 % 2) +
-        b.val / 2 % 2) + b.val % 2 = b.val := by
-    have hm1 := Nat.div_add_mod b.val 2
-    have hm2 := Nat.div_add_mod (b.val / 2) 2
-    have hm3 := Nat.div_add_mod (b.val / 4) 2
-    have hm4 := Nat.div_add_mod (b.val / 8) 2
-    have hm5 := Nat.div_add_mod (b.val / 16) 2
-    have hm6 := Nat.div_add_mod (b.val / 32) 2
-    have hm7 := Nat.div_add_mod (b.val / 64) 2
-    have hm8 : b.val / 128 % 2 = b.val / 128 := Nat.mod_eq_of_lt (by omega)
-    omega
-  rw [hsum, Nat.mod_eq_of_lt hb]
-
-/-- Encode a byte string as its big-endian bit string (`8 * bs.length` bits). -/
-@[expose] def bytesToBitsBE (bs : List Byte) : List Bool :=
-  bs.flatMap byteToBitsBE
-
-/-- Decode a big-endian bit string back into bytes, 8 bits at a time. -/
-@[expose] def bitsToBytesBE : List Bool → List Byte
+/-- Strict big-endian bit-to-byte decoder: splits a bit string into 8-bit big-endian bytes and
+returns `none` whenever its length is not a multiple of 8 (preventing trailing-bit malleability). -/
+@[expose] def bitsToBytesBE? : List Bool → Option (List Byte)
+  | [] => some []
   | b₀ :: b₁ :: b₂ :: b₃ :: b₄ :: b₅ :: b₆ :: b₇ :: rest =>
-      bitsToByteBE [b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇] :: bitsToBytesBE rest
-  | _ => []
+      (bitsToBytesBE? rest).map (byteOfBitsBE [b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇] :: ·)
+  | _ => none
 
-/-- `bitsToBytesBE` left-inverts `bytesToBitsBE`. -/
-@[simp] theorem bitsToBytesBE_bytesToBitsBE (bs : List Byte) :
-    bitsToBytesBE (bytesToBitsBE bs) = bs := by
+/-- `bitsToBytesBE?` left-inverts `Cslib.Crypto.bytesToBitsBE`. -/
+@[simp] theorem bitsToBytesBE?_bytesToBitsBE (bs : List Byte) :
+    bitsToBytesBE? (bytesToBitsBE bs) = some bs := by
   induction bs with
   | nil => rfl
   | cons b tl ih =>
-    have hbyte := bitsToByteBE_byteToBitsBE b
-    change bitsToBytesBE (byteToBitsBE b ++ bytesToBitsBE tl) = b :: tl
-    simp only [byteToBitsBE, List.cons_append, List.nil_append, bitsToBytesBE] at hbyte ⊢
-    rw [hbyte, ih]
+    have hlen : (byteBitsBE b).length = 8 := length_binaryWord b.isLt
+    have ⟨b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇, hbits⟩ :
+        ∃ b₀ b₁ b₂ b₃ b₄ b₅ b₆ b₇, byteBitsBE b = [b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇] := by
+      rcases h : byteBitsBE b with
+        _ | ⟨b₀, _ | ⟨b₁, _ | ⟨b₂, _ | ⟨b₃, _ | ⟨b₄, _ | ⟨b₅, _ | ⟨b₆, _ | ⟨b₇, _ | _⟩⟩⟩⟩⟩⟩⟩⟩ <;>
+        simp [h] at hlen ⊢
+    have hbyte : byteOfBitsBE [b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇] = b := by
+      rw [← hbits, byteOfBitsBE_byteBitsBE]
+    simp only [bytesToBitsBE, hbits, List.cons_append, List.nil_append, bitsToBytesBE?, ih,
+      Option.map_some, hbyte]
 
-/-- `bytesToBitsBE` is injective. -/
-theorem bytesToBitsBE_injective : Function.Injective bytesToBitsBE :=
-  Function.LeftInverse.injective bitsToBytesBE_bytesToBitsBE
+/-- Every accepted input to `bitsToBytesBE?` round-trips back to the exact original bit string,
+ruling out any trailing-bit aliasing. -/
+theorem bytesToBitsBE_of_bitsToBytesBE?_eq_some :
+    ∀ {bits : List Bool} {bs : List Byte}, bitsToBytesBE? bits = some bs →
+      bytesToBitsBE bs = bits
+  | [], _, h => by
+    simp only [bitsToBytesBE?, Option.some.injEq] at h
+    subst h; rfl
+  | b₀ :: b₁ :: b₂ :: b₃ :: b₄ :: b₅ :: b₆ :: b₇ :: rest, _, h => by
+    simp only [bitsToBytesBE?, Option.map_eq_some_iff] at h
+    obtain ⟨tl, htl, rfl⟩ := h
+    have ih := bytesToBitsBE_of_bitsToBytesBE?_eq_some htl
+    simp only [bytesToBitsBE, byteBitsBE_byteOfBitsBE [b₀, b₁, b₂, b₃, b₄, b₅, b₆, b₇] rfl, ih,
+      List.cons_append, List.nil_append]
+  | [_], _, h | [_, _], _, h | [_, _, _], _, h | [_, _, _, _], _, h
+  | [_, _, _, _, _], _, h | [_, _, _, _, _, _], _, h | [_, _, _, _, _, _, _], _, h => by
+    simp [bitsToBytesBE?] at h
 
-/-- `bytesToBitsBE` produces exactly `8 * bs.length` bits. -/
-@[simp] theorem bytesToBitsBE_length (bs : List Byte) :
-    (bytesToBitsBE bs).length = 8 * bs.length := by
-  induction bs with
-  | nil => rfl
-  | cons b tl ih =>
-    change (byteToBitsBE b ++ bytesToBitsBE tl).length = 8 * (tl.length + 1)
-    simp only [List.length_append, byteToBitsBE, List.length_cons, List.length_nil, ih]
+/-- `bitsToBytesBE?` rejects every bit string whose length is not divisible by 8. -/
+theorem bitsToBytesBE?_eq_none_of_not_dvd {bits : List Bool} (h : bits.length % 8 ≠ 0) :
+    bitsToBytesBE? bits = none := by
+  cases hdec : bitsToBytesBE? bits with
+  | none => rfl
+  | some bs =>
+    exfalso
+    have hbits := bytesToBitsBE_of_bitsToBytesBE?_eq_some hdec
+    have hlen : bits.length = 8 * bs.length := by rw [← hbits, length_bytesToBitsBE]
     omega
 
-/-- Fixed-width LSB-first binary bit encoding of a natural number. -/
-private def natToBits (w n : ℕ) : List Bool :=
-  (List.range w).map fun i => (n / 2 ^ i) % 2 == 1
+/-- `Cslib.Crypto.bytesToBitsBE` is injective. -/
+theorem bytesToBitsBE_injective : Function.Injective bytesToBitsBE := fun _ _ h =>
+  Option.some.inj (by rw [← bitsToBytesBE?_bytesToBitsBE, ← bitsToBytesBE?_bytesToBitsBE, h])
 
-/-- LSB-first binary decoding of a bit list to a natural number. -/
-private def bitsToNat (bs : List Bool) : ℕ :=
-  bs.foldr (fun b acc => 2 * acc + if b then 1 else 0) 0
+/-- Injective ISO/IEC 7816-4 (`10*`) encoding of an arbitrary bit string into a byte list: appends
+a single `true` sentinel bit followed by `0..7` `false` bits to reach an exact 8-bit boundary, then
+packs each 8-bit chunk via `Cslib.Crypto.bitsToFixedBytesBE`. -/
+@[expose] def bitsToBytesISO (bits : List Bool) : List Byte :=
+  let padded := bits ++ [true] ++ List.replicate (7 - bits.length % 8) false
+  (bitsToFixedBytesBE (padded.length / 8) padded).toList
 
-private theorem bitsToNat_natToBits : ∀ {w n : ℕ}, n < 2 ^ w → bitsToNat (natToBits w n) = n
-  | 0, n, h => by
-    simp only [pow_zero] at h
-    simp only [natToBits, List.range_zero, List.map_nil, bitsToNat, List.foldr_nil]
+private theorem replicate_false_cons_true_inj {k₁ k₂ : ℕ} {u₁ u₂ : List Bool}
+    (h : List.replicate k₁ false ++ true :: u₁ = List.replicate k₂ false ++ true :: u₂) :
+    k₁ = k₂ ∧ u₁ = u₂ := by
+  induction k₁ generalizing k₂ with
+  | zero =>
+    cases k₂ with
+    | zero => simpa using h
+    | succ k₂ => simp [List.replicate_succ] at h
+  | succ k₁ ih =>
+    cases k₂ with
+    | zero => simp [List.replicate_succ] at h
+    | succ k₂ =>
+      simp only [List.replicate_succ, List.cons_append, List.cons.injEq, true_and] at h
+      obtain ⟨rfl, rfl⟩ := ih h
+      exact ⟨rfl, rfl⟩
+
+/-- `bitsToBytesISO` is injective across all bit strings, preventing trailing-bit collisions on
+arbitrary bit-string contexts (such as HPKE `info`). -/
+theorem bitsToBytesISO_injective : Function.Injective bitsToBytesISO := by
+  intro u v h
+  have hpadLen (w : List Bool) :
+      (w ++ [true] ++ List.replicate (7 - w.length % 8) false).length =
+        8 * ((w ++ [true] ++ List.replicate (7 - w.length % 8) false).length / 8) := by
+    simp only [List.length_append, List.length_singleton, List.length_replicate]
     omega
-  | w + 1, n, h => by
-    have hdiv : n / 2 < 2 ^ w := by
-      rw [pow_succ'] at h
-      omega
-    have ih := bitsToNat_natToBits hdiv
-    have hshift : natToBits (w + 1) n = (n % 2 == 1) :: natToBits w (n / 2) := by
-      simp only [natToBits, List.range_succ_eq_map, List.map_cons, List.map_map, pow_zero,
-        Nat.div_one, Function.comp_def, pow_succ', Nat.div_div_eq_div_mul]
-    rw [hshift, bitsToNat, List.foldr_cons]
-    change 2 * bitsToNat (natToBits w (n / 2)) + (if (n % 2 == 1) = true then 1 else 0) = n
-    rw [ih, boolBit_eq_mod]
-    omega
+  have hu := bytesToBitsBE_bitsToFixedBytesBE _ _ (hpadLen u)
+  have hv := bytesToBitsBE_bitsToFixedBytesBE _ _ (hpadLen v)
+  have hbits : u ++ [true] ++ List.replicate (7 - u.length % 8) false =
+      v ++ [true] ++ List.replicate (7 - v.length % 8) false := by
+    rw [← hu, ← hv]
+    exact congrArg bytesToBitsBE h
+  have hrev := congrArg List.reverse hbits
+  simp only [List.reverse_append, List.reverse_replicate, List.reverse_cons,
+    List.nil_append, List.append_assoc, List.cons_append] at hrev
+  have ⟨_, hrevEq⟩ := replicate_false_cons_true_inj hrev
+  exact List.reverse_injective hrevEq
 
-/-- Binary bit-string encoding of a prime-order scalar `sk : (ZMod q)ˣ`. -/
-private noncomputable def encScalarZMod (q : ℕ) [Fact q.Prime] (sk : (ZMod q)ˣ) : List Bool :=
-  natToBits (Nat.clog 2 (q + 1)) sk.val.val
+/-- Fixed-width big-endian binary encoding of a prime-order scalar `sk : (ZMod q)ˣ` using
+`Cslib.BitString.binaryWord`. -/
+@[expose] noncomputable def encScalarZMod (q : ℕ) [Fact q.Prime] (sk : (ZMod q)ˣ) : List Bool :=
+  binaryWord (Nat.clog 2 (q + 1)) sk.val.val
 
-/-- Decode a binary bit string back to a prime-order scalar `(ZMod q)ˣ`. -/
-private noncomputable def decScalarZMod (q : ℕ) [Fact q.Prime] (bits : List Bool) :
+/-- Strict fixed-width decoder for prime-order scalars `(ZMod q)ˣ`, rejecting inputs whose bit
+length differs from `Nat.clog 2 (q + 1)` or whose value is `0` modulo `q`. -/
+@[expose] noncomputable def decScalarZMod (q : ℕ) [Fact q.Prime] (bits : List Bool) :
     Option (ZMod q)ˣ :=
-  let x : ZMod q := (bitsToNat bits : ZMod q)
-  if h : x ≠ 0 then some (Units.mk0 x h) else none
+  if bits.length = Nat.clog 2 (q + 1) then
+    let x : ZMod q := (binaryValue bits : ZMod q)
+    if h : x ≠ 0 then some (Units.mk0 x h) else none
+  else none
 
-private theorem decScalarZMod_encScalarZMod (q : ℕ) [Fact q.Prime] (sk : (ZMod q)ˣ) :
+/-- `decScalarZMod` left-inverts `encScalarZMod`. -/
+@[simp] theorem decScalarZMod_encScalarZMod (q : ℕ) [Fact q.Prime] (sk : (ZMod q)ˣ) :
     decScalarZMod q (encScalarZMod q sk) = some sk := by
   have hq : 0 < q := (Fact.out : q.Prime).pos
   have : NeZero q := ⟨hq.ne'⟩
@@ -208,14 +205,16 @@ private theorem decScalarZMod_encScalarZMod (q : ℕ) [Fact q.Prime] (sk : (ZMod
     have h1 : sk.val.val < q := ZMod.val_lt sk.val
     have h2 : q + 1 ≤ 2 ^ Nat.clog 2 (q + 1) := Nat.le_pow_clog (by decide) (q + 1)
     omega
-  have hval : bitsToNat (encScalarZMod q sk) = sk.val.val := bitsToNat_natToBits hlt
   have hne : (sk.val : ZMod q) ≠ 0 := sk.ne_zero
-  dsimp only [decScalarZMod]
-  rw [hval, ZMod.natCast_zmod_val, dite_eq_left hne]
-  exact congrArg some (Units.ext rfl)
+  simp only [decScalarZMod, encScalarZMod, length_binaryWord hlt, ↓reduceIte,
+    binaryValue_binaryWord, ZMod.natCast_zmod_val, dite_eq_left hne]
+  exact congrArg some (Units.ext (α := ZMod q) rfl)
 
-/-- Lift RFC 9180 `DHKEMParams` (Base mode) to a word-level `KEM`. -/
-noncomputable def DHKEMParams.toWordKEM {q : ℕ} [Fact q.Prime]
+/-! ### 2. RFC 9180 `DHKEMParams` and `HPKESuiteParams` word-level instantiation -/
+
+/-- Lift RFC 9180 `DHKEMParams` (Base mode) to a word-level `KEM`, strictly rejecting any
+non-byte-aligned encapsulation or public key via `bitsToBytesBE?`. -/
+@[expose] noncomputable def DHKEMParams.toWordKEM {q : ℕ} [Fact q.Prime]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (p : DHKEMParams q G) : KEM (List Bool) (List Bool) (List Bool) (List Bool) where
   keyGen := do
@@ -223,15 +222,20 @@ noncomputable def DHKEMParams.toWordKEM {q : ℕ} [Fact q.Prime]
     return (bytesToBitsBE (p.pkOfSk sk), encScalarZMod q sk)
   encaps pkBits := do
     let skE ← ProbComp.uniform (ZMod q)ˣ
-    match p.encap (bitsToBytesBE pkBits) skE with
-    | some out => return (bytesToBitsBE out.enc, bytesToBitsBE out.sharedSecret)
+    match bitsToBytesBE? pkBits with
     | none => return ([], [])
+    | some pkBytes =>
+      match p.encap pkBytes skE with
+      | some out => return (bytesToBitsBE out.enc, bytesToBitsBE out.sharedSecret)
+      | none => return ([], [])
   decaps skBits encBits :=
     (decScalarZMod q skBits).bind fun skR =>
-      (p.decap (bitsToBytesBE encBits) skR).map bytesToBitsBE
+      (bitsToBytesBE? encBits).bind fun encBytes =>
+        (p.decap encBytes skR).map bytesToBitsBE
 
-/-- Lift RFC 9180 `DHKEMParams` (Auth mode) to a word-level `AuthKEM`. -/
-noncomputable def DHKEMParams.toWordAuthKEM {q : ℕ} [Fact q.Prime]
+/-- Lift RFC 9180 `DHKEMParams` (Auth mode) to a word-level `AuthKEM`, strictly rejecting any
+non-byte-aligned encapsulation or public key via `bitsToBytesBE?`. -/
+@[expose] noncomputable def DHKEMParams.toWordAuthKEM {q : ℕ} [Fact q.Prime]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (p : DHKEMParams q G) : AuthKEM where
   keyGen := do
@@ -239,15 +243,17 @@ noncomputable def DHKEMParams.toWordAuthKEM {q : ℕ} [Fact q.Prime]
     return (bytesToBitsBE (p.pkOfSk sk), encScalarZMod q sk)
   authEncap pkRBits skSBits := do
     let skE ← ProbComp.uniform (ZMod q)ˣ
-    match decScalarZMod q skSBits with
-    | none => return ([], [])
-    | some skS =>
-      match p.authEncap (bitsToBytesBE pkRBits) skS skE with
+    match bitsToBytesBE? pkRBits, decScalarZMod q skSBits with
+    | some pkRBytes, some skS =>
+      match p.authEncap pkRBytes skS skE with
       | some out => return (bytesToBitsBE out.enc, bytesToBitsBE out.sharedSecret)
       | none => return ([], [])
+    | _, _ => return ([], [])
   authDecap encBits skRBits pkSBits :=
     (decScalarZMod q skRBits).bind fun skR =>
-      (p.authDecap (bitsToBytesBE encBits) skR (bitsToBytesBE pkSBits)).map bytesToBitsBE
+      (bitsToBytesBE? encBits).bind fun encBytes =>
+        (bitsToBytesBE? pkSBits).bind fun pkSBytes =>
+          (p.authDecap encBytes skR pkSBytes).map bytesToBitsBE
 
 /-- Exact Base-mode correctness of `DHKEMParams.toWordKEM`, proved directly from
 `dhkem_decap_encap` in `Spec.lean`. -/
@@ -255,16 +261,14 @@ theorem dhkemToWordKEM_correct {q : ℕ} [Fact q.Prime]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (p : DHKEMParams q G) (hg : p.g ≠ 0) : p.toWordKEM.Correct := by
   intro keys hkeys out hout
-  simp only [DHKEMParams.toWordKEM, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys hout
-  obtain ⟨skR, _, rfl⟩ := hkeys
-  obtain ⟨skE, _, houtEq⟩ := hout
+  dsimp only [DHKEMParams.toWordKEM] at hkeys hout ⊢
+  supp_cases hkeys with ⟨skR, rfl⟩
+  supp_cases hout with ⟨skE, houtEq⟩
   obtain ⟨eOut, henc, hdec⟩ := dhkem_decap_encap p hg skR skE
-  simp only [bitsToBytesBE_bytesToBitsBE, henc, ProbComp.eval_pure,
-    PMF.mem_support_pure_iff] at houtEq
-  subst houtEq
-  simp only [DHKEMParams.toWordKEM, decScalarZMod_encScalarZMod, Option.bind_some,
-    bitsToBytesBE_bytesToBitsBE, hdec, Option.map_some]
+  simp only [bitsToBytesBE?_bytesToBitsBE, henc] at houtEq
+  supp_cases houtEq
+  simp only [decScalarZMod_encScalarZMod, Option.bind_some, bitsToBytesBE?_bytesToBitsBE, hdec,
+    Option.map_some]
 
 /-- Exact Auth-mode correctness of `DHKEMParams.toWordAuthKEM`, proved directly from
 `dhkem_authDecap_authEncap` in `Spec.lean`. -/
@@ -272,17 +276,15 @@ theorem dhkemToWordAuthKEM_correct {q : ℕ} [Fact q.Prime]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (p : DHKEMParams q G) (hg : p.g ≠ 0) : p.toWordAuthKEM.Correct := by
   intro kr hkr ks hks out hout
-  simp only [DHKEMParams.toWordAuthKEM, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkr hks hout
-  obtain ⟨skR, _, rfl⟩ := hkr
-  obtain ⟨skS, _, rfl⟩ := hks
-  obtain ⟨skE, _, houtEq⟩ := hout
+  dsimp only [DHKEMParams.toWordAuthKEM] at hkr hks hout ⊢
+  supp_cases hkr with ⟨skR, rfl⟩
+  supp_cases hks with ⟨skS, rfl⟩
+  supp_cases hout with ⟨skE, houtEq⟩
   obtain ⟨eOut, henc, hdec⟩ := dhkem_authDecap_authEncap p hg skR skS skE
-  simp only [decScalarZMod_encScalarZMod, bitsToBytesBE_bytesToBitsBE, henc, ProbComp.eval_pure,
-    PMF.mem_support_pure_iff] at houtEq
-  subst houtEq
-  simp only [DHKEMParams.toWordAuthKEM, decScalarZMod_encScalarZMod, Option.bind_some,
-    bitsToBytesBE_bytesToBitsBE, hdec, Option.map_some]
+  simp only [decScalarZMod_encScalarZMod, bitsToBytesBE?_bytesToBitsBE, henc] at houtEq
+  supp_cases houtEq
+  simp only [decScalarZMod_encScalarZMod, Option.bind_some, bitsToBytesBE?_bytesToBitsBE, hdec,
+    Option.map_some]
 
 /-- Decapsulation shared-secret bit-length bound for `DHKEMParams.toWordKEM`. -/
 theorem dhkemToWordKEM_decaps_length_le {q : ℕ} [Fact q.Prime]
@@ -290,10 +292,10 @@ theorem dhkemToWordKEM_decaps_length_le {q : ℕ} [Fact q.Prime]
     (p : DHKEMParams q G) (sk c ss : List Bool) (h : p.toWordKEM.decaps sk c = some ss) :
     ss.length ≤ 8 * p.nSecret := by
   simp only [DHKEMParams.toWordKEM, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-  obtain ⟨skR, _, bs, hdec, rfl⟩ := h
+  obtain ⟨skR, _, encBytes, _, bs, hdec, rfl⟩ := h
   simp only [DHKEMParams.decap, Option.map_eq_some_iff] at hdec
   obtain ⟨_, _, hres⟩ := hdec
-  rw [← hres, bytesToBitsBE_length, DHKEMParams.extractAndExpand_length]
+  rw [← hres, length_bytesToBitsBE, DHKEMParams.extractAndExpand_length]
 
 /-- Decapsulation shared-secret bit-length bound for `DHKEMParams.toWordAuthKEM`. -/
 theorem dhkemToWordAuthKEM_decaps_length_le {q : ℕ} [Fact q.Prime]
@@ -302,11 +304,11 @@ theorem dhkemToWordAuthKEM_decaps_length_le {q : ℕ} [Fact q.Prime]
     (h : p.toWordAuthKEM.authDecap enc skR pkS = some ss) :
     ss.length ≤ 8 * p.nSecret := by
   simp only [DHKEMParams.toWordAuthKEM, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
-  obtain ⟨sk, _, bs, hdec, rfl⟩ := h
+  obtain ⟨sk, _, encBytes, _, pkSBytes, _, bs, hdec, rfl⟩ := h
   simp only [DHKEMParams.authDecap, Option.bind_eq_bind, Option.pure_def,
     Option.bind_eq_some_iff, Option.some.injEq] at hdec
   obtain ⟨_, _, _, _, hres⟩ := hdec
-  rw [← hres, bytesToBitsBE_length, DHKEMParams.extractAndExpand_length]
+  rw [← hres, length_bytesToBitsBE, DHKEMParams.extractAndExpand_length]
 
 private theorem pkOfSk_injective {q : ℕ} [Fact q.Prime]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
@@ -359,22 +361,22 @@ theorem dhkemToWordKEM_encGuess_le {q : ℕ} [Fact q.Prime]
     ∀ keys ∈ (ProbComp.eval p.toWordKEM.keyGen).support, ∀ c,
       Pr[(fun out => decide (out.1 = c)) <$> p.toWordKEM.encaps keys.1] ≤ ((q - 1 : ℝ))⁻¹ := by
   intro keys hkeys c
-  simp only [DHKEMParams.toWordKEM, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨skR, _, rfl⟩ := hkeys
+  dsimp only [DHKEMParams.toWordKEM] at hkeys
+  supp_cases hkeys with ⟨skR, rfl⟩
   have heq :
       ProbComp.eval ((fun out => decide (out.1 = c)) <$>
           p.toWordKEM.encaps (bytesToBitsBE (p.pkOfSk skR))) =
         ProbComp.eval ((fun skE : (ZMod q)ˣ => decide (bytesToBitsBE (p.pkOfSk skE) = c)) <$>
           ProbComp.uniform (ZMod q)ˣ) := by
-    simp only [DHKEMParams.toWordKEM, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind]
+    simp only [DHKEMParams.toWordKEM, bitsToBytesBE?_bytesToBitsBE, ProbComp.eval_map,
+      ProbComp.eval_bind, PMF.map_bind]
     refine congrArg (PMF.bind _) (funext fun skE => ?_)
     obtain ⟨out, henc, _⟩ := dhkem_decap_encap p hg skR skE
     have hencOut : out.enc = p.pkOfSk skE := by
       simp only [DHKEMParams.encap, Option.map_eq_some_iff] at henc
       obtain ⟨_, _, hmk⟩ := henc
       exact congrArg DHKEMEncapOutput.enc hmk.symm
-    simp only [bitsToBytesBE_bytesToBitsBE, henc, hencOut, ProbComp.eval_pure, PMF.pure_map]
+    simp only [henc, hencOut, ProbComp.eval_pure, PMF.pure_map]
     rfl
   have hinj : Function.Injective (fun skE : (ZMod q)ˣ => bytesToBitsBE (p.pkOfSk skE)) :=
     bytesToBitsBE_injective.comp (pkOfSk_injective p hg)
@@ -394,17 +396,16 @@ theorem dhkemToWordAuthKEM_encGuess_le {q : ℕ} [Fact q.Prime]
         Pr[(fun out => decide (out.1 = c)) <$> p.toWordAuthKEM.authEncap kr.1 ks.2] ≤
           ((q - 1 : ℝ))⁻¹ := by
   intro kr hkr ks hks c
-  simp only [DHKEMParams.toWordAuthKEM, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkr hks
-  obtain ⟨skR, _, rfl⟩ := hkr
-  obtain ⟨skS, _, rfl⟩ := hks
+  dsimp only [DHKEMParams.toWordAuthKEM] at hkr hks
+  supp_cases hkr with ⟨skR, rfl⟩
+  supp_cases hks with ⟨skS, rfl⟩
   have heq :
       ProbComp.eval ((fun out => decide (out.1 = c)) <$>
           p.toWordAuthKEM.authEncap (bytesToBitsBE (p.pkOfSk skR)) (encScalarZMod q skS)) =
         ProbComp.eval ((fun skE : (ZMod q)ˣ => decide (bytesToBitsBE (p.pkOfSk skE) = c)) <$>
           ProbComp.uniform (ZMod q)ˣ) := by
-    simp only [DHKEMParams.toWordAuthKEM, decScalarZMod_encScalarZMod, ProbComp.eval_map,
-      ProbComp.eval_bind, PMF.map_bind]
+    simp only [DHKEMParams.toWordAuthKEM, bitsToBytesBE?_bytesToBitsBE,
+      decScalarZMod_encScalarZMod, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind]
     refine congrArg (PMF.bind _) (funext fun skE => ?_)
     obtain ⟨out, henc, _⟩ := dhkem_authDecap_authEncap p hg skR skS skE
     have hencOut : out.enc = p.pkOfSk skE := by
@@ -412,7 +413,7 @@ theorem dhkemToWordAuthKEM_encGuess_le {q : ℕ} [Fact q.Prime]
         Option.bind_eq_some_iff, Option.some.injEq] at henc
       obtain ⟨_, _, _, _, hmk⟩ := henc
       exact congrArg DHKEMEncapOutput.enc hmk.symm
-    simp only [bitsToBytesBE_bytesToBitsBE, henc, hencOut, ProbComp.eval_pure, PMF.pure_map]
+    simp only [henc, hencOut, ProbComp.eval_pure, PMF.pure_map]
     rfl
   have hinj : Function.Injective (fun skE : (ZMod q)ˣ => bytesToBitsBE (p.pkOfSk skE)) :=
     bytesToBitsBE_injective.comp (pkOfSk_injective p hg)
@@ -422,12 +423,17 @@ theorem dhkemToWordAuthKEM_encGuess_le {q : ℕ} [Fact q.Prime]
   rwa [card_units_zmod_prime q] at hle
 
 /-- Word-level key-schedule function induced by `HPKESuiteParams.keySchedule` (with empty PSK for
-Base or Auth mode), returning `(bytesToBitsBE key, bytesToBitsBE baseNonce)`. -/
+Base or Auth mode): decodes byte-aligned shared secrets via `bitsToBytesBE?` and encodes arbitrary
+bit-string `infoBits` injectively via `bitsToBytesISO`, returning
+`(bytesToBitsBE key, bytesToBitsBE baseNonce)`. -/
 @[expose] def HPKESuiteParams.toWordKeySchedule (suite : HPKESuiteParams) (mode : HPKEMode)
     (ssBits infoBits : List Bool) : List Bool × List Bool :=
-  match keySchedule suite mode (bitsToBytesBE ssBits) (bitsToBytesBE infoBits) [] [] with
-  | some out => (bytesToBitsBE out.key, bytesToBitsBE out.baseNonce)
+  match bitsToBytesBE? ssBits with
   | none => ([], [])
+  | some ssBytes =>
+    match keySchedule suite mode ssBytes (bitsToBytesISO infoBits) [] [] with
+    | some out => (bytesToBitsBE out.key, bytesToBitsBE out.baseNonce)
+    | none => ([], [])
 
 /-- Encoded `(key, baseNonce)` bit-length cap for `HPKESuiteParams.toWordKeySchedule`, proved
 directly from `keySchedule_lengths` in `Spec.lean`. -/
@@ -436,176 +442,34 @@ theorem toWordKeySchedule_length_le (suite : HPKESuiteParams) (mode : HPKEMode)
     (encProd encBits encBits (suite.toWordKeySchedule mode ssBits infoBits)).length ≤
       16 * suite.nK + 1 + 8 * suite.nN := by
   unfold HPKESuiteParams.toWordKeySchedule
-  cases hks : keySchedule suite mode (bitsToBytesBE ssBits) (bitsToBytesBE infoBits) [] [] with
-  | none =>
-    enc_len
-  | some out =>
-    obtain ⟨hk, hn, _⟩ := keySchedule_lengths hks
-    have h1 : (bytesToBitsBE out.key).length = 8 * suite.nK := by simp [hk]
-    have h2 : (bytesToBitsBE out.baseNonce).length = 8 * suite.nN := by simp [hn]
-    enc_len [h1, h2]
+  cases bitsToBytesBE? ssBits with
+  | none => enc_len
+  | some ssBytes =>
+    cases hks : keySchedule suite mode ssBytes (bitsToBytesISO infoBits) [] [] with
+    | none =>
+      simp only [hks]
+      enc_len
+    | some out =>
+      obtain ⟨hk, hn, _⟩ := keySchedule_lengths hks
+      have h1 : (bytesToBitsBE out.key).length = 8 * suite.nK := by simp [hk]
+      have h2 : (bytesToBitsBE out.baseNonce).length = 8 * suite.nN := by simp [hn]
+      simp only [hks]
+      enc_len [h1, h2]
 
-/-- Lift `HPKESuiteParams.aead` from byte strings to bit strings via
-`bytesToBitsBE`/`bitsToBytesBE`. -/
+/-- Lift `HPKESuiteParams.aead` from byte strings to bit strings using strict exact-byte decoding
+`bitsToBytesBE?` so non-byte-aligned ciphertexts or associated data are always rejected (`none`). -/
 @[expose] def HPKESuiteParams.toWordAEAD (suite : HPKESuiteParams) :
     NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
   encrypt k pt aad n :=
-    bytesToBitsBE (suite.aead.encrypt (bitsToBytesBE k) (bitsToBytesBE pt)
-      (bitsToBytesBE aad) (bitsToBytesBE n))
+    match bitsToBytesBE? k, bitsToBytesBE? pt, bitsToBytesBE? aad, bitsToBytesBE? n with
+    | some kb, some ptb, some aadb, some nb => bytesToBitsBE (suite.aead.encrypt kb ptb aadb nb)
+    | _, _, _, _ => []
   decrypt k ct aad n :=
-    (suite.aead.decrypt (bitsToBytesBE k) (bitsToBytesBE ct)
-      (bitsToBytesBE aad) (bitsToBytesBE n)).map bytesToBitsBE
-
-/-! ### 2. Checked negative attack witnesses -/
-
-/-- Byte-level XOR-stream / CTR-mode AEAD (encrypting `pt` by XORing with `padFn key nonce`,
-ignoring AAD integrity). Reusing the same `(key, nonce)` exposes `pt₁ ⊕ pt₂`. -/
-@[expose] def xorStreamAead (padFn : List Byte → List Byte → List Byte) :
-    NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte) where
-  encrypt k pt _ n := xorBytes pt (padFn k n)
-  decrypt k ct _ n := some (xorBytes ct (padFn k n))
-
-private theorem xorBytes_xorBytes_cancel {a b c : List Byte}
-    (hab : a.length = b.length) (hac : a.length ≤ c.length) :
-    xorBytes (xorBytes (xorBytes a c) (xorBytes b c)) a = b := by
-  induction a generalizing b c with
-  | nil =>
-    cases b with
-    | nil => rfl
-    | cons _ _ => simp at hab
-  | cons x xs ih =>
-    cases b with
-    | nil => simp at hab
-    | cons y ys =>
-      cases c with
-      | nil => simp at hac
-      | cons z zs =>
-        simp only [List.length_cons] at hab hac
-        have hrest := ih (Nat.succ.inj hab) (Nat.le_of_succ_le_succ hac)
-        simp only [xorBytes_cons, List.cons.injEq]
-        refine ⟨?_, hrest⟩
-        rw [xorByte_comm y z, ← xorByte_assoc (xorByte x z) z y, xorByte_cancel_right,
-          xorByte_comm x y, xorByte_cancel_right]
-
-/-- Two-message HPKE nonce-reuse experiment: a faulty sender resets `seq = 0` between sealing a
-known message `mFixed` and sealing the challenge message `if bit then m₁ else m₀`, invoking
-`computeNonce nN baseNonce 0` twice under the same derived `(key, baseNonce)`. -/
-@[expose] noncomputable def hpkeNonceReuseExp (nN : ℕ)
-    (padFn : List Byte → List Byte → List Byte)
-    (sampleKN : ProbComp (List Byte × List Byte))
-    (mFixed m₀ m₁ aad : List Byte) (bit : Bool) : Experiment := do
-  let kn ← sampleKN
-  let nonce₁ := (computeNonce nN kn.2 0).getD []
-  let nonce₂ := (computeNonce nN kn.2 0).getD []
-  let ct₁ := (xorStreamAead padFn).encrypt kn.1 mFixed aad nonce₁
-  let ct₂ := (xorStreamAead padFn).encrypt kn.1 (if bit then m₁ else m₀) aad nonce₂
-  let recovered := xorBytes (xorBytes ct₁ ct₂) mFixed
-  return decide (recovered = m₁)
-
-/-- **Negative attack witness 1 (nonce-reuse / sequence-reset confidentiality break)**: resetting
-`seq = 0` on a stream/CTR AEAD lets an adversary recover the exact challenge plaintext from
-`ct₁ ⊕ ct₂ ⊕ mFixed` and win `IND-CPA`/`IND-CCA` with **exact `Experiment.advantage = 1`**. -/
-theorem hpke_nonceReuse_attack_advantage_one {nN : ℕ}
-    (padFn : List Byte → List Byte → List Byte)
-    (sampleKN : ProbComp (List Byte × List Byte))
-    {mFixed m₀ m₁ aad : List Byte}
-    (hLen₀ : mFixed.length = m₀.length) (hLen₁ : mFixed.length = m₁.length)
-    (hne : m₀ ≠ m₁)
-    (hSupp : ∀ kn ∈ (ProbComp.eval sampleKN).support,
-      kn.2.length = nN ∧ mFixed.length ≤ (padFn kn.1 kn.2).length) :
-    Experiment.advantage (hpkeNonceReuseExp nN padFn sampleKN mFixed m₀ m₁ aad false)
-      (hpkeNonceReuseExp nN padFn sampleKN mFixed m₀ m₁ aad true) = 1 := by
-  have hFalse : ProbComp.eval (hpkeNonceReuseExp nN padFn sampleKN mFixed m₀ m₁ aad false) =
-      PMF.pure false := by
-    simp only [hpkeNonceReuseExp, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_pure]
-    have hcongr :
-        (ProbComp.eval sampleKN).bind (fun kn =>
-          PMF.pure (decide (xorBytes (xorBytes
-            ((xorStreamAead padFn).encrypt kn.1 mFixed aad ((computeNonce nN kn.2 0).getD []))
-            ((xorStreamAead padFn).encrypt kn.1 m₀ aad ((computeNonce nN kn.2 0).getD [])))
-            mFixed = m₁))) =
-        (ProbComp.eval sampleKN).bind (fun _ => PMF.pure false) := by
-      refine PMF.bind_congr_on_support _ _ _ fun kn hkn => ?_
-      obtain ⟨hnLen, hpadLen⟩ := hSupp kn hkn
-      rw [computeNonce_zero hnLen]
-      simp only [Option.getD_some, xorStreamAead, xorBytes_xorBytes_cancel hLen₀ hpadLen,
-        decide_eq_false_iff_not.mpr hne]
-    rw [hcongr, PMF.bind_const]
-  have hTrue : ProbComp.eval (hpkeNonceReuseExp nN padFn sampleKN mFixed m₀ m₁ aad true) =
-      PMF.pure true := by
-    simp only [hpkeNonceReuseExp, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-    have hcongr :
-        (ProbComp.eval sampleKN).bind (fun kn =>
-          PMF.pure (decide (xorBytes (xorBytes
-            ((xorStreamAead padFn).encrypt kn.1 mFixed aad ((computeNonce nN kn.2 0).getD []))
-            ((xorStreamAead padFn).encrypt kn.1 m₁ aad ((computeNonce nN kn.2 0).getD [])))
-            mFixed = m₁))) =
-        (ProbComp.eval sampleKN).bind (fun _ => PMF.pure true) := by
-      refine PMF.bind_congr_on_support _ _ _ fun kn hkn => ?_
-      obtain ⟨hnLen, hpadLen⟩ := hSupp kn hkn
-      rw [computeNonce_zero hnLen]
-      simp only [Option.getD_some, xorStreamAead, xorBytes_xorBytes_cancel hLen₁ hpadLen,
-        decide_true]
-    rw [hcongr, PMF.bind_const]
-  rw [← NNReal.coe_inj, Experiment.coe_advantage]
-  change |((ProbComp.eval _) true).toReal - ((ProbComp.eval _) true).toReal| = (1 : ℝ)
-  rw [hFalse, hTrue]
-  simp
-
-/-- Broken `KeySchedule` omitting `mode.toByte` from `key_schedule_context`. -/
-@[expose] def keyScheduleNoMode (suite : HPKESuiteParams) (_mode : HPKEMode)
-    (sharedSecret info psk pskId : List Byte) : Option KeyScheduleOutput := do
-  let sid := suite.suiteId
-  let pskIdHash := labeledExtract suite.kdf sid [] HPKELabel.pskIdHash.toBytes pskId
-  let infoHash := labeledExtract suite.kdf sid [] HPKELabel.infoHash.toBytes info
-  let ctx := pskIdHash ++ infoHash
-  let secret := labeledExtract suite.kdf sid sharedSecret HPKELabel.secret.toBytes psk
-  let key ← labeledExpand suite.kdf sid secret HPKELabel.key.toBytes ctx suite.nK
-  let baseNonce ← labeledExpand suite.kdf sid secret HPKELabel.baseNonce.toBytes ctx suite.nN
-  let exporterSecret ←
-    labeledExpand suite.kdf sid secret HPKELabel.exp.toBytes ctx suite.kdf.nH
-  return ⟨key, baseNonce, exporterSecret⟩
-
-/-- Broken `KeySchedule` omitting `info_hash` from `key_schedule_context`. -/
-@[expose] def keyScheduleNoInfo (suite : HPKESuiteParams) (mode : HPKEMode)
-    (sharedSecret _info psk pskId : List Byte) : Option KeyScheduleOutput := do
-  let sid := suite.suiteId
-  let pskIdHash := labeledExtract suite.kdf sid [] HPKELabel.pskIdHash.toBytes pskId
-  let ctx := mode.toByte :: pskIdHash
-  let secret := labeledExtract suite.kdf sid sharedSecret HPKELabel.secret.toBytes psk
-  let key ← labeledExpand suite.kdf sid secret HPKELabel.key.toBytes ctx suite.nK
-  let baseNonce ← labeledExpand suite.kdf sid secret HPKELabel.baseNonce.toBytes ctx suite.nN
-  let exporterSecret ←
-    labeledExpand suite.kdf sid secret HPKELabel.exp.toBytes ctx suite.kdf.nH
-  return ⟨key, baseNonce, exporterSecret⟩
-
-/-- **Negative attack witness 2 (missing `mode` binding cross-mode collision)**: dropping
-`mode.toByte` from `key_schedule_context` yields identical `(key, baseNonce, exporterSecret)`
-across `.modeBase` and `.modeAuth`, whereas RFC 9180's `keyScheduleContext` strictly separates
-them (`keyScheduleContext_injective`). -/
-theorem hpke_missingModeBinding_collision (suite : HPKESuiteParams)
-    (sharedSecret info psk pskId : List Byte) :
-    keyScheduleNoMode suite .modeBase sharedSecret info psk pskId =
-        keyScheduleNoMode suite .modeAuth sharedSecret info psk pskId ∧
-      keyScheduleContext suite .modeBase info pskId ≠
-        keyScheduleContext suite .modeAuth info pskId := by
-  refine ⟨rfl, fun h => ?_⟩
-  have hmode := (keyScheduleContext_injective suite h).1
-  cases hmode
-
-/-- **Negative attack witness 3 (missing `info` binding cross-context collision)**: omitting
-`info_hash` from `key_schedule_context` derives identical keys for any two distinct contexts
-`info₁ ≠ info₂` (even when `labeledExtract` separates their hashes). -/
-theorem hpke_missingInfoBinding_collision (suite : HPKESuiteParams) (mode : HPKEMode)
-    (sharedSecret psk pskId info₁ info₂ : List Byte)
-    (hSep : labeledExtract suite.kdf suite.suiteId [] HPKELabel.infoHash.toBytes info₁ ≠
-      labeledExtract suite.kdf suite.suiteId [] HPKELabel.infoHash.toBytes info₂) :
-    keyScheduleNoInfo suite mode sharedSecret info₁ psk pskId =
-        keyScheduleNoInfo suite mode sharedSecret info₂ psk pskId ∧
-      keyScheduleContext suite mode info₁ pskId ≠
-        keyScheduleContext suite mode info₂ pskId := by
-  refine ⟨rfl, fun h => hSep (keyScheduleContext_injective suite h).2.2⟩
+    (bitsToBytesBE? k).bind fun kb =>
+      (bitsToBytesBE? ct).bind fun ctb =>
+        (bitsToBytesBE? aad).bind fun aadb =>
+          (bitsToBytesBE? n).bind fun nb =>
+            (suite.aead.decrypt kb ctb aadb nb).map bytesToBitsBE
 
 /-! ### 3. Concrete finite non-vacuity witnesses (`ZMod 7` and strict oracle-PPT adversary) -/
 
@@ -637,8 +501,10 @@ private def toyDHKEM : DHKEMParams 7 (ZMod 7) where
     simp [hx]
   encodeShared x := [⟨x.val, lt_trans (ZMod.val_lt x) (by decide)⟩]
 
-private def toyPadFn (k n : List Byte) : List Byte :=
-  [k.headD 0, n.headD 0]
+private def toyAEAD :
+    NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte) where
+  encrypt k pt _ n := xorBytes pt [k.headD 0, n.headD 0]
+  decrypt k ct _ n := some (xorBytes ct [k.headD 0, n.headD 0])
 
 private def toySuite : HPKESuiteParams where
   kemId := 1
@@ -653,14 +519,25 @@ private def toySuite : HPKESuiteParams where
   nK_lt := by decide
   nN := 2
   nN_lt := by decide
-  aead := xorStreamAead toyPadFn
+  aead := toyAEAD
+
+private theorem toySuite_toWordAEAD_ptLen (k ct aad n m : List Bool)
+    (hm : toySuite.toWordAEAD.decrypt k ct aad n = some m) :
+    m.length ≤ ct.length + 16 := by
+  simp only [HPKESuiteParams.toWordAEAD, toySuite, toyAEAD, Option.bind_eq_some_iff,
+    Option.map_some, Option.some.injEq] at hm
+  obtain ⟨kb, _, ctb, _, aadb, _, nb, _, rfl⟩ := hm
+  simp only [length_bytesToBitsBE, xorBytes, List.length_zipWith, List.length_cons,
+    List.length_nil]
+  omega
 
 section ToyWitness
 
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 /-- Non-vacuity witness for `hpkeBase_indCca2_adv_le`, `dhkemToWordKEM_encGuess_le`, and
-`toWordKeySchedule_length_le` over `ZMod 7` in the non-trivial regime `2 * q₁ * γ = 1/3 < 1`. -/
+`toWordKeySchedule_length_le` over `ZMod 7` with distinct byte-aligned plaintexts in the
+non-trivial regime `2 * q₁ * γ = 1/3 < 1`. -/
 private example :
     let E := toyDHKEM.toWordKEM
     let ks := toySuite.toWordKeySchedule .modeBase
@@ -668,10 +545,12 @@ private example :
     let sampleSS : ProbComp (List Bool) := pure (List.replicate 16 false)
     let sampleKN : ProbComp (List Bool × List Bool) :=
       pure (List.replicate 16 false, List.replicate 16 false)
+    let m₀ : List Bool := List.replicate 8 false
+    let m₁ : List Bool := true :: List.replicate 7 false
     let A : HPKEBaseCCAAdv :=
       { choose := fun pk => do
           let _ ← ProbOracleComp.query ((), encHPKEBaseQuery ⟨pk, [], [], []⟩)
-          return ⟨[false], [true], [], [], []⟩
+          return ⟨m₀, m₁, [], [], []⟩
         guess := fun _ _ _ => pure false }
     (2 * (1 : ℝ≥0) * ((6 : ℝ≥0)⁻¹) < 1) ∧
       Experiment.advantage (hpkeBaseIndCca2Exp E ks aead (fun _ _ => true) A false)
@@ -699,33 +578,25 @@ private example :
     simpa [show ((7 : ℝ) - 1)⁻¹ = (((6 : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) by norm_num] using h
   simpa only [Nat.cast_one] using
     hpkeBase_indCca2_adv_le toyDHKEM.toWordKEM (dhkemToWordKEM_correct toyDHKEM (by decide))
-    (pure (List.replicate 16 false)) (pure (List.replicate 16 false, List.replicate 16 false))
-    (toySuite.toWordKeySchedule .modeBase) toySuite.toWordAEAD (fun _ _ => true)
-    ⟨fun pk => do
-        let _ ← ProbOracleComp.query ((), encHPKEBaseQuery ⟨pk, [], [], []⟩)
-        return ⟨[false], [true], [], [], []⟩,
-      fun _ _ _ => pure false⟩
-    (q₁ := 1) (ssLen := 16) (knCap := 49) (pad := 16) (γ := (6 : ℝ≥0)⁻¹)
-    (fun pk => ProbOracleComp.IsQueryBounded.query_bind_pure _ _)
-    hEnc
-    (fun sk c ss h => by
-      simpa [toyDHKEM] using dhkemToWordKEM_decaps_length_le toyDHKEM sk c ss h)
-    (fun ss info => by
-      simpa [toySuite] using toWordKeySchedule_length_le toySuite .modeBase ss info)
-    (fun kn hkn => by
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkn
-      subst hkn
-      decide)
-    (fun k ct aad n m hm => by
-      simp only [HPKESuiteParams.toWordAEAD, toySuite, xorStreamAead, Option.map_some,
-        Option.some.injEq] at hm
-      subst hm
-      simp only [bytesToBitsBE_length, xorBytes, List.length_zipWith, toyPadFn, List.length_cons,
-        List.length_nil]
-      omega)
+      (pure (List.replicate 16 false)) (pure (List.replicate 16 false, List.replicate 16 false))
+      (toySuite.toWordKeySchedule .modeBase) toySuite.toWordAEAD (fun _ _ => true)
+      ⟨fun pk => do
+          let _ ← ProbOracleComp.query ((), encHPKEBaseQuery ⟨pk, [], [], []⟩)
+          return ⟨List.replicate 8 false, true :: List.replicate 7 false, [], [], []⟩,
+        fun _ _ _ => pure false⟩
+      (q₁ := 1) (ssLen := 16) (knCap := 49) (pad := 16) (γ := (6 : ℝ≥0)⁻¹)
+      (fun pk => ProbOracleComp.IsQueryBounded.query_bind_pure _ _)
+      hEnc
+      (fun sk c ss h => by
+        simpa [toyDHKEM] using dhkemToWordKEM_decaps_length_le toyDHKEM sk c ss h)
+      (fun ss info => by
+        simpa [toySuite] using toWordKeySchedule_length_le toySuite .modeBase ss info)
+      (fun kn hkn => by supp_cases hkn; decide)
+      toySuite_toWordAEAD_ptLen
 
 /-- Non-vacuity witness for `hpkeAuth_indCca2_adv_le` and `dhkemToWordAuthKEM_encGuess_le` on
-`toyDHKEM.toWordAuthKEM` over `ZMod 7` in the non-trivial regime `2 * q₁ * γ = 1/3 < 1`. -/
+`toyDHKEM.toWordAuthKEM` over `ZMod 7` with distinct byte-aligned plaintexts in the non-trivial
+regime `2 * q₁ * γ = 1/3 < 1`. -/
 private example :
     let K := toyDHKEM.toWordAuthKEM
     let ks := toySuite.toWordKeySchedule .modeAuth
@@ -733,10 +604,12 @@ private example :
     let sampleSS : ProbComp (List Bool) := pure (List.replicate 16 false)
     let sampleKN : ProbComp (List Bool × List Bool) :=
       pure (List.replicate 16 false, List.replicate 16 false)
+    let m₀ : List Bool := List.replicate 8 false
+    let m₁ : List Bool := true :: List.replicate 7 false
     let A : HPKEAuthCCAAdv :=
       { choose := fun pub => do
           let _ ← ProbOracleComp.query ((), encHPKEAuthQuery ⟨pub.pkS, pub.pkR, [], [], []⟩)
-          return ⟨[false], [true], [], [], []⟩
+          return ⟨m₀, m₁, [], [], []⟩
         guess := fun _ _ _ => pure false }
     (2 * (1 : ℝ≥0) * ((6 : ℝ≥0)⁻¹) < 1) ∧
       Experiment.advantage (hpkeAuthIndCca2Exp K ks aead (fun _ _ => true) A false)
@@ -775,7 +648,7 @@ private example :
       (toySuite.toWordKeySchedule .modeAuth) toySuite.toWordAEAD (fun _ _ => true)
       ⟨fun pub => do
           let _ ← ProbOracleComp.query ((), encHPKEAuthQuery ⟨pub.pkS, pub.pkR, [], [], []⟩)
-          return ⟨[false], [true], [], [], []⟩,
+          return ⟨List.replicate 8 false, true :: List.replicate 7 false, [], [], []⟩,
         fun _ _ _ => pure false⟩
       (q₁ := 1) (ssLen := 16) (knCap := 49) (pad := 16) (γ := (6 : ℝ≥0)⁻¹)
       (fun pub => ProbOracleComp.IsQueryBounded.query_bind_pure _ _)
@@ -784,20 +657,11 @@ private example :
         simpa [toyDHKEM] using dhkemToWordAuthKEM_decaps_length_le toyDHKEM enc skR pkS ss h)
       (fun ss info => by
         simpa [toySuite] using toWordKeySchedule_length_le toySuite .modeAuth ss info)
-      (fun kn hkn => by
-        simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkn
-        subst hkn
-        decide)
-      (fun k ct aad n m hm => by
-        simp only [HPKESuiteParams.toWordAEAD, toySuite, xorStreamAead, Option.map_some,
-          Option.some.injEq] at hm
-        subst hm
-        simp only [bytesToBitsBE_length, xorBytes, List.length_zipWith, toyPadFn, List.length_cons,
-          List.length_nil]
-        omega)
+      (fun kn hkn => by supp_cases hkn; decide)
+      toySuite_toWordAEAD_ptLen
 
-/-- Non-vacuity witness for `hpkeAuth_senderAuth_adv_le` on
-`toyDHKEM.toWordAuthKEM` over `ZMod 7`. -/
+/-- Non-vacuity witness for `hpkeAuth_senderAuth_adv_le` on `toyDHKEM.toWordAuthKEM` over `ZMod 7`
+with a byte-aligned plaintext. -/
 private example :
     let K := toyDHKEM.toWordAuthKEM
     let ks := toySuite.toWordKeySchedule .modeAuth
@@ -806,7 +670,7 @@ private example :
     let sampleKN : ProbComp (List Bool × List Bool) :=
       pure (List.replicate 16 false, List.replicate 16 false)
     let A : HPKEAuthSenderAdv :=
-      { choose := fun _ _ => pure ⟨[false], [], [], []⟩
+      { choose := fun _ _ => pure ⟨List.replicate 8 false, [], [], []⟩
         forge := fun _ enc ct => pure ⟨enc, [], [], ct⟩ }
     K.Correct ∧
       Experiment.succProbability (hpkeAuthSenderAuthExp K ks aead A) ≤
@@ -833,33 +697,12 @@ private example :
     (toySuite.toWordKeySchedule .modeAuth) toySuite.toWordAEAD _ (ssLen := 16) (knCap := 49)
     (fun enc sk pk ss h => by
       simpa [toyDHKEM] using dhkemToWordAuthKEM_decaps_length_le toyDHKEM enc sk pk ss h)
-    (fun ss hss => by
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hss
-      subst hss
-      decide)
+    (fun ss hss => by supp_cases hss; decide)
     (fun ss info => by
       simpa [toySuite] using toWordKeySchedule_length_le toySuite .modeAuth ss info)
-    (fun kn hkn => by
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkn
-      subst hkn
-      decide)
+    (fun kn hkn => by supp_cases hkn; decide)
 
 end ToyWitness
-
-/-- Non-vacuity witness for `hpke_nonceReuse_attack_advantage_one` and
-`hpke_missingModeBinding_collision` on `toySuite`. -/
-private example :
-    Experiment.advantage
-        (hpkeNonceReuseExp 2 toyPadFn (pure ([1, 2], [3, 4])) [5, 6] [7, 8] [9, 10] [] false)
-        (hpkeNonceReuseExp 2 toyPadFn (pure ([1, 2], [3, 4])) [5, 6] [7, 8] [9, 10] [] true) = 1 ∧
-      keyScheduleContext toySuite .modeBase [1] [] ≠
-        keyScheduleContext toySuite .modeAuth [1] [] :=
-  ⟨hpke_nonceReuse_attack_advantage_one toyPadFn (pure ([1, 2], [3, 4]))
-      rfl rfl (by decide) (fun kn hkn => by
-        simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkn
-        subst hkn
-        exact ⟨rfl, by decide⟩),
-    (hpke_missingModeBinding_collision toySuite [1] [1] [] []).2⟩
 
 /-- Non-vacuity witness for `isOraclePPTOn_hpkeBaseKemRed` on a concrete 1-query strict
 oracle-PPT adversary. -/
@@ -871,7 +714,7 @@ private example :
     let A : HPKEBaseCCAAdv :=
       { choose := fun pk => do
           let _ ← List.take 8 <$> ProbOracleComp.query ((), encHPKEBaseQuery ⟨pk, [], [], []⟩)
-          return ⟨[false], [true], [], [], []⟩
+          return ⟨List.replicate 8 false, true :: List.replicate 7 false, [], [], []⟩
         guess := fun _ _ _ => pure false }
     IsOraclePPTOn encKEMChallengeBits encBool (hpkeBaseKemRed ks aead (fun _ _ => true) 8 A) := by
   refine isOraclePPTOn_hpkeBaseKemRed (fun ss info => (ss, info))

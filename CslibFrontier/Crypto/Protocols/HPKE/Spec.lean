@@ -139,42 +139,38 @@ I2OSP(aead_id, 2))` (RFC 9180, Section 5.1), returning `none` if any identifier 
     (kemSuiteId kemId).isSome ↔ kemId < 65536 := by
   simp only [kemSuiteId, Option.isSome_map, i2osp_isSome_iff]
 
+private theorem hpkeSuiteId_eq_some_iff {kemId kdfId aeadId : ℕ} {s : List Byte} :
+    hpkeSuiteId kemId kdfId aeadId = some s ↔
+      ∃ k d a, i2osp 2 kemId = some k ∧ i2osp 2 kdfId = some d ∧ i2osp 2 aeadId = some a ∧
+        s = asciiBytes "HPKE" ++ k ++ d ++ a := by
+  simp only [hpkeSuiteId, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq]
+  constructor
+  · rintro ⟨k, hk, d, hd, a, ha, rfl⟩
+    exact ⟨k, d, a, hk, hd, ha, rfl⟩
+  · rintro ⟨k, d, a, hk, hd, ha, rfl⟩
+    exact ⟨k, hk, d, hd, a, ha, rfl⟩
+
 /-- `hpkeSuiteId kemId kdfId aeadId` succeeds if and only if all three identifiers are below
 `65536`. -/
 @[simp, scoped grind =] theorem hpkeSuiteId_isSome_iff {kemId kdfId aeadId : ℕ} :
     (hpkeSuiteId kemId kdfId aeadId).isSome ↔
       kemId < 65536 ∧ kdfId < 65536 ∧ aeadId < 65536 := by
-  simp only [hpkeSuiteId, Option.bind_eq_bind, Option.pure_def]
-  cases hk : i2osp 2 kemId with
-  | none =>
-    have hge : 65536 ≤ kemId := by simpa using i2osp_eq_none_iff.mp hk
-    simp only [Option.bind_none, Option.isSome_none, Bool.false_eq_true, false_iff]
-    omega
-  | some k =>
-    have hkl : kemId < 65536 := by
-      have h : (i2osp 2 kemId).isSome := by simp [hk]
-      simpa using i2osp_isSome_iff.mp h
-    cases hd : i2osp 2 kdfId with
-    | none =>
-      have hge : 65536 ≤ kdfId := by simpa using i2osp_eq_none_iff.mp hd
-      simp only [Option.bind_some, Option.bind_none, Option.isSome_none, Bool.false_eq_true,
-        false_iff]
-      omega
-    | some d =>
-      have hdl : kdfId < 65536 := by
-        have h : (i2osp 2 kdfId).isSome := by simp [hd]
-        simpa using i2osp_isSome_iff.mp h
-      cases ha : i2osp 2 aeadId with
-      | none =>
-        have hge : 65536 ≤ aeadId := by simpa using i2osp_eq_none_iff.mp ha
-        simp only [Option.bind_some, Option.bind_none, Option.isSome_none, Bool.false_eq_true,
-          false_iff]
-        omega
-      | some a =>
-        have hal : aeadId < 65536 := by
-          have h : (i2osp 2 aeadId).isSome := by simp [ha]
-          simpa using i2osp_isSome_iff.mp h
-        simp [hkl, hdl, hal]
+  rw [Option.isSome_iff_exists]
+  simp only [hpkeSuiteId_eq_some_iff]
+  constructor
+  · rintro ⟨_, k, d, a, hk, hd, ha, _⟩
+    exact ⟨by simpa using i2osp_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨k, hk⟩),
+      by simpa using i2osp_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨d, hd⟩),
+      by simpa using i2osp_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨a, ha⟩)⟩
+  · rintro ⟨hk, hd, ha⟩
+    obtain ⟨k, hk'⟩ := Option.isSome_iff_exists.mp
+      ((i2osp_isSome_iff (len := 2)).mpr (by simpa using hk))
+    obtain ⟨d, hd'⟩ := Option.isSome_iff_exists.mp
+      ((i2osp_isSome_iff (len := 2)).mpr (by simpa using hd))
+    obtain ⟨a, ha'⟩ := Option.isSome_iff_exists.mp
+      ((i2osp_isSome_iff (len := 2)).mpr (by simpa using ha))
+    exact ⟨_, k, d, a, hk', hd', ha', rfl⟩
 
 /-- Structured RFC 9180 suite tag distinguishing KEM suites (`"KEM" || I2OSP(kem_id, 2)`) from
 HPKE suites (`"HPKE" || I2OSP(kem_id, 2) || I2OSP(kdf_id, 2) || I2OSP(aead_id, 2)`). -/
@@ -205,66 +201,31 @@ theorem hpkeSuiteTag_append_inj {tag₁ tag₂ : HPKESuiteTag} {s₁ s₂ t₁ t
       obtain ⟨b₂, hb₂, rfl⟩ := Option.map_eq_some_iff.mp h₂
       have htail : b₁ ++ t₁ = b₂ ++ t₂ := by
         simpa only [List.append_assoc, List.append_cancel_left_eq] using heq
-      have hlen : b₁.length = b₂.length := (i2osp_length hb₁).trans (i2osp_length hb₂).symm
-      obtain ⟨rfl, rfl⟩ := List.append_inj htail hlen
+      obtain ⟨rfl, rfl⟩ := List.append_inj htail ((i2osp_length hb₁).trans (i2osp_length hb₂).symm)
       exact ⟨congrArg HPKESuiteTag.kem (i2osp_injective hb₁ hb₂), rfl, rfl⟩
     | hpke k₂ d₂ a₂ =>
-      simp only [HPKESuiteTag.toSuiteId, hpkeSuiteId, Option.bind_eq_bind, Option.pure_def] at h₂
-      cases hk₂ : i2osp 2 k₂ with
-      | none => simp [hk₂] at h₂
-      | some bk₂ =>
-        cases hd₂ : i2osp 2 d₂ with
-        | none => simp [hk₂, hd₂] at h₂
-        | some bd₂ =>
-          cases ha₂ : i2osp 2 a₂ with
-          | none => simp [hk₂, hd₂, ha₂] at h₂
-          | some ba₂ =>
-            simp only [hk₂, hd₂, ha₂, Option.bind_some, Option.some.injEq] at h₂
-            subst h₂
-            have hhead := congrArg List.head? heq
-            simp [asciiBytes] at hhead
+      obtain ⟨_, _, _, _, _, _, rfl⟩ := hpkeSuiteId_eq_some_iff.mp h₂
+      have hhead := congrArg List.head? heq
+      simp [asciiBytes] at hhead
   | hpke k₁ d₁ a₁ =>
-    simp only [HPKESuiteTag.toSuiteId, hpkeSuiteId, Option.bind_eq_bind, Option.pure_def] at h₁
-    cases hk₁ : i2osp 2 k₁ with
-    | none => simp [hk₁] at h₁
-    | some bk₁ =>
-      cases hd₁ : i2osp 2 d₁ with
-      | none => simp [hk₁, hd₁] at h₁
-      | some bd₁ =>
-        cases ha₁ : i2osp 2 a₁ with
-        | none => simp [hk₁, hd₁, ha₁] at h₁
-        | some ba₁ =>
-          simp only [hk₁, hd₁, ha₁, Option.bind_some, Option.some.injEq] at h₁
-          subst h₁
-          cases tag₂ with
-          | kem k₂ =>
-            obtain ⟨b₂, _, rfl⟩ := Option.map_eq_some_iff.mp h₂
-            have hhead := congrArg List.head? heq
-            simp [asciiBytes] at hhead
-          | hpke k₂ d₂ a₂ =>
-            simp only [HPKESuiteTag.toSuiteId, hpkeSuiteId, Option.bind_eq_bind,
-              Option.pure_def] at h₂
-            cases hk₂ : i2osp 2 k₂ with
-            | none => simp [hk₂] at h₂
-            | some bk₂ =>
-              cases hd₂ : i2osp 2 d₂ with
-              | none => simp [hk₂, hd₂] at h₂
-              | some bd₂ =>
-                cases ha₂ : i2osp 2 a₂ with
-                | none => simp [hk₂, hd₂, ha₂] at h₂
-                | some ba₂ =>
-                  simp only [hk₂, hd₂, ha₂, Option.bind_some, Option.some.injEq] at h₂
-                  subst h₂
-                  have hrest₁ : bk₁ ++ (bd₁ ++ (ba₁ ++ t₁)) = bk₂ ++ (bd₂ ++ (ba₂ ++ t₂)) := by
-                    simpa only [List.append_assoc, List.append_cancel_left_eq] using heq
-                  obtain ⟨rfl, hrest₂⟩ :=
-                    List.append_inj hrest₁ ((i2osp_length hk₁).trans (i2osp_length hk₂).symm)
-                  obtain ⟨rfl, hrest₃⟩ :=
-                    List.append_inj hrest₂ ((i2osp_length hd₁).trans (i2osp_length hd₂).symm)
-                  obtain ⟨rfl, rfl⟩ :=
-                    List.append_inj hrest₃ ((i2osp_length ha₁).trans (i2osp_length ha₂).symm)
-                  exact ⟨by rw [i2osp_injective hk₁ hk₂, i2osp_injective hd₁ hd₂,
-                    i2osp_injective ha₁ ha₂], rfl, rfl⟩
+    obtain ⟨bk₁, bd₁, ba₁, hk₁, hd₁, ha₁, rfl⟩ := hpkeSuiteId_eq_some_iff.mp h₁
+    cases tag₂ with
+    | kem k₂ =>
+      obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h₂
+      have hhead := congrArg List.head? heq
+      simp [asciiBytes] at hhead
+    | hpke k₂ d₂ a₂ =>
+      obtain ⟨bk₂, bd₂, ba₂, hk₂, hd₂, ha₂, rfl⟩ := hpkeSuiteId_eq_some_iff.mp h₂
+      have hrest₁ : bk₁ ++ (bd₁ ++ (ba₁ ++ t₁)) = bk₂ ++ (bd₂ ++ (ba₂ ++ t₂)) := by
+        simpa only [List.append_assoc, List.append_cancel_left_eq] using heq
+      obtain ⟨rfl, hrest₂⟩ :=
+        List.append_inj hrest₁ ((i2osp_length hk₁).trans (i2osp_length hk₂).symm)
+      obtain ⟨rfl, hrest₃⟩ :=
+        List.append_inj hrest₂ ((i2osp_length hd₁).trans (i2osp_length hd₂).symm)
+      obtain ⟨rfl, rfl⟩ :=
+        List.append_inj hrest₃ ((i2osp_length ha₁).trans (i2osp_length ha₂).symm)
+      exact ⟨by rw [i2osp_injective hk₁ hk₂, i2osp_injective hd₁ hd₂, i2osp_injective ha₁ ha₂],
+        rfl, rfl⟩
 
 /-- Standard RFC 9180 domain-separation labels used by `DHKEM` (Section 4.1) and `KeySchedule`
 (Section 5.1). -/
