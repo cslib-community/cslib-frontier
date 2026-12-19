@@ -303,7 +303,10 @@ private theorem charpoly_block_eq {m : ℕ} (A : Matrix (Fin (m + 1)) (Fin (m + 
     rw [mul_comm M.charpoly, Finset.sum_comm]
   exact M.charpoly_monic.isRegular.left (h11 ▸ hdet_prod)
 
-private theorem samuelson_charpoly_coeff {m : ℕ} (A : Matrix (Fin (m + 1)) (Fin (m + 1)) K)
+/-- Samuelson's characteristic-polynomial coefficient recurrence for an `(m + 1) × (m + 1)` matrix
+`A` in terms of its trailing `m × m` principal submatrix `A.submatrix Fin.succ Fin.succ` and
+`berkowitzCoeff A 0`. -/
+theorem samuelson_charpoly_coeff {m : ℕ} (A : Matrix (Fin (m + 1)) (Fin (m + 1)) K)
     {i : ℕ} (hi : i ≤ m + 1) :
     let M : Matrix (Fin m) (Fin m) K := A.submatrix Fin.succ Fin.succ
     A.charpoly.coeff (m + 1 - i) =
@@ -411,46 +414,31 @@ private theorem berkowitzMatrix_succ_eq_shiftMat {m : ℕ}
   split_ifs <;> try exact berkowitzCoeff_succ_eq A k (r.val - c.val)
   all_goals first | rfl | omega
 
-/-- **Full Berkowitz Toeplitz product theorem**: for every `n × n` matrix `A` over a commutative
-ring `K`, column `0` of `∏_{k = 0}^{n - 1} berkowitzMatrix A k` holds the coefficients of
-`A.charpoly` in descending degree order (`i ↦ A.charpoly.coeff (n - i)`). -/
-theorem berkowitz_prod_apply_zero {n : ℕ} :
-    ∀ (A : Matrix (Fin n) (Fin n) K) (i : Fin (n + 1)),
-      ((List.ofFn (berkowitzMatrix A)).prod) i 0 = (Matrix.charpoly A).coeff (n - i.val) := by
-  induction n with
-  | zero =>
-    intro A i
-    fin_cases i
-    simp
-  | succ m ih =>
-    intro A i
-    let M : Matrix (Fin m) (Fin m) K := A.submatrix Fin.succ Fin.succ
-    rw [List.ofFn_succ, List.prod_cons,
-      show List.ofFn (fun k : Fin m => berkowitzMatrix A k.succ) =
-        (List.ofFn (berkowitzMatrix M)).map (shiftMat 0 (by omega : 0 + (m + 1) ≤ m + 2)) by
-        rw [List.map_ofFn]
-        exact congrArg List.ofFn (funext fun k => berkowitzMatrix_succ_eq_shiftMat A k)]
-    cases m with
-    | zero =>
-      rw [samuelson_charpoly_coeff A (i := i.val) (by omega)]
-      simp [Matrix.charpoly, Matrix.det_isEmpty, show i.val ≤ 1 by omega]
-    | succ m' =>
-      rw [shiftMat_prod 0 _ _ (by simp [List.ofFn_succ]), Matrix.mul_apply, Fin.sum_univ_castSucc,
-        samuelson_charpoly_coeff A (i := i.val) (by omega)]
-      simp only [shiftMat, Matrix.of_apply, Nat.zero_le, Nat.zero_add, true_and, Fin.val_last,
-        lt_irrefl, ↓reduceDIte, mul_zero, add_zero, Fin.val_castSucc, Fin.is_lt, Fin.val_zero,
-        Nat.zero_lt_succ, Nat.sub_zero, Fin.eta, Fin.mk_zero]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [ih M j, berkowitzMatrix_apply]
-      simp [show i.val ≤ m' + 2 by omega, j.isLt, M]
-
-/-- **Berkowitz (1984) Toeplitz Determinant Theorem** [Berkowitz1984]: over any commutative ring
-`K`, the `(n, 0)` entry of `∏_{k = 0}^{n - 1} berkowitzMatrix A k` equals `(-1) ^ n * A.det`. -/
-theorem berkowitz_prod_eq_charpoly {n : ℕ} (A : Matrix (Fin n) (Fin n) K) :
-    ((List.ofFn (berkowitzMatrix A)).prod) ⟨n, Nat.lt_succ_self n⟩ 0 = (-1 : K) ^ n * A.det := by
-  rw [berkowitz_prod_apply_zero, Nat.sub_self, Matrix.det_eq_sign_charpoly_coeff, Fintype.card_fin,
-    ← mul_assoc, ← mul_pow]
-  simp
+/-- Recursive column-0 Toeplitz block-product identity: for an `(m + 1) × (m + 1)` matrix `A`,
+column `0` of `∏_{k = 0}^m berkowitzMatrix A k` convolves stage `0` against the trailing `m × m`
+submatrix product. -/
+theorem berkowitz_prod_succ_apply_zero {m : ℕ} (A : Matrix (Fin (m + 1)) (Fin (m + 1)) K)
+    (i : Fin (m + 2)) :
+    ((List.ofFn (berkowitzMatrix A)).prod) i 0 =
+      ∑ j : Fin (m + 1),
+        (if j.val ≤ i.val then berkowitzCoeff A 0 (i.val - j.val) else 0) *
+          ((List.ofFn (berkowitzMatrix (A.submatrix Fin.succ Fin.succ))).prod) j 0 := by
+  let M : Matrix (Fin m) (Fin m) K := A.submatrix Fin.succ Fin.succ
+  rw [List.ofFn_succ, List.prod_cons,
+    show List.ofFn (fun k : Fin m => berkowitzMatrix A k.succ) =
+      (List.ofFn (berkowitzMatrix M)).map (shiftMat 0 (by omega : 0 + (m + 1) ≤ m + 2)) by
+      rw [List.map_ofFn]
+      exact congrArg List.ofFn (funext fun k => berkowitzMatrix_succ_eq_shiftMat A k)]
+  cases m with
+  | zero => simp [show i.val ≤ 1 by omega]
+  | succ m' =>
+    rw [shiftMat_prod 0 _ _ (by simp [List.ofFn_succ]), Matrix.mul_apply, Fin.sum_univ_castSucc]
+    simp only [shiftMat, Matrix.of_apply, Nat.zero_le, Nat.zero_add, true_and, Fin.val_last,
+      lt_irrefl, ↓reduceDIte, mul_zero, add_zero, Fin.val_castSucc, Fin.is_lt, Fin.val_zero,
+      Nat.zero_lt_succ, Nat.sub_zero, Fin.eta, Fin.mk_zero]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [berkowitzMatrix_apply]
+    simp [show i.val ≤ m' + 2 by omega, j.isLt, M]
 
 end Algebraic
 

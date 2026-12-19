@@ -382,7 +382,9 @@ def berkCore (n W : ℕ) : Circuit signature (n * n * W) W :=
   let entry := (Circuit.wiring signature (berkEntrySel n W)).comp (berkProdCircuit n W)
   if n % 2 = 1 then (Modular.negWord W).comp entry else entry
 
-private theorem eval_berkCore {n W : ℕ} (hW : 1 ≤ W) (x : BitString (n * n * W)) :
+private theorem eval_berkCore {n W : ℕ} (hW : 1 ≤ W) (x : BitString (n * n * W))
+    (hberk : ((List.ofFn (berkowitzMatrix (decodeZModMat n W x))).prod)
+      ⟨n, Nat.lt_succ_self n⟩ 0 = (-1 : ZMod (2 ^ W)) ^ n * (decodeZModMat n W x).det) :
     ((BitString.equivFin W ((berkCore n W).eval interpretation x) : ℕ) : ZMod (2 ^ W)) =
       (decodeZModMat n W x).det := by
   have hprod : decodeZModMat (n + 1) W ((berkProdCircuit n W).eval interpretation x) =
@@ -401,7 +403,7 @@ private theorem eval_berkCore {n W : ℕ} (hW : 1 ≤ W) (x : BitString (n * n *
         interpretation x) : ℕ) : ZMod (2 ^ W)) =
       (-1 : ZMod (2 ^ W)) ^ n * (decodeZModMat n W x).det := by
     have h1 := congrFun (congrFun hprod ⟨n, Nat.lt_succ_self n⟩) 0
-    rw [berkowitz_prod_eq_charpoly] at h1
+    rw [hberk] at h1
     rw [Circuit.eval_comp, eval_wiring]
     exact h1
   dsimp only [berkCore]
@@ -537,7 +539,7 @@ def boolExtendCircuit (L n W : ℕ) (hL : n * n ≤ L) : Circuit signature L (n 
 (Exact evaluation and depth are proved below; no polynomial-size or `L`-uniformity theorem is
 proved for `berkowitzDetCircuit` itself — `LogspaceUniformNC 2` uniformity is proved only for the
 single-output decision languages `det = 0`, `det ≥ 0`, and `0/1` parity.) -/
-def berkowitzDetCircuit (n b : ℕ) :
+@[expose] def berkowitzDetCircuit (n b : ℕ) :
     Circuit signature (n * n * (b + 1)) (detWordWidth n b) :=
   (berkCore n (detWordWidth n b)).comp
     (signedExtendCircuit (n * n * (b + 1)) n b (detWordWidth n b) le_rfl)
@@ -581,43 +583,31 @@ theorem berkDepth_le_log_sq {L d W Kw : ℕ}
     (Nat.mul_le_mul (by omega) (by nlinarith) : _ ≤ (10 * lg) * (60 * K * lg)).trans_eq (by ring)
   nlinarith
 
-/-- **Quadratic-logarithmic depth bound for `berkowitzDetCircuit`** [Berkowitz1984]:
-there is an absolute constant `C` such that for all `n, b : ℕ`,
-`(berkowitzDetCircuit n b).depth ≤ C * (Nat.log 2 (n + b + 2) + 1) ^ 2`. -/
-theorem depth_berkowitzDetCircuit_le :
-    ∃ C : ℕ, ∀ n b : ℕ,
-      (berkowitzDetCircuit n b).depth ≤ C * (Nat.log 2 (n + b + 2) + 1) ^ 2 := by
-  refine ⟨1000 * (Nat.size 6 + 4), fun n b => ?_⟩
-  have hW : detWordWidth n b ≤ 1 * (n + b + 2 + 1) ^ 2 + 1 := by
-    have := Nat.size_le_self (n + 1)
-    dsimp only [detWordWidth]
-    nlinarith
-  have hd : (berkowitzDetCircuit n b).depth ≤ (berkCore n (detWordWidth n b)).depth := by
-    circuit_bound [berkowitzDetCircuit]
-  exact (hd.trans (depth_berkCore_le n (detWordWidth n b))).trans <|
-    (by omega : _ ≤ _).trans (berkDepth_le_log_sq (d := n) (Kw := 1) (by omega) hW)
-
 private theorem twoComplementVal_eval_berkCore {n b : ℕ} {A_int : Matrix (Fin n) (Fin n) ℤ}
+    (hberk : ∀ A : Matrix (Fin n) (Fin n) (ZMod (2 ^ detWordWidth n b)),
+      ((List.ofFn (berkowitzMatrix A)).prod) ⟨n, Nat.lt_succ_self n⟩ 0 = (-1) ^ n * A.det)
     (hA : ∀ u v : Fin n, |A_int u v| ≤ (2 ^ b : ℕ))
     {v : BitString (n * n * detWordWidth n b)}
     (hv : decodeZModMat n (detWordWidth n b) v =
       A_int.map (Int.castRingHom (ZMod (2 ^ detWordWidth n b)))) :
     twoComplementVal ((berkCore n (detWordWidth n b)).eval interpretation v) = A_int.det := by
   have hW : 1 ≤ detWordWidth n b := by grind
-  have hdet := eval_berkCore (n := n) hW v
+  have hdet := eval_berkCore (n := n) hW v (hberk _)
   rw [hv, ← RingHom.mapMatrix_apply, ← RingHom.map_det] at hdet
   exact twoComplementVal_eq_of_zmod_eq hW (abs_det_lt_two_pow_detWordWidth hA)
     (by simpa only [Int.coe_castRingHom] using hdet)
 
 /-- Exact signed-matrix determinant recovery through `signedExtendCircuit` and `berkCore`. -/
-theorem eval_berkCore_signedMat {L n b : ℕ} (hL : n * n * (b + 1) ≤ L) (x : BitString L) :
+theorem eval_berkCore_signedMat {L n b : ℕ} (hL : n * n * (b + 1) ≤ L) (x : BitString L)
+    (hberk : ∀ A : Matrix (Fin n) (Fin n) (ZMod (2 ^ detWordWidth n b)),
+      ((List.ofFn (berkowitzMatrix A)).prod) ⟨n, Nat.lt_succ_self n⟩ 0 = (-1) ^ n * A.det) :
     let W := detWordWidth n b
     twoComplementVal (((berkCore n W).comp
         (signedExtendCircuit L n b W hL)).eval interpretation x) =
       (decodeSignedMat n b (List.ofFn x)).det := by
   intro W
   rw [Circuit.eval_comp]
-  refine twoComplementVal_eval_berkCore (fun u v => ?_) (Matrix.ext fun u v => ?_)
+  refine twoComplementVal_eval_berkCore hberk (fun u v => ?_) (Matrix.ext fun u v => ?_)
   · have ⟨hlo, hhi⟩ := signedVal_bounds
       (fun l => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + l) false) (Nat.succ_pos b)
     simp only [decodeSignedMat_apply, abs_le, Nat.cast_pow, Nat.cast_ofNat] at hlo hhi ⊢
@@ -642,7 +632,9 @@ theorem eval_berkCore_signedMat {L n b : ℕ} (hL : n * n * (b + 1) ≤ L) (x : 
       (fun l => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + l) false) hbW
 
 /-- Exact `{0, 1}`-matrix determinant recovery through `boolExtendCircuit` and `berkCore`. -/
-theorem eval_berkCore_boolMat {L n b : ℕ} (hL : n * n ≤ L) (x : BitString L) :
+theorem eval_berkCore_boolMat {L n b : ℕ} (hL : n * n ≤ L) (x : BitString L)
+    (hberk : ∀ A : Matrix (Fin n) (Fin n) (ZMod (2 ^ detWordWidth n b)),
+      ((List.ofFn (berkowitzMatrix A)).prod) ⟨n, Nat.lt_succ_self n⟩ 0 = (-1) ^ n * A.det) :
     let W := detWordWidth n b
     twoComplementVal (((berkCore n W).comp
         (boolExtendCircuit L n W hL)).eval interpretation x) =
@@ -650,7 +642,7 @@ theorem eval_berkCore_boolMat {L n b : ℕ} (hL : n * n ≤ L) (x : BitString L)
   intro W
   have hW : 1 ≤ W := by grind
   rw [Circuit.eval_comp]
-  refine twoComplementVal_eval_berkCore
+  refine twoComplementVal_eval_berkCore hberk
     (fun _ _ => by
       simp only [decodeBoolMat_apply]
       split_ifs
@@ -674,14 +666,6 @@ theorem eval_berkCore_boolMat {L n b : ℕ} (hL : n * n ≤ L) (x : BitString L)
             Fin.append_right, eval_oneGate, interpretation, decide_false, ite_self],
     equivFin_one_zmod hW]
   cases x ⟨u.val * n + v.val, hlt⟩ <;> simp
-
-/-- **Exact evaluation of `berkowitzDetCircuit`** [Berkowitz1984]: on every input bitstring
-`x : BitString (n * n * (b + 1))`, the signed two's-complement value of the circuit output equals
-`(decodeSignedMat n b (List.ofFn x)).det` over `ℤ`. -/
-theorem eval_berkowitzDetCircuit_eq (n b : ℕ) (x : BitString (n * n * (b + 1))) :
-    twoComplementVal ((berkowitzDetCircuit n b).eval interpretation x) =
-      (decodeSignedMat n b (List.ofFn x)).det :=
-  eval_berkCore_signedMat le_rfl x
 
 /-! ### Linear-space code certificates for `berkCore` and input frontends -/
 

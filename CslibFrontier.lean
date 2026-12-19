@@ -10864,7 +10864,6 @@ public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTI
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Core
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.OfFinite
 public import CslibFrontier.Computability.Circuit.Arithmetic.TwoCutCoherence.SecondDerivative
-public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.BerkowitzDeterminant.UniformNC
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.FlatMap
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeParity
 public import CslibFrontier.Foundations.Quantum.SymSubspace
