@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Protocols.WHIR.Protocol
 public import CslibFrontier.Crypto.Protocols.WHIR.RoundSoundness
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -642,20 +642,18 @@ private theorem whirFoldedWordAt_append_of_lt (params : WHIRParams F) (stmt : WH
 
 /-- **Per-round escape bound for a WHIR sumcheck-folding round (`3 * i`):** conditioned on a
 doomed state before round `3 * i`, the prover escapes with probability at most
-`(B_mca i + 2 * ℓ_mca i) / |F|` via affine-line MCA. -/
+`(B_mca + 2 * ℓ_mca) / |F|` via affine-line MCA. -/
 theorem whirIOP_escape_sumcheck_round [Fintype F] (params : WHIRParams F)
     (a : Fin (params.M + 1) → ℕ) (aFold : Fin params.M → ℕ)
-    (B_mca ℓ_mca : Fin params.M → ℕ)
-    (ha_fold : ∀ i : Fin params.M, a i.castSucc ≤ 2 * aFold i)
-    (hmca : ∀ i : Fin params.M,
-      HasRSLineMCA (params.sqEvalPt i) (params.dim i.succ) (aFold i) (B_mca i) (ℓ_mca i))
-    (stmt : WHIRStmt params) (i : Fin params.M)
+    (stmt : WHIRStmt params) (i : Fin params.M) (B_mca ℓ_mca : ℕ)
+    (ha_fold : a i.castSucc ≤ 2 * aFold i)
+    (hmca : HasRSLineMCA (params.sqEvalPt i) (params.dim i.succ) (aFold i) B_mca ℓ_mca)
     (pref : List (OracleTable params.dMax F × WHIRChalOf params))
     (π : OracleTable params.dMax F) (hlen : pref.length = 3 * i.val)
     (hdoomed : whirDoomed params a aFold stmt pref) :
     (PMF.uniformOfFintype (WHIRChalOf params)).toOuterMeasure
         {c | ¬ whirGoodStep params a aFold stmt pref π c} ≤
-      ((B_mca i + 2 * ℓ_mca i : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
+      ((B_mca + 2 * ℓ_mca : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
   have hlt : pref.length < params.numRounds := by
     have := i.isLt
     simp only [WHIRParams.numRounds]
@@ -714,7 +712,7 @@ theorem whirIOP_escape_sumcheck_round [Fintype F] (params : WHIRParams F)
           (affineFoldWord (params.gDom i.castSucc) (params.ωDom i.castSucc)
             (whirWordHalfAt params stmt (prefOracles params pref) i) α) q).card)]
       refine whir_sumcheck_fold_soundness_of_mca (params.hg i.castSucc) params.h2
-        (params.isPrimitiveRoot_two_mul_half i) (hmca i)
+        (params.isPrimitiveRoot_two_mul_half i) hmca
         (castBoolFun (params.vars_castSucc_eq_succ i) st.1) st.2
         (whirWordHalfAt params stmt (prefOracles params pref) i)
         (fun P hPdeg hPsum => ?_) hPoly (degree_quadPoly_le _ _ _) hh_sum
@@ -722,7 +720,7 @@ theorem whirIOP_escape_sumcheck_round [Fintype F] (params : WHIRParams F)
       rw [card_rsAgreeSet_wordHalf]
       have hPdeg' : P.degree < (params.dim i.castSucc : ℕ) := by
         simpa only [WHIRParams.dim, params.vars_castSucc_eq_succ i] using hPdeg
-      exact lt_of_lt_of_le (hfar P hPdeg' hPsum) (ha_fold i)
+      exact lt_of_lt_of_le (hfar P hPdeg' hPsum) ha_fold
     · refine toOuterMeasure_zero_of_good params a aFold stmt pref π fun c => ?_
       rw [whirGoodStep, ite_eq_left hlt,
         whirDoomed_afterSumcheck_iff params a aFold stmt i (by simp [hlen])]
@@ -734,19 +732,18 @@ theorem whirIOP_escape_sumcheck_round [Fintype F] (params : WHIRParams F)
 
 /-- **Per-round escape bound for a WHIR out-of-domain sampling round (`3 * i + 1`):** conditioned on
 a doomed state after sumcheck round `3 * i`, the prover escapes with probability at most
-`C(ℓ_list i, 2) * ((dim i.succ - 1) / |F|) ^ sOOD`. -/
+`C(ℓ_list, 2) * ((dim i.succ - 1) / |F|) ^ sOOD`. -/
 theorem whirIOP_escape_ood_round [Fintype F] (params : WHIRParams F)
     (a : Fin (params.M + 1) → ℕ) (aFold : Fin params.M → ℕ)
-    (ℓ_list : Fin params.M → ℕ)
-    (hlist : ∀ (i : Fin params.M) (w : Fin (params.domainSize i.succ) → F),
-      (agreePolyList (params.evalPt i.succ) (params.dim i.succ) w (a i.succ)).card ≤ ℓ_list i)
-    (stmt : WHIRStmt params) (i : Fin params.M)
+    (stmt : WHIRStmt params) (i : Fin params.M) (ℓ_list : ℕ)
+    (hlist : ∀ w : Fin (params.domainSize i.succ) → F,
+      (agreePolyList (params.evalPt i.succ) (params.dim i.succ) w (a i.succ)).card ≤ ℓ_list)
     (pref : List (OracleTable params.dMax F × WHIRChalOf params))
     (π : OracleTable params.dMax F) (hlen : pref.length = 3 * i.val + 1)
     (hdoomed : whirDoomed params a aFold stmt pref) :
     (PMF.uniformOfFintype (WHIRChalOf params)).toOuterMeasure
         {c | ¬ whirGoodStep params a aFold stmt pref π c} ≤
-      ((ℓ_list i).choose 2 : ℝ≥0∞) *
+      (ℓ_list.choose 2 : ℝ≥0∞) *
         (((params.dim i.succ - 1 : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) ^ params.sOOD := by
   have hlt : pref.length < params.numRounds := by
     have := i.isLt
@@ -792,25 +789,24 @@ theorem whirIOP_escape_ood_round [Fintype F] (params : WHIRParams F)
     exact (toOuterMeasure_oodCollision_le (s := params.sOOD) L
       fun p hp => (mem_agreePolyList.mp hp).1).trans
       (mul_le_mul_of_nonneg_right
-        (Nat.cast_le.mpr (Nat.choose_le_choose 2 (hlist i wNext))) zero_le)
+        (Nat.cast_le.mpr (Nat.choose_le_choose 2 (hlist wNext))) zero_le)
 
 /-- **Per-round escape bound for a WHIR shift-query and constraint-combination round
 (`3 * i + 2`):** conditioned on a doomed state after OOD round `3 * i + 1`, the prover escapes with
 probability at most
-`((aFold i - 1) / halfDomainSize i) ^ tShift + ℓ_list i * (sOOD + tShift) / |F|`. -/
+`((aFold i - 1) / halfDomainSize i) ^ tShift + ℓ_list * (sOOD + tShift) / |F|`. -/
 theorem whirIOP_escape_shiftCombine_round [Fintype F] (params : WHIRParams F)
     (a : Fin (params.M + 1) → ℕ) (aFold : Fin params.M → ℕ)
-    (ℓ_list : Fin params.M → ℕ)
-    (hlist : ∀ (i : Fin params.M) (w : Fin (params.domainSize i.succ) → F),
-      (agreePolyList (params.evalPt i.succ) (params.dim i.succ) w (a i.succ)).card ≤ ℓ_list i)
-    (stmt : WHIRStmt params) (i : Fin params.M)
+    (stmt : WHIRStmt params) (i : Fin params.M) (ℓ_list : ℕ)
+    (hlist : ∀ w : Fin (params.domainSize i.succ) → F,
+      (agreePolyList (params.evalPt i.succ) (params.dim i.succ) w (a i.succ)).card ≤ ℓ_list)
     (pref : List (OracleTable params.dMax F × WHIRChalOf params))
     (π : OracleTable params.dMax F) (hlen : pref.length = 3 * i.val + 2)
     (hdoomed : whirDoomed params a aFold stmt pref) :
     (PMF.uniformOfFintype (WHIRChalOf params)).toOuterMeasure
         {c | ¬ whirGoodStep params a aFold stmt pref π c} ≤
       (((aFold i - 1 : ℕ) : ℝ≥0∞) / (params.halfDomainSize i : ℝ≥0∞)) ^ params.tShift +
-        ((ℓ_list i * (params.sOOD + params.tShift) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
+        ((ℓ_list * (params.sOOD + params.tShift) : ℕ) : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) := by
   have hlt : pref.length < params.numRounds := by
     have := i.isLt
     simp only [WHIRParams.numRounds]
@@ -895,8 +891,8 @@ theorem whirIOP_escape_shiftCombine_round [Fintype F] (params : WHIRParams F)
               (Fin.append z (fun t => params.sqEvalPt i (qg.1 t))) qg.2) p =
           combineTargets σ' (Fin.append y (fun t => fFold (qg.1 t))) qg.2)]
     simpa only [Fintype.card_fin] using toOuterMeasure_shiftCombine_escape_le (params.vars i.succ)
-      params.sOOD params.tShift (ℓ_list i) (aFold i - 1) (params.sqEvalPt i) fFold w' σ' z y L
-      (fun p hp => (mem_agreePolyList.mp hp).1) (hlist i wNext) hsep
+      params.sOOD params.tShift ℓ_list (aFold i - 1) (params.sqEvalPt i) fFold w' σ' z y L
+      (fun p hp => (mem_agreePolyList.mp hp).1) (hlist wNext) hsep
       (fun p hpdeg hpsum => Nat.le_sub_one_of_lt (hfold_far p hpdeg hpsum))
 
 /-- **Per-round escape bound for the final WHIR query round (`3 * M`):** conditioned on a doomed
@@ -998,14 +994,15 @@ theorem whirIOP_perRoundEscape_of_mca [Fintype F] (params : WHIRParams F)
     have hi : i.val = j.val / 3 := rfl
     by_cases hm0 : j.val % 3 = 0
     · rw [ite_eq_left hm0]
-      exact whirIOP_escape_sumcheck_round params a aFold B_mca ℓ_mca ha_fold hmca stmt i pref π
-        (by omega) hdoomed
+      exact whirIOP_escape_sumcheck_round params a aFold stmt i (B_mca i) (ℓ_mca i) (ha_fold i)
+        (hmca i) pref π (by omega) hdoomed
     · rw [ite_eq_right hm0]
       by_cases hm1 : j.val % 3 = 1
       · rw [ite_eq_left hm1]
-        exact whirIOP_escape_ood_round params a aFold ℓ_list hlist stmt i pref π (by omega) hdoomed
+        exact whirIOP_escape_ood_round params a aFold stmt i (ℓ_list i) (hlist i) pref π
+          (by omega) hdoomed
       · rw [ite_eq_right hm1]
-        exact whirIOP_escape_shiftCombine_round params a aFold ℓ_list hlist stmt i pref π
+        exact whirIOP_escape_shiftCombine_round params a aFold stmt i (ℓ_list i) (hlist i) pref π
           (by omega) hdoomed
 
 end PerRoundEscape
@@ -1427,15 +1424,7 @@ private example :
     IsPrimitiveRoot.mk_of_lt (194 : ZMod 1153) (by decide) (by decide) fun l hl hlt => by
       interval_cases l <;> decide
   have h2_ne : (2 : ZMod 1153) ≠ 0 := by decide
-  have hprime : Nat.Prime 1153 := by
-    refine Nat.prime_def.mpr ⟨by decide, fun m hm => ?_⟩
-    by_cases hle : m ≤ 33
-    · interval_cases m
-      all_goals omega
-    · obtain ⟨k, hk⟩ := hm
-      have hk_le : k ≤ 33 := by nlinarith
-      interval_cases k
-      all_goals omega
+  have hprime : Nat.Prime 1153 := by norm_num
   have : Fact (Nat.Prime 1153) := ⟨hprime⟩
   refine ⟨this, h2_ne, hprim32, ?_⟩
   intro p a aFold stmtBad

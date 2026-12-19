@@ -49,8 +49,9 @@ queries:
   The final round `3 * M` has the prover send all `2 ^ (m₀ - M)` coefficients of the final
   polynomial `fFinal` and the verifier sample `tFinal` consistency query positions on `L_M`.
 * **Query complexity & BCS Merkle cost.** The proof-oracle opening list `whirQueries` has exact
-  length `params.proofOracleQueries`, independent of `2 ^ dMax`, yielding `HasQueryBound` and
-  polylogarithmic BCS Merkle verification cost `params.proofOracleQueries * (dMax + 1)`.
+  length `params.proofOracleQueries`, yielding `HasQueryBound` and BCS Merkle verification cost
+  `params.proofOracleQueries * (dMax + 1)` (polylogarithmic in `2 ^ dMax` whenever `M`,
+  `2 ^ mFinal`, `sOOD`, `tShift`, and `tFinal` are logarithmic/small).
 
 ## Main definitions
 
@@ -75,10 +76,12 @@ queries:
   BCS Merkle verification cost bound.
 * `Cslib.Crypto.Protocols.WHIR.iopVerify_whirIOP_eq_true_iff`: exact mathematical characterization
   of `iopVerify (whirIOP params)`.
-* `Cslib.Crypto.Protocols.WHIR.whirIOP_complete`,
+* `Cslib.Crypto.Protocols.WHIR.whirHonest_invariant`,
+  `Cslib.Crypto.Protocols.WHIR.whirIOP_complete`,
   `Cslib.Crypto.Protocols.WHIR.whirBCS_verify_prove_eq_true`,
-  `Cslib.Crypto.Protocols.WHIR.whirBCS_honestROMGame_eq_pure_true`: perfect completeness of WHIR
-  as an IOP, under deterministic BCS, and in the two-channel BCS random-oracle model.
+  `Cslib.Crypto.Protocols.WHIR.whirBCS_honestROMGame_eq_pure_true`: honest-prover round invariant
+  and perfect completeness of WHIR as an IOP, under deterministic BCS, and in the two-channel BCS
+  random-oracle model.
 
 ## References
 
@@ -103,8 +106,8 @@ section BasicHelpers
 
 variable {F : Type} [Field F]
 
-/-- Pad a length-`n` word (`n ≤ 2 ^ d`) with zeros to an `OracleTable d F`. -/
-def whirPadTable {n d : ℕ} (_hn : n ≤ 2 ^ d) (w : Fin n → F) : OracleTable d F :=
+/-- Pad a length-`n` word with zeros to an `OracleTable d F`. -/
+def whirPadTable {n d : ℕ} (w : Fin n → F) : OracleTable d F :=
   fun j => if h : j.val < n then w ⟨j.val, h⟩ else 0
 
 /-- Restrict an `OracleTable d F` to its active length-`n` prefix (`n ≤ 2 ^ d`). -/
@@ -112,14 +115,14 @@ def whirRestrictTable {n d : ℕ} (hn : n ≤ 2 ^ d) (π : OracleTable d F) : Fi
   fun j => π ⟨j.val, lt_of_lt_of_le j.isLt hn⟩
 
 @[simp, scoped grind =]
-theorem whirPadTable_apply_of_lt {n d : ℕ} (hn : n ≤ 2 ^ d) (w : Fin n → F)
+theorem whirPadTable_apply_of_lt {n d : ℕ} (w : Fin n → F)
     {j : Fin (2 ^ d)} (hj : j.val < n) :
-    whirPadTable hn w j = w ⟨j.val, hj⟩ := by
+    whirPadTable w j = w ⟨j.val, hj⟩ := by
   simp [whirPadTable, hj]
 
 @[simp, scoped grind =]
 theorem whirRestrictTable_whirPadTable {n d : ℕ} (hn : n ≤ 2 ^ d) (w : Fin n → F) :
-    whirRestrictTable hn (whirPadTable hn w) = w := by
+    whirRestrictTable hn (whirPadTable w) = w := by
   funext j
   simp [whirRestrictTable]
 
@@ -222,16 +225,16 @@ theorem polyOfCoeffs_coeff_eq {K : ℕ} {f : F[X]} (hf : f.degree < (K : ℕ)) :
   · exact (Polynomial.coeff_eq_zero_of_degree_lt
       (lt_of_lt_of_le hf (by exact_mod_cast not_lt.mp h))).symm
 
-/-- Power-of-two modular reduction `Fin (2 ^ d) → Fin (2 ^ k)` for `k ≤ d`. -/
-def finModPow {k d : ℕ} (_hk : k ≤ d) (x : Fin (2 ^ d)) : Fin (2 ^ k) :=
+/-- Power-of-two modular reduction `Fin (2 ^ d) → Fin (2 ^ k)`. -/
+def finModPow {k d : ℕ} (x : Fin (2 ^ d)) : Fin (2 ^ k) :=
   ⟨x.val % 2 ^ k, Nat.mod_lt x.val (by positivity)⟩
 
 /-- Exact quotient-remainder equivalence `Fin (2 ^ d) ≃ Fin (2 ^ k) × Fin (2 ^ (d - k))` whose
-first projection is `finModPow hk`. -/
-def finModPowEquiv {k d : ℕ} (hk : k ≤ d) :
+first projection is `finModPow`. -/
+private def finModPowEquiv {k d : ℕ} (hk : k ≤ d) :
     Fin (2 ^ d) ≃ Fin (2 ^ k) × Fin (2 ^ (d - k)) where
   toFun x :=
-    (finModPow hk x,
+    (finModPow x,
       ⟨x.val / 2 ^ k, (Nat.div_lt_iff_lt_mul (by positivity)).mpr
         (by rw [← pow_add, Nat.sub_add_cancel hk]; exact x.isLt)⟩)
   invFun rq :=
@@ -250,8 +253,8 @@ def finModPowEquiv {k d : ℕ} (hk : k ≤ d) :
     · simp [Nat.mul_add_div (by positivity : 0 < 2 ^ k), Nat.div_eq_of_lt rq.1.isLt]
 
 /-- Tuple quotient-remainder equivalence whose first projection reduces every coordinate via
-`finModPow hk`. -/
-def finModPowFunEquiv {t k d : ℕ} (hk : k ≤ d) :
+`finModPow`. -/
+private def finModPowFunEquiv {t k d : ℕ} (hk : k ≤ d) :
     (Fin t → Fin (2 ^ d)) ≃ (Fin t → Fin (2 ^ k)) × (Fin t → Fin (2 ^ (d - k))) where
   toFun f := (fun i => (finModPowEquiv hk (f i)).1, fun i => (finModPowEquiv hk (f i)).2)
   invFun pq i := (finModPowEquiv hk).symm (pq.1 i, pq.2 i)
@@ -259,10 +262,6 @@ def finModPowFunEquiv {t k d : ℕ} (hk : k ≤ d) :
   right_inv pq := Prod.ext
     (funext fun i => congrArg Prod.fst ((finModPowEquiv hk).right_inv (pq.1 i, pq.2 i)))
     (funext fun i => congrArg Prod.snd ((finModPowEquiv hk).right_inv (pq.1 i, pq.2 i)))
-
-@[simp]
-theorem finModPowFunEquiv_fst {t k d : ℕ} (hk : k ≤ d) (f : Fin t → Fin (2 ^ d)) :
-    (finModPowFunEquiv hk f).1 = fun i => finModPow hk (f i) := rfl
 
 end BasicHelpers
 
@@ -299,8 +298,6 @@ structure WHIRParams (F : Type) [Field F] where
   hdom_ge : ∀ i : Fin (M + 1), m₀ - i.val ≤ domLog i
   /-- Each evaluation domain embeds into `OracleTable dMax F`. -/
   hdom_le : ∀ i : Fin (M + 1), domLog i ≤ dMax
-  /-- Each folded domain `L_i` (`i < M`) has size at least `2` for 2-to-1 folding. -/
-  hdom_pos : ∀ i : Fin M, 1 ≤ domLog i.castSucc
   /-- Every coset offset is nonzero. -/
   hg : ∀ i : Fin (M + 1), gDom i ≠ 0
   /-- Every generator is a primitive `2 ^ domLog i`-th root of unity. -/
@@ -362,11 +359,6 @@ def proofOracleQueries (params : WHIRParams F) : ℕ :=
     params.M * (3 + params.sOOD) + (params.M - 1) * (2 * params.tShift) +
       2 ^ params.mFinal + params.tFinal
 
-/-- Total input-word reads from `stmt.f₀` outside `PublicCoinIOP.queries`: `tFinal` when `M = 0`,
-and `2 * tShift` when `M ≥ 1`. -/
-def inputWordReads (params : WHIRParams F) : ℕ :=
-  if params.M = 0 then params.tFinal else 2 * params.tShift
-
 /-- Variable-count step identity `vars i.castSucc = vars i.succ + 1`. -/
 theorem vars_castSucc_eq_succ (params : WHIRParams F) (i : Fin params.M) :
     params.vars i.castSucc = params.vars i.succ + 1 := by
@@ -383,7 +375,12 @@ theorem dim_castSucc_eq_two_mul_succ (params : WHIRParams F) (i : Fin params.M) 
 /-- Domain halving identity `domainSize i.castSucc = 2 * halfDomainSize i`. -/
 theorem domainSize_eq_two_mul_half (params : WHIRParams F) (i : Fin params.M) :
     params.domainSize i.castSucc = 2 * params.halfDomainSize i := by
-  have h1 := params.hdom_pos i
+  have h1 : 1 ≤ params.domLog i.castSucc := by
+    have := params.hM
+    have := i.isLt
+    have := params.hdom_ge i.castSucc
+    simp only [Fin.val_castSucc] at this
+    omega
   rw [domainSize, halfDomainSize, ← pow_succ', Nat.sub_add_cancel h1]
 
 /-- Every domain size embeds into the table size `2 ^ dMax`. -/
@@ -443,7 +440,6 @@ def constantDomain (M m₀ d sOOD tShift tFinal : ℕ) (g ω : F)
   hM := hM
   hdom_ge := fun i => (Nat.sub_le m₀ i.val).trans hm₀
   hdom_le := fun _ => le_rfl
-  hdom_pos := fun _ => by omega
   hg := fun _ => hg
   hω := fun _ => hω
   h2 := h2
@@ -587,17 +583,17 @@ theorem toOuterMeasure_whirChal_oodPts [Fintype F] {dMax sOOD tShift tFinal : �
   let e : WHIRChal F dMax sOOD tShift tFinal ≃
       (Fin sOOD → F) × (F × (Fin tShift → Fin (2 ^ dMax)) × F × (Fin tFinal → Fin (2 ^ dMax))) :=
     { toFun := fun c => (c.oodPts, c.foldScalar, c.shiftIdxs, c.combineChal, c.finalIdxs)
-      invFun := fun t => ⟨t.2.1, t.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2⟩
+      invFun := fun (z, α, s, g, f) => ⟨α, z, s, g, f⟩
       left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+      right_inv := fun (_, _, _, _, _) => rfl }
   exact PMF.toOuterMeasure_uniformOfFintype_fst e P
 
-/-- Marginal identity: `(fun t => finModPow hk (c.shiftIdxs t), c.combineChal)` of a uniform
-`WHIRChal` is uniform on `(Fin tShift → Fin (2 ^ k)) × F`. -/
+/-- Marginal identity: `(fun t => finModPow (c.shiftIdxs t), c.combineChal)` of a uniform
+`WHIRChal` is uniform on `(Fin tShift → Fin (2 ^ k)) × F` whenever `k ≤ dMax`. -/
 theorem toOuterMeasure_whirChal_shiftCombine [Fintype F] {dMax sOOD tShift tFinal k : ℕ}
     (hk : k ≤ dMax) (P : ((Fin tShift → Fin (2 ^ k)) × F) → Prop) :
     (PMF.uniformOfFintype (WHIRChal F dMax sOOD tShift tFinal)).toOuterMeasure
-        {c | P (fun t => finModPow hk (c.shiftIdxs t), c.combineChal)} =
+        {c | P (fun t => finModPow (c.shiftIdxs t), c.combineChal)} =
       (PMF.uniformOfFintype ((Fin tShift → Fin (2 ^ k)) × F)).toOuterMeasure {qg | P qg} := by
   let e : WHIRChal F dMax sOOD tShift tFinal ≃
       ((Fin tShift → Fin (2 ^ k)) × F) ×
@@ -606,20 +602,18 @@ theorem toOuterMeasure_whirChal_shiftCombine [Fintype F] {dMax sOOD tShift tFina
     { toFun := fun c =>
         (((finModPowFunEquiv hk c.shiftIdxs).1, c.combineChal),
           ((finModPowFunEquiv hk c.shiftIdxs).2, c.foldScalar, c.oodPts, c.finalIdxs))
-      invFun := fun t =>
-        ⟨t.2.2.1, t.2.2.2.1, (finModPowFunEquiv hk).symm (t.1.1, t.2.1), t.1.2, t.2.2.2.2⟩
+      invFun := fun ((lo, g), (hi, α, z, f)) =>
+        ⟨α, z, (finModPowFunEquiv hk).symm (lo, hi), g, f⟩
       left_inv := fun c => by cases c; simp only [Prod.mk.eta, Equiv.symm_apply_apply]
-      right_inv := fun t => by
-        rcases t with ⟨⟨a, b⟩, ⟨c, d, f, g⟩⟩
-        simp }
+      right_inv := fun ((lo, g), (hi, α, z, f)) => by simp }
   exact PMF.toOuterMeasure_uniformOfFintype_fst e P
 
-/-- Marginal identity: `fun t => finModPow hk (c.finalIdxs t)` of a uniform `WHIRChal` is uniform
-on `Fin tFinal → Fin (2 ^ k)`. -/
+/-- Marginal identity: `fun t => finModPow (c.finalIdxs t)` of a uniform `WHIRChal` is uniform
+on `Fin tFinal → Fin (2 ^ k)` whenever `k ≤ dMax`. -/
 theorem toOuterMeasure_whirChal_finalIdxs [Fintype F] {dMax sOOD tShift tFinal k : ℕ}
     (hk : k ≤ dMax) (P : (Fin tFinal → Fin (2 ^ k)) → Prop) :
     (PMF.uniformOfFintype (WHIRChal F dMax sOOD tShift tFinal)).toOuterMeasure
-        {c | P fun t => finModPow hk (c.finalIdxs t)} =
+        {c | P fun t => finModPow (c.finalIdxs t)} =
       (PMF.uniformOfFintype (Fin tFinal → Fin (2 ^ k))).toOuterMeasure {q | P q} := by
   let e : WHIRChal F dMax sOOD tShift tFinal ≃
       (Fin tFinal → Fin (2 ^ k)) ×
@@ -629,13 +623,10 @@ theorem toOuterMeasure_whirChal_finalIdxs [Fintype F] {dMax sOOD tShift tFinal k
         ((finModPowFunEquiv hk c.finalIdxs).1,
           ((finModPowFunEquiv hk c.finalIdxs).2, c.foldScalar, c.oodPts,
             c.shiftIdxs, c.combineChal))
-      invFun := fun t =>
-        ⟨t.2.2.1, t.2.2.2.1, t.2.2.2.2.1, t.2.2.2.2.2,
-          (finModPowFunEquiv hk).symm (t.1, t.2.1)⟩
+      invFun := fun (lo, (hi, α, z, s, g)) =>
+        ⟨α, z, s, g, (finModPowFunEquiv hk).symm (lo, hi)⟩
       left_inv := fun c => by cases c; simp only [Prod.mk.eta, Equiv.symm_apply_apply]
-      right_inv := fun t => by
-        rcases t with ⟨a, ⟨b, c, d, f, g⟩⟩
-        simp }
+      right_inv := fun (lo, (hi, α, z, s, g)) => by simp }
   exact PMF.toOuterMeasure_uniformOfFintype_fst e P
 
 end ParamsAndChallenges
@@ -653,12 +644,12 @@ abbrev WHIRChalOf (params : WHIRParams F) : Type :=
 /-- Reduced shift query index in `Fin (params.halfDomainSize i)` from a round challenge. -/
 def WHIRParams.shiftIdx (params : WHIRParams F) (i : Fin params.M) (c : WHIRChalOf params)
     (t : Fin params.tShift) : Fin (params.halfDomainSize i) :=
-  finModPow (params.halfDomLog_le_dMax i) (c.shiftIdxs t)
+  finModPow (c.shiftIdxs t)
 
 /-- Reduced final consistency query index in `Fin (params.domainSize (Fin.last M))`. -/
 def WHIRParams.finalIdx (params : WHIRParams F) (c : WHIRChalOf params)
     (t : Fin params.tFinal) : Fin (params.domainSize (Fin.last params.M)) :=
-  finModPow (params.hdom_le (Fin.last params.M)) (c.finalIdxs t)
+  finModPow (c.finalIdxs t)
 
 /-- Positive fiber table index `j < 2 ^ dMax` for shift query `j : Fin (halfDomainSize i)`. -/
 def WHIRParams.shiftPosTableIdx (params : WHIRParams F) (i : Fin params.M)
@@ -871,7 +862,7 @@ noncomputable def whirProveRound (params : WHIRParams F) (j : Fin params.numRoun
     OracleTable params.dMax F :=
   if hlast : j.val = 3 * params.M then
     let fFinal := whirHonestPoly params f₀Poly prev params.M (by omega)
-    whirPadTable params.dim_last_le_table fun k => fFinal.coeff k.val
+    whirPadTable fun k : Fin (params.dim (Fin.last params.M)) => fFinal.coeff k.val
   else
     let k := j.val / 3
     have hk : k < params.M := by have := j.isLt; simp only [WHIRParams.numRounds] at this; omega
@@ -881,19 +872,19 @@ noncomputable def whirProveRound (params : WHIRParams F) (j : Fin params.numRoun
       let fK := whirHonestPoly params f₀Poly prev k (by omega)
       let hPoly := sumcheckRoundPoly (params.vars i.succ)
         (castBoolFun (params.vars_castSucc_eq_succ i) w) (polyComp 2 fK 0) (polyComp 2 fK 1)
-      whirPadTable params.h3 ![hPoly.coeff 0, hPoly.coeff 1, hPoly.coeff 2]
+      whirPadTable ![hPoly.coeff 0, hPoly.coeff 1, hPoly.coeff 2]
     else if h1 : j.val % 3 = 1 then
       let fK := whirHonestPoly params f₀Poly prev k (by omega)
       let α := (prev ⟨3 * k, by omega⟩).foldScalar
       let fNext := affineFoldPoly fK α
-      whirPadTable (params.domainSize_le_table i.succ) fun idx =>
+      whirPadTable fun idx : Fin (params.domainSize i.succ) =>
         fNext.eval (params.evalPt i.succ idx)
     else
       let fK := whirHonestPoly params f₀Poly prev k (by omega)
       let α := (prev ⟨3 * k, by omega⟩).foldScalar
       let fNext := affineFoldPoly fK α
       let z := (prev ⟨3 * k + 1, by omega⟩).oodPts
-      whirPadTable params.hsOOD fun r => fNext.eval (z r)
+      whirPadTable fun r : Fin params.sOOD => fNext.eval (z r)
 
 /-! #### Computable Verifier Queries & Decision Procedure -/
 
@@ -1082,9 +1073,10 @@ theorem whirIOP_hasQueryBound [DecidableEq F] (params : WHIRParams F) :
     (whirIOP params).HasQueryBound params.proofOracleQueries :=
   fun stmt chals => (length_whirIOP_queries params stmt chals).le
 
-/-- **Succinct BCS Merkle verification cost bound for WHIR:** `bcsVerifyROM` makes at most
+/-- **BCS Merkle verification cost bound for WHIR:** `bcsVerifyROM` makes at most
 `params.proofOracleQueries * (params.dMax + 1)` Merkle hash queries (polylogarithmic in domain
-size `2 ^ dMax`). -/
+size `2 ^ dMax` whenever `M`, `2 ^ mFinal`, `sOOD`, `tShift`, and `tFinal` are logarithmic/small).
+-/
 theorem isCostBounded_bcsMTCost_whirVerifyROM [DecidableEq F] (params : WHIRParams F)
     (encSym : F → List Bool) (stmt : WHIRStmt params) (prf : BCSProof params.numRounds F) :
     IsCostBounded bcsMTCost (bcsVerifyROM (whirIOP params) encSym stmt prf)
@@ -1161,13 +1153,13 @@ theorem whirCheckFrom_zero_iff [DecidableEq F] (params : WHIRParams F)
         (params.finalIdx (chals (Fin.last (3 * params.M))) t) := fun t => by
     unfold whirFinalQueries
     rw [List.map_append, List.drop_left' hlen_c]
-    rcases params with ⟨M, m₀, dMax, domLog, gDom, ωDom, sOOD, tShift, tFinal, hM, hdg, hdl, hdp,
+    rcases params with ⟨M, m₀, dMax, domLog, gDom, ωDom, sOOD, tShift, tFinal, hM, hdg, hdl,
       hg, hω, h2, h3, hsOOD⟩
     cases M with
     | zero => simp [whirWordAt, whirRestrictTable]
     | succ M' =>
       let p : WHIRParams F := ⟨M' + 1, m₀, dMax, domLog, gDom, ωDom, sOOD, tShift, tFinal,
-        hM, hdg, hdl, hdp, hg, hω, h2, h3, hsOOD⟩
+        hM, hdg, hdl, hg, hω, h2, h3, hsOOD⟩
       simp only [Nat.zero_lt_succ, ↓reduceIte, ↓reduceDIte, Nat.add_sub_cancel]
       simpa only [List.append_nil, whirWordAt, whirRestrictTable] using
         getD_map_ofFn_append
@@ -1285,19 +1277,22 @@ theorem whirCheckFrom_iff [DecidableEq F] (params : WHIRParams F)
     rw [whirQueriesFrom, whirCheckFrom_zero_iff]
     exact ⟨fun hres => ⟨fun i hi => absurd i.isLt (not_lt.mpr hi), hres⟩, fun hres => hres.2⟩
   | rem + 1, k, h => by
+    have hnum : params.numRounds = 3 * params.M + 1 := rfl
+    have h3 : 3 ≤ 2 ^ params.dMax := params.h3
     let i : Fin params.M := ⟨k, by omega⟩
-    let rOOD : Fin params.numRounds := ⟨3 * k + 2, by simp only [WHIRParams.numRounds]; omega⟩
+    let r0 : Fin params.numRounds := ⟨3 * k, by omega⟩
+    let rOOD : Fin params.numRounds := ⟨3 * k + 2, by omega⟩
+    let h₀ := oracles r0 ⟨0, by omega⟩
+    let h₁ := oracles r0 ⟨1, by omega⟩
+    let h₂ := oracles r0 ⟨2, by omega⟩
     let oodAns := (List.ofFn fun r : Fin params.sOOD =>
       (rOOD, ⟨r.val, lt_of_lt_of_le r.isLt params.hsOOD⟩)).map fun p => oracles p.1 p.2
     let tail := (whirQueriesFrom params chals rem (k + 1) (by omega)).map fun p => oracles p.1 p.2
     obtain ⟨hv, hrest⟩ := whirIterQueries_shift_spec params stmt chals oracles k (by omega) tail
     have hsplit : (whirQueriesFrom params chals (rem + 1) k h).map (fun p => oracles p.1 p.2) =
-        (whirSumcheckCoeffsAt params oracles i).1 ::
-        (whirSumcheckCoeffsAt params oracles i).2.1 ::
-        (whirSumcheckCoeffsAt params oracles i).2.2 ::
+        h₀ :: h₁ :: h₂ ::
         (oodAns ++ ((if hk0 : 0 < k then
-          let rPrev : Fin params.numRounds :=
-            ⟨3 * (k - 1) + 1, by simp only [WHIRParams.numRounds]; omega⟩
+          let rPrev : Fin params.numRounds := ⟨3 * (k - 1) + 1, by omega⟩
           ((List.ofFn fun t : Fin params.tShift =>
             (rPrev, params.shiftPosTableIdx i (params.shiftIdx i (chals rOOD) t))).map
             fun p => oracles p.1 p.2) ++
@@ -1305,8 +1300,8 @@ theorem whirCheckFrom_iff [DecidableEq F] (params : WHIRParams F)
             (rPrev, params.shiftNegTableIdx i (params.shiftIdx i (chals rOOD) t))).map
             fun p => oracles p.1 p.2)
         else []) ++ tail)) := by
-      unfold whirQueriesFrom whirIterQueries whirSumcheckCoeffsAt
-      split_ifs <;> simp [oodAns, tail, List.append_assoc, i, rOOD]
+      unfold whirQueriesFrom whirIterQueries
+      split_ifs <;> simp [h₀, h₁, h₂, oodAns, tail, List.append_assoc, i, r0, rOOD]
     have hlen_ood : oodAns.length = params.sOOD := by simp [oodAns]
     have hy_eq : ∀ rest : List F, (fun r : Fin params.sOOD => (oodAns ++ rest).getD r.val 0) =
         whirOODAnswersAt params oracles i := fun rest => funext fun r => by
@@ -1318,20 +1313,15 @@ theorem whirCheckFrom_iff [DecidableEq F] (params : WHIRParams F)
     simp only [whirCheckFrom, List.getD_cons_zero, List.getD_cons_succ, List.drop_succ_cons,
       List.drop_zero, hy_eq, List.drop_left' hlen_ood, Bool.and_eq_true, decide_eq_true_eq]
     rw [funext hv, hrest]
-    change (evalQuad _ _ _ 0 + evalQuad _ _ _ 1 = _ ∧
+    change (evalQuad h₀ h₁ h₂ 0 + evalQuad h₀ h₁ h₂ 1 = _ ∧
       whirCheckFrom params stmt chals rem (k + 1) (by omega)
         (whirStateAt params stmt oracles chals (k + 1) (by omega)).1
         (whirStateAt params stmt oracles chals (k + 1) (by omega)).2 tail = true) ↔ _
     rw [whirCheckFrom_iff params stmt chals oracles rem (k + 1) (by omega)]
-    have hsc : evalQuad (whirSumcheckCoeffsAt params oracles i).1
-        (whirSumcheckCoeffsAt params oracles i).2.1
-        (whirSumcheckCoeffsAt params oracles i).2.2 0 +
-      evalQuad (whirSumcheckCoeffsAt params oracles i).1
-        (whirSumcheckCoeffsAt params oracles i).2.1
-        (whirSumcheckCoeffsAt params oracles i).2.2 1 =
-      (whirSumcheckPolyAt params oracles i).eval 0 +
-        (whirSumcheckPolyAt params oracles i).eval 1 := by
-      simp only [whirSumcheckPolyAt, whirSumcheckCoeffsAt, quadPoly_eval]
+    have hsc : evalQuad h₀ h₁ h₂ 0 + evalQuad h₀ h₁ h₂ 1 =
+        (whirSumcheckPolyAt params oracles i).eval 0 +
+          (whirSumcheckPolyAt params oracles i).eval 1 := by
+      simp only [whirSumcheckPolyAt, whirSumcheckCoeffsAt, quadPoly_eval, h₀, h₁, h₂, r0, i]
     rw [hsc]
     refine ⟨fun ⟨h0, hr, hf, hc⟩ => ⟨fun j hj => ?_, hf, hc⟩,
       fun ⟨ha, hf, hc⟩ => ⟨ha i le_rfl, fun j hj => ha j (Nat.le_of_lt hj), hf, hc⟩⟩
@@ -1373,7 +1363,7 @@ theorem whirHonest_word_succ [DecidableEq F] (params : WHIRParams F) (stmt : WHI
   change whirProveRound params j1 stmt f₀Poly (prefixChallenges chals j1)
     ⟨idx.val, lt_of_lt_of_le idx.isLt (params.domainSize_le_table ⟨k + 1, Nat.succ_lt_succ hk⟩)⟩ = _
   rw [whirProveRound, dite_eq_right hne, dite_eq_right hm0, dite_eq_left hm1]
-  rw [whirPadTable_apply_of_lt _ _ (by simp [hd])]
+  rw [whirPadTable_apply_of_lt _ (by simp [hd])]
   simp only [prefixChallenges, whirHonestPolyFull]
   have hgen : ∀ (kv : ℕ) (hkv : kv < params.M) (h3 : 3 * kv ≤ j1.val)
       (hidx : idx.val < params.domainSize (⟨kv, hkv⟩ : Fin params.M).succ), kv = k →
@@ -1402,7 +1392,7 @@ private theorem honest_ood_eval [DecidableEq F] (params : WHIRParams F) (stmt : 
   change whirProveRound params j2 stmt f₀Poly (prefixChallenges chals j2)
     ⟨r.val, lt_of_lt_of_le r.isLt params.hsOOD⟩ = _
   simp only [whirProveRound, hne, ↓reduceDIte, hm0, hm1]
-  rw [whirPadTable_apply_of_lt _ _ r.isLt]
+  rw [whirPadTable_apply_of_lt _ r.isLt]
   simp only [hd, prefixChallenges, whirHonestPolyFull,
     whirHonestPoly_prefixChallenges params f₀Poly chals j2 i.val (Nat.le_of_lt i.isLt)
       (by simp only [j2]; omega)]
@@ -1436,9 +1426,9 @@ private theorem honest_sumcheckPoly [DecidableEq F] (params : WHIRParams F) (stm
       whirProveRound params j0 stmt f₀Poly (prefixChallenges chals j0) ⟨1, _⟩,
       whirProveRound params j0 stmt f₀Poly (prefixChallenges chals j0) ⟨2, _⟩) = _
     rw [whirProveRound, dite_eq_right hne, dite_eq_left hm0]
-    rw [whirPadTable_apply_of_lt _ _ (by omega : 0 < 3),
-      whirPadTable_apply_of_lt _ _ (by omega : 1 < 3),
-      whirPadTable_apply_of_lt _ _ (by omega : 2 < 3)]
+    rw [whirPadTable_apply_of_lt _ (by omega : 0 < 3),
+      whirPadTable_apply_of_lt _ (by omega : 1 < 3),
+      whirPadTable_apply_of_lt _ (by omega : 2 < 3)]
     have hdiv : j0.val / 3 = i.val := by simp only [j0]; omega
     have hgen : ∀ (kv : ℕ) (hkv : kv < params.M) (h3 : 3 * kv ≤ j0.val), kv = i.val →
         sumcheckRoundPoly (params.vars (⟨kv, hkv⟩ : Fin params.M).succ)
