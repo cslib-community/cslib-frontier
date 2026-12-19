@@ -9,7 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Game.UniformListGuess
+import CslibFrontier.Crypto.Protocols.Messaging.Common
+import CslibFrontier.Probability.BitString.List.Xor
+import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -18,19 +22,70 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Continuous Key Agreement and the Double Ratchet
 
-Continuous Key Agreement (`CKA`) and the Double Ratchet after [AlwenCorettiDodis2019]: multi-epoch
-correctness (`kemCKA_correct`, `symmetricChain_agree`, `DoubleRatchetScheme.ofKEM_correct`),
-computational Forward Secrecy (`wordDoubleRatchet_forwardSecret`) under
-`PseudorandomFunctionOver (fun _ => 2) id kdf` and 1-Epoch PCS Healing
-(`wordDoubleRatchet_pcsOneEpochSecure`) under `Encryption.KEMINDCPA` and
-`PseudorandomFunctionOver (fun _ => 2) id kdf` with certified PPT reductions, plus non-vacuity and
-negative attack witnesses (`staticPCS_keyRecovery_advantage_eq_one`, `not_wordFS_leakingKDF`,
-`not_wordPCS_staticKEM`).
+Continuous Key Agreement (`CKA`) and the Double Ratchet after [AlwenCorettiDodis2019]: typed
+multi-epoch execution and correctness, the word-level instantiation `wordDoubleRatchet` bridging
+typed correctness to the word-level games, computational Forward Secrecy
+(`wordDoubleRatchet_forwardSecret`) under `PseudorandomFunctionOver (fun _ => 2) id kdf`, and
+1-Epoch Post-Compromise Security healing (`wordDoubleRatchet_pcsOneEpochSecure`) under
+`Encryption.KEMINDCPA` and `PseudorandomFunctionOver (fun _ => 2) id kdf` with a certified PPT
+reduction (`isPPT_wordPCSToKEMDistinguisher`).
 
-Scope: correctness is proved on typed record structures (`CKA`, `DoubleRatchetScheme.ofKEM`), while
-computational FS and PCS are proved on the corresponding word-level `ProbComp` games under passive
-epoch-boundary compromise and honest ratcheting against uniform strict PPT distinguishers (rather
-than full adaptive active-adversary immediate decryption).
+Scope: `wordDoubleRatchet` instantiates `DoubleRatchetScheme.ofKEM (wordKEM keyGen encaps decaps n)`
+with `wordDerive` so the exact word-level scheme proved functionally correct
+(`wordDoubleRatchet_correct`) is bridged distributionally to the computational games
+(`eval_wordFSRealGame_eq_run`, `eval_wordPCSRealGame_eq_run`). The computational games model
+passive epoch-boundary compromise and honest ratcheting against uniform strict PPT adversaries
+(rather than full adaptive active-adversary immediate decryption of [AlwenCorettiDodis2019]).
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.CKA`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.CKAState`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.CKAEpochRecord`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.kemCKA`: alternating Continuous Key Agreement
+  and its KEM instantiation.
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.DoubleRatchetScheme`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.DoubleRatchetState`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.RootKDFOutput`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.EpochRecord`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.RatchetTranscript`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.DoubleRatchetScheme.ofKEM`: Double Ratchet
+  scheme, state, and multi-epoch execution.
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordDerive`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordDoubleRatchet`: word-level root-KDF
+  combiner and `DoubleRatchetScheme` instance built from `Encryption.wordKEM`.
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.WordFSView`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.WordFSAdversary`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordFSRealGame`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordFSIdealGame`: structured Forward Secrecy
+  view, typed adversary class, and real/ideal games.
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.WordPCSView`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.WordPCSAdversary`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordPCSRealGame`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordPCSIdealGame`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordPCSToKEMDistinguisher`: structured 1-Epoch
+  PCS healing view, typed adversary class, real/ideal games, and KEM IND-CPA reduction.
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.PCSLeakage`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.pcsKeyRecoveryExperiment`: typed 1-Epoch PCS
+  key-recovery experiment.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.kemCKA_correct`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.DoubleRatchetScheme.symmetricChain_agree`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.DoubleRatchetScheme.ofKEM_correct`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordDoubleRatchet_correct`: multi-epoch CKA,
+  symmetric chain, and KEM Double Ratchet correctness.
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.eval_wordFSRealGame_eq_run`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.eval_wordPCSRealGame_eq_run`: distributional
+  bridges identifying `wordFSRealGame` and `wordPCSRealGame` with 1- and 2-epoch executions of
+  `wordDoubleRatchet`.
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordDoubleRatchet_forwardSecret`: asymptotic
+  computational Forward Secrecy of `wordDoubleRatchet` under `PseudorandomFunctionOver`.
+* `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.isPPT_wordPCSToKEMDistinguisher`,
+  `Cslib.Crypto.Protocols.Messaging.DoubleRatchet.wordDoubleRatchet_pcsOneEpochSecure`: certified
+  PPT reduction and asymptotic computational 1-Epoch PCS healing under `Encryption.KEMINDCPA` and
+  `PseudorandomFunctionOver`.
 
 ## References
 
@@ -38,11 +93,12 @@ than full adaptive active-adversary immediate decryption).
   Modularization for the Signal Protocol*][AlwenCorettiDodis2019], EUROCRYPT 2019.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.Messaging.DoubleRatchet
 
 open Cslib.Crypto Cslib.Crypto.Encryption Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto.Protocols.Messaging
 open scoped NNReal
 
 /-! ### Continuous Key Agreement (`CKA`) -/
@@ -111,7 +167,7 @@ def runEpochs (numEpochs : ℕ) :
 
 /-- A `CKA` is correct if across any number of epochs every receiver step accepts and recovers
 the sender's exact epoch key. -/
-def Correct : Prop :=
+@[expose] def Correct : Prop :=
   ∀ numEpochs finalOpt records,
     (finalOpt, records) ∈ (ProbComp.eval (cka.runEpochs numEpochs)).support →
       finalOpt.isSome = true ∧ records.length = numEpochs ∧
@@ -120,7 +176,7 @@ def Correct : Prop :=
 /-- Running zero CKA epochs leaves the state unchanged with an empty record list. -/
 @[simp, scoped grind =]
 theorem runFrom_zero (st : CKAState SendState RecvState Msg Key) :
-    cka.runFrom 0 st = pure (some st, []) := rfl
+    cka.runFrom 0 st = pure (some st, []) := by rfl
 
 end CKA
 
@@ -166,22 +222,14 @@ private theorem kemCKA_runFrom_correct {PK SK CT K : Type} {E : KEM PK SK CT K} 
           finalOpt.isSome = true ∧ records.length = numEpochs ∧
           ∀ rec ∈ records, rec.receiverKey = some rec.senderKey
   | 0, _, _, _, _, hmem => by
-    simp only [CKA.runFrom_zero, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hmem
-    obtain ⟨rfl, rfl⟩ := hmem
+    supp_cases hmem [CKA.runFrom_zero]
     exact ⟨rfl, rfl, fun _ h => nomatch h⟩
   | k + 1, _, hsync, finalOpt, _, hmem => by
-    simp only [CKA.runFrom, CKA.step, kemCKA, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-      PMF.pure_bind] at hmem
-    simp only [PMF.mem_support_bind_iff] at hmem
-    obtain ⟨⟨ct, key⟩, hct, ⟨nextPK, nextSK⟩, hnext, hrest⟩ := hmem
-    rw [hE _ hsync _ hct] at hrest
-    simp only [Option.map_some, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hrest
-    obtain ⟨_, rfl, hrest⟩ := hrest
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.support_pure,
-      Set.mem_singleton_iff, Prod.mk.injEq] at hrest
-    obtain ⟨⟨_, rest⟩, hrun, rfl, rfl⟩ := hrest
+    supp_cases hmem [CKA.runFrom, CKA.step, kemCKA] with
+      ⟨⟨nextOpt, rec⟩, ⟨_, ⟨⟨ct, key⟩, hct, ⟨nextPK, nextSK⟩, hnext, rfl⟩, hmatch⟩, hrest⟩
+    rw [hE _ hsync _ hct] at hmatch
+    supp_cases hmatch [Option.map_some]
+    supp_cases hrest with ⟨⟨_, rest⟩, hrun, rfl, rfl⟩
     obtain ⟨hsome, hlen, hrecs⟩ := kemCKA_runFrom_correct hE k _ hnext finalOpt rest hrun
     exact ⟨hsome, by simp [hlen], fun r hr =>
       (List.mem_cons.mp hr).elim (fun h => h ▸ rfl) (hrecs r)⟩
@@ -191,9 +239,8 @@ epoch key across any number of alternating epochs. -/
 theorem kemCKA_correct {PK SK CT K : Type} {E : KEM PK SK CT K} (hE : E.Correct) :
     (kemCKA E).Correct := by
   intro numEpochs finalOpt records hmem
-  simp only [CKA.runEpochs, kemCKA, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind, PMF.mem_support_bind_iff] at hmem
-  obtain ⟨⟨pk, sk⟩, hks, hrun⟩ := hmem
+  supp_cases hmem [CKA.runEpochs, kemCKA] with ⟨⟨s0, r0⟩, ⟨⟨pk, sk⟩, hks, hsr⟩, hrun⟩
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hsr
   exact kemCKA_runFrom_correct hE numEpochs _ hks finalOpt records hrun
 
 /-! ### Double Ratchet Syntax and Execution -/
@@ -288,7 +335,7 @@ def symmetricChain : ℕ → DoubleRatchetState CSt RootKey ChainKey →
 /-- Zero symmetric chain steps leave the state unchanged with no message keys. -/
 @[simp, scoped grind =]
 theorem symmetricChain_zero (st : DoubleRatchetState CSt RootKey ChainKey) :
-    S.symmetricChain 0 st = (st, []) := rfl
+    S.symmetricChain 0 st = (st, []) := by rfl
 
 /-- Advancing `k` symmetric chain steps yields exactly `k` message keys. -/
 @[simp, scoped grind =]
@@ -373,7 +420,7 @@ def runFrom : ℕ → DoubleRatchetState SendState RootKey ChainKey →
 @[simp, scoped grind =]
 theorem runFrom_zero (sSt : DoubleRatchetState SendState RootKey ChainKey)
     (rSt : DoubleRatchetState RecvState RootKey ChainKey) :
-    S.runFrom 0 sSt rSt = pure (some (sSt, rSt), ⟨[], sSt.epoch⟩) := rfl
+    S.runFrom 0 sSt rSt = pure (some (sSt, rSt), ⟨[], sSt.epoch⟩) := by rfl
 
 /-- Run `numEpochs` alternating asymmetric Double Ratchet epochs from freshly initialized
 states. -/
@@ -386,7 +433,7 @@ def runEpochs (numEpochs : ℕ) :
 
 /-- A Double Ratchet scheme is correct if across any number of alternating epochs, no receiver
 step rejects and every epoch record has agreeing sender and receiver keys. -/
-def Correct : Prop :=
+@[expose] def Correct : Prop :=
   ∀ numEpochs finalOpt tr,
     (finalOpt, tr) ∈ (ProbComp.eval (S.runEpochs numEpochs)).support →
       finalOpt.isSome = true ∧ tr.records.length = numEpochs ∧ tr.finalEpoch = numEpochs ∧
@@ -410,21 +457,15 @@ private theorem runFrom_correct_of_ckaInv (Inv : SendState → RecvState → Pro
             rec.receiverChainKey = some rec.senderChainKey ∧
             rec.receiverMsgKey = some rec.senderMsgKey
   | 0, _, _, _, _, _, _, _, hmem => by
-    simp only [runFrom_zero, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hmem
-    obtain ⟨rfl, rfl⟩ := hmem
+    supp_cases hmem [runFrom_zero]
     exact ⟨rfl, rfl, by simp, fun _ h => nomatch h⟩
   | k + 1, _, _, hinv, hrk, hep, finalOpt, _, hmem => by
-    simp only [runFrom, asymmetricStep, ProbComp.eval_bind, PMF.bind_bind] at hmem
-    simp only [PMF.mem_support_bind_iff] at hmem
-    obtain ⟨⟨nextR, msg, key⟩, hsend, hrest⟩ := hmem
+    supp_cases hmem [runFrom, asymmetricStep] with
+      ⟨⟨nextOpt, rec⟩, ⟨⟨nextR, msg, key⟩, hsend, hmatch⟩, hrest⟩
     obtain ⟨nextS, hrecv, hinvNext⟩ := hstep _ _ hinv nextR msg key hsend
-    rw [hrecv] at hrest
-    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hrest
-    obtain ⟨_, rfl, hrest⟩ := hrest
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.support_pure,
-      Set.mem_singleton_iff, Prod.mk.injEq] at hrest
-    obtain ⟨⟨_, trRest⟩, hrun, rfl, rfl⟩ := hrest
+    rw [hrecv] at hmatch
+    supp_cases hmatch
+    supp_cases hrest with ⟨⟨_, trRest⟩, hrun, rfl, rfl⟩
     obtain ⟨hsome, hlen, hfin, hrecs⟩ :=
       runFrom_correct_of_ckaInv Inv hstep k _ _ hinvNext (by rw [hrk]) (by simp [hep]) finalOpt
         trRest hrun
@@ -441,10 +482,10 @@ theorem correct_of_ckaInv (Inv : SendState → RecvState → Prop)
         ∃ nextS, S.cka.receive r msg = some (nextS, key) ∧ Inv nextS nextR) :
     S.Correct := by
   intro numEpochs finalOpt tr hmem
-  simp only [runEpochs, initStates, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind, PMF.mem_support_bind_iff] at hmem
-  obtain ⟨⟨s0, r0⟩, hsr, rk0, _, hrun⟩ := hmem
-  simpa using runFrom_correct_of_ckaInv S Inv hstep numEpochs _ _ (hinit s0 r0 hsr) rfl rfl
+  supp_cases hmem [runEpochs, initStates] with
+    ⟨⟨s0, r0⟩, ⟨⟨s, r⟩, hsr, rk0, _, hinitEq⟩, hrun⟩
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hinitEq
+  simpa using runFrom_correct_of_ckaInv S Inv hstep numEpochs _ _ (hinit s r hsr) rfl rfl
     finalOpt tr hrun
 
 /-- Construct a `DoubleRatchetScheme` from a `KEM` and explicit root/chain KDFs. -/
@@ -465,55 +506,110 @@ theorem ofKEM_correct {PK SK CT K RootKey ChainKey MsgKey : Type} {E : KEM PK SK
     (ofKEM E initRootKey initChainKey rootKDF chainKDF).Correct := by
   refine correct_of_ckaInv _ (fun s r => (s.peerPublicKey, r.ownSecretKey) ∈
     (ProbComp.eval E.keyGen).support) (fun s r hsr => ?_) (fun s r hinv nextR msg key hsend => ?_)
-  · simp only [ofKEM, kemCKA, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hsr
-    obtain ⟨⟨pk, sk⟩, hks, rfl, rfl⟩ := hsr
+  · supp_cases hsr [ofKEM, kemCKA] with ⟨⟨pk, sk⟩, hks, rfl, rfl⟩
     exact hks
-  · simp only [ofKEM, kemCKA, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hsend
-    obtain ⟨⟨ct, k⟩, hct, ⟨nextPK, nextSK⟩, hnext, rfl, rfl, rfl⟩ := hsend
+  · supp_cases hsend [ofKEM, kemCKA] with ⟨⟨ct, k⟩, hct, ⟨nextPK, nextSK⟩, hnext, rfl, rfl, rfl⟩
     exact ⟨⟨nextPK⟩, by simp [ofKEM, kemCKA, hE _ hinv _ hct], hnext⟩
 
 end DoubleRatchetScheme
 
-/-! ### Word-Level Computational Double Ratchet, Forward Secrecy, and 1-Epoch PCS Healing -/
-
-/-- Three pairwise distinct 2-bit domain-separation tags for root, chain, and epoch message-key
-derivation (`[false, false]`, `[false, true]`, `[true, false]`). -/
-def ratchetDomainTags : Fin 3 ↪ BitString 2 where
-  toFun
-    | ⟨0, _⟩ => BitString.ofList 2 [false, false]
-    | ⟨1, _⟩ => BitString.ofList 2 [false, true]
-    | ⟨2, _⟩ => BitString.ofList 2 [true, false]
-  inj' := by
-    intro a b h
-    fin_cases a <;> fin_cases b <;> first | rfl | (exfalso; revert h; decide)
-
-/-- Single-tag embedding selecting only the epoch message-key label `[true, false]`. -/
-def msgKeyDomainTag : Fin 1 ↪ BitString 2 where
-  toFun _ := BitString.ofList 2 [true, false]
-  inj' := fun a b _ => Subsingleton.elim a b
-
-/-- Encoding of the word-level Forward Secrecy view
-`(pk₀, (ct₀, (pk₁, (sk₁, (rk₁, (ck₁, challengeKey))))))`. -/
-abbrev encWordFSView :
-    List Bool × List Bool × List Bool × List Bool × List Bool × List Bool × List Bool ↪
-      List Bool :=
-  encProd encBits (encProd encBits (encProd encBits (encProd encBits
-    (encProd encBits (encProd encBits encBits)))))
-
-/-- Encoding of the word-level 1-Epoch PCS view
-`(pk₀, (sk₀, (rk₀, (ck₀, (ct₀, (pk₁, (ct₁, (pk₂, challengeKey))))))))`. -/
-abbrev encWordPCSView :
-    List Bool × List Bool × List Bool × List Bool × List Bool × List Bool ×
-      List Bool × List Bool × List Bool ↪ List Bool :=
-  encProd encBits (encProd encBits (encProd encBits (encProd encBits
-    (encProd encBits (encProd encBits (encProd encBits (encProd encBits encBits)))))))
+/-! ### Word-Level Double Ratchet, Views, Bridges, and Computational Security -/
 
 /-- Derive a labeled root-KDF output from `(rootKey, ckaKey)` via XOR-combined PRF evaluation. -/
 def wordDerive (kdf : List Bool → List Bool → List Bool) (n : ℕ)
     (rootKey ckaKey tag : List Bool) : List Bool :=
   kdf (BitString.listXor n [rootKey, ckaKey]) tag
+
+/-- Word-level `DoubleRatchetScheme` at security parameter `n` built from `Encryption.wordKEM`
+and `wordDerive`, matching `wordFSRealGame` and `wordPCSRealGame`. -/
+noncomputable def wordDoubleRatchet
+    (keyGen : ℕ → ProbComp (List Bool × List Bool))
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (decaps : ℕ → List Bool → List Bool → Option (List Bool))
+    (kdf : List Bool → List Bool → List Bool) (n : ℕ) :
+    DoubleRatchetScheme (KEMSendState (List Bool)) (KEMRecvState (List Bool))
+      (KEMCKAMsg (List Bool) (List Bool)) (List Bool) (List Bool) (List Bool) (List Bool) :=
+  DoubleRatchetScheme.ofKEM (wordKEM keyGen encaps decaps n)
+    (BitString.sampleList n)
+    (fun rk => kdf rk [false, true])
+    (fun rk ckaKey =>
+      ⟨wordDerive kdf n rk ckaKey [false, false],
+       wordDerive kdf n rk ckaKey [false, true],
+       wordDerive kdf n rk ckaKey [true, false]⟩)
+    (fun ck => (kdf ck [false, true], kdf ck [true, false]))
+
+/-- **Word-level Double Ratchet correctness**: `wordDoubleRatchet` satisfies full multi-epoch
+`DoubleRatchetScheme.Correct` whenever `wordKEM keyGen encaps decaps n` is correct. -/
+theorem wordDoubleRatchet_correct
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
+    {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
+    (kdf : List Bool → List Bool → List Bool) (n : ℕ)
+    (hKEM : (wordKEM keyGen encaps decaps n).Correct) :
+    (wordDoubleRatchet keyGen encaps decaps kdf n).Correct :=
+  DoubleRatchetScheme.ofKEM_correct hKEM _ _ _ _
+
+/-- Adversary view in the word-level Double Ratchet Forward Secrecy game. -/
+structure WordFSView where
+  /-- Epoch-`0` KEM public key. -/
+  pk0 : List Bool
+  /-- Epoch-`0` KEM ciphertext. -/
+  ct0 : List Bool
+  /-- Epoch-`1` KEM public key advertised in epoch `0`. -/
+  pk1 : List Bool
+  /-- Compromised epoch-`1` KEM secret key. -/
+  sk1 : List Bool
+  /-- Compromised epoch-`1` root key. -/
+  rk1 : List Bool
+  /-- Compromised epoch-`1` symmetric chain key. -/
+  ck1 : List Bool
+  /-- Real or uniform challenge epoch-`0` message key. -/
+  challengeKey : List Bool
+
+/-- Encoding of `WordFSView` as the framed tuple of its fields. -/
+enc_structure encWordFSView : WordFSView where
+  pk0 : encBits, ct0 : encBits, pk1 : encBits, sk1 : encBits,
+  rk1 : encBits, ck1 : encBits, challengeKey : encBits
+
+/-- Typed adversary for the word-level Double Ratchet Forward Secrecy games. -/
+abbrev WordFSAdversary : Type := ℕ → WordFSView → ProbComp Bool
+
+/-- Uniform strict PPT admissibility for `WordFSAdversary` on `(1ⁿ, view)`. -/
+@[expose] def WordFSAdversary.IsPPT (A : WordFSAdversary) : Prop :=
+  IsPPTOn (encProd encUnary encWordFSView) encBool (fun p => A p.1 p.2)
+
+/-- Adversary view in the word-level Double Ratchet 1-Epoch PCS healing game. -/
+structure WordPCSView where
+  /-- Compromised epoch-`0` KEM public key. -/
+  pk0 : List Bool
+  /-- Compromised epoch-`0` KEM secret key. -/
+  sk0 : List Bool
+  /-- Compromised epoch-`0` root key. -/
+  rk0 : List Bool
+  /-- Compromised epoch-`0` symmetric chain key. -/
+  ck0 : List Bool
+  /-- Epoch-`0` KEM ciphertext. -/
+  ct0 : List Bool
+  /-- Epoch-`1` KEM public key advertised in epoch `0`. -/
+  pk1 : List Bool
+  /-- Healing epoch-`1` KEM ciphertext. -/
+  ct1 : List Bool
+  /-- Epoch-`2` KEM public key advertised in epoch `1`. -/
+  pk2 : List Bool
+  /-- Real or uniform challenge epoch-`1` message key. -/
+  challengeKey : List Bool
+
+/-- Encoding of `WordPCSView` as the framed tuple of its fields. -/
+enc_structure encWordPCSView : WordPCSView where
+  pk0 : encBits, sk0 : encBits, rk0 : encBits, ck0 : encBits, ct0 : encBits,
+  pk1 : encBits, ct1 : encBits, pk2 : encBits, challengeKey : encBits
+
+/-- Typed adversary for the word-level Double Ratchet 1-Epoch PCS healing games. -/
+abbrev WordPCSAdversary : Type := ℕ → WordPCSView → ProbComp Bool
+
+/-- Uniform strict PPT admissibility for `WordPCSAdversary` on `(1ⁿ, view)`. -/
+@[expose] def WordPCSAdversary.IsPPT (A : WordPCSAdversary) : Prop :=
+  IsPPTOn (encProd encUnary encWordPCSView) encBool (fun p => A p.1 p.2)
 
 section WordLevel
 
@@ -521,55 +617,124 @@ variable (keyGen : ℕ → ProbComp (List Bool × List Bool))
 variable (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
 variable (kdf : List Bool → List Bool → List Bool)
 
-/-- Word-level Forward Secrecy game (parameterized by `useIdeal` for real vs uniform challenge). -/
-noncomputable def wordFSGame (useIdeal : Bool) (A : Distinguisher) (n : ℕ) : ProbComp Bool := do
+/-- Word-level Forward Secrecy real game: leaks epoch-`1` state `(pk₁, sk₁, rk₁, ck₁)` after
+erasing `rk₀`, and challenges epoch `0`'s real message key. -/
+noncomputable def wordFSRealGame (A : WordFSAdversary) (n : ℕ) : ProbComp Bool := do
   let (pk0, _) ← keyGen n
   let rk0 ← BitString.sampleList n
   let (ckaKey0, ct0) ← encaps n pk0
   let (pk1, sk1) ← keyGen n
   let rk1 := wordDerive kdf n rk0 ckaKey0 [false, false]
   let ck1 := wordDerive kdf n rk0 ckaKey0 [false, true]
-  if useIdeal then
-    let mkIdeal ← BitString.sampleList n
-    A n (encWordFSView (pk0, (ct0, (pk1, (sk1, (rk1, (ck1, mkIdeal)))))))
-  else
-    A n (encWordFSView (pk0, (ct0, (pk1, (sk1, (rk1, (ck1,
-      wordDerive kdf n rk0 ckaKey0 [true, false])))))))
+  A n ⟨pk0, ct0, pk1, sk1, rk1, ck1, wordDerive kdf n rk0 ckaKey0 [true, false]⟩
 
-/-- Word-level Forward Secrecy real game (`useIdeal = false`). -/
-noncomputable abbrev wordFSRealGame (A : Distinguisher) (n : ℕ) : ProbComp Bool :=
-  wordFSGame keyGen encaps kdf false A n
+/-- Word-level Forward Secrecy ideal game: replaces epoch `0`'s message key with an independent
+uniform `n`-bit string. -/
+noncomputable def wordFSIdealGame (A : WordFSAdversary) (n : ℕ) : ProbComp Bool := do
+  let (pk0, _) ← keyGen n
+  let rk0 ← BitString.sampleList n
+  let (ckaKey0, ct0) ← encaps n pk0
+  let (pk1, sk1) ← keyGen n
+  let rk1 := wordDerive kdf n rk0 ckaKey0 [false, false]
+  let ck1 := wordDerive kdf n rk0 ckaKey0 [false, true]
+  let mkIdeal ← BitString.sampleList n
+  A n ⟨pk0, ct0, pk1, sk1, rk1, ck1, mkIdeal⟩
 
-/-- Word-level Forward Secrecy ideal game (`useIdeal = true`). -/
-noncomputable abbrev wordFSIdealGame (A : Distinguisher) (n : ℕ) : ProbComp Bool :=
-  wordFSGame keyGen encaps kdf true A n
+/-- **Typed-to-word Forward Secrecy bridge**: whenever `wordKEM keyGen encaps decaps n` is
+correct, running `wordDoubleRatchet`'s `initStates` and one `asymmetricStep` and presenting the
+epoch-`1` compromised state with epoch `0`'s transcript and message key has the exact same law as
+`wordFSRealGame`. -/
+theorem eval_wordFSRealGame_eq_run
+    (decaps : ℕ → List Bool → List Bool → Option (List Bool))
+    (A : WordFSAdversary) (n : ℕ) (hKEM : (wordKEM keyGen encaps decaps n).Correct) :
+    ProbComp.eval (wordFSRealGame keyGen encaps kdf A n) =
+      ProbComp.eval (do
+        let S := wordDoubleRatchet keyGen encaps decaps kdf n
+        let (s0, r0) ← S.initStates
+        let (opt1, rec0) ← S.asymmetricStep s0 r0
+        match opt1 with
+        | none => return false
+        | some (_, r1) =>
+          A n ⟨s0.ckaState.peerPublicKey, rec0.ratchetMsg.ciphertext,
+            rec0.ratchetMsg.nextPublicKey, r1.ckaState.ownSecretKey,
+            r1.rootKey, r1.chainKey, rec0.senderMsgKey⟩) := by
+  simp only [wordFSRealGame, wordDoubleRatchet, DoubleRatchetScheme.ofKEM,
+    DoubleRatchetScheme.initStates, DoubleRatchetScheme.asymmetricStep, kemCKA, wordKEM,
+    Prod.fst_swap, Prod.snd_swap, pmf_norm, BitString.eval_sampleList]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun keys0 hkeys0 => ?_
+  refine congrArg _ (funext fun rk0 => ?_)
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun enc0 henc0 => ?_
+  have hencSwap : (enc0.2, enc0.1) ∈ (ProbComp.eval (Prod.swap <$> encaps n keys0.1)).support := by
+    simp only [ProbComp.eval_map, PMF.mem_support_map_iff]
+    exact ⟨enc0, henc0, rfl⟩
+  have hdec : decaps n keys0.2 enc0.2 = some enc0.1 := hKEM keys0 hkeys0 (enc0.2, enc0.1) hencSwap
+  simp only [hdec, Option.map_some, pmf_norm]
 
-/-- Word-level 1-Epoch PCS game (epoch-`0` compromise, epoch-`1` real vs uniform challenge key). -/
-noncomputable def wordPCSGame (useIdeal : Bool) (A : Distinguisher) (n : ℕ) : ProbComp Bool := do
+/-- Word-level 1-Epoch PCS real game: compromises full epoch-`0` state `(pk₀, sk₀, rk₀, ck₀)`,
+executes one uncorrupted healing ratchet epoch, and challenges epoch `1`'s real message key. -/
+noncomputable def wordPCSRealGame (A : WordPCSAdversary) (n : ℕ) : ProbComp Bool := do
   let (pk0, sk0) ← keyGen n
   let rk0 ← BitString.sampleList n
   let (ckaKey0, ct0) ← encaps n pk0
   let (pk1, _) ← keyGen n
   let (ckaKey1, ct1) ← encaps n pk1
   let (pk2, _) ← keyGen n
-  if useIdeal then
-    let mkIdeal ← BitString.sampleList n
-    A n (encWordPCSView (pk0, (sk0, (rk0, (kdf rk0 [false, true],
-      (ct0, (pk1, (ct1, (pk2, mkIdeal)))))))))
-  else
-    A n (encWordPCSView (pk0, (sk0, (rk0, (kdf rk0 [false, true], (ct0, (pk1, (ct1, (pk2,
-      wordDerive kdf n (wordDerive kdf n rk0 ckaKey0 [false, false]) ckaKey1 [true, false])))))))))
+  let rk1 := wordDerive kdf n rk0 ckaKey0 [false, false]
+  A n ⟨pk0, sk0, rk0, kdf rk0 [false, true], ct0, pk1, ct1, pk2,
+    wordDerive kdf n rk1 ckaKey1 [true, false]⟩
 
-/-- Word-level 1-Epoch PCS real game (`useIdeal = false`). -/
-noncomputable abbrev wordPCSRealGame (A : Distinguisher) (n : ℕ) : ProbComp Bool :=
-  wordPCSGame keyGen encaps kdf false A n
+/-- Word-level 1-Epoch PCS ideal game: replaces epoch `1`'s message key with an independent
+uniform `n`-bit string. -/
+noncomputable def wordPCSIdealGame (A : WordPCSAdversary) (n : ℕ) : ProbComp Bool := do
+  let (pk0, sk0) ← keyGen n
+  let rk0 ← BitString.sampleList n
+  let (_, ct0) ← encaps n pk0
+  let (pk1, _) ← keyGen n
+  let (_, ct1) ← encaps n pk1
+  let (pk2, _) ← keyGen n
+  let mkIdeal ← BitString.sampleList n
+  A n ⟨pk0, sk0, rk0, kdf rk0 [false, true], ct0, pk1, ct1, pk2, mkIdeal⟩
 
-/-- Word-level 1-Epoch PCS ideal game (`useIdeal = true`). -/
-noncomputable abbrev wordPCSIdealGame (A : Distinguisher) (n : ℕ) : ProbComp Bool :=
-  wordPCSGame keyGen encaps kdf true A n
+/-- **Typed-to-word 1-Epoch PCS bridge**: whenever `wordKEM keyGen encaps decaps n` is correct,
+running `wordDoubleRatchet`'s `initStates` followed by two `asymmetricStep`s and projecting the
+compromised epoch-`0` state, both ratchet messages, and epoch `1`'s message key has the exact
+same law as `wordPCSRealGame`. -/
+theorem eval_wordPCSRealGame_eq_run
+    (decaps : ℕ → List Bool → List Bool → Option (List Bool))
+    (A : WordPCSAdversary) (n : ℕ) (hKEM : (wordKEM keyGen encaps decaps n).Correct) :
+    ProbComp.eval (wordPCSRealGame keyGen encaps kdf A n) =
+      ProbComp.eval (do
+        let S := wordDoubleRatchet keyGen encaps decaps kdf n
+        let (s0, r0) ← S.initStates
+        let (opt1, rec0) ← S.asymmetricStep s0 r0
+        match opt1 with
+        | none => return false
+        | some (s1, r1) =>
+          let (_, rec1) ← S.asymmetricStep s1 r1
+          A n ⟨s0.ckaState.peerPublicKey, r0.ckaState.ownSecretKey, s0.rootKey, s0.chainKey,
+            rec0.ratchetMsg.ciphertext, rec0.ratchetMsg.nextPublicKey,
+            rec1.ratchetMsg.ciphertext, rec1.ratchetMsg.nextPublicKey, rec1.senderMsgKey⟩) := by
+  simp only [wordPCSRealGame, wordDoubleRatchet, DoubleRatchetScheme.ofKEM,
+    DoubleRatchetScheme.initStates, DoubleRatchetScheme.asymmetricStep, kemCKA, wordKEM,
+    Prod.fst_swap, Prod.snd_swap, pmf_norm, BitString.eval_sampleList]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun keys0 hkeys0 => ?_
+  refine congrArg _ (funext fun rk0 => ?_)
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun enc0 henc0 => ?_
+  have henc0' : (enc0.2, enc0.1) ∈ (ProbComp.eval (Prod.swap <$> encaps n keys0.1)).support := by
+    simp only [ProbComp.eval_map, PMF.mem_support_map_iff]
+    exact ⟨enc0, henc0, rfl⟩
+  have hdec0 : decaps n keys0.2 enc0.2 = some enc0.1 := hKEM keys0 hkeys0 (enc0.2, enc0.1) henc0'
+  simp only [hdec0, Option.map_some, Prod.fst_swap, Prod.snd_swap, pmf_norm]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun keys1 hkeys1 => ?_
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun enc1 henc1 => ?_
+  have henc1' : (enc1.2, enc1.1) ∈ (ProbComp.eval (Prod.swap <$> encaps n keys1.1)).support := by
+    simp only [ProbComp.eval_map, PMF.mem_support_map_iff]
+    exact ⟨enc1, henc1, rfl⟩
+  have hdec1 : decaps n keys1.2 enc1.2 = some enc1.1 := hKEM keys1 hkeys1 (enc1.2, enc1.1) henc1'
+  simp only [hdec1, Option.map_some, pmf_norm]
 
 /-- Explicit KEM IND-CPA reduction for word-level 1-Epoch PCS healing. -/
-noncomputable def wordPCSToKEMDistinguisher (A : Distinguisher) :
+noncomputable def wordPCSToKEMDistinguisher (A : WordPCSAdversary) :
     Distinguisher := fun n challenge => do
   let pk1 := undelimit challenge
   let rest := dropDelimited challenge
@@ -577,9 +742,9 @@ noncomputable def wordPCSToKEMDistinguisher (A : Distinguisher) :
   let rk0 ← BitString.sampleList n
   let (ckaKey0, ct0) ← encaps n pk0
   let (pk2, _) ← keyGen n
-  A n (encWordPCSView (pk0, (sk0, (rk0, (kdf rk0 [false, true], (ct0, (pk1, (dropDelimited rest,
-    (pk2, wordDerive kdf n (wordDerive kdf n rk0 ckaKey0 [false, false]) (undelimit rest)
-      [true, false])))))))))
+  let rk1 := wordDerive kdf n rk0 ckaKey0 [false, false]
+  A n ⟨pk0, sk0, rk0, kdf rk0 [false, true], ct0, pk1, dropDelimited rest, pk2,
+    wordDerive kdf n rk1 (undelimit rest) [true, false]⟩
 
 /-- `wordPCSToKEMDistinguisher` is uniform strict PPT whenever `keyGen`, `encaps`, `kdf`, and `A`
 are. -/
@@ -589,97 +754,47 @@ theorem isPPT_wordPCSToKEMDistinguisher {keyGen encaps kdf}
       (fun p => encaps p.1 p.2))
     (hkdf : ComputableInPolyTime (fun p : List Bool × List Bool => kdf p.1 p.2)
       (encProd encBits encBits) encBits)
-    {A : Distinguisher} (hA : IsPPT encBool A) :
+    {A : WordPCSAdversary} (hA : A.IsPPT) :
     IsPPT encBool (wordPCSToKEMDistinguisher keyGen encaps kdf A) := by
+  dsimp only [WordPCSAdversary.IsPPT] at hA
   realize_ppt [wordPCSToKEMDistinguisher, wordDerive]
 
-private theorem uniformList_bind_listXor_left {β : Type} (n : ℕ) (c : List Bool)
-    (f : List Bool → PMF β) :
-    (BitString.uniformList n).bind (fun r => f (BitString.listXor n [r, c])) =
-      (BitString.uniformList n).bind f := by
-  nth_rw 2 [← BitString.uniformList_map_listXor n c]
-  rw [PMF.bind_map]
-  rfl
+private noncomputable def wordFSGame (useIdeal : Bool) (A : WordFSAdversary) (n : ℕ) :
+    ProbComp Bool :=
+  if useIdeal then wordFSIdealGame keyGen encaps kdf A n
+  else wordFSRealGame keyGen encaps kdf A n
 
-private theorem uniformList_bind_listXor_right {β : Type} (n : ℕ) (r : List Bool)
-    (f : List Bool → PMF β) :
-    (BitString.uniformList n).bind (fun k => f (BitString.listXor n [r, k])) =
-      (BitString.uniformList n).bind f := by
-  have hxor : (BitString.uniformList n).map (fun k => BitString.listXor n [r, k]) =
-      BitString.uniformList n := by
-    simpa only [BitString.listXor_pair_comm n r] using BitString.uniformList_map_listXor n r
-  nth_rw 2 [← hxor]
-  rw [PMF.bind_map]
-  rfl
-
-private theorem prgFromPRF_ratchetDomainTags_split {kdf}
-    (hlen : ∀ key query, query.length = 2 → (kdf key query).length = key.length)
-    {n : ℕ} {seed : List Bool} (hseed : seed.length = n) :
-    let w := prgFromPRF kdf (fun _ => 3) (fun _ => 2) (fun _ => ratchetDomainTags) seed
-    w.take n = kdf seed [false, false] ∧
-    (w.drop n).take n = kdf seed [false, true] ∧
-    (w.drop n).drop n = kdf seed [true, false] := by
-  have h0 : (kdf seed [false, false]).length = n := by
-    simpa [hseed] using hlen seed [false, false] rfl
-  have h1 : (kdf seed [false, true]).length = n := by
-    simpa [hseed] using hlen seed [false, true] rfl
-  have hw : prgFromPRF kdf (fun _ => 3) (fun _ => 2) (fun _ => ratchetDomainTags) seed =
-      kdf seed [false, false] ++ (kdf seed [false, true] ++ kdf seed [true, false]) := by
-    simp [prgFromPRF, ratchetDomainTags, List.ofFn_succ, BitString.ofList]
-  exact ⟨by rw [hw, List.take_left' h0], by rw [hw, List.drop_left' h0, List.take_left' h1],
-    by rw [hw, List.drop_left' h0, List.drop_left' h1]⟩
-
-private theorem prgFromPRF_msgKeyDomainTag_eq (seed : List Bool) :
-    prgFromPRF kdf (fun _ => 1) (fun _ => 2) (fun _ => msgKeyDomainTag) seed =
-      kdf seed [true, false] := by
-  have htag : List.ofFn (msgKeyDomainTag 0) = [true, false] := by decide
-  rw [prgFromPRF, List.ofFn_succ, List.ofFn_zero, htag]
-  simp
-
-private theorem uniformList_three_split {β : Type} (n : ℕ)
-    (f : List Bool → List Bool → List Bool → PMF β) :
-    (BitString.uniformList (3 * n)).bind (fun w =>
-      f (w.take n) ((w.drop n).take n) ((w.drop n).drop n)) =
-    (BitString.uniformList n).bind fun a => (BitString.uniformList n).bind fun b =>
-      (BitString.uniformList n).bind fun c => f a b c := by
-  rw [show 3 * n = n + (n + n) by omega,
-    BitString.uniformList_bind_split n (n + n) (fun a rest => f a (rest.take n) (rest.drop n))]
-  exact congrArg _ (funext fun a => BitString.uniformList_bind_split n n (fun b c => f a b c))
-
-private noncomputable def wordFSPostproc (useIdeal : Bool) (A : Distinguisher) :
+private noncomputable def wordFSPostproc (useIdeal : Bool) (A : WordFSAdversary) :
     Distinguisher := fun n triple => do
+  let rk1 := triple.take n
+  let rest := triple.drop n
+  let mk0 ← if useIdeal then BitString.sampleList n else pure (rest.drop n)
   let (pk0, _) ← keyGen n
   let (_, ct0) ← encaps n pk0
   let (pk1, sk1) ← keyGen n
-  let rk1 := triple.take n
-  let rest := triple.drop n
-  if useIdeal then
-    let mkIdeal ← BitString.sampleList n
-    A n (encWordFSView (pk0, (ct0, (pk1, (sk1, (rk1, (rest.take n, mkIdeal)))))))
-  else
-    A n (encWordFSView (pk0, (ct0, (pk1, (sk1, (rk1, (rest.take n, rest.drop n)))))))
+  A n ⟨pk0, ct0, pk1, sk1, rk1, rest.take n, mk0⟩
 
 private theorem isPPT_wordFSPostproc {keyGen encaps}
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
-    (useIdeal : Bool) {A : Distinguisher} (hA : IsPPT encBool A) :
+    (useIdeal : Bool) {A : WordFSAdversary} (hA : A.IsPPT) :
     IsPPT encBool (wordFSPostproc keyGen encaps useIdeal A) := by
-  realize_ppt [wordFSPostproc]
+  dsimp only [WordFSAdversary.IsPPT] at hA
+  cases useIdeal <;> realize_ppt [wordFSPostproc]
 
 private theorem eval_wordFSGame_eq_prg {kdf}
     (hlen : ∀ key query, query.length = 2 → (kdf key query).length = key.length)
-    (useIdeal : Bool) (A : Distinguisher) (n : ℕ) :
+    (useIdeal : Bool) (A : WordFSAdversary) (n : ℕ) :
     ProbComp.eval (wordFSGame keyGen encaps kdf useIdeal A n) =
       distinguishingGame (generatorEnsemble (prgFromPRF kdf (fun _ => 3) (fun _ => 2)
-        (fun _ => ratchetDomainTags)) n) (wordFSPostproc keyGen encaps useIdeal A n) := by
+        (fun _ => threeTwoBitTags)) n) (wordFSPostproc keyGen encaps useIdeal A n) := by
   let tail (keys enc : List Bool × List Bool) (rk ck mk : List Bool) : PMF Bool :=
-    (ProbComp.eval (keyGen n)).bind fun nextKeys =>
+    (ProbComp.eval (keyGen n)).bind fun nk =>
       if useIdeal then
-        (BitString.uniformList n).bind fun mkIdeal => ProbComp.eval (A n (encWordFSView
-          (keys.1, (enc.2, (nextKeys.1, (nextKeys.2, (rk, (ck, mkIdeal))))))))
-      else ProbComp.eval (A n (encWordFSView (keys.1, (enc.2, (nextKeys.1, (nextKeys.2,
-        (rk, (ck, mk))))))))
+        (BitString.uniformList n).bind fun m =>
+          ProbComp.eval (A n ⟨keys.1, enc.2, nk.1, nk.2, rk, ck, m⟩)
+      else ProbComp.eval (A n ⟨keys.1, enc.2, nk.1, nk.2, rk, ck, mk⟩)
   trans ((ProbComp.eval (keyGen n)).bind fun keys => (ProbComp.eval (encaps n keys.1)).bind
       fun enc => (BitString.uniformList n).bind fun seed =>
         tail keys enc (kdf seed [false, false]) (kdf seed [false, true]) (kdf seed [true, false]))
@@ -688,51 +803,49 @@ private theorem eval_wordFSGame_eq_prg {kdf}
           tail keys enc (wordDerive kdf n rk0 enc.1 [false, false])
             (wordDerive kdf n rk0 enc.1 [false, true]) (wordDerive kdf n rk0 enc.1 [true, false]))
     · cases useIdeal <;>
-        (simp only [tail, wordFSGame, Bool.false_eq_true, ↓reduceIte, pmf_norm,
-           BitString.eval_sampleList]
+        (simp only [tail, wordFSGame, wordFSRealGame, wordFSIdealGame, Bool.false_eq_true,
+           ↓reduceIte, pmf_norm, BitString.eval_sampleList]
          pmf_swap)
     · exact congrArg _ (funext fun keys => congrArg _ (funext fun enc =>
-        uniformList_bind_listXor_left n enc.1 fun seed =>
+        BitString.uniformList_bind_listXor_left n enc.1 fun seed =>
           tail keys enc (kdf seed [false, false]) (kdf seed [false, true])
             (kdf seed [true, false])))
   · symm
-    trans ((BitString.uniformList n).bind fun seed => (ProbComp.eval (keyGen n)).bind fun keys =>
-        (ProbComp.eval (encaps n keys.1)).bind fun enc =>
-          tail keys enc (kdf seed [false, false]) (kdf seed [false, true]) (kdf seed [true, false]))
-    · cases useIdeal <;>
-        (simp only [tail, distinguishingGame_eq_bind, generatorEnsemble, wordFSPostproc,
-          Bool.false_eq_true, ↓reduceIte, pmf_norm, BitString.eval_sampleList]
-         refine Probability.PMF.bind_congr_on_support _ _ _ fun seed hseed => ?_
-         obtain ⟨h0, h1, h2⟩ := prgFromPRF_ratchetDomainTags_split hlen
-           (BitString.length_of_mem_support_uniformList hseed)
-         simp only [h0, h1, h2])
-    · pmf_swap
+    have hpost (seed : List Bool) (hseed : seed ∈ (BitString.uniformList n).support) :
+        ProbComp.eval (wordFSPostproc keyGen encaps useIdeal A n
+          (prgFromPRF kdf (fun _ => 3) (fun _ => 2) (fun _ => threeTwoBitTags) seed)) =
+          (ProbComp.eval (keyGen n)).bind fun keys => (ProbComp.eval (encaps n keys.1)).bind
+            fun enc => tail keys enc (kdf seed [false, false]) (kdf seed [false, true])
+              (kdf seed [true, false]) := by
+      obtain ⟨h0, h1, h2⟩ := prgFromPRF_threeTwoBitTags_split hlen
+        (BitString.length_of_mem_support_uniformList hseed)
+      cases useIdeal
+      · simp only [tail, wordFSPostproc, Bool.false_eq_true, ↓reduceIte, pmf_norm, h0, h1, h2]
+      · simp only [tail, wordFSPostproc, ↓reduceIte, pmf_norm, BitString.eval_sampleList, h0, h1]
+        pmf_swap
+    simp only [distinguishingGame_eq_bind, generatorEnsemble, pmf_norm]
+    exact (Probability.PMF.bind_congr_on_support _ _ _ hpost).trans (by pmf_swap)
 
-private theorem eval_wordFSPostproc_uniform_eq (A : Distinguisher) (n : ℕ) :
+private theorem eval_wordFSPostproc_uniform_eq (A : WordFSAdversary) (n : ℕ) :
     distinguishingGame (BitString.uniformList (3 * n)) (wordFSPostproc keyGen encaps false A n) =
     distinguishingGame (BitString.uniformList (3 * n)) (wordFSPostproc keyGen encaps true A n) := by
   let f (rk1 ck1 mk0 : List Bool) : PMF Bool :=
     (ProbComp.eval (keyGen n)).bind fun keys => (ProbComp.eval (encaps n keys.1)).bind fun enc =>
-      (ProbComp.eval (keyGen n)).bind fun nextKeys => ProbComp.eval (A n (encWordFSView
-        (keys.1, (enc.2, (nextKeys.1, (nextKeys.2, (rk1, (ck1, mk0))))))))
+      (ProbComp.eval (keyGen n)).bind fun nk =>
+        ProbComp.eval (A n ⟨keys.1, enc.2, nk.1, nk.2, rk1, ck1, mk0⟩)
   simp only [distinguishingGame_eq_bind, wordFSPostproc, Bool.false_eq_true, ↓reduceIte,
-    ProbComp.eval_bind, BitString.eval_sampleList, PMF.monad_bind_eq_bind]
-  rw [show (BitString.uniformList (3 * n)).bind (fun w => (ProbComp.eval (keyGen n)).bind fun k =>
-        (ProbComp.eval (encaps n k.1)).bind fun e => (ProbComp.eval (keyGen n)).bind fun nk =>
-          (BitString.uniformList n).bind fun m => ProbComp.eval (A n (encWordFSView
-            (k.1, (e.2, (nk.1, (nk.2, (w.take n, ((w.drop n).take n, m))))))))) =
-      (BitString.uniformList (3 * n)).bind fun w =>
-        (BitString.uniformList n).bind (f (w.take n) ((w.drop n).take n)) from
-    congrArg _ (funext fun _ => by pmf_swap)]
-  rw [uniformList_three_split n f,
-    uniformList_three_split n (fun rk1 ck1 _ => (BitString.uniformList n).bind (f rk1 ck1))]
+    pmf_norm, BitString.eval_sampleList]
+  rw [show 3 * n = n + (n + n) by omega,
+    BitString.uniformList_bind_split3 n n n f,
+    BitString.uniformList_bind_split3 n n n
+      (fun rk1 ck1 _ => (BitString.uniformList n).bind (f rk1 ck1))]
   simp only [PMF.bind_const]
 
-/-- **Asymptotic computational Forward Secrecy of the word-level Double Ratchet**: under
+/-- **Asymptotic computational Forward Secrecy of `wordDoubleRatchet`**: under
 `PseudorandomFunctionOver (fun _ => 2) id kdf` alone (requiring no KEM security for epoch `0` since
 the erased initial root key `rk₀` is uniform), compromising both parties' full epoch-`1` state
 reveals negligible advantage on epoch `0`'s message key against every uniform strict PPT
-distinguisher (`IsPPT encBool`). -/
+`WordFSAdversary`. -/
 theorem wordDoubleRatchet_forwardSecret {keyGen encaps kdf}
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
@@ -741,13 +854,13 @@ theorem wordDoubleRatchet_forwardSecret {keyGen encaps kdf}
     Game.Indistinguishable
       (fun A n => ProbComp.eval (wordFSRealGame keyGen encaps kdf A n))
       (fun A n => ProbComp.eval (wordFSIdealGame keyGen encaps kdf A n))
-      (IsPPT encBool) := by
-  have hprg := indistinguishable_prgFromPRF hkdf (fun _ => ratchetDomainTags)
+      WordFSAdversary.IsPPT := by
+  have hprg := indistinguishable_prgFromPRF hkdf (fun _ => threeTwoBitTags)
     (ComputableInPolyTime.const _) ComputableInPolyTime.id'
   have hstep (b : Bool) : Game.Indistinguishable
       (fun A n => ProbComp.eval (wordFSGame keyGen encaps kdf b A n))
       (fun A n => distinguishingGame (BitString.uniformList (3 * n))
-        (wordFSPostproc keyGen encaps b A n)) (IsPPT encBool) := fun A hA =>
+        (wordFSPostproc keyGen encaps b A n)) WordFSAdversary.IsPPT := fun A hA =>
     (hprg _ (isPPT_wordFSPostproc hkeyGen hencaps b hA)).congr fun n => by
       dsimp only
       rw [eval_wordFSGame_eq_prg keyGen encaps hkdf.length_eq b A]
@@ -756,21 +869,20 @@ theorem wordDoubleRatchet_forwardSecret {keyGen encaps kdf}
       (fun A n => distinguishingGame (BitString.uniformList (3 * n))
         (wordFSPostproc keyGen encaps false A n))
       (fun A n => distinguishingGame (BitString.uniformList (3 * n))
-        (wordFSPostproc keyGen encaps true A n)) (IsPPT encBool) := fun A _ =>
+        (wordFSPostproc keyGen encaps true A n)) WordFSAdversary.IsPPT := fun A _ =>
     negligible_zero.congr fun n => by
       dsimp only
       rw [eval_wordFSPostproc_uniform_eq, Game.advantage_self]
   exact ((hstep false).trans hmid).trans (hstep true).symm
 
-private noncomputable def wordPCSPostproc (A : Distinguisher) : Distinguisher := fun n mk1 => do
+private noncomputable def wordPCSPostproc (A : WordPCSAdversary) : Distinguisher := fun n mk1 => do
   let (pk0, sk0) ← keyGen n
   let rk0 ← BitString.sampleList n
   let (_, ct0) ← encaps n pk0
   let (pk1, _) ← keyGen n
   let (_, ct1) ← encaps n pk1
   let (pk2, _) ← keyGen n
-  A n (encWordPCSView (pk0, (sk0, (rk0, (kdf rk0 [false, true],
-    (ct0, (pk1, (ct1, (pk2, mk1)))))))))
+  A n ⟨pk0, sk0, rk0, kdf rk0 [false, true], ct0, pk1, ct1, pk2, mk1⟩
 
 private theorem isPPT_wordPCSPostproc {keyGen encaps kdf}
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
@@ -778,62 +890,67 @@ private theorem isPPT_wordPCSPostproc {keyGen encaps kdf}
       (fun p => encaps p.1 p.2))
     (hkdf : ComputableInPolyTime (fun p : List Bool × List Bool => kdf p.1 p.2)
       (encProd encBits encBits) encBits)
-    {A : Distinguisher} (hA : IsPPT encBool A) :
+    {A : WordPCSAdversary} (hA : A.IsPPT) :
     IsPPT encBool (wordPCSPostproc keyGen encaps kdf A) := by
+  dsimp only [WordPCSAdversary.IsPPT] at hA
   realize_ppt [wordPCSPostproc]
 
-private theorem eval_kemRealGame_wordPCSToKEM (A : Distinguisher) (n : ℕ) :
+private theorem eval_kemRealGame_wordPCSToKEM (A : WordPCSAdversary) (n : ℕ) :
     ProbComp.eval (kemRealGame keyGen encaps
       (wordPCSToKEMDistinguisher keyGen encaps kdf A) n) =
       ProbComp.eval (wordPCSRealGame keyGen encaps kdf A n) := by
-  simp only [kemRealGame, kemRealGameWith, wordPCSToKEMDistinguisher, wordPCSRealGame, wordPCSGame,
+  simp only [kemRealGame, kemRealGameWith, wordPCSToKEMDistinguisher, wordPCSRealGame,
     encKEMChallenge, encProd_apply, encBits_apply, undelimit_delimit_append,
-    dropDelimited_delimit_append, Bool.false_eq_true, ↓reduceIte]
+    dropDelimited_delimit_append]
   pmf_swap
 
-private theorem eval_kemIdealGame_wordPCSToKEM_eq_prg (A : Distinguisher) (n : ℕ) :
+private theorem eval_kemIdealGame_wordPCSToKEM_eq_prg (A : WordPCSAdversary) (n : ℕ) :
     ProbComp.eval (kemIdealGame id keyGen encaps
       (wordPCSToKEMDistinguisher keyGen encaps kdf A) n) =
       distinguishingGame
-        (generatorEnsemble (prgFromPRF kdf (fun _ => 1) (fun _ => 2)
-          (fun _ => msgKeyDomainTag)) n)
+        (generatorEnsemble (fun s => kdf s [true, false]) n)
         (wordPCSPostproc keyGen encaps kdf A n) := by
   simp only [kemIdealGame, kemIdealGameWith, kemRealGameWith, encKEMChallenge, encProd_apply,
-    encBits_apply, id_eq]
-  simp only [wordPCSToKEMDistinguisher, wordDerive, distinguishingGame_eq_bind, generatorEnsemble,
-    wordPCSPostproc, prgFromPRF_msgKeyDomainTag_eq, undelimit_delimit_append,
-    dropDelimited_delimit_append, ProbComp.eval_bind, BitString.eval_sampleList, PMF.bind_map,
-    Function.comp_def, PMF.monad_bind_eq_bind]
+    encBits_apply, id_eq, wordPCSToKEMDistinguisher, wordDerive, distinguishingGame_eq_bind,
+    generatorEnsemble, wordPCSPostproc, undelimit_delimit_append, dropDelimited_delimit_append,
+    pmf_norm, BitString.eval_sampleList]
   trans ((ProbComp.eval (keyGen n)).bind fun keys1 => (ProbComp.eval (encaps n keys1.1)).bind
       fun enc1 => (ProbComp.eval (keyGen n)).bind fun keys0 => (BitString.uniformList n).bind
         fun rk0 => (ProbComp.eval (encaps n keys0.1)).bind fun enc0 =>
           (BitString.uniformList n).bind fun seed => (ProbComp.eval (keyGen n)).bind fun keys2 =>
-            ProbComp.eval (A n (encWordPCSView (keys0.1, (keys0.2, (rk0, (kdf rk0 [false, true],
-              (enc0.2, (keys1.1, (enc1.2, (keys2.1, kdf seed [true, false])))))))))))
-  · refine congrArg _ (funext fun keys1 => congrArg _ (funext fun enc1 => ?_))
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun keys0 => (PMF.bind_comm _ _ _).trans (congrArg _ (funext
-      fun rk0 => (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun enc0 =>
-        uniformList_bind_listXor_right n
-          (kdf (BitString.listXor n [rk0, enc0.1]) [false, false]) fun seed =>
-            (ProbComp.eval (keyGen n)).bind fun keys2 => ProbComp.eval (A n (encWordPCSView
-              (keys0.1, (keys0.2, (rk0, (kdf rk0 [false, true], (enc0.2, (keys1.1, (enc1.2,
-                (keys2.1, kdf seed [true, false])))))))))))))))
+            ProbComp.eval (A n ⟨keys0.1, keys0.2, rk0, kdf rk0 [false, true], enc0.2,
+              keys1.1, enc1.2, keys2.1, kdf seed [true, false]⟩))
+  · trans ((ProbComp.eval (keyGen n)).bind fun keys1 => (ProbComp.eval (encaps n keys1.1)).bind
+        fun enc1 => (ProbComp.eval (keyGen n)).bind fun keys0 => (BitString.uniformList n).bind
+          fun rk0 => (ProbComp.eval (encaps n keys0.1)).bind fun enc0 =>
+            (BitString.uniformList n).bind fun cka1 => (ProbComp.eval (keyGen n)).bind fun keys2 =>
+              ProbComp.eval (A n ⟨keys0.1, keys0.2, rk0, kdf rk0 [false, true], enc0.2,
+                keys1.1, enc1.2, keys2.1,
+                kdf (BitString.listXor n [kdf (BitString.listXor n [rk0, enc0.1]) [false, false],
+                  cka1]) [true, false]⟩))
+    · pmf_swap
+    · exact congrArg _ (funext fun keys1 => congrArg _ (funext fun enc1 => congrArg _ (funext
+        fun keys0 => congrArg _ (funext fun rk0 => congrArg _ (funext fun enc0 =>
+          BitString.uniformList_bind_listXor_right n
+            (kdf (BitString.listXor n [rk0, enc0.1]) [false, false]) fun seed =>
+              (ProbComp.eval (keyGen n)).bind fun keys2 =>
+                ProbComp.eval (A n ⟨keys0.1, keys0.2, rk0, kdf rk0 [false, true], enc0.2,
+                  keys1.1, enc1.2, keys2.1, kdf seed [true, false]⟩))))))
   · pmf_swap
 
-private theorem eval_wordPCSPostproc_uniform_eq (A : Distinguisher) (n : ℕ) :
-    distinguishingGame (BitString.uniformList (1 * n))
+private theorem eval_wordPCSPostproc_uniform_eq (A : WordPCSAdversary) (n : ℕ) :
+    distinguishingGame (BitString.uniformList n)
       (wordPCSPostproc keyGen encaps kdf A n) =
     ProbComp.eval (wordPCSIdealGame keyGen encaps kdf A n) := by
-  simp only [one_mul, distinguishingGame_eq_bind, wordPCSPostproc, wordPCSIdealGame, wordPCSGame,
-    ↓reduceIte, ProbComp.eval_bind, BitString.eval_sampleList, PMF.monad_bind_eq_bind]
+  simp only [distinguishingGame_eq_bind, wordPCSPostproc, wordPCSIdealGame, pmf_norm,
+    BitString.eval_sampleList]
   pmf_swap
 
 /-- **Asymptotic computational 1-Epoch Post-Compromise Security (PCS) Healing**: under
 `Encryption.KEMINDCPA` for `(keyGen, encaps)` and `PseudorandomFunctionOver (fun _ => 2) id kdf`,
 after full compromise of both parties' epoch-`0` state `(pk₀, sk₀, rk₀, ck₀)`, performing a single
-uncorrupted asymmetric CKA ratchet epoch restores indistinguishability of epoch `1`'s message key
-against every uniform strict PPT distinguisher (`IsPPT encBool`). -/
+uncorrupted asymmetric CKA ratchet epoch of `wordDoubleRatchet` restores indistinguishability of
+epoch `1`'s message key against every uniform strict PPT `WordPCSAdversary`. -/
 theorem wordDoubleRatchet_pcsOneEpochSecure {keyGen encaps kdf}
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
@@ -843,102 +960,22 @@ theorem wordDoubleRatchet_pcsOneEpochSecure {keyGen encaps kdf}
     Game.Indistinguishable
       (fun A n => ProbComp.eval (wordPCSRealGame keyGen encaps kdf A n))
       (fun A n => ProbComp.eval (wordPCSIdealGame keyGen encaps kdf A n))
-      (IsPPT encBool) := by
-  have hprg := indistinguishable_prgFromPRF hkdf (fun _ => msgKeyDomainTag)
-    (ComputableInPolyTime.const _) ComputableInPolyTime.id'
+      WordPCSAdversary.IsPPT := by
+  have hprf := indistinguishable_twoBitPRF hkdf true false
   refine Game.Indistinguishable.trans (middle := fun A n =>
     ProbComp.eval (kemIdealGame id keyGen encaps (wordPCSToKEMDistinguisher keyGen encaps kdf A) n))
     (fun A hA => (hkem _ (isPPT_wordPCSToKEMDistinguisher hkeyGen hencaps hkdf.polyTime hA)).congr
       fun n => by
         dsimp only
         rw [eval_kemRealGame_wordPCSToKEM])
-    (fun A hA => (hprg _ (isPPT_wordPCSPostproc hkeyGen hencaps hkdf.polyTime hA)).congr
+    (fun A hA => (hprf _ (isPPT_wordPCSPostproc hkeyGen hencaps hkdf.polyTime hA)).congr
       fun n => by
-        simp only [id_eq]
+        dsimp only
         rw [eval_kemIdealGame_wordPCSToKEM_eq_prg, eval_wordPCSPostproc_uniform_eq])
 
 end WordLevel
 
-/-! ### Non-Vacuity Witnesses (`Correct` and `Game.advantage = 0 < 1`) -/
-
-/-- Concrete bitstring XOR KEM at width `n` witnessing `KEM.Correct` and `ofKEM_correct`. -/
-noncomputable def otpKEM (n : ℕ) : KEM (BitString n) (BitString n) (BitString n) (BitString n) where
-  keyGen := do
-    let pad ← ProbComp.uniform (BitString n)
-    return (pad, pad)
-  encaps pk := do
-    let key ← ProbComp.uniform (BitString n)
-    return (fun i => pk i ^^ key i, key)
-  decaps sk ct := some (fun i => sk i ^^ ct i)
-
-/-- `otpKEM n` satisfies `KEM.Correct`, witnessing non-vacuity of `kemCKA_correct` and
-`DoubleRatchetScheme.ofKEM_correct`. -/
-theorem otpKEM_correct (n : ℕ) : (otpKEM n).Correct := by
-  intro ⟨pk, sk⟩ hks ⟨ct, key⟩ hck
-  simp only [otpKEM, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hks hck
-  obtain ⟨pad, _, hpk, hsk⟩ := hks
-  obtain ⟨key', _, hct, hk⟩ := hck
-  subst hpk hsk hct hk
-  simp only [otpKEM, Option.some.injEq]
-  exact funext fun i => by cases sk i <;> cases key i <;> rfl
-
-/-- Idealized word-level KEM key generation sampling independent uniform `n`-bit keys. -/
-noncomputable def idealWordKeyGen (n : ℕ) : ProbComp (List Bool × List Bool) :=
-  do return (← BitString.sampleList n, ← BitString.sampleList n)
-
-/-- Idealized word-level KEM encapsulation sampling independent uniform `n`-bit key and ct. -/
-noncomputable def idealWordEncaps (n : ℕ) (_pk : List Bool) : ProbComp (List Bool × List Bool) :=
-  do return (← BitString.sampleList n, ← BitString.sampleList n)
-
-/-- Non-vacuity witness KDF for `wordFSRealGame` returning the seed only on `[true, false]`. -/
-def idealFSWitnessKDF (seed tag : List Bool) : List Bool := if tag = [true, false] then seed else []
-
-/-- **Non-vacuity witness for `wordFSRealGame`**: with `idealWordKeyGen`, `idealWordEncaps`, and
-`idealFSWitnessKDF`, every distinguisher has exact `Game.advantage = 0` (`< 1`). -/
-theorem advantage_wordFS_ideal_eq_zero (A : Distinguisher) (n : ℕ) :
-    Game.advantage
-      (ProbComp.eval (wordFSRealGame idealWordKeyGen idealWordEncaps idealFSWitnessKDF A n))
-      (ProbComp.eval (wordFSIdealGame idealWordKeyGen idealWordEncaps idealFSWitnessKDF A n)) =
-      0 := by
-  suffices ProbComp.eval (wordFSRealGame idealWordKeyGen idealWordEncaps idealFSWitnessKDF A n) =
-      ProbComp.eval (wordFSIdealGame idealWordKeyGen idealWordEncaps idealFSWitnessKDF A n) by
-    rw [this, Game.advantage_self]
-  simp only [wordFSRealGame, wordFSIdealGame, wordFSGame, wordDerive, idealFSWitnessKDF,
-    idealWordEncaps, Bool.false_eq_true, ↓reduceIte, ite_eq_right (by decide : ([false, false] :
-      List Bool) ≠ [true, false]), ite_eq_right (by decide : ([false, true] : List Bool) ≠
-      [true, false]), ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-    PMF.bind_bind, PMF.pure_bind]
-  refine congrArg _ (funext fun keys0 => congrArg _ (funext fun rk0 => ?_))
-  rw [uniformList_bind_listXor_right n rk0 (fun mk => (BitString.uniformList n).bind fun ct0 =>
-    (ProbComp.eval (idealWordKeyGen n)).bind fun keys1 =>
-      ProbComp.eval (A n (encWordFSView (keys0.1, (ct0, (keys1.1, (keys1.2, ([], ([], mk))))))))),
-    PMF.bind_const]
-  pmf_swap
-
-/-- **Non-vacuity witness for `wordPCSRealGame`**: with `idealWordKeyGen`, `idealWordEncaps`, and
-identity KDF `fun seed _ => seed`, every distinguisher has exact `Game.advantage = 0` (`< 1`). -/
-theorem advantage_wordPCS_ideal_eq_zero (A : Distinguisher) (n : ℕ) :
-    Game.advantage
-      (ProbComp.eval (wordPCSRealGame idealWordKeyGen idealWordEncaps (fun s _ => s) A n))
-      (ProbComp.eval (wordPCSIdealGame idealWordKeyGen idealWordEncaps (fun s _ => s) A n)) =
-      0 := by
-  suffices ProbComp.eval (wordPCSRealGame idealWordKeyGen idealWordEncaps (fun s _ => s) A n) =
-      ProbComp.eval (wordPCSIdealGame idealWordKeyGen idealWordEncaps (fun s _ => s) A n) by
-    rw [this, Game.advantage_self]
-  simp only [wordPCSRealGame, wordPCSIdealGame, wordPCSGame, wordDerive, idealWordEncaps,
-    Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind]
-  refine congrArg _ (funext fun keys0 => congrArg _ (funext fun rk0 =>
-    congrArg _ (funext fun cka0 => congrArg _ (funext fun ct0 =>
-      congrArg _ (funext fun keys1 => ?_)))))
-  rw [uniformList_bind_listXor_right n (BitString.listXor n [rk0, cka0]) (fun mk =>
-    (BitString.uniformList n).bind fun ct1 => (ProbComp.eval (idealWordKeyGen n)).bind fun keys2 =>
-      ProbComp.eval (A n (encWordPCSView (keys0.1, (keys0.2, (rk0, (rk0, (ct0,
-        (keys1.1, (ct1, (keys2.1, mk))))))))))), PMF.bind_const]
-  pmf_swap
-
-/-! ### Negative Attack Witnesses (`advantage = 1` Key Recovery and `≥ 1/2` Distinguishing) -/
+/-! ### Typed 1-Epoch PCS Key-Recovery Experiment -/
 
 /-- Adversary leakage in the 1-Epoch PCS key-recovery experiment (without the challenge key). -/
 structure PCSLeakage (SendState RecvState CKAMsg RootKey ChainKey : Type) where
@@ -966,195 +1003,156 @@ def pcsKeyRecoveryExperiment {SendState RecvState CKAMsg CKAKey RootKey ChainKey
     let guess ← A ⟨s0, r0, rec0.ratchetMsg, rec1.ratchetMsg⟩
     return decide (guess = rec1.senderMsgKey)
 
-/-- Broken static (non-asymmetric-ratcheting) `CKA` injecting no fresh asymmetric entropy. -/
-def staticCKA (n : ℕ) : CKA Unit Unit Unit (List Bool) :=
+/-! ### Checked Non-Vacuity and Negative Attack Witnesses -/
+
+private noncomputable def otpKEM (n : ℕ) :
+    KEM (BitString n) (BitString n) (BitString n) (BitString n) where
+  keyGen := do
+    let pad ← ProbComp.uniform (BitString n)
+    return (pad, pad)
+  encaps pk := do
+    let key ← ProbComp.uniform (BitString n)
+    return (fun i => pk i ^^ key i, key)
+  decaps sk ct := some (fun i => sk i ^^ ct i)
+
+private example (n : ℕ) : (otpKEM n).Correct := by
+  intro ⟨pk, sk⟩ hks ⟨ct, key⟩ hck
+  supp_cases hks [otpKEM]
+  supp_cases hck [otpKEM]
+  simp only [otpKEM, Option.some.injEq]
+  exact funext fun i => by cases sk i <;> cases key i <;> rfl
+
+private def idealFSWitnessKDF (seed tag : List Bool) : List Bool :=
+  if tag = [true, false] then seed else []
+
+-- Non-vacuity witness for `wordFSRealGame`: exact `Game.advantage = 0` for all adversaries.
+private example (A : WordFSAdversary) (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (wordFSRealGame idealWordKeyGen idealWordEncaps idealFSWitnessKDF A n))
+      (ProbComp.eval (wordFSIdealGame idealWordKeyGen idealWordEncaps idealFSWitnessKDF A n)) =
+      0 := by
+  suffices ProbComp.eval (wordFSRealGame idealWordKeyGen idealWordEncaps idealFSWitnessKDF A n) =
+      ProbComp.eval (wordFSIdealGame idealWordKeyGen idealWordEncaps idealFSWitnessKDF A n) by
+    rw [this, Game.advantage_self]
+  simp only [wordFSRealGame, wordFSIdealGame, wordDerive, idealFSWitnessKDF, idealWordEncaps,
+    ↓reduceIte, ite_eq_right (by decide : ([false, false] : List Bool) ≠ [true, false]),
+    ite_eq_right (by decide : ([false, true] : List Bool) ≠ [true, false]),
+    pmf_norm, BitString.eval_sampleList]
+  refine congrArg _ (funext fun keys0 => congrArg _ (funext fun rk0 => ?_))
+  rw [BitString.uniformList_bind_listXor_right n rk0 (fun mk => (BitString.uniformList n).bind
+    fun ct0 => (ProbComp.eval (idealWordKeyGen n)).bind fun keys1 =>
+      ProbComp.eval (A n ⟨keys0.1, ct0, keys1.1, keys1.2, [], [], mk⟩)), PMF.bind_const]
+  pmf_swap
+
+-- Non-vacuity witness for `wordPCSRealGame`: exact `Game.advantage = 0` for all adversaries.
+private example (A : WordPCSAdversary) (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (wordPCSRealGame idealWordKeyGen idealWordEncaps (fun s _ => s) A n))
+      (ProbComp.eval (wordPCSIdealGame idealWordKeyGen idealWordEncaps (fun s _ => s) A n)) =
+      0 := by
+  suffices ProbComp.eval (wordPCSRealGame idealWordKeyGen idealWordEncaps (fun s _ => s) A n) =
+      ProbComp.eval (wordPCSIdealGame idealWordKeyGen idealWordEncaps (fun s _ => s) A n) by
+    rw [this, Game.advantage_self]
+  simp only [wordPCSRealGame, wordPCSIdealGame, wordDerive, idealWordEncaps, pmf_norm,
+    BitString.eval_sampleList]
+  refine congrArg _ (funext fun keys0 => congrArg _ (funext fun rk0 =>
+    congrArg _ (funext fun cka0 => congrArg _ (funext fun ct0 =>
+      congrArg _ (funext fun keys1 => ?_)))))
+  rw [BitString.uniformList_bind_listXor_right n (BitString.listXor n [rk0, cka0]) (fun mk =>
+    (BitString.uniformList n).bind fun ct1 => (ProbComp.eval (idealWordKeyGen n)).bind fun keys2 =>
+      ProbComp.eval (A n ⟨keys0.1, keys0.2, rk0, rk0, ct0, keys1.1, ct1, keys2.1, mk⟩)),
+    PMF.bind_const]
+  pmf_swap
+
+private def staticCKA (n : ℕ) : CKA Unit Unit Unit (List Bool) :=
   ⟨pure ((), ()), fun _ => pure ((), (), List.replicate n false),
     fun _ _ => some ((), List.replicate n false)⟩
 
-/-- Concrete broken symmetric-only Double Ratchet without asymmetric entropy (`staticCKA n`). -/
-noncomputable def staticDoubleRatchet (n : ℕ) :
+private noncomputable def staticDoubleRatchet (n : ℕ) :
     DoubleRatchetScheme Unit Unit Unit (List Bool) (List Bool) (List Bool) (List Bool) :=
   ⟨staticCKA n, BitString.sampleList n, id,
     fun rk ckaKey => let next := BitString.listXor n [rk, ckaKey]; ⟨next, next, next⟩,
     fun ck => (ck, ck)⟩
 
-/-- `staticDoubleRatchet n` satisfies full multi-epoch functional correctness despite providing no
-post-compromise security. -/
-theorem staticDoubleRatchet_correct (n : ℕ) : (staticDoubleRatchet n).Correct := by
+private example (n : ℕ) : (staticDoubleRatchet n).Correct := by
   refine DoubleRatchetScheme.correct_of_ckaInv _ (fun _ _ => True) (fun _ _ _ => trivial)
     (fun _ _ _ nextR msg key hsend => ?_)
-  simp only [staticDoubleRatchet, staticCKA, ProbComp.eval_pure, PMF.support_pure,
-    Set.mem_singleton_iff, Prod.mk.injEq] at hsend
-  obtain ⟨_, _, rfl⟩ := hsend
+  supp_cases hsend [staticDoubleRatchet, staticCKA]
   exact ⟨(), rfl, trivial⟩
 
-/-- Deterministic 1-epoch PCS key-recovery attacker against `staticDoubleRatchet n`. -/
-def staticPCSKeyRecoveryAttacker (n : ℕ)
+private def staticPCSKeyRecoveryAttacker (n : ℕ)
     (leak : PCSLeakage Unit Unit Unit (List Bool) (List Bool)) : ProbComp (List Bool) :=
   let rk1 := BitString.listXor n [leak.leakedSenderState.rootKey, List.replicate n false]
   pure (BitString.listXor n [rk1, List.replicate n false])
 
-/-- **Negative attack witness (key recovery, `Game.advantage = 1`)**: after epoch-`0` state
-compromise, `staticPCSKeyRecoveryAttacker n` recovers epoch `1`'s exact message key of
-`staticDoubleRatchet n` with `Game.advantage ... (PMF.pure false) = 1`. -/
-theorem staticPCS_keyRecovery_advantage_eq_one (n : ℕ) :
+-- Negative witness for `pcsKeyRecoveryExperiment`: static ratchet yields advantage 1.
+private example (n : ℕ) :
     Game.advantage
       (ProbComp.eval (pcsKeyRecoveryExperiment (staticDoubleRatchet n)
         (staticPCSKeyRecoveryAttacker n)))
       (PMF.pure false) = 1 := by
   suffices ProbComp.eval (pcsKeyRecoveryExperiment (staticDoubleRatchet n)
       (staticPCSKeyRecoveryAttacker n)) = PMF.pure true by
-    rw [this, Game.advantage_pure_false]
-    simp [Game.succProbability]
+    rw [this, Game.advantage_pure_false, Game.succProbability]
+    simp
   simp only [pcsKeyRecoveryExperiment, DoubleRatchetScheme.initStates,
     DoubleRatchetScheme.asymmetricStep, staticDoubleRatchet, staticCKA,
-    staticPCSKeyRecoveryAttacker, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind, decide_true, PMF.bind_const]
+    staticPCSKeyRecoveryAttacker, pmf_norm, BitString.eval_sampleList, decide_true, PMF.bind_const]
 
-/-- Real-valued probability corollary: `Pr[pcsKeyRecoveryExperiment ...] = 1`. -/
-theorem staticPCS_keyRecovery_prob_eq_one (n : ℕ) :
-    Pr[pcsKeyRecoveryExperiment (staticDoubleRatchet n) (staticPCSKeyRecoveryAttacker n)] = 1 := by
-  have h := congrArg (fun x : ℝ≥0 => (x : ℝ)) (staticPCS_keyRecovery_advantage_eq_one n)
-  simpa only [Game.advantage_pure_false, Game.coe_succProbability, NNReal.coe_one] using h
+private def brokenLeakKDF (seed _tag : List Bool) : List Bool := seed
 
-private theorem succProbability_bind_uniformList_decide_eq {α : Type} (μ : PMF α) (n : ℕ)
-    (target : α → List Bool) (htarget : ∀ a ∈ μ.support, (target a).length = n) :
-    Game.succProbability
-      (μ.bind fun a => (BitString.uniformList n).bind fun x => PMF.pure (decide (x = target a))) =
-      (2 ^ n : ℝ≥0)⁻¹ := by
-  rw [Game.succProbability, PMF.bind_apply]
-  have hcongr (a : α) :
-      μ a * ((BitString.uniformList n).bind fun x => PMF.pure (decide (x = target a))) true =
-        μ a * (((2 ^ n : ℝ≥0)⁻¹ : ℝ≥0) : ENNReal) := by
-    by_cases ha : a ∈ μ.support
-    · rw [PMF.bind_apply, tsum_eq_single (target a) (fun x hx => by simp [hx])]
-      simp [BitString.uniformList_apply, htarget a ha]
-    · rw [(PMF.apply_eq_zero_iff μ a).mpr ha, zero_mul, zero_mul]
-  simp_rw [hcongr]
-  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ENNReal.toNNReal_coe]
+private def brokenWordFSAttacker : WordFSAdversary := fun _ view =>
+  pure (view.rk1 == view.challengeKey)
 
-private theorem not_negligible_one_sub_inv_two_pow {f : ℕ → ℝ≥0}
-    (hf : ∀ n, f n = 1 - (2 ^ n : ℝ≥0)⁻¹) : ¬ Negligible f := by
-  intro hneg
-  have hlim : Filter.Tendsto f Filter.atTop (nhds 0) := by
-    simpa only [pow_zero, one_mul] using hneg 0
-  have hge : ∀ᶠ n in Filter.atTop, (1 / 2 : ℝ≥0) ≤ f n := by
-    filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-    have hinv : (2 ^ n : ℝ≥0)⁻¹ ≤ (1 / 2 : ℝ≥0) := by
-      rw [one_div]
-      exact inv_anti₀ (by positivity) (by exact_mod_cast Nat.le_self_pow (by omega : n ≠ 0) 2)
-    rw [hf n]
-    exact le_tsub_of_add_le_right ((add_le_add le_rfl hinv).trans_eq (by norm_num))
-  have hle0 : (1 / 2 : ℝ≥0) ≤ 0 := ge_of_tendsto hlim hge
-  norm_num at hle0
+private theorem isPPT_brokenWordFSAttacker : brokenWordFSAttacker.IsPPT := by
+  realize_ppt [WordFSAdversary.IsPPT, brokenWordFSAttacker]
 
-private theorem beq_eq_decide_comm {α : Type} [BEq α] [LawfulBEq α] [DecidableEq α] (a b : α) :
-    (a == b) = decide (b = a) := by
-  by_cases h : b = a
-  · subst h
-    simp
-  · simp [h, Ne.symm h]
-
-private theorem not_indistinguishable_of_pure_true_uniform
-    {G₀ G₁ : Distinguisher → ℕ → PMF Bool} {A : Distinguisher} (hA : IsPPT encBool A)
-    {α : ℕ → Type} (μ : ∀ n, PMF (α n)) (target : ∀ n, α n → List Bool)
-    (htarget : ∀ n a, a ∈ (μ n).support → (target n a).length = n)
-    (hreal : ∀ n, G₀ A n = PMF.pure true)
-    (hideal : ∀ n, G₁ A n = (μ n).bind fun a => (BitString.uniformList n).bind fun x =>
-      PMF.pure (decide (x = target n a))) :
-    ¬ Game.Indistinguishable G₀ G₁ (IsPPT encBool) := by
-  intro hsec
-  refine not_negligible_one_sub_inv_two_pow (fun n => ?_) (hsec A hA)
-  rw [hreal n, hideal n, Game.advantage_pure_true_left, Game.failProbability_eq,
-    succProbability_bind_uniformList_decide_eq (μ n) n (target n) (htarget n)]
-
-/-- Broken word-level KDF ignoring domain tags, leaking epoch `0`'s message key into `rk₁`. -/
-def brokenLeakKDF (seed _tag : List Bool) : List Bool := seed
-
-/-- Uniform strict PPT attacker breaking word-level Forward Secrecy on `brokenLeakKDF`. -/
-def brokenWordFSAttacker : Distinguisher := fun _ view =>
-  let r4 := dropDelimited (dropDelimited (dropDelimited (dropDelimited view)))
-  pure (undelimit r4 == dropDelimited (dropDelimited r4))
-
-/-- `brokenWordFSAttacker` is uniform strict PPT. -/
-theorem isPPT_brokenWordFSAttacker : IsPPT encBool brokenWordFSAttacker := by
-  realize_ppt [brokenWordFSAttacker]
-
-/-- **Negative attack witness for `wordFSRealGame`**: when the KDF omits domain separation
-(`brokenLeakKDF`), `wordFSRealGame` is NOT indistinguishable from `wordFSIdealGame`, because
-`brokenWordFSAttacker` achieves advantage `1 - (2 ^ n)⁻¹` (`≥ 1 / 2` for `n ≥ 1`). -/
-theorem not_wordFS_leakingKDF :
+-- Negative witness for `wordFSRealGame` / `wordFSIdealGame` under a non-domain-separated KDF.
+private example :
     ¬ Game.Indistinguishable
       (fun A n => ProbComp.eval (wordFSRealGame idealWordKeyGen idealWordEncaps brokenLeakKDF A n))
       (fun A n => ProbComp.eval (wordFSIdealGame idealWordKeyGen idealWordEncaps brokenLeakKDF A n))
-      (IsPPT encBool) := by
-  refine not_indistinguishable_of_pure_true_uniform isPPT_brokenWordFSAttacker
+      WordFSAdversary.IsPPT := by
+  refine Game.not_indistinguishable_of_pure_true_uniformList isPPT_brokenWordFSAttacker
     (fun n => (BitString.uniformList n).bind fun rk0 =>
       (BitString.uniformList n).map fun k0 => BitString.listXor n [rk0, k0])
     (fun _ => id) (fun n target ht => ?_) (fun n => ?_) (fun n => ?_)
   · supp_cases ht
     exact BitString.length_listXor n _
-  · simp only [wordFSRealGame, wordFSGame, wordDerive, brokenLeakKDF, brokenWordFSAttacker,
-      encWordFSView, encProd_apply, encBits_apply, undelimit_delimit_append,
-      dropDelimited_delimit_append, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
-  · simp only [wordFSIdealGame, wordFSGame, wordDerive, brokenLeakKDF, brokenWordFSAttacker,
-      idealWordKeyGen, idealWordEncaps, encWordFSView, encProd_apply, encBits_apply,
-      undelimit_delimit_append, dropDelimited_delimit_append, ↓reduceIte, pmf_norm,
-      BitString.eval_sampleList, PMF.bind_const]
-    refine congrArg _ (funext fun rk0 => congrArg _ (funext fun k0 =>
-      congrArg _ (funext fun mkIdeal => congrArg PMF.pure (beq_eq_decide_comm _ _))))
+  · simp only [wordFSRealGame, wordDerive, brokenLeakKDF, brokenWordFSAttacker, beq_self_eq_true,
+      pmf_norm, PMF.bind_const]
+  · simp only [wordFSIdealGame, wordDerive, brokenLeakKDF, brokenWordFSAttacker, idealWordKeyGen,
+      idealWordEncaps, id_eq, pmf_norm, BitString.eval_sampleList, PMF.bind_const]
 
-/-- Broken static word-level KEM outputting empty keys (no fresh asymmetric entropy). -/
-def brokenStaticKeyGen (_n : ℕ) : ProbComp (List Bool × List Bool) := pure ([], [])
-
-/-- Broken static word-level KEM encapsulation outputting all-zero `n`-bit keys. -/
-def brokenStaticEncaps (n : ℕ) (_pk : List Bool) : ProbComp (List Bool × List Bool) :=
-  pure (List.replicate n false, [])
-
-/-- Uniform strict PPT attacker breaking word-level 1-Epoch PCS on `brokenStaticKeyGen` /
-`brokenStaticEncaps`. -/
-def brokenWordPCSAttacker (kdf : List Bool → List Bool → List Bool) : Distinguisher :=
+private def brokenWordPCSAttacker (kdf : List Bool → List Bool → List Bool) : WordPCSAdversary :=
   fun n view =>
-    let r2 := dropDelimited (dropDelimited view)
-    let r7 := dropDelimited (dropDelimited (dropDelimited (dropDelimited (dropDelimited r2))))
-    pure (wordDerive kdf n (wordDerive kdf n (undelimit r2) (List.replicate n false) [false, false])
-      (List.replicate n false) [true, false] == dropDelimited r7)
+    let rk1 := wordDerive kdf n view.rk0 (List.replicate n false) [false, false]
+    pure (wordDerive kdf n rk1 (List.replicate n false) [true, false] == view.challengeKey)
 
-/-- `brokenWordPCSAttacker` is uniform strict PPT whenever `kdf` is polynomial time. -/
-theorem isPPT_brokenWordPCSAttacker {kdf : List Bool → List Bool → List Bool}
+private theorem isPPT_brokenWordPCSAttacker {kdf : List Bool → List Bool → List Bool}
     (hkdf : ComputableInPolyTime (fun p : List Bool × List Bool => kdf p.1 p.2)
       (encProd encBits encBits) encBits) :
-    IsPPT encBool (brokenWordPCSAttacker kdf) := by
-  realize_ppt [brokenWordPCSAttacker, wordDerive]
+    (brokenWordPCSAttacker kdf).IsPPT := by
+  realize_ppt [WordPCSAdversary.IsPPT, brokenWordPCSAttacker, wordDerive]
 
-/-- **Negative attack witness for `wordPCSRealGame`**: when the KEM provides no fresh asymmetric
-entropy (`brokenStaticKeyGen`, `brokenStaticEncaps`), `wordPCSRealGame` is NOT indistinguishable
-from `wordPCSIdealGame` for any polynomial-time length-preserving `kdf`, because
-`brokenWordPCSAttacker kdf` achieves advantage `1 - (2 ^ n)⁻¹` (`≥ 1 / 2` for `n ≥ 1`). -/
-theorem not_wordPCS_staticKEM {kdf : List Bool → List Bool → List Bool}
+-- Negative witness for `wordPCSRealGame` / `wordPCSIdealGame` under a static zero-entropy KEM.
+private example {kdf : List Bool → List Bool → List Bool}
     (hkdf : ComputableInPolyTime (fun p : List Bool × List Bool => kdf p.1 p.2)
       (encProd encBits encBits) encBits)
     (hlen : ∀ key query, query.length = 2 → (kdf key query).length = key.length) :
     ¬ Game.Indistinguishable
       (fun A n => ProbComp.eval (wordPCSRealGame brokenStaticKeyGen brokenStaticEncaps kdf A n))
       (fun A n => ProbComp.eval (wordPCSIdealGame brokenStaticKeyGen brokenStaticEncaps kdf A n))
-      (IsPPT encBool) := by
-  refine not_indistinguishable_of_pure_true_uniform (isPPT_brokenWordPCSAttacker hkdf)
+      WordPCSAdversary.IsPPT := by
+  refine Game.not_indistinguishable_of_pure_true_uniformList (isPPT_brokenWordPCSAttacker hkdf)
     BitString.uniformList
     (fun n rk0 => wordDerive kdf n (wordDerive kdf n rk0 (List.replicate n false) [false, false])
       (List.replicate n false) [true, false])
     (fun n rk0 _ => ?_) (fun n => ?_) (fun n => ?_)
   · rw [wordDerive, hlen _ [true, false] rfl, BitString.length_listXor]
-  · simp only [wordPCSRealGame, wordPCSGame, brokenStaticKeyGen, brokenStaticEncaps,
-      brokenWordPCSAttacker, encWordPCSView, encProd_apply, encBits_apply,
-      undelimit_delimit_append, dropDelimited_delimit_append, Bool.false_eq_true, ↓reduceIte,
-      beq_self_eq_true, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
-  · simp only [wordPCSIdealGame, wordPCSGame, brokenStaticKeyGen, brokenStaticEncaps,
-      brokenWordPCSAttacker, encWordPCSView, encProd_apply, encBits_apply,
-      undelimit_delimit_append, dropDelimited_delimit_append, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind]
-    refine congrArg _ (funext fun rk0 =>
-      congrArg _ (funext fun mkIdeal => congrArg PMF.pure (beq_eq_decide_comm _ _)))
+  · simp only [wordPCSRealGame, brokenStaticKeyGen, brokenStaticEncaps, brokenWordPCSAttacker,
+      beq_self_eq_true, pmf_norm, PMF.bind_const]
+  · simp only [wordPCSIdealGame, brokenStaticKeyGen, brokenStaticEncaps, brokenWordPCSAttacker,
+      pmf_norm, BitString.eval_sampleList]
 
 end Cslib.Crypto.Protocols.Messaging.DoubleRatchet
