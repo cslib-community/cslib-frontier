@@ -641,11 +641,22 @@ private theorem map_eval_schnorrNIZKPiExtractorCore (width : ℕ → ℕ)
     (hm : 2 ^ width n ≤ F.order d) (u : F.Carrier d) :
     (ProbComp.eval (F.schnorrNIZKTwoPassCore machine c e keyC keyD false cw width n
         (d, F.encode d u))).map (fun g => (ofBits g : ZMod (F.order d))) =
-      (fiatShamirNIZKSimExtract (F.schnorrOptSigma d hm) (F.schnorrOptSampledSimulate n d)
-        (F.schnorrOptExtract d hm) (F.schnorrNIZKValid d cw)
-        (F.schnorrNIZKSimProver machine c e keyC keyD n d (width n) false cw u)
-        (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)).map
-          (fun r => (r.map Prod.snd).getD 0) := by
+      ((Probability.Forking.fork
+        (simForkCoins (SimCoinSource.ofFintype (F.schnorrOptSampledSimulate n d))
+          (F.schnorrNIZKSimProver machine c e keyC keyD n d (width n) false cw u)
+          (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n))
+        (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
+          (savedCoinBudget c e keyC keyD n + 1)
+          (simForkingProg (F.schnorrOptSigma d hm)
+            (SimCoinSource.ofFintype (F.schnorrOptSampledSimulate n d))
+            (F.schnorrNIZKValid d cw) (fun _ => true)
+            (F.schnorrNIZKSimProver machine c e keyC keyD n d (width n) false cw u)))).map
+        fun res =>
+          res.map fun (_, (out, _), (out', _)) =>
+            (out.2.message,
+              F.schnorrOptExtract d hm out.2.message out.2.commitment out.2.challenge
+                out.2.response out'.2.challenge out'.2.response)).map
+        (fun r => (r.map Prod.snd).getD 0) := by
   let B := savedCoinBudget c e keyC keyD n
   let Q := B + B
   let m := width n
@@ -653,8 +664,7 @@ private theorem map_eval_schnorrNIZKPiExtractorCore (width : ℕ → ℕ)
   let src := piSimSrc (F := F) n d m
   simp only [schnorrNIZKTwoPassCore, Bool.false_eq_true, ↓reduceIte, BitString.eval_sampleList,
     F.eval_replicate_sampleNIZKSimCoin, schnorrOptSampledSimCoinSource,
-    ProbComp.eval_replicate_sampleList, fiatShamirNIZKSimExtract, fiatShamirNIZKSimExtractWith,
-    Probability.Forking.fork, simForkCoins, pmf_norm]
+    ProbComp.eval_replicate_sampleList, Probability.Forking.fork, simForkCoins, pmf_norm]
   rw [show (F.schnorrNIZKSimProver machine c e keyC keyD n d m false cw u).coins =
     BitString.uniformList B from rfl]
   peel_binds tape answers answers'
@@ -705,7 +715,8 @@ end MachineBridge
 end LazyPi
 
 /-- Exact `discreteLogGame` equality for the lazy `PMF.pi` two-pass extractor core
-(`decodeOuter = false`). -/
+(`decodeOuter = false`), stated in unfolded `Probability.Forking.fork` form so the pinned
+`fiatShamirNIZKSimExtract` consumers remain solely the named theorems in `Security.lean`. -/
 theorem discreteLogGame_schnorrNIZKPiExtractorCore {F : DecodablePrimeOrderGroupFamily}
     {k : ℕ} {Control : Type} (cw : Bool)
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
@@ -716,13 +727,22 @@ theorem discreteLogGame_schnorrNIZKPiExtractorCore {F : DecodablePrimeOrderGroup
           else F.schnorrNIZKSimExtPiExtractor machine c e keyC keyD width) n =
       oneWayGame (schnorrKeyGen (F.generator (description n)))
         (fun α u => α • F.generator (description n) = u)
-        (fun u => (fiatShamirNIZKSimExtract (F.schnorrOptSigma (description n) hm)
-          (F.schnorrOptSampledSimulate n (description n))
-          (F.schnorrOptExtract (description n) hm)
-          (F.schnorrNIZKValid (description n) cw)
-          (F.schnorrNIZKSimProver machine c e keyC keyD n (description n) (width n) false cw u)
-          (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)).map
-            (fun r => (r.map Prod.snd).getD 0)) := by
+        (fun u => ((Probability.Forking.fork
+          (simForkCoins (SimCoinSource.ofFintype (F.schnorrOptSampledSimulate n (description n)))
+            (F.schnorrNIZKSimProver machine c e keyC keyD n (description n) (width n) false cw u)
+            (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n))
+          (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
+            (savedCoinBudget c e keyC keyD n + 1)
+            (simForkingProg (F.schnorrOptSigma (description n) hm)
+              (SimCoinSource.ofFintype (F.schnorrOptSampledSimulate n (description n)))
+              (F.schnorrNIZKValid (description n) cw) (fun _ => true)
+              (F.schnorrNIZKSimProver machine c e keyC keyD n (description n) (width n) false cw
+                u)))).map fun res =>
+            res.map fun (_, (out, _), (out', _)) =>
+              (out.2.message,
+                F.schnorrOptExtract (description n) hm out.2.message out.2.commitment
+                  out.2.challenge out.2.response out'.2.challenge out'.2.response)).map
+          (fun r => (r.map Prod.snd).getD 0)) := by
   rw [F.ite_schnorrNIZKPiExtractor_eq machine c e keyC keyD cw width]
   exact discreteLogGame_eq_oneWayGame_of_map_eval description _ n _
     (map_eval_schnorrNIZKPiExtractorCore n cw machine c e keyC keyD width hm)

@@ -687,12 +687,24 @@ variable {description : ℕ → F.Desc}
   {prover : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
   (hprover : IsOraclePPT (encProd encBits encBits) prover)
 
-include hDL hdescription hwidth hwq hchallenge hprover
-
-private theorem negligible_schnorrNativeNIZK (decodeOuter checkWitness : Bool) :
-    Negligible fun n =>
-      Game.succProbability (nativeExtGame F decodeOuter checkWitness n (description n) (width n)
-        (prover n)) := by
+private theorem negligible_schnorrNativeNIZK_of_step {P : ℕ → ℝ≥0}
+    (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
+    (hprover : IsOraclePPT (encProd encBits encBits) prover)
+    (hstep : ∀ {k : ℕ} {Control : Type} [Finite Control]
+      (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
+      (∀ n (u : F.Carrier (description n)),
+        (F.encode (description n) u).length ≤ keyC * (n + 1) ^ keyD) →
+      (∀ n pk, pk.length ≤ keyC * (n + 1) ^ keyD →
+        ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
+          ProbOracleComp.runWith oracle (encProd encBits encBits <$> prover n pk) s =
+            (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
+              ProbOracleComp.runWith oracle
+                (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
+                  (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e))
+                  (encProd encUnary encBits (n, pk))) s) →
+      PolynomiallyBounded (savedCoinBudget c e keyC keyD) →
+      Negligible P) :
+    Negligible P := by
   obtain ⟨cE, dE, henc⟩ := F.toPrimeOrderGroupFamily.exists_length_encode_le
   obtain ⟨keyC, keyD, hpoly⟩ := polynomiallyBounded_iff_le.mp
     (show PolynomiallyBounded fun n => cE * ((F.encDesc (description n)).length + 1) ^ dE by
@@ -702,24 +714,9 @@ private theorem negligible_schnorrNativeNIZK (decodeOuter checkWitness : Bool) :
     fun n u => (henc (description n) u).trans (hpoly n)
   obtain ⟨k, Control, _, machine, c, e, -, -, hrun⟩ :=
     hprover.exists_savedCoins_of_length_le keyC keyD
-  have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
-  cases checkWitness <;> cases decodeOuter
-  · have hbreak := hDL _ (F.isPPTOn_schnorrNIZKSimExtPiExtractor machine c e keyC keyD hwidth)
-    have hstep := fun n => F.succProbability_schnorrNativeNIZKSimExtGame_bound machine c e keyC keyD
-      description width (prover n) n (hwq n) (hkey n) (hrun n)
-    negligible using hstep
-  · have hbreak := hDL _ (F.isPPTOn_schnorrNIZKSimExtExtractor machine c e keyC keyD hwidth)
-    have hstep := fun n => F.succProbability_schnorrNativeNIZKSimExtGameOn_bound machine c e keyC
-      keyD description width (prover n) n (hwq n) (hkey n) (hrun n)
-    negligible using hstep
-  · have hbreak := hDL _ (F.isPPTOn_schnorrNIZKSimPiExtractor machine c e keyC keyD hwidth)
-    have hstep := fun n => F.succProbability_schnorrNativeNIZKRealExtGame_bound machine c e keyC
-      keyD description width (prover n) n (hwq n) (hkey n) (hrun n)
-    negligible using hstep
-  · have hbreak := hDL _ (F.isPPTOn_schnorrNIZKSimExtractor machine c e keyC keyD hwidth)
-    have hstep := fun n => F.succProbability_schnorrNativeNIZKRealExtGameOn_bound machine c e keyC
-      keyD description width (prover n) n (hwq n) (hkey n) (hrun n)
-    negligible using hstep
+  exact hstep machine c e keyC keyD hkey hrun (polynomiallyBounded_savedCoinBudget c e keyC keyD)
+
+include hDL hdescription hwidth hwq hchallenge hprover
 
 /-- Asymptotic witness-gated real-prove extraction for `schnorrNativeNIZKRealExtGameOn` under
 `F.DiscreteLog` (derived from [BonehShoup2023], Sections 20.3.4–20.3.5, and [BellareNeven2006],
@@ -727,8 +724,13 @@ Lemma 1; see `DiscreteLog.negligible_schnorrNativeNIZKSimExtGameOn` for witness-
 simulation-extractability). -/
 theorem DiscreteLog.negligible_schnorrNativeNIZKRealExtGameOn :
     Negligible fun n => Game.succProbability
-      (F.schnorrNativeNIZKRealExtGameOn n (description n) (width n) (prover n)) :=
-  negligible_schnorrNativeNIZK hDL hdescription hwidth hwq hchallenge hprover true true
+      (F.schnorrNativeNIZKRealExtGameOn n (description n) (width n) (prover n)) := by
+  refine negligible_schnorrNativeNIZK_of_step hdescription hprover
+    fun machine c e keyC keyD hkey hrun hbudget => ?_
+  have hbreak := hDL _ (F.isPPTOn_schnorrNIZKSimExtractor machine c e keyC keyD hwidth)
+  have hstep := fun n => F.succProbability_schnorrNativeNIZKRealExtGameOn_bound machine c e keyC
+    keyD description width (prover n) n (hwq n) (hkey n) (hrun n)
+  negligible using hstep
 
 /-- Asymptotic witness-gated real-prove extraction for `schnorrNativeNIZKRealExtGame` via lazy
 two-pass `PMF.pi` simulation under `F.DiscreteLog` (derived from [BonehShoup2023], Sections
@@ -737,24 +739,39 @@ two-pass `PMF.pi` simulation under `F.DiscreteLog` (derived from [BonehShoup2023
 simulation-extractability). -/
 theorem DiscreteLog.negligible_schnorrNativeNIZKRealExtGame :
     Negligible fun n => Game.succProbability
-      (F.schnorrNativeNIZKRealExtGame n (description n) (width n) (prover n)) :=
-  negligible_schnorrNativeNIZK hDL hdescription hwidth hwq hchallenge hprover false true
+      (F.schnorrNativeNIZKRealExtGame n (description n) (width n) (prover n)) := by
+  refine negligible_schnorrNativeNIZK_of_step hdescription hprover
+    fun machine c e keyC keyD hkey hrun hbudget => ?_
+  have hbreak := hDL _ (F.isPPTOn_schnorrNIZKSimPiExtractor machine c e keyC keyD hwidth)
+  have hstep := fun n => F.succProbability_schnorrNativeNIZKRealExtGame_bound machine c e keyC
+    keyD description width (prover n) n (hwq n) (hkey n) (hrun n)
+  negligible using hstep
 
 /-- Asymptotic witness-free adaptive simulation-extractability for `schnorrNativeNIZKSimExtGameOn`
 under `F.DiscreteLog` (derived from [BonehShoup2023], Sections 20.3.4–20.3.5, and
 [BellareNeven2006], Lemma 1). -/
 theorem DiscreteLog.negligible_schnorrNativeNIZKSimExtGameOn :
     Negligible fun n => Game.succProbability
-      (F.schnorrNativeNIZKSimExtGameOn n (description n) (width n) (prover n)) :=
-  negligible_schnorrNativeNIZK hDL hdescription hwidth hwq hchallenge hprover true false
+      (F.schnorrNativeNIZKSimExtGameOn n (description n) (width n) (prover n)) := by
+  refine negligible_schnorrNativeNIZK_of_step hdescription hprover
+    fun machine c e keyC keyD hkey hrun hbudget => ?_
+  have hbreak := hDL _ (F.isPPTOn_schnorrNIZKSimExtExtractor machine c e keyC keyD hwidth)
+  have hstep := fun n => F.succProbability_schnorrNativeNIZKSimExtGameOn_bound machine c e keyC
+    keyD description width (prover n) n (hwq n) (hkey n) (hrun n)
+  negligible using hstep
 
 /-- Asymptotic witness-free adaptive simulation-extractability for `schnorrNativeNIZKSimExtGame`
 via lazy two-pass `PMF.pi` simulation under `F.DiscreteLog` (derived from [BonehShoup2023],
 Sections 20.3.4–20.3.5, and [BellareNeven2006], Lemma 1). -/
 theorem DiscreteLog.negligible_schnorrNativeNIZKSimExtGame :
     Negligible fun n => Game.succProbability
-      (F.schnorrNativeNIZKSimExtGame n (description n) (width n) (prover n)) :=
-  negligible_schnorrNativeNIZK hDL hdescription hwidth hwq hchallenge hprover false false
+      (F.schnorrNativeNIZKSimExtGame n (description n) (width n) (prover n)) := by
+  refine negligible_schnorrNativeNIZK_of_step hdescription hprover
+    fun machine c e keyC keyD hkey hrun hbudget => ?_
+  have hbreak := hDL _ (F.isPPTOn_schnorrNIZKSimExtPiExtractor machine c e keyC keyD hwidth)
+  have hstep := fun n => F.succProbability_schnorrNativeNIZKSimExtGame_bound machine c e keyC keyD
+    description width (prover n) n (hwq n) (hkey n) (hrun n)
+  negligible using hstep
 
 end Asymptotic
 

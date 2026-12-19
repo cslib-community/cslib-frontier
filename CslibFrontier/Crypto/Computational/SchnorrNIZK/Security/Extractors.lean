@@ -416,7 +416,8 @@ theorem eval_schnorrNIZKTwoPass_of_banksMatch (n : ℕ) (d : F.Desc) {m : ℕ}
     · rfl
 
 /-- Exact `discreteLogGame` equality for the statement-independent two-pass extractor core
-(`decodeOuter = true`). -/
+(`decodeOuter = true`), stated in unfolded `Probability.Forking.fork` form so the pinned
+`fiatShamirNIZKSimExtractWith` consumers remain solely the named theorems in `Security.lean`. -/
 theorem discreteLogGame_schnorrNIZKExtractorCore (checkWitness : Bool) (width : ℕ → ℕ)
     (description : ℕ → F.Desc) (n : ℕ) (hm : 2 ^ width n ≤ F.order (description n)) :
     F.discreteLogGame (fun n => PMF.pure (description n))
@@ -424,14 +425,23 @@ theorem discreteLogGame_schnorrNIZKExtractorCore (checkWitness : Bool) (width : 
           else F.schnorrNIZKSimExtExtractor machine c e keyC keyD width) n =
       oneWayGame (schnorrKeyGen (F.generator (description n)))
         (fun α u => α • F.generator (description n) = u)
-        (fun u => (fiatShamirNIZKSimExtractWith (F.schnorrOptSigma (description n) hm)
-          (F.schnorrOptSampledSimCoinSource n (description n) (width n))
-          (F.schnorrOptExtract (description n) hm)
-          (F.schnorrNIZKValid (description n) checkWitness) (fun y => decide (y = u))
-          (F.schnorrNIZKSimProver machine c e keyC keyD n (description n) (width n) true
-            checkWitness u)
-          (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n)).map
-            (fun r => (r.map Prod.snd).getD 0)) := by
+        (fun u => ((Probability.Forking.fork
+          (simForkCoins (F.schnorrOptSampledSimCoinSource n (description n) (width n))
+            (F.schnorrNIZKSimProver machine c e keyC keyD n (description n) (width n) true
+              checkWitness u)
+            (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n))
+          (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n)))
+            (savedCoinBudget c e keyC keyD n + 1)
+            (simForkingProg (F.schnorrOptSigma (description n) hm)
+              (F.schnorrOptSampledSimCoinSource n (description n) (width n))
+              (F.schnorrNIZKValid (description n) checkWitness) (fun y => decide (y = u))
+              (F.schnorrNIZKSimProver machine c e keyC keyD n (description n) (width n) true
+                checkWitness u)))).map fun res =>
+            res.map fun (_, (out, _), (out', _)) =>
+              (out.2.message,
+                F.schnorrOptExtract (description n) hm out.2.message out.2.commitment
+                  out.2.challenge out.2.response out'.2.challenge out'.2.response)).map
+          (fun r => (r.map Prod.snd).getD 0)) := by
   have hcore : (if checkWitness then F.schnorrNIZKSimExtractor machine c e keyC keyD width
       else F.schnorrNIZKSimExtExtractor machine c e keyC keyD width) =
       F.schnorrNIZKTwoPassCore machine c e keyC keyD true checkWitness width := by
@@ -444,7 +454,7 @@ theorem discreteLogGame_schnorrNIZKExtractorCore (checkWitness : Bool) (width : 
   let src := F.schnorrOptSampledSimCoinSource n d (width n)
   simp only [schnorrNIZKTwoPassCore, ↓reduceIte, BitString.eval_sampleList,
     eval_replicate_sampleNIZKSimCoin, ProbComp.eval_replicate_sampleList,
-    fiatShamirNIZKSimExtractWith, Probability.Forking.fork, simForkCoins, pmf_norm]
+    Probability.Forking.fork, simForkCoins, pmf_norm]
   rw [show (F.schnorrNIZKSimProver machine c e keyC keyD n d (width n) true checkWitness u).coins =
     BitString.uniformList B from rfl]
   peel_binds tape answers answers' coins
