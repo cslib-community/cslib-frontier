@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Automata.Omega.ParityGameDeterminacy.Arena
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.SDiff
+import CslibFrontier.Foundations.Order.FiniteFixedPoint
 import Mathlib.Data.Fintype.EquivFin
 
 /-!
@@ -67,50 +68,6 @@ namespace ParityGame
     (U : Finset V) (plr : Bool) (X : Finset V) : Finset V :=
   (G.finAttrStep U plr)^[U.card] X
 
-private theorem finset_iterate_mono {V : Type*} {f : Finset V → Finset V}
-    (hinc : ∀ S, S ⊆ f S) (X : Finset V) {a b : ℕ} (hab : a ≤ b) :
-    f^[a] X ⊆ f^[b] X := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hab
-  induction d with
-  | zero => exact Subset.rfl
-  | succ d ih =>
-    rw [← Nat.add_assoc, Function.iterate_succ_apply']
-    exact Subset.trans (ih (Nat.le_add_right a d)) (hinc _)
-
-private theorem finset_iterate_subset {V : Type*} {U : Finset V} {f : Finset V → Finset V}
-    (hsub : ∀ {S}, S ⊆ U → f S ⊆ U) {X : Finset V} (hXU : X ⊆ U) :
-    ∀ k : ℕ, f^[k] X ⊆ U
-  | 0 => hXU
-  | k + 1 => by
-    rw [Function.iterate_succ_apply']
-    exact hsub (finset_iterate_subset hsub hXU k)
-
-private theorem finset_iterate_fixed {V : Type*} {U X : Finset V} {f : Finset V → Finset V}
-    (hinc : ∀ S, S ⊆ f S) (hsub : ∀ {S}, S ⊆ U → f S ⊆ U) (hXU : X ⊆ U) :
-    f (f^[U.card] X) = f^[U.card] X := by
-  by_cases hfix : ∃ k ≤ U.card, f (f^[k] X) = f^[k] X
-  · obtain ⟨k, hk, hfk⟩ := hfix
-    have heq : f^[U.card] X = f^[k] X := by
-      have := Function.iterate_fixed hfk (U.card - k)
-      rw [← Function.iterate_add_apply, Nat.sub_add_cancel hk] at this
-      exact this
-    rw [heq, hfk]
-  · push Not at hfix
-    have hcard : ∀ k ≤ U.card, k ≤ (f^[k] X).card := fun k hk => by
-      induction k with
-      | zero => exact Nat.zero_le _
-      | succ k ih =>
-        have hss : f^[k] X ⊂ f^[k + 1] X := by
-          rw [Finset.ssubset_iff_subset_ne, Function.iterate_succ_apply']
-          exact ⟨hinc _, Ne.symm (hfix k (Nat.le_of_succ_le hk))⟩
-        have := card_lt_card hss
-        have := ih (Nat.le_of_succ_le hk)
-        omega
-    have heqU : f^[U.card] X = U :=
-      eq_of_subset_of_card_le (finset_iterate_subset hsub hXU U.card) (hcard U.card le_rfl)
-    rw [heqU]
-    exact Subset.antisymm (hsub Subset.rfl) (hinc U)
-
 private theorem finAttrStep_subset {V : Type*} [DecidableEq V] (G : ParityGame V)
     [DecidableRel G.adj] {U X : Finset V} (plr : Bool) (hXU : X ⊆ U) :
     G.finAttrStep U plr X ⊆ U :=
@@ -119,12 +76,20 @@ private theorem finAttrStep_subset {V : Type*} [DecidableEq V] (G : ParityGame V
 private theorem subset_finAttractor {V : Type*} [DecidableEq V] (G : ParityGame V)
     [DecidableRel G.adj] (U : Finset V) (plr : Bool) (X : Finset V) :
     X ⊆ G.finAttractor U plr X :=
-  finset_iterate_mono (fun _ => subset_union_left) X (Nat.zero_le _)
+  monotone_nat_of_le_succ (f := fun k => (G.finAttrStep U plr)^[k] X)
+    (fun n => (Function.iterate_succ_apply' _ n X).symm ▸ subset_union_left)
+    (Nat.zero_le _)
 
 private theorem finAttractor_subset {V : Type*} [DecidableEq V] (G : ParityGame V)
     [DecidableRel G.adj] {U X : Finset V} (plr : Bool) (hXU : X ⊆ U) :
-    G.finAttractor U plr X ⊆ U :=
-  finset_iterate_subset (fun h => G.finAttrStep_subset plr h) hXU U.card
+    G.finAttractor U plr X ⊆ U := by
+  suffices ∀ k : ℕ, (G.finAttrStep U plr)^[k] X ⊆ U from this U.card
+  intro k
+  induction k with
+  | zero => exact hXU
+  | succ k ih =>
+    rw [Function.iterate_succ_apply']
+    exact G.finAttrStep_subset plr ih
 
 private theorem card_sdiff_finAttractor_lt {V : Type*} [DecidableEq V] (G : ParityGame V)
     [DecidableRel G.adj] {U X : Finset V} (plr : Bool) (hXU : X ⊆ U) (hX : X.Nonempty) :
@@ -176,18 +141,28 @@ private structure SubWin {V : Type*} (G : ParityGame V) (U : Finset V) (plr : Bo
     (∀ k : ℕ, G.owner (π k) = plr → π (k + 1) = σ (π k)) →
     G.WinsPlay plr π
 
-private theorem SubWin.stay {V : Type*} {G : ParityGame V} {U W : Finset V} {plr : Bool}
-    {σ : PosStrategy V} (hW : G.SubWin U plr σ W) {π : ℕ → V} (h0 : π 0 ∈ W)
+private theorem stay_of_closed {V : Type*} {G : ParityGame V} {U W : Finset V} {plr : Bool}
+    {σ : PosStrategy V}
+    (hown : ∀ u ∈ W, G.owner u = plr → σ u ∈ W)
+    (hopp : ∀ u ∈ W, G.owner u ≠ plr → ∀ v ∈ U, G.adj u v → v ∈ W)
+    {π : ℕ → V} (h0 : π 0 ∈ W)
     (hUπ : ∀ k : ℕ, π k ∈ U ∧ G.adj (π k) (π (k + 1)))
     (hσπ : ∀ k : ℕ, π k ∈ W → G.owner (π k) = plr → π (k + 1) = σ (π k)) :
     ∀ k : ℕ, π k ∈ W
   | 0 => h0
   | k + 1 => by
-    have ih := hW.stay h0 hUπ hσπ k
+    have ih := stay_of_closed hown hopp h0 hUπ hσπ k
     by_cases ho : G.owner (π k) = plr
     · rw [hσπ k ih ho]
-      exact (hW.closed_own (π k) ih ho).2
-    · exact hW.closed_opp (π k) ih ho (π (k + 1)) (hUπ (k + 1)).1 (hUπ k).2
+      exact hown (π k) ih ho
+    · exact hopp (π k) ih ho (π (k + 1)) (hUπ (k + 1)).1 (hUπ k).2
+
+private theorem SubWin.stay {V : Type*} {G : ParityGame V} {U W : Finset V} {plr : Bool}
+    {σ : PosStrategy V} (hW : G.SubWin U plr σ W) {π : ℕ → V} (h0 : π 0 ∈ W)
+    (hUπ : ∀ k : ℕ, π k ∈ U ∧ G.adj (π k) (π (k + 1)))
+    (hσπ : ∀ k : ℕ, π k ∈ W → G.owner (π k) = plr → π (k + 1) = σ (π k)) :
+    ∀ k : ℕ, π k ∈ W :=
+  stay_of_closed (fun u hu ho => (hW.closed_own u hu ho).2) hW.closed_opp h0 hUπ hσπ
 
 private theorem subWin_empty {V : Type*} (G : ParityGame V) (U : Finset V) (q : Bool) :
     G.SubWin U q id ∅ where
@@ -203,7 +178,8 @@ private theorem sdiff_finAttractor_subarena {V : Type*} [DecidableEq V] (G : Par
       ∀ v ∈ U, G.adj u v → v ∈ U \ G.finAttractor U plr X) := by
   let A := G.finAttractor U plr X
   have hfix : G.finAttrStep U plr A = A :=
-    finset_iterate_fixed (fun _ => subset_union_left) (fun h => G.finAttrStep_subset plr h) hXU
+    Finset.iterate_fixed_of_subset (fun _ => subset_union_left)
+      (fun _ h => G.finAttrStep_subset plr h) hXU
   have hstep : ∀ u ∈ U \ A,
       (G.owner u = plr → ∀ v ∈ A, ¬ G.adj u v) ∧
       (G.owner u ≠ plr → ∃ v ∈ U, G.adj u v ∧ v ∉ A) := fun u hu => by
@@ -238,8 +214,8 @@ private theorem exists_attractor_strategy {V : Type*} [DecidableEq V] (G : Parit
   classical
   let f := G.finAttrStep U plr
   let A := G.finAttractor U plr X
-  have hmono : ∀ {a b}, a ≤ b → f^[a] X ⊆ f^[b] X :=
-    fun hab => finset_iterate_mono (fun _ => subset_union_left) X hab
+  have hmono : Monotone fun k => f^[k] X :=
+    monotone_nat_of_le_succ fun n => (Function.iterate_succ_apply' f n X).symm ▸ subset_union_left
   let rank (u : V) : ℕ := if h : ∃ k, u ∈ f^[k] X then Nat.find h else 0
   have hrank_le : ∀ {k v}, v ∈ f^[k] X → rank v ≤ k := fun {k v} hv => by
     simp only [rank, show ∃ m, v ∈ f^[m] X from ⟨k, hv⟩, ↓reduceDIte]
@@ -275,23 +251,15 @@ private theorem exists_attractor_strategy {V : Type*} [DecidableEq V] (G : Parit
       exact ⟨hmono (Nat.le_of_lt hk) hv, lt_of_le_of_lt (hrank_le hv) (by omega)⟩
   refine ⟨σ, fun u hu ho => ⟨(hσ u hu ho).1, (hσ u hu ho).2.1⟩,
     fun u hu ho v hv hadj => (hopp u hu ho v hv hadj).1, fun π hU hπ => ?_⟩
-  have hreach : ∀ r k₀, π k₀ ∈ A → rank (π k₀) ≤ r → ∃ k ≥ k₀, π k ∈ X := fun r => by
-    induction r with
-    | zero =>
-      intro k₀ hk₀ hr0
-      by_cases hX : π k₀ ∈ X
-      · exact ⟨k₀, le_rfl, hX⟩
-      · obtain ⟨_, _, hru, _, _⟩ := hrank_spec (mem_sdiff.mpr ⟨hk₀, hX⟩)
-        omega
-    | succ r ih =>
-      intro k₀ hk₀ hr
+  have hreach : ∀ r k₀, π k₀ ∈ A → rank (π k₀) ≤ r → ∃ k ≥ k₀, π k ∈ X := fun r =>
+    Nat.strongRecOn r fun r ih k₀ hk₀ hr => by
       by_cases hX : π k₀ ∈ X
       · exact ⟨k₀, le_rfl, hX⟩
       · have hu : π k₀ ∈ A \ X := mem_sdiff.mpr ⟨hk₀, hX⟩
         have hnxt : π (k₀ + 1) ∈ A ∧ rank (π (k₀ + 1)) < rank (π k₀) :=
           if ho : G.owner (π k₀) = plr then hπ k₀ hu ho ▸ (hσ _ hu ho).2
           else hopp _ hu ho _ (hU (k₀ + 1)).1 (hU k₀).2
-        obtain ⟨k, hk, hkX⟩ := ih (k₀ + 1) hnxt.1 (by omega)
+        obtain ⟨k, hk, hkX⟩ := ih (rank (π (k₀ + 1))) (by omega) (k₀ + 1) hnxt.1 le_rfl
         exact ⟨k, by omega, hkX⟩
   exact fun k₀ hk₀ => hreach (rank (π k₀)) k₀ hk₀ le_rfl
 
@@ -305,27 +273,19 @@ private theorem subWin_lift_of_trap {V : Type*} [DecidableEq V] (G : ParityGame 
       hσ.closed_opp u hu ho v (hUB_trap u (hσ.subset hu) (Bool.eq_not_of_ne ho) v hvU hadj) hadj
   refine ⟨Subset.trans hσ.subset sdiff_subset, hσ.closed_own, hclosed_opp,
     fun v₀ hv₀ π h0 hUπ hσπ => ?_⟩
-  have hstay : ∀ k : ℕ, π k ∈ W := by
-    intro k
-    induction k with
-    | zero => exact h0 ▸ hv₀
-    | succ k ihk =>
-      by_cases ho : G.owner (π k) = plr
-      · rw [hσπ k ho]
-        exact (hσ.closed_own (π k) ihk ho).2
-      · exact hclosed_opp (π k) ihk ho (π (k + 1)) (hUπ (k + 1)).1 (hUπ k).2
+  have hstay := stay_of_closed (fun u hu ho => (hσ.closed_own u hu ho).2) hclosed_opp
+    (h0 ▸ hv₀) hUπ fun k _ ho => hσπ k ho
   exact hσ.wins v₀ hv₀ π h0 (fun k => ⟨hσ.subset (hstay k), (hUπ k).2⟩) hσπ
 
 private theorem subWin_combine_attractor {V : Type*} [DecidableEq V] (G : ParityGame V)
     [DecidableRel G.adj] {U A W₁ W₂ : Finset V} {plr : Bool} {τ₁ τ₂ : PosStrategy V}
-    (hW₁_sub : W₁ ⊆ U \ A)
     (hUA_trap : ∀ u ∈ U \ A, G.owner u = plr → ∀ v ∈ U, G.adj u v → v ∈ U \ A)
     (hτ₁ : G.SubWin (U \ A) (!plr) τ₁ W₁)
     (hτ₂ : G.SubWin (U \ G.finAttractor U (!plr) W₁) (!plr) τ₂ W₂) :
     ∃ τ : PosStrategy V, G.SubWin U (!plr) τ (G.finAttractor U (!plr) W₁ ∪ W₂) := by
   set B := G.finAttractor U (!plr) W₁
   have hW₁_subB : W₁ ⊆ B := G.subset_finAttractor U (!plr) W₁
-  have hB_sub : B ⊆ U := G.finAttractor_subset (!plr) (Subset.trans hW₁_sub sdiff_subset)
+  have hB_sub : B ⊆ U := G.finAttractor_subset (!plr) (Subset.trans hτ₁.subset sdiff_subset)
   obtain ⟨σB, hσB_own, hσB_opp, hσB_reach⟩ :=
     G.exists_attractor_strategy (U := U) (X := W₁) (!plr)
   have hτ₁U : G.SubWin U (!plr) τ₁ W₁ :=
@@ -429,7 +389,7 @@ private def pickSide {α : Type*} (plr : Bool) (p : α × α) : α :=
 
 private theorem zielonka_step_nonempty {V : Type*} [DecidableEq V] (G : ParityGame V)
     [DecidableRel G.adj] {U A B W₁ : Finset V} {plr : Bool} {res₂ : Finset V × Finset V}
-    (hW₁_sub : W₁ ⊆ U \ A) (hB : B = G.finAttractor U (!plr) W₁)
+    (hB : B = G.finAttractor U (!plr) W₁)
     (hUA_trap : ∀ u ∈ U \ A, G.owner u = plr → ∀ v ∈ U, G.adj u v → v ∈ U \ A)
     (hUB_trap : ∀ u ∈ U \ B, G.owner u = !plr → ∀ v ∈ U, G.adj u v → v ∈ U \ B)
     (hW₁_win : ∃ τ₁ : PosStrategy V, G.SubWin (U \ A) (!plr) τ₁ W₁)
@@ -442,10 +402,10 @@ private theorem zielonka_step_nonempty {V : Type*} [DecidableEq V] (G : ParityGa
   obtain ⟨τ₁, hτ₁⟩ := hW₁_win
   obtain ⟨σ_p, hσ_p⟩ := hwin₂ plr
   obtain ⟨σ_o, hσ_o⟩ := hwin₂ (!plr)
-  have hB_sub := G.finAttractor_subset (!plr) (Subset.trans hW₁_sub sdiff_subset)
+  have hB_sub := G.finAttractor_subset (!plr) (Subset.trans hτ₁.subset sdiff_subset)
   have hwin_p : ∃ σ, G.SubWin U plr σ (pickSide plr res₂) :=
     ⟨σ_p, G.subWin_lift_of_trap hUB_trap hσ_p⟩
-  have hwin_o := G.subWin_combine_attractor hW₁_sub hUA_trap hτ₁ hσ_o
+  have hwin_o := G.subWin_combine_attractor hUA_trap hτ₁ hσ_o
   cases plr <;> simp only [pickSide, Bool.not_false, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte] at hunion₂ hB_sub hσ_p hwin_p hwin_o ⊢
   · exact ⟨disjoint_union_left.mpr
@@ -500,8 +460,7 @@ private theorem zielonkaOn_spec {V : Type*} [DecidableEq V] (G : ParityGame V)
   have hopp {U A : Finset V} {plr : Bool} {res₁ : Finset V × Finset V}
       (hwin₁ : ∀ q : Bool, ∃ σ, G.SubWin (U \ A) q σ (pickSide q res₁)) :
       let W := (if plr = true then res₁.2 else res₁.1) ∩ U
-      W = pickSide (!plr) res₁ ∧ W ⊆ U \ A ∧
-        ∃ τ₁ : PosStrategy V, G.SubWin (U \ A) (!plr) τ₁ W := by
+      W = pickSide (!plr) res₁ ∧ ∃ τ₁ : PosStrategy V, G.SubWin (U \ A) (!plr) τ₁ W := by
     obtain ⟨τ₁, hτ₁⟩ := hwin₁ (!plr)
     have hside : (if plr = true then res₁.2 else res₁.1) = pickSide (!plr) res₁ := by
       cases plr <;> rfl
@@ -509,20 +468,19 @@ private theorem zielonkaOn_spec {V : Type*} [DecidableEq V] (G : ParityGame V)
       inter_eq_left.mpr (Subset.trans hτ₁.subset sdiff_subset)
     dsimp only
     rw [hside, heq]
-    exact ⟨rfl, hτ₁.subset, τ₁, hτ₁⟩
+    exact ⟨rfl, τ₁, hτ₁⟩
   fun_induction G.zielonkaOn U with
   | case1 U hU_ne d plr Pd A res₁ W₁opp hW_ne B res₂ hplr ih₁ _ _ _ ih₂
   | case2 U hU_ne d plr Pd A res₁ W₁opp hW_ne B res₂ hplr ih₁ _ _ _ ih₂ =>
     obtain ⟨hUA_sub, hUA_trap⟩ :=
       G.sdiff_finAttractor_subarena hU_sub (filter_subset (fun u => G.prio u = d) U) plr
     obtain ⟨_, _, hwin₁⟩ := ih₁ hUA_sub
-    obtain ⟨_, (hW₁opp_sub : W₁opp ⊆ U \ A),
-      (hW₁opp_win : ∃ τ₁, G.SubWin (U \ A) (!plr) τ₁ W₁opp)⟩ := hopp hwin₁
+    obtain ⟨_, τ₁, (hτ₁ : G.SubWin (U \ A) (!plr) τ₁ W₁opp)⟩ := hopp hwin₁
     obtain ⟨hUB_sub, hUB_trap⟩ :=
-      G.sdiff_finAttractor_subarena hU_sub (Subset.trans hW₁opp_sub sdiff_subset) (!plr)
+      G.sdiff_finAttractor_subarena hU_sub (Subset.trans hτ₁.subset sdiff_subset) (!plr)
     obtain ⟨hdisj₂, hunion₂, hwin₂⟩ := ih₂ hUB_sub
     simpa only [hplr, Bool.false_eq_true, ↓reduceIte, B, res₂] using
-      G.zielonka_step_nonempty hW₁opp_sub rfl hUA_trap hUB_trap hW₁opp_win hdisj₂ hunion₂ hwin₂
+      G.zielonka_step_nonempty rfl hUA_trap hUB_trap ⟨τ₁, hτ₁⟩ hdisj₂ hunion₂ hwin₂
   | case3 U hU_ne d plr Pd A res₁ W₁opp hW_ne hplr ih₁
   | case4 U hU_ne d plr Pd A res₁ W₁opp hW_ne hplr ih₁ =>
     obtain ⟨hUA_sub, _⟩ :=

@@ -98,11 +98,11 @@ namespace ParityGame
   if plr = true then G.EvenWinsPlay π else G.OddWinsPlay π
 
 /-- Player `true` winning a play is definitionally `EvenWinsPlay`. -/
-@[simp, scoped grind =] theorem winsPlay_true {V : Type*} (G : ParityGame V) (π : ℕ → V) :
+@[simp] theorem winsPlay_true {V : Type*} (G : ParityGame V) (π : ℕ → V) :
     G.WinsPlay true π ↔ G.EvenWinsPlay π := Iff.rfl
 
 /-- Player `false` winning a play is definitionally `OddWinsPlay`. -/
-@[simp, scoped grind =] theorem winsPlay_false {V : Type*} (G : ParityGame V) (π : ℕ → V) :
+@[simp] theorem winsPlay_false {V : Type*} (G : ParityGame V) (π : ℕ → V) :
     G.WinsPlay false π ↔ G.OddWinsPlay π := Iff.rfl
 
 open scoped Classical in
@@ -162,15 +162,15 @@ theorem evenWinsPlay_iff_limSup_and_not_odd {V : Type*} [Fintype V] (G : ParityG
   prio v := G.prio v + 1
 
 /-- Adjacency in `G.dual` agrees with `G.adj`. -/
-@[simp, scoped grind =] theorem dual_adj {V : Type*} (G : ParityGame V) (u v : V) :
+@[simp] theorem dual_adj {V : Type*} (G : ParityGame V) (u v : V) :
     G.dual.adj u v ↔ G.adj u v := Iff.rfl
 
 /-- Vertex ownership in `G.dual` negates `G.owner`. -/
-@[simp, scoped grind =] theorem dual_owner {V : Type*} (G : ParityGame V) (v : V) :
+@[simp] theorem dual_owner {V : Type*} (G : ParityGame V) (v : V) :
     G.dual.owner v = !G.owner v := rfl
 
 /-- Vertex priority in `G.dual` shifts `G.prio` up by `1`. -/
-@[simp, scoped grind =] theorem dual_prio {V : Type*} (G : ParityGame V) (v : V) :
+@[simp] theorem dual_prio {V : Type*} (G : ParityGame V) (v : V) :
     G.dual.prio v = G.prio v + 1 := rfl
 
 instance instDecidableRelDualAdj {V : Type*} (G : ParityGame V) [DecidableRel G.adj] :
@@ -272,7 +272,7 @@ theorem IsLegalPos.toHist {V : Type*} {G : ParityGame V} {plr : Bool}
   p.val.getLast p.property
 
 /-- A play induced from `v₀` starts at `v₀`. -/
-@[simp, scoped grind =] theorem playOf_zero {V : Type*} (G : ParityGame V)
+@[simp] theorem playOf_zero {V : Type*} (G : ParityGame V)
     (σ τ : HistStrategy V) (v₀ : V) :
     G.playOf σ τ v₀ 0 = v₀ := rfl
 

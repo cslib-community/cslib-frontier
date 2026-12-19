@@ -13,10 +13,12 @@ public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Automata.Omega.ParityGameDeterminacy.Zielonka
+import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Order.OrderIsoNat
 
 /-!
 # Jurdziński Small Parity Progress Measures and `NP ∩ coNP` Certificates
@@ -131,26 +133,6 @@ theorem tupleLeAbove_mono {h : ℕ} {p q : ℕ} (hpq : p ≤ q) {x y : Fin h →
     · exact Or.inr ⟨i, hiq, hxy, hhi⟩
     · exact Or.inl fun j hj => hhi j (Fin.lt_def.mpr (by omega))
 
-private theorem nat_antitone_eventually_const {f : ℕ → ℕ} {N : ℕ}
-    (h : ∀ k ≥ N, f (k + 1) ≤ f k) : ∃ N₁ ≥ N, ∀ k ≥ N₁, f k = f N₁ := by
-  by_cases hconst : ∀ k ≥ N, f k = f N
-  · exact ⟨N, le_rfl, hconst⟩
-  · push Not at hconst
-    obtain ⟨k₀, hk₀, hne⟩ := hconst
-    have hle : ∀ d, f (N + d) ≤ f N := fun d => by
-      induction d with
-      | zero => exact le_rfl
-      | succ d ih => exact le_trans (h (N + d) (by omega)) ih
-    have hlt : f k₀ < f N := by
-      have := hle (k₀ - N)
-      rw [Nat.add_sub_of_le hk₀] at this
-      omega
-    obtain ⟨N₁, hN₁, hst⟩ := nat_antitone_eventually_const (f := f) (N := k₀)
-      (fun k hk => h k (le_trans hk₀ hk))
-    exact ⟨N₁, le_trans hk₀ hN₁, hst⟩
-termination_by f N
-decreasing_by exact hlt
-
 private theorem not_inf_tupleLtAbove {h : ℕ} {p : ℕ} {valOf : ℕ → Fin h → ℕ} {N : ℕ}
     (hmono : ∀ k ≥ N, tupleLeAbove p (valOf (k + 1)) (valOf k))
     (hstrict : ∀ M ≥ N, ∃ k ≥ M, tupleLtAbove p (valOf (k + 1)) (valOf k)) : False := by
@@ -166,10 +148,16 @@ private theorem not_inf_tupleLtAbove {h : ℕ} {p : ℕ} {valOf : ℕ → Fin h 
         · by_cases hi : i = Fin.last h
           · exact le_of_lt (hi ▸ hlt)
           · exact le_of_eq (hhi (Fin.last h) (lt_of_le_of_ne i.le_last hi))
-      obtain ⟨N₁, hN₁, hconst⟩ :=
-        nat_antitone_eventually_const (f := fun k => valOf k (Fin.last h)) hlast_le
+      obtain ⟨d₁, hd₁⟩ := WellFoundedLT.antitone_chain_condition
+        (antitone_nat_of_succ_le (f := fun d => valOf (N + d) (Fin.last h))
+          fun d => hlast_le (N + d) (Nat.le_add_right N d))
+      let N₁ := N + d₁
+      have hN₁ : N ≤ N₁ := Nat.le_add_right N d₁
       have hlast_eq : ∀ k ≥ N₁, valOf (k + 1) (Fin.last h) = valOf k (Fin.last h) := fun k hk => by
-        rw [hconst (k + 1) (by omega), hconst k hk]
+        have h1 := hd₁ (k + 1 - N) (by omega)
+        have h2 := hd₁ (k - N) (by omega)
+        rw [Nat.add_sub_of_le (by omega)] at h1 h2
+        exact h1.symm.trans h2
       have hlt_cast : ∀ {k}, k ≥ N₁ → tupleLtAbove p (valOf (k + 1)) (valOf k) →
           tupleLtAbove p (fun i : Fin h => valOf (k + 1) i.castSucc)
             (fun i : Fin h => valOf k i.castSucc) := fun {k} hk ⟨i, hi, hlt, hhi⟩ => by
@@ -235,24 +223,6 @@ private def NoOddCycle {V : Type*} (W : Finset V) (E : V → V → Prop) (prio :
   ∀ (u : V) (l : List V), PathIn W E u l u → l ≠ [] →
     ∃ p : ℕ, Even p ∧ (∃ v ∈ l, prio v = p) ∧ ∀ v ∈ l, prio v ≤ p
 
-private theorem exists_dup_of_not_nodup_filter {V : Type*} (L : List V) (q : V → Bool)
-    (hdup : ¬ (L.filter q).Nodup) :
-    ∃ (x : V) (pre mid suf : List V), L = pre ++ (x :: mid) ++ (x :: suf) ∧ q x = true := by
-  induction L with
-  | nil => exact absurd List.nodup_nil hdup
-  | cons y ys ih =>
-    simp only [List.filter_cons] at hdup
-    by_cases hqy : q y = true
-    · simp only [hqy, ↓reduceIte, List.nodup_cons] at hdup
-      by_cases hy : y ∈ ys.filter q
-      · obtain ⟨mid, suf, rfl⟩ := List.append_of_mem (List.mem_filter.mp hy).1
-        exact ⟨y, [], mid, suf, by simp, hqy⟩
-      · obtain ⟨x, pre, mid, suf, rfl, hqx⟩ := ih fun h => hdup ⟨hy, h⟩
-        exact ⟨x, y :: pre, mid, suf, by simp, hqx⟩
-    · simp only [hqy, Bool.false_eq_true, ↓reduceIte] at hdup
-      obtain ⟨x, pre, mid, suf, rfl, hqx⟩ := ih hdup
-      exact ⟨x, y :: pre, mid, suf, by simp, hqx⟩
-
 private theorem PathIn.take_before {V : Type*} {W : Finset V} {E : V → V → Prop} {x : V}
     {c d : V} {M : List V} (hM : PathIn W E c M d) :
     ∀ (m s : List V), M = m ++ x :: s → PathIn W E c m x := by
@@ -270,7 +240,7 @@ private theorem PathIn.take_before {V : Type*} {W : Finset V} {E : V → V → P
 
 private theorem PathIn.extract_cycle {V : Type*} {W : Finset V} {E : V → V → Prop} {x : V}
     {a b : V} {L : List V} (hp : PathIn W E a L b) :
-    ∀ (pre mid suf : List V), L = pre ++ (x :: mid) ++ (x :: suf) →
+    ∀ (pre mid suf : List V), L = pre ++ x :: (mid ++ x :: suf) →
       PathIn W E x (x :: mid) x := by
   induction hp with
   | nil _ => intro pre mid suf h; simp at h
@@ -289,19 +259,20 @@ private theorem PathIn.count_filter_le_of_no_top_cycle {V : Type*}
     (l.filter fun x => decide (prio x = pTop)).length ≤
       (W.filter fun x => prio x = pTop).card := by
   classical
-  let fl := l.filter fun x => decide (prio x = pTop)
-  have hnd : fl.Nodup := by
-    by_contra hdup
-    obtain ⟨x, pre, mid, suf, hl_eq, hx_dec⟩ := exists_dup_of_not_nodup_filter l _ hdup
-    have hcyc := h.extract_cycle pre mid suf hl_eq
-    obtain ⟨p, hp_ev, ⟨v, hv, hvp⟩, hle⟩ := hno x (x :: mid) hcyc (List.cons_ne_nil _ _)
-    have h1 : pTop ≤ p := (of_decide_eq_true hx_dec) ▸ hle x List.mem_cons_self
-    have h2 : p ≤ pTop := hvp ▸ hbd v (hcyc.forall_mem (fun _ _ hu _ => hu) v hv)
-    exact (Nat.not_odd_iff_even.mpr hp_ev) ((le_antisymm h2 h1) ▸ hodd)
-  have hsub : fl.toFinset ⊆ W.filter fun x => prio x = pTop := fun x hx => by
-    obtain ⟨hxl, hxp⟩ := List.mem_filter.mp (List.mem_toFinset.mp hx)
-    exact mem_filter.mpr ⟨h.forall_mem (fun _ _ hu _ => hu) x hxl, of_decide_eq_true hxp⟩
-  exact (List.toFinset_card_of_nodup hnd).symm ▸ card_le_card hsub
+  have hnd : (l.filter fun x => decide (prio x = pTop)).Nodup :=
+    List.nodup_iff_sublist.mpr fun x hsub => by
+      obtain ⟨pre, mid, suf, hl_eq⟩ :=
+        (hsub.trans List.filter_sublist).exists_eq_append_cons_append_cons
+      have hcyc := h.extract_cycle pre mid suf hl_eq
+      obtain ⟨p, hp_ev, ⟨v, hv, hvp⟩, hle⟩ := hno x (x :: mid) hcyc (List.cons_ne_nil _ _)
+      have h1 : pTop ≤ p :=
+        of_decide_eq_true (List.mem_filter.mp (hsub.subset List.mem_cons_self)).2 ▸
+          hle x List.mem_cons_self
+      have h2 : p ≤ pTop := hvp ▸ hbd v (hcyc.forall_mem (fun _ _ hu _ => hu) v hv)
+      exact (Nat.not_odd_iff_even.mpr hp_ev) ((le_antisymm h2 h1) ▸ hodd)
+  refine (List.toFinset_card_of_nodup hnd).symm ▸ card_le_card fun x hx => ?_
+  obtain ⟨hxl, hxp⟩ := List.mem_filter.mp (List.mem_toFinset.mp hx)
+  exact mem_filter.mpr ⟨h.forall_mem (fun _ _ hu _ => hu) x hxl, of_decide_eq_true hxp⟩
 
 private theorem exists_maxTopCount {V : Type*} (W : Finset V) (E : V → V → Prop) (prio : V → ℕ)
     (pTop : ℕ) (hodd : Odd pTop) (hbd : ∀ u ∈ W, prio u ≤ pTop) (hno : NoOddCycle W E prio) :
