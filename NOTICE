@@ -206,3 +206,20 @@ from https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
 471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
 Copyright (c) 2026 Matteo Cipollina.
 Authors: Matteo Cipollina.
+
+The Dirichlet sinc-kernel and bilateral Laplace/Mellin-variable vertical-line
+inversion results in
+CslibFrontier/Foundations/Analysis/LaplaceTransform/{DirichletSincKernel,BilateralInversion}.lean
+adapt PrimeNumberTheoremAnd/LaplaceInversion.lean from
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Robby Sneiderman, PrimeNumberTheoremAnd.
+Authors: Robby Sneiderman, PrimeNumberTheoremAnd Contributors.
+
+The Kadiri pointwise vertical-line Laplace inversion helper in
+CslibFrontier/Foundations/NumberTheory/Kadiri/PointwiseInversion.lean adapts
+PrimeNumberTheoremAnd/IEANTN/{KadiriEq11Reduction,KadiriSupport,KadiriEq12Foundations}.lean
+from https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2024-2026 Alex Kontorovich, Terence Tao, and PrimeNumberTheoremAnd Contributors.
+Authors: Alex Kontorovich, Terence Tao, PrimeNumberTheoremAnd Contributors.
