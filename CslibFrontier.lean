@@ -6753,6 +6753,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDeco
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure.Tuple
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.InnerProduct
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n
+public import CslibFrontier.Languages.Digital.FaultRun
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Write
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseImpulseCertificate
 public import CslibFrontier.Probability.PMF.UniformBound
@@ -13332,6 +13333,7 @@ public import CslibFrontier.DataStructure.Rope.String
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Refresh
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation.Correctness
 public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Cipher
+public import CslibFrontier.Languages.Digital.FaultLanes
 public import CslibFrontier.Algorithms.PlantedClique.Selection
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Iteration
