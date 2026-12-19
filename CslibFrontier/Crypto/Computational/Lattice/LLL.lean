@@ -88,46 +88,14 @@ open scoped RealInnerProductSpace
 
 section Helpers
 
-variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] {n : ℕ}
-
 /-- The `ℤ`-rank of the integer span of an `ℝ`-linearly independent family `b : Fin n → E` equals
 `n`. -/
-theorem finrank_span_int {b : Fin n → E} (hli : LinearIndependent ℝ b) :
+theorem finrank_span_int {E : Type*} [AddCommGroup E] [Module ℝ E] {n : ℕ}
+    {b : Fin n → E} (hli : LinearIndependent ℝ b) :
     finrank ℤ (Submodule.span ℤ (Set.range b)) = n := by
   let bZ : Basis (Fin n) ℤ (Submodule.span ℤ (Set.range b)) :=
     Basis.span (hli.restrict_scalars' ℤ)
   simpa using finrank_eq_card_basis bZ
-
-private theorem norm_sq_sum_of_pairwise_orthogonal {ι : Type*} (s : Finset ι) (f : ι → E)
-    (horth : ∀ i ∈ s, ∀ j ∈ s, i ≠ j → ⟪f i, f j⟫ = 0) :
-    ‖∑ i ∈ s, f i‖ ^ 2 = ∑ i ∈ s, ‖f i‖ ^ 2 := by
-  rw [← real_inner_self_eq_norm_sq, sum_inner]
-  refine Finset.sum_congr rfl fun i hi => ?_
-  rw [inner_sum, Finset.sum_eq_single_of_mem i hi]
-  · exact real_inner_self_eq_norm_sq (f i)
-  · intro j hj hji
-    exact horth i hi j hj hji.symm
-
-/-- Pythagorean decomposition of `‖b i‖ ^ 2` in the Gram–Schmidt basis:
-`‖b i‖ ^ 2 = ‖b* i‖ ^ 2 + ∑_{j < i} μ_{i,j} ^ 2 * ‖b* j‖ ^ 2`. -/
-theorem norm_sq_eq_gramSchmidt_add_sum (b : Fin n → E) (i : Fin n) :
-    ‖b i‖ ^ 2 = ‖gramSchmidt ℝ b i‖ ^ 2 +
-      ∑ j ∈ Finset.Iio i, gramSchmidtCoeff ℝ b i j ^ 2 * ‖gramSchmidt ℝ b j‖ ^ 2 := by
-  have hexp := gramSchmidt_add_sum_coeff (𝕜 := ℝ) b i
-  have horth_sum : ⟪gramSchmidt ℝ b i,
-      ∑ j ∈ Finset.Iio i, gramSchmidtCoeff ℝ b i j • gramSchmidt ℝ b j⟫ = 0 := by
-    rw [inner_sum]
-    refine Finset.sum_eq_zero fun j hj => ?_
-    rw [inner_smul_right, gramSchmidt_orthogonal ℝ b (Finset.mem_Iio.1 hj).ne', mul_zero]
-  have h1 := norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero _ _ horth_sum
-  rw [← hexp, ← sq, ← sq, ← sq] at h1
-  rw [h1]
-  congr 1
-  rw [norm_sq_sum_of_pairwise_orthogonal]
-  · refine Finset.sum_congr rfl fun j _ => ?_
-    rw [norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
-  · intro j _ l _ hjl
-    rw [real_inner_smul_left, inner_smul_right, gramSchmidt_orthogonal ℝ b hjl, mul_zero, mul_zero]
 
 private theorem geom_bound_step {α : ℝ} (hα : 4 / 3 ≤ α) :
     ∀ k : ℕ, 1 + (1 / 4 : ℝ) * ∑ t ∈ Finset.range k, α ^ (k - t) ≤ α ^ k := by
@@ -235,7 +203,7 @@ theorem norm_sq_le_pow_mul_gramSchmidt {δ : ℝ} {b : Fin n → E} (hb : IsRedu
   calc
     ‖b i‖ ^ 2 = ‖gramSchmidt ℝ b i‖ ^ 2 +
         ∑ j ∈ Finset.Iio i, gramSchmidtCoeff ℝ b i j ^ 2 * ‖gramSchmidt ℝ b j‖ ^ 2 :=
-      norm_sq_eq_gramSchmidt_add_sum b i
+      Cslib.ForMathlib.InnerProductSpace.norm_sq_eq_gramSchmidt_add_sum b i
     _ ≤ ‖gramSchmidt ℝ b i‖ ^ 2 +
         ∑ j ∈ Finset.Iio i, (1 / 4 : ℝ) * (α ^ (i.val - j.val) * ‖gramSchmidt ℝ b i‖ ^ 2) :=
       add_le_add le_rfl (Finset.sum_le_sum hterm)
