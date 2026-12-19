@@ -20,39 +20,40 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Statistical Oracle Hops, Tape Equivalence, and Uniform-Average Calculus for BBS+
+# Internal Statistical Oracle Hops, Tape Equivalence, and Uniform-Average Calculus for BBS+
 
-Provides the uniform `ℝ≥0∞` average combinator `uAvg`, structured public-key exponent tuples
-`BBSKeyTuple`, unified signing-response and forgery predicates (`bbsSignResp`, `bbsWinBase`,
-`bbsWinType`, `bbsUnusedE`), the statistical hops from `bbsVectorEufCmaFixed` to
-`bbsUniformWordGame` and `bbsTapeFunctionOracle`, and the tape-invariance and unused-nonce
-probability bounds used by the Type-1 and Type-2 reduction proofs.
+Internal definitions and lemmas under `Cslib.Crypto.BBSPlusSig.Internal` providing the uniform
+`ℝ≥0∞` average combinator `uAvg`, structured public-key exponent tuples `BBSKeyTuple`, unified
+signing-response and forgery predicates (`bbsSignResp`, `bbsWinBase`, `bbsWinType`, `bbsUnusedE`),
+statistical hops to `bbsUniformWordGame` and `bbsTapeFunctionOracle`, and tape-invariance /
+unused-nonce probability bounds.
 
 ## Main definitions
 
-* `Cslib.Crypto.BBSPlusSig.uAvg`: uniform `ℝ≥0∞` average over a finite type.
-* `Cslib.Crypto.BBSPlusSig.BBSKeyTuple`: structured key-exponent tuple `(w₀, w₁, wi)` for
+* `Cslib.Crypto.BBSPlusSig.Internal.uAvg`: uniform `ℝ≥0∞` average over a finite type.
+* `Cslib.Crypto.BBSPlusSig.Internal.BBSKeyTuple`: structured key-exponent tuple `(w₀, w₁, wi)` for
   `g₀, h₀, h_i`.
-* `Cslib.Crypto.BBSPlusSig.bbsUniformWordGame`, `Cslib.Crypto.BBSPlusSig.bbsUniformWordGameType`:
-  ideal-key uniform-nonce EUF-CMA game and its Type-1 / Type-2 split.
-* `Cslib.Crypto.BBSPlusSig.bbsTapeFunctionOracle`: signing oracle reading nonces from a pre-sampled
-  `Fin Q → ZMod q` tape.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsUniformWordGame`,
+  `Cslib.Crypto.BBSPlusSig.Internal.bbsUniformWordGameType`: ideal-key uniform-nonce EUF-CMA game
+  and its Type-1 / Type-2 split.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsTapeFunctionOracle`: signing oracle reading nonces from a
+  pre-sampled `Fin Q → ZMod q` tape.
 
 ## Main results
 
-* `Cslib.Crypto.BBSPlusSig.bbsVectorEufCmaFixed_closeTo_uniform`: statistical distance from
-  `bbsVectorEufCmaFixed` to `bbsUniformWordGame`.
-* `Cslib.Crypto.BBSPlusSig.runWith_bbsTapeWord_eq_uniform`: exact equivalence between uniform
-  per-query nonces and a pre-sampled uniform tape.
-* `Cslib.Crypto.BBSPlusSig.succProbability_type1_unused_le`: `qMax / q` bound on hitting any
-  unused tape entry.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsVectorEufCmaFixed_closeTo_uniform`: statistical distance
+  from the real fixed-group EUF-CMA game to `bbsUniformWordGame`.
+* `Cslib.Crypto.BBSPlusSig.Internal.runWith_bbsTapeWord_eq_uniform`: exact equivalence between
+  uniform per-query nonces and a pre-sampled uniform tape.
+* `Cslib.Crypto.BBSPlusSig.Internal.succProbability_type1_unused_le`: `qMax / q` bound on hitting
+  any unused tape entry.
 -/
 
 public section
 
-namespace Cslib.Crypto.BBSPlusSig
+namespace Cslib.Crypto.BBSPlusSig.Internal
 
-open Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto.BBSPlusSig Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
 
 /-! ### Uniform `ℝ≥0∞` average calculus (`uAvg`) -/
@@ -62,7 +63,7 @@ open scoped ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
   ∑ a : α, (↑(Fintype.card α) : ℝ≥0∞)⁻¹ * f a
 
 /-- Uniform average of a constant equals that constant on any nonempty finite type. -/
-@[simp]
+@[scoped simp]
 theorem uAvg_const {α : Type} [Fintype α] [Nonempty α] (c : ℝ≥0∞) :
     uAvg α (fun _ => c) = c := by
   dsimp only [uAvg]
@@ -71,12 +72,12 @@ theorem uAvg_const {α : Type} [Fintype α] [Nonempty α] (c : ℝ≥0∞) :
       (ENNReal.natCast_ne_top _), one_mul]
 
 /-- Uniform average of zero is zero. -/
-@[simp]
+@[scoped simp]
 theorem uAvg_zero (α : Type) [Fintype α] : uAvg α (fun _ => 0) = 0 := by
   simp [uAvg]
 
 /-- Uniform average distributes over addition. -/
-@[simp]
+@[scoped simp]
 theorem uAvg_add {α : Type} [Fintype α] (f g : α → ℝ≥0∞) :
     uAvg α (fun a => f a + g a) = uAvg α f + uAvg α g := by
   simp [uAvg, mul_add, Finset.sum_add_distrib]
@@ -166,7 +167,7 @@ theorem uAvg_pi_update {α : Type} [Fintype α] [Nonempty α] {m : ℕ} (i₀ : 
   rfl
 
 /-- Excluding at most one bad value `vBad` in `ZMod q` costs at most `q⁻¹ * c`. -/
-theorem uAvg_zmod_le_of_one_bad {q : ℕ} [Fact q.Prime] (c : ℝ≥0∞) (P : ZMod q → Bool)
+theorem uAvg_zmod_le_of_one_bad {q : ℕ} [NeZero q] (c : ℝ≥0∞) (P : ZMod q → Bool)
     (vBad : ZMod q) (hgood : ∀ v : ZMod q, v ≠ vBad → P v = true) :
     c ≤ uAvg (ZMod q) (fun v => if P v = true then c else 0) + (q : ℝ≥0∞)⁻¹ * c := by
   have hs := Finset.sum_le_sum (s := Finset.univ) fun v _ =>
@@ -178,36 +179,8 @@ theorem uAvg_zmod_le_of_one_bad {q : ℕ} [Fact q.Prime] (c : ℝ≥0∞) (P : Z
     Finset.sum_add_distrib, Finset.sum_ite_eq' Finset.univ vBad] at hs
   simpa [uAvg, ZMod.card] using hs
 
-/-- Lifts a pointwise `uAvg ≤ uAvg³ + err` inequality across a PMF expectation. -/
-theorem uAvg_tsum_le_sum3_add {ι α β γ δ : Type}
-    [Fintype α] [Fintype β] [Fintype γ] [Fintype δ]
-    (μ : PMF ι) (f : ι → α → ℝ≥0∞) (g : ι → β → γ → δ → ℝ≥0∞) (err : ι → ℝ≥0∞) (B : ℝ≥0∞)
-    (hpt : ∀ i, uAvg α (f i) ≤
-      uAvg β (fun b => uAvg γ (fun c => uAvg δ (g i b c))) + err i)
-    (herr : (∑' i, μ i * err i) ≤ B) :
-    uAvg α (fun a => ∑' i, μ i * f i a) ≤
-      uAvg β (fun b => uAvg γ (fun c => uAvg δ (fun d => ∑' i, μ i * g i b c d))) + B := by
-  rw [← uAvg_tsum_comm μ f]
-  refine (tsum_le_tsum fun i => mul_le_mul_of_nonneg_left (hpt i) zero_le).trans ?_
-  simp_rw [mul_add]
-  rw [tsum_add, uAvg_tsum_comm μ]
-  simp_rw [uAvg_tsum_comm μ]
-  exact add_le_add le_rfl herr
-
-/-- Lifts a pointwise boolean bound `g y ≤ uAvg² (f · · y) + c` to a PMF `map`-probability bound. -/
-theorem uAvg_tsum_le_sum2_map {α β γ : Type} [Fintype α] [Fintype β]
-    (μ : PMF γ) (g : γ → Bool) (c : ℝ≥0∞) (f : α → β → γ → Bool)
-    (hpt : ∀ y : γ, μ y * (if g y = true then 1 else 0) ≤
-      μ y * (uAvg α (fun a => uAvg β (fun b => if f a b y = true then 1 else 0)) + c)) :
-    (μ.map g) true ≤ uAvg α (fun a => uAvg β (fun b => (μ.map (f a b)) true)) + c := by
-  rw [Probability.PMF.map_apply_true]
-  refine (tsum_le_tsum hpt).trans_eq ?_
-  simp_rw [mul_add]
-  rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, uAvg_tsum_comm μ]
-  simp_rw [uAvg_tsum_comm μ, Probability.PMF.map_apply_true]
-
 /-- Union bound for a uniform `Fin qMax → ZMod q` tape avoiding `-x`. -/
-theorem uAvg_badGood_es_le {q : ℕ} [Fact q.Prime] (qMax : ℕ) (x : ZMod q) :
+theorem uAvg_badGood_es_le {q : ℕ} [NeZero q] (qMax : ℕ) (x : ZMod q) :
     uAvg (Fin qMax → ZMod q) (fun es => if ∀ j : Fin qMax, x + es j ≠ 0 then 0 else 1) ≤
       (qMax : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
   refine (uAvg_mono fun es => show _ ≤ ∑ j : Fin qMax, if x + es j = 0 then (1 : ℝ≥0∞) else 0 by
@@ -450,15 +423,25 @@ private noncomputable def bbsIdealKeyCont (d : P.G₀.Desc) (r : ℕ) (adversary
     (adversary n (bbsAdvInput P.toPairingGroupFamily d pkWord)) []).map
     fun ((msgWord, sigWord), queried) => bbsWinBase P d r pkWord msgWord sigWord queried
 
-/-- Statistical closeness of `bbsUniformWordGame` and `bbsVectorEufCmaFixed` for a `Q`-query
-forger. -/
+/-- Statistical closeness of `bbsUniformWordGame` and the real fixed-group adaptive EUF-CMA game
+for a `Q`-query forger. -/
 theorem bbsVectorEufCmaFixed_closeTo_uniform (n : ℕ) (d : P.G₀.Desc) (r Q : ℕ)
     (adversary : Forger)
     (hQ : ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (x : ZMod (P.G₀.order d)),
       (adversary n (encProd P.G₀.encDesc encBits (d, encPKPayloadWord ⟨⟨P.G₀.encode d g₀,
         P.G₀.encode d h₀, List.ofFn fun i => P.G₀.encode d (h i)⟩,
         P.G₁.encode d (x • P.G₁.generator d)⟩))).IsQueryBounded Q) :
-    CloseTo (bbsUniformWordGame P d r adversary n) (bbsVectorEufCmaFixed P d r adversary n)
+    CloseTo (bbsUniformWordGame P d r adversary n)
+      ((ProbComp.eval (bbsVectorKeyGen P d r n)).bind fun (pkWord, skWord) =>
+        (ProbOracleComp.runWith
+          (fun req queried => ProbComp.eval
+            (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
+              (bbsVectorSign P n d r) skWord req queried))
+          (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map
+          fun ((msgWord, sigWord), queried) =>
+            isMsgVector (P.G₀.order d) r msgWord &&
+              !queried.contains msgWord &&
+              bbsVectorVerify P d r pkWord msgWord sigWord)
       ((((r + 3 : ℕ) : ℝ≥0) / 2 ^ n +
         (Q : ℝ≥0) * (1 / 2 ^ n + 1 / (P.G₀.order d : ℝ≥0)) : ℝ≥0) : ℝ≥0∞) := by
   let q := P.G₀.order d
@@ -482,8 +465,17 @@ theorem bbsVectorEufCmaFixed_closeTo_uniform (n : ℕ) (d : P.G₀.Desc) (r Q : 
     exact hmap.mono (by simp [ENNReal.coe_mul, q])
   have hrhs : ((PMF.map (fun v i => (v i : ZMod q))
         (ProbComp.eval (OracleComp.replicateFin (r + 3) (P.G₀.sampleExp n d)))).bind cont) =
-      bbsVectorEufCmaFixed P d r adversary n := by
-    rw [bbsVectorEufCmaFixed, bbsVectorKeyGen_eval_eq,
+      (ProbComp.eval (bbsVectorKeyGen P d r n)).bind fun (pkWord, skWord) =>
+        (ProbOracleComp.runWith
+          (fun req queried => ProbComp.eval
+            (SignatureScheme.signingOracleOn (isMsgVector q r)
+              (bbsVectorSign P n d r) skWord req queried))
+          (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map
+          fun ((msgWord, sigWord), queried) =>
+            isMsgVector q r msgWord &&
+              !queried.contains msgWord &&
+              bbsVectorVerify P d r pkWord msgWord sigWord := by
+    rw [bbsVectorKeyGen_eval_eq,
       OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_eq_piFin, PMF.bind_map, PMF.bind_map]
     refine congrArg (PMF.bind _) (funext fun zs => ?_)
     have hx : ((zs 2 : ZMod q)).val = zs 2 % q := ZMod.val_natCast (n := q) (zs 2)
@@ -939,4 +931,4 @@ end TapeOracle
     PMF ((List Bool × List Bool) × List (ZMod (P.G₀.order d) × List Bool)) :=
   ProbOracleComp.runWith (bbsTapeFunctionOracle P n d r (bbsRedKeyParams P d w) x es) prog st
 
-end Cslib.Crypto.BBSPlusSig
+end Cslib.Crypto.BBSPlusSig.Internal

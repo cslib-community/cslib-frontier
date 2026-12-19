@@ -7,25 +7,29 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.BBSPlusSig.Security.Reduction
+public import CslibFrontier.Crypto.Computational.BBSPlusSig.Word
+public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
+public import CslibFrontier.Crypto.Computational.Signature
 import CslibFrontier.Crypto.Computational.BBSPlusSig.Security.Type1
 import CslibFrontier.Crypto.Computational.BBSPlusSig.Security.Type2
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 
 /-!
 # EUF-CMA Security of Word-Level BBS+ Vector Signatures
 
-This module re-exports the word-level adaptive EUF-CMA games, public-key length bound, and uniform
-strict-PPT `(q + 1)`-SDH reduction from
-`CslibFrontier.Crypto.Computational.BBSPlusSig.Security.Reduction`, and combines the statistical
-oracle hops (`Security.OracleHops`), fiber-environment coupling (`Security.Fiber`), Type-1 bound
-(`Security.Type1`), and Type-2 bound (`Security.Type2`) into the concrete mass inequality
-`bbsVectorEufCma_mass_le` and asymptotic adaptive EUF-CMA security theorem
-`bbsVectorEufCma_of_qsdhHard` under `BonehBoyenSig.QSDHHard` for any fixed vector length `r`.
+This module defines the adaptive EUF-CMA game for the word-level BBS+ vector signature algorithms
+in `CslibFrontier.Crypto.Computational.BBSPlusSig.Word` (handing `(d, pkWord)` to the forger via
+`encProd P.G₀.encDesc encBits (d, pkWord)`), exposes the direct standard-model uniform strict-PPT
+reduction `bbsToQSDHAdversary` with its witness `isPPT_bbsToQSDHAdversary`, and combines the
+privately-imported internal proof modules under `Cslib.Crypto.BBSPlusSig.Internal`
+(`Security.Reduction`, `Security.OracleHops`, `Security.Fiber`, `Security.Type1`, `Security.Type2`)
+into `bbsVectorEufCma_mass_le` and `bbsVectorEufCma_of_qsdhHard` under `BonehBoyenSig.QSDHHard`
+for any fixed vector length `r`.
 
 ## Main definitions
 
@@ -68,8 +72,75 @@ public section
 
 namespace Cslib.Crypto.BBSPlusSig
 
-open Cslib.Probability Turing.MultiTapeTM
+open Internal Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
+
+/-- Fixed-group adaptive EUF-CMA experiment for word-level BBS+ vector signatures over `r`-message
+vectors in `(ZMod (P.G₀.order d)) ^ r`, passing `(d, pkWord)` to the forger via
+`encProd P.G₀.encDesc encBits`. -/
+@[expose] noncomputable def bbsVectorEufCmaFixed (P : DecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (r : ℕ) (adversary : Forger) (n : ℕ) : Game :=
+  (ProbComp.eval (bbsVectorKeyGen P d r n)).bind fun (pkWord, skWord) =>
+    (ProbOracleComp.runWith
+      (fun req queried => ProbComp.eval
+        (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
+          (bbsVectorSign P n d r) skWord req queried))
+      (adversary n
+        (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((msgWord, sigWord), queried) =>
+      isMsgVector (P.G₀.order d) r msgWord &&
+        !queried.contains msgWord &&
+        bbsVectorVerify P d r pkWord msgWord sigWord
+
+/-- Asymptotic adaptive EUF-CMA security game for word-level BBS+ vector signatures relative to
+group parameter setup `setup : ℕ → PMF P.G₀.Desc`. -/
+@[expose] noncomputable def bbsVectorEufCmaGame (P : DecodablePairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) (adversary : Forger) (n : ℕ) : Game :=
+  (setup n).bind fun d => bbsVectorEufCmaFixed P d r adversary n
+
+/-- Polynomial upper bound on the encoded BBS+ public-key length as a function of encoding
+parameters `(c₀, c₁, d₀, d₁)`, message-vector arity `r`, and group-description length `L`. -/
+@[expose] def bbsPKUpper (c₀ c₁ d₀ d₁ r L : ℕ) : ℕ :=
+  let B₀ := c₀ * (L + 1) ^ d₀
+  let B₁ := c₁ * (L + 1) ^ d₁
+  2 * L + 2 + (2 * (2 * B₀ + 2 * (2 * B₀ + r * (2 * B₀ + 1) + 2) + 2) + B₁ + 2)
+
+/-- Length upper bound on an encoded `(d, pkWord)` pair fed to a BBS+ forger when group
+element encodings at descriptor `d` satisfy polynomial bounds `(c₀, d₀)` and `(c₁, d₁)`. -/
+theorem bbsPKWord_length_le (P : PairingGroupFamily) {c₀ c₁ d₀ d₁ : ℕ}
+    (d : P.G₀.Desc)
+    (hbound₀ : ∀ u : P.G₀.Carrier d,
+      (P.G₀.encode d u).length ≤ c₀ * ((P.G₀.encDesc d).length + 1) ^ d₀)
+    (hbound₁ : ∀ u : P.G₁.Carrier d,
+      (P.G₁.encode d u).length ≤ c₁ * ((P.G₀.encDesc d).length + 1) ^ d₁)
+    (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
+    (pk₁ : P.G₁.Carrier d) :
+    (encProd P.G₀.encDesc encBits (d, encPKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
+        List.ofFn fun i => P.G₀.encode d (h i)⟩, P.G₁.encode d pk₁⟩)).length ≤
+      bbsPKUpper c₀ c₁ d₀ d₁ r (P.G₀.encDesc d).length := by
+  have hg₀ := hbound₀ g₀
+  have hh₀ := hbound₀ h₀
+  have hpk := hbound₁ pk₁
+  have hh := length_encList_le encBits (List.ofFn fun i : Fin r => P.G₀.encode d (h i))
+    (b := c₀ * ((P.G₀.encDesc d).length + 1) ^ d₀) fun w hw => by
+      rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
+      exact hbound₀ (h i)
+  simp only [List.length_ofFn] at hh
+  unfold bbsPKUpper
+  enc_len [encPKPayloadWord_apply, encGroupTripleWord_apply]
+
+/-- Direct standard-model uniform strict-PPT reduction turning any adaptive word-level BBS+
+forger into a `(q + 1)`-SDH solver for a fixed message-vector arity `r` (runtime and query bounds
+depend on `r`). -/
+noncomputable def bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ)
+    (adversary : Forger) : BonehBoyenSig.QSDHAdversary P.toPairingGroupFamily :=
+  bbsToQSDHAdversaryImpl P r adversary
+
+/-- `bbsToQSDHAdversary` is uniformly strict PPT (for each fixed arity `r`, with polynomial bounds
+depending on `r`) whenever the input word forger is uniform oracle PPT. -/
+theorem isPPT_bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ) (adversary : Forger)
+    (hadv : IsOraclePPT (encProd encBits encBits) adversary) :
+    BonehBoyenSig.QSDHAdversary.IsPPT (bbsToQSDHAdversary P r adversary) :=
+  isPPT_bbsToQSDHAdversaryImpl P r adversary hadv
 
 private theorem bbsVectorEufCmaFixed_apply_true_le (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)

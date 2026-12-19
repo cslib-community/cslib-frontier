@@ -15,40 +15,42 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Fiber Environments, Mask Bijections, and Handler-to-Tape Coupling for BBS+
+# Internal Fiber Environments, Mask Bijections, and Handler-to-Tape Coupling for BBS+
 
-Defines the structured linear-mask types (`BBSMaskB`, `BBSMask6`), the fiber bijections
-(`bbsRedMaskBijection`, `bbsRedFalseFiberEquiv`, `bbsRedSplit6Equiv`, `bbsRedTrue6Equiv`), the
-reduction vector/fiber environments (`bbsRedEnvOfVecs`, `bbsRedFiberEnv`) and ideal branch games
-(`bbsQsdhIdealVecBranch`, `bbsQsdhIdealVecGame`), the statistical hop from `qsdhExperimentAt` to
-`bbsQsdhIdealVecGame`, and the shared handler-to-tape coupling and post-processing extraction
-lemmas used by both the Type-1 and Type-2 security proofs.
+Internal definitions and shared coupling lemmas under `Cslib.Crypto.BBSPlusSig.Internal` defining
+the structured mask tuple `BBSMask6`, fiber bijections (`bbsRedMaskBijection`,
+`bbsRedFalseFiberEquiv`), reduction vector/fiber environments (`bbsRedEnvOfVecs`, `bbsRedFiberEnv`)
+and ideal branch games (`bbsQsdhIdealVecBranch`, `bbsQsdhIdealVecGame`), the statistical hop from
+`qsdhExperimentAt` to `bbsQsdhIdealVecGame`, and the shared handler-to-tape coupling and
+post-processing extraction lemmas used by both the Type-1 and Type-2 security proofs.
 
 ## Main definitions
 
-* `Cslib.Crypto.BBSPlusSig.BBSMaskB`, `Cslib.Crypto.BBSPlusSig.BBSMask6`: structured mask-exponent
-  tuples avoiding positional projection chains.
-* `Cslib.Crypto.BBSPlusSig.bbsRedEnvOfVecs`, `Cslib.Crypto.BBSPlusSig.bbsRedFiberEnv`:
-  reduction environments built from `ZMod q` mask tuples and fiber-reparameterized keys.
-* `Cslib.Crypto.BBSPlusSig.bbsQsdhIdealVecBranch`, `Cslib.Crypto.BBSPlusSig.bbsQsdhIdealVecGame`:
-  idealized uniform-exponent reduction branch and full games.
+* `Cslib.Crypto.BBSPlusSig.Internal.BBSMask6`: six-component mask-exponent tuple avoiding
+  positional projection chains.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsRedEnvOfVecs`,
+  `Cslib.Crypto.BBSPlusSig.Internal.bbsRedFiberEnv`: reduction environments built from `ZMod q`
+  mask tuples and fiber-reparameterized keys.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsQsdhIdealVecBranch`,
+  `Cslib.Crypto.BBSPlusSig.Internal.bbsQsdhIdealVecGame`: idealized uniform-exponent reduction
+  branch and full games.
 
 ## Main results
 
-* `Cslib.Crypto.BBSPlusSig.bbsQsdhExp_closeTo_vecGame`: statistical closeness between the real
-  `(q + 1)`-SDH experiment on `bbsToQSDHAdversary` and `bbsQsdhIdealVecGame`.
-* `Cslib.Crypto.BBSPlusSig.bbsRedEnv_runWith_of_step`: lifts step-level handler-to-tape agreement
-  to full query-bounded oracle runs.
-* `Cslib.Crypto.BBSPlusSig.bbsRedFiberEnv_post_win`: fiber-level sufficient condition for
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsQsdhExp_closeTo_vecGame`: statistical closeness between the
+  real `(q + 1)`-SDH experiment on `bbsToQSDHAdversaryImpl` and `bbsQsdhIdealVecGame`.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsRedEnv_runWith_of_step`: lifts step-level handler-to-tape
+  agreement to full query-bounded oracle runs.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsRedFiberEnv_post_win`: fiber-level sufficient condition for
   `bbsRedPost` to satisfy `bbsQsdhWin`.
 -/
 
 public section
 
-namespace Cslib.Crypto.BBSPlusSig
+namespace Cslib.Crypto.BBSPlusSig.Internal
 
-open Cslib.Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
+open Cslib.Crypto.BBSPlusSig Cslib.Probability Turing.MultiTapeTM
+open scoped Cslib.Crypto.BBSPlusSig.Internal ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
 
 /-! ### Root-product list helpers -/
 
@@ -64,79 +66,7 @@ theorem eraseIdx_prod_roots {q : ℕ} (x : ZMod q) :
       List.map_cons, List.prod_cons] at ih ⊢
     rw [mul_left_comm, ih]
 
-/-- Pulling out factor `j ≠ jStar` from a list with `jStar` already erased (`omitTwoIdx`). -/
-theorem omitTwoIdx_prod_roots {q : ℕ} (x : ZMod q) {jStar j : ℕ} {xs : List ℕ}
-    (hjStar : jStar < xs.length) (hj : j < xs.length) (hne : j ≠ jStar) :
-    (x + (xs.getD j 0 : ZMod q)) * rootsProd x (omitTwoIdx jStar j xs) =
-      rootsProd x (xs.eraseIdx jStar) := by
-  have hlen : (xs.eraseIdx jStar).length = xs.length - 1 := List.length_eraseIdx_of_lt hjStar
-  have hstep : ∀ k (hk : k < (xs.eraseIdx jStar).length), (xs.eraseIdx jStar)[k] = xs[j] →
-      (x + (xs.getD j 0 : ZMod q)) * rootsProd x ((xs.eraseIdx jStar).eraseIdx k) =
-        rootsProd x (xs.eraseIdx jStar) := fun k hk hget => by
-    rw [show xs.getD j 0 = (xs.eraseIdx jStar).getD k 0 by
-      simp [List.getD_eq_getElem?_getD, hk, hj, hget]]
-    exact eraseIdx_prod_roots x k (xs.eraseIdx jStar) hk
-  dsimp only [omitTwoIdx]
-  split_ifs with hlt
-  · exact hstep j (by omega) (List.getElem_eraseIdx_of_lt (by omega) hlt)
-  · exact hstep (j - 1) (by omega) (by
-      rw [List.getElem_eraseIdx_of_ge (by omega) (by omega)]
-      congr 1
-      omega)
-
-private theorem list_prod_map_eraseIdx {q : ℕ} (f : ℕ → ZMod q) :
-    ∀ (k : ℕ) (xs : List ℕ), k < xs.length →
-      ((xs.eraseIdx k).map f).prod = ∏ j : Fin xs.length, if j.val = k then 1 else f xs[j.val]
-  | _, [], h => by simp at h
-  | 0, _ :: xs, _ => by
-    have hof : (List.ofFn fun j : Fin xs.length => f xs[j.val]) = xs.map f :=
-      List.ext_getElem (by simp) fun _ _ _ => by simp
-    simp [List.length_cons, Fin.prod_univ_succ, ← List.prod_ofFn, hof]
-  | k + 1, _ :: xs, h => by
-    rw [List.eraseIdx_cons_succ, List.map_cons, List.prod_cons,
-      list_prod_map_eraseIdx f k xs (by simpa using h)]
-    simp only [List.length_cons, Fin.prod_univ_succ, Fin.val_zero, Fin.val_succ, add_left_inj]
-    rfl
-
-/-- Product of `f` over an `ofFn`-encoded `ZMod q` vector with index `j₀` erased. -/
-theorem list_prod_eraseIdx_ofFn_zmod {q Q : ℕ} [NeZero q] (j₀ : Fin Q) (f : ZMod q → ZMod q)
-    (es : Fin Q → ZMod q) :
-    (((List.ofFn fun i : Fin Q => (es i).val).eraseIdx j₀.val).map
-        fun t : ℕ => f (t : ZMod q)).prod =
-      ∏ k : Fin Q, if k = j₀ then 1 else f (es k) := by
-  rw [list_prod_map_eraseIdx (fun t : ℕ => f (t : ZMod q)) j₀.val _ (by simp [j₀.isLt])]
-  refine Fintype.prod_equiv (finCongr (by simp)) _ _ fun i => ?_
-  simp only [finCongr_apply]
-  split_ifs with h1 h2 h2
-  · rfl
-  · exact absurd (Fin.ext h1) h2
-  · exact absurd (congrArg Fin.val h2) h1
-  · rw [List.getElem_ofFn, ZMod.natCast_zmod_val]
-    rfl
-
-/-- Nonzeroness of the punctured linear-root product when all `k ≠ j₀` satisfy `x + es k ≠ 0`. -/
-theorem prod_ite_one_ne_zero {q Q : ℕ} [Fact q.Prime] (j₀ : Fin Q) (x : ZMod q)
-    (es : Fin Q → ZMod q) (hGood : ∀ k : Fin Q, k ≠ j₀ → x + es k ≠ 0) :
-    (∏ k : Fin Q, if k = j₀ then (1 : ZMod q) else x + es k) ≠ 0 :=
-  Finset.prod_ne_zero_iff.mpr fun k _ => by
-    split_ifs with h
-    · exact one_ne_zero
-    · exact hGood k h
-
 /-! ### Structured mask tuples and fiber bijections -/
-
-/-- Pair `(b₀, bs)` of `x`-coefficient masks for `h₀` and `h_1, …, h_r`. -/
-structure BBSMaskB (q r : ℕ) where
-  /-- `x`-coefficient mask for `h₀`. -/
-  b₀ : ZMod q
-  /-- `x`-coefficient masks for `h_1, …, h_r`. -/
-  bs : Fin r → ZMod q
-
-instance (q r : ℕ) [NeZero q] : Fintype (BBSMaskB q r) :=
-  Fintype.ofEquiv (ZMod q × (Fin r → ZMod q))
-    ⟨fun ⟨b₀, bs⟩ => ⟨b₀, bs⟩, fun m => (m.b₀, m.bs), fun ⟨_, _⟩ => rfl, fun ⟨_, _⟩ => rfl⟩
-
-instance (q r : ℕ) : Nonempty (BBSMaskB q r) := ⟨⟨0, fun _ => 0⟩⟩
 
 /-- Six-component mask tuple `(bg, gg, b₀, g₀Exp, bs, gs)` for the reduction environment. -/
 structure BBSMask6 (q r : ℕ) where
@@ -229,23 +159,6 @@ theorem bbsRed_mask_lin {q r : ℕ} [Fact q.Prime] (fVal x : ZMod q) (hf : fVal 
     simp only [BBSMask6.mk.injEq, true_and]
     exact ⟨Equiv.symm_apply_apply _ _, Equiv.symm_apply_apply _ _,
       funext fun i => Equiv.symm_apply_apply _ _⟩
-
-/-- Regrouping `BBSKeyTuple × BBSMaskB × ZMod q` into `BBSMask6` (key coordinates in `gg, g₀Exp,
-gs`). -/
-@[expose] def bbsRedSplit6Equiv (q r : ℕ) :
-    (BBSKeyTuple q r × BBSMaskB q r × ZMod q) ≃ BBSMask6 q r where
-  toFun := fun ⟨w, bm, bg⟩ => ⟨bg, w.w₀, bm.b₀, w.w₁, bm.bs, w.wi⟩
-  invFun m := (⟨m.gg, m.g₀Exp, m.gs⟩, ⟨m.b₀, m.bs⟩, m.bg)
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-/-- Regrouping `BBSKeyTuple × ZMod q × (Fin r → ZMod q) × ZMod q` into `BBSMask6` for Type-2. -/
-@[expose] def bbsRedTrue6Equiv (q r : ℕ) :
-    (BBSKeyTuple q r × ZMod q × (Fin r → ZMod q) × ZMod q) ≃ BBSMask6 q r where
-  toFun := fun ⟨w, b₀, bs, bg⟩ => ⟨bg, w.w₀, b₀, w.w₁, bs, w.wi⟩
-  invFun m := (⟨m.gg, m.g₀Exp, m.gs⟩, m.b₀, m.bs, m.bg)
-  left_inv _ := rfl
-  right_inv _ := rfl
 
 private def bbsRedVecsEquiv (q qMax r : ℕ) :
     BBSMask7 q r qMax ≃ (Fin (qMax + 2 * r + 4) → ZMod q) where
@@ -459,11 +372,11 @@ private theorem bbsRedPrepareEnv_ofFn_eq (P : DecodablePairingGroupFamily) (r n 
     (by simpa only [show 4 + 2 * r = 4 + (r + r) by omega] using h2_es)
 
 /-- Statistical closeness of `bbsQsdhIdealVecGame` and `qsdhExperimentAt` on
-`bbsToQSDHAdversary`. -/
+`bbsToQSDHAdversaryImpl`. -/
 theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) (qMax : ℕ) (adversary : Forger) :
     CloseTo (bbsQsdhIdealVecGame P r n d qMax adversary)
-      (qsdhExperimentAt P.toPairingGroupFamily d qMax (bbsToQSDHAdversary P r adversary) n)
+      (qsdhExperimentAt P.toPairingGroupFamily d qMax (bbsToQSDHAdversaryImpl P r adversary) n)
       ((((qMax + 2 * r + 4 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   let q := P.G₀.order d
   let runVec (x : ZMod q) (b : Bool) (jStar : Fin (dyadicSize qMax))
@@ -480,7 +393,8 @@ theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r n : ℕ)
       congrArg (PMF.bind _) (funext fun jStar => ?_)))
     exact (Probability.PMF.uniformOfFintype_bind_bijective
       (bbsRedVecsEquiv q qMax r).symm.bijective fun _ => rfl).symm
-  have hrhs : qsdhExperimentAt P.toPairingGroupFamily d qMax (bbsToQSDHAdversary P r adversary) n =
+  have hrhs : qsdhExperimentAt P.toPairingGroupFamily d qMax
+        (bbsToQSDHAdversaryImpl P r adversary) n =
       (PMF.uniformOfFintype (ZMod q)).bind fun x =>
         (PMF.uniformOfFintype Bool).bind fun b =>
           (PMF.uniformOfFintype (Fin (dyadicSize qMax))).bind fun jStar =>
@@ -489,7 +403,7 @@ theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r n : ℕ)
     dsimp only [qsdhExperimentAt, BonehBoyenSig.qsdhGame]
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
     refine congrArg (PMF.bind _) (funext fun x => ?_)
-    rw [eval_bbsToQSDHAdversary P r n adversary _ (qMax := qMax)
+    rw [eval_bbsToQSDHAdversaryImpl P r n adversary _ (qMax := qMax)
       (by simp [PrimeOrderGroupFamily.length_powerTable])]
     simp only [← OracleComp.map_ofFn_replicateFin, ProbComp.eval_map, pmf_norm,
       Function.comp_def, bbsRedPrepareEnv_ofFn_eq]
@@ -624,32 +538,6 @@ private theorem bbsRedEnv_params_of_fRoots (b : Bool) (jStar : ℕ)
   dsimp only [p]
   rw [hfRoots, hparams]
   rfl
-
-/-- Root-product identity for a Type-1 (`b = false`) fiber environment. -/
-theorem bbsRedEnv_false_fRoots (jStar : ℕ)
-    (bg b₀ : ZMod (P.G₀.order d)) (bs : Fin r → ZMod (P.G₀.order d))
-    (w : BBSKeyTuple (P.G₀.order d) r) (es : Fin qMax → ZMod (P.G₀.order d))
-    (hGood : ∀ j : Fin qMax, x + es j ≠ 0) :
-    let hf : (∏ j : Fin qMax, (x + es j)) ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
-    rootsProd x (bbsRedFiberEnv P r n d x false jStar hf bg b₀ bs w es).pre.fRoots =
-      ∏ j : Fin qMax, (x + es j) := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro hf
-  rw [rootsProd, (bbsRedFiberEnv_fields P r n d x false jStar hf bg b₀ bs w es).2.2.2.2.1]
-  simp [List.map_ofFn, List.prod_ofFn]
-
-/-- Root-product identity for a Type-2 (`b = true`, `jStar = j₀.val`) fiber environment. -/
-theorem bbsRedEnv_true_fRoots (j₀ : Fin qMax)
-    (bg b₀ : ZMod (P.G₀.order d)) (bs : Fin r → ZMod (P.G₀.order d))
-    (w : BBSKeyTuple (P.G₀.order d) r) (es : Fin qMax → ZMod (P.G₀.order d))
-    (hGood : ∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) :
-    let hf := prod_ite_one_ne_zero j₀ x es hGood
-    rootsProd x (bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ bs w es).pre.fRoots =
-      ∏ k : Fin qMax, if k = j₀ then 1 else x + es k := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro hf
-  rw [rootsProd, (bbsRedFiberEnv_fields P r n d x true j₀.val hf bg b₀ bs w es).2.2.2.2.1]
-  simpa [j₀.isLt] using list_prod_eraseIdx_ofFn_zmod j₀ (fun z => x + z) es
 
 /-- Unfolding `bbsRedRunGame` on a `bbsRedFiberEnv` whose root product equals `fVal`. -/
 theorem bbsRedRunGame_fiberEnv_eq (adversary : Forger) (b : Bool) (jStar : ℕ)
@@ -875,12 +763,4 @@ theorem bbsRed_evalType_pmf_eq (P : DecodablePairingGroupFamily)
   rw [h1]
   pmf_swap
 
-/-- Marginalizing the first component after pushing forward a state-projected PMF. -/
-theorem pmf_map_proj_fst_eq {α₁ α₂ β γ δ : Type} {p : PMF ((α₁ × α₂) × β)}
-    {q : PMF ((α₁ × α₂) × γ)} {proj : β → γ} (h : p.map (fun x => (x.1, proj x.2)) = q)
-    (f : α₁ × α₂ → δ) :
-    (q.map fun ((a, b), _) => f (a, b)) = p.map fun ((a, b), _) => f (a, b) := by
-  rw [← h, PMF.map_comp]
-  exact congrArg (PMF.map · p) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)
-
-end Cslib.Crypto.BBSPlusSig
+end Cslib.Crypto.BBSPlusSig.Internal

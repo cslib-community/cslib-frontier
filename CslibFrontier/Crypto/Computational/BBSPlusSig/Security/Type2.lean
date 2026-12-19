@@ -16,24 +16,126 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Type-2 (`b = true`) Reduction-Side Bound for Word-Level BBS+ EUF-CMA Security
+# Internal Type-2 (`b = true`) Reduction-Side Bound for Word-Level BBS+ EUF-CMA Security
 
-Proves `bbsRed_true_avg_type2_le`: the Type-2 adaptive forgery probability (`bbsUniformWordGameType`
-at `isType1 = false`) is bounded by `dyadicSize qMax` times the `b = true` branch of
-`bbsQsdhIdealVecBranch`, plus `(qMax² + 3 * qMax + 1) * q⁻¹ + qMax * 2⁻ⁿ`.
+Proves `Cslib.Crypto.BBSPlusSig.Internal.bbsRed_true_avg_type2_le`: the Type-2 adaptive forgery
+probability (`bbsUniformWordGameType` at `isType1 = false`) is bounded by `dyadicSize qMax` times
+the `b = true` branch of `bbsQsdhIdealVecBranch`, plus `(qMax² + 3 * qMax + 1) * q⁻¹ + qMax * 2⁻ⁿ`.
 
 ## Main results
 
-* `Cslib.Crypto.BBSPlusSig.bbsRed_true_avg_type2_le`: Type-2 reduction-side probability bound
-  against any `qMax`-query-bounded BBS+ word forger.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsRed_true_avg_type2_le`: Type-2 reduction-side probability
+  bound against any `qMax`-query-bounded BBS+ word forger.
 -/
 
 public section
 
-namespace Cslib.Crypto.BBSPlusSig
+namespace Cslib.Crypto.BBSPlusSig.Internal
 
-open Cslib.Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
+open Cslib.Crypto.BBSPlusSig Cslib.Probability Turing.MultiTapeTM
+open scoped Cslib.Crypto.BBSPlusSig.Internal ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
+
+private theorem uAvg_tsum_le_sum3_add {ι α β γ δ : Type}
+    [Fintype α] [Fintype β] [Fintype γ] [Fintype δ]
+    (μ : PMF ι) (f : ι → α → ℝ≥0∞) (g : ι → β → γ → δ → ℝ≥0∞) (err : ι → ℝ≥0∞) (B : ℝ≥0∞)
+    (hpt : ∀ i, uAvg α (f i) ≤
+      uAvg β (fun b => uAvg γ (fun c => uAvg δ (g i b c))) + err i)
+    (herr : (∑' i, μ i * err i) ≤ B) :
+    uAvg α (fun a => ∑' i, μ i * f i a) ≤
+      uAvg β (fun b => uAvg γ (fun c => uAvg δ (fun d => ∑' i, μ i * g i b c d))) + B := by
+  rw [← uAvg_tsum_comm μ f]
+  refine (tsum_le_tsum fun i => mul_le_mul_of_nonneg_left (hpt i) zero_le).trans ?_
+  simp_rw [mul_add]
+  rw [tsum_add, uAvg_tsum_comm μ]
+  simp_rw [uAvg_tsum_comm μ]
+  exact add_le_add le_rfl herr
+
+private theorem uAvg_tsum_le_sum2_map {α β γ : Type} [Fintype α] [Fintype β]
+    (μ : PMF γ) (g : γ → Bool) (c : ℝ≥0∞) (f : α → β → γ → Bool)
+    (hpt : ∀ y : γ, μ y * (if g y = true then 1 else 0) ≤
+      μ y * (uAvg α (fun a => uAvg β (fun b => if f a b y = true then 1 else 0)) + c)) :
+    (μ.map g) true ≤ uAvg α (fun a => uAvg β (fun b => (μ.map (f a b)) true)) + c := by
+  rw [Probability.PMF.map_apply_true]
+  refine (tsum_le_tsum hpt).trans_eq ?_
+  simp_rw [mul_add]
+  rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, uAvg_tsum_comm μ]
+  simp_rw [uAvg_tsum_comm μ, Probability.PMF.map_apply_true]
+
+private theorem omitTwoIdx_prod_roots {q : ℕ} (x : ZMod q) {jStar j : ℕ} {xs : List ℕ}
+    (hjStar : jStar < xs.length) (hj : j < xs.length) (hne : j ≠ jStar) :
+    (x + (xs.getD j 0 : ZMod q)) * rootsProd x (omitTwoIdx jStar j xs) =
+      rootsProd x (xs.eraseIdx jStar) := by
+  have hlen : (xs.eraseIdx jStar).length = xs.length - 1 := List.length_eraseIdx_of_lt hjStar
+  have hstep : ∀ k (hk : k < (xs.eraseIdx jStar).length), (xs.eraseIdx jStar)[k] = xs[j] →
+      (x + (xs.getD j 0 : ZMod q)) * rootsProd x ((xs.eraseIdx jStar).eraseIdx k) =
+        rootsProd x (xs.eraseIdx jStar) := fun k hk hget => by
+    rw [show xs.getD j 0 = (xs.eraseIdx jStar).getD k 0 by
+      simp [List.getD_eq_getElem?_getD, hk, hj, hget]]
+    exact eraseIdx_prod_roots x k (xs.eraseIdx jStar) hk
+  dsimp only [omitTwoIdx]
+  split_ifs with hlt
+  · exact hstep j (by omega) (List.getElem_eraseIdx_of_lt (by omega) hlt)
+  · exact hstep (j - 1) (by omega) (by
+      rw [List.getElem_eraseIdx_of_ge (by omega) (by omega)]
+      congr 1
+      omega)
+
+private theorem list_prod_map_eraseIdx {q : ℕ} (f : ℕ → ZMod q) :
+    ∀ (k : ℕ) (xs : List ℕ), k < xs.length →
+      ((xs.eraseIdx k).map f).prod = ∏ j : Fin xs.length, if j.val = k then 1 else f xs[j.val]
+  | _, [], h => by simp at h
+  | 0, _ :: xs, _ => by
+    have hof : (List.ofFn fun j : Fin xs.length => f xs[j.val]) = xs.map f :=
+      List.ext_getElem (by simp) fun _ _ _ => by simp
+    simp [List.length_cons, Fin.prod_univ_succ, ← List.prod_ofFn, hof]
+  | k + 1, _ :: xs, h => by
+    rw [List.eraseIdx_cons_succ, List.map_cons, List.prod_cons,
+      list_prod_map_eraseIdx f k xs (by simpa using h)]
+    simp only [List.length_cons, Fin.prod_univ_succ, Fin.val_zero, Fin.val_succ, add_left_inj]
+    rfl
+
+private theorem list_prod_eraseIdx_ofFn_zmod {q Q : ℕ} [NeZero q] (j₀ : Fin Q) (f : ZMod q → ZMod q)
+    (es : Fin Q → ZMod q) :
+    (((List.ofFn fun i : Fin Q => (es i).val).eraseIdx j₀.val).map
+        fun t : ℕ => f (t : ZMod q)).prod =
+      ∏ k : Fin Q, if k = j₀ then 1 else f (es k) := by
+  rw [list_prod_map_eraseIdx (fun t : ℕ => f (t : ZMod q)) j₀.val _ (by simp [j₀.isLt])]
+  refine Fintype.prod_equiv (finCongr (by simp)) _ _ fun i => ?_
+  simp only [finCongr_apply]
+  split_ifs with h1 h2 h2
+  · rfl
+  · exact absurd (Fin.ext h1) h2
+  · exact absurd (congrArg Fin.val h2) h1
+  · rw [List.getElem_ofFn, ZMod.natCast_zmod_val]
+    rfl
+
+private theorem prod_ite_one_ne_zero {q Q : ℕ} [Fact q.Prime] (j₀ : Fin Q) (x : ZMod q)
+    (es : Fin Q → ZMod q) (hGood : ∀ k : Fin Q, k ≠ j₀ → x + es k ≠ 0) :
+    (∏ k : Fin Q, if k = j₀ then (1 : ZMod q) else x + es k) ≠ 0 :=
+  Finset.prod_ne_zero_iff.mpr fun k _ => by
+    split_ifs with h
+    · exact one_ne_zero
+    · exact hGood k h
+
+private def bbsRedTrue6Equiv (q r : ℕ) :
+    (BBSKeyTuple q r × ZMod q × (Fin r → ZMod q) × ZMod q) ≃ BBSMask6 q r where
+  toFun := fun ⟨w, b₀, bs, bg⟩ => ⟨bg, w.w₀, b₀, w.w₁, bs, w.wi⟩
+  invFun m := (⟨m.gg, m.g₀Exp, m.gs⟩, m.b₀, m.bs, m.bg)
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+private theorem bbsRedEnv_true_fRoots (P : DecodablePairingGroupFamily) (r n : ℕ)
+    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (j₀ : Fin qMax)
+    (bg b₀ : ZMod (P.G₀.order d)) (bs : Fin r → ZMod (P.G₀.order d))
+    (w : BBSKeyTuple (P.G₀.order d) r) (es : Fin qMax → ZMod (P.G₀.order d))
+    (hGood : ∀ k : Fin qMax, k ≠ j₀ → x + es k ≠ 0) :
+    let hf := prod_ite_one_ne_zero j₀ x es hGood
+    rootsProd x (bbsRedFiberEnv P r n d x true j₀.val hf bg b₀ bs w es).pre.fRoots =
+      ∏ k : Fin qMax, if k = j₀ then 1 else x + es k := by
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  intro hf
+  rw [rootsProd, (bbsRedFiberEnv_fields P r n d x true j₀.val hf bg b₀ bs w es).2.2.2.2.1]
+  simpa [j₀.isLt] using list_prod_eraseIdx_ofFn_zmod j₀ (fun z => x + z) es
 
 private noncomputable def bbsType2Sig (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) {r : ℕ}
     (x : ZMod (P.G₀.order d)) (w : BBSKeyTuple (P.G₀.order d) r)
@@ -467,8 +569,8 @@ private theorem bbsRed_true_type2_at_j_pt (m : Fin r → ZMod (P.G₀.order d)) 
       (fun x => (x.1, bbsStateProj q x.2)) = μ := by
     rw [hsig, hst] at hrw
     rwa [hsig]
-  exact congrArg (· true) (pmf_map_proj_fst_eq hrw2
-    (fun p => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env p)))
+  rw [← hrw2, PMF.map_comp]
+  rfl
 
 private theorem bbsRed_true_type2_at_j_sRaw_le (m : Fin r → ZMod (P.G₀.order d)) (sRaw : ℕ)
     (cont : List Bool → FunctionOracleComp Unit (List Bool × List Bool)) {k : ℕ}
@@ -941,4 +1043,4 @@ theorem bbsRed_true_avg_type2_le :
 
 end Type2Avg
 
-end Cslib.Crypto.BBSPlusSig
+end Cslib.Crypto.BBSPlusSig.Internal

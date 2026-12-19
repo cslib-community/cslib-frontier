@@ -18,92 +18,34 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Adaptive EUF-CMA Games, `(q + 1)`-SDH Reduction, PPT Certificate, and Algebraic Extraction
+# Internal `(q + 1)`-SDH Reduction, PPT Witness, and Algebraic Extraction for BBS+
 
-Defines the word-level adaptive EUF-CMA experiments (`bbsVectorEufCmaFixed`, `bbsVectorEufCmaGame`),
-the public-key length bound (`bbsPKUpper`, `bbsPKWord_length_le`), the direct uniform strict-PPT
-reduction `bbsToQSDHAdversary` with its PPT witness `isPPT_bbsToQSDHAdversary`, and the polynomial
-and modular-arithmetic extraction lemmas bridging `bbsRedPrepareEnv`, `bbsRedHandler`, and
-`bbsRedPost` to the `(q + 1)`-SDH winning predicate `bbsQsdhWin`.
+Internal definitions and algebraic extraction lemmas under `Cslib.Crypto.BBSPlusSig.Internal`
+(privately imported by `CslibFrontier/Crypto/Computational/BBSPlusSig/Security.lean` and its
+sibling proof submodules, never re-exported on the public `BBSPlusSig.Security` surface).
 
 ## Main definitions
 
-* `Cslib.Crypto.BBSPlusSig.bbsVectorEufCmaFixed`, `Cslib.Crypto.BBSPlusSig.bbsVectorEufCmaGame`:
-  fixed-group and setup-randomized adaptive EUF-CMA experiments for word-level BBS+ signatures.
-* `Cslib.Crypto.BBSPlusSig.bbsPKUpper`: polynomial upper bound on encoded `(d, pkWord)` lengths.
-* `Cslib.Crypto.BBSPlusSig.bbsToQSDHAdversary`: direct uniform strict-PPT reduction turning any
-  adaptive BBS+ forger into a `(q + 1)`-SDH solver for a fixed vector arity `r`.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsToQSDHAdversaryImpl`: direct uniform strict-PPT reduction
+  turning any adaptive BBS+ forger into a `(q + 1)`-SDH solver for a fixed vector arity `r`.
+* `Cslib.Crypto.BBSPlusSig.Internal.BBSRedEnv`: bundled challenge, mask, and precomputed polynomial
+  state for the reduction handler.
 
 ## Main results
 
-* `Cslib.Crypto.BBSPlusSig.isPPT_bbsToQSDHAdversary`: strict-PPT witness for
-  `bbsToQSDHAdversary` at each fixed arity `r`.
-* `Cslib.Crypto.BBSPlusSig.bbsPKWord_length_le`: bit-length bound for encoded `(d, pkWord)` inputs.
-* `Cslib.Crypto.BBSPlusSig.bbsRedPost_qsdhWin_of_verify`: algebraic `(q + 1)`-SDH extraction from a
-  verifying forgery whenever `x + eStar = 0` or the polynomial-division remainder is nonzero.
+* `Cslib.Crypto.BBSPlusSig.Internal.isPPT_bbsToQSDHAdversaryImpl`: strict-PPT witness for
+  `bbsToQSDHAdversaryImpl` at each fixed arity `r`.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsRedPost_qsdhWin_of_verify`: algebraic `(q + 1)`-SDH
+  extraction from a verifying forgery whenever `x + eStar = 0` or the polynomial-division remainder
+  is nonzero.
 -/
 
 public section
 
-namespace Cslib.Crypto.BBSPlusSig
+namespace Cslib.Crypto.BBSPlusSig.Internal
 
-open Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto.BBSPlusSig Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
-
-/-! ### Adaptive EUF-CMA game and public-key length bound -/
-
-/-- Fixed-group adaptive EUF-CMA experiment for word-level BBS+ vector signatures over `r`-message
-vectors in `(ZMod (P.G₀.order d)) ^ r`, passing `(d, pkWord)` to the forger via
-`encProd P.G₀.encDesc encBits`. -/
-@[expose] noncomputable def bbsVectorEufCmaFixed (P : DecodablePairingGroupFamily)
-    (d : P.G₀.Desc) (r : ℕ) (adversary : Forger) (n : ℕ) : Game :=
-  (ProbComp.eval (bbsVectorKeyGen P d r n)).bind fun (pkWord, skWord) =>
-    (ProbOracleComp.runWith
-      (fun req queried => ProbComp.eval
-        (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
-          (bbsVectorSign P n d r) skWord req queried))
-      (adversary n
-        (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((msgWord, sigWord), queried) =>
-      isMsgVector (P.G₀.order d) r msgWord &&
-        !queried.contains msgWord &&
-        bbsVectorVerify P d r pkWord msgWord sigWord
-
-/-- Asymptotic adaptive EUF-CMA security game for word-level BBS+ vector signatures relative to
-group parameter setup `setup : ℕ → PMF P.G₀.Desc`. -/
-@[expose] noncomputable def bbsVectorEufCmaGame (P : DecodablePairingGroupFamily)
-    (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) (adversary : Forger) (n : ℕ) : Game :=
-  (setup n).bind fun d => bbsVectorEufCmaFixed P d r adversary n
-
-/-- Polynomial upper bound on the encoded BBS+ public-key length as a function of encoding
-parameters `(c₀, c₁, d₀, d₁)`, message-vector arity `r`, and group-description length `L`. -/
-@[expose] def bbsPKUpper (c₀ c₁ d₀ d₁ r L : ℕ) : ℕ :=
-  let B₀ := c₀ * (L + 1) ^ d₀
-  let B₁ := c₁ * (L + 1) ^ d₁
-  2 * L + 2 + (2 * (2 * B₀ + 2 * (2 * B₀ + r * (2 * B₀ + 1) + 2) + 2) + B₁ + 2)
-
-/-- Length upper bound on an encoded `(d, pkWord)` pair fed to a BBS+ forger when group
-element encodings at descriptor `d` satisfy polynomial bounds `(c₀, d₀)` and `(c₁, d₁)`. -/
-theorem bbsPKWord_length_le (P : PairingGroupFamily) {c₀ c₁ d₀ d₁ : ℕ}
-    (d : P.G₀.Desc)
-    (hbound₀ : ∀ u : P.G₀.Carrier d,
-      (P.G₀.encode d u).length ≤ c₀ * ((P.G₀.encDesc d).length + 1) ^ d₀)
-    (hbound₁ : ∀ u : P.G₁.Carrier d,
-      (P.G₁.encode d u).length ≤ c₁ * ((P.G₀.encDesc d).length + 1) ^ d₁)
-    (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
-    (pk₁ : P.G₁.Carrier d) :
-    (encProd P.G₀.encDesc encBits (d, encPKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
-        List.ofFn fun i => P.G₀.encode d (h i)⟩, P.G₁.encode d pk₁⟩)).length ≤
-      bbsPKUpper c₀ c₁ d₀ d₁ r (P.G₀.encDesc d).length := by
-  have hg₀ := hbound₀ g₀
-  have hh₀ := hbound₀ h₀
-  have hpk := hbound₁ pk₁
-  have hh := length_encList_le encBits (List.ofFn fun i : Fin r => P.G₀.encode d (h i))
-    (b := c₀ * ((P.G₀.encDesc d).length + 1) ^ d₀) fun w hw => by
-      rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
-      exact hbound₀ (h i)
-  simp only [List.length_ofFn] at hh
-  unfold bbsPKUpper
-  enc_len [encPKPayloadWord_apply, encGroupTripleWord_apply]
 
 /-! ### Bounded list, modular polynomial, and SDH helpers -/
 
@@ -388,10 +330,9 @@ private noncomputable def bbsRedRunAndPost (P : DecodablePairingGroupFamily) (r 
         (encProd P.G₀.encDesc encBits (env.base.d, env.pre.pkWord)))).run []
   return bbsRedPost P r env forged
 
-/-- Direct standard-model uniform strict-PPT reduction turning any adaptive word-level BBS+
-forger into a `(q + 1)`-SDH solver for a fixed message-vector arity `r` (runtime and query bounds
-depend on `r`). -/
-noncomputable def bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ)
+/-- Internal implementation of the uniform strict-PPT reduction turning any adaptive word-level
+BBS+ forger into a `(q + 1)`-SDH solver for a fixed message-vector arity `r`. -/
+noncomputable def bbsToQSDHAdversaryImpl (P : DecodablePairingGroupFamily) (r : ℕ)
     (adversary : Forger) : BonehBoyenSig.QSDHAdversary P.toPairingGroupFamily :=
   fun n inp => do
     let d := inp.desc
@@ -538,11 +479,11 @@ private theorem isPPT_bbsRunBody (P : DecodablePairingGroupFamily)
     (fun env req st _ res hres =>
       ⟨trivial, bbsRedHandler_preserve_step P r env req st res hres⟩)
 
-/-- `bbsToQSDHAdversary` is uniformly strict PPT (for each fixed arity `r`, with polynomial bounds
-depending on `r`) whenever the input word forger is uniform oracle PPT. -/
-theorem isPPT_bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ) (adversary : Forger)
+/-- `bbsToQSDHAdversaryImpl` is uniformly strict PPT (for each fixed arity `r`, with polynomial
+bounds depending on `r`) whenever the input word forger is uniform oracle PPT. -/
+theorem isPPT_bbsToQSDHAdversaryImpl (P : DecodablePairingGroupFamily) (r : ℕ) (adversary : Forger)
     (hadv : IsOraclePPT (encProd encBits encBits) adversary) :
-    BonehBoyenSig.QSDHAdversary.IsPPT (bbsToQSDHAdversary P r adversary) := by
+    BonehBoyenSig.QSDHAdversary.IsPPT (bbsToQSDHAdversaryImpl P r adversary) := by
   have _ : IsPPTOn (encBBSRedEnv P.toPairingGroupFamily) (encProd encNat encBits)
       (bbsRedRunAndPost P r adversary) := by
     have _ := isPPT_bbsRunBody P r adversary hadv
@@ -557,7 +498,7 @@ theorem isPPT_bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ) (ad
     unfold bbsRedRunAndPost
     realize_ppt
   unfold BonehBoyenSig.QSDHAdversary.IsPPT
-  realize_ppt [bbsToQSDHAdversary]
+  realize_ppt [bbsToQSDHAdversaryImpl]
 
 /-! ### Algebraic extraction and reduction evaluation lemmas -/
 
@@ -570,20 +511,6 @@ theorem isPPT_bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ) (ad
 @[expose] def rootsProd {q : ℕ} (z : ZMod q) (roots : List ℕ) : ZMod q :=
   (roots.map fun (t : ℕ) => z + (t : ZMod q)).prod
 
-private theorem bbsModInv_natCast {q : ℕ} [Fact q.Prime] {a : ℕ} (ha0 : a ≠ 0) (haLt : a < q) :
-    ((BinaryGcd.modInv a q : ℕ) : ZMod q) = (a : ZMod q)⁻¹ := by
-  have hprime : q.Prime := Fact.out
-  have hcop : Nat.Coprime a q :=
-    (hprime.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt (Nat.pos_of_ne_zero ha0) haLt)).symm
-  rw [BinaryGcd.modInv_eq_zmod_inv_val hprime.pos hcop, ZMod.natCast_zmod_val]
-
-private theorem list_headD_zero (xs : List ℕ) : xs.headD 0 = xs.getD 0 0 := by
-  cases xs <;> simp
-
-private theorem list_tail_getD_zero (xs : List ℕ) (i : ℕ) :
-    xs.tail.getD i 0 = xs.getD (i + 1) 0 := by
-  cases xs <;> simp [List.getD]
-
 private theorem addScaledNat_zmod_cast {q : ℕ} [NeZero q] :
     ∀ (k acc : ℕ) (ms ys : List ℕ),
       ((addScaledNat q k acc ms ys : ℕ) : ZMod q) =
@@ -592,7 +519,8 @@ private theorem addScaledNat_zmod_cast {q : ℕ} [NeZero q] :
   | k + 1, acc, ms, ys => by
     rw [addScaledNat, addScaledNat_zmod_cast k _ ms.tail ys.tail,
       Fin.sum_univ_succ, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
-    simp only [list_headD_zero, list_tail_getD_zero, Fin.val_zero, Fin.val_succ]
+    simp only [List.headD_eq_getD, List.getD_eq_getElem?_getD, List.getElem?_tail,
+      Fin.val_zero, Fin.val_succ]
     ring
 
 private theorem mod_addScaledNat_ofFn {q : ℕ} [NeZero q] {r : ℕ}
@@ -645,10 +573,11 @@ private theorem mkBBSRedHWords_eq_ofFn (P : DecodablePairingGroupFamily) (d : P.
             ((bs.getD i.val 0 : ZMod q) * x + (gs.getD i.val 0 : ZMod q))) • P.G₀.generator d)
   | 0, _, _ => by simp [mkBBSRedHWords]
   | k + 1, bs, gs => by
-    simp only [mkBBSRedHWords, List.ofFn_succ, List.cons.injEq, list_headD_zero]
+    simp only [mkBBSRedHWords, List.ofFn_succ, List.cons.injEq, List.headD_eq_getD, Fin.val_zero]
     refine ⟨evalPowers_polyMulLinearMod P d x _ _ roots hlen, ?_⟩
     rw [mkBBSRedHWords_eq_ofFn P d x roots hlen k bs.tail gs.tail]
-    exact congrArg List.ofFn (funext fun i => by simp only [list_tail_getD_zero, Fin.val_succ])
+    exact congrArg List.ofFn (funext fun i => by
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_tail, Fin.val_succ])
 
 /-- Algebraic BBS+ parameters generated by the reduction from mask exponents and `fVal = f(x)`. -/
 @[expose] noncomputable def bbsRedParamsOf (P : PairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
@@ -826,7 +755,8 @@ private theorem bbsRedPost_qsdhWin_of_rem_ne (P : DecodablePairingGroupFamily) {
       ((ZMod.natCast_eq_zero_iff _ _).mp h)
   have houtA : ((BinaryGcd.modInv divRes.2 q : ℕ) : ZMod q) *
       ((x + eStar)⁻¹ * (divRes.2 : ZMod q)) = (x + eStar)⁻¹ := by
-    rw [bbsModInv_natCast hremNat hremLt, mul_left_comm, inv_mul_cancel₀ hremZ, mul_one]
+    rw [BinaryGcd.natCast_modInv_eq_inv_of_prime hprime.out (Nat.pos_of_ne_zero hremNat) hremLt,
+      mul_left_comm, inv_mul_cancel₀ hremZ, mul_one]
   simpa [bbsQsdhWin, hdiff, P.G₀.smul_encode, smul_smul, houtA] using hxe
 
 /-- Algebraic `(q + 1)`-SDH extraction: any verifying forgery causes `bbsRedPost` to satisfy
@@ -976,14 +906,23 @@ end HandlerEval
 structure BBSRedEnvFields (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) {r qMax : ℕ}
     (x : ZMod (P.G₀.order d)) (env : BBSRedEnv P)
     (bg gg b₀ g₀Exp : ZMod (P.G₀.order d)) (bs gs : Fin r → ZMod (P.G₀.order d)) : Prop where
+  /-- Security parameter field matches `n`. -/
   hn : env.base.n = n
+  /-- Group description field matches `d`. -/
   hd : env.base.d = d
+  /-- Power-table field matches `P.G₀.powerTable d (qMax + 1) x`. -/
   hpw : env.base.powerWords = P.G₀.powerTable d (qMax + 1) x
+  /-- Scalar linear mask `bg` matches `bg.val`. -/
   hbg : env.masks.bg = bg.val
+  /-- Scalar constant mask `gg` matches `gg.val`. -/
   hgg : env.masks.gg = gg.val
+  /-- Scalar linear mask `b₀` matches `b₀.val`. -/
   hb₀ : env.masks.b₀ = b₀.val
+  /-- Scalar constant mask `g₀Exp` matches `g₀Exp.val`. -/
   hg₀ : env.masks.g₀Exp = g₀Exp.val
+  /-- Vector linear masks `bs` match `List.ofFn fun i => (bs i).val`. -/
   hbs : env.vecs.bs = List.ofFn fun i => (bs i).val
+  /-- Vector constant masks `gs` match `List.ofFn fun i => (gs i).val`. -/
   hgs : env.vecs.gs = List.ofFn fun i => (gs i).val
 
 /-- Group-level characterization of the non-special branch of `bbsRedHandlerPost`. -/
@@ -1069,7 +1008,9 @@ theorem bbsRedHandlerPost_special_encode (P : DecodablePairingGroupFamily) {n : 
         dsimp only [Cnat]
         rw [ZMod.natCast_mod, Nat.cast_mul, hfld.hgg, hfld.hg₀, hfld.hgs,
           mod_addScaledNat_ofFn gg g₀Exp s m gs, ZMod.natCast_zmod_val, hC,
-          bbsModInv_natCast hBnat_ne (ZMod.val_lt B₀), ZMod.natCast_zmod_val]
+          BinaryGcd.natCast_modInv_eq_inv_of_prime hprime.out (Nat.pos_of_ne_zero hBnat_ne)
+            (ZMod.val_lt B₀),
+          ZMod.natCast_zmod_val]
         dsimp only [B₀]
         field_simp
         ring]
@@ -1089,13 +1030,13 @@ theorem bbsRedHandlerPost_special_encode (P : DecodablePairingGroupFamily) {n : 
   simp only [↓reduceIte, Bool.false_eq_true]
   exact Prod.ext (congrArg (fun aw => encSigPayloadWord ⟨aw, e₀.val, s.val⟩) haEq) rfl
 
-/-- Unfolding equation for `ProbComp.eval (bbsToQSDHAdversary P r adversary n inp)` in terms of
+/-- Unfolding equation for `ProbComp.eval (bbsToQSDHAdversaryImpl P r adversary n inp)` in terms of
 `ProbOracleComp.runWith` and `bbsRedPrepareEnv`. -/
-theorem eval_bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r n : ℕ)
+theorem eval_bbsToQSDHAdversaryImpl (P : DecodablePairingGroupFamily) (r n : ℕ)
     (adversary : Forger) (inp : BonehBoyenSig.QSDHInput P.toPairingGroupFamily)
     {qMax : ℕ} (hqMax : inp.powers.length - 2 = qMax) :
     let d := inp.desc
-    ProbComp.eval (bbsToQSDHAdversary P r adversary n inp) =
+    ProbComp.eval (bbsToQSDHAdversaryImpl P r adversary n inp) =
       (PMF.uniformOfFintype Bool).bind fun b =>
         (PMF.uniformOfFintype (Fin (dyadicSize qMax))).bind fun jStar =>
           (ProbComp.eval (OracleComp.replicate (qMax + 2 * r + 4) (P.G₀.sampleExp n d))).bind
@@ -1106,7 +1047,7 @@ theorem eval_bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r n : ℕ)
                   (adversary n (encProd P.G₀.encDesc encBits (d, env.pre.pkWord))) []).map
                 Prod.fst).map (bbsRedPost P r env) := by
   subst hqMax
-  dsimp only [bbsToQSDHAdversary, bbsRedRunAndPost]
+  dsimp only [bbsToQSDHAdversaryImpl, bbsRedRunAndPost]
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_sampleDyadicIndex,
     ProbComp.eval_pure, ProbOracleComp.eval_run_interpret_eq_runWith, PMF.bind_map,
     Function.comp_def]
@@ -1117,4 +1058,4 @@ theorem eval_bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r n : ℕ)
   rw [congrArg BBSRedBase.n hbase, congrArg BBSRedBase.d hbase]
   simp [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
 
-end Cslib.Crypto.BBSPlusSig
+end Cslib.Crypto.BBSPlusSig.Internal

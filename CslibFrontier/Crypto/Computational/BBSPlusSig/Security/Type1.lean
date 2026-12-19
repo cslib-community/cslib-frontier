@@ -12,24 +12,54 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Type-1 (`b = false`) Reduction-Side Bound for Word-Level BBS+ EUF-CMA Security
+# Internal Type-1 (`b = false`) Reduction-Side Bound for Word-Level BBS+ EUF-CMA Security
 
-Proves `bbsRed_false_avg_type1_le`: the Type-1 adaptive forgery probability
-(`bbsUniformWordGameType` at `isType1 = true`) is bounded by the `b = false` branch of
+Proves `Cslib.Crypto.BBSPlusSig.Internal.bbsRed_false_avg_type1_le`: the Type-1 adaptive forgery
+probability (`bbsUniformWordGameType` at `isType1 = true`) is bounded by the `b = false` branch of
 `bbsQsdhIdealVecBranch` plus `(2 * qMax + 1) * q⁻¹`.
 
 ## Main results
 
-* `Cslib.Crypto.BBSPlusSig.bbsRed_false_avg_type1_le`: Type-1 reduction-side probability bound
-  against any `qMax`-query-bounded BBS+ word forger.
+* `Cslib.Crypto.BBSPlusSig.Internal.bbsRed_false_avg_type1_le`: Type-1 reduction-side probability
+  bound against any `qMax`-query-bounded BBS+ word forger.
 -/
 
 public section
 
-namespace Cslib.Crypto.BBSPlusSig
+namespace Cslib.Crypto.BBSPlusSig.Internal
 
-open Cslib.Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
+open Cslib.Crypto.BBSPlusSig Cslib.Probability Turing.MultiTapeTM
+open scoped Cslib.Crypto.BBSPlusSig.Internal ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
+
+private structure BBSMaskB (q r : ℕ) where
+  b₀ : ZMod q
+  bs : Fin r → ZMod q
+
+private instance (q r : ℕ) [NeZero q] : Fintype (BBSMaskB q r) :=
+  Fintype.ofEquiv (ZMod q × (Fin r → ZMod q))
+    ⟨fun ⟨b₀, bs⟩ => ⟨b₀, bs⟩, fun m => (m.b₀, m.bs), fun ⟨_, _⟩ => rfl, fun ⟨_, _⟩ => rfl⟩
+
+private instance (q r : ℕ) : Nonempty (BBSMaskB q r) := ⟨⟨0, fun _ => 0⟩⟩
+
+private def bbsRedSplit6Equiv (q r : ℕ) :
+    (BBSKeyTuple q r × BBSMaskB q r × ZMod q) ≃ BBSMask6 q r where
+  toFun := fun ⟨w, bm, bg⟩ => ⟨bg, w.w₀, bm.b₀, w.w₁, bm.bs, w.wi⟩
+  invFun m := (⟨m.gg, m.g₀Exp, m.gs⟩, ⟨m.b₀, m.bs⟩, m.bg)
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+private theorem bbsRedEnv_false_fRoots (P : DecodablePairingGroupFamily) (r n : ℕ)
+    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (jStar : ℕ)
+    (bg b₀ : ZMod (P.G₀.order d)) (bs : Fin r → ZMod (P.G₀.order d))
+    (w : BBSKeyTuple (P.G₀.order d) r) (es : Fin qMax → ZMod (P.G₀.order d))
+    (hGood : ∀ j : Fin qMax, x + es j ≠ 0) :
+    let hf : (∏ j : Fin qMax, (x + es j)) ≠ 0 := Finset.prod_ne_zero_iff.mpr fun j _ => hGood j
+    rootsProd x (bbsRedFiberEnv P r n d x false jStar hf bg b₀ bs w es).pre.fRoots =
+      ∏ j : Fin qMax, (x + es j) := by
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  intro hf
+  rw [rootsProd, (bbsRedFiberEnv_fields P r n d x false jStar hf bg b₀ bs w es).2.2.2.2.1]
+  simp [List.map_ofFn, List.prod_ofFn]
 
 private theorem bbsRedEnv_false_roots {q qMax : ℕ} [Fact q.Prime] (x : ZMod q)
     (es : Fin qMax → ZMod q) (hGood : ∀ j : Fin qMax, x + es j ≠ 0)
@@ -198,8 +228,8 @@ private theorem bbsRed_false_branch_fiber_eq (x : ZMod (P.G₀.order d))
     (bbsRedEnv_false_fRoots P r n d x jStar.val bg bm.b₀ bm.bs w es hGood)]
   simp only [bbsStateProj, List.map_nil] at hrw
   dsimp only [bbsTapeRun]
-  exact (pmf_map_proj_fst_eq hrw
-    (fun p => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r _ p))).symm
+  rw [← hrw, PMF.map_comp]
+  rfl
 
 private theorem bbsRed_false_avg_inner_le (x : ZMod (P.G₀.order d))
     (jStar : Fin (dyadicSize qMax)) (es : Fin qMax → ZMod (P.G₀.order d)) :
@@ -263,4 +293,4 @@ theorem bbsRed_false_avg_type1_le :
 
 end Type1Bound
 
-end Cslib.Crypto.BBSPlusSig
+end Cslib.Crypto.BBSPlusSig.Internal
