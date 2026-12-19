@@ -436,7 +436,6 @@ jobs:
           steps.lake-volume.outputs.hit != 'true' &&
           !(steps.packages-cache.outcome == 'success' &&
             steps.packages-cache.outputs.cache-hit == 'true')
-        continue-on-error: true
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py --lean-action
       # The source-check runner has no Lean installation and skips these real build tests.
@@ -867,6 +866,16 @@ jobs:
           python3 -B -m unittest scripts/test_check_init_imports.py
           python3 -B -m unittest scripts/test_frontier_lint.py
           python3 -B -m unittest scripts/test_lint_style.py
+          python3 -B -m unittest scripts/test_lean_outputs.py
+          TIDY_USAGE_NATIVE=1 python3 -B -m unittest scripts/test_tidy_usage.py
+      # The source-only job skips live tests without binaries. Require all five before unittest.
+      - name: Test command-line tools
+        if: needs.select-checks.outputs.tooling == 'true'
+        run: |
+          set -e
+          lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/pb_graph @/veripb_elab
+          for tool in cdcl lrat_check sql_eval pb_graph veripb_elab; do test -f ".lake/build/bin/$tool"; done
+          python3 -B -m unittest -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py
       # Independent read-only post-build audits over the compiled `.olean`/`.ilean` outputs:
       # tidy statement ratchet (#862), security premise advisory report (#5293), reduction witness
       # ratchet (#5293, #9550), named assumptions whole-library check (#5578), result registry
@@ -1018,13 +1027,17 @@ jobs:
       # Last use of `.lake`: unmount it so that nothing holds the volume when the runner commits it.
       - name: Detach .lake from the cache volume
         if: >-
-          always() && steps.ancestor-handoff.outputs.exit-status != '125' &&
+          always() && steps.mathlib-cache.outcome != 'failure' &&
+          steps.ancestor-handoff.outputs.exit-status != '125' &&
+          steps.remote-cache.outputs.exit-status != '125' && steps.bump-cache.outputs.exit-status != '125' &&
           steps.lake-volume.outputs.attached == 'true'
         continue-on-error: true
         run: python3 -B scripts/ci/lake_volume.py detach
       - name: Report runner disk use
         if: >-
-          !cancelled() && steps.ancestor-handoff.outputs.exit-status != '125' &&
+          !cancelled() && steps.mathlib-cache.outcome != 'failure' &&
+          steps.ancestor-handoff.outputs.exit-status != '125' &&
+          steps.remote-cache.outputs.exit-status != '125' && steps.bump-cache.outputs.exit-status != '125' &&
           steps.disk-sample.outcome == 'success'
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py report

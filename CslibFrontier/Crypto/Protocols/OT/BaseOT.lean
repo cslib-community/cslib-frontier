@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Tactic.PRHL
+import CslibFrontier.Tactic.GameHop.UntilBad
 
 /-!
 # Abstract Batched 1-out-of-2 Base-OT Interface
@@ -40,6 +40,8 @@ coin sampling (`sampleCoins`) and deterministic transitions, whereas `Cslib.Cryp
   declared-state semi-honest distinguishing advantages against a corrupted OT-Sender and a
   corrupted OT-Receiver, with failure-hop factoring lemmas
   `corruptSenderAdvantage_le_failProb_add` and `corruptReceiverAdvantage_le_failProb_add`.
+* `Cslib.Crypto.Protocols.OT.idealBaseOTScheme`: ideal zero-failure `BaseOTScheme` returning
+  constant transcripts `(trS, trR)` and exact chosen messages `fun i => m i (γ i)`.
 * `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTReceiverTranscript`,
   `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme`,
   `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme.toBaseOTScheme`: 2-message Receiver-first
@@ -94,14 +96,10 @@ theorem BaseOTScheme.advantage_replace_chosen_le {d : ℕ} {Msg TrS TrR α : Typ
       (ProbComp.eval (ot.exec m γ >>= fun res => D (proj res.chosen res)))
       (ProbComp.eval (ot.exec m γ >>= fun res => D (proj (fun i => m i (γ i)) res))) ≤
       ot.failProb := by
-  simp only [ProbComp.eval_bind]
-  rhl_prob_le
-  refine Game.PRHL.approx_mono (Game.PRHL.approxCoupled_bind_up_to_bad
-    (fun res => res.chosen ≠ fun i => m i (γ i)) (Game.PRHL.rhl_rnd_eq _) ?_)
-    (ot.toOuterMeasure_chosen_ne_le m γ)
-  rintro res _ rfl hgood
-  rw [not_not.mp hgood]
-  rhl_step
+  until_bad {res | res.chosen ≠ fun i => m i (γ i)} using ot.toOuterMeasure_chosen_ne_le m γ
+  intro res _ hgood
+  simp only [Set.mem_ofPred_eq, not_not] at hgood
+  rw [hgood]
 
 /-- Declared-transcript semi-honest distinguishing advantage against a corrupted OT-Sender (`m`
 known, hiding `γ`) relative to the caller-supplied `senderTranscript` type `TrS` (so an abstract
@@ -231,5 +229,15 @@ scheme that generates two real key pairs and drops the unchosen secret key from 
       simp only [pmf_norm]
     rw [hEq]
     exact ot.correct m γ
+
+/-- Ideal zero-failure `d`-instance Base-OT scheme returning constant transcripts `(trS, trR)` and
+exact chosen messages `fun i => m i (γ i)`. -/
+@[expose] def idealBaseOTScheme (d : ℕ) {Msg TrS TrR : Type} (trS : TrS) (trR : TrR) :
+    BaseOTScheme d Msg TrS TrR where
+  exec m γ := pure ⟨trS, fun i => m i (γ i), trR⟩
+  failProb := 0
+  correct _ _ := by
+    simp only [ProbComp.eval_pure, PMF.pure_map, ENNReal.coe_zero]
+    exact CloseTo.refl _
 
 end Cslib.Crypto.Protocols.OT
