@@ -778,11 +778,12 @@ private theorem clyFinal_err_le (ℓ : ℕ) :
     3 * Real.exp (-(ℓ : ℝ) / 20480)
   linarith [expanderWalk_error_le ℓ]
 
-/-- **Explicit CLY22 Construction 5 / Theorem 3.9 `B₂` hash family:**
-composes `clyModerateHashB2` with `explicitExpanderWalkHashB2`, achieving concrete binary seed type
-`BitString (clyFinalSeedLen n ℓ)` with `clyFinalSeedLen n ℓ ≤ 7000000 * ℓ * L ^ 3 = o(L ^ 5)`,
-`B₂` circuit size `≤ 2 * n + 2 * (n / L ^ 2) * ℓ + 1`, and collision probability
-`≤ 3 * Real.exp (-ℓ / 20480)`. -/
+/-- Fixed-`(n, ℓ)` explicit binary-seeded `B₂` hash family after CLY22 Construction 5 (intermediate
+step toward `#14011`): composes `clyModerateHashB2` with `explicitExpanderWalkHashB2`, achieving
+concrete binary seed type `BitString (clyFinalSeedLen n ℓ)`, `B₂` circuit size
+`2 * n + 2 * clyModerateWidth n * ℓ + 1`, and collision probability
+`≤ 3 * Real.exp (-ℓ / 20480)`. See `clyFinalSeedLen_le` and `clyFinalSeedLen_isLittleO_log_pow_five`
+for the seed-length bounds and `clyFinalHashB2_asymptotic_step` for the combined asymptotic step. -/
 noncomputable def clyFinalHashB2 (n ℓ : ℕ) (hn : 2 ^ 128 ≤ n) (hℓ1 : 1 ≤ ℓ)
     (hℓ_ub : ℓ ≤ clyPolylogMaxOutputLength n) :
     ExplicitHashB2 n ℓ (clyFinalSeedLen n ℓ)

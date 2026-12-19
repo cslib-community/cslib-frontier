@@ -29,22 +29,9 @@ namespace Cslib.MCSP.SharpMagnification
 open Cslib.Crypto.LubyRackoff Cslib.Probability Finset
 open scoped Cslib.Probability.PMF
 
-/-- Image of `S.orderEmbOfFin rfl` under any function `f` equals `S.image f`. -/
-theorem orderEmbOfFin_image_eq {n : ℕ} {β : Type*} [DecidableEq β]
-    (S : Finset (Fin n)) (f : Fin n → β) :
-    univ.image (fun j : Fin S.card => f (S.orderEmbOfFin rfl j)) = S.image f := by
-  ext a
-  simp only [mem_image, mem_univ, true_and]
-  refine ⟨fun ⟨j, h⟩ => ⟨_, S.orderEmbOfFin_mem rfl j, h⟩, ?_⟩
-  rintro ⟨j, hj, rfl⟩
-  obtain ⟨k, rfl⟩ := (show j ∈ Set.range (S.orderEmbOfFin rfl) by
-    rw [range_orderEmbOfFin]
-    exact hj)
-  exact ⟨k, rfl⟩
-
 /-- Rewrites an event on the image of a subset `S` under a random permutation family `π` as the
 outer measure of an ordered-tuple event on `Fin S.card ↪ D`. -/
-theorem tuple_event_prob {D ι : Type} [Fintype ι] [Nonempty ι]
+private theorem tuple_event_prob {D ι : Type} [Fintype ι] [Nonempty ι]
     {n : ℕ} (e : Fin n ≃ D) (S : Finset (Fin n)) (P : Finset (Fin n) → Prop)
     [DecidablePred P] (π : ι → Equiv.Perm D) :
     let x := (S.orderEmbOfFin rfl).toEmbedding.trans e.toEmbedding
@@ -57,8 +44,8 @@ theorem tuple_event_prob {D ι : Type} [Fintype ι] [Nonempty ι]
   congr 3
   ext i
   simp only [mem_filter, mem_univ, true_and, Set.mem_preimage, E, Set.mem_ofPred_eq]
-  change P (univ.image fun j : Fin S.card => e.symm (π i (e (S.orderEmbOfFin rfl j)))) ↔ _
-  rw [orderEmbOfFin_image_eq S (fun j => e.symm (π i (e j)))]
+  change P (univ.image ((fun j => e.symm (π i (e j))) ∘ S.orderEmbOfFin rfl)) ↔ _
+  rw [← Finset.image_image, S.image_orderEmbOfFin_univ rfl]
 
 /-- A uniform `|S_x|`-embedding into `ZMod p × ZMod p` lands in an Eulerian edge set of a high-girth
 graph `G` with probability at most `1 / (p ^ 2 - r_bound + (g - 1) / 2).choose ((g - 1) / 2)`. -/

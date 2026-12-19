@@ -574,7 +574,7 @@ theorem computableInPolyTime_expwHashEval :
 
 /-- Mask bit-string associated to a vertex `v : ZMod (2 ^ w) × ZMod (2 ^ w)` of the powering
 space. -/
-@[expose] def expwVertexMask (n : ℕ)
+private def expwVertexMask (n : ℕ)
     (v : ZMod (2 ^ smallBiasDegree n 10) × ZMod (2 ^ smallBiasDegree n 10)) : BitString n :=
   let w := smallBiasDegree n 10
   ofList n (poweringWord (fieldTable w) n (lowBits w v.1.val) (lowBits w v.2.val))
