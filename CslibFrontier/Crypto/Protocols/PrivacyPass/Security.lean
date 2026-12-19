@@ -7,16 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.OPRF.Security
 public import CslibFrontier.Crypto.Protocols.PrivacyPass.Spec
-public import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
@@ -612,43 +610,6 @@ private def RealCacheLenBounded (F : PrimeOrderGroupFamily) (d : F.Desc) (outLen
     (st : List (List Bool × List Bool) × List (List Bool × List Bool)) : Prop :=
   (∀ p ∈ st.1, p.2.length ≤ F.elemLenBound d) ∧ (∀ p ∈ st.2, p.2.length ≤ outLen)
 
-private theorem mem_of_lookup_eq_some {Key Value : Type} [BEq Key] [LawfulBEq Key]
-    {k : Key} {v : Value} {l : List (Key × Value)} (h : l.lookup k = some v) :
-    (k, v) ∈ l := by
-  induction l with
-  | nil => cases h
-  | cons p ps ih =>
-    rcases p with ⟨k', v'⟩
-    simp only [List.lookup] at h
-    cases hbeq : (k == k')
-    · rw [hbeq] at h
-      exact List.mem_cons_of_mem _ (ih h)
-    · rw [hbeq] at h
-      cases h
-      have hk : k = k' := eq_of_beq hbeq
-      subst hk
-      exact List.mem_cons_self
-
-private theorem memoize_len_step {compute : List Bool → ProbComp (List Bool)}
-    {bound : ℕ} (hval : ∀ q, ∀ y ∈ (ProbComp.eval (compute q)).support, y.length ≤ bound)
-    {q : List Bool} {cache : List (List Bool × List Bool)}
-    (hcache : ∀ p ∈ cache, p.2.length ≤ bound)
-    {y : List Bool} {cache' : List (List Bool × List Bool)}
-    (hmem : (y, cache') ∈ (ProbComp.eval (memoize compute q cache)).support) :
-    y.length ≤ bound ∧ ∀ p ∈ cache', p.2.length ≤ bound := by
-  rw [ProbComp.eval_memoize] at hmem
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hmem with
-    ⟨hlook, hEq⟩ | ⟨_, hy, hEq⟩
-  · dsimp only at hlook hEq
-    rw [hEq]
-    exact ⟨hcache (q, y) (mem_of_lookup_eq_some hlook), hcache⟩
-  · dsimp only at hy hEq
-    rw [hEq]
-    refine ⟨hval q y hy, fun p hp => ?_⟩
-    rcases List.mem_cons.mp hp with rfl | hp'
-    · exact hval q y hy
-    · exact hcache p hp'
-
 private theorem oprfPRFRealHandler_len_preserved (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (outLen : ℕ → ℕ) (k : ℕ) (req : OPRFOp × List Bool)
     {st : List (List Bool × List Bool) × List (List Bool × List Bool)}
@@ -656,28 +617,40 @@ private theorem oprfPRFRealHandler_len_preserved (F : PrimeOrderGroupFamily) (n 
     {reply : List Bool} {st' : List (List Bool × List Bool) × List (List Bool × List Bool)}
     (hmem : (reply, st') ∈ (ProbComp.eval (oprfPRFRealHandler F n d (outLen n) k req st)).support) :
     reply.length ≤ oprfReplyLimit F outLen n d req.1 ∧ RealCacheLenBounded F d (outLen n) st' := by
-  have hH_val : ∀ _ : List Bool, ∀ y ∈ (ProbComp.eval (oprfSampleGroupWord F n d)).support,
+  have hH_val : ∀ y ∈ (ProbComp.eval (oprfSampleGroupWord F n d)).support,
       y.length ≤ F.elemLenBound d := by
-    intro _ y hy
+    intro y hy
     supp_cases hy [oprfSampleGroupWord] with ⟨e, _, rfl⟩
     exact F.length_smul_encode_le_elemLenBound d e (F.generator d)
-  have hB_val : ∀ _ : List Bool, ∀ y ∈ (ProbComp.eval (BitString.sampleList (outLen n))).support,
+  have hB_val : ∀ y ∈ (ProbComp.eval (BitString.sampleList (outLen n))).support,
       y.length ≤ outLen n := by
-    intro _ y hy
+    intro y hy
     rw [BitString.eval_sampleList] at hy
     exact le_of_eq (BitString.length_of_mem_support_uniformList hy)
   rcases st with ⟨cH, cH'⟩
   rcases hst with ⟨hcH, hcH'⟩
   rcases hop : req.1 with _ | _ | _
   · supp_cases hmem [oprfPRFRealHandler, hop] with ⟨⟨hWord, cH₁⟩, hmr, rfl, rfl⟩
-    obtain ⟨hlen, hcH₁⟩ := memoize_len_step hH_val hcH hmr
+    rw [ProbComp.eval_memoize] at hmr
+    obtain ⟨hlen, hcH₁⟩ := RandomOracle.memoize_invariant
+      (fun _ => ProbComp.eval (oprfSampleGroupWord F n d))
+      (fun _ y => y.length ≤ F.elemLenBound d) req.2 cH hcH hH_val (reply, cH₁) hmr
     exact ⟨hlen, hcH₁, hcH'⟩
   · supp_cases hmem [oprfPRFRealHandler, hop] with ⟨⟨y, cH₁'⟩, hmr, rfl, rfl⟩
-    obtain ⟨hlen, hcH₁'⟩ := memoize_len_step hB_val hcH' hmr
+    rw [ProbComp.eval_memoize] at hmr
+    obtain ⟨hlen, hcH₁'⟩ := RandomOracle.memoize_invariant
+      (fun _ => ProbComp.eval (BitString.sampleList (outLen n)))
+      (fun _ y => y.length ≤ outLen n) req.2 cH' hcH' hB_val (reply, cH₁') hmr
     exact ⟨hlen, hcH, hcH₁'⟩
   · supp_cases hmem [oprfPRFRealHandler, hop] with ⟨⟨hWord, cH₁⟩, hmr1, ⟨y, cH₁'⟩, hmr2, rfl, rfl⟩
-    obtain ⟨_, hcH₁⟩ := memoize_len_step hH_val hcH hmr1
-    obtain ⟨hlen, hcH₁'⟩ := memoize_len_step hB_val hcH' hmr2
+    rw [ProbComp.eval_memoize] at hmr1 hmr2
+    obtain ⟨_, hcH₁⟩ := RandomOracle.memoize_invariant
+      (fun _ => ProbComp.eval (oprfSampleGroupWord F n d))
+      (fun _ y => y.length ≤ F.elemLenBound d) req.2 cH hcH hH_val (hWord, cH₁) hmr1
+    obtain ⟨hlen, hcH₁'⟩ := RandomOracle.memoize_invariant
+      (fun _ => ProbComp.eval (BitString.sampleList (outLen n)))
+      (fun _ y => y.length ≤ outLen n)
+      (encProd encBits encBits (req.2, F.smul (d, k, hWord))) cH' hcH' hB_val (reply, cH₁') hmr2
     exact ⟨hlen, hcH₁, hcH₁'⟩
 
 private theorem runWith_runWithIssuanceLog_real_eq {α : Type} (F : PrimeOrderGroupFamily)
@@ -903,106 +876,42 @@ private theorem idealDistinguisher_true_le (F : PrimeOrderGroupFamily)
     oprfPRFWordIdealGame F setup includePK outLen
         (omufToOPRFDistinguisher F outLen adversary) n true ≤
       ((1 / 2 ^ outLen n : ℝ≥0) : ℝ≥0∞) := by
-  have hbound_le : ∀ (d : F.Desc) (kp : OPRFKeyPair),
-      (ProbOracleComp.runWith
-        (fun q s => ProbComp.eval (oprfPRFIdealHandler F n d (outLen n) q s))
-        (omufToOPRFDistinguisher F outLen adversary
-          (n, d, if includePK then kp.publicKey else []))
-        ([], [], [])).map Prod.fst true ≤ ((1 / 2 ^ outLen n : ℝ≥0) : ℝ≥0∞) := by
-    intro d kp
-    set pk := if includePK then kp.publicKey else []
-    unfold omufToOPRFDistinguisher runWithIssuanceLog
-    rw [ProbOracleComp.runWith_bind]
-    simp only [pmf_norm, PMF.bind_apply]
-    set dist := ProbOracleComp.runWith
-      (fun q s => ProbComp.eval (oprfPRFIdealHandler F n d (outLen n) q s))
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (omufLogHandler F outLen n d))
-        (adversary (n, d, pk))).run [])
-      ([], [], [])
-    have hpt : ∀ r,
-        dist r *
-        ((ProbOracleComp.runWith
-          (fun q s => ProbComp.eval (oprfPRFIdealHandler F n d (outLen n) q s))
-          ((selectFreshClaim r.1.1 r.1.2).elim (pure false) fun freshClaim =>
-            (· == freshClaim.authenticator) <$>
-              (List.take (outLen n) <$>
-                ProbOracleComp.query (spec := fun _ : OPRFOp × List Bool => List Bool)
-                  (.eval, freshClaim.tokenInput)))
-          r.2).map Prod.fst true) ≤
-        dist r * ((1 / 2 ^ outLen n : ℝ≥0) : ℝ≥0∞) := by
-      intro r
-      rcases r with ⟨⟨attempt, issued⟩, ⟨cH, cH', cEval⟩⟩
-      by_cases hmem : ((attempt, issued), (cH, cH', cEval)) ∈ dist.support
-      · refine mul_le_mul_of_nonneg_left ?_ zero_le
-        have hsub := runWith_runWithIssuanceLog_ideal_support F n d outLen
-          (adversary (n, d, pk)) ([], [], []) [] (by simp [IdealEvalSubset]) hmem
-        cases hsel : selectFreshClaim attempt issued with
-        | none =>
-          simp only [Option.elim_none, runWith_norm, pmf_norm, PMF.pure_apply, reduceCtorEq,
-            ↓reduceIte]
-          exact bot_le
-        | some freshClaim =>
-          have hnotmem : freshClaim.tokenInput ∉ issued := selectFreshClaim_eq_some_not_mem hsel
-          have hlookup : cEval.lookup freshClaim.tokenInput = none :=
-            List.lookup_eq_none_iff.mpr fun p hp =>
-              bne_iff_ne.mpr fun heq => hnotmem (heq ▸ hsub p hp)
-          simp only [Option.elim_some, runWith_norm, pmf_norm, oprfPRFIdealHandler, memoize,
-            hlookup, BitString.eval_sampleList]
-          change ((BitString.uniformList (outLen n)).bind
-            (PMF.pure ∘ fun y => List.take (outLen n) y == freshClaim.authenticator)) true ≤ _
-          rw [PMF.bind_pure_comp]
-          have hmap : ((BitString.uniformList (outLen n)).map
-              fun y => List.take (outLen n) y == freshClaim.authenticator) =
-              (BitString.uniformList (outLen n)).map fun y => y == freshClaim.authenticator :=
-            Cslib.Probability.PMF.map_congr_on_support _ _ _ fun y hy => by
-              have hlen : y.length ≤ outLen n :=
-                le_of_eq (BitString.length_of_mem_support_uniformList hy)
-              rw [List.take_of_length_le hlen]
-          rw [hmap]
-          have heq_apply :
-              ((BitString.uniformList (outLen n)).map fun y => y == freshClaim.authenticator) true =
-                BitString.uniformList (outLen n) freshClaim.authenticator := by
-            rw [PMF.map_apply]
-            rw [tsum_eq_single freshClaim.authenticator (fun y hy => by simp [hy])]
-            simp
-          rw [heq_apply]
-          have hle := BitString.uniformList_apply_le (outLen n) freshClaim.authenticator
-          simpa only [ENNReal.coe_div (pow_ne_zero (outLen n) two_ne_zero), ENNReal.coe_one,
-            ENNReal.coe_pow, ENNReal.coe_ofNat] using hle
-      · have hzero : dist ((attempt, issued), (cH, cH', cEval)) = 0 := by
-          simpa [PMF.mem_support_iff] using hmem
-        simp [hzero]
-    calc ∑' r, dist r *
-          ((ProbOracleComp.runWith
-            (fun q s => ProbComp.eval (oprfPRFIdealHandler F n d (outLen n) q s))
-            ((selectFreshClaim r.1.1 r.1.2).elim (pure false) fun freshClaim =>
-              (· == freshClaim.authenticator) <$>
-                (List.take (outLen n) <$>
-                  ProbOracleComp.query (spec := fun _ : OPRFOp × List Bool => List Bool)
-                    (.eval, freshClaim.tokenInput)))
-            r.2).map Prod.fst true)
-        ≤ ∑' r, dist r * ((1 / 2 ^ outLen n : ℝ≥0) : ℝ≥0∞) := tsum_le_tsum hpt
-      _ = ((1 / 2 ^ outLen n : ℝ≥0) : ℝ≥0∞) := by
-            rw [ENNReal.tsum_mul_right, dist.tsum_coe, one_mul]
-  simp only [oprfPRFWordIdealGame, Game.withSetup, ProbOracleComp.eval_runState, pmf_norm,
-    PMF.bind_apply]
-  calc ∑' d, setup n d *
-        ∑' kp, ProbComp.eval (oprfKeyGenWord F n d) kp *
-          (ProbOracleComp.runWith
-            (fun q s => ProbComp.eval (oprfPRFIdealHandler F n d (outLen n) q s))
-            (omufToOPRFDistinguisher F outLen adversary
-              (n, d, if includePK then kp.publicKey else []))
-            ([], [], [])).map Prod.fst true
-      ≤ ∑' d, setup n d *
-          ∑' kp, ProbComp.eval (oprfKeyGenWord F n d) kp *
-            ((1 / 2 ^ outLen n : ℝ≥0) : ℝ≥0∞) :=
-        tsum_le_tsum fun d => mul_le_mul_of_nonneg_left
-          (tsum_le_tsum fun kp => mul_le_mul_of_nonneg_left (hbound_le d kp) zero_le) zero_le
-    _ = ((1 / 2 ^ outLen n : ℝ≥0) : ℝ≥0∞) := by
-        simp only [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  simp only [oprfPRFWordIdealGame, Game.withSetup, ProbOracleComp.eval_runState, pmf_norm]
+  refine Cslib.Probability.PMF.bind_apply_le_on_support _ fun d _ => ?_
+  refine Cslib.Probability.PMF.bind_apply_le_on_support _ fun kp _ => ?_
+  set pk := if includePK then kp.publicKey else []
+  unfold omufToOPRFDistinguisher runWithIssuanceLog
+  rw [ProbOracleComp.runWith_bind, PMF.map_bind]
+  refine Cslib.Probability.PMF.bind_apply_le_on_support _
+    fun ⟨⟨attempt, issued⟩, ⟨cH, cH', cEval⟩⟩ hmem => ?_
+  have hsub := runWith_runWithIssuanceLog_ideal_support F n d outLen
+    (adversary (n, d, pk)) ([], [], []) [] (by simp [IdealEvalSubset]) hmem
+  cases hsel : selectFreshClaim attempt issued with
+  | none =>
+    simp only [hsel, Option.elim_none, runWith_norm, pmf_norm, PMF.pure_apply, reduceCtorEq,
+      ↓reduceIte]
+    exact bot_le
+  | some freshClaim =>
+    have hnotmem : freshClaim.tokenInput ∉ issued := selectFreshClaim_eq_some_not_mem hsel
+    have hlookup : cEval.lookup freshClaim.tokenInput = none :=
+      List.lookup_eq_none_iff.mpr fun p hp =>
+        bne_iff_ne.mpr fun heq => hnotmem (heq ▸ hsub p hp)
+    simp only [hsel, Option.elim_some, runWith_norm, pmf_norm, oprfPRFIdealHandler, memoize,
+      hlookup, BitString.eval_sampleList]
+    change ((BitString.uniformList (outLen n)).bind
+      (PMF.pure ∘ fun y => List.take (outLen n) y == freshClaim.authenticator)) true ≤ _
+    rw [PMF.bind_pure_comp, Cslib.Probability.PMF.map_congr_on_support _ _
+        (fun y => y == freshClaim.authenticator) fun y hy => by
+          rw [List.take_of_length_le (le_of_eq (BitString.length_of_mem_support_uniformList hy))]]
+    have heq_apply :
+        ((BitString.uniformList (outLen n)).map fun y => y == freshClaim.authenticator) true =
+          BitString.uniformList (outLen n) freshClaim.authenticator := by
+      rw [PMF.map_apply, tsum_eq_single freshClaim.authenticator (fun y hy => by simp [hy])]
+      simp
+    rw [heq_apply]
+    simpa only [ENNReal.coe_div (pow_ne_zero (outLen n) two_ne_zero), ENNReal.coe_one,
+      ENNReal.coe_pow, ENNReal.coe_ofNat] using
+      BitString.uniformList_apply_le (outLen n) freshClaim.authenticator
 
 /-! ### Concrete and asymptotic One-More Token Unforgeability theorems -/
 
@@ -1070,15 +979,6 @@ theorem oneMoreForgeGame_prob_le (F : PrimeOrderGroupFamily)
   simpa only [Game.coe_succProbability, NNReal.coe_add, NNReal.coe_div, NNReal.coe_one,
     NNReal.coe_pow, NNReal.coe_ofNat] using h
 
-private theorem negligible_inv_two_pow_of_eventually_le {outLen : ℕ → ℕ}
-    (hgrow : ∀ᶠ n in Filter.atTop, n ≤ outLen n) :
-    Negligible (fun n => (1 / 2 ^ outLen n : ℝ≥0)) := by
-  have hle : ∀ᶠ n in Filter.atTop, (1 / 2 ^ outLen n : ℝ≥0) ≤ 1 / (2 : ℝ≥0) ^ n := by
-    filter_upwards [hgrow] with n hn
-    rw [one_div, one_div]
-    exact inv_anti₀ (pow_pos two_pos n) (pow_le_pow_right₀ (by norm_num) hn)
-  negligible eventually hle
-
 /-- **Asymptotic One-More Token Unforgeability from `OPRFWordPRF`**: whenever `OPRFWordPRF`
 holds, `outLen` is unary polynomial-time computable, and `n ≤ outLen n` eventually, RFC 9578
 Privacy Pass tokens are one-more unforgeable in the ROM direct-evaluation issuance model. -/
@@ -1097,12 +997,13 @@ theorem OPRFWordPRF.oneMoreTokenUnforgeable {F : PrimeOrderGroupFamily}
           (omufToOPRFDistinguisher F outLen adversary) n) :=
     hPRF (omufToOPRFDistinguisher F outLen adversary)
       (isOraclePPTOn_omufToOPRFDistinguisher hout hA)
-  have htail := negligible_inv_two_pow_of_eventually_le hgrow
+  have htail := Cslib.Crypto.negligible_inv_two_pow_of_eventually_le hgrow
   negligible using succProbability_oneMoreForgeGame_le F setup includePK outLen adversary
 
 /-- **Asymptotic One-More Token Unforgeability from `WordCDH`**: under `WordCDH`, polynomially
 bounded group descriptions, and unary polynomial-time `outLen` with `n ≤ outLen n` eventually,
-RFC 9578 Privacy Pass tokens are one-more unforgeable (zero novel hardness assumptions). -/
+RFC 9578 Privacy Pass tokens are one-more unforgeable in the ROM direct-evaluation issuance model
+(zero novel hardness assumptions). -/
 theorem WordCDH.oneMoreTokenUnforgeable {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {includePK : Bool} {outLen : ℕ → ℕ}
     (hCDH : F.WordCDH setup)

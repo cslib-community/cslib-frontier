@@ -424,7 +424,10 @@ and `Token` -/
 
 /-- Serialize a `TokenChallenge` into RFC 9578 wire bytes (Section 2.1, locator not verified):
 `I2OSP(tokenType, 2) || lenPrefixed(issuerName) || lenPrefixed1(redemptionContext) ||
-lenPrefixed(originInfo)`. -/
+lenPrefixed(originInfo)`. Enforces the TLS presentation framing length bounds (`tokenType < 65536`,
+`issuerName.length < 65536`, `redemptionContext.length < 256`, `originInfo.length < 65536`) rather
+than RFC 9578 Section 2.1 semantic constraints (`1 ≤ issuerName.length` and
+`redemptionContext.length ∈ {0, 32}`). -/
 @[expose] def serializeTokenChallenge (c : TokenChallenge) : Option (List Byte) := do
   let tt ← i2osp 2 c.tokenType
   let issuer ← Wire.lenPrefixed c.issuerName
