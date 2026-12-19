@@ -45,7 +45,9 @@ All executable definitions are `@[expose]` so official RFC 7914 Sections 8–12 
 directly in the Lean kernel (`decide +kernel`) on the canonical specification. As a deliberate
 model boundary, this module specifies the total byte-level RFC 7914 computation and algebraic
 properties; the parallel random oracle cumulative memory-hardness lower and upper bounds for
-`ROMix` are proved separately in `CslibFrontier.Crypto.Protocols.Scrypt.PebblingCMC`.
+`ROMix` are proved separately in `CslibFrontier.Crypto.Protocols.Scrypt.PebblingCMC` (online
+parallel black pebbling) and `CslibFrontier.Crypto.Protocols.Scrypt.ParallelRO` (parallel random
+oracle model).
 
 ## Main definitions
 
@@ -526,7 +528,7 @@ def integerify (r : ℕ) (B : List Byte) : ℕ :=
   bytesToNatLE ((B.drop (64 * (2 * r - 1))).take 64)
 
 /-- Taking `bytesToNatLE` modulo `256 ^ m` depends only on the first `m` bytes. -/
-theorem bytesToNatLE_mod_pow_eq_take :
+private theorem bytesToNatLE_mod_pow_eq_take :
     ∀ (m : ℕ) (bs : List Byte), bytesToNatLE bs % 256 ^ m = bytesToNatLE (bs.take m)
   | 0, _ => by simp [Nat.mod_one]
   | m + 1, [] => by simp

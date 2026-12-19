@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.MemoryHard.ParallelRO.Model
+import CslibFrontier.Foundations.Data.BitString.Block
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -19,15 +20,19 @@ This module defines the data-dependent parallel random oracle model (`pROM`) for
 ([RFC7914], Section 5; [AlwenChenPietrzakReyzinTessaro2017], background provenance; internal
 locators not verified), together with:
 
-1. **Bitstring XOR and uniform index extractors (`xorBits`, `IsUniformIndex`, `lowBitsIndex`):**
-   proving `isUniformIndex_lowBitsIndex` for every power-of-2 table size `2 ^ k ≤ 2 ^ w`.
+1. **Uniform index extractors (`IsUniformIndex`, `lowBitsIndex`):** proving
+   `isUniformIndex_lowBitsIndex` for every power-of-2 table size `2 ^ k ≤ 2 ^ w` via
+   `Cslib.BitString.equivFin`.
 2. **Domain-separated `ROMix` oracle (`fillChainDAG`, `ROMixOracle`, `romixFillLabel`,
    `romixMixLabel`, `romixEval`):** an independent `N`-vertex sequential fill-chain oracle `H.fill`
-   and domain-separated mixing oracle `H.mix` computing `Y_0 = H.mix (0, V[N - 1])` and
-   `Y_{i+1} = H.mix (i + 1, Y_i ⊕ V[idx Y_i])`.
+   (with random initial seed `V[0] = H.fill (0, ![])`) and domain-separated mixing oracle `H.mix`
+   computing `Y_0 = H.mix (0, V[N - 1])` and `Y_{i+1} = H.mix (i + 1, Y_i + V[idx Y_i])` (using
+   canonical `Cslib.BitString` bitwise XOR `+`).
 3. **Adversaries and matching honest upper bound (`ROMixParallelROAdversary`, `romixEvalGame`,
    `honestROMixPROMAdversary`):** proving the honest evaluator succeeds with probability `1` in
    `2 * N + 1` rounds, `2 * N + 1` queries, and cumulative state at most `(2 * N² + 3 * N + 1) * w`.
+   Every `ROMixParallelROAdversary` has a fixed round count and fixed non-adaptive per-round state
+   schedule `stateBits`.
 4. **Exact constant-fiber reparameterization (`ReparamSample`, `reparamOracle`,
    `prefixBaseOracle`):** decoupling each mixing output `Y_i` as an independent uniform `w`-bit
    string while preserving probabilities identically (`prob_reparamOracle_eq`,
@@ -35,8 +40,7 @@ locators not verified), together with:
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Scrypt.xorBits`, `Cslib.Crypto.Protocols.Scrypt.IsUniformIndex`,
-  `Cslib.Crypto.Protocols.Scrypt.lowBitsNat`, `Cslib.Crypto.Protocols.Scrypt.lowBitsIndex`
+* `Cslib.Crypto.Protocols.Scrypt.IsUniformIndex`, `Cslib.Crypto.Protocols.Scrypt.lowBitsIndex`
 * `Cslib.Crypto.Protocols.Scrypt.fillChainDAG`, `Cslib.Crypto.Protocols.Scrypt.MixQuery`,
   `Cslib.Crypto.Protocols.Scrypt.MixOracle`, `Cslib.Crypto.Protocols.Scrypt.ROMixQuery`,
   `Cslib.Crypto.Protocols.Scrypt.ROMixOracle`, `Cslib.Crypto.Protocols.Scrypt.romixFillLabel`,
@@ -52,7 +56,8 @@ locators not verified), together with:
 
 * `Cslib.Crypto.Protocols.Scrypt.isUniformIndex_lowBitsIndex`
 * `Cslib.Crypto.Protocols.Scrypt.romixEvalGame_prob_eq`
-* `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_isQueryBounded`,
+* `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_rounds`,
+  `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_isQueryBounded`,
   `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_cumulativeState_le`,
   `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_succeeds`,
   `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_evalGame_prob`
@@ -75,147 +80,19 @@ namespace Cslib.Crypto.Protocols.Scrypt
 open Cslib.Crypto Cslib.Crypto.MemoryHard Cslib.Probability
 open scoped NNReal
 
-/-! ## Bitstring XOR and uniform index extractors -/
+/-! ## Uniform index extractors -/
 
 section IndexExtractors
-
-/-- Bitwise XOR on `Cslib.BitString w`. -/
-@[expose] def xorBits {w : ℕ} (a b : Cslib.BitString w) : Cslib.BitString w :=
-  fun i => xor (a i) (b i)
-
-@[simp, scoped grind =] theorem xorBits_apply {w : ℕ} (a b : Cslib.BitString w) (i : Fin w) :
-    xorBits a b i = xor (a i) (b i) := rfl
-
-@[simp, scoped grind =] theorem xorBits_self {w : ℕ} (a : Cslib.BitString w) :
-    xorBits a a = fun _ => false := by
-  funext i; simp [xorBits]
-
-@[simp, scoped grind =] theorem xorBits_assoc {w : ℕ} (a b c : Cslib.BitString w) :
-    xorBits (xorBits a b) c = xorBits a (xorBits b c) := by
-  funext i; simp only [xorBits_apply]; cases a i <;> cases b i <;> cases c i <;> rfl
-
-/-- Bitwise XOR is commutative. -/
-theorem xorBits_comm {w : ℕ} (a b : Cslib.BitString w) : xorBits a b = xorBits b a := by
-  funext i; simp only [xorBits_apply]; cases a i <;> cases b i <;> rfl
-
-@[simp, scoped grind =] theorem xorBits_cancel_left {w : ℕ} (a b : Cslib.BitString w) :
-    xorBits a (xorBits a b) = b := by
-  funext i; simp only [xorBits_apply]; cases a i <;> cases b i <;> rfl
-
-/-- Right identity law for `xorBits`. -/
-@[simp, scoped grind =] theorem xorBits_zero_right {w : ℕ} (a : Cslib.BitString w) :
-    xorBits a (fun _ => false) = a := by
-  funext i
-  simp [xorBits]
-
-/-- Right cancellation law for `xorBits`. -/
-theorem xorBits_cancel_right {w : ℕ} (a b : Cslib.BitString w) :
-    xorBits (xorBits a b) b = a := by
-  simp [xorBits_assoc]
 
 /-- An index extractor `idx : Cslib.BitString w → Fin N` is uniform when every index `j : Fin N`
 has the exact same number of preimages (`N * |idx⁻¹(j)| = 2 ^ w`). -/
 @[expose] def IsUniformIndex {N w : ℕ} (idx : Cslib.BitString w → Fin N) : Prop :=
   ∀ j : Fin N, N * (Finset.univ.filter fun y : Cslib.BitString w => idx y = j).card = 2 ^ w
 
-/-- Natural number encoded in little-endian binary by the first `k` bits of `x : BitString w`. -/
-@[expose] def lowBitsNat : (k : ℕ) → {w : ℕ} → (hk : k ≤ w) → Cslib.BitString w → ℕ
-  | 0, _, _, _ => 0
-  | k + 1, _, hk, x =>
-    (if x ⟨k, by omega⟩ then 2 ^ k else 0) + lowBitsNat k (by omega) x
-
-/-- Upper bound `lowBitsNat k hk x < 2 ^ k`. -/
-theorem lowBitsNat_lt : ∀ (k : ℕ) {w : ℕ} (hk : k ≤ w) (x : Cslib.BitString w),
-    lowBitsNat k hk x < 2 ^ k
-  | 0, _, _, _ => by simp [lowBitsNat]
-  | k + 1, _, hk, x => by
-    have ih := lowBitsNat_lt k (by omega) x
-    unfold lowBitsNat
-    split_ifs <;> rw [pow_succ] <;> omega
-
 /-- Little-endian low-`k`-bit index extractor `Cslib.BitString w → Fin (2 ^ k)` (matching RFC 7914
-`Integerify(X) mod 2^k`). -/
+`Integerify(X) mod 2^k`), defined via `Cslib.BitString.equivFin`. -/
 @[expose] def lowBitsIndex (k w : ℕ) (hk : k ≤ w) (x : Cslib.BitString w) : Fin (2 ^ k) :=
-  ⟨lowBitsNat k hk x, lowBitsNat_lt k hk x⟩
-
-/-- Congruence lemma: `lowBitsNat k` depends only on the first `k` bits. -/
-theorem lowBitsNat_congr {k w : ℕ} (hk : k ≤ w) {x y : Cslib.BitString w}
-    (h : ∀ i : Fin w, i.val < k → x i = y i) :
-    lowBitsNat k hk x = lowBitsNat k hk y := by
-  induction k with
-  | zero => rfl
-  | succ m ih =>
-    unfold lowBitsNat
-    rw [h ⟨m, by omega⟩ (by dsimp only; omega), ih (by omega) fun i hi => h i (by omega)]
-
-/-- Round-trip: decoding `fun i => n.testBit i.val` via `lowBitsNat k` recovers `n` for `n < 2 ^ k`.
--/
-theorem lowBitsNat_of_nat (k : ℕ) {w : ℕ} (hk : k ≤ w) (n : ℕ) (hn : n < 2 ^ k) :
-    lowBitsNat k hk (fun i => n.testBit i.val) = n := by
-  induction k generalizing n with
-  | zero => simp [lowBitsNat]; omega
-  | succ m ih =>
-    have hmod : n % 2 ^ m < 2 ^ m := Nat.mod_lt n (by positivity)
-    have hlow : lowBitsNat m (by omega) (fun i : Fin w => n.testBit i.val) =
-        lowBitsNat m (by omega) (fun i : Fin w => (n % 2 ^ m).testBit i.val) :=
-      lowBitsNat_congr (by omega) fun i hi => by
-        simp [Nat.testBit_mod_two_pow, hi]
-    unfold lowBitsNat
-    rw [hlow, ih (by omega) (n % 2 ^ m) hmod]
-    have hbit : n.testBit m = decide (2 ^ m ≤ n) := by
-      rw [Nat.testBit, Nat.shiftRight_eq_div_pow]
-      have hdiv : n / 2 ^ m < 2 := by
-        rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_succ']; exact hn
-      by_cases hge : 2 ^ m ≤ n
-      · have hq : n / 2 ^ m = 1 := by
-          have h1 : 1 ≤ n / 2 ^ m :=
-          (Nat.le_div_iff_mul_le (by positivity)).mpr (by simpa using hge)
-          omega
-        simp [hq, hge]
-      · have hq : n / 2 ^ m = 0 := Nat.div_eq_of_lt (not_le.mp hge)
-        simp [hq, hge]
-    dsimp only
-    simp only [hbit]
-    split_ifs with hge
-    · have hge' : 2 ^ m ≤ n := of_decide_eq_true hge
-      have hdiv : n / 2 ^ m = 1 := by
-        have hlt : n < 2 * 2 ^ m := by rw [← pow_succ']; exact hn
-        have h1 : 1 ≤ n / 2 ^ m := (Nat.le_div_iff_mul_le (by positivity)).mpr (by simpa using hge')
-        have h2 : n / 2 ^ m < 2 := (Nat.div_lt_iff_lt_mul (by positivity)).mpr (by linarith)
-        omega
-      have := Nat.div_add_mod n (2 ^ m)
-      rw [hdiv, mul_one] at this
-      omega
-    · have hlt' : n < 2 ^ m := not_le.mp (of_decide_eq_false (Bool.eq_false_iff.mpr hge))
-      rw [Nat.mod_eq_of_lt hlt', zero_add]
-
-/-- Inverse round-trip: the `i`-th bit of `lowBitsNat k hk y` is `y i` for `i < k`. -/
-theorem testBit_lowBitsNat : ∀ (k : ℕ) {w : ℕ} (hk : k ≤ w) (y : Cslib.BitString w)
-    (i : Fin w), i.val < k → (lowBitsNat k hk y).testBit i.val = y i
-  | 0, _, _, _, _, hi => by omega
-  | m + 1, _, hk, y, i, hi => by
-    unfold lowBitsNat
-    have hlt_low : lowBitsNat m (by omega) y < 2 ^ m := lowBitsNat_lt m (by omega) y
-    by_cases him : i.val = m
-    · have hi_eq : i = ⟨m, by omega⟩ := Fin.ext him
-      rw [hi_eq]
-      dsimp only
-      rw [Nat.testBit, Nat.shiftRight_eq_div_pow]
-      cases hbit : y ⟨m, by omega⟩
-      · simp only [Bool.false_eq_true, ↓reduceIte, zero_add]
-        rw [Nat.div_eq_of_lt hlt_low]; rfl
-      · simp only [↓reduceIte]
-        have hdiv : (2 ^ m + lowBitsNat m (by omega) y) / 2 ^ m = 1 := by
-          rw [Nat.add_div_left _ (by positivity), Nat.div_eq_of_lt hlt_low]
-        rw [hdiv]; rfl
-    · have hlt_m : i.val < m := by omega
-      have hmod : (if y ⟨m, by omega⟩ = true then 2 ^ m else 0) % 2 ^ m = 0 := by
-        split_ifs <;> simp
-      have h1 := Nat.testBit_mod_two_pow
-        ((if y ⟨m, by omega⟩ = true then 2 ^ m else 0) + lowBitsNat m (by omega) y) m i.val
-      simp only [hlt_m, decide_true, Bool.true_and] at h1
-      rw [← h1, Nat.add_mod, hmod, zero_add, Nat.mod_mod, Nat.mod_eq_of_lt hlt_low]
-      exact testBit_lowBitsNat m (by omega) y i hlt_m
+  Cslib.BitString.equivFin k fun i => x ⟨i.val, by omega⟩
 
 /-- `lowBitsIndex k w hk` is a uniform index extractor onto `Fin (2 ^ k)`. -/
 theorem isUniformIndex_lowBitsIndex (k w : ℕ) (hk : k ≤ w) :
@@ -225,17 +102,24 @@ theorem isUniformIndex_lowBitsIndex (k w : ℕ) (hk : k ≤ w) :
   let e : {y : Cslib.BitString w // y ∈ fib} ≃ Cslib.BitString (w - k) :=
     { toFun := fun y i => y.val ⟨k + i.val, by omega⟩
       invFun := fun tail =>
-        ⟨fun i => if hi : i.val < k then j.val.testBit i.val else tail ⟨i.val - k, by omega⟩, by
-          simp only [fib, Finset.mem_filter, Finset.mem_univ, true_and, lowBitsIndex, Fin.ext_iff]
-          rw [lowBitsNat_congr hk (y := fun i => j.val.testBit i.val) (fun i hi => by simp [hi])]
-          exact lowBitsNat_of_nat k hk j.val j.isLt⟩
+        ⟨fun i => if hi : i.val < k then (Cslib.BitString.equivFin k).symm j ⟨i.val, hi⟩
+          else tail ⟨i.val - k, by omega⟩, by
+          have hpre : (fun m : Fin k =>
+              if hi : m.val < k then (Cslib.BitString.equivFin k).symm j ⟨m.val, hi⟩
+              else tail ⟨m.val - k, by omega⟩) = (Cslib.BitString.equivFin k).symm j := by
+            funext m; simp [m.isLt]
+          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+            change Cslib.BitString.equivFin k _ = j
+            rw [hpre]; exact (Cslib.BitString.equivFin k).apply_symm_apply j⟩⟩
       left_inv := fun ⟨y, hy⟩ => by
         ext i
-        have hyj : lowBitsNat k hk y = j.val :=
-          congrArg Fin.val (Finset.mem_filter.mp hy).2
+        have hyj : (fun m : Fin k => y ⟨m.val, by omega⟩) =
+            (Cslib.BitString.equivFin k).symm j :=
+          (Cslib.BitString.equivFin k).injective (by
+            simpa [fib, lowBitsIndex] using (Finset.mem_filter.mp hy).2)
         by_cases hi : i.val < k
-        · simp only [hi, ↓reduceDIte, ← hyj]
-          exact testBit_lowBitsNat k hk y i hi
+        · simp only [hi, ↓reduceDIte]
+          exact (congrFun hyj ⟨i.val, hi⟩).symm
         · simp only [hi, ↓reduceDIte]
           congr 1; ext; dsimp only; omega
       right_inv := fun tail => by
@@ -309,12 +193,12 @@ instance instNonemptyROMixOracle (N w : ℕ) : Nonempty (ROMixOracle N w) :=
   graphLabel (fillChainDAG N) H_fill k
 
 /-- Iterative mixing-state evaluation `Y_0, …, Y_N` of `ROMix` under oracle `H` and index extractor
-`idx`: `Y_0 = H.mix (0, V[N - 1])` and `Y_{i+1} = H.mix (i + 1, Y_i ⊕ V[idx Y_i])`. -/
+`idx`: `Y_0 = H.mix (0, V[N - 1])` and `Y_{i+1} = H.mix (i + 1, Y_i + V[idx Y_i])`. -/
 @[expose] noncomputable def romixMixLabel {N w : ℕ} (hN : 1 ≤ N)
     (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w) : Fin (N + 1) → Cslib.BitString w :=
   Fin.induction
     (H.mix (0, romixFillLabel H.fill ⟨N - 1, by omega⟩))
-    (fun i yPrev => H.mix (i.succ, xorBits yPrev (romixFillLabel H.fill (idx yPrev))))
+    (fun i yPrev => H.mix (i.succ, yPrev + romixFillLabel H.fill (idx yPrev)))
 
 @[simp] theorem romixMixLabel_zero {N w : ℕ} (hN : 1 ≤ N)
     (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w) :
@@ -324,8 +208,8 @@ instance instNonemptyROMixOracle (N w : ℕ) : Nonempty (ROMixOracle N w) :=
 @[simp] theorem romixMixLabel_succ {N w : ℕ} (hN : 1 ≤ N)
     (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w) (i : Fin N) :
     romixMixLabel hN idx H i.succ =
-      H.mix (i.succ, xorBits (romixMixLabel hN idx H i.castSucc)
-        (romixFillLabel H.fill (idx (romixMixLabel hN idx H i.castSucc)))) :=
+      H.mix (i.succ, romixMixLabel hN idx H i.castSucc +
+        romixFillLabel H.fill (idx (romixMixLabel hN idx H i.castSucc))) :=
   Fin.induction_succ _ _ i
 
 /-- The correct mixing query `q_t` whose answer is `Y_t = romixMixLabel hN idx H t`. -/
@@ -333,8 +217,8 @@ instance instNonemptyROMixOracle (N w : ℕ) : Nonempty (ROMixOracle N w) :=
     (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w) (t : Fin (N + 1)) : MixQuery N w :=
   Fin.cases
     (0, romixFillLabel H.fill ⟨N - 1, by omega⟩)
-    (fun i => (i.succ, xorBits (romixMixLabel hN idx H i.castSucc)
-      (romixFillLabel H.fill (idx (romixMixLabel hN idx H i.castSucc)))))
+    (fun i => (i.succ, romixMixLabel hN idx H i.castSucc +
+      romixFillLabel H.fill (idx (romixMixLabel hN idx H i.castSucc))))
     t
 
 @[simp] theorem romixMixQuery_fst {N w : ℕ} (hN : 1 ≤ N)
@@ -471,37 +355,24 @@ end PROMModel
 
 section HonestPROM
 
-/-- Pack `k` `w`-bit blocks into a single `(k * w)`-bit string. -/
-@[expose] def packVec {k w : ℕ} (v : Fin k → Cslib.BitString w) : Cslib.BitString (k * w) :=
-  fun idx => let p := finProdFinEquiv.symm idx; v p.1 p.2
-
-/-- Unpack a `(k * w)`-bit string into `k` `w`-bit blocks. -/
-@[expose] def unpackVec {k w : ℕ} (s : Cslib.BitString (k * w)) : Fin k → Cslib.BitString w :=
-  fun i b => s (finProdFinEquiv (i, b))
-
-/-- Unpacking a packed vector recovers it verbatim. -/
-@[simp] theorem unpackVec_packVec {k w : ℕ} (v : Fin k → Cslib.BitString w) :
-    unpackVec (packVec v) = v := by
-  funext i b; simp [unpackVec, packVec]
-
 /-- Number of `w`-bit blocks stored after round `i : Fin (2 * N + 1)` by the honest evaluator:
 `i + 1` during Phase 1 (`i < N`), `N + 1` during Phase 2 (`N ≤ i < 2 * N`), and `1` at the final
 round `2 * N`. -/
-@[expose] def honestBlockCount (N : ℕ) (i : Fin (2 * N + 1)) : ℕ :=
+private def honestBlockCount (N : ℕ) (i : Fin (2 * N + 1)) : ℕ :=
   if i.val < N then i.val + 1
   else if i.val < 2 * N then N + 1
   else 1
 
 /-- Number of `w`-bit blocks entering step `r : Fin (2 * N + 2)` in the honest evaluator. -/
-@[expose] def honestInBlocks (N : ℕ) (r : Fin (2 * N + 2)) : ℕ :=
+private def honestInBlocks (N : ℕ) (r : Fin (2 * N + 2)) : ℕ :=
   Fin.cases 0 (fun i => honestBlockCount N i) r
 
 /-- Unpack the state entering step `r` of `honestROMixPROMAdversary` without dependent casts. -/
-@[expose] def honestUnpack {N w : ℕ} :
+private def honestUnpack {N w : ℕ} :
     (r : Fin (2 * N + 2)) →
       Cslib.BitString (Fin.cases 0 (fun i : Fin (2 * N + 1) => honestBlockCount N i * w) r) →
       (Fin (honestInBlocks N r) → Cslib.BitString w) :=
-  Fin.cases (fun _ => Fin.elim0) (fun _ st => unpackVec st)
+  Fin.cases (fun _ => Fin.elim0) (fun _ st => Cslib.BitString.block st)
 
 private theorem honestInBlocks_pred_lt {N : ℕ} {i : Fin (2 * N + 1)} (hi0 : i.val ≠ 0) :
     honestInBlocks N i.castSucc = honestBlockCount N ⟨i.val - 1, by omega⟩ := by
@@ -511,8 +382,8 @@ private theorem honestInBlocks_pred_lt {N : ℕ} {i : Fin (2 * N + 1)} (hi0 : i.
 
 /-- The standard honest `pROM` evaluator for `ROMix`: runs `N` fill-chain rounds storing `V[0..k]`,
 one transition round computing `Y_0 = H.mix (0, V[N - 1])`, and `N` mixing rounds computing
-`Y_{i+1} = H.mix (i + 1, Y_i ⊕ V[idx Y_i])` while holding `V[0..N-1]` and `Y_i`. -/
-@[expose] def honestROMixPROMAdversary {N w : ℕ} (hN : 1 ≤ N)
+`Y_{i+1} = H.mix (i + 1, Y_i + V[idx Y_i])` while holding `V[0..N-1]` and `Y_i`. -/
+def honestROMixPROMAdversary {N w : ℕ} (hN : 1 ≤ N)
     (idx : Cslib.BitString w → Fin N) : ROMixParallelROAdversary N w where
   rounds := 2 * N + 1
   stateBits := fun i => honestBlockCount N i * w
@@ -540,11 +411,11 @@ one transition round computing `Y_0 = H.mix (0, V[N - 1])`, and `N` mixing round
         simp [honestBlockCount, show ¬ (i.val - 1 < N) by omega, show i.val - 1 < 2 * N by omega]
       let yCur := vec ⟨N, by omega⟩
       let vIdx := vec ⟨(idx yCur).val, by omega⟩
-      [Sum.inr (⟨i.val - N, by omega⟩, xorBits yCur vIdx)]
+      [Sum.inr (⟨i.val - N, by omega⟩, yCur + vIdx)]
   next := fun i st ans =>
     let vec := honestUnpack i.castSucc st
     let yNew := ans.headD (fun _ => false)
-    packVec fun k : Fin (honestBlockCount N i) =>
+    Cslib.BitString.blocksEquiv.symm fun k : Fin (honestBlockCount N i) =>
       if hi : i.val < N then
         if hk : k.val < i.val then
           vec ⟨k.val, by
@@ -569,6 +440,11 @@ one transition round computing `Y_0 = H.mix (0, V[N - 1])`, and `N` mixing round
       have : Fin.last (2 * N + 1) = (⟨2 * N, by omega⟩ : Fin (2 * N + 1)).succ := Fin.ext (by simp)
       rw [this]; change 0 < honestBlockCount N ⟨2 * N, by omega⟩
       simp [honestBlockCount, show ¬ (2 * N < N) by omega]⟩
+
+/-- The honest `ROMix` `pROM` evaluator runs in `2 * N + 1` rounds. -/
+@[simp] theorem honestROMixPROMAdversary_rounds {N w : ℕ} (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) :
+    (honestROMixPROMAdversary hN idx).rounds = 2 * N + 1 := by rfl
 
 /-- The honest `ROMix` `pROM` evaluator makes at most `2 * N + 1` total queries. -/
 theorem honestROMixPROMAdversary_isQueryBounded {N w : ℕ} (hN : 1 ≤ N)
@@ -706,10 +582,10 @@ private theorem honestROMix_state_inv {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.Bi
             else ((A.queries i (A.stateAt H i.castSucc)).map H.eval).headD (fun _ => false)
           else ((A.queries i (A.stateAt H i.castSucc)).map H.eval).headD (fun _ => false)) :=
       fun k => by
-        change unpackVec (A.stateAt H i.succ) k = _
-        exact (congrArg (fun b => unpackVec b k) hst).trans (by
+        change Cslib.BitString.block (A.stateAt H i.succ) k = _
+        exact (congrArg (fun b => Cslib.BitString.block b k) hst).trans (by
           dsimp only [A, honestROMixPROMAdversary]
-          rw [unpackVec_packVec])
+          rw [Cslib.BitString.block_blocksEquiv_symm])
     refine ⟨?_, ?_, ?_⟩
     · intro k hle hkN
       refine (hstep_unpack k).trans ?_
@@ -795,6 +671,9 @@ structure ReparamSample (N w : ℕ) : Type where
 noncomputable instance instFintypeReparamSample (N w : ℕ) : Fintype (ReparamSample N w) :=
   Fintype.ofEquiv _ (ReparamSample.equivProd N w).symm
 
+instance instNonemptyReparamSample (N w : ℕ) : Nonempty (ReparamSample N w) :=
+  ⟨⟨fun _ _ => false, fun _ _ => false, fun _ _ => false⟩⟩
+
 /-- The input payload `mixInputFromY` at tag `t : Fin (N + 1)` computed solely from `H_fill` and
 `Y 0, …, Y (t - 1)`. -/
 @[expose] noncomputable def mixInputFromY {N w : ℕ} (hN : 1 ≤ N)
@@ -802,8 +681,19 @@ noncomputable instance instFintypeReparamSample (N w : ℕ) : Fintype (ReparamSa
     (Y : Fin (N + 1) → Cslib.BitString w) (t : Fin (N + 1)) : Cslib.BitString w :=
   Fin.cases
     (romixFillLabel H_fill ⟨N - 1, by omega⟩)
-    (fun i => xorBits (Y i.castSucc) (romixFillLabel H_fill (idx (Y i.castSucc))))
+    (fun i => Y i.castSucc + romixFillLabel H_fill (idx (Y i.castSucc)))
     t
+
+/-- Unified cutoff reparameterization: plants `s.mixOut t` at `(t, mixInputFromY ... t)` on tags
+`t < m` and falls back to `s.bg` elsewhere (`m = N + 1` is `reparamOracle`, `m = i.val` is
+`prefixBaseOracle`). -/
+private noncomputable def prefixOracleAt {N w : ℕ} (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) (s : ReparamSample N w) (m : ℕ) : ROMixOracle N w where
+  fill := s.fill
+  mix := fun q =>
+    if q.1.val < m then
+      if q.2 = mixInputFromY hN idx s.fill s.mixOut q.1 then s.mixOut q.1 else s.bg q
+    else s.bg q
 
 /-- Reconstruct the mixing oracle from a `ReparamSample` by planting `s.mixOut t` at
 `(t, mixInputFromY ... t)` and falling back to `s.bg` elsewhere. -/
@@ -823,34 +713,42 @@ with `s.bg` on tags `≥ i`. -/
       if q.2 = mixInputFromY hN idx s.fill s.mixOut q.1 then s.mixOut q.1 else s.bg q
     else s.bg q
 
+private theorem reparamOracle_eq_prefixOracleAt {N w : ℕ} (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) (s : ReparamSample N w) :
+    reparamOracle hN idx s = prefixOracleAt hN idx s (N + 1) :=
+  ROMixOracle.ext rfl (funext fun q => by
+    dsimp only [reparamOracle, prefixOracleAt]
+    rw [ite_eq_left q.1.isLt])
+
+private theorem romixMixLabel_prefixOracleAt_of_lt {N w : ℕ} (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) (s : ReparamSample N w) (m : ℕ) (t : Fin (N + 1))
+    (ht : t.val < m) :
+    romixMixLabel hN idx (prefixOracleAt hN idx s m) t = s.mixOut t := by
+  refine Fin.induction ?_ ?_ t ht
+  · intro h0
+    rw [romixMixLabel_zero]
+    dsimp only [prefixOracleAt]
+    rw [ite_eq_left h0, ite_eq_left (by simp [mixInputFromY])]
+  · intro j ih hj
+    have hjlt : j.castSucc.val < m := by simp at hj ⊢; omega
+    rw [romixMixLabel_succ, ih hjlt]
+    dsimp only [prefixOracleAt]
+    rw [ite_eq_left hj, ite_eq_left (by simp [mixInputFromY])]
+
 /-- Evaluating `romixMixLabel` on `reparamOracle hN idx s` recovers `s.mixOut` verbatim. -/
 theorem romixMixLabel_reparamOracle {N w : ℕ} (hN : 1 ≤ N)
     (idx : Cslib.BitString w → Fin N) (s : ReparamSample N w) (t : Fin (N + 1)) :
     romixMixLabel hN idx (reparamOracle hN idx s) t = s.mixOut t := by
-  refine Fin.induction ?_ ?_ t
-  · simp [reparamOracle, mixInputFromY]
-  · intro i ih
-    rw [romixMixLabel_succ, ih]
-    simp [reparamOracle, mixInputFromY]
+  rw [reparamOracle_eq_prefixOracleAt]
+  exact romixMixLabel_prefixOracleAt_of_lt hN idx s (N + 1) t t.isLt
 
 /-- On tags strictly below `i`, `prefixBaseOracle hN idx s i` has the exact same mixing labels as
 `s.mixOut`. -/
 theorem romixMixLabel_prefixBaseOracle_of_lt {N w : ℕ} (hN : 1 ≤ N)
     (idx : Cslib.BitString w → Fin N) (s : ReparamSample N w) (i : Fin N) (t : Fin (N + 1))
     (ht : t.val < i.val) :
-    romixMixLabel hN idx (prefixBaseOracle hN idx s i) t = s.mixOut t := by
-  refine Fin.induction ?_ ?_ t ht
-  · intro h0
-    rw [romixMixLabel_zero]
-    simp only [prefixBaseOracle, mixInputFromY, Fin.cases_zero, Fin.val_zero]
-    have hpos : 0 < i.val := h0
-    simp only [hpos, ↓reduceIte]
-  · intro j ih hj
-    have hjlt : j.castSucc.val < i.val := by simp at hj ⊢; omega
-    rw [romixMixLabel_succ, ih hjlt]
-    simp only [prefixBaseOracle, mixInputFromY, Fin.cases_succ, Fin.val_succ]
-    have hj' : j.val + 1 < i.val := hj
-    simp only [hj', ↓reduceIte]
+    romixMixLabel hN idx (prefixBaseOracle hN idx s i) t = s.mixOut t :=
+  romixMixLabel_prefixOracleAt_of_lt hN idx s i.val t ht
 
 /-- On `reparamOracle hN idx s`, `romixMixQuery` at tag `t` equals `(t, mixInputFromY ... t)`. -/
 theorem romixMixQuery_reparamOracle {N w : ℕ} (hN : 1 ≤ N)
@@ -906,86 +804,35 @@ theorem prefixBaseOracle_congr {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.BitString
     rw [hmi]
   · simp only [hlt, ↓reduceIte, hbg]
 
-private theorem card_reparamOracle_fiber {N w : ℕ} (hN : 1 ≤ N)
-    (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w) :
+private theorem card_prefixOracleAt_fiber {N w : ℕ} (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) (m : ℕ) (H : ROMixOracle N w) :
     open Classical in
-    (Finset.univ.filter fun s : ReparamSample N w => reparamOracle hN idx s = H).card =
+    (Finset.univ.filter fun s : ReparamSample N w => prefixOracleAt hN idx s m = H).card =
       (2 ^ w) ^ (N + 1) := by
   classical
-  let Fib := Finset.univ.filter fun s : ReparamSample N w => reparamOracle hN idx s = H
-  let e : {s : ReparamSample N w // s ∈ Fib} ≃ (Fin (N + 1) → Cslib.BitString w) :=
-    { toFun := fun s t => s.val.bg (romixMixQuery hN idx H t)
-      invFun := fun dummy =>
-        ⟨⟨H.fill,
-          fun q => if q = romixMixQuery hN idx H q.1 then dummy q.1 else H.mix q,
-          romixMixLabel hN idx H⟩, by
-          simp only [Fib, Finset.mem_filter, Finset.mem_univ, true_and]
-          refine ROMixOracle.ext rfl (funext fun q => ?_)
-          dsimp only [reparamOracle]
-          have hq : mixInputFromY hN idx H.fill (romixMixLabel hN idx H) q.1 =
-              (romixMixQuery hN idx H q.1).2 := by
-            refine Fin.cases rfl (fun _ => rfl) q.1
-          rw [hq]
-          by_cases heq : q.2 = (romixMixQuery hN idx H q.1).2
-          · simp only [heq, ↓reduceIte, ← apply_romixMixQuery hN idx H q.1]
-            congr 1; exact Prod.ext (romixMixQuery_fst hN idx H q.1) heq.symm
-          · have hqne : q ≠ romixMixQuery hN idx H q.1 := fun h => heq (congrArg Prod.snd h)
-            simp only [heq, hqne, ↓reduceIte]⟩
-      left_inv := fun ⟨s, hs⟩ => by
-        have hEq : reparamOracle hN idx s = H := (Finset.mem_filter.mp hs).2
-        have hfill : s.fill = H.fill := congrArg ROMixOracle.fill hEq
-        have hY : s.mixOut = romixMixLabel hN idx H := funext fun t => by
-          rw [← hEq, romixMixLabel_reparamOracle]
-        refine Subtype.ext (ReparamSample.ext hfill.symm (funext fun q => ?_) hY.symm)
-        dsimp only
-        by_cases hq : q = romixMixQuery hN idx H q.1
-        · rw [ite_eq_left_iff.mpr fun h => absurd hq h, ← hq]
-        · rw [ite_eq_right_iff.mpr fun h => absurd h hq]
-          have hmix := congrFun (congrArg ROMixOracle.mix hEq) q
-          dsimp only [reparamOracle] at hmix
-          have hne2 : q.2 ≠ mixInputFromY hN idx s.fill s.mixOut q.1 := by
-            intro h2; apply hq
-            have hmq : romixMixQuery hN idx H q.1 =
-                (q.1, mixInputFromY hN idx s.fill s.mixOut q.1) := by
-              rw [← hEq, romixMixQuery_reparamOracle]
-            rw [hmq]; exact Prod.ext rfl h2
-          simp only [hne2, ↓reduceIte] at hmix
-          exact hmix.symm
-      right_inv := fun dummy => by
-        funext t
-        simp [romixMixQuery_fst] }
-  rw [← Fintype.card_coe, Fintype.card_congr e, Fintype.card_fun, Fintype.card_fin,
-    Cslib.BitString.card]
-
-private theorem card_prefixBaseOracle_fiber {N w : ℕ} (hN : 1 ≤ N)
-    (idx : Cslib.BitString w → Fin N) (i : Fin N) (H : ROMixOracle N w) :
-    open Classical in
-    (Finset.univ.filter fun s : ReparamSample N w => prefixBaseOracle hN idx s i = H).card =
-      (2 ^ w) ^ (N + 1) := by
-  classical
-  let Fib := Finset.univ.filter fun s : ReparamSample N w => prefixBaseOracle hN idx s i = H
+  let Fib := Finset.univ.filter fun s : ReparamSample N w => prefixOracleAt hN idx s m = H
   let e : {s : ReparamSample N w // s ∈ Fib} ≃ (Fin (N + 1) → Cslib.BitString w) :=
     { toFun := fun s t =>
-        if t.val < i.val then s.val.bg (romixMixQuery hN idx H t) else s.val.mixOut t
+        if t.val < m then s.val.bg (romixMixQuery hN idx H t) else s.val.mixOut t
       invFun := fun dummy =>
         ⟨⟨H.fill,
           fun q =>
-            if q.1.val < i.val ∧ q = romixMixQuery hN idx H q.1 then dummy q.1 else H.mix q,
-          fun t => if t.val < i.val then romixMixLabel hN idx H t else dummy t⟩, by
+            if q.1.val < m ∧ q = romixMixQuery hN idx H q.1 then dummy q.1 else H.mix q,
+          fun t => if t.val < m then romixMixLabel hN idx H t else dummy t⟩, by
           simp only [Fib, Finset.mem_filter, Finset.mem_univ, true_and]
           refine ROMixOracle.ext rfl (funext fun q => ?_)
-          dsimp only [prefixBaseOracle]
-          by_cases hlt : q.1.val < i.val
+          dsimp only [prefixOracleAt]
+          by_cases hlt : q.1.val < m
           · simp only [hlt, ↓reduceIte]
             have hq : mixInputFromY hN idx H.fill
-                (fun t => if t.val < i.val then romixMixLabel hN idx H t else dummy t) q.1 =
+                (fun t => if t.val < m then romixMixLabel hN idx H t else dummy t) q.1 =
                 (romixMixQuery hN idx H q.1).2 := by
               cases hqv : q.1.val with
               | zero => have h0 : q.1 = 0 := Fin.ext hqv; rw [h0]; rfl
-              | succ m =>
-                let j : Fin N := ⟨m, by omega⟩
+              | succ k =>
+                let j : Fin N := ⟨k, by omega⟩
                 have hj : q.1 = j.succ := Fin.ext (by simp [j, hqv])
-                have hjlt : j.castSucc.val < i.val := by simp [j]; omega
+                have hjlt : j.castSucc.val < m := by simp [j]; omega
                 rw [hj]; simp only [mixInputFromY, romixMixQuery, Fin.cases_succ, hjlt, ↓reduceIte]
             rw [hq]
             by_cases heq : q.2 = (romixMixQuery hN idx H q.1).2
@@ -995,19 +842,19 @@ private theorem card_prefixBaseOracle_fiber {N w : ℕ} (hN : 1 ≤ N)
               simp only [heq, hqne, and_false, ↓reduceIte]
           · simp only [hlt, false_and, ↓reduceIte]⟩
       left_inv := fun ⟨s, hs⟩ => by
-        have hEq : prefixBaseOracle hN idx s i = H := (Finset.mem_filter.mp hs).2
+        have hEq : prefixOracleAt hN idx s m = H := (Finset.mem_filter.mp hs).2
         have hfill : s.fill = H.fill := congrArg ROMixOracle.fill hEq
-        have hY_lt : ∀ t : Fin (N + 1), t.val < i.val → s.mixOut t = romixMixLabel hN idx H t :=
-          fun t ht => by rw [← hEq, romixMixLabel_prefixBaseOracle_of_lt hN idx s i t ht]
+        have hY_lt : ∀ t : Fin (N + 1), t.val < m → s.mixOut t = romixMixLabel hN idx H t :=
+          fun t ht => by rw [← hEq, romixMixLabel_prefixOracleAt_of_lt hN idx s m t ht]
         refine Subtype.ext (ReparamSample.ext hfill.symm (funext fun q => ?_) (funext fun t => ?_))
         · dsimp only
-          by_cases hlt : q.1.val < i.val
+          by_cases hlt : q.1.val < m
           · by_cases hq : q = romixMixQuery hN idx H q.1
             · rw [ite_eq_left_iff.mpr fun h => absurd ⟨hlt, hq⟩ h, ← hq]
               simp only [hlt, ↓reduceIte]
             · simp only [hlt, hq, and_false, ↓reduceIte]
               have hmix := congrFun (congrArg ROMixOracle.mix hEq) q
-              dsimp only [prefixBaseOracle] at hmix
+              dsimp only [prefixOracleAt] at hmix
               simp only [hlt, ↓reduceIte] at hmix
               have hne2 : q.2 ≠ mixInputFromY hN idx s.fill s.mixOut q.1 := by
                 intro h2; apply hq
@@ -1017,26 +864,26 @@ private theorem card_prefixBaseOracle_fiber {N w : ℕ} (hN : 1 ≤ N)
                   | zero =>
                     have h0 : q.1 = 0 := Fin.ext hqv
                     rw [h0]; simp [romixMixQuery, mixInputFromY, hfill]
-                  | succ m =>
-                    let j : Fin N := ⟨m, by omega⟩
+                  | succ k =>
+                    let j : Fin N := ⟨k, by omega⟩
                     have hj : q.1 = j.succ := Fin.ext (by simp [j, hqv])
                     rw [hj]
                     simp [romixMixQuery, mixInputFromY, hfill,
-                      ← hY_lt _ (show j.castSucc.val < i.val by simp [j]; omega)]
+                      ← hY_lt _ (show j.castSucc.val < m by simp [j]; omega)]
                 rw [hmq]; exact Prod.ext rfl h2
               simp only [hne2, ↓reduceIte] at hmix
               exact hmix.symm
           · simp only [hlt, false_and, ↓reduceIte]
             have hmix := congrFun (congrArg ROMixOracle.mix hEq) q
-            dsimp only [prefixBaseOracle] at hmix
+            dsimp only [prefixOracleAt] at hmix
             simp only [hlt, ↓reduceIte] at hmix
             exact hmix.symm
-        · by_cases hlt : t.val < i.val
+        · by_cases hlt : t.val < m
           · simp [hlt, hY_lt t hlt]
           · simp [hlt]
       right_inv := fun dummy => by
         funext t
-        by_cases hlt : t.val < i.val
+        by_cases hlt : t.val < m
         · simp [hlt, romixMixQuery_fst]
         · simp [hlt] }
   rw [← Fintype.card_coe, Fintype.card_congr e, Fintype.card_fun, Fintype.card_fin,
@@ -1082,9 +929,16 @@ theorem prob_reparamOracle_eq {N w : ℕ} (hN : 1 ≤ N)
     open Classical in
     ((Finset.univ.filter fun s : ReparamSample N w => P (reparamOracle hN idx s)).card : ℝ) /
         (Fintype.card (ReparamSample N w) : ℝ) =
-      ((Finset.univ.filter P).card : ℝ) / (Fintype.card (ROMixOracle N w) : ℝ) :=
-  prob_eq_of_const_fiber (reparamOracle hN idx) ((2 ^ w) ^ (N + 1)) (by positivity)
-    (card_reparamOracle_fiber hN idx) P
+      ((Finset.univ.filter P).card : ℝ) / (Fintype.card (ROMixOracle N w) : ℝ) := by
+  classical
+  have heq : ∀ s, reparamOracle hN idx s = prefixOracleAt hN idx s (N + 1) :=
+    reparamOracle_eq_prefixOracleAt hN idx
+  have hfilt : (Finset.univ.filter fun s : ReparamSample N w => P (reparamOracle hN idx s)) =
+      Finset.univ.filter fun s : ReparamSample N w => P (prefixOracleAt hN idx s (N + 1)) := by
+    ext s; simp [heq]
+  rw [hfilt]
+  exact prob_eq_of_const_fiber (fun s => prefixOracleAt hN idx s (N + 1))
+    ((2 ^ w) ^ (N + 1)) (by positivity) (card_prefixOracleAt_fiber hN idx (N + 1)) P
 
 /-- Exact probability preservation under `prefixBaseOracle` at any step `i : Fin N`. -/
 theorem prob_prefixBaseOracle_eq {N w : ℕ} (hN : 1 ≤ N)
@@ -1093,8 +947,8 @@ theorem prob_prefixBaseOracle_eq {N w : ℕ} (hN : 1 ≤ N)
     ((Finset.univ.filter fun s : ReparamSample N w => P (prefixBaseOracle hN idx s i)).card : ℝ) /
         (Fintype.card (ReparamSample N w) : ℝ) =
       ((Finset.univ.filter P).card : ℝ) / (Fintype.card (ROMixOracle N w) : ℝ) :=
-  prob_eq_of_const_fiber (fun s => prefixBaseOracle hN idx s i) ((2 ^ w) ^ (N + 1))
-    (by positivity) (card_prefixBaseOracle_fiber hN idx i) P
+  prob_eq_of_const_fiber (fun s => prefixOracleAt hN idx s i.val) ((2 ^ w) ^ (N + 1))
+    (by positivity) (card_prefixOracleAt_fiber hN idx i.val) P
 
 end Reparameterization
 

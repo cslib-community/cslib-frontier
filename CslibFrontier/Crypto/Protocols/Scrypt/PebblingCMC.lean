@@ -96,29 +96,34 @@ inductive ROMixVertex (N : ℕ) : Type
   | mix : Fin N → ROMixVertex N
 deriving DecidableEq
 
-/-- Equivalence between `ROMixVertex N` and `Fin (N + 1) ⊕ Fin N`. -/
-@[expose] def ROMixVertex.equivSum (N : ℕ) : ROMixVertex N ≃ Fin (N + 1) ⊕ Fin N where
-  toFun
-    | .fill j => Sum.inl j
-    | .mix i => Sum.inr i
-  invFun
-    | Sum.inl j => .fill j
-    | Sum.inr i => .mix i
-  left_inv v := by cases v <;> rfl
-  right_inv s := by cases s <;> rfl
-
 instance instFintypeROMixVertex (N : ℕ) : Fintype (ROMixVertex N) :=
-  Fintype.ofEquiv (Fin (N + 1) ⊕ Fin N) (ROMixVertex.equivSum N).symm
+  Fintype.ofEquiv (Fin (N + 1) ⊕ Fin N)
+    { toFun
+        | Sum.inl j => .fill j
+        | Sum.inr i => .mix i
+      invFun
+        | .fill j => Sum.inl j
+        | .mix i => Sum.inr i
+      left_inv s := by cases s <;> rfl
+      right_inv v := by cases v <;> rfl }
 
 /-- `ROMixVertex N` has `2 * N + 1` vertices. -/
 @[simp] theorem card_romixVertex (N : ℕ) : Fintype.card (ROMixVertex N) = 2 * N + 1 := by
-  rw [Fintype.card_congr (ROMixVertex.equivSum N), Fintype.card_sum, Fintype.card_fin,
-    Fintype.card_fin]
+  let e : ROMixVertex N ≃ Fin (N + 1) ⊕ Fin N :=
+    { toFun
+        | .fill j => Sum.inl j
+        | .mix i => Sum.inr i
+      invFun
+        | Sum.inl j => .fill j
+        | Sum.inr i => .mix i
+      left_inv v := by cases v <;> rfl
+      right_inv s := by cases s <;> rfl }
+  rw [Fintype.card_congr e, Fintype.card_sum, Fintype.card_fin, Fintype.card_fin]
   omega
 
 /-- Topological rank of a `ROMixVertex`: `0, …, N` for the fill chain and `N + 1, …, 2 * N` for
 the mixing chain. -/
-@[expose] def ROMixVertex.rank {N : ℕ} : ROMixVertex N → ℕ
+private def ROMixVertex.rank {N : ℕ} : ROMixVertex N → ℕ
   | .fill j => j.val
   | .mix i => N + 1 + i.val
 
@@ -143,7 +148,7 @@ otherwise). -/
     mixPrev i = mixChain i.castSucc := rfl
 
 /-- `mixPrev i` is never equal to a fill-table vertex `fill j` with `j < N`. -/
-theorem mixPrev_ne_fill_castSucc {N : ℕ} (i j : Fin N) :
+private theorem mixPrev_ne_fill_castSucc {N : ℕ} (i j : Fin N) :
     mixPrev i ≠ .fill j.castSucc := by
   unfold mixPrev mixChain
   split_ifs with h
@@ -160,7 +165,7 @@ theorem mixPrev_ne_fill_castSucc {N : ℕ} (i j : Fin N) :
   | .mix i => [mixPrev i, .fill (c i).castSucc]
 
 /-- Every predecessor of a vertex in `romixPreds N c` has strictly smaller topological rank. -/
-theorem romixPreds_rank_lt {N : ℕ} {c : Fin N → Fin N} {u v : ROMixVertex N}
+private theorem romixPreds_rank_lt {N : ℕ} {c : Fin N → Fin N} {u v : ROMixVertex N}
     (h : u ∈ romixPreds N c v) : u.rank < v.rank := by
   cases v with
   | fill j =>
@@ -178,7 +183,7 @@ theorem romixPreds_rank_lt {N : ℕ} {c : Fin N → Fin N} {u v : ROMixVertex N}
 
 /-- The data-dependent `ROMix` ordered DAG for cost parameter `N` and challenge sequence
 `c : Fin N → Fin N`. -/
-@[expose] def romixDAG (N : ℕ) (c : Fin N → Fin N) : OrderedDAG (ROMixVertex N) where
+def romixDAG (N : ℕ) (c : Fin N → Fin N) : OrderedDAG (ROMixVertex N) where
   preds := romixPreds N c
   preds_nodup v := by
     cases v with
@@ -191,6 +196,10 @@ theorem romixPreds_rank_lt {N : ℕ} {c : Fin N → Fin N} {u v : ROMixVertex N}
       exact mixPrev_ne_fill_castSucc i (c i)
   wf := Subrelation.wf (r := InvImage (· < ·) ROMixVertex.rank)
     (fun h => romixPreds_rank_lt h) (InvImage.wf _ wellFounded_lt)
+
+/-- The predecessor list of `romixDAG N c` is `romixPreds N c`. -/
+@[simp] theorem romixDAG_preds (N : ℕ) (c : Fin N → Fin N) :
+    (romixDAG N c).preds = romixPreds N c := by rfl
 
 /-- Fill-chain predecessor adjacency in `romixDAG N c`. -/
 theorem romixDAG_adj_fill_succ {N : ℕ} (c : Fin N → Fin N) {k : ℕ} (hk : k + 1 < N + 1) :
@@ -218,27 +227,27 @@ end ROMixDAG
 section HonestPebbling
 
 /-- The `N` fill-table vertices `{fill 0, …, fill (N - 1)}`. -/
-@[expose] def fillTable (N : ℕ) : Finset (ROMixVertex N) :=
+private def fillTable (N : ℕ) : Finset (ROMixVertex N) :=
   Finset.univ.image fun j : Fin N => .fill j.castSucc
 
 /-- The fill-chain prefix `{fill 0, …, fill k}` for `k : Fin (N + 1)`. -/
-@[expose] def fillPrefix {N : ℕ} (k : Fin (N + 1)) : Finset (ROMixVertex N) :=
+private def fillPrefix {N : ℕ} (k : Fin (N + 1)) : Finset (ROMixVertex N) :=
   (Finset.Iic k).image ROMixVertex.fill
 
-@[simp] theorem card_fillTable (N : ℕ) : (fillTable N).card = N := by
+private theorem card_fillTable (N : ℕ) : (fillTable N).card = N := by
   rw [fillTable, Finset.card_image_of_injective _ fun a b h => Fin.castSucc_injective N
     (ROMixVertex.fill.inj h), Finset.card_fin]
 
-@[simp] theorem card_fillPrefix {N : ℕ} (k : Fin (N + 1)) :
+private theorem card_fillPrefix {N : ℕ} (k : Fin (N + 1)) :
     (fillPrefix k).card = k.val + 1 := by
   rw [fillPrefix, Finset.card_image_of_injective _ fun _ _ h => ROMixVertex.fill.inj h,
     Fin.card_Iic]
 
 /-- The standard honest parallel pebbling of `romixDAG N c`: accumulate `fill 0, …, fill N` in
-`N + 1` rounds, then keep the `N`-entry table `fillTable N` alongside each sequential mixing vertex
+`N + 1` rounds, then keep the `N`-entry table alongside each sequential mixing vertex
 `mix 0, …, mix (N - 1)` for `N` rounds. Note that this pebbling sequence is completely independent
 of `c`. -/
-@[expose] def honestROMixPebbling (N : ℕ) : ParallelPebbleSeq (ROMixVertex N) :=
+def honestROMixPebbling (N : ℕ) : ParallelPebbleSeq (ROMixVertex N) :=
   ((List.finRange (N + 1)).map fillPrefix) ++
     ((List.finRange N).map fun i => insert (.mix i) (fillTable N))
 
@@ -904,7 +913,7 @@ private theorem backward_window_pebbles_gt {N : ℕ} (hN : 1 ≤ N) {c : Fin N �
 
 /-- Direct-interval CMC bound for good steps `G_direct` (high fill-pebble count or large dyadic
 scale) over pairwise disjoint mixing intervals `[t_i, t_{i+1})`. -/
-theorem cmc_ge_direct_goodSteps {N : ℕ} (hN : 1 ≤ N) {c : Fin N → Fin N}
+private theorem cmc_ge_direct_goodSteps {N : ℕ} (hN : 1 ≤ N) {c : Fin N → Fin N}
     {P : ParallelPebbleSeq (ROMixVertex N)}
     (hP : ValidParallelPebbling (romixDAG N c).toDigraph {romixTarget N hN} P) :
     open Classical in
@@ -951,7 +960,7 @@ theorem cmc_ge_direct_goodSteps {N : ℕ} (hN : 1 ≤ N) {c : Fin N → Fin N}
     _ = 12 * pebblingCMC P := by rw [← pebblingCMC_eq_sum_Icc]
 
 /-- Backward-window (`2B`) CMC bound for small-scale good steps via `geometric_doubling_sum_le`. -/
-theorem cmc_ge_backward_goodSteps {N : ℕ} (hN : 1 ≤ N) {c : Fin N → Fin N}
+private theorem cmc_ge_backward_goodSteps {N : ℕ} (hN : 1 ≤ N) {c : Fin N → Fin N}
     {P : ParallelPebbleSeq (ROMixVertex N)}
     (hP : ValidParallelPebbling (romixDAG N c).toDigraph {romixTarget N hN} P) :
     open Classical in

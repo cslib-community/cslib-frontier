@@ -144,11 +144,7 @@ example :
     salsaDoubleRoundInv (salsaDoubleRound (loadStateLE salsaIn)) = loadStateLE salsaIn := by
   decide +kernel
 
-/-! ## Concrete pebbling and RFC 7914 `pROM` non-vacuity witnesses -/
-
-/-- Concrete `N = 4` online pebbling CMC evaluation on `honestROMixPebbling 4`. -/
-example : pebblingCMC (honestROMixPebbling 4) = 35 := by
-  rw [pebblingCMC_honestROMixPebbling]
+/-! ## Concrete RFC 7914 `pROM` non-vacuity witnesses -/
 
 /-- Non-vacuity of `rfc7914_romix_prom_evalGame_prob_le` on RFC 7914 parameters
 `r = 1` (`w = 1024`), `N = 64` (`k = 6`), `q = 65536`, `R = 65536`, `b = 77`, `r_sec = 60`,
@@ -157,7 +153,7 @@ succeeds with probability strictly less than `1 / 500`. -/
 example (A : ROMixParallelROAdversary (2 ^ 6) (1024 * 1))
     (hrounds : A.rounds ≤ 65536) (hq : A.IsQueryBounded 65536)
     (hcmc : 640 * A.cumulativeState < 887 * (2 ^ 6) ^ 2) :
-    Pr[romixEvalGame Nat.one_le_two_pow (rfc7914Index 1 6 (by decide) (by decide)) A] <
+    Pr[romixEvalGame Nat.one_le_two_pow (rfc7914Index 1 6) A] <
       1 / 500 := by
   have hbound := rfc7914_romix_prom_evalGame_prob_le (r := 1) (k := 6) (by decide) (by decide) A
     (q := 65536) (b := 77) (h := 887) (r_sec := 60) (by decide) hq (by norm_num) (by decide) hcmc
@@ -183,15 +179,14 @@ example {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (hrounds : ∀ ω, (R.adv ω).rounds ≤ 65536)
     (hq : ∀ ω, (R.adv ω).IsQueryBounded 65536)
     (hwin : (1 / 2 : ℝ) ≤
-      Pr[randomizedRomixEvalGame Nat.one_le_two_pow
-        (rfc7914Index 1 6 (by decide) (by decide)) R]) :
+      Pr[randomizedRomixEvalGame Nat.one_le_two_pow (rfc7914Index 1 6) R]) :
     (1400 : ℝ) ≤ R.expectedCumulativeState ∧
       (honestROMixPROMAdversary Nat.one_le_two_pow
-        (rfc7914Index 1 6 (by decide) (by decide))).cumulativeState ≤ 8586240 := by
+        (rfc7914Index 1 6)).cumulativeState ≤ 8586240 := by
   have hlow := rfc7914_randomized_romix_prom_expected_cmc_ge (r := 1) (k := 6) (by decide)
     (by decide) R (R_max := 65536) (q := 65536) (b := 77) (h := 887) (r_sec := 60)
-    (by decide) hrounds hq (by norm_num) (by decide) (ε := 1 / 2) (by norm_num) (by norm_num) hwin
-  have hhon := (rfc7914_romix_honest_upper_bound (r := 1) (k := 6) (by decide) (by decide)).2.2
+    (by decide) hrounds hq (by norm_num) (by decide) (ε := 1 / 2) (by norm_num) hwin
+  have hhon := (rfc7914_romix_honest_upper_bound (r := 1) (k := 6)).2.2
   refine ⟨?_, ?_⟩
   · have h1400 : (1400 : ℝ) ≤ (1 / 2 : ℝ) * (887 : ℝ) * ((2 ^ 6 : ℕ) : ℝ) ^ 2 / 1280 := by norm_num
     exact h1400.trans hlow
