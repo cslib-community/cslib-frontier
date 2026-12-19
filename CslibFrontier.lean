@@ -4161,6 +4161,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Restriction
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Encoding
 public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig
+public import CslibFrontier.Computability.BSS.Trace.SymRat
 public import CslibFrontier.Tactic.GameHop.UntilBad
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.PolyTime
@@ -18307,6 +18308,7 @@ public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGree
 public import CslibFrontier.GameTheory.FairDivision.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.GapLToPL
+public import CslibFrontier.Computability.BSS.Trace.Extraction
 public import CslibFrontier.Crypto.Protocols.ZK.Folding
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Probability.MoserTardos.Witness
