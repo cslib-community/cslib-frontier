@@ -98,7 +98,7 @@ than the full cryptographic endpoints of the cited papers:
   `(tallyBool v : ZMod q) • g`.
 * `Cslib.Crypto.Protocols.Voting.VerifiableVoting.idealHelios_universalVerifiability_sound`,
   `idealHelios_universalVerifiability_succProbability_zero`: idealized-ZK universal-verifiability
-  soundness step (`Game.succProbability = 0`) under injective `c ↦ c • g`.
+  soundness step (`Game.succProbability = 0`).
 * `Cslib.Crypto.Protocols.Voting.VerifiableVoting.mixedIdealHelios_ballotPrivacy_advantage_zero`,
   `mixedIdealHelios_ballotPrivacy_indistinguishableWithin`: exact `0`-advantage static ballot
   privacy step for equal-tally binary profiles cast through `idealHeliosScheme.cast` and
@@ -563,10 +563,9 @@ announced tally equals `(tallyBool v : ZMod q) • g`. -/
 
 /-- Idealized-ZK universal-verifiability soundness step (after [CramerGennaroSchoenmakers1997];
 [Adida2008], not the cited random-oracle Fiat–Shamir NIZK soundness endpoint): under the idealized
-language-membership verifiers of `idealHeliosScheme` and injective `c ↦ c • g`, every verified
-bulletin board and tally satisfies `ValidElGamalTally g sk board res`. -/
-theorem idealHelios_universalVerifiability_sound {n : ℕ} {g : G}
-    (hinj : Function.Injective fun c : ZMod q => c • g) (sk : ZMod q)
+language-membership verifiers of `idealHeliosScheme`, every verified bulletin board and tally
+satisfies `ValidElGamalTally g sk board res`. -/
+theorem idealHelios_universalVerifiability_sound {n : ℕ} {g : G} (sk : ZMod q)
     (board : BulletinBoard (Fin n) (Ciphertext G) Unit)
     (res : TallyResult G Unit)
     (hBallots : ∀ i : Fin n,
@@ -579,21 +578,21 @@ theorem idealHelios_universalVerifiability_sound {n : ℕ} {g : G}
     of_decide_eq_true (hBallots i)
   choose v r hvr using hBallotEx
   obtain ⟨sk', hpk, hres⟩ := of_decide_eq_true hTally
-  have hsk : sk = sk' := hinj hpk
-  subst hsk
   have hDec : ∀ i : Fin n, dec sk (board.entries i).payload = voteScalar (q := q) (v i) • g := by
     intro i
     rw [hvr i, dec_enc]
+  have hDec' : ∀ i : Fin n, dec sk' (board.entries i).payload = voteScalar (q := q) (v i) • g := by
+    intro i
+    rw [hvr i, hpk, dec_enc]
   refine ⟨v, hDec, ?_⟩
   rw [hres, boardCiphertextSum, dec_sum]
-  simp only [hDec, ← Finset.sum_smul, sum_voteScalar_eq_tallyBool]
+  simp only [hDec', ← Finset.sum_smul, sum_voteScalar_eq_tallyBool]
 
 /-- Idealized-ZK universal-verifiability game soundness step (`Game.succProbability = 0`, not the
-cited NIZK soundness endpoint of [CramerGennaroSchoenmakers1997]; [Adida2008]): under injective
-`c ↦ c • g`, no adversary can produce a verified bulletin board and verified tally in
-`idealHeliosScheme` violating `ValidElGamalTally`. -/
-theorem idealHelios_universalVerifiability_succProbability_zero {n : ℕ} {g : G}
-    (hinj : Function.Injective fun c : ZMod q => c • g) (sk : ZMod q)
+cited NIZK soundness endpoint of [CramerGennaroSchoenmakers1997]; [Adida2008]): no adversary can
+produce a verified bulletin board and verified tally in `idealHeliosScheme` violating
+`ValidElGamalTally`. -/
+theorem idealHelios_universalVerifiability_succProbability_zero {n : ℕ} {g : G} (sk : ZMod q)
     (adv : PMF (BulletinBoard (Fin n) (Ciphertext G) Unit × TallyResult G Unit))
     (decV : DecidablePred fun p : BulletinBoard (Fin n) (Ciphertext G) Unit × TallyResult G Unit =>
       ValidElGamalTally (q := q) g sk p.1 p.2) :
@@ -610,7 +609,7 @@ theorem idealHelios_universalVerifiability_succProbability_zero {n : ℕ} {g : G
     by_cases hb : game.allBallotsValid board = true
     · by_cases ht : game.scheme.verifyTally game.pk board res = true
       · have hval : game.validTally board res :=
-          idealHelios_universalVerifiability_sound hinj sk board res
+          idealHelios_universalVerifiability_sound sk board res
             ((UniversalVerifiabilityGame.allBallotsValid_eq_true_iff game board).mp hb) ht
         have hdec : @decide (game.validTally board res) (game.decValid (board, res)) = true :=
           @decide_eq_true _ (game.decValid (board, res)) hval
@@ -699,100 +698,110 @@ payloads through `ElGamalMixnet.shuffleDist q g pk` before posting. -/
   (shuffleDist q g pk fun i => (board.entries i).payload).map fun cts =>
     ⟨fun i => ⟨cts i, ()⟩⟩
 
-/-- Every ballot on a board drawn from `castProfile (idealHeliosScheme n g).cast (sk • g) v`
-decrypts to `voteScalar (v i) • g`. -/
-private theorem dec_entry_of_mem_support_castProfile_idealHelios {n : ℕ} (g : G) (sk : ZMod q)
+/-- Every ballot on a board drawn from `castProfile (idealHeliosScheme n g).cast pk v` is an
+ElGamal encryption of `voteScalar (v i) • g` under `(g, pk)` for some randomness `r`. -/
+private theorem exists_rand_of_mem_support_castProfile_idealHelios {n : ℕ} (g pk : G)
     {v : Fin n → Bool} {board : BulletinBoard (Fin n) (Ciphertext G) Unit}
-    (hmem : board ∈ (castProfile (idealHeliosScheme (q := q) n g).cast (sk • g) v).support)
+    (hmem : board ∈ (castProfile (idealHeliosScheme (q := q) n g).cast pk v).support)
     (i : Fin n) :
-    dec sk (board.entries i).payload = voteScalar (q := q) (v i) • g := by
+    ∃ r : ZMod q, (board.entries i).payload = enc g pk (voteScalar (q := q) (v i) • g) r := by
   obtain ⟨rcpt, hcast⟩ := forall_mem_support_of_mem_support_castProfile
-    (idealHeliosScheme (q := q) n g).cast (sk • g) hmem i
+    (idealHeliosScheme (q := q) n g).cast pk hmem i
   unfold idealHeliosScheme at hcast
   supp_cases hcast with ⟨r, hb, -⟩
-  rw [← hb, dec_enc]
+  exact ⟨r, congrArg Ballot.payload hb.symm⟩
 
-/-- Idealized mix-rerandomized board distribution invariance step: whenever `c ↦ c • g` is
-surjective and `tallyBool v₀ = tallyBool v₁`, casting via `idealHeliosScheme.cast` and passing
-through `mixHeliosBoard` yields identical published bulletin-board laws for `v₀` and `v₁`. -/
-theorem castProfile_bind_mixHeliosBoard_eq {n : ℕ} {g : G}
-    (hg : Function.Surjective fun c : ZMod q => c • g) (sk : ZMod q)
+/-- Idealized mix-rerandomized board distribution invariance step: whenever `tallyBool v₀ =
+tallyBool v₁`, casting via `idealHeliosScheme.cast` under any `(g, pk)` and passing through
+`mixHeliosBoard` yields identical published bulletin-board laws for `v₀` and `v₁`. -/
+theorem castProfile_bind_mixHeliosBoard_eq {n : ℕ} (g pk : G)
     {v₀ v₁ : Fin n → Bool} (hTally : tallyBool v₀ = tallyBool v₁) :
-    (castProfile (idealHeliosScheme (q := q) n g).cast (sk • g) v₀).bind
-        (mixHeliosBoard q g (sk • g)) =
-      (castProfile (idealHeliosScheme (q := q) n g).cast (sk • g) v₁).bind
-        (mixHeliosBoard q g (sk • g)) := by
+    (castProfile (idealHeliosScheme (q := q) n g).cast pk v₀).bind
+        (mixHeliosBoard q g pk) =
+      (castProfile (idealHeliosScheme (q := q) n g).cast pk v₁).bind
+        (mixHeliosBoard q g pk) := by
   have hcollapse (v : Fin n → Bool) :
-      (castProfile (idealHeliosScheme (q := q) n g).cast (sk • g) v).bind
-          (mixHeliosBoard q g (sk • g)) =
-        mixHeliosBoard q g (sk • g) (mkIdealHeliosBoard (q := q) g (sk • g) v fun _ => 0) := by
+      (castProfile (idealHeliosScheme (q := q) n g).cast pk v).bind
+          (mixHeliosBoard q g pk) =
+        mixHeliosBoard q g pk (mkIdealHeliosBoard (q := q) g pk v fun _ => 0) := by
     refine (Probability.PMF.bind_congr_on_support _ _ _ fun rawBoard hmem => ?_).trans
       (PMF.bind_const _ _)
-    simp only [mixHeliosBoard]
+    choose r₀ hr₀ using exists_rand_of_mem_support_castProfile_idealHelios g pk hmem
+    simp only [mixHeliosBoard, shuffleDist]
     congr 1
-    exact shuffleDist_eq_of_perm hg sk (Equiv.refl (Fin n)) fun i => by
-      rw [dec_entry_of_mem_support_castProfile_idealHelios g sk hmem i]
-      simp only [Equiv.refl_apply, mkIdealHeliosBoard_entries, dec_enc]
+    congr 1
+    funext π
+    have hstep (r : Fin n → ZMod q) :
+        shuffle g pk π r (fun i => (rawBoard.entries i).payload) =
+          shuffle g pk π ((fun j => r₀ (π j)) + r)
+            (fun i => ((mkIdealHeliosBoard (q := q) g pk v fun _ => 0).entries i).payload) := by
+      funext i
+      simp only [shuffle, hr₀, mkIdealHeliosBoard_entries, Pi.add_apply, reEnc_enc, zero_add]
+    simp only [hstep]
+    relabel_uniform ((fun j => r₀ (π j)) + ·)
   obtain ⟨σ, hσ⟩ := (exists_perm_of_tallyBool_eq v₀ v₁).mp hTally
   rw [hcollapse v₀, hcollapse v₁]
-  simp only [mixHeliosBoard]
+  simp only [mixHeliosBoard, shuffleDist]
   congr 1
-  exact shuffleDist_eq_of_perm hg sk σ fun i => by
-    simp only [mkIdealHeliosBoard_entries, dec_enc, hσ]
+  have hperm (π : Equiv.Perm (Fin n)) (r : Fin n → ZMod q) :
+      shuffle g pk π r
+          (fun i => ((mkIdealHeliosBoard (q := q) g pk v₀ fun _ => 0).entries i).payload) =
+        shuffle g pk (σ * π) r
+          (fun i => ((mkIdealHeliosBoard (q := q) g pk v₁ fun _ => 0).entries i).payload) := by
+    funext i
+    simp only [shuffle, mkIdealHeliosBoard_entries, Equiv.Perm.mul_apply, hσ]
+  simp only [hperm]
+  relabel_uniform (σ * ·)
 
 /-- Idealized static left-or-right ballot-privacy step (world equality, not adaptive `BPRIV` from
-[BernhardEtAl2015]): under surjective `c ↦ c • g`, equal-tally binary profiles cast through
-`idealHeliosScheme.cast` and mixed via `mixHeliosBoard` induce identical `(BulletinBoard,
-TallyResult)` game distributions, even against an unbounded distinguisher knowing `sk`. -/
-theorem mixedIdealHelios_ballotPrivacy_world_eq {n : ℕ} {g : G}
-    (hg : Function.Surjective fun c : ZMod q => c • g) (sk : ZMod q)
+[BernhardEtAl2015]): equal-tally binary profiles cast through `idealHeliosScheme.cast` and mixed via
+`mixHeliosBoard` induce identical `(BulletinBoard, TallyResult)` game distributions, even against an
+unbounded distinguisher knowing `sk`. -/
+theorem mixedIdealHelios_ballotPrivacy_world_eq {n : ℕ} (g pk : G) (sk : ZMod q)
     {v₀ v₁ : Fin n → Bool} (hTally : tallyBool v₀ = tallyBool v₁)
     (D : BulletinBoard (Fin n) (Ciphertext G) Unit → TallyResult G Unit → Game) :
     let game : BallotPrivacyGame n Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G Unit :=
-      ⟨idealHeliosScheme (q := q) n g, sk • g, sk, v₀, v₁, mixHeliosBoard q g (sk • g), D⟩
+      ⟨idealHeliosScheme (q := q) n g, pk, sk, v₀, v₁, mixHeliosBoard q g pk, D⟩
     game.world false = game.world true := by
   intro game
   simp only [BallotPrivacyGame.world_false, BallotPrivacyGame.world_true, game, ← PMF.bind_bind]
-  rw [castProfile_bind_mixHeliosBoard_eq hg sk hTally]
+  rw [castProfile_bind_mixHeliosBoard_eq g pk hTally]
 
 /-- Idealized static left-or-right ballot-privacy step (`Game.advantage = 0`, not adaptive `BPRIV`
 from [BernhardEtAl2015]): equal-tally binary profiles cast through `idealHeliosScheme.cast` and
 mixed via `mixHeliosBoard` have `advantage = 0` against every distinguisher. -/
-theorem mixedIdealHelios_ballotPrivacy_advantage_zero {n : ℕ} {g : G}
-    (hg : Function.Surjective fun c : ZMod q => c • g) (sk : ZMod q)
+theorem mixedIdealHelios_ballotPrivacy_advantage_zero {n : ℕ} (g pk : G) (sk : ZMod q)
     {v₀ v₁ : Fin n → Bool} (hTally : tallyBool v₀ = tallyBool v₁)
     (D : BulletinBoard (Fin n) (Ciphertext G) Unit → TallyResult G Unit → Game) :
     let game : BallotPrivacyGame n Bool G (ZMod q) (Ciphertext G) Unit (ZMod q) G Unit :=
-      ⟨idealHeliosScheme (q := q) n g, sk • g, sk, v₀, v₁, mixHeliosBoard q g (sk • g), D⟩
+      ⟨idealHeliosScheme (q := q) n g, pk, sk, v₀, v₁, mixHeliosBoard q g pk, D⟩
     Game.advantage (game.world false) (game.world true) = 0 := by
   intro game
-  rw [mixedIdealHelios_ballotPrivacy_world_eq hg sk hTally D, Game.advantage_self]
+  rw [mixedIdealHelios_ballotPrivacy_world_eq g pk sk hTally D, Game.advantage_self]
 
 /-- Idealized static left-or-right `Game.IndistinguishableWithin` ballot-privacy step (`ε = 0`,
-not adaptive `BPRIV` from [BernhardEtAl2015]): lifts
-`mixedIdealHelios_ballotPrivacy_world_eq` to any security-parameter-indexed family of groups and
-equal-tally binary profiles. -/
+not adaptive `BPRIV` from [BernhardEtAl2015]): lifts `mixedIdealHelios_ballotPrivacy_world_eq` to
+any security-parameter-indexed family of groups and equal-tally binary profiles. -/
 theorem mixedIdealHelios_ballotPrivacy_indistinguishableWithin (qF : ℕ → ℕ) (GF : ℕ → Type*)
-    (nF : ℕ → ℕ) (gF : ∀ k, GF k) (skF : ∀ k, ZMod (qF k))
+    (nF : ℕ → ℕ) (gF pkF : ∀ k, GF k) (skF : ∀ k, ZMod (qF k))
     (v₀F v₁F : ∀ k, Fin (nF k) → Bool)
     [∀ k, NeZero (qF k)] [∀ k, AddCommGroup (GF k)] [∀ k, Module (ZMod (qF k)) (GF k)]
     [∀ k, DecidableEq (GF k)]
-    (hg : ∀ k, Function.Surjective fun c : ZMod (qF k) => c • gF k)
     (hTally : ∀ k, tallyBool (v₀F k) = tallyBool (v₁F k))
     {Adversary Resource : Type*} (Within : ℕ → Resource → Adversary → Prop)
     (D : Adversary → ∀ k, BulletinBoard (Fin (nF k)) (Ciphertext (GF k)) Unit →
       TallyResult (GF k) Unit → Game) :
     Game.IndistinguishableWithin
       (fun A k => (BallotPrivacyGame.mk (idealHeliosScheme (q := qF k) (nF k) (gF k))
-        (skF k • gF k) (skF k) (v₀F k) (v₁F k) (mixHeliosBoard (qF k) (gF k) (skF k • gF k))
+        (pkF k) (skF k) (v₀F k) (v₁F k) (mixHeliosBoard (qF k) (gF k) (pkF k))
         (D A k)).world false)
       (fun A k => (BallotPrivacyGame.mk (idealHeliosScheme (q := qF k) (nF k) (gF k))
-        (skF k • gF k) (skF k) (v₀F k) (v₁F k) (mixHeliosBoard (qF k) (gF k) (skF k • gF k))
+        (pkF k) (skF k) (v₀F k) (v₁F k) (mixHeliosBoard (qF k) (gF k) (pkF k))
         (D A k)).world true)
       Within (fun _ _ => 0) := by
   intro k _ A _
   dsimp only
-  rw [mixedIdealHelios_ballotPrivacy_world_eq (hg k) (skF k) (hTally k) (D A k),
+  rw [mixedIdealHelios_ballotPrivacy_world_eq (gF k) (pkF k) (skF k) (hTally k) (D A k),
     Game.advantage_self]
 
 /-- Boundary witness showing equal-tally necessity in `BallotPrivacyGame` (`Game.advantage = 1`):
@@ -822,8 +831,9 @@ theorem mixedIdealHelios_ballotPrivacy_advantage_one_of_ne_tally {n : ℕ} (g : 
       rw [dec_sum]
       simp only [shuffle, dec_reEnc]
       have hdec : ∀ j : Fin n,
-          dec sk (rawBoard.entries j).payload = voteScalar (q := q) (v j) • g :=
-        dec_entry_of_mem_support_castProfile_idealHelios g sk hmem
+          dec sk (rawBoard.entries j).payload = voteScalar (q := q) (v j) • g := fun j => by
+        obtain ⟨r₀, hr₀⟩ := exists_rand_of_mem_support_castProfile_idealHelios g (sk • g) hmem j
+        rw [hr₀, dec_enc]
       simp only [hdec, Equiv.sum_comp π fun j => voteScalar (q := q) (v j) • g, ← Finset.sum_smul,
         sum_voteScalar_eq_tallyBool]
     rw [hsum]
@@ -839,27 +849,6 @@ theorem mixedIdealHelios_ballotPrivacy_advantage_one_of_ne_tally {n : ℕ} (g : 
   exact Game.advantage_pure_of_ne Bool.false_ne_true.symm
 
 /-! ### Receipt-freeness / coercion-resistance boundary theorems -/
-
-omit [NeZero q] [DecidableEq G] in
-/-- Algebraic ciphertext binding of binary votes: if `c ↦ c • g` is injective and `g ≠ 0`, distinct
-binary votes or distinct randomness never produce the same ElGamal ciphertext. -/
-theorem enc_voteScalar_inj {g : G} (hinj : Function.Injective fun c : ZMod q => c • g)
-    (hg : g ≠ 0) (pk : G) {v₁ v₂ : Bool} {r₁ r₂ : ZMod q}
-    (h : enc g pk (voteScalar (q := q) v₁ • g) r₁ = enc g pk (voteScalar (q := q) v₂ • g) r₂) :
-    v₁ = v₂ ∧ r₁ = r₂ := by
-  have hr : r₁ = r₂ := hinj (congrArg Ciphertext.c₁ h)
-  subst hr
-  have hc₂ : r₁ • pk + voteScalar (q := q) v₁ • g = r₁ • pk + voteScalar (q := q) v₂ • g :=
-    congrArg Ciphertext.c₂ h
-  have hvg : voteScalar (q := q) v₁ • g = voteScalar (q := q) v₂ • g := add_left_cancel hc₂
-  refine ⟨?_, rfl⟩
-  cases v₁ <;> cases v₂
-  · rfl
-  · simp only [voteScalar_false, voteScalar_true, zero_smul, one_smul] at hvg
-    exact absurd hvg.symm hg
-  · simp only [voteScalar_false, voteScalar_true, zero_smul, one_smul] at hvg
-    exact absurd hvg hg
-  · rfl
 
 /-- Algebraic receipt-freeness impossibility witness for randomness-revealing `idealHeliosScheme`
 (`Game.advantage = 1`, after [Benaloh2006]; [Adida2008]): whenever `g ≠ 0` and a voter's encryption
@@ -962,7 +951,7 @@ private example :
   · fin_cases i
     simp only [honestBoard, mkIdealHeliosBoard_entries, dec_enc]
   · intro game
-    rw [idealHelios_universalVerifiability_succProbability_zero hinj sk (PMF.pure stuffed) decV]
+    rw [idealHelios_universalVerifiability_succProbability_zero sk (PMF.pure stuffed) decV]
     exact zero_lt_one
 
 -- On equal-tally distinct profiles `![false, true]` vs `![true, false]` over `ZMod 5`, unmixed
@@ -996,8 +985,6 @@ private example
   have hTally : tallyBool v₀ = tallyBool v₁ := by
     refine (exists_perm_of_tallyBool_eq v₀ v₁).mpr ⟨Equiv.swap (0 : Fin 2) 1, fun i => ?_⟩
     fin_cases i <;> rfl
-  have hg : Function.Surjective fun c : ZMod 5 => c • g :=
-    fun y => ⟨y, by simp only [g, smul_eq_mul, mul_one]⟩
   have hne : enc g pk g (0 : ZMod 5) ≠ enc g pk (0 : ZMod 5) (0 : ZMod 5) := by
     intro h
     have hc₂ : (0 : ZMod 5) • pk + g = (0 : ZMod 5) • pk + (0 : ZMod 5) :=
@@ -1012,7 +999,7 @@ private example
     rw [hL, hR]
     exact Game.advantage_pure_of_ne Bool.false_ne_true.symm
   refine ⟨hTally, hBroken, ?_⟩
-  rw [mixedIdealHelios_ballotPrivacy_advantage_zero hg sk hTally D]
+  rw [mixedIdealHelios_ballotPrivacy_advantage_zero g pk sk hTally D]
   exact zero_lt_one
 
 -- Non-vacuity check on `ReceiptFreenessGame` alone (not a tallying voting scheme): witnesses that

@@ -27,16 +27,15 @@ onion routing motivated by [DanezisGoldberg2009] and [CamenischLysyanskaya2005]:
   element `groupElem`, an `L`-slot routing vector `routingInfo : Fin L → SphinxSlot Slot Tag` where
   each entry pairs a routing instruction `node : Slot` with the next hop's header tag
   `nextMac : Tag`, and a per-hop header MAC `mac : Tag`.
-* **Header-authenticating `verifyHopMac` and Sphinx filler**: `wrapHop` computes the header tag
-  `macFn key.macKey α' maskedRoute` over the full masked header `(groupElem, routingInfo)` and
+* **Header-authenticating `verifyHopMac` and Sphinx filler**: `sphinxWrapHop` computes the header
+  tag `macFn key.macKey α' maskedRoute` over the full masked header `(groupElem, routingInfo)` and
   embeds the inner packet's `header.mac` inside slot `0`. `wrapOnion` pre-propagates the per-hop
   padding filler across the `k`-hop route (`k ≤ L`) so that peeling hop `i` reproduces the exact
   full `SphinxPacket` expected by hop `i + 1` (including trailing padding slots and next-hop MAC).
   Multi-hop wrapping and peeling recover the payload (`peelRoute_wrapOnion_payload`), group element
   (`peelRoute_wrapOnion_groupElem`), final MAC (`peelRoute_wrapOnion_mac`), ordered routing
   instructions (`peelRoute_wrapOnion_routing`), and per-hop MAC verification along the entire route
-  (`peelRoute_wrapOnion_verifyMacs`), while tampering with `groupElem` or `routingInfo` is caught
-  by `verifyHopMac` under any injective MAC (`verifyHopMac_tamperedHeader_false`).
+  (`peelRoute_wrapOnion_verifyMacs`).
 * **Idealized uniform-key hop unlinkability**: `idealSphinxHopDist` draws fresh independent uniform
   `SphinxHopKey` values per packet in a prime-order group, one-time-padding every output field
   independently of the input packet so `idealSphinxHopDist_eq` holds pointwise for each fixed
@@ -51,11 +50,12 @@ DDH/PRF/MAC security endpoints of [DanezisGoldberg2009] or [CamenischLysyanskaya
 
 * Per-hop blinding scalars, stream masks, and MAC keys in `idealSphinxHopDist` are sampled as fresh
   independent uniform values rather than derived from Diffie–Hellman shared secrets via a PRF or
-  random oracle. Computational DDH/PRF key derivation and EUF-CMA MAC security are out of scope.
+  random oracle. Computational DDH/PRF key derivation and EUF-CMA / universal-hash unforgeability
+  of `macFn` are out of scope.
 * Boundary checks: `brokenOnion_unlinkability_advantage_one` gives an exact `Game.advantage = 1`
   witness for an identity hop (`PMF.pure`), and inline `private example` checks over `ZMod 5`
-  verify non-vacuity (`Game.advantage < 1`) and concrete multi-hop MAC verification and tamper
-  rejection.
+  verify non-vacuity (`Game.advantage < 1`) and concrete multi-hop `verifyHopMac` acceptance and
+  tamper rejection.
 
 ## Main definitions
 
@@ -63,9 +63,8 @@ DDH/PRF/MAC security endpoints of [DanezisGoldberg2009] or [CamenischLysyanskaya
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.SphinxHeader`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.SphinxPacket`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.SphinxRoute`,
-  `Cslib.Crypto.Protocols.Voting.SphinxOnion.OnionScheme`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.SphinxHopKey`: Sphinx onion domain structures.
-* `Cslib.Crypto.Protocols.Voting.SphinxOnion.sphinxScheme`,
+* `Cslib.Crypto.Protocols.Voting.SphinxOnion.sphinxWrapHop`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.sphinxPeelHop`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.verifyHopMac`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.wrapOnion`,
@@ -79,9 +78,8 @@ DDH/PRF/MAC security endpoints of [DanezisGoldberg2009] or [CamenischLysyanskaya
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Voting.SphinxOnion.verifyHopMac_wrapHop`,
-  `Cslib.Crypto.Protocols.Voting.SphinxOnion.verifyHopMac_tamperedHeader_false`: algebraic
-  single-hop header MAC completeness and tamper rejection under an injective MAC.
+* `Cslib.Crypto.Protocols.Voting.SphinxOnion.verifyHopMac_wrapHop`: algebraic single-hop header
+  MAC completeness.
 * `Cslib.Crypto.Protocols.Voting.SphinxOnion.peelRoute_wrapOnion_payload`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.peelRoute_wrapOnion_groupElem`,
   `Cslib.Crypto.Protocols.Voting.SphinxOnion.peelRoute_wrapOnion_mac`,
@@ -220,18 +218,6 @@ structure SphinxRoute (NodeId Key : Type*) (k : ℕ) where
   /-- Per-hop blinding, stream-masking, and MAC keys shared between sender and hop `i`. -/
   sharedKeys : Fin k → Key
 
-/-- Abstract layered onion wrapping and peeling interface preserving header length `L`. -/
-structure OnionScheme (GroupElem NodeId RoutingSlot Tag Payload Key : Type*) (L : ℕ) where
-  /-- Wrap one onion layer for routing instruction `slot` under `key`. -/
-  wrapHop : Key → NodeId →
-    SphinxPacket GroupElem RoutingSlot Tag Payload L →
-    SphinxPacket GroupElem RoutingSlot Tag Payload L
-  /-- Peel one onion layer under `key`, blinding the group element, shifting and padding routing
-  slots, exposing the next hop's MAC from slot `0`, and unblinding one layer of the payload. -/
-  peelHop : Key →
-    SphinxPacket GroupElem RoutingSlot Tag Payload L →
-    SphinxPacket GroupElem RoutingSlot Tag Payload L
-
 /-- Per-hop Sphinx key bundle for an additive `ZMod q`-module header group, `L`-slot routing
 vector (`SphinxSlot Slot Tag`), MAC key type `MacKey`, and additive payload group `Payload`. -/
 @[ext]
@@ -337,22 +323,18 @@ and append `key.padSlot` at index `L - 1`. -/
     (pkt.header.routingInfo ⟨0, hL⟩ - key.routeMask ⟨0, hL⟩).nextMac⟩,
     pkt.payload - key.payloadMask⟩
 
-/-- **Algebraic Sphinx onion scheme** (algebraic step after [DanezisGoldberg2009], parameterized by
-a header MAC function `macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag`):
-* `wrapHop` applies inverse blinding `b⁻¹ • α`, inserts `⟨slot, pkt.header.mac⟩` at index `0` via
-  `shiftRight`, masks all `L` entries with `routeMask`, authenticates the resulting masked header
-  `(α', maskedRoute)` via `macFn key.macKey`, and masks `payload` by adding `payloadMask`.
-* `peelHop` runs `sphinxPeelHop hL`, recovering the next hop's MAC from unmasked slot `0`. -/
-@[expose] def sphinxScheme (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) :
-    OnionScheme G Slot (SphinxSlot Slot Tag) Tag Payload
-      (SphinxHopKey q L MacKey Slot Tag Payload) L where
-  wrapHop key slot pkt :=
-    let α' := key.blinding⁻¹ • pkt.header.groupElem
-    let maskedRoute : Fin L → SphinxSlot Slot Tag :=
-      fun j => shiftRight ⟨slot, pkt.header.mac⟩ pkt.header.routingInfo j + key.routeMask j
-    ⟨⟨α', maskedRoute, macFn key.macKey α' maskedRoute⟩, pkt.payload + key.payloadMask⟩
-  peelHop := sphinxPeelHop hL
+/-- Single-hop Sphinx packet wrap (algebraic step after [DanezisGoldberg2009]): applies inverse
+blinding `b⁻¹ • α`, inserts `⟨slot, pkt.header.mac⟩` at index `0` via `shiftRight`, masks all `L`
+entries with `key.routeMask`, authenticates the resulting masked header `(α', maskedRoute)` via
+`macFn key.macKey`, and masks `payload` by adding `key.payloadMask`. -/
+@[expose] def sphinxWrapHop (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag)
+    (key : SphinxHopKey q L MacKey Slot Tag Payload) (slot : Slot)
+    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
+    SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L :=
+  let α' := key.blinding⁻¹ • pkt.header.groupElem
+  let maskedRoute : Fin L → SphinxSlot Slot Tag :=
+    fun j => shiftRight ⟨slot, pkt.header.mac⟩ pkt.header.routingInfo j + key.routeMask j
+  ⟨⟨α', maskedRoute, macFn key.macKey α' maskedRoute⟩, pkt.payload + key.payloadMask⟩
 
 /-- Extract the active hop routing instruction at slot `0` by unmasking `routingInfo 0`. -/
 @[expose] def extractHopSlot (hL : 0 < L) (key : SphinxHopKey q L MacKey Slot Tag Payload)
@@ -370,73 +352,53 @@ a header MAC function `macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) 
 /-- Algebraic single-hop MAC completeness step: wrapping a packet under `macFn` installs the exact
 header authentication tag checked by `verifyHopMac`. -/
 @[simp, scoped grind =]
-theorem verifyHopMac_wrapHop [DecidableEq Tag] (hL : 0 < L)
+theorem verifyHopMac_wrapHop [DecidableEq Tag]
     (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag)
     (key : SphinxHopKey q L MacKey Slot Tag Payload) (slot : Slot)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    verifyHopMac macFn key ((sphinxScheme hL macFn).wrapHop key slot pkt) = true := by
-  simp only [verifyHopMac, sphinxScheme, decide_true]
+    verifyHopMac macFn key (sphinxWrapHop macFn key slot pkt) = true := by
+  simp only [verifyHopMac, sphinxWrapHop, decide_true]
 
-/-- Algebraic header-integrity step (after [DanezisGoldberg2009]): if `macFn key.macKey` is
-injective on `(groupElem, routingInfo)`, tampering with either the blinded group element `α'` or
-any slot of the routing vector `r'` while keeping the wrapped header MAC causes `verifyHopMac` to
-reject (`false`). -/
-theorem verifyHopMac_tamperedHeader_false [DecidableEq Tag] (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag)
-    (key : SphinxHopKey q L MacKey Slot Tag Payload)
-    (hinj : Function.Injective (Function.uncurry (macFn key.macKey)))
-    (slot : Slot) (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L)
-    (α' : G) (r' : Fin L → SphinxSlot Slot Tag)
-    (htampered : (α', r') ≠
-      (((sphinxScheme hL macFn).wrapHop key slot pkt).header.groupElem,
-        ((sphinxScheme hL macFn).wrapHop key slot pkt).header.routingInfo)) :
-    verifyHopMac macFn key
-      ⟨⟨α', r', ((sphinxScheme hL macFn).wrapHop key slot pkt).header.mac⟩, pkt.payload⟩ =
-      false := by
-  rw [verifyHopMac, decide_eq_false_iff_not]
-  intro hEq
-  exact htampered (hinj hEq.symm)
-
-/-- Single-hop round-trip on the group element: `peelHop` cancels `wrapHop`'s inverse blinding. -/
+/-- Single-hop round-trip on the group element: `sphinxPeelHop` cancels `sphinxWrapHop`'s inverse
+blinding. -/
 @[simp, scoped grind =]
 theorem peelHop_wrapHop_groupElem (hL : 0 < L)
     (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag)
     (key : SphinxHopKey q L MacKey Slot Tag Payload) (slot : Slot)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    ((sphinxScheme hL macFn).peelHop key
-      ((sphinxScheme hL macFn).wrapHop key slot pkt)).header.groupElem =
-        pkt.header.groupElem := by
-  simp only [sphinxScheme, sphinxPeelHop, Units.smul_def, smul_smul, Units.mul_inv, one_smul]
+    (sphinxPeelHop hL key (sphinxWrapHop macFn key slot pkt)).header.groupElem =
+      pkt.header.groupElem := by
+  simp only [sphinxWrapHop, sphinxPeelHop, Units.smul_def, smul_smul, Units.mul_inv, one_smul]
 
-/-- Single-hop round-trip on the payload: `peelHop` cancels `wrapHop`'s payload mask. -/
+/-- Single-hop round-trip on the payload: `sphinxPeelHop` cancels `sphinxWrapHop`'s payload
+mask. -/
 @[simp, scoped grind =]
 theorem peelHop_wrapHop_payload (hL : 0 < L)
     (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag)
     (key : SphinxHopKey q L MacKey Slot Tag Payload) (slot : Slot)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    ((sphinxScheme hL macFn).peelHop key
-      ((sphinxScheme hL macFn).wrapHop key slot pkt)).payload = pkt.payload := by
-  simp only [sphinxScheme, sphinxPeelHop, add_sub_cancel_right]
+    (sphinxPeelHop hL key (sphinxWrapHop macFn key slot pkt)).payload = pkt.payload := by
+  simp only [sphinxWrapHop, sphinxPeelHop, add_sub_cancel_right]
 
-/-- Single-hop round-trip on the next-hop MAC: `peelHop` recovers `pkt.header.mac` from unmasked
-slot `0`. -/
+/-- Single-hop round-trip on the next-hop MAC: `sphinxPeelHop` recovers `pkt.header.mac` from
+unmasked slot `0`. -/
 @[simp, scoped grind =]
 theorem peelHop_wrapHop_mac (hL : 0 < L)
     (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag)
     (key : SphinxHopKey q L MacKey Slot Tag Payload) (slot : Slot)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    ((sphinxScheme hL macFn).peelHop key
-      ((sphinxScheme hL macFn).wrapHop key slot pkt)).header.mac = pkt.header.mac := by
-  simp only [sphinxScheme, sphinxPeelHop, shiftRight_zero, add_sub_cancel_right]
+    (sphinxPeelHop hL key (sphinxWrapHop macFn key slot pkt)).header.mac = pkt.header.mac := by
+  simp only [sphinxWrapHop, sphinxPeelHop, shiftRight_zero, add_sub_cancel_right]
 
-/-- Single-hop routing instruction recovery: unmasking slot `0` after `wrapHop` returns `slot`. -/
+/-- Single-hop routing instruction recovery: unmasking slot `0` after `sphinxWrapHop` returns
+`slot`. -/
 @[simp, scoped grind =]
 theorem extractHopSlot_wrapHop (hL : 0 < L)
     (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag)
     (key : SphinxHopKey q L MacKey Slot Tag Payload) (slot : Slot)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    extractHopSlot hL key ((sphinxScheme hL macFn).wrapHop key slot pkt) = slot := by
-  simp only [extractHopSlot, sphinxScheme, shiftRight_zero, add_sub_cancel_right]
+    extractHopSlot hL key (sphinxWrapHop macFn key slot pkt) = slot := by
+  simp only [extractHopSlot, sphinxWrapHop, shiftRight_zero, add_sub_cancel_right]
 
 /-- Single-hop routing tail recovery: for every slot `j` with `j.val + 1 < L`, peeling a wrapped
 packet restores `pkt.header.routingInfo j`. -/
@@ -445,10 +407,9 @@ theorem peelHop_wrapHop_routingInfo (hL : 0 < L)
     (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag)
     (key : SphinxHopKey q L MacKey Slot Tag Payload) (slot : Slot)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) (j : Fin L) (hj : j.val + 1 < L) :
-    ((sphinxScheme hL macFn).peelHop key
-      ((sphinxScheme hL macFn).wrapHop key slot pkt)).header.routingInfo j =
-        pkt.header.routingInfo j := by
-  simp only [sphinxScheme, sphinxPeelHop, peelRouting, add_sub_cancel_right]
+    (sphinxPeelHop hL key (sphinxWrapHop macFn key slot pkt)).header.routingInfo j =
+      pkt.header.routingInfo j := by
+  simp only [sphinxWrapHop, sphinxPeelHop, peelRouting, add_sub_cancel_right]
   exact shiftLeftPad_shiftRight key.padSlot ⟨slot, pkt.header.mac⟩ pkt.header.routingInfo j hj
 
 /-- Drop the first hop of a `(k + 1)`-hop `SphinxRoute`. -/
@@ -456,29 +417,20 @@ theorem peelHop_wrapHop_routingInfo (hL : 0 < L)
     SphinxRoute NodeId Key k :=
   ⟨Fin.tail route.hops, Fin.tail route.sharedKeys⟩
 
-/-- Multi-hop onion wrapping along a `k`-hop `SphinxRoute` propagating the Sphinx padding filler
-`curFiller` forward along the route so each inner hop's trailing slots match the padding that outer
-hops will append during peeling. -/
-private def wrapOnionAux (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) : ∀ {k : ℕ},
+/-- Multi-hop Sphinx onion wrapping along a `k`-hop `SphinxRoute` (propagating the trailing Sphinx
+padding filler from `pkt.header.routingInfo` via `peelRouting` so every intermediate hop's MAC
+verifies over the full `L`-slot header). -/
+@[expose] def wrapOnion (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) : ∀ {k : ℕ},
     SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k →
-    (Fin L → SphinxSlot Slot Tag) →
     SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L →
     SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L
-  | 0, _, curFiller, pkt => ⟨⟨pkt.header.groupElem, curFiller, pkt.header.mac⟩, pkt.payload⟩
-  | _ + 1, route, curFiller, pkt =>
-    (sphinxScheme hL macFn).wrapHop (route.sharedKeys 0) (route.hops 0)
-      (wrapOnionAux hL macFn (routeTail route) (peelRouting (route.sharedKeys 0) curFiller) pkt)
-
-/-- Multi-hop Sphinx onion wrapping along a `k`-hop `SphinxRoute` (propagating the trailing Sphinx
-padding filler from `pkt.header.routingInfo` so every intermediate hop's MAC verifies over the full
-`L`-slot header). -/
-def wrapOnion (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) {k : ℕ}
-    (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L :=
-  wrapOnionAux hL macFn route pkt.header.routingInfo pkt
+  | 0, _, pkt => pkt
+  | _ + 1, route, pkt =>
+    let nextPkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L :=
+      ⟨⟨pkt.header.groupElem, peelRouting (route.sharedKeys 0) pkt.header.routingInfo,
+        pkt.header.mac⟩, pkt.payload⟩
+    sphinxWrapHop macFn (route.sharedKeys 0) (route.hops 0)
+      (wrapOnion macFn (routeTail route) nextPkt)
 
 /-- Multi-hop hop-by-hop onion peeling along a `k`-hop `SphinxRoute` in order `0, 1, …, k - 1`. -/
 @[expose] def peelRoute (hL : 0 < L) : ∀ {k : ℕ},
@@ -513,12 +465,22 @@ hop-by-hop peeling. -/
 
 /-- `wrapOnion` at `0` hops is the identity. -/
 @[simp, scoped grind =]
-theorem wrapOnion_zero (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag)
+theorem wrapOnion_zero (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag)
     (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) 0)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    wrapOnion hL macFn route pkt = pkt := by
-  simp only [wrapOnion, wrapOnionAux]
+    wrapOnion macFn route pkt = pkt := rfl
+
+/-- `wrapOnion` unfolds at `k + 1` hops by propagating one `peelRouting` filler step before
+wrapping hop `0`. -/
+@[simp, scoped grind =]
+theorem wrapOnion_succ (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) {k : ℕ}
+    (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) (k + 1))
+    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
+    wrapOnion macFn route pkt =
+      sphinxWrapHop macFn (route.sharedKeys 0) (route.hops 0)
+        (wrapOnion macFn (routeTail route)
+          ⟨⟨pkt.header.groupElem, peelRouting (route.sharedKeys 0) pkt.header.routingInfo,
+            pkt.header.mac⟩, pkt.payload⟩) := rfl
 
 /-- `peelRoute` at `0` hops is the identity. -/
 @[simp, scoped grind =]
@@ -527,37 +489,43 @@ theorem peelRoute_zero (hL : 0 < L)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
     peelRoute hL route pkt = pkt := rfl
 
-/-- Sphinx filler invariant: `wrapOnionAux` preserves `curFiller` on every trailing slot `j ≥ k`. -/
-private theorem wrapOnionAux_routingInfo_agree (hL : 0 < L)
+/-- Sphinx filler invariant: `wrapOnion` preserves `pkt.header.routingInfo` on every trailing slot
+`j ≥ k`. -/
+private theorem wrapOnion_routingInfo_agree
     (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) :
     ∀ {k : ℕ} (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-      (curFiller : Fin L → SphinxSlot Slot Tag)
       (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L)
       (j : Fin L), k ≤ j.val →
-      (wrapOnionAux hL macFn route curFiller pkt).header.routingInfo j = curFiller j
-  | 0, _, _, _, _, _ => rfl
-  | k + 1, route, curFiller, pkt, j, hj => by
+      (wrapOnion macFn route pkt).header.routingInfo j = pkt.header.routingInfo j
+  | 0, _, _, _, _ => rfl
+  | k + 1, route, pkt, j, hj => by
     have hne : j.val ≠ 0 := by omega
     have hprev : k ≤ j.val - 1 := by omega
     have hj1 : j.val - 1 + 1 < L := by omega
-    have hIH := wrapOnionAux_routingInfo_agree hL macFn (routeTail route)
-      (peelRouting (route.sharedKeys 0) curFiller) pkt ⟨j.val - 1, by omega⟩ hprev
-    simp only [wrapOnionAux, sphinxScheme, shiftRight, hne, ↓reduceDIte]
-    rw [hIH, peelRouting, shiftLeftPad_lt (hi := hj1)]
+    have hIH := wrapOnion_routingInfo_agree macFn (routeTail route)
+      ⟨⟨pkt.header.groupElem, peelRouting (route.sharedKeys 0) pkt.header.routingInfo,
+        pkt.header.mac⟩, pkt.payload⟩ ⟨j.val - 1, by omega⟩ hprev
+    simp only [wrapOnion_succ, sphinxWrapHop, shiftRight, hne, ↓reduceDIte]
+    rw [hIH]
+    dsimp only
+    rw [peelRouting, shiftLeftPad_lt (hi := hj1)]
     have hfin : (⟨j.val - 1 + 1, hj1⟩ : Fin L) = j := Fin.ext (by dsimp only; omega)
     rw [hfin, sub_add_cancel]
 
-/-- Exact single-hop peel step on `wrapOnionAux`: when `k + 1 ≤ L`, peeling hop `0` reproduces the
+/-- Exact single-hop peel step on `wrapOnion`: when `k + 1 ≤ L`, peeling hop `0` reproduces the
 exact full inner `SphinxPacket` (including trailing padding slots and next-hop MAC). -/
-private theorem peelHop_wrapOnionAux_succ (hL : 0 < L)
+private theorem peelHop_wrapOnion_succ (hL : 0 < L)
     (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) {k : ℕ} (hk : k + 1 ≤ L)
     (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) (k + 1))
-    (curFiller : Fin L → SphinxSlot Slot Tag)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    sphinxPeelHop hL (route.sharedKeys 0) (wrapOnionAux hL macFn route curFiller pkt) =
-      wrapOnionAux hL macFn (routeTail route) (peelRouting (route.sharedKeys 0) curFiller) pkt := by
-  let inner := wrapOnionAux hL macFn (routeTail route)
-    (peelRouting (route.sharedKeys 0) curFiller) pkt
+    sphinxPeelHop hL (route.sharedKeys 0) (wrapOnion macFn route pkt) =
+      wrapOnion macFn (routeTail route)
+        ⟨⟨pkt.header.groupElem, peelRouting (route.sharedKeys 0) pkt.header.routingInfo,
+          pkt.header.mac⟩, pkt.payload⟩ := by
+  let nextPkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L :=
+    ⟨⟨pkt.header.groupElem, peelRouting (route.sharedKeys 0) pkt.header.routingInfo,
+      pkt.header.mac⟩, pkt.payload⟩
+  let inner := wrapOnion macFn (routeTail route) nextPkt
   refine SphinxPacket.ext (SphinxHeader.ext ?_ (funext fun j => ?_) ?_) ?_
   · exact peelHop_wrapHop_groupElem hL macFn (route.sharedKeys 0) (route.hops 0) inner
   · by_cases hj : j.val + 1 < L
@@ -565,8 +533,9 @@ private theorem peelHop_wrapOnionAux_succ (hL : 0 < L)
     · have hjlast : j = ⟨L - 1, by omega⟩ := Fin.ext (by dsimp only; omega)
       rw [hjlast]
       have hlast : inner.header.routingInfo ⟨L - 1, by omega⟩ = (route.sharedKeys 0).padSlot := by
-        rw [wrapOnionAux_routingInfo_agree hL macFn (routeTail route) _ pkt ⟨L - 1, by omega⟩
+        rw [wrapOnion_routingInfo_agree macFn (routeTail route) nextPkt ⟨L - 1, by omega⟩
           (by dsimp only; omega)]
+        dsimp only [nextPkt, peelRouting]
         exact shiftLeftPad_last hL _ _
       rw [hlast]
       simp only [sphinxPeelHop, peelRouting]
@@ -586,125 +555,78 @@ private theorem peelRoute_proj_congr (hL : 0 < L) {α : Type*}
   | 0, _, _, _, h => h
   | _ + 1, r, _, _, h => peelRoute_proj_congr hL proj hstep (routeTail r) (hstep (r.sharedKeys 0) h)
 
-/-- Helper proving `peelRoute` payload recovery on `wrapOnionAux` for arbitrary filler. -/
-private theorem peelRoute_wrapOnionAux_payload (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) : ∀ {k : ℕ}
-    (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (curFiller : Fin L → SphinxSlot Slot Tag)
-    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L),
-    (peelRoute hL route (wrapOnionAux hL macFn route curFiller pkt)).payload = pkt.payload
-  | 0, _, _, _ => rfl
-  | _ + 1, route, curFiller, pkt =>
-    (peelRoute_proj_congr hL SphinxPacket.payload (fun _ _ _ hp => by simp only [sphinxPeelHop, hp])
-      (routeTail route) (peelHop_wrapHop_payload hL macFn _ _ _)).trans
-      (peelRoute_wrapOnionAux_payload hL macFn (routeTail route) _ pkt)
-
-/-- Helper proving `peelRoute` group-element recovery on `wrapOnionAux` for arbitrary filler. -/
-private theorem peelRoute_wrapOnionAux_groupElem (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) : ∀ {k : ℕ}
-    (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (curFiller : Fin L → SphinxSlot Slot Tag)
-    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L),
-    (peelRoute hL route (wrapOnionAux hL macFn route curFiller pkt)).header.groupElem =
-      pkt.header.groupElem
-  | 0, _, _, _ => rfl
-  | _ + 1, route, curFiller, pkt =>
-    (peelRoute_proj_congr hL (fun p => p.header.groupElem)
-      (fun _ _ _ hg => by simp only [sphinxPeelHop, hg])
-      (routeTail route) (peelHop_wrapHop_groupElem hL macFn _ _ _)).trans
-      (peelRoute_wrapOnionAux_groupElem hL macFn (routeTail route) _ pkt)
-
 /-- Algebraic multi-hop Sphinx payload correctness step (after [DanezisGoldberg2009];
 [CamenischLysyanskaya2005], not the full computational Sphinx protocol): peeling a `k`-hop wrapped
 onion recovers the exact original payload. -/
 theorem peelRoute_wrapOnion_payload (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) {k : ℕ}
+    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) : ∀ {k : ℕ}
     (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    (peelRoute hL route (wrapOnion hL macFn route pkt)).payload = pkt.payload :=
-  peelRoute_wrapOnionAux_payload hL macFn route pkt.header.routingInfo pkt
+    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L),
+    (peelRoute hL route (wrapOnion macFn route pkt)).payload = pkt.payload
+  | 0, _, _ => rfl
+  | _ + 1, route, pkt =>
+    (peelRoute_proj_congr hL SphinxPacket.payload (fun _ _ _ hp => by simp only [sphinxPeelHop, hp])
+      (routeTail route) (peelHop_wrapHop_payload hL macFn _ _ _)).trans
+      (peelRoute_wrapOnion_payload hL macFn (routeTail route) _)
 
 /-- Algebraic multi-hop Sphinx group-element correctness step (after [DanezisGoldberg2009]):
 peeling a `k`-hop wrapped onion recovers the exact initial group element `pkt.header.groupElem`. -/
 theorem peelRoute_wrapOnion_groupElem (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) {k : ℕ}
+    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) : ∀ {k : ℕ}
     (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    (peelRoute hL route (wrapOnion hL macFn route pkt)).header.groupElem =
-      pkt.header.groupElem :=
-  peelRoute_wrapOnionAux_groupElem hL macFn route pkt.header.routingInfo pkt
-
-/-- Helper proving final MAC recovery for `wrapOnionAux` when `k ≤ L`. -/
-private theorem peelRoute_wrapOnionAux_mac (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) : ∀ {k : ℕ} (_hk : k ≤ L)
-    (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (curFiller : Fin L → SphinxSlot Slot Tag)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L),
-    (peelRoute hL route (wrapOnionAux hL macFn route curFiller pkt)).header.mac = pkt.header.mac
-  | 0, _, _, _, _ => rfl
-  | _ + 1, hk, route, curFiller, pkt => by
-    rw [peelRoute, peelHop_wrapOnionAux_succ hL macFn hk route curFiller pkt]
-    exact peelRoute_wrapOnionAux_mac hL macFn (Nat.le_of_succ_le hk) (routeTail route) _ pkt
+    (peelRoute hL route (wrapOnion macFn route pkt)).header.groupElem =
+      pkt.header.groupElem
+  | 0, _, _ => rfl
+  | _ + 1, route, pkt =>
+    (peelRoute_proj_congr hL (fun p => p.header.groupElem)
+      (fun _ _ _ hg => by simp only [sphinxPeelHop, hg])
+      (routeTail route) (peelHop_wrapHop_groupElem hL macFn _ _ _)).trans
+      (peelRoute_wrapOnion_groupElem hL macFn (routeTail route) _)
 
 /-- Algebraic multi-hop Sphinx final-MAC recovery step (after [DanezisGoldberg2009]): whenever
-`k ≤ L`, peeling `wrapOnion hL macFn route pkt` recovers the exact destination header tag
+`k ≤ L`, peeling `wrapOnion macFn route pkt` recovers the exact destination header tag
 `pkt.header.mac`. -/
 theorem peelRoute_wrapOnion_mac (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) {k : ℕ} (hk : k ≤ L)
-    (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    (peelRoute hL route (wrapOnion hL macFn route pkt)).header.mac = pkt.header.mac :=
-  peelRoute_wrapOnionAux_mac hL macFn hk route pkt.header.routingInfo pkt
-
-/-- Helper proving multi-hop routing-slot recovery for `wrapOnionAux` when `k ≤ L`. -/
-private theorem peelRoute_wrapOnionAux_routing (hL : 0 < L)
     (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) : ∀ {k : ℕ} (_hk : k ≤ L)
     (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (curFiller : Fin L → SphinxSlot Slot Tag)
     (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L),
-    peelRouteSlots hL route (wrapOnionAux hL macFn route curFiller pkt) = route.hops
-  | 0, _, _, _, _ => funext fun i => Fin.elim0 i
-  | _ + 1, hk, route, curFiller, pkt => by
-    rw [peelRouteSlots, peelHop_wrapOnionAux_succ hL macFn hk route curFiller pkt,
-      peelRoute_wrapOnionAux_routing hL macFn (Nat.le_of_succ_le hk) (routeTail route) _ pkt]
-    simp only [wrapOnionAux, extractHopSlot_wrapHop]
-    exact Fin.cons_self_tail route.hops
+    (peelRoute hL route (wrapOnion macFn route pkt)).header.mac = pkt.header.mac
+  | 0, _, _, _ => rfl
+  | _ + 1, hk, route, pkt => by
+    rw [peelRoute, peelHop_wrapOnion_succ hL macFn hk route pkt]
+    exact peelRoute_wrapOnion_mac hL macFn (Nat.le_of_succ_le hk) (routeTail route) _
 
 /-- Algebraic multi-hop Sphinx routing correctness step (after [DanezisGoldberg2009], not the full
 computational Sphinx protocol): whenever the route length fits within the fixed header slot budget
-(`k ≤ L`, `0 < L`), peeling `wrapOnion hL macFn route pkt` exposes the exact routing instruction
+(`k ≤ L`, `0 < L`), peeling `wrapOnion macFn route pkt` exposes the exact routing instruction
 `route.hops i` at every hop `i : Fin k`. -/
 theorem peelRoute_wrapOnion_routing (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) {k : ℕ} (hk : k ≤ L)
-    (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) :
-    peelRouteSlots hL route (wrapOnion hL macFn route pkt) = route.hops :=
-  peelRoute_wrapOnionAux_routing hL macFn hk route pkt.header.routingInfo pkt
-
-/-- Helper proving multi-hop MAC verification along `wrapOnionAux` when `k ≤ L`. -/
-private theorem peelRoute_wrapOnionAux_verifyMacs [DecidableEq Tag] (hL : 0 < L)
     (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) : ∀ {k : ℕ} (_hk : k ≤ L)
     (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (curFiller : Fin L → SphinxSlot Slot Tag)
-    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) (i : Fin k),
-    peelRouteVerifyMacs hL macFn route (wrapOnionAux hL macFn route curFiller pkt) i = true
-  | 0, _, _, _, _, i => Fin.elim0 i
-  | _ + 1, hk, route, curFiller, pkt, i => by
-    rw [peelRouteVerifyMacs, peelHop_wrapOnionAux_succ hL macFn hk route curFiller pkt]
-    refine Fin.cases ?_ (fun j => ?_) i
-    · exact verifyHopMac_wrapHop hL macFn (route.sharedKeys 0) (route.hops 0) _
-    · exact peelRoute_wrapOnionAux_verifyMacs hL macFn (Nat.le_of_succ_le hk)
-        (routeTail route) _ pkt j
+    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L),
+    peelRouteSlots hL route (wrapOnion macFn route pkt) = route.hops
+  | 0, _, _, _ => funext fun i => Fin.elim0 i
+  | _ + 1, hk, route, pkt => by
+    rw [peelRouteSlots, peelHop_wrapOnion_succ hL macFn hk route pkt,
+      peelRoute_wrapOnion_routing hL macFn (Nat.le_of_succ_le hk) (routeTail route) _]
+    simp only [wrapOnion_succ, extractHopSlot_wrapHop]
+    exact Fin.cons_self_tail route.hops
 
 /-- Algebraic multi-hop Sphinx MAC-chain correctness step (after [DanezisGoldberg2009]): whenever
 `k ≤ L`, the Sphinx filler ensures that every intermediate hop `i : Fin k` along `peelRoute`
 accepts its incoming header `(groupElem, routingInfo, mac)` under `verifyHopMac`. -/
 theorem peelRoute_wrapOnion_verifyMacs [DecidableEq Tag] (hL : 0 < L)
-    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) {k : ℕ} (hk : k ≤ L)
+    (macFn : MacKey → G → (Fin L → SphinxSlot Slot Tag) → Tag) : ∀ {k : ℕ} (_hk : k ≤ L)
     (route : SphinxRoute Slot (SphinxHopKey q L MacKey Slot Tag Payload) k)
-    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) (i : Fin k) :
-    peelRouteVerifyMacs hL macFn route (wrapOnion hL macFn route pkt) i = true :=
-  peelRoute_wrapOnionAux_verifyMacs hL macFn hk route pkt.header.routingInfo pkt i
+    (pkt : SphinxPacket G (SphinxSlot Slot Tag) Tag Payload L) (i : Fin k),
+    peelRouteVerifyMacs hL macFn route (wrapOnion macFn route pkt) i = true
+  | 0, _, _, _, i => Fin.elim0 i
+  | _ + 1, hk, route, pkt, i => by
+    rw [peelRouteVerifyMacs, peelHop_wrapOnion_succ hL macFn hk route pkt]
+    refine Fin.cases ?_ (fun j => ?_) i
+    · exact verifyHopMac_wrapHop macFn (route.sharedKeys 0) (route.hops 0) _
+    · exact peelRoute_wrapOnion_verifyMacs hL macFn (Nat.le_of_succ_le hk) (routeTail route) _ j
 
 end SphinxAlgebra
 
@@ -920,18 +842,20 @@ private example
   have h2 : (2 : ZMod 5) ≠ 0 := by decide
   have : Fact (Nat.Prime 5) := ⟨by decide⟩
   have h₀ : ∀ i : Fin 2, ((![p₀, p₁] : Fin 2 → _) i).header.groupElem ≠ 0 := by
-    intro i; fin_cases i
+    intro i
+    fin_cases i
     · exact h1
     · exact h2
   have h₁ : ∀ i : Fin 2, ((![p₁, p₀] : Fin 2 → _) i).header.groupElem ≠ 0 := by
-    intro i; fin_cases i
+    intro i
+    fin_cases i
     · exact h2
     · exact h1
   rw [idealSphinx_onionUnlinkability_advantage_zero (by decide) (ZMod.card 5) h₀ h₁ D]
   exact zero_lt_one
 
--- Concrete 2-hop `ZMod 5` check exercising multi-hop `verifyHopMac` acceptance and routing-slot
--- tampering rejection on an injective header MAC.
+-- Concrete 2-hop `ZMod 5` check exercising multi-hop `verifyHopMac` acceptance and rejection under
+-- both group-element and routing-slot tampering on a simple additive header tag.
 private example :
     let hL : 0 < 2 := by decide
     let macFn : Unit → ZMod 5 → (Fin 2 → SphinxSlot (ZMod 5) (ZMod 5)) → ZMod 5 :=
@@ -944,25 +868,51 @@ private example :
       ⟨![2, 4], ![k₀, k₁]⟩
     let pkt : SphinxPacket (ZMod 5) (SphinxSlot (ZMod 5) (ZMod 5)) (ZMod 5) (ZMod 5) 2 :=
       ⟨⟨1, fun _ => 0, 1⟩, 4⟩
-    let wrapped := wrapOnion hL macFn route pkt
+    let wrapped := wrapOnion macFn route pkt
+    let tamperedRoute : Fin 2 → SphinxSlot (ZMod 5) (ZMod 5) :=
+      Function.update wrapped.header.routingInfo 0
+        ⟨(wrapped.header.routingInfo 0).node + 1, (wrapped.header.routingInfo 0).nextMac⟩
     (∀ i : Fin 2, peelRouteVerifyMacs hL macFn route wrapped i = true) ∧
       verifyHopMac macFn k₀
         ⟨⟨wrapped.header.groupElem + 1, wrapped.header.routingInfo, wrapped.header.mac⟩,
+          wrapped.payload⟩ = false ∧
+      verifyHopMac macFn k₀
+        ⟨⟨wrapped.header.groupElem, tamperedRoute, wrapped.header.mac⟩,
           wrapped.payload⟩ = false := by
-  intro hL macFn k₀ k₁ route pkt wrapped
-  refine ⟨fun i => peelRoute_wrapOnion_verifyMacs hL macFn (le_refl 2) route pkt i, ?_⟩
+  intro hL macFn k₀ k₁ route pkt wrapped tamperedRoute
   have hMac : wrapped.header.mac = macFn k₀.macKey wrapped.header.groupElem
       wrapped.header.routingInfo := rfl
-  rw [verifyHopMac, hMac, decide_eq_false_iff_not]
-  intro hEq
-  dsimp only [macFn] at hEq
-  have h01 : (0 : ZMod 5) = 1 := by
-    have hsub := congrArg (fun x : ZMod 5 =>
-      x - (wrapped.header.groupElem + (wrapped.header.routingInfo 0).node +
-        (wrapped.header.routingInfo 1).node)) hEq
-    simpa only [sub_self, add_assoc, add_comm, add_left_comm, add_sub_cancel_left,
-      add_sub_cancel_right] using hsub
-  exact absurd h01 (by decide)
+  have hShiftNe (x : ZMod 5) : x ≠ x + 1 := by
+    intro hEq
+    have h01 : (0 : ZMod 5) = 1 := by
+      have hsub := congrArg (· - x) hEq
+      simpa only [sub_self, add_sub_cancel_left] using hsub
+    exact absurd h01 (by decide)
+  refine ⟨fun i => peelRoute_wrapOnion_verifyMacs hL macFn (le_refl 2) route pkt i, ?_, ?_⟩
+  · rw [verifyHopMac, hMac, decide_eq_false_iff_not]
+    dsimp only [macFn]
+    have hEq' : wrapped.header.groupElem + 1 + (wrapped.header.routingInfo 0).node +
+        (wrapped.header.routingInfo 1).node =
+        wrapped.header.groupElem + (wrapped.header.routingInfo 0).node +
+          (wrapped.header.routingInfo 1).node + 1 := by ring
+    rw [hEq']
+    exact hShiftNe _
+  · rw [verifyHopMac, hMac, decide_eq_false_iff_not]
+    dsimp only [macFn, tamperedRoute]
+    have h0 : (Function.update wrapped.header.routingInfo 0
+        ⟨(wrapped.header.routingInfo 0).node + 1, (wrapped.header.routingInfo 0).nextMac⟩ 0).node =
+        (wrapped.header.routingInfo 0).node + 1 := by simp only [Function.update_self]
+    have h1 : (Function.update wrapped.header.routingInfo 0
+        ⟨(wrapped.header.routingInfo 0).node + 1, (wrapped.header.routingInfo 0).nextMac⟩ 1).node =
+        (wrapped.header.routingInfo 1).node := by
+      simp only [Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0)]
+    rw [h0, h1]
+    have hEq' : wrapped.header.groupElem + ((wrapped.header.routingInfo 0).node + 1) +
+        (wrapped.header.routingInfo 1).node =
+        wrapped.header.groupElem + (wrapped.header.routingInfo 0).node +
+          (wrapped.header.routingInfo 1).node + 1 := by ring
+    rw [hEq']
+    exact hShiftNe _
 
 end Witnesses
 
