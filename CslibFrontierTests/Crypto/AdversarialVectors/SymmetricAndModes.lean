@@ -7,62 +7,57 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.Encryption.NonceCTR
-public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Canright
-public import CslibFrontier.Crypto.Primitives.BlockCipher.ECB
-public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
+import CslibFrontier.Crypto.Computational.Encryption.NonceCTR
+import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Canright
+import CslibFrontier.Crypto.Primitives.BlockCipher.ECB
+import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 
 /-!
-# Wycheproof-style adversarial edge-case vectors: AES, block-cipher modes, and CBC-MAC
+# Adversarial edge-case vectors: AES, block-cipher modes, nonce-CTR, and length-prepended CBC-MAC
 
-Kernel-checked adversarial edge-case theorems for the AES S-box and Canright tower-field RTL,
-ECB/CBC/OFB/CFB/CTR modes of operation, nonce-based CTR mode, plain CBC-MAC forgery attacks, and
-length-prepended CBC-MAC defenses, covering all six Wycheproof failure categories:
+Kernel-checked adversarial edge-case theorems for AES S-box / Canright RTL boundaries, ECB
+admissibility, end-to-end CBC/OFB/CFB/CTR single-bit malleability and dropped-block truncation,
+unscaled/scaled nonce-CTR overlap and wraparound, and length-prepended CBC-MAC defenses, covering
+non-duplicated cases beyond `BlockCipherAndModesTests.lean`, `OFBAndLengthCBCMAC.lean`,
+`ECBWord.lean`, and `Vectors/SymmetricAndHash.lean`:
 
-1. **Non-canonical lengths & malformed encodings:** ECB unequal-length and duplicate-block
-   rejection, non-canonical byte inputs `≥ 256` to `AES.sbox` / `Canright.sbox`, and CBC-MAC
-   zero-padding ambiguity (`[true]` vs. `[true, false]`).
-2. **Truncated & oversized inputs:** ECB block-limit rejection, dropped ciphertext blocks showing
-   CBC/CFB resynchronization vs. OFB permanent desynchronization, and empty-message round trips.
-3. **Empty / zero / all-ones edge cases:** `AES.inv 0 = 0`, `AES.sbox 0x00 = 0x63`, zero-output
-   preimage `AES.sbox 0x52 = 0x00`, `AES.sbox 0xff = 0x16`, exhaustive absence of fixed points and
-   opposite fixed points over all 256 bytes, and all-zero / all-ones IV and plaintext vectors.
-4. **1-bit & 1-byte tamper / avalanche checks:** AES S-box 1-bit transitions, CTR/OFB targeted
-   single-bit malleability, CBC next-block bit-flip propagation, CFB self-synchronizing corruption,
-   and 1-bit message/nonce tamper in `nonceCTRCipher` and `lengthPrependedCbcMac`.
-5. **Domain-separation & framing collision attacks:** ECB repeated-block leakage, OFB same-IV
-   two-time-pad cancellation, unscaled nonce-CTR counter-interval overlap, all six classic CBC-MAC
-   relaxation forgeries (extension, splicing, leaked intermediate tags, random IV, appended length,
-   zero padding), and the concrete length-prepended CBC-MAC defense defeating extension forgery.
-6. **Boundary overflows & modular wraparound:** `GF(2^8)` MSB reduction `mul 0x80 0x02 = 0x1b`,
-   `AES.sbox` / `Canright.sbox` modulo-256 wraparound, `additiveModeCipher` modular cancellation,
-   and `nonceCTRCounter` exact wraparound collision at block index `2 ^ (n - s)`.
+* Exhaustive 256-byte absence of AES S-box fixed points and opposite fixed points, unique
+  zero-output preimage `0x52`, `GF(2^8)` MSB polynomial reduction (`0x80 • 0x02 = 0x1b`),
+  non-canonical `≥ 256` wraparound, and Canright tower-field boundary checks.
+* `ECB.admissible` / `ECB.distinctAdmissible` boundary rejections (length mismatch, block limit,
+  repeated blocks).
+* End-to-end encrypted ciphertext single-bit tamper propagation across CTR, OFB, CBC (body and IV),
+  and CFB, plus dropped-block CBC/CFB resynchronization vs. OFB permanent desynchronization.
+* Unscaled nonce-CTR counter-interval overlap collision, scaled `nonceCTRCounter` offset wraparound
+  at `2 ^ (n - s)`, and `nonceCTRCipher` empty/nonce-tamper checks.
+* Concrete `lengthPrependedCbcMac` defeat of the 2-to-4-block extension forgery, empty vs. zero vs.
+  1-bit-flipped block separation, and raw `cbcMacBlocks` empty-message IV echo.
 -/
 
-public section
+-- This test module exercises exported symmetric-mode APIs and exports no test fixtures.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.AdversarialVectors.SymmetricAndModes
 
 open Cslib Cslib.Crypto Cslib.Crypto.AES
 
-/-! ## AES S-box & Canright RTL edge cases -/
-
-/-- Zero, zero-preimage (`0x52`), and all-ones (`0xff`) AES S-box boundaries and their exact
-inverses under Canright's tower-field RTL (`Canright.invSbox`). -/
-theorem aes_sbox_zero_and_allOnes_edges :
-    AES.inv 0 = 0 ∧
-      AES.sbox 0x00 = 0x63 ∧
-      AES.sbox 0x52 = 0x00 ∧
-      AES.sbox 0xff = 0x16 ∧
-      Canright.invSbox 0x63 = 0x00 ∧
-      Canright.invSbox 0x00 = 0x52 ∧
-      Canright.invSbox 0x16 = 0xff := by
-  decide +kernel
+/-! ### AES S-box & Canright tower-field boundaries -/
 
 /-- Exhaustive kernel check over all 256 byte values: the AES S-box has neither fixed points
 (`sbox b = b`) nor opposite fixed points (`sbox b = b ^^^ 0xff`). -/
 theorem aes_sbox_no_fixed_or_opposite_fixed_points :
     (List.range 256).all (fun b => AES.sbox b != b && AES.sbox b != (b ^^^ 0xff)) = true := by
+  decide +kernel
+
+/-- Unique zero-output AES S-box preimage (`0x52 ↦ 0x00`) on both `AES.sbox` and `Canright` paths,
+and `GF(2^8)` MSB-overflow reduction modulo `x^8 + x^4 + x^3 + x + 1` (`0x1b`). -/
+theorem aes_sbox_zeroOutput_preimage_and_msb_reduction :
+    AES.sbox 0x52 = 0x00 ∧
+      Canright.sbox 0x52 = 0x00 ∧
+      Canright.invSbox 0x00 = 0x52 ∧
+      AES.xtime 0x80 = 0x1b ∧
+      AES.mul 0x80 0x02 = 0x1b ∧
+      AES.mul 0xff 0x02 = 0xe5 := by
   decide +kernel
 
 /-- Non-canonical inputs `≥ 256` wrap silently modulo `256` in `AES.mul`, `AES.sbox`, and
@@ -72,30 +67,6 @@ theorem aes_sbox_modular_wraparound_nonCanonical :
       AES.sbox 0x153 = AES.sbox 0x53 ∧
       Canright.sbox 0x1ff = Canright.sbox 0xff ∧
       AES.mul 0x100 0x53 = 0 := by
-  decide +kernel
-
-/-- Single-bit input flips across key byte boundaries (`0x00`/`0x01`, `0x52`/`0x53`, `0x7f`/`0x80`,
-`0xfe`/`0xff`) alter the AES S-box output and agree exactly with Canright's forward and inverse
-paths. -/
-theorem aes_sbox_singleBit_avalanche_and_canright_agreement :
-    AES.sbox 0x00 ≠ AES.sbox 0x01 ∧
-      AES.sbox 0x52 ≠ AES.sbox 0x53 ∧
-      AES.sbox 0x7f ≠ AES.sbox 0x80 ∧
-      AES.sbox 0xfe ≠ AES.sbox 0xff ∧
-      Canright.sbox 0x53 = 0xed ∧
-      Canright.invSbox (Canright.sbox 0x53) = 0x53 ∧
-      Canright.sbox 0x7f = 0xd2 ∧
-      Canright.sbox 0x80 = 0xcd := by
-  decide +kernel
-
-/-- `GF(2^8)` boundary multiplication: MSB overflow reduces modulo `x^8 + x^4 + x^3 + x + 1`
-(`0x1b`), `0x53 * 0xca = 1`, and FIPS 197 §4.2's `0x57 * 0x83 = 0xc1`. -/
-theorem aes_gf256_mul_boundary_reduction :
-    AES.mul 0x00 0xff = 0 ∧
-      AES.mul 0x01 0xff = 0xff ∧
-      AES.mul 0x80 0x02 = 0x1b ∧
-      AES.mul 0x53 0xca = 1 ∧
-      AES.mul 0x57 0x83 = 0xc1 := by
   decide +kernel
 
 /-- Canright tower-field zero/all-ones and modular-wraparound edge cases in `inv4`, `inv8`, `mul4`,
@@ -109,54 +80,34 @@ theorem aes_canright_towerField_edges_and_wraparound :
       Canright.mvm 0x1ff Canright.A2X = Canright.mvm 0xff Canright.A2X := by
   decide +kernel
 
-/-! ## Concrete 4-bit block permutation fixture for mode and CBC-MAC checks -/
+/-! ### Concrete 4-bit block permutation fixture for mode and CBC-MAC checks -/
 
 /-- Fixed 4-bit mixing constant `1010₂`. -/
-def mask4 : BitString 4 := ![true, false, true, false]
+private def mask4 : BitString 4 := ![true, false, true, false]
+
+/-- Cyclic 1-bit index shift on `Fin 4`. -/
+private def rotIdx4 : Equiv.Perm (Fin 4) := Equiv.addRight (1 : Fin 4)
 
 /-- Concrete 4-bit block permutation combining cyclic bit rotation with XOR by `mask4` so that
 single-bit perturbations in ciphertexts diffuse across bit positions under CBC/CFB chaining. -/
-def rotXorPerm4 : Equiv.Perm (BitString 4) where
-  toFun x := (fun i : Fin 4 => x ⟨(i.val + 1) % 4, Nat.mod_lt _ (by decide)⟩) + mask4
-  invFun y := fun i : Fin 4 => (y + mask4) ⟨(i.val + 3) % 4, Nat.mod_lt _ (by decide)⟩
-  left_inv x := by
-    funext i
-    have hadd : ((i.val + 3) % 4 + 1) % 4 = i.val := by omega
-    have hidx : (⟨((i.val + 3) % 4 + 1) % 4, Nat.mod_lt _ (by decide)⟩ : Fin 4) = i :=
-      Fin.ext hadd
-    have hbool : ∀ b : Bool, b + b = false := by decide
-    have hzero : ∀ b : Bool, b + false = b := by decide
-    change (x ⟨((i.val + 3) % 4 + 1) % 4, _⟩ + mask4 ⟨(i.val + 3) % 4, _⟩) +
-      mask4 ⟨(i.val + 3) % 4, _⟩ = x i
-    rw [add_assoc, hbool, hzero]
-    exact congrArg x hidx
-  right_inv y := by
-    funext i
-    have hadd : ((i.val + 1) % 4 + 3) % 4 = i.val := by omega
-    have hbool : ∀ b : Bool, b + b = false := by decide
-    have hzero : ∀ b : Bool, b + false = b := by decide
-    have h : (y + mask4) ⟨((i.val + 1) % 4 + 3) % 4, Nat.mod_lt _ (by decide)⟩ = (y + mask4) i :=
-      congrArg (y + mask4) (Fin.ext hadd)
-    change (y + mask4) ⟨((i.val + 1) % 4 + 3) % 4, _⟩ + mask4 i = y i
-    rw [h]
-    change (y i + mask4 i) + mask4 i = y i
-    rw [add_assoc, hbool, hzero]
+private def rotXorPerm4 : Equiv.Perm (BitString 4) :=
+  (Equiv.arrowCongr rotIdx4 (Equiv.refl Bool)).trans (Equiv.addRight mask4)
 
 /-- Concrete 4-bit block `0001₂`. -/
-def blk1 : BitString 4 := ![false, false, false, true]
+private def blk1 : BitString 4 := ![false, false, false, true]
 
 /-- Concrete 4-bit block `0110₂`. -/
-def blk2 : BitString 4 := ![false, true, true, false]
+private def blk2 : BitString 4 := ![false, true, true, false]
 
 /-- Concrete 4-bit block `1101₂`. -/
-def blk3 : BitString 4 := ![true, true, false, true]
+private def blk3 : BitString 4 := ![true, true, false, true]
 
 /-- Concrete 4-bit counter schedule advancing the initial counter modulo `2 ^ 4`. -/
-def modCounter4 (iv : BitString 4) (j : ℕ) : BitString 4 :=
+private def modCounter4 (iv : BitString 4) (j : ℕ) : BitString 4 :=
   (BitString.equivFin 4).symm
     ⟨((BitString.equivFin 4 iv).val + j) % 16, Nat.mod_lt _ (by decide)⟩
 
-/-! ## ECB admissibility and repeated-block leakage -/
+/-! ### ECB admissibility boundaries -/
 
 /-- ECB challenge admissibility rejects mismatched lengths and oversized messages above `ℓ = 2`,
 accepts empty pairs, and `distinctAdmissible` rejects duplicate-block challenges `[0, 0]`. -/
@@ -169,30 +120,11 @@ theorem ecb_admissible_boundaries :
       ECB.distinctAdmissible 2 [0, blk1] [blk1, blk2] = true := by
   decide
 
-/-- ECB repeated-block leakage: encrypting `[0, 0]` under `rotXorPerm4` yields two identical
-ciphertext blocks while `[0, blk1]` yields two distinct ciphertext blocks. -/
-theorem ecb_repeated_block_distinguishable :
-    let c0 := [0, 0].map (⇑rotXorPerm4)
-    let c1 := [0, blk1].map (⇑rotXorPerm4)
-    c0[0]? = c0[1]? ∧ c1[0]? ≠ c1[1]? := by
-  decide
+/-! ### End-to-end CBC, OFB, CFB, and CTR tamper and dropped-block truncation -/
 
-/-! ## CBC, OFB, CFB, and CTR tamper, truncation, and IV-reuse vectors -/
-
-/-- Empty, all-zero, and all-ones plaintexts and IVs round-trip across CBC, OFB, CFB, and CTR
-under `rotXorPerm4`. -/
-theorem modes_empty_zero_allOnes_roundTrip :
-    cbcDecryptBlocks rotXorPerm4.symm 0 (cbcEncryptBlocks rotXorPerm4 0 []) = [] ∧
-      cbcDecryptBlocks rotXorPerm4.symm 1 (cbcEncryptBlocks rotXorPerm4 1 [0, 1]) = [0, 1] ∧
-      ofbDecryptBlocks rotXorPerm4 0 (ofbEncryptBlocks rotXorPerm4 0 [0, 1]) = [0, 1] ∧
-      cfbDecryptBlocks rotXorPerm4 1 (cfbEncryptBlocks rotXorPerm4 1 [0, 1]) = [0, 1] ∧
-      ctrDecryptBlocks rotXorPerm4 modCounter4 1
-        (ctrEncryptBlocks rotXorPerm4 modCounter4 1 [0, 1]) = [0, 1] := by
-  decide
-
-/-- Unauthenticated CTR/OFB single-bit malleability: flipping bit `0` of ciphertext block `1`
-flips bit `0` of decrypted plaintext block `1` while leaving every other bit and block intact under
-both CTR and OFB. -/
+/-- Unauthenticated CTR/OFB single-bit malleability on encrypted ciphertexts: flipping bit `0` of
+ciphertext block `1` flips bit `0` of decrypted plaintext block `1` while leaving every other bit
+and subsequent blocks intact under both CTR and OFB. -/
 theorem ctr_ofb_singleBit_malleability :
     let iv : BitString 4 := blk1
     let cCtr := ctrEncryptBlocks rotXorPerm4 modCounter4 iv [blk1, blk2, blk3]
@@ -268,24 +200,7 @@ theorem dropped_block_cbc_cfb_resync_vs_ofb_desync :
       maskBlockDecrypt (ofbBlockMask rotXorPerm4) iv (dropCipherBlock sOfb 1) 2 ≠ blk3 := by
   decide
 
-/-- OFB same-IV reuse catastrophe: XORing two ciphertexts produced under the same IV cancels the
-keystream identically and recovers the XOR of the underlying plaintexts. -/
-theorem ofb_sameIV_keystream_cancellation :
-    let m1 := [blk1, blk2]
-    let m2 := [blk2, blk3]
-    List.zipWith (· + ·) (ofbEncryptBlocks rotXorPerm4 0 m1)
-      (ofbEncryptBlocks rotXorPerm4 0 m2) = List.zipWith (· + ·) m1 m2 := by
-  decide
-
-/-- Modular-addition IV attack (`additiveModeCipher` over `ZMod 16` with step `δ = 1`): the
-zero-query distinguisher rejects `(0, 0)` and accepts `(0, -1)` (i.e. `(0, 15)`). -/
-theorem additiveMode_modular_distinguisher :
-    additiveModeDistinguisher (additiveModeCipher (id : ZMod 16 → ZMod 16) 1 5 0 0) = false ∧
-      additiveModeDistinguisher (additiveModeCipher (id : ZMod 16 → ZMod 16) 1 5 0 (-1)) =
-        true := by
-  decide
-
-/-! ## Nonce-CTR overlap and counter-wraparound boundaries -/
+/-! ### Nonce-CTR overlap and counter-wraparound boundaries -/
 
 /-- Unscaled nonce-CTR counter-overlap attack: using the nonce directly as the initial counter
 makes block `1` of nonce `0` collide with block `0` of nonce `1`, so XORing those ciphertext
@@ -327,43 +242,10 @@ theorem scaledNonceCTR_empty_and_nonceTamper :
         (nonceCTRCipher f 4 2).encrypt k m () [true, false] := by
   decide
 
-/-! ## Plain CBC-MAC forgeries vs. length-prepended CBC-MAC defense -/
-
-/-- Plain CBC-MAC length-extension forgery: querying `[0, 0]` to get tag `t` allows forging the
-fresh 4-block message `[0, 0, t, 0]` with the exact same tag `t`. -/
-theorem cbcMac_twoToFour_extension_forgery :
-    (cbcTwoToFourAttack (cbcMacBlocks rotXorPerm4 0)).Valid (cbcMacBlocks rotXorPerm4 0) :=
-  (cbcTwoToFourAttack_valid rotXorPerm4).2.2.2
-
-/-- Plain CBC-MAC splicing forgery: querying `[0]` and `[0, 0]` allows forging the fresh 3-block
-message `[0, t, 0]` with tag `u`. -/
-theorem cbcMac_toThree_splicing_forgery :
-    (cbcToThreeAttack (cbcMacBlocks rotXorPerm4 0)).Valid (cbcMacBlocks rotXorPerm4 0) :=
-  (cbcToThreeAttack_valid rotXorPerm4).2.2
-
-/-- Plain CBC-MAC leaked-intermediate-tags and random-IV relaxation forgeries both succeed
-deterministically on `rotXorPerm4`. -/
-theorem cbcMac_leakedTags_and_randomIV_forgeries :
-    (cbcLeakedTagsAttack (cbcAllTagsTwo rotXorPerm4)).Valid (cbcAllTagsTwo rotXorPerm4) ∧
-      let iv : BitString 4 := blk1
-      let forged := cbcRandomIVAttack (cbcRandomIVMac rotXorPerm4 iv [0])
-      forged.1 ≠ 0 ∧ cbcRandomIVMac rotXorPerm4 forged.2.1 [forged.1] = forged.2 :=
-  ⟨(cbcLeakedTagsAttack_valid (by decide) rotXorPerm4).2,
-    cbcRandomIVAttack_valid (by decide) rotXorPerm4 blk1 rfl⟩
-
-/-- Plain CBC-MAC length-suffix and zero-padding forgeries: appending length after the message and
-zero-padding `[true]` vs. `[true, false]` both yield deterministic valid forgeries. -/
-theorem cbcMac_lengthSuffix_and_zeroPad_forgeries :
-    let encLen : ℕ → List (BitString 4) := fun len =>
-      [(BitString.equivFin 4).symm ⟨len % 16, Nat.mod_lt _ (by decide)⟩]
-    (cbcLengthSuffixAttack encLen (lengthAppendedCBC rotXorPerm4 encLen)).Valid
-        (lengthAppendedCBC rotXorPerm4 encLen) ∧
-      (zeroPadAttack (zeroPadCBC rotXorPerm4 1)).Valid (zeroPadCBC rotXorPerm4 1) :=
-  ⟨(cbcLengthSuffixAttack_valid_any_encoding (by decide) _ rotXorPerm4).2,
-    (zeroPadAttack_valid (by decide) (by decide) rotXorPerm4).2.2.2⟩
+/-! ### Length-prepended CBC-MAC defense and empty-input IV echo -/
 
 /-- Injective 4-bit block-count encoder for variable-length messages of at most `4` blocks. -/
-def lenEnc4 : Fin 5 → BitString 4 := blockCountBlock (n := 4) (L := 4) (by decide)
+private def lenEnc4 : Fin 5 → BitString 4 := blockCountBlock (n := 4) (L := 4) (by decide)
 
 /-- Length-prepended CBC-MAC defeats the plain 2-block-to-4-block extension forgery: the 2-block
 message `[0, 0]` and the forged 4-block extension `[0, 0, t, 0]` are prefix-free after length

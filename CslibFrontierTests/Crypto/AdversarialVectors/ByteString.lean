@@ -7,50 +7,42 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
-public import CslibFrontier.Crypto.Primitives.ByteString.Blocks
-public import CslibFrontier.Crypto.Primitives.ByteString.LittleEndian
+import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
+import CslibFrontier.Crypto.Primitives.ByteString.LittleEndian
 
 /-!
-# Wycheproof-style adversarial edge-case vectors: byte-string codecs
+# Adversarial edge-case vectors: byte-string codecs
 
-Kernel-checked adversarial edge-case theorems for the byte-string primitives in
-`CslibFrontier.Crypto.Primitives.ByteString.{Basic,BigEndian,LittleEndian,Blocks}`, covering all
-six Wycheproof failure categories:
+Kernel-checked adversarial edge-case theorems for `Cslib.Crypto` big-endian and little-endian
+byte-string primitives (`i2osp`, `os2ip`, `byteBitsBE`, `natToFixedBytesBE`, `natToFixedBytesLE`,
+and `fixedBytesToNatLE`), covering non-duplicated cases beyond the inline 0/1/2-byte checks in
+`ByteString/BigEndian.lean` and `ByteString/LittleEndian.lean`:
 
-1. **Non-canonical lengths & malformed encodings:** leading-zero ambiguity in `os2ip`, canonical
-   width separation in `i2osp`, and zero-width nonzero rejection.
-2. **Truncated & oversized inputs:** exact rejection thresholds at `256 ^ k` (`k = 0, 1, 2, 3, 4,
-   8`) for `i2osp` and bit-length boundaries for `bytesToBitsBE`.
-3. **Empty / zero / all-ones edge cases:** empty byte strings, all-`0x00` and all-`0xFF` words at
-   1-, 4-, and 8-byte widths, and zero-width little-endian collapse.
-4. **1-bit & 1-byte tamper / endianness confusion:** LSB/MSB bit flips, big-endian vs.
-   little-endian byte-order traps, and strict lexicographic order preservation.
-5. **Domain-separation & framing collision attacks:** unframed concatenation collisions under raw
-   `++` / `os2ip` contrasted with fixed-width slot separation in `FixedBytes.pairBlocks`.
-6. **Boundary overflows & modular wraparound:** silent modulo-`2 ^ (8 * k)` wraparound in
-   `natToFixedBytesBE` and `natToFixedBytesLE` contrasted with explicit `none` rejection in `i2osp`
-   at `256`, `65536`, `2 ^ 32`, and `2 ^ 64`.
+* Leading-zero `os2ip` collisions and fixed-width `i2osp` width separation.
+* Exact `i2osp` rejection thresholds at 3-, 4- (`u32`), and 8-byte (`u64`) boundaries.
+* All-zero and all-`0xff` bit expansions and 4- and 8-byte little-endian extrema, plus zero-width
+  little-endian collapse.
+* Four-byte big-endian vs. little-endian confusion and single-bit LSB/MSB tamper checks.
+* Direct kernel evaluation of silent modulo-`2 ^ (8 * k)` wraparound in `natToFixedBytesBE`
+  (1/2/4/8 bytes) and `natToFixedBytesLE` (1/4/8 bytes).
 -/
 
-public section
+-- This test module exercises the exported byte-string API and exports no test fixtures.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.AdversarialVectors.ByteString
 
 open Cslib.Crypto
 
-/-! ## Category 1: Non-canonical lengths & malformed encodings -/
+/-! ### Non-canonical lengths & width boundaries -/
 
-/-- Leading zero bytes create distinct byte strings that collapse to the same integer under `os2ip`
-when callers omit an exact length check. -/
+/-- Leading zero bytes create distinct byte strings that collapse to the same integer under `os2ip`,
+and multi-zero byte strings decode to `0`. -/
 theorem os2ip_leadingZero_collision :
     os2ip [0x00, 0x01] = os2ip [0x01] ∧
-      ([0x00, 0x01] : List Byte) ≠ [0x01] := by
-  decide
-
-/-- Empty, single-zero, and multi-zero byte strings all decode to `0` under `os2ip`. -/
-theorem os2ip_multipleLeadingZeros_zero :
-    os2ip [] = 0 ∧ os2ip [0x00] = 0 ∧ os2ip [0x00, 0x00, 0x00, 0x00] = 0 := by
+      ([0x00, 0x01] : List Byte) ≠ [0x01] ∧
+      os2ip [0x00] = 0 ∧
+      os2ip [0x00, 0x00, 0x00, 0x00] = 0 := by
   decide
 
 /-- Fixed-width `i2osp` preserves width separation and encodes small values with leading zeros. -/
@@ -58,31 +50,16 @@ theorem i2osp_canonical_width_disjoint :
     i2osp 1 1 ≠ i2osp 2 1 ∧ i2osp 2 1 = some [0x00, 0x01] := by
   decide
 
-/-- Zero-width `i2osp 0` accepts only `0` and rejects every positive integer. -/
-theorem i2osp_zeroWidth_nonzero_rejected :
-    i2osp 0 0 = some [] ∧ i2osp 0 1 = none ∧ i2osp 0 255 = none := by
-  decide
-
-/-! ## Category 2: Truncated & oversized inputs -/
-
-/-- Single-byte `i2osp 1` accepts `0xff` (`255`) and rejects `256`. -/
-theorem i2osp_oneByte_oversized_rejected :
-    i2osp 1 255 = some [0xff] ∧ i2osp 1 256 = none := by
-  decide
-
-/-- Two-byte `i2osp 2` accepts `0xffff` (`65535`) and rejects `65536`. -/
-theorem i2osp_twoByte_oversized_rejected :
-    i2osp 2 65535 = some [0xff, 0xff] ∧ i2osp 2 65536 = none := by
-  decide
-
 /-- Three-byte `i2osp 3` accepts `256 ^ 3 - 1` and rejects `256 ^ 3`. -/
 theorem i2osp_threeByte_oversized_rejected :
     i2osp 3 (256 ^ 3 - 1) = some [0xff, 0xff, 0xff] ∧ i2osp 3 (256 ^ 3) = none := by
   decide
 
-/-- Four-byte (`u32`) `i2osp 4` accepts `2 ^ 32 - 1` and rejects `2 ^ 32`. -/
+/-- Four-byte (`u32`) `i2osp 4` encodes `0` and `2 ^ 32 - 1` and rejects `2 ^ 32`. -/
 theorem i2osp_fourByte_u32_oversized_rejected :
-    i2osp 4 (2 ^ 32 - 1) = some [0xff, 0xff, 0xff, 0xff] ∧ i2osp 4 (2 ^ 32) = none := by
+    i2osp 4 0 = some [0x00, 0x00, 0x00, 0x00] ∧
+      i2osp 4 (2 ^ 32 - 1) = some [0xff, 0xff, 0xff, 0xff] ∧
+      i2osp 4 (2 ^ 32) = none := by
   decide
 
 /-- Eight-byte (`u64`) `i2osp 8` accepts `2 ^ 64 - 1` and rejects `2 ^ 64`. -/
@@ -91,22 +68,7 @@ theorem i2osp_eightByte_u64_oversized_rejected :
       i2osp 8 (2 ^ 64) = none := by
   decide
 
-/-- Big-endian bit serialization produces exact multiples of eight bits across 0-, 1-, and 2-byte
-inputs. -/
-theorem bytesToBitsBE_length_truncation_gap :
-    (bytesToBitsBE []).length = 0 ∧
-      (bytesToBitsBE [0xaa]).length = 8 ∧
-      (bytesToBitsBE [0xaa, 0xbb]).length = 16 := by
-  decide
-
-/-! ## Category 3: Empty / zero / all-ones edge cases -/
-
-/-- Empty inputs and all-zero 4-byte strings map to zero under big-endian codecs. -/
-theorem empty_and_zero_bigEndian_edges :
-    os2ip [] = 0 ∧
-      i2osp 4 0 = some [0x00, 0x00, 0x00, 0x00] ∧
-      bytesToBitsBE [] = [] := by
-  decide
+/-! ### Zero / all-ones extrema & single-bit tamper -/
 
 /-- Extreme single-byte values `0x00` and `0xff` expand to all-`false` and all-`true` bit words. -/
 theorem allOnes_byteBitsBE_and_zero :
@@ -114,34 +76,24 @@ theorem allOnes_byteBitsBE_and_zero :
       byteBitsBE 0xff = List.replicate 8 true := by
   decide
 
-/-- All-zero and all-ones 4-byte (`u32`) inputs evaluate to `0` and `2 ^ 32 - 1` in little-endian
-order. -/
-theorem allZero_allOnes_littleEndian_u32 :
+/-- All-zero and all-ones 4-byte (`u32`) and 8-byte (`u64`) little-endian words decode to `0`,
+`2 ^ 32 - 1`, and `2 ^ 64 - 1`, while zero-width little-endian encoding collapses every value to
+`0`. -/
+theorem allZero_allOnes_littleEndian_u32_u64_and_zeroWidth :
     fixedBytesToNatLE (fun _ : Fin 4 => (0x00 : Byte)) = 0 ∧
-      fixedBytesToNatLE (fun _ : Fin 4 => (0xff : Byte)) = 2 ^ 32 - 1 := by
-  decide
-
-/-- All-zero and all-ones 8-byte (`u64`) inputs evaluate to `0` and `2 ^ 64 - 1` in little-endian
-order. -/
-theorem allZero_allOnes_littleEndian_u64 :
-    fixedBytesToNatLE (fun _ : Fin 8 => (0x00 : Byte)) = 0 ∧
-      fixedBytesToNatLE (fun _ : Fin 8 => (0xff : Byte)) = 2 ^ 64 - 1 := by
-  decide
-
-/-- Zero-width little-endian encoding collapses every natural number to `0`. -/
-theorem zeroWidth_littleEndian_collapses :
-    fixedBytesToNatLE (natToFixedBytesLE 0 0) = 0 ∧
+      fixedBytesToNatLE (fun _ : Fin 4 => (0xff : Byte)) = 2 ^ 32 - 1 ∧
+      fixedBytesToNatLE (fun _ : Fin 8 => (0x00 : Byte)) = 0 ∧
+      fixedBytesToNatLE (fun _ : Fin 8 => (0xff : Byte)) = 2 ^ 64 - 1 ∧
+      fixedBytesToNatLE (natToFixedBytesLE 0 0) = 0 ∧
       fixedBytesToNatLE (natToFixedBytesLE 0 42) = 0 := by
   decide
 
-/-! ## Category 4: 1-bit & 1-byte tamper / endianness confusion -/
-
-/-- Endianness confusion: `[0x01, 0x00]` decodes to `256` in big-endian (`os2ip`) but encodes `1`
-in little-endian (`natToFixedBytesLE 2 1`). -/
-theorem endianness_confusion_twoByte :
-    os2ip [0x01, 0x00] = 256 ∧
-      (natToFixedBytesLE 2 1).toList = [0x01, 0x00] ∧
-      fixedBytesToNatLE (natToFixedBytesLE 2 1) = 1 := by
+/-- Endianness confusion at `u32` width: `[0x01, 0x00, 0x00, 0x00]` decodes to `2 ^ 24` in
+big-endian (`os2ip`) but encodes `1` in little-endian (`natToFixedBytesLE 4 1`). -/
+theorem endianness_confusion_fourByte :
+    os2ip [0x01, 0x00, 0x00, 0x00] = 2 ^ 24 ∧
+      (natToFixedBytesLE 4 1).toList = [0x01, 0x00, 0x00, 0x00] ∧
+      fixedBytesToNatLE (natToFixedBytesLE 4 1) = 1 := by
   decide
 
 /-- Flipping either the LSB (`0x01`) or MSB (`0x80`) of a zero byte changes both its bit expansion
@@ -162,86 +114,25 @@ theorem singleBit_tamper_le_u32 :
         fixedBytesToNatLE (natToFixedBytesLE 4 0x92345678) := by
   decide
 
-/-- Single-byte carry and 1-bit increments preserve strict lexicographic order under
-`bytesToBitsBE`. -/
-theorem singleByte_tamper_lexOrder_preserved :
-    bytesToBitsBE [0x12, 0x34] < bytesToBitsBE [0x12, 0x35] ∧
-      bytesToBitsBE [0x12, 0xff] < bytesToBitsBE [0x13, 0x00] := by
-  constructor
-  · rw [bytesToBitsBE_lt_iff_lt (show ([0x12, 0x34] : List Byte).length =
-      ([0x12, 0x35] : List Byte).length from rfl)]
-    decide
-  · rw [bytesToBitsBE_lt_iff_lt (show ([0x12, 0xff] : List Byte).length =
-      ([0x13, 0x00] : List Byte).length from rfl)]
-    decide
+/-! ### Modular wraparound in total fixed-width encoders -/
 
-/-! ## Category 5: Domain-separation & framing collision attacks -/
-
-/-- Unframed byte concatenation suffers boundary-shift collisions (`[0x01, 0x02] ++ [0x03] = [0x01]
-++ [0x02, 0x03]`), which remain identical under `os2ip`. -/
-theorem rawConcat_os2ip_ambiguity :
-    ([0x01, 0x02] : List Byte) ++ [0x03] = [0x01] ++ [0x02, 0x03] ∧
-      os2ip ([0x01, 0x02] ++ [0x03]) = os2ip ([0x01] ++ [0x02, 0x03]) := by
-  decide
-
-/-- Concrete 2-byte left block `0x01 0x02` for fixed-width block-pairing checks. -/
-def leftBlock2 : FixedBytes 2 := natToFixedBytesLE 2 0x0201
-
-/-- Concrete 2-byte right block `0x03 0x04` for fixed-width block-pairing checks. -/
-def rightBlock2 : FixedBytes 2 := natToFixedBytesLE 2 0x0403
-
-/-- Fixed-width `FixedBytes.pairBlocks` keeps left and right slots unambiguous and rejects block
-swaps (`pairBlocks left right ≠ pairBlocks right left`). -/
-theorem pairBlocks_slot_separation :
-    FixedBytes.pairBlocks leftBlock2 rightBlock2 (finProdFinEquiv (0, ⟨0, by decide⟩)) = 0x01 ∧
-      FixedBytes.pairBlocks leftBlock2 rightBlock2 (finProdFinEquiv (1, ⟨0, by decide⟩)) = 0x03 ∧
-      FixedBytes.pairBlocks leftBlock2 rightBlock2 ≠
-        FixedBytes.pairBlocks rightBlock2 leftBlock2 := by
-  refine ⟨?_, ?_, ?_⟩
-  · rw [FixedBytes.pairBlocks_left]
-    decide
-  · rw [FixedBytes.pairBlocks_right]
-    decide
-  · intro h
-    have h0 := congrFun h (finProdFinEquiv (0, ⟨0, by decide⟩))
-    rw [FixedBytes.pairBlocks_left, FixedBytes.pairBlocks_left] at h0
-    exact absurd h0 (by decide)
-
-/-! ## Category 6: Boundary overflows & modular wraparound -/
-
-/-- Total big-endian encoding `natToFixedBytesBE` silently wraps modulo `256 ^ k` at `2 ^ 8`,
-`2 ^ 16`, `2 ^ 32`, and `2 ^ 64`. -/
+/-- Direct kernel evaluation of silent modulo-`256 ^ k` wraparound in `natToFixedBytesBE` at
+1-, 2-, 4-, and 8-byte boundaries. -/
 theorem natToFixedBytesBE_silent_wraparound :
-    os2ip (natToFixedBytesBE 1 256).toList = 0 ∧
-      os2ip (natToFixedBytesBE 2 65536).toList = 0 ∧
-      os2ip (natToFixedBytesBE 4 (2 ^ 32)).toList = 0 ∧
-      os2ip (natToFixedBytesBE 8 (2 ^ 64)).toList = 0 := by
-  simp only [os2ip_natToFixedBytesBE]
+    (natToFixedBytesBE 1 256).toList = [0x00] ∧
+      (natToFixedBytesBE 2 65536).toList = [0x00, 0x00] ∧
+      (natToFixedBytesBE 4 (2 ^ 32)).toList = [0x00, 0x00, 0x00, 0x00] ∧
+      (natToFixedBytesBE 8 (2 ^ 64)).toList = List.replicate 8 0x00 := by
   decide
 
-/-- Little-endian `natToFixedBytesLE` silently wraps modulo `2 ^ (8 * k)` at byte, `u16`, and `u32`
-boundaries, colliding `2 ^ 32 + 7` with `7`. -/
-theorem natToFixedBytesLE_silent_wraparound_u16_u32 :
+/-- Direct kernel evaluation of silent modulo-`2 ^ (8 * k)` wraparound in `natToFixedBytesLE` at
+byte (`k = 1`), `u32` (`k = 4`), and `u64` (`k = 8`) boundaries. -/
+theorem natToFixedBytesLE_silent_wraparound_u8_u32_u64 :
     natToFixedBytesLE 1 256 = natToFixedBytesLE 1 0 ∧
-      natToFixedBytesLE 2 65536 = natToFixedBytesLE 2 0 ∧
       natToFixedBytesLE 4 (2 ^ 32) = natToFixedBytesLE 4 0 ∧
-      natToFixedBytesLE 4 (2 ^ 32 + 7) = natToFixedBytesLE 4 7 := by
-  decide
-
-/-- Little-endian `natToFixedBytesLE 8` silently wraps modulo `2 ^ 64`, colliding `2 ^ 64` with `0`
-and `2 ^ 64 + 0xdeadbeef` with `0xdeadbeef`. -/
-theorem natToFixedBytesLE_silent_wraparound_u64 :
-    natToFixedBytesLE 8 (2 ^ 64) = natToFixedBytesLE 8 0 ∧
+      natToFixedBytesLE 4 (2 ^ 32 + 7) = natToFixedBytesLE 4 7 ∧
+      natToFixedBytesLE 8 (2 ^ 64) = natToFixedBytesLE 8 0 ∧
       natToFixedBytesLE 8 (2 ^ 64 + 0xdeadbeef) = natToFixedBytesLE 8 0xdeadbeef := by
   decide
-
-/-- At the `u16` boundary `65535` vs. `65536`, `i2osp 2` agrees with `natToFixedBytesBE 2` below
-overflow and rejects `65536` with `none`, whereas `natToFixedBytesBE 2` wraps to `0`. -/
-theorem i2osp_vs_natToFixedBytesBE_boundary_divergence :
-    i2osp 2 65535 = some (natToFixedBytesBE 2 65535).toList ∧
-      i2osp 2 65536 = none ∧
-      os2ip (natToFixedBytesBE 2 65536).toList = 0 := by
-  refine ⟨i2osp_eq_natToFixedBytesBE (by decide), by decide, ?_⟩
-  rw [os2ip_natToFixedBytesBE]
 
 end CslibFrontierTests.Crypto.AdversarialVectors.ByteString
