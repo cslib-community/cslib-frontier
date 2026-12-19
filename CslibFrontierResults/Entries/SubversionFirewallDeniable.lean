@@ -63,8 +63,8 @@ register_result "elgamal-bit-leak-asa" where
     uniform bit-recovery probability 1 without a reverse firewall."
 
 register_result "cdno-translucent-set-sender-deniable" where
-  title := "CDNO translucent-set parity sender-deniable bit encryption: decryption error and \
-    O(1 / n) deniability bounds"
+  title := "CDNO translucent-set parity sender-deniable bit encryption: decryption error, \
+    unconditional 1 / n hybrid and consistency bounds, and single-slot translucency reduction"
   topic := "cryptography"
   sources := [
     { paper := CanettiDworkNaorOstrovsky1997, theorem := unverified, locator := unverified }
@@ -72,20 +72,21 @@ register_result "cdno-translucent-set-sender-deniable" where
   theorems := [
     Cslib.Crypto.Protocols.Subversion.Deniable.cdnoScheme_correctWithError,
     Cslib.Crypto.Protocols.Subversion.Deniable.cdnoScheme_hybrid_advantage_le,
-    Cslib.Crypto.Protocols.Subversion.Deniable.cdnoScheme_senderDeniableWithError_of_translucency
-  ]
-  corollaries := [
     Cslib.Crypto.Protocols.Subversion.Deniable.cdnoScheme_advantage_le_inv_add_hybrid,
     Cslib.Crypto.Protocols.Subversion.Deniable.cdnoScheme_consistencyCheck_advantage_le
   ]
+  corollaries := [
+    Cslib.Crypto.Protocols.Subversion.Deniable.translucentChallengeGame_false_cdnoSlotDistinguisher,
+    Cslib.Crypto.Protocols.Subversion.Deniable.translucentChallengeGame_true_cdnoSlotDistinguisher
+  ]
   review := .recorded
   scope := "The 2 * n-slot translucent-set parity bit-encryption construction over a finite \
-    TranslucentSet with false-positive density δ and statistical translucency ε_TS. Proves \
-    decryption error ≤ (2 * n) * δ, unconditional count-shift hybrid advantage ≤ 1 / n against \
-    all unbounded coercers, total real-vs-fake advantage ≤ 1 / n + ε_TS under \
-    ε_TS-statistical translucency, and consistency-check advantage ≤ 1 / n for every translucent \
-    set. Computational translucent-set instantiations and interactive receiver/bi-deniability \
-    remain out of scope."
+    TranslucentSet with false-positive density δ. Proves decryption error ≤ (2 * n) * δ, \
+    unconditional count-shift hybrid advantage ≤ 1 / n against all unbounded coercers, the \
+    triangle-inequality decomposition to the single-slot hybrid gap, exact single-slot black-box \
+    translucency reduction identities for cdnoSlotDistinguisher, and consistency-check advantage \
+    ≤ 1 / n for every translucent set. Computational PPT translucent-set instantiations, PPT \
+    certification of cdnoSlotDistinguisher, and interactive receiver/bi-deniability remain open."
 
 register_result "sender-deniable-impossibility-and-otp" where
   title := "Impossibility of zero-error public-key sender-deniability and exact zero-advantage \
@@ -100,6 +101,7 @@ register_result "sender-deniable-impossibility-and-otp" where
     Cslib.Crypto.Protocols.Subversion.Deniable.otpDeniableScheme_deniability_advantage_eq_zero
   ]
   corollaries := [
+    Cslib.Crypto.Protocols.Subversion.Deniable.not_senderDeniable_of_perfectCorrect,
     Cslib.Crypto.Protocols.Subversion.Deniable.deterministicBinding_advantage_eq_one,
     Cslib.Crypto.Protocols.Subversion.Deniable.elGamalDeniableScheme_deniability_advantage_eq_one
   ]

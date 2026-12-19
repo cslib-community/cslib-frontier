@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Algebra.Module.Defs
 public import Mathlib.Data.ZMod.Defs
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Probability.PMF.Bind
@@ -73,9 +74,9 @@ without knowing the secret key or plaintext.
   exact guessing probability `1 / 2`) against every unbounded distinguisher, even one knowing `sk`.
 * `Cslib.Crypto.Protocols.Subversion.exactSanitizing_preserves_lr_indistinguishable`,
   `Cslib.Crypto.Protocols.Subversion.exactSanitizing_preserves_lr_indistinguishableWithError`,
-  `Cslib.Crypto.Protocols.Subversion.firewall_preserves_lr_indistinguishable`: exact zero-loss and
-  general triangle-inequality LR-CPA security preservation across functionality-maintaining
-  subversions.
+  `Cslib.Crypto.Protocols.Subversion.firewall_preserves_lr_indistinguishable`: exact zero-loss
+  LR-CPA preservation across functionality-maintaining subversions, plus general
+  triangle-inequality LR-CPA preservation from LR undetectability and honest LR-CPA security.
 * `Cslib.Crypto.Protocols.Subversion.elGamalFirewall_exactSanitizing`,
   `Cslib.Crypto.Protocols.Subversion.elGamalFirewall_primeOrder_exactSanitizing`,
   `Cslib.Crypto.Protocols.Subversion.elGamalFirewall_keyExfiltration_advantage_eq_zero`,
@@ -89,10 +90,10 @@ without knowing the secret key or plaintext.
   `Cslib.Crypto.Protocols.Subversion.elGamalBitLeakASA_bitRecovery_eq_one`: concrete
   functionality-maintaining ElGamal ASA achieving exact exfiltration advantage `1` and bit recovery
   probability `1` without a firewall.
-* Concrete checked witnesses on `ZMod 5`: passthrough (`ReverseFirewall.id`) fails with
-  `Game.advantage = 1` (`zmod5_idFirewall_exfiltration_advantage_eq_one`), while `elGamalFirewall`
-  achieves `Game.advantage = 0 < 1` (`zmod5_elGamalFirewall_exfiltration_advantage_lt_one`) and
-  degenerate `g = 0` fails to sanitize (`zmod5_zeroGen_exfiltration_advantage_eq_one`).
+* Concrete checked witnesses on `ZMod 5` for all three canonical games (`KeyExfiltrationGame`,
+  `SubversionDetectGame`, and `lrGame`/`subvertedLRGame`): passthrough (`ReverseFirewall.id`) fails
+  with advantage `1` (or `4 / 5 ≥ 1 / 2` in detection), while `elGamalFirewall` achieves advantage
+  `0 < 1` (or `≤ 1 / 5 < 1` in LR-CPA), and degenerate `g = 0` fails to sanitize.
 
 ## Scope
 
@@ -475,6 +476,13 @@ structure LRAdversary (PK : Type*) (M : Type) (CT σ : Type*) where
     (A.choose kp.pk).bind fun ch =>
       (sub.enc s kp.pk (ch.pair.select b)).bind (A.guess ch.state)
 
+/-- Firewalled two-stage left-or-right (LR-CPA) game wrapping `sub` with reverse firewall `W` on
+`scheme`: definitionally `subvertedLRGame scheme (W.wrapSub sub) s A b`. -/
+@[expose] noncomputable def firewalledLRGame {PK SK CT S σ : Type*} {M : Type}
+    (scheme : RandomizedEncScheme PK SK M CT) (W : ReverseFirewall PK CT)
+    (sub : SubvertedEnc PK M CT S) (s : S) (A : LRAdversary PK M CT σ) (b : Bool) : Game :=
+  subvertedLRGame scheme (W.wrapSub sub) s A b
+
 /-! ### Generic reverse-firewall theorems -/
 
 /-- A reverse firewall `W` is **exact-sanitizing** for `scheme` if sanitizing any ciphertext `ct`
@@ -629,49 +637,52 @@ theorem exactSanitizing_preserves_lr_indistinguishableWithError
   rw [exactSanitizing_lr_advantage_eq (hW n) (hfm n) (s n) (A adv n)]
   exact hcpa adv hadv n
 
-/-- **General LR-CPA security preservation (`Game.Indistinguishable`)**: if a subverted LR game is
-indistinguishable from a reference honest LR game on both challenge bits and the reference scheme
-is LR-CPA secure, then the subverted scheme is LR-CPA secure (triangle inequality without requiring
-exact sanitization). -/
+/-- **General LR-CPA security preservation (`Game.Indistinguishable`)**: if wrapping `sub` with
+reverse firewall `W` is LR-indistinguishable from the honest scheme on both challenge bits
+(`hundetect`) and the honest scheme is LR-CPA secure (`hcpa`), then `(W n).wrapSub (sub n)` is
+LR-CPA secure (triangle inequality without requiring exact sanitization). -/
 theorem firewall_preserves_lr_indistinguishable
     {PK SK CT S σ : ℕ → Type*} {M : ℕ → Type} {Adversary : Type*}
-    (refScheme : ∀ n, RandomizedEncScheme (PK n) (SK n) (M n) (CT n))
-    (wrappedSub : ∀ n, SubvertedEnc (PK n) (M n) (CT n) (S n))
+    (scheme : ∀ n, RandomizedEncScheme (PK n) (SK n) (M n) (CT n))
+    (W : ∀ n, ReverseFirewall (PK n) (CT n))
+    (sub : ∀ n, SubvertedEnc (PK n) (M n) (CT n) (S n))
     (s : ∀ n, S n)
     (A : Adversary → ∀ n, LRAdversary (PK n) (M n) (CT n) (σ n))
     (Admissible : Adversary → Prop)
-    (hexfil : ∀ b : Bool, Game.Indistinguishable
-      (fun adv n => subvertedLRGame (refScheme n) (wrappedSub n) (s n) (A adv n) b)
-      (fun adv n => lrGame (refScheme n) (A adv n) b) Admissible)
+    (hundetect : ∀ b : Bool, Game.Indistinguishable
+      (fun adv n => firewalledLRGame (scheme n) (W n) (sub n) (s n) (A adv n) b)
+      (fun adv n => lrGame (scheme n) (A adv n) b) Admissible)
     (hcpa : Game.Indistinguishable
-      (fun adv n => lrGame (refScheme n) (A adv n) false)
-      (fun adv n => lrGame (refScheme n) (A adv n) true) Admissible) :
+      (fun adv n => lrGame (scheme n) (A adv n) false)
+      (fun adv n => lrGame (scheme n) (A adv n) true) Admissible) :
     Game.Indistinguishable
-      (fun adv n => subvertedLRGame (refScheme n) (wrappedSub n) (s n) (A adv n) false)
-      (fun adv n => subvertedLRGame (refScheme n) (wrappedSub n) (s n) (A adv n) true)
+      (fun adv n => subvertedLRGame (scheme n) ((W n).wrapSub (sub n)) (s n) (A adv n) false)
+      (fun adv n => subvertedLRGame (scheme n) ((W n).wrapSub (sub n)) (s n) (A adv n) true)
       Admissible :=
-  ((hexfil false).trans hcpa).trans (hexfil true).symm
+  ((hundetect false).trans hcpa).trans (hundetect true).symm
 
 /-- **General concrete LR-CPA security preservation (`Game.IndistinguishableWithError`)**:
-triangle-inequality combination giving concrete bound `ε_exf + ε_cpa + ε_exf`. -/
+triangle-inequality combination from LR-undetectability `ε_det` and honest LR-CPA bound `ε_cpa`,
+giving concrete bound `ε_det + ε_cpa + ε_det` for `(W n).wrapSub (sub n)`. -/
 theorem firewall_preserves_lr_indistinguishableWithError
     {PK SK CT S σ : ℕ → Type*} {M : ℕ → Type} {Adversary : Type*}
-    (refScheme : ∀ n, RandomizedEncScheme (PK n) (SK n) (M n) (CT n))
-    (wrappedSub : ∀ n, SubvertedEnc (PK n) (M n) (CT n) (S n))
+    (scheme : ∀ n, RandomizedEncScheme (PK n) (SK n) (M n) (CT n))
+    (W : ∀ n, ReverseFirewall (PK n) (CT n))
+    (sub : ∀ n, SubvertedEnc (PK n) (M n) (CT n) (S n))
     (s : ∀ n, S n)
     (A : Adversary → ∀ n, LRAdversary (PK n) (M n) (CT n) (σ n))
-    (Admissible : Adversary → Prop) (ε_exf ε_cpa : ℕ → ℝ≥0)
-    (hexfil : ∀ b : Bool, Game.IndistinguishableWithError
-      (fun adv n => subvertedLRGame (refScheme n) (wrappedSub n) (s n) (A adv n) b)
-      (fun adv n => lrGame (refScheme n) (A adv n) b) Admissible ε_exf)
+    (Admissible : Adversary → Prop) (ε_det ε_cpa : ℕ → ℝ≥0)
+    (hundetect : ∀ b : Bool, Game.IndistinguishableWithError
+      (fun adv n => firewalledLRGame (scheme n) (W n) (sub n) (s n) (A adv n) b)
+      (fun adv n => lrGame (scheme n) (A adv n) b) Admissible ε_det)
     (hcpa : Game.IndistinguishableWithError
-      (fun adv n => lrGame (refScheme n) (A adv n) false)
-      (fun adv n => lrGame (refScheme n) (A adv n) true) Admissible ε_cpa) :
+      (fun adv n => lrGame (scheme n) (A adv n) false)
+      (fun adv n => lrGame (scheme n) (A adv n) true) Admissible ε_cpa) :
     Game.IndistinguishableWithError
-      (fun adv n => subvertedLRGame (refScheme n) (wrappedSub n) (s n) (A adv n) false)
-      (fun adv n => subvertedLRGame (refScheme n) (wrappedSub n) (s n) (A adv n) true)
-      Admissible (fun n => ε_exf n + ε_cpa n + ε_exf n) :=
-  ((hexfil false).trans hcpa).trans (hexfil true).symm
+      (fun adv n => subvertedLRGame (scheme n) ((W n).wrapSub (sub n)) (s n) (A adv n) false)
+      (fun adv n => subvertedLRGame (scheme n) ((W n).wrapSub (sub n)) (s n) (A adv n) true)
+      Admissible (fun n => ε_det n + ε_cpa n + ε_det n) :=
+  ((hundetect false).trans hcpa).trans (hundetect true).symm
 
 /-! ### Concrete ElGamal scheme, re-randomization firewall, and algorithm substitution attack -/
 
@@ -1050,6 +1061,188 @@ theorem zmod5_zeroGen_exfiltration_advantage_eq_one (msg : ZMod 5) :
       cases b <;> simp
     rw [KeyExfiltrationGame.advantage, hrun false, hrun true,
       Game.advantage_pure_of_ne Bool.false_ne_true]
+
+/-- Concrete `ZMod 5` subversion-detection game using `elGamalBitLeakASA` with `secret = false`. -/
+@[expose] noncomputable def zmod5DetectGame (msg : ZMod 5) :
+    SubversionDetectGame (ZMod 5) (ZMod 5) (ZMod 5) (Ciphertext (ZMod 5)) Bool where
+  scheme := zmod5ElGamalScheme
+  sub := elGamalBitLeakASA 5 (1 : ZMod 5)
+  secret := false
+  msg := msg
+
+/-- Watchdog testing whether `ct.c₁ = 0` (detecting the `r = 0` branch of `elGamalBitLeakASA`). -/
+@[expose] noncomputable def zmod5ZeroC1Watchdog :
+    KeyPair (ZMod 5) (ZMod 5) → Ciphertext (ZMod 5) → Game :=
+  fun _ ct => PMF.pure (decide (ct.c₁ = 0))
+
+/-- **Negative attack witness (`SubversionDetectGame`)**: under the identity firewall,
+`zmod5ZeroC1Watchdog` detects `elGamalBitLeakASA` with `Game.advantage = 4 / 5` (`≥ 1 / 2`). -/
+theorem zmod5_idFirewall_detect_advantage_eq (msg : ZMod 5) :
+    ((zmod5DetectGame msg).withFirewall
+      (ReverseFirewall.id (ZMod 5) (Ciphertext (ZMod 5)))).advantage zmod5ZeroC1Watchdog =
+      4 / 5 := by
+  rw [SubversionDetectGame.withFirewall_id, SubversionDetectGame.advantage]
+  have hsub : (zmod5DetectGame msg).subvertedRun zmod5ZeroC1Watchdog = PMF.pure true := by
+    simp only [SubversionDetectGame.subvertedRun, zmod5DetectGame, elGamalBitLeakASA,
+      zmod5ZeroC1Watchdog, PMF.pure_bind, Bool.false_eq_true, ↓reduceIte]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kp _ => ?_
+    change PMF.pure (decide ((0 : ZMod 5) • (1 : ZMod 5) = 0)) = PMF.pure true
+    simp
+  have hhon : (zmod5DetectGame msg).honestRun zmod5ZeroC1Watchdog =
+      (PMF.uniformOfFintype (ZMod 5)).map fun r => decide (r = 0) := by
+    simp only [SubversionDetectGame.honestRun, zmod5DetectGame, zmod5ElGamalScheme,
+      honestElGamalScheme, PMF.bind_map, Function.comp_def]
+    have hinner (sk : ZMod 5) :
+        ((PMF.uniformOfFintype (ZMod 5)).bind fun r =>
+          zmod5ZeroC1Watchdog ⟨sk • 1, sk⟩ (enc 1 (sk • 1) msg r)) =
+        (PMF.uniformOfFintype (ZMod 5)).map fun r => decide (r = 0) := by
+      have hfn (r : ZMod 5) :
+          zmod5ZeroC1Watchdog ⟨sk • 1, sk⟩ (enc 1 (sk • 1) msg r) =
+            PMF.pure (decide (r = 0)) := by
+        change PMF.pure (decide (r • (1 : ZMod 5) = 0)) = PMF.pure (decide (r = 0))
+        simp [smul_eq_mul]
+      simp only [hfn]
+      exact PMF.bind_pure_comp (fun r : ZMod 5 => decide (r = 0)) (PMF.uniformOfFintype (ZMod 5))
+    simp only [hinner, PMF.bind_const]
+  have hpHon : Game.succProbability ((PMF.uniformOfFintype (ZMod 5)).map fun r => decide (r = 0)) =
+      (5 : ℝ≥0)⁻¹ := by
+    rw [Game.succProbability, PMF.map_apply, tsum_eq_single (0 : ZMod 5)]
+    · simp only [decide_true, ↓reduceIte, PMF.uniformOfFintype_apply, ZMod.card]
+      have h5 : (5 : ℝ≥0) ≠ 0 := by
+        intro h
+        have h' : (5 : ℝ) = 0 := congrArg NNReal.toReal h
+        linarith
+      change (((5 : ℝ≥0) : ENNReal)⁻¹).toNNReal = (5 : ℝ≥0)⁻¹
+      rw [← ENNReal.coe_inv h5, ENNReal.toNNReal_coe]
+    · intro r hr
+      simp [hr]
+  have hpTrue : Game.succProbability (PMF.pure true) = 1 := by
+    simp [Game.succProbability]
+  rw [hsub, hhon, ← NNReal.coe_inj, Game.coe_advantage, hpHon, hpTrue]
+  push_cast
+  rw [abs_of_neg (by linarith)]
+  linarith
+
+/-- Concrete `≥ 1 / 2` detection-failure witness for the identity firewall on `ZMod 5`. -/
+theorem zmod5_idFirewall_detect_advantage_ge_half (msg : ZMod 5) :
+    (1 / 2 : ℝ≥0) ≤ ((zmod5DetectGame msg).withFirewall
+      (ReverseFirewall.id (ZMod 5) (Ciphertext (ZMod 5)))).advantage zmod5ZeroC1Watchdog := by
+  rw [zmod5_idFirewall_detect_advantage_eq, ← NNReal.coe_le_coe]
+  push_cast
+  linarith
+
+/-- **Non-vacuity witness (`SubversionDetectGame`)**: `elGamalFirewall 5 1` achieves exact
+`Game.advantage = 0 < 1` against every watchdog `D` on `zmod5DetectGame`. -/
+theorem zmod5_elGamalFirewall_detect_advantage_lt_one (msg : ZMod 5)
+    (D : KeyPair (ZMod 5) (ZMod 5) → Ciphertext (ZMod 5) → Game) :
+    ((zmod5DetectGame msg).withFirewall
+      (elGamalFirewall 5 (1 : ZMod 5))).advantage D = 0 ∧
+      ((zmod5DetectGame msg).withFirewall
+        (elGamalFirewall 5 (1 : ZMod 5))).advantage D < 1 := by
+  have hz : ((zmod5DetectGame msg).withFirewall
+      (elGamalFirewall 5 (1 : ZMod 5))).advantage D = 0 :=
+    exactSanitizing_subversionDetect_advantage_eq_zero
+      (elGamalFirewall_primeOrder_exactSanitizing 5 (ZMod.card 5) (by decide)
+        (PMF.uniformOfFintype (ZMod 5)))
+      (honestElGamalScheme_correct 5 (1 : ZMod 5) (PMF.uniformOfFintype (ZMod 5)))
+      (elGamalBitLeakASA_functionalityMaintaining 5 (1 : ZMod 5)
+        (PMF.uniformOfFintype (ZMod 5))) D
+  exact ⟨hz, hz.symm ▸ zero_lt_one⟩
+
+/-- Trivial LR-CPA adversary choosing `(0, 1)` and testing whether `ct.c₂ = 1` (breaks clear-text
+ciphertexts emitted by `elGamalBitLeakASA` on `secret = false`). -/
+@[expose] noncomputable def zmod5ClearTextLRAdversary :
+    LRAdversary (ZMod 5) (ZMod 5) (Ciphertext (ZMod 5)) Unit where
+  choose _ := PMF.pure ⟨⟨0, 1⟩, ()⟩
+  guess _ ct := PMF.pure (decide (ct.c₂ = 1))
+
+/-- **Negative attack witness (`subvertedLRGame`)**: under the identity firewall,
+`elGamalBitLeakASA 5 1` with `secret = false` emits `⟨0, m⟩` in the clear, so
+`zmod5ClearTextLRAdversary` wins `subvertedLRGame` with exact `Game.advantage = 1`. -/
+theorem zmod5_idFirewall_subvertedLR_advantage_eq_one :
+    Game.advantage
+      (subvertedLRGame zmod5ElGamalScheme
+        ((ReverseFirewall.id (ZMod 5) (Ciphertext (ZMod 5))).wrapSub
+          (elGamalBitLeakASA 5 (1 : ZMod 5)))
+        false zmod5ClearTextLRAdversary false)
+      (subvertedLRGame zmod5ElGamalScheme
+        ((ReverseFirewall.id (ZMod 5) (Ciphertext (ZMod 5))).wrapSub
+          (elGamalBitLeakASA 5 (1 : ZMod 5)))
+        false zmod5ClearTextLRAdversary true) = 1 := by
+  have hgame (b : Bool) :
+      subvertedLRGame zmod5ElGamalScheme
+        ((ReverseFirewall.id (ZMod 5) (Ciphertext (ZMod 5))).wrapSub
+          (elGamalBitLeakASA 5 (1 : ZMod 5)))
+        false zmod5ClearTextLRAdversary b = PMF.pure b := by
+    simp only [subvertedLRGame, ReverseFirewall.id_wrapSub, elGamalBitLeakASA,
+      zmod5ClearTextLRAdversary, PMF.pure_bind, Bool.false_eq_true, ↓reduceIte]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun kp _ => ?_
+    cases b
+    · change PMF.pure (decide ((0 : ZMod 5) • kp.pk + (0 : ZMod 5) = 1)) = PMF.pure false
+      simp
+    · change PMF.pure (decide ((0 : ZMod 5) • kp.pk + (1 : ZMod 5) = 1)) = PMF.pure true
+      simp
+  rw [hgame false, hgame true, Game.advantage_pure_of_ne Bool.false_ne_true]
+
+/-- **Non-vacuity witness (`lrGame` & `subvertedLRGame`)**: on the exact same `ZMod 5` ElGamal ASA
+and `zmod5ClearTextLRAdversary`, both honest `lrGame` and `elGamalFirewall 5 1`-wrapped
+`subvertedLRGame` have `Game.advantage ≤ 1 / 5 < 1`. -/
+theorem zmod5_elGamalFirewall_subvertedLR_advantage_lt_one :
+    Game.advantage
+      (lrGame zmod5ElGamalScheme zmod5ClearTextLRAdversary false)
+      (lrGame zmod5ElGamalScheme zmod5ClearTextLRAdversary true) ≤ (5 : ℝ≥0)⁻¹ ∧
+    Game.advantage
+      (subvertedLRGame zmod5ElGamalScheme
+        ((elGamalFirewall 5 (1 : ZMod 5)).wrapSub (elGamalBitLeakASA 5 (1 : ZMod 5)))
+        false zmod5ClearTextLRAdversary false)
+      (subvertedLRGame zmod5ElGamalScheme
+        ((elGamalFirewall 5 (1 : ZMod 5)).wrapSub (elGamalBitLeakASA 5 (1 : ZMod 5)))
+        false zmod5ClearTextLRAdversary true) < 1 := by
+  have hlr :
+      Game.advantage
+        (lrGame zmod5ElGamalScheme zmod5ClearTextLRAdversary false)
+        (lrGame zmod5ElGamalScheme zmod5ClearTextLRAdversary true) ≤ (5 : ℝ≥0)⁻¹ := by
+    have hunf (b : Bool) :
+        lrGame zmod5ElGamalScheme zmod5ClearTextLRAdversary b =
+          (PMF.uniformOfFintype (ZMod 5)).bind fun sk =>
+            (PMF.uniformOfFintype (ZMod 5)).bind fun r =>
+              PMF.pure (decide (r * sk + (bif b then (1 : ZMod 5) else 0) = 1)) := by
+      simp only [lrGame, zmod5ElGamalScheme, honestElGamalScheme, zmod5ClearTextLRAdversary,
+        PMF.bind_map, PMF.pure_bind]
+      refine congrArg (PMF.bind _) (funext fun sk => congrArg (PMF.bind _) (funext fun r => ?_))
+      cases b
+      · change PMF.pure (decide (r • (sk • (1 : ZMod 5)) + 0 = 1)) = _
+        simp only [smul_eq_mul, mul_one, Bool.cond_false]
+      · change PMF.pure (decide (r • (sk • (1 : ZMod 5)) + 1 = 1)) = _
+        simp only [smul_eq_mul, mul_one, Bool.cond_true]
+    rw [hunf false, hunf true]
+    simp only [Bool.cond_false, Bool.cond_true]
+    have hagree : ∀ sk : ZMod 5, sk ∉ ({0} : Finset (ZMod 5)) →
+        ((PMF.uniformOfFintype (ZMod 5)).bind fun r =>
+          PMF.pure (decide (r * sk + 0 = 1))) =
+        ((PMF.uniformOfFintype (ZMod 5)).bind fun r =>
+          PMF.pure (decide (r * sk + 1 = 1))) := by
+      intro sk hsk
+      have hne : sk ≠ 0 := by simpa using hsk
+      have hshift (r : ZMod 5) : (r + sk⁻¹) * sk + 0 = r * sk + 1 := by
+        rw [add_zero, add_mul, inv_mul_cancel₀ hne]
+      simpa only [Equiv.coe_addRight, hshift] using
+        (Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addRight sk⁻¹)
+          (fun r : ZMod 5 => PMF.pure (decide (r * sk + 0 = 1)))).symm
+    have hbound := Game.advantage_bind_uniformOfFintype_of_notMem_le
+      ({0} : Finset (ZMod 5)) _ _ hagree
+    simpa only [Finset.card_singleton, Nat.cast_one, ZMod.card, Nat.cast_ofNat, one_div] using
+      hbound
+  have heq := elGamalFirewall_lr_advantage_eq 5
+    (ZMod.smul_left_bijective_of_card_eq (ZMod.card 5) (by decide : (1 : ZMod 5) ≠ 0)).surjective
+    (PMF.uniformOfFintype (ZMod 5)) (elGamalBitLeakASA 5 (1 : ZMod 5))
+    (elGamalBitLeakASA_functionalityMaintaining 5 (1 : ZMod 5) (PMF.uniformOfFintype (ZMod 5)))
+    false zmod5ClearTextLRAdversary
+  have hlt : ((5 : ℝ≥0)⁻¹ : ℝ≥0) < 1 := by
+    rw [← NNReal.coe_lt_coe]
+    push_cast
+    linarith
+  exact ⟨hlr, heq.symm ▸ lt_of_le_of_lt hlr hlt⟩
 
 end ConcreteWitnesses
 
