@@ -21,16 +21,9 @@ import Mathlib.Data.List.GetD
 /-!
 # Planarity fields for the Plesník grid drawing
 
-The concrete route families rule out singleton routes. The exact endpoint lookups and
-nonzero outdegrees reduce certification of the drawing to its pairwise route contacts.
-The closing route, inter-clause bridges, and transfers between the clause, relay and
-variable regions occur at unique indices and already have the required contacts.
-Clause-cap arcs also have unique indices and the required contacts.
-
-## Main definitions
-
-* `CheckedRoute`: route families whose contacts with all listed routes are certified here.
-* `GridRelayVariableRoute`: relay, fan, and signed-station connectors in the remaining cases.
+The concrete route families rule out singleton routes. Exact endpoint lookups and
+nonzero outdegrees reduce planarity to pairwise route contacts. The route classification
+then proves that distinct edge routes can meet only at their shared endpoints.
 
 ## Main results
 
@@ -41,8 +34,7 @@ Clause-cap arcs also have unique indices and the required contacts.
 * `gridDrawing_existsUnique_clauseBridge`: each inter-clause bridge occurs exactly once.
 * `gridDrawing_existsUnique_clauseTurn`: the turn to the first relay occurs exactly once
   when the formula has a clause.
-* `gridDrawing_planar_of_routeContacts`: endpoint contacts of the remaining listed route pairs
-  suffice for a planar orthogonal drawing of the numbered graph.
+* `gridDrawing_planar`: the selected routes form a planar orthogonal drawing.
 -/
 
 public section
@@ -51,7 +43,7 @@ namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal
 open Graph.OrthogonalDrawing (sourceRoute sourceRoute_length_ge_two sourceRoute_regular
-  support_sourceRoute)
+  support_sourceRoute SharedRouteEndpoint)
 
 variable {n : ℕ}
 
@@ -210,13 +202,6 @@ private theorem gridSourceRoute_length_ge_two (F : Formula n) {x : ℕ} {r : Rou
     | internal _ _ arc => exact arc.length_ge_two_of_subset subset_rfl
     | station positive => exact complementStationRoute_length_ge_two F v positive true
 
-private theorem directedGraph_endpoints_declared (F : Formula n) {e : ℕ × ℕ}
-    (he : e ∈ (directedGraph F).edges) :
-    e.1 ∈ (directedGraph F).vertices ∧ e.2 ∈ (directedGraph F).vertices := by
-  rw [directedGraph_edges] at he
-  obtain ⟨⟨⟨u, _⟩, v⟩, _, rfl⟩ := List.mem_map.mp he
-  exact ⟨mem_listed_vertex.mpr u.isLt, mem_listed_vertex.mpr v.isLt⟩
-
 private theorem gridDrawing_position_lookup (F : Formula n) {v : ℕ}
     (hv : v ∈ (directedGraph F).vertices) :
     (gridDrawing F).positions[v]? =
@@ -298,6 +283,42 @@ private theorem gridDrawing_edge_eq_of_endpoint_lookups (F : Formula n)
     (gridDrawing_position_inj F onV hv
       (Option.some.inj (finish.symm.trans (last.trans (gridDrawing_position_lookup F hv)))))
 
+private theorem gridDrawing_indices_eq_of_endpoint_lookups (F : Formula n)
+    {i j : Fin (directedGraph F).edges.length} {u v : ℕ}
+    (edge : (u, v) ∈ (directedGraph F).edges)
+    {test : ℕ × ℕ → Bool} (count : (directedGraph F).edges.countP test = 1)
+    (accept : test (u, v) = true)
+    (head : ((gridDrawing F).routes.getD i.val []).head? = (gridDrawing F).positions[u]?)
+    (last : ((gridDrawing F).routes.getD i.val []).getLast? = (gridDrawing F).positions[v]?)
+    (sameHead : ((gridDrawing F).routes.getD i.val []).head? =
+      ((gridDrawing F).routes.getD j.val []).head?)
+    (sameLast : ((gridDrawing F).routes.getD i.val []).getLast? =
+      ((gridDrawing F).routes.getD j.val []).getLast?) : i = j := by
+  have ei := gridDrawing_edge_eq_of_endpoint_lookups F i.isLt edge head last
+  have ej := gridDrawing_edge_eq_of_endpoint_lookups F j.isLt edge
+    (sameHead.symm.trans head) (sameLast.symm.trans last)
+  obtain ⟨_, _, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
+  refine (unique i ?_).trans (unique j ?_).symm
+  · change test (directedGraph F).edges[i.val] = true
+    rwa [ei]
+  · change test (directedGraph F).edges[j.val] = true
+    rwa [ej]
+
+private theorem gridDrawing_indices_eq_of_drawn (F : Formula n)
+    {r : Route} {u v : ℕ} (edge : (u, v) ∈ (directedGraph F).edges)
+    (head : r.head? = (gridVertexPositions F)[u]?)
+    (last : r.getLast? = (gridVertexPositions F)[v]?)
+    {test : ℕ × ℕ → Bool} (count : (directedGraph F).edges.countP test = 1)
+    (accept : test (u, v) = true)
+    {i j : Fin (directedGraph F).edges.length}
+    (hi : (gridDrawing F).routes.getD i.val [] = r)
+    (hj : (gridDrawing F).routes.getD j.val [] = r) : i = j := by
+  rw [← gridDrawing_positions] at head last
+  have same := hi.trans hj.symm
+  exact gridDrawing_indices_eq_of_endpoint_lookups F edge count accept
+    ((congrArg List.head? hi).trans head) ((congrArg List.getLast? hi).trans last)
+    (congrArg List.head? same) (congrArg List.getLast? same)
+
 /-- If either endpoint is an added tile vertex, the ordered endpoints of a
 selected route determine its edge occurrence. -/
 private theorem gridDrawing_index_eq_of_added_endpoint (F : Formula n)
@@ -311,16 +332,10 @@ private theorem gridDrawing_index_eq_of_added_endpoint (F : Formula n)
       ((gridDrawing F).routes.getD j.val []).getLast?) : i = j := by
   have edge := List.getElem_mem i.isLt
   obtain ⟨_, _, start, finish, _⟩ := gridDrawing_route F i.isLt
-  have eq := gridDrawing_edge_eq_of_endpoint_lookups F j.isLt edge
-    (head.symm.trans start) (last.symm.trans finish)
   have count := added.elim (fun src => directedGraph_count_added_arc F src edge)
     (fun dst => directedGraph_count_arc_to_added F dst edge)
-  obtain ⟨_, _, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
-  exact (unique i (beq_iff_eq.mpr rfl)).trans (unique j (beq_iff_eq.mpr eq)).symm
-
-private abbrev SharedRouteEndpoint (r s : Route) (p : ℝ × ℝ) : Prop :=
-  ∃ a : Point, p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
-    (s.head? = some a ∨ s.getLast? = some a)
+  exact gridDrawing_indices_eq_of_endpoint_lookups F edge count (beq_iff_eq.mpr rfl)
+    start finish head last
 
 /-- If two distinct listed occurrences are drawn by bare tile arcs and the first
 starts at an added vertex, their routes meet only at a shared endpoint. -/
@@ -428,20 +443,26 @@ private theorem directedGraph_count_hostReturn (F : Formula n) :
     omega
   simpa only [label] using directedGraph_count_base_source F src basic alternate
 
-private theorem directedGraph_count_relayToStations (F : Formula n)
-    (h : 0 < (relayNames F).length) :
-    (directedGraph F).edges.countP (fun e => e.1 == relayToStationsSource F) = 1 := by
-  let station : Fin (relayNames F).length := ⟨(relayNames F).length - 1, by omega⟩
+private theorem directedGraph_count_relayExit (F : Formula n)
+    (station : Fin (relayNames F).length) :
+    (directedGraph F).edges.countP (fun e => e.1 == 24 * F.length + 2 * station.val + 1) = 1 := by
   let a := Numbering.baseNumbering F.length (relayNames F).length n
   let src : Fin a.size := ⟨24 * F.length + 2 * station.val + 1, by
     rw [show a.size = _ from Numbering.base_size _ _ _]
     have := station.isLt
     omega⟩
   obtain ⟨basic, _, alternate⟩ := Numbering.baseRelayBridge_basic (m := F.length) (n := n) station
-  have label : src.val = relayToStationsSource F := by
-    dsimp only [src, station, relayToStationsSource]
+  exact directedGraph_count_base_source F src basic alternate
+
+private theorem directedGraph_count_relayToStations (F : Formula n)
+    (h : 0 < (relayNames F).length) :
+    (directedGraph F).edges.countP (fun e => e.1 == relayToStationsSource F) = 1 := by
+  let station : Fin (relayNames F).length := ⟨(relayNames F).length - 1, by omega⟩
+  have label : 24 * F.length + 2 * station.val + 1 = relayToStationsSource F := by
+    dsimp only [station, relayToStationsSource]
     omega
-  simpa only [label] using directedGraph_count_base_source F src basic alternate
+  rw [← label]
+  exact directedGraph_count_relayExit F station
 
 private theorem GridSourceRoute.eq_hostReturn_of_source {F : Formula n} {r : Route}
     (kind : GridSourceRoute F (hostReturnSource F) r) : r = hostReturn F := by
@@ -624,7 +645,6 @@ private theorem gridDrawing_indices_eq_of_clauseCap (F : Formula n) (c : Fin F.l
   let e := ThreeOr.capGraph.edges[k.val]
   let u := 24 * c.val + e.1
   let v := 24 * c.val + e.2
-  let cap := (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse
   have listedCap : e ∈ ThreeOr.capGraph.edges := List.getElem_mem k.isLt
   rw [ThreeOr.capGraph_edges] at listedCap
   obtain ⟨a, _, ha⟩ := List.mem_flatMap.mp listedCap
@@ -633,20 +653,12 @@ private theorem gridDrawing_indices_eq_of_clauseCap (F : Formula n) (c : Fin F.l
     dsimp only [u, v]
     rw [← he]
     exact directedGraph_count_clause_cap_arc F c hb
-  obtain ⟨_, _, unique⟩ := List.existsUnique_fin_of_countP_eq_one count
   obtain ⟨edge, _, _, head, last, _⟩ := clauseCapRoute_draws_arc F c k
-  rw [← gridDrawing_positions] at head last
-  have identify (t : Fin (directedGraph F).edges.length)
-      (atCap : (gridDrawing F).routes.getD t.val [] = cap) :
-      (directedGraph F).edges[t.val] = (u, v) :=
-    gridDrawing_edge_eq_of_endpoint_lookups F t.isLt edge
-      ((congrArg List.head? atCap).trans head) ((congrArg List.getLast? atCap).trans last)
-  exact (unique i (beq_iff_eq.mpr (identify i hi))).trans
-    (unique j (beq_iff_eq.mpr (identify j hj))).symm
+  exact gridDrawing_indices_eq_of_drawn F edge head last count (beq_iff_eq.mpr rfl) hi hj
 
 /-- The closing route, clause bridges and caps, and host transfers whose contacts
 with all other listed routes are already certified. -/
-inductive CheckedRoute (F : Formula n) : Route → Prop
+private inductive CheckedRoute (F : Formula n) : Route → Prop
   /-- The return from the last signed station to the start of the host cycle. -/
   | closing : CheckedRoute F (hostReturn F)
   /-- The transfer from the last relay to the first signed station. -/
@@ -708,12 +720,15 @@ private theorem GridInternalRoute.contact_columnArm {F : Formula n}
   · exact Or.inl atJoin
   · exact Or.inr atJoin
 
-private theorem gridDrawing_added_of_join (F : Formula n)
-    (i : Fin (directedGraph F).edges.length) (a : ColumnArmJoin F)
-    (eq : (gridDrawing F).routes.getD i.val [] = a.route) :
+private theorem gridDrawing_added_of_endpoint (F : Formula n)
+    (i : Fin (directedGraph F).edges.length) {r : Route} {exit : Bool}
+    (eq : (gridDrawing F).routes.getD i.val [] = r)
+    (lookup : ∃ v, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ v ∧
+      (if exit then r.head? else r.getLast?) = (gridVertexPositions F)[v]? ∧
+      v < (gridVertexPositions F).length) :
     let bound := (Numbering.baseNumbering F.length (relayNames F).length n).size
     bound ≤ (directedGraph F).edges[i.val].1 ∨ bound ≤ (directedGraph F).edges[i.val].2 := by
-  obtain ⟨v, fresh, lookup, hv⟩ := a.internal_endpoint_lookup
+  obtain ⟨v, fresh, lookup, hv⟩ := lookup
   have vv : v ∈ (directedGraph F).vertices :=
     mem_listed_vertex.mpr (length_gridVertexPositions F ▸ hv)
   obtain ⟨hu, hw⟩ := directedGraph_endpoints_declared F (List.getElem_mem i.isLt)
@@ -724,7 +739,7 @@ private theorem gridDrawing_added_of_join (F : Formula n)
       (fromU : p = some ((directedGraph F).drawingPosition (gridDrawing F) u))
       (fromV : p = some ((directedGraph F).drawingPosition (gridDrawing F) v)) : v = u :=
     gridDrawing_position_inj F vv uMem (Option.some.inj (fromV.symm.trans fromU))
-  by_cases h : a.exit = true
+  by_cases h : exit = true
   · simp only [h, ite_true] at lookup
     exact Or.inl (recover hu start lookup ▸ fresh)
   · simp only [h] at lookup
@@ -742,7 +757,7 @@ private theorem GridColumnArmRoute.contact_of_joined {F : Formula n}
   obtain ⟨b, hb⟩ := hj
   by_cases same : a.arm.wall = b.arm.wall
   · have eq := ha.trans ((a.route_eq_of_wall_eq b same).trans hb.symm)
-    have added := gridDrawing_added_of_join F i a ha
+    have added := gridDrawing_added_of_endpoint F i ha a.internal_endpoint_lookup
     exact (ne (gridDrawing_index_eq_of_added_endpoint F added
       (congrArg List.head? eq) (congrArg List.getLast? eq))).elim
   · rw [ha] at hp
@@ -750,48 +765,151 @@ private theorem GridColumnArmRoute.contact_of_joined {F : Formula n}
     rw [ha, hb]
     exact a.contact_of_wall_ne b same hp hq
 
-/-- The relay, fan, and signed-station connectors whose contacts can remain after
-checking the clause region, host transfers, internal tile arcs, and column arms. -/
-inductive GridRelayVariableRoute (F : Formula n) : Route → Prop
-  /-- A bridge between adjacent relay vertices of a column. -/
-  | relayBridge (j : Fin (columns F)) (lane : ℕ) (near : lane + 1 < 3 * F.length) :
-      GridRelayVariableRoute F
-        (if j.val % 2 = 0 then (Layout.relayBridge j.val lane).reverse
-          else Layout.relayBridge j.val lane)
-  /-- A turn between consecutive relay columns. -/
-  | relayTurn (j : Fin (columns F)) (next : j.val + 1 < columns F) :
-      GridRelayVariableRoute F (Layout.relayTurn j.val (3 * F.length) (j.val % 2 == 0))
-  /-- An arc joining a final-column relay to a fan tile. -/
-  | fanRelay (lane : Fin (grouped F).length) (exit : Bool) :
-      GridRelayVariableRoute F (fanRelayLinkRoute F lane exit)
-  /-- An arc between adjacent fan tiles serving the same sign. -/
-  | fanNext (a b : Fin (grouped F).length) (adjacent : a.val + 1 = b.val)
-      (same : target F (grouped F)[a.val] = target F (grouped F)[b.val]) :
-      GridRelayVariableRoute F (fanTileLinkRoute F a b)
-  /-- An arc joining the first or last fan tile of a sign to its station. -/
-  | fanStation (lane : Fin (grouped F).length) (exit : Bool)
-      (atEnd : ∀ j : Fin (grouped F).length,
-        target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
-          if exit then j ≤ lane else lane ≤ j) :
-      GridRelayVariableRoute F (stationFanLinkRoute F lane exit)
-  /-- An arc at the complement tile serving a signed station. -/
-  | complement (v : Fin (n + 1)) (positive exit : Bool) :
-      GridRelayVariableRoute F (complementStationRoute F v positive exit)
-  /-- The alternate arc of a station with no fan. -/
-  | emptyStation (v : Fin (n + 1)) (positive : Bool)
-      (empty : ∀ o ∈ grouped F,
-        (Base.signedVariable v positive : Name F) ≠ .variable (target F o).1 (target F o).2) :
-      GridRelayVariableRoute F (emptyStationRoute F (2 * v.val + (!positive).toNat))
-  /-- A bridge continuing to the next signed station. -/
-  | variableBridge (v : Fin (n + 1)) (positive : Bool) (next : v.val < n ∨ positive = true) :
-      GridRelayVariableRoute F (Layout.variableBridge F (2 * v.val + (!positive).toNat))
+private theorem GridRelayConnector.at_relayExit {F : Formula n} {r : Route}
+    (kind : GridRelayConnector F r) :
+    ∃ (station : Fin (relayNames F).length) (v : ℕ),
+      let u := 24 * F.length + 2 * station.val + 1
+      (u, v) ∈ (directedGraph F).edges ∧
+        r.head? = (gridVertexPositions F)[u]? ∧ r.getLast? = (gridVertexPositions F)[v]? := by
+  let lanes := 3 * F.length
+  cases kind with
+  | bridge j lane near =>
+    let step := if j.val % 2 = 0 then lanes - 1 - (lane + 1) else lane
+    have below : step < lanes := by dsimp only [step, lanes]; split <;> omega
+    let rank := j.val * lanes + step
+    have h : (j.val + 1) * lanes ≤ columns F * lanes :=
+      Nat.mul_le_mul_right lanes j.isLt
+    rw [Nat.add_mul, Nat.one_mul] at h
+    let station : Fin (relayNames F).length := ⟨rank, by
+      rw [relay_count]
+      change j.val * lanes + step < columns F * lanes
+      omega⟩
+    obtain ⟨edge, ends⟩ := relayBridge_draws_arc F j lane near
+    refine ⟨station, _, edge, ?_⟩
+    dsimp only [station, rank, step, lanes]
+    by_cases down : j.val % 2 = 0
+    · simp only [down, ite_true, List.head?_reverse, List.getLast?_reverse] at ends ⊢
+      exact ⟨ends.1.symm, ends.2.symm⟩
+    · simp only [down, ite_false] at ends ⊢
+      exact ⟨ends.1.symm, ends.2.symm⟩
+  | turn j next =>
+    have pos : 0 < lanes := by
+      have h := next.trans_le (columns_eq F).le
+      dsimp only [lanes]
+      omega
+    have bound := Nat.mul_lt_mul_of_pos_right next pos
+    have first : 0 < (j.val + 1) * lanes := Nat.mul_pos (Nat.succ_pos _) pos
+    let station : Fin (relayNames F).length :=
+      ⟨(j.val + 1) * lanes - 1, by
+        rw [relay_count]
+        change (j.val + 1) * lanes - 1 < columns F * lanes
+        omega⟩
+    obtain ⟨edge, head, last⟩ := relayTurn_draws_arc F j next
+    have label : 24 * F.length + 2 * station.val + 1 =
+        24 * F.length + 2 * ((j.val + 1) * lanes) - 1 := by
+      dsimp only [station]
+      omega
+    exact ⟨station, _, label.symm ▸ edge, label.symm ▸ head.symm, last.symm⟩
+
+private theorem GridRelayConnector.index_eq {F : Formula n} {r : Route}
+    (kind : GridRelayConnector F r) {i j : Fin (directedGraph F).edges.length}
+    (hi : (gridDrawing F).routes.getD i.val [] = r)
+    (hj : (gridDrawing F).routes.getD j.val [] = r) : i = j := by
+  obtain ⟨station, _, edge, head, last⟩ := kind.at_relayExit
+  exact gridDrawing_indices_eq_of_drawn F edge head last
+    (directedGraph_count_relayExit F station) (beq_iff_eq.mpr rfl) hi hj
+
+private theorem gridDrawing_indices_eq_of_variableBridge (F : Formula n)
+    (v : Fin (n + 1)) (positive : Bool) (next : v.val < n ∨ positive = true)
+    {i j : Fin (directedGraph F).edges.length}
+    (hi : (gridDrawing F).routes.getD i.val [] = variableBridge F (2 * v.val + (!positive).toNat))
+    (hj : (gridDrawing F).routes.getD j.val [] = variableBridge F (2 * v.val + (!positive).toNat)) :
+    i = j := by
+  let a := Numbering.baseNumbering F.length (relayNames F).length n
+  let rank := 2 * v.val + (!positive).toNat
+  let u := 24 * F.length + 2 * (relayNames F).length + 2 * rank + 1
+  let src : Fin a.size := ⟨u, by
+    rw [Numbering.base_size]
+    have hv := v.isLt
+    have bit : (!positive).toNat ≤ 1 := by cases positive <;> decide
+    dsimp only [u, rank]
+    omega⟩
+  obtain ⟨basic, _, alternate⟩ := Numbering.baseVariableBridge_basic
+    (m := F.length) (r := (relayNames F).length) v positive next
+  obtain ⟨edge, head, last, _⟩ := variableBridge_draws_arc F v positive next
+  exact gridDrawing_indices_eq_of_drawn F edge head.symm last.symm
+    (directedGraph_count_base_source F src basic alternate) (beq_iff_eq.mpr rfl) hi hj
+
+private theorem GridRelayConnector.eq_of_contact {F : Formula n} {r s : Route}
+    (a : GridRelayConnector F r) (b : GridRelayConnector F s) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support s) : r = s := by
+  cases a with
+  | bridge i l near =>
+    rw [relayBridge_support_oriented] at hp
+    cases b with
+    | bridge j k _ =>
+      rw [relayBridge_support_oriented] at hq
+      obtain ⟨eq, rfl⟩ := relayBridge_bridge_contact hp hq
+      exact congrArg (fun t : ℕ => if t % 2 = 0 then (relayBridge t l).reverse
+        else relayBridge t l) eq
+    | turn j _ =>
+      exact (Set.disjoint_left.mp
+        (relayTurn_disjoint_bridge j.val i.val _ l _ near) hq hp).elim
+  | turn i next =>
+    cases b with
+    | bridge j k near =>
+      rw [relayBridge_support_oriented] at hq
+      exact (Set.disjoint_left.mp
+        (relayTurn_disjoint_bridge i.val j.val _ k _ near) hp hq).elim
+    | turn j _ =>
+      have pos : 0 < 3 * F.length := by
+        have h := next.trans_le (columns_eq F).le
+        omega
+      rcases lt_trichotomy i.val j.val with lt | eq | gt
+      · exact (Set.disjoint_left.mp (relayTurn_disjoint_turn lt pos) hp hq).elim
+      · rw [eq]
+      · exact (Set.disjoint_left.mp (relayTurn_disjoint_turn gt pos) hq hp).elim
+
+private theorem GridInternalRoute.disjoint_relayConnector {F : Formula n}
+    {i : Fin (directedGraph F).edges.length} (internal : GridInternalRoute F i)
+    {r : Route} (connector : GridRelayConnector F r) :
+    Disjoint (support r) (support ((gridDrawing F).routes.getD i.val [])) := by
+  obtain ⟨_, _, tile, plan, _, _, arc, _, trace⟩ := internal
+  rw [trace]
+  exact connector.disjoint_patchArc (show tile ∈ placedPatches F by simp [plan]) arc
+
+private theorem GridColumnArmRoute.contact_relayConnector {F : Formula n} {r s : Route}
+    (arm : GridColumnArmRoute F r) (connector : GridRelayConnector F s) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support s) : SharedRouteEndpoint r s p := by
+  obtain ⟨a, rfl⟩ := arm
+  obtain ⟨point, outer, atRelay⟩ := a.contact_relayConnector connector hp hq
+  refine ⟨a.arm.outer, point, ?_, atRelay⟩
+  split at outer
+  · exact Or.inr outer
+  · exact Or.inl outer
+
+private theorem GridVariableConnector.contact_join {F : Formula n} {r s : Route}
+    (connector : GridVariableConnector F r) (arm : GridColumnArmRoute F s) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support s) : SharedRouteEndpoint r s p := by
+  obtain ⟨a, rfl⟩ := arm
+  obtain ⟨point, atR, atArm⟩ := connector.contact_columnArm a hp hq
+  refine ⟨a.arm.outer, point, atR, ?_⟩
+  split at atArm
+  · exact Or.inr atArm
+  · exact Or.inl atArm
+
+private theorem GridVariableConnector.contact_relay {F : Formula n} {r s : Route}
+    (connector : GridVariableConnector F r) (relay : GridRelayConnector F s) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support s) : SharedRouteEndpoint r s p := by
+  obtain ⟨_, _, point, atR, atS⟩ := connector.contact_relayConnector relay hp hq
+  exact ⟨_, point, atR, atS⟩
 
 private theorem gridDrawing_classify_source (F : Formula n)
     (i : Fin (directedGraph F).edges.length) {x : ℕ} {r : Route}
     (kind : GridSourceRoute F x r) (source : (directedGraph F).edges[i.val].1 = x)
     (route : (gridDrawing F).routes.getD i.val [] = r) :
-    CheckedRoute F r ∨ (GridInternalRoute F i ∨ GridColumnArmRoute F r) ∨
-      GridRelayVariableRoute F r := by
+    CheckedRoute F r ∨ (GridInternalRoute F i ∨ GridColumnArmRoute F r ∨ GridRelayConnector F r) ∨
+      GridVariableConnector F r := by
   cases kind with
   | clause c u localRoute =>
     cases localRoute with
@@ -802,17 +920,17 @@ private theorem gridDrawing_classify_source (F : Formula n)
       have index : F.length - 1 = c.val := by omega
       exact Or.inl (index ▸ CheckedRoute.clauseTurn nonempty)
     | arm literal j _ k _ _ port tag _ =>
-      exact Or.inr (Or.inl (Or.inr
-        (ColumnArmJoin.exists_clause F j k c literal port tag false)))
+      exact Or.inr (Or.inl (Or.inr (Or.inl
+        (ColumnArmJoin.exists_clause F j k c literal port tag false))))
   | relay station exit localRoute =>
     cases localRoute with
     | columnArm j k east adjacent l lane port tag _ =>
-      exact Or.inr (Or.inl (Or.inr (by
+      exact Or.inr (Or.inl (Or.inr (Or.inl (by
         simpa only [Bool.false_eq_true, ite_false, Bool.bne_false] using
-          ColumnArmJoin.exists_relay F j k east adjacent l lane port tag.2 false)))
+          ColumnArmJoin.exists_relay F j k east adjacent l lane port tag.2 false))))
     | fan lane _ => exact Or.inr (Or.inr (.fanRelay lane false))
-    | bridge j lane near _ => exact Or.inr (Or.inr (.relayBridge j lane near))
-    | turn j next _ => exact Or.inr (Or.inr (.relayTurn j next))
+    | bridge j lane near _ => exact Or.inr (Or.inl (Or.inr (Or.inr (.bridge j lane near))))
+    | turn j next _ => exact Or.inr (Or.inl (Or.inr (Or.inr (.turn j next))))
     | toStations last =>
       have nonempty : F ≠ [] := by
         rintro rfl
@@ -832,11 +950,11 @@ private theorem gridDrawing_classify_source (F : Formula n)
     | internal u v arc =>
       exact Or.inr (Or.inl (Or.inl ⟨before, after, _, plan, u, v, arc, source, route⟩))
     | clause port _ c literal _ _ tag _ =>
-      exact Or.inr (Or.inl (Or.inr
-        (ColumnArmJoin.exists_clause F j l c literal port tag true)))
+      exact Or.inr (Or.inl (Or.inr (Or.inl
+        (ColumnArmJoin.exists_clause F j l c literal port tag true))))
     | relay port lane k east adjacent tag _ =>
-      exact Or.inr (Or.inl (Or.inr
-        (ColumnArmJoin.exists_relay F j k east adjacent l lane port tag true)))
+      exact Or.inr (Or.inl (Or.inr (Or.inl
+        (ColumnArmJoin.exists_relay F j k east adjacent l lane port tag true))))
   | fan lane before after plan u localRoute =>
     cases localRoute with
     | internal u v arc =>
@@ -850,49 +968,87 @@ private theorem gridDrawing_classify_source (F : Formula n)
       exact Or.inr (Or.inl (Or.inl ⟨before, after, _, plan, u, w, arc, source, route⟩))
     | station positive => exact Or.inr (Or.inr (.complement v positive true))
 
-private theorem gridDrawing_contact_or_remaining (F : Formula n)
+private theorem GridInternalRoute.contact_variable {F : Formula n}
+    {i : Fin (directedGraph F).edges.length} (internal : GridInternalRoute F i)
+    {r : Route} (connector : GridVariableConnector F r) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support ((gridDrawing F).routes.getD i.val [])) :
+    SharedRouteEndpoint r ((gridDrawing F).routes.getD i.val []) p := by
+  obtain ⟨_, _, tile, plan, _, _, arc, _, trace⟩ := internal
+  have mem : tile ∈ placedPatches F := by simp [plan]
+  rw [trace] at hq ⊢
+  exact connector.contact_internal mem arc hp hq
+
+private theorem GridVariableConnector.index_eq {F : Formula n} {r : Route}
+    (kind : GridVariableConnector F r) {i j : Fin (directedGraph F).edges.length}
+    (hi : (gridDrawing F).routes.getD i.val [] = r)
+    (hj : (gridDrawing F).routes.getD j.val [] = r) : i = j := by
+  have withTile {exit : Bool}
+      (lookup : ∃ v, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ v ∧
+        (if exit then r.head? else r.getLast?) = (gridVertexPositions F)[v]? ∧
+        v < (gridVertexPositions F).length) : i = j := by
+    have added := gridDrawing_added_of_endpoint F i hi lookup
+    have same := hi.trans hj.symm
+    exact gridDrawing_index_eq_of_added_endpoint F added
+      (congrArg List.head? same) (congrArg List.getLast? same)
+  cases kind with
+  | fanRelay lane exit => exact withTile (fanRelayLinkRoute_internal_endpoint_lookup F lane exit)
+  | fanNext a b adjacent same =>
+    exact withTile (exit := true) (fanTileLinkRoute_internal_endpoint_lookup F a b adjacent same)
+  | fanStation lane exit extreme =>
+    exact withTile (stationFanLinkRoute_internal_endpoint_lookup F lane exit extreme)
+  | complement v positive exit =>
+    exact withTile (complementStationRoute_internal_endpoint_lookup F v positive exit)
+  | emptyStation v positive empty =>
+    obtain ⟨edge, head, last, _⟩ := emptyStationRoute_draws_arc F v positive empty
+    exact gridDrawing_indices_eq_of_drawn F edge head.symm last.symm
+      (emptyStationRoute_arc_count F v positive empty) (beq_iff_eq.mpr rfl) hi hj
+  | variableBridge v positive next =>
+    exact gridDrawing_indices_eq_of_variableBridge F v positive next hi hj
+
+private theorem gridDrawing_contact (F : Formula n)
     {i j : Fin (directedGraph F).edges.length} (ne : i ≠ j) {p : ℝ × ℝ}
     (hp : p ∈ support ((gridDrawing F).routes.getD i.val []))
     (hq : p ∈ support ((gridDrawing F).routes.getD j.val [])) :
     let r := (gridDrawing F).routes.getD i.val []
     let s := (gridDrawing F).routes.getD j.val []
-    (¬CheckedRoute F r → ¬CheckedRoute F s →
-      (GridRelayVariableRoute F r ∨ GridRelayVariableRoute F s) → SharedRouteEndpoint r s p) →
-      SharedRouteEndpoint r s p := by
-  intro r s other
+    SharedRouteEndpoint r s p := by
+  intro r s
   have ir := (gridDrawing_route F i.isLt).2.2.2.2
   have jr := (gridDrawing_route F j.isLt).2.2.2.2
   by_cases hr : CheckedRoute F r
   · have apart : s ≠ r := fun eq => ne (hr.index_eq rfl eq)
-    obtain ⟨a, point, hs, he⟩ := hr.contact jr apart hp hq
-    exact ⟨a, point, he, hs⟩
+    exact (hr.contact jr apart hp hq).symm
   · by_cases hs : CheckedRoute F s
     · have apart : r ≠ s := fun eq => hr (eq.symm ▸ hs)
       exact hs.contact ir apart hq hp
-    · rcases (gridDrawing_classify_source F i ir rfl rfl).resolve_left hr with left | left
-      · rcases (gridDrawing_classify_source F j jr rfl rfl).resolve_left hs with right | right
-        · rcases left with internal | arm <;> rcases right with internal' | arm'
+    · rcases (gridDrawing_classify_source F i ir rfl rfl).resolve_left hr with left | connector
+      · rcases (gridDrawing_classify_source F j jr rfl rfl).resolve_left hs
+          with right | variable'
+        · rcases left with internal | arm | relay <;> rcases right with internal' | arm' | relay'
           · exact internal.contact ne internal' hp hq
           · exact internal.contact_columnArm arm' hp hq
-          · obtain ⟨q, point, atS, atR⟩ := internal'.contact_columnArm arm hq hp
-            exact ⟨q, point, atR, atS⟩
+          · exact (Set.disjoint_left.mp (internal.disjoint_relayConnector relay') hq hp).elim
+          · exact (internal'.contact_columnArm arm hq hp).symm
           · exact GridColumnArmRoute.contact_of_joined ne arm arm' hp hq
-        · exact other hr hs (Or.inr right)
-      · exact other hr hs (Or.inl left)
+          · exact arm.contact_relayConnector relay' hp hq
+          · exact (Set.disjoint_left.mp (internal'.disjoint_relayConnector relay) hp hq).elim
+          · exact (arm'.contact_relayConnector relay hq hp).symm
+          · exact (ne (relay.index_eq rfl ((relay.eq_of_contact relay' hp hq).symm))).elim
+        · rcases left with internal | arm | relay
+          · exact (internal.contact_variable variable' hq hp).symm
+          · exact (variable'.contact_join arm hq hp).symm
+          · exact (variable'.contact_relay relay hq hp).symm
+      · rcases (gridDrawing_classify_source F j jr rfl rfl).resolve_left hs
+          with (internal' | arm' | relay') | variable'
+        · exact internal'.contact_variable connector hp hq
+        · exact connector.contact_join arm' hp hq
+        · exact connector.contact_relay relay' hp hq
+        · rcases connector.contact_or_eq variable' hp hq with same | contact
+          · exact (ne (connector.index_eq rfl same.symm)).elim
+          · exact contact
 
-/-- A planar drawing follows from the endpoint contacts of distinct route occurrences
-when at least one is a relay, fan, or signed-station connector of the specified kinds.
-The premise excludes every pair involving a `CheckedRoute`. Contacts between internal
-tile arcs and joined column arms are also already certified. -/
-theorem gridDrawing_planar_of_routeContacts (F : Formula n)
-    (routeContacts : ∀ (i j : Fin (directedGraph F).edges.length), i ≠ j →
-      let r := (gridDrawing F).routes.getD i.val []
-      let s := (gridDrawing F).routes.getD j.val []
-      ¬CheckedRoute F r → ¬CheckedRoute F s →
-      (GridRelayVariableRoute F r ∨ GridRelayVariableRoute F s) →
-      ∀ p ∈ support r, p ∈ support s → ∃ a : Point,
-        p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
-          (s.head? = some a ∨ s.getLast? = some a)) :
+/-- The concrete grid drawing of the routed Plesník construction is planar. -/
+theorem gridDrawing_planar (F : Formula n) :
     (directedGraph F).IsPlanarOrthogonalDrawing (gridDrawing F) := by
   let G := directedGraph F
   let d := gridDrawing F
@@ -914,8 +1070,7 @@ theorem gridDrawing_planar_of_routeContacts (F : Formula n)
     let s := d.routes.getD j []
     have atEnds : SharedRouteEndpoint r s p := by
       have indices : (⟨i, hi⟩ : Fin G.edges.length) ≠ ⟨j, hj⟩ := fun h => ne (congrArg Fin.val h)
-      apply gridDrawing_contact_or_remaining F indices hp hq
-      exact fun hr hs unresolved => routeContacts ⟨i, hi⟩ ⟨j, hj⟩ indices hr hs unresolved p hp hq
+      exact gridDrawing_contact F indices hp hq
     obtain ⟨a, rfl, hr, hs⟩ := atEnds
     obtain ⟨u, hu, ends, atA⟩ := endpoint hi hr
     obtain ⟨v, hv, ends', atA'⟩ := endpoint hj hs
