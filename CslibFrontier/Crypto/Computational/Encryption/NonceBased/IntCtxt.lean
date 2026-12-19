@@ -24,48 +24,53 @@ import CslibFrontier.Tactic.RealizePPT
 This module defines ciphertext integrity for deterministic nonce-based ciphers with associated data
 (`NonceCipher`), in two canonical forms:
 
-1. **Multi-verification-query ciphertext integrity (`intCtxtOracle`, `intCtxtExperiment`,
-   `intCtxtGame`, `INTCTXT`):** the adversary has adaptive access to both an encryption channel
-   (`EncQuery ↦ Option C`, enforcing `validMsg`, `validNonce`, and pairwise distinct nonces) and a
-   verification channel (`DecQuery ↦ Bool`, accepting a fresh valid-nonce triple `(c, d, N)` not
-   previously returned by the encryption oracle when `E.decrypt k c d N` returns `some _`). Any
-   out-of-domain or repeated-nonce encryption query sets `ok := false` and returns `none`;
-   verification queries on replayed triples, invalid nonces, or once `ok = false` return `false`
-   without latching `forged`. The experiment outputs `ok && forged`.
-2. **Single-forgery ciphertext integrity (`ciEncOracle`, `ciExperiment`, `ciGame`,
-   `CiphertextIntegrity`, [BonehShoup2023], Section 9.5, Attack Game 9.3 and Definition 9.8,
-   printed p. 379):** the adversary queries only the encryption oracle via `encQueryCodec` and
-   outputs a typed candidate `DecQuery` (certified against the fixed canonical encoding
-   `encDecQuery`, guaranteeing full round-trip coverage of all legitimate word forgeries), winning
-   iff `ok`, `validNonce cand.nonce`, `cand ∉ log`, and
-   `(E.decrypt k cand.ct cand.ad cand.nonce).isSome`.
+1. **Single-forgery ciphertext integrity (`IntCtxtState`, `intCtxtOracle`, `intCtxtWins`,
+   `intCtxtExperiment`, `ciGame`, `CiphertextIntegrity`, [BonehShoup2023], Section 9.5, Attack
+   Game 9.3 and Definition 9.8, printed p. 379):** the adversary queries only the encryption oracle
+   (totalized without `[Inhabited C]`: returning `none` models aborting with no forgery attempt)
+   and outputs `Option (Forgery C D N)`. At the word level (`ciGame`, `CiphertextIntegrity`),
+   queries are adapted via `encQueryCodec` and outputs are certified against
+   `encSilentOption (encForgery encBits encBits encBits)`, winning iff `ok`, `validNonce f.nonce`,
+   `f ∉ log`, and `(E.decrypt k f.ct f.ad f.nonce).isSome`.
+2. **Multi-verification-query ciphertext integrity (`VerifyIntCtxtState`, `verifyIntCtxtOracle`,
+   `verifyIntCtxtExperiment`, `verifyIntCtxtGame`, `INTCTXT`):** the adversary has adaptive access
+   to both an encryption channel (`EncQuery ↦ Option C`, enforcing `validMsg`, `validNonce`, and
+   pairwise distinct nonces) and a verification channel (`DecQuery ↦ Bool`, accepting a fresh
+   valid-nonce triple `(c, d, N)` not previously returned by the encryption oracle when
+   `E.decrypt k c d N` returns `some _`). Any out-of-domain or repeated-nonce encryption query sets
+   `ok := false` and returns `none`; verification queries on replayed triples, invalid nonces, or
+   once `ok = false` return `false` without latching `forged`. The experiment outputs
+   `ok && forged`.
 
 Together with `NonceCipher.INDCPAAD`, single-forgery `CiphertextIntegrity` gives Boneh–Shoup's
 nonce-based AEAD notion (`NonceCipher.AEAD`, [BonehShoup2023], Section 9.5, Definition 9.9,
 printed p. 379). The explicit uniform strict oracle-PPT reduction `ciToIntCtxtAdversary` proves
 that multi-query `INTCTXT` implies single-forgery `CiphertextIntegrity` with exact winning
-probability equality (`succProbability_ciGame_eq_intCtxtGame`, `INTCTXT.ciphertextIntegrity`).
+probability equality (`succProbability_ciGame_eq_verifyIntCtxtGame`,
+`INTCTXT.ciphertextIntegrity`).
 
 ## Main definitions
 
 * `Cslib.Crypto.NonceCipher.IntCtxtState`, `Cslib.Crypto.NonceCipher.intCtxtOracle`,
-  `Cslib.Crypto.NonceCipher.intCtxtExperiment`, `Cslib.Crypto.NonceCipher.intCtxtGame`,
-  `Cslib.Crypto.NonceCipher.INTCTXT`: multi-verification-query nonce-based ciphertext integrity.
-* `Cslib.Crypto.NonceCipher.CIState`, `Cslib.Crypto.NonceCipher.ciEncOracle`,
-  `Cslib.Crypto.NonceCipher.ciExperiment`, `Cslib.Crypto.NonceCipher.ciGame`,
-  `Cslib.Crypto.NonceCipher.CiphertextIntegrity`, `Cslib.Crypto.NonceCipher.AEAD`:
-  Boneh–Shoup Attack Game 9.3 and Definitions 9.8–9.9.
+  `Cslib.Crypto.NonceCipher.intCtxtWins`, `Cslib.Crypto.NonceCipher.intCtxtExperiment`,
+  `Cslib.Crypto.NonceCipher.ciGame`, `Cslib.Crypto.NonceCipher.CiphertextIntegrity`,
+  `Cslib.Crypto.NonceCipher.AEAD`: Boneh–Shoup Attack Game 9.3 and Definitions 9.8–9.9.
+* `Cslib.Crypto.NonceCipher.VerifyIntCtxtState`, `Cslib.Crypto.NonceCipher.verifyIntCtxtOracle`,
+  `Cslib.Crypto.NonceCipher.verifyIntCtxtExperiment`,
+  `Cslib.Crypto.NonceCipher.verifyIntCtxtGame`, `Cslib.Crypto.NonceCipher.INTCTXT`:
+  multi-verification-query nonce-based ciphertext integrity.
 * `Cslib.Crypto.NonceCipher.ciToIntCtxtHandler`, `Cslib.Crypto.NonceCipher.ciToIntCtxtAdversary`:
   explicit reduction from single-forgery `CiphertextIntegrity` to multi-query `INTCTXT`.
 
 ## Main results
 
-* `Cslib.Crypto.NonceCipher.eval_intCtxtExperiment`, `Cslib.Crypto.NonceCipher.eval_ciExperiment`:
-  `ProbOracleComp.runWith` output-distribution equations.
+* `Cslib.Crypto.NonceCipher.eval_intCtxtExperiment`,
+  `Cslib.Crypto.NonceCipher.eval_verifyIntCtxtExperiment`: `ProbOracleComp.runWith`
+  output-distribution equations.
 * `Cslib.Crypto.NonceCipher.isOraclePPT_ciToIntCtxtAdversary`: strict oracle-PPT certificate for
   `ciToIntCtxtAdversary`.
-* `Cslib.Crypto.NonceCipher.eval_intCtxtGame_ciToIntCtxtAdversary`,
-  `Cslib.Crypto.NonceCipher.succProbability_ciGame_eq_intCtxtGame`,
+* `Cslib.Crypto.NonceCipher.eval_verifyIntCtxtGame_ciToIntCtxtAdversary`,
+  `Cslib.Crypto.NonceCipher.succProbability_ciGame_eq_verifyIntCtxtGame`,
   `Cslib.Crypto.NonceCipher.INTCTXT.ciphertextIntegrity`: multi-query `INTCTXT` implies
   single-forgery `CiphertextIntegrity`.
 
@@ -83,17 +88,101 @@ namespace Cslib.Crypto.NonceCipher
 open Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Multi-verification-query `INT-CTXT` -/
-
 section Typed
 
 variable {K M D C N : Type}
 
-/-- State of the two-channel `INT-CTXT` challenger: `ok` tracks nonce-respecting and domain
-admissibility of encryption queries, `forged` latches whether a fresh valid-nonce verification
-query succeeded while `ok = true`, `seenNonces` records used encryption nonces, and `log` records
-all returned `(ct, ad, nonce)` triples. -/
+/-! ### Single-forgery Boneh–Shoup Attack Game 9.3 (`intCtxtExperiment`) -/
+
+/-- Challenger state for `NonceCipher.intCtxtExperiment`. -/
 structure IntCtxtState (C D N : Type) where
+  /-- `true` while every encryption query so far was admissible and used a fresh nonce. -/
+  ok : Bool
+  /-- Nonces already used in admitted encryption queries. -/
+  seen : List N
+  /-- Transcript of admitted `(ct, ad, nonce)` encryption replies. -/
+  log : List (Forgery C D N)
+  deriving DecidableEq
+
+/-- Stateful encryption oracle for nonce-based ciphertext integrity ([BonehShoup2023], Section 9.5,
+Attack Game 9.3, printed p. 379). Admits `q` when `st.ok`, `validMsg q.msg`, `validNonce q.nonce`,
+and `q.nonce ∉ st.seen`; otherwise latches `ok := false` and returns `none` without invoking
+`E.encrypt`. -/
+@[expose] def intCtxtOracle [DecidableEq N] (E : NonceCipher K M D C N)
+    (validMsg : M → Bool) (validNonce : N → Bool) (k : K) (q : EncQuery M D N) :
+    StateT (IntCtxtState C D N) ProbComp (Option C)
+  | st =>
+    if st.ok && validMsg q.msg && validNonce q.nonce && decide (q.nonce ∉ st.seen) then
+      let c := E.encrypt k q.msg q.ad q.nonce
+      pure (some c, ⟨true, q.nonce :: st.seen, ⟨c, q.ad, q.nonce⟩ :: st.log⟩)
+    else
+      pure (none, ⟨false, st.seen, st.log⟩)
+
+/-- Predicate checking whether a candidate forgery `opt` wins nonce-based INT-CTXT under key `k`
+and final challenger state `st`. -/
+@[expose] def intCtxtWins [DecidableEq C] [DecidableEq D] [DecidableEq N]
+    (E : NonceCipher K M D C N) (validNonce : N → Bool) (k : K)
+    (opt : Option (Forgery C D N)) (st : IntCtxtState C D N) : Bool :=
+  match opt with
+  | none => false
+  | some f =>
+    st.ok && validNonce f.nonce && decide (f ∉ st.log) && (E.decrypt k f.ct f.ad f.nonce).isSome
+
+/-- Aborting without a candidate forgery (`none`) never wins INT-CTXT. -/
+@[simp, scoped grind =]
+theorem intCtxtWins_none [DecidableEq C] [DecidableEq D] [DecidableEq N]
+    (E : NonceCipher K M D C N) (validNonce : N → Bool) (k : K) (st : IntCtxtState C D N) :
+    E.intCtxtWins validNonce k none st = false := rfl
+
+/-- Evaluating `intCtxtWins` on a concrete candidate forgery `some f`. -/
+@[simp, scoped grind =]
+theorem intCtxtWins_some [DecidableEq C] [DecidableEq D] [DecidableEq N]
+    (E : NonceCipher K M D C N) (validNonce : N → Bool) (k : K) (f : Forgery C D N)
+    (st : IntCtxtState C D N) :
+    E.intCtxtWins validNonce k (some f) st =
+      (st.ok && validNonce f.nonce && decide (f ∉ st.log) &&
+        (E.decrypt k f.ct f.ad f.nonce).isSome) := rfl
+
+/-- Nonce-based ciphertext-integrity (`INT-CTXT`) experiment ([BonehShoup2023], Section 9.5,
+Attack Game 9.3, printed p. 379). Samples `k ← sampleKey`, runs `adversary` against
+`E.intCtxtOracle`, and accepts iff `adversary` outputs `some f` with `ok = true`,
+`validNonce f.nonce = true`, `f ∉ log`, and `(E.decrypt k f.ct f.ad f.nonce).isSome`. Returning
+`none` models aborting with no forgery attempt and requires no `[Inhabited C]`. -/
+@[expose] def intCtxtExperiment [DecidableEq C] [DecidableEq D] [DecidableEq N]
+    (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
+    (validMsg : M → Bool) (validNonce : N → Bool)
+    (adversary : ProbOracleComp (fun _ : EncQuery M D N => Option C) (Option (Forgery C D N))) :
+    ProbComp Bool := do
+  let k ← sampleKey
+  let (out, st) ←
+    (OracleComp.interpret
+      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+        (E.intCtxtOracle validMsg validNonce k))
+      adversary).run ⟨true, [], []⟩
+  return E.intCtxtWins validNonce k out st
+
+/-- Output distribution of `NonceCipher.intCtxtExperiment` via `ProbOracleComp.runWith`. -/
+theorem eval_intCtxtExperiment [DecidableEq C] [DecidableEq D] [DecidableEq N]
+    (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
+    (validMsg : M → Bool) (validNonce : N → Bool)
+    (adversary : ProbOracleComp (fun _ : EncQuery M D N => Option C) (Option (Forgery C D N))) :
+    ProbComp.eval (E.intCtxtExperiment sampleKey validMsg validNonce adversary) =
+      (ProbComp.eval sampleKey).bind fun k =>
+        (ProbOracleComp.runWith
+          (fun q st => ProbComp.eval (E.intCtxtOracle validMsg validNonce k q st))
+          adversary ⟨true, [], []⟩).map fun (out, st) => E.intCtxtWins validNonce k out st := by
+  simp only [intCtxtExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine congrArg (PMF.bind (ProbComp.eval sampleKey)) (funext fun k => ?_)
+  rw [ProbOracleComp.eval_run_interpret_eq_runWith, PMF.map]
+  rfl
+
+/-! ### Multi-verification-query `INT-CTXT` -/
+
+/-- State of the two-channel multi-verification-query `INT-CTXT` challenger: `ok` tracks
+nonce-respecting and domain admissibility of encryption queries, `forged` latches whether a fresh
+valid-nonce verification query succeeded while `ok = true`, `seenNonces` records used encryption
+nonces, and `log` records all returned `(ct, ad, nonce)` triples. -/
+structure VerifyIntCtxtState (C D N : Type) where
   /-- Whether all encryption queries so far satisfied domain and unique-nonce rules. -/
   ok : Bool
   /-- Whether a fresh valid-nonce verification query has succeeded while `ok = true`. -/
@@ -103,7 +192,7 @@ structure IntCtxtState (C D N : Type) where
   /-- `(ct, ad, nonce)` triples returned by earlier encryption queries. -/
   log : List (DecQuery C D N)
 
-/-- Stateful two-channel oracle for `NonceCipher.intCtxtExperiment`:
+/-- Stateful two-channel oracle for `NonceCipher.verifyIntCtxtExperiment`:
 * `Sum.inl q` (encryption): if `st.ok`, `validMsg q.msg`, `validNonce q.nonce`, and
   `q.nonce ∉ st.seenNonces`, encrypt `ct := E.encrypt k q.msg q.ad q.nonce`, log
   `⟨ct, q.ad, q.nonce⟩`, and return `some ct`; otherwise set `ok := false` and return `none`.
@@ -111,10 +200,10 @@ structure IntCtxtState (C D N : Type) where
   `accepted := (E.decrypt k q.ct q.ad q.nonce).isSome`, latch `forged := st.forged || accepted`,
   and return `accepted`; otherwise return `false` without altering `st`. -/
 @[expose]
-def intCtxtOracle [DecidableEq C] [DecidableEq D] [DecidableEq N]
+def verifyIntCtxtOracle [DecidableEq C] [DecidableEq D] [DecidableEq N]
     (E : NonceCipher K M D C N) (validMsg : M → Bool) (validNonce : N → Bool) (k : K)
     (query : EncQuery M D N ⊕ DecQuery C D N) :
-    StateT (IntCtxtState C D N) ProbComp
+    StateT (VerifyIntCtxtState C D N) ProbComp
       (Sum.elim (fun _ => Option C) (fun _ => Bool) query) :=
   fun st =>
     match query with
@@ -133,10 +222,10 @@ def intCtxtOracle [DecidableEq C] [DecidableEq D] [DecidableEq N]
         pure (false, st)
 
 /-- Typed multi-verification-query `INT-CTXT` experiment: sample `k ← sampleKey`, run `adversary`
-from `⟨true, false, [], []⟩` against `E.intCtxtOracle validMsg validNonce k`, and output
+from `⟨true, false, [], []⟩` against `E.verifyIntCtxtOracle validMsg validNonce k`, and output
 `st.ok && st.forged`. -/
 @[expose]
-noncomputable def intCtxtExperiment [DecidableEq C] [DecidableEq D] [DecidableEq N]
+noncomputable def verifyIntCtxtExperiment [DecidableEq C] [DecidableEq D] [DecidableEq N]
     {α : Type} (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
     (validMsg : M → Bool) (validNonce : N → Bool)
     (adversary : ProbOracleComp (Sum.elim (fun _ : EncQuery M D N => Option C)
@@ -145,84 +234,22 @@ noncomputable def intCtxtExperiment [DecidableEq C] [DecidableEq D] [DecidableEq
   let (_, st) ←
     (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        (E.intCtxtOracle validMsg validNonce k))
+        (E.verifyIntCtxtOracle validMsg validNonce k))
       adversary).run ⟨true, false, [], []⟩
   return (st.ok && st.forged)
 
-/-- Output distribution of `NonceCipher.intCtxtExperiment` via `ProbOracleComp.runWith`. -/
-theorem eval_intCtxtExperiment [DecidableEq C] [DecidableEq D] [DecidableEq N]
+/-- Output distribution of `NonceCipher.verifyIntCtxtExperiment` via `ProbOracleComp.runWith`. -/
+theorem eval_verifyIntCtxtExperiment [DecidableEq C] [DecidableEq D] [DecidableEq N]
     {α : Type} (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
     (validMsg : M → Bool) (validNonce : N → Bool)
     (adversary : ProbOracleComp (Sum.elim (fun _ : EncQuery M D N => Option C)
       (fun _ : DecQuery C D N => Bool)) α) :
-    ProbComp.eval (E.intCtxtExperiment sampleKey validMsg validNonce adversary) =
+    ProbComp.eval (E.verifyIntCtxtExperiment sampleKey validMsg validNonce adversary) =
       (ProbComp.eval sampleKey).bind fun k =>
         (ProbOracleComp.runWith
-          (fun q st => ProbComp.eval (E.intCtxtOracle validMsg validNonce k q st))
+          (fun q st => ProbComp.eval (E.verifyIntCtxtOracle validMsg validNonce k q st))
           adversary ⟨true, false, [], []⟩).map fun (_, st) => st.ok && st.forged := by
-  simp only [intCtxtExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine congrArg (PMF.bind (ProbComp.eval sampleKey)) (funext fun k => ?_)
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith, PMF.map]
-  rfl
-
-/-! ### Single-forgery Boneh–Shoup Attack Game 9.3 (`CiphertextIntegrity`) -/
-
-/-- State of the single-forgery encryption oracle for Attack Game 9.3 ([BonehShoup2023],
-Section 9.5, printed p. 379): tracks admissibility `ok`, used encryption nonces `seenNonces`, and
-returned `(ct, ad, nonce)` triples `log`. -/
-structure CIState (C D N : Type) where
-  /-- Whether all encryption queries so far satisfied domain and unique-nonce rules. -/
-  ok : Bool
-  /-- Nonces already used in encryption queries. -/
-  seenNonces : List N
-  /-- `(ct, ad, nonce)` triples returned by earlier encryption queries. -/
-  log : List (DecQuery C D N)
-
-/-- Stateful encryption oracle for `NonceCipher.ciExperiment` ([BonehShoup2023], Section 9.5,
-Attack Game 9.3, printed p. 379). -/
-@[expose]
-def ciEncOracle [DecidableEq N] (E : NonceCipher K M D C N)
-    (validMsg : M → Bool) (validNonce : N → Bool) (k : K)
-    (q : EncQuery M D N) : StateT (CIState C D N) ProbComp (Option C) :=
-  fun st =>
-    if st.ok && validMsg q.msg && validNonce q.nonce && decide (q.nonce ∉ st.seenNonces) then
-      let ct := E.encrypt k q.msg q.ad q.nonce
-      pure (some ct, ⟨true, q.nonce :: st.seenNonces, ⟨ct, q.ad, q.nonce⟩ :: st.log⟩)
-    else
-      pure (none, ⟨false, st.seenNonces, st.log⟩)
-
-/-- Typed single-forgery ciphertext-integrity experiment totalizing [BonehShoup2023], Section 9.5,
-Attack Game 9.3 (printed p. 379): sample `k ← sampleKey`, run `adversary` against `E.ciEncOracle`
-to obtain a candidate `DecQuery`, and accept iff `st.ok`, `validNonce cand.nonce`, `cand ∉ st.log`,
-and `(E.decrypt k cand.ct cand.ad cand.nonce).isSome`. -/
-@[expose]
-noncomputable def ciExperiment [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
-    (validMsg : M → Bool) (validNonce : N → Bool)
-    (adversary : ProbOracleComp (fun _ : EncQuery M D N => Option C) (DecQuery C D N)) :
-    ProbComp Bool := do
-  let k ← sampleKey
-  let (cand, st) ←
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        (E.ciEncOracle validMsg validNonce k))
-      adversary).run ⟨true, [], []⟩
-  return (st.ok && validNonce cand.nonce && decide (cand ∉ st.log) &&
-    (E.decrypt k cand.ct cand.ad cand.nonce).isSome)
-
-/-- Output distribution of `NonceCipher.ciExperiment` via `ProbOracleComp.runWith`. -/
-theorem eval_ciExperiment [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
-    (validMsg : M → Bool) (validNonce : N → Bool)
-    (adversary : ProbOracleComp (fun _ : EncQuery M D N => Option C) (DecQuery C D N)) :
-    ProbComp.eval (E.ciExperiment sampleKey validMsg validNonce adversary) =
-      (ProbComp.eval sampleKey).bind fun k =>
-        (ProbOracleComp.runWith
-          (fun q st => ProbComp.eval (E.ciEncOracle validMsg validNonce k q st))
-          adversary ⟨true, [], []⟩).map fun (cand, st) =>
-            st.ok && validNonce cand.nonce && decide (cand ∉ st.log) &&
-              (E.decrypt k cand.ct cand.ad cand.nonce).isSome := by
-  simp only [ciExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
+  simp only [verifyIntCtxtExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
   refine congrArg (PMF.bind (ProbComp.eval sampleKey)) (funext fun k => ?_)
   rw [ProbOracleComp.eval_run_interpret_eq_runWith, PMF.map]
   rfl
@@ -234,11 +261,11 @@ end Typed
 /-- Word-level multi-verification-query `INT-CTXT` game, adapting a two-channel adversary via
 `intCtxtTwoChannelCodec`. -/
 @[expose]
-noncomputable def intCtxtGame
+noncomputable def verifyIntCtxtGame
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (validMsg validNonce : List Bool → Bool)
     (adversary : FunctionOracleComp Bool Bool) : ProbComp Bool :=
-  E.intCtxtExperiment sampleKey validMsg validNonce (intCtxtTwoChannelCodec.adapt adversary)
+  E.verifyIntCtxtExperiment sampleKey validMsg validNonce (intCtxtTwoChannelCodec.adapt adversary)
 
 /-- Asymptotic multi-verification-query ciphertext integrity (`INT-CTXT`) for a family of
 word-level nonce-based ciphers with associated data: every uniform strict `IsOraclePPT encBool`
@@ -253,19 +280,19 @@ def INTCTXT (E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List B
     (sampleKey : ℕ → ProbComp (List Bool))
     (validMsg validNonce : ℕ → List Bool → Bool) : Prop :=
   Game.Indistinguishable
-    (fun A n => ProbComp.eval ((E n).intCtxtGame (sampleKey n) (validMsg n) (validNonce n)
+    (fun A n => ProbComp.eval ((E n).verifyIntCtxtGame (sampleKey n) (validMsg n) (validNonce n)
       (A n [])))
     (fun _ _ => PMF.pure false)
     (IsOraclePPT encBool)
 
-/-- `INTCTXT` yields negligible forging probability in `intCtxtGame`. -/
+/-- `INTCTXT` yields negligible forging probability in `verifyIntCtxtGame`. -/
 theorem INTCTXT.negligible
     {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {sampleKey : ℕ → ProbComp (List Bool)} {validMsg validNonce : ℕ → List Bool → Bool}
     (h : INTCTXT E sampleKey validMsg validNonce)
     (A : ℕ → List Bool → FunctionOracleComp Bool Bool) (hA : IsOraclePPT encBool A) :
     Negligible (fun n => Game.succProbability (ProbComp.eval
-      ((E n).intCtxtGame (sampleKey n) (validMsg n) (validNonce n) (A n [])))) := by
+      ((E n).verifyIntCtxtGame (sampleKey n) (validMsg n) (validNonce n) (A n [])))) := by
   simpa only [Game.advantage_pure_false] using h A hA
 
 /-- Establish `INTCTXT` from negligible forging probability for every oracle-PPT adversary. -/
@@ -274,7 +301,7 @@ theorem INTCTXT.of_negligible
     {sampleKey : ℕ → ProbComp (List Bool)} {validMsg validNonce : ℕ → List Bool → Bool}
     (h : ∀ A : ℕ → List Bool → FunctionOracleComp Bool Bool, IsOraclePPT encBool A →
       Negligible (fun n => Game.succProbability (ProbComp.eval
-        ((E n).intCtxtGame (sampleKey n) (validMsg n) (validNonce n) (A n []))))) :
+        ((E n).verifyIntCtxtGame (sampleKey n) (validMsg n) (validNonce n) (A n []))))) :
     INTCTXT E sampleKey validMsg validNonce := by
   intro A hA
   simpa only [Game.advantage_pure_false] using h A hA
@@ -285,15 +312,17 @@ Game 9.3, printed p. 379), adapting an encryption-channel forger via `encQueryCo
 noncomputable def ciGame
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (validMsg validNonce : List Bool → Bool)
-    (adversary : FunctionOracleComp Unit (DecQuery (List Bool) (List Bool) (List Bool))) :
+    (adversary : FunctionOracleComp Unit
+      (Option (Forgery (List Bool) (List Bool) (List Bool)))) :
     ProbComp Bool :=
-  E.ciExperiment sampleKey validMsg validNonce (encQueryCodec.adapt adversary)
+  E.intCtxtExperiment sampleKey validMsg validNonce (encQueryCodec.adapt adversary)
 
 /-- Asymptotic single-forgery ciphertext integrity for a family of word-level nonce-based ciphers
 with associated data ([BonehShoup2023], Section 9.5, Attack Game 9.3 and Definition 9.8, printed
-p. 379): every uniform strict `IsOraclePPT encDecQuery` forger has negligible winning probability
-in `ciGame`. Fixing both `encQueryCodec` and `encDecQuery` avoids free codec/decoder parameters
-and guarantees full coverage of all valid bit-string forgeries. -/
+p. 379): every uniform strict `IsOraclePPT (encSilentOption (encForgery encBits encBits encBits))`
+forger has negligible winning probability in `ciGame`. Fixing both `encQueryCodec` and `encForgery`
+avoids free codec/decoder parameters and guarantees full coverage of all valid bit-string
+forgeries. -/
 @[expose]
 def CiphertextIntegrity
     (E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -302,15 +331,16 @@ def CiphertextIntegrity
   Game.Indistinguishable
     (fun A n => ProbComp.eval ((E n).ciGame (sampleKey n) (validMsg n) (validNonce n) (A n [])))
     (fun _ _ => PMF.pure false)
-    (IsOraclePPT encDecQuery)
+    (IsOraclePPT (encSilentOption (encForgery encBits encBits encBits)))
 
 /-- `CiphertextIntegrity` yields negligible winning probability in `ciGame`. -/
 theorem CiphertextIntegrity.negligible
     {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {sampleKey : ℕ → ProbComp (List Bool)} {validMsg validNonce : ℕ → List Bool → Bool}
     (h : CiphertextIntegrity E sampleKey validMsg validNonce)
-    (A : ℕ → List Bool → FunctionOracleComp Unit (DecQuery (List Bool) (List Bool) (List Bool)))
-    (hA : IsOraclePPT encDecQuery A) :
+    (A : ℕ → List Bool →
+      FunctionOracleComp Unit (Option (Forgery (List Bool) (List Bool) (List Bool))))
+    (hA : IsOraclePPT (encSilentOption (encForgery encBits encBits encBits)) A) :
     Negligible (fun n => Game.succProbability (ProbComp.eval
       ((E n).ciGame (sampleKey n) (validMsg n) (validNonce n) (A n [])))) := by
   simpa only [Game.advantage_pure_false] using h A hA
@@ -321,8 +351,8 @@ theorem CiphertextIntegrity.of_negligible
     {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {sampleKey : ℕ → ProbComp (List Bool)} {validMsg validNonce : ℕ → List Bool → Bool}
     (h : ∀ A : ℕ → List Bool →
-        FunctionOracleComp Unit (DecQuery (List Bool) (List Bool) (List Bool)),
-      IsOraclePPT encDecQuery A →
+        FunctionOracleComp Unit (Option (Forgery (List Bool) (List Bool) (List Bool))),
+      IsOraclePPT (encSilentOption (encForgery encBits encBits encBits)) A →
       Negligible (fun n => Game.succProbability (ProbComp.eval
         ((E n).ciGame (sampleKey n) (validMsg n) (validNonce n) (A n []))))) :
     CiphertextIntegrity E sampleKey validMsg validNonce := by
@@ -353,13 +383,13 @@ noncomputable def ciToIntCtxtHandler (ctBound : ℕ → ℕ) (request : Unit × 
       (fun ct => (ct, ())) <$>
         (List.take (ctBound q.msg.length + 1) <$> ProbOracleComp.query (false, request.2))
 
-/-- Reduction from single-forgery `ciGame` to multi-query `intCtxtGame`: run `adversary n []`
-against `ciToIntCtxtHandler (ctBound n)`, then submit its output candidate `DecQuery` to the
-verification channel `true`. -/
+/-- Reduction from single-forgery `ciGame` to multi-query `verifyIntCtxtGame`: run `adversary n []`
+against `ciToIntCtxtHandler (ctBound n)`, then submit its output candidate forgery (when `some`)
+to the verification channel `true`. -/
 @[expose]
 noncomputable def ciToIntCtxtAdversary (ctBound : ℕ → ℕ → ℕ)
     (adversary : ℕ → List Bool →
-      FunctionOracleComp Unit (DecQuery (List Bool) (List Bool) (List Bool))) :
+      FunctionOracleComp Unit (Option (Forgery (List Bool) (List Bool) (List Bool)))) :
     ℕ → List Bool → FunctionOracleComp Bool Bool :=
   fun n _ => do
     let out ← (OracleComp.interpret
@@ -367,8 +397,12 @@ noncomputable def ciToIntCtxtAdversary (ctBound : ℕ → ℕ → ℕ)
         (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
         (ciToIntCtxtHandler (ctBound n)))
       (adversary n [])).run ()
-    let _ ← List.take 1 <$> ProbOracleComp.query (true, encDecQuery out.1)
-    return false
+    match out.1 with
+    | none => return false
+    | some cand =>
+      let _ ← List.take 1 <$>
+        ProbOracleComp.query (true, encForgery encBits encBits encBits cand)
+      return false
 
 private theorem ciToIntCtxtHandler_eq_ite (ctBound : ℕ → ℕ) (request : Unit × List Bool)
     (u : Unit) :
@@ -392,8 +426,8 @@ theorem isOraclePPT_ciToIntCtxtAdversary {ctBound : ℕ → ℕ → ℕ}
     (hctBound : ComputableInPolyTime (fun p : ℕ × ℕ => ctBound p.1 p.2)
       (encProd encUnary encUnary) encUnary)
     {adversary : ℕ → List Bool →
-      FunctionOracleComp Unit (DecQuery (List Bool) (List Bool) (List Bool))}
-    (hadversary : IsOraclePPT encDecQuery adversary) :
+      FunctionOracleComp Unit (Option (Forgery (List Bool) (List Bool) (List Bool)))}
+    (hadversary : IsOraclePPT (encSilentOption (encForgery encBits encBits encBits)) adversary) :
     IsOraclePPT encBool (ciToIntCtxtAdversary ctBound adversary) := by
   have hhandler : IsOraclePPTOn
       (encHandlerCall (encProd encUnary encBits) (encFinEnum Unit) (encFinEnum Unit))
@@ -410,34 +444,35 @@ theorem isOraclePPT_ciToIntCtxtAdversary {ctBound : ℕ → ℕ → ℕ}
     (initial := fun _ => ()) (by realize_ppt) hhandler (.const ())
   realize_ppt [ciToIntCtxtAdversary]
 
-/-- Running `ciToIntCtxtAdversary` in `intCtxtGame` has the exact same output distribution as
+/-- Running `ciToIntCtxtAdversary` in `verifyIntCtxtGame` has the exact same output distribution as
 running `adversary` in `ciGame`, whenever `ctBound n` bounds ciphertext lengths on supported keys
 and valid queries. -/
-theorem eval_intCtxtGame_ciToIntCtxtAdversary
+theorem eval_verifyIntCtxtGame_ciToIntCtxtAdversary
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (validMsg validNonce : List Bool → Bool)
     (ctBound : ℕ → ℕ → ℕ)
     (adversary : ℕ → List Bool →
-      FunctionOracleComp Unit (DecQuery (List Bool) (List Bool) (List Bool)))
+      FunctionOracleComp Unit (Option (Forgery (List Bool) (List Bool) (List Bool))))
     (n : ℕ) (hct : E.CiphertextLengthLE sampleKey validMsg validNonce (ctBound n)) :
-    ProbComp.eval (E.intCtxtGame sampleKey validMsg validNonce
+    ProbComp.eval (E.verifyIntCtxtGame sampleKey validMsg validNonce
         (ciToIntCtxtAdversary ctBound adversary n [])) =
       ProbComp.eval (E.ciGame sampleKey validMsg validNonce (adversary n [])) := by
-  simp only [intCtxtGame, ciGame, eval_intCtxtExperiment, eval_ciExperiment, ciToIntCtxtAdversary]
+  simp only [verifyIntCtxtGame, ciGame, eval_verifyIntCtxtExperiment, eval_intCtxtExperiment,
+    ciToIntCtxtAdversary]
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
   rw [intCtxtTwoChannelCodec.runWith_adapt, encQueryCodec.runWith_adapt]
   let oOuter : Bool × List Bool →
-      StateT (IntCtxtState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
+      StateT (VerifyIntCtxtState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
     intCtxtTwoChannelCodec.functionOracle (fun q st =>
-      ProbComp.eval (E.intCtxtOracle validMsg validNonce k q st))
+      ProbComp.eval (E.verifyIntCtxtOracle validMsg validNonce k q st))
   let oTarget : Unit × List Bool →
-      StateT (CIState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
+      StateT (IntCtxtState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
     encQueryCodec.functionOracle (fun q st =>
-      ProbComp.eval (E.ciEncOracle validMsg validNonce k q st))
-  let embed : CIState (List Bool) (List Bool) (List Bool) →
-      Unit × IntCtxtState (List Bool) (List Bool) (List Bool) :=
-    fun st => ((), ⟨st.ok, false, st.seenNonces, st.log⟩)
-  have hstep : ∀ req (st : CIState (List Bool) (List Bool) (List Bool)),
+      ProbComp.eval (E.intCtxtOracle validMsg validNonce k q st))
+  let embed : IntCtxtState (List Bool) (List Bool) (List Bool) →
+      Unit × VerifyIntCtxtState (List Bool) (List Bool) (List Bool) :=
+    fun st => ((), ⟨st.ok, false, st.seen, st.log⟩)
+  have hstep : ∀ req (st : IntCtxtState (List Bool) (List Bool) (List Bool)),
       (oTarget req st).map (fun (a, st') => (a, embed st')) =
         (ProbOracleComp.runWith oOuter
           ((ciToIntCtxtHandler (ctBound n) req).run (embed st).1) (embed st).2).map
@@ -458,7 +493,7 @@ theorem eval_intCtxtGame_ciToIntCtxtAdversary
       dsimp only [oOuter, oTarget]
       rw [intCtxtTwoChannelCodec.functionOracle_stateT_of_some _ hqOut,
         encQueryCodec.functionOracle_stateT_of_some _ hqTar]
-      dsimp only [intCtxtOracle, ciEncOracle]
+      dsimp only [verifyIntCtxtOracle, intCtxtOracle]
       split_ifs with hcond
       · simp only [pmf_norm, Prod.map, id_eq, intCtxtTwoChannelCodec_encodeReply_inl,
           encQueryCodec_encodeReply]
@@ -472,28 +507,33 @@ theorem eval_intCtxtGame_ciToIntCtxtAdversary
       (ProbOracleComp.runWith_map_state oTarget _ embed hstep (adversary n []) ⟨true, [], []⟩).symm)
   dsimp only [oOuter, oTarget] at hsim
   simp only [ProbOracleComp.runWith_bind, hsim, pmf_norm, embed]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨cand, st⟩ _ => ?_
-  have hqDec :
-      intCtxtTwoChannelCodec.decodeQuery (true, encDecQuery cand) = some (Sum.inr cand) := by
-    simp [intCtxtTwoChannelCodec]
-  simp only [runWith_norm, pmf_norm]
-  rw [intCtxtTwoChannelCodec.functionOracle_stateT_of_some _ hqDec]
-  simp only [intCtxtOracle, pmf_norm]
-  cases st.ok <;> cases validNonce cand.nonce <;> cases decide (cand ∉ st.log) <;> simp
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨opt, st⟩ _ => ?_
+  cases opt with
+  | none =>
+    simp only [runWith_norm, pmf_norm, intCtxtWins_none, Bool.and_false]
+  | some cand =>
+    have hqDec : intCtxtTwoChannelCodec.decodeQuery
+        (true, encForgery encBits encBits encBits cand) = some (Sum.inr cand) := by
+      simp [intCtxtTwoChannelCodec]
+    simp only [runWith_norm, pmf_norm]
+    rw [intCtxtTwoChannelCodec.functionOracle_stateT_of_some _ hqDec]
+    simp only [verifyIntCtxtOracle, intCtxtWins_some, pmf_norm]
+    cases st.ok <;> cases validNonce cand.nonce <;> cases decide (cand ∉ st.log) <;> simp
 
 /-- Exact concrete winning-probability equality between single-forgery `ciGame` and multi-query
-`intCtxtGame` via `ciToIntCtxtAdversary`. -/
-theorem succProbability_ciGame_eq_intCtxtGame
+`verifyIntCtxtGame` via `ciToIntCtxtAdversary`. -/
+theorem succProbability_ciGame_eq_verifyIntCtxtGame
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (validMsg validNonce : List Bool → Bool)
     (ctBound : ℕ → ℕ → ℕ)
     (adversary : ℕ → List Bool →
-      FunctionOracleComp Unit (DecQuery (List Bool) (List Bool) (List Bool)))
+      FunctionOracleComp Unit (Option (Forgery (List Bool) (List Bool) (List Bool))))
     (n : ℕ) (hct : E.CiphertextLengthLE sampleKey validMsg validNonce (ctBound n)) :
     Game.succProbability (ProbComp.eval (E.ciGame sampleKey validMsg validNonce (adversary n []))) =
-      Game.succProbability (ProbComp.eval (E.intCtxtGame sampleKey validMsg validNonce
+      Game.succProbability (ProbComp.eval (E.verifyIntCtxtGame sampleKey validMsg validNonce
         (ciToIntCtxtAdversary ctBound adversary n []))) := by
-  rw [eval_intCtxtGame_ciToIntCtxtAdversary E sampleKey validMsg validNonce ctBound adversary n hct]
+  rw [eval_verifyIntCtxtGame_ciToIntCtxtAdversary E sampleKey validMsg validNonce ctBound
+    adversary n hct]
 
 /-- Multi-verification-query `INTCTXT` implies single-forgery `CiphertextIntegrity` whenever
 ciphertext lengths are bounded by a polynomial-time schedule `ctBound`. -/
@@ -511,7 +551,7 @@ theorem INTCTXT.ciphertextIntegrity
   have hneg := hint.negligible (ciToIntCtxtAdversary ctBound adversary)
     (isOraclePPT_ciToIntCtxtAdversary hctPoly hadversary)
   refine hneg.congr fun n => ?_
-  exact (succProbability_ciGame_eq_intCtxtGame (E n) (sampleKey n) (validMsg n) (validNonce n)
-    ctBound adversary n (hct n)).symm
+  exact (succProbability_ciGame_eq_verifyIntCtxtGame (E n) (sampleKey n) (validMsg n)
+    (validNonce n) ctBound adversary n (hct n)).symm
 
 end Cslib.Crypto.NonceCipher

@@ -63,7 +63,7 @@ query returns `none`. In both worlds, any invalid or nonce-repeating encryption 
   `Cslib.Crypto.NonceCipher.advantage_cpaExperiment_le_ae`,
   `Cslib.Crypto.NonceCipher.AE.indcpaAD`: `AE` implies `INDCPAAD` with concrete triangle bound.
 * `Cslib.Crypto.NonceCipher.isOraclePPT_intCtxtToAEAdversary`,
-  `Cslib.Crypto.NonceCipher.succProbability_intCtxtGame_eq_ae`,
+  `Cslib.Crypto.NonceCipher.succProbability_verifyIntCtxtGame_eq_ae`,
   `Cslib.Crypto.NonceCipher.AE.intCtxt`, `Cslib.Crypto.NonceCipher.AE.ciphertextIntegrity`,
   `Cslib.Crypto.NonceCipher.AE.aead`:
   `AE` implies `INTCTXT`, `CiphertextIntegrity`, and `AEAD`.
@@ -277,7 +277,7 @@ noncomputable def cpaToAEHandler (valid : List Bool → List Bool → Bool) (ctL
         let msg := pair.select b
         (fun ct => (ct, true)) <$>
           (List.take (ctLen msg.length + 1) <$>
-            ProbOracleComp.query (false, encEncQuery ⟨msg, ad, nonce⟩))
+            ProbOracleComp.query (false, encEncQuery encBits encBits encBits ⟨msg, ad, nonce⟩))
       else
         pure ([], false)
 
@@ -309,7 +309,7 @@ private theorem cpaToAEHandler_eq_ite (valid : List Bool → List Bool → Bool)
           let msg := if b then m₁ else m₀
           (fun ct => (ct, true)) <$>
             (List.take (ctLen msg.length + 1) <$>
-              ProbOracleComp.query (false, encEncQuery ⟨msg, ad, nonce⟩))
+              ProbOracleComp.query (false, encEncQuery encBits encBits encBits ⟨msg, ad, nonce⟩))
         else
           pure ([], false)
       else
@@ -389,7 +389,8 @@ theorem eval_aeRealGame_cpaToAEAdversary
       rcases q with ⟨pair, ad, nonce⟩
       by_cases hv : (okValid && valid n pair.msg₀ pair.msg₁) = true
       · have hqOut :
-            aeadTwoChannelCodec.decodeQuery (false, encEncQuery ⟨pair.select b, ad, nonce⟩) =
+            aeadTwoChannelCodec.decodeQuery
+              (false, encEncQuery encBits encBits encBits ⟨pair.select b, ad, nonce⟩) =
               some (Sum.inl ⟨pair.select b, ad, nonce⟩) := by
           simp [aeadTwoChannelCodec]
         simp only [hv, ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map,
@@ -444,11 +445,13 @@ theorem eval_aeIdealGame_cpaToAEAdversary
     rcases q with ⟨pair, ad, nonce⟩
     by_cases hv : (okValid && valid n pair.msg₀ pair.msg₁) = true
     · have hq₁ :
-          aeadTwoChannelCodec.decodeQuery (false, encEncQuery ⟨pair.select true, ad, nonce⟩) =
+          aeadTwoChannelCodec.decodeQuery
+            (false, encEncQuery encBits encBits encBits ⟨pair.select true, ad, nonce⟩) =
             some (Sum.inl ⟨pair.select true, ad, nonce⟩) := by
         simp [aeadTwoChannelCodec]
       have hq₀ :
-          aeadTwoChannelCodec.decodeQuery (false, encEncQuery ⟨pair.select false, ad, nonce⟩) =
+          aeadTwoChannelCodec.decodeQuery
+            (false, encEncQuery encBits encBits encBits ⟨pair.select false, ad, nonce⟩) =
             some (Sum.inl ⟨pair.select false, ad, nonce⟩) := by
         simp [aeadTwoChannelCodec]
       simp only [hv, ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map,
@@ -552,7 +555,7 @@ noncomputable def intCtxtToAEHandler (ctLen : ℕ → ℕ) (request : Bool × Li
         (fun ct => (ct, forged)) <$>
           (List.take (ctLen q.msg.length + 1) <$> ProbOracleComp.query (false, request.2))
 
-/-- Reduction from `INTCTXT` (`intCtxtGame`) to `AE` (`aeRealGame` / `aeIdealGame`): run
+/-- Reduction from `INTCTXT` (`verifyIntCtxtGame`) to `AE` (`aeRealGame` / `aeIdealGame`): run
 `adversary n []` against `intCtxtToAEHandler (ctLen n)` starting from `forged = false`, and output
 the final `forged` bit. -/
 @[expose]
@@ -616,7 +619,7 @@ theorem isOraclePPT_intCtxtToAEAdversary {ctLen : ℕ → ℕ → ℕ}
   realize_ppt [intCtxtToAEAdversary]
 
 /-- In the real AE world, `intCtxtToAEAdversary ctLen adversary` has the exact same output
-distribution as `intCtxtGame`. -/
+distribution as `verifyIntCtxtGame`. -/
 theorem eval_aeRealGame_intCtxtToAEAdversary
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (validMsg validNonce : List Bool → Bool)
@@ -624,8 +627,8 @@ theorem eval_aeRealGame_intCtxtToAEAdversary
     (hct : E.CiphertextLengthLE sampleKey validMsg validNonce (ctLen n)) :
     ProbComp.eval (E.aeRealGame sampleKey validMsg validNonce
         (intCtxtToAEAdversary ctLen adversary n [])) =
-      ProbComp.eval (E.intCtxtGame sampleKey validMsg validNonce (adversary n [])) := by
-  simp only [aeRealGame, intCtxtGame, eval_aeRealExperiment, eval_intCtxtExperiment,
+      ProbComp.eval (E.verifyIntCtxtGame sampleKey validMsg validNonce (adversary n [])) := by
+  simp only [aeRealGame, verifyIntCtxtGame, eval_aeRealExperiment, eval_verifyIntCtxtExperiment,
     intCtxtToAEAdversary]
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
   rw [aeadTwoChannelCodec.runWith_adapt, intCtxtTwoChannelCodec.runWith_adapt]
@@ -635,11 +638,11 @@ theorem eval_aeRealGame_intCtxtToAEAdversary
     aeadTwoChannelCodec.functionOracle (fun q st =>
       ProbComp.eval (E.aeRealOracle validMsg validNonce k q st))
   let oTarget : Bool × List Bool →
-      StateT (IntCtxtState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
+      StateT (VerifyIntCtxtState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
     intCtxtTwoChannelCodec.functionOracle (fun q st =>
-      ProbComp.eval (E.intCtxtOracle validMsg validNonce k q st))
+      ProbComp.eval (E.verifyIntCtxtOracle validMsg validNonce k q st))
   let rep : Bool → AEState (List Bool) (List Bool) (List Bool) →
-      IntCtxtState (List Bool) (List Bool) (List Bool) :=
+      VerifyIntCtxtState (List Bool) (List Bool) (List Bool) :=
     fun forged st => ⟨st.ok, forged, st.seenNonces, st.log⟩
   have hsim := ProbOracleComp.runWith_run_interpret_map_state
     (intCtxtToAEHandler (ctLen n)) oOuter oTarget rep (fun req forged st => ?_)
@@ -667,7 +670,7 @@ theorem eval_aeRealGame_intCtxtToAEAdversary
         dsimp only [oOuter, oTarget]
         rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut,
           OracleCodec.functionOracle_stateT_of_some _ _ hqTar]
-        dsimp only [aeRealOracle, intCtxtOracle]
+        dsimp only [aeRealOracle, verifyIntCtxtOracle]
         split_ifs with hcond
         · simp only [pmf_norm, Prod.map, id_eq, aeadTwoChannelCodec_encodeReply_inl,
             intCtxtTwoChannelCodec_encodeReply_inl]
@@ -693,7 +696,7 @@ theorem eval_aeRealGame_intCtxtToAEAdversary
         dsimp only [oOuter, oTarget]
         rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut,
           OracleCodec.functionOracle_stateT_of_some _ _ hqTar]
-        dsimp only [aeRealOracle, intCtxtOracle]
+        dsimp only [aeRealOracle, verifyIntCtxtOracle]
         split_ifs with hcond
         · simp only [pmf_norm, Prod.map, id_eq, aeadTwoChannelCodec_encodeReply_inr,
             intCtxtTwoChannelCodec_encodeReply_inr]
@@ -777,12 +780,12 @@ theorem eval_aeIdealGame_intCtxtToAEAdversary
 
 /-- Exact concrete equality: the `INT-CTXT` forging probability of `adversary` equals the `AE`
 advantage of `intCtxtToAEAdversary ctLen adversary`. -/
-theorem succProbability_intCtxtGame_eq_ae
+theorem succProbability_verifyIntCtxtGame_eq_ae
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (validMsg validNonce : List Bool → Bool)
     (ctLen : ℕ → ℕ → ℕ) (adversary : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ)
     (hct : E.CiphertextLengthLE sampleKey validMsg validNonce (ctLen n)) :
-    Game.succProbability (ProbComp.eval (E.intCtxtGame sampleKey validMsg validNonce
+    Game.succProbability (ProbComp.eval (E.verifyIntCtxtGame sampleKey validMsg validNonce
         (adversary n []))) =
       Game.advantage
         (ProbComp.eval (E.aeRealGame sampleKey validMsg validNonce
@@ -807,8 +810,8 @@ theorem AE.intCtxt
   intro adversary hadversary
   have hneg := hae _ (isOraclePPT_intCtxtToAEAdversary hctLenPoly hadversary)
   refine hneg.congr fun n => ?_
-  exact (succProbability_intCtxtGame_eq_ae (E n) (sampleKey n) (validMsg n) (validNonce n) ctLen
-    adversary n (hct n)).symm
+  exact (succProbability_verifyIntCtxtGame_eq_ae (E n) (sampleKey n) (validMsg n) (validNonce n)
+    ctLen adversary n (hct n)).symm
 
 /-- Real-or-random nonce-respecting AE security implies single-forgery ciphertext integrity
 (`CiphertextIntegrity`). -/

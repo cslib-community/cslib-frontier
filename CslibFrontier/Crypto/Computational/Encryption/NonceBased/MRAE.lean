@@ -404,7 +404,7 @@ theorem isOraclePPT_aeToMRAEAdversary {ctLen decBound : ℕ → ℕ → ℕ}
       | some q =>
         simp only [hdec] at hresult
         have hword : delimit q.msg ++ delimit q.ad ++ q.nonce = word := by
-          simpa [encEncQuery_apply] using (decodeEncQuery_eq_some_iff word q).mp hdec
+          simpa [encEncQuery_apply, encBits_apply] using (decodeEncQuery_eq_some_iff word q).mp hdec
         have hmsg : q.msg = undelimit word := by
           rw [← hword, List.append_assoc, undelimit_delimit_append]
         have hnonceLen : q.nonce.length ≤ word.length := by
@@ -427,7 +427,7 @@ theorem isOraclePPT_aeToMRAEAdversary {ctLen decBound : ℕ → ℕ → ℕ}
       | some q =>
         simp only [hdec] at hresult
         have hword : delimit q.ct ++ delimit q.ad ++ q.nonce = word := by
-          simpa [encDecQuery_apply] using (decodeDecQuery_eq_some_iff word q).mp hdec
+          simpa [encForgery_apply, encBits_apply] using (decodeDecQuery_eq_some_iff word q).mp hdec
         have hctw : q.ct = undelimit word := by
           rw [← hword, List.append_assoc, undelimit_delimit_append]
         split_ifs at hresult
@@ -902,10 +902,10 @@ theorem MRAE.intCtxt
   apply INTCTXT.of_negligible
   intro adversary hadversary
   refine (hintZero.negligible adversary hadversary).congr fun n => ?_
-  have heq : (E n).intCtxtGame (sampleKey n) (validMsg n) (validNonce n) (adversary n []) =
-      (zeroPlaintextCipher (E n)).intCtxtGame (sampleKey n) (validMsg n) (validNonce n)
+  have heq : (E n).verifyIntCtxtGame (sampleKey n) (validMsg n) (validNonce n) (adversary n []) =
+      (zeroPlaintextCipher (E n)).verifyIntCtxtGame (sampleKey n) (validMsg n) (validNonce n)
         (adversary n []) := by
-    simp only [intCtxtGame, intCtxtExperiment]
+    simp only [verifyIntCtxtGame, verifyIntCtxtExperiment]
     congr 1
     funext k
     congr 1
@@ -919,7 +919,7 @@ theorem MRAE.intCtxt
       | inl _ => rfl
       | inr q'' =>
         funext st
-        simp [intCtxtOracle, zeroPlaintextCipher]
+        simp [verifyIntCtxtOracle, zeroPlaintextCipher]
   rw [heq]
 
 /-- Misuse-resistant AE security (`MRAE`) implies single-forgery `CiphertextIntegrity`, without
