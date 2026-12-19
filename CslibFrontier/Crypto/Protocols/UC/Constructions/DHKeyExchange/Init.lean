@@ -17,7 +17,7 @@ Declares the domain simp set `dhke_simps` and domain grind set `dhkeGrind` for U
 key exchange (`CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/`), in a file of
 their own because a registered attribute cannot be used in the module that declares it.
 
-## Main definitions
+## Registered attributes
 
 * `dhke_simps`: normalizes `DHKeyExchange` state projections, flag/slot updates, association-list
   lookups, and multi-session routing helpers without unfolding interactive machine handlers.
@@ -34,7 +34,7 @@ register_simp_attr dhke_simps
 
 end
 
-@[expose] public section
+public section
 
 /-- The grind set `dhkeGrind` registers `DHKeyExchange` equational normal forms, conditional
 lookups, and range/length bound lemmas for domain-scoped `grind [dhkeGrind]` calls without

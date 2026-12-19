@@ -897,9 +897,9 @@ theorem closeEval_dhMultiIdealMachine_inr_inr_inr (F : DecodablePrimeOrderGroupF
     let sessInit := assocSet ke.sessions sid ke0
     if C ≠ ∅ ∨ ke0.req0 ∨ ke0.req1 then
       (dhResolveExps F κ ke.desc sess.exps).eval.map fun e =>
-        let res := dhMultiIdealDuplexStep F κ C (routedNetToSingle a) e sess ke.desc ke0
-        ((Sum.inr (.inr res.1) : DhMultiRealR F),
-          (assocSet sim sid res.2.1, { ke with sessions := assocSet ke.sessions sid res.2.2 }))
+        let (r, sim1, ke1) := dhMultiIdealDuplexStep F κ C (routedNetToSingle a) e sess ke.desc ke0
+        ((Sum.inr (.inr r) : DhMultiRealR F),
+          (assocSet sim sid sim1, { ke with sessions := assocSet ke.sessions sid ke1 }))
     else
       let step := DuplexState.routed (fun _ _ => true) C (routedNetToSingle a)
         { sess.auth with secParam := κ }
