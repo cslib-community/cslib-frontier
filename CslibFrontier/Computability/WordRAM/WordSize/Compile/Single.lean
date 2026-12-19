@@ -42,7 +42,7 @@ open Cslib.WordRAM.Multiword.Exact
 /-! ## Section 3: Growing fast path (`w₁ ≤ w₂`) -/
 
 /-- Number of physical registers used by the single-register growing compiler. -/
-@[wram_arith] abbrev singleRegs (r : ℕ) : ℕ := r + 12
+abbrev singleRegs (r : ℕ) : ℕ := r + 12
 
 /-- Physical register holding logical source register `i` on the growing path. -/
 abbrev singleReg (r : ℕ) (i : Fin r) : Fin (singleRegs r) :=
@@ -75,7 +75,7 @@ register. -/
   Function.extend_apply' y.regs x.regs a fun ⟨_, hk⟩ => by grind
 
 /-- Worst-case instruction dilation per source step on the growing single-register path. -/
-@[wram_arith] abbrev singleStepFactor : ℕ := 57
+abbrev singleStepFactor : ℕ := 57
 
 /-- Simulation invariant connecting source state `src : Data r` at width `w₁` and active prefix `S`
 to target state `tgt : Data (singleRegs r)` at width `w₂` (`w₁ ≤ w₂`). -/
@@ -136,7 +136,7 @@ def compileOpSingle (isExact : Bool) {r : ℕ} :
     writeWordSingleCode.rename (singleScratch r)
 
 /-- Compiling a store-free source data instruction yields store-free target code. -/
-@[simp] theorem compileOpSingle_storeFree {isExact : Bool} {r : ℕ} {o : Op (wordBasis isExact) r}
+theorem compileOpSingle_storeFree {isExact : Bool} {r : ℕ} {o : Op (wordBasis isExact) r}
     (ho : o.StoreFree) : (compileOpSingle isExact o).StoreFree := by
   cases o with
   | const | copy => trivial
@@ -303,7 +303,7 @@ theorem compileOpSingle_execBounded {isExact : Bool} {r base S w₁ w₂ : ℕ}
     have hrel' := singleRel_of_scratch (src' := src) hr2 (hrn.bounded hr2.tgt_bounded)
       hrel.src_regs_lt (fun _ => rfl) (by simpa [t2, hym] using hrel.packed)
     have hext2 : (y.extend (singleScratch r) t2).regs (singleScratch r 2) = src.mem (src.regs a) :=
-      by grind [hrel.packed.read_eq _ hb]
+      by grind [Data.comap_mem, Data.set_mem, hrel.packed.read_eq _ hb]
     exact ⟨_, (h0.seq (h1.seq (h2.seq (hrn.seq (copyEq (d := singleReg r d) hext2))))).mono
         (by decide),
       singleRel_set hle hrel' d (hrel.packed.read_eq _ hb ▸ readWord_lt base w₁ w₂ tgt.mem _),

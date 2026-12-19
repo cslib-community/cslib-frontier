@@ -225,17 +225,23 @@ private theorem asSingleRel_set_reg {r k w₁ w₂ v : ℕ} {portIdx : ι → Fi
   tgt_bounded := hrel.tgt_bounded.set (hv.mono hle)
   src_width := hrel.src_width
   tgt_width := hrel.tgt_width
-  width_eq := by grind [hrel.width_eq]
-  reg_eq i := by grind [hrel.reg_eq i]
+  width_eq := by
+    rw [AddressSpace.Data.set_regs, Function.update_of_ne (by grind), hrel.width_eq]
+  reg_eq i := by
+    simp only [AddressSpace.Data.set_regs, Function.update_apply]
+    grind [hrel.reg_eq i]
   frontier_eq := hrel.frontier_eq
-  size_eq t := by grind [AddressSpace.Data.set, hrel.size_eq t]
+  size_eq t := by
+    rw [AddressSpace.Data.set_regs, Function.update_of_ne (by grind),
+      AddressSpace.Data.set_addressSpaces, hrel.size_eq t]
   packed := hrel.packed
 
 private theorem asSingleScratchZero_set_reg {r k : ℕ}
     {x : AddressSpace.Data ι (asSingleRegs r k)} (h : ASSingleScratchZero r k x)
     (d : Fin r) (v : ℕ) :
     ASSingleScratchZero r k (x.set (asSingleReg r k d) v) :=
-  ⟨by grind [h.1], fun m => by grind [h.2 m]⟩
+  ⟨by rw [AddressSpace.Data.set_regs, Function.update_of_ne (by grind), h.1],
+    fun m => by rw [AddressSpace.Data.set_regs, Function.update_of_ne (by grind), h.2 m]⟩
 
 /-! ## Compiler definition -/
 

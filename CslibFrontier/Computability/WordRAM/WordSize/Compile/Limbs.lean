@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact
 public import CslibFrontier.Computability.WordRAM.WordSize.BitStream
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
@@ -129,7 +128,6 @@ theorem eq_zero_of_add_mul_lt {a c b : ℕ} (heq : a + c * b < b) : c = 0 := by
   omega
 
 /-- Exact static instruction count of `copyBank`. -/
-@[simp, scoped grind =]
 theorem copyBank_size {B : Basis} {r k : ℕ} (src dst : Fin k → Fin r) (idle : Fin r) :
     (copyBank (B := B) src dst idle).size = k + 1 := by
   induction k with
@@ -180,7 +178,7 @@ def loadWordConstCode {r : ℕ} (dst tmp : Fin r) (c : ℕ) : Code .exact r :=
 termination_by c
 
 /-- `loadWordConstCode` uses only register instructions. -/
-@[simp] theorem loadWordConstCode_isRegOnlyCode {r : ℕ} (dst tmp : Fin r) (c : ℕ) :
+theorem loadWordConstCode_isRegOnlyCode {r : ℕ} (dst tmp : Fin r) (c : ℕ) :
     IsRegOnlyCode (loadWordConstCode dst tmp c) := by
   unfold loadWordConstCode
   split_ifs
@@ -235,7 +233,7 @@ def radixSetupCode {r : ℕ} : Code .exact (r + 4) :=
   .op (.exactBin .shiftLeft base carry zero)
 
 /-- `radixSetupCode` uses only register instructions. -/
-@[simp] theorem radixSetupCode_isRegOnlyCode {r : ℕ} : IsRegOnlyCode (radixSetupCode (r := r)) := by
+theorem radixSetupCode_isRegOnlyCode {r : ℕ} : IsRegOnlyCode (radixSetupCode (r := r)) := by
   simp [radixSetupCode, IsRegOnlyCode, IsRegOnlyOp, Op.exactWidth, Op.exactBin]
 
 /-- Execute `radixSetupCode` in at most `5` steps installing `radix w` and `1`. -/
@@ -325,7 +323,7 @@ def splitWordCode (d : ℕ) : Code .exact (d + 5) :=
   .seq radixSetupCode (.seq (.op (.copy zero (splitWordIn d))) (splitWordLoop (splitWordOut d)))
 
 /-- `splitWordCode` performs no memory accesses or random sampling. -/
-@[simp] theorem splitWordCode_isRegOnlyCode (d : ℕ) : IsRegOnlyCode (splitWordCode d) :=
+theorem splitWordCode_isRegOnlyCode (d : ℕ) : IsRegOnlyCode (splitWordCode d) :=
   ⟨radixSetupCode_isRegOnlyCode, trivial, splitWordLoop_isRegOnlyCode _⟩
 
 /-- `splitWordCode d` decomposes `x.regs (splitWordIn d)` modulo `radix w₂ ^ d` in `2 * d + 6`
@@ -493,7 +491,7 @@ def loadConstCode (d c : ℕ) : Code .exact (d + 5) :=
     .seq radixSetupCode (loadConstBits d c)
 
 /-- `loadConstCode` uses only register instructions. -/
-@[simp] theorem loadConstCode_isRegOnlyCode (d c : ℕ) : IsRegOnlyCode (loadConstCode d c) := by
+theorem loadConstCode_isRegOnlyCode (d c : ℕ) : IsRegOnlyCode (loadConstCode d c) := by
   unfold loadConstCode
   split_ifs
   · exact ⟨trivial, splitWordCode_isRegOnlyCode d⟩
@@ -698,7 +696,7 @@ def assembleSatCode (d : ℕ) : Code .exact (d + 9) :=
   assembleLoop d (assembleIn d).reverse
 
 /-- `assembleSatCode` uses only register instructions. -/
-@[simp] theorem assembleSatCode_isRegOnlyCode (d : ℕ) : IsRegOnlyCode (assembleSatCode d) :=
+theorem assembleSatCode_isRegOnlyCode (d : ℕ) : IsRegOnlyCode (assembleSatCode d) :=
   ⟨radixSetupCode_isRegOnlyCode, trivial, trivial, trivial, trivial, assembleLoop_isRegOnlyCode _ _⟩
 
 /-- Execute `assembleSatCode` returning `min v lim` and saturation flag. -/
@@ -756,7 +754,7 @@ def assembleLimbsCode (d : ℕ) : Code .exact (d + 9) :=
   assembleSatCode d
 
 /-- `assembleLimbsCode` performs no memory accesses or random sampling. -/
-@[simp] theorem assembleLimbsCode_isRegOnlyCode (d : ℕ) : IsRegOnlyCode (assembleLimbsCode d) :=
+theorem assembleLimbsCode_isRegOnlyCode (d : ℕ) : IsRegOnlyCode (assembleLimbsCode d) :=
   ⟨trivial, trivial, trivial, trivial, trivial, trivial, assembleSatCode_isRegOnlyCode d⟩
 
 /-- `assembleLimbsCode d` runs in `9 * d + 15` instructions for `2 ≤ w₂` and returns the saturated
@@ -789,7 +787,7 @@ theorem assembleLimbsCode_exec {w₂ d : ℕ} (hw₂ : 2 ≤ w₂) (x : Data (d 
 
 
 /-- Renaming registers preserves `IsRegOnlyCode`. -/
-@[simp] theorem isRegOnlyCode_rename {B : Basis} {m n : ℕ} (f : Fin m → Fin n) (c : Code B m)
+theorem isRegOnlyCode_rename {B : Basis} {m n : ℕ} (f : Fin m → Fin n) (c : Code B m)
     (h : IsRegOnlyCode c) : IsRegOnlyCode (c.rename f) := by
   induction c with
   | op o => cases o <;> exact h

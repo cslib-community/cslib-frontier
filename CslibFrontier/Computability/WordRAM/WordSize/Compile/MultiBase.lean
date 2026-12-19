@@ -118,6 +118,8 @@ theorem multiLimb_lt (r d : ℕ) (i : Fin r) (k : Fin d) : (multiLimb r d i k).v
   dsimp only [multiLimb]
   stride_omega
 
+scoped grind_pattern multiLimb_lt => multiLimb r d i k
+
 /-- `multiLimb r d i` is injective across the `d` limb positions. -/
 theorem multiLimb_injective (r d : ℕ) (i : Fin r) : Function.Injective (multiLimb r d i) :=
   fun _ _ h => Fin.ext (by grind)
@@ -151,17 +153,17 @@ private theorem scratchSlice_injective (r d off len : ℕ) (h : off + len ≤ 7 
   copyBank (scratchSlice r d off d h) (multiLimb r d dst) (multiScratch r d ⟨0, by grind⟩)
 
 /-- Compiled instruction count of `copyToScratch`. -/
-@[simp, scoped grind =] theorem copyToScratch_size (r d : ℕ) (i : Fin r) (off : ℕ)
+@[simp] theorem copyToScratch_size (r d : ℕ) (i : Fin r) (off : ℕ)
     (h : off + d ≤ 7 * d + 14) : (copyToScratch r d i off h).size = d + 1 :=
   copyBank_size _ _ _
 
 /-- `copyToScratch` uses only register instructions. -/
-@[simp] theorem copyToScratch_isRegOnlyCode (r d : ℕ) (i : Fin r) (off : ℕ)
+theorem copyToScratch_isRegOnlyCode (r d : ℕ) (i : Fin r) (off : ℕ)
     (h : off + d ≤ 7 * d + 14) : IsRegOnlyCode (copyToScratch r d i off h) :=
   copyBank_isRegOnlyCode _ _ _
 
 /-- `copyFromScratch` uses only register instructions. -/
-@[simp] theorem copyFromScratch_isRegOnlyCode (r d : ℕ) (off : ℕ) (h : off + d ≤ 7 * d + 14)
+theorem copyFromScratch_isRegOnlyCode (r d : ℕ) (off : ℕ) (h : off + d ≤ 7 * d + 14)
     (dst : Fin r) : IsRegOnlyCode (copyFromScratch r d off h dst) :=
   copyBank_isRegOnlyCode _ _ _
 
@@ -219,7 +221,7 @@ theorem copyToScratch_exec {r d w₂ L off : ℕ} (h : off + d ≤ 7 * d + 14) (
         y.regs j = x.regs j := by
   obtain ⟨y, hy, hm, hout, hfr⟩ := copyBank_execBounded (multiLimb r d i) (scratchSlice r d off d h)
     (multiScratch r d ⟨0, by grind⟩) (scratchSlice_injective r d off d h)
-    (fun k _ _ => by have := multiLimb_lt r d i k; grind) w₂ L x
+    (fun _ _ _ => by grind) w₂ L x
   exact ⟨y, hy, hm, by simp [List.map_ofFn, Function.comp_def, hout],
     fun j hj => hfr j fun _ _ => by grind⟩
 
@@ -261,8 +263,8 @@ theorem multiRel_update_limb {r d base S w₁ w₂ : ℕ} {src : Data r}
     MultiRel r d base S w₁ w₂ (src.set dst v) y where
   tgt_bounded := hyb
   src_regs_lt i := by by_cases hi : i = dst <;> simp [hi, hv, hrel.src_regs_lt]
-  base_eq := (hfr _ fun k _ => by have := multiLimb_lt r d dst k; grind).trans hrel.base_eq
-  width_eq := (hfr _ fun k _ => by have := multiLimb_lt r d dst k; grind).trans hrel.width_eq
+  base_eq := (hfr _ fun _ _ => by grind).trans hrel.base_eq
+  width_eq := (hfr _ fun _ _ => by grind).trans hrel.width_eq
   limbs_bounded i := by
     by_cases hi : i = dst
     · subst hi
@@ -291,7 +293,7 @@ theorem copyFromScratch_exec {r d base S w₁ w₂ L off v : ℕ}
       MultiRel r d base S w₁ w₂ (src.set dst v) y ∧ y.mem = x.mem := by
   obtain ⟨y, hy, hm, hout, hfr⟩ := copyBank_execBounded (scratchSlice r d off d h)
     (multiLimb r d dst) (multiScratch r d ⟨0, by grind⟩) (multiLimb_injective r d dst)
-    (fun _ l _ => by have := multiLimb_lt r d dst l; grind) w₂ L x
+    (fun _ _ _ => by grind) w₂ L x
   have hmap : (multiLimbList r d dst).map y.regs =
       (List.ofFn (scratchSlice r d off d h)).map x.regs := by
     simp [List.map_ofFn, Function.comp_def, hout]

@@ -37,7 +37,6 @@ clearing, flat-operation lifting, and single-word grow/shrink routines shared by
 * `withClear_exec`: frontier-preserving epilogue folding for `SimPost` (supporting relation and
   scratch-predicate transitions).
 * `clearList_exec`: `CodeExecPeak` specification for `clearListCode`.
-* `asData_set_regs_apply`: `scoped grind` projection rule for `AddressSpace.Data.set`.
 * `ASPortRel.of_kept`: preservation of `ASPortRel` across steps preserving kept registers and
   address spaces.
 * `compilePortOp_exec`, `growPort_exec`: `CodeExecPeak` simulation theorems for `compilePortOp` and
@@ -53,8 +52,7 @@ open Cslib.WordRAM.Multiword.Exact (clearCode isRegOnly_clearCode exec_clearCode
 
 variable {ι : Type*} {σ : AddressSpaceSig ι}
 
-/-- Reading a register after `AddressSpace.Data.set` updates slot `i` to `v`. -/
-@[scoped grind =] theorem asData_set_regs_apply {r : ℕ} (x : AddressSpace.Data ι r)
+@[local grind =] private theorem asData_set_regs_apply {r : ℕ} (x : AddressSpace.Data ι r)
     (i j : Fin r) (v : ℕ) : (x.set i v).regs j = if j = i then v else x.regs j := by
   simp [AddressSpace.Data.set, Function.update_apply]
 

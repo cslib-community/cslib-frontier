@@ -41,15 +41,15 @@ open Cslib.WordRAM.Multiword (radix value Bounded value_cons value_congr value_e
 open Cslib.WordRAM.Multiword.Exact
 
 /-- Number of uniform half-word digits sampled per trial: `d + 3 * a`. -/
-@[wram_arith] abbrev oversampleDigits (d a : ℕ) : ℕ := d + 3 * a
+abbrev oversampleDigits (d a : ℕ) : ℕ := d + 3 * a
 
 /-! ## Section 2: Register layout and small register-only utilities -/
 
 /-- Total physical registers used by `oversampleCode d a`. -/
-@[wram_arith] abbrev oversampleRegs (d a : ℕ) : ℕ := 13 * d + 18 * a + 23
+abbrev oversampleRegs (d a : ℕ) : ℕ := 13 * d + 18 * a + 23
 
 /-- Workspace size required by the embedded multiword arithmetic routines. -/
-@[wram_arith] abbrev osWorkSize (d a : ℕ) : ℕ := divModRegs (oversampleDigits d a + 1) (d + 1)
+abbrev osWorkSize (d a : ℕ) : ℕ := divModRegs (oversampleDigits d a + 1) (d + 1)
 
 /-- Contiguous slice of `len` registers starting at index `start`. -/
 abbrev regSlice {n : ℕ} (start len : ℕ) (h : start + len ≤ n) : List (Fin n) :=
@@ -99,7 +99,7 @@ private theorem workEmbed_injective (d a m : ℕ) (hm : m ≤ osWorkSize d a) :
     Function.Injective (workEmbed d a m hm) := fun _ _ h => Fin.ext (by grind)
 
 /-- Every contiguous `regSlice` has no duplicate registers. -/
-@[simp, scoped grind .] theorem regSlice_nodup {n start len : ℕ} (h : start + len ≤ n) :
+theorem regSlice_nodup {n start len : ℕ} (h : start + len ≤ n) :
     (regSlice start len h).Nodup :=
   List.nodup_ofFn.mpr fun _ _ he => Fin.ext (by grind)
 
@@ -342,23 +342,23 @@ def oversampleCheckCode (d a : ℕ) : Code .exact (oversampleRegs d a) :=
     (.loop (.eq (oversampleDone d a) (osZero d a)) (oversampleTrialCode d a))
 
 /-- Worst-case instruction count of the setup phase of `oversampleCode d a`. -/
-@[wram_arith] abbrev oversampleSetupSteps (d a : ℕ) : ℕ :=
+abbrev oversampleSetupSteps (d a : ℕ) : ℕ :=
   let K := oversampleDigits d a
   divModSteps (K + 1) (d + 1) + 2 * K + 8 * d + 25
 
 /-- Worst-case instruction count of one trial of `oversampleCode d a`. -/
-@[wram_arith] abbrev oversampleTrialSteps (d a : ℕ) : ℕ :=
+abbrev oversampleTrialSteps (d a : ℕ) : ℕ :=
   let K := oversampleDigits d a
   divModSteps (K + 1) (d + 1) + 9 * K + 2 * d + 11
 
 /-- Worst-case instruction count when `oversampleCode d a` accepts on the first trial. -/
-@[wram_arith] abbrev oversampleFirstTrySteps (d a : ℕ) : ℕ :=
+abbrev oversampleFirstTrySteps (d a : ℕ) : ℕ :=
   oversampleSetupSteps d a + oversampleTrialSteps d a + 4
 
 /-- Unconditional width-uniform expected instruction bound for `oversampleCode d a` and every
 `a : ℕ` (constant in `w₂` for fixed `d` and `a`, scaling with `divModSteps (d + 3 * a + 1) (d + 1)`,
 using acceptance probability `> 1 / 2`). -/
-@[wram_arith] abbrev oversampleExpectedSteps (d a : ℕ) : ℕ :=
+abbrev oversampleExpectedSteps (d a : ℕ) : ℕ :=
   oversampleSetupSteps d a + 2 * (oversampleTrialSteps d a + 2) + 2
 
 /-- Loop invariant preserved across setup and rejection trials of `oversampleCode`. -/
@@ -399,7 +399,7 @@ theorem oversampleInv_of_eq {d a w₂ b : ℕ} {baseMem : ℕ → ℕ}
     bounded_of_map_eq hqm hinv.qMax_bounded, (value_of_map_eq hqm).trans hinv.qMax_val⟩
 
 /-- `oversampleSetupCode` uses only register instructions. -/
-@[simp] theorem oversampleSetupCode_isRegOnly (d a : ℕ) :
+theorem oversampleSetupCode_isRegOnly (d a : ℕ) :
     IsRegOnlyCode (oversampleSetupCode d a) := by
   dsimp [oversampleSetupCode, radixPredSetup, computeModCode, computeModPrepCode, runDivModCode,
     runDivModPrepCode]
@@ -411,7 +411,7 @@ theorem oversampleInv_of_eq {d a w₂ b : ℕ} {baseMem : ℕ → ℕ}
     isRegOnly_copyCode _ _⟩
 
 /-- `oversampleCheckCode` uses only register instructions. -/
-@[simp] theorem oversampleCheckCode_isRegOnly (d a : ℕ) :
+theorem oversampleCheckCode_isRegOnly (d a : ℕ) :
     IsRegOnlyCode (oversampleCheckCode d a) := by
   dsimp [oversampleCheckCode, runDivModCode, runDivModPrepCode, compareQuotCode]
   exact ⟨⟨⟨isRegOnly_copyPadCode _ _, isRegOnly_copyCode _ _⟩,

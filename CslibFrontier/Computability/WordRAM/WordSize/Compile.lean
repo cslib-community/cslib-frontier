@@ -49,7 +49,7 @@ open Cslib.WordRAM.Multiword.Exact
 
 /-- Physical register count of the runtime-dispatched bidirectional compiler: the multi-limb file
 plus `r` dedicated single-word lanes for the `w₁ ≤ w₂` fast path. -/
-@[wram_arith] abbrev bidirRegs (r C : ℕ) : ℕ := multiRegs r (3 * C) + r
+abbrev bidirRegs (r C : ℕ) : ℕ := multiRegs r (3 * C) + r
 
 /-- Injective embedding of the single-register layout into `bidirRegs r C`, sharing `base`, `w₁`,
 and the first `10` scratch slots while placing logical registers in the upper `r` lanes. -/
@@ -266,7 +266,7 @@ theorem packAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (
       let u₂ := z.extend fS u₁
       obtain ⟨v, hv, hvm, hvout, hvfr⟩ := copyBank_exec (scratchSlice r d 5 d (by omega))
         (multiLimb r d i) (multiScratch r d ⟨0, by grind⟩) (multiLimb_injective r d i)
-        (fun _ b _ => by have := multiLimb_lt r d i b; grind)
+        (fun _ _ _ => by grind)
         w₂ (u₂.comap (Fin.castAdd r))
       let y := v.extend (Fin.castAdd r) u₂
       have hall : ExecWithin w₂ (packPrefixRegs r d (k + 1) hk) x y ((k + 1) * (3 * d + 8)) :=
@@ -286,8 +286,8 @@ theorem packAllRegsCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (
         grind [hvout ⟨m, hm⟩]
       have hmod := Nat.mod_eq_of_lt (lt_of_lt_of_le (hrel.src_regs_lt i) hcap2)
       refine ⟨y, hall, hall.bounded hxb, hvm.trans (hzm.trans hum),
-        (hpres _ (by simp) fun l _ => by have := multiLimb_lt r d i l; grind).trans hubase,
-        (hpres _ (by simp) fun l _ => by have := multiLimb_lt r d i l; grind).trans huw,
+        (hpres _ (by simp) fun _ _ => by grind).trans hubase,
+        (hpres _ (by simp) fun _ _ => by grind).trans huw,
         fun j => by grind [hulane j], fun j hj => ?_⟩
       by_cases hji : j = i
       · subst hji

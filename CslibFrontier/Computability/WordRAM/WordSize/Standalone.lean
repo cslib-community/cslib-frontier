@@ -803,7 +803,7 @@ theorem extractOutputCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
   exact ⟨y, (hu.toExecWithin.seq hy).mono (by omega), hyout, hym.trans hum⟩
 
 /-- Register count of the linear-time input packer `packInputCode C`. -/
-@[wram_arith] abbrev packRegs (C : ℕ) : ℕ := 14 + 3 * C + 5
+abbrev packRegs (C : ℕ) : ℕ := 14 + 3 * C + 5
 
 /-- Source array base register (`srcBase`) for `packInputCode C`. -/
 abbrev packSrcBaseReg (C : ℕ) : Fin (packRegs C) := ⟨14 + 3 * C, by grind⟩

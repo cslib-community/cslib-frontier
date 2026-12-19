@@ -911,7 +911,7 @@ private theorem exTgt_regs_of_ne {j : Fin (asMultiRegs 3 6 2)}
 
 private theorem exTgt_limb_zero (i : Fin 3) (l : Fin 6) :
     exTgt.regs (asMultiLimb 3 6 2 i l) = 0 :=
-  exTgt_regs_of_ne (by have := multiLimb_lt 3 6 i l; grind) (Fin.castAdd_ne_natAdd _ 0)
+  exTgt_regs_of_ne (by grind) (Fin.castAdd_ne_natAdd _ 0)
 
 private theorem exRel : ASMultiRel 3 6 2 5 3 exPortIdx exBaseOf exSrc exTgt where
   src_bounded := exSrc_bounded

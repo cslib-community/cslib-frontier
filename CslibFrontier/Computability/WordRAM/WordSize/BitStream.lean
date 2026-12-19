@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Multiword.Digits
 public import CslibFrontier.Computability.WordRAM.StoreFree
+public import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.FinCases
@@ -88,7 +88,7 @@ zero trailing slack words. -/
   (S * w₁ + w₂ - 1) / w₂
 
 /-- Zero logical words occupy zero physical words. -/
-@[simp, scoped grind =] theorem packedWords_zero (w₁ w₂ : ℕ) : packedWords 0 w₁ w₂ = 0 := by
+@[simp] theorem packedWords_zero (w₁ w₂ : ℕ) : packedWords 0 w₁ w₂ = 0 := by
   rcases Nat.eq_zero_or_pos w₂ with rfl | hw₂
   · simp [packedWords]
   · simp only [packedWords, Nat.zero_mul, Nat.zero_add]
@@ -410,10 +410,7 @@ theorem readWord_lt (base w₁ w₂ : ℕ) (mem : ℕ → ℕ) (idx : ℕ) :
     readWord base w₁ w₂ mem idx < 2 ^ w₁ :=
   readBits_lt base w₂ mem (idx * w₁) w₁
 
-scoped grind_pattern readWord_lt => readWord base w₁ w₂ mem idx
-
 /-- Reading `idx` immediately after writing `val < 2 ^ w₁` at `idx` returns `val`. -/
-@[scoped grind =]
 theorem readWord_writeWord_self {base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (mem : ℕ → ℕ) (idx : ℕ)
     {val : ℕ} (hval : val < 2 ^ w₁) :
     readWord base w₁ w₂ (writeWord base w₁ w₂ mem idx val) idx = val := by
@@ -425,7 +422,6 @@ theorem readWord_writeWord_self {base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (mem :
     simp [hj, Nat.testBit_lt_two_pow hlt]
 
 /-- Writing logical word `idx` preserves every distinct logical word `idx' ≠ idx`. -/
-@[scoped grind =]
 theorem readWord_writeWord_of_ne {base w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (mem : ℕ → ℕ)
     {idx idx' : ℕ} (hne : idx' ≠ idx) (val : ℕ) :
     readWord base w₁ w₂ (writeWord base w₁ w₂ mem idx val) idx' =
@@ -525,8 +521,6 @@ structure PackedMem (base S w₁ w₂ : ℕ) (src mem : ℕ → ℕ) : Prop wher
   mem_lt : ∀ addr, base ≤ addr → addr < base + packedWords S w₁ w₂ → mem addr < 2 ^ w₂
   /-- Unused trailing bits in the final active word are zero. -/
   trailing : TrailingZero base S w₁ w₂ mem
-
-scoped grind_pattern PackedMem.read_eq => PackedMem base S w₁ w₂ src mem, readWord base w₁ w₂ mem i
 
 /-- `writeWord` updates `PackedMem` at `idx < S` and preserves canonical trailing zeros. -/
 theorem PackedMem.write {base S w₁ w₂ : ℕ} {src mem : ℕ → ℕ}
@@ -650,13 +644,7 @@ theorem packMemPrefix_spec {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {srcMem b
 
 /-! ## Section 4: Guarded tight two-word slice programs (`Code .exact 10`) -/
 
-/-- Reading register `j` after `Data.set i v` returns `v` when `j = i` and `x.regs j` otherwise. -/
-@[scoped grind =]
-theorem set_regs_apply {r : ℕ} (x : Data r) (i j : Fin r) (v : ℕ) :
-    (x.set i v).regs j = if j = i then v else x.regs j := by
-  by_cases h : j = i <;> simp [h]
-
-attribute [scoped grind =] Data.set_mem Data.comap_regs Data.comap_mem Data.extend_mem
+attribute [scoped grind =] Data.set_regs_self Data.set_regs_of_ne Data.comap_regs
   Fin.val_castAdd Fin.val_natAdd
 
 private theorem maskSetupCode_execBounded {bOff k w₂ L : ℕ} {x : Data 10}
@@ -1055,7 +1043,7 @@ def readWordSingleCode : Code .exact 10 :=
   .seq wideOffsetCode readSliceCode
 
 /-- `readWordSingleCode` contains no `store` instruction and thus lifts onto read-only ports. -/
-@[simp] theorem readWordSingleCode_storeFree : readWordSingleCode.StoreFree := by decide
+theorem readWordSingleCode_storeFree : readWordSingleCode.StoreFree := by decide
 
 /-- Runtime-width single-register `w₁`-bit word store (`w₁ ≤ w₂`) on `Data 10`. Inputs:
 `reg 0 = base`, `reg 1 = idx`, `reg 2 = val`, `reg 9 = w₁`. -/
@@ -1124,7 +1112,7 @@ abbrev limbRegs (d : ℕ) : List (Fin (14 + d)) :=
   List.ofFn (Fin.natAdd 14)
 
 /-- `limbRegs d` contains no duplicate registers. -/
-@[simp, scoped grind .] theorem limbRegs_nodup (d : ℕ) : (limbRegs d).Nodup :=
+theorem limbRegs_nodup (d : ℕ) : (limbRegs d).Nodup :=
   List.nodup_ofFn.mpr (Fin.natAdd_injective d 14)
 
 /-- A register belongs to `limbRegs d` iff its index is at least `14`. -/
@@ -1191,7 +1179,7 @@ def readWordLimbsCode (d : ℕ) : Code .exact (14 + d) :=
   .seq (limbsSetupCode d) (seqLimbs (readLimbStep d) (limbRegs d))
 
 /-- `readWordLimbsCode d` contains no `store` instruction and thus lifts onto read-only ports. -/
-@[simp] theorem readWordLimbsCode_storeFree (d : ℕ) : (readWordLimbsCode d).StoreFree := by
+theorem readWordLimbsCode_storeFree (d : ℕ) : (readWordLimbsCode d).StoreFree := by
   have ⟨hwo, hrs⟩ : wideOffsetCode.StoreFree ∧ readSliceCode.StoreFree :=
     readWordSingleCode_storeFree
   have hsetup : (limbsSetupCode d).StoreFree :=
@@ -1686,7 +1674,6 @@ theorem clearTailMem_spec {base N w₁ w₂ : ℕ} (hw₂ : 0 < w₂) (mem : ℕ
     omega
 
 /-- Clearing the tail at `N` leaves every logical word `i < N` unchanged. -/
-@[scoped grind =]
 theorem readWord_clearTailMem_eq {base N w₁ w₂ i : ℕ} (hw₂ : 0 < w₂) (mem : ℕ → ℕ) (hi : i < N) :
     readWord base w₁ w₂ (clearTailMem base N w₁ w₂ mem) i = readWord base w₁ w₂ mem i := by
   refine Nat.eq_of_testBit_eq fun j => ?_

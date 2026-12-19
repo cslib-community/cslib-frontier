@@ -51,7 +51,7 @@ fit in the multi-limb scratch bank. -/
 @[wram_arith] abbrev oversampleCap (C a : ℕ) : ℕ := 2 * C + a + 1
 
 /-- Physical register count of `compileCodeRand isExact C a`. -/
-@[wram_arith] abbrev randBidirRegs (r C a : ℕ) : ℕ := bidirRegs r (oversampleCap C a)
+abbrev randBidirRegs (r C a : ℕ) : ℕ := bidirRegs r (oversampleCap C a)
 
 /-- Worst-case instruction count of `multiRandCode C a` when the first oversampling trial accepts
 (adding `copyToScratch`, high-limb tail clearing, and `copyFromScratch`). -/
@@ -63,15 +63,15 @@ fit in the multi-limb scratch bank. -/
   oversampleExpectedSteps (3 * C) a + 15 * C + 9 * a + 11
 
 /-- Per-source-step first-try instruction dilation factor on the multi-limb path. -/
-@[wram_arith] abbrev randMultiFirstTryFactor (C a maxBits : ℕ) : ℕ :=
+abbrev randMultiFirstTryFactor (C a maxBits : ℕ) : ℕ :=
   max (multiStepFactor (oversampleCap C a) maxBits) (multiRandFirstTrySteps C a)
 
 /-- Per-source-step expected instruction dilation factor on the multi-limb path (every `a`). -/
-@[wram_arith] abbrev randMultiStepFactor (C a maxBits : ℕ) : ℕ :=
+abbrev randMultiStepFactor (C a maxBits : ℕ) : ℕ :=
   max (multiStepFactor (oversampleCap C a) maxBits) (multiRandExpectedSteps C a)
 
 /-- One-time dispatch and register-file conversion overhead on the growing (`w₁ ≤ w₂`) path. -/
-@[wram_arith] abbrev randBidirOverhead (r C a : ℕ) : ℕ :=
+abbrev randBidirOverhead (r C a : ℕ) : ℕ :=
   r * (13 * (3 * oversampleCap C a) + 25) + 3
 
 /-- Decode a multi-limb target `Data (multiRegs r d)` back into a logical `Data r`, retaining
@@ -92,11 +92,11 @@ fit in the multi-limb scratch bank. -/
     ∀ addr < base, d.mem addr = tgtMem addr}
 
 /-- Scratch offset of the `oversampleCode` input window. -/
-@[wram_arith] abbrev osInOff (C a : ℕ) : ℕ :=
+abbrev osInOff (C a : ℕ) : ℕ :=
   divModRegs (oversampleDigits (3 * C) a + 1) (3 * C + 1) + 3
 
 /-- Scratch offset of the `oversampleCode` output window. -/
-@[wram_arith] abbrev osOutOff (C a : ℕ) : ℕ :=
+abbrev osOutOff (C a : ℕ) : ℕ :=
   divModRegs (oversampleDigits (3 * C) a + 1) (3 * C + 1) + 6 + 5 * (3 * C) + 9 * a
 
 /-- Number of high-order scratch limbs zeroed after `oversampleCode`. -/
