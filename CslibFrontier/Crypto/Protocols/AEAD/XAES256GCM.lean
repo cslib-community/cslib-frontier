@@ -14,6 +14,7 @@ public import Mathlib.Data.BitVec
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
 import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Cipher
+import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
@@ -1216,10 +1217,8 @@ end Efficiency
 section TestVectorsAndWitness
 
 private def aes256BitVec (k : BitVec 256) (x : BitVec 128) : BitVec 128 :=
-  let toBytes (n : ℕ) (v : ℕ) : FixedBytes n := fun i =>
-    ⟨(v / 2 ^ (8 * (n - 1 - i.val))) % 256, Nat.mod_lt _ (by decide)⟩
-  let out := AES.aes256Encrypt (toBytes 32 k.toNat) (toBytes 16 x.toNat)
-  BitVec.ofNat 128 <| (List.finRange 16).foldl (fun acc i => acc * 256 + (out i).val) 0
+  BitVec.ofNat 128 (os2ip (AES.aes256Encrypt
+    (natToFixedBytesBE 32 k.toNat) (natToFixedBytesBE 16 x.toNat)).toList)
 
 /-- Official [C2SPXAES256GCM] Test Vector 1 (`MSB₁(L) = 0`) and Test Vector 2 (`MSB₁(L) = 1`):
 verifies `splitNonce`, `blockM1`, `blockM2`, `blockM1 ≠ blockM2`, `dbl` on both carry branches,
