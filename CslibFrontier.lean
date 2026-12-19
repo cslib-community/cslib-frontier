@@ -61,6 +61,7 @@ public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Call
 public import CslibFrontier.Foundations.Semantics.LTS.RelSeries
 public import CslibFrontier.Probability.MatrixConcentration.KhintchineKikuchi
 public import CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins
+public import CslibFrontier.Probability.Distinguishing.LogConcaveFloor
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.Internal
 public import CslibFrontier.Foundations.Computability.RecursiveInJoin
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Counting
@@ -9180,6 +9181,7 @@ public import CslibFrontier.Computability.Complexity.Problems.XorChoice.EvenEdge
 public import CslibFrontier.DataStructure.KServer.LowerBound
 public import CslibFrontier.MachineLearning.StatisticalQuery.Simulation
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.SelfReducible
+public import CslibFrontier.Probability.Distinguishing.CovarianceFloor
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedStage
 public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshFamily
@@ -9539,6 +9541,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 public import CslibFrontier.DataStructure.BTree.Insert
 public import CslibFrontier.Algorithms.WordRAM.Auction.Solve
 public import CslibFrontier.Foundations.Analysis.DiscreteChebyshev.GridsAndRodrigues
+public import CslibFrontier.Probability.Distinguishing.Product
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Cartan
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.OnlineToBatch
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW.UrXorLowerBound
@@ -14918,6 +14921,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.DomainInterpreta
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Encoding
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyDemand
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Basic
+public import CslibFrontier.Probability.Distinguishing.MeasuredFloor
 public import CslibFrontier.Computability.WordRAM.Realization.PrefixFrame
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazMatrix
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingLower
