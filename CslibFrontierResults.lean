@@ -484,6 +484,7 @@ import CslibFrontierResults.Entries.AlternatingTimeSpace
 import CslibFrontierResults.Entries.IndirectRevelation
 import CslibFrontierResults.Entries.OmegaKleeneClosure
 import CslibFrontierResults.Entries.KernelMethods
+import CslibFrontierResults.ResultAttr
 import CslibFrontierResults.Entries.MasonLogConcavity
 import CslibFrontierResults.Entries.AFAReversal
 import CslibFrontierResults.Entries.StateComplexityConcat
