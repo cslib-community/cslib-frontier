@@ -4807,6 +4807,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCo
 public import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.Realize
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.BoundedSearch
 public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Ordered
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ImportedCalls
@@ -5540,6 +5541,7 @@ public import CslibFrontier.Probability.KLocality.Addition
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.OperatorPotential
 public import CslibFrontier.Computability.Circuit.Arithmetic.DeterminantalComplexity
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Approximation
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.Ports
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Memory
 public import CslibFrontier.Probability.Azuma
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Analysis
@@ -8019,6 +8021,7 @@ public import CslibFrontier.Algorithms.Lean.DFS.SCC
 public import CslibFrontier.Algorithms.Lean.SimonAutomaton.Basic
 public import CslibFrontier.Foundations.NumberTheory.AKS.IntegerVariant
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildPolyTime
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.ForgerCertificate
 public import CslibFrontier.Foundations.Quantum.Algebra.Approx
 public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
 public import CslibFrontier.Computability.WordRAM.Realization.Branch

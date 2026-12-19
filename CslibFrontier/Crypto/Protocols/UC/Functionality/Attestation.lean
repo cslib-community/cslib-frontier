@@ -30,9 +30,13 @@ is not a literal transcription of a published push-model ITM box. The real proto
 simulator `attestSim`, quote-unforgeability reductions, concrete honest-host (`0 ∉ C`) and
 corrupted-host (`0 ∈ C`) UC comparison theorems, and oracle rollback game live in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean` and
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/QuoteGame.lean`; profile-restricted
-word-port `UC.Computational.EmulatesOn` with reply caps / `PPTCertificate`s and Byzantine secret-
-key exposure remain tracked in #5293 and #8377.
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/QuoteGame.lean`, with word ports,
+strict oracle-PPT cut forger (`attestCutForger`), and computational UC closeness (`attest_close`)
+in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Ports.lean`,
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/ForgerCertificate.lean`, and
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`; profile-restricted
+`UC.Computational.EmulatesOn` (requiring a `PPTCertificate` for `attestSim`) and Byzantine
+secret-key exposure remain tracked in #5293 and #8377.
 
 ## Functionality box (textbook style)
 

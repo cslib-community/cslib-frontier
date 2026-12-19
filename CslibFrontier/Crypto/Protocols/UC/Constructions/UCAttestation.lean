@@ -45,9 +45,15 @@ Static corruption `0 ∈ C` in `piAttest` is routed through `corruptRouter C`: i
 adversary control of party `0`'s inputs and outputs (via `.inl (0, x)` on the network port) without
 directly exposing `keys.sk` (matching `sigProtocol`), while `fatt` sets
 `hostCorrupt := decide (0 ∈ C)` and disables unforgeability rule 2 of `AttestState.verdict` when
-`hostCorrupt = true`. Profile-restricted word-port `UC.Computational.EmulatesOn` with reply caps /
-`PPTCertificate`s (lowering `ucAttestForger` to a strict oracle-PPT cut forger, as in
-`UCSignature.*`) and Byzantine corruption exposing `keys.sk` remain tracked in #5293 and #8377.
+`hostCorrupt = true`. Word ports
+(`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Ports.lean`), the strict
+oracle-PPT cut forger `attestCutForger`
+(`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/ForgerCertificate.lean`), and
+computational UC closeness `attest_close` under `Computational.ProtocolCap`
+(`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`) lower
+`ucAttestForger` to a certified reduction; profile-restricted `UC.Computational.EmulatesOn`
+(requiring a `PPTCertificate` for `attestSim`) and Byzantine corruption exposing `keys.sk` remain
+tracked in #5293 and #8377.
 
 ## Main definitions
 
