@@ -80,6 +80,8 @@ circuit’s Boolean wiring recognizer and addresses in the prime-field represent
 
 ## Main definitions
 
+* `Cslib.Interactive.GKR.HonestLayerResponses`: prover replies and state transitions in both
+  phases of a single layer reduction.
 * `Cslib.Interactive.GKR.Instance`, `Cslib.Interactive.GKR.encInstance`: instance record `(ι, p,
   input, claimedOutput)` with binary field modulus and coordinate lists.
 * `Cslib.Interactive.GKR.Instance.controlLength`: bit length of the control data excluding the
@@ -88,10 +90,9 @@ circuit’s Boolean wiring recognizer and addresses in the prime-field represent
   represented output table to `C.output` on the represented input table.
 * `Cslib.Interactive.GKR.layerCost`, `Cslib.Interactive.GKR.minModulus`: soundness error numerator
   and `3 * layerCost C` modulus threshold.
-* `Cslib.Interactive.GKR.verifierWithLineCheck`: function-oracle specification of the verifier
-  from the output layer to the input layer. It rejects moduli below `minModulus`.
-* `Cslib.Interactive.GKR.HonestLayerResponses`: prover replies and state transitions in the
-  sumcheck and line-restriction phases of a single layer.
+* `Cslib.Interactive.GKR.verifierWithLineCheck`: executable function-oracle verifier iterating
+  sumcheck and delegated line-reduction checks from the output layer down to the input layer
+  (rejecting moduli below `minModulus` by `verifierWithLineCheck_of_lt_minModulus`).
 
 ## Main results
 
@@ -417,9 +418,8 @@ private noncomputable def runLayers {I α : Type} (circuit : I → LayeredCircui
   else
     pure rejected
 
-/-- Specify the GKR sumcheck and line reductions, using `check` at each layer for the
-wiring-dependent endpoint equation. For logspace-uniform wiring and an oracle polynomial-time
-checker, `exists_time_verifierWithLineCheck` gives a word-machine implementation. -/
+/-- Execute GKR sumcheck and line reductions, using `check` at each layer for the
+wiring-dependent endpoint equation. -/
 noncomputable def verifierWithLineCheck {I : Type}
     (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
     (inst : Instance I) : FunctionOracleComp Unit Bool :=
@@ -3138,10 +3138,11 @@ private theorem support_runWith_layerExecWith_iterate_honest {I : Type}
     exact support_runWith_layerExecWith_honest circuit check inst cw prover hcheck st hlt
       mid.1 (by omega) hmok hmval (honest _ hlt _ hmpt) out hout
 
-/-- For a correct output and a prime modulus at least `minModulus`, a prover that answers
-the output challenge and every layer as specified by `hOut` and `HonestLayerResponses` is
-accepted with probability `1`. The delegated line checker must accept every correct equation
-for the same index and modulus with probability `1` while preserving the prover state. -/
+/-- Any prover that responds honestly to the GKR output challenge, degree-`≤ 2` sumcheck rounds,
+and degree-`≤ width i` line restrictions achieves acceptance probability `1` against
+`verifierWithLineCheck` with any interactive delegated line checker `check` that accepts every
+correct same-index, same-modulus line equation with probability `1` without disturbing the outer
+prover state. -/
 theorem acceptProb_verifierWithLineCheck_of_honestProver_withCheck {I : Type}
     (circuit : I → LayeredCircuit)
     (check : LineEquation I → FunctionOracleComp Unit Bool)

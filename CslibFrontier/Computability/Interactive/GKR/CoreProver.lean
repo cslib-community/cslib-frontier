@@ -79,8 +79,7 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
 * `Cslib.Interactive.GKR.support_run_verifierWithLineCheck_coreHistoryProver_bounds`: transcript
   length and message/reply length bounds on every core GKR execution.
 * `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_coreHistoryProver`: exact completeness
-  `acceptProb = 1` for a correct output, a prime modulus at least `minModulus`, correct wiring
-  and a checker accepting correct line equations.
+  `acceptProb = 1` against `verifierWithLineCheck` whenever `check` accepts correct line equations.
 * `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_paddedWiring`,
   `Cslib.Interactive.GKR.exists_polyTimeCoreProver_of_paddedWiring`: native multi-tape
   `ComputableInOWithOutput` per-message and total-interaction `poly(S, log p, |encInstance|)`
@@ -1172,10 +1171,8 @@ private theorem acceptProb_verifierWithLineCheck_coreProver_withCheck {I : Type}
 /-- **Perfect completeness of a multiplexed `coreHistoryReply` prover**: any history-based prover
 that answers core messages (`isCore msg = true`) with `coreHistoryReply` on the filtered core
 history and delegated messages (`isCore msg = false`) with a stateless responder `delReply`
-is accepted with probability `1` for a correct output and a prime modulus at least `minModulus`.
-The wiring recognizer must be correct and `isCore` must recognize every core message. The
-checker must accept correct same-index, same-modulus equations using `delReply` while
-preserving the outer prover state. -/
+achieves acceptance probability `1` against `verifierWithLineCheck C check inst` whenever `check`
+accepts every correct same-index, same-modulus line equation using `delReply`. -/
 theorem acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck {I : Type}
     (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
     (check : LineEquation I → FunctionOracleComp Unit Bool)
@@ -1205,10 +1202,10 @@ theorem acceptProb_verifierWithLineCheck_coreHistoryProver_withCheck {I : Type}
   exact heq.trans (acceptProb_verifierWithLineCheck_coreProver_withCheck C wiring check isCore
     delReply inst hp hmin hcorr hw hcore hcheck)
 
-/-- **Perfect completeness of `coreHistoryProver`**. With a correct wiring recognizer and a
-line-equation checker accepting all correct equations, `verifierWithLineCheck` accepts
-`coreHistoryProver C wiring inst` with probability `1` whenever `inst.modulus` is prime, meets
-`minModulus`, and `inst` carries the true circuit output. -/
+/-- **Perfect completeness of `coreHistoryProver`**: against `verifierWithLineCheck` with any
+line-equation checker accepting all correct equations, `coreHistoryProver C wiring inst` is
+accepted with probability `1` whenever `inst.modulus` is prime, meets `minModulus`, and `inst`
+carries the true circuit output. -/
 theorem acceptProb_verifierWithLineCheck_coreHistoryProver {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (check : LineEquation I → Bool)
     (hcheck : ∀ q : LineEquation I, q.Correct C → check q = true)
