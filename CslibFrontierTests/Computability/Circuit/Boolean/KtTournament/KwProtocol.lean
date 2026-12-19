@@ -15,10 +15,10 @@ import Mathlib.Tactic.FinCases
 
 Exercises concrete boundary behavior in both directions of the paired-polarity circuit/protocol
 correspondence over canonical `Cslib.Circuits.Program Boolean.signature`:
-* `circuitToKw` followed by `kwToCircuit` on a multi-output circuit whose selected wire `.gate 2`
-  has a parent (`.gate 3`) computing the same function and differs from its two outputs
-  `![.input 0, .gate 3]`, verifying the recovered root/output, canonical portal label, negation
-  gate, rectangle membership, and concrete evaluation on both input fibers;
+* `circuitToKw` followed by `kwToCircuit` on a `4`-gate canonical program whose selected non-sink
+  wire `.gate 2` has a parent (`.gate 3`) computing the same function, verifying the recovered
+  root/output, canonical portal label, negation gate, rectangle membership, and concrete evaluation
+  on both input fibers;
 * a custom sparse-portal `ConsistentKwProtocol` with portal label `2 : Fin 3` assigned to its
   unique negation gate at `.gate 0` over `{.and, .not}`, verifying concrete negation count,
   negation gate, portal label, and synthesized circuit outputs on both input fibers.

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic
+import CslibFrontier.Computability.Circuit.Program
 
 /-!
 # Consistent `t`-NOT polarity-swap Karchmer–Wigderson DAG protocols
@@ -481,9 +482,9 @@ private theorem kwToCircuit_evalGate_sound_aux {n t g : ℕ} {f : BitString n �
       | input i => exact sound_input P i
       | gate j =>
         have hlt : j.val < u.val := by
-          have hlt' := P.dag.program.lines_wires_gate_lt u
+          have hlt' := P.dag.program.lt_of_lines_wires_eq_gate u
           rw [hg] at hlt'
-          exact hlt' a hw
+          exact hlt' a j hw
         exact ih j.val hlt j rfl
     rcases hg : P.dag.program.lines u with ⟨op, ws⟩
     cases op with

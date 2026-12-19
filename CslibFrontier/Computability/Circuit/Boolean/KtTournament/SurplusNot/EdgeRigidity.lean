@@ -42,11 +42,11 @@ circuit complexity appears in [Markov1958], [Fischer1975], and [BealsNishinoTana
   `tStar`.
 * `Cslib.Circuits.Boolean.KtTournament.tStar_strictMono`: `tStar` is strictly increasing on `ℕ`.
 * `Cslib.Circuits.Boolean.KtTournament.tStar_le_of_eval1D`,
-  `Cslib.Circuits.Boolean.KtTournament.tStar_le_of_circuit`: `|E_dir(C)| ≤ choose t₀ 2 - M` and
-  `2 ^ t₀ ≤ 1 + trChain C X` force `t₀ ≤ C.notCount` and `tStar M ≤ C.notCount - t₀`.
+  `Cslib.Circuits.Boolean.KtTournament.tStar_le_of_circuit`: `|E_dir(p)| ≤ choose t₀ 2 - M` and
+  `2 ^ t₀ ≤ 1 + trChain p X` force `t₀ ≤ p.notCount` and `tStar M ≤ p.notCount - t₀`.
 * `Cslib.Circuits.Boolean.KtTournament.mMax_spec`,
   `Cslib.Circuits.Boolean.KtTournament.edgeCount_ge_of_circuit`: binary-search inversion and the
-  equivalent edge lower bound `|E_dir(C)| ≥ choose t₀ 2 - mMax (C.notCount - t₀)`.
+  equivalent edge lower bound `|E_dir(p)| ≥ choose t₀ 2 - mMax (p.notCount - t₀)`.
 * `Cslib.Circuits.Boolean.KtTournament.exists_seq_eval1D_eq_pow`: exact 1-D attainment of
   `tStar M`.
 * `Cslib.Circuits.Boolean.KtTournament.phiCap_lt_pow_of_delta_one`,

@@ -54,7 +54,7 @@ circuit complexity appears in [Markov1958], [Fischer1975], and [BealsNishinoTana
   `Cslib.Circuits.Boolean.KtTournament.eval1D_le_insertionSort`: sorting a degree list in
   nondecreasing order never decreases `eval1D`.
 * `Cslib.Circuits.Boolean.KtTournament.one_add_trChain_le_of_maxInDeg`: sharp maximum direct
-  in-degree upper bound `(C.notCount - k + 1) * 2 ^ k`.
+  in-degree upper bound `(p.notCount - k + 1) * 2 ^ k`.
 
 ## Implementation notes
 

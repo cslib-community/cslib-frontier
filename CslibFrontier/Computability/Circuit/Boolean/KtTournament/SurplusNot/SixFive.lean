@@ -18,8 +18,8 @@ import Mathlib.Tactic.IntervalCases
 # `(6, 5)` joint-monotonicity ceiling and 4-level separation `14 < 16 < 17 < 38`
 
 This module proves the unconditional `(6, 5)` joint-monotonicity ceiling
-(`1 + trChain C X ≤ 14` for every circuit with at most `6` negation gates and at most `5` direct
-edges), the resulting `Δ = 2` zero-edge-savings rigidity at `t₀ = 4`
+(`1 + trChain p X ≤ 14` for every De Morgan program with at most `6` negation gates and at most `5`
+direct edges), the resulting `Δ = 2` zero-edge-savings rigidity at `t₀ = 4`
 (`edgeCount_ge_choose_of_t0_four_delta_two`), the exact DAG ceiling `phiCap G ≤ 16` at `(6, 5)`,
 and the kernel-checked witnesses establishing the strict 4-level separation `14 < 16 < 17 < 38`
 between circuit transitions, DAG capacity `phiCap`, 1-D DP bound `phi1DStar`, and degree-only
@@ -41,7 +41,8 @@ negation-limited Boolean circuit complexity appears in [Markov1958], [Fischer197
 * `Cslib.Circuits.Boolean.KtTournament.phiCap_le_sixteen_of_six_five`: exact DAG upper bound
   `phiCap G ≤ 16` at `(6, 5)`.
 * `Cslib.Circuits.Boolean.KtTournament.one_add_trChain_le_fourteen_of_six_five`: unconditional
-  `1 + trChain C X ≤ 14` for all circuits with at most `6` negation gates and `≤ 5` direct edges.
+  `1 + trChain p X ≤ 14` for all De Morgan programs with at most `6` negation gates and `≤ 5`
+  direct edges.
 * `Cslib.Circuits.Boolean.KtTournament.edgeCount_ge_choose_of_t0_four_delta_two`: `Δ = 2` saves
   `0` direct edges at `t₀ = 4` (for all circuits with at most `6` negation gates).
 * `Cslib.Circuits.Boolean.KtTournament.four_level_separation_six_five`: exact 4-level separation

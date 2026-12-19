@@ -17,12 +17,10 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Order
 import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -1638,15 +1636,15 @@ each `.not` gate of `p` in topological order. -/
     cases op <;> simp [reachMonPass, ih]
 
 /-- Whether gate index `target` reaches wire `w` of `p` along a monotone-only path. -/
-@[expose] def reachMonWire (p : Program Boolean.signature n g) (target : ℕ) : Wire n g → Bool :=
+private def reachMonWire (p : Program Boolean.signature n g) (target : ℕ) : Wire n g → Bool :=
   Wire.elim (fun _ => false) (fun k => (reachMonPass p target).1[k])
 
 /-- No negation gate reaches a primary input wire along a monotone-only path. -/
-@[simp, scoped grind =] theorem reachMonWire_input (p : Program Boolean.signature n g)
+@[local simp] private theorem reachMonWire_input (p : Program Boolean.signature n g)
     (target : ℕ) (i : Fin n) : reachMonWire p target (.input i) = false := rfl
 
 /-- Appending a gate preserves monotone reachability on all prior wires. -/
-@[simp, scoped grind =] theorem reachMonWire_gate_castSucc (p : Program Boolean.signature n g)
+@[local simp] private theorem reachMonWire_gate_castSucc (p : Program Boolean.signature n g)
     (line : Line Boolean.signature n g) (target : ℕ) (w : Wire n g) :
     reachMonWire (p.gate line) target w.castSucc = reachMonWire p target w := by
   cases w with
@@ -1656,7 +1654,7 @@ each `.not` gate of `p` in topological order. -/
     cases op <;> simp [reachMonWire, reachMonPass]
 
 /-- Monotone reachability at the newly appended last gate. -/
-@[simp, scoped grind =] theorem reachMonWire_gate_last (p : Program Boolean.signature n g)
+@[local simp] private theorem reachMonWire_gate_last (p : Program Boolean.signature n g)
     (line : Line Boolean.signature n g) (target : ℕ) :
     reachMonWire (p.gate line) target (.gate (Fin.last g)) =
       match line.op, line.wires with
@@ -1668,7 +1666,7 @@ each `.not` gate of `p` in topological order. -/
   cases op <;> simp [reachMonWire, reachMonPass]
 
 /-- If gate `target` reaches gate `k` along a monotone-only path, then `target ≤ k`. -/
-theorem reachMonWire_le (p : Program Boolean.signature n g) {target : ℕ} {k : Fin g} :
+private theorem reachMonWire_le (p : Program Boolean.signature n g) {target : ℕ} {k : Fin g} :
     reachMonWire p target (.gate k) = true → target ≤ k.val := by
   induction p with
   | empty => exact Fin.elim0 k
@@ -1692,6 +1690,17 @@ theorem reachMonWire_le (p : Program Boolean.signature n g) {target : ℕ} {k : 
         simpa only [← Wire.castSucc_gate, reachMonWire_gate_castSucc] using h
       exact ih h'
 
+private theorem mapWires_castSucc_eq_not {n g : ℕ} {l : Line Boolean.signature n g}
+    {ws : Fin 1 → Wire n (g + 1)} (hl : l.mapWires Wire.Renaming.castSucc = ⟨.not, ws⟩) :
+    ∃ ws₀ : Fin 1 → Wire n g, l = ⟨.not, ws₀⟩ ∧ ws 0 = (ws₀ 0).castSucc := by
+  rcases l with ⟨op₀, ws₀⟩
+  have hop₀ : op₀ = .not := by simpa [Line.mapWires] using congrArg Line.op hl
+  subst hop₀
+  refine ⟨ws₀, rfl, ?_⟩
+  have := congrArg (fun l : Line Boolean.signature n (g + 1) =>
+    match l with | ⟨.not, w⟩ => w 0 | _ => .gate (Fin.last g)) hl
+  simpa [Line.mapWires] using this.symm
+
 private theorem getElem_reachMonPass_snd (p : Program Boolean.signature n g) (target : ℕ)
     (i : Fin p.notCount) {ws : Fin 1 → Wire n g} (hl : p.lines (p.notGate i) = ⟨.not, ws⟩) :
     (reachMonPass p target).2[i.val]'(by rw [length_reachMonPass_snd]; exact i.isLt) =
@@ -1705,14 +1714,7 @@ private theorem getElem_reachMonPass_snd (p : Program Boolean.signature n g) (ta
       have hgate : (p.gate ⟨_, ws'⟩).notGate i = (p.notGate i).castSucc := by
         simp [Program.notGate, Program.notList]
       rw [hgate, Program.lines_gate_castSucc] at hl
-      rcases hl₀ : p.lines (p.notGate i) with ⟨op₀, ws₀⟩
-      rw [hl₀] at hl
-      have hop₀ : op₀ = .not := by simpa [Line.mapWires] using congrArg Line.op hl
-      subst hop₀
-      have hw0 : ws 0 = (ws₀ 0).castSucc := by
-        have := congrArg (fun l : Line Boolean.signature n (g + 1) =>
-          match l with | ⟨.not, w⟩ => w 0 | _ => .gate (Fin.last g)) hl
-        simpa [Line.mapWires] using this.symm
+      obtain ⟨ws₀, hl₀, hw0⟩ := mapWires_castSucc_eq_not hl
       rw [hw0, reachMonWire_gate_castSucc]
       exact ih i hl₀
     | not =>
@@ -1722,14 +1724,7 @@ private theorem getElem_reachMonPass_snd (p : Program Boolean.signature n g) (ta
           simp only [Program.notGate, Program.notList]
           rw [List.getElem_append_left (by simp [hlt]), List.getElem_map]
         rw [hgate, Program.lines_gate_castSucc] at hl
-        rcases hl₀ : p.lines (p.notGate i') with ⟨op₀, ws₀⟩
-        rw [hl₀] at hl
-        have hop₀ : op₀ = .not := by simpa [Line.mapWires] using congrArg Line.op hl
-        subst hop₀
-        have hw0 : ws 0 = (ws₀ 0).castSucc := by
-          have := congrArg (fun l : Line Boolean.signature n (g + 1) =>
-            match l with | ⟨.not, w⟩ => w 0 | _ => .gate (Fin.last g)) hl
-          simpa [Line.mapWires] using this.symm
+        obtain ⟨ws₀, hl₀, hw0⟩ := mapWires_castSucc_eq_not hl
         rw [hw0, reachMonWire_gate_castSucc]
         simp only [reachMonPass]
         rw [List.getElem_append_left (by rw [length_reachMonPass_snd]; exact hlt)]
@@ -1743,10 +1738,8 @@ private theorem getElem_reachMonPass_snd (p : Program Boolean.signature n g) (ta
           rw [List.getElem_append_right (by simp [hi_eq])]
           simp [hi_eq]
         rw [hgate, Program.lines_gate_last] at hl
-        have hw0 : ws 0 = (ws' 0).castSucc := by
-          have := congrArg (fun l : Line Boolean.signature n (g + 1) =>
-            match l with | ⟨.not, w⟩ => w 0 | _ => .gate (Fin.last g)) hl
-          simpa [Line.mapWires] using this.symm
+        obtain ⟨_, hl₀, hw0⟩ := mapWires_castSucc_eq_not hl
+        cases hl₀
         rw [hw0, reachMonWire_gate_castSucc]
         simp only [reachMonPass]
         rw [List.getElem_append_right (by rw [length_reachMonPass_snd]; omega)]
@@ -1768,20 +1761,14 @@ private theorem getElem_reachMonPass_snd (p : Program Boolean.signature n g) (ta
       rw [hw] at h
       have hle : (p.notGate j).val ≤ k.val := reachMonWire_le p h
       have hlt_k : k.val < (p.notGate i).val := by
-        have hlt' := p.lines_wires_gate_lt (p.notGate i)
+        have hlt' := p.lt_of_lines_wires_eq_gate (p.notGate i)
         rw [hline] at hlt'
-        exact hlt' 0 hw
+        exact hlt' 0 k hw
       have hlt : (p.notGate j).val < (p.notGate i).val := Nat.lt_of_le_of_lt hle hlt_k
       by_contra hge
       rcases eq_or_lt_of_le (Nat.le_of_not_lt hge) with heq | hgt
       · have : i = j := Fin.ext heq; subst this; exact lt_irrefl _ hlt
       · exact lt_irrefl _ (Nat.lt_trans hlt (p.notGate_strictMono hgt))
-
-/-- Characterization of edges in `directNotDAG p` via `Program.lines` and `reachMonWire`. -/
-theorem directNotDAG_edge_of_lines (p : Program Boolean.signature n g) (j i : Fin p.notCount)
-    {ws : Fin 1 → Wire n g} (hl : p.lines (p.notGate i) = ⟨.not, ws⟩) :
-    (directNotDAG p).edge j i = reachMonWire p (p.notGate j).val (ws 0) :=
-  getElem_reachMonPass_snd p (p.notGate j).val i hl
 
 private theorem bool_and_le_and {a b c d : Bool} (hac : a ≤ c) (hbd : b ≤ d) :
     (a && b) ≤ (c && d) := by
@@ -1822,44 +1809,23 @@ private theorem trace_mono_of_reachMon_aux (p : Program Boolean.signature n g)
         simp only [Program.eval_gate_last, Line.eval, Boolean.interpretation, Bool.le_refl]
       | not =>
         exact hnu (Fin.last g) (by simp) (by simp)
-      | and =>
-        have h0 : p.trace Boolean.interpretation x (ws 0) ≤
-            p.trace Boolean.interpretation y (ws 0) :=
+      | and | or =>
+        have harg (w' : Wire n g) (hw' : w' = ws 0 ∨ w' = ws 1) :
+            p.trace Boolean.interpretation x w' ≤ p.trace Boolean.interpretation y w' :=
           ih fun k hk hr => by
             have h := hnu k.castSucc
               (by simpa only [Program.lines_gate_castSucc, Line.mapWires_op] using hk)
-              (by simp [hr])
+              (by rcases hw' with rfl | rfl <;> simp [hr])
             simpa only [Program.eval_gate_castSucc] using h
-        have h1 : p.trace Boolean.interpretation x (ws 1) ≤
-            p.trace Boolean.interpretation y (ws 1) :=
-          ih fun k hk hr => by
-            have h := hnu k.castSucc
-              (by simpa only [Program.lines_gate_castSucc, Line.mapWires_op] using hk)
-              (by simp [hr])
-            simpa only [Program.eval_gate_castSucc] using h
-        simpa only [Program.eval_gate_last, Line.eval, Boolean.interpretation,
-          Function.comp_apply, Program.trace] using bool_and_le_and h0 h1
-      | or =>
-        have h0 : p.trace Boolean.interpretation x (ws 0) ≤
-            p.trace Boolean.interpretation y (ws 0) :=
-          ih fun k hk hr => by
-            have h := hnu k.castSucc
-              (by simpa only [Program.lines_gate_castSucc, Line.mapWires_op] using hk)
-              (by simp [hr])
-            simpa only [Program.eval_gate_castSucc] using h
-        have h1 : p.trace Boolean.interpretation x (ws 1) ≤
-            p.trace Boolean.interpretation y (ws 1) :=
-          ih fun k hk hr => by
-            have h := hnu k.castSucc
-              (by simpa only [Program.lines_gate_castSucc, Line.mapWires_op] using hk)
-              (by simp [hr])
-            simpa only [Program.eval_gate_castSucc] using h
-        simpa only [Program.eval_gate_last, Line.eval, Boolean.interpretation,
-          Function.comp_apply, Program.trace] using bool_or_le_or h0 h1
+        first
+          | simpa only [Program.eval_gate_last, Line.eval, Boolean.interpretation,
+              Function.comp_apply, Program.trace] using
+              bool_and_le_and (harg _ (Or.inl rfl)) (harg _ (Or.inr rfl))
+          | simpa only [Program.eval_gate_last, Line.eval, Boolean.interpretation,
+              Function.comp_apply, Program.trace] using
+              bool_or_le_or (harg _ (Or.inl rfl)) (harg _ (Or.inr rfl))
 
-/-- Monotone-cone lemma: if `x ≤ y` and `ν_q(x) ≤ ν_q(y)` for every negation gate `q` directly
-reaching `w`, then `p.trace Boolean.interpretation x w ≤ p.trace Boolean.interpretation y w`. -/
-theorem trace_mono_of_reachMon (p : Program Boolean.signature n g) {x y : BitString n}
+private theorem trace_mono_of_reachMon (p : Program Boolean.signature n g) {x y : BitString n}
     (hxy : ∀ k : Fin n, x k ≤ y k) {w : Wire n g}
     (hnu : ∀ q : Fin p.notCount, reachMonWire p (p.notGate q).val w = true →
       evalNot p x q ≤ evalNot p y q) :
@@ -1880,7 +1846,10 @@ theorem evalNot_anti_of_inNbrs (p : Program Boolean.signature n g) {x y : BitStr
   cases his
   have hchild : p.trace Boolean.interpretation x (ws 0) ≤
       p.trace Boolean.interpretation y (ws 0) :=
-    trace_mono_of_reachMon p hxy fun u hu => hb u (by rw [directNotDAG_edge_of_lines p u i hl, hu])
+    trace_mono_of_reachMon p hxy fun u hu => hb u (by
+      change (reachMonPass p (p.notGate u).val).2[i.val]'(by
+        rw [length_reachMonPass_snd]; exact i.isLt) = true
+      rw [getElem_reachMonPass_snd p (p.notGate u).val i hl, hu])
   unfold evalNot
   rw [p.eval_of_lines_not hl x, p.eval_of_lines_not hl y]
   exact bool_not_le_not hchild
@@ -2138,7 +2107,7 @@ theorem not_inNbrs_le_of_minFlipSteps_lt (p : Program Boolean.signature n g) {m 
   have hd₁ := (Finset.mem_filter.mp (minFlipSteps_subset_dropSteps p X i hr₁)).2.2
   have hd₂ := (Finset.mem_filter.mp (minFlipSteps_subset_dropSteps p X i hr₂)).2.1
   have hanti : evalNot p (X.pts r₂.castSucc) i ≤ evalNot p (X.pts r₁.succ) i :=
-    evalNot_anti_of_inNbrs p (X.mono_le (by simp only [Fin.val_succ, Fin.val_castSucc]; omega))
+    evalNot_anti_of_inNbrs p (X.mono_le (Nat.succ_le_of_lt hlt))
       fun u hu => by
         rw [← hanc₁ u (TopoDAG.anc_of_edge hu)]
         exact hble u hu

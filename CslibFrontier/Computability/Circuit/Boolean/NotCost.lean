@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
 public import CslibFrontier.Computability.Circuit.Boolean.NonconstantCost
-import CslibFrontier.Computability.Circuit.Simulation
 
 /-!
 # Counting and indexing the negation gates of De Morgan circuits
@@ -20,8 +19,7 @@ constants, complementing `Boolean.binaryCost` and `Boolean.nonconstantCost`.
 
 In addition to scalar negation counts (`Program.notCount`, `Circuit.notCount`), this module
 exposes the strictly increasing topological enumeration of negation gates in a De Morgan program
-(`Program.notList`, `Program.notGate`), the topological wire-ordering invariant
-`Program.lines_wires_gate_lt`, and line-evaluation normal forms (`Program.eval_of_lines_*`).
+(`Program.notList`, `Program.notGate`) and line-evaluation normal forms (`Program.eval_of_lines_*`).
 
 ## Main definitions
 
@@ -43,8 +41,6 @@ exposes the strictly increasing topological enumeration of negation gates in a D
   `Cslib.Circuits.Circuit.notCount_le_size`,
   `Cslib.Circuits.Circuit.notCount_le_cost_nonconstantCost`: size, nonconstant-cost, and
   pure-binary bounds for negation counts.
-* `Cslib.Circuits.Program.lines_wires_gate_lt`: every internal gate wire read by line `k` has a
-  strictly smaller topological index than `k`.
 * `Cslib.Circuits.Program.length_notList`, `Cslib.Circuits.Program.mem_notList_iff`,
   `Cslib.Circuits.Program.notList_pairwise_lt`, `Cslib.Circuits.Program.notGate_strictMono`,
   `Cslib.Circuits.Program.op_lines_notGate`, `Cslib.Circuits.Program.exists_notGate_of_op_eq_not`:
@@ -160,36 +156,7 @@ theorem Circuit.notCount_le_cost_nonconstantCost {n m : ℕ} (c : Circuit Boolea
     c.notCount ≤ c.program.cost Boolean.nonconstantCost :=
   Program.cost_notCost_le_cost_nonconstantCost c.program
 
-/-! ### Topological wire ordering and De Morgan line evaluation -/
-
-/-- Every internal gate wire read by line `k` of a straight-line program has a strictly smaller
-topological index than `k`. -/
-theorem Program.lines_wires_gate_lt {σ : Signature} {n g : ℕ} (p : Program σ n g)
-    (k : Fin g) (a : Fin (σ.Arity (p.lines k).op)) {j : Fin g}
-    (hw : (p.lines k).wires a = .gate j) : j.val < k.val := by
-  induction p with
-  | empty => exact Fin.elim0 k
-  | @gate g p line ih =>
-    refine Fin.lastCases
-      (motive := fun k => ∀ (a : Fin (σ.Arity ((p.gate line).lines k).op))
-        {j : Fin (g + 1)}, ((p.gate line).lines k).wires a = .gate j → j.val < k.val)
-      ?_ (fun k' => ?_) k a hw
-    · intro a j hw
-      revert a hw
-      rw [Program.lines_gate_last]
-      intro a hw
-      change Wire.Renaming.castSucc (line.wires a) = .gate j at hw
-      cases h : line.wires a with
-      | input _ => rw [h] at hw; cases hw
-      | gate j' => rw [h] at hw; cases hw; exact j'.isLt
-    · intro a j hw
-      revert a hw
-      rw [Program.lines_gate_castSucc]
-      intro a hw
-      change Wire.Renaming.castSucc ((p.lines k').wires a) = .gate j at hw
-      cases h : (p.lines k').wires a with
-      | input _ => rw [h] at hw; cases hw
-      | gate j' => rw [h] at hw; cases hw; exact ih k' a h
+/-! ### De Morgan line evaluation -/
 
 /-- Evaluating a constant gate in a De Morgan program returns its constant value. -/
 theorem Program.eval_of_lines_const {n g : ℕ} (p : Program Boolean.signature n g)
