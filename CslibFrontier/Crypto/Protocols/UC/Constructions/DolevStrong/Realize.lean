@@ -196,16 +196,7 @@ private theorem eval_run_eq_of_det_map {ιE α : Type} {E : ιE → Type}
     exact (PMF.mem_support_pure_iff _ _).mp (h2 ▸ hs) ▸ hinv0
 
 attribute [local simp] BroadcastState.onBackdoor_submitted_eq
-
-omit [DecidableEq M] in
-@[local simp]
-private theorem broadcast_onBackdoor_senderCorrupt (q : BroadcastBackQ n M)
-    (s : BroadcastState n M) : (s.onBackdoor q).2.senderCorrupt = s.senderCorrupt := by
-  cases q with
-  | poll => rfl
-  | finalize | corruptBroadcast _ | deliver _ =>
-    dsimp only [BroadcastState.onBackdoor]
-    cases s.submitted <;> split_ifs <;> rfl
+  BroadcastState.onBackdoor_senderCorrupt_eq
 
 /-- Unconditional state map from ideal states `(stSim, stF)` to real states `(stH, stS)`:
 `fbc`'s `submitted` slot always equals the real protocol's `senderInput`. -/
@@ -371,7 +362,7 @@ private theorem ideal_step_sender_round0 (sender : Fin n) (t κ : ℕ) (C : Fins
   cases hsub : s.2.submitted with
   | none =>
     have hnoop := stepHonestParty_sender_round0_none sender t (realOfIdeal s).1 s.1.syncSig
-      hr0 hnr hsub
+      hr0 hsub
     exact ⟨.inr (.inl .ack), s,
       closeEval_real_stepParty_ideal sender t κ C sender s s
         ((ite_eq_right_iff.mpr fun h => absurd h hsC).trans hnoop),
@@ -440,9 +431,9 @@ private theorem final_corruptBroadcast_outcome {sender i : Fin n} {t : ℕ} {C :
       exact hds'.agreement hCcard hi hjC hout ((hother j (by grind)).trans hjDec) ▸ rfl
   · simp only [hs.corrupt, hsC, decide_false, Bool.false_eq_true, false_and, ↓reduceIte]
     obtain ⟨m, hm, houtEq⟩ := hds'.validity_exists hsC hi hout
-    have hds := hs.ds
-    have hnrS : (realOfIdeal s).1.nextRound sender = s.1.hybrid.nextRound sender := rfl
-    obtain ⟨m', hm', ho'⟩ := hs.honest_started hsC (by grind)
+    have hge := (hs.ds.party sender hsC).nextRound_ge
+    dsimp only [realOfIdeal] at hge
+    obtain ⟨m', hm', ho'⟩ := hs.honest_started hsC (by omega)
     rw [ho', houtEq, Option.some.inj (hm'.symm.trans hm)]
 
 /-- Unified step equivalence on honest-party finalization at round `t + 1` (covers both
