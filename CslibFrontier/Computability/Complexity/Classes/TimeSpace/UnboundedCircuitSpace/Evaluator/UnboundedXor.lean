@@ -23,7 +23,6 @@ import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # `O(√(g log g) + log |enc|)`-space evaluation of unbounded-fan-in `{NOT, AND, OR, XOR}` circuits
