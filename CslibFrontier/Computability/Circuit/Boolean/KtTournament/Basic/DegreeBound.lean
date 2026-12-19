@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic.TopoDAG
-import CslibFrontier.Foundations.Data.Fin.CardFilter
-import CslibFrontier.Foundations.Data.Finset.OrderedFilter
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose.Two
@@ -168,26 +167,6 @@ private theorem greedy_rem_lt {t E : ℕ} :
         Nat.choose_two_succ (k' + 1)
       omega
 
-private theorem sum_filter_lt_val {t q : ℕ} (hq : q ≤ t) :
-    ∑ i ∈ Finset.univ.filter (fun i : Fin t => i.val < q), i.val = Nat.choose q 2 := by
-  induction q with
-  | zero => simp
-  | succ k ih =>
-    rw [Finset.filter_fin_lt_succ hq, Finset.sum_insert (by simp), ih (Nat.le_of_succ_le hq),
-      Nat.choose_two_succ]
-    dsimp only
-    omega
-
-private theorem sum_filter_lt_two_pow {t q : ℕ} (hq : q ≤ t) :
-    ∑ i ∈ Finset.univ.filter (fun i : Fin t => i.val < q), 2 ^ i.val = 2 ^ q - 1 := by
-  rw [← Nat.sum_fin_two_pow q]
-  refine (Finset.sum_nbij (fun i : Fin q => (⟨i.val, Nat.lt_of_lt_of_le i.isLt hq⟩ : Fin t))
-    (fun i _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, i.isLt⟩)
-    (fun _ _ _ _ h => Fin.ext (by simpa only [Fin.ext_iff] using h))
-    (fun i hi => ⟨⟨i.val, (Finset.mem_filter.mp hi).2⟩, Finset.mem_coe.mpr (Finset.mem_univ _),
-      Fin.ext rfl⟩)
-    (fun _ _ => rfl)).symm
-
 private theorem sum_greedyDegSeq_comp {t E : ℕ} (ht : 1 ≤ t) (F : ℕ → ℕ) :
     let q := triCeil (Nat.choose t 2 - E)
     let r := Nat.choose q 2 - (Nat.choose t 2 - E)
@@ -213,7 +192,7 @@ private theorem sum_greedyDegSeq_comp {t E : ℕ} (ht : 1 ≤ t) (F : ℕ → �
   rw [show greedyDegSeq t E qIdx = r by
     simp [greedyDegSeq, q, r, show qIdx.val + 1 = q by simp only [qIdx]; omega],
     Finset.sum_const, Nat.nsmul_eq_mul, Finset.card_erase_of_mem hmem,
-    Fin.card_filter_val_lt_of_le hqt]
+    Fin.card_filter_lt hqt]
   omega
 
 private theorem greedyDegSeq_spec {t E : ℕ} (hE : E ≤ Nat.choose t 2) :
@@ -244,7 +223,8 @@ private theorem greedyDegSeq_spec {t E : ℕ} (hE : E ≤ Nat.choose t 2) :
       have hcomp := sum_greedyDegSeq_comp (E := E) ht id
       have htot := Finset.sum_filter_add_sum_filter_not Finset.univ (fun i : Fin t => i.val < q)
         (fun i : Fin t => i.val)
-      rw [sum_filter_lt_val hqt, TopoDAG.sum_fin_val_eq_choose_two] at htot
+      rw [Fin.sum_filter_lt_eq_sum_fin hqt (fun i : Fin t => i.val),
+        TopoDAG.sum_fin_val_eq_choose_two, TopoDAG.sum_fin_val_eq_choose_two] at htot
       have hqle := Nat.choose_le_choose 2 hqt
       dsimp only [q, r, mMiss] at hcomp htot hq1 hq2 hqle ⊢
       simp only [id_eq, mul_zero, zero_add] at hcomp
@@ -253,7 +233,8 @@ private theorem greedyDegSeq_spec {t E : ℕ} (hE : E ≤ Nat.choose t 2) :
       have hcomp := sum_greedyDegSeq_comp (E := E) ht (2 ^ ·)
       have htot := Finset.sum_filter_add_sum_filter_not Finset.univ (fun i : Fin t => i.val < q)
         (fun i : Fin t => 2 ^ i.val)
-      rw [sum_filter_lt_two_pow hqt, Nat.sum_fin_two_pow] at htot
+      rw [Fin.sum_filter_lt_eq_sum_fin hqt (fun i : Fin t => 2 ^ i.val),
+        Nat.sum_fin_two_pow, Nat.sum_fin_two_pow] at htot
       have hpowle : 2 ^ q ≤ 2 ^ t := Nat.pow_le_pow_right (by omega) hqt
       have h1q : 1 ≤ 2 ^ q := Nat.one_le_two_pow
       dsimp only [q, r, mMiss] at hcomp htot hpowle h1q hq1 ⊢

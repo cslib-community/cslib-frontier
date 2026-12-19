@@ -13,10 +13,9 @@ public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Nat.Choose.Basic
-import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Foundations.Data.Nat.BigOperators
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Nat.Choose.Sum
 
 /-!
@@ -106,13 +105,7 @@ variable {t : ℕ}
 private theorem list_finRange_sum_eq_filter_sum {k : ℕ} (hk : k ≤ t) (f : Fin t → ℕ) :
     ((List.finRange k).map (fun m : Fin k => f ⟨m.val, Nat.lt_of_lt_of_le m.isLt hk⟩)).sum =
       ∑ j ∈ Finset.univ.filter (fun j : Fin t => j.val < k), f j := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [List.finRange_succ_last, List.map_append, List.map_singleton, List.sum_append,
-      List.sum_singleton, List.map_map, Finset.filter_fin_lt_succ hk, Finset.sum_insert (by simp)]
-    simp only [Function.comp_def, Fin.val_castSucc, Fin.val_last, ih (Nat.le_of_succ_le hk)]
-    exact Nat.add_comm _ _
+  rw [Fin.sum_filter_lt_eq_sum_fin hk f, Fin.sum_univ_def]
 
 /-- Direct predecessors of `i` in `G`. -/
 def inNbrs (G : TopoDAG t) (i : Fin t) : Finset (Fin t) :=
@@ -138,7 +131,7 @@ theorem inDeg_eq_card_inNbrs (G : TopoDAG t) (i : Fin t) : G.inDeg i = (G.inNbrs
   exact G.edge_lt j i
 
 theorem inDeg_le (G : TopoDAG t) (i : Fin t) : G.inDeg i ≤ i.val := by
-  rw [inDeg_eq_card_inNbrs, ← Fin.card_filter_val_lt_of_le (Nat.le_of_lt i.isLt)]
+  rw [inDeg_eq_card_inNbrs, ← Fin.card_filter_lt (Nat.le_of_lt i.isLt)]
   exact Finset.card_le_card fun j hj =>
     Finset.mem_filter.mpr ⟨Finset.mem_univ j, G.edge_lt j i (mem_inNbrs.mp hj)⟩
 
@@ -149,7 +142,7 @@ theorem inDeg_mono {G₁ G₂ : TopoDAG t} (h : ∀ j i, G₁.edge j i = true �
 
 @[simp]
 theorem inDeg_completeDAG (i : Fin t) : (completeDAG t).inDeg i = i.val := by
-  rw [inDeg_eq_card_inNbrs, ← Fin.card_filter_val_lt_of_le (Nat.le_of_lt i.isLt)]
+  rw [inDeg_eq_card_inNbrs, ← Fin.card_filter_lt (Nat.le_of_lt i.isLt)]
   congr 1
 
 /-- Total number of directed edges in `G`. -/
@@ -454,14 +447,8 @@ theorem prefixSum_succ_le (G : TopoDAG t) {k : ℕ} (hk : k < t) :
 
 private theorem one_add_sum_two_pow_lt {n : ℕ} (k : ℕ) (hk : k ≤ n) :
     1 + ∑ j ∈ Finset.univ.filter (fun j : Fin n => j.val < k), 2 ^ j.val = 2 ^ k := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [Finset.filter_fin_lt_succ hk, Finset.sum_insert (by simp)]
-    have hprev := ih (Nat.le_of_succ_le hk)
-    dsimp only
-    rw [pow_succ]
-    omega
+  rw [Fin.sum_filter_lt_eq_sum_fin hk (fun j : Fin n => 2 ^ j.val), Nat.sum_fin_two_pow,
+    Nat.add_sub_of_le Nat.one_le_two_pow]
 
 theorem capAt_completeDAG (i : Fin t) : (completeDAG t).capAt i = 2 ^ i.val := by
   induction hk : i.val using Nat.strong_induction_on generalizing i with
@@ -480,9 +467,7 @@ theorem capAt_completeDAG (i : Fin t) : (completeDAG t).capAt i = 2 ^ i.val := b
 @[simp]
 theorem phiCap_completeDAG (n : ℕ) : (completeDAG n).phiCap = 2 ^ n := by
   rw [phiCap_eq_one_add_sum]
-  simp only [capAt_completeDAG, Nat.sum_fin_two_pow]
-  have h1 : 1 ≤ 2 ^ n := Nat.one_le_two_pow
-  omega
+  simp only [capAt_completeDAG, Nat.sum_fin_two_pow, Nat.add_sub_of_le Nat.one_le_two_pow]
 
 private theorem inDeg_deleteEdgeDAG_ne {j₀ i₀ m : Fin t} (hm : m ≠ i₀) :
     (deleteEdgeDAG t j₀ i₀).inDeg m = m.val := by
