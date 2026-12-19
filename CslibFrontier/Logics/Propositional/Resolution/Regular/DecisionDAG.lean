@@ -17,7 +17,8 @@ import Mathlib.Data.Fin.Basic
 /-!
 # Regular resolution and read-once clause search
 
-A decision DAG returns a clause falsified by its input. The two translations in
+A decision DAG can have arbitrary leaf labels. For clause search, `FindsFalsifiedClause`
+requires a leaf to return a clause of the formula that the input falsifies. The translations in
 `CNF.regularRefutableInSize_iff_exists_readOnce_decisionDAG` preserve the size bound.
 Pruning the search tree of a tree-like derivation gives the inclusion in regular resolution.
 -/
@@ -138,7 +139,8 @@ variable [DecidableEq V]
     | .resolve v l r => .branch v l r
   start := P.root
 
-private theorem dagPath_iff_toDecisionDAG_path (P : ResolutionDAG φ) :
+/-- The clause-search translation preserves the sequence of pivot variables on every path. -/
+theorem ResolutionDAG.dagPath_iff_toDecisionDAG_path (P : ResolutionDAG φ) :
     ∀ (i : Fin P.size) (vs : List V),
       P.DAGPath i vs ↔ P.toDecisionDAG.Path i vs := by
   have fwd : ∀ (j : Fin P.size) (vs : List V),
@@ -179,7 +181,7 @@ private theorem dagPath_iff_toDecisionDAG_path (P : ResolutionDAG φ) :
 
 theorem ResolutionDAG.isReadOnce_toDecisionDAG {P : ResolutionDAG φ} (hreg : P.IsRegular) :
     P.toDecisionDAG.IsReadOnce := fun vs h =>
-  hreg vs ((dagPath_iff_toDecisionDAG_path P P.root vs).2 h)
+  hreg vs ((P.dagPath_iff_toDecisionDAG_path P.root vs).2 h)
 
 theorem ResolutionDAG.findsFalsifiedClause_toDecisionDAG (P : ResolutionDAG φ) :
     P.toDecisionDAG.FindsFalsifiedClause φ := by
