@@ -74,13 +74,7 @@ PR_NOTICE_NAMES = frozenset({
 # base commit, which `full_check.py` passes as `BASE` instead.
 PLUMBING = frozenset({
     "set -e",
-    "BASE=",
-    'if [ "$GITHUB_EVENT_NAME" = pull_request ]; then',
-    "BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)",
-    "fi",
-    "BASE=${BASE:-$RECORDED_BASE}",
-    'if [ -n "$BASE" ]; then',
-    'git fetch --no-tags --depth=1 origin "$BASE"',
+    "BASE=$(bash scripts/ci/comparison_base.sh)",
 })
 # Step keys the local run accounts for: `if` is deliberately not reproduced (see above), and `id`
 # only names the step for later steps.
@@ -1310,7 +1304,8 @@ class AdvisoryNoticeTests(unittest.TestCase):
                            cwd=work, check=True, env=env_git)
             base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=work, text=True).strip()
             subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=work, check=True)
-            (work / "scripts").mkdir()
+            (work / "scripts/ci").mkdir(parents=True)
+            shutil.copy(REPO / "scripts/ci/comparison_base.sh", work / "scripts/ci")
 
             def run_step(stub_body: str, recorded_base: str = base_sha) -> tuple[int, str, str, str]:
                 (work / "scripts/parallel_defs.py").write_text(stub_body, encoding="utf-8")
@@ -1324,7 +1319,7 @@ class AdvisoryNoticeTests(unittest.TestCase):
                     cwd=work,
                     env={**os.environ, "RUNNER_TEMP": str(runner_temp),
                          "GITHUB_STEP_SUMMARY": str(step_summary),
-                         "RECORDED_BASE": recorded_base},
+                         "GITHUB_EVENT_NAME": "pull_request", "RECORDED_BASE": recorded_base},
                     capture_output=True, text=True,
                 )
                 artifact_md = (runner_temp / "lean-advisory-notices.md").read_text(encoding="utf-8")
@@ -1369,17 +1364,24 @@ class AdvisoryNoticeTests(unittest.TestCase):
             self.assertIn("### Duplicate-statement notice (advisory)", artifact_md)
             self.assertIn("**Incomplete advisory check:**", summary_md)
 
-            # 3. If `git fetch` of the base commit fails, status is non-zero and artifact records it.
-            subprocess.run(["git", "commit", "--allow-empty", "-qm", "second"],
-                           cwd=work, check=True, env=env_git)
-            # Shallow graft or unfetchable Recorded Base: force fetch failure via missing SHA.
+            # A missing commit must leave both scans explicitly incomplete.
             subprocess.run(["git", "remote", "set-url", "origin", str(tmp_path / "missing.git")],
                            cwd=work, check=True)
-            rc, _, artifact_md, summary_md = run_step(clean_stub)
+            rc, _, artifact_md, summary_md = run_step(clean_stub, "0" * 40)
             self.assertNotEqual(rc, 0)
-            self.assertIn("**Incomplete advisory check:** `git fetch` of comparison base",
+            self.assertIn("**Incomplete advisory check:** resolution of comparison base",
                           artifact_md)
             self.assertIn("neither duplication scan ran", summary_md)
+
+            # The first parent is local and wins over a stale PR event even during an outage.
+            subprocess.run(["git", "commit", "--allow-empty", "-qm", "second"],
+                           cwd=work, check=True, env=env_git)
+            self.assertEqual(run_step(clean_stub, "0" * 40)[0], 0)
+            # A group must still compare against its recorded base.
+            group = subprocess.run(["bash", "scripts/ci/comparison_base.sh"], cwd=work,
+                                   env={**os.environ, "GITHUB_EVENT_NAME": "merge_group",
+                                        "RECORDED_BASE": "0" * 40}, capture_output=True)
+            self.assertNotEqual(group.returncode, 0)
 
 
 # Lean/Lake-dependent Python test modules under `scripts/` that are intentionally NOT separately

@@ -122,9 +122,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_hygiene.py --added-only --base "$BASE" --max-lines 2000 --lines-only
       # Cross-index references.bib (canonical) with manual/sources.md: reject malformed entries,
       # unsorted or duplicate keys, duplicate DOIs/arXiv/IACR IDs, broken key references, and new
@@ -149,9 +147,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_encoding_readability.py --base "$BASE"
       - name: "Encoding readability report"
         if: github.event_name != 'pull_request'
@@ -167,9 +163,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_root_namespaces.py --base "$BASE"
       - name: "Root namespace report"
         if: github.event_name != 'pull_request'
@@ -183,9 +177,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"
       # Block net-new uncertified `gap` entries (and downgrades to `gap`) in
       # `scripts/reduction_witnesses_baseline.json` so the gap set only shrinks. Sources only:
@@ -196,9 +188,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_reduction_witnesses.py --check-gap-ratchet --base "$BASE"
       # Prevent new reverse-layering imports from `CslibFrontier/Foundations/` into downstream
       # domain subtrees while preserving pre-existing edges at the comparison base. Sources only:
@@ -209,9 +199,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_foundations_layering.py --base "$BASE"
       # The API documentation (docbuild/) and the guide (guide/) are separate Lake projects that
       # share the library's toolchain and `.lake/packages`, so their lockfiles must follow the root
@@ -246,9 +234,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_pin.py --if-changed "$BASE"
       # A pull request into `bump/next` repairs Lean sources and nothing else: the scheduled job
       # (bump-next.yml) moves the pins and merges `main` there (policy/build-and-files.md, "The
@@ -259,9 +245,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_pin.py --bump-next-pr "$BASE"
       # Pure-Python check (~0.2 s) verifying every Lean declaration referenced by tools/playground/
       # still exists in its target module so renames/exports fail on the PR rather than nightly docs.
@@ -333,6 +317,10 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # Include the group parent with checkout. For longer batches the recorded base can
+        # be older, in which case comparison_base.sh still fetches that exact commit.
+        with:
+          fetch-depth: ${{ github.event_name == 'merge_group' && 2 || 1 }}
       - name: Reclaim unused hosted-runner SDK space
         continue-on-error: true
         env:
@@ -653,9 +641,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -e
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/quick_check.py --lint-only --base "$BASE"
       - name: "lake lint"
         if: github.event_name == 'workflow_dispatch'
@@ -685,12 +671,10 @@ jobs:
             printf '%s\n' "$1"
           }
           status=0
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
           fetch_status=0
-          git fetch --no-tags --depth=1 origin "$BASE" || fetch_status=$?
+          BASE=$(bash scripts/ci/comparison_base.sh) || fetch_status=$?
           if [ "$fetch_status" -ne 0 ]; then
-            record_incomplete "$(printf '### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); neither duplication scan ran.\n' "$BASE" "$fetch_status")"
+            record_incomplete "$(printf '### Parallel-definition and duplicate-statement notices (incomplete)\n\n**Incomplete advisory check:** resolution of comparison base `%s` failed (exit %s); neither duplication scan ran.\n' "$BASE" "$fetch_status")"
             exit "$fetch_status"
           fi
           defs_status=0
@@ -724,12 +708,10 @@ jobs:
             fi
             printf '%s\n' "$1"
           }
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
           fetch_status=0
-          git fetch --no-tags --depth=1 origin "$BASE" || fetch_status=$?
+          BASE=$(bash scripts/ci/comparison_base.sh) || fetch_status=$?
           if [ "$fetch_status" -ne 0 ]; then
-            record_incomplete "$(printf '\n### Tactic adoption and hygiene notice (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); tactic adoption scan did not run.\n' "$BASE" "$fetch_status")"
+            record_incomplete "$(printf '\n### Tactic adoption and hygiene notice (incomplete)\n\n**Incomplete advisory check:** resolution of comparison base `%s` failed (exit %s); tactic adoption scan did not run.\n' "$BASE" "$fetch_status")"
             exit "$fetch_status"
           fi
           lint_status=0
@@ -757,12 +739,10 @@ jobs:
             fi
             printf '%s\n' "$1"
           }
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
           fetch_status=0
-          git fetch --no-tags --depth=1 origin "$BASE" || fetch_status=$?
+          BASE=$(bash scripts/ci/comparison_base.sh) || fetch_status=$?
           if [ "$fetch_status" -ne 0 ]; then
-            record_incomplete "$(printf '\n### Unused private and pure-lemma imports (incomplete)\n\n**Incomplete advisory check:** `git fetch` of comparison base `%s` failed (exit %s); unused-import scan did not run.\n' "$BASE" "$fetch_status")"
+            record_incomplete "$(printf '\n### Unused private and pure-lemma imports (incomplete)\n\n**Incomplete advisory check:** resolution of comparison base `%s` failed (exit %s); unused-import scan did not run.\n' "$BASE" "$fetch_status")"
             exit "$fetch_status"
           fi
           lint_status=0
@@ -816,14 +796,7 @@ jobs:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           set -e
-          BASE=
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          fi
-          BASE=${BASE:-$RECORDED_BASE}
-          if [ -n "$BASE" ]; then
-            git fetch --no-tags --depth=1 origin "$BASE"
-          fi
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/ci/run_post_build.py --base "$BASE"
       - name: "lake exe mk_all --check"
         run: |
@@ -1149,9 +1122,7 @@ jobs:
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/proof_copies.py --base "$BASE" --github
       # Advisory only: proofs over 60 lines that a pull request adds or lengthens, which the review
       # record names (policy/review.md).
@@ -1161,9 +1132,7 @@ jobs:
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/proof_lengths.py --base "$BASE" --github
       # Advisory only: reports existing library modules modified by the pull request that have
       # high transitive fan-in (>= 500 importers across `CslibFrontier` and `CslibFrontierTests`).
@@ -1173,9 +1142,7 @@ jobs:
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_hub_impact.py --base "$BASE" --github
       # Advisory only: backticked Lean names in the PR description that the checked-out merge
       # commit does not declare (`--fetch-deps` shallow-fetches package and core sources only when
@@ -1186,9 +1153,7 @@ jobs:
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_pr_names.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --fetch-deps --github
       # Advisory only: checks post-#10911 library PR descriptions for the template's standalone
       # `Quality pass:` block (`-`/`*` `Q1`–`Q5` list lines and wrapped answers; other layouts get
@@ -1201,9 +1166,7 @@ jobs:
         env:
           RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          BASE=${BASE:-$RECORDED_BASE}
-          git fetch --no-tags --depth=1 origin "$BASE"
+          BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
       # Not advisory: a title outside the `AGENTS.md` format fails this job, which `ci-checks` does
       # not need. Reads the current title through the API, since a re-run reuses the original event
