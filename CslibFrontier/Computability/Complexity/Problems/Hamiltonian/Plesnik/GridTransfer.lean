@@ -26,8 +26,8 @@ The directed CNF construction after [Plesnik1979] and its undirected vertex spli
 planar orthogonal drawings with both dimensions linear in the clause count. The quadratic
 number of vertices yields power-exponential lower bounds under SH for the listed graphs.
 
-The listed-graph promise hardness is an intermediate step toward the cited simple-digraph
-result. That result requires certifying distinct arcs in every directed compiler output.
+The directed outputs are simple digraphs, so the hardness direction of [Plesnik1979]
+also holds for the simple directed promise.
 -/
 
 public section
@@ -117,11 +117,9 @@ listed-graph encoding. The Boolean chooses the undirected interpretation. -/
   no := {G | G ∉ (if undirected then HamCycle else DirHamCycle) ∧ AdmissibleGraph undirected G}
   disjoint := Set.disjoint_left.mpr fun _ yes no => no.1 yes.1
 
-/-- Intermediate hardness result for the planar degree promise on listed graphs.
-The promise admits repeated arcs. The simple-digraph result of [Plesnik1979] requires a
-separate certificate that the directed reduction always lands among simple digraphs. -/
-theorem planarHamiltonian_npHard_listedGraphs (undirected : Bool) :
-    PromiseProblem.NPHard encGraph (planarHamiltonian undirected) := by
+private theorem npHard_planarHamiltonian_restrict (undirected : Bool) (S : Set Graph)
+    (output : ∀ φ : CNF ℕ, (if undirected then (reduce φ).split else reduce φ) ∈ S) :
+    PromiseProblem.NPHard encGraph ((planarHamiltonian undirected).restrict S) := by
   let f (φ : CNF ℕ) := if undirected then (reduce φ).split else reduce φ
   have time : ComputableInPolyTime f encCNF encGraph := by
     cases undirected
@@ -132,9 +130,56 @@ theorem planarHamiltonian_npHard_listedGraphs (undirected : Bool) :
     cases undirected
     · exact reduce_mem_iff φ
     · exact split_reduce_mem_iff φ
-  exact (PromiseProblem.npHard_ofSet_iff.mpr ThreeSAT_npHard).trans
-    ⟨f, time, fun φ h => ⟨(correct φ).mpr h, reduce_admissible φ undirected⟩,
-      fun φ h => ⟨fun yes => h ((correct φ).mp yes), reduce_admissible φ undirected⟩⟩
+  refine (PromiseProblem.npHard_ofSet_iff.mpr ThreeSAT_npHard).trans ⟨f, time, ?_, ?_⟩
+  · intro φ h
+    rw [PromiseProblem.yes_restrict]
+    exact ⟨⟨(correct φ).mpr h, reduce_admissible φ undirected⟩, output φ⟩
+  · intro φ h
+    rw [PromiseProblem.no_restrict]
+    exact ⟨⟨fun yes => h ((correct φ).mp yes), reduce_admissible φ undirected⟩, output φ⟩
+
+/-- Both planar Hamiltonicity promises on the full listed-graph model are NP-hard. -/
+theorem planarHamiltonian_npHard_listedGraphs (undirected : Bool) :
+    PromiseProblem.NPHard encGraph (planarHamiltonian undirected) := by
+  apply (npHard_planarHamiltonian_restrict undirected Set.univ (fun _ => Set.mem_univ _)).mono
+  · rw [PromiseProblem.yes_restrict]
+    exact Set.inter_subset_left
+  · rw [PromiseProblem.no_restrict]
+    exact Set.inter_subset_left
+
+/-- Directed Hamiltonicity promised a planar simple digraph of in- and outdegree at most two.
+A simple digraph has distinct vertex labels, distinct ordered arcs, declared endpoints, and no
+loops. The encoding is the ordinary listed-graph encoding. -/
+@[expose] def planarSimpleDirHamiltonian : PromiseProblem Graph :=
+  (planarHamiltonian false).restrict {G | G.vertices.Nodup ∧ G.edges.Nodup ∧
+    ∀ e ∈ G.edges, (e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices) ∧ e.1 ≠ e.2}
+
+-- A repeated arc violates the simple-digraph promise even within the directed degree bounds.
+private example :
+    let G : Graph := { vertices := [0, 1], edges := [(0, 1), (0, 1)] }
+    G ∉ planarSimpleDirHamiltonian.yes ∧ G ∉ planarSimpleDirHamiltonian.no := by
+  dsimp only [planarSimpleDirHamiltonian]
+  rw [PromiseProblem.yes_restrict, PromiseProblem.no_restrict]
+  have repeated : ¬([(0, 1), (0, 1)] : List (ℕ × ℕ)).Nodup := by decide
+  exact ⟨fun h => repeated h.2.2.1, fun h => repeated h.2.2.1⟩
+
+private theorem reduce_simple_digraph (φ : CNF ℕ) :
+    let G := reduce φ
+    G.vertices.Nodup ∧ G.edges.Nodup ∧
+      ∀ e ∈ G.edges, (e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices) ∧ e.1 ≠ e.2 := by
+  obtain ⟨n, F, eq, _, _⟩ := reduce_eq_directedGraph φ
+  dsimp only
+  rw [eq]
+  have drawing := Layout.gridDrawing_planar F
+  exact ⟨drawing.labelsNodup, Layout.directedGraph_edges_nodup F,
+    fun e h => ⟨drawing.endpointsDeclared e h, drawing.loopless e h⟩⟩
+
+/-- The hardness direction of [Plesnik1979, §1–§2, pp. 199–201] for planar simple digraphs
+of in- and outdegree at most two, stated as a promise problem with `encGraph`.
+The polynomial-time reduction uses the fixed-width 3SAT compiler. -/
+theorem planarDirHamiltonian_npHard :
+    PromiseProblem.NPHard encGraph planarSimpleDirHamiltonian :=
+  npHard_planarHamiltonian_restrict false _ reduce_simple_digraph
 
 /-- Both degree-bounded planar Hamiltonicity problems are in promise-NP by
 the ordinary graph and cycle verifier. -/
@@ -145,6 +190,16 @@ theorem planarHamiltonian_mem_PromiseNP (undirected : Bool) :
     · exact DirHamCycle.mem_NP
     · exact HamCycle.mem_NP
   · exact Set.disjoint_left.mpr fun _ yes no => no.1 yes
+
+/-- The simple directed Hamiltonicity promise is in promise-NP by the cycle verifier. -/
+theorem planarSimpleDirHamiltonian_mem_PromiseNP :
+    planarSimpleDirHamiltonian ∈ PromiseNP encGraph := by
+  obtain ⟨L, hL, yes, no⟩ := planarHamiltonian_mem_PromiseNP false
+  refine ⟨L, hL, ?_, ?_⟩
+  · rw [planarSimpleDirHamiltonian, PromiseProblem.yes_restrict]
+    exact Set.inter_subset_left.trans yes
+  · rw [planarSimpleDirHamiltonian, PromiseProblem.no_restrict]
+    exact no.mono_right Set.inter_subset_left
 
 /-- Under SH, every language separating the yes- and no-instances of degree-bounded
 planar Hamiltonicity requires more than power-exponential time at a fixed vertex
