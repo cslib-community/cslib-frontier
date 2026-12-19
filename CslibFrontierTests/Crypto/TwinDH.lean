@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA.Concr
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -959,8 +958,9 @@ example (n : ℕ) (H : TwinQuery (schnorrDecodableGroups.Carrier d23) → BitStr
   refine ⟨?_, ?_, ?_⟩
   · exact schnorrDecodableGroups.run_twinDHPKEDecryptFunctionOracle_of_mem_support
       Encryption.xorSymmetricCipher id (fun _ k => k) n d23 H hkeys hmsg
-      (fun k hk => DecodablePrimeOrderGroupFamily.post_mem_support_keyGen_of_law
-        Encryption.xorSymmetricCipher (post := fun _ k => k) hlaw hk) hct
+      (fun k hk => by
+        rw [← hlaw, PMF.mem_support_map_iff]
+        exact ⟨k, BitString.mem_support_uniformList_iff.mpr hk, rfl⟩) hct
   · exact schnorrDecodableGroups.twinDHPKEDecryptFunctionOracle_of_not_canonical
       Encryption.xorSymmetricCipher id (fun _ k => k) n d23 _ _ (by
         intro h; have hl := congrArg List.length h
