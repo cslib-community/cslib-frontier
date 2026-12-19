@@ -71,7 +71,7 @@ register_result "boneh-boyen-bb1-ibe-selective-security" where
       locator := unverified },
     { paper := BonehShoup2023,
       theorem := "Definition 15.11 (selective-ID BB₁ reduction)",
-      locator := "v0.6, Sections 15.4 and 15.6.1–15.6.3.2" }
+      locator := "v0.6, Sections 15.4, 15.6.1–15.6.2, and 15.6.3.2" }
   ]
   theorems := [
     Cslib.Crypto.BonehBoyenIBE.advantage_bb1WordIBE_le_of_queryBounds,
@@ -101,8 +101,8 @@ register_result "full-boneh-boyen-sig-qsdh-security" where
   scope := "Proves adaptive strong (FullSUFCMA) and existential (FullEUFCMA) unforgeability for \
     word-level Full Boneh–Boyen signatures (after Boneh–Boyen EUROCRYPT 2004 / J. Cryptology \
     2008) via certified uniform strict-PPT Type-1 and Type-2 q-SDH reductions under the \
-    word-level assumption QSDHHard over polynomially sized descriptor setups; internal 1/q \
-    statistical losses are absorbed using a 0-SDH guesser."
+    library-novel word-level assumption QSDHHard over polynomially sized descriptor setups; \
+    internal 1/q statistical losses are absorbed using a 0-SDH guesser."
 
 register_result "boneh-franklin-basicident-selective-rom-security" where
   title := "Selective-ID ROM security of target-group Boneh–Franklin BasicIdent from Decision BDH"
@@ -239,17 +239,14 @@ register_result "dodis-yampolskiy-vrf-two-stage-security" where
   scope := "Original word-level two-stage selective and adaptive pseudorandomness theorems \
     inspired by Dodis–Yampolskiy (2005), allowing evaluation-oracle queries both before and after \
     the challenge output on {0, ..., B n - 1}. Uses certified uniform strict-PPT reductions to \
-    asymmetric q-DBDHI (QDBDHI); differs from DodisYampolskiy2005 by sampling a fresh random \
-    nonzero base δ • g₀ in pk."
+    the library-novel zero-inclusive asymmetric q-DBDHI assumption (QDBDHI); differs from \
+    DodisYampolskiy2005 by sampling a fresh random nonzero base δ • g₀ in pk."
 
 register_result "shamir-rsa-ibs-adaptive-euf-id-cma" where
   title := "Adaptive EUF-ID-CMA ROM security of RSA Shamir identity-based signatures"
   topic := "cryptography"
   sources := [
     { paper := PointchevalStern2000,
-      theorem := unverified,
-      locator := unverified },
-    { paper := BonehShoup2023,
       theorem := unverified,
       locator := unverified }
   ]
@@ -585,18 +582,23 @@ register_result "rsa-plain-attacks-and-factoring-hierarchy" where
       theorem := "Lemma 20.24",
       locator := unverified },
     { paper := KatzLindell2020,
-      theorem := "Theorems 9.49–9.50, Corollary 9.51, and Construction 12.26",
+      theorem := "Theorem 9.49 and Construction 12.26",
       locator := unverified }
   ]
   theorems := [
+    Cslib.Crypto.gcd_sub_one_proper_of_sq_modEq_one,
+    Cslib.Crypto.rsaInvert_rsaEval_mul,
+    Cslib.Crypto.commonRoot_rsaEval,
+    Cslib.Crypto.eq_of_pow_eq_chineseRemainderOfList_rsaEval,
     Cslib.Crypto.totientHard_iff_modulusFactoringHard,
     Cslib.Crypto.RSAOneWay.rsaKeyRecoveryHard,
     Cslib.Crypto.RSAKeyRecoveryHard.modulusFactoringHard,
     Cslib.Crypto.RSAOneWay.modulusFactoringHard
   ]
   review := .recorded
-  scope := "Establishes the polynomial-time equivalence TotientHard gen ↔ ModulusFactoringHard \
-    via quadratic-root recovery from (N, φ(N)), and proves the strict-PPT reduction hierarchy \
-    RSAOneWay ⇒ RSAKeyRecoveryHard ⇒ ModulusFactoringHard (alongside plain-RSA algebraic \
-    malleability, common-modulus, small-message, and broadcast attacks in the same module). \
-    Textbook page locators are unverified."
+  scope := "Proves the nontrivial-square-root factoring step, plain-RSA algebraic malleability, \
+    common-modulus, and Håstad broadcast attacks, the polytime equivalence TotientHard gen ↔ \
+    ModulusFactoringHard from (N, φ(N)), and the strict-PPT hierarchy RSAOneWay ⇒ \
+    RSAKeyRecoveryHard ⇒ ModulusFactoringHard. RSAKeyRecoveryHard is novel to this library, and \
+    the converse direction (ModulusFactoringHard ⇒ RSAKeyRecoveryHard, Katz–Lindell Theorem 9.50 \
+    / Corollary 9.51) is not formalized here. Textbook page locators are unverified."
