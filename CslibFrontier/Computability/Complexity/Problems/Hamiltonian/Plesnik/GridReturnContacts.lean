@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridRoutes
-import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
 
@@ -38,7 +37,7 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal
-open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec)
+open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec SharedRouteEndpoint)
 
 variable {n : ℕ}
 
@@ -52,16 +51,6 @@ private theorem hostReturn_clause_leg (F : Formula n) (hF : F.isEmpty = false) {
   simpa only [hF, Bool.false_eq_true, ite_false] using
     hostReturn_contact_below_last F hp west low top
 
-private theorem placedClause_zero_entry :
-    ThreeOr.capGraph.drawingPosition (placedClause 0) 0 = (-1, 8) := by
-  have vertex : 0 ∈ ThreeOr.capGraph.vertices := by simp [ThreeOr.capGraph_vertices]
-  have base : ThreeOr.capGraph.drawingPosition ThreeOr.capDrawing 0 = (4, 8) := by
-    rw [Graph.drawingPosition, ThreeOr.capGraph_vertices,
-      List.idxOf_range_of_lt (by decide : 0 < 24), List.getD_eq_getElem?_getD,
-      ThreeOr.capDrawing_entry, Option.getD_some]
-  rw [placedClause, ThreeOr.capDrawing_planar.1.drawingPosition_translate _ vertex, base]
-  decide
-
 private theorem capRoute_hostReturn_contact (F : Formula n) (hF : F.isEmpty = false)
     (c : Fin F.length) (i : Fin ThreeOr.capGraph.edges.length) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F))
@@ -69,11 +58,11 @@ private theorem capRoute_hostReturn_contact (F : Formula n) (hF : F.isEmpty = fa
     let r := (sourceRoute ThreeOr.capGraph (placedClause c.val) i.val).reverse
     p = realPoint (-1, 8) ∧ (r.head? = some (-1, 8) ∨ r.getLast? = some (-1, 8)) := by
   have planar := placedClause_planar c.val
-  obtain ⟨_, ⟨start, finish⟩, trace⟩ := sourceRoute_reverse_spec planar i.isLt
-  rw [trace] at hq
+  have trace := (sourceRoute_reverse_spec planar i.isLt).2.2
+  have listed := trace ▸ hq
   have hi : i.val < (placedClause c.val).routes.length := planar.edgeCount.symm ▸ i.isLt
   have ⟨⟨xl, _⟩, yl, yu⟩ := placedClause_band c.val (List.getElem_mem hi)
-    (List.getD_eq_getElem _ _ hi ▸ hq)
+    (List.getD_eq_getElem _ _ hi ▸ listed)
   obtain ⟨hx, hy⟩ := hostReturn_clause_leg F hF hp (by linarith)
     (by cast_linarith only [yl]) (by cast_linarith only [yu, c.isLt])
   have zero : c.val = 0 := by
@@ -84,18 +73,15 @@ private theorem capRoute_hostReturn_contact (F : Formula n) (hF : F.isEmpty = fa
     · simpa [realPoint] using hx
     · simp only [realPoint, Int.cast_ofNat]
       cast_linarith only [yl, hy]
-  have entry : ThreeOr.capGraph.drawingPosition (placedClause c.val) 0 = (-1, 8) := by
+  refine ⟨atEntry, ?_⟩
+  have hp' : realPoint (-1, 8) ∈ support
+      (sourceRoute ThreeOr.capGraph (placedClause c.val) i.val).reverse := atEntry ▸ hq
+  have terminal : ((-1, laneHeight (3 * c.val) false) : Point) = (-1, 8) := by
     rw [zero]
-    exact placedClause_zero_entry
-  have hit : realPoint (ThreeOr.capGraph.drawingPosition (placedClause c.val) 0) ∈
-      support ((placedClause c.val).routes.getD i.val []) := by
-    rwa [entry, ← atEntry]
-  have incident := planar.avoidsVertices i.val i.isLt 0 (by simp [ThreeOr.capGraph_vertices]) hit
-  refine ⟨atEntry, incident.imp ?_ ?_⟩
-  · intro e
-    rwa [← e, entry] at start
-  · intro e
-    rwa [← e, entry] at finish
+    rfl
+  have endpoint := capRoute_contact_at_terminal c.val i false (by
+    simpa only [Bool.false_eq_true, ite_false, Nat.add_zero, terminal] using hp')
+  simpa only [Bool.false_eq_true, ite_false, Nat.add_zero, terminal] using endpoint
 
 private theorem hostReturn_disjoint_bounded (F : Formula n) (hF : F.isEmpty = false)
     {w h : ℕ} (height : h ≤ 60 * F.length + 40 * n) {r : Route}
@@ -296,9 +282,7 @@ private theorem fanTileSource_disjoint_hostReturn {F : Formula n}
 private theorem complementArc_hostReturn_contact (F : Formula n) (v : Fin (n + 1))
     {u w : ℕ} (arc : (complementPatch F v).Arc u w) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F)) (hq : p ∈ support arc.route) :
-    ∃ k < 4, (k = u ∨ k = w) ∧ ∃ a : Point, p = realPoint a ∧
-      (arc.route.head? = some a ∨ arc.route.getLast? = some a) ∧
-      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+    ∃ k < 4, (k = u ∨ k = w) ∧ SharedRouteEndpoint arc.route (hostReturn F) p := by
   obtain ⟨r, hr, trace⟩ := arc.supporting_route
   have incident {k : ℕ} (hk : k < 4) {a : Point}
       (pos : ExclusiveOr.slabGraph.drawingPosition (variableComplement F v) k = a)
@@ -325,10 +309,7 @@ private theorem complementStation_hostReturn_contact (F : Formula n) (v : Fin (n
     (positive exit : Bool) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F))
     (hq : p ∈ support (complementStationRoute F v positive exit)) :
-    ∃ a : Point, p = realPoint a ∧
-      ((complementStationRoute F v positive exit).head? = some a ∨
-        (complementStationRoute F v positive exit).getLast? = some a) ∧
-      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+    SharedRouteEndpoint (complementStationRoute F v positive exit) (hostReturn F) p := by
   cases exit
   · exact (complementArc_hostReturn_contact F v
       ((complementPatch F v).entryArc (complementPort F v positive)) hp hq).elim
@@ -339,9 +320,7 @@ private theorem complementStation_hostReturn_contact (F : Formula n) (v : Fin (n
 
 private theorem rail_hostReturn_contact (F : Formula n) {rank : ℕ} (hr : rank ≤ 2 * n + 1)
     {p : ℝ × ℝ} (hp : p ∈ support (hostReturn F)) (hq : p ∈ support (emptyStationRoute F rank)) :
-    ∃ a : Point, p = realPoint a ∧
-      ((emptyStationRoute F rank).head? = some a ∨ (emptyStationRoute F rank).getLast? = some a) ∧
-      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+    SharedRouteEndpoint (emptyStationRoute F rank) (hostReturn F) p := by
   rcases hostReturn_emptyStation_contact F hr hp hq with ⟨rfl, atA⟩ | ⟨empty, rfl, atA⟩
   · exact ⟨_, atA, Or.inr rfl, Or.inl (hostReturn_endpoints F).1⟩
   · exact ⟨_, atA, Or.inl rfl, Or.inr (by simpa only [empty, ite_true] using
@@ -352,8 +331,7 @@ including when the host cycle starts at a variable station for an empty formula.
 theorem GridSourceRoute.hostReturn_contact {F : Formula n} {u : ℕ} {r : Route}
     (kind : GridSourceRoute F u r) (ne : r ≠ hostReturn F) {p : ℝ × ℝ}
     (hp : p ∈ support (hostReturn F)) (hq : p ∈ support r) :
-    ∃ a : Point, p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
-      ((hostReturn F).head? = some a ∨ (hostReturn F).getLast? = some a) := by
+    SharedRouteEndpoint r (hostReturn F) p := by
   cases kind with
   | clause _ _ route =>
     obtain ⟨finish, atA, ends⟩ := route.hostReturn_contact hp hq

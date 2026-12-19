@@ -892,7 +892,7 @@ the subroutine. -/
 
 /-- Lift a program calling the subroutine's routed network port and `GSpec` into a program calling
 the composed network port and `GSpec`. -/
-private def gLiftSubNet
+@[expose] def gLiftSubNet
     (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR) ⊕ₒ GSpec) α) :
     ProbOracleComp (netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
       (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR)) ⊕ₒ GSpec) α :=
@@ -914,7 +914,7 @@ private def gLiftSubNet
 /-- The composed simulator's machine: queries for `ρ` are forwarded, queries for the subroutine are
 answered by the subroutine simulator `S`, and `S`'s direct `GSpec` calls pass through to the shared
 global setup. -/
-def gHybridSimMachine
+@[expose] def gHybridSimMachine
     (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ GSpec)
       (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))) :
     Machine
@@ -1235,22 +1235,25 @@ theorem GEmulatesDummyWithin.compose {pρ pD : Polynomial ℕ} {ε : Polynomial 
 step toward the polynomial-time ITM EUC composition theorem of [CanettiDPW2007] but not that
 theorem: if `π` emulates `φ` with simulator overhead `g` and error `ε`, then `gCompose ρ π` emulates
 `gCompose ρ φ` with the overhead below and error `ε 1` evaluated at the environment budget that
-absorbs both the adversary and the hybrid protocol. -/
+absorbs both the adversary and the hybrid protocol. The extra call in
+`GEmulatesDummyWithin.compose` already covers forwarding to the setup, so the overhead
+matches `EmulatesWithin.compose`. -/
 theorem GEmulatesWithin.compose {pρ g : Polynomial ℕ}
     {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (hρ : ρ.PolyBounded pρ)
     (h : GEmulatesWithin G π φ g ε) :
     GEmulatesWithin G (gCompose ρ π) (gCompose ρ φ)
-      (Polynomial.X * (g.comp (Polynomial.X + 1) + 1 + 2) + (g.comp (Polynomial.X + 1) + 1 + 1))
+      (compSimPoly (g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
   obtain ⟨pD, hg, hD⟩ := h.gEmulatesDummyWithin
+  obtain ⟨S, hS, hadv⟩ := (hD.compose hρ).gEmulatesBlackBoxWithin
   intro AdvQ AdvR A pA hA
-  obtain ⟨S, pS, hS, hSg, hadv⟩ := (hD.compose hρ).gEmulatesWithin AdvQ AdvR A pA hA
-  refine ⟨S, pS, hS, fun κ => (hSg κ).trans ?_, hadv⟩
-  have hD' : pD.eval (κ + pA.eval κ) ≤ g.eval (κ + pA.eval κ + 1) := by
-    simpa only [Polynomial.eval_one] using hg (κ + pA.eval κ)
-  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one,
-    Polynomial.eval_ofNat, Polynomial.eval_comp]
-  gcongr
+  let p := g.comp (Polynomial.X + 1) + 1
+  refine ⟨gCompSim S A, pA * (p + 1) + p, ?_, simPolyBound_compSim p pA, hadv AdvQ AdvR A pA hA⟩
+  intro κ C
+  have hs := hS κ C
+  simp only [Polynomial.eval_add, Polynomial.eval_one] at hs
+  simp only [p, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
+  exact (hA κ C).comp (isBounded_passRight (hs.mono (Nat.succ_le_succ (hg.le_eval_comp κ))))
 
 /-- **Single-session shared-setup composition** for `GEmulates`, in this library's call-bounded
 (computationally unbounded), fixed-`n`-party, static-corruption shared-setup port model (#6043), a
@@ -1403,7 +1406,8 @@ theorem localCoinProto_realizes_indepCoinFunc : Realizes localCoinProto indepCoi
     (spec := execSpec 1 Unit Bool AdvQ AdvR ⊕ₒ netSpec Unit Bool) (Sum.inr ())
   return decide (pOut = some gBit)
 
-private theorem coinDistinguisherEnv_polyBounded {AdvQ AdvR : Type} :
+/-- The coin distinguisher makes two calls, one to the party and one to the setup. -/
+theorem coinDistinguisherEnv_polyBounded {AdvQ AdvR : Type} :
     (coinDistinguisherEnv : GlobalEnvironment 1 Unit Bool AdvQ AdvR (netSpec Unit Bool)).PolyBounded
       2 := fun _ _ => by
   rw [Polynomial.eval_ofNat]

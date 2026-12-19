@@ -64,6 +64,9 @@ RATCHET_ROOT = "CslibFrontier/"
 
 # `lake lint` runs this driver; quick mode passes it flags that only Batteries' runLinter accepts.
 LINT_DRIVER = "batteries/runLinter"
+# Non-default modules that define declarations and stay covered by `batteries/runLinter`
+# alongside `defaultTargets` (`lake lint -- CslibFrontierResults.Registry` in CI/full checks).
+EXTRA_LINT_MODULES = ("CslibFrontierResults.Registry",)
 
 # Non-Lean paths under `scripts/` or `.github/` that `batteries/runLinter` reads directly;
 # changes to them must still fall back to whole-library `lake lint`.
@@ -73,6 +76,18 @@ LINT_DRIVER = "batteries/runLinter"
 LINT_READ_PATHS = frozenset({
     "scripts/nolints.json",
 })
+
+# Lean scripts invoked by `quick_check.py` itself to compute the `--lint-only` plan; changes to
+# them must still fall back to whole-library `lake lint`.
+LINT_PLANNER_PATHS = frozenset({
+    "scripts/quickimports.lean",
+})
+
+# Directory of standalone Lean scripts (`lake env lean --run`) outside `defaultTargets` library
+# trees. A `.lean` file under `scripts/` is lint-ignored in `--lint-only` only after
+# `_standalone_script_lean_prefixes` verifies against both `base` and `HEAD` `lakefile.toml` that
+# every `defaultTargets` entry is a `[[lean_lib]]` and no `[[lean_lib]]` overlaps the directory.
+STANDALONE_LEAN_SCRIPT_PREFIXES = ("scripts/",)
 
 # Optional thresholds for `--lint-only`. Defaults are `None` (unbounded) because falling back
 # from a valid scoped plan to monolithic `lake lint` OOM-kills 16 GB runners (#13312, #13336);
@@ -377,7 +392,8 @@ def lint_scope(root: Path, aggregates: set[str], affected: set[str],
     if not isinstance(defaults, list) or any(not isinstance(name, str) for name in defaults):
         raise FullCheck("invalid default targets")
     listed = {module for module in affected - aggregates
-              if any(module.startswith(name + ".") for name in defaults)}
+              if any(module.startswith(name + ".") for name in defaults)
+              or module in EXTRA_LINT_MODULES}
     package = lambda module: module.split(".")[0]
     above = {module: {consumer for consumer in reverse[module]
                       if consumer in listed and package(consumer) == package(module)}
@@ -456,25 +472,25 @@ def _non_default_library_meta(raw: str) -> tuple[dict[str, tuple[str, str]], tup
     return root_dirs, tuple(prefixes)
 
 
-def _standalone_lean_exe_paths(head_raw: str, base_raw: str) -> frozenset[str]:
-    """Return `.lean` root paths of standalone `[[lean_exe]]` targets outside all `[[lean_lib]]` trees.
+def _validated_lake_lib_layout(
+    head_raw: str, base_raw: str,
+) -> tuple[list[dict], set[str], set[str], list[str], set[str]] | None:
+    """Validate `head_raw`/`base_raw` `lakefile.toml` and collect all `[[lean_lib]]` coverage.
 
-    A `[[lean_exe]]` whose normalized `srcDir` is distinct from every `[[lean_lib]]`'s `srcDir` and
-    whose root source path does not overlap any `[[lean_lib]]` prefix, root aggregate, or `srcDir`
-    subtree cannot be linted by root `lake lint` (`defaultTargets` only, once every `defaultTargets`
-    entry is verified to be a `[[lean_lib]]`) or imported by any library module. Fails closed to
-    `frozenset()` on malformed configs or any `[[lean_exe]]` in `defaultTargets`.
+    Returns `(configs, all_defaults, lib_src_dirs, lib_prefixes, lib_roots)` only when both configs
+    parse cleanly, use root `srcDir = "."`, list only declared `[[lean_lib]]` targets in
+    `defaultTargets`, and have valid library `srcDir`/`roots`/`globs` entries; otherwise `None`.
     """
     if not head_raw or not base_raw:
-        return frozenset()
+        return None
     configs: list[dict] = []
     for raw in (head_raw, base_raw):
         try:
             config = tomllib.loads(raw)
         except (ValueError, TypeError):
-            return frozenset()
+            return None
         if not isinstance(config, dict) or config.get("srcDir", ".") != ".":
-            return frozenset()
+            return None
         configs.append(config)
     valid_name = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*")
     all_defaults: set[str] = set()
@@ -485,25 +501,25 @@ def _standalone_lean_exe_paths(head_raw: str, base_raw: str) -> frozenset[str]:
         defaults = config.get("defaultTargets")
         if (not isinstance(defaults, list) or not defaults
                 or not all(isinstance(n, str) and n for n in defaults)):
-            return frozenset()
+            return None
         default_set = set(defaults)
         if len(default_set) != len(defaults):
-            return frozenset()
+            return None
         all_defaults.update(default_set)
         libs = config.get("lean_lib", [])
         if not isinstance(libs, list):
-            return frozenset()
+            return None
         lib_names: set[str] = set()
         for lib in libs:
             if not isinstance(lib, dict):
-                return frozenset()
+                return None
             lib_name = lib.get("name", "")
             if not isinstance(lib_name, str) or not valid_name.fullmatch(lib_name):
-                return frozenset()
+                return None
             lib_names.add(lib_name)
             src = lib.get("srcDir", ".")
             if not isinstance(src, str) or PurePosixPath(src).is_absolute() or ".." in PurePosixPath(src).parts:
-                return frozenset()
+                return None
             src_norm = PurePosixPath(src).as_posix()
             lib_src_dirs.add(src_norm)
             names = [lib_name]
@@ -512,13 +528,13 @@ def _standalone_lean_exe_paths(head_raw: str, base_raw: str) -> frozenset[str]:
                     continue
                 vals = lib[field]
                 if not isinstance(vals, list):
-                    return frozenset()
+                    return None
                 for item in vals:
                     if not isinstance(item, str):
-                        return frozenset()
+                        return None
                     stripped = item.removesuffix(".+").removesuffix(".*")
                     if not valid_name.fullmatch(stripped):
-                        return frozenset()
+                        return None
                     names.append(stripped)
             for name in names:
                 rel = (PurePosixPath(src_norm) / PurePosixPath(*name.split("."))).as_posix().rstrip("/")
@@ -527,7 +543,24 @@ def _standalone_lean_exe_paths(head_raw: str, base_raw: str) -> frozenset[str]:
                     lib_roots.add(rel + ".lean")
         # Require every default target to be a `[[lean_lib]]` so no `[[lean_exe]]` is linted by default.
         if not default_set.issubset(lib_names):
-            return frozenset()
+            return None
+    return configs, all_defaults, lib_src_dirs, lib_prefixes, lib_roots
+
+
+def _standalone_lean_exe_paths(head_raw: str, base_raw: str) -> frozenset[str]:
+    """Return `.lean` root paths of standalone `[[lean_exe]]` targets outside all `[[lean_lib]]` trees.
+
+    A `[[lean_exe]]` whose normalized `srcDir` is distinct from every `[[lean_lib]]`'s `srcDir` and
+    whose root source path does not overlap any `[[lean_lib]]` prefix, root aggregate, or `srcDir`
+    subtree cannot be linted by root `lake lint` (`defaultTargets` only, once every `defaultTargets`
+    entry is verified to be a `[[lean_lib]]`) or imported by any library module. Fails closed to
+    `frozenset()` on malformed configs or any `[[lean_exe]]` in `defaultTargets`.
+    """
+    layout = _validated_lake_lib_layout(head_raw, base_raw)
+    if layout is None:
+        return frozenset()
+    configs, all_defaults, lib_src_dirs, lib_prefixes, lib_roots = layout
+    valid_name = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*")
     exe_paths: set[str] = set()
     for config in configs:
         exes = config.get("lean_exe", [])
@@ -554,6 +587,36 @@ def _standalone_lean_exe_paths(head_raw: str, base_raw: str) -> frozenset[str]:
                 continue
             exe_paths.add(rel)
     return frozenset(exe_paths)
+
+
+def _standalone_script_lean_prefixes(head_raw: str, base_raw: str) -> tuple[str, ...]:
+    """Return subset of `STANDALONE_LEAN_SCRIPT_PREFIXES` disjoint from every `[[lean_lib]]` tree.
+
+    Standalone `.lean` files under `scripts/` (run via `lake env lean --run`) cannot be linted by
+    `lake lint` or imported by any library module once both `base` and `HEAD` verify that every
+    `defaultTargets` entry is a `[[lean_lib]]` and no `[[lean_lib]]` `srcDir`, prefix, or root
+    overlaps the directory (checked case-insensitively). Fails closed to `()` on malformed configs.
+    """
+    layout = _validated_lake_lib_layout(head_raw, base_raw)
+    if layout is None:
+        return ()
+    _configs, _all_defaults, lib_src_dirs, lib_prefixes, lib_roots = layout
+    src_lower = {ls.lower() for ls in lib_src_dirs}
+    pref_lower = [lp.lower() for lp in lib_prefixes]
+    root_lower = {lr.lower() for lr in lib_roots}
+    safe: list[str] = []
+    for prefix in STANDALONE_LEAN_SCRIPT_PREFIXES:
+        pl = prefix.lower()
+        stem = pl.rstrip("/")
+        if (
+            stem in src_lower
+            or any(ls.startswith(pl) or pl.startswith(ls + "/") for ls in src_lower if ls != ".")
+            or any(lp == pl or lp.startswith(pl) or pl.startswith(lp) for lp in pref_lower)
+            or any(lr.startswith(pl) for lr in root_lower)
+        ):
+            continue
+        safe.append(prefix)
+    return tuple(safe)
 
 
 def _head_root_dirs(raw: str, roots: set[str]) -> dict[str, tuple[str, str]]:
@@ -735,6 +798,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     lakefile_lint_safe = False
     changed_non_default_libs: set[str] = set()
     standalone_exe_paths: frozenset[str] = frozenset()
+    standalone_script_prefixes: tuple[str, ...] = ()
     if lint_only:
         lake_path = root / "lakefile.toml"
         head_lake = (lake_path.read_text()
@@ -749,16 +813,20 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         if head_lake and base_lake:
             lakefile_lint_safe, changed_non_default_libs = _lakefile_lint_delta(head_lake, base_lake)
             standalone_exe_paths = _standalone_lean_exe_paths(head_lake, base_lake)
+            standalone_script_prefixes = _standalone_script_lean_prefixes(head_lake, base_lake)
 
     def is_lint_ignored(path: str) -> bool:
         posix = PurePosixPath(path)
         if posix.as_posix() != path or posix.is_absolute() or ".." in posix.parts:
             return False
-        if path.lower() in LINT_READ_PATHS or path in needed_inputs:
+        if (path.lower() in LINT_READ_PATHS or path.lower() in LINT_PLANNER_PATHS
+                or path in needed_inputs):
             return False
         if path == "lakefile.toml":
             return lakefile_lint_safe
         if path in standalone_exe_paths:
+            return True
+        if path.endswith(".lean") and path.startswith(standalone_script_prefixes):
             return True
         if lint_unaffected_path(path):
             return True
@@ -997,6 +1065,19 @@ def run_check(root: Path, command: list[str], label: str, *, progress: bool = Fa
     return result.returncode
 
 
+def _run_full_lake_lint(root: Path) -> int:
+    """Run whole-library `lake lint` plus any non-default `EXTRA_LINT_MODULES` present in `root`."""
+    status = subprocess.run(["lake", "lint"], cwd=root).returncode
+    if status:
+        return status
+    for module in EXTRA_LINT_MODULES:
+        if (root / Path(*module.split(".")).with_suffix(".lean")).is_file():
+            status = subprocess.run(["lake", "lint", "--", module], cwd=root).returncode
+            if status:
+                return status
+    return 0
+
+
 def run_lint_only(root: Path, base_ref: str, *,
                   max_targets: int | None = DEFAULT_LINT_MAX_TARGETS,
                   max_modules: int | None = DEFAULT_LINT_MAX_MODULES,
@@ -1010,7 +1091,7 @@ def run_lint_only(root: Path, base_ref: str, *,
             print(f"Scoped lint cannot plan this change: {error}.", flush=True)
             return NO_FALLBACK_STATUS
         print(f"Scoped lint falls back to whole-library `lake lint`: {error}", flush=True)
-        return subprocess.run(["lake", "lint"], cwd=root).returncode
+        return _run_full_lake_lint(root)
     if not plan.lint:
         print(f"Scoped lint against merge base {plan.base}: no affected library modules to lint.",
               flush=True)
@@ -1027,7 +1108,7 @@ def run_lint_only(root: Path, base_ref: str, *,
             print(f"Scoped lint exceeds threshold: {reason}.", flush=True)
             return NO_FALLBACK_STATUS
         print(f"Scoped lint falls back to whole-library `lake lint`: {reason}", flush=True)
-        return subprocess.run(["lake", "lint"], cwd=root).returncode
+        return _run_full_lake_lint(root)
     print(f"Scoped lint against merge base {plan.base}: {module_count} affected library module(s) "
           f"across {target_count} target(s).", flush=True)
     return run_lint(root, plan)

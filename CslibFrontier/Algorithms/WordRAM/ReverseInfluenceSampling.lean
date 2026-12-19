@@ -93,15 +93,17 @@ private theorem ris_simulates (hk : k ≤ n)
   rw [reverseInfluenceSampling, evalWith_map, PMF.map]
   refine (Sampling.code_spec IC (k := k) hb
     (by simp [risCode, Sampling.rootPC_ne_trialPC]) (by simp [risCode]) hw).bind ?_
-  rintro ω ⟨pc, x⟩ time ⟨hpc, lo, up, b, e, ls, packed, space, fit, zero, hc0, hc1,
+  rintro ω ⟨pc, x⟩ time ⟨hpc, lo, up, b, e, ls, packed, space, fit, hc0, hc1,
     hn, hb', he, hk', cov⟩
   change pc = Sampling.code.length at hpc
   subst pc
-  obtain ⟨y, hy, scores, -, out⟩ := buildSeedSetCode_spec (x := x) hk packed fit
-    (fun a ha _ => zero a (by omega)) hc0 hc1 hn hb' he hk'
+  obtain ⟨y, hy, scores, -, out, -⟩ := buildSeedSetCode_spec (x := x) hk packed fit
+    hc0 hc1 hn hb' he hk'
   refine Simulates.block hg.append_left hy fun m hm => ?_
   refine .done ⟨by omega, ?_, e, ?_, ?_⟩
-  · rw [Nat.mul_add] at space
+  · have hn : n ≤ rrCost incoming univ := by simpa using card_le_rrCost incoming univ
+    rw [Nat.mul_add] at space
+    rw [Nat.add_mul, Nat.mul_assoc] at hm ⊢
     omega
   · rw [step_halt hh.head]
     exact congrArg Outcome.halt out
@@ -140,14 +142,9 @@ variable [DecidableRel G.Adj]
 private theorem slots_le (hadj : ∀ v u, u ∈ incoming v ↔ G.Adj u v)
     (hnd : ∀ v, (incoming v).Nodup) :
     rrCost incoming univ ≤ 2 * risEdgeCount G := by
-  rw [rrCost_eq_sum_inDegree incoming hadj hnd]
-  calc
-    _ ≤ ∑ v : Fin n, (1 + G.inDegree v) :=
-      sum_le_sum fun _ _ => max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _)
-    _ ≤ _ := by
-      rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one,
-        two_mul, risEdgeCount]
-      exact Nat.add_le_add (le_max_left _ _) (le_max_right _ _)
+  refine (rrCost_univ_le_card_add_sum_inDegree incoming hadj hnd).trans ?_
+  rw [Fintype.card_fin, two_mul, risEdgeCount]
+  exact Nat.add_le_add (le_max_left _ _) (le_max_right _ _)
 
 private theorem budget_bounds {ε : ℝ} (hn : 2 ≤ n) (hk : 0 < k)
     (hε : 0 < ε) (hε' : ε < 1 / 2)
