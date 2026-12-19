@@ -225,7 +225,7 @@ private theorem gsts_polyTime_triple_sat_defeater (hSAT : SAT ∉ P encCNF)
   rw [show s.eval m = pinBound (P.eval m) by simp [s, ← pinBound_eq_eval]]
   rcases hlen m with ⟨t, ht, hG⟩ | ⟨fb, w, hlo, hhi, hG⟩
   · exact hG ▸ ht
-  · exact hG ▸ extractTriple_lengths D fb (hlo.trans hhi) hlo hhi (decodeWit m w)
+  · exact hG ▸ extractTriple_lengths D fb hlo hhi (decodeWit m w)
 
 end DeterministicSAT
 

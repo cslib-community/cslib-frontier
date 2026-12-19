@@ -491,12 +491,13 @@ theorem extractTripleBody_lengths (D : CNF ℕ → Bool) (p : CNF ℕ × List Bo
 
 /-- Every formula in `extractTriple D fallback m p` has length in `[m, pinBound B]`. -/
 theorem extractTriple_lengths (D : CNF ℕ → Bool) (fallback : CNF ℕ) {m B : ℕ}
-    (hmB : m ≤ B) (hfb_lo : m ≤ (encCNF fallback).length)
+    (hfb_lo : m ≤ (encCNF fallback).length)
     (hfb_hi : (encCNF fallback).length ≤ B) (p : CNF ℕ × List Bool) :
     TripleLenIn encCNF m (pinBound B) (extractTriple D fallback m p) := by
   dsimp only [extractTriple]
   split_ifs with hm
-  · exact (beq_iff_eq.1 hm ▸ extractTripleBody_lengths D p).mono le_rfl (pinBound_mono hmB)
+  · exact (beq_iff_eq.1 hm ▸ extractTripleBody_lengths D p).mono le_rfl
+      (pinBound_mono (hfb_lo.trans hfb_hi))
   · exact TripleLenIn.diag hfb_lo (hfb_hi.trans (le_pinBound B))
 
 open scoped Classical in

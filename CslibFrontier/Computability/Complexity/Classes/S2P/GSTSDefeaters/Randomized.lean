@@ -18,6 +18,7 @@ import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.S2P.GSTSDefeaters.Internal.Concentration
 import CslibFrontier.Computability.Complexity.CookLevin.Levin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -134,10 +135,6 @@ private theorem drop_take_ofFn_eq {n off len : ℕ} (h : off + len ≤ n) (r : B
   · intro i _ _
     simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
 
-private theorem getD_ofFn_eq {n i : ℕ} (hi : i < n) (r : BitString n) :
-    (List.ofFn r).getD i false = r ⟨i, hi⟩ := by
-  rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_ofFn]
-
 private def selectSlot (s0 s1 : Bool) (t : CNF ℕ × (CNF ℕ × CNF ℕ)) : CNF ℕ :=
   if s0 then (if s1 then t.1 else t.2.2) else (if s1 then t.2.1 else t.1)
 
@@ -158,12 +155,6 @@ private theorem selectSlot_lengths {s0 s1 : Bool} {t : CNF ℕ × (CNF ℕ × CN
   · exact ⟨h.2.2.2.2.1, h.2.2.2.2.2⟩
   · exact ⟨h.1, h.2.1⟩
 
-private theorem range_find?_eq_some_lt_false {n i : ℕ} {P : ℕ → Bool}
-    (h : (List.range n).find? P = some i) {j : ℕ} (hj : j < i) : P j = false := by
-  obtain ⟨_, k, hk, hk_eq, hlt⟩ := List.find?_eq_some_iff_getElem.1 h
-  rw [List.getElem_range] at hk_eq
-  simpa [List.getElem_range] using hlt j (by omega)
-
 /-! ### Stage-2 randomized triple extractor -/
 
 section RandomizedDefeater
@@ -180,13 +171,13 @@ private def randFindBranch (b : Bool) (k₂ p₂ : ℕ) (R₂ : List Bool) (φ :
       (pinCNF φ (α ++ [false]))
 
 open scoped Classical in
-private theorem randTripleOf_good_branch {k₂ p₂ L : ℕ} (hk₂_pos : 0 < k₂) {bstar : Bool}
+private theorem randTripleOf_good_branch {k₂ p₂ L : ℕ} {bstar : Bool}
     {R₂ : BitString ((2 * L + 1) * (k₂ * p₂))} {φ : CNF ℕ}
     (hφ_le : (encCNF φ).length ≤ L)
     (hd0 : estV V p bstar k₂ p₂ (Cslib.BitString.listBlock (k₂ * p₂) (List.ofFn R₂) 0) φ = true)
     (hR₂ : ∀ t : Fin (2 * L + 1),
-      GoodEst V p k₂ p₂ (List.ofFn (blocksEquiv (2 * L + 1) (k₂ * p₂) R₂ t))
-        (stage2Query V p bstar L k₂ p₂ φ (blocksEquiv (2 * L + 1) (k₂ * p₂) R₂) t))
+      GoodEst V p k₂ p₂ (List.ofFn (Cslib.BitString.blocksEquiv R₂ t))
+        (stage2Query V p bstar L k₂ p₂ φ (Cslib.BitString.blocksEquiv R₂) t))
     {i : ℕ} (hfind : randFindBranch V p bstar k₂ p₂ (List.ofFn R₂) φ = some i) :
     let α := (randWalk V p bstar k₂ p₂ (List.ofFn R₂) φ).take i
     2 ^ (p.eval (encCNF (pinCNF φ α)).length) < 6 * errCount V p (pinCNF φ α) ∨
@@ -194,17 +185,18 @@ private theorem randTripleOf_good_branch {k₂ p₂ L : ℕ} (hk₂_pos : 0 < k�
       6 * errCount V p (pinCNF φ (α ++ [false])) ∨
     2 ^ (p.eval (encCNF (pinCNF φ (α ++ [true]))).length) <
       6 * errCount V p (pinCNF φ (α ++ [true])) := by
-  have hi : i < φ.distinctVars.length := List.mem_range.1 (List.mem_of_find?_eq_some hfind)
+  obtain ⟨hpred, hmem, hlt_none⟩ := List.find?_range_eq_some.1 hfind
+  have hi : i < φ.distinctVars.length := List.mem_range.1 hmem
   have hiL : i < L := lt_of_lt_of_le hi ((length_distinctVars_le_encCNF φ).trans hφ_le)
-  have hpred := List.find?_some hfind
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hpred
   have htake_eq : (randWalk V p bstar k₂ p₂ (List.ofFn R₂) φ).take i =
       randWalkPrefix V p bstar k₂ p₂ (List.ofFn R₂) φ i := take_bitWalkPrefix _ hi.le
   obtain ⟨tcur, hqcur, hcurT⟩ := stage2_accept_pool_good V p bstar L k₂ p₂ hφ_le R₂ hd0 i hi.le
     fun j hj => by
-      have hlt := range_find?_eq_some_lt_false hfind hj
+      have hlt := hlt_none j hj
       rw [randWalk, randWalkPrefix, take_bitWalkPrefix _ (lt_trans hj hi).le] at hlt
-      simpa only [randWalkPrefix, Bool.and_eq_false_iff, Bool.not_eq_false'] using hlt
+      simpa only [randWalkPrefix, Bool.not_eq_true', Bool.and_eq_false_iff,
+        Bool.not_eq_false'] using hlt
   rw [← htake_eq] at hqcur hcurT
   have hgood_ch (bit : Bool) :
       GoodEst V p k₂ p₂
@@ -214,12 +206,12 @@ private theorem randTripleOf_good_branch {k₂ p₂ L : ℕ} (hk₂_pos : 0 < k�
       cases bit <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega
     have h := hR₂ ⟨cond bit (2 * i + 1) (2 * i + 2), hidx⟩
     rw [stage2Query_child V p bstar L k₂ p₂ φ _ i bit hidx,
-      (blocksEquiv _ _).symm_apply_apply, ← htake_eq] at h
+      Equiv.symm_apply_apply, ← htake_eq] at h
     rwa [Cslib.BitString.listBlock_ofFn R₂ ⟨cond bit (2 * i + 1) (2 * i + 2), hidx⟩]
   rcases pinCNF_branch_defeats hcurT hpred.2 hpred.1 with h0 | hf | ht
-  · exact Or.inl (err_gt_sixth_of_goodEst_ne V p hk₂_pos (hqcur ▸ hR₂ tcur) h0)
-  · exact Or.inr (Or.inl (err_gt_sixth_of_goodEst_ne V p hk₂_pos (hgood_ch false) hf))
-  · exact Or.inr (Or.inr (err_gt_sixth_of_goodEst_ne V p hk₂_pos (hgood_ch true) ht))
+  · exact Or.inl (err_gt_sixth_of_goodEst_ne V p (hqcur ▸ hR₂ tcur) h0)
+  · exact Or.inr (Or.inl (err_gt_sixth_of_goodEst_ne V p (hgood_ch false) hf))
+  · exact Or.inr (Or.inr (err_gt_sixth_of_goodEst_ne V p (hgood_ch true) ht))
 
 section WithReduction
 
@@ -245,10 +237,10 @@ private theorem randTripleOf_lengths {k₁ p₁ k₂ p₂ m L : ℕ} {b : Bool} 
   dsimp only [randTripleOf]
   cases hdir : directRefuteTriple _ _ _ _ with
   | some t => exact directRefuteTriple_lengths hdir hloF hhiF
-  | none => exact extractTriple_lengths _ _ (hloF.trans hhiF) hloF hhiF _
+  | none => exact extractTriple_lengths _ _ hloF hhiF _
 
 open scoped Classical in
-private theorem randTripleOf_good {k₁ p₁ k₂ p₂ m L : ℕ} (hk₁_pos : 0 < k₁) (hk₂_pos : 0 < k₂)
+private theorem randTripleOf_good {k₁ p₁ k₂ p₂ m L : ℕ}
     {bstar : Bool} {R₁ : BitString (k₁ * p₁)} {R₂ : BitString ((2 * L + 1) * (k₂ * p₂))}
     (hφ_le : (encCNF (padToLen m (F₂₀ (m, bstar, List.ofFn R₁)))).length ≤ L)
     (hF₂₀_sat : F₂₀ (m, bstar, List.ofFn R₁) ∈ SAT)
@@ -257,9 +249,9 @@ private theorem randTripleOf_good {k₁ p₁ k₂ p₂ m L : ℕ} (hk₁_pos : 0
         (decodeWit m (backWit ((m, bstar, List.ofFn R₁), cert))) = true)
     (hR₁ : ∀ θ : CNF ℕ, (encCNF θ).length ≤ pinBound m → GoodEst V p k₁ p₁ (List.ofFn R₁) θ)
     (hR₂ : ∀ t : Fin (2 * L + 1),
-      GoodEst V p k₂ p₂ (List.ofFn (blocksEquiv (2 * L + 1) (k₂ * p₂) R₂ t))
+      GoodEst V p k₂ p₂ (List.ofFn (Cslib.BitString.blocksEquiv R₂ t))
         (stage2Query V p bstar L k₂ p₂ (padToLen m (F₂₀ (m, bstar, List.ofFn R₁)))
-          (blocksEquiv (2 * L + 1) (k₂ * p₂) R₂) t)) :
+          (Cslib.BitString.blocksEquiv R₂) t)) :
     let t := randTripleOf V p F₂₀ backWit k₁ p₁ k₂ p₂ m bstar (List.ofFn R₁) (List.ofFn R₂)
     2 ^ (p.eval (encCNF t.1).length) < 6 * errCount V p t.1 ∨
     2 ^ (p.eval (encCNF t.2.1).length) < 6 * errCount V p t.2.1 ∨
@@ -273,14 +265,14 @@ private theorem randTripleOf_good {k₁ p₁ k₂ p₂ m L : ℕ} (hk₁_pos : 0
   · simp only [Bool.not_false, ite_true]
     have hg0 := hR₂ ⟨0, by omega⟩
     simp only [stage2Query, ↓reduceIte] at hg0
-    rw [blocksEquiv, Cslib.BitString.blocksEquiv_apply,
+    rw [Cslib.BitString.blocksEquiv_apply,
       ← Cslib.BitString.listBlock_ofFn R₂ ⟨0, by omega⟩] at hg0
-    exact Or.inl (err_gt_sixth_of_goodEst_ne V p (b := bstar) hk₂_pos hg0
+    exact Or.inl (err_gt_sixth_of_goodEst_ne V p (b := bstar) hg0
       (by simp only [φ, x, hd0, decide_eq_true hF₂_sat, ne_eq, Bool.false_eq_true,
         not_false_eq_true]))
   · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
     cases hfind : randFindBranch V p bstar k₂ p₂ (List.ofFn R₂) φ with
-    | some i => exact randTripleOf_good_branch V p hk₂_pos hφ_le hd0 hR₂ hfind
+    | some i => exact randTripleOf_good_branch V p hφ_le hd0 hR₂ hfind
     | none =>
       cases hev : pinEval (φ, β)
       · simp only [Bool.not_false, ite_true]
@@ -292,15 +284,8 @@ private theorem randTripleOf_good {k₁ p₁ k₂ p₂ m L : ℕ} (hk₁_pos : 0
         have hnsat : pinCNF φ β ∉ SAT := by
           rw [pinCNF_mem_SAT_iff_pinEval (by simp [β, randWalk, randWalkPrefix])]
           simp [hev]
-        have hqcur' : stage2Query V p bstar L k₂ p₂ φ (blocksEquiv (2 * L + 1) (k₂ * p₂) R₂) tcur =
-            pinCNF φ β := hqcur
-        have hcurT' : estV V p bstar k₂ p₂ (List.ofFn (blocksEquiv (2 * L + 1) (k₂ * p₂) R₂ tcur))
-            (pinCNF φ β) = true := hcurT
-        have hne : estV V p bstar k₂ p₂ (List.ofFn (blocksEquiv (2 * L + 1) (k₂ * p₂) R₂ tcur))
-            (pinCNF φ β) ≠ decide (pinCNF φ β ∈ SAT) := by
-          rw [hcurT', decide_eq_false hnsat]
-          decide
-        exact Or.inl (err_gt_sixth_of_goodEst_ne V p (b := bstar) hk₂_pos (hqcur' ▸ hR₂ tcur) hne)
+        exact Or.inl (err_gt_sixth_of_goodEst_ne V p (b := bstar) (hqcur ▸ hR₂ tcur)
+          fun h => hnsat (of_decide_eq_true (hcurT.symm.trans h).symm))
       · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
         have hF₂₀_eval : (F₂₀ x).eval (pinAssign φ β) = true := by
           rwa [← eval_padToLen _ m (F₂₀ x)]
@@ -308,9 +293,9 @@ private theorem randTripleOf_good {k₁ p₁ k₂ p₂ m L : ℕ} (hk₁_pos : 0
         have hlen3 := extractTriple_mem_pinBound (estV V p bstar k₁ p₁ (List.ofFn R₁)) φ hwit
         rcases extractTriple_defeats (estV V p bstar k₁ p₁ (List.ofFn R₁)) φ hwit with
           hd1 | hd2 | hd3
-        · exact Or.inl (err_gt_sixth_of_goodEst_ne V p hk₁_pos (hR₁ _ hlen3.2.1) hd1)
-        · exact Or.inr (Or.inl (err_gt_sixth_of_goodEst_ne V p hk₁_pos (hR₁ _ hlen3.2.2.2.1) hd2))
-        · exact Or.inr (Or.inr (err_gt_sixth_of_goodEst_ne V p hk₁_pos (hR₁ _ hlen3.2.2.2.2.2) hd3))
+        · exact Or.inl (err_gt_sixth_of_goodEst_ne V p (hR₁ _ hlen3.2.1) hd1)
+        · exact Or.inr (Or.inl (err_gt_sixth_of_goodEst_ne V p (hR₁ _ hlen3.2.2.2.1) hd2))
+        · exact Or.inr (Or.inr (err_gt_sixth_of_goodEst_ne V p (hR₁ _ hlen3.2.2.2.2.2) hd3))
 
 /-! ### Split-coin counting bound and polynomial-time sampler -/
 
@@ -458,16 +443,15 @@ private theorem randSampler_transfer_at {m L qm : ℕ} (S_at : List Bool → CNF
       2 ^ (p.eval (encCNF θ).length) < 6 * errCount V p θ).card := by
   obtain ⟨ψ, hψlen, hψerr⟩ := hex
   let bstar : Bool := decide (ψ ∈ SAT)
-  let poolBits := stage2K L * p.eval (pinBound L)
   let G₁ : Finset (BitString (stage1Bits p m)) :=
     univ.filter fun R₁ => ∀ θ : CNF ℕ, (encCNF θ).length ≤ pinBound m →
       GoodEst V p (stage1K m) (p.eval (pinBound m)) (List.ofFn R₁) θ
   let G₂ (R₁ : BitString (stage1Bits p m)) : Finset (BitString (stage2Bits p L)) :=
     univ.filter fun R₂ => ∀ t : Fin (2 * L + 1),
       GoodEst V p (stage2K L) (p.eval (pinBound L))
-        (List.ofFn (blocksEquiv (2 * L + 1) poolBits R₂ t))
+        (List.ofFn (Cslib.BitString.blocksEquiv R₂ t))
         (stage2Query V p bstar L (stage2K L) (p.eval (pinBound L))
-          (padToLen m (F₂₀ (m, bstar, List.ofFn R₁))) (blocksEquiv (2 * L + 1) poolBits R₂) t)
+          (padToLen m (F₂₀ (m, bstar, List.ofFn R₁))) (Cslib.BitString.blocksEquiv R₂) t)
   have hcompl : ∀ {n : ℕ} {P Q : BitString n → Prop} [DecidablePred P] [DecidablePred Q],
       (∀ x, ¬ P x ↔ Q x) → 24 * ((univ : Finset (BitString n)).filter Q).card ≤ 2 ^ n →
       23 * 2 ^ n ≤ 24 * ((univ : Finset (BitString n)).filter P).card := by
@@ -479,20 +463,18 @@ private theorem randSampler_transfer_at {m L qm : ℕ} (S_at : List Bool → CNF
   have hG₂ : ∀ R₁, 23 * 2 ^ stage2Bits p L ≤ 24 * (G₂ R₁).card := fun R₁ =>
     hcompl (fun _ => by simp only [not_forall])
       (card_bad_R2_le V p bstar L (hF₂_le bstar (List.ofFn R₁) List.length_ofFn))
-  have hk₁_pos : 0 < stage1K m := Nat.mul_pos (by decide) (Nat.succ_pos _)
-  have hk₂_pos : 0 < stage2K L := Nat.mul_pos (by decide) (Nat.succ_pos _)
   exact (randSampler_count_bound hq bstar
     (fun θ => 2 ^ (p.eval (encCNF θ).length) < 6 * errCount V p θ)
     (fun b R₁ R₂ => randTripleOf V p F₂₀ backWit (stage1K m) (p.eval (pinBound m))
       (stage2K L) (p.eval (pinBound L)) m b R₁ R₂)
     S_at hS G₁ G₂ hG₁ hG₂ fun R₁ hR₁ R₂ hR₂ => by
       simp only [G₁, G₂, Finset.mem_filter, Finset.mem_univ, true_and] at hR₁ hR₂
-      have hD₁_err := estV_ne_of_goodEst_of_err_ge_third V p hk₁_pos
+      have hD₁_err := estV_ne_of_goodEst_of_err_ge_third V p
         (hR₁ ψ (hψlen.symm ▸ le_pinBound m)) (hψlen.symm ▸ hψerr)
       obtain ⟨α, hαlen, hwit⟩ :=
         exists_witCheck_of_err (estV V p bstar (stage1K m) (p.eval (pinBound m)) (List.ofFn R₁))
           hψlen hD₁_err
-      exact randTripleOf_good V p F₂₀ backWit hk₁_pos hk₂_pos
+      exact randTripleOf_good V p F₂₀ backWit
         (hF₂_le bstar (List.ofFn R₁) List.length_ofFn)
         (hF₂₀_sat_of bstar (List.ofFn R₁) ψ α hψlen hαlen hwit)
         (hback_of bstar (List.ofFn R₁)) hR₁ hR₂).trans_eq
@@ -626,9 +608,9 @@ theorem gsts_randomized_sat_defeater_of_SAT_notMem_BPP (hSAT : SAT ∉ BPP encCN
         let a := stage1Bits p m
         let c := stage2Bits p (LPoly.eval m)
         dsimp only [S, randSamplerOf]
-        rw [getD_ofFn_eq (by omega : 0 < 1 + a + c + 2),
-          getD_ofFn_eq (by omega : 1 + a + c < 1 + a + c + 2),
-          getD_ofFn_eq (by omega : 1 + a + c + 1 < 1 + a + c + 2),
+        rw [List.getD_ofFn_of_lt r (by omega : 0 < 1 + a + c + 2) false,
+          List.getD_ofFn_of_lt r (by omega : 1 + a + c < 1 + a + c + 2) false,
+          List.getD_ofFn_of_lt r (by omega : 1 + a + c + 1 < 1 + a + c + 2) false,
           drop_take_ofFn_eq (by omega : 1 + a ≤ 1 + a + c + 2),
           drop_take_ofFn_eq (by omega : (1 + a) + c ≤ 1 + a + c + 2)]
         rfl)
