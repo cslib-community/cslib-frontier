@@ -53,9 +53,11 @@ security breaks when critical RFC 10021 Group OSCORE or RFC 9528 EDHOC checks ar
   `Cslib.Crypto.Protocols.IoT.brokenCrossModeExperiment`,
   `Cslib.Crypto.Protocols.IoT.crossModeCollisionDistinguisher`: stream-XOR model and cross-mode
   collision distinguishing game.
-* `Cslib.Crypto.Protocols.IoT.brokenEDHOCNoIdCredRun`,
-  `Cslib.Crypto.Protocols.IoT.brokenEDHOCNoEADRun`: flawed EDHOC transcript-binding models and
-  active MITM experiments.
+* `Cslib.Crypto.Protocols.IoT.BrokenEDHOCNoIdCredScheme`,
+  `Cslib.Crypto.Protocols.IoT.brokenEDHOCNoIdCredUKSExperiment`,
+  `Cslib.Crypto.Protocols.IoT.BrokenEDHOCNoEADScheme`,
+  `Cslib.Crypto.Protocols.IoT.brokenEDHOCNoEADDesyncExperiment`: flawed EDHOC transcript-binding
+  models and active MITM experiments.
 
 ## Main results
 

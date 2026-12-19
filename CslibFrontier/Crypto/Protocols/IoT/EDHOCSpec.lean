@@ -68,11 +68,12 @@ This module defines the single canonical specifications for:
 
 * `Cslib.Crypto.Protocols.IoT.edhocKDFInfo_injective`: exact domain separation of `EDHOC_KDF`
   CBOR sequence inputs across `(label, context, length)`.
-* `Cslib.Crypto.Protocols.IoT.edhocSigma_honest_agreement`: honest initiator and responder in
-  `EDHOCSigmaScheme` agree on peer identity, EADs, transcript hashes, `PRK_out`, `PRK_exporter`,
-  and exported OSCORE master secret and salt.
-* `Cslib.Crypto.Protocols.IoT.authKEMEDHOC_honest_agreement`: honest initiator and responder in
-  `AuthKEMEDHOCScheme` agree on all session outputs under `KEM.Correct` and `NonceCipher.Correct`.
+* `Cslib.Crypto.Protocols.IoT.EDHOCSigmaScheme.edhocSigma_honest_agreement`: honest initiator and
+  responder in `EDHOCSigmaScheme` agree on peer identity, EADs, transcript hashes, `PRK_out`,
+  `PRK_exporter`, and exported OSCORE master secret and salt.
+* `Cslib.Crypto.Protocols.IoT.AuthKEMEDHOCScheme.authKEMEDHOC_honest_agreement`: honest initiator
+  and responder in `AuthKEMEDHOCScheme` agree on all session outputs under `KEM.Correct` and
+  `NonceCipher.Correct`.
 
 ## References
 

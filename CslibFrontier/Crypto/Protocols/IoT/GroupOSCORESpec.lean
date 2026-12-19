@@ -70,9 +70,9 @@ multi-sender AEAD construction:
 * `Cslib.Crypto.Protocols.IoT.length_groupOSCORENonce`,
   `Cslib.Crypto.Protocols.IoT.groupOSCORENonce_injective`: length preservation and strict
   collision-freeness of `groupOSCORENonce` across all valid `(Sender ID, Partial IV)` pairs.
-* `Cslib.Crypto.Protocols.IoT.groupOSCORE_groupMode_correct`,
-  `Cslib.Crypto.Protocols.IoT.groupOSCORE_pairwiseMode_correct`: exact honest decryption and
-  authentication correctness for Group Mode and Pairwise Mode.
+* `Cslib.Crypto.Protocols.IoT.GroupOSCOREScheme.groupOSCORE_groupMode_correct`,
+  `Cslib.Crypto.Protocols.IoT.GroupOSCOREScheme.groupOSCORE_pairwiseMode_correct`: exact honest
+  decryption and authentication correctness for Group Mode and Pairwise Mode.
 
 ## References
 

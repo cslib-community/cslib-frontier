@@ -67,10 +67,10 @@ every explicit reduction live in `CslibFrontier.Crypto.Protocols.IoT.Efficiency`
   `Cslib.Crypto.Protocols.IoT.AuthKEMEDHOCScheme.authKEMRespAuthExperiment`,
   `Cslib.Crypto.Protocols.IoT.AuthKEMEDHOCScheme.authKEMInitAuthExperiment`: canonical AuthKEM-EDHOC
   security experiments.
-* Explicit reductions `authKEMPRK3e2mToPRF`, `authKEMPRK4e3mToKDF`, `authKEMPRK4e3mToPRF`,
-  `authKEMTailPostView`, `authKEMFSToKemE`, `authKEMFSToPRK2eKDF`, `authKEMFSToPRK2ePRF`,
-  `authKEMFSToPRK3e2mKDF`, `authKEMRespAuthToKemR`, `authKEMRespAuthToPRK3e2mKDF`,
-  `authKEMInitAuthToKemI`, `authKEMInitAuthToPRK4e3mKDF`, `authKEMInitAuthToPRK4e3mPRF`.
+* Explicit reductions `authKEMRunFromPRK3e2m`, `authKEMPRK3e2mToPRF`, `authKEMPRK4e3mToKDF`,
+  `authKEMPRK4e3mToPRF`, `authKEMTailPostView`, `authKEMFSToKemE`, `authKEMFSToPRK2eKDF`,
+  `authKEMFSToPRK2ePRF`, `authKEMRespAuthToKemR`, `authKEMInitAuthToKemI`, `authKEMInitAuthExtract`,
+  `authKEMInitAuthToPRK4e3mKDF`, `authKEMInitAuthToPRK4e3mPRF`.
 
 ## Main results
 
