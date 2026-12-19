@@ -52,7 +52,7 @@ open Cslib Cslib.Crypto Cslib.Probability
 open Cslib.Crypto.Protocols.MPC.Composition
 open ProbDDH.Internal
 open Turing.MultiTapeTM
-open scoped NNReal ProbDDH.Internal
+open scoped NNReal
 
 /-! ### Option-PPT and Word-Kernel Helpers -/
 
@@ -107,19 +107,6 @@ private theorem isPPTOn_optionGetD_of_isSome {α β : Type}
   cases o with
   | none => exact absurd (hsome a none ho) Bool.false_ne_true
   | some _ => rfl
-
-@[local simp]
-private theorem option_elim_map {α β γ : Type} (o : Option α) (f : α → β) (z : γ) (K : β → γ) :
-    (o.map f).elim z K = o.elim z (fun r => K (f r)) := by
-  cases o <;> rfl
-
-@[local simp]
-private theorem eval_map_option_bind_elim {α β : Type} (p : ProbComp (Option α)) (f : α → β)
-    (K : β → ProbComp Bool) :
-    ProbComp.eval ((Option.map f <$> p) >>= fun r? => r?.elim (pure false) K) =
-      ProbComp.eval (p >>= fun r? => r?.elim (pure false) fun r => K (f r)) := by
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def,
-    option_elim_map]
 
 private def prependMsgWord {m : ℕ} {I : Finset (Fin m)} {Out : Fin m → Type}
     (r₀ : Fin m) (msgWord : List Bool) (w : KernelWords I Out) : KernelWords I Out :=
@@ -490,7 +477,7 @@ private theorem eval_bitOTHybridStepsTypedOpt_none (x : F.DDHInput) {m : ℕ} (I
     simp [bitOTHybridStepsTypedOpt, Steps.compose, kernelProg, pmf_norm]
   | @message _ _ s₀ r₀ _ rest send next ih =>
     simp only [bitOTHybridStepsTypedOpt, Steps.compose, kernelProg, kernelProg_mapState,
-      eval_map_option_bind_elim, pmf_norm]
+      pmf_norm, Function.comp_def, Option.elim_map]
     have hih := ih (fun i => (st i, Round.deliverMessage (spec := otSpec Bool) (sender := s₀)
       (receiver := r₀) (send (st s₀)) i))
       fun res => K (prependMsgRes F x.groupParameters I rest (send (st s₀)) res)
@@ -509,7 +496,7 @@ private theorem eval_bitOTHybridStepsTypedOpt_none (x : F.DDHInput) {m : ℕ} (I
       fun res => K (prependOracleRes F x.groupParameters I parties rest v res)
     rw [bitOTNextState_of_ans F x.groupParameters parties rest query st _
       (congrArg otOutputs (bitOTGroupQuery_eq F x.groupParameters _))] at hih
-    simp only [ProbComp.eval_bind, option_elim_map] at hih ⊢
+    simp only [ProbComp.eval_bind, Option.elim_map, Function.comp_def] at hih ⊢
     exact hih
 
 private theorem eval_roundEnvProg_ddh_eq_typedOpt (x : F.DDHInput) {m : ℕ} (I : Finset (Fin m))
@@ -531,8 +518,12 @@ private theorem eval_roundEnvProg_ddh_eq_typedOpt (x : F.DDHInput) {m : ℕ} (I 
     simp [bitOTHybridStepsTypedOpt, Steps.compose, roundEnvProg, ddhRoundPost, pmf_norm]
   | @message _ _ s₀ r₀ _ rest send next ih =>
     simp only [bitOTHybridStepsTypedOpt, Steps.compose, roundEnvProg, roundEnvProg_mapState,
-      eval_map_option_bind_elim]
-    exact ih j _ fun res => K (prependMsgRes F x.groupParameters I rest (send (st s₀)) res)
+      pmf_norm, Function.comp_def, Option.elim_map]
+    have hih := ih j (fun i => (st i, Round.deliverMessage (spec := otSpec Bool) (sender := s₀)
+      (receiver := r₀) (send (st s₀)) i))
+      fun res => K (prependMsgRes F x.groupParameters I rest (send (st s₀)) res)
+    simp only [ProbComp.eval_bind] at hih
+    exact hih
   | @oracle _ _ op parties rest query next ih =>
     rcases op with ⟨⟩
     cases j with
@@ -550,7 +541,7 @@ private theorem eval_roundEnvProg_ddh_eq_typedOpt (x : F.DDHInput) {m : ℕ} (I 
         rw [← ProbComp.eval_bind]
         refine ((congrArg (fun st' => ProbComp.eval (kernelProg _ I _ st' >>= _)) hnext.symm).trans
           (eval_bitOTHybridStepsTypedOpt_none F x I next _ _)).trans ?_
-        simp only [ProbComp.eval_bind, option_elim_map]
+        simp only [ProbComp.eval_bind, Option.elim_map, Function.comp_def]
         rfl
       · simp [bitOTHybridStepsTypedOpt, Steps.compose, bitOTOfGroupOT, mappedOT, seqOTSteps,
           Steps.embed, Steps.mapState, Steps.append, Schedule.unitSubCoins, pullRoundReceived,
@@ -571,7 +562,7 @@ private theorem eval_roundEnvProg_ddh_eq_typedOpt (x : F.DDHInput) {m : ℕ} (I 
           (otOutputs fun s => query s (st (parties s))) i))
         fun res => K (prependOracleRes F x.groupParameters I parties rest r.1 res)
       rw [bitOTNextState_of_ans F x.groupParameters parties rest query st r.2 hr2] at hih
-      simp only [ProbComp.eval_bind, option_elim_map] at hih ⊢
+      simp only [ProbComp.eval_bind, Option.elim_map, Function.comp_def] at hih ⊢
       exact hih
 
 private theorem isSome_of_mem_support_bitOTHybridStepsTypedOpt {x : F.DDHInput} {m : ℕ}
@@ -816,18 +807,18 @@ private theorem eval_roundEnvToDDHDistinguisher_eq_bind_typedOpt (I : Finset (Fi
   refine (congrArg (PMF.bind _) (funext (g := fun e => ProbComp.eval (ddhRoundPost F a e))
     fun e => by cases e <;> rfl)).trans ?_
   rw [← ProbComp.eval_bind, hev]
-  simp only [ProbComp.eval_bind, option_elim_map]
+  simp only [ProbComp.eval_bind, Option.elim_map, Function.comp_def]
 
 private theorem isSome_of_mem_support_ddhOTProbRoundTypedOpt (I : Finset (Fin m))
     (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i) (j : ℕ)
     (hj : j ∈ receiverOracleRounds I sc₀) (a : F.DDHInput) {y? : Option _}
     (hy : y? ∈ (ProbComp.eval (ddhOTProbRoundTypedOpt F Q I x j a)).support) :
     y?.isSome = true := by
-  have hj' : nthOracleSubCoalition I sc₀ j = some {1} := by grind
   simp only [ddhOTProbRoundTypedOpt] at hy
   supp_cases hy with ⟨_, _, _, hres, rfl⟩
   simpa [Option.isSome_map] using
-    isSome_of_mem_support_bitOTHybridStepsTypedOpt F Q.steps (some j) _ hj' hres
+    isSome_of_mem_support_bitOTHybridStepsTypedOpt F Q.steps (some j) _
+      (Finset.mem_filter.mp hj).2 hres
 
 private noncomputable def defaultDDHOTComposedGuessInput (I : Finset (Fin m))
     (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i) (j : ℕ)

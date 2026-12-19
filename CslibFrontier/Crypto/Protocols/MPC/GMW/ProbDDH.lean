@@ -191,10 +191,10 @@ theorem advantage_gmwDDHOTProb_empty (setup : PMF F.Desc) (nSec m n k : ℕ) [Ne
         (fun _ => noOracleWorld) (fun _ => .ofDeterministic (circuitFunctionality m n k C)) ∅
         (fun d => gmwDDHOTProbSim F nSec d m n k C ∅) x D = 0 := by
   intro D
-  have h := advantage_gmwDDHOTProb_of_receiverRounds_empty F setup nSec m n k C ∅ (by grind) x D
-  have hs : senderOracleRounds (∅ : Finset (Fin m)) (gmwOT12Schedule m n k C) = ∅ := by grind
-  exact nonpos_iff_eq_zero.mp
-    (by simpa only [hs, Finset.card_empty, Nat.cast_zero, zero_mul] using h)
+  exact nonpos_iff_eq_zero.mp (by
+    simpa only [senderOracleRounds_empty, Finset.card_empty, Nat.cast_zero, zero_mul] using
+      advantage_gmwDDHOTProb_of_receiverRounds_empty F setup nSec m n k C ∅
+        (receiverOracleRounds_empty _) x D)
 
 /-- Randomized plain-model fair-coin DDH-GMW protocol over a `PrimeOrderGroupFamily`. -/
 @[expose] noncomputable def gmwDDHOTProbRandomizedProtocol (nSec : ℕ) (d : F.Desc)
@@ -306,29 +306,17 @@ messages and `encBool` on Step 3 output-reconstruction messages. -/
                     () fun _ _ ih' => (encBool, ih'))
                   ih)
 
-namespace ProbDDH.Internal
-
-/-- Coin encoding for `GMWOT14Coins`. -/
-@[expose] noncomputable def gmwOT14CoinsEnc (m n k : ℕ)
-    (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
-    GMWOT14Coins m n k C i ↪ List Bool :=
-  Schedule.encComposedCoins
-    (Schedule.encComposedCoins (encPi (encPi encBool)) (fun _ _ => encUnit))
-    (fun _ s => match s with | ⟨0, _⟩ => encBool | ⟨_ + 1, _⟩ => encUnit)
-
-/-- Per-slot coin encoding for `BCRCoins 2 Bool`. -/
-@[expose] noncomputable def bcr2CoinsEnc (s : Fin 2) : BCRCoins 2 Bool s ↪ List Bool :=
-  Fin.cases (motive := fun s => BCRCoins 2 Bool s ↪ List Bool) (encBitString 2) (fun _ => encUnit) s
-
-end ProbDDH.Internal
-
 /-- Coin encoding for party `i` in `gmwOT12Protocol m n k C` via nested
 `Schedule.encComposedCoins`. -/
 @[expose] noncomputable def gmwOT12CoinsEnc (m n k : ℕ)
     (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
     GMWOT12CoinsWith m n k C (GMWOT14Coins m n k C) i ↪ List Bool :=
-  Schedule.encComposedCoins (ProbDDH.Internal.gmwOT14CoinsEnc m n k C i)
-    (fun _ => ProbDDH.Internal.bcr2CoinsEnc)
+  Schedule.encComposedCoins
+    (Schedule.encComposedCoins
+      (Schedule.encComposedCoins (encPi (encPi encBool)) (fun _ _ => encUnit))
+      (fun _ s => match s with | ⟨0, _⟩ => encBool | ⟨_ + 1, _⟩ => encUnit))
+    (fun _ s => Fin.cases (motive := fun s => BCRCoins 2 Bool s ↪ List Bool)
+      (encBitString 2) (fun _ => encUnit) s)
 
 /-- Coin encoding for party `i` in `gmwOT12RandomizedProtocol m coins n k C`. -/
 @[expose] noncomputable def gmwOT12RandomizedCoinsEnc (m coins n k : ℕ)
@@ -339,8 +327,11 @@ end ProbDDH.Internal
       List Bool :=
   Schedule.encComposedCoins
     (encProd (encBitString coins)
-      (ProbDDH.Internal.gmwOT14CoinsEnc m (n + coins) k (C.comp (xorPreludeCircuit m n coins)) i))
-    (fun _ => ProbDDH.Internal.bcr2CoinsEnc)
+      (Schedule.encComposedCoins
+        (Schedule.encComposedCoins (encPi (encPi encBool)) (fun _ _ => encUnit))
+        (fun _ s => match s with | ⟨0, _⟩ => encBool | ⟨_ + 1, _⟩ => encUnit)))
+    (fun _ s => Fin.cases (motive := fun s => BCRCoins 2 Bool s ↪ List Bool)
+      (encBitString 2) (fun _ => encUnit) s)
 
 private theorem isPPTOn_uniform_of_equiv_fin_bool {α : Type} [Fintype α] [Nonempty α] {k : ℕ}
     (e : α ≃ (Fin k → Bool)) (enc : α ↪ List Bool) :
@@ -436,13 +427,23 @@ private theorem finiteMessages_gmwOT12Schedule (m n k : ℕ)
     | nil => trivial
     | cons _ _ ih => exact ih
   refine finiteMessages_compose (finiteMessages_compose (finiteMessages_compose ?_
-    (fun _ => hpairs _)) (fun _ => trivial)) (fun _ => by simp)
+    (fun _ => hpairs _)) (fun _ => trivial)) (fun _ => finiteMessages_seqBatchOTSchedule 3 Bool)
   exact finiteMessages_append.2 ⟨finiteMessages_mapMsg (Msg := BitString n) Prod.fst Prod.snd _,
     finiteMessages_append.2 ⟨hprog C.program, hout _⟩⟩
 
+private noncomputable abbrev gmwOT14CoinsEnc (m n k : ℕ)
+    (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
+    GMWOT14Coins m n k C i ↪ List Bool :=
+  Schedule.encComposedCoins
+    (Schedule.encComposedCoins (encPi (encPi encBool)) (fun _ _ => encUnit))
+    (fun _ s => match s with | ⟨0, _⟩ => encBool | ⟨_ + 1, _⟩ => encUnit)
+
+private noncomputable abbrev bcr2CoinsEnc (s : Fin 2) : BCRCoins 2 Bool s ↪ List Bool :=
+  Fin.cases (motive := fun s => BCRCoins 2 Bool s ↪ List Bool) (encBitString 2) (fun _ => encUnit) s
+
 private theorem isPPTOn_gmwOT14SampleCoins (m n k : ℕ) [NeZero m]
     (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
-    IsPPTOn encUnit (ProbDDH.Internal.gmwOT14CoinsEnc m n k C i)
+    IsPPTOn encUnit (gmwOT14CoinsEnc m n k C i)
       (fun _ : Unit => (gmwOT14Protocol m n k C).sampleCoins i) := by
   refine isPPTOn_sampleCoins_compose
     ((gmwCircuitProtocol m n k C).compose (fun _ => multiPartyMulProtocol m))
@@ -461,7 +462,7 @@ private theorem isPPTOn_gmwOT14SampleCoins (m n k : ℕ) [NeZero m]
     · exact (ComputableInPolyTime.const ()).isPPTOn
 
 private theorem isPPTOn_bcr2SampleCoins (s : Fin 2) :
-    IsPPTOn encUnit (ProbDDH.Internal.bcr2CoinsEnc s)
+    IsPPTOn encUnit (bcr2CoinsEnc s)
       (fun _ : Unit => (bcrOT1NProtocol 2 Bool).sampleCoins s) := by
   fin_cases s
   · exact isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const 2).uniformBitString
@@ -473,7 +474,7 @@ theorem isPPTOn_gmwOT12SampleCoins (m n k : ℕ) [NeZero m]
     IsPPTOn encUnit (gmwOT12CoinsEnc m n k C i)
       (fun _ : Unit => (gmwOT12Protocol m n k C).sampleCoins i) :=
   isPPTOn_sampleCoins_compose (gmwOT14Protocol m n k C) (fun _ => bcrOT1NProtocol 2 Bool)
-    (ProbDDH.Internal.gmwOT14CoinsEnc m n k C) (fun _ => ProbDDH.Internal.bcr2CoinsEnc)
+    (gmwOT14CoinsEnc m n k C) (fun _ => bcr2CoinsEnc)
     (isPPTOn_gmwOT14SampleCoins m n k C) (fun _ => isPPTOn_bcr2SampleCoins) i
 
 /-- Coin sampler PPT witness for `gmwOT12RandomizedProtocol m coins n k C`. -/
@@ -484,12 +485,12 @@ theorem isPPTOn_gmwOT12RandomizedSampleCoins (m coins n k : ℕ) [NeZero m]
   isPPTOn_sampleCoins_compose (gmwOT14RandomizedProtocol m coins n k C)
     (fun _ => bcrOT1NProtocol 2 Bool)
     (fun j => encProd (encBitString coins)
-      (ProbDDH.Internal.gmwOT14CoinsEnc m (n + coins) k (C.comp (xorPreludeCircuit m n coins)) j))
-    (fun _ => ProbDDH.Internal.bcr2CoinsEnc)
+      (gmwOT14CoinsEnc m (n + coins) k (C.comp (xorPreludeCircuit m n coins)) j))
+    (fun _ => bcr2CoinsEnc)
     (fun j => isPPTOn_sampleCoins_randomizedWrapper coins
       ((gmwOT14Protocol m (n + coins) k (C.comp (xorPreludeCircuit m n coins))).mapInput
         (fun _ (xr : BitString n × BitString coins) => Fin.append xr.1 xr.2))
-      (ProbDDH.Internal.gmwOT14CoinsEnc m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
+      (gmwOT14CoinsEnc m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
       (isPPTOn_gmwOT14SampleCoins m (n + coins) k (C.comp (xorPreludeCircuit m n coins))) j)
     (fun _ => isPPTOn_bcr2SampleCoins) i
 

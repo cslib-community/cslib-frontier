@@ -169,7 +169,6 @@ to state, output, and outer message encodings. -/
   | .oracle _ _ :: rest => Schedule.FiniteMessages rest
 
 /-- Every `seqBatchOTSchedule t M` has no message rounds and hence satisfies `FiniteMessages`. -/
-@[simp]
 theorem finiteMessages_seqBatchOTSchedule (t : ℕ) (M : Type) :
     (seqBatchOTSchedule t M).FiniteMessages := by
   induction t with

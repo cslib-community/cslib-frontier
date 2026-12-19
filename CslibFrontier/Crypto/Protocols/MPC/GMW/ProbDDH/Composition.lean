@@ -85,20 +85,6 @@ abbrev DDHOTComposedDist (F : PrimeOrderGroupFamily) {m : ℕ}
     ((i : I) → DDHOTComposedView (F.Carrier d) (In d) (Coins₁ d) (sc₁ d) i) ×
       ((i : Fin m) → Out d i) → ProbComp Bool
 
-namespace ProbDDH.Internal
-
-/-- Every index `j ∈ receiverOracleRounds I sc` has static sub-coalition `some {1}`. -/
-theorem nthOracleSubCoalition_of_mem_receiverOracleRounds {m : ℕ} {G : Type}
-    {I : Finset (Fin m)} {sc : Schedule m (otSpec G)} {j : ℕ}
-    (hj : j ∈ receiverOracleRounds I sc) :
-    nthOracleSubCoalition I sc j = some {1} :=
-  (Finset.mem_filter.mp hj).2
-
-scoped grind_pattern nthOracleSubCoalition_of_mem_receiverOracleRounds =>
-  j ∈ receiverOracleRounds I sc
-
-end ProbDDH.Internal
-
 private theorem oracleRounds_seqOT1Schedule {m : ℕ} {M : Type} (sc₀ : Schedule m (otSpec M))
     (G : Type) : (seqOT1Schedule G sc₀).oracleRounds = sc₀.oracleRounds := by
   simpa only [one_mul] using Schedule.oracleRounds_compose_const sc₀ _ 1
@@ -139,13 +125,13 @@ private theorem nthOracleSubCoalition_empty_ne_singleton {m : ℕ} {G : Type}
       | succ j' => exact ih j'
 
 /-- When `I = ∅`, no oracle round has corrupted receiver `{1}`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem receiverOracleRounds_empty {m : ℕ} {G : Type} (sc : Schedule m (otSpec G)) :
     receiverOracleRounds (∅ : Finset (Fin m)) sc = ∅ := by
   simp [receiverOracleRounds, nthOracleSubCoalition_empty_ne_singleton]
 
 /-- When `I = ∅`, no oracle round has corrupted sender `{0}`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem senderOracleRounds_empty {m : ℕ} {G : Type} (sc : Schedule m (otSpec G)) :
     senderOracleRounds (∅ : Finset (Fin m)) sc = ∅ := by
   simp [senderOracleRounds, nthOracleSubCoalition_empty_ne_singleton]
@@ -441,7 +427,6 @@ private noncomputable def ddhOTProbHybridGame (setup : PMF F.Desc) (nSec j : ℕ
     (ProbComp.eval (ddhOTProbRoundEnvProg F P I x D j nSec d)).bind
       (ddhOTProbIdealRoundGame F nSec d)
 
-@[local simp]
 private theorem eval_ddhOTProbRoundEnvProg (j nSec : ℕ) (d : F.Desc) :
     ProbComp.eval (ddhOTProbRoundEnvProg F P I x D j nSec d) =
       composeRoundEnv (P d) (otWorld (F.Carrier d)) noOracleWorld
