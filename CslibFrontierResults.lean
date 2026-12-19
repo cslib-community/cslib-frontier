@@ -425,6 +425,7 @@ import CslibFrontierResults.Entries.ODonnellDNFWidth
 import CslibFrontierResults.Entries.UniformFanIn
 import CslibFrontierResults.Entries.Pfaffian
 import CslibFrontierResults.Entries.InvertingOntoFunctionsOnto
+import CslibFrontierResults.Entries.CryptoAtlasLattices
 import CslibFrontierResults.Entries.ExtractorRTBounds
 import CslibFrontierResults.Entries.MarkovCanonicalPaths
 import CslibFrontierResults.Entries.ODonnellCondorcetLimits
