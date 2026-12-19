@@ -45,7 +45,7 @@ hypotheses.
   `isOraclePPTOn_tls13ToHsExpandPRF`, `isPPTOn_tls13FSToMsExtractKDF`,
   `isOraclePPTOn_tls13FSToApExpandPRF`, `isPPTOn_tls13BindToFkKDF`,
   `isPPTOn_tls13BindToMACChoose`, `isPPTOn_tls13BindToMACGuess`).
-* Strict-PPT and strict oracle-PPT certificates for all 12 `Noise_XX` reductions
+* Strict-PPT and strict oracle-PPT certificates for all 12 Noise XX reductions
   (`isPPTOn_noiseXXFSToDDH`, `isPPTOn_noiseXXFSToEeKDF`, `isOraclePPTOn_noiseXXFSToEsPRF`,
   `isOraclePPTOn_noiseXXFSToSePRF`, `isPPTOn_noiseXXFSToSplitKDF`,
   `isPPTOn_noiseXXFSIdealToDDH`, `isPPTOn_noiseXXFSIdealToEeKDF`,

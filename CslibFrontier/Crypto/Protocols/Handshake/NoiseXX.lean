@@ -18,13 +18,13 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
-# Noise Protocol Framework (`Noise_XX`) Handshake Core
+# Noise Protocol Framework (Noise XX) Handshake Core
 
-Formalization of the Noise Protocol Framework (`Noise_XX`, Perrin 2018) 3-message mutual
+Formalization of the Noise Protocol Framework (Noise XX, Perrin 2018) 3-message mutual
 authenticated Diffie–Hellman handshake (`-> e`, `<- e, ee, s, es`, `-> s, se`) over an additive
 `ZMod q`-module `G`:
 
-* **Symmetric state & 3-message `Noise_XX` execution (`NoiseSymmetricState`, `NoiseXXScheme`):**
+* **Symmetric state & 3-message Noise XX execution (`NoiseSymmetricState`, `NoiseXXScheme`):**
   chaining-key/transcript-hash state `(ck, h)` with `mixHash`, `mixKey`, `split`, AEAD static-key
   and payload encryption (`NoiseAEAD`), and `init1` / `resp1` / `init2` / `resp2`.
 * **Exact honest-run agreement (`noiseXX_honest_agreement`):** under AEAD correctness, honest
@@ -43,7 +43,7 @@ authenticated Diffie–Hellman handshake (`-> e`, `<- e, ee, s, es`, `-> s, se`)
 
 ## Scope
 
-This module analyzes the single-session `Noise_XX` handshake core at fixed group and primitive
+This module analyzes the single-session Noise XX handshake core at fixed group and primitive
 parameters (with exact uniform scalar draws `$ᵗ ZMod q` matching `Cslib.Crypto.ddhAdvantage`),
 with explicit zero-payload handshake messages and known-ephemeral KCI attackers (`e_a : ZMod q`,
 avoiding snPRF-ODH on arbitrary adversarially-chosen group points). Strict-PPT efficiency
@@ -66,7 +66,7 @@ namespace Cslib.Crypto.Protocols.Handshake
 open Cslib Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
-/-! ### 1. Noise AEAD, symmetric state, and `Noise_XX` execution -/
+/-! ### 1. Noise AEAD, symmetric state, and Noise XX execution -/
 
 /-- Deterministic nonce-indexed AEAD interface used inside Noise handshake flights
 (`EncryptWithAd` / `DecryptWithAd` per Noise Rev 34 §§5.1–5.3, with per-key nonce counter `n`). -/
