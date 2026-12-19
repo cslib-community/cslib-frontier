@@ -6628,6 +6628,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ClockedVerifier
 public import CslibFrontier.Languages.CombinatoryLogic.KleeneSecondModel
 public import CslibFrontier.Computability.Languages.Code.DependenceHierarchy
+public import CslibFrontier.Crypto.Protocols.FiatShamir.MultiRound
 public import CslibFrontier.Probability.MarkovChain.Metropolis
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.AdjH
 public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian.Basic
@@ -16297,6 +16298,7 @@ public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BarrierL
 public import CslibFrontier.Computability.WordRAM.ScratchInput.BitFrameLoop
 public import CslibFrontier.Algorithms.WordRAM.Auction.Scatter
 public import CslibFrontier.Algorithms.Lean.Knapsack.ProfitDP
+public import CslibFrontier.Crypto.Protocols.FiatShamir.MultiRound.Core
 public import CslibFrontier.Computability.Circuit.Boolean.IndexedCertificate
 public import CslibFrontier.Computability.Probabilistic.Fold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lex
