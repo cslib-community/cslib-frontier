@@ -144,6 +144,44 @@ private theorem le_sqrt_div_two_of_forall {a Y : ℝ}
         (by norm_num)
     linarith
 
+/-- The Cauchy–Schwarz step of `abs_measureReal_sub_le_of_lintegral_sq_le`: for a probability
+density `g` with `∫ g² ≤ E`, `|∫ (1_A - 1/2) (g - 1)| ≤ √(E - 1) / 2`. -/
+private theorem abs_integral_indicator_sub_half_mul_le {ν : Measure Ω} [IsProbabilityMeasure ν]
+    {g : Ω → ℝ} (hgi : Integrable g ν) (hg2i : Integrable (fun x => g x ^ 2) ν)
+    (hg1 : ∫ x, g x ∂ν = 1) {E : ℝ} (hg2 : ∫ x, g x ^ 2 ∂ν ≤ E) (A : Set Ω) :
+    |∫ x, (A.indicator (fun _ => (1 : ℝ)) x - 1 / 2) * (g x - 1) ∂ν| ≤ √(E - 1) / 2 := by
+  refine le_sqrt_div_two_of_forall fun l hl => ?_
+  have i3 : Integrable (fun x => g x ^ 2 - 2 * g x) ν := hg2i.sub (hgi.const_mul 2)
+  have i4 : Integrable (fun x => g x ^ 2 - 2 * g x + 1) ν := i3.add (integrable_const 1)
+  have hb : Integrable (fun x => l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l)) ν :=
+    (i4.const_mul _).add (integrable_const _)
+  have hbI : ∫ x, (l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l)) ∂ν ≤
+      l * (E - 1) / 2 + 1 / (8 * l) := by
+    rw [integral_add (i4.const_mul _) (integrable_const _), integral_const_mul,
+      integral_add i3 (integrable_const 1), integral_sub hg2i (hgi.const_mul 2),
+      integral_const_mul, hg1, integral_const, integral_const, probReal_univ]
+    simp only [smul_eq_mul, one_mul]
+    nlinarith
+  have hpt (x : Ω) : |(A.indicator (fun _ => (1 : ℝ)) x - 1 / 2) * (g x - 1)| ≤
+      l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l) := by
+    set a := A.indicator (fun _ => (1 : ℝ)) x - 1 / 2
+    set b := |g x - 1|
+    have ha2 : |a| ^ 2 = 1 / 4 := by
+      rw [sq_abs]
+      by_cases hx : x ∈ A <;> simp [a, hx] <;> norm_num
+    have hb2 : g x ^ 2 - 2 * g x + 1 = b ^ 2 := by rw [sq_abs]; ring
+    rw [abs_mul, hb2]
+    have h3 : (l * b - |a|) ^ 2 / (2 * l) = l / 2 * b ^ 2 - |a| * b + 1 / (8 * l) := by
+      rw [show (l * b - |a|) ^ 2 = l ^ 2 * b ^ 2 - 2 * l * |a| * b + |a| ^ 2 by ring, ha2]
+      field_simp
+      ring
+    have h4 : 0 ≤ (l * b - |a|) ^ 2 / (2 * l) := by positivity
+    linarith
+  have hn := norm_integral_le_of_norm_le hb (ae_of_all _ fun x => (Real.norm_eq_abs _).le.trans
+    (hpt x))
+  rw [Real.norm_eq_abs] at hn
+  exact hn.trans hbI
+
 /-- **Rényi order 2 to total variation, for measures.** If the probability measure `μ` has
 density `f` with respect to the probability measure `ν` and `∫ f² dν ≤ exp D`, every measurable
 set has `|μ A - ν A| ≤ √(exp D - 1) / 2`: total variation is at most half the square root of the
@@ -194,36 +232,7 @@ theorem abs_measureReal_sub_le_of_lintegral_sq_le {μ ν : Measure Ω} [IsProbab
       integral_sub hIi h1i, integral_div, hg1, integral_const, probReal_univ, ← hμA, ← hνA]
     simp
   rw [← hint]
-  refine le_sqrt_div_two_of_forall fun l hl => ?_
-  have i3 : Integrable (fun x => g x ^ 2 - 2 * g x) ν := hg2i.sub (hgi.const_mul 2)
-  have i4 : Integrable (fun x => g x ^ 2 - 2 * g x + 1) ν := i3.add (integrable_const 1)
-  have hb : Integrable (fun x => l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l)) ν :=
-    (i4.const_mul _).add (integrable_const _)
-  have hbI : ∫ x, (l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l)) ∂ν ≤
-      l * (exp D - 1) / 2 + 1 / (8 * l) := by
-    rw [integral_add (i4.const_mul _) (integrable_const _), integral_const_mul,
-      integral_add i3 (integrable_const 1), integral_sub hg2i (hgi.const_mul 2),
-      integral_const_mul, hg1, integral_const, integral_const, probReal_univ]
-    simp only [smul_eq_mul, one_mul]
-    nlinarith
-  have hpt (x : Ω) : |e x| ≤ l / 2 * (g x ^ 2 - 2 * g x + 1) + 1 / (8 * l) := by
-    set a := A.indicator (fun _ => (1 : ℝ)) x - 1 / 2
-    set b := |g x - 1|
-    have ha2 : |a| ^ 2 = 1 / 4 := by
-      rw [sq_abs]
-      by_cases hx : x ∈ A <;> simp [a, hx] <;> norm_num
-    have hb2 : g x ^ 2 - 2 * g x + 1 = b ^ 2 := by rw [sq_abs]; ring
-    rw [show e x = a * (g x - 1) from rfl, abs_mul, hb2]
-    have h3 : (l * b - |a|) ^ 2 / (2 * l) = l / 2 * b ^ 2 - |a| * b + 1 / (8 * l) := by
-      rw [show (l * b - |a|) ^ 2 = l ^ 2 * b ^ 2 - 2 * l * |a| * b + |a| ^ 2 by ring, ha2]
-      field_simp
-      ring
-    have h4 : 0 ≤ (l * b - |a|) ^ 2 / (2 * l) := by positivity
-    linarith
-  have hn := norm_integral_le_of_norm_le hb (ae_of_all _ fun x => (Real.norm_eq_abs _).le.trans
-    (hpt x))
-  rw [Real.norm_eq_abs] at hn
-  exact hn.trans hbI
+  exact abs_integral_indicator_sub_half_mul_le hgi hg2i hg1 hg2 A
 
 /-- `∏ q' · (∏ p / ∏ q')² = ∏ (p² / q')` in `ℝ≥0∞`, for `q' > 0`. -/
 private theorem ofReal_prod_mul_ofReal_div_sq {ι : Type*} [Fintype ι] {p q : ι → ℝ}
