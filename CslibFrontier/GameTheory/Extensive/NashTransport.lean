@@ -5,7 +5,7 @@ Authors: Richard Dodson
 -/
 
 module
--- upstream: local-only (private skeleton, not yet proposed)
+-- upstream: candidate
 
 public import CslibFrontier.GameTheory.Extensive.SequenceFormLP
 public import CslibFrontier.GameTheory.Extensive.TreeIso

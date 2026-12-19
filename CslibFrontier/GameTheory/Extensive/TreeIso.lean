@@ -5,7 +5,7 @@ Authors: Richard Dodson
 -/
 
 module
--- upstream: local-only (private skeleton, not yet proposed)
+-- upstream: candidate
 
 public import CslibFrontier.GameTheory.Extensive.Basic
 import CslibFrontier.GameTheory.Extensive.BehaviorValue
@@ -24,7 +24,7 @@ along it when every information set of both trees is at a single decision node
 choices is what carries paths and strategies across.
 
 A tree isomorphism matches the terminal paths (`ExtensiveTree.TreeIso.terminalEquiv`), keeping
-their payoffs and chance weights. When every information set of the second tree is at a single
+their payoffs. When every information set of the second tree is at a single
 decision node, a profile of behavior strategies on the first tree is carried to the second
 (`ExtensiveTree.TreeIso.transport`), player by player, with the same probability on matched paths
 (`ExtensiveTree.TreeIso.terminalProbBehavior_transport`), and carrying it back recovers it at the
@@ -33,7 +33,7 @@ information sets of the first tree (`ExtensiveTree.TreeIso.transport_symm_transp
 ## Main definitions
 
 * `Cslib.GameTheory.Extensive.ExtensiveTree.TreeIso`: an isomorphism of game trees, with
-  `TreeIso.refl`, `TreeIso.symm` and `TreeIso.trans`.
+  inverse `TreeIso.symm`.
 * `Cslib.GameTheory.Extensive.ExtensiveTree.TreeIso.terminalEquiv`: the matching of terminal paths.
 * `Cslib.GameTheory.Extensive.ExtensiveTree.HasSingletonInfoSets`: every information set is at
   most one decision node.
@@ -42,9 +42,8 @@ information sets of the first tree (`ExtensiveTree.TreeIso.transport_symm_transp
 
 ## Main results
 
-* `Cslib.GameTheory.Extensive.ExtensiveTree.TreeIso.payoff_terminalEquiv`,
-  `Cslib.GameTheory.Extensive.ExtensiveTree.TreeIso.chanceWeight_terminalEquiv`: matched paths have
-  the same payoff and chance weight.
+* `Cslib.GameTheory.Extensive.ExtensiveTree.TreeIso.payoff_terminalEquiv` shows that matched paths
+  have the same payoff.
 * `Cslib.GameTheory.Extensive.ExtensiveTree.TreeIso.terminalEquiv_symm`: the inverse isomorphism
   matches the paths back.
 * `Cslib.GameTheory.Extensive.ExtensiveTree.HasSingletonInfoSets.perfectRecall`: singleton
@@ -88,24 +87,12 @@ inductive TreeIso : ExtensiveTree ι H Act → ExtensiveTree ι H Act → Type (
 
 namespace TreeIso
 
-/-- The identity isomorphism of a game tree. -/
-def refl : ∀ T : ExtensiveTree ι H Act, TreeIso T T
-  | .leaf w => .leaf w
-  | @ExtensiveTree.chance _ _ _ _ _ _ _ next => .chance fun c => refl (next c)
-  | .decision _ _ next => .decision (Equiv.refl _) fun a => refl (next a)
-
 /-- The inverse of a tree isomorphism: the inverse equivalences of choices. -/
 def symm : {T₁ T₂ : ExtensiveTree ι H Act} → TreeIso T₁ T₂ → TreeIso T₂ T₁
   | _, _, .leaf w => .leaf w
   | _, _, .chance f => .chance fun c => (f c).symm
   | _, _, @decision _ _ _ _ _ _ _ next' e f => .decision e.symm fun a' =>
       (congrArg next' (e.apply_symm_apply a')) ▸ (f (e.symm a')).symm
-
-/-- The composition of two tree isomorphisms. -/
-def trans : {T₁ T₂ T₃ : ExtensiveTree ι H Act} → TreeIso T₁ T₂ → TreeIso T₂ T₃ → TreeIso T₁ T₃
-  | _, _, _, .leaf w, .leaf _ => .leaf w
-  | _, _, _, .chance f, .chance g => .chance fun c => (f c).trans (g c)
-  | _, _, _, .decision e f, .decision e' g => .decision (e.trans e') fun a => (f a).trans (g (e a))
 
 /-- The **terminal paths matched by a tree isomorphism**: the same outcomes at chance nodes, and
 the matched choices at decision nodes. -/
@@ -147,37 +134,6 @@ theorem payoff_terminalEquiv :
   | _, _, .decision e f, .decision a sub => by
     rw [terminalEquiv_decision, Terminal.payoff_decision, Terminal.payoff_decision,
       (f a).payoff_terminalEquiv sub]
-
-/-- Matched terminal paths have the same chance weight. -/
-theorem chanceWeight_terminalEquiv :
-    ∀ {T₁ T₂ : ExtensiveTree ι H Act} (φ : TreeIso T₁ T₂) (z : Terminal T₁),
-      (φ.terminalEquiv z).chanceWeight = z.chanceWeight
-  | _, _, .leaf _, .leaf => rfl
-  | _, _, .chance f, .chance c sub => by
-    simp only [terminalEquiv_chance, Terminal.chanceWeight_chance]
-    rw [(f c).chanceWeight_terminalEquiv sub]
-  | _, _, .decision e f, .decision a sub => by
-    rw [terminalEquiv_decision, Terminal.chanceWeight_decision, Terminal.chanceWeight_decision,
-      (f a).chanceWeight_terminalEquiv sub]
-
-/-- The identity isomorphism matches every path with itself. -/
-@[simp]
-theorem terminalEquiv_refl :
-    ∀ (T : ExtensiveTree ι H Act) (z : Terminal T), (refl T).terminalEquiv z = z
-  | _, .leaf => rfl
-  | _, .chance c sub => congrArg (Terminal.chance c) (terminalEquiv_refl _ sub)
-  | _, .decision a sub => congrArg (Terminal.decision a) (terminalEquiv_refl _ sub)
-
-/-- A composition matches paths by the composition of the matchings. -/
-@[simp]
-theorem terminalEquiv_trans :
-    ∀ {T₁ T₂ T₃ : ExtensiveTree ι H Act} (φ : TreeIso T₁ T₂) (ψ : TreeIso T₂ T₃)
-      (z : Terminal T₁), (φ.trans ψ).terminalEquiv z = ψ.terminalEquiv (φ.terminalEquiv z)
-  | _, _, _, .leaf _, .leaf _, .leaf => rfl
-  | _, _, _, .chance f, .chance g, .chance c sub =>
-    congrArg (Terminal.chance c) (terminalEquiv_trans (f c) (g c) sub)
-  | _, _, _, .decision e f, .decision _ g, .decision a sub =>
-    congrArg (Terminal.decision _) (terminalEquiv_trans (f a) (g (e a)) sub)
 
 /-- A tree isomorphism rewritten along an equality of its first tree matches a path as the original
 matches the path rewritten back. -/
