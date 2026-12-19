@@ -64,6 +64,8 @@ The statements and proofs are ours.
 ## Main results
 
 * `Cslib.Probability.sum_prod_chain_le`: products along a chain of independent blocks.
+* `Cslib.Probability.sum_sum_mul_exp_chain_le`: the χ² cross moment of one-dependent records
+  against the Gaussian at their mean.
 * `Cslib.Probability.abs_measureReal_chainTraceLaw_sub_le`: the advantage bound.
 * `Cslib.Probability.abs_measureReal_chainTraceLaw_sub_le_of_chainAdvantageOk`: its
   kernel-checked form.
@@ -312,7 +314,7 @@ private theorem exp_le_cosh_add_mul {t ρ : ℝ} (ht : |t| ≤ ρ) :
 /-- **The cross moment of one-dependent records against the Gaussian at their mean.** Over two
 independent copies of all blocks, `E exp (⟨L - m, L̃ - m⟩ / v) ≤ κ ^ q` when every record is within
 `R` of its mean `m j` and `κ`, `θ` satisfy the chain conditions at `ρ = R² / σsq`. -/
-private theorem sum_sum_mul_exp_chain_le {p : Fin (q + 1) → W → ℝ} (hp : ∀ i w, 0 ≤ p i w)
+theorem sum_sum_mul_exp_chain_le {p : Fin (q + 1) → W → ℝ} (hp : ∀ i w, 0 ≤ p i w)
     (hp1 : ∀ i, ∑ w, p i w = 1) {L : Fin q → W → W → Fin d → ℝ} {m : Fin q → Fin d → ℝ}
     (hm : ∀ j k, ∑ a, ∑ b, p j.castSucc a * p j.succ b * L j a b k = m j k) {R σsq κ θ : ℝ}
     {v : ℝ≥0} (hσ : 0 < σsq) (hv : σsq ≤ v) (hR : ∀ j a b, ∑ k, (L j a b k - m j k) ^ 2 ≤ R ^ 2)
