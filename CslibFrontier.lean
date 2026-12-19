@@ -18374,6 +18374,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgrammin
 public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwo
 public import CslibFrontier.Algorithms.Lean.GraphIsomorphism.Nonuniform
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
+public import CslibFrontier.Computability.Languages.Code.SemaphoreMaximal
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SlotDecodeProg
 public import CslibFrontier.Computability.MCSP.PartialHardness.Knowledge
 public import CslibFrontier.Computability.Complexity.Classes.PH.Image
