@@ -641,8 +641,7 @@ private theorem popEnd_live_facts {w b : ℕ} {L : BlockPoolLayout} {bp : BlockP
   have hcv := hbal.core
   have hK := hrep.K_eq
   have hb_bp : b < bp.M := hrep.M_eq ▸ hb
-  obtain ⟨hr_pos, hcur_le⟩ :=
-    (hbal.hyst b hb_bp).pos_r_and_actCur_lt (hcv.bkt_bounds b hb_bp).2.2.2.1 hcnt
+  obtain ⟨hr_pos, hcur_le⟩ := (hbal.hyst b hb_bp).pos_r_and_actCur_lt hcnt
   have hrm1 : bp.r b - 1 < bp.r b := Nat.sub_lt hr_pos Nat.one_pos
   have hlive : bp.LiveTail (bp.popEndCoord b) := ⟨b, hb_bp, bp.r b - 1, hcur_le, hrm1, rfl⟩
   have hbc_le := hrep.bktCount_le_nSide hcv hb
@@ -892,8 +891,7 @@ private theorem commitPop_pre_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockP
   have hcv := hbal.core
   have hK := hrep.K_eq
   have hb_bp : b < bp.M := hrep.M_eq ▸ hb
-  obtain ⟨hr_pos, _⟩ :=
-    (hbal.hyst b hb_bp).pos_r_and_actCur_lt (hcv.bkt_bounds b hb_bp).2.2.2.1 hcnt
+  obtain ⟨hr_pos, _⟩ := (hbal.hyst b hb_bp).pos_r_and_actCur_lt hcnt
   have hn_pos : 0 < bp.nSide := lt_of_lt_of_le hcnt (hrep.bktCount_le_nSide hcv hb)
   have hbf_lt : bp.bFull < L.maxBlks := hcv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
   refine ⟨hr_pos, hn_pos, ?_, ?_⟩
