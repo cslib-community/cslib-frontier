@@ -13451,6 +13451,7 @@ public import CslibFrontier.Logics.SecondOrder.Projection
 public import CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
 public import CslibFrontier.Crypto.Protocols.AOSRingSig.Concrete
 public import CslibFrontier.Foundations.Probability.Gaussian.Convolution
+public import CslibFrontier.Languages.Layout.CellExtract
 public import CslibFrontier.Foundations.Analysis.Complex.AreaMultiplicity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
 public import CslibFrontier.Foundations.Data.BitString.List.PrefixConcat
