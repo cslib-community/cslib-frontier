@@ -12,7 +12,6 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
-public import Mathlib.Algebra.Order.Ring.Nat
 public import Mathlib.Data.ZMod.Defs
 
 import Mathlib.Algebra.Field.ZMod
@@ -20,7 +19,6 @@ import Mathlib.Algebra.GroupWithZero.Action.Pointwise.Finset
 import Mathlib.Algebra.GroupWithZero.Units.Equiv
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Algebra.Ring.Action.Pointwise.Finset
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.FieldTheory.Finite.Basic
@@ -51,7 +49,6 @@ Sárközy–Garaev large-set incidence and sum–product estimates over finite f
 
 ## Main results
 
-* `Cslib.Combinatorics.Additive.pow_rescale_le`
 * `Cslib.Combinatorics.Additive.sum_erase_zero_sq_sum_sub_mul_eq`,
   `Cslib.Combinatorics.Additive.sarkozy_card_add_eq_mul_sq_le`,
   `Cslib.Combinatorics.Additive.sarkozy_exists_add_eq_mul`,
@@ -80,24 +77,6 @@ open Finset
 open scoped BigOperators Pointwise
 
 universe u
-
-/-- Exact division-free `ℕ` power rescaling: transfers `L * a₀ ^ k ≤ c₀ * b` along a rational
-comparison `d * a ≤ d₀ * a₀` whenever `d₀ ^ k * c₀ ≤ c * d ^ k` and `0 < d`. -/
-theorem pow_rescale_le {a a₀ b c c₀ d d₀ k L : ℕ} (hd : 0 < d)
-    (ha : d * a ≤ d₀ * a₀) (hb : L * a₀ ^ k ≤ c₀ * b) (hc : d₀ ^ k * c₀ ≤ c * d ^ k) :
-    L * a ^ k ≤ c * b := by
-  refine Nat.le_of_mul_le_mul_right ?_ (pow_pos hd k)
-  calc (L * a ^ k) * d ^ k = L * (d * a) ^ k := by
-        rw [mul_pow]
-        ring
-    _ ≤ L * (d₀ * a₀) ^ k := Nat.mul_le_mul_left L (Nat.pow_le_pow_left ha k)
-    _ = d₀ ^ k * (L * a₀ ^ k) := by
-        rw [mul_pow]
-        ring
-    _ ≤ d₀ ^ k * (c₀ * b) := Nat.mul_le_mul_left _ hb
-    _ = (d₀ ^ k * c₀) * b := by ring
-    _ ≤ (c * d ^ k) * b := Nat.mul_le_mul_right b hc
-    _ = (c * b) * d ^ k := by ring
 
 /-- **Pure-`ℤ` multiplicative shift-orthogonality identity** over every finite field `F`: for any
 zero-sum function `u : F → ℤ` and any `D : Finset F`, summing the squared shift sum
@@ -176,7 +155,6 @@ private lemma balancedIndicator_eq {F : Type u} [Fintype F] [DecidableEq F]
   dsimp only [balancedIndicator]
   split_ifs <;> ring
 
-@[local simp]
 private lemma sum_balancedIndicator {F : Type u} [Fintype F] [DecidableEq F] (S : Finset F) :
     ∑ x : F, balancedIndicator S x = 0 := by
   simp_rw [balancedIndicator_eq, sum_sub_distrib, sum_ite_mem, univ_inter, sum_const,
@@ -635,20 +613,19 @@ theorem garaev_sum_product_all (F : Type u) [Field F] [Fintype F] [DecidableEq F
     have hS_le : #(A₀ + A₀) ≤ #(A + A) := card_le_card (add_subset_add hsub hsub)
     have hP_le : #(A₀ * A₀) ≤ #(A * A) := card_le_card (mul_subset_mul hsub hsub)
     have hpred : #A - 1 ≤ #A₀ := pred_card_le_card_erase
-    have h67 : 6 * #A ≤ 7 * #A₀ := by omega
     rcases garaev_sum_product_ne_zero F A₀ (notMem_erase 0 A) with h1 | h2
     · left
-      have h1' : Fintype.card F * #A₀ ^ 1 ≤ 2 * (#(A + A) * #(A * A)) := by
-        rw [pow_one, ← mul_assoc]
-        exact h1.trans (by gcongr)
-      simpa [pow_one, mul_assoc] using
-        pow_rescale_le (by decide : 0 < 6) h67 h1' (by decide : 7 ^ 1 * 2 ≤ 3 * 6 ^ 1)
+      have h1' : Fintype.card F * #A₀ ≤ 2 * #(A + A) * #(A * A) := h1.trans (by gcongr)
+      have := Nat.mul_le_mul_left (Fintype.card F) (by omega : 2 * #A ≤ 3 * #A₀)
+      linarith
     · right
-      have h2' : 1 * #A₀ ^ 4 ≤ 4 * (Fintype.card F * #(A + A) * #(A * A)) := by
-        rw [one_mul, ← mul_assoc, ← mul_assoc]
+      have h2' : #A₀ ^ 4 ≤ 4 * (Fintype.card F * (#(A + A) * #(A * A))) := by
+        rw [← mul_assoc, ← mul_assoc]
         exact h2.trans (by gcongr)
-      simpa [one_mul, mul_assoc] using
-        pow_rescale_le (by decide : 0 < 6) h67 h2' (by decide : 7 ^ 4 * 4 ≤ 9 * 6 ^ 4)
+      have h4 : 1296 * #A ^ 4 ≤ 2401 * #A₀ ^ 4 := by
+        simpa [mul_pow] using Nat.pow_le_pow_left (by omega : 6 * #A ≤ 7 * #A₀) 4
+      rw [mul_assoc, mul_assoc]
+      omega
 
 @[to_additive]
 private lemma card_mul_le_of_subset_image_range {α : Type*} [Mul α] [DecidableEq α]

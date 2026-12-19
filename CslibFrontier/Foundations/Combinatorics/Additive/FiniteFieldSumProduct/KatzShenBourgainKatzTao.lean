@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.Subfield.Defs
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
-public import Mathlib.Algebra.Order.Ring.Nat
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.Set.Card
 public import Mathlib.Data.ZMod.Defs
@@ -18,7 +17,6 @@ public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Combinatorics.Additive.FiniteFieldSumProduct.Petridis
 import CslibFrontier.Foundations.Combinatorics.Additive.FiniteFieldSumProduct.SarkozyGaraev
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
-import Mathlib.Algebra.Field.Subfield.Basic
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.GroupWithZero.Action.Pointwise.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -75,13 +73,27 @@ open scoped BigOperators Pointwise
 
 universe u
 
-@[local simp]
+private lemma pow_rescale_le {a a₀ b c c₀ d d₀ k L : ℕ} (hd : 0 < d)
+    (ha : d * a ≤ d₀ * a₀) (hb : L * a₀ ^ k ≤ c₀ * b) (hc : d₀ ^ k * c₀ ≤ c * d ^ k) :
+    L * a ^ k ≤ c * b := by
+  refine Nat.le_of_mul_le_mul_right ?_ (pow_pos hd k)
+  calc (L * a ^ k) * d ^ k = L * (d * a) ^ k := by
+        rw [mul_pow]
+        ring
+    _ ≤ L * (d₀ * a₀) ^ k := Nat.mul_le_mul_left L (Nat.pow_le_pow_left ha k)
+    _ = d₀ ^ k * (L * a₀ ^ k) := by
+        rw [mul_pow]
+        ring
+    _ ≤ d₀ ^ k * (c₀ * b) := Nat.mul_le_mul_left _ hb
+    _ = (d₀ ^ k * c₀) * b := by ring
+    _ ≤ (c * d ^ k) * b := Nat.mul_le_mul_right b hc
+    _ = (c * b) * d ^ k := by ring
+
 private lemma card_add_smul_finset₀ {F : Type u} [Field F] [DecidableEq F]
     {u : F} (hu : u ≠ 0) (A : Finset F) :
     #(u • A + u • A) = #(A + A) := by
   rw [← smul_add, card_smul_finset₀ hu]
 
-@[local simp]
 private lemma card_sub_smul_finset₀ {F : Type u} [Field F] [DecidableEq F]
     {u : F} (hu : u ≠ 0) (A : Finset F) :
     #(u • A - u • A) = #(A - A) := by
@@ -743,6 +755,22 @@ theorem katz_shen_diff_product {p : ℕ} [Fact p.Prime] (A : Finset (ZMod p)) :
       min (#A ^ 14) (p * #A ^ 12) ≤ 6000000 * max (#(A - A)) (#(A * A)) ^ 13 := by
   simpa using katz_shen_zmod_all_core A true
 
+private lemma garaev_sum_product_zmod_max {p : ℕ} [Fact p.Prime] (A : Finset (ZMod p)) :
+    let M := max (#(A + A)) (#(A * A))
+    p * #A ≤ 3 * M ^ 2 ∨ #A ^ 4 ≤ 9 * p * M ^ 2 := by
+  intro M
+  have hgar := garaev_sum_product_all (ZMod p) A
+  rw [ZMod.card] at hgar
+  have hSP : #(A + A) * #(A * A) ≤ M ^ 2 :=
+    (Nat.mul_le_mul (le_max_left _ _) (le_max_right _ _)).trans_eq (sq M).symm
+  exact hgar.imp
+    (fun h1 => h1.trans (by
+      rw [mul_assoc]
+      exact Nat.mul_le_mul_left 3 hSP))
+    (fun h2 => h2.trans (by
+      rw [mul_assoc]
+      exact Nat.mul_le_mul_left (9 * p) hSP))
+
 /-- **Explicit `14 / 13` sum–product growth in `ZMod p`** in the Katz–Shen small-set regime
 `#A ^ 25 ≤ p ^ 13` and the Garaev large-set regime `p ^ 13 ≤ #A ^ 24 ∧ #A ^ 15 ≤ p ^ 13`
 (leaving the narrow intermediate gap `p ^ (13 / 25) < #A < p ^ (13 / 24)` uncovered at exponent
@@ -767,19 +795,11 @@ theorem katz_shen_pow_fourteen_le {p : ℕ} [Fact p.Prime] (A : Finset (ZMod p))
   rcases hreg with hsmall | ⟨hmid1, hmid2⟩
   · exact (katz_shen_sum_product A).1.elim id fun h2 =>
       hpow_elim (k := 12) (a := 25) (b := 11) (by decide) (by decide) hsmall h2 (by decide)
-  · have hgar := garaev_sum_product_all (ZMod p) A
-    rw [ZMod.card] at hgar
-    have hSP : #(A + A) * #(A * A) ≤ M ^ 2 :=
-      (Nat.mul_le_mul (le_max_left _ _) (le_max_right _ _)).trans_eq (sq M).symm
-    rcases hgar with hg1 | hg2
-    · have h1 : p * #A ^ 1 ≤ 3 * M ^ 2 := by
-        rw [pow_one]
-        exact hg1.trans (by rw [mul_assoc]; exact Nat.mul_le_mul_left 3 hSP)
-      exact hpow_elim (k := 2) (a := 15) (b := 1) (by decide) (by decide) hmid2 h1 (by decide)
+  · rcases garaev_sum_product_zmod_max A with h1 | h2
+    · exact hpow_elim (k := 2) (a := 15) (b := 1) (by decide) (by decide) hmid2
+        (by simpa [pow_one] using h1) (by decide)
     · rcases Nat.eq_zero_or_pos #A with hA0 | hApos
       · simp [hA0]
-      have h2 : #A ^ 4 ≤ 9 * p * M ^ 2 :=
-        hg2.trans (by rw [mul_assoc]; exact Nat.mul_le_mul_left (9 * p) hSP)
       have hpow2 : (#A ^ 14) ^ 2 * #A ^ 24 ≤ (6000000 * M ^ 13) ^ 2 * #A ^ 24 :=
         calc (#A ^ 14) ^ 2 * #A ^ 24 = (#A ^ 4) ^ 13 := by ring
           _ ≤ (9 * p * M ^ 2) ^ 13 := Nat.pow_le_pow_left h2 13
@@ -805,22 +825,14 @@ theorem sum_product_pow_fifteen_le {p : ℕ} [Fact p.Prime] (A : Finset (ZMod p)
       _ ≤ (6000000 * M ^ 13) * M := Nat.mul_le_mul h1 hAM
       _ = 6000000 * M ^ 14 := by ring
       _ ≤ 13500000 * M ^ 14 := Nat.mul_le_mul_right _ (by decide)
-  · have hgar := garaev_sum_product_all (ZMod p) A
-    rw [ZMod.card] at hgar
-    have hSP : #(A + A) * #(A * A) ≤ M ^ 2 :=
-      (Nat.mul_le_mul (le_max_left _ _) (le_max_right _ _)).trans_eq (sq M).symm
-    rcases hgar with hg1 | hg2
-    · have h1 : p * #A ≤ 3 * M ^ 2 :=
-        hg1.trans (by rw [mul_assoc]; exact Nat.mul_le_mul_left 3 hSP)
-      calc #A ^ 15 = #A ^ 8 * #A ^ 7 := by ring
+  · rcases garaev_sum_product_zmod_max A with h1 | h2'
+    · calc #A ^ 15 = #A ^ 8 * #A ^ 7 := by ring
         _ ≤ p ^ 7 * #A ^ 7 := Nat.mul_le_mul_right _ hA
         _ = (p * #A) ^ 7 := by ring
         _ ≤ (3 * M ^ 2) ^ 7 := Nat.pow_le_pow_left h1 7
         _ = 2187 * M ^ 14 := by ring
         _ ≤ 13500000 * M ^ 14 := Nat.mul_le_mul_right _ (by decide)
-    · have h2' : #A ^ 4 ≤ 9 * p * M ^ 2 :=
-        hg2.trans (by rw [mul_assoc]; exact Nat.mul_le_mul_left (9 * p) hSP)
-      exact Nat.le_of_mul_le_mul_right
+    · exact Nat.le_of_mul_le_mul_right
         (calc #A ^ 15 * p = #A ^ 4 * (p * #A ^ 11) := by ring
           _ ≤ (9 * p * M ^ 2) * (1500000 * M ^ 12) := Nat.mul_le_mul h2' h2
           _ = (13500000 * M ^ 14) * p := by ring) hp.pos

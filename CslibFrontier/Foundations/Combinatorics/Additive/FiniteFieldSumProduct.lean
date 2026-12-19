@@ -44,8 +44,7 @@ focused submodules:
 
 * `Cslib.Combinatorics.Additive.petridis_katz_shen_subset_mul` (and its `@[to_additive]` pair
   `Cslib.Combinatorics.Additive.petridis_katz_shen_subset_add`).
-* `Cslib.Combinatorics.Additive.pow_rescale_le`,
-  `Cslib.Combinatorics.Additive.sum_erase_zero_sq_sum_sub_mul_eq`,
+* `Cslib.Combinatorics.Additive.sum_erase_zero_sq_sum_sub_mul_eq`,
   `Cslib.Combinatorics.Additive.sarkozy_card_add_eq_mul_sq_le`,
   `Cslib.Combinatorics.Additive.sarkozy_exists_add_eq_mul`,
   `Cslib.Combinatorics.Additive.sarkozy_exists_no_add_eq_mul`,

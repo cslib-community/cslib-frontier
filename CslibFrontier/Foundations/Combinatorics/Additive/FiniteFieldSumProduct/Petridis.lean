@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 
-import Mathlib.Algebra.GroupWithZero.Action.Pointwise.Finset
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Tactic.Linarith
 

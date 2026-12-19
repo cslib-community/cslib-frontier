@@ -45,17 +45,6 @@ open scoped Pointwise
 
 universe u
 
-private lemma exists_preimage_of_inj {α : Type*} {S : Finset α}
-    {f : α → α} (hf : Function.Injective f) (hsub : ∀ x ∈ S, f x ∈ S) {z : α} (hz : z ∈ S) :
-    ∃ y ∈ S, f y = z := by
-  classical
-  have hEq : S.image f = S := eq_of_subset_of_card_le
-    (fun _ h => by
-      obtain ⟨x, hx, rfl⟩ := mem_image.1 h
-      exact hsub x hx)
-    (by rw [card_image_of_injective S hf])
-  exact mem_image.1 (hEq.symm ▸ hz)
-
 @[local simp]
 private lemma card_mul_smul_finset₀ {F : Type u} [Field F] [DecidableEq F]
     {u : F} (hu : u ≠ 0) (A : Finset F) :
@@ -102,8 +91,8 @@ private lemma zero_mem_of_max_card_add_mul_eq {F : Type u} [Field F] [DecidableE
     exact (show k + h + k * h + -(k + h) = k * h by ring) ▸ hH_add hprod (hH_neg (hH_add hk hh))
   have hH_card : #H = #A := (card_image_of_injective G sub_left_injective).trans hG_card
   obtain ⟨k, hkH, hk0⟩ := exists_mem_ne (by omega : 1 < #H) 0
-  obtain ⟨h₁, hh₁, heq⟩ :=
-    exists_preimage_of_inj (mul_right_injective₀ hk0) (fun _ => hH_mul hkH) hkH
+  obtain ⟨h₁, hh₁, heq⟩ := surjOn_of_injOn_of_card_le (k * ·) (fun _ => hH_mul hkH)
+    (mul_right_injective₀ hk0).injOn le_rfl hkH
   have h1H : (1 : F) ∈ H := (mul_left_cancel₀ hk0 (by simpa using heq) : h₁ = 1) ▸ hh₁
   exact ((zero_mem_smul_finset_iff hinv).not.2 h0not) (by simpa using (hH_mem (-1)).1 (hH_neg h1H))
 
@@ -135,13 +124,13 @@ theorem max_card_add_card_mul_eq_iff (F : Type u) [Field F] [DecidableEq F]
         { carrier := (S : Set F), zero_mem' := h0S, one_mem' := h1S,
           add_mem' := fun hx hy => hSS_add ▸ add_mem_add hx hy,
           neg_mem' := fun {x} hx =>
-            let ⟨y, hy, hxy⟩ := exists_preimage_of_inj (add_right_injective x)
-              (fun _ hy => hSS_add ▸ add_mem_add hx hy) h0S
+            let ⟨y, hy, hxy⟩ := surjOn_of_injOn_of_card_le (x + ·)
+              (fun _ hy => hSS_add ▸ add_mem_add hx hy) (add_right_injective x).injOn le_rfl h0S
             (show y = -x by linear_combination hxy) ▸ hy,
           mul_mem' := fun hx hy => hSS_mul ▸ mul_mem_mul hx hy,
           inv_mem' := fun {x} hx => if hx0 : x = 0 then by simpa [hx0] using h0S else
-            let ⟨y, hy, hxy⟩ := exists_preimage_of_inj (mul_right_injective₀ hx0)
-              (fun _ hy => hSS_mul ▸ mul_mem_mul hx hy) h1S
+            let ⟨y, hy, hxy⟩ := surjOn_of_injOn_of_card_le (x * ·)
+              (fun _ hy => hSS_mul ▸ mul_mem_mul hx hy) (mul_right_injective₀ hx0).injOn le_rfl h1S
             (mul_left_cancel₀ hx0 (by simpa [mul_inv_cancel₀ hx0] using hxy) : y = x⁻¹) ▸ hy }
       refine ⟨K, u, hu0, fun x => ⟨fun hxA => ⟨u⁻¹ * x, mem_smul_finset.2 ⟨x, hxA, rfl⟩,
         by rw [← mul_assoc, mul_inv_cancel₀ hu0, one_mul]⟩, fun ⟨y, hyS, hy⟩ => by
