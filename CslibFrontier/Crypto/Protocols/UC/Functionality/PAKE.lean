@@ -105,8 +105,10 @@ not proved here** and remains tracked in `#18075`.
   `Cslib.Crypto.Protocols.UC.PAKE.fpakeUniform_polyBounded`: call budgets (`PolyBounded 1` for
   `fpakeUniform`).
 * `Cslib.Crypto.Protocols.UC.PAKE.fpakeOnInput_preserves_meta`,
+  `Cslib.Crypto.Protocols.UC.PAKE.fpakeOnInput_poll_snd`,
   `Cslib.Crypto.Protocols.UC.PAKE.fpakeOnBackdoor_preserves_meta`: preservation of static
-  `secParam`, `corrupt0`, and `corrupt1` metadata across party inputs and backdoor queries.
+  `secParam`, `corrupt0`, and `corrupt1` metadata across party inputs and backdoor queries, plus
+  state invariance of `poll`.
 * `Cslib.Crypto.Protocols.UC.PAKE.fpake_single_testPwd_per_party_session`: each `(p, sid)` admits
   at most one active `testPwd` attempt across any routed execution.
 * `Cslib.Crypto.Protocols.UC.PAKE.fpake_honest_fresh_key_agreement`: two honest `fresh` parties
@@ -599,6 +601,14 @@ theorem fpakeOnInput_preserves_meta {Key : Type} (i : Fin 2) (x : PAKEInput) (s 
     s'.secParam = s.secParam ∧ s'.corrupt0 = s.corrupt0 ∧ s'.corrupt1 = s.corrupt1 :=
   let h := pakeStepRel_onInput i x s
   ⟨h.secParam_eq, h.corrupt0_eq, h.corrupt1_eq⟩
+
+/-- Polling `fpakeOnInput` never modifies the `PAKEState`. -/
+theorem fpakeOnInput_poll_snd {Key : Type} (i : Fin 2) (sid : PAKESessionId) (s : PAKEState Key) :
+    (fpakeOnInput i (.poll sid) s).2 = s := by
+  dsimp only [fpakeOnInput]
+  split_ifs
+  · rfl
+  · cases s.getRecord i sid <;> rfl
 
 /-- `fpakeOnBackdoor` preserves `secParam`, `corrupt0`, and `corrupt1`. -/
 theorem fpakeOnBackdoor_preserves_meta {Key : Type} {sampleKey : ℕ → ProbComp Key}

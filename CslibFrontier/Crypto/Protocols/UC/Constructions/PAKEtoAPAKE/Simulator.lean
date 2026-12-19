@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Protocol
-public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 
 /-!
 # Local Programmable-RO Simulator for `PAKE-to-aPAKE`
@@ -53,9 +52,6 @@ open Polynomial Probability
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
-open Cslib.Crypto.Protocols.UC.GlobalPort
-open Cslib.Crypto.Protocols.UC.ObservableRO
-open Cslib.Crypto.Protocols.UC.ProgrammableRO (Position)
 open Cslib.ForMathlib.List (upsertAssoc lookup_upsertAssoc)
 
 /-! ### 1. Shared simulator state records and helpers -/
@@ -452,94 +448,45 @@ private theorem simHandleOuterNet_isQueryBounded {ι : Type} {Spec : ι → Type
     (nq : PAKEtoAPAKENetQ) (s : PAKEtoAPAKESimState) :
     OracleComp.IsQueryBounded (simHandleOuterNet saltLen outLen lift nq s) 5 := by
   cases nq with
-  | readPwdFile uid =>
+  | readPwdFile _ | readServerSalt _ | readServerConfirm _ | readClientConfirm _ =>
     dsimp only [simHandleOuterNet]
     split_ifs
-    · exact ((simEnsureFile_isQueryBounded saltLen outLen lift hlift uid s).bind (m := 0)
-        fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact OracleComp.IsCostBounded.pure _ 5
-  | readServerSalt sid =>
-    dsimp only [simHandleOuterNet]
-    split_ifs
-    · exact OracleComp.IsCostBounded.pure _ 5
-    · exact ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid s).bind (m := 0)
-        fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    all_goals first
+      | exact OracleComp.IsCostBounded.pure _ 5
+      | exact ((simEnsureFile_isQueryBounded saltLen outLen lift hlift _ _).bind (m := 0)
+          fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+      | exact ((simEnsureServer_isQueryBounded saltLen outLen lift hlift _ _).bind (m := 0)
+          fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
   | deliverSalt sid salt =>
     dsimp only [simHandleOuterNet]
-    cases hcc : s.clientCorrupt
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      cases s.getClient sid with
-      | some _ => exact OracleComp.IsCostBounded.pure _ 5
-      | none =>
-        refine ((queryIdealBackdoor_isQueryBounded lift hlift .listSessions).bind (m := 0)
-          fun br => ?_).mono ?_
-        · cases br with
-          | none => exact OracleComp.IsCostBounded.pure _ 0
-          | some r =>
-            cases r with
-            | sessionList views =>
-              dsimp only
-              cases views.lookup { party := 1, sid := sid } <;>
-                exact OracleComp.IsCostBounded.pure _ 0
-            | _ => exact OracleComp.IsCostBounded.pure _ 0
-        · omega
-    · simp only [↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ 5
-  | readServerConfirm sid =>
-    dsimp only [simHandleOuterNet]
-    split_ifs
-    · exact OracleComp.IsCostBounded.pure _ 5
-    · exact ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid s).bind (m := 0)
-        fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  | readClientConfirm sid =>
-    dsimp only [simHandleOuterNet]
-    split_ifs <;> exact OracleComp.IsCostBounded.pure _ 5
+    repeat' split
+    all_goals first
+      | exact OracleComp.IsCostBounded.pure _ 5
+      | refine ((queryIdealBackdoor_isQueryBounded lift hlift .listSessions).bind (m := 0)
+          fun br => ?_).mono (by omega)
+        repeat' split
+        all_goals exact OracleComp.IsCostBounded.pure _ 0
   | deliverServerConfirm sid tagS =>
     dsimp only [simHandleOuterNet]
-    split_ifs
-    · exact OracleComp.IsCostBounded.pure _ 5
-    · cases s.getClient sid with
-      | none => exact OracleComp.IsCostBounded.pure _ 5
-      | some cl =>
-        dsimp only
-        split_ifs
-        · exact OracleComp.IsCostBounded.pure _ 5
-        · cases cl.pakeBundle with
-          | none => exact OracleComp.IsCostBounded.pure _ 5
-          | some b₁ =>
-            cases cl.pakeStatus with
-            | compromised | interrupted =>
-              exact ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-            | fresh =>
-              exact ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid _).bind (m := 1)
-                fun _ => ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
-                  OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
+    repeat' split
+    all_goals first
+      | exact OracleComp.IsCostBounded.pure _ 5
+      | exact ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
+          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+      | exact ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid _).bind (m := 1)
+          fun _ => ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
+            OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
   | deliverClientConfirm sid tagC =>
     dsimp only [simHandleOuterNet]
-    by_cases hsc : s.serverCorrupt
-    · simp only [hsc, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ 5
-    · simp only [hsc, Bool.false_eq_true, ↓reduceIte]
-      refine ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid s).bind (m := 1)
-        fun x => ?_).mono (by omega)
-      rcases x with ⟨msv, s₁⟩
-      cases msv with
-      | none => exact OracleComp.IsCostBounded.pure _ 1
-      | some sv =>
-        dsimp only
-        by_cases hconf : sv.confirmed
-        · simp only [hconf, ↓reduceIte]
-          exact OracleComp.IsCostBounded.pure _ 1
-        · simp only [hconf, Bool.false_eq_true, ↓reduceIte]
-          cases sv.pakeBundle with
-          | none => exact OracleComp.IsCostBounded.pure _ 1
-          | some b₀ =>
-            cases sv.pakeStatus with
-            | compromised | interrupted | fresh =>
-              refine ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono ?_
-              omega
+    split_ifs
+    · exact OracleComp.IsCostBounded.pure _ 5
+    · refine ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid s).bind (m := 1)
+        fun ⟨msv, s₁⟩ => ?_).mono (by omega)
+      repeat' split
+      all_goals first
+        | exact OracleComp.IsCostBounded.pure _ 1
+        | exact ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
+            OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
 /-- Shared `fpakeBundle` backdoor handler parameterized by the ideal query lifting `lift` and
 online password-guess extractor `extractGuess`. Uses at most `7` calls when `extractGuess` uses
@@ -586,6 +533,16 @@ at most `1` call. -/
       | none => pure (.testResult false, s)
       | some cl =>
         if cl.pakeStatus == .fresh && cl.pakeBundle.isNone then
+          let runClientTestPwd (s' : PAKEtoAPAKESimState) := do
+            let mpw ← extractGuess cl.uid cl.salt rwGuess s'
+            match mpw with
+            | some pwGuess =>
+              let br ← queryIdealBackdoor lift (.testPwd sid 1 pwGuess)
+              let ok := match br with | some (.testResult b) => b | _ => false
+              let st : PAKEStatus := if ok then .compromised else .interrupted
+              return (.testResult ok, s'.setClient sid { cl with pakeStatus := st })
+            | none =>
+              return (.testResult false, s'.setClient sid { cl with pakeStatus := .interrupted })
           if s.serverCorrupt then do
             let (mf, s₁) ← simEnsureFile saltLen outLen lift cl.uid s
             match mf with
@@ -595,37 +552,9 @@ at most `1` call. -/
                 let ok := match br with | some (.testResult b) => b | _ => false
                 let st : PAKEStatus := if ok then .compromised else .interrupted
                 return (.testResult ok, s₁.setClient sid { cl with pakeStatus := st })
-              else
-                let mpw ← extractGuess cl.uid cl.salt rwGuess s₁
-                match mpw with
-                | some pwGuess =>
-                  let br ← queryIdealBackdoor lift (.testPwd sid 1 pwGuess)
-                  let ok := match br with | some (.testResult b) => b | _ => false
-                  let st : PAKEStatus := if ok then .compromised else .interrupted
-                  return (.testResult ok, s₁.setClient sid { cl with pakeStatus := st })
-                | none =>
-                  return (.testResult false,
-                    s₁.setClient sid { cl with pakeStatus := .interrupted })
-            | none =>
-              let mpw ← extractGuess cl.uid cl.salt rwGuess s₁
-              match mpw with
-              | some pwGuess =>
-                let br ← queryIdealBackdoor lift (.testPwd sid 1 pwGuess)
-                let ok := match br with | some (.testResult b) => b | _ => false
-                let st : PAKEStatus := if ok then .compromised else .interrupted
-                return (.testResult ok, s₁.setClient sid { cl with pakeStatus := st })
-              | none =>
-                return (.testResult false, s₁.setClient sid { cl with pakeStatus := .interrupted })
-          else do
-            let mpw ← extractGuess cl.uid cl.salt rwGuess s
-            match mpw with
-            | some pwGuess =>
-              let br ← queryIdealBackdoor lift (.testPwd sid 1 pwGuess)
-              let ok := match br with | some (.testResult b) => b | _ => false
-              let st : PAKEStatus := if ok then .compromised else .interrupted
-              return (.testResult ok, s.setClient sid { cl with pakeStatus := st })
-            | none =>
-              return (.testResult false, s.setClient sid { cl with pakeStatus := .interrupted })
+              else runClientTestPwd s₁
+            | none => runClientTestPwd s₁
+          else runClientTestPwd s
         else pure (.testResult false, s)
   | .newKey sid p chosen? =>
     if p = 0 then do
@@ -678,8 +607,7 @@ private theorem simHandlePakeBackdoor_isQueryBounded {ι : Type} {Spec : ι → 
           | some pwGuess =>
             let br ← queryIdealBackdoor lift (.testPwd sid p pwGuess)
             return f br
-          | none => return g) m := by
-    intro β sid p uid salt rw s₁ f g m hm
+          | none => return g) m := fun sid p uid salt rw s₁ f g m hm => by
     refine ((hextract uid salt rw s₁).bind (m := 1) fun mpw => ?_).mono (by omega)
     cases mpw with
     | none => exact OracleComp.IsCostBounded.pure _ 1
@@ -695,8 +623,7 @@ private theorem simHandlePakeBackdoor_isQueryBounded {ι : Type} {Spec : ι → 
           return f b
         | _, _ => do
           let b ← ProbOracleComp.sample (spec := Spec) (sampleKeyBundle keyLen kcLen κ)
-          return f b) m := by
-    intro β st chosen? κ f m hm
+          return f b) m := fun st chosen? κ f m hm => by
     cases st <;> cases chosen? <;>
       first
       | exact ((OracleComp.IsCostBounded.pure _ 0).bind (m := 0) fun _ =>
@@ -720,31 +647,22 @@ private theorem simHandlePakeBackdoor_isQueryBounded {ι : Type} {Spec : ι → 
     · simp only [hp, ↓reduceIte]
       refine ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid s).bind (m := 3)
         fun ⟨msv, s₁⟩ => ?_).mono (by omega)
-      cases msv with
-      | none => exact OracleComp.IsCostBounded.pure _ 3
-      | some sv =>
-        dsimp only
-        split_ifs
-        · exact htest sid 0 sv.uid sv.salt rwGuess s₁ _ _ 3 (by omega)
-        · exact OracleComp.IsCostBounded.pure _ 3
+      repeat' split
+      all_goals first
+        | exact OracleComp.IsCostBounded.pure _ 3
+        | exact htest sid 0 _ _ rwGuess s₁ _ _ 3 (by omega)
     · simp only [hp, ↓reduceIte]
-      cases s.getClient sid with
-      | none => exact OracleComp.IsCostBounded.pure _ 7
-      | some cl =>
-        dsimp only
-        split_ifs
-        · refine ((simEnsureFile_isQueryBounded saltLen outLen lift hlift cl.uid s).bind (m := 4)
+      repeat' split
+      all_goals first
+        | exact OracleComp.IsCostBounded.pure _ 7
+        | exact htest sid 1 _ _ rwGuess s _ _ 7 (by omega)
+        | (refine ((simEnsureFile_isQueryBounded saltLen outLen lift hlift _ s).bind (m := 4)
             fun ⟨mf, s₁⟩ => ?_).mono (by omega)
-          cases mf with
-          | none => exact htest sid 1 cl.uid cl.salt rwGuess s₁ _ _ 4 (by omega)
-          | some f =>
-            dsimp only
-            split_ifs
-            · exact ((queryIdealBackdoor_isQueryBounded lift hlift (.impersonate sid cl.uid)).bind
-                (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-            · exact htest sid 1 cl.uid cl.salt rwGuess s₁ _ _ 4 (by omega)
-        · exact htest sid 1 cl.uid cl.salt rwGuess s _ _ 7 (by omega)
-        · exact OracleComp.IsCostBounded.pure _ 7
+           repeat' split
+           all_goals first
+             | exact htest sid 1 _ _ rwGuess s₁ _ _ 4 (by omega)
+             | exact ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
+                 OracleComp.IsCostBounded.pure _ 0).mono (by omega))
   | newKey sid p chosen? =>
     dsimp only [simHandlePakeBackdoor]
     by_cases hp : p = 0

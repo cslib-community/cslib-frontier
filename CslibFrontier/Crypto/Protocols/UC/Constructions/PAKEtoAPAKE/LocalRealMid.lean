@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalRealMidBase
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Tactic.SuppCases
@@ -36,36 +37,6 @@ open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
 
 /-! ### 1. List and RO-table injectivity helpers -/
-
-/-- Injectivity of `f` on elements of `l` whenever `(l.filterMap f).Nodup`. -/
-private theorem eq_of_filterMap_nodup {α β : Type}
-    {l : List α} {f : α → Option β} (hnd : (l.filterMap f).Nodup)
-    {x₁ x₂ : α} {v : β} (h₁ : x₁ ∈ l) (h₂ : x₂ ∈ l)
-    (hf₁ : f x₁ = some v) (hf₂ : f x₂ = some v) : x₁ = x₂ := by
-  induction l with
-  | nil => cases h₁
-  | cons hd tl ih =>
-    cases hfd : f hd with
-    | none =>
-      simp only [List.filterMap_cons, hfd] at hnd
-      rcases List.mem_cons.mp h₁ with rfl | ht₁
-      · rw [hfd] at hf₁
-        cases hf₁
-      · rcases List.mem_cons.mp h₂ with rfl | ht₂
-        · rw [hfd] at hf₂
-          cases hf₂
-        · exact ih hnd ht₁ ht₂
-    | some w =>
-      simp only [List.filterMap_cons, hfd, List.nodup_cons] at hnd
-      rcases List.mem_cons.mp h₁ with rfl | ht₁ <;> rcases List.mem_cons.mp h₂ with rfl | ht₂
-      · rfl
-      · rw [hfd, Option.some.injEq] at hf₁
-        subst hf₁
-        exact absurd (List.mem_filterMap.mpr ⟨x₂, ht₂, hf₂⟩) hnd.1
-      · rw [hfd, Option.some.injEq] at hf₂
-        subst hf₂
-        exact absurd (List.mem_filterMap.mpr ⟨x₁, ht₁, hf₁⟩) hnd.1
-      · exact ih hnd.2 ht₁ ht₂
 
 /-- Combined `MidState.roLookup` is injective on good states satisfying `MidInv C`. -/
 private theorem roLookup_inj_of_midInv {C : Finset (Fin 2)} {s : MidState}
@@ -108,7 +79,7 @@ private theorem roLookup_inj_of_midInv {C : Finset (Fin 2)} {s : MidState}
       exact absurd rfl (hdisj v₂ hvA v₂ hvH)
     | none =>
       simp only [ha₂, Option.none_or] at h₂
-      exact eq_of_filterMap_nodup hndHon
+      exact List.eq_of_filterMap_nodup hndHon
         (hHmem q₁ (by simp [h₁])) (hHmem q₂ (by simp [h₂])) h₁ h₂
 
 /-- When RO outputs in `l` are duplicate-free, `findHashPreimage` recovers `hq.pw` for `(hq, v)`. -/
@@ -133,72 +104,11 @@ in `l`. -/
 private theorem mem_of_findHashPreimage_eq_some {l : List (PAKEtoAPAKEHashQuery × List Bool)}
     {uid : APAKEUserId} {salt rw pw : List Bool}
     (h : findHashPreimage uid salt rw l = some pw) :
-    ({ uid := uid, salt := salt, pw := pw } : PAKEtoAPAKEHashQuery) ∈
-      (l.filter fun e => e.2 == rw).map Prod.fst ∧
     (({ uid := uid, salt := salt, pw := pw } : PAKEtoAPAKEHashQuery), rw) ∈ l := by
-  dsimp only [findHashPreimage] at h
-  induction l with
-  | nil => simp at h
-  | cons hd tl ih =>
-    rcases hd with ⟨hq', v'⟩
-    simp only [List.find?_cons] at h
-    cases hp : (hq'.uid == uid && hq'.salt == salt && v' == rw) with
-    | true =>
-      simp only [hp, Option.map_some, Option.some.injEq] at h
-      simp only [Bool.and_eq_true, beq_iff_eq] at hp
-      rcases hp with ⟨⟨hu, hs⟩, hv⟩
-      have hqeq : hq' = { uid := uid, salt := salt, pw := pw } := by
-        cases hq'
-        simp only [PAKEtoAPAKEHashQuery.mk.injEq]
-        exact ⟨hu, hs, h⟩
-      subst hqeq
-      subst hv
-      exact ⟨by simp, List.mem_cons_self ..⟩
-    | false =>
-      simp only [hp] at h
-      obtain ⟨h1, h2⟩ := ih h
-      refine ⟨?_, List.mem_cons_of_mem _ h2⟩
-      cases hv' : (v' == rw) <;> simp [hv', h1]
-
-private theorem filterMap_update_of_notMem {α β : Type} [DecidableEq α]
-    (l : List α) (f : α → Option β) (q : α) (o : Option β) (hnm : q ∉ l) :
-    l.filterMap (Function.update f q o) = l.filterMap f := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    have hne : hd ≠ q := fun h => hnm (h ▸ List.mem_cons_self ..)
-    simp only [List.filterMap_cons, Function.update_of_ne hne,
-      ih (fun h => hnm (List.mem_cons_of_mem _ h))]
-
-/-- Moving an entry `(q, v)` from `honestRO` to the front of `advRO` permutes `allROOutputs`. -/
-private theorem perm_move_honest_to_adv {α β : Type} [DecidableEq α]
-    (l : List α) (hnd : l.Nodup) (f : α → Option β) (q : α) (v : β)
-    (hm : q ∈ l) (hf : f q = some v) :
-    List.Perm (v :: (l.filter (· != q)).filterMap (Function.update f q none))
-      (l.filterMap f) := by
-  induction l with
-  | nil => cases hm
-  | cons hd tl ih =>
-    simp only [List.nodup_cons] at hnd
-    by_cases hq : hd = q
-    · subst hq
-      have hfilt : tl.filter (· != hd) = tl :=
-        List.filter_eq_self.mpr fun x hx => by
-          simp only [bne_iff_ne]
-          exact fun heq => hnd.1 (heq ▸ hx)
-      have hfm : tl.filterMap (Function.update f hd none) = tl.filterMap f :=
-        filterMap_update_of_notMem tl f hd none hnd.1
-      simp only [List.filter_cons, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-        List.filterMap_cons, hf, hfilt, hfm]
-      exact List.Perm.refl _
-    · have htl : q ∈ tl := (List.mem_cons.mp hm).resolve_left (Ne.symm hq)
-      have hbne : (hd != q) = true := bne_iff_ne.mpr hq
-      simp only [List.filter_cons, hbne, ↓reduceIte, List.filterMap_cons,
-        Function.update_of_ne hq]
-      cases hfd : f hd with
-      | none => exact ih hnd.2 htl
-      | some w =>
-        exact (List.Perm.swap w v _).trans (List.Perm.cons w (ih hnd.2 htl))
+  simp only [findHashPreimage, Option.map_eq_some_iff, List.find?_eq_some_iff_append,
+    Bool.and_eq_true, beq_iff_eq] at h
+  rcases h with ⟨⟨⟨u, s, p⟩, v⟩, ⟨⟨⟨rfl, rfl⟩, rfl⟩, l₁, l₂, rfl, _⟩, rfl⟩
+  exact List.mem_append_right l₁ (List.mem_cons_self ..)
 
 /-! ### 2. Sticky `bad`-flag monotonicity for `midStep` -/
 
@@ -208,27 +118,10 @@ private theorem midEvalAdvRO_bad_monotone (isReal : Bool) (outLen : ℕ → ℕ)
     (v : List Bool) (s' : MidState)
     (hm : (v, s') ∈ (midEvalAdvRO isReal outLen κ C hq s).support) : s'.bad = true := by
   dsimp only [midEvalAdvRO] at hm
-  cases ha : s.advRO.lookup hq with
-  | some _ =>
-    simp only [ha] at hm
+  repeat' split at hm
+  all_goals
     supp_cases hm
-    exact hb
-  | none =>
-    simp only [ha] at hm
-    split_ifs at hm
-    · supp_cases hm
-      exact hb
-    · cases hh : s.honestRO hq with
-      | some _ =>
-        simp only [hh] at hm
-        supp_cases hm
-        exact hb
-      | none =>
-        simp only [hh] at hm
-        rw [PMF.mem_support_map_iff] at hm
-        rcases hm with ⟨_, _, heq⟩
-        cases heq
-        simp [hb]
+    simp [hb]
 
 /-- Party-port `bad`-flag monotonicity for `midStepParty`. -/
 private theorem midStepParty_bad_monotone (isReal : Bool) (saltLen outLen : ℕ → ℕ)
@@ -242,75 +135,21 @@ private theorem midStepParty_bad_monotone (isReal : Bool) (saltLen outLen : ℕ 
     supp_cases hm
     exact hb
   · simp only [hi, ↓reduceIte] at hm
-    cases x with
-    | storePwdFile uid pw =>
-      dsimp only at hm
-      cases hgf : s.files uid with
-      | some _ =>
-        simp only [hgf] at hm
-        supp_cases hm
-        exact hb
-      | none =>
-        simp only [hgf] at hm
-        rw [PMF.mem_support_bind_iff] at hm
-        rcases hm with ⟨salt, _, hm⟩
-        by_cases hcond :
-            (!isReal && decide (salt ∈ s.allROSalts) && decide ((0 : Fin 2) ∈ C)) = true
-        · simp only [hcond, ↓reduceIte] at hm
-          rw [PMF.mem_support_map_iff] at hm
-          rcases hm with ⟨_, _, heq⟩
-          cases heq
-          rfl
-        · have hcondF :
-              (!isReal && decide (salt ∈ s.allROSalts) && decide ((0 : Fin 2) ∈ C)) = false :=
-            Bool.eq_false_iff.mpr hcond
-          simp only [hcondF, Bool.false_eq_true, ↓reduceIte] at hm
-          cases hlk : s.roLookup { uid := uid, salt := salt, pw := pw } with
-          | some _ =>
-            simp only [hlk] at hm
-            supp_cases hm
-            simp [hb]
-          | none =>
-            simp only [hlk] at hm
-            rw [PMF.mem_support_map_iff] at hm
-            rcases hm with ⟨_, _, heq⟩
-            cases heq
-            simp [hb]
-    | compromiseFile _ =>
-      dsimp only at hm
-      supp_cases hm
-      exact hb
-    | serverSession sid uid =>
-      dsimp only at hm
-      by_cases hi0 : i = 0
-      · simp only [hi0, ↓reduceIte] at hm
-        cases hgf : s.files uid with
-        | none =>
-          simp only [hgf] at hm
-          supp_cases hm
-          exact hb
-        | some _ =>
-          cases hgs : s.servers sid <;>
-            (simp only [hgf, hgs] at hm
-             supp_cases hm
-             exact hb)
-      · simp only [hi0, ↓reduceIte] at hm
-        supp_cases hm
-        exact hb
-    | clientSession sid _ _ =>
-      dsimp only at hm
-      split_ifs at hm
-      · cases hgc : s.clients sid <;>
-          (simp only [hgc] at hm
-           supp_cases hm
-           exact hb)
+    cases x <;> dsimp only at hm
+    · split at hm
       · supp_cases hm
         exact hb
-    | poll _ =>
-      dsimp only at hm
-      split_ifs at hm <;>
-        (supp_cases hm
-         exact hb)
+      · rw [PMF.mem_support_bind_iff] at hm
+        rcases hm with ⟨salt, _, hm⟩
+        repeat' split at hm
+        all_goals
+          supp_cases hm
+          simp [hb]
+    all_goals
+      repeat' split at hm
+      all_goals
+        supp_cases hm
+        exact hb
 
 private theorem midStepOuterNet_support (isReal : Bool) (outLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (nq : PAKEtoAPAKENetQ) (s : MidState)
@@ -319,8 +158,7 @@ private theorem midStepOuterNet_support (isReal : Bool) (outLen : ℕ → ℕ)
       (a, s') ∈ (midStepOuterNet isReal outLen κ C (.deliverSalt sid salt) s).support → P s')
     (hSvrConf : ∀ sid cl salt dec tagBad, s.clients sid = some cl → cl.salt = some salt →
       P { s with
-        clients := Function.update s.clients sid
-          (some { cl with salt := some salt, outcome := some dec })
+        clients := Function.update s.clients sid (some { cl with outcome := some dec })
         bad := s.bad || tagBad })
     (hClConf : ∀ sid sv dec tagBad, s.servers sid = some sv →
       P { s with
@@ -329,98 +167,25 @@ private theorem midStepOuterNet_support (isReal : Bool) (outLen : ℕ → ℕ)
     (a : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) (s' : MidState)
     (hm : (a, s') ∈ (midStepOuterNet isReal outLen κ C nq s).support) : P s' := by
   cases nq with
-  | readPwdFile _ | readServerSalt _ | readServerConfirm _ =>
-    dsimp only [midStepOuterNet] at hm
-    split_ifs at hm <;>
-      (supp_cases hm
-       exact hP)
   | deliverSalt sid salt => exact hSalt sid salt a s' hm
-  | readClientConfirm sid =>
-    dsimp only [midStepOuterNet] at hm
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [h1, ↓reduceIte] at hm
-      supp_cases hm
-      exact hP
-    · simp only [h1, ↓reduceIte] at hm
-      cases hgc : s.clients sid with
-      | none =>
-        rw [hgc] at hm
-        supp_cases hm
-        exact hP
-      | some _ =>
-        rw [hgc] at hm
-        dsimp only at hm
-        split_ifs at hm <;>
-          (supp_cases hm
-           exact hP)
   | deliverServerConfirm sid _ =>
     dsimp only [midStepOuterNet] at hm
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [h1, ↓reduceIte] at hm
+    repeat' split at hm
+    all_goals
       supp_cases hm
-      exact hP
-    · simp only [h1, ↓reduceIte] at hm
-      cases hgc : s.clients sid with
-      | none =>
-        rw [hgc] at hm
-        supp_cases hm
-        exact hP
-      | some cl =>
-        rw [hgc] at hm
-        dsimp only at hm
-        cases hs : cl.salt with
-        | none =>
-          rw [hs] at hm
-          supp_cases hm
-          exact hP
-        | some salt =>
-          rw [hs] at hm
-          dsimp only at hm
-          by_cases hout : cl.outcome.isNone
-          · simp only [hout, ↓reduceIte] at hm
-            cases hbn : cl.pakeBundle with
-            | none =>
-              rw [hbn] at hm
-              supp_cases hm
-              exact hP
-            | some _ =>
-              rw [hbn] at hm
-              supp_cases hm
-              rw [← hbn]
-              exact hSvrConf sid cl salt _ _ hgc hs
-          · simp only [hout, Bool.false_eq_true, ↓reduceIte] at hm
-            supp_cases hm
-            exact hP
+      first | exact hP | exact hSvrConf sid _ _ _ _ ‹_› ‹_›
   | deliverClientConfirm sid _ =>
     dsimp only [midStepOuterNet] at hm
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte] at hm
+    repeat' split at hm
+    all_goals
+      supp_cases hm
+      first | exact hP | exact hClConf sid _ _ _ ‹_›
+  | readPwdFile _ | readServerSalt _ | readServerConfirm _ | readClientConfirm _ =>
+    dsimp only [midStepOuterNet] at hm
+    repeat' split at hm
+    all_goals
       supp_cases hm
       exact hP
-    · simp only [h0, ↓reduceIte] at hm
-      cases hgs : s.servers sid with
-      | none =>
-        rw [hgs] at hm
-        supp_cases hm
-        exact hP
-      | some sv =>
-        rw [hgs] at hm
-        dsimp only at hm
-        by_cases hout : sv.outcome.isNone
-        · simp only [hout, ↓reduceIte] at hm
-          cases hbn : sv.pakeBundle with
-          | none =>
-            rw [hbn] at hm
-            supp_cases hm
-            exact hP
-          | some _ =>
-            rw [hbn] at hm
-            supp_cases hm
-            rw [← hbn]
-            exact hClConf sid sv _ _ hgs
-        · simp only [hout, Bool.false_eq_true, ↓reduceIte] at hm
-          supp_cases hm
-          exact hP
 
 /-- Outer-network `bad`-flag monotonicity for `midStepOuterNet`. -/
 private theorem midStepOuterNet_bad_monotone (isReal : Bool) (outLen : ℕ → ℕ)
@@ -434,38 +199,10 @@ private theorem midStepOuterNet_bad_monotone (isReal : Bool) (outLen : ℕ → �
     (fun _ _ _ _ _ _ _ => by simp [hb])
     (fun _ _ _ _ _ => by simp [hb]) a s' hm
   dsimp only [midStepOuterNet] at hm
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [h1, ↓reduceIte] at hm
+  repeat' split at hm
+  all_goals
     supp_cases hm
-    exact hb
-  · simp only [h1, ↓reduceIte] at hm
-    cases hgc : s.clients sid with
-    | none =>
-      rw [hgc] at hm
-      supp_cases hm
-      exact hb
-    | some cl =>
-      rw [hgc] at hm
-      dsimp only at hm
-      cases hs : cl.salt with
-      | some _ =>
-        rw [hs] at hm
-        supp_cases hm
-        exact hb
-      | none =>
-        rw [hs] at hm
-        dsimp only at hm
-        cases hlk : s.roLookup { uid := cl.uid, salt := salt, pw := cl.pw } with
-        | some _ =>
-          rw [hlk] at hm
-          supp_cases hm
-          exact hb
-        | none =>
-          rw [hlk] at hm
-          rw [PMF.mem_support_map_iff] at hm
-          rcases hm with ⟨_, _, heq⟩
-          cases heq
-          simp [hb]
+    simp [hb]
 
 private theorem midStepSub_newKey_support_of_fixed {α : Type} (keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (P : MidState → Prop) (mkRes : PAKEKeyBundle → α × MidState)
@@ -495,8 +232,7 @@ private theorem midStepSub_pake_support (isReal : Bool) (outLen keyLen kcLen : �
     (hTestCl : ∀ sid cl salt rw st' bad', s.clients sid = some cl →
       cl.salt = some salt → cl.rw = some rw →
       P { s with
-        clients := Function.update s.clients sid
-          (some { cl with salt := some salt, rw := some rw, pakeStatus := st' })
+        clients := Function.update s.clients sid (some { cl with pakeStatus := st' })
         bad := s.bad || bad' })
     (hNewSvr : ∀ sid sv b, s.servers sid = some sv →
       P { s with
@@ -517,56 +253,27 @@ private theorem midStepSub_pake_support (isReal : Bool) (outLen keyLen kcLen : �
       exact hP
     | testPwd sid p _ =>
       dsimp only [midStepSub] at hm
-      by_cases hp : p = 0 <;> simp only [hp, ↓reduceIte] at hm
-      · cases hgs : s.servers sid with
-        | none =>
-          simp only [hgs, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-          exact hm.2 ▸ hP
-        | some sv =>
-          simp only [hgs] at hm
-          by_cases hfr : (sv.pakeStatus == .fresh && sv.pakeBundle.isNone) = true
-          · simp only [hfr, ↓reduceIte] at hm
-            supp_cases hm
-            exact hTestSvr sid sv _ _ hgs
-          · simp only [hfr, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_pure_iff,
-              Prod.mk.injEq] at hm
-            exact hm.2 ▸ hP
-      · cases hgc : s.clients sid with
-        | none =>
-          simp only [hgc, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-          exact hm.2 ▸ hP
-        | some cl =>
-          simp only [hgc] at hm
-          cases hs : cl.salt with
-          | none =>
-            simp only [hs, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-            exact hm.2 ▸ hP
-          | some salt =>
-            cases hrw : cl.rw with
-            | none =>
-              simp only [hs, hrw, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-              exact hm.2 ▸ hP
-            | some rw₁ =>
-              simp only [hs, hrw] at hm
-              by_cases hfr : (cl.pakeStatus == .fresh && cl.pakeBundle.isNone) = true
-              · simp only [hfr, ↓reduceIte] at hm
-                supp_cases hm
-                exact hTestCl sid cl salt rw₁ _ _ hgc hs hrw
-              · simp only [hfr, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_pure_iff,
-                  Prod.mk.injEq] at hm
-                exact hm.2 ▸ hP
+      repeat' split at hm
+      all_goals
+        supp_cases hm
+        first
+        | exact hP
+        | exact hTestSvr sid _ _ _ ‹_›
+        | exact hTestCl sid _ _ _ _ _ ‹_› ‹_› ‹_›
     | newKey sid p _ =>
       dsimp only [midStepSub] at hm
       by_cases hp : p = 0 <;> simp only [hp, ↓reduceIte] at hm
       · cases hgs : s.servers sid with
         | none =>
-          simp only [hgs, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-          exact hm.2 ▸ hP
+          simp only [hgs] at hm
+          supp_cases hm
+          exact hP
         | some sv =>
           simp only [hgs] at hm
           by_cases hsome : sv.pakeBundle.isSome
-          · simp only [hsome, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-            exact hm.2 ▸ hP
+          · simp only [hsome, ↓reduceIte] at hm
+            supp_cases hm
+            exact hP
           · simp only [hsome, Bool.false_eq_true, ↓reduceIte] at hm
             exact midStepSub_newKey_support_of_fixed keyLen kcLen κ P
               (fun b => (_, { s with
@@ -575,24 +282,28 @@ private theorem midStepSub_pake_support (isReal : Bool) (outLen keyLen kcLen : �
               _ (fun b => hNewSvr sid sv b hgs) (a, s') hm
       · cases hgc : s.clients sid with
         | none =>
-          simp only [hgc, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-          exact hm.2 ▸ hP
+          simp only [hgc] at hm
+          supp_cases hm
+          exact hP
         | some cl =>
           simp only [hgc] at hm
           cases hs : cl.salt with
           | none =>
-            simp only [hs, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-            exact hm.2 ▸ hP
+            simp only [hs] at hm
+            supp_cases hm
+            exact hP
           | some salt =>
             cases hrw : cl.rw with
             | none =>
-              simp only [hs, hrw, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-              exact hm.2 ▸ hP
+              simp only [hs, hrw] at hm
+              supp_cases hm
+              exact hP
             | some rw₁ =>
               simp only [hs, hrw] at hm
               by_cases hsome : cl.pakeBundle.isSome
-              · simp only [hsome, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-                exact hm.2 ▸ hP
+              · simp only [hsome, ↓reduceIte] at hm
+                supp_cases hm
+                exact hP
               · simp only [hsome, Bool.false_eq_true, ↓reduceIte] at hm
                 exact midStepSub_newKey_support_of_fixed keyLen kcLen κ P
                   (fun b => (_, { s with
@@ -739,7 +450,8 @@ private theorem midEvalAdvRO_preserves_midInv (outLen : ℕ → ℕ) (κ : ℕ) 
       · simp only [List.map_cons, List.nodup_cons]
         exact ⟨hnmA, hndA⟩
       · dsimp only [MidState.allROOutputs]
-        have hperm := perm_move_honest_to_adv s.honestROKeys hndK s.honestRO hq v hqK hh
+        have hperm := List.perm_cons_filterMap_filter_update_none s.honestROKeys hndK
+          s.honestRO hq v hqK hh
         have hperm2 : List.Perm
             (v :: s.advRO.map Prod.snd ++
               (s.honestROKeys.filter (· != hq)).filterMap (Function.update s.honestRO hq none))
@@ -831,8 +543,12 @@ private theorem midInv_addHonestRO {C : Finset (Fin 2)} {s : MidState}
     · have hne : q' ≠ hq := fun h => hhq_nm (h ▸ htl)
       rw [Function.update_of_ne hne]
       exact hHsome q' htl
-  · simp only [List.filterMap_cons, Function.update_self,
-      filterMap_update_of_notMem s.honestROKeys s.honestRO hq (some rw) hhq_nm]
+  · have hfm : s.honestROKeys.filterMap (Function.update s.honestRO hq (some rw)) =
+        s.honestROKeys.filterMap s.honestRO :=
+      List.filterMap_congr rfl fun x hx => by
+        have hne : x ≠ hq := fun h => hhq_nm (h ▸ hx)
+        rw [Function.update_of_ne hne]
+    simp only [List.filterMap_cons, Function.update_self, hfm]
     exact List.perm_middle.nodup_iff.mpr (List.nodup_cons.mpr ⟨hrw_nm, hndAll⟩)
   · intro q' v' hlk
     have hne : q' ≠ hq := fun h => by
@@ -950,95 +666,55 @@ private theorem midStepParty_false_preserves_midInv (saltLen outLen : ℕ → �
   | storePwdFile uid pw =>
     exact midStepParty_storePwdFile_false_preserves_midInv saltLen outLen κ C i uid pw s
       hinv hgood a s' hm hgood'
-  | compromiseFile _ =>
+  | compromiseFile _ | poll _ =>
     dsimp only [midStepParty] at hm
-    split_ifs at hm <;>
-      (supp_cases hm
-       exact hinv)
+    repeat' split at hm
+    all_goals
+      supp_cases hm
+      exact hinv
   | serverSession sid uid =>
     dsimp only [midStepParty] at hm
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte] at hm
+    repeat' split at hm
+    all_goals
       supp_cases hm
-      exact hinv
-    · simp only [hi, ↓reduceIte] at hm
-      by_cases hi0 : i = 0
-      · subst hi0
-        simp only [↓reduceIte] at hm
-        cases hgf : s.files uid with
-        | none =>
-          simp only [hgf] at hm
-          supp_cases hm
-          exact hinv
-        | some x =>
-          rcases x with ⟨pw, sf⟩
-          cases hgs : s.servers sid with
-          | some _ =>
-            simp only [hgf, hgs] at hm
-            supp_cases hm
-            exact hinv
-          | none =>
-            simp only [hgf, hgs] at hm
-            supp_cases hm
-            refine ⟨⟨fun sid' sv' hsv' => ?_, hC, hDisj⟩, hHmem, hHsome, hndK, hndA,
-              fun _ => ⟨hndAll, hFileRO, fun sid' sv' hsv' => ?_, hClRO⟩⟩
-            · by_cases hsid : sid' = sid
-              · subst hsid
-                exact hi
-              · simp only [Function.update_of_ne hsid] at hsv'
-                exact hS sid' sv' hsv'
-            · by_cases hsid : sid' = sid
-              · subst hsid
-                simp only [Function.update_self, Option.some.injEq] at hsv'
-                subst hsv'
-                exact ⟨pw, sf, hgf, rfl, rfl⟩
-              · simp only [Function.update_of_ne hsid] at hsv'
-                exact hSvrFile sid' sv' hsv'
-      · simp only [hi0, ↓reduceIte] at hm
-        supp_cases hm
-        exact hinv
+      first
+      | exact hinv
+      | (refine ⟨⟨fun sid' sv' hsv' => ?_, hC, hDisj⟩, hHmem, hHsome, hndK, hndA,
+           fun _ => ⟨hndAll, hFileRO, fun sid' sv' hsv' => ?_, hClRO⟩⟩
+         · by_cases hsid : sid' = sid
+           · exact ‹i = 0› ▸ ‹i ∉ C›
+           · simp only [Function.update_of_ne hsid] at hsv'
+             exact hS sid' sv' hsv'
+         · by_cases hsid : sid' = sid
+           · subst hsid
+             simp only [Function.update_self, Option.some.injEq] at hsv'
+             subst hsv'
+             exact ⟨_, _, ‹s.files uid = some _›, rfl, rfl⟩
+           · simp only [Function.update_of_ne hsid] at hsv'
+             exact hSvrFile sid' sv' hsv')
   | clientSession sid uid pw =>
     dsimp only [midStepParty] at hm
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte] at hm
+    repeat' split at hm
+    all_goals
       supp_cases hm
-      exact hinv
-    · simp only [hi, ↓reduceIte] at hm
-      by_cases hi1 : i = 1
-      · subst hi1
-        simp only [↓reduceIte] at hm
-        cases hgc : s.clients sid with
-        | some _ =>
-          simp only [hgc] at hm
-          supp_cases hm
-          exact hinv
-        | none =>
-          simp only [hgc] at hm
-          supp_cases hm
-          refine ⟨⟨hS, fun sid' cl' hcl' => ?_, hDisj⟩, hHmem, hHsome, hndK, hndA,
-            fun _ => ⟨hndAll, hFileRO, hSvrFile, fun sid' cl' sa r hcl' hs' hr' => ?_⟩⟩
-          · by_cases hsid : sid' = sid
-            · subst hsid
-              simp only [Function.update_self, Option.some.injEq] at hcl'
-              subst hcl'
-              exact ⟨hi, by simp, fun _ => ⟨rfl, rfl⟩⟩
-            · simp only [Function.update_of_ne hsid] at hcl'
-              exact hC sid' cl' hcl'
-          · by_cases hsid : sid' = sid
-            · subst hsid
-              simp only [Function.update_self, Option.some.injEq] at hcl'
-              subst hcl'
-              cases hs'
-            · simp only [Function.update_of_ne hsid] at hcl'
-              exact hClRO sid' cl' sa r hcl' hs' hr'
-      · simp only [hi1, ↓reduceIte] at hm
-        supp_cases hm
-        exact hinv
-  | poll _ =>
-    dsimp only [midStepParty] at hm
-    split_ifs at hm <;>
-      (supp_cases hm
-       exact hinv)
+      first
+      | exact hinv
+      | (refine ⟨⟨hS, fun sid' cl' hcl' => ?_, hDisj⟩, hHmem, hHsome, hndK, hndA,
+           fun _ => ⟨hndAll, hFileRO, hSvrFile, fun sid' cl' sa r hcl' hs' hr' => ?_⟩⟩
+         · by_cases hsid : sid' = sid
+           · subst hsid
+             simp only [Function.update_self, Option.some.injEq] at hcl'
+             subst hcl'
+             exact ⟨‹i = 1› ▸ ‹i ∉ C›, by simp, fun _ => ⟨rfl, rfl⟩⟩
+           · simp only [Function.update_of_ne hsid] at hcl'
+             exact hC sid' cl' hcl'
+         · by_cases hsid : sid' = sid
+           · subst hsid
+             simp only [Function.update_self, Option.some.injEq] at hcl'
+             subst hcl'
+             cases hs'
+           · simp only [Function.update_of_ne hsid] at hcl'
+             exact hClRO sid' cl' sa r hcl' hs' hr')
 
 /-- `deliverSalt` outer-network `MidInv C` preservation for `midStepOuterNet false`. -/
 private theorem midStepOuterNet_deliverSalt_false_preserves_midInv (outLen : ℕ → ℕ)
@@ -1203,7 +879,7 @@ private theorem midStepOuterNet_false_preserves_midInv (outLen : ℕ → ℕ)
     (fun sid salt a s' hm h =>
       midStepOuterNet_deliverSalt_false_preserves_midInv outLen κ C sid salt s hinv hgood a s' hm h)
     (fun _ _ _ _ _ hgc hs _ =>
-      midInv_update_client_meta hinv hgood hgc hs (by rfl) (by rfl) hs.symm (by rfl) _)
+      midInv_update_client_meta hinv hgood hgc hs (by rfl) (by rfl) (by rfl) (by rfl) _)
     (fun _ _ _ _ hgs _ => midInv_update_server_meta hinv hgood hgs (by rfl) (by rfl) (by rfl) _)
     a s' hm hgood'
 
@@ -1219,8 +895,8 @@ private theorem midStepSub_false_preserves_midInv (outLen keyLen kcLen : ℕ →
   · exact midStepSub_pake_support false outLen keyLen kcLen κ C sq s
       (fun st => st.bad = false → MidInv C st) (fun _ => hinv)
       (fun _ _ _ _ hgs _ => midInv_update_server_meta hinv hgood hgs (by rfl) (by rfl) (by rfl) _)
-      (fun _ _ _ _ _ _ hgc hs hrw _ =>
-        midInv_update_client_meta hinv hgood hgc hs (by rfl) (by rfl) hs.symm hrw.symm _)
+      (fun _ _ _ _ _ _ hgc hs _ _ =>
+        midInv_update_client_meta hinv hgood hgc hs (by rfl) (by rfl) (by rfl) (by rfl) _)
       (fun _ _ _ hgs _ => midInv_update_server_meta hinv hgood hgs (by rfl) (by rfl) (by rfl) _)
       (fun _ _ _ _ _ hgc hs hrw _ =>
         midInv_update_client_meta hinv hgood hgc hs (by rfl) (by rfl) hs.symm hrw.symm _)
@@ -1312,6 +988,25 @@ private theorem midStepParty_agree_good (saltLen outLen : ℕ → ℕ)
           simp only [hhitF, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     | compromiseFile _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
 
+private theorem pmf_pure_bad_apply_eq_zero {α : Type} {a b : α} {s t : MidState}
+    (ht : t.bad = false) (hs : s.bad = true) :
+    PMF.pure (a, s) (b, t) = 0 := by
+  rw [PMF.apply_eq_zero_iff]
+  intro hm
+  supp_cases hm
+  simp [hs] at ht
+
+private theorem pmf_pure_confirm_agree_good {α : Type} {a b : α} {s' : MidState}
+    (hgood' : s'.bad = false) (realAcc idealAcc : Bool) (mkState : Bool → Bool → MidState)
+    (hbad : ∀ acc, (mkState acc true).bad = true) :
+    PMF.pure (a, mkState idealAcc (decide (realAcc ≠ idealAcc))) (b, s') =
+      PMF.pure (a, mkState realAcc (decide (realAcc ≠ idealAcc))) (b, s') := by
+  by_cases hacc : realAcc = idealAcc
+  · subst hacc
+    rfl
+  · have hne : decide (realAcc ≠ idealAcc) = true := decide_eq_true hacc
+    rw [hne, pmf_pure_bad_apply_eq_zero hgood' (hbad _), pmf_pure_bad_apply_eq_zero hgood' (hbad _)]
+
 /-- Outer-network pointwise agreement between `midStepOuterNet false` and `midStepOuterNet true`
 on good-to-good transitions. -/
 private theorem midStepOuterNet_agree_good (outLen : ℕ → ℕ)
@@ -1342,28 +1037,18 @@ private theorem midStepOuterNet_agree_good (outLen : ℕ → ℕ)
             | none => rfl
             | some b₁ =>
               dsimp only
-              by_cases hacc : decide (tagS = b₁.kcS) =
-                  s.idealAcceptServerConfirm C sid cl salt b₁ tagS
-              · rw [hacc]
-                simp only [ne_self_iff_false, decide_false, Bool.false_eq_true, ↓reduceIte]
-              · have hne : decide (decide (tagS = b₁.kcS) ≠
-                    s.idealAcceptServerConfirm C sid cl salt b₁ tagS) = true := by simp [hacc]
-                have hzero : ∀ b : Bool,
-                    (PMF.pure
-                      ((Sum.inr (Sum.inl (PAKEtoAPAKENetR.ack true)) :
-                        RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR),
-                       { s with
-                         clients := Function.update s.clients sid
-                           (some { cl with
-                             salt := some salt
-                             pakeBundle := some b₁
-                             outcome := some (if b then .key b₁.key else .abort) })
-                         bad := true })) (a, s') = 0 := fun _ => by
-                  rw [PMF.apply_eq_zero_iff]
-                  intro hm
-                  supp_cases hm
-                  simp at hgood'
-                simp only [hne, Bool.or_true, Bool.false_eq_true, ↓reduceIte, hzero]
+              simpa only [Bool.false_eq_true, ↓reduceIte] using
+                pmf_pure_confirm_agree_good (a := (.inr (.inl (.ack true)) :
+                    RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+                  (b := a) hgood' (decide (tagS = b₁.kcS))
+                  (s.idealAcceptServerConfirm C sid cl salt b₁ tagS)
+                  (fun acc tb => { s with
+                    clients := Function.update s.clients sid
+                      (some { cl with
+                        salt := some salt, pakeBundle := some b₁,
+                        outcome := some (if acc then .key b₁.key else .abort) })
+                    bad := s.bad || tb })
+                  (fun _ => by simp)
           · simp only [hout, Bool.false_eq_true, ↓reduceIte]
   | deliverClientConfirm sid tagC =>
     dsimp only [midStepOuterNet]
@@ -1380,27 +1065,18 @@ private theorem midStepOuterNet_agree_good (outLen : ℕ → ℕ)
           | none => rfl
           | some b₀ =>
             dsimp only
-            by_cases hacc : decide (tagC = b₀.kcC) =
-                s.idealAcceptClientConfirm C sid sv b₀ tagC
-            · rw [hacc]
-              simp only [ne_self_iff_false, decide_false, Bool.false_eq_true, ↓reduceIte]
-            · have hne : decide (decide (tagC = b₀.kcC) ≠
-                  s.idealAcceptClientConfirm C sid sv b₀ tagC) = true := by simp [hacc]
-              have hzero : ∀ b : Bool,
-                  (PMF.pure
-                    ((Sum.inr (Sum.inl (PAKEtoAPAKENetR.ack true)) :
-                      RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR),
-                     { s with
-                       servers := Function.update s.servers sid
-                         (some { sv with
-                           pakeBundle := some b₀
-                           outcome := some (if b then .key b₀.key else .abort) })
-                       bad := true })) (a, s') = 0 := fun _ => by
-                rw [PMF.apply_eq_zero_iff]
-                intro hm
-                supp_cases hm
-                simp at hgood'
-              simp only [hne, Bool.or_true, Bool.false_eq_true, ↓reduceIte, hzero]
+            simpa only [Bool.false_eq_true, ↓reduceIte] using
+              pmf_pure_confirm_agree_good (a := (.inr (.inl (.ack true)) :
+                  RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+                (b := a) hgood' (decide (tagC = b₀.kcC))
+                (s.idealAcceptClientConfirm C sid sv b₀ tagC)
+                (fun acc tb => { s with
+                  servers := Function.update s.servers sid
+                    (some { sv with
+                      pakeBundle := some b₀,
+                      outcome := some (if acc then .key b₀.key else .abort) })
+                  bad := s.bad || tb })
+                (fun _ => by simp)
         · simp only [hout, Bool.false_eq_true, ↓reduceIte]
 
 /-- Server-side (`p = 0`) `fpake.testPwd` pointwise agreement between `G₁` and `G₀` on good
@@ -1433,19 +1109,8 @@ private theorem midStepSub_testPwd_server_agree_good (outLen keyLen kcLen : ℕ 
       · have hbh' : decide ((s.advRO.lookup
             { uid := sv.uid, salt := sv.salt, pw := (s.regPw sv.uid).getD [] }).isNone ∧
             rwGuess = sv.rw) = true := by simpa [hreg] using hbh
-        have hzero : ∀ ok : Bool,
-            (PMF.pure
-              ((Sum.inr (Sum.inr ⟨0, Sum.inr (PAKEBackR.testResult ok)⟩) :
-                RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR),
-               { s with
-                 servers := Function.update s.servers sid
-                   (some { sv with pakeStatus := if ok then .compromised else .interrupted })
-                 bad := true })) (a, s') = 0 := fun _ => by
-          rw [PMF.apply_eq_zero_iff]
-          intro hm
-          supp_cases hm
-          simp at hgood'
-        simp only [hbh', Bool.or_true, Bool.false_eq_true, ↓reduceIte, hzero]
+        simp only [hbh', Bool.or_true, Bool.false_eq_true, ↓reduceIte]
+        rw [pmf_pure_bad_apply_eq_zero hgood' rfl, pmf_pure_bad_apply_eq_zero hgood' rfl]
       · have heq_ok :
             (match findHashPreimage sv.uid sv.salt rwGuess s.advRO with
               | some pwGuess => decide (s.regPw sv.uid = some pwGuess)
@@ -1471,8 +1136,8 @@ private theorem midStepSub_testPwd_server_agree_good (outLen keyLen kcLen : ℕ 
             | some pwG =>
               by_cases hpw : pw₀ = pwG
               · subst hpw
-                have hmem := (mem_of_findHashPreimage_eq_some hfp).2
-                have hlk := (List.lookup_eq_some_iff_mem hndA).mpr hmem
+                have hlk := (List.lookup_eq_some_iff_mem hndA).mpr
+                  (mem_of_findHashPreimage_eq_some hfp)
                 dsimp only [MidState.roLookup] at hro₀
                 simp only [hlk, Option.some_or, Option.some.injEq] at hro₀
                 exact absurd hro₀ hrg
@@ -1585,7 +1250,7 @@ private theorem client_testPwd_idealOk_eq_realOk {C : Finset (Fin 2)} {s : MidSt
       | some pwG =>
         by_cases hpw : pwG = cl.pw
         · subst hpw
-          have hlk := (List.lookup_eq_some_iff_mem hndA).mpr (mem_of_findHashPreimage_eq_some hfp).2
+          have hlk := (List.lookup_eq_some_iff_mem hndA).mpr (mem_of_findHashPreimage_eq_some hfp)
           simp only [MidState.roLookup, hq₁, hlk, Option.some_or, Option.some.injEq] at hro₁
           exact absurd hro₁ hrg
         · simp [hpw]
@@ -1622,18 +1287,8 @@ private theorem midStepSub_testPwd_client_agree_good (outLen keyLen kcLen : ℕ 
                 | some (pwReg, sf) => decide (sf.salt = salt ∧ pwReg = cl.pw)
                 | none => false
               else false) = false ∧ rwGuess = rw₁) = true
-          · trans 0
-            · rw [PMF.apply_eq_zero_iff]
-              intro hm
-              supp_cases hm
-              simp only [hgood, Bool.false_or] at hgood'
-              exact Bool.false_ne_true (hgood'.symm.trans hbh)
-            · symm
-              rw [PMF.apply_eq_zero_iff]
-              intro hm
-              supp_cases hm
-              simp only [hgood, Bool.false_or] at hgood'
-              exact Bool.false_ne_true (hgood'.symm.trans hbh)
+          · have hbt := (congrArg (s.bad || ·) hbh).trans (Bool.or_true s.bad)
+            rw [pmf_pure_bad_apply_eq_zero hgood' hbt, pmf_pure_bad_apply_eq_zero hgood' hbt]
           · have heq_ok := client_testPwd_idealOk_eq_realOk hinv hgood hgc hs hrw hbh
             simp only [Bool.false_eq_true, ↓reduceIte]
             cases hgf : s.files cl.uid <;>
@@ -1642,14 +1297,41 @@ private theorem midStepSub_testPwd_client_agree_good (outLen keyLen kcLen : ℕ 
                rw [heq_ok])
         · simp only [hfr, Bool.false_eq_true, ↓reduceIte]
 
+/-- Under `MidInv C` on a good state, a client and server session share the same derived verifier
+`rw` iff their `(uid, salt, pw)` match the registered file entry. -/
+private theorem midInv_server_client_rw_eq_iff {C : Finset (Fin 2)} {s : MidState}
+    (hinv : MidInv C s) (hgood : s.bad = false)
+    {sid : PAKESessionId} {sv : MidServerRec} {cl : MidClientRec}
+    (hgs : s.servers sid = some sv) (hgc : s.clients sid = some cl) :
+    (cl.uid = sv.uid ∧ cl.salt = some sv.salt ∧ s.regPw sv.uid = some cl.pw) ↔
+      cl.rw = some sv.rw := by
+  have ⟨⟨_, hC, _⟩, _, _, _, _, hg⟩ := hinv
+  obtain ⟨_, hFileRO, hSvrFile, hClRO⟩ := hg hgood
+  obtain ⟨pw₀, sf, hgf, hsalt, hrw₀⟩ := hSvrFile sid sv hgs
+  have hreg : s.regPw sv.uid = some pw₀ := by simp [MidState.regPw, hgf]
+  have hro₀ : s.roLookup { uid := sv.uid, salt := sv.salt, pw := pw₀ } = some sv.rw := by
+    rw [hsalt, hrw₀]
+    exact hFileRO sv.uid pw₀ sf hgf
+  constructor
+  · rintro ⟨huid, hs, hpw⟩
+    rw [hreg, Option.some.injEq] at hpw
+    rcases Option.isSome_iff_exists.mp ((hC sid cl hgc).2.1.mp (by simp [hs])) with ⟨rw₁, hrw₁⟩
+    have hro₁ := hClRO sid cl sv.salt rw₁ hgc hs hrw₁
+    rw [huid, ← hpw] at hro₁
+    rw [hrw₁, Option.some.inj (hro₁.symm.trans hro₀)]
+  · intro hrw₁
+    rcases Option.isSome_iff_exists.mp ((hC sid cl hgc).2.1.mpr (by simp [hrw₁])) with ⟨salt, hs⟩
+    have hqeq := roLookup_inj_of_midInv hinv hgood (hClRO sid cl salt sv.rw hgc hs hrw₁) hro₀
+    have hsq : salt = sv.salt := congrArg PAKEtoAPAKEHashQuery.salt hqeq
+    have hpq : cl.pw = pw₀ := congrArg PAKEtoAPAKEHashQuery.pw hqeq
+    exact ⟨congrArg PAKEtoAPAKEHashQuery.uid hqeq, by rw [hs, hsq], by rw [hreg, ← hpq]⟩
+
 /-- `fpake.newKey` pointwise agreement between `G₁` and `G₀` on good states. -/
 private theorem midStepSub_newKey_agree_good (outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (p : Fin 2) (chosen? : Option PAKEKeyBundle)
     (s : MidState) (hinv : MidInv C s) (hgood : s.bad = false) :
     midStepSub false outLen keyLen kcLen κ C 0 (.inr (.newKey sid p chosen?)) s =
       midStepSub true outLen keyLen kcLen κ C 0 (.inr (.newKey sid p chosen?)) s := by
-  have ⟨⟨_, hC, _⟩, _, _, _, _, hg⟩ := hinv
-  obtain ⟨_, hFileRO, hSvrFile, hClRO⟩ := hg hgood
   dsimp only [midStepSub]
   by_cases hp : p = 0
   · subst hp
@@ -1661,36 +1343,15 @@ private theorem midStepSub_newKey_agree_good (outLen keyLen kcLen : ℕ → ℕ)
       by_cases hsome : sv.pakeBundle.isSome
       · simp only [hsome, ↓reduceIte]
       · simp only [hsome, Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨pw₀, sf, hgf, hsalt, hrw⟩ := hSvrFile sid sv hgs
-        have hreg : s.regPw sv.uid = some pw₀ := by simp [MidState.regPw, hgf]
-        have hro₀ : s.roLookup { uid := sv.uid, salt := sv.salt, pw := pw₀ } = some sv.rw := by
-          rw [hsalt, hrw]
-          exact hFileRO sv.uid pw₀ sf hgf
-        have hmp : ∀ cl : MidClientRec, s.clients sid = some cl →
-            decide (cl.pakeStatus = .fresh ∧ cl.uid = sv.uid ∧
-              cl.salt = some sv.salt ∧ s.regPw sv.uid = some cl.pw) =
-            decide (cl.pakeStatus = .fresh ∧ cl.rw = some sv.rw) := fun cl hgc => by
-          rw [decide_eq_decide]
-          constructor
-          · rintro ⟨hfr, huid, hs, hpw⟩
-            rw [hreg, Option.some.injEq] at hpw
-            have hrw_some : cl.rw.isSome := (hC sid cl hgc).2.1.mp (by simp [hs])
-            rcases Option.isSome_iff_exists.mp hrw_some with ⟨rw₁, hrw₁⟩
-            have hro₁ := hClRO sid cl sv.salt rw₁ hgc hs hrw₁
-            rw [huid, ← hpw] at hro₁
-            exact ⟨hfr, by rw [hrw₁, Option.some.inj (hro₁.symm.trans hro₀)]⟩
-          · rintro ⟨hfr, hrw₁⟩
-            have hs_some : cl.salt.isSome := (hC sid cl hgc).2.1.mpr (by simp [hrw₁])
-            rcases Option.isSome_iff_exists.mp hs_some with ⟨salt, hs⟩
-            have hro₁ := hClRO sid cl salt sv.rw hgc hs hrw₁
-            have hqeq := roLookup_inj_of_midInv hinv hgood hro₁ hro₀
-            have hsq : salt = sv.salt := congrArg PAKEtoAPAKEHashQuery.salt hqeq
-            have hpq : cl.pw = pw₀ := congrArg PAKEtoAPAKEHashQuery.pw hqeq
-            exact ⟨hfr, congrArg PAKEtoAPAKEHashQuery.uid hqeq,
-              by rw [hs, hsq], by rw [hreg, ← hpq]⟩
         cases hgc : s.clients sid with
         | none => rfl
-        | some cl => simp only [hmp cl hgc]
+        | some cl =>
+          have hmp : decide (cl.pakeStatus = .fresh ∧ cl.uid = sv.uid ∧
+              cl.salt = some sv.salt ∧ s.regPw sv.uid = some cl.pw) =
+              decide (cl.pakeStatus = .fresh ∧ cl.rw = some sv.rw) :=
+            decide_eq_decide.mpr
+              (and_congr_right fun _ => midInv_server_client_rw_eq_iff hinv hgood hgs hgc)
+          simp only [hmp]
   · simp only [hp, ↓reduceIte]
     cases hgc : s.clients sid with
     | none => rfl
@@ -1706,32 +1367,17 @@ private theorem midStepSub_newKey_agree_good (outLen keyLen kcLen : ℕ → ℕ)
           by_cases hsome : cl.pakeBundle.isSome
           · simp only [hsome, ↓reduceIte]
           · simp only [hsome, Bool.false_eq_true, ↓reduceIte]
-            have hro₁ := hClRO sid cl salt rw₁ hgc hs hrw
-            have hmp : ∀ sv : MidServerRec, s.servers sid = some sv →
-                decide (sv.pakeStatus = .fresh ∧ sv.uid = cl.uid ∧
-                  sv.salt = salt ∧ s.regPw sv.uid = some cl.pw) =
-                decide (sv.pakeStatus = .fresh ∧ sv.rw = rw₁) := fun sv hgs => by
-              obtain ⟨pw₀, sf, hgf, hsalt, hrw₀⟩ := hSvrFile sid sv hgs
-              have hreg : s.regPw sv.uid = some pw₀ := by simp [MidState.regPw, hgf]
-              have hro₀ : s.roLookup { uid := sv.uid, salt := sv.salt, pw := pw₀ } =
-                  some sv.rw := by
-                rw [hsalt, hrw₀]
-                exact hFileRO sv.uid pw₀ sf hgf
-              rw [decide_eq_decide]
-              constructor
-              · rintro ⟨hfr, huid, hss, hpw⟩
-                rw [hreg, Option.some.injEq] at hpw
-                rw [huid, hss, hpw] at hro₀
-                exact ⟨hfr, Option.some.inj (hro₀.symm.trans hro₁)⟩
-              · rintro ⟨hfr, hrweq⟩
-                rw [hrweq] at hro₀
-                have hqeq := roLookup_inj_of_midInv hinv hgood hro₀ hro₁
-                have hpq : pw₀ = cl.pw := congrArg PAKEtoAPAKEHashQuery.pw hqeq
-                exact ⟨hfr, congrArg PAKEtoAPAKEHashQuery.uid hqeq,
-                  congrArg PAKEtoAPAKEHashQuery.salt hqeq, by rw [hreg, hpq]⟩
             cases hgs : s.servers sid with
             | none => rfl
-            | some sv => simp only [hmp sv hgs]
+            | some sv =>
+              have hiff := midInv_server_client_rw_eq_iff hinv hgood hgs hgc
+              simp only [hs, hrw, Option.some.injEq] at hiff
+              have hmp : decide (sv.pakeStatus = .fresh ∧ sv.uid = cl.uid ∧
+                  sv.salt = salt ∧ s.regPw sv.uid = some cl.pw) =
+                  decide (sv.pakeStatus = .fresh ∧ sv.rw = rw₁) :=
+                decide_eq_decide.mpr (and_congr_right fun _ => by
+                  rw [eq_comm (a := sv.uid), eq_comm (a := sv.salt), eq_comm (a := sv.rw), hiff])
+              simp only [hmp]
 
 /-- Subroutine-port pointwise agreement between `midStepSub false` and `midStepSub true` on good
 transitions. -/

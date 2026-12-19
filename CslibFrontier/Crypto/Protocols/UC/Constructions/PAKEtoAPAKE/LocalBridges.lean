@@ -119,33 +119,13 @@ private theorem realLocalStepSub_corruptBoth (allowEnvCompromise : Bool)
         exact ⟨fun _ _ hm => by
           supp_cases hm
           exact ⟨hp, rfl⟩, trivial⟩
-      | readSession sid p =>
+      | readSession sid p | testPwd sid p _ | newKey sid p _ =>
         rcases (by omega : p = 0 ∨ p = 1) with rfl | rfl <;>
           (simp only [realLocalStepSub, idealLocalStep, pakeToApakeSim, simHandlePakeBackdoor,
             simEnsureServer, PAKEtoAPAKESimState.getClient, List.lookup_nil, Option.map_none,
             StateT.run, hpk, fpakeOnBackdoor, PAKEState.getView, PAKEState.getRecord,
             ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
             PMF.pure_map, PMF.pure_bind, corruptBothRep, one_ne_zero, ↓reduceIte]
-           exact ⟨fun _ _ hm => by
-             supp_cases hm
-             exact ⟨hp, rfl⟩, trivial⟩)
-      | testPwd sid p rwGuess =>
-        rcases (by omega : p = 0 ∨ p = 1) with rfl | rfl <;>
-          (simp only [realLocalStepSub, idealLocalStep, pakeToApakeSim, simHandlePakeBackdoor,
-            simEnsureServer, PAKEtoAPAKESimState.getClient, List.lookup_nil, StateT.run, hpk,
-            fpakeOnBackdoor, PAKEState.getRecord, ProbComp.eval_pure,
-            ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_map,
-            PMF.pure_bind, corruptBothRep, one_ne_zero, ↓reduceIte]
-           exact ⟨fun _ _ hm => by
-             supp_cases hm
-             exact ⟨hp, rfl⟩, trivial⟩)
-      | newKey sid p chosen? =>
-        rcases (by omega : p = 0 ∨ p = 1) with rfl | rfl <;>
-          (simp only [realLocalStepSub, idealLocalStep, pakeToApakeSim, simHandlePakeBackdoor,
-            simEnsureServer, PAKEtoAPAKESimState.getClient, List.lookup_nil, StateT.run, hpk,
-            fpakeOnBackdoor, PAKEState.getRecord, ProbComp.eval_pure,
-            ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_map,
-            PMF.pure_bind, corruptBothRep, one_ne_zero, ↓reduceIte]
            exact ⟨fun _ _ hm => by
              supp_cases hm
              exact ⟨hp, rfl⟩, trivial⟩)
@@ -413,21 +393,6 @@ theorem eval_exec_fapake_eq_static_of_corruptServer
 
 /-! ### 3. `NoCompromiseLocalEnv` exact equivalence (`fapake` vs. `fapakeStatic`) -/
 
-/-- Congruence for `ProbOracleComp.runWith` when the program only issues queries satisfying `p`. -/
-private theorem runWith_congr_of_queriesSatisfy {Q State α : Type} {spec : Q → Type}
-    {p : Q → Prop} {o₁ o₂ : (q : Q) → StateT State PMF (spec q)}
-    (heq : ∀ q s, p q → o₁ q s = o₂ q s)
-    (prog : ProbOracleComp spec α) (hp : ProbOracleComp.QueriesSatisfy p prog) (s : State) :
-    ProbOracleComp.runWith o₁ prog s = ProbOracleComp.runWith o₂ prog s := by
-  rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
-  exact congrFun (OracleComp.QueriesSatisfy.interpret_congr (m := StateT State PMF) hp
-    fun q hq => by
-      cases q with
-      | inl _ => rfl
-      | inr q =>
-        funext st
-        exact heq q st hq) s
-
 /-- On any `NoCompromiseLocalEnv` environment, `pakeToApakeLocalProtocol` and
 `pakeToApakeStaticProtocol` have identical distributions for every `C : Finset (Fin 2)`. -/
 theorem eval_exec_pakeToApakeLocal_eq_static_of_noCompromise
@@ -443,7 +408,7 @@ theorem eval_exec_pakeToApakeLocal_eq_static_of_noCompromise
   rw [pakeToApakeLocalProtocol, pakeToApakeStaticProtocol,
     eval_exec_pakeToApakeLocal_eq_runWith, eval_exec_pakeToApakeLocal_eq_runWith]
   congr 1
-  refine runWith_congr_of_queriesSatisfy (fun q st hq => ?_) (Z κ z) (hZ κ z) (realLocalInit κ C)
+  refine (hZ κ z).runWith_congr (fun q st hq => ?_) (realLocalInit κ C)
   rcases q with ⟨i, x⟩ | nq
   · cases x with
     | compromiseFile uid =>
@@ -471,21 +436,14 @@ private theorem simEnsureFile_queries_backdoor (saltLen outLen : ℕ → ℕ)
     ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
       (simEnsureFile saltLen outLen (fun q => ProbOracleComp.query q) uid st) := by
   unfold simEnsureFile
-  cases st.getFile uid with
-  | some _ => exact .pure _
-  | none =>
-    refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
-    cases br with
-    | none => exact .pure _
-    | some r =>
-      cases r with
-      | fileStatus mc =>
-        cases mc with
-        | none => exact .pure _
-        | some _ =>
-          exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ =>
-            (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-      | _ => exact .pure _
+  split
+  · exact .pure _
+  · refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
+    repeat' split
+    all_goals first
+      | exact .pure _
+      | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ =>
+          (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
 
 /-- `simEnsureServer` only issues ideal backdoor queries. -/
 private theorem simEnsureServer_queries_backdoor (saltLen outLen : ℕ → ℕ)
@@ -495,21 +453,13 @@ private theorem simEnsureServer_queries_backdoor (saltLen outLen : ℕ → ℕ)
   unfold simEnsureServer
   split_ifs
   · exact .pure _
-  · cases st.getServer sid with
-    | some _ => exact .pure _
-    | none =>
-      refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
-      cases br with
-      | none => exact .pure _
-      | some r =>
-        cases r with
-        | sessionList views =>
-          dsimp only
-          cases views.lookup { party := 0, sid := sid } with
-          | none => exact .pure _
-          | some _ =>
-            exact (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun _ => .pure _
-        | _ => exact .pure _
+  · split
+    · exact .pure _
+    · refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
+      repeat' split
+      all_goals first
+        | exact .pure _
+        | exact (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun _ => .pure _
 
 /-- `simEvalLocalRO` only issues ideal backdoor queries. -/
 private theorem simEvalLocalRO_queries_backdoor (saltLen outLen : ℕ → ℕ)
@@ -517,105 +467,41 @@ private theorem simEvalLocalRO_queries_backdoor (saltLen outLen : ℕ → ℕ)
     ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
       (simEvalLocalRO saltLen outLen hq st) := by
   unfold simEvalLocalRO
-  cases st.roCache.lookup hq with
-  | some _ => exact .pure _
-  | none =>
-    split_ifs
-    · refine (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun ⟨mf, s₁⟩ => ?_
-      cases mf with
-      | none => exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-      | some f =>
-        dsimp only
-        split_ifs
-        · refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
-          cases br with
-          | none => exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-          | some r =>
-            cases r with
-            | testResult b =>
-              cases b
-              · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-              · exact .pure _
-            | _ => exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-        · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-    · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
+  repeat' split
+  all_goals first
+    | exact .pure _
+    | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
+    | (refine (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun ⟨mf, s₁⟩ => ?_
+       repeat' split
+       all_goals first
+         | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
+         | (refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
+            repeat' split
+            all_goals first
+              | exact .pure _
+              | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _))
 
 /-- `simHandleOuterNet` only issues ideal backdoor queries. -/
 private theorem simHandleOuterNet_queries_backdoor (saltLen outLen : ℕ → ℕ)
     (nq : PAKEtoAPAKENetQ) (s : PAKEtoAPAKESimState) :
     ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
       (simHandleOuterNet saltLen outLen (fun q => ProbOracleComp.query q) nq s) := by
-  cases nq with
-  | readPwdFile uid =>
-    dsimp only [simHandleOuterNet]
-    split_ifs
-    · exact (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun _ => .pure _
-    · exact .pure _
-  | readServerSalt sid | readServerConfirm sid =>
-    dsimp only [simHandleOuterNet]
-    split_ifs
-    · exact .pure _
-    · exact (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun _ => .pure _
-  | deliverSalt sid salt =>
-    dsimp only [simHandleOuterNet]
-    split_ifs
-    · exact .pure _
-    · cases s.getClient sid with
-      | some _ => exact .pure _
-      | none =>
-        refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
-        cases br with
-        | none => exact .pure _
-        | some r =>
-          cases r with
-          | sessionList views =>
-            dsimp only
-            cases views.lookup _ <;> exact .pure _
-          | _ => exact .pure _
-  | readClientConfirm sid =>
-    dsimp only [simHandleOuterNet]
-    split_ifs <;> exact .pure _
-  | deliverServerConfirm sid tagS =>
-    dsimp only [simHandleOuterNet]
-    split_ifs
-    · exact .pure _
-    · cases s.getClient sid with
-      | none => exact .pure _
-      | some cl =>
-        dsimp only
-        cases cl.confirmed
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          cases cl.pakeBundle with
-          | none => exact .pure _
-          | some _ =>
-            cases cl.pakeStatus with
-            | compromised | interrupted =>
-              exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _
-            | fresh =>
-              exact (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun _ =>
-                (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _
-        · simp only [↓reduceIte]
-          exact .pure _
-  | deliverClientConfirm sid tagC =>
-    dsimp only [simHandleOuterNet]
-    cases s.serverCorrupt
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      refine (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun ⟨msv, _⟩ => ?_
-      cases msv with
-      | none => exact .pure _
-      | some sv =>
-        dsimp only
-        cases sv.confirmed
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          cases sv.pakeBundle with
-          | none => exact .pure _
-          | some _ =>
-            cases sv.pakeStatus <;>
-              exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _
-        · simp only [↓reduceIte]
-          exact .pure _
-    · simp only [↓reduceIte]
-      exact .pure _
+  cases nq <;> dsimp only [simHandleOuterNet]
+  all_goals repeat' split
+  all_goals first
+    | exact .pure _
+    | exact (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun _ => .pure _
+    | exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _
+    | exact (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun _ =>
+        (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _
+    | (refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
+       repeat' split
+       all_goals exact .pure _)
+    | (refine (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun ⟨msv, _⟩ => ?_
+       repeat' split
+       all_goals first
+         | exact .pure _
+         | exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _)
 
 /-- `simHandlePakeBackdoor` only issues ideal backdoor queries. -/
 private theorem simHandlePakeBackdoor_queries_backdoor (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -640,84 +526,25 @@ private theorem simHandlePakeBackdoor_queries_backdoor (saltLen outLen keyLen kc
     cases mpw' with
     | some _ => exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _
     | none => exact .pure _
-  cases bq with
-  | listSessions =>
-    dsimp only [simHandlePakeBackdoor, simSyncServerOrder]
-    exact ((queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _).bind fun _ => .pure _
-  | readSession sid p =>
-    dsimp only [simHandlePakeBackdoor]
-    by_cases hp : p = 0
-    · simp only [hp, ↓reduceIte]
-      exact (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun _ => .pure _
-    · simp only [hp, ↓reduceIte]
-      exact .pure _
-  | testPwd sid p rwGuess =>
-    dsimp only [simHandlePakeBackdoor]
-    by_cases hp : p = 0
-    · simp only [hp, ↓reduceIte]
-      refine (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun ⟨msv, _⟩ => ?_
-      cases msv with
-      | none => exact .pure _
-      | some sv =>
-        dsimp only
-        cases sv.pakeStatus == .fresh && sv.pakeBundle.isNone
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          exact .pure _
-        · simp only [↓reduceIte]
-          exact hpre sid 0 _ _ _
-    · simp only [hp, ↓reduceIte]
-      cases s.getClient sid with
-      | none => exact .pure _
-      | some cl =>
-        dsimp only
-        cases cl.pakeStatus == .fresh && cl.pakeBundle.isNone
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          exact .pure _
-        · simp only [↓reduceIte]
-          cases s.serverCorrupt
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            exact hpre sid 1 _ _ _
-          · simp only [↓reduceIte]
-            refine (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun ⟨mf, _⟩ => ?_
-            cases mf with
-            | none => exact hpre sid 1 _ _ _
-            | some f =>
-              dsimp only
-              cases f.salt == cl.salt && f.rw == rwGuess
-              · simp only [Bool.false_eq_true, ↓reduceIte]
-                exact hpre sid 1 _ _ _
-              · simp only [↓reduceIte]
-                exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _
-  | newKey sid p chosen? =>
-    dsimp only [simHandlePakeBackdoor]
-    by_cases hp : p = 0
-    · simp only [hp, ↓reduceIte]
-      refine (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun ⟨msv, _⟩ => ?_
-      cases msv with
-      | none => exact .pure _
-      | some sv =>
-        dsimp only
-        cases sv.pakeBundle.isSome
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          cases sv.pakeStatus <;> cases chosen? <;>
-            first
-            | exact OracleComp.QueriesSatisfy.bind (.pure _) fun _ => .pure _
-            | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-        · simp only [↓reduceIte]
-          exact .pure _
-    · simp only [hp, ↓reduceIte]
-      cases s.getClient sid with
-      | none => exact .pure _
-      | some cl =>
-        dsimp only
-        cases cl.pakeBundle.isSome
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          cases cl.pakeStatus <;> cases chosen? <;>
-            first
-            | exact OracleComp.QueriesSatisfy.bind (.pure _) fun _ => .pure _
-            | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-        · simp only [↓reduceIte]
-          exact .pure _
+  cases bq <;> dsimp only [simHandlePakeBackdoor, simSyncServerOrder]
+  all_goals repeat' split
+  all_goals first
+    | exact .pure _
+    | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
+    | exact ((queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _).bind fun _ => .pure _
+    | exact (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun _ => .pure _
+    | exact hpre _ _ _ _ _
+    | (refine (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun ⟨msv, _⟩ => ?_
+       repeat' split
+       all_goals first
+         | exact .pure _
+         | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
+         | exact hpre _ _ _ _ _)
+    | (refine (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun ⟨mf, _⟩ => ?_
+       repeat' split
+       all_goals first
+         | exact hpre _ _ _ _ _
+         | exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _)
 
 /-- Every handle call of `pakeToApakeSim` only issues ideal backdoor queries. -/
 private theorem pakeToApakeSim_queries_backdoor (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -737,11 +564,9 @@ private theorem pakeToApakeSim_queries_backdoor (saltLen outLen keyLen kcLen : �
           fun _ => .pure _
     · rcases sq with ⟨i, hq⟩ | hq
       · dsimp only [pakeToApakeSim, StateT.run]
-        by_cases hi : i ∈ C
-        · simp only [hi, ↓reduceIte]
-          exact (simEvalLocalRO_queries_backdoor saltLen outLen hq s).bind fun _ => .pure _
-        · simp only [hi, ↓reduceIte]
-          exact .pure _
+        split_ifs
+        · exact (simEvalLocalRO_queries_backdoor saltLen outLen hq s).bind fun _ => .pure _
+        · exact .pure _
       · dsimp only [pakeToApakeSim, StateT.run]
         exact (simEvalLocalRO_queries_backdoor saltLen outLen hq s).bind fun _ => .pure _
 
@@ -761,8 +586,7 @@ theorem eval_exec_fapake_eq_static_of_noCompromise
     (exec (selectFapake false keyLen).toProtocol _ C Z κ z).eval
   rw [eval_exec_fapake_sim_eq_runWith, eval_exec_fapake_sim_eq_runWith]
   congr 1
-  refine runWith_congr_of_queriesSatisfy (fun q ⟨s, f⟩ hq => ?_) (Z κ z) (hZ κ z)
-    (idealLocalInit κ C)
+  refine (hZ κ z).runWith_congr (fun q ⟨s, f⟩ hq => ?_) (idealLocalInit κ C)
   rcases q with ⟨i, x⟩ | aq
   · dsimp only [idealLocalStep]
     by_cases hi : i ∈ C
@@ -776,8 +600,8 @@ theorem eval_exec_fapake_eq_static_of_noCompromise
       rw [fapakeStaticOnInput_eq_of_noCompromise f i x hnc]
   · dsimp only [idealLocalStep]
     congr 1
-    refine runWith_congr_of_queriesSatisfy (fun r f' hr => ?_) _
-      (pakeToApakeSim_queries_backdoor saltLen outLen keyLen kcLen κ C aq s) f
+    refine (pakeToApakeSim_queries_backdoor saltLen outLen keyLen kcLen κ C aq s).runWith_congr
+      (fun r f' hr => ?_) f
     rcases r with ⟨_, _⟩ | bq
     · exact False.elim hr
     · rfl
