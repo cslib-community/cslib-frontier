@@ -43,8 +43,8 @@ bounds stated directly on canonical `Cslib.Streaming.Randomized` algorithms
      [AlonGibbonsMatiasSzegedy1999, Theorem 4.3]): signatures of relations of `M` tuples that
      estimate every join size `≥ B` within relative error `ε < 1 / 3`, except with probability
      `1 / 3`, satisfy `min |α| (M ^ 2 / (4 * max B M)) ≤ 50 * b + 132` (forcing `b ≥ 1` once
-     `532 * max B M ≤ M ^ 2` and `133 ≤ |α|`). `joinSize_sanity_space_lower_bound` is the form for
-     one-pass streaming algorithms. This does not prove the source's finite bound
+     `0 < M`, `532 * max B M ≤ M ^ 2`, and `133 ≤ |α|`). `joinSize_sanity_space_lower_bound` is
+     the form for one-pass streaming algorithms. This does not prove the source's finite bound
      `b ≥ (M - √B) ^ 2 / B` throughout `M ≤ B ≤ M ^ 2 / 2`, which remains open in
      `roadmap/models.md`. The proof reduces one-way INDEX
      (`Cslib.Streaming.oneWay_index_lower_bound_exp`): Alice repeats key `i` about `B / M` times
@@ -247,7 +247,7 @@ to relations so that, for all relations `u` and `v` of `M` tuples with `B ≤ jo
 string of `u` together with `v` gives an estimate of `joinSize u v` within relative error
 `ε < 1 / 3`, except with probability `1 / 3`, then
 `min |α| (M ^ 2 / (4 * max B M)) ≤ 50 * b + 132`. No accuracy is asked below the sanity bound `B`,
-and the bound forces `b ≥ 1` once `532 * max B M ≤ M ^ 2` and `133 ≤ |α|`.
+and the bound forces `b ≥ 1` once `0 < M`, `532 * max B M ≤ M ^ 2`, and `133 ≤ |α|`.
 
 This step captures the growing `M ^ 2 / B` scale (via one-way INDEX rather than the source's
 set-system proof) and leaves open the source's finite bound `b ≥ (M - √B) ^ 2 / B` throughout
