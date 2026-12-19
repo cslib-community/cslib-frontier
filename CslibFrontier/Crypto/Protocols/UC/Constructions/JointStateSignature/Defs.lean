@@ -273,8 +273,6 @@ theorem JucSide.collect_some {m : ℕ} {d : JucSide m} {a : Fin m} (h : d.active
       { slots := Function.update d.slots a ((d.slots a).deliver out), active := none } := by
   simp [JucSide.collect, h]
 
-scoped grind_pattern JucSide.collect_some => d.collect (some out), some a
-
 /-- Collecting `some out` always leaves `active = none`. -/
 @[simp, scoped grind =]
 theorem JucSide.active_collect_some {m : ℕ} (d : JucSide m) (out : SigOutput) :
@@ -441,30 +439,11 @@ abbrev JucIdealQ (m : ℕ) : Type :=
 /-- The backdoor poll for the unanswered request of party `i`. -/
 def sigBackPoll (i : Fin 2) : SigBackQ := if i = 0 then .pollSign else .pollVerify
 
-/-- The signer's backdoor poll query is `SigBackQ.pollSign`. -/
-@[simp, scoped grind =]
-theorem sigBackPoll_zero : sigBackPoll 0 = .pollSign := rfl
-
-/-- The verifier's backdoor poll query is `SigBackQ.pollVerify`. -/
-@[simp, scoped grind =]
-theorem sigBackPoll_one : sigBackPoll 1 = .pollVerify := rfl
-
 /-- The unanswered request that a backdoor poll of a copy reports, as the input that made it. -/
 def jucReported : RoutedNetR SigOutput SigBackR → Option SigInput
   | .inr (.signPending p) => p.map SigInput.sign
   | .inr (.verifyPending p) => p.map fun (pk, msg, sig) => SigInput.verify pk msg sig
   | _ => none
-
-/-- `jucReported` extracts the signing request from a `signPending` backdoor reply. -/
-@[simp, scoped grind =]
-theorem jucReported_signPending (p : Option (List Bool)) :
-    jucReported (.inr (.signPending p)) = p.map SigInput.sign := rfl
-
-/-- `jucReported` extracts the verification request from a `verifyPending` backdoor reply. -/
-@[simp, scoped grind =]
-theorem jucReported_verifyPending (p : Option (List Bool × List Bool × List Bool)) :
-    jucReported (.inr (.verifyPending p)) =
-      p.map fun (pk, msg, sig) => SigInput.verify pk msg sig := rfl
 
 /-- The delivery to the copy of a session that accompanies a network query `q` to the shared
 functionality in the state `e`. When the query delivers a signature that the shared functionality
@@ -689,9 +668,9 @@ end
 
 public meta section
 
-/-- The domain simp set `juc_simps` collects normal-form port/codec word-length equations,
-session-slot restriction laws, and deterministic stepping reductions for `JointStateSignature`,
-for use alongside `uc_norm` and `pmf_norm`. -/
+/-- The domain simp set `juc_simps` collects normal-form port word-length equations for
+`JointStateSignature` (and its underlying `UCSignature` word ports), for use alongside
+`uc_norm` and `pmf_norm`. -/
 register_simp_attr juc_simps
 
 end

@@ -67,7 +67,6 @@ abbrev jucIdealMachine (m κ : ℕ) (C : Finset (Fin 2)) :
   execMachine (fsig.multiSession (Fin m)).toProtocol (jucSigSim m) κ C
 
 /-- Party-input handler reduction for `fsig.multiSession (Fin m)`. -/
-@[juc_simps]
 theorem multi_onInput_run (m : ℕ) (i : Fin 2) (req : SubSessionInput (Fin m) SigInput)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((fsig.multiSession (Fin m)).onInput i req).run t = pure (jucMultiInput i req t) := by
@@ -89,7 +88,6 @@ private theorem multi_onBackdoor_run (m : ℕ) (req : SubSessionBackdoor (Fin m)
   cases t.sessions req.ssid <;> rfl
 
 /-- Network-step reduction for `corruptRouter C ((fsig.multiSession (Fin m)).toProtocol κ C)`. -/
-@[juc_simps]
 theorem multi_router_net (m κ : ℕ) (C : Finset (Fin 2)) (q : JucIdealQ m)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((corruptRouter C ((fsig.multiSession (Fin m)).toProtocol κ C)).handle (.inr q)).run t =
@@ -169,7 +167,6 @@ private theorem sigRun_party (i : Fin 2) (req : SubSessionInput (Fin m) SigInput
 
 /-- Library infrastructure (no cited result): an input for a corrupted party does not reach the
 protocol. -/
-@[juc_simps]
 theorem jucRealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C)
     (req : SubSessionInput (Fin m) SigInput) (s : JucState m) (e : SigState) :
     ((jucRealMachine m κ C).handle (.inl (i, req))).run (s, e) =
@@ -179,7 +176,6 @@ theorem jucRealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C)
 
 /-- Library infrastructure (no cited result): an activation of an honest party of the protocol
 machine is `jucRealParty`. -/
-@[juc_simps]
 theorem jucRealMachine_handle_inl_of_notMem {i : Fin 2} (hi : i ∉ C)
     (req : SubSessionInput (Fin m) SigInput) (s : JucState m) (e : SigState) :
     ((jucRealMachine m κ C).handle (.inl (i, req))).run (s, e) =
@@ -228,7 +224,6 @@ private theorem sigRun_net (nq : JucNetQ m) (s : JucState m) (e : SigState) :
 
 /-- Library infrastructure (no cited result): a network activation of the protocol machine is
 `jucRealNet`. -/
-@[juc_simps]
 theorem jucRealMachine_handle_net (q : JucRoutedQ m) (s : JucState m) (e : SigState) :
     ((jucRealMachine m κ C).handle (.inr q)).run (s, e) = pure (jucRealNet C q (s, e)) := by
   rcases q with ⟨i, req⟩ | nq | q
@@ -277,7 +272,6 @@ private theorem multiRun_call {α : Type} (q : JucIdealQ m)
 
 /-- Library infrastructure (no cited result): an input of a corrupted party in the execution with
 the simulator returns `none` and changes nothing. -/
-@[juc_simps]
 theorem jucIdealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C)
     (req : SubSessionInput (Fin m) SigInput) (e : SigState)
     (t : MultiSessionState 2 (Fin m) SigState) :
@@ -288,7 +282,6 @@ theorem jucIdealMachine_handle_inl_of_mem {i : Fin 2} (hi : i ∈ C)
 
 /-- Library infrastructure (no cited result): an input of an honest party in the execution with
 the simulator is the party step `jucMultiInput` of the multi-session functionality. -/
-@[juc_simps]
 theorem jucIdealMachine_handle_inl_of_notMem {i : Fin 2} (hi : i ∉ C)
     (req : SubSessionInput (Fin m) SigInput) (e : SigState)
     (t : MultiSessionState 2 (Fin m) SigState) :
@@ -348,7 +341,6 @@ private theorem multiRun_net (q : JucRoutedQ m) (e : SigState)
 
 /-- Library infrastructure (no cited result): a network activation of the simulator machine is
 `jucIdealNet`. -/
-@[juc_simps]
 theorem jucIdealMachine_handle_net (q : JucRoutedQ m) (e : SigState)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((jucIdealMachine m κ C).handle (.inr q)).run (e, t) = pure (jucIdealNet C q (e, t)) :=
@@ -356,14 +348,12 @@ theorem jucIdealMachine_handle_net (q : JucRoutedQ m) (e : SigState)
     (e, t)).trans (multiRun_net m κ C q e t)
 
 /-- Polling the simulator for the pending signing request is pure and leaves its state unchanged. -/
-@[juc_simps]
 theorem jucSigSim_handle_pollSign (e : SigState) :
     ((jucSigSim m κ C).handle (.inr (.inr (.inr .pollSign)))).run e =
       pure (.inr (.inr (.inr (.signPending e.pendingSign))), e) := rfl
 
 /-- Polling the simulator for the pending verification request is pure and leaves its state
 unchanged. -/
-@[juc_simps]
 theorem jucSigSim_handle_pollVerify (e : SigState) :
     ((jucSigSim m κ C).handle (.inr (.inr (.inr .pollVerify)))).run e =
       pure (.inr (.inr (.inr (.verifyPending e.pendingVerify))), e) := rfl

@@ -84,14 +84,14 @@ def SigSlots.restrict (p : SigSlots) (i : Fin 2) : SigSlots :=
   else { pendingVerify := p.pendingVerify, verifyOut := p.verifyOut }
 
 /-- The signer's projection of `SigSlots` keeps `keyGenPending`, `pendingSign`, and `sigOut`. -/
-@[simp, scoped grind =, juc_simps]
+@[simp, scoped grind =]
 theorem SigSlots.restrict_zero (p : SigSlots) :
     p.restrict 0 =
       { keyGenPending := p.keyGenPending, pendingSign := p.pendingSign, sigOut := p.sigOut } :=
   rfl
 
 /-- The verifier's projection of `SigSlots` keeps `pendingVerify` and `verifyOut`. -/
-@[simp, scoped grind =, juc_simps]
+@[simp, scoped grind =]
 theorem SigSlots.restrict_one (p : SigSlots) :
     p.restrict 1 = { pendingVerify := p.pendingVerify, verifyOut := p.verifyOut } := rfl
 
@@ -138,7 +138,7 @@ private theorem restrict_onInput_of_ne (p : SigSlots) (vk : Option (List Bool)) 
     · exact absurd rfl h
 
 /-- The unanswered request of party `i` is in the party's part of the slots. -/
-@[simp, scoped grind =, juc_simps]
+@[simp, scoped grind =]
 theorem SigSlots.unanswered_restrict (p : SigSlots) (i : Fin 2) :
     (p.restrict i).unanswered i = p.unanswered i := by
   fin_cases i <;> rfl

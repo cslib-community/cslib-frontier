@@ -12,11 +12,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignatur
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
-import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Handlers
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Converse
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -437,14 +434,13 @@ private theorem plainRealStep_keyPhase {m : ℕ} (j : Fin m) (S : WordSignatureS
       PMF.pure (some (.key pk), (jucCleanKey m j pk, {}, (pk, sk), true)) := by
   let j1 := (({} : JucState m).onParty none 0 ⟨j, .keyGen⟩).2
   have hj1 : ((j1.side 0).slots j).keyGenPending = true := by
-    simp [j1, JucState.onParty, JucSide.collect, SigSlots.onInput, SigSlots.onSigner]
+    simp [j1, JucState.onParty, SigSlots.onInput, SigSlots.onSigner]
   let j2 := j1.fetchKey none j none
   have hj2 : ((j2.side 0).slots j).keyGenPending = true := by
-    simpa [j2, JucState.fetchKey, JucSide.collect] using hj1
+    simpa [j2] using hj1
   have hclean : j2.fetchKey none j (some pk) = jucCleanKey m j pk := by
-    dsimp only [j2, j1, JucState.fetchKey, JucState.onParty, JucSide.collect, SigSlots.onInput,
-      SigSlots.onSigner, jucCleanKey]
-    simp [Function.update_idem, Function.update_eq_self]
+    simp [j2, j1, JucState.onParty, SigSlots.onInput, SigSlots.onSigner, jucCleanKey,
+      Function.update_idem, Function.update_eq_self]
   dsimp only [j1, j2] at hj1 hj2 hclean
   rw [plainRealStep_party]
   simp only [PMF.pure_bind]

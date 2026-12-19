@@ -110,9 +110,6 @@ theorem length_reply_jucParty_le (m : ℕ) [NeZero m] (r : RoutedNetR SigOutput 
       (sigIdealNetPort.reply r).length + 1 := by
   rcases r with o | b <;> simp only [Sum.elim_inl, Sum.elim_inr, id_eq, juc_simps] <;> omega
 
-scoped grind_pattern length_reply_jucParty_le =>
-  ((jucRealNetPort m).reply (Sum.inl (Sum.elim id (fun _ => none) r))).length
-
 /-- Library infrastructure (no cited result): registering the request for a key in the shared
 copy of `fsig` lengthens the state word under `jucSigSimCodec` by at most twelve bits. -/
 theorem length_enc_sigRoutedCall_keyGen_le (C : Finset (Fin 2)) (e : SigState) :
