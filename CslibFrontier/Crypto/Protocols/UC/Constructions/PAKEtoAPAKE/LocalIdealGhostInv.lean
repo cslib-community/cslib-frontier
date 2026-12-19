@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.UpdateSimp
 Proves that `ghostEvalRO` and every per-operation branch of `ghostStep` (`storePwdFile`,
 `serverSession`, `clientSession`, `deliverSalt`, `deliverServerConfirm`, `deliverClientConfirm`,
 `testPwd`, `newKey`) preserve `GhostInv` while `saltBad = false`, and establishes the structural
-projections of `buildMidState` (`allROSalts`, `roLookup`, `allROOutputs` permutation).
+projections of `buildMidState` (`roLookup`, `allROOutputs` permutation).
 
 `LocalIdealGhostInvBack.lean` dispatches these per-operation lemmas into
 `ghostStep_preserves_ghostInv`.
@@ -27,6 +27,8 @@ projections of `buildMidState` (`allROSalts`, `roLookup`, `allROOutputs` permuta
 
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.ghostEvalRO_preserves_ghostInv`: preservation of
   `GhostInv` across `ghostEvalRO`.
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.ghostInv_storePwdFile_fresh`: `GhostInv` preservation
+  when inserting a fresh password file whose salt avoids `g.allROSalts`.
 * `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.ghostStep_storePwdFile_inv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.ghostStep_serverSession_inv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.ghostStep_clientSession_inv`: party-input preservation.
@@ -39,8 +41,7 @@ projections of `buildMidState` (`allROSalts`, `roLookup`, `allROOutputs` permuta
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.ghostStep_newKey_server_inv`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.ghostStep_newKey_client_inv`: `fpake` backdoor
   preservation.
-* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.buildMidState_allROSalts`,
-  `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.buildMidState_roLookup_isSome_iff`,
+* `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.buildMidState_roLookup_isSome_iff`,
   `Cslib.Crypto.Protocols.UC.PAKEtoAPAKE.buildMidState_allROOutputs_perm`: structural identities
   relating `GhostState` and `buildMidState`.
 -/
@@ -113,43 +114,23 @@ theorem ghost_roOutputs_move_perm (g : GhostState) (hnd : g.honestKeys.Nodup)
     simpa only [List.filterMap_cons, hf] using (List.perm_cons_erase hm).symm.filterMap f
   exact List.perm_middle.symm.trans (List.Perm.append_left _ hp)
 
-private theorem idealAcceptServerConfirm_of_freshMatch {C : Finset (Fin 2)} {g : GhostState}
-    {sid : PAKESessionId} {cl : SimClientRec} {b₁ : PAKEKeyBundle} {sv : SimServerRec}
-    {b₀ : PAKEKeyBundle} {tagS : List Bool}
-    (hfm : g.isFreshMatch C sid = true) (hsc : g.e.simClients sid = some cl)
-    (hsv : g.e.simServers sid = some sv) (hsb : sv.pakeBundle = some b₀) (htag : tagS = b₀.kcS) :
-    g.idealAcceptServerConfirm C sid cl b₁ tagS = true := by
+private theorem isFreshMatch_unpack {C : Finset (Fin 2)} {g : GhostState} {sid : PAKESessionId}
+    {sv : SimServerRec} {cl : SimClientRec} (hfm : g.isFreshMatch C sid = true)
+    (hsv : g.e.simServers sid = some sv) (hsc : g.e.simClients sid = some cl) :
+    (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∉ C ∧ sv.pakeStatus = .fresh ∧ cl.pakeStatus = .fresh ∧
+    sv.uid = cl.uid ∧ sv.salt = cl.salt ∧
+    ∃ pw, g.clientPw sid = some pw ∧ g.regPw sv.uid = some pw := by
   unfold GhostState.isFreshMatch at hfm
-  unfold GhostState.idealAcceptServerConfirm
   by_cases hC : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∈ C
   · simp [hC] at hfm
-  · have h0 : (0 : Fin 2) ∉ C := fun h => hC (Or.inl h)
-    simp only [hC, ↓reduceIte, hsv, hsc] at hfm
+  · simp only [hC, ↓reduceIte, hsv, hsc] at hfm
     cases hcp : g.clientPw sid with
     | none => simp [hcp] at hfm
-    | some pw1 =>
+    | some pw =>
       simp only [hcp, decide_eq_true_eq] at hfm
       rcases hfm with ⟨hsv_fr, _, hcl_fr, _, huid, hsalt, hreg⟩
-      simp [hcl_fr, h0, hsv, hsb, hsv_fr, huid, hsalt, htag, huid ▸ hreg]
-
-private theorem idealAcceptClientConfirm_of_freshMatch {C : Finset (Fin 2)} {g : GhostState}
-    {sid : PAKESessionId} {sv : SimServerRec} {b₀ : PAKEKeyBundle} {cl : SimClientRec}
-    {b₁ : PAKEKeyBundle} {tagC : List Bool}
-    (hfm : g.isFreshMatch C sid = true) (hsv : g.e.simServers sid = some sv)
-    (hcl : g.e.simClients sid = some cl) (hcb : cl.pakeBundle = some b₁) (htag : tagC = b₁.kcC) :
-    g.idealAcceptClientConfirm C sid sv b₀ tagC = true := by
-  unfold GhostState.isFreshMatch at hfm
-  unfold GhostState.idealAcceptClientConfirm
-  by_cases hC : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∈ C
-  · simp [hC] at hfm
-  · have h1 : (1 : Fin 2) ∉ C := fun h => hC (Or.inr h)
-    simp only [hC, ↓reduceIte, hsv, hcl] at hfm
-    cases hcp : g.clientPw sid with
-    | none => simp [hcp] at hfm
-    | some pw1 =>
-      simp only [hcp, decide_eq_true_eq] at hfm
-      rcases hfm with ⟨hsv_fr, _, hcl_fr, _, huid, hsalt, hreg⟩
-      simp [hsv_fr, h1, hcl, hcb, hcl_fr, huid.symm, hsalt.symm, hreg, htag]
+      exact ⟨fun h => hC (Or.inl h), fun h => hC (Or.inr h), hsv_fr, hcl_fr, huid, hsalt,
+        pw, rfl, hreg⟩
 
 private theorem ghostInv_cons_honestKey {C : Finset (Fin 2)} {g : GhostState} (hinv : GhostInv C g)
     {hq : PAKEtoAPAKEHashQuery} (ha_none : g.e.roCache.lookup hq = none)
@@ -220,26 +201,26 @@ theorem GhostState.isFreshMatch_update_files_of_none {C : Finset (Fin 2)} {g : G
       simp only [Function.update_of_ne hne]
 
 private theorem confirm_dispatch_out {keyLen : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
-    {g : GhostState} {eMarked e' : EagerIdealState} {p : Fin 2} {sid : PAKESessionId}
-    {rec : APAKESessionRecord (List Bool)} {st : PAKEStatus}
+    {g : GhostState} {eMarked e' : EagerIdealState} {p pOther : Fin 2} {sid : PAKESessionId}
+    {rec : APAKESessionRecord (List Bool)} {st : PAKEStatus} {conf : Bool}
     {key : List Bool} {compCond : Prop} [Decidable compCond]
     {γ : Type} {pRec : Option γ} {getB : γ → Option PAKEKeyBundle}
     {P : γ → PAKEKeyBundle → Prop} [∀ r b, Decidable (P r b)]
+    (hpO : pOther = partner p)
     (hfs : eMarked.fSessions (PAKESessionKey.mk p sid) = some rec)
-    (hout : rec.outcome = none)
+    (hcf : conf = true ↔ rec.outcome.isSome = true) (hc : conf ≠ true)
     (hfr : st = .fresh → rec.status = .fresh)
     (hco : st = .compromised → rec.status = .compromised)
-    (hcomp : st = .compromised →
-      e' ∈ (if compCond then eMarked.applyNewKey keyLen κ C sid p (some key)
-        else PMF.pure (eMarked.applyAbort sid p)).support)
-    (hint : st = .interrupted → e' ∈ (PMF.pure (eMarked.applyAbort sid p)).support)
-    (hfreshe : st = .fresh →
-      e' ∈ (if (if partner p ∈ C then false
+    (he' : e' ∈ (match st with
+      | .compromised => if compCond then eMarked.applyNewKey keyLen κ C sid p (some key)
+        else PMF.pure (eMarked.applyAbort sid p)
+      | .interrupted => PMF.pure (eMarked.applyAbort sid p)
+      | .fresh => if (if pOther ∈ C then false
         else match pRec with
           | some r => match getB r with | some b => decide (P r b) | none => false
           | none => false) then eMarked.applyNewKey keyLen κ C sid p none
         else PMF.pure (eMarked.applyAbort sid p)).support)
-    (hfresh : st = .fresh → partner p ∉ C → ∀ r b, pRec = some r → getB r = some b → P r b →
+    (hfresh : st = .fresh → pOther ∉ C → ∀ r b, pRec = some r → getB r = some b → P r b →
       ∃ partnerRec pw,
         eMarked.fSessions (PAKESessionKey.mk (partner p) sid) = some partnerRec ∧
         eMarked.sessionPassword p rec = some pw ∧
@@ -254,6 +235,9 @@ private theorem confirm_dispatch_out {keyLen : ℕ → ℕ} {κ : ℕ} {C : Fins
         g.isFreshMatch C sid = true ∧
         ∀ partnerRec kP, eMarked.fSessions (PAKESessionKey.mk (partner p) sid) = some partnerRec →
           partnerRec.outcome = some (.key kP) → kP = k) := by
+  subst hpO
+  have hout : rec.outcome = none := Option.eq_none_iff_forall_ne_some.mpr fun _ ho =>
+    hc (hcf.mpr (by simp [ho]))
   have habort : e' ∈ (PMF.pure (eMarked.applyAbort sid p)).support →
       ∃ out : APAKEOutput (List Bool),
         e' = { eMarked with
@@ -267,10 +251,10 @@ private theorem confirm_dispatch_out {keyLen : ℕ → ℕ} {κ : ℕ} {C : Fins
     supp_cases h
     exact ⟨.abort, rfl, fun _ hk _ => by cases hk⟩
   cases st with
-  | interrupted => exact habort (hint rfl)
+  | interrupted => exact habort he'
   | compromised =>
     have hco' := hco rfl
-    have he' := hcomp rfl
+    dsimp only at he'
     by_cases htag : compCond
     · simp only [htag, ↓reduceIte, EagerIdealState.applyNewKey, hfs, hout, Option.isSome_none,
         Bool.false_eq_true, hco', Option.elim_some] at he'
@@ -280,7 +264,7 @@ private theorem confirm_dispatch_out {keyLen : ℕ → ℕ} {κ : ℕ} {C : Fins
       exact habort he'
   | fresh =>
     have hfr' := hfr rfl
-    have he' := hfreshe rfl
+    dsimp only at he'
     by_cases hpartC : partner p ∈ C
     · simp only [hpartC, ↓reduceIte, Bool.false_eq_true] at he'
       exact habort he'
@@ -460,22 +444,19 @@ private theorem ghostInv_server_step {C : Finset (Fin 2)} {g : GhostState} (hinv
       knownNodup := hinv.knownNodup, blindGuessesInv := hbg, blindTagCInv := htagC hfm_ne
       simSvr := fun sid' sv hsv => by
         dsimp only at hsv ⊢
-        by_cases hsid : sid' = sid
-        · subst hsid
-          simp only [Function.update_self, Option.some.injEq] at hsv
-          subst hsv
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · rcases Option.some.inj (by simpa using hsv) with rfl
           obtain ⟨h0, hfile, hrec, hact⟩ := hsimSvr_self
           exact ⟨h0, hfile, ⟨rec0', by simp, hrec⟩, hact⟩
-        · simp only [Function.update_of_ne hsid] at hsv
-          obtain ⟨h0, hfile, hrec, hact⟩ := hinv.simSvr sid' sv hsv
+        · obtain ⟨h0, hfile, hrec, hact⟩ :=
+            hinv.simSvr sid' sv (by simpa only [Function.update_of_ne hsid] using hsv)
           exact ⟨h0, hfile,
             by simpa only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] using hrec,
             fun h => hact_sub _ (hact h)⟩
       fSvr := fun sid' rec' hrec' => by
         dsimp only at hrec' ⊢
-        by_cases hsid : sid' = sid
-        · subst hsid
-          simp
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · simp
         · have hne := pakeKey_ne_of_ne (p := 0) hsid
           update_simp at hrec' ⊢
           exact hinv.fSvr sid' rec' hrec'
@@ -488,53 +469,42 @@ private theorem ghostInv_server_step {C : Finset (Fin 2)} {g : GhostState} (hinv
           fun h => hact_sub _ (hact h)⟩
       freshKeyAgree := fun sid' r0 r1 k0 k1 hfm h0' h1' ho0 ho1 => by
         simp only [Function.update_of_ne (hne10 sid')] at h1'
-        by_cases hsid : sid' = sid
-        · subst hsid
-          simp only [Function.update_self, Option.some.injEq] at h0'
-          subst h0'
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · rcases Option.some.inj (by simpa using h0') with rfl
           exact hfka_self r1 k0 k1 hfm h1' ho0 ho1
-        · rw [hfm_ne sid' hsid] at hfm
-          simp only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] at h0'
-          exact hinv.freshKeyAgree sid' r0 r1 k0 k1 hfm h0' h1' ho0 ho1
+        · exact hinv.freshKeyAgree sid' r0 r1 k0 k1 (hfm_ne sid' hsid ▸ hfm)
+            (by simpa only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] using h0') h1' ho0 ho1
       freshSvrKey := fun sid' sv r0 k0 hsv hfr' h0' ho0 => by
-        by_cases hsid : sid' = sid
-        · subst hsid
-          simp only [Function.update_self, Option.some.injEq] at hsv h0'
-          subst hsv
-          subst h0'
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · rcases Option.some.inj (by simpa using hsv) with rfl
+          rcases Option.some.inj (by simpa using h0') with rfl
           exact hfsk_self k0 hfr' ho0
         · rw [hfm_ne sid' hsid]
-          simp only [Function.update_of_ne hsid] at hsv
-          simp only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] at h0'
-          exact hinv.freshSvrKey sid' sv r0 k0 hsv hfr' h0' ho0
+          exact hinv.freshSvrKey sid' sv r0 k0
+            (by simpa only [Function.update_of_ne hsid] using hsv) hfr'
+            (by simpa only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] using h0') ho0
       freshClKey := fun sid' cl r1 k1 hcl hfr' h1' ho1 => by
         simp only [Function.update_of_ne (hne10 sid')] at h1'
-        by_cases hsid : sid' = sid
-        · subst hsid
-          exact hfck_self cl r1 k1 hcl hfr' h1' ho1
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · exact hfck_self cl r1 k1 hcl hfr' h1' ho1
         · rw [hfm_ne sid' hsid]
           exact hinv.freshClKey sid' cl r1 k1 hcl hfr' h1' ho1
       pakeOrderMem := fun k hk => by
         rcases hpo k hk with hk' | rfl
         · obtain ⟨h0', h1'⟩ := hinv.pakeOrderMem k hk'
           refine ⟨fun hp0 => ?_, h1'⟩
-          by_cases hsid : k.sid = sid
-          · subst hsid
-            simp
-          · simp only [Function.update_of_ne hsid]
-            exact h0' hp0
+          rcases eq_or_ne k.sid sid with heq | hsid
+          · simp [heq]
+          · simpa only [Function.update_of_ne hsid] using h0' hp0
         · exact ⟨fun _ => by simp, fun h => by simp at h⟩
       blindTagSInv := fun sid' tag' hts => by
         obtain ⟨hact, hcl, hmiss⟩ := hinv.blindTagSInv sid' tag' hts
         refine ⟨hact_sub _ hact, hcl, fun hnt hfm sv b₀ hsv hbn => ?_⟩
-        by_cases hsid : sid' = sid
-        · subst hsid
-          simp only [Function.update_self, Option.some.injEq] at hsv
-          subst hsv
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · rcases Option.some.inj (by simpa using hsv) with rfl
           exact htagS_self tag' b₀ hts hnt hfm hbn
-        · rw [hfm_ne sid' hsid] at hfm
-          simp only [Function.update_of_ne hsid] at hsv
-          exact hmiss (hth hnt) hfm sv b₀ hsv hbn }
+        · exact hmiss (hth hnt) (hfm_ne sid' hsid ▸ hfm) sv b₀
+            (by simpa only [Function.update_of_ne hsid] using hsv) hbn }
 
 private theorem ghostInv_client_step {C : Finset (Fin 2)} {g : GhostState} (hinv : GhostInv C g)
     (sid : PAKESessionId) {rec1' : APAKESessionRecord (List Bool)} {scVal : Option SimClientRec}
@@ -654,76 +624,60 @@ private theorem ghostInv_client_step {C : Finset (Fin 2)} {g : GhostState} (hinv
         exact hinv.fSvr sid' rec' hrec'
       fCl := fun sid' rec' hrec' => by
         dsimp only at hrec' ⊢
-        by_cases hsid : sid' = sid
-        · subst hsid
-          simp only [Function.update_self, Option.some.injEq] at hrec'
-          subst hrec'
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · rcases Option.some.inj (by simpa using hrec') with rfl
           simpa only [Function.update_self] using hfCl_self
-        · simp only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] at hrec'
-          simpa only [Function.update_of_ne hsid] using hinv.fCl sid' rec' hrec'
+        · simpa only [Function.update_of_ne hsid] using
+            hinv.fCl sid' rec'
+              (by simpa only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] using hrec')
       simCl := fun sid' cl' hcl' => by
         dsimp only at hcl' ⊢
-        by_cases hsid : sid' = sid
-        · subst hsid
-          simp only [Function.update_self] at hcl'
-          obtain ⟨h1, ⟨pw, hrec⟩, hact⟩ := hsimCl_self cl' hcl'
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · obtain ⟨h1, ⟨pw, hrec⟩, hact⟩ := hsimCl_self cl' (by simpa using hcl')
           exact ⟨h1, ⟨rec1', pw, by simp, hrec⟩, hact⟩
-        · simp only [Function.update_of_ne hsid] at hcl'
-          obtain ⟨h1, ⟨rec, pw, hfs, huid, hpw, hmem, hfr, hco, hcf, hbo⟩, hact⟩ :=
-            hinv.simCl sid' cl' hcl'
+        · obtain ⟨h1, ⟨rec, pw, hfs, huid, hpw, hmem, hfr, hco, hcf, hbo⟩, hact⟩ :=
+            hinv.simCl sid' cl' (by simpa only [Function.update_of_ne hsid] using hcl')
           exact ⟨h1, ⟨rec, pw,
             by simpa only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] using hfs,
             huid, hpw, hmem.imp id (hhk_sub _), hfr, hco, hcf, hbo⟩, fun h => hact_sub _ (hact h)⟩
       freshKeyAgree := fun sid' r0 r1 k0 k1 hfm h0' h1' ho0 ho1 => by
         simp only [Function.update_of_ne (hne01 sid')] at h0'
-        by_cases hsid : sid' = sid
-        · subst hsid
-          simp only [Function.update_self, Option.some.injEq] at h1'
-          subst h1'
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · rcases Option.some.inj (by simpa using h1') with rfl
           exact hfka_self r0 k0 k1 hfm h0' ho0 ho1
-        · rw [hfm_ne sid' hsid] at hfm
-          simp only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] at h1'
-          exact hinv.freshKeyAgree sid' r0 r1 k0 k1 hfm h0' h1' ho0 ho1
+        · exact hinv.freshKeyAgree sid' r0 r1 k0 k1 (hfm_ne sid' hsid ▸ hfm) h0'
+            (by simpa only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] using h1') ho0 ho1
       freshSvrKey := fun sid' sv r0 k0 hsv hfr' h0' ho0 => by
         simp only [Function.update_of_ne (hne01 sid')] at h0'
-        by_cases hsid : sid' = sid
-        · subst hsid
-          exact hfsk_self sv r0 k0 hsv hfr' h0' ho0
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · exact hfsk_self sv r0 k0 hsv hfr' h0' ho0
         · rw [hfm_ne sid' hsid]
           exact hinv.freshSvrKey sid' sv r0 k0 hsv hfr' h0' ho0
       freshClKey := fun sid' cl r1 k1 hcl hfr' h1' ho1 => by
-        by_cases hsid : sid' = sid
-        · subst hsid
-          simp only [Function.update_self, Option.some.injEq] at hcl h1'
-          subst h1'
-          exact hfck_self cl k1 hcl hfr' ho1
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · rcases Option.some.inj (by simpa using h1') with rfl
+          exact hfck_self cl k1 (by simpa using hcl) hfr' ho1
         · rw [hfm_ne sid' hsid]
-          simp only [Function.update_of_ne hsid] at hcl
-          simp only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] at h1'
-          exact hinv.freshClKey sid' cl r1 k1 hcl hfr' h1' ho1
+          exact hinv.freshClKey sid' cl r1 k1 (by simpa only [Function.update_of_ne hsid] using hcl)
+            hfr' (by simpa only [Function.update_of_ne (pakeKey_ne_of_ne hsid)] using h1') ho1
       pakeOrderMem := fun k hk => by
         rcases hpo k hk with hk' | ⟨rfl, hsome⟩
         · obtain ⟨h0', h1'⟩ := hinv.pakeOrderMem k hk'
           refine ⟨h0', fun hp1 => ?_⟩
-          by_cases hsid : k.sid = sid
-          · subst hsid
-            simp only [Function.update_self]
+          rcases eq_or_ne k.sid sid with heq | hsid
+          · simp only [heq, Function.update_self]
             cases hscv : scVal with
             | some _ => rfl
-            | none => exact absurd (h1' hp1) (by simp [hsc_none hscv])
-          · simp only [Function.update_of_ne hsid]
-            exact h1' hp1
+            | none => exact absurd (h1' hp1) (by simp [heq, hsc_none hscv])
+          · simpa only [Function.update_of_ne hsid] using h1' hp1
         · exact ⟨fun h => by simp at h, fun _ => by simp [hsome]⟩
       blindTagCInv := fun sid' tag' htc => by
         obtain ⟨hact, hsv, hmiss⟩ := hinv.blindTagCInv sid' tag' htc
         refine ⟨hact_sub _ hact, hsv, fun hnt hfm cl b₁ hcl hbn => ?_⟩
-        by_cases hsid : sid' = sid
-        · subst hsid
-          simp only [Function.update_self] at hcl
-          exact htagC_self tag' cl b₁ htc hnt hfm hcl hbn
-        · rw [hfm_ne sid' hsid] at hfm
-          simp only [Function.update_of_ne hsid] at hcl
-          exact hmiss (hth hnt) hfm cl b₁ hcl hbn }
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · exact htagC_self tag' cl b₁ htc hnt hfm (by simpa using hcl) hbn
+        · exact hmiss (hth hnt) (hfm_ne sid' hsid ▸ hfm) cl b₁
+            (by simpa only [Function.update_of_ne hsid] using hcl) hbn }
 
 /-! ### 2. `ghostEvalRO` preserves `GhostInv` -/
 
@@ -791,153 +745,190 @@ private theorem ghostInv_ro_move (C : Finset (Fin 2)) (hq : PAKEtoAPAKEHashQuery
       blindGuessesInv := hblind, blindTagSInv := hinv.blindTagSInv
       blindTagCInv := hinv.blindTagCInv }
 
-private theorem ghostEvalRO_fresh_branch_inv (C : Finset (Fin 2))
-    (hq : PAKEtoAPAKEHashQuery) (g : GhostState) (hinv : GhostInv C g)
-    (ha : g.e.roCache.lookup hq = none) (v : List Bool) (hfix_none : g.fixedRO hq = none)
-    (hnotFile : ∀ pwReg sf, (0 : Fin 2) ∈ C → g.e.files hq.uid = some (pwReg, sf) →
-      ¬ (sf.salt = hq.salt ∧ hq.pw = pwReg)) :
-    GhostInv C
-      { g with
-        e := { g.e with roCache := (hq, v) :: g.e.roCache }
-        fixedRO := Function.update g.fixedRO hq none
-        honestKeys := g.honestKeys.filter (· != hq)
-        eagerROColl := g.eagerROColl || decide (v ∈ g.knownROOutputs)
-        eagerBlindHit :=
-          g.eagerBlindHit || g.blindGuesses.any (fun p => p.1 == hq && p.2 == v) } := by
-  refine ghostInv_ro_move C hq v g hinv ha _ _ ?_ ?_ ?_
-  · intro u pw sf' h0' hf
-    have hne : ({ uid := u, salt := sf'.salt, pw := pw } : PAKEtoAPAKEHashQuery) ≠ hq :=
-      fun heq => by
-        have hu : u = hq.uid := congrArg PAKEtoAPAKEHashQuery.uid heq
-        subst hu
-        exact hnotFile pw sf' h0' hf
-          ⟨congrArg PAKEtoAPAKEHashQuery.salt heq, (congrArg PAKEtoAPAKEHashQuery.pw heq).symm⟩
-    rcases hinv.fileFixed u pw sf' h0' hf with hl | hr
-    · exact Or.inl (by simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hne] using hl)
-    · exact Or.inr (by simpa [Function.update_of_ne hne] using hr)
-  · intro hnc
-    simp only [Bool.or_eq_false_iff] at hnc
-    have hnm : v ∉ g.knownROOutputs := by simpa using hnc.2
-    have hcongr : (g.honestKeys.filter (· != hq)).filterMap (Function.update g.fixedRO hq none) =
-        g.honestKeys.filterMap g.fixedRO := by
-      have h1 : (g.honestKeys.filter (· != hq)).filterMap (Function.update g.fixedRO hq none) =
-          (g.honestKeys.filter (· != hq)).filterMap g.fixedRO :=
-        List.filterMap_congr rfl fun x hx => by
-          rw [Function.update_of_ne (bne_iff_ne.mp (List.mem_filter.mp hx).2)]
-      rw [h1]
-      induction g.honestKeys with
-      | nil => rfl
-      | cons hd tl ih =>
-        by_cases heq : hd = hq
-        · subst heq
-          simp only [List.filter_cons, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-            List.filterMap_cons, hfix_none, ih]
-        · simp only [List.filter_cons, bne_iff_ne.mpr heq, ↓reduceIte, List.filterMap_cons, ih]
-    rw [hcongr]
-    simpa only [List.map_cons, List.cons_append, List.nodup_cons] using ⟨hnm, hinv.knownNodup hnc.1⟩
-  · intro q' rwG hbg
-    obtain ⟨hfx, hmem, hmiss⟩ := hinv.blindGuessesInv q' rwG hbg
-    by_cases hqk : q' = hq
-    · subst hqk
-      refine ⟨by simp, Or.inl (by simp), fun hnb heq => ?_⟩
-      simp only [Bool.or_eq_false_iff] at hnb
-      simp only [List.lookup_cons, beq_self_eq_true, Option.some.injEq] at heq
-      subst heq
-      have hany : g.blindGuesses.any (fun p => p.1 == q' && p.2 == v) = true :=
-        List.any_eq_true.mpr ⟨(q', v), hbg, by simp⟩
-      rw [hany] at hnb
-      cases hnb.2
-    · refine ⟨by simp only [Function.update_of_ne hqk]; exact hfx, ?_, fun hnb => ?_⟩
-      · rcases hmem with hl | hr
-        · exact Or.inl (by simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hqk] using hl)
-        · exact Or.inr (List.mem_filter.mpr ⟨hr, bne_iff_ne.mpr hqk⟩)
-      · simp only [Bool.or_eq_false_iff] at hnb
-        simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hqk] using hmiss hnb.1
-
 /-- `ghostEvalRO` preserves `GhostInv`. -/
 theorem ghostEvalRO_preserves_ghostInv (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (hq : PAKEtoAPAKEHashQuery) (g : GhostState) (hinv : GhostInv C g)
     (v : List Bool) (g' : GhostState)
     (hm : (v, g') ∈ (ghostEvalRO outLen κ C hq g).support) :
     GhostInv C g' := by
-  dsimp only [ghostEvalRO] at hm
   cases ha : g.e.roCache.lookup hq with
-  | some w => exact ghostInv_of_pure_self hinv (by simpa only [ha] using hm)
+  | some w => exact ghostInv_of_pure_self hinv (by simpa only [ghostEvalRO, ha] using hm)
   | none =>
-    simp only [ha] at hm
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte] at hm
-      cases hgf : g.e.files hq.uid with
-      | none =>
-        simp only [hgf, Bool.false_eq_true, ↓reduceIte] at hm
-        supp_cases hm with ⟨w, _, rfl, rfl⟩
-        have hfix_none : g.fixedRO hq = none :=
-          Option.eq_none_iff_forall_ne_some.mpr fun val hfx => by
-            obtain ⟨_, _, _, hf, _⟩ := hinv.fixedFile hq val hfx
-            rw [hgf] at hf
-            cases hf
-        exact ghostEvalRO_fresh_branch_inv C hq g hinv ha w hfix_none
-          fun _ _ _ hf => by rw [hgf] at hf; cases hf
-      | some x =>
-        rcases x with ⟨pwReg, sf⟩
-        simp only [hgf] at hm
-        by_cases hmatch : sf.salt = hq.salt ∧ hq.pw = pwReg
-        · simp only [hmatch, and_self, decide_true, ↓reduceIte] at hm
-          supp_cases hm
-          rcases hmatch with ⟨hsalt, hpw⟩
-          have hqeq : ({ uid := hq.uid, salt := sf.salt, pw := pwReg } : PAKEtoAPAKEHashQuery) =
-              hq := by cases hq; dsimp only at hsalt hpw; simp [hsalt, hpw]
-          have hff := hinv.fileFixed hq.uid pwReg sf h0 hgf
-          dsimp only at hff
-          rw [hqeq, ha] at hff
-          have hfix : g.fixedRO hq = some sf.rw := hff.resolve_left (by simp)
-          have hqK : hq ∈ g.honestKeys := hinv.fixedSub hq (by simp [hfix])
-          refine ghostInv_ro_move C hq sf.rw g hinv ha g.eagerROColl g.eagerBlindHit ?_ ?_ ?_
-          · intro u pw sf' h0' hf
-            by_cases hqk : ({ uid := u, salt := sf'.salt, pw := pw } : PAKEtoAPAKEHashQuery) = hq
-            · have hu : u = hq.uid := congrArg PAKEtoAPAKEHashQuery.uid hqk
-              subst hu
-              rw [hgf, Option.some.injEq, Prod.mk.injEq] at hf
-              rcases hf with ⟨rfl, rfl⟩
-              exact Or.inl (by simp [hqk])
-            · rcases hinv.fileFixed u pw sf' h0' hf with hl | hr
-              · exact Or.inl (by simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hqk] using hl)
-              · exact Or.inr (by simpa [Function.update_of_ne hqk] using hr)
-          · intro hnc
-            exact (ghost_roOutputs_move_perm g hinv.nodupHonest g.fixedRO hq sf.rw hqK
-              hfix).nodup_iff.mpr (hinv.knownNodup hnc)
-          · intro q' rwG hbg
-            obtain ⟨hfx, hmem, hmiss⟩ := hinv.blindGuessesInv q' rwG hbg
-            have hne : q' ≠ hq := fun h => by subst h; rw [hfx] at hfix; cases hfix
-            refine ⟨by simp only [Function.update_of_ne hne]; exact hfx, ?_, fun hnb => ?_⟩
-            · rcases hmem with hl | hr
-              · exact Or.inl (by simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hne] using hl)
-              · exact Or.inr (List.mem_filter.mpr ⟨hr, bne_iff_ne.mpr hne⟩)
-            · simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hne] using hmiss hnb
-        · simp only [hmatch, decide_false, Bool.false_eq_true, ↓reduceIte] at hm
-          supp_cases hm with ⟨w, _, rfl, rfl⟩
-          have hfix_none : g.fixedRO hq = none :=
-            Option.eq_none_iff_forall_ne_some.mpr fun val hfx => by
-              obtain ⟨_, pw', sf', hf', hs', hp', _⟩ := hinv.fixedFile hq val hfx
-              rw [hgf, Option.some.injEq, Prod.mk.injEq] at hf'
-              rcases hf' with ⟨rfl, rfl⟩
-              exact absurd ⟨hs', hp'⟩ hmatch
-          exact ghostEvalRO_fresh_branch_inv C hq g hinv ha w hfix_none fun pw' sf' _ hf' => by
-            rw [hgf, Option.some.injEq, Prod.mk.injEq] at hf'
-            rcases hf' with ⟨rfl, rfl⟩
-            exact hmatch
-    · simp only [h0, ↓reduceIte, Bool.false_eq_true] at hm
+    by_cases hmf : (0 : Fin 2) ∈ C ∧ ∃ pwReg sf, g.e.files hq.uid = some (pwReg, sf) ∧
+        sf.salt = hq.salt ∧ hq.pw = pwReg
+    · rcases hmf with ⟨h0, pwReg, sf, hgf, hsalt, hpw⟩
+      simp only [ghostEvalRO, ha, h0, ↓reduceIte, hgf, hsalt, hpw, and_self] at hm
+      supp_cases hm
+      have hqeq : ({ uid := hq.uid, salt := sf.salt, pw := pwReg } : PAKEtoAPAKEHashQuery) = hq :=
+        by cases hq; dsimp only at hsalt hpw; simp [hsalt, hpw]
+      have hfix : g.fixedRO hq = some sf.rw := by
+        simpa [hqeq, ha] using hinv.fileFixed hq.uid pwReg sf h0 hgf
+      have hqK : hq ∈ g.honestKeys := hinv.fixedSub hq (by simp [hfix])
+      refine ghostInv_ro_move C hq sf.rw g hinv ha g.eagerROColl g.eagerBlindHit ?_ ?_ ?_
+      · intro u pw sf' h0' hf
+        by_cases hqk : ({ uid := u, salt := sf'.salt, pw := pw } : PAKEtoAPAKEHashQuery) = hq
+        · rcases congrArg PAKEtoAPAKEHashQuery.uid hqk with rfl
+          rcases Prod.mk.inj (Option.some.inj (hgf.symm.trans hf)) with ⟨rfl, rfl⟩
+          exact Or.inl (by simp [hqk])
+        · exact (hinv.fileFixed u pw sf' h0' hf).imp
+            (fun hl => by simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hqk] using hl)
+            (fun hr => by simpa [Function.update_of_ne hqk] using hr)
+      · intro hnc
+        exact (ghost_roOutputs_move_perm g hinv.nodupHonest g.fixedRO hq sf.rw hqK
+          hfix).nodup_iff.mpr (hinv.knownNodup hnc)
+      · intro q' rwG hbg
+        obtain ⟨hfx, hmem, hmiss⟩ := hinv.blindGuessesInv q' rwG hbg
+        have hne : q' ≠ hq := fun h => by subst h; rw [hfx] at hfix; cases hfix
+        refine ⟨by simp only [Function.update_of_ne hne]; exact hfx,
+          hmem.imp (fun hl => by simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hne] using hl)
+            (fun hr => List.mem_filter.mpr ⟨hr, bne_iff_ne.mpr hne⟩),
+          fun hnb => by simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hne] using hmiss hnb⟩
+    · rw [ghostEvalRO_of_not_exposed outLen κ C hq g ha hmf] at hm
       supp_cases hm with ⟨w, _, rfl, rfl⟩
       have hfix_none : g.fixedRO hq = none :=
-        Option.eq_none_iff_forall_ne_some.mpr fun val hfx => absurd (hinv.fixedFile hq val hfx).1 h0
-      exact ghostEvalRO_fresh_branch_inv C hq g hinv ha w hfix_none fun _ _ h0' _ => absurd h0' h0
+        Option.eq_none_iff_forall_ne_some.mpr fun val hfx => by
+          obtain ⟨h0, pw', sf', hf', hs', hp', _⟩ := hinv.fixedFile hq val hfx
+          exact hmf ⟨h0, pw', sf', hf', hs', hp'⟩
+      refine ghostInv_ro_move C hq w g hinv ha _ _ ?_ ?_ ?_
+      · intro u pw sf' h0' hf
+        have hne : ({ uid := u, salt := sf'.salt, pw := pw } : PAKEtoAPAKEHashQuery) ≠ hq :=
+          fun heq => by
+            rcases congrArg PAKEtoAPAKEHashQuery.uid heq with rfl
+            exact hmf ⟨h0', pw, sf', hf, congrArg PAKEtoAPAKEHashQuery.salt heq,
+              (congrArg PAKEtoAPAKEHashQuery.pw heq).symm⟩
+        exact (hinv.fileFixed u pw sf' h0' hf).imp
+          (fun hl => by simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hne] using hl)
+          (fun hr => by simpa [Function.update_of_ne hne] using hr)
+      · intro hnc
+        rcases Bool.or_eq_false_iff.mp hnc with ⟨hnc1, hnc2⟩
+        have hcongr :
+            (g.honestKeys.filter (· != hq)).filterMap (Function.update g.fixedRO hq none) =
+            g.honestKeys.filterMap g.fixedRO := by
+          induction g.honestKeys with
+          | nil => rfl
+          | cons hd tl ih =>
+            rcases eq_or_ne hd hq with rfl | heq
+            · simp [hfix_none, ih]
+            · simp [bne_iff_ne.mpr heq, List.filterMap_cons, Function.update_of_ne heq, ih]
+        rw [hcongr]
+        simpa only [List.map_cons, List.cons_append, List.nodup_cons] using
+          ⟨decide_eq_false_iff_not.mp hnc2, hinv.knownNodup hnc1⟩
+      · intro q' rwG hbg
+        obtain ⟨hfx, hmem, hmiss⟩ := hinv.blindGuessesInv q' rwG hbg
+        rcases eq_or_ne q' hq with rfl | hqk
+        · refine ⟨by simp, Or.inl (by simp), fun hnb heq => ?_⟩
+          rcases Bool.or_eq_false_iff.mp hnb with ⟨_, hnb2⟩
+          rcases Option.some.inj (by simpa [List.lookup_cons] using heq) with rfl
+          have htr : (g.blindGuesses.any fun p => p.1 == q' && p.2 == w) = true :=
+            List.any_eq_true.mpr ⟨(q', w), hbg, by simp⟩
+          exact Bool.false_ne_true (hnb2.symm.trans htr)
+        · refine ⟨by simp only [Function.update_of_ne hqk]; exact hfx,
+            hmem.imp (fun hl => by simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hqk] using hl)
+              (fun hr => List.mem_filter.mpr ⟨hr, bne_iff_ne.mpr hqk⟩),
+            fun hnb => by
+              simpa [List.lookup_cons, beq_eq_false_iff_ne.mpr hqk] using
+                hmiss (Bool.or_eq_false_iff.mp hnb).1⟩
 
 /-! ### 3. Party-input `ghostStep` preserves `GhostInv` -/
 
-/-- `storePwdFile` preserves `GhostInv` while `saltBad = false`. -/
+/-- Inserting a fresh password file for an unregistered `uid` with `salt ∉ g.allROSalts` preserves
+`GhostInv C` for any resulting `saltBad` flag `sb'`. -/
+theorem ghostInv_storePwdFile_fresh (C : Finset (Fin 2)) (uid : APAKEUserId)
+    (pw salt rw_e rw : List Bool) (g : GhostState) (hinv : GhostInv C g)
+    (hgf : g.e.files uid = none) (hhit : salt ∉ g.allROSalts)
+    (h0eq : (0 : Fin 2) ∈ C → rw_e = rw) (sb' : Bool) :
+    let hq : PAKEtoAPAKEHashQuery := { uid := uid, salt := salt, pw := pw }
+    GhostInv C
+      { g with
+        e := { g.e with files := Function.update g.e.files uid (some (pw, { salt, rw := rw_e })) }
+        fixedRO := if (0 : Fin 2) ∈ C then Function.update g.fixedRO hq (some rw) else g.fixedRO
+        honestKeys := hq :: g.honestKeys
+        saltBad := sb'
+        eagerROColl := g.eagerROColl ||
+          (decide ((0 : Fin 2) ∈ C) && decide (rw ∈ g.knownROOutputs)) } := by
+  intro hq
+  obtain ⟨ha_none, hk_nm⟩ := notMem_ro_of_notMem_allROSalts (hq := hq) hhit
+  have hinv1 := ghostInv_cons_honestKey hinv ha_none hk_nm
+  have hne_uid (u pw' sf') (hf : g.e.files u = some (pw', sf')) : u ≠ uid :=
+    fun hu => by cases (hu ▸ hgf).symm.trans hf
+  set g1 : GhostState :=
+    { g with
+      e := { g.e with files := Function.update g.e.files uid (some (pw, { salt, rw := rw_e })) }
+      fixedRO := if (0 : Fin 2) ∈ C then Function.update g.fixedRO hq (some rw) else g.fixedRO
+      honestKeys := hq :: g.honestKeys, saltBad := sb'
+      eagerROColl := g.eagerROColl ||
+        (decide ((0 : Fin 2) ∈ C) && decide (rw ∈ g.knownROOutputs)) }
+  have hfm_eq := GhostState.isFreshMatch_update_files_of_none hinv hgf pw { salt, rw := rw_e }
+    g1.fixedRO g1.honestKeys sb' g1.eagerROColl
+  exact
+    ({ nodupCache := hinv1.nodupCache, nodupHonest := hinv1.nodupHonest, disjRO := hinv1.disjRO
+       fSvr := hinv1.fSvr, fCl := hinv1.fCl, simCl := hinv1.simCl
+       nodupActive := hinv1.nodupActive, pakeOrderMem := hinv1.pakeOrderMem
+       fixedSub := fun q hq' => by
+         rcases eq_or_ne q hq with rfl | hqk
+         · exact List.mem_cons_self ..
+         · dsimp only [g1] at hq'
+           split_ifs at hq' <;>
+             exact hinv1.fixedSub q (by simpa [Function.update_of_ne hqk] using hq')
+       fixedFile := fun q val hv => by
+         dsimp only [g1] at hv ⊢
+         split_ifs at hv with h0
+         · rcases eq_or_ne q hq with rfl | hqk
+           · exact ⟨h0, pw, { salt, rw := rw_e }, by simp [hq], rfl, rfl,
+               by simpa [h0eq h0] using hv⟩
+           · obtain ⟨_, pwR, sfR, hfR, hsR, hpR, hrR⟩ :=
+               hinv.fixedFile q val (by rwa [Function.update_of_ne hqk] at hv)
+             exact ⟨h0, pwR, sfR, by rwa [Function.update_of_ne (hne_uid q.uid _ _ hfR)],
+               hsR, hpR, hrR⟩
+         · exact absurd (hinv.fixedFile q val hv).1 h0
+       fileRO := fun u pw' sf' hf => by
+         rcases eq_or_ne u uid with rfl | hu
+         · rcases Prod.mk.inj (Option.some.inj (by simpa [g1] using hf)) with ⟨rfl, rfl⟩
+           exact Or.inr (List.mem_cons_self ..)
+         · exact hinv1.fileRO u pw' sf' (by simpa [g1, Function.update_of_ne hu] using hf)
+       fileFixed := fun u pw' sf' h0 hf => by
+         simp only [g1, h0, ↓reduceIte] at hf ⊢
+         rcases eq_or_ne u uid with rfl | hu
+         · rcases Prod.mk.inj (Option.some.inj (by simpa using hf)) with ⟨rfl, rfl⟩
+           exact Or.inr (by simp [hq, h0eq h0])
+         · have hne : ({ uid := u, salt := sf'.salt, pw := pw' } : PAKEtoAPAKEHashQuery) ≠ hq :=
+             fun h => hu (congrArg PAKEtoAPAKEHashQuery.uid h)
+           exact (hinv.fileFixed u pw' sf' h0 (by rwa [Function.update_of_ne hu] at hf)).imp id
+             fun hr => by rwa [Function.update_of_ne hne]
+       simSvr := fun sid sv hsv => by
+         obtain ⟨h0, ⟨pw', sf', hfs, hs'⟩, hrec, hact⟩ := hinv.simSvr sid sv hsv
+         exact ⟨h0, ⟨pw', sf', by simp [g1, Function.update_of_ne (hne_uid sv.uid _ _ hfs), hfs],
+           hs'⟩, hrec, hact⟩
+       freshKeyAgree := fun sid r0 r1 k0 k1 hfm =>
+         hinv.freshKeyAgree sid r0 r1 k0 k1 (hfm_eq sid ▸ hfm)
+       freshSvrKey := fun sid sv r0 k0 hsv hfr h0 ho =>
+         (hfm_eq sid).symm ▸ hinv.freshSvrKey sid sv r0 k0 hsv hfr h0 ho
+       freshClKey := fun sid cl r1 k1 hcl hfr h1 ho =>
+         (hfm_eq sid).symm ▸ hinv.freshClKey sid cl r1 k1 hcl hfr h1 ho
+       knownNodup := fun hnc => by
+         by_cases h0 : (0 : Fin 2) ∈ C
+         · simp only [g1, GhostState.knownROOutputs, h0, decide_true, ↓reduceIte, Bool.true_and,
+             Bool.or_eq_false_iff, List.filterMap_cons, Function.update_self] at hnc ⊢
+           rw [List.filterMap_congr rfl fun x hx =>
+             Function.update_of_ne (show x ≠ hq from fun h => hk_nm (h ▸ hx)) _ _]
+           exact List.perm_middle.nodup_iff.mpr
+             (List.nodup_cons.mpr ⟨decide_eq_false_iff_not.mp hnc.2, hinv.knownNodup hnc.1⟩)
+         · simpa [GhostState.knownROOutputs, g1, h0] using
+             hinv1.knownNodup (by simpa [g1, h0] using hnc)
+       blindGuessesInv := fun q' rwG hbg => by
+         obtain ⟨hfx, hmem, hmiss⟩ := hinv1.blindGuessesInv q' rwG hbg
+         have hne : q' ≠ hq := fun h =>
+           ((h ▸ hinv.blindGuessesInv q' rwG hbg).2.1).elim (by simp [ha_none]) hk_nm
+         exact ⟨by simp only [g1]; update_simp [hne]; exact hfx, hmem, hmiss⟩
+       blindTagSInv := fun sid tagS hts => (hinv.blindTagSInv sid tagS hts).imp id fun ⟨hcl, m⟩ =>
+         ⟨hcl, fun hnt hfm => m hnt (hfm_eq sid ▸ hfm)⟩
+       blindTagCInv := fun sid tagC htc => (hinv.blindTagCInv sid tagC htc).imp id fun ⟨hsv, m⟩ =>
+         ⟨hsv, fun hnt hfm => m hnt (hfm_eq sid ▸ hfm)⟩ } : GhostInv C g1)
+
+/-- `storePwdFile` preserves `GhostInv` while `saltBad` remains `false`. -/
 theorem ghostStep_storePwdFile_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (uid : APAKEUserId) (pw : List Bool)
-    (g : GhostState) (hinv : GhostInv C g) (hgood : g.saltBad = false)
+    (g : GhostState) (hinv : GhostInv C g)
     (a : PAKEtoAPAKELocalExecSpec (.inl (i, .storePwdFile uid pw))) (g' : GhostState)
     (hm : (a, g') ∈
       (ghostStep saltLen outLen keyLen kcLen κ C (.inl (i, .storePwdFile uid pw)) g).support)
@@ -950,98 +941,13 @@ theorem ghostStep_storePwdFile_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
   | none =>
     simp only [hgf] at hm
     supp_cases hm with ⟨salt, _, rw, _, rfl, rfl⟩
-    have hsalt_nm : salt ∉ g.allROSalts := by simpa [hgood] using hgood'
-    set hq : PAKEtoAPAKEHashQuery := { uid := uid, salt := salt, pw := pw }
-    obtain ⟨ha_none, hk_nm⟩ := notMem_ro_of_notMem_allROSalts (hq := hq) hsalt_nm
-    have hinv1 := ghostInv_cons_honestKey hinv ha_none hk_nm
-    have hknownF : ((g.e.roCache.lookup hq).isSome || decide (hq ∈ g.honestKeys)) = false := by
-      simp [ha_none, hk_nm]
-    have hne_uid (u) (pw') (sf') (hf : g.e.files u = some (pw', sf')) : u ≠ uid :=
-      fun hu => by cases (hu ▸ hgf).symm.trans hf
-    simp only [hknownF, Bool.not_false, Bool.true_and, ↓reduceIte]
-    set g1 : GhostState :=
-      { g with
-        e := { g.e with files := Function.update g.e.files uid (some (pw, { salt, rw })) }
-        fixedRO := if (decide ((0 : Fin 2) ∈ C)) = true then
-            Function.update g.fixedRO hq (some rw) else g.fixedRO
-        honestKeys := hq :: g.honestKeys, saltBad := g.saltBad || decide (salt ∈ g.allROSalts)
-        eagerROColl := g.eagerROColl ||
-          (decide ((0 : Fin 2) ∈ C) && decide (rw ∈ g.knownROOutputs)) }
-    have hfm_eq := GhostState.isFreshMatch_update_files_of_none hinv hgf pw { salt, rw }
-      g1.fixedRO g1.honestKeys g1.saltBad g1.eagerROColl
-    exact
-      ({ nodupCache := hinv1.nodupCache, nodupHonest := hinv1.nodupHonest, disjRO := hinv1.disjRO
-         fSvr := hinv1.fSvr, fCl := hinv1.fCl, simCl := hinv1.simCl
-         nodupActive := hinv1.nodupActive, pakeOrderMem := hinv1.pakeOrderMem
-         fixedSub := fun q hq' => by
-           by_cases hqk : q = hq
-           · exact hqk ▸ List.mem_cons_self ..
-           · dsimp only [g1] at hq'
-             split_ifs at hq' <;>
-               exact hinv1.fixedSub q (by simpa [Function.update_of_ne hqk] using hq')
-         fixedFile := fun q val hv => by
-           dsimp only [g1] at hv ⊢
-           split_ifs at hv with h0
-           · rw [decide_eq_true_eq] at h0
-             by_cases hqk : q = hq
-             · exact ⟨h0, pw, { salt, rw }, by simp [hqk, hq], hqk ▸ rfl, hqk ▸ rfl,
-                 by simpa [hqk] using hv⟩
-             · obtain ⟨_, pwR, sfR, hfR, hsR, hpR, hrR⟩ :=
-                 hinv.fixedFile q val (by rwa [Function.update_of_ne hqk] at hv)
-               exact ⟨h0, pwR, sfR, by rwa [Function.update_of_ne (hne_uid q.uid _ _ hfR)],
-                 hsR, hpR, hrR⟩
-           · exact absurd (hinv.fixedFile q val hv).1 (by simpa using h0)
-         fileRO := fun u pw' sf' hf => by
-           dsimp only [g1] at hf ⊢
-           by_cases hu : u = uid
-           · rcases Prod.mk.inj (Option.some.inj (by simpa [hu] using hf)) with ⟨rfl, rfl⟩
-             exact Or.inr (hu ▸ List.mem_cons_self ..)
-           · exact hinv1.fileRO u pw' sf' (by rwa [Function.update_of_ne hu] at hf)
-         fileFixed := fun u pw' sf' h0 hf => by
-           dsimp only [g1] at hf ⊢
-           simp only [h0, decide_true, ↓reduceIte]
-           by_cases hu : u = uid
-           · rcases Prod.mk.inj (Option.some.inj (by simpa [hu] using hf)) with ⟨rfl, rfl⟩
-             exact Or.inr (by simp [hu, hq])
-           · have hne : ({ uid := u, salt := sf'.salt, pw := pw' } : PAKEtoAPAKEHashQuery) ≠ hq :=
-               fun h => hu (congrArg PAKEtoAPAKEHashQuery.uid h)
-             exact (hinv.fileFixed u pw' sf' h0 (by rwa [Function.update_of_ne hu] at hf)).imp id
-               fun hr => by rwa [Function.update_of_ne hne]
-         simSvr := fun sid sv hsv => by
-           obtain ⟨h0, ⟨pw', sf', hfs, hs'⟩, hrec, hact⟩ := hinv.simSvr sid sv hsv
-           exact ⟨h0, ⟨pw', sf',
-             by dsimp only [g1]; rwa [Function.update_of_ne (hne_uid sv.uid _ _ hfs)], hs'⟩,
-             hrec, hact⟩
-         freshKeyAgree := fun sid r0 r1 k0 k1 hfm =>
-           hinv.freshKeyAgree sid r0 r1 k0 k1 (hfm_eq sid ▸ hfm)
-         freshSvrKey := fun sid sv r0 k0 hsv hfr h0 ho =>
-           (hfm_eq sid).symm ▸ hinv.freshSvrKey sid sv r0 k0 hsv hfr h0 ho
-         freshClKey := fun sid cl r1 k1 hcl hfr h1 ho =>
-           (hfm_eq sid).symm ▸ hinv.freshClKey sid cl r1 k1 hcl hfr h1 ho
-         knownNodup := fun hnc => by
-           dsimp only [g1, GhostState.knownROOutputs] at hnc ⊢
-           by_cases h0 : (0 : Fin 2) ∈ C
-           · simp only [h0, decide_true, ↓reduceIte, Bool.true_and, Bool.or_eq_false_iff] at hnc ⊢
-             have hcongr := List.filterMap_congr (f := Function.update g.fixedRO hq (some rw))
-               (g := g.fixedRO) rfl fun x hx => by
-                 rw [Function.update_of_ne (show x ≠ hq from fun h => hk_nm (h ▸ hx))]
-             simp only [List.filterMap_cons, Function.update_self, hcongr]
-             exact List.perm_middle.nodup_iff.mpr
-               (List.nodup_cons.mpr ⟨decide_eq_false_iff_not.mp hnc.2, hinv.knownNodup hnc.1⟩)
-           · simpa [GhostState.knownROOutputs, g1, h0] using
-               hinv1.knownNodup (by simpa [g1, h0] using hnc)
-         blindGuessesInv := fun q' rwG hbg => by
-           obtain ⟨hfx, hmem, hmiss⟩ := hinv1.blindGuessesInv q' rwG hbg
-           have hne : q' ≠ hq := fun h =>
-             ((h ▸ hinv.blindGuessesInv q' rwG hbg).2.1).elim (by simp [ha_none]) hk_nm
-           refine ⟨?_, hmem, hmiss⟩
-           dsimp only [g1]
-           update_simp [hne]
-           exact hfx
-         blindTagSInv := fun sid tagS hts => (hinv.blindTagSInv sid tagS hts).imp id fun ⟨hcl, m⟩ =>
-           ⟨hcl, fun hnt hfm => m hnt (hfm_eq sid ▸ hfm)⟩
-         blindTagCInv := fun sid tagC htc => (hinv.blindTagCInv sid tagC htc).imp id fun ⟨hsv, m⟩ =>
-           ⟨hsv, fun hnt hfm => m hnt (hfm_eq sid ▸ hfm)⟩ } : GhostInv C g1)
+    have hsalt_nm : salt ∉ g.allROSalts :=
+      decide_eq_false_iff_not.mp (Bool.or_eq_false_iff.mp hgood').2
+    obtain ⟨ha_none, hk_nm⟩ :=
+      notMem_ro_of_notMem_allROSalts (hq := { uid := uid, salt := salt, pw := pw }) hsalt_nm
+    have hinv' := ghostInv_storePwdFile_fresh C uid pw salt rw rw g hinv hgf hsalt_nm
+      (fun _ => rfl) (g.saltBad || decide (salt ∈ g.allROSalts))
+    by_cases h0 : (0 : Fin 2) ∈ C <;> simpa [ha_none, hk_nm, h0] using hinv'
 
 /-- `serverSession` preserves `GhostInv`. -/
 theorem ghostStep_serverSession_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -1213,6 +1119,37 @@ theorem ghostStep_deliverSalt_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
         (fun _ cl _ _ _ _ hcl hbn => by cases hcl; simp at hbn)
       simpa only [hfs_upd, g1] using hres
 
+private theorem blindTag_confirm_cons_inv {R : Type} {C : Finset (Fin 2)} {g : GhostState}
+    {sid : PAKESessionId} {tag : List Bool} {cond : Bool}
+    {oldList : List (PAKESessionId × List Bool)} {recMap : PAKESessionId → Option R}
+    {r rNew : R} {pakeBundle : R → Option PAKEKeyBundle} {pakeStatus : R → PAKEStatus}
+    {isFreshMatch' : PAKESessionId → Bool} {missProp : PAKESessionId → List Bool → Prop}
+    (hfm_eq : ∀ s', isFreshMatch' s' = g.isFreshMatch C s')
+    (hrec : recMap sid = some r) (hbnd : pakeBundle rNew = pakeBundle r)
+    (hst : pakeStatus rNew = pakeStatus r) (hact_new : cond = true → sid ∈ g.activeSids)
+    (hbn_new : cond = true → (pakeBundle r).isSome = true ∧ pakeStatus r ≠ .compromised)
+    (hmiss_new : cond = true → g.eagerTagHit = false → isFreshMatch' sid = true → missProp sid tag)
+    (hold_inv : ∀ s' t', (s', t') ∈ oldList →
+      s' ∈ g.activeSids ∧
+      (∃ r', recMap s' = some r' ∧ (pakeBundle r').isSome = true ∧ pakeStatus r' ≠ .compromised) ∧
+      (g.eagerTagHit = false → g.isFreshMatch C s' = true → missProp s' t')) :
+    ∀ s' t', (s', t') ∈ (if cond then (sid, tag) :: oldList else oldList) →
+      s' ∈ g.activeSids ∧
+      (∃ r', Function.update recMap sid (some rNew) s' = some r' ∧
+        (pakeBundle r').isSome = true ∧ pakeStatus r' ≠ .compromised) ∧
+      (g.eagerTagHit = false → isFreshMatch' s' = true → missProp s' t') := by
+  intro s' t' hmem
+  rcases blindTag_cons_mem hmem with ⟨heq, hcond⟩ | hold
+  · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
+    obtain ⟨hbn, hnc⟩ := hbn_new hcond
+    exact ⟨hact_new hcond, ⟨rNew, by simp, hbnd ▸ hbn, hst ▸ hnc⟩, hmiss_new hcond⟩
+  · obtain ⟨hact, ⟨r', hr', hbn', hnc'⟩, hmiss⟩ := hold_inv s' t' hold
+    refine ⟨hact, ?_, fun hnt hfm => hmiss hnt (hfm_eq s' ▸ hfm)⟩
+    rcases eq_or_ne s' sid with rfl | hne
+    · cases Option.some.inj (hrec.symm.trans hr')
+      exact ⟨rNew, by simp, hbnd ▸ hbn', hst ▸ hnc'⟩
+    · exact ⟨r', by rwa [Function.update_of_ne hne], hbn', hnc'⟩
+
 /-- `deliverServerConfirm` preserves `GhostInv`. -/
 theorem ghostStep_deliverServerConfirm_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (sid : PAKESessionId) (tagS : List Bool)
@@ -1236,38 +1173,28 @@ theorem ghostStep_deliverServerConfirm_inv (saltLen outLen keyLen kcLen : ℕ �
       supp_cases hm with ⟨e', he', rfl, rfl⟩
       obtain ⟨_, ⟨rec1, pw1, hfs1, huid1, hpw1, hmem1, hfr1, hco1, hcf1, _⟩, hact1⟩ :=
         hinv.simCl sid cl hsc
-      have hout1 : rec1.outcome = none := Option.eq_none_iff_forall_ne_some.mpr fun _ ho =>
-        hc (hcf1.mpr (by simp [ho]))
-      let eMarked : EagerIdealState :=
-        { g.e with
-          simClients := Function.update g.e.simClients sid (some { cl with confirmed := true }) }
+      let eMarked : EagerIdealState := { g.e with
+        simClients := Function.update g.e.simClients sid (some { cl with confirmed := true }) }
       obtain ⟨out, rfl, hout_prop⟩ := confirm_dispatch_out (g := g) (eMarked := eMarked)
-        (key := b₁.key) (compCond := tagS = b₁.kcS) (pRec := g.e.simServers sid)
+        (pOther := 0) (key := b₁.key) (compCond := tagS = b₁.kcS) (pRec := g.e.simServers sid)
         (getB := SimServerRec.pakeBundle)
         (P := fun sv b₀ => sv.pakeStatus = .fresh ∧ sv.uid = cl.uid ∧ sv.salt = cl.salt ∧
           tagS = b₀.kcS)
-        hfs1 hout1 hfr1 hco1
-        (fun hst => by simpa only [hst, eMarked, hbn] using he')
-        (fun hst => by simpa only [hst, eMarked, hbn] using he')
-        (fun hst => by
-          cases hss : g.e.simServers sid with
-          | none => simpa only [hst, hss, partner, show (1 : Fin 2) - 1 = 0 by decide, eMarked, hbn]
-              using he'
-          | some sv =>
-            cases hsb : sv.pakeBundle <;>
-              simpa only [hst, hss, hsb, partner, show (1 : Fin 2) - 1 = 0 by decide, eMarked, hbn]
-                using he')
-        fun hst h0' sv b₀ hss hsb hacc => by
-          have h0 : (0 : Fin 2) ∉ C := by simpa [partner] using h0'
+        (by decide) hfs1 hcf1 hc hfr1 hco1
+        (by cases hst : cl.pakeStatus
+            · rcases hss : g.e.simServers sid with _ | ⟨_, _, _, _ | _, _⟩ <;>
+                simpa only [hst, hss, eMarked, hbn] using he'
+            · simpa only [hst, eMarked, hbn] using he'
+            · simpa only [hst, eMarked, hbn] using he')
+        fun hst h0 sv b₀ hss hsb ⟨hacc_fr, hacc_u, hacc_s, _⟩ => by
           obtain ⟨_, _, ⟨rec0, hfs0, hru0, _, hr0_fr, _⟩, _⟩ := hinv.simSvr sid sv hss
           refine ⟨rec0, pw1, by simpa [partner, eMarked] using hfs0,
             by simp [EagerIdealState.sessionPassword, hpw1],
-            hru0.trans (hacc.2.1.trans huid1.symm), hr0_fr hacc.1, fun hpw_eq => ?_⟩
+            hru0.trans (hacc_u.trans huid1.symm), hr0_fr hacc_fr, fun hpw_eq => ?_⟩
           simp only [partner, show (1 : Fin 2) - 1 = 0 by decide,
-            EagerIdealState.sessionPassword, eMarked, hru0, hacc.2.1, ↓reduceIte] at hpw_eq
+            EagerIdealState.sessionPassword, eMarked, hru0, hacc_u, ↓reduceIte] at hpw_eq
           simp [GhostState.isFreshMatch, GhostState.clientPw, GhostState.regPw, h0, h1, hss,
-            hsc, hfs1, hpw1, hacc.1, hsb, hst, hbn, hacc.2.1, hacc.2.2.1,
-            beq_iff_eq.mp hpw_eq]
+            hsc, hfs1, hpw1, hacc_fr, hsb, hst, hbn, hacc_u, hacc_s, beq_iff_eq.mp hpw_eq]
       have hfm_eq : ∀ sid', GhostState.isFreshMatch C { g with
           e := { eMarked with
             fSessions := Function.update eMarked.fSessions (PAKESessionKey.mk 1 sid)
@@ -1300,22 +1227,16 @@ theorem ghostStep_deliverServerConfirm_inv (saltLen outLen keyLen kcLen : ℕ �
         (fun cl' k1 hcl' hfr ho1 => by
           cases hcl'
           exact (hfm_eq sid).symm ▸ (hout_prop k1 (Option.some.inj ho1) hfr).1)
-        (fun _ sid' tag' hts => by
-          rcases blindTag_cons_mem hts with ⟨heq, hr⟩ | hold
-          · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-            simp only [Bool.and_eq_true, bne_iff_ne, Bool.not_eq_true'] at hr
-            refine ⟨hact1 (by simp [hbn]),
-              ⟨{ cl with confirmed := true }, by simp, by simp [hbn], hr.1⟩,
-              fun _ hfm sv b₀ hsv hsb heq' => ?_⟩
-            rw [idealAcceptServerConfirm_of_freshMatch (hfm_eq sid' ▸ hfm) hsc hsv hsb heq'] at hr
-            cases hr.2
-          · obtain ⟨hact, ⟨cl', hcl', hbn', hnc'⟩, hmiss⟩ := hinv.blindTagSInv sid' tag' hold
-            refine ⟨hact, ?_, fun hnt hfm => hmiss hnt (hfm_eq sid' ▸ hfm)⟩
-            by_cases hsid : sid' = sid
-            · subst hsid
-              cases Option.some.inj (hsc.symm.trans hcl')
-              exact ⟨{ cl with confirmed := true }, by simp, hbn', hnc'⟩
-            · exact ⟨cl', by rw [Function.update_of_ne hsid]; exact hcl', hbn', hnc'⟩)
+        (fun _ => blindTag_confirm_cons_inv
+          (cond := cl.pakeStatus != .compromised && !g.idealAcceptServerConfirm C sid cl b₁ tagS)
+          hfm_eq hsc rfl rfl (fun _ => hact1 (by simp [hbn]))
+          (fun hr => ⟨by simp [hbn], bne_iff_ne.mp ((Bool.and_eq_true _ _).mp hr).1⟩)
+          (fun hr _ hfm sv b₀ hsv hsb heq' => by
+            obtain ⟨h0, _, hsv_fr, hcl_fr, huid, hsalt, pw, hcp, hreg⟩ :=
+              isFreshMatch_unpack (hfm_eq sid ▸ hfm) hsv hsc
+            simp [GhostState.idealAcceptServerConfirm, hcl_fr, h0, hsv, hsb, hsv_fr, huid, hsalt,
+              heq', hcp, huid ▸ hreg] at hr)
+          hinv.blindTagSInv)
         (fun tagC cl' b₁' htc hnt hfm hcl' hbn' => by
           cases hcl'
           exact (hinv.blindTagCInv sid tagC htc).2.2 hnt (hfm_eq sid ▸ hfm) cl b₁' hsc hbn')
@@ -1343,43 +1264,30 @@ theorem ghostStep_deliverClientConfirm_inv (saltLen outLen keyLen kcLen : ℕ �
       supp_cases hm with ⟨e', he', rfl, rfl⟩
       obtain ⟨_, ⟨pw0, sf0, hgf0, hsalt0⟩, ⟨rec0, hfs0, huid0, hpw0, hfr0, hco0, hcf0, _⟩,
         hact0⟩ := hinv.simSvr sid sv hss
-      have hout0 : rec0.outcome = none := Option.eq_none_iff_forall_ne_some.mpr fun _ ho =>
-        hc (hcf0.mpr (by simp [ho]))
-      let eMarked : EagerIdealState :=
-        { g.e with
-          simServers := Function.update g.e.simServers sid (some { sv with confirmed := true }) }
-      have hfresh_cl (hst : sv.pakeStatus = .fresh) (h1' : partner 0 ∉ C) (cl : SimClientRec)
-          (b₁ : PAKEKeyBundle) (hsc : g.e.simClients sid = some cl) (hcb : cl.pakeBundle = some b₁)
-          (hacc : cl.pakeStatus = .fresh ∧ cl.uid = sv.uid ∧ cl.salt = sv.salt ∧ tagC = b₁.kcC) :
-          ∃ r pw, eMarked.fSessions (PAKESessionKey.mk (partner 0) sid) = some r ∧
-            eMarked.sessionPassword 0 rec0 = some pw ∧ r.uid = rec0.uid ∧ r.status = .fresh ∧
-            ((eMarked.sessionPassword (partner 0) r == some pw) = true →
-              g.isFreshMatch C sid = true) := by
-        have h1 : (1 : Fin 2) ∉ C := by simpa [partner] using h1'
-        obtain ⟨_, ⟨rec1, pw1, hfs1, hru1, hpw1, _, hr1_fr, _⟩, _⟩ := hinv.simCl sid cl hsc
-        refine ⟨rec1, pw0, by simpa [partner, eMarked] using hfs1,
-          by simp [EagerIdealState.sessionPassword, eMarked, huid0, hgf0],
-          hru1.trans (hacc.2.1.trans huid0.symm), hr1_fr hacc.1, fun hpw_eq => ?_⟩
-        simp only [partner, show (1 : Fin 2) - 0 = 1 by decide,
-          EagerIdealState.sessionPassword, hpw1, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
-          at hpw_eq
-        have hpw_eq' : pw0 = pw1 := (Option.some.inj (beq_iff_eq.mp hpw_eq)).symm
-        simp [GhostState.isFreshMatch, GhostState.clientPw, GhostState.regPw, h0, h1, hss,
-          hsc, hfs1, hpw1, hst, hbn, hacc.1, hcb, hacc.2.1, hacc.2.2.1, hgf0, hpw_eq']
-      obtain ⟨out, rfl, hout_prop⟩ := confirm_dispatch_out (g := g) (eMarked := eMarked) (p := 0)
-        (key := b₀.key) (compCond := tagC = b₀.kcC) (pRec := g.e.simClients sid)
-        (getB := SimClientRec.pakeBundle) hfs0 hout0 hfr0 hco0
-        (fun hst => by simpa only [hst, eMarked, hbn] using he')
-        (fun hst => by simpa only [hst, eMarked, hbn] using he')
-        (fun hst => by
-          cases hsc : g.e.simClients sid with
-          | none => simpa only [hst, hsc, partner, show (1 : Fin 2) - 0 = 1 by decide, eMarked, hbn]
-              using he'
-          | some cl =>
-            cases hcb : cl.pakeBundle <;>
-              simpa only [hst, hsc, hcb, partner, show (1 : Fin 2) - 0 = 1 by decide, eMarked, hbn]
-                using he')
-        hfresh_cl
+      let eMarked : EagerIdealState := { g.e with
+        simServers := Function.update g.e.simServers sid (some { sv with confirmed := true }) }
+      obtain ⟨out, rfl, hout_prop⟩ := confirm_dispatch_out (g := g) (eMarked := eMarked)
+        (p := 0) (pOther := 1) (key := b₀.key) (compCond := tagC = b₀.kcC)
+        (pRec := g.e.simClients sid) (getB := SimClientRec.pakeBundle)
+        (P := fun cl b₁ => cl.pakeStatus = .fresh ∧ cl.uid = sv.uid ∧ cl.salt = sv.salt ∧
+          tagC = b₁.kcC)
+        (by decide) hfs0 hcf0 hc hfr0 hco0
+        (by cases hst : sv.pakeStatus
+            · rcases hsc : g.e.simClients sid with _ | ⟨_, _, _, _ | _, _⟩ <;>
+                simpa only [hst, hsc, eMarked, hbn] using he'
+            · simpa only [hst, eMarked, hbn] using he'
+            · simpa only [hst, eMarked, hbn] using he')
+        fun hst h1 cl b₁ hsc hcb ⟨hacc_fr, hacc_u, hacc_s, _⟩ => by
+          obtain ⟨_, ⟨rec1, pw1, hfs1, hru1, hpw1, _, hr1_fr, _⟩, _⟩ := hinv.simCl sid cl hsc
+          refine ⟨rec1, pw0, by simpa [partner, eMarked] using hfs1,
+            by simp [EagerIdealState.sessionPassword, eMarked, huid0, hgf0],
+            hru1.trans (hacc_u.trans huid0.symm), hr1_fr hacc_fr, fun hpw_eq => ?_⟩
+          simp only [partner, show (1 : Fin 2) - 0 = 1 by decide,
+            EagerIdealState.sessionPassword, hpw1, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
+            at hpw_eq
+          have hpw_eq' : pw0 = pw1 := (Option.some.inj (beq_iff_eq.mp hpw_eq)).symm
+          simp [GhostState.isFreshMatch, GhostState.clientPw, GhostState.regPw, h0, h1, hss,
+            hsc, hfs1, hpw1, hst, hbn, hacc_fr, hcb, hacc_u, hacc_s, hgf0, hpw_eq']
       have hfm_eq : ∀ sid', GhostState.isFreshMatch C { g with
           e := { eMarked with
             fSessions := Function.update eMarked.fSessions (PAKESessionKey.mk 0 sid)
@@ -1391,9 +1299,8 @@ theorem ghostStep_deliverClientConfirm_inv (saltLen outLen keyLen kcLen : ℕ �
         unfold GhostState.isFreshMatch GhostState.clientPw GhostState.regPw
         simp only [eMarked,
           Function.update_of_ne (pakeKey_ne_party (show (1 : Fin 2) ≠ 0 by decide) sid' sid)]
-        by_cases hsid : sid' = sid
-        · subst hsid
-          cases g.e.simClients sid' <;>
+        rcases eq_or_ne sid' sid with rfl | hsid
+        · cases g.e.simClients sid' <;>
             cases (g.e.fSessions (PAKESessionKey.mk 1 sid')).bind APAKESessionRecord.password <;>
             simp [hss]
         · simp only [Function.update_of_ne hsid]
@@ -1411,22 +1318,16 @@ theorem ghostStep_deliverClientConfirm_inv (saltLen outLen keyLen kcLen : ℕ �
           (hfm_eq sid).symm ▸ hinv.freshClKey sid cl r1 k1 hcl hfr h1 ho1)
         (fun tagS b₀' hts hnt hfm hbn' =>
           (hinv.blindTagSInv sid tagS hts).2.2 hnt (hfm_eq sid ▸ hfm) sv b₀' hss hbn')
-        (fun _ sid' tag' htc => by
-          rcases blindTag_cons_mem htc with ⟨heq, hr⟩ | hold
-          · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-            simp only [Bool.and_eq_true, bne_iff_ne, Bool.not_eq_true'] at hr
-            refine ⟨hact0 (by simp [hbn]),
-              ⟨{ sv with confirmed := true }, by simp, by simp [hbn], hr.1⟩,
-              fun _ hfm cl b₁ hcl hcb heq' => ?_⟩
-            rw [idealAcceptClientConfirm_of_freshMatch (hfm_eq sid' ▸ hfm) hss hcl hcb heq'] at hr
-            cases hr.2
-          · obtain ⟨hact, ⟨sv', hsv', hbn', hnc'⟩, hmiss⟩ := hinv.blindTagCInv sid' tag' hold
-            refine ⟨hact, ?_, fun hnt hfm => hmiss hnt (hfm_eq sid' ▸ hfm)⟩
-            by_cases hsid : sid' = sid
-            · subst hsid
-              cases Option.some.inj (hss.symm.trans hsv')
-              exact ⟨{ sv with confirmed := true }, by simp, hbn', hnc'⟩
-            · exact ⟨sv', by rwa [Function.update_of_ne hsid], hbn', hnc'⟩)
+        (fun _ => blindTag_confirm_cons_inv
+          (cond := sv.pakeStatus != .compromised && !g.idealAcceptClientConfirm C sid sv b₀ tagC)
+          hfm_eq hss rfl rfl (fun _ => hact0 (by simp [hbn]))
+          (fun hr => ⟨by simp [hbn], bne_iff_ne.mp ((Bool.and_eq_true _ _).mp hr).1⟩)
+          (fun hr _ hfm cl b₁ hcl hcb heq' => by
+            obtain ⟨_, h1, hsv_fr, hcl_fr, huid, hsalt, pw, hcp, hreg⟩ :=
+              isFreshMatch_unpack (hfm_eq sid ▸ hfm) hss hcl
+            simp [GhostState.idealAcceptClientConfirm, hsv_fr, h1, hcl, hcb, hcl_fr, huid.symm,
+              hsalt.symm, hcp, hreg, heq'] at hr)
+          hinv.blindTagCInv)
 
 /-! ### 5. `fpake` backdoor `testPwd` and `newKey` preserve `GhostInv` -/
 
@@ -1546,19 +1447,18 @@ theorem ghostStep_testPwd_client_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
       have hbg_inv := blindGuessesInv_cons_ite hinv
         (cond := (g.e.roCache.lookup hq₁).isNone && !isExp) (hq := hq₁) (rwG := rwGuess)
         fun hcnd => by
-          simp only [Bool.and_eq_true, Bool.not_eq_true'] at hcnd
+          rcases Bool.and_eq_true_iff.mp hcnd with ⟨hc1, hc2⟩
           refine ⟨Option.eq_none_iff_forall_ne_some.mpr fun val hfx => ?_, hmem1,
-            fun _ => by simp [Option.isNone_iff_eq_none.mp hcnd.1]⟩
+            fun _ => by simp [Option.isNone_iff_eq_none.mp hc1]⟩
           obtain ⟨h0, _, _, hgfR, hsR, hpR, _⟩ := hinv.fixedFile hq₁ val hfx
           exact absurd (by simp [isExp, h0, hgfR, hsR, hpR.symm, hq₁] : isExp = true)
-            (by simp [hcnd.2])
+            (by simpa [Bool.not_eq_true'] using hc2)
       let mkG (fs) (st : PAKEStatus) : GhostState :=
         { g with e := { g.e with fSessions := fs, simClients := (Function.update g.e.simClients sid
             (some { cl with pakeStatus := st })) }, blindGuesses := bg' }
-      let stOf (b : Bool) : PAKEStatus := if b then .compromised else .interrupted
       have hupd (st rst : PAKEStatus) (hst_nf : st = .fresh → False)
           (hst_c : st = .compromised → rst = .compromised) :
-          GhostInv C (mkG (Function.update g.e.fSessions (PAKESessionKey.mk 1 sid)
+          GhostInv C (mkG (Function.update g.e.fSessions (.mk 1 sid)
             (some { rec1 with status := rst })) st) :=
         ghostInv_client_step hinv sid (fun h => by cases h) hinv.nodupHonest (fun _ => id)
           hinv.disjRO hinv.knownNodup (fun _ hk => Or.inl hk) hinv.nodupActive (fun _ => id) id
@@ -1576,53 +1476,48 @@ theorem ghostStep_testPwd_client_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
             obtain ⟨hact, ⟨cl', hcl', hbn', hnc'⟩, hmiss⟩ := hinv.blindTagSInv sid' tagS hts
             have hne : sid' ≠ sid := fun h => by
               cases Option.some.inj (hsc.symm.trans (h ▸ hcl'))
-              simp [hbn] at hbn'
+              exact absurd hbn' (by simp [hbn])
             exact ⟨hact, ⟨cl', by rwa [Function.update_of_ne hne], hbn', hnc'⟩,
               fun hnt hfm => hmiss hnt (hfm_ne sid' hne ▸ hfm)⟩)
           (fun | _, _, _, _, _, _, rfl, hbn' => by simp [hbn] at hbn')
-      have hbranch (b : Bool) : GhostInv C (mkG (Function.update g.e.fSessions
-          (PAKESessionKey.mk 1 sid) (some { rec1 with status := stOf b })) (stOf b)) :=
+      have hbranch (b : Bool) : GhostInv C (mkG (Function.update g.e.fSessions (.mk 1 sid)
+          (some { rec1 with status := if b then .compromised else .interrupted }))
+          (if b then .compromised else .interrupted)) :=
         b.casesOn (hupd .interrupted .interrupted (by decide) (by decide))
           (hupd .compromised .compromised (by decide) (fun _ => rfl))
-      have hfp_some (pwG) : GhostInv C { g with
-          e := { (g.e.applyTestPwd sid 1 pwG).2 with simClients := (Function.update
-            (g.e.applyTestPwd sid 1 pwG).2.simClients sid (some { cl with
-              pakeStatus := stOf (g.e.applyTestPwd sid 1 pwG).1 })) }, blindGuesses := bg' } := by
-        simp only [EagerIdealState.applyTestPwd, hfs1, hfr1 hcl_fr, hout1, beq_self_eq_true,
-          Option.isNone_none, Bool.and_self, ↓reduceIte, EagerIdealState.sessionPassword,
-          show (1 : Fin 2) ≠ 0 by decide, hpw1]
-        simpa only [mkG, stOf, hpw1, hout1] using hbranch (pwG == pw1)
-      have hfp_none : GhostInv C (mkG g.e.fSessions .interrupted) := by
-        simpa only [Function.update_eq_self_iff (f := g.e.fSessions)
-          (a := PAKESessionKey.mk 1 sid) |>.mpr (by simpa using hfs1.symm)] using
-          hupd .interrupted rec1.status (by decide) (fun h => by cases h)
       simp only [hcpw1, Option.getD_some] at hm
-      by_cases h0 : (0 : Fin 2) ∈ C
-      · simp only [h0, ↓reduceIte] at hm
+      let useImp : Bool := if (0 : Fin 2) ∈ C then match g.e.files cl.uid with
+          | some (_, sf) => sf.salt == cl.salt && sf.rw == rwGuess | none => false else false
+      change (a, g') ∈ PMF.support (if useImp = true then _ else _) at hm
+      by_cases huse : useImp = true
+      · simp only [ite_eq_left huse] at hm
+        have h0 : (0 : Fin 2) ∈ C :=
+          Classical.byContradiction fun hc => by simp [useImp, hc] at huse
         rcases hgf : g.e.files cl.uid with _ | ⟨pwReg, sf⟩
-        · cases hfp : findHashPreimage cl.uid cl.salt rwGuess g.e.roCache <;>
-            simp only [hgf, hfp, Bool.false_eq_true, ↓reduceIte] at hm <;> supp_cases hm
-          · simpa only [mkG, bg', isExp, hq₁, h0, hgf, Option.elim_none, ↓reduceIte] using hfp_none
-          · simpa only [stOf, bg', isExp, hq₁, h0, hgf, Option.elim_none, ↓reduceIte] using
-              hfp_some _
-        · simp only [hgf] at hm
-          by_cases huse : (sf.salt == cl.salt && sf.rw == rwGuess) = true
-          · simp only [huse, ↓reduceIte, EagerIdealState.applyImpersonate, hgf, hfs1, h0,
-              decide_true, huid1, beq_self_eq_true, hfr1 hcl_fr, hout1, Option.isNone_none,
-              Bool.and_self, hpw1] at hm
-            supp_cases hm
-            simpa only [mkG, stOf, bg', isExp, hq₁, h0, hgf, Option.elim_some, ↓reduceIte, huid1,
-              hpw1, hout1] using hbranch (some pw1 == some pwReg)
-          · cases hfp : findHashPreimage cl.uid cl.salt rwGuess g.e.roCache <;>
-              simp only [huse, hfp, Bool.false_eq_true, ↓reduceIte] at hm <;> supp_cases hm
-            · simpa only [mkG, bg', isExp, hq₁, h0, hgf, Option.elim_some, ↓reduceIte] using
-                hfp_none
-            · simpa only [stOf, bg', isExp, hq₁, h0, hgf, Option.elim_some, ↓reduceIte] using
-                hfp_some _
-      · cases hfp : findHashPreimage cl.uid cl.salt rwGuess g.e.roCache <;>
-          simp only [h0, hfp, Bool.false_eq_true, ↓reduceIte] at hm <;> supp_cases hm
-        · simpa only [mkG, bg', isExp, hq₁, h0, ↓reduceIte] using hfp_none
-        · simpa only [stOf, bg', isExp, hq₁, h0, ↓reduceIte] using hfp_some _
+        · simp [useImp, h0, hgf] at huse
+        · simp only [EagerIdealState.applyImpersonate, hgf, hfs1, h0, decide_true, huid1,
+            beq_self_eq_true, hfr1 hcl_fr, hout1, Option.isNone_none, Bool.and_self, hpw1,
+            ↓reduceIte] at hm
+          supp_cases hm
+          simpa only [mkG, bg', isExp, hq₁, h0, hgf, Option.elim_some, ↓reduceIte, huid1,
+            hpw1, hout1] using hbranch (some pw1 == some pwReg)
+      · simp only [ite_eq_right huse] at hm
+        cases hfp : findHashPreimage cl.uid cl.salt rwGuess g.e.roCache with
+        | none =>
+          supp_cases hm [hfp]
+          by_cases h0 : (0 : Fin 2) ∈ C <;> cases hgf : g.e.files cl.uid <;>
+            simpa only [mkG, bg', isExp, hq₁, h0, hgf, Option.elim_none, Option.elim_some,
+              ↓reduceIte, Function.update_eq_self_iff (f := g.e.fSessions)
+              (a := PAKESessionKey.mk 1 sid) |>.mpr (by simpa using hfs1.symm)] using
+              hupd .interrupted rec1.status (by decide) (fun h => by cases h)
+        | some pwG =>
+          simp only [hfp, EagerIdealState.applyTestPwd, hfs1, hfr1 hcl_fr, hout1, beq_self_eq_true,
+            Option.isNone_none, Bool.and_self, ↓reduceIte, EagerIdealState.sessionPassword,
+            show (1 : Fin 2) ≠ 0 by decide, hpw1] at hm
+          supp_cases hm
+          by_cases h0 : (0 : Fin 2) ∈ C <;> cases hgf : g.e.files cl.uid <;>
+            simpa only [mkG, bg', isExp, hq₁, h0, hgf, Option.elim_none, Option.elim_some,
+              ↓reduceIte, hpw1, hout1] using hbranch (pwG == pw1)
     · exact ghostInv_of_pure_self hinv (by simpa [hfr] using hm)
 
 /-- Server (`p = 0`) `newKey` preserves `GhostInv`. -/
@@ -1752,12 +1647,6 @@ theorem ghostStep_newKey_client_inv (saltLen outLen keyLen kcLen : ℕ → ℕ)
         cases hfalse)
 
 /-! ### 6. Structural lemmas for `buildMidState` -/
-
-/-- `allROSalts` of `buildMidState` agrees identically with `g.allROSalts`. -/
-theorem buildMidState_allROSalts (C : Finset (Fin 2)) (g : GhostState)
-    (roFn : PAKEtoAPAKEHashQuery → Option (List Bool))
-    (extras : PAKESessionId → PAKEKeyBundle × PAKEKeyBundle) :
-    (buildMidState C g roFn extras).allROSalts = g.allROSalts := rfl
 
 /-- On supported `samplePendingRO` samples, `roLookup q` in `buildMidState` is `some` iff `q` is
 in `e.roCache` or `honestKeys`. -/

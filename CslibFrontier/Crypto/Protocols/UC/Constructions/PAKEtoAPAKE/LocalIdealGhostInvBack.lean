@@ -36,7 +36,7 @@ open Cslib.Crypto.Protocols.UC.APAKE
 theorem ghostStep_preserves_ghostInv (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ) (g : GhostState)
-    (hinv : GhostInv C g) (hgood : g.saltBad = false)
+    (hinv : GhostInv C g)
     (a : PAKEtoAPAKELocalExecSpec q) (g' : GhostState)
     (hm : (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C q g).support)
     (hgood' : g'.saltBad = false) :
@@ -46,7 +46,7 @@ theorem ghostStep_preserves_ghostInv (saltLen outLen keyLen kcLen : ℕ → ℕ)
     rcases iq with ⟨i, qi⟩
     cases qi with
     | storePwdFile uid pw =>
-      exact ghostStep_storePwdFile_inv saltLen outLen keyLen kcLen κ C i uid pw g hinv hgood
+      exact ghostStep_storePwdFile_inv saltLen outLen keyLen kcLen κ C i uid pw g hinv
         a g' hm hgood'
     | serverSession sid uid =>
       exact ghostStep_serverSession_inv saltLen outLen keyLen kcLen κ C i sid uid g hinv a g' hm

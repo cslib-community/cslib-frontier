@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostBase
+public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.UntilBad
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostInv
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostSim
 import CslibFrontier.Tactic.SuppCases
@@ -32,6 +33,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
 
 open Probability
+open ProbOracleComp (simulation_untilBad_step_exact simulation_untilBad_step_split)
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.PAKE
 open Cslib.Crypto.Protocols.UC.APAKE
@@ -98,22 +100,17 @@ theorem g2Relate_step_inl {α : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ
             rfl)
           (fun salt hsalt => by
             by_cases hhit : salt ∈ g.allROSalts
-            · left
-              intro x hx
-              supp_cases hx
-              simp [hhit]
-            · right
-              refine ⟨g2Relate_comm_storePwdFile_fresh saltLen outLen keyLen kcLen κ C i hi uid pw
-                g hinv hgood hgf salt hsalt hhit, fun a g' hm' => ?_⟩
+            · exact Or.inl fun _ hx => by
+                supp_cases hx
+                simp [hhit]
+            · refine Or.inr ⟨g2Relate_comm_storePwdFile_fresh outLen keyLen kcLen κ C uid pw
+                g hinv hgf salt hhit, fun a g' hm' => ?_⟩
               have hg'b : g'.saltBad = false := by
                 supp_cases hm'
                 simp [hgood, hhit]
-              have hstep_mem : (a, g') ∈ (ghostStep saltLen outLen keyLen kcLen κ C
-                  (.inl (i, .storePwdFile uid pw)) g).support := by
-                simpa only [ghostStep, hi, ↓reduceIte, hgf, PMF.mem_support_bind_iff] using
-                  ⟨salt, hsalt, hm'⟩
               exact ⟨ghostStep_storePwdFile_inv saltLen outLen keyLen kcLen κ C i uid pw g hinv
-                hgood a g' hstep_mem hg'b, hg'b⟩) ih
+                a g' (by simpa only [ghostStep, hi, ↓reduceIte, hgf,
+                  PMF.mem_support_bind_iff] using ⟨salt, hsalt, hm'⟩) hg'b, hg'b⟩) ih
     | compromiseFile uid =>
       refine simulation_untilBad_step_exact ?_
         (ghostStep_pure_inv hinv hgood none (by simp [ghostStep, hi])) ih
@@ -121,29 +118,26 @@ theorem g2Relate_step_inl {α : Type} (saltLen outLen keyLen kcLen : ℕ → ℕ
         fun _ _ _ _ => by simp [midStep, midStepParty, hi]
     | serverSession sid uid =>
       refine simulation_untilBad_step_exact
-        (g2Relate_comm_serverSession saltLen outLen keyLen kcLen κ C i hi sid uid g hinv)
+        (g2Relate_comm_serverSession saltLen outLen keyLen kcLen κ C i sid uid g hinv)
         (fun a g' hm => ⟨ghostStep_serverSession_inv saltLen outLen keyLen kcLen κ C i sid uid g
           hinv a g' hm, by
-            simp only [ghostStep, hi, ↓reduceIte] at hm
-            by_cases hi0 : i = 0
-            · simp only [hi0, ↓reduceIte] at hm
-              cases hf : g.e.files uid <;> cases hfs : g.e.fSessions (.mk 0 sid) <;>
-                simp only [hf, hfs, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm <;>
-                exact hm.2 ▸ hgood
-            · simp only [hi0, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-              exact hm.2 ▸ hgood⟩) ih
+            rcases eq_or_ne i 0 with rfl | hi0
+            · cases hf : g.e.files uid <;> cases hfs : g.e.fSessions (.mk 0 sid) <;>
+                · supp_cases hm [ghostStep, hi, hf, hfs]
+                  exact hgood
+            · supp_cases hm [ghostStep, hi, hi0]
+              exact hgood⟩) ih
     | clientSession sid uid pw =>
       refine simulation_untilBad_step_exact
-        (g2Relate_comm_clientSession saltLen outLen keyLen kcLen κ C i hi sid uid pw g hinv)
+        (g2Relate_comm_clientSession saltLen outLen keyLen kcLen κ C i sid uid pw g hinv)
         (fun a g' hm => ⟨ghostStep_clientSession_inv saltLen outLen keyLen kcLen κ C i sid uid pw g
           hinv a g' hm, by
-            simp only [ghostStep, hi, ↓reduceIte] at hm
-            split_ifs at hm
+            rcases eq_or_ne i 1 with rfl | hi1
             · cases hfs : g.e.fSessions (.mk 1 sid) <;>
-                simp only [hfs, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm <;>
-                exact hm.2 ▸ hgood
-            · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-              exact hm.2 ▸ hgood⟩) ih
+                · supp_cases hm [ghostStep, hi, hfs]
+                  exact hgood
+            · supp_cases hm [ghostStep, hi, hi1]
+              exact hgood⟩) ih
     | poll sid =>
       refine simulation_untilBad_step_exact ?_
         (ghostStep_pure_inv hinv hgood ((g.e.fSessions (.mk i sid)).bind APAKESessionRecord.outcome)

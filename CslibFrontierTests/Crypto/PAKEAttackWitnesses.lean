@@ -1342,7 +1342,7 @@ example :
       eagerIdealInit, PMF.map_bind, PMF.bind_map, PMF.pure_map, PMF.bind_const]
   refine ⟨hEq.trans hEag,
     ghostStep_preserves_ghostInv (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128
-      {0} (.inl (1, .storePwdFile uid [false])) ghostInit (ghostInv_init {0}) rfl,
+      {0} (.inl (1, .storePwdFile uid [false])) ghostInit (ghostInv_init {0}),
     g2Relate_comm_outer (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) 128 {0}
       (.readPwdFile uid) ghostInit (ghostInv_init {0})⟩
 
