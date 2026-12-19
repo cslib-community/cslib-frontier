@@ -12,8 +12,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fi
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Primitives.SLHDSA.WOTS.Digits
-public import CslibFrontier.Languages.Probabilistic.Repeat
+public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -23,8 +24,8 @@ import Mathlib.Data.List.GetD
 /-!
 # Shared Primitives for Stateful Hash-Based Signatures (RFC 8391 and RFC 8554)
 
-This module provides the shared encoding, address, digit-checksum, and uniform sampling primitives
-reused across `WOTSPlus`, `LMOTS`, `XMSS`, and `LMS`:
+This module provides the shared encoding, address, digit-checksum, uniform sampling, and binary
+Merkle indexing primitives reused across `WOTSPlus`, `LMOTS`, `XMSS`, and `LMS`:
 
 1. **Fixed-width big-endian integer encoders** (`u16Bytes`, `u32Bytes`, `u64Bytes`) built on
    `Cslib.Crypto.natToFixedBytesBE` / `Cslib.Crypto.i2osp`, with exact length and injectivity
@@ -32,11 +33,15 @@ reused across `WOTSPlus`, `LMOTS`, `XMSS`, and `LMS`:
 2. **RFC 8391 Section 2.5 `ADRS` (32-byte address):** `ADRSType`, `ADRS`, typed constructors and
    mutators, `encodeADRS : ADRS → List Cslib.Crypto.Byte`, exact 32-byte length
    (`encodeADRS_length`), and full injectivity / domain separation (`encodeADRS_injective`).
-3. **Shared `base_w` injectivity and complement-checksum incomparability**
-   (`base2b_injective_of_mul_eq`, `sum_base2b_natToFixedBytesBE`, `checksum_vectors_exists_gt`).
-4. **Uniform `FixedBytes` samplers, coordinate-update invariance, strict-PPT certificates, and
-   uniform-guess probability inequalities** (`sampleFixedBytes`, `sampleFixedBytesVec`,
-   `eval_sampleVec_update`, `isPPTOn_sampleFixedBytes`, `isPPTOn_sampleFixedBytesVec`).
+3. **Shared `base_w` injectivity, checksum range, and complement-checksum incomparability**
+   (`base2b_injective_of_mul_eq`, `sum_base2b_natToFixedBytesBE`, `checksum_vectors_exists_gt`,
+   `complementChecksum_lt`).
+4. **Uniform `FixedBytes` samplers, coordinate-update invariance, and strict-PPT certificates**
+   (`sampleFixedBytes`, `sampleFixedBytesVec`, `sampleFixedBytesTable`,
+   `eval_sampleFixedBytesVec_update`, `eval_sampleFixedBytesTable_update`,
+   `isPPTOn_sampleFixedBytes`, `isPPTOn_sampleFixedBytesVec`, `isPPTOn_sampleFixedBytesTable`).
+5. **Shared binary Merkle tree indexing and parity/sibling step** (`merkleSiblingPos`,
+   `merkleSiblingPos_lt`, `div_two_pow_lt`, `two_mul_lt_pow_sub`, `merkle_parity_step`).
 
 ## References
 
@@ -81,16 +86,13 @@ open scoped ENNReal NNReal
 @[simp, scoped grind =] theorem u64Bytes_length (x : Fin (2 ^ 64)) :
     (u64Bytes x).length = 8 := FixedBytes.length_toList _
 
-/-- `u16Bytes` agrees exactly with `i2osp 2`. -/
-theorem i2osp_u16Bytes (x : Fin (2 ^ 16)) : i2osp 2 x.val = some (u16Bytes x) :=
+private theorem i2osp_u16Bytes (x : Fin (2 ^ 16)) : i2osp 2 x.val = some (u16Bytes x) :=
   i2osp_eq_natToFixedBytesBE x.isLt
 
-/-- `u32Bytes` agrees exactly with `i2osp 4`. -/
-theorem i2osp_u32Bytes (x : Fin (2 ^ 32)) : i2osp 4 x.val = some (u32Bytes x) :=
+private theorem i2osp_u32Bytes (x : Fin (2 ^ 32)) : i2osp 4 x.val = some (u32Bytes x) :=
   i2osp_eq_natToFixedBytesBE x.isLt
 
-/-- `u64Bytes` agrees exactly with `i2osp 8`. -/
-theorem i2osp_u64Bytes (x : Fin (2 ^ 64)) : i2osp 8 x.val = some (u64Bytes x) :=
+private theorem i2osp_u64Bytes (x : Fin (2 ^ 64)) : i2osp 8 x.val = some (u64Bytes x) :=
   i2osp_eq_natToFixedBytesBE x.isLt
 
 /-- `u16Bytes` is injective. -/
@@ -101,8 +103,7 @@ theorem u16Bytes_injective : Function.Injective u16Bytes := fun a b h =>
 theorem u32Bytes_injective : Function.Injective u32Bytes := fun a b h =>
   Fin.ext (i2osp_injective (i2osp_u32Bytes a) (h ▸ i2osp_u32Bytes b))
 
-/-- `u64Bytes` is injective. -/
-theorem u64Bytes_injective : Function.Injective u64Bytes := fun a b h =>
+private theorem u64Bytes_injective : Function.Injective u64Bytes := fun a b h =>
   Fin.ext (i2osp_injective (i2osp_u64Bytes a) (h ▸ i2osp_u64Bytes b))
 
 /-- The three RFC 8391 Section 2.5 address types (`type = 0, 1, 2`). -/
@@ -362,6 +363,14 @@ theorem checksum_vectors_exists_gt {w len₁ len₂ : ℕ}
       simpa only [Fin.append_right] using hj
     omega
 
+/-- A complement checksum `∑ i : Fin m, (base - 1 - (d i).val)` fits strictly below
+`base ^ (Nat.log base (m * (base - 1)) + 1)` whenever `2 ≤ base`. -/
+theorem complementChecksum_lt {m base : ℕ} (hbase : 2 ≤ base) (d : Fin m → Fin base) :
+    ∑ i : Fin m, (base - 1 - (d i).val) < base ^ (Nat.log base (m * (base - 1)) + 1) := by
+  have hle : ∑ i : Fin m, (base - 1 - (d i).val) ≤ m * (base - 1) :=
+    (Finset.sum_le_sum fun _ _ => Nat.sub_le _ _).trans_eq (by simp)
+  exact hle.trans_lt (Nat.lt_pow_succ_log_self (by omega) _)
+
 /-! ### 3. Fixed-byte encodings, uniform samplers, and coordinate-update invariance -/
 
 /-- Canonical encoding of a `List Byte` as framed unary bytes. -/
@@ -383,24 +392,6 @@ abbrev encFixedBytesVec (k n : ℕ) : (Fin k → FixedBytes n) ↪ List Bool :=
 @[expose] def toByteListVec {k n : ℕ} (v : Fin k → FixedBytes n) : Fin k → List Byte :=
   fun i => (v i).toList
 
-/-- `FixedBytes.toList` is injective. -/
-theorem fixedBytes_toList_injective {n : ℕ} :
-    Function.Injective (fun x : FixedBytes n => x.toList) := fun _ _ h =>
-  List.ofFn_injective h
-
-/-- Flattening equal-length byte-list vectors is injective. -/
-theorem flatten_ofFn_injective {k n : ℕ} {f g : Fin k → List Byte}
-    (hf : ∀ i, (f i).length = n) (hg : ∀ i, (g i).length = n)
-    (heq : (List.ofFn f).flatten = (List.ofFn g).flatten) : f = g := by
-  induction k with
-  | zero => funext i; exact Fin.elim0 i
-  | succ k ih =>
-    simp only [List.ofFn_succ, List.flatten_cons] at heq
-    obtain ⟨h0, htail⟩ := List.append_inj heq ((hf 0).trans (hg 0).symm)
-    have hrest := ih (fun i => hf i.succ) (fun i => hg i.succ) htail
-    funext i
-    refine Fin.cases h0 (fun j => congrFun hrest j) i
-
 /-- Converting `FixedBytes n` to `List Byte` is polynomial-time computable. -/
 theorem computableInPolyTime_fixedBytes_toList (n : ℕ) :
     ComputableInPolyTime (fun x : FixedBytes n => x.toList)
@@ -414,63 +405,7 @@ theorem computableInPolyTime_fixedBytes_toList (n : ℕ) :
 
 /-- Sample `k` independent uniform `n`-byte blocks as `Fin k → FixedBytes n`. -/
 @[expose] noncomputable def sampleFixedBytesVec (k n : ℕ) : ProbComp (Fin k → FixedBytes n) :=
-  (fun xs (i : Fin k) => xs.getD i.val (zeroFixedBytes n)) <$>
-    OracleComp.replicate k (sampleFixedBytes n)
-
-/-- Replacing coordinate `i` of an i.i.d. sampled vector by an independent draw from the same
-distribution leaves the joint law unchanged. -/
-theorem eval_sampleVec_update {α : Type} (source : ProbComp α) (default : α)
-    {k : ℕ} (i : Fin k) :
-    ProbComp.eval (do
-      let middle ← source
-      let v ← (fun xs (j : Fin k) => xs.getD j.val default) <$> OracleComp.replicate k source
-      return Function.update v i middle) =
-    ProbComp.eval ((fun xs (j : Fin k) => xs.getD j.val default) <$>
-      OracleComp.replicate k source) := by
-  have hk : i.val + ((k - 1 - i.val) + 1) = k := by omega
-  have hsp := ProbComp.eval_replicate_splice source i.val (k - 1 - i.val)
-  rw [hk] at hsp
-  have hrew : ProbComp.eval ((fun xs (j : Fin k) => xs.getD j.val default) <$>
-      OracleComp.replicate k source) =
-      ProbComp.eval (do
-        let old ← source
-        let front ← OracleComp.replicate i.val source
-        let back ← OracleComp.replicate (k - 1 - i.val) source
-        return fun j : Fin k => (front ++ old :: back).getD j.val default) := by
-    have hmap := congrArg (PMF.map fun xs (j : Fin k) => xs.getD j.val default) hsp.symm
-    simpa only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.map_bind,
-      PMF.pure_map] using hmap
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [hrew]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_congr_on_support _ _ _ fun middle _ => ?_
-  simp only [PMF.bind_bind, PMF.pure_bind]
-  refine (PMF.bind_congr_on_support _ _ _ fun old _ => ?_).trans
-    (PMF.bind_const (ProbComp.eval source) _)
-  refine PMF.bind_congr_on_support _ _ _ fun front hfront =>
-    PMF.bind_congr_on_support _ _ _ fun back _ => ?_
-  have hfLen : front.length = i.val :=
-    ((ProbComp.mem_support_replicate_iff _ _ _).mp hfront).1
-  have hupd : Function.update (fun j : Fin k => (front ++ old :: back).getD j.val default)
-      i middle = fun j : Fin k => (front ++ middle :: back).getD j.val default := by
-    funext j
-    by_cases hj : j = i
-    · subst hj
-      simp only [Function.update_self]
-      rw [List.getD_eq_getElem _ _ (by simp [hfLen]), List.getElem_append_right (by omega)]
-      simp [hfLen]
-    · simp only [Function.update_of_ne hj]
-      have hjv : j.val ≠ i.val := fun h => hj (Fin.ext h)
-      by_cases hlt : j.val < i.val
-      · rw [List.getD_eq_getElem _ _ (by simp [hfLen]; omega),
-          List.getD_eq_getElem _ _ (by simp [hfLen]; omega),
-          List.getElem_append_left (by omega), List.getElem_append_left (by omega)]
-      · rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-          List.getElem?_append_right (by omega), List.getElem?_append_right (by omega)]
-        have hsub : j.val - front.length = (j.val - front.length - 1) + 1 := by omega
-        rw [hsub]
-        rfl
-  rw [hupd]
+  OracleComp.replicateFin k (sampleFixedBytes n)
 
 /-- Coordinate-update invariance specialized to `sampleFixedBytesVec`. -/
 theorem eval_sampleFixedBytesVec_update (k n : ℕ) (i : Fin k) :
@@ -478,8 +413,10 @@ theorem eval_sampleFixedBytesVec_update (k n : ℕ) (i : Fin k) :
       let middle ← sampleFixedBytes n
       let v ← sampleFixedBytesVec k n
       return Function.update v i middle) =
-    ProbComp.eval (sampleFixedBytesVec k n) :=
-  eval_sampleVec_update (sampleFixedBytes n) (zeroFixedBytes n) i
+    ProbComp.eval (sampleFixedBytesVec k n) := by
+  simpa only [sampleFixedBytesVec, OracleComp.replicateFin, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.map, Function.comp_def] using
+    ProbComp.eval_bind_pi_update (fun _ : Fin k => sampleFixedBytes n) i
 
 /-- `sampleFixedBytes n` is uniformly strict PPT (constant bit length `8 * n`). -/
 theorem isPPTOn_sampleFixedBytes {γ : Type} (encIn : γ ↪ List Bool) (n : ℕ) :
@@ -506,15 +443,8 @@ theorem isPPTOn_sampleFixedBytes {γ : Type} (encIn : γ ↪ List Bool) (n : ℕ
 
 /-- `sampleFixedBytesVec k n` is uniformly strict PPT (fixed `k` and `n`). -/
 theorem isPPTOn_sampleFixedBytesVec {γ : Type} (encIn : γ ↪ List Bool) (k n : ℕ) :
-    IsPPTOn encIn (encFixedBytesVec k n) (fun _ => sampleFixedBytesVec k n) := by
-  have hrep : IsPPTOn encIn (encList (encFixedBytes n))
-      (fun _ => OracleComp.replicate k (sampleFixedBytes n)) :=
-    (isPPTOn_sampleFixedBytes encIn n).replicate (ComputableInPolyTime.const k)
-  have hvec : ComputableInPolyTime
-      (fun (xs : List (FixedBytes n)) (i : Fin k) => xs.getD i.val (zeroFixedBytes n))
-      (encList (encFixedBytes n)) (encFixedBytesVec k n) :=
-    ComputableInPolyTime.finFn fun i => by realize_ppt
-  exact hrep.map hvec
+    IsPPTOn encIn (encFixedBytesVec k n) (fun _ => sampleFixedBytesVec k n) :=
+  (isPPTOn_sampleFixedBytes encIn n).replicateFin k
 
 /-- Canonical encoding of an `m × k` table of `FixedBytes n` blocks (e.g., all `2 ^ h` leaf
 one-time secret keys of an LMS or XMSS tree). -/
@@ -524,8 +454,7 @@ abbrev encFixedBytesTable (m k n : ℕ) : (Fin m → Fin k → FixedBytes n) ↪
 /-- Sample an `m × k` table of independent uniform `FixedBytes n` blocks. -/
 @[expose] noncomputable def sampleFixedBytesTable (m k n : ℕ) :
     ProbComp (Fin m → Fin k → FixedBytes n) :=
-  (fun xs (u : Fin m) => xs.getD u.val (fun _ => zeroFixedBytes n)) <$>
-    OracleComp.replicate m (sampleFixedBytesVec k n)
+  OracleComp.replicateFin m (sampleFixedBytesVec k n)
 
 /-- Coordinate-update invariance specialized to `sampleFixedBytesTable`. -/
 theorem eval_sampleFixedBytesTable_update (m k n : ℕ) (u : Fin m) :
@@ -533,21 +462,15 @@ theorem eval_sampleFixedBytesTable_update (m k n : ℕ) (u : Fin m) :
       let skU ← sampleFixedBytesVec k n
       let other ← sampleFixedBytesTable m k n
       return Function.update other u skU) =
-    ProbComp.eval (sampleFixedBytesTable m k n) :=
-  eval_sampleVec_update (sampleFixedBytesVec k n) (fun _ => zeroFixedBytes n) u
+    ProbComp.eval (sampleFixedBytesTable m k n) := by
+  simpa only [sampleFixedBytesTable, OracleComp.replicateFin, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.map, Function.comp_def] using
+    ProbComp.eval_bind_pi_update (fun _ : Fin m => sampleFixedBytesVec k n) u
 
 /-- `sampleFixedBytesTable m k n` is uniformly strict PPT (fixed `m`, `k`, and `n`). -/
 theorem isPPTOn_sampleFixedBytesTable {γ : Type} (encIn : γ ↪ List Bool) (m k n : ℕ) :
-    IsPPTOn encIn (encFixedBytesTable m k n) (fun _ => sampleFixedBytesTable m k n) := by
-  have hrep : IsPPTOn encIn (encList (encFixedBytesVec k n))
-      (fun _ => OracleComp.replicate m (sampleFixedBytesVec k n)) :=
-    (isPPTOn_sampleFixedBytesVec encIn k n).replicate (ComputableInPolyTime.const m)
-  have hvec : ComputableInPolyTime
-      (fun (xs : List (Fin k → FixedBytes n)) (u : Fin m) =>
-        xs.getD u.val (fun _ => zeroFixedBytes n))
-      (encList (encFixedBytesVec k n)) (encFixedBytesTable m k n) :=
-    ComputableInPolyTime.finFn fun _ => by realize_ppt
-  exact hrep.map hvec
+    IsPPTOn encIn (encFixedBytesTable m k n) (fun _ => sampleFixedBytesTable m k n) :=
+  (isPPTOn_sampleFixedBytesVec encIn k n).replicateFin m
 
 /-- Wrapping a polytime `List Byte`-valued function of constant length `n` into
 `FixedBytes.ofListExact` preserves `ComputableInPolyTime`. -/
@@ -565,80 +488,6 @@ theorem computableInPolyTime_ofListExact {α : Type} {encIn : α ↪ List Bool} 
       rw [List.getD_eq_getElem _ _ (by rw [FixedBytes.length_toList]; exact i.isLt)]
       simp [FixedBytes.toList]
     rw [← h2, FixedBytes.toList_ofListExact])
-
-/-- Pointwise `PMF.bind` union-bound step: if `f a true ≤ g a true + ∑ u, h u a true` for all `a`,
-then `(μ.bind f) true ≤ (μ.bind g) true + ∑ u, (μ.bind (h u)) true`. -/
-theorem pmf_bind_sum_le {α : Type} {k : ℕ} (μ : PMF α) (f g : α → PMF Bool)
-    (h : Fin k → α → PMF Bool)
-    (hle : ∀ a, f a true ≤ g a true + ∑ u : Fin k, h u a true) :
-    (μ.bind f) true ≤ (μ.bind g) true + ∑ u : Fin k, (μ.bind (h u)) true := by
-  have hswap : ∀ {ι : Type} (s : Finset ι) (F : ι → α → ℝ≥0∞),
-      (∑ u ∈ s, ∑' a, F u a) = ∑' a, ∑ u ∈ s, F u a := fun s F => by
-    classical
-    induction s using Finset.induction_on with
-    | empty => simp
-    | insert a s ha ih => simp only [Finset.sum_insert ha, ih, tsum_add]
-  simp only [PMF.bind_apply]
-  rw [hswap, ← tsum_add]
-  refine tsum_le_tsum fun a => ?_
-  simp_rw [← Finset.mul_sum, ← mul_add]
-  exact mul_le_mul_of_nonneg_left (hle a) zero_le
-
-/-- Uniform guessing inequality for a pair `(i : Fin k, j : Fin m)` with guarded outcomes:
-used by one-time WOTS+ and LM-OTS chain-inversion reductions. -/
-theorem tsum_double_fin_guard_le {α : Type} {k m : ℕ} [Nonempty (Fin k)] [Nonempty (Fin m)]
-    (dist : PMF α) (guard : Fin k → Fin m → Prop) [∀ i j, Decidable (guard i j)]
-    (hit : Fin k → Fin m → α → Bool) (fallback : Fin k → Fin m → Bool) :
-    ∑' r, dist r *
-        ∑ i : Fin k, ∑ j : Fin m,
-          (if guard i j then (PMF.pure (hit i j r)) true else 0) ≤
-      ((k : ℝ≥0∞) * (m : ℝ≥0∞)) *
-        ((PMF.uniformOfFintype (Fin k)).bind fun i =>
-          (PMF.uniformOfFintype (Fin m)).bind fun j =>
-            if guard i j then dist.bind fun r => PMF.pure (hit i j r)
-            else PMF.pure (fallback i j)) true := by
-  have hk : 0 < k := Fin.pos (Classical.arbitrary (Fin k))
-  have hm : 0 < m := Fin.pos (Classical.arbitrary (Fin m))
-  have hk0 : (k : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hm0 : (m : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have hrhs :
-      ((k : ℝ≥0∞) * (m : ℝ≥0∞)) *
-        ((PMF.uniformOfFintype (Fin k)).bind fun i =>
-          (PMF.uniformOfFintype (Fin m)).bind fun j =>
-            if guard i j then dist.bind fun r => PMF.pure (hit i j r)
-            else PMF.pure (fallback i j)) true =
-      ∑ i : Fin k, ∑ j : Fin m,
-        (if guard i j then dist.bind fun r => PMF.pure (hit i j r)
-          else PMF.pure (fallback i j)) true := by
-    rw [PMF.bind_apply, tsum_fintype, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.bind_apply, tsum_fintype,
-      Finset.mul_sum, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [PMF.uniformOfFintype_apply, Fintype.card_fin]
-    set v : ℝ≥0∞ :=
-      (if guard i j then dist.bind fun r => PMF.pure (hit i j r) else PMF.pure (fallback i j)) true
-    calc (k : ℝ≥0∞) * (m : ℝ≥0∞) * ((k : ℝ≥0∞)⁻¹ * ((m : ℝ≥0∞)⁻¹ * v))
-        = ((k : ℝ≥0∞) * (k : ℝ≥0∞)⁻¹) * ((m : ℝ≥0∞) * (m : ℝ≥0∞)⁻¹) * v := by ac_rfl
-      _ = 1 * 1 * v := by
-          rw [ENNReal.mul_inv_cancel hk0 (ENNReal.natCast_ne_top _),
-            ENNReal.mul_inv_cancel hm0 (ENNReal.natCast_ne_top _)]
-      _ = v := by simp
-  rw [hrhs]
-  have hswap : ∀ {ι : Type} (s : Finset ι) (f : α → ι → ℝ≥0∞),
-      (∑' r, ∑ i ∈ s, f r i) = ∑ i ∈ s, ∑' r, f r i := fun s f => by
-    classical
-    induction s using Finset.induction_on with
-    | empty => simp
-    | insert a s ha ih => simp only [Finset.sum_insert ha, tsum_add, ih]
-  simp_rw [Finset.mul_sum]
-  rw [hswap]
-  refine Finset.sum_le_sum fun i _ => ?_
-  rw [hswap]
-  refine Finset.sum_le_sum fun j _ => ?_
-  by_cases hguard : guard i j
-  · simp only [hguard, ↓reduceIte, PMF.bind_apply, le_refl]
-  · simp only [hguard, ↓reduceIte, mul_zero, tsum_zero, zero_le]
 
 /-! ### 4. Shared binary Merkle tree indexing helpers -/
 
@@ -672,5 +521,36 @@ theorem two_mul_lt_pow_sub {h l pos : ℕ} (hl : l + 1 ≤ h)
   have hsub : h - l = (h - (l + 1)) + 1 := by omega
   rw [hsub, Nat.pow_succ]
   omega
+
+/-- Binary-Merkle parity/sibling step: combining the node at `idx / 2 ^ l` and its sibling
+`merkleSiblingPos (idx / 2 ^ l)` in parity order passes `(2 * (idx / 2 ^ (l + 1)),
+2 * (idx / 2 ^ (l + 1)) + 1)` to `combine`. -/
+theorem merkle_parity_step {α : Type*} {h l : ℕ} (hl : l < h) {idx : ℕ} (hidx : idx < 2 ^ h)
+    (node : (pos : ℕ) → pos < 2 ^ (h - l) → α) (combine : α → α → α) :
+    (if (idx / 2 ^ l) % 2 = 0 then
+      combine (node (idx / 2 ^ l) (div_two_pow_lt hidx))
+        (node (merkleSiblingPos (idx / 2 ^ l)) (merkleSiblingPos_lt hl (div_two_pow_lt hidx)))
+    else
+      combine (node (merkleSiblingPos (idx / 2 ^ l)) (merkleSiblingPos_lt hl (div_two_pow_lt hidx)))
+        (node (idx / 2 ^ l) (div_two_pow_lt hidx))) =
+    combine (node (2 * (idx / 2 ^ (l + 1))) (by
+        have := two_mul_lt_pow_sub (h := h) (l := l) (by omega) (div_two_pow_lt hidx); omega))
+      (node (2 * (idx / 2 ^ (l + 1)) + 1)
+        (two_mul_lt_pow_sub (h := h) (l := l) (by omega) (div_two_pow_lt hidx))) := by
+  have hdiv : idx / 2 ^ l / 2 = idx / 2 ^ (l + 1) := by
+    rw [Nat.div_div_eq_div_mul, Nat.pow_succ]
+  have hcongr : ∀ {p₁ p₂ : ℕ} (hp : p₁ = p₂) (h₁ : p₁ < 2 ^ (h - l)) (h₂ : p₂ < 2 ^ (h - l)),
+      node p₁ h₁ = node p₂ h₂ := fun hp _ _ => by subst hp; rfl
+  by_cases heven : (idx / 2 ^ l) % 2 = 0
+  · have hlEq : idx / 2 ^ l = 2 * (idx / 2 ^ (l + 1)) := by omega
+    have hrEq : merkleSiblingPos (idx / 2 ^ l) = 2 * (idx / 2 ^ (l + 1)) + 1 := by
+      simp only [merkleSiblingPos, heven, ↓reduceIte]; omega
+    simp only [heven, ↓reduceIte]
+    rw [hcongr hlEq, hcongr hrEq]
+  · have hlEq : merkleSiblingPos (idx / 2 ^ l) = 2 * (idx / 2 ^ (l + 1)) := by
+      simp only [merkleSiblingPos, heven, ↓reduceIte]; omega
+    have hrEq : idx / 2 ^ l = 2 * (idx / 2 ^ (l + 1)) + 1 := by omega
+    simp only [heven, ↓reduceIte]
+    rw [hcongr hlEq, hcongr hrEq]
 
 end Cslib.Crypto.Protocols.HashSig

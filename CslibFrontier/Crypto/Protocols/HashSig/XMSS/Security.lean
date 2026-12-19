@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.HashSig.XMSS
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.BindSum
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -136,7 +137,9 @@ abbrev encXMSSLeafSKs (params : XMSSParams) :
     ((xmssMessageDigest_length spec params hspec (FixedBytes.length_toList r)
       (FixedBytes.length_toList root) idx.val msg).trans hspec)
 
-private def flipFirstByte {n : ℕ} (x : FixedBytes n) : FixedBytes n :=
+/-- Flip the first byte of a fixed-size byte block (`0 ↦ 1`, nonzero `↦ 0`) to guarantee a
+distinct digest when `0 < n`. -/
+@[expose] def flipFirstByte {n : ℕ} (x : FixedBytes n) : FixedBytes n :=
   fun i => if i.val = 0 then (if x i = 0 then 1 else 0) else x i
 
 private theorem flipFirstByte_ne {n : ℕ} (hn : 0 < n) (x : FixedBytes n) :
@@ -472,9 +475,7 @@ end
         0 q (by omega) st₀ (emptyXMSSLog params)
       let (mStar, sigStar) ← A.finish stEnd
       let digestStar := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
-      let flipped : FixedBytes params.wots.n := fun i =>
-        if i.val = 0 then (if digestStar i = 0 then 1 else 0) else digestStar i
-      return (flipped, ⟨otherSKs, skPRF, stEnd, digestStar, sigStar.wotsSig⟩)
+      return (flipFirstByte digestStar, ⟨otherSKs, skPRF, stEnd, digestStar, sigStar.wotsSig⟩)
   forge pkU seed st σU :=
     if hu : u.val < q then do
       let wotsPKs :=
@@ -537,65 +538,9 @@ private theorem eval_wotsGame_xmssWOTSForgerAt_lt (spec : XMSSHashSpec) (params 
         return decide (digestStar ≠ digestU) &&
           wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u)) digestStar.toList
             (toByteListVec sigStar.wotsSig) seed.toList otsADRS) := by
-  let otsADRS := ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0
-  let body : (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) →
-      FixedBytes params.wots.n → PMF Bool := fun leafSKs seed =>
-    ProbComp.eval (do
-      let skPRF ← sampleFixedBytes params.wots.n
-      let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
-      let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
-      let st₀ ← A.init root seed
-      let (stU, _) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-        0 u.val (by omega) st₀ (emptyXMSSLog params)
-      let (mU, stAfterQ) ← A.queryMsg stU
-      let rU := xmssLeafRandomizer spec params hspec skPRF u
-      let digestU := xmssMessageDigestFixed spec params hspec rU root u mU
-      let σU := wotsSignFixed spec.toWOTSHashSpec params.wots hspec (leafSKs u) digestU seed
-        otsADRS
-      let stNext ← A.receiveSig stAfterQ
-        ⟨u, rU, σU, xmssAuthPathFixed spec params hspec layer tree seed wotsPKs u⟩
-      let (stEnd, _) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-        (u.val + 1) (q - 1 - u.val) (by omega) stNext (emptyXMSSLog params)
-      let (mStar, sigStar) ← A.finish stEnd
-      let digestStar := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
-      return decide (digestStar ≠ digestU) &&
-        wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u)) digestStar.toList
-          (toByteListVec sigStar.wotsSig) seed.toList otsADRS)
-  rw [ProbComp.eval_bind]
-  have hcomm : (ProbComp.eval (sampleXMSSLeafSKs params)).bind
-      (fun leafSKs => (ProbComp.eval (sampleFixedBytes params.wots.n)).bind (body leafSKs)) =
-      (ProbComp.eval (sampleFixedBytes params.wots.n)).bind
-      (fun seed => (ProbComp.eval (sampleXMSSLeafSKs params)).bind fun leafSKs =>
-        body leafSKs seed) := PMF.bind_comm _ _ _
-  have hrhs : ProbComp.eval (do
-        let leafSKs ← sampleXMSSLeafSKs params
-        let seed ← sampleFixedBytes params.wots.n
-        let skPRF ← sampleFixedBytes params.wots.n
-        let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
-        let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
-        let st₀ ← A.init root seed
-        let (stU, _) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-          0 u.val (by omega) st₀ (emptyXMSSLog params)
-        let (mU, stAfterQ) ← A.queryMsg stU
-        let rU := xmssLeafRandomizer spec params hspec skPRF u
-        let digestU := xmssMessageDigestFixed spec params hspec rU root u mU
-        let σU := wotsSignFixed spec.toWOTSHashSpec params.wots hspec (leafSKs u) digestU seed
-          otsADRS
-        let stNext ← A.receiveSig stAfterQ
-          ⟨u, rU, σU, xmssAuthPathFixed spec params hspec layer tree seed wotsPKs u⟩
-        let (stEnd, _) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-          (u.val + 1) (q - 1 - u.val) (by omega) stNext (emptyXMSSLog params)
-        let (mStar, sigStar) ← A.finish stEnd
-        let digestStar := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
-        return decide (digestStar ≠ digestU) &&
-          wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u)) digestStar.toList
-            (toByteListVec sigStar.wotsSig) seed.toList otsADRS) =
-      (ProbComp.eval (sampleXMSSLeafSKs params)).bind
-        (fun leafSKs => (ProbComp.eval (sampleFixedBytes params.wots.n)).bind (body leafSKs)) := by
-    simp only [body, ProbComp.eval_bind]
-  rw [← ProbComp.eval_bind, hrhs, hcomm]
   simp only [wotsOneTimeEufCmaGame, xmssWOTSForgerAt, hu, ↓reduceDIte, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  conv_rhs => rw [PMF.bind_comm]
   refine PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
   conv_rhs =>
     rw [sampleXMSSLeafSKs, ← eval_sampleFixedBytesTable_update (2 ^ params.h) params.wots.len
@@ -605,7 +550,7 @@ private theorem eval_wotsGame_xmssWOTSForgerAt_lt (spec : XMSSHashSpec) (params 
   refine PMF.bind_congr_on_support _ _ _ fun skU _ =>
     PMF.bind_congr_on_support _ _ _ fun otherSKs _ => ?_
   have hpk := xmssHonestWotsPKsFixed_update spec params hspec layer tree seed otherSKs u skU
-  simp only [body, hpk, Function.update_self, ProbComp.eval_bind, ProbComp.eval_pure]
+  simp only [hpk, Function.update_self]
   refine PMF.bind_congr_on_support _ _ _ fun skPRF _ =>
     PMF.bind_congr_on_support _ _ _ fun st₀ _ => ?_
   rw [runXMSSRounds_update_of_not_mem spec params hspec layer tree seed skPRF otherSKs _ A u skU
@@ -617,7 +562,7 @@ private theorem eval_wotsGame_xmssWOTSForgerAt_lt (spec : XMSSHashSpec) (params 
     (u.val + 1) (q - 1 - u.val) (by omega) (by omega)]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨stEnd, _⟩ _ =>
     PMF.bind_congr_on_support _ _ _ fun ⟨mStar, sigStar⟩ _ => ?_
-  simp only [xmssHonestWotsPKsFixed, Function.update_self, otsADRS]
+  simp only [xmssHonestWotsPKsFixed, Function.update_self]
 
 private theorem eval_wotsGame_xmssWOTSForgerAt_ge (spec : XMSSHashSpec) (params : XMSSParams)
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
@@ -640,44 +585,9 @@ private theorem eval_wotsGame_xmssWOTSForgerAt_ge (spec : XMSSHashSpec) (params 
         return wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u))
           digestStar.toList (toByteListVec sigStar.wotsSig) seed.toList
           (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)) := by
-  let otsADRS := ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0
-  let body : (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) →
-      FixedBytes params.wots.n → PMF Bool := fun leafSKs seed =>
-    ProbComp.eval (do
-      let skPRF ← sampleFixedBytes params.wots.n
-      let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
-      let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
-      let st₀ ← A.init root seed
-      let (stEnd, _) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-        0 q (by omega) st₀ (emptyXMSSLog params)
-      let (mStar, sigStar) ← A.finish stEnd
-      let digestStar := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
-      return wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u))
-        digestStar.toList (toByteListVec sigStar.wotsSig) seed.toList otsADRS)
-  have hcomm : (ProbComp.eval (sampleXMSSLeafSKs params)).bind
-      (fun leafSKs => (ProbComp.eval (sampleFixedBytes params.wots.n)).bind (body leafSKs)) =
-      (ProbComp.eval (sampleFixedBytes params.wots.n)).bind
-      (fun seed => (ProbComp.eval (sampleXMSSLeafSKs params)).bind fun leafSKs =>
-        body leafSKs seed) := PMF.bind_comm _ _ _
-  have hrhs : ProbComp.eval (do
-        let leafSKs ← sampleXMSSLeafSKs params
-        let seed ← sampleFixedBytes params.wots.n
-        let skPRF ← sampleFixedBytes params.wots.n
-        let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
-        let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
-        let st₀ ← A.init root seed
-        let (stEnd, _) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-          0 q (by omega) st₀ (emptyXMSSLog params)
-        let (mStar, sigStar) ← A.finish stEnd
-        let digestStar := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
-        return wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u))
-          digestStar.toList (toByteListVec sigStar.wotsSig) seed.toList otsADRS) =
-      (ProbComp.eval (sampleXMSSLeafSKs params)).bind
-        (fun leafSKs => (ProbComp.eval (sampleFixedBytes params.wots.n)).bind (body leafSKs)) := by
-    simp only [body, ProbComp.eval_bind]
-  rw [hrhs, hcomm]
   simp only [wotsOneTimeEufCmaGame, xmssWOTSForgerAt, hu, ↓reduceDIte, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  conv_rhs => rw [PMF.bind_comm]
   refine PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
   conv_rhs =>
     rw [sampleXMSSLeafSKs, ← eval_sampleFixedBytesTable_update (2 ^ params.h) params.wots.len
@@ -687,7 +597,7 @@ private theorem eval_wotsGame_xmssWOTSForgerAt_ge (spec : XMSSHashSpec) (params 
   refine PMF.bind_congr_on_support _ _ _ fun skU _ =>
     PMF.bind_congr_on_support _ _ _ fun otherSKs _ => ?_
   have hpk := xmssHonestWotsPKsFixed_update spec params hspec layer tree seed otherSKs u skU
-  simp only [body, hpk, ProbComp.eval_bind, ProbComp.eval_pure]
+  simp only [hpk]
   refine PMF.bind_congr_on_support _ _ _ fun skPRF _ =>
     PMF.bind_congr_on_support _ _ _ fun st₀ _ => ?_
   rw [runXMSSRounds_update_of_not_mem spec params hspec layer tree seed skPRF otherSKs _ A u skU
@@ -699,213 +609,271 @@ private theorem eval_wotsGame_xmssWOTSForgerAt_ge (spec : XMSSHashSpec) (params 
       (xmssTreeRootFixed spec params hspec layer tree seed
         (xmssHonestWotsPKsFixed spec params hspec layer tree seed
           (Function.update otherSKs u skU))) sigStar.idx mStar)
-  unfold flipFirstByte at hne
   simp only [hne, ne_eq, not_false_eq_true, decide_true, Bool.true_and, xmssHonestWotsPKsFixed,
-    Function.update_self, otsADRS]
+    Function.update_self]
+
+private theorem eval_runXMSSRounds_fst_log_indep (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    (seed skPRF : FixedBytes params.wots.n)
+    (leafSKs : Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)
+    (wotsPKs : Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)
+    {State : Type} (A : XMSSStatefulForger params State) {start steps : ℕ}
+    (hb : start + steps ≤ 2 ^ params.h) (st : State)
+    (log₁ log₂ : (Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte)) :
+    (ProbComp.eval (runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
+        start steps hb st log₁)).map Prod.fst =
+      (ProbComp.eval (runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
+        start steps hb st log₂)).map Prod.fst := by
+  induction steps generalizing start st log₁ log₂ with
+  | zero => simp [runXMSSRounds]
+  | succ s ih =>
+    simp only [runXMSSRounds, ProbComp.eval_bind, PMF.map_bind]
+    exact PMF.bind_congr_on_support _ _ _ fun ⟨_, _⟩ _ =>
+      PMF.bind_congr_on_support _ _ _ fun _ _ => ih ..
+
+private theorem eval_runXMSSRounds_split_at (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    (seed skPRF : FixedBytes params.wots.n)
+    (leafSKs : Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)
+    (wotsPKs : Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)
+    {State : Type} (A : XMSSStatefulForger params State) (q : ℕ) (hq : q ≤ 2 ^ params.h)
+    (u : Fin (2 ^ params.h)) (hu : u.val < q) (st₀ : State) :
+    ProbComp.eval (runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
+        0 q (by omega) st₀ (emptyXMSSLog params)) =
+      ProbComp.eval (do
+        let (stU, logU) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
+          0 u.val (by omega) st₀ (emptyXMSSLog params)
+        let (mU, stAfterQ) ← A.queryMsg stU
+        let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
+        let rU := xmssLeafRandomizer spec params hspec skPRF u
+        let digestU := xmssMessageDigestFixed spec params hspec rU root u mU
+        let otsADRS := ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0
+        let σU := wotsSignFixed spec.toWOTSHashSpec params.wots hspec (leafSKs u) digestU seed
+          otsADRS
+        let stNext ← A.receiveSig stAfterQ
+          ⟨u, rU, σU, xmssAuthPathFixed spec params hspec layer tree seed wotsPKs u⟩
+        runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A (u.val + 1)
+          (q - 1 - u.val) (by omega) stNext
+          (Function.update logU.1 u true, Function.update logU.2 u mU)) := by
+  have heq : runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A 0 q
+      (by omega) st₀ (emptyXMSSLog params) = runXMSSRounds spec params hspec layer tree seed skPRF
+      leafSKs wotsPKs A 0 (u.val + (1 + (q - 1 - u.val))) (by omega) st₀ (emptyXMSSLog params) := by
+    congr 1; omega
+  rw [heq, eval_runXMSSRounds_add]
+  simp only [ProbComp.eval_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨stU, logU⟩ _ => ?_
+  simpa only [Nat.zero_add, runXMSSRounds, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+    PMF.pure_bind] using eval_runXMSSRounds_add spec params hspec layer tree seed skPRF leafSKs
+      wotsPKs A u.val 1 (q - 1 - u.val) (by omega) stU logU
+
+private theorem wotsVerify_of_pkFromSig_eq (spec : XMSSHashSpec) (params : XMSSParams)
+    (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (seed : FixedBytes params.wots.n)
+    (wotsPKs : Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)
+    (u : Fin (2 ^ params.h)) (dS : FixedBytes params.wots.n) (sigStar : XMSSFixedSig params)
+    (hqEq : sigStar.idx = u)
+    (hpkEq : wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig)
+      dS.toList (FixedBytes.length_toList dS) seed.toList
+      (ADRS.ots layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩ 0 0 0) =
+      toByteListVec (wotsPKs sigStar.idx)) :
+    wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u)) dS.toList
+      (toByteListVec sigStar.wotsSig) seed.toList
+      (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0) = true := by
+  simp only [wotsVerify, FixedBytes.length_toList, ↓reduceDIte, decide_eq_true_eq]
+  exact ⟨fun _ => FixedBytes.length_toList _, by simpa only [hqEq] using hpkEq⟩
+
+private abbrev xmssLeafHit (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    (seed skPRF : FixedBytes params.wots.n)
+    (wotsPKs : Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)
+    (u : Fin (2 ^ params.h))
+    (log : (Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte))
+    (mStar : List Byte) (sigStar : XMSSFixedSig params) : Prop :=
+  let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
+  let dS := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
+  sigStar.idx = u ∧
+    (log.1 sigStar.idx = true →
+      dS ≠ xmssMessageDigestFixed spec params hspec
+        (xmssLeafRandomizer spec params hspec skPRF sigStar.idx) root sigStar.idx
+        (log.2 sigStar.idx)) ∧
+    wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig)
+      dS.toList (FixedBytes.length_toList dS) seed.toList
+      (ADRS.ots layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩ 0 0 0) =
+      toByteListVec (wotsPKs sigStar.idx)
+
+private noncomputable def xmssLeafEvent (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    (q : ℕ) (hq : q ≤ 2 ^ params.h) {State : Type} (A : XMSSStatefulForger params State)
+    (u : Fin (2 ^ params.h)) : ProbComp Bool := do
+  let leafSKs ← sampleXMSSLeafSKs params
+  let seed ← sampleFixedBytes params.wots.n
+  let skPRF ← sampleFixedBytes params.wots.n
+  let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
+  let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
+  let st₀ ← A.init root seed
+  let (st, log) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
+    0 q (by omega) st₀ (emptyXMSSLog params)
+  let (mStar, sigStar) ← A.finish st
+  return decide (xmssLeafHit spec params hspec layer tree seed skPRF wotsPKs u log mStar sigStar)
 
 private theorem xmss_leaf_prob_le_wots (spec : XMSSHashSpec) (params : XMSSParams)
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h) {State : Type} (A : XMSSStatefulForger params State)
     (u : Fin (2 ^ params.h)) :
-    (ProbComp.eval (do
-      let leafSKs ← sampleXMSSLeafSKs params
-      let seed ← sampleFixedBytes params.wots.n
-      let skPRF ← sampleFixedBytes params.wots.n
+    ProbComp.eval (xmssLeafEvent spec params hspec layer tree q hq A u) true ≤
+      wotsOneTimeEufCmaGame spec.toWOTSHashSpec params.wots hspec
+        (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
+        (xmssWOTSForgerAt spec params hspec layer tree q hq u A) true := by
+  by_cases hu : u.val < q
+  · rw [eval_wotsGame_xmssWOTSForgerAt_lt spec params hspec layer tree q hq u hu A]
+    simp only [xmssLeafEvent, ProbComp.eval_bind, ProbComp.eval_pure]
+    refine PMF.bind_apply_mono_on_support _ _ fun leafSKs _ =>
+      PMF.bind_apply_mono_on_support _ _ fun seed _ =>
+        PMF.bind_apply_mono_on_support _ _ fun skPRF _ =>
+          PMF.bind_apply_mono_on_support _ _ fun st₀ _ => ?_
+    set wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
+    set root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
+    rw [eval_runXMSSRounds_split_at spec params hspec layer tree seed skPRF leafSKs wotsPKs A q hq
+      u hu st₀]
+    simp only [ProbComp.eval_bind, PMF.bind_bind]
+    refine PMF.bind_apply_mono_on_support _ _ fun ⟨stU, logU⟩ _ =>
+      PMF.bind_apply_mono_on_support _ _ fun ⟨mU, stAfterQ⟩ _ =>
+        PMF.bind_apply_mono_on_support _ _ fun stNext _ => ?_
+    let rU := xmssLeafRandomizer spec params hspec skPRF u
+    let digestU := xmssMessageDigestFixed spec params hspec rU root u mU
+    let otsADRS := ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0
+    have hlog := congrArg (fun d => d.bind fun stEnd => (ProbComp.eval (A.finish stEnd)).bind
+        fun q => let dS := xmssMessageDigestFixed spec params hspec q.2.r root q.2.idx q.1
+          PMF.pure (decide (dS ≠ digestU) &&
+            wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u)) dS.toList
+              (toByteListVec q.2.wotsSig) seed.toList otsADRS))
+      (eval_runXMSSRounds_fst_log_indep spec params hspec layer tree seed skPRF leafSKs wotsPKs A
+        (start := u.val + 1) (steps := q - 1 - u.val) (by omega) stNext (emptyXMSSLog params)
+        (Function.update logU.1 u true, Function.update logU.2 u mU))
+    simp only [PMF.bind_map, Function.comp_def] at hlog
+    rw [hlog]
+    refine PMF.bind_apply_mono_on_support _ _ fun ⟨stEnd, logEnd⟩ hsupp => ?_
+    have hpres := log_preserved_of_runXMSSRounds hsupp u (by omega)
+    simp only [Function.update_self] at hpres
+    refine PMF.bind_apply_mono_on_support _ _ fun ⟨mStar, sigStar⟩ _ => ?_
+    dsimp only
+    by_cases hw : xmssLeafHit spec params hspec layer tree seed skPRF wotsPKs u logEnd mStar sigStar
+    · rcases hw with ⟨hqEq, hneD, hpkEq⟩
+      have hneDig : xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar ≠
+          digestU := by
+        simpa only [hqEq, hpres.2, digestU, rU] using hneD (by rw [hqEq]; exact hpres.1)
+      have hver := wotsVerify_of_pkFromSig_eq spec params layer tree seed wotsPKs u
+        (xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar) sigStar
+        hqEq hpkEq
+      dsimp only [otsADRS] at hver ⊢
+      simp only [decide_eq_true hneDig, hver, Bool.and_self, PMF.pure_apply_self, PMF.coe_le_one]
+    · dsimp only [wotsPKs] at hw ⊢
+      simp only [hw, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
+  · rw [eval_wotsGame_xmssWOTSForgerAt_ge spec params hspec layer tree q hq u hu A]
+    simp only [xmssLeafEvent, ProbComp.eval_bind, ProbComp.eval_pure]
+    refine PMF.bind_apply_mono_on_support _ _ fun leafSKs _ =>
+      PMF.bind_apply_mono_on_support _ _ fun seed _ =>
+        PMF.bind_apply_mono_on_support _ _ fun skPRF _ =>
+          PMF.bind_apply_mono_on_support _ _ fun st₀ _ =>
+            PMF.bind_apply_mono_on_support _ _ fun ⟨stEnd, logEnd⟩ _ =>
+              PMF.bind_apply_mono_on_support _ _ fun ⟨mStar, sigStar⟩ _ => ?_
+    dsimp only
+    let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
+    by_cases hw : xmssLeafHit spec params hspec layer tree seed skPRF wotsPKs u logEnd mStar sigStar
+    · rcases hw with ⟨hqEq, _, hpkEq⟩
+      have hver := wotsVerify_of_pkFromSig_eq spec params layer tree seed wotsPKs u
+        (xmssMessageDigestFixed spec params hspec sigStar.r
+          (xmssTreeRootFixed spec params hspec layer tree seed wotsPKs) sigStar.idx mStar)
+        sigStar hqEq hpkEq
+      dsimp only [wotsPKs] at hver ⊢
+      simp only [hver, PMF.pure_apply_self, PMF.coe_le_one]
+    · dsimp only [wotsPKs] at hw ⊢
+      simp only [hw, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
+
+private theorem xmssExtractCollision_wins_of_collision_case (spec : XMSSHashSpec)
+    (params : XMSSParams) (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32))
+    (tree : Fin (2 ^ 64)) (seed skPRF : FixedBytes params.wots.n)
+    (leafSKs : Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)
+    (log : (Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte))
+    (mStar : List Byte) (sigStar : XMSSFixedSig params)
+    (hfresh : xmssFresh params log mStar = true)
+    (hver : xmssVerify spec params hspec layer tree
+      ⟨(xmssTreeRootFixed spec params hspec layer tree seed
+        (xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs)).toList,
+       seed.toList⟩ mStar sigStar.toByteSig = true)
+    (hcase :
       let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
       let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
-      let st₀ ← A.init root seed
-      let (st, log) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-        0 q (by omega) st₀ (emptyXMSSLog params)
-      let (mStar, sigStar) ← A.finish st
       let digestStar := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
       let rU := xmssLeafRandomizer spec params hspec skPRF sigStar.idx
       let digestU :=
         xmssMessageDigestFixed spec params hspec rU root sigStar.idx (log.2 sigStar.idx)
       let otsADRS := ADRS.ots layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩
         0 0 0
-      return decide (sigStar.idx = u ∧
-        (log.1 sigStar.idx = true → digestStar ≠ digestU) ∧
+      (log.1 sigStar.idx = true ∧ digestStar = digestU) ∨
         wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig)
-          digestStar.toList (FixedBytes.length_toList digestStar) seed.toList otsADRS =
-          toByteListVec (wotsPKs sigStar.idx)))) true ≤
-    wotsOneTimeEufCmaGame spec.toWOTSHashSpec params.wots hspec
-      (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
-      (xmssWOTSForgerAt spec params hspec layer tree q hq u A) true := by
-  by_cases hu : u.val < q
-  · rw [eval_wotsGame_xmssWOTSForgerAt_lt spec params hspec layer tree q hq u hu A]
-    simp only [ProbComp.eval_bind]
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun leafSKs => mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun seed => mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun skPRF => mul_le_mul_of_nonneg_left ?_ zero_le
-    set wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
-    set root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun st₀ => mul_le_mul_of_nonneg_left ?_ zero_le
-    have hsplit : q = u.val + (1 + (q - 1 - u.val)) := by omega
-    have hr := eval_runXMSSRounds_add spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-      0 u.val (1 + (q - 1 - u.val)) (by omega) st₀ (emptyXMSSLog params)
-    have hrr : ProbComp.eval (runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs
-        A 0 q (by omega) st₀ (emptyXMSSLog params)) =
-        ProbComp.eval (do
-          let (stU, logU) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs
-            A 0 u.val (by omega) st₀ (emptyXMSSLog params)
-          let (mU, stAfterQ) ← A.queryMsg stU
-          let rU := xmssLeafRandomizer spec params hspec skPRF u
-          let digestU := xmssMessageDigestFixed spec params hspec rU root u mU
-          let otsADRS := ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0
-          let σU := wotsSignFixed spec.toWOTSHashSpec params.wots hspec (leafSKs u) digestU seed
-            otsADRS
-          let stNext ← A.receiveSig stAfterQ
-            ⟨u, rU, σU, xmssAuthPathFixed spec params hspec layer tree seed wotsPKs u⟩
-          runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A (u.val + 1)
-            (q - 1 - u.val) (by omega) stNext
-            (Function.update logU.1 u true, Function.update logU.2 u mU)) := by
-      have heq : runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A 0 q
-          (by omega) st₀ (emptyXMSSLog params) = runXMSSRounds spec params hspec layer tree seed
-          skPRF leafSKs wotsPKs A 0 (u.val + (1 + (q - 1 - u.val))) (by omega) st₀
-          (emptyXMSSLog params) := by congr 1
-      rw [heq, hr]
-      simp only [ProbComp.eval_bind]
-      refine PMF.bind_congr_on_support _ _ _ fun ⟨stU, logU⟩ _ => ?_
-      have hr2 := eval_runXMSSRounds_add spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-        u.val 1 (q - 1 - u.val) (by omega) stU logU
-      simpa only [Nat.zero_add, runXMSSRounds, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.bind_bind, PMF.pure_bind] using hr2
-    rw [hrr]
-    simp only [ProbComp.eval_bind, PMF.bind_bind]
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun ⟨stU, logU⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun ⟨mU, stAfterQ⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun stNext => mul_le_mul_of_nonneg_left ?_ zero_le
-    have hlogDrop : ∀ {start steps} {hb : start + steps ≤ 2 ^ params.h} {st}
-        {log₁ log₂ : (Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte)},
-        (ProbComp.eval (runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-          start steps hb st log₁)).map Prod.fst =
-        (ProbComp.eval (runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-          start steps hb st log₂)).map Prod.fst := by
-      intro start steps hb st log₁ log₂
-      induction steps generalizing start st log₁ log₂ with
-      | zero => simp [runXMSSRounds]
-      | succ s ih =>
-        simp only [runXMSSRounds, ProbComp.eval_bind, PMF.map_bind]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨m, s₁⟩ _ =>
-          PMF.bind_congr_on_support _ _ _ fun s₂ _ => ih
-    let rU := xmssLeafRandomizer spec params hspec skPRF u
-    let digestU := xmssMessageDigestFixed spec params hspec rU root u mU
-    let otsADRS := ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0
-    have hrhsMap :
-        (ProbComp.eval (runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-            (u.val + 1) (q - 1 - u.val) (by omega) stNext (emptyXMSSLog params))).bind
-          (fun p => (ProbComp.eval (A.finish p.1)).bind fun q =>
-            let dS := xmssMessageDigestFixed spec params hspec q.2.r root q.2.idx q.1
-            PMF.pure (decide (dS ≠ digestU) &&
-              wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u)) dS.toList
-                (toByteListVec q.2.wotsSig) seed.toList otsADRS)) =
-        (ProbComp.eval (runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-            (u.val + 1) (q - 1 - u.val) (by omega) stNext
-            (Function.update logU.1 u true, Function.update logU.2 u mU))).bind
-          (fun p => (ProbComp.eval (A.finish p.1)).bind fun q =>
-            let dS := xmssMessageDigestFixed spec params hspec q.2.r root q.2.idx q.1
-            PMF.pure (decide (dS ≠ digestU) &&
-              wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u)) dS.toList
-                (toByteListVec q.2.wotsSig) seed.toList otsADRS)) := by
-      have h1 := congrArg (fun d => d.bind fun stEnd =>
-        (ProbComp.eval (A.finish stEnd)).bind fun q =>
-          let dS := xmssMessageDigestFixed spec params hspec q.2.r root q.2.idx q.1
-          PMF.pure (decide (dS ≠ digestU) &&
-            wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u)) dS.toList
-              (toByteListVec q.2.wotsSig) seed.toList otsADRS))
-        (hlogDrop (start := u.val + 1) (steps := q - 1 - u.val) (hb := by omega) (st := stNext)
-          (log₁ := emptyXMSSLog params)
-          (log₂ := (Function.update logU.1 u true, Function.update logU.2 u mU)))
-      simpa only [PMF.bind_map, Function.comp_def] using h1
-    simp only [ProbComp.eval_pure]
-    rw [hrhsMap, PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun ⟨stEnd, logEnd⟩ => ?_
-    by_cases hsupp : (stEnd, logEnd) ∈
-        (ProbComp.eval (runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-          (u.val + 1) (q - 1 - u.val) (by omega) stNext
-          (Function.update logU.1 u true, Function.update logU.2 u mU))).support
-    · refine mul_le_mul_of_nonneg_left ?_ zero_le
-      have hpres := log_preserved_of_runXMSSRounds hsupp u (by omega)
-      simp only [Function.update_self] at hpres
-      simp only [PMF.bind_apply]
-      refine tsum_le_tsum fun ⟨mStar, sigStar⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
-      set dS := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
-      by_cases hw : sigStar.idx = u ∧
-          (logEnd.1 sigStar.idx = true →
-            dS ≠ xmssMessageDigestFixed spec params hspec
-              (xmssLeafRandomizer spec params hspec skPRF sigStar.idx) root sigStar.idx
-              (logEnd.2 sigStar.idx)) ∧
-          wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig)
-            dS.toList (FixedBytes.length_toList dS) seed.toList
-            (ADRS.ots layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩ 0 0 0) =
-            toByteListVec (wotsPKs sigStar.idx)
-      · rcases hw with ⟨hqEq, hneD, hpkEq⟩
-        have hneDig : dS ≠ digestU := by
-          have h1 := hneD (by rw [hqEq]; exact hpres.1)
-          simpa only [hqEq, hpres.2, digestU, rU] using h1
-        have hver : wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u))
-            dS.toList (toByteListVec sigStar.wotsSig) seed.toList otsADRS = true := by
-          simp only [wotsVerify, FixedBytes.length_toList, ↓reduceDIte, decide_eq_true_eq]
-          exact ⟨fun _ => FixedBytes.length_toList _, by simpa only [hqEq, otsADRS] using hpkEq⟩
-        have hd : decide (sigStar.idx = u ∧
-            (logEnd.1 sigStar.idx = true →
-              dS ≠ xmssMessageDigestFixed spec params hspec
-                (xmssLeafRandomizer spec params hspec skPRF sigStar.idx) root sigStar.idx
-                (logEnd.2 sigStar.idx)) ∧
-            wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig)
-              dS.toList (FixedBytes.length_toList dS) seed.toList
-              (ADRS.ots layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩ 0 0 0) =
-              toByteListVec (wotsPKs sigStar.idx)) = true :=
-          decide_eq_true ⟨hqEq, hneD, hpkEq⟩
-        rw [hd]
-        simp only [hneDig, ne_eq, not_false_eq_true, decide_true, hver, Bool.and_self, le_refl]
-      · simp only [hw, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
-    · have h0 : ProbComp.eval (runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs
-          A (u.val + 1) (q - 1 - u.val) (by omega) stNext
-          (Function.update logU.1 u true, Function.update logU.2 u mU)) (stEnd, logEnd) = 0 := by
-        simpa only [PMF.mem_support_iff, not_not] using hsupp
-      simp only [h0, zero_mul, le_refl]
-  · rw [eval_wotsGame_xmssWOTSForgerAt_ge spec params hspec layer tree q hq u hu A]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply]
-    refine tsum_le_tsum fun leafSKs => mul_le_mul_of_nonneg_left ?_ zero_le
-    refine tsum_le_tsum fun seed => mul_le_mul_of_nonneg_left ?_ zero_le
-    refine tsum_le_tsum fun skPRF => mul_le_mul_of_nonneg_left ?_ zero_le
-    set wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
-    set root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
-    refine tsum_le_tsum fun st₀ => mul_le_mul_of_nonneg_left ?_ zero_le
-    refine tsum_le_tsum fun ⟨stEnd, logEnd⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
-    refine tsum_le_tsum fun ⟨mStar, sigStar⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
-    set dS := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
-    by_cases hw : sigStar.idx = u ∧
-        (logEnd.1 sigStar.idx = true →
-          dS ≠ xmssMessageDigestFixed spec params hspec
-            (xmssLeafRandomizer spec params hspec skPRF sigStar.idx) root sigStar.idx
-            (logEnd.2 sigStar.idx)) ∧
-        wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig)
-          dS.toList (FixedBytes.length_toList dS) seed.toList
-          (ADRS.ots layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩ 0 0 0) =
-          toByteListVec (wotsPKs sigStar.idx)
-    · rcases hw with ⟨hqEq, _, hpkEq⟩
-      have hver : wotsVerify spec.toWOTSHashSpec params.wots (toByteListVec (wotsPKs u))
-          dS.toList (toByteListVec sigStar.wotsSig) seed.toList
-          (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0) = true := by
-        simp only [wotsVerify, FixedBytes.length_toList, ↓reduceDIte, decide_eq_true_eq]
-        exact ⟨fun _ => FixedBytes.length_toList _, by simpa only [hqEq] using hpkEq⟩
-      simp only [hver, PMF.pure_apply_self, PMF.coe_le_one]
-    · simp only [hw, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
+          digestStar.toList (FixedBytes.length_toList digestStar) seed.toList otsADRS ≠
+          toByteListVec (wotsPKs sigStar.idx)) :
+    (xmssExtractCollision spec params hspec layer tree seed skPRF leafSKs log mStar sigStar).wins
+      spec seed.toList = true := by
+  set wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
+  set root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
+  set digestStar := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
+  set rU := xmssLeafRandomizer spec params hspec skPRF sigStar.idx
+  set digestU := xmssMessageDigestFixed spec params hspec rU root sigStar.idx (log.2 sigStar.idx)
+  set otsADRS := ADRS.ots layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩ 0 0 0
+  by_cases hmsgCol : log.1 sigStar.idx = true ∧ digestStar = digestU
+  · have hf := of_decide_eq_true (by simpa only [xmssFresh] using hfresh)
+    have hneM : mStar ≠ log.2 sigStar.idx := (hf sigStar.idx hmsgCol.1).symm
+    have hcond : (log.1 sigStar.idx && decide (digestStar = digestU)) = true := by
+      simp only [hmsgCol.1, hmsgCol.2, decide_true, Bool.and_self]
+    unfold xmssExtractCollision
+    dsimp only [wotsPKs, root, digestStar, rU, digestU] at hcond
+    simp only [hcond, ↓reduceIte, XMSSCollision.wins, decide_eq_true_eq]
+    refine ⟨fun heq => hneM (Prod.mk.inj heq).2,
+      by simp only [List.length_append, FixedBytes.length_toList]; omega,
+      by simp only [List.length_append, FixedBytes.length_toList]; omega, ?_⟩
+    have heq := (FixedBytes.toList_ofListExact _ _).symm.trans
+      ((congrArg FixedBytes.toList hmsgCol.2).trans (FixedBytes.toList_ofListExact _ _))
+    simpa only [xmssMessageDigest, root, rU, wotsPKs] using heq
+  · have hpk := hcase.resolve_left hmsgCol
+    have hcond : (log.1 sigStar.idx && decide (digestStar = digestU)) = false := by
+      cases h1 : log.1 sigStar.idx
+      · rfl
+      · simp only [Bool.true_and, decide_eq_false (fun h2 => hmsgCol ⟨h1, h2⟩)]
+    have hlen : sigStar.r.toList.length = params.wots.n ∧
+        root.toList.length = params.wots.n ∧ seed.toList.length = params.wots.n :=
+      ⟨FixedBytes.length_toList _, FixedBytes.length_toList _, FixedBytes.length_toList _⟩
+    simp only [xmssVerify, XMSSFixedSig.toByteSig, sigStar.idx.isLt, hlen, and_self,
+      ↓reduceDIte] at hver
+    have hpkEq := wotsPKFromSig_congr_msg spec.toWOTSHashSpec params.wots
+      (toByteListVec sigStar.wotsSig) (FixedBytes.length_toList digestStar)
+      ((xmssMessageDigest_length spec params hspec hlen.1 hlen.2.1 sigStar.idx.val mStar).trans
+        hspec) (FixedBytes.toList_ofListExact _ _) seed.toList otsADRS
+    have hroot : xmssRootFromLeaf spec params seed.toList layer tree sigStar.idx
+        (ltree spec params.wots (wotsPKFromSig spec.toWOTSHashSpec params.wots
+          (toByteListVec sigStar.wotsSig) digestStar.toList (FixedBytes.length_toList digestStar)
+          seed.toList otsADRS) seed.toList
+          (ADRS.ltree layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩ 0 0 0))
+        (toByteListVec sigStar.authPath) =
+        xmssTreeRoot spec params seed.toList layer tree (xmssHonestLeaves spec params seed.toList
+          layer tree (fun u => toByteListVec (wotsPKs u))) := by
+      have hfin : (⟨sigStar.idx.val, sigStar.idx.isLt⟩ : Fin (2 ^ params.h)) = sigStar.idx := rfl
+      simpa only [xmssRootFromSig, xmssHonestLeaves, hpkEq, otsADRS, hfin] using
+        (of_decide_eq_true hver).2.2.trans (FixedBytes.toList_ofListExact _ _)
+    unfold xmssExtractCollision
+    dsimp only [wotsPKs, root, digestStar, rU, digestU] at hcond
+    simp only [hcond, Bool.false_eq_true, ↓reduceIte]
+    exact extractXMSSNodeCollision_spec spec params (by rw [FixedBytes.length_toList, hspec])
+      layer tree (fun _ _ => by rw [toByteListVec, FixedBytes.length_toList, hspec]) sigStar.idx
+      (fun _ => chain_length spec.toWOTSHashSpec (by rw [toByteListVec, FixedBytes.length_toList,
+        hspec]) (by rw [FixedBytes.length_toList, hspec]) _ _ _ _)
+      (fun _ => by rw [toByteListVec, FixedBytes.length_toList, hspec]) hpk hroot
 
-/-- **Stateful XMSS `EUF-CMA` reduction theorem (RFC 8391 Section 4.1)**: for independent leaf
-keys, the forgery probability of any `q`-query adaptive stateful XMSS adversary (`q ≤ 2 ^ h`) is
-bounded by the `H_msg`/L-tree/Merkle collision-resistance (`CR`) probability of
-`xmssCollisionFinder` plus the sum of the per-leaf one-time WOTS+ forgery probabilities of
-`xmssWOTSForgerAt`. -/
+/-- **Concrete stateful XMSS `EUF-CMA` reduction bound (RFC 8391 Section 4.1)**: for fixed `params`
+and independent leaf keys, the forgery probability of any `q`-query adaptive stateful XMSS
+adversary (`q ≤ 2 ^ h`) is bounded by the `H_msg`/L-tree/Merkle collision-resistance (`CR`)
+probability of `xmssCollisionFinder` plus the sum of the per-leaf one-time WOTS+ forgery
+probabilities of `xmssWOTSForgerAt`. -/
 theorem xmss_eufCma_bound (spec : XMSSHashSpec) (params : XMSSParams)
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h) {State : Type} (A : XMSSStatefulForger params State) :
@@ -926,153 +894,48 @@ theorem xmss_eufCma_bound (spec : XMSSHashSpec) (params : XMSSParams)
           (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
           (xmssWOTSForgerAt spec params hspec layer tree q hq u A)) : ℝ≥0∞) := by
     simp only [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-    have hwotsSum :
-        (∑ u : Fin (2 ^ params.h), (ProbComp.eval (do
-          let leafSKs ← sampleXMSSLeafSKs params
-          let seed ← sampleFixedBytes params.wots.n
-          let skPRF ← sampleFixedBytes params.wots.n
-          let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
-          let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
-          let st₀ ← A.init root seed
-          let (st, log) ← runXMSSRounds spec params hspec layer tree seed skPRF leafSKs wotsPKs A
-            0 q (by omega) st₀ (emptyXMSSLog params)
-          let (mStar, sigStar) ← A.finish st
-          let digestStar :=
-            xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
-          let rU := xmssLeafRandomizer spec params hspec skPRF sigStar.idx
-          let digestU :=
-            xmssMessageDigestFixed spec params hspec rU root sigStar.idx (log.2 sigStar.idx)
-          let otsADRS :=
-            ADRS.ots layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩ 0 0 0
-          return decide (sigStar.idx = u ∧
-            (log.1 sigStar.idx = true → digestStar ≠ digestU) ∧
-            wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig)
-              digestStar.toList (FixedBytes.length_toList digestStar) seed.toList otsADRS =
-              toByteListVec (wotsPKs sigStar.idx)))) true) ≤
-        ∑ u : Fin (2 ^ params.h), wotsOneTimeEufCmaGame spec.toWOTSHashSpec params.wots hspec
-          (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
-          (xmssWOTSForgerAt spec params hspec layer tree q hq u A) true :=
-      Finset.sum_le_sum fun u _ => xmss_leaf_prob_le_wots spec params hspec layer tree q hq A u
-    refine le_trans ?_ (add_le_add le_rfl hwotsSum)
+    refine le_trans ?_ (add_le_add le_rfl (Finset.sum_le_sum fun u _ =>
+      xmss_leaf_prob_le_wots spec params hspec layer tree q hq A u))
     simp only [xmssEufCmaGame, xmssEufCmaBody, xmssCollisionGame, xmssCollisionFinder,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-    refine pmf_bind_sum_le _ _ _ _ fun leafSKs => ?_
-    refine pmf_bind_sum_le _ _ _ _ fun seed => ?_
-    refine pmf_bind_sum_le _ _ _ _ fun skPRF => ?_
-    refine pmf_bind_sum_le _ _ _ _ fun st₀ => ?_
-    refine pmf_bind_sum_le _ _ _ _ fun ⟨st, log⟩ => ?_
-    refine pmf_bind_sum_le _ _ _ _ fun ⟨mStar, sigStar⟩ => ?_
-    set wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
-    set root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
-    set digestStar := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
-    set rU := xmssLeafRandomizer spec params hspec skPRF sigStar.idx
-    set digestU := xmssMessageDigestFixed spec params hspec rU root sigStar.idx (log.2 sigStar.idx)
-    set otsADRS := ADRS.ots layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩
+      xmssLeafEvent, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    refine PMF.bind_apply_le_add_sum _ _ _ _ _ fun leafSKs =>
+      PMF.bind_apply_le_add_sum _ _ _ _ _ fun seed =>
+        PMF.bind_apply_le_add_sum _ _ _ _ _ fun skPRF =>
+          PMF.bind_apply_le_add_sum _ _ _ _ _ fun st₀ =>
+            PMF.bind_apply_le_add_sum _ _ _ _ _ fun ⟨st, log⟩ =>
+              PMF.bind_apply_le_add_sum _ _ _ _ _ fun ⟨mStar, sigStar⟩ => ?_
+    dsimp only
+    let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
+    let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
+    let digestStar := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx mStar
+    let rU := xmssLeafRandomizer spec params hspec skPRF sigStar.idx
+    let digestU := xmssMessageDigestFixed spec params hspec rU root sigStar.idx (log.2 sigStar.idx)
+    let otsADRS := ADRS.ots layer tree ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩
       0 0 0
-    set candPK := wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig)
+    let candPK := wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig)
       digestStar.toList (FixedBytes.length_toList digestStar) seed.toList otsADRS
     by_cases hwin : xmssFresh params log mStar = true ∧
         xmssVerify spec params hspec layer tree ⟨root.toList, seed.toList⟩ mStar
           sigStar.toByteSig = true
-    · simp only [hwin.1, hwin.2, Bool.and_self, PMF.pure_apply_self]
-      by_cases hmsgCol : log.1 sigStar.idx = true ∧ digestStar = digestU
-      · have hneM : mStar ≠ log.2 sigStar.idx := by
-          have hf := of_decide_eq_true (by simpa only [xmssFresh] using hwin.1)
-          exact (hf sigStar.idx hmsgCol.1).symm
-        have hcol : (xmssExtractCollision spec params hspec layer tree seed skPRF leafSKs log
-            mStar sigStar).wins spec seed.toList = true := by
-          have hcondTrue : (log.1 sigStar.idx && decide (digestStar = digestU)) = true := by
-            simp only [hmsgCol.1, hmsgCol.2, decide_true, Bool.and_self]
-          unfold xmssExtractCollision
-          dsimp only [wotsPKs, root, digestStar, rU, digestU] at hcondTrue
-          simp only [hcondTrue, ↓reduceIte, XMSSCollision.wins, decide_eq_true_eq]
-          refine ⟨fun heq => hneM (Prod.mk.inj heq).2,
-            by simp only [List.length_append, FixedBytes.length_toList]; omega,
-            by simp only [List.length_append, FixedBytes.length_toList]; omega, ?_⟩
-          have h1 : digestStar.toList = xmssMessageDigest spec params sigStar.r.toList root.toList
-              sigStar.idx.val mStar := FixedBytes.toList_ofListExact _ _
-          have h2 : digestU.toList = xmssMessageDigest spec params rU.toList root.toList
-              sigStar.idx.val (log.2 sigStar.idx) := FixedBytes.toList_ofListExact _ _
-          have heq := h1.symm.trans ((congrArg FixedBytes.toList hmsgCol.2).trans h2)
-          simpa only [xmssMessageDigest, root, rU, wotsPKs] using heq
+    · have hv : xmssVerify spec params hspec layer tree ⟨root.toList, seed.toList⟩ mStar
+          sigStar.toByteSig = true := hwin.2
+      dsimp only [root, wotsPKs] at hv
+      simp only [hwin.1, hv, Bool.and_self, PMF.pure_apply_self]
+      by_cases hcolCase : (log.1 sigStar.idx = true ∧ digestStar = digestU) ∨
+          candPK ≠ toByteListVec (wotsPKs sigStar.idx)
+      · have hcol := xmssExtractCollision_wins_of_collision_case spec params hspec layer tree seed
+          skPRF leafSKs log mStar sigStar hwin.1 hwin.2 hcolCase
         simp only [hcol, PMF.pure_apply_self, le_self_add]
-      · by_cases hpk : candPK = toByteListVec (wotsPKs sigStar.idx)
-        · have hneD : log.1 sigStar.idx = true → digestStar ≠ digestU := fun h1 h2 =>
-            hmsgCol ⟨h1, h2⟩
-          have hd : decide (sigStar.idx = sigStar.idx ∧
-              (log.1 sigStar.idx = true → digestStar ≠ digestU) ∧
-              candPK = toByteListVec (wotsPKs sigStar.idx)) = true :=
-            decide_eq_true ⟨rfl, hneD, hpk⟩
-          have h1 : (1 : ℝ≥0∞) ≤ ∑ u : Fin (2 ^ params.h),
-              (PMF.pure (decide (sigStar.idx = u ∧
-                (log.1 sigStar.idx = true → digestStar ≠ digestU) ∧
-                candPK = toByteListVec (wotsPKs sigStar.idx)))) true := by
-            calc (1 : ℝ≥0∞) = (PMF.pure (decide (sigStar.idx = sigStar.idx ∧
-                  (log.1 sigStar.idx = true → digestStar ≠ digestU) ∧
-                  candPK = toByteListVec (wotsPKs sigStar.idx)))) true := by
-                  rw [hd, PMF.pure_apply_self]
-              _ ≤ _ := Finset.single_le_sum
-                  (f := fun u : Fin (2 ^ params.h) =>
-                    (PMF.pure (decide (sigStar.idx = u ∧
-                      (log.1 sigStar.idx = true → digestStar ≠ digestU) ∧
-                      candPK = toByteListVec (wotsPKs sigStar.idx)))) true)
-                  (fun _ _ => zero_le) (Finset.mem_univ sigStar.idx)
-          exact h1.trans le_add_self
-        · have hcondFalse : (log.1 sigStar.idx && decide (digestStar = digestU)) = false := by
-            cases h1 : log.1 sigStar.idx
-            · rfl
-            · have h2 : digestStar ≠ digestU := fun heq => hmsgCol ⟨h1, heq⟩
-              simp only [Bool.true_and, decide_eq_false h2]
-          have hroot :
-              let ltADRS := ADRS.ltree layer tree
-                ⟨sigStar.idx.val, lt_trans sigStar.idx.isLt params.h_lt⟩ 0 0 0
-              let leaves : Fin (2 ^ params.h) → List Byte := fun u =>
-                ltree spec params.wots (toByteListVec (wotsPKs u)) seed.toList
-                  (ADRS.ltree layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
-              xmssRootFromLeaf spec params seed.toList layer tree sigStar.idx
-                (ltree spec params.wots candPK seed.toList ltADRS)
-                (toByteListVec sigStar.authPath) =
-                xmssTreeRoot spec params seed.toList layer tree leaves := by
-            have hv := hwin.2
-            have hlen : sigStar.r.toList.length = params.wots.n ∧
-                root.toList.length = params.wots.n ∧ seed.toList.length = params.wots.n :=
-              ⟨FixedBytes.length_toList _, FixedBytes.length_toList _, FixedBytes.length_toList _⟩
-            simp only [xmssVerify, XMSSFixedSig.toByteSig, sigStar.idx.isLt, hlen, and_self,
-              ↓reduceDIte] at hv
-            have hve := (of_decide_eq_true hv).2.2
-            have hdigL : digestStar.toList =
-                xmssMessageDigest spec params sigStar.r.toList root.toList sigStar.idx.val mStar :=
-              FixedBytes.toList_ofListExact _ _
-            have hpkCongr : ∀ {d₁ d₂ : List Byte} (h₁ : d₁.length = params.wots.n)
-                (h₂ : d₂.length = params.wots.n), d₁ = d₂ →
-                wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig) d₁
-                  h₁ seed.toList otsADRS =
-                wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec sigStar.wotsSig) d₂
-                  h₂ seed.toList otsADRS := fun _ _ h => by subst h; rfl
-            have hpkEq := hpkCongr (FixedBytes.length_toList digestStar)
-              ((xmssMessageDigest_length spec params hspec hlen.1 hlen.2.1 sigStar.idx.val
-                mStar).trans hspec) hdigL
-            have hrootL : root.toList = xmssTreeRoot spec params seed.toList layer tree
-                (fun u => ltree spec params.wots (toByteListVec (wotsPKs u)) seed.toList
-                  (ADRS.ltree layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)) :=
-              FixedBytes.toList_ofListExact _ _
-            have hfin : (⟨sigStar.idx.val, sigStar.idx.isLt⟩ : Fin (2 ^ params.h)) = sigStar.idx :=
-              rfl
-            simpa only [xmssRootFromSig, candPK, hpkEq, otsADRS, hfin] using
-              hve.trans hrootL
-          have hcol : (xmssExtractCollision spec params hspec layer tree seed skPRF leafSKs log
-              mStar sigStar).wins spec seed.toList = true := by
-            unfold xmssExtractCollision
-            dsimp only [wotsPKs, root, digestStar, rU, digestU] at hcondFalse
-            simp only [hcondFalse, Bool.false_eq_true, ↓reduceIte]
-            exact extractXMSSNodeCollision_spec spec params
-              (by rw [FixedBytes.length_toList, hspec]) layer tree
-              (fun u i => by rw [toByteListVec, FixedBytes.length_toList, hspec]) sigStar.idx
-              (fun i => chain_length spec.toWOTSHashSpec
-                (by rw [toByteListVec, FixedBytes.length_toList, hspec])
-                (by rw [FixedBytes.length_toList, hspec]) _ _ _ _)
-              (fun l => by rw [toByteListVec, FixedBytes.length_toList, hspec]) hpk hroot
-          simp only [hcol, PMF.pure_apply_self, le_self_add]
+      · push Not at hcolCase
+        have hd : decide (xmssLeafHit spec params hspec layer tree seed skPRF wotsPKs sigStar.idx
+            log mStar sigStar) = true :=
+          decide_eq_true ⟨rfl, hcolCase.1, hcolCase.2⟩
+        have h1 := Finset.single_le_sum (f := fun u : Fin (2 ^ params.h) =>
+          (PMF.pure (decide (xmssLeafHit spec params hspec layer tree seed skPRF wotsPKs u log mStar
+            sigStar))) true) (fun _ _ => zero_le) (Finset.mem_univ sigStar.idx)
+        rw [hd, PMF.pure_apply_self] at h1
+        dsimp only [wotsPKs] at h1 ⊢
+        exact h1.trans le_add_self
     · have hfalse : (xmssFresh params log mStar &&
           xmssVerify spec params hspec layer tree ⟨root.toList, seed.toList⟩ mStar
             sigStar.toByteSig) = false := by
@@ -1082,10 +945,11 @@ theorem xmss_eufCma_bound (spec : XMSSHashSpec) (params : XMSSParams)
               sigStar.toByteSig
           · rfl
           · exact absurd ⟨hf, hv⟩ hwin
+      dsimp only [root, wotsPKs] at hfalse
       simp only [hfalse, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
   exact_mod_cast hsum
 
-/-- **End-to-end concrete XMSS `EUF-CMA` security theorem (independent leaf keys)**: chains
+/-- **End-to-end concrete XMSS `EUF-CMA` reduction bound (independent leaf keys)**: chains
 `xmss_eufCma_bound` with `wotsPlus_oneTime_eufCma_bound` from `WOTSPlus.lean`. -/
 theorem xmss_eufCma_concrete_bound (spec : XMSSHashSpec) (params : XMSSParams)
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
@@ -1112,10 +976,10 @@ theorem xmss_eufCma_concrete_bound (spec : XMSSHashSpec) (params : XMSSParams)
         (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
         (xmssWOTSForgerAt spec params hspec layer tree q hq u A)))
 
-/-- **Full RFC 8391 XMSS `EUF-CMA` security theorem with `SK_SEED` derivation (`PRF` hop)**:
-bounds `xmssEufCmaGameWithSeed` by the `PRF` distinguishing advantage of `xmssPRFDistinguisher`
-plus the `H_msg`/L-tree/Merkle collision-resistance (`CR`) probability and the per-leaf WOTS+
-bounds. -/
+/-- **Concrete RFC 8391 XMSS `EUF-CMA` reduction bound with `SK_SEED` derivation (`PRF` hop)**:
+for fixed `params`, bounds `xmssEufCmaGameWithSeed` by the `PRF` distinguishing advantage of
+`xmssPRFDistinguisher` plus the `H_msg`/L-tree/Merkle collision-resistance (`CR`) probability and
+the per-leaf WOTS+ bounds. -/
 theorem xmss_withSeed_eufCma_bound (spec : XMSSHashSpec) (params : XMSSParams)
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h) {State : Type} (A : XMSSStatefulForger params State) :
@@ -1164,30 +1028,56 @@ private theorem computableInPolyTime_xmssDigest (spec : XMSSHashSpec) (params : 
     (hHMsg : ComputableInPolyTime (fun p : List Byte × List Byte => spec.hMsg p.1 p.2)
       (encProd encByteString encByteString) encByteString) :
     ComputableInPolyTime
-      (fun p : (FixedBytes params.wots.n × FixedBytes params.wots.n × Fin (2 ^ params.h)) ×
-          List Byte => xmssMessageDigestFixed spec params hspec p.1.1 p.1.2.1 p.1.2.2 p.2)
-      (encProd (encProd (encFixedBytes params.wots.n)
-        (encProd (encFixedBytes params.wots.n) (encFinEnum (Fin (2 ^ params.h))))) encByteString)
+      (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n × Fin (2 ^ params.h) ×
+          List Byte => xmssMessageDigestFixed spec params hspec p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encFixedBytes params.wots.n)
+          (encProd (encFinEnum (Fin (2 ^ params.h))) encByteString)))
       (encFixedBytes params.wots.n) := by
-  let encB := encFixedBytes params.wots.n
-  let encPre := encProd encB (encProd encB (encFinEnum (Fin (2 ^ params.h))))
-  let encDom := encProd encPre encByteString
   have hKey : ComputableInPolyTime
       (fun t : FixedBytes params.wots.n × FixedBytes params.wots.n × Fin (2 ^ params.h) =>
         t.1.toList ++ t.2.1.toList ++ (natToFixedBytesBE params.wots.n t.2.2.val).toList)
-      encPre encByteString := ComputableInPolyTime.of_finite _
-  have hFst : ComputableInPolyTime
-      (fun p : (FixedBytes params.wots.n × FixedBytes params.wots.n × Fin (2 ^ params.h)) ×
-          List Byte => p.1) encDom encPre := by realize_ppt
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encFixedBytes params.wots.n) (encFinEnum (Fin (2 ^ params.h)))))
+      encByteString := ComputableInPolyTime.of_finite _
   have hRaw : ComputableInPolyTime
-      (fun p : (FixedBytes params.wots.n × FixedBytes params.wots.n × Fin (2 ^ params.h)) ×
+      (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n × Fin (2 ^ params.h) ×
           List Byte =>
-        xmssMessageDigest spec params p.1.1.toList p.1.2.1.toList p.1.2.2.val p.2)
-      encDom encByteString :=
-    hHMsg.comp ((hKey.comp hFst).prod (ComputableInPolyTime.snd encPre encByteString))
+        xmssMessageDigest spec params p.1.toList p.2.1.toList p.2.2.1.val p.2.2.2)
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encFixedBytes params.wots.n)
+          (encProd (encFinEnum (Fin (2 ^ params.h))) encByteString))) encByteString := by
+    unfold xmssMessageDigest
+    have hToTriple : ComputableInPolyTime
+        (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n × Fin (2 ^ params.h) ×
+            List Byte => (p.1, p.2.1, p.2.2.1))
+        (encProd (encFixedBytes params.wots.n)
+          (encProd (encFixedBytes params.wots.n)
+            (encProd (encFinEnum (Fin (2 ^ params.h))) encByteString)))
+        (encProd (encFixedBytes params.wots.n)
+          (encProd (encFixedBytes params.wots.n) (encFinEnum (Fin (2 ^ params.h))))) := by
+      realize_ppt
+    exact hHMsg.comp ((hKey.comp hToTriple).prod (by realize_ppt))
   exact computableInPolyTime_ofListExact hRaw fun p =>
-    (xmssMessageDigest_length spec params hspec (FixedBytes.length_toList p.1.1)
-      (FixedBytes.length_toList p.1.2.1) p.1.2.2.val p.2).trans hspec
+    (xmssMessageDigest_length spec params hspec (FixedBytes.length_toList p.1)
+      (FixedBytes.length_toList p.2.1) p.2.2.1.val p.2.2.2).trans hspec
+
+private theorem computableInPolyTime_updateMsgLog (params : XMSSParams)
+    (idxFin : Fin (2 ^ params.h)) :
+    ComputableInPolyTime
+      (fun p : (Fin (2 ^ params.h) → List Byte) × List Byte => Function.update p.1 idxFin p.2)
+      (encProd (encFinFn (2 ^ params.h) encByteString) encByteString)
+      (encFinFn (2 ^ params.h) encByteString) :=
+  ComputableInPolyTime.finFn fun j => by
+    by_cases hj : j = idxFin
+    · subst hj
+      simpa only [Function.update_self] using (by realize_ppt :
+        ComputableInPolyTime (fun p : (Fin (2 ^ params.h) → List Byte) × List Byte => p.2)
+          (encProd (encFinFn (2 ^ params.h) encByteString) encByteString) encByteString)
+    · have := ComputableInPolyTime.finFn_apply encByteString j
+      simpa only [Function.update_of_ne hj] using (by realize_ppt :
+        ComputableInPolyTime (fun p : (Fin (2 ^ params.h) → List Byte) × List Byte => p.1 j)
+          (encProd (encFinFn (2 ^ params.h) encByteString) encByteString) encByteString)
 
 private theorem isPPTOn_runXMSSRounds (spec : XMSSHashSpec) (params : XMSSParams)
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
@@ -1203,160 +1093,187 @@ private theorem isPPTOn_runXMSSRounds (spec : XMSSHashSpec) (params : XMSSParams
       (encProd encState (encXMSSQueryLog params))
       (fun p => runXMSSRounds spec params hspec layer tree p.1.1.1 p.1.1.2 p.1.2.1 p.1.2.2 A
         start steps hbound p.2.1 p.2.2) := by
-  have : Finite (XMSSFixedSig params) := finite_xmssFixedSig params
-  let encB := encFixedBytes params.wots.n
-  let encL := encXMSSLeafSKs params
-  let encCtx := encProd (encProd encB encB) (encProd encL encL)
-  let encLog := encXMSSQueryLog params
-  let encIn := encProd encCtx (encProd encState encLog)
+  have := finite_xmssFixedSig params
+  have := hA.queryMsg; have := hA.receiveSig
+  have := computableInPolyTime_xmssDigest spec params hspec hHMsg
   induction steps generalizing start with
-  | zero =>
-    have hproj : ComputableInPolyTime
-        (fun p : ((FixedBytes params.wots.n × FixedBytes params.wots.n) ×
-            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) ×
-            (State × ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte))) => p.2)
-        encIn (encProd encState encLog) := by realize_ppt
-    exact hproj.isPPTOn
+  | zero => unfold runXMSSRounds; realize_ppt
   | succ s ih =>
     let idxFin : Fin (2 ^ params.h) := ⟨start, by omega⟩
-    let encS1 := encProd encIn (encProd encByteString encState)
-    let encS2 := encProd encS1 encState
-    have hInCtx := ComputableInPolyTime.fst encCtx (encProd encState encLog)
-    have hInR := ComputableInPolyTime.snd encCtx (encProd encState encLog)
-    have hInSt := (ComputableInPolyTime.fst encState encLog).comp hInR
-    have hInLog := (ComputableInPolyTime.snd encState encLog).comp hInR
-    have hS1toIn := ComputableInPolyTime.fst encIn (encProd encByteString encState)
-    have hS1toQ := ComputableInPolyTime.snd encIn (encProd encByteString encState)
-    have hS1toMsg := (ComputableInPolyTime.fst encByteString encState).comp hS1toQ
-    have hS1toSt1 := (ComputableInPolyTime.snd encByteString encState).comp hS1toQ
-    have hDig := computableInPolyTime_xmssDigest spec params hspec hHMsg
-    have hPre : ComputableInPolyTime
-        (fun c : (FixedBytes params.wots.n × FixedBytes params.wots.n) ×
-            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) =>
-          (xmssLeafRandomizer spec params hspec c.1.2 idxFin,
-            xmssTreeRootFixed spec params hspec layer tree c.1.1 c.2.2, idxFin))
-        encCtx (encProd encB (encProd encB (encFinEnum (Fin (2 ^ params.h))))) :=
+    have := ih (start + 1) (by omega)
+    have := computableInPolyTime_updateMsgLog params idxFin
+    have : ComputableInPolyTime (fun f : Fin (2 ^ params.h) → Bool => Function.update f idxFin true)
+        (encFinFn (2 ^ params.h) encBool) (encFinFn (2 ^ params.h) encBool) :=
       ComputableInPolyTime.of_finite _
-    have hMkSig : ComputableInPolyTime
-        (fun t : ((FixedBytes params.wots.n × FixedBytes params.wots.n) ×
+    have : ComputableInPolyTime
+        (fun p : FixedBytes params.wots.n ×
+            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) =>
+          xmssTreeRootFixed spec params hspec layer tree p.1 p.2)
+        (encProd (encFixedBytes params.wots.n) (encXMSSLeafSKs params))
+        (encFixedBytes params.wots.n) := ComputableInPolyTime.of_finite _
+    have : ComputableInPolyTime
+        (fun skPRF : FixedBytes params.wots.n => xmssLeafRandomizer spec params hspec skPRF idxFin)
+        (encFixedBytes params.wots.n) (encFixedBytes params.wots.n) :=
+      ComputableInPolyTime.of_finite _
+    have : ComputableInPolyTime
+        (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n ×
             (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) ×
+            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
             FixedBytes params.wots.n =>
-          let r := xmssLeafRandomizer spec params hspec t.1.1.2 idxFin
-          let otsADRS := ADRS.ots layer tree ⟨start, lt_trans (by omega) params.h_lt⟩ 0 0 0
-          let ws := wotsSignFixed spec.toWOTSHashSpec params.wots hspec (t.1.2.1 idxFin) t.2
-            t.1.1.1 otsADRS
-          let ap := xmssAuthPathFixed spec params hspec layer tree t.1.1.1 t.1.2.2 idxFin
-          (⟨idxFin, r, ws, ap⟩ : XMSSFixedSig params))
-        (encProd encCtx encB) (encXMSSFixedSig params) := ComputableInPolyTime.of_finite _
-    have hCtx1 := hInCtx.comp hS1toIn
-    have hRecvIn : ComputableInPolyTime
-        (fun p : (((FixedBytes params.wots.n × FixedBytes params.wots.n) ×
-              (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-              (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) ×
-            State × ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte))) ×
-            (List Byte × State) =>
-          let root := xmssTreeRootFixed spec params hspec layer tree p.1.1.1.1 p.1.1.2.2
-          let r := xmssLeafRandomizer spec params hspec p.1.1.1.2 idxFin
-          let digest := xmssMessageDigestFixed spec params hspec r root idxFin p.2.1
-          let otsADRS := ADRS.ots layer tree ⟨start, lt_trans (by omega) params.h_lt⟩ 0 0 0
-          let ws := wotsSignFixed spec.toWOTSHashSpec params.wots hspec (p.1.1.2.1 idxFin) digest
-            p.1.1.1.1 otsADRS
-          let ap := xmssAuthPathFixed spec params hspec layer tree p.1.1.1.1 p.1.1.2.2 idxFin
-          (p.2.2, (⟨idxFin, r, ws, ap⟩ : XMSSFixedSig params)))
-        encS1 (encProd encState (encXMSSFixedSig params)) :=
-      hS1toSt1.prod (hMkSig.comp (hCtx1.prod (hDig.comp ((hPre.comp hCtx1).prod hS1toMsg))))
-    have hNextIn : ComputableInPolyTime
-        (fun p : ((((FixedBytes params.wots.n × FixedBytes params.wots.n) ×
-              (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-              (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) ×
-            State × ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte))) ×
-            (List Byte × State)) × State =>
-          (p.1.1.1, p.2,
-            (Function.update p.1.1.2.2.1 idxFin true,
-             Function.update p.1.1.2.2.2 idxFin p.1.2.1)))
-        encS2 encIn := by
-      have h2to1 := ComputableInPolyTime.fst encS1 encState
-      have h2toIn := hS1toIn.comp h2to1
-      have h2toMsg := hS1toMsg.comp h2to1
-      have h2toLog := hInLog.comp h2toIn
-      have h2toUsed := (ComputableInPolyTime.fst (encFinFn (2 ^ params.h) encBool)
-        (encFinFn (2 ^ params.h) encByteString)).comp h2toLog
-      have h2toMsgs := (ComputableInPolyTime.snd (encFinFn (2 ^ params.h) encBool)
-        (encFinFn (2 ^ params.h) encByteString)).comp h2toLog
-      have hUpdUsed : ComputableInPolyTime
-          (fun f : Fin (2 ^ params.h) → Bool => Function.update f idxFin true)
-          (encFinFn (2 ^ params.h) encBool) (encFinFn (2 ^ params.h) encBool) :=
-        ComputableInPolyTime.of_finite _
-      have hUpdMsgs : ComputableInPolyTime
-          (fun p : (Fin (2 ^ params.h) → List Byte) × List Byte =>
-            Function.update p.1 idxFin p.2)
-          (encProd (encFinFn (2 ^ params.h) encByteString) encByteString)
-          (encFinFn (2 ^ params.h) encByteString) :=
-        ComputableInPolyTime.finFn fun j => by
-          by_cases hj : j = idxFin
-          · subst hj
-            exact (ComputableInPolyTime.snd (encFinFn (2 ^ params.h) encByteString)
-              encByteString).of_enc_eq fun p => congrArg encByteString (by simp)
-          · exact ((ComputableInPolyTime.finFn_apply encByteString j).comp
-              (ComputableInPolyTime.fst (encFinFn (2 ^ params.h) encByteString)
-                encByteString)).of_enc_eq fun p =>
-              congrArg encByteString (by simp [Function.update_of_ne hj])
-      exact (hInCtx.comp h2toIn).prod ((ComputableInPolyTime.snd encS1 encState).prod
-        ((hUpdUsed.comp h2toUsed).prod (hUpdMsgs.comp (h2toMsgs.prod h2toMsg))))
-    have hrun := (hA.queryMsg.preprocess hInSt).keep_input.bind
-      ((hA.receiveSig.preprocess hRecvIn).keep_input.bind
-        ((ih (start + 1) (by omega)).preprocess hNextIn))
-    refine hrun.congr fun p => ?_
-    simp only [runXMSSRounds, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
-      Function.comp_def]
-    rfl
+          (⟨idxFin, xmssLeafRandomizer spec params hspec p.2.1 idxFin,
+            wotsSignFixed spec.toWOTSHashSpec params.wots hspec (p.2.2.1 idxFin) p.2.2.2.2 p.1
+              (ADRS.ots layer tree ⟨start, lt_trans (by omega) params.h_lt⟩ 0 0 0),
+            xmssAuthPathFixed spec params hspec layer tree p.1 p.2.2.2.1 idxFin⟩ :
+            XMSSFixedSig params))
+        (encProd (encFixedBytes params.wots.n)
+          (encProd (encFixedBytes params.wots.n)
+            (encProd (encXMSSLeafSKs params)
+              (encProd (encXMSSLeafSKs params) (encFixedBytes params.wots.n)))))
+        (encXMSSFixedSig params) := ComputableInPolyTime.of_finite _
+    unfold runXMSSRounds
+    dsimp only
+    realize_ppt
 
 private theorem computableInPolyTime_xmssFresh (params : XMSSParams) :
     ComputableInPolyTime
       (fun p : ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte)) × List Byte =>
         xmssFresh params p.1 p.2)
       (encProd (encXMSSQueryLog params) encByteString) encBool := by
-  let encLog := encXMSSQueryLog params
-  let encDom := encProd encLog encByteString
-  have hLog := ComputableInPolyTime.fst encLog encByteString
-  have hMsg := ComputableInPolyTime.snd encLog encByteString
-  have hUsed := (ComputableInPolyTime.fst (encFinFn (2 ^ params.h) encBool)
-    (encFinFn (2 ^ params.h) encByteString)).comp hLog
-  have hMsgs := (ComputableInPolyTime.snd (encFinFn (2 ^ params.h) encBool)
-    (encFinFn (2 ^ params.h) encByteString)).comp hLog
   have hEq : ComputableInPolyTime (fun p : List Byte × List Byte => decide (p.1 = p.2))
       (encProd encByteString encByteString) encBool := by realize_ppt
+  have hOr : ComputableInPolyTime (fun b : Bool × Bool => !b.1 || !b.2)
+      (encProd encBool encBool) encBool := ComputableInPolyTime.of_finite _
   have hEach : ComputableInPolyTime
       (fun p : ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte)) × List Byte =>
-        fun u : Fin (2 ^ params.h) =>
-          !(p.1.1 u) || !(decide (p.1.2 u = p.2)))
-      encDom (encFinFn (2 ^ params.h) encBool) :=
+        fun u : Fin (2 ^ params.h) => !(p.1.1 u) || !(decide (p.1.2 u = p.2)))
+      (encProd (encXMSSQueryLog params) encByteString) (encFinFn (2 ^ params.h) encBool) :=
     ComputableInPolyTime.finFn fun u => by
-      have hU := (ComputableInPolyTime.finFn_apply encBool u).comp hUsed
-      have hM := (ComputableInPolyTime.finFn_apply encByteString u).comp hMsgs
-      have hNe := hEq.comp (hM.prod hMsg)
-      have hOr : ComputableInPolyTime (fun b : Bool × Bool => !b.1 || !b.2)
-          (encProd encBool encBool) encBool := ComputableInPolyTime.of_finite _
-      exact hOr.comp (hU.prod hNe)
+      have := ComputableInPolyTime.finFn_apply encBool u
+      have := ComputableInPolyTime.finFn_apply encByteString u
+      realize_ppt
   have hAll : ComputableInPolyTime
       (fun f : Fin (2 ^ params.h) → Bool => decide (∀ u : Fin (2 ^ params.h), f u = true))
       (encFinFn (2 ^ params.h) encBool) encBool := ComputableInPolyTime.of_finite _
   exact (hAll.comp hEach).of_enc_eq fun p => congrArg encBool (by
     simp only [Function.comp_def, xmssFresh]
-    refine decide_eq_decide.mpr ?_
-    constructor
-    · intro h u
-      cases hu : p.1.1 u
+    refine decide_eq_decide.mpr ⟨fun h u => ?_, fun h u hu heq => ?_⟩
+    · cases hu : p.1.1 u
       · simp
-      · have hne := h u hu
-        simp [decide_eq_false hne]
-    · intro h u hu heq
-      have h1 := h u
+      · simp [decide_eq_false (h u hu)]
+    · have h1 := h u
       simp only [hu, heq, decide_true, Bool.not_true, Bool.or_self] at h1
       exact Bool.false_ne_true h1)
+
+private theorem computableInPolyTime_xmssFixedSig_r (params : XMSSParams) :
+    ComputableInPolyTime (fun s : XMSSFixedSig params => s.r)
+      (encXMSSFixedSig params) (encFixedBytes params.wots.n) := by
+  have := finite_xmssFixedSig params
+  exact ComputableInPolyTime.of_finite _
+
+private theorem computableInPolyTime_xmssFixedSig_idx (params : XMSSParams) :
+    ComputableInPolyTime (fun s : XMSSFixedSig params => s.idx)
+      (encXMSSFixedSig params) (encFinEnum (Fin (2 ^ params.h))) := by
+  have := finite_xmssFixedSig params
+  exact ComputableInPolyTime.of_finite _
+
+private theorem computableInPolyTime_xmssHonestWotsPKs (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) :
+    ComputableInPolyTime
+      (fun p : FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) =>
+        xmssHonestWotsPKsFixed spec params hspec layer tree p.1 p.2)
+      (encProd (encFixedBytes params.wots.n) (encXMSSLeafSKs params)) (encXMSSLeafSKs params) :=
+  ComputableInPolyTime.of_finite _
+
+private theorem computableInPolyTime_xmssTreeRoot (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) :
+    ComputableInPolyTime
+      (fun p : FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) =>
+        xmssTreeRootFixed spec params hspec layer tree p.1
+          (xmssHonestWotsPKsFixed spec params hspec layer tree p.1 p.2))
+      (encProd (encFixedBytes params.wots.n) (encXMSSLeafSKs params))
+      (encFixedBytes params.wots.n) :=
+  ComputableInPolyTime.of_finite _
+
+private theorem computableInPolyTime_xmssUpdatedWotsPKs (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    (u : Fin (2 ^ params.h)) :
+    ComputableInPolyTime
+      (fun p : (Fin params.wots.len → FixedBytes params.wots.n) × FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) =>
+        Function.update (xmssHonestWotsPKsFixed spec params hspec layer tree p.2.1 p.2.2) u p.1)
+      (encProd (encFixedBytesVec params.wots.len params.wots.n)
+        (encProd (encFixedBytes params.wots.n) (encXMSSLeafSKs params)))
+      (encXMSSLeafSKs params) :=
+  ComputableInPolyTime.of_finite _
+
+private theorem computableInPolyTime_xmssUpdatedTreeRoot (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    (u : Fin (2 ^ params.h)) :
+    ComputableInPolyTime
+      (fun p : (Fin params.wots.len → FixedBytes params.wots.n) × FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) =>
+        xmssTreeRootFixed spec params hspec layer tree p.2.1
+          (Function.update (xmssHonestWotsPKsFixed spec params hspec layer tree p.2.1 p.2.2) u p.1))
+      (encProd (encFixedBytesVec params.wots.len params.wots.n)
+        (encProd (encFixedBytes params.wots.n) (encXMSSLeafSKs params)))
+      (encFixedBytes params.wots.n) :=
+  ComputableInPolyTime.of_finite _
+
+private theorem computableInPolyTime_xmssVerifyFixed (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    (hHMsg : ComputableInPolyTime (fun p : List Byte × List Byte => spec.hMsg p.1 p.2)
+      (encProd encByteString encByteString) encByteString) :
+    ComputableInPolyTime
+      (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n × List Byte ×
+          XMSSFixedSig params =>
+        xmssVerify spec params hspec layer tree ⟨p.1.toList, p.2.1.toList⟩ p.2.2.1
+          p.2.2.2.toByteSig)
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encFixedBytes params.wots.n) (encProd encByteString (encXMSSFixedSig params))))
+      encBool := by
+  have := finite_xmssFixedSig params
+  have := computableInPolyTime_xmssDigest spec params hspec hHMsg
+  have := computableInPolyTime_xmssFixedSig_r params
+  have := computableInPolyTime_xmssFixedSig_idx params
+  have hVerFin : ComputableInPolyTime
+      (fun t : FixedBytes params.wots.n × FixedBytes params.wots.n × XMSSFixedSig params ×
+          FixedBytes params.wots.n =>
+        decide (xmssRootFromSig spec params layer tree t.2.2.1.idx t.2.2.2.toList
+          (FixedBytes.length_toList t.2.2.2) ⟨toByteListVec t.2.2.1.wotsSig,
+            toByteListVec t.2.2.1.authPath⟩ t.2.1.toList = t.1.toList))
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encFixedBytes params.wots.n)
+          (encProd (encXMSSFixedSig params) (encFixedBytes params.wots.n)))) encBool :=
+    ComputableInPolyTime.of_finite _
+  have hComp : ComputableInPolyTime
+      (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n × List Byte ×
+          XMSSFixedSig params =>
+        (p.1, p.2.1, p.2.2.2,
+          xmssMessageDigestFixed spec params hspec p.2.2.2.r p.1 p.2.2.2.idx p.2.2.1))
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encFixedBytes params.wots.n) (encProd encByteString (encXMSSFixedSig params))))
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encFixedBytes params.wots.n)
+          (encProd (encXMSSFixedSig params) (encFixedBytes params.wots.n)))) := by realize_ppt
+  exact (hVerFin.comp hComp).of_enc_eq fun p => congrArg encBool (by
+    simp only [Function.comp_def, xmssVerify, XMSSFixedSig.toByteSig, p.2.2.2.idx.isLt,
+      FixedBytes.length_toList, true_and, ↓reduceDIte]
+    refine decide_eq_decide.mpr ?_
+    have hdigEq : (xmssMessageDigestFixed spec params hspec p.2.2.2.r p.1 p.2.2.2.idx
+        p.2.2.1).toList =
+        xmssMessageDigest spec params p.2.2.2.r.toList p.1.toList p.2.2.2.idx.val p.2.2.1 :=
+      FixedBytes.toList_ofListExact _ _
+    have hfin : (⟨p.2.2.2.idx.val, p.2.2.2.idx.isLt⟩ : Fin (2 ^ params.h)) = p.2.2.2.idx := rfl
+    have hrc := xmssRootFromSig_congr_digest spec params layer tree p.2.2.2.idx
+      (FixedBytes.length_toList _)
+      ((xmssMessageDigest_length spec params hspec (FixedBytes.length_toList _)
+        (FixedBytes.length_toList _) p.2.2.2.idx.val p.2.2.1).trans hspec)
+      hdigEq ⟨toByteListVec p.2.2.2.wotsSig, toByteListVec p.2.2.2.authPath⟩ p.2.1.toList
+    rw [hfin, ← hrc]
+    exact ⟨fun h => h.2.2,
+      fun h => ⟨fun _ => FixedBytes.length_toList _, fun _ => FixedBytes.length_toList _, h⟩⟩)
 
 /-- **Fixed-parameter strict-PPT efficiency certificate for `xmssPRFDistinguisher`**: requires
 `spec.hMsg` polytime on unbounded `List Byte` messages (`hHMsg`) and `A.IsPPT`. For fixed `params`,
@@ -1370,129 +1287,113 @@ theorem isPPTOn_xmssPRFDistinguisher (spec : XMSSHashSpec) (params : XMSSParams)
     {A : XMSSStatefulForger params State} (hA : A.IsPPT encState) :
     IsPPTOn (encXMSSLeafSKs params) encBool
       (xmssPRFDistinguisher spec params hspec layer tree q hq A) := by
-  have : Finite (XMSSFixedSig params) := finite_xmssFixedSig params
-  let encB := encFixedBytes params.wots.n
-  let encL := encXMSSLeafSKs params
-  let encLog := encXMSSQueryLog params
-  let encSig := encXMSSFixedSig params
-  let encS1 := encProd (encProd encL encB) encB
-  let encS2 := encProd encS1 encState
-  let encS3 := encProd encS2 (encProd encState encLog)
-  have hInitIn : ComputableInPolyTime
-      (fun p : ((Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-          FixedBytes params.wots.n) × FixedBytes params.wots.n =>
-        let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree p.1.2 p.1.1
-        (xmssTreeRootFixed spec params hspec layer tree p.1.2 wotsPKs, p.1.2))
-      encS1 (encProd encB encB) := ComputableInPolyTime.of_finite _
-  have hRunIn : ComputableInPolyTime
-      (fun p : (((Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-          FixedBytes params.wots.n) × FixedBytes params.wots.n) × State =>
-        let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree p.1.1.2 p.1.1.1
-        (((p.1.1.2, p.1.2), (p.1.1.1, wotsPKs)), (p.2, emptyXMSSLog params)))
-      encS2 (encProd (encProd (encProd encB encB) (encProd encL encL))
-        (encProd encState encLog)) := by
-    have hCtx : ComputableInPolyTime
-        (fun p : ((Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-            FixedBytes params.wots.n) × FixedBytes params.wots.n =>
-          let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree p.1.2 p.1.1
-          ((p.1.2, p.2), (p.1.1, wotsPKs)))
-        encS1 (encProd (encProd encB encB) (encProd encL encL)) := ComputableInPolyTime.of_finite _
-    exact (hCtx.comp (ComputableInPolyTime.fst encS1 encState)).prod
-      ((ComputableInPolyTime.snd encS1 encState).prod
-        (ComputableInPolyTime.const (encIn := encS2) (encOut := encLog) (emptyXMSSLog params)))
-  have hFinIn : ComputableInPolyTime
-      (fun p : ((((Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-          FixedBytes params.wots.n) × FixedBytes params.wots.n) × State) ×
-          (State × ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte))) => p.2.1)
-      encS3 encState := by realize_ppt
-  let fPost : ((((Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-          FixedBytes params.wots.n) × FixedBytes params.wots.n) × State) ×
-        (State × ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte))) →
-      (List Byte × XMSSFixedSig params) → Bool := fun s out =>
-    let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree s.1.1.1.2 s.1.1.1.1
-    let root := xmssTreeRootFixed spec params hspec layer tree s.1.1.1.2 wotsPKs
-    xmssFresh params s.2.2 out.1 &&
-      xmssVerify spec params hspec layer tree ⟨root.toList, s.1.1.1.2.toList⟩ out.1
-        out.2.toByteSig
-  have hPost : ComputableInPolyTime (fun p => fPost p.1 p.2)
-      (encProd encS3 (encProd encByteString encSig)) encBool := by
-    have h3 := ComputableInPolyTime.fst encS3 (encProd encByteString encSig)
-    have hOut := ComputableInPolyTime.snd encS3 (encProd encByteString encSig)
-    have hS1 := (ComputableInPolyTime.fst encS1 encState).comp
-      ((ComputableInPolyTime.fst encS2 (encProd encState encLog)).comp h3)
-    have hLog := (ComputableInPolyTime.snd encState encLog).comp
-      ((ComputableInPolyTime.snd encS2 (encProd encState encLog)).comp h3)
-    have hMStar := (ComputableInPolyTime.fst encByteString encSig).comp hOut
-    have hSig := (ComputableInPolyTime.snd encByteString encSig).comp hOut
-    have hFr := (computableInPolyTime_xmssFresh params).comp (hLog.prod hMStar)
-    have hDig := computableInPolyTime_xmssDigest spec params hspec hHMsg
-    have hPre : ComputableInPolyTime
-        (fun t : (((Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-            FixedBytes params.wots.n) × FixedBytes params.wots.n) × XMSSFixedSig params =>
-          let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree t.1.1.2 t.1.1.1
-          let root := xmssTreeRootFixed spec params hspec layer tree t.1.1.2 wotsPKs
-          (t.2.r, root, t.2.idx))
-        (encProd encS1 encSig) (encProd encB (encProd encB (encFinEnum (Fin (2 ^ params.h))))) :=
-      ComputableInPolyTime.of_finite _
-    have hDStar := hDig.comp ((hPre.comp (hS1.prod hSig)).prod hMStar)
-    have hVerFin : ComputableInPolyTime
-        (fun t : ((((Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
-            FixedBytes params.wots.n) × FixedBytes params.wots.n) × XMSSFixedSig params) ×
-            FixedBytes params.wots.n =>
-          let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree t.1.1.1.2 t.1.1.1.1
-          let root := xmssTreeRootFixed spec params hspec layer tree t.1.1.1.2 wotsPKs
-          decide (xmssRootFromSig spec params layer tree t.1.2.idx t.2.toList
-            (FixedBytes.length_toList t.2) ⟨toByteListVec t.1.2.wotsSig,
-              toByteListVec t.1.2.authPath⟩ t.1.1.1.2.toList = root.toList))
-        (encProd (encProd encS1 encSig) encB) encBool := ComputableInPolyTime.of_finite _
-    have hAnd : ComputableInPolyTime (fun b : Bool × Bool => b.1 && b.2)
-        (encProd encBool encBool) encBool := ComputableInPolyTime.of_finite _
-    exact (hAnd.comp (hFr.prod (hVerFin.comp ((hS1.prod hSig).prod hDStar)))).of_enc_eq fun p =>
-      congrArg encBool (by
-        simp only [Function.comp_def, fPost, xmssVerify, XMSSFixedSig.toByteSig, p.2.2.idx.isLt,
-          FixedBytes.length_toList, true_and, ↓reduceDIte]
-        congr 1
-        refine decide_eq_decide.mpr ?_
-        have hdigEq : (xmssMessageDigestFixed spec params hspec p.2.2.r
-            (xmssTreeRootFixed spec params hspec layer tree p.1.1.1.1.2
-              (xmssHonestWotsPKsFixed spec params hspec layer tree p.1.1.1.1.2 p.1.1.1.1.1))
-            p.2.2.idx p.2.1).toList =
-            xmssMessageDigest spec params p.2.2.r.toList
-              (xmssTreeRootFixed spec params hspec layer tree p.1.1.1.1.2
-                (xmssHonestWotsPKsFixed spec params hspec layer tree p.1.1.1.1.2
-                  p.1.1.1.1.1)).toList
-              p.2.2.idx.val p.2.1 := FixedBytes.toList_ofListExact _ _
-        have hrc : ∀ {d₁ d₂ : List Byte} (h₁ : d₁.length = params.wots.n)
-            (h₂ : d₂.length = params.wots.n), d₁ = d₂ →
-            xmssRootFromSig spec params layer tree p.2.2.idx d₁ h₁
-              ⟨toByteListVec p.2.2.wotsSig, toByteListVec p.2.2.authPath⟩ p.1.1.1.1.2.toList =
-            xmssRootFromSig spec params layer tree p.2.2.idx d₂ h₂
-              ⟨toByteListVec p.2.2.wotsSig, toByteListVec p.2.2.authPath⟩ p.1.1.1.1.2.toList :=
-          fun _ _ h => by subst h; rfl
-        have hlen2 : (xmssMessageDigest spec params p.2.2.r.toList
-            (xmssTreeRootFixed spec params hspec layer tree p.1.1.1.1.2
-              (xmssHonestWotsPKsFixed spec params hspec layer tree p.1.1.1.1.2
-                p.1.1.1.1.1)).toList
-            p.2.2.idx.val p.2.1).length = params.wots.n :=
-          (xmssMessageDigest_length spec params hspec (FixedBytes.length_toList _)
-            (FixedBytes.length_toList _) p.2.2.idx.val p.2.1).trans hspec
-        rw [hrc (FixedBytes.length_toList _) hlen2 hdigEq]
-        exact ⟨fun h => h.2.2, fun h =>
-          ⟨fun _ => FixedBytes.length_toList _, fun _ => FixedBytes.length_toList _, h⟩⟩)
-  have hrun := (isPPTOn_sampleFixedBytes encL params.wots.n).keep_input.bind
-    ((isPPTOn_sampleFixedBytes (encProd encL encB) params.wots.n).keep_input.bind
-      ((hA.init.preprocess hInitIn).keep_input.bind
-        (((isPPTOn_runXMSSRounds spec params hspec layer tree hHMsg hA 0 q (by omega)).preprocess
-            hRunIn).keep_input.bind
-          ((hA.finish.preprocess hFinIn).map_with (f := fPost) hPost))))
-  refine hrun.congr fun leafSKs => ?_
-  simp only [xmssPRFDistinguisher, xmssEufCmaBody, fPost, ProbComp.eval_bind, ProbComp.eval_map,
-    PMF.bind_map, Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun seed _ =>
-    PMF.bind_congr_on_support _ _ _ fun skPRF _ =>
-      PMF.bind_congr_on_support _ _ _ fun st₀ _ =>
-        PMF.bind_congr_on_support _ _ _ fun ⟨st, log⟩ _ => ?_
-  rw [PMF.map]; simp only [ProbComp.eval_pure, Function.comp_def]
+  have := finite_xmssFixedSig params
+  have := isPPTOn_sampleFixedBytes encUnit params.wots.n
+  have := hA.init
+  have := hA.finish
+  have := isPPTOn_runXMSSRounds spec params hspec layer tree hHMsg hA 0 q (by omega)
+  have := computableInPolyTime_xmssFresh params
+  have := computableInPolyTime_xmssVerifyFixed spec params hspec layer tree hHMsg
+  have := computableInPolyTime_xmssHonestWotsPKs spec params hspec layer tree
+  have := computableInPolyTime_xmssTreeRoot spec params hspec layer tree
+  realize_ppt [xmssPRFDistinguisher, xmssEufCmaBody]
+
+private theorem computableInPolyTime_xmssExtractCollision (spec : XMSSHashSpec)
+    (params : XMSSParams) (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32))
+    (tree : Fin (2 ^ 64))
+    (hHMsg : ComputableInPolyTime (fun p : List Byte × List Byte => spec.hMsg p.1 p.2)
+      (encProd encByteString encByteString) encByteString) :
+    ComputableInPolyTime
+      (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
+          ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte)) ×
+          List Byte × XMSSFixedSig params =>
+        xmssExtractCollision spec params hspec layer tree p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1
+          p.2.2.2.2.2)
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encFixedBytes params.wots.n)
+          (encProd (encXMSSLeafSKs params)
+            (encProd (encXMSSQueryLog params) (encProd encByteString (encXMSSFixedSig params))))))
+      encXMSSCollision := by
+  have := finite_xmssFixedSig params
+  let encDom := encProd (encFixedBytes params.wots.n)
+    (encProd (encFixedBytes params.wots.n)
+      (encProd (encXMSSLeafSKs params)
+        (encProd (encXMSSQueryLog params) (encProd encByteString (encXMSSFixedSig params)))))
+  have hIdx : ComputableInPolyTime (fun s : XMSSFixedSig params => s.idx)
+      (encXMSSFixedSig params) (encFinEnum (Fin (2 ^ params.h))) := ComputableInPolyTime.of_finite _
+  have hSigP : ComputableInPolyTime
+      (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
+          ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte)) ×
+          List Byte × XMSSFixedSig params => p.2.2.2.2.2.idx)
+      encDom (encFinEnum (Fin (2 ^ params.h))) := by realize_ppt
+  have : ComputableInPolyTime
+      (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
+          ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte)) ×
+          List Byte × XMSSFixedSig params => p.2.2.2.1.1 p.2.2.2.2.2.idx) encDom encBool :=
+    ComputableInPolyTime.finFn_apply' (by realize_ppt) hSigP
+  have : ComputableInPolyTime
+      (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
+          ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte)) ×
+          List Byte × XMSSFixedSig params => p.2.2.2.1.2 p.2.2.2.2.2.idx) encDom encByteString :=
+    ComputableInPolyTime.finFn_apply' (by realize_ppt) hSigP
+  have := computableInPolyTime_xmssDigest spec params hspec hHMsg
+  have := computableInPolyTime_xmssFixedSig_r params
+  have := computableInPolyTime_xmssTreeRoot spec params hspec layer tree
+  have : ComputableInPolyTime
+      (fun p : FixedBytes params.wots.n × XMSSFixedSig params =>
+        xmssLeafRandomizer spec params hspec p.1 p.2.idx)
+      (encProd (encFixedBytes params.wots.n) (encXMSSFixedSig params))
+      (encFixedBytes params.wots.n) := ComputableInPolyTime.of_finite _
+  have : ComputableInPolyTime
+      (fun t : Bool × FixedBytes params.wots.n × FixedBytes params.wots.n =>
+        t.1 && decide (t.2.1 = t.2.2))
+      (encProd encBool (encProd (encFixedBytes params.wots.n) (encFixedBytes params.wots.n)))
+      encBool := ComputableInPolyTime.of_finite _
+  have : ComputableInPolyTime
+      (fun t : FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
+          XMSSFixedSig params =>
+        t.2.2.r.toList ++
+          (xmssTreeRootFixed spec params hspec layer tree t.1
+            (xmssHonestWotsPKsFixed spec params hspec layer tree t.1 t.2.1)).toList ++
+          (natToFixedBytesBE params.wots.n t.2.2.idx.val).toList)
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encXMSSLeafSKs params) (encXMSSFixedSig params))) encByteString :=
+    ComputableInPolyTime.of_finite _
+  have : ComputableInPolyTime
+      (fun t : FixedBytes params.wots.n × FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
+          XMSSFixedSig params =>
+        (xmssLeafRandomizer spec params hspec t.2.1 t.2.2.2.idx).toList ++
+          (xmssTreeRootFixed spec params hspec layer tree t.1
+            (xmssHonestWotsPKsFixed spec params hspec layer tree t.1 t.2.2.1)).toList ++
+          (natToFixedBytesBE params.wots.n t.2.2.2.idx.val).toList)
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encFixedBytes params.wots.n)
+          (encProd (encXMSSLeafSKs params) (encXMSSFixedSig params)))) encByteString :=
+    ComputableInPolyTime.of_finite _
+  have : ComputableInPolyTime
+      (fun t : FixedBytes params.wots.n ×
+          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
+          XMSSFixedSig params × FixedBytes params.wots.n =>
+        extractXMSSNodeCollision spec params t.1.toList layer tree
+          (fun u => toByteListVec (xmssHonestWotsPKsFixed spec params hspec layer tree t.1 t.2.1 u))
+          t.2.2.1.idx
+          (wotsPKFromSig spec.toWOTSHashSpec params.wots (toByteListVec t.2.2.1.wotsSig)
+            t.2.2.2.toList (FixedBytes.length_toList t.2.2.2) t.1.toList
+            (ADRS.ots layer tree ⟨t.2.2.1.idx.val, lt_trans t.2.2.1.idx.isLt params.h_lt⟩ 0 0 0))
+          (toByteListVec t.2.2.1.authPath))
+      (encProd (encFixedBytes params.wots.n)
+        (encProd (encXMSSLeafSKs params)
+          (encProd (encXMSSFixedSig params) (encFixedBytes params.wots.n)))) encXMSSCollision :=
+    ComputableInPolyTime.of_finite _
+  unfold xmssExtractCollision
+  dsimp only
+  realize_ppt
 
 /-- **Fixed-parameter strict-PPT efficiency certificate for `xmssCollisionFinder`**: requires
 `spec.hMsg` polytime on unbounded `List Byte` messages (`hHMsg`) and `A.IsPPT`. For fixed `params`,
@@ -1508,145 +1409,55 @@ theorem isPPTOn_xmssCollisionFinder (spec : XMSSHashSpec) (params : XMSSParams)
       (encProd (encFixedBytes params.wots.n)
         (encProd (encFixedBytes params.wots.n) (encXMSSLeafSKs params)))
       encXMSSCollision (xmssCollisionFinder spec params hspec layer tree q hq A) := by
-  have : Finite (XMSSFixedSig params) := finite_xmssFixedSig params
-  let encB := encFixedBytes params.wots.n
-  let encL := encXMSSLeafSKs params
-  let encLog := encXMSSQueryLog params
-  let encSig := encXMSSFixedSig params
-  let encIn := encProd encB (encProd encB encL)
-  let encS1 := encProd encIn encState
-  let encS2 := encProd encS1 (encProd encState encLog)
-  have hInitIn : ComputableInPolyTime
-      (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n ×
-          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) =>
-        let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree p.1 p.2.2
-        (xmssTreeRootFixed spec params hspec layer tree p.1 wotsPKs, p.1))
-      encIn (encProd encB encB) := ComputableInPolyTime.of_finite _
-  have hRunIn : ComputableInPolyTime
-      (fun p : (FixedBytes params.wots.n × FixedBytes params.wots.n ×
-          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) × State =>
-        let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree p.1.1 p.1.2.2
-        (((p.1.1, p.1.2.1), (p.1.2.2, wotsPKs)), (p.2, emptyXMSSLog params)))
-      encS1 (encProd (encProd (encProd encB encB) (encProd encL encL))
-        (encProd encState encLog)) := by
-    have hCtx : ComputableInPolyTime
-        (fun p : FixedBytes params.wots.n × FixedBytes params.wots.n ×
-            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) =>
-          let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree p.1 p.2.2
-          ((p.1, p.2.1), (p.2.2, wotsPKs)))
-        encIn (encProd (encProd encB encB) (encProd encL encL)) := ComputableInPolyTime.of_finite _
-    exact (hCtx.comp (ComputableInPolyTime.fst encIn encState)).prod
-      ((ComputableInPolyTime.snd encIn encState).prod
-        (ComputableInPolyTime.const (encIn := encS1) (encOut := encLog) (emptyXMSSLog params)))
-  have hFinIn := (ComputableInPolyTime.fst encState encLog).comp
-    (ComputableInPolyTime.snd encS1 (encProd encState encLog))
-  let fPost : ((FixedBytes params.wots.n × FixedBytes params.wots.n ×
-          (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) × State) ×
-        (State × ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte))) →
-      (List Byte × XMSSFixedSig params) → XMSSCollision := fun s out =>
-    xmssExtractCollision spec params hspec layer tree s.1.1.1 s.1.1.2.1 s.1.1.2.2 s.2.2 out.1 out.2
-  have hPost : ComputableInPolyTime (fun p => fPost p.1 p.2)
-      (encProd encS2 (encProd encByteString encSig)) encXMSSCollision := by
-    let encDom := encProd encS2 (encProd encByteString encSig)
-    have h2 := ComputableInPolyTime.fst encS2 (encProd encByteString encSig)
-    have hOut := ComputableInPolyTime.snd encS2 (encProd encByteString encSig)
-    have hIn := (ComputableInPolyTime.fst encIn encState).comp
-      ((ComputableInPolyTime.fst encS1 (encProd encState encLog)).comp h2)
-    have hLog := (ComputableInPolyTime.snd encState encLog).comp
-      ((ComputableInPolyTime.snd encS1 (encProd encState encLog)).comp h2)
-    have hUsed := (ComputableInPolyTime.fst (encFinFn (2 ^ params.h) encBool)
-      (encFinFn (2 ^ params.h) encByteString)).comp hLog
-    have hMsgs := (ComputableInPolyTime.snd (encFinFn (2 ^ params.h) encBool)
-      (encFinFn (2 ^ params.h) encByteString)).comp hLog
-    have hMStar := (ComputableInPolyTime.fst encByteString encSig).comp hOut
-    have hSig := (ComputableInPolyTime.snd encByteString encSig).comp hOut
-    have hIdx : ComputableInPolyTime (fun s : XMSSFixedSig params => s.idx)
-        encSig (encFinEnum (Fin (2 ^ params.h))) := ComputableInPolyTime.of_finite _
-    have hIdxP := hIdx.comp hSig
-    have hMU := ComputableInPolyTime.finFn_apply' hMsgs hIdxP
-    have hUsedU := ComputableInPolyTime.finFn_apply' hUsed hIdxP
-    have hDig := computableInPolyTime_xmssDigest spec params hspec hHMsg
-    have hPreStar : ComputableInPolyTime
-        (fun t : (FixedBytes params.wots.n × FixedBytes params.wots.n ×
-            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) ×
-            XMSSFixedSig params =>
-          let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree t.1.1 t.1.2.2
-          let root := xmssTreeRootFixed spec params hspec layer tree t.1.1 wotsPKs
-          (t.2.r, root, t.2.idx))
-        (encProd encIn encSig) (encProd encB (encProd encB (encFinEnum (Fin (2 ^ params.h))))) :=
-      ComputableInPolyTime.of_finite _
-    have hPreU : ComputableInPolyTime
-        (fun t : (FixedBytes params.wots.n × FixedBytes params.wots.n ×
-            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) ×
-            XMSSFixedSig params =>
-          let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree t.1.1 t.1.2.2
-          let root := xmssTreeRootFixed spec params hspec layer tree t.1.1 wotsPKs
-          (xmssLeafRandomizer spec params hspec t.1.2.1 t.2.idx, root, t.2.idx))
-        (encProd encIn encSig) (encProd encB (encProd encB (encFinEnum (Fin (2 ^ params.h))))) :=
-      ComputableInPolyTime.of_finite _
-    have hDStar := hDig.comp ((hPreStar.comp (hIn.prod hSig)).prod hMStar)
-    have hDU := hDig.comp ((hPreU.comp (hIn.prod hSig)).prod hMU)
-    have hCondFin : ComputableInPolyTime
-        (fun t : Bool × FixedBytes params.wots.n × FixedBytes params.wots.n =>
-          t.1 && decide (t.2.1 = t.2.2))
-        (encProd encBool (encProd encB encB)) encBool := ComputableInPolyTime.of_finite _
-    have hCond := hCondFin.comp (hUsedU.prod (hDStar.prod hDU))
-    have hBr1 : ComputableInPolyTime
-        (fun p : (((FixedBytes params.wots.n × FixedBytes params.wots.n ×
-              (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) × State) ×
-            (State × ((Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte)))) ×
-            (List Byte × XMSSFixedSig params) =>
-          let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree p.1.1.1.1 p.1.1.1.2.2
-          let root := xmssTreeRootFixed spec params hspec layer tree p.1.1.1.1 wotsPKs
-          let rU := xmssLeafRandomizer spec params hspec p.1.1.1.2.1 p.2.2.idx
-          let idxBytes := (natToFixedBytesBE params.wots.n p.2.2.idx.val).toList
-          (⟨true, ADRS.hashTree layer tree 0 0 0,
-            p.2.2.r.toList ++ root.toList ++ idxBytes, p.2.1,
-            rU.toList ++ root.toList ++ idxBytes, p.1.2.2.2 p.2.2.idx⟩ : XMSSCollision))
-        encDom encXMSSCollision := by
-      have hKeys : ComputableInPolyTime
-          (fun t : (FixedBytes params.wots.n × FixedBytes params.wots.n ×
-              (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) ×
-              XMSSFixedSig params =>
-            let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree t.1.1 t.1.2.2
-            let root := xmssTreeRootFixed spec params hspec layer tree t.1.1 wotsPKs
-            let rU := xmssLeafRandomizer spec params hspec t.1.2.1 t.2.idx
-            let idxBytes := (natToFixedBytesBE params.wots.n t.2.idx.val).toList
-            (t.2.r.toList ++ root.toList ++ idxBytes, rU.toList ++ root.toList ++ idxBytes))
-          (encProd encIn encSig) (encProd encByteString encByteString) :=
-        ComputableInPolyTime.of_finite _
-      have hMk : ComputableInPolyTime
-          (fun t : (List Byte × List Byte) × (List Byte × List Byte) =>
-            (⟨true, ADRS.hashTree layer tree 0 0 0, t.1.1, t.2.1, t.1.2, t.2.2⟩ : XMSSCollision))
-          (encProd (encProd encByteString encByteString) (encProd encByteString encByteString))
-          encXMSSCollision := by realize_ppt
-      exact hMk.comp ((hKeys.comp (hIn.prod hSig)).prod (hMStar.prod hMU))
-    have hBr2 : ComputableInPolyTime
-        (fun t : ((FixedBytes params.wots.n × FixedBytes params.wots.n ×
-            (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n)) ×
-            XMSSFixedSig params) × FixedBytes params.wots.n =>
-          let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree t.1.1.1 t.1.1.2.2
-          let otsADRS := ADRS.ots layer tree
-            ⟨t.1.2.idx.val, lt_trans t.1.2.idx.isLt params.h_lt⟩ 0 0 0
-          let candPK := wotsPKFromSig spec.toWOTSHashSpec params.wots
-            (toByteListVec t.1.2.wotsSig) t.2.toList (FixedBytes.length_toList t.2)
-            t.1.1.1.toList otsADRS
-          extractXMSSNodeCollision spec params t.1.1.1.toList layer tree
-            (fun u => toByteListVec (wotsPKs u)) t.1.2.idx candPK (toByteListVec t.1.2.authPath))
-        (encProd (encProd encIn encSig) encB) encXMSSCollision := ComputableInPolyTime.of_finite _
-    exact (ComputableInPolyTime.ite hCond hBr1 (hBr2.comp ((hIn.prod hSig).prod hDStar))).of_enc_eq
-      fun p => congrArg encXMSSCollision (by
-        simp only [Function.comp_def, fPost, xmssExtractCollision])
-  have hrun := (hA.init.preprocess hInitIn).keep_input.bind
-    (((isPPTOn_runXMSSRounds spec params hspec layer tree hHMsg hA 0 q (by omega)).preprocess
-        hRunIn).keep_input.bind
-      ((hA.finish.preprocess hFinIn).map_with (f := fPost) hPost))
-  refine hrun.congr fun ⟨seed, skPRF, leafSKs⟩ => ?_
-  simp only [xmssCollisionFinder, fPost, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
-    Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun st₀ _ =>
-    PMF.bind_congr_on_support _ _ _ fun ⟨st, log⟩ _ => ?_
-  rw [PMF.map]; simp only [ProbComp.eval_pure, Function.comp_def]
+  have := finite_xmssFixedSig params
+  have := hA.init
+  have := hA.finish
+  have := isPPTOn_runXMSSRounds spec params hspec layer tree hHMsg hA 0 q (by omega)
+  have := computableInPolyTime_xmssExtractCollision spec params hspec layer tree hHMsg
+  have := computableInPolyTime_xmssHonestWotsPKs spec params hspec layer tree
+  have := computableInPolyTime_xmssTreeRoot spec params hspec layer tree
+  realize_ppt [xmssCollisionFinder]
+
+private noncomputable def xmssWOTSForgerPrefix (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    (u : Fin (2 ^ params.h)) (steps : ℕ) (hsteps : steps ≤ 2 ^ params.h)
+    {State : Type} (A : XMSSStatefulForger params State)
+    (p : (Fin params.wots.len → FixedBytes params.wots.n) × FixedBytes params.wots.n) :
+    ProbComp ((Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
+      FixedBytes params.wots.n × FixedBytes params.wots.n × State) := do
+  let otherSKs ← sampleFixedBytesTable (2 ^ params.h) params.wots.len params.wots.n
+  let skPRF ← sampleFixedBytes params.wots.n
+  let wotsPKs :=
+    Function.update (xmssHonestWotsPKsFixed spec params hspec layer tree p.2 otherSKs) u p.1
+  let root := xmssTreeRootFixed spec params hspec layer tree p.2 wotsPKs
+  let st₀ ← A.init root p.2
+  let (st, _) ← runXMSSRounds spec params hspec layer tree p.2 skPRF otherSKs wotsPKs
+    A 0 steps (by omega) st₀ (emptyXMSSLog params)
+  return (otherSKs, skPRF, root, st)
+
+private theorem isPPTOn_xmssWOTSForgerPrefix (spec : XMSSHashSpec) (params : XMSSParams)
+    (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
+    (u : Fin (2 ^ params.h)) (steps : ℕ) (hsteps : steps ≤ 2 ^ params.h)
+    (hHMsg : ComputableInPolyTime (fun p : List Byte × List Byte => spec.hMsg p.1 p.2)
+      (encProd encByteString encByteString) encByteString)
+    {State : Type} {encState : State ↪ List Bool}
+    {A : XMSSStatefulForger params State} (hA : A.IsPPT encState) :
+    IsPPTOn (encProd (encFixedBytesVec params.wots.len params.wots.n) (encFixedBytes params.wots.n))
+      (encProd (encXMSSLeafSKs params)
+        (encProd (encFixedBytes params.wots.n) (encProd (encFixedBytes params.wots.n) encState)))
+      (xmssWOTSForgerPrefix spec params hspec layer tree u steps hsteps A) := by
+  let encIn :=
+    encProd (encFixedBytesVec params.wots.len params.wots.n) (encFixedBytes params.wots.n)
+  have := finite_xmssFixedSig params
+  have := isPPTOn_sampleFixedBytesTable encIn (2 ^ params.h) params.wots.len params.wots.n
+  have := isPPTOn_sampleFixedBytes (encProd encIn (encXMSSLeafSKs params)) params.wots.n
+  have := hA.init
+  have := isPPTOn_runXMSSRounds spec params hspec layer tree hHMsg hA 0 steps (by omega)
+  have := computableInPolyTime_xmssUpdatedWotsPKs spec params hspec layer tree u
+  have := computableInPolyTime_xmssUpdatedTreeRoot spec params hspec layer tree u
+  unfold xmssWOTSForgerPrefix
+  dsimp only
+  realize_ppt
 
 /-- **Fixed-parameter strict-PPT efficiency certificate for `xmssWOTSForgerAt`**: requires
 `spec.hMsg` polytime on unbounded `List Byte` messages (`hHMsg`) and `A.IsPPT`. For fixed `params`,
@@ -1660,195 +1471,83 @@ theorem isPPT_xmssWOTSForgerAt (spec : XMSSHashSpec) (params : XMSSParams)
     {A : XMSSStatefulForger params State} (hA : A.IsPPT encState) :
     (xmssWOTSForgerAt spec params hspec layer tree q hq u A).IsPPT
       (encXMSSToWOTSForgerState params encState) := by
-  have : Finite (XMSSFixedSig params) := finite_xmssFixedSig params
-  let B := FixedBytes params.wots.n
-  let PK := Fin params.wots.len → B
-  let L := Fin (2 ^ params.h) → PK
-  let Log := (Fin (2 ^ params.h) → Bool) × (Fin (2 ^ params.h) → List Byte)
-  let Sig := XMSSFixedSig params
-  let St := XMSSToWOTSForgerState params State
-  let encB := encFixedBytes params.wots.n
-  let encPK := encFixedBytesVec params.wots.len params.wots.n
-  let encL := encXMSSLeafSKs params
-  let encLog := encXMSSQueryLog params
-  let encSig := encXMSSFixedSig params
-  let encSt := encXMSSToWOTSForgerState params encState
-  let mkPKs (seed : B) (other : L) (pkU : PK) : L :=
-    Function.update (xmssHonestWotsPKsFixed spec params hspec layer tree seed other) u pkU
-  have hDig := computableInPolyTime_xmssDigest spec params hspec hHMsg
-  have hWSig : ComputableInPolyTime (fun s : Sig => s.wotsSig) encSig encPK :=
+  have := finite_xmssFixedSig params
+  have := hA.queryMsg
+  have := hA.receiveSig
+  have := hA.finish
+  have := computableInPolyTime_xmssDigest spec params hspec hHMsg
+  have := computableInPolyTime_xmssFixedSig_r params
+  have := computableInPolyTime_xmssFixedSig_idx params
+  have : ComputableInPolyTime (fun s : XMSSFixedSig params => s.wotsSig)
+      (encXMSSFixedSig params) (encFixedBytesVec params.wots.len params.wots.n) :=
+    ComputableInPolyTime.of_finite _
+  have : ComputableInPolyTime (fun x : FixedBytes params.wots.n => flipFirstByte x)
+      (encFixedBytes params.wots.n) (encFixedBytes params.wots.n) :=
+    ComputableInPolyTime.of_finite _
+  have : ComputableInPolyTime (fun skPRF : FixedBytes params.wots.n =>
+      xmssLeafRandomizer spec params hspec skPRF u)
+      (encFixedBytes params.wots.n) (encFixedBytes params.wots.n) :=
     ComputableInPolyTime.of_finite _
   refine ⟨?_, ?_⟩
-  · -- Stage 1: chooseMsg
-    let S1 := ((PK × B) × L) × B
-    let encIn := encProd encPK encB
-    let encS1 := encProd (encProd encIn encL) encB
-    let encS2 := encProd encS1 encState
-    let encS3 := encProd encS2 (encProd encState encLog)
-    have hInitIn : ComputableInPolyTime
-        (fun p : S1 =>
-          (xmssTreeRootFixed spec params hspec layer tree p.1.1.2 (mkPKs p.1.1.2 p.1.2 p.1.1.1),
-            p.1.1.2))
-        encS1 (encProd encB encB) := ComputableInPolyTime.of_finite _
-    have hCtx : ComputableInPolyTime
-        (fun p : S1 => ((p.1.1.2, p.2), (p.1.2, mkPKs p.1.1.2 p.1.2 p.1.1.1)))
-        encS1 (encProd (encProd encB encB) (encProd encL encL)) := ComputableInPolyTime.of_finite _
-    have hRunIn := (hCtx.comp (ComputableInPolyTime.fst encS1 encState)).prod
-      ((ComputableInPolyTime.snd encS1 encState).prod
-        (ComputableInPolyTime.const (encIn := encS2) (encOut := encLog) (emptyXMSSLog params)))
-    have hStEnd := (ComputableInPolyTime.fst encState encLog).comp
-      (ComputableInPolyTime.snd encS2 (encProd encState encLog))
-    have hPair : ComputableInPolyTime (fun p : S1 => (p.1.2, p.2)) encS1 (encProd encL encB) :=
-      ComputableInPolyTime.of_finite _
-    by_cases hu : u.val < q
-    · let fPost : ((S1 × State) × (State × Log)) → (List Byte × State) → B × St := fun s out =>
-        let root := xmssTreeRootFixed spec params hspec layer tree s.1.1.1.1.2
-          (mkPKs s.1.1.1.1.2 s.1.1.1.2 s.1.1.1.1.1)
-        (xmssMessageDigestFixed spec params hspec
-          (xmssLeafRandomizer spec params hspec s.1.1.2 u) root u out.1,
-          ⟨s.1.1.1.2, s.1.1.2, out.2, zeroFixedBytes _, fun _ => zeroFixedBytes _⟩)
-      have hPost : ComputableInPolyTime (fun p => fPost p.1 p.2)
-          (encProd encS3 (encProd encByteString encState)) (encProd encB encSt) := by
-        have hS1 : ComputableInPolyTime
-            (fun p : ((S1 × State) × (State × Log)) × (List Byte × State) => p.1.1.1)
-            (encProd encS3 (encProd encByteString encState)) encS1 := by realize_ppt
-        have hPreU : ComputableInPolyTime
-            (fun p : S1 => (xmssLeafRandomizer spec params hspec p.2 u,
-              xmssTreeRootFixed spec params hspec layer tree p.1.1.2 (mkPKs p.1.1.2 p.1.2 p.1.1.1),
-              u))
-            encS1 (encProd encB (encProd encB (encFinEnum (Fin (2 ^ params.h))))) :=
-          ComputableInPolyTime.of_finite _
-        have hMk : ComputableInPolyTime
-            (fun t : (L × B) × State =>
-              (⟨t.1.1, t.1.2, t.2, zeroFixedBytes _, fun _ => zeroFixedBytes _⟩ : St))
-            (encProd (encProd encL encB) encState) encSt := by realize_ppt
-        have hOut := ComputableInPolyTime.snd encS3 (encProd encByteString encState)
-        exact ((hDig.comp ((hPreU.comp hS1).prod
-            ((ComputableInPolyTime.fst encByteString encState).comp hOut))).prod
-          (hMk.comp ((hPair.comp hS1).prod
-            ((ComputableInPolyTime.snd encByteString encState).comp hOut)))).of_enc_eq fun _ => rfl
-      have hrun :=
-        (isPPTOn_sampleFixedBytesTable encIn (2 ^ params.h) params.wots.len
-          params.wots.n).keep_input.bind
-        ((isPPTOn_sampleFixedBytes (encProd encIn encL) params.wots.n).keep_input.bind
-          ((hA.init.preprocess hInitIn).keep_input.bind
-            (((isPPTOn_runXMSSRounds spec params hspec layer tree hHMsg hA 0 u.val
-                (by omega)).preprocess hRunIn).keep_input.bind
-              ((hA.queryMsg.preprocess hStEnd).map_with (f := fPost) hPost))))
-      refine hrun.congr fun ⟨pkU, seed⟩ => ?_
-      simp only [xmssWOTSForgerAt, sampleXMSSLeafSKs, hu, ↓reduceDIte, fPost, mkPKs,
-        ProbComp.eval_bind, ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind,
-        ProbComp.eval_pure, Function.comp_def]
-    · let fPost : ((S1 × State) × (State × Log)) → (List Byte × Sig) → B × St := fun s out =>
-        let root := xmssTreeRootFixed spec params hspec layer tree s.1.1.1.1.2
-          (mkPKs s.1.1.1.1.2 s.1.1.1.2 s.1.1.1.1.1)
-        let dS := xmssMessageDigestFixed spec params hspec out.2.r root out.2.idx out.1
-        (flipFirstByte dS, ⟨s.1.1.1.2, s.1.1.2, s.2.1, dS, out.2.wotsSig⟩)
-      have hPost : ComputableInPolyTime (fun p => fPost p.1 p.2)
-          (encProd encS3 (encProd encByteString encSig)) (encProd encB encSt) := by
-        have hS1 : ComputableInPolyTime
-            (fun p : ((S1 × State) × (State × Log)) × (List Byte × Sig) => p.1.1.1)
-            (encProd encS3 (encProd encByteString encSig)) encS1 := by realize_ppt
-        have hSt2 : ComputableInPolyTime
-            (fun p : ((S1 × State) × (State × Log)) × (List Byte × Sig) => p.1.2.1)
-            (encProd encS3 (encProd encByteString encSig)) encState := by realize_ppt
-        have hMStar : ComputableInPolyTime
-            (fun p : ((S1 × State) × (State × Log)) × (List Byte × Sig) => p.2.1)
-            (encProd encS3 (encProd encByteString encSig)) encByteString := by realize_ppt
-        have hSig : ComputableInPolyTime
-            (fun p : ((S1 × State) × (State × Log)) × (List Byte × Sig) => p.2.2)
-            (encProd encS3 (encProd encByteString encSig)) encSig := by realize_ppt
-        have hPreS : ComputableInPolyTime
-            (fun t : S1 × Sig => (t.2.r,
-              xmssTreeRootFixed spec params hspec layer tree t.1.1.1.2
-                (mkPKs t.1.1.1.2 t.1.1.2 t.1.1.1.1), t.2.idx))
-            (encProd encS1 encSig)
-            (encProd encB (encProd encB (encFinEnum (Fin (2 ^ params.h))))) :=
-          ComputableInPolyTime.of_finite _
-        have hDS := hDig.comp ((hPreS.comp (hS1.prod hSig)).prod hMStar)
-        have hFlip : ComputableInPolyTime (fun x : B => flipFirstByte x) encB encB :=
-          ComputableInPolyTime.of_finite _
-        have hMk : ComputableInPolyTime
-            (fun t : (L × B) × State × B × PK => (⟨t.1.1, t.1.2, t.2.1, t.2.2.1, t.2.2.2⟩ : St))
-            (encProd (encProd encL encB) (encProd encState (encProd encB encPK))) encSt := by
-          realize_ppt
-        exact ((hFlip.comp hDS).prod
-          (hMk.comp ((hPair.comp hS1).prod (hSt2.prod (hDS.prod (hWSig.comp hSig)))))).of_enc_eq
-          fun _ => rfl
-      have hrun :=
-        (isPPTOn_sampleFixedBytesTable encIn (2 ^ params.h) params.wots.len
-          params.wots.n).keep_input.bind
-        ((isPPTOn_sampleFixedBytes (encProd encIn encL) params.wots.n).keep_input.bind
-          ((hA.init.preprocess hInitIn).keep_input.bind
-            (((isPPTOn_runXMSSRounds spec params hspec layer tree hHMsg hA 0 q
-                (by omega)).preprocess hRunIn).keep_input.bind
-              ((hA.finish.preprocess hStEnd).map_with (f := fPost) hPost))))
-      refine hrun.congr fun ⟨pkU, seed⟩ => ?_
-      simp only [xmssWOTSForgerAt, sampleXMSSLeafSKs, hu, ↓reduceDIte, fPost, mkPKs,
-        ProbComp.eval_bind, ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind,
-        ProbComp.eval_pure, Function.comp_def]
-      rfl
-  · -- Stage 2: forge
-    let InT := PK × B × St × PK
-    let FT := PK × B × L × B × PK
-    let encIn := encProd encPK (encProd encB (encProd encSt encPK))
-    let encF := encProd encPK (encProd encB (encProd encL (encProd encB encPK)))
-    by_cases hu : u.val < q
-    · have hFinIn : ComputableInPolyTime
-          (fun p : InT => (p.1, p.2.1, p.2.2.1.otherSKs, p.2.2.1.skPRF, p.2.2.2)) encIn encF := by
-        realize_ppt
-      have hAdv : ComputableInPolyTime (fun p : InT => p.2.2.1.advState) encIn encState := by
-        realize_ppt
-      have hMkSigU : ComputableInPolyTime
-          (fun t : FT => (⟨u, xmssLeafRandomizer spec params hspec t.2.2.2.1 u, t.2.2.2.2,
-            xmssAuthPathFixed spec params hspec layer tree t.2.1
-              (mkPKs t.2.1 t.2.2.1 t.1) u⟩ : Sig))
-          encF encSig := ComputableInPolyTime.of_finite _
-      have hRecvIn := hAdv.prod (hMkSigU.comp hFinIn)
-      let encS1 := encProd encIn encState
-      let encS2 := encProd encS1 (encProd encState encLog)
-      have hCtx : ComputableInPolyTime
-          (fun t : FT => ((t.2.1, t.2.2.2.1), (t.2.2.1, mkPKs t.2.1 t.2.2.1 t.1)))
-          encF (encProd (encProd encB encB) (encProd encL encL)) := ComputableInPolyTime.of_finite _
-      have hRunIn := (hCtx.comp (hFinIn.comp (ComputableInPolyTime.fst encIn encState))).prod
-        ((ComputableInPolyTime.snd encIn encState).prod
-          (ComputableInPolyTime.const (encIn := encS1) (encOut := encLog) (emptyXMSSLog params)))
-      have hStEnd := (ComputableInPolyTime.fst encState encLog).comp
-        (ComputableInPolyTime.snd encS1 (encProd encState encLog))
-      let fPost : ((InT × State) × (State × Log)) → (List Byte × Sig) → B × PK := fun s out =>
-        let root := xmssTreeRootFixed spec params hspec layer tree s.1.1.2.1
-          (mkPKs s.1.1.2.1 s.1.1.2.2.1.otherSKs s.1.1.1)
-        (xmssMessageDigestFixed spec params hspec out.2.r root out.2.idx out.1, out.2.wotsSig)
-      have hPost : ComputableInPolyTime (fun p => fPost p.1 p.2)
-          (encProd encS2 (encProd encByteString encSig)) (encProd encB encPK) := by
-        have hF := hFinIn.comp ((ComputableInPolyTime.fst encIn encState).comp
-          ((ComputableInPolyTime.fst encS1 (encProd encState encLog)).comp
-            (ComputableInPolyTime.fst encS2 (encProd encByteString encSig))))
-        have hOut := ComputableInPolyTime.snd encS2 (encProd encByteString encSig)
-        have hMStar := (ComputableInPolyTime.fst encByteString encSig).comp hOut
-        have hSig := (ComputableInPolyTime.snd encByteString encSig).comp hOut
-        have hPreS : ComputableInPolyTime
-            (fun t : FT × Sig => (t.2.r,
-              xmssTreeRootFixed spec params hspec layer tree t.1.2.1
-                (mkPKs t.1.2.1 t.1.2.2.1 t.1.1), t.2.idx))
-            (encProd encF encSig)
-            (encProd encB (encProd encB (encFinEnum (Fin (2 ^ params.h))))) :=
-          ComputableInPolyTime.of_finite _
-        exact ((hDig.comp ((hPreS.comp (hF.prod hSig)).prod hMStar)).prod
-          (hWSig.comp hSig)).of_enc_eq fun _ => rfl
-      have hrun := (hA.receiveSig.preprocess hRecvIn).keep_input.bind
-        (((isPPTOn_runXMSSRounds spec params hspec layer tree hHMsg hA (u.val + 1)
-            (q - 1 - u.val) (by omega)).preprocess hRunIn).keep_input.bind
-          ((hA.finish.preprocess hStEnd).map_with (f := fPost) hPost))
-      refine hrun.congr fun ⟨pkU, seed, st, σU⟩ => ?_
-      simp only [xmssWOTSForgerAt, hu, ↓reduceDIte, fPost, mkPKs, ProbComp.eval_bind,
-        ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind, ProbComp.eval_pure,
-        Function.comp_def]
-      rfl
-    · have hDet : ComputableInPolyTime
-          (fun p : InT => (p.2.2.1.precomputedDigest, p.2.2.1.precomputedSig))
-          encIn (encProd encB encPK) := by realize_ppt
-      refine hDet.isPPTOn.congr fun ⟨pkU, seed, st, σU⟩ => ?_
+  · by_cases hu : u.val < q
+    · have := isPPTOn_xmssWOTSForgerPrefix spec params hspec layer tree u u.val (by omega) hHMsg hA
+      have heq : (fun p : (Fin params.wots.len → FixedBytes params.wots.n) ×
+            FixedBytes params.wots.n =>
+            (xmssWOTSForgerAt spec params hspec layer tree q hq u A).chooseMsg p.1 p.2) =
+          fun p => do
+            let (otherSKs, skPRF, root, stU) ←
+              xmssWOTSForgerPrefix spec params hspec layer tree u u.val (by omega) A p
+            let (mU, stAfterQ) ← A.queryMsg stU
+            let digestU := xmssMessageDigestFixed spec params hspec
+              (xmssLeafRandomizer spec params hspec skPRF u) root u mU
+            return (digestU,
+              ⟨otherSKs, skPRF, stAfterQ, zeroFixedBytes _, fun _ => zeroFixedBytes _⟩) := by
+        funext ⟨pkU, seed⟩
+        simp only [xmssWOTSForgerAt, xmssWOTSForgerPrefix, sampleXMSSLeafSKs, hu, ↓reduceDIte,
+          bind_assoc, pure_bind]
+      rw [heq]
+      dsimp only
+      realize_ppt
+    · have := isPPTOn_xmssWOTSForgerPrefix spec params hspec layer tree u q hq hHMsg hA
+      have heq : (fun p : (Fin params.wots.len → FixedBytes params.wots.n) ×
+            FixedBytes params.wots.n =>
+            (xmssWOTSForgerAt spec params hspec layer tree q hq u A).chooseMsg p.1 p.2) =
+          fun p => do
+            let (otherSKs, skPRF, root, stEnd) ←
+              xmssWOTSForgerPrefix spec params hspec layer tree u q hq A p
+            let (mStar, sigStar) ← A.finish stEnd
+            let digestStar := xmssMessageDigestFixed spec params hspec sigStar.r root sigStar.idx
+              mStar
+            return (flipFirstByte digestStar,
+              ⟨otherSKs, skPRF, stEnd, digestStar, sigStar.wotsSig⟩) := by
+        funext ⟨pkU, seed⟩
+        simp only [xmssWOTSForgerAt, xmssWOTSForgerPrefix, sampleXMSSLeafSKs, hu, ↓reduceDIte,
+          bind_assoc, pure_bind]
+      rw [heq]
+      dsimp only
+      realize_ppt
+  · by_cases hu : u.val < q
+    · have := isPPTOn_runXMSSRounds spec params hspec layer tree hHMsg hA (u.val + 1)
+        (q - 1 - u.val) (by omega)
+      have := computableInPolyTime_xmssUpdatedWotsPKs spec params hspec layer tree u
+      have := computableInPolyTime_xmssUpdatedTreeRoot spec params hspec layer tree u
+      have : ComputableInPolyTime
+          (fun p : (Fin params.wots.len → FixedBytes params.wots.n) × FixedBytes params.wots.n ×
+              (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) ×
+              FixedBytes params.wots.n × (Fin params.wots.len → FixedBytes params.wots.n) =>
+            (⟨u, xmssLeafRandomizer spec params hspec p.2.2.2.1 u, p.2.2.2.2,
+              xmssAuthPathFixed spec params hspec layer tree p.2.1
+                (Function.update (xmssHonestWotsPKsFixed spec params hspec layer tree p.2.1 p.2.2.1)
+                  u p.1) u⟩ : XMSSFixedSig params))
+          (encProd (encFixedBytesVec params.wots.len params.wots.n)
+            (encProd (encFixedBytes params.wots.n)
+              (encProd (encXMSSLeafSKs params)
+                (encProd (encFixedBytes params.wots.n)
+                  (encFixedBytesVec params.wots.len params.wots.n)))))
+          (encXMSSFixedSig params) := ComputableInPolyTime.of_finite _
       simp only [xmssWOTSForgerAt, hu, ↓reduceDIte]
+      realize_ppt
+    · simp only [xmssWOTSForgerAt, hu, ↓reduceDIte]
+      realize_ppt
 
 end Cslib.Crypto.Protocols.HashSig

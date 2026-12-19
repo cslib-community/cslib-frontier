@@ -8830,6 +8830,7 @@ public import CslibFrontier.Languages.Probabilistic.RejectionSampling
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagFamilyDescent
 public import CslibFrontier.Computability.PostCorrespondence.Substitution
+public import CslibFrontier.Probability.PMF.BindSum
 public import CslibFrontier.Languages.Electrical.PolarEnclosure
 public import CslibFrontier.Computability.TreeEval.Ary.IterativeEncoding
 public import CslibFrontier.Computability.WangTile.Robinson.Tiles
