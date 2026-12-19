@@ -8,24 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
+public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
-public import CslibFrontier.Crypto.Protocols.SFrame.Spec
 public import CslibFrontier.Foundations.Control.Monad.Memoize
+public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.BitVec
 public import Mathlib.Data.FinEnum
-import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Memoize
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.Product
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Multi-User Truncated-Tag Forgery Security for RFC 9605 SFrame (`mu-INT-CTXT`)
@@ -55,7 +52,7 @@ Encrypt-then-MAC cipher suites with `τ`-bit truncated authentication tags (Sect
 * **Fair-coin sampler parameterization:** Every explicit reduction (`muTruncTagToExtract`,
   `muTruncTagToExpand`, `muTruncTagToMAC`) takes explicit `ProbComp` key/tag samplers rather than
   hardcoding `ProbComp.uniform`, enabling direct strict oracle-PPT certificates in
-  `CslibFrontier.Crypto.Protocols.SFrame.PolyTime`.
+  `CslibFrontier.Crypto.Protocols.SFrame.PolyTime.Forgery`.
 
 ## Main definitions
 
@@ -75,12 +72,6 @@ Encrypt-then-MAC cipher suites with `τ`-bit truncated authentication tags (Sect
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SFrame.uniformOfFintype_map_truncate`,
-  `Cslib.Crypto.Protocols.SFrame.uniformOfFintype_map_truncate_fn`: `BitVec.truncate τ` pushes
-  uniform `fullBits`-bit values and functions to uniform `τ`-bit values and functions
-  (`τ ≤ fullBits`).
-* `Cslib.Crypto.Protocols.SFrame.uniformOfFintype_eval_pair`: evaluating a uniform random function
-  at two distinct points yields two independent uniform outputs.
 * `Cslib.Crypto.Protocols.SFrame.isQueryBounded_muTruncTagToExtract`,
   `Cslib.Crypto.Protocols.SFrame.isQueryBounded_muTruncTagToExpand`,
   `Cslib.Crypto.Protocols.SFrame.isQueryBounded_muTruncTagToMAC`: exact query bounds (`1`, `2`, and
@@ -107,14 +98,9 @@ namespace Cslib.Crypto.Protocols.SFrame
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-/-! ## 1. Uniform Truncation and Distinct-Point Function Evaluation Helpers -/
+/-! ## 1. Uniform Truncation and Shared Hybrid Helpers -/
 
-private theorem card_bitVec_eq (w : ℕ) : Fintype.card (BitVec w) = 2 ^ w :=
-  FinEnum.card_eq_fintypeCard.symm.trans (FinEnum.card_bitVec w)
-
-/-- Explicit bijection `BitVec fullBits ≃ BitVec (fullBits - τ) × BitVec τ` splitting a bit vector
-into its upper `fullBits - τ` bits and its low `τ`-bit truncation `BitVec.truncate τ`. -/
-@[expose] def bitVecTruncSplitEquiv {fullBits τ : ℕ} (hτ : τ ≤ fullBits) :
+private def bitVecTruncSplitEquiv {fullBits τ : ℕ} (hτ : τ ≤ fullBits) :
     BitVec fullBits ≃ BitVec (fullBits - τ) × BitVec τ where
   toFun x := ((x >>> τ).truncate (fullBits - τ), x.truncate τ)
   invFun p := (p.1 ++ p.2).cast (by omega)
@@ -143,95 +129,15 @@ into its upper `fullBits - τ` bits and its low `τ`-bit truncation `BitVec.trun
       simp only [BitVec.truncate, BitVec.getLsbD_setWidth, BitVec.getLsbD_cast,
         BitVec.getLsbD_append, hi, decide_true, Bool.true_and, ↓reduceIte]
 
-/-- Truncating a uniformly random `fullBits`-bit vector to `τ ≤ fullBits` bits yields the uniform
-distribution on `BitVec τ`. -/
-theorem uniformOfFintype_map_truncate {fullBits τ : ℕ} (hτ : τ ≤ fullBits) :
-    (PMF.uniformOfFintype (BitVec fullBits)).map (BitVec.truncate τ) =
-      PMF.uniformOfFintype (BitVec τ) := by
-  have hmap : (PMF.uniformOfFintype (BitVec fullBits)).map (BitVec.truncate τ) =
-      ((PMF.uniformOfFintype (BitVec fullBits)).map (bitVecTruncSplitEquiv hτ)).map Prod.snd := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hmap, PMF.uniformOfFintype_map_equiv (bitVecTruncSplitEquiv hτ), ← PMF.uniformOfFintype_prod]
-  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, PMF.bind_const]
-  exact PMF.bind_pure _
-
-/-- Post-composing a uniformly random function `D → BitVec fullBits` with `BitVec.truncate τ`
-(`τ ≤ fullBits`) yields the uniform distribution on functions `D → BitVec τ`. -/
-theorem uniformOfFintype_map_truncate_fn {D : Type} [Fintype D] [DecidableEq D]
+private theorem uniformOfFintype_map_truncate_fn {D : Type} [Fintype D] [DecidableEq D]
     {fullBits τ : ℕ} (hτ : τ ≤ fullBits) :
     (PMF.uniformOfFintype (D → BitVec fullBits)).map (fun f d => (f d).truncate τ) =
       PMF.uniformOfFintype (D → BitVec τ) := by
   let splitFn : (D → BitVec fullBits) ≃ (D → BitVec (fullBits - τ)) × (D → BitVec τ) :=
-    { toFun := fun f =>
-        (fun d => (bitVecTruncSplitEquiv hτ (f d)).1,
-         fun d => (bitVecTruncSplitEquiv hτ (f d)).2)
-      invFun := fun p d => (bitVecTruncSplitEquiv hτ).symm (p.1 d, p.2 d)
-      left_inv := fun f => funext fun d => (bitVecTruncSplitEquiv hτ).left_inv (f d)
-      right_inv := fun p => Prod.ext
-        (funext fun d => congrArg Prod.fst ((bitVecTruncSplitEquiv hτ).right_inv (p.1 d, p.2 d)))
-        (funext fun d => congrArg Prod.snd ((bitVecTruncSplitEquiv hτ).right_inv (p.1 d, p.2 d))) }
-  have hmap : (PMF.uniformOfFintype (D → BitVec fullBits)).map (fun f d => (f d).truncate τ) =
-      ((PMF.uniformOfFintype (D → BitVec fullBits)).map splitFn).map Prod.snd := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hmap, PMF.uniformOfFintype_map_equiv splitFn, ← PMF.uniformOfFintype_prod]
-  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, PMF.bind_const]
-  exact PMF.bind_pure _
-
-/-- Evaluating a uniformly random function `D → R` at one point yields a uniform `R`. -/
-theorem uniformOfFintype_eval_single {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (x : D) :
-    (PMF.uniformOfFintype (D → R)).map (fun f => f x) = PMF.uniformOfFintype R := by
-  let e : (D → R) ≃ R × ({d : D // d ≠ x} → R) :=
-    { toFun := fun f => (f x, fun d => f d.val)
-      invFun := fun p d => if h : d = x then p.1 else p.2 ⟨d, h⟩
-      left_inv := fun f => funext fun d => by
-        by_cases h : d = x <;> simp [h]
-      right_inv := fun p => by
-        ext
-        · simp
-        · rename_i d
-          simp [d.property] }
-  have hmap : (PMF.uniformOfFintype (D → R)).map (fun f => f x) =
-      ((PMF.uniformOfFintype (D → R)).map e).map Prod.fst := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hmap, PMF.uniformOfFintype_map_equiv e, ← PMF.uniformOfFintype_prod]
-  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, PMF.bind_const]
-  exact PMF.bind_pure _
-
-/-- Evaluating a uniformly random function `D → R` at two distinct points `x ≠ y` yields two
-independent uniform draws in `R × R`. -/
-theorem uniformOfFintype_eval_pair {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] {x y : D} (hxy : x ≠ y) :
-    (PMF.uniformOfFintype (D → R)).map (fun f => (f x, f y)) =
-      PMF.uniformOfFintype (R × R) := by
-  let e : (D → R) ≃ (R × R) × ({d : D // d ≠ x ∧ d ≠ y} → R) :=
-    { toFun := fun f => ((f x, f y), fun d => f d.val)
-      invFun := fun p d =>
-        if hx : d = x then p.1.1
-        else if hy : d = y then p.1.2
-        else p.2 ⟨d, hx, hy⟩
-      left_inv := fun f => funext fun d => by
-        by_cases hx : d = x
-        · simp [hx]
-        · by_cases hy : d = y
-          · subst hy
-            simp [hx]
-          · simp [hx, hy]
-      right_inv := fun p => by
-        refine Prod.ext (Prod.ext ?_ ?_) (funext fun d => ?_)
-        · simp
-        · simp [hxy.symm]
-        · simp [d.property.1, d.property.2] }
-  have hmap : (PMF.uniformOfFintype (D → R)).map (fun f => (f x, f y)) =
-      ((PMF.uniformOfFintype (D → R)).map e).map Prod.fst := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hmap, PMF.uniformOfFintype_map_equiv e, ← PMF.uniformOfFintype_prod]
-  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, PMF.bind_const]
-  exact PMF.bind_pure _
+    (Equiv.arrowCongr (Equiv.refl D) (bitVecTruncSplitEquiv hτ)).trans
+      (Equiv.arrowProdEquivProdArrow _ _ _)
+  rw [← PMF.uniformOfFintype_prod_map_snd (α := D → BitVec (fullBits - τ)) (β := D → BitVec τ)]
+  relabel_uniform splitFn with f
 
 /-- Uniform product preservation for `Prod.map` when each factor preserves uniformity. -/
 theorem uniformOfFintype_map_prodMap {α β γ δ : Type} [Fintype α] [Nonempty α]
@@ -243,6 +149,43 @@ theorem uniformOfFintype_map_prodMap {α β γ δ : Type} [Fintype α] [Nonempty
   rw [← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod, ← hf, ← hg]
   simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map]
 
+/-- Evaluating a uniform random function at one point reduces to a single uniform draw. -/
+theorem bind_uniformOfFintype_pi_eval {ι α β : Type} [Fintype ι] [DecidableEq ι]
+    [Fintype α] [Nonempty α] (i : ι) (g : α → PMF β) :
+    (PMF.uniformOfFintype (ι → α)).bind (fun f => g (f i)) =
+      (PMF.uniformOfFintype α).bind g := by
+  rw [← PMF.uniformOfFintype_pi_map_eval (π := fun _ : ι => α) i, PMF.bind_map]
+  rfl
+
+/-- Evaluating a uniform random function at two distinct points through uniform-preserving maps
+reduces to two independent uniform draws. -/
+theorem bind_uniformOfFintype_pi_pair {ι α β γ δ : Type} [Fintype ι] [DecidableEq ι]
+    [Fintype α] [Nonempty α] [Fintype β] [Nonempty β] [Fintype γ] [Nonempty γ]
+    {l₁ l₂ : ι} (hne : l₁ ≠ l₂) {f₁ : α → β} {f₂ : α → γ}
+    (hf₁ : (PMF.uniformOfFintype α).map f₁ = PMF.uniformOfFintype β)
+    (hf₂ : (PMF.uniformOfFintype α).map f₂ = PMF.uniformOfFintype γ)
+    (body : β → γ → PMF δ) :
+    (PMF.uniformOfFintype (ι → α)).bind (fun f => body (f₁ (f l₁)) (f₂ (f l₂))) =
+      (PMF.uniformOfFintype β).bind fun b => (PMF.uniformOfFintype γ).bind fun c => body b c := by
+  let emb : Bool ↪ ι :=
+    ⟨fun | false => l₁ | true => l₂, fun a b h => by cases a <;> cases b <;> simp_all⟩
+  have hpull : (PMF.uniformOfFintype (ι → α)).map (fun f => (f l₁, f l₂)) =
+      PMF.uniformOfFintype (α × α) := by
+    trans ((PMF.uniformOfFintype (ι → α)).map fun f b => f (emb b)).map
+      (Equiv.boolArrowEquivProd α)
+    · rw [PMF.map_comp]
+      rfl
+    · rw [PMF.uniformOfFintype_pi_map_comp_embedding (α := α) emb,
+        ← PMF.map_id (PMF.uniformOfFintype (α × α))]
+      relabel_uniform (Equiv.boolArrowEquivProd α) with g
+  have hcomp : (PMF.uniformOfFintype (ι → α)).map (fun f => (f₁ (f l₁), f₂ (f l₂))) =
+      PMF.uniformOfFintype (β × γ) := by
+    rw [← uniformOfFintype_map_prodMap hf₁ hf₂, ← hpull, PMF.map_comp]
+    rfl
+  have hstep := congrArg (fun μ => μ.bind fun p => body p.1 p.2) hcomp
+  rw [PMF.bind_map, ← PMF.uniformOfFintype_prod] at hstep
+  simpa only [pmf_norm] using hstep
+
 /-- Evaluating `OracleComp.replicateFin u s` when `s` is uniform yields `PMF.uniformOfFintype` on
 `Fin u → α`. -/
 theorem eval_replicateFin_uniform {u : ℕ} {α : Type} [Fintype α] [Nonempty α]
@@ -251,33 +194,31 @@ theorem eval_replicateFin_uniform {u : ℕ} {α : Type} [Fintype α] [Nonempty �
   rw [OracleComp.replicateFin_eq_pi, ProbComp.eval_pi]
   simp only [hs, PMF.pi_uniformOfFintype]
 
-private theorem hybrid_update_eq {u : ℕ} {α : Type} (j : Fin u) (v : α) (arr other : Fin u → α) :
-    (fun i : Fin u => if i.val < j.val then arr i else if i = j then v else other i) =
-      fun i : Fin u => if i.val < j.val + 1 then Function.update arr j v i else other i := by
+/-- One coordinate step updating the real side of `Game.hybridFamily` at `j`. -/
+theorem hybridFamily_step_real {u : ℕ} {α β : Type} (j : Fin u) (v : α)
+    (arr : Fin u → α) (ideal : Fin u → β) (f : Fin u → α → β) :
+    (fun i : Fin u => if i.val < j.val then ideal i else if i = j then f j v else f i (arr i)) =
+      Game.hybridFamily (fun i => f i (Function.update arr j v i)) ideal j.val := by
+  rw [← Game.update_hybridFamily_real]
   funext i
-  by_cases hlt : i.val < j.val
-  · have hne : i ≠ j := fun h => by subst h; exact Nat.lt_irrefl _ hlt
-    have hlt' : i.val < j.val + 1 := by omega
-    simp [hlt, hlt', Function.update_of_ne hne]
-  · by_cases heq : i = j
-    · subst heq
-      simp
-    · have hgt : ¬ i.val < j.val + 1 := by
-        have hne : i.val ≠ j.val := fun h => heq (Fin.ext h)
-        omega
-      simp [hlt, heq, hgt]
+  by_cases h : i = j <;> simp [Game.hybridFamily, h]
 
-private theorem hybrid_update_real_eq {u : ℕ} {α β : Type} (j : Fin u) (v : α)
-    (arr : Fin u → α) (left : Fin u → β) (f : Fin u → α → β) :
-    (fun i : Fin u => if i.val < j.val then left i else if i = j then f j v else f i (arr i)) =
-      fun i : Fin u => if i.val < j.val then left i else f i (Function.update arr j v i) := by
+/-- One coordinate step advancing `Game.hybridFamily` from `j` to `j + 1` via `Function.update`. -/
+theorem hybridFamily_step_ideal {u : ℕ} {α : Type} (j : Fin u) (v : α)
+    (ideal real : Fin u → α) :
+    (fun i : Fin u => if i.val < j.val then ideal i else if i = j then v else real i) =
+      Game.hybridFamily real (Function.update ideal j v) (j.val + 1) := by
+  rw [← Game.update_hybridFamily_ideal]
   funext i
-  by_cases hlt : i.val < j.val
-  · simp [hlt]
-  · by_cases heq : i = j
-    · subst heq
-      simp
-    · simp [hlt, heq]
+  by_cases h : i = j <;> simp [Game.hybridFamily, h]
+
+/-- Telescope a `Fin u`-indexed hybrid sequence via `Game.advantage_hybrid_le_sum`. -/
+theorem advantage_fin_hybrid_le_sum {u : ℕ} (H : ℕ → Game) (bound : Fin u → ℝ≥0)
+    (hstep : ∀ j : Fin u, Game.advantage (H j.val) (H (j.val + 1)) ≤ bound j) :
+    Game.advantage (H 0) (H u) ≤ ∑ j : Fin u, bound j := by
+  refine (Game.advantage_hybrid_le_sum H u).trans ?_
+  rw [← Fin.sum_univ_eq_sum_range (fun k => Game.advantage (H k) (H (k + 1)))]
+  exact Finset.sum_le_sum fun j _ => hstep j
 
 /-! ## 2. Multi-User SFrame Encrypt-then-MAC Truncated-Tag Game (`mu-INT-CTXT`) -/
 
@@ -286,9 +227,10 @@ underlying MAC, and `τ`-bit truncated authentication tag. -/
 structure SFrameEtMScheme (u fullBits τ : ℕ)
     (BaseKey ExtractLabel PRK ExpandLabel KeyOut EncKey AuthKey Salt CTR Nonce AAD PT CT
       AuthIn : Type) where
-  /-- Key-extraction step `HKDF-Extract` keyed by `base_key` on domain label `extractLabel`. -/
+  /-- Key-extraction step `HKDF-Extract` keyed by `base_key` on domain input `extractLabel`. -/
   extract : BaseKey → ExtractLabel → PRK
-  /-- Public extraction label (e.g. `"SFrame 1.0"`). -/
+  /-- Public extraction input (RFC 9605 Section 4.4.2 uses empty salt `""` in `base_key`-keyed
+  Dual-PRF `HKDF-Extract`). -/
   extractLabel : ExtractLabel
   /-- Key-expansion step `HKDF-Expand` keyed by `prk` on domain-separated labels. -/
   expand : PRK → ExpandLabel → KeyOut
@@ -547,15 +489,12 @@ theorem isQueryBounded_muTruncTagToExpand [DecidableEq CTR] [DecidableEq AAD] [D
     (encKeys : Fin u → EncKey) (salts : Fin u → Salt)
     (A : MuTruncTagAdversary u CTR AAD PT CT τ) :
     ProbOracleComp (fun _ : Fin u × AuthIn => BitVec fullBits) Bool := do
-  let (_, st) ←
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-        (muTruncTagMultiMACHandler S encKeys salts))
-      A).run ⟨[], false⟩
+  let (_, st) ← (ProbOracleComp.simulateState (muTruncTagMultiMACHandler S encKeys salts) A).run
+    ⟨[], false⟩
   return st.won
 
-/-- `muTruncTagToMultiMAC` makes at most `q_e + q_v` multi-key MAC queries. -/
-theorem isQueryBounded_muTruncTagToMultiMAC [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
+private theorem isQueryBounded_muTruncTagToMultiMAC [DecidableEq CTR] [DecidableEq AAD]
+    [DecidableEq CT]
     (S : SFrameEtMScheme u fullBits τ BaseKey ExtractLabel PRK ExpandLabel KeyOut EncKey AuthKey
       Salt CTR Nonce AAD PT CT AuthIn)
     (encKeys : Fin u → EncKey) (salts : Fin u → Salt)
@@ -565,9 +504,8 @@ theorem isQueryBounded_muTruncTagToMultiMAC [DecidableEq CTR] [DecidableEq AAD] 
   have htot : A.IsQueryBounded (q_e + q_v) := by
     refine (OracleComp.IsCostBounded.add hE hV).of_le fun q => ?_
     rcases q with _ | (_ | _) <;> simp
-  unfold muTruncTagToMultiMAC
-  have hrun := ProbOracleComp.IsCostBounded.run_interpret
-    (handler := muTruncTagMultiMACHandler S encKeys salts)
+  have hrun := ProbOracleComp.simulateState_isQueryBounded (k := 1)
+    (muTruncTagMultiMACHandler S encKeys salts)
     (fun q st => by
       cases q with
       | inl eq =>
@@ -577,7 +515,7 @@ theorem isQueryBounded_muTruncTagToMultiMAC [DecidableEq CTR] [DecidableEq AAD] 
         exact (OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _) fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono (by omega))
     htot ⟨[], false⟩
-  exact hrun.bind_pure
+  simpa only [muTruncTagToMultiMAC, one_mul] using hrun.bind_pure
 
 /-- Cache of lazily sampled full-width tags for users `< j` in the MAC PRF hybrid reduction. -/
 abbrev MuTagCache (u fullBits : ℕ) (AuthIn : Type) := List ((Fin u × AuthIn) × BitVec fullBits)
@@ -614,10 +552,9 @@ users `> j` evaluate `S.fullMac (authKeys i)`. -/
   let encKeys ← ProbOracleComp.sample (OracleComp.replicateFin u sampleEncKey)
   let salts ← ProbOracleComp.sample (OracleComp.replicateFin u sampleSalt)
   let authKeys ← ProbOracleComp.sample (OracleComp.replicateFin u sampleAuthKey)
-  Prod.fst <$> (OracleComp.interpret
-    (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-      (muTruncTagMACHandler S sampleFullTag j authKeys))
-    (muTruncTagToMultiMAC S encKeys salts A)).run []
+  Prod.fst <$>
+    (ProbOracleComp.simulateState (muTruncTagMACHandler S sampleFullTag j authKeys)
+      (muTruncTagToMultiMAC S encKeys salts A)).run []
 
 /-- `muTruncTagToMAC` makes at most `q_e + q_v` external `fullMac` PRF queries. -/
 theorem isQueryBounded_muTruncTagToMAC [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
@@ -652,9 +589,8 @@ private noncomputable def extractHybrid [DecidableEq CTR] [DecidableEq AAD] [Dec
     (A : MuTruncTagAdversary u CTR AAD PT CT τ) (j : ℕ) : Game :=
   (PMF.uniformOfFintype (Fin u → BaseKey)).bind fun baseKeys =>
     (PMF.uniformOfFintype (Fin u → PRK)).bind fun prks =>
-      let effPRKs : Fin u → PRK := fun i =>
-        if i.val < j then prks i else S.extract (baseKeys i) S.extractLabel
-      let (encKeys, authKeys, salts) := deriveEtMKeysFromPRKs S effPRKs
+      let (encKeys, authKeys, salts) := deriveEtMKeysFromPRKs S
+        (Game.hybridFamily (fun i => S.extract (baseKeys i) S.extractLabel) prks j)
       ProbComp.eval
         (muTruncTagRunWith S encKeys salts (fun i x => (S.fullMac (authKeys i) x).truncate τ) A)
 
@@ -667,8 +603,8 @@ private theorem eval_muTruncTagGame_eq_extractHybrid_zero
     (hBase : ProbComp.eval sampleBaseKey = PMF.uniformOfFintype BaseKey)
     (A : MuTruncTagAdversary u CTR AAD PT CT τ) :
     ProbComp.eval (muTruncTagGame S sampleBaseKey A) = extractHybrid S A 0 := by
-  simp only [muTruncTagGame, extractHybrid, ProbComp.eval_bind,
-    eval_replicateFin_uniform hBase, Nat.not_lt_zero, ↓reduceIte, PMF.bind_const]
+  simp only [muTruncTagGame, extractHybrid, Game.hybridFamily_zero, ProbComp.eval_bind,
+    eval_replicateFin_uniform hBase, PMF.bind_const]
 
 private theorem eval_real_muTruncTagToExtract
     [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
@@ -688,8 +624,7 @@ private theorem eval_real_muTruncTagToExtract
     eval_replicateFin_uniform hPRK]
   conv_rhs => rw [PMF.bind_uniformOfFintype_update j]
   pmf_swap with k baseKeys prks
-  have heff := hybrid_update_real_eq j k baseKeys prks (fun _ b => S.extract b S.extractLabel)
-  simp only [heff]
+  rw [hybridFamily_step_real j k baseKeys prks (fun _ b => S.extract b S.extractLabel)]
 
 private theorem eval_ideal_muTruncTagToExtract
     [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
@@ -707,29 +642,16 @@ private theorem eval_ideal_muTruncTagToExtract
     ProbComp.eval_uniform, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     ProbOracleComp.run_query, pure_bind, eval_replicateFin_uniform hBase,
     eval_replicateFin_uniform hPRK]
-  let body : PRK → PMF Bool := fun prkJ =>
-    (PMF.uniformOfFintype (Fin u → BaseKey)).bind fun baseKeys =>
+  rw [bind_uniformOfFintype_pi_eval S.extractLabel (fun prkJ =>
+    (PMF.uniformOfFintype (Fin u → BaseKey)).bind fun bk =>
       (PMF.uniformOfFintype (Fin u → PRK)).bind fun prks =>
-        let effPRKs : Fin u → PRK := fun i =>
-          if i.val < j.val then prks i else if i = j then prkJ
-          else S.extract (baseKeys i) S.extractLabel
-        let (encKeys, authKeys, salts) := deriveEtMKeysFromPRKs S effPRKs
-        ProbComp.eval (muTruncTagRunWith S encKeys salts
-          (fun i x => (S.fullMac (authKeys i) x).truncate τ) A)
-  have hpush :
-      (PMF.uniformOfFintype (ExtractLabel → PRK)).bind (fun f => body (f S.extractLabel)) =
-        (PMF.uniformOfFintype PRK).bind body := by
-    rw [← uniformOfFintype_eval_single (R := PRK) S.extractLabel, PMF.bind_map]
-    rfl
-  change (PMF.uniformOfFintype (ExtractLabel → PRK)).bind (fun f => body (f S.extractLabel)) = _
-  rw [hpush]
-  dsimp only [body]
-  conv_rhs =>
-    enter [2, baseKeys]
-    rw [PMF.bind_uniformOfFintype_update j]
+        let (ek, ak, sa) := deriveEtMKeysFromPRKs S fun i => if i.val < j.val then prks i
+          else if i = j then prkJ else S.extract (bk i) S.extractLabel
+        ProbComp.eval (muTruncTagRunWith S ek sa (fun i x => (S.fullMac (ak i) x).truncate τ) A))]
+  conv_rhs => enter [2, baseKeys]
+              rw [PMF.bind_uniformOfFintype_update j]
   pmf_swap with baseKeys prkJ prks
-  have heff := hybrid_update_eq j prkJ prks (fun i => S.extract (baseKeys i) S.extractLabel)
-  simp only [heff]
+  rw [hybridFamily_step_ideal j prkJ prks (fun i => S.extract (baseKeys i) S.extractLabel)]
 
 private noncomputable def expandHybrid [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
     [Fintype PRK] [Nonempty PRK] [Fintype EncKey] [Nonempty EncKey]
@@ -741,12 +663,12 @@ private noncomputable def expandHybrid [DecidableEq CTR] [DecidableEq AAD] [Deci
     (PMF.uniformOfFintype (Fin u → EncKey)).bind fun encKeys =>
       (PMF.uniformOfFintype (Fin u → AuthKey)).bind fun authKeys =>
         (PMF.uniformOfFintype (Fin u → Salt)).bind fun salts =>
-          let effEnc : Fin u → EncKey := fun i =>
-            if i.val < j then encKeys i else (S.splitKey (S.expand (prks i) (S.keyLabel i))).1
-          let effAuth : Fin u → AuthKey := fun i =>
-            if i.val < j then authKeys i else (S.splitKey (S.expand (prks i) (S.keyLabel i))).2
-          let effSalts : Fin u → Salt := fun i =>
-            if i.val < j then salts i else S.toSalt (S.expand (prks i) (S.saltLabel i))
+          let effEnc := Game.hybridFamily
+            (fun i => (S.splitKey (S.expand (prks i) (S.keyLabel i))).1) encKeys j
+          let effAuth := Game.hybridFamily
+            (fun i => (S.splitKey (S.expand (prks i) (S.keyLabel i))).2) authKeys j
+          let effSalts := Game.hybridFamily
+            (fun i => S.toSalt (S.expand (prks i) (S.saltLabel i))) salts j
           ProbComp.eval (muTruncTagRunWith S effEnc effSalts
             (fun i x => (S.fullMac (effAuth i) x).truncate τ) A)
 
@@ -759,8 +681,8 @@ private theorem extractHybrid_u_eq_expandHybrid_zero
       Salt CTR Nonce AAD PT CT AuthIn)
     (A : MuTruncTagAdversary u CTR AAD PT CT τ) :
     extractHybrid S A u = expandHybrid S A 0 := by
-  simp only [extractHybrid, expandHybrid, deriveEtMKeysFromPRKs, Fin.is_lt, Nat.not_lt_zero,
-    ↓reduceIte, PMF.bind_const]
+  simp only [extractHybrid, expandHybrid, deriveEtMKeysFromPRKs, Game.hybridFamily_self,
+    Game.hybridFamily_zero, PMF.bind_const]
 
 private theorem eval_real_muTruncTagToExpand
     [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
@@ -785,11 +707,11 @@ private theorem eval_real_muTruncTagToExpand
     eval_replicateFin_uniform hSalt]
   conv_rhs => rw [PMF.bind_uniformOfFintype_update j]
   pmf_swap with prkJ prks encKeys authKeys salts
-  have he1 := hybrid_update_real_eq j prkJ prks encKeys
+  have he1 := hybridFamily_step_real j prkJ prks encKeys
     (fun i p => (S.splitKey (S.expand p (S.keyLabel i))).1)
-  have he2 := fun i => congrFun (hybrid_update_real_eq j prkJ prks authKeys
+  have he2 := fun i => congrFun (hybridFamily_step_real j prkJ prks authKeys
     (fun i p => (S.splitKey (S.expand p (S.keyLabel i))).2)) i
-  have he3 := hybrid_update_real_eq j prkJ prks salts
+  have he3 := hybridFamily_step_real j prkJ prks salts
     (fun i p => S.toSalt (S.expand p (S.saltLabel i)))
   simp only [he1, he2, he3]
 
@@ -820,50 +742,19 @@ private theorem eval_ideal_muTruncTagToExpand
     ProbOracleComp.run_query, pure_bind, eval_replicateFin_uniform hPRK,
     eval_replicateFin_uniform hEnc, eval_replicateFin_uniform hAuth,
     eval_replicateFin_uniform hSalt]
-  have htriple :
-      (PMF.uniformOfFintype (ExpandLabel → KeyOut)).map
-        (fun f => (S.splitKey (f (S.keyLabel j)), S.toSalt (f (S.saltLabel j)))) =
-      (PMF.uniformOfFintype EncKey).bind fun ek =>
-        (PMF.uniformOfFintype AuthKey).bind fun ak =>
-          (PMF.uniformOfFintype Salt).map fun s => ((ek, ak), s) := by
-    have h1 : (PMF.uniformOfFintype (ExpandLabel → KeyOut)).map
-        (fun f => (S.splitKey (f (S.keyLabel j)), S.toSalt (f (S.saltLabel j)))) =
-        ((PMF.uniformOfFintype (ExpandLabel → KeyOut)).map
-          (fun f => (f (S.keyLabel j), f (S.saltLabel j)))).map
-            (Prod.map S.splitKey S.toSalt) := by
-      rw [PMF.map_comp]
-      rfl
-    rw [h1, uniformOfFintype_eval_pair hLabelNe, uniformOfFintype_map_prodMap hSplitKey hToSalt,
-      ← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod]
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  let body : (EncKey × AuthKey) × Salt → PMF Bool := fun p =>
+  rw [bind_uniformOfFintype_pi_pair hLabelNe hSplitKey hToSalt (fun ea s =>
     (PMF.uniformOfFintype (Fin u → PRK)).bind fun prks =>
       (PMF.uniformOfFintype (Fin u → EncKey)).bind fun encKeys =>
         (PMF.uniformOfFintype (Fin u → AuthKey)).bind fun authKeys =>
-          (PMF.uniformOfFintype (Fin u → Salt)).bind fun salts =>
-            let effEnc : Fin u → EncKey := fun i =>
-              if i.val < j.val then encKeys i else if i = j then p.1.1
-              else (S.splitKey (S.expand (prks i) (S.keyLabel i))).1
-            let effAuth : Fin u → AuthKey := fun i =>
-              if i.val < j.val then authKeys i else if i = j then p.1.2
-              else (S.splitKey (S.expand (prks i) (S.keyLabel i))).2
-            let effSalts : Fin u → Salt := fun i =>
-              if i.val < j.val then salts i else if i = j then p.2
-              else S.toSalt (S.expand (prks i) (S.saltLabel i))
-            ProbComp.eval (muTruncTagRunWith S effEnc effSalts
-              (fun i x => (S.fullMac (effAuth i) x).truncate τ) A)
-  have hpush :
-      (PMF.uniformOfFintype (ExpandLabel → KeyOut)).bind
-        (fun f => body (S.splitKey (f (S.keyLabel j)), S.toSalt (f (S.saltLabel j)))) =
-      (PMF.uniformOfFintype EncKey).bind fun ek =>
-        (PMF.uniformOfFintype AuthKey).bind fun ak =>
-          (PMF.uniformOfFintype Salt).bind fun s => body ((ek, ak), s) := by
-    have hcomp := congrArg (fun μ => μ.bind body) htriple
-    simpa only [PMF.bind_map, PMF.bind_bind, Function.comp_def] using hcomp
-  change (PMF.uniformOfFintype (ExpandLabel → KeyOut)).bind
-    (fun f => body (S.splitKey (f (S.keyLabel j)), S.toSalt (f (S.saltLabel j)))) = _
-  rw [hpush]
-  dsimp only [body]
+          (PMF.uniformOfFintype (Fin u → Salt)).bind fun salts => ProbComp.eval (muTruncTagRunWith S
+            (fun i => if i.val < j.val then encKeys i else if i = j then ea.1
+              else (S.splitKey (S.expand (prks i) (S.keyLabel i))).1)
+            (fun i => if i.val < j.val then salts i else if i = j then s
+              else S.toSalt (S.expand (prks i) (S.saltLabel i)))
+            (fun i x => (S.fullMac (if i.val < j.val then authKeys i else if i = j then ea.2
+              else (S.splitKey (S.expand (prks i) (S.keyLabel i))).2) x).truncate τ) A)),
+    ← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm]
   conv_rhs =>
     enter [2, prks]
     rw [PMF.bind_uniformOfFintype_update j]
@@ -872,12 +763,11 @@ private theorem eval_ideal_muTruncTagToExpand
     enter [2, ak, 2, authKeys]
     rw [PMF.bind_uniformOfFintype_update j]
   pmf_swap with prks ek encKeys ak authKeys s salts
-  have he1 := hybrid_update_eq j ek encKeys
-    (fun i => (S.splitKey (S.expand (prks i) (S.keyLabel i))).1)
-  have he2 := fun i => congrFun (hybrid_update_eq j ak authKeys
-    (fun i => (S.splitKey (S.expand (prks i) (S.keyLabel i))).2)) i
-  have he3 := hybrid_update_eq j s salts (fun i => S.toSalt (S.expand (prks i) (S.saltLabel i)))
-  simp only [he1, he2, he3]
+  simp only [hybridFamily_step_ideal j ek encKeys (fun i =>
+      (S.splitKey (S.expand (prks i) (S.keyLabel i))).1),
+    fun i => congrFun (hybridFamily_step_ideal j ak authKeys
+      (fun i => (S.splitKey (S.expand (prks i) (S.keyLabel i))).2)) i,
+    hybridFamily_step_ideal j s salts (fun i => S.toSalt (S.expand (prks i) (S.saltLabel i)))]
 
 private theorem interpret_muTruncTagToMultiMAC
     [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
@@ -900,33 +790,13 @@ private theorem interpret_muTruncTagToMultiMAC
       (ProbOracleComp.eval_run (muTruncTagToMultiMAC S encKeys salts A) fun q => pure (g q)).symm
   rw [hl]
   simp only [muTruncTagToMultiMAC, muTruncTagRunWith, ProbOracleComp.run_bind,
-    ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure]
-  have hrun : ∀ (P : MuTruncTagAdversary u CTR AAD PT CT τ)
-      (st : MuTruncTagState u CTR AAD CT τ),
-      ProbOracleComp.run
-        ((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (muTruncTagMultiMACHandler S encKeys salts)) P).run st)
-        (fun q => pure (g q)) =
-      (P.runState
-        (muTruncTagOracleWith S encKeys salts (fun i x => (g (i, x)).truncate τ))).run st := by
-    intro P
-    induction P using OracleComp.induction with
-    | pure a =>
-      intro st
-      simp [ProbOracleComp.runState]
-    | query_bind q k ih =>
-      intro st
-      rcases q with m | (eq | vq)
-      · simp only [ProbOracleComp.runState]
-        refine congrArg (Bind.bind _) (funext fun r => ?_)
-        exact ih r st
-      · simp only [ProbOracleComp.runState]
-        exact ih _ _
-      · simp only [ProbOracleComp.runState]
-        exact ih _ _
-  rw [hrun A ⟨[], false⟩]
+    ProbOracleComp.run_pure, ProbOracleComp.run_simulateState]
+  have hO : (fun q s => ((muTruncTagMultiMACHandler S encKeys salts q).run s).run
+      fun q => pure (g q)) =
+      muTruncTagOracleWith S encKeys salts (fun i x => (g (i, x)).truncate τ) := by
+    funext q st
+    cases q <;> rfl
+  rw [hO]
 
 private noncomputable def macHybrid [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
     [Fintype EncKey] [Nonempty EncKey] [Fintype AuthKey] [Nonempty AuthKey]
@@ -939,7 +809,8 @@ private noncomputable def macHybrid [DecidableEq CTR] [DecidableEq AAD] [Decidab
       (PMF.uniformOfFintype (Fin u → AuthKey)).bind fun authKeys =>
         (PMF.uniformOfFintype (Fin u → AuthIn → BitVec fullBits)).bind fun tables =>
           ProbComp.eval (muTruncTagRunWith S encKeys salts
-            (fun i x => (if i.val < j then tables i x else S.fullMac (authKeys i) x).truncate τ) A)
+            (fun i x =>
+              (Game.hybridFamily (fun i => S.fullMac (authKeys i)) tables j i x).truncate τ) A)
 
 private theorem expandHybrid_u_eq_macHybrid_zero
     [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT]
@@ -950,7 +821,8 @@ private theorem expandHybrid_u_eq_macHybrid_zero
       Salt CTR Nonce AAD PT CT AuthIn)
     (A : MuTruncTagAdversary u CTR AAD PT CT τ) :
     expandHybrid S A u = macHybrid S A 0 := by
-  simp only [expandHybrid, macHybrid, Fin.is_lt, Nat.not_lt_zero, ↓reduceIte, PMF.bind_const]
+  simp only [expandHybrid, macHybrid, Game.hybridFamily_self, Game.hybridFamily_zero,
+    PMF.bind_const]
   pmf_swap with encKeys authKeys salts
   rfl
 
@@ -980,8 +852,9 @@ private theorem interpret_muTruncTagToMAC
                   (if i.val < j.val then tables i x else if i = j then ext x
                     else S.fullMac (authKeys i) x).truncate τ) A) := by
   rw [← OracleComp.evalWith_eq_interpret]
-  simp only [muTruncTagToMAC, runWith_norm, eval_replicateFin_uniform hEnc,
-    eval_replicateFin_uniform hSalt, eval_replicateFin_uniform hAuth]
+  simp only [muTruncTagToMAC, ProbOracleComp.simulateState, runWith_norm,
+    eval_replicateFin_uniform hEnc, eval_replicateFin_uniform hSalt,
+    eval_replicateFin_uniform hAuth]
   refine congrArg (PMF.bind _) (funext fun encKeys =>
     congrArg (PMF.bind _) (funext fun salts =>
       congrArg (PMF.bind _) (funext fun authKeys => ?_)))
@@ -1018,9 +891,8 @@ private theorem interpret_muTruncTagToMAC
     split_ifs <;> simp
   simp only [ProbOracleComp.interpret_simulate, hlazy, heager, PMF.pi_uniformOfFintype,
     Probability.PMF.monad_bind_eq_bind] at hm
-  rw [← hm,
-    ← PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin u) AuthIn (BitVec fullBits)), PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun table => ?_)
+  rw [← hm]
+  relabel_uniform (Equiv.curry (Fin u) AuthIn (BitVec fullBits)) with table
   exact interpret_muTruncTagToMultiMAC S encKeys salts A
     (fun q => if q.1.val < j.val then table q else if q.1 = j then ext q.2
       else S.fullMac (authKeys q.1) q.2)
@@ -1049,9 +921,10 @@ private theorem eval_real_muTruncTagToMAC
   pmf_swap with encKeys salts ak authKeys tables
   refine congrArg (fun f => ProbComp.eval (muTruncTagRunWith S encKeys salts f A)) ?_
   funext i x
-  have hfn := congrFun (hybrid_update_real_eq j ak authKeys (fun i => tables i x)
-    (fun _ a => S.fullMac a x)) i
-  exact congrArg (BitVec.truncate τ) hfn
+  have hfn := congrFun (congrFun (hybridFamily_step_real j ak authKeys tables
+    (fun _ a => S.fullMac a)) i) x
+  simpa only [apply_ite (fun f : AuthIn → BitVec fullBits => f x)] using
+    congrArg (BitVec.truncate τ) hfn
 
 private theorem eval_ideal_muTruncTagToMAC
     [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT] [DecidableEq AuthIn]
@@ -1077,8 +950,8 @@ private theorem eval_ideal_muTruncTagToMAC
   pmf_swap with encKeys salts authKeys tbl tables
   refine congrArg (fun f => ProbComp.eval (muTruncTagRunWith S encKeys salts f A)) ?_
   funext i x
-  have hfn := congrFun (congrFun (hybrid_update_eq j tbl tables (fun i => S.fullMac (authKeys i)))
-    i) x
+  have hfn := congrFun (congrFun (hybridFamily_step_ideal j tbl tables
+    (fun i => S.fullMac (authKeys i))) i) x
   simpa only [apply_ite (fun f : AuthIn → BitVec fullBits => f x)] using
     congrArg (BitVec.truncate τ) hfn
 
@@ -1143,52 +1016,32 @@ private theorem eval_muTruncTagRunWith_eq_vqForge
           (muTruncTagToVq S encKeys salts A)) := by
   let proj : MuVerQuery u CTR AAD CT τ → (Fin u × AuthIn) × BitVec τ :=
     fun q => ((q.user, S.authInput (S.deriveNonce (salts q.user) q.ctr) q.aad q.ct), q.tag)
-  have hprojInj : Function.Injective proj := by
-    intro q₁ q₂ h
-    rcases q₁ with ⟨u₁, c₁, a₁, ct₁, t₁⟩
-    rcases q₂ with ⟨u₂, c₂, a₂, ct₂, t₂⟩
-    simp only [proj, Prod.mk.injEq] at h
-    rcases h with ⟨⟨rfl, hauth⟩, rfl⟩
-    have hp := @hAuthInj (salts u₁) (c₁, a₁, ct₁) (c₂, a₂, ct₂) hauth
-    rcases Prod.mk.inj hp with ⟨rfl, h2⟩
-    rcases Prod.mk.inj h2 with ⟨rfl, rfl⟩
-    rfl
+  have hprojInj : Function.Injective proj :=
+    fun ⟨u₁, c₁, a₁, ct₁, t₁⟩ ⟨u₂, c₂, a₂, ct₂, t₂⟩ h => by
+      simp only [proj, Prod.mk.injEq] at h
+      rcases h with ⟨⟨rfl, hauth⟩, rfl⟩
+      have := @hAuthInj (salts u₁) (c₁, a₁, ct₁) (c₂, a₂, ct₂) hauth
+      simp_all
   let mapSt : MuTruncTagState u CTR AAD CT τ → VqOracleState (Fin u × AuthIn) (BitVec τ) :=
     fun st => ⟨st.log.reverse.map proj, st.won⟩
-  have hstep :
-      (ProbOracleComp.runWith
-        (fun q s => ProbComp.eval (muTruncTagOracleWith S encKeys salts (fun i x => g (i, x)) q s))
-        A ⟨[], false⟩).map (Prod.map id mapSt) =
-      ProbOracleComp.runWith
-        (fun q s => ProbComp.eval (vqOracle (Signer.ofSign fun f m => pure (f m))
-          (fun _ f m σ => decide (f m = σ)) () g q s))
-        (muTruncTagToVq S encKeys salts A ()) (mapSt ⟨[], false⟩) := by
-    rw [muTruncTagToVq, ProbOracleComp.runWith_simulate]
-    refine ProbOracleComp.runWith_map_state _ _ mapSt (fun q st => ?_) A ⟨[], false⟩
-    cases q with
-    | inl eq =>
-      dsimp only [muTruncTagSpec, Sum.elim_inl]
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-      simp [muTruncTagOracleWith, mapSt, proj, vqOracle, vqOracleWithFreshness, Signer.ofSign,
-        pmf_norm, ProbOracleComp.runWith_pure]
-    | inr vq =>
-      dsimp only [muTruncTagSpec, Sum.elim_inr]
-      rw [ProbOracleComp.runWith_query]
-      have hmem : (proj vq ∈ st.log.reverse.map proj) ↔ (vq ∈ st.log) :=
-        (List.mem_map_of_injective hprojInj).trans List.mem_reverse
-      have hdec : decide (vq ∉ st.log) = decide (proj vq ∉ st.log.reverse.map proj) :=
-        decide_eq_decide.mpr (not_congr hmem.symm)
-      simp only [muTruncTagOracleWith, mapSt, vqOracle, vqOracleWithFreshness, freshPair,
-        pmf_norm]
-      dsimp only [muTruncTagSpec, Sum.elim_inr]
-      rw [ProbComp.eval_pure, PMF.pure_map]
-      simp only [hdec, proj]
-  have hmain := congrArg (PMF.map fun p => p.2.won) hstep
   simp only [muTruncTagRunWith, vqForgeExperiment, vqForgeExperimentWithFreshness,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState, PMF.pure_bind,
-    PMF.map_comp, Function.comp_def, Prod.map, mapSt, List.reverse_nil, List.map_nil,
-    vqOracle] at hmain ⊢
-  simpa only [PMF.map, Function.comp_def] using hmain
+    ProbOracleComp.eval_runState, pmf_norm]
+  rw [muTruncTagToVq, ProbOracleComp.runWith_simulate]
+  simpa only [pmf_norm, Prod.map, mapSt, List.reverse_nil, List.map_nil, vqOracle, PMF.map] using
+    congrArg (PMF.map fun p => p.2.won)
+      (ProbOracleComp.runWith_map_state _ _ mapSt (fun q st => by
+        cases q with
+        | inl eq =>
+          simp [muTruncTagOracleWith, mapSt, proj, vqOracleWithFreshness, Signer.ofSign,
+            pmf_norm, ProbOracleComp.runWith_query]
+        | inr vq =>
+          have hdec : decide (vq ∉ st.log) = decide (proj vq ∉ st.log.reverse.map proj) :=
+            decide_eq_decide.mpr (not_congr ((List.mem_map_of_injective hprojInj).trans
+              List.mem_reverse).symm)
+          dsimp only [muTruncTagSpec, Sum.elim_inr]
+          rw [ProbOracleComp.runWith_query]
+          simp only [muTruncTagOracleWith, mapSt, vqOracleWithFreshness, freshPair,
+            Sum.elim_inr, ProbComp.eval_pure, PMF.pure_map, pmf_norm, hdec, proj]) A ⟨[], false⟩)
 
 private theorem succProbability_macHybrid_u_le
     [DecidableEq CTR] [DecidableEq AAD] [DecidableEq CT] [DecidableEq AuthIn]
@@ -1203,86 +1056,27 @@ private theorem succProbability_macHybrid_u_le
     {A : MuTruncTagAdversary u CTR AAD PT CT τ} {q_v : ℕ}
     (hV : IsMuVerQueryBounded A q_v) :
     Game.succProbability (macHybrid S A u) ≤ (q_v : ℝ≥0) / (2 ^ τ : ℝ≥0) := by
-  let _ : Inhabited (BitVec τ) := Classical.inhabited_of_nonempty inferInstance
-  have hrewrite :
-      macHybrid S A u =
-        (PMF.uniformOfFintype (Fin u → EncKey)).bind fun encKeys =>
-          (PMF.uniformOfFintype (Fin u → Salt)).bind fun salts =>
-            ProbComp.eval
-              (vqForgeExperiment (((), ·) <$> ProbComp.uniform (Fin u × AuthIn → BitVec τ))
-                (Signer.ofSign fun f m => pure (f m))
-                (fun _ f m σ => decide (f m = σ))
-                (muTruncTagToVq S encKeys salts A)) := by
-    simp only [macHybrid, Fin.is_lt, ↓reduceIte, PMF.bind_const]
-    refine congrArg (PMF.bind _) (funext fun encKeys =>
-      congrArg (PMF.bind _) (funext fun salts => ?_))
-    have hcurry :
-        (PMF.uniformOfFintype (Fin u → AuthIn → BitVec fullBits)).map
-          (fun tables p => (tables p.1 p.2).truncate τ) =
-        PMF.uniformOfFintype (Fin u × AuthIn → BitVec τ) := by
-      have h1 : (PMF.uniformOfFintype (Fin u → AuthIn → BitVec fullBits)).map
-            (fun tables p => (tables p.1 p.2).truncate τ) =
-          ((PMF.uniformOfFintype (Fin u → AuthIn → BitVec fullBits)).map
-            (Equiv.curry (Fin u) AuthIn (BitVec fullBits)).symm).map
-              (fun f p => (f p).truncate τ) := by
-        rw [PMF.map_comp]
-        rfl
-      rw [h1, PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin u) AuthIn (BitVec fullBits)).symm,
-        uniformOfFintype_map_truncate_fn hτ]
-    have hpush :
-        (PMF.uniformOfFintype (Fin u → AuthIn → BitVec fullBits)).bind (fun tables =>
-          ProbComp.eval (muTruncTagRunWith S encKeys salts
-            (fun i x => (tables i x).truncate τ) A)) =
-        (PMF.uniformOfFintype (Fin u × AuthIn → BitVec τ)).bind (fun g =>
-          ProbComp.eval (muTruncTagRunWith S encKeys salts (fun i x => g (i, x)) A)) := by
-      rw [← hcurry, PMF.bind_map]
-      rfl
-    rw [hpush]
-    simp only [vqForgeExperiment, vqForgeExperimentWithFreshness, ProbComp.eval_bind,
-      ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map, Function.comp_def]
-    refine congrArg (PMF.bind _) (funext fun g => ?_)
-    have hpt := eval_muTruncTagRunWith_eq_vqForge S hAuthInj encKeys salts g A
-    simpa only [vqForgeExperiment, vqForgeExperimentWithFreshness, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind] using hpt
-  rw [hrewrite]
-  have hpoint (encKeys : Fin u → EncKey) (salts : Fin u → Salt) :
-      Game.succProbability
-        (ProbComp.eval
-          (vqForgeExperiment (((), ·) <$> ProbComp.uniform (Fin u × AuthIn → BitVec τ))
-            (Signer.ofSign fun f m => pure (f m))
-            (fun _ f m σ => decide (f m = σ))
-            (muTruncTagToVq S encKeys salts A))) ≤
-        (q_v : ℝ≥0) / (2 ^ τ : ℝ≥0) := by
+  have henn : macHybrid S A u true ≤ ((q_v : ℝ≥0) / (2 ^ τ : ℝ≥0) : ℝ≥0) := by
+    simp only [macHybrid, Game.hybridFamily_self, PMF.bind_const]
+    refine PMF.bind_apply_le_on_support _ fun encKeys _ =>
+      PMF.bind_apply_le_on_support _ fun salts _ => ?_
     have hle := succProbability_vqForgeExperiment_prf_le
       (id : (Fin u × AuthIn → BitVec τ) → Fin u × AuthIn → BitVec τ) q_v
       (isVerificationQueryBounded_muTruncTagToVq S encKeys salts hV)
-    have hzero : PRF.advantage (id : (Fin u × AuthIn → BitVec τ) → Fin u × AuthIn → BitVec τ)
-        (vqMacToPrfAdversary (muTruncTagToVq S encKeys salts A)) = 0 :=
-      Game.advantage_self _
-    simpa only [Experiment.succProbability, hzero, zero_add, card_bitVec_eq, Nat.cast_pow,
-      Nat.cast_ofNat, id_eq] using hle
-  have henn :
-      (((PMF.uniformOfFintype (Fin u → EncKey)).bind fun encKeys =>
-          (PMF.uniformOfFintype (Fin u → Salt)).bind fun salts =>
-            ProbComp.eval
-              (vqForgeExperiment (((), ·) <$> ProbComp.uniform (Fin u × AuthIn → BitVec τ))
-                (Signer.ofSign fun f m => pure (f m))
-                (fun _ f m σ => decide (f m = σ))
-                (muTruncTagToVq S encKeys salts A))) true) ≤
-        ((q_v : ℝ≥0) / (2 ^ τ : ℝ≥0) : ℝ≥0) := by
-    refine PMF.bind_apply_le_on_support _ fun encKeys _ => ?_
-    refine PMF.bind_apply_le_on_support _ fun salts _ => ?_
-    have hp := hpoint encKeys salts
-    rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)]
-    exact ENNReal.coe_le_coe.mpr hp
-  simpa only [ENNReal.toNNReal_coe] using ENNReal.toNNReal_mono ENNReal.coe_ne_top henn
-
-private theorem sum_range_hybrid_le_fin {u : ℕ} (H : ℕ → Game) (bound : Fin u → ℝ≥0)
-    (hstep : ∀ j : Fin u, Game.advantage (H j.val) (H (j.val + 1)) = bound j) :
-    Game.advantage (H 0) (H u) ≤ ∑ j : Fin u, bound j := by
-  refine (Game.advantage_hybrid_le_sum H u).trans ?_
-  rw [← Fin.sum_univ_eq_sum_range (fun k => Game.advantage (H k) (H (k + 1)))]
-  exact Finset.sum_le_sum fun j _ => le_of_eq (hstep j)
+    simp only [Experiment.succProbability, PRF.advantage, PRF.realExperiment, PRF.idealExperiment,
+      Game.advantage_self, zero_add, FinEnum.card_eq_fintypeCard.symm.trans (FinEnum.card_bitVec τ),
+      Nat.cast_pow, Nat.cast_ofNat, id_eq] at hle
+    refine (congrArg (fun μ : PMF Bool => μ true) ?_).trans_le
+      ((ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)).symm.trans_le (ENNReal.coe_le_coe.mpr hle))
+    simp only [vqForgeExperiment, vqForgeExperimentWithFreshness, pmf_norm, ProbComp.eval_uniform]
+    rw [← uniformOfFintype_map_truncate_fn (D := Fin u × AuthIn) hτ, PMF.bind_map]
+    relabel_uniform ← (Equiv.curry (Fin u) AuthIn (BitVec fullBits)) with f
+    simpa only [vqForgeExperiment, vqForgeExperimentWithFreshness, pmf_norm, Equiv.curry_apply,
+      Function.curry_apply] using
+      @eval_muTruncTagRunWith_eq_vqForge _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+        (Classical.inhabited_of_nonempty inferInstance) S hAuthInj encKeys salts
+        (fun q => (f q).truncate τ) A
+  ennreal_to_nnreal [Game.succProbability] using henn
 
 /-- **Main Theorem (Multi-User Truncated-Tag Forgery Security for RFC 9605 SFrame)**:
 for `u` independent SFrame users, `τ ≤ fullBits`, domain-separated key/salt labels
@@ -1327,49 +1121,27 @@ theorem succProbability_muTruncTagGame_le
       (∑ j : Fin u, PRF.advantage S.fullMac
         (muTruncTagToMAC S sampleEncKey sampleAuthKey sampleSalt sampleFullTag j A)) +
       (q_v : ℝ≥0) / (2 ^ τ : ℝ≥0) := by
-  have h1 := sum_range_hybrid_le_fin (extractHybrid S A)
+  have h1 := advantage_fin_hybrid_le_sum (extractHybrid S A)
     (fun j => PRF.advantage S.extract (muTruncTagToExtract S sampleBaseKey samplePRK j A))
-    fun j => by
+    fun j => le_of_eq <| by
       rw [PRF.advantage, eval_real_muTruncTagToExtract S hBase hPRK j A,
         eval_ideal_muTruncTagToExtract S hBase hPRK j A]
-  have h2 := sum_range_hybrid_le_fin (expandHybrid S A)
+  have h2 := advantage_fin_hybrid_le_sum (expandHybrid S A)
     (fun j => PRF.advantage S.expand
       (muTruncTagToExpand S samplePRK sampleEncKey sampleAuthKey sampleSalt j A))
-    fun j => by
+    fun j => le_of_eq <| by
       rw [PRF.advantage, eval_real_muTruncTagToExpand S hPRK hEnc hAuth hSalt j A,
         eval_ideal_muTruncTagToExpand S j (hLabelNe j) hSplitKey hToSalt hPRK hEnc hAuth hSalt A]
-  have h3 := sum_range_hybrid_le_fin (macHybrid S A)
+  have h3 := advantage_fin_hybrid_le_sum (macHybrid S A)
     (fun j => PRF.advantage S.fullMac
       (muTruncTagToMAC S sampleEncKey sampleAuthKey sampleSalt sampleFullTag j A))
-    fun j => by
+    fun j => le_of_eq <| by
       rw [PRF.advantage, eval_real_muTruncTagToMAC S hEnc hAuth hSalt hTag j A,
         eval_ideal_muTruncTagToMAC S hEnc hAuth hSalt hTag j A]
-  have h4 := succProbability_macHybrid_u_le S hτ hAuthInj hV
   rw [Experiment.succProbability, eval_muTruncTagGame_eq_extractHybrid_zero S hBase A]
-  have hchain :
-      Game.succProbability (extractHybrid S A 0) ≤
-        Game.advantage (extractHybrid S A 0) (extractHybrid S A u) +
-        Game.advantage (expandHybrid S A 0) (expandHybrid S A u) +
-        Game.advantage (macHybrid S A 0) (macHybrid S A u) +
-        Game.succProbability (macHybrid S A u) := by
-    rw [← extractHybrid_u_eq_expandHybrid_zero S A, ← expandHybrid_u_eq_macHybrid_zero S A]
-    have t1 := Game.advantage_triangle (extractHybrid S A 0) (extractHybrid S A u) (PMF.pure false)
-    have t2 := Game.advantage_triangle (extractHybrid S A u) (expandHybrid S A u) (PMF.pure false)
-    have t3 := Game.advantage_triangle (expandHybrid S A u) (macHybrid S A u) (PMF.pure false)
-    simp only [Game.advantage_pure_false] at t1 t2 t3
-    calc
-      Game.succProbability (extractHybrid S A 0)
-        ≤ Game.advantage (extractHybrid S A 0) (extractHybrid S A u) +
-            Game.succProbability (extractHybrid S A u) := t1
-      _ ≤ Game.advantage (extractHybrid S A 0) (extractHybrid S A u) +
-            (Game.advantage (extractHybrid S A u) (expandHybrid S A u) +
-              Game.succProbability (expandHybrid S A u)) := by gcongr
-      _ ≤ Game.advantage (extractHybrid S A 0) (extractHybrid S A u) +
-            (Game.advantage (extractHybrid S A u) (expandHybrid S A u) +
-              (Game.advantage (expandHybrid S A u) (macHybrid S A u) +
-                Game.succProbability (macHybrid S A u))) := by gcongr
-      _ = _ := by ac_rfl
-  exact hchain.trans (add_le_add (add_le_add (add_le_add h1 h2) h3) h4)
+  game_trans [expandHybrid S A 0, macHybrid S A 0, macHybrid S A u] using
+    [extractHybrid_u_eq_expandHybrid_zero S A ▸ h1, expandHybrid_u_eq_macHybrid_zero S A ▸ h2,
+      h3, succProbability_macHybrid_u_le S hτ hAuthInj hV]
 
 /-- **RFC 9605 Section 4.5.1 truncated-tag profiles (`τ ∈ {32, 64, 80}`, `fullBits = 256`)**:
 instantiates `succProbability_muTruncTagGame_le` at the exact RFC 9605 HMAC-SHA-256 tag widths

@@ -527,6 +527,24 @@ theorem decodeHeader_encodeHeader {h : Header} (hv : h.Valid) :
   rw [List.append_nil] at this
   rw [this]
 
+private theorem parseHeaderField_eq_some {flag : Prop} [Decidable flag] {bits : ℕ}
+    {bs rest : List Byte} {v : ℕ} (hbits : bits < 8)
+    (hp : (if flag then parseExtendedField (bits + 1) bs else some (bits, bs)) = some (v, rest)) :
+    v < 2 ^ 64 ∧
+      encodeHeaderField v =
+        (decide flag, bits, if decide flag then (natToFixedBytesBE (bits + 1) v).toList else []) ∧
+      bs = (if decide flag then (natToFixedBytesBE (bits + 1) v).toList else []) ++ rest := by
+  by_cases hf : flag
+  · simp only [hf, ↓reduceIte] at hp
+    have ⟨h8, h64, hcl, hbs⟩ := parseExtendedField_eq_some (by omega) (by omega) hp
+    refine ⟨h64, ?_, by simp [hf, hbs]⟩
+    simp only [encodeHeaderField, show ¬ v < 8 by omega, ↓reduceIte, hf, decide_true, hcl,
+      Nat.add_sub_cancel]
+    rw [hcl]
+  · simp only [hf, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hp
+    rcases hp with ⟨rfl, rfl⟩
+    exact ⟨by omega, by simp [encodeHeaderField, hbits, hf], by simp [hf]⟩
+
 /-- Canonical parsing implies valid header bounds and exact re-encoding. -/
 theorem parseHeader_eq_some_imp {bs rest : List Byte} {h : Header}
     (hp : parseHeader bs = some (h, rest)) :
@@ -559,44 +577,8 @@ theorem parseHeader_eq_some_imp {bs rest : List Byte} {h : Header}
         rcases q with ⟨ctr, r⟩
         simp only [hctrRes, Option.some.injEq, Prod.mk.injEq] at hp
         rcases hp with ⟨rfl, rfl⟩
-        have hkPart : kid < 2 ^ 64 ∧
-            encodeHeaderField kid =
-              (xFlag, kBits, if xFlag then (natToFixedBytesBE (kBits + 1) kid).toList else []) ∧
-            tail = (if xFlag then (natToFixedBytesBE (kBits + 1) kid).toList else []) ++
-              afterKid := by
-          by_cases hx : 128 ≤ cfg.val
-          · simp only [hx, ↓reduceIte] at hkidRes
-            have ⟨h8, h64, hcl, htail⟩ :=
-              parseExtendedField_eq_some (by omega) (by omega) hkidRes
-            refine ⟨h64, ?_, ?_⟩
-            · simp only [encodeHeaderField, show ¬ kid < 8 by omega, ↓reduceIte, xFlag, hx,
-                decide_true, hcl, Nat.add_sub_cancel]
-              rw [hcl]
-            · simp [xFlag, hx, htail]
-          · simp only [hx, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hkidRes
-            rcases hkidRes with ⟨rfl, rfl⟩
-            refine ⟨by omega, ?_, ?_⟩
-            · simp [encodeHeaderField, show kBits < 8 by omega, xFlag, hx]
-            · simp [xFlag, hx]
-        have hcPart : ctr < 2 ^ 64 ∧
-            encodeHeaderField ctr =
-              (yFlag, cBits, if yFlag then (natToFixedBytesBE (cBits + 1) ctr).toList else []) ∧
-            afterKid =
-              (if yFlag then (natToFixedBytesBE (cBits + 1) ctr).toList else []) ++ r := by
-          by_cases hy : (cfg.val / 8) % 2 = 1
-          · simp only [hy, ↓reduceIte] at hctrRes
-            have ⟨h8, h64, hcl, hafter⟩ :=
-              parseExtendedField_eq_some (by omega) (by omega) hctrRes
-            refine ⟨h64, ?_, ?_⟩
-            · simp only [encodeHeaderField, show ¬ ctr < 8 by omega, ↓reduceIte, yFlag, hy,
-                decide_true, hcl, Nat.add_sub_cancel]
-              rw [hcl]
-            · simp [yFlag, hy, hafter]
-          · simp only [hy, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hctrRes
-            rcases hctrRes with ⟨rfl, rfl⟩
-            refine ⟨by omega, ?_, ?_⟩
-            · simp [encodeHeaderField, show cBits < 8 by omega, yFlag, hy]
-            · simp [yFlag, hy]
+        have hkPart := parseHeaderField_eq_some (by omega) hkidRes
+        have hcPart := parseHeaderField_eq_some (by omega) hctrRes
         refine ⟨⟨hkPart.1, hcPart.1⟩, ?_⟩
         simp only [encodeHeader, hkPart.2.1, hcPart.2.1, List.cons_append, List.append_assoc]
         congr 1

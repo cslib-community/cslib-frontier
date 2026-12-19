@@ -15,36 +15,30 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 public import CslibFrontier.Crypto.Protocols.SFrame.Confidentiality
 public import CslibFrontier.Crypto.Protocols.SFrame.TruncatedTagForgery
-public import CslibFrontier.Languages.Probabilistic.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.Vector
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Core Polytime Primitives, Codecs, and Encodings for RFC 9605 SFrame
+# Core Polytime Codecs, Encodings, and Simulation Helpers for RFC 9605 SFrame
 
 This module provides shared strict probabilistic polynomial-time (`IsPPTOn` / `IsOraclePPTOn`)
 infrastructure used by the SFrame forgery and confidentiality reduction certificates:
 
-* Fair-coin uniform bit-vector sampling (`sampleBitVec`, `eval_sampleBitVec`,
-  `isPPTOn_sampleBitVec`).
-* Canonical fixed-width bit-vector word codecs (`bitVecOracleCodec`) and two-channel `Sum.elim`
-  codec combinators (`sumElimCodec`, `sumElimDecodeReply`, `sumElimStateHandler`).
+* Two-channel `Sum.elim` codec combinators (`sumElimCodec`, `sumElimDecodeReply`,
+  `sumElimStateHandler`).
 * Framed `enc_structure` encodings for SFrame queries and challenger states (`encMuEncQuery`,
   `encMuVerQuery`, `encMuTruncTagState`, `encMuCpaState`) and named compound input/reply
   abbreviations (`encEtMEncInput`, `encEtMAuthInput`, `encMuEncReply`, `encAeadEncInput`,
   `encMuCpaReply`, `encStatefulQuery`).
-* Shared vector-replication, stateful simulation, and bounded-growth two-channel codec lemmas.
+* Shared vector-replication, constant-query, piecewise hybrid vector, stateful simulation
+  (`ProbOracleComp.simulateState`), and bounded-growth two-channel codec lemmas.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.SFrame.sampleBitVec`: fair-coin uniform `BitVec w` sampler.
-* `Cslib.Crypto.Protocols.SFrame.bitVecOracleCodec`: single-channel `OracleCodec` over `encBitVec`.
 * `Cslib.Crypto.Protocols.SFrame.sumElimCodec`: combine two single-channel codecs over a
   `Sum.elim` oracle specification.
 * `Cslib.Crypto.Protocols.SFrame.sumElimDecodeReply`: combine two reply decoders over `Sum.elim`.
@@ -56,9 +50,6 @@ infrastructure used by the SFrame forgery and confidentiality reduction certific
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.SFrame.eval_sampleBitVec`,
-  `Cslib.Crypto.Protocols.SFrame.isPPTOn_sampleBitVec`: exact uniformity and strict PPT
-  realization of `sampleBitVec`.
 * `Cslib.Crypto.Protocols.SFrame.isOraclePPTOn_run_sumElimCodec_open_of_bounded_growth`,
   `Cslib.Crypto.Protocols.SFrame.isPPTOn_run_sumElimCodec_of_bounded_growth`: bounded-growth
   simulation theorems for two-channel `sumElimCodec` adversaries.
@@ -70,62 +61,7 @@ namespace Cslib.Crypto.Protocols.SFrame
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 
-/-! ## 1. Fair-Coin `BitVec` Sampler and Oracle Codecs -/
-
-/-- Sample a uniformly random `w`-bit vector from `w` independent fair coin flips via
-`BitString.sampleList` and `Decoder.bitVec`. -/
-@[expose] noncomputable def sampleBitVec (w : ℕ) : ProbComp (BitVec w) :=
-  (Decoder.bitVec w).decode <$> BitString.sampleList w
-
-/-- `sampleBitVec w` evaluates to the exact uniform distribution on `BitVec w`. -/
-@[simp, scoped grind =]
-theorem eval_sampleBitVec (w : ℕ) :
-    ProbComp.eval (sampleBitVec w) = PMF.uniformOfFintype (BitVec w) := by
-  simp only [sampleBitVec, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList,
-    PMF.map_comp]
-  have hcomp : (Decoder.bitVec w).decode ∘ List.ofFn =
-      (BitString.equivBitVec : BitString w ≃ BitVec w) := by
-    funext f
-    change (Decoder.bitVec w).decode (encBitString w f) = BitString.equivBitVec f
-    rw [← encBitVec_equivBitVec, Decoder.bitVec_decode_enc]
-  rw [hcomp]
-  exact PMF.uniformOfFintype_map_equiv BitString.equivBitVec
-
-/-- `sampleBitVec w` is strict PPT under `encBitVec w`. -/
-theorem isPPTOn_sampleBitVec (w : ℕ) :
-    IsPPTOn encUnit (encBitVec w) (fun _ => sampleBitVec w) :=
-  (isPPTOn_sampleList.preprocess (ComputableInPolyTime.const w)).map
-    (Decoder.bitVec w).computableInPolyTime
-
-/-- Canonical single-channel `OracleCodec` over `encBitVec wIn` queries and `encBitVec wOut`
-replies. -/
-@[expose] def bitVecOracleCodec (wIn wOut : ℕ) :
-    OracleCodec Unit (BitVec wIn) (fun _ => BitVec wOut) where
-  encodeQuery q := ((), encBitVec wIn q)
-  decodeQuery req := decBitVec wIn req.2
-  decodeQuery_eq_some_iff := fun ⟨⟨⟩, bits⟩ q => by
-    rw [decBitVec_eq_some_iff]
-    simp only [Prod.mk.injEq, true_and, eq_comm]
-  encodeReply _ := encBitVec wOut
-
-/-- `bitVecOracleCodec` query decoding is polynomial-time computable. -/
-theorem computableInPolyTime_bitVecOracleCodec_decodeQuery (wIn wOut : ℕ) :
-    ComputableInPolyTime (bitVecOracleCodec wIn wOut).decodeQuery
-      (encProd (encFinEnum Unit) encBits) (encSilentOption (encBitVec wIn)) :=
-  (ComputableInPolyTime.decBitVec wIn).comp (ComputableInPolyTime.snd _ _)
-
-/-- `bitVecOracleCodec` query encoding is polynomial-time computable. -/
-theorem computableInPolyTime_bitVecOracleCodec_encodeQuery (wIn wOut : ℕ) :
-    ComputableInPolyTime (bitVecOracleCodec wIn wOut).encodeQuery
-      (encBitVec wIn) (encProd (encFinEnum Unit) encBits) :=
-  (ComputableInPolyTime.const ()).prod (ComputableInPolyTime.of_eq fun _ => rfl)
-
-/-- `bitVecOracleCodec` reply encoding is polynomial-time computable. -/
-theorem computableInPolyTime_bitVecOracleCodec_encodeReply (wIn wOut : ℕ) :
-    ComputableInPolyTime (fun p : BitVec wIn × BitVec wOut =>
-        (bitVecOracleCodec wIn wOut).encodeReply p.1 p.2)
-      (encProd (encBitVec wIn) (encBitVec wOut)) encBits :=
-  ComputableInPolyTime.encoding_comp (ComputableInPolyTime.snd _ _)
+/-! ## 1. Two-Channel Oracle Codec Combinators -/
 
 /-- Two-channel `OracleCodec` combining two single-channel codecs over a `Sum.elim` oracle
 specification (matching `muTruncTagSpec` and `NonceCipher.AE`). -/
@@ -219,21 +155,42 @@ end Encodings
   | Sum.inl q, bits => dec₁ q bits
   | Sum.inr q, bits => dec₂ q bits
 
-/-- Left-channel simplification for `sumElimDecodeReply`. -/
-@[simp, scoped grind =]
-theorem sumElimDecodeReply_inl {Q₁ Q₂ R₁ R₂ : Type}
-    (dec₁ : Q₁ → List Bool → R₁) (dec₂ : Q₂ → List Bool → R₂) (q : Q₁) (bits : List Bool) :
-    sumElimDecodeReply dec₁ dec₂ (Sum.inl q) bits = dec₁ q bits := rfl
-
-/-- Right-channel simplification for `sumElimDecodeReply`. -/
-@[simp, scoped grind =]
-theorem sumElimDecodeReply_inr {Q₁ Q₂ R₁ R₂ : Type}
-    (dec₁ : Q₁ → List Bool → R₁) (dec₂ : Q₂ → List Bool → R₂) (q : Q₂) (bits : List Bool) :
-    sumElimDecodeReply dec₁ dec₂ (Sum.inr q) bits = dec₂ q bits := rfl
-
 /-! ## 3. Shared Replication, Simulation, and Two-Channel Codec Lemmas -/
 
 section Helpers
+
+/-- Querying an encoded oracle at a fixed constant query `q₀` is strict oracle-PPT. -/
+theorem isOraclePPTOn_queryWord_const {Q R In : Type}
+    {encIn : In ↪ List Bool} {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
+    (cOut : OracleCodec Unit Q fun _ => R) (replyCap : Q → ℕ)
+    (decodeReply : Q → List Bool → R)
+    (hEncOut : ComputableInPolyTime cOut.encodeQuery encQ (encProd (encFinEnum Unit) encBits))
+    (hCapOut : ComputableInPolyTime replyCap encQ encUnary)
+    (hDecOut : ComputableInPolyTime (fun p : Q × List Bool => decodeReply p.1 p.2)
+      (encProd encQ encBits) encR) (q₀ : Q) :
+    IsOraclePPTOn encIn encR fun _ => cOut.queryWord replyCap decodeReply q₀ :=
+  (IsOraclePPTOn.queryWord cOut hEncOut hCapOut hDecOut).preprocess (.const q₀)
+
+/-- Piecewise hybrid vector assembly on `Fin u`: selects `fLt` for `i < j`, `fEq` for `i = j`,
+and `fGt` for `i > j`. -/
+theorem computableInPolyTime_finFn_hybrid {u : ℕ} {In Out : Type}
+    {encIn : In ↪ List Bool} {encOut : Out ↪ List Bool}
+    {fLt fGt : In → Fin u → Out} {fEq : In → Out} (j : Fin u)
+    (hfLt : ∀ i : Fin u, i.val < j.val → ComputableInPolyTime (fun p => fLt p i) encIn encOut)
+    (hfEq : ComputableInPolyTime fEq encIn encOut)
+    (hfGt : ∀ i : Fin u, ¬i.val < j.val → i ≠ j →
+      ComputableInPolyTime (fun p => fGt p i) encIn encOut) :
+    ComputableInPolyTime
+      (fun p => fun i : Fin u => if i.val < j.val then fLt p i else if i = j then fEq p
+        else fGt p i)
+      encIn (encFinFn u encOut) := by
+  refine ComputableInPolyTime.finFn fun i => ?_
+  by_cases hlt : i.val < j.val
+  · simpa only [hlt, ↓reduceIte] using hfLt i hlt
+  · by_cases heq : i = j
+    · subst heq
+      simpa only [Nat.lt_irrefl, ↓reduceIte] using hfEq
+    · simpa only [hlt, heq, ↓reduceIte] using hfGt i hlt heq
 
 /-- Sampling two independent `Fin u`-indexed key vectors via `OracleComp.replicateFin` is
 strict PPT. -/
@@ -283,45 +240,27 @@ theorem isPPTOn_replicateFin3 {u : ℕ} {A B C : Type}
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
 
 
-/-- Run a `ProbOracleComp` against an open stateful oracle handler, forwarding private coin flips
-via `ProbOracleComp.sample`. -/
-abbrev runStateOpen {Q₁ Q₂ State α : Type} {spec₁ : Q₁ → Type} {spec₂ : Q₂ → Type}
-    (program : ProbOracleComp spec₁ α)
-    (handler : (q : Q₁) → StateT State (ProbOracleComp spec₂) (spec₁ q)) :
-    StateT State (ProbOracleComp spec₂) α :=
-  OracleComp.interpret
-    (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-      handler)
-    program
-
-/-- Commutes `ProbOracleComp.simulate` through stateful `runStateOpen`. -/
-theorem simulate_run_interpret_sumHandler {Q₁ Q₂ Q₃ State α : Type}
+/-- Commutes `ProbOracleComp.simulate` through stateful `ProbOracleComp.simulateState`. -/
+theorem simulate_simulateState {Q₁ Q₂ Q₃ State α : Type}
     {spec₁ : Q₁ → Type} {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type}
     (sim : (q : Q₂) → ProbOracleComp spec₃ (spec₂ q))
     (handler : (q : Q₁) → StateT State (ProbOracleComp spec₂) (spec₁ q))
     (program : ProbOracleComp spec₁ α) (s : State) :
-    ProbOracleComp.simulate sim ((runStateOpen program handler).run s) =
-      (runStateOpen program (fun q st => ProbOracleComp.simulate sim (handler q st))).run s := by
-  induction program using PFunctor.FreeM.induction generalizing s with
-  | pure a => rfl
-  | lift_bind q k ih =>
-    let h₁ := OracleComp.sumHandler
-      (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m))) handler
-    let h₂ := OracleComp.sumHandler
-      (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-      (fun q st => ProbOracleComp.simulate sim (handler q st))
+    ProbOracleComp.simulate sim ((ProbOracleComp.simulateState handler program).run s) =
+      (ProbOracleComp.simulateState (fun q st => ProbOracleComp.simulate sim (handler q st))
+        program).run s := by
+  rw [ProbOracleComp.simulateState, ProbOracleComp.simulateState,
+    OracleComp.map_run_interpret
+      (IsMonadHom.mk' (ProbOracleComp.simulate_pure sim) (ProbOracleComp.simulate_bind sim))]
+  congr 2 with q st : 2
+  cases q with
+  | inl n =>
     change ProbOracleComp.simulate sim
-        ((OracleComp.interpret h₁ (OracleComp.query q >>= k)).run s) =
-      (OracleComp.interpret h₂ (OracleComp.query q >>= k)).run s
-    simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
-    cases q with
-    | inl m =>
-      simp only [h₁, h₂, StateT.lift, StateT.run, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample, bind_assoc, pure_bind]
-      exact bind_congr fun x => ih x s
-    | inr q =>
-      simp only [h₁, h₂, OracleComp.sumHandler, StateT.run, ProbOracleComp.simulate_bind]
-      exact bind_congr fun p => ih p.1 p.2
+        ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))).run st) =
+      (StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n))).run st
+    simp only [StateT.lift, StateT.run, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_sample, ProbOracleComp.simulate_pure]
+  | inr q => rfl
 
 
 /-- Transfers a decoded-query polynomial state-growth bound to word-level oracle queries. -/
@@ -474,9 +413,10 @@ theorem isOraclePPTOn_run_sumElimCodec_open_of_bounded_growth
     (hpreserve₂ : ∀ a q state, ∀ result ∈ OracleComp.support (typed₂ a q state),
       (encState result.2).length ≤ (encState state).length + growth₂ a q) :
     IsOraclePPTOn encCaller (encProd output encState) (fun a =>
-      (runStateOpen (program (prepare a))
+      (ProbOracleComp.simulateState
         ((sumElimCodec c₁ c₂).functionOracle
-          (sumElimStateHandler (typed₁ a) (typed₂ a)))).run (initial a)) := by
+          (sumElimStateHandler (typed₁ a) (typed₂ a)))
+        (program (prepare a))).run (initial a)) := by
   have hHandler := isOraclePPTOn_sumElimCodec_state c₁ defaultQ₁ c₂ defaultQ₂
     hDec₁ hEncR₁ hDec₂ hEncR₂ htyped₁ htyped₂
   have hWG₁ := polyBounded_wordGrowth_of_decode (encCaller := encCaller) hDec₁ hgrowth₁ ()
@@ -579,7 +519,7 @@ theorem isPPTOn_run_sumElimCodec_of_bounded_growth
     (fun a q state result hresult =>
       hpreserve₂ a q state result ((ProbOracleComp.support_sample _).subset hresult))
   refine (hOpen.congr fun a _ _ _ => ?_).isPPTOn
-  dsimp only [runStateOpen, ProbOracleComp.runState]
+  dsimp only [ProbOracleComp.simulateState, ProbOracleComp.runState]
   rw [ProbOracleComp.sample_run_interpret]
   congr 4
   funext ⟨op, w⟩ st

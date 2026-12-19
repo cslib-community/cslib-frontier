@@ -12,12 +12,9 @@ public import CslibFrontier.Crypto.Protocols.SFrame.Spec
 public import Mathlib.Data.BitVec
 public import Mathlib.Data.FinEnum
 import CslibFrontier.Crypto.Game.UniformGuess
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # RFC 9605 SFrame Defensive Counterexamples: KID Collision and Short-Tag Forgery Amplification
@@ -93,9 +90,6 @@ namespace Cslib.Crypto.Protocols.SFrame
 
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
-
-private theorem card_bitVec_eq (w : ℕ) : Fintype.card (BitVec w) = 2 ^ w :=
-  FinEnum.card_eq_fintypeCard.symm.trans (FinEnum.card_bitVec w)
 
 /-! ## 1. Multi-Sender KID-Collision / Nonce-Reuse Plaintext-XOR Leakage (RFC 9605 §§4.1, 4.4.1) -/
 
@@ -316,7 +310,7 @@ theorem advantage_kidCollisionIndDollar_eq {Key KID CTR : Type} {m : ℕ}
         ProbOracleComp.run_query, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.map]
     rw [heq]
     have hcard : (Fintype.card (BitVec m) : ℝ≥0) = (2 ^ m : ℝ≥0) := by
-      simp [card_bitVec_eq]
+      simp [FinEnum.card_eq_fintypeCard.symm.trans (FinEnum.card_bitVec m)]
     rw [← hcard]
     have hpt := Game.succProbability_bind_uniformOfFintype_decide_eq
       (PMF.uniformOfFintype (BitVec m)) (fun c₁ => PMF.pure c₁)
@@ -406,27 +400,6 @@ private theorem eval_runState_shortTagGuessLoop {D : Type} [DecidableEq D] (τ :
         have h4 : f target ≠ BitVec.ofNat τ k := fun hf => h2 (heq.mp hf)
         simp only [h1, h3, h4, decide_false, Bool.false_and, Bool.or_false]
 
-private theorem uniformOfFintype_eval_at {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (target : D) :
-    (PMF.uniformOfFintype (D → R)).map (fun f => f target) = PMF.uniformOfFintype R := by
-  let e : (D → R) ≃ R × ({x : D // x ≠ target} → R) :=
-    { toFun := fun f => (f target, fun x => f x.val)
-      invFun := fun p x => if h : x = target then p.1 else p.2 ⟨x, h⟩
-      left_inv := fun f => funext fun x => by
-        by_cases h : x = target <;> simp [h]
-      right_inv := fun p => by
-        ext
-        · simp
-        · rename_i x
-          simp [x.property] }
-  have hmap : (PMF.uniformOfFintype (D → R)).map (fun f => f target) =
-      ((PMF.uniformOfFintype (D → R)).map e).map Prod.fst := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hmap, PMF.uniformOfFintype_map_equiv e, ← PMF.uniformOfFintype_prod]
-  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, PMF.bind_const]
-  exact PMF.bind_pure _
-
 /-- **Exact short-tag forgery amplification lower bound (ideal random `τ`-bit tag)**:
 against a uniform random `τ`-bit tag function `D → BitVec τ`, for any `q_v ≤ 2 ^ τ`, the
 `q_v`-verification-query brute-force adversary `shortTagGuessAdversary τ target q_v` succeeds with
@@ -457,7 +430,7 @@ theorem succProbability_shortTagGuess_ideal_eq {D : Type} [Fintype D] [Decidable
         pmf_norm, ProbComp.eval_uniform, PMF.map]
       refine PMF.bind_congr_on_support _ _ _ fun f _ => ?_
       rw [eval_runState_shortTagGuessLoop τ target f q_v hq, PMF.pure_bind]
-    rw [h1, ← uniformOfFintype_eval_at (R := BitVec τ) target, PMF.map_comp]
+    rw [h1, ← PMF.uniformOfFintype_pi_map_eval (π := fun _ : D => BitVec τ) target, PMF.map_comp]
     rfl
   have hcard :
       (Finset.univ.filter fun t : BitVec τ => t.toNat < q_v).card = q_v := by
@@ -491,7 +464,8 @@ theorem succProbability_shortTagGuess_ideal_eq {D : Type} [Fintype D] [Decidable
       by_cases hb : b.toNat < q_v
       · simp [hb, PMF.uniformOfFintype_apply]
       · simp [hb]
-    · rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard, card_bitVec_eq,
+    · rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard,
+        FinEnum.card_eq_fintypeCard.symm.trans (FinEnum.card_bitVec τ),
         ENNReal.div_eq_inv_mul, mul_comm]
       simp
   ennreal_to_nnreal [Experiment.succProbability, Game.succProbability, heval] using henn
@@ -536,12 +510,8 @@ theorem succProbability_shortTagGuess_prf_ge {Key D : Type} [Fintype Key] [Nonem
         (q_v : ℝ≥0) / (2 ^ τ : ℝ≥0) := by
     rw [hideal]
     exact succProbability_shortTagGuess_ideal_eq τ target hq
-  rw [← hEq, Experiment.succProbability, ← hreal, PRF.advantage, Game.advantage_comm]
-  simpa [Game.advantage_pure_false, add_comm] using
-    Game.advantage_triangle
-      (ProbComp.eval (PRF.idealExperiment (vqMacToPrfAdversary A)))
-      (ProbComp.eval (PRF.realExperiment F (vqMacToPrfAdversary A)))
-      (PMF.pure false)
+  rw [← hEq, Experiment.succProbability, ← hreal, PRF.advantage]
+  game_trans using [le_rfl]
 
 /-- **RFC 9605 Section 7.5 truncated-tag profile witnesses (`τ ∈ {32, 64, 80}`)**: exact ideal
 forgery probabilities for single attempts on 32-, 64-, and 80-bit SFrame tags, plus the Section 7.5
