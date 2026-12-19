@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.FejerKernel
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Calculus.Deriv.Basic
-public import Mathlib.Analysis.Complex.Circle
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
+import Mathlib.Analysis.Complex.Circle
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
@@ -27,6 +27,24 @@ Foundational building blocks for [Vaaler1985]: degree-`≤ N` real `1`-periodic 
 polynomials (`RealTrigPoly`), their algebra, differentiation, mean value, root counting, and sign
 alternation, Vaaler's kernel weight `vaalerJHat`, and the periodic Fejér kernel
 `periodicFejerKernel`.
+
+## Main definitions
+
+* `Cslib.ForMathlib.Analysis.BeurlingSelbergVaaler.RealTrigPoly`: degree-`≤ N` real `1`-periodic
+  trigonometric polynomials with evaluation, algebra, shift, and formal derivative `derivPoly`.
+* `Cslib.ForMathlib.Analysis.BeurlingSelbergVaaler.vaalerJHat`: Vaaler's kernel weight `Ĵ(t)`
+  ([Vaaler1985], Theorem 6, eq. (2.28), p. 192).
+* `Cslib.ForMathlib.Analysis.BeurlingSelbergVaaler.periodicFejerKernel` and `fejerPoly`:
+  `1`-periodic Fejér kernel `k_N` and its `RealTrigPoly` realization ([Vaaler1985], eq. (6.5)).
+
+## Main results
+
+* `RealTrigPoly.intervalIntegral_eval`, `RealTrigPoly.sum_root_weights_le`, and
+  `RealTrigPoly.alternating_of_full_zeros`: mean value, multiplicity-`≤ 2` root bound, and strict
+  sign alternation for full-zero trigonometric polynomials.
+* `vaalerJHat_pos_of_abs_lt_one`, `vaalerJHat_nonneg`, and `vaalerJHat_le_one`: range bounds for
+  `vaalerJHat`.
+* `periodicFejerKernel_mul_sq_sin`: closed-form identity for `periodicFejerKernel`.
 
 ## References
 
@@ -111,38 +129,38 @@ theorem periodic {N : ℕ} (p : RealTrigPoly N) : Function.Periodic p.eval 1 := 
   sinCoeff k := -(2 * π * (k.val + 1 : ℝ) * p.cosCoeff k)
 
 /-- Evaluation of `RealTrigPoly.const`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem eval_const (N : ℕ) (c x : ℝ) : (const N c).eval x = c := by
   simp only [const, eval, Pi.zero_apply, zero_mul, add_zero, sum_const_zero]
 
 /-- Evaluation of `RealTrigPoly.add`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem eval_add {N : ℕ} (p q : RealTrigPoly N) (x : ℝ) :
     (p.add q).eval x = p.eval x + q.eval x := by
   simp only [add, eval, Pi.add_apply, add_mul, sum_add_distrib]
   ring
 
 /-- Evaluation of `RealTrigPoly.sub`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem eval_sub {N : ℕ} (p q : RealTrigPoly N) (x : ℝ) :
     (p.sub q).eval x = p.eval x - q.eval x := by
   simp only [sub, eval, Pi.sub_apply, sub_mul, sum_sub_distrib, sum_add_distrib]
   ring
 
 /-- Evaluation of `RealTrigPoly.smul`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem eval_smul {N : ℕ} (c : ℝ) (p : RealTrigPoly N) (x : ℝ) :
     (p.smul c).eval x = c * p.eval x := by
   simp only [smul, eval, mul_add, mul_sum, mul_assoc]
 
 /-- Evaluation of `RealTrigPoly.negArg`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem eval_negArg {N : ℕ} (p : RealTrigPoly N) (x : ℝ) :
     p.negArg.eval x = p.eval (-x) := by
   simp only [negArg, eval, mul_neg, Real.cos_neg, Real.sin_neg, neg_mul]
 
 /-- Evaluation of `RealTrigPoly.shift`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem eval_shift {N : ℕ} (p : RealTrigPoly N) (γ x : ℝ) :
     (p.shift γ).eval x = p.eval (x - γ) := by
   simp only [shift, eval]
@@ -451,8 +469,6 @@ theorem vaalerJHat_nonneg (t : ℝ) : 0 ≤ vaalerJHat t := by
   · simp only [vaalerJHat, ht, ↓reduceIte]
     split_ifs <;> norm_num
 
-scoped grind_pattern vaalerJHat_nonneg => vaalerJHat t
-
 /-- `vaalerJHat t ≤ 1` for all `t : ℝ`. -/
 theorem vaalerJHat_le_one (t : ℝ) : vaalerJHat t ≤ 1 := by
   wlog ht0 : 0 ≤ t generalizing t
@@ -467,8 +483,6 @@ theorem vaalerJHat_le_one (t : ℝ) : vaalerJHat t ≤ 1 := by
     rw [vaalerJHat_of_Ioo hpos ht1, div_le_one hsin]
     nlinarith
   · simp [vaalerJHat, ne_of_gt hpos, abs_of_pos hpos, ht1]
-
-scoped grind_pattern vaalerJHat_le_one => vaalerJHat t
 
 /-! ### Periodic Fejér kernel -/
 
@@ -485,8 +499,6 @@ theorem periodicFejerKernel_eq (N : ℕ) (x : ℝ) :
 /-- `periodicFejerKernel N x` is everywhere nonnegative. -/
 theorem periodicFejerKernel_nonneg (N : ℕ) (x : ℝ) : 0 ≤ periodicFejerKernel N x :=
   mul_nonneg (by positivity) (Polynomial.fejerKernel_nonneg (Nat.succ_pos N) _)
-
-scoped grind_pattern periodicFejerKernel_nonneg => periodicFejerKernel N x
 
 /-- At `x = 0`, `periodicFejerKernel N 0 = N + 1`. -/
 theorem periodicFejerKernel_zero (N : ℕ) : periodicFejerKernel N 0 = (N : ℝ) + 1 := by
@@ -520,7 +532,7 @@ theorem periodicFejerKernel_eq_sum_cos (N : ℕ) (x : ℝ) :
   ring_nf
 
 /-- Evaluation of `fejerPoly N` recovers `periodicFejerKernel N`. -/
-@[simp, scoped grind =]
+@[simp]
 theorem eval_fejerPoly (N : ℕ) (x : ℝ) : (fejerPoly N).eval x = periodicFejerKernel N x := by
   rw [periodicFejerKernel_eq_sum_cos, fejerPoly, RealTrigPoly.eval]
   simp only [Pi.zero_apply, zero_mul, add_zero, mul_sum, mul_assoc]
@@ -530,58 +542,19 @@ theorem eval_fejerPoly (N : ℕ) (x : ℝ) : (fejerPoly N).eval x = periodicFeje
 theorem periodicFejerKernel_mul_sq_sin (N : ℕ) (x : ℝ) :
     periodicFejerKernel N x * Real.sin (π * x) ^ 2 =
       Real.sin (π * ((N : ℝ) + 1) * x) ^ 2 / ((N : ℝ) + 1) := by
-  set θ : ℝ := 2 * π * x
-  let D : ℕ → ℝ := fun k => 1 + 2 * ∑ m ∈ range k, Real.cos ((m + 1 : ℝ) * θ)
-  have hD (k : ℕ) : D k * (1 - Real.cos θ) =
-      Real.cos ((k : ℝ) * θ) - Real.cos (((k + 1 : ℕ) : ℝ) * θ) := by
-    induction k with
-    | zero => simp [D]
-    | succ k ih =>
-      have h1 := Real.cos_add (((k : ℝ) + 1) * θ) θ
-      have h2 := Real.cos_sub (((k : ℝ) + 1) * θ) θ
-      rw [show ((k : ℝ) + 1) * θ + θ = ((k : ℝ) + 1 + 1) * θ by ring] at h1
-      rw [show ((k : ℝ) + 1) * θ - θ = (k : ℝ) * θ by ring] at h2
-      have hstep : D (k + 1) = D k + 2 * Real.cos (((k : ℝ) + 1) * θ) := by
-        simp only [D, sum_range_succ]
-        ring
-      rw [hstep, add_mul, ih]
-      simp only [Nat.cast_add, Nat.cast_one]
-      linarith
-  have hsum (n : ℕ) : ∑ k ∈ range n, D k =
-      (n : ℝ) + 2 * ∑ m ∈ range n, ((n : ℝ) - (m + 1 : ℝ)) * Real.cos ((m + 1 : ℝ) * θ) := by
-    induction n with
-    | zero => simp
-    | succ k ih =>
-      rw [sum_range_succ, ih, sum_range_succ]
-      simp only [D, Nat.cast_add, Nat.cast_one, sub_self, zero_mul, add_zero]
-      have hcomb : ∑ m ∈ range k, ((k : ℝ) - (m + 1 : ℝ)) * Real.cos ((m + 1 : ℝ) * θ) +
-          ∑ m ∈ range k, Real.cos ((m + 1 : ℝ) * θ) =
-          ∑ m ∈ range k, ((k : ℝ) + 1 - (m + 1 : ℝ)) * Real.cos ((m + 1 : ℝ) * θ) := by
-        rw [← sum_add_distrib]
-        exact sum_congr rfl fun m _ => by ring
-      linarith
-  have hM : (N : ℝ) + 1 ≠ 0 := by positivity
-  have hfk : ∑ k ∈ range (N + 1), D k = ((N : ℝ) + 1) * periodicFejerKernel N x := by
-    rw [hsum, sum_range_succ, periodicFejerKernel_eq_sum_cos,
-      Fin.sum_univ_eq_sum_range (fun m => (1 - (m + 1 : ℝ) / ((N : ℝ) + 1)) *
-        Real.cos (2 * π * (m + 1 : ℝ) * x))]
-    simp only [Nat.cast_add, Nat.cast_one, sub_self, zero_mul, add_zero, mul_add, mul_one]
-    rw [← mul_assoc, mul_comm ((N : ℝ) + 1) 2, mul_assoc, mul_sum (a := (N : ℝ) + 1)]
-    refine congrArg (_ + 2 * ·) (sum_congr rfl fun m _ => ?_)
-    rw [show ((m : ℝ) + 1) * θ = 2 * π * ((m : ℝ) + 1) * x by simp only [θ]; ring]
-    field_simp [hM]
-  have htele : ((N : ℝ) + 1) * periodicFejerKernel N x * (1 - Real.cos θ) =
-      1 - Real.cos (((N : ℝ) + 1) * θ) := by
-    rw [← hfk, sum_mul, sum_congr rfl fun k _ => hD k,
-      sum_range_sub' (fun k => Real.cos ((k : ℝ) * θ)) (N + 1)]
-    simp
-  have hcos (α : ℝ) : 1 - Real.cos (2 * α) = 2 * Real.sin α ^ 2 := by
+  have h := congrArg (((N + 1 : ℕ) : ℝ) * ·)
+    (Cslib.ForMathlib.Polynomial.fejerKernel_mul_one_sub_cos (Nat.succ_pos N) (2 * π * x))
+  have hcos (θ : ℝ) : 1 - Real.cos (2 * θ) = 2 * Real.sin θ ^ 2 := by
     rw [Real.cos_two_mul']
-    linarith [Real.sin_sq_add_cos_sq α]
-  rw [show θ = 2 * (π * x) by simp only [θ]; ring,
-    show ((N : ℝ) + 1) * (2 * (π * x)) = 2 * (π * ((N : ℝ) + 1) * x) by ring,
-    hcos, hcos] at htele
-  rw [eq_div_iff hM]
+    linarith [Real.sin_sq_add_cos_sq θ]
+  have hM : (N : ℝ) + 1 ≠ 0 := by positivity
+  rw [← mul_assoc, ← periodicFejerKernel, show 2 * π * x = 2 * (π * x) by ring,
+    show ((N + 1 : ℕ) : ℝ) * (2 * (π * x)) = 2 * (π * ((N : ℝ) + 1) * x) by
+      push_cast
+      ring,
+    hcos, hcos] at h
+  push_cast at h
+  field_simp [hM] at h ⊢
   linarith
 
 -- Concrete values of `vaalerJHat` at interior, boundary, and exterior points.

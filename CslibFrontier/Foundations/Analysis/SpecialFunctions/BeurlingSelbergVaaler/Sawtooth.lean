@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BeurlingSelbergVaaler.Basic
+public import Mathlib.Analysis.Complex.Circle
 public import Mathlib.Data.Int.Interval
 
 import Mathlib.Analysis.Calculus.Deriv.MeanValue

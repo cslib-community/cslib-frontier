@@ -142,17 +142,15 @@ private theorem sawtoothUpper_interval_bounds {δ t : ℝ} (hδ0 : 0 ≤ δ) (h�
     (if t ≤ δ then (1 : ℝ) else 0) ≤ δ + sawtoothUpper (t - δ) + sawtoothUpper (-t) ∧
     δ - sawtoothUpper (δ - t) - sawtoothUpper t ≤ (if 0 < t ∧ t < δ then (1 : ℝ) else 0) := by
   rcases eq_or_lt_of_le hδ1 with rfl | hδlt
-  · rw [sawtoothUpper_eq_of_sub_int (-1) (by push_cast; ring : t - 1 - t = _),
+  on_goal 1 =>
+    rw [sawtoothUpper_eq_of_sub_int (-1) (by push_cast; ring : t - 1 - t = _),
       sawtoothUpper_eq_of_sub_int 1 (by push_cast; ring : 1 - t - (-t) = _),
       sawtoothUpper_of_Ioo (by linarith) ht1, sawtoothUpper_of_Ioo (by linarith) (by linarith)]
-    rcases eq_or_lt_of_le ht0 with rfl | htpos
-    · simp only [lt_irrefl, false_and]
-      split_ifs <;> constructor <;> linarith
-    · simp only [htpos, true_and]
-      split_ifs <;> constructor <;> linarith
-  · rw [sawtoothUpper_of_Ioo (by linarith) ht1, sawtoothUpper_of_Ioo (by linarith) (by linarith),
+  on_goal 2 =>
+    rw [sawtoothUpper_of_Ioo (by linarith) ht1, sawtoothUpper_of_Ioo (by linarith) (by linarith),
       sawtoothUpper_of_Ioo (by linarith) (by linarith),
       sawtoothUpper_of_Ioo (by linarith) (by linarith)]
+  all_goals
     rcases eq_or_lt_of_le ht0 with rfl | htpos
     · simp only [lt_irrefl, false_and]
       split_ifs <;> constructor <;> linarith
