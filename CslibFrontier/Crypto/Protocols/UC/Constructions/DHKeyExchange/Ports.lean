@@ -68,7 +68,8 @@ open Turing.MultiTapeTM
     cases a₁ <;> cases a₂ <;> simp_all
 
 /-- Encoding length of `encAuthInput (.send w)`. -/
-@[simp] theorem length_encAuthInput_send (w : List Bool) :
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem length_encAuthInput_send (w : List Bool) :
     (encAuthInput (.send w)).length = w.length + 1 :=
   rfl
 
@@ -257,24 +258,28 @@ abbrev dhIdealNetPort (F : DecodablePrimeOrderGroupFamily)
 /-! ### Port encoding equations and bounds -/
 
 /-- Encoding equation for `keGroupPartyPort.query`. -/
-@[simp] theorem keGroupPartyPort_query (F : DecodablePrimeOrderGroupFamily)
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem keGroupPartyPort_query (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (i : Fin 2) (x : KeGroupInput) :
     (keGroupPartyPort F descDecoder).query (i, x) =
       encProd (encFinEnum (Fin 2)) encBool (i, match x with | .params => false | .key => true) := by
   cases x <;> rfl
 
 /-- Encoding equation for `keGroupPartyPort.reply`. -/
-@[simp] theorem keGroupPartyPort_reply (F : DecodablePrimeOrderGroupFamily)
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem keGroupPartyPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (r : Option (F.Desc ⊕ List Bool)) :
     (keGroupPartyPort F descDecoder).reply r = encSilentOption (encSum F.encDesc encBits) r := by
   rfl
 
 /-- Encoding equation for `authInputPort.query`. -/
-@[simp] theorem authInputPort_query : authInputPort.query = encAuthInput := by
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem authInputPort_query : authInputPort.query = encAuthInput := by
   rfl
 
 /-- Encoding equation for `authInputPort.reply`. -/
-@[simp] theorem authInputPort_reply : authInputPort.reply = encBits := by
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem authInputPort_reply : authInputPort.reply = encBits := by
   rfl
 
 /-- Function-level query encoding equation for `duplexPartyPort`. -/
@@ -283,19 +288,22 @@ theorem duplexPartyPort_query_eq :
   rfl
 
 /-- Encoding equation for `duplexPartyPort.query`. -/
-@[simp] theorem duplexPartyPort_query (i : Fin 2) (x : AuthInput) :
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem duplexPartyPort_query (i : Fin 2) (x : AuthInput) :
     duplexPartyPort.query (i, x) =
       encProd (encFinEnum (Fin 2)) (encSilentOption encBits)
         (i, match x with | .recv => none | .send w => some w) := by
   cases x <;> rfl
 
 /-- Encoding equation for `duplexPartyPort.reply`. -/
-@[simp] theorem duplexPartyPort_reply (r : Option (List Bool)) :
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem duplexPartyPort_reply (r : Option (List Bool)) :
     duplexPartyPort.reply r = encSilentOption encBits r := by
   rfl
 
 /-- Encoding equation for `duplexBackdoorPort.query`. -/
-@[simp] theorem duplexBackdoorPort_query (q : DuplexBackdoor) :
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem duplexBackdoorPort_query (q : DuplexBackdoor) :
     duplexBackdoorPort.query q =
       encProd encBool encBool
         (match q with
@@ -304,26 +312,30 @@ theorem duplexPartyPort_query_eq :
   cases q <;> rfl
 
 /-- Encoding equation for `duplexBackdoorPort.reply`. -/
-@[simp] theorem duplexBackdoorPort_reply (r : Option (List Bool)) :
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem duplexBackdoorPort_reply (r : Option (List Bool)) :
     duplexBackdoorPort.reply r = encSilentOption encBits r := by
   rfl
 
 /-- Encoding equation for `dhRawNetPort.query`. -/
-@[simp] theorem dhRawNetPort_query (F : DecodablePrimeOrderGroupFamily)
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem dhRawNetPort_query (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (q : DhNetQ) :
     (dhRawNetPort F descDecoder).query q =
       encSum encUnit duplexNetPort.query q := by
   rfl
 
 /-- Encoding equation for `dhRawNetPort.reply`. -/
-@[simp] theorem dhRawNetPort_reply (F : DecodablePrimeOrderGroupFamily)
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem dhRawNetPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (r : DhNetR F) :
     (dhRawNetPort F descDecoder).reply r =
       encSum (encSilentOption F.encDesc) duplexNetPort.reply r := by
   rfl
 
 /-- Encoding equation for `keBackdoorPort.query`. -/
-@[simp] theorem keBackdoorPort_query (F : DecodablePrimeOrderGroupFamily)
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem keBackdoorPort_query (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (q : KeBackdoor) :
     (keBackdoorPort F descDecoder).query q =
       encSum encUnit (encSum encBool encBits)
@@ -334,7 +346,8 @@ theorem duplexPartyPort_query_eq :
   cases q <;> rfl
 
 /-- `keBackdoorPort.reply` is `encKeGroupStatus F`. -/
-@[simp] theorem keBackdoorPort_reply (F : DecodablePrimeOrderGroupFamily)
+@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+theorem keBackdoorPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
     (keBackdoorPort F descDecoder).reply = encKeGroupStatus F := by
   rfl
@@ -347,8 +360,12 @@ theorem length_encDesc_le_dhIdealNetPort_reply (F : DecodablePrimeOrderGroupFami
   simp only [WordPort.sum, encSum_inr, List.length_cons, keBackdoorPort_reply]
   exact (encKeGroupStatus_desc_length_le F st).trans (Nat.le_succ _)
 
+scoped grind_pattern length_encDesc_le_dhIdealNetPort_reply =>
+  ((dhIdealNetPort F descDecoder).reply (.inr st)).length
+
 /-- Decoding an arbitrary request word `req` through `dhRealNetPort` cannot yield a duplex `send w`
 payload longer than `req`. -/
+@[scoped grind →, dhkeGrind →]
 theorem length_send_le_of_decode_dhRealNetPort (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (req : List Bool) (i : Fin 2) (w : List Bool)
     (h : (dhRealNetPort F descDecoder).queryDecoder.decode req = .inr (.inr (.inl (i, .send w)))) :
