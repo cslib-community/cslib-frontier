@@ -1236,24 +1236,24 @@ private theorem reaches_thm7_singleQuery {k : ℕ} {State : Type} [Fintype State
 /-- Uniform clean-state bit-length and query-length ceilings for `kmpsThm7Machine`. -/
 theorem exists_thm7_bounds (k cardS : ℕ) :
     ∃ (C_L D_q : ℕ), 1 ≤ C_L ∧
-      (∀ {n s c : ℕ} {st : KMPSState}, Nat.log2 n ≤ s → s ≤ c → c ≤ 2 ^ s →
+      (∀ {n s c : ℕ} {st : KMPSState}, Nat.log2 n ≤ s → c ≤ 2 ^ s →
         st.Bounded (kmpsGenCatFactor k cardS * (c + 1) + kmpsGenRegBound k cardS n s c) →
         (eKMPSState st).length ≤ C_L * (s + 1)) ∧
-      (∀ {n s' s c : ℕ}, Nat.log2 n ≤ s → s' ≤ s → s ≤ c → c ≤ 2 ^ s →
+      (∀ {n s' s c : ℕ}, Nat.log2 n ≤ s → s' ≤ s → c ≤ 2 ^ s →
         matWalkQueryLen (kmpsGenParams k cardS n s' c 0).kThr ≤ 2 ^ (D_q * (s + 1))) := by
   obtain ⟨C, hC⟩ := kmpsGenRegBound_le_two_pow k cardS
   let D_c := kmpsGenCatFactor k cardS
   let E := max C (D_c + 2) + 1
   let D_q := 4 * kmpsGenBConst k cardS + 4
-  refine ⟨256 * (E + 2), D_q, by omega, fun {n s c st} hlog hsc hc hB => ?_,
-    fun {n s' s c} hlog hs' _ hc => ?_⟩
+  refine ⟨256 * (E + 2), D_q, by omega, fun {n s c st} hlog hc hB => ?_,
+    fun {n s' s c} hlog hs' hc => ?_⟩
   · have h1 : D_c * (c + 1) ≤ 2 ^ ((D_c + 2) * (s + 1)) := by
       have hD : D_c ≤ 2 ^ D_c := Nat.lt_two_pow_self.le
       have hc1 : c + 1 ≤ 2 ^ (s + 1) := by rw [pow_succ]; have := Nat.two_pow_pos s; omega
       calc D_c * (c + 1) ≤ 2 ^ D_c * 2 ^ (s + 1) := Nat.mul_le_mul hD hc1
         _ = 2 ^ (D_c + (s + 1)) := (pow_add ..).symm
         _ ≤ 2 ^ ((D_c + 2) * (s + 1)) := Nat.pow_le_pow_right (by decide) (by nlinarith)
-    have h2 : kmpsGenRegBound k cardS n s c ≤ 2 ^ (C * (s + 1)) := hC hlog le_rfl hsc hc
+    have h2 : kmpsGenRegBound k cardS n s c ≤ 2 ^ (C * (s + 1)) := hC hlog le_rfl hc
     have hB_le : D_c * (c + 1) + kmpsGenRegBound k cardS n s c < 2 ^ (E * (s + 1) + 1) := by
       have hA : D_c * (c + 1) ≤ 2 ^ (max C (D_c + 2) * (s + 1)) :=
         h1.trans (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (le_max_right _ _)))
@@ -1294,8 +1294,7 @@ theorem reaches_thm7_singleQuery_run {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (sFn : ℕ → ℕ) {w τ : List Bool} {c qLen : ℕ} (oracle : List Bool → Bool)
     (hτ : τ.length = kmpsGenCatFactor k (Fintype.card State) * (c + 1))
-    (hlog : Nat.log2 w.length ≤ sFn w.length) (hsc : sFn w.length ≤ c)
-    (hc : c ≤ 2 ^ sFn w.length)
+    (hlog : Nat.log2 w.length ≤ c) (hsc : sFn w.length ≤ c)
     (hval : ∀ τAct : List Bool, τAct.length = c →
       ∃ T, CatalyticPTMValid M w τAct (sFn w.length) c T)
     (hqLen : matWalkQueryLen
@@ -1325,7 +1324,7 @@ theorem reaches_thm7_singleQuery_run {k : ℕ} {State : Type} [Fintype State]
   have hBreg : kmpsGenRegBound k (Fintype.card State) w.length (sFn w.length) c ≤ B :=
     Nat.le_add_left _ _
   have hcore := kmpsGenParams_coreOk M eS w (sFn w.length) c B hBreg
-  have hcomp := kmpsGenParams_compOk M eS hlog le_rfl hsc hc hBreg le_rfl
+  have hcomp := kmpsGenParams_compOk M eS hlog hsc hBreg le_rfl
   have hsB : sFn w.length ≤ B := hsc.trans hcomp.derived.2.2.1
   let st2 : KMPSState :=
     { kmpsInitState with

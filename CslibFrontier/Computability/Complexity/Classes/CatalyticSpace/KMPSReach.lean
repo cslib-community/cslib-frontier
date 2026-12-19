@@ -646,6 +646,19 @@ theorem KMPSState.Bounded.rip_le {st : KMPSState} {B : ℕ} (h : st.Bounded B) :
     _, _, _, _, _, _, _, _, _, _, h1, h2, h3⟩
   exact ⟨h1, h2, h3⟩
 
+/-- The initial clean configuration code `initCleanCode` lies strictly below `ptmWCard`. -/
+theorem initCleanCode_lt_ptmWCard {k : ℕ} {State : Type} [Fintype State]
+    (eS : State ≃ Fin (Fintype.card State)) (n s' c : ℕ) (q₀ : State) :
+    initCleanCode (k := k) eS n s' c q₀ < ptmWCard k (Fintype.card State) n s' c := by
+  dsimp only [initCleanCode]
+  refine packW_lt (Nat.succ_lt_succ (eS q₀).isLt) (by decide) (by omega) (by omega) ?_
+  simpa only [List.length_replicate] using
+    Nat.ofDigits_lt_base_pow_length_of_pos (List.replicate k (packCleanTape s' s' 0))
+      fun a ha => by
+        rw [List.mem_replicate] at ha
+        rw [ha.2]
+        exact packCleanTape_lt (by omega) (Nat.pow_pos (by decide : 0 < 3))
+
 /-- Basic structural inequalities for `kmpsParams`. -/
 theorem kmpsParams_props {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -731,15 +744,8 @@ theorem kmpsParams_props {k : ℕ} {State : Type} [Fintype State]
     have h4 : 2 * p.bitW ≤ (2 * p.dPow + 1) * (p.kThr + 1) ^ 2 * p.bitW :=
       Nat.mul_le_mul_right p.bitW h3
     omega
-  have hinit : p.initCode < p.wCard := by
-    dsimp only [p, kmpsParams, initCleanCode]
-    refine packW_lt (Nat.succ_lt_succ (eS M.initial).isLt) (by decide) (by omega) (by omega) ?_
-    simpa only [List.length_replicate] using
-      Nat.ofDigits_lt_base_pow_length_of_pos (List.replicate k (packCleanTape _ _ 0))
-        fun a ha => by
-          rw [List.mem_replicate] at ha
-          rw [ha.2]
-          exact packCleanTape_lt (by omega) (Nat.pow_pos (by decide : 0 < 3))
+  have hinit : p.initCode < p.wCard :=
+    initCleanCode_lt_ptmWCard (k := k) eS w.length p.s p.c M.initial
   exact ⟨hb1, hkThr4, h2b, h2b_le_k, hmb, hcNeed_eq, hcNeed_le_B, h64, h37, hp3B,
     hn2_le_W, h2s_le_p3, h2k_le, h2bw_le, hinit⟩
 
@@ -758,6 +764,51 @@ theorem kmpsParams_bounds {k : ℕ} {State : Type} [Fintype State]
   dsimp only [p, B] at hpn h2W h2bk hcNeed_B h64 hn2W h2kC ⊢
   omega
 
+/-- Derive every `KMPSParams` register ceiling (including `64 ≤ B`) from the single top bound
+`hbpB` (`ptmBitWidth kt ≤ B` when `computeBitW = true`, or `lPow ≤ B` otherwise). -/
+private theorem stepInit_param_bounds (k cardS n s' c B : ℕ) (computeBitW : Bool)
+    (hbpB : (if computeBitW then ptmBitWidth
+      (2 ^ (2 * (Nat.clog 2 (ptmWCard k cardS n s' c + 1) + 1)))
+      else 2 ^ Nat.clog 2
+        (2 ^ (2 * (Nat.clog 2 (ptmWCard k cardS n s' c + 1) + 1)) + 1)) ≤ B) :
+    let wc := ptmWCard k cardS n s' c
+    let b := Nat.clog 2 (wc + 1) + 1
+    let kt := 2 ^ (2 * b)
+    let ms := c / b + 2
+    let dp := Nat.clog 2 (kt + 1)
+    let lp := 2 ^ dp
+    64 ≤ B ∧ wc ≤ B ∧ b ≤ B ∧ 2 ^ b ≤ B ∧ kt ≤ B ∧ ms ≤ B ∧ dp ≤ B ∧ lp ≤ B ∧
+      (if computeBitW then ptmBitWidth kt else 0) ≤ B ∧ c + ms * b ≤ B := by
+  intro wc b kt ms dp lp
+  set clogW := Nat.clog 2 (wc + 1)
+  have ⟨hlB, hbwB⟩ : lp ≤ B ∧ (if computeBitW then ptmBitWidth kt else 0) ≤ B := by
+    cases computeBitW
+    · exact ⟨hbpB, Nat.zero_le B⟩
+    · refine ⟨le_trans ?_ hbpB, hbpB⟩
+      simp only [↓reduceIte, ptmBitWidth, dp, lp, kt, b, clogW]
+      omega
+  have hwc_ge : 6 * (c + 2) ≤ wc := by
+    have h6 : 6 * (c + 2) ≤ (cardS + 1) * 3 * (n + 2) * (c + 2) :=
+      Nat.mul_le_mul_right _ (by nlinarith)
+    exact (Nat.mul_one _).symm.trans_le
+      (Nat.mul_le_mul h6 (Nat.one_le_pow k _ (cleanTapeBase_pos s')))
+  have hwc_lt : wc < 2 ^ clogW := (Nat.lt_succ_self wc).trans_le (Nat.le_pow_clog (by decide) _)
+  have h2b : 2 ^ b = 2 * 2 ^ clogW := pow_succ' 2 clogW
+  have hkt_lt : kt < lp := (Nat.lt_succ_self kt).trans_le (Nat.le_pow_clog (by decide) _)
+  have h3_le_kt : 3 * 2 ^ b ≤ kt :=
+    (Nat.mul_le_mul_right _ (by omega : 3 ≤ 2 ^ b)).trans_eq (by rw [← pow_add, ← two_mul])
+  have hb_lt : b < 2 ^ b := Nat.lt_two_pow_self
+  have hdp_lt : dp < lp := Nat.lt_two_pow_self
+  have hexB : c + ms * b ≤ B := by
+    have hdiv : c / b * b ≤ c := Nat.div_mul_le_self c b
+    have hex : c + ms * b = c + c / b * b + 2 * b := by
+      change c + (c / b + 2) * b = _
+      ring
+    omega
+  have hmB : ms ≤ B :=
+    ((Nat.le_mul_of_pos_right ms (Nat.succ_pos _)).trans (Nat.le_add_left _ _)).trans hexB
+  exact ⟨by omega, by omega, by omega, by omega, by omega, hmB, by omega, hlB, hbwB, hexB⟩
+
 /-- Every field of `kmpsParams` (plus `2 ^ p.b`, `2 * p.s + 1`, and `64`) is bounded by
 `kmpsRegBound`. -/
 private theorem kmpsParams_le_regBound {k : ℕ} {State : Type} [Fintype State]
@@ -769,28 +820,16 @@ private theorem kmpsParams_le_regBound {k : ℕ} {State : Type} [Fintype State]
     2 ^ p.b ≤ B ∧ p.kThr ≤ B ∧ p.mSteps ≤ B ∧ p.dPow ≤ B ∧ p.lPow ≤ B ∧ p.bitW ≤ B ∧
     p.extraBase ≤ B ∧ p.initCode ≤ B ∧ 64 ≤ B := by
   intro p B
-  obtain ⟨hb1, _, h2W, h2bk, _, hcNeed_eq, hcNeed_B, h64, _, hp3B, hn2W, h2sp3, h2kC, h2bwC,
-    hinit⟩ := kmpsParams_props M eS dM pM w
-  dsimp only [p, B] at *
-  have hexB : p.extraBase ≤ B := by
-    dsimp only [p, B]
-    omega
+  obtain ⟨_, _, _, _, _, _, hcNeed_B, _, _, hp3B, hn2W, h2sp3, _, h2bwC, hinit⟩ :=
+    kmpsParams_props M eS dM pM w
+  obtain ⟨h64, hWB, hbB, h2bB, hkB, hmB, hdB, hlB, hbwB, hexB⟩ :=
+    stepInit_param_bounds k (Fintype.card State) w.length p.s p.c B true
+      (by
+        have hbw : (kmpsParams M eS dM pM w).bitW ≤ B := by omega
+        exact hbw)
   have hcB : p.c ≤ B := (Nat.le_add_right p.c (p.mSteps * p.b)).trans hexB
-  have h2bB : 2 ^ p.b ≤ B := by
-    dsimp only [p, B]
-    omega
-  have hmB : p.mSteps ≤ B :=
-    (Nat.le_mul_of_pos_right p.mSteps hb1).trans ((Nat.le_add_left _ p.c).trans hexB)
-  have hbB : p.b ≤ B := (Nat.lt_two_pow_self (n := p.b)).le.trans h2bB
-  have hlB : p.lPow ≤ B := by
-    have h1 : p.lPow ≤ p.bitW := by
-      dsimp only [p, kmpsParams, ptmBitWidth]
-      exact (Nat.le_add_left _ _).trans (Nat.le_add_right _ 2)
-    dsimp only [p, B] at h1 ⊢
-    omega
-  have hdB : p.dPow ≤ B := (Nat.lt_two_pow_self (n := p.dPow)).le.trans hlB
-  dsimp only [p, B] at hexB hcB h2bB hmB hbB hlB hdB ⊢
-  exact ⟨by omega, by omega, hcB, hp3B, by omega, hbB, h2bB, by omega, hmB, hdB, hlB, by omega,
+  dsimp only [p, B, kmpsParams] at *
+  exact ⟨by omega, by omega, hcB, hp3B, hWB, hbB, h2bB, hkB, hmB, hdB, hlB, hbwB,
     hexB, by omega, h64⟩
 
 /-- `kmpsParams` satisfies `KMPSCoreParamsOk` with respect to `kmpsRegBound`. -/
@@ -1360,21 +1399,12 @@ theorem reaches_stepInitParams {k : ℕ} {State : Type} [Fintype State]
     (hn : st.params.n = w.length) (hs : st.params.s = s') (hcc : st.params.c = c)
     (hp3 : st.params.pow3 = 1) (hsteps0 : st.tour.steps = 0)
     (hB : st.Bounded B) (hin : st.head.inPos < w.length + 2) (hcat : st.head.catPos ≤ cTot)
-    (h64 : 64 ≤ B)
     (hp3B : 3 ^ (2 * s' + 1) ≤ B)
-    (hwB : ptmWCard k (Fintype.card State) w.length s' c ≤ B)
-    (hbB : Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1 ≤ B)
-    (hkB : 2 ^ (2 * (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1)) ≤ B)
-    (hmB : c / (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1) + 2 ≤ B)
-    (hdB : Nat.clog 2
-      (2 ^ (2 * (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1)) + 1) ≤ B)
-    (hlB : 2 ^ Nat.clog 2
-      (2 ^ (2 * (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1)) + 1) ≤ B)
-    (hbwB : (if computeBitW then ptmBitWidth
-      (2 ^ (2 * (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1))) else 0) ≤ B)
-    (hexB : c + (c / (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1) + 2) *
-      (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1) ≤ B)
-    (hicB : initCleanCode (k := k) eS w.length s' c M.initial ≤ B) :
+    (hbpB : (if computeBitW then ptmBitWidth
+      (2 ^ (2 * (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1)))
+      else 2 ^ Nat.clog 2
+        (2 ^ (2 * (Nat.clog 2 (ptmWCard k (Fintype.card State) w.length s' c + 1) + 1)) + 1)) ≤
+      B) :
     let wc := ptmWCard k (Fintype.card State) w.length s' c
     let b := Nat.clog 2 (wc + 1) + 1
     let kt := 2 ^ (2 * b)
@@ -1393,17 +1423,20 @@ theorem reaches_stepInitParams {k : ℕ} {State : Type} [Fintype State]
     KMPSGenReaches mach w B cTot (kmpsCfg w st hin cat) (kmpsCfg w st40 hin cat) ∧
       st40.Bounded B := by
   intro wc b kt ms dp lp p st40
-  obtain ⟨hbB', hkB', hmB', hdB', hlB', hexB', hbwB'⟩ :
-      b ≤ B ∧ kt ≤ B ∧ ms ≤ B ∧ dp ≤ B ∧ lp ≤ B ∧ p.extraBase ≤ B ∧ p.bitW ≤ B :=
-    ⟨hbB, hkB, hmB, hdB, hlB, hexB, hbwB⟩
+  set clogW := Nat.clog 2 (wc + 1)
+  obtain ⟨h64, hWB, hbB, _, hkB, hmB, hdB, hlB, hbwB, hexB⟩ :
+      64 ≤ B ∧ wc ≤ B ∧ b ≤ B ∧ 2 ^ b ≤ B ∧ kt ≤ B ∧ ms ≤ B ∧ dp ≤ B ∧ lp ≤ B ∧
+        p.bitW ≤ B ∧ p.extraBase ≤ B :=
+    stepInit_param_bounds k (Fintype.card State) w.length s' c B computeBitW hbpB
+  have hicB : initCleanCode (k := k) eS w.length s' c M.initial ≤ B :=
+    (initCleanCode_lt_ptmWCard (k := k) eS w.length s' c M.initial).le.trans hWB
   have h2s : 2 * s' + 1 ≤ 3 ^ (2 * s' + 1) :=
     (Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_left (by decide) _)).le
   let st3 : KMPSState :=
     { st with
       head := { st.head with mode := 3 },
-      params :=
-        { st.params with
-          pow3 := p.pow3, wCard := wc, b := 1, kThr := 1, initCode := p.initCode },
+      params := { st.params with
+        pow3 := p.pow3, wCard := wc, b := 1, kThr := 1, initCode := p.initCode },
       tour := { st.tour with steps := 2 * s' + 1 } }
   let f2 (r : ℕ) : KMPSState :=
     { st with params := { st.params with pow3 := 3 ^ r }, tour := { st.tour with steps := r } }
@@ -1418,21 +1451,19 @@ theorem reaches_stepInitParams {k : ℕ} {State : Type} [Fintype State]
     ⟨(hstep _ (by simp [f2, hmode]) (by simp [f2, hmode]) hi hc).trans
       (by simp [kmpsStepInitParams, f2, st3, hmode, hn, hs, hcc, p, wc, pow3Window, cleanTapeBase,
         ptmWCard, initCleanCode]), hB2 (2 * s' + 1) le_rfl⟩
-  have hf2_0 : f2 0 = st := by
+  have hc0 : kmpsCfg w (f2 0) hin cat = kmpsCfg w st hin cat := by
     rcases st with ⟨hd, ⟨n0, s0, c0, p3, w0, b0, k0, m0, d0, l0, bw0, e0, i0⟩, cp,
       ⟨fw, nd, dr, su, si, rt, sp, cn, gl, lr⟩, bs, q, sr, pw, rp⟩
-    simp only [f2] at hp3 hsteps0 ⊢
-    simp [hp3, hsteps0]
+    dsimp only at hp3 hsteps0
+    simp [kmpsCfg, f2, hp3, hsteps0]
   have hB3 : st3.Bounded B := by
     simp only [KMPSState.Bounded, st3, p] at hB ⊢
     omega
   let st4 : KMPSState :=
     { st3 with
       head := { st3.head with mode := 4 },
-      params :=
-        { st3.params with
-          b := b, kThr := kt, mSteps := ms, extraBase := p.extraBase, dPow := 0, lPow := 1 } }
-  set clogW := Nat.clog 2 (wc + 1)
+      params := { st3.params with
+        b := b, kThr := kt, mSteps := ms, extraBase := p.extraBase, dPow := 0, lPow := 1 } }
   let f3 (r : ℕ) : KMPSState := { st3 with params := { st3.params with b := r + 1, kThr := 2 ^ r } }
   have hB3f (r : ℕ) (hr : r ≤ clogW) : (f3 r).Bounded B := by
     have hpow : 2 ^ r ≤ kt := Nat.pow_le_pow_right (by decide) (by dsimp only [b, clogW]; omega)
@@ -1447,13 +1478,9 @@ theorem reaches_stepInitParams {k : ℕ} {State : Type} [Fintype State]
     ⟨(hstep _ (by simp [f3, st3]) (by simp [f3, st3]) hi hc).trans (by
       have hge : ¬ 2 ^ clogW < wc + 1 := not_lt.mpr (Nat.le_pow_clog (by decide) _)
       have hkt : (2 * 2 ^ clogW) * (2 * 2 ^ clogW) = kt := by
-        have h1 : 2 * 2 ^ clogW = 2 ^ b := by
-          change 2 * 2 ^ clogW = 2 ^ (clogW + 1)
-          rw [pow_succ, mul_comm]
-        rw [h1, ← sq, ← pow_mul, mul_comm b 2]
-      have hbEq : clogW + 1 = b := rfl
+        rw [← pow_succ', ← pow_add, ← two_mul]
       simp only [kmpsStepInitParams, f3, st4, st3, show ¬(3 = 2) by decide, hge, ↓reduceIte,
-        hkt, hbEq, hcc]
+        hkt, show clogW + 1 = b from rfl, hcc]
       rfl), hB3f clogW le_rfl⟩
   have hB4 : st4.Bounded B := by
     simp only [KMPSState.Bounded, st4] at hB3 ⊢
@@ -1465,9 +1492,8 @@ theorem reaches_stepInitParams {k : ℕ} {State : Type} [Fintype State]
     omega
   have hst40_eq : { st4 with
       head := { st4.head with mode := 40 },
-      params :=
-        { st4.params with
-          dPow := dp, lPow := lp, bitW := if computeBitW then lp * (dp + 1) + lp + 2 else 0 },
+      params := { st4.params with
+        dPow := dp, lPow := lp, bitW := if computeBitW then lp * (dp + 1) + lp + 2 else 0 },
       comp := { st4.comp with compT := 0, actOff := 0, inBrute := false } } = st40 := by
     rcases st with ⟨hd, ⟨n0, s0, c0, p3, w0, b0, k0, m0, d0, l0, bw0, e0, i0⟩,
       cp, tr, bs, q, sr, pw, rp⟩
@@ -1485,9 +1511,8 @@ theorem reaches_stepInitParams {k : ℕ} {State : Type} [Fintype State]
       exact congrArg (fun s => StepAction.cont s .stay false .stay) hst40_eq), hB4f dp le_rfl⟩
   have hB40 : st40.Bounded B := by
     simp only [KMPSState.Bounded, st40] at hB ⊢
-    dsimp only [p] at hbwB' hexB' ⊢
+    dsimp only [p] at hbwB hexB ⊢
     omega
-  have hc0 : kmpsCfg w (f2 0) hin cat = kmpsCfg w st hin cat := by simp [kmpsCfg, hf2_0]
   exact ⟨(hc0 ▸ hr23).trans (hr34.trans hr440), hB40⟩
 
 /-- Complete Phase 0 startup (`modes 0..4`): from `initCfg w cat`, computes `kmpsParams` and
@@ -1544,8 +1569,7 @@ theorem reaches_init {k : ℕ} {State : Type} [Fintype State]
       have h1' : x.state.head.mode ≠ 1 := by omega
       simp [kmpsStepMachine, kmpsStep, kmpsStepInit, h0', h1', h4, hi, hc])
     (w := w) (cat := cat) (cTot := cTot) st2 rfl rfl rfl rfl rfl rfl rfl rfl hB2
-    (by simp [st2]) (Nat.zero_le _) h64 hp3B hWB hbB hkB hmB hdB hlB
-    (by simpa [st2, kmpsParams, p] using hbwB) hexB hinitB
+    (by simp [st2]) (Nat.zero_le _) hp3B (by simpa [st2, kmpsParams, p] using hbwB)
   exact ⟨(((h0.trans hal).trans (reaches_init_mode1 M eS dM pM)).trans h240), hB40⟩
 
 /-! ### Phase 3: Catalytic bit-slice read/clear & XOR-write (`modes 14..17`) -/
