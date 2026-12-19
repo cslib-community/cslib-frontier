@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.CorruptCommitter
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.HonestCommitter
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 
@@ -246,8 +247,8 @@ private theorem closeEval_ideal_bind {cap : ℕ → ℕ} {κ : ℕ} {α : Type}
       Machine.closeEval
         ((execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ ∅).runFrom
           (cont y.1) y.2) := by
-  erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-  rfl
+  dsimp only [idealStep]
+  uc_norm
 
 private theorem closeEval_ideal_bind_pure {cap : ℕ → ℕ} {κ : ℕ} {α : Type}
     (q : HComExecQ) {cont : HComExecSpec q → ProbOracleComp HComExecSpec α}
@@ -260,6 +261,25 @@ private theorem closeEval_ideal_bind_pure {cap : ℕ → ℕ} {κ : ℕ} {α : T
       ((execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ ∅).runFrom
         (cont r) s')).map Prod.fst := by
   rw [closeEval_ideal_bind, hq, PMF.pure_bind]
+
+private theorem closeEval_ideal_seq_pure {cap : ℕ → ℕ} {κ : ℕ} {α β : Type}
+    {p : ProbOracleComp HComExecSpec α} {cont : α → ProbOracleComp HComExecSpec β}
+    {s s' : HComSimState (cap κ) κ × HComState} {a : α}
+    (hp : Machine.closeEval
+      ((execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ ∅).runFrom p s) =
+      PMF.pure (a, s')) :
+    Machine.closeEval
+      ((execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ ∅).runFrom (p >>= cont) s) =
+    Machine.closeEval
+      ((execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ ∅).runFrom (cont a) s') := by
+  let k : α × (HComSimState (cap κ) κ × HComState) →
+      PMF (β × (HComSimState (cap κ) κ × HComState)) :=
+    fun y => Machine.closeEval
+      ((execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ ∅).runFrom (cont y.1) y.2)
+  refine ((congrArg Machine.closeEval
+    (Machine.runFrom_bind (execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ ∅) p cont s)).trans
+    (Machine.closeEval_bind _ _)).trans ?_
+  exact (congrArg (fun m => PMF.bind m k) hp).trans (PMF.pure_bind (a, s') k)
 
 private theorem closeEval_ideal_bind_outer_map_eq_pure {cap : ℕ → ℕ} {κ : ℕ} {α β : Type}
     (nq : HComNetQ) {cont : RoutedNetR HComOutput HComCompNetR → ProbOracleComp HComExecSpec α}
@@ -275,7 +295,10 @@ private theorem closeEval_ideal_bind_outer_map_eq_pure {cap : ℕ → ℕ} {κ :
       ((execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ ∅).runFrom
         (ProbOracleComp.query (.inr (.inr (.outer nq))) >>= cont) (sS, sF))).map Prod.fst =
       PMF.pure a := by
-  erw [closeEval_ideal_bind, idealStep_outer, hq, PMF.map_comp, PMF.bind_map, PMF.map_bind]
+  refine (congrArg (PMF.map Prod.fst) (closeEval_ideal_bind (.inr (.inr (.outer nq))) cont
+    (sS, sF))).trans ?_
+  rw [idealStep_outer, hq]
+  simp only [pmf_norm]
   exact Probability.PMF.bind_eq_pure_of_forall_mem_support hcont
 
 private def honestSimSub (c κ k : ℕ) (sid : ℕ) : FixedLenOTState :=
@@ -304,8 +327,7 @@ private theorem closeEval_ideal_deliverSubLoop (cap : ℕ → ℕ) (κ : ℕ) (s
         PMF.pure ((), (honestSimDel (cap κ) κ k, sF))
   | 0, _ => by
     dsimp only [hCom0DeliverSubLoop]
-    erw [Machine.runFrom_pure, Machine.closeEval_pure]
-    rfl
+    uc_norm
   | k + 1, hk => by
     have hlt : k < 4 * κ := by omega
     have hsubEq : Function.update (honestSimSub (cap κ) κ k) k
@@ -313,15 +335,11 @@ private theorem closeEval_ideal_deliverSubLoop (cap : ℕ → ℕ) (κ : ℕ) (s
           (honestSimSub (cap κ) κ k k)).2 =
         honestSimSub (cap κ) κ (k + 1) := by
       funext sid
-      by_cases hsk : sid = k
-      · subst hsk
-        simp [honestSimSub, hlt, routedPure_inr, fotFixedLenBackdoor]
+      rcases eq_or_ne sid k with rfl | hsk
+      · simp [honestSimSub, hlt, routedPure_inr, fotFixedLenBackdoor]
       · simp only [Function.update_of_ne hsk, honestSimSub]
         split_ifs with hlt'
-        · congr 2
-          by_cases hlk : sid < k
-          · simp [hlk, show sid < k + 1 by omega]
-          · simp [hlk, show ¬ (sid < k + 1) by omega]
+        · congr 2; grind
         · rfl
     have hq : idealStep cap κ ∅ (.inr (.inr (.sub k (.inr .deliver))))
           (honestSimDel (cap κ) κ k, sF) =
@@ -329,18 +347,13 @@ private theorem closeEval_ideal_deliverSubLoop (cap : ℕ → ℕ) (κ : ℕ) (s
       rw [idealStep_inr]
       simp only [hComSim0, Finset.notMem_empty, decide_false, honestSimDel, hsubEq]
       simp [routedPure_inr, fotFixedLenBackdoor, honestSimSub, hlt]
-    change Machine.closeEval
-      ((execMachine (fHCom 0 cap).toProtocol (hComSim0 cap) κ ∅).runFrom
-        (hCom0DeliverSubLoop k >>= fun _ =>
-          queryAdv (.inr (.sub k (.inr .deliver))) >>= fun _ => pure ())
-        (honestSimDel (cap κ) κ 0, sF)) = _
-    erw [Machine.runFrom_bind, Machine.closeEval_bind,
-      closeEval_ideal_deliverSubLoop cap κ sF k (by omega), PMF.pure_bind]
+    refine (closeEval_ideal_seq_pure
+      (closeEval_ideal_deliverSubLoop cap κ sF k (by omega))).trans ?_
+    dsimp only [queryAdv]
+    refine (closeEval_ideal_bind _ _ (honestSimDel (cap κ) κ k, sF)).trans ?_
+    refine (congrArg (fun m => PMF.bind m _) hq).trans ((PMF.pure_bind _ _).trans ?_)
     dsimp only
-    rw [closeEval_ideal_bind, hq, PMF.pure_bind]
-    dsimp only
-    erw [Machine.runFrom_pure, Machine.closeEval_pure]
-    rfl
+    uc_norm
 
 private theorem pollFixedLenSubState_honestSimSub (c κ : ℕ) :
     pollFixedLenSubState (honestSimSub c κ (4 * κ)) (4 * κ) =
@@ -434,13 +447,11 @@ private theorem closeEval_ideal_bind_sendRecvCommit {cap : ℕ → ℕ} {κ : �
       PMF.map_comp, Function.comp_def])
     fun d _ => ?_
   rw [hex d]
-  let sSd : HComSimState (cap κ) κ := { sS with sentD := Function.update sS.sentD id (some d) }
-  let sSr : HComSimState (cap κ) κ := { sSd with recvD := Function.update sSd.recvD id (some d) }
-  let sF' : HComState := { sF with comDelivered := Function.update sF.comDelivered id true }
-  erw [closeEval_ideal_bind_outer_pure (.recvCommit id d) sSd sSr sF sF' .ack
-      (by simp [simOuter, Finset.notMem_empty, sSd, sSr, hsp, habS, hrd, hlt,
-        runWith_qIdeal_backdoor, HComState.stepBackdoor, habF, hb, sF'])]
-  exact hcont d
+  refine (closeEval_ideal_bind_outer_pure (.recvCommit id d)
+      { sS with sentD := Function.update sS.sentD id (some d) } (hComSimCommit sS id d)
+      sF { sF with comDelivered := Function.update sF.comDelivered id true } .ack
+      (by simp [simOuter, Finset.notMem_empty, hComSimCommit, hsp, habS, hrd, hlt,
+        runWith_qIdeal_backdoor, HComState.stepBackdoor, habF, hb])).trans (hcont d)
 
 /-- Honest-run completeness of `hComProtocol0 cap`: when committer `0` commits two distinct slots
 `id₀ ≠ id₁` within capacity `cap κ`, both commitments are delivered and opening `[id₀, id₁]`
@@ -454,23 +465,23 @@ theorem eval_exec_hCom0HonestEnv (cap : ℕ → ℕ) {id₀ id₁ : ℕ} (b₀ b
   rw [Machine.eval_run_eq_bind_closeEval, eval_init_hComIdeal]
   let sF1 : HComState := { cap := cap κ, bits := Function.update (fun _ => none) id₀ (some b₀) }
   let sF2 : HComState := { sF1 with bits := Function.update sF1.bits id₁ (some b₁) }
-  erw [PMF.pure_bind,
-    closeEval_ideal_bind_party 0 (.commit id₀ b₀) {} { cap := cap κ } sF1 none
-      (by simp [HComState.stepInput, HComState.stepSender, h0, sF1]),
-    closeEval_ideal_bind_party 0 (.commit id₁ b₁) {} sF1 sF2 none
+  refine (PMF.pure_bind (({} : HComSimState (cap κ) κ), ({ cap := cap κ } : HComState)) _).trans ?_
+  refine (closeEval_ideal_bind_party 0 (.commit id₀ b₀) {} { cap := cap κ } sF1 none
+      (by simp [HComState.stepInput, HComState.stepSender, h0, sF1])).trans ?_
+  refine (closeEval_ideal_bind_party 0 (.commit id₁ b₁) {} sF1 sF2 none
       (by simp [HComState.stepInput, HComState.stepSender, h1, sF1, sF2,
-        Function.update_of_ne hne.symm]),
-    closeEval_ideal_bind_outer_pure .startCommitterSetup {} (honestSimAfterCommitterSetup _ _)
-      sF2 sF2 .ack (by simp [simOuter, honestSimAfterCommitterSetup, ProbOracleComp.runWith_pure]),
-    closeEval_ideal_bind_outer_pure .startVerifierSetup (honestSimAfterCommitterSetup _ _)
+        Function.update_of_ne hne.symm])).trans ?_
+  refine (closeEval_ideal_bind_outer_pure .startCommitterSetup {}
+      (honestSimAfterCommitterSetup _ _) sF2 sF2 .ack
+      (by simp [simOuter, honestSimAfterCommitterSetup, ProbOracleComp.runWith_pure])).trans ?_
+  refine (closeEval_ideal_bind_outer_pure .startVerifierSetup (honestSimAfterCommitterSetup _ _)
       (honestSimDel (cap κ) κ 0) sF2 sF2 .ack (by
         simpa [simOuter, Finset.notMem_empty, honestSimAfterCommitterSetup,
           ProbOracleComp.runWith_pure] using congrArg (fun f => PMF.pure ((HComNetR.ack,
           ({ sub := f, committerSetup := true, verifierSetup := true } : HComSimState _ _)), sF2))
-          (honestSimSub_zero_eq (cap κ) κ)),
-    Machine.runFrom_bind, Machine.closeEval_bind,
-    closeEval_ideal_deliverSubLoop cap κ sF2 (4 * κ) le_rfl, PMF.pure_bind]
-  dsimp only
+          (honestSimSub_zero_eq (cap κ) κ))).trans ?_
+  refine (congrArg (PMF.map Prod.fst)
+      (closeEval_ideal_seq_pure (closeEval_ideal_deliverSubLoop cap κ sF2 (4 * κ) le_rfl))).trans ?_
   refine closeEval_ideal_bind_outer_map_eq_pure .sendSetupChallenge (honestSimDel (cap κ) κ (4 * κ))
     sF2 (μ := ProbComp.eval (OracleComp.replicate κ (BitString.uniformBits (cap κ))))
     (fR := fun es => .challenge (some es))
@@ -483,7 +494,10 @@ theorem eval_exec_hCom0HonestEnv (cap : ℕ → ℕ) {id₀ id₁ : ℕ} (b₀ b
       PMF.mem_support_map_iff] at hes
     obtain ⟨_, _, rfl⟩ := hes
     exact List.length_ofFn
-  erw [closeEval_ideal_bind, idealStep_outer]
+  dsimp only
+  refine (congrArg (PMF.map Prod.fst) (closeEval_ideal_bind _ _ _)).trans ?_
+  refine (congrArg (fun m => PMF.map Prod.fst (PMF.bind m _))
+      (idealStep_outer cap κ ∅ (.sendSetupResponse es) _ sF2)).trans ?_
   simp only [simOuter, Finset.notMem_empty, hesLen, beq_self_eq_true, Bool.true_and, ↓reduceIte,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
     pmf_norm]
@@ -492,9 +506,11 @@ theorem eval_exec_hCom0HonestEnv (cap : ℕ → ℕ) {id₀ id₁ : ℕ} (b₀ b
   let resp : SetupResp :=
     { ys := ys, tags := List.ofFn fun t : Fin κ => List.ofFn fun j : Fin (4 * κ) => cols j t }
   let sS_sp := honestSimAfterSetup (cap κ) κ es resp
-  erw [closeEval_ideal_bind_outer_pure (.verifySetup resp) _ sS_sp sF2 sF2 .ack
-      (by simp [simOuter, Finset.notMem_empty, sS_sp, honestSimAfterSetup, resp,
-        ProbOracleComp.runWith_pure])]
+  refine (closeEval_ideal_bind_outer_pure (.verifySetup resp)
+      { honestSimDel (cap κ) κ (4 * κ) with chalEs := some es, setupResp := some (es, resp) }
+      sS_sp sF2 sF2 .ack (by
+        simp [simOuter, Finset.notMem_empty, sS_sp, honestSimAfterSetup, resp,
+          ProbOracleComp.runWith_pure])).trans ?_
   have hbits0 : sF2.bits id₀ = some b₀ := by simp [sF2, sF1, Function.update_of_ne hne]
   have hbits1 : sF2.bits id₁ = some b₁ := by simp [sF2]
   refine closeEval_ideal_bind_sendRecvCommit id₀ sS_sp sF2 rfl rfl rfl rfl rfl rfl hbits0 h0
@@ -509,14 +525,15 @@ theorem eval_exec_hCom0HonestEnv (cap : ℕ → ℕ) {id₀ id₁ : ℕ} (b₀ b
   let sF4 : HComState := { sF3 with comDelivered := Function.update sF3.comDelivered id₁ true }
   let sF5 : HComState :=
     { sF4 with opened := Function.update sF4.opened [id₀, id₁] (some (b₀ ^^ b₁)) }
-  erw [closeEval_ideal_bind_party 1 (.queryCommit id₀) sS_r1 sF4 sF4 (some (.committed id₀))
+  refine (closeEval_ideal_bind_party 1 (.queryCommit id₀) sS_r1 sF4 sF4 (some (.committed id₀))
       (by simp [HComState.stepInput, HComState.stepReceiver, show (1 : Fin 2) ≠ 0 by decide,
-        sF4, sF3, Function.update_of_ne hne]),
-    closeEval_ideal_bind_party 1 (.queryCommit id₁) sS_r1 sF4 sF4 (some (.committed id₁))
-      (by simp [HComState.stepInput, HComState.stepReceiver, show (1 : Fin 2) ≠ 0 by decide, sF4]),
-    closeEval_ideal_bind_party 0 (.openLin [id₀, id₁]) sS_r1 sF4 sF5 none
+        sF4, sF3, Function.update_of_ne hne])).trans ?_
+  refine (closeEval_ideal_bind_party 1 (.queryCommit id₁) sS_r1 sF4 sF4 (some (.committed id₁))
+      (by simp [HComState.stepInput, HComState.stepReceiver, show (1 : Fin 2) ≠ 0 by decide,
+        sF4])).trans ?_
+  refine (closeEval_ideal_bind_party 0 (.openLin [id₀, id₁]) sS_r1 sF4 sF5 none
       (by simp [HComState.stepInput, HComState.stepSender, HComState.allCommitted, xorBits,
-        sF5, sF4, sF3, hbits0, hbits1])]
+        sF5, sF4, sF3, hbits0, hbits1])).trans ?_
   refine closeEval_ideal_bind_outer_map_eq_pure (.sendOpen [id₀, id₁]) sS_r1 sF5
     (μ := (simOpenTagLoop [id₀, id₁] (b₀ ^^ b₁) sS_r1.sentD sS_r1.delQ sS_r1.openEqs (4 * κ)
       le_rfl).eval)
@@ -535,15 +552,18 @@ theorem eval_exec_hCom0HonestEnv (cap : ℕ → ℕ) {id₀ id₁ : ℕ} (b₀ b
     openEqs := p.2, recvOpen := Function.update sS_r1.recvOpen [id₀, id₁] (some (b₀ ^^ b₁)) }
   let sF6 : HComState :=
     { sF5 with openDelivered := Function.update sF5.openDelivered [id₀, id₁] true }
-  erw [closeEval_ideal_bind_outer_pure (.recvOpen [id₀, id₁] (b₀ ^^ b₁) (List.ofFn p.1)) _ sS6
-      sF5 sF6 .ack (by simp [simOuter, Finset.notMem_empty, sS6, sS_r1, sS_r0, sS_sp,
+  refine (closeEval_ideal_bind_outer_pure (.recvOpen [id₀, id₁] (b₀ ^^ b₁) (List.ofFn p.1))
+      { sS_r1 with
+        sentOpen := Function.update sS_r1.sentOpen [id₀, id₁] (some (b₀ ^^ b₁, List.ofFn p.1))
+        openEqs := p.2 }
+      sS6 sF5 sF6 .ack (by simp [simOuter, Finset.notMem_empty, sS6, sS_r1, sS_r0, sS_sp,
         honestSimAfterSetup, Function.update_of_ne hne, runWith_qIdeal_backdoor,
-        HComState.stepBackdoor, sF6, sF5, sF4, sF3, sF2, sF1]),
-    closeEval_ideal_bind_party 1 (.queryOpen [id₀, id₁]) sS6 sF6 sF6
+        HComState.stepBackdoor, sF6, sF5, sF4, sF3, sF2, sF1])).trans ?_
+  refine (closeEval_ideal_bind_party 1 (.queryOpen [id₀, id₁]) sS6 sF6 sF6
       (some (.openedLin [id₀, id₁] (b₀ ^^ b₁)))
       (by simp [HComState.stepInput, HComState.stepReceiver, show (1 : Fin 2) ≠ 0 by decide,
-        sF6, sF5]),
-    Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+        sF6, sF5])).trans ?_
+  uc_norm
   simp
 
 /-! ### Checked boundary and non-vacuity witnesses -/

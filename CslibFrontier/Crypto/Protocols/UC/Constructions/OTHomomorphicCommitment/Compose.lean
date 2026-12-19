@@ -233,25 +233,92 @@ private theorem hCom2Sim_isBounded : ∀ κ C, (hCom2Sim κ C).IsBounded 1 := fu
     exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 0) fun r => by
       cases r <;> exact .pure _ _).mono (by omega)
 
-private theorem hCom2_runCall (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (c : SubSessionCall 2 2 HComInput) (bank : Fin 2 → HComState)
-    {r : Option HComOutput} {st' : HComState}
-    (hs : Machine.closeEval (((corruptRouter C ((fHCom c.session cap).toProtocol κ C)).handle
-        (.inl (c.party, c.input))).run (bank c.session)) = PMF.pure (r, st')) :
-    Machine.closeEval ((sessionRouter C (fun s => (fHCom s cap).toProtocol κ C)).runFrom
-        (liftMultiParty (NQ := RoutedNetQ 2 HComInput HComBackdoor)
-          (NR := RoutedNetR HComOutput (Option HComOutput))
-          ((StateT.lift (ProbOracleComp.query
-            (spec := multiPartySpec 2 2 HComInput HComOutput) c)).run ())) bank) =
-      PMF.pure ((r, ()), Function.update bank c.session st') := by
-  erw [show (StateT.lift (ProbOracleComp.query
-        (spec := multiPartySpec 2 2 HComInput HComOutput) c)).run () =
-      (ProbOracleComp.query (spec := multiPartySpec 2 2 HComInput HComOutput) c >>=
-        fun r => pure (r, ())) by simp [StateT.lift, StateT.run, map_eq_bind_pure_comp],
-    closeEval_runFrom_sessionRouter_liftMultiParty_query_pure C
-      (fun s => (fHCom s cap).toProtocol κ C) c bank r st' _ hs,
-    liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure]
-  rfl
+private theorem closeEval_hCom2_handle_inl (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (i : Fin 2) (x : HComInput) (bank : Fin 2 → HComState) :
+    let s : Fin 2 := if hComInputIsSender x then i else 1 - i
+    let res := if i ∈ C then (none, bank s) else HComState.stepInput s i x (bank s)
+    Machine.closeEval
+        (((composeFamily hCom2Hybrid (fun s => (fHCom s cap).toProtocol) κ C).handle
+          (.inl (i, x))).run ((), bank)) =
+      PMF.pure (res.1, ((), Function.update bank s res.2)) := by
+  have hsub (s : Fin 2) :
+      Machine.closeEval (((corruptRouter C ((fHCom s cap).toProtocol κ C)).handle
+          (.inl (i, x))).run (bank s)) =
+        PMF.pure (if i ∈ C then (none, bank s) else HComState.stepInput s i x (bank s)) := by
+    by_cases hi : i ∈ C
+    · rw [corruptRouter_handle_inl_of_mem _ _ hi, ite_eq_left hi]; exact Machine.closeEval_pure _
+    · rw [corruptRouter_handle_inl_of_notMem _ _ hi, ite_eq_right hi]
+      exact (Machine.closeEval_sample _).trans (ProbComp.eval_pure _)
+  have hcall (s : Fin 2) :
+      Machine.closeEval ((sessionRouter C (fun s => (fHCom s cap).toProtocol κ C)).runFrom
+          (liftMultiParty (NQ := RoutedNetQ 2 HComInput HComBackdoor)
+            (NR := RoutedNetR HComOutput (Option HComOutput))
+            ((StateT.lift (ProbOracleComp.query
+              (spec := multiPartySpec 2 2 HComInput HComOutput) ⟨s, i, x⟩)).run ())) bank) =
+        PMF.pure (((if i ∈ C then (none, bank s) else HComState.stepInput s i x (bank s)).1, ()),
+          Function.update bank s
+            (if i ∈ C then (none, bank s) else HComState.stepInput s i x (bank s)).2) := by
+    have hlift : (StateT.lift (ProbOracleComp.query
+          (spec := multiPartySpec 2 2 HComInput HComOutput) ⟨s, i, x⟩)).run () =
+        (ProbOracleComp.query (spec := multiPartySpec 2 2 HComInput HComOutput) ⟨s, i, x⟩ >>=
+          fun r => pure (r, ())) := by
+      simp [StateT.lift, StateT.run, map_eq_bind_pure_comp]
+    refine (congrArg (fun p => Machine.closeEval ((sessionRouter C
+        (fun s => (fHCom s cap).toProtocol κ C)).runFrom (liftMultiParty p) bank)) hlift).trans ?_
+    refine (closeEval_runFrom_sessionRouter_liftMultiParty_query_pure C
+      (fun s => (fHCom s cap).toProtocol κ C) ⟨s, i, x⟩ bank _ _ _ (hsub s)).trans ?_
+    rw [liftMultiParty_pure]
+    exact Machine.closeEval_pure _
+  refine (Machine.closeEval_comp_handle (multiHybridWrap (hCom2Hybrid κ C))
+      (sessionRouter C (fun s => (fHCom s cap).toProtocol κ C)) (.inl (i, x)) () bank).trans ?_
+  refine (congrArg (fun p => PMF.map _ (Machine.closeEval ((sessionRouter C
+      (fun s => (fHCom s cap).toProtocol κ C)).runFrom p bank)))
+    (multiHybridWrap_handle_inl (hCom2Hybrid κ C) (i, x) ())).trans ?_
+  cases x <;> dsimp only [hCom2Hybrid, hComInputIsSender, ↓reduceIte, Bool.false_eq_true] <;>
+    exact (congrArg (PMF.map _) (hcall _)).trans (PMF.pure_map _ _)
+
+private theorem closeEval_hCom2_subNet (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (s : Fin 2) (rq : RoutedNetQ 2 HComInput HComBackdoor) (bank : Fin 2 → HComState)
+    {r : RoutedNetR HComOutput (Option HComOutput)} {st' : HComState}
+    (hs : Machine.closeEval
+        (((corruptRouter C ((fHCom s cap).toProtocol κ C)).handle (.inr rq)).run (bank s)) =
+      PMF.pure (r, st')) :
+    Machine.closeEval
+        (((corruptRouter C
+            (composeFamily hCom2Hybrid (fun s => (fHCom s cap).toProtocol) κ C)).handle
+          (.inr (.inr (.sub s rq)))).run ((), bank)) =
+      PMF.pure (.inr (.inr r), ((), Function.update bank s st')) := by
+  let P := composeFamily hCom2Hybrid (fun s => (fHCom s cap).toProtocol) κ C
+  refine (closeEval_corruptRouter_inr_inr C P (.sub s rq) ((), bank)).trans ?_
+  refine (congrArg (PMF.map _) ((Machine.closeEval_comp_handle (multiHybridWrap (hCom2Hybrid κ C))
+      (sessionRouter C (fun s => (fHCom s cap).toProtocol κ C)) (.inr (.sub s rq)) () bank).trans
+    (congrArg (PMF.map _) ((congrArg (fun p => Machine.closeEval ((sessionRouter C
+        (fun s => (fHCom s cap).toProtocol κ C)).runFrom p bank))
+      (multiHybridWrap_handle_inr_sub (hCom2Hybrid κ C) s rq ())).trans
+      ((congrArg Machine.closeEval ((Machine.runFrom_map _ _ _ _).trans
+        (congrArg (Functor.map _) (Machine.runFrom_query _ _ _)))).trans
+        ((Machine.closeEval_map _ _).trans (congrArg (PMF.map _)
+          ((congrArg Machine.closeEval (SSP.parFinDep_handle
+            (fun s => corruptRouter C ((fHCom s cap).toProtocol κ C)) s (.inr rq) bank)).trans
+            ((Machine.closeEval_map _ _).trans (congrArg (PMF.map _) hs)))))))))).trans ?_
+  uc_norm
+
+private theorem closeEval_hCom2_ideal_sub (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (s : Fin 2) (rq : RoutedNetQ 2 HComInput HComBackdoor) (sF : (fHCom2 cap).State)
+    {r : RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))}
+    {sF' : (fHCom2 cap).State}
+    (hr : ProbOracleComp.runWith (idealNetOracle (fHCom2 cap) C)
+        (((hCom2Sim κ C).handle (.inr (.sub s rq))).run ()) sF =
+      PMF.pure ((r, ()), sF')) :
+    (Machine.closeEval
+        (((execMachine (fHCom2 cap).toProtocol hCom2Sim κ C).handle
+          (.inr (.inr (.sub s rq)))).run ((), sF))).bind
+        (fun y => (PMF.pure ((), y.2.2.bank)).map fun s₁ => (y.1, s₁)) =
+      PMF.pure (r, ((), sF'.bank)) := by
+  refine (congrArg (fun m => PMF.bind m _)
+    ((closeEval_execMachine_ideal_inr (fHCom2 cap) hCom2Sim κ C (.inr (.sub s rq)) () sF).trans
+      (congrArg (PMF.map _) hr))).trans ?_
+  uc_norm
 
 private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 HComInput HComOutput
@@ -273,85 +340,93 @@ private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2)
       (ProbComp.eval ((pure (HCom2State.init (cap κ)) : ProbComp HCom2State) >>=
         fun sP => (pure () : ProbComp Unit) >>= fun sA => pure (sA, sP))).bind μ
     simp only [ProbComp.eval_bind, ProbComp.eval_pi_pure, ProbComp.eval_pure, PMF.pure_bind]
-    erw [PMF.pure_bind]
-    rfl
-  have hsub {s i : Fin 2} (x : HComInput) (st : HComState) :
-      Machine.closeEval (((corruptRouter C ((fHCom s cap).toProtocol κ C)).handle
-          (.inl (i, x))).run st) =
-        PMF.pure (if i ∈ C then (none, st) else HComState.stepInput s i x st) := by
-    by_cases hi : i ∈ C
-    · erw [corruptRouter_handle_inl_of_mem _ _ hi, StateT.run_pure, Machine.closeEval_pure,
-        ite_eq_left hi]
-      rfl
-    · rw [corruptRouter_handle_inl_of_notMem _ _ hi, ite_eq_right hi]
-      exact (Machine.closeEval_sample _).trans (ProbComp.eval_pure _)
+    exact (PMF.pure_bind ((), HCom2State.init (cap κ)) μ).symm
   refine Machine.eval_run_eq_of_kernel M₁ M₂ (fun _ => True) μ ?_
     (fun _ _ _ _ _ => trivial) hinit (fun _ _ => trivial) (Z κ z)
-  rintro q ⟨⟨⟩, sF⟩ _
+  rintro q ⟨⟨⟩, (sF : (fHCom2 cap).State)⟩ _
+  let bank : Fin 2 → HComState := HCom2State.bank sF
   have hupd {α : Type} (r : α) (s : Fin 2) :
-      PMF.pure (r, (), Function.update sF.bank s (sF.bank s)) = PMF.pure (r, (), sF.bank) :=
+      PMF.pure (r, (), Function.update bank s (bank s)) = PMF.pure (r, (), bank) :=
     congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (Function.update_eq_self _ _)))
-  erw [PMF.pure_bind]
+  let P := composeFamily hCom2Hybrid (fun s => (fHCom s cap).toProtocol) κ C
+  refine (PMF.pure_bind ((), bank) _).trans ?_
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | e | ⟨s, rq⟩
   · by_cases hi : i ∈ C
-    · erw [corruptRouter_handle_inl_of_mem _ _ hi, StateT.run_pure, Machine.closeEval_pure,
-        closeEval_execMachine_ideal_inl_of_mem (fHCom2 cap) hCom2Sim κ hi]
+    · refine ((congrArg (fun p => Machine.closeEval (p.run ((), bank)))
+        (corruptRouter_handle_inl_of_mem C P hi x)).trans (Machine.closeEval_pure _)).trans ?_
+      refine ((congrArg (fun m => PMF.bind m _)
+        (closeEval_execMachine_ideal_inl_of_mem (fHCom2 cap) hCom2Sim κ hi x ((), sF))).trans
+          ?_).symm
       uc_norm [μ]
-    · erw [corruptRouter_handle_inl_of_notMem _ _ hi, Machine.closeEval_comp_handle,
-        multiHybridWrap_handle_inl,
-        closeEval_execMachine_ideal_inl_of_notMem (fHCom2 cap) hCom2Sim κ hi]
-      cases x <;> (
-        dsimp only [hCom2Hybrid]
-        erw [hCom2_runCall cap κ C _ _ (by rw [hsub, ite_eq_right hi]), PMF.pure_map,
-          ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-        fin_cases i <;> first | rfl | exact hupd _ _)
-  · by_cases hi : i ∈ C
-    · erw [closeEval_corruptRouter_inr_inl_mem _ _ hi, Machine.closeEval_comp_handle,
-        multiHybridWrap_handle_inl, closeEval_execMachine_ideal_inr]
-      cases x <;> (
-        dsimp only [hCom2Hybrid, hCom2Sim]
-        erw [hCom2_runCall cap κ C _ _ (by rw [hsub, ite_eq_left hi]), PMF.pure_map, PMF.pure_map,
-          StateT.run_pure, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-        exact hupd _ _)
-    · erw [closeEval_corruptRouter_inr_inl_notMem _ _ hi, closeEval_execMachine_ideal_inr]
-      dsimp only [hCom2Sim]
-      erw [StateT.run_pure, ProbOracleComp.runWith_pure]
+    · refine ((congrArg (fun p => Machine.closeEval (p.run ((), bank)))
+        (corruptRouter_handle_inl_of_notMem C P hi x)).trans
+        (closeEval_hCom2_handle_inl cap κ C i x bank)).trans ?_
+      refine ((congrArg (fun m => PMF.bind m _)
+        (closeEval_execMachine_ideal_inl_of_notMem (fHCom2 cap) hCom2Sim κ hi x ((), sF))).trans
+          ?_).symm
+      simp only [hi, ↓reduceIte, fHCom2, StateT.run, ProbComp.eval_pure, PMF.pure_map, μ]
+      refine Eq.trans (PMF.pure_bind _ (fun y : Option HComOutput × Unit × HCom2State =>
+        PMF.map (fun s₁ => (y.1, s₁)) (PMF.pure ((), y.2.2.bank)))) ?_
+      refine Eq.trans (PMF.pure_map _ _) ?_
+      cases x <;> fin_cases i <;> first | rfl | exact (hupd _ _).symm
+  · have hIdealInl :
+        (Machine.closeEval (((execMachine (fHCom2 cap).toProtocol hCom2Sim κ C).handle
+            (.inr (.inl (i, x)))).run ((), sF))).bind
+          (fun y => (μ y.2).map fun s₁ => (y.1, s₁)) =
+        PMF.pure (.inl none, ((), bank)) := by
+      refine (congrArg (fun m => PMF.bind m _)
+        ((closeEval_execMachine_ideal_inr (fHCom2 cap) hCom2Sim κ C (.inl (i, x)) () sF).trans
+          ((congrArg (PMF.map _)
+            (ProbOracleComp.runWith_pure (idealNetOracle (fHCom2 cap) C) _ _)).trans
+            (PMF.pure_map _ _)))).trans ?_
       uc_norm [μ]
+    refine Eq.trans ?_ hIdealInl.symm
+    by_cases hi : i ∈ C
+    · refine ((closeEval_corruptRouter_inr_inl_mem C P hi x ((), bank)).trans
+        ((congrArg (PMF.map _) (closeEval_hCom2_handle_inl cap κ C i x bank)).trans
+          (PMF.pure_map _ _))).trans ?_
+      simp only [hi, ↓reduceIte]
+      exact hupd _ _
+    · exact closeEval_corruptRouter_inr_inl_notMem C P hi x ((), bank)
   · exact Empty.elim e
-  · erw [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle,
-      multiHybridWrap_handle_inr_sub, Machine.runFrom_map, Machine.runFrom_query,
-      Machine.closeEval_map, SSP.parFinDep_handle, Machine.closeEval_map,
-      closeEval_execMachine_ideal_inr]
-    rcases rq with ⟨i, x⟩ | bq
+  · rcases rq with ⟨i, x⟩ | bq
     · by_cases hi : i ∈ C
-      · erw [corruptRouter_handle_inr_inl_of_mem _ _ hi, StateT.run_map, Machine.closeEval_map,
-          Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, PMF.pure_map, PMF.pure_map,
-          PMF.pure_map, PMF.pure_map]
-        dsimp only [hCom2Sim, StateT.run]
+      · refine (closeEval_hCom2_subNet cap κ C s (.inl (i, x)) bank
+          ((closeEval_corruptRouter_inr_inl_mem C ((fHCom s cap).toProtocol κ C) hi x
+            (bank s)).trans ((congrArg (PMF.map _)
+            ((Machine.closeEval_sample _).trans (ProbComp.eval_pure _))).trans
+            (PMF.pure_map _ _)))).trans ?_
         by_cases ha : (s = i ∧ hComInputIsSender x = true) ∨ (s ≠ i ∧ hComInputIsSender x = false)
-        · rw [ite_eq_left ⟨hi, ha⟩]
-          erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealNetOracle_inl,
-            ite_eq_left hi, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
-            ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
+        · refine Eq.trans ?_ (closeEval_hCom2_ideal_sub cap κ C s (.inl (i, x)) sF (by
+            dsimp only [hCom2Sim, StateT.run]
+            rw [ite_eq_left ⟨hi, ha⟩, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+              idealNetOracle_inl, ite_eq_left hi]
+            dsimp only [fHCom2, StateT.run]
+            rw [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+              ProbOracleComp.runWith_pure]; rfl)).symm
           cases x <;> fin_cases s <;> fin_cases i <;>
             first | (simp [hComInputIsSender] at ha; done) | rfl | exact hupd _ _
-        · rw [ite_eq_right fun h => ha h.2]
-          erw [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
+        · refine Eq.trans ?_ (closeEval_hCom2_ideal_sub cap κ C s (.inl (i, x)) sF (by
+            dsimp only [hCom2Sim, StateT.run]
+            rw [ite_eq_right fun h => ha h.2, ProbOracleComp.runWith_pure])).symm
           cases x <;> fin_cases s <;> fin_cases i <;>
             first | (simp [hComInputIsSender] at ha; done) | exact hupd _ _
-      · erw [corruptRouter_handle_inr_inl_of_notMem _ _ hi, StateT.run_pure, Machine.closeEval_pure,
-          PMF.pure_map, PMF.pure_map, PMF.pure_map, PMF.pure_map]
+      · refine (closeEval_hCom2_subNet cap κ C s (.inl (i, x)) bank
+          (closeEval_corruptRouter_inr_inl_notMem _ _ hi _ _)).trans ?_
+        refine (hupd _ _).trans (closeEval_hCom2_ideal_sub cap κ C s (.inl (i, x)) sF (by
+          dsimp only [hCom2Sim, StateT.run]
+          rw [ite_eq_right fun h => hi h.1, ProbOracleComp.runWith_pure])).symm
+    · refine (closeEval_hCom2_subNet cap κ C s (.inr bq) bank
+        ((closeEval_corruptRouter_inr_inr C ((fHCom s cap).toProtocol κ C) bq (bank s)).trans
+          ((congrArg (PMF.map _)
+            ((Machine.closeEval_sample _).trans (ProbComp.eval_pure _))).trans
+            (PMF.pure_map _ _)))).trans ?_
+      exact (closeEval_hCom2_ideal_sub cap κ C s (.inr bq) sF (by
         dsimp only [hCom2Sim, StateT.run]
-        rw [ite_eq_right fun h => hi h.1]
-        erw [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, PMF.pure_map]
-        exact hupd _ _
-    · erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.closeEval_map,
-        Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map, PMF.pure_map, PMF.pure_map,
-        PMF.pure_map, PMF.pure_map]
-      dsimp only [hCom2Sim, StateT.run]
-      erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealNetOracle_inr,
-        ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, ProbOracleComp.runWith_pure]
-      uc_norm [μ]
+        rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealNetOracle_inr]
+        dsimp only [fHCom2, StateT.run]
+        rw [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, ProbOracleComp.runWith_pure]
+        rfl)).symm
 
 /-- Exact dummy-adversary realization of `fHCom2 cap` from `fHCom 0 cap` and `fHCom 1 cap` with
 simulator call budget `1` and zero distinguishing advantage against arbitrary environments. -/
