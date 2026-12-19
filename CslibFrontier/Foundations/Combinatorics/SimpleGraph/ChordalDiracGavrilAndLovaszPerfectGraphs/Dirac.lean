@@ -41,7 +41,7 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.ChordalAndPerfectGraphs
 
-open Cslib.ForMathlib.SimpleGraph (IsChordal IsPerfectEliminationOrder IsSeparator)
+open Cslib.ForMathlib.SimpleGraph (IsChordal IsPerfectEliminationOrder)
 
 universe u
 

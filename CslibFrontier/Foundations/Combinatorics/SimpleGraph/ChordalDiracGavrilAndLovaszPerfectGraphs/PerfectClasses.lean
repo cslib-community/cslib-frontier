@@ -15,7 +15,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChordalDiracGavrilAndLovaszPerfectGraphs.Dirac
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChordalDiracGavrilAndLovaszPerfectGraphs.LovaszPerfect
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Combinatorics.SimpleGraph.Coloring.Constructions
@@ -56,7 +55,9 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.ChordalAndPerfectGraphs
 
-open Cslib.ForMathlib.SimpleGraph (IsChordal IsPerfect isPerfect_iff_forall_colorable)
+open Cslib.ForMathlib.SimpleGraph
+  (IsChordal IsPerfect card_le_indepNum_mul_of_colorable induce_compl
+    isPerfect_iff_forall_colorable)
 
 universe u
 
@@ -113,10 +114,7 @@ theorem chordal_and_cochordal_isPerfect {V : Type u} {G : SimpleGraph V} (hG : I
     hcol S.card (G.induce (S : Set V)) (Fintype.card_coe S) (hG.induce _)
   have hperf_compl : IsPerfect Gᶜ := (lovasz_perfect_graph_theorem G).1 hperf
   refine ⟨hperf, hperf_compl, fun S => ?_⟩
-  have hind_compl : Gᶜ.induce (S : Set V) = (G.induce (S : Set V))ᶜ := by
-    ext ⟨a, _⟩ ⟨b, _⟩
-    simp only [SimpleGraph.induce_adj, SimpleGraph.compl_adj, ne_eq, Subtype.mk.injEq]
-  rw [SimpleGraph.isPerfect_iff.1 hperf_compl S, hind_compl, SimpleGraph.cliqueNum_compl]
+  rw [SimpleGraph.isPerfect_iff.1 hperf_compl S, induce_compl, SimpleGraph.cliqueNum_compl]
 
 /-- **Perfection of all bipartite and co-bipartite graphs.** -/
 theorem bipartite_and_cobipartite_isPerfect {V : Type u} {G : SimpleGraph V}
@@ -293,7 +291,7 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] (G : SimpleGraph V
       exact ⟨hCclq.subset (Finset.coe_subset.2 (Finset.erase_subset a C)),
         fun v hv _ => hu v (Finset.mem_of_mem_erase hv) (Finset.mem_erase.1 hv).1⟩
     have hstep (x y a b : V) (hxC : x ∉ C) (hyC : y ∉ C) (hxy : G.Adj x y)
-        (haC : a ∈ C) (hbC : b ∈ C) (hab : a ≠ b) (hxa : ¬ G.Adj x a) (hyb : ¬ G.Adj y b)
+        (haC : a ∈ C) (hbC : b ∈ C) (hxa : ¬ G.Adj x a) (hyb : ¬ G.Adj y b)
         (hxb : G.Adj x b) (hya : ¬ G.Adj y a) : False := by
       by_cases hex2 : ∃ a₂ ∈ C, a₂ ≠ a ∧ ¬ G.Adj x a₂
       · obtain ⟨a₂, ha₂C, ha₂a, hxa₂⟩ := hex2
@@ -355,9 +353,9 @@ theorem foldes_hammer_split_graph_iff {V : Type u} [Finite V] (G : SimpleGraph V
     · by_cases hya : G.Adj y a
       · exact hno4 <| cycleGraph_emb_four (hneC hxC haC) (hneC hyC hbC)
           hxy hya (hCclq haC hbC hab) hxb.symm hxa hyb
-      · exact hstep x y a b hxC hyC hxy haC hbC hab hxa hyb hxb hya
+      · exact hstep x y a b hxC hyC hxy haC hbC hxa hyb hxb hya
     · by_cases hya : G.Adj y a
-      · exact hstep y x b a hyC hxC hxy.symm hbC haC hab.symm hyb hxa hya hxb
+      · exact hstep y x b a hyC hxC hxy.symm hbC haC hyb hxa hya hxb
       · exact hnot2k2 (hneC hxC haC) (hneC hxC hbC) (hneC hyC haC) (hneC hyC hbC)
           hxy (hCclq haC hbC hab) hxa hxb hya hyb
   exact ⟨⟨h12, fun h => h31 (h23 h)⟩, ⟨fun h => h23 (h12 h), h31⟩,
@@ -473,7 +471,9 @@ private theorem intervalGraph_props {W : Type u} (H : SimpleGraph W) (hH : IsInt
         (∀ w ∈ p.support, w ≠ m ∧ ¬ H.Adj w m) → r u < l m → r m < l v → False := by
       intro m u v p
       induction p with
-      | @nil u₀ => intro _ _ _; grind [hlr u₀, hlr m]
+      | @nil u₀ =>
+        intro _ _ _
+        grind [hlr u₀, hlr m]
       | @cons u x v hux q ih =>
         intro hp h1 h2
         by_cases hx : r x < l m
@@ -609,15 +609,9 @@ theorem oddHole_and_oddAntihole_imperfect {k : ℕ} (hk : 2 ≤ k) :
         · omega
         · omega
         · exact hadj.2 ((hadj_iff x y).2 (by grind))⟩)
-    (SimpleGraph.le_chromaticNumber_iff_colorable.2 fun m ⟨c⟩ => by
-      have hfib (col : Fin m) : (Finset.univ.filter (c · = col)).card ≤ 2 := by
-        rw [← hαc]
-        exact SimpleGraph.IsIndepSet.card_le_indepNum fun _ hx _ hy _ h =>
-          c.valid h ((Finset.mem_filter.1 hx).2.trans (Finset.mem_filter.1 hy).2.symm)
-      have hcard : n ≤ m * 2 := by
-        simpa only [Finset.card_univ, Fintype.card_fin, smul_eq_mul] using
-          (Finset.card_eq_sum_card_fiberwise (f := c) fun _ _ => Finset.mem_univ _).trans_le
-            (Finset.sum_le_card_nsmul Finset.univ _ 2 fun col _ => hfib col)
+    (SimpleGraph.le_chromaticNumber_iff_colorable.2 fun m hc => by
+      have hcard := card_le_indepNum_mul_of_colorable hc
+      rw [Fintype.card_fin, hαc] at hcard
       omega)
   have hnot_perfc : ¬ IsPerfect Cnᶜ := fun h => by
     have h1 := h.chromaticNumber_eq_cliqueNum

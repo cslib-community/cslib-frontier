@@ -41,25 +41,10 @@ assert_not_exists Complex
 
 namespace Cslib.Combinatorics.ChordalAndPerfectGraphs
 
-open Cslib.ForMathlib.SimpleGraph (IsPerfect isPerfect_iff_forall_colorable)
+open Cslib.ForMathlib.SimpleGraph
+  (IsPerfect card_le_indepNum_mul_of_colorable induce_compl isPerfect_iff_forall_colorable)
 
 universe u
-
-private theorem induce_compl {V : Type*} (G : SimpleGraph V) (s : Set V) :
-    Gᶜ.induce s = (G.induce s)ᶜ := by
-  ext ⟨a, ha⟩ ⟨b, hb⟩
-  simp only [SimpleGraph.induce_adj, SimpleGraph.compl_adj, ne_eq, Subtype.mk.injEq]
-
-private theorem card_le_indepNum_mul_of_colorable {V : Type*} [Fintype V] {G : SimpleGraph V}
-    {k : ℕ} (hc : G.Colorable k) : Fintype.card V ≤ G.indepNum * k := by
-  classical
-  obtain ⟨c⟩ := hc
-  have hfib (i : Fin k) : (Finset.univ.filter (c · = i)).card ≤ G.indepNum :=
-    SimpleGraph.IsIndepSet.card_le_indepNum fun _ hu _ hv _ hadj =>
-      c.valid hadj ((Finset.mem_filter.1 hu).2.trans (Finset.mem_filter.1 hv).2.symm)
-  simpa only [Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.mul_comm] using
-    (Finset.card_eq_sum_card_fiberwise (f := c) fun _ _ => Finset.mem_univ _).trans_le
-      (Finset.sum_le_card_nsmul Finset.univ _ G.indepNum fun i _ => hfib i)
 
 private theorem colorable_succ_of_indep_compl {V : Type*} {G : SimpleGraph V}
     {I : Finset V} {k : ℕ} (hI : G.IsIndepSet (I : Set V))
