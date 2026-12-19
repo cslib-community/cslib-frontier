@@ -8,8 +8,6 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Game.MultiUser.EncryptThenMAC
-public import CslibFrontier.Crypto.Game.MultiUser.Schemes
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -38,10 +36,8 @@ This test module provides checked witnesses for `CslibFrontier.Crypto.Game.Multi
      probability `= 1` (refuting `SUFCMAMU`).
    * `brokenKEMKeyGen` / `brokenKEMEncaps`: a PPT attacker achieves exact `KEM-MU` advantage `= 1`
      (refuting `KEMINDCPAMU`).
-3. **Concrete non-trivial parameter regime evaluation** verifying that at `users = 10` and
-   single-user bound `ε = 1 / 100`, both the exact uniform bound `users * ε = 1 / 10 < 1` and the
-   strict fair-coin dyadic bound `2 * users * ε = 1 / 5 < 1` are strictly nontrivial, and
-   instantiating `indistinguishableWithError_muSampleGame` on two genuinely distinct PPT samplers
+3. **Concrete non-trivial parameter regime evaluation** instantiating
+   `indistinguishableWithError_muSampleGame` on two genuinely distinct PPT samplers
    (`rareOneBitSampler` vs. `alwaysFalseBitSampler`, single-user TV distance `1 / 128`, 10-user
    bound `10 * (1 / 128) = 5 / 64 < 1`).
 -/
@@ -59,21 +55,21 @@ open scoped NNReal
 user slot `1` on `1^n`, and compares the two replies. -/
 @[expose] def muTwoUserQueryAdversary : OracleDistinguisher := fun n _ => do
   let r0 ← List.take (n + 1) <$>
-    ProbOracleComp.query ((), encMURequest (0, List.replicate n false))
+    ProbOracleComp.query ((), encMultiKeyRequest (0, List.replicate n false))
   let r1 ← List.take (n + 1) <$>
-    ProbOracleComp.query ((), encMURequest (1, List.replicate n true))
+    ProbOracleComp.query ((), encMultiKeyRequest (1, List.replicate n true))
   return r0 == r1
 
 /-- `muTwoUserQueryAdversary` makes at most 2 external oracle queries. -/
 theorem isQueryBounded_muTwoUserQueryAdversary (n : ℕ) (aux : List Bool) :
     (muTwoUserQueryAdversary n aux).IsQueryBounded 2 := by
   have h0 : (List.take (n + 1) <$>
-      ProbOracleComp.query ((), encMURequest (0, List.replicate n false)) :
+      ProbOracleComp.query ((), encMultiKeyRequest (0, List.replicate n false)) :
         FunctionOracleComp Unit (List Bool)).IsQueryBounded 1 :=
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
   have h1 : ∀ r0 : List Bool, (do
       let r1 ← List.take (n + 1) <$>
-        ProbOracleComp.query ((), encMURequest (1, List.replicate n true))
+        ProbOracleComp.query ((), encMultiKeyRequest (1, List.replicate n true))
       return r0 == r1 : FunctionOracleComp Unit Bool).IsQueryBounded 1 := fun r0 =>
     OracleComp.IsCostBounded.bind_pure
       ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
@@ -84,18 +80,18 @@ theorem isOraclePPT_muTwoUserQueryAdversary : IsOraclePPT encBool muTwoUserQuery
   have hq0 : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
         List.take (p.1 + 1) <$>
-          ProbOracleComp.query ((), encMURequest (0, List.replicate p.1 false))) :=
-    IsOraclePPTOn.query_take () (by realize_ppt [encMURequest]) (by realize_ppt)
+          ProbOracleComp.query ((), encMultiKeyRequest (0, List.replicate p.1 false))) :=
+    IsOraclePPTOn.query_take () (by realize_ppt [encMultiKeyRequest]) (by realize_ppt)
   have hq1 : IsOraclePPTOn (Operation := Unit) (encProd (encProd encUnary encBits) encBits) encBits
       (fun p : (ℕ × List Bool) × List Bool =>
         List.take (p.1.1 + 1) <$>
-          ProbOracleComp.query ((), encMURequest (1, List.replicate p.1.1 true))) :=
-    IsOraclePPTOn.query_take () (by realize_ppt [encMURequest]) (by realize_ppt)
+          ProbOracleComp.query ((), encMultiKeyRequest (1, List.replicate p.1.1 true))) :=
+    IsOraclePPTOn.query_take () (by realize_ppt [encMultiKeyRequest]) (by realize_ppt)
   have hcont : IsOraclePPTOn (Operation := Unit)
       (encProd (encProd encUnary encBits) encBits) encBool
       (fun p : (ℕ × List Bool) × List Bool => do
         let r1 ← List.take (p.1.1 + 1) <$>
-          ProbOracleComp.query ((), encMURequest (1, List.replicate p.1.1 true))
+          ProbOracleComp.query ((), encMultiKeyRequest (1, List.replicate p.1.1 true))
         return p.2 == r1) :=
     hq1.bind_with (by
       have hcmp : ComputableInPolyTime
@@ -138,7 +134,7 @@ unchanged and accepts every ciphertext on decryption. -/
 `(0^n, 1^n)` and tests whether the returned ciphertext equals `1^n`. -/
 @[expose] def brokenCPAMUAttack : OracleDistinguisher := fun n _ => do
   let ct ← List.take n <$> ProbOracleComp.query
-    ((), encMURequest (0, encProd encBits encBits
+    ((), encMultiKeyRequest (0, encProd encBits encBits
       (List.replicate n false, List.replicate n true)))
   return ct == List.replicate n true
 
@@ -147,9 +143,9 @@ theorem isOraclePPT_brokenCPAMUAttack : IsOraclePPT encBool brokenCPAMUAttack :=
   have hq : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
         List.take p.1 <$> ProbOracleComp.query
-          ((), encMURequest (0, encProd encBits encBits
+          ((), encMultiKeyRequest (0, encProd encBits encBits
             (List.replicate p.1 false, List.replicate p.1 true)))) :=
-    IsOraclePPTOn.query_take () (by realize_ppt [encMURequest]) (by realize_ppt)
+    IsOraclePPTOn.query_take () (by realize_ppt [encMultiKeyRequest]) (by realize_ppt)
   have hcmp : ComputableInPolyTime
       (fun q : (ℕ × List Bool) × List Bool => q.2 == List.replicate q.1.1 true)
       (encProd (encProd encUnary encBits) encBits) encBool := by
@@ -181,7 +177,7 @@ theorem advantage_brokenConstCipher_cpaMU_eq_one (users : ℕ → ℕ) {n : ℕ}
       SymmetricCipher.cpaOracle, symmetricCPAReplyOn, SymmetricCipher.cpaPairValid,
       eval_replicate_pure, ProbComp.eval_bind, ProbOracleComp.eval_run,
       OracleComp.interpret_bind, OracleComp.interpret_map, OracleComp.interpret_pure,
-      ProbOracleComp.interpret_query, decodeMURequest_encode, hu, ↓reduceIte,
+      ProbOracleComp.interpret_query, decodeMultiKeyRequest_encode, hu, ↓reduceIte,
       undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_replicate,
       beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ProbComp.eval_pure,
       PMF.monad_bind_eq_bind, PMF.monad_map_eq_map, PMF.monad_pure_eq_pure,
@@ -193,7 +189,7 @@ theorem advantage_brokenConstCipher_cpaMU_eq_one (users : ℕ → ℕ) {n : ℕ}
       SymmetricCipher.cpaOracle, symmetricCPAReplyOn, SymmetricCipher.cpaPairValid,
       eval_replicate_pure, ProbComp.eval_bind, ProbOracleComp.eval_run,
       OracleComp.interpret_bind, OracleComp.interpret_map, OracleComp.interpret_pure,
-      ProbOracleComp.interpret_query, decodeMURequest_encode, hu, ↓reduceIte,
+      ProbOracleComp.interpret_query, decodeMultiKeyRequest_encode, hu, ↓reduceIte,
       undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_replicate,
       beq_self_eq_true, Bool.and_self, ProbComp.eval_pure,
       PMF.monad_bind_eq_bind, PMF.monad_map_eq_map, PMF.monad_pure_eq_pure,
@@ -254,7 +250,7 @@ theorem not_ciphertextIntegrityMU_brokenConstCipher :
 whether the reply equals `0^n`. -/
 @[expose] def brokenPRFMUAttack : OracleDistinguisher := fun n _ => do
   let reply ← List.take n <$> ProbOracleComp.query
-    ((), encMURequest (0, List.replicate n false))
+    ((), encMultiKeyRequest (0, List.replicate n false))
   return reply == List.replicate n false
 
 /-- `brokenPRFMUAttack` is a uniform strict oracle-PPT distinguisher. -/
@@ -262,8 +258,8 @@ theorem isOraclePPT_brokenPRFMUAttack : IsOraclePPT encBool brokenPRFMUAttack :=
   have hq : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
         List.take p.1 <$> ProbOracleComp.query
-          ((), encMURequest (0, List.replicate p.1 false))) :=
-    IsOraclePPTOn.query_take () (by realize_ppt [encMURequest]) (by realize_ppt)
+          ((), encMultiKeyRequest (0, List.replicate p.1 false))) :=
+    IsOraclePPTOn.query_take () (by realize_ppt [encMultiKeyRequest]) (by realize_ppt)
   have hcmp : ComputableInPolyTime
       (fun q : (ℕ × List Bool) × List Bool => q.2 == List.replicate q.1.1 false)
       (encProd (encProd encUnary encBits) encBits) encBool := by
@@ -288,8 +284,8 @@ theorem advantage_brokenZeroPRF_prfMU_ge_half (users : ℕ → ℕ) {n : ℕ}
             prfOracle brokenZeroPRF n (List.ofFn (keys ⟨decoded.1, h⟩)) decoded.2 else []))
           (brokenPRFMUAttack n []) = PMF.pure true := by
       intro keys
-      have hdec : decodeMultiKeyRequest (encMURequest (0, List.replicate n false)) =
-          (0, List.replicate n false) := decodeMURequest_encode _
+      have hdec : decodeMultiKeyRequest (encMultiKeyRequest (0, List.replicate n false)) =
+          (0, List.replicate n false) := decodeMultiKeyRequest_encode _
       simp only [brokenPRFMUAttack, OracleComp.interpret_bind, OracleComp.interpret_map,
         OracleComp.interpret_pure, ProbOracleComp.interpret_query, hdec, hu, ↓reduceDIte,
         prfOracle, brokenZeroPRF, List.length_ofFn, List.length_replicate, ↓reduceIte,
@@ -298,8 +294,8 @@ theorem advantage_brokenZeroPRF_prfMU_ge_half (users : ℕ → ℕ) {n : ℕ}
     simp [hpt]
   have hideal : Game.succProbability
       (ProbComp.eval (prfPolyMultiIdealGame id id users brokenPRFMUAttack n)) ≤ 1 / 2 := by
-    have hdec : decodeMultiKeyRequest (encMURequest (0, List.replicate n false)) =
-        (0, List.replicate n false) := decodeMURequest_encode _
+    have hdec : decodeMultiKeyRequest (encMultiKeyRequest (0, List.replicate n false)) =
+        (0, List.replicate n false) := decodeMultiKeyRequest_encode _
     let zeroVec : BitString n := fun _ => false
     have hzero : List.ofFn zeroVec = List.replicate n false := by
       ext i
@@ -619,14 +615,6 @@ theorem not_kemINDCPAMU_brokenKEM :
 
 /-! ### 6. Concrete Non-Trivial Parameter Regime Evaluation -/
 
-/-- Concrete numerical regime check: for `users = 10` and single-user error `ε = 1 / 100`, both
-the exact uniform multi-user bound `10 * (1 / 100) = 1 / 10 < 1` and the strict fair-coin dyadic
-bound `2 * 10 * (1 / 100) = 1 / 5 < 1` are strictly non-trivial. -/
-theorem concrete_regime_nontrivial :
-    ((10 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 100) < 1 ∧
-      ((2 * 10 : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 100) < 1 := by
-  constructor <;> norm_num
-
 /-- Concrete non-trivial sampler emitting `[true]` with probability `1 / 128` and `[false]` with
 probability `127 / 128`, independent of the security parameter. -/
 @[expose] noncomputable def rareOneBitSampler : ℕ → ProbComp (List Bool) := fun _ => do
@@ -749,8 +737,8 @@ theorem concrete_hybrid_reduction_ppt_witness :
 is jointly satisfiable on concrete parameters. -/
 theorem concrete_etm_reduction_ppt_witness :
     IsOraclePPT encBool
-      (etmMUToCPAMUAdversary brokenAcceptMAC (fun _ => 10) id brokenCPAMUAttack) :=
+      (etmMUToCPAMUAdversary brokenAcceptMAC (fun _ => 10) brokenCPAMUAttack) :=
   isOraclePPT_etmMUToCPAMUAdversary brokenAcceptMAC
-    (ComputableInPolyTime.const 10) (by realize_ppt) isOraclePPT_brokenCPAMUAttack
+    (ComputableInPolyTime.const 10) isOraclePPT_brokenCPAMUAttack
 
 end CslibFrontierTests.Crypto.MultiUser

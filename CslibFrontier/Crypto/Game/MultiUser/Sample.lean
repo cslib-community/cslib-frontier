@@ -10,12 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Generic Multi-User Non-Interactive Sampler Lift and Hybrid Engine
@@ -99,15 +98,14 @@ invoke `D n` on it. -/
 @[expose] noncomputable def muDyadicSlot (users : ℕ → ℕ) (n : ℕ) : ProbComp ℕ :=
   if 0 < users n then ProbComp.sampleDyadicIndex (users n - 1) else pure 0
 
-/-- `muUniformSlot` has the uniform distribution on `Fin (users n)` whenever `0 < users n`. -/
-theorem eval_muUniformSlot {users : ℕ → ℕ} {n : ℕ} (hpos : 0 < users n)
-    [NeZero (users n)] :
+/-- `muUniformSlot` has the uniform distribution on `Fin (users n)` whenever `users n ≠ 0`. -/
+theorem eval_muUniformSlot {users : ℕ → ℕ} {n : ℕ} [NeZero (users n)] :
     ProbComp.eval (muUniformSlot users n) =
       (PMF.uniformOfFintype (Fin (users n))).map Fin.val := by
+  have hpos : 0 < users n := NeZero.pos (users n)
   have heq : users n - 1 + 1 = users n := Nat.sub_add_cancel hpos
   simp only [muUniformSlot, hpos, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_unifFin]
-  rw [← PMF.uniformOfFintype_map_equiv (finCongr heq), PMF.map_comp]
-  rfl
+  relabel_uniform (finCongr heq)
 
 /-- `muDyadicSlot` has the uniform distribution on `Fin (dyadicSize (users n - 1))` whenever
 `0 < users n`. -/
@@ -280,16 +278,14 @@ theorem advantage_muSampleGame_eq_mul_hybrid (users : ℕ → ℕ) (sampleSlot :
     congr 1
     · simp only [singleSampleGame, muSampleToSingleUserHybrid, hpos, ↓reduceIte,
         ProbComp.eval_bind, hlaw hpos, PMF.bind_map, Function.comp_def]
-      rw [PMF.bind_comm]
-      congr 1 with i : 1
+      pmf_swap with i
       by_cases hi : i.val < users n
       · simp only [hi, ↓reduceIte, ← ProbComp.eval_bind]
         exact (eval_singleSampleGame_real_atSlot users realSample idealSample D hi).symm
       · simp [hi]
     · simp only [singleSampleGame, muSampleToSingleUserHybrid, hpos, ↓reduceIte,
         ProbComp.eval_bind, hlaw hpos, PMF.bind_map, Function.comp_def]
-      rw [PMF.bind_comm]
-      congr 1 with i : 1
+      pmf_swap with i
       by_cases hi : i.val < users n
       · simp only [hi, ↓reduceIte, ← ProbComp.eval_bind]
         exact (eval_singleSampleGame_ideal_atSlot users realSample idealSample D hi).symm
@@ -314,11 +310,38 @@ theorem advantage_muSampleGame_le_mul_unif (users : ℕ → ℕ)
   by_cases hpos : 0 < users n
   · have : NeZero (users n) := ⟨Nat.ne_of_gt hpos⟩
     have heq := advantage_muSampleGame_eq_mul_hybrid users (muUniformSlot users)
-      realSample idealSample D n (users n) le_rfl (fun _ => eval_muUniformSlot hpos)
+      realSample idealSample D n (users n) le_rfl (fun _ => eval_muUniformSlot)
     simp only [hpos, ↓reduceIte] at heq
     exact heq.le
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muSampleGame]
+
+/-- Evaluating `OracleComp.replicate m q` when `q` has the law of `f` applied to `p` equals
+mapping `List.map f` over `OracleComp.replicate m p`. -/
+theorem eval_replicate_map {α β : Type} (p : ProbComp α) (q : ProbComp β) (f : α → β)
+    (hpq : ProbComp.eval q = (ProbComp.eval p).map f) (m : ℕ) :
+    ProbComp.eval (OracleComp.replicate m q) =
+      (ProbComp.eval (OracleComp.replicate m p)).map (List.map f) := by
+  induction m with
+  | zero => simp [OracleComp.replicate_zero]
+  | succ m ih =>
+    simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map, hpq, ih,
+      pmf_norm, Function.comp_def, List.map_cons]
+
+/-- Shared dyadic-slot bound helper: if `0 < m` and `lhs ≤ dyadicSize (m - 1) * rhs` whenever
+`m ≤ dyadicSize (m - 1)`, then `lhs ≤ (2 * m) * rhs`. -/
+theorem le_two_mul_of_dyadic_bound {m : ℕ} {lhs rhs : ℝ≥0} (hpos : 0 < m)
+    (h : ∀ [NeZero (dyadicSize (m - 1))],
+      m ≤ dyadicSize (m - 1) → lhs ≤ (dyadicSize (m - 1) : ℝ≥0) * rhs) :
+    lhs ≤ ((2 * m : ℕ) : ℝ≥0) * rhs := by
+  have hcap : m ≤ dyadicSize (m - 1) := by
+    have hlt := lt_dyadicSize (m - 1)
+    omega
+  have hle : dyadicSize (m - 1) ≤ 2 * m := by
+    have h := dyadicSize_le (m - 1)
+    omega
+  have : NeZero (dyadicSize (m - 1)) := ⟨Nat.ne_of_gt (dyadicSize_pos _)⟩
+  exact (h hcap).trans (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle) zero_le)
 
 /-- Concrete `ℝ≥0` multi-user hybrid bound for the strict fair-coin PPT reduction using
 `muDyadicSlot`, with factor at most `2 * users n`. -/
@@ -334,19 +357,12 @@ theorem advantage_muSampleGame_le_two_mul_dyadic (users : ℕ → ℕ)
             (muSampleToSingleUserHybrid users (muDyadicSlot users) realSample idealSample D)
             n)) := by
   by_cases hpos : 0 < users n
-  · have hcap : users n ≤ dyadicSize (users n - 1) := by
-      have hlt := lt_dyadicSize (users n - 1)
-      omega
-    have hle : dyadicSize (users n - 1) ≤ 2 * users n := by
-      have h := dyadicSize_le (users n - 1)
-      omega
-    have : NeZero (dyadicSize (users n - 1)) := ⟨Nat.ne_of_gt (dyadicSize_pos _)⟩
+  · refine le_two_mul_of_dyadic_bound hpos fun hcap => ?_
     have heq := advantage_muSampleGame_eq_mul_hybrid users (muDyadicSlot users)
       realSample idealSample D n (dyadicSize (users n - 1)) hcap
       (fun _ => eval_muDyadicSlot hpos)
     simp only [hpos, ↓reduceIte] at heq
-    rw [heq]
-    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle) zero_le
+    exact heq.le
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muSampleGame]
 

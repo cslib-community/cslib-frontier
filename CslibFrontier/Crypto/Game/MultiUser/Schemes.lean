@@ -15,11 +15,9 @@ public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Crypto.Game.MultiUser
 public import CslibFrontier.Crypto.Game.MultiUser.Forgery
 public import CslibFrontier.Crypto.Game.MultiUser.Sample
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Canonical Multi-User Security Instantiations
@@ -32,8 +30,8 @@ duplicating hybrid or guessing proofs:
 1. **`PRF-MU`**: Connects the existing single-port poly-key PRF experiments
    (`prfPolyMultiRealGame`, `prfPolyMultiIdealGame` from
    `CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey`) directly to `muOracleGame`
-   and exposes `PRFMUOver`, `PRFMU`, concrete `ℝ≥0` dyadic bounds on `muOracleGame`, and asymptotic
-   `PseudorandomFunctionOver.prfMU` / `PseudorandomFunction.prfMU`.
+   and exposes `PRFMUOver`, `PRFMU`, and asymptotic `PseudorandomFunctionOver.prfMU` /
+   `PseudorandomFunction.prfMU`.
 2. **`IND-CPA-MU` (`SymmetricCipher`)**: Lifts `SymmetricCipher.cpaGame` directly via
    `muOracleGame`, providing `cpaMUGame`, `INDCPAMU`, certified hybrid reduction
    `cpaMUToSingleHybrid` (`isOraclePPT_cpaMUToSingleHybrid`), concrete `≤ users n * single` bounds
@@ -79,7 +77,6 @@ between `MU` components and `MU` Encrypt-then-MAC), see
 ## Main results
 
 * `Cslib.Crypto.eval_prfPolyMultiRealGame_eq_muOracleGame`,
-  `Cslib.Crypto.eval_prfPolyMultiIdealGame_eq_replicate`,
   `Cslib.Crypto.PseudorandomFunctionOver.prfMU`, `Cslib.Crypto.PseudorandomFunction.prfMU`.
 * `Cslib.Crypto.SymmetricCipher.isOraclePPT_cpaMUToSingleHybrid`,
   `Cslib.Crypto.SymmetricCipher.advantage_cpaMUGame_le_mul_unif`,
@@ -149,11 +146,8 @@ private theorem eval_replicate_uniform {α : Type} [Fintype α] [Nonempty α] (m
     have hcons :
         (PMF.uniformOfFintype (Fin (m + 1) → α)).map List.ofFn =
         (PMF.uniformOfFintype (α × (Fin m → α))).map (fun p => p.1 :: List.ofFn p.2) := by
-      rw [← PMF.uniformOfFintype_map_equiv (Fin.consEquiv (fun _ : Fin (m + 1) => α)),
-        PMF.map_comp]
-      congr 1 with ⟨x, f⟩ : 1
-      simp only [Function.comp_apply, Fin.consEquiv_apply, List.ofFn_succ, Fin.cons_zero,
-        Fin.cons_succ]
+      relabel_uniform ← (Fin.consEquiv (fun _ : Fin (m + 1) => α)) with p
+      simp only [Fin.consEquiv_apply, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
     rw [hcons, ← hprod]
     simp [PMF.map, Function.comp_def]
 
@@ -174,56 +168,19 @@ theorem eval_prfPolyMultiRealGame_eq_muOracleGame (inLen users : ℕ → ℕ)
       ProbComp.eval (OracleComp.replicate (users n) (BitString.sampleList n)) =
         (PMF.uniformOfFintype (Fin (users n) → BitString n)).map
           (fun f => List.ofFn fun i => List.ofFn (f i)) := by
-    have h1 : ∀ k, ProbComp.eval (OracleComp.replicate k (BitString.sampleList n)) =
-        (ProbComp.eval (OracleComp.replicate k (ProbComp.uniform (BitString n)))).map
-          (List.map List.ofFn) := by
-      intro k
-      induction k with
-      | zero => simp [OracleComp.replicate_zero]
-      | succ k ih =>
-        simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map,
-          BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform, ih,
-          PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, List.map_cons]
-    rw [h1, eval_replicate_uniform, PMF.map_comp]
+    rw [eval_replicate_map (ProbComp.uniform (BitString n)) (BitString.sampleList n) List.ofFn
+      (by rw [BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform]),
+      eval_replicate_uniform, PMF.map_comp]
     congr 1 with f : 1
     simp [Function.comp_def, List.map_ofFn]
   simp only [muOracleGame, ProbComp.eval_bind, hrep, PMF.bind_map, ProbOracleComp.eval_run,
     Function.comp_def]
   congr 1 with keys : 1
   congr 2 with req : 1
-  by_cases hu : (decodeMURequest req.2).1 < users n
-  · have hdec : decodeMultiKeyRequest req.2 = decodeMURequest req.2 := rfl
-    simp only [hdec, hu, ↓reduceDIte, ↓reduceIte, ProbComp.eval_pure]
+  by_cases hu : (decodeMultiKeyRequest req.2).1 < users n
+  · simp only [hu, ↓reduceDIte, ↓reduceIte, ProbComp.eval_pure]
     rw [list_getD_ofFn (fun i => List.ofFn (keys i)) [] _ hu]
-  · have hdec : decodeMultiKeyRequest req.2 = decodeMURequest req.2 := rfl
-    simp [hdec, hu, ProbComp.eval_pure]
-
-/-- The canonical ideal poly-key PRF experiment `prfPolyMultiIdealGame` has the exact law of
-drawing `users n` independent uniform random functions via `OracleComp.replicate` and routing
-`decodeMURequest` requests to user `u`'s table. -/
-theorem eval_prfPolyMultiIdealGame_eq_replicate (inLen outLen users : ℕ → ℕ)
-    (adversary : OracleDistinguisher) (n : ℕ) :
-    ProbComp.eval (prfPolyMultiIdealGame inLen outLen users adversary n) =
-      ProbComp.eval (do
-        let tables ← OracleComp.replicate (users n)
-          (ProbComp.uniform (BitString (inLen n) → BitString (outLen n)))
-        (adversary n []).run fun req =>
-          let decoded := decodeMURequest req.2
-          if decoded.1 < users n then
-            pure (randomFunctionOracle (inLen n) (tables.getD decoded.1 default) decoded.2)
-          else
-            pure [] : Experiment) := by
-  simp only [prfPolyMultiIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform,
-    eval_replicate_uniform, PMF.bind_map, ProbOracleComp.eval_run, Function.comp_def]
-  congr 1 with tables : 1
-  congr 2 with req : 1
-  change PMF.pure _ = ProbComp.eval _
-  by_cases hu : (decodeMURequest req.2).1 < users n
-  · have hdec : decodeMultiKeyRequest req.2 = decodeMURequest req.2 := rfl
-    simp only [hdec, hu, ↓reduceDIte, ↓reduceIte, ProbComp.eval_pure]
-    rw [list_getD_ofFn tables default _ hu]
-  · have hdec : decodeMultiKeyRequest req.2 = decodeMURequest req.2 := rfl
-    simp [hdec, hu, ProbComp.eval_pure]
+  · simp [hu, ProbComp.eval_pure]
 
 /-- Multi-user PRF security (`PRF-MU`) for a general-domain function family on `users n`
 independent keys, defined on the generic `muOracleGame` real experiment vs. the canonical
@@ -241,33 +198,6 @@ independent-table ideal experiment `prfPolyMultiIdealGame`. -/
 function family on `users n` independent keys. -/
 abbrev PRFMU (users : ℕ → ℕ) (family : List Bool → List Bool → List Bool) : Prop :=
   PRFMUOver id id users family
-
-/-- Concrete `ℝ≥0` multi-user PRF advantage on `muOracleGame` for the strict fair-coin oracle-PPT
-sampled reduction `prfMultiSampledReduction` at bit width `Nat.log 2 (users n) + 1`, with factor
-`dyadicSize (users n)`. -/
-theorem advantage_prfMU_eq_dyadic {inLen outLen users : ℕ → ℕ}
-    {family : List Bool → List Bool → List Bool} {n : ℕ}
-    (hlength : ∀ key query, key.length = n → query.length = inLen n →
-      (family key query).length = outLen n)
-    (adversary : OracleDistinguisher) :
-    Game.advantage
-        (ProbComp.eval (muOracleGame users BitString.sampleList
-          (fun n k (req : Unit × List Bool) => pure (prfOracle family (inLen n) k req.2))
-          adversary n))
-        (ProbComp.eval (prfPolyMultiIdealGame inLen outLen users adversary n)) =
-      (dyadicSize (users n) : ℝ≥0) *
-        Game.advantage
-          (ProbComp.eval (prfRealGame inLen family (fun m aux =>
-            prfMultiSampledReduction family m (inLen m) (outLen m) (users m)
-              (Nat.log 2 (users m) + 1) (adversary m aux)) n))
-          (ProbComp.eval (prfIdealGame inLen outLen (fun m aux =>
-            prfMultiSampledReduction family m (inLen m) (outLen m) (users m)
-              (Nat.log 2 (users m) + 1) (adversary m aux)) n)) := by
-  rw [← eval_prfPolyMultiRealGame_eq_muOracleGame]
-  exact Game.advantage_eq_mul_of_sub_eq <| by
-    simpa only [NNReal.coe_natCast, dyadicSize] using
-      succProbability_prfPolyMulti_sub_eq (count := users) hlength adversary
-        (fun m => Nat.log 2 (users m) + 1) (lt_dyadicSize _).le
 
 /-- **Asymptotic `PRF-MU` security**: any `PseudorandomFunctionOver` family satisfies `PRFMUOver`
 on `muOracleGame` for every unary polynomial-time input-length schedule `inLen` and user count
@@ -314,7 +244,9 @@ lifting `E.cpaOracle bit` through the generic `muOracleGame` combinator. -/
   muOracleGame users E.keyGen (E.cpaOracle bit) adversary n
 
 /-- Multi-user adaptive chosen-plaintext security (`IND-CPA-MU`) for a symmetric cipher with
-`users n` independent users. -/
+`users n` independent users. This single-port unary-framed multi-user notion is novel to this
+library and is implied by standard single-user `SymmetricCipher.INDCPA` for every unary
+polynomial-time user schedule via `SymmetricCipher.INDCPA.indcpaMU`. -/
 @[expose] def INDCPAMU (E : SymmetricCipher) (users : ℕ → ℕ) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (E.cpaMUGame users adversary false n))
@@ -330,7 +262,7 @@ lifting `E.cpaOracle bit` through the generic `muOracleGame` combinator. -/
     replyBound adversary
 
 private theorem isPPTOn_cpaOracle (E : SymmetricCipher) (bit : Bool) :
-    IsPPTOn (encProd encUnary (encProd encBits (encProd (encFinEnum Unit) encBits))) encBits
+    IsPPTOn (encMUOracleInput (encFinEnum Unit)) encBits
       (fun p => E.cpaOracle bit p.1 p.2.1 p.2.2) := by
   cases bit <;> realize_ppt [cpaOracle, symmetricCPAReplyOn, cpaPairValid]
 
@@ -346,6 +278,26 @@ theorem isOraclePPT_cpaMUToSingleHybrid (E : SymmetricCipher) {users : ℕ → �
     IsOraclePPT encBool (E.cpaMUToSingleHybrid users sampleSlot replyBound adversary) :=
   isOraclePPT_muToSingleUserHybrid (encOp := encFinEnum Unit) husers hsampleSlot E.keyGen_ppt
     E.keyGen_ppt (E.isPPTOn_cpaOracle false) (E.isPPTOn_cpaOracle true) hreplyBound hadversary
+
+private theorem cpaOracle_reply_length_le (E : SymmetricCipher) {replyBound : ℕ → List Bool → ℕ}
+    {n : ℕ}
+    (hbound : ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, ∀ msg, msg.length = n →
+      ∀ ct ∈ (ProbComp.eval (E.encrypt n k msg)).support,
+        ∀ w, ct.length ≤ replyBound n w) (b : Bool) :
+    ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, ∀ req : Unit × List Bool,
+      ∀ r ∈ (ProbComp.eval (E.cpaOracle b n k req)).support, r.length ≤ replyBound n req.2 := by
+  intro k hk req r hr
+  simp only [cpaOracle, symmetricCPAReplyOn] at hr
+  by_cases hv : cpaPairValid n (undelimit req.2) (dropDelimited req.2) = true
+  · simp only [hv, ↓reduceIte] at hr
+    simp only [cpaPairValid, Bool.and_eq_true, beq_iff_eq] at hv
+    cases b
+    · exact hbound k hk _ hv.1 r hr req.2
+    · exact hbound k hk _ hv.2 r hr req.2
+  · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
+      PMF.mem_support_pure_iff] at hr
+    subst hr
+    exact Nat.zero_le _
 
 /-- Concrete `ℝ≥0` `IND-CPA-MU` hybrid bound with exact factor `users n` using uniform slot
 sampling (`muUniformSlot`), whenever `replyBound` bounds ciphertexts on `n`-bit messages under
@@ -363,23 +315,10 @@ theorem advantage_cpaMUGame_le_mul_unif (E : SymmetricCipher) (users : ℕ → �
           (ProbComp.eval (E.cpaGame
             (E.cpaMUToSingleHybrid users (muUniformSlot users) replyBound adversary) false n))
           (ProbComp.eval (E.cpaGame
-            (E.cpaMUToSingleHybrid users (muUniformSlot users) replyBound adversary) true n)) := by
-  have hreply : ∀ b : Bool, ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, ∀ req : Unit × List Bool,
-      ∀ r ∈ (ProbComp.eval (E.cpaOracle b n k req)).support, r.length ≤ replyBound n req.2 := by
-    intro b k hk req r hr
-    simp only [cpaOracle, symmetricCPAReplyOn] at hr
-    by_cases hv : cpaPairValid n (undelimit req.2) (dropDelimited req.2) = true
-    · simp only [hv, ↓reduceIte] at hr
-      simp only [cpaPairValid, Bool.and_eq_true, beq_iff_eq] at hv
-      cases b
-      · exact hbound k hk _ hv.1 r hr req.2
-      · exact hbound k hk _ hv.2 r hr req.2
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-        PMF.mem_support_pure_iff] at hr
-      subst hr
-      exact Nat.zero_le _
-  exact advantage_muOracleGame_le_mul_unif users E.keyGen E.keyGen (E.cpaOracle false)
-    (E.cpaOracle true) replyBound adversary n (hreply false) (hreply true)
+            (E.cpaMUToSingleHybrid users (muUniformSlot users) replyBound adversary) true n)) :=
+  advantage_muOracleGame_le_mul_unif users E.keyGen E.keyGen (E.cpaOracle false)
+    (E.cpaOracle true) replyBound adversary n
+    (E.cpaOracle_reply_length_le hbound false) (E.cpaOracle_reply_length_le hbound true)
 
 /-- Concrete `ℝ≥0` `IND-CPA-MU` hybrid bound for the strict fair-coin oracle-PPT dyadic reduction
 (`muDyadicSlot`), with factor at most `2 * users n`. -/
@@ -396,23 +335,10 @@ theorem advantage_cpaMUGame_le_two_mul_dyadic (E : SymmetricCipher) (users : ℕ
           (ProbComp.eval (E.cpaGame
             (E.cpaMUToSingleHybrid users (muDyadicSlot users) replyBound adversary) false n))
           (ProbComp.eval (E.cpaGame
-            (E.cpaMUToSingleHybrid users (muDyadicSlot users) replyBound adversary) true n)) := by
-  have hreply : ∀ b : Bool, ∀ k ∈ (ProbComp.eval (E.keyGen n)).support, ∀ req : Unit × List Bool,
-      ∀ r ∈ (ProbComp.eval (E.cpaOracle b n k req)).support, r.length ≤ replyBound n req.2 := by
-    intro b k hk req r hr
-    simp only [cpaOracle, symmetricCPAReplyOn] at hr
-    by_cases hv : cpaPairValid n (undelimit req.2) (dropDelimited req.2) = true
-    · simp only [hv, ↓reduceIte] at hr
-      simp only [cpaPairValid, Bool.and_eq_true, beq_iff_eq] at hv
-      cases b
-      · exact hbound k hk _ hv.1 r hr req.2
-      · exact hbound k hk _ hv.2 r hr req.2
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-        PMF.mem_support_pure_iff] at hr
-      subst hr
-      exact Nat.zero_le _
-  exact advantage_muOracleGame_le_two_mul_dyadic users E.keyGen E.keyGen (E.cpaOracle false)
-    (E.cpaOracle true) replyBound adversary n (hreply false) (hreply true)
+            (E.cpaMUToSingleHybrid users (muDyadicSlot users) replyBound adversary) true n)) :=
+  advantage_muOracleGame_le_two_mul_dyadic users E.keyGen E.keyGen (E.cpaOracle false)
+    (E.cpaOracle true) replyBound adversary n
+    (E.cpaOracle_reply_length_le hbound false) (E.cpaOracle_reply_length_le hbound true)
 
 /-- **Asymptotic `IND-CPA-MU` security**: single-user `INDCPA` implies `INDCPAMU users` for any
 unary polynomial-time user count `users : ℕ → ℕ`, via the generic multi-user hybrid engine. -/
@@ -449,8 +375,8 @@ theorem eval_singleForgeGame_ciForgeSpec (E : SymmetricCipher) (adversary : CIAd
   split_ifs with hlen <;> simp
 
 /-- Multi-user ciphertext-integrity (`INT-CTXT-MU`) experiment with `users n` independent keys:
-each user has an independent secret key, queries are framed as `encMURequest (u, msg)`, and the
-adversary wins by outputting `(target, ct)` with `target < users n` such that `ct` was never
+each user has an independent secret key, queries are framed as `encMultiKeyRequest (u, msg)`, and
+the adversary wins by outputting `(target, ct)` with `target < users n` such that `ct` was never
 returned on slot `target` and decrypts without rejection under user `target`'s key. -/
 @[expose] noncomputable def ciMUGame (E : SymmetricCipher) (users : ℕ → ℕ)
     (adversary : ℕ → List Bool → FunctionOracleComp Unit (ℕ × List Bool)) (n : ℕ) : Experiment :=
@@ -476,7 +402,7 @@ private theorem isPPTOn_ciForgeSpec_keyGen (E : SymmetricCipher) :
   realize_ppt [ciForgeSpec]
 
 private theorem isPPTOn_ciForgeSpec_oracleReply (E : SymmetricCipher) :
-    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+    IsPPTOn encMUForgeOracleInput encBits
       (fun p => Prod.fst <$> E.ciForgeSpec.oracleStep p.1 p.2.1 p.2.2) := by
   have heq : (fun p : ℕ × List Bool × List Bool =>
       Prod.fst <$> E.ciForgeSpec.oracleStep p.1 p.2.1 p.2.2) =
@@ -583,7 +509,7 @@ theorem eval_singleForgeGame_eufForgeSpec (S : WordSignatureScheme) (adversary :
 
 /-- Multi-user unrestricted-message EUF-CMA experiment with `users n` independent signers:
 the adversary receives all `users n` public keys encoded via `encList encBits`, queries framed
-signing requests `encMURequest (u, msg)`, and wins by outputting `(target, (msg, sig))` with
+signing requests `encMultiKeyRequest (u, msg)`, and wins by outputting `(target, (msg, sig))` with
 `target < users n` where `msg` was never signed under slot `target` and `sig` verifies under
 user `target`'s public key. -/
 @[expose] def eufCmaMUGame (S : WordSignatureScheme) (users : ℕ → ℕ)
@@ -606,7 +532,7 @@ a `WordSignatureScheme` with `users n` independent users. -/
   S.eufForgeSpec.muForgeToSingle users sampleSlot replyBound ([], []) adversary
 
 private theorem isPPTOn_eufForgeSpec_oracleReply (S : WordSignatureScheme) :
-    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+    IsPPTOn encMUForgeOracleInput encBits
       (fun p => Prod.fst <$> S.eufForgeSpec.oracleStep p.1 p.2.1 p.2.2) := by
   have heq : (fun p : ℕ × List Bool × List Bool =>
       Prod.fst <$> S.eufForgeSpec.oracleStep p.1 p.2.1 p.2.2) =
@@ -708,7 +634,7 @@ a `SignatureScheme` with `users n` independent users. -/
   S.eufForgeSpec.muForgeToSingle users sampleSlot replyBound ([], []) adversary
 
 private theorem isPPTOn_eufForgeSpec_oracleReply (S : SignatureScheme) :
-    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+    IsPPTOn encMUForgeOracleInput encBits
       (fun p => Prod.fst <$> S.eufForgeSpec.oracleStep p.1 p.2.1 p.2.2) := by
   have heq : (fun p : ℕ × List Bool × List Bool =>
       Prod.fst <$> S.eufForgeSpec.oracleStep p.1 p.2.1 p.2.2) =
@@ -805,7 +731,9 @@ keys. -/
   M.sufForgeSpec.muForgeGame users adversary n
 
 /-- Multi-user strong existential unforgeability (`SUF-CMA-MU`) for a symmetric MAC with `users n`
-independent users. -/
+independent users. This single-port unary-framed multi-user notion is novel to this library and is
+implied by standard single-user `MACScheme.SUFCMA` for every unary polynomial-time user schedule
+via `MACScheme.SUFCMA.sufCmaMU`. -/
 @[expose] def SUFCMAMU (M : MACScheme) (users : ℕ → ℕ) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (M.sufCmaMUGame users adversary n))
@@ -823,7 +751,7 @@ private theorem isPPTOn_sufForgeSpec_keyGen (M : MACScheme) :
   realize_ppt [sufForgeSpec]
 
 private theorem isPPTOn_sufForgeSpec_oracleReply (M : MACScheme) :
-    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+    IsPPTOn encMUForgeOracleInput encBits
       (fun p => Prod.fst <$> M.sufForgeSpec.oracleStep p.1 p.2.1 p.2.2) := by
   have heq : (fun p : ℕ × List Bool × List Bool =>
       Prod.fst <$> M.sufForgeSpec.oracleStep p.1 p.2.1 p.2.2) =
@@ -930,7 +858,7 @@ independent keys. -/
   M.eufForgeSpec.muForgeToSingle users sampleSlot replyBound ([], []) adversary
 
 private theorem isPPTOn_eufForgeSpec_oracleReply (M : MACScheme) :
-    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+    IsPPTOn encMUForgeOracleInput encBits
       (fun p => Prod.fst <$> M.eufForgeSpec.oracleStep p.1 p.2.1 p.2.2) := by
   have heq : (fun p : ℕ × List Bool × List Bool =>
       Prod.fst <$> M.eufForgeSpec.oracleStep p.1 p.2.1 p.2.2) =

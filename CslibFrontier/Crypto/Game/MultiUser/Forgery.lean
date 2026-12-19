@@ -12,15 +12,14 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -41,9 +40,9 @@ A `MUForgeSpec Out LogEntry` specifies:
   its `(n, pk, sk)` and per-user log `List LogEntry`.
 
 The multi-user game `muForgeGame` samples `users n` independent key pairs, routes framed queries
-`encMURequest (u, payload)` to user `u`'s secret key while tagging log entries with `u`, and accepts
-a candidate `(targetUser, forgery)` when `targetUser < users n` and `wins` holds against user
-`targetUser`'s projected log (`projectUserLog`).
+`encMultiKeyRequest (u, payload)` to user `u`'s secret key while tagging log entries with `u`, and
+accepts a candidate `(targetUser, forgery)` when `targetUser < users n` and `wins` holds against
+user `targetUser`'s projected log (`projectUserLog`).
 
 The single-user guessing reduction `muForgeToSingle` is completely stateless
 (`ProbOracleComp.simulate`): it draws a challenge slot from `sampleSlot n`, samples `slot`
@@ -59,8 +58,7 @@ candidate forgery.
 * `Cslib.Crypto.MUForgeSpec.singleForgeOracle`, `Cslib.Crypto.MUForgeSpec.singleForgeGame`,
   `Cslib.Crypto.MUForgeSpec.muForgeOracle`, `Cslib.Crypto.MUForgeSpec.muForgeGame`: single-user
   and `users n`-user logging forgery experiments.
-* `Cslib.Crypto.MUForgeSpec.muForgeHandlerAtSlot`, `Cslib.Crypto.MUForgeSpec.muForgeToSingle`:
-  stateless single-user guessing reduction.
+* `Cslib.Crypto.MUForgeSpec.muForgeToSingle`: stateless single-user guessing reduction.
 
 ## Main results
 
@@ -128,14 +126,14 @@ variable {Out LogEntry : Type}
   let out ← ((A n aux).runState (spec.singleForgeOracle n keys.2)).run []
   return spec.wins n keys.1 keys.2 out.2 out.1
 
-/-- Stateful `users n`-user logging oracle induced by `spec`: decodes `decodeMURequest req.2`,
+/-- Stateful `users n`-user logging oracle induced by `spec`: decodes `decodeMultiKeyRequest req.2`,
 routes in-range indices `u < users n` to user `u`'s secret key, tags any logged entry with `u`,
 and returns `[]` on out-of-range indices without modifying the log. -/
 @[expose] def muForgeOracle (spec : MUForgeSpec Out LogEntry) (users : ℕ → ℕ) (n : ℕ)
     (keys : List (List Bool × List Bool)) (req : Unit × List Bool) :
     StateT (List (ℕ × LogEntry)) ProbComp (List Bool) :=
   fun logs =>
-    let decoded := decodeMURequest req.2
+    let decoded := decodeMultiKeyRequest req.2
     if decoded.1 < users n then do
       let step ← spec.oracleStep n (keys.getD decoded.1 ([], [])).2 decoded.2
       return (step.1, step.2.elim logs (fun e => (decoded.1, e) :: logs))
@@ -162,11 +160,11 @@ user `target`'s projected log. -/
 /-- Stateless open handler routing slot `slot` to the external single-user challenger (capping
 external replies to `replyBound n payload`) and answering all other in-range users locally using
 `preKeys` (for `< slot`) and `postKeys` (for `> slot`). -/
-@[expose] def muForgeHandlerAtSlot (spec : MUForgeSpec Out LogEntry) (users : ℕ → ℕ)
+private def muForgeHandlerAtSlot (spec : MUForgeSpec Out LogEntry) (users : ℕ → ℕ)
     (replyBound : ℕ → List Bool → ℕ) (n slot : ℕ)
     (preKeys postKeys : List (List Bool × List Bool))
     (req : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
-  let decoded := decodeMURequest req.2
+  let decoded := decodeMultiKeyRequest req.2
   if decoded.1 < users n then
     if decoded.1 < slot then
       Prod.fst <$> ProbOracleComp.sample
@@ -181,9 +179,10 @@ external replies to `replyBound n payload`) and answering all other in-range use
 
 /-- Generic stateless `n`-user-to-single-user guessing reduction: samples a challenge slot from
 `sampleSlot n`, generates independent local key pairs for all other users, splices the challenge
-public key `pk` at `slot`, simulates `A` with `muForgeHandlerAtSlot`, and outputs `A`'s forgery.
-Returns `defaultOut` without querying the challenger when `users n = 0` or `slot ≥ users n`. -/
-@[expose] def muForgeToSingle (spec : MUForgeSpec Out LogEntry) (users : ℕ → ℕ)
+public key `pk` at `slot`, simulates `A` with the challenge oracle at `slot`, and outputs `A`'s
+forgery. Returns `defaultOut` without querying the challenger when `users n = 0` or
+`slot ≥ users n`. -/
+def muForgeToSingle (spec : MUForgeSpec Out LogEntry) (users : ℕ → ℕ)
     (sampleSlot : ℕ → ProbComp ℕ) (replyBound : ℕ → List Bool → ℕ) (defaultOut : Out)
     (A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × Out)) :
     ℕ → List Bool → FunctionOracleComp Unit Out :=
@@ -292,63 +291,46 @@ private enc_structure encMUForgeCall : MUForgeCall where
 private theorem isOraclePPTOn_muForgeHandlerAtSlot (spec : MUForgeSpec Out LogEntry)
     {users : ℕ → ℕ} {replyBound : ℕ → List Bool → ℕ}
     (husers : ComputableInPolyTime users encUnary encUnary)
-    (horacleReply : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+    (horacleReply : IsPPTOn encMUForgeOracleInput encBits
       (fun p => Prod.fst <$> spec.oracleStep p.1 p.2.1 p.2.2))
     (hreplyBound : ComputableInPolyTime (fun p : ℕ × List Bool => replyBound p.1 p.2)
       (encProd encUnary encBits) encUnary) :
     IsOraclePPTOn (encStatelessHandlerCall encMUForgeCaller (encFinEnum Unit)) encBits
       (fun p => spec.muForgeHandlerAtSlot users replyBound
         p.1.secParam p.1.slot p.1.preKeys p.1.postKeys p.2) := by
-  have hpreReply : IsPPTOn encMUForgeCall encBits
-      (fun c : MUForgeCall =>
-        Prod.fst <$> spec.oracleStep c.caller.secParam
-          (c.caller.preKeys.getD (decodeMURequest c.word).1 ([], [])).2
-          (decodeMURequest c.word).2) :=
-    horacleReply.preprocess
-      (prepare := fun c : MUForgeCall =>
-        (c.caller.secParam,
-          (c.caller.preKeys.getD (decodeMURequest c.word).1 ([], [])).2,
-          (decodeMURequest c.word).2))
-      (by realize_ppt [decodeMURequest])
-  have hpostReply : IsPPTOn encMUForgeCall encBits
-      (fun c : MUForgeCall =>
-        Prod.fst <$> spec.oracleStep c.caller.secParam
-          (c.caller.postKeys.getD ((decodeMURequest c.word).1 - c.caller.slot - 1) ([], [])).2
-          (decodeMURequest c.word).2) :=
-    horacleReply.preprocess
-      (prepare := fun c : MUForgeCall =>
-        (c.caller.secParam,
-          (c.caller.postKeys.getD ((decodeMURequest c.word).1 - c.caller.slot - 1) ([], [])).2,
-          (decodeMURequest c.word).2))
-      (by realize_ppt [decodeMURequest])
-  have hpreSample : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
-      (fun c : MUForgeCall =>
-        Prod.fst <$> ProbOracleComp.sample
-          (spec.oracleStep c.caller.secParam
-            (c.caller.preKeys.getD (decodeMURequest c.word).1 ([], [])).2
-            (decodeMURequest c.word).2)) := by
+  have hpreReply := horacleReply.preprocess
+    (prepare := fun c : MUForgeCall =>
+      (c.caller.secParam, (c.caller.preKeys.getD (decodeMultiKeyRequest c.word).1 ([], [])).2,
+        (decodeMultiKeyRequest c.word).2)) (by realize_ppt [decodeMultiKeyRequest])
+  have hpostReply := horacleReply.preprocess
+    (prepare := fun c : MUForgeCall =>
+      (c.caller.secParam,
+        (c.caller.postKeys.getD ((decodeMultiKeyRequest c.word).1 - c.caller.slot - 1) ([], [])).2,
+        (decodeMultiKeyRequest c.word).2)) (by realize_ppt [decodeMultiKeyRequest])
+  have _ : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
+      (fun c : MUForgeCall => Prod.fst <$> ProbOracleComp.sample
+        (spec.oracleStep c.caller.secParam
+          (c.caller.preKeys.getD (decodeMultiKeyRequest c.word).1 ([], [])).2
+          (decodeMultiKeyRequest c.word).2)) := by
     simpa only [ProbOracleComp.sample_map] using hpreReply.isOraclePPTOn (Operation := Unit)
-  have hpostSample : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
-      (fun c : MUForgeCall =>
-        Prod.fst <$> ProbOracleComp.sample
-          (spec.oracleStep c.caller.secParam
-            (c.caller.postKeys.getD ((decodeMURequest c.word).1 - c.caller.slot - 1) ([], [])).2
-            (decodeMURequest c.word).2)) := by
+  have _ : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
+      (fun c : MUForgeCall => Prod.fst <$> ProbOracleComp.sample
+        (spec.oracleStep c.caller.secParam
+          (c.caller.postKeys.getD ((decodeMultiKeyRequest c.word).1 - c.caller.slot - 1) ([], [])).2
+          (decodeMultiKeyRequest c.word).2)) := by
     simpa only [ProbOracleComp.sample_map] using hpostReply.isOraclePPTOn (Operation := Unit)
-  have hqueryCall : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
+  have _ : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
       (fun c : MUForgeCall => List.take (replyBound c.caller.secParam
-        (decodeMURequest c.word).2) <$>
-        ProbOracleComp.query ((), (decodeMURequest c.word).2)) :=
+        (decodeMultiKeyRequest c.word).2) <$>
+        ProbOracleComp.query ((), (decodeMultiKeyRequest c.word).2)) :=
     IsOraclePPTOn.query_take ()
-      (by realize_ppt [decodeMURequest])
-      (by realize_ppt [decodeMURequest])
+      (by realize_ppt [decodeMultiKeyRequest]) (by realize_ppt [decodeMultiKeyRequest])
   have hcall : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
       (fun c : MUForgeCall => spec.muForgeHandlerAtSlot users replyBound
         c.caller.secParam c.caller.slot c.caller.preKeys c.caller.postKeys ((), c.word)) := by
-    realize_ppt [muForgeHandlerAtSlot, decodeMURequest]
+    realize_ppt [muForgeHandlerAtSlot, decodeMultiKeyRequest]
   exact hcall.preprocess (input := encStatelessHandlerCall encMUForgeCaller (encFinEnum Unit))
-    (prepare := fun p : MUForgeCaller × (Unit × List Bool) => ⟨p.1, p.2.2⟩)
-    (by realize_ppt)
+    (prepare := fun p : MUForgeCaller × (Unit × List Bool) => ⟨p.1, p.2.2⟩) (by realize_ppt)
 
 /-- Explicit strict oracle-PPT certificate for the stateless guessing reduction
 `muForgeToSingle`. -/
@@ -366,130 +348,64 @@ theorem isOraclePPT_muForgeToSingle (spec : MUForgeSpec Out LogEntry)
     (hA : IsOraclePPT (encProd encUnary encOut) A) :
     IsOraclePPT encOut
       (spec.muForgeToSingle users sampleSlot replyBound defaultOut A) := by
+  let mkAux (preKeys : List (List Bool × List Bool)) (pk : List Bool)
+      (postKeys : List (List Bool × List Bool)) : List Bool :=
+    if spec.exposePK then encList encBits (preKeys.map Prod.fst ++ pk :: postKeys.map Prod.fst)
+    else []
+  let simAt (n slot : ℕ) (pk : List Bool) (preKeys postKeys : List (List Bool × List Bool)) :
+      FunctionOracleComp Unit Out := do
+    let out ← ProbOracleComp.simulate
+      (spec.muForgeHandlerAtSlot users replyBound n slot preKeys postKeys)
+      (A n (mkAux preKeys pk postKeys))
+    return out.2
   have haux : ComputableInPolyTime
       (fun caller : MUForgeCaller =>
-        (caller.secParam,
-          if spec.exposePK then
-            encList encBits
-              (caller.preKeys.map Prod.fst ++ caller.pk :: caller.postKeys.map Prod.fst)
-          else []))
+        (caller.secParam, mkAux caller.preKeys caller.pk caller.postKeys))
       encMUForgeCaller (encProd encUnary encBits) := by
+    dsimp only [mkAux]
     cases spec.exposePK <;> realize_ppt
   have hsim : IsOraclePPTOn encMUForgeCaller (encProd encUnary encOut) (fun caller =>
       ProbOracleComp.simulate
         (spec.muForgeHandlerAtSlot users replyBound
           caller.secParam caller.slot caller.preKeys caller.postKeys)
-        (A caller.secParam
-          (if spec.exposePK then
-            encList encBits
-              (caller.preKeys.map Prod.fst ++ caller.pk :: caller.postKeys.map Prod.fst)
-          else []))) :=
-    hA.isOraclePPTOn_simulate (input := encMUForgeCaller) (operationEncoding := encFinEnum Unit)
-      haux (spec.isOraclePPTOn_muForgeHandlerAtSlot husers horacleReply hreplyBound)
-  have hsimOut : IsOraclePPTOn encMUForgeCaller encOut (fun caller => do
-      let out ← ProbOracleComp.simulate
-        (spec.muForgeHandlerAtSlot users replyBound
-          caller.secParam caller.slot caller.preKeys caller.postKeys)
-        (A caller.secParam
-          (if spec.exposePK then
-            encList encBits
-              (caller.preKeys.map Prod.fst ++ caller.pk :: caller.postKeys.map Prod.fst)
-          else []))
-      return out.2) := by
-    simpa only [bind_pure_comp] using hsim.map (ComputableInPolyTime.snd encUnary encOut)
+        (A caller.secParam (mkAux caller.preKeys caller.pk caller.postKeys))) :=
+    hA.isOraclePPTOn_simulate (input := encMUForgeCaller)
+      (operationEncoding := encFinEnum Unit) haux
+      (spec.isOraclePPTOn_muForgeHandlerAtSlot husers horacleReply hreplyBound)
+  have hsimOut : IsOraclePPTOn encMUForgeCaller encOut
+      (fun c => simAt c.secParam c.slot c.pk c.preKeys c.postKeys) := by
+    simpa only [simAt, bind_pure_comp] using hsim.map (ComputableInPolyTime.snd encUnary encOut)
   have hstep2 : IsOraclePPTOn encMUForgeWithPre encOut (fun w : MUForgeWithPre => do
       let postKeys ← ProbOracleComp.sample
         (OracleComp.replicate (users w.param.secParam - 1 - w.param.slot)
           (spec.keyGen w.param.secParam))
-      let aux :=
-        if spec.exposePK then
-          encList encBits
-            (w.preKeys.map Prod.fst ++ w.param.pk :: postKeys.map Prod.fst)
-        else []
-      let out ← ProbOracleComp.simulate
-        (spec.muForgeHandlerAtSlot users replyBound
-          w.param.secParam w.param.slot w.preKeys postKeys)
-        (A w.param.secParam aux)
-      return out.2) := by
-    have hpost : IsPPTOn encMUForgeWithPre (encList (encProd encBits encBits))
-        (fun w : MUForgeWithPre =>
-          OracleComp.replicate (users w.param.secParam - 1 - w.param.slot)
-            (spec.keyGen w.param.secParam)) :=
-      (hkeyGen.preprocess (by realize_ppt)).replicate (by realize_ppt)
-    have hcont : IsOraclePPTOn (encProd encMUForgeWithPre (encList (encProd encBits encBits)))
-        encOut
-        (fun p : MUForgeWithPre × List (List Bool × List Bool) => do
-          let aux :=
-            if spec.exposePK then
-              encList encBits
-                (p.1.preKeys.map Prod.fst ++ p.1.param.pk :: p.2.map Prod.fst)
-            else []
-          let out ← ProbOracleComp.simulate
-            (spec.muForgeHandlerAtSlot users replyBound
-              p.1.param.secParam p.1.param.slot p.1.preKeys p.2)
-            (A p.1.param.secParam aux)
-          return out.2) :=
-      hsimOut.preprocess
-        (prepare := fun p : MUForgeWithPre × List (List Bool × List Bool) =>
-          ⟨p.1.param.secParam, p.1.param.slot, p.1.param.pk, p.1.preKeys, p.2⟩)
-        (by realize_ppt)
-    exact (hpost.isOraclePPTOn (Operation := Unit)).bind_with hcont
+      simAt w.param.secParam w.param.slot w.param.pk w.preKeys postKeys) :=
+    (((hkeyGen.preprocess (prepare := fun w : MUForgeWithPre => w.param.secParam)
+      (by realize_ppt)).replicate (by realize_ppt)).isOraclePPTOn (Operation := Unit)).bind_with
+      (hsimOut.preprocess (prepare := fun p : MUForgeWithPre × List (List Bool × List Bool) =>
+        ⟨p.1.param.secParam, p.1.param.slot, p.1.param.pk, p.1.preKeys, p.2⟩) (by realize_ppt))
   have hstep1 : IsOraclePPTOn encMUForgeParam encOut (fun p : MUForgeParam => do
       let preKeys ← ProbOracleComp.sample (OracleComp.replicate p.slot (spec.keyGen p.secParam))
       let postKeys ← ProbOracleComp.sample
         (OracleComp.replicate (users p.secParam - 1 - p.slot) (spec.keyGen p.secParam))
-      let aux :=
-        if spec.exposePK then
-          encList encBits (preKeys.map Prod.fst ++ p.pk :: postKeys.map Prod.fst)
-        else []
-      let out ← ProbOracleComp.simulate
-        (spec.muForgeHandlerAtSlot users replyBound p.secParam p.slot preKeys postKeys)
-        (A p.secParam aux)
-      return out.2) := by
-    have hpre : IsPPTOn encMUForgeParam (encList (encProd encBits encBits))
-        (fun p : MUForgeParam => OracleComp.replicate p.slot (spec.keyGen p.secParam)) :=
-      (hkeyGen.preprocess (by realize_ppt)).replicate (by realize_ppt)
-    have hcont : IsOraclePPTOn (encProd encMUForgeParam (encList (encProd encBits encBits)))
-        encOut
-        (fun q : MUForgeParam × List (List Bool × List Bool) => do
-          let postKeys ← ProbOracleComp.sample
-            (OracleComp.replicate (users q.1.secParam - 1 - q.1.slot)
-              (spec.keyGen q.1.secParam))
-          let aux :=
-            if spec.exposePK then
-              encList encBits (q.2.map Prod.fst ++ q.1.pk :: postKeys.map Prod.fst)
-            else []
-          let out ← ProbOracleComp.simulate
-            (spec.muForgeHandlerAtSlot users replyBound q.1.secParam q.1.slot q.2 postKeys)
-            (A q.1.secParam aux)
-          return out.2) :=
-      hstep2.preprocess
-        (prepare := fun q : MUForgeParam × List (List Bool × List Bool) => ⟨q.1, q.2⟩)
-        (by realize_ppt)
-    exact (hpre.isOraclePPTOn (Operation := Unit)).bind_with hcont
+      simAt p.secParam p.slot p.pk preKeys postKeys) :=
+    (((hkeyGen.preprocess (prepare := fun p : MUForgeParam => p.secParam)
+      (by realize_ppt)).replicate (by realize_ppt)).isOraclePPTOn (Operation := Unit)).bind_with
+      (hstep2.preprocess (prepare := fun q : MUForgeParam × List (List Bool × List Bool) =>
+        ⟨q.1, q.2⟩) (by realize_ppt))
   have _ : IsOraclePPTOn (encProd (encProd encUnary encBits) encUnary) encOut
       (fun q : (ℕ × List Bool) × ℕ => do
         let preKeys ← ProbOracleComp.sample (OracleComp.replicate q.2 (spec.keyGen q.1.1))
         let postKeys ← ProbOracleComp.sample
           (OracleComp.replicate (users q.1.1 - 1 - q.2) (spec.keyGen q.1.1))
-        let aux :=
-          if spec.exposePK then
-            encList encBits (preKeys.map Prod.fst ++ q.1.2 :: postKeys.map Prod.fst)
-          else []
-        let out ← ProbOracleComp.simulate
-          (spec.muForgeHandlerAtSlot users replyBound q.1.1 q.2 preKeys postKeys)
-          (A q.1.1 aux)
-        return out.2) :=
-    hstep1.preprocess
-      (prepare := fun q : (ℕ × List Bool) × ℕ => ⟨q.1.1, q.1.2, q.2⟩)
+        simAt q.1.1 q.2 q.1.2 preKeys postKeys) :=
+    hstep1.preprocess (prepare := fun q : (ℕ × List Bool) × ℕ => ⟨q.1.1, q.1.2, q.2⟩)
       (by realize_ppt)
   have _ := hsampleSlot.preprocess (ComputableInPolyTime.fst encUnary encBits)
   have _ : ComputableInPolyTime (fun _ : (ℕ × List Bool) × ℕ => defaultOut)
-      (encProd (encProd encUnary encBits) encUnary) encOut :=
-    ComputableInPolyTime.const defaultOut
+      (encProd (encProd encUnary encBits) encUnary) encOut := ComputableInPolyTime.const defaultOut
   have _ : ComputableInPolyTime (fun _ : ℕ × List Bool => defaultOut)
-      (encProd encUnary encBits) encOut :=
-    ComputableInPolyTime.const defaultOut
+      (encProd encUnary encBits) encOut := ComputableInPolyTime.const defaultOut
   exact IsOraclePPTOn.isOraclePPT (by realize_ppt [muForgeToSingle])
 
 /-- Any strict-PPT forgery specification admits a polynomial-time uniform reply-length bound on
@@ -557,18 +473,18 @@ private theorem runWith_muForgeHandlerAtSlot (spec : MUForgeSpec Out LogEntry) (
     (represent := projectUserLog slot) (fun req logs => ?_) program []
   · simpa only [projectUserLog, List.filterMap_nil] using hsim.symm
   simp only [muForgeOracle, muForgeHandlerAtSlot]
-  by_cases hu : (decodeMURequest req.2).1 < users n
-  · by_cases hlt : (decodeMURequest req.2).1 < slot
+  by_cases hu : (decodeMultiKeyRequest req.2).1 < users n
+  · by_cases hlt : (decodeMultiKeyRequest req.2).1 < slot
     · simp only [hu, hlt, ↓reduceIte, list_getD_splice, hpreLen, ProbOracleComp.runWith_map,
         ProbOracleComp.runWith_sample, pmf_norm, Function.comp_def]
       congr 1 with step : 1
       cases step.2 <;> simp [projectUserLog, Nat.ne_of_lt hlt]
-    · by_cases heq : (decodeMURequest req.2).1 = slot
+    · by_cases heq : (decodeMultiKeyRequest req.2).1 = slot
       · simp only [hu, hlt, ↓reduceIte, list_getD_splice, hpreLen]
         simp only [heq, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
           singleForgeOracle, pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun step hstep => ?_
-        have htake := List.take_of_length_le (hbound (decodeMURequest req.2).2 step hstep)
+        have htake := List.take_of_length_le (hbound (decodeMultiKeyRequest req.2).2 step hstep)
         cases step.2 <;> simp [projectUserLog, htake]
       · simp only [hu, hlt, heq, ↓reduceIte, list_getD_splice, hpreLen,
           ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, pmf_norm, Function.comp_def]
@@ -576,37 +492,43 @@ private theorem runWith_muForgeHandlerAtSlot (spec : MUForgeSpec Out LogEntry) (
         cases step.2 <;> simp [projectUserLog, heq]
   · simp [hu, ProbOracleComp.runWith_pure, pmf_norm]
 
+private noncomputable def muForgeTargetWin (spec : MUForgeSpec Out LogEntry) (users : ℕ → ℕ)
+    (A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × Out)) (n slot : ℕ) : Game :=
+  ProbComp.eval (do
+    let keys ← OracleComp.replicate (users n) (spec.keyGen n)
+    let aux := if spec.exposePK then encList encBits (keys.map Prod.fst) else []
+    let out ← ((A n aux).runState (spec.muForgeOracle users n keys)).run []
+    if out.1.1 = slot then
+      let kp := keys.getD slot ([], [])
+      return spec.wins n kp.1 kp.2 (projectUserLog slot out.2) out.1.2
+    else return false : Experiment)
+
+private noncomputable def muForgeSlotWin (spec : MUForgeSpec Out LogEntry) (users : ℕ → ℕ)
+    (replyBound : ℕ → List Bool → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × Out))
+    (n slot : ℕ) : Game :=
+  ProbComp.eval (do
+    let kp ← spec.keyGen n
+    let preKeys ← OracleComp.replicate slot (spec.keyGen n)
+    let postKeys ← OracleComp.replicate (users n - 1 - slot) (spec.keyGen n)
+    let aux := if spec.exposePK then
+      encList encBits (preKeys.map Prod.fst ++ kp.1 :: postKeys.map Prod.fst) else []
+    let out ← ((ProbOracleComp.simulate
+      (spec.muForgeHandlerAtSlot users replyBound n slot preKeys postKeys)
+      (A n aux)).runState (spec.singleForgeOracle n kp.2)).run []
+    return spec.wins n kp.1 kp.2 out.2 out.1.2 : Experiment)
+
 private theorem succProbability_target_le_single_atSlot (spec : MUForgeSpec Out LogEntry)
     (users : ℕ → ℕ) (replyBound : ℕ → List Bool → ℕ)
     (A : ℕ → List Bool → FunctionOracleComp Unit (ℕ × Out)) {n slot : ℕ} (hslot : slot < users n)
     (hbound : ∀ kp ∈ (ProbComp.eval (spec.keyGen n)).support, ∀ payload,
       ∀ step ∈ (ProbComp.eval (spec.oracleStep n kp.2 payload)).support,
         step.1.length ≤ replyBound n payload) :
-    Game.succProbability (ProbComp.eval (do
-        let keys ← OracleComp.replicate (users n) (spec.keyGen n)
-        let aux := if spec.exposePK then encList encBits (keys.map Prod.fst) else []
-        let out ← ((A n aux).runState (spec.muForgeOracle users n keys)).run []
-        if out.1.1 = slot then
-          let kp := keys.getD slot ([], [])
-          return spec.wins n kp.1 kp.2 (projectUserLog slot out.2) out.1.2
-        else
-          return false : Experiment)) ≤
-      Game.succProbability (ProbComp.eval (do
-        let kp ← spec.keyGen n
-        let preKeys ← OracleComp.replicate slot (spec.keyGen n)
-        let postKeys ← OracleComp.replicate (users n - 1 - slot) (spec.keyGen n)
-        let aux :=
-          if spec.exposePK then
-            encList encBits (preKeys.map Prod.fst ++ kp.1 :: postKeys.map Prod.fst)
-          else []
-        let out ← ((ProbOracleComp.simulate
-          (spec.muForgeHandlerAtSlot users replyBound n slot preKeys postKeys)
-          (A n aux)).runState (spec.singleForgeOracle n kp.2)).run []
-        return spec.wins n kp.1 kp.2 out.2 out.1.2 : Experiment)) := by
+    Game.succProbability (spec.muForgeTargetWin users A n slot) ≤
+      Game.succProbability (spec.muForgeSlotWin users replyBound A n slot) := by
   have hlen : slot + (users n - 1 - slot + 1) = users n := by omega
   have hsplice := ProbComp.eval_replicate_splice (spec.keyGen n) slot (users n - 1 - slot)
   rw [hlen] at hsplice
-  rw [ProbComp.eval_bind, ← hsplice]
+  rw [muForgeTargetWin, muForgeSlotWin, ProbComp.eval_bind, ← hsplice]
   simp only [pmf_norm, ProbOracleComp.eval_runState]
   refine Game.succProbability_bind_mono_on_support _ fun kp hkp => ?_
   refine Game.succProbability_bind_mono_on_support _ fun preKeys hpre => ?_
@@ -622,6 +544,29 @@ private theorem succProbability_target_le_single_atSlot (spec : MUForgeSpec Out 
   by_cases htarget : target = slot
   · simp [htarget]
   · simp [htarget, Game.succProbability]
+
+private theorem succProbability_bind_le_sum {α : Type} (s : Finset ℕ) (μ : PMF α)
+    (f : α → Game) (g : ℕ → α → Game)
+    (hfg : ∀ a, Game.succProbability (f a) ≤ ∑ slot ∈ s, Game.succProbability (g slot a)) :
+    Game.succProbability (μ.bind f) ≤ ∑ slot ∈ s, Game.succProbability (μ.bind (g slot)) := by
+  have hcoe : ∀ G : Game, (Game.succProbability G : ENNReal) = G true :=
+    fun G => ENNReal.coe_toNNReal (PMF.apply_ne_top G true)
+  rw [← ENNReal.coe_le_coe]
+  push_cast
+  simp only [hcoe, PMF.bind_apply]
+  have hsum_tsum : ∀ t : Finset ℕ,
+      ∑ slot ∈ t, ∑' a, μ a * g slot a true = ∑' a, ∑ slot ∈ t, μ a * g slot a true := by
+    intro t
+    induction t using Finset.induction_on with
+    | empty => simp
+    | @insert x t hx ih => simp only [Finset.sum_insert hx, ih, tsum_add]
+  rw [hsum_tsum]
+  refine tsum_le_tsum fun a => ?_
+  rw [← Finset.mul_sum]
+  refine mul_le_mul_of_nonneg_left ?_ zero_le
+  have h := ENNReal.coe_le_coe.mpr (hfg a)
+  push_cast at h
+  simpa only [hcoe] using h
 
 /-- **Generic `n`-user forgery guessing bound**: whenever `sampleSlot n` is uniform on
 `Fin capacity` with `users n ≤ capacity` and `replyBound` bounds supported oracle replies, the
@@ -642,140 +587,43 @@ theorem succProbability_muForgeGame_le_mul_single (spec : MUForgeSpec Out LogEnt
           (spec.muForgeToSingle users sampleSlot replyBound defaultOut A) n)) := by
   by_cases hpos : 0 < users n
   · simp only [hpos, ↓reduceIte]
-    let targetWin (slot : ℕ) : Game := ProbComp.eval (do
-      let keys ← OracleComp.replicate (users n) (spec.keyGen n)
-      let aux := if spec.exposePK then encList encBits (keys.map Prod.fst) else []
-      let out ← ((A n aux).runState (spec.muForgeOracle users n keys)).run []
-      if out.1.1 = slot then
-        let kp := keys.getD slot ([], [])
-        return spec.wins n kp.1 kp.2 (projectUserLog slot out.2) out.1.2
-      else
-        return false : Experiment)
+    let slotGame (slot : ℕ) : Game :=
+      if slot < users n then spec.muForgeSlotWin users replyBound A n slot
+      else ProbComp.eval (do let kp ← spec.keyGen n; return spec.wins n kp.1 kp.2 [] defaultOut)
     have hsplit : Game.succProbability (ProbComp.eval (spec.muForgeGame users A n)) ≤
-        ∑ slot ∈ Finset.range (users n), Game.succProbability (targetWin slot) := by
-      let body (keys : List (List Bool × List Bool))
-          (out : (ℕ × Out) × List (ℕ × LogEntry)) : Bool :=
-        if out.1.1 < users n then
-          let kp := keys.getD out.1.1 ([], [])
-          spec.wins n kp.1 kp.2 (projectUserLog out.1.1 out.2) out.1.2
-        else false
-      let bodyAt (slot : ℕ) (keys : List (List Bool × List Bool))
-          (out : (ℕ × Out) × List (ℕ × LogEntry)) : Bool :=
-        if out.1.1 = slot then
-          let kp := keys.getD slot ([], [])
-          spec.wins n kp.1 kp.2 (projectUserLog slot out.2) out.1.2
-        else false
-      have hpoint (keys : List (List Bool × List Bool))
-          (out : (ℕ × Out) × List (ℕ × LogEntry)) :
-          Game.succProbability (PMF.pure (body keys out)) ≤
-            ∑ slot ∈ Finset.range (users n),
-              Game.succProbability (PMF.pure (bodyAt slot keys out)) := by
-        dsimp only [body, bodyAt]
-        by_cases hu : out.1.1 < users n
-        · simp only [hu, ↓reduceIte]
-          have hmem : out.1.1 ∈ Finset.range (users n) := Finset.mem_range.mpr hu
-          refine le_trans ?_ (Finset.single_le_sum (fun _ _ => zero_le) hmem)
-          simp
-        · simp [hu, Game.succProbability]
-      have hlift : ∀ {α : Type} (μ : PMF α) (f : α → Game) (g : ℕ → α → Game),
-          (∀ a, Game.succProbability (f a) ≤
-            ∑ slot ∈ Finset.range (users n), Game.succProbability (g slot a)) →
-          Game.succProbability (μ.bind f) ≤
-            ∑ slot ∈ Finset.range (users n), Game.succProbability (μ.bind (g slot)) := by
-        intro α μ f g hfg
-        have hcoe : ∀ G : Game, (Game.succProbability G : ENNReal) = G true :=
-          fun G => ENNReal.coe_toNNReal (PMF.apply_ne_top G true)
-        rw [← ENNReal.coe_le_coe]
-        push_cast
-        simp only [hcoe, PMF.bind_apply]
-        have hsum_tsum : ∀ s : Finset ℕ,
-            ∑ slot ∈ s, ∑' a, μ a * g slot a true =
-              ∑' a, ∑ slot ∈ s, μ a * g slot a true := by
-          intro s
-          induction s using Finset.induction_on with
-          | empty => simp
-          | @insert x s hx ih => simp only [Finset.sum_insert hx, ih, tsum_add]
-        rw [hsum_tsum]
-        refine tsum_le_tsum fun a => ?_
-        rw [← Finset.mul_sum]
-        refine mul_le_mul_of_nonneg_left ?_ zero_le
-        have h := ENNReal.coe_le_coe.mpr (hfg a)
-        push_cast at h
-        simpa only [hcoe] using h
-      simp only [muForgeGame, targetWin, ProbComp.eval_bind]
-      refine hlift _ _ _ fun keys => ?_
-      refine hlift _ _ _ fun out => ?_
-      have hite : ∀ (p : Prop) [Decidable p] (b : Bool),
-          ProbComp.eval (if p then (return b : Experiment) else return false) =
-            PMF.pure (if p then b else false) := by
-        intro p _ b
-        split_ifs <;> simp [ProbComp.eval_pure]
-      simpa only [hite, body, bodyAt] using hpoint keys out
+        ∑ slot ∈ Finset.range (users n),
+          Game.succProbability (spec.muForgeTargetWin users A n slot) := by
+      simp only [muForgeGame, muForgeTargetWin, ProbComp.eval_bind]
+      refine succProbability_bind_le_sum _ _ _ _ fun keys =>
+        succProbability_bind_le_sum _ _ _ _ fun out => ?_
+      by_cases hu : out.1.1 < users n
+      · simp only [hu, ↓reduceIte]
+        refine le_trans ?_
+          (Finset.single_le_sum (fun _ _ => zero_le) (Finset.mem_range.mpr hu))
+        simp
+      · simp [hu, Game.succProbability]
     have hsingleEq :
         ProbComp.eval (spec.singleForgeGame
           (spec.muForgeToSingle users sampleSlot replyBound defaultOut A) n) =
-        (PMF.uniformOfFintype (Fin capacity)).bind fun i =>
-          if i.val < users n then
-            ProbComp.eval (do
-              let kp ← spec.keyGen n
-              let preKeys ← OracleComp.replicate i.val (spec.keyGen n)
-              let postKeys ← OracleComp.replicate (users n - 1 - i.val) (spec.keyGen n)
-              let aux :=
-                if spec.exposePK then
-                  encList encBits (preKeys.map Prod.fst ++ kp.1 :: postKeys.map Prod.fst)
-                else []
-              let out ← ((ProbOracleComp.simulate
-                (spec.muForgeHandlerAtSlot users replyBound n i.val preKeys postKeys)
-                (A n aux)).runState (spec.singleForgeOracle n kp.2)).run []
-              return spec.wins n kp.1 kp.2 out.2 out.1.2 : Experiment)
-          else
-            ProbComp.eval (do
-              let kp ← spec.keyGen n
-              return spec.wins n kp.1 kp.2 [] defaultOut : Experiment) := by
-      simp only [singleForgeGame, muForgeToSingle, hpos, ↓reduceIte, ProbComp.eval_bind,
+        (PMF.uniformOfFintype (Fin capacity)).bind fun i => slotGame i.val := by
+      simp only [singleForgeGame, muForgeToSingle, hpos, ↓reduceIte,
         ProbOracleComp.eval_runState, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        hlaw hpos, PMF.bind_map, PMF.bind_bind, Function.comp_def]
-      rw [PMF.bind_comm]
-      congr 1 with i : 1
+        hlaw hpos, pmf_norm, Function.comp_def]
+      pmf_swap with i
       by_cases hi : i.val < users n
-      · simp only [hi, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-          ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.bind_map, PMF.bind_bind,
-          PMF.pure_bind, Function.comp_def]
+      · simp only [slotGame, muForgeSlotWin, hi, ↓reduceIte, ProbOracleComp.eval_runState,
+          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+          pmf_norm, Function.comp_def]
         cases spec.exposePK <;> simp
-      · simp [hi, ProbOracleComp.runWith_pure, pmf_norm]
-    rw [hsingleEq, Game.succProbability_uniform, Fintype.card_fin]
-    have hcap0 : (capacity : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne capacity)
-    rw [mul_div_cancel₀ _ hcap0]
-    refine hsplit.trans ?_
-    let slotGame (slot : ℕ) : Game :=
-      if slot < users n then
-        ProbComp.eval (do
-          let kp ← spec.keyGen n
-          let preKeys ← OracleComp.replicate slot (spec.keyGen n)
-          let postKeys ← OracleComp.replicate (users n - 1 - slot) (spec.keyGen n)
-          let aux :=
-            if spec.exposePK then
-              encList encBits (preKeys.map Prod.fst ++ kp.1 :: postKeys.map Prod.fst)
-            else []
-          let out ← ((ProbOracleComp.simulate
-            (spec.muForgeHandlerAtSlot users replyBound n slot preKeys postKeys)
-            (A n aux)).runState (spec.singleForgeOracle n kp.2)).run []
-          return spec.wins n kp.1 kp.2 out.2 out.1.2 : Experiment)
-      else
-        ProbComp.eval (do
-          let kp ← spec.keyGen n
-          return spec.wins n kp.1 kp.2 [] defaultOut : Experiment)
-    change _ ≤ ∑ i : Fin capacity, Game.succProbability (slotGame i.val)
-    rw [Fin.sum_univ_eq_sum_range (f := fun slot => Game.succProbability (slotGame slot))]
-    calc
-      ∑ slot ∈ Finset.range (users n), Game.succProbability (targetWin slot)
-        ≤ ∑ slot ∈ Finset.range (users n), Game.succProbability (slotGame slot) := by
-          refine Finset.sum_le_sum fun slot hslot => ?_
-          have hlt : slot < users n := Finset.mem_range.mp hslot
-          simp only [slotGame, hlt, ↓reduceIte]
-          exact spec.succProbability_target_le_single_atSlot users replyBound A hlt hbound
-      _ ≤ ∑ slot ∈ Finset.range capacity, Game.succProbability (slotGame slot) :=
-          Finset.sum_le_sum_of_subset (Finset.range_mono hcap)
+      · simp [slotGame, hi, ProbOracleComp.runWith_pure, pmf_norm, PMF.map]
+    rw [hsingleEq, Game.succProbability_uniform, Fintype.card_fin,
+      mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr (NeZero.ne capacity)),
+      Fin.sum_univ_eq_sum_range (f := fun slot => Game.succProbability (slotGame slot))]
+    exact hsplit.trans ((Finset.sum_le_sum fun slot hslot => by
+      have hlt : slot < users n := Finset.mem_range.mp hslot
+      simp only [slotGame, hlt, ↓reduceIte]
+      exact spec.succProbability_target_le_single_atSlot users replyBound A hlt hbound).trans
+        (Finset.sum_le_sum_of_subset (Finset.range_mono hcap)))
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muForgeGame, Game.succProbability, pmf_norm]
 
@@ -794,7 +642,7 @@ theorem succProbability_muForgeGame_le_mul_unif (spec : MUForgeSpec Out LogEntry
   by_cases hpos : 0 < users n
   · have : NeZero (users n) := ⟨Nat.ne_of_gt hpos⟩
     have h := spec.succProbability_muForgeGame_le_mul_single users (muUniformSlot users)
-      replyBound defaultOut A n (users n) le_rfl (fun _ => eval_muUniformSlot hpos) hbound
+      replyBound defaultOut A n (users n) le_rfl (fun _ => eval_muUniformSlot) hbound
     simpa only [hpos, ↓reduceIte] using h
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muForgeGame, Game.succProbability, pmf_norm]
@@ -812,18 +660,11 @@ theorem succProbability_muForgeGame_le_two_mul_dyadic (spec : MUForgeSpec Out Lo
         Game.succProbability (ProbComp.eval (spec.singleForgeGame
           (spec.muForgeToSingle users (muDyadicSlot users) replyBound defaultOut A) n)) := by
   by_cases hpos : 0 < users n
-  · have hcap : users n ≤ dyadicSize (users n - 1) := by
-      have hlt := lt_dyadicSize (users n - 1)
-      omega
-    have hle : dyadicSize (users n - 1) ≤ 2 * users n := by
-      have h := dyadicSize_le (users n - 1)
-      omega
-    have : NeZero (dyadicSize (users n - 1)) := ⟨Nat.ne_of_gt (dyadicSize_pos _)⟩
+  · refine le_two_mul_of_dyadic_bound hpos fun hcap => ?_
     have h := spec.succProbability_muForgeGame_le_mul_single users (muDyadicSlot users)
       replyBound defaultOut A n (dyadicSize (users n - 1)) hcap
       (fun _ => eval_muDyadicSlot hpos) hbound
-    simp only [hpos, ↓reduceIte] at h
-    exact h.trans (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle) zero_le)
+    simpa only [hpos, ↓reduceIte] using h
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muForgeGame, Game.succProbability, pmf_norm]
 

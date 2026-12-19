@@ -14,12 +14,12 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -31,11 +31,11 @@ two-channel oracles).
 
 Given a single-user key-generation and oracle pair `(genReal, realOracle)` and
 `(genIdeal, idealOracle)`, the multi-user lift (`muOracleGame`) samples `users n` independent user
-keys via `OracleComp.replicate (users n)` and routes each framed query `encMURequest (u, payload)`
-(decoded by `decodeMURequest`) to user `u`'s key when `u < users n`, returning `[]` on
-out-of-range user indices. Because the user index is framed in the request word, the operation
-type `Op` remains finite for arbitrary polynomially growing user schedules `users : ℕ → ℕ`,
-matching `IsOraclePPT`.
+keys via `OracleComp.replicate (users n)` and routes each framed query
+`encMultiKeyRequest (u, payload)` (decoded by `decodeMultiKeyRequest`) to user `u`'s key when
+`u < users n`, returning `[]` on out-of-range user indices. Because the user index is framed in
+the request word, the operation type `Op` remains finite for arbitrary polynomially growing user
+schedules `users : ℕ → ℕ`, matching `IsOraclePPT`.
 
 The generic hybrid reductions place real user keys on slots `< slot`, forward slot `slot` to the
 external single-user challenge oracle (capping external replies at `replyBound`), and place ideal
@@ -49,20 +49,20 @@ user keys on slots `> slot`:
 * `muToSingleUserHybrid`: sampled hybrid reduction parameterized by `sampleSlot : ℕ → ProbComp ℕ`,
   certified `IsOraclePPT` (`isOraclePPT_muToSingleUserHybrid`) whenever `sampleSlot` is strict PPT,
   preserving query budgets (`isQueryBounded_muToSingleUserHybrid`). With `muUniformSlot`, it gives
-  the exact factor-`users n` concrete bound (`advantage_muOracleGame_le_mul_unif`,
-  `coe_advantage_muOracleGame_le_mul_unif`); with `muDyadicSlot`, it is strictly fair-coin oracle
-  PPT with factor at most `2 * users n` (`advantage_muOracleGame_le_two_mul_dyadic`) and proves
-  asymptotic multi-user indistinguishability (`indistinguishable_muOracleGame`) for any unary
-  polynomial-time user count `users : ℕ → ℕ`.
+  the exact factor-`users n` concrete bound (`advantage_muOracleGame_le_mul_unif`); with
+  `muDyadicSlot`, it is strictly fair-coin oracle PPT with factor at most `2 * users n`
+  (`advantage_muOracleGame_le_two_mul_dyadic`) and proves asymptotic multi-user
+  indistinguishability (`indistinguishable_muOracleGame`) for any unary polynomial-time user count
+  `users : ℕ → ℕ`.
 
 ## Main definitions
 
-* `Cslib.Crypto.encMURequest`, `Cslib.Crypto.decodeMURequest`: canonical framed `(user, payload)`
-  encoding and total decoder for multi-user oracle queries.
-* `Cslib.Crypto.singleUserOracleGame`, `Cslib.Crypto.muOracleGame`, `Cslib.Crypto.muAdvantage`:
-  single-user and `users n`-user oracle experiments and canonical `ℝ≥0` multi-user advantage.
-* `Cslib.Crypto.muOracleHandlerAtSlot`, `Cslib.Crypto.muToSingleUserAtSlot`,
-  `Cslib.Crypto.muToSingleUserHybrid`: fixed-slot and sampled single-user hybrid reductions.
+* `Cslib.Crypto.encMultiKeyRequest`, `Cslib.Crypto.decodeMultiKeyRequest`: canonical framed
+  `(user, payload)` encoding and total decoder for single-port multi-user oracle queries.
+* `Cslib.Crypto.singleUserOracleGame`, `Cslib.Crypto.muOracleGame`: single-user and `users n`-user
+  oracle experiments.
+* `Cslib.Crypto.muToSingleUserAtSlot`, `Cslib.Crypto.muToSingleUserHybrid`: fixed-slot and sampled
+  single-user hybrid reductions.
 
 ## Main results
 
@@ -89,9 +89,9 @@ open scoped BigOperators NNReal
 
 /-! ### Canonical Multi-User Request Framing -/
 
-/-- Canonical multi-user oracle query encoding: framed unary user index (`encUnary`) followed by
-the raw payload word (`encBits`). -/
-abbrev encMURequest : (ℕ × List Bool) ↪ List Bool := encProd encUnary encBits
+/-- Single-port encoding of a multi-key / multi-user query: a framed unary user/channel index
+(`encUnary`) followed by the raw query bits (`encBits`). -/
+abbrev encMultiKeyRequest : (ℕ × List Bool) ↪ List Bool := encProd encUnary encBits
 
 /-- Encoding of a single-user oracle input `(n, (key, (op, payload)))`: unary security parameter,
 secret key bit word, operation tag encoded by `encOp`, and request payload bit word. -/
@@ -99,17 +99,17 @@ abbrev encMUOracleInput {Op : Type} (encOp : Op ↪ List Bool) :
     ℕ × List Bool × Op × List Bool ↪ List Bool :=
   encProd encUnary (encProd encBits (encProd encOp encBits))
 
-/-- Total decoder for a multi-user oracle query word: reads the length of the first delimited
-field as the unary user index and the remaining suffix as the payload word. -/
-@[expose] def decodeMURequest (word : List Bool) : ℕ × List Bool :=
+/-- Decode a single-port multi-key / multi-user query word into `(user, query)` by taking the
+length of the first delimited field as the unary index and the remaining suffix as query bits. -/
+@[expose] def decodeMultiKeyRequest (word : List Bool) : ℕ × List Bool :=
   ((undelimit word).length, dropDelimited word)
 
-/-- Decoding an `encMURequest`-encoded pair recovers both the user index and the payload word. -/
-theorem decodeMURequest_encode (req : ℕ × List Bool) :
-    decodeMURequest (encMURequest req) = req := by
+/-- Decoding an `encMultiKeyRequest`-framed request recovers both the user index and the query. -/
+theorem decodeMultiKeyRequest_encode (req : ℕ × List Bool) :
+    decodeMultiKeyRequest (encMultiKeyRequest req) = req := by
   rcases req with ⟨user, payload⟩
-  simp only [decodeMURequest, encMURequest, undelimit_encProd, dropDelimited_encProd_encBits,
-    encUnary_apply, List.length_replicate]
+  simp only [decodeMultiKeyRequest, encMultiKeyRequest, undelimit_encProd,
+    dropDelimited_encProd_encBits, encUnary_apply, List.length_replicate]
 
 /-! ### Generic Single-User and Multi-User Oracle Games -/
 
@@ -123,28 +123,18 @@ and run `A n []` against `oracle n k`. -/
 
 /-- Multi-user interactive oracle experiment with `users n` independent users over channel type
 `Op`: sample `users n` independent keys via `OracleComp.replicate (users n) (genKey n)`, decode
-each query word via `decodeMURequest`, answer in-range user indices `u < users n` with user `u`'s
-key, and return `[]` for out-of-range user indices. -/
+each query word via `decodeMultiKeyRequest`, answer in-range user indices `u < users n` with user
+`u`'s key, and return `[]` for out-of-range user indices. -/
 @[expose] def muOracleGame {Op : Type} (users : ℕ → ℕ) (genKey : ℕ → ProbComp (List Bool))
     (oracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
     (A : ℕ → List Bool → FunctionOracleComp Op Bool) (n : ℕ) : Experiment := do
   let keys ← OracleComp.replicate (users n) (genKey n)
   (A n []).run fun req =>
-    let decoded := decodeMURequest req.2
+    let decoded := decodeMultiKeyRequest req.2
     if decoded.1 < users n then
       oracle n (keys.getD decoded.1 []) (req.1, decoded.2)
     else
       pure []
-
-/-- Canonical `ℝ≥0` multi-user distinguishing advantage between two `users n`-user oracle
-experiments, defined directly via `Game.advantage`. -/
-noncomputable abbrev muAdvantage {Op : Type} (users : ℕ → ℕ)
-    (genReal genIdeal : ℕ → ProbComp (List Bool))
-    (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
-    (A : ℕ → List Bool → FunctionOracleComp Op Bool) (n : ℕ) : ℝ≥0 :=
-  Game.advantage
-    (ProbComp.eval (muOracleGame users genReal realOracle A n))
-    (ProbComp.eval (muOracleGame users genIdeal idealOracle A n))
 
 /-! ### Generic Single-User Hybrid Reductions -/
 
@@ -152,11 +142,11 @@ noncomputable abbrev muAdvantage {Op : Type} (users : ℕ → ℕ)
 `< slot` with `realOracle` under `realKeys`, forwards index `slot` to the external single-user
 oracle (truncating the reply to `replyBound n payload`), answers indices `> slot` with
 `idealOracle` under `idealKeys`, and answers out-of-range indices with `[]`. -/
-@[expose] def muOracleHandlerAtSlot {Op : Type} (users : ℕ → ℕ)
+private def muOracleHandlerAtSlot {Op : Type} (users : ℕ → ℕ)
     (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
     (replyBound : ℕ → List Bool → ℕ) (n slot : ℕ) (realKeys idealKeys : List (List Bool))
     (req : Op × List Bool) : FunctionOracleComp Op (List Bool) :=
-  let decoded := decodeMURequest req.2
+  let decoded := decodeMultiKeyRequest req.2
   if decoded.1 < users n then
     if decoded.1 < slot then
       ProbOracleComp.sample (realOracle n (realKeys.getD decoded.1 []) (req.1, decoded.2))
@@ -170,8 +160,8 @@ oracle (truncating the reply to `replyBound n payload`), answers indices `> slot
 
 /-- Fixed-slot multi-user-to-single-user hybrid distinguisher: samples `slot` independent real
 keys (slots `< slot`) and `users n - 1 - slot` independent ideal keys (slots `> slot`), then
-simulates `A n []` using `muOracleHandlerAtSlot` with the external challenge oracle at `slot`. -/
-@[expose] def muToSingleUserAtSlot {Op : Type} (users : ℕ → ℕ)
+simulates `A n []` with the external challenge oracle at `slot`. -/
+def muToSingleUserAtSlot {Op : Type} (users : ℕ → ℕ)
     (genReal genIdeal : ℕ → ProbComp (List Bool))
     (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
     (replyBound : ℕ → List Bool → ℕ)
@@ -188,7 +178,7 @@ simulates `A n []` using `muOracleHandlerAtSlot` with the external challenge ora
 `sampleSlot n`; when `slot < users n`, runs `muToSingleUserAtSlot` with real keys `< slot`, the
 external challenge oracle at `slot`, and ideal keys `> slot`; otherwise outputs `false` without
 querying the external oracle. -/
-@[expose] def muToSingleUserHybrid {Op : Type} (users : ℕ → ℕ) (sampleSlot : ℕ → ProbComp ℕ)
+def muToSingleUserHybrid {Op : Type} (users : ℕ → ℕ) (sampleSlot : ℕ → ProbComp ℕ)
     (genReal genIdeal : ℕ → ProbComp (List Bool))
     (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
     (replyBound : ℕ → List Bool → ℕ)
@@ -311,37 +301,36 @@ private theorem isOraclePPTOn_muOracleHandlerAtSlot {Op : Type} [DecidableEq Op]
     IsOraclePPTOn (encStatelessHandlerCall encMUOracleCaller encOp) encBits
       (fun p => muOracleHandlerAtSlot users realOracle idealOracle replyBound
         p.1.secParam p.1.slot p.1.realKeys p.1.idealKeys p.2) := by
-  have hrealCall : IsPPTOn (encMUOracleCall Op encOp) encBits
+  have _ : IsPPTOn (encMUOracleCall Op encOp) encBits
       (fun c : MUOracleCall Op => realOracle c.caller.secParam
-        (c.caller.realKeys.getD (decodeMURequest c.word).1 [])
-        (c.op, (decodeMURequest c.word).2)) :=
+        (c.caller.realKeys.getD (decodeMultiKeyRequest c.word).1 [])
+        (c.op, (decodeMultiKeyRequest c.word).2)) :=
     hrealOracle.preprocess
       (prepare := fun c : MUOracleCall Op =>
-        (c.caller.secParam, c.caller.realKeys.getD (decodeMURequest c.word).1 [],
-          c.op, (decodeMURequest c.word).2))
-      (by realize_ppt [decodeMURequest])
-  have hidealCall : IsPPTOn (encMUOracleCall Op encOp) encBits
+        (c.caller.secParam, c.caller.realKeys.getD (decodeMultiKeyRequest c.word).1 [],
+          c.op, (decodeMultiKeyRequest c.word).2))
+      (by realize_ppt [decodeMultiKeyRequest])
+  have _ : IsPPTOn (encMUOracleCall Op encOp) encBits
       (fun c : MUOracleCall Op => idealOracle c.caller.secParam
-        (c.caller.idealKeys.getD ((decodeMURequest c.word).1 - c.caller.slot - 1) [])
-        (c.op, (decodeMURequest c.word).2)) :=
+        (c.caller.idealKeys.getD ((decodeMultiKeyRequest c.word).1 - c.caller.slot - 1) [])
+        (c.op, (decodeMultiKeyRequest c.word).2)) :=
     hidealOracle.preprocess
       (prepare := fun c : MUOracleCall Op =>
         (c.caller.secParam,
-          c.caller.idealKeys.getD ((decodeMURequest c.word).1 - c.caller.slot - 1) [],
-          c.op, (decodeMURequest c.word).2))
-      (by realize_ppt [decodeMURequest])
-  have hqueryCall : IsOraclePPTOn (encMUOracleCall Op encOp) encBits
+          c.caller.idealKeys.getD ((decodeMultiKeyRequest c.word).1 - c.caller.slot - 1) [],
+          c.op, (decodeMultiKeyRequest c.word).2))
+      (by realize_ppt [decodeMultiKeyRequest])
+  have _ : IsOraclePPTOn (encMUOracleCall Op encOp) encBits
       (fun c : MUOracleCall Op => List.take (replyBound c.caller.secParam
-        (decodeMURequest c.word).2) <$>
-        ProbOracleComp.query (c.op, (decodeMURequest c.word).2)) :=
+        (decodeMultiKeyRequest c.word).2) <$>
+        ProbOracleComp.query (c.op, (decodeMultiKeyRequest c.word).2)) :=
     IsOraclePPTOn.query_take_with (opEncoding := encOp)
-      (by realize_ppt)
-      (by realize_ppt [decodeMURequest])
-      (by realize_ppt [decodeMURequest])
+      (by realize_ppt) (by realize_ppt [decodeMultiKeyRequest])
+      (by realize_ppt [decodeMultiKeyRequest])
   have hcall : IsOraclePPTOn (encMUOracleCall Op encOp) encBits
       (fun c : MUOracleCall Op => muOracleHandlerAtSlot users realOracle idealOracle replyBound
         c.caller.secParam c.caller.slot c.caller.realKeys c.caller.idealKeys (c.op, c.word)) := by
-    realize_ppt [muOracleHandlerAtSlot, decodeMURequest]
+    realize_ppt [muOracleHandlerAtSlot, decodeMultiKeyRequest]
   exact hcall.preprocess (input := encStatelessHandlerCall encMUOracleCaller encOp)
     (prepare := fun p : MUOracleCaller × (Op × List Bool) => ⟨p.1, p.2.1, p.2.2⟩)
     (by realize_ppt)
@@ -376,8 +365,7 @@ private theorem isOraclePPTOn_muToSingleUserAtSlotParam {Op : Type} [DecidableEq
           caller.secParam caller.slot caller.realKeys caller.idealKeys)
         (A caller.secParam [])) :=
     hA.isOraclePPTOn_simulate (input := encMUOracleCaller) (operationEncoding := encOp)
-      (prepare := fun caller => (caller.secParam, ([] : List Bool)))
-      (by realize_ppt)
+      (prepare := fun caller => (caller.secParam, ([] : List Bool))) (by realize_ppt)
       (isOraclePPTOn_muOracleHandlerAtSlot husers hrealOracle hidealOracle hreplyBound)
   have hstep2 : IsOraclePPTOn encMUOracleWithReal encBool (fun w : MUOracleWithReal => do
       let idealKeys ← ProbOracleComp.sample
@@ -387,21 +375,16 @@ private theorem isOraclePPTOn_muToSingleUserAtSlotParam {Op : Type} [DecidableEq
         (muOracleHandlerAtSlot users realOracle idealOracle replyBound
           w.param.secParam w.param.slot w.realKeys idealKeys)
         (A w.param.secParam [])) := by
-    have _ : IsPPTOn encMUOracleWithReal (encList encBits)
-        (fun w : MUOracleWithReal =>
-          OracleComp.replicate (users w.param.secParam - 1 - w.param.slot)
-            (genIdeal w.param.secParam)) :=
+    have _ : IsPPTOn encMUOracleWithReal (encList encBits) (fun w : MUOracleWithReal =>
+        OracleComp.replicate (users w.param.secParam - 1 - w.param.slot)
+          (genIdeal w.param.secParam)) :=
       (hgenIdeal.preprocess (by realize_ppt)).replicate (by realize_ppt)
     have _ : IsOraclePPTOn (encProd encMUOracleWithReal (encList encBits)) encBool
-        (fun p : MUOracleWithReal × List (List Bool) =>
-          ProbOracleComp.simulate
-            (muOracleHandlerAtSlot users realOracle idealOracle replyBound
-              p.1.param.secParam p.1.param.slot p.1.realKeys p.2)
-            (A p.1.param.secParam [])) :=
-      hsim.preprocess
-        (prepare := fun p : MUOracleWithReal × List (List Bool) =>
-          ⟨p.1.param.secParam, p.1.param.slot, p.1.realKeys, p.2⟩)
-        (by realize_ppt)
+        (fun p : MUOracleWithReal × List (List Bool) => ProbOracleComp.simulate
+          (muOracleHandlerAtSlot users realOracle idealOracle replyBound
+            p.1.param.secParam p.1.param.slot p.1.realKeys p.2) (A p.1.param.secParam [])) :=
+      hsim.preprocess (prepare := fun p : MUOracleWithReal × List (List Bool) =>
+        ⟨p.1.param.secParam, p.1.param.slot, p.1.realKeys, p.2⟩) (by realize_ppt)
     realize_ppt
   have _ : IsPPTOn encMUOracleParam (encList encBits)
       (fun p : MUOracleParam => OracleComp.replicate p.slot (genReal p.secParam)) :=
@@ -412,8 +395,7 @@ private theorem isOraclePPTOn_muToSingleUserAtSlotParam {Op : Type} [DecidableEq
           (OracleComp.replicate (users p.1.secParam - 1 - p.1.slot) (genIdeal p.1.secParam))
         ProbOracleComp.simulate
           (muOracleHandlerAtSlot users realOracle idealOracle replyBound
-            p.1.secParam p.1.slot p.2 idealKeys)
-          (A p.1.secParam [])) :=
+            p.1.secParam p.1.slot p.2 idealKeys) (A p.1.secParam [])) :=
     hstep2.preprocess (prepare := fun p : MUOracleParam × List (List Bool) => ⟨p.1, p.2⟩)
       (by realize_ppt)
   realize_ppt
@@ -502,24 +484,25 @@ theorem exists_muOracle_reply_length_bound {Op : Type} [Finite Op] {encOp : Op �
   let bound (n : ℕ) (w : List Bool) : ℕ :=
     coR * (2 * n + 2 * (ckR * (n + 1) ^ dkR) + 2 * opMax + w.length + 7) ^ doR +
       coI * (2 * n + 2 * (ckI * (n + 1) ^ dkI) + 2 * opMax + w.length + 7) ^ doI
-  refine ⟨bound, by dsimp only [bound]; fun_prop, fun n k hk req r hr => ?_,
-    fun n k hk req r hr => ?_⟩
-  · have hkr := hlenKR n k hk
-    have hor := hlenOR (n, k, req) r hr
+  have hbranch : ∀ {gen : ℕ → ProbComp (List Bool)}
+      {oracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool)} {ck dk co do_ : ℕ},
+      (∀ n k, k ∈ (ProbComp.eval (gen n)).support →
+        (encBits k).length ≤ ck * ((encUnary n).length + 1) ^ dk) →
+      (∀ p r, r ∈ (ProbComp.eval (oracle p.1 p.2.1 p.2.2)).support →
+        (encBits r).length ≤ co * ((encMUOracleInput encOp p).length + 1) ^ do_) →
+      ∀ n, ∀ k ∈ (ProbComp.eval (gen n)).support, ∀ req,
+        ∀ r ∈ (ProbComp.eval (oracle n k req)).support,
+          r.length ≤
+            co * (2 * n + 2 * (ck * (n + 1) ^ dk) + 2 * opMax + req.2.length + 7) ^ do_ := by
+    intro gen oracle ck dk co do_ hlenK hlenO n k hk req r hr
+    have hkr := hlenK n k hk
+    have hor := hlenO (n, k, req) r hr
     have hop : (encOp req.1).length ≤ opMax :=
       Finset.le_sup (f := fun op : Op => (encOp op).length) (Finset.mem_univ req.1)
-    have hle :
-        r.length ≤ coR * (2 * n + 2 * (ckR * (n + 1) ^ dkR) + 2 * opMax + req.2.length + 7) ^ doR :=
-      hor.trans (Nat.mul_le_mul_left coR (Nat.pow_le_pow_left (by enc_len at hkr ⊢) doR))
-    exact hle.trans (Nat.le_add_right _ _)
-  · have hki := hlenKI n k hk
-    have hoi := hlenOI (n, k, req) r hr
-    have hop : (encOp req.1).length ≤ opMax :=
-      Finset.le_sup (f := fun op : Op => (encOp op).length) (Finset.mem_univ req.1)
-    have hle :
-        r.length ≤ coI * (2 * n + 2 * (ckI * (n + 1) ^ dkI) + 2 * opMax + req.2.length + 7) ^ doI :=
-      hoi.trans (Nat.mul_le_mul_left coI (Nat.pow_le_pow_left (by enc_len at hki ⊢) doI))
-    exact hle.trans (Nat.le_add_left _ _)
+    exact hor.trans (Nat.mul_le_mul_left co (Nat.pow_le_pow_left (by enc_len at hkr ⊢) do_))
+  refine ⟨bound, by dsimp only [bound]; fun_prop,
+    fun n k hk req r hr => (hbranch hlenKR hlenOR n k hk req r hr).trans (Nat.le_add_right _ _),
+    fun n k hk req r hr => (hbranch hlenKI hlenOI n k hk req r hr).trans (Nat.le_add_left _ _)⟩
 
 end Efficiency
 
@@ -534,7 +517,7 @@ private def muOracleHybridGame {Op : Type} (users : ℕ → ℕ)
   let realKeys ← OracleComp.replicate k (genReal n)
   let idealKeys ← OracleComp.replicate (users n - k) (genIdeal n)
   (A n []).run fun req =>
-    let decoded := decodeMURequest req.2
+    let decoded := decodeMultiKeyRequest req.2
     if decoded.1 < users n then
       if decoded.1 < k then
         realOracle n (realKeys.getD decoded.1 []) (req.1, decoded.2)
@@ -605,22 +588,23 @@ private theorem eval_singleUserOracleGame_real_atSlot {Op : Type} (users : ℕ �
   rw [ProbOracleComp.eval_run, ProbOracleComp.eval_run]
   congr 2 with req : 1
   simp only [muOracleHandlerAtSlot]
-  by_cases hu : (decodeMURequest req.2).1 < users n
-  · by_cases hlt : (decodeMURequest req.2).1 < slot
-    · have hlt1 : (decodeMURequest req.2).1 < slot + 1 := by omega
+  by_cases hu : (decodeMultiKeyRequest req.2).1 < users n
+  · by_cases hlt : (decodeMultiKeyRequest req.2).1 < slot
+    · have hlt1 : (decodeMultiKeyRequest req.2).1 < slot + 1 := by omega
       simp only [hu, hlt, hlt1, ↓reduceIte, ProbOracleComp.run_sample,
         list_getD_append_singleton, hpreLen]
-    · by_cases heq : (decodeMURequest req.2).1 = slot
-      · have hlt1 : (decodeMURequest req.2).1 < slot + 1 := by omega
+    · by_cases heq : (decodeMultiKeyRequest req.2).1 = slot
+      · have hlt1 : (decodeMultiKeyRequest req.2).1 < slot + 1 := by omega
         simp only [hu, hlt, hlt1, ↓reduceIte, list_getD_append_singleton, hpreLen]
         simp only [heq, ↓reduceIte, ProbOracleComp.run_map, ProbOracleComp.run_query,
           ProbComp.eval_map]
         exact (PMF.map_congr_on_support _ _ id fun r hr =>
-          List.take_of_length_le (hboundR k hk (req.1, (decodeMURequest req.2).2) r hr)).trans
+          List.take_of_length_le
+            (hboundR k hk (req.1, (decodeMultiKeyRequest req.2).2) r hr)).trans
           (PMF.map_id _)
-      · have hnot : ¬ (decodeMURequest req.2).1 < slot + 1 := by omega
-        have hidx : (decodeMURequest req.2).1 - slot - 1 =
-            (decodeMURequest req.2).1 - (slot + 1) := by omega
+      · have hnot : ¬ (decodeMultiKeyRequest req.2).1 < slot + 1 := by omega
+        have hidx : (decodeMultiKeyRequest req.2).1 - slot - 1 =
+            (decodeMultiKeyRequest req.2).1 - (slot + 1) := by omega
         simp only [hu, hlt, heq, hnot, ↓reduceIte, ProbOracleComp.run_sample, hidx]
   · simp only [hu, ↓reduceIte, ProbOracleComp.run_pure]
 
@@ -652,10 +636,11 @@ private theorem eval_singleUserOracleGame_ideal_atSlot {Op : Type} (users : ℕ 
   · simp only [ProbOracleComp.run_map, ProbOracleComp.run_query, ProbComp.eval_map,
       heq, Nat.sub_self, List.getD_cons_zero]
     exact (PMF.map_congr_on_support _ _ id fun r hr =>
-      List.take_of_length_le (hboundI k hk (req.1, (decodeMURequest req.2).2) r hr)).trans
+      List.take_of_length_le (hboundI k hk (req.1, (decodeMultiKeyRequest req.2).2) r hr)).trans
       (PMF.map_id _)
   · simp only [ProbOracleComp.run_sample]
-    have hpos : (decodeMURequest req.2).1 - slot = ((decodeMURequest req.2).1 - slot - 1) + 1 := by
+    have hpos : (decodeMultiKeyRequest req.2).1 - slot =
+        ((decodeMultiKeyRequest req.2).1 - slot - 1) + 1 := by
       omega
     conv_rhs => rw [hpos, List.getD_cons_succ]
   · simp only [ProbOracleComp.run_pure]
@@ -672,7 +657,9 @@ theorem advantage_muOracleGame_le_sum {Op : Type} (users : ℕ → ℕ)
       ∀ r ∈ (ProbComp.eval (realOracle n k req)).support, r.length ≤ replyBound n req.2)
     (hboundI : ∀ k ∈ (ProbComp.eval (genIdeal n)).support, ∀ req,
       ∀ r ∈ (ProbComp.eval (idealOracle n k req)).support, r.length ≤ replyBound n req.2) :
-    muAdvantage users genReal genIdeal realOracle idealOracle A n ≤
+    Game.advantage
+        (ProbComp.eval (muOracleGame users genReal realOracle A n))
+        (ProbComp.eval (muOracleGame users genIdeal idealOracle A n)) ≤
       ∑ slot ∈ Finset.range (users n),
         Game.advantage
           (ProbComp.eval (singleUserOracleGame genReal realOracle
@@ -681,7 +668,7 @@ theorem advantage_muOracleGame_le_sum {Op : Type} (users : ℕ → ℕ)
           (ProbComp.eval (singleUserOracleGame genIdeal idealOracle
             (muToSingleUserAtSlot users genReal genIdeal realOracle idealOracle replyBound A slot)
             n)) := by
-  rw [muAdvantage, ← eval_muOracleHybridGame_users users genReal genIdeal realOracle idealOracle,
+  rw [← eval_muOracleHybridGame_users users genReal genIdeal realOracle idealOracle,
     ← eval_muOracleHybridGame_zero users genReal genIdeal realOracle idealOracle,
     Game.advantage_comm]
   refine (Game.advantage_hybrid_le_sum
@@ -697,8 +684,8 @@ theorem advantage_muOracleGame_le_sum {Op : Type} (users : ℕ → ℕ)
 
 /-- Exact uniform-slot hybrid identity for interactive multi-user oracle games: whenever
 `sampleSlot n` is uniform on `Fin capacity` with `users n ≤ capacity` and `replyBound` bounds
-supported replies of both oracles, `muAdvantage` equals `capacity` times the single-user advantage
-of `muToSingleUserHybrid` (when `0 < users n`, and `0` when `users n = 0`). -/
+supported replies of both oracles, the `users n`-user advantage equals `capacity` times the
+single-user advantage of `muToSingleUserHybrid` (when `0 < users n`, and `0` when `users n = 0`). -/
 theorem advantage_muOracleGame_eq_mul_hybrid {Op : Type} (users : ℕ → ℕ)
     (sampleSlot : ℕ → ProbComp ℕ) (genReal genIdeal : ℕ → ProbComp (List Bool))
     (realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool))
@@ -711,7 +698,9 @@ theorem advantage_muOracleGame_eq_mul_hybrid {Op : Type} (users : ℕ → ℕ)
       ∀ r ∈ (ProbComp.eval (realOracle n k req)).support, r.length ≤ replyBound n req.2)
     (hboundI : ∀ k ∈ (ProbComp.eval (genIdeal n)).support, ∀ req,
       ∀ r ∈ (ProbComp.eval (idealOracle n k req)).support, r.length ≤ replyBound n req.2) :
-    muAdvantage users genReal genIdeal realOracle idealOracle A n =
+    Game.advantage
+        (ProbComp.eval (muOracleGame users genReal realOracle A n))
+        (ProbComp.eval (muOracleGame users genIdeal idealOracle A n)) =
       (if 0 < users n then (capacity : ℝ≥0) else 0) *
         Game.advantage
           (ProbComp.eval (singleUserOracleGame genReal realOracle
@@ -721,7 +710,7 @@ theorem advantage_muOracleGame_eq_mul_hybrid {Op : Type} (users : ℕ → ℕ)
             (muToSingleUserHybrid users sampleSlot genReal genIdeal realOracle idealOracle
               replyBound A) n)) := by
   by_cases hpos : 0 < users n
-  · simp only [hpos, ↓reduceIte, muAdvantage]
+  · simp only [hpos, ↓reduceIte]
     have havg := Game.advantage_hybrid_average
       (fun k => ProbComp.eval
         (muOracleHybridGame users genReal genIdeal realOracle idealOracle A n k))
@@ -734,8 +723,7 @@ theorem advantage_muOracleGame_eq_mul_hybrid {Op : Type} (users : ℕ → ℕ)
     · simp only [singleUserOracleGame, muToSingleUserHybrid, hpos, ↓reduceIte,
         ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind, hlaw hpos,
         PMF.bind_map, Function.comp_def]
-      rw [PMF.bind_comm]
-      congr 1 with i : 1
+      pmf_swap with i
       by_cases hi : i.val < users n
       · simp only [hi, ↓reduceIte, ← ProbComp.eval_bind]
         exact (eval_singleUserOracleGame_real_atSlot users genReal genIdeal realOracle idealOracle
@@ -744,15 +732,14 @@ theorem advantage_muOracleGame_eq_mul_hybrid {Op : Type} (users : ℕ → ℕ)
     · simp only [singleUserOracleGame, muToSingleUserHybrid, hpos, ↓reduceIte,
         ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind, hlaw hpos,
         PMF.bind_map, Function.comp_def]
-      rw [PMF.bind_comm]
-      congr 1 with i : 1
+      pmf_swap with i
       by_cases hi : i.val < users n
       · simp only [hi, ↓reduceIte, ← ProbComp.eval_bind]
         exact (eval_singleUserOracleGame_ideal_atSlot users genReal genIdeal realOracle idealOracle
           replyBound A hi hboundI).symm
       · simp [hi]
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
-    simp [hzero, muAdvantage, muOracleGame]
+    simp [hzero, muOracleGame]
 
 /-- Concrete `ℝ≥0` multi-user hybrid bound with exact factor `users n` using the uniform slot
 sampler `muUniformSlot`. -/
@@ -765,7 +752,9 @@ theorem advantage_muOracleGame_le_mul_unif {Op : Type} (users : ℕ → ℕ)
       ∀ r ∈ (ProbComp.eval (realOracle n k req)).support, r.length ≤ replyBound n req.2)
     (hboundI : ∀ k ∈ (ProbComp.eval (genIdeal n)).support, ∀ req,
       ∀ r ∈ (ProbComp.eval (idealOracle n k req)).support, r.length ≤ replyBound n req.2) :
-    muAdvantage users genReal genIdeal realOracle idealOracle A n ≤
+    Game.advantage
+        (ProbComp.eval (muOracleGame users genReal realOracle A n))
+        (ProbComp.eval (muOracleGame users genIdeal idealOracle A n)) ≤
       (users n : ℝ≥0) *
         Game.advantage
           (ProbComp.eval (singleUserOracleGame genReal realOracle
@@ -778,11 +767,11 @@ theorem advantage_muOracleGame_le_mul_unif {Op : Type} (users : ℕ → ℕ)
   · have : NeZero (users n) := ⟨Nat.ne_of_gt hpos⟩
     have heq := advantage_muOracleGame_eq_mul_hybrid users (muUniformSlot users)
       genReal genIdeal realOracle idealOracle replyBound A n (users n) le_rfl
-      (fun _ => eval_muUniformSlot hpos) hboundR hboundI
+      (fun _ => eval_muUniformSlot) hboundR hboundI
     simp only [hpos, ↓reduceIte] at heq
     exact heq.le
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
-    simp [hzero, muAdvantage, muOracleGame]
+    simp [hzero, muOracleGame]
 
 /-- Concrete `ℝ≥0` multi-user hybrid bound for the strict fair-coin oracle-PPT reduction using
 `muDyadicSlot`, with factor at most `2 * users n`. -/
@@ -795,7 +784,9 @@ theorem advantage_muOracleGame_le_two_mul_dyadic {Op : Type} (users : ℕ → �
       ∀ r ∈ (ProbComp.eval (realOracle n k req)).support, r.length ≤ replyBound n req.2)
     (hboundI : ∀ k ∈ (ProbComp.eval (genIdeal n)).support, ∀ req,
       ∀ r ∈ (ProbComp.eval (idealOracle n k req)).support, r.length ≤ replyBound n req.2) :
-    muAdvantage users genReal genIdeal realOracle idealOracle A n ≤
+    Game.advantage
+        (ProbComp.eval (muOracleGame users genReal realOracle A n))
+        (ProbComp.eval (muOracleGame users genIdeal idealOracle A n)) ≤
       ((2 * users n : ℕ) : ℝ≥0) *
         Game.advantage
           (ProbComp.eval (singleUserOracleGame genReal realOracle
@@ -805,21 +796,14 @@ theorem advantage_muOracleGame_le_two_mul_dyadic {Op : Type} (users : ℕ → �
             (muToSingleUserHybrid users (muDyadicSlot users) genReal genIdeal realOracle
               idealOracle replyBound A) n)) := by
   by_cases hpos : 0 < users n
-  · have hcap : users n ≤ dyadicSize (users n - 1) := by
-      have hlt := lt_dyadicSize (users n - 1)
-      omega
-    have hle : dyadicSize (users n - 1) ≤ 2 * users n := by
-      have h := dyadicSize_le (users n - 1)
-      omega
-    have : NeZero (dyadicSize (users n - 1)) := ⟨Nat.ne_of_gt (dyadicSize_pos _)⟩
+  · refine le_two_mul_of_dyadic_bound hpos fun hcap => ?_
     have heq := advantage_muOracleGame_eq_mul_hybrid users (muDyadicSlot users)
       genReal genIdeal realOracle idealOracle replyBound A n (dyadicSize (users n - 1)) hcap
       (fun _ => eval_muDyadicSlot hpos) hboundR hboundI
     simp only [hpos, ↓reduceIte] at heq
-    rw [heq]
-    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hle) zero_le
+    exact heq.le
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
-    simp [hzero, muAdvantage, muOracleGame]
+    simp [hzero, muOracleGame]
 
 /-! ### Concrete-Error and Asymptotic Multi-User Indistinguishability -/
 
