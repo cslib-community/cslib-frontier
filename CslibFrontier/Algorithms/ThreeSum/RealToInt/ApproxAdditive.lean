@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.Floor.Defs
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Combinatorics.Additive.Energy
 import CslibFrontier.Tactic.FinsetCard
@@ -136,7 +135,7 @@ theorem IsApproxSpaced.card_ball_le {Δ : ℝ} {t : ℕ} {A : Finset ℝ}
     exact Nat.zero_le _
 
 /-- Two reals with equal `⌊· / Δ⌋` bucket lie within distance `Δ`. -/
-theorem abs_sub_le_of_floor_div_eq {Δ : ℝ} (hΔ : 0 < Δ) {u v : ℝ}
+private theorem abs_sub_le_of_floor_div_eq {Δ : ℝ} (hΔ : 0 < Δ) {u v : ℝ}
     (h : ⌊u / Δ⌋ = ⌊v / Δ⌋) : |u - v| ≤ Δ := by
   have hlo1 := Int.floor_le (u / Δ)
   have hhi1 := Int.lt_floor_add_one (u / Δ)
@@ -399,7 +398,7 @@ theorem approxThreeSumCount_zero_sq_le_energy (A B C : Finset ℝ) :
 
 /-- Bucketed sum-of-squares energy lower bound for `Δ > 0`: summing the squared cardinalities of
 width-`Δ` floor buckets of `A × B` is bounded above by `approxEnergy Δ A B`. -/
-theorem sum_sq_floor_buckets_le_approxEnergy {Δ : ℝ} (hΔ : 0 < Δ) (A B : Finset ℝ) :
+private theorem sum_sq_floor_buckets_le_approxEnergy {Δ : ℝ} (hΔ : 0 < Δ) (A B : Finset ℝ) :
     let zAB (p : ℝ × ℝ) : ℤ := ⌊(p.1 + p.2) / Δ⌋
     ∑ m ∈ (A ×ˢ B).image zAB, #{p ∈ A ×ˢ B | zAB p = m} ^ 2 ≤ approxEnergy Δ A B := by
   classical
@@ -432,7 +431,7 @@ theorem sum_sq_floor_buckets_le_approxEnergy {Δ : ℝ} (hΔ : 0 < Δ) (A B : Fi
 
 /-- Any `Δ`-approximate representation count `approxRepAdd Δ A B (-c)` is bounded by the sum of
 three adjacent width-`Δ` floor buckets centered at `⌊-c / Δ⌋`. -/
-theorem approxRepAdd_le_three_floor_buckets {Δ : ℝ} (hΔ : 0 < Δ) (A B : Finset ℝ) (c : ℝ) :
+private theorem approxRepAdd_le_three_floor_buckets {Δ : ℝ} (hΔ : 0 < Δ) (A B : Finset ℝ) (c : ℝ) :
     let zAB (p : ℝ × ℝ) : ℤ := ⌊(p.1 + p.2) / Δ⌋
     let z := ⌊-c / Δ⌋
     approxRepAdd Δ A B (-c) ≤
@@ -572,11 +571,11 @@ theorem approxThreeSumCount_le_sqrt_energy {Δ : ℝ} (hΔ : 0 ≤ Δ) {t : ℕ}
 /-! ### Section 4: Popular / Unpopular Decomposition (Lemma 3.5) -/
 
 /-- Additive quadruples in `A^4` having at least one coordinate in `U`. -/
-@[expose] noncomputable def badQuadCount (Δ : ℝ) (A U : Finset ℝ) : ℕ :=
+private noncomputable def badQuadCount (Δ : ℝ) (A U : Finset ℝ) : ℕ :=
   #(((A ×ˢ A) ×ˢ (A ×ˢ A)).filter fun ((a₁, a₂), (b₁, b₂)) =>
     (a₁ ∈ U ∨ a₂ ∈ U ∨ b₁ ∈ U ∨ b₂ ∈ U) ∧ |(a₁ + a₂) - (b₁ + b₂)| ≤ Δ)
 
-theorem approxEnergy_le_badQuadCount (Δ : ℝ) {A U : Finset ℝ} (hU : U ⊆ A) :
+private theorem approxEnergy_le_badQuadCount (Δ : ℝ) {A U : Finset ℝ} (hU : U ⊆ A) :
     approxEnergy Δ A U ≤ badQuadCount Δ A U := by
   classical
   rw [approxEnergy, badQuadCount]
@@ -595,17 +594,54 @@ theorem approxEnergy_le_badQuadCount (Δ : ℝ) {A U : Finset ℝ} (hU : U ⊆ A
 
 /-- Counting additive quadruples in `P^4` having a specified coordinate equal to `a`:
 at most `4 * approxRepTriple Δ P a`. -/
-theorem card_quads_fixed_coord_le (Δ : ℝ) (P : Finset ℝ) (a : ℝ) :
+private theorem card_quads_fixed_coord_le (Δ : ℝ) (P : Finset ℝ) (a : ℝ) :
     #(((P ×ˢ P) ×ˢ (P ×ˢ P)).filter fun ((a₁, a₂), (b₁, b₂)) =>
       (a₁ = a ∨ a₂ = a ∨ b₁ = a ∨ b₂ = a) ∧ |(a₁ + a₂) - (b₁ + b₂)| ≤ Δ) ≤
       4 * approxRepTriple Δ P a := by
   classical
   set Q := ((P ×ˢ P) ×ˢ (P ×ˢ P)).filter fun ((a₁, a₂), (b₁, b₂)) =>
     (a₁ = a ∨ a₂ = a ∨ b₁ = a ∨ b₂ = a) ∧ |(a₁ + a₂) - (b₁ + b₂)| ≤ Δ
-  set D1 := Q.filter fun ((a₁, _), (_, _)) => a₁ = a
-  set D2 := Q.filter fun ((_, a₂), (_, _)) => a₂ = a
-  set D3 := Q.filter fun ((_, _), (b₁, _)) => b₁ = a
-  set D4 := Q.filter fun ((_, _), (_, b₂)) => b₂ = a
+  set D0 := ((P ×ˢ P) ×ˢ (P ×ˢ P)).filter fun ((a₁, a₂), (b₁, b₂)) =>
+    a₁ = a ∧ |(a₁ + a₂) - (b₁ + b₂)| ≤ Δ
+  have hD0 : #D0 ≤ approxRepTriple Δ P a :=
+    Finset.card_le_card_of_injOn (fun ((_, a₂), (b₁, b₂)) => (b₁, (b₂, a₂))) (by
+      rintro ⟨⟨a₁, a₂⟩, ⟨b₁, b₂⟩⟩ hq
+      obtain ⟨hm, hqa, habs⟩ := Finset.mem_filter.mp hq
+      obtain ⟨hm1, hm2⟩ := Finset.mem_product.mp hm
+      refine Finset.mem_filter.mpr
+        ⟨Finset.mem_product.mpr ⟨(Finset.mem_product.mp hm2).1,
+          Finset.mem_product.mpr ⟨(Finset.mem_product.mp hm2).2, (Finset.mem_product.mp hm1).2⟩⟩,
+          ?_⟩
+      have hrew : (b₁ + b₂ - a₂) - a = -((a₁ + a₂) - (b₁ + b₂)) := by rw [hqa]; ring
+      dsimp only
+      rwa [hrew, abs_neg]) (by
+      rintro ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq₁ ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq₂ h
+      simp only [Prod.mk.injEq] at h
+      have heq := (Finset.mem_filter.mp hq₁).2.1.trans (Finset.mem_filter.mp hq₂).2.1.symm
+      exact Prod.ext (Prod.ext heq h.2.2) (Prod.ext h.1 h.2.1))
+  have hperm : ∀ (σ : ((ℝ × ℝ) × (ℝ × ℝ)) → ((ℝ × ℝ) × (ℝ × ℝ))),
+      (∀ q, σ (σ q) = q) →
+      (∀ q ∈ (P ×ˢ P) ×ˢ (P ×ˢ P), σ q ∈ (P ×ˢ P) ×ˢ (P ×ˢ P)) →
+      (∀ q, |((σ q).1.1 + (σ q).1.2) - ((σ q).2.1 + (σ q).2.2)| =
+        |(q.1.1 + q.1.2) - (q.2.1 + q.2.2)|) →
+      #(Q.filter fun q => (σ q).1.1 = a) ≤ approxRepTriple Δ P a := by
+    intro σ hinv hmem habs
+    refine (Finset.card_le_card_of_injOn σ (fun q hq => ?_) (fun q₁ _ q₂ _ h => by
+      rw [← hinv q₁, ← hinv q₂, h])).trans hD0
+    obtain ⟨hqQ, hqa⟩ := Finset.mem_filter.mp hq
+    obtain ⟨hqm, _, hqd⟩ := Finset.mem_filter.mp hqQ
+    exact Finset.mem_filter.mpr ⟨hmem q hqm, hqa, (habs q).le.trans hqd⟩
+  let σ1 : ((ℝ × ℝ) × (ℝ × ℝ)) → ((ℝ × ℝ) × (ℝ × ℝ)) := id
+  let σ2 : ((ℝ × ℝ) × (ℝ × ℝ)) → ((ℝ × ℝ) × (ℝ × ℝ)) := fun ((a₁, a₂), (b₁, b₂)) =>
+    ((a₂, a₁), (b₁, b₂))
+  let σ3 : ((ℝ × ℝ) × (ℝ × ℝ)) → ((ℝ × ℝ) × (ℝ × ℝ)) := fun ((a₁, a₂), (b₁, b₂)) =>
+    ((b₁, b₂), (a₁, a₂))
+  let σ4 : ((ℝ × ℝ) × (ℝ × ℝ)) → ((ℝ × ℝ) × (ℝ × ℝ)) := fun ((a₁, a₂), (b₁, b₂)) =>
+    ((b₂, b₁), (a₂, a₁))
+  set D1 := Q.filter fun q => (σ1 q).1.1 = a
+  set D2 := Q.filter fun q => (σ2 q).1.1 = a
+  set D3 := Q.filter fun q => (σ3 q).1.1 = a
+  set D4 := Q.filter fun q => (σ4 q).1.1 = a
   have hcov : Q ⊆ D1 ∪ (D2 ∪ (D3 ∪ D4)) := by
     rintro ⟨⟨a₁, a₂⟩, ⟨b₁, b₂⟩⟩ hq
     rcases (Finset.mem_filter.mp hq).2.1 with h | h | h | h
@@ -616,86 +652,21 @@ theorem card_quads_fixed_coord_le (Δ : ℝ) (P : Finset ℝ) (a : ℝ) :
     · exact Finset.mem_union_right _ (Finset.mem_union_right _
         (Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hq, h⟩)))
   have hD1 : #D1 ≤ approxRepTriple Δ P a :=
-    Finset.card_le_card_of_injOn (fun ((_, a₂), (b₁, b₂)) => (b₁, (b₂, a₂))) (by
-      rintro ⟨⟨a₁, a₂⟩, ⟨b₁, b₂⟩⟩ hq
-      obtain ⟨hqQ, hqa⟩ := Finset.mem_filter.mp hq
-      obtain ⟨hm, _, habs⟩ := Finset.mem_filter.mp hqQ
-      obtain ⟨hm1, hm2⟩ := Finset.mem_product.mp hm
-      obtain ⟨_, hp2⟩ := Finset.mem_product.mp hm1
-      obtain ⟨hp3, hp4⟩ := Finset.mem_product.mp hm2
-      refine Finset.mem_filter.mpr
-        ⟨Finset.mem_product.mpr ⟨hp3, Finset.mem_product.mpr ⟨hp4, hp2⟩⟩, ?_⟩
-      have hrew : (b₁ + b₂ - a₂) - a = -((a₁ + a₂) - (b₁ + b₂)) := by
-        rw [hqa]
-        ring
-      dsimp only
-      rwa [hrew, abs_neg]) (by
-      rintro ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq₁ ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq₂ h
-      simp only [Prod.mk.injEq] at h
-      have heq := (Finset.mem_filter.mp hq₁).2.trans (Finset.mem_filter.mp hq₂).2.symm
-      exact Prod.ext (Prod.ext heq h.2.2) (Prod.ext h.1 h.2.1))
-  have hD2 : #D2 ≤ approxRepTriple Δ P a :=
-    Finset.card_le_card_of_injOn (fun ((a₁, _), (b₁, b₂)) => (b₁, (b₂, a₁))) (by
-      rintro ⟨⟨a₁, a₂⟩, ⟨b₁, b₂⟩⟩ hq
-      obtain ⟨hqQ, hqa⟩ := Finset.mem_filter.mp hq
-      obtain ⟨hm, _, habs⟩ := Finset.mem_filter.mp hqQ
-      obtain ⟨hm1, hm2⟩ := Finset.mem_product.mp hm
-      obtain ⟨hp1, _⟩ := Finset.mem_product.mp hm1
-      obtain ⟨hp3, hp4⟩ := Finset.mem_product.mp hm2
-      refine Finset.mem_filter.mpr
-        ⟨Finset.mem_product.mpr ⟨hp3, Finset.mem_product.mpr ⟨hp4, hp1⟩⟩, ?_⟩
-      have hrew : (b₁ + b₂ - a₁) - a = -((a₁ + a₂) - (b₁ + b₂)) := by
-        rw [hqa]
-        ring
-      dsimp only
-      rwa [hrew, abs_neg]) (by
-      rintro ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq₁ ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq₂ h
-      simp only [Prod.mk.injEq] at h
-      have heq := (Finset.mem_filter.mp hq₁).2.trans (Finset.mem_filter.mp hq₂).2.symm
-      exact Prod.ext (Prod.ext h.2.2 heq) (Prod.ext h.1 h.2.1))
-  have hD3 : #D3 ≤ approxRepTriple Δ P a :=
-    Finset.card_le_card_of_injOn (fun ((a₁, a₂), (_, b₂)) => (a₁, (a₂, b₂))) (by
-      rintro ⟨⟨a₁, a₂⟩, ⟨b₁, b₂⟩⟩ hq
-      obtain ⟨hqQ, hqa⟩ := Finset.mem_filter.mp hq
-      obtain ⟨hm, _, habs⟩ := Finset.mem_filter.mp hqQ
-      obtain ⟨hm1, hm2⟩ := Finset.mem_product.mp hm
-      obtain ⟨hp1, hp2⟩ := Finset.mem_product.mp hm1
-      obtain ⟨_, hp4⟩ := Finset.mem_product.mp hm2
-      refine Finset.mem_filter.mpr
-        ⟨Finset.mem_product.mpr ⟨hp1, Finset.mem_product.mpr ⟨hp2, hp4⟩⟩, ?_⟩
-      have hrew : (a₁ + a₂ - b₂) - a = (a₁ + a₂) - (b₁ + b₂) := by
-        rw [hqa]
-        ring
-      dsimp only
-      rwa [hrew]) (by
-      rintro ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq₁ ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq₂ h
-      simp only [Prod.mk.injEq] at h
-      have heq := (Finset.mem_filter.mp hq₁).2.trans (Finset.mem_filter.mp hq₂).2.symm
-      exact Prod.ext (Prod.ext h.1 h.2.1) (Prod.ext heq h.2.2))
-  have hD4 : #D4 ≤ approxRepTriple Δ P a :=
-    Finset.card_le_card_of_injOn (fun ((a₁, a₂), (b₁, _)) => (a₁, (a₂, b₁))) (by
-      rintro ⟨⟨a₁, a₂⟩, ⟨b₁, b₂⟩⟩ hq
-      obtain ⟨hqQ, hqa⟩ := Finset.mem_filter.mp hq
-      obtain ⟨hm, _, habs⟩ := Finset.mem_filter.mp hqQ
-      obtain ⟨hm1, hm2⟩ := Finset.mem_product.mp hm
-      obtain ⟨hp1, hp2⟩ := Finset.mem_product.mp hm1
-      obtain ⟨hp3, _⟩ := Finset.mem_product.mp hm2
-      refine Finset.mem_filter.mpr
-        ⟨Finset.mem_product.mpr ⟨hp1, Finset.mem_product.mpr ⟨hp2, hp3⟩⟩, ?_⟩
-      have hrew : (a₁ + a₂ - b₁) - a = (a₁ + a₂) - (b₁ + b₂) := by
-        rw [hqa]
-        ring
-      dsimp only
-      rwa [hrew]) (by
-      rintro ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq₁ ⟨⟨_, _⟩, ⟨_, _⟩⟩ hq₂ h
-      simp only [Prod.mk.injEq] at h
-      have heq := (Finset.mem_filter.mp hq₁).2.trans (Finset.mem_filter.mp hq₂).2.symm
-      exact Prod.ext (Prod.ext h.1 h.2.1) (Prod.ext h.2.2 heq))
+    hperm σ1 (fun _ => rfl) (fun _ h => h) (fun _ => rfl)
+  have hD2 : #D2 ≤ approxRepTriple Δ P a := hperm σ2 (fun _ => rfl)
+    (fun _ h => by simp only [σ2, Finset.mem_product] at h ⊢; tauto)
+    (fun _ => by dsimp only [σ2]; rw [add_comm])
+  have hD3 : #D3 ≤ approxRepTriple Δ P a := hperm σ3 (fun _ => rfl)
+    (fun _ h => by simp only [σ3, Finset.mem_product] at h ⊢; tauto)
+    (fun _ => by dsimp only [σ3]; exact abs_sub_comm _ _)
+  have hD4 : #D4 ≤ approxRepTriple Δ P a := hperm σ4 (fun _ => rfl)
+    (fun _ h => by simp only [σ4, Finset.mem_product] at h ⊢; tauto)
+    (fun q => by dsimp only [σ4]; rw [abs_sub_comm]; congr 1; ring)
   finset_card [Q, D1, D2, D3, D4]
 
 /-- Moving a single element `a ∈ P` from `P` to `U = A \ P` adds at most `4 * r^{±Δ}_{P+P-P}(a)`
 new additive quadruples touching `U`. -/
-theorem badQuadCount_peel_le (Δ : ℝ) {A P : Finset ℝ} (a : ℝ) :
+private theorem badQuadCount_peel_le (Δ : ℝ) {A P : Finset ℝ} (a : ℝ) :
     badQuadCount Δ A (A \ P.erase a) ≤ badQuadCount Δ A (A \ P) + 4 * approxRepTriple Δ P a := by
   classical
   set S₁ := ((A ×ˢ A) ×ˢ (A ×ˢ A)).filter fun ((a₁, a₂), (b₁, b₂)) =>

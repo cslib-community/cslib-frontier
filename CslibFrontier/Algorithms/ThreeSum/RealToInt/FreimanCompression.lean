@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.ApproxAdditive
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.FrankTardos
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -46,6 +46,7 @@ for popular elements (Lemma 3.9).
   `Cslib.Algorithms.ThreeSum.RealToInt.poor_mans_freiman_exact`:
   [FischerPolakSchmidt2026], Theorem 3.10 and Theorem 1.6.
 * `Cslib.Algorithms.ThreeSum.RealToInt.SubsetSumCover.toPopularIntHash`,
+  `Cslib.Algorithms.ThreeSum.RealToInt.SubsetSumCover.bound_toPopularIntHash`,
   `Cslib.Algorithms.ThreeSum.RealToInt.exists_popularIntHash`:
   [FischerPolakSchmidt2026], Lemma 3.9.
 
@@ -101,7 +102,7 @@ theorem SubsetSumCover.coeffInt_abs_le {Δ : ℝ} {A : Finset ℝ}
   cases cov.coeff a i <;> norm_num
 
 /-- Signed binary expansion of an integer `z` with `|z| < 2^k` multiplied by a real scale `d`. -/
-theorem signed_bin_sum_eq {k : ℕ} (z : ℤ) (d : ℝ) (hz : z.natAbs < 2 ^ k) :
+private theorem signed_bin_sum_eq {k : ℕ} (z : ℤ) (d : ℝ) (hz : z.natAbs < 2 ^ k) :
     (∑ j : Fin k,
       if decide (0 ≤ z ∧ (z.natAbs / 2 ^ j.val) % 2 = 1) then (2 : ℝ) ^ j.val * d else 0) +
     (∑ j : Fin k,
@@ -151,7 +152,7 @@ theorem signed_bin_sum_eq {k : ℕ} (z : ℤ) (d : ℝ) (hz : z.natAbs < 2 ^ k) 
 
 /-- Binary-error correction: any real `e` with `|e| ≤ B * δ` (`δ ≥ 0`, `B < 2^k`) can be
 approximated within `δ` by a signed binary sum of `± 2^j * δ` (`j < k`). -/
-theorem exists_signed_bin_approx {δ e : ℝ} (hδ : 0 ≤ δ) {B k : ℕ} (hBk : B < 2 ^ k)
+private theorem exists_signed_bin_approx {δ e : ℝ} (hδ : 0 ≤ δ) {B k : ℕ} (hBk : B < 2 ^ k)
     (he : |e| ≤ (B : ℝ) * δ) :
     ∃ (posBits negBits : Fin k → Bool),
       |e - ((∑ j : Fin k, if posBits j then (2 : ℝ) ^ j.val * δ else 0) +
@@ -254,7 +255,7 @@ theorem SubsetSumCover.rank_refine {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
 
 /-- Construct a `Δ`-approximate subset-sum cover from an approximate integer linear combination
 with root `roots (r a)` and coefficients `c a j ∈ [-B, B]` with error `≤ B * Δ`. -/
-theorem exists_subsetSumCover_of_linear_approx {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
+private theorem exists_subsetSumCover_of_linear_approx {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
     {ℓ m B : ℕ} (roots : Fin ℓ → ℝ) (diffs : Fin m → ℝ)
     (r : ℝ → Fin ℓ) (c : ℝ → Fin m → ℤ)
     (hc : ∀ a ∈ A, ∀ j : Fin m, |c a j| ≤ (B : ℤ))
@@ -318,29 +319,29 @@ theorem exists_subsetSumCover_of_linear_approx {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : 
 
 /-- One undirected edge `{a, b}` in the approximate Cayley graph `Γ^{±Δ}_A(D)`
 ([FischerPolakSchmidt2026], proof of Lemma 3.8, p. 15). -/
-@[expose] def approxStep (Δ : ℝ) (D : Finset ℝ) (a b : ℝ) : Prop :=
+private def approxStep (Δ : ℝ) (D : Finset ℝ) (a b : ℝ) : Prop :=
   ∃ d ∈ D, |(a - b) - d| ≤ Δ ∨ |(b - a) - d| ≤ Δ
 
 /-- Connectedness relation in the approximate Cayley graph `Γ^{±Δ}_A(D)`. -/
-@[expose] def approxReach (Δ : ℝ) (A D : Finset ℝ) : ℝ → ℝ → Prop :=
+private def approxReach (Δ : ℝ) (A D : Finset ℝ) : ℝ → ℝ → Prop :=
   Relation.ReflTransGen (fun x y => x ∈ A ∧ y ∈ A ∧ approxStep Δ D x y)
 
-theorem approxStep_symm {Δ : ℝ} {D : Finset ℝ} {a b : ℝ} (h : approxStep Δ D a b) :
+private theorem approxStep_symm {Δ : ℝ} {D : Finset ℝ} {a b : ℝ} (h : approxStep Δ D a b) :
     approxStep Δ D b a :=
   let ⟨d, hd, h'⟩ := h; ⟨d, hd, h'.symm⟩
 
-theorem approxStep_mono {Δ : ℝ} {D₁ D₂ : Finset ℝ} (hD : D₁ ⊆ D₂) {a b : ℝ}
+private theorem approxStep_mono {Δ : ℝ} {D₁ D₂ : Finset ℝ} (hD : D₁ ⊆ D₂) {a b : ℝ}
     (h : approxStep Δ D₁ a b) : approxStep Δ D₂ a b :=
   let ⟨d, hd, h'⟩ := h; ⟨d, hD hd, h'⟩
 
-theorem approxReach_symm {Δ : ℝ} {A D : Finset ℝ} {a b : ℝ} (h : approxReach Δ A D a b) :
+private theorem approxReach_symm {Δ : ℝ} {A D : Finset ℝ} {a b : ℝ} (h : approxReach Δ A D a b) :
     approxReach Δ A D b a := by
   induction h with
   | refl => exact Relation.ReflTransGen.refl
   | tail _ hstep ih =>
     exact Relation.ReflTransGen.head ⟨hstep.2.1, hstep.1, approxStep_symm hstep.2.2⟩ ih
 
-theorem approxReach_mono {Δ : ℝ} {A D₁ D₂ : Finset ℝ} (hD : D₁ ⊆ D₂) {a b : ℝ}
+private theorem approxReach_mono {Δ : ℝ} {A D₁ D₂ : Finset ℝ} (hD : D₁ ⊆ D₂) {a b : ℝ}
     (h : approxReach Δ A D₁ a b) : approxReach Δ A D₂ a b := by
   induction h with
   | refl => exact Relation.ReflTransGen.refl
@@ -348,19 +349,19 @@ theorem approxReach_mono {Δ : ℝ} {A D₁ D₂ : Finset ℝ} (hD : D₁ ⊆ D�
 
 open Classical in
 /-- Connected component of `a` in `Γ^{±Δ}_A(D)`. -/
-@[expose] noncomputable def approxComp (Δ : ℝ) (A D : Finset ℝ) (a : ℝ) : Finset ℝ :=
+private noncomputable def approxComp (Δ : ℝ) (A D : Finset ℝ) (a : ℝ) : Finset ℝ :=
   {b ∈ A | approxReach Δ A D a b}
 
 open Classical in
 /-- Collection of all connected components of `Γ^{±Δ}_A(D)`. -/
-@[expose] noncomputable def approxComponents (Δ : ℝ) (A D : Finset ℝ) : Finset (Finset ℝ) :=
+private noncomputable def approxComponents (Δ : ℝ) (A D : Finset ℝ) : Finset (Finset ℝ) :=
   A.image (approxComp Δ A D)
 
-theorem mem_approxComp_self {Δ : ℝ} {A D : Finset ℝ} {a : ℝ} (ha : a ∈ A) :
+private theorem mem_approxComp_self {Δ : ℝ} {A D : Finset ℝ} {a : ℝ} (ha : a ∈ A) :
     a ∈ approxComp Δ A D a := by
   classical exact Finset.mem_filter.mpr ⟨ha, Relation.ReflTransGen.refl⟩
 
-theorem approxComp_eq_of_mem {Δ : ℝ} {A D : Finset ℝ} {a b : ℝ}
+private theorem approxComp_eq_of_mem {Δ : ℝ} {A D : Finset ℝ} {a b : ℝ}
     (hb : b ∈ approxComp Δ A D a) : approxComp Δ A D b = approxComp Δ A D a := by
   classical
   have hab : approxReach Δ A D a b := (Finset.mem_filter.mp hb).2
@@ -369,14 +370,14 @@ theorem approxComp_eq_of_mem {Δ : ℝ} {A D : Finset ℝ} {a b : ℝ}
   intro _
   exact ⟨fun hbx => hab.trans hbx, fun hax => (approxReach_symm hab).trans hax⟩
 
-theorem approxComp_disjoint_of_ne {Δ : ℝ} {A D : Finset ℝ} {a b : ℝ}
+private theorem approxComp_disjoint_of_ne {Δ : ℝ} {A D : Finset ℝ} {a b : ℝ}
     (hne : approxComp Δ A D a ≠ approxComp Δ A D b) :
     Disjoint (approxComp Δ A D a) (approxComp Δ A D b) := by
   rw [Finset.disjoint_left]
   intro x hxa hxb
   exact hne ((approxComp_eq_of_mem hxa).symm.trans (approxComp_eq_of_mem hxb))
 
-theorem sum_card_approxComponents (Δ : ℝ) (A D : Finset ℝ) :
+private theorem sum_card_approxComponents (Δ : ℝ) (A D : Finset ℝ) :
     ∑ C ∈ approxComponents Δ A D, C.card = A.card := by
   classical
   have hdisj : (approxComponents Δ A D : Set (Finset ℝ)).PairwiseDisjoint id := by
@@ -394,25 +395,25 @@ theorem sum_card_approxComponents (Δ : ℝ) (A D : Finset ℝ) :
   · rintro ⟨_, ⟨_, _, rfl⟩, ha⟩; exact (Finset.mem_filter.mp ha).1
   · intro ha; exact ⟨approxComp Δ A D a, ⟨a, ha, rfl⟩, mem_approxComp_self ha⟩
 
+open Classical in
 /-- Vertices of `A` reachable from `r` in at most `k` steps in `Γ^{±Δ}_A(D)`. -/
-@[expose] noncomputable def approxBall (Δ : ℝ) (A D : Finset ℝ) (r : ℝ) : ℕ → Finset ℝ
+private noncomputable def approxBall (Δ : ℝ) (A D : Finset ℝ) (r : ℝ) : ℕ → Finset ℝ
   | 0 => {r}
-  | k + 1 => by
-      classical
-      exact approxBall Δ A D r k ∪ {b ∈ A | ∃ x ∈ approxBall Δ A D r k, approxStep Δ D x b}
+  | k + 1 =>
+    approxBall Δ A D r k ∪ {b ∈ A | ∃ x ∈ approxBall Δ A D r k, approxStep Δ D x b}
 
-theorem approxBall_subset_succ (Δ : ℝ) (A D : Finset ℝ) (r : ℝ) (k : ℕ) :
+private theorem approxBall_subset_succ (Δ : ℝ) (A D : Finset ℝ) (r : ℝ) (k : ℕ) :
     approxBall Δ A D r k ⊆ approxBall Δ A D r (k + 1) := by
   classical exact Finset.subset_union_left
 
-theorem approxBall_subset_A {Δ : ℝ} {A D : Finset ℝ} {r : ℝ} (hr : r ∈ A) :
+private theorem approxBall_subset_A {Δ : ℝ} {A D : Finset ℝ} {r : ℝ} (hr : r ∈ A) :
     ∀ k : ℕ, approxBall Δ A D r k ⊆ A
   | 0 => Finset.singleton_subset_iff.mpr hr
   | k + 1 => by
     classical
     exact Finset.union_subset (approxBall_subset_A hr k) (Finset.filter_subset _ A)
 
-theorem mem_approxBall_of_approxReach {Δ : ℝ} {A D : Finset ℝ} {r a : ℝ} (hr : r ∈ A)
+private theorem mem_approxBall_of_approxReach {Δ : ℝ} {A D : Finset ℝ} {r a : ℝ} (hr : r ∈ A)
     (hreach : approxReach Δ A D r a) : a ∈ approxBall Δ A D r A.card := by
   classical
   have hstabilize : ∃ k ≤ A.card, approxBall Δ A D r (k + 1) = approxBall Δ A D r k := by
@@ -459,7 +460,7 @@ theorem mem_approxBall_of_approxReach {Δ : ℝ} {A D : Finset ℝ} {r a : ℝ} 
 /-- Single-step coefficient update for `approxBall_linear_approx`: stepping from `x` to `a`
 with `|a - x - s * diffs j₀| ≤ Δ` (`s ∈ {-1, 1}`) increases `‖c‖_∞` by at most `1` and error
 by at most `Δ`. -/
-theorem approxStep_linear_update {Δ r x a : ℝ} {m k : ℕ} {diffs : Fin m → ℝ} {c : Fin m → ℤ}
+private theorem approxStep_linear_update {Δ r x a : ℝ} {m k : ℕ} {diffs : Fin m → ℝ} {c : Fin m → ℤ}
     (hc : ∀ j : Fin m, |c j| ≤ (k : ℤ))
     (herr : |x - (r + ∑ j : Fin m, (c j : ℝ) * diffs j)| ≤ (k : ℝ) * Δ)
     (j₀ : Fin m) (s : ℤ) (hs : |s| ≤ 1)
@@ -503,7 +504,7 @@ theorem approxStep_linear_update {Δ r x a : ℝ} {m k : ℕ} {diffs : Fin m →
 
 /-- Every element in `approxBall Δ A D r k` has an approximate integer linear combination of `D`
 with `ℓ₁`-bounded coefficients `|c j| ≤ k` and error at most `k * Δ`. -/
-theorem approxBall_linear_approx {Δ : ℝ} (hΔ : 0 ≤ Δ) {A D : Finset ℝ} {m : ℕ}
+private theorem approxBall_linear_approx {Δ : ℝ} (hΔ : 0 ≤ Δ) {A D : Finset ℝ} {m : ℕ}
     (diffs : Fin m → ℝ) (hD : ∀ d ∈ D, ∃ j : Fin m, diffs j = d) (r : ℝ) :
     ∀ (k : ℕ) (a : ℝ), a ∈ approxBall Δ A D r k →
       ∃ c : Fin m → ℤ,
@@ -542,7 +543,7 @@ theorem approxBall_linear_approx {Δ : ℝ} (hΔ : 0 ≤ Δ) {A D : Finset ℝ} 
 /-- Any small nonempty subset `C ⊆ A` (`4 * t * K * #C < #A`) of a popular `(Δ, t)`-spaced set `A`
 has at least `#A^2 / (4 * t * K)` pairs `(p₁, p₂) ∈ A × A` whose difference `p₁ - p₂` crosses
 between `C` and `A \ C` within `Δ`. -/
-theorem card_crossing_diffs_ge_of_small_subset {Δ : ℝ} {t K : ℕ} {A C : Finset ℝ}
+private theorem card_crossing_diffs_ge_of_small_subset {Δ : ℝ} {t K : ℕ} {A C : Finset ℝ}
     (hSp : IsApproxSpaced Δ t A)
     (hPop : ∀ a ∈ A, A.card ^ 2 ≤ K * approxRepTriple Δ A a)
     (hCA : C ⊆ A) (hCne : C.Nonempty) (hCsmall : 4 * t * K * C.card < A.card) :
@@ -615,7 +616,7 @@ theorem card_crossing_diffs_ge_of_small_subset {Δ : ℝ} {t K : ℕ} {A C : Fin
 
 /-- One greedy hitting difference: given a nonempty collection `U` of small subsets of `A`, there
 exists `d : ℝ` connecting at least `⌈#U / (4 * t * K)⌉` members of `U` outside themselves. -/
-theorem exists_single_hitting_diff {Δ : ℝ} {t K : ℕ} {A : Finset ℝ}
+private theorem exists_single_hitting_diff {Δ : ℝ} {t K : ℕ} {A : Finset ℝ}
     (hSp : IsApproxSpaced Δ t A)
     (hPop : ∀ a ∈ A, A.card ^ 2 ≤ K * approxRepTriple Δ A a)
     (U : Finset (Finset ℝ)) (hUne : U.Nonempty)
@@ -657,39 +658,14 @@ theorem exists_single_hitting_diff {Δ : ℝ} {t K : ℕ} {A : Finset ℝ}
       _ = A.card ^ 2 * (4 * t * K * hit p₀) := by ring
   exact ⟨p₀.1 - p₀.2, Nat.le_of_mul_le_mul_left hmul hA2pos⟩
 
-/-- Bernoulli-type natural-number halving inequality: `2 * (N - 1) ^ N ≤ N ^ N` for all `N ≥ 1`. -/
-theorem two_mul_pred_pow_le {N : ℕ} (hN : 1 ≤ N) : 2 * (N - 1) ^ N ≤ N ^ N := by
-  rcases eq_or_lt_of_le hN with rfl | hN2
-  · decide
-  · have hpos : (0 : ℝ) < ((N - 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (by omega)
-    have hinv_ge : (-2 : ℝ) ≤ 1 / ((N - 1 : ℕ) : ℝ) :=
-      le_trans (by norm_num) (div_nonneg zero_le_one hpos.le)
-    have h1 : (1 : ℝ) + (N : ℝ) / ((N - 1 : ℕ) : ℝ) ≤ (1 + 1 / ((N - 1 : ℕ) : ℝ)) ^ N := by
-      have hb := one_add_mul_le_pow hinv_ge N
-      simpa only [mul_one_div] using hb
-    have h2 : (2 : ℝ) ≤ 1 + (N : ℝ) / ((N - 1 : ℕ) : ℝ) := by
-      have : (1 : ℝ) ≤ (N : ℝ) / ((N - 1 : ℕ) : ℝ) := by
-        rw [one_le_div hpos]; exact_mod_cast Nat.sub_le N 1
-      linarith
-    have h3 : (1 + 1 / ((N - 1 : ℕ) : ℝ)) * ((N - 1 : ℕ) : ℝ) = (N : ℝ) := by
-      have hcast : ((N - 1 : ℕ) : ℝ) + 1 = (N : ℝ) := by exact_mod_cast Nat.sub_add_cancel hN
-      field_simp; linarith
-    have hreal : (2 : ℝ) * ((N - 1 : ℕ) : ℝ) ^ N ≤ (N : ℝ) ^ N := by
-      calc (2 : ℝ) * ((N - 1 : ℕ) : ℝ) ^ N
-          ≤ (1 + 1 / ((N - 1 : ℕ) : ℝ)) ^ N * ((N - 1 : ℕ) : ℝ) ^ N :=
-            mul_le_mul_of_nonneg_right (h2.trans h1) (pow_nonneg hpos.le N)
-        _ = ((1 + 1 / ((N - 1 : ℕ) : ℝ)) * ((N - 1 : ℕ) : ℝ)) ^ N := (mul_pow _ _ _).symm
-        _ = (N : ℝ) ^ N := by rw [h3]
-    exact_mod_cast hreal
-
 open Classical in
 /-- Subset of `U` consisting of components not yet hit by any difference in `S`. -/
-@[expose] noncomputable def unhitComponents (Δ : ℝ) (A : Finset ℝ) (U : Finset (Finset ℝ))
+private noncomputable def unhitComponents (Δ : ℝ) (A : Finset ℝ) (U : Finset (Finset ℝ))
     (S : Finset ℝ) : Finset (Finset ℝ) :=
   {C ∈ U | ∀ d ∈ S, ¬∃ a ∈ C, ∃ b ∈ A \ C, |(a - b) - d| ≤ Δ}
 
 /-- Iterating `r` greedy steps reduces the unhit set `U` by `N^r * #U' ≤ (N - 1)^r * #U`. -/
-theorem exists_hitting_diff_steps {Δ : ℝ} {t K : ℕ} (ht : 1 ≤ t) (hK : 1 ≤ K)
+private theorem exists_hitting_diff_steps {Δ : ℝ} {t K : ℕ} (ht : 1 ≤ t) (hK : 1 ≤ K)
     {A : Finset ℝ} (hSp : IsApproxSpaced Δ t A)
     (hPop : ∀ a ∈ A, A.card ^ 2 ≤ K * approxRepTriple Δ A a) :
     ∀ (r : ℕ) (U : Finset (Finset ℝ)),
@@ -744,7 +720,7 @@ theorem exists_hitting_diff_steps {Δ : ℝ} {t K : ℕ} (ht : 1 ≤ t) (hK : 1 
 
 /-- Full greedy hitting set: every collection `U` of small components is hit completely by a set
 `S` of at most `4 * t * K * (Nat.log 2 U.card + 1)` differences. -/
-theorem exists_full_hitting_diff_set {Δ : ℝ} {t K : ℕ} (ht : 1 ≤ t) (hK : 1 ≤ K)
+private theorem exists_full_hitting_diff_set {Δ : ℝ} {t K : ℕ} (ht : 1 ≤ t) (hK : 1 ≤ K)
     {A : Finset ℝ} (hSp : IsApproxSpaced Δ t A)
     (hPop : ∀ a ∈ A, A.card ^ 2 ≤ K * approxRepTriple Δ A a) :
     ∀ (m : ℕ) (U : Finset (Finset ℝ)), U.card ≤ m →
@@ -764,7 +740,7 @@ theorem exists_full_hitting_diff_set {Δ : ℝ} {t K : ℕ} (ht : 1 ≤ t) (hK :
       set U' := unhitComponents Δ A U S₁
       have hU'sub : U' ⊆ U := Finset.filter_subset _ U
       have hhalf : 2 * U'.card ≤ U.card := by
-        have hber := two_mul_pred_pow_le hN
+        have hber := Nat.two_mul_pred_pow_le hN
         have h1 : N ^ N * (2 * U'.card) ≤ N ^ N * U.card := by
           calc N ^ N * (2 * U'.card) = 2 * (N ^ N * U'.card) := by ring
             _ ≤ 2 * ((N - 1) ^ N * U.card) := Nat.mul_le_mul_left 2 hS₁bound
@@ -801,7 +777,7 @@ theorem exists_full_hitting_diff_set {Δ : ℝ} {t K : ℕ} (ht : 1 ≤ t) (hK :
 /-- Stage induction for Lemma 3.8: after `s` component-doubling stages, there exists `D` with
 `#D ≤ s * (4 * t * K * (Nat.log 2 #A + 1))` such that every connected component `C` of
 `Γ^{±Δ}_A(D)` satisfies `2 ^ s ≤ #C ∨ #A ≤ 4 * t * K * #C`. -/
-theorem exists_diff_set_stage {Δ : ℝ} {t K : ℕ} (ht : 1 ≤ t) (hK : 1 ≤ K)
+private theorem exists_diff_set_stage {Δ : ℝ} {t K : ℕ} (ht : 1 ≤ t) (hK : 1 ≤ K)
     {A : Finset ℝ} (hSp : IsApproxSpaced Δ t A)
     (hPop : ∀ a ∈ A, A.card ^ 2 ≤ K * approxRepTriple Δ A a) :
     ∀ s : ℕ, ∃ D : Finset ℝ,
@@ -877,11 +853,11 @@ theorem exists_diff_set_stage {Δ : ℝ} {t K : ℕ} (ht : 1 ≤ t) (hK : 1 ≤ 
           exact h2.trans (Nat.mul_le_mul_left _ hle)
 
 /-- **Subset-Sum Cover for Popular Elements** ([FischerPolakSchmidt2026], Lemma 3.8, p. 15):
-for any `Δ ≥ 0`, `t ≥ 1`, `K ≥ 1`, and `(Δ, t)`-spaced finite set `A ⊆ ℝ` with
+for any `Δ ≥ 0` and `(Δ, t)`-spaced finite set `A ⊆ ℝ` with
 `A.card ^ 2 ≤ K * approxRepTriple Δ A a` for all `a ∈ A`, there exists a `Δ`-approximate
 subset-sum cover of `A` with rank at most
 `4 * t * K + 2 * (4 * t * K * (Nat.log 2 A.card + 1) ^ 2 + 1) * (Nat.log 2 A.card + 1)`. -/
-theorem exists_subsetSumCover_of_popular {Δ : ℝ} (hΔ : 0 ≤ Δ) {t K : ℕ} (ht : 1 ≤ t) (hK : 1 ≤ K)
+theorem exists_subsetSumCover_of_popular {Δ : ℝ} (hΔ : 0 ≤ Δ) {t K : ℕ}
     {A : Finset ℝ} (hSp : IsApproxSpaced Δ t A)
     (hPop : ∀ a ∈ A, A.card ^ 2 ≤ K * approxRepTriple Δ A a) :
     ∃ cov : SubsetSumCover Δ A,
@@ -891,7 +867,17 @@ theorem exists_subsetSumCover_of_popular {Δ : ℝ} (hΔ : 0 ≤ Δ) {t K : ℕ}
   rcases A.eq_empty_or_nonempty with rfl | hAne
   · refine ⟨⟨0, Fin.elim0, fun _ => Fin.elim0, fun _ h => absurd h (Finset.notMem_empty _)⟩,
       Nat.zero_le _⟩
-  · set s := Nat.log 2 A.card + 1
+  · have ⟨a₀, ha₀⟩ := hAne
+    have ht : 1 ≤ t := (Finset.card_pos.mpr ⟨a₀, Finset.mem_filter.mpr
+      ⟨ha₀, by rw [sub_self, abs_zero]; exact hΔ⟩⟩).trans_le (hSp a₀ ha₀)
+    have hK : 1 ≤ K := by
+      have hpos : 0 < A.card ^ 2 := Nat.pow_pos (Finset.card_pos.mpr ⟨a₀, ha₀⟩)
+      have hle := hPop a₀ ha₀
+      by_contra h0
+      have hK0 : K = 0 := by omega
+      rw [hK0, zero_mul] at hle
+      omega
+    set s := Nat.log 2 A.card + 1
     obtain ⟨D, hDcard, hDcomp⟩ := exists_diff_set_stage ht hK hSp hPop s
     have hcomp_big : ∀ C ∈ approxComponents Δ A D, A.card ≤ 4 * t * K * C.card := fun C hC => by
       rcases hDcomp C hC with hpow | hbig
@@ -1101,7 +1087,7 @@ theorem exists_approx_ruzsa_covering {Δ : ℝ} (hΔ : 0 ≤ Δ) {A P : Finset �
 
 /-- Lifting a `Δ`-approximate subset-sum cover `covP` on `P` across an approximate Ruzsa covering
 `A ⊆^{±Δ} T + P - P` yields a `Δ`-approximate cover on `A` of rank `#T + 4 * (covP.rank + 1)`. -/
-theorem exists_subsetSumCover_of_ruzsa_covering {Δ : ℝ} (hΔ : 0 ≤ Δ) {A P T : Finset ℝ}
+private theorem exists_subsetSumCover_of_ruzsa_covering {Δ : ℝ} (hΔ : 0 ≤ Δ) {A P T : Finset ℝ}
     (hTne : T.Nonempty) (covP : SubsetSumCover Δ P)
     (hTcov : ∀ a ∈ A, ∃ t ∈ T, ∃ p ∈ P, ∃ p' ∈ P, |a - (t + p - p')| ≤ Δ) :
     ∃ cov : SubsetSumCover Δ A, cov.rank = T.card + 4 * (covP.rank + 1) := by
@@ -1163,10 +1149,10 @@ theorem exists_subsetSumCover_of_ruzsa_covering {Δ : ℝ} (hΔ : 0 ≤ Δ) {A P
 
 /-- **"Poor Man's" Freiman's Theorem (Approximate Version)**
 ([FischerPolakSchmidt2026], Theorem 3.10, p. 18):
-if `Δ ≥ 0`, `K ≥ 1`, `A ⊆ ℝ` is `Δ`-spaced, and `A + A` is covered by at most `K * #A` intervals
+if `Δ ≥ 0`, `A ⊆ ℝ` is `Δ`-spaced, and `A + A` is covered by at most `K * #A` intervals
 of width `Δ`, then `A` admits a `Δ`-approximate subset-sum cover of rank polynomial in
 `K` and `Nat.log 2 #A + 1`. -/
-theorem poor_mans_freiman {Δ : ℝ} (hΔ : 0 ≤ Δ) {K : ℕ} (hK : 1 ≤ K) {A : Finset ℝ}
+theorem poor_mans_freiman {Δ : ℝ} (hΔ : 0 ≤ Δ) {K : ℕ} {A : Finset ℝ}
     (hSp : IsSpaced Δ A) (hcov : IsIntervalCovered Δ (A + A) (K * A.card)) :
     ∃ cov : SubsetSumCover Δ A,
       cov.rank ≤ 4 * K ^ 2 +
@@ -1176,7 +1162,16 @@ theorem poor_mans_freiman {Δ : ℝ} (hΔ : 0 ≤ Δ) {K : ℕ} (hK : 1 ≤ K) {
   rcases A.eq_empty_or_nonempty with rfl | hAne
   · exact ⟨⟨0, Fin.elim0, fun _ => Fin.elim0, fun _ h => absurd h (Finset.notMem_empty _)⟩,
       Nat.zero_le _⟩
-  · have hE := card_cube_le_mul_approxEnergy_of_intervalCovered hcov
+  · have hK : 1 ≤ K := by
+      obtain ⟨a₁, ha₁⟩ := hAne
+      obtain ⟨centers, hcard, hmem⟩ := hcov
+      obtain ⟨c, hc, _⟩ := hmem (a₁ + a₁) (Finset.add_mem_add ha₁ ha₁)
+      have hpos : 0 < centers.card := Finset.card_pos.mpr ⟨c, hc⟩
+      by_contra h0
+      have hK0 : K = 0 := by omega
+      rw [hK0, zero_mul] at hcard
+      omega
+    have hE := card_cube_le_mul_approxEnergy_of_intervalCovered hcov
     obtain ⟨P, hPA, hPpop, _, hUene⟩ := exists_popular_unpopular_decomp Δ A K
     have hPne : P.Nonempty := by
       by_contra hP0
@@ -1201,7 +1196,7 @@ theorem poor_mans_freiman {Δ : ℝ} (hΔ : 0 ≤ Δ) {K : ℕ} (hK : 1 ≤ K) {
       (Nat.pow_le_pow_left (Finset.card_le_card hPA) 2).trans (by
         have := hPpop a ha; linarith)
     obtain ⟨covP, hcovP_rank⟩ :=
-      exists_subsetSumCover_of_popular hΔ le_rfl (by omega : 1 ≤ 4 * K) hPsp hPpop'
+      exists_subsetSumCover_of_popular hΔ hPsp hPpop'
     obtain ⟨T, _, hTP_le, hTcov⟩ := exists_approx_ruzsa_covering hΔ hSp hPA hPne hcov
     have hT_le : T.card ≤ 4 * K ^ 2 := by
       have hP2pos : 0 < P.card ^ 2 := Nat.pow_pos (Finset.card_pos.mpr hPne)
@@ -1239,15 +1234,15 @@ theorem poor_mans_freiman {Δ : ℝ} (hΔ : 0 ≤ Δ) {K : ℕ} (hK : 1 ≤ K) {
 
 /-- **"Poor Man's" Freiman's Theorem (Exact Version)**
 ([FischerPolakSchmidt2026], Theorem 1.6, p. 7; Theorem 3.10 at `Δ = 0`):
-any finite set `A ⊆ ℝ` with doubling `(A + A).card ≤ K * A.card` (`K ≥ 1`) admits an exact
+any finite set `A ⊆ ℝ` with doubling `(A + A).card ≤ K * A.card` admits an exact
 (`Δ = 0`) subset-sum cover of rank polynomial in `K` and `Nat.log 2 #A + 1`. -/
-theorem poor_mans_freiman_exact {K : ℕ} (hK : 1 ≤ K) {A : Finset ℝ}
+theorem poor_mans_freiman_exact {K : ℕ} {A : Finset ℝ}
     (hdoub : (A + A).card ≤ K * A.card) :
     ∃ cov : SubsetSumCover 0 A,
       cov.rank ≤ 4 * K ^ 2 +
         4 * (16 * K + 2 * (16 * K * (Nat.log 2 A.card + 1) ^ 2 + 1) *
           (Nat.log 2 A.card + 1) + 1) :=
-  poor_mans_freiman le_rfl hK (isSpaced_zero A)
+  poor_mans_freiman le_rfl (isSpaced_zero A)
     ⟨A + A, hdoub, fun x hx => ⟨x, hx, le_rfl, by rw [add_zero]⟩⟩
 
 /-! ### Section 4: Hashing Popular Elements to Integers (Lemma 3.9) -/
@@ -1300,7 +1295,7 @@ theorem PopularIntHash.exists_zero_shift {Δ : ℝ} {t : ℕ} {A : Finset ℝ}
 /-- Counting lemma for Lemma 3.9(i): for any `a, b, c ∈ A` and any target residue
 `r ∈ {-3, -2, -1, 0}`, at least a `1/27` fraction of assignments `σ : A → Fin 3` satisfy
 `(σ a).val + (σ b).val + (σ c).val + r = 0` (provided `3 ∣ r` when `a = b = c`). -/
-theorem fin3_shift_hit_count {A : Finset ℝ} (a b c : A) {r : ℤ}
+private theorem fin3_shift_hit_count {A : Finset ℝ} (a b c : A) {r : ℤ}
     (hr : r = 0 ∨ r = -1 ∨ r = -2 ∨ r = -3)
     (heq3 : a = b → b = c → r = 0 ∨ r = -3) :
     Fintype.card (A → Fin 3) ≤
@@ -1323,16 +1318,20 @@ theorem fin3_shift_hit_count {A : Finset ℝ} (a b c : A) {r : ℤ}
       have hfa : fix σ a = u := by simp only [fix, ↓reduceIte]
       have hfb : fix σ b = v := by
         by_cases h1 : b = a
-        · simp only [fix, h1, ↓reduceIte]; exact hab h1.symm
+        · simp only [fix, h1, ↓reduceIte]
+          exact hab h1.symm
         · simp only [fix, h1, ↓reduceIte]
       have hfc : fix σ c = w := by
         by_cases h1 : c = a
-        · simp only [fix, h1, ↓reduceIte]; exact hac h1.symm
+        · simp only [fix, h1, ↓reduceIte]
+          exact hac h1.symm
         · by_cases h2 : c = b
           · have hba : b ≠ a := h2 ▸ h1
-            simp only [fix, h2, hba, ↓reduceIte]; exact hbc h2.symm
+            simp only [fix, h2, hba, ↓reduceIte]
+            exact hbc h2.symm
           · simp only [fix, h1, h2, ↓reduceIte]
-      rw [hfa, hfb, hfc]; exact hsum
+      rw [hfa, hfb, hfc]
+      exact hsum
     have hfib : ∀ τ ∈ G, #(Finset.univ.filter fun σ : A → Fin 3 => fix σ = τ) ≤ 27 := fun τ _ => by
       let proj (σ : A → Fin 3) : Fin 3 × Fin 3 × Fin 3 := (σ a, σ b, σ c)
       have hinj : Set.InjOn proj
@@ -1348,7 +1347,8 @@ theorem fin3_shift_hit_count {A : Finset ℝ} (a b c : A) {r : ℤ}
             · exact hxb ▸ h.2.1
             · by_cases hxc : x = c
               · exact hxc ▸ h.2.2
-              · have e1 := congrFun hp1 x; have e2 := congrFun hp2 x
+              · have e1 := congrFun hp1 x
+                have e2 := congrFun hp2 x
                 simp only [fix, hxa, hxb, hxc, ↓reduceIte] at e1 e2
                 exact e1.trans e2.symm
       calc #(Finset.univ.filter fun σ : A → Fin 3 => fix σ = τ)
@@ -1363,75 +1363,42 @@ theorem fin3_shift_hit_count {A : Finset ℝ} (a b c : A) {r : ℤ}
       _ ≤ ∑ _τ ∈ G, 27 := Finset.sum_le_sum hfib
       _ = 27 * #G := by simp only [Finset.sum_const, smul_eq_mul, mul_comm]
   apply hsingle
-  by_cases hab : a = b
-  · by_cases hbc : b = c
-    · rcases heq3 hab hbc with rfl | rfl
-      · exact ⟨0, 0, 0, fun _ => rfl, fun _ => rfl, fun _ => rfl, by decide⟩
-      · exact ⟨1, 1, 1, fun _ => rfl, fun _ => rfl, fun _ => rfl, by decide⟩
-    · have hac : a ≠ c := fun h => hbc (hab.symm.trans h)
-      rcases hr with rfl | rfl | rfl | rfl
-      · exact ⟨0, 0, 0, fun _ => rfl, fun h => absurd h hbc, fun h => absurd h hac, by decide⟩
-      · exact ⟨0, 0, 1, fun _ => rfl, fun h => absurd h hbc, fun h => absurd h hac, by decide⟩
-      · exact ⟨1, 1, 0, fun _ => rfl, fun h => absurd h hbc, fun h => absurd h hac, by decide⟩
-      · exact ⟨1, 1, 1, fun _ => rfl, fun h => absurd h hbc, fun h => absurd h hac, by decide⟩
-  · by_cases hbc : b = c
-    · have hac : a ≠ c := fun h => hab (h.trans hbc.symm)
-      rcases hr with rfl | rfl | rfl | rfl
-      · exact ⟨0, 0, 0, fun h => absurd h hab, fun _ => rfl, fun h => absurd h hac, by decide⟩
-      · exact ⟨1, 0, 0, fun h => absurd h hab, fun _ => rfl, fun h => absurd h hac, by decide⟩
-      · exact ⟨0, 1, 1, fun h => absurd h hab, fun _ => rfl, fun h => absurd h hac, by decide⟩
-      · exact ⟨1, 1, 1, fun h => absurd h hab, fun _ => rfl, fun h => absurd h hac, by decide⟩
+  have hpair : ∀ x y : Fin 3, (x.val : ℤ) + (y.val : ℤ) + (y.val : ℤ) + r = 0 →
+      ¬(a = b ∧ b = c) →
+      ∃ u v w : Fin 3, (a = b → u = v) ∧ (b = c → v = w) ∧ (a = c → u = w) ∧
+        (((u.val : ℤ) + (v.val : ℤ) + (w.val : ℤ)) + r = 0) := by
+    intro x y hxy hnot
+    by_cases hab : a = b
+    · refine ⟨y, y, x, fun _ => rfl, fun hbc => absurd ⟨hab, hbc⟩ hnot,
+        fun hac => absurd ⟨hab, hab.symm.trans hac⟩ hnot, ?_⟩
+      omega
     · by_cases hac : a = c
-      · rcases hr with rfl | rfl | rfl | rfl
-        · exact ⟨0, 0, 0, fun h => absurd h hab, fun h => absurd h hbc, fun _ => rfl, by decide⟩
-        · exact ⟨0, 1, 0, fun h => absurd h hab, fun h => absurd h hbc, fun _ => rfl, by decide⟩
-        · exact ⟨1, 0, 1, fun h => absurd h hab, fun h => absurd h hbc, fun _ => rfl, by decide⟩
-        · exact ⟨1, 1, 1, fun h => absurd h hab, fun h => absurd h hbc, fun _ => rfl, by decide⟩
-      · rcases hr with rfl | rfl | rfl | rfl
-        · exact ⟨0, 0, 0, fun h => absurd h hab, fun h => absurd h hbc, fun h => absurd h hac,
-            by decide⟩
-        · exact ⟨1, 0, 0, fun h => absurd h hab, fun h => absurd h hbc, fun h => absurd h hac,
-            by decide⟩
-        · exact ⟨1, 1, 0, fun h => absurd h hab, fun h => absurd h hbc, fun h => absurd h hac,
-            by decide⟩
-        · exact ⟨1, 1, 1, fun h => absurd h hab, fun h => absurd h hbc, fun h => absurd h hac,
-            by decide⟩
-
-/-- Euclidean division by `m ≥ 1` never increases absolute value: `|x / m| ≤ |x|`. -/
-theorem abs_ediv_le_abs (x : ℤ) {m : ℤ} (hm : 1 ≤ m) : |x / m| ≤ |x| := by
-  have hmod := Int.emod_nonneg x (by omega : m ≠ 0)
-  have hmod_lt := Int.emod_lt_of_pos x (by omega : 0 < m)
-  have hdiv := Int.mul_ediv_add_emod x m
-  by_cases hx : 0 ≤ x
-  · have hq0 : 0 ≤ x / m := Int.ediv_nonneg hx (by omega)
-    have h1 : m * (x / m) ≤ x := by omega
-    have h2 : 1 * (x / m) ≤ m * (x / m) := mul_le_mul_of_nonneg_right hm hq0
-    rw [abs_of_nonneg hq0, abs_of_nonneg hx]; linarith
-  · have hqneg : x / m ≤ 0 := by nlinarith
-    have h1 : m * (-(x / m)) = -(m * (x / m)) := by ring
-    by_contra hgt
-    rw [abs_of_nonpos hqneg, abs_of_neg (not_le.mp hx)] at hgt
-    have h2 : -(x / m) ≥ -x + 1 := by omega
-    have h3 : m * (-(x / m)) ≥ m * (-x + 1) := mul_le_mul_of_nonneg_left h2 (by omega)
-    have h4 : m * (-x) ≥ 1 * (-x) := mul_le_mul_of_nonneg_right hm (by omega)
-    nlinarith
+      · refine ⟨y, x, y, fun h => absurd h hab, fun hbc => absurd (hac.trans hbc.symm) hab,
+          fun _ => rfl, ?_⟩
+        omega
+      · exact ⟨x, y, y, fun h => absurd h hab, fun _ => rfl, fun h => absurd h hac, hxy⟩
+  rcases hr with rfl | rfl | rfl | rfl
+  · exact ⟨0, 0, 0, fun _ => rfl, fun _ => rfl, fun _ => rfl, by decide⟩
+  · exact hpair 1 0 (by decide) fun ⟨hab, hbc⟩ => by rcases heq3 hab hbc with h | h <;> omega
+  · exact hpair 0 1 (by decide) fun ⟨hab, hbc⟩ => by rcases heq3 hab hbc with h | h <;> omega
+  · exact ⟨1, 1, 1, fun _ => rfl, fun _ => rfl, fun _ => rfl, by decide⟩
 
 /-- Integer dot product `∑ i, v i * cov.coeffInt a i` using the rounded basis from
 `frankTardosThreshold 3 100 cov.basis Δ`. -/
-@[expose] noncomputable def SubsetSumCover.ftDot {Δ : ℝ} {A : Finset ℝ}
+private noncomputable def SubsetSumCover.ftDot {Δ : ℝ} {A : Finset ℝ}
     (cov : SubsetSumCover Δ A) (a : ℝ) : ℤ :=
   ∑ i : Fin cov.rank, (frankTardosThreshold 3 100 cov.basis Δ).1 i * cov.coeffInt a i
 
 /-- Base integer hash constructed from a `Δ`-approximate subset-sum cover `cov` via
 `frankTardosThreshold 3 100 cov.basis Δ`. -/
-@[expose] noncomputable def SubsetSumCover.ftHashBase {Δ : ℝ} {A : Finset ℝ}
+private noncomputable def SubsetSumCover.ftHashBase {Δ : ℝ} {A : Finset ℝ}
     (cov : SubsetSumCover Δ A) (a : ℝ) : ℤ :=
   let D := (frankTardosThreshold 3 100 cov.basis Δ).2
   if D = 0 then 10 * cov.ftDot a else cov.ftDot a / (10 * D)
 
 /-- Threshold equivalence for triples under `SubsetSumCover.ftDot`: for any `0 ≤ c ≤ 100`,
 `|cov.eval a + cov.eval b + cov.eval c| ≤ c * Δ ↔ |ftDot a + ftDot b + ftDot c| ≤ c * D`. -/
-theorem SubsetSumCover.ftDot_triple_threshold_iff {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
+private theorem SubsetSumCover.ftDot_triple_threshold_iff {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
     (cov : SubsetSumCover Δ A) (a b c : ℝ) {k : ℤ} (hk0 : 0 ≤ k) (hk100 : k ≤ 100) :
     |cov.eval a + cov.eval b + cov.eval c| ≤ (k : ℝ) * Δ ↔
       |cov.ftDot a + cov.ftDot b + cov.ftDot c| ≤
@@ -1459,7 +1426,7 @@ theorem SubsetSumCover.ftDot_triple_threshold_iff {Δ : ℝ} (hΔ : 0 ≤ Δ) {A
 if `|x + y + z| ≤ 4 * D` then `-3 ≤ x / (10 * D) + y / (10 * D) + z / (10 * D) ≤ 0`,
 and conversely if `-6 ≤ x / (10 * D) + y / (10 * D) + z / (10 * D) ≤ 0` then
 `|x + y + z| ≤ 60 * D`. -/
-theorem ediv_three_sum_band {D : ℤ} (hD : 0 < D) (x y z : ℤ) :
+private theorem ediv_three_sum_band {D : ℤ} (hD : 0 < D) (x y z : ℤ) :
     (|x + y + z| ≤ 4 * D →
       -3 ≤ x / (10 * D) + y / (10 * D) + z / (10 * D) ∧
         x / (10 * D) + y / (10 * D) + z / (10 * D) ≤ 0) ∧
@@ -1483,7 +1450,7 @@ theorem ediv_three_sum_band {D : ℤ} (hD : 0 < D) (x y z : ℤ) :
 
 /-- Completeness of `SubsetSumCover.ftHashBase`: every `Δ`-approximate 3SUM triple in `A`
 hashes to exact zero for at least a `1/27` fraction of shift assignments `σ : A → Fin 3`. -/
-theorem SubsetSumCover.ftHashBase_completeness {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
+private theorem SubsetSumCover.ftHashBase_completeness {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
     (cov : SubsetSumCover Δ A) (a : ℝ) (ha : a ∈ A) (b : ℝ) (hb : b ∈ A) (c : ℝ) (hc : c ∈ A)
     (habc : |a + b + c| ≤ Δ) :
     Fintype.card (A → Fin 3) ≤
@@ -1552,7 +1519,7 @@ theorem SubsetSumCover.ftHashBase_completeness {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : 
 
 /-- Soundness of `SubsetSumCover.ftHashBase`: any shifted integer zero-sum triple corresponds to a
 `100 Δ`-approximate real zero-sum triple (in fact `63 Δ`). -/
-theorem SubsetSumCover.ftHashBase_soundness {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
+private theorem SubsetSumCover.ftHashBase_soundness {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
     (cov : SubsetSumCover Δ A) (σ : ℝ → Fin 3) {a b c : ℝ} (ha : a ∈ A) (hb : b ∈ A) (hc : c ∈ A)
     (hzero : (cov.ftHashBase a + ((σ a).val : ℤ)) +
       (cov.ftHashBase b + ((σ b).val : ℤ)) +
@@ -1589,7 +1556,7 @@ theorem SubsetSumCover.ftHashBase_soundness {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Fin
   constructor <;> cast_linarith
 
 /-- Constant bucket-load bound for `SubsetSumCover.ftHashBase` on a `(Δ, t)`-spaced set `A`. -/
-theorem SubsetSumCover.ftHashBase_bucket_le {Δ : ℝ} (hΔ : 0 ≤ Δ) {t : ℕ} {A : Finset ℝ}
+private theorem SubsetSumCover.ftHashBase_bucket_le {Δ : ℝ} (hΔ : 0 ≤ Δ) {t : ℕ} {A : Finset ℝ}
     (cov : SubsetSumCover Δ A) (hSp : IsApproxSpaced Δ t A) (σ : ℝ → Fin 3) {a : ℝ} (ha : a ∈ A) :
     #{b ∈ A | cov.ftHashBase a + ((σ a).val : ℤ) = cov.ftHashBase b + ((σ b).val : ℤ)} ≤
       65 * t := by
@@ -1641,7 +1608,7 @@ theorem SubsetSumCover.ftHashBase_bucket_le {Δ : ℝ} (hΔ : 0 ≤ Δ) {t : ℕ
   exact (Finset.card_le_card hsub).trans (hSp.card_ball_mul_le hΔ 32 a)
 
 /-- Explicit magnitude bound for shifted `SubsetSumCover.ftHashBase` outputs. -/
-theorem SubsetSumCover.ftHashBase_abs_le {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
+private theorem SubsetSumCover.ftHashBase_abs_le {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset ℝ}
     (cov : SubsetSumCover Δ A) (σ : ℝ → Fin 3) (a : ℝ) :
     |cov.ftHashBase a + ((σ a).val : ℤ)| ≤
       ((10 * cov.rank * 2 ^ (5 * ((cov.rank + 1) * 14) ^ 3) + 2 : ℕ) : ℤ) := by
@@ -1673,8 +1640,10 @@ theorem SubsetSumCover.ftHashBase_abs_le {Δ : ℝ} (hΔ : 0 ≤ Δ) {A : Finset
     split_ifs with hD0
     · rw [abs_mul, show |(10 : ℤ)| = 10 by decide, mul_assoc]
       exact mul_le_mul_of_nonneg_left hS_abs (by norm_num)
-    · have h10D : 1 ≤ 10 * D := by omega
-      have h1 := (abs_ediv_le_abs (cov.ftDot a) h10D).trans hS_abs
+    · have hdiv_le : |cov.ftDot a / (10 * D)| ≤ |cov.ftDot a| := by
+        simpa only [← Int.natCast_natAbs] using
+          Int.ofNat_le.mpr (Int.natAbs_ediv_le_natAbs (cov.ftDot a) (10 * D))
+      have h1 := hdiv_le.trans hS_abs
       have hpos : (0 : ℤ) ≤ (cov.rank : ℤ) * E := mul_nonneg (Nat.cast_nonneg _) hE_nn
       have hle10 : (cov.rank : ℤ) * E ≤ 10 * (cov.rank : ℤ) * E := by
         rw [mul_assoc]; exact le_mul_of_one_le_left hpos (by norm_num)
@@ -1697,13 +1666,21 @@ noncomputable def SubsetSumCover.toPopularIntHash {Δ : ℝ} (hΔ : 0 ≤ Δ) {t
   soundness := fun σ _ ha _ hb _ hc hz => cov.ftHashBase_soundness hΔ σ ha hb hc hz
   bucket_le := fun σ _ ha => cov.ftHashBase_bucket_le hΔ hSp σ ha
 
+/-- Explicit magnitude bound of `SubsetSumCover.toPopularIntHash`. -/
+@[simp]
+theorem SubsetSumCover.bound_toPopularIntHash {Δ : ℝ} (hΔ : 0 ≤ Δ) {t : ℕ} {A : Finset ℝ}
+    (cov : SubsetSumCover Δ A) (hSp : IsApproxSpaced Δ t A) :
+    (cov.toPopularIntHash hΔ hSp).bound =
+      10 * cov.rank * 2 ^ (5 * ((cov.rank + 1) * 14) ^ 3) + 2 := by
+  rfl
+
 /-- **Hashing Popular Elements to Integers** ([FischerPolakSchmidt2026], Lemma 3.9, p. 17):
 combining `exists_subsetSumCover_of_popular`, `SubsetSumCover.refine`, and
 `SubsetSumCover.toPopularIntHash` yields a bounded integer hash family `PopularIntHash Δ t A`
 with explicit exponential range bound `10 * dMax * 2 ^ (5 * ((dMax + 1) * 14) ^ 3) + 2`,
 where `dMax` is polynomial in `C`, `t`, `K`, and `Nat.log 2 A.card + 1`. -/
 theorem exists_popularIntHash {Δ : ℝ} (hΔ : 0 ≤ Δ) {C t K : ℕ}
-    (hC : 1 ≤ C) (ht : 1 ≤ t) (hK : 1 ≤ K) {A : Finset ℝ}
+    (hC : 1 ≤ C) {A : Finset ℝ}
     (hSp : IsApproxSpaced Δ t A)
     (hPop : ∀ a ∈ A, A.card ^ 2 ≤ K * approxRepTriple ((C : ℝ) * Δ) A a) :
     ∃ h : PopularIntHash Δ t A,
@@ -1715,13 +1692,12 @@ theorem exists_popularIntHash {Δ : ℝ} (hΔ : 0 ≤ Δ) {C t K : ℕ}
   classical
   have hCΔ : 0 ≤ (C : ℝ) * Δ := mul_nonneg (Nat.cast_nonneg C) hΔ
   set t' := (2 * C + 1) * t
-  have ht' : 1 ≤ t' := by dsimp only [t']; nlinarith
   have hSpC : IsApproxSpaced ((C : ℝ) * Δ) t' A := fun a _ => by
     have hsub : {b ∈ A | |a - b| ≤ (C : ℝ) * Δ} ⊆ {b ∈ A | |b - a| ≤ (C : ℝ) * Δ} := fun b hb =>
       Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hb).1, by
         rw [abs_sub_comm]; exact (Finset.mem_filter.mp hb).2⟩
     exact (Finset.card_le_card hsub).trans (hSp.card_ball_mul_le hΔ C a)
-  obtain ⟨covC, hcovC_rank⟩ := exists_subsetSumCover_of_popular hCΔ ht' hK hSpC hPop
+  obtain ⟨covC, hcovC_rank⟩ := exists_subsetSumCover_of_popular hCΔ hSpC hPop
   set covRef := covC.refine hCΔ hC
   have hCdiv : ((C : ℝ) * Δ) / (C : ℝ) = Δ :=
     mul_div_cancel_left₀ Δ (Nat.cast_ne_zero.mpr (by omega))
@@ -1737,7 +1713,7 @@ theorem exists_popularIntHash {Δ : ℝ} (hΔ : 0 ≤ Δ) {C t K : ℕ}
     have hr : cov.rank = covC.rank + 2 * (Nat.log 2 C + 1) := covC.rank_refine hCΔ hC
     dsimp only [dMax]; omega
   refine ⟨cov.toPopularIntHash hΔ hSp, ?_⟩
-  dsimp only [SubsetSumCover.toPopularIntHash]
+  rw [cov.bound_toPopularIntHash hΔ hSp]
   have hpow : 2 ^ (5 * ((cov.rank + 1) * 14) ^ 3) ≤ 2 ^ (5 * ((dMax + 1) * 14) ^ 3) :=
     Nat.pow_le_pow_right (by decide)
       (Nat.mul_le_mul_left 5 (Nat.pow_le_pow_left
@@ -1787,11 +1763,46 @@ private example :
   have hdoub : (A + A).card ≤ 2 * A.card := by
     have := (Finset.card_le_card hsub).trans h7
     omega
-  obtain ⟨cov, -⟩ := poor_mans_freiman_exact (K := 2) (by decide) hdoub
+  obtain ⟨cov, -⟩ := poor_mans_freiman_exact (K := 2) hdoub
   refine ⟨cov, fun a ha => ?_⟩
   have h0 : |a - cov.eval a| ≤ 0 := cov.covers a ha
   have heq : a - cov.eval a = 0 := abs_eq_zero.mp (le_antisymm h0 (abs_nonneg _))
   linarith
+
+private example :
+    let A : Finset ℝ := {-1, 0, 1}
+    ∃ h : PopularIntHash 1 3 A,
+      h.bound = 10 * 2 * 2 ^ (5 * ((2 + 1) * 14) ^ 3) + 2 ∧
+      (∃ σ : A → Fin 3,
+        (h.base (-1) + ((σ ⟨-1, Finset.mem_insert_self (-1) _⟩).val : ℤ)) +
+        (h.base 0 + ((σ ⟨0, Finset.mem_insert_of_mem (Finset.mem_insert_self 0 _)⟩).val : ℤ)) +
+        (h.base 1 + ((σ ⟨1, Finset.mem_insert_of_mem
+          (Finset.mem_insert_of_mem (Finset.mem_singleton_self 1))⟩).val : ℤ)) = 0) := by
+  intro A
+  let cov : SubsetSumCover 1 A :=
+    { rank := 2
+      basis := ![-1, 1]
+      coeff := fun a i => if i = 0 then decide (a = -1) else decide (a = 1)
+      covers := fun a ha => by
+        simp only [A, Finset.mem_insert, Finset.mem_singleton] at ha
+        rcases ha with rfl | rfl | rfl <;>
+          simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
+            Fin.isValue, ↓reduceIte, Fin.one_eq_zero_iff, Nat.reduceEqDiff] <;> norm_num }
+  have hSp : IsApproxSpaced 1 3 A := fun a _ =>
+    (Finset.card_le_card (Finset.filter_subset _ A)).trans (by
+      have hcard : A.card ≤ 3 := by
+        dsimp only [A]
+        refine (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ?_)
+        exact (Finset.card_insert_le _ _).trans (Nat.succ_le_succ (by
+          simp only [Finset.card_singleton, le_refl]))
+      exact hcard)
+  let h := cov.toPopularIntHash (by norm_num : (0 : ℝ) ≤ 1) hSp
+  have hm1 : (-1 : ℝ) ∈ A := Finset.mem_insert_self (-1) _
+  have h0 : (0 : ℝ) ∈ A := Finset.mem_insert_of_mem (Finset.mem_insert_self 0 _)
+  have h1 : (1 : ℝ) ∈ A :=
+    Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self 1))
+  exact ⟨h, cov.bound_toPopularIntHash (by norm_num) hSp,
+    h.exists_zero_shift hm1 h0 h1 (by norm_num)⟩
 
 private example :
     let A : Finset ℝ := {0}
@@ -1813,7 +1824,7 @@ private example :
     have h1 : A.card = 1 := Finset.card_singleton 0
     rw [h1]; omega
   obtain ⟨h, -⟩ := exists_popularIntHash (Δ := 0) le_rfl (C := 1) (t := 1) (K := 1)
-    le_rfl le_rfl le_rfl (isSpaced_zero A) hpop
+    le_rfl (isSpaced_zero A) hpop
   have h0A : (0 : ℝ) ∈ A := Finset.mem_singleton_self 0
   exact ⟨h, h.exists_zero_shift h0A h0A h0A (by norm_num)⟩
 

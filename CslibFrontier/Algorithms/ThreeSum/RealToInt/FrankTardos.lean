@@ -7,10 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.LatticeReduction.LLL
-public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.ThreeSum
 public import CslibFrontier.Algorithms.ThreeSum.Defs
+public import Mathlib.Algebra.Order.Floor.Defs
+public import Mathlib.Analysis.Normed.Field.Basic
+public import Mathlib.Analysis.Normed.Group.Constructions
+public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Rat.Cast.Defs
+import CslibFrontier.Algorithms.LatticeReduction.LLL
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -27,13 +30,10 @@ executable `3/4`-LLL basis reduction algorithm `Cslib.Algorithms.LatticeReductio
 
 ## Main definitions
 
-* `Cslib.Algorithms.ThreeSum.RealToInt.dirichletBasis`,
-  `Cslib.Algorithms.ThreeSum.RealToInt.dirichletRat`: constructive simultaneous Diophantine
+* `Cslib.Algorithms.ThreeSum.RealToInt.dirichletRat`: constructive simultaneous Diophantine
   approximation for rational vectors via `Cslib.Algorithms.LatticeReduction.lll`
   ([FischerPolakSchmidt2026], Theorem 3.2; [Eisenbrand2010], Lemma 14.9).
-* `Cslib.Algorithms.ThreeSum.RealToInt.infNorm`,
-  `Cslib.Algorithms.ThreeSum.RealToInt.roundToRat`,
-  `Cslib.Algorithms.ThreeSum.RealToInt.dirichletReal`: real simultaneous Diophantine approximation
+* `Cslib.Algorithms.ThreeSum.RealToInt.dirichletReal`: real simultaneous Diophantine approximation
   via rational rounding ([FischerPolakSchmidt2026], Corollary 3.3; [Eisenbrand2010],
   Theorem 14.30).
 * `Cslib.Algorithms.ThreeSum.RealToInt.frankTardos`: recursive Frank–Tardos integer rounding
@@ -46,24 +46,22 @@ executable `3/4`-LLL basis reduction algorithm `Cslib.Algorithms.LatticeReductio
 
 ## Main results
 
-* `Cslib.Algorithms.ThreeSum.RealToInt.norm_sq_lll_zero_pow_le`: determinant first-vector bound
-  for `Cslib.Algorithms.LatticeReduction.lll` on nonsingular square integer bases.
 * `Cslib.Algorithms.ThreeSum.RealToInt.dirichletRat_spec`: `1 ≤ q ≤ 2^(d^2) * Q^d` and
   `|q * α i - p i| < 1 / Q`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.floor_ratio_eq_iff_comparison`: exact comparison-addition
   characterization `⌊(a / β) * N⌋ = k ↔ k * β ≤ N * a < (k + 1) * β` for rational rounding
   ([FischerPolakSchmidt2026], §3.1.1–§3.1.2).
 * `Cslib.Algorithms.ThreeSum.RealToInt.dirichletReal_spec`: `1 ≤ q ≤ 2^(d^2 + d) * Q^d` and
-  `|q * α i - p i * infNorm α| < infNorm α / Q`.
+  `|q * α i - p i * ‖α‖| < ‖α‖ / Q`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.frankTardos_sign_iff`,
   `Cslib.Algorithms.ThreeSum.RealToInt.frankTardos_abs_le`: exact `{-1, 0, 1}` hyperplane sign
   preservation and `|v i| ≤ 2^(5 * d^3)`.
 * `Cslib.Algorithms.ThreeSum.RealToInt.frankTardosBounded_spec`,
   `Cslib.Algorithms.ThreeSum.RealToInt.frankTardosThreshold_spec`: Remark 3.1 coefficient and
   threshold preservation.
-* `Cslib.Algorithms.ThreeSum.RealToInt.hasDistinctThreeSum_iff_hasSolution_frankTardos`: direct
-  equivalence between real distinct-position 3SUM (`Cslib.Query.ThreeSum.HasDistinctThreeSum`)
-  and canonical integer 3SUM (`Cslib.Algorithms.ThreeSum.HasSolution`).
+* `Cslib.Algorithms.ThreeSum.RealToInt.distinctThreeSum_iff_hasSolution_frankTardos`: direct
+  equivalence between real distinct-position 3SUM and canonical integer 3SUM
+  (`Cslib.Algorithms.ThreeSum.HasSolution`).
 
 No Turing-machine or Word-RAM running-time bound is proved in this module; the constructive
 rational core invokes `Cslib.Algorithms.LatticeReduction.lll`, whose square-matrix Turing-machine
@@ -91,16 +89,15 @@ open scoped Matrix
 /-! ### Section 1: Determinant First-Vector Bound for `Cslib.Algorithms.LatticeReduction.lll` -/
 
 /-- View a `Vector (Vector ℤ m) n` as an `n × m` integer matrix whose rows are `rows B`. -/
-@[expose] def rowMatrix {m n : ℕ} (B : Vector (Vector ℤ m) n) : Matrix (Fin n) (Fin m) ℤ :=
+private def rowMatrix {m n : ℕ} (B : Vector (Vector ℤ m) n) : Matrix (Fin n) (Fin m) ℤ :=
   Matrix.of (rows B)
 
-@[simp, scoped grind =]
-theorem rowMatrix_apply {m n : ℕ} (B : Vector (Vector ℤ m) n) (i : Fin n) (j : Fin m) :
+private theorem rowMatrix_apply {m n : ℕ} (B : Vector (Vector ℤ m) n) (i : Fin n) (j : Fin m) :
     rowMatrix B i j = rows B i j :=
   rfl
 
 /-- The Gram matrix of `realRows B` equals `M * Mᵀ` for the real-cast square row matrix `M`. -/
-theorem gram_realRows_eq_mul_transpose {n : ℕ} (B : Vector (Vector ℤ n) n) :
+private theorem gram_realRows_eq_mul_transpose {n : ℕ} (B : Vector (Vector ℤ n) n) :
     Matrix.gram ℝ (realRows B) =
       ((Int.castRingHom ℝ).mapMatrix (rowMatrix B)) *
         ((Int.castRingHom ℝ).mapMatrix (rowMatrix B))ᵀ := by
@@ -110,13 +107,13 @@ theorem gram_realRows_eq_mul_transpose {n : ℕ} (B : Vector (Vector ℤ n) n) :
     Int.cast_sum, Int.cast_mul]
 
 /-- For a square integer basis `B`, the Gram determinant of `realRows B` equals `(det B)^2`. -/
-theorem det_gram_realRows_eq_sq {n : ℕ} (B : Vector (Vector ℤ n) n) :
+private theorem det_gram_realRows_eq_sq {n : ℕ} (B : Vector (Vector ℤ n) n) :
     (Matrix.gram ℝ (realRows B)).det = ((rowMatrix B).det : ℝ) ^ 2 := by
   rw [gram_realRows_eq_mul_transpose, Matrix.det_mul, Matrix.det_transpose, ← sq,
     ← RingHom.map_det, eq_intCast]
 
 /-- A square integer basis with nonzero determinant has `ℝ`-linearly independent rows. -/
-theorem linearIndependent_realRows_of_det_ne_zero {n : ℕ} {B : Vector (Vector ℤ n) n}
+private theorem linearIndependent_realRows_of_det_ne_zero {n : ℕ} {B : Vector (Vector ℤ n) n}
     (hdet : (rowMatrix B).det ≠ 0) : LinearIndependent ℝ (realRows B) := by
   refine Matrix.linearIndependent_of_det_gram_ne_zero ?_
   rw [det_gram_realRows_eq_sq]
@@ -140,7 +137,7 @@ private theorem exists_matrix_mul_of_span_le {n : ℕ} {B C : Vector (Vector ℤ
     Pi.smul_apply, smul_eq_mul] using hk
 
 /-- LLL preserves the squared determinant of every nonsingular square integer basis. -/
-theorem det_sq_lll_eq {n : ℕ} {B : Vector (Vector ℤ n) n} (hdet : (rowMatrix B).det ≠ 0) :
+private theorem det_sq_lll_eq {n : ℕ} {B : Vector (Vector ℤ n) n} (hdet : (rowMatrix B).det ≠ 0) :
     (rowMatrix (lll B)).det ^ 2 = (rowMatrix B).det ^ 2 := by
   have hspan := span_lll B
   obtain ⟨U, hU⟩ := exists_matrix_mul_of_span_le hspan.le
@@ -166,7 +163,7 @@ private theorem sum_fin_val_eq (d : ℕ) :
 /-- **Determinant first-vector bound for LLL** ([LenstraLenstraLovasz1982], (1.6)–(1.8)): on any
 nonsingular `(d + 1) × (d + 1)` integer basis `B`, the first row `b₀` of `lll B` satisfies
 `‖b₀‖^(2(d+1)) ≤ 2^(d(d+1)/2) * (det B)^2`. -/
-theorem norm_sq_lll_zero_pow_le {d : ℕ} {B : Vector (Vector ℤ (d + 1)) (d + 1)}
+private theorem norm_sq_lll_zero_pow_le {d : ℕ} {B : Vector (Vector ℤ (d + 1)) (d + 1)}
     (hdet : (rowMatrix B).det ≠ 0) :
     ((dotProduct (rows (lll B) 0) (rows (lll B) 0) : ℤ) : ℝ) ^ (d + 1) ≤
       (2 : ℝ) ^ (d * (d + 1) / 2) * ((rowMatrix B).det : ℝ) ^ 2 := by
@@ -202,24 +199,21 @@ theorem norm_sq_lll_zero_pow_le {d : ℕ} {B : Vector (Vector ℤ (d + 1)) (d + 
 /-! ### Section 2: Constructive Dirichlet's Theorem for Rationals (Theorem 3.2) -/
 
 /-- A positive common denominator for a rational vector `α : Fin d → ℚ`. -/
-@[expose] def commonDenom {d : ℕ} (α : Fin d → ℚ) : ℕ :=
+private def commonDenom {d : ℕ} (α : Fin d → ℚ) : ℕ :=
   ∏ i : Fin d, (α i).den
 
-theorem commonDenom_pos {d : ℕ} (α : Fin d → ℚ) : 0 < commonDenom α :=
+private theorem commonDenom_pos {d : ℕ} (α : Fin d → ℚ) : 0 < commonDenom α :=
   Finset.prod_pos fun i _ => (α i).pos
 
-scoped grind_pattern commonDenom_pos => commonDenom α
-
-theorem den_dvd_commonDenom {d : ℕ} (α : Fin d → ℚ) (i : Fin d) :
+private theorem den_dvd_commonDenom {d : ℕ} (α : Fin d → ℚ) (i : Fin d) :
     (α i).den ∣ commonDenom α :=
   Finset.dvd_prod_of_mem (fun j => (α j).den) (Finset.mem_univ i)
 
 /-- The integer numerator of `α i` scaled to the common denominator `commonDenom α`. -/
-@[expose] def scaledNum {d : ℕ} (α : Fin d → ℚ) (i : Fin d) : ℤ :=
+private def scaledNum {d : ℕ} (α : Fin d → ℚ) (i : Fin d) : ℤ :=
   (α i).num * ((commonDenom α / (α i).den : ℕ) : ℤ)
 
-@[simp, scoped grind =]
-theorem scaledNum_div_commonDenom {d : ℕ} (α : Fin d → ℚ) (i : Fin d) :
+private theorem scaledNum_div_commonDenom {d : ℕ} (α : Fin d → ℚ) (i : Fin d) :
     (scaledNum α i : ℚ) / (commonDenom α : ℚ) = α i := by
   have hd : ((commonDenom α / (α i).den : ℕ) : ℚ) * ((α i).den : ℚ) = (commonDenom α : ℚ) := by
     exact_mod_cast Nat.div_mul_cancel (den_dvd_commonDenom α i)
@@ -228,16 +222,16 @@ theorem scaledNum_div_commonDenom {d : ℕ} (α : Fin d → ℚ) (i : Fin d) :
     mul_right_comm, Rat.mul_den_eq_num]
 
 /-- Scaling factor `T = 2^(⌊d(d+1)/4⌋ + 1) * Q^(d+1)` used in the Dirichlet LLL lattice. -/
-@[expose] def dirichletScale (d Q : ℕ) : ℕ :=
+private def dirichletScale (d Q : ℕ) : ℕ :=
   2 ^ (d * (d + 1) / 4 + 1) * Q ^ (d + 1)
 
-theorem dirichletScale_pos (d : ℕ) {Q : ℕ} (hQ : 0 < Q) : 0 < dirichletScale d Q :=
+private theorem dirichletScale_pos (d : ℕ) {Q : ℕ} (hQ : 0 < Q) : 0 < dirichletScale d Q :=
   Nat.mul_pos (Nat.two_pow_pos _) (Nat.pow_pos hQ)
 
 /-- The `(d + 1) × (d + 1)` lower-triangular integer lattice basis for simultaneous Diophantine
 approximation of `α : Fin d → ℚ` with parameter `Q`, scaled by `D * T` so all entries are exact
 integers: row `i < d` is `(D * T) eᵢ`, and row `d` is `(T a₀, …, T a_{d-1}, D)`. -/
-@[expose] def dirichletBasis {d : ℕ} (α : Fin d → ℚ) (Q : ℕ) :
+private def dirichletBasis {d : ℕ} (α : Fin d → ℚ) (Q : ℕ) :
     Vector (Vector ℤ (d + 1)) (d + 1) :=
   let D : ℤ := (commonDenom α : ℤ)
   let T : ℤ := (dirichletScale d Q : ℤ)
@@ -260,7 +254,7 @@ private theorem lowerTriangular_dirichletBasis {d : ℕ} (α : Fin d → ℚ) (Q
     hr, ↓reduceIte, hne]
 
 /-- The determinant of `dirichletBasis α Q` equals `D^(d+1) * T^d`. -/
-theorem det_dirichletBasis {d : ℕ} (α : Fin d → ℚ) (Q : ℕ) :
+private theorem det_dirichletBasis {d : ℕ} (α : Fin d → ℚ) (Q : ℕ) :
     (rowMatrix (dirichletBasis α Q)).det =
       (commonDenom α : ℤ) ^ (d + 1) * (dirichletScale d Q : ℤ) ^ d := by
   rw [Matrix.det_of_isLowerTriangular _ (lowerTriangular_dirichletBasis α Q),
@@ -281,7 +275,7 @@ theorem det_dirichletBasis {d : ℕ} (α : Fin d → ℚ) (Q : ℕ) :
 computed by running `Cslib.Algorithms.LatticeReduction.lll` on `dirichletBasis α Q` and reading
 `(q, p)` from the first reduced row ([FischerPolakSchmidt2026], Theorem 3.2;
 [Eisenbrand2010], Lemma 14.9). -/
-@[expose] def dirichletRat {d : ℕ} (α : Fin d → ℚ) (Q : ℕ) : ℤ × (Fin d → ℤ) :=
+def dirichletRat {d : ℕ} (α : Fin d → ℚ) (Q : ℕ) : ℤ × (Fin d → ℤ) :=
   let B := dirichletBasis α Q
   let v := rows (lll B) 0
   let D : ℤ := (commonDenom α : ℤ)
@@ -292,7 +286,7 @@ computed by running `Cslib.Algorithms.LatticeReduction.lll` on `dirichletBasis �
 
 /-- Exact coordinate decomposition of the first row `v = rows (lll (dirichletBasis α Q)) 0` in
 terms of `(q, p) = dirichletRat α Q`. -/
-theorem dirichletRat_firstRow_coords {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 0 < Q) :
+private theorem dirichletRat_firstRow_coords {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 0 < Q) :
     let v := rows (lll (dirichletBasis α Q)) 0
     let D : ℤ := (commonDenom α : ℤ)
     let T : ℤ := (dirichletScale d Q : ℤ)
@@ -361,7 +355,7 @@ theorem dirichletRat_firstRow_coords {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (h
     ring
 
 /-- Coordinate-wise upper bound on the first reduced row of `dirichletBasis α Q`. -/
-theorem dirichletBasis_lll_coord_pow_le {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 0 < Q)
+private theorem dirichletBasis_lll_coord_pow_le {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 0 < Q)
     (k : Fin (d + 1)) :
     ((rows (lll (dirichletBasis α Q)) 0 k : ℝ) ^ 2) ^ (d + 1) ≤
       (2 : ℝ) ^ (d * (d + 1) / 2) *
@@ -402,7 +396,7 @@ private theorem dirichlet_q_exp_le (d : ℕ) :
     omega
 
 /-- Approximation accuracy of `dirichletRat α Q`: `|q * α i - p i| < 1 / Q`. -/
-theorem dirichletRat_approx_lt {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 1 ≤ Q) (i : Fin d) :
+private theorem dirichletRat_approx_lt {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 1 ≤ Q) (i : Fin d) :
     |((dirichletRat α Q).1 : ℚ) * α i - ((dirichletRat α Q).2 i : ℚ)| < (1 : ℚ) / Q := by
   have hQpos : 0 < Q := by omega
   set D : ℝ := (commonDenom α : ℝ)
@@ -472,7 +466,7 @@ theorem dirichletRat_approx_lt {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 1 
   exact Rat.cast_lt.mp hrat
 
 /-- Denominator bounds `1 ≤ q ≤ 2^(d^2) * Q^d` for `dirichletRat α Q`. -/
-theorem dirichletRat_q_bounds {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 1 ≤ Q) :
+private theorem dirichletRat_q_bounds {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 1 ≤ Q) :
     1 ≤ (dirichletRat α Q).1 ∧ (dirichletRat α Q).1 ≤ (2 : ℤ) ^ (d ^ 2) * (Q : ℤ) ^ d := by
   have hQpos : 0 < Q := by omega
   set D : ℝ := (commonDenom α : ℝ)
@@ -563,51 +557,6 @@ theorem dirichletRat_spec {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 1 ≤ Q
 
 /-! ### Section 3: Dirichlet's Theorem for Reals (Corollary 3.3) -/
 
-/-- The `ℓ∞` norm `maxᵢ |α i|` of a real vector `α : Fin d → ℝ` (`0` when `d = 0`). -/
-@[expose] noncomputable def infNorm {d : ℕ} (α : Fin d → ℝ) : ℝ :=
-  if h : 0 < d then
-    Finset.univ.sup' ⟨⟨0, h⟩, Finset.mem_univ _⟩ (fun i => |α i|)
-  else 0
-
-theorem infNorm_nonneg {d : ℕ} (α : Fin d → ℝ) : 0 ≤ infNorm α := by
-  unfold infNorm
-  split_ifs with h
-  · exact le_trans (abs_nonneg (α ⟨0, h⟩))
-      (Finset.le_sup' (fun i => |α i|) (Finset.mem_univ ⟨0, h⟩))
-  · exact le_rfl
-
-scoped grind_pattern infNorm_nonneg => infNorm α
-
-theorem abs_le_infNorm {d : ℕ} (α : Fin d → ℝ) (i : Fin d) : |α i| ≤ infNorm α := by
-  have hd : 0 < d := Nat.pos_of_ne_zero (fun h0 => by have := i.isLt; omega)
-  unfold infNorm
-  rw [dite_eq_left hd]
-  exact Finset.le_sup' (fun j => |α j|) (Finset.mem_univ i)
-
-theorem exists_abs_eq_infNorm {d : ℕ} (hd : 0 < d) (α : Fin d → ℝ) :
-    ∃ i : Fin d, |α i| = infNorm α := by
-  unfold infNorm
-  rw [dite_eq_left hd]
-  obtain ⟨i, -, hi⟩ := Finset.exists_mem_eq_sup' ⟨⟨0, hd⟩, Finset.mem_univ _⟩ (fun j => |α j|)
-  exact ⟨i, hi.symm⟩
-
-theorem infNorm_eq_zero_iff {d : ℕ} (α : Fin d → ℝ) : infNorm α = 0 ↔ α = 0 := by
-  constructor
-  · intro h
-    funext i
-    have hle : |α i| ≤ 0 := h ▸ abs_le_infNorm α i
-    exact abs_eq_zero.mp (le_antisymm hle (abs_nonneg _))
-  · rintro rfl
-    unfold infNorm
-    split_ifs with hd
-    · exact le_antisymm (Finset.sup'_le _ _ (fun _ _ => by simp only [Pi.zero_apply, abs_zero,
-        le_refl])) (le_trans (by simp only [Pi.zero_apply, abs_zero, le_refl])
-        (Finset.le_sup' (fun i : Fin d => |(0 : Fin d → ℝ) i|) (Finset.mem_univ ⟨0, hd⟩)))
-    · rfl
-
-theorem infNorm_pos_of_ne_zero {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) : 0 < infNorm α :=
-  lt_of_le_of_ne (infNorm_nonneg α) (Ne.symm (mt (infNorm_eq_zero_iff α).mp hα))
-
 /-- **Comparison-addition characterization of rational rounding**
 ([FischerPolakSchmidt2026], §3.1.1–§3.1.2, p. 11): for `β > 0`, the rounded numerator
 `⌊(a / β) * N⌋` is uniquely determined by integer-coefficient linear comparisons
@@ -620,40 +569,40 @@ theorem floor_ratio_eq_iff_comparison {a β : ℝ} (hβ : 0 < β) (N : ℕ) (k :
   have hrew : (a / β) * (N : ℝ) = ((N : ℝ) * a) / β := by ring
   rw [hrew, le_div_iff₀ hβ, div_lt_iff₀ hβ]
 
-/-- Rational rounding `α' i = ⌊(α i / ‖α‖∞) * N⌋ / N` from [FischerPolakSchmidt2026],
+/-- Rational rounding `α' i = ⌊(α i / ‖α‖) * N⌋ / N` from [FischerPolakSchmidt2026],
 Corollary 3.3, p. 11. -/
-@[expose] noncomputable def roundToRat {d : ℕ} (α : Fin d → ℝ) (N : ℕ) (i : Fin d) : ℚ :=
-  if infNorm α = 0 then 0
-  else ((⌊(α i / infNorm α) * (N : ℝ)⌋ : ℤ) : ℚ) / (N : ℚ)
+private noncomputable def roundToRat {d : ℕ} (α : Fin d → ℝ) (N : ℕ) (i : Fin d) : ℚ :=
+  if ‖α‖ = 0 then 0
+  else ((⌊(α i / ‖α‖) * (N : ℝ)⌋ : ℤ) : ℚ) / (N : ℚ)
 
-theorem abs_sub_roundToRat_mul_infNorm_le {d : ℕ} (α : Fin d → ℝ) {N : ℕ} (hN : 0 < N)
+private theorem abs_sub_roundToRat_mul_norm_le {d : ℕ} (α : Fin d → ℝ) {N : ℕ} (hN : 0 < N)
     (i : Fin d) :
-    |α i - (roundToRat α N i : ℝ) * infNorm α| ≤ infNorm α / (N : ℝ) := by
-  by_cases hβ : infNorm α = 0
-  · have hα0 : α = 0 := (infNorm_eq_zero_iff α).mp hβ
+    |α i - (roundToRat α N i : ℝ) * ‖α‖| ≤ ‖α‖ / (N : ℝ) := by
+  by_cases hβ : ‖α‖ = 0
+  · have hα0 : α = 0 := norm_eq_zero.mp hβ
     subst hα0
     simp only [roundToRat, hβ, ↓reduceIte, Pi.zero_apply, Rat.cast_zero, mul_zero, sub_self,
       abs_zero, zero_div, le_refl]
-  · have hβpos : 0 < infNorm α := lt_of_le_of_ne (infNorm_nonneg α) (Ne.symm hβ)
+  · have hβpos : 0 < ‖α‖ := lt_of_le_of_ne (norm_nonneg α) (Ne.symm hβ)
     have hNpos : (0 : ℝ) < N := by exact_mod_cast hN
-    set k : ℤ := ⌊(α i / infNorm α) * (N : ℝ)⌋
-    have hfl : (k : ℝ) ≤ (α i / infNorm α) * (N : ℝ) ∧
-        (α i / infNorm α) * (N : ℝ) < (k : ℝ) + 1 :=
+    set k : ℤ := ⌊(α i / ‖α‖) * (N : ℝ)⌋
+    have hfl : (k : ℝ) ≤ (α i / ‖α‖) * (N : ℝ) ∧
+        (α i / ‖α‖) * (N : ℝ) < (k : ℝ) + 1 :=
       ⟨Int.floor_le _, Int.lt_floor_add_one _⟩
-    have hcast : (roundToRat α N i : ℝ) * infNorm α = ((k : ℝ) * infNorm α) / (N : ℝ) := by
+    have hcast : (roundToRat α N i : ℝ) * ‖α‖ = ((k : ℝ) * ‖α‖) / (N : ℝ) := by
       simp only [roundToRat, hβ, ↓reduceIte, Rat.cast_div, Rat.cast_intCast, Rat.cast_natCast, k]
       ring
-    have hmul1 : (k : ℝ) * infNorm α ≤ (N : ℝ) * α i := by
+    have hmul1 : (k : ℝ) * ‖α‖ ≤ (N : ℝ) * α i := by
       have := mul_le_mul_of_nonneg_right hfl.1 hβpos.le
       rwa [mul_right_comm, div_mul_cancel₀ _ hβpos.ne', mul_comm (α i)] at this
-    have hmul2 : (N : ℝ) * α i ≤ ((k : ℝ) + 1) * infNorm α := by
+    have hmul2 : (N : ℝ) * α i ≤ ((k : ℝ) + 1) * ‖α‖ := by
       have := mul_le_mul_of_nonneg_right hfl.2.le hβpos.le
       rwa [mul_right_comm, div_mul_cancel₀ _ hβpos.ne', mul_comm (α i)] at this
     rw [hcast, abs_le]
-    have h1 : -infNorm α ≤ (N : ℝ) * α i - (k : ℝ) * infNorm α := by linarith
-    have h2 : (N : ℝ) * α i - (k : ℝ) * infNorm α ≤ infNorm α := by linarith
-    have hrew : α i - (k : ℝ) * infNorm α / (N : ℝ) =
-        ((N : ℝ) * α i - (k : ℝ) * infNorm α) / (N : ℝ) := by
+    have h1 : -‖α‖ ≤ (N : ℝ) * α i - (k : ℝ) * ‖α‖ := by linarith
+    have h2 : (N : ℝ) * α i - (k : ℝ) * ‖α‖ ≤ ‖α‖ := by linarith
+    have hrew : α i - (k : ℝ) * ‖α‖ / (N : ℝ) =
+        ((N : ℝ) * α i - (k : ℝ) * ‖α‖) / (N : ℝ) := by
       field_simp
     rw [hrew]
     constructor
@@ -663,19 +612,19 @@ theorem abs_sub_roundToRat_mul_infNorm_le {d : ℕ} (α : Fin d → ℝ) {N : �
 /-- Real simultaneous Diophantine approximation ([FischerPolakSchmidt2026], Corollary 3.3;
 [Eisenbrand2010], Theorem 14.30), rounding `α` to precision `N = 2^(d^2 + d + 1) * Q^(d + 1)`
 and invoking `dirichletRat` with parameter `2 * Q`. -/
-@[expose] noncomputable def dirichletReal {d : ℕ} (α : Fin d → ℝ) (Q : ℕ) : ℤ × (Fin d → ℤ) :=
+noncomputable def dirichletReal {d : ℕ} (α : Fin d → ℝ) (Q : ℕ) : ℤ × (Fin d → ℤ) :=
   dirichletRat (roundToRat α (2 ^ (d ^ 2 + d + 1) * Q ^ (d + 1))) (2 * Q)
 
 /-- **Dirichlet's Theorem for Reals** ([FischerPolakSchmidt2026], Corollary 3.3;
 [Eisenbrand2010], Theorem 14.30): for any nonzero `α : Fin d → ℝ` and `1 ≤ Q`,
 `dirichletReal α Q` produces `(q, p)` with `1 ≤ q ≤ 2^(d^2 + d) * Q^d`,
-`|q * α i - p i * infNorm α| < infNorm α / Q`, and `|p i| ≤ q` for every `i : Fin d`. -/
+`|q * α i - p i * ‖α‖| < ‖α‖ / Q`, and `|p i| ≤ q` for every `i : Fin d`. -/
 theorem dirichletReal_spec {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) {Q : ℕ} (hQ : 1 ≤ Q) :
     1 ≤ (dirichletReal α Q).1 ∧
     (dirichletReal α Q).1 ≤ (2 : ℤ) ^ (d ^ 2 + d) * (Q : ℤ) ^ d ∧
     (∀ i : Fin d,
-      |((dirichletReal α Q).1 : ℝ) * α i - ((dirichletReal α Q).2 i : ℝ) * infNorm α| <
-        infNorm α / (Q : ℝ)) ∧
+      |((dirichletReal α Q).1 : ℝ) * α i - ((dirichletReal α Q).2 i : ℝ) * ‖α‖| <
+        ‖α‖ / (Q : ℝ)) ∧
     (∀ i : Fin d, |(dirichletReal α Q).2 i| ≤ (dirichletReal α Q).1) := by
   set N : ℕ := 2 ^ (d ^ 2 + d + 1) * Q ^ (d + 1)
   have hQpos : 0 < Q := by omega
@@ -690,58 +639,54 @@ theorem dirichletReal_spec {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) {Q : 
         (2 : ℤ) ^ (d ^ 2 + d) * (Q : ℤ) ^ d := by
       push_cast; rw [mul_pow, ← mul_assoc, ← pow_add]
     exact hq_le_raw.trans_eq heq
-  have hβpos : 0 < infNorm α := infNorm_pos_of_ne_zero hα
+  have hβpos : 0 < ‖α‖ := norm_pos_iff.mpr hα
   have hQposR : (0 : ℝ) < Q := Nat.cast_pos.mpr hQpos
   have hq_nn : (0 : ℝ) ≤ (q : ℝ) := by exact_mod_cast (by omega : (0 : ℤ) ≤ q)
-  have herr : ∀ i : Fin d, |(q : ℝ) * α i - (p i : ℝ) * infNorm α| < infNorm α / (Q : ℝ) := by
+  have herr : ∀ i : Fin d, |(q : ℝ) * α i - (p i : ℝ) * ‖α‖| < ‖α‖ / (Q : ℝ) := by
     intro i
-    have hsplit : (q : ℝ) * α i - (p i : ℝ) * infNorm α =
-        (q : ℝ) * (α i - (roundToRat α N i : ℝ) * infNorm α) +
-          ((q : ℝ) * (roundToRat α N i : ℝ) - (p i : ℝ)) * infNorm α := by ring
-    have hterm1 : |(q : ℝ) * (α i - (roundToRat α N i : ℝ) * infNorm α)| ≤
-        infNorm α / (2 * (Q : ℝ)) := by
+    have hsplit : (q : ℝ) * α i - (p i : ℝ) * ‖α‖ =
+        (q : ℝ) * (α i - (roundToRat α N i : ℝ) * ‖α‖) +
+          ((q : ℝ) * (roundToRat α N i : ℝ) - (p i : ℝ)) * ‖α‖ := by ring
+    have hterm1 : |(q : ℝ) * (α i - (roundToRat α N i : ℝ) * ‖α‖)| ≤
+        ‖α‖ / (2 * (Q : ℝ)) := by
       rw [abs_mul, abs_of_nonneg hq_nn]
       have h2 : (q : ℝ) ≤ (2 : ℝ) ^ (d ^ 2 + d) * (Q : ℝ) ^ d := by exact_mod_cast hq_le
       have hN_eq : (N : ℝ) = ((2 : ℝ) ^ (d ^ 2 + d) * (Q : ℝ) ^ d) * (2 * (Q : ℝ)) := by
         dsimp only [N]; push_cast; rw [pow_succ, pow_succ]; ring
-      calc (q : ℝ) * |α i - (roundToRat α N i : ℝ) * infNorm α|
-          ≤ (q : ℝ) * (infNorm α / (N : ℝ)) :=
-            mul_le_mul_of_nonneg_left (abs_sub_roundToRat_mul_infNorm_le α hNpos i) hq_nn
-        _ ≤ ((2 : ℝ) ^ (d ^ 2 + d) * (Q : ℝ) ^ d) * (infNorm α / (N : ℝ)) :=
+      calc (q : ℝ) * |α i - (roundToRat α N i : ℝ) * ‖α‖|
+          ≤ (q : ℝ) * (‖α‖ / (N : ℝ)) :=
+            mul_le_mul_of_nonneg_left (abs_sub_roundToRat_mul_norm_le α hNpos i) hq_nn
+        _ ≤ ((2 : ℝ) ^ (d ^ 2 + d) * (Q : ℝ) ^ d) * (‖α‖ / (N : ℝ)) :=
             mul_le_mul_of_nonneg_right h2 (by positivity)
-        _ = infNorm α / (2 * (Q : ℝ)) := by rw [hN_eq]; field_simp
-    have hterm2 : |((q : ℝ) * (roundToRat α N i : ℝ) - (p i : ℝ)) * infNorm α| <
-        infNorm α / (2 * (Q : ℝ)) := by
+        _ = ‖α‖ / (2 * (Q : ℝ)) := by rw [hN_eq]; field_simp
+    have hterm2 : |((q : ℝ) * (roundToRat α N i : ℝ) - (p i : ℝ)) * ‖α‖| <
+        ‖α‖ / (2 * (Q : ℝ)) := by
       rw [abs_mul, abs_of_pos hβpos]
       have hr : |(q : ℝ) * (roundToRat α N i : ℝ) - (p i : ℝ)| < 1 / (2 * (Q : ℝ)) := by
         have hr' : (|(q : ℚ) * roundToRat α N i - (p i : ℚ)| : ℝ) <
             ((1 : ℚ) / (2 * Q : ℕ) : ℝ) := by exact_mod_cast hrat i
         simpa only [Rat.cast_abs, Rat.cast_sub, Rat.cast_mul, Rat.cast_intCast, Rat.cast_div,
           Rat.cast_one, Rat.cast_natCast, Nat.cast_mul, Nat.cast_ofNat] using hr'
-      calc |(q : ℝ) * (roundToRat α N i : ℝ) - (p i : ℝ)| * infNorm α
-          < (1 / (2 * (Q : ℝ))) * infNorm α := mul_lt_mul_of_pos_right hr hβpos
-        _ = infNorm α / (2 * (Q : ℝ)) := by ring
-    calc |(q : ℝ) * α i - (p i : ℝ) * infNorm α|
-        ≤ |(q : ℝ) * (α i - (roundToRat α N i : ℝ) * infNorm α)| +
-            |((q : ℝ) * (roundToRat α N i : ℝ) - (p i : ℝ)) * infNorm α| := by
+      calc |(q : ℝ) * (roundToRat α N i : ℝ) - (p i : ℝ)| * ‖α‖
+          < (1 / (2 * (Q : ℝ))) * ‖α‖ := mul_lt_mul_of_pos_right hr hβpos
+        _ = ‖α‖ / (2 * (Q : ℝ)) := by ring
+    calc |(q : ℝ) * α i - (p i : ℝ) * ‖α‖|
+        ≤ |(q : ℝ) * (α i - (roundToRat α N i : ℝ) * ‖α‖)| +
+            |((q : ℝ) * (roundToRat α N i : ℝ) - (p i : ℝ)) * ‖α‖| := by
           rw [hsplit]; exact abs_add_le _ _
-      _ < infNorm α / (2 * (Q : ℝ)) + infNorm α / (2 * (Q : ℝ)) :=
+      _ < ‖α‖ / (2 * (Q : ℝ)) + ‖α‖ / (2 * (Q : ℝ)) :=
           add_lt_add_of_le_of_lt hterm1 hterm2
-      _ = infNorm α / (Q : ℝ) := by ring
+      _ = ‖α‖ / (Q : ℝ) := by ring
   have hp_le : ∀ i : Fin d, |p i| ≤ q := fun i => by
-    have hdiv : infNorm α / (Q : ℝ) ≤ infNorm α := div_le_self hβpos.le (by exact_mod_cast hQ)
-    have htri : |(p i : ℝ)| * infNorm α ≤
-        |(q : ℝ) * α i - (p i : ℝ) * infNorm α| + (q : ℝ) * |α i| := by
-      have hsub : (p i : ℝ) * infNorm α =
-          -((q : ℝ) * α i - (p i : ℝ) * infNorm α) + (q : ℝ) * α i := by ring
-      have h1 : |(p i : ℝ) * infNorm α| ≤
-          |(q : ℝ) * α i - (p i : ℝ) * infNorm α| + |(q : ℝ) * α i| := by
-        conv_lhs => rw [hsub]
-        exact (abs_add_le _ _).trans_eq (by rw [abs_neg])
-      simpa only [abs_mul, abs_of_pos hβpos, abs_of_nonneg hq_nn] using h1
-    have hαi : (q : ℝ) * |α i| ≤ (q : ℝ) * infNorm α :=
-      mul_le_mul_of_nonneg_left (abs_le_infNorm α i) hq_nn
-    have h2 : |(p i : ℝ)| * infNorm α < ((q : ℝ) + 1) * infNorm α := by linarith [herr i]
+    have hdiv : ‖α‖ / (Q : ℝ) ≤ ‖α‖ := div_le_self hβpos.le (by exact_mod_cast hQ)
+    have htri : |(p i : ℝ)| * ‖α‖ ≤
+        |(q : ℝ) * α i - (p i : ℝ) * ‖α‖| + (q : ℝ) * |α i| := by
+      have h1 := abs_sub_abs_le_abs_sub ((p i : ℝ) * ‖α‖) ((q : ℝ) * α i)
+      rw [abs_sub_comm, abs_mul, abs_mul, abs_of_pos hβpos, abs_of_nonneg hq_nn] at h1
+      linarith
+    have hαi : (q : ℝ) * |α i| ≤ (q : ℝ) * ‖α‖ :=
+      mul_le_mul_of_nonneg_left (Real.norm_eq_abs (α i) ▸ norm_le_pi_norm α i) hq_nn
+    have h2 : |(p i : ℝ)| * ‖α‖ < ((q : ℝ) + 1) * ‖α‖ := by linarith [herr i]
     have h3 : |(p i : ℝ)| < (q : ℝ) + 1 := lt_of_mul_lt_mul_right h2 hβpos.le
     have h4 : |p i| < q + 1 := by exact_mod_cast h3
     exact Int.le_of_lt_add_one h4
@@ -750,17 +695,17 @@ theorem dirichletReal_spec {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) {Q : 
 /-! ### Section 4: Frank–Tardos Theorem (Theorem 1.4 / 3.1 and Remark 3.1) -/
 
 /-- Number of nonzero coordinates of `α : Fin d → ℝ`. -/
-@[expose] noncomputable def supportCard {d : ℕ} (α : Fin d → ℝ) : ℕ :=
+private noncomputable def supportCard {d : ℕ} (α : Fin d → ℝ) : ℕ :=
   (Finset.univ.filter fun i : Fin d => α i ≠ 0).card
 
-theorem supportCard_le {d : ℕ} (α : Fin d → ℝ) : supportCard α ≤ d :=
+private theorem supportCard_le {d : ℕ} (α : Fin d → ℝ) : supportCard α ≤ d :=
   (Finset.card_filter_le _ _).trans (by simp only [Finset.card_univ, Fintype.card_fin, le_refl])
 
-/-- One Frank–Tardos residual step `α' = q α - ‖α‖∞ p` strictly decreases the number of nonzero
+/-- One Frank–Tardos residual step `α' = q α - ‖α‖ p` strictly decreases the number of nonzero
 coordinates whenever `α ≠ 0`. -/
-theorem supportCard_residual_lt {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) :
+private theorem supportCard_residual_lt {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) :
     let qp := dirichletReal α d
-    supportCard (fun i => (qp.1 : ℝ) * α i - (qp.2 i : ℝ) * infNorm α) < supportCard α := by
+    supportCard (fun i => (qp.1 : ℝ) * α i - (qp.2 i : ℝ) * ‖α‖) < supportCard α := by
   have hd : 1 ≤ d := by
     by_contra h0
     have hd0 : d = 0 := by omega
@@ -769,19 +714,23 @@ theorem supportCard_residual_lt {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) 
   obtain ⟨-, -, herr, -⟩ := dirichletReal_spec hα hd
   set q := (dirichletReal α d).1
   set p := (dirichletReal α d).2
-  set α' : Fin d → ℝ := fun i => (q : ℝ) * α i - (p i : ℝ) * infNorm α
-  have hβpos : 0 < infNorm α := infNorm_pos_of_ne_zero hα
+  set α' : Fin d → ℝ := fun i => (q : ℝ) * α i - (p i : ℝ) * ‖α‖
+  have hβpos : 0 < ‖α‖ := norm_pos_iff.mpr hα
   have hdR : (1 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd
   have hsub : (Finset.univ.filter fun i : Fin d => α' i ≠ 0) ⊂
       (Finset.univ.filter fun i : Fin d => α i ≠ 0) := by
     rw [Finset.ssubset_iff_of_subset]
-    · obtain ⟨i₀, hi₀⟩ := exists_abs_eq_infNorm (by omega) α
+    · obtain ⟨i₀, -, hi₀_nn⟩ :=
+        Finset.exists_mem_eq_sup Finset.univ ⟨⟨0, hd⟩, Finset.mem_univ _⟩ (fun j => ‖α j‖₊)
+      have hi₀ : |α i₀| = ‖α‖ := by
+        rw [Pi.norm_def, hi₀_nn]
+        exact (Real.norm_eq_abs (α i₀)).symm
       refine ⟨i₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun h0 => by
         rw [h0, abs_zero] at hi₀; linarith⟩, ?_⟩
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not]
-      have hlt : |α' i₀| < infNorm α := (herr i₀).trans_le (div_le_self hβpos.le hdR)
-      rcases (abs_eq (infNorm_nonneg α)).mp hi₀ with hpos | hneg
-      · have hfac : α' i₀ = ((q - p i₀ : ℤ) : ℝ) * infNorm α := by
+      have hlt : |α' i₀| < ‖α‖ := (herr i₀).trans_le (div_le_self hβpos.le hdR)
+      rcases (abs_eq (norm_nonneg α)).mp hi₀ with hpos | hneg
+      · have hfac : α' i₀ = ((q - p i₀ : ℤ) : ℝ) * ‖α‖ := by
           simp only [α', hpos, Int.cast_sub]; ring
         rw [hfac, abs_mul, abs_of_pos hβpos] at hlt
         have h1 : |((q - p i₀ : ℤ) : ℝ)| < 1 :=
@@ -789,7 +738,7 @@ theorem supportCard_residual_lt {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) 
         have h1Z : |q - p i₀| < 1 := by exact_mod_cast h1
         have h0 : q - p i₀ = 0 := by have := abs_lt.mp h1Z; omega
         rw [hfac, h0, Int.cast_zero, zero_mul]
-      · have hfac : α' i₀ = ((-q - p i₀ : ℤ) : ℝ) * infNorm α := by
+      · have hfac : α' i₀ = ((-q - p i₀ : ℤ) : ℝ) * ‖α‖ := by
           simp only [α', hneg, Int.cast_sub, Int.cast_neg]; ring
         rw [hfac, abs_mul, abs_of_pos hβpos] at hlt
         have h1 : |((-q - p i₀ : ℤ) : ℝ)| < 1 :=
@@ -803,7 +752,7 @@ theorem supportCard_residual_lt {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) 
       apply hi
       have hi' := herr i
       rw [h0, mul_zero, zero_sub, abs_neg, abs_mul, abs_of_pos hβpos] at hi'
-      have hlt' : |(p i : ℝ)| * infNorm α < 1 * infNorm α := by
+      have hlt' : |(p i : ℝ)| * ‖α‖ < 1 * ‖α‖ := by
         rw [one_mul]; exact hi'.trans_le (div_le_self hβpos.le hdR)
       have hlt : |(p i : ℝ)| < 1 := lt_of_mul_lt_mul_right hlt' hβpos.le
       have hp0 : |p i| < 1 := by exact_mod_cast hlt
@@ -813,20 +762,20 @@ theorem supportCard_residual_lt {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) 
 
 /-- Fuel-bounded recursive Frank–Tardos algorithm ([FischerPolakSchmidt2026], proof of
 Theorem 1.4 / 3.1, p. 11). -/
-@[expose] noncomputable def frankTardosAux {d : ℕ} : ℕ → (Fin d → ℝ) → (Fin d → ℤ)
+private noncomputable def frankTardosAux {d : ℕ} : ℕ → (Fin d → ℝ) → (Fin d → ℤ)
   | 0, _ => 0
   | fuel + 1, α =>
     if α = 0 then 0
     else
       let qp := dirichletReal α d
-      let α' : Fin d → ℝ := fun i => (qp.1 : ℝ) * α i - (qp.2 i : ℝ) * infNorm α
+      let α' : Fin d → ℝ := fun i => (qp.1 : ℝ) * α i - (qp.2 i : ℝ) * ‖α‖
       let v' := frankTardosAux fuel α'
       let M : ℤ := (∑ i : Fin d, |v' i|) + 1
       fun i => M * qp.2 i + v' i
 
 /-- The Frank–Tardos integer rounding of `α : Fin d → ℝ` ([FischerPolakSchmidt2026],
 Theorem 1.4 / 3.1; [FrankTardos1987]). -/
-@[expose] noncomputable def frankTardos {d : ℕ} (α : Fin d → ℝ) : Fin d → ℤ :=
+noncomputable def frankTardos {d : ℕ} (α : Fin d → ℝ) : Fin d → ℤ :=
   frankTardosAux d α
 
 @[simp, scoped grind =]
@@ -836,7 +785,7 @@ theorem frankTardos_zero {d : ℕ} : frankTardos (0 : Fin d → ℝ) = 0 := by
   | succ d => simp only [frankTardos, frankTardosAux, ↓reduceIte]
 
 /-- Inductive hyperplane-sign preservation of `frankTardosAux` whenever `supportCard α ≤ fuel`. -/
-theorem frankTardosAux_sign_iff {d : ℕ} :
+private theorem frankTardosAux_sign_iff {d : ℕ} :
     ∀ (fuel : ℕ) (α : Fin d → ℝ), supportCard α ≤ fuel →
       ∀ x : Fin d → ℤ, (∀ i, |x i| ≤ 1) →
         ((0 ≤ ∑ i : Fin d, α i * (x i : ℝ)) ↔
@@ -866,7 +815,7 @@ theorem frankTardosAux_sign_iff {d : ℕ} :
       obtain ⟨hq1, -, herr, -⟩ := dirichletReal_spec hα hd
       set q := (dirichletReal α d).1
       set p := (dirichletReal α d).2
-      set α' : Fin d → ℝ := fun i => (q : ℝ) * α i - (p i : ℝ) * infNorm α
+      set α' : Fin d → ℝ := fun i => (q : ℝ) * α i - (p i : ℝ) * ‖α‖
       set v' := frankTardosAux fuel α'
       set M : ℤ := (∑ i : Fin d, |v' i|) + 1
       have hsupp' : supportCard α' ≤ fuel :=
@@ -879,23 +828,23 @@ theorem frankTardosAux_sign_iff {d : ℕ} :
         simp only [add_mul, mul_assoc, Finset.sum_add_distrib, Finset.mul_sum]
       have hsum_α' : ∑ i : Fin d, α' i * (x i : ℝ) =
           (q : ℝ) * (∑ i : Fin d, α i * (x i : ℝ)) -
-            infNorm α * ((∑ i : Fin d, p i * x i : ℤ) : ℝ) := by
+            ‖α‖ * ((∑ i : Fin d, p i * x i : ℤ) : ℝ) := by
         simp only [α', sub_mul, mul_assoc, Finset.sum_sub_distrib, Int.cast_sum, Int.cast_mul,
           Finset.mul_sum]
         congr 1
         exact Finset.sum_congr rfl fun i _ => by ring
-      have hβpos : 0 < infNorm α := infNorm_pos_of_ne_zero hα
+      have hβpos : 0 < ‖α‖ := norm_pos_iff.mpr hα
       have hqposR : (0 : ℝ) < (q : ℝ) := by exact_mod_cast (by omega : (0 : ℤ) < q)
-      have hα'_lt : |∑ i : Fin d, α' i * (x i : ℝ)| < infNorm α := by
+      have hα'_lt : |∑ i : Fin d, α' i * (x i : ℝ)| < ‖α‖ := by
         calc |∑ i : Fin d, α' i * (x i : ℝ)|
             ≤ ∑ i : Fin d, |α' i * (x i : ℝ)| := Finset.abs_sum_le_sum_abs _ _
           _ ≤ ∑ i : Fin d, |α' i| := Finset.sum_le_sum fun i _ => by
               rw [abs_mul]
               have hxi : |(x i : ℝ)| ≤ 1 := by exact_mod_cast hx i
               simpa only [mul_one] using mul_le_mul_of_nonneg_left hxi (abs_nonneg _)
-          _ < ∑ _i : Fin d, infNorm α / (d : ℝ) :=
+          _ < ∑ _i : Fin d, ‖α‖ / (d : ℝ) :=
               Finset.sum_lt_sum_of_nonempty ⟨⟨0, by omega⟩, Finset.mem_univ _⟩ (fun i _ => herr i)
-          _ = infNorm α := by
+          _ = ‖α‖ := by
               rw [Finset.sum_const, Finset.card_fin, nsmul_eq_mul,
                 mul_div_cancel₀ _ (by exact_mod_cast (by omega : d ≠ 0))]
       have hv'_lt : |∑ i : Fin d, v' i * x i| < M := by
@@ -927,7 +876,7 @@ theorem frankTardosAux_sign_iff {d : ℕ} :
           exact iff_of_true hα_pos.le hv_pos.le
 
 /-- Inductive entry-magnitude bound for `frankTardosAux`. -/
-theorem frankTardosAux_abs_le {d : ℕ} :
+private theorem frankTardosAux_abs_le {d : ℕ} :
     ∀ (fuel : ℕ) (α : Fin d → ℝ) (i : Fin d),
       |frankTardosAux fuel α i| + 1 ≤
         (((2 : ℤ) ^ (d ^ 2 + d) * (d : ℤ) ^ d + 1) * ((d : ℤ) + 1)) ^ fuel := by
@@ -949,7 +898,7 @@ theorem frankTardosAux_abs_le {d : ℕ} :
       obtain ⟨-, hq_le, -, hp_le⟩ := dirichletReal_spec hα hd
       set q := (dirichletReal α d).1
       set p := (dirichletReal α d).2
-      set α' : Fin d → ℝ := fun j => (q : ℝ) * α j - (p j : ℝ) * infNorm α
+      set α' : Fin d → ℝ := fun j => (q : ℝ) * α j - (p j : ℝ) * ‖α‖
       set v' := frankTardosAux fuel α'
       set M : ℤ := (∑ j : Fin d, |v' j|) + 1
       have hdef : frankTardosAux (fuel + 1) α i = M * p i + v' i := by
@@ -1000,11 +949,6 @@ theorem frankTardos_zero_iff {d : ℕ} (α : Fin d → ℝ) (x : Fin d → ℤ) 
   rw [le_antisymm_iff, le_antisymm_iff, frankTardos_le_zero_iff α x hx,
     frankTardos_sign_iff α x hx]
 
-/-- Strict-positivity corollary: `0 < α · x ↔ 0 < frankTardos α · x` for `x ∈ {-1, 0, 1}^d`. -/
-theorem frankTardos_pos_iff {d : ℕ} (α : Fin d → ℝ) (x : Fin d → ℤ) (hx : ∀ i, |x i| ≤ 1) :
-    (0 < ∑ i : Fin d, α i * (x i : ℝ)) ↔ (0 < ∑ i : Fin d, frankTardos α i * x i) := by
-  rw [← not_le, ← not_le, frankTardos_le_zero_iff α x hx]
-
 /-- Auxiliary exponential bound `((2^(d^2+d) * d^d + 1) * (d + 1)) ≤ 2^(5 * d^2)` for `d ≥ 1`. -/
 private theorem frankTardos_step_bound {d : ℕ} (hd : 1 ≤ d) :
     ((2 : ℤ) ^ (d ^ 2 + d) * (d : ℤ) ^ d + 1) * ((d : ℤ) + 1) ≤ (2 : ℤ) ^ (5 * d ^ 2) := by
@@ -1053,7 +997,7 @@ theorem frankTardos_abs_le {d : ℕ} (α : Fin d → ℝ) (i : Fin d) :
 @[expose] def binBit (n j : ℕ) : ℤ :=
   if (n / 2 ^ j) % 2 = 1 then 1 else 0
 
-theorem binBit_abs_le (n j : ℕ) : |binBit n j| ≤ 1 := by
+private theorem binBit_abs_le (n j : ℕ) : |binBit n j| ≤ 1 := by
   unfold binBit; split_ifs <;> norm_num
 
 /-- Every natural number `n < 2^k` equals its `k`-bit binary expansion. -/
@@ -1090,80 +1034,47 @@ theorem sum_binBit_mul_two_pow :
     rw [Fin.val_zero, pow_zero, mul_one, h0]
     omega
 
-/-- Explicit equivalence `Bool ≃ Fin 2`. -/
-@[expose] def boolEquivFin2 : Bool ≃ Fin 2 where
-  toFun b := if b then 1 else 0
-  invFun i := i == 1
-  left_inv b := by cases b <;> rfl
-  right_inv i := by fin_cases i <;> rfl
-
 /-- Equivalence indexing the `d * k * 2` duplicated powers of two for `frankTardosBounded`. -/
-@[expose] def dupEquiv (d k : ℕ) : (Fin d × Fin k) × Bool ≃ Fin (d * k * 2) :=
-  ((finProdFinEquiv (m := d) (n := k)).prodCongr boolEquivFin2).trans
+private def dupEquiv (d k : ℕ) : (Fin d × Fin k) × Bool ≃ Fin (d * k * 2) :=
+  ((finProdFinEquiv (m := d) (n := k)).prodCongr finTwoEquiv.symm).trans
     (finProdFinEquiv (m := d * k) (n := 2))
 
 /-- Duplicated power-of-two real vector used by `frankTardosBounded`. -/
-@[expose] noncomputable def dupPowVec {d : ℕ} (k : ℕ) (α : Fin d → ℝ) : Fin (d * k * 2) → ℝ :=
+private noncomputable def dupPowVec {d : ℕ} (k : ℕ) (α : Fin d → ℝ) : Fin (d * k * 2) → ℝ :=
   fun idx =>
     match (dupEquiv d k).symm idx with
     | ((i, j), _) => (2 : ℝ) ^ j.val * α i
 
 /-- Extended vector with two copies of each `2^j * α i` for `j < Nat.log 2 C + 1`
 ([FischerPolakSchmidt2026], Remark 3.1, first part, p. 10). -/
-@[expose] noncomputable def frankTardosBounded {d : ℕ} (C : ℕ) (α : Fin d → ℝ) : Fin d → ℤ :=
+noncomputable def frankTardosBounded {d : ℕ} (C : ℕ) (α : Fin d → ℝ) : Fin d → ℤ :=
   let k := Nat.log 2 C + 1
   fun i => frankTardos (dupPowVec k α) (dupEquiv d k ((i, ⟨0, Nat.succ_pos _⟩), false))
 
 /-- `frankTardos` assigns equal integer values to the `true` and `false` copies of each power of two
 in `dupPowVec k α`. -/
-theorem frankTardos_dupPowVec_true_eq_false {d k : ℕ} (α : Fin d → ℝ) (i : Fin d) (j : Fin k) :
+private theorem frankTardos_dupPowVec_true_eq_false {d k : ℕ} (α : Fin d → ℝ) (i : Fin d)
+    (j : Fin k) :
     frankTardos (dupPowVec k α) (dupEquiv d k ((i, j), true)) =
       frankTardos (dupPowVec k α) (dupEquiv d k ((i, j), false)) := by
   set e := dupEquiv d k
   set αExt := dupPowVec k α
   set w := frankTardos αExt
   let y : Fin (d * k * 2) → ℤ := fun idx =>
-    if idx = e ((i, j), true) then 1 else if idx = e ((i, j), false) then -1 else 0
-  have hne : e ((i, j), true) ≠ e ((i, j), false) := by
-    intro h
-    have hinj := e.injective h
-    simp only [Prod.mk.injEq, Bool.true_eq_false, and_false] at hinj
-  have hy : ∀ idx, |y idx| ≤ 1 := by
-    intro idx
-    dsimp only [y]
-    split_ifs <;> norm_num
+    (if idx = e ((i, j), true) then 1 else 0) - (if idx = e ((i, j), false) then 1 else 0)
+  have hy : ∀ idx, |y idx| ≤ 1 := fun idx => by dsimp only [y]; split_ifs <;> norm_num
   have hsum_α : ∑ idx, αExt idx * (y idx : ℝ) = 0 := by
-    have hterm : ∀ idx, αExt idx * (y idx : ℝ) =
-        (if idx = e ((i, j), true) then αExt idx else 0) +
-          (if idx = e ((i, j), false) then -αExt idx else 0) := by
-      intro idx
-      dsimp only [y]
-      split_ifs with h1 h2
-      · exact absurd (h1.symm.trans h2) hne
-      · ring
-      · ring
-      · ring
-    rw [Finset.sum_congr rfl fun idx _ => hterm idx]
-    simp only [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-      αExt, dupPowVec, e, Equiv.symm_apply_apply]
-    ring
+    simp only [y, Int.cast_sub, Int.cast_ite, Int.cast_one, Int.cast_zero, mul_sub, mul_ite,
+      mul_one, mul_zero, Finset.sum_sub_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+      αExt, dupPowVec, e, Equiv.symm_apply_apply, sub_self]
   have hsum_w := (frankTardos_zero_iff αExt y hy).mp hsum_α
-  have hterm_w : ∀ idx, w idx * y idx =
-      (if idx = e ((i, j), true) then w idx else 0) +
-        (if idx = e ((i, j), false) then -w idx else 0) := by
-    intro idx
-    dsimp only [y]
-    split_ifs with h1 h2
-    · exact absurd (h1.symm.trans h2) hne
-    · ring
-    · ring
-    · ring
-  rw [Finset.sum_congr rfl fun idx _ => hterm_w idx] at hsum_w
-  simp only [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at hsum_w
+  simp only [y, mul_sub, mul_ite, mul_one, mul_zero, Finset.sum_sub_distrib, Finset.sum_ite_eq',
+    Finset.mem_univ, ↓reduceIte] at hsum_w
+  dsimp only [w]
   omega
 
 /-- `frankTardos` scales the `j`-th power-of-two coordinate of `dupPowVec k α` by exactly `2^j`. -/
-theorem frankTardos_dupPowVec_pow_two {d k : ℕ} (hk : 0 < k) (α : Fin d → ℝ)
+private theorem frankTardos_dupPowVec_pow_two {d k : ℕ} (hk : 0 < k) (α : Fin d → ℝ)
     (i : Fin d) (j : Fin k) :
     frankTardos (dupPowVec k α) (dupEquiv d k ((i, j), false)) =
       (2 : ℤ) ^ j.val * frankTardos (dupPowVec k α) (dupEquiv d k ((i, ⟨0, hk⟩), false)) := by
@@ -1176,83 +1087,32 @@ theorem frankTardos_dupPowVec_pow_two {d k : ℕ} (hk : 0 < k) (α : Fin d → �
   | succ j ih =>
     let j₀ : Fin k := ⟨j, by omega⟩
     let j₁ : Fin k := ⟨j + 1, hj⟩
+    have hne1 : e ((i, j₀), false) ≠ e ((i, j₀), true) := e.injective.ne (by simp)
+    have hne2 : e ((i, j₀), false) ≠ e ((i, j₁), false) := e.injective.ne (by simp [j₀, j₁])
+    have hne3 : e ((i, j₀), true) ≠ e ((i, j₁), false) := e.injective.ne (by simp)
     let y : Fin (d * k * 2) → ℤ := fun idx =>
-      if idx = e ((i, j₀), false) then 1
-      else if idx = e ((i, j₀), true) then 1
-      else if idx = e ((i, j₁), false) then -1 else 0
-    have hne1 : e ((i, j₀), false) ≠ e ((i, j₀), true) := by
-      intro h
-      have hinj := e.injective h
-      simp only [Prod.mk.injEq, Bool.false_eq_true, and_false] at hinj
-    have hne2 : e ((i, j₀), false) ≠ e ((i, j₁), false) := by
-      intro h
-      have hinj := e.injective h
-      simp only [Prod.mk.injEq, Fin.mk.injEq, j₀, j₁] at hinj
-      omega
-    have hne3 : e ((i, j₀), true) ≠ e ((i, j₁), false) := by
-      intro h
-      have hinj := e.injective h
-      simp only [Prod.mk.injEq, Bool.true_eq_false, and_false] at hinj
-    have hy : ∀ idx, |y idx| ≤ 1 := by
-      intro idx
+      (if idx = e ((i, j₀), false) then 1 else 0) +
+      (if idx = e ((i, j₀), true) then 1 else 0) -
+      (if idx = e ((i, j₁), false) then 1 else 0)
+    have hy : ∀ idx, |y idx| ≤ 1 := fun idx => by
       dsimp only [y]
-      split_ifs <;> norm_num
+      split_ifs <;> first | (norm_num; done) | grind
     have hsum_α : ∑ idx, αExt idx * (y idx : ℝ) = 0 := by
-      have hterm : ∀ idx, αExt idx * (y idx : ℝ) =
-          (if idx = e ((i, j₀), false) then αExt idx else 0) +
-            (if idx = e ((i, j₀), true) then αExt idx else 0) +
-            (if idx = e ((i, j₁), false) then -αExt idx else 0) := by
-        intro idx
-        dsimp only [y]
-        by_cases h1 : idx = e ((i, j₀), false)
-        · subst h1
-          simp only [↓reduceIte, hne1, hne2, Int.cast_one, mul_one, add_zero]
-        · by_cases h2 : idx = e ((i, j₀), true)
-          · subst h2
-            simp only [h1, ↓reduceIte, hne3, Int.cast_one, mul_one, zero_add, add_zero]
-          · by_cases h3 : idx = e ((i, j₁), false)
-            · subst h3
-              simp only [h1, h2, ↓reduceIte, Int.cast_neg, Int.cast_one, mul_neg, mul_one, zero_add]
-            · simp only [h1, h2, h3, ↓reduceIte, Int.cast_zero, mul_zero, add_zero]
-      rw [Finset.sum_congr rfl fun idx _ => hterm idx]
-      simp only [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+      simp only [y, Int.cast_sub, Int.cast_add, Int.cast_ite, Int.cast_one, Int.cast_zero,
+        mul_sub, mul_add, mul_ite, mul_one, mul_zero, Finset.sum_sub_distrib,
+        Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
         αExt, dupPowVec, e, Equiv.symm_apply_apply, j₀, j₁, pow_succ']
       ring
     have hsum_w := (frankTardos_zero_iff αExt y hy).mp hsum_α
-    have hterm_w : ∀ idx, w idx * y idx =
-        (if idx = e ((i, j₀), false) then w idx else 0) +
-          (if idx = e ((i, j₀), true) then w idx else 0) +
-          (if idx = e ((i, j₁), false) then -w idx else 0) := by
-      intro idx
-      dsimp only [y]
-      by_cases h1 : idx = e ((i, j₀), false)
-      · subst h1
-        simp only [↓reduceIte, hne1, hne2, mul_one, add_zero]
-      · by_cases h2 : idx = e ((i, j₀), true)
-        · subst h2
-          simp only [h1, ↓reduceIte, hne3, mul_one, zero_add, add_zero]
-        · by_cases h3 : idx = e ((i, j₁), false)
-          · subst h3
-            simp only [h1, h2, ↓reduceIte, mul_neg, mul_one, zero_add]
-          · simp only [h1, h2, h3, ↓reduceIte, mul_zero, add_zero]
-    rw [Finset.sum_congr rfl fun idx _ => hterm_w idx] at hsum_w
-    simp only [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at hsum_w
+    simp only [y, mul_sub, mul_add, mul_ite, mul_one, mul_zero, Finset.sum_sub_distrib,
+      Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] at hsum_w
+    have hcopy : w (e ((i, j₀), true)) = w (e ((i, j₀), false)) :=
+      frankTardos_dupPowVec_true_eq_false α i j₀
     have hrec : w (e ((i, j₁), false)) = 2 * w (e ((i, j₀), false)) := by
-      have hcopy : w (e ((i, j₀), true)) = w (e ((i, j₀), false)) :=
-        frankTardos_dupPowVec_true_eq_false α i j₀
-      rw [hcopy] at hsum_w
+      dsimp only [w] at hcopy ⊢
       omega
     rw [hrec, ih (by omega), pow_succ']
     ring
-
-/-- `frankTardos` preserves exact doubling relations across the duplicated power-of-two copies in
-`dupPowVec k α`. -/
-theorem frankTardos_dupPowVec_eq {d k : ℕ} (hk : 0 < k) (α : Fin d → ℝ) (i : Fin d) (j : Fin k) :
-    frankTardos (dupPowVec k α) (dupEquiv d k ((i, j), true)) =
-      frankTardos (dupPowVec k α) (dupEquiv d k ((i, j), false)) ∧
-    frankTardos (dupPowVec k α) (dupEquiv d k ((i, j), false)) =
-      (2 : ℤ) ^ j.val * frankTardos (dupPowVec k α) (dupEquiv d k ((i, ⟨0, hk⟩), false)) :=
-  ⟨frankTardos_dupPowVec_true_eq_false α i j, frankTardos_dupPowVec_pow_two hk α i j⟩
 
 /-- **Remark 3.1 (Bounded Coefficients)** ([FischerPolakSchmidt2026], p. 10):
 `frankTardosBounded C α` preserves the sign of `α · x` for every `x : Fin d → ℤ` with
@@ -1312,7 +1172,7 @@ theorem frankTardosBounded_spec {d : ℕ} (C : ℕ) (α : Fin d → ℝ) :
     conv_rhs => rw [← hx_decomp i]
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl fun j _ => ?_
-    have hp := (frankTardos_dupPowVec_eq (Nat.succ_pos (Nat.log 2 C)) α i j).2
+    have hp := frankTardos_dupPowVec_pow_two (Nat.succ_pos (Nat.log 2 C)) α i j
     change w (e ((i, j), false)) = (2 : ℤ) ^ j.val * w (e ((i, ⟨0, Nat.succ_pos _⟩), false)) at hp
     rw [hp]; ring
   rw [← hα_eq, ← hw_eq]
@@ -1321,17 +1181,17 @@ theorem frankTardosBounded_spec {d : ℕ} (C : ℕ) (α : Fin d → ℝ) :
 /-- Threshold-preserving Frank–Tardos rounding ([FischerPolakSchmidt2026], Remark 3.1, second
 part, p. 10): appends `Δ` as an extra coordinate to `α` and runs `frankTardosBounded (max C CΔ)`
 so that `|α · x| ≤ c * Δ ↔ |v · x| ≤ c * D` for all `x ∈ [-C, C]^d` and `0 ≤ c ≤ CΔ`. -/
-@[expose] noncomputable def frankTardosThreshold {d : ℕ} (C CΔ : ℕ) (α : Fin d → ℝ) (Δ : ℝ) :
+noncomputable def frankTardosThreshold {d : ℕ} (C CΔ : ℕ) (α : Fin d → ℝ) (Δ : ℝ) :
     (Fin d → ℤ) × ℤ :=
   let vExt := frankTardosBounded (max C CΔ) (Fin.snoc α Δ)
   (fun i => vExt i.castSucc, vExt (Fin.last d))
 
 /-- **Remark 3.1 (Threshold Preservation)** ([FischerPolakSchmidt2026], p. 10):
-for `Δ ≥ 0`, `frankTardosThreshold C CΔ α Δ` yields `(v, D)` with `0 ≤ D` (and `0 < D` iff
-`0 < Δ`), entry/threshold bound `2 ^ (5 * ((d + 1) * (Nat.log 2 (max C CΔ) + 1) * 2) ^ 3)`,
-and exact equivalence `|α · x| ≤ c * Δ ↔ |v · x| ≤ c * D` for all `x ∈ [-C, C]^d` and
-`0 ≤ c ≤ CΔ`. -/
-theorem frankTardosThreshold_spec {d : ℕ} (C CΔ : ℕ) (hCΔ : 1 ≤ CΔ)
+for `Δ ≥ 0` and `1 ≤ max C CΔ`, `frankTardosThreshold C CΔ α Δ` yields `(v, D)` with `0 ≤ D`
+(and `0 < D` iff `0 < Δ`), entry/threshold bound
+`2 ^ (5 * ((d + 1) * (Nat.log 2 (max C CΔ) + 1) * 2) ^ 3)`, and exact equivalence
+`|α · x| ≤ c * Δ ↔ |v · x| ≤ c * D` for all `x ∈ [-C, C]^d` and `0 ≤ c ≤ CΔ`. -/
+theorem frankTardosThreshold_spec {d : ℕ} (C CΔ : ℕ) (hmax : 1 ≤ max C CΔ)
     (α : Fin d → ℝ) {Δ : ℝ} (hΔ : 0 ≤ Δ) :
     let vD := frankTardosThreshold C CΔ α Δ
     0 ≤ vD.2 ∧ (0 < Δ ↔ 0 < vD.2) ∧
@@ -1343,9 +1203,7 @@ theorem frankTardosThreshold_spec {d : ℕ} (C CΔ : ℕ) (hCΔ : 1 ≤ CΔ)
   dsimp only [frankTardosThreshold]
   obtain ⟨hsign, hbound⟩ := frankTardosBounded_spec (max C CΔ) (Fin.snoc α Δ)
   set vExt := frankTardosBounded (max C CΔ) (Fin.snoc α Δ)
-  have h1le : (1 : ℤ) ≤ ((max C CΔ : ℕ) : ℤ) := by
-    have : 1 ≤ max C CΔ := le_trans hCΔ (le_max_right C CΔ)
-    exact_mod_cast this
+  have h1le : (1 : ℤ) ≤ ((max C CΔ : ℕ) : ℤ) := by exact_mod_cast hmax
   have hD_nonneg : 0 ≤ vExt (Fin.last d) := by
     let eLast : Fin (d + 1) → ℤ := fun j => if j = Fin.last d then 1 else 0
     have he : ∀ j, |eLast j| ≤ ((max C CΔ : ℕ) : ℤ) := fun j => by
@@ -1402,48 +1260,30 @@ theorem frankTardosThreshold_spec {d : ℕ} (C CΔ : ℕ) (hCΔ : 1 ≤ CΔ)
 
 /-- **Direct Frank–Tardos equivalence for distinct-position 3SUM**
 ([FischerPolakSchmidt2026], §1.2, Idea 1, Eq. (1), p. 4): for any `α : Fin n → ℝ`,
-`frankTardos α : Fin n → ℤ` preserves distinct-position 3SUM solutions identically between
-`Cslib.Query.ThreeSum.HasDistinctThreeSum` and canonical `Cslib.Algorithms.ThreeSum.HasSolution`. -/
-theorem hasDistinctThreeSum_iff_hasSolution_frankTardos {n : ℕ} (α : Fin n → ℝ) :
-    Cslib.Query.ThreeSum.HasDistinctThreeSum α ↔
+`frankTardos α : Fin n → ℤ` preserves distinct-position 3SUM solutions identically into
+canonical integer 3SUM (`Cslib.Algorithms.ThreeSum.HasSolution`). -/
+theorem distinctThreeSum_iff_hasSolution_frankTardos {n : ℕ} (α : Fin n → ℝ) :
+    (∃ i j k : Fin n, i ≠ j ∧ j ≠ k ∧ i ≠ k ∧ α i + α j + α k = 0) ↔
       Cslib.Algorithms.ThreeSum.HasSolution (frankTardos α) := by
-  unfold Cslib.Query.ThreeSum.HasDistinctThreeSum Cslib.Algorithms.ThreeSum.HasSolution
+  unfold Cslib.Algorithms.ThreeSum.HasSolution
   refine exists_congr fun i => exists_congr fun j => exists_congr fun k =>
     and_congr_right fun hij => and_congr_right fun hjk => and_congr_right fun hik => ?_
-  let x : Fin n → ℤ := fun t => if t = i ∨ t = j ∨ t = k then 1 else 0
-  have hx : ∀ t, |x t| ≤ 1 := fun t => by dsimp only [x]; split_ifs <;> norm_num
+  let x : Fin n → ℤ := fun t =>
+    (if t = i then 1 else 0) + (if t = j then 1 else 0) + (if t = k then 1 else 0)
+  have hx : ∀ t, |x t| ≤ 1 := fun t => by
+    dsimp only [x]
+    split_ifs <;> first | (norm_num; done) | grind
   have hsum_α : ∑ t : Fin n, α t * (x t : ℝ) = α i + α j + α k := by
-    have hterm : ∀ t : Fin n, α t * (x t : ℝ) =
-        (if t = i then α t else 0) + (if t = j then α t else 0) +
-          (if t = k then α t else 0) := fun t => by
-      dsimp only [x]
-      by_cases hti : t = i
-      · subst hti; simp only [true_or, ↓reduceIte, Int.cast_one, mul_one, hij, hik, add_zero]
-      · by_cases htj : t = j
-        · subst htj; simp only [hti, true_or, or_true, ↓reduceIte, Int.cast_one, mul_one, hjk,
-            zero_add, add_zero]
-        · by_cases htk : t = k
-          · subst htk; simp only [hti, htj, or_true, ↓reduceIte, Int.cast_one, mul_one, zero_add]
-          · simp only [hti, htj, htk, or_self, ↓reduceIte, Int.cast_zero, mul_zero, add_zero]
-    simp only [hterm, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+    simp only [x, Int.cast_add, Int.cast_ite, Int.cast_one, Int.cast_zero, mul_add, mul_ite,
+      mul_one, mul_zero, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   have hsum_v : ∑ t : Fin n, frankTardos α t * x t =
       frankTardos α i + frankTardos α j + frankTardos α k := by
-    have hterm : ∀ t : Fin n, frankTardos α t * x t =
-        (if t = i then frankTardos α t else 0) + (if t = j then frankTardos α t else 0) +
-          (if t = k then frankTardos α t else 0) := fun t => by
-      dsimp only [x]
-      by_cases hti : t = i
-      · subst hti; simp only [true_or, ↓reduceIte, mul_one, hij, hik, add_zero]
-      · by_cases htj : t = j
-        · subst htj; simp only [hti, true_or, or_true, ↓reduceIte, mul_one, hjk, zero_add, add_zero]
-        · by_cases htk : t = k
-          · subst htk; simp only [hti, htj, or_true, ↓reduceIte, mul_one, zero_add]
-          · simp only [hti, htj, htk, or_self, ↓reduceIte, mul_zero, add_zero]
-    simp only [hterm, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+    simp only [x, mul_add, mul_ite, mul_one, mul_zero, Finset.sum_add_distrib, Finset.sum_ite_eq',
+      Finset.mem_univ, ↓reduceIte]
   rw [← hsum_α, ← hsum_v]
   exact frankTardos_zero_iff α x hx
 
-/-- **Unrestricted-index 3-sum equivalence (Freiman-3 isomorphism)** via `frankTardosBounded 3`:
+/-- **Unrestricted-index 3-sum equivalence** via `frankTardosBounded 3`:
 for any `α : Fin n → ℝ`, `v := frankTardosBounded 3 α` preserves `α i + α j + α k = 0` for all
 triples `(i, j, k)` including repeated indices. -/
 theorem threeSum_eq_zero_iff_frankTardosBounded {n : ℕ} (α : Fin n → ℝ) (i j k : Fin n) :
@@ -1488,11 +1328,11 @@ private example : (dirichletRat (Fin.elim0 : Fin 0 → ℚ) 3).1 = 1 := by
   omega
 
 private example : HasSolution (frankTardos (![(1 : ℝ), 2, -3, 10])) := by
-  rw [← hasDistinctThreeSum_iff_hasSolution_frankTardos]
+  rw [← distinctThreeSum_iff_hasSolution_frankTardos]
   exact ⟨0, 1, 2, by decide, by decide, by decide, by norm_num⟩
 
 private example : ¬HasSolution (frankTardos (![(1 : ℝ), 2, 4, 8])) := by
-  rw [← hasDistinctThreeSum_iff_hasSolution_frankTardos]
+  rw [← distinctThreeSum_iff_hasSolution_frankTardos]
   rintro ⟨i, j, k, -, -, -, hsum⟩
   have hpos : ∀ t : Fin 4, (0 : ℝ) < (![(1 : ℝ), 2, 4, 8]) t := fun t => by
     match t with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩ => norm_num
