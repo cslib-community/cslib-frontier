@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.SecondQuantization.SamplingBound
