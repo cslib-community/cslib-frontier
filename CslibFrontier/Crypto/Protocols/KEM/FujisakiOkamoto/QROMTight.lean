@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight.Decoupling
 public import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Crypto.Quantum.QROM.O2H
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -30,10 +31,13 @@ explicit-coin PKE schemes, combining:
    gives `2 · √(q · foQromFindProb)` — avoiding the loose quadratic `q²` loss on the OW-CPA
    extraction probability.
 3. **OW-CPA / IND-CPA bridges (`foQromFindProb_le_keylessCpaGame_advantage`,
-   `foQromFindProb_le_cpaAdvantage_of_approx`, `foQromCpaAdversary`)**: reducing `foQromFindProb`
-   to the underlying PKE's IND-CPA security with fake-message hitting probability `4 · q / |M|`
-   via `semiClassicalFindProb_le_four_mul_extractProb` and
-   `O2H.expected_extractProb_le_of_marginal`.
+   `foQromFindProb_le_cpaAdvantage_of_approx`, `foQromFindProb_le_cpaAdvantage_dyadic`,
+   `foQromCpaAdversary`)**: reducing `foQromFindProb` to the underlying PKE's IND-CPA security
+   with fake-message hitting probability `4 · q / |M|` via
+   `semiClassicalFindProb_le_four_mul_extractProb` and `O2H.expected_extractProb_le_of_marginal`.
+   Note that `foQromCpaAdversary` is a `noncomputable`, computationally unbounded `TwoStage`
+   (`ProbComp`) adversary that evaluates `foQromKeylessFindProbAt` up to `2⁻ᵈ` via
+   `dyadicBernoulli`, rather than an executable or quantum-circuit reduction (tracking `#5293`).
 4. **Checked tightness / failure witnesses (`advantage_foQromBrokenConst_eq_one`,
    `advantage_foQrom_singletonMsg`)**: concrete `0`-query and `1`-query `FOQromAdversary`
    witnesses showing that omitting key-oracle hiding or collapsing the message space breaks
@@ -50,15 +54,17 @@ queries in total across the joint oracle `FOQromQuery M CT` comprising:
   for `c ≠ c*`).
 
 Thus decapsulation queries are explicitly modeled inside the quantum oracle (full post-challenge
-QROM IND-CCA access), while pre-challenge queries prior to receiving `⟨pk, c*, k*⟩` are outside
-the single-stage `FOQromAdversary` interface.
+QROM IND-CCA access), while pre-challenge queries prior to receiving `⟨pk, c*, k*⟩` and
+quantum-circuit or PPT running-time bounds are outside the single-stage `FOQromAdversary`
+interface (`#5293`).
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.advantage_foQrom_le_semiclassical`:
   `Adv^{FO-QROM}(A) ≤ 4 · q / √|M| + 8 · q · √δ + 2 · √(q · foQromFindProb S step A)`.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.foQromFindProb_le_keylessCpaGame_advantage`,
-  `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.foQromFindProb_le_cpaAdvantage_of_approx`:
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.foQromFindProb_le_cpaAdvantage_of_approx`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.foQromFindProb_le_cpaAdvantage_dyadic`:
   IND-CPA upper bounds on `foQromFindProb`.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.advantage_foQromBrokenConst_eq_one`,
   `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.advantage_foQrom_singletonMsg`:
@@ -104,15 +110,22 @@ private theorem foQromKeylessGame_eq_resampled [DecidableEq M] [DecidableEq CT]
                 quantumRunGame step (A.alg ch) (foKeylessOracle S keys.1 cStar G' H' Hq)
                   (A.acc ch) := by
   unfold foQromKeylessGame
-  congr 1; funext ⟨pk, sk⟩; dsimp only
+  congr 1
+  funext ⟨pk, sk⟩
+  dsimp only
   rw [PMF.bind_comm S.coinTable (S.keyTable (M × CT))]
   conv_lhs =>
-    enter [2, H]; rw [PMF.bind_comm S.coinTable (S.keyTable CT)]
-    enter [2, Hq]; rw [PMF.bind_comm S.coinTable (ProbComp.eval S.sampleMsg)]
+    enter [2, H]
+    rw [PMF.bind_comm S.coinTable (S.keyTable CT)]
+    enter [2, Hq]
+    rw [PMF.bind_comm S.coinTable (ProbComp.eval S.sampleMsg)]
   rw [PMF.bind_comm (S.keyTable (M × CT)) (S.keyTable CT)]
-  conv_lhs => enter [2, Hq]; rw [PMF.bind_comm (S.keyTable (M × CT)) (ProbComp.eval S.sampleMsg)]
+  conv_lhs =>
+    enter [2, Hq]
+    rw [PMF.bind_comm (S.keyTable (M × CT)) (ProbComp.eval S.sampleMsg)]
   rw [PMF.bind_comm (S.keyTable CT) (ProbComp.eval S.sampleMsg)]
-  congr 1; funext mStar
+  congr 1
+  funext mStar
   rw [PMF.bind_comm (S.keyTable CT) (S.keyTable (M × CT))]
   conv_lhs =>
     enter [2, H, 2, Hq]
@@ -122,16 +135,23 @@ private theorem foQromKeylessGame_eq_resampled [DecidableEq M] [DecidableEq CT]
         let cStar := S.pke.encDet pk mStar rStar
         let ch : KEM.Challenge PK CT K := ⟨pk, cStar, if b then kRand else H (mStar, cStar)⟩
         quantumRunGame step (A.alg ch) (foKeylessOracle S pk cStar G H Hq) (A.acc ch))]
-  conv_lhs => enter [2, H]; rw [PMF.bind_comm (S.keyTable CT) (ProbComp.eval S.pke.sampleCoins)]
+  conv_lhs =>
+    enter [2, H]
+    rw [PMF.bind_comm (S.keyTable CT) (ProbComp.eval S.pke.sampleCoins)]
   rw [PMF.bind_comm (S.keyTable (M × CT)) (ProbComp.eval S.pke.sampleCoins)]
-  congr 1; funext rStar
-  conv_lhs => enter [2, H]; rw [PMF.bind_comm (S.keyTable CT) S.coinTable]
+  congr 1
+  funext rStar
+  conv_lhs =>
+    enter [2, H]
+    rw [PMF.bind_comm (S.keyTable CT) S.coinTable]
   rw [PMF.bind_comm (S.keyTable (M × CT)) S.coinTable]
-  congr 1; funext G
+  congr 1
+  funext G
   cases b
   · rw [PMF.bind_comm (S.keyTable (M × CT)) (S.keyTable CT)]
     conv_rhs => rw [PMF.bind_comm (S.keyTable (M × CT)) (S.keyTable CT)]
-    congr 1; funext Hq
+    congr 1
+    funext Hq
     have hsw := (bind_pi_const_update_swap (ProbComp.eval S.sampleKey)
       (mStar, S.pke.encDet pk mStar rStar) (fun H k =>
         let cStar := S.pke.encDet pk mStar rStar
@@ -182,29 +202,18 @@ private theorem advantage_foQrom_keyless_pointwise [DecidableEq M] [DecidableEq 
         semiClassicalFindProb step (A.alg ch)
           (foKeylessOracle S pk cStar G H Hq) (foTargetSet mStar)) := by
   intro cStar G' ch
-  have hsc := o2h_semiclassical_prob step (A.alg ch) (A.norm_init ch)
-    (G := foKeylessOracle S pk cStar G' (Function.update H (mStar, cStar) kRand) Hq)
-    (H := foKeylessOracle S pk cStar G' H Hq) (S := foTargetSet mStar)
-    (fun q hq => (foKeylessOracle_agree_compl_target S pk mStar rStar G H Hq kRand q hq).1)
-    (A.acc ch)
+  have hsc := advantage_quantumGame_le_of_semiclassical_o2h step (PMF.pure ())
+    (fun _ => foKeylessOracle S pk cStar G' (Function.update H (mStar, cStar) kRand) Hq)
+    (fun _ => foKeylessOracle S pk cStar G' H Hq)
+    (fun _ => foTargetSet mStar) (fun _ => ch) A.alg A.acc A.queryBound
+    (fun _ _ => A.queries_le ch) (fun _ _ => A.norm_init ch)
+    (fun _ _ q hq => (foKeylessOracle_agree_compl_target S pk mStar rStar G H Hq kRand q hq).1)
   have hfind_eq := semiClassicalFindProb_eq_of_agree_compl step (A.alg ch)
     (G := foKeylessOracle S pk cStar G' H Hq) (H := foKeylessOracle S pk cStar G H Hq)
     (S := foTargetSet mStar)
     (fun q hq => (foKeylessOracle_agree_compl_target S pk mStar rStar G H Hq kRand q hq).2)
-  rw [Game.coe_advantage, coe_succProbability_quantumRunGame step (A.alg ch) (A.norm_init ch),
-    coe_succProbability_quantumRunGame step (A.alg ch) (A.norm_init ch)]
-  calc _ ≤ 2 * Real.sqrt (((A.alg ch).queries : ℝ) *
-            semiClassicalFindProb step (A.alg ch)
-              (foKeylessOracle S pk cStar G' H Hq) (foTargetSet mStar)) := hsc
-    _ = 2 * Real.sqrt (((A.alg ch).queries : ℝ) *
-            semiClassicalFindProb step (A.alg ch)
-              (foKeylessOracle S pk cStar G H Hq) (foTargetSet mStar)) := by rw [hfind_eq]
-    _ ≤ 2 * Real.sqrt ((A.queryBound : ℝ) *
-            semiClassicalFindProb step (A.alg ch)
-              (foKeylessOracle S pk cStar G H Hq) (foTargetSet mStar)) := by
-          gcongr
-          · exact semiClassicalFindProb_nonneg ..
-          · exact Nat.cast_le.mpr (A.queries_le ch)
+  simpa only [PMF.pure_bind, Fintype.sum_unique, PMF.pure_apply_self, ENNReal.toReal_one,
+    one_mul, hfind_eq] using hsc
 
 /-- **Hop 4 (`foQromKeylessGame false` ↔ `foQromKeylessGame true`)**: tight semi-classical O2H
 reprogramming of `(G(m*), H(m*, c*))` yields `≤ 2 · √(q · foQromFindProb)`. -/
@@ -279,7 +288,8 @@ theorem advantage_foQrom_le_semiclassical [DecidableEq M] [DecidableEq CT]
         (Game.advantage (foQromGame S step A b) (foQromFbGame S step A b) : ℝ) +
           (Game.advantage (foQromCoupledGame S step A b)
             (foQromKeylessGame S step A b) : ℝ) := by
-      rw [← foQromFbGame_eq_coupled S step A b]; exact_mod_cast ht
+      rw [← foQromFbGame_eq_coupled S step A b]
+      exact_mod_cast ht
     linarith [advantage_foQrom_real_fb_le S hmsg step A b,
       advantage_foQrom_coupled_keyless_le S hδ step A b]
   have hchain : Game.advantage (foQromGame S step A false) (foQromGame S step A true) ≤
@@ -346,7 +356,8 @@ private theorem sum_uniform_semiClassicalFindProb_le [DecidableEq M] [DecidableE
             (semiClassicalFindProb_le_four_mul_extractProb ..) ENNReal.toReal_nonneg
     _ = 4 * ((A.alg ch).queries : ℝ) * ∑ m : M, (ν m).toReal *
           extractProb step (A.alg ch) (foKeylessOracle S pk cStar G H Hq) (foTargetSet m) := by
-          rw [mul_sum]; exact sum_congr rfl fun _ _ => by ring
+          rw [mul_sum]
+          exact sum_congr rfl fun _ _ => by ring
     _ ≤ 4 * (A.queryBound : ℝ) * (Fintype.card M : ℝ)⁻¹ :=
           (mul_le_mul_of_nonneg_right (by linarith) hex0).trans
             (mul_le_mul_of_nonneg_left hex (by positivity))
@@ -374,10 +385,14 @@ theorem sum_uniform_foQromKeylessFindProbAt_le [DecidableEq M] [DecidableEq CT]
                     (foKeylessOracle S pk cStar G H Hq) (foTargetSet m) := by
     unfold foQromKeylessFindProbAt
     simp_rw [mul_sum]
-    rw [sum_comm]; refine sum_congr rfl fun G _ => ?_
-    rw [sum_comm]; refine sum_congr rfl fun H _ => ?_
-    rw [sum_comm]; refine sum_congr rfl fun Hq _ => ?_
-    rw [sum_comm]; refine sum_congr rfl fun kRand _ => ?_
+    rw [sum_comm]
+    refine sum_congr rfl fun G _ => ?_
+    rw [sum_comm]
+    refine sum_congr rfl fun H _ => ?_
+    rw [sum_comm]
+    refine sum_congr rfl fun Hq _ => ?_
+    rw [sum_comm]
+    refine sum_congr rfl fun kRand _ => ?_
     refine sum_congr rfl fun m _ => by ring
   rw [hswap]
   exact sum_pmf_mul_le_const S.coinTable fun G =>
@@ -431,7 +446,8 @@ theorem foQromFindProb_le_keylessCpaGame_advantage [DecidableEq M] [DecidableEq 
     calc _ = ∑ rStar : R, (ProbComp.eval S.pke.sampleCoins rStar).toReal *
               ∑ m1 : M, (Cslib.Probability.PMF.uniformOfFintype M m1).toReal *
                 foQromKeylessFindProbAt S step A keys.1 m1 (S.pke.encDet keys.1 m0 rStar) := by
-            simp_rw [mul_sum]; rw [sum_comm]
+            simp_rw [mul_sum]
+            rw [sum_comm]
             exact sum_congr rfl fun rStar _ => sum_congr rfl fun _ _ => by ring
       _ ≤ 4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) :=
             sum_pmf_mul_le_const _ fun rStar =>
@@ -440,7 +456,8 @@ theorem foQromFindProb_le_keylessCpaGame_advantage [DecidableEq M] [DecidableEq 
       (Game.succProbability (foQromKeylessCpaGame S step A false) : ℝ) ≤
       (Game.advantage (foQromKeylessCpaGame S step A true)
         (foQromKeylessCpaGame S step A false) : ℝ) := by
-    rw [Game.coe_advantage]; exact le_abs_self _
+    rw [Game.coe_advantage]
+    exact le_abs_self _
   linarith
 
 /-- Generic `TwoStage` IND-CPA bridge: any `TwoStage` adversary `B` whose stage 1 draws
@@ -455,7 +472,9 @@ theorem foQromFindProb_le_cpaAdvantage_of_approx [DecidableEq M] [DecidableEq CT
     (A : FOQromAdversary PK M CT V W K)
     (B : TwoStage PK (MessagePair M) CT Bool (PK × M)) (ε : ℝ)
     (hchoose : ∀ pk, B.choose pk = do
-      let m0 ← S.sampleMsg; let m1 ← S.sampleMsg; return (⟨m0, m1⟩, (pk, m1)))
+      let m0 ← S.sampleMsg
+      let m1 ← S.sampleMsg
+      return (⟨m0, m1⟩, (pk, m1)))
     (hlo : ∀ pk m1 cStar,
       foQromKeylessFindProbAt S step A pk m1 cStar - ε ≤
         ((ProbComp.eval (B.guess (pk, m1) cStar)) true).toReal)
@@ -509,7 +528,8 @@ theorem foQromFindProb_le_cpaAdvantage_of_approx [DecidableEq M] [DecidableEq CT
       _ = ∑ rStar : R, (ProbComp.eval S.pke.sampleCoins rStar).toReal *
             ∑ m1 : M, (Cslib.Probability.PMF.uniformOfFintype M m1).toReal *
               foQromKeylessFindProbAt S step A keys.1 m1 (S.pke.encDet keys.1 m0 rStar) := by
-          simp_rw [mul_sum]; rw [sum_comm]
+          simp_rw [mul_sum]
+          rw [sum_comm]
           exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
       _ ≤ 4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) :=
           sum_pmf_mul_le_const _ fun rStar =>
@@ -568,10 +588,13 @@ theorem dyadicBernoulli_bounds (d : ℕ) {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 
   · rw [sub_le_iff_le_add, div_eq_mul_inv, show (k : ℝ) * (2 ^ d : ℝ)⁻¹ + (2 ^ d : ℝ)⁻¹ =
       ((k : ℝ) + 1) / (2 ^ d : ℝ) by ring, le_div_iff₀ hNpos]
     linarith
-  · rw [div_le_iff₀ hNpos]; exact hfl1
+  · rw [div_le_iff₀ hNpos]
+    exact hfl1
 
-/-- Concrete dyadic-precision `TwoStage` IND-CPA adversary built from `FOQromAdversary A`:
-samples `(m₀, m₁) ← S.sampleMsg` and simulates `foQromKeylessFindProbAt` to precision `2⁻ᵈ`. -/
+/-- `noncomputable`, computationally unbounded dyadic-precision `TwoStage` (`ProbComp`) IND-CPA
+adversary built from `FOQromAdversary A`: samples `(m₀, m₁) ← S.sampleMsg` and evaluates the exact
+real-valued `foQromKeylessFindProbAt` up to accuracy `2⁻ᵈ` via `dyadicBernoulli` (not an
+executable or quantum-circuit reduction; tracking `#5293`). -/
 @[expose] noncomputable def foQromCpaAdversary [DecidableEq M] [DecidableEq CT]
     [Fintype R] [Fintype K] (d : ℕ) (S : Scheme PK SK M R CT K)
     (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -581,16 +604,6 @@ samples `(m₀, m₁) ← S.sampleMsg` and simulates `foQromKeylessFindProbAt` t
     let m1 ← S.sampleMsg
     return (⟨m0, m1⟩, (pk, m1))
   guess st cStar := dyadicBernoulli d (foQromKeylessFindProbAt S step A st.1 st.2 cStar)
-
-/-- `foQromCpaAdversary d` satisfies the stage-1 equation required by
-`foQromFindProb_le_cpaAdvantage_of_approx`. -/
-theorem foQromCpaAdversary_choose [DecidableEq M] [DecidableEq CT] [Fintype R] [Fintype K]
-    (d : ℕ) (S : Scheme PK SK M R CT K)
-    (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : FOQromAdversary PK M CT V W K) (pk : PK) :
-    (foQromCpaAdversary d S step A).choose pk = do
-      let m0 ← S.sampleMsg; let m1 ← S.sampleMsg; return (⟨m0, m1⟩, (pk, m1)) :=
-  rfl
 
 /-- `foQromCpaAdversary d` approximates `foQromKeylessFindProbAt` within `[(·) - 2⁻ᵈ, (·)]`. -/
 theorem foQromCpaAdversary_guess_bounds [DecidableEq M] [DecidableEq CT] [Fintype R] [Fintype K]
@@ -602,6 +615,23 @@ theorem foQromCpaAdversary_guess_bounds [DecidableEq M] [DecidableEq CT] [Fintyp
     ((ProbComp.eval ((foQromCpaAdversary d S step A).guess (pk, m1) cStar)) true).toReal ≤
       foQromKeylessFindProbAt S step A pk m1 cStar :=
   dyadicBernoulli_bounds d (foQromKeylessFindProbAt_nonneg ..) (foQromKeylessFindProbAt_le_one ..)
+
+/-- Dyadic two-stage IND-CPA bridge for the `noncomputable`, computationally unbounded
+`foQromCpaAdversary d`: upper-bounds `foQromFindProb S step A` by
+`S.pke.cpaAdvantage (foQromCpaAdversary d S step A) + 4 · q / |M| + 2⁻ᵈ`. -/
+theorem foQromFindProb_le_cpaAdvantage_dyadic [DecidableEq M] [DecidableEq CT]
+    [Fintype PK] [Fintype SK] [Fintype R] [Fintype K] [Nonempty M]
+    (d : ℕ) (S : Scheme PK SK M R CT K)
+    (hmsg : ProbComp.eval S.sampleMsg = Cslib.Probability.PMF.uniformOfFintype M)
+    (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : FOQromAdversary PK M CT V W K) :
+    foQromFindProb S step A ≤
+      (S.pke.cpaAdvantage (foQromCpaAdversary d S step A) : ℝ) +
+        4 * (A.queryBound : ℝ) / (Fintype.card M : ℝ) + (2 ^ d : ℝ)⁻¹ :=
+  foQromFindProb_le_cpaAdvantage_of_approx S hmsg step A (foQromCpaAdversary d S step A)
+    ((2 ^ d : ℝ)⁻¹) (fun _ => rfl)
+    (fun pk m1 cStar => (foQromCpaAdversary_guess_bounds d S step A pk m1 cStar).1)
+    (fun pk m1 cStar => (foQromCpaAdversary_guess_bounds d S step A pk m1 cStar).2)
 
 end CPABridge
 
@@ -668,7 +698,8 @@ theorem advantage_foQromBrokenConst_eq_one [DecidableEq M] [DecidableEq CT] [Dec
         (A.acc ⟨pk, cStar, kIdeal⟩) true).toReal = 0 := by
     rw [← Game.coe_succProbability, coe_succProbability_quantumRunGame step _ (A.norm_init _)]
     have hacc : A.acc ⟨pk, cStar, kIdeal⟩ = ∅ := by simp [A, zeroQueryKeyCheckAdversary, hne.symm]
-    rw [hacc]; simp [measureProb]
+    rw [hacc]
+    simp [measureProb]
   have hfalse :
       (Game.succProbability (foQromBrokenConstGame S step A kConst kIdeal false) : ℝ) = 1 := by
     unfold foQromBrokenConstGame Scheme.keyGenNotBot
@@ -709,8 +740,9 @@ theorem advantage_foQrom_singletonMsg [DecidableEq CT] [Finite PK] [Finite SK] [
   have : Fintype SK := Fintype.ofFinite SK
   intro A
   have hstep_single (ch : KEM.Challenge PK CT K) (O : FOQromQuery Unit CT → FOQromResp R K) :
-      measureProb ((A.alg ch).run addStep O) (A.acc ch) =
+      (quantumRunGame addStep (A.alg ch) O (A.acc ch) true).toReal =
         if O (FOQromQuery.hashH () ch.ct) = FOQromResp.respH ch.key then 1 else 0 := by
+    rw [← Game.coe_succProbability, coe_succProbability_quantumRunGame addStep _ (A.norm_init _)]
     have hrun : (A.alg ch).run addStep O =
         ket (FOQromQuery.hashH () ch.ct, O (FOQromQuery.hashH () ch.ct), ()) := by
       simp only [QuantumOracleAlg.run, QuantumOracleAlg.runAt, runValue, A,
@@ -725,41 +757,15 @@ theorem advantage_foQrom_singletonMsg [DecidableEq CT] [Finite PK] [Finite SK] [
     unfold foQromRealGame foQromGame Scheme.keyGenNotBot
     simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.bind_bind, PMF.pure_bind, Game.coe_succProbability,
-      Cslib.Probability.PMF.bind_apply_toReal]
-    have hpt (pk : PK) (dk : ImplicitSK PK SK Unit) (G : Unit → R) (H : Unit × CT → K)
-        (mStar : Unit) :
-        (quantumRunGame addStep
-          (A.alg ⟨pk, encT S.pke G pk mStar, H (mStar, encT S.pke G pk mStar)⟩)
-          (foRealOracle S dk (encT S.pke G pk mStar) G H)
-          (A.acc ⟨pk, encT S.pke G pk mStar, H (mStar, encT S.pke G pk mStar)⟩)
-          true).toReal = 1 := by
-      rw [← Game.coe_succProbability, coe_succProbability_quantumRunGame addStep _ (A.norm_init _),
-        hstep_single]
-      cases mStar; simp [foRealOracle]
-    simp [hpt, hunit, Cslib.Probability.PMF.sum_toReal]
+      Cslib.Probability.PMF.bind_apply_toReal, hstep_single, foRealOracle]
+    simp [hunit, Cslib.Probability.PMF.sum_toReal]
   have hideal : (Game.succProbability (foQromIdealGame S addStep A) : ℝ) =
       (Fintype.card K : ℝ)⁻¹ := by
     unfold foQromIdealGame foQromGame Scheme.keyGenNotBot
     simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-      Game.coe_succProbability, Cslib.Probability.PMF.bind_apply_toReal]
-    have hinner (pk : PK) (dk : ImplicitSK PK SK Unit) (G : Unit → R) (H : Unit × CT → K)
-        (mStar : Unit) :
-        ∑ kRand : K, (ProbComp.eval S.sampleKey kRand).toReal *
-          (quantumRunGame addStep (A.alg ⟨pk, encT S.pke G pk mStar, kRand⟩)
-            (foRealOracle S dk (encT S.pke G pk mStar) G H)
-            (A.acc ⟨pk, encT S.pke G pk mStar, kRand⟩) true).toReal =
-          (Fintype.card K : ℝ)⁻¹ := by
-      cases mStar; rw [hkey]
-      rw [Finset.sum_eq_single (H ((), encT S.pke G pk ()))]
-      · rw [← Game.coe_succProbability,
-          coe_succProbability_quantumRunGame addStep _ (A.norm_init _), hstep_single]
-        simp [foRealOracle, Cslib.Probability.PMF.uniformOfFintype_apply]
-      · intro kRand _ hne
-        rw [← Game.coe_succProbability,
-          coe_succProbability_quantumRunGame addStep _ (A.norm_init _), hstep_single]
-        simp [foRealOracle, Ne.symm hne]
-      · intro h; exact absurd (mem_univ _) h
-    simp [hinner, hunit, ← sum_mul, Cslib.Probability.PMF.sum_toReal]
+      Game.coe_succProbability, Cslib.Probability.PMF.bind_apply_toReal, hstep_single, foRealOracle]
+    simp [hkey, Cslib.Probability.PMF.uniformOfFintype_apply, hunit, ← sum_mul,
+      Cslib.Probability.PMF.sum_toReal]
   rw [Game.coe_advantage, hreal, hideal, abs_of_nonneg]
   have h1 : (1 : ℝ) ≤ Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   linarith [inv_le_one_of_one_le₀ h1]

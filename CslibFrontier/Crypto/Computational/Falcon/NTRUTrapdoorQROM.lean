@@ -8,20 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Falcon.Concrete
-public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight.Core
+public import CslibFrontier.Crypto.Quantum.QROM.Game
 public import CslibFrontier.Crypto.Quantum.QROM.MeasureReprogram
-public import CslibFrontier.Crypto.Quantum.QROM.O2H
 public import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Crypto.Quantum.QROM.O2H
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Falcon NTRU Trapdoor Algebra and Salted QROM Forgery-to-`ℓ₂`-SIS Bridge
+# Falcon NTRU Trapdoor Algebra and Algebraic QROM Forgery-to-`ℓ₂`-SIS Bridge Steps
 
-This module extends `CslibFrontier.Crypto.Computational.Falcon.Verification` and
-`CslibFrontier.Crypto.Computational.Falcon.Concrete` with three components:
+This module records **concrete finite, uncertified algebraic bridge steps** extending
+`CslibFrontier.Crypto.Computational.Falcon.Verification` and
+`CslibFrontier.Crypto.Computational.Falcon.Concrete` with three components, after [Falcon2020],
+[GentryPeikertVaikuntanathan2008], [DFMS2019], and [AHU2019]:
 
 1. **NTRU Trapdoor Algebra & Preimage Verification (`NTRUTrapdoor`, `trapdoorPreimage`,
    `verify_trapdoorPreimage`, `ntru_babai_exact_identity`)**:
@@ -31,10 +32,10 @@ This module extends `CslibFrontier.Crypto.Computational.Falcon.Verification` and
    in `ker(falconVerificationMatrix P h)`, deterministic verification acceptance of any short
    shifted trapdoor preimage `(cInt - (z₁ * g + z₂ * G), z₁ * f + z₂ * F)`, the exact Babai
    coordinate identity, and a concrete non-trivial `NTRUTrapdoor` witness at `n = 2, q = 17`.
-2. **Salted QROM Forgery-to-`ℓ₂`-SIS Bridge (`falcon_qrom_forgery_to_ell2SIS_le`,
+2. **Algebraic QROM Forgery-to-`ℓ₂`-SIS Bridge Steps (`falcon_qrom_forgery_to_ell2SIS_le`,
    `falcon_salted_qrom_forgery_to_ell2SIS_le`)**:
-   Connects `O2H.o2h_salted_embedded_hiding` (zero `√τ` loss across `τ` distinct salted messages),
-   `MeasureReprogram.dfms19_measure_and_reprogram` (`(2q + 1)²` loss), and
+   Connects `O2H.o2h_salted_embedded_hiding` (zero `√τ` loss across `τ` distinct hidden-salt
+   targets), `MeasureReprogram.dfms19_measure_and_reprogram` (`(2q + 1)²` loss), and
    `Falcon.Concrete.isEll2Solution_falconVerificationMatrix_of_verify_collision` (norm bound
    `2 * √P.squaredNormBound`) in canonical `Game.advantage` (`ℝ≥0`) spelling.
 3. **Checked Parameter-Failure Witnesses (`advantage_falconForge_trivialNorm_eq_one`,
@@ -45,19 +46,25 @@ This module extends `CslibFrontier.Crypto.Computational.Falcon.Verification` and
 
 ## Scope and model notes
 
-* Part 1 formalizes the exact NTRU lattice algebra and deterministic verification acceptance of
-  short trapdoor preimages; it does not formalize FFT/LDL* tree sampling or Gaussian rejection
-  bounds.
-* Part 2 models a query-bounded sequential unitary QROM forger (`QuantumOracleAlg`) against a
-  uniform random oracle `H : ι → Polynomial P` (or salted `H : Salt × Msg → Polynomial P`).
-  In `falcon_salted_qrom_forgery_to_ell2SIS_le`, the adversary receives `τ` non-adaptive salted
-  hash targets `y_j = H(s_j, msgs j)` (into which any trapdoor-signing postprocessing depending on
-  `y` may be composed) and must output a fresh forgery `(r*, m*) ∉ {(s_j, msgs j)}` passing
-  `Falcon.verify P h (H (r*, m*)) s₂* = true`. The `ℓ₂`-SIS extraction game uses the algebraic
-  DFMS19 branch average `MeasureReprogram.mrSimProb` with planted short preimages whose syndrome
-  distribution is within total-variation distance `ε_syn` of uniform and whose conditional
-  preimage-collision probability is at most `p_coll`. No asymptotic running-time certificate is
-  claimed.
+* **Intermediate uncertified bridge step**: This file is not a full certified Falcon EUF-CMA
+  endpoint (tracking `#5293`, `#4987`, `#5280`, `#5281`, `#5290`). Part 1 formalizes the exact
+  NTRU lattice algebra and deterministic verification acceptance of short trapdoor preimages; it
+  does not formalize FFT/LDL* tree sampling or discrete Gaussian rejection bounds.
+* **Hidden-salt `τ`-target QROM forgery model**: Part 2 models a query-bounded sequential unitary
+  QROM forger (`QuantumOracleAlg`) against a uniform random oracle `H : ι → Polynomial P` (or
+  salted `H : Salt × Msg → Polynomial P`). In `falconSaltedQromForgeGame` and
+  `falcon_salted_qrom_forgery_to_ell2SIS_le`, the adversary receives ONLY the `τ` hash outputs
+  `y_j = H(salts j, msgs j)` while `salts` remains hidden from `A` (as required by
+  `o2h_salted_embedded_hiding`), and must output a fresh forgery `(r*, m*) ∉ {(salts j, msgs j)}`
+  passing `Falcon.verify P h (H (r*, m*)) s₂* = true`. In particular, `falconSaltedQromForgeGame`
+  is a **hidden-salt `τ`-target QROM forgery game** and does **not** model public-salt Falcon
+  signing queries `(salts j, s₂_j)`.
+* **Algebraic DFMS19 extraction game**: `falconMrSisGame` and `falconSaltedMrSisGame` are
+  algebraic DFMS19 branch-average (`MeasureReprogram.mrSimProb`) extraction games at a fixed public
+  key `h` (not a packaged `SISParams.Solver`), parameterized by planted short preimages whose
+  syndrome distribution is within total-variation distance `ε_syn` of uniform and whose conditional
+  preimage-collision probability is at most `p_coll`. No asymptotic running-time or quantum-circuit
+  certificate is claimed.
 
 ## Main definitions
 
@@ -68,7 +75,7 @@ This module extends `CslibFrontier.Crypto.Computational.Falcon.Verification` and
   non-trivial `n = 2, q = 17` NTRU trapdoor.
 * `Cslib.Crypto.Falcon.falconQromForgeGame`, `Cslib.Crypto.Falcon.falconMrSisGame`,
   `Cslib.Crypto.Falcon.falconSaltedQromForgeGame`, `Cslib.Crypto.Falcon.falconSaltedMrSisGame`:
-  canonical Boolean `Game`s for QROM forgery and DFMS19 `ℓ₂`-SIS extraction.
+  canonical Boolean `Game`s for QROM forgery and algebraic DFMS19 `ℓ₂`-SIS extraction.
 
 ## Main results
 
@@ -78,20 +85,20 @@ This module extends `CslibFrontier.Crypto.Computational.Falcon.Verification` and
   `Cslib.Crypto.Falcon.NTRUTrapdoor.ntru_babai_exact_identity`: NTRU trapdoor lattice and signing
   correctness theorems.
 * `Cslib.Crypto.Falcon.falcon_qrom_forgery_to_ell2SIS_le`,
-  `Cslib.Crypto.Falcon.falcon_salted_qrom_forgery_to_ell2SIS_le`: canonical `Game.advantage` QROM
-  forgery-to-`ℓ₂`-SIS bridges.
+  `Cslib.Crypto.Falcon.falcon_salted_qrom_forgery_to_ell2SIS_le`: canonical `Game.advantage`
+  algebraic QROM forgery-to-`ℓ₂`-SIS bridge steps.
 * `Cslib.Crypto.Falcon.advantage_falconForge_trivialNorm_eq_one`,
   `Cslib.Crypto.Falcon.advantage_falconForge_qShift_zeroTarget_eq_one`: checked failure witnesses.
 
 ## References
 
-* [P.-A. Fouque et al., *FALCON: Fast-Fourier Lattice-Based Compact Signatures over
+* After [P.-A. Fouque et al., *FALCON: Fast-Fourier Lattice-Based Compact Signatures over
   NTRU*][Falcon2020], §§2.3, 3.8, 3.10.
-* [C. Gentry, C. Peikert, V. Vaikuntanathan, *Trapdoors for Hard Lattices and New Cryptographic
-  Constructions*][GentryPeikertVaikuntanathan2008], STOC 2008.
-* [J. Don, S. Fehr, C. Majenz, C. Schaffner, *Security of the Fiat–Shamir Transformation in the
-  Quantum Random-Oracle Model*][DFMS2019], CRYPTO 2019.
-* [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
+* After [C. Gentry, C. Peikert, V. Vaikuntanathan, *Trapdoors for Hard Lattices and New
+  Cryptographic Constructions*][GentryPeikertVaikuntanathan2008], STOC 2008.
+* After [J. Don, S. Fehr, C. Majenz, C. Schaffner, *Security of the Fiat–Shamir Transformation in
+  the Quantum Random-Oracle Model*][DFMS2019], CRYPTO 2019.
+* After [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
   Oracles*][AHU2019], CRYPTO 2019.
 -/
 
@@ -100,7 +107,6 @@ public section
 namespace Cslib.Crypto.Falcon
 
 open Finset Cslib Cslib.Quantum Cslib.Crypto Cslib.Crypto.QROM Cslib.Probability
-open Cslib.Crypto.Protocols.FujisakiOkamoto.QROM
 open scoped BigOperators ENNReal NNReal Matrix
 
 /-! ### Section 1: NTRU Trapdoor Algebra & Short Preimage Verification -/
@@ -125,10 +131,12 @@ section NTRUTrapdoorAlgebra
     ext i
     simp [reduce]
 
+/-- Evaluation of `reduceHom P` on a negacyclic integer polynomial agrees with `reduce P`. -/
 @[simp] theorem reduceHom_apply (P : VerificationParams) (a : Negacyclic ℤ P.n) :
     reduceHom P a = reduce P a.coeffs :=
   rfl
 
+/-- Evaluation of `reduceHom P` on `Negacyclic.ofCoeffs s` reduces directly to `reduce P s`. -/
 @[simp] theorem reduceHom_ofCoeffs (P : VerificationParams) (s : IntegerPolynomial P) :
     reduceHom P (Negacyclic.ofCoeffs s) = reduce P s :=
   rfl
@@ -186,7 +194,9 @@ theorem reduce_F_mul_publicKey : reduceHom P T.F * T.publicKey = reduceHom P T.G
     rw [map_sub, map_mul, map_mul, reduceHom_natCast_q] at h0
     exact sub_eq_zero.mp h0
   calc reduceHom P T.F * T.publicKey
-      = (reduceHom P T.g * reduceHom P T.F) * T.fInv := by rw [publicKey]; ring
+      = (reduceHom P T.g * reduceHom P T.F) * T.fInv := by
+          rw [publicKey]
+          ring
     _ = (reduceHom P T.f * reduceHom P T.G) * T.fInv := by rw [← hmod]
     _ = reduceHom P T.G * (reduceHom P T.f * T.fInv) := by ring
     _ = reduceHom P T.G := by rw [T.f_mul_fInv, mul_one]
@@ -220,7 +230,9 @@ theorem signingRelation_latticeVec (z₁ z₂ : Negacyclic ℤ P.n) :
         -(reduceHom P z₁ * reduceHom P T.f + reduceHom P z₂ * reduceHom P T.F) * T.publicKey
       = reduceHom P z₁ * (reduceHom P T.g - reduceHom P T.f * T.publicKey) +
         reduceHom P z₂ * (reduceHom P T.G - reduceHom P T.F * T.publicKey) := by ring
-    _ = 0 := by rw [T.reduce_f_mul_publicKey, T.reduce_F_mul_publicKey, sub_self, sub_self]; ring
+    _ = 0 := by
+          rw [T.reduce_f_mul_publicKey, T.reduce_F_mul_publicKey, sub_self, sub_self]
+          ring
 
 /-- Every NTRU lattice vector lies in the kernel of `falconVerificationMatrix P T.publicKey`. -/
 theorem falconVerificationMatrix_mulVec_latticeVec (z₁ z₂ : Negacyclic ℤ P.n) :
@@ -249,7 +261,9 @@ theorem signingRelation_trapdoorPreimage {c : Polynomial P} {cInt : Negacyclic �
         (reduceHom P z₁ * reduceHom P T.f + reduceHom P z₂ * reduceHom P T.F) * T.publicKey
       = c + reduceHom P z₁ * (reduceHom P T.f * T.publicKey - reduceHom P T.g) +
         reduceHom P z₂ * (reduceHom P T.F * T.publicKey - reduceHom P T.G) := by ring
-    _ = c := by rw [T.reduce_f_mul_publicKey, T.reduce_F_mul_publicKey, sub_self, sub_self]; ring
+    _ = c := by
+          rw [T.reduce_f_mul_publicKey, T.reduce_F_mul_publicKey, sub_self, sub_self]
+          ring
 
 /-- **NTRU Trapdoor Signing Verification Theorem**: any trapdoor preimage `(s₁, s₂)` generated from
 the NTRU basis `(f, g, F, G)` whose squared Euclidean norm is at most `P.squaredNormBound` passes
@@ -295,7 +309,8 @@ satisfying `f * G - g * F = 17` and `h = 4 + 7x mod 17`. -/
   G := Negacyclic.ofCoeffs ![6, -3]
   fInv := Negacyclic.ofCoeffs ![14, 10]
   f_mul_fInv := by
-    ext i; fin_cases i <;> decide
+    ext i
+    fin_cases i <;> decide
   ntru_eq := by
     have h : ∀ i : Fin 2,
         (Negacyclic.ofCoeffs ![2, 1] * Negacyclic.ofCoeffs ![6, -3] -
@@ -313,8 +328,7 @@ end NTRUTrapdoorAlgebra
 
 section QROMBridge
 
-/-- Exact total-variation bound for any `[0, 1]`-valued test function on a finite type. -/
-theorem abs_expect_sub_le_tv {α : Type*} [Fintype α] (μ ν : PMF α) (f : α → ℝ)
+private theorem abs_expect_sub_le_tv {α : Type*} [Fintype α] (μ ν : PMF α) (f : α → ℝ)
     (hf0 : ∀ a, 0 ≤ f a) (hf1 : ∀ a, f a ≤ 1) :
     |(∑ a : α, (μ a).toReal * f a) - (∑ a : α, (ν a).toReal * f a)| ≤
       (1 / 2 : ℝ) * ∑ a : α, |(μ a).toReal - (ν a).toReal| := by
@@ -325,10 +339,13 @@ theorem abs_expect_sub_le_tv {α : Type*} [Fintype α] (μ ν : PMF α) (f : α 
       rw [← sum_mul, sum_sub_distrib, Cslib.Probability.PMF.sum_toReal,
         Cslib.Probability.PMF.sum_toReal, sub_self, zero_mul]
     calc _ = ∑ a : α, ((μ a).toReal - (ν a).toReal) * f a := by
-            rw [← sum_sub_distrib]; exact sum_congr rfl fun _ _ => by ring
+            rw [← sum_sub_distrib]
+            exact sum_congr rfl fun _ _ => by ring
       _ = (∑ a : α, ((μ a).toReal - (ν a).toReal) * f a) -
             (∑ a : α, ((μ a).toReal - (ν a).toReal) * (1 / 2 : ℝ)) := by rw [h0, sub_zero]
-      _ = _ := by rw [← sum_sub_distrib]; exact sum_congr rfl fun _ _ => by ring
+      _ = _ := by
+            rw [← sum_sub_distrib]
+            exact sum_congr rfl fun _ _ => by ring
   rw [hshift]
   calc |∑ a : α, ((μ a).toReal - (ν a).toReal) * (f a - 1 / 2)|
       ≤ ∑ a : α, |((μ a).toReal - (ν a).toReal) * (f a - 1 / 2)| := abs_sum_le_sum_abs _ _
@@ -392,7 +409,8 @@ private theorem sum_mrSimProb_le_one {ι V W α Z : Type*}
       ((2 * A.queries + 1 : ℕ) : ℝ)⁻¹ *
         (measureProb (A.run step H) (univ.filter fun p => outX p = x₀) +
           2 * ∑ t ∈ range A.queries, ‖setQueryProj {x₀} (A.runAt step H t)‖ ^ 2) := by
-    intro x₀; unfold mrSimProb
+    intro x₀
+    unfold mrSimProb
     apply mul_le_mul_of_nonneg_left _ (by positivity)
     have hbr (f : ℕ → ValueState ι V W)
         (hn : ∀ t, ‖f t‖ = ‖setQueryProj {x₀} (A.runAt step H t)‖) :
@@ -402,7 +420,8 @@ private theorem sum_mrSimProb_le_one {ι V W α Z : Type*}
         rw [measureProb_univ, hn t])
     rw [add_assoc, two_mul]
     refine add_le_add (measureProb_mono _ fun p hp => by
-      simp only [mrAcc, mem_filter, mem_univ, true_and] at hp ⊢; exact hp.1)
+      simp only [mrAcc, mem_filter, mem_univ, true_and] at hp ⊢
+      exact hp.1)
       (add_le_add
         (hbr _ fun _ => by simp [mrBranchBefore, norm_runFrom])
         (hbr _ fun _ => by simp [mrBranchAfter, norm_runFrom]))
@@ -414,14 +433,17 @@ private theorem sum_mrSimProb_le_one {ι V W α Z : Type*}
     have hpart : ∑ x₀ : ι, measureProb (A.run step H) (univ.filter fun p => outX p = x₀) = 1 := by
       have hu := measureProb_univ (A.run step H)
       rw [A.norm_run, hinit, one_pow] at hu
-      rw [← hu]; unfold measureProb
+      rw [← hu]
+      unfold measureProb
       exact Finset.sum_fiberwise_of_maps_to (fun _ _ => mem_univ _) _
     have hqsum : ∑ t ∈ range A.queries, ∑ x₀ : ι, ‖setQueryProj {x₀} (A.runAt step H t)‖ ^ 2 =
         (A.queries : ℝ) := by
       simp_rw [norm_sq_setQueryProj, sum_singleton, sum_sq_norm_querySlice, A.norm_runAt, hinit,
         one_pow, sum_const, card_range, nsmul_eq_mul, mul_one]
-    rw [hpart, hqsum, show (1 : ℝ) + 2 * (A.queries : ℝ) = ((2 * A.queries + 1 : ℕ) : ℝ) by
-      push_cast; ring]
+    have hcast : (1 : ℝ) + 2 * (A.queries : ℝ) = ((2 * A.queries + 1 : ℕ) : ℝ) := by
+      push_cast
+      ring
+    rw [hpart, hqsum, hcast]
     exact inv_mul_cancel₀ (by positivity)
   exact (sum_le_sum fun x₀ _ => h1 x₀).trans_eq hsum
 
@@ -437,9 +459,10 @@ theorem falconMrSisProbAt_mem_unitInterval {ι V W : Type*}
       falconMrSisProbAt P h step A outX outZ H s ≤ 1 :=
   ⟨sum_nonneg fun _ _ => mrSimProb_nonneg .., sum_mrSimProb_le_one step A hinit ..⟩
 
-/-- Canonical Boolean DFMS19 `ℓ₂`-SIS extraction `Game` (`PMF Bool`): samples a uniform oracle
-`H : ι → Polynomial P` and a planted preimage `u ← preimageLaw` and succeeds with probability
-`falconMrSisProbAt P h step A outX outZ H (toPair u)`. -/
+/-- Canonical Boolean algebraic DFMS19 branch-average (`mrSimProb`) `ℓ₂`-SIS extraction `Game`
+(`PMF Bool`) at a fixed public key `h` (not a packaged `SISParams.Solver`): samples a uniform
+oracle `H : ι → Polynomial P` and a planted preimage `u ← preimageLaw` and succeeds with
+probability `falconMrSisProbAt P h step A outX outZ H (toPair u)`. -/
 @[expose] noncomputable def falconMrSisGame {ι V W Pre : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [DecidableEq ι]
     (P : VerificationParams) (h : Polynomial P)
@@ -482,7 +505,10 @@ private theorem falcon_preimage_branch_lhs {ι V W Pre : Type*}
           if (toPair u).2 = outZ p then
             ‖(ψ (falconSyndrome P h (toPair u))).ofLp p‖ ^ 2
           else 0 := by
-    rw [measureProb, ← sum_filter]; congr 1; ext p; simp [mrAcc, eq_comm]
+    rw [measureProb, ← sum_filter]
+    congr 1
+    ext p
+    simp [mrAcc, eq_comm]
   calc _ = ∑ u : Pre, ∑ p ∈ univ.filter (fun p => outX p = x₀),
             (preimageLaw u).toReal *
               (if (toPair u).2 = outZ p then ‖(ψ (falconSyndrome P h (toPair u))).ofLp p‖ ^ 2
@@ -492,12 +518,15 @@ private theorem falcon_preimage_branch_lhs {ι V W Pre : Type*}
           if falconSyndrome P h (toPair u) = c then
             ∑ p ∈ univ.filter (fun p => outX p = x₀),
               (preimageLaw u).toReal * (if (toPair u).2 = outZ p then ‖(ψ c).ofLp p‖ ^ 2 else 0)
-          else 0 :=
-        sum_congr rfl fun u _ => by rw [sum_ite_eq univ (falconSyndrome P h (toPair u))]; simp
+          else 0 := by
+        refine sum_congr rfl fun u _ => ?_
+        rw [sum_ite_eq univ (falconSyndrome P h (toPair u))]
+        simp
     _ = ∑ c : Polynomial P, ∑ p ∈ univ.filter (fun p => outX p = x₀),
           ∑ u : Pre, if falconSyndrome P h (toPair u) = c ∧ (toPair u).2 = outZ p
             then (preimageLaw u).toReal * ‖(ψ c).ofLp p‖ ^ 2 else 0 := by
-        rw [sum_comm]; refine sum_congr rfl fun c _ => ?_
+        rw [sum_comm]
+        refine sum_congr rfl fun c _ => ?_
         trans ∑ u : Pre, ∑ p ∈ univ.filter (fun p => outX p = x₀),
             if falconSyndrome P h (toPair u) = c ∧ (toPair u).2 = outZ p
             then (preimageLaw u).toReal * ‖(ψ c).ofLp p‖ ^ 2 else 0
@@ -509,7 +538,8 @@ private theorem falcon_preimage_branch_lhs {ι V W Pre : Type*}
         · rw [sum_comm]
     _ = _ := by
         refine sum_congr rfl fun c _ => sum_congr rfl fun p _ => ?_
-        rw [mul_sum]; exact sum_congr rfl fun u _ => by split_ifs <;> ring
+        rw [mul_sum]
+        exact sum_congr rfl fun u _ => by split_ifs <;> ring
 
 private theorem falcon_preimage_branch_coll_le {ι V W Pre : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [Fintype Pre] [DecidableEq ι]
@@ -537,8 +567,10 @@ private theorem falcon_preimage_branch_coll_le {ι V W Pre : Type*}
     _ = p_coll * ∑ c : Polynomial P,
           ((preimageLaw.map (falconSyndrome P h ∘ toPair)) c).toReal *
             measureProb (ψ c) (univ.filter fun p => outX p = x₀) := by
-        rw [mul_sum]; refine sum_congr rfl fun c _ => ?_
-        rw [measureProb, mul_sum, mul_sum]; exact sum_congr rfl fun p _ => by ring
+        rw [mul_sum]
+        refine sum_congr rfl fun c _ => ?_
+        rw [measureProb, mul_sum, mul_sum]
+        exact sum_congr rfl fun p _ => by ring
 
 private theorem sum_mul_mrSimProb {ι V W α Z β : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [Fintype β] [DecidableEq ι]
@@ -563,10 +595,12 @@ private theorem sum_mul_mrSimProb {ι V W α Z β : Type*}
                 w b * measureProb (mrBranchAfter step A H x₀ (Θ b) t)
                   (mrAcc outX outZ (pred b) x₀ (Θ b)))) :=
           sum_congr rfl fun b _ => by
-            unfold mrSimProb; simp_rw [mul_left_comm (w b), mul_add, mul_sum]
+            unfold mrSimProb
+            simp_rw [mul_left_comm (w b), mul_add, mul_sum]
     _ = _ := by
           rw [← mul_sum, sum_add_distrib, sum_add_distrib]
-          congr 1; congr 1 <;> rw [sum_comm]
+          congr 1
+          congr 1 <;> rw [sum_comm]
 
 private theorem falcon_preimage_collision_at_le {ι V W Pre : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [Fintype Pre] [DecidableEq ι]
@@ -638,14 +672,16 @@ private theorem falcon_preimage_collision_sum_le {ι V W Pre : Type*}
   calc _ = ∑ x₀ : ι, ∑ u : Pre, (preimageLaw u).toReal *
             mrSimProb step A outX outZ (fun _ _ z => decide (z = (toPair u).2)) H
               (falconSyndrome P h (toPair u)) x₀ := by
-        simp_rw [mul_sum]; rw [sum_comm]
+        simp_rw [mul_sum]
+        rw [sum_comm]
     _ ≤ ∑ x₀ : ι, p_coll * ∑ c : Polynomial P, (syn c).toReal *
           mrSimProb step A outX outZ (fun _ _ _ => true) H c x₀ :=
         sum_le_sum fun x₀ _ =>
           falcon_preimage_collision_at_le P h preimageLaw toPair step A outX outZ H hcoll x₀
     _ = p_coll * ∑ c : Polynomial P, (syn c).toReal *
           ∑ x₀ : ι, mrSimProb step A outX outZ (fun _ _ _ => true) H c x₀ := by
-        rw [← mul_sum]; congr 1
+        rw [← mul_sum]
+        congr 1
         calc _ = ∑ x₀ : ι, ∑ c : Polynomial P, (syn c).toReal *
                   mrSimProb step A outX outZ (fun _ _ _ => true) H c x₀ := rfl
           _ = ∑ c : Polynomial P, ∑ x₀ : ι, (syn c).toReal *
@@ -748,6 +784,22 @@ private theorem coe_advantage_falconMrSisGame {ι V W Pre : Type*}
     ↓reduceIte, expect_eq_sum_div_card, card_univ, div_eq_inv_mul, mul_sum]
   exact sum_congr rfl fun H _ => by simp [Cslib.Probability.PMF.uniformOfFintype_apply]
 
+private theorem sum_map_toReal_mul {α β : Type*} [Fintype α] [Fintype β]
+    (μ : PMF α) (g : α → β) (f : β → ℝ) :
+    ∑ b : β, ((μ.map g) b).toReal * f b = ∑ a : α, (μ a).toReal * f (g a) := by
+  classical
+  have hpmf (b : β) : ((μ.map g) b).toReal =
+      ∑ a : α, if b = g a then (μ a).toReal else 0 := by
+    simp only [PMF.map_apply, tsum_fintype]
+    rw [ENNReal.toReal_sum (fun _ _ => by
+      split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top])]
+    exact sum_congr rfl fun a _ => by split_ifs <;> simp
+  simp_rw [hpmf, sum_mul]
+  rw [sum_comm]
+  refine sum_congr rfl fun a _ => ?_
+  rw [sum_eq_single (g a) (fun b _ hb => by simp [hb]) (fun h => absurd (mem_univ _) h)]
+  simp
+
 private theorem falcon_mr_pointwise_le {ι V W Pre : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [Fintype Pre] [DecidableEq ι]
     (P : VerificationParams) (h : Polynomial P)
@@ -782,18 +834,8 @@ private theorem falcon_mr_pointwise_le {ι V W Pre : Type*}
     rw [expect_eq_sum_div_card, card_univ, div_eq_inv_mul, mul_sum]
     exact sum_congr rfl fun c _ => by simp [Cslib.Probability.PMF.uniformOfFintype_apply]
   have hmap : ∑ c : Polynomial P, (synLaw c).toReal * f c =
-      ∑ u : Pre, (preimageLaw u).toReal * f (falconSyndrome P h (toPair u)) := by
-    have hpmf (c : Polynomial P) : (synLaw c).toReal =
-        ∑ u : Pre, if c = falconSyndrome P h (toPair u) then (preimageLaw u).toReal else 0 := by
-      simp only [synLaw, PMF.map_apply, tsum_fintype, Function.comp_apply]
-      rw [ENNReal.toReal_sum (fun _ _ => by
-        split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top])]
-      exact sum_congr rfl fun u _ => by split_ifs <;> simp
-    simp_rw [hpmf, sum_mul]; rw [sum_comm]
-    refine sum_congr rfl fun u _ => ?_
-    rw [sum_eq_single (falconSyndrome P h (toPair u))
-      (fun c _ hc => by simp [hc]) (fun h => absurd (mem_univ _) h)]
-    simp
+      ∑ u : Pre, (preimageLaw u).toReal * f (falconSyndrome P h (toPair u)) :=
+    sum_map_toReal_mul preimageLaw (falconSyndrome P h ∘ toPair) f
   have hsplit_sum : ∑ u : Pre, (preimageLaw u).toReal * f (falconSyndrome P h (toPair u)) ≤
       (∑ u : Pre, (preimageLaw u).toReal * falconMrSisProbAt P h step A outX outZ H (toPair u)) +
         p_coll := by
@@ -821,21 +863,25 @@ private theorem falcon_mr_pointwise_le {ι V W Pre : Type*}
         ((Cslib.Probability.PMF.uniformOfFintype (Polynomial P)) c).toReal * f c) -
       (∑ c : Polynomial P, (synLaw c).toReal * f c) ≤ ε_syn := by
     have h1 := (abs_sub_le_iff.mp htv).1
-    rw [show (∑ c : Polynomial P,
+    have hcomm : (∑ c : Polynomial P,
         |((Cslib.Probability.PMF.uniformOfFintype (Polynomial P)) c).toReal - (synLaw c).toReal|) =
         ∑ c : Polynomial P,
-          |(synLaw c).toReal - ((Cslib.Probability.PMF.uniformOfFintype (Polynomial P)) c).toReal|
-      from sum_congr rfl fun _ _ => abs_sub_comm _ _] at h1
+          |(synLaw c).toReal -
+            ((Cslib.Probability.PMF.uniformOfFintype (Polynomial P)) c).toReal| :=
+      sum_congr rfl fun _ _ => abs_sub_comm _ _
+    rw [hcomm] at h1
     exact h1.trans hsyn
   change 𝔼 c : Polynomial P, f c ≤ _
   rw [hunif]
   linarith [hdiff, hmap, hsplit_sum]
 
-/-- **Single-Instance Falcon QROM Forgery-to-`ℓ₂`-SIS Bridge (canonical `Game.advantage`)**:
-for any public key `h`, any `q`-query quantum forger `A` (`‖A.init‖ = 1`), and any finite short
-preimage distribution `preimageLaw` (`toPair`) whose induced syndrome distribution is within
-total-variation distance `ε_syn` of uniform and has conditional preimage-collision probability at
-most `p_coll`, the forgery advantage satisfies:
+/-- **Concrete Single-Instance Algebraic Falcon QROM Forgery-to-`ℓ₂`-SIS Bridge Step**
+(after [Falcon2020], [GentryPeikertVaikuntanathan2008], [DFMS2019]; uncertified fixed-key
+algebraic DFMS19 `mrSimProb` step, tracking `#5293`): for any fixed public key `h`, any `q`-query
+quantum forger `A` (`‖A.init‖ = 1`), and any finite short preimage distribution `preimageLaw`
+(`toPair`) whose induced syndrome distribution is within total-variation distance `ε_syn` of
+uniform and has conditional preimage-collision probability at most `p_coll`, the forgery advantage
+satisfies
 `Adv(falconQromForgeGame, false) ≤ (2q + 1)² · (Adv(falconMrSisGame, false) + p_coll + ε_syn)`. -/
 theorem falcon_qrom_forgery_to_ell2SIS_le {ι V W Pre : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [Fintype Pre]
@@ -892,8 +938,9 @@ theorem falcon_qrom_forgery_to_ell2SIS_le {ι V W Pre : Type*}
     simp only [Prod.mk.injEq] at h
     exact Prod.ext (msgs.injective h.2) h.1
 
-/-- Fresh salted forgery acceptance set: `(r*, m*) = outX p` is distinct from all `τ` salted
-signing queries `(salts j, msgs j)` and passes `Falcon.verify P h (H (r*, m*)) (outZ p) = true`. -/
+/-- Fresh hidden-salt forgery acceptance set: `(r*, m*) = outX p` is distinct from all `τ`
+hidden-salt target points `(salts j, msgs j)` and passes
+`Falcon.verify P h (H (r*, m*)) (outZ p) = true`. -/
 @[expose] def falconSaltedFreshAcc {τ : ℕ} {Salt Msg V W : Type*}
     [Fintype Salt] [Fintype Msg] [Fintype V] [Fintype W] [DecidableEq Salt] [DecidableEq Msg]
     (P : VerificationParams) (h : Polynomial P) (msgs : Fin τ ↪ Msg)
@@ -904,9 +951,11 @@ signing queries `(salts j, msgs j)` and passes `Falcon.verify P h (H (r*, m*)) (
   univ.filter fun p =>
     (∀ j : Fin τ, outX p ≠ (salts j, msgs j)) ∧ verify P h (H (outX p)) (outZ p) = true
 
-/-- Canonical Boolean salted QROM Falcon forgery `Game`: samples uniform `H` and `τ` fresh uniform
-salts `salts`, gives the static `q`-query forger `A` the salted hash targets
-`y j = H (salts j, msgs j)`, and accepts iff `A` outputs a fresh valid Falcon forgery. -/
+/-- Canonical Boolean **hidden-salt `τ`-target QROM Falcon forgery `Game`**: samples uniform `H`
+and `τ` uniform salts `salts`, gives the static `q`-query forger `A` ONLY the hash outputs
+`y j = H (salts j, msgs j)` (keeping `salts` hidden from `A`, NOT modeling public-salt signing
+queries `(salts j, s₂_j)`), and accepts iff `A` outputs a fresh valid Falcon forgery outside the
+hidden-salt target points `{(salts j, msgs j)}`. -/
 @[expose] noncomputable def falconSaltedQromForgeGame {τ : ℕ} {Salt Msg V W : Type*}
     [Fintype Salt] [Nonempty Salt] [Fintype Msg] [Fintype V] [Fintype W]
     [DecidableEq Salt] [DecidableEq Msg] [DecidableEq V] [DecidableEq W]
@@ -920,8 +969,9 @@ salts `salts`, gives the static `q`-query forger `A` the salted hash targets
       quantumRunGame step (A (fun j => H (salts j, msgs j))) H
         (falconSaltedFreshAcc P h msgs outX outZ H salts)
 
-/-- Canonical Boolean salted DFMS19 `ℓ₂`-SIS extraction `Game`: averages `falconMrSisGame` over
-fresh independent uniform target tuples `y : Fin τ → Polynomial P`. -/
+/-- Canonical Boolean algebraic DFMS19 branch-average (`mrSimProb`) `ℓ₂`-SIS extraction `Game` at
+a fixed public key `h` (not a packaged `SISParams.Solver`): averages `falconMrSisGame` over fresh
+independent uniform target tuples `y : Fin τ → Polynomial P`. -/
 @[expose] noncomputable def falconSaltedMrSisGame {τ : ℕ} {Salt Msg V W Pre : Type*}
     [Fintype Salt] [Fintype Msg] [Fintype V] [Fintype W]
     [DecidableEq Salt] [DecidableEq Msg]
@@ -1095,7 +1145,8 @@ private theorem falconSalted_o2h_le {τ : ℕ} {Salt Msg V W : Type*}
           simp_rw [Finset.expect_add_distrib, Finset.expect_const univ_nonempty]
           rw [Finset.expect_comm]
     _ = _ := by
-          congr 1; exact expect_congr rfl fun y _ =>
+          congr 1
+          exact expect_congr rfl fun y _ =>
             (coe_advantage_falconQromForgeGame P h step (A y) (hinit y) outX outZ).symm
 
 private theorem coe_advantage_falconSaltedMrSisGame {τ : ℕ} {Salt Msg V W Pre : Type*}
@@ -1121,10 +1172,12 @@ private theorem coe_advantage_falconSaltedMrSisGame {τ : ℕ} {Salt Msg V W Pre
   rw [coe_advantage_pure_false, Game.coe_succProbability]
   simp [Cslib.Probability.PMF.uniformOfFintype_apply]
 
-/-- **Salted Falcon QROM Forgery-to-`ℓ₂`-SIS Bridge (zero `√τ` loss across `τ` salted messages)**:
-combines `O2H.o2h_salted_embedded_hiding` (`2 * q / √|Salt|`) with
-`falcon_qrom_forgery_to_ell2SIS_le` (`(2q + 1)²` DFMS19 extraction + `p_coll` + `ε_syn`) in
-canonical `Game.advantage` (`ℝ≥0`) spelling. -/
+/-- **Concrete Hidden-Salt `τ`-Target QROM Forgery-to-`ℓ₂`-SIS Bridge Step** (after [Falcon2020],
+[GentryPeikertVaikuntanathan2008], [DFMS2019], [AHU2019]; uncertified fixed-key algebraic DFMS19
+`mrSimProb` step, tracking `#5293`): for a hidden-salt `τ`-target QROM forger `A` receiving
+`y_j = H(salts j, msgs j)` without observing `salts`, combines `O2H.o2h_salted_embedded_hiding`
+(`2 * q / √|Salt|`, zero `√τ` loss) with `falcon_qrom_forgery_to_ell2SIS_le` (`(2q + 1)²` DFMS19
+extraction + `p_coll` + `ε_syn`) in canonical `Game.advantage` (`ℝ≥0`) spelling. -/
 theorem falcon_salted_qrom_forgery_to_ell2SIS_le {τ : ℕ} {Salt Msg V W Pre : Type*}
     [Fintype Salt] [Nonempty Salt] [Fintype Msg] [Fintype V] [Fintype W] [Fintype Pre]
     [DecidableEq Salt] [DecidableEq Msg] [DecidableEq V] [DecidableEq W]
@@ -1173,8 +1226,11 @@ theorem falcon_salted_qrom_forgery_to_ell2SIS_le {τ : ℕ} {Salt Msg V W Pre : 
       have hpos : (0 : ℝ) < ((2 * (A y).queries + 1 : ℕ) : ℝ) ^ 2 := by positivity
       nlinarith
     have hqle : ((2 * (A y).queries + 1 : ℕ) : ℝ) ^ 2 ≤ ((2 * q + 1 : ℕ) : ℝ) ^ 2 := by
+      have hnat : 2 * (A y).queries + 1 ≤ 2 * q + 1 := by
+        have := hq y
+        omega
       have hcast : ((2 * (A y).queries + 1 : ℕ) : ℝ) ≤ ((2 * q + 1 : ℕ) : ℝ) :=
-        Nat.cast_le.mpr (by have := hq y; omega)
+        Nat.cast_le.mpr hnat
       nlinarith
     exact h1.trans (mul_le_mul_of_nonneg_right hqle hnn)
   have hmr_avg :
@@ -1251,7 +1307,8 @@ theorem advantage_falconForge_qShift_zeroTarget_eq_one {ι V W : Type*}
     by_cases hj : j = ⟨0, hn⟩ <;> simp [reduce, s₂, hj]
   have hrel : SigningRelation P h 0 0 s₂ := by
     rw [SigningRelation, hred, zero_mul, add_zero]
-    ext j; simp [reduce]
+    ext j
+    simp [reduce]
   have hnorm : pairSquaredNorm P 0 s₂ ≤ P.squaredNormBound := by
     have hsum : ∑ j : Fin P.n, (s₂ j).natAbs ^ 2 = P.q ^ 2 := by
       rw [Finset.sum_eq_single ⟨0, hn⟩ (fun j _ hj => by simp [s₂, hj])
@@ -1263,7 +1320,8 @@ theorem advantage_falconForge_qShift_zeroTarget_eq_one {ι V W : Type*}
   ext
   rw [coe_advantage_pure_false, coe_succProbability_quantumRunGame step A (norm_ket _)]
   have hacc : falconForgeAcc P h (fun _ : ι × V × W => i₀) (fun _ => s₂) (fun _ => 0) = univ := by
-    ext p; simp [falconForgeAcc, hv]
+    ext p
+    simp [falconForgeAcc, hv]
   rw [hacc, measureProb_univ, A.norm_run, norm_ket, one_pow, NNReal.coe_one]
 
 end FailureWitnesses

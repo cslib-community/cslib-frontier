@@ -13,27 +13,32 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight
 import Mathlib.Tactic.Linarith
 
 /-!
-# End-to-End FO-QROM IND-CCA Security Bridge for Ideal HQC-KEM
+# Concrete Algebraic FO-QROM IND-CCA Bridge Step for Ideal HQC-KEM
 
-This module connects the ideal algebraic HQC-PKE core (`CslibFrontier.Crypto.Primitives.HQC.PKE`),
-its full-noise Equation-(14) decryption-failure bound
-(`CslibFrontier.Crypto.Primitives.HQC.Correctness`), its concrete two-stage `2-DQCSD-P` +
-`3-DQCSD-PT` IND-CPA bound (`CslibFrontier.Crypto.Computational.HQC.INDCPA` and
-`CslibFrontier.Crypto.Computational.HQC.Concrete`), and the tight semi-classical O2H `FO-notbot`
-QROM IND-CCA bound (`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`).
+This module records a **concrete finite, uncertified algebraic bridge step** connecting the ideal
+algebraic HQC-PKE core (`CslibFrontier.Crypto.Primitives.HQC.PKE`), its full-noise Equation-(14)
+decryption-failure bound (`CslibFrontier.Crypto.Primitives.HQC.Correctness`), its concrete
+two-stage `2-DQCSD-P` + `3-DQCSD-PT` IND-CPA bound
+(`CslibFrontier.Crypto.Computational.HQC.INDCPA` and
+`CslibFrontier.Crypto.Computational.HQC.Concrete`), and the semi-classical O2H `FO-notbot` QROM
+IND-CCA bound (`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`), after [HQC2026],
+[HofheinzHoevelmannsKiltz2017], and [AHU2019].
 
 ## Scope and model notes
 
-* The underlying PKE is `HQC.toExplicitCoinPKE P encode decode`, wrapped as an implicit-rejection
-  `FO-notbot` KEM `hqcFOScheme P encode decode K` with uniform messages `PKEMessage P` and uniform
-  shared keys `K`.
-* As documented in `HQC.PKE`, `HQC.Correctness`, `HQC.INDCPA`, and `HQC.Concrete`, this is the
-  ideal expanded-value algebraic HQC core (without seed/XOF expansion, the biased production
-  sampler, or byte-level serialization from [HQC2026]), and the intermediate `2-DQCSD-P` and
-  `3-DQCSD-PT` distinguishers carry no PPT or quantum-circuit complexity certificate.
-* The QROM adversary `A : FOQromAdversary` makes at most `q = A.queryBound` coherent post-challenge
-  queries to `(G, H, Decaps_≠c*)`. The dyadic Bernoulli precision `d : ℕ` lets the `ProbComp`
-  two-stage IND-CPA reduction approximate `foQromKeylessFindProbAt` to accuracy `2⁻ᵈ`.
+* **Intermediate uncertified bridge step**: This file is not a full certified [HQC2026] endpoint
+  (tracking `#5293`, `#4987`, `#5280`, `#5281`, `#5290`). As documented in `HQC.PKE`,
+  `HQC.Correctness`, `HQC.INDCPA`, and `HQC.Concrete`, the underlying PKE
+  `HQC.toExplicitCoinPKE P encode decode` is the ideal expanded-value algebraic HQC core (without
+  seed/XOF expansion, the biased production sampler, or byte-level serialization from [HQC2026]),
+  wrapped as `hqcFOScheme P encode decode K`.
+* **Adversary and reduction model**: `A : FOQromAdversary` makes at most `q = A.queryBound`
+  coherent post-challenge queries to `(G, H, Decaps_≠c*)`. The intermediate IND-CPA distinguisher
+  `B_cpa := foQromCpaAdversary d (hqcFOScheme P encode decode K) step A` is a **`noncomputable`,
+  computationally unbounded** `TwoStage` (`ProbComp`) adversary evaluating
+  `foQromKeylessFindProbAt` up to `2⁻ᵈ` via `dyadicBernoulli` — NOT an executable or
+  quantum-circuit reduction — and the derived `2-DQCSD-P` and `3-DQCSD-PT` distinguishers carry no
+  PPT or quantum-circuit complexity certificate.
 
 ## Main definitions
 
@@ -45,21 +50,22 @@ QROM IND-CCA bound (`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTigh
 
 ## Main results
 
-* `Cslib.Crypto.HQC.hqc_foQrom_advantage_le_semiclassical`: FO-QROM IND-CCA bound in terms of
-  `pkeFullNoiseFailureProbability P` and `foQromFindProb`.
-* `Cslib.Crypto.HQC.hqc_foQrom_advantage_le`: end-to-end FO-QROM IND-CCA bound in canonical
-  `Game.advantage` (`ℝ≥0`) spelling combining `twoDQCSDAdvantage`, `threeDQCSDAdvantage`,
-  `pkeFullNoiseFailureProbability P`, and the semi-classical O2H bound.
+* `Cslib.Crypto.HQC.hqc_foQrom_advantage_le_semiclassical`: concrete FO-QROM IND-CCA bridge in
+  terms of `pkeFullNoiseFailureProbability P` and `foQromFindProb`.
+* `Cslib.Crypto.HQC.hqc_foQrom_advantage_le`: concrete algebraic FO-QROM IND-CCA bridge step in
+  canonical `Game.advantage` (`ℝ≥0`) spelling combining `twoDQCSDAdvantage`, `threeDQCSDAdvantage`
+  on the unbounded `foQromCpaAdversary`, `pkeFullNoiseFailureProbability P`, and the semi-classical
+  O2H bound.
 * `Cslib.Crypto.HQC.pkeDeltaCorrect_zero_of_weight_bound`,
   `Cslib.Crypto.HQC.hqc_foQrom_advantage_le_zero_dfr`: zero-failure (`δ = 0`) specialization when
   `2 * P.omega * P.omegaR + P.omegaE ≤ P.delta`.
 
 ## References
 
-* [HQC specification, version 5.1][HQC2026], §3.6, §6.2–§6.3, Theorem 6.3, Equation (14).
-* [D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki–Okamoto
+* After [HQC specification, version 5.1][HQC2026], §3.6, §6.2–§6.3, Theorem 6.3, Equation (14).
+* After [D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki–Okamoto
   Transformation*][HofheinzHoevelmannsKiltz2017], §§3.1–3.2.2.
-* [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
+* After [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
   Oracles*][AHU2019], CRYPTO 2019.
 -/
 
@@ -80,7 +86,8 @@ open scoped NNReal
   left_inv _ := rfl
   right_inv _ := rfl
 
-instance (P : PKEParams) : Fintype (PKEPublicKey P) :=
+/-- Scoped `Fintype` instance for `PKEPublicKey P` via `pkePublicKeyEquiv`. -/
+scoped instance (P : PKEParams) : Fintype (PKEPublicKey P) :=
   Fintype.ofEquiv _ (pkePublicKeyEquiv P).symm
 
 /-- Equivalence between `PKECoins P` and `RingWord P × RingWord P × RingWord P`. -/
@@ -93,7 +100,8 @@ instance (P : PKEParams) : Fintype (PKEPublicKey P) :=
   right_inv
     | (_, _, _) => rfl
 
-instance (P : PKEParams) : Fintype (PKECoins P) :=
+/-- Scoped `Fintype` instance for `PKECoins P` via `pkeCoinsEquiv`. -/
+scoped instance (P : PKEParams) : Fintype (PKECoins P) :=
   Fintype.ofEquiv _ (pkeCoinsEquiv P).symm
 
 /-- Equivalence between `PKECiphertext P` and `RingWord P × Codeword P`. -/
@@ -104,7 +112,8 @@ instance (P : PKEParams) : Fintype (PKECoins P) :=
   left_inv _ := rfl
   right_inv _ := rfl
 
-instance (P : PKEParams) : Fintype (PKECiphertext P) :=
+/-- Scoped `Fintype` instance for `PKECiphertext P` via `pkeCiphertextEquiv`. -/
+scoped instance (P : PKEParams) : Fintype (PKECiphertext P) :=
   Fintype.ofEquiv _ (pkeCiphertextEquiv P).symm
 
 /-! ### FO-QROM KEM Instantiation and Security Bridges -/
@@ -146,13 +155,38 @@ theorem hqc_foQrom_advantage_le_semiclassical (P : PKEParams)
     (pkeDeltaCorrect_fullNoiseFailureProbability P encode decode hcorrect) step A
   simpa only [card_hqcMsg] using hbound
 
-/-- **End-to-End HQC FO-QROM IND-CCA Bridge from `2-DQCSD-P` + `3-DQCSD-PT` + Full-Noise
-Correctness**: for any `[NeZero P.n]`, `DecoderCorrects P encode decode`, `P.omegaE = P.omegaR`,
-dyadic precision `d : ℕ`, and `q`-query quantum IND-CCA adversary `A` with coherent
-`(G, H, Decaps_≠c*)` access, the canonical `Game.advantage` between the real and ideal `FO-notbot`
-HQC-KEM experiments is bounded explicitly by fallback hiding, `pkeFullNoiseFailureProbability P`,
-and the semi-classical O2H square-root bound driven by `twoDQCSDAdvantage` and
-`threeDQCSDAdvantage` of `B_cpa := foQromCpaAdversary d (hqcFOScheme P encode decode K) step A`. -/
+private theorem hqc_foQromFindProb_le (P : PKEParams) [NeZero P.n]
+    (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
+    (hweight : P.omegaE = P.omegaR)
+    {K V W : Type} [Fintype K] [Nonempty K] [Fintype V] [Fintype W]
+    (d : ℕ)
+    (step : FOQromResp (PKECoins P) K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : FOQromAdversary (PKEPublicKey P) (PKEMessage P) (PKECiphertext P) V W K) :
+    let B_cpa := foQromCpaAdversary d (hqcFOScheme P encode decode K) step A
+    foQromFindProb (hqcFOScheme P encode decode K) step A ≤
+      2 * ((twoDQCSDAdvantage P encode B_cpa : ℝ) + (threeDQCSDAdvantage P encode B_cpa : ℝ)) +
+        4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹ := by
+  intro B_cpa
+  have hcpa_find := foQromFindProb_le_cpaAdvantage_dyadic d (hqcFOScheme P encode decode K)
+    (by simp [hqcFOScheme]) step A
+  have hdqcsd : ((toExplicitCoinPKE P encode decode).cpaAdvantage B_cpa : ℝ) ≤
+      2 * ((twoDQCSDAdvantage P encode B_cpa : ℝ) + (threeDQCSDAdvantage P encode B_cpa : ℝ)) := by
+    exact_mod_cast cpaAdvantage_toExplicitCoinPKE_idealCore_le P encode decode B_cpa hweight
+  rw [card_hqcMsg] at hcpa_find
+  change foQromFindProb (hqcFOScheme P encode decode K) step A ≤
+    ((toExplicitCoinPKE P encode decode).cpaAdvantage B_cpa : ℝ) +
+      4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹ at hcpa_find
+  linarith
+
+/-- **Concrete Algebraic HQC FO-QROM IND-CCA Bridge Step from `2-DQCSD-P` + `3-DQCSD-PT` +
+Full-Noise Correctness** (after [HQC2026], [HofheinzHoevelmannsKiltz2017], [AHU2019]; uncertified
+ideal-core step, tracking `#5293`, `#4987`, `#5280`, `#5281`, `#5290`): for any `[NeZero P.n]`,
+`DecoderCorrects P encode decode`, `P.omegaE = P.omegaR`, dyadic precision `d : ℕ`, and `q`-query
+quantum IND-CCA adversary `A` with coherent `(G, H, Decaps_≠c*)` access, bounds the canonical
+`Game.advantage` between the real and ideal `FO-notbot` experiments over the ideal HQC-PKE core in
+terms of fallback hiding, `pkeFullNoiseFailureProbability P`, and the semi-classical O2H bound
+driven by `twoDQCSDAdvantage` and `threeDQCSDAdvantage` of the `noncomputable`, computationally
+unbounded `B_cpa := foQromCpaAdversary d (hqcFOScheme P encode decode K) step A`. -/
 theorem hqc_foQrom_advantage_le (P : PKEParams) [NeZero P.n]
     (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
     (hcorrect : DecoderCorrects P encode decode) (hweight : P.omegaE = P.omegaR)
@@ -172,24 +206,7 @@ theorem hqc_foQrom_advantage_le (P : PKEParams) [NeZero P.n]
           4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹)) := by
   intro B_cpa
   have hfo := hqc_foQrom_advantage_le_semiclassical P encode decode hcorrect step A
-  have hcpa_find := foQromFindProb_le_cpaAdvantage_of_approx (hqcFOScheme P encode decode K)
-    (by simp [hqcFOScheme]) step A B_cpa ((2 ^ d : ℝ)⁻¹)
-    (foQromCpaAdversary_choose d (hqcFOScheme P encode decode K) step A)
-    (fun pk m1 cStar =>
-      (foQromCpaAdversary_guess_bounds d (hqcFOScheme P encode decode K) step A pk m1 cStar).1)
-    (fun pk m1 cStar =>
-      (foQromCpaAdversary_guess_bounds d (hqcFOScheme P encode decode K) step A pk m1 cStar).2)
-  have hdqcsd : ((toExplicitCoinPKE P encode decode).cpaAdvantage B_cpa : ℝ) ≤
-      2 * ((twoDQCSDAdvantage P encode B_cpa : ℝ) + (threeDQCSDAdvantage P encode B_cpa : ℝ)) := by
-    exact_mod_cast cpaAdvantage_toExplicitCoinPKE_idealCore_le P encode decode B_cpa hweight
-  have hfind_le : foQromFindProb (hqcFOScheme P encode decode K) step A ≤
-      2 * ((twoDQCSDAdvantage P encode B_cpa : ℝ) + (threeDQCSDAdvantage P encode B_cpa : ℝ)) +
-        4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹ := by
-    rw [card_hqcMsg] at hcpa_find
-    change foQromFindProb (hqcFOScheme P encode decode K) step A ≤
-      ((toExplicitCoinPKE P encode decode).cpaAdvantage B_cpa : ℝ) +
-        4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹ at hcpa_find
-    linarith
+  have hfind_le := hqc_foQromFindProb_le P encode decode hweight d step A
   refine hfo.trans ?_
   gcongr
 
@@ -213,8 +230,10 @@ theorem pkeDeltaCorrect_zero_of_weight_bound (P : PKEParams)
   exact congrArg some
     (pkeDecrypt_encrypt_eq_of_weight_le P encode decode hcorrect h x sk m coins hwt)
 
-/-- **Zero-DFR (`δ = 0`) HQC FO-QROM IND-CCA Bridge**: when `2 * P.omega * P.omegaR + P.omegaE ≤
-P.delta`, the decryption-failure penalty vanishes identically. -/
+/-- **Concrete Zero-DFR (`δ = 0`) HQC FO-QROM IND-CCA Bridge Step** (uncertified ideal-core step
+with unbounded `foQromCpaAdversary d`; tracking `#5293`): when
+`2 * P.omega * P.omegaR + P.omegaE ≤ P.delta`, the decryption-failure penalty vanishes
+identically. -/
 theorem hqc_foQrom_advantage_le_zero_dfr (P : PKEParams) [NeZero P.n]
     (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
     (hcorrect : DecoderCorrects P encode decode) (hweight : P.omegaE = P.omegaR)
@@ -237,24 +256,7 @@ theorem hqc_foQrom_advantage_le_zero_dfr (P : PKEParams) [NeZero P.n]
     (by simp [hqcFOScheme])
     (pkeDeltaCorrect_zero_of_weight_bound P encode decode hcorrect hΔ) step A
   simp only [card_hqcMsg, Real.sqrt_zero, mul_zero, add_zero] at hfo
-  have hcpa_find := foQromFindProb_le_cpaAdvantage_of_approx (hqcFOScheme P encode decode K)
-    (by simp [hqcFOScheme]) step A B_cpa ((2 ^ d : ℝ)⁻¹)
-    (foQromCpaAdversary_choose d (hqcFOScheme P encode decode K) step A)
-    (fun pk m1 cStar =>
-      (foQromCpaAdversary_guess_bounds d (hqcFOScheme P encode decode K) step A pk m1 cStar).1)
-    (fun pk m1 cStar =>
-      (foQromCpaAdversary_guess_bounds d (hqcFOScheme P encode decode K) step A pk m1 cStar).2)
-  have hdqcsd : ((toExplicitCoinPKE P encode decode).cpaAdvantage B_cpa : ℝ) ≤
-      2 * ((twoDQCSDAdvantage P encode B_cpa : ℝ) + (threeDQCSDAdvantage P encode B_cpa : ℝ)) := by
-    exact_mod_cast cpaAdvantage_toExplicitCoinPKE_idealCore_le P encode decode B_cpa hweight
-  have hfind_le : foQromFindProb (hqcFOScheme P encode decode K) step A ≤
-      2 * ((twoDQCSDAdvantage P encode B_cpa : ℝ) + (threeDQCSDAdvantage P encode B_cpa : ℝ)) +
-        4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹ := by
-    rw [card_hqcMsg] at hcpa_find
-    change foQromFindProb (hqcFOScheme P encode decode K) step A ≤
-      ((toExplicitCoinPKE P encode decode).cpaAdvantage B_cpa : ℝ) +
-        4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.k) + (2 ^ d : ℝ)⁻¹ at hcpa_find
-    linarith
+  have hfind_le := hqc_foQromFindProb_le P encode decode hweight d step A
   refine hfo.trans ?_
   gcongr
 
@@ -293,7 +295,9 @@ theorem decoderCorrects_hqcToy : DecoderCorrects hqcToyParams hqcToyEncode hqcTo
   unfold hqcToyDecode hqcToyEncode
   cases hm : m ⟨0, by decide⟩
   · have hzero : (fun _ : Fin hqcToyParams.codeLen => false) + e = e := by
-      funext j; change xor false (e j) = e j; simp
+      funext j
+      change xor false (e j) = e j
+      simp
     rw [hzero]
     have hlt : ¬ (4 ≤ weight e) := by
       have : weight e ≤ 3 := he
@@ -305,7 +309,8 @@ theorem decoderCorrects_hqcToy : DecoderCorrects hqcToyParams hqcToyEncode hqcTo
       have h1 : weight ((fun _ : Fin hqcToyParams.codeLen => true) + e) =
           (Finset.univ.filter fun j : Fin hqcToyParams.codeLen => ¬ e j = true).card := by
         simp only [weight]
-        congr 1; ext j
+        congr 1
+        ext j
         simp only [Finset.mem_filter, Finset.mem_univ, true_and]
         change (xor true (e j) = true) ↔ ¬ e j = true
         cases e j <;> simp

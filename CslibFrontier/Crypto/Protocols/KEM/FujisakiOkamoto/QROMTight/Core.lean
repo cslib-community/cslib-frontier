@@ -8,22 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
-public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
-public import CslibFrontier.Crypto.Quantum.QROM.O2H
+public import CslibFrontier.Crypto.Quantum.QROM.Game
 import CslibFrontier.Probability.PMF.SqrtExpect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Core Definitions and Quantum-to-Game Bridges for FO-QROM Security
+# Core Definitions and Pythagorean Extraction Helpers for FO-QROM Security
 
-This module provides the foundational definitions and reusable probability/quantum bridges for
+This module provides the foundational definitions and reusable probability/quantum helpers for
 `CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`:
 
-* Lifting `Cslib.Crypto.QROM.QuantumOracleAlg` executions to canonical Boolean `Game`s
-  (`quantumRunGame`) and translating `O2HCore.o2h_semiclassical_standard` / `O2HCore.o2h_standard`
-  into `Game.advantage` (`ℝ≥0`).
 * The exact Pythagorean telescoping bound `semiClassicalFindProb_le_four_mul_extractProb`
   (`P_find ≤ 4 · q · extractProb`).
 * The joint `(G, H, Decaps_≠c*)` QROM oracle interface (`FOQromQuery`, `FOQromResp`,
@@ -34,8 +30,6 @@ This module provides the foundational definitions and reusable probability/quant
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.quantumRunGame`: Born-rule Boolean `Game` of a
-  `QuantumOracleAlg`.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.FOQromQuery`,
   `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.FOQromResp`,
   `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.FOQromAdversary`: joint `(G, H, Decaps)` QROM
@@ -49,9 +43,6 @@ This module provides the foundational definitions and reusable probability/quant
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.advantage_quantumGame_le_of_semiclassical_o2h`,
-  `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.advantage_quantumGame_le_of_standard_o2h`:
-  canonical `Game.advantage` lifts of semi-classical and standard O2H.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.QROM.semiClassicalFindProb_le_four_mul_extractProb`:
   Pythagorean telescoping bound relating semi-classical detection to unpunctured extraction.
 -/
@@ -63,107 +54,11 @@ namespace Cslib.Crypto.Protocols.FujisakiOkamoto.QROM
 open Finset Cslib.Quantum Cslib.Crypto Cslib.Crypto.QROM Cslib.Probability
 open scoped BigOperators ENNReal NNReal
 
-/-! ### Section 1: Lifting `QuantumOracleAlg` and `O2HCore` to Canonical `Game.advantage` -/
+/-! ### Section 1: Pythagorean Bound Relating Semi-Classical Detection to Extraction -/
 
 section QuantumGameBridge
 
-variable {Ω Z ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
-
-/-- Canonical Boolean security `Game` (`PMF Bool`) obtained by running a sequential unitary
-quantum oracle algorithm `A` against `H`, measuring its final state in the computational basis via
-`Cslib.Quantum.measure`, and testing membership in `acc`. Returns `PMF.pure false` when
-`‖A.init‖ ≠ 1`. -/
-@[expose] noncomputable def quantumRunGame [DecidableEq ι] [DecidableEq V] [DecidableEq W]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (H : ι → α) (acc : Finset (ι × V × W)) : Game :=
-  if h : ‖A.init‖ = 1 then
-    (Cslib.Quantum.measure (A.run step H) ((A.norm_run step H).trans h)).map
-      (fun p => decide (p ∈ acc))
-  else
-    PMF.pure false
-
-/-- For a unit initial state, the real-valued success probability of `quantumRunGame` equals
-`measureProb (A.run step H) acc`. -/
-theorem coe_succProbability_quantumRunGame [DecidableEq ι] [DecidableEq V] [DecidableEq W]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1) (H : ι → α)
-    (acc : Finset (ι × V × W)) :
-    (Game.succProbability (quantumRunGame step A H acc) : ℝ) =
-      measureProb (A.run step H) acc := by
-  have hrun : ‖A.run step H‖ = 1 := (A.norm_run step H).trans hinit
-  have hmap : (quantumRunGame step A H acc) true =
-      (Cslib.Quantum.measure (A.run step H) hrun).toOuterMeasure (acc : Set (ι × V × W)) := by
-    rw [quantumRunGame, dite_eq_left_of_eq_true (eq_true hinit), PMF.map_apply,
-      PMF.toOuterMeasure_apply]
-    refine tsum_congr fun p => ?_
-    by_cases hp : p ∈ acc <;> simp [Set.indicator, hp]
-  rw [Game.coe_succProbability, hmap, Cslib.Quantum.measure_toOuterMeasure_apply,
-    ENNReal.toReal_ofReal (measureProb_nonneg _ _)]
-
-/-- When `A` makes `0` oracle queries, `quantumRunGame` is independent of the oracle table. -/
-theorem quantumRunGame_eq_of_queries_zero [DecidableEq ι] [DecidableEq V] [DecidableEq W]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hq : A.queries = 0) (G H : ι → α)
-    (acc : Finset (ι × V × W)) :
-    quantumRunGame step A G acc = quantumRunGame step A H acc := by
-  simp only [quantumRunGame, QuantumOracleAlg.run, QuantumOracleAlg.runAt, hq, runValue]
-
-/-- Real-valued success probability of a `μ`-averaged `quantumRunGame`. -/
-theorem coe_succProbability_bind_quantumRunGame [Fintype Ω]
-    [DecidableEq ι] [DecidableEq V] [DecidableEq W]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (μ : PMF Ω) (G : Ω → ι → α) (z : Ω → Z)
-    (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W))
-    (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ = 1) :
-    (Game.succProbability
-      (μ.bind fun ω => quantumRunGame step (A (z ω)) (G ω) (acc (z ω))) : ℝ) =
-      ∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (G ω)) (acc (z ω)) := by
-  rw [Game.coe_succProbability, Cslib.Probability.PMF.bind_apply_toReal]
-  refine sum_congr rfl fun ω _ => ?_
-  by_cases hmem : ω ∈ μ.support
-  · rw [← Game.coe_succProbability, coe_succProbability_quantumRunGame _ _ (hinit ω hmem)]
-  · have h0 : μ ω = 0 := by simpa [PMF.mem_support_iff] using hmem
-    simp [h0]
-
-/-- **Semi-classical O2H lifted to canonical `Game.advantage` (`ℝ≥0`)**:
-reprogramming `H ω` to `G ω` on `S ω` changes the distinguishing advantage of `q`-query
-sequential unitary algorithms by at most `2 * √(q * E_μ[P_find])`. -/
-theorem advantage_quantumGame_le_of_semiclassical_o2h [Fintype Ω]
-    [DecidableEq ι] [DecidableEq V] [DecidableEq W]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (μ : PMF Ω) (G H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
-    (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W)) (q : ℕ)
-    (hq : ∀ ω ∈ μ.support, (A (z ω)).queries ≤ q)
-    (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ = 1)
-    (hagree : ∀ ω ∈ μ.support, ∀ i ∉ S ω, G ω i = H ω i) :
-    (Game.advantage
-      (μ.bind fun ω => quantumRunGame step (A (z ω)) (G ω) (acc (z ω)))
-      (μ.bind fun ω => quantumRunGame step (A (z ω)) (H ω) (acc (z ω))) : ℝ) ≤
-      2 * Real.sqrt ((q : ℝ) *
-        ∑ ω : Ω, (μ ω).toReal * semiClassicalFindProb step (A (z ω)) (H ω) (S ω)) := by
-  rw [Game.coe_advantage, coe_succProbability_bind_quantumRunGame step μ G z A acc hinit,
-    coe_succProbability_bind_quantumRunGame step μ H z A acc hinit]
-  exact o2h_semiclassical_standard step μ G H S z A acc q hq hinit hagree
-
-/-- **Standard O2H lifted to canonical `Game.advantage` (`ℝ≥0`)**:
-reprogramming `H ω` to `G ω` on `S ω` changes the distinguishing advantage of `q`-query
-sequential unitary algorithms by at most `2 * q * √(E_μ[extractProb])`. -/
-theorem advantage_quantumGame_le_of_standard_o2h [Fintype Ω]
-    [DecidableEq ι] [DecidableEq V] [DecidableEq W]
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (μ : PMF Ω) (G H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
-    (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W)) (q : ℕ)
-    (hq : ∀ ω ∈ μ.support, (A (z ω)).queries ≤ q)
-    (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ = 1)
-    (hagree : ∀ ω ∈ μ.support, ∀ i ∉ S ω, G ω i = H ω i) :
-    (Game.advantage
-      (μ.bind fun ω => quantumRunGame step (A (z ω)) (G ω) (acc (z ω)))
-      (μ.bind fun ω => quantumRunGame step (A (z ω)) (H ω) (acc (z ω))) : ℝ) ≤
-      2 * (q : ℝ) *
-        Real.sqrt (∑ ω : Ω, (μ ω).toReal * extractProb step (A (z ω)) (H ω) (S ω)) := by
-  rw [Game.coe_advantage, coe_succProbability_bind_quantumRunGame step μ G z A acc hinit,
-    coe_succProbability_bind_quantumRunGame step μ H z A acc hinit]
-  exact o2h_standard step μ G H S z A acc q hq hinit hagree
+variable {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
 
 /-- For a unit initial state, `semiClassicalFindProb` lies in `[0, 1]`. -/
 theorem semiClassicalFindProb_le_one [DecidableEq ι]
@@ -231,11 +126,13 @@ theorem semiClassicalFindProb_le_four_mul_extractProb [DecidableEq ι]
       have heq : setQueryProj S (runPunctured step A H S k) =
           setQueryProj S (A.runAt step H k) -
             setQueryProj S (A.runAt step H k - runPunctured step A H S k) := by
-        rw [map_sub]; abel
+        rw [map_sub]
+        abel
       have htri : ‖setQueryProj S (runPunctured step A H S k)‖ ≤
           ‖setQueryProj S (A.runAt step H k)‖ +
             ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ := by
-        rw [heq]; exact norm_sub_le _ _
+        rw [heq]
+        exact norm_sub_le _ _
       nlinarith [sq_nonneg (‖setQueryProj S (A.runAt step H k)‖ -
         ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖), norm_nonneg
         (setQueryProj S (runPunctured step A H S k))]
@@ -494,17 +391,6 @@ theorem foQromKeylessFindProbAt_le_one [DecidableEq M] [DecidableEq CT]
         sum_pmf_mul_le_const (ProbComp.eval S.sampleKey) fun _ =>
           semiClassicalFindProb_le_one _ _ (A.norm_init _) _ _
 
-/-- `foQromFindProb` is always nonnegative. -/
-theorem foQromFindProb_nonneg [DecidableEq M] [DecidableEq CT]
-    [Fintype PK] [Fintype SK] [Fintype R] [Fintype K] (S : Scheme PK SK M R CT K)
-    (step : FOQromResp R K → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : FOQromAdversary PK M CT V W K) :
-    0 ≤ foQromFindProb S step A :=
-  sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg <|
-    sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg <|
-      sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
-        (foQromKeylessFindProbAt_nonneg ..)
-
 /-- Lift a pointwise `Game.advantage ≤ 2 * √(q * f a)` bound through a finite `PMF.bind` via
 Jensen's inequality (`tsum_mul_sqrt_le_sqrt_tsum`). -/
 theorem advantage_bind_le_two_sqrt {α : Type*} [Fintype α] (μ : PMF α)
@@ -531,11 +417,15 @@ theorem advantage_bind_le_two_sqrt {α : Type*} [Fintype α] (μ : PMF α)
     (fun a => mul_le_of_le_one_right (Nat.cast_nonneg q) (hf1 a))
   rw [tsum_fintype, tsum_fintype] at hj
   calc (Game.advantage (μ.bind g₁) (μ.bind g₂) : ℝ)
-      ≤ 2 * ∑ a : α, (μ a).toReal * Real.sqrt ((q : ℝ) * f a) :=
-        havg.trans_eq (by rw [mul_sum]; exact sum_congr rfl fun _ _ => by ring)
+      ≤ 2 * ∑ a : α, (μ a).toReal * Real.sqrt ((q : ℝ) * f a) := by
+        refine havg.trans_eq ?_
+        rw [mul_sum]
+        exact sum_congr rfl fun _ _ => by ring
     _ ≤ 2 * Real.sqrt (∑ a : α, (μ a).toReal * ((q : ℝ) * f a)) := by gcongr
     _ = 2 * Real.sqrt ((q : ℝ) * ∑ a : α, (μ a).toReal * f a) := by
-        congr 2; rw [mul_sum]; exact sum_congr rfl fun _ _ => by ring
+        congr 2
+        rw [mul_sum]
+        exact sum_congr rfl fun _ _ => by ring
 
 end FOQromDefs
 

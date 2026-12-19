@@ -11,12 +11,13 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight
 public import CslibFrontier.Crypto.Protocols.McEliece.FiniteOW
 
 /-!
-# End-to-End FO-QROM IND-CCA Security Bridge for Classic McEliece (`δ = 0`)
+# Concrete Algebraic FO-QROM IND-CCA Bridge Step for Finite McEliece (`δ = 0`)
 
-This module wraps any finite dual binary code package `code : FiniteCode k r n` with error radius
-`code.t ≤ n` into a perfectly correct (`δ = 0`) `ExplicitCoinPKE` and applies the tight
-semi-classical O2H `FO-notbot` QROM IND-CCA security bound from
-`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`.
+This module records a **concrete finite, uncertified algebraic bridge step** wrapping any fixed
+dual binary code package `code : FiniteCode k r n` (`code.t ≤ n`) into a perfectly correct
+(`δ = 0`) `ExplicitCoinPKE` and applying the semi-classical O2H `FO-notbot` QROM IND-CCA bound from
+`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`, after
+[HofheinzHoevelmannsKiltz2017] and [AHU2019].
 
 Because bounded-distance decoding of `code` inverts every fixed-weight error vector
 `e ∈ {e : Fin n → ZMod 2 // hammingNorm e = code.t}` with certainty (`mcElieceDecrypt_encrypt`),
@@ -26,13 +27,19 @@ the decryption-failure parameter is identically `δ = 0` (`deltaCorrect_mcEliece
 
 ## Scope and model notes
 
-* The scheme models Classic McEliece key masking `(S, P) ← GL(k, F₂) × Sₙ`, public key
-  `S · code.G · P`, deterministic encryption `m ᵥ* pk + e` using fixed-weight error coins
-  `hammingNorm e = code.t`, and bounded-distance decryption `mcElieceDecrypt S.val P code.decode`.
-* As in `FujisakiOkamoto.QROMTight`, the adversary `A : FOQromAdversary` is a query-bounded
-  sequential unitary QROM algorithm with coherent post-challenge access to `(G, H, Decaps_≠c*)`.
-* This module states finite exact security bounds in canonical `Game.advantage` (`ℝ≥0`) spelling,
-  without asserting Goppa-code indistinguishability or asymptotic syndrome-decoding hardness.
+* **Intermediate uncertified bridge step**: This file is not a full certified Classic McEliece
+  endpoint (tracking `#5293`, `#4987`, `#5280`, `#5281`, `#5290`). It models fixed-code key
+  masking `(S, P) ← GL(k, F₂) × Sₙ`, public key `S · code.G · P`, deterministic encryption
+  `m ᵥ* pk + e` using fixed-weight error coins `hammingNorm e = code.t`, and bounded-distance
+  decryption `mcElieceDecrypt S.val P code.decode` (without Goppa-code sampling, Niederreiter
+  encodings, or asymptotic syndrome-decoding hardness).
+* **Adversary and reduction model**: As in `FujisakiOkamoto.QROMTight`, `A : FOQromAdversary` is a
+  query-bounded sequential unitary QROM algorithm with coherent post-challenge access to
+  `(G, H, Decaps_≠c*)`. In `mcEliece_foQrom_advantage_le_cpa`, the two-stage distinguisher
+  `foQromCpaAdversary d` is a **`noncomputable`, computationally unbounded** `ProbComp` adversary
+  (not an executable or quantum-circuit reduction).
+* Every theorem is an exact concrete finite inequality in canonical `Game.advantage` (`ℝ≥0`)
+  spelling with no PPT or quantum-circuit runtime certificate.
 
 ## Main definitions
 
@@ -50,15 +57,13 @@ the decryption-failure parameter is identically `δ = 0` (`deltaCorrect_mcEliece
 * `Cslib.Crypto.Protocols.McEliece.mcEliece_foQrom_advantage_le_semiclassical`: zero-failure
   FO-QROM IND-CCA bound `Adv ≤ 4 · q / √(2^k) + 2 · √(q · foQromFindProb)`.
 * `Cslib.Crypto.Protocols.McEliece.mcEliece_foQrom_advantage_le_keylessCpa`,
-  `Cslib.Crypto.Protocols.McEliece.mcEliece_foQrom_advantage_le_cpa`: IND-CPA reductions.
+  `Cslib.Crypto.Protocols.McEliece.mcEliece_foQrom_advantage_le_cpa`: concrete IND-CPA bridge steps.
 
 ## References
 
-* [Y. X. Li, R. H. Deng, X. M. Wang, *On the Equivalence of McEliece's and Niederreiter's
-  Public-Key Cryptosystems*][LiDengWang1994], IEEE Trans. Inform. Theory 40(1), 1994.
-* [D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki–Okamoto
+* After [D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki–Okamoto
   Transformation*][HofheinzHoevelmannsKiltz2017], §§3.1–3.2.2.
-* [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
+* After [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
   Oracles*][AHU2019], CRYPTO 2019.
 -/
 
@@ -148,7 +153,8 @@ theorem deltaCorrect_mcEliecePKE_zero {k r n : ℕ} (code : FiniteCode k r n) (h
   exact mcElieceDecrypt_encrypt ((Matrix.isUnit_iff_isUnit_det sk.1.val).mp sk.1.isUnit)
     code.hdec e.property.le
 
-/-- **Classic McEliece End-to-End FO-QROM IND-CCA Security Bound (zero decryption-failure loss)**:
+/-- **Concrete Finite McEliece FO-QROM IND-CCA Bridge Step (zero decryption-failure loss)**
+(after [HofheinzHoevelmannsKiltz2017], [AHU2019]; uncertified fixed-code step, tracking `#5293`):
 for any `code : FiniteCode k r n` (`code.t ≤ n`), any `q`-query quantum IND-CCA adversary `A` with
 coherent `(G, H, Decaps_≠c*)` oracle access satisfies
 `Adv^{FO-QROM}(A) ≤ 4 · q / √(2^k) + 2 · √(q · foQromFindProb)` with **zero** `δ`-correctness
@@ -193,8 +199,9 @@ theorem mcEliece_foQrom_advantage_le_keylessCpa {k r n : ℕ} (code : FiniteCode
   refine hfo.trans ?_
   gcongr
 
-/-- **Classic McEliece FO-QROM IND-CCA bound via two-stage IND-CPA advantage** (`δ = 0`, dyadic
-precision `2⁻ᵈ`). -/
+/-- **Concrete Finite McEliece FO-QROM IND-CCA bridge step via two-stage IND-CPA advantage**
+(`δ = 0`, dyadic precision `2⁻ᵈ`, where `B_cpa := foQromCpaAdversary d ...` is a `noncomputable`,
+computationally unbounded `ProbComp` adversary; tracking `#5293`). -/
 theorem mcEliece_foQrom_advantage_le_cpa {k r n : ℕ} (code : FiniteCode k r n)
     (ht : code.t ≤ n) {K V W : Type} [Fintype K] [Nonempty K] [Fintype V] [Fintype W]
     [DecidableEq V] [DecidableEq W] (d : ℕ)
@@ -211,13 +218,8 @@ theorem mcEliece_foQrom_advantage_le_cpa {k r n : ℕ} (code : FiniteCode k r n)
             4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ k) + (2 ^ d : ℝ)⁻¹)) := by
   intro B_cpa
   have hfo := mcEliece_foQrom_advantage_le_semiclassical code ht step A
-  have hcpa := foQromFindProb_le_cpaAdvantage_of_approx (mcElieceFOScheme code ht K)
-    (by simp [mcElieceFOScheme]) step A B_cpa ((2 ^ d : ℝ)⁻¹)
-    (foQromCpaAdversary_choose d (mcElieceFOScheme code ht K) step A)
-    (fun pk m1 cStar =>
-      (foQromCpaAdversary_guess_bounds d (mcElieceFOScheme code ht K) step A pk m1 cStar).1)
-    (fun pk m1 cStar =>
-      (foQromCpaAdversary_guess_bounds d (mcElieceFOScheme code ht K) step A pk m1 cStar).2)
+  have hcpa := foQromFindProb_le_cpaAdvantage_dyadic d (mcElieceFOScheme code ht K)
+    (by simp [mcElieceFOScheme]) step A
   rw [card_mcElieceMsg] at hcpa
   refine hfo.trans ?_
   gcongr
@@ -248,7 +250,8 @@ with majority-vote bounded-distance decoder and exact weight-`1` syndrome decode
         simpa [Fin.sum_univ_two] using congrFun hc 1
       have h2 : c 1 = 0 := by
         simpa [Fin.sum_univ_two] using congrFun hc 2
-      intro i; fin_cases i <;> assumption
+      intro i
+      fin_cases i <;> assumption
     simpa using hli.rank_matrix
   dim_add := rfl
   hdec := by
@@ -260,9 +263,13 @@ with majority-vote bounded-distance decoder and exact weight-`1` syndrome decode
     exact this m e he
   hsyn := by
     intro e he
-    have he' : e = ![e 0, e 1, e 2] := by ext i; fin_cases i <;> rfl
+    have he' : e = ![e 0, e 1, e 2] := by
+      ext i
+      fin_cases i <;> rfl
     rw [he'] at he ⊢
-    generalize e 0 = a at he ⊢; generalize e 1 = b at he ⊢; generalize e 2 = c at he ⊢
+    generalize e 0 = a at he ⊢
+    generalize e 1 = b at he ⊢
+    generalize e 2 = c at he ⊢
     rw [Cslib.Code.syndrome_eq]
     fin_cases a <;> fin_cases b <;> fin_cases c <;> revert he <;> decide
 

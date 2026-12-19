@@ -13,28 +13,32 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight
 import Mathlib.Tactic.Linarith
 
 /-!
-# End-to-End FO-QROM IND-CCA Security Bridge for ML-KEM
+# Concrete Algebraic FO-QROM IND-CCA Bridge Step for Idealized ML-KEM
 
-This module connects the ML-KEM K-PKE core (`CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE`),
-its source-shaped core-noise decryption-failure bound
+This module records a **concrete finite, uncertified algebraic bridge step** connecting the
+idealized ML-KEM K-PKE core (`CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE`), its
+source-shaped core-noise decryption-failure bound
 (`CslibFrontier.Crypto.Computational.SIS.MLKEM.Correctness`), its concrete two-stage Decision
-Module-LWE IND-CPA bound (`CslibFrontier.Crypto.Computational.SIS.MLKEM.Security`), and the tight
+Module-LWE IND-CPA bound (`CslibFrontier.Crypto.Computational.SIS.MLKEM.Security`), and the
 semi-classical O2H `FO-notbot` QROM IND-CCA bound
-(`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`).
+(`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.QROMTight`), after [NISTFIPS203],
+[AvanziEtAl2021], [AlmeidaEtAl2024], [HofheinzHoevelmannsKiltz2017], and [AHU2019].
 
 ## Scope and model notes
 
-* The underlying PKE is `MLKEM.toExplicitCoinPKE P`, wrapped as an implicit-rejection `FO-notbot`
-  KEM `mlkemFOScheme P K` with uniform messages `Fin P.n → Bool` and uniform shared keys `K`.
-* As documented in `MLKEM.Security` and `MLKEM.Correctness`, the underlying PKE uses an explicit
-  uniform matrix `A` in the public key and ideal centered-binomial coin sampling (without seed
-  expansion `XOF`/`PRF` or byte-level serialization from [NISTFIPS203]).
-* The QROM adversary `A : FOQromAdversary` makes at most `q = A.queryBound` coherent post-challenge
-  queries to `(G, H, Decaps_≠c*)`. The dyadic Bernoulli precision `d : ℕ` lets the `ProbComp`
-  two-stage IND-CPA reduction approximate `foQromKeylessFindProbAt` to accuracy `2⁻ᵈ` for any
-  caller-chosen `d`.
-* No asymptotic running-time or quantum-circuit complexity certificate is claimed; the bound is an
-  exact concrete finite inequality in canonical `Game.advantage` (`ℝ≥0`) spelling.
+* **Intermediate uncertified bridge step**: This file is not a full certified FIPS 203 ML-KEM
+  endpoint (tracking `#5293`, `#4987`, `#5280`, `#5281`, `#5290`). The underlying PKE is the
+  idealized `MLKEM.toExplicitCoinPKE P` with an explicit uniform public matrix `A` and ideal
+  centered-binomial coin sampling (without seed expansion `XOF`/`PRF`, byte-level encodings, or
+  implicit-rejection hashing from [NISTFIPS203]), wrapped as `mlkemFOScheme P K`.
+* **Adversary and reduction model**: `A : FOQromAdversary` makes at most `q = A.queryBound`
+  coherent post-challenge queries to `(G, H, Decaps_≠c*)`. The intermediate IND-CPA distinguisher
+  `B_cpa := foQromCpaAdversary d (mlkemFOScheme P K) step A` is a **`noncomputable`,
+  computationally unbounded** `TwoStage` (`ProbComp`) adversary that evaluates
+  `foQromKeylessFindProbAt` up to `2⁻ᵈ` via `dyadicBernoulli` — NOT an executable or
+  quantum-circuit reduction.
+* No asymptotic running-time or quantum-circuit complexity certificate is claimed; every theorem is
+  an exact concrete finite inequality in canonical `Game.advantage` (`ℝ≥0`) spelling.
 
 ## Main definitions
 
@@ -44,24 +48,23 @@ semi-classical O2H `FO-notbot` QROM IND-CCA bound
 
 ## Main results
 
-* `Cslib.Crypto.MLKEM.mlkem_foQrom_advantage_le_semiclassical`: FO-QROM IND-CCA bound in terms of
-  `coreNoiseFailureProbability P T` and `foQromFindProb`.
-* `Cslib.Crypto.MLKEM.mlkem_foQrom_advantage_le`: end-to-end concrete FO-QROM IND-CCA bound in
-  terms of the four Decision Module-LWE advantages of `mlweKeyReduction` / `mlweReduction` and
-  `coreNoiseFailureProbability P T`.
-* `Cslib.Crypto.MLKEM.mlkem512_foQrom_advantage_le`,
-  `Cslib.Crypto.MLKEM.mlkemToyParams_foQrom_advantage_le`: concrete parameter instantiations
+* `Cslib.Crypto.MLKEM.mlkem_foQrom_advantage_le_semiclassical`: concrete FO-QROM IND-CCA bridge in
+  terms of `coreNoiseFailureProbability P T` and `foQromFindProb`.
+* `Cslib.Crypto.MLKEM.mlkem_foQrom_advantage_le`: concrete algebraic FO-QROM IND-CCA bridge step in
+  terms of the four Decision Module-LWE advantages of `mlweKeyReduction` / `mlweReduction` on the
+  unbounded `foQromCpaAdversary` and `coreNoiseFailureProbability P T`.
+* `Cslib.Crypto.MLKEM.mlkem512_foQrom_advantage_le`: concrete FIPS 203 parameter instantiation
   verifying non-vacuity of the parameter and correctness hypotheses.
 
 ## References
 
-* [NIST, *Module-Lattice-Based Key-Encapsulation Mechanism Standard*][NISTFIPS203], §§5–8.
-* [R. Avanzi et al., *CRYSTALS-Kyber: Algorithm Specifications and Supporting Documentation
+* After [NIST, *Module-Lattice-Based Key-Encapsulation Mechanism Standard*][NISTFIPS203], §§5–8.
+* After [R. Avanzi et al., *CRYSTALS-Kyber: Algorithm Specifications and Supporting Documentation
   (version 3.02)*][AvanziEtAl2021], §§4.3–4.4.
-* [Almeida et al., *Formally Verifying Kyber, Episode V*][AlmeidaEtAl2024], §4.2, Fig. 3.
-* [D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki–Okamoto
+* After [Almeida et al., *Formally Verifying Kyber, Episode V*][AlmeidaEtAl2024], §4.2, Fig. 3.
+* After [D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki–Okamoto
   Transformation*][HofheinzHoevelmannsKiltz2017], §§3.1–3.2.2.
-* [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
+* After [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
   Oracles*][AHU2019], CRYPTO 2019.
 -/
 
@@ -108,14 +111,16 @@ theorem mlkem_foQrom_advantage_le_semiclassical (P : Params) [NeZero P.q] {T B :
     (deltaCorrect_coreNoiseFailureProbability P hTB hB) step A
   simpa only [card_mlkemMsg] using hbound
 
-/-- **End-to-End ML-KEM FO-QROM IND-CCA Bridge from Decision Module-LWE**:
-for any valid noise budget `(T, B)` (`T + scalarCompressionAllowance P ≤ B`, `4 * B + 2 < P.q`),
-any dyadic Bernoulli precision `d : ℕ`, and any `q`-query quantum IND-CCA adversary `A` with
-coherent `(G, H, Decaps_≠c*)` oracle access, the canonical `Game.advantage` between the real and
-ideal `FO-notbot` ML-KEM experiments is bounded explicitly by the fallback-hiding term,
-ML-KEM's `coreNoiseFailureProbability P T` correctness term, and the semi-classical O2H square-root
-bound driven by the four Decision Module-LWE advantages of `mlweKeyReduction` and `mlweReduction`
-evaluated on `B_cpa := foQromCpaAdversary d (mlkemFOScheme P K) step A`. -/
+/-- **Concrete Algebraic ML-KEM FO-QROM IND-CCA Bridge Step from Decision Module-LWE**
+(after [NISTFIPS203], [HofheinzHoevelmannsKiltz2017], [AHU2019]; uncertified ideal-core step,
+tracking `#5293`, `#4987`, `#5280`, `#5281`, `#5290`): for any valid noise budget `(T, B)`
+(`T + scalarCompressionAllowance P ≤ B`, `4 * B + 2 < P.q`), dyadic precision `d : ℕ`, and
+`q`-query quantum IND-CCA adversary `A` with coherent `(G, H, Decaps_≠c*)` access, bounds the
+canonical `Game.advantage` between the real and ideal `FO-notbot` experiments over the idealized
+`MLKEM.toExplicitCoinPKE P` core in terms of `coreNoiseFailureProbability P T` and the four
+Decision Module-LWE advantages of `mlweKeyReduction` and `mlweReduction` evaluated on the
+`noncomputable`, computationally unbounded
+`B_cpa := foQromCpaAdversary d (mlkemFOScheme P K) step A`. -/
 theorem mlkem_foQrom_advantage_le (P : Params) [NeZero P.q] {T B : ℕ}
     (hTB : T + scalarCompressionAllowance P ≤ B) (hB : 4 * B + 2 < P.q)
     {K V W : Type} [Fintype K] [Nonempty K] [Fintype V] [Fintype W] [DecidableEq V] [DecidableEq W]
@@ -145,13 +150,8 @@ theorem mlkem_foQrom_advantage_le (P : Params) [NeZero P.q] {T B : ℕ}
           4 * (A.queryBound : ℝ) / ((2 : ℝ) ^ P.n) + (2 ^ d : ℝ)⁻¹)) := by
   intro B_cpa
   have hfo := mlkem_foQrom_advantage_le_semiclassical P hTB hB step A
-  have hcpa_find := foQromFindProb_le_cpaAdvantage_of_approx (mlkemFOScheme P K)
-    (by simp [mlkemFOScheme]) step A B_cpa ((2 ^ d : ℝ)⁻¹)
-    (foQromCpaAdversary_choose d (mlkemFOScheme P K) step A)
-    (fun pk m1 cStar =>
-      (foQromCpaAdversary_guess_bounds d (mlkemFOScheme P K) step A pk m1 cStar).1)
-    (fun pk m1 cStar =>
-      (foQromCpaAdversary_guess_bounds d (mlkemFOScheme P K) step A pk m1 cStar).2)
+  have hcpa_find := foQromFindProb_le_cpaAdvantage_dyadic d (mlkemFOScheme P K)
+    (by simp [mlkemFOScheme]) step A
   have hmlwe : ((toExplicitCoinPKE P).cpaAdvantage B_cpa : ℝ) ≤
       ((ModuleLWE.advantage (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
           (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
