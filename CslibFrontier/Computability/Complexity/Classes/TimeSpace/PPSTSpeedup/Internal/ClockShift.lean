@@ -8,15 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Nepomnjascii
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalCount
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -30,7 +27,7 @@ Internal foundation module for the PPST (1983) `Σ₄TIME` speedup:
   instantiating `Cslib.Complexity.mem_SigmaKTIME_of_honest_time_le` at `k = 4`.
 * `Cslib.Complexity.PPST.localIntervalStepData_shift_iff`: equivalence between a full-input
   `b`-step `LocalIntervalStepData` check and the shifted `3 * b`-bit input-window check.
-* Shared binary-length, `BigO`, and `SignType` helpers for the PPST internal submodules.
+* Shared linear-time `BigO` helpers for the PPST internal submodules.
 -/
 
 @[expose] public section
@@ -40,14 +37,7 @@ namespace Cslib.Complexity.PPST
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 open Cslib.Complexity
 
-/-! ### Part 1: Shared encoding-length, `BigO`, and `SignType` helpers -/
-
-/-- Weaken matching time and space bounds for `ComputableInOWithOutput`. -/
-lemma inO_mono_same {α β : Type} {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {T B : α → ℕ} (hf : ComputableInOWithOutput f encIn encOut T T) (c : ℕ)
-    (hT : ∀ x, T x ≤ c * (B x + 1)) :
-    ComputableInOWithOutput f encIn encOut B B :=
-  hf.mono c hT hT
+/-! ### Part 1: Shared linear-time `BigO` helpers -/
 
 /-- Weaken matching time and space bounds to input encoding length. -/
 lemma inO_mono_len {α β : Type} {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
@@ -67,40 +57,6 @@ lemma inO_prod_linear {α β γ : Type} {f : α → β} {g : α → γ}
     ComputableInOWithOutput (fun x => (f x, g x)) encIn (encProd encB encC)
       (fun x => (encIn x).length) (fun x => (encIn x).length) :=
   inO_mono_len (hf.prod hg) 2 fun _ => by omega
-
-/-- Binary encoding length of a natural number equals `n.size`. -/
-lemma length_encNat_eq_size (n : ℕ) : (encNat n).length = n.size := by
-  rw [encNat_apply, Nat.size_eq_bits_len]
-
-/-- Encoding length bound for a stream counter `c + j` with `c.size ≤ L` and `j ≤ m`. -/
-lemma length_encNat_add_le {c j m L : ℕ} (hc : c.size ≤ L) (hj : j ≤ m) :
-    (encNat (c + j)).length ≤ L + m.size + 1 := by
-  rw [length_encNat_eq_size]
-  exact ((Nat.size_le_size (by omega : c + j ≤ c + m)).trans (Nat.size_add_le c m)).trans
-    (by omega)
-
-/-- Finite encoding length of `Fin 3` is strictly less than `3`. -/
-lemma length_encFinite_fin3_lt (d : Fin 3) : (encFinite (Fin 3) d).length < 3 := by
-  have := length_encFinite_lt d
-  have hc : Nat.card (Fin 3) = 3 := by simp
-  omega
-
-/-- Adding a `SignType` step increases `natAbs` by at most `1`. -/
-lemma natAbs_add_signType_le (z : ℤ) (s : SignType) : (z + (s : ℤ)).natAbs ≤ z.natAbs + 1 := by
-  have hs : ((s : ℤ)).natAbs ≤ 1 := by cases s <;> decide
-  have := Int.natAbs_add_le z (s : ℤ)
-  omega
-
-/-- Equal `b`-block coordinates with `< b` offsets force equal `SignType` shifts and offsets. -/
-lemma signType_eq_of_block_eq {b : ℕ} {J : ℤ} {s₁ s₂ : SignType} {o₁ o₂ : ℕ}
-    (h₁ : o₁ < b) (h₂ : o₂ < b)
-    (heq : (b : ℤ) * (J + (s₁ : ℤ)) + (o₁ : ℤ) = (b : ℤ) * (J + (s₂ : ℤ)) + (o₂ : ℤ)) :
-    s₂ = s₁ ∧ o₁ = o₂ := by
-  rw [mul_add, mul_add] at heq
-  have hs : s₂ = s₁ := by
-    cases s₁ <;> cases s₂ <;> simp at heq <;> first | rfl | omega
-  subst hs
-  exact ⟨rfl, by omega⟩
 
 /-! ### Part 2: Honest-time `Σ₄TIME` clocking -/
 
@@ -127,24 +83,6 @@ lemma length_encSigmaFourWitness (w : SigmaFourWitness) :
     (encSigmaFourWitness w).length =
       2 * w.u₁.length + 1 + (2 * w.w₂.length + 1 + (2 * w.u₃.length + 1 + w.w₄.length)) := by
   simp only [encSigmaFourWitness_apply, length_encProd, encBits_apply]
-
-private theorem ofBits_append_replicate_false (n m : ℕ) :
-    ofBits (encNat n ++ List.replicate m false) = n := by
-  have hrep : (List.replicate m false).foldr Nat.bit 0 = 0 := by
-    induction m with
-    | zero => rfl
-    | succ m ih => simp [List.replicate_succ, ih]
-  rw [ofBits, List.foldr_append, hrep]
-  exact Nat.foldr_bit_bits n
-
-/-- Any index `pos < L` can be represented as an `L`-bit word whose `ofBits` equals `pos`. -/
-lemma exists_padded_encNat {pos L : ℕ} (h : pos < L) :
-    ∃ w : List Bool, w.length = L ∧ ofBits w = pos := by
-  have hsz : pos.size ≤ L := (Nat.size_le.mpr Nat.lt_two_pow_self).trans h.le
-  refine ⟨encNat pos ++ List.replicate (L - pos.size) false, ?_,
-    ofBits_append_replicate_false pos _⟩
-  simp only [List.length_append, List.length_replicate, length_encNat_eq_size]
-  omega
 
 private def unpackSigmaFour (w : List Bool) : SigmaFourWitness :=
   let L := w.length / 4

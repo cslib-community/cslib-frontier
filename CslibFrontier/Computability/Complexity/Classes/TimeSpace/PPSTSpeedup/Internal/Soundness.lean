@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSpeedup.Internal.Verifier
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwoChain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 
 /-!
@@ -60,6 +61,33 @@ end
 end
 
 public section
+
+private lemma signType_eq_of_block_eq {b : ℕ} {J : ℤ} {s₁ s₂ : SignType} {o₁ o₂ : ℕ}
+    (h₁ : o₁ < b) (h₂ : o₂ < b)
+    (heq : (b : ℤ) * (J + (s₁ : ℤ)) + (o₁ : ℤ) = (b : ℤ) * (J + (s₂ : ℤ)) + (o₂ : ℤ)) :
+    s₂ = s₁ ∧ o₁ = o₂ := by
+  rw [mul_add, mul_add] at heq
+  have hs : s₂ = s₁ := by
+    cases s₁ <;> cases s₂ <;> simp at heq <;> first | rfl | omega
+  subst hs
+  exact ⟨rfl, by omega⟩
+
+private theorem ofBits_append_replicate_false (n m : ℕ) :
+    ofBits (encNat n ++ List.replicate m false) = n := by
+  have hrep : (List.replicate m false).foldr Nat.bit 0 = 0 := by
+    induction m with
+    | zero => rfl
+    | succ m ih => simp [List.replicate_succ, ih]
+  rw [ofBits, List.foldr_append, hrep]
+  exact Nat.foldr_bit_bits n
+
+private lemma exists_padded_encNat {pos L : ℕ} (h : pos < L) :
+    ∃ w : List Bool, w.length = L ∧ ofBits w = pos := by
+  have hsz : pos.size ≤ L := (Nat.size_le.mpr Nat.lt_two_pow_self).trans h.le
+  refine ⟨encNat pos ++ List.replicate (L - pos.size) false, ?_,
+    ofBits_append_replicate_false pos _⟩
+  simp only [List.length_append, List.length_replicate, length_encNat_eq_size]
+  omega
 
 private lemma extractSlot_windowCells {b : ℕ} (hb : 0 < b)
     (w : Fin 3 → ZMod b → Option Bool) (d : Fin 3) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSpeedup.Internal.ClockShift
 public import CslibFrontier.Computability.Complexity.HPV.BlockTrajectory
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
@@ -61,6 +62,15 @@ structure ScanPosState (k : ℕ) where
   /-- Snapshotted move vector at `target`. -/
   savedMove : MoveVec k
 
+/-- Query record `(target, base, stream)` for `scanPrevAt_inO`. -/
+structure ScanPrevQuery (k : ℕ) where
+  /-- Target epoch index `u`. -/
+  target : ℕ
+  /-- Work-head base positions `Fin k → ℤ`. -/
+  base : Fin k → ℤ
+  /-- Encoded frame stream `σFrames`. -/
+  stream : List (List Bool)
+
 noncomputable section
 
 /-- Framed encoding of `ScanPosState k`. -/
@@ -74,19 +84,6 @@ enc_structure encScanPosState (k : ℕ) : ScanPosState k where
 /-- Encoding for an optional provider `(epochIdx, slot : Fin 3)`. -/
 def encPrevEntry : Option (ℕ × Fin 3) ↪ List Bool :=
   encOption (encProd encNat (encFinite (Fin 3)))
-
-end
-
-/-- Query record `(target, base, stream)` for `scanPrevAt_inO`. -/
-structure ScanPrevQuery (k : ℕ) where
-  /-- Target epoch index `u`. -/
-  target : ℕ
-  /-- Work-head base positions `Fin k → ℤ`. -/
-  base : Fin k → ℤ
-  /-- Encoded frame stream `σFrames`. -/
-  stream : List (List Bool)
-
-noncomputable section
 
 /-- Right-nested `encProd` layout for `ScanPrevQuery k`:
 `encProd encNat (encProd (encPi (Index := Fin k) encIntBin) (encList encBits))` in field order
@@ -158,6 +155,22 @@ enc_structure encExtractXWinIn : ExtractXWinIn where
 end
 
 public section
+
+private lemma inO_mono_same {α β : Type} {f : α → β} {encIn : α ↪ List Bool}
+    {encOut : β ↪ List Bool} {T B : α → ℕ}
+    (hf : ComputableInOWithOutput f encIn encOut T T) (c : ℕ)
+    (hT : ∀ x, T x ≤ c * (B x + 1)) :
+    ComputableInOWithOutput f encIn encOut B B :=
+  hf.mono c hT hT
+
+private lemma length_encNat_add_le {c j m L : ℕ} (hc : c.size ≤ L) (hj : j ≤ m) :
+    (encNat (c + j)).length ≤ L + m.size + 1 :=
+  (length_encNat_eq_size _).trans_le <|
+    ((Nat.size_le_size (by omega : c + j ≤ c + m)).trans (Nat.size_add_le c m)).trans (by omega)
+
+private lemma natAbs_add_signType_le (z : ℤ) (s : SignType) :
+    (z + (s : ℤ)).natAbs ≤ z.natAbs + 1 :=
+  (Int.natAbs_add_le z (s : ℤ)).trans (Nat.add_le_add_left (by cases s <;> decide) _)
 
 private def moveVecZero (k : ℕ) : MoveVec k := fun _ => 0
 
@@ -651,13 +664,6 @@ private lemma scanPrev_foldl_targetPos (k : ℕ) (ys : List (List Bool)) (s : Sc
   | nil => rfl
   | cons _ _ ih => exact ih _
 
-private lemma portOf_portBlock {k q : ℕ} (σ : Schedule k q) (i : Fin q) (h : Fin k) (d : Fin 3) :
-    portOf σ i h (portBlock σ i h d) = d := by
-  refine Fin.ext ?_
-  have := d.isLt
-  simp only [portOf, portBlock]
-  omega
-
 private lemma scanPrev_foldl_spec (k : ℕ) (σ_frames : List (List Bool))
     (u : Fin σ_frames.length) (j : ℕ) (hj : j ≤ σ_frames.length) :
     let σ := scheduleOfFrames k σ_frames
@@ -780,8 +786,9 @@ private lemma scanPrev_foldl_len_bound (k : ℕ) (ys : List (List Bool)) (s : Sc
       rw [hscur, show s.cur + 1 + ys.length = s.cur + (ys.length + 1) by omega] at h5'
       dsimp only [scanPrevStep] at h5'
       split_ifs at h5'
-      · have hfin := length_encFinite_fin3_lt
-          (portOfDiff (s.targetPos hd.1 + (hd.2.val : ℤ) - 1 - s.pos hd.1))
+      · have hfin : (encFinite (Fin 3)
+            (portOfDiff (s.targetPos hd.1 + (hd.2.val : ℤ) - 1 - s.pos hd.1))).length < 3 :=
+          Nat.lt_of_lt_of_eq (length_encFinite_lt _) (Nat.card_fin 3)
         have hnew : (encPrevEntry (some (s.cur,
             portOfDiff (s.targetPos hd.1 + (hd.2.val : ℤ) - 1 - s.pos hd.1)))).length ≤
             2 * (s.cur + (ys.length + 1)).size + 8 := by
@@ -1166,21 +1173,18 @@ lemma extractXWin_inO :
         have h1 := Nat.min_le_right ((p.blockWidth : ℤ) * (p.blockIdx - 1)).toNat (p.raw.length + 1)
         enc_len [Function.comp_apply, encExtractXWinIn_apply, encExtractXWinInFields]
   have hbU := ComputableInOWithOutput.natToUnary.comp encExtractXWinIn_blockWidth_inO
-  have haddU {a : ℕ} {g : ExtractXWinIn → ℕ} {T : ExtractXWinIn → ℕ}
-      (hg : ComputableInOWithOutput g encExtractXWinIn encUnary T T)
-      (heq : ∀ p, g p = a * p.blockWidth) :
-      ComputableInOWithOutput (fun p => (a + 1) * p.blockWidth) encExtractXWinIn encUnary
-        (fun p => T p + ((encExtractXWinIn p).length + p.blockWidth))
-        (fun p => T p + ((encExtractXWinIn p).length + p.blockWidth)) :=
-    hg.append hbU fun p => by
-      simp only [encUnary_apply, Function.comp_apply, heq, ← List.replicate_add, Nat.add_mul,
-        one_mul]
+  have h2bU : ComputableInOWithOutput (fun p : ExtractXWinIn => 2 * p.blockWidth)
+      encExtractXWinIn encUnary _ _ :=
+    hbU.append hbU fun p => by
+      simp only [encUnary_apply, Function.comp_apply, ← List.replicate_add, two_mul]
   have h3bU :
       ComputableInOWithOutput (fun p : ExtractXWinIn => 3 * p.blockWidth) encExtractXWinIn encUnary
         (fun p => (encExtractXWinIn p).length + p.blockWidth)
         (fun p => (encExtractXWinIn p).length + p.blockWidth) :=
-    inO_mono_same (haddU (a := 2) (haddU (a := 1) hbU fun _ => (one_mul _).symm) fun _ => rfl) 4
-      fun _ => by omega
+    inO_mono_same (h2bU.append hbU fun p => by
+      simp only [encUnary_apply, Function.comp_apply, ← List.replicate_add]
+      congr 1
+      omega) 4 fun _ => by omega
   exact ⟨d, inO_mono_same ((hx.bitsDrop' hloU).bitsTake' h3bU) 8 fun _ => by omega⟩
 
 end

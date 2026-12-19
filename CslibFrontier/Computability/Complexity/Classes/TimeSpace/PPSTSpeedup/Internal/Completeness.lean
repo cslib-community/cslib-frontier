@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSpeedup.Internal.Soundness
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSegregator
+import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Ring
@@ -79,11 +80,12 @@ private theorem exists_logStar_div_size_pow (D : ℕ) :
     ring
   have h1 : (2 * C) * (T.size * (T.size + 1) ^ D) ≤ (T.size + 1) ^ (D + 2) := by
     rw [hpow]
-    have : 2 * C * T.size ≤ (T.size + 1) * (T.size + 1) := by nlinarith
+    have : 2 * C * T.size ≤ (T.size + 1) * (T.size + 1) := by nlinarith only [hsz_gt]
     exact (Nat.mul_le_mul_right _ this).trans_eq' (by ring)
   have hsz_le_div : T.size ≤ T / (T.size + 1) ^ D :=
     (Nat.le_div_iff_mul_le (Nat.pow_pos (Nat.succ_pos _))).mpr
-      (Nat.le_of_mul_le_mul_left (h1.trans (by nlinarith)) (by omega))
+      (Nat.le_of_mul_le_mul_left (h1.trans (hCT.trans
+        ((Nat.mul_le_mul_left C (by omega : T + 1 ≤ 2 * T)).trans_eq (by ring)))) (by omega))
   exact (Nat.logStar_mono ((Nat.lt_size_self T).le.trans
     (Nat.pow_le_pow_right Nat.two_pos hsz_le_div))).trans (logStar_two_pow_le _)
 
@@ -108,7 +110,8 @@ private lemma choose_ppst_params_loc_bound {dScan dLoc C_sz_loc T q : ℕ}
         2 ^ (dLoc + 1) * (T.size + 1) ^ ((dScan + 2) * dLoc + 1) := by
       rw [pow_succ, pow_succ]
       ring
-    nlinarith [Nat.zero_le (2 ^ (dLoc + 1))]
+    have h3 := Nat.mul_le_mul_left (2 ^ (dLoc + 1)) hpow_sz
+    linarith
   have hT_lt : T < (Nat.logStar T + 1) * (T / (Nat.logStar T + 1) + 1) :=
     Nat.lt_mul_div_succ T (Nat.succ_pos _)
   have hdiv2 : (2 ^ (dLoc + 1) * C_sz_loc * (T + 1)) / (Nat.logStar T + 1) ≤
@@ -147,7 +150,8 @@ private lemma choose_ppst_params_arith {dScan dLoc N₀_seg N₀_ls C_sz_loc C_s
       rw [pow_succ' (T.size + 1) (dScan + 2), ← mul_assoc]
       exact Nat.mul_le_mul_right b (by omega)
     have h2 : (T.size + 1) ^ (dScan + 3) ≤ (2 * C_sz_b) * T :=
-      ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans hsz_b).trans (by nlinarith)
+      ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans hsz_b).trans
+        ((Nat.mul_le_mul_left C_sz_b (by omega : T + 1 ≤ 2 * T)).trans_eq (by ring))
     exact Nat.le_of_mul_le_mul_left (h1.trans h2)
       (Nat.mul_pos (by decide)
         (Nat.pos_of_mul_pos_right ((Nat.one_le_pow _ _ (Nat.succ_pos _)).trans hsz_b)))
@@ -170,13 +174,14 @@ private lemma choose_ppst_params_arith {dScan dLoc N₀_seg N₀_ls C_sz_loc C_s
     have := (Nat.logStar_mono (Nat.lt_size_self T).le).trans (logStar_two_pow_le T.size)
     have := Nat.logStar_le_self T.size
     omega
-  have hls_le_sq : Nat.logStar T + 1 ≤ (T.size + 1) ^ 2 := by nlinarith
+  have hls_le_sq : Nat.logStar T + 1 ≤ (T.size + 1) ^ 2 := by nlinarith only [hls_le_sz1, hTsz_gt]
   have hTb_div_ls : (T / b) * (T.size + 1) ^ dScan ≤ T / (Nat.logStar T + 1) :=
     (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr <|
       (((Nat.mul_le_mul_left _ hls_le_sq).trans_eq (Nat.mul_assoc _ _ _)).trans_eq
         (congrArg (T / b * ·) (pow_add (T.size + 1) dScan 2).symm)).trans
           (Nat.div_mul_le_self T b)
-  refine ⟨hb_pos, by omega, hT_le_qb, by nlinarith [Nat.div_mul_le_self T b], ?_, ?_,
+  refine ⟨hb_pos, by omega, hT_le_qb,
+    by nlinarith only [hq_le_Tb1, hNb_le_T, hN₀_pos, Nat.div_mul_le_self T b], ?_, ?_,
     choose_ppst_params_loc_bound (hC_sz_loc T) hqsz_le hls_le_sz1,
     (by omega : q.size + 1 ≤ T.size + 1).trans (Nat.le_self_pow (by omega) _), ?_⟩
   · have := (Nat.le_mul_of_pos_right (T / b) (Nat.one_le_pow dScan _ (Nat.succ_pos _))).trans
@@ -190,29 +195,6 @@ private lemma choose_ppst_params_arith {dScan dLoc N₀_seg N₀_ls C_sz_loc C_s
   · have hls1 : Nat.logStar T ≤ Nat.logStar (T / b) + 1 := hls_div T hT_ge_ls
     have := Nat.logStar_mono hTb_le_q
     omega
-
-private lemma choose_ppst_params_small {k dScan dLoc C_loc_fac T₀ T : ℕ} {State : Type}
-    (M : MultiTapeTM k Bool State) (x : List Bool) (hT_pos : 1 ≤ T) (hsmall : T < T₀) :
-    Nonempty (PPSTChoice M dScan dLoc C_loc_fac
-      ((T₀ + 2) * (T₀ + 2) ^ dScan + (T₀ + 4) ^ dLoc + 256 * (k + 2) * (T₀ + 2) ^ 2 + 64)
-      x T) := by
-  set C_small := (T₀ + 2) * (T₀ + 2) ^ dScan + (T₀ + 4) ^ dLoc + 256 * (k + 2) * (T₀ + 2) ^ 2 + 64
-  have hsz : T.size ≤ T := Nat.size_le.mpr Nat.lt_two_pow_self
-  have hsq_le : (T₀ + 2) ^ 2 ≤ C_small := by
-    have := Nat.le_mul_of_pos_left ((T₀ + 2) ^ 2) (by omega : 0 < 256 * (k + 2))
-    omega
-  have hfin_le (S : Finset (Fin T)) : #S * (1 + T.size + 1) ≤ C_small := by
-    have hc : #S ≤ T := (Finset.card_le_univ S).trans_eq (Fintype.card_fin T)
-    nlinarith
-  have hscan_sm : (T + 1) * (T.size + 1) ^ dScan ≤ C_small :=
-    (Nat.mul_le_mul (by omega : T + 1 ≤ T₀ + 2)
-      (Nat.pow_le_pow_left (by omega : T.size + 1 ≤ T₀ + 2) dScan)).trans (by omega)
-  have hloc_sm : (1 + T.size + 1) ^ dLoc ≤ C_small :=
-    (Nat.pow_le_pow_left (by omega : 1 + T.size + 1 ≤ T₀ + 4) dLoc).trans (by omega)
-  have hT_le_sq : T ≤ (T₀ + 2) ^ 2 := by nlinarith
-  exact ⟨⟨1, T, le_rfl, hT_pos, by rw [mul_one], by omega, by omega, by omega,
-    Finset.univ, Finset.mem_univ _, (hfin_le _).trans (Nat.le_add_left _ _),
-    fun _ => (hfin_le _).trans (Nat.le_add_left _ _)⟩⟩
 
 private lemma choose_ppst_params {k : ℕ} {State : Type}
     (M : MultiTapeTM k Bool State) (dScan dLoc : ℕ) (hdLoc : 1 ≤ dLoc) :
@@ -232,7 +214,22 @@ private lemma choose_ppst_params {k : ℕ} {State : Type}
     omega
   refine ⟨C_loc_fac, C_small, hCf_pos, fun x T hT_pos => ?_⟩
   by_cases hsmall : T < T₀
-  · exact choose_ppst_params_small M x hT_pos hsmall
+  · have hsz : T.size ≤ T := Nat.size_le.mpr Nat.lt_two_pow_self
+    have hsq_le : (T₀ + 2) ^ 2 ≤ C_small := by
+      have := Nat.le_mul_of_pos_left ((T₀ + 2) ^ 2) (by omega : 0 < 256 * (k + 2))
+      omega
+    have hfin_le (S : Finset (Fin T)) : #S * (1 + T.size + 1) ≤ C_small := by
+      have hc : #S ≤ T := (Finset.card_le_univ S).trans_eq (Fintype.card_fin T)
+      nlinarith only [hsmall, hsz, hsq_le, hc]
+    have hscan_sm : (T + 1) * (T.size + 1) ^ dScan ≤ C_small :=
+      (Nat.mul_le_mul (by omega : T + 1 ≤ T₀ + 2)
+        (Nat.pow_le_pow_left (by omega : T.size + 1 ≤ T₀ + 2) dScan)).trans (by omega)
+    have hloc_sm : (1 + T.size + 1) ^ dLoc ≤ C_small :=
+      (Nat.pow_le_pow_left (by omega : 1 + T.size + 1 ≤ T₀ + 4) dLoc).trans (by omega)
+    have hT_le_sq : T ≤ (T₀ + 2) ^ 2 := by nlinarith only [hsmall]
+    exact ⟨⟨1, T, le_rfl, hT_pos, by rw [mul_one], by omega, by omega, by omega,
+      Finset.univ, Finset.mem_univ _, (hfin_le _).trans (Nat.le_add_left _ _),
+      fun _ => (hfin_le _).trans (Nat.le_add_left _ _)⟩⟩
   · have hT_ge₀ : T₀ ≤ T := Nat.le_of_not_lt hsmall
     obtain ⟨hb_pos, hq_ge, hT_le_qb, hqb_le_2T, hq_b, hscan_b, hloc_b, hsz_le_b, hls_q⟩ :=
       choose_ppst_params_arith hN₀_pos hls_div hC_sz_loc hC_sz_b
@@ -257,10 +254,11 @@ private lemma choose_ppst_params {k : ℕ} {State : Type}
           (Nat.mul_le_mul_left 4 (Nat.div_mul_le_self (c * q) (Nat.logStar q + 1)))
         linarith
       have h1 : (c * q / (Nat.logStar q + 1)) * (2 * b) * (Nat.logStar T + 1) ≤ 8 * c * T := by
-        nlinarith [Nat.zero_le c]
+        have := Nat.mul_le_mul_left (4 * c) hqb_le_2T
+        linarith
       have hTle : T ≤ (Nat.logStar T + 1) * Q := (Nat.lt_mul_div_succ T (Nat.succ_pos _)).le
       exact ((Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr h1).trans
-        (Nat.div_le_of_le_mul (by nlinarith [Nat.zero_le c]))
+        (Nat.div_le_of_le_mul (by linarith [Nat.mul_le_mul_left (8 * c) hTle]))
     have hseg_bound (y c1 c2 m : ℕ) (hy : y ≤ c1 * q / (Nat.logStar q + 1) + c2)
         (hc1 : 8 * c1 ≤ m * (k + 2)) (hc2 : 2 * c2 ≤ m * (k + 2)) :
         y * (b + q.size + 1) ≤ (2 * m) * (k + 2) * C_loc_fac * Q + C_small := by
@@ -271,8 +269,9 @@ private lemma choose_ppst_params {k : ℕ} {State : Type}
       have hB : c2 * (2 * b) ≤ m * (k + 2) * C_loc_fac * Q := by
         have := Nat.mul_le_mul_left (2 * c2) hb_le_Tls
         have := Nat.mul_le_mul_right (C_loc_fac * Q) hc2
-        nlinarith
-      nlinarith
+        linarith
+      rw [Nat.add_mul] at h1
+      linarith
     exact ⟨⟨b, q, hb_pos, by omega, hT_le_qb, by omega, by omega,
       hloc_b.trans (Nat.le_add_right _ _), J, hlast,
       hseg_bound _ (8 * (2 * k + 1 + 1)) 2 128 hJ_card (by omega) (by omega),
@@ -284,29 +283,29 @@ private lemma ppst_table_len_bound {m k Cv Cmv C_loc_fac C_small b qSize card Q 
     (hcard : card * (b + qSize + 1) ≤ m * (k + 2) * C_loc_fac * Q + C_small) :
     2 * (card * (2 * qSize + 1)) + card * (2 * (Cv * (b + 1)) + 1) ≤
       2 * m * ((k + 2) * (Cv + Cmv + 16) * (C_loc_fac + C_small + 64)) * Q := by
-  have hQ : card * (b + qSize + 1) ≤ (m * (k + 2) * C_loc_fac + C_small) * Q := by nlinarith
+  have hQ : card * (b + qSize + 1) ≤ (m * (k + 2) * C_loc_fac + C_small) * Q := by
+    linarith [Nat.le_mul_of_pos_right C_small hQ1]
   have hlin : 2 * (2 * qSize + 1) + (2 * (Cv * (b + 1)) + 1) ≤ (2 * Cv + 6) * (b + qSize + 1) := by
-    nlinarith [Nat.zero_le Cv, Nat.zero_le b, Nat.zero_le qSize]
+    nlinarith only
   have h1 := Nat.mul_le_mul_left card hlin
   have h2 : m * (k + 2) * C_loc_fac + C_small ≤ m * (k + 2) * (C_loc_fac + C_small + 64) := by
     have : C_small ≤ m * (k + 2) * C_small :=
       Nat.le_mul_of_pos_left _ (Nat.mul_pos hm (by omega))
-    nlinarith
+    nlinarith only [this]
   have h3 := Nat.mul_le_mul (by omega : 2 * Cv + 6 ≤ 2 * (Cv + Cmv + 16)) h2
-  nlinarith [Nat.mul_le_mul_left (2 * Cv + 6) hQ, Nat.mul_le_mul_right Q h3]
+  linarith [Nat.mul_le_mul_left (2 * Cv + 6) hQ, Nat.mul_le_mul_right Q h3]
 
 private lemma ppst_wit_len_le_K {Ccore C_loc_fac C_small cM' C_wit n t_div T_div len : ℕ}
     (hT_div_le : T_div ≤ cM' * t_div + 2 * cM') (hcore : len ≤ C_wit * (T_div + 1)) :
     len ≤ ppstK Ccore C_wit C_loc_fac C_small cM' * (n + t_div) +
       ppstK Ccore C_wit C_loc_fac C_small cM' := by
-  have h1 : T_div + 1 ≤ (3 * cM' + 4) * (n + t_div + 1) := by
-    nlinarith [Nat.zero_le cM', Nat.zero_le n, Nat.zero_le t_div]
+  have h1 : T_div + 1 ≤ (3 * cM' + 4) * (n + t_div + 1) := by nlinarith only [hT_div_le]
   have hCK : C_wit * (3 * cM' + 4) ≤ ppstK Ccore C_wit C_loc_fac C_small cM' := by
     unfold ppstK
     have : C_wit ≤ (Ccore + 16) * (64 * C_wit + 64 * C_loc_fac + 64 * C_small + 256) := by
-      nlinarith [Nat.zero_le Ccore, Nat.zero_le C_wit, Nat.zero_le C_loc_fac, Nat.zero_le C_small]
-    nlinarith [Nat.mul_le_mul_right (3 * cM' + 4) this]
-  nlinarith [Nat.mul_le_mul_left C_wit h1, Nat.mul_le_mul_right (n + t_div + 1) hCK]
+      nlinarith only
+    linarith [Nat.mul_le_mul_right (3 * cM' + 4) this]
+  linarith [Nat.mul_le_mul_left C_wit h1, Nat.mul_le_mul_right (n + t_div + 1) hCK]
 
 private lemma ppst_u1_len_bound {k Cv Cmv Ccore dLoc C_loc_fac C_small cM' : ℕ}
     {n t_div T_div b q cardJ lenB lenS lenJI lenJV u1Len : ℕ}
@@ -328,14 +327,14 @@ private lemma ppst_u1_len_bound {k Cv Cmv Ccore dLoc C_loc_fac C_small cM' : ℕ
   have hb_Q : lenB ≤ B * Q := by
     have h1 : b ≤ (C_loc_fac + C_small) * Q := by
       have := ((by omega : b ≤ b + q.size + 1).trans (Nat.le_self_pow (by omega) _)).trans hloc_b
-      nlinarith
+      linarith [Nat.le_mul_of_pos_right C_small hQ1]
     have h2 : C_loc_fac + C_small ≤ B :=
       (by omega : C_loc_fac + C_small ≤ C_loc_fac + C_small + 64).trans
         (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by omega) (by omega)))
-    nlinarith [Nat.mul_le_mul_right Q h2]
+    linarith [Nat.mul_le_mul_right Q h2]
   have hσ_Q : lenS ≤ 2 * B * Q := by
     have hQ_eq : Q = T_div + 1 := rfl
-    have hq_Q : q ≤ (2 + C_small) * Q := by nlinarith [Nat.zero_le C_small]
+    have hq_Q : q ≤ (2 + C_small) * Q := by linarith [Nat.le_mul_of_pos_right C_small hQ1]
     have h2 : (2 + C_small) * (2 * Cmv + 1) ≤ 2 * B := by
       have := (Nat.mul_le_mul (by omega : 2 + C_small ≤ C_loc_fac + C_small + 64)
         (by omega : 2 * Cmv + 1 ≤ 2 * (Cv + Cmv + 16))).trans
@@ -371,23 +370,28 @@ private lemma ppst_runtime_bound {Ccore C_loc_fac C_small cM' C_wit : ℕ}
   have hZM : Z ≤ M := Nat.le_mul_of_pos_left Z (by omega)
   have hQM : T_div + 1 ≤ M := by
     dsimp only [M, Z]
-    nlinarith [Nat.zero_le cM', Nat.zero_le n, Nat.zero_le t_div, Nat.zero_le lenW2,
-      Nat.zero_le lenW4]
+    nlinarith only [hT_div_le]
   have h1M : 1 ≤ M := (by omega : 1 ≤ Z).trans hZM
   have hall : n + lenU1 + lenU3 + lenW2 + lenW4 + 1 ≤ (2 * C_wit + 1) * M := by
-    have : lenU1 + lenU3 ≤ 2 * C_wit * M := by nlinarith [Nat.zero_le C_wit]
+    have : lenU1 + lenU3 ≤ 2 * C_wit * M := by linarith [Nat.mul_le_mul_left C_wit hQM]
     dsimp only [Z] at hZM
-    nlinarith
+    linarith
   have hlenIn_B : lenIn ≤ B := by
     dsimp only [B]
-    nlinarith [Nat.zero_le C_loc_fac, Nat.zero_le C_small, Nat.zero_le M]
+    have := Nat.mul_le_mul_right M
+      (by omega : 4 * (2 * C_wit + 1) ≤ 64 * C_wit + 64 * C_loc_fac + 64 * C_small + 256)
+    linarith
   have hsum_B : lenU + scan + loc ≤ B := by
-    have : lenU ≤ (64 * C_wit + 32) * M := by nlinarith
-    have : scan ≤ (8 + C_small) * M := by nlinarith [Nat.zero_le C_small]
-    have : loc ≤ (C_loc_fac + C_small) * M := by
-      nlinarith [Nat.zero_le C_loc_fac, Nat.zero_le C_small]
+    have hU : lenU ≤ (64 * C_wit + 32) * M := by linarith
+    have hSc : scan ≤ (8 + C_small) * M := by
+      linarith [Nat.le_mul_of_pos_right C_small h1M]
+    have hLc : loc ≤ (C_loc_fac + C_small) * M := by
+      linarith [Nat.mul_le_mul_left C_loc_fac hQM, Nat.le_mul_of_pos_right C_small h1M]
     dsimp only [B]
-    nlinarith [Nat.zero_le C_wit, Nat.zero_le C_loc_fac, Nat.zero_le C_small, Nat.zero_le M]
+    have := Nat.mul_le_mul_right M
+      (by omega : (64 * C_wit + 32) + (8 + C_small) + (C_loc_fac + C_small) ≤
+        64 * C_wit + 64 * C_loc_fac + 64 * C_small + 256)
+    linarith
   have hcore_B : tcore ≤ Ccore * B := hcore.trans (Nat.mul_le_mul_left Ccore hsum_B)
   have hK : (Ccore + 16) * B ≤ ppstK Ccore C_wit C_loc_fac C_small cM' * Z := by
     have hmul : (Ccore + 16) * B =
@@ -409,8 +413,7 @@ private lemma t_div_logStar_mul_le {cM' tn : ℕ} (hcM' : 1 ≤ cM') :
     (Nat.add_le_add_right (Nat.logStar_mono htn_le) 1) (Nat.succ_pos _)
   have hlt : tn < (Nat.logStar tn + 1) * (tn / (Nat.logStar tn + 1) + 1) :=
     Nat.lt_mul_div_succ tn (Nat.succ_pos _)
-  have ht1 : tn + 1 ≤ (Nat.logStar tn + 1) * (tn / (Nat.logStar tn + 1) + 2) := by
-    nlinarith [Nat.zero_le (Nat.logStar tn)]
+  have ht1 : tn + 1 ≤ (Nat.logStar tn + 1) * (tn / (Nat.logStar tn + 1) + 2) := by linarith
   have h2 : T ≤ (Nat.logStar tn + 1) * (cM' * (tn / (Nat.logStar tn + 1)) + 2 * cM') := by
     have hT_eq : T = cM' * (tn + 1) := rfl
     have := Nat.mul_le_mul_left cM' ht1
@@ -445,7 +448,7 @@ private lemma length_encEpochView_le {k : ℕ} {State : Type} [Finite State]
   have htot : (encEpochView v).length =
       2 * (encControlData v.ctrl).length + 1 + (encPi (encList (encOption encBool)) v.win).length :=
     by simp only [encEpochView_apply, encEpochViewFields, length_encProd]
-  nlinarith
+  linarith [Nat.zero_le (Nat.card (Option State) * b)]
 
 private lemma scan_encSchedule_eq {k q : ℕ} (σ : Schedule k q) (u : Fin q) :
     let σFrames := (List.ofFn σ).map (encFinite (MoveVec k))

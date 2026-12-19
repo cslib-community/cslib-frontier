@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSpeedup.Internal.ScanLookup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalCount.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
@@ -852,14 +853,11 @@ private lemma PPSTUnpacked.Honest.lookupProvider_encLen_le {k Cv : ℕ} {U : PPS
         (fun h => h.elim (hU.jViews_len _) (hU.aViews_len _))
     enc_len [encOption_some]
 
-private lemma length_encLocalEpochBundle_pi_le {k Cv : ℕ} (U : PPSTUnpacked)
+private lemma length_encLocalEpochBundle_le {k Cv : ℕ} (U : PPSTUnpacked)
     (hU : U.Honest k Cv) (hiA_lt : U.idxA < U.AIdx.length) :
-    let S := U.b + U.σFrames.length.size + 1
-    let P := (k + 1) * (Cv + 4) * S
-    let B := ppstLocalBundle k U
-    (encPi encIntBin B.J).length ≤ P ∧
-    (encPi encPrevEntry B.prev).length ≤ 13 * P ∧
-    (encPi (encOption encBits) B.workPredOpt).length ≤ 15 * P := by
+    (encLocalEpochBundle k (ppstLocalBundle k U)).length + 1 ≤
+      (64 * (k + 1) * (Cv + 4) + 64 * (Nat.card (MoveVec k) + 8) + 64) *
+        (U.b + U.σFrames.length.size + 1) := by
   obtain ⟨_, hu_lt_q, hsp_abs⟩ := hU.idxA_setup hiA_lt
   set QS := U.σFrames.length.size
   set S := U.b + QS + 1
@@ -870,24 +868,32 @@ private lemma length_encLocalEpochBundle_pi_le {k Cv : ℕ} (U : PPSTUnpacked)
     have := Nat.mul_le_mul_right ((k + 1) * S) (by omega : 4 ≤ Cv + 4)
     dsimp only [P]
     linarith
-  refine ⟨?_, ?_, ?_⟩
-  · have h : (encPi encIntBin B.J).length ≤ (k + 1) * (2 * (QS + 1) + 1) := by
+  have hCvS_P : Cv * (U.b + 1) ≤ P :=
+    (by nlinarith [Nat.zero_le Cv, Nat.zero_le S] : Cv * (U.b + 1) ≤ (Cv + 4) * S).trans <|
+      (Nat.le_mul_of_pos_left _ (by omega : 0 < k + 1)).trans_eq (by
+        dsimp only [P]
+        ring)
+  have hJuPi_len : (encPi encIntBin B.J).length ≤ P := by
+    have h : (encPi encIntBin B.J).length ≤ (k + 1) * (2 * (QS + 1) + 1) := by
       simpa only [Fintype.card_option, Fintype.card_fin] using
         length_encPi_intBin_le_of_size (f := B.J) (B := QS) fun head =>
           Nat.size_le_size (hsp_abs head)
     have : (k + 1) * (2 * (QS + 1) + 1) ≤ 3 * ((k + 1) * S) := by nlinarith [Nat.zero_le k]
     omega
-  · have h := length_encPi_fin_prod3_le encPrevEntry B.prev (B := 2 * QS + 8) fun hd => by
+  have hprev_len : (encPi encPrevEntry B.prev).length ≤ 13 * P := by
+    have h := length_encPi_fin_prod3_le encPrevEntry B.prev (B := 2 * QS + 8) fun hd => by
       cases hpv : B.prev hd with
       | none => simp [encPrevEntry]
       | some p' =>
         have hsz := Nat.size_le_size (scanPrevAt_lt_length U.σFrames hu_lt_q hd hpv).le
-        have hf3 := length_encFinite_fin3_lt p'.2
+        have hf3 : (encFinite (Fin 3) p'.2).length < 3 :=
+          Nat.lt_of_lt_of_eq (length_encFinite_lt p'.2) (Nat.card_fin 3)
         enc_len [encPrevEntry, encOption_some, length_encNat_eq_size]
     have : 3 * k * (2 * (2 * QS + 8) + 1) ≤ 51 * ((k + 1) * S) := by
       nlinarith [Nat.zero_le k, Nat.zero_le QS, Nat.zero_le U.b]
     omega
-  · have h := length_encPi_fin_prod3_le (encOption encBits) B.workPredOpt
+  have hwork_len : (encPi (encOption encBits) B.workPredOpt).length ≤ 15 * P := by
+    have h := length_encPi_fin_prod3_le (encOption encBits) B.workPredOpt
       (B := Cv * (U.b + 1) + 2) fun hd => by
         dsimp only [B, ppstLocalBundle]
         cases scanPrevAt k (ofBits (fetchAt U.AIdx U.idxA))
@@ -897,30 +903,13 @@ private lemma length_encLocalEpochBundle_pi_le {k Cv : ℕ} (U : PPSTUnpacked)
         | some p' => exact hU.lookupProvider_encLen_le p'.1
     have h1 : 2 * (Cv * (U.b + 1) + 2) + 1 ≤ 5 * ((Cv + 4) * S) := by nlinarith [Nat.zero_le S]
     have := Nat.mul_le_mul (by omega : 3 * k ≤ 3 * (k + 1)) h1
-    linarith
-
-private lemma length_encLocalEpochBundle_le {k Cv : ℕ} (U : PPSTUnpacked)
-    (hU : U.Honest k Cv) (hiA_lt : U.idxA < U.AIdx.length) :
-    (encLocalEpochBundle k (ppstLocalBundle k U)).length + 1 ≤
-      (64 * (k + 1) * (Cv + 4) + 64 * (Nat.card (MoveVec k) + 8) + 64) *
-        (U.b + U.σFrames.length.size + 1) := by
-  obtain ⟨hJuPi_len, hprev_len, hwork_len⟩ := length_encLocalEpochBundle_pi_le U hU hiA_lt
-  obtain ⟨_, hu_lt_q, _⟩ := hU.idxA_setup hiA_lt
-  set QS := U.σFrames.length.size
-  set S := U.b + QS + 1
-  set P := (k + 1) * (Cv + 4) * S
-  set B := ppstLocalBundle k U
-  have hS_eq : S = U.b + QS + 1 := rfl
-  have hCvS_P : Cv * (U.b + 1) ≤ P := by
-    have h1 : Cv * (U.b + 1) ≤ (Cv + 4) * S := by nlinarith [Nat.zero_le Cv, Nat.zero_le S]
-    have h2 : (Cv + 4) * S ≤ (k + 1) * (Cv + 4) * S :=
-      (Nat.le_mul_of_pos_left _ (Nat.succ_pos k)).trans_eq (by ac_rfl)
-    exact h1.trans h2
+    exact (h.trans this).trans_eq (by
+      dsimp only [P]
+      ring)
   have hδ_len : (encFinite (MoveVec k) B.δ).length < (Nat.card (MoveVec k) + 8) * S :=
     (length_encFinite_lt B.δ).trans_le (by nlinarith [Nat.zero_le (Nat.card (MoveVec k))])
-  have hu_len : (encNat B.u).length ≤ QS := by
-    rw [length_encNat_eq_size]
-    exact Nat.size_le_size hu_lt_q.le
+  have hu_len : (encNat B.u).length ≤ QS :=
+    (length_encNat_eq_size B.u).trans_le (Nat.size_le_size hu_lt_q.le)
   have hxW_len : B.xWin.length ≤ 3 * U.b := List.length_take_le _ _
   have huRaw_len : B.uRaw.length ≤ Cv * (U.b + 1) := fetchAt_length_le hU.aViews_len
   have hctrl_len : (encOption encBits B.ctrlPredOpt).length ≤ Cv * (U.b + 1) + 2 := by
@@ -958,7 +947,8 @@ private lemma ppstWorkOpts_inO (k Cv : ℕ) :
         16 * (encPPSTUnpacked q.1).length + 16 := by
     have hlt := scanPrevAt_lt_length q.1.σFrames (hq.1.1.idxA_setup hq.1.2).2.1 hd hq.2
     have hsz := (length_encNat_le_self q.2.1).trans (hlt.le.trans q.1.q_le_encLen)
-    have hf3 := length_encFinite_fin3_lt q.2.2
+    have hf3 : (encFinite (Fin 3) q.2.2).length < 3 :=
+      Nat.lt_of_lt_of_eq (length_encFinite_lt q.2.2) (Nat.card_fin 3)
     enc_len
   have hbody := HasPPSTBudget.lookupProvider (k := k) (Cv := Cv)
     (.of_linear (ComputableInOWithOutput.fst encPPSTUnpacked (encProd encNat (encFinite (Fin 3))))
