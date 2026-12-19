@@ -65,7 +65,7 @@ theorem godelPaddedFun_decides_iff_pi1True (d_con : Pi1Form) {A : Set (List Bool
   refine ⟨fun hdec m t hfalse => ?_, fun hcon x => ?_⟩
   · let x := List.replicate (max (m + 1) t) false
     have href : hasBoundedRefutation d_con x.length = true := hasBoundedRefutation_eq_true_iff.mpr
-      ⟨m, by simp [x], by simpa [x] using runBool_mono (le_max_right (m + 1) t) hfalse⟩
+      ⟨m, by simp [x], by simpa [x] using Universal.runBool_mono (le_max_right (m + 1) t) hfalse⟩
     have h1 := (hA x).symm.trans (hdec x)
     simp only [godelPaddedFun, href, ↓reduceIte] at h1
     cases hfx : f x <;> simp [hfx] at h1
@@ -195,7 +195,7 @@ private theorem isComputable_diagPolyCheck :
       (hx.isComputable.prod (enc := encProd encBits encUnary)
         (isComputable_natToUnary.comp hbud.isComputable)))
   have hrhs := (optionSome encBool).isComputable.comp (hdiag.comp hx.isComputable)
-  have heq_m := (computableInPolyTime_beq (fst (encOption encBool) (encOption encBool))
+  have heq_m := (ComputableInPolyTime.beq (fst (encOption encBool) (encOption encBool))
       (snd (encOption encBool) (encOption encBool))).isComputable.comp
     (hrun.prod (enc := encProd (encOption encBool) (encOption encBool)) hrhs)
   have hcomb := bool_or.isComputable.comp

@@ -29,7 +29,7 @@ This module defines the machine-grounded arithmetical sentence representations u
 * syntactic `Π₁⁰`/`Π₂⁰` checkers `noFalseEmit` and `emitsFalseStep1` with polynomial-time
   certificates and `Universal.hardwire` invariance;
 * reusable `ComputesBool`, compiled `Pi1Form`/`Sigma2Form` constructors (`hardwirePi1Family`,
-  `compileSigma2Form`), unbounded-search `IsComputable`, and `IsRE` combinators.
+  `compileSigma2Form`), and bounded-range `IsComputable` combinators.
 -/
 
 public section
@@ -96,43 +96,14 @@ budget `t` causes `s.desc` to halt with `[false]` on `encProd encNat encNat (c, 
 @[expose] def Pi2NegHolds (s : Sigma2Form) : Prop :=
   ∀ c : ℕ, ¬ s.FiberTrue c
 
-/-! ### Clocked `Universal.runBool`, `ComputesBool`, and hardwiring API -/
-
-/-- Once `Universal.runBool` halts with bit `b`, giving it more steps preserves `some b`. -/
-theorem runBool_mono {d : Universal.Desc} {w : List Bool} {b : Bool} {t₁ t₂ : ℕ}
-    (ht : t₁ ≤ t₂) (h : Universal.runBool d w t₁ = some b) :
-    Universal.runBool d w t₂ = some b := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le ht
-  have hu := Universal.runBool_eq_some_iff.mp h
-  refine Universal.runBool_eq_some_iff.mpr ?_
-  simp only [Universal.universal, Universal.simulate] at hu ⊢
-  rcases hiter : (Universal.stepOut d (w.map Universal.eBit))^[t₁] (Universal.init d, []) with
-    ⟨c, out⟩
-  obtain ⟨rfl, hst⟩ : out = [Universal.eBit b] ∧ c.state = none := by
-    simpa only [hiter, Prod.mk.injEq, Option.isNone_iff_eq_none] using hu
-  rw [Nat.add_comm, Function.iterate_add_apply, hiter,
-    Function.iterate_fixed (Universal.stepOut_of_state_eq_none hst [Universal.eBit b])]
-  simp [hst]
-
-/-- If `d` halts in a single `Universal.stepOut` transition on `w` with output `out ≠ [eBit b]`,
-then `Universal.runBool d w t ≠ some b` for every step budget `t`. -/
-theorem runBool_ne_some_of_stepOut_halt {d : Universal.Desc} {w : List Bool} {b : Bool}
-    {c : Universal.SCfg} {out : List ℕ}
-    (hstep : Universal.stepOut d (w.map Universal.eBit) (Universal.init d, []) = (c, out))
-    (hstate : c.state = none) (hout : out ≠ [Universal.eBit b]) (t : ℕ) :
-    Universal.runBool d w t ≠ some b := fun hsome => by
-  have hu := Universal.runBool_eq_some_iff.mp hsome
-  rcases t with _ | t
-  · simp [Universal.universal, Universal.simulate, Universal.init] at hu
-  · simp only [Universal.universal, Universal.simulate, Function.iterate_succ_apply, hstep,
-      Function.iterate_fixed (Universal.stepOut_of_state_eq_none hstate out)] at hu
-    exact hout (congrArg Prod.fst hu)
+/-! ### `ComputesBool` and hardwiring API -/
 
 private theorem table_ne_nil_of_exists_runBool_some {d : Universal.Desc} {w : List Bool} {t : ℕ}
     {b : Bool} (h : Universal.runBool d w t = some b) : d.table ≠ [] := fun htab =>
-  runBool_ne_some_of_stepOut_halt (c := ⟨none, 1, List.replicate d.tapes Universal.Tape.blank⟩)
-    (out := []) (by simp [Universal.stepOut, Universal.step, Universal.init,
-      Universal.Tape.blank, htab]) rfl (by simp) t h
+  Universal.runBool_ne_some_of_stepOut_halt
+    (c := ⟨none, 1, List.replicate d.tapes Universal.Tape.blank⟩) (out := [])
+    (by simp [Universal.stepOut, Universal.step, Universal.init, Universal.Tape.blank, htab])
+    rfl (by simp) t h
 
 /-- Any machine with empty transition table never halts with `[false]`, so it is `Pi1True`. -/
 theorem pi1True_of_table_eq_nil {d : Pi1Form} (htab : d.table = []) : Pi1True d :=
@@ -144,9 +115,7 @@ private theorem hardwire_table_ne_nil (d : Universal.Desc) (p : List Bool) :
     ((⟨4, none, none :: List.replicate d.tapes none⟩ : Universal.Key),
       (⟨.zero, [], none, some 2⟩ : Universal.Act)) ∈ (Universal.hardwire d p).table))
 
-/-- Hardwiring a prefix `p` into `d` preserves eventual `Universal.runBool` verdicts on `w`. -/
-@[simp]
-theorem exists_runBool_hardwire_iff (d : Universal.Desc) (p w : List Bool) (b : Bool) :
+private theorem exists_runBool_hardwire_iff (d : Universal.Desc) (p w : List Bool) (b : Bool) :
     (∃ t, Universal.runBool (Universal.hardwire d p) w t = some b) ↔
       ∃ t, Universal.runBool d (p ++ w) t = some b := by
   simp only [Universal.runBool_eq_some_iff]
@@ -180,7 +149,7 @@ theorem ComputesBool.hardwire {α β : Type} {encA : α ↪ List Bool} {encB : �
       let ⟨T₀, hT₀⟩ := hd.2 (a, b)
       let ⟨T, hT⟩ := (exists_runBool_hardwire_iff d (delimit (encA a)) (encB b) (f (a, b))).mpr
         ⟨T₀, hT₀ T₀ le_rfl⟩
-      ⟨T, fun _ ht => runBool_mono ht hT⟩⟩
+      ⟨T, fun _ ht => Universal.runBool_mono ht hT⟩⟩
 
 /-- Every computable Boolean predicate `f : ℕ → Bool` is computed by a non-empty-table `Pi1Form`
 retaining pointwise `Universal.runBool` soundness and eventual completeness, whose `Pi1True`
@@ -257,15 +226,6 @@ noncomputable def hardwirePi1Family {f : ℕ × ℕ → Bool}
     (hf : IsComputable f (encProd encNat encNat) encBool) (M : ℕ) : Pi1Form :=
   Universal.hardwire hf.exists_runBool.choose (delimit (encNat M))
 
-/-- `Universal.hardwire` preserves polynomial-time computability under composition. -/
-@[fun_prop]
-theorem computableInPolyTime_hardwire_comp {α : Type} {enc : α ↪ List Bool}
-    {d : α → Universal.Desc} {p : α → List Bool}
-    (hd : ComputableInPolyTime d enc Universal.eDesc)
-    (hp : ComputableInPolyTime p enc encBits) :
-    ComputableInPolyTime (fun a => Universal.hardwire (d a) (p a)) enc Universal.eDesc :=
-  Universal.computableInPolyTime_hardwire.comp (hd.prod hp)
-
 /-- `M ↦ hardwirePi1Family hf M` is computable in polynomial time. -/
 theorem computableInPolyTime_hardwirePi1Family {f : ℕ × ℕ → Bool}
     (hf : IsComputable f (encProd encNat encNat) encBool) :
@@ -321,28 +281,20 @@ theorem isRE_not_pi1True : IsRE {d : Pi1Form | ¬ Pi1True d} Universal.eDesc := 
   have hEq : {d : Pi1Form | ¬ Pi1True d} =
       {d : Pi1Form | ∃ n : ℕ, hasBoundedRefutation d n = true} := by
     ext d
-    refine ⟨fun hnot => ?_, fun ⟨n, hn⟩ htrue =>
-      let ⟨m, _, hm⟩ := hasBoundedRefutation_eq_true_iff.mp hn; htrue m n hm⟩
-    simp only [Pi1True, not_forall, Classical.not_not] at hnot
-    obtain ⟨m, t, hm⟩ := hnot
-    exact ⟨max (m + 1) t, hasBoundedRefutation_eq_true_iff.mpr
-      ⟨m, by omega, runBool_mono (le_max_right (m + 1) t) hm⟩⟩
+    refine ⟨fun hnot => ?_, fun ⟨n, hn⟩ htrue => ?_⟩
+    · simp only [Pi1True, not_forall, Classical.not_not] at hnot
+      obtain ⟨m, t, hm⟩ := hnot
+      exact ⟨max (m + 1) t, hasBoundedRefutation_eq_true_iff.mpr
+        ⟨m, by omega, Universal.runBool_mono (le_max_right (m + 1) t) hm⟩⟩
+    · obtain ⟨m, _, hm⟩ := hasBoundedRefutation_eq_true_iff.mp hn
+      exact htrue m n hm
   exact hEq ▸ isRE_setOf_exists computableInPolyTime_hasBoundedRefutation_pair
 
-/-! ### Reusable `ComputableInPolyTime`, `IsComputable`, and `IsRE` combinators -/
-
-/-- `BEq` on a lawful `BEq` type is polynomial-time whenever both arguments are. -/
-theorem computableInPolyTime_beq {α β : Type} [BEq β] [LawfulBEq β]
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {f g : α → β}
-    (hf : ComputableInPolyTime f encA encB) (hg : ComputableInPolyTime g encA encB) :
-    ComputableInPolyTime (fun a => f a == g a) encA encBool := by
-  classical
-  exact (funext fun a => Bool.eq_iff_iff.mpr (beq_iff_eq.trans decide_eq_true_iff.symm) :
-    (fun a => f a == g a) = fun a => decide (f a = g a)) ▸ decide_eq' hf hg
+/-! ### Reusable `ComputableInPolyTime` and `IsComputable` combinators -/
 
 /-- Polynomial budget `(k, m) ↦ k * (m + 1) ^ k` is polynomial-time from unary `k` and binary `m`
 to binary `encNat`. -/
-@[fun_prop]
+@[scoped fun_prop]
 theorem computableInPolyTime_polyBudget {α : Type} {enc : α ↪ List Bool} {k m : α → ℕ}
     (hk : ComputableInPolyTime k enc encUnary) (hm : ComputableInPolyTime m enc encNat) :
     ComputableInPolyTime (fun a => k a * (m a + 1) ^ k a) enc encNat := by
@@ -351,7 +303,8 @@ theorem computableInPolyTime_polyBudget {α : Type} {enc : α ↪ List Bool} {k 
 
 /-- Binary-to-unary conversion `id : ℕ → ℕ` is computable. -/
 theorem isComputable_natToUnary : IsComputable (fun n : ℕ => n) encNat encUnary :=
-  let ⟨_, h, _⟩ := ComputableInOWithOutput.natToUnary; h.isComputable
+  let ⟨_, h, _⟩ := ComputableInOWithOutput.natToUnary
+  h.isComputable
 
 /-- Product of two computable functions under `encProd`. -/
 theorem isComputable_prodMap {α₁ α₂ β₁ β₂ : Type}
@@ -374,18 +327,6 @@ theorem isComputable_of_unaryPair {β : Type} {encOut : β ↪ List Bool} {f : �
     (hf : IsComputable f (encProd encUnary encUnary) encOut) :
     IsComputable f (encProd encNat encNat) encOut := by
   simpa only [Function.comp_id] using hf.comp isComputable_natPair_to_unary
-
-/-- Any total function `f` returned at the first hitting stage of a polynomial-time stage search
-`g : α → ℕ → Option β` is computable via `exists_unboundedSearch`. -/
-theorem isComputable_of_first_unboundedSearch {α β : Type} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {f : α → β} {g : α → ℕ → Option β}
-    (hg : ComputableInPolyTime (fun p : α × ℕ => g p.1 p.2)
-      (encProd encIn encUnary) (encSilentOption encOut))
-    (hspec : ∀ a, ∃ t, (∀ s < t, g a s = none) ∧ g a t = some (f a)) :
-    IsComputable f encIn encOut := by
-  obtain ⟨k, State, hfin, tm, _, _, hrun, -⟩ := exists_unboundedSearch hg
-  exact isComputable_iff.mpr ⟨k, State, hfin, tm, fun a =>
-    let ⟨t, hnone, hhit⟩ := hspec a; (hrun a t (f a) hnone hhit).1⟩
 
 private def mapRangeStage {α : Type} (encA : α ↪ List Bool) (d : Universal.Desc) (count : α → ℕ)
     (a : α) (t : ℕ) : Option (List Bool) :=
@@ -460,53 +401,6 @@ theorem isComputable_any_range_binary {α : Type} {encA : α ↪ List Bool}
   have hany : ComputableInPolyTime (fun bs : List Bool => bs.any id) encBits encBool :=
     anyWithInput (bitsToList.comp id') (snd encBits encBool)
   exact hany.isComputable.comp (isComputable_map_range_binary hcount hf)
-
-/-- Every `IsRE` set is semi-decided by a universal description via `Universal.runWord`. -/
-theorem exists_desc_of_isRE {α : Type} {enc : α ↪ List Bool} {L : Set α} (hL : IsRE L enc) :
-    ∃ d : Universal.Desc,
-      ∀ a, a ∈ L ↔ ∃ u : ℕ, (Universal.runWord d (enc a) u).isSome = true := by
-  obtain ⟨_, State, _, tm, htm⟩ := hL
-  have := Fintype.ofFinite State
-  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  exact ⟨Universal.desc eS Universal.eBit tm, fun a => (htm a).trans
-    ⟨fun ⟨u, hu⟩ => ⟨u, by rw [Universal.runWord_desc_of_halted eS tm hu le_rfl]; rfl⟩,
-     fun ⟨u, hu⟩ => by
-       rw [Universal.runWord_desc] at hu
-       split_ifs at hu with h
-       · exact ⟨u, h⟩
-       · cases hu⟩⟩
-
-/-- Any set decided by a polynomial-time Boolean predicate is recursively enumerable (`IsRE`). -/
-theorem isRE_of_computableInPolyTime_decider {α : Type} {enc : α ↪ List Bool}
-    {P : α → Bool} (hP : ComputableInPolyTime P enc encBool) :
-    IsRE {a : α | P a = true} enc :=
-  (show {a : α | P a = true} = {a : α | ∃ _ : ℕ, P a = true} by ext; simp) ▸
-    isRE_setOf_exists (hP.comp (fst enc encUnary))
-
-/-- Binary union of recursively enumerable sets is recursively enumerable (`IsRE`). -/
-theorem isRE_union {α : Type} {enc : α ↪ List Bool} {L₁ L₂ : Set α}
-    (h₁ : IsRE L₁ enc) (h₂ : IsRE L₂ enc) : IsRE (L₁ ∪ L₂) enc := by
-  obtain ⟨d₁, hd₁⟩ := exists_desc_of_isRE h₁
-  obtain ⟨d₂, hd₂⟩ := exists_desc_of_isRE h₂
-  have _ : ComputableInPolyTime (fun q : α × ℕ => enc q.1) (encProd enc encUnary) encBits :=
-    encoding_comp (fst enc encUnary)
-  refine (show L₁ ∪ L₂ = {a : α | ∃ u : ℕ,
-      ((Universal.runWord d₁ (enc a) u).isSome ||
-        (Universal.runWord d₂ (enc a) u).isSome) = true} by
-    ext a; simp only [Set.mem_union, Set.mem_ofPred_eq, hd₁, hd₂, Bool.or_eq_true, exists_or]) ▸
-    isRE_setOf_exists (by polytime)
-
-/-- Preimage of a recursively enumerable set under a polynomial-time function is `IsRE`. -/
-theorem isRE_preimage_of_computableInPolyTime {α β : Type} {encA : α ↪ List Bool}
-    {encB : β ↪ List Bool} {f : α → β} {L : Set β}
-    (hf : ComputableInPolyTime f encA encB) (hL : IsRE L encB) :
-    IsRE {a : α | f a ∈ L} encA := by
-  obtain ⟨d, hd⟩ := exists_desc_of_isRE hL
-  have _ : ComputableInPolyTime (fun q : α × ℕ => encB (f q.1)) (encProd encA encUnary) encBits :=
-    encoding_comp (hf.comp (fst encA encUnary))
-  exact (show {a : α | f a ∈ L} =
-      {a : α | ∃ u : ℕ, (Universal.runWord d (encB (f a)) u).isSome = true} by
-    ext a; exact hd (f a)) ▸ isRE_setOf_exists (by polytime)
 
 /-! ### Syntactic `Π₁⁰` / `Π₂⁰` checkers: `noFalseEmit` and `emitsFalseStep1` -/
 
@@ -603,7 +497,7 @@ theorem computableInPolyTime_noFalseEmit :
   have _ : ComputableInPolyTime
       (fun q : Universal.Desc × (Universal.Key × Universal.Act) =>
         q.2.2.output != some (Universal.eBit false)) encQ encBool :=
-    bool_not.comp (computableInPolyTime_beq (by polytime) (.const (some (Universal.eBit false))))
+    bool_not.comp (ComputableInPolyTime.beq (by polytime) (.const (some (Universal.eBit false))))
   polytime [noFalseEmit]
 
 /-- 1-step falsification checker: `d` halts in 1 step emitting `[false]` on all three first-symbol
@@ -648,7 +542,7 @@ theorem computableInPolyTime_emitsFalseStep1 :
   have hcase (w : List Bool) :
       ComputableInPolyTime (fun d => Universal.runBool d w 1 == some false)
         Universal.eDesc encBool :=
-    computableInPolyTime_beq (by polytime) (.const (some false))
+    ComputableInPolyTime.beq (by polytime) (.const (some false))
   exact bool_and.comp ((bool_and.comp ((hcase []).prod (hcase [false]))).prod (hcase [true]))
 
 end Cslib.Complexity.Independence

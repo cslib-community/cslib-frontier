@@ -158,7 +158,7 @@ private enc_structure encSatBlockParams : SatBlockParams where
   hi : encUnary,
   kMax : encUnary
 
-attribute [fun_prop] encSatBlockParams_k_polyTime encSatBlockParams_lo_polyTime
+attribute [local fun_prop] encSatBlockParams_k_polyTime encSatBlockParams_lo_polyTime
   encSatBlockParams_hi_polyTime encSatBlockParams_kMax_polyTime encSatBlockParams_mk_polyTime
 
 private def satWitnessAtIndex (q : SatBlockParams × ℕ) : Bool :=
@@ -325,6 +325,11 @@ private theorem levin_padding_time_bound (C₀ D h m : ℕ) (hm : 1 ≤ m) :
   exact (show C₀ * 2 ^ (D * ((h + 1) * Nat.size (m + 1))) * (m + 1) ^ D =
       C₀ * (2 ^ (D * ((h + 1) * Nat.size (m + 1))) * (m + 1) ^ D) by ring) ▸
     (Nat.mul_le_mul hC0 hD).trans (Nat.le_add_right _ _)
+
+@[local simp, local grind =]
+private theorem length_encCNF_replicate_nil (n : ℕ) :
+    (encCNF (List.replicate n ([] : Clause ℕ))).length = n := by
+  simp [encCNF, Cslib.Encoding.delimit]
 
 /-- **Unconditional algorithmic core of massive-interval Levin-search `DTIME` reflection** (after
 Ben-David and Halevi 1992, unrefereed Technion TR 714; locator not verified): if on infinitely

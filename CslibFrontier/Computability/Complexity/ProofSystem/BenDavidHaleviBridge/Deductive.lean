@@ -169,7 +169,8 @@ theorem not_isLarge_singleton_slices (L : Language Bool) :
   obtain ⟨n, h1, h2⟩ := (hc.and (PolynomiallyBounded.eventually_lt_two_pow
     (f := fun n => c * n) (by fun_prop))).exists
   rw [Set.ncard_singleton, mul_one] at h1
-  have := (Nat.pow_le_pow_iff_right (by norm_num : 1 < 2)).mp h1; omega
+  have := (Nat.pow_le_pow_iff_right (by norm_num : 1 < 2)).mp h1
+  omega
 
 /-- Minimal-hypothesis conditional step on Natural Proofs usefulness across massive intervals (after
 Ben-David and Halevi 1992, unrefereed Technion TR 714, locator not verified, and
@@ -373,7 +374,7 @@ private theorem computableInPolyTime_pi1CheckStep :
   have _ : ComputableInPolyTime
       (fun q : Pi1Form × ℕ => encNat (ladnerDecode Decoder.nat q.2).1)
       (encProd Universal.eDesc encUnary) encBits := encoding_comp (by polytime)
-  exact bool_not.comp (computableInPolyTime_beq (by polytime) (.const (some false)))
+  exact bool_not.comp (ComputableInPolyTime.beq (by polytime) (.const (some false)))
 
 private theorem isComputable_bitsNatPair_to_unary :
     IsComputable (id : List Bool × (ℕ × ℕ) → List Bool × (ℕ × ℕ))
@@ -735,12 +736,13 @@ private def pi1UnreachableFalse : Pi1Form :=
 private theorem pi1True_pi1UnreachableFalse : Pi1True pi1UnreachableFalse := fun n t => by
   cases hbits : (encNat n).map Universal.eBit with
   | nil =>
-    exact runBool_ne_some_of_stepOut_halt (c := ⟨none, 1, []⟩) (out := [Universal.eBit true])
+    exact Universal.runBool_ne_some_of_stepOut_halt (c := ⟨none, 1, []⟩)
+      (out := [Universal.eBit true])
       (by rw [hbits]; simp [Universal.stepOut, Universal.step, Universal.init, Universal.SCfg.key,
         Universal.Act.apply, Universal.inputSymbol, Universal.moveInput, Universal.applyTapes,
         pi1UnreachableFalse]) rfl (by simp [Universal.eBit]) t
   | cons hd tl =>
-    exact runBool_ne_some_of_stepOut_halt (c := ⟨none, 1, []⟩) (out := [])
+    exact Universal.runBool_ne_some_of_stepOut_halt (c := ⟨none, 1, []⟩) (out := [])
       (by rw [hbits]; simp [Universal.stepOut, Universal.step, Universal.init, Universal.SCfg.key,
         Universal.inputSymbol, pi1UnreachableFalse]) rfl (by simp) t
 

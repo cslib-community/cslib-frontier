@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Complexity.ProofSystem.BenDavidHaleviB
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -383,12 +384,6 @@ private theorem padSAT_satisfiable_iff (n : ℕ) (φ : CNF ℕ) :
    fun ⟨σ, hσ⟩ => ⟨σ, by
      simp only [CNF.eval, List.all_append, Bool.and_eq_true]
      exact ⟨by simp [Clause.eval, Literal.eval], hσ⟩⟩⟩
-
-/-- Encoding `n` empty clauses in `encCNF` has exact bit-length `n`. -/
-@[simp, scoped grind =]
-theorem length_encCNF_replicate_nil (n : ℕ) :
-    (encCNF (List.replicate n ([] : Clause ℕ))).length = n := by
-  simp [encCNF, Cslib.Encoding.delimit]
 
 /-- Unconditional `NP` sub-interval transfer from `SAT`: if `encA` eventually inhabits all lengths,
 `H` eventually dominates every polynomial (`∀ c d, ∀ᶠ m in atTop, c * (m + 1) ^ d ≤ H m`), and
