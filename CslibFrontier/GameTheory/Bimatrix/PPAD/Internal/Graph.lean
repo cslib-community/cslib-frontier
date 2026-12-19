@@ -53,12 +53,6 @@ private lemma targetSign_eq_one_or_neg_one (c : BimatrixCode) :
     targetSign c = 1 ∨ targetSign c = -1 :=
   targetSign_eq c ▸ neg_one_pow_eq_or ℤ _
 
-private lemma decide_bne_eq_true_bne (a b : Bool) : (decide ((a != b) = true) != b) = a := by
-  cases a <;> cases b <;> rfl
-
-private lemma bne_cancel (a b : Bool) : ((a != b) != b) = a := by
-  cases a <;> cases b <;> rfl
-
 private def encodeNodes (c : BimatrixCode) (T₁ T₂ : List ℕ) : List Bool :=
   let d := c.rows + c.cols
   (List.range (2 * d)).map fun k =>
@@ -94,10 +88,11 @@ private lemma encodeNodes_decode {c : BimatrixCode} {u : List Bool}
   have hget : u.getD k false = u[k] := List.getD_eq_getElem u false hk2
   by_cases hkd : k < c.rows + c.cols
   · simp only [hkd, ↓reduceIte, decodeBasis, Bool.false_eq_true, List.mem_filter, List.mem_range,
-      true_and, hget, decide_bne_eq_true_bne]
+      true_and, hget, Bool.decide_eq_true, Bool.bne_self_right]
   · simp only [hkd, ↓reduceIte, decodeBasis, List.mem_filter, List.mem_range,
       show k - (c.rows + c.cols) < c.rows + c.cols by omega, true_and,
-      show c.rows + c.cols + (k - (c.rows + c.cols)) = k by omega, hget, decide_bne_eq_true_bne]
+      show c.rows + c.cols + (k - (c.rows + c.cols)) = k by omega, hget, Bool.decide_eq_true,
+      Bool.bne_self_right]
 
 private lemma mem_decodeBasis_encodeNodes {c : BimatrixCode} (T₁ T₂ : List ℕ) (side : Bool)
     {k : ℕ} (hk : k < c.rows + c.cols) :
@@ -109,7 +104,7 @@ private lemma mem_decodeBasis_encodeNodes {c : BimatrixCode} (T₁ T₂ : List �
   rw [List.getD_eq_getElem _ false hl]
   cases side <;> simp only [encodeNodes, List.getElem_map, List.getElem_range, hk,
     show ¬ c.rows + c.cols + k < c.rows + c.cols by omega, Bool.false_eq_true, ↓reduceIte,
-    Nat.add_sub_cancel_left, bne_cancel, decide_eq_true_eq]
+    Nat.add_sub_cancel_left, Bool.bne_self_right, decide_eq_true_eq]
 
 private lemma decodeBasis_encodeNodes_eq {c : BimatrixCode} {v : List Bool} {L₁ L₂ : List ℕ}
     (side : Bool) (hv : v = encodeNodes c L₁ L₂)

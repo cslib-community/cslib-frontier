@@ -55,8 +55,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 /-- Positive entry upper bound `H = 2 * shiftValNat c`. -/
 @[expose] def HVal (c : BimatrixCode) : ℕ := 2 * shiftValNat c
 
-/-- Positive integer normalized payoff matrix `posMat c M`. -/
-@[expose] def posMat (c : BimatrixCode) (M : List (List ℚ)) : List (List ℤ) :=
+private def posMat (c : BimatrixCode) (M : List (List ℚ)) : List (List ℤ) :=
   M.map fun row => row.map fun q => scaledEntry (clearScale c) q + (shiftValNat c : ℤ)
 
 /-- Perturbation bit-bound exponent `bitBound c.rows c.cols (HVal c)`. -/
