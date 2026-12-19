@@ -19,6 +19,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.SqrtExpect
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -27,9 +29,10 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Native forking reduction and random-oracle bridge for Pietrzak VDF
 
-Internal implementation of the strict-PPT two-pass Fiat–Shamir forking reduction for
-`CslibFrontier.Crypto.Computational.PietrzakVDF.Security` (privately imported by `Security.lean`
-so internal pass and oracle-bridge types do not leak into the public API).
+Constructs the strict-PPT two-pass Fiat–Shamir forking reduction `pietrzakFSForkingAdversary` for
+`CslibFrontier.Crypto.Computational.PietrzakVDF.Security` and proves the concrete forking-lemma
+bound `pietrzakFSGame_succProbability_le` (all internal pass and oracle-bridge types remain
+`private`).
 
 Reuses `isOraclePPTOn_wordFSVerify` directly inside a unified saved-coin adversary + verifier
 oracle computation (`vdfCombinedOracle`), runs it once against a deterministic answer-bank oracle
@@ -38,15 +41,15 @@ table (`vdfCollectChallenges`).
 
 ## Main definitions
 
-* `Cslib.Crypto.PietrzakVDF.pietrzakFSForkingAdversaryImpl`: two-pass native saved-coin forking
-  reduction from `PietrzakFSSoundness` to `SignedLowOrderHard`.
+* `Cslib.Crypto.PietrzakVDF.pietrzakFSForkingAdversary`: native strict-PPT two-pass saved-coin
+  forking reduction from `PietrzakFSSoundness` to `SignedLowOrderHard`.
 
 ## Main results
 
-* `Cslib.Crypto.PietrzakVDF.isPPT_pietrzakFSForkingAdversaryImpl`: uniform strict-PPT certificate
-  for `pietrzakFSForkingAdversaryImpl`.
-* `Cslib.Crypto.PietrzakVDF.pietrzakFSGame_perN_le`: per-modulus Fiat–Shamir forking bound
-  connecting `pietrzakFSGame` at modulus `N` to `pietrzakFSForkingAdversaryImpl`.
+* `Cslib.Crypto.PietrzakVDF.isPPT_pietrzakFSForkingAdversary`: uniform strict-PPT certificate for
+  `pietrzakFSForkingAdversary`.
+* `Cslib.Crypto.PietrzakVDF.pietrzakFSGame_succProbability_le`: concrete forking-lemma reduction
+  bound connecting `pietrzakFSGame` to `signedLowOrderGame` via `pietrzakFSForkingAdversary`.
 -/
 
 public section
@@ -54,7 +57,7 @@ public section
 namespace Cslib.Crypto.PietrzakVDF
 
 open Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal PietrzakVDF
+open scoped ENNReal NNReal BigOperators
 
 /-! ### Answer-bank oracle state and combined adversary + verifier replay -/
 
@@ -251,10 +254,12 @@ private theorem computableInPolyTime_vdfCollectChallenges {rounds challengeBits 
     (fun p i sc => i ≤ rounds p.1.secParam ∧ sc.1 = i ∧ sc.2.1 ≤ p.1.modulus ∧
       sc.2.2.1 ≤ p.1.modulus ∧
       (encList encNat sc.2.2.2).length ≤ i * (2 * challengeBits p.1.secParam + 1))
-    (fun _ => ⟨Nat.zero_le _, rfl, by grind, by grind, by simp⟩)
+    (fun _ => ⟨Nat.zero_le _, rfl,
+      (Nat.le_mul_of_pos_left _ Nat.two_pos).trans (absMod_le_half _ _),
+      (Nat.le_mul_of_pos_left _ Nat.two_pos).trans (absMod_le_half _ _), by simp⟩)
     (fun p i ⟨j, curX, curY, revChal⟩ hi ⟨_, hj, _, _, hch⟩ => by
       dsimp only [vdfCollectStep, id] at hj ⊢
-      refine ⟨hi, by omega, by grind, by grind, ?_⟩
+      refine ⟨hi, by omega, (wordFold_le_modulus ..).1, (wordFold_le_modulus ..).2, ?_⟩
       simp only [length_encList, List.map_cons, List.sum_cons, Nat.succ_mul i] at hch ⊢
       generalize p.2.2.find? _ = opt
       have hbit : (encNat (opt.elim 0 fun e =>
@@ -341,11 +346,12 @@ private theorem computableInPolyTime_vdfForkExtract {rounds : ℕ → ℕ}
     (encIn := encProd (encProd encUnary encNat) (encProd encVdfForkPassOut encVdfForkPassOut))
     (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) => p.1.1) (fun p => p.1.2)
     (fun p => p.2.1.curX) (fun p => p.2.1.round) hrounds hbudget (by polytime)
-    (fun _ => by enc_len) (by polytime) (by polytime) (by polytime)
+    (by polytime) (by polytime) (by polytime)
   realize_ppt [vdfForkExtract]
 
-/-- Internal two-pass native forking reduction (re-exported by `PietrzakVDF.Security`). -/
-noncomputable def pietrzakFSForkingAdversaryImpl {kTM : ℕ} {Control : Type}
+/-- Native strict-PPT two-pass forking reduction from `PietrzakFSSoundness` to
+`SignedLowOrderHard`. -/
+noncomputable def pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
     (c d : ℕ) (rounds challengeBits : ℕ → ℕ) : SignedLowOrderAdversary := fun n N => do
   let B := c * ((encProd encUnary encNat (n, N)).length + 1) ^ d
@@ -358,14 +364,14 @@ noncomputable def pietrzakFSForkingAdversaryImpl {kTM : ℕ} {Control : Type}
   let second ← pietrzakFSNativePass machine rounds challengeBits ⟨n, N, tape, spliced⟩
   return vdfForkExtract n N rounds first second
 
-/-- Uniform strict-PPT certificate for `pietrzakFSForkingAdversaryImpl`. -/
-theorem isPPT_pietrzakFSForkingAdversaryImpl {kTM : ℕ} {Control : Type} [Finite Control]
+/-- Uniform strict PPT certificate for `pietrzakFSForkingAdversary`. -/
+theorem isPPT_pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
     (c d : ℕ) {rounds challengeBits : ℕ → ℕ}
     (hrounds : ComputableInPolyTime rounds encUnary encUnary)
     (hbudget : PolyBounded id (fun n => 2 ^ rounds n))
     (hchal : ComputableInPolyTime challengeBits encUnary encUnary) :
-    (pietrzakFSForkingAdversaryImpl machine c d rounds challengeBits).IsPPT := by
+    (pietrzakFSForkingAdversary machine c d rounds challengeBits).IsPPT := by
   have hpow := (ComputableInPolyTime.unary_pow d).comp
     (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => (encProd encUnary encNat p).length + 1)
       (encProd encUnary encNat) encUnary)
@@ -374,7 +380,7 @@ theorem isPPT_pietrzakFSForkingAdversaryImpl {kTM : ℕ} {Control : Type} [Finit
     (isPPTOn_vdfRunCombined machine hrounds hchal).bind_with
       (computableInPolyTime_vdfFinishPass hrounds hbudget hchal).isPPTOn
   have hextract := computableInPolyTime_vdfForkExtract hrounds hbudget
-  realize_ppt [SignedLowOrderAdversary.IsPPT, pietrzakFSForkingAdversaryImpl]
+  realize_ppt [SignedLowOrderAdversary.IsPPT, pietrzakFSForkingAdversary]
 
 /-! ### Pure `WordQuerySpec` model of the combined adversary + verifier program -/
 
@@ -664,8 +670,7 @@ private theorem runWithAnswers_wordFSVerifyLoopPure (w k N x y : ℕ) (prf : Vdf
   | zero => exact ⟨htab₀, fun _ _ => ⟨rfl, rfl, rfl, rfl, fun _ hj => by cases hj⟩⟩
   | succ k ih =>
     obtain ⟨htab_len, hih⟩ := ih (Nat.le_of_succ_le hπ)
-    dsimp only [OracleComp.iterate]
-    simp only [interp_norm, OracleComp.runWithAnswers_bind]
+    simp only [OracleComp.iterate, interp_norm, OracleComp.runWithAnswers_bind]
     set r₁ := OracleComp.runWithAnswers default
       ((OracleComp.interpret (vdfTypedStep w)
         (OracleComp.iterate k (wordFSVerifyStepPure w N prf) (0, (absMod N x, absMod N y)))).run
@@ -809,25 +814,22 @@ private theorem vdfCoreProgram_win_spec (tape : List Bool)
     set chals := vdfCollectChallenges (challengeBits n) (rounds n) N dec.1 dec.2.1 dec.2.2 tab₂
     have hch_len : chals.length = rounds n := by simpa [chals, vdfCollectChallenges] using hlen
     have hver : wordVerify (rounds n) ⟨N, dec.1, dec.2.1⟩ dec.2.2 chals = true := by
-      simp only [wordVerify, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
-      refine ⟨⟨⟨⟨⟨hx, hy⟩, hπlen⟩, hch_len⟩, hπu⟩, ?_⟩
       rw [hfinal] at hok_eq
-      dsimp only at hok_eq
-      have hfin := decide_eq_true_eq.mp hok_eq
+      simp only [wordVerify, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hok_eq ⊢
+      refine ⟨⟨⟨⟨⟨hx, hy⟩, hπlen⟩, hch_len⟩, hπu⟩, ?_⟩
       rw [← List.take_of_length_le (i := rounds n) (l := dec.2.2.midpoints.zip chals)
         (by simp [List.length_zip, hch_len])]
-      exact (congrArg Prod.snd hfold).symm ▸ (congrArg Prod.fst hfold).symm ▸ hfin
+      exact (congrArg Prod.snd hfold).symm ▸ (congrArg Prod.fst hfold).symm ▸ hok_eq
     set w := findDishonestRound N (rounds n) dec.1 dec.2.1 dec.2.2.midpoints chals
     have hspec := findDishonestRound_spec hver hne
     have hcur : (w.curX, w.curY) = wordFoldPrefix N dec.1 dec.2.1 dec.2.2.midpoints chals w.round :=
       findDishonestRound_cur_eq_foldl hver hne
-    have hmid : w.midpoint = dec.2.2.midpoints.getD w.round 0 := hspec.2.2.1
     obtain ⟨e, he_find, he_ans⟩ := hkj w.round hspec.2.1
-    change tab₂.find? (fun e' => e'.query == encVdfChallengeQuery ⟨N, w.round,
-        (wordFoldPrefix N dec.1 dec.2.1 dec.2.2.midpoints chals w.round).1,
-        (wordFoldPrefix N dec.1 dec.2.1 dec.2.2.midpoints chals w.round).2,
-        dec.2.2.midpoints.getD w.round 0⟩) = some e at he_find
-    rw [← congrArg Prod.fst hcur, ← congrArg Prod.snd hcur, ← hmid] at he_find
+    dsimp only [chals, vdfCollectChallenges] at hcur
+    have he_find : tab₂.find? (fun e' => e'.query ==
+        encVdfChallengeQuery ⟨N, w.round, w.curX, w.curY, w.midpoint⟩) = some e := by
+      rw [show w.midpoint = dec.2.2.midpoints.getD w.round 0 from hspec.2.2.1]
+      simpa only [← congrArg Prod.fst hcur, ← congrArg Prod.snd hcur] using he_find
     refine ⟨hinv₂, hver, e, he_find, he_ans, ?_⟩
     simp only [vdfTypedFinishPair, vdfFinishPass, vdfFinishFrom, dec, chals, w,
       decide_eq_true_eq.mpr hne, Bool.true_and, ↓reduceIte, he_find, Option.elim_some,
@@ -958,8 +960,8 @@ private theorem forkPassOut_witness_of_runWithAnswers (tape : List Bool)
     rw [← hout_eq]
     dsimp only
     refine ⟨hx, hy, hμ, ?_, ?_, hlt_w, ?_, ?_⟩
-    · rw [← Nat.sub_sub, Nat.sub_add_cancel (Nat.sub_pos_of_lt (by exact hlt_w))]
-      exact hneq
+    · rw [← Nat.sub_sub]
+      exact (Nat.sub_add_cancel (Nat.sub_pos_of_lt hlt_w)).symm ▸ hneq
     · rwa [← hch_eq]
     · rwa [← hidx, ← he_q]
     · simp [ha_get, hidx, List.getD_eq_getElem?_getD, j.isLt]
@@ -1016,13 +1018,13 @@ private theorem fork_le_pietrzakFSForkingAdversary (c d : ℕ) :
       (OracleComp.forkingAlgorithm (default : BitString (challengeBits n)) q
         fun tape => vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape))).map
       Option.isSome) true ≤
-      ((ProbComp.eval (pietrzakFSForkingAdversaryImpl machine c d rounds challengeBits n N)).map
+      ((ProbComp.eval (pietrzakFSForkingAdversary machine c d rounds challengeBits n N)).map
         (isSignedLowOrderSolution N)) true := by
   intro B q
   set prog := fun tape : BitString B =>
     vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape)
   set alg := OracleComp.forkingAlgorithm (default : BitString (challengeBits n)) q prog
-  simp only [pietrzakFSForkingAdversaryImpl, BitString.eval_sampleList, BitString.uniformList,
+  simp only [pietrzakFSForkingAdversary, BitString.eval_sampleList, BitString.uniformList,
     ProbComp.eval_replicate_sampleList, Probability.Forking.fork, Probability.Forking.onTapes,
     pmf_norm]
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun tape htape =>
@@ -1060,28 +1062,22 @@ private theorem fork_le_pietrzakFSForkingAdversary (c d : ℕ) :
       rw [hsol]
     · simp only [hwin, ↓reduceIte, Option.isSome_none, PMF.pure_apply, Bool.true_eq_false, zero_le]
 
-end Reduction
-
-/-- Per-modulus Fiat–Shamir forking bound connecting `pietrzakFSGame` at modulus `N` to
-`pietrzakFSForkingAdversaryImpl`. -/
-theorem pietrzakFSGame_perN_le {kTM : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
-    (rounds challengeBits : ℕ → ℕ) (A : PietrzakFSAdversary) (c d : ℕ)
-    (hrep : ∀ n N s, ProbOracleComp.runWith (wordHashHandler (challengeBits n))
-        ((encProd encNat (encProd encNat encVdfProof)) <$> A n N) s =
+private theorem pietrzakFSGame_perN_le (A : PietrzakFSAdversary) (c d : ℕ)
+    (hrep : ProbOracleComp.runWith (wordHashHandler (challengeBits n))
+        ((encProd encNat (encProd encNat encVdfProof)) <$> A n N) [] =
       (BitString.uniformList (c * ((encProd encUnary encNat (n, N)).length + 1) ^ d)).bind
         fun coins =>
           ProbOracleComp.runWith (wordHashHandler (challengeBits n))
             (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
-              (encProd encUnary encNat (n, N))) s)
-    {n N Q : ℕ} (hqQ : c * ((encProd encUnary encNat (n, N)).length + 1) ^ d + rounds n + 1 ≤ Q) :
+              (encProd encUnary encNat (n, N))) [])
+    {Q : ℕ} (hqQ : c * ((encProd encUnary encNat (n, N)).length + 1) ^ d + rounds n + 1 ≤ Q) :
     (((ProbOracleComp.runWith (wordHashHandler (challengeBits n)) (A n N) []).bind
       fun ((x, y, prf), cache) =>
         (ProbOracleComp.runWith (wordHashHandler (challengeBits n))
           (wordFSVerify (challengeBits n) (rounds n) ⟨N, x, y⟩ prf) cache).bind
           fun (acc, _) => PMF.pure (acc && decide (y ≠ wordEval N (rounds n) x))) true).toReal ≤
       (Q : ℝ) * ((1 : ℝ) / 2 ^ challengeBits n) +
-        √((Q : ℝ) * (((ProbComp.eval (pietrzakFSForkingAdversaryImpl machine c d rounds
+        √((Q : ℝ) * (((ProbComp.eval (pietrzakFSForkingAdversary machine c d rounds
           challengeBits n N)).map (isSignedLowOrderSolution N)) true).toReal) := by
   let B := c * ((encProd encUnary encNat (n, N)).length + 1) ^ d
   have hqQ_real : ((B + rounds n + 1 : ℕ) : ℝ) ≤ Q := Nat.cast_le.mpr hqQ
@@ -1093,7 +1089,7 @@ theorem pietrzakFSGame_perN_le {kTM : ℕ} {Control : Type}
         isQueryBounded_vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape))
     ENNReal.zero_ne_top
     ((pietrzakFSGame_at_modulus_le_validIndex machine rounds challengeBits n N A c d
-      (hrep n N [])).trans le_self_add)
+      hrep).trans le_self_add)
     (fork_le_pietrzakFSForkingAdversary machine rounds challengeBits n N c d)
     (PMF.apply_ne_top _ true)
   simp only [ENNReal.toReal_zero, add_zero, Fintype.card_pi, Fintype.card_bool,
@@ -1102,5 +1098,48 @@ theorem pietrzakFSGame_perN_le {kTM : ℕ} {Control : Type}
     (mul_le_mul_of_nonneg_right hqQ_real ENNReal.toReal_nonneg)))
   rw [div_eq_mul_inv, one_div]
   exact mul_le_mul_of_nonneg_right hqQ_real (by positivity)
+
+end Reduction
+
+/-- **Concrete Fiat–Shamir forking bound**: for any saved-coin realization `(machine, c, d)` of
+adversary `A` and any uniform per-modulus query bound `Q` at security parameter `n`, the
+winning probability of `A` in `pietrzakFSGame` is bounded by `Q / 2 ^ challengeBits n` plus
+`√(Q · Pr[signedLowOrderGame setup (pietrzakFSForkingAdversary machine c d rounds
+challengeBits) n])`. -/
+theorem pietrzakFSGame_succProbability_le {kTM : ℕ} {Control : Type}
+    (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
+    (setup : ℕ → PMF ℕ) (rounds challengeBits : ℕ → ℕ) (A : PietrzakFSAdversary) (c d : ℕ)
+    (hrep : ∀ n N s, ProbOracleComp.runWith (wordHashHandler (challengeBits n))
+        ((encProd encNat (encProd encNat encVdfProof)) <$> A n N) s =
+      (BitString.uniformList (c * ((encProd encUnary encNat (n, N)).length + 1) ^ d)).bind
+        fun coins =>
+          ProbOracleComp.runWith (wordHashHandler (challengeBits n))
+            (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
+              (encProd encUnary encNat (n, N))) s)
+    (Q : ℕ) (n : ℕ)
+    (hQ : ∀ N ∈ (setup n).support,
+      c * ((encProd encUnary encNat (n, N)).length + 1) ^ d + rounds n + 1 ≤ Q) :
+    Game.succProbability (pietrzakFSGame setup rounds challengeBits A n) ≤
+      (Q : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ challengeBits n) +
+        NNReal.sqrt ((Q : ℝ≥0) * Game.succProbability (signedLowOrderGame setup
+          (pietrzakFSForkingAdversary machine c d rounds challengeBits) n)) := by
+  rw [← NNReal.coe_le_coe]
+  push_cast [Real.coe_sqrt]
+  simp only [pietrzakFSGame, signedLowOrderGame, pmf_norm]
+  rw [Probability.PMF.bind_apply_toReal_tsum, Probability.PMF.bind_apply_toReal_tsum]
+  refine le_trans ?_ (add_le_add le_rfl ((mul_le_mul_of_nonneg_left
+    (Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum (setup n) 1 (fun _ => ENNReal.toReal_nonneg)
+      fun _ => Probability.PMF.toReal_apply_le_one _ _)
+    (Real.sqrt_nonneg _)).trans_eq (Real.sqrt_mul (Nat.cast_nonneg _) _).symm))
+  exact Probability.PMF.tsum_toReal_mul_le_affine_of_support (setup n)
+    (Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun _ _ => by
+      rw [abs_of_nonneg ENNReal.toReal_nonneg]
+      exact Probability.PMF.toReal_apply_le_one _ _)
+    (Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun _ _ => by
+      rw [abs_of_nonneg (Real.sqrt_nonneg _)]
+      exact Real.sqrt_le_one.mpr (Probability.PMF.toReal_apply_le_one _ _))
+    fun N hN => by
+      simpa only [← PMF.bind_pure_comp, Function.comp_def, Real.sqrt_mul (Nat.cast_nonneg _)] using
+        pietrzakFSGame_perN_le machine rounds challengeBits n N A c d (hrep n N []) (hQ N hN)
 
 end Cslib.Crypto.PietrzakVDF

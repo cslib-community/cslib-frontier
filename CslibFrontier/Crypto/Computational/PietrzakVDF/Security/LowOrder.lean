@@ -23,11 +23,10 @@ import CslibFrontier.Tactic.RealizePPT
 # Low-order hardness, algebraic fork extraction, and dishonest-round search for Pietrzak VDF
 
 Defines `SignedLowOrderHard` over `SignedUnit N := (ZMod N)ˣ ⧸ {±1}`, proves non-vacuity and
-boundary exclusions, provides signed-unit word-halving automation, extracts low-order witnesses
-from forked halving rounds (`isSignedLowOrderSolution_of_fork`), certifies the polynomial-time
-dishonest-round finder (`findDishonestRound`), and defines the Fiat–Shamir soundness game
-(`pietrzakFSGame`, `PietrzakFSSoundness`) and fork-pass extraction interface (`VdfForkPassOut`,
-`vdfForkExtract`).
+boundary exclusions, extracts low-order witnesses from forked halving rounds
+(`isSignedLowOrderSolution_of_fork`), certifies the polynomial-time dishonest-round finder
+(`findDishonestRound`), and defines the Fiat–Shamir soundness game (`pietrzakFSGame`,
+`PietrzakFSSoundness`) and fork-pass extraction interface (`VdfForkPassOut`, `vdfForkExtract`).
 
 ## References
 
@@ -162,88 +161,7 @@ theorem signedLowOrderHard_const_le_three {N : ℕ} (hN : N ≤ 3) :
 
 namespace PietrzakVDF
 
-/-! ### Signed-unit halving algebra and automation layer -/
-
-/-- Canonical signed-quotient residue is bounded above by the modulus `N`. -/
-theorem absMod_le_modulus (N x : ℕ) : absMod N x ≤ N := by
-  have := absMod_le_half N x
-  omega
-
-scoped grind_pattern absMod_le_modulus => absMod N x
-
-/-- First coordinate of `wordFold` is bounded above by the modulus `N`. -/
-theorem wordFold_le_modulus_fst (N : ℕ) (cur : ℕ × ℕ) (μ r : ℕ) :
-    (wordFold N cur μ r).1 ≤ N :=
-  (wordFold_le_modulus N cur μ r).1
-
-scoped grind_pattern wordFold_le_modulus_fst => (wordFold N cur μ r).1
-
-/-- Second coordinate of `wordFold` is bounded above by the modulus `N`. -/
-theorem wordFold_le_modulus_snd (N : ℕ) (cur : ℕ × ℕ) (μ r : ℕ) :
-    (wordFold N cur μ r).2 ≤ N :=
-  (wordFold_le_modulus N cur μ r).2
-
-scoped grind_pattern wordFold_le_modulus_snd => (wordFold N cur μ r).2
-
-/-- First coordinate of `wordFold` preserves canonical signed-unit membership. -/
-@[simp, scoped grind =]
-theorem isSignedUnit_wordFold_fst {N : ℕ} {cur : ℕ × ℕ} {μ : ℕ}
-    (hx : isSignedUnit N cur.1 = true) (hμ : isSignedUnit N μ = true) (r : ℕ) :
-    isSignedUnit N (wordFold N cur μ r).1 = true :=
-  isSignedUnit_signedMul (isSignedUnit_signedPow hx r) hμ
-
-/-- Second coordinate of `wordFold` preserves canonical signed-unit membership. -/
-@[scoped grind =]
-theorem isSignedUnit_wordFold_snd {N : ℕ} {cur : ℕ × ℕ} {μ : ℕ}
-    (hy : isSignedUnit N cur.2 = true) (hμ : isSignedUnit N μ = true) (r : ℕ) :
-    isSignedUnit N (wordFold N cur μ r).2 = true :=
-  isSignedUnit_signedMul (isSignedUnit_signedPow hμ r) hy
-
-/-- `wordEval` preserves canonical signed-unit membership. -/
-theorem isSignedUnit_wordEval {N k x : ℕ} (hx : isSignedUnit N x = true) :
-    isSignedUnit N (wordEval N k x) = true :=
-  isSignedUnit_wordIterSquare hx (2 ^ k)
-
-/-- Zero-round `wordEval` on a canonical signed unit is a single signed squaring. -/
-@[simp]
-theorem wordEval_zero_of_unit {N x : ℕ} (hx : isSignedUnit N x = true) :
-    wordEval N 0 x = signedMul N x x := by
-  simp [wordEval, wordIterSquare, Function.iterate_one, isSignedUnit_absMod hx]
-
-/-- `signedUnitOf` maps `wordIterSquare` to `Protocols.PietrzakVDF.eval`. -/
-@[simp]
-theorem signedUnitOf_wordIterSquare {N x : ℕ} (hx : isSignedUnit N x = true) (t : ℕ) :
-    signedUnitOf N (wordIterSquare N x t) (isSignedUnit_wordIterSquare hx t) =
-      eval (signedUnitOf N x hx) t := by
-  rw [eval, ← signedUnitOf_signedPow hx (2 ^ t)]
-  exact signedUnitOf_congr _ _ (wordIterSquare_eq_signedPow hx t)
-
-/-- `signedUnitOf` maps `wordEval` to `Protocols.PietrzakVDF.eval` at `2 ^ k`. -/
-@[simp]
-theorem signedUnitOf_wordEval {N k x : ℕ} (hx : isSignedUnit N x = true) :
-    signedUnitOf N (wordEval N k x) (isSignedUnit_wordEval hx) =
-      eval (signedUnitOf N x hx) (2 ^ k) :=
-  signedUnitOf_wordIterSquare hx (2 ^ k)
-
-/-- `signedUnitOf` on the first coordinate of `wordFold`. -/
-@[simp]
-theorem signedUnitOf_wordFold_fst {N curx cury μ : ℕ}
-    (hx : isSignedUnit N curx = true) (hμ : isSignedUnit N μ = true) (r : ℕ) :
-    signedUnitOf N (wordFold N (curx, cury) μ r).1
-        (isSignedUnit_wordFold_fst (cur := (curx, cury)) hx hμ r) =
-      signedUnitOf N curx hx ^ r * signedUnitOf N μ hμ := by
-  dsimp only [wordFold]
-  rw [signedUnitOf_signedMul (isSignedUnit_signedPow hx r) hμ, signedUnitOf_signedPow hx r]
-
-/-- `signedUnitOf` on the second coordinate of `wordFold`. -/
-@[simp]
-theorem signedUnitOf_wordFold_snd {N curx cury μ : ℕ}
-    (hy : isSignedUnit N cury = true) (hμ : isSignedUnit N μ = true) (r : ℕ) :
-    signedUnitOf N (wordFold N (curx, cury) μ r).2
-        (isSignedUnit_wordFold_snd (cur := (curx, cury)) hy hμ r) =
-      signedUnitOf N μ hμ ^ r * signedUnitOf N cury hy := by
-  dsimp only [wordFold]
-  rw [signedUnitOf_signedMul (isSignedUnit_signedPow hμ r) hy, signedUnitOf_signedPow hμ r]
+/-! ### Prefix halving fold and algebraic fork witness extraction -/
 
 /-- Prefix fold of `m` Pietrzak halving steps starting from `(absMod N x, absMod N y)`. -/
 @[expose] def wordFoldPrefix (N x y : ℕ) (π r : List ℕ) (m : ℕ) : ℕ × ℕ :=
@@ -267,7 +185,11 @@ private theorem length_encNat_getD_le (l : List ℕ) (i : ℕ) :
   | none => simp [encNat_apply]
   | some v => exact (length_le_encList_of_mem encNat (List.mem_of_getElem? hget)).trans (by omega)
 
-/-! ### Algebraic fork witness extraction -/
+private theorem signedUnitOf_wordIterSquare {N x : ℕ} (hx : isSignedUnit N x = true) (t : ℕ) :
+    signedUnitOf N (wordIterSquare N x t) (isSignedUnit_wordIterSquare hx t) =
+      eval (signedUnitOf N x hx) t := by
+  rw [eval, ← signedUnitOf_signedPow hx (2 ^ t)]
+  exact signedUnitOf_congr _ _ (wordIterSquare_eq_signedPow hx t)
 
 private theorem lowOrder_of_fork_lt {N t curx cury μ r₁ r₂ : ℕ}
     (hx : isSignedUnit N curx = true) (hy : isSignedUnit N cury = true)
@@ -277,15 +199,20 @@ private theorem lowOrder_of_fork_lt {N t curx cury μ r₁ r₂ : ℕ}
     isSignedLowOrderSolution N
       (signedMul N μ (signedInv N (wordIterSquare N curx (2 ^ t))), r₂ - r₁) = true := by
   have hne_g : signedUnitOf N cury hy ≠ eval (signedUnitOf N curx hx) (2 * 2 ^ t) := fun h =>
-    hne <| signedUnitOf_inj hy (isSignedUnit_wordEval hx) (by simpa [hx, Nat.pow_succ'] using h)
+    hne <| signedUnitOf_inj hy (isSignedUnit_wordIterSquare hx (2 ^ (t + 1))) <| by
+      simpa [wordEval, Nat.pow_succ', signedUnitOf_wordIterSquare hx] using h
   have hfold_eq (r : ℕ) (hver : (wordFold N (curx, cury) μ r).2 =
       wordEval N t (wordFold N (curx, cury) μ r).1) :
       (foldInstance ⟨signedUnitOf N curx hx, signedUnitOf N cury hy⟩ (signedUnitOf N μ hμ) r).y =
         eval (foldInstance ⟨signedUnitOf N curx hx, signedUnitOf N cury hy⟩
           (signedUnitOf N μ hμ) r).x (2 ^ t) := by
-    simpa [foldInstance, hx, hy, hμ] using
-      signedUnitOf_congr (isSignedUnit_wordFold_snd (cur := (curx, cury)) hy hμ r)
-        (isSignedUnit_wordEval (isSignedUnit_wordFold_fst (cur := (curx, cury)) hx hμ r)) hver
+    have h1u := isSignedUnit_signedMul (isSignedUnit_signedPow hx r) hμ
+    have h2u := isSignedUnit_signedMul (isSignedUnit_signedPow hμ r) hy
+    have hc := signedUnitOf_congr h2u (isSignedUnit_wordIterSquare h1u (2 ^ t)) hver
+    simpa only [wordEval, signedUnitOf_wordIterSquare h1u, wordFold,
+      signedUnitOf_signedMul (isSignedUnit_signedPow hμ r) hy, signedUnitOf_signedPow hμ r,
+      signedUnitOf_signedMul (isSignedUnit_signedPow hx r) hμ, signedUnitOf_signedPow hx r,
+      foldInstance] using hc
   obtain ⟨hne_mid, _, hpow1⟩ := halving_lowOrder_of_fork ⟨signedUnitOf N curx hx,
     signedUnitOf N cury hy⟩ (2 ^ t) hne_g hlt (hfold_eq r₁ h1) (hfold_eq r₂ h2)
   have hu :=
@@ -293,8 +220,7 @@ private theorem lowOrder_of_fork_lt {N t curx cury μ r₁ r₂ : ℕ}
   have hgu : signedUnitOf N _ hu =
       signedUnitOf N μ hμ * (eval (signedUnitOf N curx hx) (2 ^ t))⁻¹ := by
     rw [signedUnitOf_signedMul hμ (isSignedUnit_signedInv (isSignedUnit_wordIterSquare hx _)),
-      signedUnitOf_signedInv (isSignedUnit_wordIterSquare hx _)]
-    simp [hx]
+      signedUnitOf_signedInv (isSignedUnit_wordIterSquare hx _), signedUnitOf_wordIterSquare hx]
   have hgu_ne : signedUnitOf N _ hu ≠ 1 := fun h => hne_mid (mul_inv_eq_one.mp (hgu ▸ h))
   refine isSignedLowOrderSolution_iff.mpr ⟨hu, hgu_ne, ?_, by rw [hgu, hpow1]⟩
   rcases show 2 ≤ r₂ - r₁ ∨ r₂ - r₁ = 1 by omega with h2 | h1
@@ -320,25 +246,21 @@ theorem isSignedLowOrderSolution_of_fork {N t curx cury μ r₁ r₂ : ℕ}
 /-! ### Shared polynomial-time `wordIterSquare` helper -/
 
 /-- Computing `wordIterSquare (N a) (x a) (2 ^ (rounds (n a) - (j a + 1)))` runs in polynomial
-time whenever `rounds` is unary polynomial-time with `2 ^ rounds` polynomially bounded and
-`n a ≤ (encIn a).length`. -/
+time whenever `rounds` is unary polynomial-time with `2 ^ rounds` polynomially bounded. -/
 theorem computableInPolyTime_wordIterSquare_twoPowSub {α : Type} {encIn : α ↪ List Bool}
     {rounds : ℕ → ℕ} (n N x j : α → ℕ)
     (hrounds : ComputableInPolyTime rounds encUnary encUnary)
     (hbudget : PolyBounded id (fun m => 2 ^ rounds m))
     (hn : ComputableInPolyTime n encIn encUnary)
-    (hn_le : ∀ a, n a ≤ (encIn a).length)
     (hN : ComputableInPolyTime N encIn encNat)
     (hx : ComputableInPolyTime x encIn encNat)
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun a => wordIterSquare (N a) (x a) (2 ^ (rounds (n a) - (j a + 1))))
       encIn encNat := by
-  obtain ⟨c, d, hle⟩ := hbudget.exists_le
-  have hexp : ComputableInPolyTime (fun a => 2 ^ (rounds (n a) - (j a + 1))) encIn encUnary := by
-    refine ComputableInPolyTime.two_pow_unary (by polytime)
-      (PolyBounded.of_forall_le c d fun a => ?_)
-    refine (Nat.pow_le_pow_right (by decide) (by omega)).trans ((hle (n a)).trans ?_)
-    exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right (hn_le a) 1) d)
+  have hexp : ComputableInPolyTime (fun a => 2 ^ (rounds (n a) - (j a + 1))) encIn encUnary :=
+    ComputableInPolyTime.two_pow_unary (by polytime)
+      ((hbudget.comp hn.polyBounded).mono fun a =>
+        Nat.pow_le_pow_right (by decide) (Nat.sub_le _ _))
   exact computableInPolyTime_wordIterSquare.comp
     (by polytime : ComputableInPolyTime
       (fun a => ((N a, x a), 2 ^ (rounds (n a) - (j a + 1)))) encIn _)
@@ -440,7 +362,9 @@ private theorem isSignedUnit_foldl_wordFold {N : ℕ} (l : List (ℕ × ℕ)) (i
   | nil => exact ⟨h1, h2⟩
   | cons p ps ih =>
     have hp := hl p (List.mem_cons_self ..)
-    exact ih _ (by grind) (by grind) fun q hq => hl q (List.mem_cons_of_mem _ hq)
+    exact ih _ (isSignedUnit_signedMul (isSignedUnit_signedPow h1 _) hp)
+      (isSignedUnit_signedMul (isSignedUnit_signedPow hp _) h2) fun q hq =>
+      hl q (List.mem_cons_of_mem _ hq)
 
 private theorem findDishonestRound_spec_full {N k x y : ℕ} {π r : List ℕ}
     (hver : wordVerify k ⟨N, x, y⟩ ⟨π⟩ r = true) (hne : y ≠ wordEval N k x) :
@@ -472,7 +396,8 @@ private theorem findDishonestRound_spec_full {N k x y : ℕ} {π r : List ℕ}
       (by rwa [isSignedUnit_absMod hx]) (by rwa [isSignedUnit_absMod hy])
       fun p hp => hπu p.1 (List.of_mem_zip hp).1
     rw [← hfold] at hfin hu
-    exact hneq (by simpa [hu.1] using hfin)
+    exact hneq (by
+      simpa [wordEval, wordIterSquare, Function.iterate_one, isSignedUnit_absMod hu.1] using hfin)
   obtain ⟨hrnd, hmid, hfold, hneq, hok⟩ := htrue hfound
   have hu_pair := isSignedUnit_foldl_wordFold ((π.zip r).take w.round) (absMod N x, absMod N y)
     (by rwa [isSignedUnit_absMod hx]) (by rwa [isSignedUnit_absMod hy])
@@ -545,8 +470,7 @@ theorem computableInPolyTime_findDishonestRound {rounds : ℕ → ℕ}
       (fun q : ScanStepIn => q.1.1.1) (fun q => q.1.1.2)
       (fun q => (wordFold q.1.1.2 (q.2.2.1, q.2.2.2.1) (q.1.2.1.getD q.2.1 0)
         (q.1.2.2.getD q.2.1 0)).1)
-      (fun q => q.2.1) hrounds hbudget (by polytime) (fun q => by enc_len [encScanStepIn])
-      (by polytime) (by polytime) (by polytime)
+      (fun q => q.2.1) hrounds hbudget (by polytime) (by polytime) (by polytime) (by polytime)
     realize_ppt [findDishonestRoundStep, wordEval, encScanStepIn, encDishonestScan]
   obtain ⟨hiter, _⟩ := ComputableInPolyTime.iterateWith_spec
     (par := fun p : FindDishonestIn => (p.1, p.2.2))
@@ -556,15 +480,18 @@ theorem computableInPolyTime_findDishonestRound {rounds : ℕ → ℕ}
     (step := fun q sc => findDishonestRoundStep q.1.2 (rounds q.1.1) q.2.1 q.2.2 sc)
     (encIn := encFindDishonestIn)
     (by polytime) (by polytime) (by polytime) hstep (dishonestScanInv rounds)
-    (fun p => ⟨Nat.zero_le _, rfl, by grind, by grind, le_rfl, Nat.zero_le _, Nat.zero_le _,
-      by simp [encNat_apply]⟩)
+    (fun p => ⟨Nat.zero_le _, rfl,
+      (Nat.le_mul_of_pos_left _ Nat.two_pos).trans (absMod_le_half _ _),
+      (Nat.le_mul_of_pos_left _ Nat.two_pos).trans (absMod_le_half _ _), le_rfl,
+      Nat.zero_le _, Nat.zero_le _, by simp [encNat_apply]⟩)
     (fun p i ⟨stepIdx, curX, curY, w⟩ hi ⟨_, h1, h2, h3, h4, h5, h6, h7⟩ => by
       dsimp only [dishonestScanInv, findDishonestRoundStep] at *
       split_ifs <;> dsimp only
       · exact ⟨hi, by omega, h2, h3, by omega, h5, h6, h7⟩
-      · exact ⟨hi, by omega, by grind, by grind, by omega, h2, h3,
-          length_encNat_getD_le p.2.2.1 stepIdx⟩
-      · exact ⟨hi, by omega, by grind, by grind, by omega, h5, h6, h7⟩)
+      · exact ⟨hi, by omega, (wordFold_le_modulus ..).1, (wordFold_le_modulus ..).2, by omega,
+          h2, h3, length_encNat_getD_le p.2.2.1 stepIdx⟩
+      · exact ⟨hi, by omega, (wordFold_le_modulus ..).1, (wordFold_le_modulus ..).2, by omega,
+          h5, h6, h7⟩)
     (size := fun p => 4 * rounds p.1.1 + 10 * (encFindDishonestIn p).length + 16)
     (by growth_poly)
     (fun p _ ⟨_, _, _, _⟩ hi ⟨_, h1, h2, h3, h4, h5, h6, h7⟩ => by

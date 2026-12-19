@@ -8,12 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PietrzakVDF.Security.LowOrder
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
-import CslibFrontier.Crypto.Computational.PietrzakVDF.Security.Forking
+public import CslibFrontier.Crypto.Computational.PietrzakVDF.Security.Forking
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.SqrtExpect
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 
@@ -54,11 +50,11 @@ dishonest halving round, and the certified strict-PPT Fiat–Shamir soundness re
 The proof is organized across two companion submodules under
 `CslibFrontier/Crypto/Computational/PietrzakVDF/Security/`:
 
-* `Security.LowOrder` (`public import`): low-order assumption, signed-unit halving automation,
-  algebraic fork extraction, deterministic dishonest-round finder, and Fiat–Shamir game definitions.
-* `Security.Forking` (private `import`): deterministic answer-bank oracle replay, strict-PPT
-  two-pass forking reduction, unified pure oracle program, typed random-oracle bridge, and
-  per-modulus forking reduction bound.
+* `Security.LowOrder`: low-order assumption, algebraic fork extraction, deterministic
+  dishonest-round finder, and Fiat–Shamir game definitions.
+* `Security.Forking`: strict-PPT two-pass forking reduction `pietrzakFSForkingAdversary`,
+  its PPT certificate, and the concrete forking-lemma bound `pietrzakFSGame_succProbability_le`
+  (with all internal pass and oracle-bridge scaffolding kept `private`).
 
 ## Scope
 
@@ -75,72 +71,9 @@ public section
 
 namespace Cslib.Crypto
 
-open Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal BigOperators
+open Probability Turing.MultiTapeTM PietrzakVDF
+open scoped ENNReal NNReal
 
-namespace PietrzakVDF
-
-/-- Native strict-PPT two-pass forking reduction from `PietrzakFSSoundness` to
-`SignedLowOrderHard`. -/
-noncomputable def pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
-    (c d : ℕ) (rounds challengeBits : ℕ → ℕ) : SignedLowOrderAdversary :=
-  pietrzakFSForkingAdversaryImpl machine c d rounds challengeBits
-
-/-- Uniform strict PPT certificate for `pietrzakFSForkingAdversary`. -/
-theorem isPPT_pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type} [Finite Control]
-    (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
-    (c d : ℕ) {rounds challengeBits : ℕ → ℕ}
-    (hrounds : ComputableInPolyTime rounds encUnary encUnary)
-    (hbudget : PolyBounded id (fun n => 2 ^ rounds n))
-    (hchal : ComputableInPolyTime challengeBits encUnary encUnary) :
-    (pietrzakFSForkingAdversary machine c d rounds challengeBits).IsPPT :=
-  isPPT_pietrzakFSForkingAdversaryImpl machine c d hrounds hbudget hchal
-
-/-- **Concrete Fiat–Shamir forking bound**: for any saved-coin realization `(machine, c, d)` of
-adversary `A` and any uniform per-modulus query bound `Q` at security parameter `n`, the
-winning probability of `A` in `pietrzakFSGame` is bounded by `Q / 2 ^ challengeBits n` plus
-`√(Q · Pr[signedLowOrderGame setup (pietrzakFSForkingAdversary machine c d rounds
-challengeBits) n])`. -/
-theorem pietrzakFSGame_succProbability_le {kTM : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
-    (setup : ℕ → PMF ℕ) (rounds challengeBits : ℕ → ℕ) (A : PietrzakFSAdversary) (c d : ℕ)
-    (hrep : ∀ n N s, ProbOracleComp.runWith (wordHashHandler (challengeBits n))
-        ((encProd encNat (encProd encNat encVdfProof)) <$> A n N) s =
-      (BitString.uniformList (c * ((encProd encUnary encNat (n, N)).length + 1) ^ d)).bind
-        fun coins =>
-          ProbOracleComp.runWith (wordHashHandler (challengeBits n))
-            (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) coins
-              (encProd encUnary encNat (n, N))) s)
-    (Q : ℕ) (n : ℕ)
-    (hQ : ∀ N ∈ (setup n).support,
-      c * ((encProd encUnary encNat (n, N)).length + 1) ^ d + rounds n + 1 ≤ Q) :
-    Game.succProbability (pietrzakFSGame setup rounds challengeBits A n) ≤
-      (Q : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ challengeBits n) +
-        NNReal.sqrt ((Q : ℝ≥0) * Game.succProbability (signedLowOrderGame setup
-          (pietrzakFSForkingAdversary machine c d rounds challengeBits) n)) := by
-  rw [← NNReal.coe_le_coe]
-  push_cast [Real.coe_sqrt]
-  simp only [pietrzakFSGame, signedLowOrderGame, pietrzakFSForkingAdversary, pmf_norm]
-  rw [Probability.PMF.bind_apply_toReal_tsum, Probability.PMF.bind_apply_toReal_tsum]
-  refine le_trans ?_ (add_le_add le_rfl ((mul_le_mul_of_nonneg_left
-    (Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum (setup n) 1 (fun _ => ENNReal.toReal_nonneg)
-      fun _ => Probability.PMF.toReal_apply_le_one _ _)
-    (Real.sqrt_nonneg _)).trans_eq (Real.sqrt_mul (Nat.cast_nonneg _) _).symm))
-  exact Probability.PMF.tsum_toReal_mul_le_affine_of_support (setup n)
-    (Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun _ _ => by
-      rw [abs_of_nonneg ENNReal.toReal_nonneg]
-      exact Probability.PMF.toReal_apply_le_one _ _)
-    (Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun _ _ => by
-      rw [abs_of_nonneg (Real.sqrt_nonneg _)]
-      exact Real.sqrt_le_one.mpr (Probability.PMF.toReal_apply_le_one _ _))
-    fun N hN => by
-      simpa only [← PMF.bind_pure_comp, Function.comp_def, Real.sqrt_mul (Nat.cast_nonneg _)] using
-        pietrzakFSGame_perN_le machine rounds challengeBits A c d hrep (hQ N hN)
-
-end PietrzakVDF
-
-open PietrzakVDF in
 /-- **Fiat–Shamir soundness step for word-level Pietrzak VDF**: under the signed-unit low-order
 assumption `SignedLowOrderHard setup`, the non-interactive Fiat–Shamir word scheme is sound whenever
 `setup n` emits moduli of polynomially bounded bit-length in `n`, `rounds` is unary polynomial-time
