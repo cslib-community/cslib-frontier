@@ -42,18 +42,30 @@ namespace Cslib.Complexity
 open TruthTableHierarchy
 open scoped TruthTableHierarchy
 
+private noncomputable def hkrSimR (p : List Bool × ℕ) : List ℕ × Bool :=
+  universal (decodeDesc (undelimit p.1), p.1.map eBit, p.2)
+
+@[fun_prop]
+private theorem computableInPolyTime_hkrSimR :
+    ComputableInPolyTime hkrSimR (encProd encBits encUnary) eOut := by
+  polytime [hkrSimR]
+
+private noncomputable def hkrSimD (u : List Bool) (p : List Bool × ℕ) : List ℕ × Bool :=
+  universal (decodeDesc (undelimit (dropDelimited p.1)),
+    (encProd encBits encBits (p.1, u)).map eBit, p.2)
+
+@[fun_prop]
+private theorem computableInPolyTime_hkrSimD (u : List Bool) :
+    ComputableInPolyTime (hkrSimD u) (encProd encBits encUnary) eOut := by
+  polytime [hkrSimD]
+
 private noncomputable def hkrTest (p : List Bool × ℕ) : Bool :=
-  let w := p.1
-  let N := p.2
-  let d_r := decodeDesc (undelimit w)
-  let r1 := dropDelimited w
-  let d_d := decodeDesc (undelimit r1)
-  let b := dropDelimited (dropDelimited r1)
-  let inB := decide (BoundedComputation.cappedRun (b, N) = ([eBit true], true))
-  let out_r := universal (d_r, w.map eBit, N)
-  let out_0 := universal (d_d, (encProd encBits encBits (w, [])).map eBit, N)
-  let out_f := universal (d_d, (encProd encBits encBits (w, [false])).map eBit, N)
-  let out_t := universal (d_d, (encProd encBits encBits (w, [true])).map eBit, N)
+  let b := dropDelimited (dropDelimited (dropDelimited p.1))
+  let inB := decide (BoundedComputation.cappedRun (b, p.2) = ([eBit true], true))
+  let out_r := hkrSimR p
+  let out_0 := hkrSimD [] p
+  let out_f := hkrSimD [false] p
+  let out_t := hkrSimD [true] p
   if out_r.2 && decide (out_r.1.length = 0) && out_0.2 then
     !decide (out_0.1 = [eBit true])
   else if out_r.2 && decide (out_r.1.length = 1) && out_f.2 && out_t.2 then
@@ -85,18 +97,18 @@ private theorem hkr_oneTT_eval_iff {β : Type} {A : Set β}
   · have hans : truthTableAnswers (q ⁻¹' A) r w = [] := by
       rw [List.eq_nil_iff_length_eq_zero, length_truthTableAnswers, hr0]
     exact False.elim (diag_contradiction (by
-      simp only [hkrTest, hdec_r, hdec_d, hr_sim, hd_sim [] (by simp), List.length_map,
-        encUnary_apply, List.length_replicate, hr0, decide_true, Bool.and_true, ↓reduceIte,
-        decide_eBit_eq_true]) (hans ▸ hmem))
+      simp only [hkrTest, hkrSimR, hkrSimD, hdec_r, hdec_d, hr_sim, hd_sim [] (by simp),
+        List.length_map, encUnary_apply, List.length_replicate, hr0, decide_true, Bool.and_true,
+        ↓reduceIte, decide_eBit_eq_true]) (hans ▸ hmem))
   · classical
     have hans : truthTableAnswers (q ⁻¹' A) r w = [decide (q (w, 0) ∈ A)] := by
       rw [truthTableAnswers_eq_map_range, hr1_eq]
       rfl
     rw [hans] at hmem
-    simp only [hkrTest, hdec_r, hdec_d, hdec_b, hcap, hr_sim, hd_sim [false] (by simp),
-      hd_sim [true] (by simp), List.length_map, encUnary_apply, List.length_replicate, hr1_eq,
-      Nat.one_ne_zero, decide_false, decide_true, Bool.and_false, Bool.false_and,
-      Bool.false_eq_true, ↓reduceIte, Bool.and_true, decide_eBit_eq_true] at hmem
+    simp only [hkrTest, hkrSimR, hkrSimD, hdec_r, hdec_d, hdec_b, hcap, hr_sim,
+      hd_sim [false] (by simp), hd_sim [true] (by simp), List.length_map, encUnary_apply,
+      List.length_replicate, hr1_eq, Nat.one_ne_zero, decide_false, decide_true, Bool.and_false,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.and_true, decide_eBit_eq_true] at hmem
     rw [BoundedHalting.mem_iff]
     cases hc0 : d (w, [false]) <;> cases hc1 : d (w, [true]) <;>
       cases hqA : decide (q (w, 0) ∈ A) <;>

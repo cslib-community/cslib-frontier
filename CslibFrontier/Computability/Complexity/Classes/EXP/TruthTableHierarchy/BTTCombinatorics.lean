@@ -7,8 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarchy.Simulation
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
+import CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarchy.Simulation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
@@ -473,7 +476,7 @@ theorem diagStep_preserves_stateBounded {k N : ℕ} (par : BTTParam) {st : BTTSt
 /-! ### Greedy-sunflower threshold and witness preservation -/
 
 /-- Threshold bucket size guaranteeing a diagonalizing witness against an `s`-sparse oracle. -/
-@[expose] def bttThresh : ℕ → ℕ → ℕ
+def bttThresh : ℕ → ℕ → ℕ
   | 0, _ => 1
   | r + 1, s => 2 * (r + 1) * s * bttThresh r s
 

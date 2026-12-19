@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.EXP
-public import CslibFrontier.Computability.Complexity.Classes.Ladner.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -60,14 +60,6 @@ theorem exists_desc_of_computableInPolyTime {α β : Type}
   simp only [Cfg.Halted] at hspec
   rw [hspec.1]
   rfl
-
-/-- Decoding `eBit`-encoded bits via `(· != 0)` recovers the original bit string. -/
-theorem map_ne_zero_map_eBit (w : List Bool) : (w.map eBit).map (· != 0) = w := by
-  induction w with
-  | nil => rfl
-  | cons b _ ih =>
-    rw [List.map_cons, List.map_cons, ih]
-    cases b <;> rfl
 
 /-- Checking `out = [eBit true]` on `[eBit b]` recovers `b`. -/
 theorem decide_eBit_eq_true (b : Bool) : decide ([eBit b] = [eBit true]) = b := by
@@ -121,9 +113,8 @@ theorem computableInPolyTime_encProd_bits_bits {α : Type} {encIn : α ↪ List 
     ComputableInPolyTime (fun a => encProd encBits encBits (f a, g a)) encIn encBits :=
   ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hf) hg
 
-/-- Polynomial-time certificate for `encProd encBits encUnary`. -/
 @[fun_prop]
-theorem computableInPolyTime_encProd_bits_unary {α : Type} {encIn : α ↪ List Bool}
+private theorem computableInPolyTime_encProd_bits_unary {α : Type} {encIn : α ↪ List Bool}
     {f : α → List Bool} {g : α → ℕ} (hf : ComputableInPolyTime f encIn encBits)
     (hg : ComputableInPolyTime g encIn encUnary) :
     ComputableInPolyTime (fun a => encProd encBits encUnary (f a, g a)) encIn encBits :=
@@ -253,9 +244,7 @@ theorem towerVal_eq {e n : ℕ} (hlo : tower e < n) (hhi : n ≤ tower (e + 1)) 
     towerVal n = tower e :=
   congrArg Prod.fst (towerPredState_eq hlo hhi)
 
-/-- At `tower e + 1`, `towerPred` recovers `e`. -/
-@[simp]
-theorem towerPred_succ_tower (e : ℕ) : towerPred (tower e + 1) = e :=
+private theorem towerPred_succ_tower (e : ℕ) : towerPred (tower e + 1) = e :=
   towerPred_eq (Nat.lt_succ_self _) (by grind)
 
 /-- At `tower e + 1`, `towerVal` recovers `tower e`. -/
@@ -273,7 +262,7 @@ theorem capPow_towerVal_eq_of_two_pow_le {m N : ℕ} (hm : 4 < m) (hN : 2 ^ m �
   min_eq_left ((Nat.pow_le_pow_right (by norm_num) (towerVal_lt hm).le).trans hN)
 
 /-- Canonical diagonal witness word at `(e, L)`: `Ladner.word e` padded with `false` to `L`. -/
-@[expose] def diagWord (e L : ℕ) : List Bool :=
+def diagWord (e L : ℕ) : List Bool :=
   Ladner.word e ++ List.replicate (L - (Ladner.word e).length) false
 
 /-- `diagWord` is computable in polynomial time. -/
@@ -290,9 +279,7 @@ theorem length_diagWord_tower (e : ℕ) : (diagWord e (tower e)).length = tower 
   simp only [diagWord, List.length_append, List.length_replicate]
   grind
 
-/-- Every triple of machine descriptions `(d_r, d_q, d_d)` appears at arbitrarily large indices `e`
-in `diagWord e (tower e)`. -/
-theorem exists_diag_index (d_r d_q d_d : Desc) (B : ℕ) :
+private theorem exists_diag_index (d_r d_q d_d : Desc) (B : ℕ) :
     ∃ e, B ≤ e ∧
       decodeDesc (undelimit (diagWord e (tower e))) = d_r ∧
       decodeDesc (undelimit (dropDelimited (diagWord e (tower e)))) = d_q ∧
@@ -314,7 +301,7 @@ theorem exists_diag_index (d_r d_q d_d : Desc) (B : ℕ) :
 /-! ### Slot words and simulated query batches -/
 
 /-- Unary-framed slot word `delimit (encUnary i) ++ x`. -/
-@[expose] def slotWord (i : ℕ) (x : List Bool) : List Bool := delimit (encUnary i) ++ x
+def slotWord (i : ℕ) (x : List Bool) : List Bool := delimit (encUnary i) ++ x
 
 /-- `slotWord` is injective in both arguments. -/
 theorem slotWord_inj {i₁ i₂ : ℕ} {x₁ x₂ : List Bool}
@@ -392,9 +379,8 @@ theorem simQueries_eq_map_range {d_q : Desc} {q : List Bool × ℕ → List Bool
 
 /-! ### Generic tower-guarded diagonalization combinator -/
 
-/-- Generic tower-guarded diagonalization decider on `(w, N)`: on canonical diagonal words
-`w = diagWord e (tower e)`, negates the combiner `d_d` evaluated on `(w, genAns p)`. -/
-noncomputable def towerDiagTest (genAns : List Bool × ℕ → List Bool) (p : List Bool × ℕ) : Bool :=
+private noncomputable def towerDiagTest (genAns : List Bool × ℕ → List Bool)
+    (p : List Bool × ℕ) : Bool :=
   let w := p.1
   let e := towerPred (w.length + 1)
   let L := towerVal (w.length + 1)
