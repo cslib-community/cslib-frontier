@@ -9,20 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.IntCtxt
 public import CslibFrontier.Crypto.Protocols.OHTTP.RelayCoupled
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
@@ -414,36 +410,7 @@ private theorem eval_ohttpBindingKemRed
         infoStar honestResp A) := by
   simp [KEM.cpaExperiment, ohttpBindingKemRed, ohttpBindingExperiment, pmf_norm]
 
-private theorem eval_ohttpBindingExpKdfRed_false
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleSS sampleExpSec : ProbComp (List Bool))
-    (expKs : List Bool → List Bool → List Bool)
-    (respKdf : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN : ProbComp (List Bool)) (validResp : List Bool → Bool)
-    (infoStar honestResp : List Bool) {expCap : ℕ}
-    (hExpCap : ∀ ss, (encProd encBits encBits (expKs ss infoStar, [])).length ≤ expCap)
-    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery)) :
-    ProbComp.eval (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS
-        (ohttpSampleExpAsPair sampleExpSec)
-        (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A)
-        false) =
-      ProbComp.eval (E.cpaExperiment sampleSS
-        (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) true) := by
-  simp only [kdfPrfExperiment, ohttpExpAsPair, ohttpBindingExpKdfRed, KEM.cpaExperiment,
-    ohttpBindingKemRed, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
-  pmf_swap with keys encOut ss
-  have htake := List.take_of_length_le (hExpCap ss)
-  simp only [htake, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-  refine congrArg (PMF.bind _) (funext fun rnStar =>
-    congrArg (PMF.bind _) (funext fun out => ?_))
-  cases out with
-  | none => simp [runWith_norm]
-  | some cand =>
-    dsimp only
-    split_ifs <;> simp [runWith_norm]
-
-private theorem eval_ohttpBindingExpKdfRed_true
+private theorem eval_ohttpBindingExpKdfRed
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleSS sampleExpSec : ProbComp (List Bool))
     (expKs : List Bool → List Bool → List Bool)
@@ -451,43 +418,58 @@ private theorem eval_ohttpBindingExpKdfRed_true
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespKey sampleRespNonce : ProbComp (List Bool))
     (validResp : List Bool → Bool) (infoStar honestResp : List Bool) {expCap respKnCap : ℕ}
+    (hExpCap : ∀ ss, (encProd encBits encBits (expKs ss infoStar, [])).length ≤ expCap)
     (hExpSupp : ∀ es ∈ (ProbComp.eval sampleExpSec).support,
       (encProd encBits encBits (es, [])).length ≤ expCap)
     (hRespKnCap : ∀ es salt, (encProd encBits encBits (respKdf es salt)).length ≤ respKnCap)
-    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery)) :
+    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
+    (bit : Bool) :
     ProbComp.eval (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS
         (ohttpSampleExpAsPair sampleExpSec)
         (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A)
-        true) =
-      ProbComp.eval (kdfPrfExperiment respKdf sampleExpSec
-        (ohttpSampleRespKN sampleRespKey sampleRespNonce)
-        (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false) := by
-  simp only [kdfPrfExperiment, ohttpSampleExpAsPair, ohttpBindingExpKdfRed,
-    ohttpBindingRespKdfRed, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.eval_runState,
-    eval_cachedSamplerOracle, cachedDistOracle, Cslib.memoize, List.lookup_nil,
-    runWith_norm, pmf_norm]
-  conv_lhs => arg 2; ext keys; rw [PMF.bind_comm (ProbComp.eval (E.encaps keys.1))]
-  rw [PMF.bind_comm (ProbComp.eval E.keyGen)]
-  refine PMF.bind_congr_on_support _ _ _ fun es hes => ?_
-  have htakeExp := List.take_of_length_le (hExpSupp es hes)
-  have htakeKN (salt : List Bool) := List.take_of_length_le (hRespKnCap es salt)
-  refine congrArg (PMF.bind _) (funext fun keys =>
-    congrArg (PMF.bind _) (funext fun encOut => ?_))
-  simp only [htakeExp, htakeKN, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-  refine congrArg (PMF.bind _) (funext fun rnStar => ?_)
-  congr 1
-  · congr 2
-    funext req
-    dsimp only [bindingRespKdfHandler, ohttpBindingCrossOracle]
-    split_ifs <;> simp only [runWith_norm, pmf_norm, htakeKN,
-      (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-  · funext out
+        bit) =
+      ProbComp.eval (if bit then
+        kdfPrfExperiment respKdf sampleExpSec
+          (ohttpSampleRespKN sampleRespKey sampleRespNonce)
+          (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false
+      else
+        E.cpaExperiment sampleSS
+          (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) true) := by
+  cases bit
+  · simp only [kdfPrfExperiment, ohttpExpAsPair, ohttpBindingExpKdfRed, KEM.cpaExperiment,
+      ohttpBindingKemRed, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
+    pmf_swap with keys encOut ss
+    have htake := List.take_of_length_le (hExpCap ss)
+    simp only [htake, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+    peel_binds rnStar out
     cases out with
     | none => simp [runWith_norm]
     | some cand =>
       dsimp only
+      split_ifs <;> simp [runWith_norm]
+  · simp only [kdfPrfExperiment, ohttpSampleExpAsPair, ohttpBindingExpKdfRed,
+      ohttpBindingRespKdfRed, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.eval_runState,
+      eval_cachedSamplerOracle, cachedDistOracle, Cslib.memoize, List.lookup_nil,
+      runWith_norm, pmf_norm]
+    pmf_hoist (ProbComp.eval sampleExpSec)
+    peel_binds es keys encOut
+    have htakeExp := List.take_of_length_le (hExpSupp es es_mem)
+    have htakeKN (salt : List Bool) := List.take_of_length_le (hRespKnCap es salt)
+    simp only [htakeExp, htakeKN, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+    peel_binds rnStar
+    congr 1
+    · congr 2
+      funext req
+      dsimp only [bindingRespKdfHandler, ohttpBindingCrossOracle]
       split_ifs <;> simp only [runWith_norm, pmf_norm, htakeKN,
         (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+    · funext out
+      cases out with
+      | none => simp [runWith_norm]
+      | some cand =>
+        dsimp only
+        split_ifs <;> simp only [runWith_norm, pmf_norm, htakeKN,
+          (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
 
 private theorem lazyCross_cache_inv
     {aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
@@ -550,22 +532,18 @@ private theorem lazyCross_handler_bisim
   dsimp only
   split_ifs with hcond
   · simp only [Bool.and_eq_true, bne_iff_ne] at hcond
-    have hne : qe ≠ encStar := hcond.1
     have hsaltNe : (encProd encBits encBits (qe, qr) ==
         encProd encBits encBits (encStar, rnStar)) = false :=
-      beq_eq_false_iff_ne.mpr (encProd_bits_ne_of_fst_ne hne)
+      beq_eq_false_iff_ne.mpr (encProd_bits_ne_of_fst_ne hcond.1)
     simp only [runWith_norm, eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte, Cslib.memoize,
       ohttpSampleRespKN, List.lookup_append, List.lookup, hsaltNe, Option.or_none,
       ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
     cases hcl : cache.lookup (encProd encBits encBits (qe, qr)) with
-    | some w =>
-      have hlen := (hinv _ (List.mem_of_lookup_eq_some hcl)).2
-      simp [List.take_of_length_le hlen]
+    | some w => simp [List.take_of_length_le (hinv _ (List.mem_of_lookup_eq_some hcl)).2]
     | none =>
       simp only [pmf_norm, List.cons_append]
-      refine PMF.bind_congr_on_support _ _ _ fun k hk =>
-        PMF.bind_congr_on_support _ _ _ fun n hn => ?_
-      rw [List.take_of_length_le (hRespKnSupp k hk n hn)]
+      peel_binds k n
+      rw [List.take_of_length_le (hRespKnSupp k k_mem n n_mem)]
   · simp [runWith_norm]
 
 private theorem eval_ohttpBindingRespKdfRed_true
@@ -587,62 +565,44 @@ private theorem eval_ohttpBindingRespKdfRed_true
   simp only [kdfPrfExperiment, ohttpBindingRespKdfRed, bindingIdealGame, runLazyCross,
     ohttpSampleRespKN, ↓reduceIte, ProbOracleComp.eval_runState, eval_cachedSamplerOracle,
     cachedDistOracle, Cslib.memoize, List.lookup_nil, runWith_norm, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun keys =>
-    congrArg (PMF.bind _) (funext fun encOut =>
-      congrArg (PMF.bind _) (funext fun rnStar =>
-        PMF.bind_congr_on_support _ _ _ fun kStar hkStar =>
-          PMF.bind_congr_on_support _ _ _ fun nStar hnStar => ?_)))
-  have htakeStar := List.take_of_length_le (hRespKnSupp kStar hkStar nStar hnStar)
+  peel_binds keys encOut rnStar kStar nStar
+  have htakeStar := List.take_of_length_le (hRespKnSupp kStar kStar_mem nStar nStar_mem)
   simp only [htakeStar, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-  set wStar := encProd encBits encBits (kStar, nStar)
-  set saltStar := encProd encBits encBits (encOut.1, rnStar)
-  set ctHonest := aead.encrypt kStar honestResp [] nStar
-  set inv : List (List Bool × List Bool) → Prop :=
+  let wStar := encProd encBits encBits (kStar, nStar)
+  let saltStar := encProd encBits encBits (encOut.1, rnStar)
+  let ctHonest := aead.encrypt kStar honestResp [] nStar
+  let inv : List (List Bool × List Bool) → Prop :=
     fun c => ∀ e ∈ c, (∀ rn, e.1 ≠ encProd encBits encBits (encOut.1, rn)) ∧ e.2.length ≤ respKnCap
-  have hbisim := ProbOracleComp.runWith_map_state_of_invariant
-    (fun req c => ProbComp.eval (lazyCrossOracleHandler aead sampleRespKey sampleRespNonce
-      validResp encOut.1 req c))
-    (fun req c => ProbOracleComp.runWith
-      (fun r s => cachedDistOracle (fun _ => true)
-        (ProbComp.eval (encProd encBits encBits <$>
-          ohttpSampleRespKN sampleRespKey sampleRespNonce)) r.2 s)
-      (bindingRespKdfHandler aead validResp respKnCap encOut.1 req) c)
+  have hbisim := ProbOracleComp.runWith_map_state_of_invariant _ _
     (fun c => c ++ [(saltStar, wStar)]) inv
-    (lazyCross_cache_inv hRespKnSupp)
-    (lazyCross_handler_bisim hRespKnSupp)
+    (lazyCross_cache_inv (aead := aead) (validResp := validResp) hRespKnSupp)
+    (lazyCross_handler_bisim (aead := aead) (validResp := validResp) hRespKnSupp)
     (A ⟨keys.1, encOut.1, rnStar, ctHonest⟩) [] (by simp [inv])
   simp only [List.nil_append, cachedDistOracle, Cslib.memoize, ohttpSampleRespKN,
-    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, ↓reduceIte,
-    PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind, PMF.bind_map, PMF.bind_bind,
-    PMF.pure_bind, Function.comp_def] at hbisim
+    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, ↓reduceIte, pmf_norm] at hbisim
   rw [← hbisim, PMF.bind_map]
   simp only [Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun res hres => ?_
+  peel_binds res
   have hresInv : inv res.2 := ProbOracleComp.runWith_invariant _ inv
-    (lazyCross_cache_inv hRespKnSupp) _ [] (by simp [inv]) res.1 res.2 hres
+    (lazyCross_cache_inv hRespKnSupp) _ [] (by simp [inv]) res.1 res.2 res_mem
   cases hcand : res.1 with
   | none => simp [runWith_norm, pmf_norm]
   | some cand =>
     dsimp only
-    have hnone : res.2.lookup (encProd encBits encBits (encOut.1, cand.rn)) = none :=
-      List.lookup_eq_none_of_forall_ne fun e he => (hresInv e he).1 cand.rn
+    have hnone := List.lookup_eq_none_of_forall_ne fun e he => (hresInv e he).1 cand.rn
     split_ifs with hEq hSame
     · simp [runWith_norm, pmf_norm]
-    · have hsaltEq : encProd encBits encBits (encOut.1, cand.rn) = saltStar := by
-        simp [saltStar, eq_of_beq hSame]
-      rw [hsaltEq] at hnone
-      simp only [runWith_norm, pmf_norm, List.lookup_append, hsaltEq, hnone, List.lookup,
-        beq_self_eq_true, Option.none_or, htakeStar, wStar,
+    · rw [eq_of_beq hSame] at hnone
+      simp only [runWith_norm, pmf_norm, List.lookup_append, eq_of_beq hSame, hnone, List.lookup,
+        beq_self_eq_true, Option.none_or, htakeStar, wStar, saltStar,
         (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-    · have hneRn : cand.rn ≠ rnStar := fun h => hSame (beq_iff_eq.mpr h)
-      have hsaltNe : (encProd encBits encBits (encOut.1, cand.rn) == saltStar) = false :=
+    · have hsaltNe : (encProd encBits encBits (encOut.1, cand.rn) == saltStar) = false :=
         beq_eq_false_iff_ne.mpr fun h =>
-          hneRn (congrArg Prod.snd ((encProd encBits encBits).injective h))
+          hSame (beq_iff_eq.mpr (congrArg Prod.snd ((encProd encBits encBits).injective h)))
       simp only [runWith_norm, pmf_norm, List.lookup_append, hnone, List.lookup, hsaltNe,
         Option.none_or]
-      refine PMF.bind_congr_on_support _ _ _ fun kC hkC =>
-        PMF.bind_congr_on_support _ _ _ fun nC hnC => ?_
-      rw [List.take_of_length_le (hRespKnSupp kC hkC nC hnC)]
+      peel_binds kC nC
+      rw [List.take_of_length_le (hRespKnSupp kC kC_mem nC nC_mem)]
       simp only [(Decoder.pair Decoder.bits Decoder.bits).decode_enc]
 
 private theorem eval_ohttpBindingSameCiRed
@@ -676,31 +636,22 @@ private theorem eval_ohttpBindingSameCiRed
   simp only [ohttpBindingSameCiRed, runWith_norm, pmf_norm]
   pmf_swap with keys encOut rnStar
   peel_binds kStar nStar
-  have hdecQ : encQueryCodec.decodeQuery
-      ((), encEncQuery encBits encBits encBits ⟨honestResp, [], nStar⟩) =
-      some ⟨honestResp, [], nStar⟩ := by
-    rw [encQueryCodec.decodeQuery_eq_some_iff]; rfl
-  rw [encQueryCodec.functionOracle_stateT_of_some _ hdecQ]
-  have htake : List.take (ctCap + 1)
-      (encSilentOption encBits (some (aead.encrypt kStar honestResp [] nStar))) =
-      encSilentOption encBits (some (aead.encrypt kStar honestResp [] nStar)) :=
-    take_encSilentOption_of_le encBits
-      (fun _ h => by cases h; exact hCtCap kStar kStar_mem nStar)
+  rw [encQueryCodec.functionOracle_stateT_of_some _
+    ((encQueryCodec.decodeQuery_eq_some_iff
+      ((), encEncQuery encBits encBits encBits ⟨honestResp, [], nStar⟩)
+      ⟨honestResp, [], nStar⟩).mpr rfl)]
+  have htake := take_encSilentOption_some_of_le (hCtCap kStar kStar_mem nStar)
   simp only [NonceCipher.intCtxtOracle, hHonestValid, hRNValid nStar nStar_mem, List.not_mem_nil,
     not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte, encQueryCodec, pmf_norm, htake,
     (Decoder.option Decoder.bits).decode_enc, runWith_norm]
-  refine congrArg (PMF.bind _) (funext fun out => ?_)
+  peel_binds out
   cases out with
   | none => simp [runWith_norm]
   | some cand =>
     by_cases h1 : cand.rn == rnStar && cand.ct != aead.encrypt kStar honestResp [] nStar
-    · have h1' := h1
-      simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at h1'
-      have hneCt : cand.ct ≠ aead.encrypt kStar honestResp [] nStar := h1'.2
-      have hnotMem : (⟨cand.ct, [], nStar⟩ : Forgery (List Bool) (List Bool) (List Bool)) ∉
-          [⟨aead.encrypt kStar honestResp [] nStar, [], nStar⟩] := by
-        simp [hneCt]
-      simp [h1, hRNValid nStar nStar_mem, hnotMem, runWith_norm]
+    · have hneCt : cand.ct ≠ aead.encrypt kStar honestResp [] nStar :=
+        bne_iff_ne.mp ((Bool.and_eq_true _ _).mp h1).2
+      simp [h1, hRNValid nStar nStar_mem, hneCt, runWith_norm]
     · simp [h1, runWith_norm]
 
 private theorem eval_ohttpBindingFreshCiRed
@@ -733,26 +684,17 @@ private theorem eval_ohttpBindingFreshCiRed
   rw [NonceCipher.ciGame, NonceCipher.eval_intCtxtExperiment]
   simp_rw [encQueryCodec.runWith_adapt]
   simp only [ohttpBindingFreshCiRed, runWith_norm, pmf_norm]
-  rw [PMF.bind_comm (ProbComp.eval sampleRespKey)]
-  refine congrArg (PMF.bind _) (funext fun keys => ?_)
-  rw [PMF.bind_comm (ProbComp.eval sampleRespKey)]
-  refine congrArg (PMF.bind _) (funext fun encOut => ?_)
-  rw [PMF.bind_comm (ProbComp.eval sampleRespKey)]
-  refine congrArg (PMF.bind _) (funext fun rnStar => ?_)
-  rw [PMF.bind_comm (ProbComp.eval sampleRespKey)]
-  refine congrArg (PMF.bind _) (funext fun kStar => ?_)
-  rw [PMF.bind_comm (ProbComp.eval sampleRespKey)]
-  refine congrArg (PMF.bind _) (funext fun nStar => ?_)
-  rw [PMF.bind_comm (ProbComp.eval sampleRespKey)]
-  refine congrArg (PMF.bind _) (funext fun out => ?_)
+  pmf_swap with keys encOut rnStar
+  conv_lhs => rw [PMF.bind_comm]
+  peel_binds kStar
+  pmf_swap with nStar out
   cases out with
   | none => simp [PMF.bind_const]
   | some cand =>
     by_cases hne : cand.rn != rnStar
     · simp only [hne, ↓reduceIte, runWith_norm, pmf_norm]
-      refine congrArg (PMF.bind _) (funext fun kCand =>
-        PMF.bind_congr_on_support _ _ _ fun nCand hnCand => ?_)
-      simp [hRNValid nCand hnCand]
+      peel_binds kCand nCand
+      simp [hRNValid nCand nCand_mem]
     · simp [hne, PMF.bind_const]
 
 /-- **Concrete 5-hop OHTTP Request-Response Binding reduction:** bounds the forgery probability of
@@ -817,41 +759,17 @@ theorem ohttpBinding_succProb_le
     (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false)
   let g3 := ProbComp.eval (bindingIdealGame E aead sampleRN sampleRespKey sampleRespNonce
     validResp honestResp A)
-  have hAdv01 : Game.advantage g0 g1 = Experiment.advantage
-      (E.cpaExperiment sampleSS
-        (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) false)
-      (E.cpaExperiment sampleSS
-        (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) true) := by
-    simp only [Experiment.advantage, g0, g1, eval_ohttpBindingKemRed]
-  have hAdv12 : Game.advantage g1 g2 = Experiment.advantage
-      (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS (ohttpSampleExpAsPair sampleExpSec)
-        (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A) false)
-      (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS (ohttpSampleExpAsPair sampleExpSec)
-        (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A) true) := by
-    simp only [Experiment.advantage, g1, g2,
-      eval_ohttpBindingExpKdfRed_false E sampleSS sampleExpSec expKs respKdf aead sampleRN
-        validResp infoStar honestResp hExpCap A,
-      eval_ohttpBindingExpKdfRed_true E sampleSS sampleExpSec expKs respKdf aead sampleRN
-        sampleRespKey sampleRespNonce validResp infoStar honestResp hExpSupp hRespKnCap A]
-  have hAdv23 : Game.advantage g2 g3 = Experiment.advantage
-      (kdfPrfExperiment respKdf sampleExpSec (ohttpSampleRespKN sampleRespKey sampleRespNonce)
-        (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false)
-      (kdfPrfExperiment respKdf sampleExpSec (ohttpSampleRespKN sampleRespKey sampleRespNonce)
-        (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) true) := by
-    simp only [Experiment.advantage, g2, g3,
-      eval_ohttpBindingRespKdfRed_true E sampleExpSec respKdf aead sampleRN sampleRespKey
-        sampleRespNonce validResp honestResp hRespKnSupp A]
+  let sameCI := ProbComp.eval (aead.ciGame sampleRespKey validResp validRespNonce
+    (ohttpBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp honestResp
+      ctCap A))
+  let freshCI := ProbComp.eval (aead.ciGame sampleRespKey validResp validRespNonce
+    (ohttpBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp honestResp A))
   have hIdealLe : Game.succProbability g3 ≤
-      Game.succProbability (ProbComp.eval (aead.ciGame sampleRespKey validResp validRespNonce
-        (ohttpBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp honestResp
-          ctCap A))) +
-      Game.succProbability (ProbComp.eval (aead.ciGame sampleRespKey validResp validRespNonce
-        (ohttpBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
-          honestResp A))) := by
-    rw [eval_ohttpBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
-      validRespNonce honestResp hHonestValid hRNValid hCtCap A,
-      eval_ohttpBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
-      validRespNonce honestResp hRNValid A]
+      Game.succProbability sameCI + Game.succProbability freshCI := by
+    rw [show sameCI = _ from eval_ohttpBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce
+        validResp validRespNonce honestResp hHonestValid hRNValid hCtCap A,
+      show freshCI = _ from eval_ohttpBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce
+        validResp validRespNonce honestResp hRNValid A]
     simp only [g3, bindingIdealGame, ProbComp.eval_bind]
     refine Game.succProbability_bind_le_add_on_support _ fun keys _ =>
       Game.succProbability_bind_le_add_on_support _ fun encOut _ =>
@@ -865,16 +783,39 @@ theorem ohttpBinding_succProb_le
       by_cases hEq : (cand.rn, cand.ct) == (rnStar, aead.encrypt kStar honestResp [] nStar)
       · simp [hEq, Game.succProbability_pure_false]
       · by_cases hSame : cand.rn == rnStar
-        · have hneCt : (cand.ct != aead.encrypt kStar honestResp [] nStar) = true := by
-            simp only [bne_iff_ne, ne_eq]
-            intro hc
-            exact hEq (by simp [eq_of_beq hSame, hc])
+        · have hneCt : (cand.ct != aead.encrypt kStar honestResp [] nStar) = true :=
+            bne_iff_ne.mpr fun hc => hEq (by simp [eq_of_beq hSame, hc])
           simp [hEq, hSame, hneCt]
-        · have hneRn : (cand.rn != rnStar) = true := by simp [bne, hSame]
-          simp [hEq, hSame, hneRn, Game.succProbability_pure_false, PMF.map, Function.comp_def]
+        · simp [hEq, hSame, bne, Game.succProbability_pure_false, PMF.map, Function.comp_def]
   have h01 := Game.succProbability_le_add_of_advantage_le (g₀ := g0) (g₁ := g1) le_rfl
   have h12 := Game.succProbability_le_add_of_advantage_le (g₀ := g1) (g₁ := g2) le_rfl
   have h23 := Game.succProbability_le_add_of_advantage_le (g₀ := g2) (g₁ := g3) le_rfl
+  have hAdv01 : Game.advantage g0 g1 = Experiment.advantage
+      (E.cpaExperiment sampleSS
+        (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) false)
+      (E.cpaExperiment sampleSS
+        (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) true) := by
+    simp only [Experiment.advantage, g0, g1, eval_ohttpBindingKemRed]
+  have hAdv12 : Game.advantage g1 g2 = Experiment.advantage
+      (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS (ohttpSampleExpAsPair sampleExpSec)
+        (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A) false)
+      (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS (ohttpSampleExpAsPair sampleExpSec)
+        (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A)
+        true) := by
+    simp only [Experiment.advantage, g1, g2,
+      eval_ohttpBindingExpKdfRed E sampleSS sampleExpSec expKs respKdf aead sampleRN sampleRespKey
+        sampleRespNonce validResp infoStar honestResp hExpCap hExpSupp hRespKnCap A false,
+      eval_ohttpBindingExpKdfRed E sampleSS sampleExpSec expKs respKdf aead sampleRN sampleRespKey
+        sampleRespNonce validResp infoStar honestResp hExpCap hExpSupp hRespKnCap A true,
+      Bool.false_eq_true, ↓reduceIte]
+  have hAdv23 : Game.advantage g2 g3 = Experiment.advantage
+      (kdfPrfExperiment respKdf sampleExpSec (ohttpSampleRespKN sampleRespKey sampleRespNonce)
+        (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false)
+      (kdfPrfExperiment respKdf sampleExpSec (ohttpSampleRespKN sampleRespKey sampleRespNonce)
+        (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) true) := by
+    simp only [Experiment.advantage, g2, g3,
+      eval_ohttpBindingRespKdfRed_true E sampleExpSec respKdf aead sampleRN sampleRespKey
+        sampleRespNonce validResp honestResp hRespKnSupp A]
   rw [hAdv01] at h01
   rw [hAdv12] at h12
   rw [hAdv23] at h23
@@ -971,6 +912,30 @@ private theorem isPPTOn_runLazyCross
   unfold runLazyCross
   exact hRun.map (.fst (encSilentOption encOHTTPBindingForgery) _)
 
+private theorem isPPTOn_ohttpBindingCrossRun
+    (respKdf : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validResp : List Bool → Bool)
+    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
+    (hRespKdf : ComputableInPolyTime (fun p : List Bool × List Bool => respKdf p.1 p.2)
+      (encProd encBits encBits) (encProd encBits encBits))
+    (hEnc : ComputableInPolyTime
+      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
+        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
+      encAEADInputBits encBits)
+    (hValidResp : ComputableInPolyTime validResp encBits encBool)
+    (hA : IsOraclePPTOn encOHTTPBindingInput (encSilentOption encOHTTPBindingForgery) A) :
+    IsPPTOn (encProd (encProd encOHTTPBindingInput encBits) encBits)
+      (encSilentOption encOHTTPBindingForgery)
+      (fun p : (OHTTPBindingInput × List Bool) × List Bool =>
+        (A p.1.1).run fun req =>
+          pure (ohttpBindingCrossOracle respKdf aead validResp p.1.2 p.2 req)) :=
+  hA.isPPTOn_run (input := encProd (encProd encOHTTPBindingInput encBits) encBits)
+    (operationEncoding := encUnit) (prepare := fun p => p.1.1) (by realize_ppt)
+    ((ohttpBindingCrossOracle_polyTime respKdf aead validResp hRespKdf hEnc hValidResp).comp
+      (g := fun p : ((OHTTPBindingInput × List Bool) × List Bool) × (Unit × List Bool) =>
+        ((p.1.1.2, p.1.2), p.2)) (by realize_ppt)).isPPTOn
+
 /-- **Strict-PPT certificate for `ohttpBindingKemRed`.** -/
 theorem isPPTOn_ohttpBindingKemRed
     (expKs : List Bool → List Bool → List Bool)
@@ -996,16 +961,7 @@ theorem isPPTOn_ohttpBindingKemRed
     (hA : IsOraclePPTOn encOHTTPBindingInput (encSilentOption encOHTTPBindingForgery) A) :
     IsPPTOn encKEMChallengeBits encBool
       (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) := by
-  have hO := ohttpBindingCrossOracle_polyTime respKdf aead validResp hRespKdf hEnc hValidResp
-  have hRun : IsPPTOn (encProd (encProd encOHTTPBindingInput encBits) encBits)
-      (encSilentOption encOHTTPBindingForgery)
-      (fun p : (OHTTPBindingInput × List Bool) × List Bool =>
-        (A p.1.1).run fun req =>
-          pure (ohttpBindingCrossOracle respKdf aead validResp p.1.2 p.2 req)) :=
-    hA.isPPTOn_run (input := encProd (encProd encOHTTPBindingInput encBits) encBits)
-      (operationEncoding := encUnit) (prepare := fun p => p.1.1) (by realize_ppt)
-      (hO.comp (g := fun p : ((OHTTPBindingInput × List Bool) × List Bool) × (Unit × List Bool) =>
-        ((p.1.1.2, p.1.2), p.2)) (by realize_ppt)).isPPTOn
+  have hRun := isPPTOn_ohttpBindingCrossRun respKdf aead validResp A hRespKdf hEnc hValidResp hA
   unfold ohttpBindingKemRed
   realize_ppt
 
@@ -1035,16 +991,7 @@ theorem isOraclePPTOn_ohttpBindingExpKdfRed
     IsOraclePPTOn encUnit encBool
       (fun _ => ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp
         expCap A) := by
-  have hO := ohttpBindingCrossOracle_polyTime respKdf aead validResp hRespKdf hEnc hValidResp
-  have hRun : IsPPTOn (encProd (encProd encOHTTPBindingInput encBits) encBits)
-      (encSilentOption encOHTTPBindingForgery)
-      (fun p : (OHTTPBindingInput × List Bool) × List Bool =>
-        (A p.1.1).run fun req =>
-          pure (ohttpBindingCrossOracle respKdf aead validResp p.1.2 p.2 req)) :=
-    hA.isPPTOn_run (input := encProd (encProd encOHTTPBindingInput encBits) encBits)
-      (operationEncoding := encUnit) (prepare := fun p => p.1.1) (by realize_ppt)
-      (hO.comp (g := fun p : ((OHTTPBindingInput × List Bool) × List Bool) × (Unit × List Bool) =>
-        ((p.1.1.2, p.1.2), p.2)) (by realize_ppt)).isPPTOn
+  have hRun := isPPTOn_ohttpBindingCrossRun respKdf aead validResp A hRespKdf hEnc hValidResp hA
   unfold ohttpBindingExpKdfRed
   realize_ppt
 

@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.AEAD.Chunked
 public import CslibFrontier.Crypto.Protocols.OHTTP.Spec
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Chunked Oblivious HTTP (`draft-ietf-ohai-chunked-ohttp`): Streaming Spec & Truncation Counterexample

@@ -9,20 +9,15 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Domain
 public import CslibFrontier.Crypto.Protocols.OHTTP.BindingCore
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -287,44 +282,35 @@ private theorem eval_ohttpRespBindingToPrfRed_real
         honestResp A n) := by
   simp only [prfRealGameOn, ohttpRespBindingToPrfRed, ohttpRespBindingGame,
     BitString.eval_sampleList, runWith_norm, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun sec hsec =>
-    PMF.bind_congr_on_support _ _ _ fun encStar henc =>
-      PMF.bind_congr_on_support _ _ _ fun rnStar hrn => ?_
-  have hsecLen := BitString.length_of_mem_support_uniformList hsec
-  have hencLen := BitString.length_of_mem_support_uniformList henc
-  have hrnLen := BitString.length_of_mem_support_uniformList hrn
-  have hvalid (e r : List Bool) (he : e.length = encLen n) (hr : r.length = rnLen n) :
-      ohttpSaltValid encLen rnLen n (e ++ r) = true := by
-    simp [ohttpSaltValid, he, hr]
+  peel_binds sec encStar rnStar
+  have hsecLen := BitString.length_of_mem_support_uniformList sec_mem
+  have hencLen := BitString.length_of_mem_support_uniformList encStar_mem
+  have hrnLen := BitString.length_of_mem_support_uniformList rnStar_mem
   have htake (e r : List Bool) (he : e.length = encLen n) (hr : r.length = rnLen n) :
-      List.take (keyLen n + nonceLen n) (respKdf sec (e ++ r)) = respKdf sec (e ++ r) := by
-    apply List.take_of_length_le
-    have hEq := hLen sec (e ++ r) (by simpa [hsecLen] using hvalid e r he hr)
-    rw [hsecLen] at hEq
-    exact hEq.le
-  simp only [prfOracleOn, hvalid encStar rnStar hencLen hrnLen, ↓reduceIte,
-    htake encStar rnStar hencLen hrnLen]
+      ohttpSaltValid encLen rnLen n (e ++ r) = true ∧
+        List.take (keyLen n + nonceLen n) (respKdf sec (e ++ r)) = respKdf sec (e ++ r) := by
+    have hv : ohttpSaltValid encLen rnLen n (e ++ r) = true := by simp [ohttpSaltValid, he, hr]
+    have hEq := hLen sec (e ++ r) (by simpa [hsecLen] using hv)
+    exact ⟨hv, List.take_of_length_le (by rw [hsecLen] at hEq; exact hEq.le)⟩
+  simp only [prfOracleOn, (htake encStar rnStar hencLen hrnLen).1, ↓reduceIte,
+    (htake encStar rnStar hencLen hrnLen).2]
   congr 1
   · congr 2
     funext req
     dsimp only [respBindingPrfHandler, ohttpRespBindingCrossOracle]
     split_ifs with hcond
     · simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hcond
-      simp [runWith_norm, hvalid _ _ hcond.1.1.1 hcond.1.1.2,
-        htake _ _ hcond.1.1.1 hcond.1.1.2]
+      simp [runWith_norm, htake _ _ hcond.1.1.1 hcond.1.1.2]
     · simp [runWith_norm]
   · funext out
     cases out with
     | none => simp [runWith_norm]
     | some cand =>
-      by_cases hcond : cand.rn.length == rnLen n &&
-          (cand.rn, cand.ct) != (rnStar, (aead n).encrypt ((respKdf sec (encStar ++ rnStar)).take
-            (keyLen n)) (honestResp n) [] ((respKdf sec (encStar ++ rnStar)).drop (keyLen n)))
-      · have hcond' := hcond
-        simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hcond'
-        simp [hcond, runWith_norm, hvalid _ _ hencLen hcond'.1,
-          htake _ _ hencLen hcond'.1]
-      · simp [hcond, runWith_norm]
+      dsimp only
+      split_ifs with hcond
+      · simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hcond
+        simp [runWith_norm, htake _ _ hencLen hcond.1]
+      · simp [runWith_norm]
 
 private theorem lazyAsymCross_cache_inv
     {encLen rnLen keyLen nonceLen : ℕ → ℕ}
@@ -380,25 +366,37 @@ private theorem lazyAsymCross_handler_bisim
   dsimp only
   split_ifs with hcond
   · simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hcond
-    have hqe : qe.length = encLen n := hcond.1.1.1
-    have hqr : qr.length = rnLen n := hcond.1.1.2
-    have hne : qe ≠ encStar := hcond.1.2
     have hval : ohttpSaltValid encLen rnLen n (qe ++ qr) = true := by
-      simp [ohttpSaltValid, hqe, hqr]
+      simp [ohttpSaltValid, hcond.1.1.1, hcond.1.1.2]
     have hsaltNe : (qe ++ qr == encStar ++ rnStar) = false :=
-      beq_eq_false_iff_ne.mpr (append_ne_of_prefix_ne (hqe.trans hencLen.symm) hne)
+      beq_eq_false_iff_ne.mpr (append_ne_of_prefix_ne (hcond.1.1.1.trans hencLen.symm) hcond.1.2)
     simp only [runWith_norm, cachedRandomFunctionOracle, eval_cachedSamplerOracle,
       cachedDistOracle, hval, ↓reduceIte, Cslib.memoize, BitString.eval_sampleList,
       List.lookup_append, List.lookup, hsaltNe, Option.or_none, pmf_norm]
     cases hcl : cache.lookup (qe ++ qr) with
-    | some w =>
-      have hlen := (hinv _ (List.mem_of_lookup_eq_some hcl)).2
-      simp [List.take_of_length_le hlen.le]
+    | some w => simp [List.take_of_length_le (hinv _ (List.mem_of_lookup_eq_some hcl)).2.le]
     | none =>
       simp only [pmf_norm, List.cons_append]
-      refine PMF.bind_congr_on_support _ _ _ fun kn hkn => ?_
-      rw [List.take_of_length_le (BitString.length_of_mem_support_uniformList hkn).le]
+      peel_binds kn
+      rw [List.take_of_length_le (BitString.length_of_mem_support_uniformList kn_mem).le]
   · simp [runWith_norm]
+
+private theorem bind_uniformList_add_take_drop {α : Type} (kLen nLen : ℕ)
+    (f : List Bool → List Bool → List Bool → PMF α) :
+    (BitString.uniformList (kLen + nLen)).bind
+        (fun kn => f kn ((List.take (kLen + nLen) kn).take kLen)
+          ((List.take (kLen + nLen) kn).drop kLen)) =
+      (BitString.uniformList kLen).bind fun k =>
+        (BitString.uniformList nLen).bind fun r => f (k ++ r) k r := by
+  rw [BitString.uniformList_add, PMF.bind_bind]
+  peel_binds k
+  rw [PMF.bind_map]
+  peel_binds r
+  have hkL := BitString.length_of_mem_support_uniformList k_mem
+  have hrL := BitString.length_of_mem_support_uniformList r_mem
+  simp [List.take_of_length_le (by simp [hkL, hrL] : (k ++ r).length ≤ kLen + nLen),
+    show (k ++ r).take kLen = k by rw [← hkL, List.take_left],
+    show (k ++ r).drop kLen = r by rw [← hkL, List.drop_left]]
 
 private theorem eval_ohttpRespBindingPrfIdeal
     (encLen rnLen keyLen nonceLen : ℕ → ℕ)
@@ -430,47 +428,36 @@ private theorem eval_ohttpRespBindingPrfIdeal
   simp only [prfIdealGameOn, ohttpRespBindingToPrfRed, runLazyAsymCross,
     ProbOracleComp.eval_run_interpret_eq_runWith, cachedRandomFunctionOracle,
     eval_cachedSamplerOracle, BitString.eval_sampleList, runWith_norm, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun encStar henc =>
-    PMF.bind_congr_on_support _ _ _ fun rnStar hrn => ?_
-  have hencLen := BitString.length_of_mem_support_uniformList henc
-  have hrnLen := BitString.length_of_mem_support_uniformList hrn
+  peel_binds encStar rnStar
+  have hencLen := BitString.length_of_mem_support_uniformList encStar_mem
+  have hrnLen := BitString.length_of_mem_support_uniformList rnStar_mem
   have hvalStar : ohttpSaltValid encLen rnLen n (encStar ++ rnStar) = true := by
     simp [ohttpSaltValid, hencLen, hrnLen]
   simp only [cachedDistOracle, hvalStar, ↓reduceIte, Cslib.memoize, List.lookup_nil, pmf_norm]
-  conv_lhs => arg 1; rw [BitString.uniformList_add (keyLen n) (nonceLen n)]
-  rw [PMF.bind_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun kStar hkStar => ?_
-  rw [PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun nStar hnStar => ?_
-  have hkLen := BitString.length_of_mem_support_uniformList hkStar
-  have hnLen := BitString.length_of_mem_support_uniformList hnStar
+  rw [bind_uniformList_add_take_drop (keyLen n) (nonceLen n) fun kn kStar nStar => _]
+  peel_binds kStar nStar
+  have hkLen := BitString.length_of_mem_support_uniformList kStar_mem
+  have hnLen := BitString.length_of_mem_support_uniformList nStar_mem
   have htakeStar : List.take (keyLen n + nonceLen n) (kStar ++ nStar) = kStar ++ nStar :=
     List.take_of_length_le (by simp [hkLen, hnLen])
   have htk : (kStar ++ nStar).take (keyLen n) = kStar := by rw [← hkLen, List.take_left]
   have hdn : (kStar ++ nStar).drop (keyLen n) = nStar := by rw [← hkLen, List.drop_left]
-  simp only [Function.comp_def, htakeStar, htk, hdn]
-  set ctHonest := (aead n).encrypt kStar (honestResp n) [] nStar
-  set inv : List (List Bool × List Bool) → Prop :=
+  simp only [htakeStar, htk, hdn]
+  let ctHonest := (aead n).encrypt kStar (honestResp n) [] nStar
+  let inv : List (List Bool × List Bool) → Prop :=
     fun c => ∀ e ∈ c, (∀ rn, e.1 ≠ encStar ++ rn) ∧ e.2.length = keyLen n + nonceLen n
-  have hbisim := ProbOracleComp.runWith_map_state_of_invariant
-    (fun req c => ProbComp.eval (lazyAsymCrossHandler encLen rnLen keyLen nonceLen aead
-      validResp n encStar req c))
-    (fun req c => ProbOracleComp.runWith
-      (fun r s => cachedDistOracle (ohttpSaltValid encLen rnLen n)
-        (BitString.uniformList (keyLen n + nonceLen n)) r.2 s)
-      (respBindingPrfHandler encLen rnLen keyLen nonceLen aead validResp n encStar req) c)
+  have hbisim := ProbOracleComp.runWith_map_state_of_invariant _ _
     (fun c => c ++ [(encStar ++ rnStar, kStar ++ nStar)]) inv
-    (lazyAsymCross_cache_inv hencLen)
-    (lazyAsymCross_handler_bisim hencLen)
-    (A n (encProd encBits (encProd encBits encBits) (encStar, rnStar, ctHonest))) []
-    (by simp [inv])
+    (lazyAsymCross_cache_inv (rnLen := rnLen) (aead := aead) (validResp := validResp) hencLen)
+    (lazyAsymCross_handler_bisim (rnLen := rnLen) (aead := aead) (validResp := validResp) hencLen)
+    (A n (encProd encBits (encProd encBits encBits) (encStar, rnStar, ctHonest))) [] (by simp [inv])
   simp only [List.nil_append, cachedDistOracle, Cslib.memoize, PMF.monad_pure_eq_pure,
     PMF.monad_bind_eq_bind] at hbisim
   rw [← hbisim, PMF.bind_map, ProbOracleComp.eval_runState]
   simp only [Function.comp_def]
-  refine PMF.bind_congr_on_support _ _ _ fun res hres => ?_
+  peel_binds res
   have hresInv : inv res.2 := ProbOracleComp.runWith_invariant _ inv
-    (lazyAsymCross_cache_inv hencLen) _ [] (by simp [inv]) res.1 res.2 hres
+    (lazyAsymCross_cache_inv hencLen) _ [] (by simp [inv]) res.1 res.2 res_mem
   cases hcand : res.1 with
   | none => simp [runWith_norm, pmf_norm]
   | some cand =>
@@ -478,27 +465,19 @@ private theorem eval_ohttpRespBindingPrfIdeal
     split_ifs with hcond hSame
     · have hnoneStar := List.lookup_eq_none_of_forall_ne fun e he => (hresInv e he).1 rnStar
       simp only [runWith_norm, eq_of_beq hSame, hvalStar, ↓reduceIte, List.lookup_append,
-        hnoneStar, List.lookup, beq_self_eq_true, Option.none_or, htakeStar, htk, hdn, pmf_norm]
+        hnoneStar, List.lookup, beq_self_eq_true, Option.none_or, htakeStar,
+        show (kStar ++ nStar).take (keyLen n) = kStar by rw [← hkLen, List.take_left],
+        show (kStar ++ nStar).drop (keyLen n) = nStar by rw [← hkLen, List.drop_left], pmf_norm]
     · simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hcond
       have hvalC : ohttpSaltValid encLen rnLen n (encStar ++ cand.rn) = true := by
         simp [ohttpSaltValid, hencLen, hcond.1]
       have hnone := List.lookup_eq_none_of_forall_ne fun e he => (hresInv e he).1 cand.rn
-      have hneRn : cand.rn ≠ rnStar := fun h => hSame (beq_iff_eq.mpr h)
       have hsaltNe : (encStar ++ cand.rn == encStar ++ rnStar) = false :=
-        beq_eq_false_iff_ne.mpr fun h => hneRn (List.append_cancel_left h)
+        beq_eq_false_iff_ne.mpr fun h => hSame (beq_iff_eq.mpr (List.append_cancel_left h))
       simp only [runWith_norm, hvalC, ↓reduceIte, List.lookup_append, hnone, List.lookup, hsaltNe,
         Option.none_or, pmf_norm]
-      rw [BitString.uniformList_add (keyLen n) (nonceLen n), PMF.bind_bind]
-      refine PMF.bind_congr_on_support _ _ _ fun kC hkC => ?_
-      rw [PMF.bind_map]
-      refine PMF.bind_congr_on_support _ _ _ fun nC hnC => ?_
-      have hkCLen := BitString.length_of_mem_support_uniformList hkC
-      have hnCLen := BitString.length_of_mem_support_uniformList hnC
-      have htakeC : List.take (keyLen n + nonceLen n) (kC ++ nC) = kC ++ nC :=
-        List.take_of_length_le (by simp [hkCLen, hnCLen])
-      have htkC : (kC ++ nC).take (keyLen n) = kC := by rw [← hkCLen, List.take_left]
-      have hdnC : (kC ++ nC).drop (keyLen n) = nC := by rw [← hkCLen, List.drop_left]
-      simp [htakeC, htkC, hdnC]
+      exact bind_uniformList_add_take_drop (keyLen n) (nonceLen n) fun _ kC nC =>
+        PMF.pure ((aead n).decrypt kC cand.ct [] nC).isSome
     · simp [runWith_norm, pmf_norm]
 
 private theorem eval_ohttpRespBindingSameCiRed
@@ -532,31 +511,23 @@ private theorem eval_ohttpRespBindingSameCiRed
   peel_binds kStar nStar
   have hkLen := BitString.length_of_mem_support_uniformList kStar_mem
   have hnLen := BitString.length_of_mem_support_uniformList nStar_mem
-  have hdecQ : encQueryCodec.decodeQuery
-      ((), encEncQuery encBits encBits encBits ⟨honestResp n, [], nStar⟩) =
-      some ⟨honestResp n, [], nStar⟩ := by
-    rw [encQueryCodec.decodeQuery_eq_some_iff]; rfl
-  rw [encQueryCodec.functionOracle_stateT_of_some _ hdecQ]
-  have htake : List.take (ctCap n + 1)
-      (encSilentOption encBits (some ((aead n).encrypt kStar (honestResp n) [] nStar))) =
-      encSilentOption encBits (some ((aead n).encrypt kStar (honestResp n) [] nStar)) :=
-    take_encSilentOption_of_le encBits
-      (fun _ h => by cases h; exact hCtCap n kStar hkLen nStar hnLen)
+  rw [encQueryCodec.functionOracle_stateT_of_some _
+    ((encQueryCodec.decodeQuery_eq_some_iff
+      ((), encEncQuery encBits encBits encBits ⟨honestResp n, [], nStar⟩)
+      ⟨honestResp n, [], nStar⟩).mpr rfl)]
+  have htake := take_encSilentOption_some_of_le (hCtCap n kStar hkLen nStar hnLen)
   simp only [NonceCipher.intCtxtOracle, hHonestValid n, hnLen, beq_self_eq_true,
     List.not_mem_nil, not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte, encQueryCodec,
     pmf_norm, htake, (Decoder.option Decoder.bits).decode_enc, runWith_norm]
-  refine congrArg (PMF.bind _) (funext fun out => ?_)
+  peel_binds out
   cases out with
   | none => simp [runWith_norm]
   | some cand =>
     by_cases h1 : cand.rn.length == rnLen n && cand.rn == rnStar &&
         cand.ct != (aead n).encrypt kStar (honestResp n) [] nStar
-    · have h1' := h1
-      simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at h1'
-      have hnotMem : (⟨cand.ct, [], nStar⟩ : Forgery (List Bool) (List Bool) (List Bool)) ∉
-          [⟨(aead n).encrypt kStar (honestResp n) [] nStar, [], nStar⟩] := by
-        simp [h1'.2]
-      simp [h1, hnLen, hnotMem, runWith_norm]
+    · have hne : cand.ct ≠ (aead n).encrypt kStar (honestResp n) [] nStar :=
+        bne_iff_ne.mp ((Bool.and_eq_true _ _).mp h1).2
+      simp [h1, hnLen, hne, runWith_norm]
     · simp [h1, runWith_norm]
 
 private theorem eval_ohttpRespBindingFreshCiRed
@@ -587,24 +558,17 @@ private theorem eval_ohttpRespBindingFreshCiRed
   rw [NonceCipher.ciGame, NonceCipher.eval_intCtxtExperiment]
   simp_rw [encQueryCodec.runWith_adapt]
   simp only [ohttpRespBindingFreshCiRed, BitString.eval_sampleList, runWith_norm, pmf_norm]
-  rw [PMF.bind_comm (BitString.uniformList (keyLen n))]
-  refine congrArg (PMF.bind _) (funext fun encStar => ?_)
-  rw [PMF.bind_comm (BitString.uniformList (keyLen n))]
-  refine congrArg (PMF.bind _) (funext fun rnStar => ?_)
-  rw [PMF.bind_comm (BitString.uniformList (keyLen n))]
-  refine congrArg (PMF.bind _) (funext fun kStar => ?_)
-  rw [PMF.bind_comm (BitString.uniformList (keyLen n))]
-  refine congrArg (PMF.bind _) (funext fun nStar => ?_)
-  rw [PMF.bind_comm (BitString.uniformList (keyLen n))]
-  refine congrArg (PMF.bind _) (funext fun out => ?_)
+  pmf_swap with encStar rnStar
+  conv_lhs => rw [PMF.bind_comm]
+  peel_binds kStar
+  pmf_swap with nStar out
   cases out with
   | none => simp [PMF.bind_const]
   | some cand =>
     by_cases h1 : cand.rn.length == rnLen n && cand.rn != rnStar
     · simp only [h1, ↓reduceIte, BitString.eval_sampleList, runWith_norm, pmf_norm]
-      refine congrArg (PMF.bind _) (funext fun kC =>
-        PMF.bind_congr_on_support _ _ _ fun nC hnC => ?_)
-      simp [BitString.length_of_mem_support_uniformList hnC]
+      peel_binds kC nC
+      simp [BitString.length_of_mem_support_uniformList nC_mem]
     · simp [h1, PMF.bind_const]
 
 private theorem succProb_respBindingPrfIdeal_le
@@ -641,13 +605,8 @@ private theorem succProb_respBindingPrfIdeal_le
     by_cases hlen : cand.rn.length == rnLen n
     · by_cases hEq : (cand.rn, cand.ct) != (rnStar, (aead n).encrypt kStar (honestResp n) [] nStar)
       · by_cases hSame : cand.rn == rnStar
-        · have hneCt : (cand.ct != (aead n).encrypt kStar (honestResp n) [] nStar) = true := by
-            simp only [bne_iff_ne, ne_eq]
-            intro hc
-            have hpair :
-                (cand.rn, cand.ct) = (rnStar, (aead n).encrypt kStar (honestResp n) [] nStar) :=
-              Prod.ext (eq_of_beq hSame) hc
-            simp [hpair] at hEq
+        · have hneCt : (cand.ct != (aead n).encrypt kStar (honestResp n) [] nStar) = true :=
+            bne_iff_ne.mpr fun hc => by simp [eq_of_beq hSame, hc] at hEq
           simp [hlen, hEq, hSame, hneCt]
         · have hneRn : (cand.rn != rnStar) = true := by simp [bne, hSame]
           simp [hlen, hEq, hSame, hneRn, Game.succProbability_pure_false]
@@ -896,16 +855,9 @@ theorem ohttpRespBinding_negligible_of_prf_intCtxt
           n []))) := by
     rw [← eval_ohttpRespBindingToPrfRed_real encLen rnLen keyLen nonceLen respKdf hPRF.length_eq
       aead validResp honestResp A n]
-    have hStep1 := Game.succProbability_le_add_of_advantage_le
-      (g₀ := ProbComp.eval (prfRealGameOn (ohttpSaltValid encLen rnLen) respKdf
-        (ohttpRespBindingToPrfRed encLen rnLen keyLen nonceLen aead validResp honestResp A) n))
-      (g₁ := ProbComp.eval (prfIdealGameOn (ohttpSaltValid encLen rnLen)
-        (fun m => keyLen m + nonceLen m)
-        (ohttpRespBindingToPrfRed encLen rnLen keyLen nonceLen aead validResp honestResp A) n))
-      le_rfl
-    have hStep2 := succProb_respBindingPrfIdeal_le encLen rnLen keyLen nonceLen aead validResp
-      honestResp ctCap hHonestValid hCtCap A n
-    exact (hStep1.trans (add_le_add hStep2 le_rfl)).trans_eq (by ring)
+    exact ((Game.succProbability_le_add_of_advantage_le le_rfl).trans
+      (add_le_add (succProb_respBindingPrfIdeal_le encLen rnLen keyLen nonceLen aead validResp
+        honestResp ctCap hHonestValid hCtCap A n) le_rfl)).trans_eq (by ring)
   negligible using hBound
 
 /-! ### 5. Defensive Missing-`enc`-in-Salt Counterexample -/

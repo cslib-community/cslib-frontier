@@ -161,7 +161,7 @@ private noncomputable def lazyPhase2Handler
         let kn := (Decoder.pair Decoder.bits Decoder.bits).decode raw
         return (encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2), cache')
     else
-      pure (encSilentOption encBits (hpkeBaseOpenFn E reqKs aead ctx.sk q), cache)
+      pure (hpkeBasePhase1Oracle E reqKs aead ctx.sk req, cache)
 
 /-- Closed `ProbComp` Phase-2 execution using `lazyPhase2Handler`. -/
 private noncomputable def ohttpLazyPhase2
@@ -243,7 +243,7 @@ private def relayHpkeKdfPhase2Handler
     let rkn := (Decoder.pair Decoder.bits Decoder.bits).decode both.1
     pure (encSilentOption encBits (aead.decrypt rkn.1 q.ct q.aad rkn.2))
   else
-    pure (encSilentOption encBits (hpkeBaseOpenFn E reqKs aead sk q))
+    pure (hpkeBasePhase1Oracle E reqKs aead sk req)
 
 /-- **Explicit combined HPKE KDF `PRF` reduction** for coupled RFC 9458 Relay-Obliviousness
 (hidden-bit XOR distinguisher): queries the external KDF-PRF oracle at `choice.info` to obtain
@@ -350,7 +350,7 @@ private noncomputable def relayReqAeadPhase2Handler
         let kn := (Decoder.pair Decoder.bits Decoder.bits).decode raw
         return (encSilentOption encBits (aead.decrypt kn.1 q.ct q.aad kn.2), cache')
     else
-      pure (encSilentOption encBits (hpkeBaseOpenFn E reqKs aead st.sk q), cache)
+      pure (hpkeBasePhase1Oracle E reqKs aead st.sk req, cache)
 
 /-- **Explicit request one-time AEAD `IND-CCA2` reduction** for coupled RFC 9458
 Relay-Obliviousness: embeds the AEAD challenge into the request ciphertext while sealing `resp₀`
@@ -397,7 +397,7 @@ noncomputable def ohttpRelayRespCpaRed
     (sampleReqKN : ProbComp (List Bool × List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespNonce : ProbComp (List Bool))
-    (validReq validResp : List Bool → List Bool → Bool) (ctCap : ℕ)
+    (validReq validResp : List Bool → List Bool → Bool) (ctPad : ℕ)
     (A : OHTTPRelayAdv) : FunctionOracleComp Unit Bool := do
   let keys ← ProbOracleComp.sample E.keyGen
   let choice ← ProbOracleComp.sample ((A.choose keys.1).run fun req =>
@@ -408,8 +408,9 @@ noncomputable def ohttpRelayRespCpaRed
     let ctReq := aead.encrypt rkn.1 choice.req₁ choice.aad rkn.2
     let rn ← ProbOracleComp.sample sampleRN
     let respNonce ← ProbOracleComp.sample sampleRespNonce
-    let raw ← List.take (ctCap + 1) <$> ProbOracleComp.query
-      ((), delimit choice.resp₀ ++ delimit choice.resp₁ ++ delimit [] ++ respNonce)
+    let raw ← List.take (max choice.resp₀.length choice.resp₁.length + ctPad + 1) <$>
+      ProbOracleComp.query
+        ((), delimit choice.resp₀ ++ delimit choice.resp₁ ++ delimit [] ++ respNonce)
     match (Decoder.option Decoder.bits).decode raw with
     | none => return false
     | some ctResp =>
@@ -675,45 +676,6 @@ private theorem advantage_relayH1All_relayH1_le
   ennreal_to_real at hadv
   exact NNReal.coe_le_coe.mp (by simpa only [NNReal.coe_mul, NNReal.coe_natCast] using hadv)
 
-private theorem eval_relayHpkeKdf_false
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleSS : ProbComp (List Bool))
-    (reqKs : List Bool → List Bool → List Bool × List Bool)
-    (expKs : List Bool → List Bool → List Bool)
-    (sampleReqKN : ProbComp (List Bool × List Bool))
-    (sampleExpSec : ProbComp (List Bool))
-    (respKdf : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN : ProbComp (List Bool)) (validReq validResp : List Bool → List Bool → Bool)
-    {combCap : ℕ}
-    (hCombCap : ∀ ss info,
-      (encProd encBits encBits (ohttpCombinedKs reqKs expKs ss info)).length ≤ combCap)
-    (A : OHTTPRelayAdv) :
-    ProbComp.eval (kdfPrfExperiment (ohttpCombinedKs reqKs expKs) sampleSS
-        (ohttpSampleReqAndExp sampleReqKN sampleExpSec)
-        (ohttpRelayHpkeKdfRed E reqKs respKdf aead sampleRN validReq validResp combCap A) false) =
-      (PMF.uniformOfFintype Bool).bind fun b =>
-        (ProbComp.eval (relayH1 E sampleSS reqKs expKs respKdf aead sampleRN validReq validResp
-          A b)).map fun g => g ^^ b := by
-  simp only [kdfPrfExperiment, ohttpRelayHpkeKdfRed, relayH1, relayH1Phase2, relayH1Phase1Oracle,
-    ohttpCombinedKs, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform,
-    apply_ite (OracleComp.evalWith _), apply_ite ProbComp.eval, runWith_norm, pmf_norm]
-  pmf_swap with b keys ss choice
-  cases validReq choice.req₀ choice.req₁ && validResp choice.resp₀ choice.resp₁
-  · simp [PMF.bind_const, PMF.map]
-  · simp only [↓reduceIte, runWith_norm, pmf_norm]
-    have htake (info : List Bool) := List.take_of_length_le (hCombCap ss info)
-    simp only [ohttpCombinedKs] at htake
-    simp only [htake, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-    refine congrArg (PMF.bind _) (funext fun encOut =>
-      congrArg (PMF.bind _) (funext fun rn => ?_))
-    congr 1
-    congr 2
-    funext req
-    dsimp only [relayHpkeKdfPhase2Handler]
-    split_ifs <;> simp only [runWith_norm, pmf_norm, htake,
-      (Decoder.pair Decoder.bits Decoder.bits).decode_enc, hpkeBasePhase1Oracle]
-
 /-- Strip the challenge `infoStar` entry and project away the unused exporter secret component from
 each combined HPKE KDF cache entry. -/
 private def stripExpCache (infoStar : List Bool) (c : List (List Bool × List Bool)) :
@@ -768,12 +730,11 @@ private theorem hpkeKdfPhase2_cache_inv
       c).support) :
     (∀ e ∈ c', e.2.length ≤ combCap) ∧ c'.lookup infoStar = some wStar := by
   dsimp only [relayHpkeKdfPhase2Handler] at hmem
-  split_ifs at hmem with h1 h2
-  · simp only [runWith_norm, pmf_norm] at hmem
-    supp_cases hmem
+  split_ifs at hmem with h1 h2 <;> simp only [runWith_norm, pmf_norm] at hmem
+  · supp_cases hmem
     exact hinv
-  · simp only [runWith_norm, cachedDistOracle, ↓reduceIte, Cslib.memoize, ohttpSampleReqAndExp,
-      ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm] at hmem
+  · simp only [cachedDistOracle, ↓reduceIte, Cslib.memoize, ohttpSampleReqAndExp,
+      ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm] at hmem
     cases hlook : c.lookup (decHPKEBaseQuery.decode req.2).info with
     | some w =>
       simp only [hlook, pmf_norm] at hmem
@@ -781,14 +742,12 @@ private theorem hpkeKdfPhase2_cache_inv
       exact hinv
     | none =>
       have hne : (decHPKEBaseQuery.decode req.2).info ≠ infoStar := fun heq => by
-        rw [heq, hinv.2] at hlook
-        cases hlook
+        simp [heq, hinv.2] at hlook
       simp only [hlook, pmf_norm] at hmem
       supp_cases hmem with ⟨rkn', hrkn', es', hes', _, rfl⟩
-      refine ⟨List.forall_mem_cons.mpr ⟨hCombSupp rkn' hrkn' es' hes', hinv.1⟩, ?_⟩
-      simp [List.lookup, beq_eq_false_iff_ne.mpr hne.symm, hinv.2]
-  · simp only [runWith_norm, pmf_norm] at hmem
-    supp_cases hmem
+      exact ⟨List.forall_mem_cons.mpr ⟨hCombSupp rkn' hrkn' es' hes', hinv.1⟩, by
+        simp [List.lookup, beq_eq_false_iff_ne.mpr hne.symm, hinv.2]⟩
+  · supp_cases hmem
     exact hinv
 
 private theorem hpkeKdfPhase2_bisim
@@ -836,31 +795,15 @@ private theorem hpkeKdfPhase2_bisim
     | none =>
       simp only [Option.map_none, pmf_norm, stripExpCache_cons_of_ne hne]
       refine PMF.bind_congr_on_support _ _ _ fun rkn' hrkn' => ?_
-      have hbody : ∀ es' ∈ (ProbComp.eval sampleExpSec).support,
-          PMF.pure
-            (encSilentOption encBits (aead.decrypt
-              ((Decoder.pair Decoder.bits Decoder.bits).decode
-                ((Decoder.pair Decoder.bits Decoder.bits).decode
-                  (List.take combCap
-                    (encProd encBits encBits (encProd encBits encBits rkn', es')))).1).1
-              qc qa
-              ((Decoder.pair Decoder.bits Decoder.bits).decode
-                ((Decoder.pair Decoder.bits Decoder.bits).decode
-                  (List.take combCap
-                    (encProd encBits encBits (encProd encBits encBits rkn', es')))).1).2),
-            (qi, ((Decoder.pair Decoder.bits Decoder.bits).decode
-              (encProd encBits encBits (encProd encBits encBits rkn', es'))).1) ::
-              stripExpCache infoStar c) =
-          PMF.pure (encSilentOption encBits (aead.decrypt rkn'.1 qc qa rkn'.2),
-            (qi, encProd encBits encBits rkn') :: stripExpCache infoStar c) := by
-        intro es' hes'
+      rw [PMF.bind_congr_on_support _ _ (fun _ =>
+        PMF.pure (encSilentOption encBits (aead.decrypt rkn'.1 qc qa rkn'.2),
+          (qi, encProd encBits encBits rkn') :: stripExpCache infoStar c)) fun es' hes' => by
         rw [List.take_of_length_le (hCombSupp rkn' hrkn' es' hes')]
-        simp only [(Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-      rw [PMF.bind_congr_on_support _ _ _ hbody, PMF.bind_const]
+        simp only [(Decoder.pair Decoder.bits Decoder.bits).decode_enc], PMF.bind_const]
       simp only [(Decoder.pair Decoder.bits Decoder.bits).decode_enc]
   · simp [runWith_norm, pmf_norm]
 
-private theorem eval_relayHpkeKdf_true
+private theorem eval_relayHpkeKdf
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleSS : ProbComp (List Bool))
     (reqKs : List Bool → List Bool → List Bool × List Bool)
@@ -871,70 +814,75 @@ private theorem eval_relayHpkeKdf_true
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN : ProbComp (List Bool)) (validReq validResp : List Bool → List Bool → Bool)
     {combCap : ℕ}
+    (hCombCap : ∀ ss info,
+      (encProd encBits encBits (ohttpCombinedKs reqKs expKs ss info)).length ≤ combCap)
     (hCombSupp : ∀ rkn ∈ (ProbComp.eval sampleReqKN).support,
       ∀ es ∈ (ProbComp.eval sampleExpSec).support,
       (encProd encBits encBits (encProd encBits encBits rkn, es)).length ≤ combCap)
-    (A : OHTTPRelayAdv) :
+    (A : OHTTPRelayAdv) (bit : Bool) :
     ProbComp.eval (kdfPrfExperiment (ohttpCombinedKs reqKs expKs) sampleSS
         (ohttpSampleReqAndExp sampleReqKN sampleExpSec)
-        (ohttpRelayHpkeKdfRed E reqKs respKdf aead sampleRN validReq validResp combCap A) true) =
+        (ohttpRelayHpkeKdfRed E reqKs respKdf aead sampleRN validReq validResp combCap A) bit) =
       (PMF.uniformOfFintype Bool).bind fun b =>
-        (ProbComp.eval (relayH2 E reqKs sampleReqKN sampleExpSec respKdf aead sampleRN
-          validReq validResp A b)).map fun g => g ^^ b := by
-  simp only [kdfPrfExperiment, ohttpRelayHpkeKdfRed, relayH2, ohttpLazyPhase2, ↓reduceIte,
-    ProbOracleComp.eval_runState, eval_cachedSamplerOracle, ProbComp.eval_uniform,
-    ohttpSampleReqAndExp, runWith_norm, pmf_norm]
-  pmf_swap with b keys choice
-  cases validReq choice.req₀ choice.req₁ && validResp choice.resp₀ choice.resp₁
-  · simp [runWith_norm]
-  · simp only [↓reduceIte, runWith_norm, cachedDistOracle, Cslib.memoize, List.lookup_nil, pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun encOut =>
-      PMF.bind_congr_on_support _ _ _ fun rknStar hrknStar =>
-        PMF.bind_congr_on_support _ _ _ fun esStar hesStar => ?_)
-    have htakeStar := List.take_of_length_le (hCombSupp rknStar hrknStar esStar hesStar)
-    simp only [htakeStar, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
-    refine congrArg (PMF.bind _) (funext fun rn => ?_)
-    set ctReq := aead.encrypt rknStar.1
-      (if b then choice.req₁ else choice.req₀) choice.aad rknStar.2
-    set respKN := respKdf esStar (encProd encBits encBits (encOut.1, rn))
-    set ctResp := aead.encrypt respKN.1 (if b then choice.resp₁ else choice.resp₀) [] respKN.2
-    have hinitInv : (∀ e ∈ [(choice.info,
-        encProd encBits encBits (encProd encBits encBits rknStar, esStar))],
-        e.2.length ≤ combCap) ∧
-      ([(choice.info, encProd encBits encBits (encProd encBits encBits rknStar, esStar))].lookup
-        choice.info) =
-        some (encProd encBits encBits (encProd encBits encBits rknStar, esStar)) := by
-      refine ⟨by simpa using hCombSupp rknStar hrknStar esStar hesStar, by simp⟩
-    have hbisim := ProbOracleComp.runWith_map_fst_of_invariant
-      (fun q => ProbOracleComp.runWith
-        (fun r s => cachedDistOracle (fun _ => true)
-          (ProbComp.eval (encProd encBits encBits <$> ohttpSampleReqAndExp sampleReqKN sampleExpSec))
-          r.2 s)
-        (relayHpkeKdfPhase2Handler E reqKs aead combCap keys.2 encOut.1 choice.info choice.aad
-          ctReq q))
-      (fun q c => ProbComp.eval (lazyPhase2Handler E reqKs sampleReqKN aead
-        ⟨keys.2, encOut.1, choice.info, choice.aad, ctReq, rknStar.1, rknStar.2, choice.state, rn,
-          ctResp⟩ q c))
-      (stripExpCache choice.info)
-      (fun c => (∀ e ∈ c, e.2.length ≤ combCap) ∧
-        c.lookup choice.info =
-          some (encProd encBits encBits (encProd encBits encBits rknStar, esStar)))
-      (hpkeKdfPhase2_cache_inv (E := E) (reqKs := reqKs) (aead := aead) (sk := keys.2)
-        (encStar := encOut.1) (infoStar := choice.info) (aadStar := choice.aad) (ctReq := ctReq)
-        hCombSupp)
-      (hpkeKdfPhase2_bisim (E := E) (reqKs := reqKs) (aead := aead) (sk := keys.2)
-        (encStar := encOut.1) (infoStar := choice.info) (aadStar := choice.aad) (ctReq := ctReq)
-        (advState := choice.state) (rn := rn) (ctResp := ctResp) hCombSupp htakeStar)
-      (A.guess ⟨choice.state, encOut.1, ctReq, rn, ctResp⟩)
-      [(choice.info, encProd encBits encBits (encProd encBits encBits rknStar, esStar))] hinitInv
-    have hstrip0 : stripExpCache choice.info
-        [(choice.info,
-          encProd encBits encBits (encProd encBits encBits rknStar, esStar))] = [] := by
-      simp [stripExpCache]
-    rw [hstrip0] at hbisim
-    simpa only [ProbOracleComp.eval_runState, cachedDistOracle, Cslib.memoize, ohttpSampleReqAndExp,
-      ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, ↓reduceIte, PMF.map,
-      Function.comp_def, pmf_norm] using congrArg (PMF.map fun g => g ^^ b) hbisim
+        (ProbComp.eval (if bit then
+            relayH2 E reqKs sampleReqKN sampleExpSec respKdf aead sampleRN validReq validResp A b
+          else
+            relayH1 E sampleSS reqKs expKs respKdf aead sampleRN validReq validResp A b)).map
+          fun g => g ^^ b := by
+  cases bit
+  · simp only [kdfPrfExperiment, ohttpRelayHpkeKdfRed, relayH1, relayH1Phase2, relayH1Phase1Oracle,
+      ohttpCombinedKs, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform,
+      apply_ite (OracleComp.evalWith _), apply_ite ProbComp.eval, runWith_norm, pmf_norm]
+    pmf_swap with b keys ss choice
+    cases validReq choice.req₀ choice.req₁ && validResp choice.resp₀ choice.resp₁
+    · simp [PMF.bind_const, PMF.map]
+    · simp only [↓reduceIte, runWith_norm, pmf_norm]
+      have htake (info : List Bool) := List.take_of_length_le (hCombCap ss info)
+      simp only [ohttpCombinedKs] at htake
+      simp only [htake, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+      peel_binds encOut rn
+      congr 1
+      congr 2
+      funext req
+      dsimp only [relayHpkeKdfPhase2Handler]
+      split_ifs <;> simp only [runWith_norm, pmf_norm, htake,
+        (Decoder.pair Decoder.bits Decoder.bits).decode_enc, hpkeBasePhase1Oracle]
+  · simp only [kdfPrfExperiment, ohttpRelayHpkeKdfRed, relayH2, ohttpLazyPhase2, ↓reduceIte,
+      ProbOracleComp.eval_runState, eval_cachedSamplerOracle, ProbComp.eval_uniform,
+      ohttpSampleReqAndExp, runWith_norm, pmf_norm]
+    pmf_swap with b keys choice
+    cases validReq choice.req₀ choice.req₁ && validResp choice.resp₀ choice.resp₁
+    · simp [runWith_norm]
+    · simp only [↓reduceIte, runWith_norm, cachedDistOracle, Cslib.memoize, List.lookup_nil,
+        pmf_norm]
+      peel_binds encOut rknStar esStar
+      have htakeStar := List.take_of_length_le (hCombSupp rknStar rknStar_mem esStar esStar_mem)
+      simp only [htakeStar, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
+      let wStar := encProd encBits encBits (encProd encBits encBits rknStar, esStar)
+      peel_binds rn
+      set ctReq := aead.encrypt rknStar.1
+        (if b then choice.req₁ else choice.req₀) choice.aad rknStar.2
+      set respKN := respKdf esStar (encProd encBits encBits (encOut.1, rn))
+      set ctResp := aead.encrypt respKN.1 (if b then choice.resp₁ else choice.resp₀) [] respKN.2
+      let ctx : LazyPhase2Ctx :=
+        ⟨keys.2, encOut.1, choice.info, choice.aad, ctReq, rknStar.1, rknStar.2,
+          choice.state, rn, ctResp⟩
+      have hbisim := ProbOracleComp.runWith_map_fst_of_invariant _
+        (fun req c => ProbComp.eval (lazyPhase2Handler E reqKs sampleReqKN aead ctx req c))
+        (stripExpCache choice.info)
+        (fun c => (∀ e ∈ c, e.2.length ≤ combCap) ∧ c.lookup choice.info = some wStar)
+        (hpkeKdfPhase2_cache_inv hCombSupp)
+        (hpkeKdfPhase2_bisim hCombSupp htakeStar)
+        (A.guess ⟨choice.state, encOut.1, ctReq, rn, ctResp⟩) [(choice.info, wStar)]
+        ⟨fun e he => by
+          rw [List.mem_singleton.mp he]
+          exact hCombSupp rknStar rknStar_mem esStar esStar_mem, by simp⟩
+      have hstrip : stripExpCache choice.info [(choice.info, wStar)] = [] := by
+        simp [stripExpCache]
+      rw [hstrip] at hbisim
+      simpa only [ProbOracleComp.eval_runState, cachedDistOracle, Cslib.memoize,
+        ohttpSampleReqAndExp, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, ↓reduceIte,
+        PMF.map, Function.comp_def, pmf_norm] using congrArg (PMF.map fun g => g ^^ b) hbisim
 
 private theorem eval_relayRespKdf
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
@@ -1068,18 +1016,17 @@ private theorem eval_relayRespCpa
     (sampleReqKN : ProbComp (List Bool × List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespKey sampleRespNonce : ProbComp (List Bool))
-    (validReq validResp validRespNonce : List Bool → List Bool → Bool)
-    (validRN : List Bool → Bool) {ctCap : ℕ}
+    (validReq validResp : List Bool → List Bool → Bool)
+    (validRN : List Bool → Bool) {ctPad : ℕ}
     (hRNValid : ∀ n ∈ (ProbComp.eval sampleRespNonce).support, validRN n = true)
-    (hCtCap : ∀ k ∈ (ProbComp.eval sampleRespKey).support, ∀ m n,
-      (aead.encrypt k m [] n).length ≤ ctCap)
+    (hCtPad : ∀ k ∈ (ProbComp.eval sampleRespKey).support, ∀ m n,
+      (aead.encrypt k m [] n).length ≤ m.length + ctPad)
     (A : OHTTPRelayAdv) (bit : Bool) :
     ProbComp.eval (aead.cpaExperiment sampleRespKey validResp validRN
         (adCPACodec.adapt (ohttpRelayRespCpaRed E reqKs sampleReqKN aead sampleRN sampleRespNonce
-          validReq validResp ctCap A)) bit) =
+          validReq validResp ctPad A)) bit) =
       ProbComp.eval (relayH3 E reqKs sampleReqKN aead sampleRN sampleRespKey sampleRespNonce
         validReq validResp A true bit) := by
-  let _ := validRespNonce
   rw [NonceCipher.eval_cpaExperiment]
   simp_rw [adCPACodec.runWith_adapt]
   cases bit <;>
@@ -1094,16 +1041,26 @@ private theorem eval_relayRespCpa
      have hdecQ : adCPACodec.decodeQuery
          ((), delimit choice.resp₀ ++ delimit choice.resp₁ ++ delimit [] ++ respNonce) =
          some (⟨choice.resp₀, choice.resp₁⟩, [], respNonce) := by
-       rw [adCPACodec.decodeQuery_eq_some_iff]; rfl
+       rw [adCPACodec.decodeQuery_eq_some_iff]
+       rfl
      rw [adCPACodec.functionOracle_stateT_of_some _ hdecQ]
-     have htake (m : List Bool) : List.take (ctCap + 1)
-         (encSilentOption encBits (some (aead.encrypt respKey m [] respNonce))) =
-         encSilentOption encBits (some (aead.encrypt respKey m [] respNonce)) :=
-       take_encSilentOption_of_le encBits
-         (fun _ h => by cases h; exact hCtCap respKey respKey_mem m respNonce)
+     have htake0 : List.take (max choice.resp₀.length choice.resp₁.length + ctPad + 1)
+         (encSilentOption encBits (some (aead.encrypt respKey choice.resp₀ [] respNonce))) =
+         encSilentOption encBits (some (aead.encrypt respKey choice.resp₀ [] respNonce)) :=
+       take_encSilentOption_of_le encBits (fun _ h => by
+         cases h
+         exact (hCtPad respKey respKey_mem choice.resp₀ respNonce).trans
+           (Nat.add_le_add_right (Nat.le_max_left _ _) _))
+     have htake1 : List.take (max choice.resp₀.length choice.resp₁.length + ctPad + 1)
+         (encSilentOption encBits (some (aead.encrypt respKey choice.resp₁ [] respNonce))) =
+         encSilentOption encBits (some (aead.encrypt respKey choice.resp₁ [] respNonce)) :=
+       take_encSilentOption_of_le encBits (fun _ h => by
+         cases h
+         exact (hCtPad respKey respKey_mem choice.resp₁ respNonce).trans
+           (Nat.add_le_add_right (Nat.le_max_right _ _) _))
      simp only [NonceCipher.cpaOracle, hvs, hRNValid respNonce respNonce_mem, List.not_mem_nil,
        not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte, MessagePair.select,
-       Bool.cond_false, Bool.cond_true, adCPACodec, pmf_norm, htake,
+       Bool.cond_false, Bool.cond_true, adCPACodec, pmf_norm, htake0, htake1,
        (Decoder.option Decoder.bits).decode_enc, runWith_norm, Bool.true_and])
 
 /-- **Full RFC 9458 coupled OHTTP Relay-Obliviousness concrete reduction:** bounds the
@@ -1126,7 +1083,7 @@ theorem ohttpRelay_adv_le
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespKey sampleRespNonce : ProbComp (List Bool))
     (validReq validResp : List Bool → List Bool → Bool) (validRespNonce : List Bool → Bool)
-    (A : OHTTPRelayAdv) {q₁ ssLen combCap respKnCap pad ctCap : ℕ} {γ : ℝ≥0}
+    (A : OHTTPRelayAdv) {q₁ ssLen combCap respKnCap pad ctPad : ℕ} {γ : ℝ≥0}
     (hQ₁ : ∀ pk, (A.choose pk).IsQueryBounded q₁)
     (hEncGuess : ∀ keys ∈ (ProbComp.eval E.keyGen).support, ∀ c,
       Pr[(fun p => decide (p.1 = c)) <$> E.encaps keys.1] ≤ (γ : ℝ))
@@ -1142,8 +1099,8 @@ theorem ohttpRelay_adv_le
       (encProd encBits encBits (k, n)).length ≤ respKnCap)
     (hPtLen : ∀ k ct aad n m, aead.decrypt k ct aad n = some m → m.length ≤ ct.length + pad)
     (hRNValid : ∀ n ∈ (ProbComp.eval sampleRespNonce).support, validRespNonce n = true)
-    (hCtCap : ∀ k ∈ (ProbComp.eval sampleRespKey).support, ∀ m n,
-      (aead.encrypt k m [] n).length ≤ ctCap) :
+    (hCtPad : ∀ k ∈ (ProbComp.eval sampleRespKey).support, ∀ m n,
+      (aead.encrypt k m [] n).length ≤ m.length + ctPad) :
     Experiment.advantage
         (ohttpRelayExperiment E reqKs expKs respKdf aead sampleRN validReq validResp A false)
         (ohttpRelayExperiment E reqKs expKs respKdf aead sampleRN validReq validResp A true) ≤
@@ -1177,10 +1134,10 @@ theorem ohttpRelay_adv_le
         Experiment.advantage
           (aead.cpaExperiment sampleRespKey validResp validRespNonce
             (adCPACodec.adapt (ohttpRelayRespCpaRed E reqKs sampleReqKN aead sampleRN
-              sampleRespNonce validReq validResp ctCap A)) false)
+              sampleRespNonce validReq validResp ctPad A)) false)
           (aead.cpaExperiment sampleRespKey validResp validRespNonce
             (adCPACodec.adapt (ohttpRelayRespCpaRed E reqKs sampleReqKN aead sampleRN
-              sampleRespNonce validReq validResp ctCap A)) true) := by
+              sampleRespNonce validReq validResp ctPad A)) true) := by
   let gReal b := ProbComp.eval
     (ohttpRelayExperiment E reqKs expKs respKdf aead sampleRN validReq validResp A b)
   let gH1All b := ProbComp.eval
@@ -1211,10 +1168,10 @@ theorem ohttpRelay_adv_le
       hSSLen A false,
     eval_relayKemRed E hCorr sampleSS reqKs expKs respKdf aead sampleRN validReq validResp
       hSSLen A true,
-    eval_relayHpkeKdf_false E sampleSS reqKs expKs sampleReqKN sampleExpSec respKdf aead sampleRN
-      validReq validResp hCombCap A,
-    eval_relayHpkeKdf_true E sampleSS reqKs expKs sampleReqKN sampleExpSec respKdf aead sampleRN
-      validReq validResp hCombSupp A,
+    eval_relayHpkeKdf E sampleSS reqKs expKs sampleReqKN sampleExpSec respKdf aead sampleRN
+      validReq validResp hCombCap hCombSupp A false,
+    eval_relayHpkeKdf E sampleSS reqKs expKs sampleReqKN sampleExpSec respKdf aead sampleRN
+      validReq validResp hCombCap hCombSupp A true,
     eval_relayRespKdf E reqKs sampleReqKN sampleExpSec respKdf aead sampleRN sampleRespKey
       sampleRespNonce validReq validResp hRespKnCap hRespKnSupp A false,
     eval_relayRespKdf E reqKs sampleReqKN sampleExpSec respKdf aead sampleRN sampleRespKey
@@ -1224,9 +1181,9 @@ theorem ohttpRelay_adv_le
     eval_relayReqAead E reqKs sampleReqKN aead sampleRN sampleRespKey sampleRespNonce
       validReq validResp hPtLen A true,
     eval_relayRespCpa E reqKs sampleReqKN aead sampleRN sampleRespKey sampleRespNonce
-      validReq validResp validResp validRespNonce hRNValid hCtCap A false,
+      validReq validResp validRespNonce hRNValid hCtPad A false,
     eval_relayRespCpa E reqKs sampleReqKN aead sampleRN sampleRespKey sampleRespNonce
-      validReq validResp validResp validRespNonce hRNValid hCtCap A true,
+      validReq validResp validRespNonce hRNValid hCtPad A true,
     Bool.false_eq_true, ↓reduceIte]
   simpa only [add_assoc] using (Game.advantage_le_two_mul_uniform_bool_xor gReal gH1All).trans
     (add_le_add le_rfl (hHop15.trans (add_le_add le_rfl
@@ -1253,12 +1210,7 @@ private theorem isPPTOn_relayPhase1
     IsPPTOn (encProd encBits encBits) encOHTTPRelayChoice
       (fun keys => (A.choose keys.1).run fun req =>
         pure (hpkeBasePhase1Oracle E reqKs aead keys.2 req)) := by
-  have hOpen := ohttpHpkeOpenFn_polyTime E reqKs aead hDecaps hReqKs hDec
-  have hO1 : ComputableInPolyTime
-      (fun p : List Bool × (Unit × List Bool) => hpkeBasePhase1Oracle E reqKs aead p.1 p.2)
-      (encProd encBits (encProd encUnit encBits)) encBits := by
-    unfold hpkeBasePhase1Oracle
-    realize_ppt
+  have hO1 := ohttpHpkePhase1Oracle_polyTime E reqKs aead hDecaps hReqKs hDec
   exact hChoose.isPPTOn_run (operationEncoding := encUnit) (prepare := Prod.fst) (by realize_ppt)
     (hO1.comp (g := fun p : (List Bool × List Bool) × (Unit × List Bool) => (p.1.2, p.2))
       (by realize_ppt)).isPPTOn
@@ -1282,7 +1234,7 @@ private theorem isPPTOn_ohttpLazyPhase2
       encAEADInputBits (encSilentOption encBits))
     (hGuess : IsOraclePPTOn encOHTTPRelayChallenge encBool A.guess) :
     IsPPTOn encLazyPhase2Ctx encBool (ohttpLazyPhase2 E reqKs sampleReqKN aead A) := by
-  have hOpen := ohttpHpkeOpenFn_polyTime E reqKs aead hDecaps hReqKs hDec
+  have hO1 := ohttpHpkePhase1Oracle_polyTime E reqKs aead hDecaps hReqKs hDec
   have hSampleEnc : IsPPTOn encUnit encBits (fun _ => encProd encBits encBits <$> sampleReqKN) :=
     hSampleReqKN.map (ComputableInPolyTime.encoding_comp ComputableInPolyTime.id')
   have hHandler : IsPPTOn
@@ -1455,7 +1407,7 @@ theorem isOraclePPTOn_ohttpRelayHpkeKdfRed
     (hGuess : IsOraclePPTOn encOHTTPRelayChallenge encBool A.guess) :
     IsOraclePPTOn encUnit encBool
       (fun _ => ohttpRelayHpkeKdfRed E reqKs respKdf aead sampleRN validReq validResp combCap A) := by
-  have hOpen := ohttpHpkeOpenFn_polyTime E reqKs aead hDecaps hReqKs hDec
+  have hO1 := ohttpHpkePhase1Oracle_polyTime E reqKs aead hDecaps hReqKs hDec
   have hPhase1 := isPPTOn_relayPhase1 E reqKs aead A hDecaps hReqKs hDec hChoose
   have hHandler : IsOraclePPTOn
       (encStatelessHandlerCall
@@ -1593,7 +1545,7 @@ theorem isOraclePPTOn_ohttpRelayReqAeadRed_guess
     IsOraclePPTOn (encProd encBits encBits) encBool
       (fun p => (ohttpRelayReqAeadRed E reqKs sampleReqKN aead sampleRN sampleRespKey
         sampleRespNonce validResp pad A).guess p.1 p.2) := by
-  have hOpen := ohttpHpkeOpenFn_polyTime E reqKs aead hDecaps hReqKs hDec
+  have hO1 := ohttpHpkePhase1Oracle_polyTime E reqKs aead hDecaps hReqKs hDec
   have hSampleEnc : IsPPTOn encUnit encBits (fun _ => encProd encBits encBits <$> sampleReqKN) :=
     hSampleReqKN.map (ComputableInPolyTime.encoding_comp ComputableInPolyTime.id')
   have hHandler : IsOraclePPTOn
@@ -1652,7 +1604,7 @@ theorem isOraclePPTOn_ohttpRelayRespCpaRed
     (sampleReqKN : ProbComp (List Bool × List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespNonce : ProbComp (List Bool))
-    (validReq validResp : List Bool → List Bool → Bool) {reqKnCap : ℕ} (ctCap : ℕ)
+    (validReq validResp : List Bool → List Bool → Bool) {reqKnCap : ℕ} (ctPad : ℕ)
     (A : OHTTPRelayAdv)
     (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => E.keyGen))
     (hEncaps : IsPPTOn encBits (encProd encBits encBits) E.encaps)
@@ -1681,7 +1633,7 @@ theorem isOraclePPTOn_ohttpRelayRespCpaRed
     (hGuess : IsOraclePPTOn encOHTTPRelayChallenge encBool A.guess) :
     IsOraclePPTOn encUnit encBool
       (fun _ => ohttpRelayRespCpaRed E reqKs sampleReqKN aead sampleRN sampleRespNonce
-        validReq validResp ctCap A) := by
+        validReq validResp ctPad A) := by
   have hPhase1 := isPPTOn_relayPhase1 E reqKs aead A hDecaps hReqKs hDec hChoose
   have hPhase2 := isPPTOn_ohttpLazyPhase2 E reqKs sampleReqKN aead A
     hDecaps hReqKs hSampleReqKN hReqKnSupp hDec hGuess

@@ -7,24 +7,18 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Protocols.OHTTP.ChunkedCPA
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -112,67 +106,23 @@ structure OHTTPChunkEncQuery where
   isFinal : Bool
   deriving DecidableEq
 
-/-- Canonical framed encoding of `OHTTPChunkEncQuery`. -/
-enc_structure encOHTTPChunkEncQuery : OHTTPChunkEncQuery where
-  msg : encBits, isFinal : encBool
+/-- Canonical framed encoding and total decoder for `OHTTPChunkEncQuery`. -/
+dec_structure encOHTTPChunkEncQuery decOHTTPChunkEncQuery : OHTTPChunkEncQuery where
+  msg : Decoder.bits, isFinal : Decoder.bool
+
+/-- Strict partial decoder for `encOHTTPChunkEncQuery` built via `PartialDecoder.ofDecoder`. -/
+@[expose] def ohttpChunkEncQueryDecoder : PartialDecoder encOHTTPChunkEncQuery :=
+  PartialDecoder.ofDecoder decOHTTPChunkEncQuery
 
 /-- Total decoder for `encOHTTPChunkEncQuery`. -/
-@[expose] def decodeOHTTPChunkEncQuery (word : List Bool) : Option OHTTPChunkEncQuery :=
-  match decodeFramed word with
-  | some (m, [b]) => some ⟨m, b⟩
-  | _ => none
-
-private theorem encOHTTPChunkEncQuery_eq (q : OHTTPChunkEncQuery) :
-    encOHTTPChunkEncQuery q = Cslib.Encoding.delimit q.msg ++ [q.isFinal] := rfl
+abbrev decodeOHTTPChunkEncQuery (word : List Bool) : Option OHTTPChunkEncQuery :=
+  ohttpChunkEncQueryDecoder.decode word
 
 /-- `decodeOHTTPChunkEncQuery word = some q` iff `encOHTTPChunkEncQuery q = word`. -/
 @[simp, scoped grind =] theorem decodeOHTTPChunkEncQuery_eq_some_iff (word : List Bool)
     (q : OHTTPChunkEncQuery) :
-    decodeOHTTPChunkEncQuery word = some q ↔ encOHTTPChunkEncQuery q = word := by
-  rw [encOHTTPChunkEncQuery_eq]
-  constructor
-  · intro h
-    unfold decodeOHTTPChunkEncQuery at h
-    cases h₁ : decodeFramed word with
-    | none => simp [h₁] at h
-    | some p =>
-      rcases p with ⟨m, tail⟩
-      cases tail with
-      | nil => simp [h₁] at h
-      | cons b tl =>
-        cases tl with
-        | nil =>
-          simp only [h₁, Option.some.injEq] at h
-          subst h
-          rw [decodeFramed_eq_some_iff] at h₁
-          exact h₁
-        | cons _ _ => simp [h₁] at h
-  · rintro rfl
-    simp [decodeOHTTPChunkEncQuery]
-
-private theorem decodeOHTTPChunkEncQuery_eq_ite (word : List Bool) :
-    decodeOHTTPChunkEncQuery word =
-      let m := Cslib.Encoding.undelimit word
-      let tail := Cslib.Encoding.dropDelimited word
-      let b := tail.headD false
-      if Cslib.Encoding.delimit m ++ [b] == word then some ⟨m, b⟩ else none := by
-  dsimp only
-  cases hdec : decodeOHTTPChunkEncQuery word with
-  | none =>
-    have hfalse : (Cslib.Encoding.delimit (Cslib.Encoding.undelimit word) ++
-        [(Cslib.Encoding.dropDelimited word).headD false] == word) = false := by
-      refine beq_eq_false_iff_ne.mpr fun heq => ?_
-      have hsome : decodeOHTTPChunkEncQuery word = some ⟨_, _⟩ :=
-        (decodeOHTTPChunkEncQuery_eq_some_iff word _).mpr
-          (by rw [encOHTTPChunkEncQuery_eq]; exact heq)
-      exact nomatch hdec.symm.trans hsome
-    simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
-  | some q =>
-    have hw : Cslib.Encoding.delimit q.msg ++ [q.isFinal] = word := by
-      rw [← encOHTTPChunkEncQuery_eq]
-      exact (decodeOHTTPChunkEncQuery_eq_some_iff word q).mp hdec
-    rw [← hw]
-    simp
+    decodeOHTTPChunkEncQuery word = some q ↔ encOHTTPChunkEncQuery q = word :=
+  ohttpChunkEncQueryDecoder.decode_eq_some_iff word q
 
 /-- Canonical word codec for streaming Chunked OHTTP encryption queries. -/
 @[expose] def ohttpChunkEncCodec :
@@ -382,31 +332,6 @@ chunkNonceWord w baseNonce i)` not present in `log`. -/
         (adversary n [])).run ⟨true, 0, false, []⟩
     return ohttpChunkedExtractForgery (nonceLen n) baseNonce st out
 
-private theorem ohttpChunkedCIRedHandler_eq_ite
-    (nonceLen : ℕ → ℕ) (validMsg : ℕ → List Bool → Bool) (ctBound : ℕ → ℕ → ℕ)
-    (n : ℕ) (baseNonce : List Bool) (req : Unit × List Bool) (st : OHTTPChunkCIRedState) :
-    ohttpChunkedCIRedHandler nonceLen validMsg ctBound n baseNonce req st =
-      let m := Cslib.Encoding.undelimit req.2
-      let tail := Cslib.Encoding.dropDelimited req.2
-      let isFinal := tail.headD false
-      if Cslib.Encoding.delimit m ++ [isFinal] == req.2 then
-        if st.ok && !st.finished && validMsg n m && decide (st.ctr < 2 ^ nonceLen n) then
-          let ad := chunkAADWord isFinal
-          let nonce := chunkNonceWord (nonceLen n) baseNonce st.ctr
-          let qWord := encEncQuery encBits encBits encBits ⟨m, ad, nonce⟩
-          (fun r => (r, ⟨true, st.ctr + 1, isFinal, ⟨r.tail, ad, nonce⟩ :: st.log⟩)) <$>
-            (List.take (ctBound n m.length + 1) <$> ProbOracleComp.query ((), qWord))
-        else
-          pure ([], ⟨false, st.ctr, st.finished, st.log⟩)
-      else
-        pure ([], st) := by
-  unfold ohttpChunkedCIRedHandler
-  rw [decodeOHTTPChunkEncQuery_eq_ite]
-  dsimp only
-  cases h : (Cslib.Encoding.delimit (Cslib.Encoding.undelimit req.2) ++
-      [(Cslib.Encoding.dropDelimited req.2).headD false] == req.2) <;>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-
 private theorem computableInPolyTime_ohttpChunkedExtractForgery
     {nonceLen : ℕ → ℕ} (hNonceLen : ComputableInPolyTime nonceLen encUnary encUnary) :
     ComputableInPolyTime
@@ -417,93 +342,40 @@ private theorem computableInPolyTime_ohttpChunkedExtractForgery
       (encSilentOption (encForgery encBits encBits encBits)) := by
   let encIn := encProd (encProd encUnary encBits)
     (encProd encOHTTPChunkCIRedState (encSilentOption (encList encBits)))
-  let innerEnc := encProd (encProd encUnary encBits)
-    (encProd encOHTTPChunkCIRedState (encList encBits))
-  have hInner : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × OHTTPChunkCIRedState × List (List Bool) =>
-        if p.2.1.ok && !p.2.2.isEmpty && decide (p.2.2.length ≤ 2 ^ nonceLen p.1.1) then
-          (p.2.2.zipIdx.map fun (ct, i) =>
-            Forgery.mk ct (chunkAADWord (i + 1 == p.2.2.length))
-              (chunkNonceWord (nonceLen p.1.1) p.1.2 i)).find?
-            fun f => !(p.2.1.log.any fun g => g == f)
-        else
-          none)
-      innerEnc (encSilentOption (encForgery encBits encBits encBits)) := by
-    have hle : ComputableInPolyTime
-        (fun p : (ℕ × List Bool) × OHTTPChunkCIRedState × List (List Bool) =>
-          decide (p.2.2.length ≤ 2 ^ nonceLen p.1.1)) innerEnc encBool :=
-      ComputableInPolyTime.binary_le'
-        (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt [innerEnc]))
-        (ComputableInPolyTime.binary_two_pow.comp (by realize_ppt [innerEnc]))
-    have hMap : ComputableInPolyTime
-        (fun p : (ℕ × List Bool) × OHTTPChunkCIRedState × List (List Bool) =>
-          p.2.2.zipIdx.map fun q =>
-            Forgery.mk q.1 (chunkAADWord (q.2 + 1 == p.2.2.length))
-              (chunkNonceWord (nonceLen p.1.1) p.1.2 q.2))
-        innerEnc (encList (encForgery encBits encBits encBits)) := by
-      have had : ComputableInPolyTime
-          (fun x : ((ℕ × List Bool) × OHTTPChunkCIRedState × List (List Bool)) × (List Bool × ℕ) =>
-            chunkAADWord (x.2.2 + 1 == x.1.2.2.length))
-          (encProd innerEnc (encProd encBits encUnary)) encBits :=
-        computableInPolyTime_chunkAADWord (by realize_ppt [innerEnc])
-      have hnonce : ComputableInPolyTime
-          (fun x : ((ℕ × List Bool) × OHTTPChunkCIRedState × List (List Bool)) × (List Bool × ℕ) =>
-            chunkNonceWord (nonceLen x.1.1.1) x.1.1.2 x.2.2)
-          (encProd innerEnc (encProd encBits encUnary)) encBits :=
-        computableInPolyTime_chunkNonceWord
-          (by realize_ppt [innerEnc]) (by realize_ppt [innerEnc]) (by realize_ppt [innerEnc])
-      exact ComputableInPolyTime.mapWithInput
-        (by realize_ppt [innerEnc])
-        (by realize_ppt [innerEnc])
-    realize_ppt [innerEnc]
-  have hOpt : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × OHTTPChunkCIRedState × Option (List (List Bool)) =>
-        if p.2.2.isSome then
-          let cts := p.2.2.getD []
-          if p.2.1.ok && !cts.isEmpty && decide (cts.length ≤ 2 ^ nonceLen p.1.1) then
-            (cts.zipIdx.map fun (ct, i) =>
-              Forgery.mk ct (chunkAADWord (i + 1 == cts.length))
-                (chunkNonceWord (nonceLen p.1.1) p.1.2 i)).find?
-              fun f => !(p.2.1.log.any fun g => g == f)
-          else
-            none
-        else
-          none)
-      encIn (encSilentOption (encForgery encBits encBits encBits)) := by
-    refine ComputableInPolyTime.ite' (by realize_ppt [encIn])
-      (hInner.comp (show ComputableInPolyTime
-        (fun p : (ℕ × List Bool) × OHTTPChunkCIRedState × Option (List (List Bool)) =>
-          (p.1, (p.2.1, p.2.2.getD []))) encIn innerEnc by
-        realize_ppt [encIn, innerEnc]))
-      (.const none)
-  exact hOpt.of_enc_eq fun ⟨⟨n, base⟩, st, opt⟩ => by cases opt <;> rfl
-
-private theorem length_encOHTTPChunkCIRedState (st : OHTTPChunkCIRedState) :
-    (encOHTTPChunkCIRedState st).length =
-      2 * st.ctr + 7 + (encList (encForgery encBits encBits encBits) st.log).length := by
-  change (Cslib.Encoding.delimit [st.ok] ++
-    (Cslib.Encoding.delimit (List.replicate st.ctr true) ++
-      (Cslib.Encoding.delimit [st.finished] ++
-        encList (encForgery encBits encBits encBits) st.log))).length = _
-  simp only [List.length_append, Cslib.Encoding.length_delimit, List.length_cons, List.length_nil,
-    List.length_replicate]
-  omega
-
-private theorem length_encForgery_eq (f : Forgery (List Bool) (List Bool) (List Bool)) :
-    (encForgery encBits encBits encBits f).length =
-      2 * f.ct.length + 1 + (2 * f.ad.length + 1) + f.nonce.length := by
-  change (Cslib.Encoding.delimit f.ct ++ (Cslib.Encoding.delimit f.ad ++ f.nonce)).length = _
-  simp only [List.length_append, Cslib.Encoding.length_delimit]
-  omega
+  let innerEnc := encProd encIn (encList encBits)
+  have hle : ComputableInPolyTime
+      (fun p : ((ℕ × List Bool) × OHTTPChunkCIRedState × Option (List (List Bool))) ×
+          List (List Bool) => decide (p.2.length ≤ 2 ^ nonceLen p.1.1.1)) innerEnc encBool :=
+    ComputableInPolyTime.binary_le'
+      (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt [innerEnc, encIn]))
+      (ComputableInPolyTime.binary_two_pow.comp (by realize_ppt [innerEnc, encIn]))
+  have hMap : ComputableInPolyTime
+      (fun p : ((ℕ × List Bool) × OHTTPChunkCIRedState × Option (List (List Bool))) ×
+          List (List Bool) =>
+        p.2.zipIdx.map fun q =>
+          Forgery.mk q.1 (chunkAADWord (q.2 + 1 == p.2.length))
+            (chunkNonceWord (nonceLen p.1.1.1) p.1.1.2 q.2))
+      innerEnc (encList (encForgery encBits encBits encBits)) := by
+    let elemEnc := encProd innerEnc (encProd encBits encUnary)
+    have had := computableInPolyTime_chunkAADWord
+      (f := fun x : _ × (List Bool × ℕ) => x.2.2 + 1 == x.1.2.length)
+      (enc := elemEnc) (by realize_ppt [elemEnc, innerEnc, encIn])
+    have hnonce := computableInPolyTime_chunkNonceWord
+      (w := fun x : _ × (List Bool × ℕ) => nonceLen x.1.1.1.1)
+      (base := fun x => x.1.1.1.2) (idx := fun x => x.2.2) (enc := elemEnc)
+      (by realize_ppt [elemEnc, innerEnc, encIn]) (by realize_ppt [elemEnc, innerEnc, encIn])
+      (by realize_ppt [elemEnc, innerEnc, encIn])
+    exact ComputableInPolyTime.mapWithInput
+      (by realize_ppt [innerEnc, encIn]) (by realize_ppt [innerEnc, encIn])
+  unfold ohttpChunkedExtractForgery
+  realize_ppt
 
 /-- Encoding for an optional list of chunk ciphertexts (`Option (List (List Bool))`) output by a
 Chunked OHTTP integrity or truncation adversary. -/
 abbrev encOHTTPChunkStreamOpt : Option (List (List Bool)) ↪ List Bool :=
   encSilentOption (encList encBits)
 
-/-- The stateful streaming integrity reduction handler `ohttpChunkedCIRedHandler` is strict
-oracle-PPT (`IsOraclePPTOn`). -/
-theorem isOraclePPTOn_ohttpChunkedCIRedHandler
+private theorem isOraclePPTOn_ohttpChunkedCIRedHandler
     {nonceLen : ℕ → ℕ} {validMsg : ℕ → List Bool → Bool} {ctBound : ℕ → ℕ → ℕ}
     (hNonceLen : ComputableInPolyTime nonceLen encUnary encUnary)
     (hValidMsg : ComputableInPolyTime (fun p : ℕ × List Bool => validMsg p.1 p.2)
@@ -518,71 +390,36 @@ theorem isOraclePPTOn_ohttpChunkedCIRedHandler
         ohttpChunkedCIRedHandler nonceLen validMsg ctBound caller.1.1 caller.2 req st) := by
   let callerEnc : (ℕ × List Bool) × List Bool ↪ List Bool :=
     encProd (encProd encUnary encBits) encBits
-  simp_rw [ohttpChunkedCIRedHandler_eq_ite]
+  let hEnc := encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCIRedState
+  let bEnc := encProd hEnc encOHTTPChunkEncQuery
+  have hDec := ohttpChunkEncQueryDecoder.computable.comp
+    (g := fun x => x.2.1.2) (encIn := hEnc) (by realize_ppt [hEnc, encHandlerCall, callerEnc])
   have hlt : ComputableInPolyTime
-      (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCIRedState =>
-        decide (x.2.2.ctr < 2 ^ nonceLen x.1.1.1))
-      (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCIRedState) encBool :=
+      (fun x : (((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCIRedState) ×
+          OHTTPChunkEncQuery => decide (x.1.2.2.ctr < 2 ^ nonceLen x.1.1.1.1)) bEnc encBool :=
     ComputableInPolyTime.binary_lt'
-      (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt [encHandlerCall, callerEnc]))
-      (ComputableInPolyTime.binary_two_pow.comp (by realize_ppt [encHandlerCall, callerEnc]))
-  have hval : ComputableInPolyTime
-      (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCIRedState =>
-        validMsg x.1.1.1 (Cslib.Encoding.undelimit x.2.1.2))
-      (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCIRedState) encBool :=
-    hValidMsg.comp (show ComputableInPolyTime
-      (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCIRedState =>
-        (x.1.1.1, Cslib.Encoding.undelimit x.2.1.2))
-      (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCIRedState)
-      (encProd encUnary encBits) by
-      realize_ppt [encHandlerCall, callerEnc])
-  have had : ComputableInPolyTime
-      (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCIRedState =>
-        chunkAADWord ((Cslib.Encoding.dropDelimited x.2.1.2).headD false))
-      (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCIRedState) encBits :=
-    computableInPolyTime_chunkAADWord (by realize_ppt [encHandlerCall, callerEnc])
-  have hnonce : ComputableInPolyTime
-      (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCIRedState =>
-        chunkNonceWord (nonceLen x.1.1.1) x.1.2 x.2.2.ctr)
-      (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCIRedState) encBits :=
-    computableInPolyTime_chunkNonceWord
-      (by realize_ppt [encHandlerCall, callerEnc])
-      (by realize_ppt [encHandlerCall, callerEnc])
-      (by realize_ppt [encHandlerCall, callerEnc])
-  have hqWord : ComputableInPolyTime
-      (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCIRedState =>
-        encEncQuery encBits encBits encBits
-          ⟨Cslib.Encoding.undelimit x.2.1.2,
-            chunkAADWord ((Cslib.Encoding.dropDelimited x.2.1.2).headD false),
-            chunkNonceWord (nonceLen x.1.1.1) x.1.2 x.2.2.ctr⟩)
-      (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCIRedState) encBits :=
-    (ComputableInPolyTime.of_eq (f := encEncQuery encBits encBits encBits)
-      (encOut := encBits) fun _ => rfl).comp (by realize_ppt [encHandlerCall, callerEnc])
-  have hPost : ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCIRedState) ×
-          List Bool =>
-        (p.2, OHTTPChunkCIRedState.mk true (p.1.2.2.ctr + 1)
-          ((Cslib.Encoding.dropDelimited p.1.2.1.2).headD false)
-          (Forgery.mk p.2.tail
-            (chunkAADWord ((Cslib.Encoding.dropDelimited p.1.2.1.2).headD false))
-            (chunkNonceWord (nonceLen p.1.1.1.1) p.1.1.2 p.1.2.2.ctr) :: p.1.2.2.log)))
-      (encProd (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCIRedState) encBits)
-      (encProd encBits encOHTTPChunkCIRedState) := by
-    have had' : ComputableInPolyTime
-        (fun p : (((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCIRedState) ×
-            List Bool =>
-          chunkAADWord ((Cslib.Encoding.dropDelimited p.1.2.1.2).headD false))
-        (encProd (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCIRedState) encBits)
-        encBits :=
-      had.comp (ComputableInPolyTime.fst _ _)
-    have hnonce' : ComputableInPolyTime
-        (fun p : (((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCIRedState) ×
-            List Bool =>
-          chunkNonceWord (nonceLen p.1.1.1.1) p.1.1.2 p.1.2.2.ctr)
-        (encProd (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCIRedState) encBits)
-        encBits :=
-      hnonce.comp (ComputableInPolyTime.fst _ _)
-    realize_ppt [encHandlerCall, callerEnc]
+      (ComputableInPolyTime.unary_to_binary.comp
+        (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc]))
+      (ComputableInPolyTime.binary_two_pow.comp
+        (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc]))
+  have had := computableInPolyTime_chunkAADWord
+    (f := fun x : _ × OHTTPChunkEncQuery => x.2.isFinal)
+    (enc := bEnc) (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc])
+  have hnonce := computableInPolyTime_chunkNonceWord
+    (w := fun x : _ × OHTTPChunkEncQuery => nonceLen x.1.1.1.1)
+    (base := fun x => x.1.1.2) (idx := fun x => x.1.2.2.ctr) (enc := bEnc)
+    (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc])
+    (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc])
+    (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc])
+  have hqWord := (ComputableInPolyTime.of_eq (f := encEncQuery encBits encBits encBits)
+    (encOut := encBits) fun _ => rfl).comp
+    (g := fun x : _ × OHTTPChunkEncQuery =>
+      ⟨x.2.msg, chunkAADWord x.2.isFinal,
+        chunkNonceWord (nonceLen x.1.1.1.1) x.1.1.2 x.1.2.2.ctr⟩)
+    (encIn := bEnc) (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc])
+  have had' := had.comp (ComputableInPolyTime.fst bEnc encBits)
+  have hnonce' := hnonce.comp (ComputableInPolyTime.fst bEnc encBits)
+  unfold ohttpChunkedCIRedHandler decodeOHTTPChunkEncQuery
   realize_ppt [encHandlerCall]
 
 /-- `ohttpChunkedCIRed` is a uniform strict oracle-PPT reduction
@@ -602,16 +439,9 @@ theorem isOraclePPT_ohttpChunkedCIRed
     encProd (encProd encUnary encBits) encBits
   have hhandler := isOraclePPTOn_ohttpChunkedCIRedHandler hNonceLen hValidMsg hCtBound
   obtain ⟨cCt, dCt, hCtPoly⟩ := hCtBound.polyBounded_length.exists_le
-  let growth : ((ℕ × List Bool) × List Bool) → List Bool → ℕ :=
-    fun caller reqWord =>
-      2 + (2 * (2 * (cCt * (2 * caller.1.1 + reqWord.length + 2) ^ dCt) + 1 +
-        2 * 40 + 1 + caller.2.length) + 1)
-  have hGrowth : PolyBounded
-      (fun pair : ((ℕ × List Bool) × List Bool) × List Bool =>
-        (encProd callerEnc encBits pair).length)
-      (fun ⟨caller, reqWord⟩ => growth caller reqWord) := by
-    dsimp only [growth, callerEnc]
-    growth_poly
+  let growth (caller : (ℕ × List Bool) × List Bool) (reqWord : List Bool) : ℕ :=
+    2 + (2 * (2 * (cCt * (2 * caller.1.1 + reqWord.length + 2) ^ dCt) + 1 +
+      2 * 40 + 1 + caller.2.length) + 1)
   have hrun := hAdv.run_interpret_preprocess_open_of_bounded_growth
     (input := callerEnc) (operationEncoding := encFinEnum Unit)
     (stateEncoding := encOHTTPChunkCIRedState)
@@ -619,7 +449,10 @@ theorem isOraclePPT_ohttpChunkedCIRed
     (prepare := fun caller => (caller.1.1, ([] : List Bool)))
     (initial := fun _ => ⟨true, 0, false, []⟩)
     (by realize_ppt [callerEnc]) hhandler (.const _)
-    (fun _ _ => True) (fun _ => trivial) (growth := growth) hGrowth
+    (fun _ _ => True) (fun _ => trivial) (growth := growth)
+    (by
+      dsimp only [growth, callerEnc]
+      growth_poly)
     (fun caller req st _ res hres => by
       refine ⟨trivial, ?_⟩
       simp only [ohttpChunkedCIRedHandler] at hres
@@ -627,18 +460,14 @@ theorem isOraclePPT_ohttpChunkedCIRed
       | none =>
         simp only [hdec] at hres
         supp_cases hres
-        dsimp only; omega
+        enc_len [encOHTTPChunkCIRedState_apply]
       | some q =>
         simp only [hdec] at hres
         split_ifs at hres with hcond
         · supp_cases hres with ⟨_, ⟨raw, _, rfl⟩, rfl⟩
           have hqLen : q.msg.length ≤ req.2.length := by
-            have heq := (decodeOHTTPChunkEncQuery_eq_some_iff req.2 q).mp hdec
-            rw [encOHTTPChunkEncQuery_eq] at heq
-            rw [← heq]
-            simp only [List.length_append, Cslib.Encoding.length_delimit, List.length_cons,
-              List.length_nil]
-            omega
+            rw [← (decodeOHTTPChunkEncQuery_eq_some_iff req.2 q).mp hdec]
+            enc_len [encOHTTPChunkEncQuery_apply]
           have hctB := hCtPoly (caller.1.1, q.msg.length)
           simp only [length_encProd, encUnary_apply, List.length_replicate] at hctB
           have hctLe : ctBound caller.1.1 q.msg.length ≤
@@ -651,14 +480,9 @@ theorem isOraclePPT_ohttpChunkedCIRed
             omega
           have hadLe := length_chunkAADWord_le q.isFinal
           have hnonceLe := length_chunkNonceWord_le (nonceLen caller.1.1) caller.2 st.ctr
-          dsimp only
-          simp only [length_encOHTTPChunkCIRedState, encList_cons, List.length_append,
-            Cslib.Encoding.length_delimit, length_encForgery_eq, growth]
-          omega
+          enc_len [encOHTTPChunkCIRedState_apply, encForgery_apply, encOHTTPForgeryLog, growth]
         · supp_cases hres
-          dsimp only
-          simp only [length_encOHTTPChunkCIRedState]
-          omega)
+          enc_len [encOHTTPChunkCIRedState_apply])
   have hExt := computableInPolyTime_ohttpChunkedExtractForgery hNonceLen
   realize_ppt [ohttpChunkedCIRed]
 
@@ -794,16 +618,13 @@ private theorem chunkCIInv_joint_step
   dsimp only [ohttpChunkedJointOracle, ohttpChunkedCIRedHandler]
   cases hdec : decodeOHTTPChunkEncQuery req.2 with
   | none =>
-    have hq : ohttpChunkEncCodec.decodeQuery req = none := hdec
-    rw [ohttpChunkEncCodec.functionOracle_stateT_of_none _ hq]
+    rw [ohttpChunkEncCodec.functionOracle_stateT_of_none _ hdec]
     simp only [runWith_norm, pmf_norm]
     refine ⟨⟨trivial, trivial⟩, fun res hres => ?_⟩
-    simp only [PMF.support_pure, Set.mem_singleton_iff] at hres
-    subst hres
+    supp_cases hres
     exact ⟨hOk, hCtr, hFin, hCiOk, hCiLog, hCtrLe, hRevLen, hSeen, hLog⟩
   | some q =>
-    have hqTar : ohttpChunkEncCodec.decodeQuery req = some q := hdec
-    rw [ohttpChunkEncCodec.functionOracle_stateT_of_some _ hqTar]
+    rw [ohttpChunkEncCodec.functionOracle_stateT_of_some _ hdec]
     dsimp only [ohttpChunkedEncOracle]
     rw [hOk, hCtr, hFin]
     split_ifs with hcond
@@ -815,54 +636,36 @@ private theorem chunkCIInv_joint_step
       let ct := E.encrypt k q.msg ad nonce
       have hnonceVal : validNonce n nonce = true :=
         hNonceValid nonce (length_chunkNonceWord hBase hlt)
-      have hfresh : nonce ∉ ciSt.seen := by
-        intro hmem
+      have hfresh : nonce ∉ ciSt.seen := fun hmem => by
         obtain ⟨i, hi, heq⟩ := hSeen nonce hmem
-        have hlti : i < 2 ^ nonceLen n := hi.trans hlt
-        have heqi := chunkNonceWord_injective hBase hlt hlti heq
+        have := chunkNonceWord_injective hBase hlt (hi.trans hlt) heq
         omega
       let outerQ : EncQuery (List Bool) (List Bool) (List Bool) := ⟨q.msg, ad, nonce⟩
-      have hqOut : encQueryCodec.decodeQuery ((), encEncQuery encBits encBits encBits outerQ) =
-          some outerQ := (encQueryCodec.decodeQuery_eq_some_iff _ _).mpr rfl
       simp only [Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-      rw [encQueryCodec.functionOracle_stateT_of_some _ hqOut]
-      have htake : List.take (ctBound n q.msg.length + 1) (encSilentOption encBits (some ct)) =
-          encSilentOption encBits (some ct) :=
-        take_encSilentOption_some_of_le (hCt q.msg ad nonce hval hnonceVal)
-      have htail : (encSilentOption encBits (some ct)).tail = ct := rfl
+      rw [encQueryCodec.functionOracle_stateT_of_some _
+        ((encQueryCodec.decodeQuery_eq_some_iff
+          ((), encEncQuery encBits encBits encBits outerQ) outerQ).mpr rfl)]
+      have htake := take_encSilentOption_some_of_le (hCt q.msg ad nonce hval hnonceVal)
       simp only [NonceCipher.intCtxtOracle, outerQ, hCiOk, hval, hnonceVal, Bool.true_and,
         Bool.and_true, decide_eq_true_eq, hfresh, not_false_eq_true, ↓reduceIte, pmf_norm,
         Prod.map, id_eq, encQueryCodec_encodeReply, ohttpChunkEncCodec]
-      refine ⟨⟨trivial, ?_⟩, fun res hres => ?_⟩
-      · have htake' : List.take (ctBound n q.msg.length + 1)
-            (encSilentOption encBits (some (E.encrypt k q.msg ad nonce))) =
-            encSilentOption encBits (some (E.encrypt k q.msg ad nonce)) := htake
-        have htail' : (encSilentOption encBits (some (E.encrypt k q.msg ad nonce))).tail =
-            E.encrypt k q.msg ad nonce := htail
-        rw [htake', htail']
-      simp only [PMF.support_pure, Set.mem_singleton_iff] at hres
-      subst hres
-      refine ⟨rfl, rfl, rfl, rfl, congrArg (List.cons _) hCiLog, by dsimp only; omega,
-        by simp [hRevLen], ?_, ?_⟩
-      · intro x hx
-        rcases List.mem_cons.mp hx with rfl | hx
+      refine ⟨⟨trivial, by rw [htake]; rfl⟩, fun res hres => ?_⟩
+      supp_cases hres
+      refine ⟨rfl, rfl, rfl, rfl, congrArg (List.cons _) hCiLog, Nat.succ_le_of_lt hlt,
+        by simp [hRevLen], fun x hx => ?_, fun f hf => ?_⟩
+      · rcases List.mem_cons.mp hx with rfl | hx
         · exact ⟨st.ctr, Nat.lt_succ_self _, rfl⟩
         · obtain ⟨i, hi, rfl⟩ := hSeen x hx
           exact ⟨i, Nat.lt_succ_of_lt hi, rfl⟩
-      · intro f hf
-        rcases List.mem_cons.mp hf with rfl | hf
-        · refine ⟨st.ctr, by simp [hRevLen], ?_⟩
-          simp [List.reverse_cons, hRevLen]
+      · rcases List.mem_cons.mp hf with rfl | hf
+        · exact ⟨st.ctr, by simp [hRevLen], by simp [List.reverse_cons, hRevLen]⟩
         · obtain ⟨j, hj, rfl⟩ := hLog f hf
           have hjCtr : j < st.ctr := by simpa [hRevLen] using hj
-          refine ⟨j, by simp [hRevLen]; omega, ?_⟩
-          have hne : j ≠ st.ctr := by omega
-          dsimp only
-          simp [List.reverse_cons, List.getElem_append_left hj, hnotFin, hne]
+          exact ⟨j, by simp [hRevLen]; omega, by
+            simp [List.reverse_cons, List.getElem_append_left hj, hnotFin, Nat.ne_of_lt hjCtr]⟩
     · simp only [runWith_norm, pmf_norm, ohttpChunkEncCodec]
       refine ⟨⟨rfl, trivial⟩, fun res hres => ?_⟩
-      simp only [PMF.support_pure, Set.mem_singleton_iff] at hres
-      subst hres
+      supp_cases hres
       exact ⟨rfl, rfl, rfl, hCiOk, hCiLog, hCtrLe, hRevLen, hSeen, hLog⟩
 
 private theorem ohttpChunkedCIWins_imp_intCtxtWins
@@ -883,51 +686,37 @@ private theorem ohttpChunkedCIWins_imp_intCtxtWins
     simp only [ohttpChunkedCIWins, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
       Bool.and_eq_false_iff, beq_eq_false_iff_ne] at hwin
     rcases hwin with ⟨⟨⟨⟨hstOk, hnotEmpty⟩, hctsLe⟩, hfresh⟩, hdec⟩
-    have hNonEmpty : cts ≠ [] := by simpa [List.isEmpty_iff] using hnotEmpty
     have hFreshProp : ¬ (st.finished = true ∧ cts = st.revStream.reverse) := by
-      rintro ⟨hf, heq⟩
+      rintro ⟨hf, rfl⟩
       rcases hfresh with hf' | hne
       · exact Bool.false_ne_true (hf'.symm.trans hf)
-      · exact hne heq
-    have hLog' : ∀ f ∈ redSt.log, ∃ (j : ℕ) (hj : j < st.ctr),
-        f = Forgery.mk (st.revStream.reverse[j]'(by simp [hRevLen, hj]))
-          (chunkAADWord (st.finished && decide (j + 1 = st.ctr)))
-          (chunkNonceWord w baseNonce j) := fun f hf => by
-      obtain ⟨j, hj, rfl⟩ := hLog f hf
-      exact ⟨j, by simpa [hRevLen] using hj, rfl⟩
+      · exact hne rfl
     obtain ⟨f₀, hf₀Mem, hf₀NotLog⟩ := ohttpChunked_exists_fresh_forgery hBase hCtrLe
-      (by simp [hRevLen]) hLog' hNonEmpty hctsLe hFreshProp
-    let cands := cts.zipIdx.map fun (ct, i) =>
-      Forgery.mk ct (chunkAADWord (i + 1 == cts.length)) (chunkNonceWord w baseNonce i)
-    let pred : Forgery (List Bool) (List Bool) (List Bool) → Bool :=
-      fun f => !(redSt.log.any fun g => g == f)
-    have hex : ∃ f ∈ cands, pred f = true := by
-      refine ⟨f₀, hf₀Mem, ?_⟩
-      simp only [pred, Bool.not_eq_true', List.any_eq_false, beq_iff_eq]
-      intro g hg heq
-      exact hf₀NotLog (heq ▸ hg)
+      (by simp [hRevLen]) (fun f hf => by
+        obtain ⟨j, hj, rfl⟩ := hLog f hf
+        exact ⟨j, by simpa [hRevLen] using hj, rfl⟩)
+      (by simpa [List.isEmpty_iff] using hnotEmpty) hctsLe hFreshProp
+    have hex : ∃ f ∈ cts.zipIdx.map (fun (ct, i) =>
+        Forgery.mk ct (chunkAADWord (i + 1 == cts.length)) (chunkNonceWord w baseNonce i)),
+        (!(redSt.log.any fun g => g == f)) = true :=
+      ⟨f₀, hf₀Mem, by
+        simp only [Bool.not_eq_true', List.any_eq_false, beq_iff_eq]
+        exact fun g hg heq => hf₀NotLog (heq ▸ hg)⟩
     obtain ⟨f, hfind⟩ := Option.isSome_iff_exists.mp (List.find?_isSome.mpr hex)
-    have hfMem : f ∈ cands := List.mem_of_find?_eq_some hfind
-    have hfPred : pred f = true := List.find?_some hfind
     have hfNotLog : f ∉ ciSt.log := by
-      rw [hCiLog]
-      intro hmem
-      simp only [pred, Bool.not_eq_true', List.any_eq_false, beq_iff_eq] at hfPred
-      exact hfPred f hmem rfl
-    have hcond : (redSt.ok && !cts.isEmpty && decide (cts.length ≤ 2 ^ w)) = true := by
-      simp [hOk, hstOk, hnotEmpty, hctsLe]
+      have hfPred := List.find?_some hfind
+      simp only [Bool.not_eq_true', List.any_eq_false, beq_iff_eq] at hfPred
+      exact fun hmem => hfPred f (hCiLog ▸ hmem) rfl
     have hextract : ohttpChunkedExtractForgery w baseNonce redSt (some cts) = some f := by
-      simp only [ohttpChunkedExtractForgery, hcond, ↓reduceIte]
-      exact hfind
+      simpa [ohttpChunkedExtractForgery, hOk, hstOk, hnotEmpty, hctsLe] using hfind
     rw [hextract, NonceCipher.intCtxtWins_some]
-    obtain ⟨⟨ct, i⟩, hzi, rfl⟩ := List.mem_map.mp hfMem
-    rw [List.mem_zipIdx_iff_getElem?] at hzi
-    obtain ⟨hi, hctEq⟩ := List.getElem?_eq_some_iff.mp (by simpa using hzi)
+    obtain ⟨⟨ct, i⟩, hzi, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hfind)
+    obtain ⟨hi, hctEq⟩ := List.getElem?_eq_some_iff.mp (by
+      simpa [List.mem_zipIdx_iff_getElem?] using hzi)
     have hdecAll := ((ohttpChunkedStreamDecrypts_eq_true_iff E w k baseNonce cts).mp hdec).2 i hi
-    have hnonceVal : validNonce (chunkNonceWord w baseNonce i) = true :=
-      hNonceValid _ (length_chunkNonceWord hBase (hi.trans_le hctsLe))
     rw [hctEq] at hdecAll
-    simp [hCiOk, hnonceVal, hfNotLog, hdecAll]
+    simp [hCiOk, hNonceValid _ (length_chunkNonceWord hBase (hi.trans_le hctsLe)),
+      hfNotLog, hdecAll]
 
 /-- Concrete 1-to-1 winning-probability bound reducing Chunked OHTTP streaming integrity
 (`ohttpChunkedCIGame`) to single-forgery `NonceCipher.ciGame` via `ohttpChunkedCIRed`. -/
@@ -961,42 +750,28 @@ theorem succProbability_ohttpChunkedCIGame_le_ciGame
     ohttpChunkEncCodec.functionOracle (fun q st =>
       ProbComp.eval (ohttpChunkedEncOracle E (nonceLen n) (validMsg n) k baseNonce q st))
   let oJoint := ohttpChunkedJointOracle E nonceLen validMsg n k baseNonce
-  let initJoint : OHTTPChunkCIState × OHTTPChunkCIRedState ×
-      IntCtxtState (List Bool) (List Bool) (List Bool) :=
-    (⟨true, 0, false, []⟩, ⟨true, 0, false, []⟩, ⟨true, [], []⟩)
-  have hInit : ChunkCIInv (nonceLen n) baseNonce initJoint.1 initJoint.2.1 initJoint.2.2 := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, Nat.zero_le _, rfl, ?_, ?_⟩
-    · intro _ h; simp [initJoint] at h
-    · intro _ h; simp [initJoint] at h
-  have hPreserve : ∀ req p, ChunkCIInv (nonceLen n) baseNonce p.1 p.2.1 p.2.2 →
-      ∀ a p', (a, p') ∈ (oJoint req p).support →
-        ChunkCIInv (nonceLen n) baseNonce p'.1 p'.2.1 p'.2.2 :=
-    fun req p hinv a p' hres =>
-      (chunkCIInv_joint_step E nonceLen validMsg validNonce ctBound n k baseNonce
-        hNonceValid (hCt k hk) hBaseLen req p hinv).2 (a, p') hres
-  have hSimL := ProbOracleComp.runWith_map_state_of_invariant
-    (oracle := oJoint) (oracle' := oTarget) (represent := Prod.fst)
-    (invariant := fun p => ChunkCIInv (nonceLen n) baseNonce p.1 p.2.1 p.2.2)
-    (preserve := hPreserve)
-    (step := fun req p hinv =>
-      (chunkCIInv_joint_step E nonceLen validMsg validNonce ctBound n k baseNonce
-        hNonceValid (hCt k hk) hBaseLen req p hinv).1.1)
-    (program := adversary n []) (s := initJoint) (hs := hInit)
   let oRed := fun req
       (p : OHTTPChunkCIRedState × IntCtxtState (List Bool) (List Bool) (List Bool)) =>
     (ProbOracleComp.runWith oOuter
       (ohttpChunkedCIRedHandler nonceLen validMsg ctBound n baseNonce req p.1) p.2).map
         fun ((a, s'), e') => (a, s', e')
-  have hSimR := ProbOracleComp.runWith_map_state_of_invariant
-    (oracle := oJoint) (oracle' := oRed) (represent := Prod.snd)
-    (invariant := fun p => ChunkCIInv (nonceLen n) baseNonce p.1 p.2.1 p.2.2)
-    (preserve := hPreserve)
-    (step := fun req p hinv =>
-      (chunkCIInv_joint_step E nonceLen validMsg validNonce ctBound n k baseNonce
-        hNonceValid (hCt k hk) hBaseLen req p hinv).1.2)
-    (program := adversary n []) (s := initJoint) (hs := hInit)
-  have hInvRun := ProbOracleComp.runWith_invariant oJoint
-    (fun p => ChunkCIInv (nonceLen n) baseNonce p.1 p.2.1 p.2.2) hPreserve
+  let initJoint : OHTTPChunkCIState × OHTTPChunkCIRedState ×
+      IntCtxtState (List Bool) (List Bool) (List Bool) :=
+    (⟨true, 0, false, []⟩, ⟨true, 0, false, []⟩, ⟨true, [], []⟩)
+  let inv := fun p : OHTTPChunkCIState × OHTTPChunkCIRedState ×
+      IntCtxtState (List Bool) (List Bool) (List Bool) =>
+    ChunkCIInv (nonceLen n) baseNonce p.1 p.2.1 p.2.2
+  have hInit : inv initJoint :=
+    ⟨rfl, rfl, rfl, rfl, rfl, Nat.zero_le _, rfl, by simp [initJoint], by simp [initJoint]⟩
+  have hStep := chunkCIInv_joint_step E nonceLen validMsg validNonce ctBound n k baseNonce
+    hNonceValid (hCt k hk) hBaseLen
+  have hPreserve : ∀ req p, inv p → ∀ a p', (a, p') ∈ (oJoint req p).support → inv p' :=
+    fun req p hinv a p' hres => (hStep req p hinv).2 (a, p') hres
+  have hSimL := ProbOracleComp.runWith_map_state_of_invariant oJoint oTarget Prod.fst inv
+    hPreserve (fun req p hinv => (hStep req p hinv).1.1) (adversary n []) initJoint hInit
+  have hSimR := ProbOracleComp.runWith_map_state_of_invariant oJoint oRed Prod.snd inv
+    hPreserve (fun req p hinv => (hStep req p hinv).1.2) (adversary n []) initJoint hInit
+  have hInvRun := ProbOracleComp.runWith_invariant oJoint inv hPreserve
     (adversary n []) initJoint hInit
   have hL :
       ((ProbOracleComp.runWith oTarget (adversary n []) ⟨true, 0, false, []⟩).bind
@@ -1021,9 +796,7 @@ theorem succProbability_ohttpChunkedCIGame_le_ciGame
         fun (out, p) => E.intCtxtWins (validNonce n) k
           (ohttpChunkedExtractForgery (nonceLen n) baseNonce p.2.1 out) p.2.2 := by
     simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
-    change (ProbOracleComp.runWith oOuter _ ⟨true, [], []⟩).map
-        (fun ((out, redSt), ciSt) => E.intCtxtWins (validNonce n) k
-          (ohttpChunkedExtractForgery (nonceLen n) baseNonce redSt out) ciSt) = _
+    change (ProbOracleComp.runWith oOuter _ ⟨true, [], []⟩).map _ = _
     rw [ProbOracleComp.runWith_run_interpret, PMF.map_comp]
     change (ProbOracleComp.runWith oRed (adversary n []) initJoint.2).map _ = _
     rw [← hSimR, PMF.map_comp]

@@ -7,25 +7,19 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.IntCtxt
 public import CslibFrontier.Crypto.Protocols.OHTTP.Chunked
+public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.CodecState
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -199,85 +193,23 @@ structure OHTTPChunkCPAQuery where
   isFinal : Bool
   deriving DecidableEq
 
-/-- Canonical framed encoding of `OHTTPChunkCPAQuery`. -/
-enc_structure encOHTTPChunkCPAQuery : OHTTPChunkCPAQuery where
-  msg₀ : encBits, msg₁ : encBits, isFinal : encBool
+/-- Canonical framed encoding and total decoder for `OHTTPChunkCPAQuery`. -/
+dec_structure encOHTTPChunkCPAQuery decOHTTPChunkCPAQuery : OHTTPChunkCPAQuery where
+  msg₀ : Decoder.bits, msg₁ : Decoder.bits, isFinal : Decoder.bool
+
+/-- Strict partial decoder for `encOHTTPChunkCPAQuery` built via `PartialDecoder.ofDecoder`. -/
+@[expose] def ohttpChunkCPAQueryDecoder : PartialDecoder encOHTTPChunkCPAQuery :=
+  PartialDecoder.ofDecoder decOHTTPChunkCPAQuery
 
 /-- Total decoder for `encOHTTPChunkCPAQuery`. -/
-@[expose] def decodeOHTTPChunkCPAQuery (word : List Bool) : Option OHTTPChunkCPAQuery :=
-  match decodeFramed word with
-  | some (m₀, rest) =>
-    match decodeFramed rest with
-    | some (m₁, tail) =>
-      match tail with
-      | [b] => some ⟨m₀, m₁, b⟩
-      | _ => none
-    | none => none
-  | none => none
-
-private theorem encOHTTPChunkCPAQuery_eq (q : OHTTPChunkCPAQuery) :
-    encOHTTPChunkCPAQuery q =
-      Cslib.Encoding.delimit q.msg₀ ++ (Cslib.Encoding.delimit q.msg₁ ++ [q.isFinal]) := rfl
+abbrev decodeOHTTPChunkCPAQuery (word : List Bool) : Option OHTTPChunkCPAQuery :=
+  ohttpChunkCPAQueryDecoder.decode word
 
 /-- `decodeOHTTPChunkCPAQuery word = some q` iff `encOHTTPChunkCPAQuery q = word`. -/
 @[simp, scoped grind =] theorem decodeOHTTPChunkCPAQuery_eq_some_iff (word : List Bool)
     (q : OHTTPChunkCPAQuery) :
-    decodeOHTTPChunkCPAQuery word = some q ↔ encOHTTPChunkCPAQuery q = word := by
-  rw [encOHTTPChunkCPAQuery_eq]
-  constructor
-  · intro h
-    unfold decodeOHTTPChunkCPAQuery at h
-    cases h₁ : decodeFramed word with
-    | none => simp [h₁] at h
-    | some p₁ =>
-      rcases p₁ with ⟨m₀, rest⟩
-      cases h₂ : decodeFramed rest with
-      | none => simp [h₁, h₂] at h
-      | some p₂ =>
-        rcases p₂ with ⟨m₁, tail⟩
-        cases tail with
-        | nil => simp [h₁, h₂] at h
-        | cons b tl =>
-          cases tl with
-          | nil =>
-            simp only [h₁, h₂, Option.some.injEq] at h
-            subst h
-            rw [decodeFramed_eq_some_iff] at h₁ h₂
-            simpa [← h₂] using h₁
-          | cons _ _ => simp [h₁, h₂] at h
-  · rintro rfl
-    simp [decodeOHTTPChunkCPAQuery]
-
-private theorem decodeOHTTPChunkCPAQuery_eq_ite (word : List Bool) :
-    decodeOHTTPChunkCPAQuery word =
-      let m₀ := Cslib.Encoding.undelimit word
-      let rest := Cslib.Encoding.dropDelimited word
-      let m₁ := Cslib.Encoding.undelimit rest
-      let tail := Cslib.Encoding.dropDelimited rest
-      let b := tail.headD false
-      if Cslib.Encoding.delimit m₀ ++ Cslib.Encoding.delimit m₁ ++ [b] == word then
-        some ⟨m₀, m₁, b⟩
-      else none := by
-  dsimp only
-  cases hdec : decodeOHTTPChunkCPAQuery word with
-  | none =>
-    have hfalse : (Cslib.Encoding.delimit (Cslib.Encoding.undelimit word) ++
-        Cslib.Encoding.delimit (Cslib.Encoding.undelimit (Cslib.Encoding.dropDelimited word)) ++
-        [(Cslib.Encoding.dropDelimited (Cslib.Encoding.dropDelimited word)).headD false] == word) =
-        false := by
-      refine beq_eq_false_iff_ne.mpr fun heq => ?_
-      have hsome : decodeOHTTPChunkCPAQuery word = some ⟨_, _, _⟩ :=
-        (decodeOHTTPChunkCPAQuery_eq_some_iff word _).mpr
-          (by rw [encOHTTPChunkCPAQuery_eq]; simpa [List.append_assoc] using heq)
-      exact nomatch hdec.symm.trans hsome
-    simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
-  | some q =>
-    have hw : Cslib.Encoding.delimit q.msg₀ ++ (Cslib.Encoding.delimit q.msg₁ ++ [q.isFinal]) =
-        word := by
-      rw [← encOHTTPChunkCPAQuery_eq]
-      exact (decodeOHTTPChunkCPAQuery_eq_some_iff word q).mp hdec
-    rw [← hw]
-    simp [List.append_assoc]
+    decodeOHTTPChunkCPAQuery word = some q ↔ encOHTTPChunkCPAQuery q = word :=
+  ohttpChunkCPAQueryDecoder.decode_eq_some_iff word q
 
 /-- Canonical word codec for streaming Chunked OHTTP CPA queries. -/
 @[expose] def ohttpChunkCPACodec :
@@ -376,37 +308,6 @@ distinguisher via `ohttpChunkCPACodec`. -/
         (adversary n [])).run ⟨true, 0, false⟩
     return (st.ok && guess)
 
-private theorem ohttpChunkedCPARedHandler_eq_ite
-    (nonceLen : ℕ → ℕ) (valid : ℕ → List Bool → List Bool → Bool) (ctBound : ℕ → ℕ → ℕ)
-    (n : ℕ) (baseNonce : List Bool) (req : Unit × List Bool) (st : OHTTPChunkCPAState) :
-    ohttpChunkedCPARedHandler nonceLen valid ctBound n baseNonce req st =
-      let m₀ := Cslib.Encoding.undelimit req.2
-      let rest := Cslib.Encoding.dropDelimited req.2
-      let m₁ := Cslib.Encoding.undelimit rest
-      let tail := Cslib.Encoding.dropDelimited rest
-      let isFinal := tail.headD false
-      if Cslib.Encoding.delimit m₀ ++ Cslib.Encoding.delimit m₁ ++ [isFinal] == req.2 then
-        if st.ok && !st.finished && valid n m₀ m₁ && decide (st.ctr < 2 ^ nonceLen n) then
-          let ad := chunkAADWord isFinal
-          let nonce := chunkNonceWord (nonceLen n) baseNonce st.ctr
-          let cap := max (ctBound n m₀.length) (ctBound n m₁.length) + 1
-          let qWord := Cslib.Encoding.delimit m₀ ++ Cslib.Encoding.delimit m₁ ++
-            Cslib.Encoding.delimit ad ++ nonce
-          (fun r => (r, ⟨true, st.ctr + 1, isFinal⟩)) <$>
-            (List.take cap <$> ProbOracleComp.query ((), qWord))
-        else
-          pure ([], ⟨false, st.ctr, st.finished⟩)
-      else
-        pure ([], st) := by
-  unfold ohttpChunkedCPARedHandler
-  rw [decodeOHTTPChunkCPAQuery_eq_ite]
-  dsimp only
-  cases h : (Cslib.Encoding.delimit (Cslib.Encoding.undelimit req.2) ++
-      Cslib.Encoding.delimit (Cslib.Encoding.undelimit (Cslib.Encoding.dropDelimited req.2)) ++
-      [(Cslib.Encoding.dropDelimited (Cslib.Encoding.dropDelimited req.2)).headD false] ==
-        req.2) <;>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-
 /-- Word-level Chunked OHTTP finality AAD `chunkAADWord` is computable in polynomial time. -/
 theorem computableInPolyTime_chunkAADWord {α : Type} {enc : α ↪ List Bool}
     {f : α → Bool} (hf : ComputableInPolyTime f enc encBool) :
@@ -423,14 +324,6 @@ theorem computableInPolyTime_chunkNonceWord {α : Type} {enc : α ↪ List Bool}
   ComputableInPolyTime.bitsZipWithInput Bool.xor hbase
     (Cslib.Complexity.binaryWord_polyTime hw (ComputableInPolyTime.unary_to_binary.comp hidx))
 
-private theorem length_encOHTTPChunkCPAState (st : OHTTPChunkCPAState) :
-    (encOHTTPChunkCPAState st).length = 2 * st.ctr + 5 := by
-  change (Cslib.Encoding.delimit [st.ok] ++
-    (Cslib.Encoding.delimit (List.replicate st.ctr true) ++ [st.finished])).length = _
-  simp only [List.length_append, Cslib.Encoding.length_delimit, List.length_cons, List.length_nil,
-    List.length_replicate]
-  omega
-
 /-- `ohttpChunkedCPARed` is a uniform strict oracle-PPT reduction (`IsOraclePPT encBool`). -/
 theorem isOraclePPT_ohttpChunkedCPARed
     {nonceLen : ℕ → ℕ} {valid : ℕ → List Bool → List Bool → Bool} {ctBound : ℕ → ℕ → ℕ}
@@ -444,45 +337,40 @@ theorem isOraclePPT_ohttpChunkedCPARed
     IsOraclePPT encBool (ohttpChunkedCPARed nonceLen valid ctBound adversary) := by
   let callerEnc : (ℕ × List Bool) × List Bool ↪ List Bool :=
     encProd (encProd encUnary encBits) encBits
-  have hhandler : IsOraclePPTOn
-      (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCPAState)
-      (encProd encBits encOHTTPChunkCPAState)
+  let hEnc := encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCPAState
+  have hhandler : IsOraclePPTOn hEnc (encProd encBits encOHTTPChunkCPAState)
       (fun ⟨caller, req, st⟩ =>
         ohttpChunkedCPARedHandler nonceLen valid ctBound caller.1.1 caller.2 req st) := by
-    simp_rw [ohttpChunkedCPARedHandler_eq_ite]
+    let bEnc := encProd hEnc encOHTTPChunkCPAQuery
+    have hDec := ohttpChunkCPAQueryDecoder.computable.comp
+      (g := fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCPAState =>
+        x.2.1.2) (encIn := hEnc) (by realize_ppt [hEnc, encHandlerCall, callerEnc])
     have hlt : ComputableInPolyTime
-        (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCPAState =>
-          decide (x.2.2.ctr < 2 ^ nonceLen x.1.1.1))
-        (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCPAState) encBool :=
+        (fun x : (((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCPAState) ×
+            OHTTPChunkCPAQuery =>
+          decide (x.1.2.2.ctr < 2 ^ nonceLen x.1.1.1.1)) bEnc encBool :=
       ComputableInPolyTime.binary_lt'
-        (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt [encHandlerCall, callerEnc]))
-        (ComputableInPolyTime.binary_two_pow.comp (by realize_ppt [encHandlerCall, callerEnc]))
-    have hvalidCall : ComputableInPolyTime
-        (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCPAState =>
-          valid x.1.1.1 (Cslib.Encoding.undelimit x.2.1.2)
-            (Cslib.Encoding.undelimit (Cslib.Encoding.dropDelimited x.2.1.2)))
-        (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCPAState) encBool :=
-      hValid.comp (show ComputableInPolyTime
-        (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCPAState =>
-          (x.1.1.1, (Cslib.Encoding.undelimit x.2.1.2,
-            Cslib.Encoding.undelimit (Cslib.Encoding.dropDelimited x.2.1.2))))
-        (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCPAState) encValidPairInput by
-        realize_ppt [encHandlerCall, callerEnc, encValidPairInput])
-    have had : ComputableInPolyTime
-        (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCPAState =>
-          chunkAADWord ((Cslib.Encoding.dropDelimited
-            (Cslib.Encoding.dropDelimited x.2.1.2)).headD false))
-        (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCPAState) encBits :=
-      computableInPolyTime_chunkAADWord (by realize_ppt [encHandlerCall, callerEnc])
-    have hnonce : ComputableInPolyTime
-        (fun x : ((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCPAState =>
-          chunkNonceWord (nonceLen x.1.1.1) x.1.2 x.2.2.ctr)
-        (encHandlerCall callerEnc (encFinEnum Unit) encOHTTPChunkCPAState) encBits :=
-      computableInPolyTime_chunkNonceWord
-        (by realize_ppt [encHandlerCall, callerEnc])
-        (by realize_ppt [encHandlerCall, callerEnc])
-        (by realize_ppt [encHandlerCall, callerEnc])
-    realize_ppt [encHandlerCall, callerEnc]
+        (ComputableInPolyTime.unary_to_binary.comp
+          (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc]))
+        (ComputableInPolyTime.binary_two_pow.comp
+          (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc]))
+    have hvalidCall := hValid.comp
+      (g := fun x : (((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCPAState) ×
+          OHTTPChunkCPAQuery => (x.1.1.1.1, (x.2.msg₀, x.2.msg₁))) (encIn := bEnc)
+      (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc, encValidPairInput])
+    have had := computableInPolyTime_chunkAADWord
+      (f := fun x : (((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCPAState) ×
+          OHTTPChunkCPAQuery => x.2.isFinal)
+      (enc := bEnc) (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc])
+    have hnonce := computableInPolyTime_chunkNonceWord
+      (w := fun x : (((ℕ × List Bool) × List Bool) × (Unit × List Bool) × OHTTPChunkCPAState) ×
+          OHTTPChunkCPAQuery => nonceLen x.1.1.1.1)
+      (base := fun x => x.1.1.2) (idx := fun x => x.1.2.2.ctr) (enc := bEnc)
+      (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc])
+      (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc])
+      (by realize_ppt [bEnc, hEnc, encHandlerCall, callerEnc])
+    unfold ohttpChunkedCPARedHandler decodeOHTTPChunkCPAQuery
+    realize_ppt [hEnc, encHandlerCall, callerEnc]
   have hrun := hAdv.run_interpret_preprocess_open_of_bounded_growth
     (input := callerEnc) (operationEncoding := encFinEnum Unit)
     (stateEncoding := encOHTTPChunkCPAState)
@@ -498,18 +386,10 @@ theorem isOraclePPT_ohttpChunkedCPARed
       | none =>
         simp only [hdec] at hres
         supp_cases hres
-        dsimp only; omega
+        enc_len [encOHTTPChunkCPAState_apply]
       | some q =>
         simp only [hdec] at hres
-        split_ifs at hres with hcond
-        · supp_cases hres
-          dsimp only
-          simp only [length_encOHTTPChunkCPAState]
-          omega
-        · supp_cases hres
-          dsimp only
-          simp only [length_encOHTTPChunkCPAState]
-          omega)
+        split_ifs at hres <;> (supp_cases hres; enc_len [encOHTTPChunkCPAState_apply]))
   realize_ppt [ohttpChunkedCPARed]
 
 private theorem eval_ohttpChunkedCPAGame_eq_cpa_step

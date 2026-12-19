@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.KDF.HKDF
 public import CslibFrontier.Crypto.Protocols.HPKE.Spec
 
 /-!
@@ -16,8 +15,8 @@ public import CslibFrontier.Crypto.Protocols.HPKE.Spec
 This module formalizes the core byte-level specification of **Oblivious HTTP (OHTTP)**
 (M. Thomson and C. A. Wood, *Oblivious HTTP*, IETF RFC 9458, January 2024, Sections 4.3–4.4;
 locator not verified) directly on top of `CslibFrontier.Crypto.Protocols.HPKE.Spec` (RFC 9180,
-locator not verified), `CslibFrontier.Crypto.Primitives.KDF.HKDF` ([RFC5869]), big-endian `I2OSP`
-([RFC8017]), and deterministic nonce-based AEAD (`Cslib.Crypto.NonceCipher`, [BonehShoup2023]):
+locator not verified), big-endian `I2OSP` ([RFC8017]), and deterministic nonce-based AEAD
+(`Cslib.Crypto.NonceCipher`, [BonehShoup2023]):
 
 1. **7-byte OHTTP request header (`OHTTPHeader`, `encodeHeader`):**
    `hdr = I2OSP(key_id, 1) || I2OSP(kem_id, 2) || I2OSP(kdf_id, 2) || I2OSP(aead_id, 2)`
@@ -32,10 +31,9 @@ locator not verified), `CslibFrontier.Crypto.Primitives.KDF.HKDF` ([RFC5869]), b
      and `"nonce"`, and chunk finality AAD `"final"` (`chunkFinalAAD`), with pairwise injectivity
      and cross-mode separation theorems (`ohttpRequestInfo_injective`,
      `chunkedRequestInfo_injective`, `ohttpRequestInfo_ne_chunkedRequestInfo`).
-3. **HPKE context export and RFC 5869 `HKDF-SHA256` / `HKDF-SHA512` KDF bridges:**
-   `hpkeContextExport` (`LabeledExpand(exporter_secret, "sec", exporter_context, L)`, RFC 9180
-   Section 5.3, locator not verified), together with `hpkeKdfSHA256` and `hpkeKdfSHA512` adapting
-   `Cslib.Crypto.HKDF` into `HPKE.HPKEKDF`.
+3. **HPKE context export (`hpkeContextExport`):**
+   `LabeledExpand(exporter_secret, "sec", exporter_context, L)` (RFC 9180 Section 5.3,
+   locator not verified), parameterized over any `HPKE.HPKEKDF` (such as RFC 5869 `HKDF-SHA256`).
 4. **RFC 9458 Sections 4.3–4.4 request and response encapsulation/decapsulation:**
    `encapsulateRequest`, `decapsulateRequest`, `deriveResponseKeys` (`salt = enc || response_nonce`,
    `HKDF-Extract(salt, secret)`, `HKDF-Expand(prk, "key", Nk)`, `HKDF-Expand(prk, "nonce", Nn)`),
@@ -61,10 +59,7 @@ in `RelaySecurity`, `Binding`, and `ChunkedSecurity`.
   `Cslib.Crypto.Protocols.OHTTP.ohttpRequestInfo`,
   `Cslib.Crypto.Protocols.OHTTP.chunkedRequestInfo`: RFC 9458 and Chunked OHTTP labels and
   request `info` builders.
-* `Cslib.Crypto.Protocols.OHTTP.hpkeContextExport`,
-  `Cslib.Crypto.Protocols.OHTTP.hpkeKdfSHA256`,
-  `Cslib.Crypto.Protocols.OHTTP.hpkeKdfSHA512`: HPKE exporter interface and canonical RFC 5869
-  `HKDF-SHA256` / `HKDF-SHA512` adapters.
+* `Cslib.Crypto.Protocols.OHTTP.hpkeContextExport`: RFC 9180 HPKE exporter interface.
 * `Cslib.Crypto.Protocols.OHTTP.EncapsulatedRequest`,
   `Cslib.Crypto.Protocols.OHTTP.OHTTPResponseKeys`,
   `Cslib.Crypto.Protocols.OHTTP.EncapsulatedResponse`,
@@ -111,7 +106,6 @@ public section
 namespace Cslib.Crypto.Protocols.OHTTP
 
 open Cslib.Crypto
-open Cslib.Crypto.HKDF
 open Cslib.Crypto.Protocols.HPKE
 
 /-! ### 1. RFC 9458 7-byte header and domain-separation labels -/
@@ -320,7 +314,7 @@ theorem responseKeyLabel_ne_responseNonceLabel :
     responseKeyLabel ≠ responseNonceLabel := by
   decide
 
-/-! ### 2. RFC 9180 Context.Export and RFC 5869 HKDF adapters -/
+/-! ### 2. RFC 9180 Context.Export -/
 
 /-- RFC 9180 Section 5.3 (locator not verified) `Context.Export(exporter_context, L)`:
 computes `LabeledExpand(ctx.exporterSecret, "sec", exporterContext, L)`, returning `none` when
@@ -341,28 +335,6 @@ theorem hpkeContextExport_length {suite : HPKESuiteParams} {ctx : HPKEContext}
     (h : hpkeContextExport suite ctx exporterContext L = some out) :
     out.length = L :=
   labeledExpand_length h
-
-/-- Canonical RFC 5869 `HKDF-SHA256` ([RFC5869]) packaged as an `HPKEKDF` (`Nh = 32`). -/
-@[expose] def hpkeKdfSHA256 : HPKEKDF where
-  nH := 32
-  extract := hkdfExtractSHA256
-  expand := hkdfExpandSHA256
-  extract_length := length_hkdfExtractSHA256
-  expand_length := length_hkdfExpandSHA256
-
-/-- Canonical RFC 5869 `HKDF-SHA512` ([RFC5869]) packaged as an `HPKEKDF` (`Nh = 64`). -/
-@[expose] def hpkeKdfSHA512 : HPKEKDF where
-  nH := 64
-  extract := hkdfExtractSHA512
-  expand := hkdfExpandSHA512
-  extract_length := length_hkdfExtractSHA512
-  expand_length := length_hkdfExpandSHA512
-
-/-- `hpkeKdfSHA256.nH = 32`. -/
-@[simp, scoped grind =] theorem hpkeKdfSHA256_nH : hpkeKdfSHA256.nH = 32 := rfl
-
-/-- `hpkeKdfSHA512.nH = 64`. -/
-@[simp, scoped grind =] theorem hpkeKdfSHA512_nH : hpkeKdfSHA512.nH = 64 := rfl
 
 /-! ### 3. RFC 9458 Sections 4.3–4.4 Request and Response Encapsulation -/
 

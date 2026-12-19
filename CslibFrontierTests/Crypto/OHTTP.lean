@@ -7,10 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Primitives.KDF.HKDF
 import CslibFrontier.Crypto.Protocols.OHTTP
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
@@ -22,8 +21,8 @@ non-vacuity witnesses for `CslibFrontier.Crypto.Protocols.OHTTP`:
 
 1. **RFC 9458 framing & HKDF-SHA256 vectors:** 7-byte header encoding (`OHTTPHeader.toBytes`,
    `encodeHeader`) and overflow rejection, domain-separated standard vs chunked request `info`
-   and response labels, and live `HKDF-SHA256` (`hpkeKdfSHA256`) `deriveResponseKeys` exact-length
-   witness (`Nk = 16`, `Nn = 12`).
+   and response labels, and an `HKDF-SHA256` `deriveResponseKeys` exact-length witness
+   (`Nk = 16`, `Nn = 12`).
 2. **Chunked OHTTP streaming vectors & truncation contrast:** counter-XOR nonces
    `chunkNonceTotal 12 baseNonce i` across byte-carry boundaries (`i = 0, 1, 2, 255, 256`),
    `"final"` AAD vs empty AAD, bit-level `chunkNonceWord` agreement with `bytesToBitsBE`,
@@ -115,7 +114,7 @@ private example :
 
 private local instance : Fact (Nat.Prime 7) := ⟨by norm_num⟩
 
-/-- Lightweight byte-level KDF for fast kernel round-trip tests (distinct from `hpkeKdfSHA256`,
+/-- Lightweight byte-level KDF for fast kernel round-trip tests (distinct from `testHpkeKdfSHA256`,
 which is verified separately below). -/
 private def toyByteKdf : HPKEKDF where
   nH := 4
@@ -279,14 +278,23 @@ private example :
       (ctsBroken.take 1) = some [c₀] := by
   decide
 
-/-- Live RFC 5869 `HKDF-SHA256` (`hpkeKdfSHA256`) `deriveResponseKeys` verification confirming
-exact output lengths `(Nk = 16, Nn = 12)` under real `SHA-256`. -/
+/-- Test-local RFC 5869 `HKDF-SHA256` packaged as an `HPKEKDF` (`Nh = 32`). -/
+private def testHpkeKdfSHA256 : HPKEKDF where
+  nH := 32
+  extract := Cslib.Crypto.HKDF.hkdfExtractSHA256
+  expand := Cslib.Crypto.HKDF.hkdfExpandSHA256
+  extract_length := Cslib.Crypto.HKDF.length_hkdfExtractSHA256
+  expand_length := Cslib.Crypto.HKDF.length_hkdfExpandSHA256
+
+/-- Symbolic RFC 5869 `HKDF-SHA256` `deriveResponseKeys` length verification confirming
+exact output lengths `(Nk = 16, Nn = 12)` via `deriveResponseKeys_isSome_iff` and
+`deriveResponseKeys_lengths`. -/
 private theorem hkdfSHA256_deriveResponseKeys_lengths :
     let suite256 : HPKESuiteParams :=
       { kemId := 0x0020, kemId_lt := by decide,
         kdfId := 0x0001, kdfId_lt := by decide,
         aeadId := 0x0001, aeadId_lt := by decide,
-        kdf := hpkeKdfSHA256, nH_lt := by decide, aead := taggedByteAead,
+        kdf := testHpkeKdfSHA256, nH_lt := by decide, aead := taggedByteAead,
         nK := 16, nK_lt := by decide, nN := 12, nN_lt := by decide }
     let ctx : HPKEContext :=
       { key := List.replicate 16 0x11,
@@ -375,48 +383,45 @@ private theorem toyWordAead_length (k m d n : List Bool) :
     (toyWordAead.encrypt k m d n).length = m.length := by
   simp [toyWordAead]
 
-private def fixedWordAead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool)
-    (List Bool) where
-  encrypt _ _ _ _ := [false]
-  decrypt _ _ _ _ := some [false]
-
 private noncomputable def trivialRelayAdv : OHTTPRelayAdv where
   choose _ := pure ⟨[false], [true], [false], [true], [], [], []⟩
   guess _ := pure false
 
-/-- Non-vacuity witness for modular Relay-Obliviousness (`ohttpRelayIndepResp_adv_le`) and its
-non-trivial guessing regime `2 * q₁ * γ = 1 / 2 < 1` (`q₁ = 1`, `γ = 1 / 4`). -/
+/-- Non-vacuity witness for modular Relay-Obliviousness (`ohttpRelayIndepResp_adv_le`) on the
+genuinely `Correct` cipher `toyWordAead` (`toyWordAead.Correct`) and its non-trivial guessing
+regime `2 * q₁ * γ = 1 / 2 < 1` (`q₁ = 1`, `γ = 1 / 4`). -/
 private theorem nonvacuity_relay_indep_resp :
     let reqKs : List Bool → List Bool → List Bool × List Bool := fun _ _ => ([false], [false])
     let sampleRN : ProbComp (List Bool) := pure [false]
     let sample1 : ProbComp (List Bool) := pure [false]
     let valid1 : List Bool → List Bool → Bool := fun m₀ m₁ => m₀.length == 1 && m₁.length == 1
     let validN : List Bool → Bool := fun _ => true
+    toyWordAead.Correct ∧
     ((2 * (1 : ℝ≥0) * (1 / 4 : ℝ≥0) : ℝ≥0) < 1) ∧
     Experiment.advantage
-        (ohttpRelayIndepRespExperiment toyWordKEM reqKs fixedWordAead sampleRN sample1 sample1
+        (ohttpRelayIndepRespExperiment toyWordKEM reqKs toyWordAead sampleRN sample1 sample1
           valid1 valid1 trivialRelayAdv false)
-        (ohttpRelayIndepRespExperiment toyWordKEM reqKs fixedWordAead sampleRN sample1 sample1
+        (ohttpRelayIndepRespExperiment toyWordKEM reqKs toyWordAead sampleRN sample1 sample1
           valid1 valid1 trivialRelayAdv true) ≤
       Experiment.advantage
-          (hpkeBaseIndCca2Experiment toyWordKEM reqKs fixedWordAead valid1
-            (ohttpRelayToHpkeBaseRed fixedWordAead sampleRN sample1 sample1 valid1 trivialRelayAdv)
+          (hpkeBaseIndCca2Experiment toyWordKEM reqKs toyWordAead valid1
+            (ohttpRelayToHpkeBaseRed toyWordAead sampleRN sample1 sample1 valid1 trivialRelayAdv)
             false)
-          (hpkeBaseIndCca2Experiment toyWordKEM reqKs fixedWordAead valid1
-            (ohttpRelayToHpkeBaseRed fixedWordAead sampleRN sample1 sample1 valid1 trivialRelayAdv)
+          (hpkeBaseIndCca2Experiment toyWordKEM reqKs toyWordAead valid1
+            (ohttpRelayToHpkeBaseRed toyWordAead sampleRN sample1 sample1 valid1 trivialRelayAdv)
             true) +
         Experiment.advantage
-          (fixedWordAead.cpaExperiment sample1 valid1 validN
-            (adCPACodec.adapt (ohttpRelayToRespCpaRed toyWordKEM reqKs fixedWordAead sampleRN sample1
-              valid1 valid1 16 trivialRelayAdv)) false)
-          (fixedWordAead.cpaExperiment sample1 valid1 validN
-            (adCPACodec.adapt (ohttpRelayToRespCpaRed toyWordKEM reqKs fixedWordAead sampleRN sample1
-              valid1 valid1 16 trivialRelayAdv)) true) := by
+          (toyWordAead.cpaExperiment sample1 valid1 validN
+            (adCPACodec.adapt (ohttpRelayToRespCpaRed toyWordKEM reqKs toyWordAead sampleRN sample1
+              valid1 valid1 0 trivialRelayAdv)) false)
+          (toyWordAead.cpaExperiment sample1 valid1 validN
+            (adCPACodec.adapt (ohttpRelayToRespCpaRed toyWordKEM reqKs toyWordAead sampleRN sample1
+              valid1 valid1 0 trivialRelayAdv)) true) := by
   intro reqKs sampleRN sample1 valid1 validN
-  refine ⟨by norm_num, ?_⟩
-  exact ohttpRelayIndepResp_adv_le toyWordKEM reqKs fixedWordAead sampleRN sample1 sample1
-    valid1 valid1 validN (ctCap := 16) (fun _ _ => rfl)
-    (fun _ _ _ _ => by simp [fixedWordAead])
+  refine ⟨toyWordAead_correct, by norm_num, ?_⟩
+  exact ohttpRelayIndepResp_adv_le toyWordKEM reqKs toyWordAead sampleRN sample1 sample1
+    valid1 valid1 validN (ctPad := 0) (fun _ _ => rfl)
+    (fun _ _ m n => by simp [toyWordAead_length])
     trivialRelayAdv
 
 private def testReqKs : List Bool → List Bool → List Bool × List Bool :=
@@ -440,58 +445,61 @@ private def testValidAll : List Bool → List Bool → Bool :=
 private def testValidNonceAll : List Bool → Bool :=
   fun _ => true
 
-/-- Non-vacuity witness for coupled 6-hop RFC 9458 Relay-Obliviousness (`ohttpRelay_adv_le`) in
-the non-trivial guessing regime `2 * q₁ * γ = 1 / 2 < 1` (`q₁ = 1`, `γ = 1 / 4`). -/
+/-- Non-vacuity witness for coupled 6-hop RFC 9458 Relay-Obliviousness (`ohttpRelay_adv_le`) on
+the genuinely `Correct` cipher `toyWordAead` (`toyWordAead.Correct`) in the non-trivial guessing
+regime `2 * q₁ * γ = 1 / 2 < 1` (`q₁ = 1`, `γ = 1 / 4`). -/
 private theorem nonvacuity_coupled_relay :
+    toyWordAead.Correct ∧
     Experiment.advantage
-        (ohttpRelayExperiment toyWordKEM testReqKs testExpKs testRespKdf fixedWordAead testSample1
+        (ohttpRelayExperiment toyWordKEM testReqKs testExpKs testRespKdf toyWordAead testSample1
           testValidAll testValidAll trivialRelayAdv false)
-        (ohttpRelayExperiment toyWordKEM testReqKs testExpKs testRespKdf fixedWordAead testSample1
+        (ohttpRelayExperiment toyWordKEM testReqKs testExpKs testRespKdf toyWordAead testSample1
           testValidAll testValidAll trivialRelayAdv true) ≤
       2 * Experiment.advantage
           (kemIndCcaExperiment toyWordKEM (BitString.sampleList 2)
-            (ohttpRelayKemRed testReqKs testExpKs testRespKdf fixedWordAead testSample1
+            (ohttpRelayKemRed testReqKs testExpKs testRespKdf toyWordAead testSample1
               testValidAll testValidAll 2 trivialRelayAdv) false)
           (kemIndCcaExperiment toyWordKEM (BitString.sampleList 2)
-            (ohttpRelayKemRed testReqKs testExpKs testRespKdf fixedWordAead testSample1
+            (ohttpRelayKemRed testReqKs testExpKs testRespKdf toyWordAead testSample1
               testValidAll testValidAll 2 trivialRelayAdv) true) +
         2 * ((1 : ℕ) : ℝ≥0) * (1 / 4 : ℝ≥0) +
         2 * Experiment.advantage
           (kdfPrfExperiment (ohttpCombinedKs testReqKs testExpKs) (BitString.sampleList 2)
             (ohttpSampleReqAndExp testSamplePair testSample1)
-            (ohttpRelayHpkeKdfRed toyWordKEM testReqKs testRespKdf fixedWordAead testSample1
+            (ohttpRelayHpkeKdfRed toyWordKEM testReqKs testRespKdf toyWordAead testSample1
               testValidAll testValidAll 32 trivialRelayAdv) false)
           (kdfPrfExperiment (ohttpCombinedKs testReqKs testExpKs) (BitString.sampleList 2)
             (ohttpSampleReqAndExp testSamplePair testSample1)
-            (ohttpRelayHpkeKdfRed toyWordKEM testReqKs testRespKdf fixedWordAead testSample1
+            (ohttpRelayHpkeKdfRed toyWordKEM testReqKs testRespKdf toyWordAead testSample1
               testValidAll testValidAll 32 trivialRelayAdv) true) +
         2 * Experiment.advantage
           (kdfPrfExperiment testRespKdf testSample1 (ohttpSampleRespKN testSample1 testSample1)
-            (ohttpRelayRespKdfRed toyWordKEM testReqKs testSamplePair fixedWordAead testSample1
+            (ohttpRelayRespKdfRed toyWordKEM testReqKs testSamplePair toyWordAead testSample1
               testValidAll testValidAll 32 trivialRelayAdv) false)
           (kdfPrfExperiment testRespKdf testSample1 (ohttpSampleRespKN testSample1 testSample1)
-            (ohttpRelayRespKdfRed toyWordKEM testReqKs testSamplePair fixedWordAead testSample1
+            (ohttpRelayRespKdfRed toyWordKEM testReqKs testSamplePair toyWordAead testSample1
               testValidAll testValidAll 32 trivialRelayAdv) true) +
         Experiment.advantage
-          (aeadIndCcaExperiment fixedWordAead testSamplePair testValidAll
-            (ohttpRelayReqAeadRed toyWordKEM testReqKs testSamplePair fixedWordAead testSample1
-              testSample1 testSample1 testValidAll 1 trivialRelayAdv) false)
-          (aeadIndCcaExperiment fixedWordAead testSamplePair testValidAll
-            (ohttpRelayReqAeadRed toyWordKEM testReqKs testSamplePair fixedWordAead testSample1
-              testSample1 testSample1 testValidAll 1 trivialRelayAdv) true) +
+          (aeadIndCcaExperiment toyWordAead testSamplePair testValidAll
+            (ohttpRelayReqAeadRed toyWordKEM testReqKs testSamplePair toyWordAead testSample1
+              testSample1 testSample1 testValidAll 0 trivialRelayAdv) false)
+          (aeadIndCcaExperiment toyWordAead testSamplePair testValidAll
+            (ohttpRelayReqAeadRed toyWordKEM testReqKs testSamplePair toyWordAead testSample1
+              testSample1 testSample1 testValidAll 0 trivialRelayAdv) true) +
         Experiment.advantage
-          (fixedWordAead.cpaExperiment testSample1 testValidAll testValidNonceAll
+          (toyWordAead.cpaExperiment testSample1 testValidAll testValidNonceAll
             (adCPACodec.adapt (ohttpRelayRespCpaRed toyWordKEM testReqKs testSamplePair
-              fixedWordAead testSample1 testSample1 testValidAll testValidAll 4 trivialRelayAdv))
+              toyWordAead testSample1 testSample1 testValidAll testValidAll 0 trivialRelayAdv))
             false)
-          (fixedWordAead.cpaExperiment testSample1 testValidAll testValidNonceAll
+          (toyWordAead.cpaExperiment testSample1 testValidAll testValidNonceAll
             (adCPACodec.adapt (ohttpRelayRespCpaRed toyWordKEM testReqKs testSamplePair
-              fixedWordAead testSample1 testSample1 testValidAll testValidAll 4 trivialRelayAdv))
+              toyWordAead testSample1 testSample1 testValidAll testValidAll 0 trivialRelayAdv))
             true) := by
+  refine ⟨toyWordAead_correct, ?_⟩
   have h := ohttpRelay_adv_le toyWordKEM toyWordKEM_correct (BitString.sampleList 2)
-    testReqKs testExpKs testSamplePair testSample1 testRespKdf fixedWordAead testSample1
+    testReqKs testExpKs testSamplePair testSample1 testRespKdf toyWordAead testSample1
     testSample1 testSample1 testValidAll testValidAll testValidNonceAll trivialRelayAdv
-    (q₁ := 1) (ssLen := 2) (combCap := 32) (respKnCap := 32) (pad := 1) (ctCap := 4) (γ := 1 / 4)
+    (q₁ := 1) (ssLen := 2) (combCap := 32) (respKnCap := 32) (pad := 0) (ctPad := 0) (γ := 1 / 4)
     (fun _ => OracleComp.IsCostBounded.pure _ _) toyWordKEM_encGuess
     (fun _ _ _ hdec => by
       simp only [toyWordKEM, Option.ite_none_right_eq_some, beq_iff_eq, Option.some.injEq] at hdec
@@ -506,11 +514,12 @@ private theorem nonvacuity_coupled_relay :
     (fun k hk n hn => by
       simp only [testSample1, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hk hn
       subst hk; subst hn; decide)
-    (fun _ _ _ _ m hm => by
-      simp only [fixedWordAead, Option.some.injEq] at hm
-      subst hm; simp)
+    (fun _ ct _ _ m hm => by
+      simp only [toyWordAead, Option.some.injEq] at hm
+      subst hm
+      simp)
     (fun _ _ => rfl)
-    (fun _ _ _ _ => by simp [fixedWordAead])
+    (fun _ _ m n => by simp [toyWordAead_length])
   exact h
 
 /-- Non-vacuity witness for information-theoretic Target Anonymity
@@ -518,19 +527,19 @@ private theorem nonvacuity_coupled_relay :
 leaked-`clientId` counterexample (`ohttpTargetAnon_broken_of_leaked_clientId`). -/
 private theorem nonvacuity_target_anon :
     Experiment.advantage
-        (ohttpTargetAnonExperiment toyWordKEM testReqKs fixedWordAead [false] [true] [] [] [false]
+        (ohttpTargetAnonExperiment toyWordKEM testReqKs toyWordAead [false] [true] [] [] [false]
           (fun _ _ _ => pure false) false)
-        (ohttpTargetAnonExperiment toyWordKEM testReqKs fixedWordAead [false] [true] [] [] [false]
+        (ohttpTargetAnonExperiment toyWordKEM testReqKs toyWordAead [false] [true] [] [] [false]
           (fun _ _ _ => pure false) true) = 0 ∧
     Experiment.advantage
-        (ohttpTargetAnonSwapExperiment toyWordKEM testReqKs fixedWordAead [] [] [false] [true]
+        (ohttpTargetAnonSwapExperiment toyWordKEM testReqKs toyWordAead [] [] [false] [true]
           (fun _ _ _ => pure false) false)
-        (ohttpTargetAnonSwapExperiment toyWordKEM testReqKs fixedWordAead [] [] [false] [true]
+        (ohttpTargetAnonSwapExperiment toyWordKEM testReqKs toyWordAead [] [] [false] [true]
           (fun _ _ _ => pure false) true) = 0 ∧
     Experiment.advantage
-        (ohttpTargetAnonLeakedExperiment toyWordKEM testReqKs fixedWordAead [false] [true] [] []
+        (ohttpTargetAnonLeakedExperiment toyWordKEM testReqKs toyWordAead [false] [true] [] []
           [false] (fun _ _ fwd => pure (fwd.1 == encProd encBits encBits ([true], []))) false)
-        (ohttpTargetAnonLeakedExperiment toyWordKEM testReqKs fixedWordAead [false] [true] [] []
+        (ohttpTargetAnonLeakedExperiment toyWordKEM testReqKs toyWordAead [false] [true] [] []
           [false] (fun _ _ fwd => pure (fwd.1 == encProd encBits encBits ([true], []))) true) = 1 :=
   ⟨ohttpTargetAnon_advantage_eq_zero _ _ _ _ _ _ _ _ _,
    ohttpTargetAnonSwap_advantage_eq_zero _ _ _ _ _ _ _ _,

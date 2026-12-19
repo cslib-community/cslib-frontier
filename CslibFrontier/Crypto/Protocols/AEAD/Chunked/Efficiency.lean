@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.AEAD.Chunked
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -130,32 +128,26 @@ private noncomputable def lowerQueryStep
     | some c =>
       pure ⟨s.items.tail, s.idx + 1, some (c :: revCs), ⟨c, d, n⟩ :: s.recs⟩
 
-private theorem length_le_length_encList_bits {m : List Bool} {xs : List (List Bool)}
-    (hm : m ∈ xs) : m.length ≤ (encList encBits xs).length := by
-  induction xs with
-  | nil => cases hm
-  | cons x rest ih =>
-    simp only [encList_cons, List.length_append, Cslib.Encoding.length_delimit, encBits_apply]
-    rcases List.mem_cons.mp hm with rfl | hrest
-    · omega
-    · have := ih hrest
-      omega
+private theorem not_any_beq_eq_decide_not_mem {β : Type} [BEq β] [LawfulBEq β]
+    (xs : List β) (x : β) [Decidable (x ∉ xs)] :
+    (!(xs.any fun y => y == x)) = decide (x ∉ xs) := by
+  cases h : xs.any (fun y => y == x) with
+  | true =>
+    rcases List.any_eq_true.mp h with ⟨y, hy, hyx⟩
+    rw [Bool.not_true, eq_comm, decide_eq_false_iff_not, not_not]
+    exact (beq_iff_eq.mp hyx) ▸ hy
+  | false =>
+    rw [Bool.not_false, eq_comm, decide_eq_true_eq]
+    intro hx
+    have hAny : xs.any (fun y => y == x) = true := List.any_eq_true.mpr ⟨x, hx, beq_self_eq_true x⟩
+    rw [h] at hAny
+    cases hAny
 
 private theorem length_le_length_encList_len (xs : List (List Bool)) :
     xs.length ≤ (encList encBits xs).length := by
   induction xs with
   | nil => simp
-  | cons x rest ih =>
-    simp only [List.length_cons, encList_cons, List.length_append, Cslib.Encoding.length_delimit]
-    omega
-
-private theorem encChunkCIQuery_lengths (q : ChunkCIQuery (List Bool) (List Bool)) :
-    (encList encBits q.chunks).length ≤ (encChunkCIQuery q).length ∧
-      q.msgNonce.length ≤ (encChunkCIQuery q).length := by
-  change _ ≤ (Cslib.Encoding.delimit (encList encBits q.chunks) ++ q.msgNonce).length ∧
-    _ ≤ (Cslib.Encoding.delimit (encList encBits q.chunks) ++ q.msgNonce).length
-  simp only [List.length_append, Cslib.Encoding.length_delimit]
-  omega
+  | cons x rest ih => enc_len
 
 private theorem iterate_lowerQueryStep_none
     (cfg : ChunkConfig (List Bool) (List Bool) (List Bool)) (total qWordLen : ℕ)
@@ -177,8 +169,7 @@ private theorem interpret_queryChunkListCI_eq_iterate
     (replyBound : EncQuery (List Bool) (List Bool) (List Bool) → ℕ)
     (items : List (List Bool)) (offset : ℕ) (revCs : List (List Bool))
     (recs : List (Forgery (List Bool) (List Bool) (List Bool)))
-    (hoff : offset + items.length ≤ total)
-    (hlen : ∀ m ∈ items, m.length ≤ qWordLen) :
+    (hoff : offset + items.length ≤ total) (hlen : ∀ m ∈ items, m.length ≤ qWordLen) :
     (fun p : Option (List (List Bool)) × List (Forgery (List Bool) (List Bool) (List Bool)) =>
         (p.1.map (revCs.reverse ++ ·), p.2)) <$>
       OracleComp.interpret
@@ -196,76 +187,32 @@ private theorem interpret_queryChunkListCI_eq_iterate
     simp only [List.zipIdx_cons, queryChunkListCI, List.length_cons, OracleComp.iterate_succ_bind,
       lowerQueryStep, List.headD_cons, List.tail_cons, hmin, htake, OracleComp.interpret_bind,
       ProbOracleComp.interpret_query, map_bind, bind_assoc]
-    congr 1
-    funext opt
+    refine congrArg (_ >>= ·) (funext fun opt => ?_)
     cases opt with
-    | none =>
-      simpa using (iterate_lowerQueryStep_none cfg total qWordLen replyBound rest.length rest
-        (offset + 1) recs).symm
+    | none => simpa using (iterate_lowerQueryStep_none cfg total qWordLen replyBound rest.length
+        rest (offset + 1) recs).symm
     | some c =>
       dsimp only
-      have hStep := ih (offset + 1) (c :: revCs)
-        (⟨c, cfg.ad offset (offset + 1 == total), cfg.nonce offset (offset + 1 == total)⟩ :: recs)
-        (by simp at hoff; omega) (fun x hx => hlen x (List.mem_cons_of_mem _ hx))
-      rw [pure_bind, ← hStep]
+      rw [pure_bind, ← ih (offset + 1) (c :: revCs) _ (by simp at hoff; omega)
+        (fun x hx => hlen x (List.mem_cons_of_mem _ hx))]
       simp only [OracleComp.interpret_bind, OracleComp.interpret_pure, ← bind_pure_comp,
         bind_assoc, pure_bind, Option.map_map, Function.comp_def, List.reverse_cons,
         List.append_assoc, List.singleton_append]
 
-private theorem interpret_run_interpret_state
-    {ι κ State α : Type} {spec : OracleSpec ι} {target : OracleSpec κ}
-    {m : Type → Type*} [Monad m] [LawfulMonad m]
-    (handler : (q : ι) → StateT State (OracleComp target) (spec q))
-    (oracle : (q : κ) → m (target q))
-    (program : OracleComp spec α) (s : State) :
-    OracleComp.interpret oracle ((OracleComp.interpret handler program).run s) =
-      (OracleComp.interpret (m := StateT State m)
-        (fun q st => OracleComp.interpret oracle ((handler q).run st)) program).run s := by
-  induction program using OracleComp.induction generalizing s with
-  | pure a => simp
-  | query_bind q cont ih =>
-    simp only [PFunctor.FreeM.bind_eq_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
-      StateT.run_bind]
-    congr 1
-    funext p
-    exact ih p.1 p.2
-
-private theorem length_encLowerQueryState (s : LowerQueryState) :
-    (encLowerQueryState s).length =
-      2 * (encList encBits s.items).length + 1 + (2 * s.idx + 1) +
-        (2 * (encSilentOption (encList encBits) s.revCs?).length + 1) +
-        (encList (encForgery encBits encBits encBits) s.recs).length := by
-  change (Cslib.Encoding.delimit (encList encBits s.items) ++
-    (Cslib.Encoding.delimit (List.replicate s.idx true) ++
-      (Cslib.Encoding.delimit (encSilentOption (encList encBits) s.revCs?) ++
-        encList (encForgery encBits encBits encBits) s.recs))).length = _
-  simp only [List.length_append, Cslib.Encoding.length_delimit, List.length_replicate]
-  omega
-
-private theorem length_encForgery_bits (f : Forgery (List Bool) (List Bool) (List Bool)) :
-    (encForgery encBits encBits encBits f).length =
-      2 * f.ct.length + 1 + (2 * f.ad.length + 1) + f.nonce.length := by
-  change (Cslib.Encoding.delimit f.ct ++ (Cslib.Encoding.delimit f.ad ++ f.nonce)).length = _
-  simp only [List.length_append, Cslib.Encoding.length_delimit]
-  omega
-
-private theorem length_encEncQuery_bits (q : EncQuery (List Bool) (List Bool) (List Bool)) :
-    (encEncQuery encBits encBits encBits q).length =
-      2 * q.msg.length + 1 + (2 * q.ad.length + 1) + q.nonce.length := by
-  change (Cslib.Encoding.delimit q.msg ++ (Cslib.Encoding.delimit q.ad ++ q.nonce)).length = _
-  simp only [List.length_append, Cslib.Encoding.length_delimit]
-  omega
-
-private theorem length_encChunkCIRedState
-    (st : ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) :
-    (encChunkCIRedState st).length =
-      3 + (2 * (encList encBits st.seenMsgNonces).length + 1) +
-        (encList (encForgery encBits encBits encBits) st.records).length := by
-  change (Cslib.Encoding.delimit [st.ok] ++
-    (Cslib.Encoding.delimit (encList encBits st.seenMsgNonces) ++
-      encList (encForgery encBits encBits encBits) st.records)).length = _
-  simp only [List.length_append, Cslib.Encoding.length_delimit, List.length_cons, List.length_nil]
-  omega
+private theorem schedule_field_cap {α : Type} {input : α ↪ List Bool}
+    (f : (α × List Bool) × ℕ × Bool → List Bool) {c d : ℕ}
+    (hPoly : ∀ p, (encBits (f p)).length ≤ c * ((encChunkScheduleInput input p).length + 1) ^ d)
+    (a : α) (q : ChunkCIQuery (List Bool) (List Bool)) {i : ℕ} (hi : i ≤ q.chunks.length)
+    (b : Bool) :
+    (f ((a, q.msgNonce), (i, b))).length ≤
+      c * (2 * (2 * (input a).length + 1 + (encChunkCIQuery q).length) + 1 +
+        (2 * (encChunkCIQuery q).length + 1 + 1) + 1) ^ d := by
+  have hclen := length_le_length_encList_len q.chunks
+  have h0 : (f ((a, q.msgNonce), (i, b))).length ≤
+      c * ((encChunkScheduleInput input ((a, q.msgNonce), (i, b))).length + 1) ^ d := by
+    simpa only [encBits_apply] using hPoly ((a, q.msgNonce), (i, b))
+  refine h0.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d))
+  enc_len [encChunkScheduleInput, encChunkCIQuery_apply]
 
 private theorem schedule_cap_bounds {α : Type} {input : α ↪ List Bool}
     (mcfg : α → MultiChunkConfig (List Bool) (List Bool) (List Bool) (List Bool))
@@ -290,28 +237,10 @@ private theorem schedule_cap_bounds {α : Type} {input : α ↪ List Bool}
       (∀ m, m.length ≤ w → ∀ i ≤ q.chunks.length, ∀ b,
         replyBound a ⟨m, ((mcfg a).atMsg q.msgNonce).ad i b,
           ((mcfg a).atMsg q.msgNonce).nonce i b⟩ ≤ rCap) := by
-  have hlen := encChunkCIQuery_lengths q
-  have hclen := length_le_length_encList_len q.chunks
-  have hN : ∀ i ≤ q.chunks.length, ∀ b, (((mcfg a).atMsg q.msgNonce).nonce i b).length ≤
-      cN * (2 * (2 * (input a).length + 1 + (encChunkCIQuery q).length) + 1 +
-        (2 * (encChunkCIQuery q).length + 1 + 1) + 1) ^ dN := fun i hi b => by
-    have h0 : (((mcfg a).atMsg q.msgNonce).nonce i b).length ≤
-        cN * ((encChunkScheduleInput input ((a, q.msgNonce), (i, b))).length + 1) ^ dN := by
-      simpa only [encBits_apply] using hNPoly ((a, q.msgNonce), (i, b))
-    exact h0.trans (Nat.mul_le_mul_left cN (Nat.pow_le_pow_left (by
-      simp only [encChunkScheduleInput, length_encProd, encBits_apply, encUnary_apply,
-        encBool_apply, List.length_replicate, List.length_singleton]
-      omega) dN))
-  have hD : ∀ i ≤ q.chunks.length, ∀ b, (((mcfg a).atMsg q.msgNonce).ad i b).length ≤
-      cD * (2 * (2 * (input a).length + 1 + (encChunkCIQuery q).length) + 1 +
-        (2 * (encChunkCIQuery q).length + 1 + 1) + 1) ^ dD := fun i hi b => by
-    have h0 : (((mcfg a).atMsg q.msgNonce).ad i b).length ≤
-        cD * ((encChunkScheduleInput input ((a, q.msgNonce), (i, b))).length + 1) ^ dD := by
-      simpa only [encBits_apply] using hDPoly ((a, q.msgNonce), (i, b))
-    exact h0.trans (Nat.mul_le_mul_left cD (Nat.pow_le_pow_left (by
-      simp only [encChunkScheduleInput, length_encProd, encBits_apply, encUnary_apply,
-        encBool_apply, List.length_replicate, List.length_singleton]
-      omega) dD))
+  have hN := fun (i : ℕ) (hi : i ≤ q.chunks.length) (b : Bool) => schedule_field_cap
+    (fun p => ((mcfg p.1.1).atMsg p.1.2).nonce p.2.1 p.2.2) hNPoly a q hi b
+  have hD := fun (i : ℕ) (hi : i ≤ q.chunks.length) (b : Bool) => schedule_field_cap
+    (fun p => ((mcfg p.1.1).atMsg p.1.2).ad p.2.1 p.2.2) hDPoly a q hi b
   refine ⟨hN, hD, fun m hm i hi b => ?_⟩
   have h0 : replyBound a ⟨m, ((mcfg a).atMsg q.msgNonce).ad i b,
       ((mcfg a).atMsg q.msgNonce).nonce i b⟩ ≤
@@ -323,8 +252,8 @@ private theorem schedule_cap_bounds {α : Type} {input : α ↪ List Bool}
   refine h0.trans (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left ?_ dR))
   have hni := hN i hi b
   have hdi := hD i hi b
-  simp only [length_encProd, length_encEncQuery_bits]
-  omega
+  dsimp only at hni hdi
+  enc_len [encEncQuery_apply]
 
 private theorem lowerQueryStep_support_bounds
     (cfg : ChunkConfig (List Bool) (List Bool) (List Bool)) (total qWordLen : ℕ)
@@ -346,42 +275,33 @@ private theorem lowerQueryStep_support_bounds
     cases h : s.items with
     | nil => simp
     | cons x xs =>
-      simp only [List.tail_cons, encList_cons, List.length_append]
-      omega
+      simp only [List.tail_cons]
+      enc_len
   simp only [lowerQueryStep] at hnext
   cases hrev : s.revCs? with
   | none =>
     simp only [hrev] at hnext
     supp_cases hnext
-    simp only [length_encLowerQueryState, hrev]
-    omega
+    enc_len [encLowerQueryState_apply, hrev]
   | some revCs =>
     simp only [hrev, lowerEncQuery] at hnext
     supp_cases hnext with ⟨r, hrMem, hnext⟩
     rcases hrMem with ⟨a, ⟨raw, _, rfl⟩, rfl⟩
-    have hmLe : (List.take qWordLen (s.items.headD [])).length ≤ qWordLen := List.length_take_le _ _
-    have hiLe : min s.idx total ≤ total := Nat.min_le_right _ _
-    have hnLe := hn _ hiLe (min s.idx total + 1 == total)
-    have hdLe := hd _ hiLe (min s.idx total + 1 == total)
-    have hrLe := hr _ hmLe _ hiLe (min s.idx total + 1 == total)
+    have hnLe := hn _ (Nat.min_le_right s.idx total) (min s.idx total + 1 == total)
+    have hdLe := hd _ (Nat.min_le_right s.idx total) (min s.idx total + 1 == total)
+    have hrLe := hr (List.take qWordLen (s.items.headD []))
+      (List.length_take_le qWordLen (s.items.headD [])) _ (Nat.min_le_right s.idx total)
+      (min s.idx total + 1 == total)
     split_ifs at hnext with hhd
     · supp_cases hnext
       have hcLe : (List.take (replyBound ⟨List.take qWordLen (s.items.headD []),
           cfg.ad (min s.idx total) (min s.idx total + 1 == total),
           cfg.nonce (min s.idx total) (min s.idx total + 1 == total)⟩) raw).tail.length ≤ rCap := by
         rw [List.length_tail]
-        have := List.length_take_le (replyBound ⟨List.take qWordLen (s.items.headD []),
-          cfg.ad (min s.idx total) (min s.idx total + 1 == total),
-          cfg.nonce (min s.idx total) (min s.idx total + 1 == total)⟩) raw
-        omega
-      simp only [length_encLowerQueryState, hrev, encSilentOption_some, encList_cons,
-        List.length_cons, List.length_append, Cslib.Encoding.length_delimit, length_encForgery_bits,
-        encBits_apply]
-      omega
+        exact (Nat.sub_le _ _).trans ((List.length_take_le _ _).trans hrLe)
+      enc_len [encLowerQueryState_apply, encForgery_apply, hrev]
     · supp_cases hnext
-      simp only [length_encLowerQueryState, hrev, encSilentOption_none, encSilentOption_some,
-        List.length_nil, List.length_cons]
-      omega
+      enc_len [encLowerQueryState_apply, hrev]
 
 private theorem iterate_lowerQueryStep_recs_le
     (cfg : ChunkConfig (List Bool) (List Bool) (List Bool)) (total qWordLen : ℕ)
@@ -424,7 +344,7 @@ private noncomputable def lowerChunkCIHandler
     if st.ok && cfg.validChunks q.chunks && mcfg.validMsgNonce q.msgNonce &&
         !(st.seenMsgNonces.any fun m => m == q.msgNonce) then do
       let sEnd ← OracleComp.iterate q.chunks.length
-        (lowerQueryStep cfg q.chunks.length req.2.length replyBound)
+        (lowerQueryStep cfg q.chunks.length (encChunkCIQuery q).length replyBound)
         ⟨q.chunks, 0, some [], st.records⟩
       match sEnd.revCs? with
       | some revCs =>
@@ -448,54 +368,27 @@ private theorem lowerChunkCIHandler_eq_interpret
   cases hdec : chunkCIQueryDecoder.decode req.2 with
   | none => simp [StateT.run_pure]
   | some q =>
-    have hqWord : encChunkCIQuery q = req.2 :=
-      (chunkCIQueryDecoder.decode_eq_some_iff req.2 q).mp hdec
-    have hlen : ∀ m ∈ q.chunks, m.length ≤ req.2.length := fun m hm =>
-      (length_le_length_encList_bits hm).trans
-        ((encChunkCIQuery_lengths q).1.trans (by rw [hqWord]))
-    have hmem : ∀ [Decidable (q.msgNonce ∉ st.seenMsgNonces)],
-        (!(st.seenMsgNonces.any fun m => m == q.msgNonce)) =
-          decide (q.msgNonce ∉ st.seenMsgNonces) := by
-      intro _
-      cases h : st.seenMsgNonces.any (fun m => m == q.msgNonce) with
-      | true =>
-        rw [Bool.not_true, eq_comm, decide_eq_false_iff_not, not_not]
-        rcases List.any_eq_true.mp h with ⟨x, hx, hxeq⟩
-        exact (beq_iff_eq.mp hxeq) ▸ hx
-      | false =>
-        rw [Bool.not_false, eq_comm, decide_eq_true_eq]
-        intro hIn
-        have hEq : (q.msgNonce == q.msgNonce) = true := beq_self_eq_true _
-        have hAny : st.seenMsgNonces.any (fun m => m == q.msgNonce) = true :=
-          List.any_eq_true.mpr ⟨q.msgNonce, hIn, hEq⟩
-        rw [h] at hAny
-        cases hAny
+    have hlen : ∀ m ∈ q.chunks, m.length ≤ (encChunkCIQuery q).length := fun m hm =>
+      (length_le_encList_of_mem encBits hm).trans (by enc_len [encChunkCIQuery_apply])
     simp only [StateT.run_map]
-    change (if _ then _ else _) =
-      OracleComp.interpret _ ((fun p => (encSilentOption (encList encBits) p.1, p.2)) <$>
-        chunkCIHandler mcfg q st)
-    simp only [chunkCIHandler, ← hmem]
-    cases hcond : (st.ok && (mcfg.atMsg q.msgNonce).validChunks q.chunks &&
-        mcfg.validMsgNonce q.msgNonce && !(st.seenMsgNonces.any fun m => m == q.msgNonce)) with
-    | true =>
-      simp only [↓reduceIte]
-      have hIter := interpret_queryChunkListCI_eq_iterate (mcfg.atMsg q.msgNonce)
-        q.chunks.length req.2.length replyBound q.chunks 0 [] st.records (by omega) hlen
-      simp only [List.reverse_nil, List.nil_append] at hIter
-      have hId :
-          (fun p : Option (List (List Bool)) × List (Forgery (List Bool) (List Bool) (List Bool)) =>
-            (Option.map (fun x => x) p.1, p.2)) = id := by
-        funext ⟨o, r⟩
-        cases o <;> rfl
-      rw [hId, id_map] at hIter
-      simp only [map_bind, OracleComp.interpret_bind]
-      rw [hIter, bind_map_left]
-      congr 1
-      funext sEnd
-      cases sEnd.revCs? <;> simp [OracleComp.interpret_pure, encSilentOption_none]
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, map_pure, OracleComp.interpret_pure,
+    change (if _ then _ else _) = OracleComp.interpret _
+      ((fun p => (encSilentOption (encList encBits) p.1, p.2)) <$> chunkCIHandler mcfg q st)
+    simp only [chunkCIHandler, ← not_any_beq_eq_decide_not_mem]
+    cases st.ok && (mcfg.atMsg q.msgNonce).validChunks q.chunks &&
+        mcfg.validMsgNonce q.msgNonce && !(st.seenMsgNonces.any fun m => m == q.msgNonce)
+    · simp only [Bool.false_eq_true, ↓reduceIte, map_pure, OracleComp.interpret_pure,
         encSilentOption_none]
+    · simp only [↓reduceIte, map_bind, OracleComp.interpret_bind]
+      have hIter := interpret_queryChunkListCI_eq_iterate (mcfg.atMsg q.msgNonce)
+        q.chunks.length (encChunkCIQuery q).length replyBound q.chunks 0 [] st.records
+        (by omega) hlen
+      have hId : (fun p : Option (List (List Bool)) ×
+          List (Forgery (List Bool) (List Bool) (List Bool)) =>
+            (Option.map (fun x => x) p.1, p.2)) = id := funext fun ⟨o, _⟩ => by cases o <;> rfl
+      simp only [List.reverse_nil, List.nil_append, hId, id_map] at hIter
+      rw [hIter, bind_map_left]
+      refine congrArg (_ >>= ·) (funext fun sEnd => ?_)
+      cases sEnd.revCs? <;> simp [OracleComp.interpret_pure, encSilentOption_none]
 
 private theorem isOraclePPTOn_lowerQueryStep {α : Type} {input : α ↪ List Bool}
     (mcfg : α → MultiChunkConfig (List Bool) (List Bool) (List Bool) (List Bool))
@@ -514,46 +407,20 @@ private theorem isOraclePPTOn_lowerQueryStep {α : Type} {input : α ↪ List Bo
       encLowerQueryState
       (fun p => lowerQueryStep ((mcfg p.1.1.1).atMsg p.1.1.2.msgNonce)
         p.1.1.2.chunks.length (encChunkCIQuery p.1.1.2).length (replyBound p.1.1.1) p.2) := by
-  have hNonce' : ComputableInPolyTime
-      (fun p : (α × List Bool) × ℕ × Bool => ((mcfg p.1.1).atMsg p.1.2).nonce p.2.1 p.2.2)
-      (encProd (encProd input encBits) (encProd encUnary encBool)) encBits := hNonce
-  have hAd' : ComputableInPolyTime
-      (fun p : (α × List Bool) × ℕ × Bool => ((mcfg p.1.1).atMsg p.1.2).ad p.2.1 p.2.2)
-      (encProd (encProd input encBits) (encProd encUnary encBool)) encBits := hAd
-  have hqWord : ComputableInPolyTime
-      (fun p : ((α × ChunkCIQuery (List Bool) (List Bool)) ×
-          ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) × LowerQueryState =>
-        (encChunkCIQuery p.1.1.2).length)
-      (encProd (encProd (encProd input encChunkCIQuery) encChunkCIRedState) encLowerQueryState)
-      encUnary :=
-    (ComputableInPolyTime.encoding_length encChunkCIQuery).comp (by realize_ppt)
+  let stepEnc := encProd (encProd (encProd input encChunkCIQuery) encChunkCIRedState)
+    encLowerQueryState
+  have hqWord := (ComputableInPolyTime.encoding_length encChunkCIQuery).comp
+    (g := fun p => p.1.1.2) (encIn := stepEnc) (by realize_ppt [stepEnc])
   have hSchedArg : ComputableInPolyTime
       (fun p : ((α × ChunkCIQuery (List Bool) (List Bool)) ×
           ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) × LowerQueryState =>
         ((p.1.1.1, p.1.1.2.msgNonce),
           (min p.2.idx p.1.1.2.chunks.length,
             min p.2.idx p.1.1.2.chunks.length + 1 == p.1.1.2.chunks.length)))
-      (encProd (encProd (encProd input encChunkCIQuery) encChunkCIRedState) encLowerQueryState)
-      (encProd (encProd input encBits) (encProd encUnary encBool)) := by
-    realize_ppt
-  have hStepN : ComputableInPolyTime
-      (fun p : ((α × ChunkCIQuery (List Bool) (List Bool)) ×
-          ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) × LowerQueryState =>
-        ((mcfg p.1.1.1).atMsg p.1.1.2.msgNonce).nonce
-          (min p.2.idx p.1.1.2.chunks.length) (min p.2.idx p.1.1.2.chunks.length + 1 ==
-            p.1.1.2.chunks.length))
-      (encProd (encProd (encProd input encChunkCIQuery) encChunkCIRedState) encLowerQueryState)
-      encBits :=
-    hNonce'.comp hSchedArg
-  have hStepD : ComputableInPolyTime
-      (fun p : ((α × ChunkCIQuery (List Bool) (List Bool)) ×
-          ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) × LowerQueryState =>
-        ((mcfg p.1.1.1).atMsg p.1.1.2.msgNonce).ad
-          (min p.2.idx p.1.1.2.chunks.length) (min p.2.idx p.1.1.2.chunks.length + 1 ==
-            p.1.1.2.chunks.length))
-      (encProd (encProd (encProd input encChunkCIQuery) encChunkCIRedState) encLowerQueryState)
-      encBits :=
-    hAd'.comp hSchedArg
+      stepEnc (encChunkScheduleInput input) := by
+    realize_ppt [stepEnc]
+  have hStepN := hNonce.comp hSchedArg
+  have hStepD := hAd.comp hSchedArg
   unfold lowerQueryStep lowerEncQuery
   realize_ppt
 
@@ -581,71 +448,42 @@ private theorem isOraclePPTOn_lowerChunkCIHandler {α : Type} {input : α ↪ Li
   obtain ⟨cN, dN, hNPoly⟩ := hNonce.polyBounded_length.exists_le
   obtain ⟨cD, dD, hDPoly⟩ := hAd.polyBounded_length.exists_le
   obtain ⟨cR, dR, hRPoly⟩ := hReplyBound.polyBounded_length.exists_le
-  have hStep := isOraclePPTOn_lowerQueryStep mcfg replyBound hNonce hAd hReplyBound
-  let nCap := fun (p : (α × ChunkCIQuery (List Bool) (List Bool)) ×
-      ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) =>
+  let nCap (p : (α × ChunkCIQuery (List Bool) (List Bool)) ×
+      ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) :=
     cN * (2 * (2 * (input p.1.1).length + 1 + (encChunkCIQuery p.1.2).length) + 1 +
       (2 * (encChunkCIQuery p.1.2).length + 1 + 1) + 1) ^ dN
-  let dCap := fun (p : (α × ChunkCIQuery (List Bool) (List Bool)) ×
-      ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) =>
+  let dCap (p : (α × ChunkCIQuery (List Bool) (List Bool)) ×
+      ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) :=
     cD * (2 * (2 * (input p.1.1).length + 1 + (encChunkCIQuery p.1.2).length) + 1 +
       (2 * (encChunkCIQuery p.1.2).length + 1 + 1) + 1) ^ dD
-  let rCap := fun (p : (α × ChunkCIQuery (List Bool) (List Bool)) ×
-      ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) =>
+  let rCap (p : (α × ChunkCIQuery (List Bool) (List Bool)) ×
+      ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) :=
     cR * (2 * (input p.1.1).length + 1 +
       (2 * (encChunkCIQuery p.1.2).length + 1 + (2 * dCap p + 1) + nCap p) + 1) ^ dR
-  let stepGrowth := fun p => 2 + 2 * (2 * rCap p + 2) +
-    (2 * (2 * rCap p + 1 + 2 * dCap p + 1 + nCap p) + 1)
-  have hStepPoly : PolyBounded
-      (fun p => (encProd (encProd input encChunkCIQuery) encChunkCIRedState p).length)
-      stepGrowth := by
-    dsimp only [stepGrowth, rCap, dCap, nCap]
-    growth_poly
   have hIter : IsOraclePPTOn (encProd (encProd input encChunkCIQuery) encChunkCIRedState)
       encLowerQueryState
       (fun p => OracleComp.iterate p.1.2.chunks.length
         (lowerQueryStep ((mcfg p.1.1).atMsg p.1.2.msgNonce) p.1.2.chunks.length
           (encChunkCIQuery p.1.2).length (replyBound p.1.1))
         ⟨p.1.2.chunks, 0, some [], p.2.records⟩) :=
-    IsOraclePPTOn.iterateWith_of_bounded_growth (by realize_ppt)
-      (by realize_ppt) hStep hStepPoly fun p s next hnext => by
+    IsOraclePPTOn.iterateWith_of_bounded_growth
+      (growth := fun p => 2 + 2 * (2 * rCap p + 2) +
+        (2 * (2 * rCap p + 1 + 2 * dCap p + 1 + nCap p) + 1))
+      (by realize_ppt) (by realize_ppt)
+      (isOraclePPTOn_lowerQueryStep mcfg replyBound hNonce hAd hReplyBound)
+      (by
+        dsimp only [rCap, dCap, nCap]
+        growth_poly) fun p s next hnext => by
         obtain ⟨hN, hD, hR⟩ := schedule_cap_bounds mcfg replyBound hNPoly hDPoly hRPoly p.1.1 p.1.2
         have hB := (lowerQueryStep_support_bounds _ _ _ _ hN hD hR s next hnext).1
-        dsimp only [stepGrowth, rCap, dCap, nCap]
+        dsimp only [rCap, dCap, nCap]
         omega
-  have hDec : ComputableInPolyTime
-      (fun x : α × (Unit × List Bool) ×
-          ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool) =>
-        chunkCIQueryDecoder.decode x.2.1.2)
-      (encHandlerCall input (encFinEnum Unit) encChunkCIRedState)
-      (encSilentOption encChunkCIQuery) :=
-    chunkCIQueryDecoder.computable.comp (by realize_ppt [encHandlerCall])
-  have hEq : (fun x : α × (Unit × List Bool) ×
-        ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool) =>
-      lowerChunkCIHandler (mcfg x.1) (replyBound x.1) x.2.1 x.2.2) =
-    (fun x =>
-      match chunkCIQueryDecoder.decode x.2.1.2 with
-      | none => pure ([], x.2.2)
-      | some q =>
-        let cfg := (mcfg x.1).atMsg q.msgNonce
-        if x.2.2.ok && cfg.validChunks q.chunks && (mcfg x.1).validMsgNonce q.msgNonce &&
-            !(x.2.2.seenMsgNonces.any fun m => m == q.msgNonce) then do
-          let sEnd ← OracleComp.iterate q.chunks.length
-            (lowerQueryStep cfg q.chunks.length (encChunkCIQuery q).length (replyBound x.1))
-            ⟨q.chunks, 0, some [], x.2.2.records⟩
-          match sEnd.revCs? with
-          | some revCs =>
-            pure (encSilentOption (encList encBits) (some revCs.reverse),
-              ⟨true, q.msgNonce :: x.2.2.seenMsgNonces, sEnd.recs⟩)
-          | none => pure ([], ⟨false, x.2.2.seenMsgNonces, sEnd.recs⟩)
-        else
-          pure ([], ⟨false, x.2.2.seenMsgNonces, x.2.2.records⟩)) := by
-    funext ⟨a, req, st⟩
-    dsimp only [lowerChunkCIHandler]
-    cases h : chunkCIQueryDecoder.decode req.2 with
-    | none => rfl
-    | some q => rw [← (chunkCIQueryDecoder.decode_eq_some_iff req.2 q).mp h]
-  rw [hEq]
+  have hDec := chunkCIQueryDecoder.computable.comp
+    (g := fun x : α × (Unit × List Bool) ×
+        ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool) => x.2.1.2)
+    (encIn := encHandlerCall input (encFinEnum Unit) encChunkCIRedState)
+    (by realize_ppt [encHandlerCall])
+  unfold lowerChunkCIHandler
   realize_ppt [encHandlerCall]
 
 private theorem computableInPolyTime_findForgedChunk {α : Type} {input : α ↪ List Bool}
@@ -662,38 +500,11 @@ private theorem computableInPolyTime_findForgedChunk {α : Type} {input : α ↪
         findForgedChunk ((mcfg p.1.1).atMsg p.2.msgNonce) p.1.2.records p.2.chunks)
       (encProd (encProd input encChunkCIRedState) encChunkCiphertext)
       (encSilentOption (encForgery encBits encBits encBits)) := by
-  have hNonce' : ComputableInPolyTime
-      (fun p : (α × List Bool) × ℕ × Bool => ((mcfg p.1.1).atMsg p.1.2).nonce p.2.1 p.2.2)
-      (encProd (encProd input encBits) (encProd encUnary encBool)) encBits := hNonce
-  have hAd' : ComputableInPolyTime
-      (fun p : (α × List Bool) × ℕ × Bool => ((mcfg p.1.1).atMsg p.1.2).ad p.2.1 p.2.2)
-      (encProd (encProd input encBits) (encProd encUnary encBool)) encBits := hAd
-  have heq : (fun p : (α × ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) ×
-        ChunkCiphertext (List Bool) (List Bool) =>
-      findForgedChunk ((mcfg p.1.1).atMsg p.2.msgNonce) p.1.2.records p.2.chunks) =
-    (fun p =>
-      (p.2.chunks.zipIdx.map fun q =>
-        let isFinal := q.2 + 1 == p.2.chunks.length
-        Forgery.mk q.1 (((mcfg p.1.1).atMsg p.2.msgNonce).ad q.2 isFinal)
-          (((mcfg p.1.1).atMsg p.2.msgNonce).nonce q.2 isFinal)).find?
-        (fun r => !(p.1.2.records.any fun g => g == r))) := by
-    funext ⟨⟨a, st⟩, ct⟩
-    dsimp only [findForgedChunk]
-    congr 1
-    funext r
-    cases h : st.records.any (fun g => g == r) with
-    | true =>
-      simp only [Bool.not_true, decide_eq_false_iff_not, not_not]
-      rcases List.any_eq_true.mp h with ⟨g, hg, hgeq⟩
-      exact (beq_iff_eq.mp hgeq) ▸ hg
-    | false =>
-      simp only [Bool.not_false, decide_eq_true_eq]
-      intro hIn
-      have hAny : st.records.any (fun g => g == r) = true :=
-        List.any_eq_true.mpr ⟨r, hIn, beq_self_eq_true r⟩
-      rw [h] at hAny
-      cases hAny
-  rw [heq]
+  simp_rw [findForgedChunk, ← not_any_beq_eq_decide_not_mem]
+  have hNonce' : ComputableInPolyTime _ (encProd (encProd input encBits) (encProd encUnary encBool))
+      encBits := hNonce
+  have hAd' : ComputableInPolyTime _ (encProd (encProd input encBits) (encProd encUnary encBool))
+      encBits := hAd
   realize_ppt
 
 private theorem lower_chunkCIToSingleCI_eq {α : Type}
@@ -719,50 +530,32 @@ private theorem lower_chunkCIToSingleCI_eq {α : Type}
   dsimp only [chunkCIToSingleCI, OracleCodec.adapt]
   rw [ProbOracleComp.interpret_simulate, OracleComp.interpret_bind]
   simp only [OracleComp.interpret_pure]
-  have hRunEq :
-      OracleComp.interpret
+  have hom : IsMonadHom
+      (ProbOracleComp (fun _ : EncQuery (List Bool) (List Bool) (List Bool) => Option (List Bool)))
+      (FunctionOracleComp Unit)
+      (fun {β} => OracleComp.interpret
         (OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
-          (lowerEncQuery (replyBound a)))
-        ((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (fun q =>
-              OracleComp.interpret
-                (OracleComp.sumHandler
-                  (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-                  (chunkCIHandler (mcfg a)))
-                (chunkCICodec.functionOracle ProbOracleComp.query q)))
-          (adversary a)).run ⟨true, [], []⟩) =
-      (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-          (lowerChunkCIHandler (mcfg a) (replyBound a)))
-        (adversary a)).run ⟨true, [], []⟩ := by
-    rw [interpret_run_interpret_state]
-    congr 2
-    funext q st
+          (lowerEncQuery (replyBound a)))) :=
+    .mk' (OracleComp.interpret_pure _) (OracleComp.interpret_bind _)
+  rw [OracleComp.map_run_interpret hom]
+  congr 1
+  · refine congrFun (congrArg StateT.run (congrArg
+      (fun h => OracleComp.interpret h (adversary a)) (funext fun q => funext fun st => ?_))) _
     cases q with
-    | inl m =>
-      simp [OracleComp.sumHandler, StateT.lift, OracleComp.interpret_map,
+    | inl m => simp [OracleComp.sumHandler, StateT.lift, OracleComp.interpret_map,
         ProbOracleComp.interpret_sample, ProbComp.unifFin, OracleComp.interpret_query]
     | inr req =>
-      have hAdapt :
-          OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-              (chunkCIHandler (mcfg a)))
-            (chunkCICodec.functionOracle ProbOracleComp.query req) =
-          chunkCICodec.functionOracle (chunkCIHandler (mcfg a)) req := by
-        dsimp only [OracleCodec.functionOracle, chunkCICodec]
-        cases hdec : chunkCIQueryDecoder.decode req.2 with
-        | none => simp
-        | some cq => simp [OracleComp.interpret_map, ProbOracleComp.interpret_query]
-      simp only [OracleComp.sumHandler, hAdapt]
-      exact (lowerChunkCIHandler_eq_interpret (mcfg a) (replyBound a) req st).symm
-  rw [hRunEq]
-  congr 1
-  funext ⟨forge?, st⟩
-  cases forge? <;> rfl
+      simp only [OracleComp.sumHandler]
+      rw [lowerChunkCIHandler_eq_interpret]
+      congr 2
+      dsimp only [OracleCodec.functionOracle, chunkCICodec]
+      cases chunkCIQueryDecoder.decode req.2 with
+      | none => rfl
+      | some cq =>
+        simp only [OracleComp.interpret_map, ProbOracleComp.interpret_query]
+        rfl
+  · funext ⟨forge?, st⟩
+    cases forge? <;> rfl
 
 /-- **Direct strict oracle-PPT efficiency certificate for `chunkCIToSingleCI`:** for any
 polynomial-time multi-message chunk schedule `mcfg`, polynomial-time reply bound `replyBound`, and
@@ -796,30 +589,26 @@ theorem isOraclePPTOn_chunkCIToSingleCI {α : Type} {input : α ↪ List Bool}
             (lowerEncQuery (replyBound a)))
           (chunkCIToSingleCI (mcfg a) (chunkCICodec.adapt (adversary a)))) := by
   rw [lower_chunkCIToSingleCI_eq]
-  have hHandler := isOraclePPTOn_lowerChunkCIHandler mcfg replyBound hNonce hAd hValidChunks
-    hValidMsgNonce hReplyBound
   obtain ⟨cN, dN, hNPoly⟩ := hNonce.polyBounded_length.exists_le
   obtain ⟨cD, dD, hDPoly⟩ := hAd.polyBounded_length.exists_le
   obtain ⟨cR, dR, hRPoly⟩ := hReplyBound.polyBounded_length.exists_le
-  let nCap : α → List Bool → ℕ := fun a w =>
+  let nCap (a : α) (w : List Bool) :=
     cN * (2 * (2 * (input a).length + 1 + w.length) + 1 + (2 * w.length + 1 + 1) + 1) ^ dN
-  let dCap : α → List Bool → ℕ := fun a w =>
+  let dCap (a : α) (w : List Bool) :=
     cD * (2 * (2 * (input a).length + 1 + w.length) + 1 + (2 * w.length + 1 + 1) + 1) ^ dD
-  let rCap : α → List Bool → ℕ := fun a w =>
+  let rCap (a : α) (w : List Bool) :=
     cR * (2 * (input a).length + 1 + (2 * w.length + 1 + (2 * dCap a w + 1) + nCap a w) + 1) ^ dR
-  let outerGrowth : α → List Bool → ℕ := fun a w =>
+  let outerGrowth (a : α) (w : List Bool) :=
     2 * (2 * w.length + 1) +
       w.length * (2 * (2 * rCap a w + 1 + 2 * dCap a w + 1 + nCap a w) + 1)
-  have hOuterPoly : PolyBounded (fun p : α × List Bool => (encProd input encBits p).length)
-      (fun p => outerGrowth p.1 p.2) := by
-    dsimp only [outerGrowth, rCap, dCap, nCap]
-    growth_poly
   have hRun := hAdv.run_interpret_preprocess_open_of_bounded_growth
     (input := input) (operationEncoding := encFinEnum Unit) (stateEncoding := encChunkCIRedState)
     (handler := fun a => lowerChunkCIHandler (mcfg a) (replyBound a))
-    (prepare := id) (initial := fun _ => ⟨true, [], []⟩)
-    (by realize_ppt) hHandler (.const _) (fun _ _ => True) (fun _ => trivial)
-    (growth := outerGrowth) hOuterPoly fun a req st _ res hres => by
+    (prepare := id) (initial := fun _ => ⟨true, [], []⟩) (by realize_ppt)
+    (isOraclePPTOn_lowerChunkCIHandler mcfg replyBound hNonce hAd hValidChunks hValidMsgNonce
+      hReplyBound)
+    (.const _) (fun _ _ => True) (fun _ => trivial) (growth := outerGrowth)
+    (by dsimp only [outerGrowth, rCap, dCap, nCap]; growth_poly) fun a req st _ res hres => by
       refine ⟨trivial, ?_⟩
       simp only [lowerChunkCIHandler] at hres
       cases hdec : chunkCIQueryDecoder.decode req.2 with
@@ -830,58 +619,36 @@ theorem isOraclePPTOn_chunkCIToSingleCI {α : Type} {input : α ↪ List Bool}
         omega
       | some q =>
         simp only [hdec] at hres
-        have hqWord : encChunkCIQuery q = req.2 :=
-          (chunkCIQueryDecoder.decode_eq_some_iff req.2 q).mp hdec
-        have hqLen : (encChunkCIQuery q).length = req.2.length := congrArg List.length hqWord
-        have hlen := encChunkCIQuery_lengths q
+        have hqWord := (chunkCIQueryDecoder.decode_eq_some_iff req.2 q).mp hdec
         have hclen := length_le_length_encList_len q.chunks
         obtain ⟨hN, hD, hR⟩ := schedule_cap_bounds mcfg replyBound hNPoly hDPoly hRPoly a q
         split_ifs at hres with hcond
         · supp_cases hres with ⟨sEnd, hsEnd, hres⟩
           have hRecs := iterate_lowerQueryStep_recs_le ((mcfg a).atMsg q.msgNonce)
-            q.chunks.length req.2.length (replyBound a)
-            hN hD (by simpa only [hqWord] using hR)
+            q.chunks.length (encChunkCIQuery q).length (replyBound a) hN hD hR
             q.chunks.length ⟨q.chunks, 0, some [], st.records⟩ sEnd hsEnd
-          have hmul : q.chunks.length *
-              (2 * (2 * rCap a req.2 + 1 + 2 * dCap a req.2 + 1 + nCap a req.2) + 1) ≤
-              req.2.length *
-              (2 * (2 * rCap a req.2 + 1 + 2 * dCap a req.2 + 1 + nCap a req.2) + 1) :=
-            Nat.mul_le_mul_right _ (by omega)
-          cases hrev : sEnd.revCs? with
-          | none =>
-            simp only [hrev] at hres
-            supp_cases hres
-            simp only [length_encChunkCIRedState, outerGrowth, nCap, dCap, rCap,
-              hqWord] at hRecs hmul ⊢
-            omega
-          | some revCs =>
-            simp only [hrev] at hres
-            supp_cases hres
-            simp only [length_encChunkCIRedState, encList_cons, List.length_append,
-              Cslib.Encoding.length_delimit, encBits_apply, outerGrowth, nCap, dCap, rCap,
-              hqWord] at hRecs hmul hlen ⊢
-            omega
+          have hqLe : q.chunks.length ≤ req.2.length := by
+            rw [← hqWord]
+            enc_len [encChunkCIQuery_apply]
+          have hmsgLe : q.msgNonce.length ≤ req.2.length := by
+            rw [← hqWord]
+            enc_len [encChunkCIQuery_apply]
+          have hmul := Nat.mul_le_mul_right
+            (2 * (2 * rCap a req.2 + 1 + 2 * dCap a req.2 + 1 + nCap a req.2) + 1) hqLe
+          dsimp only [rCap, dCap, nCap] at hmul
+          dsimp only at hRecs
+          rw [hqWord] at hRecs
+          cases hrev : sEnd.revCs? <;> simp only [hrev] at hres <;> supp_cases hres <;>
+            enc_len [encChunkCIRedState_apply, outerGrowth, nCap, dCap, rCap]
         · supp_cases hres
-          simp only [length_encChunkCIRedState]
-          omega
-  have hPostArg : ComputableInPolyTime
-      (fun p : (α × Option (ChunkCiphertext (List Bool) (List Bool)) ×
-          ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) ×
-          ChunkCiphertext (List Bool) (List Bool) =>
-        ((p.1.1, p.1.2.2), p.2))
-      (encProd (encProd input (encProd (encSilentOption encChunkCiphertext) encChunkCIRedState))
-        encChunkCiphertext)
-      (encProd (encProd input encChunkCIRedState) encChunkCiphertext) := by
-    realize_ppt
-  have hPost : ComputableInPolyTime
-      (fun p : (α × Option (ChunkCiphertext (List Bool) (List Bool)) ×
-          ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) ×
-          ChunkCiphertext (List Bool) (List Bool) =>
-        findForgedChunk ((mcfg p.1.1).atMsg p.2.msgNonce) p.1.2.2.records p.2.chunks)
-      (encProd (encProd input (encProd (encSilentOption encChunkCiphertext) encChunkCIRedState))
-        encChunkCiphertext)
-      (encSilentOption (encForgery encBits encBits encBits)) :=
-    (computableInPolyTime_findForgedChunk mcfg hNonce hAd).comp hPostArg
+          enc_len [encChunkCIRedState_apply]
+  have hPost := (computableInPolyTime_findForgedChunk mcfg hNonce hAd).comp
+    (g := fun p : (α × Option (ChunkCiphertext (List Bool) (List Bool)) ×
+        ChunkCIRedState (List Bool) (List Bool) (List Bool) (List Bool)) ×
+        ChunkCiphertext (List Bool) (List Bool) => ((p.1.1, p.1.2.2), p.2))
+    (encIn := encProd (encProd input (encProd (encSilentOption encChunkCiphertext)
+      encChunkCIRedState)) encChunkCiphertext)
+    (by realize_ppt)
   realize_ppt
 
 end Cslib.Crypto.Protocols.AEAD
