@@ -5492,7 +5492,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Malicious.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelIteration
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.Reduction
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BoundaryMatrix
-public import CslibFrontier.Computability.Circuit.Boolean.WindowColoring
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSwitchSchedule
 public import CslibFrontier.Foundations.BooleanAnalysis.KirshnerSamorodnitsky
@@ -7915,6 +7914,7 @@ public import CslibFrontier.Crypto.Protocols.IoT
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafProcessor
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 public import CslibFrontier.Crypto.Protocols.Threshold.DKGConcrete
+public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.WindowColoring
 public import CslibFrontier.Computability.Circuit.Monotone.MatchingDepth
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.Embedding
 public import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
@@ -18854,6 +18854,7 @@ public import CslibFrontier.Computability.Communication.Discrepancy.GreaterThan.
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Insert
 public import CslibFrontier.Crypto.Computational.MLDSA.SplitMatrix
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.PolySchedule
+public import CslibFrontier.Foundations.Combinatorics.ColoringCount
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.TypingUniqueness
 public import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Interp
