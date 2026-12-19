@@ -18,7 +18,6 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 import CslibFrontier.Crypto.Protocols.DLEQVRF
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 
@@ -71,21 +70,23 @@ Sullivan, and Wood, 2023).
     least one pair `(cs i, ds i)` violates `ds i = sk • cs i`.
   * `wordDleqRomVerify_complete`: lazy random-oracle completeness over `Wire.challengeInput`
     transcripts.
-  * `wordDleq_chaumPedersen_accepts_iff`,
-    `wordDleq_composite_fiatShamir_wrongOutput_soundness_rom_le`,
-    `wordDleq_batch_wrongOutput_soundness_rom_le`,
-    `wordDleq_adaptive_wrongOutput_soundness_rom_le`, and `wordDleq_fiatShamir_nizk_advantage_le`:
-    concrete ROM wrong-output soundness (`(Qro + 1) / q`, non-adaptive uniform-weight batch
-    `(Qro + 2) / q`, and adaptive `Qp * (Qp + Qro) / q + (Qro + 1) / q`) and multi-theorem adaptive
-    NIZK zero-knowledge (`Qp * (Qp + Qro) / q`) for the composite Chaum–Pedersen relation via
-    `SigmaProtocol.chaumPedersen` (`DLEQVRF`).
+  * `wordDleq_chaumPedersen_accepts_iff`: equivalence between `WordPPT.wordDleqVerify` and
+    `SigmaProtocol.chaumPedersen` acceptance.
+  * `chaumPedersen_uniformWeightBatch_fiatShamir_wrongOutput_soundness_rom_le`: fixed-group
+    non-adaptive uniform-weight batch Chaum–Pedersen Fiat–Shamir ROM wrong-output soundness
+    step (`(Qro + 2) / q`, using independent uniform composite weights rather than
+    `wordDeriveCompositeCoeffs` / `wordDleqVerifyProof` / `wordProtocolFinalizeBatch`).
 
 ## Scope and model boundaries
 
 Hash-to-group, hash-to-scalar, and finalize hashing are parameterized explicitly via `HashOracles`
 or lazy programmable `ROMSignature.oracle` queries rather than instantiated with concrete
 SHA/elliptic-curve hash-to-curve algorithms; UC interactive session composition remains in `UCOPRF/`
-(`#17987`).
+(`#17987`). The fixed-group uniform-weight batch Chaum–Pedersen Fiat–Shamir ROM soundness bound
+(`chaumPedersen_uniformWeightBatch_fiatShamir_wrongOutput_soundness_rom_le`) carries no `IsPPT` /
+`IsOraclePPT` certificates for provers or forking extractors (`#5293`), and single-statement /
+adaptive NIZK zero-knowledge bounds in `DLEQVRF` similarly carry no efficiency claim for simulators
+or extractors (`#5293`).
 -/
 
 public section
@@ -1600,33 +1601,17 @@ theorem wordDleq_chaumPedersen_accepts_iff (F : DecodablePrimeOrderGroupFamily) 
   rw [WordPPT.wordDleqVerify_encode, SigmaProtocol.chaumPedersen]
   simp [SigmaProtocol.linear_accepts_iff, eq_add_neg_iff_add_eq]
 
-/-- **Single-composite Fiat–Shamir ROM wrong-output soundness**: for any honest key
-`pk = sk • g` and wrong composite output `Z ≠ sk • M`, any `Qro`-query `NIZKProver` convinces
-the verifier with probability at most `(Qro + 1) / F.order d`
-(`DLEQVRF.dleqVRF_honestKey_wrongOutput_soundness_rom_le`). -/
-theorem wordDleq_composite_fiatShamir_wrongOutput_soundness_rom_le
-    (F : PrimeOrderGroupFamily) (d : F.Desc) (sk : ZMod (F.order d))
-    (M Z : F.Carrier d) (hne : Z ≠ sk • M)
-    (A : NIZKProver (F.Carrier d × F.Carrier d × F.Carrier d) (F.Carrier d × F.Carrier d)
-      (ZMod (F.order d)) (ZMod (F.order d)))
-    {Qro : ℕ}
-    (hQro : ∀ s, OracleComp.IsQueryBounded (A.prove (M, sk • F.generator d, Z) s) Qro) :
-    (Game.succProbability
-      ((chaumPedersen (Equiv.neg (ZMod (F.order d))).toEmbedding
-          (F.generator d)).fiatShamirNIZKPokGame A (M, sk • F.generator d, Z)) : ℝ) ≤
-      (Qro + 1) / F.order d := by
-  simpa only [ZMod.card] using DLEQVRF.dleqVRF_honestKey_wrongOutput_soundness_rom_le
-    (ι := (Equiv.neg (ZMod (F.order d))).toEmbedding) (F.generator_ne_zero d) sk M Z hne A hQro
-
 /-- **Non-adaptive, uniform-weight batch Chaum–Pedersen Fiat–Shamir ROM wrong-output soundness
-(`(Qro + 2) / q`)**: given a fixed cheating batch `(cs, ds)` with `∃ j, ds j ≠ sk • cs j`, drawing
-independent uniform composite weights `coeffs ← Fin k → ZMod (F.order d)` and running any
-`Qro`-query ROM prover `A coeffs` in `SigmaProtocol.chaumPedersen.fiatShamirNIZKPokGame` on the
-composite instance `(∑ i, coeffs i • cs i, sk • g, ∑ i, coeffs i • ds i)` succeeds with probability
-at most `(Qro + 2) / F.order d`. Note that this abstract game draws uniform composite weights
-rather than hashing through `ComputeComposites`, and uses `SigmaProtocol.chaumPedersen` rather than
-wire-framed `wordDleqVerifyProof` / `wordProtocolFinalizeBatch`. -/
-theorem wordDleq_batch_wrongOutput_soundness_rom_le
+(`(Qro + 2) / q`, uncertified prover/extractor, `#5293`)**: given a fixed cheating batch `(cs, ds)`
+with `∃ j, ds j ≠ sk • cs j`, drawing independent uniform composite weights
+`coeffs ← Fin k → ZMod (F.order d)` and running any `Qro`-query ROM prover `A coeffs` in
+`SigmaProtocol.chaumPedersen.fiatShamirNIZKPokGame` on the composite instance
+`(∑ i, coeffs i • cs i, sk • g, ∑ i, coeffs i • ds i)` succeeds with probability at most
+`(Qro + 2) / F.order d`. Note that this fixed-group step draws uniform composite weights rather
+than hashing through `ComputeComposites`, uses `SigmaProtocol.chaumPedersen` rather than
+wire-framed `wordDleqVerifyProof` / `wordProtocolFinalizeBatch`, and carries no `IsPPT` /
+`IsOraclePPT` efficiency certificate for provers or forking extractors (`#5293`). -/
+theorem chaumPedersen_uniformWeightBatch_fiatShamir_wrongOutput_soundness_rom_le
     (F : PrimeOrderGroupFamily) (d : F.Desc) {k : ℕ} (sk : ZMod (F.order d))
     (cs ds : Fin k → F.Carrier d) (hdiff : ∃ j : Fin k, ds j ≠ sk • cs j)
     (A : (Fin k → ZMod (F.order d)) →
@@ -1675,16 +1660,13 @@ theorem wordDleq_batch_wrongOutput_soundness_rom_le
         ∑ c ∈ badᶜ, (u c).toReal * ((Qro + 1 : ℝ) / F.order d) := by
       refine Finset.sum_le_sum fun c hc => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
       simp only [Finset.mem_compl, Finset.mem_filter, Finset.mem_univ, true_and, bad] at hc
-      simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal,
-        PMF.apply_ne_top] using
-        wordDleq_composite_fiatShamir_wrongOutput_soundness_rom_le F d sk
+      simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, PMF.apply_ne_top,
+        ZMod.card] using DLEQVRF.dleqVRF_honestKey_wrongOutput_soundness_rom_le
+          (ι := (Equiv.neg (ZMod (F.order d))).toEmbedding) (F.generator_ne_zero d) sk
           (∑ i, c i • cs i) (∑ i, c i • ds i) hc (A c) (hQro c)
     have hsum1 : ∑ c ∈ badᶜ, (u c).toReal ≤ 1 := by
-      have htot : ∑ c : Fin k → ZMod (F.order d), (u c).toReal = 1 := by
-        have hts : (∑' c, u c).toReal = (1 : ℝ≥0∞).toReal := congrArg ENNReal.toReal u.tsum_coe
-        rwa [tsum_fintype, ENNReal.toReal_sum (fun c _ => PMF.apply_ne_top _ _),
-          ENNReal.toReal_one] at hts
-      rw [← htot]
+      have hts : (∑' c, u c).toReal = 1 := by rw [u.tsum_coe, ENNReal.toReal_one]
+      rw [← hts, tsum_fintype, ENNReal.toReal_sum (fun c _ => PMF.apply_ne_top _ _)]
       exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ =>
         ENNReal.toReal_nonneg
     calc ∑ c ∈ badᶜ, (u c).toReal * (P c true).toReal
@@ -1700,49 +1682,5 @@ theorem wordDleq_batch_wrongOutput_soundness_rom_le
     _ = (Qro + 2) / F.order d := by
       rw [← one_div, ← add_div]
       ring
-
-/-- **Adaptive multi-query Fiat–Shamir ROM wrong-output soundness** for the composite
-Chaum–Pedersen relation with `Equiv.neg` response sign
-(`DLEQVRF.dleqVRF_adaptive_honestKey_wrongOutput_soundness_rom_le`). -/
-theorem wordDleq_adaptive_wrongOutput_soundness_rom_le
-    (F : PrimeOrderGroupFamily) (d : F.Desc) (sk : ZMod (F.order d))
-    {A : NIZKSimProver (ZMod (F.order d)) (F.Carrier d × F.Carrier d × F.Carrier d)
-      (F.Carrier d × F.Carrier d) (ZMod (F.order d)) (ZMod (F.order d))}
-    {Qp Qro : ℕ} (hA : A.CallBounded Qp Qro) :
-    (Game.succProbability
-      (fiatShamirNIZKRealExtGameOn
-        (fun x => match x with | (M, pk, Z) => decide (pk = sk • F.generator d ∧ Z ≠ sk • M))
-        (chaumPedersen (Equiv.neg (ZMod (F.order d))).toEmbedding (F.generator d))
-        (fun α x => match x with | (M, pk, Z) => decide (α • F.generator d = pk ∧ α • M = Z))
-        A) : ℝ) ≤
-      Qp * (Qp + Qro) / F.order d + (Qro + 1) / F.order d := by
-  simpa only [ZMod.card] using DLEQVRF.dleqVRF_adaptive_honestKey_wrongOutput_soundness_rom_le
-    (ι := (Equiv.neg (ZMod (F.order d))).toEmbedding) (F.generator_ne_zero d) sk hA
-
-/-- **Multi-theorem adaptive Fiat–Shamir ROM zero-knowledge** for the composite Chaum–Pedersen
-relation with `Equiv.neg` response sign
-(`DLEQVRF.dleqVRF_advantage_fiatShamirNIZKRealGame_simGame_le`). -/
-theorem wordDleq_fiatShamir_nizk_advantage_le
-    (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {D : OracleComp
-      (NIZKDistinguisherSpec (ZMod (F.order d)) (F.Carrier d × F.Carrier d × F.Carrier d)
-        (F.Carrier d × F.Carrier d) (ZMod (F.order d)) (ZMod (F.order d))) Bool}
-    {Qp Qro : ℕ} (hD : NIZKCallBounded D Qp Qro) :
-    (Game.advantage
-      (fiatShamirNIZKRealGame
-        (chaumPedersen (Equiv.neg (ZMod (F.order d))).toEmbedding (F.generator d))
-        (fun α x => match x with | (M, pk, Z) => decide (α • F.generator d = pk ∧ α • M = Z))
-        D)
-      (fiatShamirNIZKSimGame
-        (linearSimulate
-          (fun s : F.Carrier d × F.Carrier d × F.Carrier d =>
-            (LinearMap.toSpanSingleton (ZMod (F.order d)) (F.Carrier d) (F.generator d)).prod
-              (LinearMap.toSpanSingleton (ZMod (F.order d)) (F.Carrier d) s.1))
-          Prod.snd (Equiv.neg (ZMod (F.order d))).toEmbedding)
-        (fun α x => match x with | (M, pk, Z) => decide (α • F.generator d = pk ∧ α • M = Z))
-        D) : ℝ) ≤
-      Qp * (Qp + Qro) / F.order d :=
-  DLEQVRF.dleqVRF_advantage_fiatShamirNIZKRealGame_simGame_le
-    (F.smul_generator_injective d) hD
 
 end Cslib.Crypto.Protocols.OPRF.RFC9497

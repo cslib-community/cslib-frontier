@@ -44,14 +44,14 @@ batched Fiat–Shamir Chaum–Pedersen DLEQ proofs, and ROM bounds):
   * Concrete DLEQ proof completeness (`wordDleqVerifyProof_generateProof`), out-of-range challenge
     rejection, mismatched-batch rejection, and forged-proof rejection.
   * Concrete three-mode `.oprf`/`.voprf`/`.poprf` honest correctness (including oversized `info` and
-    `H.hash` seed lengths in `.oprf`, and oversized `info` in `.voprf`), singleton batch
-    equivalences, `Spec` bridges, request blindness, and abort boundaries (identity `hashToGroup`,
-    zero-tweak `.poprf` on empty batches, identity `st.requestWord`/`evalWord`/`pkWord`/`tpk`,
-    and missing/bad DLEQ proofs).
+    `H.hash` seed lengths in `.oprf`, and oversized `info` in `.voprf`), singleton
+    `wordProtocolFinalizeBatch` equivalence, `Spec` bridges, request blindness, and abort boundaries
+    (identity `hashToGroup`, zero-tweak `.poprf` on empty batches, identity
+    `st.requestWord`/`evalWord`/`pkWord`/`tpk`, and missing/bad DLEQ proofs).
   * Concrete `d23` batch collision bounds (`1 / 11`), `wireChallengeTranscript` injectivity,
     lazy-ROM completeness (`wordDleqRomVerify_complete`) and forged-proof rejection,
-    `SigmaProtocol.chaumPedersen` equivalence, and `schnorrGroups` / `d23` ROM soundness and
-    multi-theorem adaptive NIZK zero-knowledge instantiations.
+    `SigmaProtocol.chaumPedersen` equivalence, and the `schnorrGroups` / `d23` uniform-weight
+    batch Chaum–Pedersen ROM wrong-output soundness instantiation.
 -/
 
 public section
@@ -253,7 +253,7 @@ private theorem d23H_group_eq_gen (dst inp : List Byte) :
 
 /-- Concrete `d23` `wordCheckNonzero` vs `Spec.decodeNonzero` on the generator `[false, true]`,
 identity `[true]`, and out-of-subgroup `[true, false, true]`, plus `i2ospSerializeWord` positive,
-non-canonical, overflow, and concrete injectivity checks. -/
+non-canonical, and overflow checks. -/
 example :
     WordPPT.wordCheckNonzero schnorrDecodableGroups d23 [false, true] =
         (decodeNonzero schnorrDecodableGroups d23 [false, true]).isSome ∧
@@ -267,18 +267,6 @@ example :
     ← wordCheckNonzero_eq_isSome_decodeNonzero schnorrDecodableGroups d23 [true]]
   simp only [WordPPT.wordCheckNonzero, schnorrDecodableGroups_isElem]
   decide
-
-example {w₁ w₂ : List Bool}
-    (h₁ : i2ospSerializeWord 2 w₁ = some [0, 2])
-    (h₂ : i2ospSerializeWord 2 w₂ = some [0, 2]) : w₁ = w₂ :=
-  i2ospSerializeWord_injective h₁ h₂
-
-example {w₁ w₂ : List Bool}
-    (hw₁ : schnorrDecodableGroups.isElem (d23, w₁) = true)
-    (hw₂ : schnorrDecodableGroups.isElem (d23, w₂) = true)
-    (h₁ : (d23Cfg .voprf).serializeElem w₁ = some [0, 2])
-    (h₂ : (d23Cfg .voprf).serializeElem w₂ = some [0, 2]) : w₁ = w₂ :=
-  (d23Cfg .voprf).serializeElem_inj hw₁ hw₂ h₁ h₂
 
 /-- Concrete `d23` `GroupWireConfig.ofI2osp`, derived DST separation, composite weight derivation,
 wire challenge hashing, and proof reconstruction (`BatchedDLEQ` bridge). -/
@@ -557,20 +545,6 @@ example {optSt : Option OPRF1BlindState}
     (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide) (d23_hSer .poprf)
     d23_hSeedLen hSt hEval hSerOut hFin).1
 
-example :
-    wordProtocolBlindEvaluateBatch schnorrDecodableGroups 4 d23 (d23Cfg .poprf) d23H 3
-        [false, true] [[false, true]] [1, 2] =
-      (wordProtocolBlindEvaluate schnorrDecodableGroups 4 d23 (d23Cfg .poprf) d23H 3
-        [false, true] [false, true] [1, 2]).map (Option.map fun (ev, prf) => ([ev], prf)) ∧
-      wordProtocolFinalizeBatch schnorrDecodableGroups d23 (d23Cfg .voprf) d23H [false, true]
-        [[1]] [1, 2] [⟨1, [false, true]⟩] [[false, true]] none =
-      (wordProtocolFinalize schnorrDecodableGroups d23 (d23Cfg .voprf) d23H [false, true]
-        [1] [1, 2] ⟨1, [false, true]⟩ [false, true] none).map fun out => [out] :=
-  ⟨wordProtocolBlindEvaluateBatch_singleton schnorrDecodableGroups 4 d23 (d23Cfg .poprf) d23H 3
-    [false, true] [false, true] [1, 2],
-   wordProtocolFinalizeBatch_singleton schnorrDecodableGroups d23 (d23Cfg .voprf) d23H
-    [false, true] [1] [1, 2] ⟨1, [false, true]⟩ [false, true] none⟩
-
 /-- Concrete `d23` abort and nonzero-guard probes: identity `hashToGroup`, zero-tweak `.poprf`
 (including empty batch `[]`), identity `st.requestWord` in `.oprf`, identity `evalWord`, identity
 `pkWord` in `.voprf` (single and empty-batch), zero `tpk` in `.poprf`, and missing/bad proofs in
@@ -823,69 +797,26 @@ example :
     Equiv.neg_apply, neg_smul, and_self]
   exact (add_neg_cancel_right _ _).symm
 
-/-- Concrete `schnorrGroups` / `d23` (`PrimeOrderGroupFamily`, order `11`) instantiations of
-single-composite, non-adaptive uniform-weight batch, adaptive wrong-output ROM soundness, and
-multi-theorem adaptive NIZK zero-knowledge bounds. -/
+/-- Concrete `schnorrGroups` / `d23` (`PrimeOrderGroupFamily`, order `11`) instantiation of
+non-adaptive uniform-weight batch Chaum–Pedersen Fiat–Shamir ROM wrong-output soundness. -/
 example :
     let g := schnorrGroups.generator d23
-    let A1 : NIZKProver (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 ×
-        schnorrGroups.Carrier d23) (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23)
-        (ZMod 11) (ZMod 11) := ⟨Unit, PMF.pure (), fun _ _ => pure ((g, g), 0)⟩
-    let Ab : (Fin 2 → ZMod 11) → NIZKProver (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 ×
-        schnorrGroups.Carrier d23) (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23)
-        (ZMod 11) (ZMod 11) := fun c => ⟨Unit, PMF.pure (), fun _ _ => pure ((g, g), c 0)⟩
-    let A2 : NIZKSimProver (ZMod 11) (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 ×
-        schnorrGroups.Carrier d23) (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23)
-        (ZMod 11) (ZMod 11) := ⟨Unit, PMF.pure (), fun _ => pure ((g, (3 : ZMod 11) • g, g),
-          ((g, g), 0))⟩
-    let D : Cslib.OracleComp (NIZKDistinguisherSpec (ZMod 11)
-        (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23)
-        (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23) (ZMod 11) (ZMod 11)) Bool :=
-      pure true
+    let A : (Fin 2 → ZMod 11) → NIZKProver (schnorrGroups.Carrier d23 ×
+        schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23)
+        (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23) (ZMod 11) (ZMod 11) :=
+      fun c => ⟨Unit, PMF.pure (), fun _ _ => pure ((g, g), c 0)⟩
     let cs : Fin 2 → schnorrGroups.Carrier d23 := ![g, g]
     let ds : Fin 2 → schnorrGroups.Carrier d23 := ![(3 : ZMod 11) • g, (2 : ZMod 11) • g]
     (Cslib.Crypto.Game.succProbability
-        ((chaumPedersen (Equiv.neg (ZMod 11)).toEmbedding g).fiatShamirNIZKPokGame
-          A1 (g, (3 : ZMod 11) • g, (2 : ZMod 11) • g)) : ℝ) ≤ ((0 : ℕ) + 1) / (11 : ℕ) ∧
-      (Cslib.Crypto.Game.succProbability
         ((PMF.uniformOfFintype (Fin 2 → ZMod 11)).bind fun coeffs =>
           (chaumPedersen (Equiv.neg (ZMod 11)).toEmbedding g).fiatShamirNIZKPokGame
-            (Ab coeffs) (∑ i, coeffs i • cs i, (3 : ZMod 11) • g, ∑ i, coeffs i • ds i)) : ℝ) ≤
-        ((0 : ℕ) + 2) / (11 : ℕ) ∧
-      (Cslib.Crypto.Game.succProbability
-        (fiatShamirNIZKRealExtGameOn
-          (fun x => match x with
-            | (m, pk, z) => decide (pk = (3 : ZMod 11) • g ∧ z ≠ (3 : ZMod 11) • m))
-          (chaumPedersen (Equiv.neg (ZMod 11)).toEmbedding g)
-          (fun α x => match x with | (m, pk, z) => decide (α • g = pk ∧ α • m = z))
-          A2) : ℝ) ≤ (0 : ℕ) * ((0 : ℕ) + (0 : ℕ)) / (11 : ℕ) + ((0 : ℕ) + 1) / (11 : ℕ) ∧
-      (Cslib.Crypto.Game.advantage
-        (fiatShamirNIZKRealGame (chaumPedersen (Equiv.neg (ZMod 11)).toEmbedding g)
-          (fun α x => match x with | (m, pk, z) => decide (α • g = pk ∧ α • m = z)) D)
-        (fiatShamirNIZKSimGame
-          (linearSimulate
-            (fun s : schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 ×
-                schnorrGroups.Carrier d23 =>
-              (LinearMap.toSpanSingleton (ZMod 11) (schnorrGroups.Carrier d23) g).prod
-                (LinearMap.toSpanSingleton (ZMod 11) (schnorrGroups.Carrier d23) s.1))
-            Prod.snd (Equiv.neg (ZMod 11)).toEmbedding)
-          (fun α x => match x with | (m, pk, z) => decide (α • g = pk ∧ α • m = z)) D) : ℝ) ≤
-        (0 : ℕ) * ((0 : ℕ) + (0 : ℕ)) / (11 : ℕ) := by
-  intro g A1 Ab A2 D cs ds
-  refine ⟨wordDleq_composite_fiatShamir_wrongOutput_soundness_rom_le schnorrGroups d23 3
-      g ((2 : ZMod 11) • g)
-      (fun h => absurd (schnorrGroups.smul_generator_injective d23 h)
-        (show (2 : ZMod 11) ≠ 3 by decide))
-      A1 fun _ => Cslib.OracleComp.IsCostBounded.pure _ 0,
-   wordDleq_batch_wrongOutput_soundness_rom_le schnorrGroups d23 3 cs ds
-      ⟨1, fun h => absurd (schnorrGroups.smul_generator_injective d23 h)
-        (show (2 : ZMod 11) ≠ 3 by decide)⟩
-      Ab fun _ _ => Cslib.OracleComp.IsCostBounded.pure _ 0,
-   wordDleq_adaptive_wrongOutput_soundness_rom_le schnorrGroups d23 3
-      (fun _ => ⟨Cslib.OracleComp.IsCostBounded.pure _ 0,
-        Cslib.OracleComp.IsCostBounded.pure _ 0⟩),
-   wordDleq_fiatShamir_nizk_advantage_le schnorrGroups d23
-      ⟨Cslib.OracleComp.IsCostBounded.pure _ 0, Cslib.OracleComp.IsCostBounded.pure _ 0⟩⟩
+            (A coeffs) (∑ i, coeffs i • cs i, (3 : ZMod 11) • g, ∑ i, coeffs i • ds i)) : ℝ) ≤
+      ((0 : ℕ) + 2) / (11 : ℕ) := by
+  intro g A cs ds
+  exact chaumPedersen_uniformWeightBatch_fiatShamir_wrongOutput_soundness_rom_le schnorrGroups
+    d23 3 cs ds ⟨1, fun h => absurd (schnorrGroups.smul_generator_injective d23 h)
+      (show (2 : ZMod 11) ≠ 3 by decide)⟩
+    A fun _ _ => Cslib.OracleComp.IsCostBounded.pure _ 0
 
 end RFC9497Protocol
 
