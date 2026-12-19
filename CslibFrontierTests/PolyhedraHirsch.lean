@@ -4,10 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: OpenAI, Andrew Barnes
 -/
 
+import CslibFrontier.Algorithms.Lean.Simplex.HirschLowerBound
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Admissibility
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Crossing
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.FiniteScale
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Iteration
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Main
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Readings
 import Mathlib.Combinatorics.SimpleGraph.Diam
@@ -384,5 +387,76 @@ example :
   · simp [Hirsch.Package.join_size, two_mul]
   · simp [Hirsch.Package.join_rows, two_mul]
   · simpa using Hirsch.nestCost_lower 4 3 2 2 (by decide)
+
+/-! ### First-contact completion, `FiniteScale`, and `CapLemma` -/
+
+/-- Completing the edge midpoint `(1/2, 0)` of the unit square yields a corner preserving the
+active bottom constraint `(1, false)`, and moving from `0` along `e₀` hits `(0, true)` at `1`. -/
+example :
+    (∃ scale : ℝ, 0 ≤ scale ∧ (0 : Fin 2 → ℝ) + scale • Pi.single 0 1 ∈ squareSystem.body ∧
+      ∃ row ∈ squareSystem.active ((0 : Fin 2 → ℝ) + scale • Pi.single 0 1),
+        squareSystem.normal row (Pi.single 0 1) < 0) ∧
+    (∃ v ∈ squareSystem.body.extremePoints ℝ,
+      squareSystem.active (fun i : Fin 2 => if i = 0 then (1 / 2 : ℝ) else 0) ⊆
+        squareSystem.active v) := by
+  have hpointed : squareSystem.directions univ = ⊥ := by
+    rw [eq_bot_iff]
+    intro d hd
+    funext i
+    exact (squareSystem.mem_directions.mp hd) (i, false) (mem_univ _)
+  have hmid : (fun i : Fin 2 => if i = 0 then (1 / 2 : ℝ) else 0) ∈ squareSystem.body := by
+    rw [mem_body]
+    intro i
+    fin_cases i <;> norm_num
+  refine ⟨squareSystem.first_contact (mem_body.mpr fun _ => by simp)
+    ⟨(0, true), by simp [normal_true]⟩, squareSystem.complete_vertex hpointed hmid⟩
+
+/-- Concrete non-vacuity checks for `InequalitySystem.deletion`, `Layer.numericalLayers`,
+`scheduler`, `finiteScale`, and `capped` (`CapLemma`) at `degree = 2, eta = 1 / 2`. -/
+example :
+    (0 : Fin 2 → ℝ) ∈ squareSystem.body ∧
+      Hirsch.Layer.NumericalLayers ∧ Hirsch.SchedulerTheorem ∧ Hirsch.FiniteScale ∧
+      ∃ base gamma height, 2 ≤ base ∧ 0 < gamma ∧
+        Hirsch.CappedSeed 2 (base ^ height) 1 (1 / 2 : ℝ) gamma := by
+  have hdel : (0 : Fin 2 → ℝ) ∈ squareSystem.body :=
+    squareSystem.deletion univ (subset_univ _) ⟨1, mem_body.mpr fun _ => by simp⟩
+      fun ⟨i, b⟩ _ => by cases b <;> simp [normal_false, normal_true, rhs_false, rhs_true]
+  obtain ⟨base, hbase, gamma, hgamma, hev⟩ :=
+    Hirsch.capped 2 (by norm_num) (1 / 2 : ℝ) (by norm_num) (by norm_num)
+  obtain ⟨height, hseed⟩ := hev.exists
+  exact ⟨hdel, Hirsch.Layer.numericalLayers, Hirsch.scheduler, Hirsch.finiteScale,
+    base, gamma, height, hbase, hgamma, hseed 1 le_rfl⟩
+
+/-! ### Unconditional Hirsch disproof and concrete simplex bridge on the unit square -/
+
+/-- Unconditional disproof of the polynomial Hirsch conjecture, Theorem 1.1 (`main`,
+`theorem_1_1`, `superpolynomial_graph_diameter`, `graph_diameter_beats_polynomials`), and
+Theorem 1.2 (`theorem_1_2`). -/
+example :
+    ¬ Hirsch.PolynomialHirsch ∧ Hirsch.MainTheorem ∧ Hirsch.ExcessTheorem ∧
+      ∃ poly : RationalHPolytope, IsSimple poly.body ∧ (faceGraph poly.body 1).Connected ∧
+        (poly.facetCount : ℝ) ^ (3 : ℕ) < (faceGraph poly.body 1).diam := by
+  obtain ⟨F, hF, -, hbeat⟩ := Hirsch.graph_diameter_beats_polynomials
+  obtain ⟨n, ⟨hs, hc, hfac⟩, hgt⟩ := (hF.and (hbeat (Polynomial.X ^ 3))).exists
+  refine ⟨Hirsch.not_polynomialHirsch, Hirsch.main, Hirsch.theorem_1_2, F n, hs, hc, ?_⟩
+  simpa [hfac] using hgt
+
+/-- Concrete check of `PolytopeLP.exists_of_regular` on the unit square anchored at `bottom`:
+it yields a standard-form LP with `dim = 2`, `ineqs = 2` (`2 + 2 = 4` facets), strictly positive
+right-hand side, and edge-distance bound `2 ≤ k` for every feasible pivot chain reaching `top`. -/
+example :
+    ∃ P : Cslib.Algorithms.Lean.Simplex.PolytopeLP square isRegular bottom,
+      P.ineqs = 2 ∧ (∀ i, 0 < P.b i) ∧
+      ∀ (c : Fin square.dimension → ℚ) (k : ℕ) (D' : Cslib.Algorithms.Lean.Simplex.Dictionary _ ℚ)
+        (hch : (P.toStandardLP c).dict.PivotChain D' k) (hf : D'.Feasible),
+        P.vertexOf D' hch.equivalent hf = top → 2 ≤ k := by
+  obtain ⟨P⟩ := Cslib.Algorithms.Lean.Simplex.PolytopeLP.exists_of_regular square isRegular bottom
+  refine ⟨P, ?_, P.b_pos, fun c k D' hch hf htop => ?_⟩
+  · have h := P.dim_add_ineqs
+    rw [square_dimension, square_facetCount] at h
+    omega
+  · have hdist := P.dist_le_of_pivotChain (.refl _) (P.toStandardLP c).dict_feasible hch hf
+    rw [P.vertexOf_dict, htop, dist_bottom_top] at hdist
+    exact hdist
 
 end CslibFrontierTests.PolyhedraHirsch
