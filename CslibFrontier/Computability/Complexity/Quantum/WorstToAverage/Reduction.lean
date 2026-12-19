@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Quantum.WorstToAverage.QuadraticVerification
 public import CslibFrontier.Computability.Complexity.Quantum.WorstToAverage.Tessellation
 public import CslibFrontier.Computability.DecisionTree.QueryTree
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Bogolyubov
@@ -20,7 +19,9 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Choose.Basic
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Probability.Freivalds
 import CslibFrontier.Tactic.FinsetCard
@@ -36,7 +37,7 @@ import Mathlib.Tactic.Ring
 
 This module is **Part 2 (Layer B) of Issue #18399**, combining Layer A
 (`CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov`) with `Tessellation`,
-`QuadraticVerification`, `Cslib.QueryTree`, `MvPolynomial.shift`, and `Cslib.Probability.Freivalds`
+`Cslib.QueryTree`, `MvPolynomial.shift`, and `Cslib.Probability.Freivalds`
 to formalize the algebraic, combinatorial, and query-complexity reduction components and classical
 companions of Castro-Silva, Golovnev, Gur, and Wolf (*A Quadratic Bogolyubov Theorem and Quantum
 Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000):
@@ -59,10 +60,10 @@ Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000):
 >   algorithm of Theorem 7.1, and generalizing to odd primes `p` remain tracked in `#18399`.
 
 1. **Good-set threshold density and quality (`verifiedGoodSet`,
-   `verified_goodSet_density_and_quality`, `verified_goodSet_thresholdGrid`, §7.2):**
-   if `p(z) ≤ a(z) ≤ p(z) + α / 8`, `a(z) ≤ 1`, `𝔼_z p(z) ≥ α`, and `r_z ∈ [α / 4, α / 2]` (for
-   instance `r_z = thresholdGrid (α / 4) M (idx z)`), then `A_r = {z | r_z ≤ a(z)}` has density
-   `|A_r| / 2^n ≥ α / 2` and every `z ∈ A_r` satisfies `p(z) ≥ α / 8`.
+   `verified_goodSet_density_and_quality`, §7.2):**
+   if `p(z) ≤ a(z) ≤ p(z) + α / 8`, `a(z) ≤ 1`, `𝔼_z p(z) ≥ α`, and `r_z ∈ [α / 4, α / 2]`, then
+   `A_r = {z | r_z ≤ a(z)}` has density `|A_r| / 2^n ≥ α / 2` and every `z ∈ A_r` satisfies
+   `p(z) ≥ α / 8`.
 2. **Sparse shifts inside quadratic varieties (`exists_sparse_shift_in_quadraticVariety`,
    connecting `Tessellation.exists_sparse_shift_in_zeroLocus` to Layer A's `QuadraticVariety`):**
    representing any nonempty `W : QuadraticVariety n` as the common zero locus of `W.complexity`
@@ -153,22 +154,6 @@ theorem verified_goodSet_density_and_quality {n : ℕ} (p a r : (Fin n → ZMod 
     push_cast
     simp only [Finset.filter_mem_eq_inter, Finset.univ_inter]
   exact ⟨by linarith, hqual⟩
-
-/-- Specialization of `verified_goodSet_density_and_quality` to grid thresholds
-`thresholdGrid (α / 4) M (r z) ∈ [α / 4, α / 2]` from `QuadraticVerification`. -/
-theorem verified_goodSet_thresholdGrid {n M : ℕ} (hM : 0 < M)
-    (p a : (Fin n → ZMod 2) → ℝ) (r : (Fin n → ZMod 2) → Fin M)
-    {α : ℝ} (hα0 : 0 ≤ α) (ha_lo : ∀ z, p z ≤ a z) (ha_hi : ∀ z, a z ≤ p z + α / 8)
-    (ha_le1 : ∀ z, a z ≤ 1) (hp_avg : α ≤ 𝔼 z : Fin n → ZMod 2, p z) :
-    let thresh := fun z => thresholdGrid (α / 4) M (r z)
-    α / 2 ≤ ((verifiedGoodSet a thresh).card : ℝ) / (2 : ℝ) ^ n ∧
-    ∀ z ∈ verifiedGoodSet a thresh, α / 8 ≤ p z :=
-  verified_goodSet_density_and_quality p a (fun z => thresholdGrid (α / 4) M (r z))
-    ha_lo ha_hi ha_le1 hp_avg
-    (fun z => (thresholdGrid_mem_Icc (τ := α / 4) (by positivity) hM (r z)).1)
-    (fun z => by
-      have h := (thresholdGrid_mem_Icc (τ := α / 4) (by positivity) hM (r z)).2
-      linarith)
 
 /-- **Sparse shift into any nonempty `QuadraticVariety` over `𝔽₂ⁿ`** (connecting
 `Tessellation.exists_sparse_shift_in_zeroLocus` / Theorem 6.3 directly to Layer A's
@@ -568,11 +553,8 @@ theorem tv_advice_amplification {α β : ℝ} {t : ℕ} (hα1 : α ≤ 1)
     (hβ0 : 0 < β) (ht1 : 1 ≤ t) (ht : Real.log (2 / β) ≤ (t : ℝ) * α) :
     (1 - α) ^ t + (t : ℝ) * (β / (2 * (t : ℝ))) ≤ β := by
   have ht0 : (0 : ℝ) < t := by positivity
-  have h1 : (1 - α) ^ t ≤ Real.exp (-((t : ℝ) * α)) := by
-    calc (1 - α) ^ t ≤ (Real.exp (-α)) ^ t :=
-            pow_le_pow_left₀ (by linarith)
-              (by simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-α)) t
-      _ = Real.exp (-((t : ℝ) * α)) := by rw [← Real.exp_natCast_mul]; congr 1; ring
+  have h1 : (1 - α) ^ t ≤ Real.exp (-((t : ℝ) * α)) :=
+    Real.one_sub_pow_le_exp hα1 le_rfl
   have h2 : Real.exp (-((t : ℝ) * α)) ≤ β / 2 := by
     have h2β : (0 : ℝ) < 2 / β := by positivity
     rw [show β / 2 = (2 / β)⁻¹ by field_simp, ← Real.exp_log h2β, ← Real.exp_neg]
@@ -655,37 +637,25 @@ private theorem expect_add_sum_subset_eq {n m : ℕ} {F : Type*} [AddCommGroup F
     (𝔼 r : Fin m → (Fin n → F), f (x + ∑ i ∈ S, r i)) = 𝔼 y : Fin n → F, f y := by
   classical
   obtain ⟨i₀, hi₀⟩ := hS
-  have her : ∀ (r : Fin m → Fin n → F) (v : Fin n → F),
-      ∑ i ∈ S.erase i₀, Function.update r i₀ v i = ∑ i ∈ S.erase i₀, r i := fun r v =>
-    Finset.sum_congr rfl fun i hi => Function.update_of_ne (mem_erase.mp hi).1 v r
-  let e : (Fin m → (Fin n → F)) ≃ (Fin m → (Fin n → F)) :=
-    { toFun := fun r => Function.update r i₀ (x + ∑ i ∈ S, r i)
-      invFun := fun r => Function.update r i₀ (r i₀ - (x + ∑ i ∈ S.erase i₀, r i))
-      left_inv := fun r => funext fun j => by
-        dsimp only; by_cases hj : j = i₀
-        · subst hj; rw [Function.update_self, Function.update_self, her,
-            ← Finset.add_sum_erase S r hi₀]; abel
-        · simp [hj]
-      right_inv := fun r => funext fun j => by
-        dsimp only; by_cases hj : j = i₀
-        · subst hj; rw [Function.update_self, ← Finset.add_sum_erase S _ hi₀,
-            Function.update_self, her]; abel
-        · simp [hj] }
-  rw [Fintype.expect_equiv e _ (fun r => f (r i₀)) (fun _ => by simp [e])]
-  let split := Equiv.piSplitAt i₀ (fun _ : Fin m => Fin n → F)
-  rw [Fintype.expect_equiv split (fun r => f (r i₀)) (fun p => f p.1) (fun _ => rfl)]
-  simp only [Fintype.expect_eq_sum_div_card, Fintype.sum_prod_type, Fintype.card_prod,
-    Nat.cast_mul, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum]
-  have hc : (Fintype.card (∀ j : {j : Fin m // j ≠ i₀}, Fin n → F) : ℝ) ≠ 0 := by positivity
-  field_simp
+  rw [← Fintype.expect_expect_update (fun r : Fin m → (Fin n → F) => f (x + ∑ i ∈ S, r i)) i₀]
+  have hinner : ∀ r : Fin m → Fin n → F,
+      (𝔼 v : Fin n → F, f (x + ∑ i ∈ S, Function.update r i₀ v i)) = 𝔼 y : Fin n → F, f y :=
+    fun r => by
+      have hrew : ∀ v : Fin n → F,
+          x + ∑ i ∈ S, Function.update r i₀ v i = (x + ∑ i ∈ S.erase i₀, r i) + v := fun v => by
+        rw [← Finset.add_sum_erase S _ hi₀, Function.update_self,
+          Finset.sum_congr rfl fun i hi => Function.update_of_ne (mem_erase.mp hi).1 v r]
+        abel
+      simpa only [hrew] using Fintype.expect_add_left f (x + ∑ i ∈ S.erase i₀, r i)
+  simp only [hinner, Fintype.expect_const]
 
 /-- **Randomized inclusion-exclusion self-correction step of TR26-360 Theorem A.1**:
-given a degree-`≤ d` polynomial map `P : Fin n → MvPolynomial (Fin n) F` over a finite field `F`
-and a low-error deterministic solver `C : (Fin n → F) → (Fin n → F)` with average-case error at
-most `δ / 2 ^ (d + 1)`, the randomized self-corrector
+given a degree-`≤ d` polynomial map `P : Fin n → MvPolynomial (Fin n) F` over a finite commutative
+ring `F` and a low-error deterministic solver `C : (Fin n → F) → (Fin n → F)` with average-case
+error at most `δ / 2 ^ (d + 1)`, the randomized self-corrector
 `x ↦ - ∑_{S ≠ ∅} (-1)^|S| · C(x + ∑_{i ∈ S} r_i)` computes `P(x)` with probability at least
 `1 - δ` on every worst-case input `x ∈ F^n`. -/
-theorem poly_inclusion_exclusion_self_correct {n d : ℕ} {F : Type*} [Field F] [Fintype F]
+theorem poly_inclusion_exclusion_self_correct {n d : ℕ} {F : Type*} [CommRing F] [Fintype F]
     [DecidableEq F]
     (P : Fin n → MvPolynomial (Fin n) F) (hdeg : ∀ j, (P j).totalDegree ≤ d)
     (C : (Fin n → F) → (Fin n → F)) {δ : ℝ}

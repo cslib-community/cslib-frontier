@@ -16,6 +16,7 @@ public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.LinearAlgebra.Basis.Defs
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
@@ -684,12 +685,17 @@ theorem convDist_specSet_sdiff_sympOrth_gt {n : ℕ} {g : (Fin n → ZMod 2) →
 `σ`-eigenspace of `W(u)` for an eigenoperator of `φ` outside `Spec(g)` strictly boosts
 `|⟨g, φ⟩|² / ‖g‖₂²` by a factor strictly greater than `1.08`. -/
 theorem weylProj_energy_boost {n : ℕ} {g φ : (Fin n → ZMod 2) → ℂ} {u : PauliVec n} {σ : Bool}
-    (hg : 0 < l2Sq g) (hcorr : 0 < ‖innerF2 g φ‖)
+    (hcorr : 0 < ‖innerF2 g φ‖)
     (heig : weylOp u φ = (if σ then (1 : ℂ) else -1) • φ)
     (hnot : u ∉ specSet g) :
     0 < l2Sq (weylProj u σ g) ∧
     (108 / 100 : ℝ) * (‖innerF2 g φ‖ ^ 2 / l2Sq g) <
       ‖innerF2 (weylProj u σ g) φ‖ ^ 2 / l2Sq (weylProj u σ g) := by
+  have hg : 0 < l2Sq g := by
+    refine lt_of_le_of_ne (l2Sq_nonneg g) fun h0 => ?_
+    have hg0 : g = 0 := (l2Sq_eq_zero_iff g).mp h0.symm
+    rw [hg0, show innerF2 0 φ = 0 by simp [innerF2], norm_zero] at hcorr
+    exact lt_irrefl _ hcorr
   have hinner_eq : innerF2 (weylProj u σ g) φ = innerF2 g φ := by
     rw [← weylProj_selfAdjoint, weylProj_eq_self_of_eig heig]
   have hnot_lt : ‖innerF2 g (weylOp u g)‖ ^ 2 < (7 / 10 : ℝ) * l2Sq g ^ 2 := by
@@ -715,52 +721,67 @@ theorem weylProj_energy_boost {n : ℕ} {g φ : (Fin n → ZMod 2) → ℂ} {u :
       (108 / 100 : ℝ) * ‖innerF2 g φ‖ ^ 2 / l2Sq g by ring, div_lt_div_iff₀ hg hl2_pos]
   nlinarith [pow_pos hcorr 2]
 
+/-- Applying any Weyl operator `W(u)` preserves `IsStabilizerState · L`. -/
+private theorem isStabilizerState_weylOp {n : ℕ} {φ : (Fin n → ZMod 2) → ℂ}
+    {L : Submodule (ZMod 2) (PauliVec n)} (hφ : IsStabilizerState φ L) (u : PauliVec n) :
+    IsStabilizerState (weylOp u φ) L := by
+  refine ⟨by rw [l2Sq_weylOp, hφ.1], hφ.2.1, fun v hv => ?_, fun v hv => ?_⟩
+  · obtain ⟨a, b⟩ := u
+    obtain ⟨σ, hσ⟩ := hφ.2.2.1 v hv
+    refine ⟨xor σ (decide (pauliSymp v (a, b) = 1)), funext fun x => ?_⟩
+    rw [weylOp_comm, hσ]
+    rcases ZMod.eq_zero_or_one (pauliSymp v (a, b)) with h | h <;>
+      cases σ <;> simp [h, zmod2SignC, zmod2Sign, weylOp_apply] <;> split_ifs <;> ring
+  · have hcomm : weylOp v (weylOp u φ) =
+        fun x => zmod2SignC (pauliSymp v u) * weylOp u (weylOp v φ) x :=
+      funext fun x => weylOp_comm v u φ x
+    rw [hcomm, innerF2_smul_right, weylOp_selfAdjoint, weylOp_involutive, hφ.2.2.2 v hv, mul_zero]
+
 /-- **Lemma C.1 (`lem:boost`) Part 2 of TR26-360 — Preservation of approximate local maximizers**:
-if `φ` is a `γ`-approximate local maximizer for `g` (`γ ≤ 1`) and `W(u) φ = σ φ`, then `φ` is
-also a `γ`-approximate local maximizer for `Π_u^σ g`. -/
+if `φ` is a `γ`-approximate local maximizer for `g` and `W(u) φ = σ φ`, then `φ` is also a
+`γ`-approximate local maximizer for `Π_u^σ g`. -/
 theorem weylProj_preserves_localMaximizer {n : ℕ} {g φ : (Fin n → ZMod 2) → ℂ}
     {L : Submodule (ZMod 2) (PauliVec n)} {u : PauliVec n} {σ : Bool} {γ : ℝ}
-    (hγ1 : γ ≤ 1)
     (hmax : IsApproxLocalMaximizer γ g φ L)
     (heig : weylOp u φ = (if σ then (1 : ℂ) else -1) • φ) :
     IsApproxLocalMaximizer γ (weylProj u σ g) φ L := by
-  have hfix : weylProj u σ φ = φ := weylProj_eq_self_of_eig heig
   have hinner_eq : innerF2 (weylProj u σ g) φ = innerF2 g φ := by
-    rw [← weylProj_selfAdjoint, hfix]
+    rw [← weylProj_selfAdjoint, weylProj_eq_self_of_eig heig]
   refine ⟨hmax.1, fun φ' L' hφ' hhalf => ?_⟩
   rw [hinner_eq, ← weylProj_selfAdjoint]
-  by_cases huL' : u ∈ L'
-  · obtain ⟨σ', hσ'⟩ := hφ'.2.2.1 u huL'
-    by_cases hss : σ' = σ
-    · subst hss; rw [weylProj_eq_self_of_eig hσ']; exact hmax.2 φ' L' hφ' hhalf
-    · have hzero' : weylProj u σ φ' = 0 := by
-        ext x; rw [weylProj_apply, congrFun hσ' x]; cases σ <;> cases σ' <;> simp_all
-      rw [hzero', show innerF2 g 0 = 0 by simp [innerF2], norm_zero, zero_pow two_ne_zero, mul_zero]
-      exact sq_nonneg _
-  · have hl2_p : l2Sq (weylProj u σ φ') = 1 / 2 := by
-      rw [l2Sq_weylProj_eq, hφ'.1, hφ'.2.2.2 u huL', Complex.zero_re, mul_zero, add_zero]
-    set c : ℂ := innerF2 (weylProj u σ φ') φ
-    have hc_norm : ‖c‖ ^ 2 = 1 / 2 := by
-      have h1 : innerF2 φ (weylProj u σ φ') = innerF2 φ φ' := by
-        rw [weylProj_selfAdjoint, hfix]
-      rw [show ‖c‖ = ‖innerF2 φ (weylProj u σ φ')‖ by
-        dsimp only [c]; rw [← innerF2_conj, RCLike.norm_conj], h1, hhalf]
-    have hdiff0 : l2Sq (fun x => weylProj u σ φ' x - c * φ x) = 0 := by
-      refine Complex.ofReal_injective ?_
-      rw [← innerF2_self, show (fun x => weylProj u σ φ' x - c * φ x) =
-        fun x => weylProj u σ φ' x + (-c) * φ x from funext fun _ => by ring,
-        innerF2_add_left, innerF2_add_right, innerF2_add_right, innerF2_smul_left,
-        innerF2_smul_left, innerF2_smul_right, innerF2_smul_right, innerF2_self, innerF2_self,
-        hl2_p, hmax.1.1, ← innerF2_conj (weylProj u σ φ') φ]
-      have hcc' : conj c * c = ((1 / 2 : ℝ) : ℂ) := by
-        rw [mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq, hc_norm]
-      simp only [map_neg]
-      change ((1 / 2 : ℝ) : ℂ) + -conj c * c + (-c * conj c + -c * (-conj c * 1)) = 0
-      linear_combination -hcc'
-    have hprop : weylProj u σ φ' = fun x => c * φ x :=
-      funext fun x => sub_eq_zero.mp (congrFun ((l2Sq_eq_zero_iff _).mp hdiff0) x)
-    rw [hprop, innerF2_smul_right, norm_mul, RCLike.norm_conj, mul_pow, hc_norm]
-    nlinarith [sq_nonneg ‖innerF2 g φ‖]
+  by_cases hγ : γ ≤ 0
+  · nlinarith [sq_nonneg ‖innerF2 g (weylProj u σ φ')‖, sq_nonneg ‖innerF2 g φ‖]
+  · have hhalf' : ‖innerF2 φ (weylOp u φ')‖ ^ 2 = 1 / 2 := by
+      rw [weylOp_selfAdjoint, heig]
+      have hsmul : innerF2 ((if σ then (1 : ℂ) else -1) • φ) φ' =
+          (if σ then (1 : ℂ) else -1) * innerF2 φ φ' := innerF2_smul_left _ φ φ'
+      rw [hsmul, norm_mul, mul_pow]
+      cases σ <;> simp [hhalf]
+    have h1 := hmax.2 φ' L' hφ' hhalf
+    have h2 := hmax.2 (weylOp u φ') L' (isStabilizerState_weylOp hφ' u) hhalf'
+    have hlin : innerF2 g (weylProj u σ φ') =
+        conj (1 / 2 : ℂ) * (innerF2 g φ' +
+          conj (if σ then (1 : ℂ) else -1) * innerF2 g (weylOp u φ')) := by
+      have hproj : weylProj u σ φ' =
+          fun x => (1 / 2 : ℂ) * (φ' x + (if σ then (1 : ℂ) else -1) * weylOp u φ' x) :=
+        funext fun x => by rw [weylProj_apply]; ring
+      rw [hproj, innerF2_smul_right, innerF2_add_right, innerF2_smul_right]
+    have hnorm_le : ‖innerF2 g (weylProj u σ φ')‖ ≤
+        (‖innerF2 g φ'‖ + ‖innerF2 g (weylOp u φ')‖) / 2 := by
+      rw [hlin, norm_mul, RCLike.norm_conj]
+      have hadd := norm_add_le (innerF2 g φ')
+        (conj (if σ then (1 : ℂ) else -1) * innerF2 g (weylOp u φ'))
+      rw [norm_mul, RCLike.norm_conj] at hadd
+      have hs : ‖(if σ then (1 : ℂ) else -1)‖ = 1 := by cases σ <;> simp
+      have hhalf_norm : ‖(1 / 2 : ℂ)‖ = 1 / 2 := by norm_num
+      rw [hs, one_mul] at hadd
+      rw [hhalf_norm]
+      linarith
+    have hsq : ‖innerF2 g (weylProj u σ φ')‖ ^ 2 ≤
+        (‖innerF2 g φ'‖ ^ 2 + ‖innerF2 g (weylOp u φ')‖ ^ 2) / 2 := by
+      nlinarith [sq_nonneg (‖innerF2 g φ'‖ - ‖innerF2 g (weylOp u φ')‖),
+        norm_nonneg (innerF2 g (weylProj u σ φ'))]
+    nlinarith
 
 /-! ### Part 4: Lagrangian Oracle Steps 1–3 (§5.4) consuming Layer A `robust_linear_bogolyubov` -/
 
@@ -1364,7 +1385,7 @@ theorem stabilizer_to_classical_quad_corr {n : ℕ} (f : (Fin n → ZMod 2) → 
   rw [hcoef]; exact hcorr
 
 /-- **Algebraic ascent bound for TR26-360 Theorem 5.1 (`thm:QGL`, §5.7)**:
-if `φ_t` is reached by `t` `γ`-ascent steps (`γ = 1 / 2 + ε ^ 2`, `0 < ε ≤ 2`) starting from
+if `φ_t` is reached by `t` `γ`-ascent steps (`γ = 1 / 2 + ε ^ 2`, `0 < ε`) starting from
 a max-correlating quadratic `p*` (`|⟨f, (-1)^{p*}⟩| = M*`), so that
 `‖innerF2 f φ_t‖² ≥ γ^(-t) * M*²`, `t ≥ n - d + nc`, and `t * (2 ε²) ≤ ε / 2`, then converting
 `φ_t` to a global quadratic `q` via `lem:quad-query` yields `|𝔼_x f(x) (-1)^{q(x)}| ≥ M* - ε / 2`.
@@ -1373,7 +1394,7 @@ a max-correlating quadratic `p*` (`|⟨f, (-1)^{p*}⟩| = M*`), so that
 theorem local_maximizer_ascent_quad_approx {n t : ℕ} {f : (Fin n → ZMod 2) → ℂ}
     (V : Submodule (ZMod 2) (Fin n → ZMod 2)) [DecidablePred fun y => y ∈ V]
     (w c : Fin n → ZMod 2) {q₀ : (Fin n → ZMod 2) → ZMod 2} (hq₀ : boolAlgDeg q₀ ≤ 2)
-    {Mstar ε : ℝ} (hM0 : 0 ≤ Mstar) (hM1 : Mstar ≤ 1) (hε0 : 0 < ε) (hε2 : ε ≤ 2)
+    {Mstar ε : ℝ} (hM0 : 0 ≤ Mstar) (hM1 : Mstar ≤ 1) (hε0 : 0 < ε)
     (ht_ge : n - Module.finrank (ZMod 2) V + (if c = 0 then 0 else 1) ≤ t)
     (ht_le : (t : ℝ) * (2 * ε ^ 2) ≤ ε / 2)
     (hascent :
@@ -1394,43 +1415,42 @@ theorem local_maximizer_ascent_quad_approx {n t : ℕ} {f : (Fin n → ZMod 2) �
     else 0
   obtain ⟨q, hq, hcorr⟩ := stabilizer_to_classical_quad_corr f V w c hq₀
   refine ⟨q, hq, ?_⟩
-  have h1 : (1 / Real.sqrt ((2 : ℝ) ^ t)) * ‖innerF2 f φ‖ ≤
-      ‖𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q x)‖ :=
-    le_trans (mul_le_mul_of_nonneg_right
-      (one_div_le_one_div_of_le (by positivity)
-        (Real.sqrt_le_sqrt (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) ht_ge)))
-      (norm_nonneg _)) hcorr
-  have hsq : Mstar ^ 2 / (1 + 2 * ε ^ 2) ^ t ≤
-      ((1 / Real.sqrt ((2 : ℝ) ^ t)) * ‖innerF2 f φ‖) ^ 2 := by
-    rw [mul_pow, one_div, inv_pow, Real.sq_sqrt (by positivity), inv_mul_eq_div,
-      div_le_div_iff₀ (by positivity) (by positivity)]
-    have hprod : (2 : ℝ) ^ t * (1 / 2 + ε ^ 2) ^ t = (1 + 2 * ε ^ 2) ^ t := by
-      rw [← mul_pow]; congr 1; ring
-    have hmul : Mstar ^ 2 ≤ ‖innerF2 f φ‖ ^ 2 * (1 / 2 + ε ^ 2) ^ t :=
-      (div_le_iff₀ (by positivity : (0 : ℝ) < (1 / 2 + ε ^ 2) ^ t)).mp hascent
-    have hmul2 := mul_le_mul_of_nonneg_left hmul (show (0 : ℝ) ≤ (2 : ℝ) ^ t by positivity)
-    rw [← hprod]; linarith
-  have hbern : (1 - ε / 2) ^ 2 * (1 + 2 * ε ^ 2) ^ t ≤ 1 := by
-    have h1_exp : (1 + 2 * ε ^ 2) ^ t ≤ Real.exp ((t : ℝ) * (2 * ε ^ 2)) := by
-      calc (1 + 2 * ε ^ 2) ^ t ≤ (Real.exp (2 * ε ^ 2)) ^ t :=
-            pow_le_pow_left₀ (by positivity)
-              (by simpa [add_comm] using Real.add_one_le_exp (2 * ε ^ 2)) t
-        _ = Real.exp ((t : ℝ) * (2 * ε ^ 2)) := by rw [← Real.exp_natCast_mul]
-    have h3 : (1 - ε / 2) ^ 2 ≤ Real.exp (-(ε / 2)) :=
-      (show (1 - ε / 2) ^ 2 ≤ 1 - ε / 2 by nlinarith).trans
-        (by simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-(ε / 2)))
-    calc (1 - ε / 2) ^ 2 * (1 + 2 * ε ^ 2) ^ t
-        ≤ Real.exp (-(ε / 2)) * Real.exp (ε / 2) :=
-          mul_le_mul h3 (h1_exp.trans (Real.exp_le_exp.mpr ht_le)) (by positivity) (by positivity)
-      _ = 1 := by rw [← Real.exp_add, neg_add_cancel, Real.exp_zero]
-  have hlower : (1 - ε / 2) * Mstar ≤ (1 / Real.sqrt ((2 : ℝ) ^ t)) * ‖innerF2 f φ‖ := by
-    refine (sq_le_sq₀ (by nlinarith) (by positivity)).mp (le_trans ?_ hsq)
-    rw [le_div_iff₀ (by positivity), mul_pow]
-    calc (1 - ε / 2) ^ 2 * Mstar ^ 2 * (1 + 2 * ε ^ 2) ^ t
-        = ((1 - ε / 2) ^ 2 * (1 + 2 * ε ^ 2) ^ t) * Mstar ^ 2 := by ring
-      _ ≤ 1 * Mstar ^ 2 := mul_le_mul_of_nonneg_right hbern (sq_nonneg _)
-      _ = Mstar ^ 2 := one_mul _
-  nlinarith
+  by_cases hε2 : ε ≤ 2
+  · have h1 : (1 / Real.sqrt ((2 : ℝ) ^ t)) * ‖innerF2 f φ‖ ≤
+        ‖𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q x)‖ :=
+      le_trans (mul_le_mul_of_nonneg_right
+        (one_div_le_one_div_of_le (by positivity)
+          (Real.sqrt_le_sqrt (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) ht_ge)))
+        (norm_nonneg _)) hcorr
+    have hsq : Mstar ^ 2 / (1 + 2 * ε ^ 2) ^ t ≤
+        ((1 / Real.sqrt ((2 : ℝ) ^ t)) * ‖innerF2 f φ‖) ^ 2 := by
+      rw [mul_pow, one_div, inv_pow, Real.sq_sqrt (by positivity), inv_mul_eq_div,
+        div_le_div_iff₀ (by positivity) (by positivity)]
+      have hprod : (2 : ℝ) ^ t * (1 / 2 + ε ^ 2) ^ t = (1 + 2 * ε ^ 2) ^ t := by
+        rw [← mul_pow]; congr 1; ring
+      have hmul : Mstar ^ 2 ≤ ‖innerF2 f φ‖ ^ 2 * (1 / 2 + ε ^ 2) ^ t :=
+        (div_le_iff₀ (by positivity : (0 : ℝ) < (1 / 2 + ε ^ 2) ^ t)).mp hascent
+      have hmul2 := mul_le_mul_of_nonneg_left hmul (show (0 : ℝ) ≤ (2 : ℝ) ^ t by positivity)
+      rw [← hprod]; linarith
+    have hbern : (1 - ε / 2) ^ 2 * (1 + 2 * ε ^ 2) ^ t ≤ 1 := by
+      have h1_exp : (1 + 2 * ε ^ 2) ^ t ≤ Real.exp ((t : ℝ) * (2 * ε ^ 2)) :=
+        Real.one_add_pow_le_exp (by positivity) t
+      have h3 : (1 - ε / 2) ^ 2 ≤ Real.exp (-(ε / 2)) :=
+        (show (1 - ε / 2) ^ 2 ≤ 1 - ε / 2 by nlinarith).trans
+          (by simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-(ε / 2)))
+      calc (1 - ε / 2) ^ 2 * (1 + 2 * ε ^ 2) ^ t
+          ≤ Real.exp (-(ε / 2)) * Real.exp (ε / 2) :=
+            mul_le_mul h3 (h1_exp.trans (Real.exp_le_exp.mpr ht_le)) (by positivity) (by positivity)
+        _ = 1 := by rw [← Real.exp_add, neg_add_cancel, Real.exp_zero]
+    have hlower : (1 - ε / 2) * Mstar ≤ (1 / Real.sqrt ((2 : ℝ) ^ t)) * ‖innerF2 f φ‖ := by
+      refine (sq_le_sq₀ (by nlinarith) (by positivity)).mp (le_trans ?_ hsq)
+      rw [le_div_iff₀ (by positivity), mul_pow]
+      calc (1 - ε / 2) ^ 2 * Mstar ^ 2 * (1 + 2 * ε ^ 2) ^ t
+          = ((1 - ε / 2) ^ 2 * (1 + 2 * ε ^ 2) ^ t) * Mstar ^ 2 := by ring
+        _ ≤ 1 * Mstar ^ 2 := mul_le_mul_of_nonneg_right hbern (sq_nonneg _)
+        _ = Mstar ^ 2 := one_mul _
+    nlinarith
+  · linarith [norm_nonneg (𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q x))]
 
 /-! ### Concrete finite-dimensional witness -/
 

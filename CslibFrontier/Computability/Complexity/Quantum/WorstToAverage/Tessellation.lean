@@ -17,11 +17,12 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.LowWeightChevalleyWarning
 import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.QuadraticVariety
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -182,7 +183,8 @@ theorem mem_zeroLocus {n r q : ℕ} [NeZero q]
 outside `S` to `0`). -/
 private noncomputable def restrictPoly {n : ℕ} {R : Type*} [CommSemiring R]
     (S : Finset (Fin n)) (p : MvPolynomial (Fin n) R) : MvPolynomial S R :=
-  MvPolynomial.eval₂ MvPolynomial.C (fun i => if h : i ∈ S then MvPolynomial.X ⟨i, h⟩ else 0) p
+  MvPolynomial.aeval
+    (fun i => if h : i ∈ S then MvPolynomial.X ⟨i, h⟩ else (0 : MvPolynomial S R)) p
 
 /-- Evaluating `restrictPoly S p` at `y : S → R` equals evaluating `p` at `embedSub S y`. -/
 @[local simp]
@@ -194,33 +196,18 @@ private theorem eval_restrictPoly_eq {n : ℕ} {R : Type*} [CommSemiring R]
   | C a => simp
   | add f g hf hg => simp [hf, hg]
   | mul_X f i hf =>
-    simp only [MvPolynomial.eval₂_mul, MvPolynomial.eval₂_X, map_mul, hf]
+    simp only [map_mul, MvPolynomial.aeval_X, MvPolynomial.eval_X, hf]
     by_cases hi : i ∈ S <;> simp [hi, embedSub]
 
 /-- Variable restriction does not increase total degree. -/
 private theorem totalDegree_restrictPoly_le {n : ℕ} {R : Type*} [CommSemiring R]
     (S : Finset (Fin n)) (p : MvPolynomial (Fin n) R) :
-    (restrictPoly S p).totalDegree ≤ p.totalDegree := by
-  unfold restrictPoly
-  rw [MvPolynomial.eval₂_eq']
-  have hterm : ∀ d ∈ p.support, (MvPolynomial.C (p.coeff d) *
-      ∏ i : Fin n, (if h : i ∈ S then MvPolynomial.X (⟨i, h⟩ : S)
-        else (0 : MvPolynomial S R)) ^ d i).totalDegree ≤ p.totalDegree := fun d hd => by
-    have hfac : ∀ i : Fin n,
-        ((if h : i ∈ S then MvPolynomial.X (⟨i, h⟩ : S)
-          else (0 : MvPolynomial S R)) ^ d i).totalDegree ≤ d i := fun i => by
-      split_ifs with hi
-      · total_degree
-      · cases hk : d i with
-        | zero => simp
-        | succ k => simp [zero_pow (Nat.succ_ne_zero k)]
-    have h1 : (MvPolynomial.C (p.coeff d) *
-        ∏ i : Fin n, (if h : i ∈ S then MvPolynomial.X (⟨i, h⟩ : S)
-          else (0 : MvPolynomial S R)) ^ d i).totalDegree ≤ ∑ i : Fin n, d i := by
-      total_degree
-    rw [← Finsupp.sum_fintype d (fun _ e => e) fun _ => rfl] at h1
-    exact h1.trans (MvPolynomial.le_totalDegree hd)
-  total_degree
+    (restrictPoly S p).totalDegree ≤ p.totalDegree :=
+  Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le (fun i => by
+    split_ifs
+    · simpa [MvPolynomial.X] using
+        MvPolynomial.totalDegree_monomial_le (Finsupp.single (⟨i, ‹_›⟩ : S) 1) (1 : R)
+    · simp) p
 
 /-- Restricted zero locus `Z_S(p_1, …, p_r) ⊆ (S → ZMod q)`. -/
 noncomputable def restrictedZeroLocus {n r q : ℕ} [NeZero q]
@@ -235,41 +222,47 @@ theorem mem_restrictedZeroLocus {n r q : ℕ} [NeZero q]
   classical simp [restrictedZeroLocus]
 
 /-- **Corollary 6.2 (`cor:density`) of TR26-360**: if `F` is a family of `r` polynomials of degree
-at most `d` over `ZMod q` (`q` prime), `d * r < |S|`, and `Z_S(F)` is nonempty, then
+at most `d` over `ZMod q` (`q` prime) and `Z_S(F)` is nonempty, then
 `|Z_S(F)| / q ^ |S| ≥ 1 / q ^ (d * r)`. -/
 theorem restricted_zeroLocus_density_ge {n r q d : ℕ} [Fact q.Prime]
     (S : Finset (Fin n)) (F : Fin r → MvPolynomial (Fin n) (ZMod q))
     (hdeg : ∀ i, (F i).totalDegree ≤ d)
-    (hS : d * r < S.card)
     (hne : (restrictedZeroLocus S F).Nonempty) :
     (1 : ℝ) / (q : ℝ) ^ (d * r) ≤
       ((restrictedZeroLocus S F).card : ℝ) / (q : ℝ) ^ S.card := by
   classical
   have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr (Fact.out : q.Prime).pos
-  obtain ⟨y₀, hy₀⟩ := hne
-  have hy₀' : ∀ i, MvPolynomial.eval y₀ (restrictPoly S (F i)) = 0 := fun i => by
-    have h1 := (mem_zeroLocus F (embedSub S y₀)).mp ((mem_restrictedZeroLocus S F y₀).mp hy₀) i
-    rwa [← eval_restrictPoly_eq] at h1
-  have hwarn := MvPolynomial.pow_sub_le_card_solutions_zmod (p := q)
-    (fun i => restrictPoly S (F i)) hy₀'
-  have hsum_deg : ∑ i : Fin r, (restrictPoly S (F i)).totalDegree ≤ d * r := by
-    calc ∑ i : Fin r, (restrictPoly S (F i)).totalDegree
-        ≤ ∑ _i : Fin r, d := Finset.sum_le_sum fun i _ =>
-            (totalDegree_restrictPoly_le S (F i)).trans (hdeg i)
-      _ = d * r := by simp [mul_comm]
-  have hcard_S : Fintype.card S = S.card := Fintype.card_coe S
-  have hpow_le : q ^ (S.card - d * r) ≤ (restrictedZeroLocus S F).card := by
-    have h1 : q ^ (S.card - d * r) ≤
-        q ^ (Fintype.card S - ∑ i : Fin r, (restrictPoly S (F i)).totalDegree) :=
-      Nat.pow_le_pow_right (Fact.out : q.Prime).pos (by omega)
-    refine h1.trans (hwarn.trans (le_of_eq (congrArg Finset.card ?_)))
-    ext y; simp [restrictedZeroLocus]
-  have hpow_real : (q : ℝ) ^ (S.card - d * r) ≤ ((restrictedZeroLocus S F).card : ℝ) := by
-    exact_mod_cast hpow_le
   rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul]
-  calc (q : ℝ) ^ S.card = (q : ℝ) ^ (S.card - d * r + d * r) := by rw [Nat.sub_add_cancel hS.le]
-    _ = (q : ℝ) ^ (S.card - d * r) * (q : ℝ) ^ (d * r) := pow_add _ _ _
-    _ ≤ ((restrictedZeroLocus S F).card : ℝ) * (q : ℝ) ^ (d * r) := by gcongr
+  by_cases hS : d * r ≤ S.card
+  · obtain ⟨y₀, hy₀⟩ := hne
+    have hy₀' : ∀ i, MvPolynomial.eval y₀ (restrictPoly S (F i)) = 0 := fun i => by
+      have h1 := (mem_zeroLocus F (embedSub S y₀)).mp ((mem_restrictedZeroLocus S F y₀).mp hy₀) i
+      rwa [← eval_restrictPoly_eq] at h1
+    have hwarn := MvPolynomial.pow_sub_le_card_solutions_zmod (p := q)
+      (fun i => restrictPoly S (F i)) hy₀'
+    have hsum_deg : ∑ i : Fin r, (restrictPoly S (F i)).totalDegree ≤ d * r := by
+      calc ∑ i : Fin r, (restrictPoly S (F i)).totalDegree
+          ≤ ∑ _i : Fin r, d := Finset.sum_le_sum fun i _ =>
+              (totalDegree_restrictPoly_le S (F i)).trans (hdeg i)
+        _ = d * r := by simp [mul_comm]
+    have hcard_S : Fintype.card S = S.card := Fintype.card_coe S
+    have hpow_le : q ^ (S.card - d * r) ≤ (restrictedZeroLocus S F).card := by
+      have h1 : q ^ (S.card - d * r) ≤
+          q ^ (Fintype.card S - ∑ i : Fin r, (restrictPoly S (F i)).totalDegree) :=
+        Nat.pow_le_pow_right (Fact.out : q.Prime).pos (by omega)
+      refine h1.trans (hwarn.trans (le_of_eq (congrArg Finset.card ?_)))
+      ext y; simp [restrictedZeroLocus]
+    have hpow_real : (q : ℝ) ^ (S.card - d * r) ≤ ((restrictedZeroLocus S F).card : ℝ) := by
+      exact_mod_cast hpow_le
+    calc (q : ℝ) ^ S.card = (q : ℝ) ^ (S.card - d * r + d * r) := by rw [Nat.sub_add_cancel hS]
+      _ = (q : ℝ) ^ (S.card - d * r) * (q : ℝ) ^ (d * r) := pow_add _ _ _
+      _ ≤ ((restrictedZeroLocus S F).card : ℝ) * (q : ℝ) ^ (d * r) := by gcongr
+  · have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast (Fact.out : q.Prime).one_lt.le
+    have hcard1 : (1 : ℝ) ≤ ((restrictedZeroLocus S F).card : ℝ) := by
+      exact_mod_cast hne.card_pos
+    calc (q : ℝ) ^ S.card ≤ (q : ℝ) ^ (d * r) := pow_le_pow_right₀ hq1 (by omega)
+      _ = 1 * (q : ℝ) ^ (d * r) := (one_mul _).symm
+      _ ≤ ((restrictedZeroLocus S F).card : ℝ) * (q : ℝ) ^ (d * r) := by gcongr
 
 /-! ### Chernoff support bound on `S → ZMod q` -/
 
@@ -355,22 +348,10 @@ theorem support_gt_prob_le_exp {n q : ℕ} [NeZero q] (S : Finset (Fin n)) :
       field_simp
     rw [hqsub] at hmul
     linarith
-  have hexp1 : (1 - 1 / (2 * (q : ℝ))) ^ S.card ≤ Real.exp (-(m / (2 * (q : ℝ)))) := by
-    have hbase : 0 ≤ 1 - 1 / (2 * (q : ℝ)) := by
-      have : 1 / (2 * (q : ℝ)) ≤ 1 / 2 := by
-        rw [div_le_div_iff₀ (by positivity) (by positivity)]
-        linarith
-      linarith
-    calc (1 - 1 / (2 * (q : ℝ))) ^ S.card
-        ≤ (Real.exp (-(1 / (2 * (q : ℝ))))) ^ S.card :=
-            pow_le_pow_left₀ hbase
-              (by simpa [sub_eq_add_neg, add_comm] using
-                Real.add_one_le_exp (-(1 / (2 * (q : ℝ))))) _
-      _ = Real.exp (-(m / (2 * (q : ℝ)))) := by
-            rw [← Real.exp_natCast_mul]
-            congr 1
-            simp only [m]
-            ring
+  have hexp1 : (1 - 1 / (2 * (q : ℝ))) ^ S.card ≤ Real.exp (-(m / (2 * (q : ℝ)))) :=
+    Real.one_sub_pow_le_exp
+      (by rw [div_le_one (by positivity)]; linarith)
+      (by dsimp only [m]; ring_nf; exact le_rfl)
   calc (bad.card : ℝ) / (q : ℝ) ^ S.card
       ≤ Real.exp (Real.log 2 * (m / (2 * (q : ℝ)))) * Real.exp (-(m / (2 * (q : ℝ)))) := by
           rw [← Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
@@ -389,39 +370,43 @@ theorem support_gt_prob_le_exp {n q : ℕ} [NeZero q] (S : Finset (Fin n)) :
           ring_nf at hprod ⊢
           linarith
 
-/-- For `|S| ≥ 20 d r q ^ 3` (`q ≥ 2`, `d * r ≥ 1`), the support-overflow tail
+/-- For `|S| ≥ 20 d r q ^ 3` (`q ≥ 1`, `d * r ≥ 1`), the support-overflow tail
 `exp (-|S| / (12 q ^ 2))` is at most `1 / q ^ (d * r + 1)`. -/
-theorem support_gt_prob_le_inv_pow {n q d r : ℕ} [NeZero q] (hq : 2 ≤ q) (hdr : 1 ≤ d * r)
+theorem support_gt_prob_le_inv_pow {n q d r : ℕ} [NeZero q] (hdr : 1 ≤ d * r)
     (S : Finset (Fin n)) (hS : 20 * d * r * q ^ 3 ≤ S.card) :
     let bad := univ.filter fun y : S → ZMod q =>
       (1 - (1 : ℝ) / (2 * (q : ℝ))) * (S.card : ℝ) <
         ((coordSupp (embedSub S y)).card : ℝ)
     (bad.card : ℝ) / (q : ℝ) ^ S.card ≤ (1 : ℝ) / (q : ℝ) ^ (d * r + 1) := by
   intro bad
-  have hq_pos : (0 : ℝ) < q := by positivity
+  have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr (Nat.pos_of_ne_zero (NeZero.ne q))
   refine (support_gt_prob_le_exp S).trans ?_
-  have hpow : (1 : ℝ) / (q : ℝ) ^ (d * r + 1) =
-      Real.exp (-(((d * r + 1 : ℕ) : ℝ) * Real.log (q : ℝ))) := by
-    rw [one_div, Real.exp_neg, Real.exp_natCast_mul, Real.exp_log hq_pos]
-  rw [hpow]
-  refine Real.exp_le_exp.mpr ?_
-  have hlog : Real.log (q : ℝ) ≤ (q : ℝ) / 2 := log_le_half_self hq
-  have hS_real : (20 : ℝ) * (d * r : ℕ) * (q : ℝ) ^ 3 ≤ (S.card : ℝ) := by
-    have : 20 * (d * r) * q ^ 3 ≤ S.card := by
-      calc 20 * (d * r) * q ^ 3 = 20 * d * r * q ^ 3 := by ring
-        _ ≤ S.card := hS
-    exact_mod_cast this
-  have hq_real : (2 : ℝ) ≤ q := by exact_mod_cast hq
-  have h1 : (((d * r + 1 : ℕ) : ℝ)) * Real.log (q : ℝ) ≤ (d * r : ℕ) * (q : ℝ) := by
-    have hle : (((d * r + 1 : ℕ) : ℝ)) ≤ 2 * (d * r : ℕ) := by cast_linarith [hdr]
-    calc (((d * r + 1 : ℕ) : ℝ)) * Real.log (q : ℝ)
-        ≤ (2 * (d * r : ℕ)) * ((q : ℝ) / 2) :=
-          mul_le_mul hle hlog (Real.log_nonneg (by linarith)) (by positivity)
-      _ = (d * r : ℕ) * (q : ℝ) := by ring
-  have h2 : (d * r : ℕ) * (q : ℝ) ≤ (S.card : ℝ) / (12 * (q : ℝ) ^ 2) := by
-    rw [le_div_iff₀ (by positivity)]
-    nlinarith [sq_nonneg (q : ℝ)]
-  linarith
+  rcases eq_or_lt_of_le (Nat.one_le_iff_ne_zero.mpr (NeZero.ne q)) with rfl | hq1
+  · simp only [Nat.cast_one, one_pow, div_one]
+    exact Real.exp_le_one_iff.mpr (neg_nonpos.mpr (by positivity))
+  · have hq : 2 ≤ q := hq1
+    have hpow : (1 : ℝ) / (q : ℝ) ^ (d * r + 1) =
+        Real.exp (-(((d * r + 1 : ℕ) : ℝ) * Real.log (q : ℝ))) := by
+      rw [one_div, Real.exp_neg, Real.exp_natCast_mul, Real.exp_log hq_pos]
+    rw [hpow]
+    refine Real.exp_le_exp.mpr ?_
+    have hlog : Real.log (q : ℝ) ≤ (q : ℝ) / 2 := log_le_half_self hq
+    have hS_real : (20 : ℝ) * (d * r : ℕ) * (q : ℝ) ^ 3 ≤ (S.card : ℝ) := by
+      have : 20 * (d * r) * q ^ 3 ≤ S.card := by
+        calc 20 * (d * r) * q ^ 3 = 20 * d * r * q ^ 3 := by ring
+          _ ≤ S.card := hS
+      exact_mod_cast this
+    have hq_real : (2 : ℝ) ≤ q := by exact_mod_cast hq
+    have h1 : (((d * r + 1 : ℕ) : ℝ)) * Real.log (q : ℝ) ≤ (d * r : ℕ) * (q : ℝ) := by
+      have hle : (((d * r + 1 : ℕ) : ℝ)) ≤ 2 * (d * r : ℕ) := by cast_linarith [hdr]
+      calc (((d * r + 1 : ℕ) : ℝ)) * Real.log (q : ℝ)
+          ≤ (2 * (d * r : ℕ)) * ((q : ℝ) / 2) :=
+            mul_le_mul hle hlog (Real.log_nonneg (by linarith)) (by positivity)
+        _ = (d * r : ℕ) * (q : ℝ) := by ring
+    have h2 : (d * r : ℕ) * (q : ℝ) ≤ (S.card : ℝ) / (12 * (q : ℝ) ^ 2) := by
+      rw [le_div_iff₀ (by positivity)]
+      nlinarith [sq_nonneg (q : ℝ)]
+    linarith
 
 /-! ### Algorithm 3 analysis (`thm:tessellation`) -/
 
@@ -440,15 +425,8 @@ theorem tessellation_round_good_prob_ge {n r q d : ℕ} [Fact q.Prime]
   intro good
   have hq2 : 2 ≤ q := (Fact.out : q.Prime).two_le
   have hq_pos : (0 : ℝ) < q := by positivity
-  have hS_gt : d * r < S.card := by
-    have hq3 : 8 ≤ q ^ 3 := by
-      have : 2 ^ 3 ≤ q ^ 3 := Nat.pow_le_pow_left hq2 3
-      omega
-    have h1 : 20 * (d * r) * 8 ≤ 20 * (d * r) * q ^ 3 := Nat.mul_le_mul_left _ hq3
-    have h2 : 20 * (d * r) * q ^ 3 = 20 * d * r * q ^ 3 := by ring
-    omega
-  have hdens := restricted_zeroLocus_density_ge S F hdeg hS_gt hne
-  have hbad := support_gt_prob_le_inv_pow hq2 hdr S hS
+  have hdens := restricted_zeroLocus_density_ge S F hdeg hne
+  have hbad := support_gt_prob_le_inv_pow hdr S hS
   set bad := univ.filter fun y : S → ZMod q =>
     (1 - (1 : ℝ) / (2 * (q : ℝ))) * (S.card : ℝ) < ((coordSupp (embedSub S y)).card : ℝ)
   have hsub : restrictedZeroLocus S F ⊆ good ∪ bad := fun y hy => by
@@ -484,19 +462,10 @@ theorem tessellation_rounds_bound {n q k : ℕ} (hn : 1 ≤ n) (hq : 1 ≤ q)
     (1 - (1 : ℝ) / (2 * (q : ℝ))) ^ k * (n : ℝ) < 1 := by
   have hq0 : (0 : ℝ) < q := by positivity
   have hn0 : (0 : ℝ) < n := by positivity
-  have hbase : 0 ≤ 1 - (1 : ℝ) / (2 * (q : ℝ)) := by
-    have : 1 / (2 * (q : ℝ)) ≤ 1 / 2 := by
-      rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      cast_linarith [hq]
-    linarith
-  have hpow : (1 - (1 : ℝ) / (2 * (q : ℝ))) ^ k ≤ Real.exp (-((k : ℝ) / (2 * (q : ℝ)))) := by
-    calc (1 - (1 : ℝ) / (2 * (q : ℝ))) ^ k
-        ≤ (Real.exp (-(1 / (2 * (q : ℝ))))) ^ k :=
-            pow_le_pow_left₀ hbase
-              (by simpa [sub_eq_add_neg, add_comm] using
-                Real.add_one_le_exp (-(1 / (2 * (q : ℝ))))) _
-      _ = Real.exp (-((k : ℝ) / (2 * (q : ℝ)))) := by
-            rw [← Real.exp_natCast_mul]; congr 1; ring
+  have hpow : (1 - (1 : ℝ) / (2 * (q : ℝ))) ^ k ≤ Real.exp (-((k : ℝ) / (2 * (q : ℝ)))) :=
+    Real.one_sub_pow_le_exp
+      (by rw [div_le_one (by positivity)]; cast_linarith [hq])
+      (by ring_nf; exact le_rfl)
   have hexp_lt : Real.exp (-((k : ℝ) / (2 * (q : ℝ)))) * (n : ℝ) < 1 := by
     rw [← Real.exp_log hn0, ← Real.exp_add]
     refine Real.exp_lt_one_iff.mpr ?_
@@ -513,11 +482,8 @@ theorem tessellation_success_prob_ge {K t : ℕ} {p : ℝ} (hK : 1 ≤ K) (hp1 :
     (ht : Real.log (4 * (K : ℝ)) ≤ (t : ℝ) * p) :
     (3 / 4 : ℝ) ≤ 1 - (K : ℝ) * (1 - p) ^ t := by
   have hK0 : (0 : ℝ) < K := by positivity
-  have h1 : (1 - p) ^ t ≤ Real.exp (-((t : ℝ) * p)) := by
-    calc (1 - p) ^ t ≤ (Real.exp (-p)) ^ t :=
-            pow_le_pow_left₀ (by linarith)
-              (by simpa [sub_eq_add_neg, add_comm] using Real.add_one_le_exp (-p)) t
-      _ = Real.exp (-((t : ℝ) * p)) := by rw [← Real.exp_natCast_mul]; congr 1; ring
+  have h1 : (1 - p) ^ t ≤ Real.exp (-((t : ℝ) * p)) :=
+    Real.one_sub_pow_le_exp hp1 le_rfl
   have h2 : Real.exp (-((t : ℝ) * p)) ≤ 1 / (4 * (K : ℝ)) := by
     have h4K : (0 : ℝ) < 4 * (K : ℝ) := by positivity
     rw [one_div, ← Real.exp_log h4K, ← Real.exp_neg]

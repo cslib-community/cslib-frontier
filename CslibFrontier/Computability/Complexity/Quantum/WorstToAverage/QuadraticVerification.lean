@@ -16,6 +16,7 @@ public import CslibFrontier.Probability.KWiseIndependent
 public import Mathlib.Data.Finset.Card
 
 import CslibFrontier.Computability.QueryComplexity.Quantum.Progress
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -169,9 +170,14 @@ theorem quadVerify_completeness {n : ℕ} (hn : 0 < n) (Q : QuadMap (ZMod 2) n)
 
 /-- **Soundness of `Q_verify` (TR26-360 Lemma 7.2 / `lem:qVerification`)**: if `Q.eval v ≠ b`, then
 `R = quadVerifyReps ε` amplified runs of `orSearch` reject with probability at least `1 - ε`. -/
-theorem quadVerify_soundness {n : ℕ} (hn : 0 < n) (Q : QuadMap (ZMod 2) n)
+theorem quadVerify_soundness {n : ℕ} (Q : QuadMap (ZMod 2) n)
     (v b : Fin n → ZMod 2) {ε : ℝ} (hε : 0 < ε) (hne : Q.eval v ≠ b) :
     1 - ε ≤ quadVerifyRejectProb Q v b (quadVerifyReps ε) := by
+  have hn : 0 < n := by
+    by_contra h0
+    have hn0 : n = 0 := Nat.eq_zero_of_not_pos h0
+    subst hn0
+    exact hne (funext fun i => Fin.elim0 i)
   have hex : ∃ i, quadMapMismatchOracle Q v b i = true := by
     by_contra hnone
     push Not at hnone
@@ -203,11 +209,13 @@ theorem quadVerify_soundness {n : ℕ} (hn : 0 < n) (Q : QuadMap (ZMod 2) n)
 Lemma 7.2 / `lem:qVerification` oracle-query layer)**: `R` independent runs of `orSearch n` make
 at most `R * (8 * √n + 8)` quantum queries to `quadMapMismatchOracle Q v b`. (Implementing each
 coordinate evaluation via `O(n²)` matrix-entry queries is tracked in `#18399`.) -/
-theorem quadVerifyOracleQueries_le {n R : ℕ} (hn : 0 < n) :
+theorem quadVerifyOracleQueries_le {n R : ℕ} :
     ((R * (orRange n + orRange n) : ℕ) : ℝ) ≤ (R : ℝ) * (8 * Real.sqrt n + 8) := by
-  have hor : ((orRange n + orRange n : ℕ) : ℝ) ≤ 8 * Real.sqrt n + 8 := (orSearch_spec hn).2.1
-  push_cast only [Nat.cast_mul]
-  gcongr
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [orRange]
+  · have hor : ((orRange n + orRange n : ℕ) : ℝ) ≤ 8 * Real.sqrt n + 8 := (orSearch_spec hn).2.1
+    push_cast only [Nat.cast_mul]
+    gcongr
 
 /-! ### Part 2: BBBV flip-sensitivity and Random Thresholds (`lem:random-thresholds`) -/
 
@@ -352,10 +360,10 @@ theorem thresholdGrid_apply (τ : ℝ) (M : ℕ) (j : Fin M) :
     thresholdGrid τ M j = τ * (1 + (j.val : ℝ) / (M : ℝ)) :=
   rfl
 
-/-- Every grid point lies in `[τ, 2 τ]` when `τ ≥ 0` and `M ≥ 1`. -/
-theorem thresholdGrid_mem_Icc {τ : ℝ} (hτ : 0 ≤ τ) {M : ℕ} (hM : 0 < M) (j : Fin M) :
+/-- Every grid point lies in `[τ, 2 τ]` when `τ ≥ 0`. -/
+theorem thresholdGrid_mem_Icc {τ : ℝ} (hτ : 0 ≤ τ) {M : ℕ} (j : Fin M) :
     τ ≤ thresholdGrid τ M j ∧ thresholdGrid τ M j ≤ 2 * τ := by
-  have hM0 : (0 : ℝ) < M := Nat.cast_pos.mpr hM
+  have hM0 : (0 : ℝ) < M := Nat.cast_pos.mpr (lt_of_le_of_lt (Nat.zero_le _) j.isLt)
   have hj_lt : (j.val : ℝ) ≤ M := by exact_mod_cast j.isLt.le
   rw [thresholdGrid_apply]
   exact ⟨by have : (0 : ℝ) ≤ (j.val : ℝ) / M := by positivity
@@ -448,26 +456,6 @@ private theorem card_boundaryEvent_le {N : ℕ} (a : Fin N → ℝ) {τ γ : ℝ
     have h12 : (1 : ℝ) / (M : ℝ) ≤ 2 / (M : ℝ) := by gcongr; norm_num
     linarith
 
-/-- Averaging any function `f : (Fin N → Fin M) → ℝ` over uniform `r` is invariant under replacing
-coordinate `z` by an independent uniform `j : Fin M`. -/
-private theorem expect_update_eq {N M : ℕ} [NeZero M] (z : Fin N) (f : (Fin N → Fin M) → ℝ) :
-    (𝔼 r : Fin N → Fin M, 𝔼 j : Fin M, f (Function.update r z j)) =
-      𝔼 r : Fin N → Fin M, f r := by
-  let e : (Fin N → Fin M) × Fin M ≃ (Fin N → Fin M) × Fin M :=
-    { toFun := fun p => (Function.update p.1 z p.2, p.1 z)
-      invFun := fun p => (Function.update p.1 z p.2, p.1 z)
-      left_inv := fun ⟨r, j⟩ =>
-        Prod.ext (by ext i; by_cases hi : i = z <;> simp [hi]) (by simp)
-      right_inv := fun ⟨r, j⟩ =>
-        Prod.ext (by ext i; by_cases hi : i = z <;> simp [hi]) (by simp) }
-  simp only [Fintype.expect_eq_sum_div_card, div_div, ← Finset.sum_div]
-  rw [← Fintype.sum_prod_type',
-    Fintype.sum_equiv e (fun p => f (Function.update p.1 z p.2)) (fun p => f p.1) (fun _ => rfl),
-    Fintype.sum_prod_type, Finset.sum_congr rfl fun r _ => Finset.sum_const _]
-  simp only [Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum, Fintype.card_fin]
-  have hM : (M : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne M)
-  field_simp
-
 /-- **Equation `eq:threshold-mass` of TR26-360 (Appendix B.2)**: under uniform grid thresholds
 `r : Fin N → Fin M`, the expected boundary query mass at step `t` is at most
 `(2 γ / τ + 2 / M) * (1 + (2 t + 1) ^ 2)`. -/
@@ -480,6 +468,7 @@ theorem expect_boundary_queryProb_le {N M : ℕ} [NeZero M] {W : Type*} [Fintype
         queryProb U ψ₀ (thresholdOracle a τ M r) t z else 0) ≤
       (2 * γ / τ + 2 / (M : ℝ)) * (1 + (2 * (t : ℝ) + 1) ^ 2) := by
   have hM : 0 < M := Nat.pos_of_ne_zero (NeZero.ne M)
+  have : Nonempty (Fin M) := ⟨⟨0, hM⟩⟩
   set lam : ℝ := 2 * γ / τ + 2 / (M : ℝ)
   have hlam0 : 0 ≤ lam := by positivity
   rw [Finset.expect_sum_comm]
@@ -490,7 +479,7 @@ theorem expect_boundary_queryProb_le {N M : ℕ} [NeZero M] {W : Type*} [Fintype
       lam * 𝔼 r : Fin N → Fin M,
         (queryProb U ψ₀ (thresholdOracle a τ M r) t z +
           queryProb U ψ₀ (flipOn {z} (thresholdOracle a τ M r)) t z) := fun z => by
-    rw [← expect_update_eq z, Finset.mul_expect]
+    rw [← Fintype.expect_expect_update _ z, Finset.mul_expect]
     refine Finset.expect_le_expect fun r _ => ?_
     set S_r : ℝ := queryProb U ψ₀ (thresholdOracle a τ M r) t z +
       queryProb U ψ₀ (flipOn {z} (thresholdOracle a τ M r)) t z
@@ -526,22 +515,6 @@ theorem expect_boundary_queryProb_le {N M : ℕ} [NeZero M] {W : Type*} [Fintype
         ((Finset.expect_le_expect fun r _ => add_le_add
           (sum_queryProb_le_one U hψ₀ (thresholdOracle a τ M r) t)
           (sum_queryProb_flipOn_le U hψ₀ (thresholdOracle a τ M r) t)).trans_eq (by simp)) hlam0
-
-/-- Finite Jensen inequality for square root: for any nonnegative `f : ι → ℝ` on a nonempty
-`Fintype ι`, `𝔼 x, √(f x) ≤ √(𝔼 x, f x)`. -/
-private theorem expect_sqrt_le_sqrt_expect {ι : Type*} [Fintype ι] [Nonempty ι]
-    (f : ι → ℝ) (hf : ∀ x, 0 ≤ f x) :
-    (𝔼 x : ι, Real.sqrt (f x)) ≤ Real.sqrt (𝔼 x : ι, f x) := by
-  refine (Real.le_sqrt (Finset.expect_nonneg fun _ _ => Real.sqrt_nonneg _)
-    (Finset.expect_nonneg fun x _ => hf x)).mpr ?_
-  have hcs := Finset.sum_mul_sq_le_sq_mul_sq (univ : Finset ι)
-    (fun _ => (1 : ℝ)) (fun x => Real.sqrt (f x))
-  simp only [one_mul, one_pow, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one] at hcs
-  rw [Finset.sum_congr rfl fun x _ => Real.sq_sqrt (hf x)] at hcs
-  have hcard : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
-  simp only [Fintype.expect_eq_sum_div_card, div_pow]
-  rw [div_le_div_iff₀ (by positivity) hcard]
-  nlinarith
 
 /-- **Hybrid simulation error bound (TR26-360 Lemma 7.3 / `lem:random-thresholds`, Appendix B.2)**:
 if a `q`-query simulated state sequence `ψSim r t` starts at `U 0 ψ₀` and incurs per-step
@@ -580,7 +553,7 @@ theorem randomThreshold_hybrid_error_le {N M : ℕ} [NeZero M] {W : Type*} [Fint
     _ ≤ 2 * ∑ t ∈ range q,
           Real.sqrt ((2 * γ / τ + 2 / (M : ℝ)) * (1 + (2 * (t : ℝ) + 1) ^ 2) + β) := by
         refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun t _ => ?_) (by norm_num)
-        refine (expect_sqrt_le_sqrt_expect _ fun r => Finset.sum_nonneg fun z _ =>
+        refine (Fintype.expect_sqrt_le_sqrt_expect _ fun r => Finset.sum_nonneg fun z _ =>
           mul_nonneg (by split_ifs <;> linarith) (queryProb_nonneg _ _ _ _ _)).trans
             (Real.sqrt_le_sqrt ?_)
         have hsplit : ∀ r : Fin N → Fin M,
