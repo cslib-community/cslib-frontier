@@ -1677,6 +1677,14 @@ Technical Report TR75-260, Department of Computer Science, Cornell University, O
 An independent agent review checked these locators against it on 2026-11-08 UTC: §I, printed p. 2 (the isomorphism conjecture and its `P ≠ NP` consequence); §III, Theorem 1, printed pp. 7–10 (PDF pp. 10–13; isomorphism from invertible, length-increasing one-one reductions); Lemmas 3 and 5, printed pp. 10–12 (length growth and the two-argument padding and read-back condition); and Theorem 7 with its CNF construction, printed pp. 13–14.
 The journal version (*SIAM Journal on Computing* 6(2), 305–322, 1977, https://doi.org/10.1137/0206023) was not checked, and its numbering is not claimed to match.
 
+<a id="bernstein2017"></a>
+## bernstein2017
+
+Daniel J. Bernstein.
+"Fast-key-erasure random-number generators."
+Blog post, 2017 (bibliography key `Bernstein2017`). https://blog.cr.yp.to/20170723-random.html . Bibliographic metadata as in `references.bib`; the full blog post was not inspected locally in this pass, so no internal section or paragraph locators are attributed here.
+Cited in [KeyErasure.lean](../CslibFrontier/Crypto/Protocols/PRG/KeyErasure.lean) (registered as library-original `fast-key-erasure-csprng-forward-security` in `CslibFrontierResults/Entries/C2SPChaCha8Rand.lean`) for the fast-key-erasure iterated CSPRNG construction.
+
 <a id="bernsteinstein2015"></a>
 ## bernsteinstein2015
 
@@ -2398,6 +2406,14 @@ Also checked against the text of the authors' PDF on 2026-12-01: §2.7.2 "The po
 [BoundedReal.lean](../CslibFrontier/Foundations/Analysis/ODE/BoundedReal.lean) and [PositiveReal.lean](../CslibFrontier/Foundations/Analysis/ODE/PositiveReal.lean) prove only the soundness directions of the bounded-real and positive-real lemmas, for a possibly singular positive semidefinite `P` and without minimality, with the frequency-domain conclusions on the imaginary axis `s = i ω` rather than on `Re s > 0`; the converses, which the book states for stable minimal systems, are not formalized.
 [ImpulseBounds.lean](../CslibFrontier/Foundations/Analysis/ODE/ImpulseBounds.lean), [Hurwitz.lean](../CslibFrontier/Foundations/Analysis/ODE/Hurwitz.lean) and [ImpulseCertificate.lean](../CslibFrontier/Algorithms/LinearAlgebra/ImpulseCertificate.lean) cite the book by section only (§1.2, §2.7, §5.1.3 and §6.2); those locators were not rechecked in this pass.
 
+<a id="boylecgiks2019"></a>
+## boylecgiks2019
+
+Elette Boyle, Geoffroy Couteau, Niv Gilboa, Yuval Ishai, Lisa Kohl, Peter Rindal and Peter Scholl.
+"Efficient Two-Round OT Extension and Silent Non-Interactive Secure Computation."
+*Proceedings of the 2019 ACM SIGSAC Conference on Computer and Communications Security (CCS 2019)*, 291–308, ACM, 2019 (bibliography key `BoyleCGIKS2019`). https://doi.org/10.1145/3319535.3354255 . Bibliographic metadata as in `references.bib`; the published proceedings PDF was not inspected locally in this pass, so no internal section, figure, or theorem locators are asserted.
+Cited alongside [boylecouteaugilboaishaikohlscholl2019](#boylecouteaugilboaishaikohlscholl2019) in [VOLE/Basic.lean](../CslibFrontier/Crypto/Protocols/VOLE/Basic.lean), [VOLE/Compression.lean](../CslibFrontier/Crypto/Protocols/VOLE/Compression.lean), and [VOLE/Realization.lean](../CslibFrontier/Crypto/Protocols/VOLE/Realization.lean) for silent VOLE correlation expansion and composable `F_sVOLE` realizations.
+
 <a id="boylechandrangilboaguptaishaikumarrathee2021"></a>
 ## boylechandrangilboaguptaishaikumarrathee2021
 
@@ -2413,6 +2429,7 @@ Elette Boyle, Geoffroy Couteau, Niv Gilboa, Yuval Ishai, Lisa Kohl and Peter Sch
 *Advances in Cryptology -- CRYPTO 2019*, LNCS 11694, 489–518, Springer, 2019 (bibliography key `BoyleCouteauGilboaIshaiKohlScholl2019`). https://doi.org/10.1007/978-3-030-26954-8_16 . Bibliographic metadata checked via Crossref (`10.1007/978-3-030-26954-8_16`) on 2026-12-09 UTC.
 Full version PDF inspected firsthand on disk via open-access HAL mirror `https://hal.science/hal-03373123v1` (86 pp.) on 2026-12-09 UTC (re-checked 2026-12-12 UTC).
 Verified §3.3 (pp. 15–16, Definition 6, Definition 7, Remark 8, Remark 9), §4.1 (pp. 17–18, Definitions 10–12), §5.1 (pp. 24–25, Construction `G_sVOLE` / Fig. 3, Theorem 24), and §5.2 (pp. 26–27, Construction `G_OT` / Fig. 4, Definition 25, Theorem 26).
+Cited in [DualLPN/PrimalToDual.lean](../CslibFrontier/Crypto/Computational/DualLPN/PrimalToDual.lean) (`regular-primal-to-dual-lpn-reduction`) and [VOLE/Compression.lean](../CslibFrontier/Crypto/Protocols/VOLE/Compression.lean) (`vole-linear-compression-and-slicing`) in `CslibFrontierResults/Entries/DualLPNAndVOLECompression.lean`.
 
 <a id="boylegilboaishai2016"></a>
 ## boylegilboaishai2016
@@ -2803,6 +2820,14 @@ Because the paper defines Nullstellensatz degree as multiplier degree `maxᵢ de
 For Theorem 4, `NS.not_refutableInDegree_inductionCNF` formalizes only the `IND_{n+1}` lower bound (not `NEARPHP_N`) over every nontrivial commutative ring `R` as `¬ NS.RefutableInDegree … (Nat.log 2 (n + 1))` for every `n : ℕ`, proved via Bennett's reversible path-pebbling lower bound (`ReversiblePath.lean`) and a characteristic-free Nullstellensatz design rather than Buss–Pitassi's `NEARPHP_N` / block-respecting designs (§§4.2–6); since `NS.degree ≤ m + 2`, this implies `m ≥ ⌊log₂(n + 1)⌋ - 1` for every `n : ℕ`, matching or strengthening Theorem 4 everywhere.
 Combining both directions, `NS.refutableInDegree_inductionCNF_iff` pins static NS refutability in degree `d` to `n + 1 < 2 ^ d` for every `n, d : ℕ`, contrasting with width-`2` / `(2 * n + 3)`-line resolution refutations (`CNF.refutableInWidth_inductionCNF`, `CNF.refutableInSize_inductionCNF`), degree-`2` / `4 * (n + 1)`-size Boolean-axiom-free PC refutations (`PC.refutableInDegree_inductionCNF`, `PC.refutableInSize_inductionCNF`, exact threshold `2 ≤ d` for `n ≥ 1` in `PC.refutableInDegree_inductionCNF_iff`), degree-`3` PCR refutations (`PC.refutableInDegree_inductionCNF_toPCRPolys`), and the unconditional unbounded separation (`exists_inductionCNF_degree_separation`).
 
+<a id="c2spchacha8rand"></a>
+## c2spchacha8rand
+
+Filippo Valsorda.
+*ChaCha8Rand: Fast cryptographic random number generator*.
+Community Cryptography Specification Project (C2SP), 2026 (editor's copy, initial specification 2023; C2SP/C2SP commit `036496465e60816d209d67dbf550e5f3d7c79d81`; bibliography key `C2SPChaCha8Rand`). https://c2sp.org/chacha8rand . Specification locators recorded in [KeyErasure.lean](../CslibFrontier/Crypto/Protocols/PRG/KeyErasure.lean) (registered as `c2sp-chacha8rand-refill-and-forward-security` in `CslibFrontierResults/Entries/C2SPChaCha8Rand.lean`) refer to Description lines 19–43 (32-byte seed, 16-block zero-nonce ChaCha8 keystream with counters `0..15`, constant and counter subtraction, 4-way SIMD block interleaving, 992-byte output plus 32-byte `next_input` split, and the line 43 remark that subtracting constants and counters equals skipping their final state additions) and Sample output lines 57–155 (with chunk 0 and post-erasure chunk 1 prefixes from lines 59–93 kernel-checked in the module's private witnesses); the deferred-erasure 33-byte state-compression mode (Design rationale, line 51) is out of scope.
+This entry records the pinned commit and line locators from `references.bib` and `KeyErasure.lean` without a fresh independent source download in this pass.
+
 <a id="cai89"></a>
 ## cai89
 
@@ -2865,6 +2890,7 @@ Cryptology ePrint Archive, Paper 2003/239, August 15, 2004 revision (preliminary
 `eufCma_of_emulatesOn` formalizes the unforgeability case (III) of the necessity direction of Theorem 2 in this library's typed, pull-based, profile-restricted, uniform strict polynomial-time `Computational.EmulatesOn` model (`sigSource` and `sigTarget` at `sigPartyPort` and `sigRealNetPort`), with the reduction proving that `sigForgerEnv` meets the reply-length cap (`Computational.ProtocolCap` via `Computational.Profile.execCut`) and `dummyAdversary` satisfies `Computational.AdversaryCap`.
 Whereas Canetti's Section 2.3 necessity proof also derives completeness and verification consistency from UC realization, `WordSignatureScheme` in Lean already supplies perfect completeness (`WordSignatureScheme.verify_sign`) and verification consistency (deterministic `WordSignatureScheme.verify`), and further restricts the class of schemes to stateless signing and uniform strict word-level PPT.
 [StateCodec.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/StateCodec.lean) provides the shared word-model `SigState` codec and transition bounds for `fsig` (Section 2.2).
+[UCSignature/Realize.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Realize.lean) proves the matching pull-based sufficiency direction (`sig_emulatesOn`), and [UCAuthChannel/Realize.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/Realize.lean) proves the pull-based authenticated-channel realization over `fsig` (`authChannel_emulatesOn_admissible`, `authChannelDummyWitness`; section locator for authenticated channels not verified); all three are registered as library-original pull-based UC results in `CslibFrontierResults/Entries/UCSignatureAndAuthChannel.lean`.
 No implication to or from interactive Turing machine UC security ([canetti20](#canetti20)) is claimed.
 
 <a id="canetti20"></a>
@@ -6738,6 +6764,14 @@ Svante Janson, Tomasz Łuczak and Andrzej Ruciński.
 *Random Graphs*.
 Wiley-Interscience Series in Discrete Mathematics and Optimization, Wiley, 2000. https://doi.org/10.1002/9781118032718 . Bibliographic data from secondary records of the DOI.
 The chapter locator (Chapter 3, small subgraphs and the threshold `n ^ (-1 / m(H))`) was taken from secondary descriptions; the book was not inspected in this pass, and no theorem number is claimed.
+
+<a id="jareckikiayiaskrawczyk2014"></a>
+## jareckikiayiaskrawczyk2014
+
+Stanislaw Jarecki, Aggelos Kiayias and Hugo Krawczyk.
+"Round-Optimal Password-Protected Secret Sharing and T-PAKE in the Password-Only Model."
+*Advances in Cryptology -- ASIACRYPT 2014*, LNCS 8874, 233–253, Springer, 2014; IACR Cryptology ePrint Archive, Report 2014/650 (bibliography key `JareckiKiayiasKrawczyk2014`). https://doi.org/10.1007/978-3-662-45608-8_13 ; https://eprint.iacr.org/2014/650 . Bibliographic metadata as in `references.bib`; the full PDF was not inspected locally in this pass, so no internal theorem, section, or page locators are asserted.
+Cited as background context for `2HashDH` OPRF/VOPRF and one-more gap Diffie–Hellman in [OneMoreGapDH.lean](../CslibFrontier/Crypto/Computational/DiffieHellman/OneMoreGapDH.lean), [UCOPRF/HonestServerReduction.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/HonestServerReduction.lean), and [UCVOPRF/Security.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCVOPRF/Security.lean) (registered as library-original results in `CslibFrontierResults/Entries/UCOPRFAndVOPRF.lean` and `CslibFrontierResults/Entries/UCVOPRF.lean`).
 
 <a id="jeandelvanier2020"></a>
 ## jeandelvanier2020
