@@ -211,14 +211,13 @@ private theorem pack [Finite G] (A S : Finset G) (k w v : ℕ)
   obtain ⟨i, hi, hg⟩ := find_gap A S d n hshift hn ha (by nlinarith only [hc, hk])
   refine ⟨_, periods_of_gap A S d i hshift hg, fun g hmem => ?_⟩
   have hb : d * loss A g ≤ (i + 1) * (4 * #A) := by
-    simpa [mem_ball] using
+    simpa using
       AddAction.mem_stabilizer_finset'.mp hmem (show (0 : G) ∈ ball A d (i + 1) by simp)
   nlinarith only [hc, hi, hb, hd]
 
 private def rho (S : Finset G) (t : G) := #{x ∈ S | x + t ∈ S}
 
 omit [Fintype G] in
-@[local simp]
 private theorem loss_neg (A : Finset G) (t : G) : loss A (-t) = loss A t := by
   have h : rho A t = rho A (-t) := card_equiv (Equiv.addRight t) fun x => by simp [and_comm]
   have hc (u : G) : rho A u + loss A u = #A :=

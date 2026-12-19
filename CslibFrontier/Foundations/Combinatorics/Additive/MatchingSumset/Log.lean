@@ -60,7 +60,6 @@ private noncomputable def spread (H : AddSubgroup G) (S : Finset G) : Finset G :
   univ.filter fun x => ∃ s ∈ S, x - s ∈ H
 
 omit [DecidableEq G] in
-@[local simp]
 private theorem mem_spread {H : AddSubgroup G} {S : Finset G} {x : G} :
     x ∈ spread H S ↔ ∃ s ∈ S, x - s ∈ H := by
   simp [spread]
