@@ -174,7 +174,6 @@ private theorem evalDesc_failed_cons (C : List Bool → List Bool) (N : ℕ) (b 
   evalDesc_of_isFailed_false rfl node
 
 private theorem evalDesc_descOfSubtree_cons {C : List Bool → List Bool} {N d : ℕ}
-    (hC : ∀ x, x.length = N → (C x).length = 2 * N)
     {f : List Bool → List Bool} (hf : ∀ j, j.length = d → (f j).length = N)
     {h : ℕ} {pref : List Bool} (hp : pref.length + (h + 1) = d)
     (b : Bool) (rest v : List Bool)
@@ -212,19 +211,20 @@ private theorem evalDesc_descOfSubtree_cons {C : List Bool → List Bool} {N d :
         cases b <;> simpa [descOfSubtree, hL, hR, HistreeDesc.failed] using hval.symm.trans hv
       | some seed =>
         rw [hpre, descOfSubtree, evalDesc_inRange] at hv
-        obtain ⟨hs_len, hCs, _⟩ := lexMinPreimage_eq_some_spec hpre
-        have hsL_len : sL.length = N := by
-          have := buildSubtree_invariants (C := C) hf h (pref ++ [false])
-            (by simpa [Nat.add_assoc, Nat.add_comm 1] using hp)
-          rwa [hL] at this
+        obtain ⟨_, hCs, _⟩ := lexMinPreimage_eq_some_spec hpre
+        have hinv (bit : Bool) := buildSubtree_invariants (C := C) hf h (pref ++ [bit])
+          (by simpa [Nat.add_assoc, Nat.add_comm 1] using hp)
+        have hsL_len : sL.length = N := by simpa [hL] using hinv false
+        have hsR_len : sR.length = N := by simpa [hR] using hinv true
+        have hC_len : (C seed).length = 2 * N := by
+          rw [hCs, List.length_append, hsL_len, hsR_len, two_mul]
         have hstep : ggmStep C N seed b = if b then sR else sL := by
           cases b <;>
-            simp [ggmStep, clampOut_eq (hC seed hs_len), hCs,
+            simp [ggmStep, clampOut_eq hC_len, hCs,
               List.take_left' hsL_len, List.drop_left' hsL_len]
         cases b <;> simpa [descOfSubtree, hL, hR, ggmEval, List.foldl_cons, hstep] using hv
 
 private theorem evalDesc_descOfSubtree_eq_inl {C : List Bool → List Bool} {N d : ℕ}
-    (hC : ∀ x, x.length = N → (C x).length = 2 * N)
     {f : List Bool → List Bool} (hf : ∀ j, j.length = d → (f j).length = N) :
     ∀ (h : ℕ) (pref : List Bool), pref.length + h = d →
       ∀ (π v : List Bool), π.length ≤ h →
@@ -264,13 +264,12 @@ private theorem evalDesc_descOfSubtree_eq_inl {C : List Bool → List Bool} {N d
       rw [show pref ++ (b :: rest) = (pref ++ [b]) ++ rest by simp, List.length_cons,
         Nat.succ_sub_succ, Nat.succ_lt_succ_iff]
       exact ih (pref ++ [b]) (by simpa [Nat.add_assoc, Nat.add_comm 1] using hp) rest v
-        (Nat.le_of_succ_le_succ hπ) (evalDesc_descOfSubtree_cons hC hf hp b rest v hv)
+        (Nat.le_of_succ_le_succ hπ) (evalDesc_descOfSubtree_cons hf hp b rest v hv)
 
 /-- Every node evaluated by `evalDesc` on `canonicalHistreeDesc C N d f` equals `f` at depth-`d`
 leaves and has lex-minimal `binaryValue` among `N`-bit `C`-preimages at internal nodes
 (`|π| < d`). -/
 theorem evalDesc_canonicalHistreeDesc_spec {C : List Bool → List Bool} {N d : ℕ}
-    (hC : ∀ x, x.length = N → (C x).length = 2 * N)
     {f : List Bool → List Bool} (hf : ∀ j, j.length = d → (f j).length = N)
     {π v : List Bool}
     (hv : evalDesc C N (canonicalHistreeDesc C N d f) π = some v) :
@@ -278,8 +277,8 @@ theorem evalDesc_canonicalHistreeDesc_spec {C : List Bool → List Bool} {N d : 
     (π.length < d → ∀ v' : List Bool, v'.length = N → C v' = C v →
       BitString.binaryValue v ≤ BitString.binaryValue v') := by
   refine ⟨fun hlen => ?_, fun hlt =>
-    (evalDesc_descOfSubtree_eq_inl hC hf d [] (by simp) π v hlt.le hv).2 hlt⟩
-  have h1 := (evalDesc_descOfSubtree_eq_inl hC hf d [] (by simp) π v hlen.le hv).1
+    (evalDesc_descOfSubtree_eq_inl hf d [] (by simp) π v hlt.le hv).2 hlt⟩
+  have h1 := (evalDesc_descOfSubtree_eq_inl hf d [] (by simp) π v hlen.le hv).1
   simp only [List.nil_append, hlen, Nat.sub_self, buildSubtree, Sum.inl.injEq] at h1
   exact h1.symm
 
@@ -324,7 +323,8 @@ theorem canonicalHistreeDesc_inRange_eval {C : List Bool → List Bool} {N d : �
     {f : List Bool → List Bool} (hf : ∀ j, j.length = d → (f j).length = N)
     (hok : (canonicalHistreeDesc C N d f).isFailed = false) :
     ∀ j : List Bool, j.length = d →
-      ggmEval C N (canonicalHistreeDesc C N d f).rootSeed j = f j := fun j hj =>
-  (evalDesc_canonicalHistreeDesc_spec hC hf (evalDesc_of_isFailed_false hok j)).1 hj
+      ggmEval C N (canonicalHistreeDesc C N d f).rootSeed j = f j := fun j hj => by
+  have _ := hC
+  exact (evalDesc_canonicalHistreeDesc_spec hf (evalDesc_of_isFailed_false hok j)).1 hj
 
 end Cslib.Complexity

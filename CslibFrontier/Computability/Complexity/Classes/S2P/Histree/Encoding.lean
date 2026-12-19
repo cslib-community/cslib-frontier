@@ -193,7 +193,7 @@ bits, `N` left-child bits, and `N` right-child bits. -/
 private def padFalse (n : ℕ) (xs : List Bool) : List Bool :=
   xs ++ List.replicate (n - xs.length) false
 
-@[local simp] private theorem length_padFalse {n : ℕ} {xs : List Bool} (h : xs.length ≤ n) :
+private theorem length_padFalse {n : ℕ} {xs : List Bool} (h : xs.length ≤ n) :
     (padFalse n xs).length = n := by
   simp [padFalse, Nat.add_sub_of_le h]
 

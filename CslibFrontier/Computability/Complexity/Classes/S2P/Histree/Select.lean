@@ -595,7 +595,7 @@ private theorem selectDesc_inner_honest {C : List Bool → List Bool} {N d : ℕ
       if pickEarly then De else Dl) = canonicalHistreeDesc C N d f := by
   set Dstar := canonicalHistreeDesc C N d f
   have hleaf (j v : List Bool) (hj : j.length = d) (hv : evalDesc C N Dstar j = some v) :
-      v = f j := (evalDesc_canonicalHistreeDesc_spec hC hf hv).1 hj
+      v = f j := (evalDesc_canonicalHistreeDesc_spec hf hv).1 hj
   dsimp only
   set diff := findFirstDiff C N De Dl
   cases hfound : diff.found
@@ -646,10 +646,10 @@ private theorem selectDesc_inner_honest {C : List Bool → List Bool} {N d : ℕ
       have hlt_iff := wordLt_iff_binaryValue_lt (hve_len.trans hvl_len.symm)
       rw [hpick]
       rcases hor with rfl | rfl
-      · have := (evalDesc_canonicalHistreeDesc_spec hC hf he).2
+      · have := (evalDesc_canonicalHistreeDesc_spec hf he).2
           hlt_d final.vl hvl_len hclamp.symm
         simp [hlt_iff.2 (by omega)]
-      · have := (evalDesc_canonicalHistreeDesc_spec hC hf hl).2
+      · have := (evalDesc_canonicalHistreeDesc_spec hf hl).2
           hlt_d final.ve hve_len hclamp
         simp [Bool.eq_false_iff.2 fun hw => (by omega : ¬_ < _) (hlt_iff.1 hw)]
 
