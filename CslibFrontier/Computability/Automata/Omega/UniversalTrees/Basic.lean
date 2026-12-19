@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Computability.Automata.Omega.ParityGameDeterminacy
 public import CslibFrontier.Init
+public import Mathlib.Data.Fin.Tuple.Basic
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Uniform-depth ordered rooted trees, embeddings, and universality
@@ -30,7 +31,6 @@ embeddings (`OrdTree.Embeds`, `OrdTree.UnorderedEmbeds`), and `(n, h)`-universal
 * `Cslib.Automata.Omega.OrdTree.Embeds`, `Cslib.Automata.Omega.OrdTree.UnorderedEmbeds`,
   `Cslib.Automata.Omega.IsUniversalTree`, `Cslib.Automata.Omega.IsUnorderedUniversalTree`:
   ordered and unordered tree embeddings and `(n, h)`-universality predicates.
-* `Cslib.Automata.Omega.OrdTree.snocNat`: append a top coordinate to a `Fin h → ℕ` tuple.
 
 ## Main results
 
@@ -92,68 +92,53 @@ namespace OrdTree
       (cs[idx].leaves).map fun sub i =>
         if hi : i.val < h then sub ⟨i.val, hi⟩ else idx.val
 
-/-- Append a top coordinate `x` to a tuple `sub : Fin h → ℕ`. -/
-@[expose] def snocNat {h : ℕ} (sub : Fin h → ℕ) (x : ℕ) : Fin (h + 1) → ℕ :=
-  fun i => if hi : i.val < h then sub ⟨i.val, hi⟩ else x
+private theorem snoc_eq_dite {h : ℕ} (sub : Fin h → ℕ) (x : ℕ) :
+    (fun i : Fin (h + 1) => if hi : i.val < h then sub ⟨i.val, hi⟩ else x) = Fin.snoc sub x := by
+  funext i
+  refine Fin.lastCases ?_ (fun j => ?_) i
+  · simp [Fin.snoc_last]
+  · simp [Fin.snoc_castSucc, j.isLt]
 
-/-- Reading a lower coordinate `< h` of `snocNat sub x` recovers `sub`. -/
-@[simp, scoped grind =]
-theorem snocNat_lt {h : ℕ} (sub : Fin h → ℕ) (x : ℕ) (i : Fin (h + 1)) (hi : i.val < h) :
-    snocNat sub x i = sub ⟨i.val, hi⟩ :=
-  dite_eq_left hi
-
-/-- Reading the top coordinate `h` of `snocNat sub x` yields `x`. -/
-@[simp, scoped grind =]
-theorem snocNat_last {h : ℕ} (sub : Fin h → ℕ) (x : ℕ) (i : Fin (h + 1)) (hi : i.val = h) :
-    snocNat sub x i = x :=
-  dite_eq_right (by omega)
-
-private theorem tupleEqAbove_snocNat_iff {h p : ℕ} (hp : p ≤ 2 * h + 1)
+private theorem tupleEqAbove_snoc_iff {h p : ℕ} (hp : p ≤ 2 * h + 1)
     (x y : Fin h → ℕ) (a b : ℕ) :
-    tupleEqAbove p (snocNat x a) (snocNat y b) ↔ a = b ∧ tupleEqAbove p x y := by
+    tupleEqAbove p (Fin.snoc x a) (Fin.snoc y b) ↔ a = b ∧ tupleEqAbove p x y := by
   constructor
   · intro hEq
-    refine ⟨by simpa using hEq ⟨h, Nat.lt_succ_self h⟩ hp, fun j hj => ?_⟩
-    simpa [j.isLt] using hEq ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ hj
+    refine ⟨by simpa using hEq (Fin.last h) hp, fun j hj => ?_⟩
+    simpa using hEq j.castSucc hj
   · rintro ⟨hab, hxy⟩ i hi
-    by_cases hilt : i.val < h
-    · simpa [hilt] using hxy ⟨i.val, hilt⟩ hi
-    · have hieq : i.val = h := by omega
-      simpa [hieq] using hab
+    refine Fin.lastCases (fun _ => by simpa using hab) (fun j hj => by simpa using hxy j hj) i hi
 
-private theorem tupleLtAbove_snocNat_iff {h p : ℕ} (hp : p ≤ 2 * h + 1)
+private theorem tupleLtAbove_snoc_iff {h p : ℕ} (hp : p ≤ 2 * h + 1)
     (x y : Fin h → ℕ) (a b : ℕ) :
-    tupleLtAbove p (snocNat x a) (snocNat y b) ↔ a < b ∨ (a = b ∧ tupleLtAbove p x y) := by
+    tupleLtAbove p (Fin.snoc x a) (Fin.snoc y b) ↔ a < b ∨ (a = b ∧ tupleLtAbove p x y) := by
   constructor
   · rintro ⟨i, hi, hlt, hhi⟩
-    by_cases hilt : i.val < h
-    · have hab : a = b := by simpa using hhi ⟨h, Nat.lt_succ_self h⟩ hilt
-      refine Or.inr ⟨hab, ⟨i.val, hilt⟩, hi, by simpa [hilt] using hlt, fun j hj => ?_⟩
-      simpa [j.isLt] using hhi ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ hj
-    · have hieq : i.val = h := by omega
-      exact Or.inl (by simpa [hieq] using hlt)
+    refine Fin.lastCases (fun _ hlt _ => Or.inl (by simpa using hlt))
+      (fun j hi hlt hhi => ?_) i hi hlt hhi
+    have hab : a = b := by simpa using hhi (Fin.last h) (Fin.castSucc_lt_last j)
+    refine Or.inr ⟨hab, j, hi, by simpa using hlt, fun k hk => ?_⟩
+    simpa using hhi k.castSucc (Fin.castSucc_lt_castSucc_iff.mpr hk)
   · rintro (hab | ⟨hab, i, hi, hlt, hhi⟩)
-    · refine ⟨⟨h, Nat.lt_succ_self h⟩, hp, by simpa using hab, fun j hj => ?_⟩
-      exact absurd hj (not_lt.mpr (Nat.lt_succ_iff.mp j.isLt))
-    · refine ⟨⟨i.val, Nat.lt_succ_of_lt i.isLt⟩, hi, by simpa [i.isLt] using hlt, fun j hj => ?_⟩
-      by_cases hjlt : j.val < h
-      · simpa [hjlt] using hhi ⟨j.val, hjlt⟩ hj
-      · have hjeq : j.val = h := by omega
-        simpa [hjeq] using hab
+    · exact ⟨Fin.last h, hp, by simpa using hab,
+        fun j hj => absurd hj (not_lt.mpr (Fin.le_last j))⟩
+    · refine ⟨i.castSucc, hi, by simpa using hlt, fun j hj => ?_⟩
+      refine Fin.lastCases (fun _ => by simpa using hab) (fun k hk => ?_) j hj
+      simpa using hhi k (Fin.castSucc_lt_castSucc_iff.mp hk)
 
 /-- Preserving equality and strict order on the top coordinate and on equal-top prefixes preserves
-`tupleEqAbove p` and `tupleLtAbove p` under `snocNat`. -/
-theorem snocNat_tupleEq_and_lt {h : ℕ} (p : ℕ)
+`tupleEqAbove p` and `tupleLtAbove p` under `Fin.snoc`. -/
+theorem snoc_tupleEq_and_lt {h : ℕ} (p : ℕ)
     {x y x' y' : Fin h → ℕ} {a b a' b' : ℕ}
     (ha_eq : a = b → a' = b') (ha_lt : a < b → a' < b')
     (hsub : a = b → (tupleEqAbove p x y → tupleEqAbove p x' y') ∧
       (tupleLtAbove p x y → tupleLtAbove p x' y')) :
-    (tupleEqAbove p (snocNat x a) (snocNat y b) →
-      tupleEqAbove p (snocNat x' a') (snocNat y' b')) ∧
-    (tupleLtAbove p (snocNat x a) (snocNat y b) →
-      tupleLtAbove p (snocNat x' a') (snocNat y' b')) := by
+    (tupleEqAbove p (Fin.snoc x a) (Fin.snoc y b) →
+      tupleEqAbove p (Fin.snoc x' a') (Fin.snoc y' b')) ∧
+    (tupleLtAbove p (Fin.snoc x a) (Fin.snoc y b) →
+      tupleLtAbove p (Fin.snoc x' a') (Fin.snoc y' b')) := by
   by_cases hp : p ≤ 2 * h + 1
-  · simp only [tupleEqAbove_snocNat_iff hp, tupleLtAbove_snocNat_iff hp]
+  · simp only [tupleEqAbove_snoc_iff hp, tupleLtAbove_snoc_iff hp]
     refine ⟨fun ⟨hab, hxy⟩ => ⟨ha_eq hab, (hsub hab).1 hxy⟩, ?_⟩
     rintro (hlt_ab | ⟨hab, hxy⟩)
     · exact Or.inl (ha_lt hlt_ab)
@@ -164,13 +149,9 @@ theorem snocNat_tupleEq_and_lt {h : ℕ} (p : ℕ)
 by the child index `k.val`. -/
 theorem mem_leaves_node_iff {h : ℕ} (cs : List (OrdTree h)) (x : Fin (h + 1) → ℕ) :
     x ∈ (OrdTree.node cs).leaves ↔
-      ∃ (k : Fin cs.length) (s : Fin h → ℕ), s ∈ cs[k].leaves ∧ x = snocNat s k.val := by
-  simp only [leaves, List.mem_flatMap, List.mem_finRange, true_and, List.mem_map]
-  constructor
-  · rintro ⟨k, s, hs, rfl⟩
-    exact ⟨k, s, hs, rfl⟩
-  · rintro ⟨k, s, hs, rfl⟩
-    exact ⟨k, s, hs, rfl⟩
+      ∃ (k : Fin cs.length) (s : Fin h → ℕ), s ∈ cs[k].leaves ∧ x = Fin.snoc s k.val := by
+  simp only [leaves, List.mem_flatMap, List.mem_finRange, true_and, List.mem_map, snoc_eq_dite]
+  exact ⟨fun ⟨k, s, hs, h⟩ => ⟨k, s, hs, h.symm⟩, fun ⟨k, s, hs, h⟩ => ⟨k, s, hs, h.symm⟩⟩
 
 /-- `T.leaves.length = T.leafCount` and `T.leaves` is strictly sorted under `tupleLtAbove 0`. -/
 theorem leaves_length_and_sorted {h : ℕ} (T : OrdTree h) :
@@ -190,12 +171,14 @@ theorem leaves_length_and_sorted {h : ℕ} (T : OrdTree h) :
         congrArg (fun l => (l.map leafCount).sum) (List.map_getElem_finRange cs)
     · simp only [leaves, List.pairwise_flatMap]
       refine ⟨fun idx _ => (ih cs[idx]).2.map _ fun x y hxy => ?_, ?_⟩
-      · exact (tupleLtAbove_snocNat_iff (Nat.zero_le _) x y idx.val idx.val).mpr (Or.inr ⟨rfl, hxy⟩)
+      · rw [snoc_eq_dite, snoc_eq_dite]
+        exact (tupleLtAbove_snoc_iff (Nat.zero_le _) x y idx.val idx.val).mpr (Or.inr ⟨rfl, hxy⟩)
       · refine (List.pairwise_lt_finRange (n := cs.length)).imp
           fun {i₁ i₂} hlt x hx y hy => ?_
         obtain ⟨sx, _, rfl⟩ := List.mem_map.mp hx
         obtain ⟨sy, _, rfl⟩ := List.mem_map.mp hy
-        exact (tupleLtAbove_snocNat_iff (Nat.zero_le _) sx sy i₁.val i₂.val).mpr (Or.inl hlt)
+        rw [snoc_eq_dite, snoc_eq_dite]
+        exact (tupleLtAbove_snoc_iff (Nat.zero_le _) sx sy i₁.val i₂.val).mpr (Or.inl hlt)
 
 /-- A well-trimmed internal node with zero leaves has no children. -/
 theorem eq_nil_of_wellTrimmed_leafCount_zero {h : ℕ} {S : OrdTree (h + 1)}
@@ -252,8 +235,8 @@ theorem Embeds.exists_leaf_map {h : ℕ} {S T : OrdTree h} (he : S.Embeds T) :
     have hex : ∀ i : Fin (OrdTree.node cs).leaves.length,
         ∃ (k : Fin cs.length) (r : Fin cs[k].leaves.length)
           (j : Fin (OrdTree.node ds).leaves.length),
-          (OrdTree.node cs).leaves[i] = snocNat cs[k].leaves[r] k.val ∧
-          (OrdTree.node ds).leaves[j] = snocNat ds[f k].leaves[gsub k r] (f k).val := by
+          (OrdTree.node cs).leaves[i] = Fin.snoc cs[k].leaves[r] k.val ∧
+          (OrdTree.node ds).leaves[j] = Fin.snoc ds[f k].leaves[gsub k r] (f k).val := by
       intro i
       obtain ⟨k, s, hs, hi⟩ := (mem_leaves_node_iff cs _).mp (List.getElem_mem i.isLt)
       obtain ⟨r, hr, rfl⟩ := List.mem_iff_getElem.mp hs
@@ -271,7 +254,7 @@ theorem Embeds.exists_leaf_map {h : ℕ} {S T : OrdTree h} (he : S.Embeds T) :
       exact hgsub k₁ p r₁ r₂
     refine ⟨g, fun p i j => ?_⟩
     rw [hS_eq i, hS_eq j, hT_eq i, hT_eq j]
-    exact snocNat_tupleEq_and_lt p
+    exact snoc_tupleEq_and_lt p
       (fun heq => congrArg (fun k => (f k).val) (Fin.ext heq)) (fun hlt => hmono hlt)
       (fun heq => hsub p (kOf i) (kOf j) (rOf i) (rOf j) (Fin.ext heq))
 
@@ -299,19 +282,10 @@ theorem leafCount_le_of_unorderedEmbeds {h : ℕ} {S T : OrdTree h} (he : S.Unor
     S.leafCount ≤ T.leafCount := by
   induction he with
   | leaf => exact le_rfl
-  | @node k cs ds f hinj _ ih =>
-    have hsum : ∀ (L : List (OrdTree k)),
-        (L.map OrdTree.leafCount).sum = ∑ i : Fin L.length, L[i].leafCount := fun L => by
-      have h1 : (L.map OrdTree.leafCount).sum =
-          ((List.finRange L.length).map fun i => L[i].leafCount).sum := by
-        simpa only [List.map_map, Function.comp_def, Fin.getElem_fin] using
-          congrArg (fun l => (l.map OrdTree.leafCount).sum) (List.map_getElem_finRange L).symm
-      rw [h1, ← List.sum_toFinset _ (List.nodup_finRange _)]
-      congr 1
-      ext i
-      simp
+  | @node _ cs ds f hinj _ ih =>
     change (cs.map OrdTree.leafCount).sum ≤ (ds.map OrdTree.leafCount).sum
-    rw [hsum cs, hsum ds]
+    rw [← Fin.sum_univ_fun_getElem cs OrdTree.leafCount,
+      ← Fin.sum_univ_fun_getElem ds OrdTree.leafCount]
     calc ∑ i : Fin cs.length, cs[i].leafCount
         ≤ ∑ i : Fin cs.length, ds[f i].leafCount := sum_le_sum fun i _ => ih i
       _ = ∑ j ∈ univ.image f, ds[j].leafCount :=

@@ -12,12 +12,11 @@ public import CslibFrontier.Computability.Automata.Omega.UniversalTrees.JLTree
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Order.Interval.Finset.Nat
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -82,7 +81,6 @@ private def inflateLeaves (δ : ℕ) : {h : ℕ} → OrdTree h → OrdTree (h + 
   | 0, .leaf => .node (List.replicate δ .leaf)
   | _ + 1, .node cs => .node (cs.map (inflateLeaves δ))
 
-@[local simp]
 private theorem inflateLeaves_leafCount (δ : ℕ) :
     ∀ {h : ℕ} (S : OrdTree h), (inflateLeaves δ S).leafCount = δ * S.leafCount
   | 0, .leaf => by
@@ -118,19 +116,17 @@ private theorem injective_filter_index {α : Type*} (ds : List α) (p : α → B
     (k : ℕ) (f : Fin k → Fin ds.length) (hinj : Function.Injective f)
     (hp : ∀ i : Fin k, p ds[f i] = true) :
     ∃ g : Fin k → Fin (ds.filter p).length, Function.Injective g := by
-  have hsub : univ.image f ⊆ ((List.finRange ds.length).filter fun j => p ds[j]).toFinset := by
-    intro j hj
-    obtain ⟨i, _, rfl⟩ := mem_image.mp hj
-    simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and]
-    exact hp i
   have hcard : k ≤ (ds.filter p).length := by
     calc k = (univ.image f).card := by rw [card_image_of_injective _ hinj, card_fin]
-      _ ≤ ((List.finRange ds.length).filter fun j => p ds[j]).toFinset.card := card_le_card hsub
-      _ ≤ ((List.finRange ds.length).filter fun j => p ds[j]).length := List.toFinset_card_le _
+      _ ≤ ((List.finRange ds.length).filter fun j => p ds[j]).length :=
+          Finset.card_le_length_of_subset fun j hj => by
+            obtain ⟨i, _, rfl⟩ := mem_image.mp hj
+            simp only [List.mem_filter, List.mem_finRange, true_and]
+            exact hp i
       _ = (ds.filter p).length := by
-        conv_rhs => rw [← List.map_getElem_finRange ds]
-        rw [List.filter_map, List.length_map]
-        rfl
+          conv_rhs => rw [← List.map_getElem_finRange ds]
+          rw [List.filter_map, List.length_map]
+          rfl
   exact ⟨fun i => ⟨i.val, lt_of_lt_of_le i.isLt hcard⟩, fun _ _ h => Fin.ext (Fin.mk.inj h)⟩
 
 private theorem unorderedEmbeds_pruneBottom_zero {δ : ℕ} {cs : List (OrdTree 0)}
@@ -357,10 +353,8 @@ private theorem unorderedUnivTree_leafCount_eq (n h : ℕ) (hnh : 1 ≤ n ∨ 1 
         (List.range (n + 1)).map fun k => universalTreeLB ((n + 1) / (k + 1)) h :=
       List.map_congr_left fun k hk =>
         ih k (Or.inl (Nat.div_pos (List.mem_range.mp hk) (Nat.succ_pos k)))
-    have hto : (List.range (n + 1)).toFinset = range (n + 1) := by
-      ext k
-      simp
-    rw [hmap, ← List.sum_toFinset _ List.nodup_range, hto]
+    rw [hmap, List.nodup_range.sum_map_eq_sum_of_mem_iff
+      fun _ => List.mem_range.trans mem_range.symm]
     refine sum_bij (fun k _ => k + 1)
       (fun k hk => mem_Icc.mpr ⟨Nat.succ_pos k, List.mem_range.mp (by simpa using hk)⟩)
       (fun _ _ _ _ h => Nat.succ.inj h)
@@ -466,7 +460,7 @@ theorem universalTree_tight_quasipoly_pincer :
   refine ⟨@hA, fun {n h} hn => ⟨(jlTree_isUniversalTree n h).2, jlTree_leafCount_le_choose hn h⟩,
     @hB, fun d n T hn hT => ?_⟩
   let k := Nat.log 2 n
-  have hn_pos : 0 < n := lt_of_lt_of_le (Nat.pos_of_ne_zero (by positivity)) hn
+  have hn_pos : 0 < n := lt_of_lt_of_le (Nat.two_pow_pos _) hn
   have hk_ge : 2 * d + 4 ≤ k := (Nat.le_log_iff_pow_le (by decide) (by omega)).mpr hn
   have h2k_le : 2 ^ k ≤ n := Nat.pow_log_le_self 2 (by omega)
   have hn_lt : n < 2 ^ (k + 1) := Nat.lt_pow_succ_log_self (by decide) n

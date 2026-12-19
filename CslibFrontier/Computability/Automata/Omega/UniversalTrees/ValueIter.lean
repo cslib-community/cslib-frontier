@@ -18,6 +18,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Data.List.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
@@ -89,12 +90,10 @@ namespace ParityGame
     else
       ∀ v : V, G.adj u v → ProgStep (G.prio u) (T.decodeVal (μ u)) (T.decodeVal (μ v))
 
-@[local simp, local grind =]
 private theorem decodeVal_of_lt {h : ℕ} (T : OrdTree h) {k : Fin (T.leaves.length + 1)}
     (hk : k.val < T.leaves.length) : T.decodeVal k = some (T.leaves[k.val]'hk) :=
   dite_eq_left hk
 
-@[local simp, local grind =]
 private theorem decodeVal_of_ge {h : ℕ} (T : OrdTree h) {k : Fin (T.leaves.length + 1)}
     (hk : ¬ k.val < T.leaves.length) : T.decodeVal k = none :=
   dite_eq_right hk
@@ -188,21 +187,6 @@ private theorem winEven_of_treeProgressMeasure {V : Type*} [Finite V] (G : Parit
   have hdn : T.decodeVal (μ (π (k + 1))) = some (tup (k + 1)) := decodeVal_of_lt T (hplay (k + 1)).1
   rwa [hdk, hdn] at hs
 
-private def tupleTop {h : ℕ} (x : Fin (h + 1) → ℕ) : ℕ :=
-  x ⟨h, Nat.lt_succ_self h⟩
-
-private def tupleInit {h : ℕ} (x : Fin (h + 1) → ℕ) : Fin h → ℕ :=
-  fun i => x ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩
-
-private theorem snocNat_init_top {h : ℕ} (x : Fin (h + 1) → ℕ) :
-    x = OrdTree.snocNat (tupleInit x) (tupleTop x) := by
-  funext i
-  by_cases hi : i.val < h
-  · simp [hi, tupleInit]
-  · have hieq : i.val = h := by omega
-    rw [OrdTree.snocNat_last _ _ i hieq]
-    exact congrArg x (Fin.ext hieq)
-
 private theorem idxOf_lt_of_lt_pairwise_le {L : List ℕ} (hpw : L.Pairwise (· ≤ ·))
     {a b : ℕ} (ha : a ∈ L) (hb : b ∈ L) (hab : a < b) :
     L.idxOf a < L.idxOf b := by
@@ -235,17 +219,18 @@ private theorem exists_tree_of_tuples :
       fun _ _ _ _ _ => ⟨fun _ i => i.elim0, fun ⟨i, _⟩ => i.elim0⟩⟩
   | h + 1, F, _ => by
     classical
-    let Tset : Finset ℕ := F.image tupleTop
+    let Tset : Finset ℕ := F.image (· (Fin.last h))
     let tops : List ℕ := Tset.sort (· ≤ ·)
-    let fiber (t : ℕ) : Finset (Fin h → ℕ) := (F.filter fun x => tupleTop x = t).image tupleInit
-    have hmem_fib : ∀ z ∈ F, tupleInit z ∈ fiber (tupleTop z) := fun z hz =>
+    let fiber (t : ℕ) : Finset (Fin h → ℕ) := (F.filter fun x => x (Fin.last h) = t).image Fin.init
+    have hmem_fib : ∀ z ∈ F, Fin.init z ∈ fiber (z (Fin.last h)) := fun z hz =>
       mem_image.mpr ⟨z, mem_filter.mpr ⟨hz, rfl⟩, rfl⟩
     have hfiber_ne : ∀ t ∈ Tset, (fiber t).Nonempty := fun t ht => by
       obtain ⟨x, hxF, rfl⟩ := mem_image.mp ht
-      exact ⟨tupleInit x, hmem_fib x hxF⟩
-    have hfiber_card : ∀ t : ℕ, (fiber t).card = (F.filter fun x => tupleTop x = t).card := fun t =>
+      exact ⟨Fin.init x, hmem_fib x hxF⟩
+    have hfiber_card (t : ℕ) : (fiber t).card = (F.filter fun x => x (Fin.last h) = t).card :=
       card_image_of_injOn fun x hx y hy hxy => by
-        rw [snocNat_init_top x, snocNat_init_top y, hxy, (mem_filter.mp hx).2, (mem_filter.mp hy).2]
+        rw [← Fin.snoc_init_self x, ← Fin.snoc_init_self y, hxy,
+          (mem_filter.mp hx).2, (mem_filter.mp hy).2]
     have hex : ∀ t : ℕ, ∃ S φ, t ∈ Tset → TupleTreeMap (fiber t) S φ := fun t => by
       by_cases ht : t ∈ Tset
       · obtain ⟨S, φ, hS⟩ := exists_tree_of_tuples (fiber t) (hfiber_ne t ht)
@@ -254,7 +239,7 @@ private theorem exists_tree_of_tuples :
     choose childOf φSub hchild using hex
     have hmem : ∀ t : ℕ, t ∈ tops ↔ t ∈ Tset := fun t => mem_sort (· ≤ ·)
     refine ⟨.node (tops.map childOf),
-      fun x => OrdTree.snocNat (φSub (tupleTop x) (tupleInit x)) (tops.idxOf (tupleTop x)),
+      fun x => Fin.snoc (φSub (x (Fin.last h)) (Fin.init x)) (tops.idxOf (x (Fin.last h))),
       ?_, ?_, ?_, ?_⟩
     · intro c hc
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hc
@@ -263,30 +248,29 @@ private theorem exists_tree_of_tuples :
     · change ((tops.map childOf).map OrdTree.leafCount).sum = F.card
       rw [List.map_map, List.map_congr_left fun t ht => by
         rw [Function.comp_apply, (hchild t ((hmem t).mp ht)).2.1, hfiber_card t],
-        ← List.sum_toFinset _ (Tset.sort_nodup (· ≤ ·)),
-        show tops.toFinset = Tset from Finset.ext fun t => List.mem_toFinset.trans (hmem t)]
-      exact (card_eq_sum_card_fiberwise fun x hx => mem_image_of_mem tupleTop hx).symm
+        (Tset.sort_nodup (· ≤ ·)).sum_map_eq_sum_of_mem_iff hmem]
+      exact (card_eq_sum_card_fiberwise fun x hx => mem_image_of_mem (· (Fin.last h)) hx).symm
     · intro x hx
-      have ht_mem := (hmem _).mpr (mem_image_of_mem tupleTop hx)
+      have ht_mem := (hmem _).mpr (mem_image_of_mem (· (Fin.last h)) hx)
       have hidx_lt := List.idxOf_lt_length_of_mem ht_mem
       refine (OrdTree.mem_leaves_node_iff (tops.map childOf) _).mpr
-        ⟨⟨tops.idxOf (tupleTop x), List.length_map childOf ▸ hidx_lt⟩,
-          φSub (tupleTop x) (tupleInit x), ?_, rfl⟩
+        ⟨⟨tops.idxOf (x (Fin.last h)), List.length_map childOf ▸ hidx_lt⟩,
+          φSub (x (Fin.last h)) (Fin.init x), ?_, rfl⟩
       simp only [Fin.getElem_fin, List.getElem_map, List.getElem_idxOf hidx_lt]
-      exact (hchild _ (mem_image_of_mem tupleTop hx)).2.2.1 _ (hmem_fib x hx)
+      exact (hchild _ (mem_image_of_mem (· (Fin.last h)) hx)).2.2.1 _ (hmem_fib x hx)
     · intro p x hx y hy
-      have hxT := mem_image_of_mem tupleTop hx
-      have hboth := OrdTree.snocNat_tupleEq_and_lt p
-        (x := tupleInit x) (y := tupleInit y)
-        (x' := φSub (tupleTop x) (tupleInit x)) (y' := φSub (tupleTop y) (tupleInit y))
+      have hxT := mem_image_of_mem (· (Fin.last h)) hx
+      have hboth := OrdTree.snoc_tupleEq_and_lt p
+        (x := Fin.init x) (y := Fin.init y)
+        (x' := φSub (x (Fin.last h)) (Fin.init x)) (y' := φSub (y (Fin.last h)) (Fin.init y))
         (congrArg tops.idxOf)
         (idxOf_lt_of_lt_pairwise_le (pairwise_sort Tset (· ≤ ·)) ((hmem _).mpr hxT)
-          ((hmem _).mpr (mem_image_of_mem tupleTop hy)))
+          ((hmem _).mpr (mem_image_of_mem (· (Fin.last h)) hy)))
         fun heq => by
           rw [← heq]
           exact (hchild _ hxT).2.2.2 p _ (hmem_fib x hx) _ (heq.symm ▸ hmem_fib y hy)
-      exact ⟨fun hEq => hboth.1 (snocNat_init_top x ▸ snocNat_init_top y ▸ hEq),
-        fun hLt => hboth.2 (snocNat_init_top x ▸ snocNat_init_top y ▸ hLt)⟩
+      exact ⟨fun hEq => hboth.1 ((Fin.snoc_init_self x).symm ▸ (Fin.snoc_init_self y).symm ▸ hEq),
+        fun hLt => hboth.2 ((Fin.snoc_init_self x).symm ▸ (Fin.snoc_init_self y).symm ▸ hLt)⟩
 
 private theorem treeProgressMeasure_of_smallProgressMeasure {V : Type*} [Fintype V]
     (G : ParityGame V) {h : ℕ} {T : OrdTree h} (hUniv : IsUniversalTree (Fintype.card V) h T)
