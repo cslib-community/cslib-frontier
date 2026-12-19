@@ -11,18 +11,16 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.Commitment.Scheme
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
-public import CslibFrontier.Probability.UniversalHash
-import CslibFrontier.Crypto.Game.Hybrid
+public import CslibFrontier.Probability.UniversalHash.DeterministicLeakage
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -41,9 +39,10 @@ selective-to-adaptive security upgrades for `BonehBoyenIBE`, `BBGHIBE`, and
    a function family with a `ProbComp` injective key branch admitting exact trapdoor inversion and
    a `ProbComp` lossy key branch whose image cardinality is bounded by `lossyImageBound`. Combining
    a lossy key with any two-universal hash family ([CarterWegman1979]) yields conditional
-   leftover-hash extraction (`LossyTrapdoorFunction.dist_lossy_eval_hash_le`) via
-   `Cslib.Probability.IsTwoUniversal.leftover_hash_of_card_image_le` in
-   `CslibFrontier.Probability.UniversalHash`. From any `LossyTrapdoorFunction`, we instantiate:
+   leftover-hash extraction (`LossyTrapdoorFunction.closeTo_lossy_eval_hash` for arbitrary
+   codomain `Y` and seed type `Seed`, and `LossyTrapdoorFunction.dist_lossy_eval_hash_le` in the
+   finite `dist` metric) via `CslibFrontier.Probability.UniversalHash.DeterministicLeakage`. From
+   any `LossyTrapdoorFunction`, we instantiate:
    * **IND-CPA public-key encryption** (`ltdfPKE : Cslib.Crypto.PKE`): perfect decryption
      correctness (`ltdfPKE_correct : (ltdfPKE F seed hash).Correct`) and a tight `PKE.cpaExperiment`
      reduction (`ltdfIndCpaReduction`, certified `IsPPTOn` via `isPPTOn_ltdfIndCpaReduction`) to
@@ -109,8 +108,10 @@ theorems for concrete DDH/LWE, lossy identification, and IBE/VRF instantiations 
 ## Main results
 
 * `Cslib.Crypto.LossyTrapdoorFunction.eval_injective_of_mem_sampleInj`,
+  `Cslib.Crypto.LossyTrapdoorFunction.closeTo_lossy_eval_hash`,
   `Cslib.Crypto.LossyTrapdoorFunction.dist_lossy_eval_hash_le`: injectivity on real keys and
-  conditional leftover-hash extraction on lossy keys.
+  conditional leftover-hash extraction on lossy keys (in `CloseTo` form without finiteness on `Y`
+  or `Seed`, and in finite `dist` form).
 * `Cslib.Crypto.ltdfPKE_correct`, `Cslib.Crypto.ltdfPKE_cpaExperiment_advantage_le`,
   `Cslib.Crypto.isPPTOn_ltdfIndCpaReduction`: correctness, tight IND-CPA bound, and `IsPPTOn`
   efficiency certificate for `ltdfPKE`.
@@ -199,11 +200,40 @@ theorem eval_injective_of_mem_sampleInj (F : LossyTrapdoorFunction PK SK X Y)
   let pk ← F.sampleLossy
   D pk
 
-/-- **Leftover-hash extraction on the lossy branch of a `LossyTrapdoorFunction`.**
-For every lossy key `pk` in the support of `F.sampleLossy`, revealing `F.eval pk x` and the seed
-`s` leaves `hash s x` within statistical distance `√(|Output| · F.lossyImageBound / |X|) / 2` of
-uniform ([BonehShoup2023], Section 8.10.4, Theorem 8.11; [PeikertWaters2008], locator not verified
-against primary PDF). -/
+/-- Every closed finite-branching `ProbComp` has finite evaluation support. -/
+private theorem support_eval_finite {α : Type} (p : ProbComp α) :
+    (ProbComp.eval p).support.Finite := by
+  rw [ProbComp.support_eval]
+  induction p using OracleComp.induction with
+  | pure a => simp [OracleComp.support]
+  | query_bind k cont ih =>
+    rw [OracleComp.support, OracleComp.supportWith_freeMBind, OracleComp.supportWith_query]
+    simpa only [Set.biUnion_univ] using Set.finite_iUnion ih
+
+/-- **Leftover-hash extraction on the lossy branch of a `LossyTrapdoorFunction` (`CloseTo`
+form).** For every lossy key `pk` in the support of `F.sampleLossy`, revealing `F.eval pk x` and
+the seed `s` leaves `hash s x` within statistical distance
+`√(|Output| · F.lossyImageBound / |X|) / 2` of uniform over arbitrary (possibly infinite) codomain
+`Y` and seed type `Seed` ([BonehShoup2023], Section 8.10.4, Theorem 8.11; [PeikertWaters2008],
+locator not verified against primary PDF). -/
+theorem closeTo_lossy_eval_hash [Nonempty X]
+    {Seed Output : Type} [Fintype Output] [Nonempty Output]
+    (F : LossyTrapdoorFunction PK SK X Y)
+    {pk : PK} (hpk : pk ∈ (ProbComp.eval F.sampleLossy).support)
+    {seed : ProbComp Seed} {hash : Seed → X → Output}
+    (hhash : IsTwoUniversal (ProbComp.eval seed) hash) :
+    CloseTo (uniformMapSeededHash (F.eval pk) (ProbComp.eval seed) hash)
+      (uniformMapSeededUniform (F.eval pk) (ProbComp.eval seed))
+      (ENNReal.ofReal
+        (Real.sqrt ((Fintype.card Output : ℝ) * F.lossyImageBound / Fintype.card X) / 2)) :=
+  hhash.closeTo_leftover_hash_of_card_image_le (support_eval_finite seed)
+    (F.card_image_lossy pk hpk)
+
+/-- **Leftover-hash extraction on the lossy branch of a `LossyTrapdoorFunction` (finite `dist`
+form).** For every lossy key `pk` in the support of `F.sampleLossy`, revealing `F.eval pk x` and
+the seed `s` leaves `hash s x` within statistical distance
+`√(|Output| · F.lossyImageBound / |X|) / 2` of uniform ([BonehShoup2023], Section 8.10.4,
+Theorem 8.11; [PeikertWaters2008], locator not verified against primary PDF). -/
 theorem dist_lossy_eval_hash_le [Nonempty X] [Fintype Y]
     {Seed Output : Type} [Fintype Seed] [Fintype Output] [Nonempty Output]
     (F : LossyTrapdoorFunction PK SK X Y)
@@ -215,10 +245,10 @@ theorem dist_lossy_eval_hash_le [Nonempty X] [Fintype Y]
       Real.sqrt ((Fintype.card Output : ℝ) * F.lossyImageBound / Fintype.card X) / 2 :=
   hhash.leftover_hash_of_card_image_le (F.card_image_lossy pk hpk)
 
-/-- Postprocessing `dist_lossy_eval_hash_le` by any randomized Boolean distinguisher bounds its
-`Game.advantage`. -/
-private theorem advantage_lossy_eval_hash_bind_le [Nonempty X] [Finite Y]
-    {Seed Output : Type} [Finite Seed] [Fintype Output] [Nonempty Output]
+/-- Postprocessing `closeTo_lossy_eval_hash` by any randomized Boolean distinguisher bounds its
+`Game.advantage`, without requiring finiteness of `Y` or `Seed`. -/
+private theorem advantage_lossy_eval_hash_bind_le [Nonempty X]
+    {Seed Output : Type} [Fintype Output] [Nonempty Output]
     (F : LossyTrapdoorFunction PK SK X Y)
     {pk : PK} (hpk : pk ∈ (ProbComp.eval F.sampleLossy).support)
     {seed : ProbComp Seed} {hash : Seed → X → Output}
@@ -227,15 +257,11 @@ private theorem advantage_lossy_eval_hash_bind_le [Nonempty X] [Finite Y]
     (Game.advantage ((uniformMapSeededHash (F.eval pk) (ProbComp.eval seed) hash).bind test)
         ((uniformMapSeededUniform (F.eval pk) (ProbComp.eval seed)).bind test) : ℝ) ≤
       Real.sqrt ((Fintype.card Output : ℝ) * F.lossyImageBound / Fintype.card X) / 2 := by
-  have := Fintype.ofFinite Y
-  have := Fintype.ofFinite Seed
-  set ε : ℝ := Real.sqrt ((Fintype.card Output : ℝ) * F.lossyImageBound / Fintype.card X) / 2
-  let εnn : ℝ≥0 := ⟨ε, by positivity⟩
-  have hclose :
-      CloseTo (uniformMapSeededHash (F.eval pk) (ProbComp.eval seed) hash)
-        (uniformMapSeededUniform (F.eval pk) (ProbComp.eval seed)) εnn :=
-    closeTo_of_dist_le (F.dist_lossy_eval_hash_le hpk hhash)
-  exact NNReal.coe_le_coe.mpr (Game.advantage_bind_le_of_closeTo hclose test)
+  have hle := Game.coe_advantage_bind_le_of_closeTo (F.closeTo_lossy_eval_hash hpk hhash) test
+  have hnonneg :
+      0 ≤ Real.sqrt ((Fintype.card Output : ℝ) * F.lossyImageBound / Fintype.card X) / 2 := by
+    positivity
+  rwa [← ENNReal.ofReal_coe_nnreal, ENNReal.ofReal_le_ofReal_iff hnonneg] at hle
 
 end LossyTrapdoorFunction
 
@@ -410,7 +436,7 @@ private theorem ltdfLrForKey_eq_bind_uniformMapSeededHash {σ : Type} [Nonempty 
 /-- In the uniform-mask ideal hybrid, adding `pair.select bit` on the right of a fresh uniform mask
 `u : M` yields a distribution completely independent of `bit`. -/
 private theorem ltdfUniformMaskGame_false_eq_true {σ : Type} [Nonempty X] [Fintype M] [Nonempty M]
-    [AddGroup M] (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed)
+    [Add M] [IsRightCancelAdd M] (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed)
     (A : TwoStage (LtdfPublicKey PK Seed) (MessagePair M) (LtdfCiphertext Y M) Bool σ)
     (pk : PK) :
     ltdfUniformMaskGame F seed A pk false = ltdfUniformMaskGame F seed A pk true := by
@@ -423,21 +449,22 @@ private theorem ltdfUniformMaskGame_false_eq_true {σ : Type} [Nonempty X] [Fint
                 ProbComp.eval (A.guess st ⟨F.eval pk x, u⟩) := by
     simp only [ltdfUniformMaskGame, uniformMapSeededUniform, pmf_norm]
     pmf_swap with x s pair_st
-    exact PMF.uniformOfFintype_bind_equiv (Equiv.addRight (pair_st.1.select bit))
-      (fun u => ProbComp.eval (A.guess pair_st.2 ⟨F.eval pk x, u⟩))
+    relabel_uniform (· + pair_st.1.select bit)
   rw [hshift false, hshift true]
 
 /-- Shared statistical hiding proof on lossy keys: against any (even computationally unbounded)
 two-stage adversary `A`, the left-or-right advantage is at most
 `√(|M| · F.lossyImageBound / |X|)`. -/
-private theorem ltdfLossyLrExperiment_advantage_le {σ : Type} [Nonempty X] [Finite Y] [Finite Seed]
-    [AddGroup M] [Fintype M] [Nonempty M]
+private theorem ltdfLossyLrExperiment_advantage_le {σ : Type} [Nonempty X]
+    [Add M] [IsRightCancelAdd M] [Fintype M]
     (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed) (hash : Seed → X → M)
     (hhash : IsTwoUniversal (ProbComp.eval seed) hash)
     (A : TwoStage (LtdfPublicKey PK Seed) (MessagePair M) (LtdfCiphertext Y M) Bool σ) :
     (Experiment.advantage (ltdfLossyLrExperiment F seed hash A false)
         (ltdfLossyLrExperiment F seed hash A true) : ℝ) ≤
       Real.sqrt ((Fintype.card M : ℝ) * F.lossyImageBound / Fintype.card X) := by
+  have : Nonempty M :=
+    ⟨hash (ProbComp.eval seed).support_nonempty.some (Classical.arbitrary X)⟩
   simp only [Experiment.advantage, ltdfLossyLrExperiment, pmf_norm]
   peel_binds pk
   have hhop (bit : Bool) :
@@ -462,8 +489,8 @@ single-instance bound, a step after [PeikertWaters2008], locator not verified ag
 key-indistinguishability advantage of `ltdfIndCpaReduction F seed hash A` (certified `IsPPTOn` via
 `isPPTOn_ltdfIndCpaReduction`) plus `√(|M| · F.lossyImageBound / |X|)`. Concrete DDH/LWE
 instantiations and asymptotic security theorems are tracked in #18292. -/
-theorem ltdfPKE_cpaExperiment_advantage_le {σ : Type} [Nonempty X] [Finite Y] [Finite Seed]
-    [AddGroup M] [Fintype M] [Nonempty M]
+theorem ltdfPKE_cpaExperiment_advantage_le {σ : Type} [Nonempty X]
+    [Add M] [Neg M] [IsRightCancelAdd M] [Fintype M]
     (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed) (hash : Seed → X → M)
     (hhash : IsTwoUniversal (ProbComp.eval seed) hash)
     (A : TwoStage (LtdfPublicKey PK Seed) (MessagePair M) (LtdfCiphertext Y M) Bool σ) :
@@ -541,7 +568,7 @@ theorem ltdfCommitment_correct [Nonempty X] [DecidableEq M] [Add M]
 (even computationally unbounded) two-stage adversary `A`, the adaptive left-or-right hiding
 advantage on lossy public parameters is at most `√(|M| · F.lossyImageBound / |X|)`. -/
 theorem ltdfCommitment_hidingExperiment_advantage_le {σ : Type}
-    [Nonempty X] [Finite Y] [Finite Seed] [AddGroup M] [Fintype M] [Nonempty M] [DecidableEq M]
+    [Nonempty X] [Add M] [IsRightCancelAdd M] [Fintype M] [DecidableEq M]
     (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed) (hash : Seed → X → M)
     (hhash : IsTwoUniversal (ProbComp.eval seed) hash)
     (A : TwoStage (LtdfPublicKey PK Seed) (MessagePair M) (LtdfCiphertext Y M) Bool σ) :
@@ -717,7 +744,47 @@ noncomputable def ofCardBound (protocol : Protocols.SigmaProtocol SK PK Cmt Ch R
   lossySoundness := (t : ℝ≥0) / Fintype.card Ch
   lossy_accept_prob_le := lossy_accept_prob_le_of_card_bound protocol sampleLossy t hcard
 
-@[simp]
+/-- The underlying Sigma protocol of `ofCardBound` is the supplied `protocol`. -/
+@[simp, scoped grind =]
+theorem ofCardBound_protocol (protocol : Protocols.SigmaProtocol SK PK Cmt Ch Resp)
+    (sampleReal : ProbComp (SK × PK)) (sampleLossy : ProbComp PK)
+    (complete : ∀ keys ∈ (ProbComp.eval sampleReal).support, ∀ ch,
+      ∀ tz ∈ (protocol.transcript keys.1 keys.2 ch).support, protocol.Accepts keys.2 tz.1 ch tz.2)
+    (t : ℕ)
+    (hcard : ∀ pk ∈ (ProbComp.eval sampleLossy).support, ∀ cmt : Cmt,
+      ∃ S : Finset Ch, S.card ≤ t ∧
+        ∀ ch, (∃ resp, protocol.verify pk cmt ch resp = true) → ch ∈ S) :
+    (ofCardBound protocol sampleReal sampleLossy complete t hcard).protocol = protocol := by
+  rfl
+
+/-- The real key-generation program of `ofCardBound` is the supplied `sampleReal`. -/
+@[simp, scoped grind =]
+theorem ofCardBound_sampleReal (protocol : Protocols.SigmaProtocol SK PK Cmt Ch Resp)
+    (sampleReal : ProbComp (SK × PK)) (sampleLossy : ProbComp PK)
+    (complete : ∀ keys ∈ (ProbComp.eval sampleReal).support, ∀ ch,
+      ∀ tz ∈ (protocol.transcript keys.1 keys.2 ch).support, protocol.Accepts keys.2 tz.1 ch tz.2)
+    (t : ℕ)
+    (hcard : ∀ pk ∈ (ProbComp.eval sampleLossy).support, ∀ cmt : Cmt,
+      ∃ S : Finset Ch, S.card ≤ t ∧
+        ∀ ch, (∃ resp, protocol.verify pk cmt ch resp = true) → ch ∈ S) :
+    (ofCardBound protocol sampleReal sampleLossy complete t hcard).sampleReal = sampleReal := by
+  rfl
+
+/-- The lossy key-generation program of `ofCardBound` is the supplied `sampleLossy`. -/
+@[simp, scoped grind =]
+theorem ofCardBound_sampleLossy (protocol : Protocols.SigmaProtocol SK PK Cmt Ch Resp)
+    (sampleReal : ProbComp (SK × PK)) (sampleLossy : ProbComp PK)
+    (complete : ∀ keys ∈ (ProbComp.eval sampleReal).support, ∀ ch,
+      ∀ tz ∈ (protocol.transcript keys.1 keys.2 ch).support, protocol.Accepts keys.2 tz.1 ch tz.2)
+    (t : ℕ)
+    (hcard : ∀ pk ∈ (ProbComp.eval sampleLossy).support, ∀ cmt : Cmt,
+      ∃ S : Finset Ch, S.card ≤ t ∧
+        ∀ ch, (∃ resp, protocol.verify pk cmt ch resp = true) → ch ∈ S) :
+    (ofCardBound protocol sampleReal sampleLossy complete t hcard).sampleLossy = sampleLossy := by
+  rfl
+
+/-- The lossy soundness bound of `ofCardBound` equals `t / |Ch|`. -/
+@[simp, scoped grind =]
 theorem ofCardBound_lossySoundness (protocol : Protocols.SigmaProtocol SK PK Cmt Ch Resp)
     (sampleReal : ProbComp (SK × PK)) (sampleLossy : ProbComp PK)
     (complete : ∀ keys ∈ (ProbComp.eval sampleReal).support, ∀ ch,
@@ -1012,33 +1079,12 @@ theorem advantage_adaptiveExperiment_guess_eq (R₀ R₁ : AdaptiveToSelective T
 
 /-- Real success probability of the fresh-coin-abort selective experiment: a convex combination of
 `succProbability R.adaptiveExperiment` (weight `1 / |Tag|`) and `1 / 2` (weight
-`1 - 1 / |Tag|`), computed directly in `ℝ` via `Game.succProbability_uniform`. -/
+`1 - 1 / |Tag|`), evaluated in `ℝ≥0∞` before converting once to `ℝ`. -/
 private theorem coe_succProbability_selectiveCoinExperiment (R : AdaptiveToSelective Tag) :
     (Experiment.succProbability R.selectiveCoinExperiment : ℝ) =
       (Experiment.succProbability R.adaptiveExperiment : ℝ) / Fintype.card Tag +
         (1 - (Fintype.card Tag : ℝ)⁻¹) / 2 := by
   have hcard0 : (Fintype.card Tag : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  have hinner (out : AdaptiveOutcome Tag) :
-      (Game.succProbability ((PMF.uniformOfFintype Tag).bind fun guess =>
-          if out.target = guess then PMF.pure out.output else PMF.uniformOfFintype Bool) : ℝ) =
-        (PMF.pure out.output true).toReal / Fintype.card Tag +
-          (1 - (Fintype.card Tag : ℝ)⁻¹) / 2 := by
-    rw [Game.succProbability_uniform, NNReal.coe_div, NNReal.coe_sum, NNReal.coe_natCast]
-    have hterm (guess : Tag) :
-        (Game.succProbability (if out.target = guess then PMF.pure out.output
-            else PMF.uniformOfFintype Bool) : ℝ) =
-          (1 / 2 : ℝ) +
-            if guess = out.target then (PMF.pure out.output true).toReal - 1 / 2 else 0 := by
-      by_cases h : guess = out.target
-      · subst h
-        simp [Game.coe_succProbability]
-      · simp [h, Ne.symm h, Game.coe_succProbability, PMF.uniformOfFintype_apply,
-          ENNReal.toReal_inv]
-    simp_rw [hterm]
-    simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    field_simp [hcard0]
-    ring
   have hcomm :
       ProbComp.eval R.selectiveCoinExperiment =
         (ProbComp.eval R.adaptive).bind fun out =>
@@ -1046,30 +1092,37 @@ private theorem coe_succProbability_selectiveCoinExperiment (R : AdaptiveToSelec
             if out.target = guess then PMF.pure out.output else PMF.uniformOfFintype Bool := by
     rw [eval_selectiveCoinExperiment_eq_adaptive]
     pmf_swap
-  have hadapt :
-      (Experiment.succProbability R.adaptiveExperiment : ℝ) =
-        ∑' out, (ProbComp.eval R.adaptive out).toReal * (PMF.pure out.output true).toReal := by
-    simp only [Experiment.succProbability, Game.coe_succProbability, adaptiveExperiment,
-      ProbComp.eval_map, PMF.map, Function.comp_def, Probability.PMF.bind_apply_toReal_tsum]
-  have hs1 :
-      Summable fun out =>
-        (ProbComp.eval R.adaptive out).toReal *
-          ((PMF.pure out.output true).toReal / Fintype.card Tag) :=
-    Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun out _ => by
-      rw [abs_of_nonneg (by positivity)]
-      exact div_le_one_of_le₀
-        ((Probability.PMF.toReal_apply_le_one _ _).trans (by exact_mod_cast Fintype.card_pos))
-        (Nat.cast_nonneg _)
-  have hs2 :
-      Summable fun out =>
-        (ProbComp.eval R.adaptive out).toReal * ((1 - (Fintype.card Tag : ℝ)⁻¹) / 2) :=
-    (Probability.PMF.summable_toReal _).mul_right _
-  rw [Experiment.succProbability, hcomm, Game.coe_succProbability,
-    Probability.PMF.bind_apply_toReal_tsum]
-  simp_rw [← Game.coe_succProbability, hinner, mul_add]
-  rw [hs1.tsum_add hs2, tsum_mul_right, Probability.PMF.tsum_toReal, one_mul, hadapt,
-    ← tsum_div_const]
-  simp_rw [mul_div_assoc]
+  have hinner (out : AdaptiveOutcome Tag) :
+      ((PMF.uniformOfFintype Tag).bind fun guess =>
+          if out.target = guess then PMF.pure out.output else PMF.uniformOfFintype Bool) true =
+        (Fintype.card Tag : ENNReal)⁻¹ * PMF.pure out.output true +
+          ((Fintype.card Tag - 1 : ℕ) : ENNReal) * ((Fintype.card Tag : ENNReal)⁻¹ * 2⁻¹) := by
+    rw [PMF.bind_apply, tsum_fintype, ← Finset.add_sum_erase _ _ (Finset.mem_univ out.target)]
+    simp only [PMF.uniformOfFintype_apply, ↓reduceIte]
+    congr 1
+    calc ∑ guess ∈ Finset.univ.erase out.target,
+          (Fintype.card Tag : ENNReal)⁻¹ *
+            (if out.target = guess then PMF.pure out.output else PMF.uniformOfFintype Bool) true
+        = ∑ _guess ∈ Finset.univ.erase out.target,
+            (Fintype.card Tag : ENNReal)⁻¹ * (2 : ENNReal)⁻¹ :=
+          Finset.sum_congr rfl fun guess hguess => by
+            have hne : out.target ≠ guess := (Finset.mem_erase.mp hguess).1.symm
+            simp [hne, PMF.uniformOfFintype_apply]
+      _ = ((Fintype.card Tag - 1 : ℕ) : ENNReal) * ((Fintype.card Tag : ENNReal)⁻¹ * 2⁻¹) := by
+          simp [Finset.card_erase_of_mem]
+  have htrue :
+      ProbComp.eval R.selectiveCoinExperiment true =
+        (Fintype.card Tag : ENNReal)⁻¹ * ProbComp.eval R.adaptiveExperiment true +
+          ((Fintype.card Tag - 1 : ℕ) : ENNReal) * ((Fintype.card Tag : ENNReal)⁻¹ * 2⁻¹) := by
+    rw [hcomm, PMF.bind_apply, adaptiveExperiment, ProbComp.eval_map, PMF.map, PMF.bind_apply]
+    simp_rw [hinner, mul_add, tsum_add, mul_left_comm _ (Fintype.card Tag : ENNReal)⁻¹,
+      ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, Function.comp_def]
+  have htrueR := congrArg ENNReal.toReal htrue
+  have h1le : 1 ≤ Fintype.card Tag := Fintype.card_pos
+  ennreal_to_real at htrueR
+  rw [Nat.cast_sub h1le, Nat.cast_one] at htrueR
+  rw [Experiment.coe_succProbability, Experiment.coe_succProbability, htrueR]
+  field_simp [hcard0]
 
 /-- **Exact complexity-leveraging equality for distinguishing experiments (fresh-coin-on-abort
 reduction)**: for arbitrary `R₀, R₁`, guessing a uniform target and returning a fair coin on
@@ -1182,6 +1235,64 @@ private example {σ : Type}
     norm_num [toyLtdf, ZMod.card]
   exact (Real.sqrt_lt' one_pos).mpr (by simpa only [one_pow] using hlt)
 
+/-- Word-level `LossyTrapdoorFunction` over infinite codomain `Y = List Bool`, witnessing that
+`ltdfPKE_cpaExperiment_advantage_le` and `ltdfCommitment_hidingExperiment_advantage_le` require no
+finiteness on `Y` or `Seed`. -/
+private def toyWordLtdf : LossyTrapdoorFunction Bool Unit (ZMod 2 × ZMod 2) (List Bool) where
+  sampleInj := pure (true, ())
+  sampleLossy := pure false
+  eval pk x := if pk then [decide (x.1 = 1), decide (x.2 = 1)] else []
+  invert _ bs := (if bs.getD 0 false then 1 else 0, if bs.getD 1 false then 1 else 0)
+  lossyImageBound := 1
+  invert_eval keys hkeys x := by
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hkeys
+    subst hkeys
+    rcases x with ⟨a, b⟩
+    fin_cases a <;> fin_cases b <;> rfl
+  card_image_lossy pk hpk := by
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hpk
+    subst hpk
+    decide
+
+/-- Word-level witness over infinite `Y = List Bool` and infinite `Seed = List Bool`, showing both
+`ltdfPKE_cpaExperiment_advantage_le` and `ltdfCommitment_hidingExperiment_advantage_le` apply
+without `[Finite Y]` or `[Finite Seed]`. -/
+private example {σ : Type}
+    (A : TwoStage (LtdfPublicKey Bool (List Bool)) (MessagePair (ZMod 2))
+      (LtdfCiphertext (List Bool) (ZMod 2)) Bool σ) :
+    let seed : ProbComp (List Bool) :=
+      (fun s : ZMod 2 × ZMod 2 => [decide (s.1 = 1), decide (s.2 = 1)]) <$> $ᵗ (ZMod 2 × ZMod 2)
+    let hash : List Bool → ZMod 2 × ZMod 2 → ZMod 2 := fun s x =>
+      (if s.getD 0 false then 1 else 0) * x.1 + (if s.getD 1 false then 1 else 0) * x.2
+    (Experiment.advantage
+        ((ltdfPKE toyWordLtdf seed hash).cpaExperiment (fun _ _ _ => true) A false)
+        ((ltdfPKE toyWordLtdf seed hash).cpaExperiment (fun _ _ _ => true) A true) : ℝ) ≤
+      2 * Experiment.advantage
+        (toyWordLtdf.keyIndExperimentInj (ltdfIndCpaReduction toyWordLtdf seed hash A))
+        (toyWordLtdf.keyIndExperimentLossy (ltdfIndCpaReduction toyWordLtdf seed hash A)) +
+      Real.sqrt ((Fintype.card (ZMod 2) : ℝ) * toyWordLtdf.lossyImageBound /
+        Fintype.card (ZMod 2 × ZMod 2)) ∧
+    (Experiment.advantage
+        ((ltdfCommitment toyWordLtdf seed hash).hidingExperiment A false)
+        ((ltdfCommitment toyWordLtdf seed hash).hidingExperiment A true) : ℝ) < 1 := by
+  intro seed hash
+  have hhash : IsTwoUniversal (ProbComp.eval seed) hash := by
+    intro x y hxy
+    simp only [seed, ProbComp.eval_map, PMF.toOuterMeasure_map_apply]
+    have hpre :
+        (fun s : ZMod 2 × ZMod 2 => [decide (s.1 = 1), decide (s.2 = 1)]) ⁻¹'
+          {s | hash s x = hash s y} = {s | toyInnerProdHash s x = toyInnerProdHash s y} := by
+      ext ⟨a, b⟩
+      fin_cases a <;> fin_cases b <;> rfl
+    rw [hpre]
+    exact isTwoUniversal_toyInnerProdHash x y hxy
+  refine ⟨ltdfPKE_cpaExperiment_advantage_le toyWordLtdf seed hash hhash A, ?_⟩
+  refine (ltdfCommitment_hidingExperiment_advantage_le toyWordLtdf seed hash hhash A).trans_lt ?_
+  have hlt : ((Fintype.card (ZMod 2) : ℝ) * toyWordLtdf.lossyImageBound /
+      Fintype.card (ZMod 2 × ZMod 2)) < 1 := by
+    norm_num [toyWordLtdf, ZMod.card]
+  exact (Real.sqrt_lt' one_pos).mpr (by simpa only [one_pow] using hlt)
+
 /-- Concrete finite `LossyIdentification` witness over `Ch = Fin 4` with a complete honest prover:
 real keys accept `resp = ch`, while lossy keys accept only `ch = 0`, giving non-trivial lossy
 soundness `1 / 4 < 1`. -/
@@ -1209,16 +1320,21 @@ private noncomputable def toyLossyId : LossyIdentification Unit Bool Unit (Fin 4
       simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq, exists_const] at hch
       exact Finset.mem_singleton.mpr hch)
 
-/-- Non-vacuity check: `toyLossyId` has non-trivial lossy soundness `1 / 4 < 1` and bounds every
-impersonator's success probability via `succProbability_impersonationExperiment_le`. -/
+/-- Non-vacuity check: `toyLossyId` exposes all four `ofCardBound` projections via `@[simp]`,
+has non-trivial lossy soundness `1 / 4 < 1`, and bounds every impersonator's success probability
+via `succProbability_impersonationExperiment_le`. -/
 private example {σ : Type} (A : TwoStage Bool Unit (Fin 4) (Fin 4) σ) :
-    toyLossyId.lossySoundness < 1 ∧
+    toyLossyId.sampleReal = pure ((), true) ∧
+      toyLossyId.sampleLossy = pure false ∧
+      toyLossyId.protocol.verify false () 0 1 = true ∧
+      toyLossyId.lossySoundness < 1 ∧
       Experiment.succProbability (toyLossyId.impersonationExperiment A) ≤
         Experiment.advantage (toyLossyId.keyIndExperimentReal (toyLossyId.impersonationReduction A))
           (toyLossyId.keyIndExperimentLossy (toyLossyId.impersonationReduction A)) +
           toyLossyId.lossySoundness := by
-  refine ⟨?_, toyLossyId.succProbability_impersonationExperiment_le A⟩
-  simp only [toyLossyId, LossyIdentification.ofCardBound, Fintype.card_fin]
+  refine ⟨by simp [toyLossyId], by simp [toyLossyId], by simp [toyLossyId], ?_,
+    toyLossyId.succProbability_impersonationExperiment_le A⟩
+  simp only [toyLossyId, LossyIdentification.ofCardBound_lossySoundness, Fintype.card_fin]
   norm_num
 
 /-- Concrete finite `AdaptiveToSelective` witness over `Tag = Fin 2` with a target-dependent

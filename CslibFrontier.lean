@@ -365,6 +365,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.ReplacementPara
 public import CslibFrontier.Algorithms.Lean.HousingMarket.GroupIncentives
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.SteaneCode
+public import CslibFrontier.Probability.UniversalHash.DeterministicLeakage
 public import CslibFrontier.Algorithms.WordRAM.PatternTextInput
 public import CslibFrontier.DataStructure.FusionTree.Sketch
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Acceptance
