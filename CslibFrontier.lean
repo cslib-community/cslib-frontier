@@ -9086,6 +9086,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.SubdivisionE
 public import CslibFrontier.Foundations.Data.MvPolynomial.HessianChainRule
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Protocols.VOLE.PRGLeafSeparation
+public import CslibFrontier.Computability.Automata.DA.Transducer
 public import CslibFrontier.Computability.Machines.Memory.DA
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.OwnerOf
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Monotone
