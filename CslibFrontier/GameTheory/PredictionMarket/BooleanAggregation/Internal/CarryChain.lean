@@ -43,7 +43,7 @@ theorem sum_fin_two_mul_succ {m : ℕ} (g : Fin (2 * (m + 1)) → ℝ) :
   simp [Fin.val_succ, add_assoc]
 
 /-- Canonical empty `2 * 0`-bit state. -/
-@[expose] def emptyState : Fin (2 * 0) → Bool := fun i => i.elim0
+def emptyState : Fin (2 * 0) → Bool := fun i => i.elim0
 
 private def tailPair {n : ℕ} (x : Fin (2 * (n + 1)) → Bool) : Fin (2 * n) → Bool :=
   fun i => x ⟨i.val + 2, by omega⟩
@@ -594,7 +594,7 @@ private theorem commonKnowledge_carryWeight_succ_eq_liftAlt {m : ℕ}
     (hxpos : 0 < carryWeight (m + 2) x) :
     ∀ r, commonKnowledge (carryChain (m + 2)) (carryWeight (m + 2)) x (r + 1) =
       liftAlt (commonKnowledge (carryChain (m + 1)) (carryWeight (m + 1)) (tailPair x) r)
-  | 0 => (carryWeight_round1_alt hx01 hxpos).2
+  | 0 => by simpa only [commonKnowledge_zero] using (carryWeight_round1_alt hx01 hxpos).2
   | r + 1 => by
     have ih := commonKnowledge_carryWeight_succ_eq_liftAlt hx01 hxpos r
     set T := commonKnowledge (carryChain (m + 1)) (carryWeight (m + 1)) (tailPair x) r
@@ -678,10 +678,11 @@ theorem carryWeight_rounds_core :
       fun y hy => (h0_const _ _ hy).trans (carryChain_carryInputFalse 1),
       fun y hy => (h0_const _ _ hy).trans (carryChain_carryInputTrue 0)⟩
     obtain rfl : r = 0 := by omega
-    refine ⟨rfl, carryWeight_condExpect_priorSupport 0, ?_, ?_⟩
-    · rw [commonKnowledge_zero, carryWeight_one_round0_price]
+    simp only [commonKnowledge_zero, true_and]
+    refine ⟨carryWeight_condExpect_priorSupport 0, ?_, ?_⟩
+    · rw [carryWeight_one_round0_price]
       norm_num [carryInputFalse]
-    · rw [commonKnowledge_zero, carryWeight_one_round0_price]
+    · rw [carryWeight_one_round0_price]
       norm_num [carryInputTrue]
   | m + 1 => by
     obtain ⟨ih_lt, ih_f, ih_t⟩ := carryWeight_rounds_core m
@@ -711,9 +712,8 @@ theorem carryWeight_rounds_core :
     refine ⟨fun r hr => ?_, hlift_val ih_f (hS_f (m + 1)), hlift_val ih_t (hS_t (m + 1))⟩
     cases r with
     | zero =>
-      exact ⟨rfl, carryWeight_condExpect_priorSupport (m + 1),
-        by rw [commonKnowledge_zero, hf0, ite_eq_left (by omega : 0 + 1 < m + 2)],
-        by rw [commonKnowledge_zero, ht0, ite_eq_left (by omega : 0 + 1 < m + 2)]⟩
+      simp only [commonKnowledge_zero, true_and, ite_eq_left (by omega : 0 + 1 < m + 2)]
+      exact ⟨carryWeight_condExpect_priorSupport (m + 1), hf0, ht0⟩
     | succ r =>
       obtain ⟨hSeq, hce_r, hpf_r, hpt_r⟩ := ih_lt r (by omega)
       refine ⟨by rw [hS_f r, hS_t r, hSeq], by rw [hS_f r, liftAlt_condExpect, hce_r], ?_, ?_⟩

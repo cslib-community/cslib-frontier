@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.PredictionMarket.BooleanAggregation.Defs
 import CslibFrontier.GameTheory.PredictionMarket.BooleanAggregation.Internal.CarryChain
 import CslibFrontier.GameTheory.PredictionMarket.BooleanAggregation.Internal.Equilibrium
+import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -129,7 +130,7 @@ theorem eq_condExpect_and_agentBid_of_roundPrice_const (hn : 0 < n)
     (hS : S ⊆ priorSupport P) (hne : S.Nonempty) {p : ℝ}
     (hconst : ∀ y ∈ S, roundPrice f P S y = p) :
     condExpect f P S = p ∧ ∀ i : Fin n, ∀ y ∈ S, agentBid f P S i y = p := by
-  have hbid := agentBid_eq_of_roundPrice_const hn hS hconst
+  have hbid := agentBid_eq_of_roundPrice_const hS hconst
   exact ⟨condExpect_eq_of_agentBid_const hS hne (hbid ⟨0, hn⟩), hbid⟩
 
 /-- **Theorem 26.9** ([PennockSami2007, p. 668, Eqs. (26.1)–(26.2)]): at equilibrium, the
@@ -153,16 +154,14 @@ variable {n : ℕ}
 theorem eq_of_mem_eqSet_of_isWeightedThreshold (hn : 0 < n) {f : (Fin n → Bool) → Bool}
     (hf : IsWeightedThreshold f) {P : (Fin n → Bool) → ℝ} {x : Fin n → Bool} (hx : 0 < P x) :
     ∀ y ∈ eqSet f P x, f y = f x := by
-  obtain ⟨hce, hbid⟩ := equilibrium_commonKnowledge_of_aggregates hn (f := f) hx
+  have hbid := (equilibrium_commonKnowledge_of_aggregates hn (f := f) hx).2
   have hsub := commonKnowledge_subset_priorSupport f P x n
   have hxS : x ∈ eqSet f P x := mem_commonKnowledge_self hx n
   intro y hy
   cases hfy : f y <;> cases hfx : f x
   · rfl
-  · exact (not_exists_true_false_of_isWeightedThreshold_eq_bids hf hsub hce hbid
-      hxS hy hfx hfy).elim
-  · exact (not_exists_true_false_of_isWeightedThreshold_eq_bids hf hsub hce hbid
-      hy hxS hfy hfx).elim
+  · exact (not_exists_true_false_of_isWeightedThreshold_eq_bids hf hsub hbid hxS hy hfx hfy).elim
+  · exact (not_exists_true_false_of_isWeightedThreshold_eq_bids hf hsub hbid hy hxS hfy hfx).elim
   · rfl
 
 /-- **Theorem 26.12** ([PennockSami2007, p. 669]): for any weighted threshold function `f`
@@ -202,7 +201,7 @@ theorem exists_prior_eqPrice_eq_half_of_not_isWeightedThreshold
       norm_num⟩
   refine ⟨P, hP, fun x hx => eqPrice_eq_of_roundPrice_priorSupport_const (fun y hy =>
     roundPrice_eq_const hn fun i => agentBid_half_mixture_eq_half hα hβ hα_supp hβ_supp
-      (fun j => (hα_mean j).trans (hβ_mean j).symm) i hy) hx⟩
+      i ((hα_mean i).trans (hβ_mean i).symm) hy) hx⟩
 
 /-- **Weighted threshold characterization** ([PennockSami2007, Theorems 26.12–26.13, p. 669]):
 for `0 < n`, `f` is a weighted threshold function iff `eqPrice f P x = f x` for every prior `P`. -/
@@ -244,7 +243,7 @@ theorem orMarket_bids_and_eqPrice :
       roundPrice f P (priorSupport P) x = 3 / 4 ∧
       eqPrice f P x = 1 := by
   intro f P x
-  have hf_wt : IsWeightedThreshold f := ⟨0, fun _ => 1, fun y => by
+  have hf_wt : IsWeightedThreshold f := isWeightedThreshold_iff.mpr ⟨0, fun _ => 1, fun y => by
     simp only [f, Fin.sum_univ_two, zero_add, one_mul]
     cases y 0 <;> cases y 1 <;> norm_num⟩
   have hbid0 : agentBid f P (priorSupport P) 0 x = 1 / 2 := by
@@ -343,7 +342,8 @@ theorem isWeightedThreshold_carryChain (n : ℕ) : IsWeightedThreshold (carryCha
           ↓reduceIte, add_zero, zero_add, mul_zero, mul_one, hiff, false_iff, true_iff, not_le] <;>
         refine ⟨by linarith, by linarith, ?_⟩ <;>
         first | linarith | (constructor <;> intro h <;> linarith)
-  refine ⟨1 - (2 : ℝ) ^ n, fun i => (2 : ℝ) ^ (n - 1 - i.val / 2), fun x => ?_⟩
+  refine isWeightedThreshold_iff.mpr ⟨1 - (2 : ℝ) ^ n, fun i => (2 : ℝ) ^ (n - 1 - i.val / 2),
+    fun x => ?_⟩
   rw [(hmain n x).2.2]
   change (2 : ℝ) ^ n ≤ S n x ↔ 1 ≤ 1 - (2 : ℝ) ^ n + S n x
   constructor <;> intro h <;> linarith
@@ -414,10 +414,11 @@ theorem carryChain_convergence_rounds {n : ℕ} (hn : 0 < n) :
         roundPrice f P (commonKnowledge f P x (m + 1)) x = if c then 1 else 0 := by
     have hconst : ∀ y ∈ commonKnowledge f P x (m + 1), f y = c := fun y hy =>
       hw_done y (by rwa [show P = _ from hP_eq, commonKnowledge_const_mul hc_pos] at hy)
-    refine ⟨hconst, roundPrice_eq_const (by omega) fun i => condExpect_eq_const
-      ((filter_subset _ _).trans (commonKnowledge_subset_priorSupport _ _ _ _))
-      ⟨x, mem_agentKnowledge.mpr ⟨mem_commonKnowledge_self hxpos (m + 1), rfl⟩⟩
-      fun z hz => hconst z (mem_agentKnowledge.mp hz).1⟩
+    refine ⟨hconst, roundPrice_eq_const (by omega) fun i => (agentBid_apply _ _ _ _ _).trans <|
+      condExpect_eq_const
+        ((filter_subset _ _).trans (commonKnowledge_subset_priorSupport _ _ _ _))
+        ⟨x, mem_agentKnowledge.mpr ⟨mem_commonKnowledge_self hxpos (m + 1), rfl⟩⟩
+        fun z hz => hconst z (mem_agentKnowledge.mp hz).1⟩
   refine ⟨hfpos, htpos, carryChain_carryInputFalse (m + 1), carryChain_carryInputTrue m,
     fun r hr => ?_,
     by simpa only [Bool.false_eq_true, ↓reduceIte] using

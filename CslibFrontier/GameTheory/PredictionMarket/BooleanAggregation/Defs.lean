@@ -17,6 +17,18 @@ Core definitions and basic monotonicity properties for the synchronous Shapley�
 prediction market model, weighted threshold functions, and the nested carry-chain function `Cₙ`
 with witness inputs from [PennockSami2007, §26.5, pp. 665–669].
 
+## Model and conventions
+
+* **Positive-mass initial support (`priorSupport P`):** Initializing `S⁰ = priorSupport P` keeps
+  every agent's conditioning event `agentKnowledge Sʳ i y` positive-mass for `y ∈ Sʳ`, avoiding
+  `0 / 0 = 0` artifacts on null states (and matching `Finset.univ` on full-support priors).
+* **Round indexing (`commonKnowledge f P x r`):** Following [PennockSami2007, §26.5.4, p. 668],
+  `Sʳ` is the common-knowledge set *after `r` rounds* (`S⁰ = priorSupport P`), so
+  `roundPrice f P S⁰ x` is the first-round price `p¹`.
+* **Equilibrium in `n` rounds:** Strict refinements `Sʳ⁺¹ ⊂ Sʳ` strictly decrease affine dimension
+  in `ℝⁿ`, so `Sⁿ⁺¹ = Sⁿ` for every `f` and positive-mass `x`, justifying
+  `eqSet f P x := commonKnowledge f P x n` and `eqPrice f P x := roundPrice f P (eqSet f P x) x`.
+
 ## Main definitions
 
 * `Cslib.GameTheory.PredictionMarket.priorSupport`,
@@ -48,7 +60,7 @@ namespace Cslib.GameTheory.PredictionMarket
 variable {n : ℕ}
 
 /-- The set of positive-probability states `{y | 0 < P y}` under prior `P`. -/
-@[expose] noncomputable def priorSupport (P : (Fin n → Bool) → ℝ) : Finset (Fin n → Bool) :=
+noncomputable def priorSupport (P : (Fin n → Bool) → ℝ) : Finset (Fin n → Bool) :=
   letI := Classical.decPred fun y : Fin n → Bool => 0 < P y
   Finset.univ.filter fun y => 0 < P y
 
@@ -70,40 +82,43 @@ theorem mem_agentKnowledge {S : Finset (Fin n → Bool)} {i : Fin n} {y z : Fin 
   simp [agentKnowledge]
 
 /-- Conditional expectation `P(f(z) = 1 | z ∈ A)` of the Boolean security `f` over `A`. -/
-@[expose] noncomputable def condExpect (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
+noncomputable def condExpect (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
     (A : Finset (Fin n → Bool)) : ℝ :=
   (∑ z ∈ A, if f z then P z else 0) / ∑ z ∈ A, P z
 
 @[simp]
 theorem condExpect_apply (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
     (A : Finset (Fin n → Bool)) :
-    condExpect f P A = (∑ z ∈ A, if f z then P z else 0) / ∑ z ∈ A, P z := rfl
+    condExpect f P A = (∑ z ∈ A, if f z then P z else 0) / ∑ z ∈ A, P z := by
+  rfl
 
 /-- Myopic truthful bid of agent `i` at state `y` given common knowledge `S`:
 `b_i(y) = P(f(z) = 1 | z ∈ S_i(y))` [PennockSami2007, §26.5.3–26.5.4, pp. 667–668]. -/
-@[expose] noncomputable def agentBid (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
+noncomputable def agentBid (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
     (S : Finset (Fin n → Bool)) (i : Fin n) (y : Fin n → Bool) : ℝ :=
   condExpect f P (agentKnowledge S i y)
 
 @[simp]
 theorem agentBid_apply (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
     (S : Finset (Fin n → Bool)) (i : Fin n) (y : Fin n → Bool) :
-    agentBid f P S i y = condExpect f P (agentKnowledge S i y) := rfl
+    agentBid f P S i y = condExpect f P (agentKnowledge S i y) := by
+  rfl
 
 /-- Unit-quantity (`q_i = 1`) Shapley–Shubik market clearing price
 `p(y) = (∑ i, agentBid f P S i y) / n` [PennockSami2007, §26.5.2, p. 666]. -/
-@[expose] noncomputable def roundPrice (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
+noncomputable def roundPrice (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
     (S : Finset (Fin n → Bool)) (y : Fin n → Bool) : ℝ :=
   (∑ i : Fin n, agentBid f P S i y) / n
 
 @[simp]
 theorem roundPrice_apply (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
     (S : Finset (Fin n → Bool)) (y : Fin n → Bool) :
-    roundPrice f P S y = (∑ i : Fin n, agentBid f P S i y) / n := rfl
+    roundPrice f P S y = (∑ i : Fin n, agentBid f P S i y) / n := by
+  rfl
 
 /-- Common-knowledge possibility set `Sʳ` after `r` rounds of trading when the true state is `x`,
 initialized at `S⁰ = priorSupport P` [PennockSami2007, §26.5.4, p. 668]. -/
-@[expose] noncomputable def commonKnowledge (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
+noncomputable def commonKnowledge (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
     (x : Fin n → Bool) : ℕ → Finset (Fin n → Bool)
   | 0 => priorSupport P
   | r + 1 =>
@@ -114,7 +129,8 @@ initialized at `S⁰ = priorSupport P` [PennockSami2007, §26.5.4, p. 668]. -/
 
 @[simp]
 theorem commonKnowledge_zero (f : (Fin n → Bool) → Bool) (P : (Fin n → Bool) → ℝ)
-    (x : Fin n → Bool) : commonKnowledge f P x 0 = priorSupport P := rfl
+    (x : Fin n → Bool) : commonKnowledge f P x 0 = priorSupport P := by
+  rfl
 
 theorem mem_commonKnowledge_succ {f : (Fin n → Bool) → Bool} {P : (Fin n → Bool) → ℝ}
     {x y : Fin n → Bool} {r : ℕ} :
@@ -174,14 +190,15 @@ theorem commonKnowledge_eq_of_eq_succ {f : (Fin n → Bool) → Bool} {P : (Fin 
 /-- A Boolean function `f : (Fin n → Bool) → Bool` is a **weighted threshold function** iff there
 exist real constants `w₀, w₁, …, wₙ` such that `f x = true ↔ 1 ≤ w₀ + ∑ i, w i * x_i`
 [PennockSami2007, Definition 26.11, p. 669]. -/
-@[expose] def IsWeightedThreshold (f : (Fin n → Bool) → Bool) : Prop :=
+def IsWeightedThreshold (f : (Fin n → Bool) → Bool) : Prop :=
   ∃ (w₀ : ℝ) (w : Fin n → ℝ), ∀ x : Fin n → Bool,
     f x = true ↔ 1 ≤ w₀ + ∑ i : Fin n, w i * (if x i then 1 else 0)
 
 theorem isWeightedThreshold_iff {f : (Fin n → Bool) → Bool} :
     IsWeightedThreshold f ↔
       ∃ (w₀ : ℝ) (w : Fin n → ℝ), ∀ x : Fin n → Bool,
-        f x = true ↔ 1 ≤ w₀ + ∑ i : Fin n, w i * (if x i then 1 else 0) := Iff.rfl
+        f x = true ↔ 1 ≤ w₀ + ∑ i : Fin n, w i * (if x i then 1 else 0) := by
+  rfl
 
 /-- The nested carry-chain Boolean function `Cₙ : (Fin (2 * n) → Bool) → Bool`
 [PennockSami2007, Theorem 26.15, p. 669]:

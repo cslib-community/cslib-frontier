@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.GameTheory.PredictionMarket.BooleanAggregation.Defs
 public import Mathlib.Analysis.Convex.Hull
-public import Mathlib.LinearAlgebra.AffineSpace.FiniteDimensional
+public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.LocallyConvex.Separation
+import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -33,8 +34,7 @@ namespace Cslib.GameTheory.PredictionMarket.Internal
 
 variable {n : ℕ}
 
-/-- Partition a sum over `S` by a Boolean predicate `p`. -/
-theorem sum_filter_bool {α : Type*} (S : Finset α) (p : α → Bool) (g : α → ℝ) :
+private theorem sum_filter_bool {α : Type*} (S : Finset α) (p : α → Bool) (g : α → ℝ) :
     ∑ z ∈ S, g z =
       (∑ z ∈ S.filter (fun z => p z = true), g z) +
         ∑ z ∈ S.filter (fun z => p z = false), g z := by
@@ -42,13 +42,6 @@ theorem sum_filter_bool {α : Type*} (S : Finset α) (p : α → Bool) (g : α �
     ext z
     simp
   rw [← sum_filter_add_sum_filter_not S (fun z => p z = true), hnot]
-
-/-- Split a sum over `S` into its `p = true` and `p = false` indicator sums. -/
-theorem sum_ite_bool {α : Type*} (S : Finset α) (p : α → Bool) (g : α → ℝ) :
-    ∑ z ∈ S, g z =
-      (∑ z ∈ S, if p z then g z else 0) + ∑ z ∈ S, if p z then 0 else g z := by
-  rw [← sum_add_distrib]
-  exact sum_congr rfl fun z _ => by cases p z <;> simp
 
 /-- Any nonempty subset of `priorSupport P` has strictly positive prior mass. -/
 theorem sum_pos_of_subset_priorSupport {P : (Fin n → Bool) → ℝ}
@@ -100,7 +93,7 @@ theorem commonKnowledge_const_mul {f : (Fin n → Bool) → Bool} {P : (Fin n �
       roundPrice_const_mul hc.ne']
 
 /-- Embedding of Boolean states `{0, 1}ⁿ` into `ℝⁿ`. -/
-@[expose] def boolEmbed (y : Fin n → Bool) : Fin n → ℝ :=
+def boolEmbed (y : Fin n → Bool) : Fin n → ℝ :=
   fun i => if y i then 1 else 0
 
 /-- Strict refinement `S^{k+1} ⊂ S^k` strictly decreases affine dimension in `ℝⁿ`. -/
@@ -125,7 +118,7 @@ theorem finrank_vectorSpan_succ_lt {f : (Fin n → Bool) → Bool} {P : (Fin n �
       roundPrice f P S y - roundPrice f P S w = L (boolEmbed y - boolEmbed w) := by
     have hbid (i : Fin n) (u : Fin n → Bool) :
         agentBid f P S i u = c0 i + (c1 i - c0 i) * boolEmbed u i := by
-      cases hu : u i <;> simp [agentBid, agentKnowledge, c0, c1, boolEmbed, hu]
+      cases hu : u i <;> simp [agentBid_apply, agentKnowledge, c0, c1, boolEmbed, hu]
     simp only [L, LinearMap.smul_apply, LinearMap.sum_apply, LinearMap.proj_apply,
       smul_eq_mul, Pi.sub_apply]
     sum_ring [roundPrice_apply, div_eq_inv_mul, hbid]
@@ -167,37 +160,37 @@ private theorem sum_filter_coord_eq_mul_of_agentBid_eq {f : (Fin n → Bool) →
     rwa [condExpect_apply, div_eq_iff hpos.ne'] at hbi
 
 /-- Orthogonality core of Theorem 26.9: constant `roundPrice = p` forces every `agentBid = p`. -/
-theorem agentBid_eq_of_roundPrice_const (hn : 0 < n) {f : (Fin n → Bool) → Bool}
+theorem agentBid_eq_of_roundPrice_const {f : (Fin n → Bool) → Bool}
     {P : (Fin n → Bool) → ℝ} {S : Finset (Fin n → Bool)} (hS : S ⊆ priorSupport P) {p : ℝ}
     (hconst : ∀ y ∈ S, roundPrice f P S y = p) :
     ∀ i : Fin n, ∀ y ∈ S, agentBid f P S i y = p := by
-  have hn' : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
+  intro i y hy
+  have hn' : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.zero_lt_of_lt i.isLt).ne'
   let fv : (Fin n → Bool) → ℝ := fun z => if f z then 1 else 0
-  have horth (i : Fin n) :
-      ∑ y ∈ S, P y * (agentBid f P S i y - p) * (fv y - agentBid f P S i y) = 0 := by
+  have horth (j : Fin n) :
+      ∑ z ∈ S, P z * (agentBid f P S j z - p) * (fv z - agentBid f P S j z) = 0 := by
     have hpart (b : Bool) :
-        ∑ y ∈ S.filter (fun z => z i = b),
-          P y * (agentBid f P S i y - p) * (fv y - agentBid f P S i y) = 0 := by
-      let Sb := S.filter fun z => z i = b
-      rw [show (∑ y ∈ Sb, P y * (agentBid f P S i y - p) * (fv y - agentBid f P S i y)) =
-            (condExpect f P Sb - p) * ∑ y ∈ Sb, P y * (fv y - condExpect f P Sb) by
+        ∑ z ∈ S.filter (fun w => w j = b),
+          P z * (agentBid f P S j z - p) * (fv z - agentBid f P S j z) = 0 := by
+      let Sb := S.filter fun w => w j = b
+      rw [show (∑ z ∈ Sb, P z * (agentBid f P S j z - p) * (fv z - agentBid f P S j z)) =
+            (condExpect f P Sb - p) * ∑ z ∈ Sb, P z * (fv z - condExpect f P Sb) by
           rw [mul_sum]
-          refine sum_congr rfl fun y hy => ?_
-          simp only [agentBid_apply, agentKnowledge, Sb, (mem_filter.mp hy).2]
+          refine sum_congr rfl fun z hz => ?_
+          simp only [agentBid_apply, agentKnowledge, Sb, (mem_filter.mp hz).2]
           ring,
         sum_condExpect_orthog ((filter_subset _ _).trans hS), mul_zero]
-    rw [sum_filter_bool S (fun y => y i), hpart true, hpart false, add_zero]
-  have hsum_zero : ∑ i : Fin n, ∑ y ∈ S, P y * (agentBid f P S i y - p) ^ 2 = 0 := by
-    rw [show (∑ i : Fin n, ∑ y ∈ S, P y * (agentBid f P S i y - p) ^ 2) =
-          (∑ y ∈ S, P y * (∑ i : Fin n, (agentBid f P S i y - p)) * (fv y - p)) -
-            ∑ i : Fin n, ∑ y ∈ S, P y * (agentBid f P S i y - p) * (fv y - agentBid f P S i y) by
+    rw [sum_filter_bool S (fun z => z j), hpart true, hpart false, add_zero]
+  have hsum_zero : ∑ j : Fin n, ∑ z ∈ S, P z * (agentBid f P S j z - p) ^ 2 = 0 := by
+    rw [show (∑ j : Fin n, ∑ z ∈ S, P z * (agentBid f P S j z - p) ^ 2) =
+          (∑ z ∈ S, P z * (∑ j : Fin n, (agentBid f P S j z - p)) * (fv z - p)) -
+            ∑ j : Fin n, ∑ z ∈ S, P z * (agentBid f P S j z - p) * (fv z - agentBid f P S j z) by
         sum_ring,
-      sum_eq_zero fun y hy => by
-        have hpy := (div_eq_iff hn').mp (roundPrice_apply f P S y ▸ hconst y hy)
+      sum_eq_zero fun z hz => by
+        have hpz := (div_eq_iff hn').mp (roundPrice_apply f P S z ▸ hconst z hz)
         simp only [sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-        rw [mul_comm (n : ℝ), ← hpy, sub_self, mul_zero, zero_mul],
-      sum_eq_zero fun i _ => horth i, sub_zero]
-  intro i y hy
+        rw [mul_comm (n : ℝ), ← hpz, sub_self, mul_zero, zero_mul],
+      sum_eq_zero fun j _ => horth j, sub_zero]
   have hnn : ∀ j, ∀ z ∈ S, 0 ≤ P z * (agentBid f P S j z - p) ^ 2 := fun _ _ hz =>
     mul_nonneg (mem_priorSupport.mp (hS hz)).le (sq_nonneg _)
   have hy0 := (sum_eq_zero_iff_of_nonneg (hnn i)).mp
@@ -219,11 +212,13 @@ theorem condExpect_eq_of_agentBid_const {f : (Fin n → Bool) → Bool} {P : (Fi
 `q y = P y * ((if f y then 1 else 0) - p)`. -/
 theorem not_exists_true_false_of_isWeightedThreshold_eq_bids {f : (Fin n → Bool) → Bool}
     (hf : IsWeightedThreshold f) {P : (Fin n → Bool) → ℝ} {S : Finset (Fin n → Bool)}
-    (hS : S ⊆ priorSupport P) {p : ℝ} (hce : condExpect f P S = p)
+    (hS : S ⊆ priorSupport P) {p : ℝ}
     (hbid : ∀ i : Fin n, ∀ y ∈ S, agentBid f P S i y = p)
     {y₁ y₀ : Fin n → Bool} (hy₁ : y₁ ∈ S) (hy₀ : y₀ ∈ S)
     (hf₁ : f y₁ = true) (hf₀ : f y₀ = false) : False := by
-  obtain ⟨w₀, w, hw⟩ := hf
+  obtain ⟨w₀, w, hw⟩ := isWeightedThreshold_iff.mp hf
+  obtain ⟨i₀, _⟩ := Function.ne_iff.mp fun h : y₁ = y₀ => Bool.false_ne_true (hf₀ ▸ h ▸ hf₁)
+  have hce : condExpect f P S = p := condExpect_eq_of_agentBid_const hS ⟨y₁, hy₁⟩ (hbid i₀)
   let q : (Fin n → Bool) → ℝ := fun y => P y * ((if f y then (1 : ℝ) else 0) - p)
   let L : (Fin n → Bool) → ℝ := fun y => w₀ + ∑ i : Fin n, w i * (if y i then 1 else 0)
   have hM_pos (b : Bool) {y : Fin n → Bool} (hy : y ∈ S) (hfy : f y = b) :
@@ -279,7 +274,7 @@ theorem not_disjoint_convexHull_boolEmbed_of_not_isWeightedThreshold
   have hn : 0 < n := by
     by_contra hn0
     obtain rfl : n = 0 := by omega
-    refine hf ⟨if f Fin.elim0 then 1 else 0, 0, fun x => ?_⟩
+    refine hf (isWeightedThreshold_iff.mpr ⟨if f Fin.elim0 then 1 else 0, 0, fun x => ?_⟩)
     obtain rfl : x = Fin.elim0 := funext fun i => i.elim0
     cases f Fin.elim0 <;> simp
   refine ⟨hn, fun hdisj => ?_⟩
@@ -296,7 +291,7 @@ theorem not_disjoint_convexHull_boolEmbed_of_not_isWeightedThreshold
     conv_lhs => rw [hz]
     rw [map_sum]
     exact sum_congr rfl fun i _ => by rw [map_smul, smul_eq_mul, mul_comm]
-  refine hf ⟨1 + u, fun i => -φ (Pi.single i 1), fun x => ?_⟩
+  refine hf (isWeightedThreshold_iff.mpr ⟨1 + u, fun i => -φ (Pi.single i 1), fun x => ?_⟩)
   rw [show 1 + u + ∑ i : Fin n, (-φ (Pi.single i 1)) * (if x i then 1 else 0) =
       1 + u - φ (boolEmbed x) by
     rw [hφ_eval (boolEmbed x)]
@@ -333,14 +328,14 @@ theorem exists_mixedStrategy_of_mem_convexHull_boolEmbed
           exact sum_congr rfl fun k hk => by rw [← (mem_filter.mp hk).2, hy_eq k]
     _ = ∑ k : κ, c k * z k i := sum_fiberwise_of_maps_to (fun _ _ => mem_univ _) _
 
-/-- A `50/50` mixture of matching-mean distributions on `{f = true}` and `{f = false}` yields
-constant round-1 bid `1 / 2`. -/
+/-- A `50/50` mixture of distributions on `{f = true}` and `{f = false}` with matching
+coordinate-`i` means yields round-1 bid `1 / 2` for agent `i`. -/
 theorem agentBid_half_mixture_eq_half {f : (Fin n → Bool) → Bool}
     {α β : (Fin n → Bool) → ℝ} (hα : IsMixedStrategy α) (hβ : IsMixedStrategy β)
     (hα_supp : ∀ y, 0 < α y → f y = true) (hβ_supp : ∀ y, 0 < β y → f y = false)
-    (hmean : ∀ i : Fin n,
-      ∑ y : Fin n → Bool, α y * boolEmbed y i = ∑ y : Fin n → Bool, β y * boolEmbed y i)
-    (i : Fin n) {y : Fin n → Bool}
+    (i : Fin n)
+    (hmean : ∑ y : Fin n → Bool, α y * boolEmbed y i = ∑ y : Fin n → Bool, β y * boolEmbed y i)
+    {y : Fin n → Bool}
     (hy : y ∈ priorSupport fun z => (1 / 2 : ℝ) * α z + (1 / 2 : ℝ) * β z) :
     agentBid f (fun z => (1 / 2 : ℝ) * α z + (1 / 2 : ℝ) * β z)
       (priorSupport fun z => (1 / 2 : ℝ) * α z + (1 / 2 : ℝ) * β z) i y = 1 / 2 := by
@@ -375,10 +370,14 @@ theorem agentBid_half_mixture_eq_half {f : (Fin n → Bool) → Bool}
         hα.sum_eq_one
       have h2 := (sum_filter_bool Finset.univ (fun z : Fin n → Bool => z i) β).symm.trans
         hβ.sum_eq_one
-      linarith [htrue α, htrue β, hmean i]
-    · rw [htrue α, htrue β, hmean i]
+      linarith [htrue α, htrue β, hmean]
+    · rw [htrue α, htrue β, hmean]
   have hden_eq : ∑ z ∈ K, P z = (∑ z ∈ K, if f z then P z else 0) * 2 := by
-    linarith [sum_ite_bool K f P]
+    have hsplit : ∑ z ∈ K, P z =
+        (∑ z ∈ K, if f z then P z else 0) + ∑ z ∈ K, if f z then 0 else P z := by
+      rw [← sum_add_distrib]
+      exact sum_congr rfl fun z _ => by cases f z <;> simp
+    linarith
   have hnum_ne : (∑ z ∈ K, if f z then P z else 0) ≠ 0 := by linarith
   rw [agentBid_apply, condExpect_apply, hden_eq, ← div_div, div_self hnum_ne]
 
