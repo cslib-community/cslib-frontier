@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Primitives.ByteString
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -29,15 +30,16 @@ authenticated Diffie–Hellman handshake (`-> e`, `<- e, ee, s, es`, `-> s, se`)
 * **Exact honest-run agreement (`noiseXX_honest_agreement`):** under AEAD correctness, honest
   initiator and responder derive identical peer static keys, handshake hash `h`, and split
   transport keys `(k₁, k₂)`.
-* **Forward secrecy (`noiseXX_forwardSecrecy_adv_le`):** concrete bound in `ℝ≥0` when *both*
-  static private keys `(s_i, s_r)` are compromised after session completion, reducing to
-  `ddhAdvantage` on `(e_i, e_r)`, `KeyDerivation.advantage` on `ee` and `split`, and
-  `PRF.advantage` on the `es` and `se` chaining steps.
-* **Key-Compromise Impersonation (KCI) resistance (`noiseXX_kci_impersonation_adv_le`):** even
-  when the responder's own static private key `s_r` is compromised *before* the handshake, an
-  active adversary choosing an ephemeral scalar `e_a` cannot impersonate the honest initiator `S_i`
-  beyond `ddhAdvantage` on `(s_i, e_r)` plus dual-PRF advantage of `hkdf2` on `se` plus 0-query
-  AEAD ciphertext forgery (`noiseAEADZeroForgeExperiment`).
+* **Passive forward secrecy (`noiseXX_forwardSecrecy_adv_le`):** concrete bound in `ℝ≥0` against
+  a passive eavesdropper when *both* static private keys `(s_i, s_r)` are compromised after session
+  completion, reducing to `ddhAdvantage` on `(e_i, e_r)`, `KeyDerivation.advantage` on `ee` and
+  `split`, and `PRF.advantage` on the `es` and `se` chaining steps.
+* **Known-ephemeral Key-Compromise Impersonation (KCI) resistance
+  (`noiseXX_kci_impersonation_adv_le`):** even when the responder's own static private key `s_r` is
+  compromised *before* the handshake, an active known-ephemeral adversary choosing an ephemeral
+  scalar `e_a` cannot impersonate the honest initiator `S_i` beyond `ddhAdvantage` on `(s_i, e_r)`
+  plus dual-PRF advantage of `hkdf2` on `se` plus 0-query AEAD ciphertext forgery
+  (`noiseAEADZeroForgeExperiment`).
 
 ## Scope
 
@@ -66,26 +68,28 @@ open scoped NNReal
 
 /-! ### 1. Noise AEAD, symmetric state, and `Noise_XX` execution -/
 
-/-- Deterministic AEAD interface used inside Noise handshake flights (`encryptWithAd` /
-`decryptWithAd` at nonce `0`). -/
+/-- Deterministic nonce-indexed AEAD interface used inside Noise handshake flights
+(`EncryptWithAd` / `DecryptWithAd` per Noise Rev 34 §§5.1–5.3, with per-key nonce counter `n`). -/
 structure NoiseAEAD (K AD PT CT : Type) where
-  /-- Authenticated encryption under key `k` and associated data `ad`. -/
-  encrypt : K → AD → PT → CT
-  /-- Authenticated decryption returning `none` on authentication failure. -/
-  decrypt : K → AD → CT → Option PT
+  /-- Authenticated encryption under key `k`, nonce `n`, and associated data `ad`. -/
+  encrypt : K → ℕ → AD → PT → CT
+  /-- Authenticated decryption under key `k`, nonce `n`, and associated data `ad`, returning `none`
+  on authentication failure. -/
+  decrypt : K → ℕ → AD → CT → Option PT
 
-/-- Correctness of a `NoiseAEAD` instance: decrypting any honest ciphertext recovers the
-plaintext. -/
+/-- Correctness of a `NoiseAEAD` instance: decrypting any honest ciphertext at the same `(k, n, ad)`
+recovers the plaintext. -/
 @[expose] def NoiseAEAD.Correct {K AD PT CT : Type} (E : NoiseAEAD K AD PT CT) : Prop :=
-  ∀ k ad pt, E.decrypt k ad (E.encrypt k ad pt) = some pt
+  ∀ k n ad pt, E.decrypt k n ad (E.encrypt k n ad pt) = some pt
 
-/-- Zero-query AEAD ciphertext-forgery experiment: sample a fresh key `k ← $ᵗ K`, run `forger`
-to produce `(ad, ct)`, and win iff `decrypt k ad ct` accepts. -/
+/-- Zero-query AEAD ciphertext-forgery experiment at fixed nonce `n`: sample a fresh key `k ← $ᵗ K`,
+run `forger` to produce `(ad, ct)`, and win iff `decrypt k n ad ct` accepts. -/
 @[expose] noncomputable def noiseAEADZeroForgeExperiment {K AD PT CT : Type} [Fintype K]
-    [Nonempty K] (E : NoiseAEAD K AD PT CT) (forger : ProbComp (AD × CT)) : Experiment := do
+    [Nonempty K] (E : NoiseAEAD K AD PT CT) (n : ℕ) (forger : ProbComp (AD × CT)) :
+    Experiment := do
   let k ← $ᵗ K
   let (ad, ct) ← forger
-  return (E.decrypt k ad ct).isSome
+  return (E.decrypt k n ad ct).isSome
 
 /-- Noise `SymmetricState` pairing the chaining key `ck` and running handshake hash `h`. -/
 structure NoiseSymmetricState (K D : Type) where
@@ -207,46 +211,48 @@ the intermediate symmetric state and key `k_es` for decrypting `msg₃`. -/
   let eRPub := eR • S.g
   let st₂ := S.mixHash st₁ (S.encodeGroup eRPub)
   let (st₃, kEE) := S.mixKey st₂ (eR • msg₁.ephemeral)
-  let ctSR := S.aeadStatic.encrypt kEE st₃.handshakeHash (sR • S.g)
+  let ctSR := S.aeadStatic.encrypt kEE 0 st₃.handshakeHash (sR • S.g)
   let st₄ := S.mixHash st₃ (S.encodeCTStatic ctSR)
   let (st₅, kES) := S.mixKey st₄ (sR • msg₁.ephemeral)
-  let ctP₂ := S.aeadEmpty.encrypt kES st₅.handshakeHash ()
+  let ctP₂ := S.aeadEmpty.encrypt kES 0 st₅.handshakeHash ()
   let st₆ := S.mixHash st₅ (S.encodeCTEmpty ctP₂)
   (⟨eRPub, ctSR, ctP₂⟩, st₆, kES)
 
 /-- `Noise_XX` message 3 (`-> s, se`): initiator authenticates `msg₂`, sends `msg₃`, and outputs
-its completed `NoiseXXSession` (`none` if either AEAD decryption fails). -/
+its completed `NoiseXXSession` (`none` if either AEAD decryption fails). Note that `ctP₂` uses
+`(k_es, nonce = 0)` and `ctSI` uses `(k_es, nonce = 1)` per Noise Rev 34 §§5.1–5.3. -/
 @[expose] def init2 (sI eI : ZMod q) (st₁ : NoiseSymmetricState K D)
     (msg₂ : NoiseXXMsg2 G CTStatic CTEmpty) :
     Option (NoiseXXMsg3 CTStatic CTEmpty × NoiseXXSession G K D) :=
   let st₂ := S.mixHash st₁ (S.encodeGroup msg₂.ephemeral)
   let (st₃, kEE) := S.mixKey st₂ (eI • msg₂.ephemeral)
-  match S.aeadStatic.decrypt kEE st₃.handshakeHash msg₂.encStatic with
+  match S.aeadStatic.decrypt kEE 0 st₃.handshakeHash msg₂.encStatic with
   | none => none
   | some sRPub =>
     let st₄ := S.mixHash st₃ (S.encodeCTStatic msg₂.encStatic)
     let (st₅, kES) := S.mixKey st₄ (eI • sRPub)
-    match S.aeadEmpty.decrypt kES st₅.handshakeHash msg₂.encPayload with
+    match S.aeadEmpty.decrypt kES 0 st₅.handshakeHash msg₂.encPayload with
     | none => none
     | some () =>
       let st₆ := S.mixHash st₅ (S.encodeCTEmpty msg₂.encPayload)
-      let ctSI := S.aeadStatic.encrypt kES st₆.handshakeHash (sI • S.g)
+      let ctSI := S.aeadStatic.encrypt kES 1 st₆.handshakeHash (sI • S.g)
       let st₇ := S.mixHash st₆ (S.encodeCTStatic ctSI)
       let (st₈, kSE) := S.mixKey st₇ (sI • msg₂.ephemeral)
-      let ctP₃ := S.aeadEmpty.encrypt kSE st₈.handshakeHash ()
+      let ctP₃ := S.aeadEmpty.encrypt kSE 0 st₈.handshakeHash ()
       let st₉ := S.mixHash st₈ (S.encodeCTEmpty ctP₃)
       some (⟨ctSI, ctP₃⟩, ⟨sRPub, st₉.handshakeHash, S.split st₉⟩)
 
-/-- `Noise_XX` responder finalization on `msg₃`: decrypts `S_i`, mixes `se = e_r • S_i`,
-verifies the final AEAD payload, and splits transport keys. -/
+/-- `Noise_XX` responder finalization on `msg₃`: decrypts `S_i` at `(k_es, nonce = 1)`, mixes
+`se = e_r • S_i`, verifies the final AEAD payload at `(k_se, nonce = 0)`, and splits transport
+keys. -/
 @[expose] def resp2 (eR : ZMod q) (kES : K) (st₆ : NoiseSymmetricState K D)
     (msg₃ : NoiseXXMsg3 CTStatic CTEmpty) : Option (NoiseXXSession G K D) :=
-  match S.aeadStatic.decrypt kES st₆.handshakeHash msg₃.encStatic with
+  match S.aeadStatic.decrypt kES 1 st₆.handshakeHash msg₃.encStatic with
   | none => none
   | some sIPub =>
     let st₇ := S.mixHash st₆ (S.encodeCTStatic msg₃.encStatic)
     let (st₈, kSE) := S.mixKey st₇ (eR • sIPub)
-    match S.aeadEmpty.decrypt kSE st₈.handshakeHash msg₃.encPayload with
+    match S.aeadEmpty.decrypt kSE 0 st₈.handshakeHash msg₃.encPayload with
     | none => none
     | some () =>
       let st₉ := S.mixHash st₈ (S.encodeCTEmpty msg₃.encPayload)
@@ -328,38 +334,59 @@ variable {G K D CTStatic CTEmpty : Type} {q : ℕ} [NeZero q] [AddCommGroup G] [
 
 /-- Pure transcript-and-key builder for `Noise_XX` parameterized by the ephemeral public keys
 `(eIPub, eRPub)`, static private keys `(sI, sR)`, and explicit `(ck_ee, k_ee)` output of the `ee`
-step. -/
+step. Uses nonce `0` for `ctSR`/`ctP₂`/`ctP₃` and nonce `1` for `ctSI` (under `k_es`). -/
 @[expose] def buildFromEE (sI sR : ZMod q) (eIPub eRPub : G) (ckEE kEE : K) :
     NoiseXXTranscript G CTStatic CTEmpty × D × K × K :=
   let st₁ := S.mixHash S.initState (S.encodeGroup eIPub)
   let st₂ := S.mixHash st₁ (S.encodeGroup eRPub)
   let st₃ : NoiseSymmetricState K D := ⟨ckEE, st₂.handshakeHash⟩
-  let ctSR := S.aeadStatic.encrypt kEE st₃.handshakeHash (sR • S.g)
+  let ctSR := S.aeadStatic.encrypt kEE 0 st₃.handshakeHash (sR • S.g)
   let st₄ := S.mixHash st₃ (S.encodeCTStatic ctSR)
   let (st₅, kES) := S.mixKey st₄ (sR • eIPub)
-  let ctP₂ := S.aeadEmpty.encrypt kES st₅.handshakeHash ()
+  let ctP₂ := S.aeadEmpty.encrypt kES 0 st₅.handshakeHash ()
   let st₆ := S.mixHash st₅ (S.encodeCTEmpty ctP₂)
-  let ctSI := S.aeadStatic.encrypt kES st₆.handshakeHash (sI • S.g)
+  let ctSI := S.aeadStatic.encrypt kES 1 st₆.handshakeHash (sI • S.g)
   let st₇ := S.mixHash st₆ (S.encodeCTStatic ctSI)
   let (st₈, kSE) := S.mixKey st₇ (sI • eRPub)
-  let ctP₃ := S.aeadEmpty.encrypt kSE st₈.handshakeHash ()
+  let ctP₃ := S.aeadEmpty.encrypt kSE 0 st₈.handshakeHash ()
   let st₉ := S.mixHash st₈ (S.encodeCTEmpty ctP₃)
   (⟨⟨eIPub⟩, ⟨eRPub, ctSR, ctP₂⟩, ⟨ctSI, ctP₃⟩⟩, st₉.handshakeHash, S.split st₉)
+
+omit [NeZero q] [Fintype G] [Fintype K] [Nonempty K] in
+/-- **Execution-to-builder equivalence (`honestExec_eq_buildFromEE`)**: under AEAD correctness,
+honest 3-message `Noise_XX` execution (`honestExec`) produces the exact transcript, final handshake
+hash, and split transport keys constructed by `buildFromEE` in `noiseXXFSExperiment`. -/
+theorem honestExec_eq_buildFromEE (hS : S.aeadStatic.Correct) (hE : S.aeadEmpty.Correct)
+    (sI sR eI eR : ZMod q) :
+    let (ckEE, kEE) := S.hkdf2 S.initChainingKey ((eI * eR) • S.g)
+    let (tr, h, keys) := S.buildFromEE sI sR (eI • S.g) (eR • S.g) ckEE kEE
+    S.honestExec sI sR eI eR =
+      ⟨sI • S.g, sR • S.g, some ⟨sR • S.g, h, keys⟩, some ⟨sI • S.g, h, keys⟩, some tr⟩ := by
+  have hee : eI • (eR • S.g) = (eI * eR) • S.g := by rw [smul_smul]
+  have heeR : eR • (eI • S.g) = (eI * eR) • S.g := by rw [smul_smul, mul_comm]
+  have hes : eI • (sR • S.g) = sR • (eI • S.g) := by rw [smul_smul, smul_smul, mul_comm]
+  have hse : eR • (sI • S.g) = sI • (eR • S.g) := by rw [smul_smul, smul_smul, mul_comm]
+  rcases h1 : S.hkdf2 S.initChainingKey ((eI * eR) • S.g) with ⟨ckEE, kEE⟩
+  rcases h2 : S.hkdf2 ckEE (sR • (eI • S.g)) with ⟨ckES, kES⟩
+  rcases h3 : S.hkdf2 ckES (sI • (eR • S.g)) with ⟨ckSE, kSE⟩
+  dsimp only [NoiseAEAD.Correct] at hS hE
+  simp [honestExec, buildFromEE, init1, resp1, init2, resp2, mixKey, mixHash, split, initState,
+    hee, heeR, hes, hse, h1, h2, h3, hS, hE]
 
 /-- Pure transcript-and-key builder parameterized by `(ck_es, k_es)` after the `es` step. -/
 @[expose] def buildFromES (sI sR : ZMod q) (eIPub eRPub : G) (kEE ckES kES : K) :
     NoiseXXTranscript G CTStatic CTEmpty × D × K × K :=
   let st₁ := S.mixHash S.initState (S.encodeGroup eIPub)
   let st₂ := S.mixHash st₁ (S.encodeGroup eRPub)
-  let ctSR := S.aeadStatic.encrypt kEE st₂.handshakeHash (sR • S.g)
+  let ctSR := S.aeadStatic.encrypt kEE 0 st₂.handshakeHash (sR • S.g)
   let st₄ := S.mixHash st₂ (S.encodeCTStatic ctSR)
   let st₅ : NoiseSymmetricState K D := ⟨ckES, st₄.handshakeHash⟩
-  let ctP₂ := S.aeadEmpty.encrypt kES st₅.handshakeHash ()
+  let ctP₂ := S.aeadEmpty.encrypt kES 0 st₅.handshakeHash ()
   let st₆ := S.mixHash st₅ (S.encodeCTEmpty ctP₂)
-  let ctSI := S.aeadStatic.encrypt kES st₆.handshakeHash (sI • S.g)
+  let ctSI := S.aeadStatic.encrypt kES 1 st₆.handshakeHash (sI • S.g)
   let st₇ := S.mixHash st₆ (S.encodeCTStatic ctSI)
   let (st₈, kSE) := S.mixKey st₇ (sI • eRPub)
-  let ctP₃ := S.aeadEmpty.encrypt kSE st₈.handshakeHash ()
+  let ctP₃ := S.aeadEmpty.encrypt kSE 0 st₈.handshakeHash ()
   let st₉ := S.mixHash st₈ (S.encodeCTEmpty ctP₃)
   (⟨⟨eIPub⟩, ⟨eRPub, ctSR, ctP₂⟩, ⟨ctSI, ctP₃⟩⟩, st₉.handshakeHash, S.split st₉)
 
@@ -368,13 +395,13 @@ step. -/
     NoiseXXTranscript G CTStatic CTEmpty × D × K × K :=
   let st₁ := S.mixHash S.initState (S.encodeGroup eIPub)
   let st₂ := S.mixHash st₁ (S.encodeGroup eRPub)
-  let ctSR := S.aeadStatic.encrypt kEE st₂.handshakeHash (sR • S.g)
+  let ctSR := S.aeadStatic.encrypt kEE 0 st₂.handshakeHash (sR • S.g)
   let st₄ := S.mixHash st₂ (S.encodeCTStatic ctSR)
-  let ctP₂ := S.aeadEmpty.encrypt kES st₄.handshakeHash ()
+  let ctP₂ := S.aeadEmpty.encrypt kES 0 st₄.handshakeHash ()
   let st₆ := S.mixHash st₄ (S.encodeCTEmpty ctP₂)
-  let ctSI := S.aeadStatic.encrypt kES st₆.handshakeHash (sI • S.g)
+  let ctSI := S.aeadStatic.encrypt kES 1 st₆.handshakeHash (sI • S.g)
   let st₇ := S.mixHash st₆ (S.encodeCTStatic ctSI)
-  let ctP₃ := S.aeadEmpty.encrypt kSE st₇.handshakeHash ()
+  let ctP₃ := S.aeadEmpty.encrypt kSE 0 st₇.handshakeHash ()
   let st₉ : NoiseSymmetricState K D := ⟨ckSE, S.mixHashOp st₇.handshakeHash (S.encodeCTEmpty ctP₃)⟩
   (⟨⟨eIPub⟩, ⟨eRPub, ctSR, ctP₂⟩, ⟨ctSI, ctP₃⟩⟩, st₉.handshakeHash, S.split st₉)
 
@@ -635,7 +662,7 @@ private theorem noiseXX_fourHop_adv_le [DecidableEq G]
       arg 2
       ext kEE
       rw [← PMF.uniformOfFintype_prod]
-      simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+      simp only [pmf_norm, Function.comp_def]
     symm
     rw [PMF.bind_comm]
     refine congrArg (PMF.bind _) (funext fun sI => ?_)
@@ -669,22 +696,29 @@ private theorem noiseXX_fourHop_adv_le [DecidableEq G]
       ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_sample,
       ProbComp.eval_pure, pmf_norm] at hone
     rw [hone, ← PMF.uniformOfFintype_prod]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [pmf_norm, Function.comp_def]
   rw [← h4]
-  refine (Game.advantage_triangle _ (ProbComp.eval (PRF.realExperiment S.hkdf2 toSePRF)) _).trans
-    (add_le_add ?_ le_rfl)
-  rw [← h3]
-  refine (Game.advantage_triangle _ (ProbComp.eval (PRF.realExperiment S.hkdf2 toEsPRF)) _).trans
-    (add_le_add ?_ le_rfl)
-  refine (Game.advantage_triangle _ (ProbComp.eval (ddhRandomExperiment q S.g toDDH)) _).trans
-    (add_le_add le_rfl ?_)
-  rw [h1, ← h2]
+  have h12 : Game.advantage (ProbComp.eval (ddhRandomExperiment q S.g toDDH))
+      (ProbComp.eval (PRF.realExperiment S.hkdf2 toEsPRF)) ≤
+      KeyDerivation.advantage (PMF.uniformOfFintype G) (fun _ => ())
+        (S.hkdf2 S.initChainingKey) (PMF.uniformOfFintype (K × K))
+        (fun _ out => ProbComp.eval (toEeKDF out)) := by
+    rw [h1, ← h2]
+    exact le_rfl
+  have h23 : Game.advantage (ProbComp.eval (PRF.realExperiment S.hkdf2 toEsPRF))
+      (ProbComp.eval (PRF.realExperiment S.hkdf2 toSePRF)) ≤
+      PRF.advantage S.hkdf2 toEsPRF := by
+    rw [← h3]
+  game_trans [ProbComp.eval (ddhRandomExperiment q S.g toDDH),
+    ProbComp.eval (PRF.realExperiment S.hkdf2 toEsPRF),
+    ProbComp.eval (PRF.realExperiment S.hkdf2 toSePRF)] using [le_rfl, h12, h23, le_rfl]
   exact le_rfl
 
-/-- **Headline Theorem 3a (`noiseXX_forwardSecrecy_adv_le`) — Forward Secrecy of `Noise_XX`**:
-even if *both* static private keys `(s_i, s_r)` are compromised after the handshake completes,
-the distinguishing advantage on the split transport keys `(k₁, k₂)` is bounded in `ℝ≥0` by DDH on
-`(e_i, e_r)`, `ee` and `split` KDF advantage, and `es`/`se` PRF advantage. -/
+/-- **Headline Theorem 3a (`noiseXX_forwardSecrecy_adv_le`) — Passive Forward Secrecy of
+`Noise_XX`**: against a passive eavesdropper who compromises *both* static private keys `(s_i, s_r)`
+after an honest handshake completes, the distinguishing advantage on the split transport keys
+`(k₁, k₂)` is bounded in `ℝ≥0` by DDH on `(e_i, e_r)`, `ee` and `split` KDF advantage, and
+`es`/`se` PRF advantage. -/
 theorem noiseXX_forwardSecrecy_adv_le [DecidableEq G]
     (hg : Function.Bijective fun c : ZMod q => c • S.g)
     (A : NoiseXXFSAdversary G q K D CTStatic CTEmpty) :
@@ -764,20 +798,38 @@ theorem noiseXX_forwardSecrecy_adv_le [DecidableEq G]
       ProbComp.eval_bind, ProbComp.eval_uniform]
     pmf_swap with sI sR eI eR kEE kES
     rw [PMF.bind_comm]
-  rw [noiseXXFSAdvantage, Experiment.advantage, hReal, hIdeal]
-  refine (Game.advantage_triangle _
-    (KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
-      (PMF.uniformOfFintype (K × K))
-      (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF A keys))) _).trans
-    (add_le_add ?_ ?_)
-  · refine (Game.advantage_triangle _
+  have hFwd' : Game.advantage (ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXFSToDDH A)))
       (KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ()) S.splitOp
-        (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF A keys))) _).trans
-      (add_le_add ?_ le_rfl)
-    rw [← hSplitReal]
-    exact hFwd
-  · rw [hSplitIdeal, Game.advantage_comm]
+        (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF A keys))) ≤
+      ddhAdvantage q S.g (S.noiseXXFSToDDH A) +
+      KeyDerivation.advantage (PMF.uniformOfFintype G) (fun _ => ())
+        (S.hkdf2 S.initChainingKey) (PMF.uniformOfFintype (K × K))
+        (fun _ out => ProbComp.eval (S.noiseXXFSToEeKDF A out)) +
+      PRF.advantage S.hkdf2 (S.noiseXXFSToEsPRF A) +
+      PRF.advantage S.hkdf2 (S.noiseXXFSToSePRF A) :=
+    hSplitReal ▸ hFwd
+  have hRev' : Game.advantage
+      (KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
+        (PMF.uniformOfFintype (K × K))
+        (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF A keys)))
+      (ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXFSIdealToDDH A))) ≤
+      ddhAdvantage q S.g (S.noiseXXFSIdealToDDH A) +
+      KeyDerivation.advantage (PMF.uniformOfFintype G) (fun _ => ())
+        (S.hkdf2 S.initChainingKey) (PMF.uniformOfFintype (K × K))
+        (fun _ out => ProbComp.eval (S.noiseXXFSIdealToEeKDF A out)) +
+      PRF.advantage S.hkdf2 (S.noiseXXFSIdealToEsPRF A) +
+      PRF.advantage S.hkdf2 (S.noiseXXFSIdealToSePRF A) := by
+    rw [Game.advantage_comm, hSplitIdeal]
     exact hRev
+  rw [noiseXXFSAdvantage, Experiment.advantage, hReal, hIdeal]
+  game_trans
+    [KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ()) S.splitOp
+       (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF A keys)),
+     KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
+       (PMF.uniformOfFintype (K × K))
+       (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF A keys))]
+    using [hFwd', le_rfl, hRev']
+  exact le_rfl
 
 end ForwardSecrecy
 
@@ -807,15 +859,16 @@ variable {G K D CTStatic CTEmpty St₁ : Type} {q : ℕ} [NeZero q] [AddCommGrou
   let st₁ := S.mixHash S.initState (S.encodeGroup eAPub)
   let st₂ := S.mixHash st₁ (S.encodeGroup eRPub)
   let (st₃, kEE) := S.mixKey st₂ (eA • eRPub)
-  let ctSR := S.aeadStatic.encrypt kEE st₃.handshakeHash (sR • S.g)
+  let ctSR := S.aeadStatic.encrypt kEE 0 st₃.handshakeHash (sR • S.g)
   let st₄ := S.mixHash st₃ (S.encodeCTStatic ctSR)
   let (st₅, kES) := S.mixKey st₄ (sR • eAPub)
-  let ctP₂ := S.aeadEmpty.encrypt kES st₅.handshakeHash ()
+  let ctP₂ := S.aeadEmpty.encrypt kES 0 st₅.handshakeHash ()
   let st₆ := S.mixHash st₅ (S.encodeCTEmpty ctP₂)
   (⟨eRPub, ctSR, ctP₂⟩, st₆, kES)
 
-/-- KCI impersonation experiment: responder static key `s_r` is leaked to `A` upfront; `A` wins
-iff `resp2` accepts `msg₃` with authenticated peer static key equal to `S_i = s_i • g`. -/
+/-- Known-ephemeral KCI impersonation experiment: responder static key `s_r` is leaked to `A`
+upfront; `A` wins iff `resp2` accepts `msg₃` with authenticated peer static key equal to
+`S_i = s_i • g`. -/
 @[expose] noncomputable def noiseXXKCIExperiment
     (A : NoiseXXKCIAdversary G q CTStatic CTEmpty St₁) : Experiment := do
   let sI ← $ᵗ ZMod q
@@ -836,7 +889,7 @@ while computing `ee = e_a • E_r` without knowing `e_r`. -/
   let (eA, st₁) ← A.phase1 X sR
   let (msg₂, st₆, kES) := S.resp1FromScalar sR eA Y
   let msg₃ ← A.phase2 st₁ msg₂
-  match S.aeadStatic.decrypt kES st₆.handshakeHash msg₃.encStatic with
+  match S.aeadStatic.decrypt kES 1 st₆.handshakeHash msg₃.encStatic with
   | none => return false
   | some sIPub =>
     if sIPub ≠ X then
@@ -844,7 +897,7 @@ while computing `ee = e_a • E_r` without knowing `e_r`. -/
     else
       let st₇ := S.mixHash st₆ (S.encodeCTStatic msg₃.encStatic)
       let (_, kSE) := S.mixKey st₇ Z
-      return (S.aeadEmpty.decrypt kSE st₇.handshakeHash msg₃.encPayload).isSome
+      return (S.aeadEmpty.decrypt kSE 0 st₇.handshakeHash msg₃.encPayload).isSome
 
 /-- **Dual-PRF reduction on `se` (`noiseXXKCIToDualPRF`)**: treats `hkdf2` as a PRF keyed by its
 second argument `IKM = z ∈ G` queried at salt `ck_es ∈ K`. -/
@@ -857,7 +910,7 @@ second argument `IKM = z ∈ G` queried at salt `ck_es ∈ K`. -/
   let (eA, st₁) ← ProbOracleComp.sample (A.phase1 (sI • S.g) sR)
   let (msg₂, st₆, kES) := S.resp1FromScalar sR eA (eR • S.g)
   let msg₃ ← ProbOracleComp.sample (A.phase2 st₁ msg₂)
-  match S.aeadStatic.decrypt kES st₆.handshakeHash msg₃.encStatic with
+  match S.aeadStatic.decrypt kES 1 st₆.handshakeHash msg₃.encStatic with
   | none => return false
   | some sIPub =>
     if sIPub ≠ sI • S.g then
@@ -865,10 +918,11 @@ second argument `IKM = z ∈ G` queried at salt `ck_es ∈ K`. -/
     else
       let st₇ := S.mixHash st₆ (S.encodeCTStatic msg₃.encStatic)
       let (_, kSE) ← ProbOracleComp.query st₇.chainingKey
-      return (S.aeadEmpty.decrypt kSE st₇.handshakeHash msg₃.encPayload).isSome
+      return (S.aeadEmpty.decrypt kSE 0 st₇.handshakeHash msg₃.encPayload).isSome
 
-/-- **0-query AEAD ciphertext forger for KCI (`noiseXXKCIToAEADForge`)**: outputs `(h₇, ctP₃)`
-when `msg₃.encStatic` decrypts to `S_i`, else a default ciphertext. -/
+/-- **0-query AEAD ciphertext forger for KCI (`noiseXXKCIToAEADForge`)**: runs `A` against the
+honest responder prefix and unconditionally outputs `(h₇, msg₃.encPayload)` as a candidate forgery
+for `aeadEmpty` at nonce `0` under fresh key `k_se`. -/
 @[expose] noncomputable def noiseXXKCIToAEADForge
     (A : NoiseXXKCIAdversary G q CTStatic CTEmpty St₁) : ProbComp (D × CTEmpty) := do
   let sI ← $ᵗ ZMod q
@@ -880,11 +934,12 @@ when `msg₃.encStatic` decrypts to `S_i`, else a default ciphertext. -/
   let st₇ := S.mixHash st₆ (S.encodeCTStatic msg₃.encStatic)
   return (st₇.handshakeHash, msg₃.encPayload)
 
-/-- **Headline Theorem 3b (`noiseXX_kci_impersonation_adv_le`) — KCI-Resistance of `Noise_XX`**:
-even when the responder's own static private key `s_r` is leaked to `A` upfront, `A`'s
+/-- **Headline Theorem 3b (`noiseXX_kci_impersonation_adv_le`) — Known-Ephemeral KCI-Resistance
+of `Noise_XX`**: even when the responder's own static private key `s_r` is leaked upfront to an
+active known-ephemeral attacker `A` (choosing an explicit ephemeral scalar `e_a : ZMod q`), `A`'s
 probability of impersonating the honest initiator `S_i` is bounded in `ℝ≥0` by DDH on `(s_i, e_r)`,
 dual-PRF security of `hkdf2` keyed by the `se` DH input, and 0-query AEAD ciphertext integrity of
-`aeadEmpty`. -/
+`aeadEmpty` at nonce `0`. -/
 theorem noiseXX_kci_impersonation_adv_le
     (hg : Function.Bijective fun c : ZMod q => c • S.g)
     (A : NoiseXXKCIAdversary G q CTStatic CTEmpty St₁) :
@@ -892,7 +947,7 @@ theorem noiseXX_kci_impersonation_adv_le
       ddhAdvantage q S.g (S.noiseXXKCIToDDH A) +
       PRF.advantage (fun z ck => S.hkdf2 ck z) (S.noiseXXKCIToDualPRF A) +
       Experiment.succProbability
-        (noiseAEADZeroForgeExperiment S.aeadEmpty (S.noiseXXKCIToAEADForge A)) := by
+        (noiseAEADZeroForgeExperiment S.aeadEmpty 0 (S.noiseXXKCIToAEADForge A)) := by
   have hReal : ProbComp.eval (S.noiseXXKCIExperiment A) =
       ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXKCIToDDH A)) := by
     simp only [noiseXXKCIExperiment, ddhRealExperiment, noiseXXKCIToDDH, ProbComp.eval_bind,
@@ -908,16 +963,16 @@ theorem noiseXX_kci_impersonation_adv_le
     rw [hresp]
     refine congrArg (PMF.bind _) (funext fun msg₃ => ?_)
     simp only [resp2]
-    cases hdec : S.aeadStatic.decrypt _ _ msg₃.encStatic with
+    cases hdec : S.aeadStatic.decrypt _ 1 _ msg₃.encStatic with
     | none => rfl
     | some sIPub =>
       by_cases heq : sIPub = sI • S.g
       · subst heq
         have hse : eR • (sI • S.g) = (sI * eR) • S.g := by rw [smul_smul, mul_comm]
         simp only [ne_eq, not_true_eq_false, ↓reduceIte, mixKey, hse]
-        cases S.aeadEmpty.decrypt _ _ msg₃.encPayload <;> simp [ProbComp.eval_pure]
+        cases S.aeadEmpty.decrypt _ 0 _ msg₃.encPayload <;> simp [ProbComp.eval_pure]
       · simp only [ne_eq, heq, not_false_eq_true, ↓reduceIte]
-        cases S.aeadEmpty.decrypt _ _ msg₃.encPayload <;> simp [heq, ProbComp.eval_pure]
+        cases S.aeadEmpty.decrypt _ 0 _ msg₃.encPayload <;> simp [heq, ProbComp.eval_pure]
   have hRandEq : ProbComp.eval (ddhRandomExperiment q S.g (S.noiseXXKCIToDDH A)) =
       ProbComp.eval (PRF.realExperiment (fun z ck => S.hkdf2 ck z) (S.noiseXXKCIToDualPRF A)) := by
     have hZ : ∀ sI eR : ZMod q,
@@ -943,7 +998,7 @@ theorem noiseXX_kci_impersonation_adv_le
       congrArg (PMF.bind _) (funext fun eR =>
         congrArg (PMF.bind _) (funext fun p₁ =>
           congrArg (PMF.bind _) (funext fun msg₃ => ?_))))
-    cases S.aeadStatic.decrypt _ _ msg₃.encStatic with
+    cases S.aeadStatic.decrypt _ 1 _ msg₃.encStatic with
     | none => simp [ProbOracleComp.run_pure, pmf_norm]
     | some sIPub =>
       by_cases heq : sIPub = sI • S.g
@@ -953,7 +1008,7 @@ theorem noiseXX_kci_impersonation_adv_le
   have hIdealLe :
       Game.succProbability (ProbComp.eval (PRF.idealExperiment (S.noiseXXKCIToDualPRF A))) ≤
       Experiment.succProbability
-        (noiseAEADZeroForgeExperiment S.aeadEmpty (S.noiseXXKCIToAEADForge A)) := by
+        (noiseAEADZeroForgeExperiment S.aeadEmpty 0 (S.noiseXXKCIToAEADForge A)) := by
     rw [Experiment.succProbability, PRF.eval_idealExperiment_eq_runWith_memoize]
     simp only [noiseXXKCIToDualPRF, noiseAEADZeroForgeExperiment, noiseXXKCIToAEADForge,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbComp.eval_bind,
@@ -966,7 +1021,7 @@ theorem noiseXX_kci_impersonation_adv_le
                 (A.phase1 (sI • S.g) sR).eval.bind fun p₁ =>
                   let (msg₂, st₆, _) := S.resp1FromScalar sR p₁.1 (eR • S.g)
                   (A.phase2 p₁.2 msg₂).eval.bind fun msg₃ =>
-                    PMF.pure (S.aeadEmpty.decrypt kSE
+                    PMF.pure (S.aeadEmpty.decrypt kSE 0
                       (S.mixHash st₆ (S.encodeCTStatic msg₃.encStatic)).handshakeHash
                       msg₃.encPayload).isSome) =
         (PMF.uniformOfFintype (ZMod q)).bind (fun sI =>
@@ -976,7 +1031,7 @@ theorem noiseXX_kci_impersonation_adv_le
                 let (msg₂, st₆, _) := S.resp1FromScalar sR p₁.1 (eR • S.g)
                 (A.phase2 p₁.2 msg₂).eval.bind fun msg₃ =>
                   (PMF.uniformOfFintype K).bind fun kSE =>
-                    PMF.pure (S.aeadEmpty.decrypt kSE
+                    PMF.pure (S.aeadEmpty.decrypt kSE 0
                       (S.mixHash st₆ (S.encodeCTStatic msg₃.encStatic)).handshakeHash
                       msg₃.encPayload).isSome) := by
       pmf_swap
@@ -987,7 +1042,7 @@ theorem noiseXX_kci_impersonation_adv_le
       Game.succProbability_bind_mono_on_support _ fun p₁ _ => ?_
     rcases S.resp1FromScalar sR p₁.1 (eR • S.g) with ⟨msg₂, st₆, kES⟩
     refine Game.succProbability_bind_mono_on_support _ fun msg₃ _ => ?_
-    cases S.aeadStatic.decrypt kES st₆.handshakeHash msg₃.encStatic with
+    cases S.aeadStatic.decrypt kES 1 st₆.handshakeHash msg₃.encStatic with
     | none =>
       simp [ProbOracleComp.runWith_pure, Game.succProbability, PMF.pure_apply, pmf_norm]
     | some sIPub =>
@@ -996,28 +1051,24 @@ theorem noiseXX_kci_impersonation_adv_le
           ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, memoize, List.lookup,
           pmf_norm]
         rw [← PMF.uniformOfFintype_prod]
-        simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, PMF.bind_const]
+        simp only [pmf_norm, Function.comp_def, PMF.bind_const]
         exact le_rfl
       · simp [ne_eq, heq, ProbOracleComp.runWith_pure, Game.succProbability, PMF.pure_apply,
           pmf_norm]
-  have htri1 := Game.advantage_triangle
-    (ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXKCIToDDH A)))
-    (ProbComp.eval (ddhRandomExperiment q S.g (S.noiseXXKCIToDDH A)))
-    (PMF.pure false)
-  have htri2 := Game.advantage_triangle
-    (ProbComp.eval (PRF.realExperiment (fun z ck => S.hkdf2 ck z) (S.noiseXXKCIToDualPRF A)))
-    (ProbComp.eval (PRF.idealExperiment (S.noiseXXKCIToDualPRF A)))
-    (PMF.pure false)
-  rw [Game.advantage_pure_false, Game.advantage_pure_false] at htri1 htri2
   rw [Experiment.succProbability, hReal]
-  have h2 :
-      Game.succProbability (ProbComp.eval (ddhRandomExperiment q S.g (S.noiseXXKCIToDDH A))) ≤
-      PRF.advantage (fun z ck => S.hkdf2 ck z) (S.noiseXXKCIToDualPRF A) +
-      Experiment.succProbability
-        (noiseAEADZeroForgeExperiment S.aeadEmpty (S.noiseXXKCIToAEADForge A)) := by
+  have hDual : Game.advantage (ProbComp.eval (ddhRandomExperiment q S.g (S.noiseXXKCIToDDH A)))
+      (ProbComp.eval (PRF.idealExperiment (S.noiseXXKCIToDualPRF A))) ≤
+      PRF.advantage (fun z ck => S.hkdf2 ck z) (S.noiseXXKCIToDualPRF A) := by
     rw [hRandEq]
-    exact htri2.trans (add_le_add le_rfl hIdealLe)
-  exact (htri1.trans (add_le_add le_rfl h2)).trans_eq (by ac_rfl)
+  have hAdv : Game.advantage (ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXKCIToDDH A)))
+      (ProbComp.eval (PRF.idealExperiment (S.noiseXXKCIToDualPRF A))) ≤
+      ddhAdvantage q S.g (S.noiseXXKCIToDDH A) +
+      PRF.advantage (fun z ck => S.hkdf2 ck z) (S.noiseXXKCIToDualPRF A) := by
+    game_trans [ProbComp.eval (ddhRandomExperiment q S.g (S.noiseXXKCIToDDH A))]
+      using [le_rfl, hDual]
+    exact le_rfl
+  exact ((Game.succProbability_le_add_of_advantage_le hAdv).trans
+    (add_le_add hIdealLe le_rfl)).trans_eq (by ac_rfl)
 
 end KCI
 
@@ -1034,22 +1085,23 @@ private def noiseZMod7Scheme :
   hkdf2 ck dh := (ck + dh + 1, ck + dh + 2)
   splitOp ck := (ck + 3, ck + 4)
   aeadStatic :=
-    { encrypt := fun k ad pt => (pt + k, k + ad + pt)
-      decrypt := fun k ad ct =>
-        let pt := ct.1 - k
-        if ct.2 = k + ad + pt then some pt else none }
+    { encrypt := fun k n ad pt => (pt + k + (n : ZMod 7), k + (n : ZMod 7) + ad + pt)
+      decrypt := fun k n ad ct =>
+        let pt := ct.1 - k - (n : ZMod 7)
+        if ct.2 = k + (n : ZMod 7) + ad + pt then some pt else none }
   aeadEmpty :=
-    { encrypt := fun k ad _ => (k + ad, k + ad + 1)
-      decrypt := fun k ad ct => if ct = (k + ad, k + ad + 1) then some () else none }
+    { encrypt := fun k n ad _ => (k + (n : ZMod 7) + ad, k + (n : ZMod 7) + ad + 1)
+      decrypt := fun k n ad ct =>
+        if ct = (k + (n : ZMod 7) + ad, k + (n : ZMod 7) + ad + 1) then some () else none }
   encodeGroup x := [⟨x.val, lt_trans x.val_lt (by decide)⟩]
   encodeCTStatic p :=
     [⟨p.1.val, lt_trans p.1.val_lt (by decide)⟩, ⟨p.2.val, lt_trans p.2.val_lt (by decide)⟩]
   encodeCTEmpty p :=
     [⟨p.1.val, lt_trans p.1.val_lt (by decide)⟩, ⟨p.2.val, lt_trans p.2.val_lt (by decide)⟩]
 
-/-- Concrete non-vacuity witness on prime-order `G = ZMod 7` (`g = 1`): verifies AEAD correctness,
-`noiseXX_honest_agreement`, `noiseXX_forwardSecrecy_adv_le`, and
-`noiseXX_kci_impersonation_adv_le`. -/
+/-- Concrete non-vacuity witness on prime-order `G = ZMod 7` (`g = 1`): verifies nonce-indexed AEAD
+correctness, `noiseXX_honest_agreement`, `honestExec_eq_buildFromEE`,
+`noiseXX_forwardSecrecy_adv_le`, and `noiseXX_kci_impersonation_adv_le`. -/
 private example :
     let S := noiseZMod7Scheme
     let A : NoiseXXScheme.NoiseXXFSAdversary (ZMod 7) 7 (ZMod 7) (ZMod 7)
@@ -1065,9 +1117,11 @@ private example :
       (∃ bound : ℝ≥0, S.noiseXXFSAdvantage A ≤ bound) ∧
       (∃ bound : ℝ≥0, Experiment.succProbability (S.noiseXXKCIExperiment K) ≤ bound) := by
   intro S A K
-  have hS : S.aeadStatic.Correct := fun k ad pt => by
-    simp [S, noiseZMod7Scheme, add_sub_cancel_right]
-  have hE : S.aeadEmpty.Correct := fun k ad pt => by
+  have hS : S.aeadStatic.Correct := fun k n ad pt => by
+    simp only [S, noiseZMod7Scheme]
+    have hpt : pt + k + (n : ZMod 7) - k - (n : ZMod 7) = pt := by ring
+    simp [hpt]
+  have hE : S.aeadEmpty.Correct := fun k n ad pt => by
     cases pt
     simp [S, noiseZMod7Scheme]
   have hbi : Function.Bijective fun c : ZMod 7 => c • S.g :=
