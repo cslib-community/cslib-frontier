@@ -865,103 +865,8 @@ private theorem applyOracle_step_move {K : ℕ} {outT flagT : Fin K} {oracle : L
       (List.append_nil _))
     (funext fun _ => rfl)
 
-/-- Specification of `applyOracleAction` on a `.halt b` action word. -/
-private theorem oracleCatRuns_applyOracleAction_halt {K : ℕ} {outT flagT : Fin K}
-    (hne : outT ≠ flagT) {oracle : List Bool → Bool} {w : List Bool} {s cb qLen : ℕ}
-    (hs : 2 ≤ s) {inPos : Fin (w.length + 2)} {ws : Fin K → List Bool} {b : Bool}
-    (hout : ws outT = [false, false, b]) (hflag : ws flagT = [true])
-    {catTape : ℤ → Option Bool} {catPos : ℤ} (hbin : IsBinaryCatalytic cb catTape catPos)
-    {out qBuf ans : List Bool} (hq : qBuf.length ≤ qLen) :
-    OracleCatRuns (applyOracleAction outT flagT) oracle s cb qLen
-      (oracleCatCfg w none inPos ws catTape catPos out qBuf ans)
-      (oracleCatCfg w none inPos (Function.update ws flagT []) catTape catPos (out ++ [b])
-        qBuf ans) 4 0 := by
-  let tm := applyOracleAction outT flagT
-  let tp0 : Fin (K + 1) → ℤ → Option Bool := Fin.lastCases catTape fun i => tapeOfList (ws i)
-  let tp1 : Fin (K + 1) → ℤ → Option Bool :=
-    Fin.lastCases catTape fun i => tapeOfList (Function.update ws flagT [] i)
-  let ch : Unit → MultiTapeMachine.Channel Bool := fun _ => ⟨qBuf, ans, 0⟩
-  have hneC : outT.castSucc ≠ flagT.castSucc := (Fin.castSucc_injective K).ne hne
-  have hneL : outT.castSucc ≠ Fin.last K := Fin.castSucc_ne_last outT
-  have hneFL : flagT.castSucc ≠ Fin.last K := Fin.castSucc_ne_last flagT
-  have hbin0 : IsBinaryCatalytic cb (tp0 (Fin.last K)) catPos := by simpa [tp0] using hbin
-  have hbin1 : IsBinaryCatalytic cb (tp1 (Fin.last K)) catPos := by simpa [tp1] using hbin
-  have s0 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
-    w inPos tp0 0 1 catPos out qBuf ans (q := .readTag0) (q' := some (.readTag1 false))
-    (d := 1) (qSym := none) rfl (by
-      dsimp only [applyOracleAction]
-      rw [oracleWork_read_out hout (p := 0) (idx := 0) rfl (by simp)]
-      simp)
-  have s1 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
-    w inPos tp0 1 2 catPos out qBuf ans (q := .readTag1 false) (q' := some .readHalt)
-    (d := 1) (qSym := none) rfl (by
-      dsimp only [applyOracleAction]
-      rw [oracleWork_read_out hout (p := 1) (idx := 1) rfl (by simp)]
-      simp)
-  have s3 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
-    w inPos tp1 1 0 catPos (out ++ [b]) qBuf ans (q := .rew1) (q' := none) (d := -1)
-    (qSym := none) rfl rfl
-  have s2_step : stepWithOracle tm oracle
-      ⟨catWorkCfg w (some .readHalt) inPos tp0 outT 2 catPos out, ch⟩ =
-      ⟨catWorkCfg w (some .rew1) inPos tp1 outT 1 catPos (out ++ [b]), ch⟩ := by
-    have hr := oracleWork_read_out (w := w) (inPos := inPos) (catTape := catTape)
-      (catPos := catPos) (out := out) (q := some ApplyOracleState.readHalt) hout (p := 2)
-      (idx := 2) rfl (by simp)
-    dsimp only [stepWithOracle, tm, applyOracleAction, tp0]
-    rw [hr]
-    simp only [catWorkCfg, Config.step, Action.apply, Option.getD_some, Option.toList_none,
-      Option.toList_some, List.append_nil, SignType.coe_zero, add_zero]
-    refine MultiTapeMachine.Config.ext (Cfg.ext rfl (moveInputPos_zero inPos) (funext fun i => ?_)
-      (funext fun i => ?_) rfl) (funext fun _ => rfl)
-    · induction i using Fin.lastCases with
-      | last => simp [tp1, hneL.symm, hneFL.symm]
-      | cast i =>
-        by_cases hif : i = flagT
-        · subst hif
-          simp only [tp1, Function.update_of_ne hneC.symm, Function.update_self,
-            Fin.lastCases_castSucc, hflag]
-          funext z
-          cases z with
-          | negSucc _ => simp [tapeOfList]
-          | ofNat n =>
-            cases n with
-            | zero => simp [tapeOfList]
-            | succ n =>
-              rw [Int.ofNat_eq_natCast, Function.update_of_ne (by omega : ((n + 1 : ℕ) : ℤ) ≠ 0)]
-              simp [tapeOfList]
-        · by_cases hio : i = outT
-          · subst hio
-            simp [tp1, hif]
-          · simp [tp1, (Fin.castSucc_injective K).ne hio,
-              (Fin.castSucc_injective K).ne hif, hif]
-    · induction i using Fin.lastCases with
-      | last => simp [hneL.symm, hneFL.symm]
-      | cast i =>
-        by_cases hio : i = outT
-        · subst hio
-          simp
-        · by_cases hif : i = flagT
-          · subst hif
-            simp [(Fin.castSucc_injective K).ne hio]
-          · simp [(Fin.castSucc_injective K).ne hio, (Fin.castSucc_injective K).ne hif]
-  have s2_q : oracleQueryCount tm oracle 1
-      ⟨catWorkCfg w (some .readHalt) inPos tp0 outT 2 catPos out, ch⟩ ≤ 0 := by
-    simp [oracleQueryCount, runConfigFrom, tm, applyOracleAction, catWorkCfg]
-  simp only [Option.toList_none, List.append_nil] at s0 s1 s3
-  have hsteps : OracleCatSteps tm oracle s cb qLen
-      ⟨catWorkCfg w (some .readTag0) inPos tp0 outT 0 catPos out, ch⟩
-      ⟨catWorkCfg w none inPos tp1 outT 0 catPos (out ++ [b]), ch⟩ 4 0 :=
-    .step s0.1 s0.2 ⟨catSafe_catWorkCfg (by omega) hbin0, hq, rfl⟩ <|
-    .step s1.1 s1.2 ⟨catSafe_catWorkCfg (by omega) hbin0, hq, rfl⟩ <|
-    .step s2_step s2_q ⟨catSafe_catWorkCfg (by omega) hbin0, hq, rfl⟩ <|
-    .step s3.1 s3.2 ⟨catSafe_catWorkCfg (by omega) hbin1, hq, rfl⟩ <|
-    .refl ⟨catSafe_catWorkCfg (by omega) hbin1, hq, rfl⟩
-  refine hsteps.toRuns ?_ ?_
-  · exact MultiTapeMachine.Config.ext (catWorkCfg_zero ..) rfl
-  · exact MultiTapeMachine.Config.ext (catWorkCfg_zero ..).symm rfl
-
-/-- Shared two-step header read (`readTag0 → readTag1 → q₂`) for `.emitQueryBit` and
-`.submitQuery` on `applyOracleAction`. -/
+/-- Shared two-step header read (`readTag0 → readTag1 → q₂`) for all `applyOracleAction`
+handlers (`.halt`, `.emitQueryBit`, `.submitQuery`, `.cont`). -/
 private theorem applyOracle_readTag01 {K : ℕ} {outT flagT : Fin K} {oracle : List Bool → Bool}
     (w : List Bool) (inPos : Fin (w.length + 2)) {ws : Fin K → List Bool} {b0 b1 : Bool}
     {tail : List Bool} (hout : ws outT = b0 :: b1 :: tail)
@@ -1000,6 +905,87 @@ private theorem applyOracle_readTag01 {K : ℕ} {outT flagT : Fin K} {oracle : L
       cases b0 <;> cases b1 <;> cases hmatch <;> rfl)
   simp only [Option.toList_none, List.append_nil] at s0 s1
   exact ⟨s0, s1⟩
+
+/-- Specification of `applyOracleAction` on a `.halt b` action word. -/
+private theorem oracleCatRuns_applyOracleAction_halt {K : ℕ} {outT flagT : Fin K}
+    (hne : outT ≠ flagT) {oracle : List Bool → Bool} {w : List Bool} {s cb qLen : ℕ}
+    (hs : 2 ≤ s) {inPos : Fin (w.length + 2)} {ws : Fin K → List Bool} {b : Bool}
+    (hout : ws outT = [false, false, b]) (hflag : ws flagT = [true])
+    {catTape : ℤ → Option Bool} {catPos : ℤ} (hbin : IsBinaryCatalytic cb catTape catPos)
+    {out qBuf ans : List Bool} (hq : qBuf.length ≤ qLen) :
+    OracleCatRuns (applyOracleAction outT flagT) oracle s cb qLen
+      (oracleCatCfg w none inPos ws catTape catPos out qBuf ans)
+      (oracleCatCfg w none inPos (Function.update ws flagT []) catTape catPos (out ++ [b])
+        qBuf ans) 4 0 := by
+  let tm := applyOracleAction outT flagT
+  let tp0 : Fin (K + 1) → ℤ → Option Bool := Fin.lastCases catTape fun i => tapeOfList (ws i)
+  let tp1 : Fin (K + 1) → ℤ → Option Bool :=
+    Fin.lastCases catTape fun i => tapeOfList (Function.update ws flagT [] i)
+  let ch : Unit → MultiTapeMachine.Channel Bool := fun _ => ⟨qBuf, ans, 0⟩
+  have hneC : outT.castSucc ≠ flagT.castSucc := (Fin.castSucc_injective K).ne hne
+  have hneL : outT.castSucc ≠ Fin.last K := Fin.castSucc_ne_last outT
+  have hneFL : flagT.castSucc ≠ Fin.last K := Fin.castSucc_ne_last flagT
+  have hbin0 : IsBinaryCatalytic cb (tp0 (Fin.last K)) catPos := by simpa [tp0] using hbin
+  have hbin1 : IsBinaryCatalytic cb (tp1 (Fin.last K)) catPos := by simpa [tp1] using hbin
+  obtain ⟨s0, s1⟩ := applyOracle_readTag01 (outT := outT) (flagT := flagT) (oracle := oracle)
+    w inPos hout catTape catPos out qBuf ans (some .readHalt) 1 2 rfl rfl
+  have s3 := applyOracle_step_move (outT := outT) (flagT := flagT) (oracle := oracle)
+    w inPos tp1 1 0 catPos (out ++ [b]) qBuf ans (q := .rew1) (q' := none) (d := -1)
+    (qSym := none) rfl rfl
+  have s2_step : stepWithOracle tm oracle
+      ⟨catWorkCfg w (some .readHalt) inPos tp0 outT 2 catPos out, ch⟩ =
+      ⟨catWorkCfg w (some .rew1) inPos tp1 outT 1 catPos (out ++ [b]), ch⟩ := by
+    have hr := oracleWork_read_out (w := w) (inPos := inPos) (catTape := catTape)
+      (catPos := catPos) (out := out) (q := some ApplyOracleState.readHalt) hout (p := 2)
+      (idx := 2) rfl (by simp)
+    dsimp only [stepWithOracle, tm, applyOracleAction, tp0]
+    rw [hr]
+    simp only [catWorkCfg, Config.step, Action.apply, Option.getD_some, Option.toList_none,
+      Option.toList_some, List.append_nil, SignType.coe_zero, add_zero]
+    refine MultiTapeMachine.Config.ext (Cfg.ext rfl (moveInputPos_zero inPos) (funext fun i => ?_)
+      (funext fun i => ?_) rfl) (funext fun _ => rfl)
+    · induction i using Fin.lastCases with
+      | last => simp [tp1, hneL.symm, hneFL.symm]
+      | cast i =>
+        by_cases hif : i = flagT
+        · subst hif
+          simp only [tp1, Function.update_of_ne hneC.symm, Function.update_self,
+            Fin.lastCases_castSucc, hflag]
+          funext z
+          cases z with
+          | negSucc _ => simp [tapeOfList]
+          | ofNat n =>
+            cases n with
+            | zero => simp [tapeOfList]
+            | succ n =>
+              rw [Int.ofNat_eq_natCast, Function.update_of_ne (by omega : ((n + 1 : ℕ) : ℤ) ≠ 0)]
+              simp [tapeOfList]
+        · by_cases hio : i = outT
+          · subst hio; simp [tp1, hif]
+          · simp [tp1, (Fin.castSucc_injective K).ne hio, (Fin.castSucc_injective K).ne hif, hif]
+    · induction i using Fin.lastCases with
+      | last => simp [hneL.symm, hneFL.symm]
+      | cast i =>
+        by_cases hio : i = outT
+        · subst hio; simp
+        · by_cases hif : i = flagT
+          · subst hif; simp [hneC.symm]
+          · simp [(Fin.castSucc_injective K).ne hio, (Fin.castSucc_injective K).ne hif]
+  have s2_q : oracleQueryCount tm oracle 1
+      ⟨catWorkCfg w (some .readHalt) inPos tp0 outT 2 catPos out, ch⟩ ≤ 0 := by
+    simp [oracleQueryCount, runConfigFrom, tm, applyOracleAction, catWorkCfg]
+  simp only [Option.toList_none, List.append_nil] at s3
+  have hsteps : OracleCatSteps tm oracle s cb qLen
+      ⟨catWorkCfg w (some .readTag0) inPos tp0 outT 0 catPos out, ch⟩
+      ⟨catWorkCfg w none inPos tp1 outT 0 catPos (out ++ [b]), ch⟩ 4 0 :=
+    .step s0.1 s0.2 ⟨catSafe_catWorkCfg (by omega) hbin0, hq, rfl⟩ <|
+    .step s1.1 s1.2 ⟨catSafe_catWorkCfg (by omega) hbin0, hq, rfl⟩ <|
+    .step s2_step s2_q ⟨catSafe_catWorkCfg (by omega) hbin0, hq, rfl⟩ <|
+    .step s3.1 s3.2 ⟨catSafe_catWorkCfg (by omega) hbin1, hq, rfl⟩ <|
+    .refl ⟨catSafe_catWorkCfg (by omega) hbin1, hq, rfl⟩
+  refine hsteps.toRuns ?_ ?_
+  · exact MultiTapeMachine.Config.ext (catWorkCfg_zero ..) rfl
+  · exact MultiTapeMachine.Config.ext (catWorkCfg_zero ..).symm rfl
 
 /-- Specification of `applyOracleAction` on an `.emitQueryBit` action word. -/
 private theorem oracleCatRuns_applyOracleAction_emit {K : ℕ} (outT flagT : Fin K)
@@ -1178,13 +1164,13 @@ private theorem oracleCatRuns_applyOracleAction_cont {K : ℕ} (outT flagT : Fin
         (oracleWork_read_out (w := w) (inPos := inPos) (catTape := catTape) (catPos := catPos)
           (out := out) (q := some q) hout hp (by simp; omega)).symm
     exact hM hpa hbin0 hp' (hupd ▸ htr) hrest
+  obtain ⟨s0, s1⟩ := applyOracle_readTag01 (outT := outT) (flagT := flagT) (oracle := oracle)
+    w inPos hout catTape catPos out qBuf ans (some .readId0) 1 2 rfl rfl
   have hsteps : OracleCatSteps tm oracle s cb qLen
       ⟨catWorkCfg w (some .readTag0) inPos tp0 outT 0 catPos out, ch⟩
       ⟨catWorkCfg w none inPos' tp' outT 0 catPos' out, ch⟩ 12 0 :=
-    hR (idx := 0) (q' := some (.readTag1 true)) (d := 1) rfl (by omega) (by omega) rfl
-      (by simp [tm, applyOracleAction]) <|
-    hR (idx := 1) (q' := some .readId0) (d := 1) rfl (by omega) (by omega) rfl
-      (by simp [tm, applyOracleAction]) <|
+    .step s0.1 s0.2 ⟨catSafe_catWorkCfg (by omega) hbin0, hq, rfl⟩ <|
+    .step s1.1 s1.2 ⟨catSafe_catWorkCfg (by omega) hbin0, hq, rfl⟩ <|
     hR (idx := 2) (q' := some (.readId1 idir.bit0)) (d := 1) rfl (by omega) (by omega) rfl
       (by simp [tm, applyOracleAction]) <|
     hR (idx := 3) (q' := some (.readFlip idir.bit0 idir.bit1)) (d := 1) rfl (by omega) (by omega)

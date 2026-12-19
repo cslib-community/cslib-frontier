@@ -1578,6 +1578,39 @@ private theorem ptmStepHitsRank_exact {k : ℕ} {State : Type} [Fintype State]
     rw [hx'_eq, hbr]
     simp
 
+/-- Exact accepting-indicator evaluation of the last column of `ptmTreeMatrix` at any ranked
+vertex in the Euler tour. -/
+theorem ptmTreeMatrix_last_eq {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    {w τ : List Bool} {s c K : ℕ} {cfg : Cfg (k + 1) Bool State w}
+    (hwin : CleanInWindow s cfg)
+    (hcat : IsBinaryCatalytic c (cfg.workTapes (Fin.last k)) (cfg.workTapePos (Fin.last k)))
+    {u : Fin K} {tu : ℕ}
+    (htu : tu < 2 * ((ptmForest M eS w s c).treeFinset (encodeCatTape c (catalyticTape τ))).card)
+    (hteq : (ptmForest M eS w s c).tourNext^[tu]
+        ((none, encodeCatTape c (catalyticTape τ)), true) =
+      (encodeVertex eS cfg hwin hcat, true))
+    (hcnt : (ptmForest M eS w s c).enterCount
+        ((none, encodeCatTape c (catalyticTape τ)), true) tu = u.val) :
+    ptmTreeMatrix M eS w s c (encodeCatTape c (catalyticTape τ)) K u.castSucc (Fin.last K) =
+      if cfg.Halted ∧ cfg.output = [true] then 1 else 0 := by
+  set F := ptmForest M eS w s c
+  set τFn := encodeCatTape c (catalyticTape τ)
+  have hrv : rankVertex F τFn u.val = some (encodeVertex eS cfg hwin hcat) := by
+    rw [rankVertex_eq_some_of_tourStep F htu (by rw [hteq]) hcnt, hteq]
+  have hst_iff : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = 0 ↔ cfg.Halted := by
+    rw [wState_encodeCleanCfg]
+    cases hq : cfg.state <;> simp [Cfg.Halted, hq]
+  have hout_iff : wOut (Fintype.card State) (encodeCleanCfg eS s c cfg) = 1 ↔
+      cfg.output = [true] := by
+    rw [wOut_encodeCleanCfg, ← OutputSummary.ofList_eq_accept_iff]
+    cases OutputSummary.ofList cfg.output <;> simp
+  dsimp only [ptmTreeMatrix]
+  simp only [Matrix.of_apply, Fin.val_castSucc, u.isLt, ↓reduceIte, Fin.val_last, lt_self_iff_false]
+  change (match rankVertex F τFn u.val with | _ => _) = _
+  rw [hrv]
+  simp only [encodeVertex, hst_iff, hout_iff]
+
 /-- Helper: inductive step counting accepting `m`-coin strings from any reachable configuration. -/
 private theorem ptmTreeMatrix_mulVec_accept {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1601,23 +1634,8 @@ private theorem ptmTreeMatrix_mulVec_accept {k : ℕ} {State : Type} [Fintype St
   induction m with
   | zero =>
     intro coins₀ u tu cfg htu hteq hucnt
-    have hrv : rankVertex F τFn u.val =
-        some (encodeVertex eS cfg (hval.1 coins₀).1 (hval.1 coins₀).2) := by
-      rw [rankVertex_eq_some_of_tourStep F htu (by rw [hteq]) hucnt, hteq]
-    have hst_iff : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = 0 ↔ cfg.Halted := by
-      rw [wState_encodeCleanCfg]
-      cases hq : cfg.state <;> simp [Cfg.Halted, hq]
-    have hout_iff : wOut (Fintype.card State) (encodeCleanCfg eS s c cfg) = 1 ↔
-        cfg.output = [true] := by
-      rw [wOut_encodeCleanCfg, ← OutputSummary.ofList_eq_accept_iff]
-      cases OutputSummary.ofList cfg.output <;> simp
-    have heu : e u = if cfg.Halted ∧ cfg.output = [true] then 1 else 0 := by
-      dsimp only [e, A, ptmTreeMatrix]
-      simp only [Matrix.of_apply, Fin.val_castSucc, u.isLt, ↓reduceIte, Fin.val_last,
-        lt_self_iff_false]
-      change (match rankVertex F τFn u.val with | _ => _) = _
-      rw [hrv]
-      simp only [encodeVertex, hst_iff, hout_iff]
+    have heu : e u = if cfg.Halted ∧ cfg.output = [true] then 1 else 0 :=
+      ptmTreeMatrix_last_eq M eS (hval.1 coins₀).1 (hval.1 coins₀).2 htu hteq hucnt
     rw [pow_zero, Matrix.one_mulVec, heu]
     unfold MultiTapePTM.acceptCoinsFrom
     split_ifs with h

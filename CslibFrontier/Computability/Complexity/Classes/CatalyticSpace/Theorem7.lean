@@ -355,13 +355,13 @@ private theorem thm7Cert_cnspace {α : Type} {k : ℕ} {State : Type} [Finite St
     thm7Cert_transport ntm.choiceTable eS hsmall hvalM htStart heqStart hcntStart
   exact thm7Cert_of_escapeLang (enc := enc) (A := A) (s := s) (c := c) ntm.choiceTable eS
     MatWalkReachLang a s' σ K hK hsmall iStart tStart T hvalM htStart heqStart hcntStart oracle hadm
-    (fun hrow => mem_MatWalkReachLang_enc_false (by omega) iStart _ hrow)
+    (fun hrow => mem_MatWalkReachLang_enc_false iStart _ hrow)
     (fun hfull' hrow => by
       have hiff := ptmTreeMatrix_cnspace_iff ntm eS hdec a (List.ofFn σ) (by simp)
         hsm' (le_refl K) ht' heq' hcnt' hfull'
       dsimp only at hiff
       rw [hτEnc] at hiff
-      rw [mem_MatWalkReachLang_enc_true (by omega) iStart _ hrow, ptmTreeAcceptVec_eq_mod_two]
+      rw [mem_MatWalkReachLang_enc_true iStart _ hrow, ptmTreeAcceptVec_eq_mod_two]
       exact hiff.symm)
 
 private theorem thm7Cert_cocnspace {α : Type} {k : ℕ} {State : Type} [Finite State]
@@ -372,7 +372,7 @@ private theorem thm7Cert_cocnspace {α : Type} {k : ℕ} {State : Type} [Finite 
     (hdec : DecidesCatalyticallyNTM ntm enc Aᶜ (fun a => s (enc a).length)
       (fun a => c (enc a).length))
     (a : α) (s' : ℕ) (_hs' : s' ≤ s (enc a).length) (σ : Fin (c (enc a).length) → Bool) (K : ℕ)
-    (hK : 4 ≤ K)
+    (_hK : 4 ≤ K)
     (hsmall : ((ptmForest ntm.choiceTable eS (enc a) s' (c (enc a).length)).treeFinset σ).card < K)
     (iStart : Fin K) (tStart T : ℕ)
     (hvalM : CatalyticPTMValid ntm.choiceTable (enc a) (List.ofFn σ) (s (enc a).length)
@@ -393,14 +393,13 @@ private theorem thm7Cert_cocnspace {α : Type} {k : ℕ} {State : Type} [Finite 
     (s' = s (enc a).length → oracle (encMatWalkQuery false K iStart.val Amat) = true) := by
   intro Amat
   have hτEnc := encodeCatTape_catalyticTape_ofFn σ
-  obtain ⟨hsm', ht', heq', hcnt', hrow, hstayLe⟩ :=
+  obtain ⟨hsm', ht', heq', hcnt', hrow, _⟩ :=
     thm7Cert_transport ntm.choiceTable eS hsmall hvalM htStart heqStart hcntStart
   have hor_iff (x : List Bool) : oracle x = true ↔ x ∈ MatWalkCoReachLang :=
     (PromiseProblem.solvedBy_ofSet.mp hadm x).symm
   constructor
   · intro htrue
-    have hfull := (mem_MatWalkCoReachLang_enc_false (by omega) iStart Amat hrow hstayLe).mp
-      ((hor_iff _).mp htrue)
+    have hfull := (mem_MatWalkCoReachLang_enc_false iStart Amat hrow).mp ((hor_iff _).mp htrue)
     have hfull' : ((ptmTreeSub ntm.choiceTable eS (enc a) s' (c (enc a).length)
         (encodeCatTape (c (enc a).length) (catalyticTape (List.ofFn σ))) K ^ K) *ᵥ
         fun _ => 1) iStart = 2 ^ K := by rwa [hτEnc]
@@ -409,7 +408,7 @@ private theorem thm7Cert_cocnspace {α : Type} {k : ℕ} {State : Type} [Finite 
     dsimp only at hiff
     rw [hτEnc] at hiff
     classical
-    rw [Bool.eq_iff_iff, hor_iff, mem_MatWalkCoReachLang_enc_true (by omega) iStart Amat hrow,
+    rw [Bool.eq_iff_iff, hor_iff, mem_MatWalkCoReachLang_enc_true iStart Amat hrow,
       ptmTreeAcceptVec_eq_mod_two, decide_eq_true_iff]
     have hcompl : a ∈ A ↔ a ∉ Aᶜ := by simp
     rw [hcompl, hiff]
@@ -419,8 +418,7 @@ private theorem thm7Cert_cocnspace {α : Type} {k : ℕ} {State : Type} [Finite 
     subst hsEq
     have hfull := stayCount_full_of_valid (m := K) ntm.choiceTable eS hvalM hsm' ht' heq' hcnt'
     rw [hτEnc] at hfull
-    exact (hor_iff _).mpr ((mem_MatWalkCoReachLang_enc_false (by omega) iStart Amat hrow
-      hstayLe).mpr hfull)
+    exact (hor_iff _).mpr ((mem_MatWalkCoReachLang_enc_false iStart Amat hrow).mpr hfull)
 
 private theorem thm7Cert_cbpspace {α : Type} {k : ℕ} {State : Type} [Fintype State]
     {enc : α ↪ List Bool} {A : Set α} {s c : ℕ → ℕ} (M : MultiTapePTM (k + 1) Bool State)
@@ -428,7 +426,7 @@ private theorem thm7Cert_cbpspace {α : Type} {k : ℕ} {State : Type} [Fintype 
     (hdec : DecidesCatalyticallyBP M enc A (fun a => s (enc a).length)
       (fun a => c (enc a).length))
     (a : α) (s' : ℕ) (_hs' : s' ≤ s (enc a).length) (σ : Fin (c (enc a).length) → Bool) (K : ℕ)
-    (hK : 4 ≤ K)
+    (_hK : 4 ≤ K)
     (hsmall : ((ptmForest M eS (enc a) s' (c (enc a).length)).treeFinset σ).card < K)
     (iStart : Fin K) (tStart T : ℕ)
     (hvalM : CatalyticPTMValid M (enc a) (List.ofFn σ) (s (enc a).length) (c (enc a).length) T)
@@ -453,7 +451,7 @@ private theorem thm7Cert_cbpspace {α : Type} {k : ℕ} {State : Type} [Fintype 
     have hstay : 10 * 2 ^ K <
         12 * ((ptmTreeSub M eS (enc a) s' (c (enc a).length) σ K ^ K) *ᵥ fun _ => 1) iStart := by
       by_contra hle
-      have hno := (enc_MatWalkBPPromise_false (by omega) iStart Amat hrow).2 (not_lt.mp hle)
+      have hno := (enc_MatWalkBPPromise_false iStart Amat hrow).2 (not_lt.mp hle)
       have hf := hadm.2 _ hno
       rw [htrue] at hf
       cases hf
@@ -463,7 +461,7 @@ private theorem thm7Cert_cbpspace {α : Type} {k : ℕ} {State : Type} [Fintype 
     obtain ⟨hyes, hno⟩ := ptmTreeMatrix_cbpspace_bounds M eS hdec a (List.ofFn σ) (by simp)
       hsm' (le_refl K) ht' heq' hcnt' hstay'
     rw [hτEnc] at hyes hno
-    have hpr := enc_MatWalkBPPromise_true (by omega) iStart Amat hrow
+    have hpr := enc_MatWalkBPPromise_true iStart Amat hrow
     rw [ptmTreeAcceptVec_eq_mod_two] at hpr
     classical
     by_cases ha : a ∈ A
@@ -473,7 +471,7 @@ private theorem thm7Cert_cbpspace {α : Type} {k : ℕ} {State : Type} [Fintype 
     subst hsEq
     have hfull := stayCount_full_of_valid (m := K) M eS hvalM hsm' ht' heq' hcnt'
     rw [hτEnc] at hfull
-    exact hadm.1 _ ((enc_MatWalkBPPromise_false (by omega) iStart Amat hrow).1 hfull)
+    exact hadm.1 _ ((enc_MatWalkBPPromise_false iStart Amat hrow).1 hfull)
 
 private theorem thm7Cert_cprspace {α : Type} {k : ℕ} {State : Type} [Fintype State]
     {enc : α ↪ List Bool} {A : Set α} {s c : ℕ → ℕ} (M : MultiTapePTM (k + 1) Bool State)
@@ -502,13 +500,13 @@ private theorem thm7Cert_cprspace {α : Type} {k : ℕ} {State : Type} [Fintype 
     thm7Cert_transport M eS hsmall hvalM htStart heqStart hcntStart
   exact thm7Cert_of_escapeLang (enc := enc) (A := A) (s := s) (c := c) M eS MatWalkPrLang a s' σ K
     hK hsmall iStart tStart T hvalM htStart heqStart hcntStart oracle hadm
-    (fun hrow => mem_MatWalkPrLang_enc_false (by omega) iStart _ hrow)
+    (fun hrow => mem_MatWalkPrLang_enc_false iStart _ hrow)
     (fun hfull' hrow => by
       have hiff := ptmTreeMatrix_cprspace_iff M eS hdec a (List.ofFn σ) (by simp)
-        hsm' (le_refl K) (by omega) ht' heq' hcnt' hfull'
+        hsm' (le_refl K) ht' heq' hcnt' hfull'
       dsimp only at hiff
       rw [hτEnc] at hiff
-      rw [mem_MatWalkPrLang_enc_true (by omega) iStart _ hrow, ptmTreeAcceptVec_eq_mod_two]
+      rw [mem_MatWalkPrLang_enc_true iStart _ hrow, ptmTreeAcceptVec_eq_mod_two]
       exact hiff.symm)
 
 /-- **KMPS Theorem 7 (`CNSPACE`)**: for all `log n ≤ s(n) ≤ c(n) ≤ 2 ^ s(n)` (with no
@@ -516,12 +514,12 @@ space-constructibility assumption), `CNSPACE(s, c)` reduces into `CSPACE(O(s), O
 queries of length `2 ^ (O(s))` to the `NL` oracle `MatWalkReachLang`
 ([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §3, Theorem 7). -/
 theorem CNSPACE_subset_CSPACEWithNLOracle {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n) (hc : ∀ n, c n ≤ 2 ^ s n)
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
     {A : Set α} (hA : A ∈ CNSPACE enc s c) :
     ∃ (O : Set (List Bool)) (_ : O ∈ NL encBits) (D D_c D_q : ℕ),
       A ∈ CSPACEWithOracle enc (fun n => D * (s n + 1)) (fun n => D_c * (c n + 1))
         (fun n => 2 ^ (D_q * (s n + 1))) O := by
-  rcases hA with ⟨_, k, State, hFin, ntm, hdec⟩
+  rcases hA with ⟨hc, k, State, hFin, ntm, hdec⟩
   let _ : Fintype (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State) := Fintype.ofFinite _
   let eS := Fintype.equivFin (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)
   obtain ⟨D, D_c, D_q, hmem⟩ := mem_CSPACEWithPromiseOracle_kmpsThm7 (A := A) (s := s) (c := c)
@@ -537,12 +535,12 @@ space-constructibility assumption), `coCNSPACE(s, c)` reduces into `CSPACE(O(s),
 queries of length `2 ^ (O(s))` to the `coNL` oracle `MatWalkCoReachLang`
 ([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §3, Theorem 7). -/
 theorem coCNSPACE_subset_CSPACEWithCoNLOracle {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n) (hc : ∀ n, c n ≤ 2 ^ s n)
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
     {A : Set α} (hA : A ∈ coCNSPACE enc s c) :
     ∃ (O : Set (List Bool)) (_ : O ∈ coNL encBits) (D D_c D_q : ℕ),
       A ∈ CSPACEWithOracle enc (fun n => D * (s n + 1)) (fun n => D_c * (c n + 1))
         (fun n => 2 ^ (D_q * (s n + 1))) O := by
-  rcases hA with ⟨_, k, State, hFin, ntm, hdec⟩
+  rcases hA with ⟨hc, k, State, hFin, ntm, hdec⟩
   let _ : Fintype (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State) := Fintype.ofFinite _
   let eS := Fintype.equivFin (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)
   obtain ⟨D, D_c, D_q, hmem⟩ := mem_CSPACEWithPromiseOracle_kmpsThm7 (A := A) (s := s) (c := c)
@@ -558,12 +556,12 @@ space-constructibility assumption), `CBPSPACE(s, c)` reduces into `CSPACE(O(s), 
 queries of length `2 ^ (O(s))` to the `PromiseBPL` oracle `MatWalkBPPromise`
 ([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §3, Theorem 7). -/
 theorem CBPSPACE_subset_CSPACEWithPromiseBPLOracle {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n) (hc : ∀ n, c n ≤ 2 ^ s n)
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
     {A : Set α} (hA : A ∈ CBPSPACE enc s c) :
     ∃ (Q : PromiseProblem (List Bool)) (_ : Q ∈ PromiseBPL encBits) (D D_c D_q : ℕ),
       A ∈ CSPACEWithPromiseOracle enc (fun n => D * (s n + 1)) (fun n => D_c * (c n + 1))
         (fun n => 2 ^ (D_q * (s n + 1))) Q := by
-  rcases hA with ⟨_, k, State, hFin, M, hdec⟩
+  rcases hA with ⟨hc, k, State, hFin, M, hdec⟩
   let _ : Fintype State := Fintype.ofFinite State
   let eS := Fintype.equivFin State
   obtain ⟨D, D_c, D_q, hmem⟩ := mem_CSPACEWithPromiseOracle_kmpsThm7 (A := A) (s := s) (c := c)
@@ -576,12 +574,12 @@ space-constructibility assumption), `CPrSPACE(s, c)` reduces into `CSPACE(O(s), 
 queries of length `2 ^ (O(s))` to the `PL` oracle `MatWalkPrLang`
 ([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §3, Theorem 7). -/
 theorem CPrSPACE_subset_CSPACEWithPLOracle {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n) (hc : ∀ n, c n ≤ 2 ^ s n)
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
     {A : Set α} (hA : A ∈ CPrSPACE enc s c) :
     ∃ (O : Set (List Bool)) (_ : O ∈ PL encBits) (D D_c D_q : ℕ),
       A ∈ CSPACEWithOracle enc (fun n => D * (s n + 1)) (fun n => D_c * (c n + 1))
         (fun n => 2 ^ (D_q * (s n + 1))) O := by
-  rcases hA with ⟨_, k, State, hFin, M, hdec⟩
+  rcases hA with ⟨hc, k, State, hFin, M, hdec⟩
   let _ : Fintype State := Fintype.ofFinite State
   let eS := Fintype.equivFin State
   obtain ⟨D, D_c, D_q, hmem⟩ := mem_CSPACEWithPromiseOracle_kmpsThm7 (A := A) (s := s) (c := c)
@@ -592,12 +590,12 @@ theorem CPrSPACE_subset_CSPACEWithPLOracle {α : Type} {enc : α ↪ List Bool} 
 
 /-- Promise-oracle phrasing of KMPS Theorem 7 for `CPrSPACE` (`PromisePL` oracle). -/
 theorem CPrSPACE_subset_CSPACEWithPromisePLOracle {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n) (hc : ∀ n, c n ≤ 2 ^ s n)
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
     {A : Set α} (hA : A ∈ CPrSPACE enc s c) :
     ∃ (Q : PromiseProblem (List Bool)) (_ : Q ∈ PromisePL encBits) (D D_c D_q : ℕ),
       A ∈ CSPACEWithPromiseOracle enc (fun n => D * (s n + 1)) (fun n => D_c * (c n + 1))
         (fun n => 2 ^ (D_q * (s n + 1))) Q := by
-  obtain ⟨O, hO, D, D_c, D_q, hmem⟩ := CPrSPACE_subset_CSPACEWithPLOracle hlog hsc hc hA
+  obtain ⟨O, hO, D, D_c, D_q, hmem⟩ := CPrSPACE_subset_CSPACEWithPLOracle hlog hsc hA
   exact ⟨PromiseProblem.ofSet O, ofSet_mem_PromisePrSPACE.mpr hO, D, D_c, D_q,
     by rwa [CSPACEWithPromiseOracle_ofSet]⟩
 
@@ -607,13 +605,13 @@ theorem CPrSPACE_subset_CSPACEWithPromisePLOracle {α : Type} {enc : α ↪ List
 `O(log n)` binary space, `CNSPACE(s, c)` reduces via a **single** query to `MatWalkReachLang ∈ NL`
 whose catalytic unwinding restores `τ` identically for every oracle. -/
 theorem CNSPACE_subset_singleQuery_NL {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n) (hc : ∀ n, c n ≤ 2 ^ s n)
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
     (hs_comp : ComputableInSpaceWithOutput s encNat encNat fun n => (encNat n).length)
     {A : Set α} (hA : A ∈ CNSPACE enc s c) :
     ∃ (O : Set (List Bool)) (_ : O ∈ NL encBits) (D D_c D_q : ℕ),
       A ∈ CSPACEWithSinglePromiseOracleQuery enc (fun n => D * (s n + 1))
         (fun n => D_c * (c n + 1)) (fun n => 2 ^ (D_q * (s n + 1))) (PromiseProblem.ofSet O) := by
-  rcases hA with ⟨_, k, State, hFin, ntm, hdec⟩
+  rcases hA with ⟨hc, k, State, hFin, ntm, hdec⟩
   let _ : Fintype (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State) := Fintype.ofFinite _
   let eS := Fintype.equivFin (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)
   obtain ⟨D, D_c, D_q, hmem⟩ := mem_CSPACEWithSinglePromiseOracleQuery_kmpsThm7 (A := A) (s := s)
@@ -628,13 +626,13 @@ theorem CNSPACE_subset_singleQuery_NL {α : Type} {enc : α ↪ List Bool} {s c 
 
 /-- **§3 Single-query universally restoring corollary (`coCNSPACE`)**. -/
 theorem coCNSPACE_subset_singleQuery_coNL {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n) (hc : ∀ n, c n ≤ 2 ^ s n)
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
     (hs_comp : ComputableInSpaceWithOutput s encNat encNat fun n => (encNat n).length)
     {A : Set α} (hA : A ∈ coCNSPACE enc s c) :
     ∃ (O : Set (List Bool)) (_ : O ∈ coNL encBits) (D D_c D_q : ℕ),
       A ∈ CSPACEWithSinglePromiseOracleQuery enc (fun n => D * (s n + 1))
         (fun n => D_c * (c n + 1)) (fun n => 2 ^ (D_q * (s n + 1))) (PromiseProblem.ofSet O) := by
-  rcases hA with ⟨_, k, State, hFin, ntm, hdec⟩
+  rcases hA with ⟨hc, k, State, hFin, ntm, hdec⟩
   let _ : Fintype (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State) := Fintype.ofFinite _
   let eS := Fintype.equivFin (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State)
   obtain ⟨D, D_c, D_q, hmem⟩ := mem_CSPACEWithSinglePromiseOracleQuery_kmpsThm7 (A := A) (s := s)
@@ -649,13 +647,13 @@ theorem coCNSPACE_subset_singleQuery_coNL {α : Type} {enc : α ↪ List Bool} {
 
 /-- **§3 Single-query universally restoring corollary (`CBPSPACE`)**. -/
 theorem CBPSPACE_subset_singleQuery_PromiseBPL {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n) (hc : ∀ n, c n ≤ 2 ^ s n)
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
     (hs_comp : ComputableInSpaceWithOutput s encNat encNat fun n => (encNat n).length)
     {A : Set α} (hA : A ∈ CBPSPACE enc s c) :
     ∃ (Q : PromiseProblem (List Bool)) (_ : Q ∈ PromiseBPL encBits) (D D_c D_q : ℕ),
       A ∈ CSPACEWithSinglePromiseOracleQuery enc (fun n => D * (s n + 1))
         (fun n => D_c * (c n + 1)) (fun n => 2 ^ (D_q * (s n + 1))) Q := by
-  rcases hA with ⟨_, k, State, hFin, M, hdec⟩
+  rcases hA with ⟨hc, k, State, hFin, M, hdec⟩
   let _ : Fintype State := Fintype.ofFinite State
   let eS := Fintype.equivFin State
   obtain ⟨D, D_c, D_q, hmem⟩ := mem_CSPACEWithSinglePromiseOracleQuery_kmpsThm7 (A := A) (s := s)
@@ -669,13 +667,13 @@ theorem CBPSPACE_subset_singleQuery_PromiseBPL {α : Type} {enc : α ↪ List Bo
 
 /-- **§3 Single-query universally restoring corollary (`CPrSPACE`)**. -/
 theorem CPrSPACE_subset_singleQuery_PL {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
-    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n) (hc : ∀ n, c n ≤ 2 ^ s n)
+    (hlog : ∀ n, Nat.log2 n ≤ s n) (hsc : ∀ n, s n ≤ c n)
     (hs_comp : ComputableInSpaceWithOutput s encNat encNat fun n => (encNat n).length)
     {A : Set α} (hA : A ∈ CPrSPACE enc s c) :
     ∃ (O : Set (List Bool)) (_ : O ∈ PL encBits) (D D_c D_q : ℕ),
       A ∈ CSPACEWithSinglePromiseOracleQuery enc (fun n => D * (s n + 1))
         (fun n => D_c * (c n + 1)) (fun n => 2 ^ (D_q * (s n + 1))) (PromiseProblem.ofSet O) := by
-  rcases hA with ⟨_, k, State, hFin, M, hdec⟩
+  rcases hA with ⟨hc, k, State, hFin, M, hdec⟩
   let _ : Fintype State := Fintype.ofFinite State
   let eS := Fintype.equivFin State
   obtain ⟨D, D_c, D_q, hmem⟩ := mem_CSPACEWithSinglePromiseOracleQuery_kmpsThm7 (A := A) (s := s)
@@ -705,6 +703,6 @@ private example {A : Set (List Bool)}
         (fun n => D_c * (2 ^ (n + 1) + 1)) (fun n => 2 ^ (D_q * (n + 1 + 1))) Q :=
   CBPSPACE_subset_singleQuery_PromiseBPL (s := fun n => n + 1) (c := fun n => 2 ^ (n + 1))
     (fun n => (Nat.log2_le_self n).trans (Nat.le_succ n))
-    (fun n => Nat.lt_two_pow_self.le) (fun _ => le_rfl) (by space) hA
+    (fun n => Nat.lt_two_pow_self.le) (by space) hA
 
 end Cslib.Complexity

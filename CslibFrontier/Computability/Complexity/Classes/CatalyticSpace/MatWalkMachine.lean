@@ -285,7 +285,7 @@ private theorem binTail_eq_zero_of_lt {r θ : ℕ} (h : r < θ) (p : ℚ) : binT
     simp [binTail, ih (by omega : r < θ - 1), ih (by omega : r < θ)]
 
 /-- `binTail r r p = p ^ r` for every `r` and `p`. -/
-theorem binTail_self_pow (r : ℕ) (p : ℚ) : binTail r r p = p ^ r := by
+private theorem binTail_self_pow (r : ℕ) (p : ℚ) : binTail r r p = p ^ r := by
   induction r with
   | zero => simp [binTail]
   | succ r ih =>
@@ -1682,7 +1682,7 @@ private theorem walkTrialProb_eq_matrix (var : WalkVariant) {K : ℕ} (w : List 
 
 /-- Exact `nqmProb` of `matWalkNQM var` on a well-formed encoded matrix-walk query
 `encMatWalkQuery tag K iStart A` whose `K × K` submatrix `C` has row sums `≤ 2`. -/
-theorem nqmProb_encMatWalkQuery (var : WalkVariant) (tag : Bool) {K : ℕ} (hK : 1 ≤ K)
+theorem nqmProb_encMatWalkQuery (var : WalkVariant) (tag : Bool) {K : ℕ}
     (iStart : Fin K) (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
     (hrow : ∀ u : Fin K, ∑ v : Fin K, (A u.castSucc v.castSucc).val ≤ 2) :
     let w := encMatWalkQuery tag K iStart.val A
@@ -1697,6 +1697,7 @@ theorem nqmProb_encMatWalkQuery (var : WalkVariant) (tag : Bool) {K : ℕ} (hK :
       | .bpSingle => if tag then pAcc else pStay
       | .bpAmp => if tag then binTail 11 5 pAcc else binTail 7 7 pStay := by
   intro w C e pStay pAcc
+  have hK : 1 ≤ K := Fin.pos iStart
   rcases nqmProb_prefix_decomp var w with ⟨hno, _⟩ |
     ⟨K', iStart', _, hlen', hiLt', hiPrev', hiFalse', hprob⟩
   · exfalso

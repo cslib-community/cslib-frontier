@@ -153,66 +153,78 @@ theorem MatWalkBPPromise_mem_PromiseBPL : MatWalkBPPromise ∈ PromiseBPL encBit
 /-! ### Direct membership characterizations on `encMatWalkQuery` -/
 
 /-- `MatWalkReachLang` on `tag = false` tests whether any `K`-step branch escapes. -/
-theorem mem_MatWalkReachLang_enc_false {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
+theorem mem_MatWalkReachLang_enc_false {K : ℕ} (iStart : Fin K)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
     (hrow : ∀ u : Fin K, ∑ v : Fin K, (A u.castSucc v.castSucc).val ≤ 2) :
     encMatWalkQuery false K iStart.val A ∈ MatWalkReachLang ↔
       ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ fun _ => 1) iStart <
         2 ^ K := by
   change 0 < nqmProb (matWalkNQM .reach) _ _ _ ↔ _
-  rw [nqmProb_encMatWalkQuery .reach false hK iStart A hrow]
+  rw [nqmProb_encMatWalkQuery .reach false iStart A hrow]
   simp only [Bool.false_eq_true, ↓reduceIte]
   have hpos : (0 : ℚ) < (2 : ℚ) ^ K := by positivity
   rw [sub_pos, div_lt_one hpos]
   exact_mod_cast Iff.rfl
 
 /-- `MatWalkReachLang` on `tag = true` tests whether any `K`-step branch stays and accepts. -/
-theorem mem_MatWalkReachLang_enc_true {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
+theorem mem_MatWalkReachLang_enc_true {K : ℕ} (iStart : Fin K)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
     (hrow : ∀ u : Fin K, ∑ v : Fin K, (A u.castSucc v.castSucc).val ≤ 2) :
     encMatWalkQuery true K iStart.val A ∈ MatWalkReachLang ↔
       0 < ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ
         fun i : Fin K => (A i.castSucc (Fin.last K)).val % 2) iStart := by
   change 0 < nqmProb (matWalkNQM .reach) _ _ _ ↔ _
-  rw [nqmProb_encMatWalkQuery .reach true hK iStart A hrow]
+  rw [nqmProb_encMatWalkQuery .reach true iStart A hrow]
   simp only [↓reduceIte]
   have hpos : (0 : ℚ) < (2 : ℚ) ^ K := by positivity
   rw [div_pos_iff_of_pos_right hpos]
   exact_mod_cast Iff.rfl
 
 /-- `MatWalkCoReachLang` on `tag = false` tests full stay count (no escape). -/
-theorem mem_MatWalkCoReachLang_enc_false {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
+theorem mem_MatWalkCoReachLang_enc_false {K : ℕ} (iStart : Fin K)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
-    (hrow : ∀ u : Fin K, ∑ v : Fin K, (A u.castSucc v.castSucc).val ≤ 2)
-    (hle : ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ fun _ => 1) iStart ≤
-      2 ^ K) :
+    (hrow : ∀ u : Fin K, ∑ v : Fin K, (A u.castSucc v.castSucc).val ≤ 2) :
     encMatWalkQuery false K iStart.val A ∈ MatWalkCoReachLang ↔
       ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ fun _ => 1) iStart =
         2 ^ K := by
+  let C : Matrix (Fin K) (Fin K) ℕ := Matrix.of fun i j => (A i.castSucc j.castSucc).val
+  have hle : ∀ (m : ℕ) (u : Fin K), (C ^ m *ᵥ fun _ => 1) u ≤ 2 ^ m := fun m => by
+    induction m with
+    | zero => intro u; simp
+    | succ m ih =>
+      intro u
+      rw [pow_succ', ← Matrix.mulVec_mulVec]
+      calc (C *ᵥ (C ^ m *ᵥ fun _ => 1)) u
+          = ∑ v : Fin K, C u v * (C ^ m *ᵥ fun _ => 1) v := rfl
+        _ ≤ ∑ v : Fin K, C u v * 2 ^ m := Finset.sum_le_sum fun v _ =>
+            Nat.mul_le_mul_left _ (ih v)
+        _ = (∑ v : Fin K, C u v) * 2 ^ m := (Finset.sum_mul ..).symm
+        _ ≤ 2 * 2 ^ m := Nat.mul_le_mul_right _ (hrow u)
+        _ = 2 ^ (m + 1) := by rw [pow_succ']
   change encMatWalkQuery false K iStart.val A ∉ MatWalkReachLang ↔ _
-  rw [mem_MatWalkReachLang_enc_false hK iStart A hrow]
-  exact ⟨fun h => le_antisymm hle (not_lt.mp h), fun h => by omega⟩
+  rw [mem_MatWalkReachLang_enc_false iStart A hrow]
+  exact ⟨fun h => le_antisymm (hle K iStart) (not_lt.mp h), fun h => by omega⟩
 
 /-- `MatWalkCoReachLang` on `tag = true` tests zero accepting paths. -/
-theorem mem_MatWalkCoReachLang_enc_true {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
+theorem mem_MatWalkCoReachLang_enc_true {K : ℕ} (iStart : Fin K)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
     (hrow : ∀ u : Fin K, ∑ v : Fin K, (A u.castSucc v.castSucc).val ≤ 2) :
     encMatWalkQuery true K iStart.val A ∈ MatWalkCoReachLang ↔
       ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ
         fun i : Fin K => (A i.castSucc (Fin.last K)).val % 2) iStart = 0 := by
   change encMatWalkQuery true K iStart.val A ∉ MatWalkReachLang ↔ _
-  rw [mem_MatWalkReachLang_enc_true hK iStart A hrow]
+  rw [mem_MatWalkReachLang_enc_true iStart A hrow]
   omega
 
 /-- `MatWalkPrLang` on `tag = false` tests whether any `K`-step branch escapes. -/
-theorem mem_MatWalkPrLang_enc_false {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
+theorem mem_MatWalkPrLang_enc_false {K : ℕ} (iStart : Fin K)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
     (hrow : ∀ u : Fin K, ∑ v : Fin K, (A u.castSucc v.castSucc).val ≤ 2) :
     encMatWalkQuery false K iStart.val A ∈ MatWalkPrLang ↔
       ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ fun _ => 1) iStart <
         2 ^ K := by
   change (1 : ℚ) / 2 < nqmProb (matWalkNQM .pr) _ _ _ ↔ _
-  rw [nqmProb_encMatWalkQuery .pr false hK iStart A hrow]
+  rw [nqmProb_encMatWalkQuery .pr false iStart A hrow]
   simp only [Bool.false_eq_true, ↓reduceIte]
   have hpos : (0 : ℚ) < (2 : ℚ) ^ K := by positivity
   set s := ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ fun _ => 1) iStart
@@ -222,14 +234,15 @@ theorem mem_MatWalkPrLang_enc_false {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
   exact_mod_cast Iff.rfl
 
 /-- `MatWalkPrLang` on `tag = true` tests strict-majority accepting stay count. -/
-theorem mem_MatWalkPrLang_enc_true {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
+theorem mem_MatWalkPrLang_enc_true {K : ℕ} (iStart : Fin K)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
     (hrow : ∀ u : Fin K, ∑ v : Fin K, (A u.castSucc v.castSucc).val ≤ 2) :
     encMatWalkQuery true K iStart.val A ∈ MatWalkPrLang ↔
       2 ^ (K - 1) < ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ
         fun i : Fin K => (A i.castSucc (Fin.last K)).val % 2) iStart := by
+  have hK : 1 ≤ K := Fin.pos iStart
   change (1 : ℚ) / 2 < nqmProb (matWalkNQM .pr) _ _ _ ↔ _
-  rw [nqmProb_encMatWalkQuery .pr true hK iStart A hrow]
+  rw [nqmProb_encMatWalkQuery .pr true iStart A hrow]
   simp only [↓reduceIte]
   have hpos : (0 : ℚ) < (2 : ℚ) ^ K := by positivity
   have h2K : (2 : ℕ) ^ K = 2 * 2 ^ (K - 1) := by
@@ -244,7 +257,7 @@ theorem mem_MatWalkPrLang_enc_true {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
   exact_mod_cast Iff.rfl
 
 /-- `MatWalkBPPromise` promise membership on `encMatWalkQuery false` (stay test). -/
-theorem enc_MatWalkBPPromise_false {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
+theorem enc_MatWalkBPPromise_false {K : ℕ} (iStart : Fin K)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
     (hrow : ∀ u : Fin K, ∑ v : Fin K, (A u.castSucc v.castSucc).val ≤ 2) :
     (((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ fun _ => 1) iStart =
@@ -253,7 +266,7 @@ theorem enc_MatWalkBPPromise_false {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
     (12 * ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ fun _ => 1) iStart ≤
         10 * 2 ^ K →
       encMatWalkQuery false K iStart.val A ∈ MatWalkBPPromise.no) := by
-  have hp := nqmProb_encMatWalkQuery .bpSingle false hK iStart A hrow
+  have hp := nqmProb_encMatWalkQuery .bpSingle false iStart A hrow
   have hpos : (0 : ℚ) < (2 : ℚ) ^ K := by positivity
   constructor
   · intro heq
@@ -272,7 +285,7 @@ theorem enc_MatWalkBPPromise_false {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
     linarith
 
 /-- `MatWalkBPPromise` promise membership on `encMatWalkQuery true` (decision test). -/
-theorem enc_MatWalkBPPromise_true {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
+theorem enc_MatWalkBPPromise_true {K : ℕ} (iStart : Fin K)
     (A : Fin (K + 1) → Fin (K + 1) → Fin 3)
     (hrow : ∀ u : Fin K, ∑ v : Fin K, (A u.castSucc v.castSucc).val ≤ 2) :
     (2 ^ K < 2 * ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ
@@ -281,7 +294,7 @@ theorem enc_MatWalkBPPromise_true {K : ℕ} (hK : 1 ≤ K) (iStart : Fin K)
     (3 * ((Matrix.of fun i j : Fin K => (A i.castSucc j.castSucc).val) ^ K *ᵥ
         fun i : Fin K => (A i.castSucc (Fin.last K)).val % 2) iStart ≤ 2 ^ K →
       encMatWalkQuery true K iStart.val A ∈ MatWalkBPPromise.no) := by
-  have hp := nqmProb_encMatWalkQuery .bpSingle true hK iStart A hrow
+  have hp := nqmProb_encMatWalkQuery .bpSingle true iStart A hrow
   have hpos : (0 : ℚ) < (2 : ℚ) ^ K := by positivity
   constructor
   · intro hgt

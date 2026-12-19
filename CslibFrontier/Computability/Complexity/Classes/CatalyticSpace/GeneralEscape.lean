@@ -888,39 +888,8 @@ private theorem ptmTreeSub_pow_mulVec_stay {k : ℕ} {State : Type} [Fintype Sta
     change _ = ∑ cs : Fin (m + 1) → Bool, g coins₀ (List.ofFn cs) (by simp)
     rw [hsplit, hbranch false, hbranch true]
 
-/-- Exact accepting-indicator evaluation of `ptmTreeAcceptVec` at any ranked vertex. -/
-private theorem ptmTreeAcceptVec_eq {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    {w τ : List Bool} {s' c K : ℕ} {cfg : Cfg (k + 1) Bool State w}
-    (hwin : CleanInWindow s' cfg)
-    (hcat : IsBinaryCatalytic c (cfg.workTapes (Fin.last k)) (cfg.workTapePos (Fin.last k)))
-    {u : Fin K} {tu : ℕ}
-    (htu : tu < 2 * ((ptmForest M eS w s' c).treeFinset (encodeCatTape c (catalyticTape τ))).card)
-    (hteq : (ptmForest M eS w s' c).tourNext^[tu]
-        ((none, encodeCatTape c (catalyticTape τ)), true) =
-      (encodeVertex eS cfg hwin hcat, true))
-    (hcnt : (ptmForest M eS w s' c).enterCount
-        ((none, encodeCatTape c (catalyticTape τ)), true) tu = u.val) :
-    ptmTreeAcceptVec M eS w s' c (encodeCatTape c (catalyticTape τ)) K u =
-      if cfg.Halted ∧ cfg.output = [true] then 1 else 0 := by
-  set F' := ptmForest M eS w s' c
-  set τFn := encodeCatTape c (catalyticTape τ)
-  have hrv : rankVertex F' τFn u.val = some (encodeVertex eS cfg hwin hcat) := by
-    rw [rankVertex_eq_some_of_tourStep F' htu (by rw [hteq]) hcnt, hteq]
-  have hst_iff : wState (Fintype.card State) (encodeCleanCfg eS s' c cfg) = 0 ↔ cfg.Halted := by
-    rw [wState_encodeCleanCfg]
-    cases hq : cfg.state <;> simp [Cfg.Halted, hq]
-  have hout_iff : wOut (Fintype.card State) (encodeCleanCfg eS s' c cfg) = 1 ↔
-      cfg.output = [true] := by
-    rw [wOut_encodeCleanCfg, ← OutputSummary.ofList_eq_accept_iff]
-    cases OutputSummary.ofList cfg.output <;> simp
-  dsimp only [ptmTreeAcceptVec, ptmTreeMatrix]
-  simp only [Matrix.of_apply, Fin.val_castSucc, u.isLt, ↓reduceIte, Fin.val_last, lt_self_iff_false]
-  change (match rankVertex F' τFn u.val with | _ => _) = _
-  rw [hrv]
-  simp only [encodeVertex, hst_iff, hout_iff]
-
-/-- Splitting an `N`-coin acceptance count into an `m`-coin prefix and `(N - m)`-coin suffix. -/
+/-- Splitting an `N`-coin acceptance count into an `m`-coin prefix and `(N - m)`-coin suffix via
+Mathlib's `finSumFinEquiv` and `Equiv.sumArrowEquivProdArrow`. -/
 private theorem catalyticAcceptCoins_eq_split_card {k : ℕ} {State : Type}
     (M : MultiTapePTM (k + 1) Bool State) (w τ : List Bool) {m N : ℕ} (hmN : m ≤ N) :
     catalyticAcceptCoins M w τ N =
@@ -930,39 +899,19 @@ private theorem catalyticAcceptCoins_eq_split_card {k : ℕ} {State : Type}
         (M.stepCoins (List.ofFn p.1 ++ List.ofFn p.2) (catalyticInitNTM M.toNTM w τ)).output =
           [true]).card := by
   classical
-  let splitF : (Fin N → Bool) → (Fin m → Bool) × (Fin (N - m) → Bool) := fun x =>
-    (fun i => x ⟨i.val, by omega⟩, fun j => x ⟨m + j.val, by omega⟩)
-  let joinF : (Fin m → Bool) × (Fin (N - m) → Bool) → (Fin N → Bool) := fun p i =>
-    if h : i.val < m then p.1 ⟨i.val, h⟩ else p.2 ⟨i.val - m, by omega⟩
-  have hjoin_ofFn (p : (Fin m → Bool) × (Fin (N - m) → Bool)) :
-      List.ofFn (joinF p) = List.ofFn p.1 ++ List.ofFn p.2 := by
+  let e : (Fin N → Bool) ≃ (Fin m → Bool) × (Fin (N - m) → Bool) :=
+    ((Equiv.arrowCongr (finCongr (Nat.add_sub_of_le hmN).symm) (Equiv.refl _)).trans
+      (Equiv.arrowCongr finSumFinEquiv.symm (Equiv.refl _))).trans
+      (Equiv.sumArrowEquivProdArrow (Fin m) (Fin (N - m)) Bool)
+  have hof (x : Fin N → Bool) : List.ofFn x = List.ofFn (e x).1 ++ List.ofFn (e x).2 := by
     refine List.ext_getElem (by simp; omega) fun i hi _ => ?_
-    rw [List.getElem_ofFn]
     by_cases him : i < m
-    · rw [List.getElem_append_left (by simp [him]), List.getElem_ofFn]
-      simp [joinF, him]
-    · rw [List.getElem_append_right (by simp; omega), List.getElem_ofFn]
-      simp [joinF, him]
-  have hjoin_split (x : Fin N → Bool) : joinF (splitF x) = x := by
-    funext i
-    dsimp only [joinF, splitF]
-    split_ifs with him
-    · rfl
-    · congr 1; apply Fin.ext; dsimp only; omega
-  have hsplit_join (p : (Fin m → Bool) × (Fin (N - m) → Bool)) : splitF (joinF p) = p := by
-    refine Prod.ext (funext fun i => ?_) (funext fun j => ?_)
-    · simp [splitF, joinF, i.isLt]
-    · simp [splitF, joinF, show ¬ m + j.val < m by omega]
+    · rw [List.getElem_append_left (by simp [him]), List.getElem_ofFn, List.getElem_ofFn]
+      rfl
+    · rw [List.getElem_append_right (by simp; omega), List.getElem_ofFn, List.getElem_ofFn]
+      exact congrArg x (Fin.ext (by simp [e, Equiv.sumArrowEquivProdArrow]; omega))
   unfold catalyticAcceptCoins
-  refine Finset.card_bij (fun x _ => splitF x) (fun x hx => ?_)
-    (fun x₁ _ x₂ _ h => by rw [← hjoin_split x₁, ← hjoin_split x₂, h])
-    (fun p hp => ⟨joinF p, ?_, hsplit_join p⟩)
-  · have h2 := Finset.mem_filter.mp hx
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-    simpa [← hjoin_ofFn, hjoin_split] using h2.2
-  · have h2 := Finset.mem_filter.mp hp
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-    simpa [hjoin_ofFn] using h2.2
+  exact Finset.card_equiv e fun x => by simp [hof x]
 
 /-- **Core `s'`-certified stay/acceptance probability bounds**:
 at ANY candidate window `s'` and small tree `|treeFinset τFn| < K` containing `c0` at rank `iStart`,
@@ -1024,11 +973,11 @@ theorem acceptProb_stay_bounds {k : ℕ} {State : Type} [Fintype State]
         simp [List.take_of_length_le]
       have hwin_cs : CleanInWindow s' (M.stepCoins (List.ofFn cs) c0) :=
         htk ▸ (hst m (by simp)).choose
-      have hev := ptmTreeAcceptVec_eq M eS (cfg := M.stepCoins (List.ofFn cs) c0)
+      have hev := ptmTreeMatrix_last_eq M eS (cfg := M.stepCoins (List.ofFn cs) c0)
         hwin_cs (hval.1 (List.ofFn cs)).2 (u := ⟨hr.choose, hr_lt.trans hsmall⟩) ht'
         (hteq'.trans (Prod.ext (encodeVertex_congr eS (congrArg (fun l => M.stepCoins l c0) htk)
           (hst m (by simp)).choose (hval.1 _).2 hwin_cs (hval.1 (List.ofFn cs)).2) rfl)) hcnt'
-      simpa [e, hst] using hev
+      simpa [e, ptmTreeAcceptVec, hst] using hev
     · simp [hst]
   have hacc_le_stay : accStayCount ≤ stayCount := by
     rw [hacc_eq, hstay_eq]
@@ -1311,7 +1260,7 @@ theorem ptmTreeMatrix_cprspace_iff {α : Type} {k : ℕ} {State : Type} [Fintype
     (a : α) (τ : List Bool) (hlen : τ.length = c a) {s' K m : ℕ}
     (hsmall : ((ptmForest M eS (enc a) s' (c a)).treeFinset
       (encodeCatTape (c a) (catalyticTape τ))).card < K)
-    (hmK : K ≤ m) (hm1 : 1 ≤ m) {iStart : Fin K} {tStart : ℕ}
+    (hmK : K ≤ m) {iStart : Fin K} {tStart : ℕ}
     (htStart : tStart < 2 * ((ptmForest M eS (enc a) s' (c a)).treeFinset
       (encodeCatTape (c a) (catalyticTape τ))).card)
     (heqStart : (ptmForest M eS (enc a) s' (c a)).tourNext^[tStart]
@@ -1328,6 +1277,7 @@ theorem ptmTreeMatrix_cprspace_iff {α : Type} {k : ℕ} {State : Type} [Fintype
     let e := ptmTreeAcceptVec M eS (enc a) s' (c a) τFn K
     a ∈ A ↔ 2 ^ (m - 1) < (C ^ m *ᵥ e) iStart := by
   intro τFn C e
+  have hm1 : 1 ≤ m := le_trans (Fin.pos iStart) hmK
   obtain ⟨hval, hyes, hno⟩ := (hdec a τ hlen).choose_spec
   set T := (hdec a τ hlen).choose
   obtain ⟨_, _, hlo, hhi⟩ := acceptProb_stay_bounds M eS hval hsmall hmK
