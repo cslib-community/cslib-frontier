@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.PackedLayout
-public import CslibFrontier.Foundations.Data.BitString.Binary
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -216,10 +218,6 @@ def allBranchCNFsFromTemplates (spec : PackedSpec) (x : List Bool) (cnfF cnfT : 
     inSymGeBranchCNFs spec x cnfF cnfT cutLen ++
     switchBranchCNFs spec x cnfF cnfT cutLen
 
-/-- Little-endian `τ`-bit natural number encoded by the first `τ` variables of `σ`. -/
-def bitsNat (τ : ℕ) (σ : ℕ → Bool) : ℕ :=
-  (Cslib.BitString.equivFin τ fun i : Fin τ => σ i.val).val
-
 /-- A CNF has clause width at most `K` and all variable indices strictly below `B`. -/
 def BoundedCNF (K B : ℕ) (φ : CNF ℕ) : Prop :=
   (∀ cl ∈ φ, cl.length ≤ K) ∧ (∀ cl ∈ φ, ∀ lit ∈ cl, lit.1 < B)
@@ -257,6 +255,16 @@ structure CutTemplate (r cutLen : ℕ) where
 def CutTemplate.evalNat {r cutLen : ℕ} (T : CutTemplate r cutLen) (v : ℕ) : Bool :=
   T.evalW fun i => v.testBit (r - 1 - i.val)
 
+end
+
+public section
+
+/-! ### Bit-level helpers -/
+
+/-- Little-endian `τ`-bit natural number encoded by the first `τ` variables of `σ`. -/
+def bitsNat (τ : ℕ) (σ : ℕ → Bool) : ℕ :=
+  (Cslib.BitString.equivFin τ fun i : Fin τ => σ i.val).val
+
 /-- Combined branch assignment placing the `τ` bits of `t` on `[0, τ)` and three cut-witness
 copies `zs 0, zs 1, zs 2` on consecutive `cutLen`-blocks starting at `τ`. -/
 def combineBranchAssign (τ cutLen t : ℕ) (zs : Fin 3 → Fin cutLen → Bool) (v : ℕ) : Bool :=
@@ -265,20 +273,6 @@ def combineBranchAssign (τ cutLen t : ℕ) (zs : Fin 3 → Fin cutLen → Bool)
     have hcut : 0 < cutLen := by omega
     zs ⟨(v - τ) / cutLen, (Nat.div_lt_iff_lt_mul hcut).2 h⟩ ⟨(v - τ) % cutLen, Nat.mod_lt _ hcut⟩
   else false
-
-end
-
-public section
-
-/-! ### Bit-level and arithmetic helpers -/
-
-/-- Quotient of `a * m + b` by `m` when `b < m`. -/
-theorem div_mul_add_eq {a b m : ℕ} (hb : b < m) : (a * m + b) / m = a := by
-  rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt hb), Nat.div_eq_of_lt hb, Nat.add_zero]
-
-/-- Remainder of `a * m + b` modulo `m` when `b < m`. -/
-theorem mod_mul_add_eq {a b m : ℕ} (hb : b < m) : (a * m + b) % m = b := by
-  rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
 
 /-- Bit `k` of `partner e w` is `w.testBit k` flipped iff `k = e`. -/
 theorem testBit_partner (e w k : ℕ) :
@@ -309,10 +303,6 @@ theorem bitsNat_lt (τ : ℕ) (σ : ℕ → Bool) : bitsNat τ σ < 2 ^ τ :=
 theorem testBit_bitsNat {τ k : ℕ} (σ : ℕ → Bool) (hk : k < τ) :
     (bitsNat τ σ).testBit k = σ k :=
   Cslib.BitString.testBit_equivFin (fun i : Fin τ => σ i.val) ⟨k, hk⟩
-
-private theorem testBit_eq_false_of_lt_ge {τ a k : ℕ} (ha : a < 2 ^ τ) (hk : τ ≤ k) :
-    a.testBit k = false :=
-  Nat.testBit_eq_false_of_lt (ha.trans_le (Nat.pow_le_pow_right (by decide) hk))
 
 /-! ### Bounded CNF invariant and substitution bounds -/
 
@@ -521,46 +511,40 @@ theorem switchUnits_bounded {K τ ℓ b : ℕ} {bBit : Bool} (hK : 1 ≤ K) :
 private theorem testBit_eq_of_agree {τ a t k : ℕ} (ha : a < 2 ^ τ) (ht : t < 2 ^ τ)
     (h : k < τ → a.testBit k = t.testBit k) : a.testBit k = t.testBit k :=
   if hk : k < τ then h hk else by
-    rw [testBit_eq_false_of_lt_ge ha (by omega), testBit_eq_false_of_lt_ge ht (by omega)]
+    rw [Nat.testBit_eq_false_of_lt_two_pow ha (by omega),
+      Nat.testBit_eq_false_of_lt_two_pow ht (by omega)]
 
-/-- Soundness of `geUnits τ a d`: any satisfying assignment encoding `t < 2 ^ τ` obeys `a ≤ t`. -/
-theorem eval_geUnits_sound {τ a d t : ℕ} (ha : a < 2 ^ τ) (ht : t < 2 ^ τ)
+/-- Soundness of `geUnits τ a d`: any satisfying assignment matching the low `τ` bits of `t`
+obeys `a ≤ t`. -/
+theorem eval_geUnits_sound {τ a d t : ℕ} (ha : a < 2 ^ τ)
     (hd : d < τ + 1) {σ : ℕ → Bool} (hσ : ∀ k < τ, σ k = t.testBit k)
     (hev : (geUnits τ a d).eval σ = true) : a ≤ t := by
-  unfold geUnits at hev
-  split_ifs at hev with hdτ had
-  · rw [eval_unitMap_iff] at hev
-    exact (Nat.eq_of_testBit_eq fun k => testBit_eq_of_agree ha ht fun hk => by
-      rw [← hσ k hk, hev k hk]).le
-  · simp at hev
-  · rw [CNF.eval_cons, Bool.and_eq_true, Clause.eval_cons, Clause.eval_nil, Bool.or_false,
-      Literal.eval_eq_true_iff, eval_unitMap_iff] at hev
-    refine (Nat.lt_of_testBit d (Bool.eq_false_iff.mpr had)
-      (hσ d (by omega) ▸ hev.1) fun k hdk =>
-        testBit_eq_of_agree ha ht fun hkτ => ?_).le
-    have hki := hev.2 (k - (d + 1)) (by omega)
-    rw [show d + 1 + (k - (d + 1)) = k by omega, hσ k hkτ] at hki
-    exact hki.symm
+  rcases lt_or_ge t (2 ^ τ) with ht | hge
+  · unfold geUnits at hev
+    split_ifs at hev with hdτ had
+    · rw [eval_unitMap_iff] at hev
+      exact (Nat.eq_of_testBit_eq fun k => testBit_eq_of_agree ha ht fun hk => by
+        rw [← hσ k hk, hev k hk]).le
+    · simp at hev
+    · rw [CNF.eval_cons, Bool.and_eq_true, Clause.eval_cons, Clause.eval_nil, Bool.or_false,
+        Literal.eval_eq_true_iff, eval_unitMap_iff] at hev
+      refine (Nat.lt_of_testBit d (Bool.eq_false_iff.mpr had)
+        (hσ d (by omega) ▸ hev.1) fun k hdk =>
+          testBit_eq_of_agree ha ht fun hkτ => ?_).le
+      have hki := hev.2 (k - (d + 1)) (by omega)
+      rw [show d + 1 + (k - (d + 1)) = k by omega, hσ k hkτ] at hki
+      exact hki.symm
+  · exact (ha.trans_le hge).le
 
 /-- Completeness of `geUnits τ a`: whenever `a ≤ t < 2 ^ τ`, some branch `d ≤ τ` is satisfied. -/
-theorem exists_eval_geUnits_of_le {τ a t : ℕ} (ha : a < 2 ^ τ) (ht : t < 2 ^ τ)
+theorem exists_eval_geUnits_of_le {τ a t : ℕ} (ht : t < 2 ^ τ)
     (hle : a ≤ t) : ∃ d < τ + 1, ∀ σ : ℕ → Bool, (∀ k < τ, σ k = t.testBit k) →
       (geUnits τ a d).eval σ = true := by
   by_cases heq : a = t
   · refine ⟨τ, by omega, fun σ hσ => ?_⟩
     simpa [geUnits, eval_unitMap_iff, heq] using hσ
-  · have hxor_ne : a ^^^ t ≠ 0 := fun h0 => heq <| by
-      rw [← Nat.xor_zero a, ← Nat.xor_self t, ← Nat.xor_assoc, h0, Nat.zero_xor]
-    obtain ⟨d, hd_xor, hhi⟩ := Nat.exists_most_significant_bit hxor_ne
-    have hd_lt : d < τ := by
-      by_contra hge
-      exact Bool.false_ne_true
-        (hd_xor.symm.trans (testBit_eq_false_of_lt_ge (Nat.xor_lt_two_pow ha ht) (by omega))).symm
-    have hhi_eq (k : ℕ) (hdk : d < k) : a.testBit k = t.testBit k := by
-      have hk := hhi k hdk
-      rw [Nat.testBit_xor] at hk
-      cases h1 : a.testBit k <;> cases h2 : t.testBit k <;> simp_all
-    have hd_ne : a.testBit d ≠ t.testBit d := by simpa [Nat.testBit_xor] using hd_xor
+  · obtain ⟨hd_lt, hd_ne, hhi_eq⟩ := Cslib.BitString.highestDiff_spec (hle.trans_lt ht) ht heq
+    set d := Cslib.BitString.highestDiff τ a t
     have hbits : a.testBit d = false ∧ t.testBit d = true := by
       cases ha_d : a.testBit d <;> cases ht_d : t.testBit d <;>
         first
@@ -591,7 +575,7 @@ private theorem combineBranchAssign_copy {τ cutLen t : ℕ} (zs : Fin 3 → Fin
     nlinarith
   simp only [combineBranchAssign, show ¬ τ + c.val * cutLen + i.val < τ by omega, ↓reduceIte,
     show τ + c.val * cutLen + i.val - τ = c.val * cutLen + i.val by omega, hlt3, ↓reduceDIte,
-    div_mul_add_eq i.isLt, mod_mul_add_eq i.isLt, Fin.eta]
+    Nat.mul_add_div_of_lt c.val i.isLt, Nat.mul_add_mod_of_lt i.isLt, Fin.eta]
 
 private theorem eval_substLitCopy_iff {τ r copyIdx cutLen t mode param high constLow lowVal : ℕ}
     (T : CutTemplate r cutLen) (ht : t < 2 ^ τ)

@@ -65,24 +65,6 @@ section PolyHelpers
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
-private theorem poly_boolBeq {a b : γ → Bool}
-    (ha : ComputableInPolyTime a encIn encBool) (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun x => a x == b x) encIn encBool := by
-  simpa only [Bool.beq_eq_decide_eq] using ComputableInPolyTime.decide_eq' ha hb
-
-private theorem poly_natBeq {a b : γ → ℕ}
-    (ha : ComputableInPolyTime a encIn encNat) (hb : ComputableInPolyTime b encIn encNat) :
-    ComputableInPolyTime (fun x => a x == b x) encIn encBool :=
-  (ComputableInPolyTime.decide_eq' ha hb).of_enc_eq fun _ => congrArg encBool (by simp [BEq.beq])
-
-private theorem poly_boolXor {a b : γ → Bool}
-    (ha : ComputableInPolyTime a encIn encBool) (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun x => a x ^^ b x) encIn encBool :=
-  (ComputableInPolyTime.bool_not.comp (poly_boolBeq ha hb)).of_enc_eq fun x =>
-    congrArg encBool (by
-      dsimp only [Function.comp_apply]
-      cases a x <;> cases b x <;> rfl)
-
 private theorem poly_cond08 {b : γ → Bool} (hb : ComputableInPolyTime b encIn encBool) :
     ComputableInPolyTime (fun a => cond08 (b a)) encIn encNat :=
   (hb.ite (ComputableInPolyTime.const 0) (ComputableInPolyTime.const 8)).of_enc_eq fun _ => rfl
@@ -117,7 +99,7 @@ private theorem poly_packedClauseAt_none (spec : PackedSpec) {x : γ → List Bo
       encIn (encClause encNat) :=
   (computableInPolyTime_packedClauseAt_both spec).2.comp (hx.prod hi)
 
-attribute [local fun_prop] poly_boolBeq poly_natBeq poly_boolXor poly_cond08 poly_layout_k
+attribute [local fun_prop] poly_cond08 poly_layout_k
   computableInPolyTime_specLayout poly_packedWidthR poly_layout_G
   poly_packedClauseAt_real poly_packedClauseAt_none
   Cslib.Tactic.PolyTime.Internal.plain_unary_to_binary
@@ -140,12 +122,20 @@ private theorem poly_substLitCopy {τ r copyIdx cutLen mode param high constLow 
         p.mode p.param p.high p.constLow p.sign) encSubstPar encCNF := by
     let Q := SubstPar × (ℕ × Bool)
     let encQ := encProd encSubstPar (encProd encNat encBool)
+    have hIsC : ComputableInPolyTime
+        (fun q : Q => wireIsConst q.1.τ q.1.r q.1.mode q.1.param q.2.1) encQ encBool := by
+      simp only [wireIsConst, beq_eq_decide]
+      polytime
     have hsatLit : ComputableInPolyTime
         (fun q : Q =>
           let (p, v, s) := q
           wireIsConst p.τ p.r p.mode p.param v &&
             (wireConstVal p.τ p.r p.mode p.param p.high p.constLow v == s))
-        encQ encBool := by polytime [wireIsConst, wireConstVal]
+        encQ encBool := by
+      refine ComputableInPolyTime.bool_and' hIsC (ComputableInPolyTime.beq ?_ (by polytime))
+      clear hIsC
+      simp only [wireConstVal, beq_eq_decide]
+      polytime
     have hlitMap : ComputableInPolyTime
         (fun q : Q =>
           let (p, v, s) := q
@@ -154,7 +144,15 @@ private theorem poly_substLitCopy {τ r copyIdx cutLen mode param high constLow 
             s ^^ wireFlip p.τ p.r p.mode p.param v)])
         encQ (encList (encProd encNat encBool)) := by
       clear hsatLit
-      polytime [wireIsConst, wireVar, wireFlip]
+      refine hIsC.ite (ComputableInPolyTime.const [])
+        ((ComputableInPolyTime.prod ?_ (ComputableInPolyTime.bool_xor.comp
+          ((ComputableInPolyTime.snd' (ComputableInPolyTime.snd _ _)).prod ?_))).cons'
+          (ComputableInPolyTime.const []))
+      · clear hIsC
+        polytime [wireVar]
+      · clear hIsC
+        simp only [beq_eq_decide]
+        polytime
     have hclBody : ComputableInPolyTime
         (fun c : SubstPar × Clause ℕ =>
           let (p, cl) := c

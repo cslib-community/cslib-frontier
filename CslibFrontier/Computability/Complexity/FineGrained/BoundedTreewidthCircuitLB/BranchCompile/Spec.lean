@@ -109,7 +109,8 @@ private theorem switch_packedClauseAt_eq (Λ : Layout) (D : MachineData) (X : �
   rw [ite_eq_left hi_lt, show (4 * inst + s) / 4 = inst by omega,
     show (4 * inst + s) % 4 = s by omega, Λ.famGatesAt_index]
   simp only [Layout.famGates, Layout.famDefs, Layout.famCons, List.nil_append,
-    List.getD_cons_zero, inst, mod_mul_add_eq, div_mul_add_eq, hb, ht, hℓ, Gate.clause]
+    List.getD_cons_zero, inst, Nat.mul_add_mod_of_lt, Nat.mul_add_div_of_lt, hb, ht, hℓ,
+    Gate.clause]
   rcases (by omega : s = 0 ∨ s = 1 ∨ s = 2 ∨ s = 3) with rfl | rfl | rfl | rfl <;>
     simp [Clause.relabel, ho, hc, e, R]
 
@@ -333,10 +334,10 @@ private theorem shifted_inSymGe_iff (spec : PackedSpec) (x : List Bool) {cutLen 
     (P := fun t => x.length ≤ t) (unitsFn := geUnits Λ.τ x.length) (pFn := fun _ => 0)
     (length_packedClauseAt Λ spec.D _ _)
     (fun l hl => (hzero l hl).trans_le (by decide))
-    (fun d hd σ hsat => ⟨eval_geUnits_sound (length_lt_N spec x) (bitsNat_lt Λ.τ σ) hd
+    (fun d hd σ hsat => ⟨eval_geUnits_sound (length_lt_N spec x) hd
       (fun _ hk => (testBit_bitsNat σ hk).symm) hsat, hvac _⟩)
     (fun t ht hle =>
-      let ⟨d, hd, hge⟩ := exists_eval_geUnits_of_le (length_lt_N spec x) ht hle
+      let ⟨d, hd, hge⟩ := exists_eval_geUnits_of_le ht hle
       ⟨d, hd, hvac t, hge⟩)
   have hrew (t : ℕ) (hle : x.length ≤ t) (ht : t < Λ.N) :=
     packedClauseAt_eq_relabel_of_gateMapVars Λ spec.D (x[·]?) (fun _ => none)
