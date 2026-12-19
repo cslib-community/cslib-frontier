@@ -32,6 +32,19 @@ evaluates the strictly linear FLP query `flp.query r x_j π_j`, `prepSharesToPre
 query shares into the full verifier message `flp.query r (∑ x_j) (∑ π_j)`, and `prepNext` runs
 `flp.decide` before emitting the truncated share `truncate x_j`.
 
+## Scope
+
+* Information-theoretic model: `prio3VDAF` samples the shared verification key directly as a
+  uniform challenge `r ←$ flp.Challenge`, abstracting XOF/PRF joint-randomness derivation from
+  `(verify_key, nonce)` and PRG-compressed input-share seeds in `draft-irtf-cfrg-vdaf`
+  Section 7.4.
+* Robustness (`prio3_robustness_le`) is proved in the single-report non-adaptive
+  information-theoretic setting; privacy (`prio3_privacy`) is proved in the information-theoretic
+  static semi-honest coalition model.
+* All definitions are `noncomputable` probabilistic specifications over `ProbComp`/`PMF`; no
+  computational running-time bounds are claimed.
+* Poplar1 / VDPF multi-round VDAFs and computational XOF/PRG reductions remain tracked in `#18077`.
+
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.VDAF.Prio3InputShare`, `Cslib.Crypto.Protocols.VDAF.Prio3PrepState`:
@@ -185,8 +198,10 @@ section Prio3Scheme
 variable {F Agg : Type} [Field F] [Fintype F] [DecidableEq F] [AddCommGroup Agg]
 variable {inputLen numMul : ℕ}
 
-/-- The `s`-aggregator `Prio3` VDAF (`draft-irtf-cfrg-vdaf`, Section 7.4) instantiated over an
-arithmetic-circuit FLP `flp` and linear output truncation map `truncate`. -/
+/-- Information-theoretic `s`-aggregator `Prio3` VDAF (`draft-irtf-cfrg-vdaf`, Section 7.4)
+instantiated over an arithmetic-circuit FLP `flp` and linear output truncation map `truncate`,
+sampling the verification challenge directly as `r ←$ flp.Challenge` (abstracting XOF/PRF
+joint-randomness derivation and PRG seed compression, tracked in `#18077`). -/
 @[expose] noncomputable def prio3VDAF (flp : FLP F inputLen numMul)
     (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) :
     VDAF s (Fin inputLen → F) Unit flp.Challenge Unit Unit
@@ -346,8 +361,9 @@ theorem prio3_correct (flp : FLP F inputLen numMul)
 
 /-! ### Headline Theorem 2: Exact VDAF Robustness from FLP Soundness -/
 
-/-- **Headline Theorem 2 (`Prio3` Robustness)**: for any malicious client submitting arbitrary
-malformed input shares `inShares : Fin s → Prio3InputShare F inputLen numMul`:
+/-- **Headline Theorem 2 (`Prio3` Single-Report Non-Adaptive Robustness)**: in the
+information-theoretic single-report non-adaptive model, for any malicious client submitting
+arbitrary malformed input shares `inShares : Fin s → Prio3InputShare F inputLen numMul`:
 1. Honest aggregators never disagree (`disagreementGame` has success probability `0`).
 2. Whenever the reconstructed measurement `∑ j, (inShares j).measurementShare` fails
    `flp.circuit.Valid`, the probability over uniform `r ←$ flp.Challenge` that any honest
@@ -414,12 +430,12 @@ private structure SimBatchOutput (F Agg : Type) (inputLen numMul s : ℕ)
     (FLPVerifierMsg F) (FLPVerifierMsg F) s I)
   partialAgg : (k : Finset.univ.erase j₀) → Agg
 
-private noncomputable def prio3SimOne (flp : FLP F inputLen numMul)
+private noncomputable def mkSimOne (flp : FLP F inputLen numMul)
     (truncate : (Fin inputLen → F) →+ Agg) {s : ℕ}
-    (I : Finset (Fin s)) (j₀ : Fin s) (hj₀ : j₀ ∉ I) (r : flp.Challenge) :
-    ProbComp (SimOneOutput F Agg inputLen numMul s I j₀) := do
-  let v ← flp.simVerifier r.val
-  let sub ← $ᵗ ((k : Finset.univ.erase j₀) → Prio3InputShare F inputLen numMul)
+    (I : Finset (Fin s)) (j₀ : Fin s) (hj₀ : j₀ ∉ I) (r : flp.Challenge)
+    (v : FLPVerifierMsg F)
+    (sub : (k : Finset.univ.erase j₀) → Prio3InputShare F inputLen numMul) :
+    SimOneOutput F Agg inputLen numMul s I j₀ :=
   let prepShares : Fin s → FLPVerifierMsg F := fun j =>
     if h : j = j₀ then
       v - ∑ k : Finset.univ.erase j₀,
@@ -428,12 +444,31 @@ private noncomputable def prio3SimOne (flp : FLP F inputLen numMul)
       flp.query r.val
         (sub ⟨j, Finset.mem_erase.mpr ⟨h, Finset.mem_univ j⟩⟩).measurementShare
         (sub ⟨j, Finset.mem_erase.mpr ⟨h, Finset.mem_univ j⟩⟩).proofShare
-  let rv : VDAF.ReportCoalitionView Unit (Prio3InputShare F inputLen numMul)
-      (FLPVerifierMsg F) (FLPVerifierMsg F) s I :=
-    ⟨(), fun j => sub ⟨j.val, Finset.mem_erase.mpr ⟨fun h => hj₀ (h ▸ j.property),
-      Finset.mem_univ j.val⟩⟩, [⟨prepShares, some v⟩]⟩
-  let pOut : (k : Finset.univ.erase j₀) → Agg := fun k => truncate (sub k).measurementShare
-  pure ⟨rv, pOut⟩
+  ⟨⟨(), fun j => sub ⟨j.val, Finset.mem_erase.mpr ⟨fun h => hj₀ (h ▸ j.property),
+      Finset.mem_univ j.val⟩⟩, [⟨prepShares, some v⟩]⟩,
+    fun k => truncate (sub k).measurementShare⟩
+
+private noncomputable def realOneOut (flp : FLP F inputLen numMul)
+    (truncate : (Fin inputLen → F) →+ Agg) {s : ℕ}
+    (I : Finset (Fin s)) (j₀ : Fin s) (r : flp.Challenge)
+    (shares : Fin s → Prio3InputShare F inputLen numMul) :
+    SimOneOutput F Agg inputLen numMul s I j₀ :=
+  ⟨⟨(), I.restrict shares, ((prio3VDAF flp truncate s).runPrep r () () () shares).rounds⟩,
+    fun k => truncate (shares k.val).measurementShare⟩
+
+private def combineSimOne {s : ℕ} {I : Finset (Fin s)} {j₀ : Fin s}
+    (one : SimOneOutput F Agg inputLen numMul s I j₀)
+    (tail : SimBatchOutput F Agg inputLen numMul s I j₀) :
+    SimBatchOutput F Agg inputLen numMul s I j₀ :=
+  ⟨one.reportView :: tail.reportViews, fun k => one.partialOut k + tail.partialAgg k⟩
+
+private noncomputable def prio3SimOne (flp : FLP F inputLen numMul)
+    (truncate : (Fin inputLen → F) →+ Agg) {s : ℕ}
+    (I : Finset (Fin s)) (j₀ : Fin s) (hj₀ : j₀ ∉ I) (r : flp.Challenge) :
+    ProbComp (SimOneOutput F Agg inputLen numMul s I j₀) := do
+  let v ← flp.simVerifier r.val
+  let sub ← $ᵗ ((k : Finset.univ.erase j₀) → Prio3InputShare F inputLen numMul)
+  pure (mkSimOne flp truncate I j₀ hj₀ r v sub)
 
 private noncomputable def prio3SimBatch (flp : FLP F inputLen numMul)
     (truncate : (Fin inputLen → F) →+ Agg) {s : ℕ}
@@ -443,7 +478,7 @@ private noncomputable def prio3SimBatch (flp : FLP F inputLen numMul)
   | _ :: rest => do
       let one ← prio3SimOne flp truncate I j₀ hj₀ r
       let tail ← prio3SimBatch flp truncate I j₀ hj₀ r rest
-      pure ⟨one.reportView :: tail.reportViews, fun k => one.partialOut k + tail.partialAgg k⟩
+      pure (combineSimOne one tail)
 
 private def finishAggShares {s : ℕ} (j₀ : Fin s) (agg : Agg)
     (partialAgg : (k : Finset.univ.erase j₀) → Agg) : Fin s → Agg :=
@@ -468,136 +503,48 @@ private theorem prio3_simOne_eq_real (flp : FLP F inputLen numMul)
     (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) [NeZero s]
     (I : Finset (Fin s)) (j₀ : Fin s) (hj₀ : j₀ ∉ I) (r : flp.Challenge)
     {x : Fin inputLen → F} (hx : flp.circuit.Valid x) :
-    ProbComp.eval (do
-      let sh ← (prio3VDAF flp truncate s).shard x ()
-      let tr := (prio3VDAF flp truncate s).runPrep r () () () sh.inputShares
-      let rv : VDAF.ReportCoalitionView Unit (Prio3InputShare F inputLen numMul)
-          (FLPVerifierMsg F) (FLPVerifierMsg F) s I :=
-        ⟨sh.publicShare, I.restrict sh.inputShares, tr.rounds⟩
-      let pOut : (k : Finset.univ.erase j₀) → Agg :=
-        fun k => truncate (sh.inputShares k.val).measurementShare
-      pure (SimOneOutput.mk rv pOut)) =
+    (ProbComp.eval ((prio3VDAF flp truncate s).shard x ())).map
+      (fun sh => realOneOut flp truncate I j₀ r sh.inputShares) =
     ProbComp.eval (prio3SimOne flp truncate I j₀ hj₀ r) := by
   have hreal_step : ∀ π : FLPProof F numMul,
       (ProbComp.eval (ProbComp.sampleAdditiveShares s (Prio3InputShare.mk x π))).map
-        (fun shares =>
-          let tr := (prio3VDAF flp truncate s).runPrep r () () () shares
-          SimOneOutput.mk ⟨(), I.restrict shares, tr.rounds⟩
-            (fun k : Finset.univ.erase j₀ => truncate (shares k.val).measurementShare)) =
+        (realOneOut flp truncate I j₀ r) =
       (PMF.uniformOfFintype ((k : Finset.univ.erase j₀) → Prio3InputShare F inputLen numMul)).map
-        (fun sub =>
-          let v := flp.query r.val x π
-          let prepShares : Fin s → FLPVerifierMsg F := fun j =>
-            if h : j = j₀ then
-              v - ∑ k : Finset.univ.erase j₀,
-                flp.query r.val (sub k).measurementShare (sub k).proofShare
-            else
-              flp.query r.val
-                (sub ⟨j, Finset.mem_erase.mpr ⟨h, Finset.mem_univ j⟩⟩).measurementShare
-                (sub ⟨j, Finset.mem_erase.mpr ⟨h, Finset.mem_univ j⟩⟩).proofShare
-          SimOneOutput.mk
-            ⟨(), fun j => sub ⟨j.val, Finset.mem_erase.mpr ⟨fun h => hj₀ (h ▸ j.property),
-              Finset.mem_univ j.val⟩⟩, [⟨prepShares, some v⟩]⟩
-            (fun k : Finset.univ.erase j₀ => truncate (sub k).measurementShare)) := by
+        (mkSimOne flp truncate I j₀ hj₀ r (flp.query r.val x π)) := by
     intro π
     rw [ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase j₀ (Prio3InputShare.mk x π),
       PMF.map_comp]
     congr 1
     funext sub
-    have hsum_all : ∑ j : Fin s, ProbComp.completeSharesErase j₀ ⟨x, π⟩ sub j = ⟨x, π⟩ :=
-      ProbComp.sum_completeSharesErase j₀ ⟨x, π⟩ sub
-    have hsum_x : ∑ j : Fin s,
-        (ProbComp.completeSharesErase j₀ ⟨x, π⟩ sub j).measurementShare = x := by
-      rw [← Prio3InputShare.sum_measurementShare, hsum_all]
-    have hsum_π : ∑ j : Fin s,
-        (ProbComp.completeSharesErase j₀ ⟨x, π⟩ sub j).proofShare = π := by
-      rw [← Prio3InputShare.sum_proofShare, hsum_all]
-    have htr := prio3_runPrep_eq flp truncate s r (ProbComp.completeSharesErase j₀ ⟨x, π⟩ sub)
-    simp only [Function.comp_def, htr, hsum_x, hsum_π]
-    congr 1
-    · congr 1
-      · funext ⟨j, hj⟩
-        have hne : j ≠ j₀ := fun h => hj₀ (h ▸ hj)
-        simp only [Finset.restrict, ProbComp.completeSharesErase, hne, ↓reduceDIte]
-      · congr 1
-        congr 1
-        funext j
-        by_cases hj : j = j₀
-        · subst hj
-          simp only [ProbComp.completeSharesErase, ↓reduceDIte,
-            Prio3InputShare.sub_measurementShare, Prio3InputShare.sub_proofShare,
-            Prio3InputShare.sum_measurementShare, Prio3InputShare.sum_proofShare,
-            flp.query_sub, flp.query_sum]
-        · simp only [ProbComp.completeSharesErase, hj, ↓reduceDIte]
+    have hsum_all := ProbComp.sum_completeSharesErase j₀ (Prio3InputShare.mk x π) sub
+    simp only [Function.comp_def, realOneOut, mkSimOne, prio3_runPrep_eq,
+      ← Prio3InputShare.sum_measurementShare, ← Prio3InputShare.sum_proofShare, hsum_all,
+      SimOneOutput.mk.injEq, VDAF.ReportCoalitionView.mk.injEq, List.cons.injEq,
+      VDAF.PrepRound.mk.injEq, and_true, true_and]
+    refine ⟨⟨?_, ?_⟩, ?_⟩
+    · funext ⟨j, hj⟩
+      simp only [Finset.restrict, ProbComp.completeSharesErase,
+        show j ≠ j₀ from fun h => hj₀ (h ▸ hj), ↓reduceDIte]
+    · funext j
+      by_cases hj : j = j₀
+      · subst hj
+        simp only [ProbComp.completeSharesErase, ↓reduceDIte,
+          Prio3InputShare.sub_measurementShare, Prio3InputShare.sub_proofShare,
+          Prio3InputShare.sum_measurementShare, Prio3InputShare.sum_proofShare,
+          flp.query_sub, flp.query_sum]
+      · simp only [ProbComp.completeSharesErase, hj, ↓reduceDIte]
     · funext ⟨k, hk⟩
-      have hne : k ≠ j₀ := (Finset.mem_erase.mp hk).1
-      simp only [ProbComp.completeSharesErase, hne, ↓reduceDIte]
-  have hshard_eq :
-      ProbComp.eval (do
-        let sh ← (prio3VDAF flp truncate s).shard x ()
-        let tr := (prio3VDAF flp truncate s).runPrep r () () () sh.inputShares
-        let rv : VDAF.ReportCoalitionView Unit (Prio3InputShare F inputLen numMul)
-            (FLPVerifierMsg F) (FLPVerifierMsg F) s I :=
-          ⟨sh.publicShare, I.restrict sh.inputShares, tr.rounds⟩
-        let pOut : (k : Finset.univ.erase j₀) → Agg :=
-          fun k => truncate (sh.inputShares k.val).measurementShare
-        pure (SimOneOutput.mk rv pOut)) =
-      (ProbComp.eval (flp.prove x)).bind (fun π =>
-        (ProbComp.eval (ProbComp.sampleAdditiveShares s (Prio3InputShare.mk x π))).map
-          (fun shares =>
-            let tr := (prio3VDAF flp truncate s).runPrep r () () () shares
-            SimOneOutput.mk ⟨(), I.restrict shares, tr.rounds⟩
-              (fun k : Finset.univ.erase j₀ => truncate (shares k.val).measurementShare))) := by
-    simp only [pmf_norm]
-    have hsh : (prio3VDAF flp truncate s).shard x () =
-        (do
-          let π ← flp.prove x
-          let shares ← ProbComp.sampleAdditiveShares s (Prio3InputShare.mk x π)
-          pure ⟨(), shares⟩) := rfl
-    rw [hsh]
-    simp only [pmf_norm]
-    rfl
-  rw [hshard_eq]
-  simp only [hreal_step]
+      simp only [ProbComp.completeSharesErase, (Finset.mem_erase.mp hk).1, ↓reduceDIte]
   have hzk := flp.flp_zk hx r
   simp only [pmf_norm] at hzk
-  have hfactor :
-      (ProbComp.eval (flp.prove x)).bind (fun π =>
-        (PMF.uniformOfFintype ((k : Finset.univ.erase j₀) →
-            Prio3InputShare F inputLen numMul)).map (fun sub =>
-          let v := flp.query r.val x π
-          let prepShares : Fin s → FLPVerifierMsg F := fun j =>
-            if h : j = j₀ then
-              v - ∑ k : Finset.univ.erase j₀,
-                flp.query r.val (sub k).measurementShare (sub k).proofShare
-            else
-              flp.query r.val
-                (sub ⟨j, Finset.mem_erase.mpr ⟨h, Finset.mem_univ j⟩⟩).measurementShare
-                (sub ⟨j, Finset.mem_erase.mpr ⟨h, Finset.mem_univ j⟩⟩).proofShare
-          SimOneOutput.mk
-            ⟨(), fun j => sub ⟨j.val, Finset.mem_erase.mpr ⟨fun h => hj₀ (h ▸ j.property),
-              Finset.mem_univ j.val⟩⟩, [⟨prepShares, some v⟩]⟩
-            (fun k : Finset.univ.erase j₀ => truncate (sub k).measurementShare))) =
-      ((ProbComp.eval (flp.prove x)).bind (fun π => PMF.pure (flp.query r.val x π))).bind
-        (fun v =>
-          (PMF.uniformOfFintype ((k : Finset.univ.erase j₀) →
-              Prio3InputShare F inputLen numMul)).bind (fun sub =>
-            let prepShares : Fin s → FLPVerifierMsg F := fun j =>
-              if h : j = j₀ then
-                v - ∑ k : Finset.univ.erase j₀,
-                  flp.query r.val (sub k).measurementShare (sub k).proofShare
-              else
-                flp.query r.val
-                  (sub ⟨j, Finset.mem_erase.mpr ⟨h, Finset.mem_univ j⟩⟩).measurementShare
-                  (sub ⟨j, Finset.mem_erase.mpr ⟨h, Finset.mem_univ j⟩⟩).proofShare
-            PMF.pure (SimOneOutput.mk
-              ⟨(), fun j => sub ⟨j.val, Finset.mem_erase.mpr ⟨fun h => hj₀ (h ▸ j.property),
-                Finset.mem_univ j.val⟩⟩, [⟨prepShares, some v⟩]⟩
-              (fun k : Finset.univ.erase j₀ => truncate (sub k).measurementShare)))) := by
-    simp only [pmf_norm]
-    rfl
-  rw [hfactor, hzk]
-  simp only [prio3SimOne, pmf_norm, ProbComp.eval_uniform]
+  simp only [prio3VDAF, pmf_norm, prio3SimOne, ProbComp.eval_uniform]
+  change (ProbComp.eval (flp.prove x)).bind (fun π =>
+      (ProbComp.eval (ProbComp.sampleAdditiveShares s (Prio3InputShare.mk x π))).map
+        (realOneOut flp truncate I j₀ r)) = _
+  simp only [hreal_step]
+  rw [← hzk, PMF.bind_bind]
+  simp only [PMF.pure_bind]
+  rfl
 
 private theorem prio3_simBatch_eq_real (flp : FLP F inputLen numMul)
     (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) [NeZero s]
@@ -610,69 +557,26 @@ private theorem prio3_simBatch_eq_real (flp : FLP F inputLen numMul)
       ProbComp.eval (prio3SimBatch flp truncate I j₀ hj₀ r (reports.map VDAF.Report.nonce))
   | [], _ => by
       simp only [VDAF.runBatchPrep, prio3SimBatch, List.map_nil, pmf_norm, List.sum_nil]
-  | rep :: rest, hvalid => by
-      have hrep : flp.circuit.Valid rep.measurement := hvalid rep List.mem_cons_self
-      have hrest : ∀ r' ∈ rest, flp.circuit.Valid r'.measurement :=
-        fun r' hr' => hvalid r' (List.mem_cons_of_mem rep hr')
-      have ih := prio3_simBatch_eq_real flp truncate s I j₀ hj₀ r rest hrest
+  | ⟨m, ()⟩ :: rest, hvalid => by
+      have hrep : flp.circuit.Valid m := hvalid ⟨m, ()⟩ List.mem_cons_self
+      have ih := prio3_simBatch_eq_real flp truncate s I j₀ hj₀ r rest
+        (fun r' hr' => hvalid r' (List.mem_cons_of_mem _ hr'))
       have hone := prio3_simOne_eq_real flp truncate s I j₀ hj₀ r hrep
-      have hstep :
-          (ProbComp.eval ((prio3VDAF flp truncate s).runBatchPrep I r () (rep :: rest))).map
-            (fun trace => SimBatchOutput.mk trace.reportViews
-              (fun k : Finset.univ.erase j₀ => (trace.outShares k.val).sum)) =
-          (ProbComp.eval ((prio3VDAF flp truncate s).shard rep.measurement ())).bind (fun sh =>
-            (ProbComp.eval ((prio3VDAF flp truncate s).runBatchPrep I r () rest)).map
-              (fun tail =>
-                let tr := (prio3VDAF flp truncate s).runPrep r () () () sh.inputShares
-                SimBatchOutput.mk
-                  (⟨sh.publicShare, I.restrict sh.inputShares, tr.rounds⟩ :: tail.reportViews)
-                  (fun k : Finset.univ.erase j₀ =>
-                    truncate (sh.inputShares k.val).measurementShare +
-                      (tail.outShares k.val).sum))) := by
-        simp only [VDAF.runBatchPrep, pmf_norm]
-        refine PMF.bind_congr_on_support _ _ _ fun sh hsh => ?_
-        have hout := (prio3_shard_support_valid flp truncate s r hrep hsh).2
-        change (ProbComp.eval ((prio3VDAF flp truncate s).runBatchPrep I r () rest)).map _ = _
-        congr 1
-        funext tail
-        congr 1
-        funext k
-        simp only [hout k.val, List.sum_cons]
-      rw [hstep]
-      have hrewrite :
-          (ProbComp.eval ((prio3VDAF flp truncate s).shard rep.measurement ())).bind (fun sh =>
-            (ProbComp.eval ((prio3VDAF flp truncate s).runBatchPrep I r () rest)).map
-              (fun tail =>
-                let tr := (prio3VDAF flp truncate s).runPrep r () () () sh.inputShares
-                SimBatchOutput.mk
-                  (⟨sh.publicShare, I.restrict sh.inputShares, tr.rounds⟩ :: tail.reportViews)
-                  (fun k : Finset.univ.erase j₀ =>
-                    truncate (sh.inputShares k.val).measurementShare +
-                      (tail.outShares k.val).sum))) =
-          (ProbComp.eval (do
-            let sh ← (prio3VDAF flp truncate s).shard rep.measurement ()
-            let tr := (prio3VDAF flp truncate s).runPrep r () () () sh.inputShares
-            let rv : VDAF.ReportCoalitionView Unit (Prio3InputShare F inputLen numMul)
-                (FLPVerifierMsg F) (FLPVerifierMsg F) s I :=
-              ⟨sh.publicShare, I.restrict sh.inputShares, tr.rounds⟩
-            let pOut : (k : Finset.univ.erase j₀) → Agg :=
-              fun k => truncate (sh.inputShares k.val).measurementShare
-            pure (SimOneOutput.mk rv pOut))).bind (fun one =>
-              ((ProbComp.eval ((prio3VDAF flp truncate s).runBatchPrep I r () rest)).map
-                (fun tail => SimBatchOutput.mk tail.reportViews
-                  (fun k : Finset.univ.erase j₀ => (tail.outShares k.val).sum))).map
-                (fun tail => SimBatchOutput.mk
-                  (one.reportView :: tail.reportViews)
-                  (fun k => one.partialOut k + tail.partialAgg k))) := by
-        simp only [pmf_norm]
-      rw [hrewrite, hone, ih]
-      simp only [List.map_cons, prio3SimBatch, pmf_norm]
-      rfl
+      simp only [VDAF.runBatchPrep, List.map_cons, prio3SimBatch, pmf_norm]
+      rw [← hone, ← ih]
+      simp only [pmf_norm]
+      refine PMF.bind_congr_on_support _ _ _ fun sh hsh => ?_
+      have hout := (prio3_shard_support_valid flp truncate s r hrep hsh).2
+      congr 1
+      funext tail
+      have hpub : sh.publicShare = () := rfl
+      simp only [combineSimOne, realOneOut, hpub, hout, List.sum_cons]
 
-/-- **Headline Theorem 3 (`Prio3` `(s - 1)`-Privacy)**: for every coalition `I` of at most `s - 1`
-corrupted aggregators, the joint distribution of the verification key, all per-report coalition
-views (including every honest aggregator's broadcast preparation shares), and all aggregators' final
-aggregate shares is perfectly simulatable from the report count and aggregate sum alone. -/
+/-- **Headline Theorem 3 (`Prio3` Information-Theoretic Static Semi-Honest `(s - 1)`-Privacy)**:
+for every static semi-honest coalition `I` of at most `s - 1` corrupted aggregators, the joint
+distribution of the verification key, all per-report coalition views (including every honest
+aggregator's broadcast preparation shares), and all aggregators' final aggregate shares is
+perfectly simulatable from the report count and aggregate sum alone. -/
 theorem prio3_privacy (flp : FLP F inputLen numMul)
     (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) [NeZero s] :
     (prio3VDAF flp truncate s).IsTPrivate (s - 1)

@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Notation
-public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.UniformRelabel
@@ -458,8 +456,7 @@ section Construction
 
 variable [Field F]
 
-/-- Monic vanishing polynomial `Z(X) = ∏ k, (X - C (gatePts k))` of degree `numMul`. -/
-noncomputable def vanishingPoly (flp : FLP F inputLen numMul) : F[X] :=
+private noncomputable def vanishingPoly (flp : FLP F inputLen numMul) : F[X] :=
   Lagrange.nodal Finset.univ flp.gatePts
 
 private noncomputable def wireBasis (flp : FLP F inputLen numMul) (i : Fin (numMul + 1)) : F[X] :=
@@ -468,25 +465,19 @@ private noncomputable def wireBasis (flp : FLP F inputLen numMul) (i : Fin (numM
 private noncomputable def gateBasis (flp : FLP F inputLen numMul) (k : Fin numMul) : F[X] :=
   Lagrange.basis Finset.univ flp.gatePts k
 
-/-- Blinded left wire polynomial `f(X)` interpolating `b_f` at `pts 0` and `L_k(x)` at
-`pts k.succ`. -/
-noncomputable def leftPoly (flp : FLP F inputLen numMul)
+private noncomputable def leftPoly (flp : FLP F inputLen numMul)
     (x : Fin inputLen → F) (b_f : F) : F[X] :=
   Lagrange.interpolate Finset.univ flp.pts (Fin.cons b_f (fun k => flp.circuit.leftWire k x))
 
-/-- Blinded right wire polynomial `g(X)` interpolating `b_g` at `pts 0` and `R_k(x)` at
-`pts k.succ`. -/
-noncomputable def rightPoly (flp : FLP F inputLen numMul)
+private noncomputable def rightPoly (flp : FLP F inputLen numMul)
     (x : Fin inputLen → F) (b_g : F) : F[X] :=
   Lagrange.interpolate Finset.univ flp.pts (Fin.cons b_g (fun k => flp.circuit.rightWire k x))
 
-/-- Target wire polynomial `t(X)` interpolating `T_k(x)` at the gate nodes `pts k.succ`. -/
-noncomputable def targetPoly (flp : FLP F inputLen numMul)
+private noncomputable def targetPoly (flp : FLP F inputLen numMul)
     (x : Fin inputLen → F) : F[X] :=
   Lagrange.interpolate Finset.univ flp.gatePts (fun k => flp.circuit.targetWire k x)
 
-/-- Quotient polynomial reconstructed from the `numMul + 1` coefficients stored in `π`. -/
-noncomputable def quotPoly (_flp : FLP F inputLen numMul)
+private noncomputable def quotPoly (_flp : FLP F inputLen numMul)
     (π : FLPProof F numMul) : F[X] :=
   ∑ d : Fin (numMul + 1), C (π.quotCoeffs d) * X ^ d.val
 
@@ -779,7 +770,7 @@ end Construction
 section SoundnessError
 
 /-- FLP soundness error `(2 * numMul) / (|F| - numMul)` as an `ℝ≥0` bound. -/
-noncomputable def soundnessError [Fintype F] (_flp : FLP F inputLen numMul) : ℝ≥0 :=
+@[expose] noncomputable def soundnessError [Fintype F] (_flp : FLP F inputLen numMul) : ℝ≥0 :=
   (2 * numMul : ℝ≥0) / ((Fintype.card F - numMul : ℕ) : ℝ≥0)
 
 /-- Real value of `flp.soundnessError` is `(2 * numMul : ℝ) / (|F| - numMul)`. -/
@@ -835,7 +826,7 @@ random challenge `r ←$ flp.Challenge`. -/
 
 /-- Boolean FLP honest verification game: sample `π ← flp.prove x` and `r ←$ flp.Challenge`, then
 run `FLP.decide`. -/
-noncomputable def honestVerifyGame [DecidableEq F] (flp : FLP F inputLen numMul)
+@[expose] noncomputable def honestVerifyGame [DecidableEq F] (flp : FLP F inputLen numMul)
     (x : Fin inputLen → F) : Game :=
   ProbComp.eval do
     let π ← flp.prove x
@@ -865,66 +856,53 @@ theorem succProbability_verifyGame_le [DecidableEq F] (flp : FLP F inputLen numM
     {x : Fin inputLen → F} (hx : ¬ flp.circuit.Valid x) (π : FLPProof F numMul) :
     Game.succProbability (flp.verifyGame x π) ≤ flp.soundnessError := by
   rw [← NNReal.coe_le_coe, Game.coe_succProbability, coe_soundnessError]
-  have hprob :
-      (flp.verifyGame x π true).toReal =
-        ((Finset.univ.filter (fun r : flp.Challenge =>
-            flp.decide r.val (flp.query r.val x π) = true)).card : ℝ) /
-          (Fintype.card flp.Challenge : ℝ) := by
-    have hmap : flp.verifyGame x π =
-        (fun r : flp.Challenge => Decidable.decide
-          (r ∈ {r : flp.Challenge | flp.decide r.val (flp.query r.val x π) = true})) <$>
-          (PMF.uniformOfFintype flp.Challenge) := by
-      simp only [verifyGame, pmf_norm, ProbComp.eval_uniform]
-      change (PMF.uniformOfFintype flp.Challenge).bind
-          (PMF.pure ∘ fun r : flp.Challenge => flp.decide r.val (flp.query r.val x π)) = _
-      rw [← PMF.map]
-      congr 1
-    rw [hmap, PMF.probability_map_decide_mem, PMF.toOuterMeasure_uniformOfFintype_toReal]
-    simp only [Set.mem_ofPred_eq]
-  rw [hprob, card_challenge, Nat.cast_sub (le_of_lt flp.numMul_lt_card)]
-  have hpos : (0 : ℝ) < (Fintype.card F : ℝ) - numMul := by
-    have hlt : (numMul : ℝ) < (Fintype.card F : ℝ) := Nat.cast_lt.mpr flp.numMul_lt_card
-    linarith
-  refine div_le_div_of_nonneg_right ?_ hpos.le
+  have hmap : flp.verifyGame x π =
+      (fun r : flp.Challenge => Decidable.decide
+        (r ∈ {r : flp.Challenge | flp.decide r.val (flp.query r.val x π) = true})) <$>
+        (PMF.uniformOfFintype flp.Challenge) := by
+    simp only [verifyGame, pmf_norm, ProbComp.eval_uniform]
+    change (PMF.uniformOfFintype flp.Challenge).bind
+        (PMF.pure ∘ fun r : flp.Challenge => flp.decide r.val (flp.query r.val x π)) = _
+    rw [← PMF.map]
+    congr 1
+  rw [hmap, PMF.probability_map_decide_mem, PMF.toOuterMeasure_uniformOfFintype_toReal,
+    card_challenge, Nat.cast_sub (le_of_lt flp.numMul_lt_card)]
+  simp only [Set.mem_ofPred_eq]
+  refine div_le_div_of_nonneg_right ?_
+    (sub_nonneg.mpr (Nat.cast_le.mpr (le_of_lt flp.numMul_lt_card)))
   set P : F[X] := flp.leftPoly x π.blindLeft * flp.rightPoly x π.blindRight
   set Q : F[X] := flp.targetPoly x + flp.vanishingPoly * flp.quotPoly π
-  have hne : P ≠ Q := by
-    intro hPQ
-    apply hx
-    intro k
+  have hne : P ≠ Q := fun hPQ => hx fun k => by
     have hev := congrArg (eval (flp.gatePts k)) hPQ
-    simp only [P, Q, eval_mul, eval_add, eval_leftPoly_gate, eval_rightPoly_gate,
-      eval_targetPoly_gate, eval_vanishingPoly_gate, zero_mul, add_zero] at hev
-    exact hev
+    simpa only [P, Q, eval_mul, eval_add, eval_leftPoly_gate, eval_rightPoly_gate,
+      eval_targetPoly_gate, eval_vanishingPoly_gate, zero_mul, add_zero] using hev
   have hP_deg : P.natDegree ≤ 2 * numMul := by
-    refine natDegree_mul_le.trans ?_
     have h1 := flp.natDegree_leftPoly_le x π.blindLeft
     have h2 := flp.natDegree_rightPoly_le x π.blindRight
+    dsimp only [P]
+    compute_degree!
     omega
   have hQ_deg : Q.natDegree ≤ 2 * numMul := by
-    refine (natDegree_add_le _ _).trans (max_le ?_ ?_)
-    · exact (flp.natDegree_targetPoly_le x).trans (by omega)
-    · refine natDegree_mul_le.trans ?_
-      have hZ : flp.vanishingPoly.natDegree = numMul := by
-        simp only [vanishingPoly, Lagrange.natDegree_nodal, Finset.card_univ, Fintype.card_fin]
-      have hq := flp.natDegree_quotPoly_le π
-      omega
+    have h1 := flp.natDegree_targetPoly_le x
+    have h2 : flp.vanishingPoly.natDegree = numMul := by
+      simp only [vanishingPoly, Lagrange.natDegree_nodal, Finset.card_univ, Fintype.card_fin]
+    have h3 := flp.natDegree_quotPoly_le π
+    dsimp only [Q]
+    compute_degree!
+    omega
   let badCh : Finset flp.Challenge :=
     Finset.univ.filter (fun r : flp.Challenge => flp.decide r.val (flp.query r.val x π) = true)
   let badF : Finset F := Finset.univ.filter (fun r : F => P.eval r = Q.eval r)
   have hcard_le : badCh.card ≤ badF.card := by
-    have hsub : badCh.image Subtype.val ⊆ badF := by
-      intro r hr
-      rcases Finset.mem_image.mp hr with ⟨rc, hrc, rfl⟩
-      simp only [badCh, Finset.mem_filter, Finset.mem_univ, true_and, decide_query_iff] at hrc
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hrc⟩
     rw [← Finset.card_image_of_injective badCh Subtype.val_injective]
-    exact Finset.card_le_card hsub
+    refine Finset.card_le_card fun r hr => ?_
+    rcases Finset.mem_image.mp hr with ⟨rc, hrc, rfl⟩
+    simp only [badCh, Finset.mem_filter, Finset.mem_univ, true_and, decide_query_iff] at hrc
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hrc⟩
   have hbadF_le : badF.card ≤ max P.natDegree Q.natDegree :=
     not_lt.mp fun hlt => hne <| eq_of_natDegree_lt_card_of_eval_eq' P Q badF
       (fun t ht => (Finset.mem_filter.mp ht).2) hlt
-  have hnat : badCh.card ≤ 2 * numMul := hcard_le.trans (hbadF_le.trans (max_le hP_deg hQ_deg))
-  exact_mod_cast hnat
+  exact_mod_cast hcard_le.trans (hbadF_le.trans (max_le hP_deg hQ_deg))
 
 /-- **FLP Schwartz–Zippel Soundness**: for any invalid input `x` and any cheating proof `π`, the
 probability over uniform `r ←$ flp.Challenge` that `FLP.decide` accepts is at most
@@ -999,25 +977,22 @@ measurement `x 0` constrained by `x 0 * (x 0 - 1) = 0`. -/
   targetCoeff := fun _ _ => 0
 
 /-- `Prio3Count` validity holds iff `x 0 ∈ {0, 1}`. -/
-theorem prio3CountCircuit_valid_iff {F : Type} [Field F] (x : Fin 1 → F) :
+theorem prio3CountCircuit_valid_iff {F : Type} [Ring F] [NoZeroDivisors F] (x : Fin 1 → F) :
     (prio3CountCircuit F).Valid x ↔ x 0 = 0 ∨ x 0 = 1 := by
   simp only [ValidityCircuit.Valid, ValidityCircuit.leftWire, ValidityCircuit.rightWire,
     ValidityCircuit.targetWire, ValidityCircuit.leftLin, ValidityCircuit.rightLin,
     ValidityCircuit.targetLin, prio3CountCircuit, Fin.forall_fin_one, Fin.sum_univ_one,
-    one_mul, zero_add, zero_mul, add_zero, mul_eq_zero]
-  constructor
-  · rintro (h | h)
-    · exact Or.inl h
-    · exact Or.inr (eq_of_sub_eq_zero (by rw [sub_eq_neg_add]; exact h))
-  · rintro (h | h)
-    · exact Or.inl h
-    · exact Or.inr (by rw [h, neg_add_cancel])
+    one_mul, zero_add, zero_mul, add_zero, mul_eq_zero, neg_add_eq_zero, eq_comm (a := (1 : F))]
 
 /-- `Prio3Sum` validity circuit (`draft-irtf-cfrg-vdaf`, Section 7.4.3) for `bits`-bit unsigned
 integers represented as `(value, b_0, ..., b_{bits-1}) : Fin (bits + 1) → F`:
 * Gate `0`: `1 * (∑ i, 2^i * b_i) = value` (bit-decomposition consistency),
-* Gate `i.succ`: `b_i * (b_i - 1) = 0` (each `b_i ∈ {0, 1}`). -/
-@[expose] def prio3SumCircuit (bits : ℕ) [DecidableEq (Fin (bits + 1))] :
+* Gate `i.succ`: `b_i * (b_i - 1) = 0` (each `b_i ∈ {0, 1}`).
+
+Note: encoding `(value, b_0, ..., b_{bits-1})` in `Fin (bits + 1) → F` with an explicit
+bit-decomposition gate `0` differs slightly from `draft-irtf-cfrg-vdaf` Section 7.4.3, which
+encodes only the `bits`-element bit vector and folds `∑ i, 2^i * b_i` into `truncate`. -/
+@[expose] def prio3SumCircuit (bits : ℕ) :
     ValidityCircuit F (bits + 1) (bits + 1) where
   leftConst := Fin.cases 1 (fun _ => 0)
   leftCoeff := Fin.cases (fun _ => 0) (fun i j => if j = i.succ then 1 else 0)
@@ -1028,41 +1003,22 @@ integers represented as `(value, b_0, ..., b_{bits-1}) : Fin (bits + 1) → F`:
   targetCoeff := Fin.cases (Fin.cases 1 (fun _ => 0)) (fun _ _ => 0)
 
 /-- `Prio3Sum` validity holds iff `x 0 = ∑ i, 2^i * x i.succ` and every bit `x i.succ ∈ {0, 1}`. -/
-theorem prio3SumCircuit_valid_iff {F : Type} [Field F] (bits : ℕ) (x : Fin (bits + 1) → F) :
+theorem prio3SumCircuit_valid_iff {F : Type} [Ring F] [NoZeroDivisors F]
+    (bits : ℕ) (x : Fin (bits + 1) → F) :
     (prio3SumCircuit F bits).Valid x ↔
       (∑ i : Fin bits, (2 : F) ^ i.val * x i.succ) = x 0 ∧
       ∀ i : Fin bits, x i.succ = 0 ∨ x i.succ = 1 := by
   simp only [ValidityCircuit.Valid, Fin.forall_fin_succ]
-  constructor
-  · rintro ⟨h0, hbits⟩
-    refine ⟨?_, fun i => ?_⟩
-    · simp only [ValidityCircuit.leftWire, ValidityCircuit.rightWire, ValidityCircuit.targetWire,
-        ValidityCircuit.leftLin, ValidityCircuit.rightLin, ValidityCircuit.targetLin,
-        prio3SumCircuit, Fin.cases_zero, zero_mul, Finset.sum_const_zero, add_zero, zero_add,
-        one_mul, Fin.sum_univ_succ, Fin.cases_succ] at h0
-      exact h0
-    · have hi := hbits i
-      simp only [ValidityCircuit.leftWire, ValidityCircuit.rightWire, ValidityCircuit.targetWire,
-        ValidityCircuit.leftLin, ValidityCircuit.rightLin, ValidityCircuit.targetLin,
-        prio3SumCircuit, Fin.cases_succ, zero_add, zero_mul, Finset.sum_const_zero, ite_mul,
-        one_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, mul_eq_zero] at hi
-      rcases hi with h | h
-      · exact Or.inl h
-      · exact Or.inr (eq_of_sub_eq_zero (by rw [sub_eq_neg_add]; exact h))
-  · rintro ⟨hsum, hbits⟩
-    refine ⟨?_, fun i => ?_⟩
-    · simp only [ValidityCircuit.leftWire, ValidityCircuit.rightWire, ValidityCircuit.targetWire,
-        ValidityCircuit.leftLin, ValidityCircuit.rightLin, ValidityCircuit.targetLin,
-        prio3SumCircuit, Fin.cases_zero, zero_mul, Finset.sum_const_zero, add_zero, zero_add,
-        one_mul, Fin.sum_univ_succ, Fin.cases_succ]
-      exact hsum
-    · simp only [ValidityCircuit.leftWire, ValidityCircuit.rightWire, ValidityCircuit.targetWire,
-        ValidityCircuit.leftLin, ValidityCircuit.rightLin, ValidityCircuit.targetLin,
-        prio3SumCircuit, Fin.cases_succ, zero_add, zero_mul, Finset.sum_const_zero, ite_mul,
-        one_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, mul_eq_zero]
-      rcases hbits i with h | h
-      · exact Or.inl h
-      · exact Or.inr (by rw [h, neg_add_cancel])
+  refine and_congr ?_ (forall_congr' fun i => ?_)
+  · simp only [ValidityCircuit.leftWire, ValidityCircuit.rightWire, ValidityCircuit.targetWire,
+      ValidityCircuit.leftLin, ValidityCircuit.rightLin, ValidityCircuit.targetLin,
+      prio3SumCircuit, Fin.cases_zero, zero_mul, Finset.sum_const_zero, add_zero, zero_add,
+      one_mul, Fin.sum_univ_succ, Fin.cases_succ]
+  · simp only [ValidityCircuit.leftWire, ValidityCircuit.rightWire, ValidityCircuit.targetWire,
+      ValidityCircuit.leftLin, ValidityCircuit.rightLin, ValidityCircuit.targetLin,
+      prio3SumCircuit, Fin.cases_succ, zero_add, zero_mul, Finset.sum_const_zero, ite_mul,
+      one_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, mul_eq_zero, neg_add_eq_zero,
+      eq_comm (a := (1 : F))]
 
 end Prio3Circuits
 

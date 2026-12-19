@@ -378,8 +378,9 @@ during preparation. -/
     let vk ← v.sampleVerifyKey
     pure (v.runPrep vk aggParam nonce pubShare inShares).anyAccepted
 
-/-- VDAF robustness with soundness error `ε : ℝ≥0` against a malicious client submitting arbitrary
-malformed shares (`draft-irtf-cfrg-vdaf`, Section 9.2):
+/-- Single-report non-adaptive information-theoretic VDAF robustness with soundness error
+`ε : ℝ≥0` against a malicious client submitting arbitrary malformed shares
+(`draft-irtf-cfrg-vdaf`, Section 9.2):
 1. No submission causes honest aggregators to disagree with probability exceeding `ε`.
 2. No submission violating `validReport` is accepted by any honest aggregator with probability
    exceeding `ε`. -/
@@ -409,11 +410,11 @@ together with all aggregators' final aggregate shares. -/
   let trace ← v.runBatchPrep I vk aggParam reports
   pure ⟨vk, trace.reportViews, fun j => v.aggregate aggParam (trace.outShares j)⟩
 
-/-- Perfect `t`-privacy (`draft-irtf-cfrg-vdaf`, Section 9.1): for every coalition `I` of at most
-`t` corrupted aggregators, there exists a simulator that reproduces the exact joint distribution of
-the verification key, all per-report coalition views (including full preparation transcripts), and
-all aggregators' final aggregate shares from `aggParam`, the report nonces, and the aggregate output
-alone. -/
+/-- Information-theoretic static semi-honest `t`-privacy (`draft-irtf-cfrg-vdaf`, Section 9.1):
+for every static coalition `I` of at most `t` corrupted aggregators, there exists a simulator that
+reproduces the exact joint distribution of the verification key, all per-report coalition views
+(including full preparation transcripts), and all aggregators' final aggregate shares from
+`aggParam`, the report nonces, and the aggregate output alone. -/
 @[expose] def IsTPrivate
     (v : VDAF s Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
