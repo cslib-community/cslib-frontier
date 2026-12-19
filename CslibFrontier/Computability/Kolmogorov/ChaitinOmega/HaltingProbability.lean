@@ -356,10 +356,9 @@ private theorem primrec_universalPrefixMaxLen : Primrec universalPrefixMaxLen :=
     Primrec.list_map
       (Primrec.list_map primrec_universalPrefixTable (Primrec.fst.comp Primrec.snd).to₂)
       (Primrec.list_length.comp Primrec.snd).to₂
-  have hh : Primrec₂ fun (_ : ℕ) (am : ℕ × ℕ) => max am.1 am.2 :=
-    Primrec₂.mk <| Primrec.nat_max.comp (Primrec.fst.comp Primrec.snd)
-      (Primrec.snd.comp Primrec.snd)
-  exact (Primrec.list_foldr hlens (Primrec.const 0) hh).of_eq fun _ => rfl
+  exact (Primrec.list_foldr hlens (Primrec.const 0)
+    (Primrec.nat_max.comp (Primrec.fst.comp Primrec.snd) (Primrec.snd.comp Primrec.snd)).to₂).of_eq
+    fun _ => rfl
 
 private theorem primrec_universalPrefixScaled : Primrec universalPrefixScaled := by
   have hprog : Primrec fun n => (universalPrefixTable n).map Prod.fst :=
@@ -803,9 +802,9 @@ private theorem primrec₂_omegaWaitStage : Primrec₂ omegaWaitStage := by
   exact Primrec₂.mk <| (Primrec.ite (PrimrecRel.comp Primrec.nat_lt hlhs hrhs)
     (Primrec.option_some.comp Primrec.snd) (Primrec.const Option.none)).of_eq fun _ => rfl
 
-private theorem omegaWaitStage_eq_some_iff (w : List Bool) (t : ℕ) :
-    omegaWaitStage w t = some t ↔
-      (Cslib.BitString.binaryValue w : ℝ) * (2 : ℝ)⁻¹ ^ w.length <
+private theorem omegaWaitStage_eq_some_iff (w : List Bool) (t t' : ℕ) :
+    omegaWaitStage w t = some t' ↔
+      t' = t ∧ (Cslib.BitString.binaryValue w : ℝ) * (2 : ℝ)⁻¹ ^ w.length <
         (universalPrefixApprox t : ℝ) := by
   set M := max w.length (universalPrefixMaxLen t)
   have hM1 : w.length ≤ M := le_max_left _ _
@@ -831,8 +830,8 @@ private theorem omegaWaitStage_eq_some_iff (w : List Bool) (t : ℕ) :
     rw [← @Nat.cast_lt ℝ, ← h1, ← h2, mul_lt_mul_iff_left₀ hpos]
   simp only [omegaWaitStage]
   split_ifs with hlt
-  · exact iff_of_true rfl (heq.mp hlt)
-  · exact iff_of_false (by simp) (heq.not.mp hlt)
+  · exact ⟨fun h => ⟨(Option.some.inj h).symm, heq.mp hlt⟩, fun ⟨h, _⟩ => congrArg some h.symm⟩
+  · exact ⟨by simp, fun ⟨_, h⟩ => absurd h (heq.not.mp hlt)⟩
 
 -- Bitstrings produced by `universalPrefixBits` up to stage `t`.
 private def universalPrefixProduced (t : ℕ) : List (List Bool) :=
@@ -888,18 +887,13 @@ theorem exists_le_complexity_realPrefix_chaitinOmega :
     exact ⟨N, by linarith⟩
   have hwait0 : omegaWaitStage ((decode (α := List Bool) m).getD []) t₀ = some t₀ := by
     rw [hm_dec]
-    exact (omegaWaitStage_eq_some_iff w t₀).mpr (by simpa [w] using ht₀)
+    exact (omegaWaitStage_eq_some_iff w t₀ t₀).mpr ⟨rfl, by simpa [w] using ht₀⟩
   obtain ⟨t, ht⟩ := Part.dom_iff_mem.mp (Nat.rfindOpt_dom.mpr ⟨t₀, t₀, hwait0⟩)
   obtain ⟨t', ht'⟩ := Nat.rfindOpt_spec ht
-  have hteq : t = t' := by
-    simp only [omegaWaitStage] at ht'
-    split_ifs at ht'
-    · exact (Option.some.inj ht').symm
-    · simp at ht'
-  subst hteq
+  obtain ⟨rfl, hlt⟩ :=
+    (omegaWaitStage_eq_some_iff ((decode (α := List Bool) m).getD []) t' t).mp ht'
   have ht_lt : (Cslib.BitString.binaryValue w : ℝ) * (2 : ℝ)⁻¹ ^ n <
       (universalPrefixApprox t : ℝ) := by
-    have hlt := (omegaWaitStage_eq_some_iff ((decode (α := List Bool) m).getD []) t).mp ht'
     simpa [hm_dec, w] using hlt
   let z : List Bool := firstFresh (universalPrefixProduced t)
   have hz_ub : universalPrefixBits.complexity z ≤ p.length + c :=

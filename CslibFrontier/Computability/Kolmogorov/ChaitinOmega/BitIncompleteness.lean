@@ -37,13 +37,10 @@ namespace Cslib.Kolmogorov
 open Encodable Denumerable Nat.Partrec
 
 private theorem primrec_maxFst :
-    Primrec fun L : List (ℕ × Bool) => (L.map Prod.fst).foldr max 0 := by
-  have hmap : Primrec fun L : List (ℕ × Bool) => L.map Prod.fst :=
-    Primrec.list_map Primrec.id (Primrec.fst.comp Primrec.snd).to₂
-  have hh : Primrec₂ fun (_ : List ℕ) (am : ℕ × ℕ) => max am.1 am.2 :=
-    Primrec₂.mk <| Primrec.nat_max.comp (Primrec.fst.comp Primrec.snd)
-      (Primrec.snd.comp Primrec.snd)
-  exact ((Primrec.list_foldr Primrec.id (Primrec.const 0) hh).of_eq fun _ => rfl).comp hmap
+    Primrec fun L : List (ℕ × Bool) => (L.map Prod.fst).foldr max 0 :=
+  ((Primrec.list_foldr Primrec.id (Primrec.const 0)
+    (Primrec.nat_max.comp (Primrec.fst.comp Primrec.snd) (Primrec.snd.comp Primrec.snd)).to₂).of_eq
+    fun _ => rfl).comp (Primrec.list_map Primrec.id (Primrec.fst.comp Primrec.snd).to₂)
 
 private def bitCandS (e : Code) (j : ℕ) : Option (ℕ × Bool) :=
   (decode (α := (ℕ × Bool) × ℕ) j).bind fun pf =>
@@ -186,33 +183,23 @@ private theorem isPrefixFree_dom_bitIncomp (e : Code) :
 private theorem exists_length_bitTableS_eq {S : Set (ℕ × Bool)} {e : Code}
     (he : ∀ p, p ∈ S ↔ (e.eval (encode p)).Dom) (hinf : ¬ S.Finite) (k : ℕ) :
     ∃ n : ℕ, (bitTableS e n).length = k := by
-  induction k with
+  cases k with
   | zero => exact ⟨0, rfl⟩
-  | succ k ih =>
-    obtain ⟨n, hn⟩ := ih
-    have hex_new : ∃ p ∈ S, p ∉ bitTableS e n := by
-      by_contra! hsub
-      exact hinf ((bitTableS e n).finite_toSet.subset hsub)
-    obtain ⟨p, hpS, hp_not⟩ := hex_new
-    obtain ⟨_, hy⟩ := Part.dom_iff_mem.mp ((he p).mp hpS)
-    obtain ⟨f, hf⟩ := Code.evaln_complete.mp hy
-    let j := encode (p, f)
-    have hj : bitCandS e j = some p := by
-      dsimp only [bitCandS, j]
-      rw [encodek]
-      simp [Option.mem_def.mp hf]
-    have hle_j : n < j + 1 := by
-      by_contra! hle
-      exact hp_not (Nat.mem_distinctValues.mpr ⟨j, hle, hj⟩)
+  | succ k =>
+    obtain ⟨F, hFS, hFcard⟩ := Set.Infinite.exists_subset_card_eq hinf (k + 1)
+    have hex_j : ∀ p ∈ F, ∃ j, bitCandS e j = some p := fun p hp => by
+      obtain ⟨_, hy⟩ := Part.dom_iff_mem.mp ((he p).mp (hFS hp))
+      obtain ⟨f, hf⟩ := Code.evaln_complete.mp hy
+      exact ⟨encode (p, f), by simp [bitCandS, Option.mem_def.mp hf]⟩
+    choose g hg using hex_j
+    let N := F.attach.sup (fun p => g p.val p.property) + 1
     have hex_ge : ∃ m : ℕ, k + 1 ≤ (bitTableS e m).length := by
-      refine ⟨j + 1, ?_⟩
-      have hprefix : bitTableS e n <+: bitTableS e (j + 1) :=
-        Nat.distinctValues_prefix (bitCandS e) hle_j.le
-      have hp_in : p ∈ bitTableS e (j + 1) :=
-        Nat.mem_distinctValues.mpr ⟨j, Nat.lt_succ_self _, hj⟩
-      have hlen_lt : (bitTableS e n).length < (bitTableS e (j + 1)).length :=
-        lt_of_not_ge fun h => hp_not (hprefix.eq_of_length_le h ▸ hp_in)
-      omega
+      refine ⟨N, ?_⟩
+      have hsub : F ⊆ (bitTableS e N).toFinset := fun p hp =>
+        List.mem_toFinset.mpr <| Nat.mem_distinctValues.mpr
+          ⟨g p hp, Nat.lt_succ_of_le (Finset.le_sup (f := fun x : F => g x.val x.property)
+            (Finset.mem_attach F ⟨p, hp⟩)), hg p hp⟩
+      exact hFcard.symm.trans_le <| (Finset.card_le_card hsub).trans (List.toFinset_card_le _)
     let m₀ := Nat.find hex_ge
     have hspec_m0 : k + 1 ≤ (bitTableS e m₀).length := Nat.find_spec hex_ge
     cases hm₀ : m₀ with
@@ -254,9 +241,9 @@ private theorem bitReconstruct_spec {Ω : ℝ} {L : List (ℕ × Bool)} (hnd : L
     have hcompl : (bitMissingIdx L).toFinset = Finset.range M \ (L.map Prod.fst).toFinset := by
       ext idx
       simp [hmissing_mem]
-    have hnd : (bitMissingIdx L).Nodup := List.nodup_range.filter _
+    have hnd_miss : (bitMissingIdx L).Nodup := List.nodup_range.filter _
     have hcard := Finset.card_sdiff_add_card_eq_card hsubset
-    rw [← hcompl, List.toFinset_card_of_nodup hnd,
+    rw [← hcompl, List.toFinset_card_of_nodup hnd_miss,
       List.toFinset_card_of_nodup hL_fst_inj, Finset.card_range, List.length_map] at hcard
     exact hcard
   refine ⟨hlen, List.ext_getElem (by simp [bitReconstruct, M]) fun idx _ hidx2 => ?_⟩

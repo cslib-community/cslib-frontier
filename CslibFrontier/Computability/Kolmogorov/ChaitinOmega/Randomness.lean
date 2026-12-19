@@ -149,12 +149,11 @@ private def mlExpand (w : List Bool) (seen : List (List Bool)) : List (List Bool
     fun v => decide (¬ ∃ u ∈ seen, u <+: v)
 
 private theorem primrec₂_mlExpand : Primrec₂ mlExpand := by
-  have hh_max : Primrec₂ fun (_ : List (List Bool)) (am : ℕ × ℕ) => max am.1 am.2 :=
-    Primrec₂.mk <| Primrec.nat_max.comp (Primrec.fst.comp Primrec.snd)
-      (Primrec.snd.comp Primrec.snd)
   have hM : Primrec fun seen : List (List Bool) => (seen.map List.length).foldr max 0 :=
     (Primrec.list_foldr (Primrec.list_map Primrec.id (Primrec.list_length.comp Primrec.snd).to₂)
-      (Primrec.const 0) hh_max).of_eq fun _ => rfl
+      (Primrec.const 0)
+      (Primrec.nat_max.comp (Primrec.fst.comp Primrec.snd)
+        (Primrec.snd.comp Primrec.snd)).to₂).of_eq fun _ => rfl
   have hL : Primrec₂ fun (w : List Bool) (seen : List (List Bool)) =>
       max w.length ((seen.map List.length).foldr max 0) :=
     Primrec₂.mk <| Primrec.nat_max.comp
@@ -457,34 +456,33 @@ private theorem mlReq_decode_of_isSome {e : Code} {k i : ℕ}
     rw [hdec, Option.bind_some, hv]
     rfl
 
-private theorem mlReq_word_inj {e : Code} {k i₁ i₂ : ℕ}
+private theorem mlReq_word_inj {e : Code} {k i₁ i₂ ℓ₁ ℓ₂ : ℕ} {v : List Bool}
     (hk₁ : (decode (α := (ℕ × ℕ) × ℕ) i₁).get!.1.1 = k)
     (hk₂ : (decode (α := (ℕ × ℕ) × ℕ) i₂).get!.1.1 = k)
-    (hs₁ : (mlReq e i₁).isSome) (hs₂ : (mlReq e i₂).isSome)
-    (heqw : (mlReq e i₁).map Prod.snd = (mlReq e i₂).map Prod.snd) : i₁ = i₂ := by
-  obtain ⟨j₁, idx₁, v₁, hdec₁, hv₁, hml₁⟩ := mlReq_decode_of_isSome hk₁ hs₁
-  obtain ⟨j₂, idx₂, v₂, hdec₂, hv₂, hml₂⟩ := mlReq_decode_of_isSome hk₂ hs₂
-  rw [hml₁, hml₂] at heqw
-  simp only [Option.map_some, Option.some.injEq] at heqw
-  subst heqw
+    (hml₁ : mlReq e i₁ = some (ℓ₁, v)) (hml₂ : mlReq e i₂ = some (ℓ₂, v)) : i₁ = i₂ := by
+  obtain ⟨j₁, idx₁, v₁, hdec₁, hv₁, hml₁'⟩ :=
+    mlReq_decode_of_isSome hk₁ (Option.isSome_iff_exists.mpr ⟨_, hml₁⟩)
+  obtain ⟨j₂, idx₂, v₂, hdec₂, hv₂, hml₂'⟩ :=
+    mlReq_decode_of_isSome hk₂ (Option.isSome_iff_exists.mpr ⟨_, hml₂⟩)
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj (hml₁'.symm.trans hml₁))
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (Option.some.inj (hml₂'.symm.trans hml₂))
   have hj_eq : j₁ = j₂ := by
+    clear hdec₁ hdec₂
     by_contra hjne
-    rcases lt_or_gt_of_ne hjne with hlt | hgt
-    · exact (mlLevelTrace_disjoint_prev e k j₁ j₂ hlt
-        (List.mem_of_getElem? hv₁) (List.mem_of_getElem? hv₂)).1 List.prefix_rfl
-    · exact (mlLevelTrace_disjoint_prev e k j₂ j₁ hgt
-        (List.mem_of_getElem? hv₂) (List.mem_of_getElem? hv₁)).1 List.prefix_rfl
+    wlog hlt : j₁ < j₂ generalizing j₁ j₂ idx₁ idx₂
+    · exact this (j₁ := j₂) (j₂ := j₁) (idx₁ := idx₂) (idx₂ := idx₁) hv₁ hv₂ (Ne.symm hjne)
+        (by omega)
+    exact (mlLevelTrace_disjoint_prev e k j₁ j₂ hlt
+      (List.mem_of_getElem? hv₁) (List.mem_of_getElem? hv₂)).1 List.prefix_rfl
   subst hj_eq
   have hidx_eq : idx₁ = idx₂ :=
     ((mlLevelTrace_nodup_snd e k j₁).getElem_inj_iff).mp <|
       (List.getElem?_eq_some_iff.mp hv₁).2.trans (List.getElem?_eq_some_iff.mp hv₂).2.symm
   subst hidx_eq
-  have hdec_eq : decode (α := (ℕ × ℕ) × ℕ) i₁ = decode (α := (ℕ × ℕ) × ℕ) i₂ :=
-    hdec₁.trans hdec₂.symm
-  simp only [decode_prod_val, decode_nat, Option.bind_some, Option.map_some,
-    Option.some.injEq] at hdec_eq
-  have heq := congrArg (fun t : (ℕ × ℕ) × ℕ => Nat.pair (Nat.pair t.1.1 t.1.2) t.2) hdec_eq
-  simpa only [Nat.pair_unpair] using heq
+  have hof : ofNat ((ℕ × ℕ) × ℕ) i₁ = ofNat ((ℕ × ℕ) × ℕ) i₂ :=
+    Option.some.inj <| (Denumerable.decode_eq_ofNat _ i₁).symm.trans <|
+      hdec₁.trans <| hdec₂.symm.trans (Denumerable.decode_eq_ofNat _ i₂)
+  simpa only [Denumerable.encode_ofNat] using congrArg encode hof
 
 private theorem mlReq_fiber_sum_le (T : MartinLofTest) {e : Code}
     (he : ∀ p : ℕ × List Bool, p.2 ∈ T.cover p.1 ↔ (e.eval (encode p)).Dom) (n k : ℕ) :
@@ -500,14 +498,9 @@ private theorem mlReq_fiber_sum_le (T : MartinLofTest) {e : Code}
       ∑ i ∈ (Finset.range n).filter (fun i => kOf i = k),
         (match mlReq e i with | Option.none => (0 : ℝ) | some (ℓ, _) => (2 : ℝ)⁻¹ ^ ℓ) =
         ∑ i ∈ s, (2 : ℝ)⁻¹ ^ ((wordOf i).length - k) := by
-    rw [← Finset.sum_filter_add_sum_filter_not _ (fun i => (mlReq e i).isSome)]
-    have hzero : ∑ i ∈ ((Finset.range n).filter (fun i => kOf i = k)).filter
-        (fun i => ¬ (mlReq e i).isSome),
-        (match mlReq e i with | Option.none => (0 : ℝ) | some (ℓ, _) => (2 : ℝ)⁻¹ ^ ℓ) = 0 := by
-      refine Finset.sum_eq_zero fun i hi => ?_
-      have hnot : ¬ (mlReq e i).isSome := by simpa using (Finset.mem_filter.mp hi).2
-      rw [Option.not_isSome_iff_eq_none.mp hnot]
-    rw [hzero, add_zero]
+    rw [← Finset.sum_subset (Finset.filter_subset _ _) fun i hi hni => by
+      have hnot : ¬ (mlReq e i).isSome := fun hs => hni (Finset.mem_filter.mpr ⟨hi, hs⟩)
+      rw [Option.not_isSome_iff_eq_none.mp hnot]]
     refine Finset.sum_congr rfl fun i hi => ?_
     obtain ⟨_, _, _, _, _, hml⟩ := mlReq_decode_of_isSome
       (Finset.mem_filter.mp (Finset.mem_filter.mp hi).1).2 (Finset.mem_filter.mp hi).2
@@ -531,24 +524,20 @@ private theorem mlReq_fiber_sum_le (T : MartinLofTest) {e : Code}
     intro i₁ hi₁ i₂ hi₂ heqw
     have h₁ := Finset.mem_filter.mp (Finset.mem_coe.mp hi₁)
     have h₂ := Finset.mem_filter.mp (Finset.mem_coe.mp hi₂)
-    refine mlReq_word_inj (Finset.mem_filter.mp h₁.1).2 (Finset.mem_filter.mp h₂.1).2
-      h₁.2 h₂.2 ?_
-    obtain ⟨_, _, _, _, _, hml₁⟩ := mlReq_decode_of_isSome (Finset.mem_filter.mp h₁.1).2 h₁.2
-    obtain ⟨_, _, _, _, _, hml₂⟩ := mlReq_decode_of_isSome (Finset.mem_filter.mp h₂.1).2 h₂.2
-    simp only [wordOf, hml₁, hml₂] at heqw ⊢
-    exact congrArg some heqw
+    obtain ⟨⟨_, v₁⟩, hml₁⟩ := Option.isSome_iff_exists.mp h₁.2
+    obtain ⟨⟨_, v₂⟩, hml₂⟩ := Option.isSome_iff_exists.mp h₂.2
+    simp only [wordOf, hml₁, hml₂] at heqw
+    subst heqw
+    exact mlReq_word_inj (Finset.mem_filter.mp h₁.1).2 (Finset.mem_filter.mp h₂.1).2 hml₁ hml₂
   obtain ⟨hlen_ge, hF_sum⟩ := mlLevelTrace_level_bound T he k J F hF_sub
   calc ∑ i ∈ s, (2 : ℝ)⁻¹ ^ ((wordOf i).length - k)
     _ = ∑ v ∈ F, (2 : ℝ)⁻¹ ^ (v.length - k) :=
         (Finset.sum_image (f := fun v : List Bool => (2 : ℝ)⁻¹ ^ (v.length - k))
           fun _ hi₁ _ hi₂ => hinj hi₁ hi₂).symm
-    _ = ∑ v ∈ F, (2 : ℝ) ^ k * (2 : ℝ)⁻¹ ^ v.length := by
-        refine Finset.sum_congr rfl fun v hv => ?_
-        have hk_le : k ≤ v.length := le_trans (by omega) (hlen_ge v hv)
-        symm
-        conv_lhs => rw [← Nat.sub_add_cancel hk_le]
-        rw [pow_add, inv_pow, inv_pow]
-        field_simp
+    _ = ∑ v ∈ F, (2 : ℝ) ^ k * (2 : ℝ)⁻¹ ^ v.length :=
+        Finset.sum_congr rfl fun v hv => by
+          rw [pow_sub₀ _ (by positivity) (le_trans (by omega) (hlen_ge v hv)), ← inv_pow, inv_inv,
+            mul_comm]
     _ = (2 : ℝ) ^ k * ∑ v ∈ F, (2 : ℝ)⁻¹ ^ v.length := by rw [Finset.mul_sum]
     _ ≤ (2 : ℝ) ^ k * (2 : ℝ)⁻¹ ^ (2 * k + 2) := by gcongr
     _ = (2 : ℝ)⁻¹ ^ (k + 2) := by
