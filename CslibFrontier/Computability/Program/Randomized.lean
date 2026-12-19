@@ -270,15 +270,16 @@ theorem Exec.execRand {evalRand} {c : Code I.Op I.Test} {x y : I.Data} {n : ℕ}
   | branch_pos hc _ ih =>
     simpa only [map_pure] using ExecRand.branch_pos hc ih
   | branch_neg hc _ ih =>
-    simpa only [map_pure] using ExecRand.branch_neg hc ih
-  | loop_exit hc => exact ExecRand.loop_exit hc
+    simpa only [map_pure] using ExecRand.branch_neg (I.rejects_not_holds _ _ hc) ih
+  | loop_exit hc => exact ExecRand.loop_exit (I.rejects_not_holds _ _ hc)
   | loopUntil_exit hc => exact ExecRand.loopUntil_exit hc
   | @loop_iter c body x y z m n hc _ _ ihb ihl =>
     simpa only [pure_bind] using ExecRand.loop_iter hc ihb (ml := fun _ => pure (z, n))
       fun _ hz' => (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ihl
   | @loopUntil_iter c body x y z m n hc _ _ ihb ihl =>
-    simpa only [pure_bind] using ExecRand.loopUntil_iter hc ihb (ml := fun _ => pure (z, n))
-      fun _ hz' => (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ihl
+    simpa only [pure_bind] using
+      ExecRand.loopUntil_iter (I.rejects_not_holds _ _ hc) ihb (ml := fun _ => pure (z, n))
+        fun _ hz' => (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ihl
 
 /-- A randomized interpretation of a flat machine. The running configurations use the
 flat program counter and data. A machine may also have halted or faulted configurations. -/
