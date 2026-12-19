@@ -26,8 +26,8 @@ open Cslib.WordRAM Turing.MultiTapeTM
 
 /-- Admission preparation up to degree eighteen and private RAM dimensions at most
 quadratic are enough for the prescribed private clock after a fixed threshold. -/
-theorem privateClock_bound {C n cells w steps setup : ℕ}
-    (hn : 1 ≤ n) (hC : 56 * C ≤ n)
+private theorem privateClock_bound {C n cells w steps setup : ℕ}
+    (hC : 56 * C ≤ n)
     (hCells : cells ≤ n ^ 2) (hSteps : steps ≤ n ^ 2)
     (hWidth : w + 1 ≤ n) (hSetup : setup ≤ n ^ 18) :
     C * (setup + (steps + 1) * (((cells + steps + 1) * (w + 1)) ^ 3) + 1) ≤ n ^ 20 := by
@@ -65,13 +65,13 @@ theorem exists_framed_privateClock {r : ℕ} (program : WordRAM.Program .exact r
       ∀ n w T f value, n₀ ≤ n → InputFits w (words f) →
         (∃ t ≤ T, Executes w program (.init (words f)) value t) →
         (words f).length ≤ n ^ 2 → T ≤ n ^ 2 → w + 1 ≤ n →
-        4 * (request (w, T, f)).length + cost f ≤ n ^ 18 →
+        (request (w, T, f)).length + cost f ≤ n ^ 18 →
         let last := tm.runFrom (tm.initCfg (request (w, T, f))) (n ^ 20)
         last.Halted ∧ last.output = encNat value := by
   obtain ⟨C, k, Q, hQ, tm, run⟩ :=
     WordRAM.Program.exists_clocked_tm_of_executes_exact program encFrame words cost hwords
-  exact ⟨56 * C + 1, k, Q, hQ, tm, fun n w T f value hn hfits hrun hc ht hw hsetup =>
-    run w T f value _ hfits hrun (privateClock_bound (by omega) (by omega) hc ht hw (by omega))⟩
+  exact ⟨56 * C, k, Q, hQ, tm, fun n w T f value hn hfits hrun hc ht hw hsetup =>
+    run w T f value _ hfits hrun (privateClock_bound hn hc ht hw hsetup)⟩
 
 end Cslib.Circuits.Frontier.SixPartyLayout.NativeRawLocalJob
 
