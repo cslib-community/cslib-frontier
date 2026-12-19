@@ -10,7 +10,6 @@ module
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSession
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
