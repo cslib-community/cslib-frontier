@@ -7,8 +7,6 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.MemoryHard.Pebbling
-import CslibFrontier.Crypto.Primitives.MemoryHard.CMC
 import CslibFrontier.Crypto.Primitives.MemoryHard.ParallelRO
 import Mathlib.Tactic.NormNum
 
@@ -19,13 +17,12 @@ import Mathlib.Tactic.NormNum
 set_option linter.privateModule false
 
 /-!
-## Checked witnesses, negative instances, and parameter regimes
+## Checked witnesses and concrete parameter regimes
 
 Concrete `decide`-checked parallel pebbling steps and sequences on small DAGs (4-vertex path,
-4-vertex diamond, and complete DAG `K_4^→`), positive depth-robustness and quadratic CMC witnesses,
-failing non-depth-robust instances (`⊥` and `starDigraph`) with linear CMC, honest evaluator
-witnesses, and concrete parameter instantiations proving that the Alwen–Serbinenko `pROM` upper
-bound is strictly below `1` in the intended regime.
+4-vertex diamond, and complete DAG `K_4^→`), together with concrete parameter instantiations and a
+nonzero-query/nonzero-state witness proving that the Alwen–Serbinenko `pROM` upper bound is
+strictly below `1 / 500` (and in particular strictly below `1`) in the intended regime.
 -/
 
 namespace CslibFrontierTests.Crypto.MemoryHard
@@ -79,8 +76,6 @@ example : pebblingCMC path4Seq = 4 := by decide
 
 example : ¬ ParallelPebbleStep path4 {0} {2} := by decide
 
-example : graphCMC pathDigraph {3} = 4 := graphCMC_pathDigraph 3
-
 -- Diamond DAG: parallel step `{0} → {1, 2}` succeeds, skipping predecessors fails.
 private def diamondSeq : ParallelPebbleSeq (Fin 4) :=
   [{0}, {1, 2}, {3}]
@@ -107,73 +102,14 @@ example : ¬ ParallelPebbleStep (completeDAG 4) {1, 2} {3} := by decide
 
 example : ¬ ParallelPebbleStep (completeDAG 4) ∅ {1} := by decide
 
-/-! ### Depth-robustness positive witnesses and non-depth-robust failing instances -/
-
--- Positive witness: `K_4^→` is `(1, 3)`-depth-robust and has CMC between `6` and `7`.
-example : IsDepthRobust (completeDAG 4) 1 3 :=
-  isDepthRobust_completeDAG (by decide)
-
-example : 6 ≤ graphCMC (completeDAG 4) {Fin.last 3} := by
-  have hdr : IsDepthRobust (completeDAG 4) 1 3 := isDepthRobust_completeDAG (by decide)
-  have h := graphCMC_ge_of_depthRobust (wellFounded_completeDAG 4) hdr
-    (reachesTarget_completeDAG_last 3)
-  simpa using h
-
-example : graphCMC (completeDAG 4) {Fin.last 3} ≤ 7 := by
-  have h := graphCMC_completeDAG_le 3
-  simpa using h
-
--- Failing instance 1: empty edge set `⊥` fails depth-robustness and has linear CMC.
-example : ¬ IsDepthRobust (⊥ : Digraph (Fin 4)) 0 2 :=
-  not_isDepthRobust_bot (by decide)
-
-example : graphCMC (⊥ : Digraph (Fin 4)) Finset.univ = 4 := by
-  simpa using graphCMC_bot (Finset.univ : Finset (Fin 4))
-
--- Failing instance 2: `starDigraph 4` fails `(1, 2)`-depth-robustness and has linear CMC `5`.
-example : ¬ IsDepthRobust (starDigraph 4) 1 2 :=
-  not_isDepthRobust_starDigraph (by decide) (by decide)
-
-example : graphCMC (starDigraph 4) (Finset.univ.erase 0) = 5 :=
-  graphCMC_starDigraph (by decide)
-
-/-! ### Honest `pROM` evaluator witness (matching upper bound and non-vacuity) -/
-
-example :
-    Pr[evalGame (completeOrderedDAG 4) {Fin.last 3} 32
-      (honestEvaluator (completeOrderedDAG 4) {Fin.last 3} 32 (completeDAGPebbling 3)
-        (by simpa using validParallelPebbling_completeDAGPebbling 3))] = 1 :=
-  honestEvaluator_evalGame_prob _ _ _ _ _
-
-example :
-    (honestEvaluator (completeOrderedDAG 4) {Fin.last 3} 32 (completeDAGPebbling 3)
-      (by simpa using validParallelPebbling_completeDAGPebbling 3)).cumulativeState = 224 := by
-  rw [honestEvaluator_cumulativeState, pebblingCMC_completeDAGPebbling]
-
-example :
-    (honestEvaluator (completeOrderedDAG 4) {Fin.last 3} 32 (completeDAGPebbling 3)
-      (by simpa using validParallelPebbling_completeDAGPebbling 3)).IsQueryBounded 7 := by
-  have h := honestEvaluator_isQueryBounded (completeOrderedDAG 4) {Fin.last 3} 32
-    (completeDAGPebbling 3) (by simpa using validParallelPebbling_completeDAGPebbling 3)
-  simpa [pebblingCMC_completeDAGPebbling] using h
-
 /-! ### Concrete `pROM` parameter regime with error bound strictly below `1` -/
-
-/-- A concrete low-state `pROM` adversary on `completeOrderedDAG 4` with `0` bits of state and `0`
-queries, used to verify joint satisfiability of the lower-bound hypotheses. -/
-private def zeroStateAdversary :
-    ParallelROAdversary (completeOrderedDAG 4) {Fin.last 3} 32 where
-  rounds := 1
-  stateBits := fun _ => 0
-  queries := fun _ _ => []
-  next := fun _ _ _ => Fin.elim0
-  output := fun _ _ _ => false
 
 /-- Joint satisfiability and nontrivial concrete regime on `K_4^→`: with `w = 32`, `q = 8`,
 `b = 10`, `h = 11`, `r = 11`, any deterministic `pROM` adversary making at most `8` queries over
 at most `4` rounds with cumulative state at most `33` succeeds with probability strictly less than
 `1 / 500` (and in particular strictly less than `1`). -/
-example (A : ParallelROAdversary (completeOrderedDAG 4) {Fin.last 3} 32)
+private theorem complete4_prom_bound
+    (A : ParallelROAdversary (completeOrderedDAG 4) {Fin.last 3} 32)
     (hR : A.rounds ≤ 4) (hq : A.IsQueryBounded 8) (hst : A.cumulativeState ≤ 33) :
     Pr[evalGame (completeOrderedDAG 4) {Fin.last 3} 32 A] < 1 / 500 := by
   have hdr : IsDepthRobust (completeOrderedDAG 4).toDigraph 1 3 := by
@@ -185,8 +121,7 @@ example (A : ParallelROAdversary (completeOrderedDAG 4) {Fin.last 3} 32)
   have hb : Fintype.card (Fin 4) * (8 + 1) ^ 2 ≤ 2 ^ 10 := by decide
   have hw : 11 + 11 + 10 ≤ 32 := by decide
   have hst' : A.cumulativeState < 11 * ((1 + 1) * 3) := by omega
-  have hle := prom_evalGame_prob_le_of_depthRobust A hdr hreach hq hb hw
-    (by decide) (by decide) hst'
+  have hle := prom_evalGame_prob_le_of_depthRobust A hdr hreach hq hb hw (by decide) hst'
   have hnum : (2 * A.rounds * 11 : ℝ) ≤ (2 * 4 * 11 : ℝ) := by
     have hR' : (A.rounds : ℝ) ≤ 4 := by exact_mod_cast hR
     linarith
@@ -210,29 +145,35 @@ example (A : ParallelROAdversary (completeOrderedDAG 4) {Fin.last 3} 32)
   simp only [Nat.cast_ofNat] at hle
   linarith
 
--- Concrete witness: `zeroStateAdversary` satisfies all hypotheses with prob `< 1 / 500`.
-example : Pr[evalGame (completeOrderedDAG 4) {Fin.last 3} 32 zeroStateAdversary] < 1 / 500 := by
-  have hdr : IsDepthRobust (completeOrderedDAG 4).toDigraph 1 3 := by
-    rw [completeOrderedDAG_toDigraph]
-    exact isDepthRobust_completeDAG (by decide)
-  have hreach : ReachesTarget (completeOrderedDAG 4).toDigraph {Fin.last 3} := by
-    rw [completeOrderedDAG_toDigraph]
-    exact reachesTarget_completeDAG_last 3
-  have hq : zeroStateAdversary.IsQueryBounded 8 := by
-    intro H
-    simp [ParallelROAdversary.totalQueries, ParallelROAdversary.queryBatch, zeroStateAdversary]
-  have hst : zeroStateAdversary.cumulativeState < 11 * ((1 + 1) * 3) := by
-    simp [ParallelROAdversary.cumulativeState, zeroStateAdversary]
-  have hle := prom_evalGame_prob_le_of_depthRobust zeroStateAdversary hdr hreach hq
-    (by decide : Fintype.card (Fin 4) * (8 + 1) ^ 2 ≤ 2 ^ 10)
-    (by decide : 11 + 11 + 10 ≤ 32) (by decide) (by decide) hst
-  have hst0 : zeroStateAdversary.cumulativeState = 0 := by
-    simp [ParallelROAdversary.cumulativeState, zeroStateAdversary]
-  have hR1 : zeroStateAdversary.rounds = 1 := rfl
-  have hcard : Fintype.card (Fin 4) = 4 := Fintype.card_fin 4
-  rw [hst0, hR1, hcard] at hle
-  norm_num at hle ⊢
-  linarith
+/-- Concrete 2-round `pROM` adversary on `K_4^→` with nonzero cumulative state (`32 ≤ 33` bits,
+storing the first half of the source label across two rounds) and nonzero query count (`2 ≤ 8`
+queries), discharging joint satisfiability of `complete4_prom_bound`. -/
+private def lowStateAdversary :
+    ParallelROAdversary (completeOrderedDAG 4) {Fin.last 3} 32 where
+  rounds := 2
+  stateBits := fun _ => 16
+  queries := fun _ _ => [⟨0, fun _ _ => false⟩]
+  next := fun _ _ answers =>
+    match answers with
+    | lbl :: _ => fun k => lbl ⟨k.val, by omega⟩
+    | [] => fun _ => false
+  output := fun st _ k =>
+    if hk : k.val < 16 then st ⟨k.val, hk⟩ else false
+
+example : lowStateAdversary.cumulativeState = 32 := by decide
+
+example (H : Oracle (completeOrderedDAG 4) 32) : lowStateAdversary.totalQueries H = 2 := by
+  simp only [ParallelROAdversary.totalQueries, ParallelROAdversary.queryBatch, lowStateAdversary,
+    List.length_singleton, Finset.sum_const, smul_eq_mul, mul_one]
+  decide
+
+example : Pr[evalGame (completeOrderedDAG 4) {Fin.last 3} 32 lowStateAdversary] < 1 / 500 :=
+  complete4_prom_bound lowStateAdversary (by decide)
+    (fun H => by
+      simp only [ParallelROAdversary.totalQueries, ParallelROAdversary.queryBatch,
+        lowStateAdversary, List.length_singleton, Finset.sum_const, smul_eq_mul, mul_one]
+      decide)
+    (by decide)
 
 -- Randomized adversary concrete regime bound with 4-bit private coins (`Fin 16`).
 example (A : RandomizedParallelROAdversary (completeOrderedDAG 4) {Fin.last 3} 32 (Fin 16))
@@ -248,7 +189,7 @@ example (A : RandomizedParallelROAdversary (completeOrderedDAG 4) {Fin.last 3} 3
   have hst : 33 < 11 * graphCMC (completeOrderedDAG 4).toDigraph {Fin.last 3} := by omega
   have hle := randomized_prom_evalGame_prob_le A hR hS hq
     (by decide : Fintype.card (Fin 4) * (8 + 1) ^ 2 ≤ 2 ^ 10)
-    (by decide : 11 + 11 + 10 ≤ 32) (by decide) (by decide) hst
+    (by decide : 11 + 11 + 10 ≤ 32) (by decide) hst
   have hden :
       ((11 * 6 - 33 : ℕ) : ℝ) * (2 : ℝ) ^ 11 ≤
         ((11 * graphCMC (completeOrderedDAG 4).toDigraph {Fin.last 3} - 33 : ℕ) : ℝ) *

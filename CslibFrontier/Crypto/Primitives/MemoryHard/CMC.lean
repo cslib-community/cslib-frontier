@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.MemoryHard.Pebbling
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.Order
 import Mathlib.Tactic.Ring
 
 /-!
@@ -209,19 +207,18 @@ section CMCLowerBound
 
 variable {V : Type*}
 
-/-- **Alwen–Blocki depth-robustness CMC lower bound (full-coverage form)**: if `G` is
-`(e, d)`-depth-robust and `P` is a valid parallel pebbling that pebbles every vertex of `G` in at
-least one round, then `(e + 1) * d ≤ pebblingCMC P`.
+/-- **Alwen–Blocki Depth-Robustness → CMC Lower Bound**: every valid parallel pebbling `P` of an
+`(e, d)`-depth-robust graph `G` that visits every vertex of a target set `T` reachable from all
+vertices has cumulative memory complexity at least `(e + 1) * d`.
 
 Proof: partition the rounds `{1, …, P.length}` by residue modulo `d`; if `pebblingCMC P` is less
 than `(e + 1) * d`, some residue class has total pebble count at most `e`, so deleting the union
 `S` of its configurations leaves a `d`-vertex path `p` in `G \ S`. Pebbling the endpoint of `p` at
 round `t` must occur strictly fewer than `d` rounds after the preceding checkpoint in `S` (or
 round `0`), contradicting `path_delay_le`. -/
-private theorem pebblingCMC_ge_of_depthRobust_covers {G : Digraph V} {e d : ℕ}
-    (hdr : IsDepthRobust G e d) {P : ParallelPebbleSeq V} (hP : IsValidParallelPebbling G P)
-    (hcovers : ∀ v : V, ∃ t, 1 ≤ t ∧ t ≤ P.length ∧ v ∈ pebbleConfig P t) :
-    (e + 1) * d ≤ pebblingCMC P := by
+theorem pebblingCMC_ge_of_depthRobust {G : Digraph V} {T : Finset V} {e d : ℕ}
+    (hdr : IsDepthRobust G e d) (hreach : ReachesTarget G T) {P : ParallelPebbleSeq V}
+    (hP : VisitsTargets G T P) : (e + 1) * d ≤ pebblingCMC P := by
   classical
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · simp
@@ -247,55 +244,39 @@ private theorem pebblingCMC_ge_of_depthRobust_covers {G : Digraph V} {e d : ℕ}
     change ∑ t ∈ I, (pebbleConfig P t).card < e + 1 at hr_lt
     omega
   obtain ⟨p, hp, hnotS⟩ := hdr S hS_card
-  obtain ⟨t, ht1, ht2, hmem_t⟩ := hcovers (p ⟨d - 1, by omega⟩)
-  have hmod_ne : t % d ≠ r.val := by
-    intro hmod
-    have htI : t ∈ I := Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨ht1, ht2⟩, Fin.ext hmod⟩
-    exact hnotS ⟨d - 1, by omega⟩ (Finset.mem_biUnion.mpr ⟨t, htI, hmem_t⟩)
+  obtain ⟨t, ht1, ht2, hmem_t⟩ := covers_all_of_reachesTarget hP hreach (p ⟨d - 1, by omega⟩)
+  have hmod_ne : t % d ≠ r.val := fun hmod =>
+    hnotS ⟨d - 1, by omega⟩ (Finset.mem_biUnion.mpr
+      ⟨t, Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨ht1, ht2⟩, Fin.ext hmod⟩, hmem_t⟩)
   have hrlt : r.val < d := r.isLt
+  have ht_mod : t % d < d := Nat.mod_lt t hd
   have ht_div : d * (t / d) + t % d = t := Nat.div_add_mod t d
   have hcheckpoint : ∃ a : ℕ, a ≤ t ∧ t < a + d ∧ pebbleConfig P a ⊆ S := by
-    rcases lt_or_gt_of_ne hmod_ne with hlt_mod | hgt_mod
-    · cases hq : t / d with
-      | zero =>
-        refine ⟨0, Nat.zero_le t, ?_, by rw [pebbleConfig_zero]; exact Finset.empty_subset S⟩
-        have ht_mod : t % d < d := Nat.mod_lt t hd
-        rw [hq, Nat.mul_zero, zero_add] at ht_div
-        omega
-      | succ q =>
-        let a : ℕ := d * q + r.val
-        have ha_mod : a % d = r.val := by
-          rw [show a = d * q + r.val from rfl, Nat.mul_add_mod, Nat.mod_eq_of_lt hrlt]
-        have ha_bounds : 1 ≤ a ∧ a ≤ t ∧ t < a + d := by
-          have : d * (q + 1) = d * q + d := Nat.mul_succ d q
-          rw [hq, this] at ht_div
+    by_cases htr : t < r.val
+    · exact ⟨0, Nat.zero_le t, by omega, by simp⟩
+    · let q := if r.val < t % d then t / d else t / d - 1
+      let a := d * q + r.val
+      have ha_bounds : a ≤ t ∧ t < a + d := by
+        dsimp only [a, q]
+        split_ifs with hgt
+        · omega
+        · have hq1 : 1 ≤ t / d := Nat.pos_of_ne_zero fun h0 => by
+            rw [h0, Nat.mul_zero, zero_add] at ht_div
+            omega
+          have hmul : d * (t / d - 1) + d = d * (t / d) := by
+            rw [← Nat.mul_add_one, Nat.sub_add_cancel hq1]
           omega
-        have haI : a ∈ I :=
-          Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨ha_bounds.1, by omega⟩, Fin.ext ha_mod⟩
-        exact ⟨a, ha_bounds.2.1, ha_bounds.2.2, Finset.subset_biUnion_of_mem (pebbleConfig P) haI⟩
-    · let a : ℕ := d * (t / d) + r.val
-      have ha_mod : a % d = r.val := by
-        rw [show a = d * (t / d) + r.val from rfl, Nat.mul_add_mod, Nat.mod_eq_of_lt hrlt]
-      have ht_mod : t % d < d := Nat.mod_lt t hd
-      have ha_bounds : a ≤ t ∧ t < a + d := by omega
       by_cases ha0 : a = 0
-      · exact ⟨a, ha_bounds.1, ha_bounds.2,
-          by rw [ha0, pebbleConfig_zero]; exact Finset.empty_subset S⟩
-      · have haI : a ∈ I :=
+      · exact ⟨a, ha_bounds.1, ha_bounds.2, by simp [ha0]⟩
+      · have ha_mod : a % d = r.val := by
+          rw [show a = d * q + r.val from rfl, Nat.mul_add_mod, Nat.mod_eq_of_lt hrlt]
+        have haI : a ∈ I :=
           Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨by omega, by omega⟩, Fin.ext ha_mod⟩
         exact ⟨a, ha_bounds.1, ha_bounds.2, Finset.subset_biUnion_of_mem (pebbleConfig P) haI⟩
   obtain ⟨a, hat, ht_lt, ha_sub⟩ := hcheckpoint
   have hnot_a : ∀ i : Fin d, p i ∉ pebbleConfig P a := fun i hi => hnotS i (ha_sub hi)
-  obtain ⟨hdelay, -⟩ := path_delay_le hP (by omega) p hp hat ht2 hnot_a hmem_t
+  obtain ⟨hdelay, -⟩ := path_delay_le hP.1 (by omega) p hp hat ht2 hnot_a hmem_t
   omega
-
-/-- Depth-robustness CMC lower bound for end-state valid parallel pebblings of any target set `T`
-reachable from all vertices. -/
-theorem pebblingCMC_ge_of_depthRobust {G : Digraph V} {T : Finset V} {e d : ℕ}
-    (hdr : IsDepthRobust G e d) (hreach : ReachesTarget G T) {P : ParallelPebbleSeq V}
-    (hP : ValidParallelPebbling G T P) : (e + 1) * d ≤ pebblingCMC P :=
-  pebblingCMC_ge_of_depthRobust_covers hdr hP.1
-    (covers_all_of_reachesTarget hP.visitsTargets hreach)
 
 /-- **Alwen–Blocki Depth-Robustness → `graphCMC` Lower Bound**: on a finite acyclic `(e, d)`-depth-
 robust DAG `G`, pebbling any target set `T` reachable from all vertices requires
@@ -303,7 +284,8 @@ robust DAG `G`, pebbling any target set `T` reachable from all vertices requires
 theorem graphCMC_ge_of_depthRobust [Finite V] {G : Digraph V} (hG : WellFounded G.Adj)
     {T : Finset V} {e d : ℕ} (hdr : IsDepthRobust G e d) (hreach : ReachesTarget G T) :
     (e + 1) * d ≤ graphCMC G T :=
-  le_graphCMC_of_wellFounded hG fun _ hP => pebblingCMC_ge_of_depthRobust hdr hreach hP
+  le_graphCMC_of_wellFounded hG fun _ hP =>
+    pebblingCMC_ge_of_depthRobust hdr hreach hP.visitsTargets
 
 /-- On any finite acyclic `(e, d)`-depth-robust DAG `G`, pebbling all sinks of `G` requires
 `graphCMC G (sinks G) ≥ (e + 1) * d`. -/
@@ -339,17 +321,9 @@ theorem sinks_completeDAG (n : ℕ) : sinks (completeDAG (n + 1)) = {Fin.last n}
   simp only [mem_sinks, IsSink, completeDAG_adj, Finset.mem_singleton]
   constructor
   · intro hv
-    apply Fin.ext
-    have hle : v.val ≤ n := Nat.lt_succ_iff.mp v.isLt
-    by_contra hne
-    have hlt : v < Fin.last n := by
-      rw [Fin.lt_def, Fin.val_last]
-      rw [Fin.val_last] at hne
-      omega
-    exact hv (Fin.last n) hlt
+    exact le_antisymm (Fin.le_last v) (not_lt.mp (hv (Fin.last n)))
   · rintro rfl u hu
-    rw [Fin.lt_def, Fin.val_last] at hu
-    omega
+    exact not_lt_of_ge (Fin.le_last u) hu
 
 /-- Every vertex of `completeDAG (n + 1)` reaches `Fin.last n`. -/
 theorem reachesTarget_completeDAG_last (n : ℕ) :
@@ -376,19 +350,16 @@ theorem isDepthRobust_completeDAG {n e d : ℕ} (h : e + d ≤ n) :
     have hmem : emb ⟨i.val, by omega⟩ ∈ rem := Finset.orderEmbOfFin_mem rem rfl _
     exact (Finset.mem_sdiff.mp hmem).2
 
-/-- Sharp depth-robustness lower bound on `completeDAG (n + 1)`:
-`((n + 1) / 2 + 1) * ((n + 1) - (n + 1) / 2) ≤ graphCMC (completeDAG (n + 1)) {Fin.last n}`. -/
-theorem graphCMC_completeDAG_ge (n : ℕ) :
-    ((n + 1) / 2 + 1) * ((n + 1) - (n + 1) / 2) ≤
-      graphCMC (completeDAG (n + 1)) {Fin.last n} :=
-  graphCMC_ge_of_depthRobust (wellFounded_completeDAG (n + 1))
-    (isDepthRobust_completeDAG (by omega)) (reachesTarget_completeDAG_last n)
-
 /-- Explicit quadratic CMC lower bound on `completeDAG (n + 1)`:
 `(n + 1) ^ 2 / 4 ≤ graphCMC (completeDAG (n + 1)) {Fin.last n}`. -/
 theorem graphCMC_completeDAG_ge_sq_div_four (n : ℕ) :
     (n + 1) ^ 2 / 4 ≤ graphCMC (completeDAG (n + 1)) {Fin.last n} := by
-  refine le_trans ?_ (graphCMC_completeDAG_ge n)
+  have hsharp :
+      ((n + 1) / 2 + 1) * ((n + 1) - (n + 1) / 2) ≤
+        graphCMC (completeDAG (n + 1)) {Fin.last n} :=
+    graphCMC_ge_of_depthRobust (wellFounded_completeDAG (n + 1))
+      (isDepthRobust_completeDAG (by omega)) (reachesTarget_completeDAG_last n)
+  refine le_trans ?_ hsharp
   set m := n + 1
   set k := m / 2
   have hq : m = 2 * k + m % 2 := (Nat.div_add_mod m 2).symm

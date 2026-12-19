@@ -15,7 +15,6 @@ public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -421,9 +420,9 @@ theorem exists_blackPebblable_iff_exists_validParallelPebbling [DecidableEq V] [
 
 /-- One greedy parallel step on a finite graph: keep `C` and pebble every vertex whose immediate
 predecessors all lie in `C`. -/
-private noncomputable def greedyStep [Fintype V] (G : Digraph V) (C : Finset V) : Finset V := by
-  classical
-  exact C ∪ Finset.univ.filter fun v => ∀ u, G.Adj u v → u ∈ C
+private noncomputable def greedyStep [Fintype V] (G : Digraph V) (C : Finset V) : Finset V :=
+  open Classical in
+  C ∪ Finset.univ.filter fun v => ∀ u, G.Adj u v → u ∈ C
 
 private theorem parallelPebbleStep_greedyStep [Fintype V] (G : Digraph V) (C : Finset V) :
     ParallelPebbleStep G C (greedyStep G C) := by
@@ -467,68 +466,51 @@ theorem exists_validParallelPebbling_of_wellFounded [Fintype V] {G : Digraph V}
       ValidParallelPebbling G T P ∧
         P.length ≤ Fintype.card V ∧ pebblingCMC P ≤ (Fintype.card V) ^ 2 := by
   let iter : ℕ → Finset V := fun k => (greedyStep G)^[k] ∅
-  have hvalid : ∀ k, IsValidParallelPebbling G
-      ((List.range k).map fun i => iter (i + 1)) := by
-    intro k
+  let seq : ℕ → ParallelPebbleSeq V := fun k => (List.range k).map fun i => iter (i + 1)
+  have hfin : ∀ k, finalConfig (seq k) = iter k := fun k => by
+    cases k with
+    | zero => rfl
+    | succ m =>
+      rw [finalConfig]
+      simp only [seq, List.length_map, List.length_range]
+      rw [pebbleConfig_succ_eq_getElem _ (by simp)]
+      simp
+  have hvalid : ∀ k, IsValidParallelPebbling G (seq k) := fun k => by
     induction k with
-    | zero => simp
+    | zero => simp [seq]
     | succ m ih =>
-      rw [List.range_succ, List.map_append, List.map_singleton]
+      simp only [seq, List.range_succ, List.map_append, List.map_singleton]
       refine ih.concat ?_
-      have hfin : finalConfig ((List.range m).map fun i => iter (i + 1)) = iter m := by
-        cases m with
-        | zero => rfl
-        | succ m' =>
-          rw [finalConfig, List.length_map, List.length_range,
-            pebbleConfig_succ_eq_getElem _ (by simp)]
-          simp
-      rw [hfin]
+      rw [hfin m]
       simpa only [iter, Function.iterate_succ_apply'] using parallelPebbleStep_greedyStep G (iter m)
-  have hcard : ∀ k, iter k = Finset.univ ∨ k ≤ (iter k).card := by
-    intro k
+  have hcard : ∀ k, iter k = Finset.univ ∨ k ≤ (iter k).card := fun k => by
     induction k with
     | zero => exact Or.inr (Nat.zero_le _)
     | succ m ih =>
-      rcases ih with huniv | hm
+      by_cases hm' : iter m = Finset.univ
       · left
         have hsub : Finset.univ ⊆ iter (m + 1) := by
-          rw [← huniv]
+          rw [← hm']
           simpa only [iter, Function.iterate_succ_apply'] using subset_greedyStep G (iter m)
         exact Finset.eq_univ_iff_forall.mpr fun v => hsub (Finset.mem_univ v)
-      · by_cases hm' : iter m = Finset.univ
-        · left
-          have hsub : Finset.univ ⊆ iter (m + 1) := by
-            rw [← hm']
-            simpa only [iter, Function.iterate_succ_apply'] using subset_greedyStep G (iter m)
-          exact Finset.eq_univ_iff_forall.mpr fun v => hsub (Finset.mem_univ v)
-        · right
-          have hlt := card_lt_card_greedyStep_of_ne_univ hG hm'
-          have hstep : iter (m + 1) = greedyStep G (iter m) := Function.iterate_succ_apply' _ _ _
-          rw [hstep]
-          omega
-  have hunivN : iter (Fintype.card V) = Finset.univ := by
-    rcases hcard (Fintype.card V) with h | h
-    · exact h
-    · exact Finset.eq_univ_of_card _ (le_antisymm (Finset.card_le_univ _) h)
-  let P : ParallelPebbleSeq V := (List.range (Fintype.card V)).map fun i => iter (i + 1)
-  have hPfin : finalConfig P = iter (Fintype.card V) := by
-    cases hV : Fintype.card V with
-    | zero =>
-      simp [P, iter, hV, finalConfig]
-    | succ m =>
-      rw [finalConfig]
-      simp only [P, List.length_map, List.length_range, hV]
-      rw [pebbleConfig_succ_eq_getElem _ (by simp)]
-      simp
-  refine ⟨P, ⟨hvalid (Fintype.card V), ?_⟩, by simp [P], ?_⟩
-  · rw [hPfin, hunivN]
+      · right
+        have hm : m ≤ (iter m).card := ih.resolve_left hm'
+        have hlt := card_lt_card_greedyStep_of_ne_univ hG hm'
+        have hstep : iter (m + 1) = greedyStep G (iter m) := Function.iterate_succ_apply' _ _ _
+        rw [hstep]
+        omega
+  have hunivN : iter (Fintype.card V) = Finset.univ :=
+    (hcard (Fintype.card V)).elim id fun h =>
+      Finset.eq_univ_of_card _ (le_antisymm (Finset.card_le_univ _) h)
+  refine ⟨seq (Fintype.card V), ⟨hvalid (Fintype.card V), ?_⟩, by simp [seq], ?_⟩
+  · rw [hfin, hunivN]
     exact Finset.subset_univ T
   · rw [pebblingCMC_eq_sum_fin]
-    calc ∑ i : Fin P.length, (P[i]).card
-        ≤ ∑ _ : Fin P.length, Fintype.card V :=
+    calc ∑ i : Fin (seq (Fintype.card V)).length, ((seq (Fintype.card V))[i]).card
+        ≤ ∑ _ : Fin (seq (Fintype.card V)).length, Fintype.card V :=
           Finset.sum_le_sum fun _ _ => Finset.card_le_univ _
-      _ = P.length * Fintype.card V := by simp
-      _ = (Fintype.card V) ^ 2 := by simp [P, sq]
+      _ = (seq (Fintype.card V)).length * Fintype.card V := by simp
+      _ = (Fintype.card V) ^ 2 := by simp [seq, sq]
 
 /-! ## Cumulative memory complexity of a digraph -/
 
@@ -650,17 +632,12 @@ theorem IsDirectedPath.injective_of_wellFounded {G : Digraph V} (hG : WellFounde
     | _ v ih => exact fun hv => ih v hv hv
   intro i j hij
   by_contra hne
-  rcases lt_or_gt_of_ne hne with hlt | hgt
-  · have h1 : G.Adj (p i) (p ⟨i.val + 1, by omega⟩) := hp i.val (by omega)
-    have h2 : Relation.ReflTransGen G.Adj (p ⟨i.val + 1, by omega⟩) (p j) :=
-      hp.reflTransGen_of_le (Fin.le_iff_val_le_val.mpr (show i.val + 1 ≤ j.val from hlt))
-    have hcyc : Relation.TransGen G.Adj (p i) (p j) := Relation.TransGen.head' h1 h2
-    exact no_cycle (p i) (hij ▸ hcyc)
-  · have h1 : G.Adj (p j) (p ⟨j.val + 1, by omega⟩) := hp j.val (by omega)
-    have h2 : Relation.ReflTransGen G.Adj (p ⟨j.val + 1, by omega⟩) (p i) :=
-      hp.reflTransGen_of_le (Fin.le_iff_val_le_val.mpr (show j.val + 1 ≤ i.val from hgt))
-    have hcyc : Relation.TransGen G.Adj (p j) (p i) := Relation.TransGen.head' h1 h2
-    exact no_cycle (p j) (hij.symm ▸ hcyc)
+  wlog hlt : i < j generalizing i j
+  · exact this hij.symm (Ne.symm hne) (lt_of_le_of_ne (not_lt.mp hlt) (Ne.symm hne))
+  have h1 : G.Adj (p i) (p ⟨i.val + 1, by omega⟩) := hp i.val (by omega)
+  have h2 : Relation.ReflTransGen G.Adj (p ⟨i.val + 1, by omega⟩) (p i) :=
+    hij ▸ hp.reflTransGen_of_le (Fin.le_iff_val_le_val.mpr (show i.val + 1 ≤ j.val from hlt))
+  exact no_cycle (p i) (Relation.TransGen.head' h1 h2)
 
 /-- **Path-delay lemma**: if none of the `d` vertices of a directed path `p` is pebbled at round
 `a`, and its endpoint `p (d - 1)` is pebbled at round `b` (`a ≤ b ≤ P.length`), then at least `d`
