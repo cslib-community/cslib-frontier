@@ -14,7 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMD
 import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Sponge
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.GameHop
 import Mathlib.Tactic.Linarith
@@ -43,8 +43,7 @@ functionality `F`, and a stateful simulator `S^F`:
    simulator budget `S.QueryBounded qS` transfers to `(A.composeSimulator S).QueryBounded qG
    (qP * qS)` (`composeSimulator_queryBounded`).
 3. **Composition theorems:** One-sided (search / forgery / property) preservation
-   (`singleStage_composition_succProbability_le`,
-   `singleStage_composition_succProbability_le_nnreal`) and two-game distinguishing preservation
+   (`singleStage_composition_succProbability_le`) and two-game distinguishing preservation
    (`singleStage_composition_advantage_le`, `singleStage_composition_advantage_le_nnreal`) follow
    directly, and are instantiated end-to-end with prefix-free Merkle–Damgård (`stopBitEncode`,
    `Q² / |H|`) and the Sponge construction (`pad10star`, `Q² / |C|` for random transformations and
@@ -89,7 +88,6 @@ functionality `F`, and a stateful simulator `S^F`:
   `Cslib.Crypto.toDistinguisher_countP_costBounded`, `Cslib.Crypto.toDistinguisher_queriesSatisfy`,
   `Cslib.Crypto.composeSimulator_queryBounded`: explicit cost and query-budget transfer.
 * `Cslib.Crypto.singleStage_composition_succProbability_le`,
-  `Cslib.Crypto.singleStage_composition_succProbability_le_nnreal`,
   `Cslib.Crypto.singleStage_composition_advantage_le`,
   `Cslib.Crypto.singleStage_composition_advantage_le_nnreal`: query-bounded Maurer–Renner–Holenstein
   single-stage composition theorems (one-sided and two-game).
@@ -274,29 +272,21 @@ theorem SingleStageAdversary.QueryBounded.mono {GQuery : Type} {GSpec : OracleSp
 
 /-! ### Direct single-stage execution semantics -/
 
-private noncomputable def singleStageRunH {HQuery HDigest OracleState α : Type}
-    (hOracle : HQuery → StateT OracleState PMF HDigest)
-    (prog : ProbOracleComp (fun _ : HQuery => HDigest) α) :
-    StateT OracleState PMF α :=
-  OracleComp.interpret (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) hOracle) prog
-
 private noncomputable def singleStageWorldHandler {HQuery HDigest GQuery : Type}
     {GSpec : OracleSpec GQuery} {AuxQuery AuxResp Out OracleState : Type}
     (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
     (hOracle : HQuery → StateT OracleState PMF HDigest)
     (auxOracle : AuxQuery → StateT OracleState PMF AuxResp) :
-    (q : ℕ ⊕ (GQuery ⊕ AuxQuery)) →
-      StateT (G.State × OracleState) PMF
-        (probOracleSpec (SingleStageSpec GSpec AuxQuery AuxResp) q) :=
-  sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-    (sumHandler
-      (fun gq st =>
-        let (gSt, oSt) := st
-        ((singleStageRunH hOracle ((G.answer gq).run gSt)).run oSt).map
-          fun ((resp, gSt'), oSt') => (resp, (gSt', oSt')))
-      (fun aq st =>
-        let (gSt, oSt) := st
-        (auxOracle aq oSt).map fun (resp, oSt') => (resp, (gSt, oSt'))))
+    (q : GQuery ⊕ AuxQuery) →
+      StateT (G.State × OracleState) PMF (SingleStageSpec GSpec AuxQuery AuxResp q) :=
+  sumHandler
+    (fun gq st =>
+      let (gSt, oSt) := st
+      (ProbOracleComp.runWith hOracle ((G.answer gq).run gSt) oSt).map
+        fun ((resp, gSt'), oSt') => (resp, (gSt', oSt')))
+    (fun aq st =>
+      let (gSt, oSt) := st
+      (auxOracle aq oSt).map fun (resp, oSt') => (resp, (gSt, oSt')))
 
 private noncomputable def singleStageExec {HQuery HDigest GQuery : Type}
     {GSpec : OracleSpec GQuery} {AuxQuery AuxResp Out OracleState : Type}
@@ -306,10 +296,10 @@ private noncomputable def singleStageExec {HQuery HDigest GQuery : Type}
     (auxOracle : AuxQuery → StateT OracleState PMF AuxResp)
     (A : SingleStageAdversary GSpec AuxQuery AuxResp Out) : Game :=
   initOracle.bind fun o₀ =>
-    ((singleStageRunH hOracle G.init).run o₀).bind fun (g₀, o₁) =>
-      ((OracleComp.interpret (singleStageWorldHandler G hOracle auxOracle) A.run).run
+    (ProbOracleComp.runWith hOracle G.init o₀).bind fun (g₀, o₁) =>
+      (ProbOracleComp.runWith (singleStageWorldHandler G hOracle auxOracle) A.run
         (g₀, o₁)).bind fun (out, (g₁, o₂)) =>
-          ((singleStageRunH hOracle (G.finalize out g₁)).run o₂).map Prod.fst
+          (ProbOracleComp.runWith hOracle (G.finalize out g₁) o₂).map Prod.fst
 
 /-- Direct real-world execution of a single-stage game `G` with hash construction `C^P` and
 primitive `P` against a real adversary `A` accessing `(G^{C^P}, P)`. -/
@@ -329,110 +319,6 @@ noncomputable def singleStageIdealGame {HQuery HDigest GQuery : Type}
     (F : IndiffOracle HQuery HDigest)
     (A' : SingleStageAdversary GSpec HQuery HDigest Out) : Game :=
   singleStageExec G F.init F.answer F.answer A'
-
-/-- On an eager ideal primitive `indiffEagerOracle μ eval`, `singleStageRealGame` samples
-`impl ← μ` and executes `G` and `A` against the deterministic primitive `eval impl`. -/
-theorem singleStageRealGame_eagerOracle {Impl HQuery HDigest PQuery PResp GQuery : Type}
-    {GSpec : OracleSpec GQuery} {Out : Type}
-    (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
-    (C : IndiffConstruction HQuery HDigest PQuery PResp)
-    (μ : PMF Impl) (eval : Impl → PQuery → PResp)
-    (A : SingleStageAdversary GSpec PQuery PResp Out) :
-    singleStageRealGame G C (indiffEagerOracle μ eval) A =
-      μ.bind fun impl =>
-        let hFixed : HQuery → PMF HDigest := fun x =>
-          OracleComp.interpret (fun p => PMF.pure (eval impl p)) (C x)
-        (OracleComp.interpret (sumHandler ProbComp.unifOracle hFixed) G.init).bind fun g₀ =>
-          (ProbOracleComp.runWith
-            (sumHandler (m := StateT G.State PMF)
-              (fun gq gSt =>
-                OracleComp.interpret (sumHandler ProbComp.unifOracle hFixed)
-                  ((G.answer gq).run gSt))
-              (fun pq gSt => PMF.pure (eval impl pq, gSt)))
-            A.run g₀).bind fun (out, g₁) =>
-              OracleComp.interpret (sumHandler ProbComp.unifOracle hFixed)
-                (G.finalize out g₁) := by
-  unfold singleStageRealGame singleStageExec singleStageRunH singleStageWorldHandler
-    indiffEagerOracle
-  dsimp only
-  congr 1
-  funext impl
-  have hC (x : HQuery) (s : Impl) :
-      (OracleComp.interpret (m := StateT Impl PMF)
-        (fun p (st : Impl) => PMF.pure (eval st p, st)) (C x)).run s =
-      (OracleComp.interpret (fun p => PMF.pure (eval s p)) (C x)).map (·, s) := by
-    have h1 := OracleComp.run_interpret_readOnly
-      (fun p (st : Impl) => PMF.pure (eval st p)) (C x) s
-    have h2 :
-        (fun (p : PQuery) (st : Impl) => (fun a => (a, st)) <$> PMF.pure (eval st p)) =
-        (fun p (st : Impl) => PMF.pure (eval st p, st)) := by
-      funext p st
-      exact PMF.pure_map _ _
-    rw [h2] at h1
-    exact h1
-  have hH {α : Type} (prog : ProbOracleComp (fun _ : HQuery => HDigest) α) (s : Impl) :
-      (OracleComp.interpret
-        (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-          (fun x => OracleComp.interpret (m := StateT Impl PMF)
-            (fun p (st : Impl) => PMF.pure (eval st p, st)) (C x))) prog).run s =
-      (OracleComp.interpret
-        (sumHandler ProbComp.unifOracle
-          (fun x => OracleComp.interpret (fun p => PMF.pure (eval s p)) (C x))) prog).map
-        (·, s) := by
-    have h1 := ProbOracleComp.run_interpret_readOnly
-      (fun x (st : Impl) => OracleComp.interpret (fun p => PMF.pure (eval st p)) (C x)) prog s
-    have h2 :
-        (fun (x : HQuery) (st : Impl) =>
-          (OracleComp.interpret (fun p => PMF.pure (eval st p)) (C x)).map (·, st)) =
-        (fun x => OracleComp.interpret (m := StateT Impl PMF)
-          (fun p (st : Impl) => PMF.pure (eval st p, st)) (C x)) := by
-      funext x st
-      exact (hC x st).symm
-    rw [h2] at h1
-    exact h1
-  rw [hH G.init impl, PMF.bind_map]
-  congr 1
-  funext g₀
-  dsimp only [Function.comp_def, singleStageRunH]
-  have hmid :
-      (OracleComp.interpret
-        (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-          (sumHandler
-            (fun gq (st : G.State × Impl) =>
-              let (gSt, oSt) := st
-              ((OracleComp.interpret
-                (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-                  (fun x => OracleComp.interpret (m := StateT Impl PMF)
-                    (fun p (s : Impl) => PMF.pure (eval s p, s)) (C x)))
-                ((G.answer gq).run gSt)).run oSt).map fun ((resp, gSt'), oSt') =>
-                  (resp, (gSt', oSt')))
-            (fun aq (st : G.State × Impl) =>
-              let (gSt, oSt) := st
-              (PMF.pure (eval oSt aq, oSt)).map fun (resp, oSt') => (resp, (gSt, oSt')))))
-        A.run).run (g₀, impl) =
-      (ProbOracleComp.runWith
-        (sumHandler (m := StateT G.State PMF)
-          (fun gq gSt =>
-            OracleComp.interpret
-              (sumHandler ProbComp.unifOracle
-                (fun x => OracleComp.interpret (fun p => PMF.pure (eval impl p)) (C x)))
-              ((G.answer gq).run gSt))
-          (fun pq gSt => PMF.pure (eval impl pq, gSt)))
-        A.run g₀).map fun (out, g₁) => (out, (g₁, impl)) := by
-    rw [ProbOracleComp.runWith_eq_run_interpret]
-    symm
-    refine ProbOracleComp.run_interpret_map_state _ _ (fun gSt => (gSt, impl))
-      (fun q gSt => ?_) A.run g₀
-    rcases q with gq | pq
-    · simp only [OracleComp.sumHandler, hH ((G.answer gq).run gSt) impl, PMF.map_comp,
-        Function.comp_def]
-    · simp [OracleComp.sumHandler, PMF.pure_map]
-  rw [hmid, PMF.bind_map]
-  congr 1
-  funext ⟨out, g₁⟩
-  dsimp only [Function.comp_def]
-  rw [hH (G.finalize out g₁) impl, PMF.map_comp]
-  exact PMF.map_id _
 
 /-- Unfolding characterization of `singleStageIdealGame` via `ProbOracleComp.runWith` on the
 game-and-oracle joint state. -/
@@ -455,8 +341,6 @@ theorem singleStageIdealGame_eq_runWith {HQuery HDigest GQuery : Type}
                 (F.answer aq f).map fun (resp, f') => (resp, (g, f'))))
             A'.run (g₀, f₁)).bind fun (out, (g₁, f₂)) =>
               (ProbOracleComp.runWith F.answer (G.finalize out g₁) f₂).map Prod.fst := by
-  unfold singleStageIdealGame singleStageExec singleStageRunH singleStageWorldHandler
-  simp only [ProbOracleComp.runWith_eq_run_interpret]
   rfl
 
 /-! ### Explicit indifferentiability distinguisher and simulator-composed adversary -/
@@ -528,90 +412,34 @@ def SingleStageAdversary.composeSimulator {HQuery HDigest PQuery PResp GQuery : 
 
 /-! ### Exact distributional equivalences -/
 
-private theorem interpret_liftHashToIndiff {HQuery HDigest PQuery PResp State α : Type}
+private noncomputable abbrev indiffIdealExtHandler {HQuery HDigest PQuery PResp : Type}
+    (F : IndiffOracle HQuery HDigest) (S : IndiffSimulator HQuery HDigest PQuery PResp) :
+    (q : HQuery ⊕ PQuery) →
+      StateT (F.State × S.State) PMF (IndiffSpec HQuery HDigest PQuery PResp q) :=
+  sumHandler
+    (fun x st => (F.answer x st.1).map fun (y, f') => (y, (f', st.2)))
+    (fun p st =>
+      (ProbOracleComp.runWith F.answer (S.sim p st.2) st.1).map
+        fun ((r, s'), f') => (r, (f', s')))
+
+private theorem runWith_liftHashToIndiff {HQuery HDigest PQuery PResp State α : Type}
     (hOracle : HQuery → StateT State PMF HDigest)
     (pOracle : PQuery → StateT State PMF PResp)
     (prog : ProbOracleComp (fun _ : HQuery => HDigest) α) (st : State) :
-    (OracleComp.interpret
-      (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) (sumHandler hOracle pOracle))
-      (liftHashToIndiff prog)).run st =
-      (singleStageRunH hOracle prog).run st := by
-  unfold liftHashToIndiff singleStageRunH
-  rw [OracleComp.interpret_interpret]
-  congr 2
-  funext q
-  rcases q with n | x
-  · simp [OracleComp.sumHandler, ProbOracleComp.interpret_sample, ProbComp.unifFin]
-  · simp [OracleComp.sumHandler, indiffQueryH]
+    ProbOracleComp.runWith (sumHandler hOracle pOracle) (liftHashToIndiff prog) st =
+      ProbOracleComp.runWith hOracle prog st := by
+  rw [liftHashToIndiff, ProbOracleComp.runWith_interpret_sumHandler]
+  congr 1 with q s : 2
+  exact ProbOracleComp.runWith_query _ (Sum.inl q) s
 
-private theorem interpret_liftHashToIndiff_ideal {HQuery HDigest PQuery PResp α : Type}
-    (F : IndiffOracle HQuery HDigest)
-    (S : IndiffSimulator HQuery HDigest PQuery PResp)
-    (prog : ProbOracleComp (fun _ : HQuery => HDigest) α)
-    (fSt : F.State) (sSt : S.State) :
-    (OracleComp.interpret (indiffIdealHandler F S) (liftHashToIndiff prog)).run (fSt, sSt) =
-      ((singleStageRunH F.answer prog).run fSt).map fun (a, fSt') => (a, (fSt', sSt)) := by
-  have h1 := interpret_liftHashToIndiff
-    (fun x (st : F.State × S.State) =>
-      let (f, s) := st
-      (F.answer x f).map fun (y, f') => (y, (f', s)))
-    (fun p (st : F.State × S.State) =>
-      let (f, s) := st
-      ((OracleComp.interpret (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) F.answer)
-        (S.sim p s)).run f).map fun ((r, s'), f') => (r, (f', s')))
-    prog (fSt, sSt)
-  change (OracleComp.interpret
-      (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) (sumHandler _ _))
-      (liftHashToIndiff prog)).run (fSt, sSt) = _
-  rw [h1]
-  unfold singleStageRunH
-  symm
-  refine ProbOracleComp.run_interpret_map_state F.answer
-    (fun x (st : F.State × S.State) =>
-      let (f, s) := st
-      (F.answer x f).map fun (y, f') => (y, (f', s)))
-    (fun f => (f, sSt)) (fun x f => rfl) prog fSt
-
-private theorem interpret_liftHashToAux_ideal {HQuery HDigest GQuery : Type}
-    {GSpec : OracleSpec GQuery} {Out α : Type}
-    (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
-    (F : IndiffOracle HQuery HDigest)
-    (prog : ProbOracleComp (fun _ : HQuery => HDigest) α)
-    (gSt : G.State) (fSt : F.State) :
-    (OracleComp.interpret (singleStageWorldHandler G F.answer F.answer)
-      (liftHashToAux prog)).run (gSt, fSt) =
-      ((singleStageRunH F.answer prog).run fSt).map fun (a, fSt') => (a, (gSt, fSt')) := by
-  unfold liftHashToAux singleStageWorldHandler
-  rw [OracleComp.interpret_interpret]
-  have hhandler :
-      (fun q => OracleComp.interpret
-        (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-          (sumHandler
-            (fun gq (st : G.State × F.State) =>
-              let (g, f) := st
-              ((singleStageRunH F.answer ((G.answer gq).run g)).run f).map
-                fun ((resp, g'), f') => (resp, (g', f')))
-            (fun aq (st : G.State × F.State) =>
-              let (g, f) := st
-              (F.answer aq f).map fun (resp, f') => (resp, (g, f')))))
-        (sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
-          (fun x => singleStageQueryAux x) q)) =
-      sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-        (fun x (st : G.State × F.State) =>
-          let (g, f) := st
-          (F.answer x f).map fun (resp, f') => (resp, (g, f'))) := by
-    funext q
-    rcases q with n | x
-    · simp [OracleComp.sumHandler, ProbOracleComp.interpret_sample, ProbComp.unifFin]
-    · simp [OracleComp.sumHandler, singleStageQueryAux]
-  rw [hhandler]
-  unfold singleStageRunH
-  symm
-  refine ProbOracleComp.run_interpret_map_state F.answer
-    (fun x (st : G.State × F.State) =>
-      let (g, f) := st
-      (F.answer x f).map fun (resp, f') => (resp, (g, f')))
-    (fun f => (gSt, f)) (fun x f => rfl) prog fSt
+private theorem runWith_liftHashToIndiff_ideal {HQuery HDigest PQuery PResp α : Type}
+    (F : IndiffOracle HQuery HDigest) (S : IndiffSimulator HQuery HDigest PQuery PResp)
+    (prog : ProbOracleComp (fun _ : HQuery => HDigest) α) (fSt : F.State) (sSt : S.State) :
+    ProbOracleComp.runWith (indiffIdealExtHandler F S) (liftHashToIndiff prog) (fSt, sSt) =
+      (ProbOracleComp.runWith F.answer prog fSt).map fun (a, fSt') => (a, (fSt', sSt)) := by
+  rw [indiffIdealExtHandler, runWith_liftHashToIndiff]
+  exact (ProbOracleComp.runWith_map_state F.answer _ (fun f => (f, sSt))
+    (fun _ _ => rfl) prog fSt).symm
 
 /-- Exact real-world distributional equivalence: executing `G` with `(C^P, P)` against `A` produces
 the exact same Boolean distribution as running `G.toDistinguisher A` in `indiffRealGame C P`. -/
@@ -623,96 +451,90 @@ theorem singleStageRealGame_eq_indiffRealGame {HQuery HDigest PQuery PResp GQuer
     (A : SingleStageAdversary GSpec PQuery PResp Out) :
     singleStageRealGame G C P A = indiffRealGame C P (G.toDistinguisher A) := by
   unfold singleStageRealGame singleStageExec indiffRealGame SingleStageGame.toDistinguisher
-  congr 1
-  funext p₀
-  simp only [interp_norm, PMF.monad_bind_eq_bind, PMF.map_bind]
-  rw [indiffRealHandler, interpret_liftHashToIndiff]
-  congr 1
-  funext ⟨g₀, p₁⟩
-  rw [ProbOracleComp.run_interpret_run_interpret (singleStageDistHandler G)
-    (sumHandler (fun x => OracleComp.interpret P.answer (C x)) P.answer) A.run g₀ p₁]
-  simp only [PMF.bind_map, Function.comp_def]
+  congr 1 with p₀ : 1
+  rw [indiffRealHandler, ← ProbOracleComp.runWith_eq_run_interpret]
+  simp only [ProbOracleComp.runWith_bind, runWith_liftHashToIndiff, PMF.map_bind]
+  congr 1 with ⟨g₀, p₁⟩ : 1
+  rw [ProbOracleComp.runWith_run_interpret, PMF.bind_map]
   have hmid :
-      (OracleComp.interpret
-        (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-          (fun q (st : G.State × P.State) =>
-            ((OracleComp.interpret (indiffRealHandler C P)
-              ((singleStageDistHandler G q).run st.1)).run st.2).map
-                fun ((a, b), c) => (a, (b, c)))) A.run).run (g₀, p₁) =
-      (OracleComp.interpret
+      ProbOracleComp.runWith
+        (fun q (st : G.State × P.State) =>
+          (ProbOracleComp.runWith
+            (sumHandler (fun x => OracleComp.interpret P.answer (C x)) P.answer)
+            ((singleStageDistHandler G q).run st.1) st.2).map fun ((a, b), c) => (a, (b, c)))
+        A.run (g₀, p₁) =
+      ProbOracleComp.runWith
         (singleStageWorldHandler G (fun x => OracleComp.interpret P.answer (C x)) P.answer)
-        A.run).run (g₀, p₁) := by
-    congr 2
-    funext q
-    rcases q with n | (gq | pq)
-    · rfl
-    · funext ⟨gSt, pSt⟩
-      change (((OracleComp.interpret (indiffRealHandler C P)
-        (liftHashToIndiff ((G.answer gq).run gSt))).run pSt).map
-          fun ((a, b), c) => (a, (b, c))) = _
-      rw [indiffRealHandler, interpret_liftHashToIndiff]
+        A.run (g₀, p₁) := by
+    congr 1 with q ⟨gSt, pSt⟩ : 2
+    rcases q with gq | pq
+    · simp only [singleStageDistHandler, singleStageWorldHandler, OracleComp.sumHandler,
+        StateT.run, runWith_liftHashToIndiff]
+    · simp only [singleStageDistHandler, singleStageWorldHandler, OracleComp.sumHandler,
+        StateT.run_lift, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure, indiffQueryP, PMF.map_bind, PMF.pure_map]
       rfl
-    · funext ⟨gSt, pSt⟩
-      change (((OracleComp.interpret (indiffRealHandler C P)
-        ((StateT.lift (indiffQueryP pq)).run gSt)).run pSt).map
-          fun ((a, b), c) => (a, (b, c))) = _
-      simp only [StateT.run_lift, interp_norm, indiffQueryP, indiffRealHandler,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
-      rfl
-  rw [← hmid]
-  congr 1
-  funext ⟨out, g₁, p₂⟩
-  change ((singleStageRunH (fun x => OracleComp.interpret P.answer (C x))
-    (G.finalize out g₁)).run p₂).map Prod.fst =
-    ((OracleComp.interpret (indiffRealHandler C P)
-      (liftHashToIndiff (G.finalize out g₁))).run p₂).map Prod.fst
-  rw [indiffRealHandler, interpret_liftHashToIndiff]
+  rw [hmid]
+  rfl
 
-private theorem singleStageIdeal_mid_map_state {HQuery HDigest PQuery PResp GQuery : Type}
+/-- On an eager ideal primitive `indiffEagerOracle μ eval`, `singleStageRealGame` samples
+`impl ← μ` and executes `G` and `A` against the deterministic primitive `eval impl`. -/
+theorem singleStageRealGame_eagerOracle {Impl HQuery HDigest PQuery PResp GQuery : Type}
     {GSpec : OracleSpec GQuery} {Out : Type}
     (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
-    (F : IndiffOracle HQuery HDigest)
-    (S : IndiffSimulator HQuery HDigest PQuery PResp)
-    (A : SingleStageAdversary GSpec PQuery PResp Out) (g₀ : G.State) (f₁ : F.State) :
-    ((OracleComp.interpret
-      (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-        (fun q (st : S.State × (G.State × F.State)) =>
-          let (s, gf) := st
-          ((OracleComp.interpret (singleStageWorldHandler G F.answer F.answer)
-            ((singleStageSimHandler S q).run s)).run gf).map fun ((a, b), c) => (a, (b, c))))
-      A.run).run (S.init, (g₀, f₁))).map (fun (out, (s, (g, f))) => (out, (g, (f, s)))) =
-    (OracleComp.interpret
-      (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-        (fun q (st : G.State × (F.State × S.State)) =>
-          let (g, fs) := st
-          ((OracleComp.interpret (indiffIdealHandler F S)
-            ((singleStageDistHandler G q).run g)).run fs).map fun ((a, b), c) => (a, (b, c))))
-      A.run).run (g₀, (f₁, S.init)) := by
-  refine ProbOracleComp.run_interpret_map_state _ _
-    (fun (s, (g, f)) => (g, (f, s))) (fun q ⟨s, g, f⟩ => ?_) A.run (S.init, (g₀, f₁))
-  rcases q with gq | pq
-  · change ((((OracleComp.interpret (singleStageWorldHandler G F.answer F.answer)
-      ((StateT.lift (singleStageQueryG gq)).run s)).run (g, f)).map
-        fun ((a, b), c) => (a, (b, c))).map fun (a, (s', (g', f'))) => (a, (g', (f', s')))) =
-      (((OracleComp.interpret (indiffIdealHandler F S)
-        (liftHashToIndiff ((G.answer gq).run g))).run (f, s)).map
-          fun ((a, b), c) => (a, (b, c)))
-    rw [interpret_liftHashToIndiff_ideal]
-    simp only [StateT.run_lift, interp_norm, singleStageQueryG, singleStageWorldHandler,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map, PMF.map_comp,
-      Function.comp_def]
-    simp only [StateT.run, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-  · change ((((OracleComp.interpret (singleStageWorldHandler G F.answer F.answer)
-      (liftHashToAux (S.sim pq s))).run (g, f)).map
-        fun ((a, b), c) => (a, (b, c))).map fun (a, (s', (g', f'))) => (a, (g', (f', s')))) =
-      (((OracleComp.interpret (indiffIdealHandler F S)
-        ((StateT.lift (indiffQueryP pq)).run g)).run (f, s)).map
-          fun ((a, b), c) => (a, (b, c)))
-    rw [interpret_liftHashToAux_ideal]
-    simp only [StateT.run_lift, interp_norm, indiffQueryP, indiffIdealHandler, singleStageRunH,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map, PMF.map_comp,
-      Function.comp_def]
-    simp only [StateT.run, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    (C : IndiffConstruction HQuery HDigest PQuery PResp)
+    (μ : PMF Impl) (eval : Impl → PQuery → PResp)
+    (A : SingleStageAdversary GSpec PQuery PResp Out) :
+    singleStageRealGame G C (indiffEagerOracle μ eval) A =
+      μ.bind fun impl =>
+        let hFixed : HQuery → PMF HDigest := fun x =>
+          OracleComp.interpret (fun p => PMF.pure (eval impl p)) (C x)
+        (OracleComp.interpret (sumHandler ProbComp.unifOracle hFixed) G.init).bind fun g₀ =>
+          (ProbOracleComp.runWith
+            (sumHandler (m := StateT G.State PMF)
+              (fun gq gSt =>
+                OracleComp.interpret (sumHandler ProbComp.unifOracle hFixed)
+                  ((G.answer gq).run gSt))
+              (fun pq gSt => PMF.pure (eval impl pq, gSt)))
+            A.run g₀).bind fun (out, g₁) =>
+              OracleComp.interpret (sumHandler ProbComp.unifOracle hFixed)
+                (G.finalize out g₁) := by
+  rw [singleStageRealGame_eq_indiffRealGame, indiffRealGame_eagerOracle]
+  congr 1 with impl : 1
+  unfold indiffRealFixed SingleStageGame.toDistinguisher
+  have hlift {α : Type} (prog : ProbOracleComp (fun _ : HQuery => HDigest) α) :
+      OracleComp.interpret (sumHandler ProbComp.unifOracle
+        (sumHandler (fun x => OracleComp.interpret (fun p => PMF.pure (eval impl p)) (C x))
+          (fun p => PMF.pure (eval impl p)))) (liftHashToIndiff prog) =
+      OracleComp.interpret (sumHandler ProbComp.unifOracle
+        (fun x => OracleComp.interpret (fun p => PMF.pure (eval impl p)) (C x))) prog := by
+    rw [liftHashToIndiff, OracleComp.interpret_interpret]
+    congr 1 with q : 1
+    rcases q with n | x <;>
+      simp [OracleComp.sumHandler, ProbOracleComp.sample, ProbComp.unifFin, indiffQueryH]
+  simp only [OracleComp.interpret_bind, hlift]
+  congr 1 with g₀ : 1
+  rw [← OracleComp.evalWith_eq_interpret, ProbOracleComp.evalWith_run_interpret]
+  have hstep :
+      (fun q gSt =>
+        OracleComp.evalWith
+          (sumHandler ProbComp.unifOracle
+            (sumHandler (fun x => OracleComp.interpret (fun p => PMF.pure (eval impl p)) (C x))
+              (fun p => PMF.pure (eval impl p))))
+          ((singleStageDistHandler G q).run gSt)) =
+      sumHandler (m := StateT G.State PMF)
+        (fun gq gSt => OracleComp.interpret (sumHandler ProbComp.unifOracle
+            (fun x => OracleComp.interpret (fun p => PMF.pure (eval impl p)) (C x)))
+          ((G.answer gq).run gSt))
+        (fun pq gSt => PMF.pure (eval impl pq, gSt)) := by
+    funext q gSt
+    rcases q with gq | pq
+    · simp only [singleStageDistHandler, OracleComp.sumHandler, StateT.run,
+        OracleComp.evalWith_eq_interpret, hlift]
+    · simp [singleStageDistHandler, OracleComp.sumHandler, StateT.run_lift,
+        OracleComp.evalWith_eq_interpret, indiffQueryP, ProbOracleComp.query]
+  rw [hstep]
+  rfl
 
 /-- Exact ideal-world distributional equivalence: executing `G` with `F` against the
 simulator-composed ideal adversary `A.composeSimulator S` produces the exact same Boolean
@@ -727,57 +549,62 @@ theorem singleStageIdealGame_composeSimulator_eq_indiffIdealGame
     singleStageIdealGame G F (A.composeSimulator S) =
       indiffIdealGame F S (G.toDistinguisher A) := by
   unfold singleStageIdealGame singleStageExec indiffIdealGame
-    SingleStageGame.toDistinguisher SingleStageAdversary.composeSimulator
-  congr 1
-  funext f₀
-  simp only [interp_norm, PMF.monad_bind_eq_bind, PMF.map_bind]
-  rw [interpret_liftHashToIndiff_ideal]
-  simp only [PMF.bind_map, Function.comp_def]
-  congr 1
-  funext ⟨g₀, f₁⟩
-  dsimp only
-  rw [PMF.monad_map_eq_map, PMF.bind_map]
-  have hlhs := ProbOracleComp.run_interpret_run_interpret (singleStageSimHandler S)
-    (sumHandler (m := StateT (G.State × F.State) PMF)
-      (fun gq (st : G.State × F.State) =>
-        let (g, f) := st
-        ((singleStageRunH F.answer ((G.answer gq).run g)).run f).map
-          fun ((resp, g'), f') => (resp, (g', f')))
-      (fun aq (st : G.State × F.State) =>
-        let (g, f) := st
-        (F.answer aq f).map fun (resp, f') => (resp, (g, f'))))
-    A.run S.init (g₀, f₁)
-  have hrhs := ProbOracleComp.run_interpret_run_interpret (singleStageDistHandler G)
-    (sumHandler (m := StateT (F.State × S.State) PMF)
-      (fun x (st : F.State × S.State) =>
-        let (f, s) := st
-        (F.answer x f).map fun (y, f') => (y, (f', s)))
-      (fun p (st : F.State × S.State) =>
-        let (f, s) := st
-        ((OracleComp.interpret (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) F.answer)
-          (S.sim p s)).run f).map fun ((r, s'), f') => (r, (f', s'))))
-    A.run g₀ (f₁, S.init)
-  change ((OracleComp.interpret
-      (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) _) _).run (g₀, f₁)).bind _ =
-    ((OracleComp.interpret
-      (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) _) _).run (f₁, S.init)).bind _
-  rw [hlhs, hrhs]
-  simp only [PMF.bind_map, Function.comp_def]
-  have hmid := singleStageIdeal_mid_map_state G F S A g₀ f₁
-  symm
-  change ((OracleComp.interpret
-      (sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-        (fun q (st : G.State × (F.State × S.State)) =>
-          let (g, fs) := st
-          ((OracleComp.interpret (indiffIdealHandler F S)
-            ((singleStageDistHandler G q).run g)).run fs).map fun ((a, b), c) => (a, (b, c))))
-      A.run).run (g₀, (f₁, S.init))).bind _ = _
+    SingleStageAdversary.composeSimulator
+  congr 1 with f₀ : 1
+  have hideal (D : IndiffDistinguisher HQuery HDigest PQuery PResp) :
+      (OracleComp.interpret (indiffIdealHandler F S) D).run (f₀, S.init) =
+      ProbOracleComp.runWith (indiffIdealExtHandler F S) D (f₀, S.init) := by
+    rw [ProbOracleComp.runWith_eq_run_interpret]
+    simp only [indiffIdealHandler, indiffIdealExtHandler, ProbOracleComp.runWith_eq_run_interpret]
+  rw [hideal, SingleStageGame.toDistinguisher]
+  simp only [ProbOracleComp.runWith_bind, runWith_liftHashToIndiff_ideal, PMF.map_bind,
+    PMF.bind_map, Function.comp_def]
+  congr 1 with ⟨g₀, f₁⟩ : 1
+  rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_run_interpret,
+    ProbOracleComp.runWith_run_interpret, PMF.bind_map, PMF.bind_map, PMF.bind_map]
+  have haux {α : Type} (prog : ProbOracleComp (fun _ : HQuery => HDigest) α)
+      (gSt : G.State) (fSt : F.State) :
+      ProbOracleComp.runWith (singleStageWorldHandler G F.answer F.answer)
+        (liftHashToAux prog) (gSt, fSt) =
+      (ProbOracleComp.runWith F.answer prog fSt).map fun (a, fSt') => (a, (gSt, fSt')) := by
+    rw [liftHashToAux, ProbOracleComp.runWith_interpret_sumHandler]
+    have hq :
+        (fun x => ProbOracleComp.runWith (singleStageWorldHandler G F.answer F.answer)
+          (singleStageQueryAux x)) =
+        (fun x (st : G.State × F.State) =>
+          (F.answer x st.2).map fun (resp, f') => (resp, (st.1, f'))) := by
+      funext x ⟨g, f⟩
+      exact ProbOracleComp.runWith_query _ (Sum.inr x) (g, f)
+    rw [hq]
+    exact (ProbOracleComp.runWith_map_state F.answer _ (fun f => (gSt, f))
+      (fun _ _ => rfl) prog fSt).symm
+  have hmid := ProbOracleComp.runWith_map_state
+    (fun q (st : S.State × (G.State × F.State)) =>
+      (ProbOracleComp.runWith (singleStageWorldHandler G F.answer F.answer)
+        ((singleStageSimHandler S q).run st.1) st.2).map fun ((a, b), c) => (a, (b, c)))
+    (fun q (st : G.State × (F.State × S.State)) =>
+      (ProbOracleComp.runWith (indiffIdealExtHandler F S)
+        ((singleStageDistHandler G q).run st.1) st.2).map fun ((a, b), c) => (a, (b, c)))
+    (fun (s, (g, f)) => (g, (f, s)))
+    (fun q ⟨s, g, f⟩ => by
+      rcases q with gq | pq
+      · simp only [singleStageSimHandler, singleStageDistHandler, OracleComp.sumHandler,
+          StateT.run_lift]
+        simp only [StateT.run, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          ProbOracleComp.runWith_pure, singleStageQueryG, singleStageWorldHandler,
+          OracleComp.sumHandler, runWith_liftHashToIndiff_ideal, PMF.map_bind, PMF.pure_map,
+          PMF.bind_map, PMF.map_comp, Function.comp_def]
+        rfl
+      · simp only [singleStageSimHandler, singleStageDistHandler, OracleComp.sumHandler,
+          StateT.run_lift]
+        simp only [StateT.run, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          ProbOracleComp.runWith_pure, indiffQueryP, indiffIdealExtHandler, OracleComp.sumHandler,
+          haux, PMF.map_bind, PMF.pure_map, PMF.bind_map, PMF.map_comp, Function.comp_def]
+        rfl)
+    A.run (S.init, (g₀, f₁))
   rw [← hmid, PMF.bind_map]
-  congr 1
-  funext ⟨out, s₂, g₁, f₂⟩
-  dsimp only [Function.comp_def]
-  rw [interpret_liftHashToIndiff_ideal, PMF.map_comp]
-  rfl
+  congr 1 with ⟨out, s₂, g₁, f₂⟩ : 1
+  simp only [Function.comp_def, Prod.map, id_eq, runWith_liftHashToIndiff_ideal, PMF.map_comp]
 
 /-! ### Cost and query-budget transfer theorems -/
 
@@ -867,21 +694,35 @@ theorem toDistinguisher_countH_costBounded {HQuery HDigest PQuery PResp GQuery :
   exact h.mono (by grind)
 
 /-- Primitive-query count transfer for `G.toDistinguisher A` under `mdIndiffCountP`: since `G`
-never queries `P` directly, the distinguisher makes at most `qP` primitive queries. -/
+never queries `P` directly, the distinguisher makes at most `qP` primitive queries regardless of
+how many game queries `A` makes. -/
 theorem toDistinguisher_countP_costBounded {HQuery HDigest PQuery PResp GQuery : Type}
     {GSpec : OracleSpec GQuery} {Out : Type}
     (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
-    (A : SingleStageAdversary GSpec PQuery PResp Out)
-    (qG qP : ℕ) (hA : A.QueryBounded qG qP) :
+    (A : SingleStageAdversary GSpec PQuery PResp Out) (qP : ℕ)
+    (hA : IsCostBounded (Sum.elim (fun _ => 0) singleStageCountAux) A.run qP) :
     (G.toDistinguisher A).CostBounded mdIndiffCountP qP := by
-  have hG0 : G.CostBounded (fun x => mdIndiffCountP (PQuery := PQuery) (.inl x)) 0 0 0 :=
-    { init_le := IsCostBounded.of_forall_cost_eq_zero (fun q => by rcases q with _ | _ <;> rfl) _
-      answer_le := fun _ _ =>
-        IsCostBounded.of_forall_cost_eq_zero (fun q => by rcases q with _ | _ <;> rfl) _
-      finalize_le := fun _ _ =>
-        IsCostBounded.of_forall_cost_eq_zero (fun q => by rcases q with _ | _ <;> rfl) _ }
-  have h := toDistinguisher_costBounded G A mdIndiffCountP 0 0 1 0 qG qP hG0 (fun _ => le_rfl) hA
-  exact h.mono (by grind)
+  unfold SingleStageGame.toDistinguisher IndiffDistinguisher.CostBounded
+  have hzero {α : Type} (prog : ProbOracleComp (fun _ : HQuery => HDigest) α) :
+      IsCostBounded (Sum.elim (fun _ => 0) (mdIndiffCountP (HQuery := HQuery) (PQuery := PQuery)))
+        (liftHashToIndiff (PQuery := PQuery) (PResp := PResp) prog) 0 :=
+    isCostBounded_liftHashToIndiff mdIndiffCountP prog 0
+      (IsCostBounded.of_forall_cost_eq_zero (fun q => by rcases q with _ | _ <;> rfl) prog)
+  have hmid (g₀ : G.State) :
+      IsCostBounded (Sum.elim (fun _ => 0) mdIndiffCountP)
+        ((OracleComp.interpret
+          (sumHandler (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
+            (singleStageDistHandler G)) A.run).run g₀) qP := by
+    refine ProbOracleComp.IsCostBounded.run_interpret (cost := singleStageCountAux) (fun q s => ?_)
+      hA g₀
+    rcases q with gq | pq
+    · exact hzero ((G.answer gq).run s)
+    · simp only [singleStageDistHandler, OracleComp.sumHandler, StateT.run_lift,
+        singleStageCountAux_inr]
+      exact ((ProbOracleComp.isCostBounded_query mdIndiffCountP (.inr pq)).bind
+        fun r => .pure (r, s) 0).mono (by simp [mdIndiffCountP])
+  exact ((hzero G.init).bind fun g₀ =>
+    (hmid g₀).bind fun res => hzero (G.finalize res.1 res.2)).mono (by omega)
 
 /-- Query-predicate transfer for `G.toDistinguisher A`: if every hash query of `G` satisfies `p`,
 then every external query of `G.toDistinguisher A` satisfies `Sum.elim p (fun _ => True)`. -/
@@ -1021,38 +862,6 @@ theorem singleStage_composition_succProbability_le
   have hA' : (A.composeSimulator S).QueryBounded qG (qP * qS) :=
     composeSimulator_queryBounded S A qG qP qS hS hA
   linarith [hindiff (G.toDistinguisher A) hD, hideal (A.composeSimulator S) hA']
-
-/-- **Single-stage indifferentiability composition (one-sided / search-game preservation, `ℝ≥0`)**
-(unregistered query-bounded step after [MaurerRennerHolenstein2004], `#5293`): `ℝ≥0` form via
-`Game.succProbability` and `Game.advantage`. -/
-theorem singleStage_composition_succProbability_le_nnreal
-    {HQuery HDigest PQuery PResp GQuery : Type} {GSpec : OracleSpec GQuery} {Out : Type}
-    (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
-    (C : IndiffConstruction HQuery HDigest PQuery PResp)
-    (P : IndiffOracle PQuery PResp)
-    (F : IndiffOracle HQuery HDigest)
-    (S : IndiffSimulator HQuery HDigest PQuery PResp)
-    (cost : HQuery ⊕ PQuery → ℕ) (cInit cAns cP cFin qG qP qS Q : ℕ) (δ ε : ℝ≥0)
-    (hS : S.QueryBounded qS)
-    (hG : G.CostBounded (fun x => cost (.inl x)) cInit cAns cFin)
-    (hP : ∀ p, cost (.inr p) ≤ cP)
-    (hQ : singleStageDistCost cInit cAns cP cFin qG qP ≤ Q)
-    (hindiff : ∀ D, D.CostBounded cost Q →
-      Game.advantage (indiffRealGame C P D) (indiffIdealGame F S D) ≤ ε)
-    (hideal : ∀ A' : SingleStageAdversary GSpec HQuery HDigest Out,
-      A'.QueryBounded qG (qP * qS) → (singleStageIdealGame G F A').succProbability ≤ δ)
-    (A : SingleStageAdversary GSpec PQuery PResp Out) (hA : A.QueryBounded qG qP) :
-    (singleStageRealGame G C P A).succProbability ≤ δ + ε := by
-  rw [← NNReal.coe_le_coe, NNReal.coe_add, Game.coe_succProbability]
-  exact singleStage_composition_succProbability_le G C P F S cost cInit cAns cP cFin qG qP qS Q
-    (δ : ℝ) (ε : ℝ) hS hG hP hQ
-    (fun D hD => by
-      rw [indiffAdvantage]
-      exact NNReal.coe_le_coe.mpr (hindiff D hD))
-    (fun A' hA' => by
-      rw [← Game.coe_succProbability]
-      exact NNReal.coe_le_coe.mpr (hideal A' hA'))
-    A hA
 
 /-- **Single-stage indifferentiability composition (two-game distinguishing preservation, `ℝ`)**
 (unregistered query-bounded step after [MaurerRennerHolenstein2004], `#5293`): if every
@@ -1222,7 +1031,7 @@ theorem singleStage_prefixFreeMD_stopBitEncode_succProbability_le
     (indiffLazyUniformRO {m : List (BitString n) // m ≠ []} H)
     (simPrefixFreeMD iv stopBitDecode) A
   have hH := toDistinguisher_countH_costBounded G A qInit qAns qFin qG qP hG hA
-  have hF := toDistinguisher_countP_costBounded G A qG qP hA
+  have hF := toDistinguisher_countP_costBounded G A qP hA.aux_le
   have hL : ProbOracleComp.QueriesSatisfy (mdIndiffPayloadLenLe L) (G.toDistinguisher A) := by
     refine (toDistinguisher_queriesSatisfy G A (fun m => m.val.length ≤ L) hLen).mono fun q hq => ?_
     rcases q with m | p
