@@ -205,8 +205,11 @@ def splitZModVec {q m : ℕ} (b k : ℕ) (z : Fin m → ZMod q) : Fin k → Fin 
 /-- Every decomposed slice of `splitZModVec` has strict `ℓ_∞` norm `< b` when `0 < b`. -/
 theorem valMinAbs_splitZModVec_lt {q m b k : ℕ} (hb : 0 < b) (z : Fin m → ZMod q)
     (i : Fin k) (j : Fin m) :
-    |(splitZModVec b k z i j).valMinAbs| < b :=
-  lt_of_le_of_lt (ZMod.abs_valMinAbs_intCast_le _) (abs_signedDigit_lt hb _ _)
+    |(splitZModVec b k z i j).valMinAbs| < b := by
+  refine lt_of_le_of_lt ?_ (abs_signedDigit_lt hb (z j).valMinAbs i.val)
+  cases q with
+  | zero => exact le_rfl
+  | succ _ => exact ZMod.abs_valMinAbs_intCast_le _
 
 /-- Exact recombination of `splitZModVec`: if every coordinate of `z` has `|(z j).valMinAbs| < b^k`,
 then `∑ i : Fin k, ((b : ZMod q) ^ i.val) • splitZModVec b k z i = z`. -/
@@ -356,7 +359,10 @@ theorem expansion_bound_negacyclic {q d M β : ℕ}
   calc |((negacyclicMul (fun j => (ρ.coeffs j).valMinAbs)
           (fun j => (v.coeffs j).valMinAbs) i : ℤ) : ZMod q).valMinAbs|
       ≤ |negacyclicMul (fun j => (ρ.coeffs j).valMinAbs)
-          (fun j => (v.coeffs j).valMinAbs) i| := ZMod.abs_valMinAbs_intCast_le _
+          (fun j => (v.coeffs j).valMinAbs) i| := by
+        cases q with
+        | zero => exact le_rfl
+        | succ _ => exact ZMod.abs_valMinAbs_intCast_le _
     _ ≤ (d : ℤ) * M * β := abs_negacyclicMul_le hρ hv i
     _ = ((d * M : ℕ) : ℤ) * β := by push_cast; ring
 

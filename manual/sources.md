@@ -894,7 +894,7 @@ Cited as background motivation in [BatchVerify.lean](../CslibFrontier/Crypto/Pro
 Gal Arnon, Alessandro Chiesa, Giacomo Fenzi and Eylon Yogev.
 "WHIR: Reed–Solomon Proximity Testing with Super-Fast Verification."
 *Advances in Cryptology -- EUROCRYPT 2025*, LNCS 15604, 214–243, Springer Nature Switzerland, 2025, and Cryptology ePrint Archive Paper 2024/1586 (revised 2024-11-21; bibliography key `ArnonChiesaFenziYogev2025`). https://doi.org/10.1007/978-3-031-91134-7_8 and https://eprint.iacr.org/2024/1586 . Bibliographic metadata and abstract checked against the IACR ePrint 2024/1586 landing page and EUROCRYPT 2025 proceedings record on 2026-12-19 UTC; the ePrint PDF returned HTTP 403 and the Springer proceedings PDF is paywalled, so no internal section or theorem locators are verified (locator not verified).
-Cited in [ConstrainedRS.lean](../CslibFrontier/Crypto/Protocols/WHIR/ConstrainedRS.lean), [OutOfDomain.lean](../CslibFrontier/Crypto/Protocols/WHIR/OutOfDomain.lean), and [RoundSoundness.lean](../CslibFrontier/Crypto/Protocols/WHIR/RoundSoundness.lean) for Constrained Reed–Solomon codes, out-of-domain sampling, shift queries, constraint batching, and mutual correlated-agreement sumcheck-folding soundness.
+Cited in [ConstrainedRS.lean](../CslibFrontier/Crypto/Protocols/WHIR/ConstrainedRS.lean), [OutOfDomain.lean](../CslibFrontier/Crypto/Protocols/WHIR/OutOfDomain.lean), [RoundSoundness.lean](../CslibFrontier/Crypto/Protocols/WHIR/RoundSoundness.lean), [Protocol.lean](../CslibFrontier/Crypto/Protocols/WHIR/Protocol.lean), and [Soundness.lean](../CslibFrontier/Crypto/Protocols/WHIR/Soundness.lean) for Constrained Reed–Solomon codes, out-of-domain sampling, shift queries, constraint batching, mutual correlated-agreement sumcheck-folding soundness, multi-round WHIR IOPP verification, query complexity, and end-to-end RBR and BCS-ROM soundness.
 
 <a id="aronszajn1950"></a>
 ## aronszajn1950
@@ -2483,6 +2483,15 @@ Mark Braverman, Gil Cohen and Sumegha Garg.
 "Pseudorandom Pseudo-Distributions with Near-Optimal Error for Read-Once Branching Programs."
 *SIAM Journal on Computing* 49(5), STOC18-242–STOC18-299, 2020 (bibliography key `BravermanCohenGarg2020`). https://doi.org/10.1137/18M1197734 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [WeightedRichardson.lean](../CslibFrontier/Crypto/Primitives/PRG/WeightedRichardson.lean) for the weighted pseudorandom generator (pseudodistribution) paradigm against read-once branching programs.
+
+<a id="bravermanminzer2026"></a>
+## bravermanminzer2026
+
+Mark Braverman and Dor Minzer.
+"Parallel Repetition for $k$-Player XOR Games."
+Preprint arXiv:2610.30455v1 (2026) and ECCC Technical Report TR26-285 (bibliography key `BravermanMinzer2026`).
+Checked firsthand on 2026-12-19 UTC against arXiv:2610.30455v1 (PDF SHA-256 `a4654cf7f839690670ce7675fa3fe730b5d220697df14cde227412b3287817f4`, matching LaTeX source): Definition 1.1 (`k`-XOR game over `𝔽_p`), Theorem 1.3 and Abstract (`val(Ψ) < 1` implies `val(Ψ^{⊗n}) ≤ (1 - ε)^n` and `≤ 2^{-c n}`), Definition 1.6 (commuting embedding), Lemma 1.7 (BLR-trick rules out commuting embeddings, proved in §2.1), Definition 2.1 (generalized `k`-XOR game), Definition 2.2 (ordered contradiction), Lemma 2.3 (no commuting embedding iff ordered contradiction, §2.2), Lemma 3.1 (gluing Cauchy–Schwarz, §3.1), Definition 3.2 and Lemmas 3.3–3.4 (reading sequences and lexicographic gluing descent, §3.2), Lemma 3.5 (tensorized Cauchy–Schwarz decay, §3.3), and Claims 4.1–4.2 (Fourier summation and BLR-trick repetition monotonicity, §4).
+Formalized across [Basic.lean](../CslibFrontier/Computability/PCP/KPlayerXOR/Basic.lean), [OrderedContradiction.lean](../CslibFrontier/Computability/PCP/KPlayerXOR/CommutingEmbedding/OrderedContradiction.lean), [BLR.lean](../CslibFrontier/Computability/PCP/KPlayerXOR/CommutingEmbedding/BLR.lean), [CommutingEmbedding.lean](../CslibFrontier/Computability/PCP/KPlayerXOR/CommutingEmbedding.lean), [Operation.lean](../CslibFrontier/Computability/PCP/KPlayerXOR/Gluing/Operation.lean), [ReadingSequence.lean](../CslibFrontier/Computability/PCP/KPlayerXOR/Gluing/ReadingSequence.lean), [Gluing.lean](../CslibFrontier/Computability/PCP/KPlayerXOR/Gluing.lean), and [ParallelRepetition.lean](../CslibFrontier/Computability/PCP/KPlayerXOR/ParallelRepetition.lean).
 
 <a id="bravyi2011"></a>
 ## bravyi2011
@@ -10174,6 +10183,17 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 The [sorting checker](../CslibFrontier/Computability/Circuit/Boolean/SortingCheck.lean) accepts a claimed output exactly when it equals the sorter output.
 The sorting result gives the input–output relation for the address/time sort in [the trace encoding](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L85-L108).
 
+<a id="openai-strongly-poly-lp26"></a>
+## openai-strongly-poly-lp26
+
+OpenAI.
+*Strongly polynomial linear programming*, Sections 1–3 (Theorem 1.1, Corollary 1.2, Theorem 3, and Lemma 3.1).
+AI-authored, unrefereed preprint dated 24 November 2026 and companion Apache-2.0 Lean 4 formalization at `openai/math` commit `d8a83e95f2784780115951f4e26343f0de305676`.
+Bibliography key `OpenAI2026StronglyPolynomialLP`.
+Checked against the public `openai/math` repository (`lean/docs/380.md`, `lean/ComparatorChallenges/LinearProgramming.lean`, `lean/OAI/Optimization/LinearProgramming/`, and `preprints/Strongly-polynomial-linear-programming-November-24-2026/paper.pdf`) on 2026-12-19.
+The Layer-A core modules under `CslibFrontier/Algorithms/LinearProgramming/StronglyPolynomial/` formalize the scalar/address RAM specification (`RAM.lean`), sparse ordered-field Farkas certificates and marked-coordinate `dotOrthogonal` dichotomy (`Farkas.lean`, unified onto `CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas` and `CircuitImbalance.dotOrthogonal`), the two-feasibility-call primal–dual optimization reduction (`PrimalDual.lean`, unified onto `Matrix.dotProduct_le_dotProduct_of_mulVec_le`), exact division-free Bird determinants and Gram-basis linear solving (`Elimination.lean`), exact `(m + 1)`-query witness and sparse-certificate recovery (`SupportRecovery.lean`), clipped 4-term logarithmic almost-orthogonality and rational log series (`Clipping.lean`), signed circuit minors and priced circuit envelopes (`Circuits.lean`), executable rational Frank–Wolfe search with `4 p (p + 1)` common denominators (`FrankWolfe.lean`), complementary-frame Frobenius projector perturbation bounds (`Projection.lean`), the calibrated rational Frank–Wolfe label oracle (`Calibration.lean`), and adaptive triangular pivot calibration with `a * n` minor-query bounds (`Pivot.lean`).
+Online logarithmic minor compression, the recursive extremal-price learning game, and the end-to-end strongly polynomial rational-RAM feasibility and optimization theorems remain for follow-up Layer-B work under [#18393](https://github.com/cslib-community/cslib-frontier/issues/18393).
+
 <a id="openai-sunflowers26"></a>
 ## openai-sunflowers26
 
@@ -11662,12 +11682,12 @@ Srinath Setty.
 Motivated by this paper, [SpartanSumcheck.lean](../CslibFrontier/Crypto/Protocols/SpartanSumcheck.lean) formalizes a standalone committed-witness dense hypercube-indexed `SpartanR1CS` R1CS-to-Sumcheck polynomial IOP step (`OracleSpec.empty`) against a pre-fixed honest commitment `PCS.commit (multilinearExtension Z) rand` (`ValidPoly (multilinearExtension Z)`) under perfect `PolyCommitScheme.EvaluationBinding` and homogeneous `SpartanR1CS.Sat` (`spartanIOP_complete`, `spartanIOP_sound_le`), [Spartan/Spark.lean](../CslibFrontier/Crypto/Protocols/Spartan/Spark.lean) formalizes the original algebraic sparse-matrix `Spark` encoding, offline read-only memory checking (`honestMemTrace_valid`, `memTrace_val_eq_of_valid`), fingerprinted grand-product soundness (`toOuterMeasure_tripleGrandProd_eq_le`, `toOuterMeasure_memCheck_le`), sparse-to-dense evaluation (`SparseMatrix.evalMLE_eq_sum`), and the 3-stage public-coin `sparkIOP` (`sparkIOP_complete`, `sparkIOP_rbrSound`, `sparkIOP_sound_le`), and [Spartan/AffineIOP.lean](../CslibFrontier/Crypto/Protocols/Spartan/AffineIOP.lean) composes the affine public-input R1CS-to-Sumcheck reduction (`affineAssign`, `eval_multilinearExtension_affineAssign`) with three `sparkIOP` instances and a single-query multilinear witness oracle (`mleOracleInterface`) to obtain straight-line round-by-round knowledge soundness (`spartanSparkIOP_complete`, `spartanSparkIOP_rbrKnowledgeSound`, `spartanSparkIOP_knowledgeSound_le`, `spartanSparkIOP_sound_le`).
 Cryptographic PCS compilation of the witness oracle and Spark tables, layered grand-product sumcheck, zero-knowledge blinding, Fiat–Shamir ROM compilation, and concrete runtime complexity bounds remain open (tracked in [#13571](https://github.com/cslib-community/cslib-frontier/issues/13571) and [#5293](https://github.com/cslib-community/cslib-frontier/issues/5293)); none of these modules is a primary-source checked `register_result` claim.
 
-<a id="settythalerwahby2023"></a>
-## settythalerwahby2023
+<a id="settythalerwahby2023ccs"></a>
+## settythalerwahby2023ccs
 
 Srinath Setty, Justin Thaler, and Riad Wahby.
 "Customizable Constraint Systems for Succinct Arguments."
-Cryptology ePrint Archive, Paper 2023/552, 2023 (bibliography key `SettyThalerWahby2023`). https://eprint.iacr.org/2023/552 . Bibliographic metadata only (`references.bib`); the full ePrint PDF was not inspected locally in this pass, so internal section and theorem locators are not attributed here.
+Cryptology ePrint Archive, Paper 2023/552, 2023 (bibliography key `SettyThalerWahby2023CCS`). https://eprint.iacr.org/2023/552 . Bibliographic metadata only (`references.bib`); the full ePrint PDF was not inspected locally in this pass, so internal section and theorem locators are not attributed here.
 Cited in [Neo/CCS.lean](../CslibFrontier/Crypto/Protocols/Neo/CCS.lean) for introducing Customizable Constraint Systems (CCS).
 
 <a id="settythalerzhu2025"></a>
