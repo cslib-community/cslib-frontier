@@ -152,8 +152,7 @@ Cited at paper level by [Transactions/History.lean](../CslibFrontier/Computabili
 
 Atul Adya, Barbara Liskov and Patrick O'Neil.
 "Generalized Isolation Level Definitions."
-*Proceedings of the 16th International Conference on Data Engineering (ICDE 2000)*, 67–78, IEEE Computer Society, 2000 (bibliography key `AdyaLiskovONeil2000`). https://doi.org/10.1109/ICDE.2000.839388 .
-Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+*Proceedings of the 16th International Conference on Data Engineering (ICDE 2000)*, 67–78, IEEE Computer Society, 2000 (bibliography key `AdyaLiskovONeil2000`). https://doi.org/10.1109/ICDE.2000.839388 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
 Cited at paper level by [Transactions/History.lean](../CslibFrontier/Computability/Distributed/Transactions/History.lean) and [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean).
 
 <a id="afekattiyadolevgafnimerrittshavit1993"></a>
@@ -1622,8 +1621,7 @@ Cited in [Algorithms/Lean/Query/Select/LowerBound.lean](../CslibFrontier/Algorit
 
 Hal Berenson, Phil Bernstein, Jim Gray, Jim Melton, Elizabeth O'Neil and Patrick O'Neil.
 "A Critique of ANSI SQL Isolation Levels."
-*Proceedings of the 1995 ACM SIGMOD International Conference on Management of Data*, 1–10, ACM, 1995 (bibliography key `BerensonEtAl1995`). https://doi.org/10.1145/223784.223785 .
-Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+*Proceedings of the 1995 ACM SIGMOD International Conference on Management of Data*, 1–10, ACM, 1995 (bibliography key `BerensonEtAl1995`). https://doi.org/10.1145/223784.223785 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
 Cited at paper level by [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean) and [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean).
 
 <a id="berge57"></a>
@@ -2873,8 +2871,7 @@ Combining both directions, `NS.refutableInDegree_inductionCNF_iff` pins static N
 
 Michael J. Cahill, Uwe Röhm and Alan D. Fekete.
 "Serializable Isolation for Snapshot Databases."
-*ACM Transactions on Database Systems* 34(4), 20:1–20:42, ACM, 2009 (bibliography key `CahillRohmFekete2009`). https://doi.org/10.1145/1620585.1620587 .
-Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+*ACM Transactions on Database Systems* 34(4), 20:1–20:42, ACM, 2009 (bibliography key `CahillRohmFekete2009`). https://doi.org/10.1145/1620585.1620587 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
 Cited at paper level by [Transactions/Protocols.lean](../CslibFrontier/Computability/Distributed/Transactions/Protocols.lean).
 
 <a id="cai89"></a>
@@ -4674,8 +4671,7 @@ Cited at paper level by [NoisyUniversalRelationAndEIRS.lean](../CslibFrontier/Co
 
 Alan Fekete, Dimitrios Liarokapis, Elizabeth O'Neil, Patrick O'Neil and Dennis Shasha.
 "Making Snapshot Isolation Serializable."
-*ACM Transactions on Database Systems* 30(2), 492–528, ACM, 2005 (bibliography key `FeketeEtAl2005`). https://doi.org/10.1145/1071610.1071615 .
-Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
+*ACM Transactions on Database Systems* 30(2), 492–528, ACM, 2005 (bibliography key `FeketeEtAl2005`). https://doi.org/10.1145/1071610.1071615 . Bibliographic metadata only (`references.bib`); the primary text was not inspected locally and no internal section or theorem locators are attributed here.
 Cited at paper level by [Transactions/AdyaDSG.lean](../CslibFrontier/Computability/Distributed/Transactions/AdyaDSG.lean), [Transactions/Anomalies.lean](../CslibFrontier/Computability/Distributed/Transactions/Anomalies.lean), and [Transactions/Protocols.lean](../CslibFrontier/Computability/Distributed/Transactions/Protocols.lean).
 
 <a id="feldmangrigorescureyzinvempalaxiao2017"></a>
