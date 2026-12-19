@@ -11,11 +11,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HMAC.Spec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -152,23 +147,18 @@ with `x.length = n` return `F x (K0 ⊕ opad)`, and on malformed words return `[
 
 /-! ### 2. Explicit 2-Query Certified Uniform Reduction `hmacToDualRK` -/
 
-/-- Per-level 2-query reduction from single-key HMAC to the related-key dual-PRF game: query
-`((), false :: iv n)` and `((), true :: iv n)` (reading at most `n` bits of each reply) to obtain
-`(kIn, kOut)`, then run `A` locally against two-key NMAC with `(kIn, kOut)`. -/
-@[expose] noncomputable def hmacToDualRKAt (width ℓ : ℕ → ℕ) (iv : ℕ → List Bool)
-    (F : List Bool → List Bool → List Bool) (n : ℕ)
-    (A : FunctionOracleComp Unit Bool) : FunctionOracleComp Unit Bool := do
-  let kIn ← List.take n <$> ProbOracleComp.query ((), false :: iv n)
-  let kOut ← List.take n <$> ProbOracleComp.query ((), true :: iv n)
-  ProbOracleComp.simulate (fun req =>
-    pure (if PRF.boundedBlockWordValid width ℓ n req.2 then
-      F kOut (PRF.nmacDigest width F n kIn req.2) else [])) A
-
 /-- Uniform 2-query reduction `hmacToDualRK` mapping any HMAC distinguisher `A` to a 2-query
-related-key dual-PRF distinguisher. -/
+related-key dual-PRF distinguisher: query `((), false :: iv n)` and `((), true :: iv n)` (reading
+at most `n` bits of each reply) to obtain `(kIn, kOut)`, then run `A` locally against two-key NMAC
+with `(kIn, kOut)`. -/
 @[expose] noncomputable def hmacToDualRK (width ℓ : ℕ → ℕ) (iv : ℕ → List Bool)
     (F : List Bool → List Bool → List Bool) (A : OracleDistinguisher) : OracleDistinguisher :=
-  fun n aux => hmacToDualRKAt width ℓ iv F n (A n aux)
+  fun n aux => do
+    let kIn ← List.take n <$> ProbOracleComp.query ((), false :: iv n)
+    let kOut ← List.take n <$> ProbOracleComp.query ((), true :: iv n)
+    ProbOracleComp.simulate (fun req =>
+      pure (if PRF.boundedBlockWordValid width ℓ n req.2 then
+        F kOut (PRF.nmacDigest width F n kIn req.2) else [])) (A n aux)
 
 /-- `hmacToDualRK` makes at most **2** oracle queries, regardless of how many queries `A` makes. -/
 theorem isQueryBounded_hmacToDualRK (width ℓ : ℕ → ℕ) (iv : ℕ → List Bool)
@@ -255,7 +245,7 @@ theorem eval_hmacDualRKRealGame_hmacToDualRK {width ℓ : ℕ → ℕ} {iv ipad 
     (hopad : (opad n).length = width n) :
     ProbComp.eval (hmacDualRKRealGame width ipad opad F (hmacToDualRK width ℓ iv F A) n) =
       ProbComp.eval (hmacWordRealGame width ℓ iv ipad opad F A n) := by
-  simp only [hmacDualRKRealGame, hmacWordRealGame, hmacToDualRK, hmacToDualRKAt,
+  simp only [hmacDualRKRealGame, hmacWordRealGame, hmacToDualRK,
     ProbComp.eval_bind, BitString.eval_sampleList]
   refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
   have hkLen : key.length = n := BitString.length_of_mem_support_uniformList hkey
@@ -283,6 +273,7 @@ private lemma run_interpret_simulate_pure {α : Type} (f : Unit × List Bool →
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) handler)
         (ProbOracleComp.simulate (fun req => pure (f req)) prog)).run cache)).map Prod.fst =
       ProbComp.eval (prog.run fun req => pure (f req)) := by
+  let H := OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) handler
   induction prog generalizing cache with
   | pure a =>
     simp [ProbOracleComp.simulate, OracleComp.interpret_pure, ProbOracleComp.run_pure,
@@ -290,58 +281,61 @@ private lemma run_interpret_simulate_pure {α : Type} (f : Unit × List Bool →
   | liftBind q cont ih =>
     cases q with
     | inl m =>
-      have hlhs : (ProbComp.eval ((OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) handler)
-          (ProbOracleComp.simulate (fun req => pure (f req))
-            (PFunctor.FreeM.liftBind (Sum.inl m) cont))).run cache)).map Prod.fst =
-          (ProbComp.eval (ProbComp.unifFin m)).bind fun u =>
-            (ProbComp.eval ((OracleComp.interpret
-              (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) handler)
-              (ProbOracleComp.simulate (fun req => pure (f req)) (cont u))).run cache)).map
-                Prod.fst := by
-        change (ProbComp.eval (((OracleComp.interpret
-            (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) handler)
-            (OracleComp.query (Sum.inl m) >>= fun u =>
-              ProbOracleComp.simulate (fun req => pure (f req)) (cont u))).run cache))).map
-              Prod.fst = _
-        rw [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
-          StateT.run_bind]
-        simp only [StateT.lift, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure,
-          PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
-      have hrhs : ProbComp.eval (ProbOracleComp.run
-            (PFunctor.FreeM.liftBind (Sum.inl m) cont : FunctionOracleComp Unit α)
-            fun req => pure (f req)) =
-          (ProbComp.eval (ProbComp.unifFin m)).bind fun u =>
-            ProbComp.eval (ProbOracleComp.run (cont u) fun req => pure (f req)) := by
-        change ProbComp.eval (ProbOracleComp.run
-            (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont) fun req => pure (f req)) = _
-        rw [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
-      rw [hlhs, hrhs]
+      change (ProbComp.eval ((OracleComp.interpret H
+          (OracleComp.query (Sum.inl m) >>= fun u =>
+            ProbOracleComp.simulate (fun req => pure (f req)) (cont u))).run cache)).map
+            Prod.fst =
+        ProbComp.eval (ProbOracleComp.run
+          (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont) fun req => pure (f req))
+      dsimp only [H]
+      rw [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
+        StateT.run_bind]
+      simp only [StateT.lift, StateT.run, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
       exact congrArg (PMF.bind _) (funext fun u => ih u cache)
     | inr req =>
-      have hlhs : (ProbComp.eval ((OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) handler)
-          (ProbOracleComp.simulate (fun req => pure (f req))
-            (PFunctor.FreeM.liftBind (Sum.inr req) cont))).run cache)).map Prod.fst =
-          (ProbComp.eval ((OracleComp.interpret
-            (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) handler)
-            (ProbOracleComp.simulate (fun req => pure (f req)) (cont (f req)))).run cache)).map
-              Prod.fst := by
-        change (ProbComp.eval (((OracleComp.interpret
-            (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) handler)
-            ((pure (f req) : FunctionOracleComp Unit (List Bool)) >>= fun u =>
-              ProbOracleComp.simulate (fun req => pure (f req)) (cont u))).run cache))).map
-              Prod.fst = _
-        rw [pure_bind]
-      have hrhs : ProbComp.eval (ProbOracleComp.run
-            (PFunctor.FreeM.liftBind (Sum.inr req) cont : FunctionOracleComp Unit α)
-            fun req => pure (f req)) =
-          ProbComp.eval (ProbOracleComp.run (cont (f req)) fun req => pure (f req)) := by
-        change ProbComp.eval (ProbOracleComp.run
-            (ProbOracleComp.query req >>= cont) fun req => pure (f req)) = _
-        rw [ProbOracleComp.run_bind, ProbOracleComp.run_query, pure_bind]
-      rw [hlhs, hrhs]
+      change (ProbComp.eval ((OracleComp.interpret H
+          ((pure (f req) : FunctionOracleComp Unit (List Bool)) >>= fun u =>
+            ProbOracleComp.simulate (fun req => pure (f req)) (cont u))).run cache)).map
+            Prod.fst =
+        ProbComp.eval (ProbOracleComp.run (ProbOracleComp.query req >>= cont)
+          fun req => pure (f req))
+      rw [pure_bind, ProbOracleComp.run_bind, ProbOracleComp.run_query, pure_bind]
       exact ih (f req) cache
+
+private lemma eval_prfIdealGameOn_twoPadQueries {α : Type} (iv : ℕ → List Bool) {n : ℕ}
+    (hiv : (iv n).length = n) (cont : List Bool → List Bool → FunctionOracleComp Unit α) :
+    (ProbComp.eval ((OracleComp.interpret
+        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+          (fun req => cachedRandomFunctionOracle (hmacDualRKValid n) n req.2))
+        (do
+          let kIn ← List.take n <$> ProbOracleComp.query ((), false :: iv n)
+          let kOut ← List.take n <$> ProbOracleComp.query ((), true :: iv n)
+          cont kIn kOut)).run [])).map Prod.fst =
+      (BitString.uniformList n).bind fun kIn =>
+        (BitString.uniformList n).bind fun kOut =>
+          (ProbComp.eval ((OracleComp.interpret
+            (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+              (fun req => cachedRandomFunctionOracle (hmacDualRKValid n) n req.2))
+            (cont kIn kOut)).run [(true :: iv n, kOut), (false :: iv n, kIn)])).map Prod.fst := by
+  have hvalF : hmacDualRKValid n (false :: iv n) = true := by simp [hmacDualRKValid, hiv]
+  have hvalT : hmacDualRKValid n (true :: iv n) = true := by simp [hmacDualRKValid, hiv]
+  have hneq : (true :: iv n) ≠ (false :: iv n) := by simp
+  simp only [OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
+    StateT.run_bind, StateT.run_map, ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind,
+    PMF.bind_map]
+  simp only [cachedRandomFunctionOracle, StateT.run, eval_cachedSamplerOracle, cachedDistOracle,
+    hvalF, ↓reduceIte, memoize_of_none _ _ [] rfl, BitString.eval_sampleList,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun kIn hkIn => ?_
+  have hkInLen : kIn.length = n := BitString.length_of_mem_support_uniformList hkIn
+  have hlk : ([(false :: iv n, kIn)].lookup (true :: iv n)) = none := by
+    simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hneq]
+  simp only [hvalT, ↓reduceIte, memoize_of_none _ _ _ hlk, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, List.take_of_length_le hkInLen.le,
+    Function.comp_apply, PMF.map_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun kOut hkOut => ?_
+  rw [List.take_of_length_le (BitString.length_of_mem_support_uniformList hkOut).le]
 
 /-- Against `prfIdealGameOn hmacDualRKValid id`, the 2-query reduction `hmacToDualRK` samples two
 independent uniform `n`-bit keys `(kIn, kOut)` and runs `A` against `NMAC.lean`'s exact two-key
@@ -352,26 +346,10 @@ theorem eval_hmacDualRKIdealGame_hmacToDualRK (width ℓ : ℕ → ℕ) (iv : �
     ProbComp.eval (prfIdealGameOn hmacDualRKValid id (hmacToDualRK width ℓ iv F A) n) =
       ProbComp.eval (PRF.hashThenPRFWordRealGame id (PRF.boundedBlockWordValid width ℓ)
         (PRF.nmacDigest width F) F A n) := by
-  have hvalF : hmacDualRKValid n (false :: iv n) = true := by simp [hmacDualRKValid, hiv]
-  have hvalT : hmacDualRKValid n (true :: iv n) = true := by simp [hmacDualRKValid, hiv]
-  have hneq : (true :: iv n) ≠ (false :: iv n) := by simp
-  simp only [prfIdealGameOn, hmacToDualRK, hmacToDualRKAt, ProbComp.eval_map,
-    OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-    StateT.run_bind, StateT.run_map, ProbComp.eval_bind, PMF.map_bind, PMF.bind_map, id_eq]
-  simp only [cachedRandomFunctionOracle, StateT.run, eval_cachedSamplerOracle, cachedDistOracle,
-    hvalF, ↓reduceIte, memoize_of_none _ _ [] rfl, BitString.eval_sampleList,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+  simp only [prfIdealGameOn, hmacToDualRK, ProbComp.eval_map, id_eq]
+  rw [eval_prfIdealGameOn_twoPadQueries iv hiv]
   simp only [PRF.hashThenPRFWordRealGame, id_eq, ProbComp.eval_bind, BitString.eval_sampleList]
-  refine PMF.bind_congr_on_support _ _ _ fun kIn hkIn => ?_
-  have hkInLen : kIn.length = n := BitString.length_of_mem_support_uniformList hkIn
-  have hlk : ([(false :: iv n, kIn)].lookup (true :: iv n)) = none := by
-    simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hneq]
-  simp only [hvalT, ↓reduceIte, memoize_of_none _ _ _ hlk,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind, List.take_of_length_le hkInLen.le, Function.comp_apply, PMF.map_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun kOut hkOut => ?_
-  have hkOutLen : kOut.length = n := BitString.length_of_mem_support_uniformList hkOut
-  rw [List.take_of_length_le hkOutLen.le]
+  refine congrArg (PMF.bind _) (funext fun kIn => congrArg (PMF.bind _) (funext fun kOut => ?_))
   exact run_interpret_simulate_pure
     (fun req => if PRF.boundedBlockWordValid width ℓ n req.2 then
       F kOut (PRF.nmacDigest width F n kIn req.2) else [])
@@ -481,13 +459,6 @@ open scoped ENNReal NNReal
 
 /-! ### 5. Defensive Counterexample: Omitting `ipad ≠ opad` Breaks Related-Key Dual-PRF Security -/
 
-/-- When `ipad n = opad n`, single-key HMAC derives identical inner and outer NMAC keys
-`kIn = kOut`. -/
-theorem hmacInnerKey_eq_outerKey_of_eq_pads {width : ℕ → ℕ} {iv ipad opad : ℕ → List Bool}
-    {F : List Bool → List Bool → List Bool} {n : ℕ} (hpad : ipad n = opad n) (key : List Bool) :
-    hmacInnerKey width iv ipad F n key = hmacOuterKey width iv opad F n key := by
-  simp [hmacInnerKey, hmacOuterKey, hmacInnerBlock, hmacOuterBlock, hpad]
-
 /-- Explicit 2-query distinguisher against the related-key dual-PRF game: queries
 `((), false :: iv n)` and `((), true :: iv n)` (reading at most `n` bits of each reply) and outputs
 `true` iff the two derived chaining keys coincide. -/
@@ -557,54 +528,22 @@ private theorem eval_hmacDualRKIdealGame_equalPadDistinguisher_true (iv : ℕ �
     (hiv : (iv n).length = n) :
     ProbComp.eval (prfIdealGameOn hmacDualRKValid id (hmacEqualPadDistinguisher iv) n) true =
       ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  have hvalF : hmacDualRKValid n (false :: iv n) = true := by simp [hmacDualRKValid, hiv]
-  have hvalT : hmacDualRKValid n (true :: iv n) = true := by simp [hmacDualRKValid, hiv]
-  have hneq : (true :: iv n) ≠ (false :: iv n) := by simp
   have heq : ProbComp.eval (prfIdealGameOn hmacDualRKValid id (hmacEqualPadDistinguisher iv) n) =
       (BitString.uniformList n).bind fun kIn =>
         (BitString.uniformList n).bind fun kOut => PMF.pure (kIn == kOut) := by
-    simp only [prfIdealGameOn, hmacEqualPadDistinguisher, ProbComp.eval_map,
-      OracleComp.interpret_bind, OracleComp.interpret_map, OracleComp.interpret_pure,
-      ProbOracleComp.interpret_query, StateT.run_bind, StateT.run_map, StateT.run_pure,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_map, id_eq]
-    simp only [cachedRandomFunctionOracle, StateT.run, eval_cachedSamplerOracle, cachedDistOracle,
-      hvalF, ↓reduceIte, memoize_of_none _ _ [] rfl, BitString.eval_sampleList,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun kIn hkIn => ?_
-    have hkInLen : kIn.length = n := BitString.length_of_mem_support_uniformList hkIn
-    have hlk : ([(false :: iv n, kIn)].lookup (true :: iv n)) = none := by
-      simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hneq]
-    simp only [hvalT, ↓reduceIte, memoize_of_none _ _ _ hlk,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-      PMF.pure_bind, List.take_of_length_le hkInLen.le, Function.comp_apply, PMF.map_bind,
-      PMF.pure_map]
-    refine PMF.bind_congr_on_support _ _ _ fun kOut hkOut => ?_
-    have hkOutLen : kOut.length = n := BitString.length_of_mem_support_uniformList hkOut
-    simp [List.take_of_length_le hkOutLen.le]
+    simp only [prfIdealGameOn, hmacEqualPadDistinguisher, ProbComp.eval_map, id_eq]
+    rw [eval_prfIdealGameOn_twoPadQueries iv hiv]
+    simp [OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_map]
   rw [heq, PMF.bind_apply]
-  have hinner : ∀ kIn ∈ (BitString.uniformList n).support,
-      ((BitString.uniformList n).bind fun kOut => PMF.pure (kIn == kOut)) true =
-        ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-    intro kIn hkIn
-    rw [PMF.bind_apply]
-    have hsum : (∑' kOut, BitString.uniformList n kOut * PMF.pure (kIn == kOut) true) =
-        BitString.uniformList n kIn := by
-      rw [tsum_eq_single kIn]
-      · simp
-      · intro b hb
-        have hne : (kIn == b) = false := beq_eq_false_iff_ne.mpr (Ne.symm hb)
-        simp [hne]
-    rw [hsum]
-    have hlen := BitString.length_of_mem_support_uniformList hkIn
-    simp [BitString.uniformList_apply, hlen]
   calc ∑' kIn, BitString.uniformList n kIn *
         ((BitString.uniformList n).bind fun kOut => PMF.pure (kIn == kOut)) true
       = ∑' kIn, BitString.uniformList n kIn * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
         refine tsum_congr fun kIn => ?_
         by_cases hkIn : kIn ∈ (BitString.uniformList n).support
-        · rw [hinner kIn hkIn]
-        · have hz : BitString.uniformList n kIn = 0 := (PMF.apply_eq_zero_iff _ _).mpr hkIn
-          simp [hz]
+        · rw [PMF.bind_apply, tsum_eq_single kIn (fun b hb => by
+            simp [beq_eq_false_iff_ne.mpr (Ne.symm hb)])]
+          simp [BitString.uniformList_apply, BitString.length_of_mem_support_uniformList hkIn]
+        · simp [(PMF.apply_eq_zero_iff _ _).mpr hkIn]
     _ = (∑' kIn, BitString.uniformList n kIn) * ((2 : ℝ≥0∞) ^ n)⁻¹ := ENNReal.tsum_mul_right
     _ = ((2 : ℝ≥0∞) ^ n)⁻¹ := by rw [PMF.tsum_coe, one_mul]
 

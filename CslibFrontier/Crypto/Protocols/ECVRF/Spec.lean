@@ -91,15 +91,6 @@ open Cslib.Crypto.Curve25519 hiding basePoint
 @[expose] def extSub (E₁ E₂ : ExtPoint) : ExtPoint :=
   extAdd E₁ (extNeg E₂)
 
-/-- Canonical 32-byte RFC 8032 point encoding directly from extended coordinates. -/
-@[expose] def encodeExt (E : ExtPoint) : List Byte :=
-  let zInv := fpInv E.Z
-  natToBytesLE 32 (fpMul E.Y zInv + (fpMul E.X zInv % 2) * 2 ^ 255)
-
-/-- `encodeExt E` always has length `32`. -/
-@[simp, scoped grind =] theorem length_encodeExt (E : ExtPoint) : (encodeExt E).length = 32 :=
-  length_natToBytesLE 32 _
-
 /-- `extNeg` represents point negation `-P`. -/
 theorem extNeg_represents {E : ExtPoint} {P : Ed25519Point} (h : E.Represents P) :
     (extNeg E).Represents (-P) := by
@@ -113,22 +104,6 @@ theorem extSub_represents {E₁ E₂ : ExtPoint} {P Q : Ed25519Point}
     (h₁ : E₁.Represents P) (h₂ : E₂.Represents Q) :
     (extSub E₁ E₂).Represents (P - Q) := by
   simpa only [extSub, sub_eq_add_neg] using extAdd_represents h₁ (extNeg_represents h₂)
-
-/-- `encodeExt E` equals `encodePoint P` whenever `E.Represents P`. -/
-theorem encodeExt_eq_encodePoint {E : ExtPoint} {P : Ed25519Point} (h : E.Represents P) :
-    encodeExt E = encodePoint P := by
-  rcases h with ⟨hZ, hX, hY, _⟩
-  have hcoord : ∀ {n : ℕ} {a : Fp25519}, (n : Fp25519) = a * (E.Z : Fp25519) →
-      fpMul n (fpInv E.Z) = a.val := by
-    intro n a hn
-    have hcast : ((fpMul n (fpInv E.Z) : ℕ) : Fp25519) = a := by
-      simp [hn, mul_inv_cancel_right₀ hZ]
-    have := congrArg ZMod.val hcast
-    rwa [ZMod.val_natCast, Nat.mod_eq_of_lt (fpMul_lt _ _)] at this
-  unfold encodeExt
-  dsimp only
-  rw [hcoord hX, hcoord hY]
-  rfl
 
 /-! ### 2. RFC 9381 `ECVRF-EDWARDS25519-SHA512-TAI` Constants and Algorithms -/
 
@@ -148,11 +123,12 @@ theorem encodeExt_eq_encodePoint {E : ExtPoint} {P : Ed25519Point} (h : E.Repres
 @[expose] def domainSepBack : Byte := 0x00
 
 /-- Convert a natural number to its low byte (`n % 256`). -/
-@[expose] def natToByte (n : ℕ) : Byte := ⟨n % 256, Nat.mod_lt _ (by decide)⟩
+private def natToByte (n : ℕ) : Byte := ⟨n % 256, Nat.mod_lt _ (by decide)⟩
 
-/-- Try-And-Increment loop returning the cofactor-cleared affine point `8 • P`
-(RFC 9381 Section 5.4.1.1). -/
-@[expose] def encodeToCurveTAIPointLoop (pk alpha : List Byte) : ℕ → ℕ → Option Ed25519Point
+/-- Try-And-Increment loop returning the cofactor-cleared affine point `8 • P`.
+Note: stops on the first decodable curve point `P` without looping past `8 • P = 0` (the
+small-order identity check of RFC 9381 Section 5.4.1.1). -/
+private def encodeToCurveTAIPointLoop (pk alpha : List Byte) : ℕ → ℕ → Option Ed25519Point
   | 0, _ => none
   | fuel + 1, ctr =>
     let hashStr := SHA2.sha512Bytes
@@ -162,23 +138,25 @@ theorem encodeExt_eq_encodePoint {E : ExtPoint} {P : Ed25519Point} (h : E.Repres
     | none => encodeToCurveTAIPointLoop pk alpha fuel (ctr + 1)
 
 /-- Try-And-Increment loop returning the canonical 32-byte encoding of `8 • P` via `extMul8`. -/
-@[expose] def encodeToCurveTAILoop (pk alpha : List Byte) : ℕ → ℕ → Option (List Byte)
+private def encodeToCurveTAILoop (pk alpha : List Byte) : ℕ → ℕ → Option (List Byte)
   | 0, _ => none
   | fuel + 1, ctr =>
     let hashStr := SHA2.sha512Bytes
       (suiteString ++ [encodeToCurveDomainSep] ++ pk ++ alpha ++ [natToByte ctr, domainSepBack])
     match decodePoint (hashStr.take 32) with
-    | some P => some (encodeExt (extMul8 (extOfAffine P)))
+    | some P => some (encodeExtPoint (extMul8 (extOfAffine P)))
     | none => encodeToCurveTAILoop pk alpha fuel (ctr + 1)
 
 /-- RFC 9381 Section 5.4.1.1 `ECVRF_encode_to_curve_try_and_increment` returning the affine
-cofactor-cleared point `H = [8] • P ∈ ed25519Subgroup`. -/
-@[expose] def encodeToCurveTAIPoint (pk alpha : List Byte) : Option Ed25519Point :=
+cofactor-cleared point `H = [8] • P ∈ ed25519Subgroup`. Note: stops on the first decodable point
+`P` without skipping small-order points where `8 • P = 0`. -/
+def encodeToCurveTAIPoint (pk alpha : List Byte) : Option Ed25519Point :=
   encodeToCurveTAIPointLoop pk alpha 256 0
 
 /-- RFC 9381 Section 5.4.1.1 `ECVRF_encode_to_curve_try_and_increment` returning the canonical
-32-byte encoding of `H = [8] • P`. -/
-@[expose] def encodeToCurveTAI (pk alpha : List Byte) : Option (List Byte) :=
+32-byte encoding of `H = [8] • P`. Note: stops on the first decodable point `P` without skipping
+small-order points where `8 • P = 0`. -/
+def encodeToCurveTAI (pk alpha : List Byte) : Option (List Byte) :=
   encodeToCurveTAILoop pk alpha 256 0
 
 private lemma encodeToCurveTAILoop_eq_map (pk alpha : List Byte) :
@@ -192,7 +170,7 @@ private lemma encodeToCurveTAILoop_eq_map (pk alpha : List Byte) :
     | none => exact encodeToCurveTAILoop_eq_map pk alpha fuel (ctr + 1)
     | some P =>
       simp only [Option.map_some, Option.some.injEq]
-      exact encodeExt_eq_encodePoint (extMul8_represents (extOfAffine_represents P))
+      exact encodeExtPoint_eq_encodePoint (extMul8_represents (extOfAffine_represents P))
 
 /-- `encodeToCurveTAI` returns the exact `encodePoint` of `encodeToCurveTAIPoint`. -/
 @[simp, scoped grind =] theorem encodeToCurveTAI_eq_map_encodePoint (pk alpha : List Byte) :
@@ -262,9 +240,9 @@ theorem ecvrfChallengeGeneration_lt_ell25519 (pk Henc GammaEnc Uenc Venc : List 
   (encodeToCurveTAI pk alpha).bind fun Henc =>
     (decodePoint Henc).bind fun H =>
       let Hext := extOfAffine H
-      let GammaEnc := encodeExt (extScalarMulBits 255 x Hext)
-      let Uenc := encodeExt (extScalarMulBits 253 kMod extBasePoint)
-      let Venc := encodeExt (extScalarMulBits 253 kMod Hext)
+      let GammaEnc := encodeExtPoint (extScalarMulBits 255 x Hext)
+      let Uenc := encodeExtPoint (extScalarMulBits 253 kMod extBasePoint)
+      let Venc := encodeExtPoint (extScalarMulBits 253 kMod Hext)
       let c := ecvrfChallengeGeneration pk Henc GammaEnc Uenc Venc
       let s := (kMod + c * x) % ell25519
       some (GammaEnc ++ natToBytesLE 16 c ++ natToBytesLE 32 s)
@@ -294,7 +272,7 @@ theorem length_of_ecvrfProveWithNonce_eq_some {sk alpha pi : List Byte} {k : ℕ
     | some H =>
       rw [h2, Option.bind_some] at h
       cases h
-      simp [List.length_append, length_encodeExt, length_natToBytesLE]
+      simp [List.length_append, length_encodeExtPoint, length_natToBytesLE]
 
 /-- RFC 9381 Section 5.4.4 `ECVRF_decode_proof`: parses an 80-byte proof into `(Gamma, c, s)` and
 enforces canonical scalar range `s < ell25519`. -/
@@ -344,7 +322,7 @@ cofactor clearing `8 • Gamma`. -/
   match ecvrfDecodeProof pi with
   | none => none
   | some (Gamma, _, _) =>
-    let gamma8Enc := encodeExt (extMul8 (extOfAffine Gamma))
+    let gamma8Enc := encodeExtPoint (extMul8 (extOfAffine Gamma))
     some (SHA2.sha512Bytes
       (suiteString ++ [proofToHashDomainSep] ++ gamma8Enc ++ [domainSepBack]))
 
@@ -364,10 +342,12 @@ theorem ecvrfProofToHash_of_decode {pi : List Byte} {Gamma : Ed25519Point} {c s 
       some (SHA2.sha512Bytes
         (suiteString ++ [proofToHashDomainSep] ++ encodePoint (8 • Gamma) ++ [domainSepBack])) := by
   simp only [ecvrfProofToHash, hdec]
-  rw [encodeExt_eq_encodePoint (extMul8_represents (extOfAffine_represents Gamma))]
+  rw [encodeExtPoint_eq_encodePoint (extMul8_represents (extOfAffine_represents Gamma))]
 
 /-- RFC 9381 Section 5.3 verification core checking `c = H(pk, H, Gamma, s • B - c • Y,
-s • H - c • Gamma)` and returning `true` iff the proof verifies. -/
+s • H - c • Gamma)` and returning `true` iff the proof verifies. Note: omits the optional
+`ECVRF_validate_key` (`8 • Y ≠ 0`) check of RFC 9381 Section 5.3, matching the malicious-key
+uniqueness model in `CslibFrontier.Crypto.Protocols.ECVRF.Security`. -/
 @[expose] def ecvrfVerifyCore (pk alpha pi : List Byte) : Bool :=
   if pk.length != 32 then false
   else
@@ -380,7 +360,7 @@ s • H - c • Gamma)` and returning `true` iff the proof verifies. -/
             let Vext := extSub (extScalarMulBits 253 s (extOfAffine H))
               (extScalarMulBits 128 c (extOfAffine Gamma))
             let c' := ecvrfChallengeGeneration pk Henc (encodePoint Gamma)
-              (encodeExt Uext) (encodeExt Vext)
+              (encodeExtPoint Uext) (encodeExtPoint Vext)
             c == c').getD false
 
 /-- RFC 9381 Section 5.3 `ECVRF_verify` for `ECVRF-EDWARDS25519-SHA512-TAI`: returns
@@ -395,9 +375,9 @@ otherwise. -/
 
 /-! ### 3. Completeness of RFC 9381 `ECVRF-EDWARDS25519-SHA512-TAI` -/
 
-private lemma keygen_eq_encodeExt (sk : List Byte) :
+private lemma keygen_eq_encodeExtPoint (sk : List Byte) :
     Ed25519.keygen sk =
-      encodeExt (extScalarMulBits 255
+      encodeExtPoint (extScalarMulBits 255
         (clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32))) extBasePoint) := rfl
 
 private lemma nsmul_mod_ell25519_of_mem_subgroup {P : Ed25519Point} (hP : P ∈ ed25519Subgroup)
@@ -430,7 +410,8 @@ private lemma ecvrfVerifyCore_of_eq {pk alpha : List Byte} {Y H Gamma U V : Ed25
     ecvrfDecodeProof_mk Gamma hc_lt hs_lt, Option.bind_some,
     ← hpk, htaiEnc, Option.bind_some,
     decodePoint_encodePoint, Option.map_some, Option.getD_some,
-    encodeExt_eq_encodePoint hUver_rep, encodeExt_eq_encodePoint hVver_rep, hUeq, hVeq, ← hcEq]
+    encodeExtPoint_eq_encodePoint hUver_rep, encodeExtPoint_eq_encodePoint hVver_rep, hUeq, hVeq,
+    ← hcEq]
   exact beq_self_eq_true c
 
 /-- Every proof generated by `ecvrfProveWithNonce` (for any nonce `k`) is accepted by
@@ -444,8 +425,8 @@ theorem ecvrfVerifyCore_ecvrfProveWithNonce {sk alpha : List Byte} {H : Ed25519P
   set Y : Ed25519Point := x • basePoint
   have hx_lt : x < 2 ^ 255 := clampScalar_lt_two_pow_255 _
   have hpk : pk = encodePoint Y := by
-    rw [hpk_def, keygen_eq_encodeExt]
-    exact encodeExt_eq_encodePoint (extScalarMulBits_represents hx_lt extBasePoint_represents)
+    rw [hpk_def, keygen_eq_encodeExtPoint]
+    exact encodeExtPoint_eq_encodePoint (extScalarMulBits_represents hx_lt extBasePoint_represents)
   have htaiEnc : encodeToCurveTAI pk alpha = some (encodePoint H) := by
     rw [encodeToCurveTAI_eq_map_encodePoint, htai]
     rfl
@@ -467,8 +448,8 @@ theorem ecvrfVerifyCore_ecvrfProveWithNonce {sk alpha : List Byte} {H : Ed25519P
     dsimp (config := { iota := false }) only
     rw [← hx_def, ← hpk_def, ← hkMod_def, htaiEnc, Option.bind_some,
       decodePoint_encodePoint, Option.bind_some,
-      encodeExt_eq_encodePoint hG_rep, encodeExt_eq_encodePoint hU_rep,
-      encodeExt_eq_encodePoint hV_rep]
+      encodeExtPoint_eq_encodePoint hG_rep, encodeExtPoint_eq_encodePoint hU_rep,
+      encodeExtPoint_eq_encodePoint hV_rep]
   refine ⟨pi, hprove, ecvrfVerifyCore_of_eq hpk htaiEnc
     (ecvrfChallengeGeneration_lt_two_pow_128 _ _ _ _ _) (Nat.mod_lt _ ell25519_prime.pos) rfl ?_ ?_⟩
   · rw [nsmul_mod_ell25519_of_mem_subgroup (AddSubgroup.mem_zmultiples basePoint), add_nsmul,
@@ -497,8 +478,8 @@ private lemma ecvrfDecodeProof_of_ecvrfProveWithNonce_eq_some {sk alpha pi : Lis
   dsimp (config := { iota := false }) only at h
   rw [← hx_def, ← hkMod_def, htaiEnc, Option.bind_some,
     decodePoint_encodePoint, Option.bind_some,
-    encodeExt_eq_encodePoint hG_rep, encodeExt_eq_encodePoint hU_rep,
-    encodeExt_eq_encodePoint hV_rep] at h
+    encodeExtPoint_eq_encodePoint hG_rep, encodeExtPoint_eq_encodePoint hU_rep,
+    encodeExtPoint_eq_encodePoint hV_rep] at h
   have hEq := Option.some.inj h
   rw [← hEq]
   exact ⟨_, _, ecvrfDecodeProof_mk (x • H) (ecvrfChallengeGeneration_lt_two_pow_128 _ _ _ _ _)
@@ -536,9 +517,10 @@ RFC 9381 verification `ecvrfVerifyCore`. -/
   (encodeToCurveTAI pk alpha).bind fun Henc =>
     (decodePoint Henc).bind fun H =>
       let Hext := extOfAffine H
-      let Gamma2Enc := encodeExt (extAdd (extScalarMulBits 255 x Hext) (extOfAffine order2Point))
-      let Uenc := encodeExt (extScalarMulBits 253 kMod extBasePoint)
-      let Venc := encodeExt (extScalarMulBits 253 kMod Hext)
+      let Gamma2Enc :=
+        encodeExtPoint (extAdd (extScalarMulBits 255 x Hext) (extOfAffine order2Point))
+      let Uenc := encodeExtPoint (extScalarMulBits 253 kMod extBasePoint)
+      let Venc := encodeExtPoint (extScalarMulBits 253 kMod Hext)
       let c := ecvrfChallengeGeneration pk Henc Gamma2Enc Uenc Venc
       let s := (kMod + c * x) % ell25519
       some (Gamma2Enc ++ natToBytesLE 16 c ++ natToBytesLE 32 s)
@@ -552,10 +534,47 @@ RFC 9381 verification `ecvrfVerifyCore`. -/
   (encodeToCurveTAI pk alpha).bind fun Henc =>
     (decodePoint Henc).bind fun H =>
       let Hext := extOfAffine H
-      let Gamma2Enc := encodeExt (extAdd (extScalarMulBits 255 x Hext) (extOfAffine order2Point))
-      let Uenc := encodeExt (extScalarMulBits 253 kMod extBasePoint)
-      let Venc := encodeExt (extScalarMulBits 253 kMod Hext)
+      let Gamma2Enc :=
+        encodeExtPoint (extAdd (extScalarMulBits 255 x Hext) (extOfAffine order2Point))
+      let Uenc := encodeExtPoint (extScalarMulBits 253 kMod extBasePoint)
+      let Venc := encodeExtPoint (extScalarMulBits 253 kMod Hext)
       some (ecvrfChallengeGeneration pk Henc Gamma2Enc Uenc Venc)
+
+private lemma ecvrfTorsion_eval {sk alpha : List Byte} {H : Ed25519Point} {k : ℕ}
+    (htai : encodeToCurveTAIPoint (Ed25519.keygen sk) alpha = some H) :
+    let x := clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32))
+    let pk := Ed25519.keygen sk
+    let kMod := k % ell25519
+    let Gamma₂ := x • H + order2Point
+    let c₂ := ecvrfChallengeGeneration pk (encodePoint H) (encodePoint Gamma₂)
+      (encodePoint (kMod • basePoint)) (encodePoint (kMod • H))
+    ecvrfTorsionChallenge sk alpha k = some c₂ ∧
+    ecvrfTorsionProof sk alpha k =
+      some (encodePoint Gamma₂ ++ natToBytesLE 16 c₂ ++
+        natToBytesLE 32 ((kMod + c₂ * x) % ell25519)) := by
+  set x := clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32)) with hx_def
+  set kMod := k % ell25519 with hkMod_def
+  have hk_lt : kMod < 2 ^ 253 := lt_trans (Nat.mod_lt _ ell25519_prime.pos) ell25519_lt_two_pow_253
+  have htaiEnc : encodeToCurveTAI (Ed25519.keygen sk) alpha = some (encodePoint H) := by
+    rw [encodeToCurveTAI_eq_map_encodePoint, htai]
+    rfl
+  have hx_lt : x < 2 ^ 255 := clampScalar_lt_two_pow_255 _
+  have hG2 := extAdd_represents
+    (extScalarMulBits_represents hx_lt (extOfAffine_represents H))
+    (extOfAffine_represents order2Point)
+  have hU := extScalarMulBits_represents hk_lt extBasePoint_represents
+  have hV := extScalarMulBits_represents hk_lt (extOfAffine_represents H)
+  constructor
+  · unfold ecvrfTorsionChallenge
+    dsimp (config := { iota := false }) only
+    rw [← hx_def, ← hkMod_def, htaiEnc, Option.bind_some, decodePoint_encodePoint, Option.bind_some,
+      encodeExtPoint_eq_encodePoint hG2, encodeExtPoint_eq_encodePoint hU,
+      encodeExtPoint_eq_encodePoint hV]
+  · unfold ecvrfTorsionProof
+    dsimp (config := { iota := false }) only
+    rw [← hx_def, ← hkMod_def, htaiEnc, Option.bind_some, decodePoint_encodePoint, Option.bind_some,
+      encodeExtPoint_eq_encodePoint hG2, encodeExtPoint_eq_encodePoint hU,
+      encodeExtPoint_eq_encodePoint hV]
 
 /-- **General Torsion-Proof Verification and Cofactor-Clearing Agreement Theorem:**
 whenever `encodeToCurveTAIPoint (keygen sk) alpha = some H` and `k` yields an even challenge
@@ -576,92 +595,51 @@ theorem ecvrfVerify_torsionProof_of_even_challenge {sk alpha : List Byte} {H : E
       ecvrfVerifyCore (Ed25519.keygen sk) alpha pi₁ = true ∧
       ecvrfVerifyCore (Ed25519.keygen sk) alpha pi₂ = true ∧
       ecvrfVerify (Ed25519.keygen sk) alpha pi₁ = ecvrfVerify (Ed25519.keygen sk) alpha pi₂ := by
-  set x := clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32)) with hx_def
+  set x := clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32))
   set pk := Ed25519.keygen sk with hpk_def
-  set Y : Ed25519Point := x • basePoint
-  have hx_lt : x < 2 ^ 255 := clampScalar_lt_two_pow_255 _
-  have hY_rep : (extScalarMulBits 255 x extBasePoint).Represents Y :=
-    extScalarMulBits_represents hx_lt extBasePoint_represents
-  have hpk : pk = encodePoint Y := by
-    rw [hpk_def, keygen_eq_encodeExt]
-    exact encodeExt_eq_encodePoint hY_rep
+  have hpk : pk = encodePoint (x • basePoint) := by
+    rw [hpk_def, keygen_eq_encodeExtPoint]
+    exact encodeExtPoint_eq_encodePoint
+      (extScalarMulBits_represents (clampScalar_lt_two_pow_255 _) extBasePoint_represents)
   have htaiEnc : encodeToCurveTAI pk alpha = some (encodePoint H) := by
-    rw [encodeToCurveTAI_eq_map_encodePoint, htai]; rfl
-  have hHsub : H ∈ ed25519Subgroup := mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some htai
-  set kMod := k % ell25519 with hkMod_def
-  have hk_lt : kMod < 2 ^ 253 := lt_trans (Nat.mod_lt _ ell25519_prime.pos) ell25519_lt_two_pow_253
-  set Gamma₁ : Ed25519Point := x • H
-  set Gamma₂ : Ed25519Point := Gamma₁ + order2Point
-  set U₂ : Ed25519Point := kMod • basePoint
-  set V₂ : Ed25519Point := kMod • H
-  have hG1_rep : (extScalarMulBits 255 x (extOfAffine H)).Represents Gamma₁ :=
-    extScalarMulBits_represents hx_lt (extOfAffine_represents H)
-  have hG2_rep : (extAdd (extScalarMulBits 255 x (extOfAffine H))
-      (extOfAffine order2Point)).Represents Gamma₂ :=
-    extAdd_represents hG1_rep (extOfAffine_represents order2Point)
-  have hU_rep : (extScalarMulBits 253 kMod extBasePoint).Represents U₂ :=
-    extScalarMulBits_represents hk_lt extBasePoint_represents
-  have hV_rep : (extScalarMulBits 253 kMod (extOfAffine H)).Represents V₂ :=
-    extScalarMulBits_represents hk_lt (extOfAffine_represents H)
-  have hc2Eq : c₂ = ecvrfChallengeGeneration pk (encodePoint H) (encodePoint Gamma₂)
-      (encodePoint U₂) (encodePoint V₂) := by
-    unfold ecvrfTorsionChallenge at hchal
-    dsimp (config := { iota := false }) only at hchal
-    rw [← hx_def, ← hpk_def, ← hkMod_def, htaiEnc, Option.bind_some,
-      decodePoint_encodePoint, Option.bind_some,
-      encodeExt_eq_encodePoint hG2_rep, encodeExt_eq_encodePoint hU_rep,
-      encodeExt_eq_encodePoint hV_rep] at hchal
-    exact (Option.some.inj hchal).symm
-  have hc2_lt : c₂ < 2 ^ 128 := by
-    rw [hc2Eq]
-    exact ecvrfChallengeGeneration_lt_two_pow_128 _ _ _ _ _
-  set s₂ := (kMod + c₂ * x) % ell25519
+    rw [encodeToCurveTAI_eq_map_encodePoint, htai]
+    rfl
+  obtain ⟨hchal', hpi2⟩ := ecvrfTorsion_eval (k := k) htai
+  have hc2Eq : c₂ = ecvrfChallengeGeneration pk (encodePoint H) (encodePoint (x • H + order2Point))
+      (encodePoint ((k % ell25519) • basePoint)) (encodePoint ((k % ell25519) • H)) :=
+    Option.some.inj (hchal.symm.trans hchal')
+  rw [← hc2Eq] at hpi2
+  have hc2_lt : c₂ < 2 ^ 128 := hc2Eq ▸ ecvrfChallengeGeneration_lt_two_pow_128 _ _ _ _ _
+  set s₂ := (k % ell25519 + c₂ * x) % ell25519
   have hs2_lt : s₂ < ell25519 := Nat.mod_lt _ ell25519_prime.pos
-  have hs2_253 : s₂ < 2 ^ 253 := lt_trans hs2_lt ell25519_lt_two_pow_253
-  set pi₂ := encodePoint Gamma₂ ++ natToBytesLE 16 c₂ ++ natToBytesLE 32 s₂
-  have hpi2 : ecvrfTorsionProof sk alpha k = some pi₂ := by
-    unfold ecvrfTorsionProof
-    dsimp (config := { iota := false }) only
-    rw [← hx_def, ← hpk_def, ← hkMod_def, htaiEnc, Option.bind_some,
-      decodePoint_encodePoint, Option.bind_some,
-      encodeExt_eq_encodePoint hG2_rep, encodeExt_eq_encodePoint hU_rep,
-      encodeExt_eq_encodePoint hV_rep, ← hc2Eq]
+  set pi₂ := encodePoint (x • H + order2Point) ++ natToBytesLE 16 c₂ ++ natToBytesLE 32 s₂
   have hc2_t2 : c₂ • order2Point = 0 := by
-    have hdiv : c₂ = (c₂ / 2) * 2 := by omega
-    rw [hdiv, mul_nsmul', two_smul_order2Point, smul_zero]
+    rw [show c₂ = (c₂ / 2) * 2 by omega, mul_nsmul', two_smul_order2Point, smul_zero]
   have hver2 : ecvrfVerifyCore pk alpha pi₂ = true :=
     ecvrfVerifyCore_of_eq hpk htaiEnc hc2_lt hs2_lt hc2Eq
       (by
         rw [nsmul_mod_ell25519_of_mem_subgroup (AddSubgroup.mem_zmultiples basePoint), add_nsmul,
           mul_nsmul', add_sub_cancel_right])
       (by
-        rw [nsmul_mod_ell25519_of_mem_subgroup hHsub, add_nsmul, mul_nsmul', smul_add, hc2_t2,
-          add_zero, add_sub_cancel_right])
+        rw [nsmul_mod_ell25519_of_mem_subgroup
+            (mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some htai),
+          add_nsmul, mul_nsmul', smul_add, hc2_t2, add_zero, add_sub_cancel_right])
   obtain ⟨pi₁, hpi1_with, hver1⟩ := ecvrfVerifyCore_ecvrfProveWithNonce htai
     (ecvrfNonceGeneration sk (encodePoint H))
+  rw [← hpk_def] at hver1
   have hpi1 : ecvrfProve sk alpha = some pi₁ := by
-    unfold ecvrfProve
-    dsimp only
-    rw [← hpk_def, htaiEnc, Option.bind_some, hpi1_with]
+    simp only [ecvrfProve, ← hpk_def, htaiEnc, Option.bind_some, hpi1_with]
   obtain ⟨c₁, s₁, hdec1⟩ := ecvrfDecodeProof_of_ecvrfProveWithNonce_eq_some htai hpi1_with
-  have hdec2 : ecvrfDecodeProof pi₂ = some (Gamma₂, c₂, s₂) :=
-    ecvrfDecodeProof_mk Gamma₂ hc2_lt hs2_lt
-  have hne : pi₁ ≠ pi₂ := by
-    intro heq
+  have hdec2 := ecvrfDecodeProof_mk (x • H + order2Point) hc2_lt hs2_lt
+  have hne : pi₁ ≠ pi₂ := fun heq => by
     rw [heq, hdec2] at hdec1
-    have hGeq : Gamma₂ = Gamma₁ := (Prod.mk.inj (Option.some.inj hdec1)).1
-    exact order2Point_ne_zero (by simpa [Gamma₂] using hGeq)
+    exact order2Point_ne_zero (by simpa only [x, add_eq_left] using
+      (Prod.mk.inj (Option.some.inj hdec1)).1)
   have hhash : ecvrfProofToHash pi₁ = ecvrfProofToHash pi₂ := by
-    rw [ecvrfProofToHash_of_decode hdec1, ecvrfProofToHash_of_decode hdec2]
-    have h8 : 8 • Gamma₂ = 8 • Gamma₁ := by
-      simp [Gamma₂, smul_add, eight_smul_order2Point]
-    rw [h8]
-  have hver1' : ecvrfVerifyCore pk alpha pi₁ = true := by
-    rw [hpk_def]
-    exact hver1
-  have hverEq : ecvrfVerify pk alpha pi₁ = ecvrfVerify pk alpha pi₂ := by
-    simp only [ecvrfVerify, hver1', hver2, ↓reduceIte, hhash]
-  exact ⟨pi₁, pi₂, hpi1, hpi2, hne, hver1', hver2, hverEq⟩
+    rw [ecvrfProofToHash_of_decode hdec1, ecvrfProofToHash_of_decode hdec2,
+      show 8 • (x • H + order2Point) = 8 • (x • H) by simp [smul_add, eight_smul_order2Point]]
+  exact ⟨pi₁, pi₂, hpi1, hpi2, hne, hver1, hver2,
+    by simp only [ecvrfVerify, hver1, hver2, ↓reduceIte, hhash]⟩
 
 /-- Concrete secret key `0³²` for the missing-cofactor-clearing ECVRF uniqueness counterexample. -/
 @[expose] def counterexampleSK : List Byte := List.replicate 32 0
@@ -763,8 +741,8 @@ private lemma ceY_eq : ceScalar • basePoint = ceY := by
     extBasePoint_represents) (mkExt_represents (by decide) (by decide) _)).mp (by decide +kernel)
 
 private lemma keygen_counterexampleSK_eq : Ed25519.keygen counterexampleSK = encodePoint ceY := by
-  rw [keygen_eq_encodeExt,
-    encodeExt_eq_encodePoint (extScalarMulBits_represents (clampScalar_lt_two_pow_255 _)
+  rw [keygen_eq_encodeExtPoint,
+    encodeExtPoint_eq_encodePoint (extScalarMulBits_represents (clampScalar_lt_two_pow_255 _)
       extBasePoint_represents)]
   exact congrArg encodePoint ceY_eq
 
@@ -811,32 +789,17 @@ private lemma ceV2_eq : 3 • ceH = ceV2 :=
     (mkExt_represents (by decide) (by decide) _))
     (mkExt_represents (by decide) (by decide) _)).mp (by decide +kernel)
 
+private lemma ceG2_eval :
+    clampScalar (bytesToNatLE ((SHA2.sha512Bytes counterexampleSK).take 32)) • ceH + order2Point =
+      ceG2 := by
+  change ceScalar • ceH + order2Point = ceG2
+  rw [ceG1_eq, ceG2_eq]
+
 private lemma ceTorsionChallenge_eq :
     ecvrfTorsionChallenge counterexampleSK [] 3 = some ceC2Nat := by
-  have htaiEnc :
-      encodeToCurveTAI (Ed25519.keygen counterexampleSK) [] = some (encodePoint ceH) := by
-    rw [encodeToCurveTAI_eq_map_encodePoint, ceTai_eq]
-    rfl
-  have hk3 : 3 % ell25519 = 3 := by decide
-  have hG2_rep : (extAdd (extScalarMulBits 255 ceScalar (extOfAffine ceH))
-      (extOfAffine order2Point)).Represents ceG2 := by
-    rw [← ceG2_eq, ← ceG1_eq]
-    exact extAdd_represents (extScalarMulBits_represents (clampScalar_lt_two_pow_255 _)
-      (extOfAffine_represents ceH)) (extOfAffine_represents order2Point)
-  have hU_rep : (extScalarMulBits 253 3 extBasePoint).Represents ceU2 := by
-    rw [← ceU2_eq]
-    exact extScalarMulBits_represents (by decide) extBasePoint_represents
-  have hV_rep : (extScalarMulBits 253 3 (extOfAffine ceH)).Represents ceV2 := by
-    rw [← ceV2_eq]
-    exact extScalarMulBits_represents (by decide) (extOfAffine_represents ceH)
-  unfold ecvrfTorsionChallenge
-  dsimp (config := { iota := false }) only
-  have hcs : clampScalar (bytesToNatLE ((SHA2.sha512Bytes counterexampleSK).take 32)) =
-      ceScalar := rfl
-  rw [htaiEnc, Option.bind_some, decodePoint_encodePoint, Option.bind_some,
-    hk3, keygen_counterexampleSK_eq, hcs, encodeExt_eq_encodePoint hG2_rep,
-    encodeExt_eq_encodePoint hU_rep, encodeExt_eq_encodePoint hV_rep,
-    ceY_enc, ceH_enc, ceG2_enc, ceU2_enc, ceV2_enc]
+  have ⟨hchal, _⟩ := ecvrfTorsion_eval (k := 3) ceTai_eq
+  rw [hchal, show (3 : ℕ) % ell25519 = 3 by decide, keygen_counterexampleSK_eq, ceG2_eval,
+    ceU2_eq, ceV2_eq, ceY_enc, ceH_enc, ceG2_enc, ceU2_enc, ceV2_enc]
   exact congrArg some (by decide +kernel)
 
 /-- **Defensive Counterexample Theorem (Missing Cofactor Clearing in `proof_to_hash` Breaks ECVRF
@@ -862,36 +825,15 @@ theorem ecvrf_uncofactored_breaks_uniqueness :
     rw [encodeToCurveTAI_eq_map_encodePoint, ceTai_eq]
     rfl
   have hdec1 : ∃ c₁ s₁, ecvrfDecodeProof pi₁ = some (ceG1, c₁, s₁) := by
-    unfold ecvrfProve at hpi1
-    dsimp (config := { iota := false }) only at hpi1
-    rw [show encodeToCurveTAI (Ed25519.keygen counterexampleSK) [] = some (encodePoint ceH) from
-      htaiEnc, Option.bind_some] at hpi1
+    simp only [ecvrfProve, show encodeToCurveTAI (Ed25519.keygen counterexampleSK) [] =
+      some (encodePoint ceH) from htaiEnc, Option.bind_some] at hpi1
     obtain ⟨c₁, s₁, h⟩ := ecvrfDecodeProof_of_ecvrfProveWithNonce_eq_some ceTai_eq hpi1
     exact ⟨c₁, s₁, by rwa [show clampScalar (bytesToNatLE
       ((SHA2.sha512Bytes counterexampleSK).take 32)) • ceH = ceG1 from ceG1_eq] at h⟩
   have hdec2 : ∃ c₂ s₂, ecvrfDecodeProof pi₂ = some (ceG2, c₂, s₂) := by
-    have hk3 : 3 % ell25519 = 3 := by decide
-    have hG2_rep : (extAdd (extScalarMulBits 255 ceScalar (extOfAffine ceH))
-        (extOfAffine order2Point)).Represents ceG2 := by
-      rw [← ceG2_eq, ← ceG1_eq]
-      exact extAdd_represents (extScalarMulBits_represents (clampScalar_lt_two_pow_255 _)
-        (extOfAffine_represents ceH)) (extOfAffine_represents order2Point)
-    have hU_rep : (extScalarMulBits 253 3 extBasePoint).Represents ceU2 := by
-      rw [← ceU2_eq]
-      exact extScalarMulBits_represents (by decide) extBasePoint_represents
-    have hV_rep : (extScalarMulBits 253 3 (extOfAffine ceH)).Represents ceV2 := by
-      rw [← ceV2_eq]
-      exact extScalarMulBits_represents (by decide) (extOfAffine_represents ceH)
-    unfold ecvrfTorsionProof at hpi2
-    dsimp (config := { iota := false }) only at hpi2
-    have hcs : clampScalar (bytesToNatLE ((SHA2.sha512Bytes counterexampleSK).take 32)) =
-        ceScalar := rfl
-    rw [show encodeToCurveTAI (Ed25519.keygen counterexampleSK) [] = some (encodePoint ceH) from
-      htaiEnc, Option.bind_some, decodePoint_encodePoint, Option.bind_some,
-      hk3, hcs, encodeExt_eq_encodePoint hG2_rep, encodeExt_eq_encodePoint hU_rep,
-      encodeExt_eq_encodePoint hV_rep] at hpi2
-    have hpi2Eq := Option.some.inj hpi2
-    rw [← hpi2Eq]
+    have ⟨_, hpi2'⟩ := ecvrfTorsion_eval (k := 3) ceTai_eq
+    have hpi2Eq := Option.some.inj (hpi2.symm.trans hpi2')
+    rw [hpi2Eq, ceG2_eval]
     exact ⟨_, _, ecvrfDecodeProof_mk ceG2 (ecvrfChallengeGeneration_lt_two_pow_128 _ _ _ _ _)
       (Nat.mod_lt _ ell25519_prime.pos)⟩
   obtain ⟨c₁, s₁, hdec1⟩ := hdec1

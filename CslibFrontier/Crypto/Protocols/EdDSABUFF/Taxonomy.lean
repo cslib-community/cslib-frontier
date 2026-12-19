@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.Curves.Ed25519
-import Mathlib.GroupTheory.Perm.Cycle.Type
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -56,9 +55,8 @@ defensive counterexample theorems demonstrating each verification pitfall.
 * `Cslib.Crypto.Protocols.EdDSABUFF.verifyWithPolicy_rfc8032Cofactored_eq_verify`: exact agreement
   of `verifyWithPolicy rfc8032CofactoredPolicy` with `Ed25519.verify`.
 * `Cslib.Crypto.Protocols.EdDSABUFF.verifyCofactorless_sign`,
-  `Cslib.Crypto.Protocols.EdDSABUFF.verifyStrict_sign_of_ne_zero`: honest `Ed25519.sign`
-  signatures pass cofactorless verification (and strict subgroup verification whenever the public
-  key is nonzero).
+  `Cslib.Crypto.Protocols.EdDSABUFF.verifyStrict_sign`: honest `Ed25519.sign` signatures pass both
+  cofactorless verification and strict subgroup verification unconditionally.
 * `Cslib.Crypto.Protocols.EdDSABUFF.verifyCofactored_iff_verifyCofactorless_of_subgroup`: on
   prime-order points `A, R ∈ ed25519Subgroup`, cofactored and cofactorless verification coincide.
 * **Defensive Counterexample Theorems:**
@@ -452,7 +450,11 @@ small-order `A` and requiring `A, R ∈ ed25519Subgroup`). -/
     requireSubgroupA := false
     requireSubgroupR := false }
 
-/-- Executable RFC 8032 Ed25519 verifier parameterized by `VerifyPolicy`. -/
+/-- Executable RFC 8032 Ed25519 verifier parameterized by `VerifyPolicy`.
+
+In `.cofactorless` mode this reduces `k := SHA512(R ∥ A ∥ M) % ell25519` before computing
+`[k] A` (matching RFC 8032's reference implementation `sha512_modq` and agreeing with unreduced
+512-bit `k` whenever `A ∈ ed25519Subgroup`). -/
 @[expose] def verifyWithPolicy (pol : VerifyPolicy) (pk msg sig : List Byte) : Bool :=
   if pk.length != 32 || sig.length != 64 then false
   else
@@ -568,36 +570,7 @@ theorem verifyWithPolicy_eq_true_iff (pol : VerifyPolicy) (pk msg sig : List Byt
       cases hR : decodePoint (sig.take 32) with
       | none => simp
       | some R =>
-        have hExists : (∃ A' R' : Ed25519Point,
-            some A = some A' ∧ some R = some R' ∧
-            let S := bytesToNatLE (sig.drop 32)
-            let k := bytesToNatLE (SHA2.sha512Bytes (sig.take 32 ++ pk ++ msg)) % ell25519
-            (pol.checkCanonicalS = true → S < ell25519) ∧
-            (pol.rejectSmallOrderA = true → 8 • A' ≠ 0) ∧
-            (pol.rejectSmallOrderR = true → 8 • R' ≠ 0) ∧
-            (pol.requireSubgroupA = true → A' ∈ ed25519Subgroup) ∧
-            (pol.requireSubgroupR = true → R' ∈ ed25519Subgroup) ∧
-            match pol.equation with
-            | .cofactored => 8 • ((S % ell25519) • basePoint) = 8 • R' + 8 • (k • A')
-            | .cofactorless => (S % ell25519) • basePoint = R' + k • A') ↔
-            let S := bytesToNatLE (sig.drop 32)
-            let k := bytesToNatLE (SHA2.sha512Bytes (sig.take 32 ++ pk ++ msg)) % ell25519
-            (pol.checkCanonicalS = true → S < ell25519) ∧
-            (pol.rejectSmallOrderA = true → 8 • A ≠ 0) ∧
-            (pol.rejectSmallOrderR = true → 8 • R ≠ 0) ∧
-            (pol.requireSubgroupA = true → A ∈ ed25519Subgroup) ∧
-            (pol.requireSubgroupR = true → R ∈ ed25519Subgroup) ∧
-            match pol.equation with
-            | .cofactored => 8 • ((S % ell25519) • basePoint) = 8 • R + 8 • (k • A)
-            | .cofactorless => (S % ell25519) • basePoint = R + k • A := by
-          constructor
-          · rintro ⟨A', R', hA', hR', hrest⟩
-            obtain rfl := Option.some.inj hA'
-            obtain rfl := Option.some.inj hR'
-            exact hrest
-          · exact fun hrest => ⟨A, R, rfl, rfl, hrest⟩
-        dsimp only at hExists ⊢
-        refine Iff.trans ?_ hExists.symm
+        simp only [Option.some.injEq, exists_and_left, exists_eq_left']
         set S := bytesToNatLE (sig.drop 32)
         set k := bytesToNatLE (SHA2.sha512Bytes (sig.take 32 ++ pk ++ msg)) % ell25519
         have hk253 : k < 2 ^ 253 :=
@@ -605,34 +578,26 @@ theorem verifyWithPolicy_eq_true_iff (pol : VerifyPolicy) (pk msg sig : List Byt
         have heq_iff := verifyEquation_extEq_iff A R S k hk253 pol.equation
         split_ifs with h1 h2 h3 h4 h5
         · simp only [Bool.and_eq_true, decide_eq_true_eq] at h1
-          simp only [false_iff]
-          rintro ⟨hc, _⟩; exact absurd (hc h1.1) (not_lt_of_ge h1.2)
+          exact iff_of_false id fun h => not_lt_of_ge h1.2 (h.1 h1.1)
         · simp only [Bool.and_eq_true, isSmallOrderPoint_eq_true_iff] at h2
-          simp only [false_iff]
-          rintro ⟨_, ha, _⟩; exact ha h2.1 h2.2
+          exact iff_of_false id fun h => h.2.1 h2.1 h2.2
         · simp only [Bool.and_eq_true, isSmallOrderPoint_eq_true_iff] at h3
-          simp only [false_iff]
-          rintro ⟨_, _, hr, _⟩; exact hr h3.1 h3.2
+          exact iff_of_false id fun h => h.2.2.1 h3.1 h3.2
         · simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
             isPrimeOrderPoint_eq_true_iff] at h4
-          simp only [false_iff]
-          rintro ⟨_, _, _, ha, _⟩; exact h4.2 (ha h4.1)
+          exact iff_of_false id fun h => h4.2 (h.2.2.2.1 h4.1)
         · simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
             isPrimeOrderPoint_eq_true_iff] at h5
-          simp only [false_iff]
-          rintro ⟨_, _, _, _, hr, _⟩; exact h5.2 (hr h5.1)
-        · refine Iff.trans heq_iff ?_
+          exact iff_of_false id fun h => h5.2 (h.2.2.2.2.1 h5.1)
+        · refine heq_iff.trans ?_
           simp only [Bool.and_eq_true, decide_eq_true_eq, isSmallOrderPoint_eq_true_iff,
             Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
             isPrimeOrderPoint_eq_true_iff] at h1 h2 h3 h4 h5
-          constructor
-          · intro hEq
-            refine ⟨fun hc => Nat.lt_of_not_ge fun hge => h1 ⟨hc, hge⟩,
-              fun hc h0 => h2 ⟨hc, h0⟩, fun hc h0 => h3 ⟨hc, h0⟩,
-              fun hc => by_contra fun hnot => h4 ⟨hc, hnot⟩,
-              fun hc => by_contra fun hnot => h5 ⟨hc, hnot⟩, hEq⟩
-          · intro ⟨_, _, _, _, _, hEq⟩
-            exact hEq
+          exact ⟨fun hEq => ⟨fun hc => Nat.lt_of_not_ge fun hge => h1 ⟨hc, hge⟩,
+            fun hc h0 => h2 ⟨hc, h0⟩, fun hc h0 => h3 ⟨hc, h0⟩,
+            fun hc => by_contra fun hnot => h4 ⟨hc, hnot⟩,
+            fun hc => by_contra fun hnot => h5 ⟨hc, hnot⟩, hEq⟩,
+            fun h => h.2.2.2.2.2⟩
   · have hcond : (pk.length != 32 || sig.length != 64) = true := by
       simp only [Bool.or_eq_true, bne_iff_ne, ne_eq]
       by_contra h
@@ -691,25 +656,39 @@ theorem verifyCofactored_iff_verifyCofactorless_of_subgroup {pk msg sig : List B
     simpa only [rfc8032CofactoredPolicy, smul_add] using hEq
   · exact verify_of_verifyCofactorless
 
-/-- Helper showing that `Ed25519.keygen sk` equals `encodePoint (s • basePoint)`. -/
-private lemma keygen_eq_encodePoint (sk : List Byte) :
-    Ed25519.keygen sk =
-      encodePoint (clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32)) • basePoint) := by
-  set s := clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32))
-  have hs_lt : s < 2 ^ 255 := clampScalar_lt_two_pow_255 _
-  obtain ⟨hZ, hX, hY, _⟩ := extScalarMulBits_represents hs_lt extBasePoint_represents
-  have hcoord : ∀ {n : ℕ} {a : Fp25519},
-      (n : Fp25519) = a * ((extScalarMulBits 255 s extBasePoint).Z : Fp25519) →
-      fpMul n (fpInv (extScalarMulBits 255 s extBasePoint).Z) = a.val := by
+/-- Encode an extended twisted Edwards point to 32 bytes (RFC 8032 Section 5.1.2). -/
+@[expose] def encodeExtPoint (E : ExtPoint) : List Byte :=
+  let zInv := fpInv E.Z
+  let x := fpMul E.X zInv
+  let y := fpMul E.Y zInv
+  natToBytesLE 32 (y + (x % 2) * 2 ^ 255)
+
+/-- `encodeExtPoint` always produces 32 bytes. -/
+@[simp, scoped grind =] theorem length_encodeExtPoint (E : ExtPoint) :
+    (encodeExtPoint E).length = 32 := by
+  simp [encodeExtPoint, length_natToBytesLE]
+
+/-- `encodeExtPoint E` equals `encodePoint P` whenever `E.Represents P`. -/
+theorem encodeExtPoint_eq_encodePoint {E : ExtPoint} {P : Ed25519Point} (h : E.Represents P) :
+    encodeExtPoint E = encodePoint P := by
+  rcases h with ⟨hZ, hX, hY, _⟩
+  have hcoord : ∀ {n : ℕ} {a : Fp25519}, (n : Fp25519) = a * (E.Z : Fp25519) →
+      fpMul n (fpInv E.Z) = a.val := by
     intro n a hn
-    have hcast :
-        ((fpMul n (fpInv (extScalarMulBits 255 s extBasePoint).Z) : ℕ) : Fp25519) = a := by
+    have hcast : ((fpMul n (fpInv E.Z) : ℕ) : Fp25519) = a := by
       simp [hn, mul_inv_cancel_right₀ hZ]
     have := congrArg ZMod.val hcast
     rwa [ZMod.val_natCast, Nat.mod_eq_of_lt (fpMul_lt _ _)] at this
-  unfold Ed25519.keygen encodePoint
+  unfold encodeExtPoint encodePoint
   dsimp only
   rw [hcoord hX, hcoord hY]
+
+/-- Helper showing that `Ed25519.keygen sk` equals `encodePoint (s • basePoint)`. -/
+private lemma keygen_eq_encodePoint (sk : List Byte) :
+    Ed25519.keygen sk =
+      encodePoint (clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32)) • basePoint) :=
+  encodeExtPoint_eq_encodePoint
+    (extScalarMulBits_represents (clampScalar_lt_two_pow_255 _) extBasePoint_represents)
 
 /-- Every honest `Ed25519.sign` signature passes cofactorless verification `verifyCofactorless`. -/
 theorem verifyCofactorless_sign (sk msg : List Byte) :
@@ -719,25 +698,13 @@ theorem verifyCofactorless_sign (sk msg : List Byte) :
   set s := clampScalar (bytesToNatLE (h.take 32))
   set r := bytesToNatLE (SHA2.sha512Bytes (h.drop 32 ++ msg)) % ell25519
   have hr_lt : r < 2 ^ 253 := lt_trans (Nat.mod_lt _ ell25519_prime.pos) ell25519_lt_two_pow_253
-  obtain ⟨hZ, hX, hY, _⟩ := extScalarMulBits_represents hr_lt extBasePoint_represents
-  have hcoord : ∀ {n : ℕ} {a : Fp25519},
-      (n : Fp25519) = a * ((extScalarMulBits 253 r extBasePoint).Z : Fp25519) →
-      fpMul n (fpInv (extScalarMulBits 253 r extBasePoint).Z) = a.val := by
-    intro n a hn
-    have hcast :
-        ((fpMul n (fpInv (extScalarMulBits 253 r extBasePoint).Z) : ℕ) : Fp25519) = a := by
-      simp [hn, mul_inv_cancel_right₀ hZ]
-    have := congrArg ZMod.val hcast
-    rwa [ZMod.val_natCast, Nat.mod_eq_of_lt (fpMul_lt _ _)] at this
-  have hRenc : natToBytesLE 32 (fpMul (extScalarMulBits 253 r extBasePoint).Y
-      (fpInv (extScalarMulBits 253 r extBasePoint).Z) +
-      (fpMul (extScalarMulBits 253 r extBasePoint).X
-      (fpInv (extScalarMulBits 253 r extBasePoint).Z) % 2) * 2 ^ 255) =
-      encodePoint (r • basePoint) := by
-    rw [hcoord hX, hcoord hY]; rfl
+  have hRenc : encodeExtPoint (extScalarMulBits 253 r extBasePoint) =
+      encodePoint (r • basePoint) :=
+    encodeExtPoint_eq_encodePoint (extScalarMulBits_represents hr_lt extBasePoint_represents)
   have hsig_take : (Ed25519.sign sk msg).take 32 = encodePoint (r • basePoint) := by
     unfold Ed25519.sign
     dsimp only
+    change (encodeExtPoint (extScalarMulBits 253 r extBasePoint) ++ _).take 32 = _
     rw [hRenc, List.take_left' (length_encodePoint _)]
   exact (verifyCofactored_iff_verifyCofactorless_of_subgroup
     (hpk ▸ decodePoint_encodePoint (s • basePoint))
@@ -746,10 +713,28 @@ theorem verifyCofactorless_sign (sk msg : List Byte) :
     (AddSubgroup.nsmul_mem _ (AddSubgroup.mem_zmultiples basePoint) r)).mp
     (Ed25519.verify_sign sk msg)
 
-/-- Every honest `Ed25519.sign` signature passes `verifyStrict` whenever the honest public key is
-nonzero (`s • basePoint ≠ 0`). -/
-theorem verifyStrict_sign_of_ne_zero (sk msg : List Byte)
-    (hne : clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32)) • basePoint ≠ 0) :
+/-- Every RFC 8032 clamped scalar produces a nonzero public key `clampScalar k • basePoint ≠ 0`
+because `8 ∣ clampScalar k`, `2 ^ 254 ≤ clampScalar k < 2 ^ 255 < 8 * ell25519`, and
+`Nat.Coprime 8 ell25519`. -/
+theorem clampScalar_smul_basePoint_ne_zero (k : ℕ) : clampScalar k • basePoint ≠ 0 := by
+  intro h0
+  have hord : addOrderOf basePoint = ell25519 :=
+    addOrderOf_eq_prime ell25519_smul_basePoint basePoint_ne_zero
+  have hdvdL : ell25519 ∣ clampScalar k := by
+    rw [← hord]
+    exact addOrderOf_dvd_iff_nsmul_eq_zero.mpr h0
+  have hcop : Nat.Coprime 8 ell25519 := by decide
+  have hdvd8L : 8 * ell25519 ∣ clampScalar k :=
+    hcop.mul_dvd_of_dvd_of_dvd (clampScalar_dvd_eight k) hdvdL
+  have hpos : 0 < clampScalar k := lt_of_lt_of_le (by positivity) (two_pow_254_le_clampScalar k)
+  have hle : 8 * ell25519 ≤ clampScalar k := Nat.le_of_dvd hpos hdvd8L
+  have hlt : clampScalar k < 2 ^ 255 := clampScalar_lt_two_pow_255 k
+  have hbound : 2 ^ 255 < 8 * ell25519 := by decide
+  omega
+
+/-- Every honest `Ed25519.sign` signature unconditionally passes strict subgroup verification
+`verifyStrict`. -/
+theorem verifyStrict_sign (sk msg : List Byte) :
     verifyStrict (Ed25519.keygen sk) msg (Ed25519.sign sk msg) = true := by
   have hc := verifyCofactorless_sign sk msg
   rw [verifyCofactorless, verifyWithPolicy_eq_true_iff] at hc
@@ -762,8 +747,9 @@ theorem verifyStrict_sign_of_ne_zero (sk msg : List Byte)
     hA_eq ▸ AddSubgroup.nsmul_mem _ (AddSubgroup.mem_zmultiples basePoint) _
   have hA8 : 8 • A ≠ 0 := by
     intro h8
-    exact hne (hA_eq ▸ (eight_smul_eq_iff_of_mem_subgroup hAsub (AddSubgroup.zero_mem _)).mp
-      (by simpa using h8))
+    exact clampScalar_smul_basePoint_ne_zero _
+      (hA_eq ▸ (eight_smul_eq_iff_of_mem_subgroup hAsub (AddSubgroup.zero_mem _)).mp
+        (by simpa using h8))
   set S := bytesToNatLE ((Ed25519.sign sk msg).drop 32)
   set k := bytesToNatLE (SHA2.sha512Bytes
     ((Ed25519.sign sk msg).take 32 ++ Ed25519.keygen sk ++ msg)) % ell25519

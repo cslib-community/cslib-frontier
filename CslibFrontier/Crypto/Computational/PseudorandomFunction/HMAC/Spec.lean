@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
 public import CslibFrontier.Crypto.Primitives.Hash.HMAC
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -75,23 +74,17 @@ open Turing.MultiTapeTM
 
 /-! ### 1. RFC 2104 Bit-Level Pad Constants (`0x36` and `0x5c`) -/
 
-/-- Big-endian bit expansion of the RFC 2104 inner pad byte `0x36 = 00110110₂`. -/
-@[expose] def rfc2104IpadByteBits : List Bool :=
-  [false, false, true, true, false, true, true, false]
-
-/-- Big-endian bit expansion of the RFC 2104 outer pad byte `0x5c = 01011100₂`. -/
-@[expose] def rfc2104OpadByteBits : List Bool :=
-  [false, true, false, true, true, true, false, false]
-
 /-- The RFC 2104 inner pad `ipad` truncated/repeated to `w` bits (for `w = 8 * B`, exactly `B`
-copies of the byte `0x36` in big-endian bit order). -/
+copies of the byte `0x36 = 00110110₂` in big-endian bit order). -/
 @[expose] def rfc2104IpadBits (w : ℕ) : List Bool :=
-  (List.range w).map fun i => rfc2104IpadByteBits.getD (i % 8) false
+  (List.range w).map fun i =>
+    ([false, false, true, true, false, true, true, false] : List Bool).getD (i % 8) false
 
 /-- The RFC 2104 outer pad `opad` truncated/repeated to `w` bits (for `w = 8 * B`, exactly `B`
-copies of the byte `0x5c` in big-endian bit order). -/
+copies of the byte `0x5c = 01011100₂` in big-endian bit order). -/
 @[expose] def rfc2104OpadBits (w : ℕ) : List Bool :=
-  (List.range w).map fun i => rfc2104OpadByteBits.getD (i % 8) false
+  (List.range w).map fun i =>
+    ([false, true, false, true, true, true, false, false] : List Bool).getD (i % 8) false
 
 /-- `rfc2104IpadBits w` has exact bit length `w`. -/
 @[simp, scoped grind =] theorem length_rfc2104IpadBits (w : ℕ) :
@@ -110,7 +103,7 @@ theorem rfc2104IpadBits_ne_opadBits {w : ℕ} (hw : 2 ≤ w) :
   intro h
   have h1 := congrArg (fun xs => xs.getD 1 false) h
   have hlt : 1 < w := by omega
-  simp [rfc2104IpadBits, rfc2104OpadBits, rfc2104IpadByteBits, rfc2104OpadByteBits, hlt] at h1
+  simp [rfc2104IpadBits, rfc2104OpadBits, hlt] at h1
 
 private theorem computableInPolyTime_padPattern (pat : List Bool) :
     ComputableInPolyTime (fun w : ℕ => (List.range w).map fun i => pat.getD (i % 8) false)
@@ -128,12 +121,12 @@ private theorem computableInPolyTime_padPattern (pat : List Bool) :
 /-- `rfc2104IpadBits` is computable in polynomial time from the unary block width. -/
 theorem computableInPolyTime_rfc2104IpadBits :
     ComputableInPolyTime rfc2104IpadBits encUnary encBits :=
-  computableInPolyTime_padPattern rfc2104IpadByteBits
+  computableInPolyTime_padPattern [false, false, true, true, false, true, true, false]
 
 /-- `rfc2104OpadBits` is computable in polynomial time from the unary block width. -/
 theorem computableInPolyTime_rfc2104OpadBits :
     ComputableInPolyTime rfc2104OpadBits encUnary encBits :=
-  computableInPolyTime_padPattern rfc2104OpadByteBits
+  computableInPolyTime_padPattern [false, true, false, true, true, true, false, false]
 
 /-! ### 2. Word-Level Single-Key HMAC over `cascadeFamily` and Exact NMAC Identity -/
 
@@ -337,13 +330,15 @@ private theorem takeWords32Rev_append :
     | nil => rfl
     | cons _ _ => simp at hlen
   | k + 1, blk, tail, acc, hlen => by
-    rcases blk with _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, rest⟩⟩⟩⟩
-    · simp at hlen
-    · simp at hlen; omega
-    · simp at hlen; omega
-    · simp at hlen; omega
-    · simp only [List.cons_append, SHA2.Internal.takeWords32Rev]
-      exact takeWords32Rev_append k rest tail _ (by simp at hlen; omega)
+    match blk with
+    | b0 :: b1 :: b2 :: b3 :: rest =>
+      simp only [List.cons_append, SHA2.Internal.takeWords32Rev]
+      exact takeWords32Rev_append k rest tail _ (by
+        simp only [List.length_cons] at hlen
+        omega)
+    | [] | [_] | [_, _] | [_, _, _] =>
+      simp only [List.length_cons, List.length_nil] at hlen
+      omega
 
 private theorem takeWords64Rev_append :
     ∀ (k : ℕ) (blk tail : List Byte) (acc : List ℕ), blk.length = 8 * k →
@@ -354,18 +349,16 @@ private theorem takeWords64Rev_append :
     | nil => rfl
     | cons _ _ => simp at hlen
   | k + 1, blk, tail, acc, hlen => by
-    rcases blk with
-      _ | ⟨b0, _ | ⟨b1, _ | ⟨b2, _ | ⟨b3, _ | ⟨b4, _ | ⟨b5, _ | ⟨b6, _ | ⟨b7, rest⟩⟩⟩⟩⟩⟩⟩⟩
-    · simp at hlen
-    · simp at hlen; omega
-    · simp at hlen; omega
-    · simp at hlen; omega
-    · simp at hlen; omega
-    · simp at hlen; omega
-    · simp at hlen; omega
-    · simp at hlen; omega
-    · simp only [List.cons_append, SHA2.Internal.takeWords64Rev]
-      exact takeWords64Rev_append k rest tail _ (by simp at hlen; omega)
+    match blk with
+    | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest =>
+      simp only [List.cons_append, SHA2.Internal.takeWords64Rev]
+      exact takeWords64Rev_append k rest tail _ (by
+        simp only [List.length_cons] at hlen
+        omega)
+    | [] | [_] | [_, _] | [_, _, _] | [_, _, _, _] | [_, _, _, _, _] |
+      [_, _, _, _, _, _] | [_, _, _, _, _, _, _] =>
+      simp only [List.length_cons, List.length_nil] at hlen
+      omega
 
 /-- Compress one 64-byte block into a raw SHA-256 chaining state (matching `SHA2.sha256Bytes`). -/
 @[expose] def sha256CompressBlock (st : List ℕ) (blk : List Byte) : List ℕ :=

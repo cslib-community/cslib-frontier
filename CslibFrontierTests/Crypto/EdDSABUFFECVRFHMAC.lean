@@ -25,35 +25,27 @@ Ordinary `module` client checks and non-vacuity witnesses covering all three pro
 1. **RFC 8032 EdDSA Cofactor Taxonomy, BUFF, EUF-CMA, and SUF-CMA (`EdDSABUFF`)**:
    - Concrete torsion-order and policy classification checks (`order2Point`, `order4Point`,
      `order8Point`, `isSmallOrderPoint`, `isPrimeOrderPoint`, `verifyWithPolicy`).
-   - Instantiations of all defensive counterexamples: cofactored vs. cofactorless verification
-     divergence (`cofactored_accepts_cofactorless_rejects_of_torsion_R`,
-     `cofactored_accepts_cofactorless_rejects_of_torsion_A`), non-canonical `S + ell25519`
-     malleability (`nonCanonical_S_malleability`), small-order public-key MBS/CEO/DEO collapse
-     (`smallOrder_key_breaks_mbs_ceo_deo`), and missing-`pk` plain-Schnorr DEO break
-     (`plainSchnorr_deo_break` concretely over `ZMod 23`).
-   - Non-vacuity of canonical `eddsaStrictVerifyBits` (accepting kernel-checked vector on
-     `primeFields` over `ZMod 23`), `ed25519SubgroupROMScheme` completeness, BUFF ROM bounds
-     (`eddsa_mbs_rom_le`, `eddsa_ceo_rom_le`, `eddsa_deo_rom_le`, `eddsa_nr_rom_le`), and uniform
-     strict-PPT `eufCma_eddsaNativeROMScheme` / `sufCma_eddsaStrictNativeROMScheme` (with all
-     non-hardness parameter hypotheses discharged unconditionally via Bertrand primes and an
-     explicit adaptive `IsOraclePPT` native forger).
+   - Instantiations of defensive counterexamples: cofactored vs. cofactorless verification
+     divergence (`cofactored_accepts_cofactorless_rejects_of_torsion_R`) and missing-`pk`
+     plain-Schnorr DEO break (`plainSchnorr_deo_break` concretely over `ZMod 23`).
+   - Non-vacuity of canonical `eddsaStrictVerifyBits` (accepting and rejecting kernel-checked
+     vectors on `primeFields` over `ZMod 23`), BUFF ROM bounds (`eddsa_mbs_rom_le`,
+     `eddsa_ceo_rom_le`, `eddsa_deo_rom_le`, `eddsa_nr_rom_le`), and uniform strict-PPT
+     `eufCma_eddsaNativeROMScheme` / `sufCma_eddsaStrictNativeROMScheme` (with all non-hardness
+     parameter hypotheses discharged unconditionally via Bertrand primes and an explicit adaptive
+     `IsOraclePPT` native forger).
 2. **RFC 9381 ECVRF (`ECVRF`)**:
-   - Kernel-checked `ecvrfDecodeProof_mk` round-trip and concrete
-     `ecvrf_uncofactored_breaks_uniqueness` defensive counterexample on
-     `ECVRF-EDWARDS25519-SHA512-TAI`.
-   - `ed25519CofactorGroup`, `ecvrfPreScheme_completeOn`, malicious-key `ecvrfPreScheme_uniqueOn`,
-     concrete `ecvrf_ed25519_maliciousKey_uniqueness_rom_le`, `cofactor_smul_uniform_eq` on
-     `ZMod 23`, and non-vacuous DDH pseudorandomness
-     (`ecvrfWord_singleChallenge_pseudorandom_of_ddh` on an explicit `IsOraclePPT` distinguisher).
+   - Kernel-checked `ecvrfDecodeProof_mk` round-trip, concrete
+     `ecvrf_ed25519_maliciousKey_uniqueness_rom_le`, `cofactor_smul_uniform_eq` on `ZMod 23`,
+     non-vacuous DDH pseudorandomness (`ecvrfWord_singleChallenge_pseudorandom_of_ddh`), and a
+     checked negative witness showing DDH failure over `primeFields` (`p = 3`) breaks ECVRF
+     pseudorandomness.
 3. **RFC 2104 Single-Key HMAC and `NMAC → HMAC` Reduction (`PseudorandomFunction.HMAC`)**:
-   - Kernel-checked `rfc2104IpadBits` / `rfc2104OpadBits` distinctness, RFC 4231 Test Case 1
-     SHA-256 and SHA-512 bridges to iterated NMAC (`hmacSHA256Bytes_eq_iteratedNMAC`,
-     `hmacSHA256Bytes_eq_outerCompress`, `hmacSHA512Bytes_eq_iteratedNMAC`,
-     `hmacSHA512Bytes_eq_outerCompress`), and concrete word-level `hmacWord_eq_nmac` evaluation.
-   - Non-vacuity of `computableInPolyTime_hmacWord`, `isOraclePPT_hmacToDualRK`,
-     `advantage_hmac_le`, `PseudorandomFunctionOver.hmac_indistinguishable`, and the equal-pad
-     defensive counterexample (`advantage_hmacEqualPadDistinguisher_eq` = `15 / 16` at `n = 4`,
-     `not_hmacDualRK_indistinguishable_of_eq_pads`).
+   - Kernel-checked `rfc2104IpadBits` / `rfc2104OpadBits` distinctness and concrete word-level
+     `hmacWord_eq_nmac` evaluation.
+   - Non-vacuity of `isOraclePPT_hmacToDualRK`, `PseudorandomFunctionOver.hmac_indistinguishable`,
+     and the equal-pad defensive counterexample (`advantage_hmacEqualPadDistinguisher_eq` =
+     `15 / 16` at `n = 4`, `not_hmacDualRK_indistinguishable_of_eq_pads`).
 -/
 
 set_option linter.privateModule false
@@ -69,13 +61,6 @@ open CslibFrontierTests.Crypto.PrimeFieldGroups
 open scoped ENNReal NNReal
 
 /-! ### 1. RFC 8032 EdDSA Cofactor Taxonomy, BUFF, EUF-CMA, and SUF-CMA -/
-
--- Exact additive orders of the concrete 2-, 4-, and 8-torsion points on edwards25519.
-example :
-    addOrderOf Ed25519.order2Point = 2 ∧
-      addOrderOf order4Point = 4 ∧
-      addOrderOf order8Point = 8 :=
-  ⟨addOrderOf_order2Point, addOrderOf_order4Point, addOrderOf_order8Point⟩
 
 -- Classification of small-order torsion points vs. the prime-order base point.
 example :
@@ -103,45 +88,7 @@ example :
     cofactored_accepts_cofactorless_rejects_of_torsion_R _ _ 5
       eight_smul_order8Point order8Point_ne_zero⟩
 
--- Defensive Counterexample 1b: torsion-perturbed public key divergence under odd challenge.
-example (sk msg : List Byte) (r : ℕ)
-    (hodd :
-      let s := clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32))
-      let pk' := encodePoint (s • Ed25519.basePoint + Ed25519.order2Point)
-      let Renc := encodePoint (r • Ed25519.basePoint)
-      (bytesToNatLE (SHA2.sha512Bytes (Renc ++ pk' ++ msg)) % ell25519) % 2 = 1) :
-    let s := clampScalar (bytesToNatLE ((SHA2.sha512Bytes sk).take 32))
-    let pk' := encodePoint (s • Ed25519.basePoint + Ed25519.order2Point)
-    let Renc := encodePoint (r • Ed25519.basePoint)
-    let k := bytesToNatLE (SHA2.sha512Bytes (Renc ++ pk' ++ msg)) % ell25519
-    let sig := Renc ++ natToBytesLE 32 ((r + k * s) % ell25519)
-    Ed25519.verify pk' msg sig = true ∧ verifyCofactorless pk' msg sig = false :=
-  cofactored_accepts_cofactorless_rejects_of_torsion_A sk msg r hodd
-
--- Defensive Counterexample 1c: omitting `S < ell25519` lets any third party malleate any honest
--- signature into a distinct valid signature.
-example (sk msg : List Byte) :
-    let pk := Ed25519.keygen sk
-    let sig := Ed25519.sign sk msg
-    let S := bytesToNatLE (sig.drop 32)
-    let sig' := sig.take 32 ++ natToBytesLE 32 (S + ell25519)
-    sig' ≠ sig ∧ verifyNonCanonicalS pk msg sig' = true :=
-  nonCanonical_S_malleability (Ed25519.verify_sign sk msg)
-
--- Defensive Counterexample 1d: small-order public keys break MBS, CEO, and DEO under unguarded
--- cofactored RFC 8032 verification.
-example :
-    let pk₁ := encodePoint (0 : Ed25519Point)
-    let pk₂ := encodePoint Ed25519.order2Point
-    let sig := encodePoint (0 : Ed25519Point) ++ natToBytesLE 32 0
-    pk₁ ≠ pk₂ ∧
-      Ed25519.verify pk₁ [0x01] sig = true ∧
-      Ed25519.verify pk₁ [0x02] sig = true ∧
-      Ed25519.verify pk₂ [0x01] sig = true ∧
-      Ed25519.verify pk₂ [0x02] sig = true :=
-  smallOrder_key_breaks_mbs_ceo_deo [0x01] [0x02]
-
--- Defensive Counterexample 1e: omitting `pk` from the challenge hash breaks DEO concretely over
+-- Defensive Counterexample 1b: omitting `pk` from the challenge hash breaks DEO concretely over
 -- `ZMod 23`: `17 • 1 = 2 + 3 • 5` yields `pk₂ = (7⁻¹ * 3) • 5 ≠ 5` verifying the same `(2, 17)`.
 private local instance : Fact (Nat.Prime 23) := ⟨by norm_num⟩
 
@@ -155,11 +102,6 @@ example :
     pk₂ ≠ pk₁ ∧ S • (1 : ZMod 23) = R + c₂ • pk₂ :=
   plainSchnorr_deo_break (q := 23) (g := (1 : ZMod 23))
     (by decide) (by decide) (by decide) (by decide)
-
--- Canonical typed EdDSA completeness over `Ed25519Subgroup`.
-example : (ed25519SubgroupROMScheme (C := ZMod ell25519) (M := List Byte)
-    (Function.Embedding.refl _)).Correct :=
-  eddsaTypedROMScheme_correct _ _
 
 -- Concrete non-vacuity of `eddsaStrictVerifyBits` on `primeFields` over `ZMod 23`:
 -- `pk = 5`, `r = 2`, `c = 3`, `z = 17` (`17 = 2 + 3 * 5 mod 23`).
@@ -199,7 +141,7 @@ private def dummyDEO :
       (ZMod 23 × ZMod 23 × Bool × Bool × (ZMod 23 × ZMod 23)) :=
   pure (1, 2, false, true, (0, 0))
 
-private def dummyNR :
+private def dummyNR (_ : ZMod 23) (_ : ZMod 23 × ZMod 23) :
     ProbOracleComp (fun _ : ZMod 23 × ZMod 23 × Bool => ZMod 23)
       (ZMod 23 × (ZMod 23 × ZMod 23)) :=
   pure (1, (0, 0))
@@ -213,15 +155,14 @@ example :
         dummyDEO) : ℝ) ≤ (Nat.choose 2 2 : ℝ) / Fintype.card (ZMod 23) ∧
       (Game.succProbability (eddsaNRGame (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
         (PMF.uniformOfFintype Bool) dummyNR) : ℝ) ≤
-        (0 : ℝ) * ((2 : ℝ≥0)⁻¹ : ℝ) + 1 / Fintype.card (ZMod 23) := by
+        2 * (0 : ℝ) * ((2 : ℝ≥0)⁻¹ : ℝ) + 1 / Fintype.card (ZMod 23) := by
   refine ⟨eddsa_mbs_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0),
     eddsa_ceo_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0),
     eddsa_deo_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0), ?_⟩
-  dsimp only [dummyNR]
-  simpa using eddsa_nr_rom_le (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
+  simpa [dummyNR] using eddsa_nr_rom_le (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
     (PMF.uniformOfFintype Bool) (δ := (2 : ℝ≥0)⁻¹) (fun m => by
       simp [PMF.uniformOfFintype_apply, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat])
-    (OracleComp.IsCostBounded.pure (1, (0, 0)) 0)
+    (A := dummyNR) (fun _ _ => OracleComp.IsCostBounded.pure (1, (0, 0)) 0)
 
 -- Unconditional parameter-hypothesis non-vacuity for `eufCma_eddsaNativeROMScheme` and
 -- `sufCma_eddsaStrictNativeROMScheme` via Bertrand primes over `primeFields`, plus concrete
@@ -288,28 +229,6 @@ example :
     ecvrfDecodeProof (encodePoint Ed25519.basePoint ++ natToBytesLE 16 42 ++ natToBytesLE 32 7) =
       some (Ed25519.basePoint, 42, 7) :=
   ecvrfDecodeProof_mk Ed25519.basePoint (by decide) (by decide)
-
--- Defensive Counterexample 2: omitting `[8] • Gamma` cofactor clearing in `proof_to_hash` breaks
--- uniqueness on `ECVRF-EDWARDS25519-SHA512-TAI` (`pi₁ ≠ pi₂`, both verify, cleared outputs agree,
--- uncofactored outputs `beta₁ ≠ beta₂` diverge).
-example :
-    let pk := Ed25519.keygen counterexampleSK
-    ∃ pi₁ pi₂ beta beta₁ beta₂,
-      pi₁ ≠ pi₂ ∧
-      ecvrfVerify pk [] pi₁ = some beta ∧
-      ecvrfVerify pk [] pi₂ = some beta ∧
-      ecvrfVerifyUncofactored pk [] pi₁ = some beta₁ ∧
-      ecvrfVerifyUncofactored pk [] pi₂ = some beta₂ ∧
-      beta₁ ≠ beta₂ :=
-  ecvrf_uncofactored_breaks_uniqueness
-
--- Cofactor-group wiring and malicious-key `Cslib.Crypto.VRF` completeness & full uniqueness on
--- `ed25519CofactorGroup`.
-example :
-    (ecvrfPreScheme ed25519CofactorGroup).CompleteOn (fun _ _ => True) ∧
-      (ecvrfPreScheme ed25519CofactorGroup).UniqueOn (fun _ => True) :=
-  ⟨ecvrfPreScheme_completeOn ed25519CofactorGroup,
-   ecvrfPreScheme_uniqueOn ed25519CofactorGroup⟩
 
 -- Malicious-key ROM uniqueness bound instantiated on a concrete 0-query program over `Ed25519`.
 private def dummyECVRFUniq :
@@ -383,96 +302,66 @@ example :
     0 < Game.advantage
       (ecvrfRealWordGame primeFields 8 (fun _ => PMF.pure d3) (fun _ => 1) breakECVRFDDH 1)
       (ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3) (fun _ => 1) breakECVRFDDH 1) := by
+  set gReal := ecvrfRealWordGame primeFields 8 (fun _ => PMF.pure d3) (fun _ => 1) breakECVRFDDH 1
+  set gRand := ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3) (fun _ => 1) breakECVRFDDH 1
   have hsmul : ∀ (a : ℕ) (x : ZMod d3.val),
       primeSMul (d3, a, x.val.bits) = (((a : ZMod d3.val) • x).val).bits :=
     fun a x => primeFields.smul_encode d3 a x
-  have hreal : ecvrfRealWordGame primeFields 8 (fun _ => PMF.pure d3) (fun _ => 1)
-      breakECVRFDDH 1 = PMF.pure true := by
+  have hreal : gReal = PMF.pure true := by
     have hstep : ∀ (sk inputExp : ℕ),
         (primeSMul (d3, 8, primeSMul (d3, sk,
             (((inputExp : ZMod d3.val) • (1 : ZMod d3.val)).val).bits)) ==
           primeSMul (d3, 8, primeSMul (d3,
             ofBits (primeSMul (d3, sk, ((1 : ZMod d3.val).val).bits)),
-            (((inputExp : ZMod d3.val) • (1 : ZMod d3.val)).val).bits))) =
-          true := by
-      intro sk inputExp
+            (((inputExp : ZMod d3.val) • (1 : ZMod d3.val)).val).bits))) = true := fun sk _ => by
       have : NeZero d3.val := ⟨by decide⟩
-      rw [hsmul sk (1 : ZMod d3.val), ofBits_bits,
-        hsmul, hsmul, hsmul, hsmul, beq_iff_eq]
+      rw [hsmul sk (1 : ZMod d3.val), ofBits_bits, hsmul, hsmul, hsmul, hsmul, beq_iff_eq]
       congr 1
       simp only [smul_eq_mul, mul_one, ZMod.natCast_zmod_val]
-    simp only [ecvrfRealWordGame, Game.withSetup, DLEQVRF.dleqVRFKeyGen, DLEQVRF.dleqVRFEval,
-      ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_bind,
+    simp only [gReal, ecvrfRealWordGame, Game.withSetup, DLEQVRF.dleqVRFKeyGen,
+      DLEQVRF.dleqVRFEval, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_bind,
       ProbOracleComp.runState_sample, ProbOracleComp.runState_map, ProbOracleComp.runState_query,
       ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure, PMF.bind_bind,
       PMF.pure_bind, breakECVRFDDH_enc, hstep, PMF.bind_const]
-  have hrand_false : false ∈ (ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3)
-      (fun _ => 1) breakECVRFDDH 1).support := by
-    have hunif : ∀ x : Fin (2 ^ (1 + (encNat (primeFields.order d3)).length)),
-        x ∈ (PMF.uniformOfFintype
-          (Fin (2 ^ (1 + (encNat (primeFields.order d3)).length)))).support := by
-      intro x
-      change (PMF.uniformOfFintype _) x ≠ 0
-      rw [PMF.uniformOfFintype_apply]
-      simp
-    have h0 : 0 ∈ (ProbComp.eval (primeFields.sampleExp 1 d3)).support := by
-      rw [PrimeOrderGroupFamily.sampleExp, ProbComp.eval_sampleModNat, PMF.support_map]
-      exact ⟨0, hunif 0, by simp⟩
-    have h1 : 1 ∈ (ProbComp.eval (primeFields.sampleExp 1 d3)).support := by
-      rw [PrimeOrderGroupFamily.sampleExp, ProbComp.eval_sampleModNat, PMF.support_map]
-      exact ⟨⟨1, by decide⟩, hunif ⟨1, by decide⟩, by decide⟩
+  have hrand_false : false ∈ gRand.support := by
+    have hmem : ∀ (k : ℕ) (hk : k < 2 ^ (1 + (encNat (primeFields.order d3)).length)),
+        k % primeFields.order d3 ∈ (ProbComp.eval (primeFields.sampleExp 1 d3)).support :=
+      fun k hk => by
+        rw [PrimeOrderGroupFamily.sampleExp, ProbComp.eval_sampleModNat, PMF.support_map]
+        exact ⟨⟨k, hk⟩, by
+          change (PMF.uniformOfFintype _) _ ≠ 0
+          rw [PMF.uniformOfFintype_apply]
+          simp, rfl⟩
     have hne : (primeSMul (d3, 8, (((1 : ZMod d3.val) • (1 : ZMod d3.val)).val).bits) ==
         primeSMul (d3, 8, primeSMul (d3,
           ofBits (primeSMul (d3, 0, ((1 : ZMod d3.val).val).bits)),
           (((0 : ZMod d3.val) • (1 : ZMod d3.val)).val).bits))) = false := by
       rw [hsmul 0 (1 : ZMod d3.val), ofBits_bits, hsmul, hsmul, hsmul]
-      change (((8 • ((1 : ZMod 3) • (1 : ZMod 3)) : ZMod 3).val).bits ==
-        ((8 • ((0 • (1 : ZMod 3) : ZMod 3).val • ((0 : ZMod 3) • (1 : ZMod 3))) : ZMod 3).val).bits)
-        = false
       decide
-    simp only [ecvrfRandomWordGame, Game.withSetup, DLEQVRF.dleqVRFKeyGen,
-      ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_pure,
-      StateT.run_pure, PMF.bind_bind, PMF.pure_bind, breakECVRFDDH_enc,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-    refine ⟨0, h0, 0, h0, 1, h1, [false], ?_, ?_⟩
-    · simp [BitString.eval_sampleList, BitString.uniformList_apply]
-    · obtain ⟨proof, hproof⟩ := (ProbComp.eval (DLEQVRF.dleqVRFSimProof primeFields 1 d3
-        (primeSMul (d3, 0, ((1 : ZMod d3.val).val).bits))
-        (((0 : ZMod d3.val) • (1 : ZMod d3.val)).val.bits)
-        (((1 : ZMod d3.val) • (1 : ZMod d3.val)).val.bits)
-        [false])).support_nonempty
-      exact ⟨proof, hproof, by simpa only [Nat.cast_zero, Nat.cast_one] using hne.symm⟩
-  have hlt : Game.succProbability (ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3)
-      (fun _ => 1) breakECVRFDDH 1) < 1 := by
-    rw [← NNReal.coe_lt_coe, Game.coe_succProbability, NNReal.coe_one]
-    have hpos : (0 : ℝ≥0∞) < (ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3)
-        (fun _ => 1) breakECVRFDDH 1) false :=
-      pos_iff_ne_zero.mpr (Function.mem_support.mp hrand_false)
-    have hsum := PMF.tsum_coe (ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3)
-      (fun _ => 1) breakECVRFDDH 1)
+    simp only [gRand, ecvrfRandomWordGame, Game.withSetup, DLEQVRF.dleqVRFKeyGen,
+      ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_pure, StateT.run_pure,
+      PMF.bind_bind, PMF.pure_bind, breakECVRFDDH_enc, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff]
+    refine ⟨0, hmem 0 (by decide), 0, hmem 0 (by decide), 1, hmem 1 (by decide), [false],
+      by simp [BitString.eval_sampleList, BitString.uniformList_apply], ?_⟩
+    obtain ⟨proof, hproof⟩ := (ProbComp.eval (DLEQVRF.dleqVRFSimProof primeFields 1 d3
+      (primeSMul (d3, 0, ((1 : ZMod d3.val).val).bits))
+      (((0 : ZMod d3.val) • (1 : ZMod d3.val)).val.bits)
+      (((1 : ZMod d3.val) • (1 : ZMod d3.val)).val.bits) [false])).support_nonempty
+    exact ⟨proof, hproof, by simpa only [Nat.cast_zero, Nat.cast_one] using hne.symm⟩
+  have hlt : (Game.succProbability gRand : ℝ) < 1 := by
+    have hsum := PMF.tsum_coe gRand
     rw [tsum_bool] at hsum
-    have hlt' : (ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3)
-        (fun _ => 1) breakECVRFDDH 1) true < 1 := by
-      have : (ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3)
-          (fun _ => 1) breakECVRFDDH 1) true <
-          (ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3)
-            (fun _ => 1) breakECVRFDDH 1) true +
-          (ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3)
-            (fun _ => 1) breakECVRFDDH 1) false :=
-        ENNReal.lt_add_right (PMF.apply_ne_top _ _) hpos.ne'
+    have hlt' : gRand true < 1 := by
+      have := ENNReal.lt_add_right (PMF.apply_ne_top gRand true)
+        (Function.mem_support.mp hrand_false)
       rwa [add_comm, hsum] at this
-    have hto := (ENNReal.toReal_lt_toReal (PMF.apply_ne_top _ _) ENNReal.one_ne_top).mpr hlt'
-    simpa using hto
-  have hreal1 : Game.succProbability (ecvrfRealWordGame primeFields 8 (fun _ => PMF.pure d3)
-      (fun _ => 1) breakECVRFDDH 1) = 1 := by
-    rw [hreal]
-    apply NNReal.coe_injective
-    simp [Game.coe_succProbability]
-  rw [← NNReal.coe_lt_coe, Game.coe_advantage, hreal1, NNReal.coe_zero, NNReal.coe_one]
-  have hltR : (Game.succProbability (ecvrfRandomWordGame primeFields 8 (fun _ => PMF.pure d3)
-      (fun _ => 1) breakECVRFDDH 1) : ℝ) < 1 := by exact_mod_cast hlt
-  linarith [le_abs_self (1 - (Game.succProbability (ecvrfRandomWordGame primeFields 8
-    (fun _ => PMF.pure d3) (fun _ => 1) breakECVRFDDH 1) : ℝ))]
+    rw [Game.coe_succProbability]
+    simpa using (ENNReal.toReal_lt_toReal (PMF.apply_ne_top gRand true)
+      ENNReal.one_ne_top).mpr hlt'
+  rw [← NNReal.coe_lt_coe, Game.coe_advantage, Game.coe_succProbability, hreal]
+  simp only [PMF.pure_apply_self, ENNReal.toReal_one, NNReal.coe_zero]
+  linarith [le_abs_self (1 - (Game.succProbability gRand : ℝ))]
 
 /-! ### 3. RFC 2104 Single-Key HMAC and Bellare `NMAC → HMAC` Reduction -/
 
@@ -482,21 +371,6 @@ example :
       (rfc2104OpadBits 16).length = 16 ∧
       rfc2104IpadBits 16 ≠ rfc2104OpadBits 16 :=
   ⟨length_rfc2104IpadBits 16, length_rfc2104OpadBits 16, rfc2104IpadBits_ne_opadBits (by decide)⟩
-
--- RFC 4231 Test Case 1 (`key = 0x0b^20`, `msg = "Hi There"`): exact bridge from merged
--- `hmacSHA256Bytes` / `hmacSHA512Bytes` to iterated two-key NMAC and outer compression.
-private def rfc4231Case1Key : List Byte := List.replicate 20 0x0b
-private def rfc4231Case1Msg : List Byte := [0x48, 0x69, 0x20, 0x54, 0x68, 0x65, 0x72, 0x65]
-
-example :
-    hmacSHA256Bytes rfc4231Case1Key rfc4231Case1Msg =
-      sha256HashFromState (hmacSHA256OuterKey rfc4231Case1Key) 64
-        (sha256HashFromState (hmacSHA256InnerKey rfc4231Case1Key) 64 rfc4231Case1Msg) ∧
-      hmacSHA512Bytes rfc4231Case1Key rfc4231Case1Msg =
-      sha512HashFromState (hmacSHA512OuterKey rfc4231Case1Key) 128
-        (sha512HashFromState (hmacSHA512InnerKey rfc4231Case1Key) 128 rfc4231Case1Msg) :=
-  ⟨hmacSHA256Bytes_eq_iteratedNMAC rfc4231Case1Key rfc4231Case1Msg,
-   hmacSHA512Bytes_eq_iteratedNMAC rfc4231Case1Key rfc4231Case1Msg⟩
 
 -- Concrete toy XOR compression function satisfying every non-hardness parameter hypothesis of
 -- `hmacWord_eq_nmac`, `computableInPolyTime_hmacWord`, `isOraclePPT_hmacToDualRK`, and

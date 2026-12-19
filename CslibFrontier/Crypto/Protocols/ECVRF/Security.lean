@@ -8,14 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Primitives.VRF
+public import CslibFrontier.Crypto.Primitives.Curves.Ed25519
 public import CslibFrontier.Crypto.Protocols.DLEQVRF.Security
-public import CslibFrontier.Crypto.Protocols.ECVRF.Spec
-public import CslibFrontier.Crypto.Protocols.EdDSABUFF.Taxonomy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Birthday
+import CslibFrontier.Crypto.Protocols.EdDSABUFF.Taxonomy
+import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -26,8 +25,8 @@ import CslibFrontier.Tactic.UniformRelabel
 
 This module formalizes the core security reductions for RFC 9381 Elliptic-Curve VRFs (ECVRF) over
 cofactor groups (instantiated concretely on `Ed25519Point` with cofactor `h = 8` and prime subgroup
-order `q = ell25519`), connecting directly to `Cslib.Crypto.VRF`, `Cslib.Crypto.Protocols.DLEQVRF`,
-and `PrimeOrderGroupFamily.DDH`:
+order `q = ell25519`), connecting directly to `Cslib.Crypto.Protocols.DLEQVRF` and
+`PrimeOrderGroupFamily.DDH`:
 
 1. **Cofactor Group Algebra (`CofactorGroup`, `ed25519CofactorGroup`)**:
    For any finite `AddCommGroup E` of exact cardinality `h * q` with `q` prime, `Nat.Coprime h q`,
@@ -47,10 +46,7 @@ and `PrimeOrderGroupFamily.DDH`:
    * `ecvrf_maliciousKey_uniqueness_rom_le`: `≤ (Qro + 2) / |C|` for arbitrary malicious keys `Y`;
    * `ecvrf_ed25519_maliciousKey_uniqueness_rom_le`: concrete instantiation on `Ed25519Point`
      (`h = 8`, `q = ell25519`, `|C| = 2 ^ 128`).
-3. **Wiring into `Cslib.Crypto.VRF` (`CompleteOn`, `UniqueOn`)**:
-   `ecvrfPreScheme` instantiates `Cslib.Crypto.VRF` with cofactor-cleared output `h • Gamma`,
-   satisfying `CompleteOn` and malicious-key `UniqueOn (fun _ => True)`.
-4. **Certified Uniform Strict-PPT Pseudorandomness under `PrimeOrderGroupFamily.DDH`**:
+3. **Certified Uniform Strict-PPT Pseudorandomness under `PrimeOrderGroupFamily.DDH`**:
    `ecvrfRealWordGame` and `ecvrfRandomWordGame` model single-challenge, random-input, non-adaptive
    programmable-ROM pseudorandomness for cofactor-cleared ECVRF over any `PrimeOrderGroupFamily`
    with cofactor `h`. Via `ComputableInPolyTime.exists_bits_extension`, `ecvrfToDLEQVRF` is an
@@ -71,8 +67,6 @@ and `PrimeOrderGroupFamily.DDH`:
 * `Cslib.Crypto.Protocols.ECVRF.ecvrfMaliciousWrongOutputGame`,
   `Cslib.Crypto.Protocols.ECVRF.ecvrfMaliciousUniquenessGame`: ROM malicious-key soundness and
   full uniqueness experiments.
-* `Cslib.Crypto.Protocols.ECVRF.ecvrfPreScheme`: `Cslib.Crypto.VRF` instantiation with
-  cofactor-cleared pre-output.
 * `Cslib.Crypto.Protocols.ECVRF.ECVRFChallenge`, `Cslib.Crypto.Protocols.ECVRF.encECVRFChallenge`,
   `Cslib.Crypto.Protocols.ECVRF.ecvrfRealWordGame`,
   `Cslib.Crypto.Protocols.ECVRF.ecvrfRandomWordGame`,
@@ -89,9 +83,6 @@ and `PrimeOrderGroupFamily.DDH`:
   `Cslib.Crypto.Protocols.ECVRF.ecvrf_maliciousKey_uniqueness_rom_le`,
   `Cslib.Crypto.Protocols.ECVRF.ecvrf_ed25519_maliciousKey_uniqueness_rom_le`: full malicious-key
   cofactor-cleared ROM uniqueness bounds.
-* `Cslib.Crypto.Protocols.ECVRF.ecvrfPreScheme_completeOn`,
-  `Cslib.Crypto.Protocols.ECVRF.ecvrfPreScheme_uniqueOn`: `Cslib.Crypto.VRF` completeness and full
-  malicious-key uniqueness.
 * `Cslib.Crypto.Protocols.ECVRF.isOraclePPT_ecvrfToDLEQVRF`,
   `Cslib.Crypto.Protocols.ECVRF.isPPT_ecvrfToDDH`,
   `Cslib.Crypto.Protocols.ECVRF.advantage_ecvrfRealWordGame_randomWordGame_le`,
@@ -335,11 +326,6 @@ section MaliciousKeyUniqueness
 
 variable (G : CofactorGroup) {C : Type} [Fintype C] [Nonempty C]
 
-/-- Core RFC 9381 verification predicate on group elements `(Y, H, Gamma, U, V)` and `(c, s)`:
-checks `U = s • B - c • Y` and `V = s • H - c • Gamma`. -/
-def ecvrfEqCheck (ι : C ↪ ZMod G.q) (Y H Gamma U V : G.E) (c : C) (s : ZMod G.q) : Bool :=
-  decide (U = s.val • G.base - (ι c).val • Y ∧ V = s.val • H - (ι c).val • Gamma)
-
 omit [Fintype C] [Nonempty C] in
 /-- **Core Cofactor-Cleared Algebraic Soundness Lemma:**
 for ANY (even malicious!) public key `Y : G.E`, ANY subgroup element `H ∈ G.subgroup`, ANY
@@ -431,7 +417,9 @@ private lemma step_ecvrfWrongOutputBad_le (ι : C ↪ ZMod G.q) (key : ECVRFQuer
         · exact absurd ⟨e₂, he₂', hH₂, hwr₂, s₂, hU₂, hV₂⟩ hgood
       · exact absurd ⟨e₁, he₁', hH₁, hwr₁, s₁, hU₁, hV₁⟩ hgood
     calc ((Finset.univ.filter _).card : ℝ≥0∞) * (Fintype.card C : ℝ≥0∞)⁻¹
-        ≤ 1 * (Fintype.card C : ℝ≥0∞)⁻¹ := by gcongr; exact_mod_cast hcard
+        ≤ 1 * (Fintype.card C : ℝ≥0∞)⁻¹ := by
+          gcongr
+          exact_mod_cast hcard
       _ = (Fintype.card C : ℝ≥0∞)⁻¹ := one_mul _
 
 /-- General `Q`-query bound for `ECVRFWrongOutputBad`: any adaptive randomized program making at
@@ -449,7 +437,9 @@ private theorem toOuterMeasure_ecvrfWrongOutputBad_le (ι : C ↪ ZMod G.q) {α 
       simpa only [Nat.cast_one, one_mul] using step_ecvrfWrongOutputBad_le G ι q s hgood)
     (fun _ _ _ _ _ _ => by simp)
     hQ hQ
-    (by rintro ⟨e, he, _⟩; exact List.not_mem_nil he)
+    (by
+      rintro ⟨e, he, _⟩
+      exact List.not_mem_nil he)
   simpa only [mul_zero, add_zero, div_eq_mul_inv] using h
 
 /-- **Malicious-Key Wrong-Output ROM Game**: adversary queries `RO : ECVRFQuery G → C` and outputs
@@ -482,37 +472,6 @@ noncomputable def ecvrfMaliciousUniquenessGame [DecidableEq C] (ι : C ↪ ZMod 
     let c₂' ← ProbOracleComp.query (Y, H, Gamma₂, U₂, V₂)
     return decide (G.q • H = 0 ∧ c₁ = c₁' ∧ c₂ = c₂' ∧ G.h • Gamma₁ ≠ G.h • Gamma₂)) []).map
       Prod.fst
-
-private lemma mem_of_lookup_eq_some' {Key Val : Type} [DecidableEq Key] :
-    ∀ {l : List (Key × Val)} {k : Key} {v : Val}, l.lookup k = some v → (k, v) ∈ l
-  | [], _, _, h => by simp at h
-  | (k', v') :: tl, k, v, h => by
-    by_cases hk : k = k'
-    · subst hk
-      simp only [List.lookup_cons, beq_self_eq_true, Option.some.injEq] at h
-      subst h
-      exact List.mem_cons_self
-    · simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hk] at h
-      exact List.mem_cons_of_mem _ (mem_of_lookup_eq_some' h)
-
-private lemma mem_support_memoize_lookup' {Key Val : Type} [DecidableEq Key]
-    {dist : Key → PMF Val} {key : Key} {cache cache' : List (Key × Val)} {v : Val}
-    (h : (v, cache') ∈ (memoize dist key cache).support) :
-    cache'.lookup key = some v ∧
-      ∀ k u, cache.lookup k = some u → cache'.lookup k = some u := by
-  cases hlk : cache.lookup key with
-  | some w =>
-    rw [memoize_of_some _ _ _ _ hlk, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff] at h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    exact ⟨hlk, fun _ _ hu => hu⟩
-  | none =>
-    simp only [memoize_of_none _ _ _ hlk, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-    obtain ⟨w, -, hEq⟩ := h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEq
-    refine ⟨by simp, fun k u hu => ?_⟩
-    have hne : k ≠ key := fun hk => by subst hk; exact Option.some_ne_none u (hu.symm.trans hlk)
-    simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hne, hu]
 
 private lemma ecvrfMalicious_toReal_le_of_bad (ι : C ↪ ZMod G.q)
     {prog : ProbOracleComp (fun _ : ECVRFQuery G => C) Bool} {Q : ℕ}
@@ -571,9 +530,9 @@ theorem ecvrf_maliciousKey_wrongOutput_rom_le [DecidableEq C] (ι : C ↪ ZMod G
     ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
   obtain ⟨⟨⟨Y, H, Gamma, c, s⟩, cache₀⟩, -, ⟨c', cache₁⟩, hc', hEq⟩ := hmem
   obtain ⟨hres, rfl⟩ := Prod.mk.inj hEq
-  have hlk := (mem_support_memoize_lookup' hc').1
+  have hlk := (RandomOracle.mem_support_memoize_lookup _ _ hc').1
   obtain ⟨hH0, rfl, hwr⟩ := of_decide_eq_true hres.symm
-  exact ⟨(_, c), mem_of_lookup_eq_some' hlk, G.mem_subgroup_iff_q_smul_eq_zero.mpr hH0, hwr,
+  exact ⟨(_, c), List.mem_of_lookup_eq_some hlk, G.mem_subgroup_iff_q_smul_eq_zero.mpr hH0, hwr,
     s, rfl, rfl⟩
 
 /-- **Full Malicious-Key Cofactor-Cleared ECVRF Uniqueness ROM Bound**: for ANY `Qro`-query ROM
@@ -606,14 +565,14 @@ theorem ecvrf_maliciousKey_uniqueness_rom_le [DecidableEq C] (ι : C ↪ ZMod G.
   obtain ⟨⟨⟨Y, H, ⟨Gamma₁, c₁, s₁⟩, ⟨Gamma₂, c₂, s₂⟩⟩, cache₀⟩, -,
     ⟨c₁', cache₁⟩, hc₁, ⟨c₂', cache₂⟩, hc₂, hEq⟩ := hmem
   obtain ⟨hres, rfl⟩ := Prod.mk.inj hEq
-  have hlk1 := mem_support_memoize_lookup' hc₁
-  have hlk2 := mem_support_memoize_lookup' hc₂
+  have hlk1 := RandomOracle.mem_support_memoize_lookup _ _ hc₁
+  have hlk2 := RandomOracle.mem_support_memoize_lookup _ _ hc₂
   obtain ⟨hH0, rfl, rfl, hdiff⟩ := of_decide_eq_true hres.symm
   have hHsub := G.mem_subgroup_iff_q_smul_eq_zero.mpr hH0
   by_cases h1 : G.h • Gamma₁ = G.canonicalOutput Y H
   · have h2 : G.h • Gamma₂ ≠ G.canonicalOutput Y H := fun h2 => hdiff (h1.trans h2.symm)
-    exact ⟨(_, c₂), mem_of_lookup_eq_some' hlk2.1, hHsub, h2, s₂, rfl, rfl⟩
-  · exact ⟨(_, c₁), mem_of_lookup_eq_some' (hlk2.2 _ _ hlk1.1), hHsub, h1, s₁, rfl, rfl⟩
+    exact ⟨(_, c₂), List.mem_of_lookup_eq_some hlk2.1, hHsub, h2, s₂, rfl, rfl⟩
+  · exact ⟨(_, c₁), List.mem_of_lookup_eq_some (hlk2.2.1 _ _ hlk1.1), hHsub, h1, s₁, rfl, rfl⟩
 
 /-- Canonical injective embedding of 128-bit RFC 9381 challenges `Fin (2 ^ 128)` into
 `ZMod ell25519`. -/
@@ -644,11 +603,6 @@ theorem ecvrf_ed25519_maliciousKey_uniqueness_rom_le
 
 end MaliciousKeyUniqueness
 
-private lemma pmf_uniform_unit_eq : PMF.uniformOfFintype Unit = PMF.pure () := by
-  ext u
-  cases u
-  simp [PMF.uniformOfFintype_apply]
-
 -- Checked negative witnesses: with a 1-element challenge space `C = Unit` (`ι₀ () = 0`), both
 -- `ecvrfMaliciousWrongOutputGame` and `ecvrfMaliciousUniquenessGame` are won with probability `1`.
 private example :
@@ -664,9 +618,9 @@ private example :
   have hgame : ecvrfMaliciousWrongOutputGame ed25519CofactorGroup ι₀
       (pure ((0 : Ed25519Point), Ed25519.basePoint, Ed25519.basePoint, (), 0)) = PMF.pure true := by
     unfold ecvrfMaliciousWrongOutputGame
-    simp [ProbOracleComp.runWith_query, memoize_of_none _ _ [] rfl, pmf_uniform_unit_eq,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, hcan0, Ed25519.ell25519_smul_basePoint,
-      EdDSABUFF.basePoint_not_smallOrder]
+    simp [ProbOracleComp.runWith_query, memoize_of_none _ _ [] rfl,
+      Probability.PMF.uniformOfFintype_unit, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      hcan0, Ed25519.ell25519_smul_basePoint, EdDSABUFF.basePoint_not_smallOrder]
   rw [hgame]
   apply NNReal.coe_injective
   simp [Game.coe_succProbability]
@@ -689,8 +643,8 @@ private example :
       cases u
       simp [memoize_of_some _ _ _ _ hlk, PMF.monad_pure_eq_pure]
     | none =>
-      simp [memoize_of_none _ _ _ hlk, pmf_uniform_unit_eq, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure]
+      simp [memoize_of_none _ _ _ hlk, Probability.PMF.uniformOfFintype_unit,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   have hgame : ecvrfMaliciousUniquenessGame ed25519CofactorGroup ι₀
       (pure ((0 : Ed25519Point), Ed25519.basePoint,
         ((0 : Ed25519Point), (), 0), (Ed25519.basePoint, (), 0))) = PMF.pure true := by
@@ -703,39 +657,7 @@ private example :
   apply NNReal.coe_injective
   simp [Game.coe_succProbability]
 
-/-! ### 3. Wiring Cofactor-Cleared ECVRF into `Cslib.Crypto.VRF` (`CompleteOn`, `UniqueOn`) -/
-
-/-- Cofactor-cleared ECVRF pre-output scheme wired into `Cslib.Crypto.VRF`:
-keys are `(Y = x • B, x)` with `x : ZMod G.q`, domain is `G.subgroup`, output is the
-cofactor-cleared point `h • Gamma ∈ G.subgroup`, and verification checks equality with
-`G.canonicalOutput Y H` (capturing the soundness-idealized ECVRF verifier). -/
-noncomputable def ecvrfPreScheme (G : CofactorGroup) :
-    VRF G.E (ZMod G.q) G.subgroup G.subgroup G.E where
-  keyGen := (fun x : ZMod G.q => (x.val • G.base, x)) <$> ProbComp.uniform (ZMod G.q)
-  eval x H := (⟨G.h • (x.val • H.val), G.cofactor_smul_mem_subgroup _⟩, x.val • H.val)
-  verify Y H y Gamma :=
-    decide (G.h • Gamma = y.val ∧ y.val = G.canonicalOutput Y H.val)
-
-/-- Completeness (`VRF.CompleteOn`) of `ecvrfPreScheme G` on all subgroup inputs. -/
-theorem ecvrfPreScheme_completeOn (G : CofactorGroup) :
-    (ecvrfPreScheme G).CompleteOn (fun _ _ => True) := by
-  intro pk sk hsupp H _
-  simp only [ecvrfPreScheme, ProbComp.eval_map, ProbComp.eval_uniform,
-    PMF.mem_support_map_iff] at hsupp
-  obtain ⟨x, -, hEq⟩ := hsupp
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEq
-  simp only [ecvrfPreScheme, decide_eq_true_eq]
-  exact ⟨trivial, (G.canonicalOutput_honest x H.property).symm⟩
-
-/-- Full malicious-key uniqueness (`VRF.UniqueOn (fun _ => True)`) of `ecvrfPreScheme G`: even for
-an arbitrary malicious public key `Y : G.E`, at most one cofactor-cleared output `y` verifies. -/
-theorem ecvrfPreScheme_uniqueOn (G : CofactorGroup) :
-    (ecvrfPreScheme G).UniqueOn (fun _ => True) := by
-  intro Y _ H y₁ y₂ π₁ π₂ h₁ h₂
-  simp only [ecvrfPreScheme, decide_eq_true_eq] at h₁ h₂
-  exact Subtype.ext (h₁.2.trans h₂.2.symm)
-
-/-! ### 4. Certified Uniform Strict-PPT DDH Pseudorandomness (Reusing `DLEQVRF.Security`) -/
+/-! ### 3. Certified Uniform Strict-PPT DDH Pseudorandomness (Reusing `DLEQVRF.Security`) -/
 
 /-- Challenge input given to a word-level cofactor-cleared ECVRF pseudorandomness distinguisher:
 group parameters `d`, encoded public key `pk`, encoded subgroup input `input`, raw proof point
@@ -920,18 +842,8 @@ theorem cofactor_smul_uniform_eq (F : PrimeOrderGroupFamily) (d : F.Desc) (h : �
   have hrelabel :
       (PMF.uniformOfFintype (ZMod (F.order d))).map (fun r => e r • F.generator d) =
       (PMF.uniformOfFintype (ZMod (F.order d))).map (fun r => r • F.generator d) := by
-    change (PMF.uniformOfFintype (ZMod (F.order d))).map
-      ((fun r => r • F.generator d) ∘ e) = _
-    rw [← PMF.map_comp]
-    have hbij : (PMF.uniformOfFintype (ZMod (F.order d))).map e =
-        PMF.uniformOfFintype (ZMod (F.order d)) := by
-      ext x
-      simp only [PMF.map_apply, PMF.uniformOfFintype_apply]
-      rw [tsum_eq_single (e.symm x)]
-      · simp
-      · intro b hb
-        simp [show x ≠ e b from fun h => hb (by rw [h, Equiv.symm_apply_apply])]
-    rw [hbij]
+    change (PMF.uniformOfFintype (ZMod (F.order d))).map ((fun r => r • F.generator d) ∘ e) = _
+    rw [← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv]
   simpa only [e, Equiv.mulLeft₀_apply, mul_smul] using hrelabel
 
 /-- **Single-challenge, random-input, non-adaptive programmable-ROM ECVRF pseudorandomness under
