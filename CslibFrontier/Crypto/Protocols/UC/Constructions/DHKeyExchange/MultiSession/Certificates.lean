@@ -427,7 +427,7 @@ private theorem dhMultiSim_falseBranch_step_bounds (F : DecodablePrimeOrderGroup
           (encSilentOption encBits sess0.auth.slot1.msg).length + 2 := by
   dsimp only
   obtain ⟨hsp, hmsg, hrep⟩ := duplexRouted_step_bounds p.corrupted mw (routedNetToSingle a)
-    (fun k w h => by rw [h] at ha; exact ha) { sess0.auth with secParam := p.secParam }
+    (fun k w h => by simpa [h] using ha) { sess0.auth with secParam := p.secParam }
   have hdget (j : Fin 2) :
       ({ sess0.auth with secParam := p.secParam } : DuplexState).get j = sess0.auth.get j := by
     fin_cases j <;> rfl

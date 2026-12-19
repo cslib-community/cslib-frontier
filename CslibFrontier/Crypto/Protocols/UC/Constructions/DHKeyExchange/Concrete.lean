@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # DHKE simulator call budgets, corrupted bounds, DDH transfer helpers, and `7`-query separation
@@ -137,8 +138,6 @@ theorem dhFlushBackdoor_length_le (F : DecodablePrimeOrderGroupFamily) (C : Fins
     · simp
   · simp only [h0, h1, not_false_eq_true, true_and, ↓reduceIte]
     split_ifs <;> simp
-
-scoped grind_pattern dhFlushBackdoor_length_le => (dhFlushBackdoor F C d e auth).length
 
 private theorem isQueryBounded_dhResolveExps (F : DecodablePrimeOrderGroupFamily) {orderBits : ℕ}
     (hord : ∀ d : F.Desc, (Encoding.encNat (F.order d)).length ≤ orderBits) (κ : ℕ) (d : F.Desc)
@@ -712,13 +711,15 @@ private theorem corruptRouter_fkeGroup_liftNet_support
     (fun _ ha => ⟨ha, rfl⟩)
     (fun h1 h2 ha => let h := h1 ha; ⟨(h2 h.1).1, (h2 h.1).2.trans h.2⟩)
     (fun q₀ s r hr ha => by
-      rcases q₀ with ⟨i, x⟩ | b <;>
-        · uc_norm [fkeGroup, IdealFunctionality.toProtocol, StateT.run] at hr
-          obtain rfl := (PMF.mem_support_pure_iff _ _).mp hr
-          first
-          | (cases x; · exact ⟨ha, rfl⟩
-             · fin_cases i <;> simp [KeGroupState.input, KeState.input, KeState.setReq, ha])
-          | exact ⟨(keGroupState_backdoor_mask b s ha).1, (keGroupState_backdoor_mask b s ha).2.1⟩)
+      rcases q₀ with ⟨i, x⟩ | b
+      · uc_norm [fkeGroup, IdealFunctionality.toProtocol, StateT.run] at hr
+        supp_cases hr
+        cases x
+        · exact ⟨ha, rfl⟩
+        · fin_cases i <;> simp [KeGroupState.input, KeState.input, KeState.setReq, ha]
+      · uc_norm [fkeGroup, IdealFunctionality.toProtocol, StateT.run] at hr
+        supp_cases hr
+        exact ⟨(keGroupState_backdoor_mask b s ha).1, (keGroupState_backdoor_mask b s ha).2.1⟩)
     (liftNet prog) ke hy hext
 
 private theorem execMachine_fkeGroup_inr_mask (F : DecodablePrimeOrderGroupFamily)
@@ -732,25 +733,20 @@ private theorem execMachine_fkeGroup_inr_mask (F : DecodablePrimeOrderGroupFamil
       ∀ y, y ∈ (Machine.closeEval (((execMachine (fkeGroup F gen).toProtocol S κ ∅).handle
           (.inr q)).run (sS, ke))).support →
         y.2.2.ke.external = false ∧ y.2.2.ke.key = ke.ke.key := by
+  let M := execMachine (fkeGroup F gen).toProtocol S κ ∅
+  have h1 := execMachine_handle_inr (fkeGroup F gen).toProtocol S κ ∅ q (sS, maskKeGroupState ke)
+  have h2 := execMachine_handle_inr (fkeGroup F gen).toProtocol S κ ∅ q (sS, ke)
   refine ⟨?_, fun y hy => ?_⟩
   · have hsub := corruptRouter_fkeGroup_liftNet_runFrom_mask F gen κ (((S κ ∅).handle q).run sS)
       ke hext
-    have h1 := execMachine_handle_inr (fkeGroup F gen).toProtocol S κ ∅ q
-      (sS, maskKeGroupState ke)
-    have h2 := execMachine_handle_inr (fkeGroup F gen).toProtocol S κ ∅ q (sS, ke)
     refine h1.trans ((congrArg (Equiv.prodAssoc _ _ _ <$> ·) hsub).trans ?_)
     rw [h2]
     uc_norm
-  · have h2 := execMachine_handle_inr (fkeGroup F gen).toProtocol S κ ∅ q (sS, ke)
-    have hy' : y ∈ (PMF.map (Equiv.prodAssoc _ _ _) (Machine.closeEval
-        ((corruptRouter ∅ ((fkeGroup F gen).toProtocol κ ∅)).runFrom
-          (liftNet (((S κ ∅).handle q).run sS)) ke))).support := by
-      have hy1 : y ∈ (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
-          (corruptRouter ∅ ((fkeGroup F gen).toProtocol κ ∅)).runFrom
-            (liftNet (((S κ ∅).handle q).run sS)) ke)).support :=
-        (congrArg Machine.closeEval h2) ▸ hy
-      simpa only [Machine.closeEval_map] using hy1
-    rcases (PMF.mem_support_map_iff _ _ _).mp hy' with ⟨z, hz, rfl⟩
+  · have hy1 : y ∈ (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
+        (corruptRouter ∅ ((fkeGroup F gen).toProtocol κ ∅)).runFrom
+          (liftNet (((S κ ∅).handle q).run sS)) ke)).support :=
+      (congrArg Machine.closeEval h2) ▸ hy
+    supp_cases hy1 [Machine.closeEval_map] with ⟨z, hz, rfl⟩
     exact corruptRouter_fkeGroup_liftNet_support F gen κ (((S κ ∅).handle q).run sS) ke hext z hz
 
 private theorem closeEval_fkeGroup_bind_inr_mask
@@ -793,17 +789,6 @@ private def keyCheckMaskEval {F : DecodablePrimeOrderGroupFamily}
   | .inr (.inr (.inr (some u))), .inr (.inr (.inr (some v))), true, some w => check d u v w
   | _, _, _, _ => false
 
-private theorem execMachine_fkeGroup_empty_handle_inl (F : DecodablePrimeOrderGroupFamily)
-    (gen : ℕ → ProbComp F.Desc)
-    (S : ExecAdversary 2 KeGroupInput (F.Desc ⊕ List Bool) KeBackdoor (KeGroupStatus F)
-      DhRealQ (DhRealR F))
-    (κ : ℕ) (i : Fin 2) (req : KeGroupInput) (sS : (S κ ∅).State) (ke : KeGroupState F) :
-    ((execMachine (fkeGroup F gen).toProtocol S κ ∅).handle (.inl (i, req))).run (sS, ke) =
-      let step := KeGroupState.input i req ke
-      pure (step.1, (sS, step.2)) :=
-  (execMachine_handle_inl_of_notMem (fkeGroup F gen).toProtocol S κ ∅
-    (Finset.notMem_empty i) req (sS, ke)).trans rfl
-
 private theorem closeEval_fkeGroup_queryParty_bind (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc)
     (S : ExecAdversary 2 KeGroupInput (F.Desc ⊕ List Bool) KeBackdoor (KeGroupStatus F)
@@ -817,16 +802,14 @@ private theorem closeEval_fkeGroup_queryParty_bind (F : DecodablePrimeOrderGroup
         (k (KeGroupState.input i req ke).1) (sS, (KeGroupState.input i req ke).2)) := by
   let M := execMachine (fkeGroup F gen).toProtocol S κ ∅
   let st : M.State := (sS, ke)
-  change Machine.closeEval (Prod.fst <$> M.runFrom
-      (ProbOracleComp.query (.inl (i, req)) >>= k) st) =
-    Machine.closeEval (Prod.fst <$> M.runFrom
-      (k (KeGroupState.input i req ke).1) (sS, (KeGroupState.input i req ke).2))
-  refine congrArg (fun p => Machine.closeEval (Prod.fst <$> p)) ?_
-  rw [Machine.runFrom_bind, Machine.runFrom_query]
   have h : (M.handle (.inl (i, req))).run st =
       pure ((KeGroupState.input i req ke).1, (sS, (KeGroupState.input i req ke).2)) :=
-    execMachine_fkeGroup_empty_handle_inl F gen S κ i req sS ke
-  exact (congrArg (· >>= _) h).trans (pure_bind _ _)
+    (execMachine_handle_inl_of_notMem (fkeGroup F gen).toProtocol S κ ∅
+      (Finset.notMem_empty i) req (sS, ke)).trans rfl
+  change Machine.closeEval (Prod.fst <$> M.runFrom
+      (ProbOracleComp.query (.inl (i, req)) >>= k) st) = _
+  rw [closeEval_fst_runFrom_query_bind, h]
+  uc_norm
 
 private theorem execMachine_fkeGroup_key0_runFrom (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc)
@@ -844,32 +827,17 @@ private theorem execMachine_fkeGroup_key0_runFrom (F : DecodablePrimeOrderGroupF
          | _, _ => pure false)
         (sS', ke')) =
       PMF.pure (keyCheckMaskEval check d r0 r1 (maskKeGroupState ke') ke'.ke.key) := by
-  have hpure (b : Bool) (st : KeGroupState F) : Machine.closeEval (Prod.fst <$>
-      (execMachine (fkeGroup F gen).toProtocol S κ ∅).runFrom (pure b) (sS', st)) =
-      PMF.pure b := by uc_norm
-  rcases r0 with _ | _ | _ | (_ | u) <;> try exact hpure false ke'
-  rcases r1 with _ | _ | _ | (_ | v) <;> try exact hpure false ke'
-  rw [closeEval_fkeGroup_queryParty_bind]
-  cases hout : ke'.ke.out0
-  · have hin : KeGroupState.input 0 .key ke' = (none, { ke' with ke := ke'.ke.setReq 0 }) := by
-      simp [KeGroupState.input, KeState.input, KeState.setReq, KeState.out, hout]
-    rw [hin]
-    exact (hpure false _).trans
-      (by simp [keyCheckMaskEval, maskKeGroupState, KeState.out, hout])
-  · cases hkey : ke'.ke.key with
-    | none =>
-      have hin : KeGroupState.input 0 .key ke' = (none, { ke' with ke := ke'.ke.setReq 0 }) := by
-        simp [KeGroupState.input, KeState.input, KeState.setReq, KeState.out, hout, hkey]
-      rw [hin]
-      exact (hpure false _).trans
-        (by simp [keyCheckMaskEval, maskKeGroupState, KeState.out, hkey])
-    | some w =>
-      have hin : KeGroupState.input 0 .key ke' =
-          (some (.inr w), { ke' with ke := ke'.ke.setReq 0 }) := by
-        simp [KeGroupState.input, KeState.input, KeState.setReq, KeState.out, hout, hkey]
-      rw [hin]
-      exact (hpure (check d u v w) _).trans
-        (by simp [keyCheckMaskEval, maskKeGroupState, KeState.out, hout, hkey])
+  match r0, r1 with
+  | .inr (.inr (.inr (some u))), .inr (.inr (.inr (some v))) =>
+    rw [closeEval_fkeGroup_queryParty_bind]
+    cases hout : ke'.ke.out0 <;> cases hkey : ke'.ke.key <;>
+      · simp only [KeGroupState.input, KeState.input, KeState.setReq, KeState.out,
+          keyCheckMaskEval, maskKeGroupState, hout, hkey, ↓reduceIte, Bool.false_eq_true,
+          Functor.map, Option.map]
+        uc_norm
+  | .inl _, _ | .inr (.inl _), _ | .inr (.inr (.inl _)), _ | .inr (.inr (.inr none)), _
+  | _, .inl _ | _, .inr (.inl _) | _, .inr (.inr (.inl _)) | _, .inr (.inr (.inr none)) =>
+    uc_norm [keyCheckMaskEval]
 
 private noncomputable def dhKeyCheckMaskedRun (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc)
@@ -989,22 +957,11 @@ theorem succProbability_ucGame_fkeGroup_keyCheck_le (F : DecodablePrimeOrderGrou
     · refine mul_le_mul_of_nonneg_left ?_ zero_le
       have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
       simp only [uniformKey, ProbComp.eval_uniform, pmf_norm]
-      have hbind : ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-            (S κ ∅).init.eval.bind fun sS =>
-              Machine.closeEval (Prod.fst <$>
-                (execMachine (fkeGroup F gen).toProtocol S κ ∅).runFrom
-                  (dhKeyCheckEnv F check κ aux)
-                  (sS, KeGroupState.mk d
-                    (KeState.mk κ false (some (F.encode d (c • F.generator d)))
-                      false false false false)))) =
-          ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-            (S κ ∅).init.eval.bind fun sS =>
-              (dhKeyCheckMaskedRun F gen S κ d sS).bind fun y =>
-                PMF.pure (keyCheckMaskEval check d y.1 y.2.1 y.2.2
-                  (some (F.encode d (c • F.generator d))))) :=
-        Probability.PMF.bind_congr_on_support _ _ _ fun c _ =>
-          Probability.PMF.bind_congr_on_support _ _ _ fun sS _ =>
-            closeEval_fkeGroup_keyCheckEnv_eq F gen S check aux κ d _ sS
+      have hbind := Probability.PMF.bind_congr_on_support
+        (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun c _ =>
+          Probability.PMF.bind_congr_on_support (S κ ∅).init.eval _ _ fun sS _ =>
+            closeEval_fkeGroup_keyCheckEnv_eq F gen S check aux κ d
+              (F.encode d (c • F.generator d)) sS
       refine le_of_eq_of_le (congrArg (fun p : PMF Bool => p true) hbind) ?_
       rw [PMF.bind_comm]
       refine Probability.PMF.bind_apply_le_on_support _ fun sS _ => ?_

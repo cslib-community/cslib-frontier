@@ -86,47 +86,35 @@ def duplexMultiBackdoorPort {SID : Type} {encSID : SID ↪ List Bool}
     WordPort (SubSessionBackdoor SID DuplexBackdoor) (Option (List Bool)) :=
   subSessionBackdoorPort sidDecoder duplexBackdoorPort
 
-/-- Query encoding equation for `duplexMultiPartyPort`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem duplexMultiPartyPort_query {SID : Type} {encSID : SID ↪ List Bool}
+@[simp] theorem duplexMultiPartyPort_query {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     (duplexMultiPartyPort sidDecoder).query =
       (WordPort.party (subSessionInputPort sidDecoder authInputPort)).query := rfl
 
-/-- Query encoding equation for `duplexMultiBackdoorPort`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem duplexMultiBackdoorPort_query {SID : Type} {encSID : SID ↪ List Bool}
+@[simp] theorem duplexMultiBackdoorPort_query {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     (duplexMultiBackdoorPort sidDecoder).query =
       encSubSessionBackdoor SID DuplexBackdoor encSID duplexBackdoorPort.query := by
   simp only [duplexMultiBackdoorPort, subSessionBackdoorPort]
 
-/-- Query encoding equation for `keGroupMultiInputPort`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem keGroupMultiInputPort_query (F : DecodablePrimeOrderGroupFamily)
+@[simp] theorem keGroupMultiInputPort_query (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     (keGroupMultiInputPort F descDecoder sidDecoder).query =
       encSubSessionInput SID KeGroupInput encSID (keGroupInputPort F descDecoder).query := by
   simp only [keGroupMultiInputPort, subSessionInputPort]
 
-/-- Reply encoding equation for `duplexMultiPartyPort`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem duplexMultiPartyPort_reply {SID : Type} {encSID : SID ↪ List Bool}
+@[simp] theorem duplexMultiPartyPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     (duplexMultiPartyPort sidDecoder).reply = duplexPartyPort.reply := by
   ext r
   simp [duplexMultiPartyPort, WordPort.party, subSessionInputPort]
 
-/-- Reply encoding equation for `duplexMultiBackdoorPort`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem duplexMultiBackdoorPort_reply {SID : Type} {encSID : SID ↪ List Bool}
+@[simp] theorem duplexMultiBackdoorPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     (duplexMultiBackdoorPort sidDecoder).reply = duplexBackdoorPort.reply := rfl
 
-/-- Reply encoding equation for `keGroupMultiPartyPort`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem keGroupMultiPartyPort_reply (F : DecodablePrimeOrderGroupFamily)
+@[simp] theorem keGroupMultiPartyPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (r : Option (F.Desc ⊕ List Bool)) :
     (keGroupMultiPartyPort F descDecoder sidDecoder).reply r =
@@ -178,27 +166,21 @@ abbrev dhMultiIdealNetPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : D
   WordPort.sum (keGroupMultiPartyPort F descDecoder sidDecoder)
     (keMultiBackdoorPort F descDecoder sidDecoder)
 
-/-- Query encoding equation for `dhMultiRawNetPort`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem dhMultiRawNetPort_query (F : DecodablePrimeOrderGroupFamily)
+@[simp] theorem dhMultiRawNetPort_query (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (q : DhMultiNetQ SID) :
     (dhMultiRawNetPort F descDecoder sidDecoder).query q =
       encSum encUnit (duplexMultiNetPort sidDecoder).query q := by
   simp only [dhMultiRawNetPort, WordPort.sum]
 
-/-- Reply encoding equation for `dhMultiRawNetPort`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem dhMultiRawNetPort_reply (F : DecodablePrimeOrderGroupFamily)
+@[simp] theorem dhMultiRawNetPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (r : DhNetR F) :
     (dhMultiRawNetPort F descDecoder sidDecoder).reply r =
       encSum (encSilentOption F.encDesc) (duplexMultiNetPort sidDecoder).reply r := by
   simp only [dhMultiRawNetPort, WordPort.sum]
 
-/-- Query encoding equation for `keMultiBackdoorPort`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem keMultiBackdoorPort_query (F : DecodablePrimeOrderGroupFamily)
+@[simp] theorem keMultiBackdoorPort_query (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (q : KeMultiBackdoor SID) :
     (keMultiBackdoorPort F descDecoder sidDecoder).query q =
@@ -206,16 +188,13 @@ theorem keMultiBackdoorPort_query (F : DecodablePrimeOrderGroupFamily)
         (encSubSessionBackdoor SID KeBackdoor encSID (keBackdoorPort F descDecoder).query) q := by
   simp only [keMultiBackdoorPort, subSessionBackdoorPort]
 
-/-- Reply encoding equation for `keMultiBackdoorPort`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem keMultiBackdoorPort_reply (F : DecodablePrimeOrderGroupFamily)
+@[simp] theorem keMultiBackdoorPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (r : KeGroupStatus F) :
     (keMultiBackdoorPort F descDecoder sidDecoder).reply r = encKeGroupStatus F r := by
   simp [keMultiBackdoorPort]
 
 /-- `dhMultiIdealNetPort` has the exact same `replyDecoder.decode` function as `dhIdealNetPort`. -/
-@[scoped grind =, dhkeGrind =]
 theorem dhMultiIdealNetPort_replyDecoder_decode (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (w : List Bool) :
@@ -226,7 +205,6 @@ theorem dhMultiIdealNetPort_replyDecoder_decode (F : DecodablePrimeOrderGroupFam
     keMultiBackdoorPort]
 
 /-- `dhMultiIdealNetPort` encodes backdoor replies identically to `dhIdealNetPort`. -/
-@[scoped grind =, dhke_simps, dhkeGrind =]
 theorem dhMultiIdealNetPort_reply_inr (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (st : KeGroupStatus F) :
@@ -256,15 +234,11 @@ def dhMultiSimWordCodec {SID : Type} {encSID : SID ↪ List Bool} (sidDecoder : 
   decode := (dhMultiSimStateDecoder sidDecoder).decode
   decode_enc := (dhMultiSimStateDecoder sidDecoder).decode_enc
 
-/-- `dhMultiSimWordCodec.enc` is `encDhMultiSimState encSID`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem dhMultiSimWordCodec_enc {SID : Type} {encSID : SID ↪ List Bool}
+@[simp] theorem dhMultiSimWordCodec_enc {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     (dhMultiSimWordCodec sidDecoder).enc = encDhMultiSimState encSID := by rfl
 
-/-- `dhMultiSimWordCodec.decode` is `(dhMultiSimStateDecoder sidDecoder).decode`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
-theorem dhMultiSimWordCodec_decode {SID : Type} {encSID : SID ↪ List Bool}
+@[simp] theorem dhMultiSimWordCodec_decode {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     (dhMultiSimWordCodec sidDecoder).decode = (dhMultiSimStateDecoder sidDecoder).decode := by rfl
 
@@ -279,7 +253,6 @@ theorem dhMultiSimWordCodec_normalize {SID : Type} {encSID : SID ↪ List Bool}
 
 /-- Multi-session `duplexMultiNetPort` replies encode identically to single-session
 `duplexNetPort` replies. -/
-@[scoped grind =, dhke_simps, dhkeGrind =]
 theorem duplexMultiNetPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (r : RoutedNetR (List Bool) (Option (List Bool))) :
     (duplexMultiNetPort sidDecoder).reply r = duplexNetPort.reply r := by
@@ -320,9 +293,6 @@ theorem length_routed_send_and_sid_le (F : DecodablePrimeOrderGroupFamily)
       ((dhMultiRealNetPort F descDecoder sidDecoder).query (.inr (.inr a))).length := by
     enc_len [WordPort.sum, dhMultiRawNetPort_query]
   exact ⟨h1.trans hwrap, h2.trans hwrap⟩
-
-scoped grind_pattern length_routed_send_and_sid_le =>
-  ((dhMultiRealNetPort F descDecoder sidDecoder).query (.inr (.inr a))).length
 
 /-! ### Length and polynomial-time helpers for `assocGet`, `assocSet`, and routing -/
 

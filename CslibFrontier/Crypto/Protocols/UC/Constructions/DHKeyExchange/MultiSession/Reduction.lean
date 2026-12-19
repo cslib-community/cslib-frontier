@@ -92,11 +92,11 @@ structure DhTriple : Type where
   if i = 0 then t.share0 else t.share1
 
 /-- Share `0` of a `DhTriple` is `share0`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhTriple.share_zero (t : DhTriple) : t.share 0 = t.share0 := rfl
 
 /-- Share `1` of a `DhTriple` is `share1`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhTriple.share_one (t : DhTriple) : t.share 1 = t.share1 := rfl
 
 /-- Multi-session challenge table passed from a `MultiDDHDistinguisher` into `dhMultiChallenge`. -/
@@ -228,13 +228,6 @@ attribute [local uc_norm]
   ProbOracleComp.runWith_sample ProbOracleComp.runWith_map
   OracleComp.interpret_bind OracleComp.interpret_query OracleComp.interpret_pure
 
-@[local simp] private theorem duplexState_get_zero (d : DuplexState) : d.get 0 = d.slot0 := rfl
-@[local simp] private theorem duplexState_get_one (d : DuplexState) : d.get 1 = d.slot1 := rfl
-@[local simp] private theorem duplexState_set_zero (d : DuplexState) (v : AuthSlot) :
-    d.set 0 v = { d with slot0 := v } := rfl
-@[local simp] private theorem duplexState_set_one (d : DuplexState) (v : AuthSlot) :
-    d.set 1 v = { d with slot1 := v } := rfl
-
 /-! ### General `parFinLazy` bridging helpers -/
 
 private theorem closeEval_parFinLazy_unitResource_some {SID α : Type} [DecidableEq SID]
@@ -324,26 +317,8 @@ private theorem eval_runFrom_parFinLazy_map_unitResource (F : DecodablePrimeOrde
         | params => exact ih (some (.inl d)) s0 s0' hs0 st
         | key =>
           let fl₁ := ((assocGet st sid).getD {}).setStarted i
-          have hL :
-              (((dhMultiMappedOracle F SID proj d).handle (.inl (i, ⟨sid, .key⟩))).run st >>=
-                fun r => (dhMultiMappedOracle F SID proj d).runFrom (k r.1) r.2) =
-              ProbOracleComp.query
-                  (spec := SSP.dynSessionSpec SID (fun _ : Unit => α)) (sid, ()) >>=
-                fun a => (dhMultiMappedOracle F SID proj d).runFrom
-                  (k (if fl₁.released (1 - i) then some (.inr (proj a).key) else none))
-                  (assocSet st sid fl₁) := by
-            dsimp only [dhMultiMappedOracle, StateT.run, fl₁]; rw [bind_assoc]; rfl
-          have hR :
-              (((dhMultiTupleOracle F SID d).handle (.inl (i, ⟨sid, .key⟩))).run st >>=
-                fun r => (dhMultiTupleOracle F SID d).runFrom (k r.1) r.2) =
-              ProbOracleComp.query
-                (spec := SSP.dynSessionSpec SID (fun _ : Unit => DhTriple)) (sid, ()) >>=
-                fun t => (dhMultiTupleOracle F SID d).runFrom
-                  (k (if fl₁.released (1 - i) then some (.inr t.key) else none))
-                  (assocSet st sid fl₁) := by
-            dsimp only [dhMultiTupleOracle, dhMultiMappedOracle, StateT.run, fl₁]
-            rw [bind_assoc]; rfl
-          rw [hL, hR]
+          dsimp only [dhMultiTupleOracle, dhMultiMappedOracle, StateT.run]
+          simp only [bind_assoc, pure_bind]
           exact eval_runFrom_parFinLazy_map_unitResource_step draw₁ draw₂ proj hdraw
             (γ := Option (F.Desc ⊕ List Bool)) sid
             (fun t => if fl₁.released (1 - i) then some (.inr t.key) else none)
@@ -356,32 +331,16 @@ private theorem eval_runFrom_parFinLazy_map_unitResource (F : DecodablePrimeOrde
         · exact ih (.inr (.inr (.inl none))) s0 s0' hs0 st
         · cases b with
           | leak i =>
+            dsimp only [dhMultiTupleOracle, dhMultiMappedOracle, StateT.run]
             by_cases hst : ((assocGet st sid).getD {}).started i
-            · have hL : (((dhMultiMappedOracle F SID proj d).handle
-                  (.inr (.inr (.inr (.inr ⟨sid, .leak i⟩))))).run st >>=
-                  fun r => (dhMultiMappedOracle F SID proj d).runFrom (k r.1) r.2) =
-                  ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α))
-                    (sid, ()) >>= fun a => (dhMultiMappedOracle F SID proj d).runFrom
-                      (k (.inr (.inr (.inr (some ((proj a).share i)))))) st := by
-                dsimp only [dhMultiMappedOracle, StateT.run]
-                simp only [hst, ↓reduceIte, bind_assoc]; rfl
-              have hR : (((dhMultiTupleOracle F SID d).handle
-                  (.inr (.inr (.inr (.inr ⟨sid, .leak i⟩))))).run st >>=
-                  fun r => (dhMultiTupleOracle F SID d).runFrom (k r.1) r.2) =
-                  ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => DhTriple))
-                    (sid, ()) >>= fun t => (dhMultiTupleOracle F SID d).runFrom
-                      (k (.inr (.inr (.inr (some (t.share i)))))) st := by
-                dsimp only [dhMultiTupleOracle, dhMultiMappedOracle, StateT.run]
-                simp only [hst, ↓reduceIte, bind_assoc]; rfl
-              rw [hL, hR]
+            · simp only [hst, ↓reduceIte, bind_assoc, pure_bind]
               exact eval_runFrom_parFinLazy_map_unitResource_step draw₁ draw₂ proj hdraw
                 (γ := DhMultiRealR F) sid
                 (fun t => (.inr (.inr (.inr (some (t.share i)))) : DhMultiRealR F))
                 (fun r => (dhMultiMappedOracle F SID proj d).runFrom (k r) st)
                 (fun r => (dhMultiTupleOracle F SID d).runFrom (k r) st)
                 s0 s0' hs0 (fun r t0 t0' ht0 => ih r t0 t0' ht0 st)
-            · dsimp only [dhMultiMappedOracle, dhMultiTupleOracle, StateT.run]
-              simp only [hst, Bool.false_eq_true, ↓reduceIte, pure_bind]
+            · simp only [hst, Bool.false_eq_true, ↓reduceIte, pure_bind]
               exact ih (.inr (.inr (.inr none))) s0 s0' hs0 st
           | release i => exact ih (.inr (.inr (.inr none))) s0 s0' hs0 _
 
@@ -947,8 +906,11 @@ private theorem realEmptyInv_duplex_step (F : DecodablePrimeOrderGroupFamily)
   have hr := dhMultiRealMachine_handle_inr_inr_inr F gen κ ∅ a sm auths
   rcases a with ⟨i, ⟨sid, x⟩⟩ | ⟨sid, b⟩
   · refine .inl ⟨pure (.inr (.inr (.inl none)), flMap), fun _ => (sm, auths), rfl, ?_, ?_⟩
-    · simp only [hr, Finset.notMem_empty, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]; rfl
-    · intro y hy; supp_cases hy; exact hinv
+    · simp only [hr, Finset.notMem_empty, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
+      rfl
+    · intro y hy
+      supp_cases hy
+      exact hinv
   · cases b with
     | leak i => exact realEmptyInv_duplex_leak F gen κ d sid i s0 flMap sm auths hinv
     | release i =>
@@ -958,8 +920,12 @@ private theorem realEmptyInv_duplex_step (F : DecodablePrimeOrderGroupFamily)
         ((auths sid).getD { secParam := κ })
       refine .inl ⟨pure (.inr (.inr (.inr none)), flMap'),
         fun _ => (sm, Function.update auths sid (some step.2)), rfl, ?_, ?_⟩
-      · rw [hr, ProbComp.eval_pure]; simp only [PMF.pure_map]; rfl
-      · intro y hy; supp_cases hy; exact realEmptyInv_release_preserves F i sid hinv
+      · rw [hr, ProbComp.eval_pure]
+        simp only [PMF.pure_map]
+        rfl
+      · intro y hy
+        supp_cases hy
+        exact realEmptyInv_release_preserves F i sid hinv
 
 private theorem eval_runFrom_dhMultiRealMachine_eq_parFinLazy
     (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
@@ -987,7 +953,9 @@ private theorem eval_runFrom_dhMultiRealMachine_eq_parFinLazy
               (Finset.notMem_empty i) sid (sm, auths))).trans ?_
             rw [Machine.closeEval_pure, ProbComp.eval_pure, PMF.pure_map]
             exact congrArg (fun d' => PMF.pure (some (Sum.inl d'), (sm, auths))) hinv.descEq
-          · intro y hy; supp_cases hy; exact hinv
+          · intro y hy
+            supp_cases hy
+            exact hinv
         | key =>
           obtain ⟨hkey1, hkey2⟩ := realEmptyInv_key_step F gen κ d i sid s0 flMap sm auths hinv
           refine .inr ⟨sid, _, fun e =>
@@ -1000,13 +968,17 @@ private theorem eval_runFrom_dhMultiRealMachine_eq_parFinLazy
         · refine (congrArg Machine.closeEval
             (dhMultiRealMachine_handle_inr_inl F gen κ ∅ i req sm auths)).trans ?_
           uc_norm
-        · intro y hy; supp_cases hy; exact hinv
+        · intro y hy
+          supp_cases hy
+          exact hinv
       · refine .inl ⟨pure (.inr (.inl (some d)), flMap), fun _ => (sm, auths), rfl, ?_, ?_⟩
         · refine (congrArg Machine.closeEval
             (dhMultiRealMachine_handle_inr_inr_inl F gen κ ∅ (sm, auths))).trans ?_
           rw [Machine.closeEval_pure, ProbComp.eval_pure, PMF.pure_map]
           exact congrArg (fun d' => PMF.pure (Sum.inr (Sum.inl (some d')), (sm, auths))) hinv.descEq
-        · intro y hy; supp_cases hy; exact hinv
+        · intro y hy
+          supp_cases hy
+          exact hinv
       · exact realEmptyInv_duplex_step F gen κ d a s0 flMap sm auths hinv))
     cont (fun _ => none) [] ({ secParam := κ, desc := d, sessions := [] }, fun _ => none)
     { secEq := rfl, descEq := rfl, flagsEq := fun _ => ⟨rfl, rfl, rfl, rfl⟩,
@@ -1325,7 +1297,9 @@ private theorem idealLazyInv1_duplex_step_ready (F : DecodablePrimeOrderGroupFam
       let (r, (sim1, ke1)) := dhMultiIdealDuplexStep F κ ∅ (routedNetToSingle a) e sim0 d ke0
       (assocSet s1.1 sid sim1, { ke2 with sessions := assocSet ke2.sessions sid ke1 }),
     ?_, ?_, fun y hy => idealLazyInv1_duplex_step_ready_inv F κ d a s0 s1 (s1.1, ke2) hinv y hy⟩
-  · dsimp only [dhMultiIdealExpsOracle, StateT.run]; simp only [hreq, ↓reduceIte]; rfl
+  · dsimp only [dhMultiIdealExpsOracle, StateT.run]
+    simp only [hreq, ↓reduceIte]
+    rfl
   · dsimp only [sid] at h2
     simp only [hreq, ↓reduceIte] at h2
     have hm := hinv.expsMatch sid
@@ -1336,14 +1310,18 @@ private theorem idealLazyInv1_duplex_step_ready (F : DecodablePrimeOrderGroupFam
       refine h2.trans ?_
       uc_norm [closeEval_parFinLazy_unitResource_none _ sid s0 hs0, hex]
       refine congrArg (fun fn => PMF.map fn (dhResolveExps F κ d none).eval) (funext fun e => ?_)
-      dsimp only [sim0, ke0, sid]; rw [hinv.descEq]; rfl
+      dsimp only [sim0, ke0, sid]
+      rw [hinv.descEq]
+      rfl
     | some e0 =>
       have hex : sim0.exps = some e0 := hm.1.symm.trans hs0
       dsimp only [sim0, sid] at hex
       refine h2.trans ?_
       uc_norm [closeEval_parFinLazy_unitResource_some _ sid s0 e0 hs0, hex,
         dhResolveExps_some_eq (hm.2 e0 hs0).1 (hm.2 e0 hs0).2]
-      dsimp only [sim0, ke0, sid]; rw [hinv.descEq]; rfl
+      dsimp only [sim0, ke0, sid]
+      rw [hinv.descEq]
+      rfl
 
 private theorem idealLazyInv1_duplex_step_idle (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] (κ : ℕ) (d : F.Desc)
@@ -1383,7 +1361,8 @@ private theorem idealLazyInv1_duplex_step_idle (F : DecodablePrimeOrderGroupFami
   refine ⟨pure (.inr (.inr step.1), (assocSet s1.1 sid { sim0 with auth := step.2 }, s1.2)),
     fun p => (p.1, { ke2 with sessions := sessInit }), ?_, ?_, ?_⟩
   · dsimp only [dhMultiIdealExpsOracle, StateT.run]
-    simp only [hreqF, Bool.false_eq_true, ↓reduceIte]; rfl
+    simp only [hreqF, Bool.false_eq_true, ↓reduceIte]
+    rfl
   · dsimp only [sid] at h2
     simp only [hreqF, Bool.false_eq_true, ↓reduceIte] at h2
     refine h2.trans ((congrArg (fun d' => PMF.pure
@@ -1395,11 +1374,13 @@ private theorem idealLazyInv1_duplex_step_idle (F : DecodablePrimeOrderGroupFami
     supp_cases hy
     refine ⟨rfl, hinv.secEq, hinv.extFalse, hinv.descEq, fun x => ?_, fun x => ?_⟩
     · by_cases hx : x = sid
-      · subst hx; simp [sessInit, ke0, KeGroupMultiState.emptySession]
+      · subst hx
+        simp [sessInit, ke0, KeGroupMultiState.emptySession]
       · simpa only [sessInit, KeGroupMultiState.emptySession, assocGet_assocSet_ne _ hx] using
           hinv.keEq x
     · by_cases hx : x = sid
-      · subst hx; simpa [assocGet_assocSet_self] using hinv.expsMatch sid
+      · subst hx
+        simpa [assocGet_assocSet_self] using hinv.expsMatch sid
       · simpa only [assocGet_assocSet_ne _ hx] using hinv.expsMatch x
 
 private theorem eval_runFrom_dhMultiIdeal_empty_step2_key (F : DecodablePrimeOrderGroupFamily)
@@ -1682,7 +1663,10 @@ private theorem idealLazyInv3_duplex_preserves_rel {F : DecodablePrimeOrderGroup
   · exact hno _ rfl
   · have ha : ∀ auth₁, (DuplexState.routed (fun _ _ => true) ∅ (.inr (.release i)) auth₁).2 =
         auth₁.set i (auth₁.get i).release := fun _ => rfl
-    have hst0 := hs.st0; have hst1 := hs.st1; have hr0 := hs.rel0; have hr1 := hs.rel1
+    have hst0 := hs.st0
+    have hst1 := hs.st1
+    have hr0 := hs.rel0
+    have hr1 := hs.rel1
     fin_cases i
     · by_cases hst : ((assocGet flMap sid).getD {}).started 0 <;>
         simp_all [keReq, AuthSlot.release, a₁, ke₀]
@@ -2038,7 +2022,8 @@ private theorem eval_runFrom_dhMultiIdeal_empty_step3_duplex_leak
     rw [hsh]
     exact ih _ _ _ _ _ hnext
   · have hsfl : ((assocGet flMap sid').getD {}).started j = false := by
-      rw [hst]; exact Bool.eq_false_iff.mpr hsi
+      rw [hst]
+      exact Bool.eq_false_iff.mpr hsi
     simp only [hsi, hsfl, Bool.false_eq_true, ↓reduceIte, pure_bind]
     exact ih _ _ _ _ _ hnext
 
@@ -2078,45 +2063,27 @@ private theorem eval_runFrom_dhMultiIdeal_empty_step3_duplex_ready
           fun r => (dhMultiMappedOracle F SID (dhRandomTripleOfPair F d) d).runFrom (k r.1) r.2)
           s0P)).map (fun x => x.1.1) := by
   let sid := routedNetSID a
-  obtain ⟨e0, k0, hsE0, _, hsP0, _, _, _⟩ := (hinv.sessSpec sid).active hreq
-  dsimp only [sid] at hsE0 hsP0
-  have hhand : ((dhMultiIdealExpsOracle F SID κ d true).handle (.inr (.inr (.inr a)))).run s1 =
-      (do
-        let e ← ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => DhExps))
-          (routedNetSID a, ())
-        let (r, (sim1, ke1)) := dhMultiIdealDuplexStep F κ ∅ (routedNetToSingle a) e
-          ((assocGet s1.1 (routedNetSID a)).getD { auth := { secParam := κ } }) d
-          ((assocGet s1.2 (routedNetSID a)).getD { secParam := κ, external := false, key := none })
-        pure (.inr (.inr r), (assocSet s1.1 (routedNetSID a) sim1,
-          assocSet s1.2 (routedNetSID a) ke1))) := by
-    dsimp only [dhMultiIdealExpsOracle, StateT.run]; simp only [hreq, ↓reduceIte]
-  have hL : (Machine.closeEval ((SSP.parFinLazy fun _ : SID =>
-      dhUnitResource (dhResolveExps F κ d none)).runFrom
-        (((dhMultiIdealExpsOracle F SID κ d true).handle (.inr (.inr (.inr a)))).run s1 >>=
-          fun r => (dhMultiIdealExpsOracle F SID κ d true).runFrom (k r.1) r.2) s0E)).map
-        (fun x => x.1.1) =
-      (Machine.closeEval ((SSP.parFinLazy fun _ : SID =>
-        dhUnitResource (dhResolveExps F κ d none)).runFrom
-          (let step := dhMultiIdealDuplexStep F κ ∅ (routedNetToSingle a) e0
-              ((assocGet s1.1 (routedNetSID a)).getD { auth := { secParam := κ } }) d
-              ((assocGet s1.2 (routedNetSID a)).getD
-                { secParam := κ, external := false, key := none });
-            (dhMultiIdealExpsOracle F SID κ d true).runFrom (k (.inr (.inr step.1)))
-              (assocSet s1.1 (routedNetSID a) step.2.1,
-               assocSet s1.2 (routedNetSID a) step.2.2)) s0E)).map (fun x => x.1.1) := by
-    rw [hhand]
-    uc_norm [closeEval_parFinLazy_unitResource_some _ (routedNetSID a) s0E e0 hsE0]
-    let step := dhMultiIdealDuplexStep F κ ∅ (routedNetToSingle a) e0
-      ((assocGet s1.1 (routedNetSID a)).getD { auth := { secParam := κ } }) d
-      ((assocGet s1.2 (routedNetSID a)).getD { secParam := κ, external := false, key := none })
-    exact congrArg (fun st => PMF.map (fun x => x.1.1) (Machine.closeEval
-      ((SSP.parFinLazy fun _ : SID => dhUnitResource (dhResolveExps F κ d none)).runFrom
-        ((dhMultiIdealExpsOracle F SID κ d true).runFrom (k (.inr (.inr step.1)))
-          (assocSet s1.1 (routedNetSID a) step.2.1, assocSet s1.2 (routedNetSID a) step.2.2)) st)))
-      (Function.update_eq_self_iff.mpr hsE0.symm)
-  refine hL.trans ?_
   let sim0 := (assocGet s1.1 sid).getD { auth := { secParam := κ } }
   let ke0 := (assocGet s1.2 sid).getD { secParam := κ, external := false, key := none }
+  obtain ⟨e0, k0, hsE0, _, hsP0, _, _, _⟩ := (hinv.sessSpec sid).active hreq
+  let step := dhMultiIdealDuplexStep F κ ∅ (routedNetToSingle a) e0 sim0 d ke0
+  have hhand : ((dhMultiIdealExpsOracle F SID κ d true).handle (.inr (.inr (.inr a)))).run s1 =
+      (ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => DhExps)) (sid, ()) >>=
+        fun e =>
+          let (r, (sim1, ke1)) := dhMultiIdealDuplexStep F κ ∅ (routedNetToSingle a) e sim0 d ke0
+          pure (.inr (.inr r), (assocSet s1.1 sid sim1, assocSet s1.2 sid ke1))) := by
+    dsimp only [dhMultiIdealExpsOracle, StateT.run]
+    simp only [hreq, ↓reduceIte]
+    rfl
+  trans (Machine.closeEval ((SSP.parFinLazy fun _ : SID =>
+      dhUnitResource (dhResolveExps F κ d none)).runFrom
+        ((dhMultiIdealExpsOracle F SID κ d true).runFrom (k (.inr (.inr step.1)))
+          (assocSet s1.1 sid step.2.1, assocSet s1.2 sid step.2.2)) s0E)).map (fun x => x.1.1)
+  · rw [hhand]
+    have hupd : Function.update (s0E : SID → Option DhExps) sid (some e0) = s0E :=
+      Function.update_eq_self_iff.mpr hsE0.symm
+    uc_norm [closeEval_parFinLazy_unitResource_some _ sid s0E e0 hsE0, hupd]
+  dsimp only [step, sim0, ke0, sid] at hsE0 hsP0 ⊢
   have hnext := idealLazyInv3_duplex_preserves F sid (routedNetToSingle a) hinv hreq e0 hsE0
   rcases a with ⟨i, x⟩ | ⟨sid', b⟩
   · have hr : (DuplexState.routed (fun _ _ => true) ∅ (.inl (i, x.input))
@@ -2314,7 +2281,8 @@ private theorem eval_runFrom_dhMultiIdealMachine_eq_step1 (F : DecodablePrimeOrd
   · cases inp with
     | params =>
       refine .inl ⟨pure (some (.inl d), s1), fun _ => s2, rfl, ?_, fun y hy => by
-        supp_cases hy; exact hinv⟩
+        supp_cases hy
+        exact hinv⟩
       refine (dhMultiIdealMachine_handle_inl_params F gen κ ∅ (Finset.notMem_empty i)
         sid s2.1 s2.2).trans ?_
       rw [ProbComp.eval_pure, PMF.pure_map]
@@ -2323,12 +2291,14 @@ private theorem eval_runFrom_dhMultiIdealMachine_eq_step1 (F : DecodablePrimeOrd
       obtain ⟨p, g, h1k, h2k, h3k⟩ := idealLazyInv1_key_step F gen κ d i sid s0 s1 s2 hinv
       exact .inl ⟨p, g, h1k, h2k, h3k⟩
   · refine .inl ⟨pure (.inl none, s1), fun _ => s2, rfl, ?_, fun y hy => by
-      supp_cases hy; exact hinv⟩
+      supp_cases hy
+      exact hinv⟩
     refine (congrArg Machine.closeEval
       (dhMultiIdealMachine_handle_inr_inl F gen κ ∅ i req s2)).trans ?_
     rw [Machine.closeEval_pure, ProbComp.eval_pure, PMF.pure_map]
   · refine .inl ⟨pure (.inr (.inl (some d)), s1), fun _ => s2, rfl, ?_, fun y hy => by
-      supp_cases hy; exact hinv⟩
+      supp_cases hy
+      exact hinv⟩
     refine (dhMultiIdealMachine_handle_inr_inr_inl F gen κ ∅ s2.1 s2.2).trans ?_
     rw [ProbComp.eval_pure, PMF.pure_map]
     exact congrArg (fun d' => PMF.pure (Sum.inr (Sum.inl (some d')), s2)) hinv.descEq
@@ -2557,7 +2527,7 @@ private theorem answerMultiTriples_dhMultiChallenge_eq (F : DecodablePrimeOrderG
       rw [Machine.runFrom_bind, Machine.runFrom_sample]
       simp only [bind_map_left, map_bind, OracleComp.interpret_bind, ProbOracleComp.sample,
         ProbComp.unifFin]
-      congr 1; funext c; exact ih c seen flMap
+      exact congrArg _ (funext fun c => ih c seen flMap)
     · rw [runFrom_query_bind (dhMultiChallenge F SID Q κ ∅),
         runFrom_query_bind (dhMultiTupleOracle F SID d)]
       rcases q with ⟨i, ⟨sid, inp⟩⟩ | ⟨i, req⟩ | ⟨⟨⟩ | a⟩
@@ -2565,32 +2535,28 @@ private theorem answerMultiTriples_dhMultiChallenge_eq (F : DecodablePrimeOrderG
         | params =>
           dsimp only [dhMultiChallenge, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
             queryNet, ProbOracleComp.query, answerMultiTriples]
-          simp only [map_bind, bind_assoc, pure_bind]
-          rw [OracleComp.interpret_bind, OracleComp.interpret_query]
-          simp only [OracleComp.sumHandler, pure_bind]
+          simp only [map_bind, bind_assoc, pure_bind, OracleComp.interpret_bind,
+            OracleComp.interpret_query, OracleComp.sumHandler]
           exact ih (some (.inl d)) seen flMap
         | key =>
+          let fl₁ := ((assocGet flMap sid).getD {}).setStarted i
           dsimp only [dhMultiChallenge, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run]
-          rw [map_bind, bind_assoc]; simp only [bind_assoc, pure_bind]; rw [map_bind]
+          simp only [map_bind, bind_assoc, pure_bind]
           exact answerMultiTriples_allocStep F Q κ d f seen sid
             (fun t => Prod.fst <$> (dhMultiChallenge F SID Q κ ∅).runFrom
-              (k (if (((assocGet flMap sid).getD {}).setStarted i).released (1 - i) then
-                some (.inr t.key) else none))
-              ((SSP.allocSlot (Q κ) seen sid).2,
-                assocSet flMap sid (((assocGet flMap sid).getD {}).setStarted i)))
+              (k (if fl₁.released (1 - i) then some (.inr t.key) else none))
+              ((SSP.allocSlot (Q κ) seen sid).2, assocSet flMap sid fl₁))
             (fun t => Prod.fst <$> (dhMultiTupleOracle F SID d).runFrom
-              (k (if (((assocGet flMap sid).getD {}).setStarted i).released (1 - i) then
-                some (.inr t.key) else none))
-              (assocSet flMap sid (((assocGet flMap sid).getD {}).setStarted i)))
+              (k (if fl₁.released (1 - i) then some (.inr t.key) else none))
+              (assocSet flMap sid fl₁))
             fun t => ih _ _ _
       · simp only [dhMultiChallenge, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
           answerMultiTriples, pure_bind]
         exact ih _ seen flMap
       · dsimp only [dhMultiChallenge, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
           queryNet, ProbOracleComp.query, answerMultiTriples]
-        simp only [map_bind, bind_assoc, pure_bind]
-        rw [OracleComp.interpret_bind, OracleComp.interpret_query]
-        simp only [OracleComp.sumHandler, pure_bind]
+        simp only [map_bind, bind_assoc, pure_bind, OracleComp.interpret_bind,
+          OracleComp.interpret_query, OracleComp.sumHandler]
         exact ih _ seen flMap
       · rcases a with ⟨i, req⟩ | ⟨sid, bk⟩
         · simp only [dhMultiChallenge, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
@@ -2600,7 +2566,7 @@ private theorem answerMultiTriples_dhMultiChallenge_eq (F : DecodablePrimeOrderG
           | leak i =>
             dsimp only [dhMultiChallenge, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run]
             split_ifs with hs
-            · rw [map_bind, bind_assoc]; simp only [bind_assoc, pure_bind]; rw [map_bind]
+            · simp only [map_bind, bind_assoc, pure_bind]
               exact answerMultiTriples_allocStep F Q κ d f seen sid
                 (fun t => Prod.fst <$> (dhMultiChallenge F SID Q κ ∅).runFrom
                   (k (.inr (.inr (.inr (some (t.share i))))))
@@ -2608,7 +2574,8 @@ private theorem answerMultiTriples_dhMultiChallenge_eq (F : DecodablePrimeOrderG
                 (fun t => Prod.fst <$> (dhMultiTupleOracle F SID d).runFrom
                   (k (.inr (.inr (.inr (some (t.share i)))))) flMap)
                 fun t => ih _ _ _
-            · simp only [answerMultiTriples, pure_bind]; exact ih _ seen flMap
+            · simp only [answerMultiTriples, pure_bind]
+              exact ih _ seen flMap
           | release i =>
             simp only [dhMultiChallenge, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
               answerMultiTriples, pure_bind]
@@ -2771,15 +2738,9 @@ theorem advantage_dhMulti_prog_le_of_queryBounded (F : DecodablePrimeOrderGroupF
       ProbComp.eval (D κ d (List.ofFn blocks)) =
         evalF d (fun j => dhTripleOfBlock F d (blocks j)) := by
     dsimp only [D, dhMultiMultiDDHDistinguisherProg, evalF]
-    have hch := answerMultiTriples_dhMultiChallenge_eq F Q κ d
-      (fun j => dhTripleOfBlock F d (blocks j)) (prog κ) [] []
-    have hl : List.map (dhTripleOfBlock F d) (List.ofFn blocks) =
-        List.ofFn (fun j => dhTripleOfBlock F d (blocks j)) := by
-      simp [List.map_ofFn, Function.comp_def]
-    change (answerMultiTriples (Prod.fst <$> (dhMultiChallenge F SID Q κ ∅).runFrom (prog κ)
-      ([], [])) { desc := d, triples := List.map (dhTripleOfBlock F d) (List.ofFn blocks) }).eval =
-      _
-    rw [hl, hch]; rfl
+    rw [List.map_ofFn]
+    exact congrArg ProbComp.eval (answerMultiTriples_dhMultiChallenge_eq F Q κ d
+      (fun j => dhTripleOfBlock F d (blocks j)) (prog κ) [] [])
   let gReal : Game := (gen κ).eval.bind fun d =>
     (Probability.PMF.iid (dhRealTriple F κ d).eval (Q κ + 1)).bind (evalF d)
   let gIdeal : Game := (gen κ).eval.bind fun d =>
@@ -2788,18 +2749,25 @@ theorem advantage_dhMulti_prog_le_of_queryBounded (F : DecodablePrimeOrderGroupF
     (fun n => Q n + 1) (fun _ => 1) D κ
   let mRand : Game := F.toPrimeOrderGroupFamily.multiDDHRandomGame (fun n => (gen n).eval)
     (fun n => Q n + 1) (fun _ => 1) D κ
+  have hm (law : (d : F.Desc) → PMF (F.Carrier d × List (F.Carrier d × F.Carrier d)))
+      (tlaw : F.Desc → PMF DhTriple)
+      (hmap : ∀ d, (law d).map (dhTripleOfBlock F d) = tlaw d) :
+      ((gen κ).eval.bind fun d =>
+        (Probability.PMF.iid (law d) (Q κ + 1)).bind fun blocks =>
+          ProbComp.eval (D κ d (List.ofFn blocks))) =
+        (gen κ).eval.bind fun d =>
+          (Probability.PMF.iid (tlaw d) (Q κ + 1)).bind (evalF d) := by
+    refine congrArg _ (funext fun d => ?_)
+    simp_rw [blockEq d, ← hmap d, Probability.PMF.iid_map, PMF.bind_map]
+    rfl
   have hmReal : mReal = (gen κ).eval.bind fun d =>
       (Probability.PMF.iid (dhRealTripleLaw F d) (Q κ + 1)).bind (evalF d) := by
-    simp only [mReal, PrimeOrderGroupFamily.multiDDHRealGame, pmf_norm]
-    congr 1; funext d
-    simp_rw [blockEq d, ← multiDDHRealBlockLaw_map_dhTriple F d, Probability.PMF.iid_map,
-      PMF.bind_map]; rfl
+    simpa only [mReal, PrimeOrderGroupFamily.multiDDHRealGame, pmf_norm] using
+      hm _ _ (multiDDHRealBlockLaw_map_dhTriple F)
   have hmRand : mRand = (gen κ).eval.bind fun d =>
       (Probability.PMF.iid (dhRandomTripleLaw F d) (Q κ + 1)).bind (evalF d) := by
-    simp only [mRand, PrimeOrderGroupFamily.multiDDHRandomGame, pmf_norm]
-    congr 1; funext d
-    simp_rw [blockEq d, ← multiDDHRandomBlockLaw_map_dhTriple F d, Probability.PMF.iid_map,
-      PMF.bind_map]; rfl
+    simpa only [mRand, PrimeOrderGroupFamily.multiDDHRandomGame, pmf_norm] using
+      hm _ _ (multiDDHRandomBlockLaw_map_dhTriple F)
   have hrealHop : gReal.advantage mReal ≤ 2 * (↑(Q κ + 1) : ℝ≥0) / 2 ^ κ := by
     rw [hmReal]
     peel_binds d

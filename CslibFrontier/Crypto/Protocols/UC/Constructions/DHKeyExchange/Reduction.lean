@@ -97,12 +97,12 @@ structure DhTuple (F : DecodablePrimeOrderGroupFamily) : Type where
   if i = 0 then t.share0 else t.share1
 
 /-- Share `0` projection on `DhTuple`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhTuple.share_zero {F : DecodablePrimeOrderGroupFamily} (t : DhTuple F) :
     t.share 0 = t.share0 := rfl
 
 /-- Share `1` projection on `DhTuple`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhTuple.share_one {F : DecodablePrimeOrderGroupFamily} (t : DhTuple F) :
     t.share 1 = t.share1 := rfl
 
@@ -124,11 +124,11 @@ structure DhFlags : Type where
   if i = 0 then s.started0 else s.started1
 
 /-- Party `0` started flag projection on `DhFlags`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhFlags.started_zero (s : DhFlags) : s.started 0 = s.started0 := rfl
 
 /-- Party `1` started flag projection on `DhFlags`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhFlags.started_one (s : DhFlags) : s.started 1 = s.started1 := rfl
 
 /-- Mark party `i` as started in session flags `s`. -/
@@ -136,12 +136,12 @@ theorem DhFlags.started_one (s : DhFlags) : s.started 1 = s.started1 := rfl
   if i = 0 then { s with started0 := true } else { s with started1 := true }
 
 /-- Marking party `0` started updates `started0`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhFlags.setStarted_zero (s : DhFlags) :
     s.setStarted 0 = { s with started0 := true } := rfl
 
 /-- Marking party `1` started updates `started1`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhFlags.setStarted_one (s : DhFlags) :
     s.setStarted 1 = { s with started1 := true } := rfl
 
@@ -150,15 +150,15 @@ theorem DhFlags.setStarted_one (s : DhFlags) :
   if i = 0 then s.released0 else s.released1
 
 /-- Party `0` released flag projection on `DhFlags`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhFlags.released_zero (s : DhFlags) : s.released 0 = s.released0 := rfl
 
 /-- Party `1` released flag projection on `DhFlags`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhFlags.released_one (s : DhFlags) : s.released 1 = s.released1 := rfl
 
 /-- Marking party `i` started preserves every party's released flag. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhFlags.released_setStarted (s : DhFlags) (i j : Fin 2) :
     (s.setStarted i).released j = s.released j := by
   fin_cases i <;> fin_cases j <;> rfl
@@ -168,12 +168,12 @@ theorem DhFlags.released_setStarted (s : DhFlags) (i j : Fin 2) :
   if i = 0 then { s with released0 := true } else { s with released1 := true }
 
 /-- Marking party `0` released updates `released0`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhFlags.setReleased_zero (s : DhFlags) :
     s.setReleased 0 = { s with released0 := true } := rfl
 
 /-- Marking party `1` released updates `released1`. -/
-@[simp, scoped grind =, dhke_simps, dhkeGrind =]
+@[simp, dhke_simps]
 theorem DhFlags.setReleased_one (s : DhFlags) :
     s.setReleased 1 = { s with released1 := true } := rfl
 
@@ -410,21 +410,21 @@ private theorem realEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
   · uc_norm
     rcases a with ⟨i, x⟩ | ⟨i | i⟩
     · have h0 : DuplexState.routed (fun _ _ => true) ∅ (.inl (i, x)) d = (.inl none, d) := by
-        simp only [DuplexState.routed, routedPure, routeNet, Finset.notMem_empty, ↓reduceIte]; rfl
+        simp only [DuplexState.routed, routedPure, routeNet, Finset.notMem_empty, ↓reduceIte]
+        rfl
       uc_norm [h0, realToTuple]
     · have hmi := hinv.slotMsg i
       have hlk : DuplexState.routed (fun _ _ => true) ∅ (.inr (.leak i)) d =
           (.inr (d.get i).msg, d) := rfl
       uc_norm [hlk, hmi]
       apply congrArg PMF.pure
-      cases hs : p.started i <;> fin_cases i <;> (simp_all; rfl)
+      cases hs : p.started i <;> fin_cases i <;> simp_all <;> rfl
     · have hmi := hinv.slotMsg i
       have hrl : DuplexState.routed (fun _ _ => true) ∅ (.inr (.release i)) d =
           (.inr none, d.set i (d.get i).release) := rfl
       uc_norm [hrl]
       apply congrArg PMF.pure
-      cases hs : p.started i <;> fin_cases i <;>
-        (simp_all [DhFlags.setReleased, DuplexState.get, DuplexState.set, AuthSlot.release]; rfl)
+      cases hs : p.started i <;> fin_cases i <;> simp_all [AuthSlot.release] <;> rfl
 
 private theorem realEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
     (κ : ℕ) (q : (Fin 2 × KeGroupInput) ⊕ DhRealQ) (p : DhState F) (d : DuplexState)
@@ -436,7 +436,8 @@ private theorem realEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
   have hpure {α : Type} {a : α} {t : DhState F × DuplexState} {z : α × (DhState F × DuplexState)}
       (h : z ∈ (Machine.closeEval (pure (a, t) : ProbOracleComp OracleSpec.empty _)).support) :
       z = (a, t) := by
-    supp_cases h [Machine.closeEval_pure]; rfl
+    supp_cases h [Machine.closeEval_pure]
+    rfl
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨u | a⟩⟩
   · have hi : i ∉ (∅ : Finset (Fin 2)) := Finset.notMem_empty i
     cases x with
@@ -453,8 +454,7 @@ private theorem realEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
       have hrel1 := hinv.relImp 1
       refine ⟨fun k => ?_, fun k => ?_⟩ <;> fin_cases i <;> fin_cases k <;>
         cases hs0 : p.started0 <;> cases hs1 : p.started1 <;>
-        simp_all [dhRealKeyStep, DhState.started, DhState.setStarted, DhExps.get,
-          DuplexState.get, DuplexState.set, AuthSlot.submit]
+        simp_all [dhRealKeyStep, DhState.setStarted, AuthSlot.submit]
   · rw [dhRealMachine_handle_inr_inl] at hy
     obtain rfl := hpure hy
     exact hinv
@@ -463,8 +463,10 @@ private theorem realEmpty_keep (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
     exact hinv
   · rw [dhRealMachine_handle_net_duplex] at hy
     obtain rfl := hpure hy
-    have hrel0 : ∀ i : Fin 2, (d.get i).released = true → (d.get i).msg.isSome = true :=
-      fun i h => by rw [hinv.slotMsg i, hinv.relImp i h]; rfl
+    have hrel0 : ∀ i : Fin 2, (d.get i).released = true → (d.get i).msg.isSome = true := by
+      intro i h
+      rw [hinv.slotMsg i, hinv.relImp i h]
+      rfl
     obtain ⟨hrel', hmsg', -, -, -⟩ := duplexRouted_props ∅ a d hrel0
     refine ⟨fun i => (hmsg' i (Finset.notMem_empty i)).trans (hinv.slotMsg i), fun i hr => ?_⟩
     have hm := hrel' i hr

@@ -262,9 +262,9 @@ theorem dhMultiNetReplyBounded_dummy (F : DecodablePrimeOrderGroupFamily)
   dsimp only [dummyAdversary, Machine.id, StateT.run, StateT.lift, bind_pure_comp, Functor.map]
     at hz
   uc_norm at hz
-  obtain ⟨⟨r', sP''⟩, hy, hz'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hz
-  rcases (PMF.mem_support_pure_iff _ _).mp hz' with ⟨⟨rfl, rfl⟩, rfl⟩
-  exact (hnet q sP hsP (r', sP'') hy).1
+  supp_cases hz with ⟨⟨r', sP''⟩, hy, h1, _⟩
+  obtain ⟨rfl, -⟩ := Prod.mk.inj h1
+  exact (hnet q sP hsP (r, sP'') hy).1
 
 /-- Any control port whose encoded replies are globally bounded by `advCap` satisfies
 `DhMultiNetReplyBounded` for every adversary `A`. -/
@@ -656,8 +656,7 @@ theorem succProbability_ucDummyGame_dhMultiReal_keyCheck_eq_one
         refine (congrArg Machine.closeEval ?_).trans (Machine.closeEval_pure _)
         uc_norm [m, st1, st2, st3, Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle,
           SSP.parFinLazy, dhUnitResource, StateT.run, Equiv.prodAssoc_apply, dhke_simps,
-          DhFlags.started, DhFlags.setStarted, DhFlags.released, DhFlags.setReleased,
-          DhTriple.share, Function.update_self, Function.update_idem, Option.getD_some,
+          Function.update_self, Function.update_idem, Option.getD_some,
           show ((1 : Fin 2) = 0) = False by decide, ite_false, ite_true]
     change ((Machine.closeEval ((m.handle (.inl (1, ⟨sid₀, .key⟩))).run st1)).bind _) = _
     uc_norm [hs3, hs4, hs5, hs6, hs7]
@@ -833,8 +832,9 @@ private theorem execMachine_fkeGroupMulti_runFrom_liftNet_setSidKey
             (KeGroupMultiState.backdoor F b s).2) := by
         uc_norm [P, corruptRouter_handle_inr_inr, fkeGroupMulti, IdealFunctionality.toProtocol,
           StateT.run]
-      exact (PMF.mem_support_pure_iff _ _).mp (hstep ▸ hy) ▸
-        (keGroupMultiState_backdoor_setSidKey F d sid₀ k b s ha).1
+      rw [hstep] at hy
+      supp_cases hy
+      exact (keGroupMultiState_backdoor_setSidKey F d sid₀ k b s ha).1
 
 private theorem dhMultiIdeal_keyCheck_stage_le (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] (sid₀ : SID)

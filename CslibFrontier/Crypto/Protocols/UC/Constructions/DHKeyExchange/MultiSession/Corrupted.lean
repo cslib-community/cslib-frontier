@@ -777,7 +777,10 @@ theorem dhMultiIdealMachine_handle_inr_inr_inl (F : DecodablePrimeOrderGroupFami
     (.inr (.inl ())) (sim, ke))).trans ?_
   uc_norm
   dsimp only [liftAdversary, Machine.liftRight, dhMultiSim, queryNet]
-  conv_lhs => arg 2; arg 2; dsimp only [StateT.run]
+  conv_lhs =>
+    arg 2
+    arg 2
+    dsimp only [StateT.run]
   uc_norm
   uc_norm [fkeGroupMulti, KeGroupMultiState.backdoor, StateT.run]
 
@@ -872,7 +875,10 @@ theorem closeEval_dhMultiIdealMachine_inr_inr_inr_preamble (F : DecodablePrimeOr
     (.inr (.inr a)) (sim, ke))).trans ?_
   uc_norm
   dsimp only [liftAdversary, Machine.liftRight, dhMultiSim, queryNet]
-  conv_lhs => arg 2; arg 2; dsimp only [StateT.run]
+  conv_lhs =>
+    arg 2
+    arg 2
+    dsimp only [StateT.run]
   refine congrArg (PMF.map _) ?_
   change ProbOracleComp.runWith
     (fun q (t : KeGroupMultiState F SID) => Machine.closeEval
@@ -919,10 +925,15 @@ theorem closeEval_dhMultiIdealMachine_inr_inr_inr (F : DecodablePrimeOrderGroupF
       simp [ke', sessInit, KeGroupMultiState.emptySession]
     dsimp only [dhMultiIdealDuplexStep, Function.comp_apply]
     rw [runWith_dhMultiCallBackdoors F gen κ C (routedNetSID a) _ ke' _ hcur]
-    dsimp only; uc_norm; simp only [ke', sessInit]
+    dsimp only
+    uc_norm
+    simp only [ke', sessInit]
     split_ifs with hqs
-    · rw [hqs]; simp [KeGroupMultiState.emptySession, hsec]; rfl
-    · simp [assocSet_assocSet_self, KeGroupMultiState.emptySession, hsec]; rfl
+    · rw [hqs]
+      simp only [KeGroupMultiState.emptySession, hsec, List.foldl_nil]
+      rfl
+    · simp only [assocSet_assocSet_self, KeGroupMultiState.emptySession, hsec]
+      rfl
   · uc_norm [KeGroupMultiState.emptySession, hsec]
 
 private theorem dhMultiIdealMachine_handle_inr_inr_inr (F : DecodablePrimeOrderGroupFamily)
@@ -1044,13 +1055,19 @@ private theorem realLazyInv_key_step (F : DecodablePrimeOrderGroupFamily)
     rfl
   · intro y hy
     obtain ⟨hylt, -, hy2⟩ := dhExpsUnit_support_spec F κ d sid s0 hinv.s0Lt hy
-    refine ⟨hinv.secEq, hinv.descEq, by dsimp only; rw [hinv.descEq, hinv.sessEq sid],
+    refine ⟨hinv.secEq, hinv.descEq, ?_,
       fun sid' => ?_, fun sid' => ?_, fun sid' e' he' => ?_⟩
+    · dsimp only
+      rw [hinv.descEq, hinv.sessEq sid]
     · by_cases hs' : sid' = sid
-      · subst hs'; dsimp only
-        simp only [dhke_simps, Option.getD_some]; rw [hinv.descEq, hinv.sessEq]
-      · dsimp only; simp [hs', hinv.sessEq sid']
-    · dsimp only; rw [hy2]
+      · subst hs'
+        dsimp only
+        simp only [dhke_simps, Option.getD_some]
+        rw [hinv.descEq, hinv.sessEq]
+      · dsimp only
+        simp [hs', hinv.sessEq sid']
+    · dsimp only
+      rw [hy2]
       by_cases hs' : sid' = sid
       · subst hs'
         simp only [dhke_simps, Option.getD_some, dhMultiRealKeyStep, Function.update_self]
@@ -1058,8 +1075,12 @@ private theorem realLazyInv_key_step (F : DecodablePrimeOrderGroupFamily)
       · simp [hs', Function.update_of_ne, hinv.expsEq sid']
     · rw [hy2] at he'
       by_cases hs' : sid' = sid
-      · subst hs'; simp only [Function.update_self, Option.some.injEq] at he'; subst he'; exact hylt
-      · rw [Function.update_of_ne hs'] at he'; exact hinv.s0Lt sid' e' he'
+      · subst hs'
+        simp only [Function.update_self, Option.some.injEq] at he'
+        subst he'
+        exact hylt
+      · rw [Function.update_of_ne hs'] at he'
+        exact hinv.s0Lt sid' e' he'
 
 private theorem eval_run_dhMultiRealMachine_eq_parFinLazy (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] (κ : ℕ) (C : Finset (Fin 2))
@@ -1125,7 +1146,8 @@ private theorem eval_run_dhMultiRealMachine_eq_parFinLazy (F : DecodablePrimeOrd
     · refine (dhMultiRealMachine_handle_inr_inr_inr F gen κ C a sm auths₁).trans ?_
       rcases a with ⟨i, ⟨s, x⟩⟩ | ⟨s, b⟩
       · by_cases hi : i ∈ C
-        · simp [dhMultiRealDuplexOut, hi]; rfl
+        · simp only [dhMultiRealDuplexOut, hi, ↓reduceIte]
+          rfl
         · simp [dhMultiRealDuplexOut, hi]
       · rfl
     · exact ⟨hinv.secEq, hinv.descEq, rfl, hinv.sessEq, hinv.expsEq, hinv.s0Lt⟩
@@ -1187,21 +1209,31 @@ private theorem idealLazyInv_duplex_step (F : DecodablePrimeOrderGroupFamily)
     rfl
   · intro y hy
     obtain ⟨hylt, -, hy2⟩ := dhExpsUnit_support_spec F κ d (routedNetSID a) s0 hinv.s0Lt hy
-    refine ⟨hinv.secEq, hinv.extTrue, hinv.descEq,
-      by dsimp only; rw [hsim, hinv.descEq, hinv.keEq (routedNetSID a)],
+    refine ⟨hinv.secEq, hinv.extTrue, hinv.descEq, ?_,
       fun sid' => ?_, fun sid' => ?_, fun sid' e' he' => ?_⟩
     · dsimp only
+      rw [hsim, hinv.descEq, hinv.keEq (routedNetSID a)]
+    · dsimp only
       by_cases hs' : sid' = routedNetSID a
-      · subst hs'; simp only [dhke_simps, Option.getD_some]; rw [hsim, hinv.descEq, hinv.keEq]
-      · simp only [assocGet_assocSet_ne _ hs', KeGroupMultiState.emptySession]; exact hinv.keEq sid'
-    · dsimp only; rw [hy2]
+      · subst hs'
+        simp only [dhke_simps, Option.getD_some]
+        rw [hsim, hinv.descEq, hinv.keEq]
+      · simp only [assocGet_assocSet_ne _ hs', KeGroupMultiState.emptySession]
+        exact hinv.keEq sid'
+    · dsimp only
+      rw [hy2]
       by_cases hs' : sid' = routedNetSID a
-      · subst hs'; simp [dhMultiIdealDuplexStep]
+      · subst hs'
+        simp [dhMultiIdealDuplexStep]
       · simp [hs', Function.update_of_ne, hinv.expsEq sid']
     · rw [hy2] at he'
       by_cases hs' : sid' = routedNetSID a
-      · subst hs'; simp only [Function.update_self, Option.some.injEq] at he'; subst he'; exact hylt
-      · rw [Function.update_of_ne hs'] at he'; exact hinv.s0Lt sid' e' he'
+      · subst hs'
+        simp only [Function.update_self, Option.some.injEq] at he'
+        subst he'
+        exact hylt
+      · rw [Function.update_of_ne hs'] at he'
+        exact hinv.s0Lt sid' e' he'
 
 private theorem eval_run_dhMultiIdealMachine_eq_parFinLazy_key
     (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
@@ -1234,10 +1266,13 @@ private theorem eval_run_dhMultiIdealMachine_eq_parFinLazy_key
   · refine ⟨hinv.secEq, hinv.extTrue, hinv.descEq, rfl, fun sid' => ?_,
       hinv.expsEq, hinv.s0Lt⟩
     by_cases hs' : sid' = sid
-    · subst hs'; dsimp only [keNext, ke0]
-      simp only [dhke_simps, Option.getD_some]; rw [← hinv.keEq, ← hext]
+    · subst hs'
+      dsimp only [keNext, ke0]
+      simp only [dhke_simps, Option.getD_some]
+      rw [← hinv.keEq, ← hext]
     · dsimp only [keNext]
-      simp only [assocGet_assocSet_ne _ hs', KeGroupMultiState.emptySession]; exact hinv.keEq sid'
+      simp only [assocGet_assocSet_ne _ hs', KeGroupMultiState.emptySession]
+      exact hinv.keEq sid'
 
 private theorem eval_run_dhMultiIdealMachine_eq_parFinLazy (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] (κ : ℕ) (C : Finset (Fin 2))
@@ -1255,12 +1290,12 @@ private theorem eval_run_dhMultiIdealMachine_eq_parFinLazy (F : DecodablePrimeOr
     (dhMultiIdealLazyOracle F SID κ C d false) (dhMultiIdealMachine F gen SID κ C)
     (IdealLazyInv F κ d) ?_ cont (fun _ => none) ([], [])
     ([], { secParam := κ, external := decide (C ≠ ∅), desc := d })
-    ⟨rfl, hext, rfl, rfl, fun _ => by dsimp [KeGroupMultiState.emptySession, assocGet]; rw [hext],
+    ⟨rfl, hext, rfl, rfl,
+      fun _ => by simp only [KeGroupMultiState.emptySession, assocGet, hext],
       fun _ => rfl, fun _ _ h => by cases h⟩
   intro s0 ⟨simMap, keMap⟩ ⟨sim, ke⟩ hinv q
   change KeGroupMultiState F SID at ke
-  have hsim : simMap = sim := hinv.simEq
-  subst hsim
+  obtain rfl : simMap = sim := hinv.simEq
   rcases q with ⟨i, ⟨sid, inp⟩⟩ | ⟨i, req⟩ | ⟨u | a⟩
   · by_cases hi : i ∈ C
     · exact .inl ⟨none, (simMap, keMap), (simMap, ke),
@@ -1272,8 +1307,10 @@ private theorem eval_run_dhMultiIdealMachine_eq_parFinLazy (F : DecodablePrimeOr
       | params =>
         exact .inl ⟨some (.inl d), (simMap, keMap), (simMap, ke),
           by simp [dhMultiIdealLazyOracle, StateT.run, hi],
-          by refine (dhMultiIdealMachine_handle_inl_params _ _ _ _ hi _ _ _).trans ?_
-             rw [hinv.descEq]; rfl, hinv⟩
+          (dhMultiIdealMachine_handle_inl_params F gen κ C hi sid simMap ke).trans
+            (congrArg (fun d' => PMF.pure (some (Sum.inl d' : F.Desc ⊕ List Bool), (simMap, ke)))
+              hinv.descEq),
+          hinv⟩
       | key =>
         exact .inl (eval_run_dhMultiIdealMachine_eq_parFinLazy_key F gen κ C d hext s0
           simMap keMap ke hinv i hi sid)
@@ -1283,24 +1320,27 @@ private theorem eval_run_dhMultiIdealMachine_eq_parFinLazy (F : DecodablePrimeOr
           (Machine.closeEval_pure _), hinv⟩
   · cases u
     exact .inl ⟨.inr (.inl (some d)), (simMap, keMap), (simMap, ke), rfl,
-      by refine (dhMultiIdealMachine_handle_inr_inr_inl F gen κ C simMap ke).trans ?_
-         rw [hinv.descEq]; rfl, hinv⟩
-  · have hdup := idealLazyInv_duplex_step F gen κ C hC a d s0 simMap keMap simMap ke hinv
+      (dhMultiIdealMachine_handle_inr_inr_inl F gen κ C simMap ke).trans
+        (congrArg (fun d' => PMF.pure ((Sum.inr (Sum.inl (some d')) : DhMultiRealR F),
+          (simMap, ke))) hinv.descEq),
+      hinv⟩
+  · obtain ⟨hdup1, hdup2⟩ :=
+      idealLazyInv_duplex_step F gen κ C hC a d s0 simMap keMap simMap ke hinv
     refine .inr (.inr ⟨routedNetSID a,
       fun e =>
-        let sim0 := (assocGet simMap (routedNetSID a)).getD { auth := { secParam := κ } }
-        let ke0 := (assocGet keMap (routedNetSID a)).getD
-          { secParam := κ, external := true, key := none }
-        let (r, (sim1, ke1)) := dhMultiIdealDuplexStep F κ C (routedNetToSingle a) e sim0 d ke0
+        let (r, (sim1, ke1)) := dhMultiIdealDuplexStep F κ C (routedNetToSingle a) e
+          ((assocGet simMap (routedNetSID a)).getD { auth := { secParam := κ } }) d
+          ((assocGet keMap (routedNetSID a)).getD { secParam := κ, external := true, key := none })
         ((Sum.inr (.inr r) : DhMultiRealR F),
           (assocSet simMap (routedNetSID a) sim1, assocSet keMap (routedNetSID a) ke1)),
       fun e =>
-        let sess := (assocGet simMap (routedNetSID a)).getD { auth := { secParam := κ } }
-        let ke0 := (assocGet ke.sessions (routedNetSID a)).getD ke.emptySession
-        let res := dhMultiIdealDuplexStep F κ C (routedNetToSingle a) e sess ke.desc ke0
+        let res := dhMultiIdealDuplexStep F κ C (routedNetToSingle a) e
+          ((assocGet simMap (routedNetSID a)).getD { auth := { secParam := κ } }) ke.desc
+          ((assocGet ke.sessions (routedNetSID a)).getD ke.emptySession)
         (assocSet simMap (routedNetSID a) res.2.1,
           { ke with sessions := assocSet ke.sessions (routedNetSID a) res.2.2 }),
-      by dsimp only [dhMultiIdealLazyOracle, StateT.run]; simp only [hext], hdup.1, hdup.2⟩)
+      ?_, hdup1, hdup2⟩)
+    simp only [dhMultiIdealLazyOracle, StateT.run, hext]
 
 private structure PerSessionCorrInv (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     (C : Finset (Fin 2)) (d : F.Desc) (eo : Option DhExps)
@@ -1559,7 +1599,7 @@ private theorem perSessionCorrInv_flush_step (F : DecodablePrimeOrderGroupFamily
       | false =>
         fin_cases j <;>
           · dsimp only [Fin.zero_eta, Fin.mk_one] at hj hpeer hr ⊢
-            simp only [sub_zero, sub_self] at hpeer hr
+            simp only [sub_zero, sub_self, DuplexState.get_zero, DuplexState.get_one] at hpeer hr
             simp [dhFlushBackdoor, AuthSlot.read, hj, hpeer, hr]
       | true =>
         fin_cases j <;>
@@ -1592,29 +1632,24 @@ private theorem perSessionCorrInv_duplex_syncEq (F : DecodablePrimeOrderGroupFam
         { sim.auth with secParam := κ }).get j = dpx.get j := by
     rw [dhSyncAuth_get]
     by_cases hj : j ∈ C
-    · have h1 := hinv.slotAgree j hj; have h2 := hinv.slotRelEq j
-      rcases hda : dpx.get j with ⟨m1, r1⟩; rcases hsa : sim.auth.get j with ⟨m2, r2⟩
-      fin_cases j <;> simp_all [DuplexState.get]
-    · have ⟨hsj, hsim⟩ := hinv.honestSlot j hj; have hrel := hinv.slotRelEq j
+    · have h1 := hinv.slotAgree j hj
+      have h2 := hinv.slotRelEq j
+      rcases hda : dpx.get j with ⟨m1, r1⟩
+      rcases hsa : sim.auth.get j with ⟨m2, r2⟩
+      fin_cases j <;> simp_all
+    · have ⟨hsj, hsim⟩ := hinv.honestSlot j hj
+      have hrel := hinv.slotRelEq j
       rcases hinv.reqEq with ⟨hr0, hr1⟩
-      rcases hda : dpx.get j with ⟨m1, r1⟩; rcases hsa : sim.auth.get j with ⟨m2, r2⟩
+      rcases hda : dpx.get j with ⟨m1, r1⟩
+      rcases hsa : sim.auth.get j with ⟨m2, r2⟩
       rcases heo with rfl | rfl
       · have hemp := hinv.emptyOfNone rfl
         rcases hsim with hnone | heq <;> fin_cases j <;>
-          simp_all [DuplexState.get, KeGroupStatus.req, DhSessionState.started]
+          simp_all [KeGroupStatus.req, DhSessionState.started]
       · rcases hsim with hnone | heq <;> fin_cases j <;>
           cases hs0 : sess.started0 <;> cases hs1 : sess.started1 <;>
-          simp_all [DuplexState.get, KeGroupStatus.req, DhSessionState.started, AuthSlot.submit]
-  have hsp : (dhSyncAuth F C { desc := d, req0 := ke.req0, req1 := ke.req1 } e
-      { sim.auth with secParam := κ }).secParam = dpx.secParam :=
-    (dhSyncAuth_secParam ..).trans hinv.authSec.1.symm
-  have h0 := hslot 0; have h1 := hslot 1
-  rcases dpx with ⟨sec, s0, s1⟩
-  cases hsy : dhSyncAuth F C { desc := d, req0 := ke.req0, req1 := ke.req1 } e
-      { sim.auth with secParam := κ } with
-  | mk sec' s0' s1' =>
-    rw [hsy] at hsp h0 h1
-    simpa [DuplexState.get] using ⟨hsp, h0, h1⟩
+          simp_all [KeGroupStatus.req, DhSessionState.started, AuthSlot.submit]
+  exact DuplexState.ext ((dhSyncAuth_secParam ..).trans hinv.authSec.1.symm) (hslot 0) (hslot 1)
 
 private theorem perSessionCorrInv_duplex_flush_pre (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     (C : Finset (Fin 2)) (d : F.Desc) (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
@@ -1634,11 +1669,14 @@ private theorem perSessionCorrInv_duplex_flush_pre (F : DecodablePrimeOrderGroup
     intro j w hread
     cases hrel : (dpx.get (1 - j)).released <;> cases hm0 : (dpx.get (1 - j)).msg <;>
       simp [AuthSlot.read, hrel, hm0] at hread
-    rw [AuthSlot.read, hmonoR (1 - j) hrel, hmonoM (1 - j) _ hm0]; simp [hread]
+    rw [AuthSlot.read, hmonoR (1 - j) hrel, hmonoM (1 - j) _ hm0]
+    simp [hread]
   refine ⟨fun j hj hko => ?_, fun j hj => ?_⟩
   · rcases heo with rfl | rfl
-    · rw [hinv.keOut j hj] at hko; cases hko
-    · have ho := hinv.keOut j hj; rw [hko] at ho
+    · rw [hinv.keOut j hj] at hko
+      cases hko
+    · have ho := hinv.keOut j hj
+      rw [hko] at ho
       rcases Option.isSome_iff_exists.mp ho.symm with ⟨w, hw⟩
       exact Option.isSome_iff_exists.mpr ⟨w, hmono j w hw⟩
   · rcases heo with rfl | rfl
@@ -1749,8 +1787,12 @@ private theorem corrLazyInv_duplex_step (F : DecodablePrimeOrderGroupFamily) (κ
   refine ⟨congrArg (Sum.inr ∘ Sum.inr) hout, fun sid' e' he' => ?_, fun sid' => ?_⟩
   · rw [hy2] at he'
     by_cases hs' : sid' = routedNetSID a
-    · subst hs'; simp only [Function.update_self, Option.some.injEq] at he'; subst he'; exact hylt
-    · rw [Function.update_of_ne hs'] at he'; exact hinv.1 sid' e' he'
+    · subst hs'
+      simp only [Function.update_self, Option.some.injEq] at he'
+      subst he'
+      exact hylt
+    · rw [Function.update_of_ne hs'] at he'
+      exact hinv.1 sid' e' he'
   · rw [hy2]
     rcases a with ⟨i, ⟨s, x⟩⟩ | ⟨s, b⟩
     · dsimp only [dhMultiRealDuplexOut, routedNetSID, routedNetToSingle] at hdup ⊢
@@ -1761,7 +1803,8 @@ private theorem corrLazyInv_duplex_step (F : DecodablePrimeOrderGroupFamily) (κ
       · by_cases hi : i ∈ C <;> simpa [hs', hi] using hinv.2 sid'
     · dsimp only [dhMultiRealDuplexOut, routedNetSID, routedNetToSingle] at hdup ⊢
       by_cases hs' : sid' = s
-      · subst hs'; simpa using hdup.2
+      · subst hs'
+        simpa using hdup.2
       · simpa [hs'] using hinv.2 sid'
 
 private theorem corrLazyInv_key_step (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
@@ -1788,11 +1831,16 @@ private theorem corrLazyInv_key_step (F : DecodablePrimeOrderGroupFamily) (κ : 
   refine ⟨hstep.1, fun sid' e' he' => ?_, fun sid' => ?_⟩
   · rw [hy2] at he'
     by_cases hs' : sid' = sid
-    · subst hs'; simp only [Function.update_self, Option.some.injEq] at he'; subst he'; exact hylt
-    · rw [Function.update_of_ne hs'] at he'; exact hinv.1 sid' e' he'
+    · subst hs'
+      simp only [Function.update_self, Option.some.injEq] at he'
+      subst he'
+      exact hylt
+    · rw [Function.update_of_ne hs'] at he'
+      exact hinv.1 sid' e' he'
   · rw [hy2]
     by_cases hs' : sid' = sid
-    · subst hs'; simpa using hstep.2
+    · subst hs'
+      simpa using hstep.2
     · simpa [hs'] using hinv.2 sid'
 
 private theorem corrLazyInv_step (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
@@ -1898,7 +1946,9 @@ private theorem eval_runFrom_dhMultiRealLazy_discard_eq (F : DecodablePrimeOrder
               by simp [dhMultiRealLazyOracle, StateT.run, hi],
               by simp [dhMultiRealLazyOracle, StateT.run, hi], rfl⟩
           | key => exact .inr (.inl ⟨sid, _, _,
-              by simp [dhMultiRealLazyOracle, StateT.run, hi]; rfl,
+              by
+                simp only [dhMultiRealLazyOracle, StateT.run, hi, ↓reduceIte]
+                rfl,
               by simp [dhMultiRealLazyOracle, StateT.run, hi], fun _ _ => ⟨rfl, rfl⟩⟩)
       · exact .inl ⟨.inl none, (sessMap, auths), (sessMap, auths), rfl, rfl, rfl⟩
       · exact .inl ⟨.inr (.inl (some d)), (sessMap, auths), (sessMap, auths), rfl, rfl, rfl⟩
@@ -1906,7 +1956,8 @@ private theorem eval_runFrom_dhMultiRealLazy_discard_eq (F : DecodablePrimeOrder
           .inr (.inr (dhMultiRealDuplexOut κ C a auths).1),
           (sessMap, (dhMultiRealDuplexOut κ C a auths).2),
           (sessMap, (dhMultiRealDuplexOut κ C a auths).2), ?_, ?_, rfl⟩)
-        · dsimp only [dhMultiRealLazyOracle, StateT.run]; simp only [↓reduceIte]
+        · dsimp only [dhMultiRealLazyOracle, StateT.run]
+          simp only [↓reduceIte]
         · dsimp only [dhMultiRealLazyOracle, StateT.run]
           simp only [Bool.false_eq_true, ↓reduceIte])
     cont (fun _ => none) ([], fun _ => none) ([], fun _ => none) rfl
@@ -1936,9 +1987,13 @@ private theorem eval_runFrom_dhMultiIdealLazy_discard_eq (F : DecodablePrimeOrde
               by simp [dhMultiIdealLazyOracle, StateT.run, hi],
               by simp [dhMultiIdealLazyOracle, StateT.run, hi], rfl⟩
           | key => exact .inr (.inr ⟨id, fun _ => rfl, sid, _, _, _,
-              by dsimp only [dhMultiIdealLazyOracle, StateT.run]; simp only [hi, ↓reduceIte]; rfl,
-              by dsimp only [dhMultiIdealLazyOracle, StateT.run]
-                 simp only [hi, ↓reduceIte, Bool.false_eq_true], rfl⟩)
+              by
+                dsimp only [dhMultiIdealLazyOracle, StateT.run]
+                simp only [hi, ↓reduceIte]
+                rfl,
+              by
+                dsimp only [dhMultiIdealLazyOracle, StateT.run]
+                simp only [hi, ↓reduceIte, Bool.false_eq_true], rfl⟩)
       · exact .inl ⟨.inl none, (simMap, keMap), (simMap, keMap), rfl, rfl, rfl⟩
       · exact .inl ⟨.inr (.inl (some d)), (simMap, keMap), (simMap, keMap), rfl, rfl, rfl⟩
       · exact .inr (.inl ⟨routedNetSID a, _, _, rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩))
