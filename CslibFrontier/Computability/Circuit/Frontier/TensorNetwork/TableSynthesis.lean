@@ -13,8 +13,9 @@ public import Mathlib.RingTheory.Finiteness.Defs
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.Card
+import CslibFrontier.Foundations.Data.Nat.Log
 import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.LinearAlgebra.Dimension.Free
+import Mathlib.LinearAlgebra.Dimension.Finite
 
 /-!
 # Trivalent table synthesis and finite-extension field descent
@@ -233,27 +234,25 @@ private theorem step_gates_zero_of_ne {R : Type*} [CommSemiring R] {r : ℕ}
       (∏ j : Fin r,
         if γ (.inr (.inl j)) = x (.inr j.succ) ∧ γ (.inr (.inr j)) = x (.inr j.succ)
         then 1 else 0) = 0 := by
-  by_cases hEn : γ (.inl .enA) = x (.inl ()) ∧ γ (.inl .enB) = x (.inl ())
-  · by_cases hB0 : γ (.inl .b0A) = x (.inr 0) ∧ γ (.inl .b0B) = x (.inr 0)
-    · by_cases h0 : γ (.inl .en0) = (γ (.inl .enA) && !γ (.inl .b0A))
-      · by_cases h1 : γ (.inl .en1) = (γ (.inl .enB) && γ (.inl .b0B))
-        · have hex : ∃ j : Fin r,
-              ¬ (γ (.inr (.inl j)) = x (.inr j.succ) ∧ γ (.inr (.inr j)) = x (.inr j.succ)) := by
-            by_contra! hall
-            apply hne
-            funext w
-            rcases w with t | (j | j)
-            · cases t <;> first | exact hEn.1 | exact hEn.2 | exact hB0.1 | exact hB0.2 |
-                simpa [forcedWire, hEn.1, hB0.1] using h0 |
-                simpa [forcedWire, hEn.2, hB0.2] using h1
-            · exact (hall j).1
-            · exact (hall j).2
-          obtain ⟨j, hj⟩ := hex
-          rw [Finset.prod_eq_zero (Finset.mem_univ j) (ite_eq_right hj), mul_zero]
-        · simp [h1]
-      · simp [h0]
-    · simp [hB0]
-  · simp [hEn]
+  by_contra hnz
+  have hEn : γ (.inl .enA) = x (.inl ()) ∧ γ (.inl .enB) = x (.inl ()) :=
+    by_contra fun h => hnz (by simp [h])
+  have hB0 : γ (.inl .b0A) = x (.inr 0) ∧ γ (.inl .b0B) = x (.inr 0) :=
+    by_contra fun h => hnz (by simp [h])
+  have h0 : γ (.inl .en0) = (γ (.inl .enA) && !γ (.inl .b0A)) :=
+    by_contra fun h => hnz (by simp [h])
+  have h1 : γ (.inl .en1) = (γ (.inl .enB) && γ (.inl .b0B)) :=
+    by_contra fun h => hnz (by simp [h])
+  have hall (j : Fin r) :
+      γ (.inr (.inl j)) = x (.inr j.succ) ∧ γ (.inr (.inr j)) = x (.inr j.succ) :=
+    by_contra fun h => hnz (by rw [Finset.prod_eq_zero (Finset.mem_univ j) (ite_eq_right h),
+      mul_zero])
+  refine hne (funext fun w => ?_)
+  rcases w with t | (j | j)
+  · cases t <;> first | exact hEn.1 | exact hEn.2 | exact hB0.1 | exact hB0.2 |
+      simpa [forcedWire, hEn.1, hB0.1] using h0 | simpa [forcedWire, hEn.2, hB0.2] using h1
+  · exact (hall j).1
+  · exact (hall j).2
 
 /-- Vertex type of each component in the binary-splitting step. -/
 private def stepV (V₀ V₁ : Type) (r : ℕ) : StepComp r → Type
@@ -348,60 +347,51 @@ private theorem contraction_stepNet {R : Type*} [CommSemiring R] {r : ℕ} {V₀
     (x : Unit ⊕ Fin (r + 1) → Bool) :
     (stepNet N₀ N₁).contraction x = if x (.inl ()) then f (x ∘ Sum.inr) else 1 := by
   classical
-  let B := stepB N₀ N₁
-  let assign (γ : StepWire r → Bool) (c : StepComp r) (i : StepLeg r c) : Bool :=
-    (Sum.elim (Sum.elim γ γ) x ∘ (stepLegsEquiv r).symm) ⟨c, i⟩
-  let gprod (γ : StepWire r → Bool) : R :=
-    (B (.inl .splitEn)).contraction (assign γ (.inl .splitEn)) *
-    (B (.inl .splitHead)).contraction (assign γ (.inl .splitHead)) *
-    (B (.inl .gateLo)).contraction (assign γ (.inl .gateLo)) *
-    (B (.inl .gateHi)).contraction (assign γ (.inl .gateHi)) *
-    ∏ j : Fin r, (B (.inr j)).contraction (assign γ (.inr j))
-  have hsum : (stepNet N₀ N₁).contraction x = ∑ γ : StepWire r → Bool,
-      (B (.inl .lo)).contraction (assign γ (.inl .lo)) *
-      (B (.inl .hi)).contraction (assign γ (.inl .hi)) * gprod γ := by
-    rw [stepNet, contraction_connect]
-    refine Finset.sum_congr rfl fun γ _ => ?_
+  rw [stepNet, contraction_connect]
+  have hterm (γ : StepWire r → Bool) :
+      (disjointUnion (stepB N₀ N₁)).contraction
+        (Sum.elim (Sum.elim γ γ) x ∘ (stepLegsEquiv r).symm) =
+        N₀.contraction
+            (fun i => (Sum.elim (Sum.elim γ γ) x ∘ (stepLegsEquiv r).symm) ⟨.inl .lo, i⟩) *
+        N₁.contraction
+            (fun i => (Sum.elim (Sum.elim γ γ) x ∘ (stepLegsEquiv r).symm) ⟨.inl .hi, i⟩) *
+        ((if γ (.inl .enA) = x (.inl ()) ∧ γ (.inl .enB) = x (.inl ()) then 1 else 0) *
+         (if γ (.inl .b0A) = x (.inr 0) ∧ γ (.inl .b0B) = x (.inr 0) then 1 else 0) *
+         (if γ (.inl .en0) = (γ (.inl .enA) && !γ (.inl .b0A)) then 1 else 0) *
+         (if γ (.inl .en1) = (γ (.inl .enB) && γ (.inl .b0B)) then 1 else 0) *
+         ∏ j : Fin r,
+           if γ (.inr (.inl j)) = x (.inr j.succ) ∧ γ (.inr (.inr j)) = x (.inr j.succ)
+           then 1 else 0) := by
     rw [contraction_disjointUnion, Fintype.prod_sum_type, prod_stepTag]
-    dsimp only [B, assign, gprod]
-    ac_rfl
-  rw [hsum]
-  have hgate (γ : StepWire r → Bool) : gprod γ =
-      (if γ (.inl .enA) = x (.inl ()) ∧ γ (.inl .enB) = x (.inl ()) then 1 else 0) *
-        (if γ (.inl .b0A) = x (.inr 0) ∧ γ (.inl .b0B) = x (.inr 0) then 1 else 0) *
-        (if γ (.inl .en0) = (γ (.inl .enA) && !γ (.inl .b0A)) then 1 else 0) *
-        (if γ (.inl .en1) = (γ (.inl .enB) && γ (.inl .b0B)) then 1 else 0) *
-        (∏ j : Fin r,
-          if γ (.inr (.inl j)) = x (.inr j.succ) ∧ γ (.inr (.inr j)) = x (.inr j.succ)
-          then 1 else 0) := by
-    have eval_gate {t : Bool → Bool → Bool → R} (z : Fin 3 → Bool) {p : Prop} [Decidable p]
-        (h : t (z 0) (z 1) (z 2) = if p then 1 else 0) :
-        (ternaryVertex R t).contraction z = if p then 1 else 0 :=
-      (contraction_ternaryVertex t z).trans h
-    refine congrArg₂ (· * ·) (congrArg₂ (· * ·) (congrArg₂ (· * ·) (congrArg₂ (· * ·) ?_ ?_) ?_) ?_)
-      (Finset.prod_congr rfl fun j _ => ?_) <;>
-      exact eval_gate _ (by simp only [assign, stepLegsEquiv, stepLegInv, Equiv.coe_fn_symm_mk,
-        Function.comp_apply, Sum.elim_inl, Sum.elim_inr]; split_ifs with h <;> simp [h])
+    simp only [mul_assoc]
+    refine congrArg₂ (· * ·) rfl (congrArg₂ (· * ·) rfl ?_)
+    refine congrArg₂ (· * ·) ?_ (congrArg₂ (· * ·) ?_ (congrArg₂ (· * ·) ?_ (congrArg₂ (· * ·) ?_
+      (Finset.prod_congr rfl fun j _ => ?_)))) <;>
+      exact (contraction_ternaryVertex _ _).trans (by
+        simp only [stepLegsEquiv, stepLegInv, Equiv.coe_fn_symm_mk, Function.comp_apply,
+          Sum.elim_inl, Sum.elim_inr]
+        split_ifs with h <;> simp [h])
+  simp_rw [hterm]
   rw [Finset.sum_eq_single (forcedWire x)]
-  · have h0 : (B (.inl .lo)).contraction (assign (forcedWire x) (.inl .lo)) =
-        if x (.inl ()) && !x (.inr 0) then f (Fin.cons false (x ∘ Sum.inr ∘ Fin.succ)) else 1 :=
-      (hc₀ (assign (forcedWire x) (.inl .lo))).trans rfl
-    have h1 : (B (.inl .hi)).contraction (assign (forcedWire x) (.inl .hi)) =
-        if x (.inl ()) && x (.inr 0) then f (Fin.cons true (x ∘ Sum.inr ∘ Fin.succ)) else 1 :=
-      (hc₁ (assign (forcedWire x) (.inl .hi))).trans rfl
-    have hcons : Fin.cons (x (.inr 0)) (x ∘ Sum.inr ∘ Fin.succ) = x ∘ Sum.inr := by
-      funext i; exact Fin.cases rfl (fun _ => rfl) i
-    rw [h0, h1, hgate (forcedWire x)]
-    simp only [forcedWire, and_self, ite_true, Finset.prod_const_one, mul_one]
-    cases hen : x (.inl ()) <;> cases hb : x (.inr 0) <;> simp [← hcons, hb]
+  · have hcons : Fin.cons (x (.inr 0)) (x ∘ Sum.inr ∘ Fin.succ) = x ∘ Sum.inr :=
+      funext (Fin.cases rfl fun _ => rfl)
+    have hlo : (fun i : Unit ⊕ Fin r => (Sum.elim (Sum.elim (forcedWire x) (forcedWire x)) x ∘
+        (stepLegsEquiv r).symm) ⟨.inl .lo, i⟩) ∘ Sum.inr = x ∘ Sum.inr ∘ Fin.succ := rfl
+    have hhi : (fun i : Unit ⊕ Fin r => (Sum.elim (Sum.elim (forcedWire x) (forcedWire x)) x ∘
+        (stepLegsEquiv r).symm) ⟨.inl .hi, i⟩) ∘ Sum.inr = x ∘ Sum.inr ∘ Fin.succ := rfl
+    rw [hc₀, hc₁, hlo, hhi]
+    simp only [stepLegsEquiv, stepLegInv, Equiv.coe_fn_symm_mk, Function.comp_apply,
+      Sum.elim_inl, Sum.elim_inr, forcedWire, and_self, ite_true, Finset.prod_const_one, mul_one]
+    by_cases hen : x (.inl ()) = true <;> by_cases hb : x (.inr 0) = true <;>
+      simp [hen, hb, ← hcons]
   · intro γ _ hne
-    rw [hgate γ, step_gates_zero_of_ne x hne, mul_zero]
+    rw [step_gates_zero_of_ne x hne, mul_zero]
   · simp
 
 /-- Controlled (enabled-bit) trivalent table synthesis on `Fin r`: when the enable wire is `true`
 the network contracts to `f`, and when `false` it contracts to `1`, with volume satisfying
 `N.volume + 2 * r + 12 ≤ 14 * 2 ^ r`. -/
-public theorem exists_trivalent_enabled {R : Type*} [CommSemiring R] (r : ℕ)
+private theorem exists_trivalent_enabled {R : Type*} [CommSemiring R] (r : ℕ)
     (f : (Fin r → Bool) → R) :
     ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
       (N : OpenBitNetwork R (Unit ⊕ Fin r) V E), N.Trivalent ∧
@@ -410,12 +400,9 @@ public theorem exists_trivalent_enabled {R : Type*} [CommSemiring R] (r : ℕ)
   induction r with
   | zero =>
     let N : OpenBitNetwork R (Unit ⊕ Fin 0) Unit Empty :=
-      { src := Empty.elim
-        tgt := Empty.elim
-        site _ := ()
-        tensor _ _ x := if x (.inl ()) then f Fin.elim0 else 1
-        tensor_congr _ _ _ _ := rfl
-        exterior_congr _ _ _ _ h := by rw [h (.inl ()) rfl] }
+      { src := Empty.elim, tgt := Empty.elim, site _ := (),
+        tensor _ _ x := if x (.inl ()) then f Fin.elim0 else 1,
+        tensor_congr _ _ _ _ := rfl, exterior_congr _ _ _ _ h := by rw [h (.inl ()) rfl] }
     refine ⟨Unit, Empty, inferInstance, inferInstance, inferInstance, N, ?_, ?_, fun x => ?_⟩
     · rintro ⟨⟩
       change Nat.card {e : Empty // _} + Nat.card {e : Empty // _} +
@@ -435,25 +422,6 @@ public theorem exists_trivalent_enabled {R : Type*} [CommSemiring R] (r : ℕ)
     rw [volume_stepNet, pow_succ]
     omega
 
-/-- Every Boolean-indexed table on `Fin r` over a commutative semiring has an exact trivalent
-realization of volume at most `14 * 2 ^ r`. -/
-public theorem exists_trivalent_table_fin {R : Type*} [CommSemiring R] (r : ℕ)
-    (f : (Fin r → Bool) → R) :
-    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
-      (N : OpenBitNetwork R (Fin r) V E), N.Trivalent ∧ N.volume ≤ 14 * 2 ^ r ∧
-      ∀ x, N.contraction x = f x := by
-  obtain ⟨V, E, _, _, _, A, hA, hAv, hAc⟩ := exists_trivalent_enabled (R := R) r f
-  let emb : Fin r ↪ Unit ⊕ Fin r := ⟨Sum.inr, Sum.inr_injective⟩
-  obtain ⟨N, _, _, hN, hNv, hNc⟩ := A.exists_pin hA emb (fun _ => true)
-  refine ⟨V, E, inferInstance, inferInstance, inferInstance, N, hN, by omega, fun x => ?_⟩
-  rw [hNc, hAc]
-  have h0 : Function.extend emb x (fun _ => true) (.inl ()) = true :=
-    Function.extend_apply' _ _ _ (by simp [emb])
-  have h1 : Function.extend emb x (fun _ => true) ∘ Sum.inr = x := by
-    funext i
-    exact emb.injective.extend_apply x (fun _ => true) i
-  simp [h1]
-
 /-- Every Boolean-indexed table on any finite port set `I` over a commutative semiring has an exact
 trivalent realization of volume at most `14 * 2 ^ Nat.card I`. -/
 public theorem exists_trivalent_table {R I : Type*} [CommSemiring R] [Finite I]
@@ -463,34 +431,22 @@ public theorem exists_trivalent_table {R I : Type*} [CommSemiring R] [Finite I]
       ∀ x, N.contraction x = f x := by
   let e : I ≃ Fin (Nat.card I) := Finite.equivFin I
   obtain ⟨V, E, _, _, _, A, hA, hAv, hAc⟩ :=
-    exists_trivalent_table_fin (Nat.card I) (fun y => f (y ∘ e))
-  obtain ⟨N, hN, hNv, hNc⟩ := A.exists_reindex hA e
-  refine ⟨V, E, inferInstance, inferInstance, inferInstance, N, hN, hNv.le.trans hAv, fun x => ?_⟩
-  rw [hNc, hAc]
-  congr 1
-  funext i
-  simp
+    exists_trivalent_enabled (R := R) (Nat.card I) (fun y => f (y ∘ e))
+  let emb : Fin (Nat.card I) ↪ Unit ⊕ Fin (Nat.card I) := ⟨Sum.inr, Sum.inr_injective⟩
+  obtain ⟨P, _, _, hP, hPv, hPc⟩ := A.exists_pin hA emb (fun _ => true)
+  obtain ⟨N, hN, hNv, hNc⟩ := P.exists_reindex hP e
+  refine ⟨V, E, inferInstance, inferInstance, inferInstance, N, hN, by omega, fun x => ?_⟩
+  rw [hNc, hPc, hAc, Function.extend_apply' _ _ _ (by simp [emb]), ite_eq_left rfl]
+  have h1 : Function.extend emb (x ∘ e.symm) (fun _ => true) ∘ Sum.inr = x ∘ e.symm :=
+    funext fun i => emb.injective.extend_apply _ _ i
+  rw [h1]
+  exact congrArg f (funext fun i => by simp)
 
 end TableSynthesis
 
 section FieldDescent
 
 variable {K E : Type*} [Field K] [Field E] [Algebra K E]
-
-/-- Every finite field extension admits a `K`-linear functional sending `1` to `1`, regardless of
-characteristic. -/
-public theorem exists_linearMap_one_eq_one [Module.Finite K E] :
-    ∃ π : E →ₗ[K] K, π 1 = 1 := by
-  let B := Module.finBasis K E
-  have hne : ∃ i, B.repr 1 i ≠ 0 := by
-    by_contra! hall
-    have h1 : (1 : E) = 0 := by
-      rw [← B.sum_repr 1]
-      exact Finset.sum_eq_zero fun i _ => by simp [hall i]
-    exact one_ne_zero h1
-  obtain ⟨i, hi⟩ := hne
-  refine ⟨(B.repr 1 i)⁻¹ • B.coord i, ?_⟩
-  simp [inv_mul_cancel₀ hi]
 
 /-- One local factor in the linear basis-index chain for `k + 1` vertices. -/
 private noncomputable def chainEntry {d : ℕ} (B : Module.Basis (Fin d) K E) (π : E →ₗ[K] K)
@@ -685,16 +641,6 @@ private theorem contraction_chainNetwork {I V E_edge : Type*} [Finite I] [Fintyp
       Equiv.sumArrowEquivProdArrow_symm_apply_inl, Equiv.curry_symm_apply, hα, a]
     split_ifs <;> rfl
 
-/-- Auxiliary bound `2 ^ (Nat.clog 2 d) ≤ 2 * d` for every positive `d`. -/
-private theorem two_pow_clog_le_two_mul {d : ℕ} (hd : 0 < d) : 2 ^ Nat.clog 2 d ≤ 2 * d := by
-  rcases Nat.eq_or_lt_of_le hd with rfl | hgt
-  · decide
-  · have hpos : 0 < Nat.clog 2 d := Nat.clog_pos one_lt_two hgt
-    have hlt := Nat.pow_pred_clog_lt_self 2 hgt
-    rw [Nat.pred_eq_sub_one] at hlt
-    rw [show Nat.clog 2 d = (Nat.clog 2 d - 1) + 1 by omega, pow_succ]
-    omega
-
 /-- **Finite-extension field descent (Lemma 27.1).** Given a trivalent open bit network over a
 finite field extension `E / K` and any `K`-linear functional `π : E →ₗ[K] K` with `π 1 = 1`,
 there is a trivalent network over `K` computing `π ∘ N.contraction` whose volume is at most
@@ -729,9 +675,7 @@ public theorem exists_field_descent {I V E_edge : Type*} [Finite I] [Fintype V] 
     let eE : E_edge ≃ Fin (Fintype.card E_edge) := Fintype.equivFin E_edge
     let d := Module.finrank K E
     let B := Module.finBasis K E
-    have hdpos : 0 < d := Nat.pos_of_ne_zero fun hd0 => one_ne_zero <| by
-      rw [← B.sum_repr 1]
-      exact Finset.sum_eq_zero fun i _ => by have hlt : i.val < d := i.isLt; omega
+    have hdpos : 0 < d := Module.finrank_pos
     let ℓ := Nat.clog 2 d
     have hd : d ≤ 2 ^ ℓ := Nat.le_pow_clog one_lt_two d
     let W := chainNetwork ℓ N eV eE B π
@@ -740,7 +684,7 @@ public theorem exists_field_descent {I V E_edge : Type*} [Finite I] [Fintype V] 
     refine ⟨_, _, inferInstance, inferInstance, inferInstance, M,
       trivalent_substitute W _ D hD, ?_, fun x => ?_⟩
     · have hsub := W.volume_substitute (fun _ => Equiv.refl _) D
-      have hpow : 2 ^ ℓ ≤ 2 * d := two_pow_clog_le_two_mul hdpos
+      have hpow : 2 ^ ℓ ≤ 2 * d := Nat.pow_clog_le_mul one_lt_two hdpos.ne'
       have hterm (i : Fin (k + 1)) : (D i).volume ≤ 448 * d ^ 2 := by
         have hport : Nat.card (W.Port i) ≤ 3 + 2 * ℓ :=
           (card_port_chainNetwork_le ℓ N eV eE B π i).trans
@@ -772,10 +716,12 @@ public theorem exists_field_descent_of_algebraMap {I V E_edge : Type*} [Finite I
       (M : OpenBitNetwork K I V' E'), M.Trivalent ∧
       M.volume ≤ 448 * (Module.finrank K E) ^ 2 * Nat.card V ∧
       ∀ x, M.contraction x = target x := by
-  obtain ⟨π, hπ⟩ := exists_linearMap_one_eq_one (K := K) (E := E)
-  obtain ⟨V', E', _, _, _, M, hM, hMv, hMc⟩ := exists_field_descent N hN π hπ
+  obtain ⟨π, hπ⟩ := (Algebra.linearMap K E).exists_leftInverse_of_injective
+    (LinearMap.ker_eq_bot.2 (FaithfulSMul.algebraMap_injective K E))
+  have hπ1 : π 1 = 1 := by simpa using LinearMap.congr_fun hπ (1 : K)
+  obtain ⟨V', E', _, _, _, M, hM, hMv, hMc⟩ := exists_field_descent N hN π hπ1
   refine ⟨V', E', inferInstance, inferInstance, inferInstance, M, hM, hMv, fun x => ?_⟩
-  rw [hMc, hval, Algebra.algebraMap_eq_smul_one, map_smul, hπ, smul_eq_mul, mul_one]
+  rw [hMc, hval, Algebra.algebraMap_eq_smul_one, map_smul, hπ1, smul_eq_mul, mul_one]
 
 end FieldDescent
 

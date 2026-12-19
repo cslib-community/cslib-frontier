@@ -12,10 +12,14 @@ public import CslibFrontier.Computability.Circuit.Boolean.CompareSwap
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.ManyListTransfer
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.ColumnSort
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PowerSubstitution
-public import Mathlib.FieldTheory.Finite.Extension
+public import Mathlib.LinearAlgebra.Dimension.Finrank
+public import Mathlib.RingTheory.Finiteness.Defs
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.TablePowerSorting
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TableSynthesis
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import Mathlib.FieldTheory.Finite.Extension
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -48,82 +52,22 @@ Adapts `OAI.LinearAlgebra.MatrixExponent.Lookup.Network`, `Shaving.FieldStage`, 
 * `OpenBitNetwork.exists_network_power_of_sorter`: Lemma 16.2 batched lookup substitution.
 * `OpenBitNetwork.exists_finite_extension_window`: finite extension `K / L / F` with polynomial
   cardinality window and `O(log h)` degree over `F`.
-* `OpenBitNetwork.hasTensorPowerCompression_of_arityReduction`: derives
+* `OpenBitNetwork.hasTensorPowerCompression_of_arityReduction`: conditional step deriving
   `HasTensorPowerCompression F` from `HasSortingGraph F p` (`1 < p < 2`) and
-  `HasArityReduction F`.
-* `OpenBitNetwork.nine_quarters_le_omega_of_sorting_and_arityReduction`: end-to-end native
-  reduction for `9 / 4 ≤ omega F`.
+  `HasArityReduction F` (both open in `#9127`).
+* `OpenBitNetwork.nine_quarters_le_omega_of_sorting_and_arityReduction`: conditional reduction step
+  for `9 / 4 ≤ omega F` from sorting graphs and arity reduction under `omega F < 9 / 4` together
+  with `TaggedPermutationHard F` (all open in `#9127` / `#8448`).
 -/
 
 namespace Cslib.Circuits.Frontier.OpenBitNetwork
 
 open Filter Cslib.Circuits.Boolean Cslib.Circuits.Frontier.Compiler
 
-section IncidenceCost
-
-variable {R I V E : Type*} [Finite I] [Finite V] [Finite E]
-
-/-- Total vertex-and-incidence cost `|V| + 2|E| + |I|` of an open bit network. -/
-@[expose] public noncomputable def incidenceCost (_ : OpenBitNetwork R I V E) : ℕ :=
-  Nat.card V + 2 * Nat.card E + Nat.card I
-
-/-- `incidenceCost` equals `∑ v, (1 + Nat.card (N.Port v))`. -/
-public theorem incidenceCost_eq_sum_port [Fintype V] (N : OpenBitNetwork R I V E) :
-    N.incidenceCost = ∑ v : V, (1 + Nat.card (N.Port v)) := by
-  rw [Finset.sum_add_distrib, N.sum_card_port, Finset.sum_const, Finset.card_univ, smul_eq_mul,
-    mul_one, ← Nat.card_eq_fintype_card, incidenceCost, add_assoc]
-
-/-- The exterior-and-vertex size never exceeds `incidenceCost`. -/
-public theorem size_le_incidenceCost (N : OpenBitNetwork R I V E) :
-    N.size ≤ N.incidenceCost := by
-  simp only [size, incidenceCost]
-  omega
-
-/-- The volume never exceeds `incidenceCost`. -/
-public theorem volume_le_incidenceCost (N : OpenBitNetwork R I V E) :
-    N.volume ≤ N.incidenceCost := by
-  simp only [volume, incidenceCost]
-  omega
-
-/-- `incidenceCost` is at most twice the volume. -/
-public theorem incidenceCost_le_two_mul_volume (N : OpenBitNetwork R I V E) :
-    N.incidenceCost ≤ 2 * N.volume := by
-  simp only [volume, incidenceCost]
-  omega
-
-/-- In a trivalent network, `incidenceCost` is at most four times `size`. -/
-public theorem Trivalent.incidenceCost_le_four_mul_size {N : OpenBitNetwork R I V E}
-    (hN : N.Trivalent) : N.incidenceCost ≤ 4 * N.size := by
-  classical
-  let := Fintype.ofFinite V
-  rw [N.incidenceCost_eq_sum_port]
-  have hsum : ∑ v : V, (1 + Nat.card (N.Port v)) ≤ ∑ _ : V, 4 :=
-    Finset.sum_le_sum fun v _ => by
-      have hv : Nat.card (N.Port v) ≤ 3 := hN.arityLE v
-      omega
-  calc
-    ∑ v : V, (1 + Nat.card (N.Port v)) ≤ 4 * Nat.card V := by
-      simpa [Finset.sum_const, Finset.card_univ, smul_eq_mul, Nat.card_eq_fintype_card,
-        mul_comm] using hsum
-    _ ≤ 4 * N.size := Nat.mul_le_mul_left 4 (by simp only [size]; omega)
-
-/-- Exterior relabelling leaves `incidenceCost` unchanged. -/
-@[simp] public theorem incidenceCost_relabelExterior {J : Type*} [Finite J]
-    (N : OpenBitNetwork R I V E) (legs : J ≃ I) :
-    (N.relabelExterior legs).incidenceCost = N.incidenceCost := by
-  simp only [incidenceCost, Nat.card_congr legs]
-
-/-- Mapping scalars by a semiring homomorphism leaves `incidenceCost` unchanged. -/
-@[simp] public theorem incidenceCost_map {S : Type*} [NonAssocSemiring R] [NonAssocSemiring S]
-    (N : OpenBitNetwork R I V E) (f : R →+* S) :
-    (N.map f).incidenceCost = N.incidenceCost := rfl
-
-end IncidenceCost
-
 section BatchedLookup
 
 /-- Scalar base change preserves function-graph realizability and its size budget. -/
-public theorem hasGraphNetwork_map {R S : Type*} [CommSemiring R] [CommSemiring S]
+private theorem hasGraphNetwork_map {R S : Type*} [CommSemiring R] [CommSemiring S]
     {I J : Type} [Finite I] [Finite J] {f : (I → Bool) → J → Bool} {s : ℕ}
     (hf : HasGraphNetwork R f s) (φ : R →+* S) : HasGraphNetwork S f s := by
   obtain ⟨V, E, _, _, _, N, hN, hs, hval⟩ := hf
@@ -137,14 +81,6 @@ public theorem hasGraphNetwork_map {R S : Type*} [CommSemiring R] [CommSemiring 
   ∃ C : ℝ, 0 < C ∧ ∀ a : ℕ, ∃ s : ℕ,
     HasGraphNetwork R (@sortRecordBits (2 ^ (a + 1)) (a + (1 + (a + 1))) (lexOrder _)) s ∧
     (s : ℝ) ≤ C * (2 : ℝ) ^ a * (1 + (a : ℝ)) ^ p
-
-/-- A sorting-graph bound transfers along any semiring homomorphism. -/
-public theorem HasSortingGraph.map {R S : Type} [CommSemiring R] [CommSemiring S] {p : ℝ}
-    (h : HasSortingGraph R p) (φ : R →+* S) : HasSortingGraph S p := by
-  obtain ⟨C, hC, hs⟩ := h
-  refine ⟨C, hC, fun a => ?_⟩
-  obtain ⟨s, hg, hle⟩ := hs a
-  exact ⟨s, hasGraphNetwork_map hg φ, hle⟩
 
 private theorem local_lookup_cost {C₀ p : ℝ} (hC₀ : 0 < C₀) (hp : 1 ≤ p) {t u s v : ℕ}
     (ht : t ≤ u) (hs : (s : ℝ) ≤ C₀ * (2 : ℝ) ^ t * (1 + (t : ℝ)) ^ p)
@@ -379,20 +315,15 @@ end FieldWindow
 
 section ShavingIteration
 
-private theorem tendsto_height : Tendsto (fun n : ℕ => (Nat.clog 2 n : ℝ)) atTop atTop := by
-  have h : Tendsto (Nat.clog 2) atTop atTop := by
-    refine tendsto_atTop.2 fun k => ?_
-    filter_upwards [eventually_gt_atTop (2 ^ k)] with n hn
-    exact ((Nat.lt_clog_iff_pow_lt (by decide)).2 hn).le
-  exact tendsto_natCast_atTop_atTop.comp h
-
 /-- Tables with arity bounded by `√(⌈log₂ n⌉)` fit into batches of size `2 ^ u ≤ n ^ ε` for every
 positive `ε` and sufficiently large `n`. -/
-public theorem two_pow_le_rpow_of_le_sqrt_clog {ε : ℝ} (hε : 0 < ε) :
+private theorem two_pow_le_rpow_of_le_sqrt_clog {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop, ∀ u : ℕ, (u : ℝ) ≤ (Nat.clog 2 n : ℝ) ^ (1 / 2 : ℝ) →
       (2 : ℝ) ^ u ≤ (n : ℝ) ^ ε := by
-  filter_upwards [eventually_gt_atTop 1, tendsto_height.eventually_ge_atTop 2,
-    (Real.tendsto_sqrt_atTop.comp tendsto_height).eventually_ge_atTop (2 / ε)]
+  have ht : Tendsto (fun n : ℕ => (Nat.clog 2 n : ℝ)) atTop atTop :=
+    tendsto_natCast_atTop_atTop.comp (Nat.tendsto_clog_atTop one_lt_two)
+  filter_upwards [eventually_gt_atTop 1, ht.eventually_ge_atTop 2,
+    (Real.tendsto_sqrt_atTop.comp ht).eventually_ge_atTop (2 / ε)]
     with n hn hh hs u hu
   let H := Nat.clog 2 n
   change 2 / ε ≤ Real.sqrt H at hs
@@ -415,15 +346,8 @@ public theorem two_pow_le_rpow_of_le_sqrt_clog {ε : ℝ} (hε : 0 < ε) :
       apply Real.rpow_le_rpow (by positivity) _ hε.le
       exact_mod_cast (Nat.pow_pred_clog_lt_self (b := 2) hn).le
 
-private theorem log_sq_le_rpow (C : ℝ) {ε : ℝ} (hε : 0 < ε) :
-    ∀ᶠ h : ℝ in atTop, C * (Real.log h) ^ 2 ≤ h ^ ε := by
-  have hl := (isLittleO_log_rpow_rpow_atTop 2 hε).const_mul_left C
-  filter_upwards [eventually_ge_atTop 0, hl.eventuallyLE] with h hh hle
-  rw [Real.rpow_two, Real.norm_of_nonneg (Real.rpow_nonneg hh ε)] at hle
-  exact (le_abs_self _).trans hle
-
 /-- Abstract one-stage arity reduction hypothesis for quantitative shaving iteration. -/
-@[expose] public def ShavingStage (R : ℕ → ℕ → ℕ → ℕ → Prop) (n e J : ℕ) (β δ a ξ : ℝ) : Prop :=
+private def ShavingStage (R : ℕ → ℕ → ℕ → ℕ → Prop) (n e J : ℕ) (β δ a ξ : ℝ) : Prop :=
   let h : ℝ := Nat.clog 2 n
   ∀ j d s u M : ℕ, j < J → 1 ≤ d → R j d s u →
     (u : ℝ) ≤ h ^ (β + (1 + δ) * a * j) →
@@ -472,7 +396,7 @@ private theorem shave_budget {m n e d h η x a : ℝ} (hn : 1 ≤ n) (hne : n �
     exact hzM
 
 /-- Multi-stage induction iterating `ShavingStage` for `J` rounds under a descending envelope. -/
-public theorem exists_shave_stages {R : ℕ → ℕ → ℕ → ℕ → Prop} {n m e J : ℕ}
+private theorem exists_shave_stages {R : ℕ → ℕ → ℕ → ℕ → Prop} {n m e J : ℕ}
     {β δ a ξ η : ℝ} (ha : 0 < a) (hd : δ ≤ 1) (hξ : 0 < ξ)
     (hroom : 2 * a + (1 - δ) * a * J ≤ η) (hcard : ξ * J ≤ 1 / 40)
     (hn : 1 ≤ n) (hne : n ≤ e) (hfour : 4 ≤ (n : ℝ) ^ (1 / 40 : ℝ))
@@ -551,7 +475,7 @@ private theorem shave_lookup_cost {s u m d : ℕ} {C h ρ γ x b : ℝ}
 
 /-- Quantitative shaving compression theorem: chooses stage exponents and threshold uniformly in
 the input tensor, reducing tensor-power compression to `ShavingStage` plus final lookup/descent. -/
-public theorem exists_shave_compression {ρ η : ℝ} (hρ : 0 < ρ) (hρ' : ρ < 1) (hη : 0 < η) :
+private theorem exists_shave_compression {ρ η : ℝ} (hρ : 0 < ρ) (hρ' : ρ < 1) (hη : 0 < η) :
     ∃ γ δ β : ℝ, 0 < γ ∧ 0 < δ ∧ δ ≤ 1 / 10 ∧ 0 < β ∧ β ≤ 1 / 2 ∧
     ∀ α : ℝ, 0 < α → ∃ (a : ℝ) (J : ℕ), 0 < a ∧ a < α ∧ 0 < J ∧
       β + (1 + δ) * a * J ≤ 1 / 2 ∧
@@ -608,12 +532,16 @@ public theorem exists_shave_compression {ρ η : ℝ} (hρ : 0 < ρ) (hρ' : ρ 
   have hξ : 0 < ξ := by unfold ξ; positivity
   have hξJ : ξ * J = min (κ / 2) (1 / 40) := div_mul_cancel₀ _ hJ₀.ne'
   refine ⟨ξ, hξ, fun C hC => ?_⟩
+  have ht : Tendsto (fun n : ℕ => (Nat.clog 2 n : ℝ)) atTop atTop :=
+    tendsto_natCast_atTop_atTop.comp (Nat.tendsto_clog_atTop one_lt_two)
   have hfour : ∀ᶠ n : ℕ in atTop, 4 ≤ (n : ℝ) ^ (1 / 40 : ℝ) :=
     ((tendsto_rpow_atTop (by norm_num)).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop 4
-  filter_upwards [eventually_ge_atTop 1, tendsto_height.eventually_ge_atTop 1, hfour,
-    ((tendsto_rpow_atTop hβ).comp tendsto_height).eventually_ge_atTop 3,
-    two_pow_le_rpow_of_le_sqrt_clog (half_pos hκ),
-    tendsto_height.eventually (log_sq_le_rpow (4 * (2 : ℝ) ^ ρ * C) hγ)]
+  have hlog : ∀ᶠ h : ℝ in atTop, (4 * (2 : ℝ) ^ ρ * C) * (Real.log h) ^ 2 ≤ h ^ γ := by
+    simpa only [Real.rpow_two] using
+      Real.eventually_mul_log_rpow_le_rpow (4 * (2 : ℝ) ^ ρ * C) 2 hγ
+  filter_upwards [eventually_ge_atTop 1, ht.eventually_ge_atTop 1, hfour,
+    ((tendsto_rpow_atTop hβ).comp ht).eventually_ge_atTop 3,
+    two_pow_le_rpow_of_le_sqrt_clog (half_pos hκ), ht.eventually hlog]
     with n hn hh hf hthree hbatch hcost m e T R hne hm hT hinit hstage hfinish
   let h : ℝ := Nat.clog 2 n
   have hn₁ : 1 ≤ (n : ℝ) := by exact_mod_cast hn
@@ -643,19 +571,17 @@ end ShavingIteration
 
 section CompressionBridge
 
-/-- Realizing a single `OpenBitNetwork` over `F` as a `d = 1` trivalent power over `F` and a
-`d = 1` labeled power over any extension `K / F`. -/
-private theorem hasLabeledPower_one_map {F K : Type} [Field F] [Field K] [Algebra F K]
-    {I V E : Type} [Finite I] [Fintype V] [Fintype E] [DecidableEq E]
-    (N : OpenBitNetwork F I V E) (hN : N.Trivalent) (B : ℕ) :
-    HasLabeledPower (fun x => algebraMap F K (N.contraction x)) 1 B N.incidenceCost 3 := by
-  let e : Fin 1 × I ≃ I := (Equiv.prodCongr finOneEquiv (Equiv.refl I)).trans (Equiv.punitProd I)
-  let N' := (N.map (algebraMap F K)).relabelExterior e
-  refine ⟨V, E, inferInstance, inferInstance, inferInstance, N',
-    ArityLE.relabelExterior (N.map (algebraMap F K)) e (hN.map _).arityLE,
-    ((hN.map _).hasDictionaryBound B).relabelExterior e, by simp [N'], fun x => ?_⟩
-  simp only [N', contraction_relabelExterior, contraction_map, Fin.prod_univ_one]
-  congr 2
+/-- View any bounded-arity, dictionary-bounded network on `J` as a `d = 1` labeled power. -/
+private theorem HasLabeledPower.of_finOne {K : Type} [CommSemiring K] {J V E : Type} [Finite J]
+    [Fintype V] [Fintype E] [DecidableEq E] {f : (J → Bool) → K} {B u : ℕ}
+    (N : OpenBitNetwork K J V E) (hAr : N.ArityLE u) (hDict : N.HasDictionaryBound B)
+    (hCon : ∀ z, N.contraction z = f z) : HasLabeledPower f 1 B N.incidenceCost u := by
+  let e : Fin 1 × J ≃ J := (Equiv.prodCongr finOneEquiv (Equiv.refl J)).trans (Equiv.punitProd J)
+  refine ⟨V, E, inferInstance, inferInstance, inferInstance, N.relabelExterior e,
+    ArityLE.relabelExterior N e hAr, hDict.relabelExterior e, N.incidenceCost_relabelExterior e,
+    fun z => ?_⟩
+  rw [contraction_relabelExterior, hCon, Fin.prod_univ_one]
+  exact congrArg f (funext fun a => congrArg z (Prod.ext (Subsingleton.elim _ _) rfl))
 
 private theorem finish_lookup_and_descent {F K : Type} [Field F] [Field K] [Algebra F K]
     [Module.Finite F K] {I : Type} [Finite I] (f : (I → Bool) → F)
@@ -679,45 +605,40 @@ private theorem finish_lookup_and_descent {F K : Type} [Field F] [Field K] [Alge
     finProdFinEquiv.symm.trans (Equiv.prodComm (Fin d) (Fin (2 ^ u)))
   let e : Fin (d * 2 ^ u) × I ≃ Fin (2 ^ u) × (Fin d × I) :=
     (Equiv.prodCongr eIdx (Equiv.refl I)).trans (Equiv.prodAssoc _ _ _)
-  obtain ⟨P', hP', hP'v, hP'c⟩ := P.exists_reindex hP e
-  have hP'val : ∀ x,
+  obtain ⟨P', hP', _, hP'c⟩ := P.exists_reindex hP e
+  have hP'val (x : Fin (d * 2 ^ u) × I → Bool) :
       P'.contraction x = algebraMap F K (∏ i : Fin (d * 2 ^ u), f (fun a => x (i, a))) := by
-    intro x
     rw [hP'c, hPc]
     simp_rw [hCon]
     rw [map_prod, ← Fintype.prod_prod_type', ← eIdx.prod_comp]
     refine Finset.prod_congr rfl fun i _ =>
-      congrArg (fun b => algebraMap F K (f b)) (funext fun a => ?_)
-    have hsymm : e.symm ((eIdx i).1, (eIdx i).2, a) = (i, a) := by simp [e]
-    exact congrArg x hsymm
+      congrArg (fun b => algebraMap F K (f b)) (funext fun a => congrArg x (by simp [e]))
   obtain ⟨V', E', _, _, _, M, hM, hMv, hMc⟩ := exists_field_descent_of_algebraMap P' hP'
     (fun x => ∏ i : Fin (d * 2 ^ u), f (fun a => x (i, a))) hP'val
   refine ⟨V', E', inferInstance, inferInstance, inferInstance, M, hM, hMc, ?_⟩
-  have hcardW : Nat.card W ≤ P.volume := by simp only [volume]; omega
   have hMsize : (M.size : ℝ) ≤ 448 * (Module.finrank F K : ℝ) ^ 2 * (P.volume : ℝ) := by
-    have h1 : M.size ≤ 448 * (Module.finrank F K) ^ 2 * P.volume :=
-      M.size_le_volume.trans (hMv.trans (Nat.mul_le_mul_left _ hcardW))
-    exact_mod_cast h1
+    have hcardW : Nat.card W ≤ P.volume := by simp only [volume]; omega
+    exact_mod_cast M.size_le_volume.trans (hMv.trans (Nat.mul_le_mul_left _ hcardW))
   have hDsq : (Module.finrank F K : ℝ) ^ 2 ≤ (C * Real.log H) ^ 2 :=
     pow_le_pow_left₀ (Nat.cast_nonneg _) hD 2
   calc
     (M.size : ℝ) ≤ 448 * (Module.finrank F K : ℝ) ^ 2 * (P.volume : ℝ) := hMsize
     _ ≤ 448 * (C * Real.log H) ^ 2 *
-        (A * (2 : ℝ) ^ u * (N.incidenceCost : ℝ) * (1 + (u : ℝ)) ^ (p - 1)) := by
-      gcongr
+        (A * (2 : ℝ) ^ u * (N.incidenceCost : ℝ) * (1 + (u : ℝ)) ^ (p - 1)) := by gcongr
     _ = 448 * A * C ^ 2 * (Real.log H) ^ 2 * (2 : ℝ) ^ u * (N.incidenceCost : ℝ) *
         (1 + (u : ℝ)) ^ (p - 1) := by ring
 
-/-- **Native tensor-power compression from sorting graphs and arity reduction (Theorem 2.1).**
-Combines `shave_iteration`, `exists_network_power_of_sorter` (Lemma 16.2), and
-`exists_field_descent_of_algebraMap` (Lemma 27.1). -/
+/-- Conditional tensor-power compression step for `#9127`: combines `exists_shave_compression`,
+`exists_network_power_of_sorter` (Lemma 16.2), and `exists_field_descent_of_algebraMap`
+(Lemma 27.1) to derive `HasTensorPowerCompression F` from `HasSortingGraph F p` (`1 < p < 2`) and
+`HasArityReduction F` (both premises remain open in `#9127`). -/
 public theorem hasTensorPowerCompression_of_arityReduction (F : Type) [Field F] {p : ℝ}
     (hp : 1 < p) (hp' : p < 2) (hsort : HasSortingGraph F p) (hred : HasArityReduction F) :
     HasTensorPowerCompression F := by
   obtain ⟨A, hA, hLookup⟩ := exists_network_power_of_sorter hp.le hsort
-  have hρ : 0 < p - 1 := by linarith
   intro η hη
-  obtain ⟨γ, δ, β, hγ, hδ, hδ', hβ, hβ', hshave⟩ := exists_shave_compression hρ (by linarith) hη
+  obtain ⟨γ, δ, β, hγ, hδ, hδ', hβ, hβ', hshave⟩ :=
+    exists_shave_compression (by linarith : 0 < p - 1) (by linarith) hη
   obtain ⟨α, hα, hstep⟩ := hred δ β hδ hδ' hβ hβ'
   obtain ⟨a, J, ha, ha', hJ, hmax, hshave⟩ := hshave α hα
   refine ⟨γ, hγ, fun κ hκ => ?_⟩
@@ -735,32 +656,20 @@ public theorem hasTensorPowerCompression_of_arityReduction (F : Type) [Field F] 
   have hT1 : T 1 N.size := by
     let e : Fin 1 × I ≃ I := (Equiv.prodCongr finOneEquiv (Equiv.refl I)).trans (Equiv.punitProd I)
     refine ⟨V, E, inferInstance, inferInstance, inferInstance, N.relabelExterior e,
-      hN.relabelExterior e, fun x => ?_, by simp [size]⟩
-    simp only [contraction_relabelExterior, Fin.prod_univ_one]
-    congr 1
+      hN.relabelExterior e, fun x => by
+        simp only [contraction_relabelExterior, Fin.prod_univ_one]; congr 1, by simp [size]⟩
   have hinit : ∃ s u : ℕ, R 0 1 s u ∧ s ≤ 4 * N.size ∧ u ≤ 3 :=
-    ⟨N.incidenceCost, 3, hasLabeledPower_one_map N hN (B 0), hN.incidenceCost_le_four_mul_size,
-      le_rfl⟩
+    ⟨N.incidenceCost, 3,
+      HasLabeledPower.of_finOne (N.map (algebraMap F K)) (hN.map _).arityLE
+        ((hN.map _).hasDictionaryBound (B 0)) (N.contraction_map _),
+      hN.incidenceCost_le_four_mul_size, le_rfl⟩
   have hstage : ShavingStage R n (Nat.card I) J β δ a ξ := by
     intro j d s u M hj _ hR hu hs hnM hM hcard
-    have hR1 : HasLabeledPower
-        (fun z : Fin d × I → Bool =>
-          ∏ i : Fin d, algebraMap F K (N.contraction (fun a => z (i, a))))
-        1 (B j) s u := by
-      obtain ⟨W, G, _, _, _, P, hAr, hDict, hCost, hCon⟩ := hR
-      let e : Fin 1 × (Fin d × I) ≃ Fin d × I :=
-        (Equiv.prodCongr finOneEquiv (Equiv.refl _)).trans (Equiv.punitProd _)
-      refine ⟨W, G, inferInstance, inferInstance, inferInstance, P.relabelExterior e,
-        ArityLE.relabelExterior P e hAr, hDict.relabelExterior e,
-        (P.incidenceCost_relabelExterior e).trans hCost, fun z => ?_⟩
-      simp only [contraction_relabelExterior, Fin.prod_univ_one, hCon]
-      refine Finset.prod_congr rfl fun i _ => congrArg (fun b => algebraMap F K (N.contraction b))
-        (funext fun a => ?_)
-      exact congrArg z (Prod.ext (Subsingleton.elim _ _) rfl)
+    obtain ⟨W, G, _, _, _, P, hAr, hDict, rfl, hCon⟩ := hR
     have hcard' : (Nat.card (Fin d × I) : ℝ) ≤ M * (Nat.clog 2 n : ℝ) ^ (-(2 * a)) := by
       simpa only [Nat.card_prod, Nat.card_fin, Nat.cast_mul] using hcard
-    obtain ⟨r, s', u', hr, hr', hR', hs', hu'⟩ :=
-      hsteps j hj (Fin d × I) _ s u M hR1 hu hs hnM hM hcard'
+    obtain ⟨r, s', u', hr, hr', hR', hs', hu'⟩ := hsteps j hj (Fin d × I) _ P.incidenceCost u M
+      (HasLabeledPower.of_finOne P hAr hDict hCon) hu hs hnM hM hcard'
     refine ⟨r, s', u', hr, hr', hR'.join, hs', ?_⟩
     rwa [show β + (1 + δ) * a * (j + 1) = (β + (1 + δ) * a * j) + (1 + δ) * a by ring]
   have hfinish : ∀ d s u : ℕ, 1 ≤ d → R J d s u →
@@ -776,16 +685,20 @@ public theorem hasTensorPowerCompression_of_arityReduction (F : Type) [Field F] 
     hsh N.size (Nat.card I) T R hlo hhi hT1 hinit hstage hfinish
   exact ⟨d, hd, hdκ, V', E', inferInstance, inferInstance, inferInstance, M, hM, hMc, hcost⟩
 
-/-- **End-to-end native matrix-multiplication exponent lower bound reduction (`#9127`).**
-Given sorting graphs at exponent `1 < p < 2`, arity reduction assuming `omega F < 9 / 4`, and
-tagged-permutation hardness over `F`, we obtain `9 / 4 ≤ omega F`. -/
-public theorem nine_quarters_le_omega_of_sorting_and_arityReduction (F : Type) [Field F] {p : ℝ}
-    (hp : 1 < p) (hp' : p < 2) (hsort : HasSortingGraph F p)
+/-- Conditional reduction step for `9 / 4 ≤ omega F` (`#9127`): reduces the matrix-multiplication
+exponent lower bound to sorting graphs below quadratic log-degree (`1 < p < 2`) and finite-stage
+arity reduction under `omega F < 9 / 4`, together with `TaggedPermutationHard F` (all three
+premises remain open in `#9127` / `#8448`). -/
+public theorem nine_quarters_le_omega_of_sorting_and_arityReduction (F : Type) [Field F]
+    (hsort : Arithmetic.MatrixMultiplication.omega F < 9 / 4 →
+      ∃ p : ℝ, 1 < p ∧ p < 2 ∧ HasSortingGraph F p)
     (hred : Arithmetic.MatrixMultiplication.omega F < 9 / 4 → HasArityReduction F)
     (hhard : ElementDistinctness.TaggedPermutationHard F) :
     9 / 4 ≤ Arithmetic.MatrixMultiplication.omega F :=
   Arithmetic.MatrixMultiplication.nine_quarters_le_omega_of_network_bounds F
-    (fun hω => hasTensorPowerCompression_of_arityReduction F hp hp' hsort (hred hω))
+    (fun hω => by
+      obtain ⟨p, hp, hp', hs⟩ := hsort hω
+      exact hasTensorPowerCompression_of_arityReduction F hp hp' hs (hred hω))
     (ElementDistinctness.exists_batchVolume_lower_of_taggedPermutation_lower hhard)
 
 end CompressionBridge

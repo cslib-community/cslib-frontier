@@ -9,16 +9,15 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.ManyListTransfer
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.SourceTransfer
-public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.VolumeToSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Signed
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.UniformSignedReplay
 import Mathlib.Tactic.Positivity
 
 /-!
-# Polynomial-size universal signed verifier and native element-distinctness bounds
+# Polynomial-size universal signed verifier and element-distinctness reductions
 
-This module closes two native wiring gaps for
+This module provides two conditional wiring steps for
 [#8448](https://github.com/cslib-community/cslib-frontier/issues/8448):
 
 1. **Polynomial-size universal signed verifier:** compiles the polynomial-time signed replay
@@ -29,11 +28,11 @@ This module closes two native wiring gaps for
    verifier-circuit existential from
    `SourceTransfer.exists_bounds_of_exact_compiler_of_hard_verifier`,
    yielding `exists_bounds_of_exact_compiler_of_hard_universalCount` directly on `universalCount`.
-2. **Native superlinear element-distinctness circuit lower bound from `TaggedPermutationHard`:**
-   combines `ManyListTransfer.exists_batchVolume_lower_of_taggedPermutation_lower`,
+2. **Conditional element-distinctness reduction from `TaggedPermutationHard`:** combines
+   `ManyListTransfer.exists_batchVolume_lower_of_taggedPermutation_lower`,
    `VolumeToSize.eventual_complexity_of_single_copy_volume`, and
-   `VolumeToSize.eventually_gt_mul_of_log_power` over any commutative ring `R`, providing the
-   native library counterpart of the opt-in MatrixExponent distinctness comparison.
+   `VolumeToSize.eventually_gt_mul_of_log_power` over any commutative ring `R`, leaving
+   `TaggedPermutationHard R` open in `#8448` / `#9127`.
 
 ## Main results
 
@@ -43,64 +42,15 @@ This module closes two native wiring gaps for
   interface directly on `universalCount`, independent of any verifier circuit choice.
 * `exists_bounds_of_exact_compiler_of_hard_universalCount`: discharges the verifier-circuit
   existential in `SourceTransfer.exists_bounds_of_exact_compiler_of_hard_verifier`.
-* `elementDistinctness_circuit_lower_bound_of_taggedHard`: derives the joint batch-volume lower
-  bound, the `c * N * (log₂ N)^ε` unrestricted full-binary circuit size lower bound, and eventual
-  superlinearity directly from `TaggedPermutationHard R`.
+* `elementDistinctness_circuit_lower_bound_of_taggedHard`: conditional step deriving the joint
+  batch-volume lower bound, the `c * N * (log₂ N)^ε` unrestricted full-binary circuit size lower
+  bound, and eventual superlinearity from `TaggedPermutationHard R` (open in `#8448` / `#9127`).
 -/
 
 namespace Cslib.Circuits.Boolean.ElementDistinctness
 
 open Filter Frontier Turing.MultiTapeTM Turing.MultiTapeTM.Universal
   Turing.MultiTapeTM.Universal.Signed
-
-/-- Summing `signedWordVerdict` over all `t`-bit guess words reproduces `run t x`. -/
-private theorem sum_signedWordVerdict_eq_run (t : ℕ) (x : List Bool) :
-    ∑ b : Fin t → Bool, (signedWordVerdict x (List.ofFn b) : ℤ) = run t x := by
-  cases hd : decode x with
-  | none => simp [signedWordVerdict, run, hd]
-  | some d =>
-    simpa only [signedWordVerdict, run, hd, replaySign_eq] using
-      sum_indexedReplay d (x.map eBit) (initial d) t
-
-/-- Compile a single Boolean predicate of `signedWordVerdict` to a polynomial-size full-binary
-circuit family on `ℓ + ℓ ^ 100` bits. -/
-private theorem exists_signedVerdict_circuit (pred : SignType → Bool) :
-    ∃ (d : ℕ) (C : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + ℓ ^ 100) 1),
-      (∀ᶠ ℓ : ℕ in atTop, (C ℓ).size ≤ ℓ ^ d) ∧
-      ∀ (ℓ : ℕ) (x : Fin ℓ → Bool) (y : Fin (ℓ ^ 100) → Bool),
-        (C ℓ).eval fullInterpretation (Fin.append x y) 0 =
-          pred (signedWordVerdict (List.ofFn x) (List.ofFn y)) := by
-  have hpoly : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      pred (signedWordVerdict p.1 p.2)) (encProd encBits encBits) encBool :=
-    (ComputableInPolyTime.of_finite (encIn := encSign) pred).comp
-      computableInPolyTime_signedWordVerdict
-  obtain ⟨L, hL, hspec⟩ := Boolean.PPoly.exists_of_polyTime hpoly
-  let q := fun N => complexity Boolean.interpretation (single (L.slice N))
-  have hq : PolynomiallyBounded q := hL
-  have hbd : PolynomiallyBounded (fun ℓ => q (2 * ℓ + 1 + ℓ ^ 100) + 2) := by fun_prop
-  obtain ⟨d, hd⟩ := hbd
-  have hex : ∀ ℓ : ℕ, ∃ c : Circuit (fullSignature 2 Bool) (ℓ + ℓ ^ 100) 1,
-      c.size ≤ q (2 * ℓ + 1 + ℓ ^ 100) + 2 ∧
-      ∀ (x : Fin ℓ → Bool) (y : Fin (ℓ ^ 100) → Bool),
-        c.eval fullInterpretation (Fin.append x y) 0 =
-          pred (signedWordVerdict (List.ofFn x) (List.ofFn y)) := by
-    intro ℓ
-    let f := Boolean.framedSlice L ℓ (ℓ ^ 100)
-    obtain ⟨c₀, hc₀, hs₀⟩ :=
-      exists_computes_size_eq_complexity (I := Boolean.interpretation) (f := single f)
-    obtain ⟨c, hc, hcs⟩ := c₀.exists_simulation_le (fullInterpretation_simulatesWithCost
-      Boolean.interpretation (k := 2) (fun op => by cases op <;> simp))
-    refine ⟨c, (by simpa using hcs : c.size ≤ c₀.size).trans
-      (hs₀.le.trans (Boolean.complexity_substitute_le _ _)), fun x y => ?_⟩
-    rw [hc, hc₀]
-    change f (Fin.append x y) = pred (signedWordVerdict (List.ofFn x) (List.ofFn y))
-    have hiff := Boolean.verifier_eq_true_iff hspec (a := List.ofFn x) (x := x) rfl
-      (List.ofFn y) y rfl
-    exact Bool.eq_iff_iff.mpr hiff.symm
-  choose C hCsize hCeval using hex
-  refine ⟨d, C, ?_, hCeval⟩
-  filter_upwards [hd] with ℓ hℓ
-  exact (hCsize ℓ).trans hℓ
 
 /-- **Polynomial-size universal signed verifier circuit family.** There is a single family of
 two-output full-binary Boolean circuits `ver ℓ` on `ℓ + ℓ ^ 100` inputs of polynomial size
@@ -111,8 +61,24 @@ public theorem exists_universalSignedVerifier :
       (∀ᶠ ℓ : ℕ in atTop, ℓ + ℓ ^ 100 + (ver ℓ).size + 1 ≤ ℓ ^ A) ∧
       ∀ (R : Type*) [CommRing R] (ℓ : ℕ) (x : Fin ℓ → Bool),
         signedPathCount R (ver ℓ) x = (universalCount (List.ofFn x) : R) := by
-  obtain ⟨d₀, C₀, hbd₀, hev₀⟩ := exists_signedVerdict_circuit (fun z => decide (z = .pos))
-  obtain ⟨d₁, C₁, hbd₁, hev₁⟩ := exists_signedVerdict_circuit (fun z => decide (z = .neg))
+  have hbit (pred : SignType → Bool) :
+      ∃ (d : ℕ) (C : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + ℓ ^ 100) 1),
+        (∀ᶠ ℓ : ℕ in atTop, (C ℓ).size ≤ ℓ ^ d) ∧
+        ∀ (ℓ : ℕ) (x : Fin ℓ → Bool) (y : Fin (ℓ ^ 100) → Bool),
+          (C ℓ).eval fullInterpretation (Fin.append x y) 0 =
+            pred (signedWordVerdict (List.ofFn x) (List.ofFn y)) := by
+    obtain ⟨q, hq, hC⟩ := Boolean.exists_fullBinary_circuits_of_polyTime
+      ((ComputableInPolyTime.of_finite (encIn := encSign) pred).comp
+        computableInPolyTime_signedWordVerdict) (p := fun n => n ^ 100) (by fun_prop)
+    obtain ⟨d, hd⟩ := hq
+    choose C hCsize hCeval using hC
+    refine ⟨d, C, ?_, fun ℓ x y => ?_⟩
+    · filter_upwards [hd] with ℓ hℓ
+      exact (hCsize ℓ).trans hℓ
+    · simpa only [Function.comp_def, Fin.append_left, Fin.append_right] using
+        hCeval ℓ (Fin.append x y)
+  obtain ⟨d₀, C₀, hbd₀, hev₀⟩ := hbit (fun z => decide (z = .pos))
+  obtain ⟨d₁, C₁, hbd₁, hev₁⟩ := hbit (fun z => decide (z = .neg))
   let m := max 100 (max d₀ d₁)
   refine ⟨fun ℓ => (C₀ ℓ).append (C₁ ℓ), m + 1, ?_, fun R _ ℓ x => ?_⟩
   · filter_upwards [hbd₀, hbd₁, eventually_ge_atTop 5] with ℓ h₀ h₁ h5
@@ -153,7 +119,7 @@ public theorem exists_universalSignedVerifier :
             (signedWordVerdict (List.ofFn x) (List.ofFn y) : ℤ)) : ℤ) := by
           rw [Int.cast_sum]
       _ = (universalCount (List.ofFn x) : R) := by
-          rw [sum_signedWordVerdict_eq_run, universalCount, List.length_ofFn]
+          rw [sum_signedWordVerdict, universalCount, List.length_ofFn]
 
 /-- Hardness of joint batches of the universal clocked signed counting table `universalCount`
 over `R`, stated directly without any verifier-circuit existential. -/
@@ -212,11 +178,12 @@ public theorem exists_bounds_of_exact_compiler_of_hard_universalCount (K : Type)
   exact hℓ j hj hjmax V E N hN fun z =>
     (hc z).trans (Finset.prod_congr rfl fun i _ => hver K ℓ _)
 
-/-- **Native superlinear Boolean circuit lower bound for element distinctness (`#8448`).**
-From `TaggedPermutationHard R` over any commutative ring `R`, every unrestricted full-binary
-Boolean circuit computing `elementDistinctness m (2 * ⌈log₂ m⌉)` on `N = m * (2 * ⌈log₂ m⌉)`
-input bits requires strictly more than `c * N * (log₂ N)^ε` gates for all sufficiently large `m`,
-and the minimum circuit complexity eventually exceeds every linear multiple of `N`. -/
+/-- Conditional reduction step for the superlinear element-distinctness Boolean circuit lower
+bound (`#8448`): given `TaggedPermutationHard R` over a commutative ring `R` (which remains open
+in `#8448` / `#9127`), every unrestricted full-binary Boolean circuit computing
+`elementDistinctness m (2 * ⌈log₂ m⌉)` on `N = m * (2 * ⌈log₂ m⌉)` input bits requires strictly
+more than `c * N * (log₂ N)^ε` gates for all sufficiently large `m`, and the minimum circuit
+complexity eventually exceeds every linear multiple of `N`. -/
 public theorem elementDistinctness_circuit_lower_bound_of_taggedHard (R : Type) [CommRing R]
     (hard : TaggedPermutationHard R) :
     ∃ ε c : ℝ, 0 < ε ∧ 0 < c ∧

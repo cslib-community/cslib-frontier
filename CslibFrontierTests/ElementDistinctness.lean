@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolu
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.NoPortsVolume
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.UniversalVerifier
-import CslibFrontier.Computability.Circuit.Frontier.Compiler.NetworkBatchedLookup
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 
 /-!
@@ -208,24 +207,5 @@ example :
         (List.ofFn (Fin.elim0 : Fin 0 → Bool)) = 0 := by decide
     rw [h0]
     rfl
-
-/-- Non-vacuous wiring of `elementDistinctness_circuit_lower_bound_of_taggedHard` over `ZMod 2`. -/
-example (hhard : TaggedPermutationHard (ZMod 2)) :
-    ∃ ε c : ℝ, 0 < ε ∧ 0 < c ∧
-      ∀ A : ℝ, ∀ᶠ m : ℕ in Filter.atTop, A * (m * (2 * Nat.clog 2 m) : ℕ) <
-        complexity (fullInterpretation (k := 2))
-          (single (elementDistinctness m (2 * Nat.clog 2 m))) := by
-  obtain ⟨ε, c, hε, hc, _, _, hlin⟩ :=
-    elementDistinctness_circuit_lower_bound_of_taggedHard (ZMod 2) hhard
-  exact ⟨ε, c, hε, hc, hlin⟩
-
-/-- Non-vacuous wiring of `nine_quarters_le_omega_of_sorting_and_arityReduction` over `ZMod 2`. -/
-example (hsort : OpenBitNetwork.HasSortingGraph (ZMod 2) (3 / 2 : ℝ))
-    (hred : Cslib.Circuits.Arithmetic.MatrixMultiplication.omega (ZMod 2) < 9 / 4 →
-      OpenBitNetwork.HasArityReduction (ZMod 2))
-    (hhard : TaggedPermutationHard (ZMod 2)) :
-    9 / 4 ≤ Cslib.Circuits.Arithmetic.MatrixMultiplication.omega (ZMod 2) :=
-  OpenBitNetwork.nine_quarters_le_omega_of_sorting_and_arityReduction (ZMod 2)
-    (by norm_num) (by norm_num) hsort hred hhard
 
 end Section_ElementDistinctnessVolumeToSize

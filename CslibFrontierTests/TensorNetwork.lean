@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchSubstitut
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FixedBatch
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TableSynthesis
+import Mathlib.FieldTheory.Finite.GaloisField
 
 /-! Concrete tests for trivalent open bit networks: self-loop compression, single-call
 substitution, batch call substitution, and substitution in tensor powers. -/
@@ -263,8 +264,8 @@ example :
       N.contraction ![false, true, false, false] = -1 := by
   let f (x : Fin 4 → Bool) : ℤ :=
     (if x 0 && x 1 then 3 else -1) + (if x 2 != x 3 then 5 else 0)
-  obtain ⟨V, E, _, _, _, N, hN, hvol, hcon⟩ := OpenBitNetwork.exists_trivalent_table_fin 4 f
-  exact ⟨V, E, inferInstance, inferInstance, inferInstance, N, hN, hvol,
+  obtain ⟨V, E, _, _, _, N, hN, hvol, hcon⟩ := OpenBitNetwork.exists_trivalent_table f
+  exact ⟨V, E, inferInstance, inferInstance, inferInstance, N, hN, by simpa using hvol,
     by rw [hcon]; decide, by rw [hcon]; decide⟩
 
 /-- Field descent from `GF(4)` (`GaloisField 2 2`) down to `ZMod 2`, where characteristic 2
