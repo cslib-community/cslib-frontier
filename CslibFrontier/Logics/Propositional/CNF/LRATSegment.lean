@@ -29,7 +29,9 @@ read; a segment reaching the empty clause proves `φ` unsatisfiable
 
 A segment's `ins` are chosen from the facts proved before it, concatenated
 (`Cslib.Logic.PL.CNF.Entails.append`), by their numbers (`Cslib.Logic.PL.CNF.selectIds`,
-`Cslib.Logic.PL.CNF.Entails.selectIds`), so the clauses of a declaration are those it reads. Facts
+`Cslib.Logic.PL.CNF.Entails.selectIds`), so the clauses of a declaration are those it reads. The
+concatenation is best nested to the right, `A₁ ++ (A₂ ++ (A₃ ++ …))`: walking it then passes each
+entry through one append, where a left-nested one passes it through all the later ones. Facts
 about the formula itself come from any formula `ψ` whose clauses are clauses of `φ`, with the
 clauses listed in order (`Cslib.Logic.PL.CNF.Entails.of_isSublist`): a caller can build `ψ` in
 pieces, one declaration each, rather than build `φ` at all.
