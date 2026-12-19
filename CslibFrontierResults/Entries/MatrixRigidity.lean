@@ -32,7 +32,7 @@ register_result "lokam-matrix-rigidity-upper-bound" where
     correct bound and is attained with equality by the checked 2 × 2 rational Hadamard matrix at \
     both r = 0 and r = 1). Valiant1977 is cited through Lokam §2.1 and was not inspected \
     directly. Outside-fleet source check (reviewer-codex-edemaine): \
-    https://github.com/cslib-community/cslib-frontier/pull/7534#pullrequestreview-6013716059"
+    https://github.com/cslib-community/cslib-frontier/pull/7534#pullrequestreview-6013720219"
 
 register_result "lokam-random-matrix-rigidity-finite-field" where
   title := "Random n × n matrices over a finite field K have rigidity at least \
@@ -60,7 +60,7 @@ register_result "lokam-random-matrix-rigidity-finite-field" where
     Zariski-open infinite-field remark and Open Question 2.1 are outside this entry; Valiant1977 \
     was cited through Lokam §2.1 and not inspected directly. Outside-fleet source check \
     (reviewer-codex-edemaine): \
-    https://github.com/cslib-community/cslib-frontier/pull/7534#pullrequestreview-6013716059"
+    https://github.com/cslib-community/cslib-frontier/pull/7534#pullrequestreview-6013720219"
 
 register_result "alman-williams-consecutive-layer-interpolation" where
   title := "Integer multilinear interpolation on consecutive Hamming layers"
