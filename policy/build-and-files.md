@@ -50,9 +50,10 @@ to validation machinery also need direct checks of the changed behavior. The req
 checks source validation. A PR confined to allowlisted prose
 can skip the Lean job. Merge groups still run it. The HTTP origin suite skips PR and merge-group
 diffs confined to library, test and results Lean modules, `references.bib`, known prose, website
-files or manual Markdown. Post-build tooling tests (including the five CLI binaries, live SAT and
-SQL suites and VeriPB examples) use the same selection except that the registry implementation
-also triggers them. Main pushes, manual runs and local full checks always exercise these binaries.
+files or manual Markdown. Post-build tooling tests also run for the registry
+implementation. The five CLI binaries and their live tests run on those PR and queue changes,
+direct SAT, SQL, and proof-tool library edits, daily on main, manual runs and local full checks.
+A skipped CLI test fails that step. Ordinary pushes rely on the daily run for indirect changes.
 The source job always runs the non-Lean Python tests. Set the repository
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
 `source-checks` (and local `scripts/check.sh`) runs these source-only ratchets against the base

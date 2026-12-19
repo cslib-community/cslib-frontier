@@ -104,7 +104,7 @@ STEPS = (
     Step("Test command-line tools",
          ("lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/pb_graph @/veripb_elab",
           'for tool in cdcl lrat_check sql_eval pb_graph veripb_elab; do test -f ".lake/build/bin/$tool"; done',
-          "python3 -B -m unittest -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py")),
+          "python3 -B -m scripts.ci.check_cli -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py")),
     Step("Post-build audits",
          ('python3 -B scripts/ci/run_post_build.py --base "$BASE"',)),
     Step("lake exe mk_all --check", ("lake exe mk_all --check",)),

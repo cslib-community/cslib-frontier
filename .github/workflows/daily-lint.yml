@@ -4,6 +4,7 @@ name: Daily lint
 # (`lake lint (affected modules)` in lean_action_ci.yml); merge groups and pushes to `main` do not
 # lint, to keep the merge queue short. This run covers what scoped linting cannot see: non-local
 # linters (`simpNF`, `simpComm`) over the combined environment of changes that were linted apart.
+# The daily build also runs the compiled CLI suites to catch indirect dependency changes.
 # A failed scheduled run opens an issue, or comments on the open one. A manual run lints the
 # branch it is started on and opens no issue.
 #
@@ -86,6 +87,12 @@ jobs:
           set -e
           lake lint
           lake lint -- CslibFrontierResults.Registry
+      - name: Test command-line tools
+        run: |
+          set -e
+          lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/pb_graph @/veripb_elab
+          for tool in cdcl lrat_check sql_eval pb_graph veripb_elab; do test -f ".lake/build/bin/$tool"; done
+          python3 -B -m scripts.ci.check_cli -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py
       # Report-only: each step needs the build, runs even when `lake lint` failed, and never fails
       # the job, so it never opens the issue below.
       - name: "Security premise report"
@@ -128,7 +135,7 @@ jobs:
           set -e
           body="The daily whole-library \`lake lint\` run failed at \`$GITHUB_SHA\`: $RUN_URL
 
-          Merge groups and pushes to \`main\` do not run \`lake lint\`, so a lint failure here is in code that has already landed. If the \`lake lint\` step failed, fix the reported declarations in a pull request; if an earlier step failed, rerun the workflow."
+          Merge groups and pushes to \`main\` do not run \`lake lint\`, so a lint failure here is in code that has already landed. If the \`lake lint\` step failed, fix the reported declarations in a pull request. For a CLI failure, inspect the build and live test output. For transient setup failures, rerun the workflow."
           number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number,title --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
           if [ -n "$number" ]; then
             gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"

@@ -58,6 +58,20 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(classify(event, ["README.md"]), (True, True, True))
         self.assertEqual(classify("pull_request", []), (True, True, True))
 
+    def test_cli_changes_and_periodic_coverage(self):
+        for path in ("scripts/PBGraph.lean", "scripts/test_diff_test_sql.py", "lakefile.toml",
+                     "CslibFrontier/Algorithms/Lean/CDCL/Dimacs.lean",
+                     "CslibFrontier/Logics/Propositional/CNF/LRATFile.lean",
+                     "CslibFrontier/Languages/SQL/Simplify.lean"):
+            for event in ("pull_request", "merge_group"):
+                tooling = select_checks.classify(event, [path])[2]
+                self.assertTrue(select_checks.check_cli(event, [path], tooling), path)
+        self.assertFalse(select_checks.check_cli("pull_request", ["README.md"], False))
+        for value, expected in (("", False), ("1", True), ("true", True)):
+            with self.subTest(force=value), patch.dict(os.environ, FORCE_FULL_CI=value):
+                self.assertEqual(select_checks.check_cli("push", [], True), expected)
+        self.assertTrue(select_checks.check_cli("workflow_dispatch", [], True))
+
     def test_web_only_paths(self):
         classify = select_checks.classify
         web_paths = (
@@ -178,7 +192,7 @@ class SelectionTests(unittest.TestCase):
                 "FORCE_FULL_CI": "1",
             }, clear=False):
                 select_checks.main()
-            self.assertEqual(out.read_text(), "lean=true\norigin=true\ntooling=true\n")
+            self.assertEqual(out.read_text(), "lean=true\norigin=true\ntooling=true\ncli=true\n")
             out.write_text("")
             with patch.dict(os.environ, {
                 "GITHUB_EVENT_NAME": "pull_request",
@@ -188,7 +202,7 @@ class SelectionTests(unittest.TestCase):
                 "FORCE_FULL_CI": "",
             }, clear=False):
                 select_checks.main()
-            self.assertEqual(out.read_text(), "lean=true\norigin=true\ntooling=true\n")
+            self.assertEqual(out.read_text(), "lean=true\norigin=true\ntooling=true\ncli=true\n")
 
     def test_merge_parent_comparison_includes_deleted_and_renamed_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:

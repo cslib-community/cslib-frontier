@@ -43,6 +43,7 @@ jobs:
       lean: ${{ steps.select.outputs.lean }}
       origin: ${{ steps.select.outputs.origin }}
       tooling: ${{ steps.select.outputs.tooling }}
+      cli: ${{ steps.select.outputs.cli }}
       cold_cache: ${{ steps.cold-cache.outputs.needed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -870,12 +871,12 @@ jobs:
           TIDY_USAGE_NATIVE=1 python3 -B -m unittest scripts/test_tidy_usage.py
       # The source-only job skips live tests without binaries. Require all five before unittest.
       - name: Test command-line tools
-        if: needs.select-checks.outputs.tooling == 'true'
+        if: needs.select-checks.outputs.cli == 'true'
         run: |
           set -e
           lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/pb_graph @/veripb_elab
           for tool in cdcl lrat_check sql_eval pb_graph veripb_elab; do test -f ".lake/build/bin/$tool"; done
-          python3 -B -m unittest -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py
+          python3 -B -m scripts.ci.check_cli -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py
       # Independent read-only post-build audits over the compiled `.olean`/`.ilean` outputs:
       # tidy statement ratchet (#862), security premise advisory report (#5293), reduction witness
       # ratchet (#5293, #9550), named assumptions whole-library check (#5578), result registry

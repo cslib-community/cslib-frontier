@@ -90,6 +90,17 @@ def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
             not tooling_unaffected)
 
 
+def check_cli(event: str, paths: list[str], tooling: bool) -> bool:
+    """Link on tooling/pin changes and edits in the CLIs' source areas. Daily lint covers
+    indirect dependencies on main, without linking five native executables on every push."""
+    if event == "push" and os.getenv("FORCE_FULL_CI") not in {"1", "true"}:
+        return False
+    return tooling or any(path.startswith((
+        "CslibFrontier/Algorithms/Lean/CDCL/", "CslibFrontier/Logics/Propositional/",
+        "CslibFrontier/Languages/SQL/", "CslibFrontier/Computability/Streaming/",
+    )) for path in paths)
+
+
 def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args])
 
@@ -124,11 +135,12 @@ def main() -> None:
         except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
             print(f"Full validation because the comparison is unavailable: {error}")
     lean, origin, tooling = classify(event, paths)
+    cli = check_cli(event, paths, tooling)
     print(f"{len(paths)} changed paths; Lean: {lean}; HTTP cache origin: {origin}; "
-          f"Lean tooling tests: {tooling}")
+          f"Lean tooling tests: {tooling}; CLI tests: {cli}")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"lean={str(lean).lower()}\norigin={str(origin).lower()}\n"
-              f"tooling={str(tooling).lower()}", file=output)
+              f"tooling={str(tooling).lower()}\ncli={str(cli).lower()}", file=output)
 
 
 if __name__ == "__main__":

@@ -84,10 +84,11 @@ CONDITIONS = {
     "lake lint": "github.event_name == 'workflow_dispatch'",
     "Post-build audits": "${{ !cancelled() && (steps.build.outcome == 'success' || "
                          "steps.build-fail-fast.outcome == 'success') }}",
+    "Test command-line tools": "needs.select-checks.outputs.cli == 'true'",
     **dict.fromkeys((
         "Test Lake build handoff reuse", "Test real Lake interrupt cleanup",
         "Test real Lake cache publication staging", "Test post-build Python tooling",
-        "Test command-line tools", "Test import generation with custom source directories",
+        "Test import generation with custom source directories",
     ), "needs.select-checks.outputs.tooling == 'true'"),
 }
 MIRRORED_KEYS = frozenset({"name", "run", "working-directory", "env", "if", "id"})
@@ -368,6 +369,14 @@ class WorkflowParityTests(unittest.TestCase):
         lean = {step["name"]: step for step in self.named_by_job["lean-checks"]}
         self.assertIn("CslibFrontierTests", lean["lake build"]["run"])
         self.assertNotIn("lake test", lean)
+
+    def test_cli_on_selected_changes_and_daily(self):
+        name = "Test command-line tools"
+        self.assertIn("cli: ${{ steps.select.outputs.cli }}", "\n".join(job_lines(self.text, "select-checks")))
+        lean = next(s for s in self.named_by_job["lean-checks"] if s["name"] == name)
+        daily = (REPO / ".github/workflows/daily-lint.yml").read_text()
+        step = next(s for s in job_steps(daily, "lint") if s.get("name") == name)
+        self.assertEqual(step, {"name": name, "run": lean["run"]})
 
     def test_whole_library_reports_run_only_in_the_daily_workflow(self):
         # The three reports never gate a merge; daily-lint.yml prints them once a day
@@ -1634,7 +1643,7 @@ def lean_dependent_test_modules(
 def wired_test_modules(
     steps: tuple[full.Step, ...],
 ) -> dict[str, list[tuple[int, str, dict[str, str]]]]:
-    """Map every `test_*.py` explicitly invoked by `python3 ... -m unittest` in `steps`."""
+    """Map every `test_*.py` explicitly invoked by unittest or its strict CLI runner in `steps`."""
     wired: dict[str, list[tuple[int, str, dict[str, str]]]] = {}
     for index, step in enumerate(steps):
         for command in step.commands:
@@ -1657,7 +1666,7 @@ def wired_test_modules(
                 m_idx = argv.index("-m")
             except ValueError:
                 continue
-            if m_idx + 1 >= len(argv) or argv[m_idx + 1] != "unittest":
+            if m_idx + 1 >= len(argv) or argv[m_idx + 1] not in {"unittest", "scripts.ci.check_cli"}:
                 continue
             args = argv[m_idx + 2:]
             targets: list[str] = []
