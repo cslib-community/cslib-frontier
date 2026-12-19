@@ -10,8 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.PostQuantum.RankSyndromeDecoding
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # MinRank search and decision games over finite fields
@@ -195,9 +199,9 @@ theorem MinRankInstance.isSolution_rank_zero_iff {F : Type*} [Field F] {r m k : 
     {inst : MinRankInstance F r m k} (ht : inst.rankBound = 0) (x : Fin r → F) :
     inst.IsSolution x ↔ x ≠ 0 ∧ inst.eval x = 0 := by
   simp only [MinRankInstance.IsSolution, ht, Nat.le_zero]
-  exact and_congr_right fun _ => rankWeight_eq_zero
+  exact and_congr_right fun _ => Matrix.rank_eq_zero_iff
 
-/-- If basis matrix `M i₀ = 0`, then `Pi.single i₀ 1` solves `MinRankInstance.homogeneous M 0`. -/
+/-- If basis matrix `M i₀ = 0`, then `Pi.single i₀ 1` solves `MinRankInstance.homogeneous M t`. -/
 theorem MinRankInstance.isSolution_homogeneous_of_zero_matrix {F : Type*} [Field F] {r m k : ℕ}
     (M : Fin r → Matrix (Fin m) (Fin k) F) {i₀ : Fin r} (h0 : M i₀ = 0) (t : ℕ) :
     (MinRankInstance.homogeneous M t).IsSolution (Pi.single i₀ 1) := by
@@ -345,30 +349,21 @@ nonzero `x : Fin r → F` with `inst.eval x = 0`. -/
 theorem succProbability_minRankSearchGame_zeroRankSolver (F : Type) [Field F] [Fintype F]
     [DecidableEq F] (p : MinRankParams) (ht : p.rankBound = 0) :
     Game.succProbability (minRankSearchGame F p minRankZeroRankSolver) = 1 := by
-  have heval : minRankSearchGame F p minRankZeroRankSolver = PMF.pure true := by
-    simp only [minRankSearchGame, minRankSearchExperiment, minRankZeroRankSolver, pmf_norm]
-    refine Eq.trans (congrArg (PMF.bind _) (funext fun M =>
-      Eq.trans (congrArg (PMF.bind _) (funext fun x =>
-        Eq.trans (congrArg (PMF.bind _) (funext fun E => ?_)) (PMF.bind_const _ _)))
-        (PMF.bind_const _ _))) (PMF.bind_const _ _)
-    have hE0 : E.val = 0 := rankWeight_eq_zero.mp (ht ▸ mem_rankSphere.mp E.property)
-    have hex : ∃ y : Fin p.numMatrices → F, y ≠ 0 ∧
-        (⟨M, E.val - linearComb M x.val, p.rankBound⟩ :
-          MinRankInstance F p.numMatrices p.rows p.cols).eval y = 0 :=
-      ⟨x.val, mem_nonzeroVecs.mp x.property, by simp [MinRankInstance.eval, hE0]⟩
-    rw [dite_eq_left hex]
-    obtain ⟨hneq, hzero⟩ := Classical.choose_spec hex
-    exact congrArg PMF.pure
-      (@decide_eq_true _ (Classical.propDecidable _)
-        ⟨hneq, by rw [hzero, Matrix.rank_zero]; exact Nat.zero_le _⟩)
-  simp [heval, Game.succProbability]
-
-/-- Real-valued `Pr[...]` form of `succProbability_minRankSearchGame_zeroRankSolver`. -/
-theorem pr_minRankSearchExperiment_zeroRankSolver (F : Type) [Field F] [Fintype F]
-    [DecidableEq F] (p : MinRankParams) (ht : p.rankBound = 0) :
-    Pr[minRankSearchExperiment F p minRankZeroRankSolver] = 1 := by
-  have h := succProbability_minRankSearchGame_zeroRankSolver F p ht
-  simpa [minRankSearchGame, Game.coe_succProbability] using congrArg NNReal.toReal h
+  rw [Game.succProbability_eq_one_iff]
+  simp only [minRankSearchGame, minRankSearchExperiment, minRankZeroRankSolver, pmf_norm]
+  drop_uniform with M
+  drop_uniform with x
+  drop_uniform with E
+  have hE0 : E.val = 0 := Matrix.rank_eq_zero_iff.mp (ht ▸ mem_rankSphere.mp E.property)
+  have hex : ∃ y : Fin p.numMatrices → F, y ≠ 0 ∧
+      (⟨M, E.val - linearComb M x.val, p.rankBound⟩ :
+        MinRankInstance F p.numMatrices p.rows p.cols).eval y = 0 :=
+    ⟨x.val, mem_nonzeroVecs.mp x.property, by simp [MinRankInstance.eval, hE0]⟩
+  rw [dite_eq_left hex]
+  obtain ⟨hneq, hzero⟩ := Classical.choose_spec hex
+  exact congrArg PMF.pure
+    (@decide_eq_true _ (Classical.propDecidable _)
+      ⟨hneq, by rw [hzero, Matrix.rank_zero]; exact Nat.zero_le _⟩)
 
 /-- For a fixed basis tuple `M`, the probability that a uniform `m × k` target lies in the linear
 span of `M` is at most `|F|^r * |F|^{-(m * k)}`. -/
@@ -455,11 +450,10 @@ theorem half_le_advantage_minRankSpanDistinguisher_rank_zero (F : Type) [Field F
   have hF : 2 ≤ Fintype.card F := Nat.succ_le_of_lt Fintype.one_lt_card
   have hreal : minRankRealGame F p minRankSpanDistinguisher = PMF.pure true := by
     simp only [minRankRealGame, minRankRealExperiment, minRankSpanDistinguisher, pmf_norm]
-    refine Eq.trans (congrArg (PMF.bind _) (funext fun M =>
-      Eq.trans (congrArg (PMF.bind _) (funext fun x =>
-        Eq.trans (congrArg (PMF.bind _) (funext fun E => ?_)) (PMF.bind_const _ _)))
-        (PMF.bind_const _ _))) (PMF.bind_const _ _)
-    have hE0 : E.val = 0 := rankWeight_eq_zero.mp (ht ▸ mem_rankSphere.mp E.property)
+    drop_uniform with M
+    drop_uniform with x
+    drop_uniform with E
+    have hE0 : E.val = 0 := Matrix.rank_eq_zero_iff.mp (ht ▸ mem_rankSphere.mp E.property)
     exact congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _)
       ⟨x.val, mem_nonzeroVecs.mp x.property, by simp [MinRankInstance.eval, hE0]⟩)
   rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq]
@@ -497,17 +491,14 @@ theorem succProbability_minRankSearchGame_firstUnitSolver_of_min_le (F : Type) [
     [Fintype F] [DecidableEq F] (p : MinRankParams) (hdeg : min p.rows p.cols ≤ p.rankBound) :
     Game.succProbability
       (minRankSearchGame F p (minRankFirstUnitSolver p.numMatrices_pos)) = 1 := by
-  have heval :
-      minRankSearchGame F p (minRankFirstUnitSolver p.numMatrices_pos) = PMF.pure true := by
-    simp only [minRankSearchGame, minRankSearchExperiment, minRankFirstUnitSolver, pmf_norm]
-    refine Eq.trans (congrArg (PMF.bind _) (funext fun M =>
-      Eq.trans (congrArg (PMF.bind _) (funext fun x =>
-        Eq.trans (congrArg (PMF.bind _) (funext fun E => ?_)) (PMF.bind_const _ _)))
-        (PMF.bind_const _ _))) (PMF.bind_const _ _)
-    exact congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _)
-      ⟨fun h => one_ne_zero (α := F) (by simpa using congrFun h ⟨0, p.numMatrices_pos⟩),
-        (rankWeight_le_min _).trans hdeg⟩)
-  simp [heval, Game.succProbability]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [minRankSearchGame, minRankSearchExperiment, minRankFirstUnitSolver, pmf_norm]
+  drop_uniform with M
+  drop_uniform with x
+  drop_uniform with E
+  exact congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _)
+    ⟨fun h => one_ne_zero (α := F) (by simpa using congrFun h ⟨0, p.numMatrices_pos⟩),
+      (rank_le_min _).trans hdeg⟩)
 
 /-! ### 5. Non-vacuity witnesses (`succProbability = 0`, `< 1`, and `advantage = 0`) -/
 
@@ -520,14 +511,12 @@ theorem succProbability_minRankSearchGame_firstUnitSolver_of_min_le (F : Type) [
 theorem succProbability_minRankSearchGame_zeroDummySolver (F : Type) [Field F] [Fintype F]
     [DecidableEq F] (p : MinRankParams) :
     Game.succProbability (minRankSearchGame F p minRankZeroDummySolver) = 0 := by
-  have heval : minRankSearchGame F p minRankZeroDummySolver = PMF.pure false := by
-    simp only [minRankSearchGame, minRankSearchExperiment, minRankZeroDummySolver, pmf_norm]
-    refine Eq.trans (congrArg (PMF.bind _) (funext fun M =>
-      Eq.trans (congrArg (PMF.bind _) (funext fun x =>
-        Eq.trans (congrArg (PMF.bind _) (funext fun E => ?_)) (PMF.bind_const _ _)))
-        (PMF.bind_const _ _))) (PMF.bind_const _ _)
-    exact congrArg PMF.pure (@decide_eq_false _ (Classical.propDecidable _) fun h => h.1 rfl)
-  simp [heval, Game.succProbability]
+  rw [Game.succProbability_eq_zero_iff]
+  simp only [minRankSearchGame, minRankSearchExperiment, minRankZeroDummySolver, pmf_norm]
+  drop_uniform with M
+  drop_uniform with x
+  drop_uniform with E
+  exact congrArg PMF.pure (@decide_eq_false _ (Classical.propDecidable _) fun h => h.1 rfl)
 
 /-- **Non-trivial non-vacuity (`< 1`):** for `2 ≤ p.numMatrices` and `p.rankBound < min p.rows
 p.cols`, even the nonzero constant solver `minRankFirstUnitSolver` has
@@ -549,7 +538,7 @@ theorem succProbability_minRankSearchGame_firstUnitSolver_lt_one (F : Type) [Fie
       fun h => one_ne_zero (α := F) (by simpa [x₁] using congrFun h ⟨1, by omega⟩)
     let E₀ : Matrix (Fin p.rows) (Fin p.cols) F := diagRankMatrix F p.rows p.cols p.rankBound
     have hE₀_mem : E₀ ∈ rankSphere F p.rows p.cols p.rankBound :=
-      mem_rankSphere.mpr (rankWeight_diagRankMatrix F p.rankBound_le_min)
+      mem_rankSphere.mpr (rank_diagRankMatrix F p.rankBound_le_min)
     let D : Matrix (Fin p.rows) (Fin p.cols) F := diagRankMatrix F p.rows p.cols (min p.rows p.cols)
     let M₀ : Fin p.numMatrices → Matrix (Fin p.rows) (Fin p.cols) F :=
       fun i => if i = ⟨0, p.numMatrices_pos⟩ then D - E₀ else 0
@@ -566,16 +555,15 @@ theorem succProbability_minRankSearchGame_firstUnitSolver_lt_one (F : Type) [Fie
     have hnot_sol : ¬ (⟨M₀, E₀ - linearComb M₀ x₁, p.rankBound⟩ :
         MinRankInstance F p.numMatrices p.rows p.cols).IsSolution e₀ := by
       intro hsol
-      have hrank : Matrix.rank D = min p.rows p.cols := rankWeight_diagRankMatrix F le_rfl
+      have hrank : Matrix.rank D = min p.rows p.cols := rank_diagRankMatrix F le_rfl
       rw [MinRankInstance.IsSolution, heval_e0, hrank] at hsol
       dsimp only at hsol
       omega
-    have hsupp : ∀ {α : Type} [Fintype α] [Nonempty α] (a : α),
-        a ∈ (PMF.uniformOfFintype α).support := fun a => by
-      simp [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
     simp only [minRankSearchGame, minRankSearchExperiment, minRankFirstUnitSolver, pmf_norm,
       ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-    exact ⟨M₀, hsupp M₀, ⟨x₁, mem_nonzeroVecs.mpr hx₁_ne⟩, hsupp _, ⟨E₀, hE₀_mem⟩, hsupp _,
+    exact ⟨M₀, Probability.PMF.mem_support_uniformOfFintype M₀,
+      ⟨x₁, mem_nonzeroVecs.mpr hx₁_ne⟩, Probability.PMF.mem_support_uniformOfFintype _,
+      ⟨E₀, hE₀_mem⟩, Probability.PMF.mem_support_uniformOfFintype _,
       (@decide_eq_false _ (Classical.propDecidable _) hnot_sol).symm⟩
   have hsum := Game.succProbability_add_failProbability
     (minRankSearchGame F p (minRankFirstUnitSolver p.numMatrices_pos))
@@ -613,13 +601,11 @@ theorem not_minRankSearchHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F κ)
     [∀ κ, DecidableEq (F κ)] (P : ℕ → MinRankParams) (ht : ∀ κ, (P κ).rankBound = 0)
     (Admissible : (∀ κ, MinRankSolver (F κ) (P κ).numMatrices (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => minRankZeroRankSolver)) :
-    ¬ MinRankSearchHard F P Admissible := by
-  intro hhard
-  have hneg := (Game.indistinguishable_pure_false_iff _ _).mp hhard
-    (fun _ => minRankZeroRankSolver) hadm
-  refine not_negligible_of_half_le (fun κ => ?_) hneg
-  rw [succProbability_minRankSearchGame_zeroRankSolver (F κ) (P κ) (ht κ)]
-  norm_num
+    ¬ MinRankSearchHard F P Admissible := fun hhard =>
+  not_negligible_of_eventually_eq_one
+    (Filter.Eventually.of_forall fun κ =>
+      succProbability_minRankSearchGame_zeroRankSolver (F κ) (P κ) (ht κ))
+    ((Game.indistinguishable_pure_false_iff _ _).mp hhard (fun _ => minRankZeroRankSolver) hadm)
 
 /-- `MinRankDecisionHard` fails on any parameter schedule with `rankBound = 0` and
 `numMatrices < rows * cols` whenever `minRankSpanDistinguisher` is admissible. -/
@@ -628,12 +614,11 @@ theorem not_minRankDecisionHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F �
     (hdim : ∀ κ, (P κ).numMatrices < (P κ).rows * (P κ).cols)
     (Admissible : (∀ κ, MinRankDistinguisher (F κ) (P κ).numMatrices (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => minRankSpanDistinguisher)) :
-    ¬ MinRankDecisionHard F P Admissible := by
-  intro hhard
-  have hneg := hhard (fun _ => minRankSpanDistinguisher) hadm
-  exact not_negligible_of_half_le
-    (fun κ => half_le_advantage_minRankSpanDistinguisher_rank_zero (F κ) (P κ)
-      (ht κ) (hdim κ)) hneg
+    ¬ MinRankDecisionHard F P Admissible := fun hhard =>
+  not_negligible_of_eventually_ge (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
+    (Filter.Eventually.of_forall fun κ =>
+      half_le_advantage_minRankSpanDistinguisher_rank_zero (F κ) (P κ) (ht κ) (hdim κ))
+    (hhard (fun _ => minRankSpanDistinguisher) hadm)
 
 /-- `MinRankSearchHard` fails on any rank-degenerate parameter schedule (`min rows cols ≤
 rankBound`) whenever `minRankFirstUnitSolver` is admissible. -/
@@ -642,13 +627,12 @@ theorem not_minRankSearchHard_rank_degenerate (F : ℕ → Type) [∀ κ, Field 
     (hdeg : ∀ κ, min (P κ).rows (P κ).cols ≤ (P κ).rankBound)
     (Admissible : (∀ κ, MinRankSolver (F κ) (P κ).numMatrices (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun κ => minRankFirstUnitSolver (P κ).numMatrices_pos)) :
-    ¬ MinRankSearchHard F P Admissible := by
-  intro hhard
-  have hneg := (Game.indistinguishable_pure_false_iff _ _).mp hhard
-    (fun κ => minRankFirstUnitSolver (P κ).numMatrices_pos) hadm
-  refine not_negligible_of_half_le (fun κ => ?_) hneg
-  rw [succProbability_minRankSearchGame_firstUnitSolver_of_min_le (F κ) (P κ) (hdeg κ)]
-  norm_num
+    ¬ MinRankSearchHard F P Admissible := fun hhard =>
+  not_negligible_of_eventually_eq_one
+    (Filter.Eventually.of_forall fun κ =>
+      succProbability_minRankSearchGame_firstUnitSolver_of_min_le (F κ) (P κ) (hdeg κ))
+    ((Game.indistinguishable_pure_false_iff _ _).mp hhard
+      (fun κ => minRankFirstUnitSolver (P κ).numMatrices_pos) hadm)
 
 /-- Concrete binary (`ZMod 2`) MinRank attack and non-vacuity witnesses on `2 × 2` matrices. -/
 private example :

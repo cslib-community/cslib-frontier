@@ -10,9 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.PostQuantum.SyndromeDecoding
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Rank Syndrome Decoding over finite fields
@@ -20,7 +23,7 @@ import CslibFrontier.Tactic.ENNRealToNNReal
 This module defines the canonical search and decision Rank Syndrome Decoding (RSD) games in the
 matrix rank metric over an arbitrary finite field `F`, using Mathlib's `Matrix.rank` directly.
 
-An error matrix `E : Matrix (Fin m) (Fin n) F` has rank weight `rankWeight E := Matrix.rank E`.
+An error matrix `E : Matrix (Fin m) (Fin n) F` has rank `E.rank`.
 A public linear syndrome map is represented by `r` check matrices
 `H : Fin r → Matrix (Fin m) (Fin n) F` via the Frobenius pairing
 `rsdSyndrome H E i := ∑ a : Fin m, H i a ⬝ᵥ E a`. This representation encompasses both
@@ -34,10 +37,9 @@ syndrome space `Fin r → F` of cardinality `|F| ^ r`.
   `(checks, rows, cols, rankBound)` with `rankBound ≤ min rows cols`.
 * `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.RSDInstance`: concrete RSD instance `(H, s, w)`
   with `IsSolution`, `IsExactSolution`, and `ofLeftMatrixCheck`.
-* `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rankWeight`,
-  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.diagRankMatrix`,
-  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rankSphere`: matrix rank weight, canonical
-  rank-`w` diagonal matrix, and exact-rank sphere `{E | E.rank = w}`.
+* `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.diagRankMatrix`,
+  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rankSphere`: canonical
+  rank-`w` diagonal matrix and exact-rank sphere `{E | E.rank = w}`.
 * `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdSearchExperiment`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdSearchGame`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdRealExperiment`,
@@ -56,7 +58,7 @@ syndrome space `Fin r → F` of cardinality `|F| ^ r`.
 
 ## Main results
 
-* `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rankWeight_diagRankMatrix`,
+* `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rank_diagRankMatrix`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rankSphere_nonempty`: every rank `w ≤ min m n`
   is realized over every field `F`.
 * `succProbability_rsdSearchGame_zeroSolver_rank_zero`,
@@ -87,40 +89,14 @@ namespace Cslib.Crypto.PostQuantum.RankSyndromeDecoding
 open Matrix Cslib.Probability
 open scoped NNReal
 
-/-! ### 1. Matrix rank weight, linear syndrome map, and 4-tier `simp` / `grind` API -/
+/-! ### 1. Matrix rank helpers, linear syndrome map, and 4-tier `simp` / `grind` API -/
 
-/-- Matrix rank weight of `E : Matrix (Fin m) (Fin n) F`, reusing Mathlib's `Matrix.rank`. -/
-noncomputable abbrev rankWeight {F : Type*} [Field F] {m n : ℕ}
-    (E : Matrix (Fin m) (Fin n) F) : ℕ :=
-  Matrix.rank E
-
-/-- The zero matrix has rank weight `0`. -/
-theorem rankWeight_zero {F : Type*} [Field F] {m n : ℕ} :
-    rankWeight (0 : Matrix (Fin m) (Fin n) F) = 0 :=
-  Matrix.rank_zero
-
-/-- A matrix has rank weight `0` iff it is the zero matrix. -/
-@[simp, scoped grind =]
-theorem rankWeight_eq_zero {F : Type*} [Field F] {m n : ℕ} {E : Matrix (Fin m) (Fin n) F} :
-    rankWeight E = 0 ↔ E = 0 := by
-  constructor
-  · intro h
-    have hbot : LinearMap.range E.mulVecLin = ⊥ :=
-      Submodule.finrank_eq_zero.mp (by simpa [rankWeight, Matrix.finrank_range_mulVecLin] using h)
-    ext a b
-    have hmem : E.mulVecLin (Pi.single b 1) ∈ LinearMap.range E.mulVecLin := ⟨Pi.single b 1, rfl⟩
-    rw [hbot, Submodule.mem_bot] at hmem
-    have ha := congrFun hmem a
-    simpa [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, Pi.single_apply] using ha
-  · rintro rfl
-    exact Matrix.rank_zero
-
-/-- Matrix rank weight is bounded above by `min m n`. -/
-theorem rankWeight_le_min {F : Type*} [Field F] {m n : ℕ} (E : Matrix (Fin m) (Fin n) F) :
-    rankWeight E ≤ min m n :=
+/-- Matrix rank is bounded above by `min m n`. -/
+theorem rank_le_min {F : Type*} [Field F] {m n : ℕ} (E : Matrix (Fin m) (Fin n) F) :
+    E.rank ≤ min m n :=
   le_min (by simpa using E.rank_le_card_height) (by simpa using E.rank_le_card_width)
 
-scoped grind_pattern rankWeight_le_min => rankWeight E
+scoped grind_pattern rank_le_min => Matrix.rank E
 
 /-- Canonical `m × n` diagonal matrix with `w` ones on the leading diagonal and zeros elsewhere. -/
 @[expose] def diagRankMatrix (F : Type*) [Zero F] [One F] (m n w : ℕ) :
@@ -143,8 +119,8 @@ theorem diagRankMatrix_mulVec {F : Type*} [Semiring F] {m n w : ℕ} (hw : w ≤
   · exact Finset.sum_eq_zero fun b _ => by simp [h]
 
 /-- `diagRankMatrix F m n w` has exact rank `w` whenever `w ≤ min m n`. -/
-theorem rankWeight_diagRankMatrix (F : Type*) [Field F] {m n w : ℕ} (hw : w ≤ min m n) :
-    rankWeight (diagRankMatrix F m n w) = w := by
+theorem rank_diagRankMatrix (F : Type*) [Field F] {m n w : ℕ} (hw : w ≤ min m n) :
+    (diagRankMatrix F m n w).rank = w := by
   have hwm : w ≤ m := (le_min_iff.mp hw).1
   have hwn : w ≤ n := (le_min_iff.mp hw).2
   set S : Submodule F (Fin m → F) :=
@@ -179,7 +155,7 @@ theorem rankWeight_diagRankMatrix (F : Type*) [Field F] {m n w : ℕ} (hw : w �
       right_inv := fun u => funext fun i => by simp [i.isLt]
       map_add' := fun _ _ => rfl
       map_smul' := fun _ _ => rfl }
-  rw [rankWeight, ← Matrix.finrank_range_mulVecLin, hrange, e.finrank_eq,
+  rw [← Matrix.finrank_range_mulVecLin, hrange, e.finrank_eq,
     Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
 
 /-- Linear Frobenius syndrome map: applies `r` parity-check matrices `H` to `E`. -/
@@ -254,17 +230,17 @@ structure RSDInstance (F : Type*) (r m n : ℕ) where
   /-- Target matrix rank bound `w`. -/
   rankBound : ℕ
 
-/-- Bounded-rank RSD solution predicate: `rankWeight E ≤ inst.rankBound` and
+/-- Bounded-rank RSD solution predicate: `E.rank ≤ inst.rankBound` and
 `rsdSyndrome inst.checkMaps E = inst.syndrome`. -/
 @[expose] def RSDInstance.IsSolution {F : Type*} [Field F] {r m n : ℕ}
     (inst : RSDInstance F r m n) (E : Matrix (Fin m) (Fin n) F) : Prop :=
-  rankWeight E ≤ inst.rankBound ∧ rsdSyndrome inst.checkMaps E = inst.syndrome
+  E.rank ≤ inst.rankBound ∧ rsdSyndrome inst.checkMaps E = inst.syndrome
 
-/-- Exact-rank RSD solution predicate: `rankWeight E = inst.rankBound` and
+/-- Exact-rank RSD solution predicate: `E.rank = inst.rankBound` and
 `rsdSyndrome inst.checkMaps E = inst.syndrome`. -/
 @[expose] def RSDInstance.IsExactSolution {F : Type*} [Field F] {r m n : ℕ}
     (inst : RSDInstance F r m n) (E : Matrix (Fin m) (Fin n) F) : Prop :=
-  rankWeight E = inst.rankBound ∧ rsdSyndrome inst.checkMaps E = inst.syndrome
+  E.rank = inst.rankBound ∧ rsdSyndrome inst.checkMaps E = inst.syndrome
 
 /-- Every exact-rank RSD solution is a bounded-rank RSD solution. -/
 theorem RSDInstance.IsExactSolution.isSolution {F : Type*} [Field F] {r m n : ℕ}
@@ -277,7 +253,7 @@ theorem RSDInstance.IsExactSolution.isSolution {F : Type*} [Field F] {r m n : �
 theorem RSDInstance.isSolution_rank_zero_iff {F : Type*} [Field F] {r m n : ℕ}
     {inst : RSDInstance F r m n} (hw : inst.rankBound = 0) (E : Matrix (Fin m) (Fin n) F) :
     inst.IsSolution E ↔ E = 0 ∧ inst.syndrome = 0 := by
-  simp only [IsSolution, hw, Nat.le_zero, rankWeight_eq_zero]
+  simp only [IsSolution, hw, Nat.le_zero, Matrix.rank_eq_zero_iff]
   constructor
   · rintro ⟨rfl, hs⟩
     exact ⟨rfl, by simpa using hs.symm⟩
@@ -312,20 +288,20 @@ open Classical in
 /-- The finite sphere of `m × n` matrices over `F` of exact rank `w`. -/
 @[expose] noncomputable def rankSphere (F : Type*) [Field F] [Fintype F] (m n w : ℕ) :
     Finset (Matrix (Fin m) (Fin n) F) :=
-  Finset.univ.filter fun E => rankWeight E = w
+  Finset.univ.filter fun E => E.rank = w
 
 /-- Membership in `rankSphere F m n w` is exact matrix rank `w`. -/
 @[simp, scoped grind =]
 theorem mem_rankSphere {F : Type*} [Field F] [Fintype F] {m n w : ℕ}
     {E : Matrix (Fin m) (Fin n) F} :
-    E ∈ rankSphere F m n w ↔ rankWeight E = w := by
+    E ∈ rankSphere F m n w ↔ E.rank = w := by
   classical
   simp [rankSphere]
 
 /-- The exact-rank sphere `rankSphere F m n w` is nonempty whenever `w ≤ min m n`. -/
 theorem rankSphere_nonempty {F : Type*} [Field F] [Fintype F] {m n w : ℕ} (hw : w ≤ min m n) :
     (rankSphere F m n w).Nonempty :=
-  ⟨diagRankMatrix F m n w, mem_rankSphere.mpr (rankWeight_diagRankMatrix F hw)⟩
+  ⟨diagRankMatrix F m n w, mem_rankSphere.mpr (rank_diagRankMatrix F hw)⟩
 
 instance instNonemptyRankSphere {F : Type*} [Field F] [Fintype F] (p : RSDParams) :
     Nonempty ↥(rankSphere F p.rows p.cols p.rankBound) :=
@@ -437,23 +413,12 @@ theorem succProbability_rsdSearchGame_zeroSolver_rank_zero (F : Type) [Field F] 
     (p : RSDParams) (hw : p.rankBound = 0) :
     Game.succProbability (rsdSearchGame F p rsdZeroSolver) = 1 := by
   classical
-  have heval : rsdSearchGame F p rsdZeroSolver = PMF.pure true := by
-    simp only [rsdSearchGame, rsdSearchExperiment, rsdZeroSolver, pmf_norm]
-    have hconst : ∀ (H : Fin p.checks → Matrix (Fin p.rows) (Fin p.cols) F)
-        (E : ↥(rankSphere F p.rows p.cols p.rankBound)),
-        decide (RSDInstance.IsSolution ⟨H, rsdSyndrome H E.val, p.rankBound⟩ 0) = true := by
-      intro H E
-      have hE0 : E.val = 0 := rankWeight_eq_zero.mp (hw ▸ mem_rankSphere.mp E.property)
-      simp [RSDInstance.IsSolution, hw, hE0]
-    simp only [hconst, PMF.bind_const]
-  simp [heval, Game.succProbability]
-
-/-- Real-valued `Pr[...]` form of `succProbability_rsdSearchGame_zeroSolver_rank_zero`. -/
-theorem pr_rsdSearchExperiment_zeroSolver_rank_zero (F : Type) [Field F] [Fintype F]
-    (p : RSDParams) (hw : p.rankBound = 0) :
-    Pr[rsdSearchExperiment F p rsdZeroSolver] = 1 := by
-  have h := succProbability_rsdSearchGame_zeroSolver_rank_zero F p hw
-  simpa [rsdSearchGame, Game.coe_succProbability] using congrArg NNReal.toReal h
+  rw [Game.succProbability_eq_one_iff]
+  simp only [rsdSearchGame, rsdSearchExperiment, rsdZeroSolver, pmf_norm]
+  drop_uniform with H
+  drop_uniform with E
+  have hE0 : E.val = 0 := Matrix.rank_eq_zero_iff.mp (hw ▸ mem_rankSphere.mp E.property)
+  simp [RSDInstance.IsSolution, hw, hE0]
 
 /-- Exact acceptance probability of `rsdZeroDistinguisher` in `rsdUniformGame`: `|F|^{-r}`. -/
 theorem succProbability_rsdUniformGame_zeroDistinguisher (F : Type) [Field F] [Fintype F]
@@ -464,12 +429,8 @@ theorem succProbability_rsdUniformGame_zeroDistinguisher (F : Type) [Field F] [F
       (PMF.uniformOfFintype (Fin p.checks → F)).bind (fun s => PMF.pure (decide (s = 0))) := by
     simp only [rsdUniformGame, rsdUniformExperiment, rsdZeroDistinguisher, pmf_norm,
       ProbComp.eval_uniform]
-    exact PMF.bind_const (PMF.uniformOfFintype _)
-      ((PMF.uniformOfFintype (Fin p.checks → F)).bind (fun s => PMF.pure (decide (s = 0))))
-  rw [hlaw, Game.succProbability, Probability.PMF.bind_pure_decide_eq_apply_true',
-    PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin]
-  ennreal_to_nnreal
-  rw [Nat.cast_pow, inv_pow]
+    drop_uniform with H
+  rw [hlaw, succProbability_uniform_decide_eq_zero]
 
 /-- **Negative decision attack (`w = 0`):** on any rank-`0` RSD parameter set,
 `rsdZeroDistinguisher` achieves exact advantage `1 - |F|^{-r}`. -/
@@ -480,13 +441,10 @@ theorem advantage_rsdZeroDistinguisher_rank_zero (F : Type) [Field F] [Fintype F
       1 - (Fintype.card F : ℝ≥0)⁻¹ ^ p.checks := by
   have hreal : rsdRealGame F p rsdZeroDistinguisher = PMF.pure true := by
     simp only [rsdRealGame, rsdRealExperiment, rsdZeroDistinguisher, pmf_norm]
-    have hconst : ∀ (H : Fin p.checks → Matrix (Fin p.rows) (Fin p.cols) F)
-        (E : ↥(rankSphere F p.rows p.cols p.rankBound)),
-        decide (rsdSyndrome H E.val = 0) = true := by
-      intro H E
-      have hE0 : E.val = 0 := rankWeight_eq_zero.mp (hw ▸ mem_rankSphere.mp E.property)
-      simp [hE0]
-    simp only [hconst, PMF.bind_const]
+    drop_uniform with H
+    drop_uniform with E
+    have hE0 : E.val = 0 := Matrix.rank_eq_zero_iff.mp (hw ▸ mem_rankSphere.mp E.property)
+    simp [hE0]
   rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     succProbability_rsdUniformGame_zeroDistinguisher]
 
@@ -500,20 +458,6 @@ theorem half_le_advantage_rsdZeroDistinguisher_rank_zero (F : Type) [Field F] [F
   rw [advantage_rsdZeroDistinguisher_rank_zero F p hw]
   exact half_le_one_sub_inv_pow_nnreal hr (Nat.succ_le_of_lt Fintype.one_lt_card)
 
-/-- Real-valued `Pr[...]` form of `advantage_rsdZeroDistinguisher_rank_zero`. -/
-theorem pr_rsdZeroDistinguisher_rank_zero (F : Type) [Field F] [Fintype F] [DecidableEq F]
-    (p : RSDParams) (hw : p.rankBound = 0) :
-    |Pr[rsdRealExperiment F p rsdZeroDistinguisher] -
-        Pr[rsdUniformExperiment F p rsdZeroDistinguisher]| =
-      1 - (Fintype.card F : ℝ)⁻¹ ^ p.checks := by
-  have h := congrArg NNReal.toReal (advantage_rsdZeroDistinguisher_rank_zero F p hw)
-  have hle : (Fintype.card F : ℝ≥0)⁻¹ ^ p.checks ≤ 1 := by
-    have h1 : (1 : ℝ≥0) ≤ Fintype.card F := by exact_mod_cast Fintype.card_pos (α := F)
-    exact pow_le_one₀ zero_le (inv_le_one_of_one_le₀ h1)
-  rw [rsdRealGame, rsdUniformGame, Game.coe_advantage, Game.coe_succProbability,
-    Game.coe_succProbability, NNReal.coe_sub hle] at h
-  simpa using h
-
 /-- **Negative search attack (rank-degenerate `min m n ≤ w`):** when the rank bound reaches
 `min rows cols`, every matrix satisfies the rank constraint, so `rsdLinearPreimageSolver`
 succeeds with probability `1`. -/
@@ -521,28 +465,14 @@ theorem succProbability_rsdSearchGame_linearPreimageSolver_of_min_le (F : Type) 
     [Fintype F] (p : RSDParams) (hdeg : min p.rows p.cols ≤ p.rankBound) :
     Game.succProbability (rsdSearchGame F p rsdLinearPreimageSolver) = 1 := by
   classical
-  have heval : rsdSearchGame F p rsdLinearPreimageSolver = PMF.pure true := by
-    simp only [rsdSearchGame, rsdSearchExperiment, rsdLinearPreimageSolver, pmf_norm]
-    have hconst : ∀ (H : Fin p.checks → Matrix (Fin p.rows) (Fin p.cols) F)
-        (E : ↥(rankSphere F p.rows p.cols p.rankBound)),
-        decide (RSDInstance.IsSolution ⟨H, rsdSyndrome H E.val, p.rankBound⟩
-          (if h : ∃ E' : Matrix (Fin p.rows) (Fin p.cols) F,
-              rsdSyndrome H E' = rsdSyndrome H E.val then
-            Classical.choose h else 0)) = true := by
-      intro H E
-      have hex : ∃ E' : Matrix (Fin p.rows) (Fin p.cols) F,
-          rsdSyndrome H E' = rsdSyndrome H E.val := ⟨E.val, rfl⟩
-      rw [dite_eq_left hex]
-      exact decide_eq_true ⟨(rankWeight_le_min _).trans hdeg, Classical.choose_spec hex⟩
-    simp only [hconst, PMF.bind_const]
-  simp [heval, Game.succProbability]
-
-/-- Real-valued `Pr[...]` form of `succProbability_rsdSearchGame_linearPreimageSolver_of_min_le`. -/
-theorem pr_rsdSearchExperiment_linearPreimageSolver_of_min_le (F : Type) [Field F] [Fintype F]
-    (p : RSDParams) (hdeg : min p.rows p.cols ≤ p.rankBound) :
-    Pr[rsdSearchExperiment F p rsdLinearPreimageSolver] = 1 := by
-  have h := succProbability_rsdSearchGame_linearPreimageSolver_of_min_le F p hdeg
-  simpa [rsdSearchGame, Game.coe_succProbability] using congrArg NNReal.toReal h
+  rw [Game.succProbability_eq_one_iff]
+  simp only [rsdSearchGame, rsdSearchExperiment, rsdLinearPreimageSolver, pmf_norm]
+  drop_uniform with H
+  drop_uniform with E
+  have hex : ∃ E' : Matrix (Fin p.rows) (Fin p.cols) F,
+      rsdSyndrome H E' = rsdSyndrome H E.val := ⟨E.val, rfl⟩
+  rw [dite_eq_left hex]
+  exact congrArg PMF.pure (decide_eq_true ⟨(rank_le_min _).trans hdeg, Classical.choose_spec hex⟩)
 
 /-! ### 5. Non-vacuity witnesses (`succProbability < 1` and `advantage = 0 < 1`) -/
 
@@ -577,7 +507,7 @@ theorem uniform_rsdSyndrome_of_ne_zero (F : Type) [Field F] [Fintype F] {r m n :
         exact Finset.sum_eq_zero fun b _ => by simp [ha]
       · intro h; exact absurd (Finset.mem_univ _) h⟩
   simpa only [f, AddMonoidHom.coe_mk, ZeroHom.coe_mk] using
-    uniformOfFintype_map_of_surjective_addHom f hsurj
+    PMF.uniformOfFintype_map_addHom f hsurj
 
 /-- **Non-vacuity of `rsdSearchGame`:** for any positive rank bound `1 ≤ p.rankBound`,
 `rsdZeroSolver` succeeds with exact probability `|F|^{-r}`. -/
@@ -586,33 +516,21 @@ theorem succProbability_rsdSearchGame_zeroSolver_pos (F : Type) [Field F] [Finty
     Game.succProbability (rsdSearchGame F p rsdZeroSolver) =
       (Fintype.card F : ℝ≥0)⁻¹ ^ p.checks := by
   classical
-  have hlaw : rsdSearchGame F p rsdZeroSolver =
-      (PMF.uniformOfFintype (Fin p.checks → F)).bind (fun s => PMF.pure (decide (s = 0))) := by
+  have heq : rsdSearchGame F p rsdZeroSolver =
+      (PMF.uniformOfFintype (Fin p.checks → Matrix (Fin p.rows) (Fin p.cols) F)).bind fun H =>
+        (PMF.uniformOfFintype ↥(rankSphere F p.rows p.cols p.rankBound)).bind fun E =>
+          PMF.pure (decide (rsdSyndrome H E.val = 0)) := by
     simp only [rsdSearchGame, rsdSearchExperiment, rsdZeroSolver, pmf_norm, ProbComp.eval_uniform]
-    rw [PMF.bind_comm]
-    have hinner : ∀ E : ↥(rankSphere F p.rows p.cols p.rankBound),
-        (PMF.uniformOfFintype (Fin p.checks → Matrix (Fin p.rows) (Fin p.cols) F)).bind
-          (fun H => PMF.pure (decide (RSDInstance.IsSolution
-            ⟨H, rsdSyndrome H E.val, p.rankBound⟩ 0))) =
-        (PMF.uniformOfFintype (Fin p.checks → F)).bind (fun s => PMF.pure (decide (s = 0))) := by
-      intro E
-      have hE_ne : E.val ≠ 0 := by
-        intro h0
-        have hw0 : p.rankBound = 0 := by simpa [h0] using (mem_rankSphere.mp E.property).symm
-        omega
-      have hpred : ∀ H : Fin p.checks → Matrix (Fin p.rows) (Fin p.cols) F,
-          decide (RSDInstance.IsSolution ⟨H, rsdSyndrome H E.val, p.rankBound⟩ 0) =
-            decide (rsdSyndrome H E.val = 0) := by
-        intro H
-        simp [RSDInstance.IsSolution, eq_comm]
-      simp_rw [hpred]
-      rw [← uniform_rsdSyndrome_of_ne_zero F hE_ne, PMF.bind_map]
-      rfl
-    simp only [hinner, PMF.bind_const]
-  rw [hlaw, Game.succProbability, Probability.PMF.bind_pure_decide_eq_apply_true',
-    PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin]
-  ennreal_to_nnreal
-  rw [Nat.cast_pow, inv_pow]
+    refine congrArg (PMF.bind _) (funext fun H => congrArg (PMF.bind _) (funext fun E =>
+      congrArg PMF.pure (decide_eq_decide.mpr ?_)))
+    simp [RSDInstance.IsSolution, eq_comm]
+  rw [heq]
+  exact succProbability_bind_uniform_syndrome_eq_zero
+    (fun (H : Fin p.checks → Matrix (Fin p.rows) (Fin p.cols) F)
+        (E : ↥(rankSphere F p.rows p.cols p.rankBound)) => rsdSyndrome H E.val)
+    fun E => uniform_rsdSyndrome_of_ne_zero F fun h0 => by
+      have hw0 : p.rankBound = 0 := by simpa [h0] using (mem_rankSphere.mp E.property).symm
+      omega
 
 /-- **Non-vacuity bound (`< 1`):** on any non-degenerate RSD parameter set (`1 ≤ p.checks`,
 `1 ≤ p.rankBound`), `rsdZeroSolver` has `Game.succProbability < 1`. -/
@@ -648,12 +566,11 @@ theorem not_rsdSearchHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F κ)] [�
     (P : ℕ → RSDParams) (hw : ∀ κ, (P κ).rankBound = 0)
     (Admissible : (∀ κ, RSDSolver (F κ) (P κ).checks (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => rsdZeroSolver)) :
-    ¬ RSDSearchHard F P Admissible := by
-  intro hhard
-  have hneg := (Game.indistinguishable_pure_false_iff _ _).mp hhard (fun _ => rsdZeroSolver) hadm
-  refine not_negligible_of_half_le (fun κ => ?_) hneg
-  rw [succProbability_rsdSearchGame_zeroSolver_rank_zero (F κ) (P κ) (hw κ)]
-  norm_num
+    ¬ RSDSearchHard F P Admissible := fun hhard =>
+  not_negligible_of_eventually_eq_one
+    (Filter.Eventually.of_forall fun κ =>
+      succProbability_rsdSearchGame_zeroSolver_rank_zero (F κ) (P κ) (hw κ))
+    ((Game.indistinguishable_pure_false_iff _ _).mp hhard (fun _ => rsdZeroSolver) hadm)
 
 /-- `RSDDecisionHard` fails on any parameter schedule with `rankBound = 0` and `1 ≤ checks`
 whenever `rsdZeroDistinguisher` is admissible. -/
@@ -662,12 +579,11 @@ theorem not_rsdDecisionHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F κ)] 
     (hr : ∀ κ, 1 ≤ (P κ).checks)
     (Admissible : (∀ κ, RSDDistinguisher (F κ) (P κ).checks (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => rsdZeroDistinguisher)) :
-    ¬ RSDDecisionHard F P Admissible := by
-  intro hhard
-  have hneg := hhard (fun _ => rsdZeroDistinguisher) hadm
-  exact not_negligible_of_half_le
-    (fun κ => half_le_advantage_rsdZeroDistinguisher_rank_zero (F κ) (P κ)
-      (hw κ) (hr κ)) hneg
+    ¬ RSDDecisionHard F P Admissible := fun hhard =>
+  not_negligible_of_eventually_ge (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
+    (Filter.Eventually.of_forall fun κ =>
+      half_le_advantage_rsdZeroDistinguisher_rank_zero (F κ) (P κ) (hw κ) (hr κ))
+    (hhard (fun _ => rsdZeroDistinguisher) hadm)
 
 /-- `RSDSearchHard` fails on any rank-degenerate parameter schedule (`min rows cols ≤ rankBound`)
 whenever `rsdLinearPreimageSolver` is admissible. -/
@@ -675,13 +591,11 @@ theorem not_rsdSearchHard_rank_degenerate (F : ℕ → Type) [∀ κ, Field (F �
     (P : ℕ → RSDParams) (hdeg : ∀ κ, min (P κ).rows (P κ).cols ≤ (P κ).rankBound)
     (Admissible : (∀ κ, RSDSolver (F κ) (P κ).checks (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => rsdLinearPreimageSolver)) :
-    ¬ RSDSearchHard F P Admissible := by
-  intro hhard
-  have hneg := (Game.indistinguishable_pure_false_iff _ _).mp hhard
-    (fun _ => rsdLinearPreimageSolver) hadm
-  refine not_negligible_of_half_le (fun κ => ?_) hneg
-  rw [succProbability_rsdSearchGame_linearPreimageSolver_of_min_le (F κ) (P κ) (hdeg κ)]
-  norm_num
+    ¬ RSDSearchHard F P Admissible := fun hhard =>
+  not_negligible_of_eventually_eq_one
+    (Filter.Eventually.of_forall fun κ =>
+      succProbability_rsdSearchGame_linearPreimageSolver_of_min_le (F κ) (P κ) (hdeg κ))
+    ((Game.indistinguishable_pure_false_iff _ _).mp hhard (fun _ => rsdLinearPreimageSolver) hadm)
 
 /-- Concrete binary (`ZMod 2`) non-vacuity and rank-degeneracy witnesses on `2 × 2` matrices. -/
 private example :

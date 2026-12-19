@@ -11,10 +11,14 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import Mathlib.InformationTheory.Hamming
-import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Syndrome Decoding over finite fields
@@ -26,15 +30,15 @@ Mathlib's `hammingNorm`.
 Given parameters `p : SDParams` (`rows = r`, `cols = n`, `weight = w ≤ n`), a Syndrome Decoding
 instance `inst : SDInstance F r n` carries a parity-check matrix `H : Matrix (Fin r) (Fin n) F`,
 a target syndrome `s : Fin r → F`, and a Hamming weight bound `w`. A witness `e : Fin n → F`
-solves `inst` (`inst.IsSolution e`) when `hammingWeight e ≤ inst.weight` and
+solves `inst` (`inst.IsSolution e`) when `hammingNorm e ≤ inst.weight` and
 `Cslib.Code.syndrome inst.parityCheck e = inst.syndrome`, and is an exact-weight solution
-(`inst.IsExactSolution e`) when `hammingWeight e = inst.weight`.
+(`inst.IsExactSolution e`) when `hammingNorm e = inst.weight`.
 
 The search game `sdSearchGame` samples a uniform parity-check matrix `H` and a uniform error
 vector `e` of exact Hamming weight `w`, hands `⟨H, H *ᵥ e, w⟩` to the solver, and accepts iff the
 returned vector is a valid solution. The decision games `sdRealGame` and `sdUniformGame` compare
-`⟨H, H *ᵥ e, w⟩` against `⟨H, s, w⟩` for uniform `s : Fin r → F`, measured by `Game.advantage` in
-`ℝ≥0` (and real-valued `Pr[...]` probabilities).
+`⟨H, H *ᵥ e, w⟩` against `⟨H, s, w⟩` for uniform `s : Fin r → F`, measured by `Game.advantage` and
+`Game.succProbability` in `ℝ≥0`.
 
 ## Main definitions
 
@@ -42,9 +46,8 @@ returned vector is a valid solution. The decision games `sdRealGame` and `sdUnif
   `(rows, cols, weight)` with `weight ≤ cols`.
 * `Cslib.Crypto.PostQuantum.SyndromeDecoding.SDInstance`: concrete instance `(H, s, w)` with
   `IsSolution` and `IsExactSolution`.
-* `Cslib.Crypto.PostQuantum.SyndromeDecoding.hammingWeight`,
-  `Cslib.Crypto.PostQuantum.SyndromeDecoding.weightSphere`: Hamming weight (`hammingNorm`) and
-  exact-weight sphere `{e | hammingWeight e = w}`.
+* `Cslib.Crypto.PostQuantum.SyndromeDecoding.weightSphere`: exact-weight sphere
+  `{e | hammingNorm e = w}` using Mathlib's `hammingNorm`.
 * `Cslib.Crypto.PostQuantum.SyndromeDecoding.sdSearchExperiment`,
   `Cslib.Crypto.PostQuantum.SyndromeDecoding.sdSearchGame`,
   `Cslib.Crypto.PostQuantum.SyndromeDecoding.sdRealExperiment`,
@@ -96,43 +99,6 @@ open scoped NNReal
 
 /-! ### Shared finite-field probability helpers -/
 
-/-- Pushing `PMF.uniformOfFintype G` forward along any surjective additive homomorphism `f : G →+ H`
-between finite types yields `PMF.uniformOfFintype H`. -/
-theorem uniformOfFintype_map_of_surjective_addHom {G H : Type*} [AddGroup G] [Fintype G]
-    [Nonempty G] [AddCommMonoid H] [Fintype H] [Nonempty H]
-    (f : G →+ H) (hf : Function.Surjective f) :
-    (PMF.uniformOfFintype G).map f = PMF.uniformOfFintype H := by
-  classical
-  ext y
-  rw [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
-  have hsum : ∑ a : G, (if y = f a then PMF.uniformOfFintype G a else 0) =
-      ((Finset.univ.filter fun a : G => f a = y).card : ENNReal) *
-        (Fintype.card G : ENNReal)⁻¹ := by
-    rw [Finset.card_filter, Nat.cast_sum, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    by_cases h : f a = y
-    · simp [h, PMF.uniformOfFintype_apply]
-    · simp [h, Ne.symm h]
-  rw [hsum]
-  have hcard : ((Finset.univ.filter fun a : G => f a = y).card : ENNReal) *
-      (Fintype.card H : ENNReal) = (Fintype.card G : ENNReal) := by
-    exact_mod_cast AddMonoidHom.card_filter_eq_mul_card_of_surjective f hf y
-  have hG0 : (Fintype.card G : ENNReal) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hGtop : (Fintype.card G : ENNReal) ≠ ⊤ := ENNReal.natCast_ne_top _
-  have hH0 : (Fintype.card H : ENNReal) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hHtop : (Fintype.card H : ENNReal) ≠ ⊤ := ENNReal.natCast_ne_top _
-  calc ((Finset.univ.filter fun a : G => f a = y).card : ENNReal) *
-          (Fintype.card G : ENNReal)⁻¹
-      = ((Finset.univ.filter fun a : G => f a = y).card : ENNReal) *
-          ((Fintype.card H : ENNReal) * (Fintype.card H : ENNReal)⁻¹) *
-          (Fintype.card G : ENNReal)⁻¹ := by
-        rw [ENNReal.mul_inv_cancel hH0 hHtop, mul_one]
-    _ = ((Finset.univ.filter fun a : G => f a = y).card : ENNReal) *
-          (Fintype.card H : ENNReal) * (Fintype.card G : ENNReal)⁻¹ *
-          (Fintype.card H : ENNReal)⁻¹ := by ring
-    _ = (Fintype.card H : ENNReal)⁻¹ := by
-        rw [hcard, ENNReal.mul_inv_cancel hG0 hGtop, one_mul]
-
 /-- For `1 ≤ r` and `2 ≤ q`, the inverse power `q⁻¹ ^ r` in `ℝ≥0` is at most `1 / 2`. -/
 theorem inv_pow_le_half_nnreal {q r : ℕ} (hr : 1 ≤ r) (hq : 2 ≤ q) :
     (q : ℝ≥0)⁻¹ ^ r ≤ (1 / 2 : ℝ≥0) := by
@@ -158,95 +124,73 @@ theorem inv_pow_lt_one_nnreal {q r : ℕ} (hr : 1 ≤ r) (hq : 2 ≤ q) :
     (q : ℝ≥0)⁻¹ ^ r < 1 :=
   (inv_pow_le_half_nnreal hr hq).trans_lt (by norm_num)
 
-/-- A constant nonnegative advantage bounded below by `1 / 2` is not negligible. -/
-theorem not_negligible_of_half_le {f : ℕ → ℝ≥0} (h : ∀ κ, (1 / 2 : ℝ≥0) ≤ f κ) :
-    ¬ Negligible f := by
-  intro hneg
-  have ht := Metric.tendsto_atTop.mp (hneg 1) 1 zero_lt_one
-  obtain ⟨N, hN⟩ := ht
-  have hm := hN (max N 2) (le_max_left _ _)
-  simp only [pow_one, NNReal.dist_eq, NNReal.coe_zero, sub_zero, NNReal.coe_mul,
-    NNReal.coe_natCast, abs_of_nonneg (mul_nonneg (Nat.cast_nonneg _) (NNReal.coe_nonneg _))] at hm
-  have hprod : (1 : ℝ) ≤ ((max N 2 : ℕ) : ℝ) * (f (max N 2) : ℝ) := by
-    calc (1 : ℝ) = (2 : ℝ) * (1 / 2 : ℝ) := by norm_num
-      _ ≤ ((max N 2 : ℕ) : ℝ) * (f (max N 2) : ℝ) :=
-        mul_le_mul (by exact_mod_cast le_max_right N 2) (NNReal.coe_le_coe.mpr (h (max N 2)))
-          (by norm_num) (Nat.cast_nonneg _)
-  exact not_lt_of_ge hprod hm
+/-- A uniform vector `s : Fin r → F` equals `0` with success probability `|F|^{-r}`. -/
+theorem succProbability_uniform_decide_eq_zero (F : Type*) [Field F] [Fintype F]
+    [DecidableEq F] (r : ℕ) :
+    Game.succProbability
+        ((PMF.uniformOfFintype (Fin r → F)).bind fun s => PMF.pure (decide (s = 0))) =
+      (Fintype.card F : ℝ≥0)⁻¹ ^ r := by
+  rw [Game.succProbability, Probability.PMF.bind_pure_decide_eq_apply_true',
+    PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin]
+  ennreal_to_nnreal
+  rw [Nat.cast_pow, inv_pow]
+
+/-- If `syn H e` is uniformly distributed on `Fin r → F` under uniform `H : κ` for every `e : ε`,
+then sampling `(H, e)` uniformly and testing `syn H e = 0` succeeds with probability `|F|^{-r}`. -/
+theorem succProbability_bind_uniform_syndrome_eq_zero {F κ ε : Type*} [Field F] [Fintype F]
+    [DecidableEq F] [Fintype κ] [Nonempty κ] [Fintype ε] [Nonempty ε] {r : ℕ}
+    (syn : κ → ε → (Fin r → F))
+    (hunif : ∀ e : ε, (PMF.uniformOfFintype κ).map (fun H => syn H e) =
+      PMF.uniformOfFintype (Fin r → F)) :
+    Game.succProbability
+        ((PMF.uniformOfFintype κ).bind fun H =>
+          (PMF.uniformOfFintype ε).bind fun e => PMF.pure (decide (syn H e = 0))) =
+      (Fintype.card F : ℝ≥0)⁻¹ ^ r := by
+  have hlaw : ((PMF.uniformOfFintype κ).bind fun H =>
+        (PMF.uniformOfFintype ε).bind fun e => PMF.pure (decide (syn H e = 0))) =
+      (PMF.uniformOfFintype (Fin r → F)).bind fun s => PMF.pure (decide (s = 0)) := by
+    rw [PMF.bind_comm]
+    drop_uniform with e
+    rw [← hunif e, PMF.bind_map]
+    rfl
+  rw [hlaw, succProbability_uniform_decide_eq_zero]
 
 namespace SyndromeDecoding
 
 open Matrix
 
-/-! ### 1. Parameters, instances, Hamming weight, and 4-tier `simp` / `grind` API -/
-
-/-- Hamming weight of a finite vector over a type with zero, reusing Mathlib's `hammingNorm`. -/
-abbrev hammingWeight {ι α : Type*} [Fintype ι] [Zero α] [DecidableEq α]
-    (v : ι → α) : ℕ :=
-  hammingNorm v
-
-/-- The zero vector has Hamming weight `0`. -/
-theorem hammingWeight_zero {ι α : Type*} [Fintype ι] [Zero α] [DecidableEq α] :
-    hammingWeight (0 : ι → α) = 0 :=
-  hammingNorm_zero
-
-/-- A vector has Hamming weight `0` iff it is `0`. -/
-@[scoped grind =]
-theorem hammingWeight_eq_zero {ι α : Type*} [Fintype ι] [Zero α] [DecidableEq α]
-    {v : ι → α} : hammingWeight v = 0 ↔ v = 0 :=
-  hammingNorm_eq_zero
+/-! ### 1. Parameters, instances, Hamming weight helpers, and 4-tier `simp` / `grind` API -/
 
 /-- A single-coordinate vector `Pi.single j c` with `c ≠ 0` has Hamming weight `1`. -/
-@[simp, scoped grind =]
-theorem hammingWeight_single_of_ne_zero {ι α : Type*} [Fintype ι] [DecidableEq ι]
+private theorem hammingNorm_single_of_ne_zero {ι α : Type*} [Fintype ι] [DecidableEq ι]
     [Zero α] [DecidableEq α] (j : ι) {c : α} (hc : c ≠ 0) :
-    hammingWeight (Pi.single j c : ι → α) = 1 := by
-  classical
-  simp only [hammingWeight, hammingNorm]
-  have hfilt : Finset.univ.filter (fun i : ι => (Pi.single j c : ι → α) i ≠ 0) = {j} := by
-    ext i
-    by_cases hi : i = j
-    · subst hi; simp [hc]
-    · simp [hi]
-  rw [hfilt, Finset.card_singleton]
-
-/-- Hamming weight is bounded by the ambient coordinate cardinality. -/
-theorem hammingWeight_le_card {ι α : Type*} [Fintype ι] [Zero α] [DecidableEq α]
-    (v : ι → α) : hammingWeight v ≤ Fintype.card ι :=
-  Finset.card_filter_le _ _
-
-scoped grind_pattern hammingWeight_le_card => hammingWeight v
+    hammingNorm (Pi.single j c : ι → α) = 1 := by
+  rw [← hammingDist_zero_right, hammingDist_eq_one_iff]
+  exact ⟨j, by simpa using hc, fun i hi => by simp [Pi.single_eq_of_ne hi]⟩
 
 /-- Hamming weight is additive across `Fin.append`. -/
 @[scoped grind =]
-theorem hammingWeight_append {m n : ℕ} {α : Type*} [Zero α] [DecidableEq α]
+theorem hammingNorm_append {m n : ℕ} {α : Type*} [Zero α] [DecidableEq α]
     (x : Fin m → α) (y : Fin n → α) :
-    hammingWeight (Fin.append x y) = hammingWeight x + hammingWeight y := by
-  simp only [hammingWeight, hammingNorm, Finset.card_filter]
-  rw [← finSumFinEquiv.sum_comp]
-  simp only [Fintype.sum_sum_type, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right,
-    Fin.append_left, Fin.append_right]
+    hammingNorm (Fin.append x y) = hammingNorm x + hammingNorm y := by
+  have h : hammingNorm (Fin.append x y) =
+      hammingNorm (fun s : Fin m ⊕ Fin n => Fin.append x y (finSumFinEquiv s)) := by
+    simp only [hammingNorm, Finset.card_filter]
+    exact (finSumFinEquiv.sum_comp _).symm
+  rw [h, hammingNorm_sum_type]
+  simp [Fin.append_left, Fin.append_right]
 
 /-- A vector has Hamming weight `1` iff it equals `Pi.single j c` for some `j` and `c ≠ 0`. -/
-theorem hammingWeight_eq_one_iff {ι α : Type*} [Fintype ι] [DecidableEq ι]
+private theorem hammingNorm_eq_one_iff {ι α : Type*} [Fintype ι] [DecidableEq ι]
     [Zero α] [DecidableEq α] {v : ι → α} :
-    hammingWeight v = 1 ↔ ∃ (j : ι) (c : α), c ≠ 0 ∧ v = Pi.single j c := by
-  constructor
-  · intro h
-    obtain ⟨j, hj⟩ := Finset.card_eq_one.mp h
-    have hj_mem : j ∈ Finset.univ.filter (fun i : ι => v i ≠ 0) := by simp [hj]
-    have hvj : v j ≠ 0 := (Finset.mem_filter.mp hj_mem).2
-    refine ⟨j, v j, hvj, funext fun i => ?_⟩
-    by_cases hi : i = j
+    hammingNorm v = 1 ↔ ∃ (j : ι) (c : α), c ≠ 0 ∧ v = Pi.single j c := by
+  rw [← hammingDist_zero_right, hammingDist_eq_one_iff]
+  refine ⟨fun ⟨j, hj, hall⟩ => ⟨j, v j, hj, funext fun i => ?_⟩, ?_⟩
+  · by_cases hi : i = j
     · subst hi; simp
-    · simp only [Pi.single_eq_of_ne hi]
-      by_contra hvi
-      have hi_mem : i ∈ Finset.univ.filter (fun k : ι => v k ≠ 0) :=
-        Finset.mem_filter.mpr ⟨Finset.mem_univ i, hvi⟩
-      rw [hj, Finset.mem_singleton] at hi_mem
-      exact hi hi_mem
+    · simp [Pi.single_eq_of_ne hi, hall i hi]
   · rintro ⟨j, c, hc, rfl⟩
-    exact hammingWeight_single_of_ne_zero j hc
+    exact ⟨j, by simpa using hc, fun i hi => by simp [Pi.single_eq_of_ne hi]⟩
 
 /-- Fixed-parameter specification for Syndrome Decoding: `rows` parity checks, block length
 `cols`, and target error Hamming weight `weight ≤ cols`. -/
@@ -291,17 +235,17 @@ theorem SDInstance.evalSyndrome_zero {F : Type*} [CommRing F] {r n : ℕ}
     inst.evalSyndrome 0 = 0 := by
   simp [SDInstance.evalSyndrome_eq]
 
-/-- Bounded-weight syndrome-decoding solution predicate: `hammingWeight e ≤ inst.weight` and
+/-- Bounded-weight syndrome-decoding solution predicate: `hammingNorm e ≤ inst.weight` and
 `Cslib.Code.syndrome inst.parityCheck e = inst.syndrome`. -/
 @[expose] def SDInstance.IsSolution {F : Type*} [CommRing F] [DecidableEq F] {r n : ℕ}
     (inst : SDInstance F r n) (e : Fin n → F) : Prop :=
-  hammingWeight e ≤ inst.weight ∧ Cslib.Code.syndrome inst.parityCheck e = inst.syndrome
+  hammingNorm e ≤ inst.weight ∧ Cslib.Code.syndrome inst.parityCheck e = inst.syndrome
 
-/-- Exact-weight syndrome-decoding solution predicate: `hammingWeight e = inst.weight` and
+/-- Exact-weight syndrome-decoding solution predicate: `hammingNorm e = inst.weight` and
 `Cslib.Code.syndrome inst.parityCheck e = inst.syndrome`. -/
 @[expose] def SDInstance.IsExactSolution {F : Type*} [CommRing F] [DecidableEq F] {r n : ℕ}
     (inst : SDInstance F r n) (e : Fin n → F) : Prop :=
-  hammingWeight e = inst.weight ∧ Cslib.Code.syndrome inst.parityCheck e = inst.syndrome
+  hammingNorm e = inst.weight ∧ Cslib.Code.syndrome inst.parityCheck e = inst.syndrome
 
 instance {F : Type*} [CommRing F] [DecidableEq F] {r n : ℕ}
     (inst : SDInstance F r n) (e : Fin n → F) : Decidable (inst.IsSolution e) :=
@@ -322,7 +266,7 @@ theorem SDInstance.IsExactSolution.isSolution {F : Type*} [CommRing F] [Decidabl
 theorem SDInstance.isSolution_weight_zero_iff {F : Type*} [CommRing F] [DecidableEq F] {r n : ℕ}
     {inst : SDInstance F r n} (hw : inst.weight = 0) (e : Fin n → F) :
     inst.IsSolution e ↔ e = 0 ∧ inst.syndrome = 0 := by
-  simp only [IsSolution, hw, Nat.le_zero, hammingWeight_eq_zero, Cslib.Code.syndrome_eq]
+  simp only [IsSolution, hw, Nat.le_zero, hammingNorm_eq_zero, Cslib.Code.syndrome_eq]
   constructor
   · rintro ⟨rfl, hs⟩
     exact ⟨rfl, by simpa using hs.symm⟩
@@ -334,13 +278,13 @@ theorem SDInstance.isSolution_weight_zero_iff {F : Type*} [CommRing F] [Decidabl
 /-- The finite sphere of vectors in `Fin n → F` of exact Hamming weight `w`. -/
 @[expose] def weightSphere (F : Type*) [Zero F] [Fintype F] [DecidableEq F] (n w : ℕ) :
     Finset (Fin n → F) :=
-  Finset.univ.filter fun e => hammingWeight e = w
+  Finset.univ.filter fun e => hammingNorm e = w
 
 /-- Membership in `weightSphere F n w` is exact Hamming weight `w`. -/
 @[simp, scoped grind =]
 theorem mem_weightSphere {F : Type*} [Zero F] [Fintype F] [DecidableEq F] {n w : ℕ}
     {e : Fin n → F} :
-    e ∈ weightSphere F n w ↔ hammingWeight e = w := by
+    e ∈ weightSphere F n w ↔ hammingNorm e = w := by
   simp [weightSphere]
 
 /-- Canonical vector of exact Hamming weight `w` when `w ≤ n` over a nontrivial semiring:
@@ -349,10 +293,10 @@ theorem mem_weightSphere {F : Type*} [Zero F] [Fintype F] [DecidableEq F] {n w :
   fun i => if i.val < w then 1 else 0
 
 /-- `canonicalWeightVec F n w` has exact Hamming weight `w` whenever `w ≤ n` and `Nontrivial F`. -/
-theorem hammingWeight_canonicalWeightVec {F : Type*} [Semiring F] [Nontrivial F] [DecidableEq F]
+theorem hammingNorm_canonicalWeightVec {F : Type*} [Semiring F] [Nontrivial F] [DecidableEq F]
     {n w : ℕ} (hw : w ≤ n) :
-    hammingWeight (canonicalWeightVec F n w) = w := by
-  simp only [hammingWeight, hammingNorm]
+    hammingNorm (canonicalWeightVec F n w) = w := by
+  simp only [hammingNorm]
   have hmem : ∀ i : Fin n, canonicalWeightVec F n w i ≠ 0 ↔ i.val < w := fun i => by
     by_cases h : i.val < w <;> simp [canonicalWeightVec, h]
   have hcard : (Finset.univ.filter fun i : Fin n => canonicalWeightVec F n w i ≠ 0).card =
@@ -367,7 +311,7 @@ theorem hammingWeight_canonicalWeightVec {F : Type*} [Semiring F] [Nontrivial F]
 /-- The exact-weight sphere `weightSphere F n w` is nonempty whenever `w ≤ n`. -/
 theorem weightSphere_nonempty {F : Type*} [Semiring F] [Nontrivial F] [Fintype F] [DecidableEq F]
     {n w : ℕ} (hw : w ≤ n) : (weightSphere F n w).Nonempty :=
-  ⟨canonicalWeightVec F n w, mem_weightSphere.mpr (hammingWeight_canonicalWeightVec hw)⟩
+  ⟨canonicalWeightVec F n w, mem_weightSphere.mpr (hammingNorm_canonicalWeightVec hw)⟩
 
 instance instNonemptyWeightSphere {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     (p : SDParams) : Nonempty ↥(weightSphere F p.cols p.weight) :=
@@ -444,8 +388,10 @@ information-set decoding takes superpolynomial time), and false on degenerate sc
 novel to this library. Parameterized by an arbitrary finite-field schedule `F`, parameter schedule
 `P`, and caller-supplied distinguisher class `Admissible`, asserting negligible `Game.advantage`
 between `sdRealGame` (sampling exact weight `P.weight` from `weightSphere`) and `sdUniformGame`.
-Generalizes binary quasi-cyclic syndrome distinguishing ([HQC2026]) to unstructured uniform
-parity-check matrices over arbitrary finite fields; plausible for standard non-degenerate growing
+This is an unstructured uniform-matrix classical `ProbComp` counterpart to structured binary
+quasi-cyclic syndrome distinguishing (`HQC.NativeQuantumTwoDQCSDP` / `[HQC2026]`), which uses
+quasi-cyclic `[I_n | rot(h)]` with parity-constrained `h`, split weight-`(w, w)` blocks, and
+native quantum tests; neither implies the other. Plausible for standard non-degenerate growing
 code-based parameter regimes under efficient distinguisher classes, and false on degenerate
 schedules such as `weight = 0`. -/
 @[expose] def SDDecisionHard (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
@@ -470,23 +416,12 @@ succeeds with probability `1`. -/
 theorem succProbability_sdSearchGame_zeroSolver_weight_zero (F : Type) [Field F] [Fintype F]
     [DecidableEq F] (p : SDParams) (hw : p.weight = 0) :
     Game.succProbability (sdSearchGame F p sdZeroSolver) = 1 := by
-  have heval : sdSearchGame F p sdZeroSolver = PMF.pure true := by
-    simp only [sdSearchGame, sdSearchExperiment, sdZeroSolver, pmf_norm]
-    have hconst : ∀ (H : Matrix (Fin p.rows) (Fin p.cols) F)
-        (e : ↥(weightSphere F p.cols p.weight)),
-        decide (SDInstance.IsSolution ⟨H, Cslib.Code.syndrome H e.val, p.weight⟩ 0) = true := by
-      intro H e
-      have he0 : e.val = 0 := hammingWeight_eq_zero.mp (hw ▸ mem_weightSphere.mp e.property)
-      simp [SDInstance.IsSolution, hw, he0]
-    simp only [hconst, PMF.bind_const]
-  simp [heval, Game.succProbability]
-
-/-- Real-valued `Pr[...]` form of `succProbability_sdSearchGame_zeroSolver_weight_zero`. -/
-theorem pr_sdSearchExperiment_zeroSolver_weight_zero (F : Type) [Field F] [Fintype F]
-    [DecidableEq F] (p : SDParams) (hw : p.weight = 0) :
-    Pr[sdSearchExperiment F p sdZeroSolver] = 1 := by
-  have h := succProbability_sdSearchGame_zeroSolver_weight_zero F p hw
-  simpa [sdSearchGame, Game.coe_succProbability] using congrArg NNReal.toReal h
+  rw [Game.succProbability_eq_one_iff]
+  simp only [sdSearchGame, sdSearchExperiment, sdZeroSolver, pmf_norm]
+  drop_uniform with H
+  drop_uniform with e
+  have he0 : e.val = 0 := hammingNorm_eq_zero.mp (hw ▸ mem_weightSphere.mp e.property)
+  simp [SDInstance.IsSolution, hw, he0]
 
 /-- Exact acceptance probability of `sdZeroDistinguisher` in `sdUniformGame`: `|F|^{-r}`. -/
 theorem succProbability_sdUniformGame_zeroDistinguisher (F : Type) [Field F] [Fintype F]
@@ -497,12 +432,8 @@ theorem succProbability_sdUniformGame_zeroDistinguisher (F : Type) [Field F] [Fi
       (PMF.uniformOfFintype (Fin p.rows → F)).bind (fun s => PMF.pure (decide (s = 0))) := by
     simp only [sdUniformGame, sdUniformExperiment, sdZeroDistinguisher, pmf_norm,
       ProbComp.eval_uniform]
-    exact PMF.bind_const (PMF.uniformOfFintype _)
-      ((PMF.uniformOfFintype (Fin p.rows → F)).bind (fun s => PMF.pure (decide (s = 0))))
-  rw [hlaw, Game.succProbability, Probability.PMF.bind_pure_decide_eq_apply_true',
-    PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin]
-  ennreal_to_nnreal
-  rw [Nat.cast_pow, inv_pow]
+    drop_uniform with H
+  rw [hlaw, succProbability_uniform_decide_eq_zero]
 
 /-- **Negative decision attack (`w = 0`):** on any weight-`0` SD parameter set,
 `sdZeroDistinguisher` achieves exact advantage `1 - |F|^{-r}`. -/
@@ -513,13 +444,10 @@ theorem advantage_sdZeroDistinguisher_weight_zero (F : Type) [Field F] [Fintype 
       1 - (Fintype.card F : ℝ≥0)⁻¹ ^ p.rows := by
   have hreal : sdRealGame F p sdZeroDistinguisher = PMF.pure true := by
     simp only [sdRealGame, sdRealExperiment, sdZeroDistinguisher, pmf_norm]
-    have hconst : ∀ (H : Matrix (Fin p.rows) (Fin p.cols) F)
-        (e : ↥(weightSphere F p.cols p.weight)),
-        decide (Cslib.Code.syndrome H e.val = 0) = true := by
-      intro H e
-      have he0 : e.val = 0 := hammingWeight_eq_zero.mp (hw ▸ mem_weightSphere.mp e.property)
-      simp [he0]
-    simp only [hconst, PMF.bind_const]
+    drop_uniform with H
+    drop_uniform with e
+    have he0 : e.val = 0 := hammingNorm_eq_zero.mp (hw ▸ mem_weightSphere.mp e.property)
+    simp [he0]
   rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     succProbability_sdUniformGame_zeroDistinguisher]
 
@@ -532,20 +460,6 @@ theorem half_le_advantage_sdZeroDistinguisher_weight_zero (F : Type) [Field F] [
         (sdUniformGame F p sdZeroDistinguisher) := by
   rw [advantage_sdZeroDistinguisher_weight_zero F p hw]
   exact half_le_one_sub_inv_pow_nnreal hr (Nat.succ_le_of_lt Fintype.one_lt_card)
-
-/-- Real-valued `Pr[...]` form of `advantage_sdZeroDistinguisher_weight_zero`. -/
-theorem pr_sdZeroDistinguisher_weight_zero (F : Type) [Field F] [Fintype F] [DecidableEq F]
-    (p : SDParams) (hw : p.weight = 0) :
-    |Pr[sdRealExperiment F p sdZeroDistinguisher] -
-        Pr[sdUniformExperiment F p sdZeroDistinguisher]| =
-      1 - (Fintype.card F : ℝ)⁻¹ ^ p.rows := by
-  have h := congrArg NNReal.toReal (advantage_sdZeroDistinguisher_weight_zero F p hw)
-  have hle : (Fintype.card F : ℝ≥0)⁻¹ ^ p.rows ≤ 1 := by
-    have h1 : (1 : ℝ≥0) ≤ Fintype.card F := by exact_mod_cast Fintype.card_pos (α := F)
-    exact pow_le_one₀ zero_le (inv_le_one_of_one_le₀ h1)
-  rw [sdRealGame, sdUniformGame, Game.coe_advantage, Game.coe_succProbability,
-    Game.coe_succProbability, NNReal.coe_sub hle] at h
-  simpa using h
 
 /-- Computable column-lookup solver for weight-`1` Syndrome Decoding over any field `F`:
 if `s = 0`, scan for a zero column `H.col j = 0` and return `Pi.single j 1`; otherwise pick a
@@ -574,10 +488,10 @@ nonzero syndrome coordinate `i₀` and scan columns `j` for `c_j = s i₀ * (H i
 /-- Algebraic correctness of `sdWeightOneFind`: whenever a weight-`1` witness `e` produces
 `inst.syndrome`, `sdWeightOneFind inst` returns an exact weight-`1` solution. -/
 theorem sdWeightOneFind_isExactSolution {F : Type*} [Field F] [DecidableEq F] {r n : ℕ}
-    (H : Matrix (Fin r) (Fin n) F) {e : Fin n → F} (he : hammingWeight e = 1) :
+    (H : Matrix (Fin r) (Fin n) F) {e : Fin n → F} (he : hammingNorm e = 1) :
     (SDInstance.mk H (Cslib.Code.syndrome H e) 1).IsExactSolution
       (sdWeightOneFind ⟨H, Cslib.Code.syndrome H e, 1⟩) := by
-  obtain ⟨j₀, c₀, hc₀, rfl⟩ := hammingWeight_eq_one_iff.mp he
+  obtain ⟨j₀, c₀, hc₀, rfl⟩ := hammingNorm_eq_one_iff.mp he
   set s := Cslib.Code.syndrome H (Pi.single j₀ c₀)
   have hs_entry : ∀ i : Fin r, s i = H i j₀ * c₀ := by
     intro i
@@ -597,7 +511,7 @@ theorem sdWeightOneFind_isExactSolution {F : Type*} [Field F] [DecidableEq F] {r
       have hj_b := List.find?_some hj
       have hj_prop : H.col j = 0 := of_decide_eq_true hj_b
       rw [hj]
-      refine ⟨hammingWeight_single_of_ne_zero j one_ne_zero, ?_⟩
+      refine ⟨hammingNorm_single_of_ne_zero j one_ne_zero, ?_⟩
       ext i
       have hcol_i : H i j = 0 := congrFun hj_prop i
       simp [hs0, Cslib.Code.syndrome_eq, Matrix.mulVec, dotProduct, Pi.single_apply, hcol_i]
@@ -620,53 +534,22 @@ theorem sdWeightOneFind_isExactSolution {F : Type*} [Field F] [DecidableEq F] {r
       have hj_b := List.find?_some hj
       obtain ⟨hHij, hsyn⟩ := of_decide_eq_true hj_b
       rw [hj]
-      refine ⟨hammingWeight_single_of_ne_zero j (mul_ne_zero hi₀ (inv_ne_zero hHij)), hsyn⟩
+      refine ⟨hammingNorm_single_of_ne_zero j (mul_ne_zero hi₀ (inv_ne_zero hHij)), hsyn⟩
 
 /-- **Negative search attack (`w = 1`):** on any weight-`1` SD parameter set, the computable
 column-lookup solver `sdWeightOneSolver` achieves `Game.succProbability = 1`. -/
 theorem succProbability_sdSearchGame_weightOneSolver (F : Type) [Field F] [Fintype F]
     [DecidableEq F] (p : SDParams) (hw : p.weight = 1) :
     Game.succProbability (sdSearchGame F p sdWeightOneSolver) = 1 := by
-  have heval : sdSearchGame F p sdWeightOneSolver = PMF.pure true := by
-    simp only [sdSearchGame, sdSearchExperiment, sdWeightOneSolver, pmf_norm]
-    have hconst : ∀ (H : Matrix (Fin p.rows) (Fin p.cols) F)
-        (e : ↥(weightSphere F p.cols p.weight)),
-        decide (SDInstance.IsSolution ⟨H, Cslib.Code.syndrome H e.val, p.weight⟩
-          (sdWeightOneFind ⟨H, Cslib.Code.syndrome H e.val, p.weight⟩)) = true := by
-      intro H e
-      have he1 : hammingWeight e.val = 1 := hw ▸ mem_weightSphere.mp e.property
-      have hsol := (sdWeightOneFind_isExactSolution H he1).isSolution
-      exact decide_eq_true ⟨hsol.1.trans_eq hw.symm, hsol.2⟩
-    simp only [hconst, PMF.bind_const]
-  simp [heval, Game.succProbability]
-
-/-- Real-valued `Pr[...]` form of `succProbability_sdSearchGame_weightOneSolver`. -/
-theorem pr_sdSearchExperiment_weightOneSolver (F : Type) [Field F] [Fintype F]
-    [DecidableEq F] (p : SDParams) (hw : p.weight = 1) :
-    Pr[sdSearchExperiment F p sdWeightOneSolver] = 1 := by
-  have h := succProbability_sdSearchGame_weightOneSolver F p hw
-  simpa [sdSearchGame, Game.coe_succProbability] using congrArg NNReal.toReal h
+  rw [Game.succProbability_eq_one_iff]
+  simp only [sdSearchGame, sdSearchExperiment, sdWeightOneSolver, pmf_norm]
+  drop_uniform with H
+  drop_uniform with e
+  have he1 : hammingNorm e.val = 1 := hw ▸ mem_weightSphere.mp e.property
+  have hsol := (sdWeightOneFind_isExactSolution H he1).isSolution
+  exact congrArg PMF.pure (decide_eq_true ⟨hsol.1.trans_eq hw.symm, hsol.2⟩)
 
 /-! ### 5. Non-vacuity witnesses (`succProbability < 1` and `advantage = 0 < 1`) -/
-
-/-- For any fixed nonzero error vector `e : Fin n → F`, evaluating `H ↦ H *ᵥ e` on a uniform
-parity-check matrix `H` produces the uniform syndrome distribution on `Fin r → F`. -/
-theorem uniform_syndrome_of_ne_zero (F : Type) [Field F] [Fintype F]
-    {r n : ℕ} {e : Fin n → F} (he : e ≠ 0) :
-    (PMF.uniformOfFintype (Matrix (Fin r) (Fin n) F)).map (fun H => Cslib.Code.syndrome H e) =
-      PMF.uniformOfFintype (Fin r → F) := by
-  classical
-  obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp he
-  let f : Matrix (Fin r) (Fin n) F →+ (Fin r → F) :=
-    { toFun := fun H => H *ᵥ e
-      map_zero' := Matrix.zero_mulVec e
-      map_add' := fun H₁ H₂ => Matrix.add_mulVec H₁ H₂ e }
-  have hsurj : Function.Surjective f := fun s =>
-    ⟨Matrix.of fun i j => if j = j₀ then s i * (e j₀)⁻¹ else 0, by
-      ext i
-      simp [f, Matrix.mulVec, dotProduct, mul_assoc, inv_mul_cancel₀ hj₀]⟩
-  simpa only [f, AddMonoidHom.coe_mk, ZeroHom.coe_mk, Cslib.Code.syndrome_eq] using
-    uniformOfFintype_map_of_surjective_addHom f hsurj
 
 /-- **Non-vacuity of `sdSearchGame`:** for any positive weight `1 ≤ p.weight`, the constant zero
 solver `sdZeroSolver` succeeds with exact probability `|F|^{-r}`. -/
@@ -674,33 +557,21 @@ theorem succProbability_sdSearchGame_zeroSolver_pos (F : Type) [Field F] [Fintyp
     [DecidableEq F] (p : SDParams) (hw : 1 ≤ p.weight) :
     Game.succProbability (sdSearchGame F p sdZeroSolver) =
       (Fintype.card F : ℝ≥0)⁻¹ ^ p.rows := by
-  have hlaw : sdSearchGame F p sdZeroSolver =
-      (PMF.uniformOfFintype (Fin p.rows → F)).bind (fun s => PMF.pure (decide (s = 0))) := by
+  have heq : sdSearchGame F p sdZeroSolver =
+      (PMF.uniformOfFintype (Matrix (Fin p.rows) (Fin p.cols) F)).bind fun H =>
+        (PMF.uniformOfFintype ↥(weightSphere F p.cols p.weight)).bind fun e =>
+          PMF.pure (decide (H *ᵥ e.val = 0)) := by
     simp only [sdSearchGame, sdSearchExperiment, sdZeroSolver, pmf_norm, ProbComp.eval_uniform]
-    rw [PMF.bind_comm]
-    have hinner : ∀ e : ↥(weightSphere F p.cols p.weight),
-        (PMF.uniformOfFintype (Matrix (Fin p.rows) (Fin p.cols) F)).bind
-          (fun H => PMF.pure (decide (SDInstance.IsSolution
-            ⟨H, Cslib.Code.syndrome H e.val, p.weight⟩ 0))) =
-        (PMF.uniformOfFintype (Fin p.rows → F)).bind (fun s => PMF.pure (decide (s = 0))) := by
-      intro e
-      have he_ne : e.val ≠ 0 := by
-        intro h0
-        have hw0 : p.weight = 0 := by simpa [h0] using (mem_weightSphere.mp e.property).symm
-        omega
-      have hpred : ∀ H : Matrix (Fin p.rows) (Fin p.cols) F,
-          decide (SDInstance.IsSolution ⟨H, Cslib.Code.syndrome H e.val, p.weight⟩ 0) =
-            decide (Cslib.Code.syndrome H e.val = 0) := by
-        intro H
-        simp [SDInstance.IsSolution, eq_comm]
-      simp_rw [hpred]
-      rw [← uniform_syndrome_of_ne_zero F he_ne, PMF.bind_map]
-      rfl
-    simp only [hinner, PMF.bind_const]
-  rw [hlaw, Game.succProbability, Probability.PMF.bind_pure_decide_eq_apply_true',
-    PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin]
-  ennreal_to_nnreal
-  rw [Nat.cast_pow, inv_pow]
+    refine congrArg (PMF.bind _) (funext fun H => congrArg (PMF.bind _) (funext fun e =>
+      congrArg PMF.pure (decide_eq_decide.mpr ?_)))
+    simp [SDInstance.IsSolution, eq_comm]
+  rw [heq]
+  exact succProbability_bind_uniform_syndrome_eq_zero
+    (fun (H : Matrix (Fin p.rows) (Fin p.cols) F) (e : ↥(weightSphere F p.cols p.weight)) =>
+      H *ᵥ e.val)
+    fun e => uniformOfFintype_map_mulVec e.val fun h0 => by
+      have hw0 : p.weight = 0 := by simpa [h0] using (mem_weightSphere.mp e.property).symm
+      omega
 
 /-- **Non-vacuity bound (`< 1`):** on any non-degenerate SD parameter set (`1 ≤ p.rows`,
 `1 ≤ p.weight`), `sdZeroSolver` has `Game.succProbability < 1`. -/
@@ -736,12 +607,11 @@ theorem not_sdSearchHard_weight_zero (F : ℕ → Type) [∀ κ, Field (F κ)] [
     [∀ κ, DecidableEq (F κ)] (P : ℕ → SDParams) (hw : ∀ κ, (P κ).weight = 0)
     (Admissible : (∀ κ, SDSolver (F κ) (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => sdZeroSolver)) :
-    ¬ SDSearchHard F P Admissible := by
-  intro hhard
-  have hneg := (Game.indistinguishable_pure_false_iff _ _).mp hhard (fun _ => sdZeroSolver) hadm
-  refine not_negligible_of_half_le (fun κ => ?_) hneg
-  rw [succProbability_sdSearchGame_zeroSolver_weight_zero (F κ) (P κ) (hw κ)]
-  norm_num
+    ¬ SDSearchHard F P Admissible := fun hhard =>
+  not_negligible_of_eventually_eq_one
+    (Filter.Eventually.of_forall fun κ =>
+      succProbability_sdSearchGame_zeroSolver_weight_zero (F κ) (P κ) (hw κ))
+    ((Game.indistinguishable_pure_false_iff _ _).mp hhard (fun _ => sdZeroSolver) hadm)
 
 /-- `SDDecisionHard` fails on any parameter schedule with `weight = 0` and `1 ≤ rows` whenever
 `sdZeroDistinguisher` is admissible. -/
@@ -750,12 +620,11 @@ theorem not_sdDecisionHard_weight_zero (F : ℕ → Type) [∀ κ, Field (F κ)]
     (hr : ∀ κ, 1 ≤ (P κ).rows)
     (Admissible : (∀ κ, SDDistinguisher (F κ) (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => sdZeroDistinguisher)) :
-    ¬ SDDecisionHard F P Admissible := by
-  intro hhard
-  have hneg := hhard (fun _ => sdZeroDistinguisher) hadm
-  exact not_negligible_of_half_le
-    (fun κ => half_le_advantage_sdZeroDistinguisher_weight_zero (F κ) (P κ)
-      (hw κ) (hr κ)) hneg
+    ¬ SDDecisionHard F P Admissible := fun hhard =>
+  not_negligible_of_eventually_ge (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
+    (Filter.Eventually.of_forall fun κ =>
+      half_le_advantage_sdZeroDistinguisher_weight_zero (F κ) (P κ) (hw κ) (hr κ))
+    (hhard (fun _ => sdZeroDistinguisher) hadm)
 
 /-- `SDSearchHard` fails on any parameter schedule with `weight = 1` whenever `sdWeightOneSolver`
 is admissible. -/
@@ -763,13 +632,11 @@ theorem not_sdSearchHard_weight_one (F : ℕ → Type) [∀ κ, Field (F κ)] [�
     [∀ κ, DecidableEq (F κ)] (P : ℕ → SDParams) (hw : ∀ κ, (P κ).weight = 1)
     (Admissible : (∀ κ, SDSolver (F κ) (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => sdWeightOneSolver)) :
-    ¬ SDSearchHard F P Admissible := by
-  intro hhard
-  have hneg := (Game.indistinguishable_pure_false_iff _ _).mp hhard
-    (fun _ => sdWeightOneSolver) hadm
-  refine not_negligible_of_half_le (fun κ => ?_) hneg
-  rw [succProbability_sdSearchGame_weightOneSolver (F κ) (P κ) (hw κ)]
-  norm_num
+    ¬ SDSearchHard F P Admissible := fun hhard =>
+  not_negligible_of_eventually_eq_one
+    (Filter.Eventually.of_forall fun κ =>
+      succProbability_sdSearchGame_weightOneSolver (F κ) (P κ) (hw κ))
+    ((Game.indistinguishable_pure_false_iff _ _).mp hhard (fun _ => sdWeightOneSolver) hadm)
 
 /-- Concrete binary (`ZMod 2`) non-vacuity witness at `r = 1, n = 2, w = 1`: `sdZeroSolver`
 has `Game.succProbability = 1 / 2 < 1` while `sdWeightOneSolver` achieves `1`. -/

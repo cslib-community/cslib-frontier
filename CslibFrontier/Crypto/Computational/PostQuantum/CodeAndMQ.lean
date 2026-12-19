@@ -14,10 +14,9 @@ public import CslibFrontier.Crypto.Computational.PostQuantum.MQ
 public import CslibFrontier.Crypto.Computational.PostQuantum.MinRank
 public import CslibFrontier.Crypto.Primitives.HQC.Syndrome
 public import CslibFrontier.Crypto.Protocols.MAYO.WhippedMap
-public import CslibFrontier.Crypto.Protocols.McEliece.FiniteOW
+public import CslibFrontier.Crypto.Protocols.McEliece
 public import CslibFrontier.Crypto.Protocols.UOV.BlockKey
 public import CslibFrontier.Crypto.Protocols.UOV.Games
-import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -34,18 +33,22 @@ In addition to exposing the four problem spines, this module establishes exact a
 game-level bridges across them and to the existing `McEliece`, `HQC`, `UOV`, and `MAYO` scheme
 formalizations without duplicating or modifying any scheme module:
 
-* **SD → RSD (faithful `n × n` diagonal embedding):** `rsdOfSDInstance` embeds every
-  `SDInstance F r n` into an `n × n` `RSDInstance F r n n` placing each parity-check row on the
-  diagonal; `Matrix.diagonal` preserves the metric exactly (`rankWeight_diagonal :
-  rankWeight (Matrix.diagonal e) = hammingWeight e`), yielding exact equivalences
-  `isSolution_rsdOfSDInstance_diagonal_iff` and `isExactSolution_rsdOfSDInstance_diagonal_iff`.
-* **McEliece / Niederreiter → SD:** `sdOfMcElieceFiniteCode` and `sdOfMcElieceMasked` bridge
-  `Cslib.Crypto.Protocols.McEliece.FiniteCode` and masked Niederreiter public keys directly into
-  `SDInstance (ZMod 2) r n`, preserving syndromes, weights, and bounded-distance syndrome decoders.
+* **SD → RSD (diagonal-witness embedding):** `rsdOfSDInstance` maps every `SDInstance F r n` to
+  an `n × n` `RSDInstance F r n n` placing each parity-check row on the diagonal. Because
+  `rsdOfSDInstance` imposes no off-diagonal zero constraints, non-diagonal low-rank matrices can
+  solve `rsdOfSDInstance inst` even when `inst` has no SD solution (for example, `H = I_2`,
+  `s = ![1, 1]`, `w = 1` over `ZMod 2` has no weight-`≤ 1` SD solution, whereas the rank-`1`
+  matrix `!![1, 1; 1, 1]` solves `rsdOfSDInstance inst`). Among diagonal witnesses
+  `Matrix.diagonal e`, Mathlib's `Matrix.rank_diagonal` matches `hammingNorm e`, yielding the
+  diagonal-witness equivalences `isSolution_rsdOfSDInstance_diagonal_iff` and
+  `isExactSolution_rsdOfSDInstance_diagonal_iff`.
+* **McEliece / Niederreiter → SD:** `sdOfMcElieceMasked` bridges masked Niederreiter public keys
+  from `Cslib.Crypto.Protocols.McEliece` into `SDInstance F r n` over any commutative ring `F`,
+  preserving syndromes, weights, and bounded-distance syndrome decoders.
 * **HQC → systematic SD:** `hqcSystematicMatrix` builds `[I_n | circulant h]` over `ZMod 2` and
   proves exact algebraic equivalence `Cslib.Code.syndrome (hqcSystematicMatrix h) (x, y) =
   toZModSpace (Fin n) (HQC.syndrome h x y)` together with exact Hamming weight additivity
-  `hammingWeight (x, y) = weight x + weight y`, lifting every sample in `HQC.realSyndromeLaw`
+  `hammingNorm (x, y) = weight x + weight y`, lifting every sample in `HQC.realSyndromeLaw`
   into a valid weight-`2w` binary `SDInstance`.
 * **UOV & MAYO → MQ:** `mqOfUOVIdeal`, `mqOfUOVBlock`, and `mqOfMAYO` bridge UOV ideal/block keys
   and MAYO's `whippedMap` into `MQInstance`, producing explicit nonzero oil-vector witnesses that
@@ -63,9 +66,10 @@ formalizations without duplicating or modifying any scheme module:
 
 ## Main definitions
 
-* `Cslib.Crypto.PostQuantum.rsdOfSDInstance`: faithful `n × n` diagonal embedding of SD into RSD.
-* `Cslib.Crypto.PostQuantum.sdOfMcElieceFiniteCode`,
-  `Cslib.Crypto.PostQuantum.sdOfMcElieceMasked`: McEliece/Niederreiter-to-SD bridges.
+* `Cslib.Crypto.PostQuantum.rsdOfSDInstance`: diagonal-check `n × n` map from `SDInstance` to
+  `RSDInstance` (solution equivalence holds for diagonal witnesses `Matrix.diagonal e`).
+* `Cslib.Crypto.PostQuantum.sdOfMcElieceMasked`: masked Niederreiter-to-SD bridge over
+  `Cslib.Crypto.Protocols.McEliece`.
 * `Cslib.Crypto.PostQuantum.hqcSystematicMatrix`, `Cslib.Crypto.PostQuantum.sdOfHQC`: HQC
   systematic parity-check matrix `[I_n | circulant h]` over `ZMod 2` and SD bridge.
 * `Cslib.Crypto.PostQuantum.mqOfUOVIdeal`, `Cslib.Crypto.PostQuantum.uovIdealOilVector`,
@@ -80,12 +84,10 @@ formalizations without duplicating or modifying any scheme module:
 
 ## Main results
 
-* `rankWeight_diagonal`, `rsdSyndrome_rsdOfSDInstance_diagonal`,
-  `isSolution_rsdOfSDInstance_diagonal_iff`, `isExactSolution_rsdOfSDInstance_diagonal_iff`:
-  faithful diagonal SD-to-RSD metric and solution-equivalence bridge.
-* `niederreiterDecrypt_solves_sdOfMcElieceMasked`, `sd_syndrome_matches_mcElieceEncrypt`:
-  McEliece/Niederreiter-to-SD bridge theorems.
-* `hqcSystematicMatrix_mulVec_append`, `hammingWeight_append_toZModSpace`,
+* `rsdSyndrome_rsdOfSDInstance_diagonal`, `isSolution_rsdOfSDInstance_diagonal_iff`,
+  `isExactSolution_rsdOfSDInstance_diagonal_iff`: diagonal-witness SD-to-RSD syndrome and solution
+  equivalences (for diagonal matrices `Matrix.diagonal e`, without off-diagonal zero constraints).
+* `hqcSystematicMatrix_mulVec_append`, `hammingNorm_append_toZModSpace`,
   `isExactSolution_sdOfHQC`, `exists_sdExactSolution_of_mem_support_realSyndromeLaw`: HQC-to-SD
   exact algebraic and weight bridge theorems.
 * `advantage_mqOilVanishingDistinguisher_uovIdeal`,
@@ -119,47 +121,21 @@ open Cslib.Crypto.PostQuantum.MQ
 open Cslib.Crypto.PostQuantum.MinRank
 open scoped NNReal
 
-/-! ### 1. SyndromeDecoding → RankSyndromeDecoding (faithful `n × n` diagonal embedding) -/
+/-! ### 1. SyndromeDecoding → RankSyndromeDecoding (diagonal-witness embedding) -/
 
-/-- Exact metric preservation of the diagonal embedding: the matrix rank of `Matrix.diagonal e`
-equals the Hamming weight of `e` over any field `F`. -/
-@[simp, scoped grind =]
-theorem rankWeight_diagonal {F : Type*} [Field F] [DecidableEq F] {n : ℕ} (e : Fin n → F) :
-    rankWeight (Matrix.diagonal e) = hammingWeight e := by
-  rw [rankWeight, ← Matrix.finrank_range_mulVecLin]
-  let eEquiv : LinearMap.range (Matrix.diagonal e).mulVecLin ≃ₗ[F] ({i : Fin n // e i ≠ 0} → F) :=
-    { toFun := fun y i => y.val i.val
-      invFun := fun z =>
-        ⟨fun i => if h : e i ≠ 0 then z ⟨i, h⟩ else 0,
-         ⟨fun i => if h : e i ≠ 0 then (e i)⁻¹ * z ⟨i, h⟩ else 0, by
-            ext i
-            rw [Matrix.mulVecLin_apply, Matrix.mulVec_diagonal]
-            split_ifs with h
-            · rw [← mul_assoc, mul_inv_cancel₀ h, one_mul]
-            · push Not at h; simp [h]⟩⟩
-      left_inv := fun y => Subtype.ext <| funext fun i => by
-        obtain ⟨x, hx⟩ := y.property
-        dsimp only
-        split_ifs with h
-        · rfl
-        · push Not at h
-          rw [← hx]
-          simp [Matrix.mulVec_diagonal, h]
-      right_inv := fun z => funext fun ⟨i, h⟩ => by simp [h]
-      map_add' := fun _ _ => rfl
-      map_smul' := fun _ _ => rfl }
-  rw [eEquiv.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_subtype]
-  rfl
-
-/-- Embed a Syndrome Decoding instance `inst : SDInstance F r n` faithfully as an `n × n` Rank
-Syndrome Decoding instance `RSDInstance F r n n` placing each parity-check row on the diagonal. -/
+/-- Map a Syndrome Decoding instance `inst : SDInstance F r n` to an `n × n` Rank Syndrome Decoding
+instance `RSDInstance F r n n` placing each parity-check row on the diagonal. Because no
+off-diagonal zero constraints are imposed, non-diagonal low-rank matrices can solve
+`rsdOfSDInstance inst` even when `inst` has no SD solution; solution equivalence
+(`isSolution_rsdOfSDInstance_diagonal_iff`) applies only when RSD witnesses are restricted to
+diagonal matrices `Matrix.diagonal e`. -/
 @[expose] def rsdOfSDInstance {F : Type*} [Zero F] {r n : ℕ} (inst : SDInstance F r n) :
     RSDInstance F r n n where
   checkMaps i := Matrix.diagonal (inst.parityCheck i)
   syndrome := inst.syndrome
   rankBound := inst.weight
 
-/-- The diagonal embedding preserves the rank-bound feasibility invariant `rankBound ≤ min n n`. -/
+/-- The diagonal check map preserves the rank-bound feasibility invariant `rankBound ≤ min n n`. -/
 theorem rsdOfSDInstance_rankBound_le_min {F : Type*} [Zero F] {r n : ℕ}
     {inst : SDInstance F r n} (hw : inst.weight ≤ n) :
     (rsdOfSDInstance inst).rankBound ≤ min n n := by
@@ -181,27 +157,29 @@ theorem rsdSyndrome_rsdOfSDInstance_diagonal {F : Type*} [CommRing F] {r n : ℕ
   · intro b _ hb; simp [Ne.symm hb]
   · intro habs; exact absurd (Finset.mem_univ _) habs
 
-/-- Exact equivalence between bounded-weight SD solutions `e` of `inst` and diagonal RSD solutions
-`Matrix.diagonal e` of `rsdOfSDInstance inst`. -/
+/-- Equivalence between bounded-weight SD solutions `e` of `inst` and diagonal RSD solutions
+`Matrix.diagonal e` of `rsdOfSDInstance inst` (restricted to diagonal witnesses, not arbitrary
+`n × n` matrices). -/
 theorem isSolution_rsdOfSDInstance_diagonal_iff {F : Type*} [Field F] [DecidableEq F] {r n : ℕ}
     (inst : SDInstance F r n) (e : Fin n → F) :
     (rsdOfSDInstance inst).IsSolution (Matrix.diagonal e) ↔ inst.IsSolution e := by
-  rw [RSDInstance.IsSolution, SDInstance.IsSolution, rankWeight_diagonal,
+  rw [RSDInstance.IsSolution, SDInstance.IsSolution, Matrix.rank_diagonal, Fintype.card_subtype,
     rsdSyndrome_rsdOfSDInstance_diagonal]
   rfl
 
-/-- Exact equivalence between exact-weight SD solutions `e` of `inst` and diagonal exact-rank RSD
-solutions `Matrix.diagonal e` of `rsdOfSDInstance inst`. -/
+/-- Equivalence between exact-weight SD solutions `e` of `inst` and diagonal exact-rank RSD
+solutions `Matrix.diagonal e` of `rsdOfSDInstance inst` (restricted to diagonal witnesses, not
+arbitrary `n × n` matrices). -/
 theorem isExactSolution_rsdOfSDInstance_diagonal_iff {F : Type*} [Field F] [DecidableEq F]
     {r n : ℕ} (inst : SDInstance F r n) (e : Fin n → F) :
     (rsdOfSDInstance inst).IsExactSolution (Matrix.diagonal e) ↔ inst.IsExactSolution e := by
-  rw [RSDInstance.IsExactSolution, SDInstance.IsExactSolution, rankWeight_diagonal,
-    rsdSyndrome_rsdOfSDInstance_diagonal]
+  rw [RSDInstance.IsExactSolution, SDInstance.IsExactSolution, Matrix.rank_diagonal,
+    Fintype.card_subtype, rsdSyndrome_rsdOfSDInstance_diagonal]
   rfl
 
 /-- Concrete non-degenerate witness for the diagonal SD → RSD bridge over `ZMod 2` (`r = 1`,
 `n = 3`, `weight = 1`): `e₁ = ![1, 0, 0]` solves `rsdOfSDInstance inst`, whereas `e₃ = ![1, 1, 1]`
-matches the syndrome `![1]` yet fails because `rankWeight (diagonal e₃) = 3 > 1`. -/
+matches the syndrome `![1]` yet fails because `(Matrix.diagonal e₃).rank = 3 > 1`. -/
 private example :
     let inst : SDInstance (ZMod 2) 1 3 := ⟨!![1, 1, 1], ![1], 1⟩
     let e₁ : Fin 3 → ZMod 2 := ![1, 0, 0]
@@ -225,58 +203,40 @@ section McElieceBridge
 
 open Cslib.Crypto.Protocols.McEliece
 
-/-- View a McEliece/Niederreiter `FiniteCode k r n` parity-check matrix `code.H` and target
-syndrome `s` as a binary `SDInstance (ZMod 2) r n` with error radius `code.t`. -/
-@[expose] def sdOfMcElieceFiniteCode {k r n : ℕ} (code : FiniteCode k r n)
-    (s : Fin r → ZMod 2) : SDInstance (ZMod 2) r n where
-  parityCheck := code.H
+/-- View a masked Niederreiter public key `niederreiterPubKey M H P` and ciphertext syndrome `s`
+as an `SDInstance F r n` with error radius `t`. -/
+@[expose] def sdOfMcElieceMasked {F : Type*} [CommRing F] {r n : ℕ}
+    (M : Matrix (Fin r) (Fin r) F) (H : Matrix (Fin r) (Fin n) F) (P : Equiv.Perm (Fin n))
+    (s : Fin r → F) (t : ℕ) : SDInstance F r n where
+  parityCheck := niederreiterPubKey M H P
   syndrome := s
-  weight := code.t
+  weight := t
 
-/-- View a masked Niederreiter public key `niederreiterPubKey M code.H P` and ciphertext syndrome
-`s` as a binary `SDInstance (ZMod 2) r n` with error radius `code.t`. -/
-@[expose] def sdOfMcElieceMasked {k r n : ℕ} (code : FiniteCode k r n)
-    (M : Matrix (Fin r) (Fin r) (ZMod 2)) (P : Equiv.Perm (Fin n)) (s : Fin r → ZMod 2) :
-    SDInstance (ZMod 2) r n where
-  parityCheck := niederreiterPubKey M code.H P
-  syndrome := s
-  weight := code.t
-
-/-- Any error `e` of Hamming weight `≤ code.t` is a valid SD solution for
-`sdOfMcElieceFiniteCode code (Cslib.Code.syndrome code.H e)`. -/
-theorem isSolution_sdOfMcElieceFiniteCode {k r n : ℕ} (code : FiniteCode k r n)
-    {e : Fin n → ZMod 2} (he : hammingWeight e ≤ code.t) :
-    (sdOfMcElieceFiniteCode code (Cslib.Code.syndrome code.H e)).IsSolution e :=
-  ⟨he, rfl⟩
-
-/-- `code.synDecode` decodes the SD instance produced by any error `e` of weight `≤ code.t`. -/
-theorem mcEliece_synDecode_solves_sd {k r n : ℕ} (code : FiniteCode k r n)
-    {e : Fin n → ZMod 2} (he : hammingWeight e ≤ code.t) :
-    code.synDecode (sdOfMcElieceFiniteCode code (Cslib.Code.syndrome code.H e)).syndrome =
-      some e :=
-  code.hsyn e he
-
-/-- For any unit-determinant scrambler `M` and permutation `P`, Niederreiter decryption recovers
-every weight-`≤ code.t` witness of the masked `SDInstance`. -/
-theorem niederreiterDecrypt_solves_sdOfMcElieceMasked {k r n : ℕ} (code : FiniteCode k r n)
-    {M : Matrix (Fin r) (Fin r) (ZMod 2)} (hM : IsUnit M.det) (P : Equiv.Perm (Fin n))
-    {e : Fin n → ZMod 2} (he : hammingWeight e ≤ code.t) :
-    let H' := niederreiterPubKey M code.H P
-    let inst := sdOfMcElieceMasked code M P (Cslib.Code.syndrome H' e)
-    inst.IsSolution e ∧ niederreiterDecrypt M P code.synDecode inst.syndrome = some e := by
-  refine ⟨⟨he, rfl⟩, ?_⟩
-  exact niederreiterDecrypt_isSyndromeDecoder hM code.hsyn e he
+/-- For any unit-determinant scrambler `M`, permutation `P`, and bounded syndrome decoder
+`synDecode` for `H`, Niederreiter decryption recovers every weight-`≤ t` witness of the masked
+`SDInstance`. -/
+theorem niederreiterDecrypt_solves_sdOfMcElieceMasked {F : Type*} [CommRing F] [DecidableEq F]
+    {r n : ℕ} {M : Matrix (Fin r) (Fin r) F} {H : Matrix (Fin r) (Fin n) F}
+    (hM : IsUnit M.det) (P : Equiv.Perm (Fin n)) {t : ℕ}
+    {synDecode : (Fin r → F) → Option (Fin n → F)} (hsyn : IsSyndromeDecoder H t synDecode)
+    {e : Fin n → F} (he : hammingNorm e ≤ t) :
+    let H' := niederreiterPubKey M H P
+    let inst := sdOfMcElieceMasked M H P (Cslib.Code.syndrome H' e) t
+    inst.IsSolution e ∧ niederreiterDecrypt M P synDecode inst.syndrome = some e :=
+  ⟨⟨he, rfl⟩, niederreiterDecrypt_isSyndromeDecoder hM hsyn e he⟩
 
 /-- Evaluating the masked Niederreiter `SDInstance` parity-check matrix on any McEliece ciphertext
-`mcElieceEncrypt (mcEliecePubKey S code.G P) m e` yields the exact Niederreiter error syndrome. -/
-theorem sd_syndrome_matches_mcElieceEncrypt {k r n : ℕ} (code : FiniteCode k r n)
-    (S : Matrix (Fin k) (Fin k) (ZMod 2)) (M : Matrix (Fin r) (Fin r) (ZMod 2))
-    (P : Equiv.Perm (Fin n)) (m : Fin k → ZMod 2) (e : Fin n → ZMod 2) (s : Fin r → ZMod 2) :
-    (sdOfMcElieceMasked code M P s).evalSyndrome
-      (mcElieceEncrypt (mcEliecePubKey S code.G P) m e) =
-      Cslib.Code.syndrome (niederreiterPubKey M code.H P) e := by
-  have horth := mcEliecePubKey_mul_niederreiterPubKey_transpose S M code.G code.H P code.orth
-  exact syndrome_mcElieceEncrypt horth m e
+`mcElieceEncrypt (mcEliecePubKey S G P) m e` (for orthogonal `G * Hᵀ = 0`) yields the exact
+Niederreiter error syndrome. -/
+theorem sd_syndrome_matches_mcElieceEncrypt {F : Type*} [CommRing F] {k r n : ℕ}
+    (S : Matrix (Fin k) (Fin k) F) (M : Matrix (Fin r) (Fin r) F)
+    {G : Matrix (Fin k) (Fin n) F} {H : Matrix (Fin r) (Fin n) F}
+    (P : Equiv.Perm (Fin n)) (horth : G * Hᵀ = 0)
+    (m : Fin k → F) (e : Fin n → F) (s : Fin r → F) (t : ℕ) :
+    (sdOfMcElieceMasked M H P s t).evalSyndrome
+      (mcElieceEncrypt (mcEliecePubKey S G P) m e) =
+      Cslib.Code.syndrome (niederreiterPubKey M H P) e :=
+  syndrome_mcElieceEncrypt (mcEliecePubKey_mul_niederreiterPubKey_transpose S M G H P horth) m e
 
 end McElieceBridge
 
@@ -335,21 +295,21 @@ theorem hqcSystematicMatrix_mulVec_append {n : ℕ} (h x y : BitString n) :
 
 /-- Converting a `BitString n` to `Fin n → ZMod 2` via `toZModSpace` preserves Hamming weight. -/
 @[simp, scoped grind =]
-theorem hammingWeight_toZModSpace_eq_weight {n : ℕ} (x : BitString n) :
-    hammingWeight (toZModSpace (Fin n) x) = BitString.weight x := by
-  simp only [hammingWeight, hammingNorm, BitString.weight, toZModSpace_apply]
+theorem hammingNorm_toZModSpace_eq_weight {n : ℕ} (x : BitString n) :
+    hammingNorm (toZModSpace (Fin n) x) = BitString.weight x := by
+  simp only [hammingNorm, BitString.weight, toZModSpace_apply]
   congr 1
   ext i
   cases hx : x i <;> simp [hx]
 
 /-- Exact Hamming weight decomposition of the concatenated HQC secret `(x, y)` over `ZMod 2`:
-`hammingWeight (append x y) = weight x + weight y`. -/
+`hammingNorm (append x y) = weight x + weight y`. -/
 @[scoped grind =]
-theorem hammingWeight_append_toZModSpace {n : ℕ} (x y : BitString n) :
-    hammingWeight (Fin.append (toZModSpace (Fin n) x) (toZModSpace (Fin n) y)) =
+theorem hammingNorm_append_toZModSpace {n : ℕ} (x y : BitString n) :
+    hammingNorm (Fin.append (toZModSpace (Fin n) x) (toZModSpace (Fin n) y)) =
       BitString.weight x + BitString.weight y := by
-  rw [hammingWeight_append, hammingWeight_toZModSpace_eq_weight,
-    hammingWeight_toZModSpace_eq_weight]
+  rw [hammingNorm_append, hammingNorm_toZModSpace_eq_weight,
+    hammingNorm_toZModSpace_eq_weight]
 
 /-- Any pair `(x, y)` of Hamming weights `w` yields an exact weight-`(w + w)` SD solution for
 `sdOfHQC h (HQC.syndrome h x y) (w + w)`. -/
@@ -357,7 +317,7 @@ theorem isExactSolution_sdOfHQC {n w : ℕ} (h x y : BitString n)
     (hx : BitString.weight x = w) (hy : BitString.weight y = w) :
     (sdOfHQC h (HQC.syndrome h x y) (w + w)).IsExactSolution
       (Fin.append (toZModSpace (Fin n) x) (toZModSpace (Fin n) y)) :=
-  ⟨by rw [hammingWeight_append_toZModSpace, hx, hy]; rfl,
+  ⟨by rw [hammingNorm_append_toZModSpace, hx, hy]; rfl,
     hqcSystematicMatrix_mulVec_append h x y⟩
 
 /-- Every sample in the support of `HQC.realSyndromeLaw n w hw b` yields a systematic binary
@@ -715,8 +675,8 @@ theorem rank_stackedPolarEvalMatrix_le_of_vanishesOn {F : Type*} [Field F] {n m 
   have hle : Module.finrank F O ≤
       Module.finrank F (LinearMap.ker (stackedPolarEvalMatrix P vs).mulVecLin) :=
     Submodule.finrank_mono (le_ker_stackedPolarEvalMatrix_of_vanishesOn hP hvs)
-  have hrn := Matrix.rank_add_finrank_ker_mulVecLin (stackedPolarEvalMatrix P vs)
-  rw [Fintype.card_fin] at hrn
+  have hrn := LinearMap.finrank_range_add_finrank_ker (stackedPolarEvalMatrix P vs).mulVecLin
+  rw [Matrix.finrank_range_mulVecLin, Module.finrank_fintype_fun_eq_card, Fintype.card_fin] at hrn
   omega
 
 /-- **Structural MQ-to-MinRank bridge (stacked polar matrices):** any nonzero coefficient matrix
