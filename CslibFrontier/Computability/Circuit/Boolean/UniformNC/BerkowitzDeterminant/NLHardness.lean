@@ -320,7 +320,7 @@ private theorem decodeSignedMat_stconToDetBits (I : STCONInstance) :
       rw [Matrix.one_apply_ne (fun h => hrc (congrArg Fin.val h)), zero_sub]
       dsimp only [layeredAdjMat, Matrix.of_apply]
       split_ifs
-      · grind
+      · exact signedVal_true (Nat.succ_pos N)
       · simp
 
 private theorem stconToDetBits_mem_iff (I : STCONInstance) :

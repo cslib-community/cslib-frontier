@@ -21,12 +21,13 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Berkowitz–Samuelson Toeplitz theorem, determinant bounds, and two's-complement languages
+# Berkowitz–Samuelson recurrences, determinant bounds, and two's-complement languages
 
-Proves Berkowitz's Toeplitz characteristic-polynomial and determinant identities over an arbitrary
-commutative ring `K`, establishes the Leibniz determinant bound and exact `ZMod (2 ^ W)`
-two's-complement recovery/sign-extension arithmetic, and defines the six canonical Boolean and
-signed integer determinant decision languages [Berkowitz1984].
+Proves Samuelson's characteristic-polynomial recurrence and the one-step Toeplitz column-0
+factorization identity over an arbitrary commutative ring `K` (assembled into Berkowitz's Toeplitz
+product theorems in `BerkowitzDeterminant`), establishes the Leibniz determinant bound and exact
+`ZMod (2 ^ W)` two's-complement recovery/sign-extension arithmetic, and defines the six canonical
+Boolean and signed integer determinant decision languages [Berkowitz1984].
 -/
 
 public section
@@ -67,7 +68,7 @@ private theorem trailingSubMat_apply {n : ℕ} (A : Matrix (Fin n) (Fin n) K)
   rfl
 
 /-- The degree-1 Berkowitz Toeplitz coefficient is `-A k k`. -/
-@[simp, scoped grind =] theorem berkowitzCoeff_one {n : ℕ} (A : Matrix (Fin n) (Fin n) K)
+@[simp] theorem berkowitzCoeff_one {n : ℕ} (A : Matrix (Fin n) (Fin n) K)
     (k : Fin n) : berkowitzCoeff A k 1 = -A k k :=
   rfl
 
@@ -90,14 +91,14 @@ nonzero only on rows `i ≤ n - k` and columns `j < n - k` with `j ≤ i`. -/
   rfl
 
 /-- Zero-padded `n × n` copy of `trailingSubMat A k`, supported strictly below row/column `k`. -/
-def subMatPad {K : Type*} [Zero K] {n : ℕ} (A : Matrix (Fin n) (Fin n) K) (k : Fin n) :
+@[expose] def subMatPad {K : Type*} [Zero K] {n : ℕ} (A : Matrix (Fin n) (Fin n) K) (k : Fin n) :
     Matrix (Fin n) (Fin n) K :=
   Matrix.of fun u v => if k.val < u.val ∧ k.val < v.val then A u v else 0
 
 /-- Entrywise evaluation of `subMatPad`. -/
 theorem subMatPad_apply {K : Type*} [Zero K] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) K) (k u v : Fin n) :
-    subMatPad A k u v = if k.val < u.val ∧ k.val < v.val then A u v else 0 := by
+    subMatPad A k u v = if k.val < u.val ∧ k.val < v.val then A u v else 0 :=
   rfl
 
 /-! ### Contiguous block-zero embedding algebra -/
@@ -485,8 +486,6 @@ theorem succ_le_detWordWidth {n : ℕ} (hn : 1 ≤ n) (b : ℕ) : b + 1 ≤ detW
   dsimp only [detWordWidth]
   nlinarith
 
-scoped grind_pattern succ_le_detWordWidth => detWordWidth n b
-
 /-- For every `n × n` integer matrix with `|A i j| ≤ 2 ^ b`,
 `|A.det| < 2 ^ (detWordWidth n b - 1)`. -/
 theorem abs_det_lt_two_pow_detWordWidth {n b : ℕ} {A : Matrix (Fin n) (Fin n) ℤ}
@@ -580,7 +579,7 @@ theorem signedVal_one_at_zero {W : ℕ} (hW : 2 ≤ W) :
   rfl
 
 /-- The all-`true` `W`-bit word has signed value `-1` whenever `1 ≤ W`. -/
-@[scoped grind =] theorem signedVal_true {W : ℕ} (hW : 1 ≤ W) :
+theorem signedVal_true {W : ℕ} (hW : 1 ≤ W) :
     signedVal (fun _ => true) W = -1 := by
   rw [signedVal_eq_wordSum, ite_eq_right (by omega), ite_eq_left rfl, wordSum_true,
     Nat.cast_sub (Nat.one_le_two_pow (n := W))]
@@ -729,8 +728,6 @@ theorem decodeSignedMat_apply (n b : ℕ) (w : List Bool) (i j : Fin n) :
 /-- Upper bound `intMatDim L ≤ L + 1`. -/
 theorem intMatDim_le_succ (L : ℕ) : intMatDim L ≤ L + 1 :=
   (List.countP_le_length.trans_eq (List.length_range (n := L))).trans (Nat.le_succ L)
-
-scoped grind_pattern intMatDim_le_succ => intMatDim L
 
 /-- Exact recovery `intMatDim (N * N * (N + 1)) = N`. -/
 theorem intMatDim_exact (N : ℕ) : intMatDim (N * N * (N + 1)) = N := by

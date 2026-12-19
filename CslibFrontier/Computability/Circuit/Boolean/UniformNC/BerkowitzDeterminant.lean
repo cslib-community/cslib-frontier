@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredCount
+import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -96,15 +97,103 @@ theorem depth_berkowitzDetCircuit_le :
   exact (hd.trans (depth_berkCore_le n (detWordWidth n b))).trans <|
     (by omega : _ ≤ _).trans (berkDepth_le_log_sq (d := n) (Kw := 1) (by omega) hW)
 
+private theorem twoComplementVal_eval_berkCore {n b : ℕ} {A_int : Matrix (Fin n) (Fin n) ℤ}
+    (hA : ∀ u v : Fin n, |A_int u v| ≤ (2 ^ b : ℕ))
+    {v : BitString (n * n * detWordWidth n b)}
+    (hv : ∀ u v' : Fin n,
+      ((BitString.equivFin (detWordWidth n b)
+          (BitString.block v (finProdFinEquiv (u, v'))) : ℕ) :
+        ZMod (2 ^ detWordWidth n b)) = (A_int u v' : ZMod (2 ^ detWordWidth n b))) :
+    twoComplementVal ((berkCore n (detWordWidth n b)).eval interpretation v) = A_int.det := by
+  have hW : 1 ≤ detWordWidth n b := by grind
+  have hdet := eval_berkCore_eq_toeplitz (n := n) hW v
+    (A_int.map (Int.castRingHom (ZMod (2 ^ detWordWidth n b))))
+    (fun u v' => by simpa only [Matrix.map_apply, Int.coe_castRingHom] using hv u v')
+  rw [berkowitz_prod_eq_charpoly, ← mul_assoc, ← mul_pow,
+    show (-1 : ZMod (2 ^ detWordWidth n b)) * -1 = 1 by ring, one_pow, one_mul,
+    ← RingHom.mapMatrix_apply, ← RingHom.map_det] at hdet
+  exact twoComplementVal_eq_of_zmod_eq hW (abs_det_lt_two_pow_detWordWidth hA)
+    (by simpa only [Int.coe_castRingHom] using hdet)
+
+private theorem eval_berkCore_signedMat {L n b : ℕ} (hL : n * n * (b + 1) ≤ L) (x : BitString L) :
+    let W := detWordWidth n b
+    twoComplementVal (((berkCore n W).comp
+        (signedExtendCircuit L n b W hL)).eval interpretation x) =
+      (decodeSignedMat n b (List.ofFn x)).det := by
+  intro W
+  rw [Circuit.eval_comp]
+  refine twoComplementVal_eval_berkCore (fun u v => ?_) (fun u v => ?_)
+  · have ⟨hlo, hhi⟩ := signedVal_bounds
+      (fun l => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + l) false) (Nat.succ_pos b)
+    simp only [decodeSignedMat_apply, abs_le, Nat.cast_pow, Nat.cast_ofNat] at hlo hhi ⊢
+    exact ⟨hlo, hhi.le⟩
+  · have hbW : b + 1 ≤ W := succ_le_detWordWidth (Nat.pos_of_ne_zero (Fin.pos u).ne') b
+    have hblk : BitString.block ((signedExtendCircuit L n b W hL).eval interpretation x)
+        (finProdFinEquiv (u, v)) =
+        fun l : Fin W => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + min l.val b) false :=
+      funext fun l => by
+        have hlt : (u.val * n + v.val) * (b + 1) + min l.val b < L :=
+          (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt (List.mul_add_lt_sq u.isLt v.isLt)
+            ((Nat.min_le_right l.val b).trans_lt (Nat.lt_succ_self b))).trans_le hL
+        simp only [BitString.block_apply, signedExtendCircuit, eval_wiring, Function.comp_apply,
+          Equiv.symm_apply_apply, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt,
+          ↓reduceDIte, Option.getD_some]
+    dsimp only [W] at hblk hbW ⊢
+    rw [hblk, decodeSignedMat_apply]
+    exact equivFin_signExt_zmod
+      (fun l => (List.ofFn x).getD ((u.val * n + v.val) * (b + 1) + l) false) hbW
+
+private theorem eval_berkCore_boolMat {L n b : ℕ} (hL : n * n ≤ L) (x : BitString L) :
+    let W := detWordWidth n b
+    twoComplementVal (((berkCore n W).comp
+        (boolExtendCircuit L n W hL)).eval interpretation x) =
+      (decodeBoolMat n (List.ofFn x)).det := by
+  intro W
+  have hW : 1 ≤ W := by grind
+  rw [Circuit.eval_comp]
+  refine twoComplementVal_eval_berkCore
+    (fun _ _ => by
+      simp only [decodeBoolMat_apply]
+      split_ifs
+      · rw [abs_one]
+        exact_mod_cast Nat.one_le_two_pow (n := b)
+      · simp)
+    (fun u v => ?_)
+  have hlt : u.val * n + v.val < L := (List.mul_add_lt_sq u.isLt v.isLt).trans_le hL
+  have hblk : BitString.block ((boolExtendCircuit L n W hL).eval interpretation x)
+      (finProdFinEquiv (u, v)) =
+      if x ⟨u.val * n + v.val, hlt⟩ = true then fun l : Fin W => decide (l.val = 0)
+      else fun _ => false := funext fun l => by
+    simp only [BitString.block_apply, boolExtendCircuit, Circuit.eval_comp, eval_wiring,
+      Function.comp_apply, eval_append, Circuit.id, Equiv.symm_apply_apply]
+    by_cases hl : l.val = 0
+    · simp only [hl, ↓reduceIte, Fin.append_left, Function.comp_apply, id_eq]
+      cases x ⟨u.val * n + v.val, hlt⟩ <;> simp [hl]
+    · simp only [hl, ↓reduceIte, show Fin.last L = Fin.natAdd L (0 : Fin 1) from rfl,
+        Fin.append_right, eval_oneGate, interpretation]
+      cases x ⟨u.val * n + v.val, hlt⟩ <;> simp [hl]
+  dsimp only [W] at hW hblk ⊢
+  simp only [decodeBoolMat_apply, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt,
+    ↓reduceDIte, Option.getD_some, hblk]
+  cases x ⟨u.val * n + v.val, hlt⟩
+  · simp [BitString.val_equivFin_false]
+  · simpa using equivFin_one_zmod hW
+
 /-- **Exact evaluation of `berkowitzDetCircuit`** [Berkowitz1984]: on every input bitstring
 `x : BitString (n * n * (b + 1))`, the signed two's-complement value of the circuit output equals
 `(decodeSignedMat n b (List.ofFn x)).det` over `ℤ`. -/
 theorem eval_berkowitzDetCircuit_eq (n b : ℕ) (x : BitString (n * n * (b + 1))) :
     twoComplementVal ((berkowitzDetCircuit n b).eval interpretation x) =
       (decodeSignedMat n b (List.ofFn x)).det :=
-  eval_berkCore_signedMat le_rfl x berkowitz_prod_eq_charpoly
+  eval_berkCore_signedMat le_rfl x
 
 /-! ### Output predicate circuits and `intMatDim` space certificate -/
+
+private theorem lscConstGate {P : ℕ → Prop} (b : Bool) :
+    LinearSpaceCodeOn (σ := signature) (n := fun L => L) P
+      (fun _ _ => Circuit.oneGate (Op.const b) Fin.elim0) encNat encOp :=
+  LinearSpaceCodeOn.oneGate (σ := signature) (Op.const b) (fun _ _ => Fin.elim0)
+    (of_inO ComputableInDegree.id'.inO_one) Fin.elim0 (fun j => j.elim0) (fun _ _ j => j.elim0)
 
 private def isZeroCircuit (W : ℕ) : Circuit signature W 1 :=
   (Circuit.oneGate Op.not ![0]).comp
@@ -114,13 +203,19 @@ private def isZeroCircuit (W : ℕ) : Circuit signature W 1 :=
 
 private theorem eval_isZeroCircuit {W : ℕ} (v : BitString W) :
     (isZeroCircuit W).eval interpretation v 0 = true ↔ ∀ i : Fin W, v i = false := by
-  have hor := eval_balanced_hom (Circuit.oneGate Op.or ![0, 1])
-    (Circuit.oneGate (Op.const false) Fin.elim0) v (fun u => u 0)
-    (fun l => l.any fun C => C.eval interpretation v 0)
-    (by simp [interpretation]) (fun _ => by simp)
-    (fun _ _ _ _ _ _ hu hv => by
-      simp [interpretation, Fin.append, Fin.addCases, hu, hv, List.any_append])
-    (List.ofFn fun i : Fin W => Circuit.wiring signature fun _ : Fin 1 => i)
+  have hor : (Circuit.balanced (Circuit.oneGate Op.or ![0, 1])
+      (Circuit.oneGate (Op.const false) Fin.elim0)
+      (List.ofFn fun i : Fin W => Circuit.wiring signature fun _ : Fin 1 => i)).eval
+        interpretation v 0 =
+      (List.ofFn fun i : Fin W => Circuit.wiring signature fun _ : Fin 1 => i).any
+        (fun C => C.eval interpretation v 0) := by
+    rw [Circuit.eval_balanced]
+    exact List.balancedFold_induction
+      (p := fun (cs : List (Circuit signature W 1)) (u : BitString 1) =>
+        u 0 = cs.any fun C => C.eval interpretation v 0)
+      (by simp [interpretation]) (fun _ => by simp)
+      (fun _ _ _ _ _ _ hu hv => by
+        simp [interpretation, Fin.append, Fin.addCases, hu, hv, List.any_append]) _
   simp only [isZeroCircuit, Circuit.eval_comp, eval_oneGate, interpretation, Matrix.cons_val_zero,
     hor, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, List.any_eq_true, List.mem_ofFn,
     exists_exists_eq_and, eval_wiring, not_exists]
@@ -154,7 +249,7 @@ private theorem linearSpaceCode_isZeroCircuit : LinearSpaceCode isZeroCircuit en
         ![fun _ => 0, fun _ => 1]
         (fun j => by fin_cases j <;> exact budget_const _)
         (fun _ _ j => by fin_cases j <;> rfl))
-      (linearSpaceCodeOn_constGate false)
+      (lscConstGate false)
       (LinearSpaceCodeOn.wiring (σ := signature) (enc := encProd encNat encNat) (encOp := encOp)
         (P := fun p : ℕ × ℕ => True ∧ p.2 < p.1) (fun p h _ => ⟨p.2, h.2⟩) (fst _ _)
         (budget_const 1) (fun q => q.1.2) (by space) (fun _ _ _ => rfl))
@@ -237,9 +332,7 @@ private theorem size_berkSliceInput_le (isBool : Bool) (L n b W : ℕ)
 @[circuit_bound] private theorem depth_berkSliceInput_le (isBool : Bool) (L n b W : ℕ)
     (hL : n * n * (if isBool then 1 else b + 1) = L) :
     (berkSliceInput isBool L n b W hL).depth ≤ 1 := by
-  cases isBool
-  · exact (depth_signedExtendCircuit_le ..).trans (Nat.zero_le 1)
-  · exact depth_boolExtendCircuit_le ..
+  cases isBool <;> circuit_bound [berkSliceInput]
 
 private def berkSliceCircuit (dim bitW : ℕ → ℕ) (isBool : Bool) (mode : Fin 3) (L : ℕ) :
     Circuit signature L 1 :=
@@ -281,8 +374,8 @@ private theorem linearSpaceCode_berkSliceCircuit (dim bitW : ℕ → ℕ) (isBoo
     (LinearSpaceCodeOn.dite (P := fun L => True ∧ valid L = false)
       (by space : ComputableInSpaceWithOutput (fun L : ℕ => decide (L = 0)) encNat encBool
         fun L => (encNat L).length)
-      (linearSpaceCodeOn_constGate (decide (mode ≠ 0)))
-      (linearSpaceCodeOn_constGate false)).of_code_eq
+      (lscConstGate (decide (mode ≠ 0)))
+      (lscConstGate false)).of_code_eq
       fun L _ => by
         by_cases h0 : L = 0
         · rw [ite_eq_left h0, dite_eq_left (decide_eq_true h0)]
@@ -363,11 +456,9 @@ private theorem berkLang_mem_LogspaceUniformNC_two
       simp only [hv.2, true_and]
       cases isBool with
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, berkSliceInput,
-          eval_berkCore_signedMat _ _ berkowitz_prod_eq_charpoly]
+        simp only [Bool.false_eq_true, ↓reduceIte, berkSliceInput, eval_berkCore_signedMat]
       | true =>
-        simp only [↓reduceIte, berkSliceInput,
-          eval_berkCore_boolMat _ _ berkowitz_prod_eq_charpoly]
+        simp only [↓reduceIte, berkSliceInput, eval_berkCore_boolMat]
     · rw [dite_eq_right hv, eval_oneGate]
       simp only [not_and_or, not_lt, Nat.le_zero] at hv
       rcases hv with rfl | hne
@@ -416,7 +507,7 @@ private theorem intMatDet_mem_NC2 (mode : Fin 3) :
       n * n * (n + 1) = w.length ∧ detPred mode (decodeSignedMat n n w).det} : Language Bool) ∈
       LogspaceUniformNC 2 :=
   berkLang_mem_LogspaceUniformNC_two _ intMatDim intMatDim false mode (fun _ => Iff.rfl) rfl
-    (fun _ => by grind) ⟨1, fun _ => by grind⟩ intMatDim_inSpace intMatDim_inSpace
+    intMatDim_le_succ ⟨1, intMatDim_le_succ⟩ intMatDim_inSpace intMatDim_inSpace
 
 /-- **Boolean `{0, 1}` matrix singularity lies in `L`-uniform `NC²`** [Berkowitz1984]. -/
 theorem boolMatDetZero_mem_LogspaceUniformNC_two : boolMatDetZero ∈ LogspaceUniformNC 2 :=
