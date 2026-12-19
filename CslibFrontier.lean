@@ -15690,6 +15690,7 @@ public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Distinguisher
 public import CslibFrontier.Computability.Complexity.ProofSystem.Optimal
 public import CslibFrontier.Crypto.Primitives.UHF.Cascade
 public import CslibFrontier.Computability.PCP.TwoProverGame.Seeded
+public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeWaitOrder
 public import CslibFrontier.Foundations.Combinatorics.Matroid.MasonLogConcavity
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Probe
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Monotonicity
