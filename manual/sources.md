@@ -10698,8 +10698,7 @@ The module does not claim pseudorandomness, constant-time execution, RSA functio
 ## rfc9420
 
 Richard Barnes, Benjamin Beurdouche, Raphael Robert, Jon Millican, Emad Omara and Katriel Cohn-Gordon.
-*The Messaging Layer Security (MLS) Protocol*, RFC 9420, July 2023 (bibliography key `RFC9420`). https://doi.org/10.17487/RFC9420 .
-Bibliographic metadata only (`references.bib`); the RFC text was not inspected locally in this pass and section references (§7 ratchet tree operations, §8 key schedule) record high-level design correspondence rather than verified line-by-line locators.
+*The Messaging Layer Security (MLS) Protocol*, RFC 9420, July 2023 (bibliography key `RFC9420`). https://doi.org/10.17487/RFC9420 . Bibliographic metadata only (`references.bib`); the RFC text was not inspected locally in this pass, so high-level protocol references record design correspondence rather than verified section locators.
 Cited in `CslibFrontier/Crypto/Protocols/Messaging/TreeKEM.lean` and `CslibFrontier/Crypto/Protocols/Messaging/MLS.lean`.
 
 <a id="richardsonrosulekxu2024"></a>

@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -22,15 +20,17 @@ import CslibFrontier.Tactic.RealizePPT
 
 TreeKEM ratchet trees, resolution, direct-path / copath indexing, invariant preservation across
 `Update`, `Add`, and `Remove`, group-key agreement consistency, and post-compromise security (`PCS`)
-healing after [RFC9420] (§7) and [AlwenCorettiDodisTse2020].
+healing after [RFC9420] and [AlwenCorettiDodisTse2020].
 
-Scope: complete height-`h` binary ratchet trees (`2 ^ h` leaves) under passive epoch-boundary
-compromise and honest healing commits; adaptive malicious proposals, left-balanced dynamic tree
-growth, and HPKE authenticated metadata are out of scope.
+Scope: correctness and invariant preservation are proved on typed complete height-`h` binary trees
+(`TreeKEMScheme`, `RatchetTree`, `2 ^ h` leaves), while computational PCS healing is proved on the
+corresponding word-level `m`-copath `ProbComp` game under passive epoch-boundary compromise and
+honest healing commits; adaptive malicious proposals, left-balanced dynamic tree growth, and HPKE
+authenticated metadata are out of scope.
 
 ## References
 
-* [R. Barnes et al., *The Messaging Layer Security (MLS) Protocol*][RFC9420], RFC 9420 (§7).
+* [R. Barnes et al., *The Messaging Layer Security (MLS) Protocol*][RFC9420], RFC 9420.
 * [J. Alwen, S. Coretti, Y. Dodis, Y. Tselekounis, *Security Analysis and Improvements for the
   IETF MLS Standard for Group Messaging*][AlwenCorettiDodisTse2020], CRYPTO 2020.
 -/
@@ -321,7 +321,7 @@ section Resolution
 
 variable {h : ℕ} {PK SK Secret : Type}
 
-/-- RFC 9420 §7.1 resolution helper over explicit node level `lvl`. -/
+/-- Ratchet-tree resolution helper over explicit node level `lvl` (after [RFC9420]). -/
 def resolutionAux (tree : RatchetTree h PK SK Secret) :
     ∀ lvl, (p : NodePos h) → p.level = lvl → List (NodePos h)
   | 0, p, _ => if (tree.node p).isBlank then [] else [p]
@@ -332,7 +332,7 @@ def resolutionAux (tree : RatchetTree h PK SK Secret) :
       resolutionAux tree k (rightChild p hpos) (by simp [rightChild, hp])
     else [p]
 
-/-- Resolution of node `p` in `tree` (RFC 9420 §7.1). -/
+/-- Resolution of node `p` in `tree` (after [RFC9420]). -/
 def resolution (tree : RatchetTree h PK SK Secret) (p : NodePos h) : List (NodePos h) :=
   resolutionAux tree p.level p rfl
 
@@ -400,7 +400,7 @@ end Resolution
 
 /-! ### TreeKEM Operations, Invariants, and Group-Key Agreement -/
 
-/-- Cryptographic primitives parameterizing a TreeKEM protocol (RFC 9420 §7.4). -/
+/-- Cryptographic primitives parameterizing a TreeKEM protocol (after [RFC9420]). -/
 structure TreeKEMScheme (PK SK CT Secret : Type) where
   /-- Path-secret derivation function stepping one level up the direct path. -/
   derivePathSecret : Secret → Secret
@@ -434,7 +434,7 @@ structure EncryptedNodeSecret (h : ℕ) (CT : Type) where
   /-- Encrypted path secret for `targetPos`. -/
   ciphertext : CT
 
-/-- Public `UpdatePath` broadcast by an updating group member (RFC 9420 §7.6). -/
+/-- Public `UpdatePath` broadcast by an updating group member (after [RFC9420]). -/
 structure UpdatePath (h : ℕ) (PK CT : Type) where
   /-- Leaf index of the updating member. -/
   sender : LeafIndex h
@@ -523,7 +523,7 @@ def treeKEMProcessCommit (tree : RatchetTree h PK SK Secret) (member : LeafIndex
 
 end OpsDefs
 
-/-- Apply a TreeKEM `Remove` blanking `removedLeaf` and its entire direct path (RFC 9420 §7.2). -/
+/-- Apply a TreeKEM `Remove` blanking `removedLeaf` and its entire direct path ([RFC9420]). -/
 def applyRemove (tree : RatchetTree h PK SK Secret) (removedLeaf : LeafIndex h) :
     RatchetTree h PK SK Secret :=
   ⟨fun p => if p = directNode removedLeaf p.level p.level_le then TreeNode.blank else tree.node p⟩
@@ -726,13 +726,15 @@ noncomputable def sampleCopathEncryptions (n : ℕ) (pathSecret : List Bool) :
       return copathEntry n pk ct (← BitString.sampleList n) pathSecret :: rest
     else return copathEntry n pk ct kemKey pathSecret :: rest
 
-/-- `j`-th hybrid game for `m`-copath TreeKEM PCS healing (`useIdeal` chooses real vs uniform
-challenge commit secret). -/
+/-- `j`-th hybrid game for `m`-copath TreeKEM PCS healing: encrypts the fresh leaf secret
+`freshLeaf` itself across `m` copath KEM public keys (so every honest copath member can recover
+`freshLeaf` and derive `commitSecret = kdf freshLeaf [true, false]`), using real KEM keys for
+`i ≥ j` and uniform masks for `i < j`. -/
 noncomputable def treeKEMHybridGame (m j : ℕ) (kdf : List Bool → List Bool → List Bool)
     (useIdeal : Bool) (A : Distinguisher) (n : ℕ) : ProbComp Bool := do
   let leaked ← BitString.sampleList n
   let freshLeaf ← BitString.sampleList n
-  let copathCts ← sampleCopathEncryptions keyGen encaps n (kdf freshLeaf [false, false]) m j
+  let copathCts ← sampleCopathEncryptions keyGen encaps n freshLeaf m j
   if useIdeal then A n (encTreeKEMPCSView (leaked, (copathCts, ← BitString.sampleList n)))
   else A n (encTreeKEMPCSView (leaked, (copathCts, kdf freshLeaf [true, false])))
 
@@ -768,7 +770,7 @@ noncomputable def treeKEMHybridToKEMDistinguisher (m target : ℕ)
   let leaked ← BitString.sampleList n
   let freshLeaf ← BitString.sampleList n
   let inp : CopathChallengeInput :=
-    ⟨n, kdf freshLeaf [false, false], undelimit challenge, undelimit rest, dropDelimited rest⟩
+    ⟨n, freshLeaf, undelimit challenge, undelimit rest, dropDelimited rest⟩
   let copathCts ← sampleCopathWithChallenge keyGen encaps inp target m
   if useIdeal then A n (encTreeKEMPCSView (leaked, (copathCts, ← BitString.sampleList n)))
   else A n (encTreeKEMPCSView (leaked, (copathCts, kdf freshLeaf [true, false])))
@@ -1041,22 +1043,39 @@ theorem advantage_treeKEMPCS_ideal_eq_zero (m : ℕ) (A : Distinguisher) (n : �
   simp_rw [eval_sampleCopathEncryptions_ideal n _ m]
   pmf_swap
 
+/-- Key-recovery experiment for a broken TreeKEM `Update` that reuses compromised `leaked` instead
+of sampling fresh leaf entropy: hands `(leaked, copathCts)` to `A` and tests equality with the next
+epoch's commit secret `kdf leaked [true, false]`. -/
+noncomputable def noRekeyRecoveryExperiment (m : ℕ)
+    (keyGen : ℕ → ProbComp (List Bool × List Bool))
+    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
+    (kdf : List Bool → List Bool → List Bool)
+    (A : List Bool → List (List Bool) → ProbComp (List Bool)) (n : ℕ) : Experiment := do
+  let leaked ← BitString.sampleList n
+  let cts ← sampleCopathEncryptions keyGen encaps n leaked m 0
+  let guess ← A leaked cts
+  return decide (guess = kdf leaked [true, false])
+
+/-- Explicit key-recovery attacker against a non-rekeying TreeKEM `Update`. -/
+def noRekeyRecoveryAttacker (kdf : List Bool → List Bool → List Bool) :
+    List Bool → List (List Bool) → ProbComp (List Bool) :=
+  fun leaked _ => pure (kdf leaked [true, false])
+
 /-- **Negative attack witness 1 (`Game.advantage = 1` key recovery)**: when `Update` fails to
-re-key with fresh entropy (reusing compromised `leaked`), the attacker `fun l _ => pure (kdf l
-[true, false])` recovers the next epoch's exact commit secret with advantage `1`. -/
+re-key with fresh entropy (reusing compromised `leaked`), `noRekeyRecoveryAttacker kdf` recovers
+the next epoch's exact commit secret in `noRekeyRecoveryExperiment` with advantage `1`. -/
 theorem brokenNoRekey_recovery_advantage_eq_one (m : ℕ)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
     (kdf : List Bool → List Bool → List Bool) (n : ℕ) :
-    let exp : Experiment := do
-      let leaked ← BitString.sampleList n
-      let _ ← sampleCopathEncryptions keyGen encaps n (kdf leaked [false, false]) m 0
-      return decide ((← pure (kdf leaked [true, false])) = kdf leaked [true, false])
-    Game.advantage (ProbComp.eval exp) (PMF.pure false) = 1 := by
-  intro exp
-  have heq : ProbComp.eval exp = PMF.pure true := by
-    simp only [exp, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      decide_true, PMF.bind_const]
+    Game.advantage
+      (ProbComp.eval (noRekeyRecoveryExperiment m keyGen encaps kdf
+        (noRekeyRecoveryAttacker kdf) n))
+      (PMF.pure false) = 1 := by
+  have heq : ProbComp.eval (noRekeyRecoveryExperiment m keyGen encaps kdf
+      (noRekeyRecoveryAttacker kdf) n) = PMF.pure true := by
+    simp only [noRekeyRecoveryExperiment, noRekeyRecoveryAttacker, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, decide_true, PMF.bind_const]
   rw [heq, Game.advantage_pure_false, Game.succProbability]
   simp
 
@@ -1067,72 +1086,90 @@ def brokenTreeKeyGen (_n : ℕ) : ProbComp (List Bool × List Bool) := pure ([],
 def brokenTreeEncaps (n : ℕ) (_pk : List Bool) : ProbComp (List Bool × List Bool) :=
   pure (List.replicate n false, [])
 
-/-- Uniform strict PPT attacker breaking `treeKEMPCSRealGame` on static copath KEM keys. -/
-def brokenTreeKEMPCSAttacker : Distinguisher := fun n view =>
-  let rest := dropDelimited view
-  pure (BitString.listXor n [List.replicate n false, dropDelimited rest] ==
-    dropDelimited (dropDelimited (undelimit (undelimit rest))))
+/-- Uniform strict PPT attacker breaking `treeKEMPCSRealGame 1` on static copath KEM keys for any
+polynomial-time `kdf`: recovers `freshLeaf` from the zero-masked copath ciphertext and recomputes
+`kdf freshLeaf [true, false]`. -/
+def brokenTreeKEMPCSAttacker (kdf : List Bool → List Bool → List Bool) : Distinguisher :=
+  fun n view =>
+    let rest := dropDelimited view
+    let maskedLeaf := dropDelimited (dropDelimited (undelimit (undelimit rest)))
+    let leaf := BitString.listXor n [List.replicate n false, maskedLeaf]
+    pure (kdf leaf [true, false] == dropDelimited rest)
 
-/-- `brokenTreeKEMPCSAttacker` is uniform strict PPT. -/
-theorem isPPT_brokenTreeKEMPCSAttacker : IsPPT encBool brokenTreeKEMPCSAttacker := by
+/-- `brokenTreeKEMPCSAttacker kdf` is uniform strict PPT whenever `kdf` is polynomial time. -/
+theorem isPPT_brokenTreeKEMPCSAttacker {kdf : List Bool → List Bool → List Bool}
+    (hkdf : ComputableInPolyTime (fun p : List Bool × List Bool => kdf p.1 p.2)
+      (encProd encBits encBits) encBits) :
+    IsPPT encBool (brokenTreeKEMPCSAttacker kdf) := by
   realize_ppt [brokenTreeKEMPCSAttacker]
 
-/-- Exact advantage `1 - (2 ^ n)⁻¹` of `brokenTreeKEMPCSAttacker` on `treeKEMPCSRealGame 1`. -/
-theorem advantage_treeKEMPCS_staticKEM_eq (n : ℕ) :
+/-- Exact advantage `1 - (2 ^ n)⁻¹` of `brokenTreeKEMPCSAttacker kdf` on `treeKEMPCSRealGame 1` for
+any length-preserving `kdf`. -/
+theorem advantage_treeKEMPCS_staticKEM_eq {kdf : List Bool → List Bool → List Bool}
+    (hlen : ∀ key query, query.length = 2 → (kdf key query).length = key.length) (n : ℕ) :
     Game.advantage
-      (ProbComp.eval (treeKEMPCSRealGame brokenTreeKeyGen brokenTreeEncaps 1 (fun s _ => s)
-        brokenTreeKEMPCSAttacker n))
-      (ProbComp.eval (treeKEMPCSIdealGame brokenTreeKeyGen brokenTreeEncaps 1 (fun s _ => s)
-        brokenTreeKEMPCSAttacker n)) = 1 - (2 ^ n : ℝ≥0)⁻¹ := by
-  let z := List.replicate n false
-  have hreal : ProbComp.eval (treeKEMPCSRealGame brokenTreeKeyGen brokenTreeEncaps 1
-      (fun s _ => s) brokenTreeKEMPCSAttacker n) = PMF.pure true := by
+      (ProbComp.eval (treeKEMPCSRealGame brokenTreeKeyGen brokenTreeEncaps 1 kdf
+        (brokenTreeKEMPCSAttacker kdf) n))
+      (ProbComp.eval (treeKEMPCSIdealGame brokenTreeKeyGen brokenTreeEncaps 1 kdf
+        (brokenTreeKEMPCSAttacker kdf) n)) = 1 - (2 ^ n : ℝ≥0)⁻¹ := by
+  have hreal : ProbComp.eval (treeKEMPCSRealGame brokenTreeKeyGen brokenTreeEncaps 1 kdf
+      (brokenTreeKEMPCSAttacker kdf) n) = PMF.pure true := by
     simp only [treeKEMPCSRealGame, treeKEMHybridGame, sampleCopathEncryptions, copathEntry,
       brokenTreeKeyGen, brokenTreeEncaps, brokenTreeKEMPCSAttacker, encTreeKEMPCSView,
       encProd_apply, encBits_apply, encList_cons, encList_nil, undelimit_delimit_append,
-      dropDelimited_delimit_append, Nat.not_lt_zero, Bool.false_eq_true, ↓reduceIte,
-      beq_self_eq_true, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
-  have hlaw : ProbComp.eval (treeKEMPCSIdealGame brokenTreeKeyGen brokenTreeEncaps 1
-      (fun s _ => s) brokenTreeKEMPCSAttacker n) = (BitString.uniformList n).bind fun fresh =>
+      dropDelimited_delimit_append, Nat.not_lt_zero, Bool.false_eq_true, ↓reduceIte, pmf_norm,
+      BitString.eval_sampleList, PMF.bind_const]
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun f hf => ?_).trans
+      (PMF.bind_const _ _)
+    rw [BitString.listXor_pair_self_left_of_length _
+      (BitString.length_of_mem_support_uniformList hf), beq_self_eq_true]
+  have hlaw : ProbComp.eval (treeKEMPCSIdealGame brokenTreeKeyGen brokenTreeEncaps 1 kdf
+      (brokenTreeKEMPCSAttacker kdf) n) = (BitString.uniformList n).bind fun fresh =>
         (BitString.uniformList n).bind fun x =>
-          PMF.pure (decide (x = BitString.listXor n [z, fresh])) := by
+          PMF.pure (decide (x = kdf fresh [true, false])) := by
     simp only [treeKEMPCSIdealGame, treeKEMHybridGame, sampleCopathEncryptions, copathEntry,
       brokenTreeKeyGen, brokenTreeEncaps, brokenTreeKEMPCSAttacker, encTreeKEMPCSView,
       encProd_apply, encBits_apply, encList_cons, encList_nil, undelimit_delimit_append,
-      dropDelimited_delimit_append, Nat.not_lt_zero, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind, PMF.bind_const]
-    refine congrArg _ (funext fun fresh => ?_)
-    have hcomm : (fun y => PMF.pure (BitString.listXor n [z, y] == BitString.listXor n [z, fresh]))
-        = (fun y => PMF.pure (decide (BitString.listXor n [y, z] =
-            BitString.listXor n [z, fresh]))) := funext fun y => by
-      rw [BitString.listXor_pair_comm n y]
-      exact congrArg PMF.pure (Bool.eq_iff_iff.mpr (by simp))
-    rw [hcomm]
-    exact uniformList_bind_listXor n z fun x =>
-      PMF.pure (decide (x = BitString.listXor n [z, fresh]))
+      dropDelimited_delimit_append, Nat.not_lt_zero, ↓reduceIte, pmf_norm,
+      BitString.eval_sampleList, PMF.bind_const]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun f hf => ?_
+    rw [BitString.listXor_pair_self_left_of_length _
+      (BitString.length_of_mem_support_uniformList hf)]
+    refine congrArg _ (funext fun x => congrArg PMF.pure ?_)
+    by_cases h : x = kdf f [true, false]
+    · subst h
+      simp
+    · simp [h, Ne.symm h]
   rw [hreal, hlaw, Game.advantage_pure_true_left, Game.failProbability_eq, Game.succProbability,
     PMF.bind_apply]
-  have hcongr (fresh : List Bool) :
-      (BitString.uniformList n) fresh * ((BitString.uniformList n).bind fun x =>
-        PMF.pure (decide (x = BitString.listXor n [z, fresh]))) true =
-      (BitString.uniformList n) fresh * (((2 ^ n : ℝ≥0)⁻¹ : ℝ≥0) : ENNReal) := by
-    rw [PMF.bind_apply, tsum_eq_single (BitString.listXor n [z, fresh]) (fun x hx => by simp [hx])]
-    simp [BitString.uniformList_apply, BitString.length_listXor]
+  have hcongr (f : List Bool) :
+      (BitString.uniformList n) f * ((BitString.uniformList n).bind fun x =>
+        PMF.pure (decide (x = kdf f [true, false]))) true =
+      (BitString.uniformList n) f * (((2 ^ n : ℝ≥0)⁻¹ : ℝ≥0) : ENNReal) := by
+    by_cases hf : f ∈ (BitString.uniformList n).support
+    · rw [PMF.bind_apply, tsum_eq_single (kdf f [true, false]) (fun x hx => by simp [hx])]
+      have hkf : (kdf f [true, false]).length = n := by
+        simpa [BitString.length_of_mem_support_uniformList hf] using hlen f [true, false] rfl
+      simp [BitString.uniformList_apply, hkf]
+    · rw [(PMF.apply_eq_zero_iff _ _).mpr hf, zero_mul, zero_mul]
   simp_rw [hcongr]
   rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ENNReal.toNNReal_coe]
 
 /-- **Negative attack witness 2 (direct refutation of `treeKEMPCSRealGame`)**: with static copath
-KEM keys and unseparated KDF `fun s _ => s`, `treeKEMPCSRealGame 1` is NOT indistinguishable from
-`treeKEMPCSIdealGame 1`, achieving advantage `1 - (2 ^ n : ℝ≥0)⁻¹ ≥ 1 / 2` for `n ≥ 1`. -/
-theorem not_treeKEMPCS_staticKEM : ¬ Game.Indistinguishable
-    (fun A n => ProbComp.eval
-      (treeKEMPCSRealGame brokenTreeKeyGen brokenTreeEncaps 1 (fun s _ => s) A n))
-    (fun A n => ProbComp.eval
-      (treeKEMPCSIdealGame brokenTreeKeyGen brokenTreeEncaps 1 (fun s _ => s) A n))
-    (IsPPT encBool) := fun hsec => by
+KEM keys (`brokenTreeKeyGen`, `brokenTreeEncaps`), `treeKEMPCSRealGame 1` is NOT indistinguishable
+from `treeKEMPCSIdealGame 1` for any polynomial-time length-preserving `kdf`, because
+`brokenTreeKEMPCSAttacker kdf` achieves advantage `1 - (2 ^ n : ℝ≥0)⁻¹ ≥ 1 / 2` for `n ≥ 1`. -/
+theorem not_treeKEMPCS_staticKEM {kdf : List Bool → List Bool → List Bool}
+    (hkdf : ComputableInPolyTime (fun p : List Bool × List Bool => kdf p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = 2 → (kdf key query).length = key.length) :
+    ¬ Game.Indistinguishable
+      (fun A n => ProbComp.eval (treeKEMPCSRealGame brokenTreeKeyGen brokenTreeEncaps 1 kdf A n))
+      (fun A n => ProbComp.eval (treeKEMPCSIdealGame brokenTreeKeyGen brokenTreeEncaps 1 kdf A n))
+      (IsPPT encBool) := fun hsec => by
   have hlim : Filter.Tendsto (fun n => 1 - (2 ^ n : ℝ≥0)⁻¹) Filter.atTop (nhds 0) := by
-    simpa only [pow_zero, one_mul, advantage_treeKEMPCS_staticKEM_eq] using
-      hsec brokenTreeKEMPCSAttacker isPPT_brokenTreeKEMPCSAttacker 0
+    simpa only [pow_zero, one_mul, advantage_treeKEMPCS_staticKEM_eq hlen] using
+      hsec (brokenTreeKEMPCSAttacker kdf) (isPPT_brokenTreeKEMPCSAttacker hkdf) 0
   have hge : ∀ᶠ n in Filter.atTop, (1 / 2 : ℝ≥0) ≤ 1 - (2 ^ n : ℝ≥0)⁻¹ := by
     filter_upwards [Filter.eventually_ge_atTop 1] with n hn
     have hinv : (2 ^ n : ℝ≥0)⁻¹ ≤ (1 / 2 : ℝ≥0) := by
@@ -1142,7 +1179,7 @@ theorem not_treeKEMPCS_staticKEM : ¬ Game.Indistinguishable
   have hle0 : (1 / 2 : ℝ≥0) ≤ 0 := ge_of_tendsto hlim hge
   norm_num at hle0
 
-/-- Broken `Remove` blanking ONLY `leafPos removedLeaf` (violating RFC 9420 §7.2). -/
+/-- Broken `Remove` blanking ONLY `leafPos removedLeaf` (omitting direct-path blanking). -/
 def brokenNoBlankRemove {h : ℕ} {PK SK Secret : Type} (tree : RatchetTree h PK SK Secret)
     (removedLeaf : LeafIndex h) : RatchetTree h PK SK Secret :=
   ⟨fun p => if p = leafPos removedLeaf then TreeNode.blank else tree.node p⟩

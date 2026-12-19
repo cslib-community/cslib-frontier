@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.Messaging.TreeKEM
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -19,44 +17,21 @@ import CslibFrontier.Tactic.RealizePPT
 # IETF MLS Epoch Key Schedule and Group Session
 
 Formalization of the IETF Messaging Layer Security (MLS) epoch key schedule and group session
-execution after [RFC9420] (§8), connecting `TreeKEM` commit secrets, previous `init_secret`, and
+execution after [RFC9420], connecting `TreeKEM` commit secrets, previous `init_secret`, and
 `GroupContext` into `joiner_secret`, `epoch_secret`, `application_secret`, `confirmation_key`, and
 next `init_secret`.
 
-## Main Components
-
-1. **MLS Key Schedule & Group Session**: documented `GroupContext`, `EpochSecrets`, `MLSSchedule`,
-   and `MLSGroupState` (erasing `joiner_secret` and `epoch_secret` at epoch transitions).
-   `mlsCommitEpoch` and `mlsProcessCommit` compose `TreeKEM` with `MLSSchedule`, proving end-to-end
-   multi-member session agreement (`mlsCommitEpoch_group_agreement`).
-2. **MLS Epoch Forward Secrecy**: `mls_epoch_forwardSecret` proves under
-   `PseudorandomFunctionOver (fun _ => 2) id expandKDF` that erasing `epoch_secret` and leaking
-   `(confirmation_key, next_init_secret)` leaves `application_secret` indistinguishable from
-   uniform against every `IsPPT encBool` distinguisher.
-3. **End-to-End TreeKEM + MLS PCS Healing**: `mls_treeKEM_pcsHealing_secure` composes
-   `TreeKEM.treeKEM_pcsHealing_secure`, context-binding PRF `ctxKDF`, and `mls_epoch_forwardSecret`
-   to prove that after full compromise of epoch `t`'s `init_secret` and tree secret, one uncorrupted
-   `m`-copath TreeKEM commit restores secrecy of epoch `(t + 1)`'s `application_secret`.
-4. **Group-Context Binding**: algebraic injectivity (`mls_groupContext_binding_of_injective`) and
-   computational domain separation (`mls_groupContext_domainSeparation`) showing distinct
-   `GroupContext` encodings yield computationally independent epoch secrets under `ctxKDF`.
-5. **Checked Witnesses**: non-vacuity (`advantage_mlsEpochFS_ideal_eq_zero` and
-   `advantage_mlsTreeKEMPCS_ideal_eq_zero`, exact `Game.advantage = 0 < 1`, plus
-   `mlsCommitEpoch_group_agreement` instantiated on `otpTreeKEMScheme`) and negative attacks
-   (omitting `commitSecret` breaks PCS with `Game.advantage = 1` in
-   `brokenNoCommitSecret_recovery_advantage_eq_one` and `¬ Game.Indistinguishable` in
-   `not_mlsPCS_noCommitSecret`; omitting `GroupContext` yields collision `Game.advantage = 1` in
-   `brokenNoContext_collision_advantage_eq_one` and refutes context separation in
-   `not_mlsContextSep_noContext`).
-
-Scope: models passive epoch-boundary compromise and honest healing commits over RFC 9420 §8 key
-derivation; PSK injection, external commits, confirmation-tag MAC verification, and Welcome
+Scope: correctness and algebraic binding are proved on typed records (`GroupContext`,
+`EpochSecrets`, `MLSSchedule`, `MLSGroupState`), while epoch Forward Secrecy, end-to-end
+TreeKEM + MLS PCS healing, and computational group-context domain separation are proved on the
+corresponding word-level `ProbComp` games under passive epoch-boundary compromise and honest
+healing commits. PSK injection, external commits, confirmation-tag MAC verification, and Welcome
 messages of [RFC9420] are out of scope.
 
 ## References
 
 * [R. Barnes, B. Beurdouche, R. Robert, J. Millican, E. Omara, K. Cohn-Gordon, *The Messaging
-  Layer Security (MLS) Protocol*][RFC9420], RFC 9420, July 2023 (§8).
+  Layer Security (MLS) Protocol*][RFC9420], RFC 9420, July 2023.
 -/
 
 @[expose] public section
@@ -70,7 +45,7 @@ open scoped NNReal
 /-! ### MLS Group Context, Key Schedule, and Session State -/
 
 /-- MLS `GroupContext` binding group identity, epoch counter, ratchet-tree hash, and confirmed
-transcript hash (RFC 9420 §8.1). -/
+transcript hash (after [RFC9420]). -/
 @[ext]
 structure GroupContext (GroupId TreeHash TranscriptHash : Type) where
   /-- Unique identifier of the MLS group. -/
@@ -83,7 +58,7 @@ structure GroupContext (GroupId TreeHash TranscriptHash : Type) where
   confirmedTranscriptHash : TranscriptHash
   deriving DecidableEq
 
-/-- Complete set of intermediate and output secrets derived during one MLS epoch (RFC 9420 §8). -/
+/-- Complete set of intermediate and output secrets derived during one MLS epoch ([RFC9420]). -/
 structure EpochSecrets (Key : Type) where
   /-- Joiner secret combining previous `init_secret` and TreeKEM `commit_secret`. -/
   joinerSecret : Key
@@ -96,7 +71,7 @@ structure EpochSecrets (Key : Type) where
   /-- Next epoch's `init_secret` carried forward across the epoch boundary. -/
   nextInitSecret : Key
 
-/-- Deterministic RFC 9420 §8 MLS epoch key schedule parameterized by key and context types. -/
+/-- Deterministic MLS epoch key schedule parameterized by key and context types ([RFC9420]). -/
 structure MLSSchedule (Key Context : Type) where
   /-- Combine previous `init_secret` and TreeKEM `commit_secret` into `joiner_secret`. -/
   extractJoiner : Key → Key → Key
@@ -161,7 +136,7 @@ theorem deriveEpoch_nextInitSecret (sched : MLSSchedule Key Context)
 
 end MLSSchedule
 
-/-- Persistent MLS group state held across epoch boundaries (RFC 9420 §8): stores the ratchet
+/-- Persistent MLS group state held across epoch boundaries (after [RFC9420]): stores the ratchet
 tree, `GroupContext`, carried `init_secret`, and derived epoch keys while erasing `joiner_secret`
 and `epoch_secret`. -/
 structure MLSGroupState (h : ℕ) (PK SK Secret GroupId TreeHash TranscriptHash : Type) where
@@ -427,9 +402,10 @@ theorem mls_epoch_forwardSecret {expandKDF : List Bool → List Bool → List Bo
 /-! ### End-to-End TreeKEM + MLS Epoch PCS Healing -/
 
 /-- End-to-end TreeKEM + MLS PCS healing game: compromises epoch `t`'s `(prevInitSecret,
-leakedTreeSecret)`, executes an uncorrupted `m`-copath TreeKEM commit, runs the RFC 9420 §8
-key schedule bound to `ctxBits n`, leaks `(confirmationKey, nextInitSecret)`, and challenges
-epoch `(t + 1)`'s `applicationSecret` (real if `useIdeal = false`, uniform if `useIdeal = true`). -/
+leakedTreeSecret)`, executes an uncorrupted `m`-copath TreeKEM commit encrypting `freshLeaf` across
+`m` copath KEM public keys, runs the MLS epoch key schedule bound to `ctxBits n`, leaks
+`(confirmationKey, nextInitSecret)`, and challenges epoch `(t + 1)`'s `applicationSecret` (real if
+`useIdeal = false`, uniform if `useIdeal = true`). -/
 noncomputable def mlsTreeKEMPCSGame (m : ℕ)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
@@ -438,7 +414,7 @@ noncomputable def mlsTreeKEMPCSGame (m : ℕ)
   let prevInit ← BitString.sampleList n
   let leakedTree ← BitString.sampleList n
   let freshLeaf ← BitString.sampleList n
-  let copathCts ← sampleCopathEncryptions keyGen encaps n (treeKDF freshLeaf [false, false]) m 0
+  let copathCts ← sampleCopathEncryptions keyGen encaps n freshLeaf m 0
   let joinerSec := BitString.listXor n [prevInit, treeKDF freshLeaf [true, false]]
   let epochSec := ctxKDF joinerSec (ctxBits n)
   let confKey := expandKDF epochSec [false, true]
@@ -504,12 +480,12 @@ theorem isPPT_mlsToTreeKEMDistinguisher
 private noncomputable def mlsCtxPostproc (m : ℕ)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
-    (treeKDF expandKDF : List Bool → List Bool → List Bool)
+    (expandKDF : List Bool → List Bool → List Bool)
     (useIdeal : Bool) (A : Distinguisher) : Distinguisher := fun n epochSec => do
   let prevInit ← BitString.sampleList n
   let leakedTree ← BitString.sampleList n
   let freshLeaf ← BitString.sampleList n
-  let copathCts ← sampleCopathEncryptions keyGen encaps n (treeKDF freshLeaf [false, false]) m 0
+  let copathCts ← sampleCopathEncryptions keyGen encaps n freshLeaf m 0
   let confKey := expandKDF epochSec [false, true]
   let nextInit := expandKDF epochSec [true, false]
   if useIdeal then
@@ -522,16 +498,14 @@ private noncomputable def mlsCtxPostproc (m : ℕ)
 private theorem isPPT_mlsCtxPostproc (m : ℕ)
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
-    {treeKDF expandKDF : List Bool → List Bool → List Bool}
+    {expandKDF : List Bool → List Bool → List Bool}
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
-    (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
     (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
       (encProd encBits encBits) encBits)
     (useIdeal : Bool) {A : Distinguisher} (hA : IsPPT encBool A) :
-    IsPPT encBool (mlsCtxPostproc m keyGen encaps treeKDF expandKDF useIdeal A) := by
+    IsPPT encBool (mlsCtxPostproc m keyGen encaps expandKDF useIdeal A) := by
   have _ := isPPTOn_sampleCopathEncryptions hkeyGen hencaps 0 m
   realize_ppt [mlsCtxPostproc]
 
@@ -540,7 +514,6 @@ MLS PCS hybrid. -/
 noncomputable def mlsPostTreeKEMToFSDistinguisher (m : ℕ)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
-    (treeKDF : List Bool → List Bool → List Bool)
     (A : Distinguisher) : Distinguisher := fun n fsView => do
   let confKey := undelimit fsView
   let rest := dropDelimited fsView
@@ -549,21 +522,18 @@ noncomputable def mlsPostTreeKEMToFSDistinguisher (m : ℕ)
   let prevInit ← BitString.sampleList n
   let leakedTree ← BitString.sampleList n
   let freshLeaf ← BitString.sampleList n
-  let copathCts ← sampleCopathEncryptions keyGen encaps n (treeKDF freshLeaf [false, false]) m 0
+  let copathCts ← sampleCopathEncryptions keyGen encaps n freshLeaf m 0
   A n (encMLSPCSView (prevInit, (leakedTree, (copathCts, (confKey, (nextInit, appSec))))))
 
 /-- `mlsPostTreeKEMToFSDistinguisher` is uniform strict PPT. -/
 theorem isPPT_mlsPostTreeKEMToFSDistinguisher (m : ℕ)
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
-    {treeKDF : List Bool → List Bool → List Bool}
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encaps p.1 p.2))
-    (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
     {A : Distinguisher} (hA : IsPPT encBool A) :
-    IsPPT encBool (mlsPostTreeKEMToFSDistinguisher m keyGen encaps treeKDF A) := by
+    IsPPT encBool (mlsPostTreeKEMToFSDistinguisher m keyGen encaps A) := by
   have _ := isPPTOn_sampleCopathEncryptions hkeyGen hencaps 0 m
   realize_ppt [mlsPostTreeKEMToFSDistinguisher]
 
@@ -593,7 +563,7 @@ private theorem eval_treeKEMIdeal_mlsToTreeKEM_eq_prg (m : ℕ)
       (mlsToTreeKEMDistinguisher ctxKDF expandKDF ctxBits useIdeal A) n) =
       distinguishingGame (generatorEnsemble (prgFromPRF ctxKDF (fun _ => 1) ctxLen
         (fun k => singleCtxTag (ctxBits k))) n)
-        (mlsCtxPostproc m keyGen encaps treeKDF expandKDF useIdeal A n) := by
+        (mlsCtxPostproc m keyGen encaps expandKDF useIdeal A n) := by
   have htag : List.ofFn (singleCtxTag (ctxBits n) 0) = ctxBits n :=
     BitString.ofFn_ofList (hctxLen n)
   have hprgEq (seed : List Bool) (hseed : seed.length = n) :
@@ -622,7 +592,7 @@ private theorem eval_treeKEMIdeal_mlsToTreeKEM_eq_prg (m : ℕ)
         (expandKDF epochSec [false, true],
           (expandKDF epochSec [true, false], expandKDF epochSec [false, false])))))))
   let sc (fresh : List Bool) :=
-    ProbComp.eval (sampleCopathEncryptions keyGen encaps n (treeKDF fresh [false, false]) m 0)
+    ProbComp.eval (sampleCopathEncryptions keyGen encaps n fresh m 0)
   trans ((BitString.uniformList n).bind fun leaked => (BitString.uniformList n).bind fun fresh =>
     (sc fresh).bind fun cts => (BitString.uniformList n).bind fun prevInit =>
       (BitString.uniformList n).bind fun seed => tail prevInit leaked cts
@@ -653,12 +623,12 @@ private theorem eval_treeKEMIdeal_mlsToTreeKEM_eq_prg (m : ℕ)
 private theorem eval_mlsCtxPostproc_uniform_eq_fs (m : ℕ)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
-    (treeKDF expandKDF : List Bool → List Bool → List Bool)
+    (expandKDF : List Bool → List Bool → List Bool)
     (useIdeal : Bool) (A : Distinguisher) (n : ℕ) :
     distinguishingGame (BitString.uniformList (1 * n))
-      (mlsCtxPostproc m keyGen encaps treeKDF expandKDF useIdeal A n) =
+      (mlsCtxPostproc m keyGen encaps expandKDF useIdeal A n) =
     ProbComp.eval (mlsEpochFSGame expandKDF useIdeal
-      (mlsPostTreeKEMToFSDistinguisher m keyGen encaps treeKDF A) n) := by
+      (mlsPostTreeKEMToFSDistinguisher m keyGen encaps A) n) := by
   cases useIdeal
   · simp only [one_mul, distinguishingGame_eq_bind, mlsCtxPostproc, mlsEpochFSGame,
       mlsPostTreeKEMToFSDistinguisher, encMLSEpochFSView, encProd_apply, encBits_apply,
@@ -672,9 +642,9 @@ private theorem eval_mlsCtxPostproc_uniform_eq_fs (m : ℕ)
 
 /-- **End-to-End TreeKEM + MLS PCS Healing**: after full compromise of epoch `t`'s `init_secret`
 and tree secret, executing an uncorrupted `m`-copath TreeKEM healing commit and advancing the
-RFC 9420 §8 epoch key schedule restores indistinguishability of epoch `(t + 1)`'s
-`application_secret` against all uniform strict PPT distinguishers (`IsPPT encBool`), even when
-epoch `(t + 1)`'s `(confirmation_key, next_init_secret)` are also compromised. -/
+MLS epoch key schedule restores indistinguishability of epoch `(t + 1)`'s `application_secret`
+against all uniform strict PPT distinguishers (`IsPPT encBool`), even when epoch `(t + 1)`'s
+`(confirmation_key, next_init_secret)` are also compromised. -/
 theorem mls_treeKEM_pcsHealing_secure (m : ℕ)
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
@@ -716,25 +686,25 @@ theorem mls_treeKEM_pcsHealing_secure (m : ℕ)
       (fun A n => ProbComp.eval (mlsTreeKEMPCSGame m keyGen encaps treeKDF ctxKDF
         expandKDF ctxBits b A n))
       (fun A n => ProbComp.eval (mlsEpochFSGame expandKDF b
-        (mlsPostTreeKEMToFSDistinguisher m keyGen encaps treeKDF A) n)) (IsPPT encBool) :=
+        (mlsPostTreeKEMToFSDistinguisher m keyGen encaps A) n)) (IsPPT encBool) :=
     Game.Indistinguishable.trans (middle := fun A n => ProbComp.eval (treeKEMPCSIdealGame keyGen
       encaps m treeKDF (mlsToTreeKEMDistinguisher ctxKDF expandKDF ctxBits b A) n))
       (fun A hA => (htk _ (isPPT_mlsToTreeKEMDistinguisher hctxKDF.polyTime hexpandKDF.polyTime
         hctxBitsPoly b hA)).congr fun n => by
           dsimp only
           rw [eval_treeKEMReal_mlsToTreeKEM])
-      (fun A hA => (hctxPRG _ (isPPT_mlsCtxPostproc m hkeyGen hencaps htreeKDF.polyTime
+      (fun A hA => (hctxPRG _ (isPPT_mlsCtxPostproc m hkeyGen hencaps
         hexpandKDF.polyTime b hA)).congr fun n => by
           simp only [id_eq]
           rw [eval_treeKEMIdeal_mlsToTreeKEM_eq_prg m keyGen encaps treeKDF ctxKDF expandKDF
             hctxBitsLen b A n,
-            eval_mlsCtxPostproc_uniform_eq_fs m keyGen encaps treeKDF expandKDF b A n])
+            eval_mlsCtxPostproc_uniform_eq_fs m keyGen encaps expandKDF b A n])
   have hmid : Game.Indistinguishable
       (fun A n => ProbComp.eval (mlsEpochFSGame expandKDF false
-        (mlsPostTreeKEMToFSDistinguisher m keyGen encaps treeKDF A) n))
+        (mlsPostTreeKEMToFSDistinguisher m keyGen encaps A) n))
       (fun A n => ProbComp.eval (mlsEpochFSGame expandKDF true
-        (mlsPostTreeKEMToFSDistinguisher m keyGen encaps treeKDF A) n)) (IsPPT encBool) :=
-    fun A hA => hfs _ (isPPT_mlsPostTreeKEMToFSDistinguisher m hkeyGen hencaps htreeKDF.polyTime hA)
+        (mlsPostTreeKEMToFSDistinguisher m keyGen encaps A) n)) (IsPPT encBool) :=
+    fun A hA => hfs _ (isPPT_mlsPostTreeKEMToFSDistinguisher m hkeyGen hencaps hA)
   exact ((hstep false).trans hmid).trans (hstep true).symm
 
 /-! ### Computational Group-Context Domain Separation -/
@@ -895,10 +865,92 @@ theorem advantage_mlsTreeKEMPCS_ideal_eq_zero (m : ℕ) (ctxBits : ℕ → List 
     · exact congrArg _ (funext fun prevInit => congrArg _ (funext fun leaked =>
         congrArg _ (funext fun cts => hxor prevInit fun app =>
           ProbComp.eval (A n (encMLSPCSView (prevInit, (leaked, (cts, ([], ([], app))))))))))
-    · symm
-      exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => PMF.bind_const _ _))
+    · pmf_swap
 
 /-! ### Negative Attack Witnesses (`advantage = 1` and `¬ Game.Indistinguishable`) -/
+
+private theorem not_negligible_one_sub_inv_two_pow {f : ℕ → ℝ≥0}
+    (hf : ∀ n, f n = 1 - (2 ^ n : ℝ≥0)⁻¹) : ¬ Negligible f := by
+  intro hneg
+  have hlim : Filter.Tendsto f Filter.atTop (nhds 0) := by
+    simpa only [pow_zero, one_mul] using hneg 0
+  have hge : ∀ᶠ n in Filter.atTop, (1 / 2 : ℝ≥0) ≤ f n := by
+    filter_upwards [Filter.eventually_ge_atTop 1] with n hn
+    have hinv : (2 ^ n : ℝ≥0)⁻¹ ≤ (1 / 2 : ℝ≥0) := by
+      rw [one_div]
+      exact inv_anti₀ (by positivity) (by exact_mod_cast Nat.le_self_pow (by omega : n ≠ 0) 2)
+    rw [hf n]
+    exact le_tsub_of_add_le_right ((add_le_add le_rfl hinv).trans_eq (by norm_num))
+  have hle0 : (1 / 2 : ℝ≥0) ≤ 0 := ge_of_tendsto hlim hge
+  norm_num at hle0
+
+private theorem succProbability_bind_uniformList_target {α : Type} (n : ℕ) (μ : PMF α)
+    (target : α → List Bool) (htarget : ∀ x ∈ μ.support, (target x).length = n) :
+    Game.succProbability (μ.bind fun x => (BitString.uniformList n).bind fun y =>
+      PMF.pure (decide (y = target x))) = (2 ^ n : ℝ≥0)⁻¹ := by
+  rw [Game.succProbability, PMF.bind_apply]
+  have hcongr (x : α) :
+      μ x * ((BitString.uniformList n).bind fun y => PMF.pure (decide (y = target x))) true =
+      μ x * (((2 ^ n : ℝ≥0)⁻¹ : ℝ≥0) : ENNReal) := by
+    by_cases hx : x ∈ μ.support
+    · rw [PMF.bind_apply, tsum_eq_single (target x) (fun y hy => by simp [hy])]
+      simp [BitString.uniformList_apply, htarget x hx]
+    · rw [(PMF.apply_eq_zero_iff _ _).mpr hx, zero_mul, zero_mul]
+  simp_rw [hcongr]
+  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ENNReal.toNNReal_coe]
+
+private theorem beq_eq_decide_comm {α : Type} [BEq α] [LawfulBEq α] [DecidableEq α] (a b : α) :
+    (a == b) = decide (b = a) := by
+  by_cases h : b = a
+  · subst h
+    simp
+  · simp [h, Ne.symm h]
+
+private theorem not_indistinguishable_of_pure_true_uniform {α : Type}
+    {R I : Distinguisher → ℕ → ProbComp Bool} {A : Distinguisher} (hA : IsPPT encBool A)
+    (μ : ℕ → PMF α) (target : ℕ → α → List Bool)
+    (htarget : ∀ n x, x ∈ (μ n).support → (target n x).length = n)
+    (hreal : ∀ n, ProbComp.eval (R A n) = PMF.pure true)
+    (hideal : ∀ n, ProbComp.eval (I A n) = (μ n).bind fun x =>
+      (BitString.uniformList n).bind fun y => PMF.pure (decide (y = target n x))) :
+    ¬ Game.Indistinguishable (fun D n => ProbComp.eval (R D n))
+      (fun D n => ProbComp.eval (I D n)) (IsPPT encBool) := fun hsec =>
+  not_negligible_one_sub_inv_two_pow (fun n => by
+    dsimp only
+    rw [hreal n, hideal n, Game.advantage_pure_true_left, Game.failProbability_eq,
+      succProbability_bind_uniformList_target n (μ n) (target n) (htarget n)]) (hsec A hA)
+
+private theorem listXor_nil_right {n : ℕ} {x : List Bool} (hx : x.length = n) :
+    BitString.listXor n [x, []] = x := by
+  rw [BitString.listXor_pair, show BitString.ofList n [] = 0 from funext fun _ => rfl,
+    add_zero, BitString.ofFn_ofList hx]
+
+/-- Uniform strict PPT attacker refuting `mlsEpochFSRealGame` on an unseparated expand-KDF. -/
+def brokenMLSEpochFSAttacker : Distinguisher := fun _ view =>
+  pure (undelimit view == dropDelimited (dropDelimited view))
+
+/-- `brokenMLSEpochFSAttacker` is uniform strict PPT. -/
+theorem isPPT_brokenMLSEpochFSAttacker : IsPPT encBool brokenMLSEpochFSAttacker := by
+  realize_ppt [brokenMLSEpochFSAttacker]
+
+/-- **Negative attack witness for `mlsEpochFSRealGame`**: with leaking KDF `fun s _ => s`,
+`brokenMLSEpochFSAttacker` breaks MLS Epoch Forward Secrecy with advantage `1 - (2 ^ n)⁻¹ ≥ 1/2`. -/
+theorem not_mlsEpochFS_leakingKDF :
+    ¬ Game.Indistinguishable
+      (fun A n => ProbComp.eval (mlsEpochFSRealGame (fun s _ => s) A n))
+      (fun A n => ProbComp.eval (mlsEpochFSIdealGame (fun s _ => s) A n))
+      (IsPPT encBool) := by
+  refine not_indistinguishable_of_pure_true_uniform isPPT_brokenMLSEpochFSAttacker
+    BitString.uniformList (fun _ => id)
+    (fun _ _ hx => BitString.length_of_mem_support_uniformList hx) (fun n => ?_) (fun n => ?_)
+  · simp only [mlsEpochFSRealGame, mlsEpochFSGame, brokenMLSEpochFSAttacker, encMLSEpochFSView,
+      encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+      Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, pmf_norm, PMF.bind_const]
+  · simp only [mlsEpochFSIdealGame, mlsEpochFSGame, brokenMLSEpochFSAttacker, encMLSEpochFSView,
+      encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+      ↓reduceIte, pmf_norm, BitString.eval_sampleList]
+    exact congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+      congrArg PMF.pure (beq_eq_decide_comm _ _)))
 
 /-- Broken MLS schedule omitting `commitSecret` (`extractJoiner prevInit _ := prevInit`). -/
 def brokenNoCommitSecretSchedule (Context : Type) : MLSSchedule (List Bool) Context :=
@@ -914,20 +966,17 @@ noncomputable def brokenNoCommitSecretRecoveryGame {Context : Type} (ctx : Conte
   let guess ← A prevInit
   return decide (guess = sec.applicationSecret)
 
-/-- **Negative attack witness 1a (`Game.advantage = 1`)**: omitting `commitSecret` from
+/-- **Negative attack witness (`Game.advantage = 1` key recovery)**: omitting `commitSecret` from
 `extractJoiner` breaks MLS PCS completely: knowing only epoch `t`'s `prevInit`, the attacker
-recovers epoch `(t + 1)`'s exact `applicationSecret` with
-`Game.advantage ... (PMF.pure false) = 1`. -/
+recovers epoch `(t + 1)`'s exact `applicationSecret` with advantage `1`. -/
 theorem brokenNoCommitSecret_recovery_advantage_eq_one {Context : Type} (ctx : Context) (n : ℕ) :
-    Game.advantage
-      (ProbComp.eval (brokenNoCommitSecretRecoveryGame ctx pure n))
+    Game.advantage (ProbComp.eval (brokenNoCommitSecretRecoveryGame ctx pure n))
       (PMF.pure false) = 1 := by
   suffices ProbComp.eval (brokenNoCommitSecretRecoveryGame ctx pure n) = PMF.pure true by
-    rw [this, Game.advantage_pure_false]
-    simp [Game.succProbability]
+    rw [this, Game.advantage_pure_false, Game.succProbability]
+    simp
   simp only [brokenNoCommitSecretRecoveryGame, brokenNoCommitSecretSchedule,
-    MLSSchedule.deriveEpoch_applicationSecret, id_eq, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.pure_bind, decide_true, PMF.bind_const]
+    MLSSchedule.deriveEpoch_applicationSecret, id_eq, pmf_norm, decide_true, PMF.bind_const]
 
 /-- Real-valued probability corollary: `Pr[brokenNoCommitSecretRecoveryGame ...] = 1`. -/
 theorem brokenNoCommitSecret_recovery_prob_eq_one {Context : Type} (ctx : Context) (n : ℕ) :
@@ -935,27 +984,7 @@ theorem brokenNoCommitSecret_recovery_prob_eq_one {Context : Type} (ctx : Contex
   have h := congrArg (fun x : ℝ≥0 => (x : ℝ)) (brokenNoCommitSecret_recovery_advantage_eq_one ctx n)
   simpa only [Game.advantage_pure_false, Game.coe_succProbability, NNReal.coe_one] using h
 
-/-- Broken MLS PCS game omitting `commitSecret` (feeding only `prevInit` into `ctxKDF`). -/
-noncomputable def brokenNoCommitSecretGame (m : ℕ)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
-    (treeKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
-    (ctxBits : ℕ → List Bool) (useIdeal : Bool) (A : Distinguisher) (n : ℕ) : ProbComp Bool := do
-  let prevInit ← BitString.sampleList n
-  let leakedTree ← BitString.sampleList n
-  let freshLeaf ← BitString.sampleList n
-  let copathCts ← sampleCopathEncryptions keyGen encaps n (treeKDF freshLeaf [false, false]) m 0
-  let epochSec := ctxKDF prevInit (ctxBits n)
-  let confKey := expandKDF epochSec [false, true]
-  let nextInit := expandKDF epochSec [true, false]
-  if useIdeal then
-    let appIdeal ← BitString.sampleList n
-    A n (encMLSPCSView (prevInit, (leakedTree, (copathCts, (confKey, (nextInit, appIdeal))))))
-  else
-    A n (encMLSPCSView (prevInit, (leakedTree, (copathCts,
-      (confKey, (nextInit, expandKDF epochSec [false, false]))))))
-
-/-- Uniform strict PPT attacker breaking `brokenNoCommitSecretGame`. -/
+/-- Uniform strict PPT attacker breaking `mlsTreeKEMPCSRealGame` when `commitSecret` is omitted. -/
 def brokenNoCommitSecretAttacker (ctxKDF expandKDF : List Bool → List Bool → List Bool)
     (ctxBits : ℕ → List Bool) : Distinguisher := fun n view =>
   let prevInit := undelimit view
@@ -973,52 +1002,13 @@ theorem isPPT_brokenNoCommitSecretAttacker
     IsPPT encBool (brokenNoCommitSecretAttacker ctxKDF expandKDF ctxBits) := by
   realize_ppt [brokenNoCommitSecretAttacker]
 
-private theorem not_negligible_one_sub_inv_two_pow {f : ℕ → ℝ≥0}
-    (hf : ∀ n, f n = 1 - (2 ^ n : ℝ≥0)⁻¹) : ¬ Negligible f := by
-  intro hneg
-  have hlim : Filter.Tendsto f Filter.atTop (nhds 0) := by
-    simpa only [pow_zero, one_mul] using hneg 0
-  have hge : ∀ᶠ n in Filter.atTop, (1 / 2 : ℝ≥0) ≤ f n := by
-    filter_upwards [Filter.eventually_ge_atTop 1] with n hn
-    have hinv : (2 ^ n : ℝ≥0)⁻¹ ≤ (1 / 2 : ℝ≥0) := by
-      rw [one_div]
-      exact inv_anti₀ (by positivity) (by exact_mod_cast Nat.le_self_pow (by omega : n ≠ 0) 2)
-    rw [hf n]
-    exact le_tsub_of_add_le_right ((add_le_add le_rfl hinv).trans_eq (by norm_num))
-  have hle0 : (1 / 2 : ℝ≥0) ≤ 0 := ge_of_tendsto hlim hge
-  norm_num at hle0
-
-private theorem succProbability_uniformList_target (n : ℕ) (target : List Bool → List Bool)
-    (htarget : ∀ x ∈ (BitString.uniformList n).support, (target x).length = n) :
-    Game.succProbability ((BitString.uniformList n).bind fun x =>
-      (BitString.uniformList n).bind fun y => PMF.pure (decide (y = target x))) =
-      (2 ^ n : ℝ≥0)⁻¹ := by
-  rw [Game.succProbability, PMF.bind_apply]
-  have hcongr (x : List Bool) :
-      (BitString.uniformList n) x *
-        ((BitString.uniformList n).bind fun y => PMF.pure (decide (y = target x))) true =
-      (BitString.uniformList n) x * (((2 ^ n : ℝ≥0)⁻¹ : ℝ≥0) : ENNReal) := by
-    by_cases hx : x ∈ (BitString.uniformList n).support
-    · rw [PMF.bind_apply, tsum_eq_single (target x) (fun y hy => by simp [hy])]
-      simp [BitString.uniformList_apply, htarget x hx]
-    · rw [(PMF.apply_eq_zero_iff _ _).mpr hx, zero_mul, zero_mul]
-  simp_rw [hcongr]
-  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ENNReal.toNNReal_coe]
-
-private theorem beq_eq_decide_comm {α : Type} [BEq α] [LawfulBEq α] [DecidableEq α] (a b : α) :
-    (a == b) = decide (b = a) := by
-  by_cases h : b = a
-  · subst h
-    simp
-  · simp [h, Ne.symm h]
-
-/-- **Negative attack witness 1b (distinguishing, `¬ Game.Indistinguishable`)**: omitting
-`commitSecret` from the MLS key schedule refutes PCS indistinguishability with advantage
-`1 - (2 ^ n : ℝ≥0)⁻¹ ≥ 1 / 2` for every `n ≥ 1`. -/
+/-- **Negative attack witness on canonical `mlsTreeKEMPCSRealGame` (omitting `commitSecret`)**:
+when `treeKDF := fun _ _ => []` omits `commitSecret`, `mlsTreeKEMPCSRealGame` is NOT
+indistinguishable from `mlsTreeKEMPCSIdealGame` for any polytime length-preserving `ctxKDF`,
+`expandKDF` and polytime `ctxBits` (advantage `1 - (2 ^ n)⁻¹ ≥ 1/2`). -/
 theorem not_mlsPCS_noCommitSecret (m : ℕ)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
-    (treeKDF : List Bool → List Bool → List Bool)
     {ctxKDF expandKDF : List Bool → List Bool → List Bool}
     {ctxLen : ℕ → ℕ} {ctxBits : ℕ → List Bool}
     (hctxKDF : ComputableInPolyTime (fun p : List Bool × List Bool => ctxKDF p.1 p.2)
@@ -1030,45 +1020,122 @@ theorem not_mlsPCS_noCommitSecret (m : ℕ)
     (hctxBitsPoly : ComputableInPolyTime ctxBits encUnary encBits)
     (hctxBitsLen : ∀ n, (ctxBits n).length = ctxLen n) :
     ¬ Game.Indistinguishable
-      (fun A n => ProbComp.eval (brokenNoCommitSecretGame m keyGen encaps treeKDF ctxKDF
-        expandKDF ctxBits false A n))
-      (fun A n => ProbComp.eval (brokenNoCommitSecretGame m keyGen encaps treeKDF ctxKDF
-        expandKDF ctxBits true A n))
+      (fun A n => ProbComp.eval (mlsTreeKEMPCSRealGame m keyGen encaps (fun _ _ => []) ctxKDF
+        expandKDF ctxBits A n))
+      (fun A n => ProbComp.eval (mlsTreeKEMPCSIdealGame m keyGen encaps (fun _ _ => []) ctxKDF
+        expandKDF ctxBits A n))
       (IsPPT encBool) := by
-  intro hsec
-  refine not_negligible_one_sub_inv_two_pow (fun n => ?_)
-    (hsec _ (isPPT_brokenNoCommitSecretAttacker hctxKDF hexpandKDF hctxBitsPoly))
-  dsimp only
-  have hreal : ProbComp.eval (brokenNoCommitSecretGame m keyGen encaps treeKDF ctxKDF expandKDF
-      ctxBits false (brokenNoCommitSecretAttacker ctxKDF expandKDF ctxBits) n) = PMF.pure true := by
-    simp only [brokenNoCommitSecretGame, brokenNoCommitSecretAttacker, encMLSPCSView, encProd_apply,
-      encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, Bool.false_eq_true,
-      ↓reduceIte, beq_self_eq_true, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
-  have hideal : ProbComp.eval (brokenNoCommitSecretGame m keyGen encaps treeKDF ctxKDF expandKDF
-      ctxBits true (brokenNoCommitSecretAttacker ctxKDF expandKDF ctxBits) n) =
-      (BitString.uniformList n).bind fun prevInit => (BitString.uniformList n).bind fun appIdeal =>
-        PMF.pure (decide (appIdeal = expandKDF (ctxKDF prevInit (ctxBits n)) [false, false])) := by
-    simp only [brokenNoCommitSecretGame, brokenNoCommitSecretAttacker, encMLSPCSView, encProd_apply,
-      encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, ↓reduceIte,
-      ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_const]
+  refine not_indistinguishable_of_pure_true_uniform
+    (isPPT_brokenNoCommitSecretAttacker hctxKDF hexpandKDF hctxBitsPoly) BitString.uniformList
+    (fun n prevInit => expandKDF (ctxKDF prevInit (ctxBits n)) [false, false])
+    (fun n prevInit hsupp => ?_) (fun n => ?_) (fun n => ?_)
+  · have hl := BitString.length_of_mem_support_uniformList hsupp
+    have h1 : (ctxKDF prevInit (ctxBits n)).length = n := by
+      simpa [hl] using hctxLen prevInit (ctxBits n) (by simpa [hl] using hctxBitsLen n)
+    simpa [h1] using hexpandLen (ctxKDF prevInit (ctxBits n)) [false, false] rfl
+  · simp only [mlsTreeKEMPCSRealGame, mlsTreeKEMPCSGame, brokenNoCommitSecretAttacker,
+      encMLSPCSView, encProd_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, Bool.false_eq_true, ↓reduceIte, pmf_norm,
+      BitString.eval_sampleList, PMF.bind_const]
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun p hp => ?_).trans
+      (PMF.bind_const _ _)
+    rw [listXor_nil_right (BitString.length_of_mem_support_uniformList hp), beq_self_eq_true]
+  · simp only [mlsTreeKEMPCSIdealGame, mlsTreeKEMPCSGame, brokenNoCommitSecretAttacker,
+      encMLSPCSView, encProd_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, ↓reduceIte, pmf_norm, BitString.eval_sampleList, PMF.bind_const]
     exact congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
       congrArg PMF.pure (beq_eq_decide_comm _ _)))
-  rw [hreal, hideal, Game.advantage_pure_true_left, Game.failProbability_eq]
-  refine congrArg (1 - ·) (succProbability_uniformList_target n _ fun prevInit hsupp => ?_)
-  have hl := BitString.length_of_mem_support_uniformList hsupp
-  have h1 : (ctxKDF prevInit (ctxBits n)).length = n := by
-    simpa [hl] using hctxLen prevInit (ctxBits n) (by simpa [hl] using hctxBitsLen n)
-  simpa [h1] using hexpandLen (ctxKDF prevInit (ctxBits n)) [false, false] rfl
+
+/-- Uniform strict PPT attacker breaking canonical `mlsTreeKEMPCSRealGame 1` under static copath
+KEM keys (`brokenTreeKeyGen`, `brokenTreeEncaps`). -/
+def brokenMLSPCSStaticKEMAttacker (treeKDF ctxKDF expandKDF : List Bool → List Bool → List Bool)
+    (ctxBits : ℕ → List Bool) : Distinguisher := fun n view =>
+  let prevInit := undelimit view
+  let r2 := dropDelimited (dropDelimited view)
+  let maskedLeaf := dropDelimited (dropDelimited (undelimit (undelimit r2)))
+  let leaf := BitString.listXor n [List.replicate n false, maskedLeaf]
+  let joiner := BitString.listXor n [prevInit, treeKDF leaf [true, false]]
+  let r5 := dropDelimited (dropDelimited (dropDelimited r2))
+  pure (expandKDF (ctxKDF joiner (ctxBits n)) [false, false] == r5)
+
+/-- `brokenMLSPCSStaticKEMAttacker` is uniform strict PPT. -/
+theorem isPPT_brokenMLSPCSStaticKEMAttacker
+    {treeKDF ctxKDF expandKDF : List Bool → List Bool → List Bool} {ctxBits : ℕ → List Bool}
+    (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hctxKDF : ComputableInPolyTime (fun p : List Bool × List Bool => ctxKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hctxBits : ComputableInPolyTime ctxBits encUnary encBits) :
+    IsPPT encBool (brokenMLSPCSStaticKEMAttacker treeKDF ctxKDF expandKDF ctxBits) := by
+  realize_ppt [brokenMLSPCSStaticKEMAttacker]
+
+/-- **Negative attack witness on canonical `mlsTreeKEMPCSRealGame 1` (broken static copath KEM)**:
+under `brokenTreeKeyGen` and `brokenTreeEncaps`, `mlsTreeKEMPCSRealGame 1` is NOT indistinguishable
+from `mlsTreeKEMPCSIdealGame 1` for arbitrary polytime `treeKDF`, polytime length-preserving
+`ctxKDF` and `expandKDF`, and polytime `ctxBits` (advantage `1 - (2 ^ n)⁻¹ ≥ 1/2`). -/
+theorem not_mlsTreeKEMPCS_staticKEM
+    {treeKDF ctxKDF expandKDF : List Bool → List Bool → List Bool}
+    {ctxLen : ℕ → ℕ} {ctxBits : ℕ → List Bool}
+    (htreeKDF : ComputableInPolyTime (fun p : List Bool × List Bool => treeKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hctxKDF : ComputableInPolyTime (fun p : List Bool × List Bool => ctxKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hctxLen : ∀ k q, q.length = ctxLen k.length → (ctxKDF k q).length = k.length)
+    (hexpandKDF : ComputableInPolyTime (fun p : List Bool × List Bool => expandKDF p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hexpandLen : ∀ k q, q.length = 2 → (expandKDF k q).length = k.length)
+    (hctxBitsPoly : ComputableInPolyTime ctxBits encUnary encBits)
+    (hctxBitsLen : ∀ n, (ctxBits n).length = ctxLen n) :
+    ¬ Game.Indistinguishable
+      (fun A n => ProbComp.eval (mlsTreeKEMPCSRealGame 1 brokenTreeKeyGen brokenTreeEncaps
+        treeKDF ctxKDF expandKDF ctxBits A n))
+      (fun A n => ProbComp.eval (mlsTreeKEMPCSIdealGame 1 brokenTreeKeyGen brokenTreeEncaps
+        treeKDF ctxKDF expandKDF ctxBits A n))
+      (IsPPT encBool) := by
+  refine not_indistinguishable_of_pure_true_uniform
+    (isPPT_brokenMLSPCSStaticKEMAttacker htreeKDF hctxKDF hexpandKDF hctxBitsPoly)
+    (fun n => (BitString.uniformList n).bind fun p => (BitString.uniformList n).map fun f => (p, f))
+    (fun n pf => expandKDF (ctxKDF (BitString.listXor n [pf.1, treeKDF pf.2 [true, false]])
+      (ctxBits n)) [false, false])
+    (fun n pf _ => ?_) (fun n => ?_) (fun n => ?_)
+  · let j := BitString.listXor n [pf.1, treeKDF pf.2 [true, false]]
+    have hj : j.length = n := BitString.length_listXor n _
+    have h1 : (ctxKDF j (ctxBits n)).length = n := by
+      simpa [hj] using hctxLen j (ctxBits n) (by simpa [hj] using hctxBitsLen n)
+    simpa [h1] using hexpandLen (ctxKDF j (ctxBits n)) [false, false] rfl
+  · simp only [mlsTreeKEMPCSRealGame, mlsTreeKEMPCSGame, sampleCopathEncryptions, copathEntry,
+      brokenTreeKeyGen, brokenTreeEncaps, brokenMLSPCSStaticKEMAttacker, encMLSPCSView,
+      encProd_apply, encBits_apply, encList_cons, encList_nil, undelimit_delimit_append,
+      dropDelimited_delimit_append, Nat.not_lt_zero, Bool.false_eq_true, ↓reduceIte, pmf_norm,
+      BitString.eval_sampleList, PMF.bind_const]
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ =>
+      (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun f hf => by
+        rw [BitString.listXor_pair_self_left_of_length _
+          (BitString.length_of_mem_support_uniformList hf), beq_self_eq_true]).trans
+        (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
+  · simp only [mlsTreeKEMPCSIdealGame, mlsTreeKEMPCSGame, sampleCopathEncryptions, copathEntry,
+      brokenTreeKeyGen, brokenTreeEncaps, brokenMLSPCSStaticKEMAttacker, encMLSPCSView,
+      encProd_apply, encBits_apply, encList_cons, encList_nil, undelimit_delimit_append,
+      dropDelimited_delimit_append, Nat.not_lt_zero, ↓reduceIte, pmf_norm,
+      BitString.eval_sampleList, PMF.bind_const]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun p _ => ?_
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun f hf => ?_
+    rw [BitString.listXor_pair_self_left_of_length _
+      (BitString.length_of_mem_support_uniformList hf)]
+    exact congrArg _ (funext fun _ => congrArg PMF.pure (beq_eq_decide_comm _ _))
 
 /-- Broken MLS schedule omitting `GroupContext` (`extractEpoch joiner _ := joiner`). -/
 def brokenNoContextSchedule (Context : Type) (n : ℕ) : MLSSchedule (List Bool) Context :=
   ⟨fun prevInit commitSec => BitString.listXor n [prevInit, commitSec],
     fun joiner _ => joiner, id, id, id⟩
 
-/-- **Negative attack witness 2a (`Game.advantage = 1` context collision)**: when `extractEpoch`
-ignores `GroupContext`, any two distinct contexts yield identical `applicationSecret` with
-`Game.advantage ... (PMF.pure false) = 1`. -/
-theorem brokenNoContext_collision_advantage_eq_one {Context : Type} (ctx₁ ctx₂ : Context) (n : ℕ) :
+/-- **Negative attack witness (`Game.advantage = 1` context collision)**: when `extractEpoch`
+ignores `GroupContext`, any two distinct contexts `ctx₁ ≠ ctx₂` yield identical `applicationSecret`
+with `Game.advantage ... (PMF.pure false) = 1`. -/
+theorem brokenNoContext_collision_advantage_eq_one {Context : Type} {ctx₁ ctx₂ : Context}
+    (_hne : ctx₁ ≠ ctx₂) (n : ℕ) :
     Game.advantage
       (ProbComp.eval (do
         let prevInit ← BitString.sampleList n
@@ -1083,10 +1150,10 @@ theorem brokenNoContext_collision_advantage_eq_one {Context : Type} (ctx₁ ctx�
       let s1 := (brokenNoContextSchedule Context n).deriveEpoch prevInit commitSec ctx₁
       let s2 := (brokenNoContextSchedule Context n).deriveEpoch prevInit commitSec ctx₂
       return decide (s1.applicationSecret = s2.applicationSecret)) = PMF.pure true by
-    rw [this, Game.advantage_pure_false]
-    simp [Game.succProbability]
-  simp only [brokenNoContextSchedule, MLSSchedule.deriveEpoch_applicationSecret, id_eq,
-    ProbComp.eval_bind, ProbComp.eval_pure, decide_true, PMF.bind_const]
+    rw [this, Game.advantage_pure_false, Game.succProbability]
+    simp
+  simp only [brokenNoContextSchedule, MLSSchedule.deriveEpoch_applicationSecret, id_eq, pmf_norm,
+    decide_true, PMF.bind_const]
 
 /-- Uniform strict PPT attacker refuting `mlsContextSepRealGame` when `ctxKDF` ignores context. -/
 def brokenNoContextAttacker : Distinguisher := fun _ view =>
@@ -1096,37 +1163,77 @@ def brokenNoContextAttacker : Distinguisher := fun _ view =>
 theorem isPPT_brokenNoContextAttacker : IsPPT encBool brokenNoContextAttacker := by
   realize_ppt [brokenNoContextAttacker]
 
-/-- **Negative attack witness 2b (direct refutation of `mlsContextSepRealGame`)**: when `ctxKDF`
+/-- **Negative attack witness (direct refutation of `mlsContextSepRealGame`)**: when `ctxKDF`
 ignores the `GroupContext` (`fun joiner _ => joiner`), `mlsContextSepRealGame` is NOT
-indistinguishable from `mlsContextSepIdealGame`, because `brokenNoContextAttacker` achieves
-advantage `1 - (2 ^ n : ℝ≥0)⁻¹ ≥ 1 / 2` for every `n ≥ 1`. -/
+indistinguishable from `mlsContextSepIdealGame`, achieving advantage `1 - (2 ^ n)⁻¹ ≥ 1/2`. -/
 theorem not_mlsContextSep_noContext (ctx₁ ctx₂ : ℕ → List Bool) :
     ¬ Game.Indistinguishable
       (fun A n => ProbComp.eval (mlsContextSepRealGame (fun joiner _ => joiner) ctx₁ ctx₂ A n))
       (fun A n => ProbComp.eval (mlsContextSepIdealGame (fun joiner _ => joiner) ctx₁ ctx₂ A n))
       (IsPPT encBool) := by
-  intro hsec
-  refine not_negligible_one_sub_inv_two_pow (fun n => ?_)
-    (hsec brokenNoContextAttacker isPPT_brokenNoContextAttacker)
-  dsimp only
-  have hreal : ProbComp.eval (mlsContextSepRealGame (fun joiner _ => joiner) ctx₁ ctx₂
-      brokenNoContextAttacker n) = PMF.pure true := by
-    simp only [mlsContextSepRealGame, mlsContextSepGame, brokenNoContextAttacker,
+  refine not_indistinguishable_of_pure_true_uniform isPPT_brokenNoContextAttacker
+    BitString.uniformList (fun _ => id)
+    (fun _ _ hx => BitString.length_of_mem_support_uniformList hx) (fun n => ?_) (fun n => ?_)
+  · simp only [mlsContextSepRealGame, mlsContextSepGame, brokenNoContextAttacker,
       encMLSContextSepView, encProd_apply, encBits_apply, undelimit_delimit_append,
-      dropDelimited_delimit_append, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
-  have hideal : ProbComp.eval (mlsContextSepIdealGame (fun joiner _ => joiner) ctx₁ ctx₂
-      brokenNoContextAttacker n) =
-      (BitString.uniformList n).bind fun e1 => (BitString.uniformList n).bind fun e2 =>
-        PMF.pure (decide (e2 = e1)) := by
-    simp only [mlsContextSepIdealGame, mlsContextSepGame, brokenNoContextAttacker,
+      dropDelimited_delimit_append, Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, pmf_norm,
+      PMF.bind_const]
+  · simp only [mlsContextSepIdealGame, mlsContextSepGame, brokenNoContextAttacker,
       encMLSContextSepView, encProd_apply, encBits_apply, undelimit_delimit_append,
-      dropDelimited_delimit_append, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList]
+      dropDelimited_delimit_append, ↓reduceIte, pmf_norm, BitString.eval_sampleList]
     exact congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
       congrArg PMF.pure (beq_eq_decide_comm _ _)))
-  rw [hreal, hideal, Game.advantage_pure_true_left, Game.failProbability_eq]
-  exact congrArg (1 - ·) (succProbability_uniformList_target n id
-    (fun _ hx => BitString.length_of_mem_support_uniformList hx))
+
+/-- Context-binding XOR KDF witnessing non-vacuity of `mlsContextSepRealGame`. -/
+def xorCtxKDF (joiner ctx : List Bool) : List Bool := BitString.listXor joiner.length [joiner, ctx]
+
+/-- **Non-vacuity witness 3 (`mlsContextSepRealGame`, exact advantage `(2 ^ n)⁻¹`)**: with
+context-binding `xorCtxKDF` and distinct `n`-bit contexts `ctx₁ n ≠ ctx₂ n`,
+`brokenNoContextAttacker` achieves exact advantage `(2 ^ n : ℝ≥0)⁻¹` (`< 1` for `n ≥ 1`), in
+contrast to `1 - (2 ^ n)⁻¹` when `GroupContext` is omitted. -/
+theorem advantage_mlsContextSep_xor_brokenAttacker_eq {ctx₁ ctx₂ : ℕ → List Bool} {n : ℕ}
+    (h1 : (ctx₁ n).length = n) (h2 : (ctx₂ n).length = n) (hne : ctx₁ n ≠ ctx₂ n) :
+    Game.advantage
+      (ProbComp.eval (mlsContextSepRealGame xorCtxKDF ctx₁ ctx₂ brokenNoContextAttacker n))
+      (ProbComp.eval (mlsContextSepIdealGame xorCtxKDF ctx₁ ctx₂ brokenNoContextAttacker n)) =
+      (2 ^ n : ℝ≥0)⁻¹ := by
+  have hreal : ProbComp.eval (mlsContextSepRealGame xorCtxKDF ctx₁ ctx₂
+      brokenNoContextAttacker n) = PMF.pure false := by
+    simp only [mlsContextSepRealGame, mlsContextSepGame, xorCtxKDF, brokenNoContextAttacker,
+      encMLSContextSepView, encProd_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, Bool.false_eq_true, ↓reduceIte, pmf_norm,
+      BitString.eval_sampleList]
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun j hj =>
+      ?_).trans (PMF.bind_const _ _)
+    have hneq :
+        BitString.listXor j.length [j, ctx₁ n] ≠ BitString.listXor j.length [j, ctx₂ n] := by
+      rw [BitString.length_of_mem_support_uniformList hj, BitString.listXor_pair_comm n j (ctx₁ n),
+        BitString.listXor_pair_comm n j (ctx₂ n)]
+      exact mt (BitString.listXor_pair_left_inj h1 h2 j).mp hne
+    exact congrArg PMF.pure (beq_eq_false_iff_ne.mpr hneq)
+  have hideal : ProbComp.eval (mlsContextSepIdealGame xorCtxKDF ctx₁ ctx₂
+      brokenNoContextAttacker n) = (BitString.uniformList n).bind fun e1 =>
+        (BitString.uniformList n).bind fun e2 => PMF.pure (decide (e2 = e1)) := by
+    simp only [mlsContextSepIdealGame, mlsContextSepGame, brokenNoContextAttacker,
+      encMLSContextSepView, encProd_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, ↓reduceIte, pmf_norm, BitString.eval_sampleList]
+    exact congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+      congrArg PMF.pure (beq_eq_decide_comm _ _)))
+  rw [hreal, hideal, Game.advantage_comm, Game.advantage_pure_false]
+  exact succProbability_bind_uniformList_target n (BitString.uniformList n) id
+    (fun _ hx => BitString.length_of_mem_support_uniformList hx)
+
+/-- Strict `< 1` non-vacuity corollary for `mlsContextSepRealGame` at every `n ≥ 1`. -/
+theorem advantage_mlsContextSep_xor_brokenAttacker_lt_one {ctx₁ ctx₂ : ℕ → List Bool} {n : ℕ}
+    (hn : 1 ≤ n) (h1 : (ctx₁ n).length = n) (h2 : (ctx₂ n).length = n) (hne : ctx₁ n ≠ ctx₂ n) :
+    Game.advantage
+      (ProbComp.eval (mlsContextSepRealGame xorCtxKDF ctx₁ ctx₂ brokenNoContextAttacker n))
+      (ProbComp.eval (mlsContextSepIdealGame xorCtxKDF ctx₁ ctx₂ brokenNoContextAttacker n)) <
+      1 := by
+  rw [advantage_mlsContextSep_xor_brokenAttacker_eq h1 h2 hne]
+  have hgt : (1 : ℝ≥0) < (2 ^ n : ℝ≥0) := by
+    exact_mod_cast (show 1 < 2 ^ n from lt_of_lt_of_le (by decide : 1 < 2)
+      (Nat.le_self_pow (by omega : n ≠ 0) 2))
+  exact inv_lt_one_of_one_lt₀ hgt
 
 end Cslib.Crypto.Protocols.Messaging.MLS
